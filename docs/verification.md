@@ -1,3 +1,5 @@
+<!-- Generated from site/AcornDocs/Verification.lean by ./scripts/verify.sh site write. Edit that source, not this file. -->
+
 # Verification
 
 This guide describes Acorn's compiler, proof and execution checks. Each theorem
@@ -5,8 +7,8 @@ states the property and assumptions it checks. For installation and a first run,
 start with the [README](../README.md#start-with-the-live-viewer).
 
 Run `./scripts/verify.sh` in the actual Git checkout after provisioning the pinned
-Lean, Mathlib and FloatLib dependencies, a C compiler, OpenSSL 3, ShellCheck and
-GNU coreutils.
+Lean, Mathlib, FloatLib and Verso dependencies, a C compiler, OpenSSL 3, ShellCheck
+and GNU coreutils.
 The hard 360-second deadline includes project compilation and every ordinary
 check. It uses process-group SIGKILL with no grace period or budget override;
 missing, skipped or timed-out checks fail. OS scheduling and signal delivery
@@ -54,8 +56,11 @@ only Mathlib modules absent from the upstream cache. FloatLib publishes no cache
 so the same command compiles the FloatLib modules that the proof bridge imports.
 The offline bootstrap asks Lake whether every artifact those imports need is
 current and refuses to run until it is: verification never compiles a dependency
-inside its deadline. Do not use `lake update` to resolve a
-missing dependency; that changes the selected versions.
+inside its deadline. Verification also builds the
+[documentation site](#documentation-site): run
+`(cd site && lake build verso/VersoManual)` once to provision pinned Verso, which
+verification likewise requires to be built already. Do not use `lake update` to
+resolve a missing dependency; that changes the selected versions.
 
 Build with `./scripts/lean.sh build acorn-viewer`; Lake also builds its declared
 core and checkpoint-helper dependencies. OpenSSL is required for build-time
@@ -106,9 +111,17 @@ checked declarations. Every proof passes through the kernel.
 
 Acorn's executable definitions and their state invariants are under lean/Acorn.
 AcornVerif contains contracts importing those definitions and supporting
-mathematics with explicit hypotheses. Acorn.Constants owns the shared machine
-words; CurrentConstants checks the stated correspondence with rational and
-dimensional inputs used by the mathematical proofs.
+mathematics with explicit hypotheses. `Acorn.Constants` owns the shared machine
+words; `AcornVerif.CurrentConstants` checks the stated correspondence with rational and
+dimensional inputs used by the mathematical proofs. For example,
+`AcornVerif.CurrentConstants.explore_rate_value` states that the binary32 word of the
+declared exploration rate denotes the rational those proofs use:
+
+```lean
+theorem AcornVerif.CurrentConstants.explore_rate_value :
+  AcornVerif.CurrentArithmetic.numerical32 Acorn.Handcrafted.declaredRate.value =
+    AcornVerif.ModelConstants.exploreRate
+```
 
 Each theorem's actual type owns its domain, hypotheses and guarantee. Binary32
 and Binary64 proofs concern admitted finite words or explicitly stated conversion
@@ -207,6 +220,45 @@ admission remain required, and they overlap Regula's hole, axiom and
 unsafe/partial rules as independent implementations. An accepted audit covers
 Regula's mechanical rules for the claimed surfaces; it does not replace review.
 
+## Documentation site
+
+This guide is a [Verso](https://verso.lean-lang.org/) document,
+`site/AcornDocs/Verification.lean`, in a separate Lake package under site. A Verso
+document is a Lean module, so building the page elaborates what it says about
+Lean. A declaration or module it names must resolve. A theorem statement is
+printed from the theorem Lean checked. A constant or an audit pin is a Lean term
+whose value is read from its owner when the page is rendered, so the document
+holds no copy of it. A reference that no longer matches its owner fails the
+build. The other documents under docs are Markdown and are not built this way.
+
+```sh
+./scripts/verify.sh site
+```
+
+The site check is the last step of `./scripts/verify.sh`, inside its deadline; the
+command above runs that step alone. It builds the documents, renders the pages
+and requires `docs/verification.md` to equal the Markdown rendering of this
+document; `./scripts/verify.sh site write` writes that file. The Markdown file is
+kept so that existing links and readers on GitHub are served, and so that the
+document and pin checks of verification, which read Markdown, still cover this
+guide. The rendered pages stay in the working copy; nothing is published.
+
+The step maps each locked dependency of the site to its provisioned checkout, so
+Lake fetches nothing, and refuses to run until Lake reports pinned Verso built.
+The renderer runs in Lean's interpreter: a linked executable would compile the
+native code of every proof module a document imports. If the site check stops
+fitting the verification deadline, it becomes a separate required check with its
+own bound; the deadline is not raised. Verification also admits the site's source
+inventory and requires `site/lake-manifest.json` to lock every dependency of
+`lean/lake-manifest.json` to the same revision, because both packages share one
+set of dependency checkouts.
+
+The site package is documentation tooling outside the Regula claim.
+[Verso](https://github.com/leanprover/verso), pinned in `site/lakefile.toml`, and
+Lean's elaborator are trusted to build it. The build establishes that each
+reference exists, has the stated type and shows its owner's current value; review
+still decides whether the prose describes that owner faithfully.
+
 ## Mutation diagnostics
 
 **Pinned digest: `7433307b046fd16c`**
@@ -240,6 +292,7 @@ C fsync helper, native IO and the operating system.
 The viewer observes telemetry and supervises process lifecycle. Only a stop
 request enters the core, at an attempt boundary. Source/compiled ownership
 prevents learned code from reaching host control. Browser numeric and lifecycle
-contracts have executable owners and generated bytes; see viewer-ux.md.
+contracts have executable owners and generated bytes; see
+[the viewer specification](viewer-ux.md).
 Predictive agreement compares forecasts with settled finite returns within the
 current process. Incomplete horizons and unavailable state are reported as unknown.
