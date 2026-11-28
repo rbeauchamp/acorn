@@ -145,7 +145,7 @@ Every Git-tracked Lean source below `lean/` must be a regular file and a module
 of the libraries Acorn, AcornVerif, NativeApp, AcornDocument or Entry, which
 [the Lake configuration](../lean/lakefile.lean) assigns only from tracked
 modules, or a listed tool module. The [Regula audit](#regula-audit) claims the
-first four with Bootstrap; Entry holds the executables' roots. Every retained
+first four with Bootstrap; Entry holds the executables' roots and `Entry.Forever`. Every retained
 native target is built and checked against Lake's evaluated targets and compiled
 entry owners; each executable root must be a maintained module. Ownership
 admission refuses a facet-qualified build key in the root package's Lake
@@ -1392,7 +1392,9 @@ module of the library Entry, outside the claim. Each executable root's `main`
 applies the entry function of a claimed module, such as `Acorn.SwiftTdDriver.main`
 (supplying `Entry.Forever.unbounded` backed by `Entry.Forever.loopIO` in
 `lean/Entry/Forever.lean` where the host runs an unbounded IO loop), and Entry
-holds no theorem; the theorem inventory refuses a theorem in it. AcornTools, the
+declares no theorem; the theorem inventory skips only compiler-generated private
+internal-detail theorems in `Entry.Forever` and refuses every other theorem in
+Entry. AcornTools, the
 reviewed tooling trust boundary with the
 eight tool executables, and the
 [documentation site](#documentation-site) are also outside the claim and hold no
