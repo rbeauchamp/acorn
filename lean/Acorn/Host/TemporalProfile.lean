@@ -1,5 +1,9 @@
-import Acorn.Host.Runner
-import Acorn.Handcrafted.FeatureProfile
+module
+
+public import Acorn.Host.Runner
+public import Acorn.Handcrafted.FeatureProfile
+
+@[expose] public section
 
 namespace Acorn.Host
 open Handcrafted

@@ -1,6 +1,10 @@
-import AcornVerif.Blindness
-import AcornVerif.Campaign
-import AcornVerif.Replay
+module
+
+public import AcornVerif.Blindness
+public import AcornVerif.Campaign
+public import AcornVerif.Replay
+
+@[expose] public section
 
 namespace AcornVerif.Kernel
 open Acorn.Features

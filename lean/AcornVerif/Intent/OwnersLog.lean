@@ -1,4 +1,8 @@
-import AcornVerif.LeanIntentBridge
+module
+
+public import AcornVerif.LeanIntentBridge
+
+@[expose] public section
 
 namespace AcornVerif.Intent.Decisions
 

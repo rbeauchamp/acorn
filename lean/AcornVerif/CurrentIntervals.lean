@@ -1,4 +1,9 @@
-import AcornVerif.CurrentDivision
+module
+
+public import AcornVerif.CurrentDivision
+
+@[expose] public section
+
 open Acorn
 open Float.Model (Format totalExponent UnpackedFloat)
 open Float.Model.UnpackedFloat

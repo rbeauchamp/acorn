@@ -1,6 +1,10 @@
-import Acorn.Host.WorldObservation
-import Acorn.Host.Metrics
-import Acorn.Timing
+module
+
+public import Acorn.Host.WorldObservation
+public import Acorn.Host.Metrics
+public import Acorn.Timing
+
+@[expose] public section
 
 namespace Acorn.Host
 

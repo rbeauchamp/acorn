@@ -1,5 +1,9 @@
-import AcornVerif.CurrentForkedTargetRung
-import AcornVerif.Perceiving
+module
+
+public import AcornVerif.CurrentForkedTargetRung
+public import AcornVerif.Perceiving
+
+@[expose] public section
 
 namespace AcornVerif.CurrentForkedTargetPerceiving
 open Acorn Acorn.Features Acorn.Handcrafted

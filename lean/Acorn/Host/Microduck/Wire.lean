@@ -1,5 +1,9 @@
-import Acorn.Host.Microduck.Bridge
-import Acorn.Host.Microduck.Sensing
+module
+
+public import Acorn.Host.Microduck.Bridge
+public import Acorn.Host.Microduck.Sensing
+
+@[expose] public section
 
 namespace Acorn.Host.Microduck
 
@@ -489,7 +493,7 @@ private theorem Limits.read_iff (json : Json.Value) (result : Limits) :
     exact ⟨names, (lacking_iff texts_iff _ json names).mpr lacks,
       (Limits.named_iff _ result).mpr named⟩
 
-def State.read (json : Json.Value) : Option State :=
+@[no_expose] def State.read (json : Json.Value) : Option State :=
   (within "t_ns" stamp json).bind fun taken =>
   (within "joints" (vector 15 Declared.milli.read) json).bind fun joints =>
   (lacking "velocities" (vector 15 Declared.milli.read) json).bind fun speeds =>
@@ -677,7 +681,7 @@ private theorem grid_iff (statuses : Vector UInt8 64) (json : Json.Value)
   | null | bool _ | number _ | string _ | object _ =>
     exact ⟨fun found => (nomatch found), fun ⟨⟨_, same, _⟩, _⟩ => (nomatch same)⟩
 
-def Depth.read (json : Json.Value) : Option Depth :=
+@[no_expose] def Depth.read (json : Json.Value) : Option Depth :=
   (within "rows" count json).bind fun rows =>
   (within "cols" count json).bind fun columns =>
     if rows = 8 then
@@ -787,11 +791,27 @@ theorem Velocity.spelling_formed (velocity : Velocity) :
     (velocity.spelling.forward.Formed ∧ velocity.spelling.forward.exponent = none) ∧
       (velocity.spelling.left.Formed ∧ velocity.spelling.left.exponent = none) ∧
       (velocity.spelling.turn.Formed ∧ velocity.spelling.turn.exponent = none) := by
-  have formed : ∀ numeral : Json.Numeral,
-      Json.Numeral.scan numeral.chars = some (numeral, []) → numeral.Formed :=
-    fun _ scanned => (Json.Numeral.scan_formed scanned).1
-  cases velocity <;>
-    exact ⟨⟨formed _ (by decide), rfl⟩, ⟨formed _ (by decide), rfl⟩, ⟨formed _ (by decide), rfl⟩⟩
+  have digit0 : Json.Numeral.Digit '0' := by unfold Json.Numeral.Digit; decide
+  have digit1 : Json.Numeral.Digit '1' := by unfold Json.Numeral.Digit; decide
+  have digit3 : Json.Numeral.Digit '3' := by unfold Json.Numeral.Digit; decide
+  have digit5 : Json.Numeral.Digit '5' := by unfold Json.Numeral.Digit; decide
+  have zeroFrac : ∀ d : Char, Json.Numeral.Digit d →
+      (⟨false, ['0'], some [d], none⟩ : Json.Numeral).Formed := fun d hd =>
+    ⟨Or.inl rfl, fun _ h => by
+      cases Option.some.inj h
+      exact ⟨List.cons_ne_nil d [], fun c hc => by simp at hc; subst hc; exact hd⟩,
+     fun _ h => nomatch h⟩
+  have oneFive : ∀ neg : Bool, (⟨neg, ['1'], some ['5'], none⟩ : Json.Numeral).Formed := fun _ =>
+    ⟨Or.inr ⟨List.cons_ne_nil '1' [], fun c hc => by simp at hc; subst hc; exact digit1, by simp⟩,
+     fun _ h => by
+      cases Option.some.inj h
+      exact ⟨List.cons_ne_nil '5' [], fun c hc => by simp at hc; subst hc; exact digit5⟩,
+     fun _ h => nomatch h⟩
+  cases velocity with
+  | zero => exact ⟨⟨zeroFrac '0' digit0, rfl⟩, ⟨zeroFrac '0' digit0, rfl⟩, ⟨zeroFrac '0' digit0, rfl⟩⟩
+  | forward => exact ⟨⟨zeroFrac '3' digit3, rfl⟩, ⟨zeroFrac '0' digit0, rfl⟩, ⟨zeroFrac '0' digit0, rfl⟩⟩
+  | left => exact ⟨⟨zeroFrac '0' digit0, rfl⟩, ⟨zeroFrac '0' digit0, rfl⟩, ⟨oneFive false, rfl⟩⟩
+  | right => exact ⟨⟨zeroFrac '0' digit0, rfl⟩, ⟨zeroFrac '0' digit0, rfl⟩, ⟨oneFive true, rfl⟩⟩
 
 def Command.given : Command → Json.Part
   | .enable => .object [("on", .flag true)]
@@ -1233,7 +1253,7 @@ private def framed (json : Json.Value) (method : String) : Line :=
     | none => .unread .depth
   else .notice
 
-def Line.read (json : Json.Value) : Line :=
+@[no_expose] def Line.read (json : Json.Value) : Line :=
   match notified json with
   | some method => framed json method
   | none =>
@@ -1518,5 +1538,97 @@ theorem Line.read_invalid (json : Json.Value) :
         exact ⟨fun _ => ⟨unnoted, unresulted, fun id held => by
           rw [(faulted_iff json id).mpr held] at wrong
           exact nomatch wrong⟩, fun _ => rfl⟩
+
+private theorem numeral_zero :
+    Json.Value.numeral (.number "0") = some ⟨false, ['0'], none, none⟩ :=
+  (Json.Value.numeral_iff _ _).mpr
+    ⟨⟨Or.inl rfl, (fun _ h => nomatch h), (fun _ h => nomatch h)⟩, rfl⟩
+
+private theorem numeral_eight :
+    Json.Value.numeral (.number "8") = some ⟨false, ['8'], none, none⟩ :=
+  (Json.Value.numeral_iff _ _).mpr
+    ⟨⟨Or.inr ⟨by decide, by
+        intro c hc
+        simp only [List.mem_singleton] at hc
+        subst hc
+        exact ⟨by decide, by decide⟩, by decide⟩,
+      (fun _ h => nomatch h), (fun _ h => nomatch h)⟩, rfl⟩
+
+private theorem numeral_255 :
+    Json.Value.numeral (.number "255") = some ⟨false, ['2', '5', '5'], none, none⟩ :=
+  (Json.Value.numeral_iff _ _).mpr
+    ⟨⟨Or.inr ⟨by decide, by
+        intro c hc
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+        rcases hc with rfl | rfl | rfl <;> exact ⟨by decide, by decide⟩, by decide⟩,
+      (fun _ h => nomatch h), (fun _ h => nomatch h)⟩, rfl⟩
+
+theorem State.read_sample :
+    (State.read (.object [("t_ns", .number "0"),
+      ("joints", .array (List.replicate 15 (.number "0"))),
+      ("safety", .object [("gravity", .array (List.replicate 3 (.number "0"))),
+        ("fallen", .bool false), ("limp", .bool false)]),
+      ("imu", .object [("gyro", .array (List.replicate 3 (.number "0")))]),
+      ("odom", .object [("position", .array (List.replicate 3 (.number "0")))]),
+      ("policy", .string "stand"), ("move", .object [])])).isSome = true := by
+  have hzero := numeral_zero
+  simp [State.read, within, lacking, stamp, count, vector, collect, Scale.read,
+    Decimal.read, hzero, flag, Policy.read, Limits.read, Json.Value.member, List.replicate]
+  decide
+
+theorem Depth.read_sample :
+    (Depth.read (.object [("rows", .number "8"), ("cols", .number "8"), ("t_ns", .number "0"),
+      ("distance_mm", .array (List.replicate 64 (.number "0"))),
+      ("status", .array (List.replicate 64 (.number "255")))])).isSome = true := by
+  have hbyte : byte (.number "255") = some 255 := by
+    simp only [byte, count, numeral_255]
+    decide
+  have hcol : ∀ n, collect byte (List.replicate n (.number "255")) = some (List.replicate n 255) := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih => simp [List.replicate_succ, collect, hbyte, ih]
+  let cell : Cell := ⟨⟨0, by decide, by decide⟩, 255⟩
+  have hzone : Acorn.Host.Microduck.zone 255 (Json.Value.number "0") = some cell := by
+    have hsp0 : spelled ['0'] = 0 := rfl
+    simp [Acorn.Host.Microduck.zone, integer, numeral_zero, hsp0, cell]
+  have hzones : ∀ n, Acorn.Host.Microduck.zones (List.replicate n 255)
+      (List.replicate n (Json.Value.number "0")) = some (List.replicate n cell) := by
+    intro n
+    induction n with
+    | zero => rfl
+    | succ n ih => simp [List.replicate_succ, Acorn.Host.Microduck.zones, hzone, ih]
+  have hc8 : count (.number "8") = some 8 := by simp only [count, numeral_eight]; decide
+  have hs0 : stamp (.number "0") = some ⟨0⟩ := by simp only [stamp, count, numeral_zero]; rfl
+  have hvec : ∃ v : Vector UInt8 64,
+      vector 64 byte (.array (List.replicate 64 (.number "255"))) = some v ∧
+        v.toList = List.replicate 64 255 := by
+    refine ⟨⟨(List.replicate 64 255).toArray, by simp⟩, ?_, by simp⟩
+    unfold vector
+    dsimp only
+    rw [hcol 64]
+    simp
+  obtain ⟨v, hv, hvl⟩ := hvec
+  have hgrid : ∃ g : Vector Cell 64,
+      grid v (.array (List.replicate 64 (.number "0"))) = some g := by
+    refine ⟨⟨(List.replicate 64 cell).toArray, by simp⟩, ?_⟩
+    unfold grid
+    dsimp only
+    rw [hvl, hzones 64]
+    simp
+  obtain ⟨g, hg⟩ := hgrid
+  unfold Depth.read within
+  simp only [Json.Value.member, List.find?, String.reduceEq, decide_true, decide_false,
+    Option.map_some, Option.bind_some, hc8, hs0, ↓reduceIte]
+  rw [hv]
+  simp only [Option.bind_some, hg, Option.map_some, Option.isSome_some]
+
+theorem Line.read_result_sample :
+    Line.read (.object [("jsonrpc", .string "2.0"), ("id", .number "0"),
+      ("result", .object [("accepted", .bool true)])]) = .result 0 (some true) := by
+  have h0 := numeral_zero
+  simp [Line.read, notified, resulted, within, text, count, accepting, flag, h0,
+    Json.Value.member]
+  rfl
 
 end Acorn.Host.Microduck

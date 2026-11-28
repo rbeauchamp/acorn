@@ -1,4 +1,8 @@
-import Acorn.Host.Checkpoint.Codec
+module
+
+public import Acorn.Host.Checkpoint.Codec
+
+@[expose] public section
 
 namespace Acorn.Checkpoint
 

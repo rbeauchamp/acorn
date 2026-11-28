@@ -1,4 +1,8 @@
-import AcornVerif.Perceiving
+module
+
+public import AcornVerif.Perceiving
+
+@[expose] public section
 
 namespace AcornVerif.Kernel
 open Acorn.Features

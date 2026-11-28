@@ -1,5 +1,9 @@
-import Acorn.Host.Ansi
-import Acorn.Host.Baseline
+module
+
+public import Acorn.Host.Ansi
+public import Acorn.Host.Baseline
+
+@[expose] public section
 
 namespace Acorn.WorldDriver
 open Host

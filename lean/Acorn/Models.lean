@@ -1,4 +1,8 @@
-import Acorn.Temporal
+module
+
+public import Acorn.Temporal
+
+@[expose] public section
 
 namespace Acorn.Features
 
@@ -47,7 +51,10 @@ theorem ValueFunction.rankedValues_def (value : ValueFunction criterion dimensio
     value.rankedValues ranked expected =
       value.controller.learners.map fun learner =>
         Binary32.sumMap .zero ranked.occupied fun entry =>
-          (learner.state.weights.get entry.2).value.mul (expected.get entry.1).value := rfl
+          (learner.state.weights.get entry.2).value.mul (expected.get entry.1).value := by
+  simp only [ValueFunction.rankedValues, ValueFunction.rankedValuesCosted, Costed.bind_val,
+    Costed.mapVector_val, Binary32.sumMap, Binary32.sumMapCosted, Costed.foldl_val,
+    ← Costed.bind_eq, Costed.pure_val, Costed.op_val, RankedFeatures.occupied]
 
 def ValueFunction.rankedNominal (value : ValueFunction criterion dimension)
     (ranked : RankedFeatures dimension)
@@ -71,7 +78,9 @@ def Transition.expectedAt (transition : Transition dimension criterion)
 theorem Transition.expectedAt_def (transition : Transition dimension criterion)
     (input : SwiftTd.ActiveSet (rankDimension dimension)) :
     transition.expectedAt input = transition.rows.map fun row =>
-      Bounded32.project expectationRange (row.state.linearPrediction input) := rfl
+      Bounded32.project expectationRange (row.state.linearPrediction input) := by
+  simp only [Transition.expectedAt, Transition.expectedAtCosted, Costed.mapVector_val,
+    Costed.bind_val, Costed.op_val, NumericState.linearPrediction]
 
 def Transition.expected (transition : Transition dimension criterion)
     (features : SwiftTd.ActiveSet dimension) :
@@ -104,8 +113,10 @@ theorem Transition.outcomeValues_def (transition : Transition dimension criterio
       let wide := Conversion.widen shared
       Vector.ofFn fun action =>
         Conversion.narrow (((Conversion.widen (ranked.get action)).add wide).add
-          (Conversion.widen ((transition.deviations.get action).state.linearPrediction input))) :=
-  rfl
+          (Conversion.widen ((transition.deviations.get action).state.linearPrediction input))) := by
+  simp only [Transition.outcomeValues, Transition.outcomeValuesCosted, Costed.bind_val,
+    Costed.ofFn_val, Costed.op_val, RankedFeatures.input, Transition.expectedAt,
+    ValueFunction.rankedValues, NumericState.linearPrediction]
 
 def Transition.lookaheadCosted (transition : Transition dimension criterion)
     (value : ValueFunction criterion dimension) (features : SwiftTd.ActiveSet dimension)
@@ -125,7 +136,9 @@ theorem Transition.lookahead_def (transition : Transition dimension criterion)
     (shared : Binary32) :
     transition.lookahead value features shared = comparisonValue criterion
       (⟨transition.outcomeValues value features shared, value.epsilon⟩ :
-        PolicySnapshot metaCount) := rfl
+        PolicySnapshot metaCount) := by
+  simp only [Transition.lookahead, Transition.lookaheadCosted, Costed.bind_val,
+    Transition.outcomeValues, comparisonValue]
 
 def Transition.residual (transition : Transition dimension criterion)
     (value : ValueFunction criterion dimension) (features : SwiftTd.ActiveSet dimension) :
@@ -175,11 +188,17 @@ theorem Transition.outcome_def (transition : Transition dimension criterion)
         (comparisonValue criterion (⟨ranked, value.epsilon⟩ : PolicySnapshot metaCount))
       ⟨seen, criterion.rule.gamma.mul residual, Vector.ofFn fun action =>
         criterion.rule.gamma.mul
-          (((complete.get action).sub (ranked.get action)).sub residual)⟩ := rfl
+          (((complete.get action).sub (ranked.get action)).sub residual)⟩ := by
+  simp only [Transition.outcome, Transition.outcomeCosted, Costed.bind_val, Costed.ofFn_val,
+    Costed.op_val, Costed.pure_val, RankedFeatures.indicator, Controller.predictAll,
+    ValueFunction.rankedValues, comparisonValue]
 
 theorem Transition.outcome_shared (transition : Transition dimension criterion)
     (value : ValueFunction criterion dimension) (features : SwiftTd.ActiveSet dimension) :
-    (transition.outcome value features).shared = transition.residualTarget value features := rfl
+    (transition.outcome value features).shared = transition.residualTarget value features := by
+  rw [Transition.outcome_def]
+  simp only [Transition.residualTarget, Transition.residual, ValueFunction.nominal,
+    ValueFunction.rankedNominal, Controller.snapshot_def]
 
 def Transition.updateRows (transition : Transition dimension criterion)
     (update : RankIdx dimension → Managed (criterion.config .demon) (rankDimension dimension) →
@@ -219,7 +238,8 @@ theorem Transition.updateRows_costed (transition : Transition dimension criterio
       (transition.updateRowsCosted (fun position row => Costed.pure (update position row))
         (fun action learner => Costed.pure (deviate action learner))).val := by
   cases transition
-  rfl
+  simp only [Transition.updateRows, Transition.updateRowsCosted, Costed.bind_val,
+    Costed.mapFinIdx_val, Costed.ite_val, Costed.pure_val, Costed.op_val]
 
 def Transition.beginCosted (transition : Transition dimension criterion)
     (features : SwiftTd.ActiveSet dimension) : Costed (Transition dimension criterion) := do
@@ -248,7 +268,9 @@ theorem Transition.begin_def (transition : Transition dimension criterion)
         (fun _ learner => Managed.apply (config := config) (dimension := rank) learner
           (.beginTrajectory input) trivial) := by
   cases transition
-  rfl
+  simp only [Transition.begin, Transition.beginCosted, Transition.updateRows,
+    Transition.updateRowsCosted, Costed.bind_val, Costed.charge_val, Costed.mapFinIdx_val,
+    Costed.ite_val, Costed.pure_val, Costed.op_val, RankedFeatures.input, Managed.apply]
 
 def Transition.stepCosted (transition : Transition dimension criterion)
     (features : SwiftTd.ActiveSet dimension) : Costed (Transition dimension criterion) := do
@@ -277,7 +299,9 @@ theorem Transition.step_def (transition : Transition dimension criterion)
         (fun _ learner => Managed.apply (config := config) (dimension := rank) learner
           (.step input .zero) trivial) := by
   cases transition
-  rfl
+  simp only [Transition.step, Transition.stepCosted, Transition.updateRows,
+    Transition.updateRowsCosted, Costed.bind_val, Costed.charge_val, Costed.mapFinIdx_val,
+    Costed.ite_val, Costed.pure_val, Costed.op_val, RankedFeatures.input, Managed.apply]
 
 def Transition.terminalCosted (transition : Transition dimension criterion)
     (outcome : Outcome dimension) : Costed (Transition dimension criterion) :=
@@ -310,7 +334,9 @@ theorem Transition.terminal_def (transition : Transition dimension criterion)
         (fun action learner => Managed.apply (config := config) (dimension := rank) learner
           (.terminal (outcome.deviations.get action)) trivial) := by
   cases transition
-  rfl
+  simp only [Transition.terminal, Transition.terminalCosted, Transition.updateRows,
+    Transition.updateRowsCosted, Costed.bind_val, Costed.charge_val, Costed.mapFinIdx_val,
+    Costed.ite_val, Costed.pure_val, Costed.op_val, Managed.apply]
 
 def Model.predictCosted (model : Model dimension criterion)
     (value : ValueFunction criterion dimension) (base : SwiftTd.ActiveSet dimension)
@@ -354,7 +380,10 @@ theorem Model.predict_def (model : Model dimension criterion)
         ⟨Bounded32.project _ (reward.state.predict features),
           transition.lookahead value base (continuation.state.linearPrediction features),
           Bounded32.project _ (duration.state.predict features)⟩ := by
-  cases model <;> rfl
+  cases model <;>
+    simp only [Model.predict, Model.predictCosted, ← Costed.bind_eq, Costed.bind_val,
+      Costed.op_val, modelInput, NumericState.predict, NumericState.linearPrediction,
+      Transition.lookahead]
 
 def Model.beginCosted (model : Model dimension criterion) (base : SwiftTd.ActiveSet dimension) :
     Costed (Model dimension criterion) :=
@@ -387,7 +416,9 @@ theorem Model.begin_def (model : Model dimension criterion) (base : SwiftTd.Acti
         .differential (r.apply (.beginTrajectory features) trivial)
           (c.apply (.beginTrajectory features) trivial)
           (d.apply (.beginTrajectory features) trivial) (t.begin base) := by
-  cases model <;> rfl
+  cases model <;>
+    simp only [Model.begin, Model.beginCosted, ← Costed.bind_eq, Costed.bind_val, Costed.op_val,
+      modelInput, Managed.apply, Transition.begin]
 
 def Model.stepCosted (model : Model dimension criterion) (base : SwiftTd.ActiveSet dimension)
     (age : ModelAge) (reward : Binary32) : Costed (Model dimension criterion) :=
@@ -421,7 +452,9 @@ theorem Model.step_def (model : Model dimension criterion) (base : SwiftTd.Activ
         .differential (r.apply (.step features reward) trivial)
           (c.apply (.step features .zero) trivial) (d.apply (.step features .one) trivial)
           (t.step base) := by
-  cases model <;> rfl
+  cases model <;>
+    simp only [Model.step, Model.stepCosted, ← Costed.bind_eq, Costed.bind_val, Costed.op_val,
+      modelInput, Managed.apply, Transition.step]
 
 def Model.terminalCosted (model : Model dimension criterion)
     (value : ValueFunction criterion dimension) (features : SwiftTd.ActiveSet dimension)
@@ -459,7 +492,9 @@ theorem Model.terminal_def (model : Model dimension criterion)
         .differential (r.apply (.terminal reward) trivial)
           (c.apply (.terminal outcome.shared) trivial) (d.apply (.terminal .one) trivial)
           (t.terminal outcome) := by
-  cases model <;> rfl
+  cases model <;>
+    simp only [Model.terminal, Model.terminalCosted, Costed.bind_val, Costed.op_val,
+      Transition.outcome, Managed.apply, Transition.terminal]
 
 def Managed.restartTrajectoryCosted {config : Acorn.Config} {dimension : Dimension}
     (learner : Managed config dimension) (features : SwiftTd.ActiveSet dimension) :
@@ -475,7 +510,9 @@ def Managed.restartTrajectory {config : Acorn.Config} {dimension : Dimension}
 theorem Managed.restartTrajectory_def {config : Acorn.Config} {dimension : Dimension}
     (learner : Managed config dimension) (features : SwiftTd.ActiveSet dimension) :
     learner.restartTrajectory features =
-      (learner.apply .release trivial).apply (.step features .zero) trivial := rfl
+      (learner.apply .release trivial).apply (.step features .zero) trivial := by
+  simp only [Managed.restartTrajectory, Managed.restartTrajectoryCosted, Costed.bind_val,
+    Managed.apply]
 
 def Managed.stopTrajectoryCosted {config : Acorn.Config} {dimension : Dimension}
     (learner : Managed config dimension) (target : Binary32) : Costed (Managed config dimension) :=
@@ -493,7 +530,9 @@ theorem Managed.stopTrajectory_def {config : Acorn.Config} {dimension : Dimensio
     (learner : Managed config dimension) (target : Binary32) :
     learner.stopTrajectory target =
       (learner.apply (.first (target.sub learner.state.transient.vOld)
-        learner.state.transient.vDelta .zero) trivial).apply .release trivial := rfl
+        learner.state.transient.vDelta .zero) trivial).apply .release trivial := by
+  simp only [Managed.stopTrajectory, Managed.stopTrajectoryCosted, Costed.charge_val,
+    Costed.bind_val, Costed.attach_val, Managed.apply]
 
 def Transition.restartCosted (transition : Transition dimension criterion)
     (features : SwiftTd.ActiveSet dimension) : Costed (Transition dimension criterion) := do
@@ -520,7 +559,10 @@ theorem Transition.restart_def (transition : Transition dimension criterion)
         (fun _ learner =>
           Managed.restartTrajectory (config := config) (dimension := rank) learner input) := by
   cases transition
-  rfl
+  simp only [Transition.restart, Transition.restartCosted, Transition.updateRows,
+    Transition.updateRowsCosted, Costed.bind_val, Costed.charge_val, Costed.mapFinIdx_val,
+    Costed.ite_val, Costed.pure_val, Costed.op_val, RankedFeatures.input,
+    Managed.restartTrajectory]
 
 def Transition.stopCosted (transition : Transition dimension criterion)
     (outcome : Outcome dimension) : Costed (Transition dimension criterion) :=
@@ -553,7 +595,9 @@ theorem Transition.stop_def (transition : Transition dimension criterion)
         (fun action learner => Managed.stopTrajectory (config := config) (dimension := rank)
           learner (outcome.deviations.get action)) := by
   cases transition
-  rfl
+  simp only [Transition.stop, Transition.stopCosted, Transition.updateRows,
+    Transition.updateRowsCosted, Costed.bind_val, Costed.charge_val, Costed.mapFinIdx_val,
+    Costed.ite_val, Costed.pure_val, Costed.op_val, Managed.stopTrajectory]
 
 def Model.restartCosted (model : Model dimension criterion) (base : SwiftTd.ActiveSet dimension)
     (age : ModelAge) : Costed (Model dimension criterion) :=
@@ -585,7 +629,9 @@ theorem Model.restart_def (model : Model dimension criterion) (base : SwiftTd.Ac
       | .differential r c d t =>
         .differential (r.restartTrajectory features) (c.restartTrajectory features)
           (d.restartTrajectory features) (t.restart base) := by
-  cases model <;> rfl
+  cases model <;>
+    simp only [Model.restart, Model.restartCosted, ← Costed.bind_eq, Costed.bind_val,
+      Costed.op_val, modelInput, Managed.restartTrajectory, Transition.restart]
 
 def Model.stopCosted (model : Model dimension criterion)
     (value : ValueFunction criterion dimension) (features : SwiftTd.ActiveSet dimension)
@@ -621,7 +667,9 @@ theorem Model.stop_def (model : Model dimension criterion)
         let outcome := t.outcome value features
         .differential (r.stopTrajectory reward) (c.stopTrajectory outcome.shared)
           (d.stopTrajectory .one) (t.stop outcome) := by
-  cases model <;> rfl
+  cases model <;>
+    simp only [Model.stop, Model.stopCosted, Costed.bind_val, Costed.op_val, Transition.outcome,
+      Managed.stopTrajectory, Transition.stop]
 
 def modelOperations (criterion : Criterion) (dimension : Dimension) : OptionModelOps criterion dimension :=
   ⟨Model.beginCosted, Model.stepCosted, Model.terminalCosted, fun model value features =>

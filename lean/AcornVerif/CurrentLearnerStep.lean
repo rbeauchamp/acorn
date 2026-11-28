@@ -1,16 +1,20 @@
-import Acorn.SwiftTd
-import AcornVerif.CurrentArithmetic
-import AcornVerif.CurrentBackupBounds
-import AcornVerif.CurrentCreditHorizon
-import AcornVerif.CurrentDivision
-import AcornVerif.CurrentLearner
-import AcornVerif.CurrentLearnerArithmetic
-import AcornVerif.CurrentPrediction
-import AcornVerif.CurrentPreReward
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
+module
+
+public import Acorn.SwiftTd
+public import AcornVerif.CurrentArithmetic
+public import AcornVerif.CurrentBackupBounds
+public import AcornVerif.CurrentCreditHorizon
+public import AcornVerif.CurrentDivision
+public import AcornVerif.CurrentLearner
+public import AcornVerif.CurrentLearnerArithmetic
+public import AcornVerif.CurrentPrediction
+public import AcornVerif.CurrentPreReward
+public import Mathlib.Tactic.Linarith
+public import Mathlib.Tactic.NormNum
+public import Mathlib.Tactic.Positivity
+public import Mathlib.Tactic.Ring
+
+@[expose] public section
 
 namespace AcornVerif.CurrentLearnerStep
 open Acorn
@@ -962,7 +966,9 @@ private theorem second_fold_vDelta {cfg : Acorn.Config} {dim : Dimension}
       NumericState.secondLoopElement cfg overshoot e t p.1 p.2 i) (s, vd)).2 =
       Binary32.sumFrom vd (indices.map fun idx => (s.transient.deltaWeight.get idx).value) := by
   induction indices generalizing s vd with
-  | nil => rfl
+  | nil =>
+    rw [Binary32.sumFrom_def]
+    rfl
   | cons a rest ih =>
     rw [List.foldl_cons, List.map_cons]
     have hDW : ∀ idx : FeatIdx dim,
@@ -979,6 +985,7 @@ private theorem second_fold_vDelta {cfg : Acorn.Config} {dim : Dimension}
         vd.add (s.transient.deltaWeight.get a).value := by
       cases overshoot <;> rfl
     rw [hV2]
+    simp only [Binary32.sumFrom_def]
     rfl
 
 theorem secondLoop_pointwise {cfg : Acorn.Config} {dim : Dimension}

@@ -1,5 +1,9 @@
-import Acorn.Digits
-import Acorn.SwiftTd
+module
+
+public import Acorn.Digits
+public import Acorn.SwiftTd
+
+@[expose] public section
 
 namespace Acorn.SwiftTdDriver
 

@@ -1,5 +1,9 @@
-import Acorn.Host.Observation
-import Acorn.Conversion
+module
+
+public import Acorn.Host.Observation
+public import Acorn.Conversion
+
+@[expose] public section
 
 namespace Acorn.Host
 

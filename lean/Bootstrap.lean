@@ -1,5 +1,9 @@
-import Lean.Data.Json.Parser
-import Lean.Data.Json.FromToJson.Basic
+module
+
+public import Lean.Data.Json.Parser
+public import Lean.Data.Json.FromToJson.Basic
+
+public section
 
 namespace AcornBootstrap
 open Lean

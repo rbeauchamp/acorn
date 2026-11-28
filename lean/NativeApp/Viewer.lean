@@ -1,6 +1,10 @@
-import NativeApp.Assets
-import Acorn.Host.Viewer.Options
-import Acorn.Host.Forever
+module
+
+public import NativeApp.Assets
+public import Acorn.Host.Viewer.Options
+public import Acorn.Host.Forever
+
+public section
 
 namespace NativeApp
 open Acorn.Host Acorn.Host.Viewer
@@ -80,7 +84,7 @@ private def pollBrowser (opener : IO.Ref (Option (String × BrowserChild))) : IO
     try IO.eprintln s!"Browser launch status unavailable. Open {url} in your browser."
     catch _ => pure ()
 
-def runViewer (arguments : List String) : IO UInt32 := do
+def runViewer (loop : Forever) (arguments : List String) : IO UInt32 := do
   let options ← match ViewerOptions.decode arguments with
     | .ok options => pure options
     | .error error => throw (IO.userError (error.message ++
@@ -90,9 +94,9 @@ def runViewer (arguments : List String) : IO UInt32 := do
   let directory ← RunDirectory.open options.directory
   let config ← supervisorConfig options directory
   let (persisted, source) ← initialState directory config.child
-  let supervisor ← Supervisor.new config directory persisted source
+  let supervisor ← Supervisor.new loop config directory persisted source
   let stop ← StopFlag.new
-  stop.withCommands options.controlStdin do
+  stop.withCommands loop options.controlStdin do
     let viewer ← supervisor.http viewerAssets
     let server ← (viewer.serve options.port).wait
     let shutdown ← IO.asTask server.waitShutdown.wait (prio := .dedicated)
@@ -116,18 +120,18 @@ def runViewer (arguments : List String) : IO UInt32 := do
         | .accepted => pure ()
         | _ => throw (IO.userError "initial Start request could not be queued")
       if options.openBrowser then opener.set (← openBrowser url)
-      for _ in forever do
+      for _ in loop do
         pollBrowser opener
         if ← stop.requested then return 0
         if (← IO.getTaskState shutdown) == .finished then
           match shutdown.get with
           | .ok () => return 0
           | .error error => throw error
-        supervisor.step
+        supervisor.step loop
         IO.sleep 50
       throw (IO.userError "viewer loop ended without a result")
     finally
-      try supervisor.shutdown
+      try supervisor.shutdown loop
       finally
         try
           server.shutdown.wait
@@ -139,8 +143,9 @@ def runViewer (arguments : List String) : IO UInt32 := do
 
 end NativeApp
 
-def _root_.NativeApp.Viewer.main (arguments : List String) : IO UInt32 := do
-  try NativeApp.runViewer arguments
+def _root_.NativeApp.Viewer.main (loop : Acorn.Host.Forever) (arguments : List String) :
+    IO UInt32 := do
+  try NativeApp.runViewer loop arguments
   catch error =>
     try IO.eprintln s!"acorn-viewer: {error}" catch _ => pure ()
     return 1

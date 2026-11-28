@@ -1,4 +1,8 @@
-import Acorn.Host.Viewer.PersistedState
+module
+
+public import Acorn.Host.Viewer.PersistedState
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 

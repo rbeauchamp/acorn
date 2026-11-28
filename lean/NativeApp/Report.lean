@@ -1,6 +1,10 @@
-import Acorn.Host.AgentAudit
-import Acorn.Host.Baseline
-import Acorn.Host.Viewer.NativeCore
+module
+
+public import Acorn.Host.AgentAudit
+public import Acorn.Host.Baseline
+public import Acorn.Host.Viewer.NativeCore
+
+@[expose] public section
 
 namespace NativeApp
 open Acorn Acorn.Host Acorn.Host.Viewer Acorn.Features Acorn.Handcrafted
@@ -69,7 +73,7 @@ private def destinationIdentity (path : System.FilePath) : IO System.FilePath :=
   let some name := path.fileName | throw (IO.userError "report destination has no file name")
   return (← IO.FS.realPath (path.parent.getD ".")) / name
 
-def openCsv (path : System.FilePath) (checkpoint : Option System.FilePath)
+@[no_expose] def openCsv (path : System.FilePath) (checkpoint : Option System.FilePath)
     (construction : AgentConstruction) : IO IO.FS.Handle := do
   let destination ← destinationIdentity path
   if let some image := checkpoint then

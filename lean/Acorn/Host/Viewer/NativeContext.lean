@@ -1,7 +1,11 @@
-import Acorn.Host.Viewer.CoreTelemetry
-import Acorn.Host.Viewer.NativeResources
-import Std.Sync.Mutex
-import Std.Time.DateTime.Timestamp
+module
+
+public import Acorn.Host.Viewer.CoreTelemetry
+public import Acorn.Host.Viewer.NativeResources
+public import Std.Sync.Mutex
+public import Std.Time.DateTime.Timestamp
+
+public section
 
 namespace Acorn.Host.Viewer
 
@@ -93,6 +97,6 @@ def NativeContext.observer {config : Features.Config} {dimension : Dimension}
       observer.onAttemptEnd frame metrics }
 
 theorem ContextParameters.refused_identity (parameters : ContextParameters) :
-    parameters.resolve .refused = parameters.resolve .missing := rfl
+    parameters.resolve .refused = parameters.resolve .missing := by rfl
 
 end Acorn.Host.Viewer

@@ -1,4 +1,8 @@
-import AcornVerif.CurrentConcealedTargetRung
+module
+
+public import AcornVerif.CurrentConcealedTargetRung
+
+@[expose] public section
 
 namespace AcornVerif.CurrentConcealedTargetRungFinds
 open Acorn Acorn.Features Acorn.Handcrafted
@@ -255,6 +259,7 @@ theorem rung_finds (planning : PlanningSelection) :
         (executedAgent (rungConstruction planning).initial.agent) visit index := by
     intro index member
     obtain ⟨point, -, rfl⟩ := List.mem_map.mp member
+    rw [AgentConstruction.initial_agent]
     exact (cold_found_within (profile := (rungConstruction planning).profile) rfl rfl planning
       witnessLive rfl 7 72 (admit point)).mpr
         (found_met (rungConstruction planning).profile.taskMode point.1 point.2)

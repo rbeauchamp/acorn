@@ -1,5 +1,9 @@
-import Acorn.Host.WorldState
-import AcornVerif.CurrentFloor
+module
+
+public import Acorn.Host.WorldState
+public import AcornVerif.CurrentFloor
+
+@[expose] public section
 
 set_option exponentiation.threshold 2048
 

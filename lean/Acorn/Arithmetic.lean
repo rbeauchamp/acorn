@@ -1,5 +1,9 @@
-import Acorn.Admission
-import Acorn.Cost
+module
+
+public import Acorn.Admission
+public import Acorn.Cost
+
+@[expose] public section
 
 namespace Acorn
 
@@ -26,7 +30,8 @@ def sumFrom (initial : Binary32) (values : List Binary32) : Binary32 :=
   (sumFromCosted initial values).val
 
 theorem sumFrom_def (initial : Binary32) (values : List Binary32) :
-    sumFrom initial values = values.foldl add initial := rfl
+    sumFrom initial values = values.foldl add initial := by
+  simp [sumFrom, sumFromCosted, Costed.foldl_val, Costed.op_val]
 
 @[inline] def sumMapCosted {α : Type} (site : Site) (initial : Binary32) (values : List α)
     (read : α → Costed Binary32) : Costed Binary32 :=
@@ -38,8 +43,9 @@ theorem sumFrom_def (initial : Binary32) (values : List Binary32) :
   (sumMapCosted .sumTerm initial values fun value => Costed.pure (read value)).val
 
 theorem sumMap_def {α : Type} (initial : Binary32) (values : List α) (read : α → Binary32) :
-    sumMap initial values read = values.foldl (fun total value => total.add (read value)) initial :=
-  rfl
+    sumMap initial values read = values.foldl (fun total value => total.add (read value)) initial := by
+  simp [sumMap, sumMapCosted, Costed.foldl_val, ← Costed.bind_eq, Costed.bind_val, Costed.op_val,
+    Costed.pure_val]
 
 theorem sumMap_eq {α : Type} (initial : Binary32) (values : List α)
     (read : α → Binary32) :

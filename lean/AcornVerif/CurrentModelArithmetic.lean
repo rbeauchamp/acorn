@@ -1,4 +1,8 @@
-import AcornVerif.CurrentLearnerArithmetic
+module
+
+public import AcornVerif.CurrentLearnerArithmetic
+
+@[expose] public section
 
 open Acorn
 open Float.Model (Format UnpackedFloat)

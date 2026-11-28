@@ -1,4 +1,8 @@
-import AcornVerif.CurrentConcealedTargetRungFirstVisit
+module
+
+public import AcornVerif.CurrentConcealedTargetRungFirstVisit
+
+@[expose] public section
 
 namespace AcornVerif.CurrentOnePlace
 open Acorn Acorn.Features Acorn.Handcrafted
@@ -327,10 +331,23 @@ end Rest
 
 section Rung
 
+private def afterByWord (explorer : Explorer Grid.interface.actions) :
+    ℕ → Explorer Grid.interface.actions
+  | 0 => explorer
+  | time + 1 => (afterByWord explorer time).byWord.2
+
+private theorem after_eq_byWord (explorer : Explorer Grid.interface.actions) (time : ℕ) :
+    explorer.after time = afterByWord explorer time := by
+  induction time with
+  | zero => rfl
+  | succ time ih =>
+    simp only [Explorer.after, afterByWord, ih, Explorer.step_eq]
+
 theorem door_calm :
     (rungExplorer.after 2).run.bind ExploratoryRun.serve = none ∧
       (beginExploration Grid.interface.actions declaredRate (rungExplorer.after 2).rng).1 =
         none := by
+  rw [after_eq_byWord]
   decide +kernel
 
 theorem small_fits (planning : PlanningSelection)
@@ -359,59 +376,64 @@ theorem rung_door (planning : PlanningSelection) (shown paid : Percept Grid.inte
         Door.start 2 = rungExplorer.actionAt 0 ∧
       Kernel.perceptAt (door (rungExplorer.actionAt 0) shown paid) (rungAgent planning)
         Door.start 3 = paid := by
+  dsimp only [rungAgent]
+  rw [AgentConstruction.initial_agent]
+  let init := Agent.initial Grid.interface (rungConstruction planning).profile
+    (rungConstruction planning).config .discounted (rungConstruction planning).dimension planning
+  let agent := executedAgent init
   have opens : Kernel.actionAt (door (rungExplorer.actionAt 0) shown paid)
-      (rungAgent planning) Door.start 0 = rungExplorer.actionAt 0 :=
+      agent Door.start 0 = rungExplorer.actionAt 0 :=
     cold_actions (profile := (rungConstruction planning).profile)
       (config := (rungConstruction planning).config)
       (dimension := (rungConstruction planning).dimension) rfl rfl planning
       (door (rungExplorer.actionAt 0) shown paid) Door.start 0
       (fun earlier before => absurd before (Nat.not_lt_zero earlier))
   obtain ⟨shows, stepped, back⟩ := door_visit (rungExplorer.actionAt 0) shown paid
-    (rungAgent planning) 0 rfl
+    agent 0 rfl
   obtain ⟨showsNext, -, -⟩ := door_visit (rungExplorer.actionAt 0) shown paid
-    (rungAgent planning) (0 + 1 + 1) back
-  have fits : ∀ time, (laidAt (rungConstruction planning).initial.agent
+    agent (0 + 1 + 1) back
+  have fits : ∀ time, (laidAt init
       (door (rungExplorer.actionAt 0) shown paid) Door.start time).features.indices.length ≤
       1999 := fun time => by
     refine small_fits planning
       (Kernel.memoryAt (door (rungExplorer.actionAt 0) shown paid)
-        (rungAgent planning) Door.start time)
+        agent Door.start time)
       (Kernel.perceptAt (door (rungExplorer.actionAt 0) shown paid)
-        (rungAgent planning) Door.start time) ?_
+        agent Door.start time) ?_
     change ((door (rungExplorer.actionAt 0) shown paid).percept
       (Kernel.stateAt (door (rungExplorer.actionAt 0) shown paid)
-        (rungAgent planning) Door.start time)).frame.words.length ≤ 174
+        agent Door.start time)).frame.words.length ≤ 174
     rcases door_percept (rungExplorer.actionAt 0) shown paid
       (Kernel.stateAt (door (rungExplorer.actionAt 0) shown paid)
-        (rungAgent planning) Door.start time) with same | same
+        agent Door.start time) with same | same
     · rw [same]
       exact small
     · rw [same]
       exact smallPaid
   have heldNext : word ∈ (Kernel.perceptAt (door (rungExplorer.actionAt 0) shown paid)
-      (rungAgent planning) Door.start (0 + 1 + 1)).frame.words := by
+      agent Door.start (0 + 1 + 1)).frame.words := by
     rw [showsNext]
     exact held
   have heldFirst : word ∈ (Kernel.perceptAt (door (rungExplorer.actionAt 0) shown paid)
-      (rungAgent planning) Door.start 0).frame.words := by
+      agent Door.start 0).frame.words := by
     rw [shows]
     exact held
   have shares := shared_slot
     (Kernel.memoryAt (door (rungExplorer.actionAt 0) shown paid)
-      (rungAgent planning) Door.start (0 + 1 + 1))
+      agent Door.start (0 + 1 + 1))
     (Kernel.memoryAt (door (rungExplorer.actionAt 0) shown paid)
-      (rungAgent planning) Door.start 0) .learnThenAct .learnThenAct _ _ word
+      agent Door.start 0) .learnThenAct .learnThenAct _ _ word
     heldNext heldFirst (rungConstruction planning).config.tilingsPositive
   have again := door_again (profile := (rungConstruction planning).profile)
     (config := (rungConstruction planning).config)
     (dimension := (rungConstruction planning).dimension) rfl rfl rfl
-    (rungConstruction planning).initial.agent
+    init
     Quiet.initial ctrlQuiet_initial (rungExplorer.actionAt 0) shown paid opens
     (by change 0 + (0 + 1) < 1000; omega) silent pays fits shares door_calm.1 door_calm.2
   refine ⟨?_, again.1, again.2⟩
   change (door (rungExplorer.actionAt 0) shown paid).percept
     (Kernel.stateAt (door (rungExplorer.actionAt 0) shown paid)
-      (rungAgent planning) Door.start (0 + 1)) = paid
+      agent Door.start (0 + 1)) = paid
   rw [stepped, opens, decide_eq_true rfl]
   rfl
 
@@ -429,14 +451,19 @@ theorem rung_lock (planning : PlanningSelection) (shown later paid : Percept Gri
       rungExplorer.actionAt 1 ≠ rungExplorer.actionAt 0 ∧
       Kernel.perceptAt (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid)
         (rungAgent planning) Lock.start 5 = later := by
+  dsimp only [rungAgent]
+  rw [AgentConstruction.initial_agent]
+  let init := Agent.initial Grid.interface (rungConstruction planning).profile
+    (rungConstruction planning).config .discounted (rungConstruction planning).dimension planning
+  let agent := executedAgent init
   obtain ⟨shows, next, ended, back⟩ := lock_visit (rungExplorer.actionAt 0)
-    (rungExplorer.actionAt 1) shown later paid (rungAgent planning) 0 rfl
+    (rungExplorer.actionAt 1) shown later paid agent 0 rfl
   obtain ⟨showsNext, -, -, -⟩ := lock_visit (rungExplorer.actionAt 0)
-    (rungExplorer.actionAt 1) shown later paid (rungAgent planning)
+    (rungExplorer.actionAt 1) shown later paid agent
     (0 + 1 + 1 + 1) back
   have opens : Kernel.actionAt
       (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid)
-      (rungAgent planning) Lock.start 0 = rungExplorer.actionAt 0 :=
+      agent Lock.start 0 = rungExplorer.actionAt 0 :=
     cold_actions (profile := (rungConstruction planning).profile)
       (config := (rungConstruction planning).config)
       (dimension := (rungConstruction planning).dimension) rfl rfl planning
@@ -444,7 +471,7 @@ theorem rung_lock (planning : PlanningSelection) (shown later paid : Percept Gri
       (fun earlier before => absurd before (Nat.not_lt_zero earlier))
   have turns : Kernel.actionAt
       (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid)
-      (rungAgent planning) Lock.start 1 = rungExplorer.actionAt 1 :=
+      agent Lock.start 1 = rungExplorer.actionAt 1 :=
     cold_actions (profile := (rungConstruction planning).profile)
       (config := (rungConstruction planning).config)
       (dimension := (rungConstruction planning).dimension) rfl rfl planning
@@ -455,20 +482,20 @@ theorem rung_lock (planning : PlanningSelection) (shown later paid : Percept Gri
           shows).trans ((congrArg Binary32.isZero silent).trans (by decide)))
   have apart : rungExplorer.actionAt 0 ≠ rungExplorer.actionAt 1 :=
     rung_early_distinct 0 1 (by omega) (by omega) (by omega)
-  have fits : ∀ time, (laidAt (rungConstruction planning).initial.agent
+  have fits : ∀ time, (laidAt init
       (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid) Lock.start
       time).features.indices.length ≤ 1999 := fun time => by
     refine small_fits planning
       (Kernel.memoryAt (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later
-        paid) (rungAgent planning) Lock.start time)
+        paid) agent Lock.start time)
       (Kernel.perceptAt (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later
-        paid) (rungAgent planning) Lock.start time) ?_
+        paid) agent Lock.start time) ?_
     change ((lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid).percept
       (Kernel.stateAt (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later
-        paid) (rungAgent planning) Lock.start time)).frame.words.length ≤ 174
+        paid) agent Lock.start time)).frame.words.length ≤ 174
     rcases lock_percept (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid
       (Kernel.stateAt (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later
-        paid) (rungAgent planning) Lock.start time) with same | same | same
+        paid) agent Lock.start time) with same | same | same
     · rw [same]
       exact small
     · rw [same]
@@ -477,78 +504,78 @@ theorem rung_lock (planning : PlanningSelection) (shown later paid : Percept Gri
       exact smallPaid
   have heldNext : word ∈ (Kernel.perceptAt
       (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid)
-      (rungAgent planning) Lock.start (0 + 1 + 1 + 1)).frame.words := by
+      agent Lock.start (0 + 1 + 1 + 1)).frame.words := by
     rw [showsNext]
     exact held
   have heldLater : word ∈ (Kernel.perceptAt
       (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid)
-      (rungAgent planning) Lock.start (0 + 1)).frame.words := by
+      agent Lock.start (0 + 1)).frame.words := by
     rw [next]
     exact nested word held
   have shares := shared_slot
     (Kernel.memoryAt (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid)
-      (rungAgent planning) Lock.start (0 + 1 + 1 + 1))
+      agent Lock.start (0 + 1 + 1 + 1))
     (Kernel.memoryAt (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid)
-      (rungAgent planning) Lock.start (0 + 1)) .learnThenAct .learnThenAct _ _
+      agent Lock.start (0 + 1)) .learnThenAct .learnThenAct _ _
     word heldNext heldLater (rungConstruction planning).config.tilingsPositive
-  have moved := loop_step (rungConstruction planning).initial.agent
+  have moved := loop_step init
     (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid) Lock.start 0
   have bank :
-      (rungConstruction planning).initial.agent.control.runtime.lifecycle.representation.bank =
+      init.control.runtime.lifecycle.representation.bank =
       (Kernel.memoryAt (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later
-        paid) (rungAgent planning) Lock.start
+        paid) agent Lock.start
         (0 + 1)).control.runtime.lifecycle.representation.bank := by
     rw [moved]
     exact (young_bank rfl _ _ (by change 0 < 1000; decide)).symm
   have stored :
-      (rungConstruction planning).initial.agent.control.runtime.references.demonPredictions =
+      init.control.runtime.references.demonPredictions =
       (Kernel.memoryAt (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later
-        paid) (rungAgent planning) Lock.start
+        paid) agent Lock.start
         (0 + 1)).control.runtime.references.demonPredictions := by
     rw [moved]
     exact (cold_step_predictions (primitive_learns rfl) .learnThenAct _).symm
   have wordsNested : ∀ word ∈ (Kernel.perceptAt
       (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid)
-      (rungAgent planning) Lock.start 0).frame.words,
+      agent Lock.start 0).frame.words,
       word ∈ (Kernel.perceptAt
         (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid)
-        (rungAgent planning) Lock.start (0 + 1)).frame.words := by
+        agent Lock.start (0 + 1)).frame.words := by
     rw [shows, next]
     exact nested
   have symbolsSame : (Kernel.perceptAt
       (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid)
-      (rungAgent planning) Lock.start 0).frame.symbols =
+      agent Lock.start 0).frame.symbols =
       (Kernel.perceptAt
         (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid)
-        (rungAgent planning) Lock.start (0 + 1)).frame.symbols := by
+        agent Lock.start (0 + 1)).frame.symbols := by
     rw [shows, next]
     exact symbols
   have calm := rung_calm 3 (by omega) (by omega)
   have departs := lock_departs (profile := (rungConstruction planning).profile)
     (config := (rungConstruction planning).config)
     (dimension := (rungConstruction planning).dimension) rfl rfl rfl
-    (rungConstruction planning).initial.agent
+    init
     Quiet.initial ctrlQuiet_initial (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown
     later paid apart opens turns (by change 0 + (1 + 1) < 1000; omega) silent still pays fits
     shares
-    (fun slot _ inFirst => choose_nested (rungConstruction planning).initial.agent
+    (fun slot _ inFirst => choose_nested init
       (Kernel.memoryAt (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later
-        paid) (rungAgent planning) Lock.start (0 + 1)) .learnThenAct
+        paid) agent Lock.start (0 + 1)) .learnThenAct
       .learnThenAct _ _ wordsNested symbolsSame bank stored slot inFirst)
     calm.1 calm.2
   refine ⟨?_, departs.1, fun same => apart same.symm, departs.2⟩
   change (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid).percept
     (Kernel.stateAt (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid)
-      (rungAgent planning) Lock.start (0 + 1 + 1)) = paid
+      agent Lock.start (0 + 1 + 1)) = paid
   rw [ended]
   change (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid).percept
     (Lock.done
       (decide (Kernel.actionAt
           (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid)
-          (rungAgent planning) Lock.start 0 = rungExplorer.actionAt 0) &&
+          agent Lock.start 0 = rungExplorer.actionAt 0) &&
         decide (Kernel.actionAt
           (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid)
-          (rungAgent planning) Lock.start 1 = rungExplorer.actionAt 1))) = paid
+          agent Lock.start 1 = rungExplorer.actionAt 1))) = paid
   rw [opens, turns, decide_eq_true rfl, decide_eq_true rfl]
   rfl
 

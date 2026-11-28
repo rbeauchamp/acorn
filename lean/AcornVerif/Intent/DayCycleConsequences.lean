@@ -1,4 +1,8 @@
-import AcornVerif.Intent.DayCycle
+module
+
+public import AcornVerif.Intent.DayCycle
+
+@[expose] public section
 
 namespace AcornVerif.Intent.DayCycle
 

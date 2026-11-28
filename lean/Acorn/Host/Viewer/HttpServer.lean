@@ -1,10 +1,14 @@
-import Acorn.Digits
-import Acorn.Host.Viewer.Broadcast
-import Acorn.Host.Viewer.ControlRequest
-import Acorn.Host.Viewer.RunDirectory
-import Acorn.Host.Viewer.ServerView
-import Acorn.Host.Viewer.StageBmp
-import Std.Http.Server
+module
+
+public import Acorn.Digits
+public import Acorn.Host.Viewer.Broadcast
+public import Acorn.Host.Viewer.ControlRequest
+public import Acorn.Host.Viewer.RunDirectory
+public import Acorn.Host.Viewer.ServerView
+public import Acorn.Host.Viewer.StageBmp
+public import Std.Http.Server
+
+public section
 
 namespace Acorn.Host.Viewer
 open Std Async Http
@@ -222,7 +226,7 @@ def paceRemainingMs (lastSent : Option Nat) (nowMs : Nat) (paceMs : Nat) : Nat :
   | some prev => paceMs - (nowMs - prev)
 
 theorem paceRemainingMs_initial (nowMs paceMs : Nat) :
-    paceRemainingMs none nowMs paceMs = 0 := rfl
+    paceRemainingMs none nowMs paceMs = 0 := by rfl
 
 theorem paceRemainingMs_bounded (lastSent : Option Nat) (nowMs paceMs : Nat) :
     paceRemainingMs lastSent nowMs paceMs ≤ paceMs := by

@@ -1,5 +1,9 @@
-import Acorn.Rng
-import Init.Data.Vector.Perm
+module
+
+public import Acorn.Rng
+public import Init.Data.Vector.Perm
+
+@[expose] public section
 
 namespace Acorn.Rng
 

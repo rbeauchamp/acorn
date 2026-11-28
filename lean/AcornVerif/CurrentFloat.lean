@@ -1,5 +1,9 @@
-import Acorn.Rng
-import Acorn.Conversion
+module
+
+public import Acorn.Rng
+public import Acorn.Conversion
+
+@[expose] public section
 
 namespace AcornVerif.CurrentFloat
 open Acorn

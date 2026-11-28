@@ -1,7 +1,11 @@
-import AcornVerif.CurrentTemporal
-import AcornVerif.CurrentConstants
-import AcornVerif.CurrentOrder
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+module
+
+public import AcornVerif.CurrentTemporal
+public import AcornVerif.CurrentConstants
+public import AcornVerif.CurrentOrder
+public import Mathlib.Algebra.Order.BigOperators.Group.Finset
+
+@[expose] public section
 
 namespace AcornVerif.TemporalSupport
 open Acorn Acorn.Features Acorn.Handcrafted
@@ -198,8 +202,9 @@ theorem declared_branch_mass :
 theorem declared_draw_explored {count : Word.Count} (snapshot : PolicySnapshot count)
     (declared : snapshot.epsilon = Handcrafted.declaredRate) (rng : Rng.Xoshiro256) :
     (snapshot.draw rng).1.explored = decide ((rng.next.1 >>> 11).toNat < 10737418 * 2 ^ 23) := by
-  change rng.nextF64.1.less (Conversion.widen snapshot.epsilon.value) = _
-  rw [declared, declared_branch]
+  rw [PolicySnapshot.draw_def]
+  dsimp only
+  rw [PolicyDecision.stored_explored, declared, declared_branch]
 
 theorem declared_persistent_explored {count : Word.Count} (snapshot : PolicySnapshot count)
     (declared : snapshot.epsilon = Handcrafted.declaredRate) (rng : Rng.Xoshiro256) :
@@ -228,13 +233,19 @@ theorem select_declared {profile : FeatureProfile} {config : Features.Config}
   rcases CurrentTemporal.select_persistent state next models plan features potentials reward
     goal decision executed with served | ⟨origin, ⟨_, drawn⟩ | ⟨slot, _, drawn⟩, handed⟩
   · exact Or.inl served
-  · have epsilon := (origin.declared_rates declared).1
+  · have epsilon :
+        (origin.runtime.lifecycle.consumers.control.snapshot features origin.controlRate).epsilon =
+          Handcrafted.declaredRate := by
+      rw [Controller.snapshot_def]
+      exact (origin.declared_rates declared).1
     exact Or.inr ⟨_, _, handed, drawn, epsilon,
       drawn.2.1.trans (declared_persistent_explored _ epsilon _)⟩
   · have epsilon : (CurrentTemporal.optionSnapshot origin slot features).epsilon =
-        Handcrafted.declaredRate := (origin.declared_rates declared).2.2 fun _ =>
-      (origin.runtime.lifecycle.consumers.skills.get slot).policy.exploreRate
-        (count := interface.actions)
+        Handcrafted.declaredRate := by
+      simp only [CurrentTemporal.optionSnapshot, Controller.snapshot_def]
+      exact (origin.declared_rates declared).2.2 fun _ =>
+        (origin.runtime.lifecycle.consumers.skills.get slot).policy.exploreRate
+          (count := interface.actions)
     exact Or.inr ⟨_, _, handed, drawn, epsilon,
       drawn.2.1.trans (declared_persistent_explored _ epsilon _)⟩
 

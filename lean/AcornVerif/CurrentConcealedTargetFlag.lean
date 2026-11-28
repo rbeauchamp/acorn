@@ -1,5 +1,9 @@
-import AcornVerif.Perceiving
-import AcornVerif.CurrentConcealedTargetTwin
+module
+
+public import AcornVerif.Perceiving
+public import AcornVerif.CurrentConcealedTargetTwin
+
+@[expose] public section
 
 namespace AcornVerif.CurrentConcealedTargetFlag
 open Acorn Acorn.Features Acorn.Handcrafted

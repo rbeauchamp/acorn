@@ -1,4 +1,8 @@
-import Acorn.Host.Checkpoint.Admission
+module
+
+public import Acorn.Host.Checkpoint.Admission
+
+@[expose] public section
 
 namespace Acorn.Handcrafted
 open Features
@@ -48,11 +52,11 @@ structure AgentConstruction.State (construction : AgentConstruction) where
     construction.dimension construction.planning
   reached : construction.Reached agent
 
-def AgentConstruction.initial (construction : AgentConstruction) : construction.State :=
+@[no_expose] def AgentConstruction.initial (construction : AgentConstruction) : construction.State :=
   ⟨Agent.initial _ _ _ _ _ _, .initial⟩
 
 theorem AgentConstruction.initial_agent (construction : AgentConstruction) :
-    construction.initial.agent = Agent.initial _ _ _ _ _ _ := rfl
+    construction.initial.agent = Agent.initial _ _ _ _ _ _ := by rfl
 
 theorem AgentConstruction.State.ext {construction : AgentConstruction}
     {first second : construction.State} (same : first.agent = second.agent) : first = second := by
@@ -61,7 +65,7 @@ theorem AgentConstruction.State.ext {construction : AgentConstruction}
   cases same
   rfl
 
-def AgentConstruction.State.restore {construction : AgentConstruction}
+@[no_expose] def AgentConstruction.State.restore {construction : AgentConstruction}
     (state : construction.State) (image : construction.Image)
     (admitted : ∃ bytes, Checkpoint.loadCandidate construction bytes = .ok image) :
     Option construction.State :=
@@ -104,13 +108,20 @@ theorem AgentConstruction.State.restore_exact {construction : AgentConstruction}
   obtain ⟨restored, found, agent⟩ := Option.map_eq_some_iff.mp same
   exact ⟨restored, found, agent⟩
 
-def AgentConstruction.State.censorObservations {construction : AgentConstruction}
+@[no_expose] def AgentConstruction.State.censorObservations {construction : AgentConstruction}
     (state : construction.State) : construction.State :=
   ⟨state.agent.censorObservations, .censored state.reached⟩
 
-def AgentConstruction.State.beginSession {construction : AgentConstruction}
+theorem AgentConstruction.State.censorObservations_agent {construction : AgentConstruction}
+    (state : construction.State) :
+    state.censorObservations.agent = state.agent.censorObservations := by rfl
+
+@[no_expose] def AgentConstruction.State.beginSession {construction : AgentConstruction}
     (state : construction.State) : construction.State :=
   ⟨state.agent.beginSession, .session state.reached⟩
+
+theorem AgentConstruction.State.beginSession_agent {construction : AgentConstruction}
+    (state : construction.State) : state.beginSession.agent = state.agent.beginSession := by rfl
 
 structure AgentConstruction.Chosen (construction : AgentConstruction) where
   private mk ::
@@ -119,7 +130,7 @@ structure AgentConstruction.Chosen (construction : AgentConstruction) where
   origin : ∃ agent observation result, construction.Reached agent ∧
     (construction.agentCallbacks.choose agent observation result).2 = chosen
 
-def AgentConstruction.callbacks (construction : AgentConstruction) :
+@[no_expose] def AgentConstruction.callbacks (construction : AgentConstruction) :
     Host.AgentCallbacks construction.order construction.State
       (AgentObservation construction.config construction.dimension) :=
   let raw := construction.agentCallbacks
@@ -144,16 +155,29 @@ theorem AgentConstruction.callbacks_act (construction : AgentConstruction)
     (result : Host.RawStepResult) :
     ((construction.callbacks.act state observation result).1,
         (construction.callbacks.act state observation result).2.agent) =
-      (Agent.callbacks construction.order).act state.agent observation result := rfl
+      (Agent.callbacks construction.order).act state.agent observation result := by rfl
+
+theorem AgentConstruction.callbacks_recordEnvironment (construction : AgentConstruction)
+    (state : construction.State) (family : Host.GoalFamily) (reward : Binary32) :
+    (construction.callbacks.recordEnvironment state family reward).agent =
+      (Agent.callbacks construction.order).recordEnvironment state.agent family reward := by rfl
+
+theorem AgentConstruction.callbacks_recordAttempt (construction : AgentConstruction)
+    (state : construction.State) (family : Host.GoalFamily) (cycle steps : UInt64)
+    (achieved : Bool) :
+    (construction.callbacks.recordAttempt state family cycle steps achieved).agent =
+      (Agent.callbacks construction.order).recordAttempt state.agent family cycle steps
+        achieved := by rfl
 
 def AgentConstruction.runCampaign (construction : AgentConstruction)
+    (loop : Host.Forever)
     (_ : Grid.interface.timing = .synchronized) (config : Host.WorldConfig)
     (seed : UInt64) (selection : Host.AgentSelection) (spec : Host.CampaignSpec)
     (observer : Host.StreamObserver
       (AgentObservation construction.config construction.dimension))
     (checkpoint : Option (Host.CheckpointHooks construction.State)) (readStop : BaseIO Bool) :
     IO (Except Host.RunnerError (Host.CampaignResult config construction.State)) :=
-  Host.runCampaign config seed selection spec (fun _ => IO.lazyPure fun _ => construction.initial)
+  Host.runCampaign loop config seed selection spec (fun _ => IO.lazyPure fun _ => construction.initial)
     construction.callbacks observer checkpoint readStop
 
 structure DefaultConstruction where
@@ -195,7 +219,7 @@ theorem DefaultConstruction.reached_prefix (admitted : DefaultConstruction) :
     | clear => exact DefaultConstruction.reached_prefix admitted rest .initial
     | stop => exact reached
 
-def DefaultConstruction.runPrefix (admitted : DefaultConstruction)
+@[no_expose] def DefaultConstruction.runPrefix (admitted : DefaultConstruction)
     (state : admitted.construction.State)
     (inputs : List (AgentInput admitted.construction.config admitted.construction.criterion
       admitted.construction.dimension)) :
@@ -208,7 +232,7 @@ theorem DefaultConstruction.runPrefix_agent (admitted : DefaultConstruction)
     (inputs : List (AgentInput admitted.construction.config admitted.construction.criterion
       admitted.construction.dimension)) :
     ((admitted.runPrefix state inputs).1.agent, (admitted.runPrefix state inputs).2) =
-      state.agent.runPrefix inputs := rfl
+      state.agent.runPrefix inputs := by rfl
 
 @[noinline] def AgentConstruction.execute (admitted : DefaultConstruction)
     (inputs : List (AgentInput admitted.construction.config admitted.construction.criterion

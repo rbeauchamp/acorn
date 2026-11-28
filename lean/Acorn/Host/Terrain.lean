@@ -1,5 +1,9 @@
-import Acorn.Host.Geometry
-import Acorn.Rng
+module
+
+public import Acorn.Host.Geometry
+public import Acorn.Rng
+
+@[expose] public section
 
 namespace Acorn.Host
 

@@ -1,5 +1,9 @@
-import AcornVerif.AgreementTelemetryPrecision
-import Acorn.Handcrafted.Cumulants
+module
+
+public import AcornVerif.AgreementTelemetryPrecision
+public import Acorn.Handcrafted.Cumulants
+
+@[expose] public section
 
 namespace AcornVerif.AgreementLifecycle
 open Acorn Acorn.Lifetime

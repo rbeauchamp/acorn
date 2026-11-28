@@ -1,5 +1,9 @@
-import Acorn.FeatureConstants
-import Acorn.FeatureLifecycle
+module
+
+public import Acorn.FeatureConstants
+public import Acorn.FeatureLifecycle
+
+@[expose] public section
 
 namespace Acorn.Features
 

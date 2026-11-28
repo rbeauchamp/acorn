@@ -1,5 +1,9 @@
-import Acorn.FeatureConsumers
-import Acorn.FeatureHistory
+module
+
+public import Acorn.FeatureConsumers
+public import Acorn.FeatureHistory
+
+@[expose] public section
 
 namespace Acorn.Features
 

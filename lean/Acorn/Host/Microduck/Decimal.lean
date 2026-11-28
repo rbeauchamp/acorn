@@ -1,4 +1,8 @@
-import Acorn.Json
+module
+
+public import Acorn.Json
+
+@[expose] public section
 
 namespace Acorn.Host.Microduck
 

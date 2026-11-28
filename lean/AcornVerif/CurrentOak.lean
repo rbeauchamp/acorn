@@ -1,5 +1,9 @@
-import Acorn.Host.AgentPrefix
-import AcornVerif.Oak
+module
+
+public import Acorn.Host.AgentPrefix
+public import AcornVerif.Oak
+
+@[expose] public section
 
 namespace AcornVerif.CurrentOak
 open Acorn Acorn.Features Acorn.Handcrafted
@@ -274,8 +278,8 @@ theorem features_eq (state : Agent interface profile config criterion dimension 
       encode dimension state.control.runtime.lifecycle.representation.bank
         (observation.words ++ feedbackWords interface.feedback interface.layout
           state.control.runtime.references.demonPredictions.words 0)
-        observation.symbols :=
-  (state.frame observation).fresh
+        observation.symbols := by
+  rw [(state.frame observation).fresh, state.words_def]
 
 theorem units_eq (state : Agent interface profile config criterion dimension planning)
     (observation : Frame interface) :
@@ -407,12 +411,15 @@ theorem decideOption_event (skill : Skill actions config criterion dimension dis
     skill.decideOption activation features potential goal estimate rate =
       if goal then .ending .goal
       else skill.decideOption activation features potential false estimate rate := by
-  cases goal <;> rfl
+  cases goal with
+  | true => exact Skill.goal_ends skill activation features potential estimate rate
+  | false => rfl
 
 theorem continuation_event (skill : Skill actions config criterion dimension discounts)
     (activation : OptionActivation mode) (features : SwiftTd.ActiveSet dimension)
     (potential : Potential) (estimate : Binary32) (rate : ConsumerRate) :
-    continuation (skill.decideOption activation features potential true estimate rate) = none :=
+    continuation (skill.decideOption activation features potential true estimate rate) = none := by
+  rw [Skill.goal_ends]
   rfl
 
 theorem continuation_cap (skill : Skill actions config criterion dimension discounts)
@@ -422,8 +429,11 @@ theorem continuation_cap (skill : Skill actions config criterion dimension disco
     continuation (skill.decideOption activation features potential goal estimate rate) =
       none := by
   cases goal with
-  | true => rfl
-  | false => simp [Skill.decideOption_def, continuation, capped]
+  | true => exact continuation_event skill activation features potential estimate rate
+  | false =>
+    rw [Skill.cap_ends skill activation features potential estimate rate
+      (by have := activation.age.isLt; omega)]
+    rfl
 
 theorem settleFollowing_event (skill : Skill actions config criterion dimension discounts)
     (models : OptionModelOps criterion dimension) (value : ValueFunction criterion dimension)

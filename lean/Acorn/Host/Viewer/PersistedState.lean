@@ -1,6 +1,10 @@
-import Acorn.Host.Viewer.RunDirectory
-import Acorn.Host.Viewer.Wire
-import Acorn.Rng
+module
+
+public import Acorn.Host.Viewer.RunDirectory
+public import Acorn.Host.Viewer.Wire
+public import Acorn.Rng
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 
@@ -256,7 +260,7 @@ private def stateBytes (handle : IO.FS.Handle) (remaining : Nat) (bytes : ByteAr
   else throw (IO.userError "viewer state exceeds 4096 bytes")
 termination_by remaining
 
-def RunDirectory.readState (directory : RunDirectory) (child : Option (List String)) :
+@[no_expose] def RunDirectory.readState (directory : RunDirectory) (child : Option (List String)) :
     IO StateRead := do
   try discard (directory.path .state).symlinkMetadata
   catch error =>

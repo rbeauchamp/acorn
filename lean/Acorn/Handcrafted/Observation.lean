@@ -1,5 +1,9 @@
-import Acorn.Handcrafted.Signals
-import Acorn.Host.Observation
+module
+
+public import Acorn.Handcrafted.Signals
+public import Acorn.Host.Observation
+
+@[expose] public section
 
 namespace Acorn.Handcrafted
 open Features Host

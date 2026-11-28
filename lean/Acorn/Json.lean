@@ -1,4 +1,8 @@
-import Acorn.Digits
+module
+
+public import Acorn.Digits
+
+@[expose] public section
 
 namespace Acorn.Json
 
@@ -116,40 +120,40 @@ structure Numeral.Formed (numeral : Numeral) : Prop where
   exponent : ∀ exponent, numeral.exponent = some exponent →
     exponent.digits ≠ [] ∧ ∀ c ∈ exponent.digits, Numeral.Digit c
 
-private def Numeral.run (cs : List Char) : Option (List Char × List Char) :=
+def Numeral.run (cs : List Char) : Option (List Char × List Char) :=
   if (cs.takeWhile Char.isDigit).isEmpty then none
   else some (cs.takeWhile Char.isDigit, cs.dropWhile Char.isDigit)
 
-private def Numeral.scanWhole : List Char → Option (List Char × List Char)
+def Numeral.scanWhole : List Char → Option (List Char × List Char)
   | [] => none
   | head :: tail => if head = '0' then some (['0'], tail) else Numeral.run (head :: tail)
 
-private def Numeral.scanFraction : List Char → Option (Option (List Char) × List Char)
+def Numeral.scanFraction : List Char → Option (Option (List Char) × List Char)
   | [] => some (none, [])
   | head :: tail =>
     if head = '.' then (Numeral.run tail).map fun found => (some found.1, found.2)
     else some (none, head :: tail)
 
-private def Numeral.scanSign : List Char → Option Bool × List Char
+def Numeral.scanSign : List Char → Option Bool × List Char
   | [] => (none, [])
   | head :: tail =>
     if head = '+' then (some false, tail)
     else if head = '-' then (some true, tail)
     else (none, head :: tail)
 
-private def Numeral.scanPower (upper : Bool) (tail : List Char) :
+def Numeral.scanPower (upper : Bool) (tail : List Char) :
     Option (Option Exponent × List Char) :=
   (Numeral.run (Numeral.scanSign tail).2).map fun found =>
     (some ⟨upper, (Numeral.scanSign tail).1, found.1⟩, found.2)
 
-private def Numeral.scanExponent : List Char → Option (Option Exponent × List Char)
+def Numeral.scanExponent : List Char → Option (Option Exponent × List Char)
   | [] => some (none, [])
   | head :: tail =>
     if head = 'e' then Numeral.scanPower false tail
     else if head = 'E' then Numeral.scanPower true tail
     else some (none, head :: tail)
 
-private def Numeral.scanMinus : List Char → Bool × List Char
+def Numeral.scanMinus : List Char → Bool × List Char
   | [] => (false, [])
   | head :: tail => if head = '-' then (true, tail) else (false, head :: tail)
 
@@ -606,10 +610,14 @@ private def elements : Nat → Nat → List Char → List Value → Except Strin
     | _ => throw "expected array separator or end"
 end
 
-def parse (text : String) : Except String Value := do
+@[no_expose] def parse (text : String) : Except String Value := do
   let (v, rest) ← value (text.length + 2) 0 text.toList
   unless (ws rest).isEmpty do throw "trailing JSON input"
   return v
+
+theorem parse_empty : (parse "").isOk = false := by decide +kernel
+
+theorem parse_emptyObject : (parse "{}").isOk = true := by decide +kernel
 
 def unicodeWhitespace (c : Char) : Bool :=
   let n := c.toNat
@@ -1311,9 +1319,23 @@ private theorem nullableEntry_read (name : String) (item : Option Scalar)
     simp only [deep, ↓reduceIte, ws_cons 'n' _ (by decide)]
     rfl
 
-def nullableChars (members : List (String × Option Scalar)) : List Char :=
+@[no_expose] def nullableChars (members : List (String × Option Scalar)) : List Char :=
   '{' :: (joined ((members.map fun pair => nullableEntry pair.1 pair.2).map Entry.chars) ++
     ['}', '\n'])
+
+theorem nullableChars_eq (members : List (String × Option Scalar)) :
+    nullableChars members =
+      '{' :: (joined (members.map fun pair =>
+        member pair.1 (match pair.2 with | some s => s.chars | none => ['n', 'u', 'l', 'l'])) ++
+        ['}', '\n']) := by
+  unfold nullableChars
+  congr 1
+  congr 1
+  congr 1
+  rw [List.map_map]
+  refine List.map_congr_left fun pair _ => ?_
+  rcases pair with ⟨k, v⟩
+  cases v <;> rfl
 
 def nullableValue (members : List (String × Option Scalar)) : Value :=
   .object (members.map fun pair => (pair.1, match pair.2 with | some s => s.value | none => .null))

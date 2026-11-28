@@ -1,5 +1,9 @@
-import Acorn.Host.Viewer.Wire
-import Acorn.Host.Viewer.WorldMemory
+module
+
+public import Acorn.Host.Viewer.Wire
+public import Acorn.Host.Viewer.WorldMemory
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 

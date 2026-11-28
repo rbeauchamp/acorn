@@ -1,5 +1,9 @@
-import Mathlib.Analysis.SpecificLimits.Normed
-import Mathlib.Analysis.InnerProductSpace.PiL2
+module
+
+public import Mathlib.Analysis.SpecificLimits.Normed
+public import Mathlib.Analysis.InnerProductSpace.PiL2
+
+@[expose] public section
 
 namespace AcornVerif.AgreementPrecision
 open scoped BigOperators

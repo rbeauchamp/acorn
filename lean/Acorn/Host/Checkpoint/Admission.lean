@@ -1,5 +1,9 @@
-import Acorn.Host.Checkpoint.Frame
-import Acorn.Host.Checkpoint.Image
+module
+
+public import Acorn.Host.Checkpoint.Frame
+public import Acorn.Host.Checkpoint.Image
+
+@[expose] public section
 
 namespace Acorn.Checkpoint
 open Features Handcrafted Lifetime

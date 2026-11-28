@@ -1,5 +1,9 @@
-import AcornVerif.Visits
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+module
+
+public import AcornVerif.Visits
+public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+
+@[expose] public section
 
 namespace AcornVerif.Kernel
 open Acorn.Features

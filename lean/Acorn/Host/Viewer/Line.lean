@@ -1,5 +1,9 @@
-import Init
-import Acorn.Host.Forever
+module
+
+public import Init
+public import Acorn.Host.Forever
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 
@@ -52,9 +56,9 @@ theorem LineBytes.append_exact (line next : LineBytes) (byte : UInt8)
   · cases accepted; rfl
   · contradiction
 
-def readLines (input : IO.FS.Stream) (consume : LineResult → IO Unit) : IO Unit := do
+def readLines (loop : Forever) (input : IO.FS.Stream) (consume : LineResult → IO Unit) : IO Unit := do
   let mut decoder := LineDecoder.reading .empty
-  for _ in forever do
+  for _ in loop do
     let chunk ← input.read 1
     if chunk.isEmpty then
       if let some result := decoder.finish then consume result

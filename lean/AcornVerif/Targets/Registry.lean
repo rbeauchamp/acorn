@@ -1,7 +1,11 @@
-import AcornVerif.Targets.ColumnLatch
-import AcornVerif.Targets.CurrentConcealedTargetRung
-import AcornVerif.Targets.Json
-import AcornVerif.Targets.StateEntry
+module
+
+public import AcornVerif.Targets.ColumnLatch
+public import AcornVerif.Targets.CurrentConcealedTargetRung
+public import AcornVerif.Targets.Json
+public import AcornVerif.Targets.StateEntry
+
+@[expose] public section
 
 namespace AcornVerif.Targets
 
@@ -82,7 +86,13 @@ theorem find_named {targets : List Target} (distinct : (targets.map (·.name)).N
         fresh (List.mem_map.mpr ⟨target, later, same.symm⟩)
       simp [differs, step rest later]
 
-theorem registry_distinct : (registry.map (·.name)).Nodup := by decide +kernel
+private def nameKey : Lean.Name → List (Sum String Nat)
+  | .anonymous => []
+  | .str parent label => .inl label :: nameKey parent
+  | .num parent index => .inr index :: nameKey parent
+
+theorem registry_distinct : (registry.map (·.name)).Nodup :=
+  List.Nodup.of_map nameKey (by decide)
 
 theorem statementOf_name : ∀ target ∈ registry, statementOf target.name = target.statement := by
   intro target member

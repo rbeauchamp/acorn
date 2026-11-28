@@ -1,6 +1,10 @@
-import Acorn.Digits
-import Acorn.Host.CertificateSearch
-import Acorn.Host.Curriculum
+module
+
+public import Acorn.Digits
+public import Acorn.Host.CertificateSearch
+public import Acorn.Host.Curriculum
+
+@[expose] public section
 
 namespace Acorn.Host.CertificateDriver
 open CertificateSearch

@@ -1,6 +1,10 @@
-import AcornVerif.CurrentAccounting
-import AcornVerif.CuedDoorsPupil
-import Mathlib.Data.Fintype.Prod
+module
+
+public import AcornVerif.CurrentAccounting
+public import AcornVerif.CuedDoorsPupil
+public import Mathlib.Data.Fintype.Prod
+
+@[expose] public section
 
 namespace AcornVerif.Kernel
 open Acorn.Features

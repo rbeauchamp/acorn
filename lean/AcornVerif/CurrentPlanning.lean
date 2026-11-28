@@ -1,9 +1,14 @@
-import AcornVerif.CurrentPolicyMean
-import AcornVerif.CurrentRetirement
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.Group.MinMax
-import Mathlib.Data.Finset.Lattice.Fold
+module
+
+public import AcornVerif.CurrentPolicyMean
+public import AcornVerif.CurrentRetirement
+public import Mathlib.Algebra.BigOperators.Field
+public import Mathlib.Algebra.BigOperators.Ring.Finset
+public import Mathlib.Algebra.Order.BigOperators.Group.Finset
+public import Mathlib.Algebra.Order.Group.MinMax
+public import Mathlib.Data.Finset.Lattice.Fold
+
+@[expose] public section
 
 open Acorn Acorn.Features
 open AcornVerif.CurrentArithmetic AcornVerif.CurrentOrder AcornVerif.CurrentPrediction
@@ -330,7 +335,7 @@ theorem ranked_values_vacant (value : ValueFunction criterion dimension)
     (expected : Vector Expectation (rankDimension dimension).capacity)
     (action : Action metaCount.word.toNat) (vacant : ranked.occupied = []) :
     (value.rankedValues ranked expected).get action = Binary32.zero := by
-  rw [rankedValues_get, vacant]
+  rw [rankedValues_get, vacant, Binary32.sumFrom_def]
   rfl
 
 theorem ranked_nominal_bound (value : ValueFunction criterion dimension)
@@ -895,12 +900,26 @@ theorem discounted_backup_close
     continuationFinite
     (abs_le.mpr ⟨by linarith [rewardBounds.1, continuationRange.1],
       by linarith [rewardBounds.2, continuationRange.2]⟩)
+  have continuationEq : prediction.continuation =
+      (Prediction.project .g99 (PolicySnapshot.best
+        (⟨transition.outcomeValues value features
+          (continuation.state.linearPrediction (modelInput .discounted features age)),
+          value.epsilon⟩ : PolicySnapshot metaCount))).value := by
+    change ((Model.discounted reward continuation transition).predict value features
+      age).continuation = _
+    rw [Model.predict_def]
+    dsimp only
+    rw [Transition.lookahead_def]
+    rfl
   have target : numerical32 (prediction.target gain) = clamp (numerical32
       (prediction.reward.value.add (Prediction.project .g99 (PolicySnapshot.best
         (⟨transition.outcomeValues value features
           (continuation.state.linearPrediction (modelInput .discounted features age)),
-          value.epsilon⟩ : PolicySnapshot metaCount))).value)) :=
-    project_numeric _ outer.1
+          value.epsilon⟩ : PolicySnapshot metaCount))).value)) := by
+    unfold ModelPrediction.target
+    dsimp only
+    rw [continuationEq]
+    exact project_numeric _ outer.1
   rw [target]
   rw [continuationValue] at outer
   have lifted := clamp_lipschitz
@@ -1117,6 +1136,7 @@ theorem outcome_mean_rounding (transition : Transition dimension .differential)
     (⟨transition.outcomeValues value features shared, value.epsilon⟩ : PolicySnapshot metaCount)
     (8000 * (2 : ℚ) ^ k) fun action => ⟨(each action).1, (each action).2.2⟩
   have bounds := abs_le.mp close
+  rw [Transition.lookahead_def]
   change (PolicySnapshot.expected (⟨transition.outcomeValues value features shared,
     value.epsilon⟩ : PolicySnapshot metaCount)).Finite ∧ _
   unfold exactOutcomeMean
@@ -1205,7 +1225,9 @@ theorem differential_backup_rounding
     (gain.value.mul prediction.duration.value) prediction.reward.legal.1 product.1 centered.1
     differenceBound
   have continuationSame : prediction.continuation = transition.lookahead value features
-      (c.state.linearPrediction (modelInput .differential features age)) := rfl
+      (c.state.linearPrediction (modelInput .differential features age)) := by
+    change ((Model.differential r c d transition).predict value features age).continuation = _
+    rw [Model.predict_def]
   have sumBound : |numerical32 (prediction.reward.value.sub
       (gain.value.mul prediction.duration.value)) + numerical32 prediction.continuation| <
       8192 * (2 : ℚ) ^ k := by
@@ -1313,6 +1335,12 @@ theorem differential_continuation_bound
   change (c.state.linearPrediction (modelInput .differential features age)).Finite ∧
     |numerical32 (c.state.linearPrediction (modelInput .differential features age))| ≤
       predictionRadius (modelInput .differential features age).indices.length at shared
+  change ((Model.differential r c d transition).predict value features age).continuation.Finite ∧
+    |numerical32 ((Model.differential r c d transition).predict value features age).continuation| ≤
+      outcomeRadius transition features (modelInput .differential features age).indices.length
+  rw [Model.predict_def]
+  dsimp only
+  rw [Transition.lookahead_def]
   exact expected_bound
     (⟨transition.outcomeValues value features
       (c.state.linearPrediction (modelInput .differential features age)), value.epsilon⟩ :
@@ -1515,13 +1543,17 @@ theorem plan_empty {cfg : Acorn.Config} {actions : Nat}
       row).state = (controller.learners.get row).state := by
   by_cases same : row = action
   · subst same
+    rw [Controller.plan_def]
     change ((controller.learners.set row.val _ row.isLt)[row.val]).state = _
     rw [Vector.getElem_set_self]
     change ((controller.learners.get row).state.planStep cfg
       (SwiftTd.ActiveSet.empty dimension) target).1 = _
     rw [NumericState.planStep_def]
     dsimp only
-    split <;> rfl
+    split
+    · rfl
+    · rw [NumericState.planWeightsGo_def]
+      rfl
   · rw [CurrentModels.plan_other controller action row same]
 
 theorem fillVacant_held {α : Type} (slots : List (Option α)) (entrants : List α) (index : Nat)
@@ -1661,6 +1693,7 @@ theorem retire_fold_other (retired : List (RankIdx dimension)) (column : RankIdx
     have different : column ≠ head := fun same => absent (by simp [same])
     have rest : column ∉ tail := fun inside => absent (List.mem_cons_of_mem _ inside)
     rw [List.foldl_cons, ih (learner.retire head) rest]
+    simp only [Managed.retire_def, Managed.apply_state, SwiftTd.Entry.apply_def]
     exact CurrentRetirement.retireIndex_weight_other learner.state head column different
 
 theorem retire_fold_column (retired : List (RankIdx dimension)) (column : RankIdx dimension) :
@@ -1680,10 +1713,12 @@ theorem retire_fold_column (retired : List (RankIdx dimension)) (column : RankId
     apply ih (learner.retire head)
     by_cases same : column = head
     · rw [same]
+      simp only [Managed.retire_def, Managed.apply_state, SwiftTd.Entry.apply_def]
       exact Or.inr (retire_registers learner.state head).2.1
     · rcases source with member | zero
       · exact Or.inl ((List.mem_cons.mp member).resolve_left same)
       · refine Or.inr ?_
+        simp only [Managed.retire_def, Managed.apply_state, SwiftTd.Entry.apply_def]
         have kept := CurrentRetirement.retireIndex_weight_other learner.state head column same
         exact (congrArg Weight.value kept).trans zero
 
@@ -1892,6 +1927,7 @@ theorem model_predictions_finite {criterion : Criterion} {dimension : Dimension}
   refine ⟨?_, (model.predict value features age).duration.legal.1⟩
   cases model with
   | discounted reward continuation transition =>
+    rw [Model.predict_def]
     exact (Prediction.project .g99 _).legal.1
   | differential reward continuation duration transition =>
     exact (differential_continuation_bound reward continuation duration transition value features

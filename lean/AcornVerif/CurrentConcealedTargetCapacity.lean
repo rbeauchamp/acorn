@@ -1,5 +1,9 @@
-import AcornVerif.Capacity
-import AcornVerif.CurrentConcealedTargetMission
+module
+
+public import AcornVerif.Capacity
+public import AcornVerif.CurrentConcealedTargetMission
+
+@[expose] public section
 
 namespace AcornVerif.CurrentConcealedTargetCapacity
 open Acorn Acorn.Features Acorn.Handcrafted

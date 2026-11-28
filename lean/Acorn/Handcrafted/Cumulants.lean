@@ -1,6 +1,10 @@
-import Acorn.Demon
-import Acorn.Handcrafted.Observation
-import Acorn.Host.Terrain
+module
+
+public import Acorn.Demon
+public import Acorn.Handcrafted.Observation
+public import Acorn.Host.Terrain
+
+@[expose] public section
 
 namespace Acorn.Handcrafted
 open Acorn.Features Acorn.Host

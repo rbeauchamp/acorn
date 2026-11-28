@@ -1,6 +1,10 @@
-import Std.Sync.Mutex
-import Acorn.Host.Microduck.Loop
-import Acorn.Host.Forever
+module
+
+public import Std.Sync.Mutex
+public import Acorn.Host.Microduck.Loop
+public import Acorn.Host.Forever
+
+public section
 
 namespace Acorn.Host.Microduck
 
@@ -21,10 +25,10 @@ structure Transport where
 private def unbroken (line : String) : String :=
   String.ofList (line.toList.filter (· != '\n'))
 
-private def readLines (input : IO.FS.Stream) (heard : Std.Mutex (Array String))
+private def readLines (loop : Forever) (input : IO.FS.Stream) (heard : Std.Mutex (Array String))
     (ended : Std.Mutex (Option Nat)) : IO Unit := do
   try
-    for _ in forever do
+    for _ in loop do
       if ← IO.checkCanceled then return
       let line ← input.getLine
       if line.isEmpty then return
@@ -37,11 +41,11 @@ private def readLines (input : IO.FS.Stream) (heard : Std.Mutex (Array String))
       | some earlier => min earlier stopped
       | none => stopped))
 
-private def Connection.start (socket : System.FilePath) (heard : Std.Mutex (Array String))
+private def Connection.start (loop : Forever) (socket : System.FilePath) (heard : Std.Mutex (Array String))
     (ended : Std.Mutex (Option Nat)) : IO Connection := do
   let child ← IO.Process.spawn
     { connectionPipes with cmd := "/usr/bin/nc", args := #["-U", socket.toString] }
-  let reader ← IO.asTask (readLines (IO.FS.Stream.ofHandle child.stdout) heard ended)
+  let reader ← IO.asTask (readLines loop (IO.FS.Stream.ofHandle child.stdout) heard ended)
     (prio := .dedicated)
   return ⟨child, reader⟩
 
@@ -77,15 +81,15 @@ def Transport.take (transport : Transport) : BaseIO (Array String) :=
 def Transport.firstEnd (transport : Transport) : BaseIO (Option Nat) :=
   transport.ended.atomically get
 
-def Transport.within {α : Type} (control depth : System.FilePath)
+def Transport.within {α : Type} (loop : Forever) (control depth : System.FilePath)
     (body : Transport → IO α) : IO (α × Option Nat) := do
   let heard ← Std.Mutex.new #[]
   let ended ← Std.Mutex.new none
-  let first ← Connection.start control heard ended
-  let second ← (Connection.start control heard ended).tryCatch fun error => do
+  let first ← Connection.start loop control heard ended
+  let second ← (Connection.start loop control heard ended).tryCatch fun error => do
     Connection.stopAll [first]
     throw error
-  let third ← (Connection.start depth heard ended).tryCatch fun error => do
+  let third ← (Connection.start loop depth heard ended).tryCatch fun error => do
     Connection.stopAll [first, second]
     throw error
   let result ← tryFinally (body ⟨first, second, third, heard, ended⟩)

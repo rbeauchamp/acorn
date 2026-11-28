@@ -1,5 +1,9 @@
-import Acorn.Host.Viewer.CoreTelemetry
-import Acorn.Host.Viewer.ControlTelemetry
+module
+
+public import Acorn.Host.Viewer.CoreTelemetry
+public import Acorn.Host.Viewer.ControlTelemetry
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 open Features Handcrafted
@@ -131,16 +135,16 @@ def browserSchema : List (String × TelemetryShape) :=
 def stringSortKey (s : String) : Nat :=
   s.toByteArray.data.toList.foldl (fun acc b => (acc * 131 + b.toNat + 1) % 4294967291) 0
 
-private inductive NatTree where
+inductive NatTree where
   | leaf
   | node (val : Nat) (left right : NatTree)
 
-private def NatTree.contains (x : Nat) : NatTree → Bool
+def NatTree.contains (x : Nat) : NatTree → Bool
   | .leaf => false
   | .node v l r =>
     if x < v then l.contains x else if v < x then r.contains x else true
 
-private def NatTree.insertFresh (x : Nat) : NatTree → Option NatTree
+def NatTree.insertFresh (x : Nat) : NatTree → Option NatTree
   | .leaf => some (.node x .leaf .leaf)
   | .node v l r =>
     if x < v then (l.insertFresh x).map fun l' => .node v l' r
@@ -222,8 +226,8 @@ private theorem nodup_of_map {α β : Type} (f : α → β) : ∀ {xs : List α}
 
 theorem nodup_of_distinct_keys {α : Type} (key : α → Nat) (xs : List α)
     (distinct : natListDistinct (xs.map key) = true) :
-    xs.Nodup :=
-  nodup_of_map key (natListDistinct_go_spec distinct).1
+    xs.Nodup := by
+  exact nodup_of_map key (natListDistinct_go_spec distinct).1
 
 theorem eq_of_mem_of_nodup_fst {α β : Type} : ∀ {l : List (α × β)} {k : α} {v₁ v₂ : β},
     (l.map Prod.fst).Nodup → (k, v₁) ∈ l → (k, v₂) ∈ l → v₁ = v₂
@@ -238,8 +242,8 @@ theorem eq_of_mem_of_nodup_fst {α β : Type} : ∀ {l : List (α × β)} {k : �
       exact absurd (List.mem_map.mpr ⟨(_, v₁), m₁, rfl⟩) hnd.1
     · exact eq_of_mem_of_nodup_fst hnd.2 m₁ m₂
 
-theorem browserSchema_distinct : (browserSchema.map Prod.fst).Nodup :=
-  nodup_of_distinct_keys stringSortKey (browserSchema.map Prod.fst) (by decide +kernel)
+theorem browserSchema_distinct : (browserSchema.map Prod.fst).Nodup := by
+  exact nodup_of_distinct_keys stringSortKey (browserSchema.map Prod.fst) (by decide +kernel)
 
 set_option maxRecDepth 4096 in
 theorem browserSchema_execution {config : Features.Config} {dimension : Dimension}

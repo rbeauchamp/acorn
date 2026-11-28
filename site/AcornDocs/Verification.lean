@@ -1239,10 +1239,9 @@ In `lean/lakefile.lean`, passing `-j2` through weakLeanArgs bounds each compiler
 process to two threads, where the default is one for each processor, as a weak
 trace-neutral flag that changes no module elaboration; debug.skipKernelTC stays
 at its default (false), so the build kernel-checks every proof term alongside
-Regula's `lake lint` replay; `AcornVerif` sets allowNonModules to true solely to
-suppress Lake's requiresModuleSystem warning from Mathlib because `AcornVerif`
-imports non-module `Acorn` files (refused inside module files), changing no
-elaboration; and the generator-only `world-certificates` executable excludes
+Regula's `lake lint` replay; every claimed library (Acorn, AcornVerif,
+NativeApp, Bootstrap and AcornDocument) consists of Lean 4 `module` files
+without allowNonModules overrides; and the generator-only `world-certificates` executable excludes
 agent composition, the campaign runner and the random-policy comparator from its
 import closure (`AcornBoundaryAudit.generatorOnly`,
 `AcornBoundaryAudit.generatorExcluded`), though its closure holds the attempt
@@ -1255,7 +1254,7 @@ tag := "regula-audit"
 %%%
 
 [Regula](https://github.com/rbeauchamp/regula) is an audit of Lean builds. Acorn
-requires its release v0.13.1, pinned in `lean/lakefile.lean` and locked in
+requires its release v0.16.1, pinned in `lean/lakefile.lean` and locked in
 `lean/lake-manifest.json` at the commit that the release's tag names, and the
 merge gate requires the Regula audit:
 
@@ -1265,7 +1264,8 @@ merge gate requires the Regula audit:
 
 The script obtains Regula's proof verdict by the route that the release
 publishes: two commands, in order, on one build, each from the directory lean
-with no option of Lake's and with the variable `REGULA_FULL` unset. The first,
+with no option of Lake's and with the variables `REGULA_FULL` and `REGULA_PROOF`
+unset. The first,
 `lake build --wfail`, fails on any warning, which a proof hole gives. The second,
 `lake lint`, is Regula's checker. It reads the build, replays the claim's cone in
 Lean's kernel into an empty environment, and runs Regula's rules under the
@@ -1290,7 +1290,8 @@ the profile fails the audit.
 
 A pass of Regula's proof verdict means, as the release states, that the proofs
 of the claimed modules are sound and use only axioms that the profile allows,
-for a project that places no file or code aimed at the checker or the toolchain.
+and that Lean read each claimed file as a `module` file (RG1013), for a project
+that places no file or code aimed at the checker or the toolchain.
 Its two commands run in Acorn's own Lake, so a project written to attack them
 could make them print a pass whatever its build holds: through a library that
 the loader takes from the project's own library directory into the checker, a
@@ -1302,9 +1303,11 @@ of Acorn's trusted base, which no check of the gate establishes. The pass also
 rests on Regula's own list of assumptions about Lean, Lake and the operating
 system, and holds only in Regula's named configurations: Lean v4.36.0, the
 route above, and macOS 27.2 on Apple silicon or Ubuntu 24.04.5 LTS on x86-64.
-It says nothing about what a compiled program runs, which the checks of
-ordinary verification below cover, or about whether a theorem states what was
-meant, which review reads.
+Beyond RG1011's refusal of unexempted replacement, extern, initializer and
+foreign csimp attributes on claimed declarations and RG1012's refusal of claimed
+definitions whose values mention panic forms, it says nothing about what a
+compiled program runs, which the checks of ordinary verification below cover,
+or about whether a theorem states what was meant, which review reads.
 
 Regula's full verdict needs no assumption about the project. It starts the
 checker from a checkout of Regula built apart from the project, and before
@@ -1314,9 +1317,9 @@ system, no code of the project runs while it builds. Acorn cannot get it: only a
 project with no dependency in its Lake configuration and no Mathlib in its
 imports can, and Acorn requires Mathlib, Regula, FloatLib and lean-intent.
 Regula's
-[README](https://github.com/rbeauchamp/regula/tree/v0.13.1#what-a-pass-means)
+[README](https://github.com/rbeauchamp/regula/tree/v0.16.1#what-a-pass-means)
 and
-[specification](https://github.com/rbeauchamp/regula/blob/v0.13.1/specification/README.md#a-project-aimed-at-the-checker)
+[specification](https://github.com/rbeauchamp/regula/blob/v0.16.1/specification/README.md#a-project-aimed-at-the-checker)
 state both verdicts and what each rests on.
 
 The claim is the modules of the default targets of the Lake configuration and
@@ -1332,9 +1335,11 @@ modules into one environment, where Lean refuses two
 declarations of `main`. So Bootstrap, which `lean --run` interprets before anything is built,
 declares the one top-level `main` of the claim, and the root of each of the
 {splice}`numberWord applicationExecutables.length` application executables is a
-module of the library Entry, outside the claim. Its `main` applies the entry
-function of a claimed module, such as `Acorn.SwiftTdDriver.main`, and it holds
-nothing else; the theorem inventory refuses a theorem in it. AcornTools, the
+module of the library Entry, outside the claim. Each executable root's `main`
+applies the entry function of a claimed module, such as `Acorn.SwiftTdDriver.main`
+(supplying `Entry.Forever.unbounded` backed by `Entry.Forever.loopIO` in
+`lean/Entry/Forever.lean` where the host runs an unbounded IO loop), and Entry
+holds no theorem; the theorem inventory refuses a theorem in it. AcornTools, the
 reviewed tooling trust boundary with the
 {splice}`numberWord toolExecutables.length` tool executables, and the
 [documentation site](#documentation-site) are also outside the claim and hold no
@@ -1465,12 +1470,14 @@ paragraph gives an input that shows it, and that check stays.
 
 Ordinary verification alone therefore does not refuse a project axiom, a
 dependency on an axiom outside propext, Quot.sound and Classical.choice, a
-compiler-trusting proof, or a compiled unsafe or partial declaration outside
-RG1006's exempted forms (a partial recursion helper of a terminating recursive
-definition, or the unsafe implementation half of a verified compiler-generated
-constructor-index pair). The Regula audit refuses each of them, and the merge
-gate requires it. Run `./scripts/regula.sh` for it before proposing a change to
-a Lean source.
+compiler-trusting proof, a compiled unsafe, partial or `partial_fixpoint`
+declaration outside RG1006's exempted forms (a partial recursion helper of a
+terminating recursive definition, or the unsafe implementation half of a
+verified compiler-generated constructor-index pair), a claimed definition whose
+value mentions a panic form (RG1012), or a claimed module not elaborated as a
+Lean 4 `module` file (RG1013). The Regula audit refuses each of them, and the
+merge gate requires it. Run `./scripts/regula.sh` for it before proposing a
+change to a Lean source.
 Ordinary verification still refuses the words `axiom`, `sorry`, `unsafe`,
 partial and `native_decide` in every executing and proof source, through source
 admission, and a proof hole through the build, where a warning is an error.
@@ -1507,43 +1514,63 @@ read the transitive axiom set. The tools make no such check.
 claimed module that is unsafe, partial or named as a recursion helper, without
 an exempted form (a partial recursion helper of a terminating recursive
 definition, or the unsafe implementation half of a verified compiler-generated
-constructor-index pair on Lean v4.36.0), or a constant whose value mentions the
-loop constructs that while and repeat compile to. The tools make no such check
-of compiled declarations.
+constructor-index pair on Lean v4.36.0), a constant whose value mentions the
+loop constructs that while and repeat compile to, or a definition or opaque
+constant whose value directly mentions Lean.Order.fix (`partial_fixpoint`). The
+tools make no such check of compiled declarations.
 The host's loops that run until something outside the program happens, such as
-the end of a stream or a stop request, iterate over `Acorn.Host.forever`, whose
-iteration in IO and BaseIO is a fixed-point definition with the one-step
-unfolding of Lean's own loop (`Acorn.Host.forIn_io`). The viewer's stream of
-live frames runs in Std's Async monad, which runs a continuation in a task, so
-no such definition exists for it; it calls Std's own loop of that monad, the
-one that repeat reaches there, and that loop is part of the trusted toolchain.
+the end of a stream or a stop request, iterate over an injected total capability
+`Acorn.Host.Forever` (`lean/Acorn/Host/Forever.lean`), keeping all claimed
+libraries free of `partial_fixpoint`. The three OS executable entry points
+supply `Entry.Forever.unbounded` backed by `Entry.Forever.loopIO` in
+`lean/Entry/Forever.lean` (outside the claim, governed by the boundary,
+ownership and native-route audits, which verify the C self tail-jump in
+Entry/Forever.c). The viewer's stream of live frames runs in Std's Async monad,
+which runs a continuation in a task, so no such definition exists for it; it
+calls Std's own loop of that monad, the one that repeat reaches there, and that
+loop is part of the trusted toolchain.
+
+*Panic forms.* RG1012 refuses any claimed definition or opaque constant whose
+value mentions a panic form (panicCore, `panic`, panicWithPos,
+panicWithPosWithDecl, or a non-theorem constant whose last name component
+contains an exclamation mark, such as set! or get!). The tools make no such
+check across compiled definitions.
+
+*Lean 4 module files.* RG1013 refuses any claimed module whose file Lean did not
+elaborate as a Lean 4 `module` file. All claimed libraries (Acorn, AcornVerif,
+NativeApp, Bootstrap and AcornDocument) use `module` headers without
+allowNonModules overrides.
 
 *Kernel replay.* `lake lint` checks every constant of the claim's cone in Lean's
 kernel again from an empty environment, so a proof that the build's own kernel
 check skipped is checked there. Regula's specification records a module that
 added, with the kernel check skipped, a theorem of False whose name Lean marks
 as internal and that nothing mentions: Regula v0.12.0's three commands passed
-it, and v0.13.0's `lake lint` gives an incomplete verdict, RG2001, with the
-kernel's refusal. The tools make no such check.
+it, and v0.13.0 onward gives an incomplete verdict, RG2001, with the kernel's
+refusal. The tools make no such check.
 
-*Native replacements: the tools refuse more.* The theorem inventory refuses each
+*Native replacements: the tools refuse more.* Regula v0.16.1's RG1011 refuses
+any claimed declaration carrying an unexempted replacement attribute
+(implemented\_by) or `extern` attribute, any claimed definition with an
+initializer attribute (init or builtin\_init), and any exported (global or
+scoped) csimp entry registered in a claimed module whose theorem is not declared
+in any claimed module; only the verified safe half of a compiler-generated
+constructor-index pair is exempt. The theorem inventory refuses each
 declaration of a module of Acorn, AcornVerif, NativeApp, AcornDocument or Entry
 that carries a replacement attribute or an extern attribute, whatever reaches it
-and whatever is proved about it, except a verified compiler-generated
+and whatever is proved about it, except that same verified compiler-generated
 constructor-index replacement that Lean v4.36.0 emits for every safe, non-Prop,
 non-builtin inductive type whose constructor count is not one
 (`AcornTheoremCount.isCompilerCtorIdx`, matching Lean v4.36.0's
-Lean/Meta/Constructions/CtorIdx.lean, lines 40 to 141, and Regula v0.13.1's
+Lean/Meta/Constructions/CtorIdx.lean, lines 40 to 141, and Regula v0.16.1's
 structural check Regula.Load.ctorIdxFormOf and Regula.Closed.Tables.ctorIdxPair
-on the pair and its toolchain constructor-tag helper). The Regula audit
-reads replacement and extern attributes only to qualify RG1006's exempted forms
-(recursion helpers and constructor-index pairs) and has no general rule refusing
-them on safe declarations: a pass says nothing about what a compiled program
-runs. Source admission refuses both attributes as words in every executing and
-proof source, so the inventory adds the declarations that elaboration generates.
-This check runs once, in the theorem inventory. A copy in the compiled boundary
-admission would repeat the same predicate for a subset of the same modules in
-the same command, `./scripts/verify.sh`.
+on the pair and its toolchain constructor-tag helper). Because Entry lies
+outside the Regula claim, the theorem inventory refuses more than RG1011 by
+covering Entry as well; source admission also refuses those attributes as words
+in every executing and proof source. This check runs once, in the theorem
+inventory. A copy in the compiled boundary admission would repeat the same
+predicate for a subset of the same modules in the same command,
+`./scripts/verify.sh`.
 
 *Reach of each entry: the tools refuse more.* The ownership audit follows the
 compiler's intermediate code from the entry point of each executable, the tool
@@ -2612,5 +2639,5 @@ when the file could not be read or the state file cannot hold those words. Wheth
 leaves the state file as it is until its listener is bound is
 {decl}`Acorn.Host.Viewer.StartSource.kept`. The one line that says why the run a viewer starts
 with is shown stopped, and nothing when it is not, is {decl}`Acorn.Host.Viewer.startAccount`,
-so a person who finds the run stopped is told why and what starts it. The relay of standard input under `--control-stdin` is `/bin/cat` (`Acorn.Host.StopFlag.withCommands` in `lean/Acorn/Host/Control.lean`), where `Acorn.Host.controlWhitespace` trims exact Unicode White\_Space codepoints (`9..13`, `32`, `133`, `160`, `5760`, `8192..8202`, `8232`, `8233`, `8239`, `8287`, `12288`) before matching case-sensitive `"stop"`, spawning `/bin/cat` with inherited stdin, piped stdout, and null stderr (keeping core stdout/stderr uninherited, checking IO.checkCanceled around getLine, absorbing stderr write errors, and cancelling/reaping `/bin/cat` on exit without waiting on an external stdin owner); cleanup via closeCommandSource (shared by `lean/NativeApp/Core.lean` and `lean/NativeApp/Viewer.lean`) proves no shutdown deadline and no progress guarantee after native IO failure (propagating any tryWait or kill error before reaping the relay or joining the reader, and waiting without a deadline if child.wait blocks). Unbounded host loops use `Acorn.Host.forever` (`Acorn.Host.forIn_io` and `Acorn.Host.forIn_baseIO` in `lean/Acorn/Host/Forever.lean`), which defines iteration via partial\_fixpoint rather than repeat (whose toolchain partial core violates Regula rule RG1006) and specializes directly to `IO` and BaseIO (requiring Nonempty on BaseIO) so Lean v4.36.0 inlines bind and emits C self tail-jumps (`Lean/Compiler/LCNF/EmitC.lean`, lines 527–531 and 725–747) without stack growth, making no termination claim for non-exiting loop bodies.
-In `lean/NativeApp/Viewer.lean`, pollBrowser clears the child handle once tryWait consumes the exit status so the child is never waited on again; desktop browser opening (openBrowser, spawned in a new session with setsid enabled) never holds a worker or blocks viewer exit and is polled once more at shutdown so a still-running detached opener survives process exit; the main `NativeApp.runViewer` loop over `Acorn.Host.forever` has no break and exits only by returning or throwing; and in its cleanup block, supervisor shutdown runs while HTTP remains alive during wind-up before the server shutdown wait releases the server's sole shutdown waiter.
+so a person who finds the run stopped is told why and what starts it. The relay of standard input under `--control-stdin` is `/bin/cat` (`Acorn.Host.StopFlag.withCommands` in `lean/Acorn/Host/Control.lean`), where `Acorn.Host.controlWhitespace` trims exact Unicode White\_Space codepoints (`9..13`, `32`, `133`, `160`, `5760`, `8192..8202`, `8232`, `8233`, `8239`, `8287`, `12288`) before matching case-sensitive `"stop"`, spawning `/bin/cat` with inherited stdin, piped stdout, and null stderr (keeping core stdout/stderr uninherited, checking IO.checkCanceled around getLine, absorbing stderr write errors, and cancelling/reaping `/bin/cat` on exit without waiting on an external stdin owner); cleanup via closeCommandSource (shared by `lean/NativeApp/Core.lean` and `lean/NativeApp/Viewer.lean`) proves no shutdown deadline and no progress guarantee after native IO failure (propagating any tryWait or kill error before reaping the relay or joining the reader, and waiting without a deadline if child.wait blocks). Unbounded host loops iterate over an injected total capability `Acorn.Host.Forever` (`lean/Acorn/Host/Forever.lean`), instantiated at the three OS executable entry points (`Entry.AcornCore`, `Entry.AcornViewer`, `Entry.MicroduckHost`) by `Entry.Forever.unbounded` and `Entry.Forever.loopIO` in `lean/Entry/Forever.lean` (outside the Regula claim because RG1006 refuses `partial_fixpoint` on claimed definitions), specializing directly to `IO` so Lean v4.36.0 inlines bind and emits C self tail-jumps (`Lean/Compiler/LCNF/EmitC.lean`, lines 527–531 and 725–747; verified in Entry/Forever.c by `AcornTools.Native.Routes`) without stack growth, making no termination claim for non-exiting loop bodies.
+In `lean/NativeApp/Viewer.lean`, pollBrowser clears the child handle once tryWait consumes the exit status so the child is never waited on again; desktop browser opening (openBrowser, spawned in a new session with setsid enabled) never holds a worker or blocks viewer exit and is polled once more at shutdown so a still-running detached opener survives process exit; the main `NativeApp.runViewer` loop over its `Acorn.Host.Forever` capability has no break and exits only by returning or throwing; and in its cleanup block, supervisor shutdown runs while HTTP remains alive during wind-up before the server shutdown wait releases the server's sole shutdown waiter.

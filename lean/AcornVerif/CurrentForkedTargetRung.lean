@@ -1,8 +1,12 @@
-import AcornVerif.CurrentConcealedTargetRung
-import AcornVerif.CurrentExplorer
-import AcornVerif.CurrentForkedTarget
-import AcornVerif.CurrentFrameSlots
-import AcornVerif.CurrentTerrain
+module
+
+public import AcornVerif.CurrentConcealedTargetRung
+public import AcornVerif.CurrentExplorer
+public import AcornVerif.CurrentForkedTarget
+public import AcornVerif.CurrentFrameSlots
+public import AcornVerif.CurrentTerrain
+
+@[expose] public section
 
 namespace AcornVerif.CurrentForkedTargetRung
 open Acorn Acorn.Features Acorn.Handcrafted

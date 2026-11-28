@@ -1,5 +1,9 @@
-import Acorn.Host.Cli
-import Std.Sync.Mutex
+module
+
+public import Acorn.Host.Cli
+public import Std.Sync.Mutex
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 
@@ -11,9 +15,9 @@ structure NativeResources where
   private mk ::
   private latest : Std.Mutex (Option UInt64)
 
-def NativeResources.new : BaseIO NativeResources := do return ⟨← Std.Mutex.new none⟩
+@[no_expose] def NativeResources.new : BaseIO NativeResources := do return ⟨← Std.Mutex.new none⟩
 
-def NativeResources.observe (resources : NativeResources) (clock : UInt64) (terminal : Bool) : IO (Option UInt64) := do
+@[no_expose] def NativeResources.observe (resources : NativeResources) (clock : UInt64) (terminal : Bool) : IO (Option UInt64) := do
   if !terminal && clock % 256 == 0 then
     let value ← try
       let output ← IO.Process.output {

@@ -1,5 +1,9 @@
-import AcornVerif.CurrentCheckpoint
-import AcornVerif.CurrentCheckpointSize
+module
+
+public import AcornVerif.CurrentCheckpoint
+public import AcornVerif.CurrentCheckpointSize
+
+@[expose] public section
 
 set_option exponentiation.threshold 32768
 
@@ -577,7 +581,9 @@ inductive Running (construction : AgentConstruction) : construction.State → Pr
 theorem running_bounded (construction : AgentConstruction) (state : construction.State)
     (running : Running construction state) : StatsBounded state.agent.control.lifetime := by
   induction running with
-  | initial => exact initial_stats _
+  | initial =>
+    rw [AgentConstruction.initial_agent]
+    exact initial_stats _
   | resumed receiver state bytes loaded =>
     unfold resume at loaded
     cases restored : load construction receiver bytes with
@@ -588,13 +594,27 @@ theorem running_bounded (construction : AgentConstruction) (state : construction
       rw [restored] at loaded
       have same : Except.ok saved.beginSession = Except.ok state := loaded
       cases same
+      rw [AgentConstruction.State.beginSession_agent]
       exact restore_stats _ _ _
   | step before observation result ih =>
+    rename_i prev
+    have actSame : (construction.callbacks.act prev observation result).2.agent =
+        ((Agent.callbacks construction.order).act prev.agent observation result).2 :=
+      congrArg Prod.snd (construction.callbacks_act prev observation result)
+    rw [actSame]
     exact actOrdered_bounded _ construction.order _ ih
-  | environment before family reward ih => exact recordEnvironment_stats _ _ _ _ ih
-  | attempt before family cycle steps achieved ih => exact recordAttempt_stats _ _ _ _ _ ih
-  | censored before ih => exact censor_stats _ ih
-  | session before ih => exact restore_stats _ _ _
+  | environment before family reward ih =>
+    rw [AgentConstruction.callbacks_recordEnvironment]
+    exact recordEnvironment_stats _ _ _ _ ih
+  | attempt before family cycle steps achieved ih =>
+    rw [AgentConstruction.callbacks_recordAttempt]
+    exact recordAttempt_stats _ _ _ _ _ ih
+  | censored before ih =>
+    rw [AgentConstruction.State.censorObservations_agent]
+    exact censor_stats _ ih
+  | session before ih =>
+    rw [AgentConstruction.State.beginSession_agent]
+    exact restore_stats _ _ _
 
 theorem running_naturals_allowed (construction : AgentConstruction) (state : construction.State)
     (running : Running construction state) :

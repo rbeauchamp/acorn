@@ -1,6 +1,10 @@
-import AcornVerif.Intent.DayCycleWorld
-import AcornVerif.Intent.Hash
-import Acorn.Rng
+module
+
+public import AcornVerif.Intent.DayCycleWorld
+public import AcornVerif.Intent.Hash
+public import Acorn.Rng
+
+@[expose] public section
 
 namespace AcornVerif.Intent.BeforeFixes
 

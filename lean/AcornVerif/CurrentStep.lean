@@ -1,4 +1,8 @@
-import Acorn.Host.WorldDynamics
+module
+
+public import Acorn.Host.WorldDynamics
+
+@[expose] public section
 
 namespace AcornVerif.CurrentStep
 open Acorn Acorn.Host

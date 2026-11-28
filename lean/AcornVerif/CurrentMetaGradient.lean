@@ -1,12 +1,16 @@
-import Acorn.FeatureConstants
-import Acorn.SwiftTd
-import AcornVerif.CurrentCreditHorizon
-import AcornVerif.CurrentLearnerStep
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
+module
+
+public import Acorn.FeatureConstants
+public import Acorn.SwiftTd
+public import AcornVerif.CurrentCreditHorizon
+public import AcornVerif.CurrentLearnerStep
+public import Mathlib.Tactic.FieldSimp
+public import Mathlib.Tactic.Linarith
+public import Mathlib.Tactic.NormNum
+public import Mathlib.Tactic.Positivity
+public import Mathlib.Tactic.Ring
+
+@[expose] public section
 
 namespace AcornVerif.CurrentMetaGradient
 
@@ -306,9 +310,13 @@ theorem step_active_meta_registers {config : Config} {dimension : Dimension}
     simpa only [Bool.false_eq_true, ite_false,
       NumericState.secondLoopElement, NumericState.secondLoopElementAt] using h1
   have hOutRegs := registers_get_fields hOutSlot.2.2
+  have hStepBeta : ((state.step config features reward).1.beta.get idx).value =
+      ((mid.learnSecondLoop config features .zero).1.beta.get idx).value :=
+    congrArg (fun p => (p.1.beta.get idx).value)
+      (NumericState.step_def config state features reward)
   simp only [NumericState.step_def]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · exact hOutBeta.trans hMidBeta
+  · exact hStepBeta.trans (hOutBeta.trans hMidBeta)
   · change ((mid.learnSecondLoop config features .zero).1.transient.hOld.get idx).value = _
     rw [hOutRegs.2.2.2.2.2.2.1, hNoOvr]
     simpa only [Bool.false_eq_true, ite_false,
@@ -404,8 +412,12 @@ theorem step_inactive_meta_registers {config : Config} {dimension : Dimension}
     simpa only [Bool.false_eq_true, ite_false] using h1
   have hMidRegs := registers_get_fields hMidRegsEq
   have hOutRegs := registers_get_fields hOutSlot.2.2
+  have hStepBeta : ((state.step config features reward).1.beta.get idx).value =
+      ((mid.learnSecondLoop config features .zero).1.beta.get idx).value :=
+    congrArg (fun p => (p.1.beta.get idx).value)
+      (NumericState.step_def config state features reward)
   simp only [NumericState.step_def]
-  refine ⟨hOutSlot.2.1.trans hMidBeta, ?_, ?_, ?_, ?_⟩
+  refine ⟨hStepBeta.trans (hOutSlot.2.1.trans hMidBeta), ?_, ?_, ?_, ?_⟩
   · change ((mid.learnSecondLoop config features .zero).1.transient.hOld.get idx).value = _
     rw [hOutRegs.2.2.2.2.2.2.1, hMidRegs.2.2.2.2.2.2.1]
     simp only [NumericState.firstLoopElement, vector_get, Vector.getElem_set_self,

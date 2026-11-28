@@ -1,7 +1,11 @@
-import AcornVerif.CurrentLearner
-import AcornVerif.CurrentRetirementRounding
-import Acorn.FeatureLifecycle
-import Acorn.Sarsa
+module
+
+public import AcornVerif.CurrentLearner
+public import AcornVerif.CurrentRetirementRounding
+public import Acorn.FeatureLifecycle
+public import Acorn.Sarsa
+
+@[expose] public section
 
 open Acorn Acorn.SwiftTd
 open Float.Model (Format UnpackedFloat)
@@ -135,7 +139,7 @@ theorem controller_retire_values {actions : Nat}
           else (controller.learners[action.val].state.weights.get other).value) := by
   cases controller with
   | mk learners vOld vDelta restart =>
-    refine ⟨rfl, rfl, ?_⟩
+    refine ⟨by rw [Features.Controller.retire_def], by rw [Features.Controller.retire_def], ?_⟩
     intro action
     have same := retireIndex_prediction learners[action.val].state idx features
     simp only [NumericState.predict_def] at same
@@ -156,6 +160,8 @@ theorem replace_zero
   rw [state.replace_readers unit] at member
   obtain ⟨prior, _, same⟩ := List.mem_map.mp member
   subst same
+  simp only [Features.PackedLearner.retire, Features.Managed.retire_def,
+    Features.Managed.apply_state, Entry.apply_def]
   exact (CurrentLearner.retire_registers prior.2.state
     (Features.unitFeature dimension features unit)).2.1
 
@@ -168,6 +174,8 @@ theorem replace_predictions
   rw [state.replace_readers unit, List.map_map]
   apply List.map_congr_left
   intro reader _
+  simp only [Function.comp, Features.PackedLearner.retire, Features.Managed.retire_def,
+    Features.Managed.apply_state, Entry.apply_def]
   exact retireIndex_predict reader.2.state _ input absent
 
 theorem replace_aggregates

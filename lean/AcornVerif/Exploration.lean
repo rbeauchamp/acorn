@@ -1,12 +1,16 @@
-import AcornVerif.ModelConstants
-import Mathlib.Algebra.Order.Floor.Defs
-import Mathlib.Algebra.Order.Archimedean.Real.Basic
-import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.MeasureTheory.Integral.Bochner.Set
-import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
-import Mathlib.NumberTheory.Harmonic.Bounds
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
+module
+
+public import AcornVerif.ModelConstants
+public import Mathlib.Algebra.Order.Floor.Defs
+public import Mathlib.Algebra.Order.Archimedean.Real.Basic
+public import Mathlib.Analysis.Complex.ExponentialBounds
+public import Mathlib.MeasureTheory.Integral.Bochner.Set
+public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
+public import Mathlib.NumberTheory.Harmonic.Bounds
+public import Mathlib.Tactic.NormNum
+public import Mathlib.Tactic.Ring
+
+@[expose] public section
 
 namespace AcornVerif
 

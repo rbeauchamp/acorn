@@ -1,2 +1,4 @@
-import NativeApp.Build
-import NativeApp.Assets
+module
+
+public import NativeApp.Build
+public import NativeApp.Assets

@@ -1,6 +1,10 @@
-import NativeApp.Build
-import Acorn.Host.AuditPins
-import NativeApp.Report
+module
+
+public import NativeApp.Build
+public import Acorn.Host.AuditPins
+public import NativeApp.Report
+
+@[expose] public section
 
 namespace NativeApp
 open Acorn Acorn.Host Acorn.Host.Viewer Acorn.Handcrafted
@@ -90,20 +94,21 @@ theorem AuditArm.ordinary_construction (arm : AuditArm) (options : Cli.Streaming
     (ordinary : arm ≠ .annealed) : arm.construction options = nativeConstruction options := by
   cases arm <;> simp_all [AuditArm.construction]
 
-def AuditArm.executeCampaign (arm : AuditArm) (options : Cli.Streaming)
+def AuditArm.executeCampaign (arm : AuditArm) (loop : Forever) (options : Cli.Streaming)
     (build : TelemetryBuild) (syncProgram : System.FilePath) (sink : IO.FS.Stream)
     (outcome : GoalOutcome → IO Unit) (stop : StopFlag) :
     IO (Except RunnerError (CampaignResult options.common.world (arm.construction options).State)) :=
   match arm with
-  | .declared => runNativeCampaign options build syncProgram sink outcome stop
-  | .differential => runNativeCampaign options build syncProgram sink outcome stop
+  | .declared => runNativeCampaign loop options build syncProgram sink outcome stop
+  | .differential => runNativeCampaign loop options build syncProgram sink outcome stop
   | .annealed =>
     let construction := AuditArm.annealed.construction options
-    construction.runCampaign Grid.interface_timing options.common.world
+    construction.runCampaign loop Grid.interface_timing options.common.world
       options.common.world.raw.seed (nativeSelection options) options.campaign
       { StreamObserver.none with onOutcome := outcome } none stop.requested
 
-def executeMutationAudit (arm : AuditArm) (printReport : Bool := false) : IO AuditReceipt := do
+def executeMutationAudit (arm : AuditArm) (loop : Forever) (printReport : Bool := false) :
+    IO AuditReceipt := do
   let options ← match arm.options with
     | .ok options => pure options
     | .error error => throw (IO.userError error.message)
@@ -112,7 +117,7 @@ def executeMutationAudit (arm : AuditArm) (printReport : Bool := false) : IO Aud
   let outcomes ← IO.mkRef ({} : OutcomeReport
     (standardCurriculum options.common.world options.common.world.raw.seed).size)
   let started ← IO.monoMsNow
-  let result ← arm.executeCampaign options build ((← IO.appDir) / "checkpoint-sync")
+  let result ← arm.executeCampaign loop options build ((← IO.appDir) / "checkpoint-sync")
     (← IO.getStdout) (fun outcome => outcomes.modify (·.push outcome)) stop
   match result with
   | .error _ => throw (IO.userError "audit campaign refused")
@@ -125,11 +130,11 @@ def executeMutationAudit (arm : AuditArm) (printReport : Bool := false) : IO Aud
     return ⟨streamingAudit result.outcomes result.run.behavior result.totalSteps events,
       agentChecksum result.run.agent.agent⟩
 
-def runMutationAudit (arguments : List String) : IO UInt32 := do
+def runMutationAudit (loop : Forever) (arguments : List String) : IO UInt32 := do
   let arm ← match auditOptions arguments with
     | .ok arm => pure arm
     | .error error => throw (IO.userError (error.message ++ "\n" ++ auditUsage))
-  let receipt ← executeMutationAudit arm true
+  let receipt ← executeMutationAudit arm loop true
   IO.println s!"audit digest ({arm.label}): {auditWord receipt.digest}"
   if receipt = arm.receipt then
     IO.println s!"audit digest and checksum match the compiled {arm.label} pin ({auditWord receipt.digest} / {hexWord receipt.checksum})"

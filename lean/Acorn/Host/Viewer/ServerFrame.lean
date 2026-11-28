@@ -1,10 +1,14 @@
-import Acorn.Host.Viewer.BrowserStore
-import Acorn.Host.Viewer.BrowserNat
-import Acorn.Host.Viewer.ClockProgram
-import Acorn.Host.Viewer.DecimalText
-import Acorn.Host.Viewer.IdentityHandshake
-import Acorn.Host.Viewer.Sensed
-import Acorn.Host.Viewer.Wire
+module
+
+public import Acorn.Host.Viewer.BrowserStore
+public import Acorn.Host.Viewer.BrowserNat
+public import Acorn.Host.Viewer.ClockProgram
+public import Acorn.Host.Viewer.DecimalText
+public import Acorn.Host.Viewer.IdentityHandshake
+public import Acorn.Host.Viewer.Sensed
+public import Acorn.Host.Viewer.Wire
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 
@@ -470,7 +474,7 @@ private def firstNonFinite (checks : List (String × Bool)) : Option String :=
 private def allFinite (xs : Array Scalar) : Bool :=
   xs.all Scalar.isFinite
 
-def decodeServerFrame (value : Json.Value) : Except (BrowserRefusal × String) ServerFrame := do
+@[no_expose] def decodeServerFrame (value : Json.Value) : Except (BrowserRefusal × String) ServerFrame := do
   let fields ← match value with
     | .object fs => pure fs
     | _ => throw (.malformed, "frame")
@@ -867,7 +871,7 @@ structure DecodedTelemetry where
   subtaskSig : Option String
   sensed : Option Sensed
 
-def decodeTelemetry (text : WireText) : DecodedTelemetry :=
+@[no_expose] def decodeTelemetry (text : WireText) : DecodedTelemetry :=
   match (Json.parse text.val).toOption with
   | none => ⟨none, none, none, none, none⟩
   | some value =>
@@ -880,7 +884,7 @@ def decodeTelemetry (text : WireText) : DecodedTelemetry :=
     let sensed := (sensedFromJson value).toOption
     ⟨identity, health, some frame, subtaskSig, sensed⟩
 
-def ServerObserverState.observe (state : ServerObserverState) (decoded : DecodedTelemetry)
+@[no_expose] def ServerObserverState.observe (state : ServerObserverState) (decoded : DecodedTelemetry)
     (nowMonoMs : Nat) : ServerObserverState :=
   let (freshCapture, healthAdmission) := match decoded.health with
     | some capture => state.healthAdmission.receive capture

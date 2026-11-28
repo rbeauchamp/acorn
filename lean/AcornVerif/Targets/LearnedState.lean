@@ -1,3 +1,7 @@
+module
+
+@[expose] public section
+
 namespace AcornVerif.LearnedState
 
 structure World (Percept Action : Type) where

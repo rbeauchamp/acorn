@@ -1,7 +1,11 @@
-import Acorn.Lifetime
-import AcornVerif.CurrentLearnerArithmetic
-import AcornVerif.CurrentConstants
-import AcornVerif.CurrentAgreement
+module
+
+public import Acorn.Lifetime
+public import AcornVerif.CurrentLearnerArithmetic
+public import AcornVerif.CurrentConstants
+public import AcornVerif.CurrentAgreement
+
+@[expose] public section
 
 namespace AcornVerif.AgreementReturn
 open Acorn

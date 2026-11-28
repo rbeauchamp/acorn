@@ -1,4 +1,8 @@
-import Acorn.Host.Baseline
+module
+
+public import Acorn.Host.Baseline
+
+@[expose] public section
 
 namespace Acorn.Host
 

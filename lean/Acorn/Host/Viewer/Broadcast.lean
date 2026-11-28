@@ -1,8 +1,12 @@
-import Acorn.Host.Viewer.Sensed
-import Acorn.Host.Viewer.IdentityHandshake
-import Acorn.Host.Viewer.ControlTelemetry
-import Acorn.Host.Viewer.ServerFrame
-import Std.Sync.Mutex
+module
+
+public import Acorn.Host.Viewer.Sensed
+public import Acorn.Host.Viewer.IdentityHandshake
+public import Acorn.Host.Viewer.ControlTelemetry
+public import Acorn.Host.Viewer.ServerFrame
+public import Std.Sync.Mutex
+
+public section
 
 namespace Acorn.Host.Viewer
 

@@ -1,8 +1,12 @@
-import Mathlib.Tactic.GCongr
-import Mathlib.Algebra.Order.Monoid.Unbundled.Basic
-import Mathlib.Algebra.Order.GroupWithZero.Defs
-import Mathlib.Algebra.Order.Ring.Nat
-import AcornVerif.Resource.SelectionWork
+module
+
+public import Mathlib.Tactic.GCongr
+public import Mathlib.Algebra.Order.Monoid.Unbundled.Basic
+public import Mathlib.Algebra.Order.GroupWithZero.Defs
+public import Mathlib.Algebra.Order.Ring.Nat
+public import AcornVerif.Resource.SelectionWork
+
+@[expose] public section
 
 namespace AcornVerif.Resource.Twin
 

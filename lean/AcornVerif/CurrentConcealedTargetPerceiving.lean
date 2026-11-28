@@ -1,5 +1,9 @@
-import AcornVerif.CurrentConcealedTargetFlag
-import AcornVerif.StoredExperience
+module
+
+public import AcornVerif.CurrentConcealedTargetFlag
+public import AcornVerif.StoredExperience
+
+@[expose] public section
 
 namespace AcornVerif.CurrentConcealedTargetPerceiving
 open Acorn Acorn.Features Acorn.Handcrafted

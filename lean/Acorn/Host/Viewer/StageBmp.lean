@@ -1,8 +1,12 @@
-import Acorn.Host.Viewer.WorldMemory
-import Acorn.Host.Viewer.ServerFrame
-import Acorn.Host.Viewer.BrowserNat
-import Acorn.Host.Viewer.Broadcast
-import Acorn.Host.Viewer.BrowserKernel
+module
+
+public import Acorn.Host.Viewer.WorldMemory
+public import Acorn.Host.Viewer.ServerFrame
+public import Acorn.Host.Viewer.BrowserNat
+public import Acorn.Host.Viewer.Broadcast
+public import Acorn.Host.Viewer.BrowserKernel
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer.StageBmp
 
@@ -111,7 +115,7 @@ private def centeredX (charCount scale : Nat) : Nat :=
   let totalW := charCount * 6 * scale
   if totalW < bmpWidth then (bmpWidth - totalW) / 2 else 4
 
-def unavailablePixel (headChars detailChars : Array Char) (fault : Bool)
+@[no_expose] def unavailablePixel (headChars detailChars : Array Char) (fault : Bool)
     (px py : Nat) : UInt8 × UInt8 × UInt8 :=
   let inCard := 16 ≤ px && px < 272 && 36 ≤ py && py < 124
   let onBorder := inCard && (px < 18 || px ≥ 270 || py < 38 || py ≥ 122)
@@ -216,7 +220,7 @@ private def tileColor (world : Option ((key : MapKey) × WorldMemory key))
       (r.toUInt8, g.toUInt8, b.toUInt8)
     else tinted
 
-def render (state : StageState) : ByteArray := Id.run do
+@[no_expose] def render (state : StageState) : ByteArray := Id.run do
   let rowBytes := bmpWidth * 3
   let pixelBytes := rowBytes * bmpHeight
   let fileSize := 54 + pixelBytes

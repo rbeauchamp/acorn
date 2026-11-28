@@ -1,3 +1,7 @@
+module
+
+@[expose] public section
+
 namespace Acorn.FeatureConstants
 
 def defaultWeightSpace : Nat := 16384

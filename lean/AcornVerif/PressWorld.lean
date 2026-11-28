@@ -1,6 +1,10 @@
-import AcornVerif.Capacity
-import AcornVerif.MuteDoors
-import Mathlib.Data.Fintype.Pigeonhole
+module
+
+public import AcornVerif.Capacity
+public import AcornVerif.MuteDoors
+public import Mathlib.Data.Fintype.Pigeonhole
+
+@[expose] public section
 
 namespace AcornVerif.Kernel
 open Acorn.Features

@@ -1,5 +1,9 @@
-import Acorn.Host.AgentPrefix
-import Acorn.Timing
+module
+
+public import Acorn.Host.AgentPrefix
+public import Acorn.Timing
+
+@[expose] public section
 
 namespace Acorn.Handcrafted
 open Features

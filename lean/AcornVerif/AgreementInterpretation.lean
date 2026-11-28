@@ -1,5 +1,11 @@
-import Mathlib.Probability.CondVar
-import Mathlib.Tactic.Ring
+module
+
+public import Mathlib.Probability.CondVar
+public import Mathlib.Tactic.Ring
+import Mathlib.MeasureTheory.Function.ConditionalExpectation.PullOut
+import Mathlib.MeasureTheory.Function.ConditionalExpectation.Real
+
+@[expose] public section
 
 namespace AcornVerif.AgreementInterpretation
 open MeasureTheory ProbabilityTheory Filter

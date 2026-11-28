@@ -1,5 +1,9 @@
-import Acorn.Host.Viewer.Lifecycle
-import Acorn.Host.Viewer.ClockProgram
+module
+
+public import Acorn.Host.Viewer.Lifecycle
+public import Acorn.Host.Viewer.ClockProgram
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 

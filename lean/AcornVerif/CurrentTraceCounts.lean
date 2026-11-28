@@ -1,5 +1,9 @@
-import AcornVerif.CurrentFirstChoice
-import AcornVerif.FloatLibBridge
+module
+
+public import AcornVerif.CurrentFirstChoice
+public import AcornVerif.FloatLibBridge
+
+@[expose] public section
 
 namespace AcornVerif.CurrentTraceCounts
 open Acorn Acorn.Features Acorn.Handcrafted
@@ -442,6 +446,10 @@ theorem fresh_total {history : List (Laid dimension actions)}
       have rightFinite := (freshSum_small criterion age _ counted).1.1
       simp only [List.map_append, List.map_cons, List.map_nil, Binary32.sumFrom_append,
         List.countP_append, List.countP_cons, List.countP_nil]
+      have hAdd : ∀ acc x : Binary32, acc.sumFrom [x] = acc.add x := fun acc x => by
+        rw [Binary32.sumFrom_def]
+        rfl
+      rw [hAdd]
       change numerical32 ((Binary32.sumFrom .zero (slots.map fun slot =>
         ((controller.learners.get row).state.transient.z.get slot).value)).add
           (slotOf (controller.learners.get row).state last).z) = _

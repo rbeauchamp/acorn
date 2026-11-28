@@ -1,6 +1,10 @@
-import Acorn.Host.AgentPrefix
-import AcornVerif.CurrentGridWorld
-import AcornVerif.Oak
+module
+
+public import Acorn.Host.AgentPrefix
+public import AcornVerif.CurrentGridWorld
+public import AcornVerif.Oak
+
+@[expose] public section
 
 namespace AcornVerif.CurrentAccounting
 open Acorn Acorn.Features Acorn.Handcrafted

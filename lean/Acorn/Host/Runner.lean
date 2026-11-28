@@ -1,9 +1,15 @@
-import Acorn.Host.Curriculum
-import Acorn.Host.Control
-import Acorn.Host.CheckpointDiagnostic
-import Acorn.FeatureConsumers
-import Acorn.Timing
-import Acorn.Host.Forever
+module
+
+public import Acorn.Host.Curriculum
+public import Acorn.Host.Control
+public import Acorn.Host.CheckpointDiagnostic
+public import Acorn.FeatureConsumers
+public import Acorn.Timing
+public import Acorn.Host.Forever
+import all Init.System.ST
+import all Init.System.IO
+
+@[expose] public section
 
 namespace Acorn.Host
 
@@ -202,8 +208,8 @@ theorem returned_pure {α : Type} (value found : α) (world after : Void IO.Real
   rfl
 
 theorem returned_lazyPure {α : Type} (fn : Unit → α) (found : α) (world after : Void IO.RealWorld)
-    (returned : IO.lazyPure fn world = .ok found after) : found = fn () :=
-  returned_pure (fn ()) found world after returned
+    (returned : IO.lazyPure fn world = .ok found after) : found = fn () := by
+  exact returned_pure (fn ()) found world after returned
 
 def AttemptAgrees {config : WorldConfig} {α β : Type} {goal : Goal} {cap : UInt64}
     (folded : Except (Refusal config α goal cap) (RunState config α × GoalOutcome × StepFrame β))
@@ -585,7 +591,7 @@ theorem campaignStep_attempt {config : WorldConfig} {α β : Type} (curriculum :
           obtain ⟨rfl, rfl⟩ := agrees
           exact ⟨frame, rfl, rfl⟩
 
-def runAdmittedCampaign {config : WorldConfig} {α β : Type} (curriculum : Curriculum)
+def runAdmittedCampaign {config : WorldConfig} {α β : Type} (loop : Forever) (curriculum : Curriculum)
     (plan : CampaignPlan curriculum.size) (callbacks : AgentCallbacks order α β)
     (observer : StreamObserver β)
     (initial : RunState config α) (checkpoint : Option (WritableCheckpoint × (α → System.FilePath → IO Unit)))
@@ -595,13 +601,13 @@ def runAdmittedCampaign {config : WorldConfig} {α β : Type} (curriculum : Curr
     if checkpoint.isSome then .pending else if admission == .refused then .refused else .disabled }
   let mut phase : CampaignProgress config α plan ⊕ Except RunnerError (CampaignResult config α) :=
     .inl ⟨initial, plan.initial, 0, {}, 0, resources, checkpoint⟩
-  for _ in forever do
+  for _ in loop do
     match phase with
     | .inr result => return result
     | .inl progress => phase ← campaignStep curriculum callbacks observer readStop progress
   throw (IO.userError "campaign loop ended without a result")
 
-def runCampaign {α β : Type} (config : WorldConfig) (seed : UInt64) (selection : AgentSelection)
+def runCampaign {α β : Type} (loop : Forever) (config : WorldConfig) (seed : UInt64) (selection : AgentSelection)
     (spec : CampaignSpec) (buildAgent : AgentSelection → IO α)
     (callbacks : AgentCallbacks order α β)
     (observer : StreamObserver β) (checkpoint : Option (CheckpointHooks α)) (readStop : BaseIO Bool) :
@@ -633,7 +639,7 @@ def runCampaign {α β : Type} (config : WorldConfig) (seed : UInt64) (selection
           admission := status
         observer.onInitialized admission
         let initial : RunState config α := ⟨world, agent, {}, initialBehavior⟩
-        runAdmittedCampaign curriculum plan callbacks observer initial writable
+        runAdmittedCampaign loop curriculum plan callbacks observer initial writable
           readStop admission
       catch error => return .error (.io error.toString)
 

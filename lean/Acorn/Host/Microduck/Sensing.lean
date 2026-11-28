@@ -1,4 +1,8 @@
-import Acorn.Host.Microduck.Decimal
+module
+
+public import Acorn.Host.Microduck.Decimal
+
+@[expose] public section
 
 namespace Acorn.Host.Microduck
 

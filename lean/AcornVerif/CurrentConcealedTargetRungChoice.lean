@@ -1,5 +1,9 @@
-import AcornVerif.CurrentConcealedTargetRungCredit
-import AcornVerif.CurrentTraceCounts
+module
+
+public import AcornVerif.CurrentConcealedTargetRungCredit
+public import AcornVerif.CurrentTraceCounts
+
+@[expose] public section
 
 namespace AcornVerif.CurrentConcealedTargetRungChoice
 open Acorn Acorn.Features Acorn.Handcrafted
@@ -24,6 +28,17 @@ theorem rung_weights (planning : PlanningSelection)
         slot).value := by
   obtain ⟨silent, pays⟩ := rung_first_rewards planning index (rungAgent planning) visit step
     first
+  have hInit := AgentConstruction.initial_agent (rungConstruction planning)
+  dsimp only [rungAgent] at silent pays ⊢
+  rw [hInit] at silent pays ⊢
+  have hLaid : ∀ t, (laidAt (Agent.initial Grid.interface (rungConstruction planning).profile
+      (rungConstruction planning).config .discounted (rungConstruction planning).dimension
+      planning) (rungVisits planning index) (rungOrigin planning index)
+      t).features.indices.length ≤ 1712 := by
+    intro t
+    have h := rung_laid planning index t
+    rw [hInit] at h
+    exact h
   exact first_reward_weights (interface := Grid.interface)
     (profile := (rungConstruction planning).profile)
     (config := (rungConstruction planning).config)
@@ -33,7 +48,7 @@ theorem rung_weights (planning : PlanningSelection)
       planning) [] Quiet.initial ctrlQuiet_initial (rungVisits planning index)
     (rungOrigin planning index) (visit * 8 + step)
     (by change 0 + (visit * 8 + step) < 1000; omega) silent pays
-    (fun time _ => Nat.le_trans (rung_laid planning index time) (by decide)) row slot
+    (fun time _ => Nat.le_trans (hLaid time) (by decide)) row slot
 
 theorem rung_start_value (planning : PlanningSelection)
     (index : (feasibleFind witnessConfig (rungConstruction planning).profile.taskMode witnessLive
@@ -56,6 +71,17 @@ theorem rung_start_value (planning : PlanningSelection)
       (visit * 8))
     (Kernel.stateAt (rungVisits planning index) (rungAgent planning) (rungOrigin planning index)
       (visit * 8)).1
+  have hInit := AgentConstruction.initial_agent (rungConstruction planning)
+  dsimp only [rungAgent] at silent pays held ⊢
+  rw [hInit] at silent pays held ⊢
+  have hLaid : ∀ t, (laidAt (Agent.initial Grid.interface (rungConstruction planning).profile
+      (rungConstruction planning).config .discounted (rungConstruction planning).dimension
+      planning) (rungVisits planning index) (rungOrigin planning index)
+      t).features.indices.length ≤ 1712 := by
+    intro t
+    have h := rung_laid planning index t
+    rw [hInit] at h
+    exact h
   have valued := shared_value (interface := Grid.interface)
     (profile := (rungConstruction planning).profile)
     (config := (rungConstruction planning).config)
@@ -65,11 +91,13 @@ theorem rung_start_value (planning : PlanningSelection)
       planning) [] Quiet.initial ctrlQuiet_initial (rungVisits planning index)
     (rungOrigin planning index) (visit * 8 + step)
     (by change 0 + (visit * 8 + step) < 1000; omega) silent pays
-    (fun time _ => Nat.le_trans (rung_laid planning index time) (by decide)) (visit * 8)
-    (by omega) (by omega) (Nat.le_trans (rung_laid planning index (visit * 8)) (by decide))
-    (laidAt (rungConstruction planning).initial.agent (rungVisits planning index)
+    (fun time _ => Nat.le_trans (hLaid time) (by decide)) (visit * 8)
+    (by omega) (by omega) (Nat.le_trans (hLaid (visit * 8)) (by decide))
+    (laidAt (Agent.initial Grid.interface (rungConstruction planning).profile
+      (rungConstruction planning).config .discounted (rungConstruction planning).dimension
+      planning) (rungVisits planning index)
       (rungOrigin planning index) (visit * 8)).features
-    (Nat.le_trans (rung_laid planning index (visit * 8)) (by decide)) slot held held
+    (Nat.le_trans (hLaid (visit * 8)) (by decide)) slot held held
   exact lt_of_lt_of_le (lowChain_above_tie .discounted 8 le_rfl) valued
 
 theorem rung_choice (planning : PlanningSelection)
@@ -87,6 +115,17 @@ theorem rung_choice (planning : PlanningSelection)
             (rungOrigin planning index) (visit * 8 + step + 1)).features declaredRate)).1 := by
   obtain ⟨silent, pays⟩ := rung_first_rewards planning index (rungAgent planning) visit step
     first
+  have hInit := AgentConstruction.initial_agent (rungConstruction planning)
+  dsimp only [rungAgent] at silent pays ⊢
+  rw [hInit] at silent pays ⊢
+  have hLaid : ∀ t, (laidAt (Agent.initial Grid.interface (rungConstruction planning).profile
+      (rungConstruction planning).config .discounted (rungConstruction planning).dimension
+      planning) (rungVisits planning index) (rungOrigin planning index)
+      t).features.indices.length ≤ 1712 := by
+    intro t
+    have h := rung_laid planning index t
+    rw [hInit] at h
+    exact h
   exact first_choice (interface := Grid.interface)
     (profile := (rungConstruction planning).profile)
     (config := (rungConstruction planning).config)
@@ -96,8 +135,8 @@ theorem rung_choice (planning : PlanningSelection)
       planning) [] Quiet.initial ctrlQuiet_initial (rungVisits planning index)
     (rungOrigin planning index) (visit * 8 + step)
     (by change 0 + (visit * 8 + step) < 1000; omega) silent pays
-    (fun time _ => Nat.le_trans (rung_laid planning index time) (by decide))
-    (Nat.le_trans (rung_laid planning index (visit * 8 + step + 1)) (by decide))
+    (fun time _ => Nat.le_trans (hLaid time) (by decide))
+    (Nat.le_trans (hLaid (visit * 8 + step + 1)) (by decide))
 
 theorem rung_first_choice (planning : PlanningSelection)
     (index : (feasibleFind witnessConfig (rungConstruction planning).profile.taskMode witnessLive
@@ -175,6 +214,17 @@ theorem rung_next_value (planning : PlanningSelection)
   obtain ⟨low, high, -⟩ := first
   obtain ⟨slot, heldLaid, heldNext⟩ := rung_frames_share planning index (visit * 8)
     (visit * 8 + step + 1)
+  have hInit := AgentConstruction.initial_agent (rungConstruction planning)
+  dsimp only [rungAgent] at silent pays heldLaid heldNext ⊢
+  rw [hInit] at silent pays heldLaid heldNext ⊢
+  have hLaid : ∀ t, (laidAt (Agent.initial Grid.interface (rungConstruction planning).profile
+      (rungConstruction planning).config .discounted (rungConstruction planning).dimension
+      planning) (rungVisits planning index) (rungOrigin planning index)
+      t).features.indices.length ≤ 1712 := by
+    intro t
+    have h := rung_laid planning index t
+    rw [hInit] at h
+    exact h
   have valued := shared_value (interface := Grid.interface)
     (profile := (rungConstruction planning).profile)
     (config := (rungConstruction planning).config)
@@ -184,11 +234,13 @@ theorem rung_next_value (planning : PlanningSelection)
       planning) [] Quiet.initial ctrlQuiet_initial (rungVisits planning index)
     (rungOrigin planning index) (visit * 8 + step)
     (by change 0 + (visit * 8 + step) < 1000; omega) silent pays
-    (fun time _ => Nat.le_trans (rung_laid planning index time) (by decide)) (visit * 8)
-    (by omega) (by omega) (Nat.le_trans (rung_laid planning index (visit * 8)) (by decide))
-    (laidAt (rungConstruction planning).initial.agent (rungVisits planning index)
+    (fun time _ => Nat.le_trans (hLaid time) (by decide)) (visit * 8)
+    (by omega) (by omega) (Nat.le_trans (hLaid (visit * 8)) (by decide))
+    (laidAt (Agent.initial Grid.interface (rungConstruction planning).profile
+      (rungConstruction planning).config .discounted (rungConstruction planning).dimension
+      planning) (rungVisits planning index)
       (rungOrigin planning index) (visit * 8 + step + 1)).features
-    (Nat.le_trans (rung_laid planning index (visit * 8 + step + 1)) (by decide)) slot heldLaid
+    (Nat.le_trans (hLaid (visit * 8 + step + 1)) (by decide)) slot heldLaid
     heldNext
   exact lt_of_lt_of_le (lowChain_above_tie .discounted 8 le_rfl) valued
 
@@ -238,8 +290,11 @@ theorem rung_first_visit (planning : PlanningSelection)
   by_contra other
   obtain ⟨prev, rfl⟩ : ∃ prev, step = prev + 1 := ⟨step - 1, by omega⟩
   have explored : Kernel.actionAt (rungVisits planning index) (rungAgent planning)
-      (rungOrigin planning index) prev = rungExplorer.actionAt prev :=
-    cold_actions (profile := (rungConstruction planning).profile)
+      (rungOrigin planning index) prev = rungExplorer.actionAt prev := by
+    have hInit := AgentConstruction.initial_agent (rungConstruction planning)
+    dsimp only [rungAgent] at silent ⊢
+    rw [hInit] at silent ⊢
+    exact cold_actions (profile := (rungConstruction planning).profile)
       (config := (rungConstruction planning).config)
       (dimension := (rungConstruction planning).dimension) rfl rfl planning
       (rungVisits planning index) (rungOrigin planning index) prev
@@ -297,10 +352,23 @@ theorem rung_early_distinct (one two : ℕ) (first : one < 3) (second : two < 3)
       [6, 1, 2].getD left 0 ≠ [6, 1, 2].getD right 0 := by decide
   exact all one first two second apart codes
 
+private def afterByWord (explorer : Explorer Grid.interface.actions) :
+    ℕ → Explorer Grid.interface.actions
+  | 0 => explorer
+  | time + 1 => (afterByWord explorer time).byWord.2
+
+private theorem after_eq_byWord (explorer : Explorer Grid.interface.actions) (time : ℕ) :
+    explorer.after time = afterByWord explorer time := by
+  induction time with
+  | zero => rfl
+  | succ time ih =>
+    simp only [Explorer.after, afterByWord, ih, Explorer.step_eq]
+
 theorem rung_calm (time : ℕ) (low : 3 ≤ time) (high : time ≤ 4) :
     (rungExplorer.after time).run.bind ExploratoryRun.serve = none ∧
       (beginExploration Grid.interface.actions declaredRate (rungExplorer.after time).rng).1 =
         none := by
+  rw [after_eq_byWord]
   obtain rfl | rfl : time = 3 ∨ time = 4 := by omega
   all_goals decide +kernel
 
@@ -323,15 +391,6 @@ theorem rung_early_repeat (planning : PlanningSelection)
   obtain ⟨silent, pays⟩ := rung_first_rewards planning index (rungAgent planning) 0 (last + 1)
     first
   rw [Nat.zero_mul, Nat.zero_add] at silent pays
-  have explored : ∀ time, time < last + 1 →
-      Kernel.actionAt (rungVisits planning index) (rungAgent planning)
-        (rungOrigin planning index) time = rungExplorer.actionAt time := fun time before =>
-    cold_actions (profile := (rungConstruction planning).profile)
-      (config := (rungConstruction planning).config)
-      (dimension := (rungConstruction planning).dimension) rfl rfl planning
-      (rungVisits planning index) (rungOrigin planning index) time
-      (fun earlier sooner =>
-        (congrArg Binary32.isZero (silent earlier (by omega))).trans (by decide))
   obtain ⟨slot, heldNext, heldLast⟩ := rung_frames_share planning index (last + 2) last
   have shares : 1 ≤ (laidAt (rungConstruction planning).initial.agent (rungVisits planning index)
       (rungOrigin planning index) (last + 2)).features.indices.countP fun slot =>
@@ -339,6 +398,29 @@ theorem rung_early_repeat (planning : PlanningSelection)
         (rungOrigin planning index) last).features.indices) :=
     List.countP_pos_iff.mpr ⟨slot, heldNext, decide_eq_true heldLast⟩
   have calm := rung_calm (last + 2) (by omega) (by omega)
+  have hInit := AgentConstruction.initial_agent (rungConstruction planning)
+  dsimp only [rungAgent] at silent pays shares most ⊢
+  rw [hInit] at silent pays shares most ⊢
+  have hLaid : ∀ t, (laidAt (Agent.initial Grid.interface (rungConstruction planning).profile
+      (rungConstruction planning).config .discounted (rungConstruction planning).dimension
+      planning) (rungVisits planning index) (rungOrigin planning index)
+      t).features.indices.length ≤ 1712 := by
+    intro t
+    have h := rung_laid planning index t
+    rw [hInit] at h
+    exact h
+  have explored : ∀ time, time < last + 1 →
+      Kernel.actionAt (rungVisits planning index)
+        (executedAgent (Agent.initial Grid.interface (rungConstruction planning).profile
+          (rungConstruction planning).config .discounted (rungConstruction planning).dimension
+          planning))
+        (rungOrigin planning index) time = rungExplorer.actionAt time := fun time before =>
+    cold_actions (profile := (rungConstruction planning).profile)
+      (config := (rungConstruction planning).config)
+      (dimension := (rungConstruction planning).dimension) rfl rfl planning
+      (rungVisits planning index) (rungOrigin planning index) time
+      (fun earlier sooner =>
+        (congrArg Binary32.isZero (silent earlier (by omega))).trans (by decide))
   have repeated := first_choice_last (interface := Grid.interface)
     (profile := (rungConstruction planning).profile)
     (config := (rungConstruction planning).config)
@@ -348,8 +430,8 @@ theorem rung_early_repeat (planning : PlanningSelection)
       planning) Quiet.initial ctrlQuiet_initial (rungVisits planning index)
     (rungOrigin planning index) last (by omega)
     (by change 0 + (last + 1) < 1000; omega) silent pays
-    (fun time _ => Nat.le_trans (rung_laid planning index time) (by decide))
-    (Nat.le_trans (rung_laid planning index (last + 2)) (by decide))
+    (fun time _ => Nat.le_trans (hLaid time) (by decide))
+    (Nat.le_trans (hLaid (last + 2)) (by decide))
     (fun one two early1 early2 apart same =>
       rung_early_distinct one two (by omega) (by omega) apart
         ((explored one early1).symm.trans (same.trans (explored two early2))))

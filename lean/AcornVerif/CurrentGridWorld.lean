@@ -1,9 +1,13 @@
-import Acorn.Host.AgentInterface
-import AcornVerif.Coverage
-import AcornVerif.CurrentCertificates
-import AcornVerif.CurrentCurriculum
-import AcornVerif.WorldClass
-import Mathlib.Data.Finset.Image
+module
+
+public import Acorn.Host.AgentInterface
+public import AcornVerif.Coverage
+public import AcornVerif.CurrentCertificates
+public import AcornVerif.CurrentCurriculum
+public import AcornVerif.WorldClass
+public import Mathlib.Data.Finset.Image
+
+@[expose] public section
 
 namespace AcornVerif.CurrentGridWorld
 open Acorn Acorn.Features Acorn.Handcrafted

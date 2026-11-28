@@ -1,4 +1,8 @@
-import Acorn.Json
+module
+
+public import Acorn.Json
+
+@[expose] public section
 
 namespace AcornVerif.Targets.Json
 open Acorn Acorn.Json

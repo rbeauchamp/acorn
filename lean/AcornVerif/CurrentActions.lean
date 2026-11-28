@@ -1,5 +1,9 @@
-import Acorn.Host.WorldDynamics
-import AcornVerif.CurrentTerrain
+module
+
+public import Acorn.Host.WorldDynamics
+public import AcornVerif.CurrentTerrain
+
+@[expose] public section
 
 namespace AcornVerif.CurrentActions
 open Acorn Acorn.Host

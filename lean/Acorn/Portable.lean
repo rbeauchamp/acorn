@@ -1,6 +1,10 @@
-import Acorn.Arithmetic
-import Acorn.Constants
-import Acorn.Conversion
+module
+
+public import Acorn.Arithmetic
+public import Acorn.Constants
+public import Acorn.Conversion
+
+@[expose] public section
 
 namespace Acorn.Portable
 

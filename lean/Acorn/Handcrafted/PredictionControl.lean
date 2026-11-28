@@ -1,7 +1,11 @@
-import Acorn.Control
-import Acorn.Lifetime
-import Acorn.Handcrafted.Signals
-import Acorn.Handcrafted.FeatureProfile
+module
+
+public import Acorn.Control
+public import Acorn.Lifetime
+public import Acorn.Handcrafted.Signals
+public import Acorn.Handcrafted.FeatureProfile
+
+@[expose] public section
 
 namespace Acorn.Handcrafted
 open Acorn.Features

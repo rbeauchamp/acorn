@@ -1,7 +1,11 @@
-import Acorn.Host.Terrain
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
-import Mathlib.Tactic.Linarith
+module
+
+public import Acorn.Host.Terrain
+public import Mathlib.Tactic.NormNum
+public import Mathlib.Tactic.Ring
+public import Mathlib.Tactic.Linarith
+
+@[expose] public section
 
 set_option exponentiation.threshold 2048
 set_option maxRecDepth 2048

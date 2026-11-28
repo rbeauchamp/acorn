@@ -1,6 +1,10 @@
-import Acorn.Host.AgentAdmission
-import AcornVerif.CurrentLifetime
-import AcornVerif.CurrentModels
+module
+
+public import Acorn.Host.AgentAdmission
+public import AcornVerif.CurrentLifetime
+public import AcornVerif.CurrentModels
+
+@[expose] public section
 
 namespace AcornVerif.CurrentAgent
 open Acorn Acorn.Features Acorn.Handcrafted
@@ -152,8 +156,15 @@ theorem native_prefix (admitted : DefaultConstruction)
       admitted.construction.dimension)) :
     SafePath admitted.construction.initial.agent events
       (AgentConstruction.execute admitted events).1.agent
-      (AgentConstruction.execute admitted events).2 :=
-  path_safe (admitted.construction.initial.agent.prefix_path events)
+      (AgentConstruction.execute admitted events).2 := by
+  have same := admitted.runPrefix_agent admitted.construction.initial events
+  have h1 : (admitted.runPrefix admitted.construction.initial events).1.agent =
+      (admitted.construction.initial.agent.runPrefix events).1 := congrArg Prod.fst same
+  have h2 : (admitted.runPrefix admitted.construction.initial events).2 =
+      (admitted.construction.initial.agent.runPrefix events).2 := congrArg Prod.snd same
+  unfold AgentConstruction.execute
+  rw [h1, h2]
+  exact path_safe (admitted.construction.initial.agent.prefix_path events)
 
 theorem learner_storage (state : Agent Grid.interface profile config criterion dimension planning) :
     (state.control.runtime.lifecycle.consumers.readers.map

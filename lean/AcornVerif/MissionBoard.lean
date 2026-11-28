@@ -1,5 +1,9 @@
-import Lean.Data.Json
-import AcornVerif.Landings
+module
+
+public import Lean.Data.Json
+public import AcornVerif.Landings
+
+public section
 
 namespace AcornVerif.MissionBoard
 
@@ -190,7 +194,7 @@ private def page (j : Json) : Except String Page := do
     branch := ← text (← repository.getObjVal? "defaultBranchRef") "name"
     missions := ← nodes.toList.mapM mission }
 
-def Complete (pages : List Page) (total : Nat) (owner branch : String) : Prop :=
+@[expose] def Complete (pages : List Page) (total : Nat) (owner branch : String) : Prop :=
   0 < total ∧
   (∀ p ∈ pages, p.total = total ∧ p.owner = owner ∧ p.branch = branch) ∧
   pages.map (·.more) = List.replicate (pages.length - 1) true ++ [false] ∧

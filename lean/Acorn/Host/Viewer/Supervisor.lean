@@ -1,8 +1,12 @@
-import Acorn.Host.Viewer.Supervision
-import Acorn.Host.Viewer.SupervisedProcess
-import Acorn.Host.Viewer.MapCodec
-import Acorn.Host.Viewer.HttpServer
-import Acorn.Host.Forever
+module
+
+public import Acorn.Host.Viewer.Supervision
+public import Acorn.Host.Viewer.SupervisedProcess
+public import Acorn.Host.Viewer.MapCodec
+public import Acorn.Host.Viewer.HttpServer
+public import Acorn.Host.Forever
+
+public section
 
 namespace Acorn.Host.Viewer
 
@@ -28,7 +32,7 @@ def admitCommand (clearDisabled : Option String) (queue : Buffer Command command
     | some queue => (.accepted, queue)
 
 theorem admitCommand_clearDisabled (reason : String) (queue : Buffer Command commandCapacity) :
-    admitCommand (some reason) queue .clear = (.clearUnavailable, queue) := rfl
+    admitCommand (some reason) queue .clear = (.clearUnavailable, queue) := by rfl
 
 private abbrev StopWaiter := IO.Promise ControlResult
 
@@ -53,7 +57,7 @@ structure Supervisor where
   private queue : Std.Mutex Mailbox
   private actor : Std.Mutex (Actor config.clearDisabled)
 
-private def Supervisor.perform (supervisor : Supervisor) (directory : RunDirectory) :
+private def Supervisor.perform (supervisor : Supervisor) (loop : Forever) (directory : RunDirectory) :
     Effect → IO Unit
   | .settle lifecycle changes detail => do
     if let .error reason := ← supervisor.broadcast.settle lifecycle changes detail then
@@ -70,7 +74,7 @@ private def Supervisor.perform (supervisor : Supervisor) (directory : RunDirecto
       IO.eprintln s!"viewer stop: persistence unconfirmed: {reason}"
       (← IO.getStderr).flush
     catch _ => pure ()
-  | .follow (.attach generation) => supervisor.process.attach generation directory
+  | .follow (.attach generation) => supervisor.process.attach loop generation directory
   | .follow (.say text) => try IO.println text catch _ => pure ()
   | .follow (.complain text) => try IO.eprintln s!"viewer shutdown: {text}" catch _ => pure ()
 
@@ -81,17 +85,17 @@ private def Supervisor.settleStop (supervisor : Supervisor) (result : ControlRes
     waiter.resolve result
     set { actor with activeStop := none }
 
-private def Supervisor.performInActor (supervisor : Supervisor) (effect : Effect) :
+private def Supervisor.performInActor (supervisor : Supervisor) (loop : Forever) (effect : Effect) :
     Std.AtomicT (Actor supervisor.config.clearDisabled) IO Unit := do
   match effect with
   | .follow .ackStop => supervisor.settleStop .accepted
   | .follow (.refuseStop reason) =>
     let actor ← get
-    supervisor.perform actor.directory (.follow (.refuseStop reason))
+    supervisor.perform loop actor.directory (.follow (.refuseStop reason))
     supervisor.settleStop (.unconfirmed "stop persistence could not be confirmed")
   | other =>
     let actor ← get
-    supervisor.perform actor.directory other
+    supervisor.perform loop actor.directory other
 
 def childDiffers : String :=
   "the core's program differs from what this viewer read when it started (the file at its " ++
@@ -155,11 +159,11 @@ private def Supervisor.call (supervisor : Supervisor) (directory : RunDirectory)
 
 def callChainBound : Nat := 8
 
-private def Supervisor.drive (supervisor : Supervisor) (effects : List Effect) :
+private def Supervisor.drive (supervisor : Supervisor) (loop : Forever) (effects : List Effect) :
     Std.AtomicT (Actor supervisor.config.clearDisabled) IO Unit := do
   let mut effects := effects
   for _ in [0:callChainBound] do
-    for effect in effects do supervisor.performInActor effect
+    for effect in effects do supervisor.performInActor loop effect
     effects := []
     let actor ← get
     match waiting : actor.supervision.core.pending with
@@ -174,35 +178,35 @@ private def Supervisor.drive (supervisor : Supervisor) (effects : List Effect) :
       let current ← get
       set ({ current with supervision, directory } : Actor supervisor.config.clearDisabled)
       effects := next
-  for effect in effects do supervisor.performInActor effect
+  for effect in effects do supervisor.performInActor loop effect
 
-private def Supervisor.handle (supervisor : Supervisor) (event : Event) :
+private def Supervisor.handle (supervisor : Supervisor) (loop : Forever) (event : Event) :
     Std.AtomicT (Actor supervisor.config.clearDisabled) IO Unit := do
   let actor ← get
   let (supervision, effects) := actor.supervision.step (← IO.monoMsNow) event
   set { actor with supervision }
-  supervisor.drive effects
+  supervisor.drive loop effects
 
 private def Supervisor.ready (supervisor : Supervisor) :
     Std.AtomicT (Actor supervisor.config.clearDisabled) IO Bool :=
   return (← get).supervision.core.pending.isNone
 
-private def Supervisor.attribute (supervisor : Supervisor) :
+private def Supervisor.attribute (supervisor : Supervisor) (loop : Forever) :
     Std.AtomicT (Actor supervisor.config.clearDisabled) IO Unit := do
   if !(← supervisor.ready) then return
   if let some (generation, actual) := ← supervisor.broadcast.pendingIdentity then
-    supervisor.handle (.candidate generation actual)
+    supervisor.handle loop (.candidate generation actual)
 
-private def Supervisor.observe (supervisor : Supervisor) :
+private def Supervisor.observe (supervisor : Supervisor) (loop : Forever) :
     Std.AtomicT (Actor supervisor.config.clearDisabled) IO Unit := do
   if !(← supervisor.ready) then return
-  match ← supervisor.process.poll (← get).directory with
+  match ← supervisor.process.poll loop (← get).directory with
   | .quiet => pure ()
-  | .exited code uptime => supervisor.handle (.exited code uptime)
-  | .finished stdout stderr log => supervisor.handle (.finished stdout stderr log)
-  | .refused reason => supervisor.handle (.refused reason)
+  | .exited code uptime => supervisor.handle loop (.exited code uptime)
+  | .finished stdout stderr log => supervisor.handle loop (.finished stdout stderr log)
+  | .refused reason => supervisor.handle loop (.refused reason)
 
-def Supervisor.new (config : SupervisorConfig) (directory : RunDirectory)
+def Supervisor.new (loop : Forever) (config : SupervisorConfig) (directory : RunDirectory)
     (persisted : PersistedState) (source : StartSource) : IO Supervisor := do
   unless persisted.identity.browserSafe do
     throw (IO.userError "viewer identity exceeds browser integer precision; retained state is unchanged")
@@ -223,7 +227,7 @@ def Supervisor.new (config : SupervisorConfig) (directory : RunDirectory)
     Supervision.start config.clearDisabled persisted reason (← IO.monoMsNow)
   let supervisor : Supervisor := ⟨config, broadcast, ← SupervisedProcess.new broadcast,
     ← Std.Mutex.new .empty, ← Std.Mutex.new ⟨supervision, directory, none⟩⟩
-  for effect in effects do supervisor.perform directory effect
+  for effect in effects do supervisor.perform loop directory effect
   return supervisor
 
 def Supervisor.submit (supervisor : Supervisor) (command : Command) : BaseIO ControlResult :=
@@ -283,43 +287,43 @@ private def Supervisor.closeMailbox (supervisor : Supervisor) (reason : String) 
 def Supervisor.http (supervisor : Supervisor) (assets : ViewerAssets) : IO HttpViewer :=
   HttpViewer.new supervisor.broadcast assets supervisor.submitControl
 
-def Supervisor.step (supervisor : Supervisor) : IO Unit :=
+def Supervisor.step (supervisor : Supervisor) (loop : Forever) : IO Unit :=
   supervisor.actor.atomically do
     try
-      supervisor.drive []
-      supervisor.attribute
+      supervisor.drive loop []
+      supervisor.attribute loop
       if ← supervisor.ready then
         if let some (command, waiter) ← supervisor.popCommand then
           if let some promise := waiter then
             modify fun actor => { actor with activeStop := some promise }
-          supervisor.handle (.command command)
-      supervisor.observe
-      supervisor.attribute
-      if ← supervisor.ready then supervisor.handle .tick
+          supervisor.handle loop (.command command)
+      supervisor.observe loop
+      supervisor.attribute loop
+      if ← supervisor.ready then supervisor.handle loop .tick
     finally
       supervisor.settleStop (.unconfirmed "stop confirmation did not complete before step ended")
 
-private def Supervisor.closeTurn (supervisor : Supervisor) : IO (Option Bool) :=
+private def Supervisor.closeTurn (supervisor : Supervisor) (loop : Forever) : IO (Option Bool) :=
   supervisor.actor.atomically do
     try
-      supervisor.drive []
+      supervisor.drive loop []
       if (← supervisor.ready) && (← get).supervision.core.closing == .open then
-        supervisor.handle .close
-      supervisor.attribute
-      supervisor.observe
-      supervisor.attribute
-      if ← supervisor.ready then supervisor.handle .tick
+        supervisor.handle loop .close
+      supervisor.attribute loop
+      supervisor.observe loop
+      supervisor.attribute loop
+      if ← supervisor.ready then supervisor.handle loop .tick
       match (← get).supervision.core.closing with
       | .closed failed => return some failed
       | .open | .closing _ => return none
     finally
       supervisor.closeMailbox "viewer is closing"
 
-def Supervisor.shutdown (supervisor : Supervisor) : IO Unit := do
+def Supervisor.shutdown (supervisor : Supervisor) (loop : Forever) : IO Unit := do
   let failed ← IO.mkRef false
   try
-    for _ in forever do
-      let closed ← try supervisor.closeTurn catch error => do
+    for _ in loop do
+      let closed ← try supervisor.closeTurn loop catch error => do
         failed.set true
         try IO.eprintln s!"viewer shutdown: {error}" catch _ => pure ()
         pure none

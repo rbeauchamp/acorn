@@ -1,5 +1,9 @@
-import Acorn.Models
-import AcornVerif.Resource.ControlWork
+module
+
+public import Acorn.Models
+public import AcornVerif.Resource.ControlWork
+
+@[expose] public section
 
 namespace AcornVerif.Resource.Twin
 
@@ -18,9 +22,9 @@ theorem insertCosted_within (κ : Costs) (active : SwiftTd.ActiveSet dimension)
   refine Acorn.Costed.charge_within
     (Acorn.Costed.bind_within (Acorn.Costed.attach_within (Acorn.Costed.mem_within _ _ _ κ)) ?_)
   exact Acorn.Costed.dite_within (fun _ => (Acorn.Costed.pure_within _ κ).mono (Nat.zero_le _))
-    fun _ => (Acorn.Costed.bind_within
+    fun _ => (Acorn.Costed.bind_within_all
       (Acorn.Costed.attach_within (Acorn.Costed.append_within _ _ κ))
-      (Acorn.Costed.pure_within _ κ)).mono (Nat.le_of_eq (Nat.add_zero _))
+      fun _ => Acorn.Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _))
 
 def insert (κ : Costs) (active : SwiftTd.ActiveSet dimension) (index : FeatIdx dimension) :
     Costed (SwiftTd.ActiveSet dimension) :=
@@ -70,6 +74,7 @@ theorem modelInput_costed (κ : Costs) (criterion : Criterion)
 theorem modelInput_length (criterion : Criterion) (base : SwiftTd.ActiveSet dimension)
     (age : ModelAge) :
     (Features.modelInput criterion base age).indices.length ≤ base.indices.length + 1 := by
+  rw [Features.modelInput_def]
   cases criterion
   · exact Nat.le_succ _
   · exact insert_length base _
@@ -77,11 +82,12 @@ theorem modelInput_length (criterion : Criterion) (base : SwiftTd.ActiveSet dime
 theorem activeCosted_within (κ : Costs) (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) :
     (ranked.activeCosted features).Within κ
-      (Library.filterMap.work (κ .visit) features.indices.length (κ .position)) :=
-  (Acorn.Costed.bind_within
+      (Library.filterMap.work (κ .visit) features.indices.length (κ .position)) := by
+  unfold RankedFeatures.activeCosted
+  exact (Acorn.Costed.bind_within_all
     (Acorn.Costed.attach_within
       (Acorn.Costed.filterMap_within fun _ _ => Acorn.Costed.op_within _ _ κ))
-    (Acorn.Costed.pure_within _ κ)).mono (Nat.le_of_eq (Nat.add_zero _))
+    fun _ => Acorn.Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _))
 
 def rankedActive (κ : Costs) (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) :
@@ -110,11 +116,15 @@ theorem inputCosted_within (κ : Costs) (ranked : RankedFeatures dimension)
   have tested := Library.contains.control_mono (visit := κ .visit + κ .compare)
     (ranked.active_length features)
   have appended := Library.append.control_mono (visit := κ .visit) (ranked.active_length features)
+  have inserted : (insertCosted (ranked.activeCosted features).val
+      (Acorn.Costed.op Site.rankWidth (RankedFeatures.bias dimension)).val).Within κ
+      (inputBound κ (ranked.active features).indices.length) := by
+    rw [Acorn.Costed.op_val]
+    exact insertCosted_within κ (ranked.active features) (RankedFeatures.bias dimension)
   unfold RankedFeatures.inputCosted
   refine Acorn.Costed.Within.mono (Acorn.Costed.charge_within
     (Acorn.Costed.bind_within (activeCosted_within κ ranked features)
-      (Acorn.Costed.bind_within (Acorn.Costed.op_within _ _ κ)
-        (insertCosted_within κ (ranked.active features) (RankedFeatures.bias dimension))))) ?_
+      (Acorn.Costed.bind_within (Acorn.Costed.op_within _ _ κ) inserted))) ?_
   simp only [rowInputBound, inputBound]
   omega
 

@@ -1,5 +1,9 @@
-import Acorn.Digits
-import Acorn.Handcrafted.TemporalControl
+module
+
+public import Acorn.Digits
+public import Acorn.Handcrafted.TemporalControl
+
+@[expose] public section
 
 namespace Acorn.TemporalDriver
 open Features Handcrafted

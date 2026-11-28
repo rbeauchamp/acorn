@@ -1,5 +1,9 @@
-import AcornVerif.CurrentLearner
-import Acorn.FeatureConsumers
+module
+
+public import AcornVerif.CurrentLearner
+public import Acorn.FeatureConsumers
+
+@[expose] public section
 
 namespace AcornVerif.CurrentLearnerCheck
 open Acorn Acorn.Features AcornVerif.CurrentLearner AcornVerif.CurrentArithmetic
@@ -70,7 +74,9 @@ theorem presence_nodup (indices : List (FeatIdx dimension)) :
     (indices.foldl UniqueBuilder.add (UniqueBuilder.empty dimension)).reversed.length =
       indices.length ↔ indices.Nodup := by
   have kept := fold_length indices (UniqueBuilder.empty dimension)
-  simp only [UniqueBuilder.empty_def, List.length_nil, Nat.zero_add, List.not_mem_nil,
+  have hemp : (UniqueBuilder.empty dimension).reversed = [] := by
+    rw [UniqueBuilder.empty_def]
+  simp only [hemp, List.length_nil, Nat.zero_add, List.not_mem_nil,
     not_false_eq_true, implies_true, and_true] at kept
   exact kept
 

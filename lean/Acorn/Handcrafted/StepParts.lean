@@ -1,6 +1,10 @@
-import Acorn.Handcrafted.Agent
-import Acorn.Handcrafted.DrawFirst
-import Acorn.Timing
+module
+
+public import Acorn.Handcrafted.Agent
+public import Acorn.Handcrafted.DrawFirst
+public import Acorn.Timing
+
+@[expose] public section
 
 namespace Acorn.Handcrafted
 open Features
@@ -327,7 +331,7 @@ theorem TemporalControl.drawMeta_snapshot
     (state.drawMeta features).2.snapshot =
       state.runtime.lifecycle.consumers.metaController.snapshot (count := metaCount) features
         state.metaRate :=
-  rfl
+  PolicySnapshot.draw_snapshot _ _
 
 theorem TemporalControl.planFree_none
     (state : TemporalControl interface profile config criterion dimension)
@@ -958,7 +962,7 @@ structure Chosen (interface : Interface) (profile : FeatureProfile) (config : Fe
     percept.frame.achieved decision).learn features percept.frame percept.reward
     percept.frame.achieved decision).Episodes
 
-def Agent.chooseSelected (state : Agent interface profile config criterion dimension planning)
+@[no_expose] def Agent.chooseSelected (state : Agent interface profile config criterion dimension planning)
     (order : StepOrder) (_selects : order ≠ .actThenLearn) (percept : Percept interface) :
     Chosen interface profile config criterion dimension planning :=
   let prepared := state.advanceClock
@@ -980,7 +984,7 @@ def Agent.chooseSelected (state : Agent interface profile config criterion dimen
       frame.active percept.frame percept.reward percept.frame.achieved selected.1.2 selected.2
       kept.1 kept.2.1⟩
 
-def Agent.chooseDrawn (state : Agent interface profile config criterion dimension planning)
+@[no_expose] def Agent.chooseDrawn (state : Agent interface profile config criterion dimension planning)
     (percept : Percept interface) :
     Chosen interface profile config criterion dimension planning :=
   let prepared := state.advanceClock
@@ -1006,6 +1010,16 @@ def Agent.chooseDrawn (state : Agent interface profile config criterion dimensio
         (modelOperations criterion dimension) (planningBoundary .none) frame.active
         percept.frame.declared percept.frame.achieved drawn.1.2.1 drawn.1.2.2 primitive drawn.2)
       kept.1 kept.2.1⟩
+
+theorem Agent.chooseSelected_percept
+    (state : Agent interface profile config criterion dimension planning)
+    (order : StepOrder) (selects : order ≠ .actThenLearn) (percept : Percept interface) :
+    (state.chooseSelected order selects percept).percept = percept := by rfl
+
+theorem Agent.chooseDrawn_percept
+    (state : Agent interface profile config criterion dimension planning)
+    (percept : Percept interface) :
+    (state.chooseDrawn percept).percept = percept := by rfl
 
 def Agent.choose (state : Agent interface profile config criterion dimension planning)
     (order : StepOrder) (percept : Percept interface) :
@@ -1080,8 +1094,8 @@ theorem Agent.choose_drawn (state : Agent interface profile config criterion dim
     (state.choose .actThenLearn percept).percept = percept ∧
     (state.choose .actThenLearn percept).features =
       (state.advanceClock.frame percept.frame).active ∧
-    (state.choose .actThenLearn percept).units = (state.advanceClock.frame percept.frame).units :=
-  ⟨(state.advanceClock.control.alignedDraw state.advanceClock.aligned
+    (state.choose .actThenLearn percept).units = (state.advanceClock.frame percept.frame).units := by
+  exact ⟨(state.advanceClock.control.alignedDraw state.advanceClock.aligned
     (state.advanceClock.frame percept.frame).active percept.frame percept.frame.achieved).2,
     rfl, rfl, rfl, rfl⟩
 
@@ -1139,8 +1153,8 @@ theorem Agent.choose_reward (state : Agent interface profile config criterion di
       (state.choose .actThenLearn ⟨frame, first⟩).decision =
         (state.choose .actThenLearn ⟨frame, second⟩).decision ∧
       (state.choose .actThenLearn ⟨frame, first⟩).owed =
-        (state.choose .actThenLearn ⟨frame, second⟩).owed :=
-  ⟨rfl, rfl, rfl⟩
+        (state.choose .actThenLearn ⟨frame, second⟩).owed := by
+  exact ⟨rfl, rfl, rfl⟩
 
 theorem Agent.actOrdered_undrawn
     (state : Agent interface profile config criterion dimension planning)
@@ -1187,8 +1201,8 @@ theorem Agent.choose_unplanned
       (state.choose .planAfterAct percept).features =
         (state.choose .learnThenAct percept).features ∧
       (state.choose .planAfterAct percept).units = (state.choose .learnThenAct percept).units ∧
-      (state.choose .planAfterAct percept).owed = (state.choose .learnThenAct percept).owed :=
-  ⟨rfl, rfl, rfl, rfl, rfl⟩
+      (state.choose .planAfterAct percept).owed = (state.choose .learnThenAct percept).owed := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem Agent.actOrdered_unplanned
     (state : Agent interface profile config criterion dimension .none)

@@ -1,5 +1,9 @@
-import Acorn.Host.AgentInterface
-import Acorn.Host.Viewer.TelemetryValue
+module
+
+public import Acorn.Host.AgentInterface
+public import Acorn.Host.Viewer.TelemetryValue
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 open Features Handcrafted
@@ -17,11 +21,11 @@ def meanDiagnostic {count : Nat} (values : Vector LearnerDiagnostic count) : Bin
   (Binary32.sumFrom .zero (values.toList.map (·.activeAlpha))).div
     (Binary32.ofUInt64 count.toUInt64)
 
-private def alphaField {count : Nat} (name : String)
+def alphaField {count : Nat} (name : String)
     (values : Vector LearnerDiagnostic count) : TelemetryField :=
   ⟨name, .array count .binary32, values.map (·.activeAlpha)⟩
 
-private def creditField {count : Nat} (name : String)
+def creditField {count : Nat} (name : String)
     (values : Vector LearnerDiagnostic count) : TelemetryField :=
   ⟨name, .array count .natural, values.map (·.eligible)⟩
 

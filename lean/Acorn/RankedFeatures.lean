@@ -1,5 +1,9 @@
-import Acorn.FeatureConstants
-import Acorn.Features
+module
+
+public import Acorn.FeatureConstants
+public import Acorn.Features
+
+@[expose] public section
 
 namespace Acorn.Features
 
@@ -272,6 +276,7 @@ def RankedFeatures.activeCosted (ranked : RankedFeatures dimension)
     (fun feature => Costed.op .position (ranked.position feature)) features.indices)
   Costed.pure ⟨found.val, by
     rw [found.property, Costed.filterMap_val]
+    simp only [Costed.op_val]
     show (features.indices.filterMap ranked.position).Pairwise _
     apply List.Pairwise.filterMap ranked.position ?_ features.nodup
     intro first second different left foundLeft right foundRight same
@@ -286,7 +291,9 @@ def RankedFeatures.active (ranked : RankedFeatures dimension)
 
 theorem RankedFeatures.active_def (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) :
-    (ranked.active features).indices = features.indices.filterMap ranked.position := rfl
+    (ranked.active features).indices = features.indices.filterMap ranked.position := by
+  simp only [RankedFeatures.active, RankedFeatures.activeCosted, Costed.bind_val, Costed.pure_val,
+    Costed.attach_val, Costed.filterMap_val, Costed.op_val]
 
 theorem RankedFeatures.active_complete (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) (position : RankIdx dimension)
@@ -295,20 +302,22 @@ theorem RankedFeatures.active_complete (ranked : RankedFeatures dimension)
     ∃ found : RankIdx dimension, found ∈ (ranked.active features).indices ∧
       ranked.slots[found.val] = some feature := by
   obtain ⟨found, located⟩ := ranked.position_complete position feature held
-  exact ⟨found, List.mem_filterMap.mpr ⟨feature, active, located⟩,
+  exact ⟨found, by rw [RankedFeatures.active_def]; exact List.mem_filterMap.mpr ⟨feature, active, located⟩,
     ranked.position_slot feature found located⟩
 
 theorem RankedFeatures.active_sound (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) (position : RankIdx dimension)
     (member : position ∈ (ranked.active features).indices) :
     ∃ feature ∈ features.indices, ranked.slots[position.val] = some feature := by
+  rw [RankedFeatures.active_def] at member
   obtain ⟨feature, active, located⟩ := List.mem_filterMap.mp member
   exact ⟨feature, active, ranked.position_slot feature position located⟩
 
 theorem RankedFeatures.active_length (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) :
-    (ranked.active features).indices.length ≤ features.indices.length :=
-  List.length_filterMap_le _ _
+    (ranked.active features).indices.length ≤ features.indices.length := by
+  rw [RankedFeatures.active_def]
+  exact List.length_filterMap_le _ _
 
 def RankedFeatures.bias (dimension : Dimension) : RankIdx dimension :=
   ⟨(rankDimension dimension).capacity - 1,
@@ -332,19 +341,22 @@ def RankedFeatures.input (ranked : RankedFeatures dimension)
 
 theorem RankedFeatures.input_def (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) :
-    ranked.input features = insert (ranked.active features) (RankedFeatures.bias dimension) :=
-  rfl
+    ranked.input features = insert (ranked.active features) (RankedFeatures.bias dimension) := by
+  simp only [RankedFeatures.input, RankedFeatures.inputCosted, Costed.charge_val, Costed.bind_val,
+    Costed.op_val, RankedFeatures.active, insert]
 
 theorem RankedFeatures.input_membership (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) (position : RankIdx dimension) :
     position ∈ (ranked.input features).indices ↔
-      position ∈ (ranked.active features).indices ∨ position = RankedFeatures.bias dimension :=
-  mem_insert _ _ _
+      position ∈ (ranked.active features).indices ∨ position = RankedFeatures.bias dimension := by
+  rw [RankedFeatures.input_def]
+  exact mem_insert _ _ _
 
 theorem RankedFeatures.input_length (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) :
-    (ranked.input features).indices.length ≤ features.indices.length + 1 :=
-  Nat.le_trans (insert_length _ _) (Nat.add_le_add_right (ranked.active_length features) 1)
+    (ranked.input features).indices.length ≤ features.indices.length + 1 := by
+  rw [RankedFeatures.input_def]
+  exact Nat.le_trans (insert_length _ _) (Nat.add_le_add_right (ranked.active_length features) 1)
 
 def expectationRange : Interval32 where
   lower := .zero
@@ -377,7 +389,10 @@ theorem RankedFeatures.indicator_def (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) :
     ranked.indicator features = (ranked.active features).indices.foldl
       (fun seen position => seen.set position.val Expectation.present position.isLt)
-      (Vector.replicate _ Expectation.absent) := rfl
+      (Vector.replicate _ Expectation.absent) := by
+  simp only [RankedFeatures.indicator, RankedFeatures.indicatorCosted, Costed.bind_val,
+    Costed.charge_val, Costed.replicate_val, Costed.foldl_val, Costed.op_val,
+    RankedFeatures.active]
 
 def RankedFeatures.occupiedCosted (ranked : RankedFeatures dimension) :
     Costed (List (RankIdx dimension × FeatIdx dimension)) := do
@@ -391,7 +406,9 @@ def RankedFeatures.occupied (ranked : RankedFeatures dimension) :
 
 theorem RankedFeatures.occupied_def (ranked : RankedFeatures dimension) :
     ranked.occupied = (List.finRange (rankDimension dimension).capacity).filterMap
-      fun position => (ranked.slots[position.val]).map fun feature => (position, feature) := rfl
+      fun position => (ranked.slots[position.val]).map fun feature => (position, feature) := by
+  simp only [RankedFeatures.occupied, RankedFeatures.occupiedCosted, Costed.bind_val,
+    Costed.charge_val, Costed.finRange_val, Costed.filterMap_val, Costed.op_val]
 
 theorem RankedFeatures.occupied_length (ranked : RankedFeatures dimension) :
     ranked.occupied.length ≤ (rankDimension dimension).capacity := by

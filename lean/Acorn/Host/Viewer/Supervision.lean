@@ -1,5 +1,9 @@
-import Acorn.Host.Viewer.PipePump
-import Acorn.Host.Viewer.IdentityHandshake
+module
+
+public import Acorn.Host.Viewer.PipePump
+public import Acorn.Host.Viewer.IdentityHandshake
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 
@@ -175,7 +179,7 @@ private def pipeReason (name : String) (result : PipeResult) : String :=
   | .eof => ""
   | .refused reason => s!"; {name} read refused: {controlDiagnostic reason}"
 
-def outputReason (output : OutputStatus) (stderr : PipeResult) (log : LogStatus) : String :=
+@[no_expose] def outputReason (output : OutputStatus) (stderr : PipeResult) (log : LogStatus) : String :=
   (log.checkpoint.map (fun status => "; " ++ status.line)).getD
     "; final checkpoint status unavailable" ++
   (match output.completion with

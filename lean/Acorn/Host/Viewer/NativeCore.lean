@@ -1,7 +1,11 @@
-import Acorn.Host.Viewer.NativeContext
-import Acorn.Host.AgentAdmission
-import Acorn.Host.Checkpoint.IO
-import Acorn.Host.Cli
+module
+
+public import Acorn.Host.Viewer.NativeContext
+public import Acorn.Host.AgentAdmission
+public import Acorn.Host.Checkpoint.IO
+public import Acorn.Host.Cli
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 open Features Handcrafted
@@ -44,7 +48,7 @@ def nativeParameters (options : Cli.Streaming) (build : TelemetryBuild)
   stepCap := plan.stepCap
   cycleCap := plan.cycles
 
-def runNativeCampaign (options : Cli.Streaming) (build : TelemetryBuild)
+def runNativeCampaign (loop : Forever) (options : Cli.Streaming) (build : TelemetryBuild)
     (syncProgram : System.FilePath) (sink : IO.FS.Stream)
     (outcome : GoalOutcome → IO Unit) (stop : StopFlag)
     (onAttemptEnd : StepFrame (AgentObservation (nativeConstruction options).config
@@ -81,7 +85,7 @@ def runNativeCampaign (options : Cli.Streaming) (build : TelemetryBuild)
       | some path => do
         let store ← Checkpoint.Store.new syncProgram
         pure (some (store.hooks construction path options.checkpointEvery))
-    let result ← construction.runCampaign Handcrafted.Grid.interface_timing options.common.world
+    let result ← construction.runCampaign loop Handcrafted.Grid.interface_timing options.common.world
       options.common.world.raw.seed (nativeSelection options) options.campaign observer
       checkpoint stop.requested
     match result with

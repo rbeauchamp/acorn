@@ -1,6 +1,10 @@
-import Acorn.Host.Control
-import Acorn.Host.Viewer.Buffer
-import Acorn.Host.Viewer.Retry
+module
+
+public import Acorn.Host.Control
+public import Acorn.Host.Viewer.Buffer
+public import Acorn.Host.Viewer.Retry
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 
@@ -62,6 +66,14 @@ theorem Phase.beq_archiving (phase : Phase) :
   | idle | starting _ | running _ | stopping _ =>
     exact ⟨fun same => (nomatch same), fun same => (nomatch same)⟩
 
+end Acorn.Host.Viewer
+
+end
+
+public section
+
+namespace Acorn.Host.Viewer
+
 structure Lifecycle where
   private mk ::
   private identity : Identity
@@ -94,9 +106,25 @@ theorem Lifecycle.exhausted_stopped (state : Lifecycle) (exhausted : state.exhau
 
 def Lifecycle.failureCount (state : Lifecycle) : Nat := state.retry.count
 
+theorem Lifecycle.initial_phase (identity : Identity) (desired : Desired) :
+    (Lifecycle.initial identity desired).phaseValue = .idle := by rfl
+
+theorem Lifecycle.initial_desired (identity : Identity) (desired : Desired) :
+    (Lifecycle.initial identity desired).desiredValue = desired := by rfl
+
+theorem Lifecycle.initial_failureCount (identity : Identity) (desired : Desired) :
+    (Lifecycle.initial identity desired).failureCount = 0 := by
+  exact Retry.initial_count
+
+theorem Lifecycle.initial_lastGeneration (identity : Identity) (desired : Desired) :
+    (Lifecycle.initial identity desired).lastGenerationValue = 0 := by rfl
+
+theorem Lifecycle.initial_clearPending (identity : Identity) (desired : Desired) :
+    (Lifecycle.initial identity desired).clearPendingValue = none := by rfl
+
 theorem Lifecycle.exhausted_iff (state : Lifecycle) :
     state.exhausted = true ↔ state.failureCount = 3 := by
-  simp [exhausted, failureCount, Retry.exhausted, Retry.count, failureLimit]
+  simpa [exhausted, failureCount, failureLimit] using state.retry.exhausted_iff
 
 def Lifecycle.archiveIntent (state : Lifecycle) : Option Desired :=
   if state.phase == .idle then state.clearPending else none
@@ -206,23 +234,30 @@ theorem Lifecycle.ownsIdentity_iff (state : Lifecycle) (generation : UInt64) :
     have closed : (Phase.archiving == Phase.idle) = false := rfl
     simp [Phase.accepts, closed]
 
+theorem Lifecycle.initial_ownsIdentity (identity : Identity) (desired : Desired)
+    (generation : UInt64) :
+    (Lifecycle.initial identity desired).ownsIdentity generation = decide (generation = 0) := by
+  rw [Bool.eq_iff_iff, ownsIdentity_iff, decide_eq_true_eq]
+  unfold OwnsIdentity initial
+  simp [eq_comm]
+
 def Lifecycle.adoptFinalIdentity (state : Lifecycle) (generation : UInt64) (identity : Identity) : Lifecycle :=
   if state.ownsIdentity generation then { state with identity } else state
 
 theorem Lifecycle.finalIdentity_phase (state : Lifecycle) (generation : UInt64) (identity : Identity) :
-    (state.adoptFinalIdentity generation identity).phase = state.phase := by
-  simp [adoptFinalIdentity]; split <;> rfl
+    (state.adoptFinalIdentity generation identity).phaseValue = state.phaseValue := by
+  simp [adoptFinalIdentity, phaseValue]; split <;> rfl
 
 theorem Lifecycle.retire_revokes (state : Lifecycle) (generation : UInt64) :
-    (state.retire generation).phase.accepts generation = false := by
-  simp only [retire]
+    (state.retire generation).phaseValue.accepts generation = false := by
+  simp only [retire, phaseValue]
   split
   · rfl
   · rename_i h
     cases phase : state.phase <;> simp_all [Phase.accepts]
 
 theorem Lifecycle.request_identity (state : Lifecycle) (command : Command) :
-    (state.request command).identity = state.identity := by cases command <;> rfl
+    (state.request command).identityValue = state.identityValue := by cases command <;> rfl
 
 theorem Lifecycle.clear_idempotent (state : Lifecycle) :
     (state.request .clear).request .clear = state.request .clear := by
@@ -230,8 +265,8 @@ theorem Lifecycle.clear_idempotent (state : Lifecycle) :
   cases phase <;> cases pending <;> rfl
 
 theorem Lifecycle.started_identity (state : Lifecycle) (generation : UInt64) :
-    (state.started generation).identity = state.identity := by
-  simp [started]; split <;> rfl
+    (state.started generation).identityValue = state.identityValue := by
+  simp [started, identityValue]; split <;> rfl
 
 theorem Phase.archiving_rejects (generation : UInt64) :
     Phase.archiving.accepts generation = false := rfl
@@ -452,12 +487,12 @@ theorem Lifecycle.request_stopping (state : Lifecycle) (command : Command)
       | phase => phase) = _
     rw [running]
 
-def Lifecycle.Unstarted (state : Lifecycle) : Prop :=
-  state.desired = .stopped ∧ state.clearPending ≠ some .running
+@[expose] def Lifecycle.Unstarted (state : Lifecycle) : Prop :=
+  state.desiredValue = .stopped ∧ state.clearPendingValue ≠ some .running
 
 theorem Lifecycle.initial_unstarted (identity : Identity) :
-    (Lifecycle.initial identity .stopped).Unstarted :=
-  ⟨rfl, nofun⟩
+    (Lifecycle.initial identity .stopped).Unstarted := by
+  exact ⟨rfl, nofun⟩
 
 theorem Lifecycle.unstarted_desired (state : Lifecycle) (unstarted : state.Unstarted) :
     state.desiredValue = .stopped :=
@@ -465,7 +500,8 @@ theorem Lifecycle.unstarted_desired (state : Lifecycle) (unstarted : state.Unsta
 
 theorem Lifecycle.unstarted_reserve (state : Lifecycle) (unstarted : state.Unstarted)
     (now : UInt64) : state.reserve now = none := by
-  have stopped : (state.desired == .running) = false := by rw [unstarted.1]; rfl
+  have hd : state.desired = .stopped := unstarted.1
+  have stopped : (state.desired == .running) = false := by rw [hd]; rfl
   simp [reserve, stopped]
 
 theorem Lifecycle.unstarted_archiveIntent (state : Lifecycle) (unstarted : state.Unstarted)
@@ -487,7 +523,8 @@ theorem Lifecycle.request_unstarted (state : Lifecycle) (command : Command)
   | clear =>
     refine ⟨rfl, ?_⟩
     show state.clearPending.or (some state.desired) ≠ some .running
-    rw [unstarted.1]
+    have hd : state.desired = .stopped := unstarted.1
+    rw [hd]
     cases held : state.clearPending with
     | none => exact nofun
     | some intent =>
@@ -566,27 +603,26 @@ theorem Lifecycle.start_reserves (identity : Identity) (desired : Desired) (now 
   have ready : (Retry.initial.ready now) = true := Retry.initial_ready now
   exact ⟨_, by simp [reserve, request, initial, ready]; exact ⟨⟨rfl, rfl⟩, rfl⟩⟩
 
-def Lifecycle.Archival (state : Lifecycle) : Prop :=
-  (state.clearPending.isSome = true → state.desired = .stopped) ∧
-    (state.phase = .archiving → state.desired = .stopped)
+@[expose] def Lifecycle.Archival (state : Lifecycle) : Prop :=
+  (state.clearPendingValue.isSome = true → state.desiredValue = .stopped) ∧
+    (state.phaseValue = .archiving → state.desiredValue = .stopped)
 
 theorem Lifecycle.initial_archival (identity : Identity) (desired : Desired) :
-    (Lifecycle.initial identity desired).Archival :=
-  ⟨(fun h => by cases h), (fun h => by cases h)⟩
+    (Lifecycle.initial identity desired).Archival := by
+  exact ⟨(fun h => by cases h), (fun h => by cases h)⟩
 
 theorem Lifecycle.request_stop_unstarted (state : Lifecycle) :
-    (state.request .stop).Unstarted :=
-  ⟨rfl, nofun⟩
+    (state.request .stop).Unstarted := by
+  exact ⟨rfl, nofun⟩
 
 theorem Lifecycle.request_archival (state : Lifecycle) (command : Command)
-    (hsafe : command = .start → state.phase ≠ .archiving) :
+    (hsafe : command = .start → state.phaseValue ≠ .archiving) :
     state.Archival → (state.request command).Archival := by
   intro arch
   cases command with
   | start =>
     refine ⟨(fun h => by cases h), fun hphase => ?_⟩
-    have harch : state.phase = .archiving := by
-      cases hp : state.phase <;> simp_all [request]
+    have harch : state.phaseValue = .archiving := hphase
     exact absurd harch (hsafe rfl)
   | stop => exact ⟨(fun h => by cases h), fun _ => rfl⟩
   | clear => exact ⟨fun _ => rfl, fun _ => rfl⟩
@@ -676,7 +712,7 @@ theorem Lifecycle.replacementIntent_stopped_unstarted (state : Lifecycle) (ident
     (arch : state.Archival) :
     (∀ next, (state.replacementIntent .stopped).archived identity = some next → next.Unstarted) ∧
       ((state.replacementIntent .stopped).archived identity = none →
-        state.phase = .archiving → (state.replacementIntent .stopped).Unstarted) := by
+        state.phaseValue = .archiving → (state.replacementIntent .stopped).Unstarted) := by
   have helper : state.phase = .archiving → (state.replacementIntent .stopped).Unstarted := by
     intro hph
     unfold replacementIntent
@@ -807,10 +843,10 @@ theorem Lifecycle.beginArchive_phaseValue (state next : Lifecycle)
   · cases hbeg
 
 theorem Lifecycle.request_start_clearPendingValue (state : Lifecycle) :
-    (state.request .start).clearPendingValue = none := rfl
+    (state.request .start).clearPendingValue = none := by rfl
 
 theorem Lifecycle.request_stop_clearPendingValue (state : Lifecycle) :
-    (state.request .stop).clearPendingValue = none := rfl
+    (state.request .stop).clearPendingValue = none := by rfl
 
 theorem Lifecycle.reserve_clearPendingValue (state : Lifecycle) (now generation : UInt64)
     (next : Lifecycle) (hres : state.reserve now = some (generation, next)) :

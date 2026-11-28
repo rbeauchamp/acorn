@@ -160,7 +160,6 @@ package acorn where
 lean_lib «AcornVerif» where
   roots := #[]
   globs := trackedLibGlobs trackedPackageEntries `AcornVerif
-  allowNonModules := true
 
 @[default_target]
 lean_lib «Acorn» where
@@ -373,7 +372,7 @@ require mathlib from git
   "https://github.com/leanprover-community/mathlib4" @ "v4.36.0"
 
 require regula from git
-  "https://github.com/rbeauchamp/regula" @ "v0.13.1"
+  "https://github.com/rbeauchamp/regula" @ "v0.16.1"
 
 require floatlib from git
   "https://github.com/lean-dojo/FloatLib" @ "d24844f039320a024c7548f992920562d9a71a60"
@@ -381,13 +380,25 @@ require floatlib from git
 require "lean-intent" from git
   "https://github.com/rbeauchamp/lean-intent" @ "v0.3.0"
 
+private def importedModule? (line library : String) : Option Lean.Name :=
+  let tokens := (((line.trimAscii.toString).replace "\t" " ").splitOn " ").filter (!·.isEmpty)
+  let rec afterImport : List String → Option String
+    | ["import", "all", modName] => some modName
+    | ["import", modName] => some modName
+    | "public" :: rest => afterImport rest
+    | "meta" :: rest => afterImport rest
+    | _ => none
+  match afterImport tokens with
+  | some modName =>
+    if modName.startsWith s!"{library}." then some modName.toName else none
+  | none => none
+
 def importedArtifacts (sources : Array System.FilePath) (library : String) :
     FetchM (Job Unit) := do
   let mut job : Job Unit := Job.nil
   for path in sources do
     for line in (← IO.FS.readFile path).splitOn "\n" do
-      if line.startsWith s!"import {library}." then
-        let name := ((line.drop 7).trimAscii.toString).toName
+      if let some name := importedModule? line library then
         let some mod ← findModule? name
           | error s!"{path} imports an unknown module: {name}"
         job := job.mix (← mod.irArts.fetch)
@@ -398,8 +409,7 @@ def importedNativeObjects (sources : Array System.FilePath) (library : String) :
   let mut job : Job Unit := Job.nil
   for path in sources do
     for line in (← IO.FS.readFile path).splitOn "\n" do
-      if line.startsWith s!"import {library}." then
-        let name := ((line.drop 7).trimAscii.toString).toName
+      if let some name := importedModule? line library then
         let some mod ← findModule? name
           | error s!"{path} imports an unknown module: {name}"
         let imported ← (← mod.transImports.fetch).await

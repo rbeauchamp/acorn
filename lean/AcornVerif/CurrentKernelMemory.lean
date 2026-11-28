@@ -1,7 +1,11 @@
-import AcornVerif.Campaign
-import AcornVerif.CurrentConcealedTargetMission
-import AcornVerif.CurrentRunningMemory
-import Mathlib.Data.Fintype.Card
+module
+
+public import AcornVerif.Campaign
+public import AcornVerif.CurrentConcealedTargetMission
+public import AcornVerif.CurrentRunningMemory
+public import Mathlib.Data.Fintype.Card
+
+@[expose] public section
 
 namespace AcornVerif.CurrentKernelMemory
 open Acorn Acorn.Features Acorn.Handcrafted Acorn.Checkpoint

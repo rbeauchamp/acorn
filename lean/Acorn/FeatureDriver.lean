@@ -1,6 +1,10 @@
-import Acorn.Digits
-import Acorn.FeatureReferences
-import Acorn.Handcrafted.GridWorld
+module
+
+public import Acorn.Digits
+public import Acorn.FeatureReferences
+public import Acorn.Handcrafted.GridWorld
+
+@[expose] public section
 
 namespace Acorn.FeatureDriver
 open Features

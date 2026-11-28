@@ -1,9 +1,13 @@
-import Acorn.Handcrafted.Microduck
-import Mathlib.Algebra.Order.Floor.Ring
-import Mathlib.Analysis.Complex.Norm
-import Mathlib.Analysis.Complex.Trigonometric
-import Mathlib.Analysis.Normed.Group.Constructions
-import Mathlib.Logic.Equiv.Defs
+module
+
+public import Acorn.Handcrafted.Microduck
+public import Mathlib.Algebra.Order.Floor.Ring
+public import Mathlib.Analysis.Complex.Norm
+public import Mathlib.Analysis.Complex.Trigonometric
+public import Mathlib.Analysis.Normed.Group.Constructions
+public import Mathlib.Logic.Equiv.Defs
+
+@[expose] public section
 
 noncomputable section
 

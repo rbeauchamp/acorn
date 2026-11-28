@@ -1,5 +1,9 @@
-import AcornVerif.CurrentForkedTargetBoth
-import AcornVerif.CurrentForkedTargetRung
+module
+
+public import AcornVerif.CurrentForkedTargetBoth
+public import AcornVerif.CurrentForkedTargetRung
+
+@[expose] public section
 
 namespace AcornVerif.CurrentForkedTargetRungBoth
 open Acorn Acorn.Features Acorn.Handcrafted

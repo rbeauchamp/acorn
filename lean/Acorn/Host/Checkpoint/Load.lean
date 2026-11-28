@@ -1,4 +1,8 @@
-import Acorn.Host.AgentAdmission
+module
+
+public import Acorn.Host.AgentAdmission
+
+@[expose] public section
 
 namespace Acorn.Checkpoint
 open Features Handcrafted
