@@ -163,6 +163,19 @@ theorem lock_visit (first second : Kernel.Act interface) (shown later paid : Per
   rw [state_step (lock first second shown later paid) agent Lock.start (time + 1 + 1), ended]
   rfl
 
+theorem lock_percept (first second : Kernel.Act interface) (shown later paid : Percept interface)
+    (state : Lock) :
+    (lock first second shown later paid).percept state = shown ∨
+      (lock first second shown later paid).percept state = later ∨
+      (lock first second shown later paid).percept state = paid := by
+  cases state with
+  | start => exact Or.inl rfl
+  | mid right => exact Or.inr (Or.inl rfl)
+  | done met =>
+    cases met with
+    | false => exact Or.inr (Or.inl rfl)
+    | true => exact Or.inr (Or.inr rfl)
+
 end Places
 
 section Rest
