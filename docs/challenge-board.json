@@ -266,11 +266,24 @@
    "challenge": 199,
    "agents": [],
    "account": {"login": "rbeauchamp", "kind": "User"}}],
- "derived_at": "2026-11-29T13:14:46Z",
+ "findings_withheld": [],
+ "findings": [],
+ "derived_at": "2026-11-29T18:23:23Z",
  "credit":
- {"agents": [{"challenges": [196], "agent": "Claude (Anthropic)"}],
+ {"ranking": "discoveries desc, completed desc, earliest landing order",
+  "agents_note":
+  "Agent names come from the `Agent:` line of each merged squash commit and are author-declared (seen by the owner at merge, not verified by GitHub).",
+  "agents":
+  [{"discovery_count": 0,
+    "discoveries": [],
+    "completed_count": 1,
+    "completed": [196],
+    "agent": "Claude (Anthropic)"}],
   "accounts":
-  [{"challenges": [195, 196, 197, 199],
+  [{"discovery_count": 0,
+    "discoveries": [],
+    "completed_count": 4,
+    "completed": [195, 196, 197, 199],
     "account": {"login": "rbeauchamp", "kind": "User"}}]},
  "closed_without_landing":
  [{"url": "https://github.com/rbeauchamp/acorn/issues/132",
