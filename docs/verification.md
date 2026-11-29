@@ -950,8 +950,8 @@ one-block and two-block message samples); passing those three digests is a
 startup self-check rather than a proof of FIPS 180-4 equivalence. The check
 enumerates Git-tracked regular files under
 `lean/AcornVerif/Targets/` (refusing an empty targets set), admits only regular
-files ending in `.lean` and regular files ending in `.frame`, and accepts a
-non-empty tracked targets directory with zero `.frame` files; any other tracked
+files ending in `.lean` and regular files ending in `.frame`, and requires at
+least one `.frame` file under that directory; any other tracked
 entry under that directory, a subdirectory or a symbolic link included, fails
 it and is named, while untracked working-copy entries are ignored. The check
 reads declarations
@@ -1044,9 +1044,9 @@ of the file system while the check runs, which the
 the trusted boundaries. The check then computes
 that list from the compiled module and fails when a
 pinned declaration is no longer reached, has another digest, or a reached
-declaration is not pinned, naming each. With no pin file it reports that no
-target's frame is pinned and passes, so a target is pinned only once the owner
-has merged its pin file. The digest detects a change; it is no evidence of what a
+declaration is not pinned, naming each. With no pin file it refuses the checkout
+and exits non-zero, so deleting every pin file cannot pass vacuously. The digest
+detects a change; it is no evidence of what a
 declaration means. The dependencies' declarations are not pinned here: Lake's
 manifest pins their commits.
 

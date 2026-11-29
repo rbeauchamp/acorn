@@ -9,6 +9,9 @@ packagesDir = "../lean/.lake/packages"
 autoImplicit = false
 relaxedAutoImplicit = false
 warningAsError = true
+linter.unusedVariables = true
+linter.unnecessarySimpa = true
+linter.deprecated = true
 
 # Pinned Verso; the exact transitive revisions are locked in lake-manifest.json.
 [[require]]

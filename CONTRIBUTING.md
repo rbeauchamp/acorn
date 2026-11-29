@@ -32,7 +32,8 @@ the [pull request template](.github/pull_request_template.md). Run
 material limits. The merge gate,
 `./scripts/gate.sh`, which the no-mistakes pipeline runs before a pull request
 opens, also requires the [Regula audit](docs/verification.md#regula-audit),
-lean-intent's confirmation and implementation checks of Acorn's intent records,
+lean-intent's four checks (confirmation, implementation, required-theorems, and
+non-strict execution) of Acorn's intent records,
 the check that the declarations a pinned target reads are unchanged, and the
 pinned `no-comments` ratchet check. When a pull
 request is opened or reopened and at every push to it, from a branch of the

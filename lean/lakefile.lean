@@ -150,7 +150,6 @@ package acorn where
     ⟨`linter.deprecated, true⟩,
     ⟨`weak.linter.mathlibStandardSet, true⟩,
     ⟨`weak.linter.style.header, false⟩,
-    ⟨`weak.linter.hashCommand, false⟩,
     ⟨`weak.linter.style.longFile, .ofNat 0⟩,
   ]
   lintDriver := "regula/lint"
