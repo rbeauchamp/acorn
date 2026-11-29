@@ -99,6 +99,16 @@ theorem door_visit (key : Kernel.Act interface) (shown paid : Percept interface)
   rw [state_step (door key shown paid) agent Door.start (time + 1), stepped]
   rfl
 
+theorem door_percept (key : Kernel.Act interface) (shown paid : Percept interface)
+    (state : Door) :
+    (door key shown paid).percept state = shown ∨ (door key shown paid).percept state = paid := by
+  cases state with
+  | start => exact Or.inl rfl
+  | done met =>
+    cases met with
+    | false => exact Or.inl rfl
+    | true => exact Or.inr rfl
+
 inductive Lock where
   | start
   | mid (right : Bool)
