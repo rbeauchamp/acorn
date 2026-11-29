@@ -112,7 +112,7 @@ def lake (overrides : System.FilePath) (args : Array String) : IO.Process.SpawnA
 
 def dependencyImportsBuilt (overrides : System.FilePath) : IO Bool := do
   let output ← IO.Process.output
-    (lake overrides #["build", "--no-build", "floatlibBridge", "regulaInterface",
+    (lake overrides #["build", "--no-build", "regulaInterface",
       "leanIntentBridge", "leanIntentNative"])
   if output.exitCode == 0 then return true
   if output.exitCode == 3 then return false

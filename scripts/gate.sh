@@ -933,11 +933,10 @@ provision_lean_workspace() {
       lake -f lakefile.lean build Mathlib regula/lint ;;
     *) exit "$current" ;;
   esac
-  # FloatLib, lean-intent and Regula publish no build cache. This builds the modules the proof
-  # bridge imports, the lean-intent modules the intent bridge and intent-check import with the
-  # native objects intent-check links, and the Regula modules the decision registries and
-  # AcornTools.Theorems import with their native objects.
-  lake -f lakefile.lean build floatlibBridge regulaInterface leanIntentBridge leanIntentNative
+  # lean-intent and Regula publish no build cache. This builds the lean-intent modules the
+  # intent bridge and intent-check import with the native objects intent-check links, and the
+  # Regula modules the decision registries and AcornTools.Theorems import with their native objects.
+  lake -f lakefile.lean build regulaInterface leanIntentBridge leanIntentNative
 }
 
 provision_site_workspace() {

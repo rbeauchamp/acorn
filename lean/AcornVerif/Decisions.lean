@@ -20,7 +20,7 @@ public import AcornVerif.CurrentTerrain
 public import AcornVerif.CurrentWorld
 public import AcornVerif.Decimal
 public import AcornVerif.Endurance
-public import AcornVerif.FloatLibBridge
+public import AcornVerif.CurrentRounding
 public import AcornVerif.TemporalSupport
 
 @[expose] public section
@@ -1824,8 +1824,8 @@ theorem maximum_sum : Regula.ExecutableContract maximumSum (fun cap =>
     (∀ (quantity : Quantity) (count : UInt64),
       (cap quantity count).Finite ∧
         ((CurrentArithmetic.numerical64 (cap quantity count) : ℚ) : ℝ) =
-          FloatLib.Floats.Formats.BinaryInterchange.Model.roundAt
-            FloatLib.Floats.Formats.BinaryInterchange.FloatFormat.binary64
+          AcornVerif.CurrentRounding.roundNearestEven
+            Float.Model.Format.binary64
             ((CurrentArithmetic.numerical64 (Binary64.ofUInt64 count) : ℝ) *
               (CurrentArithmetic.numerical32 quantity.bound : ℝ))) ∧
       cap .reward 0 = ⟨0⟩ ∧ cap .reward 1 = ⟨0x3ff0000000000000⟩) :=
@@ -1834,7 +1834,7 @@ theorem maximum_sum : Regula.ExecutableContract maximumSum (fun cap =>
       have finite := (CurrentLifetime.cap_bounds quantity count).1
       refine ⟨finite, ?_⟩
       rw [← CurrentOrder.numerical_widen_exact quantity.bound bound.1]
-      exact AcornVerif.FloatLibBridge.binary64_mul_roundAt _ _
+      exact AcornVerif.CurrentRounding.binary64_mul_roundNearestEven _ _
         (CurrentLifetimeArithmetic.count_model count).1 (Conversion.widen_finite _ bound.1) finite,
     by decide, by decide⟩⟩
 
@@ -2013,8 +2013,8 @@ theorem quantity_limit : Regula.ExecutableContract Quantity.bound (fun bound =>
     CurrentArithmetic.numerical32 (bound .reward) = 1 ∧
       ∀ discount : Discount, (bound (.squaredError discount)).Finite ∧
         ((CurrentArithmetic.numerical32 (bound (.squaredError discount)) : ℚ) : ℝ) =
-          FloatLib.Floats.Formats.BinaryInterchange.Model.roundAt
-            FloatLib.Floats.Formats.BinaryInterchange.FloatFormat.binary32
+          AcornVerif.CurrentRounding.roundNearestEven
+            Float.Model.Format.binary32
             (((2 * CurrentArithmetic.numerical32 discount.horizon : ℚ) : ℝ) *
               ((2 * CurrentArithmetic.numerical32 discount.horizon : ℚ) : ℝ))) :=
   ⟨⟨by
@@ -2024,7 +2024,7 @@ theorem quantity_limit : Regula.ExecutableContract Quantity.bound (fun bound =>
       have finite : (Quantity.squaredError discount).bound.Finite := by
         cases discount <;> decide
       refine ⟨finite, ?_⟩
-      have exact := FloatLibBridge.binary32_mul_roundAt _ _ twice.1 twice.1 finite
+      have exact := CurrentRounding.binary32_mul_roundNearestEven _ _ twice.1 twice.1 finite
       rw [twice.2] at exact
       exact exact⟩⟩
 

@@ -186,8 +186,9 @@ Keep contributor verification economical within its full admission contract.
 The merge gate reuses only pinned dependencies, as described in
 [verification](verification.md#build-and-source-inventory): the no-mistakes
 pipeline reuses provisioned outputs only while a run's toolchain, lock and pin
-files match the base commit. A changed set of FloatLib modules that the proof bridge
-imports keeps the same locked dependencies, and Lake builds only the added ones.
+files match the base commit. A changed set of Regula or lean-intent modules that
+the bridges or checkers import keeps the same locked dependencies, and Lake builds
+only the added ones.
 Provisioning is stored apart from every run's checks, so a project failure does
 not discard useful provisioning work. On GitHub the verification workflow stores
 nothing between runs: each run provisions the dependencies from their pinned

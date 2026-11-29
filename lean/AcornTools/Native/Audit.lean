@@ -528,7 +528,6 @@ private theorem checkPrimitives_admits_reviewed_float_add :
     (checkPrimitives `External.Mod "x = lean_float_add(a, b);").isOk = true := by decide
 
 private theorem execPackageImportAllowed_blocks_proof_pkgs_and_prefixes :
-    AcornArtifacts.execPackageImportAllowed (some `floatlib) `AcornPrimitives.M = false ∧
     AcornArtifacts.execPackageImportAllowed (some `«lean-intent») `AcornPrimitives.M = false ∧
     AcornArtifacts.execPackageImportAllowed (some `mathlib) `AcornPrimitives.M = false ∧
     AcornArtifacts.execPackageImportAllowed (some `regula) `AcornPrimitives.M = false ∧
@@ -543,7 +542,6 @@ private theorem execPackageImportAllowed_blocks_proof_pkgs_and_prefixes :
     AcornArtifacts.execPackageImportAllowed (some `«acorn-contracts-verif») `AcornContracts.Kernel = false ∧
     AcornArtifacts.execPackageImportAllowed (some `acorn_contracts_verif) `AcornContracts.Kernel = false ∧
     AcornArtifacts.execPackageImportAllowed (some `AcornContractsVerif) `AcornContracts.Kernel = false ∧
-    AcornArtifacts.execPackageImportAllowed (some `«acorn-primitives») `FloatLib.Floats.Format = false ∧
     AcornArtifacts.execPackageImportAllowed (some `«acorn-primitives») `LeanIntent.Confirmation = false ∧
     AcornArtifacts.execPackageImportAllowed (some `«acorn-primitives») `Mathlib.Data.Nat.Basic = false ∧
     AcornArtifacts.execPackageImportAllowed (some `«acorn-primitives») `Regula.Contract = false ∧

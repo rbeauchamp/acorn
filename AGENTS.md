@@ -174,13 +174,13 @@ broader scope or new follow-up issues. Prefer small coherent changes over rewrit
 Apply [performance engineering](docs/performance-engineering.md) to performance-sensitive work; preserve proofs and
 admission predicates. Do not replace unresolved proof obligations with measurements.
 
-Provision pinned Lean/Mathlib v4.36.0, FloatLib, lean-intent, Verso, OpenSSL 3, GNU coreutils, ShellCheck and a C
+Provision pinned Lean/Mathlib v4.36.0, Regula, lean-intent, Verso, OpenSSL 3, GNU coreutils, ShellCheck and a C
 compiler first. On supported merge-gate platforms (`Darwin-arm64` and `Linux-x86_64`),
 run `./scripts/gate.sh provision` from the repository root to provision all pinned
 dependencies together (including `no-comments` and ShellCheck `0.11.0`). A fresh
 worktree on another host (or manual provisioning) has no `lean/.lake` dependencies;
 run `./scripts/shellcheck.sh provision`,
-`(cd lean && lake exe cache get && lake build Mathlib regula/lint floatlibBridge regulaInterface leanIntentBridge leanIntentNative)`, and
+`(cd lean && lake exe cache get && lake build Mathlib regula/lint regulaInterface leanIntentBridge leanIntentNative)`, and
 `(cd site && lake build verso/VersoManual verso/VersoManual:shared)` there before verifying.
 Then run the complete command in the actual Git checkout:
 
@@ -196,9 +196,7 @@ Then run the complete command in the actual Git checkout:
   substitutes for a pass.
 - Every discovered module and native entry retains compilation and
   source/compiled/route admission.
-- Mathlib and FloatLib umbrella imports are forbidden; import specific dependencies.
-- FloatLib is a proof dependency: only the proof bridge imports it, and no
-  executing module may.
+- Mathlib umbrella imports are forbidden; import specific dependencies.
 
 Sign commits and keep `LICENSE` as Acorn's copyright and license notice (do not
 add per-file MIT headers to Lean sources under the `no-comments` policy;

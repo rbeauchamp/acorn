@@ -45,7 +45,7 @@ open Lean
   | .num _ _ => ""
 
 @[expose] public def proofOnlyPackages : List Name :=
-  [`floatlib, `«lean-intent», `mathlib, `regula, `aesop, `batteries, `Qq,
+  [`«lean-intent», `mathlib, `regula, `aesop, `batteries, `Qq,
     `plausible, `LeanSearchClient, `importGraph, `proofwidgets, `Cli]
 
 @[expose] public def isProofOnlyPackageChars (cs : List Char) : Bool :=
@@ -63,7 +63,7 @@ open Lean
     isProofOnlyPackageChars leafCs
 
 @[expose] public def proofOnlyModulePrefixes : List Name :=
-  [`FloatLib, `LeanIntent, `Mathlib, `Regula, `Aesop, `Batteries, `Qq,
+  [`LeanIntent, `Mathlib, `Regula, `Aesop, `Batteries, `Qq,
     `Plausible, `LeanSearchClient, `ImportGraph, `ProofWidgets, `Cli,
     `AcornVerif, `Lean, `Lake]
 
@@ -1408,8 +1408,6 @@ private theorem selfCheck_validateManifestLayout :
   decide
 
 private theorem selfCheck_proofOnly_packages_and_modules :
-    isProofOnlyPackage `floatlib = true ∧
-    isProofOnlyPackage `FloatLib = true ∧
     isProofOnlyPackage `«lean-intent» = true ∧
     isProofOnlyPackage `mathlib = true ∧
     isProofOnlyPackage `regula = true ∧
@@ -1430,7 +1428,6 @@ private theorem selfCheck_proofOnly_packages_and_modules :
     isProofOnlyPackage `AcornContractsVerif = true ∧
     isProofOnlyPackage `«acorn-primitives» = false ∧
     isProofOnlyPackage `«acorn-contracts-exec» = false ∧
-    isProofOnlyModule `FloatLib.Floats.Format = true ∧
     isProofOnlyModule `LeanIntent.Confirmation = true ∧
     isProofOnlyModule `Mathlib.Data.Nat.Basic = true ∧
     isProofOnlyModule `Regula.Contract = true ∧
