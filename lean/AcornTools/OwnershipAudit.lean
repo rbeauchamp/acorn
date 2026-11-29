@@ -1,6 +1,7 @@
 import AcornTools.OwnershipSource
 import AcornTools.Theorems
 import AcornTools.Corpus.Audit
+import AcornTools.Artifacts
 
 namespace AcornOwnershipAudit
 open Lean
@@ -143,24 +144,39 @@ def importClosure (env : Environment) (root : Name) : IO NameSet := do
 unsafe def compiled (complete : Bool := false) : IO Unit := do
   let modules ← sources
   let entries ← targets modules
-  initSearchPath (← findSysroot)
-  for owner in modules do
-    let path : System.FilePath := ".lake/build/lib/lean" / (owner.toString.replace "." "/" ++ ".olean")
-    require ((← IO.FS.realPath (← findOLean owner)) == (← IO.FS.realPath path))
-      s!"{owner}: compiled artifact resolves outside the current build"
+  let (sysroot, _) ← AcornArtifacts.admitSysroot true
+  initSearchPath sysroot
+  let ctx ← AcornArtifacts.newGuardContext modules true
+  let requireModule := fun m =>
+    AcornModuleInventory.libraryModule m || m == `Bootstrap ||
+      m == `AcornTools.TrackedFiles || m == `AcornTools.Artifacts
+  let admitted ← AcornArtifacts.admitBuildClosure ctx modules requireModule true
+  let arts := admitted.importArtifactsMap
   let mut dependencies : Array Import := #[]
   for (_, owner) in entries do
-    let (data, _) ← readModuleData (← findOLean owner)
-    dependencies := dependencies ++ data.imports.map fun imp =>
+    let entryImports ← AcornArtifacts.readVerifiedImports admitted owner
+    dependencies := dependencies ++ entryImports.map fun imp =>
       { imp with importAll := true, isMeta := true }
+  let origSearchPath ← searchPathRef.get
+  let requireObj := if complete then AcornModuleInventory.nativeModule else fun _ => false
+  let verifiedCache ← IO.mkRef ({} : NameSet)
   withImporting do
-    let (_, base) ← (importModulesCore dependencies).run
+    let (_, base) ← try
+      searchPathRef.set []
+      (importModulesCore dependencies (arts := arts)).run
+    finally
+      searchPathRef.set origSearchPath
     let shared := modules.filter fun owner => !entries.any (·.2 == owner)
     let commonImports := shared.map fun owner =>
       { module := owner, importAll := true, isMeta := true : Import }
-    let (_, commonState) ← (importModulesCore commonImports).run base
+    let (_, commonState) ← try
+      searchPathRef.set []
+      (importModulesCore commonImports (arts := arts)).run base
+    finally
+      searchPathRef.set origSearchPath
     if complete then enableInitializersExecution
     let common ← finalizeImport commonState commonImports {} (leakEnv := true) (loadExts := complete)
+    AcornArtifacts.verifyLoadedEnvAll admitted shared common true requireObj (some verifiedCache)
     let projects := modules.filter (!AcornModuleInventory.toolingModules.contains ·)
     let included := projects.filter fun owner => (common.getModuleIdx? owner).isSome
     let mut counts : AcornTheoremCount.Counts := {}
@@ -181,8 +197,13 @@ unsafe def compiled (complete : Bool := false) : IO Unit := do
           if proofOwner == owner then anchor env modules proofOwner theoremName implementation
       if isEntry then
         let imports := #[{ module := owner, importAll := true, isMeta := true : Import }]
-        let (_, state) ← (importModulesCore imports).run base
+        let (_, state) ← try
+          searchPathRef.set []
+          (importModulesCore imports (arts := arts)).run base
+        finally
+          searchPathRef.set origSearchPath
         let env ← finalizeImport state imports {} (leakEnv := false) (loadExts := false)
+        AcornArtifacts.verifyLoadedEnv admitted owner env true requireObj (some verifiedCache)
         inspect env
         if complete && projects.contains owner && !counted.contains owner then
           let extra ← AcornTheoremCount.countEnvironment env #[owner]
