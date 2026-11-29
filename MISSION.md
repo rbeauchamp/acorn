@@ -36,7 +36,7 @@ Formal proofs never claim that the agent has empirically verified an unmodeled p
 
 Acorn answers two distinct questions with separate evidence:
 
-- **Is the agent built right?** Settled during development by machine-checked Lean 4 proofs about the executing code and independent review ([review protocol](CONTRIBUTING.md#review-protocol)). No agent run, unit test, or benchmark score accepts, delays, or reverses a change, selects a bound, goal, or parameter in development, or serves as proof that anything was learned.
+- **Is the agent built right?** Settled during development by machine-checked Lean 4 proofs about the executing code and independent review ([review protocol](docs/review-protocol.md)). No agent run, unit test, or benchmark score accepts, delays, or reverses a change, selects a bound, goal, or parameter in development, or serves as proof that anything was learned.
 - **Is it the right agent?** Settled only by measured runs of a verified agent in the target worlds it is meant for—interactive games such as [ARC-AGI-3](https://docs.arcprize.org/) and embodied robotics such as [Microduck](https://github.com/pollen-robotics/microduck)—because a theorem proves only what holds over the class of worlds it models and says nothing about unmodeled worlds. Measured runs follow Acorn's rules for [scientific evidence](CONTRIBUTING.md#scientific-evidence) and [running a program](CONTRIBUTING.md#running-a-program).
 
 The mission places no limit on which big world Acorn's agent must handle. Acorn climbs a ladder of progressively richer world classes—where each restriction is a stepping stone toward any big world, never a narrowing of the mission—while separating scientific contracts over single immutable verified releases ([mission contract](docs/mission-contract.md)) from its operational lifecycle for fault-tolerant, always-on execution and verified live upgrades ([foundational commitments](docs/architectural-intent.md#foundational-commitments)).
@@ -47,4 +47,4 @@ The mission places no limit on which big world Acorn's agent must handle. Acorn 
 - [Prior-art review](docs/prior-art-review.md) — technical admission criteria, prior-art derivations and repairs, and the standing rule separating prior-art work from discovery.
 - [Architectural intent](docs/architectural-intent.md) — swarm-scale modularity without Frankenstein accumulation, the uniform verified plugin protocol, and the always-on operational lifecycle.
 - [Roadmap](docs/roadmap.md) — current proved status, ladder of world classes, and active order of work.
-- [Contributing](CONTRIBUTING.md) and [README](README.md) — contributor and AI-agent workflow, review protocol, zero-run discipline, scientific evidence rules, and live viewer overview.
+- [Contributing](CONTRIBUTING.md), [Review protocol](docs/review-protocol.md), and [README](README.md) — contributor and AI-agent workflow, review protocol, zero-run discipline, scientific evidence rules, and live viewer overview.

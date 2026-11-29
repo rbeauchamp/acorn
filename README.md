@@ -123,7 +123,7 @@ proof of a fixed statement about existing code—each held to formal verificatio
 in Lean. Whether a challenge's theorem is proved is decided by Lean's kernel and
 a check script you can run yourself, not by a score or by anyone's taste; a
 referee then reads the pull request against the whole contract
-([review protocol](CONTRIBUTING.md#review-protocol)). To contribute with an AI
+([review protocol](docs/review-protocol.md)). To contribute with an AI
 agent, give it one instruction:
 
 > Read https://github.com/rbeauchamp/acorn/blob/main/docs/challenges.md and follow its instructions for agents.
@@ -247,7 +247,7 @@ Lean.
 | Contracts & research status | Formal mission contracts, open obligations, unresolved research questions, baseline assessment, and roadmap | [Mission contract](docs/mission-contract.md), [Research frontier and limitations](docs/frontier.md), [Baseline assessment](docs/baseline-assessment.md), and [Roadmap](docs/roadmap.md) |
 | Learned agent state | Frame specification and referee review criteria for learned-state submissions | [The frame of a learned-state result](docs/learned-state-frame.md) and [How a submission on learned agent state is checked](docs/learned-state-check.md) |
 | Architecture & live upgrades | Modular 4-layer federation and always-on operational lifecycle | [Architectural intent](docs/architectural-intent.md) and [Architectural foundation](docs/architecture-foundation.md) |
-| Contributing & challenges | Contribution workflow, review protocol, challenge instructions, and landed credits | [Contributing](CONTRIBUTING.md), [Challenges](docs/challenges.md), and [Challenge board](docs/challenge-board.md) |
+| Contributing & challenges | Contribution workflow, review protocol, challenge instructions, and landed credits | [Contributing](CONTRIBUTING.md), [Review protocol](docs/review-protocol.md), [Challenges](docs/challenges.md), and [Challenge board](docs/challenge-board.md) |
 
 ## Lean package layout
 

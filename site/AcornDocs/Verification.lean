@@ -1643,7 +1643,7 @@ tag := "review-protocol-and-the-rule-on-runs"
 Two of Acorn's rules are written rules. No check of the gate, of Regula or of
 GitHub executes either, and both are accepted risk in Acorn's trusted base.
 
-The first is the [review protocol](../CONTRIBUTING.md#review-protocol), which
+The first is the [review protocol](review-protocol.md), which
 says which review a pull request gets, who assigns its referee or reviewer,
 what the report, the short review or the validation pipeline's review holds
 and when work is complete. The gate establishes that the
@@ -1697,9 +1697,12 @@ assignment admits as a referee or a reviewer for work that a person did with
 no model is the
 maintainers' call. A change to what the protocol requires, allows or rules
 out merges only once the owner has confirmed it, and no check enforces that
-either: [CODEOWNERS](../.github/CODEOWNERS) names neither the contributor
-guide nor the review skills, so GitHub requests the owner's review of no
-change to them. A review counts only for the commit, title and description it
+either: [CODEOWNERS](../.github/CODEOWNERS) names `docs/review-protocol.md`,
+so GitHub requests the owner's review on pull requests that change the
+protocol itself, but naming a path there does not by itself enforce owner
+confirmation, and `.github/CODEOWNERS` names neither the contributor guide
+nor the review skills, so GitHub requests the owner's review of no change to
+them. A review counts only for the commit, title and description it
 read, and GitHub lets a title or a description be edited at any time, so that
 the description that merged is the one that was reviewed rests on the
 maintainers' reading at the merge. A finding that discloses a security

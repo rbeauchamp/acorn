@@ -12,7 +12,7 @@ under the review protocol to give a short review, uses it as
 [referee's review](#referees-review) below says. The validation pipeline's
 reviewer, its standalone reading of a title and description included, gives
 the review that [the validation pipeline's
-review](../../../CONTRIBUTING.md#the-validation-pipelines-review) describes,
+review](../../../docs/review-protocol.md#the-validation-pipelines-review) describes,
 not a referee's report or a short review.
 
 ## Scoring and relevant context
@@ -53,7 +53,7 @@ question. Successful scratch output is disposable.
 ## Referee's review
 
 A referee whom the maintainers assign under the
-[review protocol](../../../CONTRIBUTING.md#review-protocol) applies this
+[review protocol](../../../docs/review-protocol.md) applies this
 standard report-only and adversarially. For each claim of the pull request,
 look for the cheapest way it could be false, or weaker than the pull request
 says, while every check passes. Read the Lean statements themselves, with
