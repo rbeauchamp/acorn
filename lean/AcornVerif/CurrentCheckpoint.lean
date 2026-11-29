@@ -1,5 +1,9 @@
-import Acorn.Host.Checkpoint.Size
-import AcornVerif.CurrentImage
+module
+
+public import Acorn.Host.Checkpoint.Size
+public import AcornVerif.CurrentImage
+
+@[expose] public section
 
 namespace AcornVerif.CurrentCheckpoint
 open Acorn Acorn.Checkpoint Acorn.Features Acorn.Handcrafted Acorn.Lifetime
@@ -101,9 +105,11 @@ theorem resume_records (construction : AgentConstruction) (receiver state : cons
       ∀ clock cumulants predictions,
         (resumed.agent.control.lifetime.recordDemons clock cumulants
           predictions).agreementLastClock = some clock :=
-  ⟨state.beginSession, resume_saved construction receiver state bytes saved, rfl,
+  ⟨state.beginSession, resume_saved construction receiver state bytes saved,
+    AgentConstruction.State.beginSession_agent state,
     fun clock cumulants predictions =>
-      Lifetime.Stats.recordDemons_live _ clock cumulants predictions rfl⟩
+      Lifetime.Stats.recordDemons_live _ clock cumulants predictions
+        (by rw [AgentConstruction.State.beginSession_agent]; rfl)⟩
 
 theorem saved_header (construction : AgentConstruction) (state : construction.State)
     (bytes : List UInt8) (saved : saveBytes construction state = .ok bytes) :

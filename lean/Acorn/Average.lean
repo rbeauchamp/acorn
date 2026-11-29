@@ -1,4 +1,8 @@
-import Acorn.State
+module
+
+public import Acorn.State
+
+@[expose] public section
 
 namespace Acorn
 

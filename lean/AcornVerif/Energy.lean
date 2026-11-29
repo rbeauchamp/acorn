@@ -1,7 +1,11 @@
-import Mathlib.Data.Rat.Cast.Order
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import AcornVerif.ModelConstants
+module
+
+public import Mathlib.Data.Rat.Cast.Order
+public import Mathlib.Tactic.Linarith
+public import Mathlib.Tactic.NormNum
+public import AcornVerif.ModelConstants
+
+@[expose] public section
 
 namespace AcornVerif
 

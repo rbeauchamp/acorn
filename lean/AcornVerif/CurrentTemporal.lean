@@ -1,6 +1,10 @@
-import Acorn.Handcrafted.TemporalControl
-import AcornVerif.CurrentControl
-import AcornVerif.Options
+module
+
+public import Acorn.Handcrafted.TemporalControl
+public import AcornVerif.CurrentControl
+public import AcornVerif.Options
+
+@[expose] public section
 
 namespace AcornVerif.CurrentTemporal
 open Acorn Acorn.Features Acorn.Handcrafted
@@ -31,7 +35,8 @@ theorem learned_terminal_target (assignment : Assignment config) (estimate rewar
 theorem learned_potential (assignment : Assignment config) (features : SwiftTd.ActiveSet dimension)
     (declared : DeclaredPotentials) :
     (Interest.learned assignment).potential features declared = some (assignment.potential
-      features) := rfl
+      features) := by
+  simp only [Interest.potential_def]
 
 theorem declared_refusal (origin : Departure) (tag : Fin Acorn.FeatureConstants.skillCount)
     (features : SwiftTd.ActiveSet dimension) (declared : DeclaredPotentials) (different : origin ≠
@@ -48,7 +53,8 @@ theorem option_step_clock (skill : Skill actions config criterion dimension disc
     result.2.1.learning = activation.learning ∧ result.2.1.previous = next.potential := by
   dsimp only
   rw [(skill.stepTemporal_policy models activation next reward gain rng).2]
-  exact ⟨skill.step_age activation next reward gain rng, rfl, rfl⟩
+  exact ⟨skill.step_age activation next reward gain rng, rfl,
+    by simp only [Skill.optionStep_def, OptionActivation.stored_previous]⟩
 
 theorem terminal_clears (skill : Skill actions config criterion dimension discounts)
     (models : OptionModelOps criterion dimension)
@@ -65,7 +71,9 @@ theorem terminal_clears (skill : Skill actions config criterion dimension discou
 theorem frozen_begin (skill : Skill actions config criterion dimension discounts)
     (models : OptionModelOps criterion dimension)
     (features : SwiftTd.ActiveSet dimension) (potential : Potential) (rate : ConsumerRate) :
-    (skill.beginTemporal models features potential false rate).1 = skill := rfl
+    (skill.beginTemporal models features potential false rate).1 = skill := by
+  rw [Skill.beginTemporal_def]
+  exact (skill.beginOption_def features potential false rate).1
 
 theorem frozen_terminal (skill : Skill actions config criterion dimension discounts)
     (models : OptionModelOps criterion dimension)
@@ -719,7 +727,9 @@ theorem follow_age (skill : Skill actions config criterion dimension discounts)
       .continuing next) :
     (skill.followTemporal models value features potential goal estimate rate action behaviour reward
       gain).following.map (·.age.val) = some (following.age.val + 1) := by
-  have room : following.age.val < Acorn.FeatureConstants.optionMaxDuration := next.room
+  have room : following.age.val < Acorn.FeatureConstants.optionMaxDuration := by
+    rw [← Following.activation_age]
+    exact next.room
   cases skill with
   | mk interest policy model stored =>
     obtain rfl : stored = some following := linked
@@ -734,7 +744,8 @@ theorem follow_cap (skill : Skill actions config criterion dimension discounts)
     (full : following.age.val = Acorn.FeatureConstants.optionMaxDuration) :
     skill.decideOption following.activation features potential false estimate rate =
       .ending .duration :=
-  skill.cap_ends following.activation features potential estimate rate full
+  skill.cap_ends following.activation features potential estimate rate
+    (by rw [Following.activation_age]; exact full)
 
 theorem follow_idle_model (skill : Skill actions config criterion dimension discounts)
     (models : OptionModelOps criterion dimension)
@@ -912,7 +923,8 @@ theorem persistent_branch {count : Word.Count} (snapshot : PolicySnapshot count)
     (rng : Rng.Xoshiro256) :
     (snapshot.drawPersistent rng).1.explored = (snapshot.draw rng).1.explored := by
   cases branch : rng.nextF64.1.less (Conversion.widen snapshot.epsilon.value) <;>
-    simp [PolicySnapshot.drawPersistent_def, beginExploration, PolicySnapshot.draw_def, branch]
+    simp [PolicySnapshot.drawPersistent_def, beginExploration, PolicySnapshot.draw_def,
+      PolicyDecision.stored_explored, branch]
 
 theorem persistent_draw {count : Word.Count} (snapshot : PolicySnapshot count)
     (rng : Rng.Xoshiro256) :
@@ -1431,6 +1443,19 @@ theorem follow_unoccupied (state : TemporalControl interface profile config crit
   simp only [Vector.getElem_mapFinIdx, unoccupied]
   rfl
 
+private theorem cast_continuation
+    {skill : Skill actions config criterion dimension discounts}
+    {a b : OptionActivation true} (same : a = b)
+    (next : OptionContinuation actions dimension b)
+    {features : SwiftTd.ActiveSet dimension} {potential : Potential} {goal : Bool}
+    {estimate : Binary32} {rate : ConsumerRate}
+    (continuing : skill.decideOption b features potential goal estimate rate = .continuing next) :
+    ∃ next' : OptionContinuation actions dimension a,
+      skill.decideOption a features potential goal estimate rate = .continuing next' ∧
+      next'.policy = next.policy := by
+  subst same
+  exact ⟨next, continuing, rfl⟩
+
 theorem handoff_model (skill : Skill actions config criterion dimension discounts)
     (value : ValueFunction criterion dimension) (features : SwiftTd.ActiveSet dimension)
     (potential : Potential) (goal : Bool) (estimate : Binary32) (rate : ConsumerRate)
@@ -1449,8 +1474,10 @@ theorem handoff_model (skill : Skill actions config criterion dimension discount
   have frame := (skill.decide_frame activation features potential goal estimate rate next
     continuing).1
   have learning : activation.learning = true := rfl
+  obtain ⟨next', continuing', _⟩ :=
+    cast_continuation activation.following_activation next continuing
   rw [follow_live_model skill value features potential goal estimate rate action behaviour reward
-    gain activation.following held next continuing (decide_eq_true aged)]
+    gain activation.following held next' continuing' (decide_eq_true aged)]
   simp [Skill.stepTemporal_eq, Skill.optionStep_def, learning, aged, modelOperations, frame,
     OptionActivation.following, Model.step]
 
@@ -1470,9 +1497,12 @@ theorem handoff_policy (skill : Skill actions config criterion dimension discoun
       reward gain).policy =
       skill.policy.backupStep (count := actions) features next.policy action
         (Features.shapedCumulant (criterion.center reward 1 gain) criterion.rule.gamma potential
-          activation.previous) :=
-  follow_policy skill models value features potential goal estimate rate action behaviour reward
-    gain activation.following held next continuing
+          activation.previous) := by
+  obtain ⟨next', continuing', policyEq⟩ :=
+    cast_continuation activation.following_activation next continuing
+  rw [← policyEq]
+  exact follow_policy skill models value features potential goal estimate rate action behaviour
+    reward gain activation.following held next' continuing'
 
 theorem handoff_stop (skill : Skill actions config criterion dimension discounts)
     (models : OptionModelOps criterion dimension)
@@ -1490,7 +1520,9 @@ theorem handoff_stop (skill : Skill actions config criterion dimension discounts
       (skill.stopFollowing models value features activation.following potential estimate reward
         gain).startFollowing models features potential rate action behaviour := by
   have stop : skill.decideOption activation.following.activation features potential goal estimate
-      rate = .ending reason := ending
+      rate = .ending reason := by
+    rw [activation.following_activation]
+    exact ending
   cases skill with
   | mk interest policy model stored =>
     obtain rfl : stored = some activation.following := held
@@ -1509,9 +1541,11 @@ theorem handoff_age (skill : Skill actions config criterion dimension discounts)
     (continuing : skill.decideOption activation features potential goal estimate rate =
       .continuing next) :
     (skill.followTemporal models value features potential goal estimate rate action behaviour
-      reward gain).following.map (·.age.val) = some (activation.age.val + 1) :=
-  follow_age skill models value features potential goal estimate rate action behaviour reward
-    gain activation.following held next continuing
+      reward gain).following.map (·.age.val) = some (activation.age.val + 1) := by
+  obtain ⟨next', continuing', _⟩ :=
+    cast_continuation activation.following_activation next continuing
+  exact follow_age skill models value features potential goal estimate rate action behaviour
+    reward gain activation.following held next' continuing'
 
 theorem takeover_value (state : TemporalControl interface profile config criterion dimension)
     (features : SwiftTd.ActiveSet dimension) (declared : DeclaredPotentials) (goal : Bool)

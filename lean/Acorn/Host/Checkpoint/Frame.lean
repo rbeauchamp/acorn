@@ -1,5 +1,9 @@
-import Acorn.Host.Checkpoint.Schema
-import Acorn.Rng
+module
+
+public import Acorn.Host.Checkpoint.Schema
+public import Acorn.Rng
+
+@[expose] public section
 
 namespace Acorn.Checkpoint
 

@@ -1,5 +1,9 @@
-import Acorn.Interface
-import Acorn.Handcrafted.FeatureProfile
+module
+
+public import Acorn.Interface
+public import Acorn.Handcrafted.FeatureProfile
+
+@[expose] public section
 
 namespace Acorn.Handcrafted
 open Features
@@ -62,7 +66,8 @@ theorem RateState.controllerCosted_val {policy : RatePolicy} (state : RateState 
     (own primitive : Unit → Costed SwiftTd.ExploreRate) :
     (state.controllerCosted own primitive).val =
       state.controller (fun unused => (own unused).val) fun unused => (primitive unused).val := by
-  cases state <;> rfl
+  cases state <;>
+    simp only [RateState.controllerCosted, RateState.controller, Costed.pure_val, Costed.op_val]
 
 def RateState.skillCosted {policy : RatePolicy} (state : RateState policy)
     (primitive : Unit → Costed SwiftTd.ExploreRate) : Costed ConsumerRate :=
@@ -78,7 +83,8 @@ def RateState.skillCosted {policy : RatePolicy} (state : RateState policy)
 theorem RateState.skillCosted_val {policy : RatePolicy} (state : RateState policy)
     (primitive : Unit → Costed SwiftTd.ExploreRate) :
     (state.skillCosted primitive).val = state.skill fun unused => (primitive unused).val := by
-  cases state <;> rfl
+  cases state <;>
+    simp only [RateState.skillCosted, RateState.skill, Costed.pure_val, Costed.bind_val]
 
 theorem RateState.declared_controller {policy : RatePolicy} (state : RateState policy)
     (declared : policy = .declared) (own primitive : Unit → SwiftTd.ExploreRate) :

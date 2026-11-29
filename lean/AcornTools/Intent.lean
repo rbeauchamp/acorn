@@ -244,7 +244,7 @@ unsafe def runModulesWorker : IO Unit := do
     (← (← payload.getObjVal? "modules").getArr?).mapM nameFromJson
   initSearchPath (← findSysroot)
   enableInitializersExecution
-  let env ← importModules (modules.map ({ module := · })) {} (loadExts := true)
+  let env ← importModules (modules.map ({ module := ·, importAll := true })) {} (loadExts := true)
   let (deliverables, _) ← inEnvironment env
     (LeanIntent.Confirmation.Read.declaredIn modules ``LeanIntent.Deliverable)
   let (confirmed, confirming) ← inEnvironment env (LeanIntent.Confirmation.Read.check modules)

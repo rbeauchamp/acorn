@@ -1,3 +1,7 @@
+module
+
+@[expose] public section
+
 namespace Acorn.Host.AuditPins
 
 def declaredDigest : UInt64 := 0x28c98382d02dbf12

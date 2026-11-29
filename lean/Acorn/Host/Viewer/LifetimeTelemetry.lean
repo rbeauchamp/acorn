@@ -1,5 +1,9 @@
-import Acorn.Host.AgentInterface
-import Acorn.Host.Viewer.TelemetryValue
+module
+
+public import Acorn.Host.AgentInterface
+public import Acorn.Host.Viewer.TelemetryValue
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 open Features Handcrafted Lifetime
@@ -18,7 +22,7 @@ def demonProcessValues {α : Type} {discounts : List Discount}
   | .nil => #v[]
   | .cons head tail => (#v[read _ head] ++ demonProcessValues read tail).cast (by simp [Nat.add_comm])
 
-private def agreementStatus {discount : Discount} (state : DemonStats discount) : String :=
+def agreementStatus {discount : Discount} (state : DemonStats discount) : String :=
   match state.agreement.fault with
   | some .invalid => "invalid"
   | some .saturated => "saturated"
@@ -72,11 +76,11 @@ def agreementTelemetry {config : Features.Config} {dimension : Dimension}
    ⟨"agreement_history_score", .array Acorn.FeatureConstants.historyBins (.optional .natural),
      life.agreementHistory.map (fun point => point.map (·.ratio.agreementUnits))⟩]
 
-private def wordArray {α : Type} {count : Nat} (name : String)
+def wordArray {α : Type} {count : Nat} (name : String)
     (values : Vector α count) (read : α → UInt64) : TelemetryField :=
   ⟨name, .array count .natural, values.map (fun value => (read value).toNat)⟩
 
-private def sumArray {quantity : Quantity} {count : Nat} (name : String)
+def sumArray {quantity : Quantity} {count : Nat} (name : String)
     (values : Vector (SumCount quantity) count) : TelemetryField :=
   ⟨name, .array count .binary64, values.map (·.sum)⟩
 

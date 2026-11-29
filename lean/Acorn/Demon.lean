@@ -1,5 +1,9 @@
-import Acorn.FeatureReferences
-import Acorn.SignalValues
+module
+
+public import Acorn.FeatureReferences
+public import Acorn.SignalValues
+
+@[expose] public section
 
 namespace Acorn.Features
 
@@ -25,7 +29,10 @@ def Demon.step {S Obs Res : Type} [Signal S Obs Res] {signal : S} {dimension : D
       DemonOutput (Signal.discount (Obs := Obs) (Res := Res) signal) :=
   let reward := Signal.eval signal obs res
   let result := demon.learner.state.step _ features reward
-  (⟨⟨result.1, false, .transition (.step features reward) trivial demon.learner.admitted⟩⟩,
+  (⟨⟨result.1, false,
+      Eq.mp (congrArg (fun st => ManagedAdmission _ dimension st false)
+        (SwiftTd.Entry.apply_def (.step features reward) demon.learner.state))
+        (.transition (.step features reward) trivial demon.learner.admitted)⟩⟩,
     ⟨reward, Prediction.project _ result.2.value, result.2.error⟩)
 
 def Demon.prediction {S Obs Res : Type} [Signal S Obs Res] {signal : S} {dimension : Dimension}
@@ -49,7 +56,9 @@ def DemonBank.stepCosted {dimension : Dimension} {discounts : List Discount}
     let next ← rest.stepCosted features rewards
     let bank := DemonBank.cons ⟨result.val.1, false, by
       rw [result.property]
-      exact .transition (.step features reward) trivial learner.admitted⟩ next.bank
+      exact Eq.mp (congrArg (fun st => ManagedAdmission _ dimension st false)
+        (SwiftTd.Entry.apply_def (.step features reward) learner.state))
+        (.transition (.step features reward) trivial learner.admitted)⟩ next.bank
     let predictions := PredictionCache.cons (Prediction.project _ result.val.2.value)
       next.predictions
     let error := result.val.2.error.abs
@@ -72,12 +81,29 @@ theorem DemonBank.step_def {dimension : Dimension} {discounts : List Discount}
       | .cons learner rest, .cons _origin reward rewards =>
         let result := learner.state.step _ features reward
         let next := rest.step features rewards
-        ⟨.cons ⟨result.1, false, .transition (.step features reward) trivial learner.admitted⟩
+        ⟨.cons ⟨result.1, false,
+            Eq.mp (congrArg (fun st => ManagedAdmission _ dimension st false)
+              (SwiftTd.Entry.apply_def (.step features reward) learner.state))
+              (.transition (.step features reward) trivial learner.admitted)⟩
             next.bank,
           .cons (Prediction.project _ result.2.value) next.predictions,
           (#v[result.2.error.abs] ++ next.errors).cast (by simp [Nat.add_comm]),
           (#v[reward] ++ next.cumulants).cast (by simp [Nat.add_comm])⟩ := by
-  cases bank <;> cases rewards <;> rfl
+  cases bank <;> cases rewards
+  · simp only [DemonBank.step, DemonBank.stepCosted, Costed.op_val]
+  · simp only [DemonBank.step, DemonBank.stepCosted, Costed.op_val, Costed.charge_val,
+      Costed.bind_val, Costed.attach_val, Costed.prepend_val, NumericState.step]
+
+theorem DemonBank.step_cons_predictions {dimension : Dimension} {discount : Discount}
+    {rest : List Discount}
+    (learner : Managed { role := .demon, rule := .discounted discount } dimension)
+    (tail : DemonBank dimension rest) (features : SwiftTd.ActiveSet dimension)
+    (origin : Option Departure) (reward : Binary32) (rewards : Cumulants rest) :
+    ((DemonBank.cons learner tail).step features (.cons origin reward rewards)).predictions =
+      .cons (Prediction.project discount (learner.state.step _ features reward).2.value)
+        (tail.step features rewards).predictions := by
+  simp only [DemonBank.step, DemonBank.stepCosted, Costed.op_val, Costed.charge_val,
+    Costed.bind_val, Costed.attach_val, Costed.prepend_val, NumericState.step]
 
 theorem Demon.step_prediction_legal {S Obs Res : Type} [Signal S Obs Res]
     {signal : S} {dimension : Dimension} (demon : Demon (Obs := Obs) (Res := Res) signal dimension)

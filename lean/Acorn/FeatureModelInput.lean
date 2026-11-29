@@ -1,5 +1,9 @@
-import Acorn.FeatureConstants
-import Acorn.FeatureConsumers
+module
+
+public import Acorn.FeatureConstants
+public import Acorn.FeatureConsumers
+
+@[expose] public section
 
 namespace Acorn.Features
 
@@ -37,24 +41,30 @@ theorem modelInput_def {dimension : Dimension} (criterion : Criterion)
     modelInput criterion base age = match criterion with
       | .discounted => base
       | .differential => insert base (age.feature dimension) := by
-  cases criterion <;> rfl
+  cases criterion <;>
+    simp only [modelInput, modelInputCosted, Costed.pure_val, Costed.bind_val, Costed.op_val, insert]
 
 theorem modelInput_order {dimension : Dimension} (base : SwiftTd.ActiveSet dimension)
     (age : ModelAge) :
     (modelInput .differential base age).indices = base.indices ++
-      (if age.feature dimension ∈ base.indices then [] else [age.feature dimension]) :=
-  insert_order base (age.feature dimension)
+      (if age.feature dimension ∈ base.indices then [] else [age.feature dimension]) := by
+  rw [modelInput_def]
+  exact insert_order base (age.feature dimension)
 
 theorem modelInput_preserves {dimension : Dimension} (criterion : Criterion)
     (base : SwiftTd.ActiveSet dimension) (age : ModelAge) (feature : FeatIdx dimension)
     (member : feature ∈ base.indices) : feature ∈ (modelInput criterion base age).indices := by
   cases criterion
-  · exact member
-  · exact (mem_insert _ _ _).mpr (Or.inl member)
+  · rw [modelInput_def]
+    exact member
+  · rw [modelInput_def]
+    exact (mem_insert _ _ _).mpr (Or.inl member)
 
 theorem modelInput_membership {dimension : Dimension} (base : SwiftTd.ActiveSet dimension)
     (age : ModelAge) (feature : FeatIdx dimension) :
     feature ∈ (modelInput .differential base age).indices ↔
-      feature ∈ base.indices ∨ feature = age.feature dimension := mem_insert _ _ _
+      feature ∈ base.indices ∨ feature = age.feature dimension := by
+  rw [modelInput_def]
+  exact mem_insert _ _ _
 
 end Acorn.Features

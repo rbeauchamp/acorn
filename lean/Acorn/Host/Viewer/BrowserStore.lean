@@ -1,5 +1,9 @@
-import Acorn.Host.Viewer.BrowserRecord
-import Acorn.Host.Viewer.WorldMemory
+module
+
+public import Acorn.Host.Viewer.BrowserRecord
+public import Acorn.Host.Viewer.WorldMemory
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 
@@ -154,7 +158,7 @@ def BrowserColumn.fits (key : String) (column : BrowserColumn) (shape : Telemetr
     conversion.numbers shape ==
       some (BrowserConstant.goalFamilies.value * BrowserConstant.cycleBins.value)
 
-private def ring (key name : String) (encoding : BrowserEncoding) :
+def ring (key name : String) (encoding : BrowserEncoding) :
     String × BrowserColumn :=
   (key, ⟨name, encoding⟩)
 

@@ -1,3 +1,7 @@
+module
+
+@[expose] public section
+
 namespace Acorn.Digits
 
 def read (text : String) : Option Nat :=

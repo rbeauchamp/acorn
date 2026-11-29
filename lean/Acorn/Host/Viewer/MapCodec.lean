@@ -1,5 +1,9 @@
-import Acorn.Host.Viewer.WorldMemory
-import Acorn.Host.Viewer.PersistedState
+module
+
+public import Acorn.Host.Viewer.WorldMemory
+public import Acorn.Host.Viewer.PersistedState
+
+public section
 
 namespace Acorn.Host.Viewer
 

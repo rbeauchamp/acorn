@@ -1,5 +1,9 @@
-import AcornVerif.CurrentExplorer
-import AcornVerif.CurrentFirstCredit
+module
+
+public import AcornVerif.CurrentExplorer
+public import AcornVerif.CurrentFirstCredit
+
+@[expose] public section
 
 namespace AcornVerif.CurrentDeclaredStep
 open Acorn Acorn.Features Acorn.Handcrafted
@@ -161,6 +165,16 @@ theorem act_steps (primitive : profile.usesHierarchy = false) :
     StepsByRule interface profile config criterion dimension planning := by
   intro agent percept
   have kept := declaredStep_representation agent primitive percept
+  have hActive : (agent.advanceClock.frame percept.frame).active =
+      perceivedActive agent.control percept.frame := by
+    rw [Agent.frame_def]
+    have hW : agent.advanceClock.words percept.frame =
+        perceivedWords agent.control percept.frame := by
+      rw [Agent.words_def]
+      rfl
+    generalize agent.advanceClock.words percept.frame = ws at hW ⊢
+    subst hW
+    rfl
   have stepped : agent.act percept =
       (Agent.retire ⟨(stepOf agent percept).1,
           ((advanced agent.control).alignedStep agent.aligned planning
@@ -173,7 +187,36 @@ theorem act_steps (primitive : profile.usesHierarchy = false) :
               (perceivedActive agent.control percept.frame) percept.frame percept.reward
               percept.frame.achieved).2.1⟩
         (agent.advanceClock.frame percept.frame).units,
-      (stepOf agent percept).2) := rfl
+      (stepOf agent percept).2) := by
+    have hCong : ∀ (a₁ a₂ : SwiftTd.ActiveSet dimension), a₁ = a₂ →
+        (Agent.retire (planning := planning)
+            ⟨((advanced agent.control).alignedStep agent.aligned planning a₁
+              percept.frame percept.reward percept.frame.achieved).1.1,
+              ((advanced agent.control).alignedStep agent.aligned planning a₁
+                percept.frame percept.reward percept.frame.achieved).2.2,
+              (advanced agent.control).step_episodes _ agent.advanceClock.episodes planning a₁
+                percept.frame percept.reward percept.frame.achieved _
+                ((advanced agent.control).alignedStep agent.aligned planning a₁
+                  percept.frame percept.reward percept.frame.achieved).2.1⟩
+          (agent.advanceClock.frame percept.frame).units,
+          ((advanced agent.control).alignedStep agent.aligned planning a₁
+            percept.frame percept.reward percept.frame.achieved).1.2) =
+        (Agent.retire (planning := planning)
+            ⟨((advanced agent.control).alignedStep agent.aligned planning a₂
+              percept.frame percept.reward percept.frame.achieved).1.1,
+              ((advanced agent.control).alignedStep agent.aligned planning a₂
+                percept.frame percept.reward percept.frame.achieved).2.2,
+              (advanced agent.control).step_episodes _ agent.advanceClock.episodes planning a₂
+                percept.frame percept.reward percept.frame.achieved _
+                ((advanced agent.control).alignedStep agent.aligned planning a₂
+                  percept.frame percept.reward percept.frame.achieved).2.1⟩
+          (agent.advanceClock.frame percept.frame).units,
+          ((advanced agent.control).alignedStep agent.aligned planning a₂
+            percept.frame percept.reward percept.frame.achieved).1.2) := by
+      intro _ _ h
+      subst h
+      rfl
+    exact hCong _ _ hActive
   rw [stepped]
   unfold Agent.retire
   split
@@ -278,7 +321,7 @@ theorem StepsByRule.explores
   rw [(explorerOf agent.control).stepOver_congr
     (agent.control.runtime.lifecycle.consumers.control.snapshot
       (perceivedActive agent.control percept.frame) declaredRate)
-    (restingPolicy interface.actions) rfl
+    (restingPolicy interface.actions) (by rw [Controller.snapshot_def]; rfl)
     (settled_candidates _ (still.snapshot _ declaredRate))] at drawn
   exact drawn
 

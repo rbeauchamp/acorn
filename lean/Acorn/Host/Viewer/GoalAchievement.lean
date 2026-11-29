@@ -1,4 +1,8 @@
-import Acorn.Host.Metrics
+module
+
+public import Acorn.Host.Metrics
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer.GoalAchievement
 

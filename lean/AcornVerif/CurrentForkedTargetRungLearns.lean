@@ -1,6 +1,10 @@
-import AcornVerif.CurrentForkedTargetFrames
-import AcornVerif.CurrentForkedTargetRule
-import AcornVerif.CurrentForkedTargetRungBoth
+module
+
+public import AcornVerif.CurrentForkedTargetFrames
+public import AcornVerif.CurrentForkedTargetRule
+public import AcornVerif.CurrentForkedTargetRungBoth
+
+@[expose] public section
 
 namespace AcornVerif.CurrentForkedTargetRungLearns
 open Acorn Acorn.Features Acorn.Handcrafted
@@ -173,8 +177,21 @@ theorem starts_perceived (planning : PlanningSelection)
           (member witnessLive first)).frame).indices ∧
       slot ∉ (CurrentDeclaredStep.perceivedActive agent.control
         ((gridWorld witnessConfig (rungConstruction planning).profile.taskMode).percept
-          (member duskLive second)).frame).indices :=
-  CurrentForkedTargetFrames.starts_differ planning agent first second
+          (member duskLive second)).frame).indices := by
+  have hActive : ∀ (obs : Frame Grid.interface),
+      (agent.advanceClock.frame obs).active =
+        CurrentDeclaredStep.perceivedActive agent.control obs := by
+    intro obs
+    rw [Agent.frame_def]
+    have hW : agent.advanceClock.words obs =
+        CurrentDeclaredStep.perceivedWords agent.control obs := by
+      rw [Agent.words_def]
+      rfl
+    generalize agent.advanceClock.words obs = ws at hW ⊢
+    subst hW
+    rfl
+  rw [← hActive, ← hActive]
+  exact CurrentForkedTargetFrames.starts_differ planning agent first second
 
 theorem witness_promises (mode : TaskFeatureMode) :
     Kernel.MastersGridBy (rungForks mode) (rungForkGoals mode) 7 49

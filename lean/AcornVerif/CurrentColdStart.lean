@@ -1,5 +1,9 @@
-import Acorn.Handcrafted.StepParts
-import AcornVerif.CurrentPlanning
+module
+
+public import Acorn.Handcrafted.StepParts
+public import AcornVerif.CurrentPlanning
+
+@[expose] public section
 
 namespace AcornVerif.CurrentColdStart
 open Acorn Acorn.Features Acorn.Handcrafted

@@ -1,7 +1,11 @@
-import Acorn.Host.AgentAdmission
-import Acorn.Host.Cli
-import Acorn.Host.Microduck.Transport
-import Acorn.Host.Forever
+module
+
+public import Acorn.Host.AgentAdmission
+public import Acorn.Host.Cli
+public import Acorn.Host.Microduck.Transport
+public import Acorn.Host.Forever
+
+public section
 
 namespace Acorn.Host.Microduck
 
@@ -130,9 +134,9 @@ private def advance {stepper : Stepper State Choice} {initial : State} (transpor
     return (learning, 2, ← deliver next learning more)
   | _ => return (next, 1, true)
 
-def drive (stepper : Stepper State Choice) (initial : State) (control depth : System.FilePath)
-    (seconds : Nat) (out : IO.FS.Stream) : IO Ending := do
-  let (run, earliest) ← Transport.within control depth fun transport => do
+def drive (foreverLoop : Forever) (stepper : Stepper State Choice) (initial : State)
+    (control depth : System.FilePath) (seconds : Nat) (out : IO.FS.Stream) : IO Ending := do
+  let (run, earliest) ← Transport.within foreverLoop control depth fun transport => do
     let origin ← IO.monoNanosNow
     let (start, opening) :=
       Loop.start stepper initial Handcrafted.Microduck.interface_timing Declared.keep ⟨origin⟩
@@ -145,7 +149,7 @@ def drive (stepper : Stepper State Choice) (initial : State) (control depth : Sy
     let mut steps := 0
     let mut ticker : Ticker := ⟨origin, 0, 0⟩
     let mut nextTick := origin + tickPeriod
-    for _ in forever do
+    for _ in foreverLoop do
       if failed then break
       let lines ← transport.take
       for text in lines do
@@ -195,26 +199,27 @@ def drive (stepper : Stepper State Choice) (initial : State) (control depth : Sy
   out.flush
   return ending
 
-def Options.run (options : Options) : IO Ending := do
+def Options.run (loop : Forever) (options : Options) : IO Ending := do
   let construction := options.construction
   let stepper := Stepper.ofAgent construction.profile construction.config
     construction.criterion construction.dimension construction.planning
   let initial := Handcrafted.Agent.initial Handcrafted.Microduck.interface
     construction.profile construction.config construction.criterion construction.dimension
     construction.planning
-  drive stepper initial options.control options.depth options.seconds (← IO.getStdout)
+  drive loop stepper initial options.control options.depth options.seconds (← IO.getStdout)
 
 end Acorn.Host.Microduck
 
 open Acorn.Host.Microduck in
-def _root_.Acorn.Host.Microduck.Driver.main (arguments : List String) : IO UInt32 := do
+def _root_.Acorn.Host.Microduck.Driver.main (loop : Acorn.Host.Forever)
+    (arguments : List String) : IO UInt32 := do
   match Options.decode arguments with
   | .error error =>
     try IO.eprintln s!"microduck-host: {error.message}" catch _ => pure ()
     return 2
   | .ok options =>
     try
-      match ← options.run with
+      match ← options.run loop with
       | .duration => return 0
       | .closed =>
         try IO.eprintln "microduck-host: a connection ended before the duration" catch _ => pure ()

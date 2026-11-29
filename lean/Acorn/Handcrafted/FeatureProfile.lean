@@ -1,5 +1,9 @@
-import Acorn.FeatureConstants
-import Acorn.FeatureRefresh
+module
+
+public import Acorn.FeatureConstants
+public import Acorn.FeatureRefresh
+
+@[expose] public section
 
 namespace Acorn.Handcrafted
 open Features

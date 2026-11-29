@@ -1,10 +1,14 @@
-import Acorn.Host.WorldObservation
-import AcornVerif.CurrentTerrain
-import AcornVerif.CurrentActions
-import AcornVerif.FloatLibBridge
-import Mathlib.Data.Fintype.Card
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Tactic.Ring
+module
+
+public import Acorn.Host.WorldObservation
+public import AcornVerif.CurrentTerrain
+public import AcornVerif.CurrentActions
+public import AcornVerif.FloatLibBridge
+public import Mathlib.Data.Fintype.Card
+public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+public import Mathlib.Tactic.Ring
+
+@[expose] public section
 
 namespace AcornVerif.CurrentWorld
 open Acorn Acorn.Host

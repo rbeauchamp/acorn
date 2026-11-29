@@ -1,6 +1,10 @@
-import Acorn.Handcrafted.Observation
-import Acorn.Host.Task
-import Std.Data.TreeMap.Lemmas
+module
+
+public import Acorn.Handcrafted.Observation
+public import Acorn.Host.Task
+public import Std.Data.TreeMap.Lemmas
+
+@[expose] public section
 
 namespace Acorn.Host.Endurance
 
@@ -123,9 +127,9 @@ structure Reduction where
   current : Window := {}
   windows : Array Window := #[]
 
-def Reduction.start (sampleEvery : {n : Nat // 0 < n}) : Reduction := { sampleEvery := sampleEvery }
+@[no_expose] def Reduction.start (sampleEvery : {n : Nat // 0 < n}) : Reduction := { sampleEvery := sampleEvery }
 
-def Reduction.ingest (r : Reduction) (f : Frame) : Reduction := Id.run do
+@[no_expose] def Reduction.ingest (r : Reduction) (f : Frame) : Reduction := Id.run do
   let finite := fun (x : Float32) => !x.isNaN && !x.isInf
   let nulls := ([f.meanAlpha, f.activeAlpha, f.demonAlpha, f.epsilon, f.reward].filter (fun x => !finite x)).length +
     if f.predictions.any (fun x => !finite x) || f.cumulants.any (fun x => !finite x) then 1 else 0
@@ -147,8 +151,17 @@ def Reduction.ingest (r : Reduction) (f : Frame) : Reduction := Id.run do
     visited := if novel then r.visited.insert f.position () else r.visited,
     history := history, current := window }
 
-def Reduction.closeWindow (r : Reduction) : Reduction :=
+@[no_expose] def Reduction.closeWindow (r : Reduction) : Reduction :=
   { r with windows := r.windows.push r.current, current := {} }
+
+theorem Reduction.ingest_frames (r : Reduction) (f : Frame) :
+    (r.ingest f).frames = r.frames + 1 := by rfl
+
+theorem Reduction.closeWindow_frames (r : Reduction) :
+    r.closeWindow.frames = r.frames := by rfl
+
+theorem Reduction.closeWindow_history (r : Reduction) :
+    r.closeWindow.history = r.history := by rfl
 
 def histogramTotal (histogram : Vector Nat (FeatureConstants.energyMax + 1)) : Nat :=
   histogram.toList.sum

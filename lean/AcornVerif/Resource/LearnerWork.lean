@@ -1,5 +1,9 @@
-import Acorn.SwiftTd
-import AcornVerif.Resource.Work
+module
+
+public import Acorn.SwiftTd
+public import AcornVerif.Resource.Work
+
+@[expose] public section
 
 namespace AcornVerif.Resource.Twin
 
@@ -110,8 +114,9 @@ theorem learnSecondLoopCosted_within (κ : Costs) (config : Acorn.Config)
     (state.learnSecondLoopCosted config features vDelta).Within κ
       (secondLoopBound κ features.indices.length) := by
   have length : (Acorn.Costed.map (fun idx => Acorn.Costed.op .read (state.stepSize idx))
-      features.indices).val.length = features.indices.length :=
-    List.length_map ..
+      features.indices).val.length = features.indices.length := by
+    rw [Acorn.Costed.map_val]
+    exact List.length_map ..
   have rate := sumFromCosted_within κ .zero
     (Acorn.Costed.map (fun idx => Acorn.Costed.op .read (state.stepSize idx))
       features.indices).val
@@ -147,15 +152,15 @@ theorem zeroCosted_within (κ : Costs) (dimension : Dimension) :
     (TransientState.zeroCosted dimension).Within κ (zeroBound κ dimension.capacity) := by
   have each := fun {β : Type} (value : β) =>
     Acorn.Costed.replicate_within dimension.capacity value κ
-  refine (Acorn.Costed.bind_within (each _) <| Acorn.Costed.bind_within (each _) <|
-    Acorn.Costed.op_within _ _ κ).mono ?_
+  refine (Acorn.Costed.bind_within_all (each _) fun _ => Acorn.Costed.bind_within_all (each _)
+    fun _ => Acorn.Costed.op_within _ _ κ).mono ?_
   simp only [zeroBound]
   omega
 
 theorem clearTransientCosted_within (κ : Costs) (state : NumericState config dimension) :
     state.clearTransientCosted.Within κ (zeroBound κ dimension.capacity) :=
-  (Acorn.Costed.bind_within (zeroCosted_within κ dimension)
-    (Acorn.Costed.pure_within _ κ)).mono (Nat.le_of_eq (Nat.add_zero _))
+  (Acorn.Costed.bind_within_all (zeroCosted_within κ dimension) fun _ =>
+    Acorn.Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _))
 
 abbrev beginBound (κ : Costs) (capacity width : Nat) : Nat :=
   zeroBound κ capacity + Library.foldl.work (κ .visit) width (κ .sumTerm) +
@@ -212,8 +217,9 @@ theorem planStepCosted_within (κ : Costs) (config : Acorn.Config)
     (state.planStepCosted config features target).Within κ
       (planBound κ features.indices.length) := by
   have length : (Acorn.Costed.map (fun idx => Acorn.Costed.op .read (state.stepSize idx))
-      features.indices).val.length = features.indices.length :=
-    List.length_map ..
+      features.indices).val.length = features.indices.length := by
+    rw [Acorn.Costed.map_val]
+    exact List.length_map ..
   have rate := sumFromCosted_within κ .zero
     (Acorn.Costed.map (fun idx => Acorn.Costed.op .read (state.stepSize idx))
       features.indices).val
@@ -241,9 +247,12 @@ theorem releaseEligibleCosted_within (κ : Costs) (state : NumericState config d
 theorem retireIndexCosted_within (κ : Costs) (state : NumericState config dimension)
     (idx : FeatIdx dimension) :
     (state.retireIndexCosted idx).Within κ
-      (κ .retire + Library.findIdx.work (κ .visit) state.transient.eligible.size (κ .compare)) :=
-  (Acorn.Costed.bind_within (Acorn.Costed.findIdx?_within fun _ _ => Acorn.Costed.op_within _ _ κ)
-    (Acorn.Costed.op_within _ _ κ)).mono (Nat.le_of_eq (Nat.add_comm _ _))
+      (κ .retire + Library.findIdx.work (κ .visit) state.transient.eligible.size (κ .compare)) := by
+  unfold NumericState.retireIndexCosted
+  rw [← Acorn.Costed.bind_eq]
+  exact (Acorn.Costed.bind_within_all
+    (Acorn.Costed.findIdx?_within fun _ _ => Acorn.Costed.op_within _ _ κ) fun _ =>
+    Acorn.Costed.op_within _ _ κ).mono (Nat.le_of_eq (Nat.add_comm _ _))
 
 def entryBound (κ : Costs) (capacity count : Nat) : SwiftTd.Entry dimension → Nat
   | .first .. => firstLoopBound κ count

@@ -1,5 +1,9 @@
-import AcornVerif.CuedDoorsReward
-import AcornVerif.StoredExperience
+module
+
+public import AcornVerif.CuedDoorsReward
+public import AcornVerif.StoredExperience
+
+@[expose] public section
 
 namespace AcornVerif.Kernel
 open Acorn Acorn.Features

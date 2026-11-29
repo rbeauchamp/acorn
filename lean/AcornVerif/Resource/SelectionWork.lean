@@ -1,7 +1,11 @@
-import Acorn.Handcrafted.StepParts
-import AcornVerif.Resource.EncodeWork
-import AcornVerif.Resource.PlanWork
-import AcornVerif.Resource.RefreshWork
+module
+
+public import Acorn.Handcrafted.StepParts
+public import AcornVerif.Resource.EncodeWork
+public import AcornVerif.Resource.PlanWork
+public import AcornVerif.Resource.RefreshWork
+
+@[expose] public section
 
 namespace AcornVerif.Resource.Twin
 

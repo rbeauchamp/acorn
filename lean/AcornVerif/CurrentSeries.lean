@@ -1,5 +1,10 @@
-import AcornVerif.CurrentIntervals
-import Mathlib.Algebra.Order.Field.Basic
+module
+
+public import AcornVerif.CurrentIntervals
+public import Mathlib.Algebra.Order.Field.Basic
+
+@[expose] public section
+
 open Acorn
 open AcornVerif.CurrentFloat AcornVerif.CurrentPower AcornVerif.CurrentArithmetic
 open AcornVerif.CurrentOrder AcornVerif.CurrentOperations AcornVerif.CurrentDivision

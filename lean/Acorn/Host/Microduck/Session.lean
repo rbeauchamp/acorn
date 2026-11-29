@@ -1,5 +1,9 @@
-import Acorn.Handcrafted.Microduck
-import Acorn.Host.Microduck.Wire
+module
+
+public import Acorn.Handcrafted.Microduck
+public import Acorn.Host.Microduck.Wire
+
+@[expose] public section
 
 namespace Acorn.Host.Microduck
 
@@ -125,7 +129,7 @@ structure Poised where
 
 def opening : Nat := 3
 
-private def Calm.start (pace : Pace) (keep : Keep) (origin : Instant) : Calm :=
+def Calm.start (pace : Pace) (keep : Keep) (origin : Instant) : Calm :=
   ⟨pace, keep, origin, opening, none, none, none, none, none, false, false, false⟩
 
 private def showing (last : Option Sent) (frame : State) : Bool :=
@@ -133,7 +137,7 @@ private def showing (last : Option Sent) (frame : State) : Bool :=
   | some sent => sent.record.action.shows frame.policy
   | none => false
 
-private def Calm.heard (calm : Calm) : Line → Calm
+@[no_expose] def Calm.heard (calm : Calm) : Line → Calm
   | .state frame =>
     { calm with state := some frame, shown := calm.shown || showing calm.last frame }
   | .depth frame => { calm with depth := some frame, earlier := calm.depth }
@@ -159,7 +163,7 @@ structure Sensed where
 def Sensed.percept (sensed : Sensed) : Features.Percept Handcrafted.Microduck.interface :=
   Handcrafted.Microduck.percept sensed.armed sensed.reading sensed.outcome sensed.late
 
-private def Calm.sensed (now : Instant) (calm : Calm) : Option (Poised × Sensed) :=
+@[no_expose] def Calm.sensed (now : Instant) (calm : Calm) : Option (Poised × Sensed) :=
   match calm.state with
   | some frame =>
     if calm.cycle ≤ calm.pace.index calm.origin now then
@@ -172,7 +176,7 @@ private def Calm.sensed (now : Instant) (calm : Calm) : Option (Poised × Sensed
     else none
   | none => none
 
-private def Poised.heard (poised : Poised) : Line → Poised
+@[no_expose] def Poised.heard (poised : Poised) : Line → Poised
   | .depth frame => { poised with depth := some frame, earlier := poised.depth }
   | .state _ => poised
   | .unread _ => poised
@@ -190,7 +194,7 @@ private def Poised.resend (poised : Poised) (sent : Sent) :
       some (poised.next, command))
   | (_, none) => (poised, none)
 
-private def Poised.ticked (now : Instant) (poised : Poised) : Poised × Option (Nat × Command) :=
+@[no_expose] def Poised.ticked (now : Instant) (poised : Poised) : Poised × Option (Nat × Command) :=
   match poised.last with
   | some sent => poised.resend sent (sent.record.tick poised.pace poised.keep poised.origin now)
   | none => (poised, none)
@@ -199,7 +203,7 @@ def Poised.standing (poised : Poised) : Standing Action :=
   .awaiting (force poised.pace poised.keep poised.origin (poised.last.map (·.record)))
     poised.index
 
-private def Poised.released (index : Nat) (now : Instant) (action : Action) (poised : Poised) :
+@[no_expose] def Poised.released (index : Nat) (now : Instant) (action : Action) (poised : Poised) :
     Option (Calm × List (Nat × Command)) :=
   if index = poised.index then
     if (poised.pace.boundary poised.origin index).nanoseconds ≤ now.nanoseconds then
@@ -225,7 +229,7 @@ private def Calm.resend (calm : Calm) (sent : Sent) :
       some (calm.next, command))
   | (_, none) => (calm, none)
 
-private def Calm.ticked (now : Instant) (calm : Calm) : Calm × Option (Nat × Command) :=
+@[no_expose] def Calm.ticked (now : Instant) (calm : Calm) : Calm × Option (Nat × Command) :=
   match calm.last with
   | some sent => calm.resend sent (sent.record.tick calm.pace calm.keep calm.origin now)
   | none => (calm, none)

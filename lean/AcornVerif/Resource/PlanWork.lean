@@ -1,6 +1,10 @@
-import Acorn.Planning
-import AcornVerif.CurrentLearner
-import AcornVerif.Resource.ModelWork
+module
+
+public import Acorn.Planning
+public import AcornVerif.CurrentLearner
+public import AcornVerif.Resource.ModelWork
+
+@[expose] public section
 
 namespace AcornVerif.Resource.Twin
 

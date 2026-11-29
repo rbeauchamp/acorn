@@ -1,5 +1,9 @@
-import AcornVerif.CurrentConcealedTargetRungFinds
-import AcornVerif.CurrentFirstCredit
+module
+
+public import AcornVerif.CurrentConcealedTargetRungFinds
+public import AcornVerif.CurrentFirstCredit
+
+@[expose] public section
 
 namespace AcornVerif.CurrentConcealedTargetRungCredit
 open Acorn Acorn.Features Acorn.Handcrafted
@@ -308,6 +312,17 @@ theorem rung_credit (planning : PlanningSelection)
     step first
   obtain ⟨low, high, -⟩ := first
   obtain ⟨gap, rfl⟩ : ∃ gap, step = gap + 1 := ⟨step - 1, by omega⟩
+  have hInit := AgentConstruction.initial_agent (rungConstruction planning)
+  dsimp only [rungAgent] at quietBefore paysAt ⊢
+  rw [hInit] at quietBefore paysAt ⊢
+  have hLaid : ∀ t, (laidAt (Agent.initial Grid.interface (rungConstruction planning).profile
+      (rungConstruction planning).config .discounted (rungConstruction planning).dimension
+      planning) (rungVisits planning index) (rungOrigin planning index)
+      t).features.indices.length ≤ 1712 := by
+    intro t
+    have h := rung_laid planning index t
+    rw [hInit] at h
+    exact h
   have credited := loop_first_credit (interface := Grid.interface)
     (profile := (rungConstruction planning).profile)
     (config := (rungConstruction planning).config)
@@ -316,8 +331,8 @@ theorem rung_credit (planning : PlanningSelection)
     (visit * 8) gap (by omega) (by change visit * 8 + gap + 2 ≤ 1000; omega)
     (fun time bound => quietBefore time (by omega))
     (by rw [show visit * 8 + 1 + gap = visit * 8 + (gap + 1) by omega]; exact paysAt)
-    (fun time _ => Nat.le_trans (rung_laid planning index time) (by decide))
-    (Nat.le_trans (rung_laid planning index (visit * 8)) (by decide))
+    (fun time _ => Nat.le_trans (hLaid time) (by decide))
+    (Nat.le_trans (hLaid (visit * 8)) (by decide))
   have time : visit * 8 + 1 + gap + 1 = visit * 8 + (gap + 1) + 1 := by omega
   rw [time] at credited
   exact ⟨lowChain_above_tie .discounted gap (by omega), credited⟩

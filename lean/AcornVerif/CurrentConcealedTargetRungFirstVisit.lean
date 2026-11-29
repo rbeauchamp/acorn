@@ -1,4 +1,8 @@
-import AcornVerif.CurrentConcealedTargetRungChoice
+module
+
+public import AcornVerif.CurrentConcealedTargetRungChoice
+
+@[expose] public section
 
 namespace AcornVerif.CurrentConcealedTargetRungFirstVisit
 open Acorn Acorn.Features Acorn.Handcrafted
@@ -59,7 +63,64 @@ theorem craft_keeps :
         some (0, false, false) ∧
       (physicalStep (physical witnessLive.world) (code .craftAxe)).map (fun world =>
         (min (world.body.energy.val / 100) 10, world.harvested.isEmpty)) = some (10, true) := by
-  decide +kernel
+  have hpay : ∃ active, Host.payAndAct (physical witnessLive.world) .craftAxe = .ok active := by
+    cases h : Host.payAndAct (physical witnessLive.world) .craftAxe with
+    | ok a => exact ⟨a, rfl⟩
+    | error _ =>
+      have hok : (Host.payAndAct (physical witnessLive.world) .craftAxe).isOk = true := by
+        decide +kernel
+      rw [h] at hok
+      cases hok
+  obtain ⟨active, hpay⟩ := hpay
+  let after : Host.World witnessConfig :=
+    { (physical witnessLive.world).applyActive active with
+      time := ((physical witnessLive.world).applyActive active).time + 1 }
+  have hpass : ∃ passive, Host.passiveChange after = .ok passive := by
+    have hmap : (Vector.mapM (m := StateT Rng.Xoshiro256 (Except Host.WorldError))
+        (fun position rng => Host.wanderDeer after position rng)
+        ⟨after.deer.entries, rfl⟩).run after.rng =
+        .ok (⟨after.deer.entries, rfl⟩, after.rng) := by
+      have hempty : after.deer.entries = #[] := rfl
+      cases hdeer : after.deer with
+      | mk entries bounded =>
+        rw [hdeer] at hempty
+        dsimp only at hempty
+        subst hempty
+        rw [Vector.mapM_mk_empty]
+        rfl
+    unfold Host.passiveChange Host.wanderPopulation Host.spawnFood
+    simp only [hmap, bind, Except.bind, pure, Except.pure]
+    have hfood : after.food.entries.size < witnessConfig.raw.foodCap.toNat → False := by
+      change after.food.entries.size < 0 → False
+      omega
+    have hcond : (decide (Host.FoodDue after.time witnessConfig.raw.foodInterval) &&
+        decide (after.food.entries.size < witnessConfig.raw.foodCap.toNat)) = false := by
+      simp [decide_eq_false hfood]
+    rw [hcond]
+    exact ⟨_, rfl⟩
+  obtain ⟨passive, hpass⟩ := hpass
+  dsimp only [after] at hpass
+  have hphys : physicalStep (physical witnessLive.world) (code .craftAxe) =
+      some (physical (((physical witnessLive.world).applyActive active).applyPassive passive)) := by
+    unfold physicalStep
+    rw [show Host.Action.fromIndex (code .craftAxe).val = .craftAxe from
+      Host.Action.index_roundtrip .craftAxe]
+    unfold Host.World.step
+    simp only [hpay, hpass, bind, Except.bind, pure, Except.pure]
+  rw [hphys]
+  have hcheck :
+      (match Host.payAndAct (physical witnessLive.world) .craftAxe with
+      | .ok a =>
+        let w := (physical witnessLive.world).applyActive a
+        (w.body.inventory.wood, w.body.inventory.stone, w.body.inventory.food) == (0, 0, 0) &&
+        (w.body.inventory.gold, w.body.inventory.axe, w.body.inventory.boat) ==
+          (0, false, false) &&
+        (min (w.body.energy.val / 100) 10, w.harvested.isEmpty) == (10, true)
+      | .error _ => false) = true := by
+    decide +kernel
+  rw [hpay] at hcheck
+  simp only [Bool.and_eq_true, beq_iff_eq] at hcheck
+  exact ⟨congrArg some hcheck.1.1, congrArg some hcheck.1.2, congrArg some hcheck.2⟩
 
 theorem first_step_body (target : Host.Position) (action : Kernel.Act Grid.interface)
     (crafts : Host.Action.fromIndex action.val = .craftAxe) :
@@ -157,15 +218,20 @@ theorem rung_start_actions (planning : PlanningSelection)
     (index : (feasibleFind witnessConfig (rungConstruction planning).profile.taskMode witnessLive
       7).Index) (time : ℕ) (early : time ≤ 1) :
     Kernel.actionAt (rungVisits planning index) (rungAgent planning) (rungOrigin planning index)
-      time = rungExplorer.actionAt time :=
-  cold_actions (profile := (rungConstruction planning).profile)
+      time = rungExplorer.actionAt time := by
+  have hInit := AgentConstruction.initial_agent (rungConstruction planning)
+  dsimp only [rungAgent]
+  rw [hInit]
+  exact cold_actions (profile := (rungConstruction planning).profile)
     (config := (rungConstruction planning).config)
     (dimension := (rungConstruction planning).dimension) rfl rfl planning
     (rungVisits planning index) (rungOrigin planning index) time
     (fun earlier sooner => by
       obtain rfl : earlier = 0 := by omega
       have start := start_reward (rungConstruction planning).profile.taskMode witnessLive
-        index.1.1 7 (rungAgent planning) 0
+        index.1.1 7 (executedAgent (Agent.initial Grid.interface
+          (rungConstruction planning).profile (rungConstruction planning).config .discounted
+          (rungConstruction planning).dimension planning)) 0
       rw [Nat.zero_mul] at start
       exact (congrArg Binary32.isZero start).trans (by decide))
 
@@ -221,6 +287,9 @@ theorem rung_frame_kept (planning : PlanningSelection)
         (rungOrigin planning index) early).frame.symbols := by
     rw [one, zero]
     exact symbols
+  have hInit := AgentConstruction.initial_agent (rungConstruction planning)
+  dsimp only [rungAgent] at wordsEq symbolsEq
+  rw [hInit] at wordsEq symbolsEq ⊢
   exact loop_frame_kept (interface := Grid.interface)
     (profile := (rungConstruction planning).profile)
     (config := (rungConstruction planning).config)
@@ -254,7 +323,41 @@ theorem second_step_repeat (planning : PlanningSelection)
 theorem first_walk :
     tileTrace (some (physical witnessLive.world)) [.craftAxe, .south] =
       [some (32, 32), some (32, 33)] := by
-  decide +kernel
+  have hstart : tile (physical witnessLive.world).body.position.position = (32, 32) := witness_start
+  have hwin0 : 25 ≤ (tile (physical witnessLive.world).body.position.position).1 ∧
+      (tile (physical witnessLive.world).body.position.position).1 ≤ 39 ∧
+      25 ≤ (tile (physical witnessLive.world).body.position.position).2 ∧
+      (tile (physical witnessLive.world).body.position.position).2 ≤ 39 := by
+    rw [hstart]; omega
+  obtain ⟨w1, hw1, hpos1, hen1⟩ := witness_physicalStep_fast (physical witnessLive.world)
+    .craftAxe (by decide) hwin0 trivial
+  have hpos1' : tile w1.body.position.position = (32, 32) := by
+    simpa [Host.Action.direction, hstart] using hpos1
+  have hwin1 : 25 ≤ (tile w1.body.position.position).1 ∧
+      (tile w1.body.position.position).1 ≤ 39 ∧
+      25 ≤ (tile w1.body.position.position).2 ∧
+      (tile w1.body.position.position).2 ≤ 39 := by
+    rw [hpos1']; omega
+  have hfast : witnessWalkFast (32, 32) [.south] = true := by decide +kernel
+  have hen1' : 4 ≤ w1.body.energy.val := by
+    have h0 : 8 ≤ (physical witnessLive.world).body.energy.val := by decide
+    omega
+  obtain ⟨w2, hw2, hpos2, -⟩ := witness_physicalStep_fast w1 .south hen1' hwin1 (by
+    simp only [Host.Action.direction, Host.Direction.delta, hpos1']
+    refine ⟨by omega, by omega, ?_⟩
+    simpa [witnessWalkFast, Host.Action.direction, Host.Direction.delta] using hfast)
+  have hpos2' : tile w2.body.position.position = (32, 33) := by
+    simpa [Host.Action.direction, Host.Direction.delta, hpos1'] using hpos2
+  rw [tileTrace_cons]
+  change (physicalStep (physical witnessLive.world) (code .craftAxe)).map
+      (fun w => tile w.body.position.position) ::
+    tileTrace (physicalStep (physical witnessLive.world) (code .craftAxe)) [.south] = _
+  rw [hw1, Option.map_some, hpos1', tileTrace_cons]
+  change some (32, 32) :: (physicalStep w1 (code .south)).map
+      (fun w => tile w.body.position.position) ::
+    tileTrace (physicalStep w1 (code .south)) [] = _
+  rw [hw2, Option.map_some, hpos2']
+  rfl
 
 theorem first_walk_tile :
     (physicalPath (physical witnessLive.world)
@@ -318,23 +421,23 @@ theorem second_step_success (planning : PlanningSelection)
         omega, ?_⟩
     rw [rung_explorer planning]
     exact met
+  have solved' : ∃ visit, visit < 1 ∧ Kernel.SolvesOnVisit
+      (feasibleFind witnessConfig (rungConstruction planning).profile.taskMode witnessLive 7)
+      (fun _ => completion witnessConfig (rungConstruction planning).profile.taskMode 7) 7
+      (rungAgent planning) visit index := by
+    dsimp only [rungAgent]
+    rw [AgentConstruction.initial_agent]
+    exact solved
   obtain ⟨visit, step, before, first⟩ :=
-    rung_first_success planning index (rungAgent planning) 1 solved
+    rung_first_success planning index (rungAgent planning) 1 solved'
   obtain rfl : visit = 0 := by omega
   rcases rung_first_visit planning index step first with rfl | rfl
   · exact first
   · exfalso
-    obtain ⟨silent, -⟩ := rung_first_rewards planning index (rungAgent planning) 0 3 first
     obtain ⟨-, -, -, unmet, -⟩ := first
     refine unmet (0 + 1 + 1) (by omega) (by omega) ?_
     rw [rung_early_state planning index (0 * 8 + (0 + 1 + 1)) (by omega)
-      fun earlier before =>
-        cold_actions (profile := (rungConstruction planning).profile)
-          (config := (rungConstruction planning).config)
-          (dimension := (rungConstruction planning).dimension) rfl rfl planning
-          (rungVisits planning index) (rungOrigin planning index) earlier
-          (fun sooner soonest =>
-            (congrArg Binary32.isZero (silent sooner (by omega))).trans (by decide)),
+      fun earlier before => rung_start_actions planning index earlier (by omega),
       show 0 * 8 + (0 + 1 + 1) = 0 + 1 + 1 from rfl,
       ← Kernel.path_congr _ _ (fun step => rungExplorer.actionAt (0 * (7 + 1) + step))
         (fun step => rungExplorer.actionAt step) (0 + 1 + 1) fun step _ => by

@@ -1,6 +1,10 @@
-import Mathlib.Data.Int.Basic
-import Mathlib.Tactic.NormNum
-import AcornVerif.ModelConstants
+module
+
+public import Mathlib.Data.Int.Basic
+public import Mathlib.Tactic.NormNum
+public import AcornVerif.ModelConstants
+
+@[expose] public section
 
 namespace AcornVerif
 

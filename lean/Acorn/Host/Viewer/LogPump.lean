@@ -1,7 +1,11 @@
-import Acorn.Host.Viewer.RunDirectory
-import Acorn.Host.Viewer.Buffer
-import Acorn.Host.CheckpointDiagnostic
-import Acorn.Host.Forever
+module
+
+public import Acorn.Host.Viewer.RunDirectory
+public import Acorn.Host.Viewer.Buffer
+public import Acorn.Host.CheckpointDiagnostic
+public import Acorn.Host.Forever
+
+public section
 
 namespace Acorn.Host.Viewer
 
@@ -80,8 +84,8 @@ private def LogSink.next (sink : LogSink) : BaseIO LogNext := do
       set { state with wake }
       return .wait wake.result?
 
-private def consumeLog (sink : LogSink) (directory : RunDirectory) : IO Unit := do
-  for _ in forever do
+private def consumeLog (loop : Forever) (sink : LogSink) (directory : RunDirectory) : IO Unit := do
+  for _ in loop do
     match ← sink.next with
     | .done => return
     | .wait task =>
@@ -92,9 +96,9 @@ private def consumeLog (sink : LogSink) (directory : RunDirectory) : IO Unit := 
         { state with status := { state.status with
           failures := state.status.failures + 1, lastFailure := some error.toString } })
 
-def LogPump.start (directory : RunDirectory) : BaseIO LogPump := do
+def LogPump.start (loop : Forever) (directory : RunDirectory) : BaseIO LogPump := do
   let sink : LogSink := ⟨← Std.Mutex.new { wake := ← IO.Promise.new }⟩
-  return ⟨sink, ← IO.asTask (consumeLog sink directory) .dedicated⟩
+  return ⟨sink, ← IO.asTask (consumeLog loop sink directory) .dedicated⟩
 
 def LogPump.ready (pump : LogPump) : BaseIO Bool := IO.hasFinished pump.consumer
 

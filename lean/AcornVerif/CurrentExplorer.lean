@@ -1,6 +1,10 @@
-import AcornVerif.CurrentGridWorld
-import AcornVerif.CurrentPreReward
-import AcornVerif.TemporalSupport
+module
+
+public import AcornVerif.CurrentGridWorld
+public import AcornVerif.CurrentPreReward
+public import AcornVerif.TemporalSupport
+
+@[expose] public section
 
 namespace AcornVerif.CurrentExplorer
 open Acorn Acorn.Features Acorn.Handcrafted
@@ -126,7 +130,7 @@ theorem reservoir_natural {actions : ℕ} (pending : List (Action actions)) (see
     (fits : seen.toNat + pending.length < 2 ^ 64) :
     reservoir pending seen pick rng = naturalReservoir pending seen.toNat pick rng := by
   induction pending generalizing seen pick rng with
-  | nil => rfl
+  | nil => exact reservoir_nil seen pick rng
   | cons action rest ih =>
     rw [List.length_cons] at fits
     have one : (1 : UInt64).toNat = 1 := rfl
@@ -321,7 +325,7 @@ theorem select_explores
     goal decision executed
   rw [(explorerOf state).stepOver_congr
     (state.runtime.lifecycle.consumers.control.snapshot features declaredRate)
-    (restingPolicy interface.actions) rfl
+    (restingPolicy interface.actions) (by rw [Controller.snapshot_def]; rfl)
     (settled_candidates _ (still.snapshot features declaredRate))] at drawn
   exact drawn
 
@@ -398,7 +402,7 @@ theorem act_explores (agent : Agent interface profile config criterion dimension
   rw [(explorerOf agent.control).stepOver_congr
     (agent.control.runtime.lifecycle.consumers.control.snapshot
       (agent.choose .learnThenAct percept).features declaredRate)
-    (restingPolicy interface.actions) rfl
+    (restingPolicy interface.actions) (by rw [Controller.snapshot_def]; rfl)
     (settled_candidates _ (still.snapshot _ declaredRate))] at drawn
   exact drawn
 

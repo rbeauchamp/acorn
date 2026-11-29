@@ -1,5 +1,9 @@
-import AcornVerif.CurrentAccounting
-import AcornVerif.CurrentArithmetic
+module
+
+public import AcornVerif.CurrentAccounting
+public import AcornVerif.CurrentArithmetic
+
+@[expose] public section
 
 namespace AcornVerif.CurrentPreReward
 open Acorn Acorn.Features Acorn.Handcrafted
@@ -321,8 +325,14 @@ theorem Calm.initial : Calm (NumericState.initial config dimension) where
     change Inert32 ((TransientState.zero dimension).deltaWeight.get idx).value
     rw [TransientState.zero_def, get_replicate_vec]
     exact Inert32.zero
-  vOld := Inert32.zero
-  vDelta := Inert32.zero
+  vOld := by
+    change Inert32 (TransientState.zero dimension).vOld
+    rw [TransientState.zero_def]
+    exact Inert32.zero
+  vDelta := by
+    change Inert32 (TransientState.zero dimension).vDelta
+    rw [TransientState.zero_def]
+    exact Inert32.zero
 
 theorem Calm.writeWeight {state : NumericState config dimension} (calm : Calm state)
     (idx : FeatIdx dimension) {raw : Binary32} (inert : Inert32 raw) :
@@ -373,13 +383,18 @@ theorem Calm.clearFeatureRegisters {state : NumericState config dimension} (calm
 
 theorem Calm.clearTransient {state : NumericState config dimension} (calm : Calm state) :
     Calm state.clearTransient where
-  weights := calm.weights
+  weights := by
+    rw [NumericState.clearTransient_def]
+    exact calm.weights
   deltaWeight idx := by
-    change Inert32 ((TransientState.zero dimension).deltaWeight.get idx).value
-    rw [TransientState.zero_def, get_replicate_vec]
+    rw [NumericState.clearTransient_def, TransientState.zero_def, get_replicate_vec]
     exact Inert32.zero
-  vOld := Inert32.zero
-  vDelta := Inert32.zero
+  vOld := by
+    rw [NumericState.clearTransient_def, TransientState.zero_def]
+    exact Inert32.zero
+  vDelta := by
+    rw [NumericState.clearTransient_def, TransientState.zero_def]
+    exact Inert32.zero
 
 theorem Calm.firstLoopElement {state : NumericState config dimension} (calm : Calm state)
     (idx : FeatIdx dimension) {delta vDelta : Binary32} (hd : Inert32 delta)
@@ -659,8 +674,12 @@ theorem Still.clear {controller : Controller config dimension actions} (still : 
     dsimp only
     rw [get_map_vec]
     exact (still.rows row).managed .clear trivial trivial
-  vOld := Inert32.zero
-  vDelta := Inert32.zero
+  vOld := by
+    rw [Controller.clear_def]
+    exact Inert32.zero
+  vDelta := by
+    rw [Controller.clear_def]
+    exact Inert32.zero
 
 theorem Calm.credit {learner : Managed config dimension} (calm : Calm learner.state)
     {delta vd : Binary32} (hd : Inert32 delta) (hv : Inert32 vd) (decay : Binary32)
@@ -708,8 +727,12 @@ theorem Still.release {controller : Controller config dimension actions} (still 
     dsimp only
     rw [get_map_vec]
     exact (still.rows row).managed .release trivial trivial
-  vOld := still.vOld
-  vDelta := Inert32.zero
+  vOld := by
+    rw [Controller.release_def]
+    exact still.vOld
+  vDelta := by
+    rw [Controller.release_def]
+    exact Inert32.zero
 
 theorem Still.startStep {controller : Controller config dimension actions} (still : Still
     controller)
@@ -1286,6 +1309,8 @@ theorem stopping_inert {estimate : Binary32} (he : Inert32 estimate) (potential 
 theorem neutral_potential (features : ActiveSet dimension) (declared : DeclaredPotentials) :
     (Interest.learned (.neutral : Assignment config)).potential features declared = some false := by
   rw [Interest.potential_def]
+  dsimp only
+  rw [Assignment.potential_def]
   rfl
 
 structure SkillCalm (learned : Bool)
@@ -1349,8 +1374,13 @@ theorem SkillCalm.beginOption (calm : SkillCalm learned skill) (features : Activ
     split
     · exact ⟨calm.model, fun held => (calm.policy held).clear, calm.interest, calm.following⟩
     · exact calm
-  rw [Skill.beginOption_def]
-  exact ⟨cleared, unattained, fun held => ⟨unattained held, cleared.snapshot held features _⟩⟩
+  have hbeg := skill.beginOption_def features potential learning rate
+  refine ⟨by rw [hbeg.1]; exact cleared, fun held => ?_, fun held => ?_⟩
+  · rw [hbeg.2.1, OptionActivation.stored_previous]
+    exact unattained held
+  · refine ⟨by rw [hbeg.2.2.2.1]; exact unattained held, ?_⟩
+    rw [hbeg.2.2.2.2]
+    exact cleared.snapshot held features _
 
 theorem SkillCalm.beginTemporal (calm : SkillCalm learned skill) (ops : OpsQuiet models)
     (features : ActiveSet dimension) {potential : Potential}
@@ -1423,7 +1453,7 @@ theorem SkillCalm.stepTemporal (calm : SkillCalm learned skill) (ops : OpsQuiet 
       ActivationQuiet learned (skill.stepTemporal models activation next reward gain rng).2.1 := by
   rw [Skill.stepTemporal_credit]
   exact ⟨calm.creditTemporal ops quietActivation quietNext _ hr hg,
-    fun held => (quietNext held).1⟩
+    fun held => by rw [OptionActivation.advance_previous]; exact (quietNext held).1⟩
 
 theorem SkillCalm.terminateOption (calm : SkillCalm learned skill)
     {activation : OptionActivation mode} (quietActivation : ActivationQuiet learned activation)
@@ -1649,7 +1679,9 @@ def ResultQuiet (result : TemporalControl interface profile config criterion dim
   Quiet result.1 ∧ DecisionQuiet result.2
 
 theorem Quiet.value {state : TemporalControl interface profile config criterion dimension}
-    (quiet : Quiet state) : ValueStill state.valueFunction := quiet.metaController
+    (quiet : Quiet state) : ValueStill state.valueFunction := by
+  rw [TemporalControl.valueFunction_def]
+  exact quiet.metaController
 
 theorem DemonRest.initial (rest : List Discount) :
     DemonRest (DemonBank.initial dimension (.g99 :: rest)) := Calm.initial
@@ -2700,7 +2732,9 @@ theorem Quiet.drawBoundary (quiet : Quiet state) (selection : PlanningSelection)
       subst executed
       have unattained := (drawnQuiet.1.skills slot).unattained potential
       refine ⟨(drawnQuiet.1.withPhase (PhaseQuiet.afterOption slot (activation :=
-        OptionActivation.first _ value) unattained _)).withRng _, ⟨owedClosing, drawnQuiet.2, ?_⟩,
+        OptionActivation.first _ value) (fun held => by
+          rw [OptionActivation.first_previous]; exact unattained held) _)).withRng _,
+        ⟨owedClosing, drawnQuiet.2, ?_⟩,
         ⟨drawnQuiet.2, drawnSettled⟩⟩
       intro start same
       cases same
@@ -2763,7 +2797,8 @@ theorem Quiet.drawFirst (quiet : Quiet state) {models : OptionModelOps criterion
             subst executed
             have quietNext := (idle.skills slot).decide features unattained goal _ _ next decided
             refine ⟨(idle.withoutPlanning.withPhase (PhaseQuiet.afterOption slot (activation :=
-              activation.advance next) (fun held => (quietNext held).1) _)).withRng _,
+              activation.advance next) (fun held => by
+                rw [OptionActivation.advance_previous]; exact (quietNext held).1) _)).withRng _,
               ⟨phaseQuiet, quietNext⟩, ⟨metaSettled, fun drawn same => by cases same⟩⟩
           · rename_i reason decided
             have closingQuiet : ClosingsQuiet profile.ranksSubtasks

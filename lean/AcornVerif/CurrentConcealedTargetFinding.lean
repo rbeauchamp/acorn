@@ -1,5 +1,9 @@
-import AcornVerif.CurrentConcealedTargetMission
-import AcornVerif.CurrentExplorer
+module
+
+public import AcornVerif.CurrentConcealedTargetMission
+public import AcornVerif.CurrentExplorer
+
+@[expose] public section
 
 namespace AcornVerif.CurrentConcealedTargetFinding
 open Acorn Acorn.Features Acorn.Handcrafted

@@ -1,6 +1,10 @@
-import Acorn.Host.Viewer.Line
-import Acorn.Host.Viewer.Admission
-import Acorn.Json
+module
+
+public import Acorn.Host.Viewer.Line
+public import Acorn.Host.Viewer.Admission
+public import Acorn.Json
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 

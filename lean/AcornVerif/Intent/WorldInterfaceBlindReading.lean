@@ -1,5 +1,9 @@
-import AcornVerif.Intent.WorldInterface
-import AcornVerif.Intent.WorldInterfaceConsequences
+module
+
+public import AcornVerif.Intent.WorldInterface
+public import AcornVerif.Intent.WorldInterfaceConsequences
+
+@[expose] public section
 
 namespace AcornVerif.Intent.WorldInterface.OwnerIntent
 
@@ -60,7 +64,7 @@ structure PlainData where
   initial : Memory
   stopRequest : Input
 
-private def member
+def member
     (name : String)
     (A B : System → Type)
     (f : (s : System) → A s → B s) :
@@ -70,7 +74,7 @@ private def member
   Out := Sigma B
   get := fun s probe => ⟨s, f s (probe s)⟩
 
-private def systemShape : LeanIntent.Shape System :=
+def systemShape : LeanIntent.Shape System :=
   .bundle
     (fun s =>
       ({ State := s.State
@@ -120,7 +124,7 @@ private def systemShape : LeanIntent.Shape System :=
         (fun s x => s.kept x.1 x.2.1 x.2.2.1 x.2.2.2)
     ]
 
-private def requirements : List (LeanIntent.Clause System) :=
+def requirements : List (LeanIntent.Clause System) :=
   [
     ⟨"The run can begin taking steps", CanBegin⟩,
     ⟨"The world's available action set is fixed", FixedActionSet⟩,

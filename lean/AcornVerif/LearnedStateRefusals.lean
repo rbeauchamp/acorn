@@ -1,4 +1,8 @@
-import AcornVerif.LearnedStateSmall
+module
+
+public import AcornVerif.LearnedStateSmall
+
+@[expose] public section
 
 namespace AcornVerif.LearnedState
 

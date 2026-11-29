@@ -1,4 +1,8 @@
-import AcornVerif.Intent.OneStreamConsequences
+module
+
+public import AcornVerif.Intent.OneStreamConsequences
+
+@[expose] public section
 
 namespace AcornVerif.Intent.OneStream.Cases
 

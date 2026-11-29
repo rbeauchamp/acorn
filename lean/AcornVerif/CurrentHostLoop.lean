@@ -1,8 +1,12 @@
-import Acorn.Host.AgentAdmission
-import Acorn.Host.Runner
-import AcornVerif.CurrentAccounting
-import AcornVerif.CurrentGridWorld
-import AcornVerif.Visits
+module
+
+public import Acorn.Host.AgentAdmission
+public import Acorn.Host.Runner
+public import AcornVerif.CurrentAccounting
+public import AcornVerif.CurrentGridWorld
+public import AcornVerif.Visits
+
+@[expose] public section
 
 namespace AcornVerif.CurrentHostLoop
 open Acorn Acorn.Features Acorn.Handcrafted
@@ -112,8 +116,10 @@ theorem construction_simulates (construction : AgentConstruction) (state : const
         (congrArg Prod.snd whole).trans (congrArg Prod.snd ordered)
       exact (congrArg (fun next => learners next.control) learned).trans kept.2
   · intro host memory family reward same
+    rw [sameLearners, AgentConstruction.callbacks_recordEnvironment]
     exact same
   · intro host memory family visit steps achieved same
+    rw [sameLearners, AgentConstruction.callbacks_recordAttempt]
     exact same
 
 theorem sense_before {attempt : Host.Attempt config α goal cap}

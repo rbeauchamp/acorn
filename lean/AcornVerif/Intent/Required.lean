@@ -1,7 +1,11 @@
-import AcornVerif.Intent.BeforeFixes
-import AcornVerif.Intent.Decisions
-import AcornVerif.Intent.OneStreamBlindCompare
-import AcornVerif.Intent.WorldInterfaceBlindReading
+module
+
+public import AcornVerif.Intent.BeforeFixes
+public import AcornVerif.Intent.Decisions
+public import AcornVerif.Intent.OneStreamBlindCompare
+public import AcornVerif.Intent.WorldInterfaceBlindReading
+
+@[expose] public section
 
 namespace AcornVerif.Intent.Required
 

@@ -1,6 +1,10 @@
-import Acorn.Arithmetic
-import Acorn.Constants
-import Acorn.Portable
+module
+
+public import Acorn.Arithmetic
+public import Acorn.Constants
+public import Acorn.Portable
+
+@[expose] public section
 
 namespace Acorn
 
@@ -353,7 +357,9 @@ theorem TransientState.zero_def (dimension : Dimension) :
         p := Vector.replicate _ ⟨.zero⟩
         eligible := #[]
         vDelta := .zero
-        vOld := .zero } := rfl
+        vOld := .zero } := by
+  simp [TransientState.zero, TransientState.zeroCosted, Costed.bind_val, Costed.replicate_val,
+    Costed.op_val]
 
 structure NumericState (config : Config) (dimension : Dimension) where
   rails : StepSizeRails config

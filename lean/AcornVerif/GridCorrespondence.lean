@@ -1,4 +1,8 @@
-import Acorn.Host.AgentPrefix
+module
+
+public import Acorn.Host.AgentPrefix
+
+@[expose] public section
 
 namespace AcornVerif.GridCorrespondence
 open Acorn Acorn.Features Acorn.Handcrafted
@@ -155,13 +159,17 @@ theorem initial_eq (profile : FeatureProfile) (config : Features.Config) (criter
 theorem frame_units (state : Agent Grid.interface profile config criterion dimension planning)
     (obs : Host.Observation) (achieved : Bool) :
     (Direct.frame state obs).units =
-      (state.frame (Grid.frame profile.taskMode obs achieved)).units := rfl
+      (state.frame (Grid.frame profile.taskMode obs achieved)).units := by
+  rw [(Direct.frame state obs).freshUnits,
+    (state.frame (Grid.frame profile.taskMode obs achieved)).freshUnits]
+  rfl
 
 theorem frame_active (state : Agent Grid.interface profile config criterion dimension planning)
     (obs : Host.Observation) (achieved : Bool) :
     (Direct.frame state obs).active =
       (state.frame (Grid.frame profile.taskMode obs achieved)).active := by
-  rw [(state.frame (Grid.frame profile.taskMode obs achieved)).fresh, state.grid_words]
+  rw [(Direct.frame state obs).fresh,
+    (state.frame (Grid.frame profile.taskMode obs achieved)).fresh, state.grid_words]
   rfl
 
 theorem act_execution (state : Agent Grid.interface profile config criterion dimension planning)

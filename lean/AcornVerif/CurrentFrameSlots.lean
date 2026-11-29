@@ -1,4 +1,8 @@
-import AcornVerif.CurrentFrameSize
+module
+
+public import AcornVerif.CurrentFrameSize
+
+@[expose] public section
 
 namespace AcornVerif.CurrentFrameSlots
 open Acorn Acorn.Features Acorn.Handcrafted

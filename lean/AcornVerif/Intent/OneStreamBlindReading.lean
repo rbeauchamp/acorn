@@ -1,4 +1,8 @@
-import AcornVerif.Intent.OneStream
+module
+
+public import AcornVerif.Intent.OneStream
+
+@[expose] public section
 
 namespace AcornVerif.Intent.OneStream.OwnerRecord
 

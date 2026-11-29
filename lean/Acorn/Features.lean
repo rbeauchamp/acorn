@@ -1,4 +1,8 @@
-import Acorn.SwiftTd
+module
+
+public import Acorn.SwiftTd
+
+@[expose] public section
 
 namespace Acorn.Features
 
@@ -37,14 +41,19 @@ theorem insert_def {dimension : Dimension} (active : SwiftTd.ActiveSet dimension
         intro a ha b hb he
         have hb : b = index := by simpa using hb
         exact h ((he.trans hb) ▸ ha)⟩ := by
-  show (if present : decide (index ∈ active.indices) = true then active else _) = _
+  unfold insert insertCosted
+  rw [Costed.charge_val, Costed.bind_val, Costed.dite_val]
+  have hmem : (Costed.attach (Costed.mem index active.indices dimension.wordBound)).val.val =
+      decide (index ∈ active.indices) := by
+    rw [Costed.attach_val, Costed.mem_val]
+  simp only [hmem]
   split <;> split
-  · rfl
+  · simp only [Costed.pure_val]
   · rename_i present absent
     exact absurd (of_decide_eq_true present) absent
   · rename_i absent present
     exact absurd (decide_eq_true present) absent
-  · rfl
+  · simp only [Costed.bind_val, Costed.pure_val, Costed.attach_val, Costed.append_val]
 
 theorem mem_insert {dimension : Dimension} (active : SwiftTd.ActiveSet dimension)
     (index query : FeatIdx dimension) :
@@ -100,7 +109,9 @@ def UniqueBuilder.empty (dimension : Dimension) : UniqueBuilder dimension :=
 
 theorem UniqueBuilder.empty_def (dimension : Dimension) :
     UniqueBuilder.empty dimension =
-      ⟨[], Vector.replicate dimension.capacity false, by simp, by simp⟩ := rfl
+      ⟨[], Vector.replicate dimension.capacity false, by simp, by simp⟩ := by
+  simp only [UniqueBuilder.empty, UniqueBuilder.emptyCosted, Costed.bind_val, Costed.pure_val,
+    Costed.attach_val, Costed.replicate_val]
 
 def UniqueBuilder.add {dimension : Dimension} (builder : UniqueBuilder dimension)
     (index : FeatIdx dimension) : UniqueBuilder dimension :=
@@ -133,7 +144,9 @@ def UniqueBuilder.finish {dimension : Dimension} (builder : UniqueBuilder dimens
 theorem UniqueBuilder.finish_def {dimension : Dimension} (builder : UniqueBuilder dimension) :
     builder.finish = ⟨builder.reversed.reverse, by
       apply List.pairwise_reverse.mpr
-      exact builder.nodup.imp (fun h => Ne.symm h)⟩ := rfl
+      exact builder.nodup.imp (fun h => Ne.symm h)⟩ := by
+  simp only [UniqueBuilder.finish, UniqueBuilder.finishCosted, Costed.bind_val, Costed.pure_val,
+    Costed.attach_val, Costed.reverse_val]
 
 theorem UniqueBuilder.add_finish {dimension : Dimension} (builder : UniqueBuilder dimension)
     (index : FeatIdx dimension) : (builder.add index).finish = insert builder.finish index := by
@@ -162,12 +175,14 @@ def unique {dimension : Dimension} (indices : List (FeatIdx dimension)) :
   (uniqueCosted indices).val
 
 theorem unique_def {dimension : Dimension} (indices : List (FeatIdx dimension)) :
-    unique indices = (indices.foldl UniqueBuilder.add (UniqueBuilder.empty dimension)).finish :=
-  rfl
+    unique indices = (indices.foldl UniqueBuilder.add (UniqueBuilder.empty dimension)).finish := by
+  simp only [unique, uniqueCosted, Costed.bind_val, Costed.foldl_val, Costed.op_val,
+    UniqueBuilder.empty, UniqueBuilder.finish]
 
 theorem unique_order {dimension : Dimension} (indices : List (FeatIdx dimension)) :
     unique indices = indices.foldl insert (SwiftTd.ActiveSet.empty dimension) := by
-  exact UniqueBuilder.fold_finish indices (UniqueBuilder.empty dimension)
+  rw [unique_def, UniqueBuilder.fold_finish, UniqueBuilder.finish_def, UniqueBuilder.empty_def]
+  rfl
 
 theorem mem_unique {dimension : Dimension} (indices : List (FeatIdx dimension))
     (query : FeatIdx dimension) : query ∈ (unique indices).indices ↔ query ∈ indices := by
@@ -342,7 +357,9 @@ theorem projectionValue_def {shape : PatchShape} {config : Config} (bank : Bank 
     (patch : Patch shape) (unit : Fin config.units.count) :
     projectionValue bank patch unit =
       ((bank.projections.get unit).toList.zipIdx.map fun (sample, j) =>
-        sampleTerm config.seed unit.val j patch sample).sum := rfl
+        sampleTerm config.seed unit.val j patch sample).sum := by
+  simp only [projectionValue, projectionValueCosted, Costed.bind_val, Costed.toList_val,
+    Costed.zipIdx_val, Costed.map_val, Costed.op_val, Costed.sum_val]
 
 theorem projectionValue_bounds {shape : PatchShape} {config : Config} (bank : Bank shape config)
     (patch : Patch shape) (unit : Fin config.units.count) :
@@ -369,7 +386,9 @@ def Bank.activations {shape : PatchShape} {config : Config} (bank : Bank shape c
 
 theorem Bank.activations_def {shape : PatchShape} {config : Config} (bank : Bank shape config)
     (patch : Patch shape) :
-    bank.activations patch = Vector.ofFn fun unit => decide (0 < projectionValue bank patch unit) :=
+    bank.activations patch = Vector.ofFn fun unit => decide (0 < projectionValue bank patch unit) := by
+  simp only [Bank.activations, Bank.activationsCosted, Costed.ofFn_val, Costed.bind_val,
+    Costed.op_val, projectionValue]
   rfl
 
 def tiledFeaturesCosted (dimension : Dimension) (config : Config) (words : List SensorWord) :
@@ -387,7 +406,9 @@ theorem tiledFeatures_def (dimension : Dimension) (config : Config) (words : Lis
     tiledFeatures dimension config words =
       (List.range config.tilings.toNat).flatMap (fun tiling => words.map fun word =>
         FeatIdx.fromHash dimension (Rng.hash3 (config.seed ^^^ tiling.toUInt64)
-          word.channel word.value)) := rfl
+          word.channel word.value)) := by
+  simp only [tiledFeatures, tiledFeaturesCosted, Costed.bind_val, Costed.range_val,
+    Costed.flatMap_val, Costed.map_val, Costed.op_val]
 
 def imprintFeaturesCosted (dimension : Dimension) (config : Config)
     (active : Vector Bool config.units.count) : Costed (List (FeatIdx dimension)) := do
@@ -403,7 +424,9 @@ theorem imprintFeatures_def (dimension : Dimension) (config : Config)
     (active : Vector Bool config.units.count) :
     imprintFeatures dimension config active =
       (List.finRange config.units.count).filterMap (fun unit =>
-        if active[unit.val] then some (unitFeature dimension config unit) else none) := rfl
+        if active[unit.val] then some (unitFeature dimension config unit) else none) := by
+  simp only [imprintFeatures, imprintFeaturesCosted, Costed.bind_val, Costed.finRange_val,
+    Costed.filterMap_val, Costed.op_val]
 
 def rawEncodeWithCosted (dimension : Dimension) (config : Config) (words : List SensorWord)
     (active : Vector Bool config.units.count) : Costed (List (FeatIdx dimension)) := do
@@ -418,7 +441,9 @@ def rawEncodeWith (dimension : Dimension) (config : Config) (words : List Sensor
 theorem rawEncodeWith_def (dimension : Dimension) (config : Config) (words : List SensorWord)
     (active : Vector Bool config.units.count) :
     rawEncodeWith dimension config words active =
-      tiledFeatures dimension config words ++ imprintFeatures dimension config active := rfl
+      tiledFeatures dimension config words ++ imprintFeatures dimension config active := by
+  simp only [rawEncodeWith, rawEncodeWithCosted, Costed.bind_val, Costed.append_val,
+    tiledFeatures, imprintFeatures]
 
 def rawEncode (dimension : Dimension) {shape : PatchShape} {config : Config}
     (bank : Bank shape config) (words : List SensorWord) (patch : Patch shape) :
@@ -463,7 +488,8 @@ def encodeWith (dimension : Dimension) (config : Config) (words : List SensorWor
 theorem encodeWith_def (dimension : Dimension) (config : Config) (words : List SensorWord)
     (active : Vector Bool config.units.count) :
     encodeWith dimension config words active =
-      unique (rawEncodeWith dimension config words active) := rfl
+      unique (rawEncodeWith dimension config words active) := by
+  simp only [encodeWith, encodeWithCosted, Costed.bind_val, unique, rawEncodeWith]
 
 def encode (dimension : Dimension) {shape : PatchShape} {config : Config}
     (bank : Bank shape config) (words : List SensorWord) (patch : Patch shape) :
@@ -473,7 +499,9 @@ theorem encode_membership (dimension : Dimension) {shape : PatchShape} {config :
     (bank : Bank shape config) (words : List SensorWord) (patch : Patch shape)
     (index : FeatIdx dimension) :
     index ∈ (encode dimension bank words patch).indices ↔
-      index ∈ rawEncode dimension bank words patch := mem_unique _ _
+      index ∈ rawEncode dimension bank words patch := by
+  rw [encode, encodeWith_def]
+  exact mem_unique _ _
 
 theorem encodeWith_length (dimension : Dimension) (config : Config) (words : List SensorWord)
     (active : Vector Bool config.units.count) :

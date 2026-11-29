@@ -1,5 +1,10 @@
-import AcornVerif.CurrentIntervals
-import Acorn.Lifetime
+module
+
+public import AcornVerif.CurrentIntervals
+public import Acorn.Lifetime
+import Mathlib.Algebra.Order.Ring.Abs
+
+@[expose] public section
 
 open Acorn
 open Float.Model (Format totalExponent UnpackedFloat)

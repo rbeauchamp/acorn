@@ -1,5 +1,9 @@
-import Acorn.Host.Certificate
-import Acorn.Host.WorldGeneration
+module
+
+public import Acorn.Host.Certificate
+public import Acorn.Host.WorldGeneration
+
+@[expose] public section
 
 namespace Acorn.Host.CertificateSearch
 

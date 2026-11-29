@@ -1,9 +1,13 @@
-import AcornVerif.Intent.DayCycleConsequences
-import AcornVerif.Intent.Delegation
-import AcornVerif.Intent.HashConsequences
-import AcornVerif.Intent.WorldInterfaceConsequences
-import AcornVerif.Intent.OneStreamConsequences
-import Acorn.Host.Task
+module
+
+public import AcornVerif.Intent.DayCycleConsequences
+public import AcornVerif.Intent.Delegation
+public import AcornVerif.Intent.HashConsequences
+public import AcornVerif.Intent.WorldInterfaceConsequences
+public import AcornVerif.Intent.OneStreamConsequences
+public import Acorn.Host.Task
+
+@[expose] public section
 
 namespace AcornVerif.Intent.DayCycle
 

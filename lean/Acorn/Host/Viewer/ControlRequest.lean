@@ -1,4 +1,8 @@
-import Acorn.Host.Viewer.Wire
+module
+
+public import Acorn.Host.Viewer.Wire
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 
@@ -80,7 +84,7 @@ private def percentDecodeLoop (cs : List Char) (acc : ByteArray) : Option ByteAr
     percentDecodeLoop rest (acc ++ bytes)
 termination_by cs.length
 
-def percentDecode (s : String) : Option String := do
+@[no_expose] def percentDecode (s : String) : Option String := do
   let bytes ← percentDecodeLoop s.toList ByteArray.empty
   String.fromUTF8? bytes
 

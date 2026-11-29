@@ -1,5 +1,9 @@
-import Acorn.Host.Endurance
-import AcornVerif.CurrentState
+module
+
+public import Acorn.Host.Endurance
+public import AcornVerif.CurrentState
+
+@[expose] public section
 
 namespace AcornVerif.Endurance
 open Acorn Acorn.Host.Endurance AcornVerif.CurrentArithmetic
@@ -46,10 +50,12 @@ theorem horizon_tail (discount : Discount) :
     have grouped := block_power (4152361 / 4194304) (367 / 1000) 100 20 (by norm_num) bound
     exact lt_of_le_of_lt grouped (by norm_num)
 
-theorem ingest_count (r : Reduction) (f : Frame) : (r.ingest f).frames = r.frames + 1 := rfl
+theorem ingest_count (r : Reduction) (f : Frame) : (r.ingest f).frames = r.frames + 1 :=
+  r.ingest_frames f
 
 theorem close_preserves (r : Reduction) :
-    r.closeWindow.frames = r.frames ∧ r.closeWindow.history = r.history := ⟨rfl, rfl⟩
+    r.closeWindow.frames = r.frames ∧ r.closeWindow.history = r.history :=
+  ⟨r.closeWindow_frames, r.closeWindow_history⟩
 
 theorem history_bounded (h : History) (f : Channels) :
     (h.push f).slots.size = historyCapacity ∧ (h.push f).count.val ≤ historyCapacity :=

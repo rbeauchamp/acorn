@@ -1,4 +1,8 @@
-import Acorn.Encoding
+module
+
+public import Acorn.Encoding
+
+@[expose] public section
 
 namespace Acorn
 
@@ -177,11 +181,19 @@ structure Costed (α : Type) where
   work : Costs → Nat → Prop
   single : ∀ κ, ∃ n, work κ n ∧ ∀ m, work κ m → m = n
 
+end Acorn
+
+end
+
+public section
+
+namespace Acorn
+
 namespace Costed
 
 variable {α β : Type}
 
-def Within (x : Costed α) (κ : Costs) (bound : Nat) : Prop :=
+@[expose] def Within (x : Costed α) (κ : Costs) (bound : Nat) : Prop :=
   ∀ n, x.work κ n → n ≤ bound
 
 theorem within_iff (x : Costed α) (κ : Costs) (bound : Nat) :
@@ -240,41 +252,43 @@ instance : Pure Costed := ⟨Costed.pure⟩
 
 instance : Bind Costed := ⟨Costed.bind⟩
 
-theorem pure_val (value : α) : (pure value).val = value := rfl
+theorem pure_val (value : α) : (pure value).val = value := by rfl
 
-theorem op_val (site : Site) (value : α) : (op site value).val = value := rfl
+theorem op_val (site : Site) (value : α) : (op site value).val = value := by rfl
 
-theorem charge_val (site : Site) (rest : Costed α) : (charge site rest).val = rest.val := rfl
+theorem charge_val (site : Site) (rest : Costed α) : (charge site rest).val = rest.val := by rfl
 
 theorem bind_val (first : Costed α) (next : α → Costed β) :
-    (first >>= next).val = (next first.val).val := rfl
+    (first >>= next).val = (next first.val).val := by rfl
 
-theorem pure_eq (value : α) : (Pure.pure value : Costed α) = Costed.pure value := rfl
+theorem pure_eq (value : α) : (Pure.pure value : Costed α) = Costed.pure value := by rfl
 
 theorem bind_eq (first : Costed α) (next : α → Costed β) :
-    first >>= next = Costed.bind first next := rfl
+    first >>= next = Costed.bind first next := by rfl
 
-theorem pure_within (value : α) (κ : Costs) : (pure value).Within κ 0 :=
-  fun _ same => Nat.le_of_eq same
+theorem pure_within (value : α) (κ : Costs) : (pure value).Within κ 0 := by
+  intro _ same
+  exact Nat.le_of_eq same
 
-theorem op_within (site : Site) (value : α) (κ : Costs) : (op site value).Within κ (κ site) :=
-  fun _ same => Nat.le_of_eq same
+theorem op_within (site : Site) (value : α) (κ : Costs) : (op site value).Within κ (κ site) := by
+  intro _ same
+  exact Nat.le_of_eq same
 
 theorem charge_within {site : Site} {rest : Costed α} {κ : Costs} {bound : Nat}
-    (fits : rest.Within κ bound) : (charge site rest).Within κ (κ site + bound) :=
-  fun _ ⟨later, work, same⟩ => by
-    rw [same]
-    exact Nat.add_le_add_left (fits later work) _
+    (fits : rest.Within κ bound) : (charge site rest).Within κ (κ site + bound) := by
+  rintro _ ⟨later, work, same⟩
+  rw [same]
+  exact Nat.add_le_add_left (fits later work) _
 
 theorem bind_within {first : Costed α} {next : α → Costed β} {κ : Costs} {a b : Nat}
     (firstFits : first.Within κ a) (nextFits : (next first.val).Within κ b) :
-    (first >>= next).Within κ (a + b) :=
-  fun _ ⟨here, later, firstWork, nextWork, same⟩ => by
-    rw [same]
-    exact Nat.add_le_add (firstFits here firstWork) (nextFits later nextWork)
+    (first >>= next).Within κ (a + b) := by
+  rintro _ ⟨here, later, firstWork, nextWork, same⟩
+  rw [same]
+  exact Nat.add_le_add (firstFits here firstWork) (nextFits later nextWork)
 
 theorem ite_val (condition : Prop) [Decidable condition] (yes no : Unit → Costed α) :
-    (ite condition yes no).val = if condition then (yes ()).val else (no ()).val := rfl
+    (ite condition yes no).val = if condition then (yes ()).val else (no ()).val := by rfl
 
 theorem ite_within {condition : Prop} [Decidable condition] {yes no : Unit → Costed α}
     {κ : Costs} {bound : Nat} (yesFits : condition → (yes ()).Within κ bound)
@@ -300,7 +314,7 @@ theorem ite_within {condition : Prop} [Decidable condition] {yes no : Unit → C
 
 theorem dite_val (condition : Prop) [Decidable condition] (yes : condition → Costed α)
     (no : ¬condition → Costed α) :
-    (dite condition yes no).val = if holds : condition then (yes holds).val else (no holds).val :=
+    (dite condition yes no).val = if holds : condition then (yes holds).val else (no holds).val := by
   rfl
 
 theorem dite_within {condition : Prop} [Decidable condition] {yes : condition → Costed α}
@@ -321,7 +335,7 @@ theorem bind_within_all {first : Costed α} {next : α → Costed β} {κ : Cost
     (first >>= next).Within κ (a + b) :=
   bind_within firstFits (nextFits first.val)
 
-def foldlSteps (step : β → α → Costed β) : β → List α → Costs → Nat → Prop
+@[expose] def foldlSteps (step : β → α → Costed β) : β → List α → Costs → Nat → Prop
   | _, [], _, n => n = 0
   | acc, item :: rest, κ, n => ∃ here later, (step acc item).work κ here ∧
       foldlSteps step (step acc item).val rest κ later ∧ n = here + later
@@ -365,14 +379,14 @@ theorem foldlSteps_within (step : β → α → Costed β) (κ : Costs) (bound :
         rw [same, unique other work]⟩⟩
 
 theorem foldl_val (step : β → α → Costed β) (init : β) (items : List α) :
-    (foldl step init items).val = items.foldl (fun acc item => (step acc item).val) init := rfl
+    (foldl step init items).val = items.foldl (fun acc item => (step acc item).val) init := by rfl
 
 theorem foldl_within {step : β → α → Costed β} {init : β} {items : List α} {κ : Costs}
     {bound : Nat} (each : ∀ acc, ∀ item ∈ items, (step acc item).Within κ bound) :
-    (foldl step init items).Within κ (Library.foldl.work (κ .visit) items.length bound) :=
-  fun _ ⟨steps, work, same⟩ => by
-    rw [same]
-    exact Nat.add_le_add_right (foldlSteps_within step κ bound items each init steps work) _
+    (foldl step init items).Within κ (Library.foldl.work (κ .visit) items.length bound) := by
+  rintro _ ⟨steps, work, same⟩
+  rw [same]
+  exact Nat.add_le_add_right (foldlSteps_within step κ bound items each init steps work) _
 
 @[inline] def foldlArray (step : β → α → Costed β) (init : β) (items : Array α) : Costed β :=
   ⟨items.foldl (fun acc item => (step acc item).val) init,
@@ -384,19 +398,19 @@ theorem foldl_within {step : β → α → Costed β} {init : β} {items : List 
         rw [same, unique other work]⟩⟩
 
 theorem foldlArray_val (step : β → α → Costed β) (init : β) (items : Array α) :
-    (foldlArray step init items).val = items.foldl (fun acc item => (step acc item).val) init :=
+    (foldlArray step init items).val = items.foldl (fun acc item => (step acc item).val) init := by
   rfl
 
 theorem foldlArray_within {step : β → α → Costed β} {init : β} {items : Array α} {κ : Costs}
     {bound : Nat} (each : ∀ acc, ∀ item ∈ items.toList, (step acc item).Within κ bound) :
-    (foldlArray step init items).Within κ (Library.foldlArray.work (κ .visit) items.size bound) :=
-  fun _ ⟨steps, work, same⟩ => by
-    rw [same]
-    have counted := foldlSteps_within step κ bound items.toList each init steps work
-    rw [Array.length_toList] at counted
-    exact Nat.add_le_add_right counted _
+    (foldlArray step init items).Within κ (Library.foldlArray.work (κ .visit) items.size bound) := by
+  rintro _ ⟨steps, work, same⟩
+  rw [same]
+  have counted := foldlSteps_within step κ bound items.toList each init steps work
+  rw [Array.length_toList] at counted
+  exact Nat.add_le_add_right counted _
 
-def mapSteps (operation : α → Costed β) : List α → Costs → Nat → Prop
+@[expose] def mapSteps (operation : α → Costed β) : List α → Costs → Nat → Prop
   | [], _, n => n = 0
   | item :: rest, κ, n => ∃ here later, (operation item).work κ here ∧
       mapSteps operation rest κ later ∧ n = here + later
@@ -440,25 +454,26 @@ theorem mapSteps_within {operation : α → Costed β} {κ : Costs} {bound : Nat
         rw [same, unique other work]⟩⟩
 
 theorem map_val (operation : α → Costed β) (items : List α) :
-    (map operation items).val = items.map fun item => (operation item).val := rfl
+    (map operation items).val = items.map fun item => (operation item).val := by rfl
 
 theorem map_within {operation : α → Costed β} {items : List α} {κ : Costs} {bound : Nat}
     (each : ∀ item ∈ items, (operation item).Within κ bound) :
-    (map operation items).Within κ (Library.map.work (κ .visit) items.length bound) :=
-  fun _ ⟨steps, work, same⟩ => by
-    rw [same]
-    exact Nat.add_le_add_right (mapSteps_within items each steps work) _
+    (map operation items).Within κ (Library.map.work (κ .visit) items.length bound) := by
+  rintro _ ⟨steps, work, same⟩
+  rw [same]
+  exact Nat.add_le_add_right (mapSteps_within items each steps work) _
 
 @[inline] def replicate (count : Nat) (value : α) : Costed (Vector α count) :=
   ⟨Vector.replicate count value, fun κ n => n = Library.replicate.control (κ .visit) count,
     fun _ => ⟨_, rfl, fun _ same => same⟩⟩
 
 theorem replicate_val (count : Nat) (value : α) :
-    (replicate count value).val = Vector.replicate count value := rfl
+    (replicate count value).val = Vector.replicate count value := by rfl
 
 theorem replicate_within (count : Nat) (value : α) (κ : Costs) :
-    (replicate count value).Within κ (Library.replicate.control (κ .visit) count) :=
-  fun _ same => Nat.le_of_eq same
+    (replicate count value).Within κ (Library.replicate.control (κ .visit) count) := by
+  intro _ same
+  exact Nat.le_of_eq same
 
 @[inline] def findIdx? (items : Array α) (test : α → Costed Bool) :
     Costed {found : Option Nat // items.findIdx? (fun item => (test item).val) = found} :=
@@ -471,16 +486,16 @@ theorem replicate_within (count : Nat) (value : α) (κ : Costs) :
         rw [same, unique other work]⟩⟩
 
 theorem findIdx?_val (items : Array α) (test : α → Costed Bool) :
-    (findIdx? items test).val.val = items.findIdx? fun item => (test item).val := rfl
+    (findIdx? items test).val.val = items.findIdx? fun item => (test item).val := by rfl
 
 theorem findIdx?_within {items : Array α} {test : α → Costed Bool} {κ : Costs} {bound : Nat}
     (each : ∀ item ∈ items.toList, (test item).Within κ bound) :
-    (findIdx? items test).Within κ (Library.findIdx.work (κ .visit) items.size bound) :=
-  fun _ ⟨steps, work, same⟩ => by
-    rw [same]
-    have counted := mapSteps_within items.toList each steps work
-    rw [Array.length_toList] at counted
-    exact Nat.add_le_add_right counted _
+    (findIdx? items test).Within κ (Library.findIdx.work (κ .visit) items.size bound) := by
+  rintro _ ⟨steps, work, same⟩
+  rw [same]
+  have counted := mapSteps_within items.toList each steps work
+  rw [Array.length_toList] at counted
+  exact Nat.add_le_add_right counted _
 
 @[inline] def filter (test : α → Costed Bool) (items : List α) : Costed (List α) :=
   ⟨items.filter fun item => (test item).val,
@@ -492,14 +507,14 @@ theorem findIdx?_within {items : Array α} {test : α → Costed Bool} {κ : Cos
         rw [same, unique other work]⟩⟩
 
 theorem filter_val (test : α → Costed Bool) (items : List α) :
-    (filter test items).val = items.filter fun item => (test item).val := rfl
+    (filter test items).val = items.filter fun item => (test item).val := by rfl
 
 theorem filter_within {test : α → Costed Bool} {items : List α} {κ : Costs} {bound : Nat}
     (each : ∀ item ∈ items, (test item).Within κ bound) :
-    (filter test items).Within κ (Library.filter.work (κ .visit) items.length bound) :=
-  fun _ ⟨steps, work, same⟩ => by
-    rw [same]
-    exact Nat.add_le_add_right (mapSteps_within items each steps work) _
+    (filter test items).Within κ (Library.filter.work (κ .visit) items.length bound) := by
+  rintro _ ⟨steps, work, same⟩
+  rw [same]
+  exact Nat.add_le_add_right (mapSteps_within items each steps work) _
 
 @[inline] def filterMap (operation : α → Costed (Option β)) (items : List α) :
     Costed (List β) :=
@@ -512,16 +527,16 @@ theorem filter_within {test : α → Costed Bool} {items : List α} {κ : Costs}
         rw [same, unique other work]⟩⟩
 
 theorem filterMap_val (operation : α → Costed (Option β)) (items : List α) :
-    (filterMap operation items).val = items.filterMap fun item => (operation item).val := rfl
+    (filterMap operation items).val = items.filterMap fun item => (operation item).val := by rfl
 
 theorem filterMap_within {operation : α → Costed (Option β)} {items : List α} {κ : Costs}
     {bound : Nat} (each : ∀ item ∈ items, (operation item).Within κ bound) :
-    (filterMap operation items).Within κ (Library.filterMap.work (κ .visit) items.length bound) :=
-  fun _ ⟨steps, work, same⟩ => by
-    rw [same]
-    exact Nat.add_le_add_right (mapSteps_within items each steps work) _
+    (filterMap operation items).Within κ (Library.filterMap.work (κ .visit) items.length bound) := by
+  rintro _ ⟨steps, work, same⟩
+  rw [same]
+  exact Nat.add_le_add_right (mapSteps_within items each steps work) _
 
-def flatMapSteps (operation : α → Costed (List β)) : List α → Costs → Nat → Prop
+@[expose] def flatMapSteps (operation : α → Costed (List β)) : List α → Costs → Nat → Prop
   | [], _, n => n = 0
   | item :: rest, κ, n => ∃ here later, (operation item).work κ here ∧
       flatMapSteps operation rest κ later ∧
@@ -571,16 +586,16 @@ theorem flatMapSteps_within {operation : α → Costed (List β)} {κ : Costs} {
         rw [same, unique other work]⟩⟩
 
 theorem flatMap_val (operation : α → Costed (List β)) (items : List α) :
-    (flatMap operation items).val = items.flatMap fun item => (operation item).val := rfl
+    (flatMap operation items).val = items.flatMap fun item => (operation item).val := by rfl
 
 theorem flatMap_within {operation : α → Costed (List β)} {items : List α} {κ : Costs}
     {bound size : Nat} (each : ∀ item ∈ items, (operation item).Within κ bound)
     (sizes : ∀ item ∈ items, (operation item).val.length ≤ size) :
     (flatMap operation items).Within κ (Library.flatMap.work (κ .visit) items.length
-      (bound + Library.flatMapResult.control (κ .visit) size)) :=
-  fun _ ⟨steps, work, same⟩ => by
-    rw [same]
-    exact Nat.add_le_add_right (flatMapSteps_within items each sizes steps work) _
+      (bound + Library.flatMapResult.control (κ .visit) size)) := by
+  rintro _ ⟨steps, work, same⟩
+  rw [same]
+  exact Nat.add_le_add_right (flatMapSteps_within items each sizes steps work) _
 
 @[inline] def mapVector {count : Nat} (operation : α → Costed β) (items : Vector α count) :
     Costed (Vector β count) :=
@@ -593,16 +608,16 @@ theorem flatMap_within {operation : α → Costed (List β)} {items : List α} {
         rw [same, unique other work]⟩⟩
 
 theorem mapVector_val {count : Nat} (operation : α → Costed β) (items : Vector α count) :
-    (mapVector operation items).val = items.map fun item => (operation item).val := rfl
+    (mapVector operation items).val = items.map fun item => (operation item).val := by rfl
 
 theorem mapVector_within {count : Nat} {operation : α → Costed β} {items : Vector α count}
     {κ : Costs} {bound : Nat} (each : ∀ item ∈ items.toList, (operation item).Within κ bound) :
-    (mapVector operation items).Within κ (Library.vectorMap.work (κ .visit) count bound) :=
-  fun _ ⟨steps, work, same⟩ => by
-    rw [same]
-    have counted := mapSteps_within items.toList each steps work
-    rw [Vector.length_toList] at counted
-    exact Nat.add_le_add_right counted _
+    (mapVector operation items).Within κ (Library.vectorMap.work (κ .visit) count bound) := by
+  rintro _ ⟨steps, work, same⟩
+  rw [same]
+  have counted := mapSteps_within items.toList each steps work
+  rw [Vector.length_toList] at counted
+  exact Nat.add_le_add_right counted _
 
 @[inline] def mapFinIdx {count : Nat} (items : Vector α count)
     (operation : (index : Nat) → α → index < count → Costed β) : Costed (Vector β count) :=
@@ -619,17 +634,17 @@ theorem mapVector_within {count : Nat} {operation : α → Costed β} {items : V
 theorem mapFinIdx_val {count : Nat} (items : Vector α count)
     (operation : (index : Nat) → α → index < count → Costed β) :
     (mapFinIdx items operation).val =
-      items.mapFinIdx fun index item bound => (operation index item bound).val := rfl
+      items.mapFinIdx fun index item bound => (operation index item bound).val := by rfl
 
 theorem mapFinIdx_within {count : Nat} {items : Vector α count}
     {operation : (index : Nat) → α → index < count → Costed β} {κ : Costs} {bound : Nat}
     (each : ∀ index : Fin count, (operation index.val (items.get index) index.isLt).Within κ bound) :
-    (mapFinIdx items operation).Within κ (Library.mapFinIdx.work (κ .visit) count bound) :=
-  fun _ ⟨steps, work, same⟩ => by
-    rw [same]
-    have counted := mapSteps_within (List.finRange count) (fun index _ => each index) steps work
-    rw [List.length_finRange] at counted
-    exact Nat.add_le_add_right counted _
+    (mapFinIdx items operation).Within κ (Library.mapFinIdx.work (κ .visit) count bound) := by
+  rintro _ ⟨steps, work, same⟩
+  rw [same]
+  have counted := mapSteps_within (List.finRange count) (fun index _ => each index) steps work
+  rw [List.length_finRange] at counted
+  exact Nat.add_le_add_right counted _
 
 @[inline] def ofFn {count : Nat} (operation : Fin count → Costed β) : Costed (Vector β count) :=
   ⟨Vector.ofFn fun index => (operation index).val,
@@ -641,78 +656,82 @@ theorem mapFinIdx_within {count : Nat} {items : Vector α count}
         rw [same, unique other work]⟩⟩
 
 theorem ofFn_val {count : Nat} (operation : Fin count → Costed β) :
-    (ofFn operation).val = Vector.ofFn fun index => (operation index).val := rfl
+    (ofFn operation).val = Vector.ofFn fun index => (operation index).val := by rfl
 
 theorem ofFn_within {count : Nat} {operation : Fin count → Costed β} {κ : Costs} {bound : Nat}
     (each : ∀ index, (operation index).Within κ bound) :
-    (ofFn operation).Within κ (Library.ofFn.work (κ .visit) count bound) :=
-  fun _ ⟨steps, work, same⟩ => by
-    rw [same]
-    have counted := mapSteps_within (List.finRange count) (fun index _ => each index) steps work
-    rw [List.length_finRange] at counted
-    exact Nat.add_le_add_right counted _
+    (ofFn operation).Within κ (Library.ofFn.work (κ .visit) count bound) := by
+  rintro _ ⟨steps, work, same⟩
+  rw [same]
+  have counted := mapSteps_within (List.finRange count) (fun index _ => each index) steps work
+  rw [List.length_finRange] at counted
+  exact Nat.add_le_add_right counted _
 
 @[inline] def attach (x : Costed α) : Costed {value : α // value = x.val} :=
   ⟨⟨x.val, rfl⟩, x.work, x.single⟩
 
-theorem attach_val (x : Costed α) : (attach x).val.val = x.val := rfl
+theorem attach_val (x : Costed α) : (attach x).val.val = x.val := by rfl
 
 theorem attach_within {x : Costed α} {κ : Costs} {bound : Nat} (fits : x.Within κ bound) :
-    (attach x).Within κ bound := fits
+    (attach x).Within κ bound := by exact fits
 
 @[inline] def toList {count : Nat} (items : Vector α count) : Costed (List α) :=
   ⟨items.toList, fun κ n => n = Library.toList.control (κ .visit) count,
     fun _ => ⟨_, rfl, fun _ same => same⟩⟩
 
-theorem toList_val {count : Nat} (items : Vector α count) : (toList items).val = items.toList :=
+theorem toList_val {count : Nat} (items : Vector α count) : (toList items).val = items.toList := by
   rfl
 
 theorem toList_within {count : Nat} (items : Vector α count) (κ : Costs) :
-    (toList items).Within κ (Library.toList.control (κ .visit) count) :=
-  fun _ same => Nat.le_of_eq same
+    (toList items).Within κ (Library.toList.control (κ .visit) count) := by
+  intro _ same
+  exact Nat.le_of_eq same
 
 @[inline] def arrayToList (items : Array α) : Costed (List α) :=
   ⟨items.toList, fun κ n => n = Library.toList.control (κ .visit) items.size,
     fun _ => ⟨_, rfl, fun _ same => same⟩⟩
 
-theorem arrayToList_val (items : Array α) : (arrayToList items).val = items.toList := rfl
+theorem arrayToList_val (items : Array α) : (arrayToList items).val = items.toList := by rfl
 
 theorem arrayToList_within (items : Array α) (κ : Costs) :
-    (arrayToList items).Within κ (Library.toList.control (κ .visit) items.size) :=
-  fun _ same => Nat.le_of_eq same
+    (arrayToList items).Within κ (Library.toList.control (κ .visit) items.size) := by
+  intro _ same
+  exact Nat.le_of_eq same
 
 @[inline] def drop (count : Nat) (items : List α) : Costed (List α) :=
   ⟨items.drop count, fun κ n => n = Library.drop.control (κ .visit) (min count items.length),
     fun _ => ⟨_, rfl, fun _ same => same⟩⟩
 
-theorem drop_val (count : Nat) (items : List α) : (drop count items).val = items.drop count :=
+theorem drop_val (count : Nat) (items : List α) : (drop count items).val = items.drop count := by
   rfl
 
 theorem drop_within (count : Nat) (items : List α) (κ : Costs) :
-    (drop count items).Within κ (Library.drop.control (κ .visit) count) :=
-  fun _ same => by
-    rw [same]
-    exact Library.control_mono _ (Nat.min_le_left _ _)
+    (drop count items).Within κ (Library.drop.control (κ .visit) count) := by
+  intro _ same
+  rw [same]
+  exact Library.control_mono _ (Nat.min_le_left _ _)
 
 @[inline] def finRange (count : Nat) : Costed (List (Fin count)) :=
   ⟨List.finRange count, fun κ n => n = Library.finRange.control (κ .visit) count,
     fun _ => ⟨_, rfl, fun _ same => same⟩⟩
 
-theorem finRange_val (count : Nat) : (finRange count).val = List.finRange count := rfl
+theorem finRange_val (count : Nat) : (finRange count).val = List.finRange count := by rfl
 
 theorem finRange_within (count : Nat) (κ : Costs) :
-    (finRange count).Within κ (Library.finRange.control (κ .visit) count) :=
-  fun _ same => Nat.le_of_eq same
+    (finRange count).Within κ (Library.finRange.control (κ .visit) count) := by
+  intro _ same
+  exact Nat.le_of_eq same
 
 @[inline] def length (items : List α) : Costed Nat :=
   ⟨items.length, fun κ n => n = Library.length.control (κ .visit) items.length,
     fun _ => ⟨_, rfl, fun _ same => same⟩⟩
 
-theorem length_val (items : List α) : (length items).val = items.length := rfl
+theorem length_val (items : List α) : (length items).val = items.length := by rfl
 
 theorem length_within (items : List α) (κ : Costs) :
-    (length items).Within κ (Library.length.control (κ .visit) items.length) :=
-  fun _ same => Nat.le_of_eq same
+    (length items).Within κ (Library.length.control (κ .visit) items.length) := by
+  intro _ same
+  exact Nat.le_of_eq same
 
 @[inline] def mem {bound : Nat} (item : Fin bound) (items : List (Fin bound))
     (_fits : bound < 2 ^ 32) : Costed Bool :=
@@ -720,55 +739,60 @@ theorem length_within (items : List α) (κ : Costs) :
     items.length, fun _ => ⟨_, rfl, fun _ same => same⟩⟩
 
 theorem mem_val {bound : Nat} (item : Fin bound) (items : List (Fin bound))
-    (fits : bound < 2 ^ 32) : (mem item items fits).val = decide (item ∈ items) := rfl
+    (fits : bound < 2 ^ 32) : (mem item items fits).val = decide (item ∈ items) := by rfl
 
 theorem mem_within {bound : Nat} (item : Fin bound) (items : List (Fin bound))
     (fits : bound < 2 ^ 32) (κ : Costs) :
     (mem item items fits).Within κ
-      (Library.contains.control (κ .visit + κ .compare) items.length) :=
-  fun _ same => Nat.le_of_eq same
+      (Library.contains.control (κ .visit + κ .compare) items.length) := by
+  intro _ same
+  exact Nat.le_of_eq same
 
 @[inline] def vectorEq {count : Nat} (first second : Vector Binary32 count) : Costed Bool :=
   ⟨decide (first = second), fun κ n => n = Library.vectorEq.control (κ .visit + κ .compare) count,
     fun _ => ⟨_, rfl, fun _ same => same⟩⟩
 
 theorem vectorEq_val {count : Nat} (first second : Vector Binary32 count) :
-    (vectorEq first second).val = decide (first = second) := rfl
+    (vectorEq first second).val = decide (first = second) := by rfl
 
 theorem vectorEq_within {count : Nat} (first second : Vector Binary32 count) (κ : Costs) :
-    (vectorEq first second).Within κ (Library.vectorEq.control (κ .visit + κ .compare) count) :=
-  fun _ same => Nat.le_of_eq same
+    (vectorEq first second).Within κ (Library.vectorEq.control (κ .visit + κ .compare) count) := by
+  intro _ same
+  exact Nat.le_of_eq same
 
 @[inline] def range (count : Nat) : Costed (List Nat) :=
   ⟨List.range count, fun κ n => n = Library.range.control (κ .visit) count,
     fun _ => ⟨_, rfl, fun _ same => same⟩⟩
 
-theorem range_val (count : Nat) : (range count).val = List.range count := rfl
+theorem range_val (count : Nat) : (range count).val = List.range count := by rfl
 
 theorem range_within (count : Nat) (κ : Costs) :
-    (range count).Within κ (Library.range.control (κ .visit) count) :=
-  fun _ same => Nat.le_of_eq same
+    (range count).Within κ (Library.range.control (κ .visit) count) := by
+  intro _ same
+  exact Nat.le_of_eq same
 
 @[inline] def zipIdx (items : List α) (start : Nat := 0) : Costed (List (α × Nat)) :=
   ⟨items.zipIdx start, fun κ n => n = Library.zipIdx.control (κ .visit) items.length,
     fun _ => ⟨_, rfl, fun _ same => same⟩⟩
 
 theorem zipIdx_val (items : List α) (start : Nat) :
-    (zipIdx items start).val = items.zipIdx start := rfl
+    (zipIdx items start).val = items.zipIdx start := by rfl
 
 theorem zipIdx_within (items : List α) (start : Nat) (κ : Costs) :
-    (zipIdx items start).Within κ (Library.zipIdx.control (κ .visit) items.length) :=
-  fun _ same => Nat.le_of_eq same
+    (zipIdx items start).Within κ (Library.zipIdx.control (κ .visit) items.length) := by
+  intro _ same
+  exact Nat.le_of_eq same
 
 @[inline] def append (first second : List α) : Costed (List α) :=
   ⟨first ++ second, fun κ n => n = Library.append.control (κ .visit) first.length,
     fun _ => ⟨_, rfl, fun _ same => same⟩⟩
 
-theorem append_val (first second : List α) : (append first second).val = first ++ second := rfl
+theorem append_val (first second : List α) : (append first second).val = first ++ second := by rfl
 
 theorem append_within (first second : List α) (κ : Costs) :
-    (append first second).Within κ (Library.append.control (κ .visit) first.length) :=
-  fun _ same => Nat.le_of_eq same
+    (append first second).Within κ (Library.append.control (κ .visit) first.length) := by
+  intro _ same
+  exact Nat.le_of_eq same
 
 @[inline] def prepend {count : Nat} (head : α) (tail : Vector α count) :
     Costed (Vector α (count + 1)) :=
@@ -777,31 +801,34 @@ theorem append_within (first second : List α) (κ : Costs) :
     fun _ => ⟨_, rfl, fun _ same => same⟩⟩
 
 theorem prepend_val {count : Nat} (head : α) (tail : Vector α count) :
-    (prepend head tail).val = (#v[head] ++ tail).cast (Nat.add_comm 1 count) := rfl
+    (prepend head tail).val = (#v[head] ++ tail).cast (Nat.add_comm 1 count) := by rfl
 
 theorem prepend_within {count : Nat} (head : α) (tail : Vector α count) (κ : Costs) :
-    (prepend head tail).Within κ (κ .read + Library.vectorAppend.control (κ .visit) count) :=
-  fun _ same => Nat.le_of_eq same
+    (prepend head tail).Within κ (κ .read + Library.vectorAppend.control (κ .visit) count) := by
+  intro _ same
+  exact Nat.le_of_eq same
 
 @[inline] def reverse (items : List α) : Costed (List α) :=
   ⟨items.reverse, fun κ n => n = Library.reverse.control (κ .visit) items.length,
     fun _ => ⟨_, rfl, fun _ same => same⟩⟩
 
-theorem reverse_val (items : List α) : (reverse items).val = items.reverse := rfl
+theorem reverse_val (items : List α) : (reverse items).val = items.reverse := by rfl
 
 theorem reverse_within (items : List α) (κ : Costs) :
-    (reverse items).Within κ (Library.reverse.control (κ .visit) items.length) :=
-  fun _ same => Nat.le_of_eq same
+    (reverse items).Within κ (Library.reverse.control (κ .visit) items.length) := by
+  intro _ same
+  exact Nat.le_of_eq same
 
 @[inline] def sum (items : List Int) : Costed Int :=
   ⟨items.sum, fun κ n => n = Library.sum.control (κ .visit + κ .sumTerm) items.length,
     fun _ => ⟨_, rfl, fun _ same => same⟩⟩
 
-theorem sum_val (items : List Int) : (sum items).val = items.sum := rfl
+theorem sum_val (items : List Int) : (sum items).val = items.sum := by rfl
 
 theorem sum_within (items : List Int) (κ : Costs) :
-    (sum items).Within κ (Library.sum.control (κ .visit + κ .sumTerm) items.length) :=
-  fun _ same => Nat.le_of_eq same
+    (sum items).Within κ (Library.sum.control (κ .visit + κ .sumTerm) items.length) := by
+  intro _ same
+  exact Nat.le_of_eq same
 
 end Costed
 

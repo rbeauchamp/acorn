@@ -1,5 +1,9 @@
-import AcornVerif.CurrentConcealedTargetRungLearns
-import AcornVerif.Twin
+module
+
+public import AcornVerif.CurrentConcealedTargetRungLearns
+public import AcornVerif.Twin
+
+@[expose] public section
 
 namespace AcornVerif.CurrentConcealedTargetTwin
 open Acorn Acorn.Features Acorn.Handcrafted

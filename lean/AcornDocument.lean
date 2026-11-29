@@ -1,3 +1,7 @@
+module
+
+@[expose] public section
+
 namespace AcornDocument
 
 def externalSymbols : List String := [
@@ -82,6 +86,7 @@ def externalSymbols : List String := [
   "autoImplicit",
   "lintDriverArgs",
   "REGULA_FULL",
+  "REGULA_PROOF",
   "missingDocs"]
 
 def external (name : String) : Bool :=

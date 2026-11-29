@@ -1,4 +1,8 @@
-import Acorn.Host.Viewer.CoreTelemetry
+module
+
+public import Acorn.Host.Viewer.CoreTelemetry
+
+@[expose] public section
 
 namespace NativeApp
 open Acorn.Host.Viewer
@@ -15,10 +19,10 @@ private def hex (count : Nat) (value : String) : Option (HexText count) :=
     some ⟨value, valid⟩
   else none
 
-def decodeBuildIdentity (bytes : String) : Option TelemetryBuild := do
+@[no_expose] def decodeBuildIdentity (bytes : String) : Option TelemetryBuild := do
   let [source, build, audit, ""] := bytes.splitOn "\n" | none
   return ⟨← hex 64 source, ← hex 64 build, ← hex 16 audit⟩
 
-def buildIdentity : Option TelemetryBuild := decodeBuildIdentity provenance
+@[no_expose] def buildIdentity : Option TelemetryBuild := decodeBuildIdentity provenance
 
 end NativeApp

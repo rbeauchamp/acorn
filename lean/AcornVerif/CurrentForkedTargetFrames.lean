@@ -1,6 +1,10 @@
-import AcornVerif.CurrentForkedTargetRung
-import AcornVerif.CurrentFrameSize
-import AcornVerif.CurrentFrameSlots
+module
+
+public import AcornVerif.CurrentForkedTargetRung
+public import AcornVerif.CurrentFrameSize
+public import AcornVerif.CurrentFrameSlots
+
+@[expose] public section
 
 namespace AcornVerif.CurrentForkedTargetFrames
 open Acorn Acorn.Features Acorn.Handcrafted
@@ -135,12 +139,12 @@ theorem feedbackWords_mem (base : UInt64) (discounts : List Discount) (values : 
       word = ⟨base + position.toUInt64, bucket.toUInt64⟩ := by
   induction discounts generalizing values index with
   | nil =>
-    change word ∈ ([] : List SensorWord) at held
+    rw [feedbackWords_nil] at held
     cases held
   | cons discount rest ih =>
     cases values with
     | nil =>
-      change word ∈ ([] : List SensorWord) at held
+      rw [feedbackWords_cons_nil] at held
       cases held
     | cons value others =>
       rw [feedbackWords_cons_cons] at held

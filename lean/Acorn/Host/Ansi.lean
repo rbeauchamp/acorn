@@ -1,5 +1,9 @@
-import Acorn.Host.Cli
-import Acorn.Host.Forever
+module
+
+public import Acorn.Host.Cli
+public import Acorn.Host.Forever
+
+@[expose] public section
 
 namespace Acorn.Host
 
@@ -47,7 +51,7 @@ theorem AnsiState.tick_observation {config : WorldConfig} {α β : Type}
       simp only [hs, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
       rw [← h.1]
 
-def runAnsi {α β : Type} (common : Cli.Common) (period : Word.Count)
+def runAnsi {α β : Type} (loop : Forever) (common : Cli.Common) (period : Word.Count)
     (buildAgent : AgentSelection → IO α) (callbacks : AgentCallbacks .learnThenAct α β)
     (render : AnsiFrame common.world → IO Unit)
     (endGoal : Nat → UInt8 → Bool → UInt64 → IO Unit) :
@@ -66,7 +70,7 @@ def runAnsi {α β : Type} (common : Cli.Common) (period : Word.Count)
         let goals := min common.goals.toNat curriculum.size
         if goals == 0 then return .ok state
         let mut cycle : UInt64 := 0
-        for _ in forever do
+        for _ in loop do
           for index in List.finRange goals do
             have hi : index.val < curriculum.size := by have := index.isLt; dsimp [goals] at *; omega
             let (goal, tier) := curriculum[index.val]'hi

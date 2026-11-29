@@ -1,5 +1,10 @@
-import AcornVerif.CurrentPortable
-import Acorn.State
+module
+
+public import AcornVerif.CurrentPortable
+public import Acorn.State
+
+@[expose] public section
+
 open Acorn
 open AcornVerif.CurrentArithmetic AcornVerif.CurrentOrder AcornVerif.CurrentPortable
 namespace AcornVerif.CurrentState

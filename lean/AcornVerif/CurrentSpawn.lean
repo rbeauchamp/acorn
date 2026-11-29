@@ -1,4 +1,8 @@
-import Acorn.Host.WorldGeneration
+module
+
+public import Acorn.Host.WorldGeneration
+
+@[expose] public section
 
 namespace AcornVerif.CurrentSpawn
 open Acorn Acorn.Host

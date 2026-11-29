@@ -1,4 +1,8 @@
-import Acorn.Policy
+module
+
+public import Acorn.Policy
+
+@[expose] public section
 
 namespace Acorn.Features
 

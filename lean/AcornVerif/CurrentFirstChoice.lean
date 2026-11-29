@@ -1,5 +1,9 @@
-import AcornVerif.CurrentExplorer
-import AcornVerif.CurrentFirstCredit
+module
+
+public import AcornVerif.CurrentExplorer
+public import AcornVerif.CurrentFirstCredit
+
+@[expose] public section
 
 namespace AcornVerif.CurrentFirstChoice
 open Acorn Acorn.Features Acorn.Handcrafted
@@ -130,6 +134,10 @@ theorem reward_values {history : List (Laid dimension actions)}
       have traceFinite := ((quiet.rows row).slots slot).zFinite
       have reads := reward_writes_traces quiet features action row slot
       simp only [List.map_append, List.map_cons, List.map_nil, Binary32.sumFrom_append]
+      have hAdd : ∀ acc x : Binary32, acc.sumFrom [x] = acc.add x := fun acc x => by
+        rw [Binary32.sumFrom_def]
+        rfl
+      rw [hAdd, hAdd]
       exact add_same_values _ _ _ _ leftFinite rightFinite termFinite traceFinite previous reads
   exact bounded next.indices le_rfl
 
@@ -158,6 +166,10 @@ theorem trace_le_total {history : List (Laid dimension actions)}
       rw [List.length_append, List.length_singleton] at short
       have before := traces_sum_small quiet row slots (by omega)
       simp only [List.map_append, List.map_cons, List.map_nil, Binary32.sumFrom_append]
+      have hAdd : ∀ acc x : Binary32, acc.sumFrom [x] = acc.add x := fun acc x => by
+        rw [Binary32.sumFrom_def]
+        rfl
+      rw [hAdd]
       change _ ≤ numerical32 ((Binary32.sumFrom .zero (slots.map fun other =>
         ((controller.learners.get row).state.transient.z.get other).value)).add
           (slotOf (controller.learners.get row).state last).z)
@@ -297,7 +309,8 @@ theorem first_choice (primitive : profile.usesHierarchy = false)
   change ((Kernel.memoryAt world (executedAgent agent) start (paid + 1)).act
     (Kernel.perceptAt world (executedAgent agent) start (paid + 1))).2.action = _
   rw [drawn, explorer]
-  exact congrArg Prod.fst (Explorer.stepOver_congr _ _ _ rfl candidates)
+  exact congrArg Prod.fst (Explorer.stepOver_congr _ _ _ (by rw [Controller.snapshot_def]; rfl)
+    candidates)
 
 theorem first_choice_greedy (primitive : profile.usesHierarchy = false)
     (perStep : profile.credit = .perStep) (declared : profile.rate = .declared)

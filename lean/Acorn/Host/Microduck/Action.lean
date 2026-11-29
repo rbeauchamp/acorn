@@ -1,4 +1,8 @@
-import Acorn.Timing
+module
+
+public import Acorn.Timing
+
+@[expose] public section
 
 namespace Acorn.Host.Microduck
 

@@ -1,5 +1,9 @@
-import Acorn.FeatureRefresh
-import AcornVerif.Resource.OptionWork
+module
+
+public import Acorn.FeatureRefresh
+public import AcornVerif.Resource.OptionWork
+
+@[expose] public section
 
 namespace AcornVerif.Resource.Twin
 

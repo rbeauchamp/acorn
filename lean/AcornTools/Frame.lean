@@ -1038,7 +1038,7 @@ def imported (module : Name) (requireClean : Bool := true) : IO Environment := d
   let origSearchPath ← searchPathRef.get
   let env ← try
     searchPathRef.set []
-    importModules #[{ module }] {} (arts := arts)
+    importModules #[{ module, importAll := true }] {} (arts := arts)
   finally
     searchPathRef.set origSearchPath
   verifyLoadedEnv admitted module env

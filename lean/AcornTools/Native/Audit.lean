@@ -47,6 +47,13 @@ def orderedClosures (source symbol : String) (closures : Array String) : IO Unit
     require (parts.length > 1) s!"{symbol} lacks ordered closure {closure}"
     remaining := String.intercalate token parts.tail
 
+def selfTailJump (source symbol : String) : IO Unit := do
+  let some body := functionBody source symbol
+    | throw (IO.userError s!"missing compiled definition {symbol}")
+  require ((body.splitOn "_start:").length > 1) s!"{symbol} lacks _start label"
+  require ((body.splitOn "goto _start;").length > 1) s!"{symbol} lacks self tail-jump goto _start"
+  require ((body.splitOn (symbol ++ "(")).length == 1) s!"{symbol} contains recursive self-call"
+
 def primitiveAllowed (owner : Name) (token : String) : Bool :=
   #["lean_float_of_bits", "lean_float_to_bits", "lean_float_add", "lean_float_sub",
     "lean_float_mul", "lean_float_div", "lean_float_once", "lean_float32_of_bits",
@@ -96,7 +103,8 @@ private def irCPath (owner : Name) : System.FilePath :=
   System.FilePath.mk (".lake/build/ir/" ++ owner.toString.replace "." "/" ++ ".c")
 
 private def routeModule (owner : String) : Name :=
-  (("Acorn/" ++ owner).splitOn "/").foldl Name.str .anonymous
+  let full := if owner.startsWith "Entry/" then owner else "Acorn/" ++ owner
+  (full.splitOn "/").foldl Name.str .anonymous
 
 unsafe def audit : IO Unit := do
   let modules ← AcornModuleInventory.projectModules
@@ -113,6 +121,10 @@ unsafe def audit : IO Unit := do
     let mod := routeModule owner
     require (nativeModules.contains mod) s!"closure owner {mod} is not an admitted native module"
     orderedClosures (← read (irCPath mod)) symbol closures
+  for (owner, symbol) in AcornNativeRoutes.selfTailJumps do
+    let mod := routeModule owner
+    require (nativeModules.contains mod) s!"tail-jump owner {mod} is not an admitted native module"
+    selfTailJump (← read (irCPath mod)) symbol
   AcornNativeResourceAudit.audit nativeModules
   IO.println s!"native boundary: {AcornNativeRoutes.routes.size} reviewed call routes; flags and primitives admitted"
 

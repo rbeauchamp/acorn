@@ -1,6 +1,10 @@
-import AcornVerif.Intent.DayCycle
-import Acorn.Host.WorldDynamics
-import Acorn.Host.WorldObservation
+module
+
+public import AcornVerif.Intent.DayCycle
+public import Acorn.Host.WorldDynamics
+public import Acorn.Host.WorldObservation
+
+@[expose] public section
 
 namespace AcornVerif.Intent.DayCycle
 

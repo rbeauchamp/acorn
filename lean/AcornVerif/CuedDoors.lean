@@ -1,5 +1,9 @@
-import AcornVerif.Perceiving
-import AcornVerif.SituatedClass
+module
+
+public import AcornVerif.Perceiving
+public import AcornVerif.SituatedClass
+
+@[expose] public section
 
 namespace AcornVerif.Kernel
 open Acorn.Features

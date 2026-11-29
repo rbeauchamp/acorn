@@ -1,6 +1,10 @@
-import Acorn.Handcrafted.Signals
-import Acorn.Host.Microduck.Bridge
-import Acorn.Host.Microduck.Sensing
+module
+
+public import Acorn.Handcrafted.Signals
+public import Acorn.Host.Microduck.Bridge
+public import Acorn.Host.Microduck.Sensing
+
+@[expose] public section
 
 namespace Acorn.Handcrafted.Microduck
 open Features

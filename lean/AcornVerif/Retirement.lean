@@ -1,7 +1,11 @@
-import Acorn.FeatureLifecycle
-import AcornVerif.CurrentArithmetic
-import Acorn.Handcrafted.FeatureProfile
-import Mathlib.Tactic.NormNum
+module
+
+public import Acorn.FeatureLifecycle
+public import AcornVerif.CurrentArithmetic
+public import Acorn.Handcrafted.FeatureProfile
+public import Mathlib.Tactic.NormNum
+
+@[expose] public section
 
 namespace AcornVerif.Retirement
 open Acorn.Features

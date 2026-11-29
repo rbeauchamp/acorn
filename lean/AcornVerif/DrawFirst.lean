@@ -1,4 +1,8 @@
-import Acorn.Handcrafted.StepParts
+module
+
+public import Acorn.Handcrafted.StepParts
+
+@[expose] public section
 
 namespace AcornVerif.DrawFirst
 open Acorn Acorn.Features Acorn.Handcrafted
@@ -338,22 +342,15 @@ theorem actThenLearn_planAfterAct
   have decisions := congrArg Prod.snd same
   dsimp only at controls decisions
   refine Prod.ext ?_ decisions
+  have hdrawn := state.choose_drawn percept
+  have hsel := state.choose_selected .planAfterAct (by decide) percept
+  unfold Agent.actOrdered Chosen.learn
+  rw [hdrawn.2.2.2.2, hsel.2.2.2.2.1]
   refine Agent.retire_control (state.choose .actThenLearn percept).learned
     (state.choose .planAfterAct percept).learned ?_
     (state.advanceClock.frame percept.frame).units
-  change (((state.choose .actThenLearn percept).control.settle
-          (state.choose .actThenLearn percept).owed (modelOperations criterion dimension)
-          (state.advanceClock.frame percept.frame).active percept.reward
-          percept.frame.achieved).planAfter planning
-        (state.advanceClock.frame percept.frame).active
-        (state.choose .actThenLearn percept).decision).learn
-      (state.advanceClock.frame percept.frame).active percept.frame percept.reward
-      percept.frame.achieved (state.choose .actThenLearn percept).decision =
-    ((state.choose .planAfterAct percept).control.planAfter planning
-        (state.advanceClock.frame percept.frame).active
-        (state.choose .planAfterAct percept).decision).learn
-      (state.advanceClock.frame percept.frame).active percept.frame percept.reward
-      percept.frame.achieved (state.choose .planAfterAct percept).decision
+  simp only [Chosen.learned, hdrawn.2.1, hdrawn.2.2.1, hdrawn.2.2.2.1,
+    hsel.2.1, hsel.2.2.1, hsel.2.2.2.1, TemporalControl.deferred]
   rw [controls, decisions]
 
 theorem drawBoundary_start (state : TemporalControl interface profile config criterion dimension)
@@ -569,11 +566,29 @@ theorem dispatchMeta_start (state : TemporalControl interface profile config cri
           { started.runtime.references with rng := first.2 } } },
         ⟨.option slot, first.1.action, begun.2.2.policy.values, first.1.probabilities,
           first.1.explored, decision.snapshot.values, some decision, some slot, ended⟩) := by
+  have hfirst :
+      ((((state.learnMeta features decision).runtime.lifecycle.consumers.skills.get
+        slot).settleTemporal models (state.learnMeta features decision).valueFunction features
+        potential goal (comparisonValue criterion decision.snapshot)
+        (state.learnMeta features decision).skillRate reward
+        (state.learnMeta features decision).average.rate
+        (profile.mode != .frozen)).beginTemporal models features potential
+        (profile.mode != .frozen) (state.learnMeta features decision).skillRate).2.1.advance
+      ((((state.learnMeta features decision).runtime.lifecycle.consumers.skills.get
+        slot).settleTemporal models (state.learnMeta features decision).valueFunction features
+        potential goal (comparisonValue criterion decision.snapshot)
+        (state.learnMeta features decision).skillRate reward
+        (state.learnMeta features decision).average.rate
+        (profile.mode != .frozen)).beginTemporal models features potential
+        (profile.mode != .frozen) (state.learnMeta features decision).skillRate).2.2 =
+      OptionActivation.first (profile.mode != .frozen) potential := by
+    rw [Skill.beginTemporal_def]
+    exact Skill.begin_first ..
   rw [TemporalControl.dispatchMeta_eq]
   simp only [selected, admitted, bind, Option.bind, pure, Option.some.injEq]
   rw [stepOption_credit]
   simp only [TemporalControl.creditOption_eq, TemporalControl.startOption_eq, withSkill_get,
-    withSkill_twice]
+    withSkill_twice, Skill.startTemporal_def, hfirst]
   rfl
 
 inductive Dispatch where
@@ -1087,7 +1102,8 @@ theorem closeOption_frozen (state : TemporalControl interface profile config cri
                 simp only [Vector.getElem_set_self]
                 rfl
               · simp only [Vector.getElem_set_ne closing.slot.isLt inside here]
-            simp only [Option.getD_none, TemporalControl.withSkill]
+            simp only [Option.getD_none, TemporalControl.withSkill, Skill.endTemporal_def,
+              Skill.terminateOption_def, OptionActivation.learning]
             exact congrArg (fun table => (⟨⟨⟨representation, ⟨control, metaController, table,
               demons⟩⟩, references⟩, credit, creditMatches, average, rate, lifetime⟩ :
                 TemporalControl interface ⟨.frozen, _, _, _⟩ config criterion dimension)) kept
@@ -1148,6 +1164,15 @@ theorem boundaryForm_frozen (state : TemporalControl interface profile config cr
             met.1.skillRate := by
         obtain ⟨mode, credit, rate, subtasks⟩ := profile
         cases frozen
+        change (((met.1.runtime.lifecycle.consumers.skills.get slot).settleTemporal models
+            met.1.valueFunction features potential goal (comparisonValue criterion met.2.snapshot)
+            met.1.skillRate reward met.1.average.rate false).beginTemporal models features
+              potential false met.1.skillRate).2.2.policy =
+          (met.1.runtime.lifecycle.consumers.skills.get slot).frozenPolicy features
+            met.1.skillRate
+        rw [Skill.settleTemporal_def, Skill.beginTemporal_def]
+        dsimp only
+        rw [Skill.begin_policy, Skill.frozenPolicy_def, (Skill.beginOption_def ..).1]
         rfl
       rw [same]
 

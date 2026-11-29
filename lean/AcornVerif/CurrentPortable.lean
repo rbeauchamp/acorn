@@ -1,5 +1,10 @@
-import AcornVerif.CurrentReduction
-import AcornVerif.CurrentSeries
+module
+
+public import AcornVerif.CurrentReduction
+public import AcornVerif.CurrentSeries
+
+@[expose] public section
+
 open Acorn
 open AcornVerif.CurrentFloat AcornVerif.CurrentPower AcornVerif.CurrentArithmetic
 open AcornVerif.CurrentOrder AcornVerif.CurrentOperations AcornVerif.CurrentDivision

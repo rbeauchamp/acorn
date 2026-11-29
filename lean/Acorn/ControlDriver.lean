@@ -1,5 +1,9 @@
-import Acorn.Digits
-import Acorn.Handcrafted.GridWorld
+module
+
+public import Acorn.Digits
+public import Acorn.Handcrafted.GridWorld
+
+@[expose] public section
 
 namespace Acorn.ControlDriver
 open Features Handcrafted

@@ -1,5 +1,9 @@
-import Mathlib.Data.Finset.Prod
-import Mathlib.Data.Int.Interval
+module
+
+public import Mathlib.Data.Finset.Prod
+public import Mathlib.Data.Int.Interval
+
+@[expose] public section
 
 namespace AcornVerif.Coverage
 

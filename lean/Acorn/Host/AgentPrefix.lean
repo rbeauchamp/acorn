@@ -1,4 +1,8 @@
-import Acorn.Host.AgentInterface
+module
+
+public import Acorn.Host.AgentInterface
+
+@[expose] public section
 
 namespace Acorn.Handcrafted
 open Features

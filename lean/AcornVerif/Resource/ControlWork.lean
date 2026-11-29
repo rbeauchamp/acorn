@@ -1,8 +1,12 @@
-import Acorn.Demon
-import Acorn.Exploration
-import Acorn.Planning
-import AcornVerif.CurrentFeatureConsumers
-import AcornVerif.Resource.LearnerWork
+module
+
+public import Acorn.Demon
+public import Acorn.Exploration
+public import Acorn.Planning
+public import AcornVerif.CurrentFeatureConsumers
+public import AcornVerif.Resource.LearnerWork
+
+@[expose] public section
 
 namespace AcornVerif.Resource.Twin
 
@@ -154,9 +158,11 @@ theorem creditStepCosted_within (κ : Costs) (controller : Controller config dim
       (learnSecondLoopCosted_within κ config _ features .zero)) (Acorn.Costed.pure_within _ κ)
   · refine Acorn.Costed.bind_within (Acorn.Costed.mapFinIdx_within fun index =>
       Acorn.Costed.ite_within (fun _ => (Acorn.Costed.pure_within _ κ).mono (Nat.zero_le _))
-        fun _ => (Acorn.Costed.bind_within (b := 0)
-          (creditCosted_within κ _ delta vDelta decay restart)
-          (Acorn.Costed.pure_within _ κ)).mono (Nat.le_of_eq (Nat.add_zero _)))
+        fun _ => by
+          rw [← Acorn.Costed.bind_eq]
+          exact (Acorn.Costed.bind_within_all (b := 0)
+            (creditCosted_within κ _ delta vDelta decay restart)
+            fun _ => Acorn.Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _)))
       (Acorn.Costed.op_within _ _ κ)
 
 def creditStep (κ : Costs) (controller : Controller config dimension actions)
@@ -464,11 +470,7 @@ theorem consistentCosted_within (κ : Costs) (snapshot : PolicySnapshot count)
 theorem drawCosted_within (κ : Costs) (snapshot : PolicySnapshot count) (rng : Rng.Xoshiro256) :
     (snapshot.drawCosted rng).Within κ
       (κ .drawClose + max (κ .uniform) (greedyBound κ count.word.toNat)) :=
-  Acorn.Costed.charge_within ((Acorn.Costed.bind_within_all
-    (Acorn.Costed.within_ite (bound := max (κ .uniform) (greedyBound κ count.word.toNat))
-      ((Acorn.Costed.op_within _ _ κ).mono (Nat.le_max_left _ _))
-      ((greedyCosted_within κ snapshot _).mono (Nat.le_max_right _ _)))
-    fun _ => Acorn.Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _)))
+  PolicySnapshot.drawCosted_within κ snapshot rng (greedyCosted_within κ snapshot)
 
 abbrev persistentBound (κ : Costs) (size : Nat) : Nat :=
   κ .explorationBegin + (greedyBound κ size + probabilitiesBound κ size)
@@ -927,12 +929,13 @@ theorem demonBankStepCosted_within_at (κ : Costs) {discounts : List Discount} {
       have tail := Library.vectorAppend.control_mono (visit := κ .visit)
         (Nat.le_of_succ_le fits)
       refine (Acorn.Costed.charge_within
-        (Acorn.Costed.bind_within_all (stepCosted_within κ _ learner.state features reward)
+        (Acorn.Costed.bind_within_all
+          (Acorn.Costed.attach_within (stepCosted_within κ _ learner.state features reward))
           fun _ => Acorn.Costed.bind_within_all (ih rewards (Nat.le_of_succ_le fits)) fun _ =>
             Acorn.Costed.charge_within
-              (Acorn.Costed.bind_within (Acorn.Costed.prepend_within _ _ κ)
-                (Acorn.Costed.bind_within (Acorn.Costed.prepend_within _ _ κ)
-                  (Acorn.Costed.op_within _ _ κ))))).mono ?_
+              (Acorn.Costed.bind_within_all (Acorn.Costed.prepend_within _ _ κ) fun _ =>
+                Acorn.Costed.bind_within_all (Acorn.Costed.prepend_within _ _ κ) fun _ =>
+                  Acorn.Costed.op_within _ _ κ))).mono ?_
       simp only [pass, demonBound, stepBound, firstLoopBound, List.length_cons, Nat.succ_mul,
         NumericState.eligibleCount] at first ⊢
       omega

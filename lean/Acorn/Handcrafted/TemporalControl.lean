@@ -1,6 +1,10 @@
-import Acorn.Planning
-import Acorn.Handcrafted.TemporalProfile
-import Acorn.Handcrafted.PredictionControl
+module
+
+public import Acorn.Planning
+public import Acorn.Handcrafted.TemporalProfile
+public import Acorn.Handcrafted.PredictionControl
+
+@[expose] public section
 
 namespace Acorn.Handcrafted
 open Features
@@ -183,8 +187,9 @@ def TemporalControl.valueFunction (state : TemporalControl interface profile con
 
 theorem TemporalControl.valueFunction_def
     (state : TemporalControl interface profile config criterion dimension) :
-    state.valueFunction = ⟨state.runtime.lifecycle.consumers.metaController, state.metaRate⟩ :=
-  rfl
+    state.valueFunction = ⟨state.runtime.lifecycle.consumers.metaController, state.metaRate⟩ := by
+  simp only [TemporalControl.valueFunction, TemporalControl.valueFunctionCosted, Costed.bind_val,
+    Costed.pure_val, TemporalControl.metaRate]
 
 def TemporalControl.withSkill (state : TemporalControl interface profile config criterion dimension)
     (slot : Fin Acorn.FeatureConstants.skillCount) (skill : Skill interface.actions config criterion dimension interface.layout) :
@@ -599,7 +604,8 @@ theorem TemporalControl.stoppingEstimate_def
       | none => comparisonValue criterion
           (⟨decision.metaValues, state.metaRate⟩ : PolicySnapshot metaCount) := by
   unfold TemporalControl.stoppingEstimate TemporalControl.stoppingEstimateCosted
-  cases decision.metaDecision <;> rfl
+  cases decision.metaDecision <;>
+    simp only [Costed.bind_val, comparisonValue, TemporalControl.metaRate]
 
 def followSlotCosted (models : OptionModelOps criterion dimension)
     (value : ValueFunction criterion dimension) (features : SwiftTd.ActiveSet dimension)
@@ -641,21 +647,13 @@ theorem followSlot_def (models : OptionModelOps criterion dimension)
           skill.followTemporal models value features potential goal estimate rate action behaviour
             reward gain
         | none => { skill with following := none } := by
+  unfold followSlot followSlotCosted
+  rw [Costed.ite_val]
   cases executing
-  · show (skill.interest.potentialCosted features declared >>= fun potential? =>
-        match potential? with
-        | some potential =>
-          skill.followTemporalCosted models value features potential goal estimate rate action
-            behaviour reward gain
-        | none => Costed.op .unlinkSlot { skill with following := none }).val =
-      match (skill.interest.potentialCosted features declared).val with
-      | some potential =>
-        skill.followTemporal models value features potential goal estimate rate action behaviour
-          reward gain
-      | none => { skill with following := none }
-    rw [Costed.bind_val]
-    cases (skill.interest.potentialCosted features declared).val <;> rfl
-  · rfl
+  · simp only [Bool.false_eq_true, ↓reduceIte, Costed.bind_val, Interest.potential]
+    cases (skill.interest.potentialCosted features declared).val <;>
+      simp only [Costed.op_val, Skill.followTemporal]
+  · simp only [↓reduceIte, Costed.op_val]
 
 def TemporalControl.followOptionsCosted
     (state : TemporalControl interface profile config criterion dimension)
@@ -698,14 +696,20 @@ theorem TemporalControl.followOptions_eq (state : TemporalControl interface prof
                 decision.probabilities reward state.average.rate
                 (state.activeSlot == some ⟨index, bound⟩) skill } } } }
       else state := by
-  cases state with
-  | mk runtime credit creditMatches average rate lifetime =>
-    cases runtime with
-    | mk lifecycle references =>
-      cases lifecycle with
-      | mk representation consumers =>
-        cases consumers
-        rfl
+  unfold TemporalControl.followOptions TemporalControl.followOptionsCosted
+  rw [Costed.ite_val]
+  split
+  · cases state with
+    | mk runtime credit creditMatches average rate lifetime =>
+      cases runtime with
+      | mk lifecycle references =>
+        cases lifecycle with
+        | mk representation consumers =>
+          cases consumers
+          simp only [Costed.bind_val, Costed.mapFinIdx_val, Costed.op_val,
+            TemporalControl.stoppingEstimate, TemporalControl.skillRate,
+            TemporalControl.valueFunction, followSlot]
+  · simp only [Costed.op_val]
 
 def TemporalControl.takeoverValue (state : TemporalControl interface profile config criterion dimension)
     (features : SwiftTd.ActiveSet dimension) (declared : DeclaredPotentials) (goal : Bool)

@@ -1,4 +1,8 @@
-import AcornVerif.CuedDoors
+module
+
+public import AcornVerif.CuedDoors
+
+@[expose] public section
 
 namespace AcornVerif.Kernel
 open Acorn.Features

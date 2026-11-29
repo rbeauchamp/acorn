@@ -1,5 +1,9 @@
-import AcornVerif.Campaign
-import Mathlib.Data.Fintype.BigOperators
+module
+
+public import AcornVerif.Campaign
+public import Mathlib.Data.Fintype.BigOperators
+
+@[expose] public section
 
 namespace AcornVerif.Kernel
 open Acorn.Features

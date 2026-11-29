@@ -1,6 +1,10 @@
-import Acorn.FeatureConstants
-import Acorn.Interface
-import Acorn.Provenance
+module
+
+public import Acorn.FeatureConstants
+public import Acorn.Interface
+public import Acorn.Provenance
+
+@[expose] public section
 
 namespace Acorn.Handcrafted
 open Features
@@ -41,14 +45,16 @@ theorem feedbackWords_cons_cons (base : UInt64) (discount : Discount) (discounts
     (value : Binary32) (values : List Binary32) (index : Nat) :
     feedbackWords base (discount :: discounts) (value :: values) index =
       ⟨base + index.toUInt64, (predictionBucket value discount.horizon).val.toUInt64⟩ ::
-        feedbackWords base discounts values (index + 1) := rfl
+        feedbackWords base discounts values (index + 1) := by
+  simp only [feedbackWords, feedbackWordsCosted, Costed.charge_val, Costed.bind_val, Costed.op_val]
 
 theorem feedbackWords_nil (base : UInt64) (values : List Binary32) (index : Nat) :
     feedbackWords base [] values index = [] := by
-  cases values <;> rfl
+  cases values <;> simp only [feedbackWords, feedbackWordsCosted, Costed.op_val]
 
 theorem feedbackWords_cons_nil (base : UInt64) (discount : Discount) (discounts : List Discount)
-    (index : Nat) : feedbackWords base (discount :: discounts) [] index = [] := rfl
+    (index : Nat) : feedbackWords base (discount :: discounts) [] index = [] := by
+  simp only [feedbackWords, feedbackWordsCosted, Costed.op_val]
 
 theorem feedbackWords_length (base : UInt64) (discounts : List Discount) (values : List Binary32)
     (index : Nat) :

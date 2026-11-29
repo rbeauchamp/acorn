@@ -1,6 +1,10 @@
-import Acorn.Digits
-import Acorn.Host.Runner
-import Acorn.Planning
+module
+
+public import Acorn.Digits
+public import Acorn.Host.Runner
+public import Acorn.Planning
+
+@[expose] public section
 
 namespace Acorn.Host.Cli
 

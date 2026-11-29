@@ -1,4 +1,8 @@
-import Acorn.Host.WorldState
+module
+
+public import Acorn.Host.WorldState
+
+@[expose] public section
 
 namespace Acorn.Host
 

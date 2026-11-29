@@ -1,4 +1,8 @@
-import AcornVerif.CurrentLifetimeArithmetic
+module
+
+public import AcornVerif.CurrentLifetimeArithmetic
+
+@[expose] public section
 
 set_option maxRecDepth 4096
 

@@ -1,6 +1,10 @@
-import AcornVerif.CurrentModels
-import AcornVerif.CurrentRetirementRounding
-import Mathlib.Tactic.FieldSimp
+module
+
+public import AcornVerif.CurrentModels
+public import AcornVerif.CurrentRetirementRounding
+public import Mathlib.Tactic.FieldSimp
+
+@[expose] public section
 
 open Acorn
 open Float.Model (Format UnpackedFloat totalExponent)

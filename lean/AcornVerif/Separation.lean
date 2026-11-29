@@ -1,6 +1,10 @@
-import AcornVerif.Visits
-import Mathlib.Algebra.Order.Field.Rat
-import Mathlib.Order.Interval.Finset.Nat
+module
+
+public import AcornVerif.Visits
+public import Mathlib.Algebra.Order.Field.Rat
+public import Mathlib.Order.Interval.Finset.Nat
+
+@[expose] public section
 
 namespace AcornVerif.Kernel
 open Acorn.Features

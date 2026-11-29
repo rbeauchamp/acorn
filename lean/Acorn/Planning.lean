@@ -1,4 +1,8 @@
-import Acorn.Models
+module
+
+public import Acorn.Models
+
+@[expose] public section
 
 namespace Acorn.Features
 
@@ -59,7 +63,9 @@ theorem Controller.plan_def {config : Acorn.Config} {dimension : Dimension} {act
         ⟨result.1, learner.phase, SwiftTd.Entry.apply_plan features target learner.state ▸
           .transition (.plan features target) trivial learner.admitted⟩
       ({ controller with learners := controller.learners.set action.val updated action.isLt },
-        result.2) := rfl
+        result.2) := by
+  simp only [Controller.plan, Controller.planCosted, ← Costed.bind_eq, Costed.bind_val,
+    Costed.attach_val, Costed.op_val, NumericState.planStep]
 
 def PlanningResult.lookAhead {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}

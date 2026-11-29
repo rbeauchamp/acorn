@@ -1,4 +1,8 @@
-import Acorn.Handcrafted.AgentAlignment
+module
+
+public import Acorn.Handcrafted.AgentAlignment
+
+@[expose] public section
 
 namespace Acorn.Handcrafted
 open Features

@@ -1,4 +1,8 @@
-import Acorn.Host.Attempt
+module
+
+public import Acorn.Host.Attempt
+
+@[expose] public section
 
 namespace Acorn.Host
 
@@ -104,18 +108,18 @@ structure WritableCheckpoint where
   positive : 0 < interval.toNat
   phase : Fin interval.toNat
 
-def WritableCheckpoint.admit (path : System.FilePath) (interval : UInt32) (status : CheckpointAdmission) :
+@[no_expose] def WritableCheckpoint.admit (path : System.FilePath) (interval : UInt32) (status : CheckpointAdmission) :
     Option WritableCheckpoint :=
   match status with
   | .refused => none
   | .loaded | .missing => if h : 0 < interval.toNat then some ⟨path, interval, h, ⟨0, h⟩⟩ else none
 
-def WritableCheckpoint.advance (capability : WritableCheckpoint) : WritableCheckpoint :=
+@[no_expose] def WritableCheckpoint.advance (capability : WritableCheckpoint) : WritableCheckpoint :=
   { capability with phase := ⟨(capability.phase.val + 1) % capability.interval.toNat,
       Nat.mod_lt _ capability.positive⟩ }
 
 theorem WritableCheckpoint.advance_phase (capability : WritableCheckpoint) :
-    capability.advance.phase.val = (capability.phase.val + 1) % capability.interval.toNat := rfl
+    capability.advance.phase.val = (capability.phase.val + 1) % capability.interval.toNat := by rfl
 
 def WritableCheckpoint.advanceBy (capability : WritableCheckpoint) : Nat → WritableCheckpoint
   | 0 => capability
@@ -155,6 +159,37 @@ theorem WritableCheckpoint.stop_due {size : Nat} {plan : CampaignPlan size}
   simp [atAttemptBoundary_stop, dueAt, BoundaryDecision.closing, due]
 
 theorem WritableCheckpoint.refused (path : System.FilePath) (interval : UInt32) :
-    admit path interval .refused = none := rfl
+    admit path interval .refused = none := by rfl
+
+theorem WritableCheckpoint.admit_isSome (path : System.FilePath) (interval : UInt32)
+    (status : CheckpointAdmission) :
+    (admit path interval status).isSome = true ↔ status ≠ .refused ∧ 0 < interval.toNat := by
+  cases status <;> by_cases positive : 0 < interval.toNat <;> simp [admit, positive]
+
+theorem WritableCheckpoint.admit_phase (path : System.FilePath) (interval : UInt32)
+    (status : CheckpointAdmission) (h : (admit path interval status).isSome = true) :
+    ((admit path interval status).get h).phase.val = 0 := by
+  obtain ⟨w, hq⟩ := Option.isSome_iff_exists.mp h
+  have heq : (admit path interval status).get h = w := by simp [hq]
+  rw [heq]
+  unfold admit at hq
+  cases status with
+  | refused => exact nomatch hq
+  | loaded | missing =>
+    by_cases positive : 0 < interval.toNat
+    · simp only [positive, ↓reduceDIte, Option.some.injEq] at hq
+      subst hq
+      rfl
+    · simp only [positive, ↓reduceDIte] at hq
+      exact nomatch hq
+
+theorem WritableCheckpoint.admit_interval (path : System.FilePath) (interval : UInt32)
+    (status : CheckpointAdmission) (h : (admit path interval status).isSome = true) :
+    ((admit path interval status).get h).interval = interval := by
+  revert h
+  cases status with
+  | refused => intro h; simp [admit] at h
+  | loaded | missing =>
+    by_cases positive : 0 < interval.toNat <;> simp [admit, positive]
 
 end Acorn.Host

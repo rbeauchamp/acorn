@@ -1,9 +1,13 @@
-import Acorn.Host.Viewer.GoalAchievement
-import Acorn.Host.Viewer.WorldTelemetry
-import Acorn.Host.Viewer.AgentTelemetry
-import Acorn.Host.Viewer.LifetimeTelemetry
-import Acorn.Host.Viewer.FeatureTelemetry
-import Acorn.Host.Viewer.PersistedState
+module
+
+public import Acorn.Host.Viewer.GoalAchievement
+public import Acorn.Host.Viewer.WorldTelemetry
+public import Acorn.Host.Viewer.AgentTelemetry
+public import Acorn.Host.Viewer.LifetimeTelemetry
+public import Acorn.Host.Viewer.FeatureTelemetry
+public import Acorn.Host.Viewer.PersistedState
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 open Features Handcrafted
@@ -47,7 +51,7 @@ structure TelemetryContext where
   curriculumNames : Vector String goalCount.toNat
   goalProgress : GoalAchievement.State goalCount.toNat attemptCap.toNat
 
-private def contextTelemetry (context : TelemetryContext) : List TelemetryField :=
+def contextTelemetry (context : TelemetryContext) : List TelemetryField :=
   [⟨"schema_version", .natural, telemetrySchemaVersion⟩,
    ⟨"source_sha256", .text, context.build.source.val⟩,
    ⟨"build_sha256", .text, context.build.build.val⟩,
@@ -132,7 +136,7 @@ private def writeCoreFrame {config : Features.Config} {dimension : Dimension}
     sink.putStr (line.val ++ "\n")
     sink.flush
 
-def coreStreamObserver {config : Features.Config} {dimension : Dimension}
+@[no_expose] def coreStreamObserver {config : Features.Config} {dimension : Dimension}
     (sink : IO.FS.Stream) (readContext : CaptureMetrics → IO TelemetryContext)
     (initialized : CheckpointAdmission → BaseIO Unit) (outcome : GoalOutcome → IO Unit) :
     StreamObserver (AgentObservation config dimension) where

@@ -104,7 +104,7 @@ private def pins01 : Array (Lean.Name × Array Lean.Name) := #[
   (`Acorn.Host.Viewer.GoalAchievement.Pass.permille_precision,
     #[`propext]),
   (`Acorn.Host.Viewer.ClockProgram.snapshotFollows_goal,
-    #[`propext, `Classical.choice, `Quot.sound]),
+    #[`propext, `Quot.sound]),
   (`AcornVerif.AgreementLifecycle.observe_invariant,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.AgreementLifecycle.settlement_available,

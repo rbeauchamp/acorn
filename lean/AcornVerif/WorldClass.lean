@@ -1,7 +1,11 @@
-import AcornVerif.Kernel
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Finset.Lattice.Fold
-import Mathlib.Data.Nat.Log
+module
+
+public import AcornVerif.Kernel
+public import Mathlib.Data.Finset.Card
+public import Mathlib.Data.Finset.Lattice.Fold
+public import Mathlib.Data.Nat.Log
+
+@[expose] public section
 
 namespace AcornVerif.Kernel
 open Acorn.Features

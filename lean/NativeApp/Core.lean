@@ -1,11 +1,15 @@
-import NativeApp.Build
-import Acorn.Host.Viewer.NativeCore
-import Acorn.Host.Ansi
-import Acorn.Host.AgentAudit
-import Acorn.Host.Baseline
-import Acorn.Host.Visits
-import NativeApp.Report
-import NativeApp.MutationAudit
+module
+
+public import NativeApp.Build
+public import Acorn.Host.Viewer.NativeCore
+public import Acorn.Host.Ansi
+public import Acorn.Host.AgentAudit
+public import Acorn.Host.Baseline
+public import Acorn.Host.Visits
+public import NativeApp.Report
+public import NativeApp.MutationAudit
+
+public section
 
 namespace NativeApp
 open Acorn.Host Acorn.Host.Viewer
@@ -48,13 +52,13 @@ private def renderAnsi (provenance : String) {config : WorldConfig}
   IO.println s!"t={frame.steps} goal={frame.goalIndex} @({position.x.val},{position.y.val}) energy={body.energy.val / 10}% inv w{inventory.wood} s{inventory.stone} f{inventory.food} g{inventory.gold} axe{if inventory.axe then 1 else 0} boat{if inventory.boat then 1 else 0}"
   IO.println s!"action={actionText frame.action} reward={binary32Text frame.result.reward}"
 
-def runAnsiDemo (common : Cli.Common) (period : Acorn.Word.Count) : IO UInt32 := do
+def runAnsiDemo (loop : Forever) (common : Cli.Common) (period : Acorn.Word.Count) : IO UInt32 := do
   let construction := Acorn.Handcrafted.AgentConstruction.standard common.world.raw.seed
     ⟨common.profile, .discounted⟩ common.planning .learnThenAct
   IO.eprintln (planningProvenance construction)
   IO.eprintln (orderProvenance construction.order)
   IO.print "\x1b[2J\x1b[H"
-  let result ← runAnsi common period (fun _ => IO.lazyPure fun _ => construction.initial)
+  let result ← runAnsi loop common period (fun _ => IO.lazyPure fun _ => construction.initial)
     construction.callbacks
     (renderAnsi s!"{planningProvenance construction} {orderProvenance construction.order}")
     (fun index tier achieved steps =>
@@ -120,11 +124,11 @@ def runVisits (arguments : List String) : IO UInt32 := do
       construction.initial checkpoint
     reportVisits result
 
-def runCore (arguments : List String) : IO UInt32 := do
+def runCore (loop : Forever) (arguments : List String) : IO UInt32 := do
   match Cli.dispatch arguments with
   | .error error => throw (IO.userError error.message)
-  | .ok (.demo (.ansi common period)) => return ← runAnsiDemo common period
-  | .ok (.external ⟨.audit, _⟩ _) => return ← runMutationAudit arguments
+  | .ok (.demo (.ansi common period)) => return ← runAnsiDemo loop common period
+  | .ok (.external ⟨.audit, _⟩ _) => return ← runMutationAudit loop arguments
   | .ok (.external ⟨.visits, _⟩ _) => return ← runVisits arguments
   | .ok (.external ⟨.executionIdentity, _⟩ _)
   | .ok (.external ⟨.agentBaseline, _⟩ _)
@@ -143,7 +147,7 @@ def runCore (arguments : List String) : IO UInt32 := do
   IO.eprintln (planningProvenance (nativeConstruction options))
   IO.eprintln (orderProvenance (nativeConstruction options).order)
   let stop ← StopFlag.new
-  stop.withCommands options.controlStdin do
+  stop.withCommands loop options.controlStdin do
     let outcomes ← IO.mkRef ({} : OutcomeReport
       (standardCurriculum options.common.world options.common.world.raw.seed).size)
     let csv ← IO.mkRef (none : Option IO.FS.Handle)
@@ -166,7 +170,7 @@ def runCore (arguments : List String) : IO UInt32 := do
         refuseCsv error
         return none
     let started ← IO.monoMsNow
-    let result ← runNativeCampaign options build ((← IO.appDir) / "checkpoint-sync")
+    let result ← runNativeCampaign loop options build ((← IO.appDir) / "checkpoint-sync")
       (← IO.getStdout) (fun outcome => do
         outcomes.modify (·.push outcome)
         if let some handle ← ensureCsv then

@@ -1,4 +1,8 @@
-import Acorn.Host.Viewer.BrowserSchema
+module
+
+public import Acorn.Host.Viewer.BrowserSchema
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 

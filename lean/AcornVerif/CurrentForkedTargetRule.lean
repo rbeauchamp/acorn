@@ -1,5 +1,9 @@
-import AcornVerif.CurrentDeclaredStep
-import AcornVerif.CurrentForkedTargetRung
+module
+
+public import AcornVerif.CurrentDeclaredStep
+public import AcornVerif.CurrentForkedTargetRung
+
+@[expose] public section
 
 namespace AcornVerif.CurrentForkedTargetRule
 open Acorn Acorn.Features Acorn.Handcrafted
@@ -23,7 +27,10 @@ def StartsCold (planning : PlanningSelection) : Prop :=
 theorem steps_met (planning : PlanningSelection) : StepsByRule planning :=
   CurrentDeclaredStep.act_steps rfl
 
-theorem starts_cold_met (planning : PlanningSelection) : StartsCold planning := rfl
+theorem starts_cold_met (planning : PlanningSelection) : StartsCold planning := by
+  unfold StartsCold
+  rw [AgentConstruction.initial_agent]
+  rfl
 
 theorem steps_act (planning : PlanningSelection) (rule : StepsByRule planning)
     (agent : Agent Grid.interface (rungConstruction planning).profile

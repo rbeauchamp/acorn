@@ -1,4 +1,8 @@
-import AcornVerif.Separation
+module
+
+public import AcornVerif.Separation
+
+@[expose] public section
 
 namespace AcornVerif.Kernel
 open Acorn.Features

@@ -1,4 +1,8 @@
-import Init
+module
+
+public import Init
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 
@@ -24,16 +28,16 @@ structure Retry where
   private failures : FailureCount
   private next : UInt64
 
-def Retry.initial : Retry := ⟨0, 0⟩
+@[no_expose] def Retry.initial : Retry := ⟨0, 0⟩
 
-def Retry.count (retry : Retry) : Nat := retry.failures.val
+@[no_expose] def Retry.count (retry : Retry) : Nat := retry.failures.val
 
-def Retry.exhausted (retry : Retry) : Bool := retry.failures.val == failureLimit
+@[no_expose] def Retry.exhausted (retry : Retry) : Bool := retry.failures.val == failureLimit
 
-def Retry.ready (retry : Retry) (now : UInt64) : Bool :=
+@[no_expose] def Retry.ready (retry : Retry) (now : UInt64) : Bool :=
   !retry.exhausted && now ≥ retry.next
 
-def Retry.failed (retry : Retry) (now : UInt64) (healthy : Bool) : Retry :=
+@[no_expose] def Retry.failed (retry : Retry) (now : UInt64) (healthy : Bool) : Retry :=
   let count := if healthy then 1 else min (retry.failures.val + 1) failureLimit
   have bounded : count < failureLimit + 1 := by
     dsimp [count, failureLimit]
@@ -42,7 +46,13 @@ def Retry.failed (retry : Retry) (now : UInt64) (healthy : Bool) : Retry :=
     · have := Nat.min_le_right (retry.failures.val + 1) 3; omega
   ⟨⟨count, bounded⟩, restartDeadline now (500 * 2 ^ count)⟩
 
-theorem Retry.initial_not_exhausted : Retry.initial.exhausted = false := rfl
+theorem Retry.initial_count : Retry.initial.count = 0 := by rfl
+
+theorem Retry.exhausted_iff (retry : Retry) :
+    retry.exhausted = true ↔ retry.count = failureLimit := by
+  simp [exhausted, count]
+
+theorem Retry.initial_not_exhausted : Retry.initial.exhausted = false := by rfl
 
 theorem Retry.initial_ready (now : UInt64) : Retry.initial.ready now = true := by
   have fresh := initial_not_exhausted
@@ -54,7 +64,11 @@ theorem Retry.exhausted_not_ready (retry : Retry) (now : UInt64)
   simp [ready, exhausted]
 
 theorem Retry.healthy_count (retry : Retry) (now : UInt64) :
-    (retry.failed now true).count = 1 := rfl
+    (retry.failed now true).count = 1 := by rfl
+
+theorem Retry.failed_three_count (now : UInt64) :
+    (((Retry.initial.failed now false).failed now false).failed now false).count = failureLimit := by
+  rfl
 
 theorem Retry.count_bound (retry : Retry) : retry.count ≤ 3 := by
   have := retry.failures.isLt

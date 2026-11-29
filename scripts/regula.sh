@@ -1,13 +1,13 @@
 #!/bin/bash
-# The Regula audit: Regula v0.13.1's proof verdict on the package in lean/, by the route that
+# The Regula audit: Regula v0.16.1's proof verdict on the package in lean/, by the route that
 # the release publishes (its README and specification/README.md at the tag, "What a pass
 # means" and "The named configurations"). Its two commands run in order on one build, each from
-# the package's own directory with no option of Lake's and with REGULA_FULL unset:
+# the package's own directory with no option of Lake's and with REGULA_FULL and REGULA_PROOF unset:
 # `lake build --wfail`, then `lake lint`. `lake lint` reads the build, replays the cone of the
 # claim in Lean's kernel into an empty environment and runs Regula's rules under the profile of
 # the package's `lintDriverArgs`. It exits 0 for a pass, 1 for a fail and 2 for an incomplete run
 # (RG2001), and its last line states the verdict. The audit passes only when `lake lint` exits 0
-# and its last line is the pass on this directory's real path, as Regula v0.13.1 prints it
+# and its last line is the pass on this directory's real path, as Regula v0.16.1 prints it
 # (`Regula.Closed.Verdict.proofLineOn`, lean/Regula/Verdict.lean at the tag); any other exit or
 # last line fails it.
 #
@@ -61,9 +61,9 @@ admit_tracked_helper "$repo_root" 1 || {
 "$repo_root/scripts/tracked-files.sh" admit-file --clean "$repo_root" scripts/tracked-files.sh scripts/regula.sh
 "$repo_root/scripts/tracked-files.sh" sync-config --clean --for-regula --admit-manifest "$repo_root"
 cd "$repo_root/lean"
-# With REGULA_FULL set, `lake lint` runs Regula's full gate on the directory it names, which is
-# not the published route of the proof verdict.
-unset REGULA_FULL
+# With REGULA_FULL or REGULA_PROOF set, `lake lint` dispatches outside the published route of
+# the in-tree proof verdict.
+unset REGULA_FULL REGULA_PROOF
 # Acorn's verification keeps Lake's artifact cache off.
 export LAKE_ARTIFACT_CACHE=false
 

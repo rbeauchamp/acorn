@@ -1,5 +1,9 @@
-import Acorn.State
-import Acorn.FeatureConstants
+module
+
+public import Acorn.State
+public import Acorn.FeatureConstants
+
+@[expose] public section
 
 namespace Acorn.Agreement
 

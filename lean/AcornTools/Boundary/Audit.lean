@@ -61,7 +61,8 @@ def importAllowed (owner imported : Name) : Bool :=
         (owner == leanIntentBridge && (`LeanIntent).isPrefixOf imported) ||
         (owner == proofContracts && imported == `Regula.Contract))
   else if nativeBootstrap owner then
-    (`NativeApp).isPrefixOf imported || (`Acorn).isPrefixOf imported || (`Std).isPrefixOf imported
+    (`NativeApp).isPrefixOf imported || (`Acorn).isPrefixOf imported || (`Std).isPrefixOf imported ||
+      (entry owner && imported == `Entry.Forever)
   else if owner == `Acorn.Constants then false
   else if (`Std).isPrefixOf imported then
     (`Acorn.Host).isPrefixOf owner || compositionRoots.contains owner
@@ -73,7 +74,7 @@ def importAllowed (owner imported : Name) : Bool :=
 def reject {α : Type} (owner : Name) (reason : String) : IO α :=
   throw (IO.userError s!"Lean boundary {owner}: {reason}")
 
-def allowedAttributes : Array Name := #[`simp, `inline, `noinline, `reducible, `irreducible]
+def allowedAttributes : Array Name := #[`simp, `inline, `noinline, `reducible, `irreducible, `expose, `no_expose]
 
 def allowedOptions : Array Name := #[`maxRecDepth, `maxHeartbeats, `exponentiation.threshold]
 
@@ -165,6 +166,13 @@ def inspectSource (parserEnv : Environment) (library : System.FilePath)
   let context := Parser.mkInputContext source path.toString
   let (header, initial, initialMessages) ← Parser.parseHeader context
   if initialMessages.hasErrors then reject owner "header parse failed"
+  for imported in Elab.headerToImports header (includeInit := false) do
+    if imported.isMeta then
+      reject owner s!"meta import is forbidden: {imported.module}"
+    if imported.importAll &&
+        !((`Init).isPrefixOf imported.module ||
+          (imported.module == `Regula.Contract && (registry owner || owner == proofContracts))) then
+      reject owner s!"import all is forbidden: {imported.module}"
   for imported in Elab.headerToImports header do
     unless importAllowed owner imported.module do
       reject owner s!"unreviewed import {imported.module}"
@@ -290,7 +298,8 @@ unsafe def compiled (owners : Array Name) : IO Unit := do
       checkImports imports owner
     inspectDeclarations env selected
   let shared := owners.filter fun owner => !AcornOwnership.executables.any (·.2 == owner)
-  let included ← withScopedImportModules library (shared.map fun owner => { module := owner }) {}
+  let included ← withScopedImportModules library
+    (shared.map fun owner => { module := owner, importAll := true }) {}
     fun common => do
       let included := owners.filter fun owner => (common.getModuleIdx? owner).isSome
       inspect common included
@@ -298,7 +307,7 @@ unsafe def compiled (owners : Array Name) : IO Unit := do
       pure included
   for owner in owners do
     if included.contains owner then continue
-    withScopedImportModules library #[{ module := owner }] {} fun env =>
+    withScopedImportModules library #[{ module := owner, importAll := true }] {} fun env =>
       inspect env #[owner]
 
 unsafe def command (args : List String) : IO UInt32 := do

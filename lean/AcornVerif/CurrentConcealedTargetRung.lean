@@ -1,7 +1,11 @@
-import Acorn.Host.AgentAdmission
-import AcornVerif.CurrentConcealedTargetFinding
-import AcornVerif.CurrentFrameSlots
-import AcornVerif.CurrentKernelMemory
+module
+
+public import Acorn.Host.AgentAdmission
+public import AcornVerif.CurrentConcealedTargetFinding
+public import AcornVerif.CurrentFrameSlots
+public import AcornVerif.CurrentKernelMemory
+
+@[expose] public section
 
 namespace AcornVerif.CurrentConcealedTargetRung
 open Acorn Acorn.Features Acorn.Handcrafted
@@ -51,8 +55,10 @@ theorem rung_weight_rests (planning : PlanningSelection) (mode : TaskFeatureMode
       (slot : FeatIdx (rungConstruction planning).dimension),
       (∀ step ∈ window (rungConstruction planning).criterion first.2 second.2,
         ¬step.Lays row slot) →
-      (((controlOf second.1).learners.get row).state.weights.get slot).value.isZero = true :=
-  unpopulated_weight_rests witness_unpopulated mode _ _ _ _ _ order rfl
+      (((controlOf second.1).learners.get row).state.weights.get slot).value.isZero = true := by
+  dsimp only
+  rw [AgentConstruction.initial_agent]
+  exact unpopulated_weight_rests witness_unpopulated mode _ _ _ _ _ order rfl
     (Nat.le_trans (Nat.le_of_eq (standard_slots _ _ _ _)) (by decide)) quiet post delivered silent
 
 theorem rung_reach (criterion : Criterion) (dimension : Dimension) {actions : Nat}
@@ -130,8 +136,9 @@ theorem rung_finds_iff (planning : PlanningSelection)
         98 < solved.card ∧ ∀ index ∈ solved, index ∈ counted ∧
           ∃ visit, (completion witnessConfig (rungConstruction planning).profile.taskMode
               7).MetBy (member witnessLive index.1.1)
-            (fun step => rungExplorer.actionAt (visit * 8 + step)) :=
-  cold_finds_iff (profile := (rungConstruction planning).profile) rfl rfl planning witnessLive
+            (fun step => rungExplorer.actionAt (visit * 8 + step)) := by
+  rw [AgentConstruction.initial_agent]
+  exact cold_finds_iff (profile := (rungConstruction planning).profile) rfl rfl planning witnessLive
     rfl 7 counted
 
 theorem rung_memory_bounded (planning : PlanningSelection) (horizon lapses : ℕ)

@@ -1,7 +1,11 @@
-import AcornVerif.AgentInside
-import AcornVerif.Persistence
-import AcornVerif.PressWorld
-import AcornVerif.SituatedClass
+module
+
+public import AcornVerif.AgentInside
+public import AcornVerif.Persistence
+public import AcornVerif.PressWorld
+public import AcornVerif.SituatedClass
+
+@[expose] public section
 
 namespace AcornVerif.Kernel
 open Acorn Acorn.Features

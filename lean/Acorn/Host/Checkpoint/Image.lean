@@ -1,5 +1,9 @@
-import Acorn.Host.Checkpoint.Format
-import Acorn.Host.AgentConstruction
+module
+
+public import Acorn.Host.Checkpoint.Format
+public import Acorn.Host.AgentConstruction
+
+@[expose] public section
 
 namespace Acorn.Checkpoint
 open Features Handcrafted Lifetime

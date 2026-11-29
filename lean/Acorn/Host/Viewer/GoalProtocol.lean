@@ -1,4 +1,8 @@
-import Acorn.Host.Task
+module
+
+public import Acorn.Host.Task
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 

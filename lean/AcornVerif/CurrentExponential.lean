@@ -1,4 +1,9 @@
-import AcornVerif.CurrentPower
+module
+
+public import AcornVerif.CurrentPower
+
+@[expose] public section
+
 namespace AcornVerif.CurrentExponential
 open Acorn
 open Float.Model (Format UnpackedFloat)

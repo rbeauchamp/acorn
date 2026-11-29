@@ -1,5 +1,9 @@
-import Acorn.Host.AgentArguments
-import Acorn.Host.Checkpoint.IO
+module
+
+public import Acorn.Host.AgentArguments
+public import Acorn.Host.Checkpoint.IO
+
+@[expose] public section
 
 namespace Acorn.Host.CheckpointDriver
 open Features Handcrafted Checkpoint

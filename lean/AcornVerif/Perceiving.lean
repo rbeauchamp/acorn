@@ -1,5 +1,9 @@
-import AcornVerif.Replay
-import AcornVerif.Turns
+module
+
+public import AcornVerif.Replay
+public import AcornVerif.Turns
+
+@[expose] public section
 
 namespace AcornVerif.Kernel
 open Acorn.Features

@@ -1,5 +1,9 @@
-import Acorn.Host.Viewer.WireNumber
-import Acorn.Host.Viewer.GoalProtocol
+module
+
+public import Acorn.Host.Viewer.WireNumber
+public import Acorn.Host.Viewer.GoalProtocol
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 
@@ -38,7 +42,7 @@ private def jsonChar (character : Char) : String :=
     String.ofList ['\\', 'u', '0', '0', digit (character.toNat / 16), digit (character.toNat % 16)]
   else String.singleton character
 
-def telemetryString (value : String) : String :=
+@[no_expose] def telemetryString (value : String) : String :=
   "\"" ++ value.foldl (fun out character => out ++ jsonChar character) "" ++ "\""
 
 def TelemetryShape.emit : (shape : TelemetryShape) → shape.Value → String

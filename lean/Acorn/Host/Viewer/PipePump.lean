@@ -1,7 +1,11 @@
-import Acorn.Host.Viewer.ProcessOwner
-import Acorn.Host.Viewer.Broadcast
-import Acorn.Host.Viewer.LogPump
-import Acorn.Host.CheckpointDiagnostic
+module
+
+public import Acorn.Host.Viewer.ProcessOwner
+public import Acorn.Host.Viewer.Broadcast
+public import Acorn.Host.Viewer.LogPump
+public import Acorn.Host.CheckpointDiagnostic
+
+public section
 
 namespace Acorn.Host.Viewer
 
@@ -23,10 +27,10 @@ structure PipePump where
   private stderrTask : Task (Except IO.Error PipeResult)
   private log : LogPump
 
-private def pumpOutput (input : IO.FS.Handle) (generation : UInt64)
+private def pumpOutput (loop : Forever) (input : IO.FS.Handle) (generation : UInt64)
     (broadcast : Broadcast) (status : Std.Mutex OutputStatus) : IO Unit := do
   let result ← try
-      readLines (IO.FS.Stream.ofHandle input) fun record => do
+      readLines loop (IO.FS.Stream.ofHandle input) fun record => do
         match record with
         | .oversized => status.atomically (modify fun state =>
             { state with oversized := state.oversized + 1 })
@@ -44,10 +48,10 @@ private def pumpOutput (input : IO.FS.Handle) (generation : UInt64)
     catch error => pure (.refused error.toString)
   status.atomically (modify fun state => { state with completion := some result })
 
-private def pumpErrors (input : IO.FS.Handle) (generation : UInt64)
+private def pumpErrors (loop : Forever) (input : IO.FS.Handle) (generation : UInt64)
     (broadcast : Broadcast) (sink : LogSink) : IO PipeResult := do
   try
-    readLines (IO.FS.Stream.ofHandle input) fun record => do
+    readLines loop (IO.FS.Stream.ofHandle input) fun record => do
       sink.submit record
       if let .line bytes := record then
         if let some text := String.fromUTF8? bytes.bytes then
@@ -58,12 +62,12 @@ private def pumpErrors (input : IO.FS.Handle) (generation : UInt64)
   catch error => return .refused error.toString
   finally sink.close
 
-def PipePump.start (process : ProcessOutput) (broadcast : Broadcast)
+def PipePump.start (loop : Forever) (process : ProcessOutput) (broadcast : Broadcast)
     (directory : RunDirectory) : BaseIO PipePump := do
   let status ← Std.Mutex.new ({} : OutputStatus)
-  let log ← LogPump.start directory
-  let stdoutTask ← IO.asTask (pumpOutput process.stdout process.generation broadcast status) .dedicated
-  let stderrTask ← IO.asTask (pumpErrors process.stderr process.generation broadcast log.sink) .dedicated
+  let log ← LogPump.start loop directory
+  let stdoutTask ← IO.asTask (pumpOutput loop process.stdout process.generation broadcast status) .dedicated
+  let stderrTask ← IO.asTask (pumpErrors loop process.stderr process.generation broadcast log.sink) .dedicated
   return ⟨status, stdoutTask, stderrTask, log⟩
 
 def PipePump.status (pump : PipePump) : BaseIO OutputStatus :=

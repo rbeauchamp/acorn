@@ -1,13 +1,18 @@
-import AcornVerif.CurrentHostLoop
-import AcornVerif.LearnedStateFrame
-import AcornVerif.Targets.LearnedStateAcorn
+module
+
+public import AcornVerif.CurrentHostLoop
+public import AcornVerif.LearnedStateFrame
+public import AcornVerif.Targets.LearnedStateAcorn
+
+@[expose] public section
 
 namespace AcornVerif.LearnedState.Acorn
 open _root_.Acorn _root_.Acorn.Handcrafted _root_.Acorn.Features
 
 theorem base_cold (configuration : Configuration) (seed : UInt64) :
     Base.cold (configuration.construction seed) =
-      (configuration.construction seed).initial.agent := rfl
+      (configuration.construction seed).initial.agent :=
+  (AgentConstruction.initial_agent (configuration.construction seed)).symm
 
 theorem base_step_parts (configuration : Configuration) (seed : UInt64)
     (state : Base.State (configuration.construction seed)) (percept : Percept Grid.interface) :
@@ -37,7 +42,8 @@ theorem base_loop (configuration : Configuration) (world : Kernel.World Grid.int
         ⟨seed, (Kernel.loop world (CurrentHostLoop.orderedAgent configuration.order
           (configuration.construction seed).initial.agent) start time).2⟩) := by
   induction time with
-  | zero => rfl
+  | zero =>
+    simp only [run, Kernel.loop, ofKernel, base, CurrentHostLoop.orderedAgent, base_cold]
   | succ time ih =>
     rw [run_succ (setting configuration) (base configuration) seed (ofKernel world start) time,
       ih]

@@ -1,3 +1,7 @@
+module
+
+@[expose] public section
+
 namespace Acorn.Host.Viewer.ClockProgram
 
 variable {n : Nat}

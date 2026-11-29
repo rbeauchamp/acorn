@@ -1,5 +1,9 @@
-import Acorn.Host.Microduck.Session
-import Acorn.Handcrafted.StepParts
+module
+
+public import Acorn.Host.Microduck.Session
+public import Acorn.Handcrafted.StepParts
+
+@[expose] public section
 
 namespace Acorn.Host.Microduck
 

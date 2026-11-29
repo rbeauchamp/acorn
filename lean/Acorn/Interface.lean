@@ -1,6 +1,10 @@
-import Acorn.Options
-import Acorn.SignalValues
-import Acorn.Timing
+module
+
+public import Acorn.Options
+public import Acorn.SignalValues
+public import Acorn.Timing
+
+@[expose] public section
 
 namespace Acorn.Features
 
