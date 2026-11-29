@@ -62,7 +62,7 @@ private def language (path : String) : IO Unit := do
         require (!pythonToken tokens) s!"{path}: Python interpreter in maintained infrastructure"
 
 def prose (path : String) : Bool :=
-  (["README.md", "AGENTS.md", "CONTRIBUTING.md", "SECURITY.md"].contains path) ||
+  (["README.md", "MISSION.md", "AGENTS.md", "CONTRIBUTING.md", "SECURITY.md"].contains path) ||
   (path.startsWith "docs/" && path.endsWith ".md" &&
     !((System.FilePath.mk path).fileName.getD "").startsWith "_")
 
@@ -139,7 +139,7 @@ def priorArtTexts (reviewText design frontier : String) : IO Unit := do
     "default qualification inventory differs from admitted prior art"
   refutations review (fun line => line.startsWith "### PAR-" || line.startsWith "### REJ-")
   refutations (← visible frontier)
-    (fun line => line.startsWith "## F" && (line.drop 4).toString.toList.head?.any Char.isDigit)
+    (fun line => line.startsWith "## RQ" && (line.drop 5).toString.toList.head?.any Char.isDigit)
 
 unsafe def check (documentsOnly : Bool := false)
     (env? : Option Lean.Environment := none) : IO Unit := do

@@ -127,15 +127,14 @@ What a newcomer must be able to say without scrolling.
   A disclosure names the attempt/step budget, population and process scope,
   Oak Lab mission and Javed/Sutton Big World research rationale. This operational
   fraction describes the selected curriculum, world and attempt budget.
-  The research disclosure carries the standing claim
-  `One agent · one unbroken stream · no replay buffer`, and one paragraph: OaK
-  is **O**ptions **a**nd **K**nowledge — from one stream of experience, batch
-  size one, build features from what is sensed, pose subtasks about the useful
-  ones, learn options that achieve them, learn models of those options, plan
-  with them; every weight has its own meta-learned step size — followed by
-  Acorn's mission sentence, stated as Acorn's own with no quotation marks and
-  no link: Acorn's mission is to discover and implement algorithms that enable
-  agents to achieve goals in big worlds.
+  Inside the research disclosure (`#mission`), the orientation thesis card
+  summarizes Acorn's observed agent concisely for the viewer strip rather than
+  duplicating [MISSION.md](../MISSION.md): headline *"One continual learner in a
+  big world."*, one operational line identifying Acorn's Options and Knowledge
+  (OaK) implementation in Lean and zero-JS strict-CSP observer, and one
+  fine-print observer line. The full mission statement lives in
+  [MISSION.md](../MISSION.md), which this card summarizes as Acorn's own framing
+  with no quotation marks and no external link from the offline page.
   A fine-print line
   identifies figures as core telemetry or the page's labelled arithmetic.
   Live rates and shares are means over the last `WIN` frames; every other
@@ -1393,7 +1392,7 @@ Swift-Sarsa https://arxiv.org/pdf/2507.19539 (arXiv:2507.19539v1, 5 pp.).
 
 | Surface | In viewer | Pin or out of scope |
 |---|---|---|
-| OaK's five stages and thesis (orientation strip) | UX-4 | **Architecture named, no equation displayed.** The panel says *progression*, not *loop*: the closed loop of Alberta Plan Step 11 (utility feedback over every element) is absent from this build (`docs/design.md`), and the return glyph's hover text says what it marks. The five stages are the FC-STOMP progression of Sutton, *The OaK Architecture: A Vision of SuperIntelligence from Experience*, RLC 2025 keynote — a talk, so no PDF page; verified against the recording published by Amii (`https://www.amii.ca/videos/oak-architecture-rich-sutton-rlc2025`) and the title listed at oaklab.ai — and the STOMP progression of RRS (AIJ 324 (2023) 104001, arXiv:2202.03466v4); the mission sentence is Acorn's own, as the mission contract states it (`docs/mission-contract.md`), and is no quotation. Each node's figure is a stream field summarised by the panel it points at, whose pins are the rows below and the next row. |
+| OaK's five stages and thesis (orientation strip) | UX-4 | **Architecture named, no equation displayed.** The panel says *progression*, not *loop*: the closed loop of Alberta Plan Step 11 (utility feedback over every element) is absent from this build (`docs/design.md`), and the return glyph's hover text says what it marks. The five stages are the FC-STOMP progression of Sutton, *The OaK Architecture: A Vision of SuperIntelligence from Experience*, RLC 2025 keynote — a talk, so no PDF page; verified against the recording published by Amii (`https://www.amii.ca/videos/oak-architecture-rich-sutton-rlc2025`) and the title listed at oaklab.ai — and the STOMP progression of RRS (AIJ 324 (2023) 104001, arXiv:2202.03466v4); the orientation thesis card summarizes [Acorn's mission](../MISSION.md) concisely for the viewer strip rather than duplicating it, stated as Acorn's own framing with no quotation marks (the full mission and its provenance live in `MISSION.md` and `docs/mission-contract.md`). Each node's figure is a stream field summarised by the panel it points at, whose pins are the rows below and the next row. |
 | `features` node (imprint units, retirements) | UX-4 | Mahmood & Sutton, *Representation Search through Generate and Test*, AAAI 2013 workshop, PDF opened (`http://www.incompleteideas.net/papers/MS-AAAIws-2013.pdf`; no running page number on its face), file p. 3 of 6: *“The tester first estimates the utility of each feature. The search method then replaces a small fraction ρ of the features that are least useful with newly generated features.”* — PAR-4 (generate half) / PAR-11 (tester). Counts only; no equation displayed. The node's hover text also states D1 (8 fixed tilings over a hand-authored channel layout; only the 512 imprint projections are generated-and-tested) and that the word *imprint* is Javed's — thesis ch. 9, *Feature Generation by Continual Imprinting* — for a mechanism this bank is not. |
 | `subtasks` node and option lines (stopping bonus) | UX-4, ribbon legend, HUD | Sutton, Machado et al., *Reward-Respecting Subtasks for Model-Based Reinforcement Learning*, AIJ 324 (2023) 104001, **PDF p. 4 eq. (4)**: *“let w̄ᵢ denote one of its largest values, called the bonus weight … The quantity (w̄ᵢ − wᵢ)xᵢ(s) is sometimes called the stopping bonus”*. This build derives the bonus weight from the goal-reward GVF's weight on the ranked feature (PAR-12); the page calls the figure `bonus` and the node's caption `stopping bonus`. |
 | `options` node (shaping term) | UX-4 | Ng, Harada & Russell, *Policy invariance under reward transformations: Theory and application to reward shaping*, ICML 1999, file p. 4 Theorem 1 eq. (2) `F(s, a, s') = γ Φ(s') − Φ(s)` — the four-part pin in `docs/prior-art-review.md` PAR-6 (no running page numbers on the PDF's face). For learned subtasks, Φ is the selected feature indicator; the attainment bonus multiplies that indicator in the stopping value. Differential research centers task reward by the gain estimate. Interruption compares learned stopping/continuation estimates; SPS99 Theorem 2 assumes exact option values and is not an improvement guarantee for this implementation. |

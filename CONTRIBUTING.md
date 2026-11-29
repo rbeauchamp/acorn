@@ -34,7 +34,7 @@ material limits. The merge gate,
 opens, also requires the [Regula audit](docs/verification.md#regula-audit),
 lean-intent's four checks (confirmation, implementation, required-theorems, and
 non-strict execution) of Acorn's intent records,
-the check that the declarations a pinned target reads are unchanged, and the
+the check that the declarations a pinned [registered target](docs/roadmap.md#glossary) reads are unchanged, and the
 pinned `no-comments` ratchet check. When a pull
 request is opened or reopened and at every push to it, from a branch of the
 repository or of a fork, GitHub runs the gate on its head commit and shows the
@@ -96,15 +96,15 @@ its author describes it:
   [the short review](#the-short-review) if it is an ordinary change.
 
 A pull request claims a result when it claims to complete or advance a
-mission, or an issue that asks for a proof or a discovery, or when it claims
-learning or discovery. It is a specification change when it adds or changes
-the statement of a theorem about the agent, which is a theorem that says what
-the executed agent or one of its learners does, or when it adds or changes a
-specification, which is a statement of what is to be established, such as a
-target, an intent record, a decision contract, the
-[mission contract](docs/mission-contract.md), an issue's contract or the
-[viewer specification](docs/viewer-ux.md). Every other pull request is an
-ordinary change.
+[challenge](docs/roadmap.md#glossary), or an issue that asks for a proof or a
+[discovery](docs/roadmap.md#glossary), or when it claims learning or discovery.
+It is a specification change when it adds or changes the statement of a theorem
+about the agent, which is a theorem that says what the executed agent or one of
+its learners does, or when it adds or changes a specification, which is a
+statement of what is to be established, such as a registered target, an intent
+record, a decision contract, the [mission contract](docs/mission-contract.md),
+an issue's contract or the [viewer specification](docs/viewer-ux.md). Every
+other pull request is an ordinary change.
 
 A pull request passed the maintainers' validation pipeline only when a run of
 it that the maintainers started reached its successful final outcome for the
@@ -480,30 +480,30 @@ no rule can see whether the three lines of a short review were written after
 reading or copied as a formula
 ([verification](docs/verification.md#review-protocol-and-the-rule-on-runs)).
 
-## Missions for outside contributors and agents
+## Challenges for outside contributors and agents
 
-[Missions](docs/missions.md) is the way in: what a mission costs and pays, step-by-step
-instructions an agent can follow, and how the [mission board](docs/mission-board.md)
-credits what has landed. This section states the rules those instructions rest on.
+[Challenges](docs/challenges.md) is the way in: what a challenge costs and pays,
+step-by-step instructions an agent can follow, and how the
+[challenge board](docs/challenge-board.md) credits what has landed. This section
+states the rules those instructions rest on.
 
-Acorn's mission is to discover and implement algorithms that enable agents to
-achieve goals in big worlds. Pursuing it here means formally proving that they
-work—that the agent achieves goals over a formally modelled class of big
-worlds—and running the verified agent in the worlds it is meant for, where only
-measured runs show how it does (the next paragraph).
-In Acorn, missions are the work that serves it, and each mission
-states the theorem or contract to establish. Lean's kernel and the
-repository gate (`./scripts/gate.sh`) decide whether a theorem is proved and
-whether the gate's checks pass. A referee reads the pull request against the
-whole contract, the list of files it may change included, which no check
-reads, and the [review protocol](#review-protocol) decides when a mission's
-pull request is accepted. Landing a mission is not
-by that fact a discovery: a discovery is an algorithm nobody has published, and
-a mission that implements or proves a published algorithm is prior-art work.
+Pursuing [Acorn's mission](MISSION.md) here means formally proving that Acorn's
+composed, executable agent achieves goals over a formally modelled class of big
+worlds—and running that verified agent in the worlds it is meant for, where only
+measured runs show how it does (the next paragraph). In Acorn, challenges are
+the units of work that serve the mission, and each challenge states the theorem,
+algorithm or contract to establish. Lean's kernel and the repository gate
+(`./scripts/gate.sh`) decide whether a theorem is proved and whether the gate's
+checks pass. A referee reads the pull request against the whole contract, the
+list of files it may change included, which no check reads, and the
+[review protocol](#review-protocol) decides when a challenge's pull request is
+accepted. Landing a challenge of either kind is not by that fact a discovery: a
+discovery is an algorithm nobody has published, and a challenge that implements
+or proves a published algorithm is prior-art work.
 [Prior art and discovery](docs/prior-art-review.md#prior-art-and-discovery)
 states both terms and how work between them is judged.
 
-An Acorn mission is accepted by a proof rather than a benchmark score because a
+An Acorn challenge is accepted by a proof rather than a benchmark score because a
 score measures a finite set of cases, while a theorem covers every world in the
 class it states. A score on a fixed evaluation suite can be high without
 showing that the agent learns or achieves goals in general; for example, an
@@ -524,112 +524,137 @@ right: no run or score accepts the change or chooses a bound, a goal or a
 parameter, and none is taken as a proof that anything was learned. A measured
 run also follows the protocol rules of [scientific evidence](#scientific-evidence).
 
-Because the mission stated above asks for algorithms that are discovered and
-implemented, a mission's theorem is about an executable Acorn definition—the
-algorithm itself. A proof that some algorithm merely exists, without exhibiting
-an executable definition,
-is not a mission result, though it may serve as a lemma. Proofs about that
-executable definition may use Lean's standard classical axioms (propext,
-Quot.sound and Classical.choice, the standard-logical profile enforced by the
-[Regula audit](docs/verification.md#regula-audit), whose profile `lean/lakefile.lean`
-states, and pinned for selected theorems by `lean/AcornTools/AxiomPins.lean`), since
-the algorithm is explicit in the running code (Lean's compiler refuses compiled
-code that reaches a noncomputable declaration, and mission
-[#132](https://github.com/rbeauchamp/acorn/issues/132) adds a source-admission
-check refusing noncomputable in executing modules).
+Because [Acorn's mission](MISSION.md) requires discovering, implementing, and
+coherently composing algorithms into a runnable agent, a challenge's theorem is
+about an executable Acorn definition—the running algorithm or composed agent
+itself. A proof that some algorithm merely exists, or an abstract theorem
+unlinked to executable code in Acorn's agent, is not a challenge result, though
+it may serve as a lemma. Proofs about that executable definition may use Lean's
+standard classical axioms (propext, Quot.sound and Classical.choice, the
+standard-logical profile enforced by the
+[Regula audit](docs/verification.md#regula-audit), whose profile
+`lean/lakefile.lean` states, and pinned for selected theorems by
+`lean/AcornTools/AxiomPins.lean`), since the algorithm is explicit in the
+running code (Lean's compiler refuses compiled code that reaches a noncomputable
+declaration, and challenge [#132](https://github.com/rbeauchamp/acorn/issues/132)
+adds a source-admission check refusing noncomputable in executing modules).
 
-- **What a mission is:** a GitHub issue labelled mission whose contract, the
-  exact Lean theorem statement or decision contract to establish, is frozen and
-  may not be weakened. Each mission states the theorem or contract
-  that its pull request must establish. Lean's kernel and
-  `./scripts/gate.sh` decide whether a theorem is proved and whether the
-  gate's checks pass, and a referee reads the pull request against the whole
-  contract under the [review protocol](#review-protocol);
-  runs of the agent in its worlds are demonstrations, not acceptance evidence.
-  Measured, such runs answer the separate question of how a verified agent does
-  in the world it is meant for.
-- **Where a contract is frozen:** a theorem's statement is frozen as a *target*,
-  a Lean definition whose value is the statement, in a module under
-  `lean/AcornVerif/Targets/`. Every build elaborates each target against the
-  current definitions, so a statement cannot stop type-checking unnoticed.
+- **What a challenge is:** a GitHub issue labelled challenge
+  ([glossary](docs/roadmap.md#glossary)) whose contract, the exact Lean theorem
+  statement, algorithm requirement or decision contract to establish, is frozen
+  and may not be weakened. Both kinds of challenge are held to one standard:
+  what is claimed of the code is proved in Lean. Lean's kernel and
+  `./scripts/gate.sh` decide whether a theorem is proved and whether the gate's
+  checks pass, and a referee reads the pull request against the whole contract
+  under the [review protocol](#review-protocol); runs of the agent in its worlds
+  are demonstrations, not acceptance evidence. Measured, such runs answer the
+  separate question of how a verified agent does in the world it is meant for.
+- **Where a contract is frozen:** a theorem's statement may be frozen as a
+  *registered target*, a Lean definition whose value is the statement, in a
+  module under `lean/AcornVerif/Targets/`. Either kind of challenge can have
+  registered targets, and a target challenge need not have one. Every build
+  elaborates each registered target against the current definitions, so a
+  statement cannot stop type-checking unnoticed.
   [CODEOWNERS](.github/CODEOWNERS) names the directory, which requests the
   owner's review on every pull request that changes it, and only the owner
-  merges, so a change to a target is the owner's to make. A target fixes its
-  own text: the definitions it names are outside the directory, and a mission
-  does not change them either. Where a pin file stands beside a frozen
-  statement, the gate's frame check also refuses a change to the statement of
-  a pinned theorem, or to the type or value of a pinned definition, among the
-  declarations of the project's own modules that the frozen statement reaches,
-  until the owner pins again (`lean/AcornTools/Frame.lean`). A theorem's proof
-  is not part of the pin, so a change to a proof alone is not refused.
-  The frame of a learned-state result, below, is pinned in this way.
-  `lean/AcornVerif/Targets/Registry.lean` lists the
-  targets under each mission's issue number. A part of a contract that is not a statement
+  merges, so a change to a registered target is the owner's to make. A
+  registered target fixes its own text: the definitions it names are outside
+  the directory, and a challenge does not change them either. Where a pin file
+  stands beside a frozen statement, the gate's frame check also refuses a
+  change to the statement of a pinned theorem, or to the type or value of a
+  pinned definition, among the declarations of the project's own modules that
+  the frozen statement reaches, until the owner pins again
+  (`lean/AcornTools/Frame.lean`). A theorem's proof is not part of the pin, so
+  a change to a proof alone is not refused. The frame of a learned-state
+  result, below, is pinned in this way.
+  `lean/AcornVerif/Targets/Registry.lean` lists the registered targets under
+  each challenge's issue number. A part of a contract that is not a statement
   to prove, such as a change to a decision's kind or the list of files a pull
-  request may change, is frozen in the issue, and so is the whole contract of a
-  mission with no target: there it is frozen while nobody but the owner has
-  edited the issue last.
-- **What a mission's kind is:** category labels mark the kind of work:
-  `mission:proof` for proofs over
-  executing definitions or mathematical models in `lean/AcornVerif/`,
-  `mission:contract` for Regula decision contracts (`lean/Acorn/Decisions.lean`,
-  `lean/AcornVerif/Decisions.lean`) and bounded host or gate checks,
-  `mission:world` for spatial, kinematic and world-class specifications and
-  proofs, and `mission:prior-art` for prior-art design passes, implementations
-  and proofs. The first three issues labelled mission
+  request may change, is frozen in the issue, and so is the whole contract of
+  a challenge with no registered target: there it is frozen while nobody but
+  the owner has edited the issue last.
+- **What a challenge's kind and subject are:** every accepted challenge carries
+  exactly one kind label—`challenge:discovery` or `challenge:target`—dividing
+  work by what is produced rather than by who writes the statement:
+  - A [*discovery challenge*](docs/roadmap.md#glossary) (`challenge:discovery`)
+    asks for an algorithm Acorn does not have, written as Lean code that runs,
+    with its proof; its statement may be fixed in advance or left to the
+    contributor. A discovery challenge asks for every proof a target challenge
+    would, and for an algorithm as well. It is named for what the work looks
+    for, not for what it finds: completing a challenge of either kind is not by
+    that fact a discovery, and implementing a published algorithm remains
+    prior-art work
+    ([prior art and discovery](docs/prior-art-review.md#prior-art-and-discovery)).
+  - A [*target challenge*](docs/roadmap.md#glossary) (`challenge:target`) asks
+    for the proof of a statement that is fixed before work starts and is about
+    what exists. Either kind of challenge can have registered targets, and a
+    target challenge can have none (for example,
+    [#132](https://github.com/rbeauchamp/acorn/issues/132) and
+    [#174](https://github.com/rbeauchamp/acorn/issues/174) are accepted
+    challenges with no registered target).
+
+  Four subject labels describe the area of work: `subject:proof` for proofs
+  over executing definitions or mathematical models in `lean/AcornVerif/`,
+  `subject:contract` for Regula decision contracts
+  (`lean/Acorn/Decisions.lean`, `lean/AcornVerif/Decisions.lean`) and bounded
+  host or gate checks, `subject:world` for spatial, kinematic and world-class
+  specifications and proofs, and `subject:prior-art` for prior-art design
+  passes, implementations and proofs. The first three accepted challenges
   ([#163](https://github.com/rbeauchamp/acorn/issues/163),
   [#174](https://github.com/rbeauchamp/acorn/issues/174) and
-  [#132](https://github.com/rbeauchamp/acorn/issues/132)) are starter missions
-  of the proof and contract kind (`mission:proof` and `mission:contract`).
-  [#135](https://github.com/rbeauchamp/acorn/issues/135) and
-  [#134](https://github.com/rbeauchamp/acorn/issues/134) were checked and left
-  unlabelled, with the reason recorded on each issue, until their contracts are
-  exact: #135 must fix its slow-variation threshold and #134 its key matrix and
-  feature-rank assumptions. Missions that prove learning and goal-achievement
-  results come with Acorn's research agenda, with no dates promised.
+  [#132](https://github.com/rbeauchamp/acorn/issues/132)) are starter target
+  challenges with proof and contract subjects (`subject:proof` and
+  `subject:contract`). [#135](https://github.com/rbeauchamp/acorn/issues/135)
+  and [#134](https://github.com/rbeauchamp/acorn/issues/134) were checked and
+  left unlabelled, with the reason recorded on each issue, until their
+  contracts are exact: #135 must fix its slow-variation threshold and #134 its
+  key matrix and feature-rank assumptions. Challenges that prove learning and
+  goal-achievement results come with Acorn's research agenda, with no dates
+  promised.
 - **How to find one:** browse
-  [open missions](https://github.com/rbeauchamp/acorn/issues?q=is%3Aopen+label%3Amission),
-  which are always current, or the [mission board](docs/mission-board.md), a dated
-  copy; or run
-  `gh issue list -R rbeauchamp/acorn --label mission --state open --limit 1000`
-  (the command stops silently at its limit, 30 if none is given; if it returns as
-  many results as the limit, run it again with a larger one until it returns fewer).
-- **How to prove a target:** write a theorem whose statement is the target, in a
-  file the mission names, and add an entry for it to the list in
-  `lean/AcornVerif/Landings.lean`: the target's name, the theorem's name and the
-  theorem. The entry compiles only when the theorem proves the statement the
-  registry holds under that name (`statementOf`), so Lean's kernel, not a reader,
-  decides that the target is proved. [Missions](docs/missions.md#step-5-do-the-work)
-  shows both steps.
+  [open challenges](https://github.com/rbeauchamp/acorn/issues?q=is%3Aopen+label%3Achallenge),
+  which are always current, or the [challenge board](docs/challenge-board.md),
+  a dated copy; or run
+  `gh issue list -R rbeauchamp/acorn --label challenge --state open --limit 1000`
+  (the command stops silently at its limit, 30 if none is given; if it returns
+  as many results as the limit, run it again with a larger one until it returns
+  fewer).
+- **How to prove a registered target:** write a theorem whose statement is the
+  registered target, in a file the challenge names, and add an entry for it to
+  the list in `lean/AcornVerif/Landings.lean`: the registered target's name,
+  the theorem's name and the theorem. The entry compiles only when the theorem
+  proves the statement the registry holds under that name (`statementOf`), so
+  Lean's kernel, not a reader, decides that the registered target is proved.
+  [Challenges](docs/challenges.md#step-5-do-the-work) shows both steps.
 - **How to claim it:** open a pull request that closes the issue (`Closes #<id>.`
   in the description), or comment claim on the issue; a claim comment lapses
   after seven days without a pull request that passes the gate.
-- **Files a mission may touch:** modify only the modules and documents the
-  mission names (such as the modules that hold its proofs in `lean/Acorn/` or
+- **Files a challenge may touch:** modify only the modules and documents the
+  challenge names (such as the modules that hold its proofs in `lean/Acorn/` or
   `lean/AcornVerif/`, the decision registries `lean/Acorn/Decisions.lean` and
-  `lean/AcornVerif/Decisions.lean`, `docs/` or `site/`). A mission with targets
-  also adds its entries to `lean/AcornVerif/Landings.lean`, and changes nothing
-  under `lean/AcornVerif/Targets/` and no definition that a target names, which
-  together are its contract. Record citations and decision rationale in the
-  documentation destinations given in
+  `lean/AcornVerif/Decisions.lean`, `docs/` or `site/`). A challenge with
+  registered targets also adds its entries to `lean/AcornVerif/Landings.lean`,
+  and changes nothing under `lean/AcornVerif/Targets/` and no definition that a
+  registered target names, which together are its contract. Record citations and
+  decision rationale in the documentation destinations given in
   [AGENTS](AGENTS.md#learned-only-and-research-admission) and
   [review and delivery](AGENTS.md#review-and-delivery) rather than adding Lean
-  comments under `.no-comments.json`. Files that make up
-  Acorn's trusted base (`scripts/`, `lean/lakefile.lean`, `site/lakefile.toml`,
-  `lean/AcornTools/`, `lean/AcornTools.lean`, `lean/Bootstrap.lean`, `lean/os/`,
-  `.no-comments.json`, `lean/no-comments.pin`
-  and `.github/`) are listed in [CODEOWNERS](.github/CODEOWNERS), which requests
-  the owner's review on every pull request that changes them, and only the
-  owner's account, the one with write access, merges outside pull requests; do
-  not touch them unless the mission contract explicitly requires it. One
-  document under `docs/` is also the owner's,
+  comments under `.no-comments.json`. Files that make up Acorn's trusted base
+  (`scripts/`, `lean/lakefile.lean`, `site/lakefile.toml`, `lean/AcornTools/`,
+  `lean/AcornTools.lean`, `lean/Bootstrap.lean`, `lean/os/`,
+  `.no-comments.json`, `lean/no-comments.pin` and `.github/`) are listed in
+  [CODEOWNERS](.github/CODEOWNERS), which requests the owner's review on every
+  pull request that changes them, and only the owner's account, the one with
+  write access, merges outside pull requests; do not touch them unless the
+  challenge contract explicitly requires it. One document under `docs/` is also
+  the owner's,
   [how a submission on learned agent state is checked](docs/learned-state-check.md):
   [CODEOWNERS](.github/CODEOWNERS) is the list of every such path, and a
-  mission does not touch a path it names unless its contract explicitly
+  challenge does not touch a path it names unless its contract explicitly
   requires it.
-- **Gate to pass:** every mission pull request must pass `./scripts/gate.sh`
+- **Gate to pass:** every challenge pull request must pass `./scripts/gate.sh`
   ([merge gate](docs/verification.md#build-and-source-inventory)), keep the sections of the
-  [pull request template](.github/pull_request_template.md), name its mission
+  [pull request template](.github/pull_request_template.md), name its challenge
   with `Closes #<id>.` in the description, and paste the output of
   `./scripts/gate.sh` from the exact pull request head.
 
@@ -717,23 +742,23 @@ pinned by `lean/AcornVerif/Targets/LearnedStateAcorn.frame`.
 ### AI-generated contributions
 
 Contributions written with or by AI agents and models are welcome across
-missions, proofs, contracts, code and documentation. Pointing an agent at
-[AGENTS](AGENTS.md), this guide and an open mission issue is an intended way to
-contribute.
+challenges, proofs, contracts, code and documentation. Pointing an agent at
+[AGENTS](AGENTS.md), this guide and an open challenge issue is an intended way
+to contribute.
 
 - **Responsibility:** the person directing the agent and submitting the issue or
   pull request is responsible for the contribution: confirming they have the
   right to submit it under the [MIT License](LICENSE), verifying citations and
   external claims against primary sources rather than submitting unverified
-  model output, keeping within the mission's frozen contract and touched files,
-  and running `./scripts/gate.sh` locally before opening or updating a pull
-  request.
+  model output, keeping within the challenge's frozen contract and touched
+  files, and running `./scripts/gate.sh` locally before opening or updating a
+  pull request.
 - **Credit:** squash merges keep the human contributor's Git authorship on main,
   and the pull request description credits both the human contributor and the AI
   agent or model, the agent or model on a line of the form `Agent: <name>`. The
-  [mission board](docs/mission-board.md) counts a landed mission for the account
-  that opened its pull request and for the name on that line
-  ([what the board counts](docs/missions.md#what-the-board-counts)); it counts
+  [challenge board](docs/challenge-board.md) counts a landed challenge for the
+  account that opened its pull request and for the name on that line
+  ([what the board counts](docs/challenges.md#what-the-board-counts)); it counts
   nothing else and grants no repository privilege.
 - **Acceptance:** every contribution is judged by Lean's kernel, the frozen
   theorem or decision contract, `./scripts/gate.sh` and the
@@ -750,17 +775,18 @@ every promise is one that an organization of one owner and its agents can keep:
 - **Who looks at new issues and pull requests, and how soon:** the organization's
   agents and the owner triage new issues and gate-passing pull requests with a
   target initial response within seven days, without promising 24/7 coverage or
-  a fixed merge date. Pull requests that do not name an issue or mission, omit
+  a fixed merge date. Pull requests that do not name an issue or challenge, omit
   the sections of the [pull request template](.github/pull_request_template.md),
-  omit a passing `./scripts/gate.sh` result, or weaken a frozen mission contract
-  may be closed on triage with a note explaining what is needed to reopen.
-- **How a mission claim lapses:** as stated above under claiming, a contributor
-  claims a mission by opening a pull request with `Closes #<id>.` or by
-  commenting claim on the issue; a claim comment lapses after seven days without
-  an open pull request that passes `./scripts/gate.sh`, freeing the mission for
-  others. Multiple contributors or agents may work on an open mission
-  concurrently; the first pull request that preserves the frozen contract and
-  passes `./scripts/gate.sh` and review merges.
+  omit a passing `./scripts/gate.sh` result, or weaken a frozen challenge
+  contract may be closed on triage with a note explaining what is needed to
+  reopen.
+- **How a challenge claim lapses:** as stated above under claiming, a
+  contributor claims a challenge by opening a pull request with `Closes #<id>.`
+  or by commenting claim on the issue; a claim comment lapses after seven days
+  without an open pull request that passes `./scripts/gate.sh`, freeing the
+  challenge for others. Multiple contributors or agents may work on an open
+  challenge concurrently; the first pull request that preserves the frozen
+  contract and passes `./scripts/gate.sh` and review merges.
 - **Merge authority and trusted-base review:** outside pull requests are merged
   only on the owner's word. Only the owner's account has write access to merge,
   after running `./scripts/gate.sh` on the exact pull request head (and a blind
@@ -780,12 +806,13 @@ every promise is one that an organization of one owner and its agents can keep:
   removes a check is admitted only by the owner's own recorded words; and a
   pull request from any other account is read on the owner's side, its whole
   diff, before it is merged. No check enforces any of this yet.
-- **Keeping the board current:** whoever files or merges a mission may
-  [regenerate the board](docs/missions.md#regenerating-the-board) in a pull request,
-  and the organization's agents do so when they triage, with no schedule promised.
-  The board states when it was derived; GitHub stays the record. A pull request that
-  changes how the board is derived regenerates it in that same pull request, from
-  GitHub's own pages, and its author reads the result against GitHub before it merges.
+- **Keeping the board current:** whoever files or merges a challenge may
+  [regenerate the board](docs/challenges.md#regenerating-the-board) in a pull
+  request, and the organization's agents do so when they triage, with no
+  schedule promised. The board states when it was derived; GitHub stays the
+  record. A pull request that changes how the board is derived regenerates it
+  in that same pull request, from GitHub's own pages, and its author reads the
+  result against GitHub before it merges.
 
 ## Scientific evidence
 

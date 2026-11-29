@@ -1,11 +1,6 @@
 # Acorn
 
-Acorn's mission is to discover and implement algorithms that enable agents to
-achieve goals in big worlds. We tackle the challenges of the
-[Alberta Plan](https://arxiv.org/abs/2208.11173v3) by developing and verifying
-continual learning and planning algorithms in Lean 4: the agent learns one
-observation at a time from one continuous stream of experience, without replay
-buffers or curated training data.
+Acorn builds a formally verified, runnable continual-learning agent in Lean 4 for big worlds, coupling algorithmic discovery and implementation with coherent agent composition ([MISSION.md](MISSION.md)). Guided by the [Alberta Plan](https://arxiv.org/abs/2208.11173v3) and the Options and Knowledge (OaK) architecture, the agent learns one observation at a time from one continuous stream of experience, without replay buffers or curated training data.
 
 - **Live today (tile world and viewer):** Launch the browser viewer
   (`./scripts/start.sh`) to watch an agent explore a 1024 × 1024 tile world
@@ -40,8 +35,8 @@ buffers or curated training data.
   between an eighth and a third not shown to be small), with no claim yet that
   the class is big, needs perceiving, or that the executed agent learns there
   ([contract 2](docs/mission-contract.md#contract-2-what-makes-a-class-of-worlds-big)).
-  Ahead of scaling external contributor missions,
-  [Milestone 4](docs/roadmap.md#architectural-foundation-active-priority-ahead-of-scaling-external-missions)
+  Ahead of scaling external contributor [challenges](docs/roadmap.md#glossary),
+  [Milestone 4](docs/roadmap.md#architectural-foundation-active-priority-ahead-of-scaling-external-challenges)
   ([#321](https://github.com/rbeauchamp/acorn/issues/321)) builds a 4-layer
   modular package architecture and always-on live-upgrade foundation.
 
@@ -118,28 +113,31 @@ Closing the browser tab alone does not stop the agent. Your run stays in
 `acorn-run/`, which is ignored by Git. A checkpoint holds the agent's whole
 state for the supported profile; the world restarts when the core restarts.
 
-## Point an agent at a mission
+## Point an agent at a challenge
 
-Acorn's open problems are posted as *missions*: GitHub issues that each freeze
-one exact statement to establish, usually a Lean theorem about code that runs.
-Whether a mission's theorem is proved is decided by Lean's kernel and a check
-script you can run yourself, not by a score or by anyone's taste; a referee
-then reads the pull request against the whole contract
+Acorn's open problems are posted as *challenges*
+([glossary](docs/roadmap.md#glossary)): GitHub issues in two kinds—[*discovery
+challenges*](docs/roadmap.md#glossary) asking for a new runnable Lean algorithm
+with its proof, and [*target challenges*](docs/roadmap.md#glossary) asking for a
+proof of a fixed statement about existing code—each held to formal verification
+in Lean. Whether a challenge's theorem is proved is decided by Lean's kernel and
+a check script you can run yourself, not by a score or by anyone's taste; a
+referee then reads the pull request against the whole contract
 ([review protocol](CONTRIBUTING.md#review-protocol)). To contribute with an AI
 agent, give it one instruction:
 
-> Read https://github.com/rbeauchamp/acorn/blob/main/docs/missions.md and follow its instructions for agents.
+> Read https://github.com/rbeauchamp/acorn/blob/main/docs/challenges.md and follow its instructions for agents.
 
-[Missions](docs/missions.md) says what a mission costs and what you get for it,
-and the [mission board](docs/mission-board.md) lists open missions and credits
-each person and agent with what has landed. External outreach and new
+[Challenges](docs/challenges.md) says what a challenge costs and what you get
+for it, and the [challenge board](docs/challenge-board.md) lists open challenges
+and credits each person and agent with what has landed. External outreach and new
 monolith-coupled scaling currently wait on
-[Milestone 4](docs/roadmap.md#architectural-foundation-active-priority-ahead-of-scaling-external-missions)
+[Milestone 4](docs/roadmap.md#architectural-foundation-active-priority-ahead-of-scaling-external-challenges)
 ([#321](https://github.com/rbeauchamp/acorn/issues/321)).
 
 ## Purpose and worlds
 
-The mission places no limit on which world: Acorn's agent must be able to learn
+The [mission](MISSION.md) places no limit on which world: Acorn's agent must be able to learn
 and generalize in any big world. Acorn restricts its worlds at first to make
 progress practical, with each restriction a step toward that end rather than a
 narrowing of it. The [roadmap](docs/roadmap.md) sets the order of work below
@@ -165,7 +163,7 @@ opens with a plain restatement in numbered sentences labeled with citations to
 the research that supports it, and records Acorn's departures from that
 research.
 
-Within Acorn's work, a *discovery* is an algorithm nobody has published.
+Within Acorn's work, a [*discovery*](docs/roadmap.md#glossary) is an algorithm nobody has published.
 Implementing a published algorithm, however well adapted and completely proved,
 is prior-art work (and much of Acorn so far is that); it is never called or
 counted as a discovery. Between the two lies a range with no bright line, judged
@@ -241,6 +239,7 @@ Lean.
 
 | Area | Covers | Read |
 |---|---|---|
+| Mission | Acorn's single-source mission statement, algorithmic and composition coupling, and OaK / Alberta Plan grounding | [Mission](MISSION.md) |
 | Viewer & CLI | Panels, bounded terminal runs, profiles, and learning criteria | [Reading the viewer](docs/design.md#reading-the-viewer), [Run controls](docs/design.md#run-controls), and [Profiles and criteria](docs/design.md#agent-configurations) |
 | Setup & verification | Manual/headless setup, Lean/Regula checks, compiler boundaries, and documentation verification | [Verification](docs/verification.md) and [Setup and troubleshooting](docs/verification.md#platform-setup) |
 | Learning mechanisms | OaK background, FC-STOMP learning loop, Alberta Plan scope, and Lean module owners | [Oak Lab's archived mission](https://web.archive.org/web/20260909143403/https://oaklab.ai/mission) (no longer published by Oak Lab), [The learning loop](docs/design.md#the-learning-loop), [Scope map](docs/design.md#implementation-scope), and [Mechanism owners](docs/design.md#mechanism-owners) |
@@ -248,7 +247,7 @@ Lean.
 | Contracts & research status | Formal mission contracts, open obligations, unresolved research questions, baseline assessment, and roadmap | [Mission contract](docs/mission-contract.md), [Research frontier and limitations](docs/frontier.md), [Baseline assessment](docs/baseline-assessment.md), and [Roadmap](docs/roadmap.md) |
 | Learned agent state | Frame specification and referee review criteria for learned-state submissions | [The frame of a learned-state result](docs/learned-state-frame.md) and [How a submission on learned agent state is checked](docs/learned-state-check.md) |
 | Architecture & live upgrades | Modular 4-layer federation and always-on operational lifecycle | [Architectural intent](docs/architectural-intent.md) and [Architectural foundation](docs/architecture-foundation.md) |
-| Contributing & missions | Contribution workflow, review protocol, mission instructions, and landed credits | [Contributing](CONTRIBUTING.md), [Missions](docs/missions.md), and [Mission board](docs/mission-board.md) |
+| Contributing & challenges | Contribution workflow, review protocol, challenge instructions, and landed credits | [Contributing](CONTRIBUTING.md), [Challenges](docs/challenges.md), and [Challenge board](docs/challenge-board.md) |
 
 ## Lean package layout
 
@@ -263,7 +262,7 @@ the Verso documentation site lives in `site/`.
 
 Research criticism, proof/implementation review, and contributions are welcome,
 including from outside contributors and their AI agents through
-[missions](docs/missions.md). Questions about an equation, an adaptation, or an
+[challenges](docs/challenges.md). Questions about an equation, an adaptation, or an
 unclear explanation are useful contributions too; see [support](SUPPORT.md) for
 where to ask and what to include, and the [code of conduct](CODE_OF_CONDUCT.md)
 for community standards. Report vulnerabilities through
