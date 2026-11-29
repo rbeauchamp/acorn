@@ -160,6 +160,7 @@ nc_admit_timeout_s=60
 regula_timeout_s=600
 intent_timeout_s=180
 frame_timeout_s=120
+owners_log_timeout_s=60
 nc_timeout_s=300
 provision_budget_s=480
 verify_budget_s=360
@@ -189,6 +190,9 @@ intent_state='not reached'
 frame_dur=''
 frame_start=''
 frame_state='not reached'
+owners_log_dur=''
+owners_log_start=''
+owners_log_state='not reached'
 nc_exec_dur=''
 nc_start=''
 nc_state='not reached'
@@ -205,6 +209,7 @@ verified=1
 audited=1
 intended=1
 framed=1
+owners_logged=1
 commented=1
 
 format_duration() {
@@ -336,7 +341,7 @@ compute_gate_verdict() {
   gate_passed=0
   if [[ "$early_abort" == 1 ]]; then
     gate_verdict_state='interrupted / failed early'
-  elif [[ "$verified" == 0 && "$audited" == 0 && "$intended" == 0 && "$framed" == 0 && "$commented" == 0 ]]; then
+  elif [[ "$verified" == 0 && "$audited" == 0 && "$intended" == 0 && "$framed" == 0 && "$owners_logged" == 0 && "$commented" == 0 ]]; then
     if [[ "$post_checks_status" == 0 ]]; then
       gate_passed=1
       gate_verdict_state='0'
@@ -417,6 +422,36 @@ sync_bg_phase_state() {
     fi
   fi
 
+  if [[ -f "$post_logs/owners-log.started" ]]; then
+    start_raw=$(cat "$post_logs/owners-log.started" 2>/dev/null || true)
+    if [[ "$start_raw" =~ ^[0-9]+$ ]]; then
+      owners_log_start="$start_raw"
+    fi
+  fi
+  if [[ -f "$post_logs/owners-log.status" ]]; then
+    raw=$(cat "$post_logs/owners-log.status" 2>/dev/null || true)
+    if [[ "$raw" =~ ^[0-9]+$ ]]; then
+      owners_logged="$raw"
+      owners_log_state="$raw"
+    elif [[ "$early_abort" == 1 ]]; then
+      owners_log_state='interrupted / unfinished'
+    else
+      owners_log_state='status unavailable'
+    fi
+  elif [[ -f "$post_logs/owners-log.started" ]]; then
+    if [[ "$early_abort" == 1 ]]; then
+      owners_log_state='interrupted / unfinished'
+    else
+      owners_log_state='status unavailable'
+    fi
+  fi
+  if [[ -f "$post_logs/owners-log.dur" ]]; then
+    dur_raw=$(cat "$post_logs/owners-log.dur" 2>/dev/null || true)
+    if [[ "$dur_raw" =~ ^[0-9]+$ ]]; then
+      owners_log_dur="$dur_raw"
+    fi
+  fi
+
   if [[ -z "$nc_refusal" ]]; then
     if [[ -f "$post_logs/no-comments.started" ]]; then
       start_raw=$(cat "$post_logs/no-comments.started" 2>/dev/null || true)
@@ -459,8 +494,8 @@ emit_gate_summary() {
   local workflow_elapsed_dur='' now_epoch=''
   local s1_over=0 s2_over=0 regula_over=0 nc_over=0 gate_over=0 job_over=0 prov_over=0
   local e_s1='' e_s2='' verify_elapsed='' e_reg='' e_nc=''
-  local s_prov='' s_s1='' s_s2='' s_nca='' s_reg='' s_int='' s_frm='' s_nc='' s_post='' nc_label=''
-  local t_prov='' t_s1='' t_s2='' t_nca='' t_reg='' t_int='' t_frm='' t_nc='' t_post=''
+  local s_prov='' s_s1='' s_s2='' s_nca='' s_reg='' s_int='' s_frm='' s_olog='' s_nc='' s_post='' nc_label=''
+  local t_prov='' t_s1='' t_s2='' t_nca='' t_reg='' t_int='' t_frm='' t_olog='' t_nc='' t_post=''
   local f_dur='' f_bud='' f_lim='' f_st=''
   local summary_body='' warnings_body='' timings_line='' row='' summary_suitable=0 summary_fail=0
 
@@ -481,6 +516,7 @@ emit_gate_summary() {
   summary_phase_state s_reg "$regula_state" "$early_abort"
   summary_phase_state s_int "$intent_state" "$early_abort"
   summary_phase_state s_frm "$frame_state" "$early_abort"
+  summary_phase_state s_olog "$owners_log_state" "$early_abort"
   summary_phase_state s_nc "$nc_state" "$early_abort"
   summary_phase_state s_post "$post_wall_state" "$early_abort"
 
@@ -574,6 +610,11 @@ emit_gate_summary() {
       status_label f_st "$s_frm" 0
       printf -v row '| Frame check (frame-check) | %s | - | %s | %s |\n' "$f_dur" "$f_lim" "$f_st"
       summary_body+="$row"
+      summary_phase_dur f_dur "$s_olog" "$owners_log_dur" "$owners_log_start" "$now"
+      format_duration f_lim "$owners_log_timeout_s"
+      status_label f_st "$s_olog" 0
+      printf -v row "| Owners' log append-only check (check-owners-log) | %s | - | %s | %s |\n" "$f_dur" "$f_lim" "$f_st"
+      summary_body+="$row"
       summary_phase_dur f_dur "$s_nc" "$nc_exec_dur" "$nc_start" "$now"
       format_duration f_bud "$nc_budget_s"
       format_duration f_lim "$nc_timeout_s"
@@ -607,10 +648,11 @@ emit_gate_summary() {
     summary_phase_secs t_reg "$s_reg" "$regula_dur" "$regula_start" "$now"
     summary_phase_secs t_int "$s_int" "$intent_dur" "$intent_start" "$now"
     summary_phase_secs t_frm "$s_frm" "$frame_dur" "$frame_start" "$now"
+    summary_phase_secs t_olog "$s_olog" "$owners_log_dur" "$owners_log_start" "$now"
     summary_phase_secs t_nc "$s_nc" "$nc_exec_dur" "$nc_start" "$now"
     summary_phase_secs t_post "$s_post" "$post_wall_dur" "$post_start" "$now"
-    printf -v timings_line 'gate: phase timings (s): provision=%s stage1=%s stage2=%s nc-admit=%s regula=%s intent=%s frame=%s no-comments=%s post-wall=%s (%s, nc-jobs=%s) total=%d\n' \
-      "$t_prov" "$t_s1" "$t_s2" "$t_nca" "$t_reg" "$t_int" "$t_frm" "$t_nc" "$t_post" \
+    printf -v timings_line 'gate: phase timings (s): provision=%s stage1=%s stage2=%s nc-admit=%s regula=%s intent=%s frame=%s owners-log=%s no-comments=%s post-wall=%s (%s, nc-jobs=%s) total=%d\n' \
+      "$t_prov" "$t_s1" "$t_s2" "$t_nca" "$t_reg" "$t_int" "$t_frm" "$t_olog" "$t_nc" "$t_post" \
       "$post_mode" "${nc_jobs:-none}" "$gate_total_dur"
   fi
 
@@ -769,7 +811,7 @@ post_logs="$gate_scratch/logs"
 mkdir -p "$post_logs" "$gate_scratch/prov-tmp" "$gate_scratch/stage1-tmp" \
   "$gate_scratch/stage2-tmp" "$gate_scratch/admit-tmp" \
   "$gate_scratch/regula-tmp" "$gate_scratch/intent-tmp" \
-  "$gate_scratch/frame-tmp" "$gate_scratch/nc-tmp"
+  "$gate_scratch/frame-tmp" "$gate_scratch/owners-log-tmp" "$gate_scratch/nc-tmp"
 
 # Run a foreground bash function in its own process group with an interruptible wait so
 # INT/TERM traps reach and reap the active child group; always reap any surviving
@@ -974,23 +1016,25 @@ fi
 # declarations), required-theorems finds nothing over a non-empty theorem set, and execution finds
 # nothing. Next, frame-check (lean/AcornTools/Frame.lean, 120-second deadline) compares
 # each target's pin file, if it has one (requiring at least one pin file), with the declarations
-# the target reads in the finished build. Last, because the pinned no-comments binary (lean/no-comments.pin) elaborates scoped Lean
+# the target reads in the finished build, and check-owners-log (scripts/tracked-files.sh,
+# 60-second deadline) parses lean/AcornVerif/Intent/OwnersLog.lean at merge-base and HEAD in a
+# closed Lean grammar to enforce append-only prefix preservation of ownersLog.statements. Last, because the pinned no-comments binary (lean/no-comments.pin) elaborates scoped Lean
 # files, it runs (under its 300-second deadline) only when ordinary verification succeeded
 # (guaranteeing source admission passed first), after cache-containment, offline SHA-256 and
 # bounded tracked-file admission (60-second deadline: .no-comments.json, comment-ratchet.json,
 # lean/no-comments.pin); when verification failed, no-comments is refused without elaborating
-# un-admitted sources. The Regula audit and the intent and frame checks run even when an earlier
+# un-admitted sources. The Regula audit and the intent, frame and owners' log checks run even when an earlier
 # step fails. When ordinary verification passed, compiled build outputs, Lake configuration
 # caches, lean/.lake/acorn-path-packages.json and lean/.lake/acorn-tracked-modules.z are already
 # current (scripts/tracked-files.sh sync-config writes its comparison file in TMPDIR and creates
 # no files under lean/.lake/ on a stamp hit, scripts/tracked-files.sh refuses Lake reconfiguring
 # flags in .no-comments.json, and gate.sh isolates every bounded phase's TMPDIR under a
 # parent-owned scratch directory removed on exit or cancellation), so after admitting
-# no-comments upfront, the Regula audit runs in the foreground while lean-intent, frame-check
-# and (when admitted) no-comments run one after another in a background subshell, capping
+# no-comments upfront, the Regula audit runs in the foreground while lean-intent, frame-check,
+# owners' log check and (when admitted) no-comments run one after another in a background subshell, capping
 # no-comments workers to leave one core for Regula's single-threaded kernel replay and limit
-# concurrent worker parallelism; when verification failed, Regula, lean-intent and frame-check
-# run one after another.
+# concurrent worker parallelism; when verification failed, Regula, lean-intent, frame-check and
+# owners' log check run one after another.
 
 verified=0
 stage1_state='running'
@@ -1017,6 +1061,7 @@ fi
 audited=0
 intended=0
 framed=0
+owners_logged=0
 commented=0
 nc_jobs=$(detect_nc_jobs)
 nc_refusal=''
@@ -1025,6 +1070,12 @@ nc_admit_rc=0
 post_mode='serial'
 post_wall_state='running'
 post_start="$SECONDS"
+
+owners_log_args=(check-owners-log --clean)
+if [[ -n "${ACORN_BASE_REF:-}" ]]; then
+  owners_log_args+=(--base-ref "$ACORN_BASE_REF")
+fi
+owners_log_args+=(.)
 
 if [[ "$verified" == 0 ]]; then
   post_mode='overlapped'
@@ -1061,9 +1112,9 @@ if [[ "$verified" == 0 ]]; then
   fi
 
   if [[ "$nc_admitted" == 1 ]]; then
-    step "verification exited $verified; Regula audit beside lean-intent, frame and no-comments checks"
+    step "verification exited $verified; Regula audit beside lean-intent, frame, owners' log and no-comments checks"
   else
-    step "verification exited $verified; Regula audit beside lean-intent and frame checks"
+    step "verification exited $verified; Regula audit beside lean-intent, frame and owners' log checks"
   fi
   bg_supervisor_launched=1
   sup_ctrl="$gate_scratch/sup.ctrl"
@@ -1152,6 +1203,8 @@ if [[ "$verified" == 0 ]]; then
       ./scripts/lean.sh exe intent-check
     run_bg_bounded "$frame_timeout_s" "$gate_scratch/frame-tmp" "$post_logs/frame" \
       ./scripts/lean.sh exe frame-check
+    run_bg_bounded "$owners_log_timeout_s" "$gate_scratch/owners-log-tmp" "$post_logs/owners-log" \
+      ./scripts/tracked-files.sh "${owners_log_args[@]}"
     if [[ "$nc_admitted" == 1 ]]; then
       run_bg_bounded "$nc_timeout_s" "$gate_scratch/nc-tmp" "$post_logs/no-comments" \
         "$nc_bin" "${nc_args[@]}"
@@ -1175,6 +1228,7 @@ if [[ "$verified" == 0 ]]; then
 
   intended=1
   framed=1
+  owners_logged=1
   commented=1
   sync_bg_phase_state 0
 
@@ -1194,11 +1248,22 @@ if [[ "$verified" == 0 ]]; then
     cat "$post_logs/frame.log"
   fi
   if [[ "$frame_state" =~ ^[0-9]+$ ]]; then
-    step "frame check exited $framed; no-comments check"
+    step "frame check exited $framed; owners' log check"
   elif [[ "$frame_state" == 'not reached' ]]; then
-    step "frame check not reached (background supervisor exited $post_checks_status); no-comments check"
+    step "frame check not reached (background supervisor exited $post_checks_status); owners' log check"
   else
-    step "frame check status unavailable (background supervisor exited $post_checks_status); no-comments check"
+    step "frame check status unavailable (background supervisor exited $post_checks_status); owners' log check"
+  fi
+
+  if [[ -f "$post_logs/owners-log.log" ]]; then
+    cat "$post_logs/owners-log.log"
+  fi
+  if [[ "$owners_log_state" =~ ^[0-9]+$ ]]; then
+    step "owners' log check exited $owners_logged; no-comments check"
+  elif [[ "$owners_log_state" == 'not reached' ]]; then
+    step "owners' log check not reached (background supervisor exited $post_checks_status); no-comments check"
+  else
+    step "owners' log check status unavailable (background supervisor exited $post_checks_status); no-comments check"
   fi
 
   if [[ "$nc_refusal" == 'integrity' ]]; then
@@ -1245,7 +1310,15 @@ else
   frame_dur=$((SECONDS - frame_start))
   frame_state="$framed"
 
-  step "frame check exited $framed; no-comments check"
+  step "frame check exited $framed; owners' log check"
+  owners_log_state='running'
+  owners_log_start="$SECONDS"
+  owners_logged=0
+  run_fg_dep_bounded "$owners_log_timeout_s" "$gate_scratch/owners-log-tmp" ./scripts/tracked-files.sh "${owners_log_args[@]}" || owners_logged=$?
+  owners_log_dur=$((SECONDS - owners_log_start))
+  owners_log_state="$owners_logged"
+
+  step "owners' log check exited $owners_logged; no-comments check"
   echo "gate: refusing no-comments check because verification exited $verified" >&2
   nc_refusal='verification'
   nc_state='refused (verification)'

@@ -118,9 +118,9 @@ standard-logical profile enforced by the
 `lean/lakefile.lean` states, and pinned for selected theorems by
 `lean/AcornTools/AxiomPins.lean`), since the algorithm is explicit in the
 running code (Lean's compiler refuses compiled code that reaches a noncomputable
-declaration; [#132](https://github.com/rbeauchamp/acorn/issues/132) had proposed
-a source-admission check refusing noncomputable in executing modules and was
-closed without being completed).
+declaration, and source admission in `lean/AcornTools/Boundary/Audit.lean` also
+refuses `noncomputable` in executing modules, absorbing the check originally
+proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
 
 - **What a challenge is:** a GitHub issue labelled challenge
   ([glossary](docs/roadmap.md#glossary)) whose contract, the exact Lean theorem
@@ -233,9 +233,11 @@ closed without being completed).
   (not on a draft pull request until marked ready, and not on a pull request
   opened under the owner's own account), and only the owner's account, the one
   with write access, merges outside pull requests; do not touch them unless the
-  challenge contract explicitly requires it. Two documents under `docs/` are also
-  the owner's, the [review protocol](docs/review-protocol.md) and
-  [how a submission on learned agent state is checked](docs/learned-state-check.md):
+  challenge contract explicitly requires it. Two documents under `docs/`—the
+  [review protocol](docs/review-protocol.md) and
+  [how a submission on learned agent state is checked](docs/learned-state-check.md)—and
+  the append-only owners' log (`lean/AcornVerif/Intent/OwnersLog.lean`, enforced
+  append-only by `./scripts/gate.sh`) are also the owner's:
   [CODEOWNERS](.github/CODEOWNERS) is the list of every such path, and a
   challenge does not touch a path it names unless its contract explicitly
   requires it.

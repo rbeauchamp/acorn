@@ -1,3 +1,5 @@
+module
+
 import LeanIntent.Confirmation.Read
 import LeanIntent.Implementation.Read
 import LeanIntent.Required.Read
@@ -9,7 +11,7 @@ namespace AcornIntentCheck
 
 open Lean
 
-def awaiting : List (Name × String) :=
+public def awaiting : List (Name × String) :=
   [(`AcornVerif.Intent.Decisions.hashDeliverable, "rbeauchamp/acorn#184"),
     (`AcornVerif.Intent.Decisions.worldInterfaceDeliverable, "rbeauchamp/acorn#213"),
     (`AcornVerif.Intent.Decisions.oneStreamDeliverable, "rbeauchamp/acorn#215")]
@@ -336,7 +338,7 @@ def runExecutableWorker : IO Unit := do
     ("executable", executableToJson exe),
     ("heartbeats", toJson used)]).compress
 
-def run : IO Bool := do
+public def run : IO Bool := do
   AcornTrackedFiles.verifyGitRoot ".." "" true
   let (libraries, modules) ← projectModules
   let executables ← projectExecutables
@@ -390,6 +392,8 @@ def run : IO Bool := do
   return phase1.ok && executed.findings.isEmpty
 
 end AcornIntentCheck
+
+public section
 
 unsafe def main (args : List String) : IO UInt32 := do
   match args with

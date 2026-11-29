@@ -1,8 +1,12 @@
+module
+
 import Lean.Data.Json.Parser
 import Lean.Data.Json.FromToJson.Basic
-import AcornTools.ModuleInventory
-import AcornTools.Ownership
+public import AcornTools.ModuleInventory
+public import AcornTools.Ownership
 import AcornTools.TrackedFiles
+
+public section
 
 namespace AcornOwnershipAudit
 open Lean

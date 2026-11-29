@@ -212,9 +212,9 @@ and isolated entry environments. Retain compiler ownership, duplicate-declaratio
 refusals and each entry's actual import closure. Shared memory must outlive every
 consumer; never free one environment's regions while a sibling still uses them.
 After ordinary verification passes in `scripts/gate.sh`, run the post-verification
-checks (`lean-intent`, `frame-check` and the SHA-256-verified `no-comments`
-check, after bounded upfront admission refusing Lake reconfiguring flags)
-sequentially in a background subshell beside the Regula audit, sizing
+checks (`lean-intent`, `frame-check`, `check-owners-log` and the SHA-256-verified
+`no-comments` check, after bounded upfront admission refusing Lake reconfiguring
+flags) sequentially in a background subshell beside the Regula audit, sizing
 `no-comments` worker concurrency (`clamp(cpus - 1, 1, 6)`) to leave a core for
 Regula's single-threaded kernel replay and limit concurrent worker parallelism
 (note this caps worker count rather than enforcing a hard combined-memory

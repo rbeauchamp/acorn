@@ -1,3 +1,5 @@
+module
+
 import Std.Data.HashSet.Basic
 
 namespace AcornTrackedFiles
@@ -9,7 +11,7 @@ private def isHexOid (value : String) : Bool :=
   (value.length == 40 || value.length == 64) &&
     value.toList.all (fun c => c.isDigit || ('a' ≤ c && c ≤ 'f'))
 
-def checkComponents (rel : String) : IO (List String) := do
+public def checkComponents (rel : String) : IO (List String) := do
   if rel.isEmpty || rel.startsWith "/" || rel.endsWith "/" ||
       rel.contains '\n' || rel.contains '\r' || rel.contains (Char.ofNat 0) then
     throw (IO.userError s!"unsupported tracked path: {rel}")
@@ -30,7 +32,7 @@ private def ensureAncestors (root : System.FilePath)
         throw (IO.userError s!"non-directory ancestor {curRel}")
       seenDirs.modify (·.insert curRel)
 
-def ensureRegular (root : System.FilePath) (rel : String) : IO Unit := do
+public def ensureRegular (root : System.FilePath) (rel : String) : IO Unit := do
   let parts ← checkComponents rel
   let seenDirs ← IO.mkRef ({} : Std.HashSet String)
   ensureAncestors root seenDirs parts
@@ -38,7 +40,7 @@ def ensureRegular (root : System.FilePath) (rel : String) : IO Unit := do
   unless entryMeta.type == .file do
     throw (IO.userError s!"non-regular tracked entry {rel}")
 
-def ensureRegularDir (root : System.FilePath) (rel : String) : IO Unit := do
+public def ensureRegularDir (root : System.FilePath) (rel : String) : IO Unit := do
   let parts ← checkComponents rel
   let seenDirs ← IO.mkRef ({} : Std.HashSet String)
   ensureAncestors root seenDirs parts
@@ -78,7 +80,7 @@ private def verifyCleanHead (repoTop : String) : IO Unit := do
     unless record.startsWith "H " do
       throw (IO.userError s!"tracked entry has non-clean Git index flag: {record}")
 
-def verifyGitRoot (dir : System.FilePath) (expectedPrefix : String)
+public def verifyGitRoot (dir : System.FilePath) (expectedPrefix : String)
     (requireClean : Bool := true) : IO Unit := do
   let dirMeta ← dir.symlinkMetadata
   unless dirMeta.type == .dir do
@@ -120,7 +122,7 @@ private def parseStageRecords (stdout : String) : IO (Array String) := do
     paths := paths.push path
   return paths.qsort (· < ·)
 
-def listTracked (dir : System.FilePath) (expectedPrefix : String)
+public def listTracked (dir : System.FilePath) (expectedPrefix : String)
     (requireClean : Bool := true) : IO (Array String) := do
   verifyGitRoot dir expectedPrefix requireClean
   let out ← IO.Process.output {
@@ -140,7 +142,7 @@ def listTracked (dir : System.FilePath) (expectedPrefix : String)
       throw (IO.userError s!"non-regular tracked entry {path}")
   return paths
 
-def ensureTrackedRegular (dir : System.FilePath) (expectedPrefix : String)
+public def ensureTrackedRegular (dir : System.FilePath) (expectedPrefix : String)
     (rel : String) (requireClean : Bool := true) : IO Unit := do
   discard (checkComponents rel)
   if rel.startsWith ":" || rel.startsWith "-" then
@@ -158,16 +160,16 @@ def ensureTrackedRegular (dir : System.FilePath) (expectedPrefix : String)
     throw (IO.userError s!"path is not a tracked regular file: {rel}")
   ensureRegular dir rel
 
-def admitLeanToolchain : IO Unit :=
+public def admitLeanToolchain : IO Unit :=
   ensureTrackedRegular "." "lean/" "lean-toolchain" false
 
-def bootstrapProcess (args : Array String) : IO IO.Process.SpawnArgs := do
+public def bootstrapProcess (args : Array String) : IO IO.Process.SpawnArgs := do
   ensureTrackedRegular "." "lean/" "Bootstrap.lean" false
   admitLeanToolchain
   return { cmd := "lean", args := #["-DwarningAsError=true", "-DautoImplicit=false", "--run",
     "Bootstrap.lean"] ++ args, stdin := .null }
 
-def runTrackedHelperStdout (repoRoot : System.FilePath) (args : Array String)
+public def runTrackedHelperStdout (repoRoot : System.FilePath) (args : Array String)
     (requireClean : Bool := true) : IO String := do
   ensureTrackedRegular repoRoot "" "scripts/tracked-files.sh" requireClean
   let helper := repoRoot / "scripts/tracked-files.sh"
@@ -176,7 +178,7 @@ def runTrackedHelperStdout (repoRoot : System.FilePath) (args : Array String)
     throw (IO.userError (out.stderr ++ out.stdout).trimAscii.toString)
   return out.stdout
 
-def runTrackedHelper (repoRoot : System.FilePath) (args : Array String)
+public def runTrackedHelper (repoRoot : System.FilePath) (args : Array String)
     (requireClean : Bool := true) : IO Unit :=
   discard (runTrackedHelperStdout repoRoot args requireClean)
 
@@ -193,7 +195,7 @@ private def randomHex8 : IO String := do
     out := out ++ byteHex b
   return out
 
-def writeFileAtomicExclusive (path : System.FilePath) (text : String) : IO Unit := do
+public def writeFileAtomicExclusive (path : System.FilePath) (text : String) : IO Unit := do
   let pid ← IO.Process.getPID
   for _ in [:16] do
     let suffix ← randomHex8

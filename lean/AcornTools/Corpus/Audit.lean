@@ -1,10 +1,14 @@
+module
+
 import Acorn.Host.AuditPins
 import Acorn.Host.Viewer.Html
 import AcornTools.ModuleInventory
 import AcornTools.TrackedFiles
-import AcornTools.Corpus.Documents
+public import AcornTools.Corpus.Documents
 import AcornTools.Corpus.Pins
 import AcornTools.Corpus.Browser
+
+public section
 
 namespace AcornCorpus
 

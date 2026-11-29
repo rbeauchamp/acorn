@@ -1,6 +1,10 @@
-import Lean
-import Acorn.Provenance
+module
+
+public import Lean
+public import Acorn.Provenance
 import AcornTools.TrackedFiles
+
+public section
 
 namespace AcornDepartureAudit
 open Lean Acorn

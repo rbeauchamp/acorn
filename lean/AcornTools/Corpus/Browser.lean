@@ -1,9 +1,13 @@
+module
+
 import Acorn.Host.Viewer.BrowserStore
 import Acorn.Host.Viewer.Buffer
 import Acorn.Host.Viewer.Retry
 import Acorn.Host.Viewer.Supervision
 import Acorn.Host.Viewer.WorldMemory
 import AcornTools.TrackedFiles
+
+public section
 
 namespace AcornBrowserAudit
 open Acorn.Host.Viewer
