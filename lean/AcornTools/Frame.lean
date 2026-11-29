@@ -1112,8 +1112,8 @@ def run (args : List String) : IO UInt32 := do
       initSearchPath sysroot
       let files ← pinFiles
       if files.isEmpty then
-        IO.println "frame: no pin file under AcornVerif/Targets, so no target's frame is pinned"
-        return 0
+        IO.eprintln "frame-check: no pin file under AcornVerif/Targets"
+        return 1
       let mut same := true
       for file in files do
         unless ← verify file do same := false
