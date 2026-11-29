@@ -1,22 +1,25 @@
-import Lean.Environment
-import Lean.Compiler.IR.Basic
+module
+
+public import Lean.Environment
+public import Lean.Compiler.IR.Basic
+public import Lean.Data.NameMap.Basic
+public import AcornVerif.Resource.WordKernel
 import Lean.Compiler.IR.CompilerM
 import Lean.Compiler.IR.EmitUtil
 import Lean.Compiler.IR.Format
 import Lean.Compiler.ModPkgExt
 import Lean.Compiler.NameMangling
 import Lean.Util.Path
-import AcornVerif.Resource.WordKernel
 import AcornTools.TrackedFiles
 
 namespace AcornNativeResourceAudit
 open Lean Lean.IR AcornVerif.Resource
 
-def wordType : IRType → Bool
+public def wordType : IRType → Bool
   | .uint8 | .uint32 | .uint64 | .float | .float32 => true
   | _ => false
 
-def primitive (name : Name) : Bool :=
+public def primitive (name : Name) : Bool :=
   #[`UInt64.land, `UInt64.lor, `UInt64.xor, `UInt64.add, `UInt64.sub,
     `UInt64.div, `UInt64.mod, `UInt64.log2, `UInt32.toUInt64,
     `UInt32.xor, `UInt32.land, `UInt32.shiftRight, `Float32.ofBits, `Float32.toFloat, `UInt64.neg, `UInt64.toFloat, `Float.toBits, `Float.ofBits, `Float.add, `Float.sub, `Float.mul, `Float.div,
@@ -25,17 +28,17 @@ def primitive (name : Name) : Bool :=
     `UInt64.shiftLeft, `UInt64.shiftRight, `UInt64.decLt, `UInt64.decLe,
     `UInt64.decEq, `UInt64.toUInt32, `Int32.neg, `Int64.toInt, `Int64.ofInt, `UInt32.toNat, `Int64.neg, `Int32.sub, `Int32.toInt64].contains name
 
-def intervalReader (name : Name) : Bool :=
+public def intervalReader (name : Name) : Bool :=
   #[`Acorn.Interval32.instDecidableContains, `Acorn.Interval32.saturate].contains name
 
-def integerEgress (name : Name) : Bool :=
+public def integerEgress (name : Name) : Bool :=
   #[`Int64.toInt, `Int64.ofInt, `UInt32.toNat, `Acorn.Conversion.toI64,
     `Acorn.Host.coordinateCast, `Acorn.Features.durationRemaining].contains name
 
-def integerIngress (name : Name) : Bool :=
+public def integerIngress (name : Name) : Bool :=
   #[`Int64.ofInt, `Acorn.Host.coordinateFloat, `Acorn.Host.coordinateWord].contains name
 
-def admittedSignature (declaration : Decl) : Bool :=
+public def admittedSignature (declaration : Decl) : Bool :=
   if integerIngress declaration.name then
     declaration.params.size == 1 && declaration.params[0]!.ty == .tobject &&
       declaration.params[0]!.borrow && wordType declaration.resultType
@@ -47,14 +50,14 @@ def admittedSignature (declaration : Decl) : Bool :=
     (wordType declaration.resultType ||
       (integerEgress declaration.name && declaration.resultType == .tobject))
 
-abbrev Joins := List (JoinPointId × Array Param × FnBody)
+public abbrev Joins := List (JoinPointId × Array Param × FnBody)
 
-inductive Request where
+public inductive Request where
   | decl (name : Name) (calls : List Name)
   | body (owner : Name) (body : FnBody) (calls : List Name)
       (joins : Joins) (jumps : List JoinPointId)
 
-def extract (env : Environment) (onceSymbols globalSymbols : List String) (startup : Bool) (cutTail : Option Name) (power : Option WordTree) : Nat → Request → Except String WordTree
+public def extract (env : Environment) (onceSymbols globalSymbols : List String) (startup : Bool) (cutTail : Option Name) (power : Option WordTree) : Nat → Request → Except String WordTree
   | 0, _ => .error "resource extraction depth exceeded"
   | fuel + 1, request => do
     match request with
@@ -148,7 +151,7 @@ def extract (env : Environment) (onceSymbols globalSymbols : List String) (start
       | .ret (.var _) => return .step .transfer .done
       | _ => throw s!"unadmitted control or heap operation in {owner}: {Lean.IR.formatFnBodyHead body}"
 
-inductive CounterOrigin where
+public inductive CounterOrigin where
   | counter
   | literal (value : Nat)
   | half
@@ -156,13 +159,13 @@ inductive CounterOrigin where
   | other
   deriving BEq
 
-abbrev Origins := List (VarId × CounterOrigin)
+public abbrev Origins := List (VarId × CounterOrigin)
 
-def origin (facts : Origins) : Arg → CounterOrigin
+public def origin (facts : Origins) : Arg → CounterOrigin
   | .var id => (facts.find? (fun entry => entry.1 == id)).map Prod.snd |>.getD .other
   | _ => .other
 
-def expressionOrigin (facts : Origins) : IR.Expr → CounterOrigin
+public def expressionOrigin (facts : Origins) : IR.Expr → CounterOrigin
   | .lit (.num value) => .literal value
   | .fap name args =>
     if args.size != 2 then .other
@@ -173,7 +176,7 @@ def expressionOrigin (facts : Origins) : IR.Expr → CounterOrigin
     else .other
   | _ => .other
 
-def checkHalving (owner : Name) : Nat → FnBody → Origins → Joins →
+public def checkHalving (owner : Name) : Nat → FnBody → Origins → Joins →
     List JoinPointId → Option Bool → Except String Nat
   | 0, _, _, _, _, _ => .error "halving extraction depth exceeded"
   | fuel + 1, body, facts, joins, jumps, nonzero => do
@@ -225,7 +228,7 @@ def checkHalving (owner : Name) : Nat → FnBody → Origins → Joins →
       return 0
     | _ => throw "unadmitted halving control"
 
-def extractHalving (env : Environment) (onceSymbols globalSymbols : List String) (owner : Name) : Except String WordTree := do
+public def extractHalving (env : Environment) (onceSymbols globalSymbols : List String) (owner : Name) : Except String WordTree := do
   let some (.fdecl _ parameters result body _) := Lean.IR.findEnvDecl env owner
     | throw "missing halving compiler declaration"
   unless parameters.size == 3 && parameters[0]!.ty == .uint64 &&
@@ -235,13 +238,13 @@ def extractHalving (env : Environment) (onceSymbols globalSymbols : List String)
   unless 0 < edges do throw "halving declaration has no recurrence"
   extract env onceSymbols globalSymbols false (some owner) none 4096 (.decl owner [])
 
-def onceNames : WordTree → List String
+public def onceNames : WordTree → List String
   | .done => []
   | .step (.cacheRead name _) next => name :: onceNames next
   | .step _ next => onceNames next
   | .seq first next | .branch first next => onceNames first ++ onceNames next
 
-def initializerClosure (env : Environment) (onceSymbols globalSymbols : List String) : Nat → List (String × List String) → List InitCell →
+public def initializerClosure (env : Environment) (onceSymbols globalSymbols : List String) : Nat → List (String × List String) → List InitCell →
     Except String (List InitCell)
   | 0, _, _ => .error "initializer closure depth exceeded"
   | fuel + 1, pending, admitted => do
@@ -257,7 +260,7 @@ def initializerClosure (env : Environment) (onceSymbols globalSymbols : List Str
           ((onceNames tree).map (fun child => (child, name :: ancestors)) ++ rest)
           (⟨name, tree⟩ :: admitted)
 
-def roots : Array (Name × Nat) :=
+public def roots : Array (Name × Nat) :=
   #[(`Acorn.Binary32.add, 9), (`Acorn.Binary32.sub, 9),
     (`Acorn.Binary32.mul, 9), (`Acorn.Binary32.div, 9), (`Acorn.Binary32.ofUInt64, 5),
     (`Acorn.Binary64.add, 9), (`Acorn.Binary64.sub, 9), (`Acorn.Binary64.mul, 9),
@@ -293,7 +296,7 @@ private def splitOnSep (s sep : String) : List String :=
   let cs := s.toList
   (splitOnSepAux sep.toList (cs.length + 1) cs []).map String.ofList
 
-def splitEagerInitializerLine (pkgPrefix line : String) : Except String (Option (String × String)) := do
+public def splitEagerInitializerLine (pkgPrefix line : String) : Except String (Option (String × String)) := do
   let parts := splitOnSep line " = _init_"
   match parts with
   | [_] => return none
@@ -318,7 +321,7 @@ private def readVerifiedC (irCPaths : NameMap System.FilePath) (owner : Name) : 
     throw (IO.userError s!"native resource: non-regular C artifact for {owner}: {path}")
   IO.FS.readFile path
 
-def readOnceSymbols (env : Environment) (admitted : Array Name)
+public def readOnceSymbols (env : Environment) (admitted : Array Name)
     (irCPaths : NameMap System.FilePath) : IO (List String) := do
   let mut result := []
   for owner in admitted do
@@ -337,7 +340,7 @@ def readOnceSymbols (env : Environment) (admitted : Array Name)
           result := symbol :: result
   return result
 
-def eagerInitializers (env : Environment) (admitted : Array Name)
+public def eagerInitializers (env : Environment) (admitted : Array Name)
     (irCPaths : NameMap System.FilePath) : IO (Array (Name × Name × String)) := do
   let mut entries : Array (Name × Name × String) := #[]
   for mod in admitted do
@@ -417,7 +420,7 @@ private unsafe def withScopedImportModules {α : Type} (library : System.FilePat
     finally
       flushOLeanCache library
 
-unsafe def audit (admitted : Array Name) (irCPaths : NameMap System.FilePath) : IO Unit := do
+public unsafe def audit (admitted : Array Name) (irCPaths : NameMap System.FilePath) : IO Unit := do
   if admitted.isEmpty then
     throw (IO.userError "native resource: empty admitted native module set")
   AcornTrackedFiles.admitLeanToolchain

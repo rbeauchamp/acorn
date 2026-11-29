@@ -1,4 +1,6 @@
-import Lean.Data.Name
+module
+
+public import Lean.Data.Name
 import Lean.Data.NameMap.Basic
 import Lean.Data.Json.Parser
 import Lean.Data.Json.FromToJson.Basic
@@ -11,16 +13,16 @@ import AcornTools.TrackedFiles
 namespace AcornNativeAudit
 open Lean
 
-def require (condition : Bool) (message : String) : IO Unit :=
+public def require (condition : Bool) (message : String) : IO Unit :=
   unless condition do throw (IO.userError s!"native boundary: {message}")
 
-def read (path : System.FilePath) : IO String := do
+public def read (path : System.FilePath) : IO String := do
   let entryMeta ← path.symlinkMetadata
   unless entryMeta.type == .file do
     throw (IO.userError s!"native boundary: non-regular file {path}")
   IO.FS.readFile path
 
-def functionBody (source symbol : String) : Option String := do
+public def functionBody (source symbol : String) : Option String := do
   let marker := if symbol.startsWith "_init_" then "static " else "LEAN_EXPORT "
   let start ← (source.splitOn "\n").find? fun line =>
     line.startsWith marker && (line.splitOn (symbol ++ "(")).length > 1 && line.endsWith "{"
@@ -35,7 +37,7 @@ def functionBody (source symbol : String) : Option String := do
     body := body.push c
   none
 
-def orderedCalls (source symbol : String) (calls : Array String) : IO Unit := do
+public def orderedCalls (source symbol : String) (calls : Array String) : IO Unit := do
   let some body := functionBody source symbol
     | throw (IO.userError s!"missing compiled definition {symbol}")
   let mut remaining := body
@@ -44,7 +46,7 @@ def orderedCalls (source symbol : String) (calls : Array String) : IO Unit := do
     require (parts.length > 1) s!"{symbol} lacks ordered call {call}"
     remaining := String.intercalate (call ++ "(") parts.tail
 
-def orderedClosures (source symbol : String) (closures : Array String) : IO Unit := do
+public def orderedClosures (source symbol : String) (closures : Array String) : IO Unit := do
   let some body := functionBody source symbol
     | throw (IO.userError s!"missing compiled definition {symbol}")
   let mut remaining := body
@@ -54,7 +56,7 @@ def orderedClosures (source symbol : String) (closures : Array String) : IO Unit
     require (parts.length > 1) s!"{symbol} lacks ordered closure {closure}"
     remaining := String.intercalate token parts.tail
 
-def selfTailJump (source symbol : String) : IO Unit := do
+public def selfTailJump (source symbol : String) : IO Unit := do
   let some body := functionBody source symbol
     | throw (IO.userError s!"missing compiled definition {symbol}")
   require ((body.splitOn "_start:").length > 1) s!"{symbol} lacks _start label"
@@ -95,32 +97,45 @@ private def splitCharKeepEmpty (sep : Char) : List Char → List Char → List S
     else
       splitCharKeepEmpty sep rest (c :: cur)
 
-def primitiveAllowed (owner : Name) (token : String) : Bool :=
+private def nameEq : Name → Name → Bool
+  | .anonymous, .anonymous => true
+  | .str p1 s1, .str p2 s2 => s1 == s2 && nameEq p1 p2
+  | .num p1 n1, .num p2 n2 => n1 == n2 && nameEq p1 p2
+  | _, _ => false
+
+public def primitiveAllowed (owner : Name) (token : String) : Bool :=
   ["lean_float_of_bits", "lean_float_to_bits", "lean_float_add", "lean_float_sub",
     "lean_float_mul", "lean_float_div", "lean_float_once", "lean_float32_of_bits",
     "lean_float32_to_bits", "lean_float32_add", "lean_float32_sub", "lean_float32_mul",
     "lean_float32_div", "lean_float32_once", "lean_float32_to_float", "lean_float32_to_uint8",
     "lean_float_to_float32", "lean_uint64_to_float", "lean_uint64_to_float32"].contains token ||
-  (owner == `Acorn.Host.Endurance &&
+  (nameEq owner `Acorn.Host.Endurance &&
     ["lean_float_decLt", "lean_float_decLe", "lean_float32_isnan", "lean_float32_isinf",
       "lean_float32_of_nat", "lean_float_of_nat"].contains token) ||
-  (owner == `Acorn.Host.Viewer.BrowserMath &&
+  (nameEq owner `Acorn.Host.Viewer.BrowserMath &&
     ["lean_float_of_nat", "lean_float_isnan", "lean_float_isinf", "lean_float_decLt",
       "lean_float_negate", "lean_float_beq"].contains token)
 
-def checkPrimitives (owner : Name) (source : String) : Except String Unit := do
+private def formatName : Name → String
+  | .anonymous => ""
+  | .str .anonymous seg => seg
+  | .str parent seg => formatName parent ++ "." ++ seg
+  | .num .anonymous n => toString n
+  | .num parent n => formatName parent ++ "." ++ toString n
+
+public def checkPrimitives (owner : Name) (source : String) : Except String Unit := do
   let tokens := splitCharsBy (fun c => !c.isAlphanum && c != '_') source.toList []
   for token in tokens do
     if hasPrefix token "lean_float" || containsSubstr token "_to_float" then
       unless primitiveAllowed owner token do
-        throw s!"{owner}: unreviewed native primitive {token}"
+        throw s!"{formatName owner}: unreviewed native primitive {token}"
 
-def primitives (owner : Name) (source : String) : IO Unit :=
+public def primitives (owner : Name) (source : String) : IO Unit :=
   match checkPrimitives owner source with
   | .ok () => pure ()
   | .error msg => throw (IO.userError s!"native boundary: {msg}")
 
-def forbiddenFloatArgument (argument : String) : Bool :=
+public def forbiddenFloatArgument (argument : String) : Bool :=
   let lower := toLowerAscii argument
   ["-ffast-math", "-ofast", "-ffp-contract=fast", "-ffp-contract=on",
     "-funsafe-math-optimizations", "-ffinite-math-only", "-fassociative-math",
@@ -129,7 +144,7 @@ def forbiddenFloatArgument (argument : String) : Bool :=
   hasPrefix lower "-ffp-contract=fast" ||
   hasPrefix lower "-mrecip"
 
-def allowedArgument (argument : String) : Bool :=
+public def allowedArgument (argument : String) : Bool :=
   !forbiddenFloatArgument argument &&
   !argument.toList.any (fun c => c == '\'' || c == '"' || c == '\\' ||
     c == '\n' || c == '\r' || c == Char.ofNat 0) &&
@@ -153,7 +168,7 @@ private def collectCInputs : List String → List String
     if hasSuffix arg ".c" then arg :: collectCInputs rest else collectCInputs rest
   | [] => []
 
-def checkCommandArgs (requireNoFastMath : Bool)
+public def checkCommandArgs (requireNoFastMath : Bool)
     (expectedCSuffix? expectedOSuffix? : Option String) (args : List String) : Except String Unit := do
   let compiler :: arguments := args
     | throw "empty native compiler command"
@@ -188,7 +203,7 @@ def checkCommandArgs (requireNoFastMath : Bool)
     | [] => throw s!"native command lacks C source input matching {cSuffix}"
     | _ => throw "native command specifies multiple C source inputs"
 
-def checkCompileLogMessages (requireNoFastMath : Bool)
+public def checkCompileLogMessages (requireNoFastMath : Bool)
     (expectedCSuffix? expectedOSuffix? : Option String)
     (messages : List String) : Except String Unit := do
   let mut commands := 0
@@ -200,7 +215,7 @@ def checkCompileLogMessages (requireNoFastMath : Bool)
   unless commands == 1 do
     throw s!"expected one compilation command, found {commands}"
 
-def compileFlags (text : String) (requireNoFastMath : Bool := true)
+public def compileFlags (text : String) (requireNoFastMath : Bool := true)
     (expectedCSuffix? expectedOSuffix? : Option String := none) : IO Unit := do
   let trace ← IO.ofExcept (Json.parse text)
   let log ← IO.ofExcept (trace.getObjValAs? (Array Json) "log")
@@ -212,7 +227,7 @@ def compileFlags (text : String) (requireNoFastMath : Bool := true)
   | .ok () => pure ()
   | .error msg => throw (IO.userError s!"native boundary: {msg}")
 
-structure LockedPackageSpec where
+public structure LockedPackageSpec where
   rawName : String
   dirName : String
   rev : String
@@ -220,7 +235,7 @@ structure LockedPackageSpec where
   manifestFile : String
   deriving BEq
 
-structure LockedPackage where
+public structure LockedPackage where
   name : Name
   dirName : String
   rev : String
@@ -228,7 +243,7 @@ structure LockedPackage where
   lakeDir : String
   irDir : System.FilePath
 
-structure ManifestLock where
+public structure ManifestLock where
   rootPkgName : String
   lakeDir : String
   packagesDir : String
@@ -381,7 +396,7 @@ private def ensureContainedRegular (ownerDir candidate : System.FilePath)
     throw (IO.userError s!"native boundary: path mismatch for {candidate}: expected {verified}")
   return (relParts, realVerified)
 
-def validateManifestLayout (version rootPkgName packagesDir lakeDir : String)
+public def validateManifestLayout (version rootPkgName packagesDir lakeDir : String)
     (rawEntries : List (String × String × String × String × String × Bool)) :
     Except String (List LockedPackageSpec) := do
   unless version == "1.3.0" do
@@ -605,7 +620,7 @@ private def parseTransImports (label : String) (json : Json) : IO (Array Name) :
     mods := mods.push mod
   return mods
 
-def forbiddenRuntimePackage (dirName : String) : Bool :=
+public def forbiddenRuntimePackage (dirName : String) : Bool :=
   ["floatlib", "lean-intent", "mathlib", "regula"].contains (toLowerAscii dirName)
 
 private def verifyIrBundle (pkgDir : System.FilePath) (lakeDir : String) (mod : Name)
@@ -750,7 +765,7 @@ private def readIrC (irCPaths : NameMap System.FilePath) (mod : Name) : IO Strin
     | throw (IO.userError s!"native boundary: missing verified C artifact for {mod}")
   read path
 
-unsafe def audit : IO Unit := do
+public unsafe def audit : IO Unit := do
   let manifest ← admitManifest
   let allRootModules ← AcornModuleInventory.allModules
   let modules ← AcornModuleInventory.projectModules
@@ -946,7 +961,7 @@ private theorem forbiddenRuntimePackage_blocks_proof_pkgs :
 
 end AcornNativeAudit
 
-unsafe def main (args : List String) : IO UInt32 := do
+public unsafe def main (args : List String) : IO UInt32 := do
   unless args.isEmpty do
     IO.eprintln "usage: native-audit"
     return 1
