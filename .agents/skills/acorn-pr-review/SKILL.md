@@ -11,9 +11,9 @@ Apply current `AGENTS.md` for verification, merge authority and record retention
 
 This is the review an author runs on their own change, with a reviewer the
 author chooses. It discharges nothing of the
-[review protocol](../../../CONTRIBUTING.md#review-protocol), for any pull
+[review protocol](../../../docs/review-protocol.md), for any pull
 request. There
-[which review a pull request gets](../../../CONTRIBUTING.md#which-review-a-pull-request-gets)
+[which review a pull request gets](../../../docs/review-protocol.md#which-review-a-pull-request-gets)
 says which review the pull request gets: the referee's review or the short
 review, from a reviewer assigned under the protocol's rule of assignment
 (with that rule governing when an uninvolved person is eligible and how the
