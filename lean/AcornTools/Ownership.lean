@@ -1,4 +1,8 @@
-import Init
+module
+
+public import Init
+
+public section
 
 namespace AcornOwnership
 open Lean
@@ -8,7 +12,7 @@ def siteModules : Array Name := #[
   `AcornSite.Reference, `Main
 ]
 
-def executables : Array (String × Name) := #[
+@[expose] def executables : Array (String × Name) := #[
   ("swifttd-native", `Entry.SwiftTdNative),
   ("feature-native", `Entry.FeatureNative),
   ("control-native", `Entry.ControlNative),

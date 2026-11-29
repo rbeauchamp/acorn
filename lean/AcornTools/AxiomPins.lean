@@ -1,5 +1,7 @@
-import Lean.Elab.Command
-import Lean.Util.CollectAxioms
+module
+
+public meta import Lean.Elab.Command
+meta import Lean.Util.CollectAxioms
 import Acorn.Host.Viewer.GoalAchievement
 import Acorn.Host.Viewer.ClockProgram
 import AcornVerif.AgreementLifecycle
@@ -68,6 +70,8 @@ import AcornVerif.CurrentConcealedTarget
 import AcornVerif.CurrentOak
 import AcornVerif.CurrentAccounting
 import AcornVerif.Endurance
+
+public meta section
 
 namespace AcornTools.AxiomPins
 
