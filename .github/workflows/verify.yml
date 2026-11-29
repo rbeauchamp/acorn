@@ -53,8 +53,8 @@ jobs:
     # and the 12-minute provisioning / 18-minute merge-gate step ceilings bound wall-clock time
     # while leaving headroom for Azure and AWS ubuntu-24.04 runner variance so regressions fail
     # promptly; each verification stage keeps verify.sh's 360-second deadline and scripts/gate.sh
-    # bounds no-comments admission (60s), Regula (600s), lean-intent (180s), frame-check (120s)
-    # and no-comments execution (300s) individually. Regula's contract names Ubuntu 24.04.5 LTS on
+    # bounds no-comments admission (60s), Regula (600s), lean-intent (180s), frame-check (120s),
+    # owners-log append-only check (60s) and no-comments execution (300s) individually. Regula's contract names Ubuntu 24.04.5 LTS on
     # x86-64, the release that this runner image held when Regula observed it; an image of another
     # release is outside that contract.
     runs-on: ubuntu-24.04
@@ -92,7 +92,15 @@ jobs:
       - name: Confirm checked-out commit
         env:
           ACORN_VERIFY_SHA: ${{ steps.commit.outputs.sha }}
-        run: test "$(git rev-parse HEAD)" = "$ACORN_VERIFY_SHA"
+          ACORN_BASE_BRANCH: ${{ github.base_ref }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$ACORN_VERIFY_SHA"
+          if [[ -z "$ACORN_BASE_BRANCH" ]]; then
+            echo "::error::The $GITHUB_EVENT_NAME event names no base branch."
+            exit 1
+          fi
+          base_commit="$(git rev-parse --verify "refs/remotes/origin/${ACORN_BASE_BRANCH}^{commit}")"
+          git merge-base "$base_commit" HEAD >/dev/null
       - name: Admit the runner image's system packages
         # The image provides these, so the step installs nothing and uses no
         # network. libc6-dev, gcc, g++, make and dpkg-dev are everything the
@@ -300,9 +308,10 @@ jobs:
       # The script then runs the Regula audit (scripts/regula.sh,
       # docs/verification.md#regula-audit, 600-second deadline), lean-intent's four checks
       # (confirmation, implementation, required-theorems, and non-strict execution;
-      # lean/AcornTools/Intent.lean, 180-second deadline), and the check
-      # of each target's pin file (lean/AcornTools/Frame.lean, 120-second deadline), each also
-      # when an earlier check failed. Only when ordinary verification succeeded (so un-admitted
+      # lean/AcornTools/Intent.lean, 180-second deadline), the check
+      # of each target's pin file (lean/AcornTools/Frame.lean, 120-second deadline), and the
+      # append-only owners' log check (scripts/tracked-files.sh check-owners-log, 60-second
+      # deadline against ACORN_BASE_REF), each also when an earlier check failed. Only when ordinary verification succeeded (so un-admitted
       # sources are never elaborated), after admitting cache containment, offline SHA-256 and
       # bounded tracked config/ratchet files upfront (60-second deadline), it runs the pinned
       # no-comments check (.no-comments.json, comment-ratchet.json, lean/no-comments.pin,

@@ -24,3 +24,7 @@
 # is complete. A change to what the protocol requires, allows, or rules out merges only
 # once the owner has confirmed it.
 /docs/review-protocol.md @rbeauchamp
+
+# The owners' log of declarations, delegations, and confirmations read by intent-check.
+# It is append-only: existing recorded statements must never be edited, reordered, or deleted.
+/lean/AcornVerif/Intent/OwnersLog.lean @rbeauchamp
