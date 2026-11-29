@@ -40,7 +40,7 @@ study's registered rule, and a count from a diagnostic trace, a rerun of
 recorded seeds with per-step telemetry, is marked as a diagnostic and not
 study evidence.
 
-The findings are labelled F-A to F-F; the numbered F1 to F4 in the
+The findings are labelled BA-A to BA-F; the numbered RQ1 to RQ4 in the
 [frontier](frontier.md) are research questions.
 
 ## Answer
@@ -76,16 +76,16 @@ The findings are labelled F-A to F-F; the numbered F1 to F4 in the
   (argued from the executed definitions). Two links ran on
   local substitutes that dropped the property their source relies on, the option
   models and planning, until U5 replaced them with expectation models over a
-  ranked feature subset and backups under the current values (F-B; argued from
+  ranked feature subset and backups under the current values (BA-B; argued from
   the executed U5 definitions and machine-checked U5 theorems). U3 replaced
   a third, the feature tester, with the published one (argued from the executed
   U3 definitions and machine-checked turnover theorems). A composition defect
-  (F-A) erased option learning until U1 repaired it (argued at 86ce779; repair
+  (BA-A) erased option learning until U1 repaired it (argued at 86ce779; repair
   argued from the machine-checked U1 theorems), and a locally derived
   exploration rate made about 90% of early primitive steps random until U2
-  replaced it (F-C; argued at 86ce779 under an assumed uniform, independent draw;
+  replaced it (BA-C; argued at 86ce779 under an assumed uniform, independent draw;
   repair argued from the machine-checked U2 theorems). Options learned only
-  while executing until U4 (F-F; argued at 86ce779; repair argued from the
+  while executing until U4 (BA-F; argued at 86ce779; repair argued from the
   machine-checked U4 theorems).
 - **Learning: open; two registered comparisons with chance, each
   hypothesis refuted at its horizon.** In one pass of the curriculum from a
@@ -144,16 +144,16 @@ Verdicts:
 | IDBD → SwiftTD [[1]](#r1) [[2]](#r2) | Step 1; per-weight meta-learned step sizes | Every learner | **Faithful** | **Argued**; transcription **assumed** | `NumericState.step` and its two loops transcribe Algorithm 1 of [[2]](#r2), with corrections declared in PAR-1 (argued from the executed definitions; paper-equation transcription fidelity recorded in earlier reviews is assumed). The off-policy questions, which ran one prescribed step size per transition, were retired ([#169](https://github.com/rbeauchamp/acorn/issues/169), [PAR-18](prior-art-review.md#par-18--off-policy-questions)) (argued). |
 | Swift-Sarsa [[3]](#r3) | Step 4 (declared Sarsa in place of actor-critic) | Primitive, meta and option policies | **Faithful** | **Argued**; transcription **assumed** | `Controller.valuesStep`: per-action value vectors sharing one error (argued from `Controller.valuesStep` and `Ensemble`; transcription fidelity assumed). The actor-critic departure is declared (argued). |
 | Horde / GVFs [[4]](#r4) | Step 3 | Fixed on-policy GVFs sized by each interface's `Interface.layout` (11 for the grid instance: Demon 0 plus ten grid signals; 5 for the Microduck instance: Demon 0 plus four additional signals) whose bucketed predictions are re-encoded as features | **Adapted, partial** | **Argued** (`Agent.grid_inputs` **machine-checked** for the grid instance) | Horde learns each prediction from the snippets of experience relevant to it, which "requires off-policy learning", and uses GQ(λ) ([[4]](#r4) §4). Acorn's questions are fixed per interface and on-policy ([D5](learned-only-binding.md#d5--prediction-targets--step-2); 11 in `Grid.interface` and 5 in `Microduck.interface`, argued from `Interface.layout`, `DemonBank.reader_count`, `Grid.interface_layout` and `Microduck.signals`). [#16](https://github.com/rbeauchamp/acorn/issues/16) added the same questions about each option's policy, learned off-policy; no decision read them, and [#169](https://github.com/rbeauchamp/acorn/issues/169) retired them ([PAR-18](prior-art-review.md#par-18--off-policy-questions)) (argued). Feeding bucketed predictions back is a genuine, limited predictive state across interfaces (argued from `Agent.words_def`, `feedbackWords` and `Agent.frame_def`, with `observationWords` and machine-checked `Agent.grid_inputs` for the grid instance). |
-| Generate and test: generator [[5]](#r5) | Step 2 | 512 random projections over the 11 × 11 tile-kind patch and the task words | **Adapted** (after U3) | **Argued** | Before U3 the generator read only the kind patch; it now also reads the task words (`observationPatch`, `taskContext`), so units can conjoin task and layout (argued). Inventory and energy are still excluded (F-D; argued). |
-| Generate and test: tester [[5]](#r5) [[6]](#r6) | Step 2: evaluate features and discard the less promising | Contribution utility over every stored reader, a maturity age and a declared replacement rate | **Adapted** (after U3) | **Argued**; accrual and turnover **machine-checked** | U3 replaced the absolute, conjunctive guard with the published relative tester ([PAR-11](prior-art-review.md#par-11--generate-and-test-tester), [D7](learned-only-binding.md#d7--feature-tester-schedule--step-2)) (argued); single-step accrual (`Lifecycle.test_accrual`) and turnover over eligible or mature cycles (`run_turnover`, `run_mature_turnover`, F-E) are machine-checked. Adaptations: eq. (2) without the mean correction, and the rate accrued per eligible unit as in the authors' released code (argued). |
+| Generate and test: generator [[5]](#r5) | Step 2 | 512 random projections over the 11 × 11 tile-kind patch and the task words | **Adapted** (after U3) | **Argued** | Before U3 the generator read only the kind patch; it now also reads the task words (`observationPatch`, `taskContext`), so units can conjoin task and layout (argued). Inventory and energy are still excluded (BA-D; argued). |
+| Generate and test: tester [[5]](#r5) [[6]](#r6) | Step 2: evaluate features and discard the less promising | Contribution utility over every stored reader, a maturity age and a declared replacement rate | **Adapted** (after U3) | **Argued**; accrual and turnover **machine-checked** | U3 replaced the absolute, conjunctive guard with the published relative tester ([PAR-11](prior-art-review.md#par-11--generate-and-test-tester), [D7](learned-only-binding.md#d7--feature-tester-schedule--step-2)) (argued); single-step accrual (`Lifecycle.test_accrual`) and turnover over eligible or mature cycles (`run_turnover`, `run_mature_turnover`, BA-E) are machine-checked. Adaptations: eq. (2) without the mean correction, and the rate accrued per eligible unit as in the authors' released code (argued). |
 | Reward-respecting subtasks [[7]](#r7) | Step 10: highest-ranked features become subtasks | Three slots from the positive Demon-0 weights of imprint units, with held bonuses | **Adapted** (after U1) | **Argued** from **machine-checked** U1 theorems | U1 made candidates sign-correct, the bonus held, and identity the unit alone (argued from the executed definitions and machine-checked U1 theorems `Bonus.finite_positive`, `FreeDispatch.refresh_retains`, `FreeDispatch.refresh_distinct`). One deviation remains: subtasks are not restricted to features whose weight is sometimes high and sometimes low ([PAR-12](prior-art-review.md#par-12--ranked-learned-subtasks)) (argued). |
 | Potential-based shaping [[8]](#r8) | Option learning aid | Present | **Faithful** | **Argued** (from PAR-6 identities) | [PAR-6](prior-art-review.md#par-6--potential-based-shaping), with limits declared (argued from the executed definitions and the machine-checked identities cited in PAR-6). |
-| Options and interruption [[9]](#r9) | Step 10: option learning off-policy | Three options, 128-step cap, interruption, SMDP meta-credit | **Adapted** (after U4) | **Argued** from **machine-checked** U4 theorems | Before U4 only the executing option learned (F-F; argued). Every option that is not executing now learns from the action taken ([PAR-17](prior-art-review.md#par-17--off-policy-option-learning)) (argued from the machine-checked U4 theorems). The meta-controller's option values still learn by SMDP credit alone (argued). |
+| Options and interruption [[9]](#r9) | Step 10: option learning off-policy | Three options, 128-step cap, interruption, SMDP meta-credit | **Adapted** (after U4) | **Argued** from **machine-checked** U4 theorems | Before U4 only the executing option learned (BA-F; argued). Every option that is not executing now learns from the action taken ([PAR-17](prior-art-review.md#par-17--off-policy-option-learning)) (argued from the machine-checked U4 theorems). The meta-controller's option values still learn by SMDP credit alone (argued). |
 | Intra-option primitive credit [[9]](#r9) | Data reuse | Primitive Sarsa learns from every executed step | **Adapted** | **Argued** (single step **machine-checked**) | [PAR-9](prior-art-review.md#par-9--intra-option-value-learning) (argued; single-step control update `TemporalControl.finish_credit` is machine-checked). One of the links that genuinely supports the rest (argued). |
-| Option models [[7]](#r7) [[10]](#r10) | Step 10; the model predicts the state at option termination | A reward part, a transition part over at most 63 ranked feature slots, and a shared residual with one deviation per meta action for the value the ranked slots do not carry (plus a duration learner under differential control) | **Adapted** (after U5) | **Argued** from **machine-checked** U5 theorems | Before U5 there was no transition part, and the continuation was a value estimator (F-B; argued). Each row of the transition part is now the source's TD update ([[7]](#r7) eq. (17)) with the terminal target γ·x_j that eq. (15) requires; the ranked subset, the residual with its per-action deviations and the action-value nominal are declared adaptations ([PAR-13](prior-art-review.md#par-13--option-expectation-models)) (argued from `Model`, `Transition`, and the machine-checked U5 storage, ranking and rounding theorems). |
-| Planning [[7]](#r7) | Steps 7 to 10: imagined outcomes evaluated by the value functions | Backups of every option's value toward r̂ plus the nominal value of each action's v̂(n̂, w) + residual, with the current weights, at free boundaries | **Adapted** (after U5) | **Argued** from **machine-checked** U5 theorems | Before U5 the backup had no look-ahead with the current value function (F-B; argued). `PlanningResult.lookAhead` now applies the meta-controller's current weights to the predicted slots; each option's action value is backed up and the maximum (or tie-window mean under differential control) is the nominal target ([PAR-14](prior-art-review.md#par-14--background-planning)) (argued from `PlanningResult.lookAhead` and the machine-checked U5 backup-rounding and propagation theorems). |
+| Option models [[7]](#r7) [[10]](#r10) | Step 10; the model predicts the state at option termination | A reward part, a transition part over at most 63 ranked feature slots, and a shared residual with one deviation per meta action for the value the ranked slots do not carry (plus a duration learner under differential control) | **Adapted** (after U5) | **Argued** from **machine-checked** U5 theorems | Before U5 there was no transition part, and the continuation was a value estimator (BA-B; argued). Each row of the transition part is now the source's TD update ([[7]](#r7) eq. (17)) with the terminal target γ·x_j that eq. (15) requires; the ranked subset, the residual with its per-action deviations and the action-value nominal are declared adaptations ([PAR-13](prior-art-review.md#par-13--option-expectation-models)) (argued from `Model`, `Transition`, and the machine-checked U5 storage, ranking and rounding theorems). |
+| Planning [[7]](#r7) | Steps 7 to 10: imagined outcomes evaluated by the value functions | Backups of every option's value toward r̂ plus the nominal value of each action's v̂(n̂, w) + residual, with the current weights, at free boundaries | **Adapted** (after U5) | **Argued** from **machine-checked** U5 theorems | Before U5 the backup had no look-ahead with the current value function (BA-B; argued). `PlanningResult.lookAhead` now applies the meta-controller's current weights to the predicted slots; each option's action value is backed up and the maximum (or tie-window mean under differential control) is the nominal target ([PAR-14](prior-art-review.md#par-14--background-planning)) (argued from `PlanningResult.lookAhead` and the machine-checked U5 backup-rounding and propagation theorems). |
 | Search control [[11]](#r11) | Step 9 | A sweep over the 128 most recent earlier feature vectors, one per decision boundary, against the order they were written in | **Adapted, minimal** (after U5) | **Argued**; priorities **open** | Before U5 planning happened only at the current state (argued). The store holds feature vectors only (argued from `RecentFeatures` and `planningBoundary`). Priorities and other strategies are open ([#15](https://github.com/rbeauchamp/acorn/issues/15)). |
-| εz-greedy [[12]](#r12) | Step 9 exploration | Capped 1/n-tail duration ([D3](learned-only-binding.md#d3--exploration-duration--step-9)) and, since U2, a declared rate ε = 0.01 ([D6](learned-only-binding.md#d6--exploration-rate--step-9)); a persistent run may start at every decision, whichever layer acts | **Adapted** (after U2) | **Argued** from **machine-checked** U2 and `#58` theorems | The duration law is a tail-equivalent surrogate for the published zeta law (argued). At 86ce779 the rate was a local derivation with no published source, starting near 0.63 (F-C; argued); U2 ([#23](https://github.com/rbeauchamp/acorn/pull/23)) replaced it with a declared 0.01 (argued from machine-checked `TemporalControl.declared_rates`). That is the source's CartPole setting (Appendix A, p. 14). Its Rainbow-based Atari agents reach 0.01 only at the end of a schedule: ε "follows a linear decay schedule 1.0 to 0.01 over the course of the first 4M frames" (Appendix B.3, p. 15; Table 2, p. 16). D6 keeps the constant and removes the decay (argued). Counting one step as one frame, ε on that schedule is still about 0.99 after the 34 000 steps a first pass can take, so a whole first pass lies inside the phase D6 removed (argued). The source's Algorithm 1 (p. 14) applies the persistent draw to the agent's one behaviour policy. Acorn's primitive control and executing options both make that draw, and a run an option begins interrupts it (argued from machine-checked `CurrentTemporal.select_persistent`); until [#58](https://github.com/rbeauchamp/acorn/issues/58) only primitive control did, so while the meta-controller held options the mechanism rarely ran ([first-pass consequences](#f-c--the-derived-exploration-rate-started-near-063)) (argued). |
+| εz-greedy [[12]](#r12) | Step 9 exploration | Capped 1/n-tail duration ([D3](learned-only-binding.md#d3--exploration-duration--step-9)) and, since U2, a declared rate ε = 0.01 ([D6](learned-only-binding.md#d6--exploration-rate--step-9)); a persistent run may start at every decision, whichever layer acts | **Adapted** (after U2) | **Argued** from **machine-checked** U2 and `#58` theorems | The duration law is a tail-equivalent surrogate for the published zeta law (argued). At 86ce779 the rate was a local derivation with no published source, starting near 0.63 (BA-C; argued); U2 ([#23](https://github.com/rbeauchamp/acorn/pull/23)) replaced it with a declared 0.01 (argued from machine-checked `TemporalControl.declared_rates`). That is the source's CartPole setting (Appendix A, p. 14). Its Rainbow-based Atari agents reach 0.01 only at the end of a schedule: ε "follows a linear decay schedule 1.0 to 0.01 over the course of the first 4M frames" (Appendix B.3, p. 15; Table 2, p. 16). D6 keeps the constant and removes the decay (argued). Counting one step as one frame, ε on that schedule is still about 0.99 after the 34 000 steps a first pass can take, so a whole first pass lies inside the phase D6 removed (argued). The source's Algorithm 1 (p. 14) applies the persistent draw to the agent's one behaviour policy. Acorn's primitive control and executing options both make that draw, and a run an option begins interrupts it (argued from machine-checked `CurrentTemporal.select_persistent`); until [#58](https://github.com/rbeauchamp/acorn/issues/58) only primitive control did, so while the meta-controller held options the mechanism rarely ran ([first-pass consequences](#ba-c--the-derived-exploration-rate-started-near-063)) (argued). |
 | Average reward [[13]](#r13) | Steps 5 to 7 | Selectable differential control, demoted; gain updated from the reward residual | **Adapted, partial** | **Argued** | Differential Q-learning updates the average-reward estimate with the TD error ([PAR-15](prior-art-review.md#par-15--differential-control)); average-reward GVFs are absent (argued from the executed definitions). |
 | Reward centering [[14]](#r14) | Steps 5 and 6 | — | **Missing** | **Argued** | A cheap, general fix for discounted methods with discount near 1. Under the discounted criterion Acorn uses γ = 0.99 for control and options, whereas under differential control the shared criterion maps control and options to γ = 1; Demon 0 uses γ = 0.99 across interfaces, and in the grid instance Demons 1 to 10 use γ = 0.95 or 0.90 (argued from `Criterion.rule`, `ValueRule.gamma`, `Ensemble`, `Interface.layout`, and `demonDiscount`). |
 | Learned agent state [[15]](#r15) | Perception | Only the fed-back GVF buckets | **Missing** | **Argued** | Severe partial observability (an 11 × 11 view of a 1024 × 1024 world) with no learned memory (argued from `observationWords` and `Acorn.Host.WorldConfig.standard`). |
@@ -197,10 +197,10 @@ Two links genuinely support the rest of the system (argued):
 The defining STOMP loop (subtask → option → model → planning → better
 decisions) exists structurally (argued). The findings below describe how it was
 broken or neutralized. All six are argued from the executed definitions; none is
-machine-checked or observed. The repairs of F-A, F-B, F-C, F-E and F-F are
+machine-checked or observed. The repairs of BA-A, BA-B, BA-C, BA-E and BA-F are
 argued from the machine-checked U1 to U5 theorems cited under each.
 
-### F-A · Subtask churn erased options, models and meta rows
+### BA-A · Subtask churn erased options, models and meta rows
 
 **Status: resolved by U1.** Argued at 86ce779; the repair is argued from the
 machine-checked U1 theorems.
@@ -216,7 +216,7 @@ every refresh. A refresh then ran after every achieved attempt and every new
 curriculum cycle. Success therefore reset the option policy,
 model and meta row of most selected subtasks, returned their step sizes to their
 initial values, and raised their exploration rates back to the initial rate
-(F-C). The source instead sets the bonus weight to one of its higher values "so
+(BA-C). The source instead sets the bonus weight to one of its higher values "so
 that an option can be learned in preparation for the times at which it is high"
 ([[7]](#r7) §2, p. 8).
 
@@ -236,7 +236,7 @@ score blocks is replaced at the next free dispatch rather than after the next
 achieved attempt (argued from machine-checked `TemporalControl.select_assigns`
 and `TemporalControl.select_occupancy`).
 
-### F-B · The option model is a value estimator, so planning cannot plan
+### BA-B · The option model is a value estimator, so planning cannot plan
 
 **Status: addressed by U5 for the ranked share of an outcome's value**
 ([#11](https://github.com/rbeauchamp/acorn/issues/11)): the value at the ranked
@@ -284,10 +284,10 @@ below describes the assessed commit. Argued.
   the environment model ([[20]](#r20) p. 9).
 
 This also explains why earlier target-contract reviews found no defect in the
-model callbacks ([F1](frontier.md#f1--option-model-quality)). The callbacks
+model callbacks ([RQ1](frontier.md#rq1--option-model-quality)). The callbacks
 compute their target correctly; the target is the wrong quantity.
 
-### F-C · The derived exploration rate started near 0.63
+### BA-C · The derived exploration rate started near 0.63
 
 **Status: resolved by U2 ([#23](https://github.com/rbeauchamp/acorn/pull/23)).** Argued at
 86ce779; the repair is argued from the machine-checked U2 theorems.
@@ -389,7 +389,7 @@ conformance with the source; the second was repaired:
   action. The exploratory share a run of the repaired agent shows has not been
   observed and is UNKNOWN, as is any effect on achievement.
 
-### F-D · The representation barely expresses task-dependent preferences
+### BA-D · The representation barely expresses task-dependent preferences
 
 **Status: U3 ([#9](https://github.com/rbeauchamp/acorn/issues/9)) extended the
 generator input to the task words (argued); whether the bank finds the needed
@@ -445,7 +445,7 @@ working retirement could not discover task × layout conjunctions. U3's imprints
 also read the task words, so the lemma's hypothesis that imprints do not depend
 on the task no longer holds for units that sample them (argued).
 
-### F-E · The retirement tester works against turnover
+### BA-E · The retirement tester works against turnover
 
 **Status: resolved by U3 ([#9](https://github.com/rbeauchamp/acorn/issues/9)),
 which replaced the tester.** Argued for the earlier guard.
@@ -483,7 +483,7 @@ three slots hold at most three units, so a replacement occurs within
 ⌈period/(k − 3)⌉ tests whenever at least k > 3 units are mature at each
 (machine-checked, `run_mature_turnover`).
 
-### F-F · Options learn from almost none of the experience
+### BA-F · Options learn from almost none of the experience
 
 **Status: resolved by U4 ([#10](https://github.com/rbeauchamp/acorn/issues/10)).**
 Argued at 86ce779; what the repair writes is argued from the machine-checked
@@ -494,8 +494,8 @@ was executing (`Skill.stepTemporal`). The Alberta Plan's Step 10 says option
 learning "will need to be done off-policy" [[20]](#r20); the reward-respecting
 subtasks paper updates every subtask's option off-policy on every step
 ([[7]](#r7) §3, eq. (10)), and intra-option learning updates every option
-consistent with each action taken ([[9]](#r9) §§5–6). Combined with F-A's resets
-and F-C's random option actions, options plausibly stayed near their initial
+consistent with each action taken ([[9]](#r9) §§5–6). Combined with BA-A's resets
+and BA-C's random option actions, options plausibly stayed near their initial
 values (argued). That extent is observable but was not observed (UNKNOWN).
 
 U4 makes every option that is not executing learn from the action actually
@@ -505,9 +505,9 @@ the machine-checked U4 theorems). The
 [U4 section](#what-u4-changed) lists what changed and what is proved.
 
 **Verdict on composition (argued).** The components coexisted far more than they
-supported one another. The chain was wired, but F-A cut it periodically, F-B
-neutralized its planning end until U5, F-F starved its option end until U4 and
-F-E left its feature-construction end inert until U3.
+supported one another. The chain was wired, but BA-A cut it periodically, BA-B
+neutralized its planning end until U5, BA-F starved its option end until U4 and
+BA-E left its feature-construction end inert until U3.
 
 ## Measured against the published OaK and Alberta Plan designs
 
@@ -629,7 +629,7 @@ F-E left its feature-construction end inert until U3.
   "predicts the state at the time the option terminates and the cumulative reward
   along the way", and imagined outcomes "are then evaluated by the value
   functions" ([[20]](#r20) p. 4). At 86ce779 Acorn's model predicted no state
-  (F-B; argued); U5 added a transition part over at most 63 ranked feature slots
+  (BA-B; argued); U5 added a transition part over at most 63 ranked feature slots
   plus a shared residual and per-action deviations (argued from `Model`,
   `Transition`, and the machine-checked U5 theorems).
 - **Planning (argued; priorities open).** "On every step there will be some
@@ -642,12 +642,12 @@ F-E left its feature-construction end inert until U3.
 - **Subtasks and options (argued from the machine-checked U1 and U4 theorems).**
   Step 10 makes the highest-ranked features into reward-respecting subtasks, and
   its learning processes "will need to be done off-policy" ([[20]](#r20)
-  pp. 9–10). Acorn's subtasks churned until U1 (F-A; argued), and until U4 its
-  options learned only while executing (F-F; argued).
+  pp. 9–10). Acorn's subtasks churned until U1 (BA-A; argued), and until U4 its
+  options learned only while executing (BA-F; argued).
 - **Feature finding (argued; turnover machine-checked).** Step 2 asks for a way
   of evaluating features and "discarding the less promising so as to make room
   for new ones" ([[20]](#r20) p. 7). Before U3, Acorn's tester did not rank and
-  was not shown to replace (F-E; argued); U3's tester ranks by contribution
+  was not shown to replace (BA-E; argued); U3's tester ranks by contribution
   utility and replaces at a declared rate (argued from the executed U3
   definitions, with accrual and turnover machine-checked by
   `Lifecycle.test_accrual`, `run_turnover`, and `run_mature_turnover`).
@@ -745,11 +745,11 @@ executed definitions and labelled inline.
 
 | Unit | Change | Source | Size | Decisive because | Status |
 |---|---|---|---|---|---|
-| U1 | Stable, sign-correct subtasks | [[7]](#r7) §2 eq. (4); Alberta Step 10 | S | Every later link lives in the state F-A erased | **Landed** ([#8](https://github.com/rbeauchamp/acorn/pull/8)) |
-| U2 | Published εz-greedy with a declared ε of 0.01, replacing the derived rate in the default | [[12]](#r12) | S | Initial behaviour was about 90% random (F-C) | **Landed** ([#23](https://github.com/rbeauchamp/acorn/pull/23)) |
-| U3 | Published tester: contribution utility with maturity and a replacement rate over imprints, and a generator input that includes task channels | [[5]](#r5) [[6]](#r6) | M | Makes turnover reachable by construction and lets feature finding reach task conjunctions (F-D, F-E) | **Landed** ([#9](https://github.com/rbeauchamp/acorn/issues/9)) |
-| U4 | Options learn from every step: tree-backup learning of every option's policy, and model learning along frames whose action was selected with the option's own distribution | [[9]](#r9); [[7]](#r7) §3–4; [[21]](#r21); Alberta Step 10 | M | Removes F-F's data starvation | **Landed** ([#10](https://github.com/rbeauchamp/acorn/issues/10)) |
-| U5 | Expectation model over a ranked small feature subset, with approximate value iteration and bounded search control over recent feature vectors | [[7]](#r7) §4–5; [[10]](#r10); Alberta Steps 8(d) and 9 | L, research | Only this makes planning plan (F-B) | **Landed** ([#11](https://github.com/rbeauchamp/acorn/issues/11)) |
+| U1 | Stable, sign-correct subtasks | [[7]](#r7) §2 eq. (4); Alberta Step 10 | S | Every later link lives in the state BA-A erased | **Landed** ([#8](https://github.com/rbeauchamp/acorn/pull/8)) |
+| U2 | Published εz-greedy with a declared ε of 0.01, replacing the derived rate in the default | [[12]](#r12) | S | Initial behaviour was about 90% random (BA-C) | **Landed** ([#23](https://github.com/rbeauchamp/acorn/pull/23)) |
+| U3 | Published tester: contribution utility with maturity and a replacement rate over imprints, and a generator input that includes task channels | [[5]](#r5) [[6]](#r6) | M | Makes turnover reachable by construction and lets feature finding reach task conjunctions (BA-D, BA-E) | **Landed** ([#9](https://github.com/rbeauchamp/acorn/issues/9)) |
+| U4 | Options learn from every step: tree-backup learning of every option's policy, and model learning along frames whose action was selected with the option's own distribution | [[9]](#r9); [[7]](#r7) §3–4; [[21]](#r21); Alberta Step 10 | M | Removes BA-F's data starvation | **Landed** ([#10](https://github.com/rbeauchamp/acorn/issues/10)) |
+| U5 | Expectation model over a ranked small feature subset, with approximate value iteration and bounded search control over recent feature vectors | [[7]](#r7) §4–5; [[10]](#r10); Alberta Steps 8(d) and 9 | L, research | Only this makes planning plan (BA-B) | **Landed** ([#11](https://github.com/rbeauchamp/acorn/issues/11)) |
 | U6 | Smallest prospective observation: the ranked agent against a uniform-random comparator, pre-registered, after U1 and U2 | [Scientific evidence](../CONTRIBUTING.md#scientific-evidence) | S | Answers whether it achieves more than chance in one curriculum pass | **Run: refuted at this horizon** ([result](studies/first-pass-vs-chance/results.md), [protocol](studies/first-pass-vs-chance/protocol.md), [#12](https://github.com/rbeauchamp/acorn/issues/12)). Authorized and run on 2026-10-03 at commit 6ac4eec, before [#155](https://github.com/rbeauchamp/acorn/issues/155) changed the feature, cue and terrain hashes (argued from commit a56d707). Of 20 seeds: W 4, losses 9, ties 7, M 0; 95% interval for the fraction of wins 0.057 to 0.437 |
 | U7 | Prospective observation over repeated visits: the ranked agent against a uniform-random comparator that follows the same four-cycle campaign in its own copy of the world, pre-registered | [Scientific evidence](../CONTRIBUTING.md#scientific-evidence) | M | Answers whether its attempts to reach a target shorten over repeated visits, and by more than chance's do | **Run: refuted at this horizon** ([result](studies/repeated-visits-vs-chance/results.md), [protocol](studies/repeated-visits-vs-chance/protocol.md), [#61](https://github.com/rbeauchamp/acorn/issues/61)). Authorized and run on 2026-10-04 as revision 2 at commit 96e3f6b, before [#155](https://github.com/rbeauchamp/acorn/issues/155) changed the feature, cue and terrain hashes (argued from commit a56d707). Of 20 seeds: W 0, losses 1, ties 19, M 0; 95% interval for the fraction of wins 0.000 to 0.169 |
 
@@ -1105,11 +1105,11 @@ All implementation characterizations in the alternatives below are argued.
   compiled by `./scripts/verify.sh` on the current head.
 - **Argued.** All implementation descriptions, scorecard verdicts and counts,
   wiring and no-replay statements, U1 to U5 narrative summaries, U6 and U7
-  implementation explanations, and F-A to F-F,
-  including F-C's initial derived rate, E[D] = H₁₂₈, the renewal fraction of
-  about 0.90, and F-D's lemma (conditional on equal prediction buckets and no
-  layout collision). None is machine-checked as stated. The repairs of F-A, F-B,
-  F-C, F-E and F-F are argued from the machine-checked theorems above.
+  implementation explanations, and BA-A to BA-F,
+  including BA-C's initial derived rate, E[D] = H₁₂₈, the renewal fraction of
+  about 0.90, and BA-D's lemma (conditional on equal prediction buckets and no
+  layout collision). None is machine-checked as stated. The repairs of BA-A, BA-B,
+  BA-C, BA-E and BA-F are argued from the machine-checked theorems above.
   Applications of `option_model_terminal_discount_correction`, the declared
   parameter-budget model, U2's arithmetic word-count
   (`TemporalSupport.declared_branch_card`) and distributional model, and the

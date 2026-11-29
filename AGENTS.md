@@ -1,7 +1,7 @@
 # Working on Acorn
 
-Acorn's mission is to discover and implement algorithms that enable agents to
-achieve goals in big worlds. The Alberta Plan guides its work on continual learning and
+[MISSION.md](MISSION.md) states Acorn's mission. The Alberta Plan and the Options
+and Knowledge (OaK) architecture guide its work on continual learning and
 planning in Lean. [Design](docs/design.md) owns implementation coverage;
 [prior-art review](docs/prior-art-review.md) owns technical admission and default
 qualification; [learned-only binding](docs/learned-only-binding.md) owns departures;
@@ -110,7 +110,7 @@ and explain material adaptations, their rationale, semantic consequences and
 composition compatibility there. Fix defects found in prior art, with a characterization theorem or identity and
 present-tense explanation. Do not replicate a known error for fidelity.
 Implementing a published algorithm is prior-art work and is never called or
-counted as a discovery;
+counted as a [discovery](docs/roadmap.md#glossary);
 [prior art and discovery](docs/prior-art-review.md#prior-art-and-discovery)
 states both terms and how work between them is judged.
 
@@ -204,7 +204,7 @@ proposed head before a pull request opens, runs the same command and, outside
 `verify.sh`'s deadline under individual hard deadlines, the Regula audit
 `./scripts/regula.sh`, lean-intent's four checks (confirmation, implementation,
 required-theorems, and non-strict execution; `lean/AcornTools/Intent.lean`), the
-check of each target's pinned frame
+check of each [registered target](docs/roadmap.md#glossary)'s pinned frame
 (`lean/AcornTools/Frame.lean`), and the pinned `no-comments` ratchet check
 (`.no-comments.json`, `comment-ratchet.json`, `lean/no-comments.pin`); GitHub
 runs the same checks on a pull request's head commit when it is opened or

@@ -8,7 +8,7 @@ This document captures the foundational architectural commitments for scaling Ac
 
 ## Context and purpose
 
-Acorn's mission is to discover and implement algorithms that enable agents to achieve goals in big worlds ([README](../README.md#purpose-and-worlds)). Reaching that mission draws on two long-horizon strategies that today's single monolithic codebase struggles to support together:
+Reaching [Acorn's mission](../MISSION.md) (see also [purpose and worlds](../README.md#purpose-and-worlds)) draws on two long-horizon strategies that today's single monolithic codebase struggles to support together:
 
 1. **Community agent-swarm scale:** Pointing hundreds or thousands of external human and AI-agent swarms at Acorn's open problems requires modular isolation so breakthroughs compound rather than creating central merge storms, rebuilding the entire verification cone inside a single 360-second deadline, or accreting dead profile flags and ad hoc patches.
 2. **Always-on living operation:** Acorn's long-term target is an always-on agent that runs continuously without stopping, pausing, or resetting its learned mind, withstanding component faults and receiving live verified upgrades (and eventually self-proposed verified upgrades) much as fault-tolerant telecommunications systems upgrade in service.
@@ -20,7 +20,7 @@ Acorn's mission is to discover and implement algorithms that enable agents to ac
 Acorn must support 100–1,000+ concurrent human and AI-agent contributors authoring components, proofs, and competing agent architectures against shared contracts without serializing on central registry files, overwhelming one global verification timeout, or accumulating unmaintained code branches inside the released agent.
 
 - **Requires:** Shared world interfaces, mission contracts, and verification harnesses are pinned behind versioned boundaries; candidate contributions build and pass verification in isolation; and the released baseline stays a single coherent agent updated strictly by replacing and removing superseded mechanisms rather than piling on feature flags or compatibility shims.
-- **Allows:** Both surgical component upgrades inside a versioned baseline (Track A) and wholly independent `Kernel.Agent` architectures competing against frozen rung contracts (Track B), with winning discoveries consolidated into reusable verified primitives before baseline promotion.
+- **Allows:** Both surgical component upgrades inside a versioned baseline (Track A) and wholly independent `Kernel.Agent` architectures competing against frozen rung contracts (Track B), with winning [discoveries](roadmap.md#glossary) consolidated into reusable verified primitives before baseline promotion.
 - **Rules out:** Requiring every contributor to edit central hand-maintained lists (`lean/Acorn/Decisions.lean`, `lean/AcornVerif/Landings.lean`, closed global cost enums, or central C-route regex tables), retaining deprecated experimental algorithms behind runtime flags inside the released baseline, or forcing all novel algorithms through one fixed internal OaK slot diagram.
 
 ### 2. One standard, formally verified plugin protocol

@@ -4,13 +4,13 @@ These are the main open questions in Acorn, with the implementation constraints
 and next steps for investigating them.
 
 Start with [the learning loop](design.md#the-learning-loop) for terminology.
-The F labels identify research questions, D labels identify authored departures,
+The RQ labels identify research questions, D labels identify authored departures,
 and PAR labels identify mechanism contracts. The
 [baseline assessment](baseline-assessment.md) compares the implementation with
 the published OaK and Alberta Plan designs and orders the conformance work that
 the [roadmap](roadmap.md) places.
 
-## F1 · Option-model quality
+## RQ1 · Option-model quality
 
 **Do the learned models predict useful consequences of executing an option?**
 
@@ -29,11 +29,11 @@ preserve shared units, target alignment and age semantics.
 
 *Refutation attempt.* Challenge whether the executed target denotes the claimed
 quantity; then assess a prospective, isolated quality/benefit comparison. The
-[baseline assessment](baseline-assessment.md#f-b--the-option-model-is-a-value-estimator-so-planning-cannot-plan)
+[baseline assessment](baseline-assessment.md#ba-b--the-option-model-is-a-value-estimator-so-planning-cannot-plan)
 records why the earlier scalar continuation estimated a value rather than a
 transition.
 
-## F2 · Planning benefit
+## RQ2 · Planning benefit
 
 **Do model-based updates improve decisions enough to justify their cost?**
 
@@ -47,7 +47,7 @@ Search control beyond a fixed sweep over the stored vectors is separate work.
 *Refutation attempt.* Check target/backup compatibility before attributing a
 measured effect to planning.
 
-## F3 · Representation and retirement
+## RQ3 · Representation and retirement
 
 **Does generate-and-test turnover improve the agent's representation?**
 
@@ -67,10 +67,10 @@ found, which no derivation from the tester's own state settles.
 *Refutation attempt.* Check that utilities measure contributions the readers
 actually use and that replacement preserves every admission boundary before
 measuring any benefit. The
-[baseline assessment](baseline-assessment.md#f-e--the-retirement-tester-works-against-turnover)
+[baseline assessment](baseline-assessment.md#ba-e--the-retirement-tester-works-against-turnover)
 records why the earlier guard worked against turnover.
 
-## F4 · Continuing control and exploration
+## RQ4 · Continuing control and exploration
 
 **Which control and exploration mechanisms help over a continuing stream?**
 

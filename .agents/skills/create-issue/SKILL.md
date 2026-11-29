@@ -19,9 +19,10 @@ only consequential ambiguity with the user. An issue-writing request authorizes
 its requested publication, not implementation, a study or additional issues.
 Honor draft-only requests.
 
-Explain the concrete mission contribution: continual learning, representation,
-prediction, control, planning, or an enabling correctness/resource requirement.
-Use current [design](../../../docs/design.md), [frontier](../../../docs/frontier.md)
+Explain the concrete contribution to [Acorn's mission](../../../MISSION.md):
+continual learning, representation, prediction, control, planning, or an
+enabling correctness/resource requirement. Use current
+[design](../../../docs/design.md), [frontier](../../../docs/frontier.md)
 and [admission register](../../../docs/prior-art-review.md) only where relevant.
 Prefer one bounded issue; propose a split or project when independently
 completable outcomes or dependencies justify it. Do not create them unasked.
@@ -46,6 +47,14 @@ rationale without requiring the prior conversation. Link canonical repository
 policy rather than copying it; include the concrete verification obligations
 that determine this issue's completion. Follow current [AGENTS](../../../AGENTS.md)
 and [scientific evidence guidance](../../../CONTRIBUTING.md#scientific-evidence).
+When drafting a contributor [challenge](../../../docs/roadmap.md#glossary)
+([challenges guide](../../../docs/challenges.md),
+[challenges for outside contributors and agents](../../../CONTRIBUTING.md#challenges-for-outside-contributors-and-agents)),
+apply the challenge label with exactly one kind label (`challenge:discovery` or
+`challenge:target`) and the relevant subject labels (`subject:proof`,
+`subject:contract`, `subject:world`, `subject:prior-art`); never state that a
+target challenge must have a registered target, that a discovery challenge needs
+no proof, or that a landed challenge of either kind is by that fact a discovery.
 Do not solve the implementation or run a learning campaign to write the issue.
 
 ## Publish and finish
