@@ -70,7 +70,8 @@ def hashesExplained : Explanation hashes where
       rulesOut := "Nothing by itself."
       allows := "Any pair of such functions, until the properties narrow it."
       freedom := "None of its own. The pair carries no state from one call to the next, so it \
-        is declared a plain value, of which obligation O4 asks nothing." }
+        is declared a description made of functions, and obligation O4 asks that a pair in which \
+        either function ignores its input fails the record." }
   dom := []
   props := [
     { requires := "In each function, changing exactly one input, the others kept, always \

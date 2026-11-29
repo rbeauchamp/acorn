@@ -37,13 +37,39 @@ def seesQuarter (Ctx Act Obs E : Type) : Clause (DayWorld Ctx Act Obs E) :=
       quarter w.length start t = quarter w.length start t'⟩
 
 def dayCycleFor (Ctx Act Obs E : Type) [LT E] : IntentRecord (DayWorld Ctx Act Obs E) where
-  shape := .value _
+  shape := .bundle (fun w => w.length) ⟨"night", Nat, Bool, fun w => w.night⟩
+    [⟨"cost", Nat × Ctx × Act, E, fun w p => w.cost p.1 p.2.1 p.2.2⟩,
+      ⟨"sees", Nat × Ctx, Obs, fun w p => w.sees p.1 p.2⟩]
   dom := []
   props := [halves Ctx Act Obs E, nightCostsMore Ctx Act Obs E, tellsDayFromNight Ctx Act Obs E,
     seesQuarter Ctx Act Obs E]
   vocab := [⟨"night half", Nat × Nat × Nat, fun p => NightHalf p.1 p.2.1 p.2.2⟩,
     ⟨"costs less", E × E, fun p => p.1 < p.2⟩,
     ⟨"in quarter", Nat × Nat × Nat × Nat, fun p => quarter p.1 p.2.1 p.2.2.1 = p.2.2.2⟩]
+
+theorem exists_tick {length : Nat} (start k : Nat) (hk : k < length) :
+    ∃ t, (t + start) % length = k := by
+  refine ⟨k + (length - start % length), ?_⟩
+  have hd := Nat.div_add_mod start length
+  have hm := Nat.mod_lt start (Nat.lt_of_le_of_lt (Nat.zero_le k) hk)
+  have e : k + (length - start % length) + start = k + length * (start / length + 1) := by
+    rw [Nat.mul_succ]
+    omega
+  rw [e, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hk]
+
+theorem exists_night_and_day {Ctx Act Obs E : Type} {w : DayWorld Ctx Act Obs E}
+    (h : (halves Ctx Act Obs E).holds w) :
+    ∃ t t', w.night t = true ∧ w.night t' = false := by
+  obtain ⟨hpos, heven, s, hs⟩ := h
+  obtain ⟨t, ht⟩ := exists_tick (length := w.length) s 0 hpos
+  obtain ⟨t', ht'⟩ := exists_tick (length := w.length) s (w.length / 2) (by omega)
+  refine ⟨t, t', (hs t).mpr ?_, ?_⟩
+  · show (t + s) % w.length < w.length / 2
+    omega
+  · have : ¬ w.night t' = true := fun hn => by
+      have : (t' + s) % w.length < w.length / 2 := (hs t').mp hn
+      omega
+    simpa using this
 
 variable {Ctx Act Obs E : Type} [LT E]
 
@@ -167,7 +193,49 @@ theorem dayCycle_o3 (c : Ctx) (a : Act) {lo hi : E} (hirr : ¬ lo < lo) (sight :
     change (0 + s) % 2 * 4 / 2 = (1 + s) % 2 * 4 / 2 at this
     omega
 
-theorem dayCycle_o4 : O4 (dayCycleFor Ctx Act Obs E) := (o4_correct _).mpr trivial
+theorem dayCycle_o4 (c : Ctx) (a : Act) (e : E) (o : Obs) (hirr : ∀ x : E, ¬ x < x) :
+    O4 (dayCycleFor Ctx Act Obs E) := by
+  refine o4_of_idle _ ⟨?_, ?_⟩ ?_
+  · rintro ⟨l, n, co, se⟩ ⟨l', n', co', se'⟩ hl h
+    have hn := h ⟨"night", Nat, Bool, fun w => w.night⟩ (List.mem_cons_self ..)
+    have hc := h ⟨"cost", Nat × Ctx × Act, E, fun w p => w.cost p.1 p.2.1 p.2.2⟩
+      (List.mem_cons_of_mem _ (List.mem_cons_self ..))
+    have hs := h ⟨"sees", Nat × Ctx, Obs, fun w p => w.sees p.1 p.2⟩
+      (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..)))
+    cases hl
+    cases hn
+    have hc' : co = co' := funext fun t => funext fun x => funext fun y =>
+      congrFun hc (t, x, y)
+    have hs' : se = se' := funext fun t => funext fun x => congrFun hs (t, x)
+    subst hc' hs'
+    rfl
+  · intro m hm f
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
+    rcases hm with rfl | rfl | rfl
+    · exact ⟨⟨0, f, fun _ _ _ => e, fun _ _ => o⟩, rfl⟩
+    · exact ⟨⟨0, fun _ => false, fun t x y => f (t, x, y), fun _ _ => o⟩, rfl⟩
+    · exact ⟨⟨0, fun _ => false, fun _ _ _ => e, fun t x => f (t, x)⟩, rfl⟩
+  · rintro w ⟨m, hm, hig⟩ hw
+    obtain ⟨h1, h2, h3, -⟩ := dayCycle_meets.mp hw
+    obtain ⟨t, t', hn, hd⟩ := exists_night_and_day h1
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
+    rcases hm with rfl | rfl | rfl
+    · have : w.night t = w.night t' := hig t t'
+      rw [hn, hd] at this
+      exact Bool.noConfusion this
+    · have : w.cost t c a = w.cost t' c a := hig (t, c, a) (t', c, a)
+      have hlt := h2 c a t t' hn hd
+      rw [this] at hlt
+      exact hirr _ hlt
+    · have : w.night t = w.night t' := h3 t t' c c (hig (t, c) (t', c))
+      rw [hn, hd] at this
+      exact Bool.noConfusion this
+
+theorem dayCycle_not_o4_without_a_situation : ¬ O4 (dayCycleFor Empty Unit (Fin 4) Nat) :=
+  not_o4_of_idle (w := clockWorld 2 0 0 1 id)
+    ⟨⟨"cost", Nat × Empty × Unit, Nat, fun w p => w.cost p.1 p.2.1 p.2.2⟩,
+      List.mem_cons_of_mem _ (List.mem_cons_self ..), fun x => nomatch x.2.1⟩
+    (clockWorld_meets (by decide) (by decide) (by decide) fun _ _ h => h)
 
 theorem dayCycle_not_o5_eq {lo hi : E} (hlt : lo < hi) {sight : Fin 4 → Obs}
     (hsight : ∀ i j, sight i = sight j → i = j) : ¬ O5 (dayCycleFor Ctx Act Obs E) .eq :=
