@@ -315,7 +315,7 @@ jobs:
       # sources are never elaborated), after admitting cache containment, offline SHA-256 and
       # bounded tracked config/ratchet files upfront (60-second deadline), it runs the pinned
       # no-comments check (.no-comments.json, comment-ratchet.json, lean/no-comments.pin,
-      # 300-second deadline) after lean-intent and frame-check inside the background subshell
+      # 300-second deadline) after lean-intent, frame-check and check-owners-log inside the background subshell
       # beside Regula. The script writes a per-phase duration table to $GITHUB_STEP_SUMMARY
       # (including partial progress on early failure or cancellation), emits ::warning:: budget
       # alerts when target budgets are exceeded, exits non-zero when any check failed, and prints
