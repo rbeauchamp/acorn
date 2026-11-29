@@ -1,10 +1,14 @@
-import Lean
+module
+
+public import Lean
 import AcornDocument
 import Acorn.Digits
 import AcornTools.Ownership
 import Acorn.Host.Viewer.BrowserSchema
 import Acorn.Host.Viewer.BrowserStore
 import AcornTools.TrackedFiles
+
+public section
 
 namespace AcornDocument
 open Lean

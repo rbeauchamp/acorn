@@ -1,7 +1,13 @@
+module
+
+public import Lean
+import AcornTools.ModuleInventory
 import AcornTools.Boundary.Audit
 import AcornTools.Ownership
 import AcornTools.TrackedFiles
 import Regula.Load
+
+public section
 
 namespace AcornTheoremCount
 
