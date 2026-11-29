@@ -130,7 +130,7 @@ Binary64), and (c) non-collapse on at least one realistic non-stationary
 continual-learning testbed beyond a bespoke synthetic world. Sequence
 lean-intent Step 3 (independent blind formalization) after algorithm viability
 and owner confirmation. Blind referees judge discovery proposals under the
-OaK and Bitter-Lesson discovery rubric ([the referee's review](CONTRIBUTING.md#the-referees-review)),
+OaK and Bitter-Lesson discovery rubric ([the referee's review](docs/review-protocol.md#the-referees-review)),
 evaluating both local soundness and OaK generality, simplicity and constant
 plausibility; never embed prior-round Closure Matrices or "LOCKED" banners
 inside manuscripts sent to blind referees.
@@ -141,7 +141,7 @@ Use the shipped proof-review standard and acorn-pr-review for review-and-fix.
 For that review, which the author runs, one independent reviewer is the
 default; add a specialist only for a concrete uncertainty. It does not decide
 when work is complete and discharges no review that Acorn requires. The
-[review protocol](CONTRIBUTING.md#review-protocol) does, for every author:
+[review protocol](docs/review-protocol.md) does, for every author:
 every pull request requires an independent review, chosen by what it claims or
 changes and by whether it passed the maintainers' validation pipeline, never by
 who wrote it. A pull request that claims a result gets the referee's review; one
@@ -151,7 +151,7 @@ not. Any model reviewer must run in an independent fresh session that took no
 part in writing, fixing, or advising on the work (no same-session self-review),
 and the applicable assignment rule determines when an uninvolved person is
 eligible. Every review is bounded by
-[three rounds of review](CONTRIBUTING.md#three-rounds-of-review).
+[three rounds of review](docs/review-protocol.md#three-rounds-of-review).
 Use ux-review for viewer behavior or [viewer specification](docs/viewer-ux.md) changes, including
 rendered-state inspection. The skills under .agents/skills are maintained
 contributor interfaces.
