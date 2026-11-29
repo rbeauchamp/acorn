@@ -80,6 +80,7 @@ public import AcornVerif.CurrentCheckpointSize
 public import AcornVerif.CurrentRunningMemory
 public import AcornVerif.CurrentKernelMemory
 public import AcornVerif.CurrentHostLoop
+public import AcornVerif.ExperienceConsumption
 public import AcornVerif.CurrentVisits
 public import AcornVerif.CurrentModels
 public import AcornVerif.CurrentPlanning
