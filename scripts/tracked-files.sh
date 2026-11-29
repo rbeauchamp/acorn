@@ -1177,7 +1177,7 @@ def parseStringList (stx : Syntax) : Except String (Array String) := do
     | none => throw s!"ownersLog statement at index {idx} is not a string literal (got {e.getKind})"
   return out
 
-def extractStatementsRhs (rhs : Syntax) : Except String (Array String) := do
+def extractStatementsRhs (rhs : Syntax) (allowLegacyCtor : Bool) : Except String (Array String) := do
   let rhs := unwrapParens rhs
   if rhs.isOfKind ``Term.anonymousCtor && rhs.getNumArgs == 3 then
     let args := rhs[1].getSepArgs
@@ -1187,19 +1187,21 @@ def extractStatementsRhs (rhs : Syntax) : Except String (Array String) := do
   else if rhs.isOfKind ``Term.app && rhs.getNumArgs == 2 then
     let fn := rhs[0]
     let args := rhs[1].getArgs
-    unless fn.isIdent && (fn.getId == `OwnersLog.mk || fn.getId == `LeanIntent.OwnersLog.mk) do
-      throw s!"unsupported ownersLog constructor application: {fn}"
+    let validCtor := fn.isIdent && (
+      fn.getId == `_root_.LeanIntent.OwnersLog.mk ||
+      (allowLegacyCtor && (fn.getId == `OwnersLog.mk || fn.getId == `LeanIntent.OwnersLog.mk)))
+    unless validCtor do
+      throw s!"unsupported ownersLog constructor application: {fn} (use `⟨[...]⟩`, `\{ statements := [...] }`, or `_root_.LeanIntent.OwnersLog.mk [...]`)"
     unless args.size == 1 do
       throw s!"OwnersLog.mk must take 1 argument, got {args.size}"
     parseStringList args[0]!
   else if rhs.isOfKind ``Term.structInst && rhs.getNumArgs == 6 then
-    unless rhs[1].isNone && rhs[3].isNone do
-      throw "unsupported struct update or ellipsis in ownersLog"
-    let fieldsOpt := rhs[2]
-    unless fieldsOpt.getNumArgs == 1 do
-      throw "ownersLog structure literal must specify `statements`"
-    let fieldsNode := fieldsOpt[0]
-    unless fieldsNode.isOfKind ``Term.structInstFields do
+    unless rhs[1].isNone &&
+        rhs[3].isOfKind ``Term.optEllipsis && rhs[3].getNumArgs == 1 && rhs[3][0].isNone &&
+        rhs[4].isNone do
+      throw "unsupported struct update, ellipsis, or type ascription in ownersLog"
+    let fieldsNode := rhs[2]
+    unless fieldsNode.isOfKind ``Term.structInstFields && fieldsNode.getNumArgs == 1 do
       throw s!"unexpected struct fields node: {fieldsNode.getKind}"
     let fields := fieldsNode[0].getSepArgs
     unless fields.size == 1 do
@@ -1208,14 +1210,18 @@ def extractStatementsRhs (rhs : Syntax) : Except String (Array String) := do
     unless field.isOfKind ``Term.structInstField && field.getNumArgs == 2 do
       throw s!"unsupported field syntax in ownersLog structure literal: {field.getKind}"
     let lval := field[0]
-    let fieldDef := field[1]
+    let fieldDeclOpt := field[1]
     unless lval.isOfKind ``Term.structInstLVal && lval.getNumArgs == 2 &&
         lval[0].isIdent && lval[0].getId == `statements && lval[1].getNumArgs == 0 do
       throw s!"ownersLog structure literal field must be `statements`, got {lval}"
-    unless fieldDef.isOfKind ``Term.structInstFieldDef && fieldDef.getNumArgs == 2 &&
-        fieldDef[0].getNumArgs == 0 do
+    unless fieldDeclOpt.isOfKind nullKind && fieldDeclOpt.getNumArgs == 3 &&
+        fieldDeclOpt[0].isNone && fieldDeclOpt[1].isNone do
+      throw s!"unsupported field signature syntax in ownersLog: {fieldDeclOpt.getKind}"
+    let fieldDef := fieldDeclOpt[2]
+    unless fieldDef.isOfKind ``Term.structInstFieldDef && fieldDef.getNumArgs == 3 &&
+        fieldDef[1].isNone do
       throw s!"unsupported field definition syntax in ownersLog: {fieldDef.getKind}"
-    parseStringList fieldDef[1]
+    parseStringList fieldDef[2]
   else
     throw s!"unsupported ownersLog value expression (expected anonymous constructor, OwnersLog.mk, or struct literal, got {rhs.getKind})"
 
@@ -1239,9 +1245,13 @@ def parseOwnersLog (env : Environment) (label : String) (text : String) (allowDo
   if messages.hasErrors then
     for m in messages.toList do IO.eprintln (← m.toString)
     throw (IO.userError s!"{label}: failed to parse Lean module header")
-  for imp in headerToImports header (includeInit := false) do
+  let imps := headerToImports header (includeInit := false)
+  for imp in imps do
     if imp.isMeta || imp.importAll then
       throw (IO.userError s!"{label}: meta/import-all import is disallowed: {imp.module}")
+  if !allowDoc then
+    unless imps.size == 1 && imps[0]!.module == `AcornVerif.LeanIntentBridge do
+      throw (IO.userError s!"{label}: HEAD OwnersLog.lean must import only `AcornVerif.LeanIntentBridge` (got {imps.map (·.module)})")
   let pmctx : ParserModuleContext := { env, options := {} }
   let mut st := pstate
   let mut msgs := messages
@@ -1310,8 +1320,9 @@ def parseOwnersLog (env : Environment) (label : String) (text : String) (allowDo
         let tySpec := optSig[1][0]
         unless tySpec.isOfKind ``Term.typeSpec && tySpec.getNumArgs == 2 &&
             tySpec[1].isIdent &&
-            (tySpec[1].getId == `OwnersLog || tySpec[1].getId == `LeanIntent.OwnersLog) do
-          throw (IO.userError s!"{label}: ownersLog type annotation must be `OwnersLog` or `LeanIntent.OwnersLog`")
+            (tySpec[1].getId == `OwnersLog || tySpec[1].getId == `LeanIntent.OwnersLog ||
+              tySpec[1].getId == `_root_.LeanIntent.OwnersLog) do
+          throw (IO.userError s!"{label}: ownersLog type annotation must be `OwnersLog`, `LeanIntent.OwnersLog`, or `_root_.LeanIntent.OwnersLog`")
       let valStx := defStx[3]
       unless valStx.isOfKind ``Command.declValSimple && valStx.getNumArgs == 4 &&
           valStx[2].isOfKind `Lean.Parser.Termination.suffix &&
@@ -1319,7 +1330,7 @@ def parseOwnersLog (env : Environment) (label : String) (text : String) (allowDo
         throw (IO.userError s!"{label}: ownersLog must have a simple `:=` body with no termination suffix or `where` clause")
       unless defStx[4].getNumArgs == 0 do
         throw (IO.userError s!"{label}: ownersLog must not carry a `deriving` clause")
-      let stmts ← IO.ofExcept (extractStatementsRhs valStx[1])
+      let stmts ← IO.ofExcept (extractStatementsRhs valStx[1] allowDoc)
       found? := some stmts
     else
       throw (IO.userError s!"{label}: unadmitted command `{kind}` in OwnersLog.lean")
