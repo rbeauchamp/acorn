@@ -1841,7 +1841,9 @@ finished choice or a finished learning only once IO.hasFinished holds of its tas
 the reading of the clock taken after that: a step told early reads the task's value all the
 same but records the earlier reading as the instant of the release, so its lateness and the
 hold and cycle times that follow are not meaningful. This is observed against the
-simulator, not proved: told early, 59 releases waited 550 to 758 ms for the choice, all
+simulator, not proved: both runs drove a synthetic choice task of about 0.6 s rather than
+the agent (the agent's own choice time is not measured; [#90](https://github.com/rbeauchamp/acorn/issues/90)).
+Told early, 59 releases waited 550 to 758 ms for that synthetic choice, all
 reached the daemon after their deadline and none was counted late (run `live-early`);
 told after IO.hasFinished, all 36 releases that reached the daemon after their deadline
 were counted late, and the late flag equalled "instant at or after the deadline" on every

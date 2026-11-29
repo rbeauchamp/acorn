@@ -69,7 +69,11 @@ quote page numbers they have not opened.
 - **The audience's own words.** Sutton, *The OaK Architecture: A Vision of
   SuperIntelligence from Experience*, RLC 2025 keynote (recording published by
   Amii); Javed & Sutton, *The Big World Hypothesis and its Ramifications for
-  Artificial Intelligence*; Acorn's
+  Artificial Intelligence*, the Oak Lab post, 2024
+  ([page](https://oaklab.ai/posts/the-big-world-hypothesis)), which is the
+  version quoted, and the five-page paper under the same title
+  ([pdf](https://openreview.net/pdf?id=Sv7DazuCn8)), for which no venue is
+  stated because its PDF prints none; Acorn's
   mission (`MISSION.md`) and its viewer orientation thesis card
   (`docs/viewer-ux.md` UX-3). The
   prior-art lens uses the pins in `docs/viewer-ux.md` §10 and the README's

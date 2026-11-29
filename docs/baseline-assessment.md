@@ -525,7 +525,8 @@ BA-E left its feature-construction end inert until U3.
 - **Agent and world size (argued; parameter-budget counts Lean-proved over
   declared model inputs).** "The big world hypothesis says that in many
   decision-making problems the agent is orders of magnitude smaller than the
-  environment" [[19]](#r19). Acorn's standard setting does not have that
+  environment" ([[19]](#r19), post section "The Big World Hypothesis"; same
+  wording in the paper, §1, PDF p. 1). Acorn's standard setting does not have that
   relation in bits: about 1.9 million learned parameters hold 59.8 million
   bits, and the whole state of a 1024 × 1024 world fits in fewer than 67.7
   million (argued), within the same order of magnitude.
@@ -1213,8 +1214,12 @@ Section, equation and page locators refer to the versions linked here.
 18. <a id="r18"></a>Oak Lab, "Mission" ([archived page](https://web.archive.org/web/20260909143403/https://oaklab.ai/mission)),
     read on the live site on 2026-09-29; Oak Lab has since withdrawn the page.
 19. <a id="r19"></a>Khurram Javed and Richard S. Sutton, "The Big World Hypothesis
-    and its Ramifications for Artificial Intelligence", 2024
-    ([Oak Lab](https://oaklab.ai/posts/the-big-world-hypothesis.html)).
+    and its Ramifications for Artificial Intelligence", in two versions under the
+    same title: the Oak Lab post, 2024
+    ([page](https://oaklab.ai/posts/the-big-world-hypothesis)), which is the
+    version quoted here, and a five-page paper
+    ([pdf](https://openreview.net/pdf?id=Sv7DazuCn8)), cited by section number
+    and PDF page. No venue is stated for the paper: its PDF prints none.
 20. <a id="r20"></a>Richard S. Sutton, Michael Bowling and Patrick M. Pilarski,
     "The Alberta Plan for AI Research"
     ([arXiv:2208.11173v3](https://arxiv.org/abs/2208.11173v3)).
