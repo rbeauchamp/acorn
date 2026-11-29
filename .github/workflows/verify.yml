@@ -298,8 +298,9 @@ jobs:
       # complete command unchanged: Lake reuses a stage one output only where its trace
       # matches the checked-out source, toolchain and options, and builds everything else.
       # The script then runs the Regula audit (scripts/regula.sh,
-      # docs/verification.md#regula-audit, 600-second deadline), lean-intent's confirmation and
-      # implementation checks (lean/AcornTools/Intent.lean, 180-second deadline), and the check
+      # docs/verification.md#regula-audit, 600-second deadline), lean-intent's four checks
+      # (confirmation, implementation, required-theorems, and non-strict execution;
+      # lean/AcornTools/Intent.lean, 180-second deadline), and the check
       # of each target's pin file (lean/AcornTools/Frame.lean, 120-second deadline), each also
       # when an earlier check failed. Only when ordinary verification succeeded (so un-admitted
       # sources are never elaborated), after admitting cache containment, offline SHA-256 and

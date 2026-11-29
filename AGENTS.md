@@ -202,8 +202,9 @@ existing non-Lean notices such as `lean/os/checkpoint-sync.c` stay). The merge
 gate, `./scripts/gate.sh`, which the no-mistakes pipeline runs on the exact
 proposed head before a pull request opens, runs the same command and, outside
 `verify.sh`'s deadline under individual hard deadlines, the Regula audit
-`./scripts/regula.sh`, lean-intent's confirmation and implementation checks
-(`lean/AcornTools/Intent.lean`), the check of each target's pinned frame
+`./scripts/regula.sh`, lean-intent's four checks (confirmation, implementation,
+required-theorems, and non-strict execution; `lean/AcornTools/Intent.lean`), the
+check of each target's pinned frame
 (`lean/AcornTools/Frame.lean`), and the pinned `no-comments` ratchet check
 (`.no-comments.json`, `comment-ratchet.json`, `lean/no-comments.pin`); GitHub
 runs the same checks on a pull request's head commit when it is opened or
