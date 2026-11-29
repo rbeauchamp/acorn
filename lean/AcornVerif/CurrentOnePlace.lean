@@ -99,16 +99,6 @@ theorem door_visit (key : Kernel.Act interface) (shown paid : Percept interface)
   rw [state_step (door key shown paid) agent Door.start (time + 1), stepped]
   rfl
 
-theorem door_percept (key : Kernel.Act interface) (shown paid : Percept interface)
-    (state : Door) :
-    (door key shown paid).percept state = shown ∨ (door key shown paid).percept state = paid := by
-  cases state with
-  | start => exact Or.inl rfl
-  | done met =>
-    cases met with
-    | false => exact Or.inl rfl
-    | true => exact Or.inr rfl
-
 inductive Lock where
   | start
   | mid (right : Bool)
@@ -173,19 +163,6 @@ theorem lock_visit (first second : Kernel.Act interface) (shown later paid : Per
   rw [state_step (lock first second shown later paid) agent Lock.start (time + 1 + 1), ended]
   rfl
 
-theorem lock_percept (first second : Kernel.Act interface) (shown later paid : Percept interface)
-    (state : Lock) :
-    (lock first second shown later paid).percept state = shown ∨
-      (lock first second shown later paid).percept state = later ∨
-      (lock first second shown later paid).percept state = paid := by
-  cases state with
-  | start => exact Or.inl rfl
-  | mid right => exact Or.inr (Or.inl rfl)
-  | done met =>
-    cases met with
-    | false => exact Or.inr (Or.inl rfl)
-    | true => exact Or.inr (Or.inr rfl)
-
 end Places
 
 section Rest
@@ -201,8 +178,10 @@ theorem door_again (primitive : profile.usesHierarchy = false)
     (opens : Kernel.actionAt (door key shown paid) (executedAgent agent) Door.start 0 = key)
     (young : agent.clock.toNat + (0 + 1) < config.tester.maturity)
     (silent : shown.reward = .zero) (pays : paid.reward = .one)
-    (fits : ∀ time,
-      (laidAt agent (door key shown paid) Door.start time).features.indices.length ≤ 1999)
+    (fitsFirst :
+      (laidAt agent (door key shown paid) Door.start 0).features.indices.length ≤ 1999)
+    (fitsNext :
+      (laidAt agent (door key shown paid) Door.start (0 + 2)).features.indices.length ≤ 1999)
     (shares : ∃ slot,
       slot ∈ (laidAt agent (door key shown paid) Door.start (0 + 2)).features.indices ∧
         slot ∈ (laidAt agent (door key shown paid) Door.start 0).features.indices)
@@ -226,7 +205,9 @@ theorem door_again (primitive : profile.usesHierarchy = false)
       rw [shows]
       exact silent)
     (by rw [paidAt]; exact pays)
-    (fun earlier _ => fits earlier) (fits (0 + 2))
+    (fun earlier before => by
+      obtain rfl : earlier = 0 := by omega
+      exact fitsFirst) fitsNext
     (fun one two early1 early2 apart => (apart (by omega)).elim)
     (List.countP_pos_iff.mpr ⟨slot, heldNext, decide_eq_true heldLast⟩)
     (fun earlier before => absurd before (Nat.not_lt_zero earlier)) unserved calm
@@ -255,8 +236,15 @@ theorem lock_departs (primitive : profile.usesHierarchy = false)
       Lock.start 1 = second)
     (young : agent.clock.toNat + (1 + 1) < config.tester.maturity)
     (silent : shown.reward = .zero) (still : later.reward = .zero) (pays : paid.reward = .one)
-    (fits : ∀ time, (laidAt agent (lock first second shown later paid) Lock.start
-      time).features.indices.length ≤ 1999)
+    (fitsFirst :
+      (laidAt agent (lock first second shown later paid) Lock.start 0).features.indices.length ≤
+        1999)
+    (fitsSecond :
+      (laidAt agent (lock first second shown later paid) Lock.start 1).features.indices.length ≤
+        1999)
+    (fitsNext :
+      (laidAt agent (lock first second shown later paid) Lock.start (1 + 2)).features.indices.length
+        ≤ 1999)
     (shares : ∃ slot,
       slot ∈ (laidAt agent (lock first second shown later paid) Lock.start
         (1 + 2)).features.indices ∧
@@ -298,7 +286,10 @@ theorem lock_departs (primitive : profile.usesHierarchy = false)
       · rw [show (1 : ℕ) = 0 + 1 from rfl, next]
         exact still)
     (by rw [paidAt]; exact pays)
-    (fun earlier _ => fits earlier) (fits (1 + 2))
+    (fun earlier before => by
+      obtain rfl | rfl : earlier = 0 ∨ earlier = 1 := by omega
+      · exact fitsFirst
+      · exact fitsSecond) fitsNext
     (fun one two early1 early2 differ same => by
       obtain ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ : (one = 0 ∧ two = 1) ∨ (one = 1 ∧ two = 0) := by
         omega
@@ -368,7 +359,7 @@ theorem small_fits (planning : PlanningSelection)
 
 theorem rung_door (planning : PlanningSelection) (shown paid : Percept Grid.interface)
     (silent : shown.reward = .zero) (pays : paid.reward = .one)
-    (small : shown.frame.words.length ≤ 174) (smallPaid : paid.frame.words.length ≤ 174)
+    (small : shown.frame.words.length ≤ 174)
     (word : SensorWord) (held : word ∈ shown.frame.words) :
     Kernel.perceptAt (door (rungExplorer.actionAt 0) shown paid) (rungAgent planning)
         Door.start 1 = paid ∧
@@ -392,24 +383,22 @@ theorem rung_door (planning : PlanningSelection) (shown paid : Percept Grid.inte
     agent 0 rfl
   obtain ⟨showsNext, -, -⟩ := door_visit (rungExplorer.actionAt 0) shown paid
     agent (0 + 1 + 1) back
-  have fits : ∀ time, (laidAt init
-      (door (rungExplorer.actionAt 0) shown paid) Door.start time).features.indices.length ≤
-      1999 := fun time => by
+  have fitsFirst : (laidAt init
+      (door (rungExplorer.actionAt 0) shown paid) Door.start 0).features.indices.length ≤
+      1999 := by
     refine small_fits planning
-      (Kernel.memoryAt (door (rungExplorer.actionAt 0) shown paid)
-        agent Door.start time)
-      (Kernel.perceptAt (door (rungExplorer.actionAt 0) shown paid)
-        agent Door.start time) ?_
-    change ((door (rungExplorer.actionAt 0) shown paid).percept
-      (Kernel.stateAt (door (rungExplorer.actionAt 0) shown paid)
-        agent Door.start time)).frame.words.length ≤ 174
-    rcases door_percept (rungExplorer.actionAt 0) shown paid
-      (Kernel.stateAt (door (rungExplorer.actionAt 0) shown paid)
-        agent Door.start time) with same | same
-    · rw [same]
-      exact small
-    · rw [same]
-      exact smallPaid
+      (Kernel.memoryAt (door (rungExplorer.actionAt 0) shown paid) agent Door.start 0)
+      (Kernel.perceptAt (door (rungExplorer.actionAt 0) shown paid) agent Door.start 0) ?_
+    rw [shows]
+    exact small
+  have fitsNext : (laidAt init
+      (door (rungExplorer.actionAt 0) shown paid) Door.start (0 + 2)).features.indices.length ≤
+      1999 := by
+    refine small_fits planning
+      (Kernel.memoryAt (door (rungExplorer.actionAt 0) shown paid) agent Door.start (0 + 2))
+      (Kernel.perceptAt (door (rungExplorer.actionAt 0) shown paid) agent Door.start (0 + 2)) ?_
+    rw [showsNext]
+    exact small
   have heldNext : word ∈ (Kernel.perceptAt (door (rungExplorer.actionAt 0) shown paid)
       agent Door.start (0 + 1 + 1)).frame.words := by
     rw [showsNext]
@@ -429,7 +418,8 @@ theorem rung_door (planning : PlanningSelection) (shown paid : Percept Grid.inte
     (dimension := (rungConstruction planning).dimension) rfl rfl rfl
     init
     Quiet.initial ctrlQuiet_initial (rungExplorer.actionAt 0) shown paid opens
-    (by change 0 + (0 + 1) < 1000; omega) silent pays fits shares door_calm.1 door_calm.2
+    (by change 0 + (0 + 1) < 1000; omega) silent pays fitsFirst fitsNext shares door_calm.1
+    door_calm.2
   refine ⟨?_, again.1, again.2⟩
   change (door (rungExplorer.actionAt 0) shown paid).percept
     (Kernel.stateAt (door (rungExplorer.actionAt 0) shown paid)
@@ -440,7 +430,6 @@ theorem rung_door (planning : PlanningSelection) (shown paid : Percept Grid.inte
 theorem rung_lock (planning : PlanningSelection) (shown later paid : Percept Grid.interface)
     (silent : shown.reward = .zero) (still : later.reward = .zero) (pays : paid.reward = .one)
     (small : shown.frame.words.length ≤ 174) (smallLater : later.frame.words.length ≤ 174)
-    (smallPaid : paid.frame.words.length ≤ 174)
     (nested : ∀ word ∈ shown.frame.words, word ∈ later.frame.words)
     (symbols : shown.frame.symbols = later.frame.symbols)
     (word : SensorWord) (held : word ∈ shown.frame.words) :
@@ -482,26 +471,36 @@ theorem rung_lock (planning : PlanningSelection) (shown later paid : Percept Gri
           shows).trans ((congrArg Binary32.isZero silent).trans (by decide)))
   have apart : rungExplorer.actionAt 0 ≠ rungExplorer.actionAt 1 :=
     rung_early_distinct 0 1 (by omega) (by omega) (by omega)
-  have fits : ∀ time, (laidAt init
+  have fitsFirst : (laidAt init
       (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid) Lock.start
-      time).features.indices.length ≤ 1999 := fun time => by
+      0).features.indices.length ≤ 1999 := by
     refine small_fits planning
       (Kernel.memoryAt (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later
-        paid) agent Lock.start time)
+        paid) agent Lock.start 0)
       (Kernel.perceptAt (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later
-        paid) agent Lock.start time) ?_
-    change ((lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid).percept
-      (Kernel.stateAt (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later
-        paid) agent Lock.start time)).frame.words.length ≤ 174
-    rcases lock_percept (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid
-      (Kernel.stateAt (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later
-        paid) agent Lock.start time) with same | same | same
-    · rw [same]
-      exact small
-    · rw [same]
-      exact smallLater
-    · rw [same]
-      exact smallPaid
+        paid) agent Lock.start 0) ?_
+    rw [shows]
+    exact small
+  have fitsSecond : (laidAt init
+      (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid) Lock.start
+      1).features.indices.length ≤ 1999 := by
+    refine small_fits planning
+      (Kernel.memoryAt (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later
+        paid) agent Lock.start 1)
+      (Kernel.perceptAt (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later
+        paid) agent Lock.start 1) ?_
+    rw [show (1 : ℕ) = 0 + 1 from rfl, next]
+    exact smallLater
+  have fitsNext : (laidAt init
+      (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid) Lock.start
+      (1 + 2)).features.indices.length ≤ 1999 := by
+    refine small_fits planning
+      (Kernel.memoryAt (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later
+        paid) agent Lock.start (1 + 2))
+      (Kernel.perceptAt (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later
+        paid) agent Lock.start (1 + 2)) ?_
+    rw [showsNext]
+    exact small
   have heldNext : word ∈ (Kernel.perceptAt
       (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid)
       agent Lock.start (0 + 1 + 1 + 1)).frame.words := by
@@ -556,8 +555,8 @@ theorem rung_lock (planning : PlanningSelection) (shown later paid : Percept Gri
     (dimension := (rungConstruction planning).dimension) rfl rfl rfl
     init
     Quiet.initial ctrlQuiet_initial (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown
-    later paid apart opens turns (by change 0 + (1 + 1) < 1000; omega) silent still pays fits
-    shares
+    later paid apart opens turns (by change 0 + (1 + 1) < 1000; omega) silent still pays fitsFirst
+    fitsSecond fitsNext shares
     (fun slot _ inFirst => choose_nested init
       (Kernel.memoryAt (lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later
         paid) agent Lock.start (0 + 1)) .learnThenAct
