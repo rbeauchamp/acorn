@@ -1,10 +1,14 @@
-import Lean.Data.Name
+module
+
+public import Lean.Data.Name
 import AcornTools.TrackedFiles
+
+public section
 
 namespace AcornModuleInventory
 open Lean
 
-def toolingModules : Array Name := #[`AcornTools, `Bootstrap, `AcornTools.Boundary.Audit, `AcornTools.Boundary.Main, `AcornTools.ModuleInventory, `AcornTools.TrackedFiles,
+def toolingModules : Array Name := #[`AcornTools, `Bootstrap, `AcornTools.Artifacts, `AcornTools.Boundary.Audit, `AcornTools.Boundary.Main, `AcornTools.ModuleInventory, `AcornTools.TrackedFiles,
   `AcornTools.Corpus.Audit, `AcornTools.Corpus.Main, `AcornTools.Boundary.Departures, `AcornTools.Corpus.Browser, `AcornTools.Corpus.Documents, `AcornTools.Corpus.Pins, `AcornTools.Native.Audit, `AcornTools.Native.Resources, `AcornTools.Native.Routes, `AcornTools.OwnershipSource, `AcornTools.Theorems, `AcornTools.TheoremCount, `AcornTools.AxiomPins, `AcornTools.Ownership, `AcornTools.OwnershipAudit, `AcornTools.Gate, `AcornTools.Intent, `AcornTools.Frame]
 
 def modulesUnder (root : System.FilePath) (skipped : Array String)
