@@ -3352,6 +3352,220 @@ def phase1SkillFlags (order : StepOrder)
     drawPhase1Flags state.advanceClock.control (modelOperations criterion dimension)
       (planningBoundary .none) features percept.frame.declared percept.frame.achieved slot
 
+def boundaryPhase1Split
+    (s : TemporalControl interface profile config criterion dimension)
+    (plan : PlanBoundary interface.actions config criterion dimension interface.layout)
+    (features : SwiftTd.ActiveSet dimension) (declared : DeclaredPotentials)
+    (closing : Option (Closing interface.actions config criterion dimension interface.layout
+      (EndingPayload (profile.mode != .frozen))))
+    (preClosedSlot : Option (Fin Acorn.FeatureConstants.skillCount))
+    (slot : Fin Acorn.FeatureConstants.skillCount) : (Bool × Bool) × (Bool × Bool) :=
+  let ref := s.refreshFree closing
+  let drawn := (ref.1.planFree plan features).drawMeta features
+  let closedHere : Bool :=
+    (preClosedSlot == some slot) ||
+      match ref.2 with
+      | some cl => cl.slot == slot && cl.oldOwner.isNone
+      | none => false
+  let settledHere : Bool × Bool :=
+    match skillOfMeta drawn.2.action with
+    | some startSlot =>
+      if startSlot == slot then
+        let sk := ref.1.runtime.lifecycle.consumers.skills.get slot
+        match sk.interest.potential features declared, sk.following with
+        | some _, some f => (true, f.live)
+        | _, _ => (false, false)
+      else (false, false)
+    | none => (false, false)
+  ((closedHere, closedHere), settledHere)
+
+def selectPhase1EndingSplit :
+    {criterion : Criterion} →
+    TemporalControl interface profile config criterion dimension →
+    OptionModelOps criterion dimension →
+    PlanBoundary interface.actions config criterion dimension interface.layout →
+    SwiftTd.ActiveSet dimension → DeclaredPotentials → Binary32 → Binary32 →
+    Closing interface.actions config criterion dimension interface.layout
+      (EndingPayload (profile.mode != .frozen)) →
+    Fin Acorn.FeatureConstants.skillCount → (Bool × Bool) × (Bool × Bool)
+  | .differential, free, _, plan, features, declared, _, _, closing, slot =>
+    boundaryPhase1Split free plan features declared (some closing) none slot
+  | .discounted, free, models, plan, features, declared, reward, est, closing, slot =>
+    let closed := free.closeOption models features closing reward est
+    boundaryPhase1Split closed.1 plan features declared none (some closing.slot) slot
+
+def selectPhase1Split
+    (state : TemporalControl interface profile config criterion dimension)
+    (models : OptionModelOps criterion dimension)
+    (plan : PlanBoundary interface.actions config criterion dimension interface.layout)
+    (features : SwiftTd.ActiveSet dimension) (declared : DeclaredPotentials)
+    (reward : Binary32) (goal : Bool)
+    (slot : Fin Acorn.FeatureConstants.skillCount) : (Bool × Bool) × (Bool × Bool) :=
+  if !(profile.usesHierarchy && profile.mode != .frozen) then ((false, false), (false, false)) else
+  let prep := state.prepareSelection models features reward
+  match prep.serve features with
+  | some _ => ((false, false), (false, false))
+  | none =>
+    let free := prep.withPhase .idle
+    match prep.runtime.references.phase with
+    | .idle | .exploring _ => boundaryPhase1Split free plan features declared none none slot
+    | .option optSlot act =>
+      let sk := free.runtime.lifecycle.consumers.skills.get optSlot
+      match sk.interest.potential features declared with
+      | none => ((false, false), (false, false))
+      | some pot =>
+        let metaPol := free.runtime.lifecycle.consumers.metaController.snapshot
+          (count := metaCount) features free.metaRate
+        let est := comparisonValue criterion metaPol
+        match sk.decideOption act features pot goal est free.skillRate with
+        | .continuing _ =>
+          ((false, false), if optSlot == slot then (true, act.age.val > 0) else (false, false))
+        | .ending reason =>
+          let closing : Closing interface.actions config criterion dimension interface.layout
+              (EndingPayload (profile.mode != .frozen)) :=
+            ⟨optSlot, ⟨act, pot, reason⟩, none⟩
+          selectPhase1EndingSplit free models plan features declared reward est closing slot
+
+def drawPhase1Split
+    (state : TemporalControl interface profile config criterion dimension)
+    (models : OptionModelOps criterion dimension)
+    (plan : PlanBoundary interface.actions config criterion dimension interface.layout)
+    (features : SwiftTd.ActiveSet dimension) (declared : DeclaredPotentials)
+    (goal : Bool)
+    (slot : Fin Acorn.FeatureConstants.skillCount) : (Bool × Bool) × (Bool × Bool) :=
+  if !(profile.usesHierarchy && profile.mode != .frozen) then ((false, false), (false, false)) else
+  let prep := state.prepareDraw models features
+  match prep.serveDraw features with
+  | some _ => ((false, false), (false, false))
+  | none =>
+    let free := prep.withPhase .idle
+    match prep.runtime.references.phase with
+    | .idle | .exploring _ => boundaryPhase1Split free plan features declared none none slot
+    | .option optSlot act =>
+      let sk := free.runtime.lifecycle.consumers.skills.get optSlot
+      match sk.interest.potential features declared with
+      | none => ((false, false), (false, false))
+      | some pot =>
+        let metaPol := free.runtime.lifecycle.consumers.metaController.snapshot
+          (count := metaCount) features free.metaRate
+        let est := comparisonValue criterion metaPol
+        match sk.decideOption act features pot goal est free.skillRate with
+        | .continuing _ =>
+          ((false, false), if optSlot == slot then (true, act.age.val > 0) else (false, false))
+        | .ending reason =>
+          let closing : Closing interface.actions config criterion dimension interface.layout
+              (EndingPayload (profile.mode != .frozen)) :=
+            ⟨optSlot, ⟨act, pot, reason⟩, none⟩
+          boundaryPhase1Split free plan features declared (some closing) none slot
+
+def phase1SkillSplit (order : StepOrder)
+    (state : Agent interface profile config criterion dimension planning)
+    (percept : Percept interface)
+    (slot : Fin Acorn.FeatureConstants.skillCount) : (Bool × Bool) × (Bool × Bool) :=
+  let features := (state.advanceClock.frame percept.frame).active
+  match order with
+  | .learnThenAct =>
+    selectPhase1Split state.advanceClock.control (modelOperations criterion dimension)
+      (planningBoundary planning) features percept.frame.declared percept.reward
+      percept.frame.achieved slot
+  | .planAfterAct =>
+    selectPhase1Split state.advanceClock.control (modelOperations criterion dimension)
+      (planningBoundary .none) features percept.frame.declared percept.reward
+      percept.frame.achieved slot
+  | .actThenLearn =>
+    drawPhase1Split state.advanceClock.control (modelOperations criterion dimension)
+      (planningBoundary .none) features percept.frame.declared percept.frame.achieved slot
+
+private theorem boundaryPhase1Split_or_eq
+    (s : TemporalControl interface profile config criterion dimension)
+    (plan : PlanBoundary interface.actions config criterion dimension interface.layout)
+    (features : SwiftTd.ActiveSet dimension) (declared : DeclaredPotentials)
+    (closing : Option (Closing interface.actions config criterion dimension interface.layout
+      (EndingPayload (profile.mode != .frozen))))
+    (preClosedSlot : Option (Fin Acorn.FeatureConstants.skillCount))
+    (slot : Fin Acorn.FeatureConstants.skillCount) :
+    let sp := boundaryPhase1Split s plan features declared closing preClosedSlot slot
+    (sp.1.1 || sp.2.1, sp.1.2 || sp.2.2) =
+      boundaryPhase1Flags s plan features declared closing preClosedSlot slot := rfl
+
+private theorem selectPhase1Split_or_eq
+    (state : TemporalControl interface profile config criterion dimension)
+    (models : OptionModelOps criterion dimension)
+    (plan : PlanBoundary interface.actions config criterion dimension interface.layout)
+    (features : SwiftTd.ActiveSet dimension) (declared : DeclaredPotentials)
+    (reward : Binary32) (goal : Bool) (slot : Fin Acorn.FeatureConstants.skillCount) :
+    let sp := selectPhase1Split state models plan features declared reward goal slot
+    (sp.1.1 || sp.2.1, sp.1.2 || sp.2.2) =
+      selectPhase1Flags state models plan features declared reward goal slot := by
+  dsimp only
+  unfold selectPhase1Split selectPhase1Flags
+  split
+  · rfl
+  · cases hS : (state.prepareSelection models features reward).serve features with
+    | some _ => simp [hS]
+    | none =>
+      simp only [hS]
+      cases (state.prepareSelection models features reward).runtime.references.phase with
+      | idle => rfl
+      | exploring _ => rfl
+      | option optSlot act =>
+        dsimp only
+        cases ((state.prepareSelection models features reward).withPhase
+            .idle).runtime.lifecycle.consumers.skills.get optSlot |>.interest.potential features
+            declared with
+        | none => rfl
+        | some pot =>
+          dsimp only
+          cases ((state.prepareSelection models features reward).withPhase
+              .idle).runtime.lifecycle.consumers.skills.get optSlot |>.decideOption act features
+              pot goal _ _ with
+          | continuing _ => simp
+          | ending reason => cases criterion <;> rfl
+
+private theorem drawPhase1Split_or_eq
+    (state : TemporalControl interface profile config criterion dimension)
+    (models : OptionModelOps criterion dimension)
+    (plan : PlanBoundary interface.actions config criterion dimension interface.layout)
+    (features : SwiftTd.ActiveSet dimension) (declared : DeclaredPotentials)
+    (goal : Bool) (slot : Fin Acorn.FeatureConstants.skillCount) :
+    let sp := drawPhase1Split state models plan features declared goal slot
+    (sp.1.1 || sp.2.1, sp.1.2 || sp.2.2) =
+      drawPhase1Flags state models plan features declared goal slot := by
+  dsimp only
+  unfold drawPhase1Split drawPhase1Flags
+  split
+  · rfl
+  · cases hS : (state.prepareDraw models features).serveDraw features with
+    | some _ => simp [hS]
+    | none =>
+      simp only [hS]
+      cases (state.prepareDraw models features).runtime.references.phase with
+      | idle => rfl
+      | exploring _ => rfl
+      | option optSlot act =>
+        dsimp only
+        cases ((state.prepareDraw models features).withPhase
+            .idle).runtime.lifecycle.consumers.skills.get optSlot |>.interest.potential features
+            declared with
+        | none => rfl
+        | some pot =>
+          dsimp only
+          cases ((state.prepareDraw models features).withPhase
+              .idle).runtime.lifecycle.consumers.skills.get optSlot |>.decideOption act features
+              pot goal _ _ with
+          | continuing _ => simp
+          | ending reason => rfl
+
+private theorem phase1SkillSplit_or_eq (order : StepOrder)
+    (state : Agent interface profile config criterion dimension planning)
+    (percept : Percept interface) (slot : Fin Acorn.FeatureConstants.skillCount) :
+    let sp := phase1SkillSplit order state percept slot
+    (sp.1.1 || sp.2.1, sp.1.2 || sp.2.2) = phase1SkillFlags order state percept slot := by
+  cases order with
+  | learnThenAct => exact selectPhase1Split_or_eq _ _ _ _ _ _ _ _
+  | planAfterAct => exact selectPhase1Split_or_eq _ _ _ _ _ _ _ _
+  | actThenLearn => exact drawPhase1Split_or_eq _ _ _ _ _ _ _
+
 def phase2SkillFlags
     (mid : TemporalControl interface profile config criterion dimension)
     (features : SwiftTd.ActiveSet dimension) (declared : DeclaredPotentials)
@@ -3396,14 +3610,22 @@ def metaPlanFires (order : StepOrder)
 def demonDirectEvents (layoutLen : Nat) : List (ConsumptionEvent (ExecutedSite layoutLen)) :=
   (List.finRange layoutLen).map fun i => .direct (.demon i) .arriving
 
+def skillPhaseEvents (layoutLen : Nat) (slot : Fin Acorn.FeatureConstants.skillCount)
+    (flags : Bool × Bool) : List (ConsumptionEvent (ExecutedSite layoutLen)) :=
+  (if flags.1 then [.direct (.skillPolicy slot) .arriving] else []) ++
+    (if flags.2 then [.direct (.skillModel slot) .arriving] else [])
+
 def skillSlotEvents (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
     (percept : Percept interface)
     (slot : Fin Acorn.FeatureConstants.skillCount) :
     List (ConsumptionEvent (ExecutedSite interface.layout.length)) :=
-  let flags := skillDirectFlags order state percept slot
-  (if flags.1 then [.direct (.skillPolicy slot) .arriving] else []) ++
-    (if flags.2 then [.direct (.skillModel slot) .arriving] else [])
+  let sp1 := phase1SkillSplit order state percept slot
+  let p2 := phase2SkillFlags (postDeferredControl order state percept)
+    (state.advanceClock.frame percept.frame).active percept.frame.declared slot
+  skillPhaseEvents interface.layout.length slot sp1.1 ++
+    skillPhaseEvents interface.layout.length slot sp1.2 ++
+    skillPhaseEvents interface.layout.length slot p2
 
 def skillDirectEvents (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
@@ -3462,6 +3684,10 @@ def executedEventBound (layoutLen : Nat) : Nat :=
   1 + layoutLen + 1 + 2 * Acorn.FeatureConstants.skillCount +
     planningFrames * planningSlots.length + 3
 
+def executedMaxEventBound (layoutLen : Nat) : Nat :=
+  1 + layoutLen + 1 + 6 * Acorn.FeatureConstants.skillCount +
+    planningFrames * planningSlots.length + 3
+
 private theorem directSites_append {Site : Type}
     (left right : List (ConsumptionEvent Site)) :
     directSites (left ++ right) = directSites left ++ directSites right :=
@@ -3474,63 +3700,37 @@ private theorem directSites_demonDirectEvents (layoutLen : Nat) :
   rw [List.filterMap_map]
   simp [Function.comp_def, ConsumptionEvent.directSite?]
 
-private theorem directSites_skillSlotEvents (order : StepOrder)
-    (state : Agent interface profile config criterion dimension planning)
-    (percept : Percept interface)
-    (slot : Fin Acorn.FeatureConstants.skillCount) :
-    (directSites (skillSlotEvents order state percept slot)).Nodup ∧
-      ∀ s ∈ directSites (skillSlotEvents order state percept slot),
-        s = .skillPolicy slot ∨ s = .skillModel slot := by
-  unfold skillSlotEvents directSites
-  rcases h : skillDirectFlags order state percept slot with ⟨bPol, bMod⟩
-  cases bPol <;> cases bMod <;>
-    simp [ConsumptionEvent.directSite?, List.nodup_cons]
+private theorem skillPhaseEvents_mem_iff (layoutLen : Nat)
+    (slot : Fin Acorn.FeatureConstants.skillCount) (flags : Bool × Bool)
+    (e : ConsumptionEvent (ExecutedSite layoutLen)) :
+    e ∈ skillPhaseEvents layoutLen slot flags ↔
+      (flags.1 = true ∧ e = .direct (.skillPolicy slot) .arriving) ∨
+      (flags.2 = true ∧ e = .direct (.skillModel slot) .arriving) := by
+  unfold skillPhaseEvents
+  rcases flags with ⟨bPol, bMod⟩
+  cases bPol <;> cases bMod <;> simp
 
-private theorem directSites_skillDirectEvents_nodup (order : StepOrder)
+private theorem skillSlotEvents_mem_iff (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
-    (percept : Percept interface) :
-    (directSites (skillDirectEvents order state percept)).Nodup ∧
-      ∀ s ∈ directSites (skillDirectEvents order state percept),
-        (∃ slot, s = .skillPolicy slot) ∨ (∃ slot, s = .skillModel slot) := by
-  have aux : ∀ (slots : List (Fin Acorn.FeatureConstants.skillCount)),
-      slots.Nodup →
-      (directSites (slots.flatMap (skillSlotEvents order state percept))).Nodup ∧
-        ∀ s ∈ directSites (slots.flatMap (skillSlotEvents order state percept)),
-          ∃ slot ∈ slots, s = .skillPolicy slot ∨ s = .skillModel slot := by
-    intro slots
-    induction slots with
-    | nil =>
-      intro _
-      exact ⟨List.nodup_nil, fun _ h => nomatch h⟩
-    | cons slot rest ih =>
-      intro nodup
-      obtain ⟨absent, restNodup⟩ := List.nodup_cons.mp nodup
-      obtain ⟨restNd, restMem⟩ := ih restNodup
-      obtain ⟨hdNd, hdMem⟩ := directSites_skillSlotEvents order state percept slot
-      simp only [List.flatMap_cons, directSites_append]
-      constructor
-      · refine List.nodup_append.mpr ⟨hdNd, restNd, ?_⟩
-        intro a ha b hb eq
-        subst eq
-        obtain ⟨other, inRest, hOth⟩ := restMem a hb
-        rcases hdMem a ha with rfl | rfl
-        · rcases hOth with hEq | hEq
-          · exact absent (ExecutedSite.skillPolicy.inj hEq ▸ inRest)
-          · cases hEq
-        · rcases hOth with hEq | hEq
-          · cases hEq
-          · exact absent (ExecutedSite.skillModel.inj hEq ▸ inRest)
-      · intro s hs
-        rcases List.mem_append.mp hs with hHead | hTail
-        · exact ⟨slot, List.mem_cons_self, hdMem s hHead⟩
-        · obtain ⟨other, inRest, hOth⟩ := restMem s hTail
-          exact ⟨other, List.mem_cons_of_mem slot inRest, hOth⟩
-  obtain ⟨nd, mem⟩ := aux (List.finRange Acorn.FeatureConstants.skillCount) (List.nodup_finRange _)
-  refine ⟨nd, fun s hs => ?_⟩
-  obtain ⟨slot, _, hSl⟩ := mem s hs
-  rcases hSl with rfl | rfl
-  · exact Or.inl ⟨slot, rfl⟩
-  · exact Or.inr ⟨slot, rfl⟩
+    (percept : Percept interface) (slot : Fin Acorn.FeatureConstants.skillCount)
+    (e : ConsumptionEvent (ExecutedSite interface.layout.length)) :
+    e ∈ skillSlotEvents order state percept slot ↔
+      ((skillDirectFlags order state percept slot).1 = true ∧
+        e = .direct (.skillPolicy slot) .arriving) ∨
+      ((skillDirectFlags order state percept slot).2 = true ∧
+        e = .direct (.skillModel slot) .arriving) := by
+  have hOr := phase1SkillSplit_or_eq order state percept slot
+  have hOr1 :
+      ((phase1SkillSplit order state percept slot).1.1 ||
+        (phase1SkillSplit order state percept slot).2.1) =
+      (phase1SkillFlags order state percept slot).1 := congrArg Prod.fst hOr
+  have hOr2 :
+      ((phase1SkillSplit order state percept slot).1.2 ||
+        (phase1SkillSplit order state percept slot).2.2) =
+      (phase1SkillFlags order state percept slot).2 := congrArg Prod.snd hOr
+  unfold skillSlotEvents skillDirectFlags
+  simp only [List.mem_append, skillPhaseEvents_mem_iff, Bool.or_eq_true, ← hOr1, ← hOr2]
+  tauto
 
 private theorem directSites_executedPlanEvents (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
@@ -3567,14 +3767,10 @@ theorem executedStepEvents_onArrival (order : StepOrder)
                 · exact (ConsumptionEvent.direct.inj hMeta).2
                 · cases hMeta
               · obtain ⟨slot, _, hSlot⟩ := List.mem_flatMap.mp hSkills
-                unfold skillSlotEvents at hSlot
-                rcases List.mem_append.mp hSlot with hP | hM
-                · split at hP
-                  · exact (ConsumptionEvent.direct.inj (List.mem_singleton.mp hP)).2
-                  · cases hP
-                · split at hM
-                  · exact (ConsumptionEvent.direct.inj (List.mem_singleton.mp hM)).2
-                  · cases hM
+                rcases (skillSlotEvents_mem_iff order state percept slot _).mp hSlot with
+                  ⟨_, hEq⟩ | ⟨_, hEq⟩
+                · exact (ConsumptionEvent.direct.inj hEq).2
+                · exact (ConsumptionEvent.direct.inj hEq).2
             · cases hHier
     · unfold executedPlanEvents at inPlan
       split at inPlan
@@ -3584,91 +3780,6 @@ theorem executedStepEvents_onArrival (order : StepOrder)
       · cases inPlan
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at maint
     rcases maint with h | h | h <;> cases h
-
-theorem executedStepEvents_oncePerSite (order : StepOrder)
-    (state : Agent interface profile config criterion dimension planning)
-    (percept : Percept interface) :
-    OncePerSitePerStep (executedStepEvents order state percept) := by
-  unfold OncePerSitePerStep executedStepEvents
-  rw [directSites_append, directSites_append, directSites_executedPlanEvents]
-  have maintEmpty :
-      directSites ([.stateMaintenance .designedState,
-          .stateMaintenance .searchControlQuery,
-          .stateMaintenance .accounting] :
-        List (ConsumptionEvent (ExecutedSite interface.layout.length))) = [] := rfl
-  rw [maintEmpty, List.append_nil, List.append_nil]
-  unfold executedDirectEvents
-  split
-  · exact List.nodup_nil
-  · have demonNodup : (directSites (demonDirectEvents interface.layout.length)).Nodup := by
-      rw [directSites_demonDirectEvents]
-      exact (List.nodup_finRange interface.layout.length).map fun _ _ h =>
-        ExecutedSite.demon.inj h
-    obtain ⟨skillsNodup, skillsMem⟩ := directSites_skillDirectEvents_nodup order state percept
-    have hierNodup : (directSites (hierDirectEvents order state percept)).Nodup := by
-      unfold hierDirectEvents
-      split
-      · split
-        · simp only [directSites, List.filterMap_cons, ConsumptionEvent.directSite?,
-            List.nodup_cons]
-          refine ⟨fun held => ?_, skillsNodup⟩
-          rcases skillsMem .metaController held with ⟨_, hEq⟩ | ⟨_, hEq⟩ <;> cases hEq
-        · simp only [directSites, List.filterMap_cons, ConsumptionEvent.directSite?]
-          exact skillsNodup
-      · exact List.nodup_nil
-    have hierNoDemon :
-        ∀ a ∈ directSites (demonDirectEvents interface.layout.length),
-          ∀ b ∈ directSites (hierDirectEvents order state percept), a ≠ b := by
-      intro a ha b hb eq
-      subst eq
-      rw [directSites_demonDirectEvents] at ha
-      obtain ⟨i, _, rfl⟩ := List.mem_map.mp ha
-      unfold hierDirectEvents at hb
-      split at hb
-      · split at hb
-        · simp only [directSites, List.filterMap_cons, ConsumptionEvent.directSite?,
-            List.mem_cons] at hb
-          rcases hb with hEq | hSk
-          · cases hEq
-          · rcases skillsMem (.demon i) hSk with ⟨_, hEq⟩ | ⟨_, hEq⟩ <;> cases hEq
-        · simp only [directSites, List.filterMap_cons, ConsumptionEvent.directSite?] at hb
-          rcases skillsMem (.demon i) hb with ⟨_, hEq⟩ | ⟨_, hEq⟩ <;> cases hEq
-      · cases hb
-    have tailNodup :
-        (directSites (demonDirectEvents interface.layout.length ++
-          hierDirectEvents order state percept)).Nodup := by
-      rw [directSites_append]
-      exact List.nodup_append.mpr ⟨demonNodup, hierNodup, hierNoDemon⟩
-    split
-    · simp only [directSites, List.filterMap_cons, ConsumptionEvent.directSite?, List.nodup_cons]
-      refine ⟨fun held => ?_, tailNodup⟩
-      rw [List.filterMap_append] at held
-      rcases List.mem_append.mp held with inDemon | inHier
-      · have inD : ExecutedSite.control ∈
-            directSites (demonDirectEvents interface.layout.length) := inDemon
-        rw [directSites_demonDirectEvents] at inD
-        obtain ⟨_, _, hEq⟩ := List.mem_map.mp inD
-        cases hEq
-      · unfold hierDirectEvents at inHier
-        split at inHier
-        · split at inHier
-          · simp only [List.filterMap_cons, ConsumptionEvent.directSite?,
-              List.mem_cons] at inHier
-            rcases inHier with hEq | hSk
-            · cases hEq
-            · rcases skillsMem .control hSk with ⟨_, hEq⟩ | ⟨_, hEq⟩ <;> cases hEq
-          · simp only [List.filterMap_cons, ConsumptionEvent.directSite?] at inHier
-            rcases skillsMem .control inHier with ⟨_, hEq⟩ | ⟨_, hEq⟩ <;> cases hEq
-        · cases inHier
-    · simp only [directSites, List.filterMap_cons, ConsumptionEvent.directSite?]
-      exact tailNodup
-
-theorem executedStepEvents_onceOnlyNoReplay (order : StepOrder)
-    (state : Agent interface profile config criterion dimension planning)
-    (percept : Percept interface) :
-    OnceOnlyNoReplay (executedStepEvents order state percept) :=
-  ⟨executedStepEvents_onArrival order state percept,
-    executedStepEvents_oncePerSite order state percept⟩
 
 theorem executedStepEvents_no_reset (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
@@ -3690,14 +3801,8 @@ theorem executedStepEvents_no_reset (order : StepOrder)
             · rcases List.mem_cons.mp hHier with hMeta | hSkills
               · split at hMeta <;> cases hMeta
               · obtain ⟨slot, _, hSlot⟩ := List.mem_flatMap.mp hSkills
-                unfold skillSlotEvents at hSlot
-                rcases List.mem_append.mp hSlot with hP | hM
-                · split at hP
-                  · cases List.mem_singleton.mp hP
-                  · cases hP
-                · split at hM
-                  · cases List.mem_singleton.mp hM
-                  · cases hM
+                rcases (skillSlotEvents_mem_iff order state percept slot _).mp hSlot with
+                  ⟨_, hEq⟩ | ⟨_, hEq⟩ <;> cases hEq
             · cases hHier
     · unfold executedPlanEvents at inPlan
       split at inPlan
@@ -3718,25 +3823,39 @@ private theorem flatMap_length_le_mul {α β : Type} (l : List α) (f : α → L
     have ha := bound a
     omega
 
-theorem executedStepEvents_length_le (order : StepOrder)
+private theorem skillPhaseEvents_length_le (layoutLen : Nat)
+    (slot : Fin Acorn.FeatureConstants.skillCount) (flags : Bool × Bool) :
+    (skillPhaseEvents layoutLen slot flags).length ≤ 2 := by
+  unfold skillPhaseEvents
+  rcases flags with ⟨b1, b2⟩
+  cases b1 <;> cases b2 <;> simp
+
+theorem executedStepEvents_length_le_unconditional (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
     (percept : Percept interface) :
     (executedStepEvents order state percept).length ≤
-      executedEventBound interface.layout.length := by
-  have hSkillSlot : ∀ slot, (skillSlotEvents order state percept slot).length ≤ 2 := by
+      executedMaxEventBound interface.layout.length := by
+  have hSkillSlot : ∀ slot, (skillSlotEvents order state percept slot).length ≤ 6 := by
     intro slot
     unfold skillSlotEvents
-    rcases skillDirectFlags order state percept slot with ⟨b1, b2⟩
-    cases b1 <;> cases b2 <;> simp
+    simp only [List.length_append]
+    have h1 := skillPhaseEvents_length_le interface.layout.length slot
+      (phase1SkillSplit order state percept slot).1
+    have h2 := skillPhaseEvents_length_le interface.layout.length slot
+      (phase1SkillSplit order state percept slot).2
+    have h3 := skillPhaseEvents_length_le interface.layout.length slot
+      (phase2SkillFlags (postDeferredControl order state percept)
+        (state.advanceClock.frame percept.frame).active percept.frame.declared slot)
+    omega
   have hSkills :
-      (skillDirectEvents order state percept).length ≤ 2 * Acorn.FeatureConstants.skillCount := by
+      (skillDirectEvents order state percept).length ≤ 6 * Acorn.FeatureConstants.skillCount := by
     unfold skillDirectEvents
     have h := flatMap_length_le_mul (List.finRange Acorn.FeatureConstants.skillCount)
-      (skillSlotEvents order state percept) 2 hSkillSlot
+      (skillSlotEvents order state percept) 6 hSkillSlot
     simpa [List.length_finRange] using h
   have hHier :
       (hierDirectEvents order state percept).length ≤
-        1 + 2 * Acorn.FeatureConstants.skillCount := by
+        1 + 6 * Acorn.FeatureConstants.skillCount := by
     unfold hierDirectEvents
     split
     · simp only [List.length_cons]
@@ -3749,7 +3868,7 @@ theorem executedStepEvents_length_le (order : StepOrder)
     simp [demonDirectEvents]
   have hDirect :
       (executedDirectEvents order state percept).length ≤
-        1 + interface.layout.length + 1 + 2 * Acorn.FeatureConstants.skillCount := by
+        1 + interface.layout.length + 1 + 6 * Acorn.FeatureConstants.skillCount := by
     unfold executedDirectEvents
     split
     · simp
@@ -3763,7 +3882,7 @@ theorem executedStepEvents_length_le (order : StepOrder)
     · simp only [List.length_append, List.length_map, planningFrames]
       omega
     · simp
-  unfold executedStepEvents executedEventBound
+  unfold executedStepEvents executedMaxEventBound
   simp only [List.length_append, List.length_cons, List.length_nil]
   omega
 
@@ -3815,14 +3934,8 @@ theorem executedStepEvents_plan_iff (order : StepOrder)
               · rcases List.mem_cons.mp hHier with hMeta | hSkills
                 · split at hMeta <;> cases hMeta
                 · obtain ⟨slot, _, hSlot⟩ := List.mem_flatMap.mp hSkills
-                  unfold skillSlotEvents at hSlot
-                  rcases List.mem_append.mp hSlot with hP | hM
-                  · split at hP
-                    · cases List.mem_singleton.mp hP
-                    · cases hP
-                  · split at hM
-                    · cases List.mem_singleton.mp hM
-                    · cases hM
+                  rcases (skillSlotEvents_mem_iff order state percept slot _).mp hSlot with
+                    ⟨_, hEq⟩ | ⟨_, hEq⟩ <;> cases hEq
               · cases hHier
       · unfold executedPlanEvents metaPlanFires at inPlan
         split at inPlan
@@ -3919,14 +4032,8 @@ theorem control_direct_mem_iff (order : StepOrder)
           · rcases List.mem_cons.mp hHier with hM | hSk
             · split at hM <;> cases hM
             · obtain ⟨slot, _, hSl⟩ := List.mem_flatMap.mp hSk
-              unfold skillSlotEvents at hSl
-              rcases List.mem_append.mp hSl with hP | hM
-              · split at hP
-                · cases List.mem_singleton.mp hP
-                · cases hP
-              · split at hM
-                · cases List.mem_singleton.mp hM
-                · cases hM
+              rcases (skillSlotEvents_mem_iff order state percept slot _).mp hSl with
+                ⟨_, hEq⟩ | ⟨_, hEq⟩ <;> cases hEq
           · cases hHier
     · intro cond
       simp [cond]
@@ -3971,14 +4078,8 @@ theorem meta_direct_mem_iff (order : StepOrder)
               · rename_i cond; exact cond
               · cases hM
             · obtain ⟨slot, _, hSl⟩ := List.mem_flatMap.mp hSk
-              unfold skillSlotEvents at hSl
-              rcases List.mem_append.mp hSl with hP | hM
-              · split at hP
-                · cases List.mem_singleton.mp hP
-                · cases hP
-              · split at hM
-                · cases List.mem_singleton.mp hM
-                · cases hM
+              rcases (skillSlotEvents_mem_iff order state percept slot _).mp hSl with
+                ⟨_, hEq⟩ | ⟨_, hEq⟩ <;> cases hEq
       · intro cond
         apply List.mem_cons_of_mem
         apply List.mem_append_right
@@ -4018,26 +4119,18 @@ theorem skillPolicy_direct_mem_iff (order : StepOrder)
           · rcases List.mem_cons.mp hHier with hM | hSk
             · split at hM <;> cases hM
             · obtain ⟨sl, _, hSl⟩ := List.mem_flatMap.mp hSk
-              unfold skillSlotEvents at hSl
-              rcases List.mem_append.mp hSl with hP | hM
-              · split at hP
-                · rename_i flag
-                  have hEq := ExecutedSite.skillPolicy.inj
-                    (ConsumptionEvent.direct.inj (List.mem_singleton.mp hP)).1
-                  subst hEq
-                  exact flag
-                · cases hP
-              · split at hM
-                · cases List.mem_singleton.mp hM
-                · cases hM
+              rcases (skillSlotEvents_mem_iff order state percept sl _).mp hSl with
+                ⟨flag, hEq⟩ | ⟨_, hEq⟩
+              · have hSlEq := ExecutedSite.skillPolicy.inj (ConsumptionEvent.direct.inj hEq).1
+                subst hSlEq
+                exact flag
+              · cases hEq
       · rintro ⟨_, _, flag⟩
         apply List.mem_cons_of_mem
         apply List.mem_append_right
         apply List.mem_cons_of_mem
         refine List.mem_flatMap.mpr ⟨slot, List.mem_finRange _, ?_⟩
-        unfold skillSlotEvents
-        apply List.mem_append_left
-        simp [flag]
+        exact (skillSlotEvents_mem_iff order state percept slot _).mpr (Or.inl ⟨flag, rfl⟩)
     · have hHf : profile.usesHierarchy = false := Bool.eq_false_iff.mpr hH
       simp only [hHf, Bool.false_eq_true, ↓reduceIte, false_and, and_false, iff_false]
       intro held
@@ -4073,26 +4166,18 @@ theorem skillModel_direct_mem_iff (order : StepOrder)
           · rcases List.mem_cons.mp hHier with hM | hSk
             · split at hM <;> cases hM
             · obtain ⟨sl, _, hSl⟩ := List.mem_flatMap.mp hSk
-              unfold skillSlotEvents at hSl
-              rcases List.mem_append.mp hSl with hP | hM
-              · split at hP
-                · cases List.mem_singleton.mp hP
-                · cases hP
-              · split at hM
-                · rename_i flag
-                  have hEq := ExecutedSite.skillModel.inj
-                    (ConsumptionEvent.direct.inj (List.mem_singleton.mp hM)).1
-                  subst hEq
-                  exact flag
-                · cases hM
+              rcases (skillSlotEvents_mem_iff order state percept sl _).mp hSl with
+                ⟨_, hEq⟩ | ⟨flag, hEq⟩
+              · cases hEq
+              · have hSlEq := ExecutedSite.skillModel.inj (ConsumptionEvent.direct.inj hEq).1
+                subst hSlEq
+                exact flag
       · rintro ⟨_, _, flag⟩
         apply List.mem_cons_of_mem
         apply List.mem_append_right
         apply List.mem_cons_of_mem
         refine List.mem_flatMap.mpr ⟨slot, List.mem_finRange _, ?_⟩
-        unfold skillSlotEvents
-        apply List.mem_append_right
-        simp [flag]
+        exact (skillSlotEvents_mem_iff order state percept slot _).mpr (Or.inr ⟨flag, rfl⟩)
     · have hHf : profile.usesHierarchy = false := Bool.eq_false_iff.mpr hH
       simp only [hHf, Bool.false_eq_true, ↓reduceIte, false_and, and_false, iff_false]
       intro held
@@ -7081,6 +7166,579 @@ private theorem planning_eq_none_of_ne :
   | .none, _ => rfl
   | .expectation, h => absurd rfl h
 
+private theorem actOrdered_phase1_spec (order : StepOrder)
+    (state : Agent interface profile config criterion dimension planning)
+    (percept : Percept interface) (unlinked : ExecutingUnlinked state.control) :
+    let chosen := state.choose order percept
+    let features := (state.advanceClock.frame percept.frame).active
+    let mid := postDeferredControl order state percept
+    KeepsCore mid state.control ∧
+    Phase1MetaSpec order planning features percept.reward state.control mid chosen.decision ∧
+    ∀ slot, Phase1SkillSpec features percept.reward state.control.average.rate state.control mid
+      (phase1SkillFlags order state percept slot) slot := by
+  dsimp only
+  set chosen := state.choose order percept
+  let features := (state.advanceClock.frame percept.frame).active
+  set mid := postDeferredControl order state percept
+  have hAdvUnlinked : ExecutingUnlinked state.advanceClock.control := unlinked
+  cases order with
+  | learnThenAct =>
+    obtain ⟨hSel, hOrd, hPerc, hFeat, _, hOwed⟩ :=
+      state.choose_selected .learnThenAct (by decide) percept
+    have hMidDef : mid = chosen.control := by
+      simp only [mid, postDeferredControl, chosen, TemporalControl.deferred]
+    rw [hMidDef]
+    obtain ⟨hC, _, hNoM, hYesM, hSk⟩ := select_phase1_coupled state.advanceClock.control
+      chosen.control planning features percept.frame.declared percept.reward
+      percept.frame.achieved chosen.decision hAdvUnlinked
+      (by simpa [TemporalControl.select, firstPlanning] using hSel)
+    refine ⟨hC, ⟨hNoM, fun hSome => ?_⟩, hSk⟩
+    obtain ⟨hSrc, hH, hMF, hMA⟩ := hYesM hSome
+    exact ⟨hSrc, hMF, fun hNf => ⟨hH, (hMA hNf).1, (hMA hNf).2⟩⟩
+  | planAfterAct =>
+    obtain ⟨hSel, hOrd, hPerc, hFeat, _, hOwed⟩ :=
+      state.choose_selected .planAfterAct (by decide) percept
+    have hMidDef : mid = chosen.control.planAfter planning features chosen.decision := by
+      simp only [mid, postDeferredControl, chosen, features, hFeat, TemporalControl.deferred]
+    rw [hMidDef]
+    obtain ⟨hC, hR, hNoM, hYesM, hSk⟩ := select_phase1_coupled state.advanceClock.control
+      chosen.control .none features percept.frame.declared percept.reward
+      percept.frame.achieved chosen.decision hAdvUnlinked
+      (by simpa [TemporalControl.select, firstPlanning] using hSel)
+    have hPlanA :
+        KeepsCore (chosen.control.planAfter planning features chosen.decision) chosen.control ∧
+        (chosen.control.planAfter planning features
+          chosen.decision).runtime.lifecycle.consumers.skills =
+          chosen.control.runtime.lifecycle.consumers.skills ∧
+        (chosen.control.planAfter planning features chosen.decision).activeSlot =
+          chosen.control.activeSlot ∧
+        (chosen.control.planAfter planning features chosen.decision).gap =
+          chosen.control.gap := by
+      unfold TemporalControl.planAfter
+      split
+      · have hP := planFree_structure chosen.control planning features
+        exact ⟨hP.1, hP.2.1, hP.2.2.2.1, hP.2.2.1⟩
+      · exact ⟨KeepsCore.refl _, rfl, rfl, rfl⟩
+    refine ⟨hPlanA.1.trans hC, ⟨fun hNone => ?_, fun hSome => ?_⟩, fun slot => ?_⟩
+    · unfold TemporalControl.planAfter
+      simp only [hNone, Bool.false_eq_true, ↓reduceIte]
+      exact hNoM hNone
+    · obtain ⟨hSrc, hH, hMF, hMA⟩ := hYesM hSome
+      unfold TemporalControl.planAfter
+      simp only [hSome, ↓reduceIte]
+      have hP := planFree_structure chosen.control planning features
+      refine ⟨hSrc, fun hF => (hP.2.2.2.2.1 (Or.inr hF)).1 ▸ hMF hF, fun hNf => ⟨hH, ?_, ?_⟩⟩
+      · intro hPNone
+        rw [(hP.2.2.2.2.1 (Or.inl hPNone)).1]
+        exact (hMA hNf).1 rfl
+      · intro hPExp
+        obtain ⟨mRef, hMR, hOp⟩ := (hMA hNf).1 rfl
+        have hStep := hP.2.2.2.2.2 hPExp hNf
+        rw [hR (Or.inl rfl), hC.2.2.2] at hStep
+        exact ⟨mRef, chosen.control.runtime.lifecycle.consumers.metaController, hMR, hOp, hStep⟩
+    · have hSl := hSk slot
+      unfold Phase1SkillSpec at hSl ⊢
+      rw [vec_get_eq, hPlanA.2.1, hPlanA.2.2.1]
+      exact hSl
+  | actThenLearn =>
+    obtain ⟨hDr, hOrd, hPerc, hFeat, _⟩ := state.choose_drawn percept
+    let settled := chosen.control.settle chosen.owed (modelOperations criterion dimension)
+      features percept.reward percept.frame.achieved
+    have hMidDef : mid = settled.planAfter planning features chosen.decision := by
+      simp only [mid, postDeferredControl, chosen, features, hPerc, hFeat,
+        TemporalControl.deferred, settled]
+    rw [hMidDef]
+    obtain ⟨hC, hR, hNoM, hYesM, hSk⟩ := drawFirst_phase1_coupled state.advanceClock.control
+      chosen.control features percept.frame.declared percept.reward percept.frame.achieved
+      chosen.owed chosen.decision hAdvUnlinked hDr
+    have hPlanA :
+        KeepsCore (settled.planAfter planning features chosen.decision) settled ∧
+        (settled.planAfter planning features chosen.decision).runtime.lifecycle.consumers.skills =
+          settled.runtime.lifecycle.consumers.skills ∧
+        (settled.planAfter planning features chosen.decision).activeSlot =
+          settled.activeSlot ∧
+        (settled.planAfter planning features chosen.decision).gap = settled.gap := by
+      unfold TemporalControl.planAfter
+      split
+      · have hP := planFree_structure settled planning features
+        exact ⟨hP.1, hP.2.1, hP.2.2.2.1, hP.2.2.1⟩
+      · exact ⟨KeepsCore.refl _, rfl, rfl, rfl⟩
+    refine ⟨hPlanA.1.trans hC, ⟨fun hNone => ?_, fun hSome => ?_⟩, fun slot => ?_⟩
+    · unfold TemporalControl.planAfter
+      simp only [hNone, Bool.false_eq_true, ↓reduceIte]
+      exact hNoM hNone
+    · obtain ⟨hSrc, hH, hMF, hMA⟩ := hYesM hSome
+      unfold TemporalControl.planAfter
+      simp only [hSome, ↓reduceIte]
+      have hP := planFree_structure settled planning features
+      refine ⟨hSrc, fun hF => (hP.2.2.2.2.1 (Or.inr hF)).1 ▸ hMF hF, fun hNf => ⟨hH, ?_, ?_⟩⟩
+      · intro hPNone
+        rw [(hP.2.2.2.2.1 (Or.inl hPNone)).1]
+        exact hMA hNf
+      · intro hPExp
+        obtain ⟨mRef, hMR, hOp⟩ := hMA hNf
+        have hStep := hP.2.2.2.2.2 hPExp hNf
+        rw [hR, hC.2.2.2] at hStep
+        exact ⟨mRef, settled.runtime.lifecycle.consumers.metaController, hMR, hOp, hStep⟩
+    · have hSl := hSk slot
+      unfold Phase1SkillSpec at hSl ⊢
+      rw [vec_get_eq, hPlanA.2.1, hPlanA.2.2.1]
+      exact hSl
+
+private theorem boundaryPhase1Split_disjoint
+    (s : TemporalControl interface profile config criterion dimension)
+    (plan : PlanBoundary interface.actions config criterion dimension interface.layout)
+    (features : SwiftTd.ActiveSet dimension) (declared : DeclaredPotentials)
+    (closing : Option (Closing interface.actions config criterion dimension interface.layout
+      (EndingPayload (profile.mode != .frozen))))
+    (preClosedSlot : Option (Fin Acorn.FeatureConstants.skillCount))
+    (slot : Fin Acorn.FeatureConstants.skillCount)
+    (hOldNone : ∀ cl, closing = some cl →
+      cl.oldOwner = none ∧ (s.runtime.lifecycle.consumers.skills.get cl.slot).following = none)
+    (hPreUnlinked : preClosedSlot = some slot →
+      (s.runtime.lifecycle.consumers.skills.get slot).following = none) :
+    let sp := boundaryPhase1Split s plan features declared closing preClosedSlot slot
+    sp.1 = (false, false) ∨ sp.2 = (false, false) := by
+  unfold boundaryPhase1Split
+  dsimp only
+  by_cases hClosed :
+      ((preClosedSlot == some slot) ||
+        match (s.refreshFree closing).2 with
+        | some cl => cl.slot == slot && cl.oldOwner.isNone
+        | none => false) = true
+  · right
+    have hRef := refreshFree_closing_structure s closing (fun cl h => (hOldNone cl h).1)
+    have hRefFol :
+        ((s.refreshFree closing).1.runtime.lifecycle.consumers.skills.get slot).following =
+          none := by
+      rcases Bool.or_eq_true_iff.mp hClosed with hPre | hRefCl
+      · exact (hRef.2.2.2.2.1 slot).2.2 (hPreUnlinked (beq_iff_eq.mp hPre))
+      · cases hCl : closing with
+        | none =>
+          rw [hRef.2.2.2.2.2.1 hCl] at hRefCl
+          cases hRefCl
+        | some cl =>
+          obtain ⟨cl', hR2, hSlEq, _, _⟩ := hRef.2.2.2.2.2.2 cl hCl
+          rw [hR2] at hRefCl
+          have hSlotEq : cl'.slot = slot := beq_iff_eq.mp (Bool.and_eq_true_iff.mp hRefCl).1
+          have hEq : cl.slot = slot := hSlEq.symm.trans hSlotEq
+          rw [← hCl]
+          exact (hRef.2.2.2.2.1 slot).2.2 (hEq ▸ (hOldNone cl hCl).2)
+    cases skillOfMeta
+        (((s.refreshFree closing).1.planFree plan features).drawMeta features).2.action with
+    | none => rfl
+    | some startSlot =>
+      dsimp only
+      split
+      · rw [hRefFol]
+        cases ((s.refreshFree closing).1.runtime.lifecycle.consumers.skills.get
+          slot).interest.potential features declared <;> rfl
+      · rfl
+  · left
+    have hF : ((preClosedSlot == some slot) ||
+        match (s.refreshFree closing).2 with
+        | some cl => cl.slot == slot && cl.oldOwner.isNone
+        | none => false) = false := Bool.eq_false_iff.mpr hClosed
+    simp [hF]
+
+private theorem selectPhase1EndingSplit_disjoint :
+    {criterion : Criterion} →
+    (free : TemporalControl interface profile config criterion dimension) →
+    (plan : PlanBoundary interface.actions config criterion dimension interface.layout) →
+    (features : SwiftTd.ActiveSet dimension) → (declared : DeclaredPotentials) →
+    (reward est : Binary32) →
+    (closing : Closing interface.actions config criterion dimension interface.layout
+      (EndingPayload (profile.mode != .frozen))) →
+    (slot : Fin Acorn.FeatureConstants.skillCount) →
+    closing.oldOwner = none →
+    (free.runtime.lifecycle.consumers.skills.get closing.slot).following = none →
+    let sp := selectPhase1EndingSplit free (modelOperations criterion dimension) plan features
+      declared reward est closing slot
+    sp.1 = (false, false) ∨ sp.2 = (false, false)
+  | .differential, free, plan, features, declared, _, _, closing, slot, hOld, hUnl =>
+    boundaryPhase1Split_disjoint free plan features declared (some closing) none slot
+      (fun cl h => by cases Option.some.inj h; exact ⟨hOld, hUnl⟩) (fun h => by cases h)
+  | .discounted, free, plan, features, declared, reward, est, closing, slot, _, hUnl =>
+    boundaryPhase1Split_disjoint
+      (free.closeOption (modelOperations .discounted dimension) features closing reward est).1
+      plan features declared none (some closing.slot) slot (fun _ h => by cases h)
+      (fun h => by
+        cases Option.some.inj h
+        rw [((closeOption_coupled free features closing reward est).2.2.2.2 closing.slot).1]
+        exact hUnl)
+
+private theorem selectPhase1Split_disjoint
+    (state : TemporalControl interface profile config criterion dimension)
+    (plan : PlanBoundary interface.actions config criterion dimension interface.layout)
+    (features : SwiftTd.ActiveSet dimension) (declared : DeclaredPotentials)
+    (reward : Binary32) (goal : Bool) (slot : Fin Acorn.FeatureConstants.skillCount)
+    (unlinked : ExecutingUnlinked state) :
+    let sp := selectPhase1Split state (modelOperations criterion dimension) plan features declared
+      reward goal slot
+    sp.1 = (false, false) ∨ sp.2 = (false, false) := by
+  unfold selectPhase1Split
+  dsimp only
+  split
+  · exact Or.inl rfl
+  · set prep := state.prepareSelection (modelOperations criterion dimension) features reward
+      with hPrepDef
+    have hPrepSkills : prep.runtime.lifecycle.consumers.skills =
+        state.runtime.lifecycle.consumers.skills := by
+      rw [hPrepDef]; unfold TemporalControl.prepareSelection; dsimp only; split <;> split <;> rfl
+    have hPrepPhase : prep.runtime.references.phase = state.runtime.references.phase := by
+      rw [hPrepDef]; unfold TemporalControl.prepareSelection; dsimp only; split <;> split <;> rfl
+    cases prep.serve features with
+    | some _ => exact Or.inl rfl
+    | none =>
+      dsimp only
+      cases hPh : prep.runtime.references.phase with
+      | idle =>
+        exact boundaryPhase1Split_disjoint _ _ _ _ none none slot (fun _ h => by cases h)
+          (fun h => by cases h)
+      | exploring _ =>
+        exact boundaryPhase1Split_disjoint _ _ _ _ none none slot (fun _ h => by cases h)
+          (fun h => by cases h)
+      | option optSlot act =>
+        have hOptUnl :
+            ((prep.withPhase .idle).runtime.lifecycle.consumers.skills.get optSlot).following =
+              none := by
+          change (prep.runtime.lifecycle.consumers.skills.get optSlot).following = none
+          rw [hPrepSkills]
+          exact unlinked.1 optSlot (by
+            unfold TemporalControl.activeSlot; rw [← hPrepPhase, hPh]; rfl)
+        dsimp only
+        cases ((prep.withPhase .idle).runtime.lifecycle.consumers.skills.get
+            optSlot).interest.potential features declared with
+        | none => exact Or.inl rfl
+        | some pot =>
+          dsimp only
+          cases ((prep.withPhase .idle).runtime.lifecycle.consumers.skills.get
+              optSlot).decideOption act features pot goal _ _ with
+          | continuing _ => exact Or.inl rfl
+          | ending reason =>
+            exact selectPhase1EndingSplit_disjoint (prep.withPhase .idle) plan features declared
+              reward _ ⟨optSlot, ⟨act, pot, reason⟩, none⟩ slot rfl hOptUnl
+
+private theorem drawPhase1Split_disjoint
+    (state : TemporalControl interface profile config criterion dimension)
+    (plan : PlanBoundary interface.actions config criterion dimension interface.layout)
+    (features : SwiftTd.ActiveSet dimension) (declared : DeclaredPotentials)
+    (goal : Bool) (slot : Fin Acorn.FeatureConstants.skillCount)
+    (unlinked : ExecutingUnlinked state) :
+    let sp := drawPhase1Split state (modelOperations criterion dimension) plan features declared
+      goal slot
+    sp.1 = (false, false) ∨ sp.2 = (false, false) := by
+  unfold drawPhase1Split
+  dsimp only
+  split
+  · exact Or.inl rfl
+  · set prep := state.prepareDraw (modelOperations criterion dimension) features with hPrepDef
+    have hPrepSkills : prep.runtime.lifecycle.consumers.skills =
+        state.runtime.lifecycle.consumers.skills := by
+      rw [hPrepDef]; unfold TemporalControl.prepareDraw; dsimp only; split <;> rfl
+    have hPrepPhase : prep.runtime.references.phase = state.runtime.references.phase := by
+      rw [hPrepDef]; unfold TemporalControl.prepareDraw; dsimp only; split <;> rfl
+    cases prep.serveDraw features with
+    | some _ => exact Or.inl rfl
+    | none =>
+      dsimp only
+      cases hPh : prep.runtime.references.phase with
+      | idle =>
+        exact boundaryPhase1Split_disjoint _ _ _ _ none none slot (fun _ h => by cases h)
+          (fun h => by cases h)
+      | exploring _ =>
+        exact boundaryPhase1Split_disjoint _ _ _ _ none none slot (fun _ h => by cases h)
+          (fun h => by cases h)
+      | option optSlot act =>
+        have hOptUnl :
+            ((prep.withPhase .idle).runtime.lifecycle.consumers.skills.get optSlot).following =
+              none := by
+          change (prep.runtime.lifecycle.consumers.skills.get optSlot).following = none
+          rw [hPrepSkills]
+          exact unlinked.1 optSlot (by
+            unfold TemporalControl.activeSlot; rw [← hPrepPhase, hPh]; rfl)
+        dsimp only
+        cases ((prep.withPhase .idle).runtime.lifecycle.consumers.skills.get
+            optSlot).interest.potential features declared with
+        | none => exact Or.inl rfl
+        | some pot =>
+          dsimp only
+          cases ((prep.withPhase .idle).runtime.lifecycle.consumers.skills.get
+              optSlot).decideOption act features pot goal _ _ with
+          | continuing _ => exact Or.inl rfl
+          | ending reason =>
+            exact boundaryPhase1Split_disjoint (prep.withPhase .idle) plan features declared
+              (some ⟨optSlot, ⟨act, pot, reason⟩, none⟩) none slot
+              (fun cl h => by cases Option.some.inj h; exact ⟨rfl, hOptUnl⟩)
+              (fun h => by cases h)
+
+private theorem phase1SkillSplit_disjoint (order : StepOrder)
+    (state : Agent interface profile config criterion dimension planning)
+    (percept : Percept interface) (slot : Fin Acorn.FeatureConstants.skillCount)
+    (unlinked : ExecutingUnlinked state.control) :
+    let sp := phase1SkillSplit order state percept slot
+    sp.1 = (false, false) ∨ sp.2 = (false, false) := by
+  cases order with
+  | learnThenAct => exact selectPhase1Split_disjoint _ _ _ _ _ _ _ unlinked
+  | planAfterAct => exact selectPhase1Split_disjoint _ _ _ _ _ _ _ unlinked
+  | actThenLearn => exact drawPhase1Split_disjoint _ _ _ _ _ _ unlinked
+
+theorem skillPhases_disjoint (order : StepOrder)
+    (state : Agent interface profile config criterion dimension planning)
+    (percept : Percept interface) (unlinked : ExecutingUnlinked state.control)
+    (slot : Fin Acorn.FeatureConstants.skillCount) :
+    let sp1 := phase1SkillSplit order state percept slot
+    let p2 := phase2SkillFlags (postDeferredControl order state percept)
+      (state.advanceClock.frame percept.frame).active percept.frame.declared slot
+    (sp1.1 = (false, false) ∧ sp1.2 = (false, false)) ∨
+      (sp1.1 = (false, false) ∧ p2 = (false, false)) ∨
+      (sp1.2 = (false, false) ∧ p2 = (false, false)) := by
+  dsimp only
+  have hDisj1 := phase1SkillSplit_disjoint order state percept slot unlinked
+  have hOr := phase1SkillSplit_or_eq order state percept slot
+  have hSpec := (actOrdered_phase1_spec order state percept unlinked).2.2 slot
+  rcases hSpec with ⟨hP1False, _, _⟩ | ⟨hNoP2, _, _, _, _⟩
+  · left
+    dsimp only at hOr
+    rw [hP1False] at hOr
+    rcases h1 : (phase1SkillSplit order state percept slot).1 with ⟨a1, b1⟩
+    rcases h2 : (phase1SkillSplit order state percept slot).2 with ⟨a2, b2⟩
+    rw [h1, h2] at hOr
+    cases a1 <;> cases b1 <;> cases a2 <;> cases b2 <;> simp at hOr ⊢
+  · have hP2False : phase2SkillFlags (postDeferredControl order state percept)
+        (state.advanceClock.frame percept.frame).active percept.frame.declared slot =
+        (false, false) := by
+      unfold phase2SkillFlags
+      rcases hNoP2 with hAct | hFol | hF | hNoH
+      · simp [hAct]
+      · split
+        · dsimp only
+          rw [hFol]
+          cases ((postDeferredControl order state percept).runtime.lifecycle.consumers.skills.get
+            slot).interest.potential (state.advanceClock.frame percept.frame).active
+            percept.frame.declared <;> rfl
+        · rfl
+      · simp [hF]
+      · simp [hNoH]
+    rcases hDisj1 with h1 | h2
+    · exact Or.inr (Or.inl ⟨h1, hP2False⟩)
+    · exact Or.inr (Or.inr ⟨h2, hP2False⟩)
+
+private theorem directSites_skillPhaseEvents (layoutLen : Nat)
+    (slot : Fin Acorn.FeatureConstants.skillCount) (flags : Bool × Bool) :
+    (directSites (skillPhaseEvents layoutLen slot flags)).Nodup ∧
+      ∀ s ∈ directSites (skillPhaseEvents layoutLen slot flags),
+        s = .skillPolicy slot ∨ s = .skillModel slot := by
+  rcases flags with ⟨b1, b2⟩
+  cases b1 <;> cases b2 <;> simp [skillPhaseEvents, directSites, ConsumptionEvent.directSite?]
+
+private theorem skillPhaseEvents_false (layoutLen : Nat)
+    (slot : Fin Acorn.FeatureConstants.skillCount) :
+    skillPhaseEvents layoutLen slot (false, false) = [] := rfl
+
+private theorem skillSlotEvents_eq_single_phase (order : StepOrder)
+    (state : Agent interface profile config criterion dimension planning)
+    (percept : Percept interface) (unlinked : ExecutingUnlinked state.control)
+    (slot : Fin Acorn.FeatureConstants.skillCount) :
+    ∃ flags : Bool × Bool,
+      skillSlotEvents order state percept slot =
+        skillPhaseEvents interface.layout.length slot flags := by
+  rcases skillPhases_disjoint order state percept unlinked slot with
+    ⟨h1, h2⟩ | ⟨h1, h3⟩ | ⟨h2, h3⟩
+  · refine ⟨phase2SkillFlags (postDeferredControl order state percept)
+        (state.advanceClock.frame percept.frame).active percept.frame.declared slot, ?_⟩
+    unfold skillSlotEvents; dsimp only; rw [h1, h2, skillPhaseEvents_false]; simp
+  · refine ⟨(phase1SkillSplit order state percept slot).2, ?_⟩
+    unfold skillSlotEvents; dsimp only; rw [h1, h3, skillPhaseEvents_false]; simp
+  · refine ⟨(phase1SkillSplit order state percept slot).1, ?_⟩
+    unfold skillSlotEvents; dsimp only; rw [h2, h3, skillPhaseEvents_false]; simp
+
+private theorem directSites_skillSlotEvents_of_unlinked (order : StepOrder)
+    (state : Agent interface profile config criterion dimension planning)
+    (percept : Percept interface) (unlinked : ExecutingUnlinked state.control)
+    (slot : Fin Acorn.FeatureConstants.skillCount) :
+    (directSites (skillSlotEvents order state percept slot)).Nodup ∧
+      (∀ s ∈ directSites (skillSlotEvents order state percept slot),
+        s = .skillPolicy slot ∨ s = .skillModel slot) ∧
+      (skillSlotEvents order state percept slot).length ≤ 2 := by
+  obtain ⟨flags, hEq⟩ := skillSlotEvents_eq_single_phase order state percept unlinked slot
+  rw [hEq]
+  have hD := directSites_skillPhaseEvents interface.layout.length slot flags
+  exact ⟨hD.1, hD.2, skillPhaseEvents_length_le interface.layout.length slot flags⟩
+
+private theorem directSites_skillDirectEvents_nodup_of_unlinked (order : StepOrder)
+    (state : Agent interface profile config criterion dimension planning)
+    (percept : Percept interface) (unlinked : ExecutingUnlinked state.control) :
+    (directSites (skillDirectEvents order state percept)).Nodup ∧
+      ∀ s ∈ directSites (skillDirectEvents order state percept),
+        ∃ slot, s = .skillPolicy slot ∨ s = .skillModel slot := by
+  have hAux : ∀ slots : List (Fin Acorn.FeatureConstants.skillCount), slots.Nodup →
+      (directSites (slots.flatMap (skillSlotEvents order state percept))).Nodup ∧
+        ∀ s ∈ directSites (slots.flatMap (skillSlotEvents order state percept)),
+          ∃ slot ∈ slots, s = .skillPolicy slot ∨ s = .skillModel slot := by
+    intro slots
+    induction slots with
+    | nil =>
+      intro _
+      simp [directSites]
+    | cons slot rest ih =>
+      intro nodup
+      rw [List.nodup_cons] at nodup
+      obtain ⟨hRestNodup, hRestMem⟩ := ih nodup.2
+      have hHead := directSites_skillSlotEvents_of_unlinked order state percept unlinked slot
+      rw [List.flatMap_cons, directSites_append]
+      refine ⟨List.nodup_append.mpr ⟨hHead.1, hRestNodup, ?_⟩, ?_⟩
+      · intro s hsHead s' hsRest hEq
+        subst hEq
+        obtain ⟨slot', hInRest, hKind'⟩ := hRestMem s hsRest
+        rcases hHead.2.1 s hsHead with rfl | rfl <;> rcases hKind' with hK | hK
+        · exact nodup.1 (ExecutedSite.skillPolicy.inj hK ▸ hInRest)
+        · cases hK
+        · cases hK
+        · exact nodup.1 (ExecutedSite.skillModel.inj hK ▸ hInRest)
+      · intro s hs
+        rcases List.mem_append.mp hs with hInHead | hInRest
+        · exact ⟨slot, List.mem_cons_self, hHead.2.1 s hInHead⟩
+        · obtain ⟨slot', hInR, hKind⟩ := hRestMem s hInRest
+          exact ⟨slot', List.mem_cons_of_mem _ hInR, hKind⟩
+  obtain ⟨hNodup, hMem⟩ := hAux (List.finRange Acorn.FeatureConstants.skillCount)
+    (List.nodup_finRange _)
+  exact ⟨hNodup, fun s hs => let ⟨sl, _, hK⟩ := hMem s hs; ⟨sl, hK⟩⟩
+
+theorem executedStepEvents_oncePerSite (order : StepOrder)
+    (state : Agent interface profile config criterion dimension planning)
+    (percept : Percept interface) (unlinked : ExecutingUnlinked state.control) :
+    OncePerSitePerStep (executedStepEvents order state percept) := by
+  unfold OncePerSitePerStep executedStepEvents
+  rw [directSites_append, directSites_append, directSites_executedPlanEvents]
+  have hMaint : directSites (Site := ExecutedSite interface.layout.length)
+      [.stateMaintenance .designedState, .stateMaintenance .searchControlQuery,
+       .stateMaintenance .accounting] = [] := rfl
+  rw [hMaint, List.append_nil, List.append_nil]
+  unfold executedDirectEvents
+  split
+  · simp [directSites]
+  · have hHead :
+        directSites
+            ((if controlDirectFires order state percept then
+                ConsumptionEvent.direct
+                  (ExecutedSite.control (layoutLen := interface.layout.length)) .arriving
+              else .creditTrace .control) ::
+              (demonDirectEvents interface.layout.length ++
+                hierDirectEvents order state percept)) =
+          (if controlDirectFires order state percept then [.control] else []) ++
+            (directSites (demonDirectEvents interface.layout.length) ++
+              directSites (hierDirectEvents order state percept)) := by
+      split <;> simp [directSites, ConsumptionEvent.directSite?, List.filterMap_cons,
+        List.filterMap_append]
+    rw [hHead]
+    have hDemonNodup : (directSites (demonDirectEvents interface.layout.length)).Nodup := by
+      rw [directSites_demonDirectEvents]
+      exact (List.nodup_finRange _).map (fun _ _ h => ExecutedSite.demon.inj h)
+    have hHier :
+        (directSites (hierDirectEvents order state percept)).Nodup ∧
+          ∀ s ∈ directSites (hierDirectEvents order state percept),
+            s = .metaController ∨ ∃ slot, s = .skillPolicy slot ∨ s = .skillModel slot := by
+      unfold hierDirectEvents
+      split
+      · obtain ⟨hSkNodup, hSkMem⟩ :=
+          directSites_skillDirectEvents_nodup_of_unlinked order state percept unlinked
+        split
+        · simp only [directSites, List.filterMap_cons, ConsumptionEvent.directSite?,
+            List.nodup_cons]
+          refine ⟨⟨?_, hSkNodup⟩, ?_⟩
+          · intro hMeta
+            obtain ⟨slot, hK⟩ := hSkMem .metaController hMeta
+            rcases hK with hK | hK <;> cases hK
+          · intro s hs
+            rcases List.mem_cons.mp hs with rfl | hRest
+            · exact Or.inl rfl
+            · exact Or.inr (hSkMem s hRest)
+        · simp only [directSites, List.filterMap_cons, ConsumptionEvent.directSite?]
+          exact ⟨hSkNodup, fun s hs => Or.inr (hSkMem s hs)⟩
+      · simp [directSites]
+    have hTailNodup :
+        (directSites (demonDirectEvents interface.layout.length) ++
+          directSites (hierDirectEvents order state percept)).Nodup := by
+      refine List.nodup_append.mpr ⟨hDemonNodup, hHier.1, ?_⟩
+      intro s hsD s' hsH hEq
+      subst hEq
+      rw [directSites_demonDirectEvents] at hsD
+      obtain ⟨i, _, rfl⟩ := List.mem_map.mp hsD
+      rcases hHier.2 _ hsH with hM | ⟨_, hK | hK⟩
+      · cases hM
+      · cases hK
+      · cases hK
+    have hCtrlNotIn : ExecutedSite.control ∉
+        directSites (demonDirectEvents interface.layout.length) ++
+          directSites (hierDirectEvents order state percept) := by
+      intro hIn
+      rcases List.mem_append.mp hIn with hD | hH
+      · rw [directSites_demonDirectEvents] at hD
+        obtain ⟨_, _, hEq⟩ := List.mem_map.mp hD
+        cases hEq
+      · rcases hHier.2 _ hH with hM | ⟨_, hK | hK⟩
+        · cases hM
+        · cases hK
+        · cases hK
+    split
+    · rw [List.singleton_append, List.nodup_cons]
+      exact ⟨hCtrlNotIn, hTailNodup⟩
+    · simpa using hTailNodup
+
+theorem executedStepEvents_onceOnlyNoReplay (order : StepOrder)
+    (state : Agent interface profile config criterion dimension planning)
+    (percept : Percept interface) (unlinked : ExecutingUnlinked state.control) :
+    OnceOnlyNoReplay (executedStepEvents order state percept) :=
+  ⟨executedStepEvents_onArrival order state percept,
+   executedStepEvents_oncePerSite order state percept unlinked⟩
+
+theorem executedStepEvents_length_le (order : StepOrder)
+    (state : Agent interface profile config criterion dimension planning)
+    (percept : Percept interface) (unlinked : ExecutingUnlinked state.control) :
+    (executedStepEvents order state percept).length ≤
+      executedEventBound interface.layout.length := by
+  have hSkillSlot : ∀ slot, (skillSlotEvents order state percept slot).length ≤ 2 := fun slot =>
+    (directSites_skillSlotEvents_of_unlinked order state percept unlinked slot).2.2
+  have hSkills :
+      (skillDirectEvents order state percept).length ≤ 2 * Acorn.FeatureConstants.skillCount := by
+    unfold skillDirectEvents
+    have h := flatMap_length_le_mul (List.finRange Acorn.FeatureConstants.skillCount)
+      (skillSlotEvents order state percept) 2 hSkillSlot
+    simpa [List.length_finRange] using h
+  have hHier :
+      (hierDirectEvents order state percept).length ≤
+        1 + 2 * Acorn.FeatureConstants.skillCount := by
+    unfold hierDirectEvents
+    split
+    · simp only [List.length_cons]
+      omega
+    · simp
+  have hLayout : interface.layout.length = interface.signals.length + 1 := rfl
+  have hDemon :
+      (demonDirectEvents (interface.signals.length + 1)).length =
+        interface.signals.length + 1 := by
+    simp [demonDirectEvents]
+  have hDirect :
+      (executedDirectEvents order state percept).length ≤
+        1 + interface.layout.length + 1 + 2 * Acorn.FeatureConstants.skillCount := by
+    unfold executedDirectEvents
+    split
+    · simp
+    · simp only [List.length_cons, List.length_append]
+      omega
+  have hPlan :
+      (executedPlanEvents order state percept).length ≤
+        planningFrames * planningSlots.length := by
+    unfold executedPlanEvents
+    split
+    · simp only [List.length_append, List.length_map, planningFrames]
+      omega
+    · simp
+  unfold executedStepEvents executedEventBound
+  simp only [List.length_append, List.length_cons, List.length_nil]
+  omega
+
 theorem actOrdered_step_coupled (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
     (percept : Percept interface) (unlinked : ExecutingUnlinked state.control) :
@@ -7089,7 +7747,6 @@ theorem actOrdered_step_coupled (order : StepOrder)
   let features := (state.advanceClock.frame percept.frame).active
   let units := (state.advanceClock.frame percept.frame).units
   let mid := postDeferredControl order state percept
-  have hAdvUnlinked : ExecutingUnlinked state.advanceClock.control := unlinked
   have hMidEq : chosen.learned.control =
       mid.learn features percept.frame percept.reward percept.frame.achieved chosen.decision := by
     cases order with
@@ -7104,115 +7761,7 @@ theorem actOrdered_step_coupled (order : StepOrder)
     | actThenLearn =>
       obtain ⟨_, hOrd, hPerc, hFeat, _⟩ := state.choose_drawn percept
       simp only [chosen, Chosen.learned, mid, postDeferredControl, features, hOrd, hPerc, hFeat]
-  have hPhase1 :
-      KeepsCore mid state.control ∧
-      Phase1MetaSpec order planning features percept.reward state.control mid chosen.decision ∧
-      ∀ slot, Phase1SkillSpec features percept.reward state.control.average.rate state.control mid
-        (phase1SkillFlags order state percept slot) slot := by
-    cases order with
-    | learnThenAct =>
-      obtain ⟨hSel, hOrd, hPerc, hFeat, _, hOwed⟩ :=
-        state.choose_selected .learnThenAct (by decide) percept
-      have hMidDef : mid = chosen.control := by
-        simp only [mid, postDeferredControl, chosen, TemporalControl.deferred]
-      rw [hMidDef]
-      obtain ⟨hC, _, hNoM, hYesM, hSk⟩ := select_phase1_coupled state.advanceClock.control
-        chosen.control planning features percept.frame.declared percept.reward
-        percept.frame.achieved chosen.decision hAdvUnlinked
-        (by simpa [TemporalControl.select, firstPlanning] using hSel)
-      refine ⟨hC, ⟨hNoM, fun hSome => ?_⟩, hSk⟩
-      obtain ⟨hSrc, hH, hMF, hMA⟩ := hYesM hSome
-      exact ⟨hSrc, hMF, fun hNf => ⟨hH, (hMA hNf).1, (hMA hNf).2⟩⟩
-    | planAfterAct =>
-      obtain ⟨hSel, hOrd, hPerc, hFeat, _, hOwed⟩ :=
-        state.choose_selected .planAfterAct (by decide) percept
-      have hMidDef : mid = chosen.control.planAfter planning features chosen.decision := by
-        simp only [mid, postDeferredControl, chosen, features, hFeat, TemporalControl.deferred]
-      rw [hMidDef]
-      obtain ⟨hC, hR, hNoM, hYesM, hSk⟩ := select_phase1_coupled state.advanceClock.control
-        chosen.control .none features percept.frame.declared percept.reward
-        percept.frame.achieved chosen.decision hAdvUnlinked
-        (by simpa [TemporalControl.select, firstPlanning] using hSel)
-      have hPlanA :
-          KeepsCore (chosen.control.planAfter planning features chosen.decision) chosen.control ∧
-          (chosen.control.planAfter planning features
-            chosen.decision).runtime.lifecycle.consumers.skills =
-            chosen.control.runtime.lifecycle.consumers.skills ∧
-          (chosen.control.planAfter planning features chosen.decision).activeSlot =
-            chosen.control.activeSlot ∧
-          (chosen.control.planAfter planning features chosen.decision).gap =
-            chosen.control.gap := by
-        unfold TemporalControl.planAfter
-        split
-        · have hP := planFree_structure chosen.control planning features
-          exact ⟨hP.1, hP.2.1, hP.2.2.2.1, hP.2.2.1⟩
-        · exact ⟨KeepsCore.refl _, rfl, rfl, rfl⟩
-      refine ⟨hPlanA.1.trans hC, ⟨fun hNone => ?_, fun hSome => ?_⟩, fun slot => ?_⟩
-      · unfold TemporalControl.planAfter
-        simp only [hNone, Bool.false_eq_true, ↓reduceIte]
-        exact hNoM hNone
-      · obtain ⟨hSrc, hH, hMF, hMA⟩ := hYesM hSome
-        unfold TemporalControl.planAfter
-        simp only [hSome, ↓reduceIte]
-        have hP := planFree_structure chosen.control planning features
-        refine ⟨hSrc, fun hF => (hP.2.2.2.2.1 (Or.inr hF)).1 ▸ hMF hF, fun hNf => ⟨hH, ?_, ?_⟩⟩
-        · intro hPNone
-          rw [(hP.2.2.2.2.1 (Or.inl hPNone)).1]
-          exact (hMA hNf).1 rfl
-        · intro hPExp
-          obtain ⟨mRef, hMR, hOp⟩ := (hMA hNf).1 rfl
-          have hStep := hP.2.2.2.2.2 hPExp hNf
-          rw [hR (Or.inl rfl), hC.2.2.2] at hStep
-          exact ⟨mRef, chosen.control.runtime.lifecycle.consumers.metaController, hMR, hOp, hStep⟩
-      · have hSl := hSk slot
-        unfold Phase1SkillSpec at hSl ⊢
-        rw [vec_get_eq, hPlanA.2.1, hPlanA.2.2.1]
-        exact hSl
-    | actThenLearn =>
-      obtain ⟨hDr, hOrd, hPerc, hFeat, _⟩ := state.choose_drawn percept
-      let settled := chosen.control.settle chosen.owed (modelOperations criterion dimension)
-        features percept.reward percept.frame.achieved
-      have hMidDef : mid = settled.planAfter planning features chosen.decision := by
-        simp only [mid, postDeferredControl, chosen, features, hPerc, hFeat,
-          TemporalControl.deferred, settled]
-      rw [hMidDef]
-      obtain ⟨hC, hR, hNoM, hYesM, hSk⟩ := drawFirst_phase1_coupled state.advanceClock.control
-        chosen.control features percept.frame.declared percept.reward percept.frame.achieved
-        chosen.owed chosen.decision hAdvUnlinked hDr
-      have hPlanA :
-          KeepsCore (settled.planAfter planning features chosen.decision) settled ∧
-          (settled.planAfter planning features chosen.decision).runtime.lifecycle.consumers.skills =
-            settled.runtime.lifecycle.consumers.skills ∧
-          (settled.planAfter planning features chosen.decision).activeSlot =
-            settled.activeSlot ∧
-          (settled.planAfter planning features chosen.decision).gap = settled.gap := by
-        unfold TemporalControl.planAfter
-        split
-        · have hP := planFree_structure settled planning features
-          exact ⟨hP.1, hP.2.1, hP.2.2.2.1, hP.2.2.1⟩
-        · exact ⟨KeepsCore.refl _, rfl, rfl, rfl⟩
-      refine ⟨hPlanA.1.trans hC, ⟨fun hNone => ?_, fun hSome => ?_⟩, fun slot => ?_⟩
-      · unfold TemporalControl.planAfter
-        simp only [hNone, Bool.false_eq_true, ↓reduceIte]
-        exact hNoM hNone
-      · obtain ⟨hSrc, hH, hMF, hMA⟩ := hYesM hSome
-        unfold TemporalControl.planAfter
-        simp only [hSome, ↓reduceIte]
-        have hP := planFree_structure settled planning features
-        refine ⟨hSrc, fun hF => (hP.2.2.2.2.1 (Or.inr hF)).1 ▸ hMF hF, fun hNf => ⟨hH, ?_, ?_⟩⟩
-        · intro hPNone
-          rw [(hP.2.2.2.2.1 (Or.inl hPNone)).1]
-          exact hMA hNf
-        · intro hPExp
-          obtain ⟨mRef, hMR, hOp⟩ := hMA hNf
-          have hStep := hP.2.2.2.2.2 hPExp hNf
-          rw [hR, hC.2.2.2] at hStep
-          exact ⟨mRef, settled.runtime.lifecycle.consumers.metaController, hMR, hOp, hStep⟩
-      · have hSl := hSk slot
-        unfold Phase1SkillSpec at hSl ⊢
-        rw [vec_get_eq, hPlanA.2.1, hPlanA.2.2.1]
-        exact hSl
-  obtain ⟨hMidCore, hMidMeta, hMidSkills⟩ := hPhase1
+  obtain ⟨hMidCore, hMidMeta, hMidSkills⟩ := actOrdered_phase1_spec order state percept unlinked
   let cont := mid.takeoverValue features percept.frame.declared percept.frame.achieved
     chosen.decision
   let followed := mid.followOptions (modelOperations criterion dimension) features
@@ -7240,7 +7789,7 @@ theorem actOrdered_step_coupled (order : StepOrder)
     hSpanCore.trans (hFolCore.trans hMidCore)
   have hLearnDef : mid.learn features percept.frame percept.reward percept.frame.achieved
       chosen.decision = spanned.finish features percept.frame percept.reward chosen.decision := rfl
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, executedStepEvents_onceOnlyNoReplay order state percept⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, executedStepEvents_onceOnlyNoReplay order state percept unlinked⟩
   · unfold ControlStepCoupled
     dsimp only
     rw [hMidEq, hLearnDef, TemporalControl.finish_eq, control_direct_mem_iff]
@@ -7318,15 +7867,9 @@ theorem actOrdered_step_coupled (order : StepOrder)
                     split at hH
                     · rcases List.mem_cons.mp hH with hM | hS
                       · split at hM <;> cases hM
-                      · obtain ⟨_, _, hSl⟩ := List.mem_flatMap.mp hS
-                        unfold skillSlotEvents at hSl
-                        rcases List.mem_append.mp hSl with hP | hM
-                        · split at hP
-                          · cases List.mem_singleton.mp hP
-                          · cases hP
-                        · split at hM
-                          · cases List.mem_singleton.mp hM
-                          · cases hM
+                      · obtain ⟨slot, _, hSl⟩ := List.mem_flatMap.mp hS
+                        rcases (skillSlotEvents_mem_iff order state percept slot _).mp hSl with
+                          ⟨_, hEq⟩ | ⟨_, hEq⟩ <;> cases hEq
                     · cases hH
             · unfold executedPlanEvents at p
               split at p
@@ -7485,6 +8028,633 @@ theorem actOrdered_step_coupled (order : StepOrder)
     rw [hFinal]
     exact ⟨rfl, agent_retire_structure chosen.learned units⟩
 
+def actOrderedTrajectory (order : StepOrder)
+    (start : Agent interface profile config criterion dimension planning)
+    (percepts : Nat → Percept interface) :
+    Nat → Agent interface profile config criterion dimension planning
+  | 0 => start
+  | step + 1 =>
+    ((actOrderedTrajectory order start percepts step).actOrdered order (percepts step)).1
+
+theorem executingUnlinked_actOrderedTrajectory (order : StepOrder)
+    (start : Agent interface profile config criterion dimension planning)
+    (percepts : Nat → Percept interface) (unlinked : ExecutingUnlinked start.control)
+    (step : Nat) :
+    ExecutingUnlinked (actOrderedTrajectory order start percepts step).control := by
+  induction step with
+  | zero => exact unlinked
+  | succ k ih => exact executingUnlinked_actOrdered order _ _ ih
+
+theorem executingUnlinked_kernelMemoryAt (world : Kernel.World interface) (order : StepOrder)
+    (start : Agent interface profile config criterion dimension planning)
+    (worldStart : world.State) (unlinked : ExecutingUnlinked start.control) (step : Nat) :
+    ExecutingUnlinked
+      (Kernel.memoryAt world (orderedAgent order start) worldStart step).control := by
+  induction step with
+  | zero => exact unlinked
+  | succ k ih => exact executingUnlinked_actOrdered order _ _ ih
+
+private theorem directCountInStep_append {Site : Type} [DecidableEq Site]
+    (left right : List (ConsumptionEvent Site)) (step : Nat) (site : Site) (experience : Nat) :
+    directCountInStep (left ++ right) step site experience =
+      directCountInStep left step site experience +
+        directCountInStep right step site experience := by
+  simp [directCountInStep, List.filter_append]
+
+private theorem directCountInStep_flatMap {α Site : Type} [DecidableEq Site]
+    (l : List α) (f : α → List (ConsumptionEvent Site))
+    (step : Nat) (site : Site) (experience : Nat) :
+    directCountInStep (l.flatMap f) step site experience =
+      (l.map fun a => directCountInStep (f a) step site experience).sum := by
+  induction l with
+  | nil => rfl
+  | cons a rest ih =>
+    simp only [List.flatMap_cons, directCountInStep_append, List.map_cons, List.sum_cons, ih]
+
+private theorem directCountInStep_eq_zero_of_forall {Site : Type} [DecidableEq Site]
+    (events : List (ConsumptionEvent Site)) (step : Nat) (site : Site) (experience : Nat)
+    (h : ∀ e ∈ events, consumesAtBool step site experience e = false) :
+    directCountInStep events step site experience = 0 := by
+  unfold directCountInStep
+  rw [List.length_eq_zero_iff, List.filter_eq_nil_iff]
+  intro e he ht
+  rw [h e he] at ht
+  cases ht
+
+private theorem sum_map_eq_single {α : Type} {l : List α} (nodup : l.Nodup)
+    {a : α} (mem : a ∈ l) (f : α → Nat) (zero : ∀ x, x ≠ a → f x = 0) :
+    (l.map f).sum = f a := by
+  induction l with
+  | nil => cases mem
+  | cons head rest ih =>
+    rw [List.nodup_cons] at nodup
+    rcases List.mem_cons.mp mem with rfl | hIn
+    · have hRest : (rest.map f).sum = 0 := by
+        apply List.sum_eq_zero
+        intro v hv
+        obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hv
+        exact zero x (fun h => nodup.1 (h ▸ hx))
+      simp [hRest]
+    · have hHead : f head = 0 := zero head (fun h => nodup.1 (h ▸ hIn))
+      simp [hHead, ih nodup.2 hIn]
+
+private theorem directCountInStep_skillPhaseEvents_policy (layoutLen : Nat)
+    (slot target : Fin Acorn.FeatureConstants.skillCount) (flags : Bool × Bool) (step : Nat) :
+    directCountInStep (skillPhaseEvents layoutLen slot flags) step (.skillPolicy target) step =
+      if slot = target then (if flags.1 then 1 else 0) else 0 := by
+  unfold directCountInStep skillPhaseEvents
+  rcases flags with ⟨b1, b2⟩
+  by_cases hEq : slot = target
+  · subst hEq
+    cases b1 <;> cases b2 <;> simp [consumesAtBool]
+  · cases b1 <;> cases b2 <;> simp [consumesAtBool, hEq]
+
+private theorem directCountInStep_skillPhaseEvents_model (layoutLen : Nat)
+    (slot target : Fin Acorn.FeatureConstants.skillCount) (flags : Bool × Bool) (step : Nat) :
+    directCountInStep (skillPhaseEvents layoutLen slot flags) step (.skillModel target) step =
+      if slot = target then (if flags.2 then 1 else 0) else 0 := by
+  unfold directCountInStep skillPhaseEvents
+  rcases flags with ⟨b1, b2⟩
+  by_cases hEq : slot = target
+  · subst hEq
+    cases b1 <;> cases b2 <;> simp [consumesAtBool]
+  · cases b1 <;> cases b2 <;> simp [consumesAtBool, hEq]
+
+theorem directCountInStep_skillPolicy_eq (order : StepOrder)
+    (state : Agent interface profile config criterion dimension planning)
+    (percept : Percept interface) (notFrozen : profile.mode ≠ .frozen)
+    (usesHier : profile.usesHierarchy = true)
+    (slot : Fin Acorn.FeatureConstants.skillCount) (step : Nat) :
+    let sp1 := phase1SkillSplit order state percept slot
+    let p2 := phase2SkillFlags (postDeferredControl order state percept)
+      (state.advanceClock.frame percept.frame).active percept.frame.declared slot
+    directCountInStep (executedStepEvents order state percept) step (.skillPolicy slot) step =
+      (if sp1.1.1 then 1 else 0) + (if sp1.2.1 then 1 else 0) + (if p2.1 then 1 else 0) := by
+  dsimp only
+  unfold executedStepEvents
+  rw [directCountInStep_append, directCountInStep_append]
+  have hPlan : directCountInStep (executedPlanEvents order state percept) step
+      (.skillPolicy slot) step = 0 := by
+    apply directCountInStep_eq_zero_of_forall
+    intro e he
+    unfold executedPlanEvents at he
+    split at he
+    · rcases List.mem_append.mp he with h1 | h2
+      · obtain ⟨_, _, rfl⟩ := List.mem_map.mp h1; rfl
+      · obtain ⟨_, _, rfl⟩ := List.mem_map.mp h2; rfl
+    · cases he
+  have hMaint : directCountInStep (Site := ExecutedSite interface.layout.length)
+      [.stateMaintenance .designedState, .stateMaintenance .searchControlQuery,
+       .stateMaintenance .accounting] step (.skillPolicy slot) step = 0 := rfl
+  simp only [hPlan, hMaint, Nat.add_zero]
+  unfold executedDirectEvents
+  have nf : (profile.mode == .frozen) = false := by simp [notFrozen]
+  simp only [nf, Bool.false_eq_true, ↓reduceIte]
+  have hCtrlHead :
+      directCountInStep
+          ((if controlDirectFires order state percept then
+              ConsumptionEvent.direct (ExecutedSite.control (layoutLen := interface.layout.length))
+                .arriving
+            else .creditTrace .control) ::
+            (demonDirectEvents interface.layout.length ++ hierDirectEvents order state percept))
+          step (.skillPolicy slot) step =
+        directCountInStep
+          (demonDirectEvents interface.layout.length ++ hierDirectEvents order state percept)
+          step (.skillPolicy slot) step := by
+    unfold directCountInStep
+    split <;> simp [consumesAtBool]
+  rw [hCtrlHead, directCountInStep_append]
+  have hDemon : directCountInStep (demonDirectEvents interface.layout.length) step
+      (.skillPolicy slot) step = 0 := by
+    apply directCountInStep_eq_zero_of_forall
+    intro e he
+    obtain ⟨_, _, rfl⟩ := List.mem_map.mp he
+    simp [consumesAtBool]
+  rw [hDemon, Nat.zero_add]
+  unfold hierDirectEvents
+  simp only [usesHier, ↓reduceIte]
+  have hMetaHead :
+      directCountInStep
+          ((if metaDirectFires order state percept then
+              ConsumptionEvent.direct
+                (ExecutedSite.metaController (layoutLen := interface.layout.length)) .arriving
+            else .creditTrace .metaController) :: skillDirectEvents order state percept)
+          step (.skillPolicy slot) step =
+        directCountInStep (skillDirectEvents order state percept) step (.skillPolicy slot)
+          step := by
+    unfold directCountInStep
+    split <;> simp [consumesAtBool]
+  rw [hMetaHead]
+  unfold skillDirectEvents
+  rw [directCountInStep_flatMap]
+  rw [sum_map_eq_single (List.nodup_finRange _) (List.mem_finRange slot) _ (fun sl hNe => by
+    unfold skillSlotEvents
+    rw [directCountInStep_append, directCountInStep_append,
+      directCountInStep_skillPhaseEvents_policy, directCountInStep_skillPhaseEvents_policy,
+      directCountInStep_skillPhaseEvents_policy]
+    simp [hNe])]
+  unfold skillSlotEvents
+  rw [directCountInStep_append, directCountInStep_append,
+    directCountInStep_skillPhaseEvents_policy, directCountInStep_skillPhaseEvents_policy,
+    directCountInStep_skillPhaseEvents_policy]
+  simp
+
+theorem directCountInStep_skillModel_eq (order : StepOrder)
+    (state : Agent interface profile config criterion dimension planning)
+    (percept : Percept interface) (notFrozen : profile.mode ≠ .frozen)
+    (usesHier : profile.usesHierarchy = true)
+    (slot : Fin Acorn.FeatureConstants.skillCount) (step : Nat) :
+    let sp1 := phase1SkillSplit order state percept slot
+    let p2 := phase2SkillFlags (postDeferredControl order state percept)
+      (state.advanceClock.frame percept.frame).active percept.frame.declared slot
+    directCountInStep (executedStepEvents order state percept) step (.skillModel slot) step =
+      (if sp1.1.2 then 1 else 0) + (if sp1.2.2 then 1 else 0) + (if p2.2 then 1 else 0) := by
+  dsimp only
+  unfold executedStepEvents
+  rw [directCountInStep_append, directCountInStep_append]
+  have hPlan : directCountInStep (executedPlanEvents order state percept) step
+      (.skillModel slot) step = 0 := by
+    apply directCountInStep_eq_zero_of_forall
+    intro e he
+    unfold executedPlanEvents at he
+    split at he
+    · rcases List.mem_append.mp he with h1 | h2
+      · obtain ⟨_, _, rfl⟩ := List.mem_map.mp h1; rfl
+      · obtain ⟨_, _, rfl⟩ := List.mem_map.mp h2; rfl
+    · cases he
+  have hMaint : directCountInStep (Site := ExecutedSite interface.layout.length)
+      [.stateMaintenance .designedState, .stateMaintenance .searchControlQuery,
+       .stateMaintenance .accounting] step (.skillModel slot) step = 0 := rfl
+  simp only [hPlan, hMaint, Nat.add_zero]
+  unfold executedDirectEvents
+  have nf : (profile.mode == .frozen) = false := by simp [notFrozen]
+  simp only [nf, Bool.false_eq_true, ↓reduceIte]
+  have hCtrlHead :
+      directCountInStep
+          ((if controlDirectFires order state percept then
+              ConsumptionEvent.direct (ExecutedSite.control (layoutLen := interface.layout.length))
+                .arriving
+            else .creditTrace .control) ::
+            (demonDirectEvents interface.layout.length ++ hierDirectEvents order state percept))
+          step (.skillModel slot) step =
+        directCountInStep
+          (demonDirectEvents interface.layout.length ++ hierDirectEvents order state percept)
+          step (.skillModel slot) step := by
+    unfold directCountInStep
+    split <;> simp [consumesAtBool]
+  rw [hCtrlHead, directCountInStep_append]
+  have hDemon : directCountInStep (demonDirectEvents interface.layout.length) step
+      (.skillModel slot) step = 0 := by
+    apply directCountInStep_eq_zero_of_forall
+    intro e he
+    obtain ⟨_, _, rfl⟩ := List.mem_map.mp he
+    simp [consumesAtBool]
+  rw [hDemon, Nat.zero_add]
+  unfold hierDirectEvents
+  simp only [usesHier, ↓reduceIte]
+  have hMetaHead :
+      directCountInStep
+          ((if metaDirectFires order state percept then
+              ConsumptionEvent.direct
+                (ExecutedSite.metaController (layoutLen := interface.layout.length)) .arriving
+            else .creditTrace .metaController) :: skillDirectEvents order state percept)
+          step (.skillModel slot) step =
+        directCountInStep (skillDirectEvents order state percept) step (.skillModel slot) step := by
+    unfold directCountInStep
+    split <;> simp [consumesAtBool]
+  rw [hMetaHead]
+  unfold skillDirectEvents
+  rw [directCountInStep_flatMap]
+  rw [sum_map_eq_single (List.nodup_finRange _) (List.mem_finRange slot) _ (fun sl hNe => by
+    unfold skillSlotEvents
+    rw [directCountInStep_append, directCountInStep_append,
+      directCountInStep_skillPhaseEvents_model, directCountInStep_skillPhaseEvents_model,
+      directCountInStep_skillPhaseEvents_model]
+    simp [hNe])]
+  unfold skillSlotEvents
+  rw [directCountInStep_append, directCountInStep_append,
+    directCountInStep_skillPhaseEvents_model, directCountInStep_skillPhaseEvents_model,
+    directCountInStep_skillPhaseEvents_model]
+  simp
+
+private theorem corrupted_state_violates_onceOnly (cfg : Features.Config) (dim : Dimension)
+    (agent : Agent Grid.interface resumableProfile cfg .discounted dim .none)
+    (hAgPhase : agent.control.runtime.references.phase =
+      .option ⟨0, by decide⟩ (OptionActivation.stored ⟨1, by decide⟩ false))
+    (hAgInt : (agent.control.runtime.lifecycle.consumers.skills.get ⟨0, by decide⟩).interest =
+      .learned .neutral)
+    (hAgFol : (agent.control.runtime.lifecycle.consumers.skills.get ⟨0, by decide⟩).following =
+      some ⟨⟨1, by decide⟩, true, false⟩)
+    (hAgDemons : agent.control.runtime.lifecycle.consumers.demons =
+      DemonBank.initial dim Grid.interface.layout)
+    (percept : Percept Grid.interface) (hAchieved : percept.frame.achieved = true) :
+    let slot0 : Fin Acorn.FeatureConstants.skillCount := ⟨0, by decide⟩
+    let events := executedStepEvents .learnThenAct agent percept
+    ¬ OnceOnlyNoReplay events ∧
+      ∀ step,
+        directCountInStep events step (.skillPolicy slot0) step = 2 ∧
+        directCountInStep events step (.skillModel slot0) step = 2 := by
+  let slot0 : Fin Acorn.FeatureConstants.skillCount := ⟨0, by decide⟩
+  let act0 : OptionActivation (resumableProfile.mode != .frozen) :=
+    OptionActivation.stored ⟨1, by decide⟩ false
+  let f0 : Following := ⟨⟨1, by decide⟩, true, false⟩
+  let features := (agent.advanceClock.frame percept.frame).active
+  obtain ⟨hSel, hOrd, _, _, _, _⟩ := agent.choose_selected .learnThenAct (by decide) percept
+  let prep := agent.advanceClock.control.prepareSelection
+    (modelOperations .discounted dim) features percept.reward
+  have hPrepPhase : prep.runtime.references.phase = .option slot0 act0 := hAgPhase
+  have hPrepDemons : prep.runtime.lifecycle.consumers.demons =
+      DemonBank.initial dim Grid.interface.layout := hAgDemons
+  have hServeNone : prep.serve features = none := by
+    unfold TemporalControl.serve
+    rw [hPrepPhase]
+  let free := prep.withPhase .idle
+  let skill0 := free.runtime.lifecycle.consumers.skills.get slot0
+  have hSkill0Eq : skill0 = agent.control.runtime.lifecycle.consumers.skills.get slot0 := rfl
+  have hSkill0Int : skill0.interest = .learned .neutral := hSkill0Eq ▸ hAgInt
+  have hSkill0Fol : skill0.following = some f0 := hSkill0Eq ▸ hAgFol
+  have hPot0 : skill0.interest.potential features percept.frame.declared = some false := by
+    rw [hSkill0Int]
+    simp [Interest.potential_def, Assignment.potential_def, Assignment.feature]
+  let metaPol := free.runtime.lifecycle.consumers.metaController.snapshot
+    (count := metaCount) features free.metaRate
+  let est := comparisonValue .discounted metaPol
+  have hDecide : skill0.decideOption act0 features false true est free.skillRate =
+      .ending .goal :=
+    Skill.goal_ends skill0 act0 features false est free.skillRate
+  let closing : Closing Grid.interface.actions cfg .discounted dim Grid.interface.layout
+      (EndingPayload (resumableProfile.mode != .frozen)) :=
+    ⟨slot0, ⟨act0, false, .goal⟩, none⟩
+  let closed := free.closeOption (modelOperations .discounted dim) features closing
+    percept.reward est
+  have hSelBound :
+      closed.1.atBoundary (modelOperations .discounted dim) (planningBoundary .none) features
+        percept.frame.declared percept.reward true none (some closed.2) =
+      some ((agent.choose .learnThenAct percept).control,
+        (agent.choose .learnThenAct percept).decision) := by
+    have hSel' : agent.advanceClock.control.selectWithOperations
+        (modelOperations .discounted dim) (planningBoundary .none) features
+        percept.frame.declared percept.reward true =
+        some ((agent.choose .learnThenAct percept).control,
+          (agent.choose .learnThenAct percept).decision) := by
+      simpa [TemporalControl.select, firstPlanning, hAchieved] using hSel
+    unfold TemporalControl.selectWithOperations at hSel'
+    dsimp only at hSel'
+    have hServeNone' : (agent.advanceClock.control.prepareSelection
+        (modelOperations .discounted dim) features percept.reward).serve features = none :=
+      hServeNone
+    rw [hServeNone'] at hSel'
+    dsimp only at hSel'
+    have hUseHier : (!resumableProfile.usesHierarchy) = false := rfl
+    rw [hUseHier] at hSel'
+    simp only [Bool.false_eq_true, ↓reduceIte] at hSel'
+    have hPhase' : (agent.advanceClock.control.prepareSelection
+        (modelOperations .discounted dim) features percept.reward).runtime.references.phase =
+        .option slot0 act0 := hPrepPhase
+    rw [hPhase'] at hSel'
+    dsimp only at hSel'
+    have hPotFree : (free.runtime.lifecycle.consumers.skills.get slot0).interest.potential
+        features percept.frame.declared = some false := hPot0
+    rw [hPotFree] at hSel'
+    simp only [bind, Option.bind] at hSel'
+    have hDecFree : (free.runtime.lifecycle.consumers.skills.get slot0).decideOption act0
+        features false true est free.skillRate = .ending .goal := hDecide
+    rw [hDecFree] at hSel'
+    exact hSel'
+  have hClosedSkill0 :
+      closed.1.runtime.lifecycle.consumers.skills.get slot0 =
+        skill0.endTemporal (modelOperations .discounted dim) free.valueFunction features
+          closing.activation percept.reward est free.average.rate := by
+    simp [closed, TemporalControl.closeOption_eq, closing, TemporalControl.withSkill,
+      vec_get_eq, skill0]
+  have hClosedFol :
+      (closed.1.runtime.lifecycle.consumers.skills.get slot0).following = some f0 := by
+    rw [hClosedSkill0, Skill.endTemporal_def, Skill.terminateOption_def]
+    simp only [closing, act0, OptionActivation.learning]
+    exact hSkill0Fol
+  have hClosedInt :
+      (closed.1.runtime.lifecycle.consumers.skills.get slot0).interest = .learned .neutral := by
+    rw [hClosedSkill0, Skill.endTemporal_interest]
+    exact hSkill0Int
+  have hDemonsInit : closed.1.runtime.lifecycle.consumers.demons =
+      DemonBank.initial dim Grid.interface.layout := by
+    have hK := free.closeOption_keeps free ⟨rfl, rfl⟩
+      (modelOperations .discounted dim) features closing percept.reward est
+    exact hK.2.trans hPrepDemons
+  let ref := closed.1.refreshFree none
+  obtain ⟨_, _, hRefFolEq, hRefInt', hRef2None⟩ :=
+    refreshFree_keeps_neutral_slot cfg dim closed.1 slot0 hDemonsInit hClosedInt
+  have hRefFol' : (ref.1.runtime.lifecycle.consumers.skills.get slot0).following = some f0 :=
+    hRefFolEq.trans hClosedFol
+  unfold TemporalControl.atBoundary at hSelBound
+  dsimp only at hSelBound
+  have hRef2' : (closed.1.refreshFree none).2 = none := hRef2None
+  rw [hRef2'] at hSelBound
+  dsimp only at hSelBound
+  let drawn := (ref.1.planFree (planningBoundary .none) features).drawMeta features
+  let learnedMeta := drawn.1.learnMeta features drawn.2
+  have hLmSkills : learnedMeta.runtime.lifecycle.consumers.skills =
+      ref.1.runtime.lifecycle.consumers.skills := by
+    change (drawn.1.learnMeta features drawn.2).runtime.lifecycle.consumers.skills = _
+    rw [TemporalControl.learnMeta_eq]
+    rfl
+  change drawn.1.dispatchMeta (modelOperations .discounted dim) features percept.frame.declared
+      percept.reward true drawn.2 (some closed.2) =
+    some ((agent.choose .learnThenAct percept).control,
+      (agent.choose .learnThenAct percept).decision) at hSelBound
+  rw [TemporalControl.dispatchMeta_eq] at hSelBound
+  dsimp only at hSelBound
+  let refSkill0 := ref.1.runtime.lifecycle.consumers.skills.get slot0
+  have hPotRef : refSkill0.interest.potential features percept.frame.declared = some false := by
+    change (ref.1.runtime.lifecycle.consumers.skills.get slot0).interest.potential features
+      percept.frame.declared = some false
+    rw [hRefInt']
+    simp [Interest.potential_def, Assignment.potential_def, Assignment.feature]
+  have hSp1 : phase1SkillSplit .learnThenAct agent percept slot0 =
+      boundaryPhase1Split closed.1 (planningBoundary .none) features percept.frame.declared
+        none (some slot0) slot0 := by
+    unfold phase1SkillSplit selectPhase1Split
+    have hCond : (resumableProfile.usesHierarchy && resumableProfile.mode != .frozen) = true := rfl
+    simp only [hCond, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    have hServeNone' : (agent.advanceClock.control.prepareSelection
+        (modelOperations .discounted dim) features percept.reward).serve features = none :=
+      hServeNone
+    rw [hServeNone']
+    dsimp only
+    have hPhase' : (agent.advanceClock.control.prepareSelection
+        (modelOperations .discounted dim) features percept.reward).runtime.references.phase =
+        .option slot0 act0 := hPrepPhase
+    rw [hPhase']
+    dsimp only
+    have hPotFree : (free.runtime.lifecycle.consumers.skills.get slot0).interest.potential
+        features percept.frame.declared = some false := hPot0
+    rw [hPotFree]
+    dsimp only
+    rw [hAchieved]
+    have hDecFree : (free.runtime.lifecycle.consumers.skills.get slot0).decideOption act0
+        features false true est free.skillRate = .ending .goal := hDecide
+    rw [hDecFree]
+    rfl
+  have hSp1Fst : (phase1SkillSplit .learnThenAct agent percept slot0).1 = (true, true) := by
+    rw [hSp1]
+    unfold boundaryPhase1Split
+    simp
+  have hMidEq : postDeferredControl .learnThenAct agent percept =
+      (agent.choose .learnThenAct percept).control := by
+    simp only [postDeferredControl, TemporalControl.deferred]
+  have hSum :
+      let sp1 := phase1SkillSplit .learnThenAct agent percept slot0
+      let p2 := phase2SkillFlags (postDeferredControl .learnThenAct agent percept) features
+        percept.frame.declared slot0
+      ((if sp1.1.1 then 1 else 0) + (if sp1.2.1 then 1 else 0) + (if p2.1 then 1 else 0) = 2) ∧
+      ((if sp1.1.2 then 1 else 0) + (if sp1.2.2 then 1 else 0) + (if p2.2 then 1 else 0) = 2) := by
+    cases hMetaAct : skillOfMeta drawn.2.action with
+    | none =>
+      simp only [hMetaAct, pure, Option.some.injEq] at hSelBound
+      have hChCtrl : (agent.choose .learnThenAct percept).control =
+          (learnedMeta.choosePrimitive features drawn.2.snapshot.values (some drawn.2)
+            (some closed.2)).1 := (congrArg Prod.fst hSelBound).symm
+      have hChActive : (agent.choose .learnThenAct percept).control.activeSlot = none := by
+        rw [hChCtrl]
+        exact (learnedMeta.primitive_episodes features drawn.2.snapshot.values (some drawn.2)
+          (some closed.2)).2.1
+      have hChSkills :
+          (agent.choose .learnThenAct percept).control.runtime.lifecycle.consumers.skills =
+            ref.1.runtime.lifecycle.consumers.skills := by
+        rw [hChCtrl]
+        exact hLmSkills
+      have hSp1Snd : (phase1SkillSplit .learnThenAct agent percept slot0).2 = (false, false) := by
+        have hAct' : skillOfMeta (((closed.1.refreshFree none).1.planFree
+            (planningBoundary .none) features).drawMeta features).2.action = none := hMetaAct
+        rw [hSp1]
+        unfold boundaryPhase1Split
+        dsimp only
+        rw [hAct']
+      have hP2 : phase2SkillFlags (postDeferredControl .learnThenAct agent percept) features
+          percept.frame.declared slot0 = (true, true) := by
+        rw [hMidEq]
+        unfold phase2SkillFlags
+        have hNe : ((agent.choose .learnThenAct percept).control.activeSlot != some slot0) =
+            true := by rw [hChActive]; rfl
+        have hC : (resumableProfile.usesHierarchy && resumableProfile.mode != .frozen &&
+            ((agent.choose .learnThenAct percept).control.activeSlot != some slot0)) = true := by
+          rw [hNe]; rfl
+        simp only [hC, ↓reduceIte]
+        have hSk :
+            (agent.choose .learnThenAct percept).control.runtime.lifecycle.consumers.skills.get
+              slot0 = refSkill0 := by simp [vec_get_eq, hChSkills, refSkill0]
+        rw [hSk, hPotRef, hRefFol']
+      simp [hSp1Fst, hSp1Snd, hP2]
+    | some startSlot =>
+      simp only [hMetaAct] at hSelBound
+      cases hPotStart :
+          ((drawn.1.learnMeta features drawn.2).runtime.lifecycle.consumers.skills.get
+            startSlot).interest.potential features percept.frame.declared with
+      | none => simp [hPotStart, bind, Option.bind] at hSelBound
+      | some potStart =>
+        simp only [hPotStart, bind, Option.bind, pure, Option.some.injEq] at hSelBound
+        have hChCtrl : (agent.choose .learnThenAct percept).control =
+            ((learnedMeta.withSkill startSlot
+              (((learnedMeta.runtime.lifecycle.consumers.skills.get startSlot).settleTemporal
+                (modelOperations .discounted dim) learnedMeta.valueFunction features potStart true
+                (comparisonValue .discounted drawn.2.snapshot) learnedMeta.skillRate
+                percept.reward learnedMeta.average.rate true).beginTemporal
+                (modelOperations .discounted dim) features potStart true
+                learnedMeta.skillRate).1).stepOption
+              (modelOperations .discounted dim) startSlot _ _ percept.reward
+              drawn.2.snapshot.values (some drawn.2) true (some closed.2)).1 :=
+          (congrArg Prod.fst hSelBound).symm
+        have hChActive :
+            (agent.choose .learnThenAct percept).control.activeSlot = some startSlot := by
+          rw [hChCtrl]
+          exact (TemporalControl.option_episodes ..).2.1
+        by_cases hSameSlot : startSlot = slot0
+        · subst hSameSlot
+          have hSp1Snd :
+              (phase1SkillSplit .learnThenAct agent percept slot0).2 = (true, true) := by
+            have hAct' : skillOfMeta (((closed.1.refreshFree none).1.planFree
+                (planningBoundary .none) features).drawMeta features).2.action =
+                some slot0 := hMetaAct
+            have hBeq0 : (slot0 == slot0) = true := rfl
+            rw [hSp1]
+            unfold boundaryPhase1Split
+            dsimp only
+            rw [hAct']
+            dsimp only
+            rw [hBeq0]
+            have hPot' : ((closed.1.refreshFree none).1.runtime.lifecycle.consumers.skills.get
+                slot0).interest.potential features percept.frame.declared =
+                some false := hPotRef
+            have hFol' : ((closed.1.refreshFree none).1.runtime.lifecycle.consumers.skills.get
+                slot0).following = some f0 := hRefFol'
+            simp only [↓reduceIte]
+            rw [hPot', hFol']
+          have hP2 : phase2SkillFlags (postDeferredControl .learnThenAct agent percept) features
+              percept.frame.declared slot0 = (false, false) := by
+            rw [hMidEq]
+            unfold phase2SkillFlags
+            rw [hChActive]
+            rfl
+          simp [hSp1Fst, hSp1Snd, hP2]
+        · have hBeqS : (startSlot == slot0) = false :=
+            Bool.eq_false_iff.mpr fun h => hSameSlot (beq_iff_eq.mp h)
+          have hNeVal : startSlot.val ≠ slot0.val := fun h => hSameSlot (Fin.ext h)
+          have hSp1Snd :
+              (phase1SkillSplit .learnThenAct agent percept slot0).2 = (false, false) := by
+            have hAct' : skillOfMeta (((closed.1.refreshFree none).1.planFree
+                (planningBoundary .none) features).drawMeta features).2.action =
+                some startSlot := hMetaAct
+            rw [hSp1]
+            unfold boundaryPhase1Split
+            dsimp only
+            rw [hAct']
+            simp [hBeqS]
+          have hChSkill0 :
+              (agent.choose .learnThenAct percept).control.runtime.lifecycle.consumers.skills.get
+                slot0 = refSkill0 := by
+            rw [hChCtrl, TemporalControl.stepOption_eq]
+            simp only [TemporalControl.withPhase, TemporalControl.withSkill, vec_get_eq,
+              Vector.getElem_set_ne startSlot.isLt slot0.isLt hNeVal, hLmSkills, refSkill0]
+          have hP2 : phase2SkillFlags (postDeferredControl .learnThenAct agent percept) features
+              percept.frame.declared slot0 = (true, true) := by
+            rw [hMidEq]
+            unfold phase2SkillFlags
+            have hNe : ((agent.choose .learnThenAct percept).control.activeSlot != some slot0) =
+                true := by
+              rw [hChActive]
+              simp [hSameSlot]
+            have hC :
+                (resumableProfile.usesHierarchy && resumableProfile.mode != .frozen &&
+                  ((agent.choose .learnThenAct percept).control.activeSlot != some slot0)) =
+                  true := by
+              rw [hNe]; rfl
+            simp only [hC, ↓reduceIte]
+            rw [hChSkill0, hPotRef, hRefFol']
+          simp [hSp1Fst, hSp1Snd, hP2]
+  have hCounts : ∀ step,
+      directCountInStep (executedStepEvents .learnThenAct agent percept) step
+          (.skillPolicy slot0) step = 2 ∧
+        directCountInStep (executedStepEvents .learnThenAct agent percept) step
+          (.skillModel slot0) step = 2 := by
+    intro step
+    rw [directCountInStep_skillPolicy_eq .learnThenAct agent percept (by decide) rfl slot0 step,
+      directCountInStep_skillModel_eq .learnThenAct agent percept (by decide) rfl slot0 step]
+    exact hSum
+  refine ⟨fun hOnce => ?_, hCounts⟩
+  have hLe := onceOnly_directCountInStep_le_one hOnce 0 (.skillPolicy slot0) 0
+  have hEq := (hCounts 0).1
+  omega
+
+theorem checkpoint_admitted_violates_onceOnly_for (cfg : Features.Config) (dim : Dimension) :
+    let c : AgentConstruction :=
+      ⟨resumableProfile, .discounted, .none, .learnThenAct, cfg, dim⟩
+    let agent := checkpointCorruptedAgentFor cfg dim
+    let bytes := Checkpoint.encode (Checkpoint.imagePayload c ⟨agent.image⟩)
+    Checkpoint.loadCandidate c bytes = .ok ⟨agent.image⟩ ∧
+      c.Reached agent ∧
+      ¬ ExecutingUnlinked agent.control ∧
+      (∀ (percept : Percept Grid.interface), percept.frame.achieved = true →
+        let slot0 : Fin Acorn.FeatureConstants.skillCount := ⟨0, by decide⟩
+        let events := executedStepEvents .learnThenAct agent percept
+        ¬ OnceOnlyNoReplay events ∧
+          ∀ step,
+            directCountInStep events step (.skillPolicy slot0) step = 2 ∧
+            directCountInStep events step (.skillModel slot0) step = 2) ∧
+      (∀ (percepts : Nat → Percept Grid.interface), (percepts 0).frame.achieved = true →
+        let slot0 : Fin Acorn.FeatureConstants.skillCount := ⟨0, by decide⟩
+        let trace := fun step => executedStepEvents .learnThenAct
+          (actOrderedTrajectory .learnThenAct agent percepts step) (percepts step)
+        directCountUpTo trace 1 (.skillPolicy slot0) 0 = 2 ∧
+          directCountUpTo trace 1 (.skillModel slot0) 0 = 2) := by
+  intro c agent bytes
+  have hSupp : c.profile.checkpointSupported = true := rfl
+  obtain ⟨hAgPhase, hAgInt, hAgFol, hAgDemons⟩ := corruptedAgentFor_fields cfg dim
+  have hStep : ∀ (percept : Percept Grid.interface), percept.frame.achieved = true →
+      let slot0 : Fin Acorn.FeatureConstants.skillCount := ⟨0, by decide⟩
+      let events := executedStepEvents .learnThenAct agent percept
+      ¬ OnceOnlyNoReplay events ∧
+        ∀ step,
+          directCountInStep events step (.skillPolicy slot0) step = 2 ∧
+          directCountInStep events step (.skillModel slot0) step = 2 :=
+    fun percept hAchieved =>
+      corrupted_state_violates_onceOnly cfg dim agent hAgPhase hAgInt hAgFol hAgDemons
+        percept hAchieved
+  refine ⟨candidate_roundtrip c ⟨agent.image⟩ hSupp, loader_reaches c agent hSupp, ?_, hStep, ?_⟩
+  · intro unlinked
+    have hAct : agent.control.activeSlot = some ⟨0, by decide⟩ := by
+      unfold TemporalControl.activeSlot
+      rw [hAgPhase]
+      rfl
+    have hSlot := unlinked.1 ⟨0, by decide⟩ hAct
+    rw [hAgFol] at hSlot
+    cases hSlot
+  · intro percepts hAch0
+    have hC0 := (hStep (percepts 0) hAch0).2 0
+    simpa [directCountUpTo, actOrderedTrajectory] using hC0
+
+theorem checkpoint_admitted_violates_onceOnly_counterexample (seed : UInt64) :
+    let c := checkpointCounterexampleConstruction seed
+    let agent := checkpointCorruptedAgent seed
+    let bytes := Checkpoint.encode (Checkpoint.imagePayload c ⟨agent.image⟩)
+    Checkpoint.loadCandidate c bytes = .ok ⟨agent.image⟩ ∧
+      c.Reached agent ∧
+      ¬ ExecutingUnlinked agent.control ∧
+      (∀ (percept : Percept Grid.interface), percept.frame.achieved = true →
+        let slot0 : Fin Acorn.FeatureConstants.skillCount := ⟨0, by decide⟩
+        let events := executedStepEvents .learnThenAct agent percept
+        ¬ OnceOnlyNoReplay events ∧
+          ∀ step,
+            directCountInStep events step (.skillPolicy slot0) step = 2 ∧
+            directCountInStep events step (.skillModel slot0) step = 2) ∧
+      (∀ (percepts : Nat → Percept Grid.interface), (percepts 0).frame.achieved = true →
+        let slot0 : Fin Acorn.FeatureConstants.skillCount := ⟨0, by decide⟩
+        let trace := fun step => executedStepEvents .learnThenAct
+          (actOrderedTrajectory .learnThenAct agent percepts step) (percepts step)
+        directCountUpTo trace 1 (.skillPolicy slot0) 0 = 2 ∧
+          directCountUpTo trace 1 (.skillModel slot0) 0 = 2) :=
+  checkpoint_admitted_violates_onceOnly_for (checkpointCounterexampleConstruction seed).config
+    (checkpointCounterexampleConstruction seed).dimension
+
 def executedConsumingSystem {State : Type} (start : State) (observe : State → Percept interface)
     (reward : State → Rat) (available : State → Kernel.Act interface → Prop)
     (step : State → Kernel.Act interface → State) (order : StepOrder)
@@ -7503,9 +8673,19 @@ theorem executedConsumingSystem_onceOnly {State : Type} (start : State)
     (step : State → Kernel.Act interface → State) (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
     (cost : Agent interface profile config criterion dimension planning →
-      Percept interface × Rat → Nat) :
-    (executedConsumingSystem start observe reward available step order state cost).OnceOnlyOnRuns :=
-  fun _ _ _ m _ => executedStepEvents_onceOnlyNoReplay order m _
+      Percept interface × Rat → Nat)
+    (unlinked : ExecutingUnlinked state.control) :
+    (executedConsumingSystem start observe reward available step order state
+      cost).OnceOnlyOnRuns := by
+  intro ins t s m takes
+  have hUnl : ∀ t s m,
+      (executedConsumingSystem start observe reward available step order state cost).Reaches
+        ins t s m → ExecutingUnlinked m.control := by
+    intro t' s' m' hReach
+    induction hReach with
+    | start => exact unlinked
+    | next _ _ ih => exact executingUnlinked_actOrdered order _ _ ih
+  exact executedStepEvents_onceOnlyNoReplay order m _ (hUnl t s m takes.1)
 
 theorem executedVisitsRung_learnsOnArrival (family : Kernel.WorldClass interface)
     (length horizon lapses : ℕ) (pay : Percept interface → ℚ)
@@ -7518,13 +8698,10 @@ theorem executedVisitsRung_learnsOnArrival (family : Kernel.WorldClass interface
       Agent interface profile config criterion dimension planning) :
     MissionTheorem.LearnsOnArrival
       (MissionVisits.visitsRung family length horizon lapses pay met counted
-        (orderedAgent order state) (executedUpdates order) work resume) :=
-  rung_learnsOnArrival_of_onceOnly
-    (MissionVisits.visitsRung family length horizon lapses pay met counted
-      (orderedAgent order state) (executedUpdates order) work resume)
-    (fun m o => executedStepEvents order m o.1)
-    (fun _ _ => rfl)
-    (fun _ _ _ _ m _ => executedStepEvents_onceOnlyNoReplay order m _)
+        (orderedAgent order state) (executedUpdates order) work resume) := by
+  intro i ins t s m _ datum listed
+  exact (onArrival_iff_toUpdate (executedStepEvents order m _)).mp
+    (executedStepEvents_onArrival order m _) datum listed
 
 theorem executedVisitsRung_neverResets (family : Kernel.WorldClass interface)
     (length horizon lapses : ℕ) (pay : Percept interface → ℚ)
@@ -7812,7 +8989,8 @@ theorem campaignStep_consumption (construction : AgentConstruction) {wConfig : H
       hEndUnl).2.1
   exact ⟨hNextUnl, cursor, bound, passes, reached, run, hSteps, fun site experience =>
     onceOnly_global_le_one _
-      (fun step => executedStepEvents_onceOnlyNoReplay construction.order _ _)
+      (fun step => executedStepEvents_onceOnlyNoReplay construction.order _ _
+        (executingUnlinked_kernelMemoryAt _ construction.order _ _ hStartUnlinked step))
       passes site experience⟩
 
 inductive ColdReachedConsumption (construction : AgentConstruction) :
@@ -7878,17 +9056,21 @@ structure ExecutedOnceOnlyContract (construction : AgentConstruction) : Prop whe
     ∀ (agent : Agent Grid.interface construction.profile construction.config
         construction.criterion construction.dimension construction.planning)
       (percept : Percept Grid.interface),
+      ExecutingUnlinked agent.control →
       OnceOnlyNoReplay (executedStepEvents construction.order agent percept) ∧
         ConsumptionEvent.reset ∉ executedStepEvents construction.order agent percept ∧
         (executedStepEvents construction.order agent percept).length ≤
           executedEventBound Grid.interface.layout.length
   globalStream :
-    ∀ (run : Nat → Agent Grid.interface construction.profile construction.config
-        construction.criterion construction.dimension construction.planning ×
-        Percept Grid.interface)
-      (horizon : Nat) (site : ExecutedSite Grid.interface.layout.length) (experience : Nat),
-      directCountUpTo (fun step => executedStepEvents construction.order (run step).1 (run step).2)
-        horizon site experience ≤ 1
+    ∀ (start : Agent Grid.interface construction.profile construction.config
+        construction.criterion construction.dimension construction.planning)
+      (percepts : Nat → Percept Grid.interface),
+      ExecutingUnlinked start.control →
+      ∀ (horizon : Nat) (site : ExecutedSite Grid.interface.layout.length) (experience : Nat),
+        directCountUpTo
+          (fun step => executedStepEvents construction.order
+            (actOrderedTrajectory construction.order start percepts step) (percepts step))
+          horizon site experience ≤ 1
   unifiedOneStream :
     ∀ (agent : Agent Grid.interface construction.profile construction.config
         construction.criterion construction.dimension construction.planning)
@@ -7979,14 +9161,17 @@ theorem executed_onceOnly_contract (construction : AgentConstruction) :
     actOrdered_step_coupled construction.order agent percept unlinked
   coldReachedUnlinked := fun _ reached =>
     coldReached_executingUnlinked construction reached
-  perStep := fun agent percept =>
-    ⟨executedStepEvents_onceOnlyNoReplay construction.order agent percept,
+  perStep := fun agent percept unlinked =>
+    ⟨executedStepEvents_onceOnlyNoReplay construction.order agent percept unlinked,
      executedStepEvents_no_reset construction.order agent percept,
-     executedStepEvents_length_le construction.order agent percept⟩
-  globalStream := fun run horizon site experience =>
+     executedStepEvents_length_le construction.order agent percept unlinked⟩
+  globalStream := fun start percepts unlinked horizon site experience =>
     onceOnly_global_le_one
-      (fun step => executedStepEvents construction.order (run step).1 (run step).2)
-      (fun step => executedStepEvents_onceOnlyNoReplay construction.order (run step).1 (run step).2)
+      (fun step => executedStepEvents construction.order
+        (actOrderedTrajectory construction.order start percepts step) (percepts step))
+      (fun step => executedStepEvents_onceOnlyNoReplay construction.order
+        (actOrderedTrajectory construction.order start percepts step) (percepts step)
+        (executingUnlinked_actOrderedTrajectory construction.order start percepts unlinked step))
       horizon site experience
   unifiedOneStream := fun agent percept _ datum listed =>
     (onArrival_iff_toUpdate (executedStepEvents construction.order agent percept)).mp
@@ -8021,6 +9206,12 @@ structure Obligation7Target (construction : AgentConstruction)
       construction.criterion construction.dimension construction.planning → Prop) : Prop where
   admittedUnlinked :
     ∀ agent, Admitted agent → ExecutingUnlinked agent.control
+  stepPreservesAdmitted :
+    ∀ agent (observation : Host.Observation) (result : Host.RawStepResult),
+      Admitted agent →
+      Admitted (agent.actOrdered construction.order
+        (Grid.percept construction.profile.taskMode observation result.reward
+          result.events.done)).1
   stepPreservesUnlinked :
     ∀ agent percept, Admitted agent →
       ExecutingUnlinked (agent.actOrdered construction.order percept).1.control
@@ -8028,12 +9219,15 @@ structure Obligation7Target (construction : AgentConstruction)
     ∀ agent percept, Admitted agent →
       StepCoupled construction.order agent percept
   globalOnceOnly :
-    ∀ (run : Nat → Agent Grid.interface construction.profile construction.config
-        construction.criterion construction.dimension construction.planning ×
-        Percept Grid.interface)
-      (horizon : Nat) (site : ExecutedSite Grid.interface.layout.length) (experience : Nat),
-      directCountUpTo (fun step => executedStepEvents construction.order (run step).1 (run step).2)
-        horizon site experience ≤ 1
+    ∀ (start : Agent Grid.interface construction.profile construction.config
+        construction.criterion construction.dimension construction.planning)
+      (percepts : Nat → Percept Grid.interface),
+      Admitted start →
+      ∀ (horizon : Nat) (site : ExecutedSite Grid.interface.layout.length) (experience : Nat),
+        directCountUpTo
+          (fun step => executedStepEvents construction.order
+            (actOrderedTrajectory construction.order start percepts step) (percepts step))
+          horizon site experience ≤ 1
   learnsOnArrival :
     ∀ (agent : Agent Grid.interface construction.profile construction.config
         construction.criterion construction.dimension construction.planning)
@@ -8049,27 +9243,75 @@ structure Obligation7Target (construction : AgentConstruction)
     ∀ (agent : Agent Grid.interface construction.profile construction.config
         construction.criterion construction.dimension construction.planning)
       (percept : Percept Grid.interface) (pay : Rat),
+      Admitted agent →
       (executedUpdates construction.order agent (percept, pay)).length ≤
         executedEventBound Grid.interface.layout.length
 
 theorem obligation7_coldReached (construction : AgentConstruction) :
     Obligation7Target construction (ColdReached construction) where
   admittedUnlinked := fun _ reached => coldReached_executingUnlinked construction reached
+  stepPreservesAdmitted := fun _ observation result reached =>
+    ColdReached.step reached observation result
   stepPreservesUnlinked := fun agent percept reached =>
     executingUnlinked_actOrdered construction.order agent percept
       (coldReached_executingUnlinked construction reached)
   stepCoupled := fun agent percept reached =>
     actOrdered_step_coupled construction.order agent percept
       (coldReached_executingUnlinked construction reached)
-  globalOnceOnly := (executed_onceOnly_contract construction).globalStream
+  globalOnceOnly := fun start percepts hStart horizon site experience =>
+    (executed_onceOnly_contract construction).globalStream start percepts
+      (coldReached_executingUnlinked construction hStart) horizon site experience
   learnsOnArrival := (executed_onceOnly_contract construction).unifiedOneStream
   neverResets := fun agent percept _ =>
     (reset_not_mem_toUpdate_iff _).mpr
       (executedStepEvents_no_reset construction.order agent percept)
-  workBounded := fun agent percept _ => by
+  workBounded := fun agent percept _ hAdmitted => by
     unfold executedUpdates
     rw [List.length_map]
     exact executedStepEvents_length_le construction.order agent percept
+      (coldReached_executingUnlinked construction hAdmitted)
+
+theorem obligation7_host_trajectory (construction : AgentConstruction)
+    {Admitted : Agent Grid.interface construction.profile construction.config
+      construction.criterion construction.dimension construction.planning → Prop}
+    (target : Obligation7Target construction Admitted)
+    (start : Agent Grid.interface construction.profile construction.config
+      construction.criterion construction.dimension construction.planning)
+    (hStart : Admitted start) (inputs : Nat → Host.Observation × Host.RawStepResult) :
+    let percepts := fun step => Grid.percept construction.profile.taskMode (inputs step).1
+      (inputs step).2.reward (inputs step).2.events.done
+    let traj := actOrderedTrajectory construction.order start percepts
+    (∀ step, Admitted (traj step)) ∧
+      (∀ step, ExecutingUnlinked (traj step).control) ∧
+      (∀ step, StepCoupled construction.order (traj step) (percepts step)) ∧
+      (∀ horizon site experience,
+        directCountUpTo
+          (fun step => executedStepEvents construction.order (traj step) (percepts step))
+          horizon site experience ≤ 1) := by
+  intro percepts traj
+  have hAdm : ∀ step, Admitted (traj step) := by
+    intro step
+    induction step with
+    | zero => exact hStart
+    | succ k ih => exact target.stepPreservesAdmitted _ (inputs k).1 (inputs k).2 ih
+  exact ⟨hAdm, fun step => target.admittedUnlinked _ (hAdm step),
+    fun step => target.stepCoupled _ (percepts step) (hAdm step),
+    fun horizon site experience => target.globalOnceOnly start percepts hStart horizon site
+      experience⟩
+
+theorem obligation7_not_reached_before_446_for (cfg : Features.Config) (dim : Dimension) :
+    let c : AgentConstruction :=
+      ⟨resumableProfile, .discounted, .none, .learnThenAct, cfg, dim⟩
+    ¬ Obligation7Target c c.Reached := by
+  intro c hTarget
+  have hCx := checkpoint_admitted_violates_onceOnly_for cfg dim
+  exact hCx.2.2.1 (hTarget.admittedUnlinked _ hCx.2.1)
+
+theorem obligation7_not_reached_before_446 (seed : UInt64) :
+    ¬ Obligation7Target (checkpointCounterexampleConstruction seed)
+      (checkpointCounterexampleConstruction seed).Reached :=
+  obligation7_not_reached_before_446_for (checkpointCounterexampleConstruction seed).config
+    (checkpointCounterexampleConstruction seed).dimension
 
 end ExecutedContract
 
