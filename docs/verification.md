@@ -7,7 +7,7 @@ states the property and assumptions it checks. For installation and a first run,
 start with the [README](../README.md#start-with-the-live-viewer).
 
 Run `./scripts/verify.sh` in the actual Git checkout after provisioning the pinned
-Lean, Mathlib, FloatLib, lean-intent and Verso dependencies, ShellCheck `0.11.0`,
+Lean, Mathlib, Regula, lean-intent and Verso dependencies, ShellCheck `0.11.0`,
 a C compiler, OpenSSL 3 and GNU coreutils. On supported merge-gate platforms
 (`Darwin-arm64` Apple silicon macOS and `Linux-x86_64` Ubuntu/Debian Linux),
 `./scripts/gate.sh provision` provisions every pinned dependency together before
@@ -34,7 +34,7 @@ Use `./scripts/start.sh` for automatic setup and launch, or
 It uses Homebrew on macOS and apt-get on Ubuntu/Debian. It installs missing
 prerequisites, which changes the machine's package manager state, so an agent
 runs it only where the person it works for has agreed to that, and it
-provisions the pinned Lean, Mathlib, FloatLib and lean-intent dependencies;
+provisions the pinned Lean, Mathlib, Regula and lean-intent dependencies;
 repeat launches use the offline bootstrap when those dependencies are already
 available. The bootstrap status that decides this admits the Lean package's
 configuration, tracked sources and `.lake` containment (including
@@ -43,8 +43,7 @@ and files), writes only the launcher's own
 override file and tracked-module stamp atomically through exclusive temporary
 files (clearing only Acorn's confirmed cached configuration traces when tracked
 Lean modules change) without building any Lean or C target, and asks Lake
-whether the FloatLib modules the proof
-bridge imports, the lean-intent modules that the intent bridge and the gate's
+whether the lean-intent modules that the intent bridge and the gate's
 lean-intent checker `lean/AcornTools/Intent.lean` import, the native objects of the
 lean-intent modules that checker links, and the Regula modules the decision
 registries and the theorem inventory `lean/AcornTools/Theorems.lean` import with
@@ -83,7 +82,7 @@ sudo apt-get install -y build-essential curl git libgmp-dev openssl coreutils el
 
 Then, on supported merge-gate platforms (`Darwin-arm64` Apple silicon macOS and
 `Linux-x86_64` Ubuntu/Debian Linux, matching `lean/no-comments.pin`), run one
-command from the repository root to provision all pinned Lean, Mathlib, FloatLib,
+command from the repository root to provision all pinned Lean, Mathlib,
 lean-intent, Regula, Verso, `no-comments` and ShellCheck `0.11.0` dependencies
 together, then run the full merge gate (`./scripts/gate.sh`) or ordinary
 verification (`./scripts/verify.sh`):
@@ -107,11 +106,11 @@ For manual provisioning (or on Intel macOS and arm64 Linux), first provision pin
 ```
 
 Ensure Lean and Lake are available in your shell, then run
-`(cd lean && lake exe cache get && lake build Mathlib regula/lint floatlibBridge regulaInterface leanIntentBridge leanIntentNative)` from the
+`(cd lean && lake exe cache get && lake build Mathlib regula/lint regulaInterface leanIntentBridge leanIntentNative)` from the
 repository root to provision the pinned toolchain/dependencies; the build compiles
 only Mathlib modules absent from the upstream cache, plus Regula's lint driver.
-FloatLib, lean-intent and Regula publish no cache, so the same command
-compiles the FloatLib modules that the proof bridge imports, the lean-intent modules
+lean-intent and Regula publish no cache, so the same command
+compiles the lean-intent modules
 that the intent bridge and the lean-intent checker import with the native objects
 the checker links, and the Regula modules that the decision registries and the
 theorem inventory import with the native objects the theorem inventory links.
@@ -547,7 +546,7 @@ and Binary64 proofs concern admitted finite words or explicitly stated conversio
 semantics; real/rational identities do not automatically establish machine
 rounding equivalence. Across the executing floating-point proof modules,
 `AcornVerif.CurrentArithmetic`, `AcornVerif.CurrentOrder`, `AcornVerif.CurrentFloat`,
-`AcornVerif.CurrentOperations`, `AcornVerif.CurrentDivision`, `AcornVerif.CurrentPower`,
+`AcornVerif.CurrentOperations`, `AcornVerif.CurrentDivision`, `AcornVerif.CurrentRounding`, `AcornVerif.CurrentPower`,
 `AcornVerif.CurrentBackupBounds`, `AcornVerif.CurrentModelArithmetic`,
 `AcornVerif.CurrentRetirementRounding`, and `AcornVerif.CurrentLifetimeArithmetic`
 unfold Lean v4.36.0's logical floating-point model
@@ -563,7 +562,7 @@ preserving negative normal representable upper bounds even across packing expone
 and conservative `2^-35` enclosing-quotient error bound for binary64 division on finite operands
 with a nonzero divisor and exact quotient magnitude `|left / right| ≤ 2^16` in
 `AcornVerif.CurrentDivision.binary64_div_finite_error` (without claiming the tight half-unit
-bound proved separately via FloatLib in `AcornVerif.FloatLibBridge.binary64_div_half_unit_error`),
+bound proved separately in `AcornVerif.CurrentRounding.binary64_div_half_unit_error`),
 establishing a finite result and subtraction error `≤ 2^-37` on finite operands with
 `|diff| ≤ 2^16`, truncation toward zero on finite inputs, and inactive 32-bit clamping for finite
 `|x| ≤ 2^16` in `AcornVerif.CurrentOperations`
@@ -1459,7 +1458,7 @@ anything is compiled it refuses each construct outside a closed set, so that,
 under five hypotheses that Regula states about Lean, Lake and the operating
 system, no code of the project runs while it builds. Acorn cannot get it: only a
 project with no dependency in its Lake configuration and no Mathlib in its
-imports can, and Acorn requires Mathlib, Regula, FloatLib and lean-intent.
+imports can, and Acorn requires Mathlib, Regula and lean-intent.
 Regula's
 [README](https://github.com/rbeauchamp/regula/tree/v0.16.1#what-a-pass-means)
 and
@@ -1495,13 +1494,10 @@ The profile is standard-logical: propext, Quot.sound and Classical.choice, and n
 other axiom, for the whole claim. No stricter profile is attainable, because
 Lean's core definitions of binary32 and binary64 arithmetic depend on
 Classical.choice, as does the Mathlib analysis in AcornVerif. One bridge module in
-AcornVerif is the only importer of FloatLib, a proof dependency whose theorems
-use the same three axioms; the boundary audit refuses a FloatLib import by any
-executing module. A second bridge module in AcornVerif is the only module the
-boundary audit admits that imports lean-intent, the proof dependency in which the
-intent records under `AcornVerif.Intent` are stated; it depends on nothing beyond
-Lean's own libraries, and the audit refuses a lean-intent import by any other
-module it admits. Of the tool modules, which it does not admit, only the merge
+AcornVerif is the only module the boundary audit admits that imports lean-intent,
+the proof dependency in which the intent records under `AcornVerif.Intent` are
+stated; it depends on nothing beyond Lean's own libraries, and the audit refuses
+a lean-intent import by any other module it admits. Of the tool modules, which it does not admit, only the merge
 gate's lean-intent checker, `lean/AcornTools/Intent.lean`, imports lean-intent, for
 the four readers it runs. The compiler, native runtime, operating system and spawned
 processes stay trusted.
@@ -1628,7 +1624,7 @@ restricts attributes to bare `AcornBoundaryAudit.allowedAttributes` plus
 `@[specialize <ident>...]` (refusing numeric literals, qualified names,
 local or scoped modifiers, and unreviewed attributes), enforces multi-package
 proof/tooling isolation in compiled executing closures
-(`AcornArtifacts.execPackageImportAllowed`, blocking all twelve locked
+(`AcornArtifacts.execPackageImportAllowed`, blocking all eleven locked
 proof/tooling packages, `-verif`, \_verif, and Verif suffixes, and proof-only module
 prefixes), and refuses a proof hole through the build, where a warning is an
 error.

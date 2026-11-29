@@ -2,7 +2,7 @@ module
 
 public import AcornVerif.CurrentBackupBounds
 public import AcornVerif.CurrentIntervals
-public import AcornVerif.FloatLibBridge
+public import AcornVerif.CurrentRounding
 
 @[expose] public section
 
@@ -11,7 +11,7 @@ open Float.Model (Format UnpackedFloat)
 open Float.Model.UnpackedFloat
 open AcornVerif.CurrentFloat AcornVerif.CurrentArithmetic AcornVerif.CurrentOrder
 open AcornVerif.CurrentOperations AcornVerif.CurrentDivision AcornVerif.CurrentIntervals
-open AcornVerif.CurrentBackupBounds AcornVerif.CurrentModelArithmetic AcornVerif.FloatLibBridge
+open AcornVerif.CurrentBackupBounds AcornVerif.CurrentModelArithmetic AcornVerif.CurrentRounding
 open AcornVerif.CurrentLearner
 
 namespace AcornVerif.CurrentPolicyMean
@@ -54,17 +54,6 @@ theorem binary32_rounded_sub_wide (left right : Binary32) (hl : left.Finite) (hr
   · simpa only [numerical32, decoded, model_sub_add_neg, model_neg_value, ← sub_eq_add_neg] using
       rounded_add (decoded32 left) (UnpackedFloat.neg (decoded32 right)) ln
         (model_neg_normalized _ _ rn)
-
-theorem binary32_sub_unit_error (left right : Binary32) (leftFinite : left.Finite)
-    (rightFinite : right.Finite) (finite : (left.sub right).Finite)
-    (bound : |numerical32 left - numerical32 right| ≤ 128) :
-    |numerical32 (left.sub right) - (numerical32 left - numerical32 right)| ≤ 1 / 131072 := by
-  have rounded := binary32_sub_roundAt left right leftFinite rightFinite finite
-  have realBound : |(numerical32 left : ℝ) - (numerical32 right : ℝ)| ≤ 128 := by
-    exact_mod_cast bound
-  have error := roundAt32_error_unit _ realBound
-  rw [← rounded] at error
-  exact (Rat.cast_le (K := ℝ)).mp (by push_cast; exact error)
 
 theorem wide_limit (k : Nat) : (2 : ℚ) ^ ((16 : Int) + (k : Int)) = 65536 * (2 : ℚ) ^ k := by
   rw [zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0), zpow_natCast]

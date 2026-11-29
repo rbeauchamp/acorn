@@ -3,6 +3,7 @@ module
 public import AcornVerif.CurrentPolicyMean
 public import AcornVerif.CurrentRetirement
 public import Mathlib.Algebra.BigOperators.Field
+public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Algebra.BigOperators.Ring.Finset
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Algebra.Order.Group.MinMax
@@ -13,7 +14,7 @@ public import Mathlib.Data.Finset.Lattice.Fold
 open Acorn Acorn.Features
 open AcornVerif.CurrentArithmetic AcornVerif.CurrentOrder AcornVerif.CurrentPrediction
 open AcornVerif.CurrentLearner AcornVerif.CurrentFeatureConsumers
-open AcornVerif.CurrentBackupBounds AcornVerif.CurrentModelArithmetic AcornVerif.FloatLibBridge
+open AcornVerif.CurrentBackupBounds AcornVerif.CurrentModelArithmetic AcornVerif.CurrentRounding
 open AcornVerif.CurrentPolicyMean
 
 namespace AcornVerif.CurrentPlanning

@@ -373,9 +373,6 @@ require mathlib from git
 require regula from git
   "https://github.com/rbeauchamp/regula" @ "v0.16.1"
 
-require floatlib from git
-  "https://github.com/lean-dojo/FloatLib" @ "d24844f039320a024c7548f992920562d9a71a60"
-
 require "lean-intent" from git
   "https://github.com/rbeauchamp/lean-intent" @ "v0.3.0"
 
@@ -420,9 +417,6 @@ def trackedSourceFiles (pkg : Package) (rels : Array String) : IO (Array System.
   for rel in rels do
     ensureTrackedRegularIn pkg.dir "lean/" rel
   return rels.map (fun rel => pkg.dir / System.FilePath.mk rel)
-
-target floatlibBridge pkg : Unit := do
-  importedArtifacts (← trackedSourceFiles pkg #["AcornVerif/FloatLibBridge.lean"]) "FloatLib"
 
 target regulaInterface pkg : Unit := do
   let registries ← trackedSourceFiles pkg #["Acorn/Decisions.lean", "AcornVerif/Decisions.lean"]

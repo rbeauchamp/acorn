@@ -315,11 +315,10 @@ private theorem selfCheck_isOwnedPackage :
     isOwnedPackage (some `«acorn-contracts») none = true ∧
     isOwnedPackage (some `«acorn-primitives») none = true ∧
     isOwnedPackage (some `mathlib) none = false ∧
-    isOwnedPackage (some `floatlib) none = false ∧
     isOwnedPackage (some `«lean-intent») none = false ∧
     isOwnedPackage (some `regula) none = false ∧
     isOwnedPackage (some `mathlib) (some `mathlib) = true :=
-  ⟨rfl, by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
+  ⟨rfl, by decide, by decide, by decide, by decide, by decide, by decide⟩
 
 end AcornFrameCheck
 
