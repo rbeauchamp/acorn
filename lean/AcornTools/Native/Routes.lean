@@ -207,11 +207,11 @@ def routes : Array (String × String × Array String) := #[
   ("Handcrafted/StepParts", "lp_acorn_Acorn_Handcrafted_Chosen_learn", #["lp_acorn_Acorn_Handcrafted_Chosen_learned", "lp_acorn_Acorn_Handcrafted_Agent_retire___redArg"]),
   ("Handcrafted/StepParts", "lp_acorn_Acorn_Handcrafted_Chosen_learned", #["lp_acorn_Acorn_Handcrafted_TemporalControl_deferred", "lp_acorn_Acorn_Handcrafted_TemporalControl_learn"]),
   ("Handcrafted/StepParts", "lp_acorn_Acorn_Handcrafted_TemporalControl_deferred", #["lp_acorn_Acorn_Handcrafted_TemporalControl_planAfter", "lp_acorn_Acorn_Features_modelOperations", "lp_acorn_Acorn_Handcrafted_TemporalControl_settle___redArg", "lp_acorn_Acorn_Handcrafted_TemporalControl_planAfter"]),
-  ("Handcrafted/DrawFirst", "lp_acorn_Acorn_Handcrafted_TemporalControl_drawFirst", #["lp_acorn_Acorn_Handcrafted_TemporalControl_prepareDraw___redArg", "lp_acorn_Acorn_Handcrafted_TemporalControl_serveDraw___redArg", "lp_acorn_Acorn_Handcrafted_TemporalControl_choosePrimitive___redArg", "lp_acorn_Acorn_Features_Interest_potentialCosted", "lp_acorn_Acorn_Features_Skill_decideOptionCosted___redArg", "lp_acorn_Acorn_Features_PolicySnapshot_drawPersistentCosted", "lp_acorn_Acorn_Features_OptionActivation_advance___redArg", "lp_acorn_Acorn_Features_Occupancy_afterOption___redArg", "lp_acorn_Acorn_Handcrafted_TemporalControl_drawBoundary", "lp_acorn_Acorn_Handcrafted_TemporalControl_drawBoundary"]),
+  ("Handcrafted/DrawFirst", "lp_acorn_Acorn_Handcrafted_TemporalControl_drawFirst", #["lp_acorn_Acorn_Handcrafted_TemporalControl_prepareDraw", "lp_acorn_Acorn_Handcrafted_TemporalControl_serveDraw___redArg", "lp_acorn_Acorn_Handcrafted_TemporalControl_choosePrimitive___redArg", "lp_acorn_Acorn_Features_Interest_potentialCosted", "lp_acorn_Acorn_Features_Skill_decideOptionCosted___redArg", "lp_acorn_Acorn_Features_PolicySnapshot_drawPersistentCosted", "lp_acorn_Acorn_Features_OptionActivation_advance___redArg", "lp_acorn_Acorn_Features_Occupancy_afterOption___redArg", "lp_acorn_Acorn_Handcrafted_TemporalControl_drawBoundary", "lp_acorn_Acorn_Handcrafted_TemporalControl_drawBoundary"]),
   ("Handcrafted/DrawFirst", "lp_acorn_Acorn_Handcrafted_TemporalControl_drawBoundary", #["lp_acorn_Acorn_Handcrafted_TemporalControl_refreshFree", "lp_acorn_Acorn_Handcrafted_TemporalControl_planFree___redArg", "lp_acorn_Acorn_Handcrafted_TemporalControl_drawMeta___redArg", "lp_acorn_Acorn_Handcrafted_terminalValue", "lp_acorn_Acorn_Handcrafted_skillOfMeta", "lp_acorn_Acorn_Handcrafted_TemporalControl_choosePrimitive___redArg", "lp_acorn_Acorn_Features_Interest_potentialCosted", "lp_acorn_Acorn_Features_Skill_frozenPolicyCosted___redArg", "lp_acorn_Acorn_Features_PolicySnapshot_drawPersistentCosted", "lp_acorn_Acorn_Features_OptionActivation_first___redArg", "lp_acorn_Acorn_Features_Occupancy_afterOption___redArg"]),
   ("Handcrafted/DrawFirst", "lp_acorn_Acorn_Handcrafted_terminalValue", #["lp_acorn_Acorn_Features_PolicyDecision_continuation___redArg"]),
   ("Handcrafted/DrawFirst", "lp_acorn_Acorn_Handcrafted_TemporalControl_serveDraw___redArg", #["lp_acorn_Acorn_Features_ExploratoryRun_serve___redArg", "lp_acorn_Acorn_Handcrafted_TemporalControl_interrupt___redArg"]),
-  ("Handcrafted/DrawFirst", "lp_acorn_Acorn_Handcrafted_TemporalControl_prepareDraw___redArg", #["lp_acorn_Acorn_Handcrafted_RateState_advance___redArg"]),
+  ("Handcrafted/DrawFirst", "lp_acorn_Acorn_Handcrafted_TemporalControl_prepareDraw", #["lp_acorn_Acorn_Handcrafted_RateState_advance___redArg"]),
   ("Handcrafted/DrawFirst", "lp_acorn_Acorn_Handcrafted_TemporalControl_oweReward___redArg", #["lp_acorn_Acorn_Features_CreditGap_accumulate", "lp_acorn_Acorn_Handcrafted_TemporalControl_withGap___redArg"]),
   ("Handcrafted/DrawFirst", "lp_acorn_Acorn_Handcrafted_TemporalControl_settle___redArg", #["lp_acorn_Acorn_Handcrafted_TemporalControl_oweReward___redArg", "lp_acorn_Acorn_Handcrafted_TemporalControl_skipMeta___redArg", "lp_acorn_Acorn_Handcrafted_TemporalControl_oweReward___redArg", "lp_acorn_Acorn_Handcrafted_TemporalControl_creditOption___redArg", "lp_acorn_Acorn_Handcrafted_TemporalControl_skipMeta___redArg", "lp_acorn_Acorn_Handcrafted_TemporalControl_oweReward___redArg", "lp_acorn_Acorn_Handcrafted_TemporalControl_closeOption___redArg", "lp_acorn_Acorn_Handcrafted_TemporalControl_learnMeta___redArg", "lp_acorn_Acorn_Features_comparisonValueCosted", "lp_acorn_Acorn_Handcrafted_TemporalControl_startOption___redArg"]),
   ("Handcrafted/DrawFirst", "lp_acorn_Acorn_Handcrafted_TemporalControl_creditOption___redArg", #["lp_acorn_Acorn_Features_detachedUpdate___redArg"]),
@@ -313,7 +313,9 @@ def routes : Array (String × String × Array String) := #[
   ("Host/Runner", "lp_acorn_Acorn_Host_runCampaign___redArg", #["lp_acorn_Acorn_Host_ResearchProfile_resumable", "lp_acorn_Acorn_Host_standardCurriculum", "lp_acorn_Acorn_Host_CampaignPlan_admit", "lp_acorn_Acorn_Host_World_initial"]),
   ("Host/Runner", "lp_acorn_Acorn_Host_runCampaign___redArg___lam__1", #["lp_acorn_Acorn_Host_WritableCheckpoint_admit"]),
   ("Host/Runner", "lp_acorn_Acorn_Host_runCampaign___redArg___lam__0", #["lp_acorn_Acorn_Host_runAdmittedCampaign___redArg"]),
-  ("Host/Runner", "lp_acorn_Acorn_Host_runAdmittedCampaign___redArg", #["lp_acorn_Acorn_Host_Forever_loopIO___redArg"]),
+  ("Host/Runner", "lp_acorn_Acorn_Host_runAdmittedCampaign___redArg", #["lean_apply_4"]),
+  ("Entry/Forever", "lp_acorn_Entry_Forever_loopIO___redArg", #["lean_apply_3"]),
+  ("Entry/Forever", "lp_acorn_Entry_Forever_loopIO", #["lp_acorn_Entry_Forever_loopIO___redArg"]),
   ("Host/Runner", "lp_acorn_Acorn_Host_runAdmittedCampaign___redArg___lam__0", #["lp_acorn_Acorn_Host_campaignStep___redArg"]),
   ("Host/Runner", "lp_acorn_Acorn_Host_campaignStep___redArg", #["lp_acorn_Acorn_Host_Attempt_start___redArg", "lp_acorn_Acorn_Host_runAttempt___redArg"]),
   ("Host/Attempt", "lp_acorn_Acorn_Host_AgentCallbacks_act___redArg", #["lean_apply_3", "lean_apply_1"]),
@@ -380,6 +382,10 @@ def closures : Array (String × String × Array String) := #[
     "lp_acorn_Acorn_Handcrafted_TemporalControl_closeOption___redArg___lam__0___boxed"]),
   ("Handcrafted/TemporalControl", "lp_acorn_Acorn_Handcrafted_TemporalControl_dispatchMeta", #[
     "lp_acorn_Acorn_Handcrafted_TemporalControl_dispatchMeta___lam__0___boxed"])
+]
+
+def selfTailJumps : Array (String × String) := #[
+  ("Entry/Forever", "lp_acorn_Entry_Forever_loopIO___redArg")
 ]
 
 end AcornNativeRoutes

@@ -1,6 +1,10 @@
-import AcornVerif.CurrentArithmetic
-import AcornVerif.CurrentConcealedTarget
-import AcornVerif.MissionVisits
+module
+
+public import AcornVerif.CurrentArithmetic
+public import AcornVerif.CurrentConcealedTarget
+public import AcornVerif.MissionVisits
+
+@[expose] public section
 
 namespace AcornVerif.CurrentConcealedTargetMission
 open Acorn Acorn.Features Acorn.Handcrafted

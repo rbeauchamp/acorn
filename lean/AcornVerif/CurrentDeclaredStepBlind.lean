@@ -1,4 +1,8 @@
-import AcornVerif.CurrentDeclaredStep
+module
+
+public import AcornVerif.CurrentDeclaredStep
+
+@[expose] public section
 
 namespace AcornVerif.CurrentDeclaredStep
 open Acorn Acorn.Features Acorn.Handcrafted

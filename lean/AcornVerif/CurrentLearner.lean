@@ -1,8 +1,12 @@
-import Acorn.SwiftTd
-import AcornVerif.CurrentPrediction
-import AcornVerif.CurrentState
-import AcornVerif.CurrentLearnerArithmetic
-import Mathlib.Data.Fintype.Card
+module
+
+public import Acorn.SwiftTd
+public import AcornVerif.CurrentPrediction
+public import AcornVerif.CurrentState
+public import AcornVerif.CurrentLearnerArithmetic
+public import Mathlib.Data.Fintype.Card
+
+@[expose] public section
 
 open Acorn Acorn.SwiftTd
 open AcornVerif.CurrentArithmetic AcornVerif.CurrentOrder
@@ -69,12 +73,15 @@ theorem prediction_bound (state : NumericState config dimension) (features : Act
     List.map_map, Function.comp_def] using bound
 
 theorem clear_transient (state : NumericState config dimension) :
-    state.clearTransient.transient = TransientState.zero dimension := rfl
+    state.clearTransient.transient = TransientState.zero dimension := by
+  rw [NumericState.clearTransient_def]
 
 theorem clear_knowledge (state : NumericState config dimension) :
     state.clearTransient.weights = state.weights ∧
       state.clearTransient.rails = state.rails ∧
-      state.clearTransient.beta = state.beta := ⟨rfl, rfl, rfl⟩
+      HEq state.clearTransient.beta state.beta := by
+  rw [NumericState.clearTransient_def]
+  exact ⟨rfl, rfl, HEq.rfl⟩
 
 theorem initial_transient :
     (NumericState.initial config dimension).transient = TransientState.zero dimension := rfl
@@ -85,10 +92,14 @@ theorem step_observation (state : NumericState config dimension) (features : Act
       ⟨state.predict features,
         (reward.add (config.rule.gamma.mul (state.predict features))).sub
           state.transient.vOld⟩ := by
+  rw [NumericState.step_def]
   rfl
 
 theorem terminal_transient (state : NumericState config dimension) (target : Binary32) :
-    (state.terminalStep config target).1.transient = TransientState.zero dimension := rfl
+    (state.terminalStep config target).1.transient = TransientState.zero dimension := by
+  rw [NumericState.terminalStep_def]
+  dsimp only
+  rw [NumericState.clearTransient_def]
 
 theorem swap_remove_size {α : Type} (items : Array α) (pos : Nat) (valid : pos < items.size) :
     (swapRemove items pos valid).size = items.size - 1 := by
@@ -198,11 +209,15 @@ theorem clear_core (state : NumericState config dimension) : CoreInv state.clear
 theorem clear_ready (state : NumericState config dimension) : Ready state.clearTransient := by
   simp [Ready, NumericState.clearTransient_def, TransientState.zero_def]
 
-theorem initial_core : CoreInv (NumericState.initial config dimension) :=
-  clear_core (NumericState.initial config dimension)
+theorem initial_core : CoreInv (NumericState.initial config dimension) := by
+  have h := clear_core (NumericState.initial config dimension)
+  rw [NumericState.clearTransient_def] at h
+  exact h
 
-theorem initial_ready : Ready (NumericState.initial config dimension) :=
-  clear_ready (NumericState.initial config dimension)
+theorem initial_ready : Ready (NumericState.initial config dimension) := by
+  have h := clear_ready (NumericState.initial config dimension)
+  rw [NumericState.clearTransient_def] at h
+  exact h
 
 theorem clear_feature_self (state : NumericState config dimension) (idx : FeatIdx dimension) :
     registers (state.clearFeatureRegisters idx) idx = Vector.replicate 9 Binary32.zero := by
@@ -432,6 +447,7 @@ theorem first_loop_go_core (state : NumericState config dimension)
 
 theorem first_loop_core (state : NumericState config dimension) (delta vDelta decay : Binary32)
     (core : CoreInv state) : CoreInv (state.learnFirstLoop config delta vDelta decay) := by
+  rw [NumericState.learnFirstLoop_def]
   exact first_loop_go_core _ _ _ _ _ _ core.1 core.2
 
 theorem second_element_reference (state : NumericState config dimension) (idx : FeatIdx dimension)
@@ -828,14 +844,18 @@ theorem plan_transient (state : NumericState config dimension) (features : Activ
 theorem step_core (state : NumericState config dimension) (features : ActiveSet dimension)
     (reward : Binary32) (core : CoreInv state) :
     CoreInv (state.step config features reward).1 := by
+  rw [NumericState.step_def]
   exact second_loop_core _ features .zero (first_loop_core state _ _ _ core)
 
 theorem begin_core (state : NumericState config dimension) (features : ActiveSet dimension) :
     CoreInv (state.beginTrajectory config features) := by
+  rw [NumericState.beginTrajectory_def]
   exact second_loop_core state.clearTransient features .zero (clear_core state)
 
 theorem terminal_core (state : NumericState config dimension) (target : Binary32) :
-    CoreInv (state.terminalStep config target).1 := clear_core _
+    CoreInv (state.terminalStep config target).1 := by
+  rw [NumericState.terminalStep_def]
+  exact clear_core _
 
 theorem clear_feature_supported (state : NumericState config dimension) (idx : FeatIdx dimension)
     (support : Supported state state.transient.eligible) :
@@ -907,13 +927,16 @@ theorem clear_fold_knowledge (indices : List (FeatIdx dimension))
     exact ⟨step.1.trans one.1, step.2.trans one.2⟩
 
 theorem release_empty (state : NumericState config dimension) :
-    state.releaseEligible.eligibleCount = 0 := rfl
+    state.releaseEligible.eligibleCount = 0 := by
+  simp only [NumericState.eligibleCount, NumericState.releaseEligible_def]
+  rfl
 
 theorem release_knowledge (state : NumericState config dimension) (idx : FeatIdx dimension) :
     state.releaseEligible.weights.get idx = state.weights.get idx ∧
       (state.releaseEligible.beta.get idx).value = (state.beta.get idx).value := by
   have fold := clear_fold_knowledge state.transient.eligible.toList state idx
   rw [Array.foldl_toList] at fold
+  rw [NumericState.releaseEligible_def]
   exact fold
 
 theorem release_core (state : NumericState config dimension) (core : CoreInv state) :
@@ -922,8 +945,11 @@ theorem release_core (state : NumericState config dimension) (core : CoreInv sta
   · intro idx _
     have value := clear_fold_registers state.transient.eligible.toList state idx
     rw [Array.foldl_toList] at value
-    have same : registers state.releaseEligible idx = registers
-        (state.transient.eligible.foldl (fun next i => next.clearFeatureRegisters i) state) idx :=
+    have same : registers state.releaseEligible idx =
+        registers
+          (state.transient.eligible.foldl (fun next i => next.clearFeatureRegisters i) state)
+          idx := by
+      rw [NumericState.releaseEligible_def]
       rfl
     rw [same, value]
     split
@@ -932,6 +958,7 @@ theorem release_core (state : NumericState config dimension) (core : CoreInv sta
       exact core.1 idx (by simpa using absent)
   · have legal := clear_fold_references state.transient.eligible.toList state core.2
     rw [Array.foldl_toList] at legal
+    rw [NumericState.releaseEligible_def]
     exact legal
 
 theorem release_ready (state : NumericState config dimension) : Ready state.releaseEligible := by
@@ -950,10 +977,11 @@ theorem first_loop_idle (state : NumericState config dimension) (delta vDelta de
 
 theorem release_idle (state : NumericState config dimension) (delta vDelta decay : Binary32) :
     state.releaseEligible.learnFirstLoop config delta vDelta decay = state.releaseEligible :=
-  first_loop_idle _ delta vDelta decay rfl
+  first_loop_idle _ delta vDelta decay (by rw [NumericState.releaseEligible_def])
 
 theorem entry_core (entry : Entry dimension) (state : NumericState config dimension)
     (core : CoreInv state) : CoreInv (entry.apply state) := by
+  rw [Entry.apply_def]
   cases entry with
   | first delta vDelta decay => exact first_loop_core state delta vDelta decay core
   | second features vDelta => exact second_loop_core state features vDelta core
@@ -1048,6 +1076,7 @@ theorem entry_schedule (entry : Entry dimension) (state : NumericState config di
     (phase : Bool) (permitted : Permitted entry phase) (invariant : ScheduleInv state phase) :
     ScheduleInv (entry.apply state) (nextReady entry phase) := by
   refine ⟨entry_core entry state invariant.1, ?_⟩
+  rw [Entry.apply_def]
   cases entry with
   | first delta vDelta decay =>
     have ready := first_loop_ready state delta vDelta decay invariant.2.1 invariant.1.2
@@ -1056,20 +1085,26 @@ theorem entry_schedule (entry : Entry dimension) (state : NumericState config di
     exact ⟨second_loop_unique state features vDelta (invariant.2.2 permitted),
       fun impossible => Bool.noConfusion impossible⟩
   | step features reward =>
+    dsimp only
+    rw [NumericState.step_def]
     exact ⟨second_loop_unique _ features .zero
       (first_loop_ready state _ _ _ invariant.2.1 invariant.1.2),
       fun impossible => Bool.noConfusion impossible⟩
   | beginTrajectory features =>
+    dsimp only
+    rw [NumericState.beginTrajectory_def]
     exact ⟨second_loop_unique _ features .zero (clear_ready state),
       fun impossible => Bool.noConfusion impossible⟩
   | terminal target =>
-    have ready : Ready (state.terminalStep config target).1 := clear_ready _
+    have ready : Ready (state.terminalStep config target).1 := by
+      rw [NumericState.terminalStep_def]
+      exact clear_ready _
     exact ⟨ready.1, fun _ => ready⟩
   | clear => exact ⟨(clear_ready state).1, fun _ => clear_ready state⟩
   | release => exact ⟨(release_ready state).1, fun _ => release_ready state⟩
   | plan features target =>
     have same := plan_transient state features target
-    exact ⟨by simpa only [Entry.apply_def, same] using invariant.2.1,
+    exact ⟨by simpa only [same] using invariant.2.1,
       fun hp => ready_of_transient_eq state _ same (invariant.2.2 hp)⟩
   | retire idx =>
     exact ⟨retire_unique state idx invariant.2.1,
@@ -1183,7 +1218,10 @@ theorem normalized_count (state : NumericState config dimension) :
 
 theorem clear_observers (state : NumericState config dimension) :
     state.clearTransient.activeAlpha = Binary32.zero ∧
-    state.clearTransient.normalizedStepSizeSum = (Binary32.zero, 0) := ⟨rfl, rfl⟩
+    state.clearTransient.normalizedStepSizeSum = (Binary32.zero, 0) := by
+  simp only [NumericState.activeAlpha, NumericState.normalizedStepSizeSum_def,
+    NumericState.clearTransient_def, TransientState.zero_def]
+  exact ⟨rfl, rfl⟩
 
 theorem exploration_legal (raw : Binary32) :
     exploreRange.Contains (ExploreRate.project raw).value :=

@@ -1,5 +1,9 @@
-import AcornVerif.Intent.OneStreamBlindReading
-import AcornVerif.Intent.OneStreamBlindCases
+module
+
+public import AcornVerif.Intent.OneStreamBlindReading
+public import AcornVerif.Intent.OneStreamBlindCases
+
+@[expose] public section
 
 namespace AcornVerif.Intent.OneStream.Compare
 

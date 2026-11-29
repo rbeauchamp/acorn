@@ -1,7 +1,11 @@
-import AcornVerif.Intent.MissionTheorem
-import AcornVerif.Retrace
-import AcornVerif.VisitsClass
-import Mathlib.Tactic.NormNum
+module
+
+public import AcornVerif.Intent.MissionTheorem
+public import AcornVerif.Retrace
+public import AcornVerif.VisitsClass
+public import Mathlib.Tactic.NormNum
+
+@[expose] public section
 
 namespace AcornVerif.MissionVisits
 open Acorn.Features AcornVerif.Kernel

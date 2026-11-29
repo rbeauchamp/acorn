@@ -1,5 +1,9 @@
-import AcornVerif.AgreementReturn
-import AcornVerif.AgreementPrecision
+module
+
+public import AcornVerif.AgreementReturn
+public import AcornVerif.AgreementPrecision
+
+@[expose] public section
 
 namespace AcornVerif.AgreementTelemetryPrecision
 open Acorn Acorn.Agreement AcornVerif.CurrentAgreement AcornVerif.AgreementReturn

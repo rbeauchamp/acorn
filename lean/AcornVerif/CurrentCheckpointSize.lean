@@ -1,5 +1,9 @@
-import Acorn.Host.Checkpoint.Size
-import AcornVerif.CurrentImage
+module
+
+public import Acorn.Host.Checkpoint.Size
+public import AcornVerif.CurrentImage
+
+@[expose] public section
 
 namespace AcornVerif.CurrentCheckpointSize
 open Acorn Acorn.Checkpoint Acorn.Features Acorn.Handcrafted Acorn.Lifetime

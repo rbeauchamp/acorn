@@ -1,4 +1,8 @@
-import Acorn.Host.Campaign
+module
+
+public import Acorn.Host.Campaign
+
+@[expose] public section
 
 namespace Acorn.Host
 

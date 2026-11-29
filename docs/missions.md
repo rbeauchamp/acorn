@@ -120,7 +120,11 @@ Change only the files the contract names. Establish the statement as written, wi
 To prove a target, write a theorem whose statement is the target, in a file the contract names. Import the target's module, which also holds the definitions the contract introduces: use them from there, and do not define them again. The theorem's statement can be written in two ways. The first writes the target's statement out, as an ordinary theorem:
 
 ```lean
-import AcornVerif.Targets.StateEntry
+module
+
+public import AcornVerif.Targets.StateEntry
+
+public section
 
 namespace AcornVerif.StateEntry
 open Acorn Acorn.Handcrafted
@@ -140,7 +144,7 @@ theorem arm_letter : Targets.StateEntry.arm_letter := by
 
 A theorem stated the second way is not read as an equation by Lean's rewriting and simplifying tactics until its statement is unfolded, so write out a theorem that later proofs will rewrite with. A theorem must be written out where its file cannot import the target's module: `lean/Acorn/Json.lean`, where mission #163's theorem belongs, is itself imported by that target's module.
 
-Then record each target you proved in [the record of proved targets](../lean/AcornVerif/Landings.lean), which a mission with targets may always change. Import your module there and add one entry for each target to its list: the target's name, your theorem's name, and your theorem written with `@`.
+Then record each target you proved in [the record of proved targets](../lean/AcornVerif/Landings.lean), which a mission with targets may always change. Add a `public import` of your module there and add one entry for each target to its list: the target's name, your theorem's name, and your theorem written with `@`.
 
 ```lean
 ⟨``Targets.StateEntry.arm_letter, ``StateEntry.arm_letter, @StateEntry.arm_letter⟩

@@ -1,5 +1,9 @@
-import Acorn.Handcrafted.Agent
-import AcornVerif.Resource.LearnerWork
+module
+
+public import Acorn.Handcrafted.Agent
+public import AcornVerif.Resource.LearnerWork
+
+@[expose] public section
 
 namespace AcornVerif.Resource.Twin
 
@@ -15,7 +19,7 @@ theorem cacheWordsCosted_within (κ : Costs) {discounts : List Discount}
   | nil => exact (Acorn.Costed.op_within _ _ κ).mono (by simp [pass])
   | cons value rest ih =>
     refine (Acorn.Costed.charge_within
-      (Acorn.Costed.bind_within ih (Acorn.Costed.op_within _ _ κ))).mono ?_
+      (Acorn.Costed.bind_within_all ih fun _ => Acorn.Costed.op_within _ _ κ)).mono ?_
     simp only [pass, List.length_cons, Nat.succ_mul]
     omega
 
@@ -34,7 +38,8 @@ theorem feedbackWordsCosted_within (κ : Costs) (base : UInt64) (discounts : Lis
       omega
     | cons value others =>
       refine (Acorn.Costed.charge_within
-        (Acorn.Costed.bind_within (ih others (index + 1)) (Acorn.Costed.op_within _ _ κ))).mono ?_
+        (Acorn.Costed.bind_within_all (ih others (index + 1)) fun _ =>
+          Acorn.Costed.op_within _ _ κ)).mono ?_
       simp only [pass, List.length_cons, Nat.succ_mul]
       omega
 
@@ -221,21 +226,23 @@ abbrev uniqueBound (κ : Costs) (capacity size : Nat) : Nat :=
 theorem emptyCosted_within (κ : Costs) (dimension : Dimension) :
     (UniqueBuilder.emptyCosted dimension).Within κ
       (Library.replicate.control (κ .visit) dimension.capacity) :=
-  (Acorn.Costed.bind_within (Acorn.Costed.attach_within (Acorn.Costed.replicate_within _ _ κ))
-    (Acorn.Costed.pure_within _ κ)).mono (Nat.le_of_eq (Nat.add_zero _))
+  (Acorn.Costed.bind_within_all (Acorn.Costed.attach_within (Acorn.Costed.replicate_within _ _ κ))
+    fun _ => Acorn.Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _))
 
 theorem finishCosted_within (κ : Costs) (builder : UniqueBuilder dimension) :
     builder.finishCosted.Within κ (Library.reverse.control (κ .visit) builder.reversed.length) :=
-  (Acorn.Costed.bind_within (Acorn.Costed.attach_within (Acorn.Costed.reverse_within _ κ))
-    (Acorn.Costed.pure_within _ κ)).mono (Nat.le_of_eq (Nat.add_zero _))
+  (Acorn.Costed.bind_within_all (Acorn.Costed.attach_within (Acorn.Costed.reverse_within _ κ))
+    fun _ => Acorn.Costed.pure_within _ κ).mono (Nat.le_of_eq (Nat.add_zero _))
 
 theorem uniqueCosted_within (κ : Costs) (indices : List (FeatIdx dimension)) :
     (uniqueCosted indices).Within κ (uniqueBound κ dimension.capacity indices.length) := by
-  have length : (indices.foldl UniqueBuilder.add (UniqueBuilder.empty dimension)).reversed.length ≤
-      indices.length := by
+  have length : (Acorn.Costed.foldl
+      (fun builder index => Acorn.Costed.op .uniqueAdd (builder.add index))
+      (UniqueBuilder.emptyCosted dimension).val indices).val.reversed.length ≤ indices.length := by
     have bound := fold_length indices (SwiftTd.ActiveSet.empty dimension)
     rw [← unique_order] at bound
-    simpa [unique_def, UniqueBuilder.finish_def, SwiftTd.ActiveSet.empty] using bound
+    simpa [unique_def, UniqueBuilder.finish_def, SwiftTd.ActiveSet.empty, Acorn.Costed.foldl_val,
+      Acorn.Costed.op_val, UniqueBuilder.empty] using bound
   unfold uniqueCosted
   refine Acorn.Costed.Within.mono
     (Acorn.Costed.bind_within (emptyCosted_within κ dimension)
@@ -365,9 +372,14 @@ theorem frameCosted_within (κ : Costs)
     (state.words_length observation)
   unfold Agent.frameCosted
   refine Acorn.Costed.Within.mono
-    (Acorn.Costed.bind_within (Acorn.Costed.attach_within (wordsCosted_within κ state observation))
-      (computeCosted_within κ dimension state.control.runtime.lifecycle.representation.bank
-        (state.words observation) observation.symbols)) ?_
+    (Acorn.Costed.bind_within_all
+      (Acorn.Costed.attach_within (wordsCosted_within κ state observation))
+      fun read => by
+        rcases read with ⟨words, same⟩
+        dsimp only at same ⊢
+        subst same
+        exact computeCosted_within κ dimension state.control.runtime.lifecycle.representation.bank
+          (state.words observation) observation.symbols) ?_
   simp only [frameBound]
   omega
 

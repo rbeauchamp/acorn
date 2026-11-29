@@ -1,5 +1,9 @@
-import AcornVerif.CurrentRunner
-import AcornVerif.CurrentStep
+module
+
+public import AcornVerif.CurrentRunner
+public import AcornVerif.CurrentStep
+
+@[expose] public section
 
 namespace AcornVerif.CurrentGoals
 open Acorn Acorn.Host

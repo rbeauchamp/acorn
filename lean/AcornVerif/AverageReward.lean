@@ -1,5 +1,9 @@
-import AcornVerif.Projection
-import Mathlib.Data.Fintype.Card
+module
+
+public import AcornVerif.Projection
+public import Mathlib.Data.Fintype.Card
+
+@[expose] public section
 
 namespace AcornVerif
 

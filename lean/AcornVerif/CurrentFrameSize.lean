@@ -1,6 +1,10 @@
-import Acorn.Host.AgentConstruction
-import AcornVerif.CurrentCreditHorizon
-import AcornVerif.CurrentGridWorld
+module
+
+public import Acorn.Host.AgentConstruction
+public import AcornVerif.CurrentCreditHorizon
+public import AcornVerif.CurrentGridWorld
+
+@[expose] public section
 
 namespace AcornVerif.CurrentFrameSize
 open Acorn Acorn.Features Acorn.Handcrafted

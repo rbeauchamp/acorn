@@ -1,5 +1,9 @@
-import Acorn.Lifetime
-import Acorn.Host.WorldState
+module
+
+public import Acorn.Lifetime
+public import Acorn.Host.WorldState
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer.BrowserNat
 variable {n : Nat}

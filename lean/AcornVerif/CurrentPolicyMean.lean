@@ -1,6 +1,10 @@
-import AcornVerif.CurrentBackupBounds
-import AcornVerif.CurrentIntervals
-import AcornVerif.FloatLibBridge
+module
+
+public import AcornVerif.CurrentBackupBounds
+public import AcornVerif.CurrentIntervals
+public import AcornVerif.FloatLibBridge
+
+@[expose] public section
 
 open Acorn Acorn.Features
 open Float.Model (Format UnpackedFloat)
@@ -1188,7 +1192,9 @@ theorem expected_eq (snapshot : PolicySnapshot count) :
           else tied,
           if (snapshot.best.sub tieWindow).lessOrEqual v then n + 1 else n))
         (Binary64.ofUInt64 0, Binary64.ofUInt64 0, 0)).2.2
-      count.word := rfl
+      count.word := by
+  rw [PolicySnapshot.expected_def]
+  rfl
 
 theorem expected_sandwich (snapshot : PolicySnapshot count) (k : Nat) (small : k ≤ 20)
     (few : count.word.toNat ≤ 8)

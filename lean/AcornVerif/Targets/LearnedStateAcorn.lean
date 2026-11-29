@@ -1,6 +1,10 @@
-import Acorn.Host.AgentAdmission
-import AcornVerif.Kernel
-import AcornVerif.Targets.LearnedState
+module
+
+public import Acorn.Host.AgentAdmission
+public import AcornVerif.Kernel
+public import AcornVerif.Targets.LearnedState
+
+@[expose] public section
 
 namespace AcornVerif.LearnedState.Acorn
 open _root_.Acorn _root_.Acorn.Handcrafted _root_.Acorn.Features

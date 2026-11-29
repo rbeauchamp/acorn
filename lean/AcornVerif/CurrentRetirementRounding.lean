@@ -1,4 +1,8 @@
-import AcornVerif.CurrentArithmetic
+module
+
+public import AcornVerif.CurrentArithmetic
+
+@[expose] public section
 
 open Acorn
 open Float.Model (Format UnpackedFloat totalExponent)

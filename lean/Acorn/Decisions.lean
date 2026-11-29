@@ -1,28 +1,33 @@
-import Regula.Contract
-import Regula.Decision
-import Acorn.Agreement
-import Acorn.FeatureRanking
-import Acorn.Host.AgentArguments
-import Acorn.Host.AgentPrefix
-import Acorn.Host.Ansi
-import Acorn.Host.Baseline
-import Acorn.Host.Campaign
-import Acorn.Host.Certificate
-import Acorn.Host.Checkpoint.Snapshot
-import Acorn.Host.Cli
-import Acorn.Host.Endurance
-import Acorn.Handcrafted.Microduck
-import Acorn.Host.Microduck.Bridge
-import Acorn.Host.Microduck.Session
-import Acorn.Host.Microduck.Wire
-import Acorn.Host.Viewer.Admission
-import Acorn.Host.Viewer.BrowserStore
-import Acorn.Host.Viewer.ControlRequest
-import Acorn.Host.Viewer.GoalProtocol
-import Acorn.Host.Viewer.Line
-import Acorn.Host.Viewer.Options
-import Acorn.Host.Viewer.WireNumber
-import Acorn.Host.Viewer.WorldMemory
+module
+
+public import Regula.Contract
+public import Regula.Decision
+import all Regula.Contract
+public import Acorn.Agreement
+public import Acorn.FeatureRanking
+public import Acorn.Host.AgentArguments
+public import Acorn.Host.AgentPrefix
+public import Acorn.Host.Ansi
+public import Acorn.Host.Baseline
+public import Acorn.Host.Campaign
+public import Acorn.Host.Certificate
+public import Acorn.Host.Checkpoint.Snapshot
+public import Acorn.Host.Cli
+public import Acorn.Host.Endurance
+public import Acorn.Handcrafted.Microduck
+public import Acorn.Host.Microduck.Bridge
+public import Acorn.Host.Microduck.Session
+public import Acorn.Host.Microduck.Wire
+public import Acorn.Host.Viewer.Admission
+public import Acorn.Host.Viewer.BrowserStore
+public import Acorn.Host.Viewer.ControlRequest
+public import Acorn.Host.Viewer.GoalProtocol
+public import Acorn.Host.Viewer.Line
+public import Acorn.Host.Viewer.Options
+public import Acorn.Host.Viewer.WireNumber
+public import Acorn.Host.Viewer.WorldMemory
+
+@[expose] public section
 
 namespace Acorn.Decisions
 open Features Handcrafted
@@ -119,7 +124,8 @@ def chosen : Assignment bank := .selected ⟨0, by decide⟩ spark
 def plan : Host.CampaignPlan 1 := ⟨1, by decide, 1, by decide, 1, 0, by decide⟩
 
 def writer : Host.WritableCheckpoint :=
-  (Host.WritableCheckpoint.admit ⟨""⟩ 2 .missing).get (by decide)
+  (Host.WritableCheckpoint.admit ⟨""⟩ 2 .missing).get
+    ((Host.WritableCheckpoint.admit_isSome ⟨""⟩ 2 .missing).mpr (by decide))
 
 def ranked : AgentConstruction :=
   AgentConstruction.standard 0 ⟨.ranked, .discounted⟩ .expectation .learnThenAct
@@ -497,8 +503,7 @@ theorem writable_checkpoint_admit :
     (fun ⟨⟨path, interval⟩, status⟩ => by
       show (Host.WritableCheckpoint.admit path interval status).isSome = true ↔
         status ≠ .refused ∧ 0 < interval.toNat
-      cases status <;> by_cases positive : 0 < interval.toNat <;>
-        simp [Host.WritableCheckpoint.admit, positive])
+      exact Host.WritableCheckpoint.admit_isSome path interval status)
     ⟨((⟨""⟩, 1), .loaded), by decide⟩ ⟨((⟨""⟩, 1), .refused), by decide⟩⟩
 
 theorem Host_WritableCheckpoint_admit_registered :
@@ -1139,7 +1144,12 @@ theorem json_scan :
   ⟨{ sound := fun text accepted => by
        obtain ⟨⟨parts, rest⟩, same⟩ := Option.isSome_iff_exists.mp accepted
        exact ⟨parts, rest, Json.Numeral.scan_formed same⟩
-     accepted := ⟨['0'], by decide⟩ }⟩
+     accepted := ⟨['0'], by
+       have hscan : Json.Numeral.scan ['0'] = some (⟨false, ['0'], none, none⟩, []) :=
+         Json.Numeral.scan_chars ⟨false, ['0'], none, none⟩
+           ⟨Or.inl rfl, (fun _ h => nomatch h), (fun _ h => nomatch h)⟩
+       rw [hscan]
+       rfl⟩ }⟩
 
 theorem Json_Numeral_scan_registered : Regula.RegisteredDecision @Json.Numeral.scan := ⟨⟩
 
@@ -1226,7 +1236,7 @@ theorem microduck_state :
           ∃ state, Host.Microduck.State.Written json state := fun json found =>
         (Option.isSome_iff_exists.mp found).imp fun state same =>
           (Host.Microduck.State.read_iff json state).mp same
-      exact written _ (by decide)⟩
+      exact written _ Host.Microduck.State.read_sample⟩
     ⟨.null, fun ⟨_, written⟩ => by
       obtain ⟨_, ⟨_, _, wrong, _⟩, _⟩ := written.taken
       exact nomatch wrong⟩⟩
@@ -1254,7 +1264,7 @@ theorem microduck_depth :
           ∃ depth, Host.Microduck.Depth.Written json depth := fun json found =>
         (Option.isSome_iff_exists.mp found).imp fun depth same =>
           (Host.Microduck.Depth.read_iff json depth).mp same
-      exact written _ (by decide)⟩
+      exact written _ Host.Microduck.Depth.read_sample⟩
     ⟨.null, fun ⟨_, written⟩ => by
       obtain ⟨_, ⟨_, _, wrong, _⟩, _⟩ := written.taken
       exact nomatch wrong⟩⟩
@@ -1297,7 +1307,8 @@ theorem microduck_line :
         · exact unfaulted id faulted)
     ⟨.object [("jsonrpc", .string "2.0"), ("id", .number "0"),
         ("result", .object [("accepted", .bool true)])],
-      .inr (.inl ⟨0, some true, (Host.Microduck.Line.read_result _ 0 (some true)).mp rfl⟩)⟩
+      .inr (.inl ⟨0, some true,
+        (Host.Microduck.Line.read_result _ 0 (some true)).mp Host.Microduck.Line.read_result_sample⟩)⟩
     ⟨.null, by
       rintro (⟨_, ⟨_, ⟨_, _, wrong, _⟩, _⟩, _⟩ | ⟨_, _, ⟨_, ⟨_, _, wrong, _⟩, _⟩, _⟩ |
         ⟨_, ⟨_, ⟨_, _, wrong, _⟩, _⟩, _⟩) <;> exact nomatch wrong⟩⟩
@@ -1339,7 +1350,7 @@ theorem json_parse :
   ⟨{ complete := fun text ⟨request, simple, same⟩ => by
        rw [same, Json.parse_request request simple]
        rfl
-     refused := ⟨"", by decide +kernel⟩ }⟩
+     refused := ⟨"", by simp [Json.parse_empty]⟩ }⟩
 
 theorem Json_parse_registered : Regula.RegisteredDecision @Json.parse := ⟨⟩
 
@@ -1357,7 +1368,7 @@ theorem json_parse_text :
        cases parsed : Json.parse text with
        | ok v => exact ⟨v, Json.parse_sound text v parsed⟩
        | error refusal => rw [parsed] at accepted; exact absurd accepted Bool.false_ne_true
-     accepted := ⟨"{}", by decide +kernel⟩ }⟩
+     accepted := ⟨"{}", Json.parse_emptyObject⟩ }⟩
 
 theorem json_parse_text_value :
     Regula.ExecutableContract Json.parse (fun parse =>
@@ -2239,7 +2250,17 @@ theorem control_command_written : Regula.ExecutableContract controlCommand
   ⟨{ complete := fun body ⟨word, command, spelled, same⟩ => by
        rw [controlCommand_written body word command spelled same]
        rfl
-     refused := ⟨⟨ByteArray.empty, by decide⟩, by decide +kernel⟩ }⟩
+     refused := ⟨⟨ByteArray.empty, by decide⟩, by
+       unfold controlCommand
+       have hutf : String.fromUTF8? ByteArray.empty = some "" := rfl
+       rw [hutf]
+       dsimp only
+       cases hp : Json.parse "" with
+       | error _ => simp [Except.isOk, Except.toBool, bind, Except.bind]
+       | ok v =>
+         have hne := Json.parse_empty
+         rw [hp] at hne
+         exact nomatch hne⟩ }⟩
 
 theorem controlCommand_registered : Regula.RegisteredDecision @controlCommand := ⟨⟩
 
@@ -2449,18 +2470,18 @@ theorem retry_ready : Regula.ExecutableContract Retry.ready (fun test =>
       (fun input : Retry × UInt64 => input.1.count ≠ failureLimit) (Function.uncurry test)) :=
   ⟨{ sound := fun input accepted spent => by
        have ready : input.1.ready input.2 = true := accepted
-       have exhausted : input.1.exhausted = true := by simp [Retry.exhausted, ← spent, Retry.count]
+       have exhausted : input.1.exhausted = true := (Retry.exhausted_iff input.1).mpr spent
        rw [Retry.exhausted_not_ready input.1 input.2 exhausted] at ready
        exact absurd ready Bool.false_ne_true
-     accepted := ⟨(Retry.initial, 0), by decide⟩ }⟩
+     accepted := ⟨(Retry.initial, 0), Retry.initial_ready 0⟩ }⟩
 
 theorem Retry_ready_registered : Regula.RegisteredDecision @Retry.ready := ⟨⟩
 
 theorem retry_exhausted : Regula.ExecutableContract Retry.exhausted
     (Regula.Decides (· = true) (fun retry : Retry => retry.count = failureLimit)) :=
-  ⟨decides (fun retry => by simp [Retry.exhausted, Retry.count])
-    ⟨((Retry.initial.failed 0 false).failed 0 false).failed 0 false, by decide⟩
-    ⟨Retry.initial, by decide⟩⟩
+  ⟨decides Retry.exhausted_iff
+    ⟨((Retry.initial.failed 0 false).failed 0 false).failed 0 false, Retry.failed_three_count 0⟩
+    ⟨Retry.initial, by rw [Retry.initial_count]; decide⟩⟩
 
 theorem Retry_exhausted_registered : Regula.RegisteredDecision @Retry.exhausted := ⟨⟩
 
@@ -2520,7 +2541,7 @@ theorem capture_follows : Regula.ExecutableContract Capture.follows (fun test =>
           next.world.toNat == previous.world.toNat + 1)) :=
   ⟨Capture.follows_equal_lifetime⟩
 
-private def firstCapture : Capture := ⟨0, 0, 0, 0, 0, false⟩
+def firstCapture : Capture := ⟨0, 0, 0, 0, 0, false⟩
 
 theorem viewer_admission : Regula.ExecutableContract @Admission.receive (fun receive =>
     (∀ {identity} (state : Admission identity) (capture : Capture),
@@ -2581,10 +2602,17 @@ theorem checkpoint_due : Regula.ExecutableContract Host.WritableCheckpoint.due (
         input.2 = true ∨ input.1.phase.val = 0)
       (Function.uncurry due)) :=
   ⟨decides (fun input => by simp [Function.uncurry, Host.WritableCheckpoint.due])
-    ⟨((Host.WritableCheckpoint.admit "checkpoint" 2 .loaded).get (by decide), false),
-      by decide⟩
-    ⟨(((Host.WritableCheckpoint.admit "checkpoint" 2 .loaded).get (by decide)).advance, false),
-      by decide⟩⟩
+    ⟨((Host.WritableCheckpoint.admit "checkpoint" 2 .loaded).get
+        ((Host.WritableCheckpoint.admit_isSome "checkpoint" 2 .loaded).mpr (by decide)), false),
+      .inr (Host.WritableCheckpoint.admit_phase "checkpoint" 2 .loaded _)⟩
+    ⟨(((Host.WritableCheckpoint.admit "checkpoint" 2 .loaded).get
+        ((Host.WritableCheckpoint.admit_isSome "checkpoint" 2 .loaded).mpr (by decide))).advance, false),
+      by
+        rintro (h | h)
+        · exact nomatch h
+        · rw [Host.WritableCheckpoint.advance_phase, Host.WritableCheckpoint.admit_phase,
+            Host.WritableCheckpoint.admit_interval] at h
+          exact absurd h (by decide)⟩⟩
 
 theorem Host_WritableCheckpoint_due_registered :
     Regula.RegisteredDecision @Host.WritableCheckpoint.due := ⟨⟩
@@ -2687,8 +2715,10 @@ theorem owns_identity :
         (fun input : Host.Viewer.Lifecycle × UInt64 => input.1.OwnsIdentity input.2)
         (Function.uncurry owns)) :=
   ⟨.of_iff (fun input => Host.Viewer.Lifecycle.ownsIdentity_iff input.1 input.2)
-    ⟨(.initial ⟨0, 0, 0⟩ .stopped, 0), by decide⟩
-    ⟨(.initial ⟨0, 0, 0⟩ .stopped, 1), by decide⟩⟩
+    ⟨(.initial ⟨0, 0, 0⟩ .stopped, 0),
+      by simp [Function.uncurry, Host.Viewer.Lifecycle.initial_ownsIdentity]⟩
+    ⟨(.initial ⟨0, 0, 0⟩ .stopped, 1),
+      by simp [Function.uncurry, Host.Viewer.Lifecycle.initial_ownsIdentity]⟩⟩
 
 theorem Host_Viewer_Lifecycle_ownsIdentity_registered :
     Regula.RegisteredDecision @Host.Viewer.Lifecycle.ownsIdentity := ⟨⟩
@@ -2821,10 +2851,11 @@ theorem control_warning : Regula.ExecutableContract controlWarning (fun warning 
         exact ⟨fun present => by simp at present, fun cause => absurd cause.1 idle⟩)
     ⟨(.initial ⟨0, 0, 0⟩ .stopped,
         { transition := .initialized, reason := "", clearDisabled := none, log := {},
-          abnormalExit := true }), by decide⟩
+          abnormalExit := true }),
+      by simp [Function.uncurry, controlWarning, Host.Viewer.Lifecycle.initial_phase]; decide⟩
     ⟨(.initial ⟨0, 0, 0⟩ .stopped,
         { transition := .initialized, reason := "", clearDisabled := none, log := {} }),
-      by decide⟩⟩
+      by simp [Function.uncurry, controlWarning, Host.Viewer.Lifecycle.initial_phase]⟩⟩
 
 theorem controlWarning_registered : Regula.RegisteredDecision @controlWarning := ⟨⟩
 
@@ -3321,7 +3352,12 @@ theorem snapshot_consistent : Regula.ExecutableContract @PolicySnapshot.consiste
       (fun input : Consistent => @test input.count input.snapshot input.behaviour)) :=
   ⟨decides (fun input => PolicySnapshot.consistent_iff input.snapshot input.behaviour)
     ⟨⟨metaCount, level, level.probabilities⟩, rfl⟩
-    ⟨⟨metaCount, level, Vector.replicate _ .zero⟩, by decide +kernel⟩⟩
+    ⟨⟨metaCount, level, Vector.replicate _ .zero⟩, by
+      intro h
+      have h0 := congrArg (·.get ⟨0, by decide⟩) h
+      simp only [level, PolicySnapshot.probabilities_def, PolicySnapshot.candidates_def,
+        PolicySnapshot.best_def] at h0
+      exact absurd h0 (by decide +kernel)⟩⟩
 
 theorem PolicySnapshot_consistent_registered :
     Regula.RegisteredDecision @PolicySnapshot.consistent := ⟨⟩
@@ -3692,7 +3728,10 @@ theorem checkpoint_due_at :
           Host.BoundaryDecision.closing])
     ⟨⟨1, plan, writer, .complete⟩, .inl rfl⟩
     ⟨⟨1, plan, writer.advance, .continue ⟨0, ⟨0, by decide⟩, ⟨0, by decide⟩⟩⟩,
-      fun due => due.elim (nomatch ·) (·.elim (nomatch ·) (fun zero => absurd zero (by decide)))⟩⟩
+      fun due => due.elim (nomatch ·) (·.elim (nomatch ·) fun zero => by
+        simp only [writer, Host.WritableCheckpoint.advance_phase,
+          Host.WritableCheckpoint.admit_phase, Host.WritableCheckpoint.admit_interval] at zero
+        exact absurd zero (by decide))⟩⟩
 
 theorem Host_WritableCheckpoint_dueAt_registered :
     Regula.RegisteredDecision @Host.WritableCheckpoint.dueAt := ⟨⟩
@@ -3870,7 +3909,7 @@ theorem find_index : Regula.ExecutableContract @Costed.findIdx? (fun find =>
   ⟨⟨fun items test => by
     simp only [Costed.findIdx?_val, Array.findIdx?_eq_none_iff,
       Array.findIdx?_eq_some_iff_getElem, Bool.not_eq_true, implies_true, and_self],
-    by simp [Costed.findIdx?_val, List.findIdx?_cons]; rfl,
+    by simp [Costed.findIdx?_val, List.findIdx?_cons, Costed.pure_eq, Costed.pure_val],
     by simp only [Costed.findIdx?_val, Array.findIdx?_empty]⟩⟩
 
 theorem assignment_identity : Regula.ExecutableContract @Assignment.identity (fun identity =>
@@ -4490,7 +4529,10 @@ theorem snapshot_masses : Regula.ExecutableContract @PolicySnapshot.probabilitie
       show (Vector.map _ _).get action = _
       simp only [Vector.get, Vector.toArray_map, Array.getElem_map]
       rfl,
-    by decide +kernel⟩⟩
+    by
+      simp only [PolicySnapshot.probabilities_def, PolicySnapshot.candidates_def,
+        PolicySnapshot.best_def]
+      decide +kernel⟩⟩
 
 theorem craft_recipe : Regula.ExecutableContract Host.Craftable.recipe (fun recipe =>
     recipe .axe = (3, 2) ∧ recipe .boat = (4, 0)) :=
@@ -5259,7 +5301,7 @@ private theorem foreignHeld_unsourced (features : SwiftTd.ActiveSet narrow) :
   have declared : (foreignHeld.runtime.lifecycle.consumers.skills.get ⟨0, by decide⟩).interest =
       .declared .featureChannels ⟨0, by decide⟩ := by
     simp [foreignHeld, TemporalControl.withSkill, Vector.get, Fin.cast]
-  rw [declared]
+  rw [declared, Interest.potential_def]
   rfl
 
 def foreignFree : TemporalControl Grid.interface ⟨.final, .perStep, .declared, .spatial⟩ bank
@@ -5476,10 +5518,105 @@ theorem dispatch_meta : Regula.ExecutableContract @TemporalControl.dispatchMeta 
       · intro sourced
         rcases sourced slot value with
           ⟨assignment, learnedInterest⟩ | ⟨tag, declaredInterest⟩
-        · rw [learnedInterest]
+        · rw [learnedInterest, Interest.potential_def]
           rfl
         · rw [declaredInterest]
           simp [Interest.potential_def, bind, Option.bind]⟩
+
+private theorem foreignFree_start_meta_action :
+    let start := (foreignFree.refreshFree none).1.planFree (planningBoundary .none) (.empty narrow)
+    (start.drawMeta (.empty narrow)).2.action = ⟨3, by decide⟩ ∧
+      (start.runtime.lifecycle.consumers.skills.get ⟨2, by decide⟩).interest =
+        .declared .featureChannels ⟨2, by decide⟩ ∧
+      (foreignFree.refreshFree none).2 = none := by
+  have hrefresh : (foreignFree.refreshFree none).1.runtime.lifecycle.consumers.metaController =
+      foreignFree.runtime.lifecycle.consumers.metaController ∧
+      ((foreignFree.refreshFree none).1.runtime.lifecycle.consumers.skills.get ⟨2, by decide⟩).interest =
+        .declared .featureChannels ⟨2, by decide⟩ ∧
+      (foreignFree.refreshFree none).1.runtime.references.rng = foreignFree.runtime.references.rng ∧
+      (foreignFree.refreshFree none).1.metaRate = foreignFree.metaRate ∧
+      (foreignFree.refreshFree none).2 = none := by
+    have hr : (Handcrafted.SubtaskPolicy.spatial == Handcrafted.SubtaskPolicy.learned) = false := rfl
+    refine ⟨?_, ?_, rfl, rfl, ?_⟩
+    · simp [TemporalControl.refreshFree, FeatureProfile.ranksSubtasks, hr,
+        FreeDispatch.refreshModels_keep, FreeDispatch.rerankModels]
+    · have hskill := FreeDispatch.rerankModels_skill
+        (⟨foreignFree.runtime.lifecycle, foreignFree.runtime.references.modelPredictions,
+          (none : Option (Closing Grid.interface.actions bank .discounted narrow
+            Grid.interface.layout (EndingPayload true)))⟩)
+        ⟨2, by decide⟩
+      simp only [TemporalControl.refreshFree, FeatureProfile.ranksSubtasks, hr,
+        FreeDispatch.refreshModels_keep]
+      change ((⟨foreignFree.runtime.lifecycle, foreignFree.runtime.references.modelPredictions,
+        (none : Option (Closing Grid.interface.actions bank .discounted narrow
+          Grid.interface.layout (EndingPayload true)))⟩ :
+        FreeDispatch _ _ _ _ _ _ _).rerankModels.lifecycle.consumers.skills[2]).interest = _
+      rw [hskill]
+      simp [foreignFree, TemporalControl.withSkill]
+    · simp [TemporalControl.refreshFree, FeatureProfile.ranksSubtasks, hr,
+        FreeDispatch.refreshModels_keep, FreeDispatch.rerankModels]
+  have hplan := TemporalControl.planFree_none (foreignFree.refreshFree none).1 (.empty narrow)
+  have hsnap :
+      (((foreignFree.refreshFree none).1.planFree (planningBoundary .none)
+          (.empty narrow)).runtime.lifecycle.consumers.metaController.snapshot (count := metaCount)
+        (.empty narrow)
+        ((foreignFree.refreshFree none).1.planFree (planningBoundary .none) (.empty narrow)).metaRate) =
+      ⟨Vector.replicate metaCount.word.toNat .zero, declaredRate⟩ := by
+    rw [hplan.1, hplan.2, hrefresh.1, hrefresh.2.2.2.1]
+    have hsd := Controller.snapshot_def (count := metaCount)
+      foreignFree.runtime.lifecycle.consumers.metaController (.empty narrow) foreignFree.metaRate
+    have hpd := Controller.predictAll_def (actions := metaCount.word.toNat)
+      foreignFree.runtime.lifecycle.consumers.metaController (.empty narrow)
+    rw [hsd, hpd]
+    have hpred : ∀ {cfg : Acorn.Config} (learner : Managed cfg narrow),
+        learner.state.linearPrediction (.empty narrow) = .zero := by
+      intro cfg learner
+      simp [NumericState.linearPrediction, NumericState.linearPredictionCosted,
+        SwiftTd.ActiveSet.empty, Binary32.sumMapCosted, Costed.foldl_val]
+    simp only [hpred, TemporalControl.metaRate_def, TemporalControl.primitiveRate_def, foreignFree,
+      TemporalControl.withSkill, TemporalControl.initial, Ensemble.initial, Controller.initial]
+    have hv : Vector.map (fun _ : Managed (Criterion.discounted.config .control) narrow => Binary32.zero)
+        (Vector.ofFn fun _ : Fin metaCount.word.toNat =>
+          Managed.initial (Criterion.discounted.config .control) narrow) =
+        Vector.replicate metaCount.word.toNat Binary32.zero :=
+      Vector.ext fun i hi => by simp
+    exact congrArg (PolicySnapshot.mk · declaredRate) hv
+  refine ⟨?_, ?_, hrefresh.2.2.2.2⟩
+  · unfold TemporalControl.drawMeta
+    rw [hsnap, PolicySnapshot.draw_def]
+    dsimp only
+    rw [PolicyDecision.stored_action]
+    change (if foreignFree.runtime.references.rng.nextF64.1.less
+        (Conversion.widen declaredRate.value) = true then
+      uniformAction metaCount foreignFree.runtime.references.rng.nextF64.2
+    else
+      PolicySnapshot.greedy ⟨Vector.replicate metaCount.word.toNat .zero, declaredRate⟩
+        foreignFree.runtime.references.rng.nextF64.2).1 = ⟨3, by decide⟩
+    rw [PolicySnapshot.greedy_def, PolicySnapshot.candidates_def, PolicySnapshot.best_def]
+    have hres : ∀ (a b c d : Action metaCount.word.toNat) (s : UInt64)
+        (p : Action metaCount.word.toNat) (r : Rng.Xoshiro256),
+        reservoir [a, b, c, d] s p r =
+          let s1 := s + 1; let d1 := r.nextBelow (Word.Count.ofWord s1)
+          let p1 := if d1.1.val == 0 then a else p
+          let s2 := s1 + 1; let d2 := d1.2.nextBelow (Word.Count.ofWord s2)
+          let p2 := if d2.1.val == 0 then b else p1
+          let s3 := s2 + 1; let d3 := d2.2.nextBelow (Word.Count.ofWord s3)
+          let p3 := if d3.1.val == 0 then c else p2
+          let s4 := s3 + 1; let d4 := d3.2.nextBelow (Word.Count.ofWord s4)
+          (if d4.1.val == 0 then d else p3, d4.2) := by
+      intro a b c d s p r
+      simp only [reservoir_cons, reservoir_nil]
+    have hcand : List.filter (fun action : Action metaCount.word.toNat =>
+        decide (((((Vector.replicate metaCount.word.toNat Binary32.zero).toList.drop 1).foldl
+          (fun best value => if best.Less value then value else best)
+          ((Vector.replicate metaCount.word.toNat Binary32.zero).get (firstAction metaCount))).sub
+            tieWindow).LessOrEqual ((Vector.replicate metaCount.word.toNat Binary32.zero).get action)))
+        (List.finRange metaCount.word.toNat) =
+        [⟨0, by decide⟩, ⟨1, by decide⟩, ⟨2, by decide⟩, ⟨3, by decide⟩] := by
+      decide +kernel
+    rw [hcand, hres]
+    decide +kernel
+  · simpa [TemporalControl.planFree] using hrefresh.2.1
 
 theorem at_boundary : Regula.ExecutableContract @TemporalControl.atBoundary (fun boundary =>
     (∀ {interface profile config criterion dimension}
@@ -5509,8 +5646,28 @@ theorem at_boundary : Regula.ExecutableContract @TemporalControl.atBoundary (fun
       state.boundary_total aligned models plan features observation reward goal closing ended,
     ⟨Grid.interface, _, bank, .discounted, narrow, foreignFree,
       modelOperations .discounted narrow,
-      planningBoundary .none, .empty narrow, quiet, .zero, false, none, none,
-      Option.isNone_iff_eq_none.mp (by decide +kernel)⟩⟩⟩
+      planningBoundary .none, .empty narrow, quiet, .zero, false, none, none, by
+        obtain ⟨hact, hint, hclose⟩ := foreignFree_start_meta_action
+        unfold TemporalControl.atBoundary
+        dsimp only
+        rw [hclose]
+        dsimp only
+        unfold TemporalControl.dispatchMeta
+        dsimp only
+        rw [hact]
+        have hsk : skillOfMeta ⟨3, by decide⟩ = some ⟨2, by decide⟩ := rfl
+        rw [hsk]
+        dsimp only
+        have hskill : ((((foreignFree.refreshFree none).1.planFree (planningBoundary .none)
+            (.empty narrow)).drawMeta (.empty narrow)).1.learnMeta (.empty narrow)
+            (((foreignFree.refreshFree none).1.planFree (planningBoundary .none)
+              (.empty narrow)).drawMeta (.empty narrow)).2).runtime.lifecycle.consumers.skills.get
+            ⟨2, by decide⟩ =
+            ((foreignFree.refreshFree none).1.planFree (planningBoundary .none)
+              (.empty narrow)).runtime.lifecycle.consumers.skills.get ⟨2, by decide⟩ := by
+          simp [TemporalControl.learnMeta, TemporalControl.drawMeta]
+        rw [hskill, hint, Interest.potential_def]
+        rfl⟩⟩⟩
 
 theorem draw_boundary : Regula.ExecutableContract @TemporalControl.drawBoundary (fun boundary =>
     (∀ {interface profile config criterion dimension}
@@ -5534,7 +5691,16 @@ theorem draw_boundary : Regula.ExecutableContract @TemporalControl.drawBoundary 
   ⟨⟨fun state aligned plan features observation closing estimate =>
       state.drawBoundary_total aligned plan features observation closing estimate,
     ⟨Grid.interface, _, bank, .discounted, narrow, foreignFree, planningBoundary .none,
-      .empty narrow, quiet, none, .zero, Option.isNone_iff_eq_none.mp (by decide +kernel)⟩⟩⟩
+      .empty narrow, quiet, none, .zero, by
+        obtain ⟨hact, hint, _⟩ := foreignFree_start_meta_action
+        unfold TemporalControl.drawBoundary
+        dsimp only
+        rw [hact]
+        have hsk : skillOfMeta ⟨3, by decide⟩ = some ⟨2, by decide⟩ := rfl
+        rw [hsk]
+        dsimp only [TemporalControl.drawMeta]
+        rw [hint, Interest.potential_def]
+        rfl⟩⟩⟩
 
 theorem released_environment : Regula.ExecutableContract @Host.Released.environment
     (fun environment =>
@@ -5714,7 +5880,44 @@ private theorem ok_of_isOk {ε α : Type} {result : Except ε α} (accepted : re
   | ok value => exact ⟨value, rfl⟩
 
 private theorem fresh_waits : ((fresh 1).run.world.step .wait).isOk = true := by
-  decide +kernel
+  let w0 := (Host.World.empty wide).setGoal (.survive 0)
+  have hpay : ∃ act, Host.payAndAct w0 .wait = .ok act := by
+    unfold Host.payAndAct
+    split
+    · exact ⟨_, rfl⟩
+    · exact ⟨_, rfl⟩
+  obtain ⟨act, hpay⟩ := hpay
+  let w1 := { w0.applyActive act with time := (w0.applyActive act).time + 1 }
+  have hwander : Host.wanderPopulation w1 = .ok (Host.Population.empty _, w1.rng) := by
+    unfold Host.wanderPopulation
+    let op : Host.Position → StateT Rng.Xoshiro256 (Except Host.WorldError) Host.Position :=
+      fun position rng => Host.wanderDeer w1 position rng
+    have hmap : (Vector.mk (#[] : Array Host.Position) Array.size_empty).mapM op =
+        pure #v[] := Vector.mapM_mk_empty
+    change ((((Vector.mk (#[] : Array Host.Position) Array.size_empty).mapM op).run w1.rng).bind _) = _
+    rw [hmap]
+    rfl
+  have hspawn : Host.spawnFood w1 w1.rng = .ok (w1.food, w1.rng) := by
+    unfold Host.spawnFood
+    have hcap : decide (w1.food.entries.size < wide.raw.foodCap.toNat) = false :=
+      decide_eq_false (Nat.not_lt_zero _)
+    simp only [hcap, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+    rfl
+  have hpass : Host.passiveChange w1 = .ok ⟨Host.Population.empty _, w1.food, w1.rng⟩ := by
+    unfold Host.passiveChange
+    dsimp only
+    rw [hwander]
+    dsimp only [bind, Except.bind]
+    rw [hspawn]
+    rfl
+  change (Host.World.step w0 .wait).isOk = true
+  unfold Host.World.step
+  dsimp only
+  rw [hpay]
+  dsimp only [bind, Except.bind]
+  change (Host.passiveChange w1 >>= _).isOk = true
+  rw [hpass]
+  rfl
 
 theorem ansi_tick : Regula.ExecutableContract @Host.AnsiState.tick (fun tick =>
     ∀ {config α β} (state next : Host.AnsiState config α)

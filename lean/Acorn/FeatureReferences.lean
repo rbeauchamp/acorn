@@ -1,5 +1,9 @@
-import Acorn.FeatureConstants
-import Acorn.FeatureRefresh
+module
+
+public import Acorn.FeatureConstants
+public import Acorn.FeatureRefresh
+
+@[expose] public section
 
 namespace Acorn.Features
 
@@ -101,16 +105,19 @@ def PredictionCache.wordsCosted {discounts : List Discount} :
 def PredictionCache.words {discounts : List Discount} (cache : PredictionCache discounts) : List Binary32 :=
   cache.wordsCosted.val
 
-theorem PredictionCache.words_nil : (PredictionCache.nil).words = [] := rfl
+theorem PredictionCache.words_nil : (PredictionCache.nil).words = [] := by
+  simp only [PredictionCache.words, PredictionCache.wordsCosted, Costed.op_val]
 
 theorem PredictionCache.words_cons {discount : Discount} {rest : List Discount}
     (value : Prediction discount) (tail : PredictionCache rest) :
-    (PredictionCache.cons value tail).words = value.value :: tail.words := rfl
+    (PredictionCache.cons value tail).words = value.value :: tail.words := by
+  simp only [PredictionCache.words, PredictionCache.wordsCosted, Costed.charge_val,
+    Costed.bind_val, Costed.op_val]
 
 theorem PredictionCache.length {discounts : List Discount} (cache : PredictionCache discounts) :
     cache.words.length = discounts.length := by
   induction cache with
-  | nil => rfl
+  | nil => simp [PredictionCache.words_nil]
   | cons value rest ih => simp [PredictionCache.words_cons, ih]
 
 inductive Occupancy (activation exploration : Type) where
@@ -345,6 +352,8 @@ theorem FeatureRuntime.encodeCurrent_fresh {shape : PatchShape} {config : Config
     {dimension : Dimension} {discounts : List Discount} {activation exploration decision : Type}
     (state : FeatureRuntime shape actions config criterion dimension discounts activation exploration decision)
     (words : List SensorWord) (patch : Patch shape) :
-    (state.encodeCurrent words patch).active = encode dimension state.lifecycle.representation.bank words patch := rfl
+    (state.encodeCurrent words patch).active = encode dimension state.lifecycle.representation.bank words patch := by
+  rw [FeatureRuntime.encodeCurrent_def, EncodingFrame.compute_def]
+  rfl
 
 end Acorn.Features

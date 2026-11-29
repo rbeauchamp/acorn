@@ -1,4 +1,8 @@
-import AcornVerif.CurrentGridWorld
+module
+
+public import AcornVerif.CurrentGridWorld
+
+@[expose] public section
 
 namespace AcornVerif.Kernel
 open Acorn Acorn.Features

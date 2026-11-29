@@ -1,5 +1,9 @@
-import AcornVerif.Intent.OneStream
-import AcornVerif.Intent.WorldInterfaceConsequences
+module
+
+public import AcornVerif.Intent.OneStream
+public import AcornVerif.Intent.WorldInterfaceConsequences
+
+@[expose] public section
 
 namespace AcornVerif.Intent.OneStream
 

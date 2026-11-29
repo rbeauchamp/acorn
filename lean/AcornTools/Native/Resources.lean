@@ -328,7 +328,7 @@ unsafe def audit (admitted : Array Name) : IO Unit := do
   let sysroot ← findSysroot
   initSearchPath sysroot
   let library ← getLibDir sysroot
-  AcornBoundaryAudit.withScopedImportModules library #[{ module := `Acorn }] {} fun env => do
+  AcornBoundaryAudit.withScopedImportModules library #[{ module := `Acorn, importAll := true }] {} fun env => do
     let (eagerNames, globalSymbols) ← eagerInitializers env admitted
     let onceSymbols ← readOnceSymbols env admitted
     let loop ← match extractHalving env onceSymbols globalSymbols `Acorn.Portable.powLoopWord with

@@ -1,4 +1,8 @@
-import AcornVerif.CurrentConcealedTargetRung
+module
+
+public import AcornVerif.CurrentConcealedTargetRung
+
+@[expose] public section
 
 namespace AcornVerif.Targets.CurrentConcealedTargetRung
 open Acorn Acorn.Features Acorn.Handcrafted

@@ -1,5 +1,9 @@
-import Acorn.Host.Attempt
-import Acorn.Host.Viewer.TelemetryValue
+module
+
+public import Acorn.Host.Attempt
+public import Acorn.Host.Viewer.TelemetryValue
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 

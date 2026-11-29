@@ -1,4 +1,8 @@
-import AcornVerif.Visits
+module
+
+public import AcornVerif.Visits
+
+@[expose] public section
 
 namespace AcornVerif.Kernel
 open Acorn.Features

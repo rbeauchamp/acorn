@@ -1,4 +1,8 @@
-import Acorn.Host.Viewer.HttpServer
+module
+
+public import Acorn.Host.Viewer.HttpServer
+
+@[expose] public section
 
 namespace NativeApp
 

@@ -1,9 +1,14 @@
-import AcornVerif.CurrentPower
-import Mathlib.Algebra.Order.Field.Rat
-import Mathlib.Algebra.Order.Field.Power
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
-import Mathlib.Tactic.Linarith
+module
+
+public import AcornVerif.CurrentPower
+public import Mathlib.Algebra.Order.Field.Rat
+public import Mathlib.Algebra.Order.Field.Power
+public import Mathlib.Tactic.NormNum
+public import Mathlib.Tactic.Ring
+public import Mathlib.Tactic.Linarith
+
+@[expose] public section
+
 open Acorn
 open Float.Model (Format totalExponent UnpackedFloat)
 open Float.Model.UnpackedFloat

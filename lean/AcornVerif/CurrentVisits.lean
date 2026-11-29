@@ -1,8 +1,12 @@
-import Acorn.Host.Visits
-import AcornVerif.CurrentCheckpoint
-import AcornVerif.CurrentConcealedTarget
-import AcornVerif.CurrentAccounting
-import AcornVerif.CurrentHostLoop
+module
+
+public import Acorn.Host.Visits
+public import AcornVerif.CurrentCheckpoint
+public import AcornVerif.CurrentConcealedTarget
+public import AcornVerif.CurrentAccounting
+public import AcornVerif.CurrentHostLoop
+
+@[expose] public section
 
 namespace AcornVerif.CurrentVisits
 open Acorn Acorn.Features Acorn.Handcrafted
@@ -653,7 +657,10 @@ theorem visits_resumed (construction : AgentConstruction) (start : Host.VisitSta
     (fun (left right : Agent Grid.interface construction.profile construction.config
       construction.criterion construction.dimension construction.planning) =>
       learners left.control = learners right.control)
-    kept decides (visitWorld construction.profile.taskMode start cap)
+    (by
+      rw [AgentConstruction.State.beginSession_agent]
+      exact kept)
+    decides (visitWorld construction.profile.taskMode start cap)
     (visitOrigin construction.profile.taskMode start cap) later
   unfold Kernel.actionAt Kernel.memoryAt Kernel.perceptAt Kernel.stateAt
   rw [pair]

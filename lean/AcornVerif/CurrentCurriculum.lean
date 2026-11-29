@@ -1,6 +1,10 @@
-import Acorn.Host.Curriculum
-import AcornVerif.CurrentGoals
-import Mathlib.Data.Int.CardIntervalMod
+module
+
+public import Acorn.Host.Curriculum
+public import AcornVerif.CurrentGoals
+public import Mathlib.Data.Int.CardIntervalMod
+
+@[expose] public section
 
 namespace AcornVerif.CurrentCurriculum
 open Acorn Acorn.Host

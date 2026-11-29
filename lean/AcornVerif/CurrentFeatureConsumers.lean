@@ -1,5 +1,9 @@
-import Acorn.FeatureLifecycle
-import AcornVerif.CurrentLearnerCheck
+module
+
+public import Acorn.FeatureLifecycle
+public import AcornVerif.CurrentLearnerCheck
+
+@[expose] public section
 
 namespace AcornVerif.CurrentFeatureConsumers
 open Acorn Acorn.Features AcornVerif.CurrentLearner
@@ -37,8 +41,9 @@ theorem retire_absent {config : Acorn.Config} {dimension : Dimension}
 
 theorem managed_retire_absent {config : Acorn.Config} {dimension : Dimension}
     (learner : Managed config dimension) (feature : FeatIdx dimension) :
-    feature ∉ (learner.retire feature).state.transient.eligible :=
-  retire_absent learner.state feature (managed_schedule learner).2.1
+    feature ∉ (learner.retire feature).state.transient.eligible := by
+  rw [Managed.retire_def, Managed.apply_state, SwiftTd.Entry.apply_def]
+  exact retire_absent learner.state feature (managed_schedule learner).2.1
 
 theorem ensemble_reset {config : Features.Config} {criterion : Criterion}
     {dimension : Dimension} {discounts : List Discount}
@@ -62,10 +67,22 @@ theorem ensemble_reset {config : Features.Config} {criterion : Criterion}
       NumericState.writeZBar, NumericState.writeDeltaWeight, NumericState.writeZDelta,
       NumericState.writeH, NumericState.writeHOld, NumericState.writeHTemp,
       NumericState.writeLastAlpha, NumericState.removeEligibleAt]
+  have absent := managed_retire_absent before.2 feature
+  have hst : (before.2.retire feature).state = before.2.state.retireIndex feature := by
+    rw [Managed.retire_def, Managed.apply_state, SwiftTd.Entry.apply_def]
+  change registers (before.2.retire feature).state feature = Vector.replicate 9 Binary32.zero ∧
+    ((before.2.retire feature).state.weights.get feature).value = Binary32.zero ∧
+    ((before.2.retire feature).state.beta.get feature).value =
+      (before.2.retire feature).state.rails.initial.value ∧
+    (∃ prior ∈ ensemble.readers,
+      (before.2.retire feature).state.transient.vOld = prior.2.state.transient.vOld ∧
+      (before.2.retire feature).state.transient.vDelta = prior.2.state.transient.vDelta) ∧
+    feature ∉ (before.2.retire feature).state.transient.eligible
+  rw [hst] at absent ⊢
   exact ⟨cleared.1, cleared.2.1,
     cleared.2.2.1.trans (congrArg (fun r : StepSizeRails before.1 => r.initial.value) rails.symm),
     ⟨before, beforeMember, cleared.2.2.2.1, cleared.2.2.2.2⟩,
-    managed_retire_absent before.2 feature⟩
+    absent⟩
 
 theorem managed_capacity {config : Acorn.Config} {dimension : Dimension}
     (learner : Managed config dimension) : learner.state.eligibleCount ≤ dimension.capacity :=

@@ -1,6 +1,10 @@
-import Acorn.Options
-import Acorn.Control
-import Acorn.FeatureReferences
+module
+
+public import Acorn.Options
+public import Acorn.Control
+public import Acorn.FeatureReferences
+
+@[expose] public section
 
 namespace Acorn.Features
 
@@ -155,7 +159,10 @@ theorem Skill.beginTemporal_def {config : Config} {criterion : Criterion} {dimen
       let skill := if learning then { begun.1 with model := (models.begin begun.1.model features).val }
         else begun.1
       (skill, begun.2) := by
-  cases learning <;> rfl
+  unfold Skill.beginTemporal Skill.beginTemporalCosted Skill.beginOption
+  rw [Costed.bind_val, Costed.bind_val, Costed.pure_val, Costed.ite_val]
+  cases learning <;>
+    simp only [↓reduceIte, Bool.false_eq_true, ← Costed.bind_eq, Costed.bind_val, Costed.pure_val]
 
 theorem Skill.beginTemporal_policy {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
@@ -166,6 +173,7 @@ theorem Skill.beginTemporal_policy {config : Config} {criterion : Criterion} {di
         (count := actions) features
         (rate.resolve fun _ => (skill.beginTemporal models features potential learning
           rate).1.policy.exploreRate (count := actions)) := by
+  rw [Skill.beginTemporal_def]
   cases learning <;> exact skill.begin_policy features potential _ rate
 
 def Skill.stepTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
@@ -204,10 +212,8 @@ theorem Skill.stepTemporal_eq {config : Config} {criterion : Criterion} {dimensi
         else result.1
       (skill, result.2) := by
   unfold Skill.stepTemporal Skill.stepTemporalCosted Skill.optionStep
-  generalize skill.optionStepCosted activation next reward gain rng = stepped
-  obtain ⟨⟨⟨interest, policy, model, following⟩, rest⟩, work, single⟩ := stepped
-  dsimp only [Costed.bind, Costed.ite_val]
-  split <;> rfl
+  rw [← Costed.bind_eq, Costed.bind_val, Costed.ite_val]
+  split <;> simp only [← Costed.bind_eq, Costed.bind_val, Costed.pure_val]
 
 def Skill.creditTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
@@ -242,10 +248,8 @@ theorem Skill.creditTemporal_def {config : Config} {criterion : Criterion} {dime
         { credited with model := (models.step credited.model next.features activation.age reward).val }
         else credited := by
   unfold Skill.creditTemporal Skill.creditTemporalCosted Skill.optionCredit
-  generalize skill.optionCreditCosted activation next drawn reward gain = credited
-  obtain ⟨⟨interest, policy, model, following⟩, work, single⟩ := credited
-  dsimp only [Costed.bind_val, Costed.ite_val]
-  split <;> rfl
+  rw [Costed.bind_val, Costed.ite_val]
+  split <;> simp only [← Costed.bind_eq, Costed.bind_val, Costed.pure_val]
 
 theorem Skill.stepTemporal_credit {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
@@ -287,7 +291,10 @@ theorem Skill.endTemporal_def {config : Config} {criterion : Criterion} {dimensi
       let result := skill.terminateOption ending.activation ending.potential reward terminal gain
       if ending.activation.learning then
         { result with model := (models.terminal result.model value features reward).val }
-        else result := rfl
+        else result := by
+  unfold Skill.endTemporal Skill.endTemporalCosted Skill.terminateOption
+  rw [Costed.bind_val, Costed.ite_val]
+  split <;> simp only [← Costed.bind_eq, Costed.bind_val, Costed.pure_val]
 
 def Skill.startFollowingCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
@@ -332,7 +339,11 @@ theorem Skill.startFollowing_def {config : Config} {criterion : Criterion} {dime
           (frozen.values.get action),
         if consistent then (models.restart model features ⟨0, by decide⟩).val else model,
         some ⟨⟨1, by decide⟩, consistent, potential⟩⟩ := by
-  cases rate <;> rfl
+  unfold Skill.startFollowing Skill.startFollowingCosted
+  simp only [Costed.bind_val, ConsumerRate.resolveCosted_val, Costed.ite_val, Costed.pure_val,
+    Costed.op_val, Controller.snapshot, Controller.exploreRate, PolicySnapshot.consistent,
+    Controller.startStep]
+  rfl
 
 def Skill.stopFollowingCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
@@ -370,7 +381,9 @@ theorem Skill.stopFollowing_def {config : Config} {criterion : Criterion} {dimen
       ⟨interest, policy.stopStep stopping,
         if following.live then (models.stop model value features reward).val else model, none⟩ := by
   unfold Skill.stopFollowing Skill.stopFollowingCosted
-  cases following.live <;> rfl
+  rw [Costed.bind_val, Costed.bind_val, Costed.charge_val, Costed.ite_val, Costed.pure_val]
+  cases following.live <;>
+    simp only [↓reduceIte, Bool.false_eq_true, Costed.pure_val, Controller.stopStep]
 
 def Skill.followTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
@@ -450,8 +463,10 @@ theorem Skill.followTemporal_def {config : Config} {criterion : Criterion} {dime
     dsimp only
     rw [Costed.bind_val, Skill.decideOption]
     split
-    · cases following.live <;> rfl
-    · rfl
+    · simp only [Costed.bind_val, Costed.ite_val, Costed.pure_val, Costed.op_val,
+        PolicySnapshot.consistent, Controller.backupStep]
+      rfl
+    · simp only [Costed.bind_val, Skill.stopFollowing, Skill.startFollowing]
 
 def Skill.settleFollowingCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
@@ -510,12 +525,13 @@ theorem Skill.settleFollowing_def {config : Config} {criterion : Criterion}
           skill.stopFollowing models value features following potential estimate reward gain := by
   unfold Skill.settleFollowing Skill.settleFollowingCosted
   cases skill.following with
-  | none => rfl
+  | none => exact Costed.pure_val _
   | some following =>
     dsimp only
     rw [Costed.bind_val, Skill.decideOption]
     split
-    · cases following.live <;> rfl
+    · simp only [Costed.bind_val, Costed.charge_val, Costed.ite_val, Costed.pure_val,
+        Controller.backupError, Controller.stopStep]
     · rfl
 
 def Skill.settleTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
@@ -551,7 +567,11 @@ theorem Skill.settleTemporal_def {config : Config} {criterion : Criterion}
       if learning then
         skill.settleFollowing models value features potential goal estimate rate reward gain
       else skill := by
-  cases learning <;> rfl
+  unfold Skill.settleTemporal Skill.settleTemporalCosted
+  rw [Costed.ite_val]
+  cases learning
+  · simp only [Bool.false_eq_true, ↓reduceIte, Costed.pure_val]
+  · simp only [↓reduceIte, Skill.settleFollowing]
 
 def Skill.startTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
@@ -588,7 +608,9 @@ theorem Skill.startTemporal_def {config : Config} {criterion : Criterion}
         drawn =
       let begun := (skill.settleTemporal models value features potential goal estimate rate reward
         gain learning).beginTemporal models features potential learning rate
-      begun.1.creditTemporal models begun.2.1 begun.2.2 drawn reward gain := rfl
+      begun.1.creditTemporal models begun.2.1 begun.2.2 drawn reward gain := by
+  simp only [Skill.startTemporal, Skill.startTemporalCosted, Costed.bind_val,
+    Skill.settleTemporal, Skill.beginTemporal, Skill.creditTemporal]
 
 theorem Skill.startTemporal_step {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
@@ -647,10 +669,14 @@ theorem Skill.startTemporal_interest {config : Config} {criterion : Criterion}
       | none => rfl
       | some following =>
         dsimp only
-        split <;> rfl
+        split
+        · rfl
+        · rw [Skill.stopFollowing_def]
     · rfl
-  rw [← settled]
-  cases learning <;> rfl
+  rw [← settled, Skill.beginTemporal_def]
+  dsimp only
+  cases learning <;>
+    simp only [↓reduceIte, Bool.false_eq_true, (Skill.beginOption_def ..).1] <;> rfl
 
 theorem Skill.startFollowing_interest {config : Config} {criterion : Criterion}
     {dimension : Dimension}
@@ -659,7 +685,8 @@ theorem Skill.startFollowing_interest {config : Config} {criterion : Criterion}
     (potential : Potential) (rate : ConsumerRate) (action : Action actions.word.toNat)
     (behaviour : Vector Binary32 actions.word.toNat) :
     (skill.startFollowing models features potential rate action behaviour).interest =
-      skill.interest := rfl
+      skill.interest := by
+  rw [Skill.startFollowing_def]
 
 theorem Skill.stopFollowing_owner {config : Config} {criterion : Criterion}
     {dimension : Dimension}
@@ -670,8 +697,9 @@ theorem Skill.stopFollowing_owner {config : Config} {criterion : Criterion}
     (skill.stopFollowing models value features following potential estimate reward
         gain).interest = skill.interest ∧
       (skill.stopFollowing models value features following potential estimate reward
-        gain).following = none :=
-  ⟨rfl, rfl⟩
+        gain).following = none := by
+  rw [Skill.stopFollowing_def]
+  exact ⟨rfl, rfl⟩
 
 theorem Skill.followTemporal_interest {config : Config} {criterion : Criterion}
     {dimension : Dimension}
@@ -686,10 +714,12 @@ theorem Skill.followTemporal_interest {config : Config} {criterion : Criterion}
       reward gain).interest = skill.interest := by
   rw [Skill.followTemporal_def]
   cases skill.following with
-  | none => rfl
+  | none => exact skill.startFollowing_interest ..
   | some following =>
     dsimp only
-    split <;> rfl
+    split
+    · rfl
+    · rw [Skill.startFollowing_interest, (skill.stopFollowing_owner ..).1]
 
 theorem Skill.followTemporal_linked {config : Config} {criterion : Criterion}
     {dimension : Dimension}
@@ -704,10 +734,12 @@ theorem Skill.followTemporal_linked {config : Config} {criterion : Criterion}
       reward gain).following.map (·.previous)) = some potential := by
   rw [Skill.followTemporal_def]
   cases skill.following with
-  | none => rfl
+  | none => rw [Skill.startFollowing_def]; rfl
   | some following =>
     dsimp only
-    split <;> rfl
+    split
+    · rfl
+    · rw [Skill.startFollowing_def]; rfl
 
 theorem Skill.settleFollowing_owner {config : Config} {criterion : Criterion}
     {dimension : Dimension}
@@ -725,7 +757,9 @@ theorem Skill.settleFollowing_owner {config : Config} {criterion : Criterion}
   | none => exact ⟨rfl, linked⟩
   | some following =>
     dsimp only
-    split <;> exact ⟨rfl, rfl⟩
+    split
+    · exact ⟨rfl, rfl⟩
+    · exact skill.stopFollowing_owner ..
 
 theorem Skill.settleFollowing_unlinked {config : Config} {criterion : Criterion}
     {dimension : Dimension}

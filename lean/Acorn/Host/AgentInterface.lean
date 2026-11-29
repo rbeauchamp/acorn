@@ -1,7 +1,11 @@
-import Acorn.Handcrafted.StepParts
-import Acorn.Handcrafted.GridWorld
-import Acorn.Host.Runner
-import Acorn.Host.AgentDiagnostics
+module
+
+public import Acorn.Handcrafted.StepParts
+public import Acorn.Handcrafted.GridWorld
+public import Acorn.Host.Runner
+public import Acorn.Host.AgentDiagnostics
+
+@[expose] public section
 
 namespace Acorn.Handcrafted
 open Features
@@ -103,6 +107,7 @@ theorem Agent.grid_words (state : Agent Grid.interface profile config criterion 
     state.words (Grid.frame mode obs achieved) =
       observationWords obs
         (feedbackPredictions state.control.runtime.references.demonPredictions) mode := by
+  rw [Agent.words_def]
   exact congrArg (sensorWords obs mode ++ ·) (Grid.feedback_eq
     (feedbackPredictions state.control.runtime.references.demonPredictions))
 
@@ -111,8 +116,7 @@ theorem Agent.grid_encode (state : Agent Grid.interface profile config criterion
     (state.frame (Grid.frame profile.taskMode obs achieved)).active =
       profile.encode dimension state.control.runtime.lifecycle.representation.bank obs
         (feedbackPredictions state.control.runtime.references.demonPredictions) := by
-  change encode dimension _ (state.words (Grid.frame profile.taskMode obs achieved)) _ = _
-  rw [Agent.grid_words]
+  rw [(state.frame (Grid.frame profile.taskMode obs achieved)).fresh, Agent.grid_words]
   rfl
 
 theorem Agent.grid_inputs (state : Agent Grid.interface profile config criterion dimension planning)

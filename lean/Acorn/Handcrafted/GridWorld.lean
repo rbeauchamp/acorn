@@ -1,7 +1,11 @@
-import Acorn.Handcrafted.Cumulants
-import Acorn.Handcrafted.PredictionControl
-import Acorn.Handcrafted.TemporalProfile
-import Acorn.Host.Terrain
+module
+
+public import Acorn.Handcrafted.Cumulants
+public import Acorn.Handcrafted.PredictionControl
+public import Acorn.Handcrafted.TemporalProfile
+public import Acorn.Host.Terrain
+
+@[expose] public section
 
 namespace Acorn.Handcrafted
 open Features Host

@@ -1,5 +1,9 @@
-import AcornVerif.CurrentCreditHorizon
-import AcornVerif.CurrentGridWorld
+module
+
+public import AcornVerif.CurrentCreditHorizon
+public import AcornVerif.CurrentGridWorld
+
+@[expose] public section
 
 namespace AcornVerif.CurrentFirstCredit
 open Acorn Acorn.Features Acorn.Handcrafted
@@ -83,9 +87,13 @@ theorem initial_bank_predictions (features : SwiftTd.ActiveSet dimension) :
     ∀ (discounts : List Discount) (cumulants : Cumulants discounts),
       ((DemonBank.initial dimension discounts).step features cumulants).predictions =
         PredictionCache.initial discounts
-  | [], .nil => rfl
-  | discount :: rest, .cons origin value tail => by
+  | [], .nil => by
     rw [DemonBank.step_def]
+    rfl
+  | discount :: rest, .cons origin value tail => by
+    change ((DemonBank.cons (Managed.initial _ dimension)
+      (DemonBank.initial dimension rest)).step features (.cons origin value tail)).predictions = _
+    rw [DemonBank.step_cons_predictions, NumericState.step_def]
     change PredictionCache.cons (Prediction.project _
       ((NumericState.initial _ dimension).linearPrediction features))
         ((DemonBank.initial dimension rest).step features tail).predictions = _

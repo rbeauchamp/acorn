@@ -1,4 +1,8 @@
-import Acorn.Handcrafted.AgentEpisodes
+module
+
+public import Acorn.Handcrafted.AgentEpisodes
+
+@[expose] public section
 
 namespace Acorn.Handcrafted
 open Features
@@ -59,7 +63,9 @@ theorem Agent.words_def (state : Agent interface profile config criterion dimens
     state.words observation =
       observation.words ++
         feedbackWords interface.feedback interface.layout
-          state.control.runtime.references.demonPredictions.words 0 := rfl
+          state.control.runtime.references.demonPredictions.words 0 := by
+  simp only [Agent.words, Agent.wordsCosted, Costed.bind_val, Costed.append_val,
+    PredictionCache.words, feedbackWords]
 
 theorem Agent.words_disjoint (state : Agent interface profile config criterion dimension planning)
     (observation : Frame interface) :
@@ -89,7 +95,14 @@ def Agent.frame (state : Agent interface profile config criterion dimension plan
 theorem Agent.frame_def (state : Agent interface profile config criterion dimension planning)
     (observation : Frame interface) :
     state.frame observation =
-      state.control.runtime.encodeCurrent (state.words observation) observation.symbols := rfl
+      state.control.runtime.encodeCurrent (state.words observation) observation.symbols := by
+  unfold Agent.frame Agent.frameCosted
+  rw [Costed.bind_val]
+  generalize (Costed.attach (state.wordsCosted observation)).val = read
+  rcases read with ⟨words, hwords⟩
+  dsimp only at hwords ⊢
+  subst hwords
+  rfl
 
 theorem Agent.words_length (state : Agent interface profile config criterion dimension planning)
     (observation : Frame interface) :

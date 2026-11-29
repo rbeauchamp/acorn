@@ -1,4 +1,8 @@
-import Acorn.Host.Viewer.Lifecycle
+module
+
+public import Acorn.Host.Viewer.Lifecycle
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 
@@ -44,11 +48,31 @@ private def admitMapPrefix (bytes : ByteArray) (start : Nat)
   else .ok ⟨(), by intro index inside; exact admitted index (by omega) inside⟩
 termination_by bytes.size - start
 
-def MapBytes.admit (key : MapKey) (bytes : ByteArray) : Except String (MapBytes key) := do
+@[no_expose] def MapBytes.admit (key : MapKey) (bytes : ByteArray) : Except String (MapBytes key) := do
   if shape : bytes.size = key.side.val * key.side.val then
     let legal ← admitMapPrefix bytes 0 (by intro index lower; omega)
     return ⟨bytes, shape, legal.property⟩
   else throw "retained map has the wrong cell count"
+
+def mapIndex (side : MapSide) (x y : Int) : Option (Fin (side.val * side.val)) :=
+  if bounds : 0 ≤ x ∧ x < side.val ∧ 0 ≤ y ∧ y < side.val then
+    have hx : x.toNat < side.val := by omega
+    have hy : y.toNat < side.val := by omega
+    have indexBound : y.toNat * side.val + x.toNat < side.val * side.val := by
+      calc
+        y.toNat * side.val + x.toNat < y.toNat * side.val + side.val := Nat.add_lt_add_left hx _
+        _ = (y.toNat + 1) * side.val := by rw [Nat.add_mul, Nat.one_mul]
+        _ ≤ side.val * side.val := Nat.mul_le_mul_right side.val (by omega)
+    some ⟨y.toNat * side.val + x.toNat, indexBound⟩
+  else none
+
+end Acorn.Host.Viewer
+
+end
+
+public section
+
+namespace Acorn.Host.Viewer
 
 structure WorldMemory (key : MapKey) where
   private mk ::
@@ -73,22 +97,32 @@ def WorldMemory.changeCount {key : MapKey} (memory : WorldMemory key) : Nat := m
 
 def WorldMemory.restore (key : MapKey) (cells : MapBytes key) : WorldMemory key := ⟨cells, true, 0⟩
 
+private theorem byteArray_size_set (a : ByteArray) (i : Nat) (v : UInt8) (h : i < a.size) :
+    (a.set i v h).size = a.size := by
+  cases a with | mk bs => exact Array.size_set h
+
+private theorem byteArray_getElem_set (a : ByteArray) (i j : Nat) (v : UInt8)
+    (hi : i < a.size) (hj : j < (a.set i v hi).size) :
+    (a.set i v hi)[j]'hj = if i = j then v else a[j]'(byteArray_size_set a i v hi ▸ hj) := by
+  cases a with | mk bs => exact Array.getElem_set ..
+
 def WorldMemory.paint {key : MapKey} (memory : WorldMemory key)
     (index : Fin (key.side.val * key.side.val)) (kind : Fin 8) : WorldMemory key :=
   let byte := UInt8.ofNatLT kind.val (by have := kind.isLt; change kind.val < 256; omega)
-  have indexBound : index.val < memory.cells.bytes.size := by rw [memory.cells.size]; exact index.isLt
-  if memory.cells.bytes[index.val] = byte then memory else
+  let bytes := memory.cells.bytes
+  have indexBound : index.val < bytes.size := by rw [memory.cells.size]; exact index.isLt
+  if bytes[index.val] = byte then memory else
+  have hbytesSize : (bytes.set index.val byte indexBound).size = bytes.size :=
+    byteArray_size_set bytes index.val byte indexBound
   let cells : MapBytes key :=
-    ⟨memory.cells.bytes.set! index.val byte,
-      by simpa using memory.cells.size,
+    ⟨bytes.set index.val byte indexBound,
+      hbytesSize.trans memory.cells.size,
       by
         intro other bound
-        have original : other < memory.cells.bytes.size := by simpa using bound
-        have indexBound : index.val < memory.cells.bytes.size := by rw [memory.cells.size]; exact index.isLt
-        rw [ByteArray.getElem_set! _ _ _ _ indexBound original]
+        rw [byteArray_getElem_set bytes index.val other byte indexBound bound]
         split
         · left; simp [byte]
-        · exact memory.cells.legal other original⟩
+        · exact memory.cells.legal other (hbytesSize ▸ bound)⟩
   { memory with cells, changes := memory.changes + 1 }
 
 def WorldMemory.seen {key : MapKey} (memory : WorldMemory key) : Nat :=
@@ -96,18 +130,6 @@ def WorldMemory.seen {key : MapKey} (memory : WorldMemory key) : Nat :=
 
 def WorldMemory.markPartial {key : MapKey} (memory : WorldMemory key) : WorldMemory key :=
   { memory with incomplete := true, changes := memory.changes + if memory.incomplete then 0 else 1 }
-
-def mapIndex (side : MapSide) (x y : Int) : Option (Fin (side.val * side.val)) :=
-  if bounds : 0 ≤ x ∧ x < side.val ∧ 0 ≤ y ∧ y < side.val then
-    have hx : x.toNat < side.val := by omega
-    have hy : y.toNat < side.val := by omega
-    have indexBound : y.toNat * side.val + x.toNat < side.val * side.val := by
-      calc
-        y.toNat * side.val + x.toNat < y.toNat * side.val + side.val := Nat.add_lt_add_left hx _
-        _ = (y.toNat + 1) * side.val := by rw [Nat.add_mul, Nat.one_mul]
-        _ ≤ side.val * side.val := Nat.mul_le_mul_right side.val (by omega)
-    some ⟨y.toNat * side.val + x.toNat, indexBound⟩
-  else none
 
 def WorldMemory.absorb {key : MapKey} (memory : WorldMemory key)
     (x y : Fin key.side.val) (tiles : Vector (Fin 8) 121) : WorldMemory key := Id.run do
@@ -127,7 +149,7 @@ theorem WorldMemory.seen_bound {key : MapKey} (memory : WorldMemory key) :
   simpa [seen, ← size] using h
 
 theorem WorldMemory.partial_preserves {key : MapKey} (memory : WorldMemory key) :
-    memory.markPartial.cells = memory.cells := rfl
+    memory.markPartial.observations = memory.observations := by rfl
 
 theorem WorldMemory.paint_same_revision {key : MapKey} (memory : WorldMemory key)
     (index : Fin (key.side.val * key.side.val)) (kind : Fin 8)

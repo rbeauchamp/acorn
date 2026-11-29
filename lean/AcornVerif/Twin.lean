@@ -1,4 +1,8 @@
-import AcornVerif.Blindness
+module
+
+public import AcornVerif.Blindness
+
+@[expose] public section
 
 namespace AcornVerif.Kernel
 open Acorn.Features

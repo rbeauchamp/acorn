@@ -1,8 +1,12 @@
-import AcornVerif.CurrentDivision
-import Acorn.Host.Geometry
-import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.LeanModel
-import FloatLib.Floats.Formats.BinaryInterchange.Format.Catalog
-import FloatLib.Floats.Formats.Flocq.Theory.Analysis.Ulp
+module
+
+public import AcornVerif.CurrentDivision
+public import Acorn.Host.Geometry
+public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.LeanModel
+public import FloatLib.Floats.Formats.BinaryInterchange.Format.Catalog
+public import FloatLib.Floats.Formats.Flocq.Theory.Analysis.Ulp
+
+@[expose] public section
 
 open Acorn
 open Float.Model (Format UnpackedFloat)

@@ -1,8 +1,13 @@
-import Acorn.Host.Viewer.Html
-import Acorn.Host.Viewer.Broadcast
-import Acorn.Host.Viewer.BrowserKernel
-import Acorn.Host.Viewer.ControlRequest
-import Acorn.Host.Viewer.DecimalText
+module
+
+public import Acorn.Host.Viewer.Html
+public import Acorn.Host.Viewer.Broadcast
+public import Acorn.Host.Viewer.BrowserKernel
+public import Acorn.Host.Viewer.ControlRequest
+public import Acorn.Host.Viewer.DecimalText
+import all Init.Data.Repr
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 
@@ -86,7 +91,7 @@ private def ViewQuery.queryParts (q : ViewQuery) : List String :=
   (if q.stream then ["stream=1"] else []) ++
   (if q.watch then ["watch=1"] else [])
 
-def ViewQuery.href (q : ViewQuery) : String :=
+@[no_expose] def ViewQuery.href (q : ViewQuery) : String :=
   match q.queryParts with
   | [] => "/"
   | parts => "/?" ++ joinQueryParts parts
@@ -1553,7 +1558,7 @@ private def renderCycleBucketTable (frame : ServerFrame) : Node :=
       el .tbody [] rows
     ]
 
-def renderViewerPage (snapshot : BroadcastSnapshot) (query : ViewQuery)
+@[no_expose] def renderViewerPage (snapshot : BroadcastSnapshot) (query : ViewQuery)
     (token : String) (notice : Option ControlNotice) (nowMonoMs : Nat) : Document :=
   let lifecycle := snapshot.lifecycle
   let phase := lifecycle.phaseValue

@@ -1,5 +1,9 @@
-import AcornVerif.CurrentState
-import AcornVerif.CurrentPrediction
+module
+
+public import AcornVerif.CurrentState
+public import AcornVerif.CurrentPrediction
+
+@[expose] public section
 
 open Acorn
 open Float.Model (Format UnpackedFloat)

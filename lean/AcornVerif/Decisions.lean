@@ -1,24 +1,29 @@
-import Regula.Contract
-import Acorn.Host.Attempt
-import AcornVerif.AgreementLifecycle
-import AcornVerif.AgreementTelemetryPrecision
-import AcornVerif.CurrentActions
-import AcornVerif.CurrentAgent
-import AcornVerif.CurrentAgreement
-import AcornVerif.CurrentCertificates
-import AcornVerif.CurrentCheckpoint
-import AcornVerif.CurrentControl
-import AcornVerif.CurrentExponential
-import AcornVerif.CurrentLifetime
-import AcornVerif.CurrentRunner
-import AcornVerif.CurrentSpawn
-import AcornVerif.CurrentTemporal
-import AcornVerif.CurrentTerrain
-import AcornVerif.CurrentWorld
-import AcornVerif.Decimal
-import AcornVerif.Endurance
-import AcornVerif.FloatLibBridge
-import AcornVerif.TemporalSupport
+module
+
+public import Regula.Contract
+import all Regula.Contract
+public import Acorn.Host.Attempt
+public import AcornVerif.AgreementLifecycle
+public import AcornVerif.AgreementTelemetryPrecision
+public import AcornVerif.CurrentActions
+public import AcornVerif.CurrentAgent
+public import AcornVerif.CurrentAgreement
+public import AcornVerif.CurrentCertificates
+public import AcornVerif.CurrentCheckpoint
+public import AcornVerif.CurrentControl
+public import AcornVerif.CurrentExponential
+public import AcornVerif.CurrentLifetime
+public import AcornVerif.CurrentRunner
+public import AcornVerif.CurrentSpawn
+public import AcornVerif.CurrentTemporal
+public import AcornVerif.CurrentTerrain
+public import AcornVerif.CurrentWorld
+public import AcornVerif.Decimal
+public import AcornVerif.Endurance
+public import AcornVerif.FloatLibBridge
+public import AcornVerif.TemporalSupport
+
+@[expose] public section
 
 namespace AcornVerif.Decisions
 open Acorn Acorn.Checkpoint Acorn.Features Acorn.Handcrafted Acorn.Lifetime
@@ -154,6 +159,77 @@ private theorem replayCertified_iff {config : Host.WorldConfig} (world : Host.Wo
     | nil => exact absurd positive (Nat.lt_irrefl 0)
     | cons action rest => rfl
 
+private theorem vector_mapM_stateT_isOk_eq {ε S α β : Type} {n : Nat}
+    (f : α → StateT S (Except ε) β) (xs : Vector α n) (s : S) :
+    ((Vector.mapM f xs).run s).isOk = ((List.mapM f xs.toArray.toList).run s).isOk := by
+  have h1 : ((Vector.toArray <$> Vector.mapM f xs).run s).isOk =
+      ((Vector.mapM f xs).run s).isOk := by
+    simp only [Functor.map, StateT.map, StateT.run, bind, Except.bind, pure, Except.pure,
+      Except.isOk, Except.toBool]
+    cases Vector.mapM f xs s <;> rfl
+  have h2 : ((Array.toList <$> Array.mapM f xs.toArray).run s).isOk =
+      ((Array.mapM f xs.toArray).run s).isOk := by
+    simp only [Functor.map, StateT.map, StateT.run, bind, Except.bind, pure, Except.pure,
+      Except.isOk, Except.toBool]
+    cases Array.mapM f xs.toArray s <;> rfl
+  rw [← h1, Vector.toArray_mapM, ← h2, Array.toList_mapM]
+
+private theorem wander_empty_isOk {config : Host.WorldConfig} (world : Host.World config)
+    (noDeer : world.deer.entries = #[]) : (Host.wanderPopulation world).isOk = true := by
+  unfold Host.wanderPopulation
+  dsimp only [bind, Except.bind, pure, Except.pure]
+  let op : Host.Position → StateT Rng.Xoshiro256 (Except Host.WorldError) Host.Position :=
+    fun position rng => Host.wanderDeer world position rng
+  have hm := vector_mapM_stateT_isOk_eq op ⟨world.deer.entries, rfl⟩ world.rng
+  cases h : (Vector.mapM op ⟨world.deer.entries, rfl⟩).run world.rng with
+  | error e =>
+    rw [h, noDeer] at hm
+    simp [Except.isOk, Except.toBool, List.mapM, List.mapM.loop, StateT.run, pure,
+      StateT.pure, Except.pure] at hm
+  | ok val => rfl
+
+private theorem wide_wait_step_ok :
+    ∃ next ev, ((Host.World.empty wide).setGoal (.survive 0)).step .wait = .ok (next, ev) := by
+  let w := (Host.World.empty wide).setGoal (.survive 0)
+  have hpay : (Host.payAndAct w .wait).isOk = true := by decide
+  cases hp : Host.payAndAct w .wait with
+  | error e => rw [hp] at hpay; cases hpay
+  | ok active =>
+    have hdeer : (Host.wanderPopulation
+        { w.applyActive active with time := (w.applyActive active).time + 1 }).isOk = true :=
+      wander_empty_isOk _ rfl
+    cases hw : Host.wanderPopulation
+        { w.applyActive active with time := (w.applyActive active).time + 1 } with
+    | error e => rw [hw] at hdeer; cases hdeer
+    | ok moved =>
+      have hfood : Host.spawnFood
+          { w.applyActive active with time := (w.applyActive active).time + 1 } moved.2 =
+          .ok ((w.applyActive active).food, moved.2) := by
+        unfold Host.spawnFood
+        have hlt : ((w.applyActive active).food.entries.size < wide.raw.foodCap.toNat) =
+            false := by
+          change ((w.applyActive active).food.entries.size < 0) = false
+          simp
+        simp [hlt, pure, Except.pure]
+      let next := (w.applyActive active).applyPassive
+        ⟨moved.1, (w.applyActive active).food, moved.2⟩
+      let ev : Host.StepResult := { active.events with done := decide next.GoalSatisfied }
+      refine ⟨next, ev, ?_⟩
+      dsimp only [w] at hp hw hfood
+      unfold Host.World.step Host.passiveChange
+      simp only [hp, hw, hfood, bind, Except.bind, pure, Except.pure]
+      rfl
+
+private theorem wide_wait_replay :
+    Host.replayCertified (Host.World.empty wide) (.survive 0) 1 [.wait] = true := by
+  obtain ⟨next, ev, hstep⟩ := wide_wait_step_ok
+  have hgoal := Host.World.step_goal _ next .wait ev hstep
+  unfold Host.replayCertified Host.World.advanceActions
+  simp only [hstep, bind, Except.bind]
+  change (true && true) && next.goalSatisfied = true
+  simp only [Bool.and_self, Bool.true_and]
+  exact (Host.World.goalSatisfied_iff next).mpr ⟨.survive 0, hgoal.1, Nat.zero_le _⟩
+
 theorem replay_certified : Regula.ExecutableContract @Host.replayCertified (fun check =>
     Regula.Decides (· = true)
       (fun input : Replay => Replays input.world input.goal input.cap input.actions)
@@ -161,7 +237,7 @@ theorem replay_certified : Regula.ExecutableContract @Host.replayCertified (fun 
         @check input.config input.world input.goal input.cap input.actions)) :=
   ⟨decides (fun input => replayCertified_iff input.world input.goal input.cap input.actions)
     ⟨⟨wide, Host.World.empty wide, .survive 0, 1, [.wait]⟩,
-      (replayCertified_iff _ _ _ _).mp (by decide +kernel)⟩
+      (replayCertified_iff _ _ _ _).mp wide_wait_replay⟩
     ⟨⟨wide, Host.World.empty wide, .survive 0, 1, []⟩,
       fun ⟨positive, _⟩ => absurd positive (Nat.lt_irrefl 0)⟩⟩
 
@@ -299,7 +375,12 @@ theorem replay_check : Regula.ExecutableContract @Host.ReplayCertificate.check (
       split
       · exact ⟨fun _ => by assumption, fun _ => rfl⟩
       · exact ⟨fun present => by simp at present, fun accepted => by contradiction⟩)
-    ⟨⟨wide, Host.World.empty wide, .survive 0, 1, [.wait]⟩, by decide +kernel⟩
+    ⟨⟨wide, Host.World.empty wide, .survive 0, 1, [.wait]⟩, by
+      change (Host.ReplayCertificate.check (Host.World.empty wide) (.survive 0) 1
+        [.wait]).isSome = true
+      unfold Host.ReplayCertificate.check
+      rw [dite_eq_left_of_eq_true (eq_true wide_wait_replay)]
+      rfl⟩
     ⟨⟨wide, Host.World.empty wide, .survive 0, 1, []⟩, by decide⟩⟩
 
 structure BlockedCheck where
@@ -926,7 +1007,10 @@ private theorem fresh_observes (cap : UInt64) : ((fresh cap).run.world.observe).
     omega
 
 private theorem fresh_waits : ((fresh 1).run.world.step .wait).isOk = true := by
-  decide +kernel
+  obtain ⟨next, ev, hstep⟩ := wide_wait_step_ok
+  change (((Host.World.empty wide).setGoal (.survive 0)).step .wait).isOk = true
+  rw [hstep]
+  rfl
 
 private theorem finish_isOk {order : StepOrder} {config : Host.WorldConfig} {α β : Type}
     {goal : Host.Goal} {cap : UInt64} (callbacks : Host.AgentCallbacks order α β)
@@ -1308,7 +1392,22 @@ theorem spawn_select_accepts : Regula.ExecutableContract @Host.selectSpawn (fun 
          ⟨{ oneTile.raw with baseScale := ⟨0x00000000⟩ },
            oneTile.positiveSide, oneTile.positiveDay⟩
        refine ⟨⟨zeroTile, Host.World.empty zeroTile⟩, ?_⟩
-       decide +kernel }⟩
+       change ¬ (Host.selectSpawn (Host.World.empty zeroTile)).isOk = true
+       unfold Host.selectSpawn
+       simp only [Std.Legacy.Range.forIn_eq_forIn_range', Std.Legacy.Range.size,
+         Nat.sub_zero, Nat.add_sub_cancel, Nat.div_one]
+       have h0 : (Host.considerSpawn (Host.World.empty zeroTile) 0 0 none).isOk = false := by
+         unfold Host.considerSpawn Host.countKindNear
+         simp only [Std.Legacy.Range.forIn_eq_forIn_range', Std.Legacy.Range.size,
+           Nat.sub_zero, Nat.add_sub_cancel, Nat.div_one]
+         decide +kernel
+       have hside : zeroTile.side = 1 := rfl
+       cases hc : Host.considerSpawn (Host.World.empty zeroTile) 0 0 none with
+       | ok v => rw [hc] at h0; cases h0
+       | error e =>
+         simp [hside, List.range', List.forIn_cons, List.forIn_nil, Host.Direction.fromIndex,
+           Host.Direction.delta, hc, bind, Except.bind, pure, Except.pure,
+           Except.isOk, Except.toBool] }⟩
 
 structure WorldObserveTile where
   config : Host.WorldConfig
@@ -1357,7 +1456,21 @@ theorem wander_population_accepts : Regula.ExecutableContract @Host.wanderPopula
            deer := ⟨#[deerPos], by decide⟩
            rng := Rng.Xoshiro256.zero }
        refine ⟨⟨deerCfg, deerWorld⟩, ?_⟩
-       decide +kernel }⟩
+       change ¬ (Host.wanderPopulation deerWorld).isOk = true
+       unfold Host.wanderPopulation
+       dsimp only [bind, Except.bind, pure, Except.pure]
+       let op : Host.Position → StateT Rng.Xoshiro256 (Except Host.WorldError) Host.Position :=
+         fun position rng => Host.wanderDeer deerWorld position rng
+       have hm := vector_mapM_stateT_isOk_eq op ⟨deerWorld.deer.entries, rfl⟩ deerWorld.rng
+       have herr : ((List.mapM op [deerPos]).run deerWorld.rng).isOk = false := by
+         decide +kernel
+       cases h : (Vector.mapM op ⟨deerWorld.deer.entries, rfl⟩).run deerWorld.rng with
+       | error e => simp [Except.isOk, Except.toBool]
+       | ok val =>
+         rw [h] at hm
+         change true = ((List.mapM op [deerPos]).run deerWorld.rng).isOk at hm
+         rw [herr] at hm
+         cases hm }⟩
 
 structure FoodTrialsInput where
   config : Host.WorldConfig
@@ -1417,6 +1530,10 @@ theorem initialize_deer_accepts : Regula.ExecutableContract @Host.initializeDeer
        let twoZero : Host.WorldConfig :=
          ⟨⟨0, ⟨2, by decide⟩, 1, 0, 1, 1, 1, ⟨0x00000000⟩⟩, by decide, by decide⟩
        refine ⟨⟨twoZero, Host.World.empty twoZero⟩, ?_⟩
+       change ¬ (Host.initializeDeer (Host.World.empty twoZero)).isOk = true
+       unfold Host.initializeDeer
+       simp only [Std.Legacy.Range.forIn_eq_forIn_range', Std.Legacy.Range.size,
+         Nat.sub_zero, Nat.add_sub_cancel, Nat.div_one]
        decide +kernel }⟩
 
 theorem world_admitted_nonrefusal {raw : Host.RawWorldConfig} {config : Host.WorldConfig}
@@ -1440,8 +1557,12 @@ theorem learner_clear : Regula.ExecutableContract @NumericState.clearAt (fun cle
         CurrentLearner.registers input.state input.index = Vector.replicate 9 .zero)
       (fun input : ClearAt => @clearAt input.config input.dimension input.state input.index)) :=
   ⟨decides (fun input => CurrentLearnerCheck.clearAt_iff input.state input.index)
-    ⟨⟨control, narrow, NumericState.initial _ _, first⟩, by decide⟩
-    ⟨⟨control, narrow, traced, first⟩, by decide⟩⟩
+    ⟨⟨control, narrow, NumericState.initial _ _, first⟩,
+      by simp only [CurrentLearner.registers, NumericState.initial,
+        TransientState.zero_def]; decide⟩
+    ⟨⟨control, narrow, traced, first⟩,
+      by simp only [CurrentLearner.registers, traced, NumericState.initial,
+        TransientState.zero_def]; decide⟩⟩
 
 theorem learner_resumable : Regula.ExecutableContract @NumericState.resumable (fun resumable =>
     ∀ {config : Acorn.Config} {dimension : Dimension} (state : NumericState config dimension)
@@ -1469,11 +1590,13 @@ theorem interest_potential : Regula.ExecutableContract @Interest.potential (fun 
         (∃ assignment, interest = .learned assignment) ∨
           ∃ origin tag, interest = .declared origin tag ∧ origin = declared.origin
       cases interest with
-      | learned assignment => exact ⟨fun _ => .inl ⟨assignment, rfl⟩, fun _ => rfl⟩
+      | learned assignment =>
+        exact ⟨fun _ => .inl ⟨assignment, rfl⟩, fun _ => by rw [Interest.potential_def]; rfl⟩
       | declared origin tag =>
         by_cases same : origin = declared.origin
         · rw [show (Interest.declared (config := config) origin tag).potential features
-            declared = some (declared.values.get tag) from ite_eq_left same]
+            declared = some (declared.values.get tag) from by
+              rw [Interest.potential_def]; exact ite_eq_left same]
           exact ⟨fun _ => .inr ⟨origin, tag, rfl, same⟩, fun _ => rfl⟩
         · rw [CurrentTemporal.declared_refusal origin tag features declared same]
           refine ⟨fun accepted => absurd accepted (by decide), ?_⟩
@@ -2027,7 +2150,10 @@ theorem first_loop_prune :
           CurrentLearner.first_element_frame state idx other distinct delta vDelta decay⟩,
     fun learner idx delta vDelta finite =>
       CurrentControl.stop_prunes learner idx delta vDelta finite,
-    by rw [first_element_verdict]; decide,
-    by rw [first_element_verdict]; decide⟩⟩
+    by rw [first_element_verdict]
+       simp only [NumericState.initial, TransientState.zero_def]
+       decide,
+    by rw [first_element_verdict]; simp only [traced, NumericState.initial,
+      TransientState.zero_def]; decide⟩⟩
 
 end AcornVerif.Decisions

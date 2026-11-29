@@ -1,5 +1,9 @@
-import Acorn.Host.Cli
-import Acorn.Host.Viewer.Supervisor
+module
+
+public import Acorn.Host.Cli
+public import Acorn.Host.Viewer.Supervisor
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 

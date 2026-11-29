@@ -1,6 +1,10 @@
-import Acorn.Host.Checkpoint.Image
-import AcornVerif.CurrentFeatureConsumers
-import AcornVerif.CurrentLifetime
+module
+
+public import Acorn.Host.Checkpoint.Image
+public import AcornVerif.CurrentFeatureConsumers
+public import AcornVerif.CurrentLifetime
+
+@[expose] public section
 
 namespace AcornVerif.CurrentImage
 open Acorn Acorn.Checkpoint Acorn.Features Acorn.Handcrafted Acorn.Lifetime
@@ -482,7 +486,8 @@ theorem modelCacheFormat_exact : modelCacheFormat.Exact :=
 
 theorem activationFormat_exact (mode : Bool) : (activationFormat mode).Exact :=
   Format.map_exact (Format.pair_exact (smallFormat_exact _ (by decide)) Format.bool_exact)
-    (fun _ => rfl) (fun _ => rfl)
+    OptionActivation.stored_eta
+    (fun ⟨_, _⟩ => by simp only [OptionActivation.stored_age, OptionActivation.stored_previous])
 
 theorem runFormat_exact (count : Word.Count) : (runFormat count).Exact :=
   Format.map_exact (Format.pair_exact (wideFormat_exact _ (Nat.le_of_lt count.word.toNat_lt))
@@ -519,7 +524,10 @@ theorem snapshotFormat_exact (count : Word.Count) : (snapshotFormat count).Exact
 theorem policyDecisionFormat_exact (count : Word.Count) : (policyDecisionFormat count).Exact :=
   Format.map_exact (Format.pair_exact (snapshotFormat_exact count)
     (Format.pair_exact (wideFormat_exact _ (Nat.le_of_lt count.word.toNat_lt)) Format.bool_exact))
-    (fun _ => rfl) (fun _ => rfl)
+    PolicyDecision.stored_eta
+    (fun ⟨_, _, _⟩ => by
+      simp only [PolicyDecision.stored_snapshot, PolicyDecision.stored_action,
+        PolicyDecision.stored_explored])
 
 theorem sourceFormat_exact : sourceFormat.Exact :=
   Format.map_exact (Format.sum_exact Format.unit_exact (Format.sum_exact Format.unit_exact

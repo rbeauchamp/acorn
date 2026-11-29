@@ -1,5 +1,9 @@
-import Std.Sync.Mutex
-import Acorn.Host.Forever
+module
+
+public import Std.Sync.Mutex
+public import Acorn.Host.Forever
+
+public section
 
 namespace Acorn.Host
 
@@ -37,7 +41,7 @@ theorem StopState.monotone (command : ControlCommand) : receive .requested comma
 def StopState.receiveLine (state : StopState) (line : Option String) : StopState :=
   match line with | none => state | some line => state.receive (parseControl line)
 
-theorem StopState.eof (state : StopState) : state.receiveLine none = state := rfl
+theorem StopState.eof (state : StopState) : state.receiveLine none = state := by rfl
 
 structure StopFlag where
   private mk ::
@@ -52,8 +56,8 @@ def StopFlag.request (flag : StopFlag) : BaseIO Unit :=
 def StopFlag.requested (flag : StopFlag) : BaseIO Bool :=
   flag.mutex.atomically do return (← get) == .requested
 
-private def StopFlag.readCommands (flag : StopFlag) (input : IO.FS.Stream) : IO Unit := do
-  for _ in forever do
+private def StopFlag.readCommands (flag : StopFlag) (loop : Forever) (input : IO.FS.Stream) : IO Unit := do
+  for _ in loop do
     if ← IO.checkCanceled then return
     let line ← try input.getLine catch _ => return
     if (← IO.checkCanceled) || line.isEmpty then return
@@ -82,11 +86,11 @@ private def ClosedCommandSource.join (source : ClosedCommandSource) : IO Unit :=
   match ← IO.ofExcept source.reader.get with
   | () => pure ()
 
-def StopFlag.withCommands {α : Type} (flag : StopFlag) (enabled : Bool)
+def StopFlag.withCommands {α : Type} (flag : StopFlag) (loop : Forever) (enabled : Bool)
     (body : IO α) : IO α := do
   if !enabled then return ← body
   let child ← IO.Process.spawn { commandPipes with cmd := "/bin/cat", args := #[] }
-  let reader ← IO.asTask (flag.readCommands (IO.FS.Stream.ofHandle child.stdout))
+  let reader ← IO.asTask (flag.readCommands loop (IO.FS.Stream.ofHandle child.stdout))
     (prio := .dedicated)
   try body
   finally

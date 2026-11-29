@@ -1,6 +1,10 @@
-import AcornVerif.MissionVisits
-import AcornVerif.Intent.PostconditionConsequences
-import AcornVerif.StoredExperience
+module
+
+public import AcornVerif.MissionVisits
+public import AcornVerif.Intent.PostconditionConsequences
+public import AcornVerif.StoredExperience
+
+@[expose] public section
 
 namespace AcornVerif.StoredExperienceRecord
 open Acorn.Features AcornVerif.Kernel AcornVerif.MissionVisits AcornVerif.Intent

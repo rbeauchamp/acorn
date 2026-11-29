@@ -1,5 +1,11 @@
-import Acorn.Encoding
-import Acorn.Rounding
+module
+
+public import Acorn.Encoding
+public import Acorn.Rounding
+import all Init.Data.UInt.Log2
+import all Init.Data.Fin.Log2
+
+@[expose] public section
 
 namespace Acorn.Conversion
 
@@ -303,7 +309,7 @@ theorem normalMagnitude_bound (bits exponent : UInt64)
     simp only [normalMagnitude_components, ite_eq_left hover]
     decide
 
-theorem wordLog2_exact (word : UInt64) : word.log2.toNat = word.toNat.log2 := rfl
+theorem wordLog2_exact (word : UInt64) : word.log2.toNat = word.toNat.log2 := by rfl
 
 def widenSubnormalFraction (fraction : UInt64) : UInt64 :=
   let leading := fraction.log2

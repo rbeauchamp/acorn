@@ -1,4 +1,8 @@
-import Acorn.Handcrafted.TemporalControl
+module
+
+public import Acorn.Handcrafted.TemporalControl
+
+@[expose] public section
 
 namespace Acorn.Handcrafted
 open Features
@@ -22,7 +26,9 @@ theorem _root_.Acorn.Features.Interest.aligned_potential (interest : Interest co
     (features : SwiftTd.ActiveSet dimension) (observation : Frame interface) :
     ∃ potential, interest.potential features observation.declared = some potential := by
   cases interest with
-  | learned assignment => exact ⟨_, rfl⟩
+  | learned assignment =>
+    exact ⟨assignment.potential features,
+      Interest.potential_def (.learned assignment) features observation.declared⟩
   | declared origin slot =>
     change origin = .spatialPotentials at aligned
     subst origin
@@ -99,7 +105,10 @@ theorem _root_.Acorn.Features.Skill.beginTemporal_interest (skill : Skill action
     (models : OptionModelOps criterion dimension) (features : SwiftTd.ActiveSet dimension)
     (potential : Potential) (learning : Bool) (rate : ConsumerRate) :
     (skill.beginTemporal models features potential learning rate).1.interest = skill.interest := by
-  cases learning <;> rfl
+  rw [Skill.beginTemporal_def]
+  cases learning
+  · simp only [Bool.false_eq_true, ↓reduceIte, (skill.beginOption_def features potential false rate).1]
+  · simp only [↓reduceIte, (skill.beginOption_def features potential true rate).1]
 
 theorem _root_.Acorn.Features.Skill.stepTemporal_interest {mode : Bool} (skill : Skill actions config criterion dimension discounts)
     (models : OptionModelOps criterion dimension) (activation : OptionActivation mode)

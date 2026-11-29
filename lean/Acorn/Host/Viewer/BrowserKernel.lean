@@ -1,7 +1,11 @@
-import Acorn.Host.Viewer.BrowserStore
-import Acorn.Host.Viewer.BrowserMath
-import Acorn.Host.Viewer.ClockProgram
-import Acorn.Host.Viewer.BrowserNat
+module
+
+public import Acorn.Host.Viewer.BrowserStore
+public import Acorn.Host.Viewer.BrowserMath
+public import Acorn.Host.Viewer.ClockProgram
+public import Acorn.Host.Viewer.BrowserNat
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 

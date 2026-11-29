@@ -1,5 +1,9 @@
-import Acorn.Host.Certificate
-import AcornVerif.CurrentGoals
+module
+
+public import Acorn.Host.Certificate
+public import AcornVerif.CurrentGoals
+
+@[expose] public section
 
 namespace AcornVerif.CurrentCertificates
 open Acorn Acorn.Host

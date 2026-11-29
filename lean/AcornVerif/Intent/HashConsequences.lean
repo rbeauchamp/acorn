@@ -1,5 +1,9 @@
-import AcornVerif.Intent.Hash
-import AcornVerif.Intent.Delegation
+module
+
+public import AcornVerif.Intent.Hash
+public import AcornVerif.Intent.Delegation
+
+@[expose] public section
 
 namespace AcornVerif.Intent.Hash
 

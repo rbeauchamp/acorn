@@ -1,7 +1,11 @@
-import Acorn.Features
-import Acorn.Host.AgentConstruction
-import Acorn.Host.Task
-import Acorn.Host.Terrain
+module
+
+public import Acorn.Features
+public import Acorn.Host.AgentConstruction
+public import Acorn.Host.Task
+public import Acorn.Host.Terrain
+
+@[expose] public section
 
 namespace AcornVerif.CurrentHashes
 open Acorn Acorn.Host Acorn.Features

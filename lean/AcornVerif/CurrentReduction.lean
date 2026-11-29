@@ -1,5 +1,11 @@
-import AcornVerif.CurrentIntervals
-import AcornVerif.CurrentExponential
+module
+
+public import AcornVerif.CurrentIntervals
+public import AcornVerif.CurrentExponential
+import Mathlib.Algebra.Order.Ring.Abs
+
+@[expose] public section
+
 open Acorn
 open AcornVerif.CurrentFloat AcornVerif.CurrentPower AcornVerif.CurrentArithmetic
 open AcornVerif.CurrentOrder AcornVerif.CurrentOperations AcornVerif.CurrentDivision

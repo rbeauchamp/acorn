@@ -1,5 +1,9 @@
-import AcornVerif.Intent.Decisions
-import AcornVerif.Intent.DayCycleWorld
+module
+
+public import AcornVerif.Intent.Decisions
+public import AcornVerif.Intent.DayCycleWorld
+
+@[expose] public section
 
 namespace AcornVerif.Intent.Implementations
 

@@ -1,6 +1,10 @@
-import AcornVerif.CurrentGridWorld
-import AcornVerif.CurrentTerrain
-import AcornVerif.Replay
+module
+
+public import AcornVerif.CurrentGridWorld
+public import AcornVerif.CurrentTerrain
+public import AcornVerif.Replay
+
+@[expose] public section
 
 namespace AcornVerif.CurrentConcealedTarget
 open Acorn Acorn.Features Acorn.Handcrafted
@@ -435,17 +439,17 @@ def witnessEnd : ℕ → ℤ × ℤ
 theorem witness_start : tile witnessLive.world.body.position.position = (32, 32) := by
   decide
 
-private def witnessElevSeed : UInt64 := 1 ^^^ 0xe1e0e1e000000001
+def witnessElevSeed : UInt64 := 1 ^^^ 0xe1e0e1e000000001
 
-private def windowCoord (n : Fin 15) : Host.Coordinate := ⟨25 + n.val, by omega⟩
+def windowCoord (n : Fin 15) : Host.Coordinate := ⟨25 + n.val, by omega⟩
 
-private def octaveBaseScale : Fin 4 → Binary32
+def octaveBaseScale : Fin 4 → Binary32
   | ⟨0, _⟩ => ⟨0x41000000⟩
   | ⟨1, _⟩ => ⟨0x41800000⟩
   | ⟨2, _⟩ => ⟨0x42000000⟩
   | ⟨3, _⟩ => ⟨0x42800000⟩
 
-private def axisTable : Fin 4 → Fin 15 → Nat × UInt32
+def axisTable : Fin 4 → Fin 15 → Nat × UInt32
   | ⟨0, _⟩, c => (#[
       (3, 1026555904), (3, 1042284544), (3, 1050804224), (3, 1056964608), (3, 1060044800),
       (3, 1062731776), (3, 1064632320), (4, 0), (4, 1026555904), (4, 1042284544),
@@ -467,7 +471,7 @@ private def axisTable : Fin 4 → Fin 15 → Nat × UInt32
       (0, 1058140800), (0, 1058529280), (0, 1058914688), (0, 1059296256), (0, 1059673216)
     ] : Array (Nat × UInt32))[c.val]'(c.isLt)
 
-private def latticeTable : Fin 6 → Fin 6 → UInt32
+def latticeTable : Fin 6 → Fin 6 → UInt32
   | ⟨0, _⟩, yi => (#[1022074183, 1057848264, 1061288971, 1059690444, 1058456244, 1045630691] :
       Array UInt32)[yi.val]'(yi.isLt)
   | ⟨1, _⟩, yi => (#[1057262375, 1053661255, 1044119020, 1064255264, 1063264140, 1059251203] :
@@ -494,7 +498,7 @@ private theorem latticeTable_spec : ∀ (xi yi : Fin 6),
       ⟨latticeTable xi yi⟩ := by
   decide +kernel
 
-private def fastOctave (oct : Fin 4) (x y : Fin 15) : Binary32 :=
+def fastOctave (oct : Fin 4) (x y : Fin 15) : Binary32 :=
   let ax := axisTable oct x
   let ay := axisTable oct y
   let xi := ax.1 % 5

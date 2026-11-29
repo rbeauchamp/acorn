@@ -1,5 +1,9 @@
-import Acorn.Host.Checkpoint.Codec
-import Acorn.FeatureConstants
+module
+
+public import Acorn.Host.Checkpoint.Codec
+public import Acorn.FeatureConstants
+
+@[expose] public section
 
 namespace Acorn.Checkpoint
 

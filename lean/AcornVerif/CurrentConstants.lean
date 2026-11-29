@@ -1,8 +1,12 @@
-import AcornVerif.ModelConstants
-import AcornVerif.CurrentArithmetic
-import Acorn.Average
-import Acorn.FeatureConstants
-import Acorn.Handcrafted.TemporalProfile
+module
+
+public import AcornVerif.ModelConstants
+public import AcornVerif.CurrentArithmetic
+public import Acorn.Average
+public import Acorn.FeatureConstants
+public import Acorn.Handcrafted.TemporalProfile
+
+@[expose] public section
 
 namespace AcornVerif.CurrentConstants
 open Acorn AcornVerif.CurrentArithmetic

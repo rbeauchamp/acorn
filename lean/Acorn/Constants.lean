@@ -1,3 +1,7 @@
+module
+
+@[expose] public section
+
 namespace Acorn.Constants
 
 def ln2HiBits : UInt64 := 0x3fe62e42fee00000

@@ -1,5 +1,9 @@
-import Acorn.Host.Checkpoint.Size
-import Std.Sync.Mutex
+module
+
+public import Acorn.Host.Checkpoint.Size
+public import Std.Sync.Mutex
+
+public section
 
 namespace Acorn.Checkpoint
 open Handcrafted
@@ -130,7 +134,7 @@ def runnerLoad {α : Type} (result : Except Error α) : Host.CheckpointLoad α :
   | .error error => .refused s!"{repr error}"
 
 theorem runnerLoad_refused {α : Type} (error : Error) :
-    runnerLoad (.error error : Except Error α) = .refused s!"{repr error}" := rfl
+    runnerLoad (.error error : Except Error α) = .refused s!"{repr error}" := by rfl
 
 def Store.hooks (store : Store) (construction : AgentConstruction)
     (destination : System.FilePath) (interval : UInt32) : Host.CheckpointHooks construction.State where

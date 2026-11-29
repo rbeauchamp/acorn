@@ -63,6 +63,8 @@ def countEnvironment (env : Environment) (owners : Array Name) : IO Counts := do
         counts := { counts with application := counts.application + 1 }
       else if owner == `AcornDocument then
         counts := { counts with document := counts.document + 1 }
+      else if owner == `Entry.Forever && isPrivateName name && name.isInternalDetail then
+        pure ()
       else
         throw (IO.userError s!"{owner}: unexpected project module")
   pure counts
@@ -73,14 +75,15 @@ unsafe def inventory : IO Counts := do
   enableInitializersExecution
   let modules ← AcornModuleInventory.projectModules
   let shared := modules.filter fun owner => !AcornOwnership.executables.any (·.2 == owner)
-  let env ← importModules (shared.map fun owner => { module := owner }) {}
+  let env ← importModules (shared.map fun owner => { module := owner, importAll := true }) {}
     (leakEnv := true) (loadExts := true)
   let included := modules.filter fun name => (env.getModuleIdx? name).isSome
   let mut counts ← countEnvironment env included
   for name in modules do
     if !included.contains name then
       enableInitializersExecution
-      let other ← importModules #[{ module := name }] {} (leakEnv := true) (loadExts := true)
+      let other ← importModules #[{ module := name, importAll := true }] {}
+        (leakEnv := true) (loadExts := true)
       unless (other.getModuleIdx? name).isSome do
         throw (IO.userError s!"{name}: compiled module did not enter the environment")
       let extra ← countEnvironment other #[name]

@@ -1,6 +1,10 @@
-import Acorn.FeatureConstants
-import Acorn.Features
-import Acorn.Provenance
+module
+
+public import Acorn.FeatureConstants
+public import Acorn.Features
+public import Acorn.Provenance
+
+@[expose] public section
 
 namespace Acorn.Features
 
@@ -97,7 +101,8 @@ theorem Assignment.potential_def {dimension : Dimension} {config : Config}
       | none => false
       | some feature => decide (feature ∈ active.indices) := by
   unfold Assignment.potential Assignment.potentialCosted
-  cases assignment.feature dimension <;> rfl
+  rw [Costed.charge_val]
+  cases assignment.feature dimension <;> simp only [Costed.pure_val, Costed.mem_val]
 
 def Assignment.bonus {config : Config} : Assignment config → Binary32
   | .neutral => .zero

@@ -156,7 +156,8 @@ unsafe def compiled (complete : Bool := false) : IO Unit := do
   withImporting do
     let (_, base) ← (importModulesCore dependencies).run
     let shared := modules.filter fun owner => !entries.any (·.2 == owner)
-    let commonImports := shared.map fun owner => { module := owner : Import }
+    let commonImports := shared.map fun owner =>
+      { module := owner, importAll := true, isMeta := true : Import }
     let (_, commonState) ← (importModulesCore commonImports).run base
     if complete then enableInitializersExecution
     let common ← finalizeImport commonState commonImports {} (leakEnv := true) (loadExts := complete)

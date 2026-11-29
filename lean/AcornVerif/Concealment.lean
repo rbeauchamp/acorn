@@ -1,4 +1,8 @@
-import AcornVerif.WorldClass
+module
+
+public import AcornVerif.WorldClass
+
+@[expose] public section
 
 namespace AcornVerif.Kernel
 open Acorn.Features

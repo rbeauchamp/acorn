@@ -1,7 +1,11 @@
-import Acorn.Handcrafted.PredictionControl
-import AcornVerif.CurrentBackupBounds
-import AcornVerif.CurrentFeatureConsumers
-import AcornVerif.CurrentPrediction
+module
+
+public import Acorn.Handcrafted.PredictionControl
+public import AcornVerif.CurrentBackupBounds
+public import AcornVerif.CurrentFeatureConsumers
+public import AcornVerif.CurrentPrediction
+
+@[expose] public section
 
 namespace AcornVerif.CurrentControl
 open Acorn Acorn.Features AcornVerif.CurrentFeatureConsumers AcornVerif.CurrentLearner
@@ -64,7 +68,9 @@ theorem stop_prunes (learner : Managed config dimension) (idx : FeatIdx dimensio
 theorem stop_step_empty (controller : Controller config dimension actions) (delta : Binary32)
     (action : Action actions) :
     ((controller.stopStep delta).learners.get action).state.eligibleCount = 0 := by
-  simp only [Controller.stopStep_eq, vector_get, Vector.getElem_map]
+  simp only [Controller.stopStep_eq, vector_get, Vector.getElem_map,
+    Acorn.Features.Managed.apply_state, Acorn.SwiftTd.Entry.apply_def,
+    NumericState.eligibleCount, NumericState.releaseEligible_def]
   rfl
 
 theorem close_step_idle (controller : Controller config dimension actions)
@@ -77,7 +83,8 @@ theorem close_step_idle (controller : Controller config dimension actions)
         ((controller.closeStep reward continuation duration).learners.get action).state := by
   rw [Controller.closeStep_def]
   refine ⟨stop_step_empty _ _ action, ?_⟩
-  simp only [Controller.stopStep_eq, vector_get, Vector.getElem_map]
+  simp only [Controller.stopStep_eq, vector_get, Vector.getElem_map,
+    Acorn.Features.Managed.apply_state, Acorn.SwiftTd.Entry.apply_def]
   exact release_idle _ delta vDelta decay
 
 theorem release_rows (controller : Controller config dimension actions) (action : Action actions)
@@ -85,8 +92,12 @@ theorem release_rows (controller : Controller config dimension actions) (action 
     (controller.release.learners.get action).state.eligibleCount = 0 ∧
       (controller.release.learners.get action).state.weights.get idx =
         (controller.learners.get action).state.weights.get idx := by
-  simp only [Controller.release_def, vector_get, Vector.getElem_map]
-  exact ⟨rfl, (release_knowledge _ idx).1⟩
+  simp only [Controller.release_def, vector_get, Vector.getElem_map,
+    Acorn.Features.Managed.apply_state, Acorn.SwiftTd.Entry.apply_def]
+  exact ⟨by
+      simp only [NumericState.eligibleCount, NumericState.releaseEligible_def]
+      rfl,
+    (release_knowledge _ idx).1⟩
 
 theorem selected_row (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) (values : Vector Binary32 actions)

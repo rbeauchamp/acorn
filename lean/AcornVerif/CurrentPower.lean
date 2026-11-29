@@ -1,5 +1,9 @@
-import AcornVerif.CurrentFloat
-import Acorn.Portable
+module
+
+public import AcornVerif.CurrentFloat
+public import Acorn.Portable
+
+@[expose] public section
 
 namespace AcornVerif.CurrentPower
 open AcornVerif.CurrentFloat

@@ -1,5 +1,9 @@
-import AcornVerif.Intent.BigClass
-import AcornVerif.Intent.PostconditionConsequences
+module
+
+public import AcornVerif.Intent.BigClass
+public import AcornVerif.Intent.PostconditionConsequences
+
+@[expose] public section
 
 namespace AcornVerif.Intent.BigClass
 

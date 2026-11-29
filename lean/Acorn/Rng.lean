@@ -1,5 +1,9 @@
-import Acorn.Word
-import Acorn.Arithmetic
+module
+
+public import Acorn.Word
+public import Acorn.Arithmetic
+
+@[expose] public section
 
 namespace Acorn.Rng
 

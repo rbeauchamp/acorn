@@ -1,6 +1,10 @@
-import Acorn.Handcrafted.StepParts
-import AcornVerif.CurrentPreReward
-import AcornVerif.CurrentControl
+module
+
+public import Acorn.Handcrafted.StepParts
+public import AcornVerif.CurrentPreReward
+public import AcornVerif.CurrentControl
+
+@[expose] public section
 
 namespace AcornVerif.CurrentCreditHorizon
 open Acorn Acorn.Features Acorn.Handcrafted
@@ -438,7 +442,8 @@ theorem credit_state (learner : Managed cfg dimension) (delta vd decay : Binary3
       if restart then (learner.state.learnFirstLoop cfg delta vd decay).clearTransient
       else learner.state.learnFirstLoop cfg delta vd decay := by
   rw [Managed.credit_def]
-  cases restart <;> rfl
+  cases restart <;>
+    simp only [↓reduceIte, Bool.false_eq_true, Managed.apply_state, SwiftTd.Entry.apply_def]
 
 theorem creditStep_row (controller : Controller cfg dimension actions)
     (features : ActiveSet dimension) (action : Action actions) (lag delta decay : Binary32)
@@ -475,7 +480,9 @@ theorem step_eq (controller : Controller cfg dimension actions) (features : Acti
     (controller.step features action reward).1 =
       controller.creditStep features action ((controller.predictAll features).get action)
         ((reward.add (cfg.rule.gamma.mul ((controller.predictAll features).get action))).sub
-          controller.vOld) (cfg.rule.gamma.mul cfg.lambda) := rfl
+          controller.vOld) (cfg.rule.gamma.mul cfg.lambda) := by
+  simp only [Controller.step_def, Controller.valuesStep_def]
+  rfl
 
 theorem retire_row (controller : Controller cfg dimension actions) (feature : FeatIdx dimension)
     (row : Fin actions) :
@@ -549,7 +556,7 @@ theorem creditStep_dormant (controller : Controller cfg dimension actions)
         controller.restartPending).val.state.weights.get slot).value.isZero = true := by
     rw [credit_state]
     split
-    · refine ⟨?_, first.2⟩
+    · refine ⟨?_, by rw [NumericState.clearTransient_def]; exact first.2⟩
       rw [NumericState.clearTransient_def, TransientState.zero_def]
       simp
     · exact first
@@ -672,12 +679,15 @@ open AcornVerif.CurrentArithmetic AcornVerif.CurrentOrder AcornVerif.CurrentBack
 def repeatSum (word : Binary32) (count : Nat) : Binary32 :=
   Binary32.sumFrom .zero (List.replicate count word)
 
-theorem repeatSum_zero (word : Binary32) : repeatSum word 0 = .zero := rfl
+theorem repeatSum_zero (word : Binary32) : repeatSum word 0 = .zero := by
+  unfold repeatSum
+  rw [Binary32.sumFrom_def]
+  rfl
 
 theorem repeatSum_succ (word : Binary32) (count : Nat) :
     repeatSum word (count + 1) = (repeatSum word count).add word := by
   unfold repeatSum
-  rw [List.replicate_succ', Binary32.sumFrom_append]
+  rw [List.replicate_succ', Binary32.sumFrom_append, Binary32.sumFrom_def]
   rfl
 
 theorem repeatSum_analytic (word : Binary32) (count : Nat) (limit : Int)
@@ -748,7 +758,9 @@ theorem sumFrom_le_repeat (word : Binary32) (small : Small word) :
   induction terms with
   | nil =>
     intro total count _ smallTotal lower upper _
-    have empty : Binary32.sumFrom total [] = total := rfl
+    have empty : Binary32.sumFrom total [] = total := by
+      rw [Binary32.sumFrom_def]
+      rfl
     rw [empty]
     exact ⟨smallTotal, lower, upper⟩
   | cons term rest ih =>
@@ -1735,7 +1747,7 @@ theorem ctrlQuiet_retire {history : List (Laid dimension actions)}
   have lags : (controller.retire feature).vOld = controller.vOld ∧
       (controller.retire feature).vDelta = controller.vDelta ∧
       (controller.retire feature).restartPending = controller.restartPending := by
-    cases controller
+    rw [Controller.retire_def]
     exact ⟨rfl, rfl, rfl⟩
   refine ⟨lags.1 ▸ quiet.vOld, lags.2.1 ▸ quiet.vDelta, lags.2.2 ▸ quiet.restart, fun row => ?_⟩
   rw [(retire_row controller feature row).1]
@@ -2319,7 +2331,8 @@ def finishInput (chosen : Chosen interface profile config criterion dimension pl
 theorem choose_percept (state : Agent interface profile config criterion dimension planning)
     (order : StepOrder) (percept : Percept interface) :
     (state.choose order percept).percept = percept := by
-  cases order <;> rfl
+  cases order <;>
+    simp only [Agent.choose, Agent.chooseSelected_percept, Agent.chooseDrawn_percept]
 
 theorem followOptions_control (state : TemporalControl interface profile config criterion dimension)
     (models : OptionModelOps criterion dimension) (features : SwiftTd.ActiveSet dimension)

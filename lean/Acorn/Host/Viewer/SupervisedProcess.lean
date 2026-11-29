@@ -1,4 +1,8 @@
-import Acorn.Host.Viewer.PipePump
+module
+
+public import Acorn.Host.Viewer.PipePump
+
+public section
 
 namespace Acorn.Host.Viewer
 
@@ -26,19 +30,19 @@ def SupervisedProcess.spawn (process : SupervisedProcess) (generation : UInt64)
       return .ok ()
     catch error => return .error error.toString
 
-private def ProcessSlot.attach (slot : ProcessSlot) (broadcast : Broadcast)
+private def ProcessSlot.attach (slot : ProcessSlot) (loop : Forever) (broadcast : Broadcast)
     (directory : RunDirectory) : BaseIO ProcessSlot := do
   match slot with
   | .spawned output =>
-    return .live output.generation (← PipePump.start output broadcast directory)
+    return .live output.generation (← PipePump.start loop output broadcast directory)
   | slot => return slot
 
-def SupervisedProcess.attach (process : SupervisedProcess) (generation : UInt64)
+def SupervisedProcess.attach (process : SupervisedProcess) (loop : Forever) (generation : UInt64)
     (directory : RunDirectory) : BaseIO Unit :=
   process.slot.atomically do
     if let some (.spawned output) := ← get then
       if output.generation == generation then
-        set (some (← (ProcessSlot.spawned output).attach process.broadcast directory))
+        set (some (← (ProcessSlot.spawned output).attach loop process.broadcast directory))
 
 def SupervisedProcess.windUp (process : SupervisedProcess) (generation : UInt64) :
     IO (Except String Unit) := do
@@ -52,11 +56,11 @@ inductive ProcessObservation where
   | finished (stdout : OutputStatus) (stderr : PipeResult) (log : LogStatus)
   | refused (reason : String)
 
-def SupervisedProcess.poll (process : SupervisedProcess) (directory : RunDirectory) :
-    IO ProcessObservation :=
+def SupervisedProcess.poll (process : SupervisedProcess) (loop : Forever)
+    (directory : RunDirectory) : IO ProcessObservation :=
   process.slot.atomically do
     let some slot ← get | return .quiet
-    let slot ← slot.attach process.broadcast directory
+    let slot ← slot.attach loop process.broadcast directory
     set (some slot)
     match slot with
     | .spawned _ => return .quiet

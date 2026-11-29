@@ -1,6 +1,11 @@
-import Acorn.Json
-import Acorn.Digits
-import Acorn.Host.Viewer.WireNumber
+module
+
+public import Acorn.Json
+public import Acorn.Digits
+public import Acorn.Host.Viewer.WireNumber
+import all Init.Data.Repr
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer.DecimalText
 
@@ -21,7 +26,7 @@ private def digitsFold (init : Nat) (cs : List Char) : Nat :=
 private def digitsValue (cs : List Char) : Nat :=
   digitsFold 0 cs
 
-def Decimal.parse (spelling : String) : Option Decimal := do
+@[no_expose] def Decimal.parse (spelling : String) : Option Decimal := do
   let (numeral, rest) ← Json.Numeral.scan spelling.toList
   guard rest.isEmpty
   let whole := digitsValue numeral.whole
@@ -122,7 +127,7 @@ def formatScaledFixed (value : Int) (scalePlaces : Nat) (displayPlaces : Nat) : 
 private def trimTrailingZeros (cs : List Char) : List Char :=
   (cs.reverse.dropWhile (· == '0')).reverse
 
-def Decimal.formatSci (d : Decimal) (sigFigs : Nat := 3) : String :=
+@[no_expose] def Decimal.formatSci (d : Decimal) (sigFigs : Nat := 3) : String :=
   if d.mantissa == 0 then "0"
   else
     let raw := (toString d.mantissa).toList
@@ -173,7 +178,7 @@ def Scalar.formatFixed (s : Scalar) (places : Nat := 3) : String :=
     | some v => formatScaledFixed v places places
     | none => d.formatSci 3
 
-def Decimal.log10Scaled100 (d : Decimal) : Option Int :=
+@[no_expose] def Decimal.log10Scaled100 (d : Decimal) : Option Int :=
   if d.negative || d.mantissa == 0 then none
   else
     let raw := (toString d.mantissa).toList

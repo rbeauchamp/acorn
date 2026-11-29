@@ -488,7 +488,7 @@ unsafe def symbols (selection : Array Name) : IO SymbolInventory := do
   enableInitializersExecution
   let owners := selection.filter fun owner =>
     !AcornOwnership.executables.any (fun entry => entry.2 == owner)
-  let env ← importModules (owners.map fun owner => { module := owner }) {}
+  let env ← importModules (owners.map fun owner => { module := owner, importAll := true }) {}
     (leakEnv := true) (loadExts := true)
   symbolsFrom env selection
 

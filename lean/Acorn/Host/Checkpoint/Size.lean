@@ -1,4 +1,8 @@
-import Acorn.Host.Checkpoint.Snapshot
+module
+
+public import Acorn.Host.Checkpoint.Snapshot
+
+@[expose] public section
 
 namespace Acorn.Checkpoint
 open Features Handcrafted

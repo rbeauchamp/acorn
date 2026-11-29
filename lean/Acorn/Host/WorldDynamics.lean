@@ -1,4 +1,8 @@
-import Acorn.Host.WorldGeneration
+module
+
+public import Acorn.Host.WorldGeneration
+
+@[expose] public section
 
 namespace Acorn.Host
 
@@ -6,7 +10,8 @@ def wanderDeer {config : WorldConfig} (world : World config) (position : Positio
     (rng : Rng.Xoshiro256) : Except WorldError (Position × Rng.Xoshiro256) := do
   let (draw, rng) := rng.next
   if draw % 100 < 8 then
-    let (directionWord, rng) := rng.nextBelow ⟨4, by decide⟩
+    let count : Word.Count := ⟨4, by decide⟩
+    let (directionWord, rng) := rng.nextBelow count
     let direction := Direction.fromIndex ⟨directionWord.val.toNat, directionWord.property⟩
     let (dx, dy) := direction.delta
     match position.translate dx dy with

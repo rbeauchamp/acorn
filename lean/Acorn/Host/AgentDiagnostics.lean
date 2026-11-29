@@ -1,4 +1,8 @@
-import Acorn.Handcrafted.GridWorld
+module
+
+public import Acorn.Handcrafted.GridWorld
+
+@[expose] public section
 
 namespace Acorn.Host
 open Features

@@ -1,7 +1,11 @@
-import Acorn.Planning
-import AcornVerif.CurrentFeatureConsumers
-import AcornVerif.Options
-import AcornVerif.CurrentModelArithmetic
+module
+
+public import Acorn.Planning
+public import AcornVerif.CurrentFeatureConsumers
+public import AcornVerif.Options
+public import AcornVerif.CurrentModelArithmetic
+
+@[expose] public section
 
 namespace AcornVerif.CurrentModels
 open Acorn Acorn.Features CurrentLearner CurrentFeatureConsumers
@@ -24,18 +28,23 @@ theorem terminal_clears (model : Model dimension criterion)
   cases model <;>
     simp only [Model.terminal_def, Model.stored, List.mem_cons, List.not_mem_nil,
       or_false] at member
-  · rcases member with rfl | rfl <;> rfl
-  · rcases member with rfl | rfl | rfl <;> rfl
+  · rcases member with rfl | rfl <;>
+      simp only [Managed.apply_state, SwiftTd.Entry.apply_def, terminal_transient]
+  · rcases member with rfl | rfl | rfl <;>
+      simp only [Managed.apply_state, SwiftTd.Entry.apply_def, terminal_transient]
 
 theorem stop_trajectory_empty {learnerConfig : Acorn.Config}
     (learner : Managed learnerConfig dimension) (target : Binary32) :
-    (learner.stopTrajectory target).state.eligibleCount = 0 := rfl
+    (learner.stopTrajectory target).state.eligibleCount = 0 := by
+  rw [Managed.stopTrajectory_def, Managed.apply_state, SwiftTd.Entry.apply_def]
+  exact release_empty _
 
 theorem restart_trajectory_first {learnerConfig : Acorn.Config}
     (learner : Managed learnerConfig dimension) (delta vDelta decay : Binary32) :
     (learner.apply .release trivial).state.learnFirstLoop learnerConfig delta vDelta decay =
-      (learner.apply .release trivial).state :=
-  release_idle learner.state delta vDelta decay
+      (learner.apply .release trivial).state := by
+  rw [Managed.apply_state, SwiftTd.Entry.apply_def]
+  exact release_idle learner.state delta vDelta decay
 
 theorem terminal_clears_rows (model : Model dimension criterion)
     (value : ValueFunction criterion dimension) (features : SwiftTd.ActiveSet dimension)
@@ -46,7 +55,7 @@ theorem terminal_clears_rows (model : Model dimension criterion)
   cases model <;>
     simp [Model.terminal_def, Model.transition, Transition.terminal_def,
       Transition.updateRows] at occupied ⊢ <;>
-    simp [occupied] <;> rfl
+    simp [occupied, Managed.apply_state, SwiftTd.Entry.apply_def, terminal_transient]
 
 theorem model_schedule (model : Model dimension criterion)
     (reader : PackedLearner dimension) (_member : reader ∈ model.stored) :
@@ -75,6 +84,7 @@ theorem plan_other {cfg : Acorn.Config} {actions : Nat}
     ((controller.plan action features target).1.learners.get other) =
       controller.learners.get other := by
   have h : action.val ≠ other.val := fun h => different (Fin.ext h.symm)
+  rw [Controller.plan_def]
   change (controller.learners.set action.val _ action.isLt)[other.val] =
     controller.learners[other.val]
   exact Vector.getElem_set_ne action.isLt other.isLt h
@@ -86,6 +96,7 @@ theorem plan_traces {cfg : Acorn.Config} {actions : Nat}
       (controller.learners.get row).state.transient := by
   by_cases same : row = action
   · subst row
+    rw [Controller.plan_def]
     change (controller.learners.set action.val _ action.isLt)[action.val].state.transient = _
     rw [Vector.getElem_set_self]
     exact plan_transient _ _ _
@@ -96,8 +107,9 @@ theorem plan_lags {cfg : Acorn.Config} {actions : Nat}
     (features : SwiftTd.ActiveSet dimension) (target : Binary32) :
     (controller.plan action features target).1.vOld = controller.vOld ∧
     (controller.plan action features target).1.vDelta = controller.vDelta ∧
-    (controller.plan action features target).1.restartPending = controller.restartPending :=
-  ⟨rfl, rfl, rfl⟩
+    (controller.plan action features target).1.restartPending = controller.restartPending := by
+  rw [Controller.plan_def]
+  exact ⟨rfl, rfl, rfl⟩
 
 theorem lookAhead_primitive (state : PlanningResult criterion dimension)
     (skills : Vector (Skill actions config criterion dimension discounts)
@@ -245,7 +257,11 @@ theorem planning_lags (selection : PlanningSelection)
     (fun controller => controller.vOld = state.controller.vOld ∧
       controller.vDelta = state.controller.vDelta)
     selection state skills features gain rate
-    (fun _ _ _ kept => kept) ⟨rfl, rfl⟩
+    (fun frame current slot kept => by
+      have h := plan_lags current.controller (metaOfSkill slot) frame
+        (((skills.get slot).model.predict ⟨current.controller, rate⟩ frame ⟨0, by decide⟩).target
+          gain)
+      exact ⟨h.1.trans kept.1, h.2.1.trans kept.2⟩) ⟨rfl, rfl⟩
 
 theorem planning_complete : planningSlots.Nodup ∧
     ∀ slot : Fin Acorn.FeatureConstants.skillCount, slot ∈ planningSlots := by
@@ -286,7 +302,7 @@ theorem model_assignment {mode : Bool} (skill : Skill actions config criterion d
       rng).1.interest =
       skill.interest := by
   rw [Skill.stepTemporal_eq]
-  split <;> dsimp only [Skill.optionStep_def] <;> split <;> rfl
+  split <;> (dsimp only; rw [Skill.optionStep_def]; split <;> rfl)
 
 theorem changed_assignment_model {shape : PatchShape} {discounts : List Discount} {payload : Type}
     (state : FreeDispatch shape actions config criterion dimension discounts payload)
@@ -305,7 +321,10 @@ theorem model_retirement (model : Model dimension criterion) (feature : FeatIdx 
   rw [Model.retire_readers] at member
   obtain ⟨before, _, same⟩ := List.mem_map.mp member
   subst reader
+  have absent := managed_retire_absent before.2 feature
+  simp only [PackedLearner.retire, Managed.retire_def, Managed.apply_state,
+    SwiftTd.Entry.apply_def] at absent ⊢
   exact ⟨(retire_registers before.2.state feature).1,
-    (retire_registers before.2.state feature).2.1, managed_retire_absent before.2 feature⟩
+    (retire_registers before.2.state feature).2.1, absent⟩
 
 end AcornVerif.CurrentModels

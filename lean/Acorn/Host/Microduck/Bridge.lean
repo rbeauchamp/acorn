@@ -1,4 +1,8 @@
-import Acorn.Host.Microduck.Action
+module
+
+public import Acorn.Host.Microduck.Action
+
+@[expose] public section
 
 namespace Acorn.Host.Microduck
 

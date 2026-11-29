@@ -1,5 +1,9 @@
-import Acorn.Host.Task
-import Std.Data.TreeMap.Lemmas
+module
+
+public import Acorn.Host.Task
+public import Std.Data.TreeMap.Lemmas
+
+@[expose] public section
 
 namespace Acorn.Host
 

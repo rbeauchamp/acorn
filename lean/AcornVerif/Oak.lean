@@ -1,5 +1,9 @@
-import Acorn.Provenance
-import AcornVerif.Kernel
+module
+
+public import Acorn.Provenance
+public import AcornVerif.Kernel
+
+@[expose] public section
 
 namespace AcornVerif
 open Acorn Acorn.Features AcornVerif.Kernel

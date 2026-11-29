@@ -1,5 +1,9 @@
-import Acorn.FeatureConstants
-import Acorn.Features
+module
+
+public import Acorn.FeatureConstants
+public import Acorn.Features
+
+@[expose] public section
 
 namespace Acorn.Host
 

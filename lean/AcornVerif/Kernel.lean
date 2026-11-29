@@ -1,6 +1,10 @@
-import Acorn.Interface
-import Mathlib.Data.Nat.Notation
-import Mathlib.Logic.Embedding.Basic
+module
+
+public import Acorn.Interface
+public import Mathlib.Data.Nat.Notation
+public import Mathlib.Logic.Embedding.Basic
+
+@[expose] public section
 
 namespace AcornVerif.Kernel
 open Acorn.Features

@@ -1,5 +1,9 @@
-import Acorn.Host.Viewer.Lifecycle
-import Std.Sync.Mutex
+module
+
+public import Acorn.Host.Viewer.Lifecycle
+public import Std.Sync.Mutex
+
+public section
 
 namespace Acorn.Host.Viewer
 

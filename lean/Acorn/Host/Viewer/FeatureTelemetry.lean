@@ -1,5 +1,9 @@
-import Acorn.Host.AgentInterface
-import Acorn.Host.Viewer.TelemetryValue
+module
+
+public import Acorn.Host.AgentInterface
+public import Acorn.Host.Viewer.TelemetryValue
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 open Features Handcrafted
@@ -8,11 +12,11 @@ def telemetryLearnerCount : Nat :=
   FeatureConstants.primitiveCount + FeatureConstants.metaActionCount +
     FeatureConstants.skillCount * FeatureConstants.primitiveCount + FeatureConstants.demonCount
 
-private def interestUnit {config : Features.Config} : Interest config → Option Nat
+def interestUnit {config : Features.Config} : Interest config → Option Nat
   | .declared _ _ | .learned .neutral => none
   | .learned (.selected unit _) => some unit.val
 
-private def interestBonus {config : Features.Config} : Interest config → Binary32
+def interestBonus {config : Features.Config} : Interest config → Binary32
   | .declared _ _ => .zero
   | .learned assignment => assignment.bonus
 

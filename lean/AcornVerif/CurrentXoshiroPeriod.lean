@@ -1,23 +1,27 @@
-import Acorn.Handcrafted.Agent
-import Acorn.Rng
-import Acorn.Word
-import AcornVerif.CurrentExplorer
-import AcornVerif.CurrentTemporal
-import AcornVerif.Resource.ControlWork
-import AcornVerif.TemporalSupport
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.Polynomial.Div
-import Mathlib.Algebra.Polynomial.Monic
-import Mathlib.Data.Fintype.Basic
-import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Fintype.Prod
-import Mathlib.Data.Nat.Prime.Basic
-import Mathlib.Data.ZMod.Basic
-import Mathlib.GroupTheory.OrderOfElement
-import Mathlib.NumberTheory.LucasPrimality
-import Mathlib.RingTheory.AdjoinRoot
-import Mathlib.Tactic.NormNum.Prime
-import Mathlib.Tactic.Ring
+module
+
+public import Acorn.Handcrafted.Agent
+public import Acorn.Rng
+public import Acorn.Word
+public import AcornVerif.CurrentExplorer
+public import AcornVerif.CurrentTemporal
+public import AcornVerif.Resource.ControlWork
+public import AcornVerif.TemporalSupport
+public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+public import Mathlib.Algebra.Polynomial.Div
+public import Mathlib.Algebra.Polynomial.Monic
+public import Mathlib.Data.Fintype.Basic
+public import Mathlib.Data.Fintype.Card
+public import Mathlib.Data.Fintype.Prod
+public import Mathlib.Data.Nat.Prime.Basic
+public import Mathlib.Data.ZMod.Basic
+public import Mathlib.GroupTheory.OrderOfElement
+public import Mathlib.NumberTheory.LucasPrimality
+public import Mathlib.RingTheory.AdjoinRoot
+public import Mathlib.Tactic.NormNum.Prime
+public import Mathlib.Tactic.Ring
+
+@[expose] public section
 
 namespace AcornVerif.CurrentXoshiroPeriod
 open Acorn Acorn.Features Acorn.Handcrafted
@@ -1836,8 +1840,16 @@ private theorem checkTree_sound :
       rw [← List.prod_append, List.take_append_drop]
     have hLeftPos : ∀ x ∈ left, 0 < x := fun x hx => hPos x (List.mem_of_mem_take hx)
     have hRightPos : ∀ x ∈ right, 0 < x := fun x hx => hPos x (List.mem_of_mem_drop hx)
-    have hLeftProdPos : 0 < left.prod := List.prod_pos hLeftPos
-    have hRightProdPos : 0 < right.prod := List.prod_pos hRightPos
+    have listProdPos : ∀ l : List Nat, (∀ x ∈ l, 0 < x) → 0 < l.prod := by
+      intro l
+      induction l with
+      | nil => intro _; exact Nat.one_pos
+      | cons a rest ih =>
+        intro h
+        exact Nat.mul_pos (h a (List.mem_cons_self ..))
+          (ih fun x hx => h x (List.mem_cons_of_mem _ hx))
+    have hLeftProdPos : 0 < left.prod := listProdPos left hLeftPos
+    have hRightProdPos : 0 < right.prod := listProdPos right hRightPos
     have hLeftProdLe : left.prod ≤ ps.prod := by
       rw [← hProdEq]; exact Nat.le_mul_of_pos_right _ hRightProdPos
     have hRightProdLe : right.prod ≤ ps.prod := by
@@ -2755,7 +2767,7 @@ private theorem advance_add (a b : Nat) (r : Rng.Xoshiro256) :
     rw [Nat.add_succ]
     exact ih r.next.2
 
-private def checkCalmWith (finish : Rng.Xoshiro256 → Bool) : Nat → Rng.Xoshiro256 → Bool
+def checkCalmWith (finish : Rng.Xoshiro256 → Bool) : Nat → Rng.Xoshiro256 → Bool
   | 0, r => finish r
   | n + 1, r =>
     !((r.next.1 >>> 11).toNat < 10737418 * 2 ^ 23) && checkCalmWith finish n r.next.2
@@ -2809,7 +2821,7 @@ private theorem reservoir_rng {actions : Nat} (pending : List (Action actions)) 
     (pick : Action actions) (rng : Rng.Xoshiro256) :
     (reservoir pending seen pick rng).2 = Rng.advance pending.length rng := by
   induction pending generalizing seen pick rng with
-  | nil => rfl
+  | nil => exact congrArg Prod.snd (reservoir_nil seen pick rng)
   | cons action rest ih =>
     rw [reservoir_cons]
     dsimp only
@@ -3122,8 +3134,9 @@ theorem greedyFresh_action_mem {interface : Interface} {profile : FeatureProfile
   have hCalmBegin :
       (beginExploration interface.actions snap.epsilon
         (explorerOf agent.control).rng).1 = none := by
-    change (beginExploration interface.actions declaredRate
-      (explorerOf agent.control).rng).1 = none
+    have hEps : snap.epsilon = declaredRate := by
+      simp only [snap, Controller.snapshot_def]
+    rw [hEps]
     exact declared_calm_iff _ calm
   rw [hAct, Explorer.stepOver_greedy _ _ unserved hCalmBegin, PolicySnapshot.greedy_def]
   cases hC : snap.candidates with

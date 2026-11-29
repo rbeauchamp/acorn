@@ -1,6 +1,10 @@
-import AcornVerif.Concealment
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Nat.Find
+module
+
+public import AcornVerif.Concealment
+public import Mathlib.Algebra.Order.BigOperators.Group.Finset
+public import Mathlib.Data.Nat.Find
+
+@[expose] public section
 
 namespace AcornVerif.Kernel
 open Acorn.Features

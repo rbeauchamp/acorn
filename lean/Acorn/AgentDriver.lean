@@ -1,4 +1,8 @@
-import Acorn.Host.AgentArguments
+module
+
+public import Acorn.Host.AgentArguments
+
+@[expose] public section
 
 namespace Acorn.AgentDriver
 open Features Handcrafted

@@ -1,6 +1,11 @@
-import Acorn.Host.Viewer.TelemetryValue
-import Acorn.Host.Viewer.PersistedState
-import Acorn.Host.Viewer.LogPump
+module
+
+public import Acorn.Host.Viewer.TelemetryValue
+public import Acorn.Host.Viewer.PersistedState
+public import Acorn.Host.Viewer.LogPump
+import all Init.Data.Repr
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 

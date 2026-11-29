@@ -1,4 +1,8 @@
-import Acorn.Features
+module
+
+public import Acorn.Features
+
+@[expose] public section
 
 namespace Acorn.Features
 
@@ -405,6 +409,8 @@ theorem EncodingFrame.compute_def (dimension : Dimension) {shape : PatchShape} {
     (bank : Bank shape config) (words : List SensorWord) (patch : Patch shape) :
     EncodingFrame.compute dimension bank words patch =
       ⟨bank.activations patch, rfl,
-        encodeWith dimension config words (bank.activations patch), rfl⟩ := rfl
+        encodeWith dimension config words (bank.activations patch), rfl⟩ := by
+  simp only [EncodingFrame.compute, EncodingFrame.computeCosted, Costed.bind_val, Costed.pure_val,
+    Costed.attach_val, Bank.activations, encodeWith]
 
 end Acorn.Features

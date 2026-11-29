@@ -1,3 +1,7 @@
+module
+
+public section
+
 namespace Acorn.Host.Viewer.BrowserMath
 
 variable {n m p k : Nat} {α : Type}
@@ -73,7 +77,7 @@ structure Fold (p k m : Nat) where
   step : Fin k → Expr (p + k + m)
   result : Expr (p + k)
 
-private def appendEnv (a : Fin n → α) (b : Fin m → α) (i : Fin (n + m)) : α :=
+def appendEnv (a : Fin n → α) (b : Fin m → α) (i : Fin (n + m)) : α :=
   if h : i.val < n then a ⟨i.val, h⟩ else b ⟨i.val - n, by omega⟩
 
 def Fold.eval (program : Fold p k m) (parameters : Fin p → Float)
@@ -85,7 +89,7 @@ def Fold.eval (program : Fold p k m) (parameters : Fin p → Float)
 
 theorem Fold.eval_nil (program : Fold p k m) (parameters : Fin p → Float) :
     program.eval parameters [] = program.result.eval
-      (appendEnv parameters fun i => (program.initial i).eval parameters) := rfl
+      (appendEnv parameters fun i => (program.initial i).eval parameters) := by rfl
 
 private def c (value : Float) : Expr n := .literal value
 private def ref (index : Fin n) : Expr n := .input index

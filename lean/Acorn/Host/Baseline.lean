@@ -1,4 +1,8 @@
-import Acorn.Host.Runner
+module
+
+public import Acorn.Host.Runner
+
+@[expose] public section
 
 namespace Acorn.Host
 

@@ -1,4 +1,8 @@
-import Acorn.Encoding
+module
+
+public import Acorn.Encoding
+
+@[expose] public section
 
 namespace Acorn
 

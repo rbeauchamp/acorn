@@ -1,5 +1,9 @@
-import Acorn.Provenance
-import Acorn.State
+module
+
+public import Acorn.Provenance
+public import Acorn.State
+
+@[expose] public section
 
 namespace Acorn.Features
 

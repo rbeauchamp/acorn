@@ -1,8 +1,12 @@
-import Acorn.Agreement
-import AcornVerif.CurrentOrder
-import Mathlib.Data.Nat.Sqrt
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Analysis.Real.Sqrt
+module
+
+public import Acorn.Agreement
+public import AcornVerif.CurrentOrder
+public import Mathlib.Data.Nat.Sqrt
+public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+public import Mathlib.Analysis.Real.Sqrt
+
+@[expose] public section
 
 namespace AcornVerif.CurrentAgreement
 open Acorn Acorn.Agreement AcornVerif.CurrentOrder

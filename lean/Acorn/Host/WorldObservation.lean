@@ -1,5 +1,9 @@
-import Acorn.Host.WorldDynamics
-import Init.Data.Vector.OfFn
+module
+
+public import Acorn.Host.WorldDynamics
+public import Init.Data.Vector.OfFn
+
+@[expose] public section
 
 namespace Acorn.Host
 

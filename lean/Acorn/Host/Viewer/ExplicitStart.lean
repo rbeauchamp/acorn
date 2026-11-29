@@ -1,4 +1,8 @@
-import Acorn.Host.Viewer.Supervision
+module
+
+public import Acorn.Host.Viewer.Supervision
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 
@@ -477,8 +481,9 @@ theorem Core.start_control (seed : UInt64) (migrated : Bool) (clearDisabled : Op
     (controlTelemetry core.lifecycle observed core.detail)[1]? =
         some ⟨"desired", .text, "stopped"⟩ ∧
       (controlTelemetry core.lifecycle observed core.detail)[2]? =
-        some ⟨"actual", .text, "stopped"⟩ :=
-  ⟨rfl, rfl⟩
+        some ⟨"actual", .text, "stopped"⟩ := by
+  simp [Core.start, PersistedState.unstarted, controlTelemetry, Lifecycle.initial_desired,
+    Lifecycle.initial_phase, Desired.tag, Phase.controlTag]
 
 namespace Core
 

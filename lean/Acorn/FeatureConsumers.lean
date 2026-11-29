@@ -1,6 +1,10 @@
-import Acorn.FeatureConstants
-import Acorn.FeatureRanking
-import Acorn.RankedFeatures
+module
+
+public import Acorn.FeatureConstants
+public import Acorn.FeatureRanking
+public import Acorn.RankedFeatures
+
+@[expose] public section
 
 namespace Acorn.Features
 
@@ -66,17 +70,21 @@ theorem Managed.apply_def {config : Acorn.Config} {dimension : Dimension}
     (learner : Managed config dimension) (entry : SwiftTd.Entry dimension)
     (permitted : SwiftTd.Permitted entry learner.phase) :
     learner.apply entry permitted = ⟨entry.apply learner.state, SwiftTd.nextReady entry learner.phase,
-      .transition entry permitted learner.admitted⟩ := rfl
+      .transition entry permitted learner.admitted⟩ := by
+  simp only [Managed.apply, Managed.applyCosted, Costed.charge_val, ← Costed.bind_eq,
+    Costed.bind_val, Costed.pure_val, Costed.attach_val, SwiftTd.Entry.apply]
 
 theorem Managed.apply_state {config : Acorn.Config} {dimension : Dimension}
     (learner : Managed config dimension) (entry : SwiftTd.Entry dimension)
     (permitted : SwiftTd.Permitted entry learner.phase) :
-    (learner.apply entry permitted).state = entry.apply learner.state := rfl
+    (learner.apply entry permitted).state = entry.apply learner.state := by
+  rw [Managed.apply_def]
 
 theorem Managed.apply_phase {config : Acorn.Config} {dimension : Dimension}
     (learner : Managed config dimension) (entry : SwiftTd.Entry dimension)
     (permitted : SwiftTd.Permitted entry learner.phase) :
-    (learner.apply entry permitted).phase = SwiftTd.nextReady entry learner.phase := rfl
+    (learner.apply entry permitted).phase = SwiftTd.nextReady entry learner.phase := by
+  rw [Managed.apply_def]
 
 def Managed.retireCosted {config : Acorn.Config} {dimension : Dimension}
     (learner : Managed config dimension) (feature : FeatIdx dimension) :
@@ -154,7 +162,8 @@ theorem Controller.retire_def {config : Acorn.Config} {dimension : Dimension} {a
       let ⟨learners, vOld, vDelta, restart⟩ := controller
       ⟨learners.map (·.retire feature), vOld, vDelta, restart⟩ := by
   cases controller
-  rfl
+  simp only [Controller.retire, Controller.retireCosted, ← Costed.bind_eq, Costed.bind_val,
+    Costed.mapVector_val, Costed.op_val, Managed.retire]
 
 def Controller.resetAction {config : Acorn.Config} {dimension : Dimension} {actions : Nat}
     (controller : Controller config dimension actions) (action : Fin actions) :

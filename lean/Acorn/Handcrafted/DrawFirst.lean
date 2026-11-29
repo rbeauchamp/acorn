@@ -1,4 +1,8 @@
-import Acorn.Handcrafted.AgentEpisodes
+module
+
+public import Acorn.Handcrafted.AgentEpisodes
+
+@[expose] public section
 
 namespace Acorn.Handcrafted
 open Features

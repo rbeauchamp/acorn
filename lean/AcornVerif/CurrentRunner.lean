@@ -1,5 +1,9 @@
-import Acorn.Host.Ansi
-import Acorn.Host.Baseline
+module
+
+public import Acorn.Host.Ansi
+public import Acorn.Host.Baseline
+
+@[expose] public section
 
 namespace AcornVerif.CurrentRunner
 open Acorn Acorn.Host
@@ -47,7 +51,8 @@ theorem boundary_running {size : Nat} {plan : CampaignPlan size} (cursor : Campa
     · split <;> intro h <;> cases h
 
 theorem checkpoint_refusal (path : System.FilePath) (interval : UInt32) :
-    WritableCheckpoint.admit path interval .refused = none := rfl
+    WritableCheckpoint.admit path interval .refused = none :=
+  WritableCheckpoint.refused path interval
 
 theorem empty_unbounded_refused (size : Nat) (steps attempts : UInt64) :
     CampaignPlan.admit size ⟨steps, attempts, 0, 0⟩ =

@@ -1,4 +1,8 @@
-import AcornVerif.LearnedStateFrame
+module
+
+public import AcornVerif.LearnedStateFrame
+
+@[expose] public section
 
 namespace AcornVerif.LearnedState.Small
 

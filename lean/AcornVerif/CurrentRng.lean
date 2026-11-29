@@ -1,5 +1,9 @@
-import Acorn.Rng
-import AcornVerif.Rng
+module
+
+public import Acorn.Rng
+public import AcornVerif.Rng
+
+@[expose] public section
 
 namespace AcornVerif
 

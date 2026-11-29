@@ -1,4 +1,8 @@
-import AcornVerif.Targets.Registry
+module
+
+public import AcornVerif.Targets.Registry
+
+@[expose] public section
 
 namespace AcornVerif
 

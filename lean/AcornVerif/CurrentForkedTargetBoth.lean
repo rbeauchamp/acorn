@@ -1,5 +1,9 @@
-import AcornVerif.CurrentForkedTarget
-import AcornVerif.TurnsBoth
+module
+
+public import AcornVerif.CurrentForkedTarget
+public import AcornVerif.TurnsBoth
+
+@[expose] public section
 
 namespace AcornVerif.CurrentForkedTargetBoth
 open Acorn Acorn.Features Acorn.Handcrafted

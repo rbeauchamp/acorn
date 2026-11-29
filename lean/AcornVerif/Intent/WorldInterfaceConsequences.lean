@@ -1,4 +1,8 @@
-import AcornVerif.Intent.WorldInterface
+module
+
+public import AcornVerif.Intent.WorldInterface
+
+@[expose] public section
 
 namespace AcornVerif.Intent.WorldInterface
 

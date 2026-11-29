@@ -1,4 +1,9 @@
-import Acorn.Host.Viewer.ExplicitStart
+module
+
+public import Acorn.Host.Viewer.ExplicitStart
+import all Init.Data.Repr
+
+@[expose] public section
 
 namespace Acorn.Host.Viewer
 
@@ -1258,7 +1263,7 @@ private theorem Core.ArchivalInvariant.moveTo_stopped {core : Core}
     simp only [Core.moveTo] at hp
     cases hwt : windUpTarget core.slot core.lifecycle lc <;> simp [hwt] at hp
 
-private structure Core.ShapeInvariant (core : Core) : Prop where
+structure Core.ShapeInvariant (core : Core) : Prop where
   archival : core.ArchivalInvariant
   intentNoReplacement : ∀ c s, core.pending = some (.intent c s) →
     core.replacement = none
@@ -1394,14 +1399,15 @@ private theorem Core.ShapeInvariant.start (persisted : PersistedState)
     (clearDisabled : Option String) (reason : String) (reading : Nat) :
     (Core.start persisted clearDisabled reason reading).ShapeInvariant := by
   refine ⟨⟨Lifecycle.initial_archival persisted.identity persisted.desired,
-    (fun h => by cases h), (fun c s hp => by cases hp), (fun st ack hp => by cases hp)⟩,
+    (fun h => by rw [Core.start, Lifecycle.initial_phase] at h; cases h),
+    (fun c s hp => by cases hp), (fun st ack hp => by cases hp)⟩,
     (fun c s hp => by cases hp), (fun c s hp => by cases hp), (fun st ack hp => by cases hp),
     (fun hr => by cases hr), (fun id d t hp => by cases hp), (fun id d a hp => by cases hp),
     (fun s p hp => by cases hp), ?_, ?_⟩
   · intro hg
     rcases hg with hcp | hph | hrep
-    · cases hcp
-    · cases hph
+    · rw [Core.start, Lifecycle.initial_clearPending] at hcp; cases hcp
+    · rw [Core.start, Lifecycle.initial_phase] at hph; cases hph
     · cases hrep
   · intro _
     exact ⟨(fun g a s hp => by cases hp), (fun g a s d hp => by cases hp), (fun s hp => by cases hp)⟩
@@ -1862,7 +1868,7 @@ private theorem Core.ShapeInvariant.base_of_nonArchive {core : Core} {pending : 
     (fun _ _ h => by cases h), sh.clearPendingPersisted,
     fun _ => ⟨(fun _ _ _ h => by cases h), (fun _ _ _ _ h => by cases h), (fun _ h => by cases h)⟩⟩
 
-private def Core.ArchiveClean (core : Core) : Prop :=
+def Core.ArchiveClean (core : Core) : Prop :=
   (∀ id d t, core.pending = some (.archive id d t) → core.replacement = none) ∧
     (∀ id d a, core.pending = some (.reopen id d a) → core.replacement = none)
 
@@ -2924,11 +2930,11 @@ def CrashState.initial (persisted : PersistedState) (clearDisabled : Option Stri
   ackedStop := false
   startAfterAck := false
 
-private def Event.isStart : Event → Bool
+def Event.isStart : Event → Bool
   | .command .start => true
   | _ => false
 
-private def Follow.hasAckStop : Follow → Bool
+def Follow.hasAckStop : Follow → Bool
   | .ackStop => true
   | _ => false
 
@@ -3407,7 +3413,9 @@ theorem CrashReached.startup_cannot_resume_running {persisted : PersistedState}
   have hdisk := CrashReached.crashed_disk_stopped reached hacked hnoStart
   have hstopped := hboot.stopped hdisk
   refine ⟨hstopped, Core.start_stopGuard loaded nextClearDisabled bootReason bootReading hstopped,
-    ⟨hstopped, (fun h => by cases h)⟩, fun events core hreach hns =>
+    ⟨by rw [Core.start, Lifecycle.initial_desired]; exact hstopped,
+      fun h => by rw [Core.start, Lifecycle.initial_clearPending] at h; cases h⟩,
+    fun events core hreach hns =>
       Reached.stopped_spawns_nothing hstopped hreach hns⟩
 
 theorem CrashReached.stop_never_acked_on_write_error (st : CrashState) (reading : Nat)
@@ -3598,6 +3606,7 @@ theorem exists_stop_crash_reboot_populated (clearDisabled nextClearDisabled : Op
       decide
     have hchars : String.ofList (Json.nullableChars members) =
         "{\"schema_version\":2,\"seed\":42,\"desired\":\"stopped\",\"run_id\":\"0000000000000001\",\"agent_epoch\":0,\"origin\":\"fresh\",\"process_started\":true,\"child\":null}\n" := by
+      rw [Json.nullableChars_eq]
       decide
     rw [hstr, hchars]
   have hparsed : Json.parse (stoppedState.encode none) = .ok doc := by

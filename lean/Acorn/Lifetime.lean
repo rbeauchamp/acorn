@@ -1,5 +1,9 @@
-import Acorn.Demon
-import Acorn.Agreement
+module
+
+public import Acorn.Demon
+public import Acorn.Agreement
+
+@[expose] public section
 
 set_option maxRecDepth 4096
 

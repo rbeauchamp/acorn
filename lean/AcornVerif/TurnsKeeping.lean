@@ -1,4 +1,8 @@
-import AcornVerif.Turns
+module
+
+public import AcornVerif.Turns
+
+@[expose] public section
 
 namespace AcornVerif.Kernel
 open Acorn.Features

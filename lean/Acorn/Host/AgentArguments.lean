@@ -1,5 +1,9 @@
-import Acorn.Digits
-import Acorn.Host.AgentAdmission
+module
+
+public import Acorn.Digits
+public import Acorn.Host.AgentAdmission
+
+@[expose] public section
 
 namespace Acorn.Host.AgentArguments
 open Features Handcrafted

@@ -1,4 +1,8 @@
-import Acorn.Cost
+module
+
+public import Acorn.Cost
+
+@[expose] public section
 
 namespace AcornVerif.Resource
 

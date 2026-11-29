@@ -1,5 +1,9 @@
-import Acorn.Policy
-import Acorn.FeatureConstants
+module
+
+public import Acorn.Policy
+public import Acorn.FeatureConstants
+
+@[expose] public section
 
 namespace Acorn.Features
 
@@ -135,8 +139,10 @@ theorem PolicySnapshot.drawPersistent_def {count : Word.Count} (snapshot : Polic
         let greedy := snapshot.greedy draw.2
         (⟨greedy.1, false, none, snapshot.probabilities⟩, greedy.2) := by
   unfold PolicySnapshot.drawPersistent PolicySnapshot.drawPersistentCosted
+  rw [Costed.charge_val]
   dsimp only
-  cases (beginExploration count snapshot.epsilon rng).1 <;> rfl
+  cases (beginExploration count snapshot.epsilon rng).1 <;>
+    simp only [Costed.bind_val, Costed.pure_val, PolicySnapshot.probabilities, PolicySnapshot.greedy]
 
 def Controller.persistentStepCosted {count : Word.Count} {config : Acorn.Config}
     {dimension : Dimension} (controller : Controller config dimension count.word.toNat)
@@ -160,8 +166,9 @@ theorem Controller.persistentStep_def {count : Word.Count} {config : Acorn.Confi
     (drawn : PersistentDecision count) (reward : Binary32) (duration : UInt32) :
     controller.persistentStep features snapshot drawn reward duration =
       controller.valuesStep features snapshot.values drawn.action reward
-        (Portable.pow config.rule.gamma duration) (Portable.pow controller.traceDecay duration) :=
-  rfl
+        (Portable.pow config.rule.gamma duration) (Portable.pow controller.traceDecay duration) := by
+  simp only [Controller.persistentStep, Controller.persistentStepCosted, Costed.charge_val,
+    Controller.valuesStep]
 
 theorem Controller.persistentStep_policy {count : Word.Count} {config : Acorn.Config}
     {dimension : Dimension} (controller : Controller config dimension count.word.toNat)
@@ -181,7 +188,8 @@ def servedProbabilities {count : Word.Count} (action : Action count.word.toNat) 
 
 theorem servedProbabilities_def {count : Word.Count} (action : Action count.word.toNat) :
     servedProbabilities action =
-      Vector.ofFn fun query => if query = action then .one else .zero := rfl
+      Vector.ofFn fun query => if query = action then .one else .zero := by
+  simp only [servedProbabilities, servedProbabilitiesCosted, Costed.ofFn_val, Costed.op_val]
 
 theorem served_probability {count : Word.Count} (action query : Action count.word.toNat) :
     (servedProbabilities action).get query = (if query = action then .one else .zero) := by

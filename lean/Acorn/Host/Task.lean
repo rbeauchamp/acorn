@@ -1,4 +1,8 @@
-import Acorn.Host.Terrain
+module
+
+public import Acorn.Host.Terrain
+
+@[expose] public section
 
 namespace Acorn.Host
 

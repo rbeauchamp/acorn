@@ -1,5 +1,9 @@
-import Mathlib.Basic.Real.Basic
-import Mathlib.Algebra.Order.GroupWithZero.Basic
+module
+
+public import Mathlib.Basic.Real.Basic
+public import Mathlib.Algebra.Order.GroupWithZero.Basic
+
+@[expose] public section
 
 namespace AcornVerif
 
