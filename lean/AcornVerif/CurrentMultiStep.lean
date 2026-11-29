@@ -3717,78 +3717,591 @@ private theorem postReward_silent_weight_nondecreasing {dim : Dimension} {action
     hWSm (hWNN row idx) hDelta.1 hDeltaNN hZSm hZLo hZD0 hEnv.vDeltaFin
     (by nlinarith) (by unfold ulpHalf; norm_num; nlinarith)
 
-private theorem door_step3_slot_gain {dim : Dimension}
-    (st : NumericState ctrlCfg dim) (idx : FeatIdx dim) (delta3 vDelta : Binary32)
-    (hDeltaFin : delta3.Finite)
-    (hDeltaLo : 87 / 100 ≤ numerical32 delta3) (hDeltaHi : numerical32 delta3 ≤ 113 / 100)
-    (hVDFin : vDelta.Finite) (hVDBd : |numerical32 vDelta| ≤ 4 / 1000)
-    (hW3Abs : |numerical32 (st.weights.get idx).value| ≤ 6 / 10000)
-    (hZFin : (st.transient.z.get idx).value.Finite)
-    (hZLo : 5 / 1000000 ≤ numerical32 (st.transient.z.get idx).value)
-    (hZHi : numerical32 (st.transient.z.get idx).value ≤ 53 / 100000)
-    (hZDFin : (st.transient.zDelta.get idx).value.Finite)
-    (hZDLo : 0 ≤ numerical32 (st.transient.zDelta.get idx).value)
-    (hZDHi : numerical32 (st.transient.zDelta.get idx).value ≤ 565 / 10000000) :
-    numerical32 (st.weights.get idx).value + 4 / 1000000 ≤
-      numerical32 ((st.firstLoopElement idx delta3 vDelta (decayOf .discounted)).1.weights.get
-        idx).value := by
-  set w := (st.weights.get idx).value
-  set z := (st.transient.z.get idx).value
-  set zd := (st.transient.zDelta.get idx).value
-  have hProd2Bd : |numerical32 zd * numerical32 vDelta| ≤ 23 / 100000000 := by
-    rw [abs_mul, abs_of_nonneg hZDLo]
-    nlinarith [abs_nonneg (numerical32 vDelta)]
-  have hProd1Bd : |numerical32 delta3 * numerical32 z| ≤ 6 / 10000 := by
-    rw [abs_of_nonneg (mul_nonneg (by linarith) (by linarith))]
-    nlinarith
-  have hExactLo : 412 / 100000000 ≤
-      exactWeightDelta (numerical32 delta3) (numerical32 z) (numerical32 zd)
-        (numerical32 vDelta) := by
-    unfold exactWeightDelta
-    have hP2S := abs_le.mp hProd2Bd
-    nlinarith
-  have hExactAbs : |exactWeightDelta (numerical32 delta3) (numerical32 z) (numerical32 zd)
-      (numerical32 vDelta)| ≤ 7 / 10000 := by
-    unfold exactWeightDelta
-    have hT := abs_sub (numerical32 delta3 * numerical32 z) (numerical32 zd * numerical32 vDelta)
+private theorem tieWindow_le : numerical32 tieWindow ≤ 1 / 1000000 := by
+  change (1 : ℚ) * 8796093 * (2 : ℚ) ^ (-43 : Int) ≤ 1 / 1000000
+  norm_num
+
+private theorem agent_explorer_of_margin {interface : Interface} {profile : FeatureProfile}
+    {config : Features.Config} {criterion : Criterion} {dimension : Dimension}
+    {planning : PlanningSelection}
+    (primitive : profile.usesHierarchy = false) (declared : profile.rate = .declared)
+    (agent : Agent interface profile config criterion dimension planning)
+    (world : Kernel.World interface) (start : world.State) (time : ℕ)
+    (winner : Features.Action interface.actions.word.toNat) (limit : Int) (hLim : limit ≤ 33)
+    (hUnserved : (explorerOf (Kernel.memoryAt world (executedAgent agent) start
+      time).control).run.bind ExploratoryRun.serve = none)
+    (hCalm : (beginExploration interface.actions declaredRate
+      (explorerOf (Kernel.memoryAt world (executedAgent agent) start time).control).rng).1 =
+      none)
+    (hCap : |numerical32 (((controlOf (Kernel.memoryAt world (executedAgent agent) start
+        time)).predictAll (laidAt agent world start time).features).get winner) -
+      numerical32 tieWindow| < (2 : ℚ) ^ limit)
+    (hGap : ∀ other, other ≠ winner →
+      numerical32 (((controlOf (Kernel.memoryAt world (executedAgent agent) start
+          time)).predictAll (laidAt agent world start time).features).get other) +
+        numerical32 tieWindow + ulpHalf limit <
+      numerical32 (((controlOf (Kernel.memoryAt world (executedAgent agent) start
+          time)).predictAll (laidAt agent world start time).features).get winner)) :
+    explorerOf (Kernel.memoryAt world (executedAgent agent) start (time + 1)).control =
+      ⟨none, (beginExploration interface.actions declaredRate
+        (explorerOf (Kernel.memoryAt world (executedAgent agent) start
+          time).control).rng).2.next.2⟩ := by
+  let mem : Agent interface profile config criterion dimension planning :=
+    Kernel.memoryAt world (executedAgent agent) start time
+  let percept := Kernel.perceptAt world (executedAgent agent) start time
+  let feat := (laidAt agent world start time).features
+  let snap := (controlOf mem).snapshot feat declaredRate
+  have hDrawn := (act_draws mem primitive declared percept).2
+  have hSnapVal : ∀ row, snap.values.get row = ((controlOf mem).predictAll feat).get row := by
+    intro row
+    dsimp only [snap]
+    rw [Controller.snapshot_def]
+  have hCand := snapshot_candidates_of_margin snap winner limit hLim
+    (fun row => by
+      rw [hSnapVal row]
+      exact prediction_finite (controlOf mem) feat row)
+    (by rw [hSnapVal winner]; exact hCap)
+    (fun other hNe => by rw [hSnapVal other, hSnapVal winner]; exact hGap other hNe)
+  have hEps : snap.epsilon = declaredRate := by
+    dsimp only [snap]
+    rw [Controller.snapshot_def]
+  change explorerOf (mem.act percept).1.control = _
+  rw [hDrawn]
+  change ((explorerOf mem.control).stepOver snap).2 = _
+  unfold Explorer.stepOver
+  rw [hUnserved]
+  dsimp only
+  rw [PolicySnapshot.drawPersistent_def, hEps]
+  dsimp only
+  rw [hCalm]
+  dsimp only
+  rw [PolicySnapshot.greedy_def, hCand.1, reservoir_cons]
+  dsimp only
+  rw [reservoir_nil, Rng.nextBelow_transition]
+  rfl
+
+private theorem explorer_after_quiet {interface : Interface} {profile : FeatureProfile}
+    {config : Features.Config} {criterion : Criterion} {dimension : Dimension}
+    {planning : PlanningSelection}
+    (primitive : profile.usesHierarchy = false) (declared : profile.rate = .declared)
+    (agent : Agent interface profile config criterion dimension planning)
+    (quiet : Quiet agent.control) (world : Kernel.World interface) (start : world.State)
+    (paid : ℕ)
+    (silent : ∀ earlier, earlier < paid →
+      (Kernel.perceptAt world (executedAgent agent) start earlier).reward = .zero) :
+    (∀ e, e ≤ paid → Kernel.actionAt world (executedAgent agent) start e =
+        (explorerOf agent.control).actionAt e) ∧
+      explorerOf (Kernel.memoryAt world (executedAgent agent) start (paid + 1)).control =
+        (explorerOf agent.control).after (paid + 1) := by
+  have hUnpaid : ∀ e, e < paid →
+      (Kernel.perceptAt world (executedAgent agent) start e).reward.isZero = true := fun e he => by
+    rw [silent e he]; rfl
+  have hQPaid := quiet_actions primitive declared agent quiet world start paid hUnpaid
+  have hExpPaid := act_explores (Kernel.memoryAt world (executedAgent agent) start paid)
+    primitive declared hQPaid.1.control
+    (Kernel.perceptAt world (executedAgent agent) start paid)
+  refine ⟨fun e he => ?_, ?_⟩
+  · exact (quiet_actions primitive declared agent quiet world start e
+      (fun k hk => hUnpaid k (by omega))).2.2
+  · change explorerOf ((Kernel.memoryAt world (executedAgent agent) start paid).act
+      (Kernel.perceptAt world (executedAgent agent) start paid)).1.control = _
+    rw [hExpPaid.2, hQPaid.2.1]
+    rfl
+
+private theorem sumFrom_zero_of_all_zero (xs : List Binary32)
+    (h : ∀ x ∈ xs, x = .zero) : Binary32.sumFrom .zero xs = .zero := by
+  rw [Binary32.sumFrom_def]
+  induction xs with
+  | nil => simp only [List.foldl_nil]
+  | cons x rest ih =>
+    rw [List.foldl_cons, h x List.mem_cons_self]
+    have hZ : Binary32.zero.add Binary32.zero = .zero := by decide
+    rw [hZ]
+    exact ih (fun y hy => h y (List.mem_cons_of_mem _ hy))
+
+private theorem cold_step0_exact {interface : Interface} {profile : FeatureProfile}
+    {config : Features.Config} {dimension : Dimension} {planning : PlanningSelection}
+    (feat0 : SwiftTd.ActiveSet dimension) (act0 : Features.Action interface.actions.word.toNat)
+    (hLen : feat0.indices.length ≤ 1999) :
+    let c0 := controlOf (Agent.initial interface profile config .discounted dimension planning)
+    let c1 := (c0.step feat0 act0 .zero).1
+    (∀ row idx, ((c1.learners.get row).state.weights.get idx).value.isZero = true) ∧
+      (∀ idx ∈ feat0.indices,
+        ((c1.learners.get act0).state.transient.z.get idx).value = stepWord) ∧
+      (∀ row idx, ¬(row = act0 ∧ idx ∈ feat0.indices) →
+        ((c1.learners.get row).state.transient.z.get idx).value = .zero ∧
+          idx ∉ (c1.learners.get row).state.transient.eligible) := by
+  dsimp only
+  set c0 := controlOf (Agent.initial interface profile config .discounted dimension planning)
+  have hQ0 : CtrlQuiet .discounted c0 [] := ctrlQuiet_initial
+  have hDorm0 : ∀ row idx,
+      idx ∉ (c0.learners.get row).state.transient.eligible ∧
+        ((c0.learners.get row).state.weights.get idx).value.isZero = true := fun row idx =>
+    ctrlQuiet_dormant hQ0 row idx (fun s hs => nomatch hs)
+  have hPw := controllerStep_pointwise c0 hQ0.restart feat0 act0 .zero
+  have hDecEq : ctrlCfg.rule.gamma.mul ctrlCfg.lambda = decayOf .discounted := rfl
+  have hMidEq : ∀ row idx,
+      let v := (c0.predictAll feat0).get act0
+      let delta := (Binary32.zero.add (ctrlCfg.rule.gamma.mul v)).sub c0.vOld
+      let mid := (c0.learners.get row).state.learnFirstLoop ctrlCfg delta c0.vDelta
+        (decayOf .discounted)
+      (mid.weights.get idx).value = ((c0.learners.get row).state.weights.get idx).value ∧
+        (mid.beta.get idx).value = ((c0.learners.get row).state.beta.get idx).value ∧
+        registers mid idx = Vector.replicate 9 .zero := by
+    intro row idx
+    set v := (c0.predictAll feat0).get act0
+    set delta := (Binary32.zero.add (ctrlCfg.rule.gamma.mul v)).sub c0.vOld
+    have hFP := firstLoop_pointwise (c0.learners.get row).state (row_unique c0 row)
+      delta c0.vDelta (decayOf .discounted)
+    have hAt := hFP.2.2.2.2.2.1 idx (hDorm0 row idx).1
+    have hSupp := row_supported c0 row idx (hDorm0 row idx).1
+    exact ⟨congrArg Weight.value hAt.1, hAt.2.1, hAt.2.2.trans hSupp⟩
+  have hLag : ((c0.predictAll feat0).get act0).isZero = true := ctrlQuiet_predict hQ0 feat0 act0
+  have hDeltaZ : ((Binary32.zero.add (ctrlCfg.rule.gamma.mul
+      ((c0.predictAll feat0).get act0))).sub c0.vOld).isZero = true :=
+    zeroWord_sub (zeroWord_add (by decide)
+      (finite_mul_zero ctrlCfg_gamma_bounds.1 hLag)) hQ0.vOld
+  refine ⟨fun row idx => ?_, fun idx hIdx => ?_, fun row idx hNot => ?_⟩
+  · rw [(hPw.2.2.2 row).2.2.1 idx (hDorm0 row idx).1]
+    exact (hDorm0 row idx).2
+  · rw [controllerStep_row_action c0 hQ0.restart feat0 act0 .zero, hDecEq]
+    set delta := (Binary32.zero.add (ctrlCfg.rule.gamma.mul
+      ((c0.predictAll feat0).get act0))).sub c0.vOld
+    set mid := (c0.learners.get act0).state.learnFirstLoop ctrlCfg delta c0.vDelta
+      (decayOf .discounted)
+    have hMidEntry := fun slot => quiet_first_entry (c0.learners.get act0).state [] act0
+      (hQ0.rows act0) (row_unique c0 act0) (row_supported c0 act0) hDeltaZ hQ0.vDelta slot
+    have hEntry := quiet_entry mid feat0 hLen hMidEntry
+    have hSec := secondLoop_pointwise mid feat0 .zero
+    have hAt := (hSec.2.2.2.2.2.2 idx hIdx).2.2
+    have hOv := hEntry.1
+    simp only [hOv, Bool.false_eq_true, ite_false] at hAt
+    have hTSum : Binary32.sumFrom .zero
+        (feat0.indices.map fun i => (mid.transient.z.get i).value) = .zero := by
+      apply sumFrom_zero_of_all_zero
+      intro x hx
+      obtain ⟨i, _, rfl⟩ := List.mem_map.mp hx
+      have hR := congrArg (·[0]) (hMidEq act0 i).2.2
+      simpa [registers] using hR
+    have hQS := quiet_second mid idx
+      (Binary32.sumFrom .zero (feat0.indices.map fun i => (mid.transient.z.get i).value))
+      .zero (hMidEntry idx).1.beta
+    have hZMid : (mid.transient.z.get idx).value = .zero := by
+      have hR := congrArg (·[0]) (hMidEq act0 idx).2.2
+      simpa [registers] using hR
+    have hReg0 : (registers (mid.learnSecondLoop ctrlCfg feat0 .zero).1 idx)[0] =
+        (Binary32.zero.add (stepWord.mul (Binary32.one.sub .zero))) := by
+      have h0 := congrArg (·[0]) hAt
+      rw [h0]
+      have hZ1 := congrArg Slot.z hQS.1
+      simp only [Slot.z, Vector.getElem_mk, List.getElem_toArray, List.getElem_cons_zero] at hZ1
+      change (registers (NumericState.secondLoopElement ctrlCfg false ctrlCfg.eta
+        (Binary32.sumFrom .zero (feat0.indices.map fun i => (mid.transient.z.get i).value))
+        mid .zero idx).1 idx)[0] = _ at hZ1
+      rw [hZ1, hTSum]
+      change (mid.transient.z.get idx).value.add _ = _
+      rw [hZMid]
+    have hEval : Binary32.zero.add (stepWord.mul (Binary32.one.sub .zero)) = stepWord := by
+      decide
+    simpa [registers, hEval] using hReg0
+  · have hNotEl :
+        idx ∉ ((c0.step feat0 act0 .zero).1.learners.get row).state.transient.eligible := by
+      rw [(hPw.2.2.2 row).2.1 idx]
+      rintro (⟨hIn, _⟩ | ⟨hEq, hMem⟩)
+      · exact (hDorm0 row idx).1 hIn
+      · exact hNot ⟨hEq.symm, hMem⟩
+    have hZ : (((c0.step feat0 act0 .zero).1.learners.get row).state.transient.z.get idx).value =
+        .zero := by
+      have hSupp := row_supported (c0.step feat0 act0 .zero).1 row idx hNotEl
+      have h0 := congrArg (·[0]) hSupp
+      simpa [registers] using h0
+    exact ⟨hZ, hNotEl⟩
+
+private theorem controllerStep_dormant_row {dim : Dimension} {actions : Nat}
+    (band : BetaBand) (L : ℕ) (R : ℚ) (env : PostRewardEnv)
+    (hAdm : env.Admissible band L R)
+    (c : Features.Controller ctrlCfg dim actions) (hEnv : CtrlInEnv band env c)
+    (feat : SwiftTd.ActiveSet dim) (hLen : feat.indices.length ≤ L)
+    (act r : Features.Action actions) (rew : Binary32)
+    (hDorm : ∀ idx, idx ∉ (c.learners.get r).state.transient.eligible ∧
+      ((c.learners.get r).state.weights.get idx).value.isZero = true) :
+    let c' := (c.step feat act rew).1
+    (∀ idx, ((c'.learners.get r).state.weights.get idx).value.isZero = true) ∧
+      (act = r → c'.vDelta.isZero = true) ∧
+      (∀ idx, numerical32 ((c'.learners.get r).state.transient.z.get idx).value ≤ band.alphaHi) ∧
+      (act ≠ r → ∀ idx,
+        idx ∉ (c'.learners.get r).state.transient.eligible ∧
+          ((c'.learners.get r).state.transient.z.get idx).value = .zero ∧
+          ((c'.learners.get r).state.transient.zDelta.get idx).value = .zero) := by
+  dsimp only
+  have hPw := controllerStep_pointwise c hEnv.restart feat act rew
+  set v := (c.predictAll feat).get act
+  set delta := (rew.add (ctrlCfg.rule.gamma.mul v)).sub c.vOld
+  set decay := ctrlCfg.rule.gamma.mul ctrlCfg.lambda
+  set st := (c.learners.get r).state
+  set mid := st.learnFirstLoop ctrlCfg delta c.vDelta decay
+  have hFP := firstLoop_pointwise st (row_unique c r) delta c.vDelta decay
+  have hMidEq : ∀ idx,
+      (mid.weights.get idx).value = (st.weights.get idx).value ∧
+        (mid.beta.get idx).value = (st.beta.get idx).value ∧
+        registers mid idx = Vector.replicate 9 .zero := fun idx => by
+    have hAt := hFP.2.2.2.2.2.1 idx (hDorm idx).1
+    have hSupp := row_supported c r idx (hDorm idx).1
+    exact ⟨congrArg Weight.value hAt.1, hAt.2.1, hAt.2.2.trans hSupp⟩
+  have hWZero : ∀ idx, (((c.step feat act rew).1.learners.get r).state.weights.get
+      idx).value.isZero = true := fun idx => by
+    rw [(hPw.2.2.2 r).2.2.1 idx (hDorm idx).1]
+    exact (hDorm idx).2
+  have hVDZero : act = r → (c.step feat act rew).1.vDelta.isZero = true := fun hAct => by
+    rw [hPw.2.2.1]
+    subst hAct
+    have hAll0 : Binary32.sumFrom .zero
+        (feat.indices.map fun idx => (mid.transient.deltaWeight.get idx).value) = .zero := by
+      apply sumFrom_zero_of_all_zero
+      intro x hx
+      obtain ⟨i, _, rfl⟩ := List.mem_map.mp hx
+      have hR := congrArg (·[4]) (hMidEq i).2.2
+      simpa [registers] using hR
+    rw [hAll0]; rfl
+  have hNeDorm : act ≠ r → ∀ idx,
+      idx ∉ ((c.step feat act rew).1.learners.get r).state.transient.eligible ∧
+        (((c.step feat act rew).1.learners.get r).state.transient.z.get idx).value = .zero ∧
+        (((c.step feat act rew).1.learners.get r).state.transient.zDelta.get idx).value =
+          .zero := by
+    intro hNe idx
+    have hNotEl : idx ∉ ((c.step feat act rew).1.learners.get r).state.transient.eligible := by
+      rw [(hPw.2.2.2 r).2.1 idx]
+      rintro (⟨hIn, _⟩ | ⟨hEq, _⟩)
+      · exact (hDorm idx).1 hIn
+      · exact hNe hEq
+    have hSupp := row_supported (c.step feat act rew).1 r idx hNotEl
+    refine ⟨hNotEl, ?_, ?_⟩
+    · have h0 := congrArg (·[0]) hSupp; simpa [registers] using h0
+    · have h1 := congrArg (·[1]) hSupp; simpa [registers] using h1
+  refine ⟨hWZero, hVDZero, fun idx => ?_, hNeDorm⟩
+  by_cases hAct : act = r
+  · subst hAct
+    rw [controllerStep_row_action c hEnv.restart feat act rew]
+    have hSec := secondLoop_pointwise mid feat .zero
+    by_cases hMem : idx ∈ feat.indices
+    · have hBetaMid : ∀ i,
+          ((mid.beta.get i).alpha).Finite ∧
+            band.alphaLo ≤ numerical32 (mid.beta.get i).alpha ∧
+            numerical32 (mid.beta.get i).alpha ≤ band.alphaHi := fun i => by
+        have hS := hEnv.slots act i
+        have hBRad : env.betaRad ≤ band.betaRadCap := by
+          have hNext := hAdm.betaFits
+          have hU := ulpHalf_nonneg 6
+          have hU10 := ulpHalf_nonneg 10
+          have hDM : 0 ≤ env.deltaBound L R := by
+            unfold PostRewardEnv.deltaBound PostRewardEnv.vBound
+            have h1 : 0 ≤ (L : ℚ) * (env.wMax + ulpHalf 6) :=
+              mul_nonneg (Nat.cast_nonneg L) (by linarith [hAdm.nonnegW])
+            linarith [hAdm.nonnegR, hAdm.nonnegVOld]
+          have hMR : 0 ≤ band.metaRatioCap := by
+            have hDiv : 0 ≤ (1001 / 1000000 : ℚ) / band.alphaLo :=
+              div_nonneg (by norm_num) (le_of_lt band.alphaLo_pos)
+            linarith [band.metaRatio_ok]
+          have hMNN : 0 ≤ (band.metaRatioCap * (env.deltaBound L R + env.vDeltaMax + ulpHalf 6) +
+              ulpHalf 10) * env.pMax + ulpHalf 6 := by
+            have hF : 0 ≤ band.metaRatioCap * (env.deltaBound L R + env.vDeltaMax + ulpHalf 6) +
+                ulpHalf 10 := by
+              have hSumNN : 0 ≤ env.deltaBound L R + env.vDeltaMax + ulpHalf 6 := by
+                linarith [hDM, hAdm.nonnegVDelta, hU]
+              have hProd := mul_nonneg hMR hSumNN
+              linarith
+            have hP := mul_nonneg hF hAdm.nonnegP
+            linarith
+          unfold PostRewardEnv.next at hNext
+          dsimp only at hNext
+          linarith [hNext, hMNN, hU]
+        have hBFin : (mid.beta.get i).value.Finite := by rw [(hMidEq i).2.1]; exact hS.betaFin
+        have hBBd : |numerical32 (mid.beta.get i).value - numerical32 logStepWord| ≤
+            band.betaRadCap := by
+          rw [(hMidEq i).2.1]; exact le_trans hS.betaBd hBRad
+        exact band.exp_in_band (mid.beta.get i).value hBFin hBBd
+      have hFrameLe : (feat.indices.length : ℚ) ≤ (band.frameCap : ℚ) := by
+        exact_mod_cast le_trans hLen hAdm.frameFits
+      have hRateSum := sumFrom_nonneg_bound
+        (feat.indices.map fun i => (mid.beta.get i).alpha)
+        (fun x hx => by
+          obtain ⟨i, _, rfl⟩ := List.mem_map.mp hx
+          exact ⟨(hBetaMid i).1, by linarith [(hBetaMid i).2.1, band.alphaLo_pos]⟩)
+        ((feat.indices.length : ℚ) * band.alphaHi) (-3) (by omega)
+        (by
+          have hSumLe : ∀ xs : List (FeatIdx dim),
+              ((xs.map fun i => (mid.beta.get i).alpha).map numerical32).sum ≤
+                (xs.length : ℚ) * band.alphaHi := by
+            intro xs
+            induction xs with
+            | nil => simp
+            | cons a tl ih =>
+              simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.cast_add, Nat.cast_one]
+              linarith [(hBetaMid a).2.2]
+          exact hSumLe feat.indices)
+        (by
+          rw [List.length_map]
+          have hLe : (feat.indices.length : ℚ) * (band.alphaHi + ulpHalf (-3)) ≤
+              (band.frameCap : ℚ) * (band.alphaHi + ulpHalf (-3)) :=
+            mul_le_mul_of_nonneg_right hFrameLe
+              (by linarith [band.alphaLo_pos, band.alpha_ordered, ulpHalf_nonneg (-3)])
+          have hRC := band.rate_cap
+          unfold ulpHalf at hLe hRC
+          linarith)
+      have hNoOv : ctrlCfg.eta.less (Binary32.sumFrom .zero
+          (feat.indices.map fun i => (mid.beta.get i).alpha)) = false := by
+        rw [Binary32.less_eq_key]
+        have hNotLt : ¬ctrlCfg.eta.key < (Binary32.sumFrom .zero
+            (feat.indices.map fun i => (mid.beta.get i).alpha)).key := by
+          intro hLt
+          have hValLt := (numerical32_strict_order _ _ ctrlCfg_eta_gt.1 hRateSum.1).mpr hLt
+          have hSumLe : ((feat.indices.map fun i => (mid.beta.get i).alpha).map
+              numerical32).sum ≤ (feat.indices.length : ℚ) * band.alphaHi := by
+            have hAux : ∀ xs : List (FeatIdx dim),
+                ((xs.map fun i => (mid.beta.get i).alpha).map numerical32).sum ≤
+                  (xs.length : ℚ) * band.alphaHi := by
+              intro xs
+              induction xs with
+              | nil => simp
+              | cons a tl ih =>
+                simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.cast_add,
+                  Nat.cast_one]
+                linarith [(hBetaMid a).2.2]
+            exact hAux feat.indices
+          have hHi := (abs_le.mp hRateSum.2.2).2
+          rw [List.length_map] at hHi
+          have hLe : (feat.indices.length : ℚ) * (band.alphaHi + ulpHalf (-3)) ≤
+              (band.frameCap : ℚ) * (band.alphaHi + ulpHalf (-3)) :=
+            mul_le_mul_of_nonneg_right hFrameLe
+              (by linarith [band.alphaLo_pos, band.alpha_ordered, ulpHalf_nonneg (-3)])
+          have hRO := band.rate_ok
+          unfold ulpHalf at hLe hRO
+          linarith [ctrlCfg_eta_gt.2]
+        simp [hNotLt]
+      have hTSum : Binary32.sumFrom .zero
+          (feat.indices.map fun i => (mid.transient.z.get i).value) = .zero := by
+        apply sumFrom_zero_of_all_zero
+        intro x hx
+        obtain ⟨i, _, rfl⟩ := List.mem_map.mp hx
+        have hR := congrArg (·[0]) (hMidEq i).2.2
+        simpa [registers] using hR
+      have hAt := (hSec.2.2.2.2.2.2 idx hMem).2.2
+      simp only [hNoOv, Bool.false_eq_true, ite_false] at hAt
+      have hReg0 := congrArg (·[0]) hAt
+      have hZMid : (mid.transient.z.get idx).value = .zero := by
+        have hR := congrArg (·[0]) (hMidEq idx).2.2; simpa [registers] using hR
+      have hScale1 : ctrlCfg.eta.div ctrlCfg.eta = Binary32.one := by decide
+      have hOneSub0 : Binary32.one.sub .zero = Binary32.one := by decide
+      have hA := hBetaMid idx
+      have hASm : Small (mid.beta.get idx).alpha :=
+        ⟨hA.1, by
+          rw [abs_of_nonneg (by linarith [hA.2.1, band.alphaLo_pos])]
+          linarith [hA.2.2, band.alphaHi_le_one]⟩
+      have hScaleMul := one_mul_numerical_eq (mid.beta.get idx).alpha hASm
+      have hMul1 := mul_small ⟨hScaleMul.1, by rw [hScaleMul.2]; exact hASm.2⟩ small_one
+      have hMul1Eq : numerical32 ((Binary32.one.mul (mid.beta.get idx).alpha).mul Binary32.one) =
+          numerical32 (mid.beta.get idx).alpha := by
+        have hEq := rounded_unique (by simpa only [hScaleMul.2, one_value, mul_one] using hMul1.2)
+          (exact_word hA.1)
+        exact hEq
+      have hAdd0 := zero_add_small_eq ((Binary32.one.mul (mid.beta.get idx).alpha).mul Binary32.one)
+        ⟨hMul1.1, by rw [hMul1Eq]; exact hASm.2⟩
+      change numerical32 ((registers (mid.learnSecondLoop ctrlCfg feat .zero).1 idx)[0]) ≤ _
+      rw [hReg0, hTSum]
+      simp only [NumericState.secondLoopElement, NumericState.secondLoopElementAt,
+        registers, vector_get, Vector.getElem_set_self, Vector.getElem_mk,
+        List.getElem_toArray, List.getElem_cons_zero, hScale1, hOneSub0]
+      have hZMid' : mid.transient.z[idx.val].value = .zero := hZMid
+      have hAlpha' : mid.beta[idx.val].alpha = (mid.beta.get idx).alpha := rfl
+      rw [hZMid', hAlpha', hAdd0.2, hMul1Eq]
+      exact hA.2.2
+    · have hAt := (hSec.2.2.2.2.2.1 idx hMem).2.2
+      have hReg0 := congrArg (·[0]) hAt
+      have hZMid : (mid.transient.z.get idx).value = .zero := by
+        have hR := congrArg (·[0]) (hMidEq idx).2.2; simpa [registers] using hR
+      change numerical32 ((registers (mid.learnSecondLoop ctrlCfg feat .zero).1 idx)[0]) ≤ _
+      rw [hReg0]
+      change numerical32 (mid.transient.z.get idx).value ≤ _
+      rw [hZMid, zero_value]
+      linarith [band.alphaLo_pos, band.alpha_ordered]
+  · rw [(hNeDorm hAct idx).2.1, zero_value]
+    linarith [band.alphaLo_pos, band.alpha_ordered]
+
+private theorem controllerStep_weight_approx_0 {dim : Dimension} {actions : Nat}
+    (c : Features.Controller ctrlCfg dim actions) (hRestart : c.restartPending = false)
+    (feat : SwiftTd.ActiveSet dim) (act row : Features.Action actions) (rew : Binary32)
+    (idx : FeatIdx dim)
+    (hDeltaFin : ((rew.add (ctrlCfg.rule.gamma.mul
+      ((c.predictAll feat).get act))).sub c.vOld).Finite)
+    (hVDFin : c.vDelta.Finite)
+    (hWAbs : |numerical32 ((c.learners.get row).state.weights.get idx).value| ≤ 1 / 10)
+    (hZFin : ((c.learners.get row).state.transient.z.get idx).value.Finite)
+    (hZDFin : ((c.learners.get row).state.transient.zDelta.get idx).value.Finite)
+    (hP1 : |numerical32 ((rew.add (ctrlCfg.rule.gamma.mul
+        ((c.predictAll feat).get act))).sub c.vOld) *
+      numerical32 ((c.learners.get row).state.transient.z.get idx).value| < 1)
+    (hP2 : |numerical32 ((c.learners.get row).state.transient.zDelta.get idx).value *
+      numerical32 c.vDelta| < 1)
+    (hEx : |exactWeightDelta
+      (numerical32 ((rew.add (ctrlCfg.rule.gamma.mul
+        ((c.predictAll feat).get act))).sub c.vOld))
+      (numerical32 ((c.learners.get row).state.transient.z.get idx).value)
+      (numerical32 ((c.learners.get row).state.transient.zDelta.get idx).value)
+      (numerical32 c.vDelta)| + 4 * ulpHalf 0 < 1 / 2) :
+    let delta := (rew.add (ctrlCfg.rule.gamma.mul ((c.predictAll feat).get act))).sub c.vOld
+    |numerical32 (((c.step feat act rew).1.learners.get row).state.weights.get idx).value -
+      (numerical32 ((c.learners.get row).state.weights.get idx).value +
+        exactWeightDelta (numerical32 delta)
+          (numerical32 ((c.learners.get row).state.transient.z.get idx).value)
+          (numerical32 ((c.learners.get row).state.transient.zDelta.get idx).value)
+          (numerical32 c.vDelta))| ≤ 4 * ulpHalf 0 := by
+  dsimp only
+  set st := (c.learners.get row).state
+  set delta := (rew.add (ctrlCfg.rule.gamma.mul ((c.predictAll feat).get act))).sub c.vOld
+  have hPw := controllerStep_pointwise c hRestart feat act rew
+  by_cases hEl : idx ∈ st.transient.eligible
+  · rw [(hPw.2.2.2 row).2.2.2 idx hEl]
+    have hDomBds : numerical32 ctrlCfg.rule.domain.range.lower ≤ -64 ∧
+        64 ≤ numerical32 ctrlCfg.rule.domain.range.upper := by
+      have hLo := (ctrlCfg_domain_contains ⟨0xc2800000⟩
+        (by change |(-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-17 : Int)| ≤ 64; norm_num)).1
+      have hHi := (ctrlCfg_domain_contains ⟨0x42800000⟩
+        (by change |(1 : ℚ) * 8388608 * (2 : ℚ) ^ (-17 : Int)| ≤ 64; norm_num)).2
+      have h1 : numerical32 ⟨0xc2800000⟩ = -64 := by
+        change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-17 : Int) = -64; norm_num
+      have h2 : numerical32 ⟨0x42800000⟩ = 64 := by
+        change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-17 : Int) = 64; norm_num
+      rw [h1] at hLo; rw [h2] at hHi; exact ⟨hLo, hHi⟩
+    have hExLt : |exactWeightDelta (numerical32 delta)
+        (numerical32 (st.transient.z.get idx).value)
+        (numerical32 (st.transient.zDelta.get idx).value)
+        (numerical32 c.vDelta)| < 1 / 2 := by
+      have hU := ulpHalf_nonneg 0; linarith
+    have hSumAbs := abs_add_le (numerical32 (st.weights.get idx).value)
+      (exactWeightDelta (numerical32 delta)
+        (numerical32 (st.transient.z.get idx).value)
+        (numerical32 (st.transient.zDelta.get idx).value)
+        (numerical32 c.vDelta))
+    have hApprox := firstLoopElement_weight_approx st idx delta c.vDelta
+      (ctrlCfg.rule.gamma.mul ctrlCfg.lambda) 0 (by omega) hDeltaFin hVDFin hZFin hZDFin
+      (by simpa using hP1) (by simpa using hP2)
+      (by unfold ulpHalf at hEx ⊢; norm_num at hEx ⊢; linarith)
+      (by
+        unfold ulpHalf at hEx ⊢; norm_num at hEx ⊢
+        linarith [hWAbs, hEx, hSumAbs])
+      (by
+        have h1 := (abs_le.mp hWAbs).1
+        have h2 := (abs_le.mp (le_of_lt hExLt)).1
+        unfold ulpHalf; norm_num; linarith [hDomBds.1])
+      (by
+        have h1 := (abs_le.mp hWAbs).2
+        have h2 := (abs_le.mp (le_of_lt hExLt)).2
+        unfold ulpHalf; norm_num; linarith [hDomBds.2])
+    exact hApprox.2.2.2.2.2
+  · rw [(hPw.2.2.2 row).2.2.1 idx hEl]
+    have hSupp := row_supported c row idx hEl
+    have hZ0 : (st.transient.z.get idx).value = .zero := by
+      have h0 := congrArg (·[0]) hSupp; simpa [registers] using h0
+    have hZD0 : (st.transient.zDelta.get idx).value = .zero := by
+      have h1 := congrArg (·[1]) hSupp; simpa [registers] using h1
+    rw [hZ0, hZD0]
+    simp only [exactWeightDelta, zero_value, mul_zero, zero_mul, sub_self, add_zero]
+    change |numerical32 (st.weights.get idx).value - numerical32 (st.weights.get idx).value| ≤ _
+    rw [sub_self, abs_zero]
+    linarith [ulpHalf_nonneg 0]
+
+private theorem list_sum_ge_countP {α : Type} (xs : List α) (f : α → ℚ) (p : α → Bool)
+    (a b : ℚ) (hTrue : ∀ x ∈ xs, p x = true → a ≤ f x) (hAll : ∀ x ∈ xs, b ≤ f x) :
+    (xs.countP p : ℚ) * a + ((xs.length - xs.countP p : ℕ) : ℚ) * b ≤ (xs.map f).sum := by
+  induction xs with
+  | nil => simp
+  | cons x rest ih =>
+    have hRec := ih (fun y hy hp => hTrue y (List.mem_cons_of_mem _ hy) hp)
+      (fun y hy => hAll y (List.mem_cons_of_mem _ hy))
+    have hLe : rest.countP p ≤ rest.length := List.countP_le_length
+    cases hp : p x with
+    | true =>
+      have hFx := hTrue x List.mem_cons_self hp
+      simp only [List.map_cons, List.sum_cons, List.length_cons, List.countP_cons, hp, ↓reduceIte]
+      have hSub : rest.length + 1 - (rest.countP p + 1) = rest.length - rest.countP p := by omega
+      rw [hSub]
+      push_cast
+      linarith
+    | false =>
+      have hFx := hAll x List.mem_cons_self
+      simp only [List.map_cons, List.sum_cons, List.length_cons, List.countP_cons, hp,
+        Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
+      have hSub : rest.length + 1 - rest.countP p = (rest.length - rest.countP p) + 1 := by omega
+      rw [hSub]
+      push_cast
+      linarith
+
+private theorem list_sum_le_const {α : Type} (xs : List α) (f : α → ℚ) (u : ℚ)
+    (hAll : ∀ x ∈ xs, f x ≤ u) :
+    (xs.map f).sum ≤ (xs.length : ℚ) * u := by
+  induction xs with
+  | nil => simp
+  | cons x rest ih =>
+    have hFx := hAll x List.mem_cons_self
+    have hRec := ih (fun y hy => hAll y (List.mem_cons_of_mem _ hy))
+    simp only [List.map_cons, List.sum_cons, List.length_cons]
+    push_cast
     linarith
-  have hDomBds : numerical32 ctrlCfg.rule.domain.range.lower ≤ -64 ∧
-      64 ≤ numerical32 ctrlCfg.rule.domain.range.upper := by
-    have hLo := (ctrlCfg_domain_contains ⟨0xc2800000⟩
-      (by change |(-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-17 : Int)| ≤ 64; norm_num)).1
-    have hHi := (ctrlCfg_domain_contains ⟨0x42800000⟩
-      (by change |(1 : ℚ) * 8388608 * (2 : ℚ) ^ (-17 : Int)| ≤ 64; norm_num)).2
-    have h1 : numerical32 ⟨0xc2800000⟩ = -64 := by
-      change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-17 : Int) = -64; norm_num
-    have h2 : numerical32 ⟨0x42800000⟩ = 64 := by
-      change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-17 : Int) = 64; norm_num
-    rw [h1] at hLo; rw [h2] at hHi; exact ⟨hLo, hHi⟩
-  have hPow0 : (2 : ℚ) ^ (0 : Int) = 1 := by norm_num
-  have hApprox := firstLoopElement_weight_approx st idx delta3 vDelta (decayOf .discounted)
-    0 (by omega) hDeltaFin hVDFin hZFin hZDFin
-    (by rw [hPow0]; exact lt_of_le_of_lt hProd1Bd (by norm_num))
-    (by rw [hPow0]; exact lt_of_le_of_lt hProd2Bd (by norm_num))
-    (by unfold ulpHalf; norm_num; linarith)
-    (by
-      have hT := abs_add_le (numerical32 w)
-        (exactWeightDelta (numerical32 delta3) (numerical32 z) (numerical32 zd)
-          (numerical32 vDelta))
-      unfold ulpHalf; norm_num; linarith)
-    (by
-      have h1 := (abs_le.mp hW3Abs).1
-      have h2 := (abs_le.mp hExactAbs).1
-      unfold ulpHalf; norm_num; linarith [hDomBds.1])
-    (by
-      have h1 := (abs_le.mp hW3Abs).2
-      have h2 := (abs_le.mp hExactAbs).2
-      unfold ulpHalf; norm_num; linarith [hDomBds.2])
-  have hLo := (abs_le.mp hApprox.2.2.2.2.2).1
-  have hU0 : 4 * ulpHalf 0 ≤ 12 / 100000000 := by unfold ulpHalf; norm_num
+
+private theorem linearPrediction_lower_of_counts {cfg : Acorn.Config} {dim : Dimension}
+    (st : NumericState cfg dim) (features : SwiftTd.ActiveSet dim)
+    (p : FeatIdx dim → Bool) (a b wCap : ℚ) (hCapNN : 0 ≤ wCap)
+    (hAbs : ∀ idx ∈ features.indices, |numerical32 (st.weights.get idx).value| ≤ wCap)
+    (hTrue : ∀ idx ∈ features.indices, p idx = true →
+      a ≤ numerical32 (st.weights.get idx).value)
+    (hAll : ∀ idx ∈ features.indices, b ≤ numerical32 (st.weights.get idx).value)
+    (limit : Int) (hLim : limit ≤ 33)
+    (hFit : (features.indices.length : ℚ) * (wCap + ulpHalf limit) < (2 : ℚ) ^ limit) :
+    (features.indices.countP p : ℚ) * a +
+        ((features.indices.length - features.indices.countP p : ℕ) : ℚ) * b -
+        (features.indices.length : ℚ) * ulpHalf limit ≤
+      numerical32 (st.linearPrediction features) := by
+  have hApprox := linearPrediction_approx st features wCap hCapNN hAbs limit hLim hFit
+  have hLo := (abs_le.mp hApprox.2.1).1
+  have hSum := list_sum_ge_countP features.indices
+    (fun idx => numerical32 (st.weights.get idx).value) p a b hTrue hAll
   linarith
+
+private theorem linearPrediction_upper_of_bound {cfg : Acorn.Config} {dim : Dimension}
+    (st : NumericState cfg dim) (features : SwiftTd.ActiveSet dim)
+    (u wCap : ℚ) (hCapNN : 0 ≤ wCap)
+    (hAbs : ∀ idx ∈ features.indices, |numerical32 (st.weights.get idx).value| ≤ wCap)
+    (hAll : ∀ idx ∈ features.indices, numerical32 (st.weights.get idx).value ≤ u)
+    (limit : Int) (hLim : limit ≤ 33)
+    (hFit : (features.indices.length : ℚ) * (wCap + ulpHalf limit) < (2 : ℚ) ^ limit) :
+    numerical32 (st.linearPrediction features) ≤
+      (features.indices.length : ℚ) * (u + ulpHalf limit) := by
+  have hApprox := linearPrediction_approx st features wCap hCapNN hAbs limit hLim hFit
+  have hHi := (abs_le.mp hApprox.2.1).2
+  have hSum := list_sum_le_const features.indices
+    (fun idx => numerical32 (st.weights.get idx).value) u hAll
+  linarith
+
+private theorem countP_ge_of_nodup_subset {α : Type}
+    (sub xs : List α) (p : α → Bool) (hNodup : sub.Nodup)
+    (hSub : ∀ x ∈ sub, x ∈ xs ∧ p x = true) :
+    sub.length ≤ xs.countP p := by
+  classical
+  rw [List.countP_eq_length_filter]
+  have hFilt : ∀ x ∈ sub, x ∈ xs.filter p := fun x hx =>
+    List.mem_filter.mpr (hSub x hx)
+  have hFin : sub.toFinset ⊆ (xs.filter p).toFinset := by
+    intro x hx
+    exact List.mem_toFinset.mpr (hFilt x (List.mem_toFinset.mp hx))
+  have hCard := Finset.card_le_card hFin
+  rw [List.toFinset_card_of_nodup hNodup] at hCard
+  exact le_trans hCard (List.toFinset_card_le (xs.filter p))
 
 end MultiStepComposition
 
 section GridFrameAcquisition
+
+open AcornVerif.CurrentConcealedTarget
 
 private theorem postReward_admissible_step0_grid (L : ℕ) (hL : L ≤ 1760) :
     PostRewardEnv.ofQuiet.Admissible BetaBand.grid L 1 := by
@@ -3881,101 +4394,63 @@ theorem unpopulated_grid_postReward_second_decision {worldCfg : Host.WorldConfig
     (order : StepOrder) (profile : FeatureProfile) (dimension : Dimension)
     (primitive : profile.usesHierarchy = false) (perStep : profile.credit = .perStep)
     (declared : profile.rate = .declared)
-    (start : Option (Live worldCfg)) (laid paid : ℕ)
-    (hBefore : laid < paid) (hNear : paid ≤ laid + 9)
-    (young : paid + 2 ≤
+    (start : Option (Live worldCfg))
+    (young : 3 ≤
       (AgentConstruction.standard seed selection planning order).config.tester.maturity)
-    (silent : ∀ earlier, earlier < paid →
-      (Kernel.perceptAt (gridWorld worldCfg mode)
+    (silent0 : (Kernel.perceptAt (gridWorld worldCfg mode)
+      (executedAgent (Agent.initial Grid.interface profile
+        (AgentConstruction.standard seed selection planning order).config .discounted
+        dimension planning)) start 0).reward = .zero)
+    (pays1 : (Kernel.perceptAt (gridWorld worldCfg mode)
+      (executedAgent (Agent.initial Grid.interface profile
+        (AgentConstruction.standard seed selection planning order).config .discounted
+        dimension planning)) start 1).reward = .one)
+    (postSilent2 : (Kernel.perceptAt (gridWorld worldCfg mode)
+      (executedAgent (Agent.initial Grid.interface profile
+        (AgentConstruction.standard seed selection planning order).config .discounted
+        dimension planning)) start 2).reward = .zero)
+    (hPaidOther : Kernel.actionAt (gridWorld worldCfg mode)
+      (executedAgent (Agent.initial Grid.interface profile
+        (AgentConstruction.standard seed selection planning order).config .discounted
+        dimension planning)) start 1 ≠
+      Kernel.actionAt (gridWorld worldCfg mode)
         (executedAgent (Agent.initial Grid.interface profile
           (AgentConstruction.standard seed selection planning order).config .discounted
-          dimension planning)) start earlier).reward = .zero)
-    (pays : (Kernel.perceptAt (gridWorld worldCfg mode)
-      (executedAgent (Agent.initial Grid.interface profile
+          dimension planning)) start 0)
+    (hOverlap3 : (laidAt (Agent.initial Grid.interface profile
         (AgentConstruction.standard seed selection planning order).config .discounted
-        dimension planning)) start paid).reward = .one)
-    (postSilent : (Kernel.perceptAt (gridWorld worldCfg mode)
-      (executedAgent (Agent.initial Grid.interface profile
+        dimension planning) (gridWorld worldCfg mode) start 3).features.indices.length + 1 <
+      9 * ((laidAt (Agent.initial Grid.interface profile
         (AgentConstruction.standard seed selection planning order).config .discounted
-        dimension planning)) start (paid + 1)).reward = .zero)
-    (winSlot : FeatIdx dimension)
-    (hWinLaid : winSlot ∈ (laidAt (Agent.initial Grid.interface profile
-      (AgentConstruction.standard seed selection planning order).config .discounted
-      dimension planning) (gridWorld worldCfg mode) start laid).features.indices)
-    (hWinAt2 : winSlot ∈ (laidAt (Agent.initial Grid.interface profile
-      (AgentConstruction.standard seed selection planning order).config .discounted
-      dimension planning) (gridWorld worldCfg mode) start (paid + 2)).features.indices)
-    (hNoPaidOverlap : ∀ idx ∈ (laidAt (Agent.initial Grid.interface profile
-      (AgentConstruction.standard seed selection planning order).config .discounted
-      dimension planning) (gridWorld worldCfg mode) start (paid + 2)).features.indices,
-      ¬(Kernel.actionAt (gridWorld worldCfg mode)
-          (executedAgent (Agent.initial Grid.interface profile
+        dimension planning) (gridWorld worldCfg mode) start 3).features.indices.countP
+          fun idx => decide (idx ∈ (laidAt (Agent.initial Grid.interface profile
             (AgentConstruction.standard seed selection planning order).config .discounted
-            dimension planning)) start paid =
-          Kernel.actionAt (gridWorld worldCfg mode)
-            (executedAgent (Agent.initial Grid.interface profile
-              (AgentConstruction.standard seed selection planning order).config .discounted
-              dimension planning)) start laid ∧
-        idx ∈ (laidAt (Agent.initial Grid.interface profile
-          (AgentConstruction.standard seed selection planning order).config .discounted
-          dimension planning) (gridWorld worldCfg mode) start paid).features.indices))
-    (hCompApartBefore : ∀ other,
-      other ≠ Kernel.actionAt (gridWorld worldCfg mode)
-        (executedAgent (Agent.initial Grid.interface profile
-          (AgentConstruction.standard seed selection planning order).config .discounted
-          dimension planning)) start laid →
-      ∀ idx ∈ (laidAt (Agent.initial Grid.interface profile
-        (AgentConstruction.standard seed selection planning order).config .discounted
-        dimension planning) (gridWorld worldCfg mode) start (paid + 2)).features.indices,
-      ∀ earlier, earlier < paid → paid ≤ earlier + creditReach .discounted →
-      Kernel.actionAt (gridWorld worldCfg mode)
-        (executedAgent (Agent.initial Grid.interface profile
-          (AgentConstruction.standard seed selection planning order).config .discounted
-          dimension planning)) start earlier = other →
-      idx ∉ (laidAt (Agent.initial Grid.interface profile
-        (AgentConstruction.standard seed selection planning order).config .discounted
-        dimension planning) (gridWorld worldCfg mode) start earlier).features.indices)
-    (hCompApartAfter : ∀ other,
-      other ≠ Kernel.actionAt (gridWorld worldCfg mode)
-        (executedAgent (Agent.initial Grid.interface profile
-          (AgentConstruction.standard seed selection planning order).config .discounted
-          dimension planning)) start laid →
-      ∀ idx ∈ (laidAt (Agent.initial Grid.interface profile
-        (AgentConstruction.standard seed selection planning order).config .discounted
-        dimension planning) (gridWorld worldCfg mode) start (paid + 2)).features.indices,
-      ∀ s, paid ≤ s → s < paid + 2 →
-      Kernel.actionAt (gridWorld worldCfg mode)
-        (executedAgent (Agent.initial Grid.interface profile
-          (AgentConstruction.standard seed selection planning order).config .discounted
-          dimension planning)) start s = other →
-      idx ∉ (laidAt (Agent.initial Grid.interface profile
-        (AgentConstruction.standard seed selection planning order).config .discounted
-        dimension planning) (gridWorld worldCfg mode) start s).features.indices)
-    (hUnserved : (explorerOf (Kernel.memoryAt (gridWorld worldCfg mode)
+            dimension planning) (gridWorld worldCfg mode) start 0).features.indices)))
+    (hUnserved3 : (explorerOf (Kernel.memoryAt (gridWorld worldCfg mode)
       (executedAgent (Agent.initial Grid.interface profile
         (AgentConstruction.standard seed selection planning order).config .discounted
-        dimension planning)) start (paid + 2)).control).run.bind ExploratoryRun.serve = none)
-    (hCalm : (beginExploration Grid.interface.actions declaredRate
+        dimension planning)) start 3).control).run.bind ExploratoryRun.serve = none)
+    (hCalm3 : (beginExploration Grid.interface.actions declaredRate
       (explorerOf (Kernel.memoryAt (gridWorld worldCfg mode)
         (executedAgent (Agent.initial Grid.interface profile
           (AgentConstruction.standard seed selection planning order).config .discounted
-          dimension planning)) start (paid + 2)).control).rng).1 = none) :
+          dimension planning)) start 3).control).rng).1 = none) :
     let agent := Agent.initial Grid.interface profile
       (AgentConstruction.standard seed selection planning order).config .discounted
       dimension planning
-    let winner := Kernel.actionAt (gridWorld worldCfg mode) (executedAgent agent) start laid
+    let winner := Kernel.actionAt (gridWorld worldCfg mode) (executedAgent agent) start 0
     CtrlInEnv BetaBand.grid (PostRewardEnv.ofQuiet.fold BetaBand.grid 1712 [1, 0])
-        (controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent) start
-          (paid + 2))) ∧
-      numerical32 (lowChain .discounted 8) ≤
-        numerical32 (((controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent)
-          start (paid + 2))).learners.get winner).state.weights.get winSlot).value ∧
-      Kernel.actionAt (gridWorld worldCfg mode) (executedAgent agent) start (paid + 2) =
-        winner := by
+        (controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent) start 3)) ∧
+      (∀ slot ∈ (laidAt agent (gridWorld worldCfg mode) start 0).features.indices,
+        numerical32 stepWord ≤
+          numerical32 (((controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent)
+            start 3)).learners.get winner).state.weights.get slot).value) ∧
+      Kernel.actionAt (gridWorld worldCfg mode) (executedAgent agent) start 3 = winner := by
   dsimp only
   set cfg := (AgentConstruction.standard seed selection planning order).config
   set agent := Agent.initial Grid.interface profile cfg .discounted dimension planning
-  set winner := Kernel.actionAt (gridWorld worldCfg mode) (executedAgent agent) start laid
+  set winner := Kernel.actionAt (gridWorld worldCfg mode) (executedAgent agent) start 0
+  set rival := Kernel.actionAt (gridWorld worldCfg mode) (executedAgent agent) start 1
   have hColdClock : agent.clock.toNat = 0 := rfl
   have hBare1712 : bareSlots cfg = 1712 := standard_slots seed selection planning order
   have hFitsAll : ∀ t, (laidAt agent (gridWorld worldCfg mode) start t).features.indices.length ≤
@@ -3985,143 +4460,1255 @@ theorem unpopulated_grid_postReward_second_decision {worldCfg : Host.WorldConfig
       (Kernel.stateAt (gridWorld worldCfg mode) (executedAgent agent) start t)
     rw [hBare1712] at hF
     exact hF
-  have hEnv2 : CtrlInEnv BetaBand.grid (PostRewardEnv.ofQuiet.fold BetaBand.grid 1712 [1, 0])
-      (controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent) start
-        (paid + 2))) := by
+  have hSilentBefore1 : ∀ earlier, earlier < 1 →
+      (Kernel.perceptAt (gridWorld worldCfg mode) (executedAgent agent) start earlier).reward =
+        .zero := fun e he => by
+    obtain rfl : e = 0 := by omega
+    exact silent0
+  have hEnv3 : CtrlInEnv BetaBand.grid (PostRewardEnv.ofQuiet.fold BetaBand.grid 1712 [1, 0])
+      (controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent) start 3)) := by
     have hRun := unpopulated_grid_postReward_env bare mode seed selection planning order profile
-      dimension primitive perStep start paid [1, 0] cfg rfl young silent
+      dimension primitive perStep start 1 [1, 0] cfg rfl (by omega) hSilentBefore1
       grid_1712_admissible_twoStep (fun i hi => by
         obtain rfl | rfl : i = 0 ∨ i = 1 := by simp at hi; omega
         · simp only [Nat.add_zero, List.getElem_cons_zero]
-          rw [pays]
+          rw [pays1]
           exact ⟨by decide, by rw [one_value]; norm_num⟩
         · simp only [List.getElem_cons_succ, List.getElem_cons_zero]
-          rw [postSilent]
+          rw [postSilent2]
           exact ⟨by decide, by rw [zero_value]; norm_num⟩)
     exact hRun.1
-  obtain ⟨_, hQPaid⟩ := loop_quiet primitive perStep agent [] Quiet.initial ctrlQuiet_initial
-    (gridWorld worldCfg mode) start paid (by rw [hColdClock]; omega) silent
+  obtain ⟨_, hQ1⟩ := loop_quiet primitive perStep agent [] Quiet.initial ctrlQuiet_initial
+    (gridWorld worldCfg mode) start 1 (by rw [hColdClock]; omega) hSilentBefore1
     (fun e _ => le_trans (hFitsAll e) (by omega))
-  have hTPaid := loop_quietTight primitive perStep agent [] Quiet.initial ctrlQuiet_initial
-    ctrlQuietTight_initial (gridWorld worldCfg mode) start paid (by rw [hColdClock]; omega) silent
-    (fun e _ => le_trans (hFitsAll e) (by omega))
-  have hEnvPaid := ctrlInEnv_of_ctrlQuiet BetaBand.grid hQPaid hTPaid
-  have hStepPaid := ctrlInEnv_step BetaBand.grid 1712 1 PostRewardEnv.ofQuiet
+  have hT1 := loop_quietTight primitive perStep agent [] Quiet.initial ctrlQuiet_initial
+    ctrlQuietTight_initial (gridWorld worldCfg mode) start 1 (by rw [hColdClock]; omega)
+    hSilentBefore1 (fun e _ => le_trans (hFitsAll e) (by omega))
+  have hEnv1 := ctrlInEnv_of_ctrlQuiet BetaBand.grid hQ1 hT1
+  have hCtrl1 : controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent)
+      start 1) =
+      ((controlOf agent).step (laidAt agent (gridWorld worldCfg mode) start 0).features
+        (laidAt agent (gridWorld worldCfg mode) start 0).row .zero).1 := by
+    have hEq := agent_young_step primitive perStep agent (gridWorld worldCfg mode) start 0
+      (by rw [hColdClock]; omega)
+    rw [silent0] at hEq
+    exact hEq
+  have hRow0 : (laidAt agent (gridWorld worldCfg mode) start 0).row = winner :=
+    laidAt_row agent (gridWorld worldCfg mode) start 0
+  have hRow1 : (laidAt agent (gridWorld worldCfg mode) start 1).row = rival :=
+    laidAt_row agent (gridWorld worldCfg mode) start 1
+  have hStep0Ex := cold_step0_exact (interface := Grid.interface) (profile := profile)
+    (config := cfg) (dimension := dimension) (planning := planning)
+    (laidAt agent (gridWorld worldCfg mode) start 0).features
+    (laidAt agent (gridWorld worldCfg mode) start 0).row
+    (le_trans (hFitsAll 0) (by omega))
+  have hCtrl2 : controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent)
+      start 2) =
+      ((controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent) start 1)).step
+        (laidAt agent (gridWorld worldCfg mode) start 1).features
+        (laidAt agent (gridWorld worldCfg mode) start 1).row .one).1 := by
+    have hEq := agent_young_step primitive perStep agent (gridWorld worldCfg mode) start 1
+      (by rw [hColdClock]; omega)
+    rw [pays1] at hEq
+    exact hEq
+  have hStep1 := ctrlInEnv_step BetaBand.grid 1712 1 PostRewardEnv.ofQuiet
     (postReward_admissible_step0_grid 1712 (by omega))
-    (controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent) start paid))
-    hEnvPaid (laidAt agent (gridWorld worldCfg mode) start paid).features (hFitsAll paid)
-    (laidAt agent (gridWorld worldCfg mode) start paid).row .one (by decide)
+    (controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent) start 1)) hEnv1
+    (laidAt agent (gridWorld worldCfg mode) start 1).features (hFitsAll 1)
+    (laidAt agent (gridWorld worldCfg mode) start 1).row .one (by decide)
     (by rw [one_value]; norm_num)
-  have hCtrlPaid1 : controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent)
-      start (paid + 1)) =
-      ((controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent) start paid)).step
-        (laidAt agent (gridWorld worldCfg mode) start paid).features
-        (laidAt agent (gridWorld worldCfg mode) start paid).row .one).1 := by
-    rw [agent_young_step primitive perStep agent (gridWorld worldCfg mode) start paid
-      (by rw [hColdClock]; omega), pays]
-  have hEnv1 : CtrlInEnv BetaBand.grid (PostRewardEnv.ofQuiet.next BetaBand.grid 1712 1)
-      (controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent) start
-        (paid + 1))) :=
-    hCtrlPaid1 ▸ hStepPaid.1
-  have hW1Eq : ∀ row idx,
+  have hEnv2 : CtrlInEnv BetaBand.grid (PostRewardEnv.ofQuiet.next BetaBand.grid 1712 1)
+      (controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent) start 2)) :=
+    hCtrl2 ▸ hStep1.1
+  have hW2Eq : ∀ row idx,
       numerical32 (((controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent)
-        start (paid + 1))).learners.get row).state.weights.get idx).value =
+        start 2)).learners.get row).state.weights.get idx).value =
       numerical32 (((controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent)
-        start paid)).learners.get row).state.transient.z.get idx).value := fun row idx =>
+        start 1)).learners.get row).state.transient.z.get idx).value := fun row idx =>
     first_reward_weights primitive perStep agent [] Quiet.initial ctrlQuiet_initial
-      (gridWorld worldCfg mode) start paid (by rw [hColdClock]; omega) silent pays
+      (gridWorld worldCfg mode) start 1 (by rw [hColdClock]; omega) hSilentBefore1 pays1
       (fun e _ => le_trans (hFitsAll e) (by omega)) row idx
-  have hW1NN : ∀ row idx,
+  have hW2NN : ∀ row idx,
       0 ≤ numerical32 (((controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent)
-        start (paid + 1))).learners.get row).state.weights.get idx).value := fun row idx => by
-    rw [hW1Eq row idx]
-    exact ((hQPaid.rows row).slots idx).zLow
-  have hW1WinLo : numerical32 (lowChain .discounted 8) ≤
+        start 2)).learners.get row).state.weights.get idx).value := fun row idx => by
+    rw [hW2Eq row idx]
+    exact ((hQ1.rows row).slots idx).zLow
+  have hW2WinOn0 : ∀ slot ∈ (laidAt agent (gridWorld worldCfg mode) start 0).features.indices,
       numerical32 (((controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent)
-        start (paid + 1))).learners.get winner).state.weights.get winSlot).value := by
-    obtain ⟨gap, hPaidEq⟩ : ∃ gap, paid = laid + 1 + gap := ⟨paid - 1 - laid, by omega⟩
-    have hRec := loop_recent primitive perStep agent [] Quiet.initial ctrlQuiet_initial
-      (gridWorld worldCfg mode) start laid gap (by omega) (by rw [hColdClock]; omega)
-      (fun e he => silent e (by omega))
-      (fun e _ => le_trans (hFitsAll e) (by omega))
-      (le_trans (hFitsAll laid) (by omega)) winSlot hWinLaid
-    have hAnt := lowChain_antitone .discounted gap (8 - gap)
-    rw [show gap + (8 - gap) = 8 by omega] at hAnt
-    rw [hW1Eq winner winSlot]
-    have hRowEq : (laidAt agent (gridWorld worldCfg mode) start laid).row = winner :=
-      laidAt_row agent (gridWorld worldCfg mode) start laid
-    rw [hPaidEq]
-    rw [hRowEq] at hRec
-    exact le_trans hAnt hRec.2
-  have hEnv1WCap : (PostRewardEnv.ofQuiet.next BetaBand.grid 1712 1).wMax ≤ 6 / 10000 := by
+        start 2)).learners.get winner).state.weights.get slot).value = numerical32 stepWord := by
+    intro slot hSlot
+    rw [hW2Eq winner slot, hCtrl1, ← hRow0, hStep0Ex.2.1 slot hSlot]
+  have hW2LeStep : ∀ row idx,
+      numerical32 (((controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent)
+        start 2)).learners.get row).state.weights.get idx).value ≤ numerical32 stepWord := by
+    intro row idx
+    rw [hW2Eq row idx, hCtrl1]
+    by_cases hIn : row = (laidAt agent (gridWorld worldCfg mode) start 0).row ∧
+        idx ∈ (laidAt agent (gridWorld worldCfg mode) start 0).features.indices
+    · rw [hIn.1, hStep0Ex.2.1 idx hIn.2]
+    · rw [(hStep0Ex.2.2 row idx hIn).1, zero_value]
+      exact step_nonneg
+  have hDorm1 : ∀ other, other ≠ winner → ∀ idx,
+      idx ∉ ((controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent)
+        start 1)).learners.get other).state.transient.eligible ∧
+      (((controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent)
+        start 1)).learners.get other).state.weights.get idx).value.isZero = true := by
+    intro other hNe idx
+    rw [hCtrl1]
+    have hNot : ¬(other = (laidAt agent (gridWorld worldCfg mode) start 0).row ∧
+        idx ∈ (laidAt agent (gridWorld worldCfg mode) start 0).features.indices) := fun h =>
+      hNe (h.1.trans hRow0)
+    refine ⟨(hStep0Ex.2.2 other idx hNot).2, hStep0Ex.1 other idx⟩
+  have hRivalStep1 := controllerStep_dormant_row BetaBand.grid 1712 1 PostRewardEnv.ofQuiet
+    (postReward_admissible_step0_grid 1712 (by omega))
+    (controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent) start 1)) hEnv1
+    (laidAt agent (gridWorld worldCfg mode) start 1).features (hFitsAll 1)
+    (laidAt agent (gridWorld worldCfg mode) start 1).row rival .one (hDorm1 rival hPaidOther)
+  have hVD2Zero : (controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent)
+      start 2)).vDelta.isZero = true := by
+    rw [hCtrl2]; exact hRivalStep1.2.1 hRow1
+  have hVOld2Zero : (controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent)
+      start 2)).vOld.isZero = true := by
+    rw [hCtrl2, (controllerStep_pointwise _ hQ1.restart _ _ _).1]
+    exact ctrlQuiet_predict hQ1 _ _
+  have hCtrl3 : controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent)
+      start 3) =
+      ((controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent) start 2)).step
+        (laidAt agent (gridWorld worldCfg mode) start 2).features
+        (laidAt agent (gridWorld worldCfg mode) start 2).row .zero).1 := by
+    have hEq := agent_young_step primitive perStep agent (gridWorld worldCfg mode) start 2
+      (by rw [hColdClock]; omega)
+    rw [postSilent2] at hEq
+    exact hEq
+  have hEnv2WCap : (PostRewardEnv.ofQuiet.next BetaBand.grid 1712 1).wMax ≤ 6 / 10000 := by
     simp only [PostRewardEnv.ofQuiet, PostRewardEnv.next, PostRewardEnv.vBound,
       PostRewardEnv.deltaBound, BetaBand.grid, ulpHalf]
     norm_num
-  have hVOld1Zero : (controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent)
-      start (paid + 1))).vOld.isZero = true := by
-    rw [hCtrlPaid1, (controllerStep_pointwise _ hQPaid.restart _ _ _).1]
-    exact ctrlQuiet_predict hQPaid _ _
-  have hCtrlPaid2 : controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent)
-      start (paid + 2)) =
-      ((controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent) start
-        (paid + 1))).step
-        (laidAt agent (gridWorld worldCfg mode) start (paid + 1)).features
-        (laidAt agent (gridWorld worldCfg mode) start (paid + 1)).row .zero).1 := by
-    have hEq := agent_young_step primitive perStep agent (gridWorld worldCfg mode) start (paid + 1)
-      (by rw [hColdClock]; omega)
-    rw [postSilent] at hEq
-    exact hEq
-  have hW2GeW1 : ∀ idx ∈ (laidAt agent (gridWorld worldCfg mode) start (paid + 2)).features.indices,
+  have hW3GeW2Win : ∀ idx,
       numerical32 (((controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent)
-        start (paid + 1))).learners.get winner).state.weights.get idx).value ≤
+        start 2)).learners.get winner).state.weights.get idx).value ≤
       numerical32 (((controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent)
-        start (paid + 2))).learners.get winner).state.weights.get idx).value := by
-    intro idx hIdx
-    have hZD1 : (((controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent)
-        start (paid + 1))).learners.get winner).state.transient.zDelta.get idx).value = .zero := by
-      rw [hCtrlPaid1]
-      apply controllerStep_zDelta_zero_of_unlaid _ hQPaid.restart
-      intro hLay
-      exact hNoPaidOverlap idx hIdx
-        ⟨(laidAt_row agent (gridWorld worldCfg mode) start paid).symm.trans hLay.1, hLay.2⟩
-    rw [hCtrlPaid2]
-    exact postReward_silent_weight_nondecreasing _ hEnv1 hEnv1WCap hVOld1Zero hW1NN
-      (laidAt agent (gridWorld worldCfg mode) start (paid + 1)).features (hFitsAll (paid + 1))
-      (laidAt agent (gridWorld worldCfg mode) start (paid + 1)).row winner idx hZD1
-  have hW2WinLo : numerical32 (lowChain .discounted 8) ≤
+        start 3)).learners.get winner).state.weights.get idx).value := by
+    intro idx
+    have hZD2 : (((controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent)
+        start 2)).learners.get winner).state.transient.zDelta.get idx).value = .zero := by
+      rw [hCtrl2]
+      exact controllerStep_zDelta_zero_of_unlaid _ hQ1.restart _ _ .one winner idx
+        (fun h => hPaidOther (hRow1.symm.trans h.1))
+    rw [hCtrl3]
+    exact postReward_silent_weight_nondecreasing _ hEnv2 hEnv2WCap hVOld2Zero hW2NN
+      (laidAt agent (gridWorld worldCfg mode) start 2).features (hFitsAll 2)
+      (laidAt agent (gridWorld worldCfg mode) start 2).row winner idx hZD2
+  have hW3WinOn0 : ∀ slot ∈ (laidAt agent (gridWorld worldCfg mode) start 0).features.indices,
+      numerical32 stepWord ≤
+        numerical32 (((controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent)
+          start 3)).learners.get winner).state.weights.get slot).value := fun slot hSlot => by
+    rw [← hW2WinOn0 slot hSlot]
+    exact hW3GeW2Win slot
+  have hW3WinNN : ∀ idx,
+      0 ≤ numerical32 (((controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent)
+        start 3)).learners.get winner).state.weights.get idx).value := fun idx =>
+    le_trans (hW2NN winner idx) (hW3GeW2Win idx)
+  set c2 := controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent) start 2)
+  set feat2 := (laidAt agent (gridWorld worldCfg mode) start 2).features
+  set act2 := (laidAt agent (gridWorld worldCfg mode) start 2).row
+  set v2 := (c2.predictAll feat2).get act2
+  set delta2 := (Binary32.zero.add (ctrlCfg.rule.gamma.mul v2)).sub c2.vOld
+  have hStepBds : 5 / 100000 ≤ numerical32 stepWord ∧
+      numerical32 stepWord ≤ 50001 / 1000000000 := by
+    rw [step_value]; constructor <;> norm_num
+  have hV2Bounds : Small v2 ∧ 0 ≤ numerical32 v2 ∧ numerical32 v2 ≤ 857 / 10000 := by
+    change Small ((c2.predictAll feat2).get act2) ∧
+      0 ≤ numerical32 ((c2.predictAll feat2).get act2) ∧
+      numerical32 ((c2.predictAll feat2).get act2) ≤ 857 / 10000
+    rw [Controller.predictAll_def, get_map_vec]
+    have hL2 : (feat2.indices.length : ℚ) ≤ 1712 := by exact_mod_cast hFitsAll 2
+    have hL2NN : (0 : ℚ) ≤ (feat2.indices.length : ℚ) := Nat.cast_nonneg _
+    have hP := linearPrediction_ge_of_nonneg (c2.learners.get act2).state feat2
+      (numerical32 stepWord) step_nonneg (fun i _ => hW2NN act2 i)
+      (fun i _ => hW2LeStep act2 i)
+      (by unfold ulpHalf; norm_num; nlinarith only [hL2, hL2NN, hStepBds.2])
+    have hU := linearPrediction_upper_of_bound (c2.learners.get act2).state feat2
+      (numerical32 stepWord) (numerical32 stepWord) step_nonneg
+      (fun i _ => by rw [abs_of_nonneg (hW2NN act2 i)]; exact hW2LeStep act2 i)
+      (fun i _ => hW2LeStep act2 i) 0 (by omega)
+      (by unfold ulpHalf; norm_num; nlinarith only [hL2, hL2NN, hStepBds.2])
+    have hU0 : ulpHalf 0 ≤ 3 / 100000000 := by unfold ulpHalf; norm_num
+    refine ⟨hP.1, hP.2.1, ?_⟩
+    nlinarith only [hU, hL2, hL2NN, hStepBds.2, hU0]
+  have hGammaSm : Small ctrlCfg.rule.gamma := ⟨ctrlCfg_gamma_bounds.1, by
+    rw [abs_of_nonneg (by linarith [ctrlCfg_gamma_bounds.2.1])]
+    linarith [ctrlCfg_gamma_bounds.2.2]⟩
+  have hGV2 := binary32_mul_strict_error ctrlCfg.rule.gamma v2 ctrlCfg_gamma_bounds.1 hV2Bounds.1.1
+    0 (by omega) (by
+      rw [abs_mul, abs_of_nonneg (by linarith [ctrlCfg_gamma_bounds.2.1]),
+        abs_of_nonneg hV2Bounds.2.1]
+      nlinarith only [ctrlCfg_gamma_bounds.2.2, hV2Bounds.2.1, hV2Bounds.2.2])
+  have hGV2NN : 0 ≤ numerical32 (ctrlCfg.rule.gamma.mul v2) :=
+    mul_nonneg' hGammaSm hV2Bounds.1 (by linarith [ctrlCfg_gamma_bounds.2.1]) hV2Bounds.2.1
+  have hGV2Hi : numerical32 (ctrlCfg.rule.gamma.mul v2) ≤ 86 / 1000 := by
+    have hHi := (abs_le.mp hGV2.2).2
+    have hErr : (2 : ℚ) ^ (max ((0 : Int) - 24) (-149)) / 2 ≤ 3 / 100000000 := by norm_num
+    have hG1 : 0 ≤ numerical32 ctrlCfg.rule.gamma := by linarith only [ctrlCfg_gamma_bounds.2.1]
+    have hG2 := ctrlCfg_gamma_bounds.2.2
+    nlinarith only [hHi, hErr, hG1, hG2, hV2Bounds.2.1, hV2Bounds.2.2]
+  have hGV2Sm : Small (ctrlCfg.rule.gamma.mul v2) :=
+    ⟨hGV2.1, by rw [abs_of_nonneg hGV2NN]; linarith only [hGV2Hi]⟩
+  have hAdd2 := zero_add_small_eq _ hGV2Sm
+  have hDelta2 := sub_zero_small_eq _ _ hAdd2.1 (zero_finite hVOld2Zero) (zero_reads hVOld2Zero)
+  have hDelta2NN : 0 ≤ numerical32 delta2 := by
+    change 0 ≤ numerical32 ((Binary32.zero.add (ctrlCfg.rule.gamma.mul v2)).sub c2.vOld)
+    rw [hDelta2.2, hAdd2.2]; exact hGV2NN
+  have hDelta2Hi : numerical32 delta2 ≤ 86 / 1000 := by
+    change numerical32 ((Binary32.zero.add (ctrlCfg.rule.gamma.mul v2)).sub c2.vOld) ≤ 86 / 1000
+    rw [hDelta2.2, hAdd2.2]; exact hGV2Hi
+  have hW3RivalHi : ∀ idx,
       numerical32 (((controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent)
-        start (paid + 2))).learners.get winner).state.weights.get winSlot).value :=
-    le_trans hW1WinLo (hW2GeW1 winSlot hWinAt2)
-  have hEnv2WCap : (PostRewardEnv.ofQuiet.fold BetaBand.grid 1712 [1, 0]).wMax ≤ 12 / 10000 := by
+        start 3)).learners.get rival).state.weights.get idx).value ≤ 5 / 1000000 := by
+    intro idx
+    have hW2R0 : numerical32 ((c2.learners.get rival).state.weights.get idx).value = 0 :=
+      zero_reads (hCtrl2 ▸ hRivalStep1.1 idx)
+    have hZ2RHi : numerical32 ((c2.learners.get rival).state.transient.z.get idx).value ≤
+        BetaBand.grid.alphaHi := hCtrl2 ▸ hRivalStep1.2.2.1 idx
+    have hS2R := hEnv2.slots rival idx
+    have hZ2RLo : 0 ≤ numerical32 ((c2.learners.get rival).state.transient.z.get idx).value :=
+      hS2R.zLo
+    have hVD0 : numerical32 c2.vDelta = 0 := zero_reads hVD2Zero
+    have hP1 : |numerical32 delta2 *
+        numerical32 ((c2.learners.get rival).state.transient.z.get idx).value| < 1 := by
+      rw [abs_of_nonneg (mul_nonneg hDelta2NN hZ2RLo)]
+      have hA : BetaBand.grid.alphaHi = 565 / 10000000 := rfl
+      nlinarith only [hDelta2NN, hDelta2Hi, hZ2RLo, hZ2RHi, hA]
+    have hP2 : |numerical32 ((c2.learners.get rival).state.transient.zDelta.get idx).value *
+        numerical32 c2.vDelta| < 1 := by
+      rw [hVD0, mul_zero, abs_zero]; norm_num
+    have hEx : |exactWeightDelta (numerical32 delta2)
+          (numerical32 ((c2.learners.get rival).state.transient.z.get idx).value)
+          (numerical32 ((c2.learners.get rival).state.transient.zDelta.get idx).value)
+          (numerical32 c2.vDelta)| + 4 * ulpHalf 0 < 1 / 2 := by
+      unfold exactWeightDelta
+      rw [hVD0, mul_zero, sub_zero, abs_of_nonneg (mul_nonneg hDelta2NN hZ2RLo)]
+      have hA : BetaBand.grid.alphaHi = 565 / 10000000 := rfl
+      have hU0 : ulpHalf 0 ≤ 3 / 100000000 := by unfold ulpHalf; norm_num
+      nlinarith only [hDelta2NN, hDelta2Hi, hZ2RLo, hZ2RHi, hA, hU0]
+    have hApp := controllerStep_weight_approx_0 c2 hEnv2.restart feat2 act2 rival .zero idx
+      hDelta2.1.1 hEnv2.vDeltaFin (by rw [hW2R0, abs_zero]; norm_num) hS2R.zFin
+      hS2R.zDeltaFin hP1 hP2 hEx
+    have hHi := (abs_le.mp hApp).2
+    rw [hCtrl3]
+    unfold exactWeightDelta at hHi
+    rw [hW2R0, hVD0, mul_zero, sub_zero, zero_add] at hHi
+    have hA : BetaBand.grid.alphaHi = 565 / 10000000 := rfl
+    have hU0 : ulpHalf 0 ≤ 3 / 100000000 := by unfold ulpHalf; norm_num
+    nlinarith only [hHi, hDelta2NN, hDelta2Hi, hZ2RLo, hZ2RHi, hA, hU0]
+  have hW3OtherZero : ∀ other, other ≠ winner → other ≠ rival → ∀ idx,
+      (((controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent)
+        start 3)).learners.get other).state.weights.get idx).value.isZero = true := by
+    intro other hNeW hNeR idx
+    have hStep1O := controllerStep_dormant_row BetaBand.grid 1712 1 PostRewardEnv.ofQuiet
+      (postReward_admissible_step0_grid 1712 (by omega))
+      (controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent) start 1)) hEnv1
+      (laidAt agent (gridWorld worldCfg mode) start 1).features (hFitsAll 1)
+      (laidAt agent (gridWorld worldCfg mode) start 1).row other .one (hDorm1 other hNeW)
+    have hDorm2O : ∀ i, i ∉ (c2.learners.get other).state.transient.eligible ∧
+        ((c2.learners.get other).state.weights.get i).value.isZero = true := fun i => by
+      refine ⟨?_, hCtrl2 ▸ hStep1O.1 i⟩
+      have hNeRow : (laidAt agent (gridWorld worldCfg mode) start 1).row ≠ other := fun h =>
+        hNeR (h.symm.trans hRow1)
+      exact hCtrl2 ▸ (hStep1O.2.2.2 hNeRow i).1
+    have hAdm1 := grid_1712_admissible_twoStep.2.1
+    have hStep2O := controllerStep_dormant_row BetaBand.grid 1712 0
+      (PostRewardEnv.ofQuiet.next BetaBand.grid 1712 1) hAdm1 c2 hEnv2 feat2 (hFitsAll 2)
+      act2 other .zero hDorm2O
+    rw [hCtrl3]
+    exact hStep2O.1 idx
+  have hEnv3WCap : (PostRewardEnv.ofQuiet.fold BetaBand.grid 1712 [1, 0]).wMax ≤ 12 / 10000 := by
     simp only [PostRewardEnv.fold, PostRewardEnv.ofQuiet, PostRewardEnv.next, PostRewardEnv.vBound,
       PostRewardEnv.deltaBound, BetaBand.grid, ulpHalf]
     norm_num
-  refine ⟨hEnv2, hW2WinLo, ?_⟩
-  exact agent_action_of_nonneg_winner primitive declared agent (gridWorld worldCfg mode) start
-    (paid + 2) winner (12 / 10000) (by norm_num) (lowChain .discounted 8)
-    (lowChain_facts .discounted 8).1 (low_clears_tie .discounted) hUnserved hCalm
-    (fun idx hIdx => le_trans (hW1NN winner idx) (hW2GeW1 idx hIdx))
-    (fun idx hIdx => by
-      have hBd : |numerical32 (((controlOf (Kernel.memoryAt (gridWorld worldCfg mode)
-          (executedAgent agent) start (paid + 2))).learners.get winner).state.weights.get
-          idx).value| ≤ (PostRewardEnv.ofQuiet.fold BetaBand.grid 1712 [1, 0]).wMax :=
-        (hEnv2.slots winner idx).wBd
-      rw [abs_of_nonneg (le_trans (hW1NN winner idx) (hW2GeW1 idx hIdx))] at hBd
-      linarith only [hBd, hEnv2WCap])
+  refine ⟨hEnv3, hW3WinOn0, ?_⟩
+  set c3 := controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent) start 3)
+  set feat3 := (laidAt agent (gridWorld worldCfg mode) start 3).features
+  have hL3 : (feat3.indices.length : ℚ) ≤ 1712 := by exact_mod_cast hFitsAll 3
+  have hFit2 : (feat3.indices.length : ℚ) * ((12 / 10000 : ℚ) + ulpHalf 2) <
+      (2 : ℚ) ^ (2 : Int) := by
+    unfold ulpHalf; norm_num; linarith only [hL3]
+  have hPredWinCap : |numerical32 ((c3.predictAll feat3).get winner)| ≤ 21 / 10 := by
+    rw [Controller.predictAll_def, get_map_vec]
+    have hA := linearPrediction_approx (c3.learners.get winner).state feat3 (12 / 10000)
+      (by norm_num) (fun i _ => le_trans (hEnv3.slots winner i).wBd hEnv3WCap) 2 (by omega) hFit2
+    have hU2 : ulpHalf 2 ≤ 12 / 100000000 := by unfold ulpHalf; norm_num
+    have hLNN : (0 : ℚ) ≤ (feat3.indices.length : ℚ) := Nat.cast_nonneg _
+    nlinarith only [hA.2.2, hL3, hLNN, hU2]
+  have hPredWinLo :
+      ((feat3.indices.countP fun idx =>
+          decide (idx ∈ (laidAt agent (gridWorld worldCfg mode) start 0).features.indices) : ℕ) :
+        ℚ) * numerical32 stepWord - (feat3.indices.length : ℚ) * ulpHalf 2 ≤
+      numerical32 ((c3.predictAll feat3).get winner) := by
+    rw [Controller.predictAll_def, get_map_vec]
+    have hLo := linearPrediction_lower_of_counts (c3.learners.get winner).state feat3
+      (fun idx => decide (idx ∈ (laidAt agent (gridWorld worldCfg mode) start 0).features.indices))
+      (numerical32 stepWord) 0 (12 / 10000) (by norm_num)
+      (fun i _ => le_trans (hEnv3.slots winner i).wBd hEnv3WCap)
+      (fun i _ hp => hW3WinOn0 i (of_decide_eq_true hp))
+      (fun i _ => hW3WinNN i) 2 (by omega) hFit2
+    simpa only [mul_zero, add_zero] using hLo
+  have hPredOtherHi : ∀ other, other ≠ winner →
+      numerical32 ((c3.predictAll feat3).get other) ≤
+        (feat3.indices.length : ℚ) * (5 / 1000000 + ulpHalf 2) := by
+    intro other hNeW
+    by_cases hEqR : other = rival
+    · subst hEqR
+      rw [Controller.predictAll_def, get_map_vec]
+      exact linearPrediction_upper_of_bound (c3.learners.get rival).state feat3
+        (5 / 1000000) (12 / 10000) (by norm_num)
+        (fun i _ => le_trans (hEnv3.slots rival i).wBd hEnv3WCap)
+        (fun i _ => hW3RivalHi i) 2 (by omega) hFit2
+    · rw [Controller.predictAll_def, get_map_vec]
+      have hZ := linearPrediction_isZero_of_weights_zero (c3.learners.get other).state feat3
+        (fun i _ => hW3OtherZero other hNeW hEqR i)
+      rw [zero_reads hZ]
+      have hU2 := ulpHalf_nonneg 2
+      have hNN : (0 : ℚ) ≤ (feat3.indices.length : ℚ) := Nat.cast_nonneg _
+      nlinarith only [hU2, hNN]
+  apply agent_action_of_margin primitive declared agent (gridWorld worldCfg mode) start 3 winner 2
+    (by omega) hUnserved3 hCalm3
+  · have hS := abs_le.mp hPredWinCap
+    have hTieLo : 0 ≤ numerical32 tieWindow := by
+      change 0 ≤ (1 : ℚ) * 8796093 * (2 : ℚ) ^ (-43 : Int); norm_num
+    have hTieHi := tieWindow_le
+    rw [abs_lt]
+    norm_num
+    constructor <;> linarith only [hS.1, hS.2, hTieLo, hTieHi]
+  · intro other hNeW
+    have hO := hPredOtherHi other hNeW
+    have hTie := tieWindow_le
+    have hU2 : ulpHalf 2 ≤ 12 / 100000000 := by unfold ulpHalf; norm_num
+    have hU2NN := ulpHalf_nonneg 2
+    have hOvQ : (feat3.indices.length : ℚ) + 2 ≤
+        9 * ((feat3.indices.countP fun idx =>
+          decide (idx ∈ (laidAt agent (gridWorld worldCfg mode) start 0).features.indices) : ℕ) :
+        ℚ) := by
+      have hNat : feat3.indices.length + 2 ≤
+          9 * (feat3.indices.countP fun idx =>
+            decide (idx ∈ (laidAt agent (gridWorld worldCfg mode) start 0).features.indices)) := by
+        omega
+      exact_mod_cast hNat
+    have hLNN : (0 : ℚ) ≤ (feat3.indices.length : ℚ) := Nat.cast_nonneg _
+    have hCntNN : (0 : ℚ) ≤ ((feat3.indices.countP fun idx =>
+        decide (idx ∈ (laidAt agent (gridWorld worldCfg mode) start 0).features.indices) : ℕ) :
+      ℚ) := Nat.cast_nonneg _
+    nlinarith only [hPredWinLo, hO, hTie, hStepBds.1, hU2, hU2NN, hOvQ, hLNN, hCntNN]
+
+private def gridWitnessSeed : UInt64 := 64
+
+private def gridWitnessExplorer : Explorer Grid.interface.actions :=
+  Explorer.cold Grid.interface.actions gridWitnessSeed
+
+private def gridWitnessAfterByWord (explorer : Explorer Grid.interface.actions) :
+    ℕ → Explorer Grid.interface.actions
+  | 0 => explorer
+  | time + 1 => (gridWitnessAfterByWord explorer time).byWord.2
+
+private theorem gridWitness_after_eq_byWord (explorer : Explorer Grid.interface.actions)
+    (time : ℕ) : explorer.after time = gridWitnessAfterByWord explorer time := by
+  induction time with
+  | zero => rfl
+  | succ time ih =>
+    simp only [Explorer.after, gridWitnessAfterByWord, ih, Explorer.step_eq]
+
+private theorem gridWitness_explorer_facts :
+    gridWitnessExplorer.actionAt 0 = code .south ∧
+      gridWitnessExplorer.actionAt 1 = code .north ∧
+      (gridWitnessExplorer.after 2).run.bind ExploratoryRun.serve = none ∧
+      (beginExploration Grid.interface.actions declaredRate
+        (gridWitnessExplorer.after 2).rng).1 = none ∧
+      (beginExploration Grid.interface.actions declaredRate
+        (beginExploration Grid.interface.actions declaredRate
+          (gridWitnessExplorer.after 2).rng).2.next.2).1 = none := by
+  have hA0 : gridWitnessExplorer.actionAt 0 = gridWitnessExplorer.byWord.1 := by
+    simp only [Explorer.actionAt, Explorer.after, Explorer.step_eq]
+  have hA1 : gridWitnessExplorer.actionAt 1 =
+      (gridWitnessAfterByWord gridWitnessExplorer 1).byWord.1 := by
+    simp only [Explorer.actionAt, gridWitness_after_eq_byWord, Explorer.step_eq]
+  rw [hA0, hA1, gridWitness_after_eq_byWord]
+  decide +kernel
+
+def gridWitnessTarget : Host.Position := ⟨⟨32, by decide⟩, ⟨36, by decide⟩⟩
+
+private theorem witness_fastWalkable_7_8 : fastWalkable ⟨7, by decide⟩ ⟨8, by decide⟩ = true := by
+  decide +kernel
+
+private theorem witness_fastWalkable_7_7 : fastWalkable ⟨7, by decide⟩ ⟨7, by decide⟩ = true := by
+  decide +kernel
+
+private theorem vector_ofFnM_ok {ε α : Type} :
+    ∀ {n : Nat} (f : Fin n → Except ε α),
+      (∀ i, ∃ v, f i = .ok v) →
+      ∃ vs : Vector α n, Vector.ofFnM f = .ok vs ∧ ∀ i, f i = .ok (vs.get i)
+  | 0, _, _ => ⟨#v[], by rw [Vector.ofFnM_zero]; rfl, fun i => Fin.elim0 i⟩
+  | n + 1, f, hOk => by
+    obtain ⟨head, hHead, hGetHead⟩ := vector_ofFnM_ok (fun i : Fin n => f i.castSucc)
+      (fun i => hOk i.castSucc)
+    obtain ⟨last, hLast⟩ := hOk (Fin.last n)
+    refine ⟨head.push last, ?_, fun i => ?_⟩
+    · rw [Vector.ofFnM_succ, hHead, hLast]
+      rfl
+    · refine Fin.lastCases ?_ (fun j => ?_) i
+      · rw [hLast]
+        change Except.ok last = Except.ok (head.push last)[n]
+        rw [Vector.getElem_push_eq]
+      · rw [hGetHead j]
+        change Except.ok head[j.val] = Except.ok (head.push last)[j.val]
+        rw [Vector.getElem_push_lt j.isLt]
+
+private theorem witness_step_dir (live : Live witnessConfig) (action : Host.Action)
+    (dir : Host.Direction) (hDir : action.direction = some dir)
+    (hEnergy : 4 ≤ live.world.body.energy.val)
+    (hUnharv : live.world.harvested.isEmpty = true)
+    (cx cy : Int) (hPos : tile live.world.body.position.position = (cx, cy))
+    (hInWin : 25 ≤ cx ∧ cx ≤ 39 ∧ 25 ≤ cy ∧ cy ≤ 39)
+    (fx fy : Fin 15) (hFx : cx + dir.delta.1 = 25 + fx.val) (hFy : cy + dir.delta.2 = 25 + fy.val)
+    (hWalk : fastWalkable fx fy = true) :
+    ∃ next : Live witnessConfig,
+      advance live (code action) = some next ∧
+        tile next.world.body.position.position = (cx + dir.delta.1, cy + dir.delta.2) ∧
+        live.world.body.energy.val - 4 ≤ next.world.body.energy.val ∧
+        next.world.goal = live.world.goal ∧
+        next.world.time = live.world.time + 1 ∧
+        next.world.harvested.isEmpty = true ∧
+        next.carried.events.done = next.world.goalSatisfied ∧
+        next.carried.reward = next.carried.events.reward := by
+  have hPhysPos : tile (physical live.world).body.position.position = (cx, cy) := hPos
+  have hPX : (tile (physical live.world).body.position.position).1 = cx :=
+    congrArg Prod.fst hPhysPos
+  have hPY : (tile (physical live.world).body.position.position).2 = cy :=
+    congrArg Prod.snd hPhysPos
+  have hPhys := witness_physicalStep_fast (physical live.world) action hEnergy
+    (by rw [hPX, hPY]; exact hInWin)
     (by
-      have hL : ((laidAt agent (gridWorld worldCfg mode) start (paid + 2)).features.indices.length :
-          ℚ) ≤ 1712 := by exact_mod_cast hFitsAll (paid + 2)
-      unfold ulpHalf; norm_num; linarith only [hL])
-    winSlot hWinAt2 hW2WinLo
-    (fun other hNe idx hIdx =>
-      (agent_postReward_ineligible_zero primitive perStep agent Quiet.initial ctrlQuiet_initial
-        (gridWorld worldCfg mode) start paid 2 (by rw [hColdClock]; omega) silent
-        (fun e _ => le_trans (hFitsAll e) (by omega)) other idx
-        (hCompApartBefore other hNe idx hIdx) (hCompApartAfter other hNe idx hIdx)).2)
+      rw [hDir]
+      refine ⟨by rw [hPX]; omega, by rw [hPY]; omega, ?_⟩
+      have hEqX : (⟨((tile (physical live.world).body.position.position).1 +
+          dir.delta.1 - 25).toNat, by rw [hPX]; omega⟩ : Fin 15) = fx := by
+        apply Fin.ext; dsimp only; rw [hPX]; omega
+      have hEqY : (⟨((tile (physical live.world).body.position.position).2 +
+          dir.delta.2 - 25).toNat, by rw [hPY]; omega⟩ : Fin 15) = fy := by
+        apply Fin.ext; dsimp only; rw [hPY]; omega
+      rw [hEqX, hEqY]
+      exact hWalk)
+  obtain ⟨nextPhys, hP, hPosNext, hEn⟩ := hPhys
+  have hAdvP := advance_physical live (code action)
+  rw [hP] at hAdvP
+  cases hAdv : advance live (code action) with
+  | none => rw [hAdv] at hAdvP; cases hAdvP
+  | some next =>
+    rw [hAdv] at hAdvP
+    have hEqP : physical next.world = nextPhys := Option.some.inj hAdvP
+    obtain ⟨events, hStep, hCar⟩ := advance_some live next (code action) hAdv
+    have hFrom : Host.Action.fromIndex (code action).val = action :=
+      Host.Action.index_roundtrip action
+    rw [hFrom] at hStep
+    have hGoal := (Host.World.step_goal _ _ _ _ hStep).1
+    have hTime := Host.World.step_clock _ _ _ _ hStep
+    have hComp := Host.World.step_completion _ _ _ _ hStep
+    have hHarv : next.world.harvested = live.world.harvested := by
+      unfold Host.World.step at hStep
+      cases hPay : Host.payAndAct live.world action with
+      | error e => simp [hPay, bind, Except.bind] at hStep
+      | ok active =>
+        simp only [hPay, bind, Except.bind] at hStep
+        cases hPass : Host.passiveChange
+            { live.world.applyActive active with time := (live.world.applyActive active).time + 1 }
+            with
+        | error e => simp [hPass] at hStep
+        | ok passive =>
+          simp only [hPass, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hStep
+          rw [← hStep.1]
+          change active.harvested = live.world.harvested
+          unfold Host.payAndAct at hPay
+          cases hSp : live.world.body.energy.spend
+              (action.energyCost (decide (live.world.dayPhase.val ≥ 4))) with
+          | none =>
+            simp only [hSp, Except.ok.injEq] at hPay
+            rw [← hPay]; rfl
+          | some en =>
+            simp only [hSp] at hPay
+            unfold Host.performAction at hPay
+            rw [hDir] at hPay
+            dsimp only at hPay
+            cases hTr : live.world.body.position.position.translate dir.delta.1 dir.delta.2 with
+            | none => simp [hTr] at hPay
+            | some cand =>
+              simp only [hTr] at hPay
+              cases hBox : Host.BoxPosition.checked witnessConfig cand.x.val cand.y.val with
+              | none =>
+                simp only [hBox, pure, Except.pure, Except.ok.injEq] at hPay
+                rw [← hPay]; rfl
+              | some bpos =>
+                simp only [hBox] at hPay
+                cases hEnt : ({ live.world with body := { live.world.body with energy := en } } :
+                    Host.World witnessConfig).enterable cand with
+                | error e => simp [hEnt, bind, Except.bind] at hPay
+                | ok b =>
+                  simp only [hEnt, bind, Except.bind] at hPay
+                  cases b with
+                  | false =>
+                    simp only [Bool.not_false, ↓reduceIte, pure, Except.pure,
+                      Except.ok.injEq] at hPay
+                    rw [← hPay]; rfl
+                  | true =>
+                    simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, pure, Except.pure,
+                      Except.ok.injEq] at hPay
+                    rw [← hPay]; rfl
+    refine ⟨next, rfl, ?_, ?_, hGoal, hTime, by rw [hHarv]; exact hUnharv, ?_, ?_⟩
+    · rw [← hEqP] at hPosNext
+      change tile next.world.body.position.position = _ at hPosNext
+      rw [hDir] at hPosNext
+      dsimp only at hPosNext
+      rw [hPX, hPY] at hPosNext
+      exact hPosNext
+    · rw [← hEqP] at hEn; exact hEn
+    · rw [hCar]; exact hComp
+    · rw [hCar]; rfl
+
+private def witnessGrassBand (x y : Fin 15) : Bool :=
+  !decide ((AcornVerif.CurrentConcealedTarget.fastFbm x y).Less ⟨Acorn.Constants.band0335Bits⟩) &&
+    decide ((AcornVerif.CurrentConcealedTarget.fastFbm x y).Less ⟨Acorn.Constants.band060Bits⟩)
+
+private def witnessGrassPairs : List (Fin Host.patchSide × Fin Host.patchSide) :=
+  (List.finRange 5).flatMap fun r => (List.finRange 6).map fun c =>
+    (⟨r.val, by have := r.isLt; change r.val < 11; omega⟩,
+      ⟨c.val + 3, by have := c.isLt; change c.val + 3 < 11; omega⟩)
+
+private def witnessGrassWords : List SensorWord :=
+  witnessGrassPairs.map fun p =>
+    ⟨0x10, (positionWord p.1 p.2 <<< 8) ||| Host.TileKind.grass.code.toUInt64⟩
+
+private def witnessDim : Dimension :=
+  (AgentConstruction.standard 64 ⟨.primitive, .discounted⟩ .none .learnThenAct).dimension
+
+private def witnessGrassHashes : List (FeatIdx witnessDim) :=
+  ((List.range 8).flatMap fun t => witnessGrassWords.map fun w =>
+    FeatIdx.fromHash witnessDim
+      (Rng.hash3 (gridWitnessSeed ^^^ t.toUInt64) w.channel w.value)).eraseDups
+
+private theorem witnessGrassHashes_mem (slot : FeatIdx witnessDim)
+    (hSlot : slot ∈ witnessGrassHashes) :
+    slot ∈ (List.range 8).flatMap fun t => witnessGrassWords.map fun w =>
+      FeatIdx.fromHash witnessDim
+        (Rng.hash3 (gridWitnessSeed ^^^ t.toUInt64) w.channel w.value) :=
+  List.mem_eraseDups.mp hSlot
+
+private theorem witness_grass_block_ok :
+    (witnessGrassPairs.all fun p =>
+      witnessGrassBand
+        ⟨p.2.val + 2, by have := p.2.isLt; change p.2.val < 11 at this; omega⟩
+        ⟨p.1.val + 2, by have := p.1.isLt; change p.1.val < 11 at this; omega⟩ &&
+      witnessGrassBand
+        ⟨p.2.val + 2, by have := p.2.isLt; change p.2.val < 11 at this; omega⟩
+        ⟨p.1.val + 3, by have := p.1.isLt; change p.1.val < 11 at this; omega⟩) = true ∧
+      witnessGrassHashes.Nodup ∧
+      191 ≤ witnessGrassHashes.length := by
+  decide +kernel
+
+private theorem witness_terrain_grass (x y : Fin 15) (hG : witnessGrassBand x y = true) :
+    Host.terrain ⟨AcornVerif.CurrentConcealedTarget.windowCoord x,
+        AcornVerif.CurrentConcealedTarget.windowCoord y⟩
+      witnessConfig.raw.seed witnessConfig.raw.baseScale = .ok .grass := by
+  unfold witnessGrassBand at hG
+  simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not,
+    decide_eq_true_eq] at hG
+  obtain ⟨hNotSand, hLtGrass⟩ := hG
+  have hElev := AcornVerif.CurrentConcealedTarget.fbm_eq_fastFbm x y
+  have hAdmits : AcornVerif.CurrentTerrain.LatticeAdmits
+      ⟨AcornVerif.CurrentConcealedTarget.windowCoord x,
+        AcornVerif.CurrentConcealedTarget.windowCoord y⟩ ⟨0x41000000⟩ := by
+    rw [← AcornVerif.CurrentTerrain.fbm_isOk _ AcornVerif.CurrentConcealedTarget.witnessElevSeed,
+      hElev]
+    rfl
+  have hMoistOk : (Host.fbm ⟨AcornVerif.CurrentConcealedTarget.windowCoord x,
+      AcornVerif.CurrentConcealedTarget.windowCoord y⟩
+      (1 ^^^ 0xe1e0e1e000000002) ⟨0x41000000⟩).isOk = true :=
+    (AcornVerif.CurrentTerrain.fbm_isOk _ _ _).mpr hAdmits
+  cases hMoist : Host.fbm ⟨AcornVerif.CurrentConcealedTarget.windowCoord x,
+      AcornVerif.CurrentConcealedTarget.windowCoord y⟩
+      (1 ^^^ 0xe1e0e1e000000002) ⟨0x41000000⟩ with
+  | error e => rw [hMoist] at hMoistOk; simp [Except.isOk, Except.toBool] at hMoistOk
+  | ok moist =>
+    have hNotWater : ¬(AcornVerif.CurrentConcealedTarget.fastFbm x y).Less
+        ⟨Acorn.Constants.band030Bits⟩ := by
+      intro hW
+      have h030 : (⟨Acorn.Constants.band030Bits⟩ : Binary32).Less
+          ⟨Acorn.Constants.band0335Bits⟩ := by decide
+      exact hNotSand ⟨hW.1, h030.2.1, lt_trans hW.2.2 h030.2.2⟩
+    unfold Host.terrain
+    change (do
+      let elevation ← Host.fbm ⟨AcornVerif.CurrentConcealedTarget.windowCoord x,
+        AcornVerif.CurrentConcealedTarget.windowCoord y⟩
+        AcornVerif.CurrentConcealedTarget.witnessElevSeed ⟨0x41000000⟩
+      let moisture ← Host.fbm ⟨AcornVerif.CurrentConcealedTarget.windowCoord x,
+        AcornVerif.CurrentConcealedTarget.windowCoord y⟩
+        (1 ^^^ 0xe1e0e1e000000002) ⟨0x41000000⟩
+      return Host.classifyTerrain ⟨AcornVerif.CurrentConcealedTarget.windowCoord x,
+        AcornVerif.CurrentConcealedTarget.windowCoord y⟩ 1 elevation moisture) = .ok .grass
+    rw [hElev, hMoist]
+    simp only [bind, Except.bind, pure, Except.pure, Host.classifyTerrain,
+      hNotWater, hNotSand, hLtGrass, ↓reduceIte]
+
+private theorem witness_observe_grass_words (w : Host.World witnessConfig)
+    (mode : TaskFeatureMode) (hUnharv : w.harvested.isEmpty = true)
+    (dy : Nat) (hDy : dy ≤ 1)
+    (hPos : tile w.body.position.position = (32, 32 + (dy : Int))) :
+    ∀ word ∈ witnessGrassWords,
+      word ∈ sensorWords (sensed w) mode := by
+  have hTileOk : ∀ (row col : Fin Host.patchSide),
+      ∃ t, w.observeTile ∅ row col = .ok t ∧
+        (witnessGrassBand
+          ⟨col.val + 2, by have := col.isLt; change col.val < 11 at this; omega⟩
+          ⟨row.val + 2 + dy, by have := row.isLt; change row.val < 11 at this; omega⟩ = true →
+          t = ⟨Host.TileKind.grass.code, 0, 0⟩) := by
+    intro row col
+    let fx : Fin 15 := ⟨col.val + 2, by have := col.isLt; change col.val < 11 at this; omega⟩
+    let fy : Fin 15 := ⟨row.val + 2 + dy, by have := row.isLt; change row.val < 11 at this; omega⟩
+    have hTrans : w.body.position.position.translate
+        ((col.val : Int) - (Host.patchSide / 2 : Nat))
+        ((row.val : Int) - (Host.patchSide / 2 : Nat)) =
+        some ⟨AcornVerif.CurrentConcealedTarget.windowCoord fx,
+          AcornVerif.CurrentConcealedTarget.windowCoord fy⟩ := by
+      have hX : w.body.position.position.x.val = 32 := congrArg Prod.fst hPos
+      have hY : w.body.position.position.y.val = 32 + (dy : Int) := congrArg Prod.snd hPos
+      unfold Host.Position.translate Host.Coordinate.checked
+      have hDiv5 : (Host.patchSide / 2 : Nat) = 5 := rfl
+      have hRx : -(2 ^ 63 : Int) ≤ w.body.position.position.x.val +
+          ((col.val : Int) - (Host.patchSide / 2 : Nat)) ∧
+          w.body.position.position.x.val +
+          ((col.val : Int) - (Host.patchSide / 2 : Nat)) < 2 ^ 63 := by
+        have hC : col.val < 11 := col.isLt
+        rw [hX, hDiv5]; omega
+      have hRy : -(2 ^ 63 : Int) ≤ w.body.position.position.y.val +
+          ((row.val : Int) - (Host.patchSide / 2 : Nat)) ∧
+          w.body.position.position.y.val +
+          ((row.val : Int) - (Host.patchSide / 2 : Nat)) < 2 ^ 63 := by
+        have hR : row.val < 11 := row.isLt
+        rw [hY, hDiv5]; omega
+      simp only [hRx, hRy, and_self, ↓reduceDIte]
+      apply congrArg some
+      apply congrArg₂ Host.Position.mk <;> apply Subtype.ext
+      · change w.body.position.position.x.val + ((col.val : Int) - 5) = 25 + (col.val + 2 : Nat)
+        omega
+      · change w.body.position.position.y.val + ((row.val : Int) - 5) =
+          25 + (row.val + 2 + dy : Nat)
+        omega
+    have hElev := AcornVerif.CurrentConcealedTarget.fbm_eq_fastFbm fx fy
+    have hAdmits : AcornVerif.CurrentTerrain.LatticeAdmits
+        ⟨AcornVerif.CurrentConcealedTarget.windowCoord fx,
+          AcornVerif.CurrentConcealedTarget.windowCoord fy⟩ ⟨0x41000000⟩ := by
+      rw [← AcornVerif.CurrentTerrain.fbm_isOk _ AcornVerif.CurrentConcealedTarget.witnessElevSeed,
+        hElev]
+      rfl
+    have hMoistOk : (Host.fbm ⟨AcornVerif.CurrentConcealedTarget.windowCoord fx,
+        AcornVerif.CurrentConcealedTarget.windowCoord fy⟩
+        (1 ^^^ 0xe1e0e1e000000002) ⟨0x41000000⟩).isOk = true :=
+      (AcornVerif.CurrentTerrain.fbm_isOk _ _ _).mpr hAdmits
+    cases hTer : Host.terrain ⟨AcornVerif.CurrentConcealedTarget.windowCoord fx,
+        AcornVerif.CurrentConcealedTarget.windowCoord fy⟩
+        witnessConfig.raw.seed witnessConfig.raw.baseScale with
+    | error e =>
+      exfalso
+      unfold Host.terrain at hTer
+      change (do
+        let elevation ← Host.fbm ⟨AcornVerif.CurrentConcealedTarget.windowCoord fx,
+          AcornVerif.CurrentConcealedTarget.windowCoord fy⟩
+          AcornVerif.CurrentConcealedTarget.witnessElevSeed ⟨0x41000000⟩
+        let moisture ← Host.fbm ⟨AcornVerif.CurrentConcealedTarget.windowCoord fx,
+          AcornVerif.CurrentConcealedTarget.windowCoord fy⟩
+          (1 ^^^ 0xe1e0e1e000000002) ⟨0x41000000⟩
+        return Host.classifyTerrain _ 1 elevation moisture) = .error e at hTer
+      rw [hElev] at hTer
+      cases hM : Host.fbm ⟨AcornVerif.CurrentConcealedTarget.windowCoord fx,
+          AcornVerif.CurrentConcealedTarget.windowCoord fy⟩
+          (1 ^^^ 0xe1e0e1e000000002) ⟨0x41000000⟩ with
+      | error e' => rw [hM] at hMoistOk; simp [Except.isOk, Except.toBool] at hMoistOk
+      | ok m => rw [hM] at hTer; simp [bind, Except.bind, pure, Except.pure] at hTer
+    | ok kind =>
+      have hTk : w.tileKind ⟨AcornVerif.CurrentConcealedTarget.windowCoord fx,
+          AcornVerif.CurrentConcealedTarget.windowCoord fy⟩ = .ok kind := by
+        rw [AcornVerif.CurrentFrameSlots.tileKind_unharvested w hUnharv, hTer]
+      refine ⟨⟨kind.code, 0, 0⟩, ?_, ?_⟩
+      · unfold Host.World.observeTile
+        dsimp only
+        rw [hTrans]
+        dsimp only
+        rw [hTk]
+        simp [bind, Except.bind, pure, Except.pure]
+      · intro hG
+        have hGr := witness_terrain_grass fx fy hG
+        rw [hTer] at hGr
+        cases Except.ok.inj hGr
+        rfl
+  have hRows : ∀ row : Fin Host.patchSide,
+      ∃ rvec : Vector Host.TileObservation Host.patchSide,
+        Vector.ofFnM (w.observeTile ∅ row) = .ok rvec ∧
+        ∀ col, w.observeTile ∅ row col = .ok (rvec.get col) := fun row =>
+    vector_ofFnM_ok (w.observeTile ∅ row)
+      (fun col => ⟨(hTileOk row col).choose, (hTileOk row col).choose_spec.1⟩)
+  obtain ⟨tiles, hTiles, hGetRow⟩ := vector_ofFnM_ok
+    (fun row => Vector.ofFnM (w.observeTile ∅ row))
+    (fun row => ⟨(hRows row).choose, (hRows row).choose_spec.1⟩)
+  have hObs : w.observe = .ok ⟨tiles, (min (w.body.energy.val / 100) 10).toUInt8,
+      w.dayPhase.val.toUInt8, w.taskObservation, w.body.inventory⟩ := by
+    unfold Host.World.observe
+    rw [occupancy_empty AcornVerif.CurrentConcealedTargetRung.witness_unpopulated w]
+    dsimp only
+    rw [hTiles]
+    rfl
+  rw [sensed_ok w _ hObs]
+  intro word hW
+  obtain ⟨p, hP, rfl⟩ := List.mem_map.mp hW
+  have hBand : witnessGrassBand
+      ⟨p.2.val + 2, by have := p.2.isLt; change p.2.val < 11 at this; omega⟩
+      ⟨p.1.val + 2 + dy, by have := p.1.isLt; change p.1.val < 11 at this; omega⟩ = true := by
+    have hAll := List.all_eq_true.mp witness_grass_block_ok.1 p hP
+    simp only [Bool.and_eq_true] at hAll
+    obtain rfl | rfl : dy = 0 ∨ dy = 1 := by omega
+    · exact hAll.1
+    · exact hAll.2
+  have hRowEq : Vector.ofFnM (w.observeTile ∅ p.1) = .ok (tiles.get p.1) := hGetRow p.1
+  have hRowSpec := (hRows p.1).choose_spec
+  rw [hRowSpec.1] at hRowEq
+  have hVecEq : (hRows p.1).choose = tiles.get p.1 := Except.ok.inj hRowEq
+  have hCellOk := hRowSpec.2 p.2
+  rw [hVecEq] at hCellOk
+  have hT := (hTileOk p.1 p.2).choose_spec
+  rw [hT.1] at hCellOk
+  have hCell : (tiles.get p.1).get p.2 = ⟨Host.TileKind.grass.code, 0, 0⟩ :=
+    (Except.ok.inj hCellOk).symm.trans (hT.2 hBand)
+  unfold sensorWords
+  refine List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ ?_))
+  refine List.mem_flatMap.mpr ⟨p.1, List.mem_finRange p.1,
+    List.mem_flatMap.mpr ⟨p.2, List.mem_finRange p.2, ?_⟩⟩
+  change _ ∈ tileWords p.1 p.2 ((tiles.get p.1).get p.2)
+  rw [hCell]
+  simp [tileWords]
+
+private theorem cold_postReward1_step2_choice {interface : Interface} {profile : FeatureProfile}
+    {config : Features.Config} {dimension : Dimension} {planning : PlanningSelection}
+    (primitive : profile.usesHierarchy = false) (perStep : profile.credit = .perStep)
+    (declared : profile.rate = .declared)
+    (world : Kernel.World interface) (start : world.State)
+    (young : 2 ≤ config.tester.maturity)
+    (silent0 : (Kernel.perceptAt world
+      (executedAgent (Agent.initial interface profile config .discounted dimension planning))
+      start 0).reward = .zero)
+    (pays1 : (Kernel.perceptAt world
+      (executedAgent (Agent.initial interface profile config .discounted dimension planning))
+      start 1).reward = .one)
+    (hFit0 : (laidAt (Agent.initial interface profile config .discounted dimension planning)
+      world start 0).features.indices.length ≤ 1712)
+    (hFit1 : (laidAt (Agent.initial interface profile config .discounted dimension planning)
+      world start 1).features.indices.length ≤ 1712)
+    (hFit2 : (laidAt (Agent.initial interface profile config .discounted dimension planning)
+      world start 2).features.indices.length ≤ 1712)
+    (hShared : ∃ slot,
+      slot ∈ (laidAt (Agent.initial interface profile config .discounted dimension planning)
+        world start 0).features.indices ∧
+      slot ∈ (laidAt (Agent.initial interface profile config .discounted dimension planning)
+        world start 2).features.indices)
+    (hUnserv2 : (explorerOf (Kernel.memoryAt world
+      (executedAgent (Agent.initial interface profile config .discounted dimension planning))
+      start 2).control).run.bind ExploratoryRun.serve = none)
+    (hCalm2 : (beginExploration interface.actions declaredRate
+      (explorerOf (Kernel.memoryAt world
+        (executedAgent (Agent.initial interface profile config .discounted dimension planning))
+        start 2).control).rng).1 = none) :
+    let agent := Agent.initial interface profile config .discounted dimension planning
+    let winner := Kernel.actionAt world (executedAgent agent) start 0
+    Kernel.actionAt world (executedAgent agent) start 2 = winner ∧
+      explorerOf (Kernel.memoryAt world (executedAgent agent) start 3).control =
+        ⟨none, (beginExploration interface.actions declaredRate
+          (explorerOf (Kernel.memoryAt world (executedAgent agent) start
+            2).control).rng).2.next.2⟩ := by
+  dsimp only
+  set agent := Agent.initial interface profile config .discounted dimension planning
+  set winner := Kernel.actionAt world (executedAgent agent) start 0
+  have hColdClock : agent.clock.toNat = 0 := rfl
+  have hSilentBefore1 : ∀ e, e < 1 →
+      (Kernel.perceptAt world (executedAgent agent) start e).reward = .zero := fun e he => by
+    obtain rfl : e = 0 := by omega
+    exact silent0
+  have hFitsBefore1 : ∀ e, e < 1 →
+      (laidAt agent world start e).features.indices.length ≤ 1999 := fun e he => by
+    obtain rfl : e = 0 := by omega
+    exact le_trans hFit0 (by omega)
+  have hCtrl1 : controlOf (Kernel.memoryAt world (executedAgent agent) start 1) =
+      ((controlOf agent).step (laidAt agent world start 0).features
+        (laidAt agent world start 0).row .zero).1 := by
+    have hEq := agent_young_step primitive perStep agent world start 0 (by rw [hColdClock]; omega)
+    rw [silent0] at hEq; exact hEq
+  have hCtrl2 : controlOf (Kernel.memoryAt world (executedAgent agent) start 2) =
+      ((controlOf (Kernel.memoryAt world (executedAgent agent) start 1)).step
+        (laidAt agent world start 1).features
+        (laidAt agent world start 1).row .one).1 := by
+    have hEq := agent_young_step primitive perStep agent world start 1 (by rw [hColdClock]; omega)
+    rw [pays1] at hEq; exact hEq
+  have hStep0Ex := cold_step0_exact (interface := interface) (profile := profile)
+    (config := config) (dimension := dimension) (planning := planning)
+    (laidAt agent world start 0).features (laidAt agent world start 0).row
+    (le_trans hFit0 (by omega))
+  have hRow0 : (laidAt agent world start 0).row = winner := laidAt_row agent world start 0
+  obtain ⟨_, hQ1⟩ := loop_quiet primitive perStep agent [] Quiet.initial ctrlQuiet_initial
+    world start 1 (by rw [hColdClock]; omega) hSilentBefore1 hFitsBefore1
+  have hT1 := loop_quietTight primitive perStep agent [] Quiet.initial ctrlQuiet_initial
+    ctrlQuietTight_initial world start 1 (by rw [hColdClock]; omega) hSilentBefore1 hFitsBefore1
+  have hEnv1 := ctrlInEnv_of_ctrlQuiet BetaBand.grid hQ1 hT1
+  have hW2Eq : ∀ row idx,
+      numerical32 (((controlOf (Kernel.memoryAt world (executedAgent agent) start 2)).learners.get
+        row).state.weights.get idx).value =
+      numerical32 (((controlOf (Kernel.memoryAt world (executedAgent agent) start 1)).learners.get
+        row).state.transient.z.get idx).value := fun row idx =>
+    first_reward_weights primitive perStep agent [] Quiet.initial ctrlQuiet_initial world start 1
+      (by rw [hColdClock]; omega) hSilentBefore1 pays1 hFitsBefore1 row idx
+  have hW2NN : ∀ idx,
+      0 ≤ numerical32 (((controlOf (Kernel.memoryAt world (executedAgent agent) start
+        2)).learners.get winner).state.weights.get idx).value := fun idx => by
+    rw [hW2Eq winner idx]; exact ((hQ1.rows winner).slots idx).zLow
+  have hW2LeStep : ∀ idx,
+      numerical32 (((controlOf (Kernel.memoryAt world (executedAgent agent) start
+        2)).learners.get winner).state.weights.get idx).value ≤ numerical32 stepWord := by
+    intro idx
+    rw [hW2Eq winner idx, hCtrl1]
+    by_cases hIn : winner = (laidAt agent world start 0).row ∧
+        idx ∈ (laidAt agent world start 0).features.indices
+    · rw [hIn.1, hStep0Ex.2.1 idx hIn.2]
+    · rw [(hStep0Ex.2.2 winner idx hIn).1, zero_value]; exact step_nonneg
+  have hW2WinOn0 : ∀ slot ∈ (laidAt agent world start 0).features.indices,
+      numerical32 (((controlOf (Kernel.memoryAt world (executedAgent agent) start 2)).learners.get
+        winner).state.weights.get slot).value = numerical32 stepWord := fun slot hSlot => by
+    rw [hW2Eq winner slot, hCtrl1, ← hRow0, hStep0Ex.2.1 slot hSlot]
+  have hW2OtherZero : ∀ other, other ≠ winner → ∀ idx,
+      (((controlOf (Kernel.memoryAt world (executedAgent agent) start 2)).learners.get
+        other).state.weights.get idx).value.isZero = true := fun other hNe idx => by
+    have hDorm : ∀ i, i ∉ ((controlOf (Kernel.memoryAt world (executedAgent agent) start
+        1)).learners.get other).state.transient.eligible ∧
+        (((controlOf (Kernel.memoryAt world (executedAgent agent) start 1)).learners.get
+          other).state.weights.get i).value.isZero = true := fun i => by
+      rw [hCtrl1]
+      have hNot : ¬(other = (laidAt agent world start 0).row ∧
+          i ∈ (laidAt agent world start 0).features.indices) := fun h => hNe (h.1.trans hRow0)
+      exact ⟨(hStep0Ex.2.2 other i hNot).2, hStep0Ex.1 other i⟩
+    have hD := controllerStep_dormant_row BetaBand.grid 1712 1 PostRewardEnv.ofQuiet
+      (postReward_admissible_step0_grid 1712 (by omega))
+      (controlOf (Kernel.memoryAt world (executedAgent agent) start 1)) hEnv1
+      (laidAt agent world start 1).features hFit1 (laidAt agent world start 1).row other .one hDorm
+    rw [hCtrl2]; exact hD.1 idx
+  obtain ⟨sharedSlot, hSh0, hSh2⟩ := hShared
+  have hStepBds : 5 / 100000 ≤ numerical32 stepWord ∧
+      numerical32 stepWord ≤ 50001 / 1000000000 := by
+    rw [step_value]; constructor <;> norm_num
+  set c2 := controlOf (Kernel.memoryAt world (executedAgent agent) start 2)
+  set f2 := (laidAt agent world start 2).features
+  have hL2 : (f2.indices.length : ℚ) ≤ 1712 := by exact_mod_cast hFit2
+  have hL2NN : (0 : ℚ) ≤ (f2.indices.length : ℚ) := Nat.cast_nonneg _
+  have hFit0 : (f2.indices.length : ℚ) * (numerical32 stepWord + ulpHalf 0) <
+      (2 : ℚ) ^ (0 : Int) := by
+    unfold ulpHalf; norm_num; nlinarith only [hL2, hL2NN, hStepBds.2]
+  have hPredWin :
+      numerical32 stepWord ≤ numerical32 ((c2.predictAll f2).get winner) ∧
+      |numerical32 ((c2.predictAll f2).get winner)| ≤ 1 / 10 := by
+    rw [Controller.predictAll_def, get_map_vec]
+    have hA := linearPrediction_approx (c2.learners.get winner).state f2 (numerical32 stepWord)
+      step_nonneg (fun i _ => by rw [abs_of_nonneg (hW2NN i)]; exact hW2LeStep i) 0 (by omega) hFit0
+    have hGe := linearPrediction_ge_of_nonneg (c2.learners.get winner).state f2
+      (numerical32 stepWord) step_nonneg (fun i _ => hW2NN i) (fun i _ => hW2LeStep i)
+      (by unfold ulpHalf; norm_num; nlinarith only [hL2, hL2NN, hStepBds.2])
+    have hU0 : ulpHalf 0 ≤ 3 / 100000000 := by unfold ulpHalf; norm_num
+    refine ⟨?_, ?_⟩
+    · rw [← hW2WinOn0 sharedSlot hSh0]
+      exact hGe.2.2 sharedSlot hSh2
+    · nlinarith only [hA.2.2, hL2, hL2NN, hStepBds.2, hU0]
+  have hCap2 : |numerical32 ((c2.predictAll f2).get winner) - numerical32 tieWindow| <
+      (2 : ℚ) ^ (0 : Int) := by
+    have hS := abs_le.mp hPredWin.2
+    have hTieLo : 0 ≤ numerical32 tieWindow := by
+      change 0 ≤ (1 : ℚ) * 8796093 * (2 : ℚ) ^ (-43 : Int); norm_num
+    have hTieHi := tieWindow_le
+    rw [abs_lt]; norm_num
+    constructor <;> linarith only [hS.1, hS.2, hTieLo, hTieHi]
+  have hGap2 : ∀ other, other ≠ winner →
+      numerical32 ((c2.predictAll f2).get other) + numerical32 tieWindow + ulpHalf 0 <
+        numerical32 ((c2.predictAll f2).get winner) := by
+    intro other hNe
+    have hZ : ((c2.predictAll f2).get other).isZero = true := by
+      rw [Controller.predictAll_def, get_map_vec]
+      exact linearPrediction_isZero_of_weights_zero _ _ (fun i _ => hW2OtherZero other hNe i)
+    rw [zero_reads hZ, zero_add]
+    have hTie := tieWindow_le
+    have hU0 : ulpHalf 0 ≤ 3 / 100000000 := by unfold ulpHalf; norm_num
+    linarith only [hPredWin.1, hStepBds.1, hTie, hU0]
+  exact ⟨agent_action_of_margin primitive declared agent world start 2 winner 0 (by omega)
+      hUnserv2 hCalm2 hCap2 hGap2,
+    agent_explorer_of_margin primitive declared agent world start 2 winner 0 (by omega)
+      hUnserv2 hCalm2 hCap2 hGap2⟩
+
+private theorem gridWitness_walk :
+    let live0 : Live witnessConfig :=
+      ⟨witnessLive.world.setGoal (.find gridWitnessTarget), witnessLive.carried⟩
+    ∃ live1 live2 live3 : Live witnessConfig,
+      advance live0 (code .south) = some live1 ∧
+      advance live1 (code .north) = some live2 ∧
+      advance live2 (code .south) = some live3 ∧
+      tile live0.world.body.position.position = (32, 32) ∧
+      tile live3.world.body.position.position = (32, 33) ∧
+      live0.world.harvested.isEmpty = true ∧
+      live3.world.harvested.isEmpty = true ∧
+      live2.world.time = 2 ∧
+      live1.carried.reward = .one ∧
+      live2.carried.reward = .zero ∧
+      live3.carried.reward = .one := by
+  dsimp only
+  set live0 : Live witnessConfig :=
+    ⟨witnessLive.world.setGoal (.find gridWitnessTarget), witnessLive.carried⟩
+  have hPos0 : tile live0.world.body.position.position = (32, 32) := witness_start
+  have hEn0 : 12 ≤ live0.world.body.energy.val := by decide
+  have hUnharv0 : live0.world.harvested.isEmpty = true := rfl
+  obtain ⟨live1, hAdv1, hPos1, hEn1, hGoal1, hTime1, hUnharv1, hDone1, hRew1⟩ :=
+    witness_step_dir live0 .south .south rfl (by omega) hUnharv0 32 32 hPos0 (by omega)
+      ⟨7, by decide⟩ ⟨8, by decide⟩ rfl rfl witness_fastWalkable_7_8
+  change tile live1.world.body.position.position = (32, 33) at hPos1
+  have hSat1 : live1.world.goalSatisfied = true :=
+    (AcornVerif.CurrentGoals.find_goal_iff live1.world gridWitnessTarget hGoal1).mpr (by
+      unfold AcornVerif.CurrentGoals.InGoalBox
+      have hX : live1.world.body.position.position.x.val = 32 := congrArg Prod.fst hPos1
+      have hY : live1.world.body.position.position.y.val = 33 := congrArg Prod.snd hPos1
+      change (32 - live1.world.body.position.position.x.val).natAbs ≤ 3 ∧
+        (36 - live1.world.body.position.position.y.val).natAbs ≤ 3
+      omega)
+  have hCar1 : live1.carried.reward = .one := by
+    rw [hRew1, Host.StepResult.reward, hDone1, hSat1]; rfl
+  obtain ⟨live2, hAdv2, hPos2, hEn2, hGoal2, hTime2, hUnharv2, hDone2, hRew2⟩ :=
+    witness_step_dir live1 .north .north rfl (by omega) hUnharv1 32 33 hPos1 (by omega)
+      ⟨7, by decide⟩ ⟨7, by decide⟩ rfl rfl witness_fastWalkable_7_7
+  change tile live2.world.body.position.position = (32, 32) at hPos2
+  have hGoal2Eq : live2.world.goal = some (.find gridWitnessTarget) := hGoal2.trans hGoal1
+  have hUnsat2 : live2.world.goalSatisfied = false := by
+    apply Bool.eq_false_iff.mpr
+    intro hS
+    have hIn := (AcornVerif.CurrentGoals.find_goal_iff live2.world gridWitnessTarget hGoal2Eq).mp hS
+    have hY : live2.world.body.position.position.y.val = 32 := congrArg Prod.snd hPos2
+    have hInY : (36 - live2.world.body.position.position.y.val).natAbs ≤ 3 := hIn.2
+    omega
+  have hCar2 : live2.carried.reward = .zero := by
+    rw [hRew2, Host.StepResult.reward, hDone2, hUnsat2]; rfl
+  obtain ⟨live3, hAdv3, hPos3, _, hGoal3, _, hUnharv3, hDone3, hRew3⟩ :=
+    witness_step_dir live2 .south .south rfl (by omega) hUnharv2 32 32 hPos2 (by omega)
+      ⟨7, by decide⟩ ⟨8, by decide⟩ rfl rfl witness_fastWalkable_7_8
+  change tile live3.world.body.position.position = (32, 33) at hPos3
+  have hGoal3Eq : live3.world.goal = some (.find gridWitnessTarget) := hGoal3.trans hGoal2Eq
+  have hSat3 : live3.world.goalSatisfied = true :=
+    (AcornVerif.CurrentGoals.find_goal_iff live3.world gridWitnessTarget hGoal3Eq).mpr (by
+      unfold AcornVerif.CurrentGoals.InGoalBox
+      have hX : live3.world.body.position.position.x.val = 32 := congrArg Prod.fst hPos3
+      have hY : live3.world.body.position.position.y.val = 33 := congrArg Prod.snd hPos3
+      change (32 - live3.world.body.position.position.x.val).natAbs ≤ 3 ∧
+        (36 - live3.world.body.position.position.y.val).natAbs ≤ 3
+      omega)
+  have hCar3 : live3.carried.reward = .one := by
+    rw [hRew3, Host.StepResult.reward, hDone3, hSat3]; rfl
+  have hT2 : live2.world.time = 2 := by rw [hTime2, hTime1]; rfl
+  exact ⟨live1, live2, live3, hAdv1, hAdv2, hAdv3, hPos0, hPos3, hUnharv0, hUnharv3, hT2,
+    hCar1, hCar2, hCar3⟩
+
+private theorem gridWitness_overlap3 (planning : PlanningSelection)
+    (live0 live3 : Live witnessConfig)
+    (hUnharv0 : live0.world.harvested.isEmpty = true)
+    (hUnharv3 : live3.world.harvested.isEmpty = true)
+    (hPos0 : tile live0.world.body.position.position = (32, 32))
+    (hPos3 : tile live3.world.body.position.position = (32, 33))
+    (hSt3 : Kernel.stateAt
+      (gridWorld witnessConfig
+        (AgentConstruction.standard 64 ⟨.primitive, .discounted⟩ planning
+          .learnThenAct).profile.taskMode)
+      (executedAgent (Agent.initial Grid.interface
+        (AgentConstruction.standard 64 ⟨.primitive, .discounted⟩ planning .learnThenAct).profile
+        (AgentConstruction.standard 64 ⟨.primitive, .discounted⟩ planning .learnThenAct).config
+        .discounted
+        (AgentConstruction.standard 64 ⟨.primitive, .discounted⟩ planning .learnThenAct).dimension
+        planning))
+      (some live0) 3 = some live3) :
+    let c := AgentConstruction.standard 64 ⟨.primitive, .discounted⟩ planning .learnThenAct
+    let agent := Agent.initial Grid.interface c.profile c.config .discounted c.dimension planning
+    let world := gridWorld witnessConfig c.profile.taskMode
+    (laidAt agent world (some live0) 3).features.indices.length + 1 <
+      9 * ((laidAt agent world (some live0) 3).features.indices.countP
+        fun idx => decide (idx ∈ (laidAt agent world (some live0) 0).features.indices)) := by
+  dsimp only
+  let c := AgentConstruction.standard 64 ⟨.primitive, .discounted⟩ planning .learnThenAct
+  let agent := Agent.initial Grid.interface c.profile c.config .discounted c.dimension planning
+  have hWords0 : ∀ w ∈ witnessGrassWords,
+      w ∈ (Kernel.perceptAt (gridWorld witnessConfig c.profile.taskMode)
+        (executedAgent agent) (some live0) 0).frame.words :=
+    witness_observe_grass_words live0.world c.profile.taskMode hUnharv0 0 (by omega)
+      (by simpa using hPos0)
+  have hWords3 : ∀ w ∈ witnessGrassWords,
+      w ∈ (Kernel.perceptAt (gridWorld witnessConfig c.profile.taskMode)
+        (executedAgent agent) (some live0) 3).frame.words := by
+    intro w hw
+    change w ∈ ((gridWorld witnessConfig c.profile.taskMode).percept
+      (Kernel.stateAt _ _ _ 3)).frame.words
+    rw [hSt3]
+    exact witness_observe_grass_words live3.world c.profile.taskMode hUnharv3 1
+      (by omega) (by simpa using hPos3) w hw
+  let sub : List (FeatIdx c.dimension) := witnessGrassHashes
+  have hHashes : ∀ slot ∈ sub,
+      slot ∈ (laidAt agent (gridWorld witnessConfig c.profile.taskMode)
+        (some live0) 3).features.indices ∧
+      decide (slot ∈ (laidAt agent (gridWorld witnessConfig c.profile.taskMode)
+        (some live0) 0).features.indices) = true := by
+    intro slot hSlot
+    have hMem := witnessGrassHashes_mem slot hSlot
+    obtain ⟨t, ht, hMap⟩ := List.mem_flatMap.mp hMem
+    obtain ⟨w, hw, hEq⟩ := List.mem_map.mp hMap
+    have hT : t < c.config.tilings.toNat := by
+      have hLt := List.mem_range.mp ht
+      change t < Acorn.FeatureConstants.defaultTilings.toUInt64.toNat
+      have h8 : Acorn.FeatureConstants.defaultTilings.toUInt64.toNat = 8 := by decide
+      omega
+    have hIn0 : slot ∈ (laidAt agent (gridWorld witnessConfig c.profile.taskMode)
+        (some live0) 0).features.indices := by
+      have hW := AcornVerif.CurrentFrameSlots.word_slot
+        (Kernel.memoryAt (gridWorld witnessConfig c.profile.taskMode)
+          (executedAgent agent) (some live0) 0) .learnThenAct _ w (hWords0 w hw) t hT
+      have hEq' : FeatIdx.fromHash c.dimension
+          (Rng.hash3 (c.config.seed ^^^ t.toUInt64) w.channel w.value) = slot := hEq
+      rwa [hEq'] at hW
+    have hIn3 : slot ∈ (laidAt agent (gridWorld witnessConfig c.profile.taskMode)
+        (some live0) 3).features.indices := by
+      have hW := AcornVerif.CurrentFrameSlots.word_slot
+        (Kernel.memoryAt (gridWorld witnessConfig c.profile.taskMode)
+          (executedAgent agent) (some live0) 3) .learnThenAct _ w (hWords3 w hw) t hT
+      have hEq' : FeatIdx.fromHash c.dimension
+          (Rng.hash3 (c.config.seed ^^^ t.toUInt64) w.channel w.value) = slot := hEq
+      rwa [hEq'] at hW
+    exact ⟨hIn3, decide_eq_true hIn0⟩
+  have hCnt3 : 191 ≤ (laidAt agent (gridWorld witnessConfig c.profile.taskMode)
+      (some live0) 3).features.indices.countP
+        (fun idx => decide (idx ∈ (laidAt agent (gridWorld witnessConfig
+          c.profile.taskMode) (some live0) 0).features.indices)) :=
+    le_trans witness_grass_block_ok.2.2
+      (countP_ge_of_nodup_subset sub _ _ witness_grass_block_ok.2.1 hHashes)
+  have hFits3 : (laidAt agent (gridWorld witnessConfig c.profile.taskMode)
+      (some live0) 3).features.indices.length ≤ 1712 := by
+    have hF := unpopulated_frame AcornVerif.CurrentConcealedTargetRung.witness_unpopulated
+      c.profile.taskMode .learnThenAct
+      (Kernel.memoryAt (gridWorld witnessConfig c.profile.taskMode)
+        (executedAgent agent) (some live0) 3)
+      (Kernel.stateAt (gridWorld witnessConfig c.profile.taskMode)
+        (executedAgent agent) (some live0) 3)
+    rw [standard_slots 64 ⟨.primitive, .discounted⟩ planning .learnThenAct] at hF
+    exact hF
+  exact Nat.lt_of_le_of_lt (Nat.add_le_add_right hFits3 1)
+    (Nat.lt_of_lt_of_le (by omega : 1712 + 1 < 9 * 191) (Nat.mul_le_mul_left 9 hCnt3))
+
+theorem unpopulated_grid_postReward_witness (planning : PlanningSelection) :
+    let construction := AgentConstruction.standard 64 ⟨.primitive, .discounted⟩ planning
+      .learnThenAct
+    let agent := Agent.initial Grid.interface construction.profile construction.config
+      .discounted construction.dimension planning
+    let start : Option (Live witnessConfig) :=
+      some ⟨witnessLive.world.setGoal (.find gridWitnessTarget), witnessLive.carried⟩
+    let world := gridWorld witnessConfig construction.profile.taskMode
+    (Kernel.perceptAt world (executedAgent agent) start 0).reward = .zero ∧
+      (Kernel.perceptAt world (executedAgent agent) start 1).reward = .one ∧
+      (Kernel.perceptAt world (executedAgent agent) start 2).reward = .zero ∧
+      Kernel.actionAt world (executedAgent agent) start 0 = code .south ∧
+      Kernel.actionAt world (executedAgent agent) start 1 = code .north ∧
+      Kernel.actionAt world (executedAgent agent) start 2 = code .south ∧
+      (Kernel.perceptAt world (executedAgent agent) start 3).reward = .one ∧
+      Kernel.actionAt world (executedAgent agent) start 3 = code .south ∧
+      CtrlInEnv BetaBand.grid (PostRewardEnv.ofQuiet.fold BetaBand.grid 1712 [1, 0])
+        (controlOf (Kernel.memoryAt world (executedAgent agent) start 3)) := by
+  dsimp only
+  let construction := AgentConstruction.standard 64 ⟨.primitive, .discounted⟩ planning
+    .learnThenAct
+  let agent := Agent.initial Grid.interface construction.profile construction.config
+    .discounted construction.dimension planning
+  let live0 : Live witnessConfig :=
+    ⟨witnessLive.world.setGoal (.find gridWitnessTarget), witnessLive.carried⟩
+  have hPrim : construction.profile.usesHierarchy = false := rfl
+  have hPerStep : construction.profile.credit = .perStep := rfl
+  have hDecl : construction.profile.rate = .declared := rfl
+  have hExpInit : explorerOf agent.control = gridWitnessExplorer := rfl
+  have hExpFacts := gridWitness_explorer_facts
+  obtain ⟨live1, live2, live3, hAdv1, hAdv2, hAdv3, hPos0, hPos3, hUnharv0, hUnharv3, hT2,
+    hCar1, hCar2, hCar3⟩ := gridWitness_walk
+  have hP0Rew : (Kernel.perceptAt (gridWorld witnessConfig construction.profile.taskMode)
+      (executedAgent agent) (some live0) 0).reward = .zero := rfl
+  have hQuiet1 := explorer_after_quiet hPrim hDecl agent Quiet.initial
+    (gridWorld witnessConfig construction.profile.taskMode) (some live0) 1
+    (fun e he => by
+      obtain rfl : e = 0 := by omega
+      exact hP0Rew)
+  have hAct0 : Kernel.actionAt (gridWorld witnessConfig construction.profile.taskMode)
+      (executedAgent agent) (some live0) 0 = code .south := by
+    have hA := hQuiet1.1 0 (by omega)
+    rw [hExpInit] at hA; exact hA.trans hExpFacts.1
+  have hSt1 : Kernel.stateAt (gridWorld witnessConfig construction.profile.taskMode)
+      (executedAgent agent) (some live0) 1 = some live1 := by
+    change advance live0 (Kernel.actionAt (gridWorld witnessConfig construction.profile.taskMode)
+      (executedAgent agent) (some live0) 0) = some live1
+    rw [hAct0]; exact hAdv1
+  have hP1Rew : (Kernel.perceptAt (gridWorld witnessConfig construction.profile.taskMode)
+      (executedAgent agent) (some live0) 1).reward = .one := by
+    change ((gridWorld witnessConfig construction.profile.taskMode).percept
+      (Kernel.stateAt (gridWorld witnessConfig construction.profile.taskMode)
+        (executedAgent agent) (some live0) 1)).reward = .one
+    rw [hSt1]; exact hCar1
+  have hAct1 : Kernel.actionAt (gridWorld witnessConfig construction.profile.taskMode)
+      (executedAgent agent) (some live0) 1 = code .north := by
+    have hA := hQuiet1.1 1 (by omega)
+    rw [hExpInit] at hA; exact hA.trans hExpFacts.2.1
+  have hExp2 : explorerOf (Kernel.memoryAt (gridWorld witnessConfig construction.profile.taskMode)
+      (executedAgent agent) (some live0) 2).control = gridWitnessExplorer.after 2 := by
+    rw [hQuiet1.2, hExpInit]
+  have hSt2 : Kernel.stateAt (gridWorld witnessConfig construction.profile.taskMode)
+      (executedAgent agent) (some live0) 2 = some live2 := by
+    change (Kernel.stateAt (gridWorld witnessConfig construction.profile.taskMode)
+      (executedAgent agent) (some live0) 1).bind (advance ·
+        (Kernel.actionAt (gridWorld witnessConfig construction.profile.taskMode)
+          (executedAgent agent) (some live0) 1)) = some live2
+    rw [hSt1, hAct1]; exact hAdv2
+  have hP2Rew : (Kernel.perceptAt (gridWorld witnessConfig construction.profile.taskMode)
+      (executedAgent agent) (some live0) 2).reward = .zero := by
+    change ((gridWorld witnessConfig construction.profile.taskMode).percept
+      (Kernel.stateAt (gridWorld witnessConfig construction.profile.taskMode)
+        (executedAgent agent) (some live0) 2)).reward = .zero
+    rw [hSt2]; exact hCar2
+  have hFitsAll : ∀ t, (laidAt agent (gridWorld witnessConfig construction.profile.taskMode)
+      (some live0) t).features.indices.length ≤ 1712 := fun t => by
+    have hF := unpopulated_frame AcornVerif.CurrentConcealedTargetRung.witness_unpopulated
+      construction.profile.taskMode .learnThenAct
+      (Kernel.memoryAt (gridWorld witnessConfig construction.profile.taskMode)
+        (executedAgent agent) (some live0) t)
+      (Kernel.stateAt (gridWorld witnessConfig construction.profile.taskMode)
+        (executedAgent agent) (some live0) t)
+    rw [standard_slots 64 ⟨.primitive, .discounted⟩ planning .learnThenAct] at hF
+    exact hF
+  have hDay0 : (⟨0x41, 0⟩ : SensorWord) ∈ (Kernel.perceptAt
+      (gridWorld witnessConfig construction.profile.taskMode) (executedAgent agent)
+      (some live0) 0).frame.words :=
+    AcornVerif.CurrentFrameSlots.percept_day_word construction.profile.taskMode (some live0)
+      (fun l hl => by cases Option.some.inj hl; decide)
+  have hDay2 : (⟨0x41, 0⟩ : SensorWord) ∈ (Kernel.perceptAt
+      (gridWorld witnessConfig construction.profile.taskMode) (executedAgent agent)
+      (some live0) 2).frame.words := by
+    change (⟨0x41, 0⟩ : SensorWord) ∈ ((gridWorld witnessConfig
+      construction.profile.taskMode).percept (Kernel.stateAt _ _ _ 2)).frame.words
+    rw [hSt2]
+    exact AcornVerif.CurrentFrameSlots.percept_day_word construction.profile.taskMode (some live2)
+      (fun l hl => by cases Option.some.inj hl; rw [hT2]; decide)
+  have hShared02 := AcornVerif.CurrentFrameSlots.shared_slot
+    (Kernel.memoryAt (gridWorld witnessConfig construction.profile.taskMode) (executedAgent agent)
+      (some live0) 0)
+    (Kernel.memoryAt (gridWorld witnessConfig construction.profile.taskMode) (executedAgent agent)
+      (some live0) 2) .learnThenAct .learnThenAct _ _ ⟨0x41, 0⟩ hDay0 hDay2
+    construction.config.tilingsPositive
+  have hStep2 := cold_postReward1_step2_choice hPrim hPerStep hDecl
+    (gridWorld witnessConfig construction.profile.taskMode) (some live0)
+    (by change 2 ≤ 1000; omega) hP0Rew hP1Rew (hFitsAll 0) (hFitsAll 1) (hFitsAll 2)
+    hShared02 (by rw [hExp2]; exact hExpFacts.2.2.1) (by rw [hExp2]; exact hExpFacts.2.2.2.1)
+  have hAct2 : Kernel.actionAt (gridWorld witnessConfig construction.profile.taskMode)
+      (executedAgent agent) (some live0) 2 = code .south := hStep2.1.trans hAct0
+  have hExp3 : explorerOf (Kernel.memoryAt (gridWorld witnessConfig construction.profile.taskMode)
+      (executedAgent agent) (some live0) 3).control =
+      ⟨none, (beginExploration Grid.interface.actions declaredRate
+        (gridWitnessExplorer.after 2).rng).2.next.2⟩ := by
+    have hE := hStep2.2; rw [hExp2] at hE; exact hE
+  have hSt3 : Kernel.stateAt (gridWorld witnessConfig construction.profile.taskMode)
+      (executedAgent agent) (some live0) 3 = some live3 := by
+    change (Kernel.stateAt (gridWorld witnessConfig construction.profile.taskMode)
+      (executedAgent agent) (some live0) 2).bind (advance ·
+        (Kernel.actionAt (gridWorld witnessConfig construction.profile.taskMode)
+          (executedAgent agent) (some live0) 2)) = some live3
+    rw [hSt2, hAct2]; exact hAdv3
+  have hP3Rew : (Kernel.perceptAt (gridWorld witnessConfig construction.profile.taskMode)
+      (executedAgent agent) (some live0) 3).reward = .one := by
+    change ((gridWorld witnessConfig construction.profile.taskMode).percept
+      (Kernel.stateAt (gridWorld witnessConfig construction.profile.taskMode)
+        (executedAgent agent) (some live0) 3)).reward = .one
+    rw [hSt3]; exact hCar3
+  have hOverlap3 := gridWitness_overlap3 planning live0 live3 hUnharv0 hUnharv3 hPos0 hPos3 hSt3
+  have hMain := unpopulated_grid_postReward_second_decision
+    AcornVerif.CurrentConcealedTargetRung.witness_unpopulated
+    construction.profile.taskMode 64 ⟨.primitive, .discounted⟩ planning .learnThenAct
+    construction.profile construction.dimension hPrim hPerStep hDecl (some live0)
+    (by change 3 ≤ 1000; omega) hP0Rew hP1Rew hP2Rew
+    (by rw [hAct1, hAct0]; decide) hOverlap3
+    (by rw [hExp3]; rfl) (by rw [hExp3]; exact hExpFacts.2.2.2.2)
+  exact ⟨hP0Rew, hP1Rew, hP2Rew, hAct0, hAct1, hAct2, hP3Rew,
+    hMain.2.2.trans hAct0, hMain.1⟩
 
 end GridFrameAcquisition
 
 section DoorMultiVisit
+
+private def BetaBand.door : BetaBand where
+  betaRadCap := 9 / 100
+  alphaLo := 42 / 1000000
+  alphaHi := 565 / 10000000
+  metaRatioCap := 25
+  zCap := 53 / 100000
+  zDecCap := 473 / 1000000
+  oneSubTLo := 95 / 100
+  freshZLo := 39 / 1000000
+  frameCap := 100
+  betaRadCap_nonneg := by norm_num
+  alphaLo_pos := by norm_num
+  alpha_ordered := by norm_num
+  alphaHi_le_one := by norm_num
+  metaRatio_ok := by unfold ulpHalf; norm_num
+  metaRatio_lt := by norm_num
+  zCap_nonneg := by norm_num
+  zCap_le_one := by norm_num
+  hScale_ok := by unfold ulpHalf; norm_num
+  zDec_ok := by unfold ulpHalf; norm_num
+  zDec_le_zCap := by norm_num
+  zClose_ok := by unfold ulpHalf; norm_num
+  rate_ok := by unfold ulpHalf; norm_num
+  rate_cap := by unfold ulpHalf; norm_num
+  t_ok := by unfold ulpHalf; norm_num
+  t_cap := by unfold ulpHalf; norm_num
+  oneSubTLo_pos := by norm_num
+  zDec_le_oneSubT := by norm_num
+  freshZ_ok := by unfold ulpHalf; norm_num
+  step_in_band := BetaBand.grid.step_in_band
+  trace_in_band := BetaBand.grid.trace_in_band
+  beta_in_rails := BetaBand.grid.beta_in_rails
+  exp_in_band := BetaBand.grid.exp_in_band
+
+private theorem admissible_grid_to_door {env : PostRewardEnv} {R : ℚ}
+    (h : env.Admissible BetaBand.grid 100 R) : env.Admissible BetaBand.door 100 R :=
+  ⟨h.nonnegW, h.nonnegDW, h.nonnegH, h.nonnegP, h.nonnegVOld, h.nonnegVDelta, h.nonnegBeta,
+    h.nonnegR, le_rfl, h.betaFits, h.wFits, h.vFits, h.deltaFits, h.vDeltaFits, h.diffFits,
+    h.metaProdFits, h.metaDeltaFits, h.hFits, h.pFits⟩
+
+private theorem ctrlInEnv_door_to_grid {dim : Dimension} {actions : Nat} {env : PostRewardEnv}
+    {c : Features.Controller ctrlCfg dim actions} (h : CtrlInEnv BetaBand.door env c) :
+    CtrlInEnv BetaBand.grid env c :=
+  ⟨h.restart, h.vOldFin, h.vOldBd, h.vDeltaFin, h.vDeltaBd, h.rails, fun r i =>
+    let s := h.slots r i
+    ⟨s.wFin, s.wBd, s.betaFin, s.betaBd, s.zFin, s.zLo, s.zHi, s.zBarFin, s.zBarLo, s.zBarHi,
+      s.zDeltaFin, s.zDeltaLo, s.zDeltaHi, s.lastAlphaFin, s.lastAlphaLo, s.lastAlphaHi,
+      s.dwFin, s.dwBd, s.hFin, s.hBd, s.hOldFin, s.hOldBd, s.hTempFin, s.hTempBd, s.pFin, s.pBd⟩⟩
+
+private theorem ctrlInEnv_grid_to_door {dim : Dimension} {actions : Nat} {env : PostRewardEnv}
+    {c : Features.Controller ctrlCfg dim actions} (h : CtrlInEnv BetaBand.grid env c) :
+    CtrlInEnv BetaBand.door env c :=
+  ⟨h.restart, h.vOldFin, h.vOldBd, h.vDeltaFin, h.vDeltaBd, h.rails, fun r i =>
+    let s := h.slots r i
+    ⟨s.wFin, s.wBd, s.betaFin, s.betaBd, s.zFin, s.zLo, s.zHi, s.zBarFin, s.zBarLo, s.zBarHi,
+      s.zDeltaFin, s.zDeltaLo, s.zDeltaHi, s.lastAlphaFin, s.lastAlphaLo, s.lastAlphaHi,
+      s.dwFin, s.dwBd, s.hFin, s.hBd, s.hOldFin, s.hOldBd, s.hTempFin, s.hTempBd, s.pFin, s.pBd⟩⟩
 
 private theorem postReward_admissible_door_100 :
     PostRewardEnv.ofQuiet.AllAdmissible BetaBand.grid 100 [1, 0, 1, 0] := by
@@ -4152,6 +5739,160 @@ private theorem postReward_admissible_door_100 :
       norm_num
   exact ⟨h0, h1, h2, h3, trivial⟩
 
+private theorem door_env1_bounds :
+    let env1 := PostRewardEnv.ofQuiet.next BetaBand.grid 100 1
+    env1.wMax ≤ 6 / 10000 ∧ env1.vDeltaMax ≤ 54 / 1000 := by
+  refine ⟨?_, ?_⟩
+  all_goals
+    simp only [PostRewardEnv.ofQuiet, PostRewardEnv.next, PostRewardEnv.vBound,
+      PostRewardEnv.deltaBound, BetaBand.grid, ulpHalf]
+    norm_num
+
+private theorem door_env2_bounds :
+    let env2 := (PostRewardEnv.ofQuiet.next BetaBand.grid 100 1).next BetaBand.grid 100 0
+    env2.wMax ≤ 6 / 10000 ∧ env2.vBound 100 ≤ 6 / 100 ∧
+      env2.vOldMax ≤ 6 / 100 ∧ env2.vDeltaMax ≤ 4 / 1000 := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  all_goals
+    simp only [PostRewardEnv.ofQuiet, PostRewardEnv.next, PostRewardEnv.vBound,
+      PostRewardEnv.deltaBound, BetaBand.grid, ulpHalf]
+    norm_num
+
+private theorem door_env3_wCap :
+    (((PostRewardEnv.ofQuiet.next BetaBand.grid 100 1).next BetaBand.grid 100
+      0).next BetaBand.grid 100 1).wMax ≤ 13 / 10000 := by
+  simp only [PostRewardEnv.ofQuiet, PostRewardEnv.next, PostRewardEnv.vBound,
+    PostRewardEnv.deltaBound, BetaBand.grid, ulpHalf]
+  norm_num
+
+private theorem postRewardEnv_fold_four (band : BetaBand) (L : ℕ) (env : PostRewardEnv)
+    (r0 r1 r2 r3 : ℚ) :
+    env.fold band L [r0, r1, r2, r3] =
+      (((env.next band L r0).next band L r1).next band L r2).next band L r3 := rfl
+
+private theorem controllerStep_other_z_decay {dim : Dimension} {actions : Nat}
+    (c : Features.Controller ctrlCfg dim actions) (hRestart : c.restartPending = false)
+    (feat : SwiftTd.ActiveSet dim) (act other : Features.Action actions) (hNe : act ≠ other)
+    (rew : Binary32) (idx : FeatIdx dim) (zCap : ℚ) (hCapNN : 0 ≤ zCap) (hCapLe : zCap ≤ 1 / 100)
+    (hZFin : ((c.learners.get other).state.transient.z.get idx).value.Finite)
+    (hZLo : 0 ≤ numerical32 ((c.learners.get other).state.transient.z.get idx).value)
+    (hZHi : numerical32 ((c.learners.get other).state.transient.z.get idx).value ≤ zCap) :
+    numerical32 (((c.step feat act rew).1.learners.get other).state.transient.z.get idx).value ≤
+      zCap * (8911 / 10000 : ℚ) + ulpHalf 0 := by
+  rw [controllerStep_row_other c hRestart feat act other hNe rew]
+  set st := (c.learners.get other).state
+  set delta := (rew.add (ctrlCfg.rule.gamma.mul ((c.predictAll feat).get act))).sub c.vOld
+  set decay := ctrlCfg.rule.gamma.mul ctrlCfg.lambda
+  have hDecEq : decay = decayOf .discounted := rfl
+  have hFP := firstLoop_pointwise st (row_unique c other) delta c.vDelta decay
+  have hU0 : 0 ≤ ulpHalf 0 := ulpHalf_nonneg 0
+  by_cases hMem : idx ∈ st.transient.eligible
+  · have hAt := hFP.2.2.2.2.2.2 idx hMem
+    cases hPr : (st.firstLoopElement idx delta c.vDelta decay).2
+    · have hReg := hAt.2.2
+      simp only [hPr, Bool.false_eq_true, ite_false] at hReg
+      have hZ0 := congrArg (·[0]) hReg
+      have hZEq : (((st.learnFirstLoop ctrlCfg delta c.vDelta decay).transient.z.get idx).value) =
+          (st.transient.z.get idx).value.mul (decayOf .discounted) := by
+        simpa [registers, NumericState.firstLoopElement, vector_get, hDecEq] using hZ0
+      rw [hZEq]
+      have hDec := ctrlCfg_decay_bounds
+      have hMul := binary32_mul_strict_error (st.transient.z.get idx).value (decayOf .discounted)
+        hZFin hDec.1 0 (by omega) (by
+          rw [abs_mul, abs_of_nonneg hZLo, abs_of_nonneg (by linarith [hDec.2.1])]
+          norm_num; nlinarith only [hZLo, hZHi, hCapLe, hDec.2.1, hDec.2.2])
+      have hHi := (abs_le.mp hMul.2).2
+      have hProd : numerical32 (st.transient.z.get idx).value *
+          numerical32 (decayOf .discounted) ≤ zCap * (8911 / 10000 : ℚ) := by
+        nlinarith only [hZLo, hZHi, hCapNN, hDec.2.1, hDec.2.2]
+      unfold ulpHalf
+      linarith only [hHi, hProd]
+    · have hReg := hAt.2.2
+      simp only [hPr, ite_true] at hReg
+      have hZ0 := congrArg (·[0]) hReg
+      have hZEq : (((st.learnFirstLoop ctrlCfg delta c.vDelta decay).transient.z.get idx).value) =
+          .zero := by
+        simpa [registers] using hZ0
+      rw [hZEq, zero_value]
+      nlinarith only [hCapNN, hU0]
+  · have hAt := hFP.2.2.2.2.2.1 idx hMem
+    have hSupp := row_supported c other idx hMem
+    have hZ0 := congrArg (·[0]) (hAt.2.2.trans hSupp)
+    have hZEq : (((st.learnFirstLoop ctrlCfg delta c.vDelta decay).transient.z.get idx).value) =
+        .zero := by
+      simpa [registers] using hZ0
+    rw [hZEq, zero_value]
+    nlinarith only [hCapNN, hU0]
+
+private theorem door_step3_slot_gain_door {dim : Dimension}
+    (st : NumericState ctrlCfg dim) (idx : FeatIdx dim) (delta3 vDelta : Binary32)
+    (hDeltaFin : delta3.Finite)
+    (hDeltaLo : 87 / 100 ≤ numerical32 delta3) (hDeltaHi : numerical32 delta3 ≤ 113 / 100)
+    (hVDFin : vDelta.Finite) (hVDBd : |numerical32 vDelta| ≤ 4 / 1000)
+    (hW3Abs : |numerical32 (st.weights.get idx).value| ≤ 6 / 10000)
+    (hZFin : (st.transient.z.get idx).value.Finite)
+    (hZLo : 39 / 1000000 ≤ numerical32 (st.transient.z.get idx).value)
+    (hZHi : numerical32 (st.transient.z.get idx).value ≤ 53 / 100000)
+    (hZDFin : (st.transient.zDelta.get idx).value.Finite)
+    (hZDLo : 0 ≤ numerical32 (st.transient.zDelta.get idx).value)
+    (hZDHi : numerical32 (st.transient.zDelta.get idx).value ≤ 565 / 10000000) :
+    numerical32 (st.weights.get idx).value + 335 / 10000000 ≤
+      numerical32 ((st.firstLoopElement idx delta3 vDelta (decayOf .discounted)).1.weights.get
+        idx).value := by
+  set w := (st.weights.get idx).value
+  set z := (st.transient.z.get idx).value
+  set zd := (st.transient.zDelta.get idx).value
+  have hProd2Bd : |numerical32 zd * numerical32 vDelta| ≤ 23 / 100000000 := by
+    rw [abs_mul, abs_of_nonneg hZDLo]
+    nlinarith [abs_nonneg (numerical32 vDelta)]
+  have hProd1Bd : |numerical32 delta3 * numerical32 z| ≤ 6 / 10000 := by
+    rw [abs_of_nonneg (mul_nonneg (by linarith) (by linarith))]
+    nlinarith
+  have hExactLo : 3370 / 100000000 ≤
+      exactWeightDelta (numerical32 delta3) (numerical32 z) (numerical32 zd)
+        (numerical32 vDelta) := by
+    unfold exactWeightDelta
+    have hP2S := abs_le.mp hProd2Bd
+    nlinarith
+  have hExactAbs : |exactWeightDelta (numerical32 delta3) (numerical32 z) (numerical32 zd)
+      (numerical32 vDelta)| ≤ 7 / 10000 := by
+    unfold exactWeightDelta
+    have hT := abs_sub (numerical32 delta3 * numerical32 z) (numerical32 zd * numerical32 vDelta)
+    linarith
+  have hDomBds : numerical32 ctrlCfg.rule.domain.range.lower ≤ -64 ∧
+      64 ≤ numerical32 ctrlCfg.rule.domain.range.upper := by
+    have hLo := (ctrlCfg_domain_contains ⟨0xc2800000⟩
+      (by change |(-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-17 : Int)| ≤ 64; norm_num)).1
+    have hHi := (ctrlCfg_domain_contains ⟨0x42800000⟩
+      (by change |(1 : ℚ) * 8388608 * (2 : ℚ) ^ (-17 : Int)| ≤ 64; norm_num)).2
+    have h1 : numerical32 ⟨0xc2800000⟩ = -64 := by
+      change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-17 : Int) = -64; norm_num
+    have h2 : numerical32 ⟨0x42800000⟩ = 64 := by
+      change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-17 : Int) = 64; norm_num
+    rw [h1] at hLo; rw [h2] at hHi; exact ⟨hLo, hHi⟩
+  have hPow0 : (2 : ℚ) ^ (0 : Int) = 1 := by norm_num
+  have hApprox := firstLoopElement_weight_approx st idx delta3 vDelta (decayOf .discounted)
+    0 (by omega) hDeltaFin hVDFin hZFin hZDFin
+    (by rw [hPow0]; exact lt_of_le_of_lt hProd1Bd (by norm_num))
+    (by rw [hPow0]; exact lt_of_le_of_lt hProd2Bd (by norm_num))
+    (by unfold ulpHalf; norm_num; linarith)
+    (by
+      have hT := abs_add_le (numerical32 w)
+        (exactWeightDelta (numerical32 delta3) (numerical32 z) (numerical32 zd)
+          (numerical32 vDelta))
+      unfold ulpHalf; norm_num; linarith)
+    (by
+      have h1 := (abs_le.mp hW3Abs).1
+      have h2 := (abs_le.mp hExactAbs).1
+      unfold ulpHalf; norm_num; linarith [hDomBds.1])
+    (by
+      have h1 := (abs_le.mp hW3Abs).2
+      have h2 := (abs_le.mp hExactAbs).2
+      unfold ulpHalf; norm_num; linarith [hDomBds.2])
+  have hLo := (abs_le.mp hApprox.2.2.2.2.2).1
+  have hU0 : 4 * ulpHalf 0 ≤ 12 / 100000000 := by unfold ulpHalf; norm_num
+  linarith
+
 private theorem door_visits_0_to_3 {interface : Interface} {profile : FeatureProfile}
     {config : Features.Config} {dimension : Dimension} {planning : PlanningSelection}
     (primitive : profile.usesHierarchy = false) (perStep : profile.credit = .perStep)
@@ -4165,19 +5906,11 @@ private theorem door_visits_0_to_3 {interface : Interface} {profile : FeaturePro
     (fits : ∀ t, t ≤ 4 →
       (laidAt (Agent.initial interface profile config .discounted dimension planning)
         (door key shown paid) Door.start t).features.indices.length ≤ 100)
-    (winSlot : FeatIdx dimension)
-    (hWin0 : winSlot ∈ (laidAt (Agent.initial interface profile config .discounted dimension
-      planning) (door key shown paid) Door.start 0).features.indices)
-    (hWin2 : winSlot ∈ (laidAt (Agent.initial interface profile config .discounted dimension
-      planning) (door key shown paid) Door.start 2).features.indices)
-    (hDisj21 : ∀ idx ∈ (laidAt (Agent.initial interface profile config .discounted dimension
-      planning) (door key shown paid) Door.start 2).features.indices,
-      idx ∉ (laidAt (Agent.initial interface profile config .discounted dimension planning)
-        (door key shown paid) Door.start 1).features.indices)
-    (hDisj41 : ∀ idx ∈ (laidAt (Agent.initial interface profile config .discounted dimension
-      planning) (door key shown paid) Door.start 4).features.indices,
-      idx ∉ (laidAt (Agent.initial interface profile config .discounted dimension planning)
-        (door key shown paid) Door.start 1).features.indices)
+    (hWin02 : ∃ slot,
+      slot ∈ (laidAt (Agent.initial interface profile config .discounted dimension planning)
+        (door key shown paid) Door.start 0).features.indices ∧
+      slot ∈ (laidAt (Agent.initial interface profile config .discounted dimension planning)
+        (door key shown paid) Door.start 2).features.indices)
     (hUnserved2 : (explorerOf (Kernel.memoryAt (door key shown paid)
       (executedAgent (Agent.initial interface profile config .discounted dimension planning))
       Door.start 2).control).run.bind ExploratoryRun.serve = none)
@@ -4191,27 +5924,36 @@ private theorem door_visits_0_to_3 {interface : Interface} {profile : FeaturePro
       Kernel.stateAt world (executedAgent agent) Door.start 4 = Door.start ∧
       Kernel.actionAt world (executedAgent agent) Door.start 2 = key ∧
       Kernel.perceptAt world (executedAgent agent) Door.start 3 = paid ∧
+      explorerOf (Kernel.memoryAt world (executedAgent agent) Door.start 3).control =
+        ⟨none, (beginExploration interface.actions declaredRate
+          (explorerOf (Kernel.memoryAt world (executedAgent agent) Door.start
+            2).control).rng).2.next.2⟩ ∧
       CtrlInEnv BetaBand.grid (PostRewardEnv.ofQuiet.next BetaBand.grid 100 1)
         (controlOf (Kernel.memoryAt world (executedAgent agent) Door.start 2)) ∧
       CtrlInEnv BetaBand.grid
         ((PostRewardEnv.ofQuiet.next BetaBand.grid 100 1).next BetaBand.grid 100 0)
         (controlOf (Kernel.memoryAt world (executedAgent agent) Door.start 3)) ∧
-      controlOf (Kernel.memoryAt world (executedAgent agent) Door.start 3) =
-        ((controlOf (Kernel.memoryAt world (executedAgent agent) Door.start 2)).step
-          (laidAt agent world Door.start 2).features (laidAt agent world Door.start 2).row
-          .zero).1 ∧
+      (∀ idx ∈ (laidAt agent world Door.start 0).features.indices,
+        numerical32 (((controlOf (Kernel.memoryAt world (executedAgent agent) Door.start
+          2)).learners.get key).state.weights.get idx).value = numerical32 stepWord) ∧
       (∀ row idx, 0 ≤ numerical32 (((controlOf (Kernel.memoryAt world (executedAgent agent)
         Door.start 2)).learners.get row).state.weights.get idx).value) ∧
-      numerical32 (lowChain .discounted 0) ≤
+      (∀ idx,
         numerical32 (((controlOf (Kernel.memoryAt world (executedAgent agent) Door.start
-          2)).learners.get key).state.weights.get winSlot).value ∧
-      (∀ idx ∈ (laidAt agent world Door.start 4).features.indices,
+            2)).learners.get key).state.weights.get idx).value - 318 / 100000000 ≤
+          numerical32 (((controlOf (Kernel.memoryAt world (executedAgent agent) Door.start
+            3)).learners.get key).state.weights.get idx).value) ∧
+      (∀ other, other ≠ key → ∀ idx,
         numerical32 (((controlOf (Kernel.memoryAt world (executedAgent agent) Door.start
-          2)).learners.get key).state.weights.get idx).value ≤
+          3)).learners.get other).state.weights.get idx).value ≤ 4 / 1000000) ∧
+      (∀ other, other ≠ key → ∀ idx,
         numerical32 (((controlOf (Kernel.memoryAt world (executedAgent agent) Door.start
-          3)).learners.get key).state.weights.get idx).value) ∧
+          3)).learners.get other).state.transient.z.get idx).value ≤ 504 / 10000000) ∧
+      (∀ other, other ≠ key → ∀ idx,
+        (((controlOf (Kernel.memoryAt world (executedAgent agent) Door.start
+          3)).learners.get other).state.transient.zDelta.get idx).value = .zero) ∧
       (∀ idx ∈ (laidAt agent world Door.start 2).features.indices,
-        BetaBand.grid.freshZLo ≤ numerical32 (((controlOf (Kernel.memoryAt world
+        39 / 1000000 ≤ numerical32 (((controlOf (Kernel.memoryAt world
           (executedAgent agent) Door.start 3)).learners.get key).state.transient.z.get
           idx).value ∧
         idx ∈ ((controlOf (Kernel.memoryAt world (executedAgent agent) Door.start
@@ -4243,6 +5985,13 @@ private theorem door_visits_0_to_3 {interface : Interface} {profile : FeaturePro
     hSilent0 hFitsBefore1
   have hEnv0 := ctrlInEnv_of_ctrlQuiet BetaBand.grid hQ1 hT1
   obtain ⟨hAdm0, hAdm1, _, _, _⟩ := postReward_admissible_door_100
+  have hCtrl1 : controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent)
+      Door.start 1) =
+      ((controlOf agent).step (laidAt agent (door key shown paid) Door.start 0).features
+        (laidAt agent (door key shown paid) Door.start 0).row .zero).1 := by
+    have hEq := agent_young_step primitive perStep agent (door key shown paid) Door.start 0
+      (by rw [hColdClock]; omega)
+    rw [hP0, silent] at hEq; exact hEq
   have hCtrl2 : controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent)
       Door.start 2) =
       ((controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent) Door.start 1)).step
@@ -4250,8 +5999,14 @@ private theorem door_visits_0_to_3 {interface : Interface} {profile : FeaturePro
         (laidAt agent (door key shown paid) Door.start 1).row .one).1 := by
     have hEq := agent_young_step primitive perStep agent (door key shown paid) Door.start 1
       (by rw [hColdClock]; omega)
-    rw [hP1, pays] at hEq
-    exact hEq
+    rw [hP1, pays] at hEq; exact hEq
+  have hStep0Ex := cold_step0_exact (interface := interface) (profile := profile)
+    (config := config) (dimension := dimension) (planning := planning)
+    (laidAt agent (door key shown paid) Door.start 0).features
+    (laidAt agent (door key shown paid) Door.start 0).row
+    (le_trans (fits 0 (by omega)) (by omega))
+  have hRow0 : (laidAt agent (door key shown paid) Door.start 0).row = key :=
+    (laidAt_row agent (door key shown paid) Door.start 0).trans opens
   have hStep1 := ctrlInEnv_step BetaBand.grid 100 1 PostRewardEnv.ofQuiet hAdm0
     (controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent) Door.start 1)) hEnv0
     (laidAt agent (door key shown paid) Door.start 1).features (fits 1 (by omega))
@@ -4273,49 +6028,31 @@ private theorem door_visits_0_to_3 {interface : Interface} {profile : FeaturePro
         Door.start 2)).learners.get row).state.weights.get idx).value := fun row idx => by
     rw [hW2Eq row idx]
     exact ((hQ1.rows row).slots idx).zLow
-  have hW2WinLo : numerical32 (lowChain .discounted 0) ≤
+  have hW2KeyOn0 : ∀ idx ∈ (laidAt agent (door key shown paid) Door.start 0).features.indices,
       numerical32 (((controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent)
-        Door.start 2)).learners.get key).state.weights.get winSlot).value := by
-    have hRec := loop_recent primitive perStep agent [] Quiet.initial ctrlQuiet_initial
-      (door key shown paid) Door.start 0 0 (by omega) (by rw [hColdClock]; omega) hSilent0
-      hFitsBefore1 (le_trans (fits 0 (by omega)) (by omega)) winSlot hWin0
-    rw [hW2Eq key winSlot]
-    have hR0 : (laidAt agent (door key shown paid) Door.start 0).row = key :=
-      (laidAt_row agent (door key shown paid) Door.start 0).trans opens
-    rw [hR0] at hRec
-    exact hRec.2
-  have hEnv1WCap : (PostRewardEnv.ofQuiet.next BetaBand.grid 100 1).wMax ≤ 6 / 10000 := by
-    simp only [PostRewardEnv.ofQuiet, PostRewardEnv.next, PostRewardEnv.vBound,
-      PostRewardEnv.deltaBound, BetaBand.grid, ulpHalf]
-    norm_num
-  have hAct2 : Kernel.actionAt (door key shown paid) (executedAgent agent) Door.start 2 = key := by
-    have hLow08 : numerical32 (lowChain .discounted 8) ≤ numerical32 (lowChain .discounted 0) := by
-      simpa using lowChain_antitone .discounted 0 8
-    exact agent_action_of_nonneg_winner primitive declared agent (door key shown paid) Door.start 2
-      key (6 / 10000) (by norm_num) (lowChain .discounted 8) (lowChain_facts .discounted 8).1
-      (low_clears_tie .discounted) hUnserved2 hCalm2
-      (fun idx _ => hW2NN key idx)
-      (fun idx _ => by
-        have hBd : |numerical32 (((controlOf (Kernel.memoryAt (door key shown paid)
-            (executedAgent agent) Door.start 2)).learners.get key).state.weights.get idx).value| ≤
-            (PostRewardEnv.ofQuiet.next BetaBand.grid 100 1).wMax :=
-          (hEnv1.slots key idx).wBd
-        rw [abs_of_nonneg (hW2NN key idx)] at hBd; linarith only [hBd, hEnv1WCap])
-      (by
-        have hL : ((laidAt agent (door key shown paid) Door.start 2).features.indices.length : ℚ) ≤
-            100 := by exact_mod_cast fits 2 (by omega)
-        unfold ulpHalf; norm_num; linarith only [hL])
-      winSlot hWin2 (le_trans hLow08 hW2WinLo)
-      (fun other hNe idx hIdx =>
-        (agent_postReward_ineligible_zero primitive perStep agent Quiet.initial ctrlQuiet_initial
-          (door key shown paid) Door.start 1 1 (by rw [hColdClock]; omega) hSilent0 hFitsBefore1
-          other idx
-          (fun e he _ hAct => by
-            obtain rfl : e = 0 := by omega
-            exact absurd (hAct.symm.trans opens) hNe)
-          (fun s hs1 hs2 _ => by
-            obtain rfl : s = 1 := by omega
-            exact hDisj21 idx hIdx)).2)
+        Door.start 2)).learners.get key).state.weights.get idx).value = numerical32 stepWord := by
+    intro idx hIdx
+    have hZ1 := hStep0Ex.2.1 idx hIdx
+    rw [hRow0] at hZ1
+    rw [hW2Eq key idx, hCtrl1, hRow0, hZ1]
+  have hW2LeStep : ∀ row idx,
+      numerical32 (((controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent)
+        Door.start 2)).learners.get row).state.weights.get idx).value ≤ numerical32 stepWord := by
+    intro row idx
+    rw [hW2Eq row idx, hCtrl1]
+    by_cases hIn : row = (laidAt agent (door key shown paid) Door.start 0).row ∧
+        idx ∈ (laidAt agent (door key shown paid) Door.start 0).features.indices
+    · rw [hIn.1, hStep0Ex.2.1 idx hIn.2]
+    · rw [(hStep0Ex.2.2 row idx hIn).1, zero_value]
+      exact step_nonneg
+  have hStep2Choice := cold_postReward1_step2_choice primitive perStep declared
+    (door key shown paid) Door.start (by omega) (by rw [hP0]; exact silent)
+    (by rw [hP1]; exact pays) (le_trans (fits 0 (by omega)) (by omega))
+    (le_trans (fits 1 (by omega)) (by omega)) (le_trans (fits 2 (by omega)) (by omega))
+    hWin02 hUnserved2 hCalm2
+  have hAct2 : Kernel.actionAt (door key shown paid) (executedAgent agent) Door.start 2 = key :=
+    hStep2Choice.1.trans opens
+  have hExp3 := hStep2Choice.2
   have hP3 : Kernel.perceptAt (door key shown paid) (executedAgent agent) Door.start 3 = paid := by
     change (door key shown paid).percept
       (Kernel.stateAt (door key shown paid) (executedAgent agent) Door.start 3) = paid
@@ -4327,91 +6064,239 @@ private theorem door_visits_0_to_3 {interface : Interface} {profile : FeaturePro
         (laidAt agent (door key shown paid) Door.start 2).row .zero).1 := by
     have hEq := agent_young_step primitive perStep agent (door key shown paid) Door.start 2
       (by rw [hColdClock]; omega)
-    rw [hP2, silent] at hEq
-    exact hEq
-  have hStep2 := ctrlInEnv_step BetaBand.grid 100 0
-    (PostRewardEnv.ofQuiet.next BetaBand.grid 100 1) hAdm1
-    (controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent) Door.start 2)) hEnv1
+    rw [hP2, silent] at hEq; exact hEq
+  have hStep2 := ctrlInEnv_step BetaBand.door 100 0
+    (PostRewardEnv.ofQuiet.next BetaBand.grid 100 1) (admissible_grid_to_door hAdm1)
+    (controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent) Door.start 2))
+    (ctrlInEnv_grid_to_door hEnv1)
     (laidAt agent (door key shown paid) Door.start 2).features (fits 2 (by omega))
     (laidAt agent (door key shown paid) Door.start 2).row .zero (by decide)
     (by rw [zero_value]; norm_num)
   have hEnv2 : CtrlInEnv BetaBand.grid
       ((PostRewardEnv.ofQuiet.next BetaBand.grid 100 1).next BetaBand.grid 100 0)
       (controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent) Door.start 3)) :=
-    hCtrl3 ▸ hStep2.1
+    hCtrl3 ▸ ctrlInEnv_door_to_grid hStep2.1
+  have hRow2Eq : (laidAt agent (door key shown paid) Door.start 2).row = key :=
+    (laidAt_row agent (door key shown paid) Door.start 2).trans hAct2
   have hVOld2Zero : (controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent)
       Door.start 2)).vOld.isZero = true := by
     rw [hCtrl2, (controllerStep_pointwise _ hQ1.restart _ _ _).1]
     exact ctrlQuiet_predict hQ1 _ _
-  have hW3GeW2 : ∀ idx ∈ (laidAt agent (door key shown paid) Door.start 4).features.indices,
-      numerical32 (((controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent)
-        Door.start 2)).learners.get key).state.weights.get idx).value ≤
-      numerical32 (((controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent)
-        Door.start 3)).learners.get key).state.weights.get idx).value := by
-    intro idx hIdx
-    have hZD2 : (((controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent)
-        Door.start 2)).learners.get key).state.transient.zDelta.get idx).value = .zero := by
-      rw [hCtrl2]
-      exact controllerStep_zDelta_zero_of_unlaid _ hQ1.restart _ _ .one key idx
-        (fun h => hDisj41 idx hIdx h.2)
+  set c2 := controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent) Door.start 2)
+  set feat2 := (laidAt agent (door key shown paid) Door.start 2).features
+  set act2 := (laidAt agent (door key shown paid) Door.start 2).row
+  set v2 := (c2.predictAll feat2).get act2
+  set delta2 := (Binary32.zero.add (ctrlCfg.rule.gamma.mul v2)).sub c2.vOld
+  have hStepBds : 5 / 100000 ≤ numerical32 stepWord ∧
+      numerical32 stepWord ≤ 50001 / 1000000000 := by
+    rw [step_value]; constructor <;> norm_num
+  have hV2Bounds : Small v2 ∧ 0 ≤ numerical32 v2 ∧ numerical32 v2 ≤ 51 / 10000 := by
+    change Small ((c2.predictAll feat2).get act2) ∧
+      0 ≤ numerical32 ((c2.predictAll feat2).get act2) ∧
+      numerical32 ((c2.predictAll feat2).get act2) ≤ 51 / 10000
+    rw [Controller.predictAll_def, get_map_vec]
+    have hL2 : (feat2.indices.length : ℚ) ≤ 100 := by exact_mod_cast fits 2 (by omega)
+    have hL2NN : (0 : ℚ) ≤ (feat2.indices.length : ℚ) := Nat.cast_nonneg _
+    have hP := linearPrediction_ge_of_nonneg (c2.learners.get act2).state feat2
+      (numerical32 stepWord) step_nonneg (fun i _ => hW2NN act2 i)
+      (fun i _ => hW2LeStep act2 i)
+      (by unfold ulpHalf; norm_num; nlinarith only [hL2, hL2NN, hStepBds.2])
+    have hU := linearPrediction_upper_of_bound (c2.learners.get act2).state feat2
+      (numerical32 stepWord) (numerical32 stepWord) step_nonneg
+      (fun i _ => by rw [abs_of_nonneg (hW2NN act2 i)]; exact hW2LeStep act2 i)
+      (fun i _ => hW2LeStep act2 i) 0 (by omega)
+      (by unfold ulpHalf; norm_num; nlinarith only [hL2, hL2NN, hStepBds.2])
+    have hU0 : ulpHalf 0 ≤ 3 / 100000000 := by unfold ulpHalf; norm_num
+    refine ⟨hP.1, hP.2.1, ?_⟩
+    nlinarith only [hU, hL2, hL2NN, hStepBds.2, hU0]
+  have hGammaSm : Small ctrlCfg.rule.gamma := ⟨ctrlCfg_gamma_bounds.1, by
+    rw [abs_of_nonneg (by linarith [ctrlCfg_gamma_bounds.2.1])]
+    linarith [ctrlCfg_gamma_bounds.2.2]⟩
+  have hGV2 := binary32_mul_strict_error ctrlCfg.rule.gamma v2 ctrlCfg_gamma_bounds.1 hV2Bounds.1.1
+    0 (by omega) (by
+      rw [abs_mul, abs_of_nonneg (by linarith [ctrlCfg_gamma_bounds.2.1]),
+        abs_of_nonneg hV2Bounds.2.1]
+      nlinarith only [ctrlCfg_gamma_bounds.2.2, hV2Bounds.2.1, hV2Bounds.2.2])
+  have hGV2NN : 0 ≤ numerical32 (ctrlCfg.rule.gamma.mul v2) :=
+    mul_nonneg' hGammaSm hV2Bounds.1 (by linarith [ctrlCfg_gamma_bounds.2.1]) hV2Bounds.2.1
+  have hGV2Hi : numerical32 (ctrlCfg.rule.gamma.mul v2) ≤ 6 / 1000 := by
+    have hHi := (abs_le.mp hGV2.2).2
+    have hErr : (2 : ℚ) ^ (max ((0 : Int) - 24) (-149)) / 2 ≤ 3 / 100000000 := by norm_num
+    have hG1 : 0 ≤ numerical32 ctrlCfg.rule.gamma := by linarith only [ctrlCfg_gamma_bounds.2.1]
+    have hG2 := ctrlCfg_gamma_bounds.2.2
+    nlinarith only [hHi, hErr, hG1, hG2, hV2Bounds.2.1, hV2Bounds.2.2]
+  have hGV2Sm : Small (ctrlCfg.rule.gamma.mul v2) :=
+    ⟨hGV2.1, by rw [abs_of_nonneg hGV2NN]; linarith only [hGV2Hi]⟩
+  have hAdd2 := zero_add_small_eq _ hGV2Sm
+  have hDelta2 := sub_zero_small_eq _ _ hAdd2.1 (zero_finite hVOld2Zero) (zero_reads hVOld2Zero)
+  have hDelta2NN : 0 ≤ numerical32 delta2 := by
+    change 0 ≤ numerical32 ((Binary32.zero.add (ctrlCfg.rule.gamma.mul v2)).sub c2.vOld)
+    rw [hDelta2.2, hAdd2.2]; exact hGV2NN
+  have hDelta2Hi : numerical32 delta2 ≤ 6 / 1000 := by
+    change numerical32 ((Binary32.zero.add (ctrlCfg.rule.gamma.mul v2)).sub c2.vOld) ≤ 6 / 1000
+    rw [hDelta2.2, hAdd2.2]; exact hGV2Hi
+  have hEnv1Bds := door_env1_bounds
+  have hVD2Bd : |numerical32 c2.vDelta| ≤ 54 / 1000 := le_trans hEnv1.vDeltaBd hEnv1Bds.2
+  have hU0 : ulpHalf 0 ≤ 3 / 100000000 := by unfold ulpHalf; norm_num
+  have hW3KeyGe : ∀ idx,
+      numerical32 ((c2.learners.get key).state.weights.get idx).value - 318 / 100000000 ≤
+        numerical32 (((controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent)
+          Door.start 3)).learners.get key).state.weights.get idx).value := by
+    intro idx
+    have hS2 := hEnv1.slots key idx
+    have hZ2Lo : 0 ≤ numerical32 ((c2.learners.get key).state.transient.z.get idx).value :=
+      hS2.zLo
+    have hZ2Hi : numerical32 ((c2.learners.get key).state.transient.z.get idx).value ≤
+        53 / 100000 := hS2.zHi
+    have hZD2Lo : 0 ≤ numerical32 ((c2.learners.get key).state.transient.zDelta.get idx).value :=
+      hS2.zDeltaLo
+    have hZD2Hi : numerical32 ((c2.learners.get key).state.transient.zDelta.get idx).value ≤
+        565 / 10000000 := hS2.zDeltaHi
+    have hP1 : |numerical32 delta2 *
+        numerical32 ((c2.learners.get key).state.transient.z.get idx).value| < 1 := by
+      rw [abs_of_nonneg (mul_nonneg hDelta2NN hZ2Lo)]
+      nlinarith only [hDelta2NN, hDelta2Hi, hZ2Lo, hZ2Hi]
+    have hP2Bd : |numerical32 ((c2.learners.get key).state.transient.zDelta.get idx).value *
+        numerical32 c2.vDelta| ≤ 306 / 100000000 := by
+      rw [abs_mul, abs_of_nonneg hZD2Lo]
+      nlinarith only [hZD2Lo, hZD2Hi, hVD2Bd, abs_nonneg (numerical32 c2.vDelta)]
+    have hEx : |exactWeightDelta (numerical32 delta2)
+          (numerical32 ((c2.learners.get key).state.transient.z.get idx).value)
+          (numerical32 ((c2.learners.get key).state.transient.zDelta.get idx).value)
+          (numerical32 c2.vDelta)| + 4 * ulpHalf 0 < 1 / 2 := by
+      unfold exactWeightDelta
+      have hT := abs_sub
+        (numerical32 delta2 * numerical32 ((c2.learners.get key).state.transient.z.get idx).value)
+        (numerical32 ((c2.learners.get key).state.transient.zDelta.get idx).value *
+          numerical32 c2.vDelta)
+      rw [abs_of_nonneg (mul_nonneg hDelta2NN hZ2Lo)] at hT
+      nlinarith only [hT, hDelta2NN, hDelta2Hi, hZ2Lo, hZ2Hi, hP2Bd, hU0]
+    have hW2Bd : |numerical32 ((c2.learners.get key).state.weights.get idx).value| ≤
+        (PostRewardEnv.ofQuiet.next BetaBand.grid 100 1).wMax := hS2.wBd
+    have hApp := controllerStep_weight_approx_0 c2 hEnv1.restart feat2 act2 key .zero idx
+      hDelta2.1.1 hEnv1.vDeltaFin (by linarith only [hW2Bd, hEnv1Bds.1]) hS2.zFin
+      hS2.zDeltaFin hP1 (by linarith only [hP2Bd]) hEx
+    have hLo := (abs_le.mp hApp).1
+    have hP2S := abs_le.mp hP2Bd
     rw [hCtrl3]
-    exact postReward_silent_weight_nondecreasing _ hEnv1 hEnv1WCap hVOld2Zero hW2NN
-      (laidAt agent (door key shown paid) Door.start 2).features
-      (le_trans (fits 2 (by omega)) (by omega))
-      (laidAt agent (door key shown paid) Door.start 2).row key idx hZD2
-  have hRow2Eq : (laidAt agent (door key shown paid) Door.start 2).row = key :=
-    (laidAt_row agent (door key shown paid) Door.start 2).trans hAct2
-  refine ⟨hP0, hSt4, hAct2, hP3, hEnv1, hEnv2, hCtrl3, hW2NN, hW2WinLo, hW3GeW2, ?_⟩
+    unfold exactWeightDelta at hLo
+    nlinarith only [hLo, hDelta2NN, hZ2Lo, hP2S.2, hU0]
+  have hDorm1 : ∀ other, other ≠ key → ∀ idx,
+      idx ∉ ((controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent)
+        Door.start 1)).learners.get other).state.transient.eligible ∧
+      (((controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent)
+        Door.start 1)).learners.get other).state.weights.get idx).value.isZero = true := by
+    intro other hNe idx
+    rw [hCtrl1]
+    have hNot : ¬(other = (laidAt agent (door key shown paid) Door.start 0).row ∧
+        idx ∈ (laidAt agent (door key shown paid) Door.start 0).features.indices) := fun h =>
+      hNe (h.1.trans hRow0)
+    exact ⟨(hStep0Ex.2.2 other idx hNot).2, hStep0Ex.1 other idx⟩
+  have hOtherStep1 : ∀ other, other ≠ key →
+      (∀ idx, ((c2.learners.get other).state.weights.get idx).value.isZero = true) ∧
+      (∀ idx, numerical32 ((c2.learners.get other).state.transient.z.get idx).value ≤
+        565 / 10000000) := by
+    intro other hNe
+    have hD := controllerStep_dormant_row BetaBand.grid 100 1 PostRewardEnv.ofQuiet hAdm0
+      (controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent) Door.start 1)) hEnv0
+      (laidAt agent (door key shown paid) Door.start 1).features (fits 1 (by omega))
+      (laidAt agent (door key shown paid) Door.start 1).row other .one (hDorm1 other hNe)
+    exact ⟨fun i => hCtrl2 ▸ hD.1 i, fun i => hCtrl2 ▸ hD.2.2.1 i⟩
+  have hW3OtherLe : ∀ other, other ≠ key → ∀ idx,
+      numerical32 (((controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent)
+        Door.start 3)).learners.get other).state.weights.get idx).value ≤ 4 / 1000000 := by
+    intro other hNe idx
+    have hW2O0 : numerical32 ((c2.learners.get other).state.weights.get idx).value = 0 :=
+      zero_reads ((hOtherStep1 other hNe).1 idx)
+    have hS2 := hEnv1.slots other idx
+    have hZ2Lo : 0 ≤ numerical32 ((c2.learners.get other).state.transient.z.get idx).value :=
+      hS2.zLo
+    have hZ2Hi : numerical32 ((c2.learners.get other).state.transient.z.get idx).value ≤
+        565 / 10000000 := (hOtherStep1 other hNe).2 idx
+    have hZD2Lo : 0 ≤ numerical32 ((c2.learners.get other).state.transient.zDelta.get idx).value :=
+      hS2.zDeltaLo
+    have hZD2Hi : numerical32 ((c2.learners.get other).state.transient.zDelta.get idx).value ≤
+        565 / 10000000 := hS2.zDeltaHi
+    have hP1 : |numerical32 delta2 *
+        numerical32 ((c2.learners.get other).state.transient.z.get idx).value| < 1 := by
+      rw [abs_of_nonneg (mul_nonneg hDelta2NN hZ2Lo)]
+      nlinarith only [hDelta2NN, hDelta2Hi, hZ2Lo, hZ2Hi]
+    have hP2Bd : |numerical32 ((c2.learners.get other).state.transient.zDelta.get idx).value *
+        numerical32 c2.vDelta| ≤ 306 / 100000000 := by
+      rw [abs_mul, abs_of_nonneg hZD2Lo]
+      nlinarith only [hZD2Lo, hZD2Hi, hVD2Bd, abs_nonneg (numerical32 c2.vDelta)]
+    have hEx : |exactWeightDelta (numerical32 delta2)
+          (numerical32 ((c2.learners.get other).state.transient.z.get idx).value)
+          (numerical32 ((c2.learners.get other).state.transient.zDelta.get idx).value)
+          (numerical32 c2.vDelta)| + 4 * ulpHalf 0 < 1 / 2 := by
+      unfold exactWeightDelta
+      have hT := abs_sub
+        (numerical32 delta2 *
+          numerical32 ((c2.learners.get other).state.transient.z.get idx).value)
+        (numerical32 ((c2.learners.get other).state.transient.zDelta.get idx).value *
+          numerical32 c2.vDelta)
+      rw [abs_of_nonneg (mul_nonneg hDelta2NN hZ2Lo)] at hT
+      nlinarith only [hT, hDelta2NN, hDelta2Hi, hZ2Lo, hZ2Hi, hP2Bd, hU0]
+    have hApp := controllerStep_weight_approx_0 c2 hEnv1.restart feat2 act2 other .zero idx
+      hDelta2.1.1 hEnv1.vDeltaFin (by rw [hW2O0, abs_zero]; norm_num) hS2.zFin
+      hS2.zDeltaFin hP1 (by linarith only [hP2Bd]) hEx
+    have hHi := (abs_le.mp hApp).2
+    have hP2S := abs_le.mp hP2Bd
+    rw [hCtrl3]
+    unfold exactWeightDelta at hHi
+    rw [hW2O0, zero_add] at hHi
+    nlinarith only [hHi, hDelta2NN, hDelta2Hi, hZ2Lo, hZ2Hi, hP2S.1, hU0]
+  have hZ3OtherLe : ∀ other, other ≠ key → ∀ idx,
+      numerical32 (((controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent)
+        Door.start 3)).learners.get other).state.transient.z.get idx).value ≤ 504 / 10000000 := by
+    intro other hNe idx
+    have hS2 := hEnv1.slots other idx
+    have hDec := controllerStep_other_z_decay c2 hEnv1.restart feat2 act2 other
+      (fun h => hNe (h.symm.trans hRow2Eq)) .zero idx (565 / 10000000) (by norm_num)
+      (by norm_num) hS2.zFin hS2.zLo ((hOtherStep1 other hNe).2 idx)
+    rw [hCtrl3]
+    linarith only [hDec, hU0]
+  have hZD3Other : ∀ other, other ≠ key → ∀ idx,
+      (((controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent)
+        Door.start 3)).learners.get other).state.transient.zDelta.get idx).value = .zero := by
+    intro other hNe idx
+    rw [hCtrl3]
+    exact controllerStep_zDelta_zero_of_unlaid c2 hEnv1.restart feat2 act2 .zero other idx
+      (fun h => hNe (h.1.symm.trans hRow2Eq))
+  refine ⟨hP0, hSt4, hAct2, hP3, hExp3, hEnv1, hEnv2, hW2KeyOn0, hW2NN, hW3KeyGe,
+    hW3OtherLe, hZ3OtherLe, hZD3Other, ?_⟩
   intro idx hIdx2
   have hFresh := hStep2.2.2.2.2.2 idx hIdx2
   rw [← hCtrl3, hRow2Eq] at hFresh
   exact hFresh
 
-private theorem postRewardEnv_fold_four (band : BetaBand) (L : ℕ) (env : PostRewardEnv)
-    (r0 r1 r2 r3 : ℚ) :
-    env.fold band L [r0, r1, r2, r3] =
-      (((env.next band L r0).next band L r1).next band L r2).next band L r3 := rfl
-
-private theorem door_env2_bounds :
-    let env2 := (PostRewardEnv.ofQuiet.next BetaBand.grid 100 1).next BetaBand.grid 100 0
-    env2.wMax ≤ 6 / 10000 ∧ env2.vBound 100 ≤ 6 / 100 ∧
-      env2.vOldMax ≤ 6 / 100 ∧ env2.vDeltaMax ≤ 4 / 1000 := by
-  refine ⟨?_, ?_, ?_, ?_⟩
-  all_goals
-    simp only [PostRewardEnv.ofQuiet, PostRewardEnv.next, PostRewardEnv.vBound,
-      PostRewardEnv.deltaBound, BetaBand.grid, ulpHalf]
-    norm_num
-
-private theorem door_env3_wCap :
-    (((PostRewardEnv.ofQuiet.next BetaBand.grid 100 1).next BetaBand.grid 100
-      0).next BetaBand.grid 100 1).wMax ≤ 13 / 10000 := by
-  simp only [PostRewardEnv.ofQuiet, PostRewardEnv.next, PostRewardEnv.vBound,
-    PostRewardEnv.deltaBound, BetaBand.grid, ulpHalf]
-  norm_num
-
 private theorem door_step3_weights {dim : Dimension} {actions : Nat}
-    (c2 c3 : Features.Controller ctrlCfg dim actions)
-    (feat2 feat3 feat4 : SwiftTd.ActiveSet dim)
-    (act2 act3 key : Features.Action actions)
-    (hEnv1 : CtrlInEnv BetaBand.grid (PostRewardEnv.ofQuiet.next BetaBand.grid 100 1) c2)
+    (c3 : Features.Controller ctrlCfg dim actions)
+    (feat2 feat3 : SwiftTd.ActiveSet dim) (act3 key : Features.Action actions)
     (hEnv2 : CtrlInEnv BetaBand.grid
       ((PostRewardEnv.ofQuiet.next BetaBand.grid 100 1).next BetaBand.grid 100 0) c3)
-    (hC3Eq : c3 = (c2.step feat2 act2 .zero).1)
     (hLen3 : feat3.indices.length ≤ 100)
-    (hW3NN : ∀ idx ∈ feat4.indices,
-      0 ≤ numerical32 ((c3.learners.get key).state.weights.get idx).value)
+    (hW3KeyLo : ∀ idx, -318 / 100000000 ≤
+      numerical32 ((c3.learners.get key).state.weights.get idx).value)
+    (hW3OtherLe : ∀ other, other ≠ key → ∀ idx,
+      numerical32 ((c3.learners.get other).state.weights.get idx).value ≤ 4 / 1000000)
+    (hZ3OtherLe : ∀ other, other ≠ key → ∀ idx,
+      numerical32 ((c3.learners.get other).state.transient.z.get idx).value ≤ 504 / 10000000)
+    (hZD3Other : ∀ other, other ≠ key → ∀ idx,
+      ((c3.learners.get other).state.transient.zDelta.get idx).value = .zero)
     (hFreshAll : ∀ idx ∈ feat2.indices,
-      BetaBand.grid.freshZLo ≤ numerical32 ((c3.learners.get key).state.transient.z.get idx).value ∧
+      39 / 1000000 ≤ numerical32 ((c3.learners.get key).state.transient.z.get idx).value ∧
         idx ∈ (c3.learners.get key).state.transient.eligible) :
     let c4 := (c3.step feat3 act3 .one).1
     CtrlInEnv BetaBand.grid
         (((PostRewardEnv.ofQuiet.next BetaBand.grid 100 1).next BetaBand.grid 100 0).next
           BetaBand.grid 100 1) c4 ∧
       (∀ idx ∈ feat2.indices,
-        numerical32 ((c3.learners.get key).state.weights.get idx).value + 4 / 1000000 ≤
+        numerical32 ((c3.learners.get key).state.weights.get idx).value + 335 / 10000000 ≤
           numerical32 ((c4.learners.get key).state.weights.get idx).value) ∧
-      (∀ idx ∈ feat4.indices,
-        0 ≤ numerical32 ((c4.learners.get key).state.weights.get idx).value) := by
+      (∀ idx, -4 / 1000000 ≤ numerical32 ((c4.learners.get key).state.weights.get idx).value) ∧
+      (∀ other, other ≠ key → ∀ idx,
+        numerical32 ((c4.learners.get other).state.weights.get idx).value ≤ 62 / 1000000) := by
   dsimp only
   obtain ⟨_, _, hAdm2, _, _⟩ := postReward_admissible_door_100
   have hStep3 := ctrlInEnv_step BetaBand.grid 100 1
@@ -4443,10 +6328,10 @@ private theorem door_step3_weights {dim : Dimension} {actions : Nat}
     · nlinarith only [hErr.1, hV3S.1, hV3S.2, hVO3S.2, hG1, hG2, hU6]
     · nlinarith only [hErr.2, hV3S.1, hV3S.2, hVO3S.1, hG1, hG2, hU6]
   have hDelta3Fin : delta3.Finite := hStep3.2.2.1
-  have hDelta3Sm : Small delta3 := ⟨hDelta3Fin, by
-    rw [abs_of_nonneg (by linarith only [hDelta3Bounds.1])]; linarith only [hDelta3Bounds.2]⟩
+  have hVD3Bd : |numerical32 c3.vDelta| ≤ 4 / 1000 := le_trans hEnv2.vDeltaBd hEnv2Bds.2.2.2
+  have hU0 : ulpHalf 0 ≤ 3 / 100000000 := by unfold ulpHalf; norm_num
   have hGain : ∀ idx ∈ feat2.indices,
-      numerical32 ((c3.learners.get key).state.weights.get idx).value + 4 / 1000000 ≤
+      numerical32 ((c3.learners.get key).state.weights.get idx).value + 335 / 10000000 ≤
         numerical32 (((c3.step feat3 act3 .one).1.learners.get key).state.weights.get
           idx).value := by
     intro idx hIdx2
@@ -4454,38 +6339,86 @@ private theorem door_step3_weights {dim : Dimension} {actions : Nat}
     have hS3 := hEnv2.slots key idx
     have hPw3 := controllerStep_pointwise c3 hEnv2.restart feat3 act3 .one
     rw [(hPw3.2.2.2 key).2.2.2 idx hFresh.2]
-    exact door_step3_slot_gain (c3.learners.get key).state idx delta3 c3.vDelta
+    exact door_step3_slot_gain_door (c3.learners.get key).state idx delta3 c3.vDelta
       hDelta3Fin hDelta3Bounds.1 hDelta3Bounds.2 hEnv2.vDeltaFin
-      (le_trans hEnv2.vDeltaBd hEnv2Bds.2.2.2) (le_trans hS3.wBd hEnv2Bds.1)
+      hVD3Bd (le_trans hS3.wBd hEnv2Bds.1)
       hS3.zFin hFresh.1 hS3.zHi hS3.zDeltaFin hS3.zDeltaLo hS3.zDeltaHi
-  refine ⟨hStep3.1, hGain, ?_⟩
-  intro idx hIdx4
-  have hNN3 := hW3NN idx hIdx4
-  by_cases hIn2 : idx ∈ feat2.indices
-  · linarith only [hNN3, hGain idx hIn2]
-  · have hZD3 : ((c3.learners.get key).state.transient.zDelta.get idx).value = .zero := by
-      rw [hC3Eq]
-      exact controllerStep_zDelta_zero_of_unlaid c2 hEnv1.restart feat2 act2 .zero key idx
-        (fun h => hIn2 h.2)
+  have hW4KeyLo : ∀ idx,
+      -4 / 1000000 ≤ numerical32 (((c3.step feat3 act3 .one).1.learners.get key).state.weights.get
+        idx).value := by
+    intro idx
     have hS3 := hEnv2.slots key idx
     have hW3Bd : |numerical32 ((c3.learners.get key).state.weights.get idx).value| ≤ env2.wMax :=
       hS3.wBd
-    have hW3Sm : Small ((c3.learners.get key).state.weights.get idx).value :=
-      ⟨hS3.wFin, by linarith only [hW3Bd, hEnv2Bds.1]⟩
-    have hZ3Lo : 0 ≤ numerical32 ((c3.learners.get key).state.transient.z.get idx).value := hS3.zLo
+    have hZ3Lo : 0 ≤ numerical32 ((c3.learners.get key).state.transient.z.get idx).value :=
+      hS3.zLo
     have hZ3Hi : numerical32 ((c3.learners.get key).state.transient.z.get idx).value ≤
         53 / 100000 := hS3.zHi
-    have hZ3Sm : Small ((c3.learners.get key).state.transient.z.get idx).value :=
-      ⟨hS3.zFin, by rw [abs_of_nonneg hZ3Lo]; linarith only [hZ3Hi]⟩
-    have hW3Le : numerical32 ((c3.learners.get key).state.weights.get idx).value ≤ 6 / 10000 := by
-      rw [abs_of_nonneg hNN3] at hW3Bd; linarith only [hW3Bd, hEnv2Bds.1]
-    have hGe := controllerStep_weight_nondecreasing c3 hEnv2.restart feat3 act3 .one key idx
-      hW3Sm hNN3 hDelta3Sm (by linarith only [hDelta3Bounds.1]) hZ3Sm hZ3Lo hZD3 hEnv2.vDeltaFin
-      (by nlinarith only [hDelta3Bounds.1, hDelta3Bounds.2, hZ3Lo, hZ3Hi])
-      (by
-        unfold ulpHalf; norm_num
-        nlinarith only [hDelta3Bounds.1, hDelta3Bounds.2, hZ3Lo, hZ3Hi, hW3Le])
-    exact le_trans hNN3 hGe
+    have hZD3Lo : 0 ≤ numerical32 ((c3.learners.get key).state.transient.zDelta.get idx).value :=
+      hS3.zDeltaLo
+    have hZD3Hi : numerical32 ((c3.learners.get key).state.transient.zDelta.get idx).value ≤
+        565 / 10000000 := hS3.zDeltaHi
+    have hP1 : |numerical32 delta3 *
+        numerical32 ((c3.learners.get key).state.transient.z.get idx).value| < 1 := by
+      rw [abs_of_nonneg (mul_nonneg (by linarith only [hDelta3Bounds.1]) hZ3Lo)]
+      nlinarith only [hDelta3Bounds.1, hDelta3Bounds.2, hZ3Lo, hZ3Hi]
+    have hP2Bd : |numerical32 ((c3.learners.get key).state.transient.zDelta.get idx).value *
+        numerical32 c3.vDelta| ≤ 23 / 100000000 := by
+      rw [abs_mul, abs_of_nonneg hZD3Lo]
+      nlinarith only [hZD3Lo, hZD3Hi, hVD3Bd, abs_nonneg (numerical32 c3.vDelta)]
+    have hEx : |exactWeightDelta (numerical32 delta3)
+          (numerical32 ((c3.learners.get key).state.transient.z.get idx).value)
+          (numerical32 ((c3.learners.get key).state.transient.zDelta.get idx).value)
+          (numerical32 c3.vDelta)| + 4 * ulpHalf 0 < 1 / 2 := by
+      unfold exactWeightDelta
+      have hT := abs_sub
+        (numerical32 delta3 * numerical32 ((c3.learners.get key).state.transient.z.get idx).value)
+        (numerical32 ((c3.learners.get key).state.transient.zDelta.get idx).value *
+          numerical32 c3.vDelta)
+      rw [abs_of_nonneg (mul_nonneg (by linarith only [hDelta3Bounds.1]) hZ3Lo)] at hT
+      nlinarith only [hT, hDelta3Bounds.1, hDelta3Bounds.2, hZ3Lo, hZ3Hi, hP2Bd, hU0]
+    have hApp := controllerStep_weight_approx_0 c3 hEnv2.restart feat3 act3 key .one idx
+      hDelta3Fin hEnv2.vDeltaFin (by linarith only [hW3Bd, hEnv2Bds.1]) hS3.zFin
+      hS3.zDeltaFin hP1 (by linarith only [hP2Bd]) hEx
+    have hLo := (abs_le.mp hApp).1
+    have hP2S := abs_le.mp hP2Bd
+    unfold exactWeightDelta at hLo
+    nlinarith only [hLo, hW3KeyLo idx, hDelta3Bounds.1, hZ3Lo, hP2S.2, hU0]
+  have hW4OtherLe : ∀ other, other ≠ key → ∀ idx,
+      numerical32 (((c3.step feat3 act3 .one).1.learners.get other).state.weights.get
+        idx).value ≤ 62 / 1000000 := by
+    intro other hNe idx
+    have hS3 := hEnv2.slots other idx
+    have hW3Bd : |numerical32 ((c3.learners.get other).state.weights.get idx).value| ≤ env2.wMax :=
+      hS3.wBd
+    have hZ3Lo : 0 ≤ numerical32 ((c3.learners.get other).state.transient.z.get idx).value :=
+      hS3.zLo
+    have hZ3Hi := hZ3OtherLe other hNe idx
+    have hZD0 := hZD3Other other hNe idx
+    have hP1 : |numerical32 delta3 *
+        numerical32 ((c3.learners.get other).state.transient.z.get idx).value| < 1 := by
+      rw [abs_of_nonneg (mul_nonneg (by linarith only [hDelta3Bounds.1]) hZ3Lo)]
+      nlinarith only [hDelta3Bounds.1, hDelta3Bounds.2, hZ3Lo, hZ3Hi]
+    have hP2 : |numerical32 ((c3.learners.get other).state.transient.zDelta.get idx).value *
+        numerical32 c3.vDelta| < 1 := by
+      rw [hZD0, zero_value, zero_mul, abs_zero]; norm_num
+    have hEx : |exactWeightDelta (numerical32 delta3)
+          (numerical32 ((c3.learners.get other).state.transient.z.get idx).value)
+          (numerical32 ((c3.learners.get other).state.transient.zDelta.get idx).value)
+          (numerical32 c3.vDelta)| + 4 * ulpHalf 0 < 1 / 2 := by
+      unfold exactWeightDelta
+      rw [hZD0, zero_value, zero_mul, sub_zero,
+        abs_of_nonneg (mul_nonneg (by linarith only [hDelta3Bounds.1]) hZ3Lo)]
+      nlinarith only [hDelta3Bounds.1, hDelta3Bounds.2, hZ3Lo, hZ3Hi, hU0]
+    have hApp := controllerStep_weight_approx_0 c3 hEnv2.restart feat3 act3 other .one idx
+      hDelta3Fin hEnv2.vDeltaFin (by linarith only [hW3Bd, hEnv2Bds.1]) hS3.zFin
+      hS3.zDeltaFin hP1 hP2 hEx
+    have hHi := (abs_le.mp hApp).2
+    unfold exactWeightDelta at hHi
+    rw [hZD0, zero_value, zero_mul, sub_zero] at hHi
+    nlinarith only [hHi, hW3OtherLe other hNe idx, hDelta3Bounds.1, hDelta3Bounds.2,
+      hZ3Lo, hZ3Hi, hU0]
+  exact ⟨hStep3.1, hGain, hW4KeyLo, hW4OtherLe⟩
 
 theorem door_multiVisit_acquisition {interface : Interface} {profile : FeatureProfile}
     {config : Features.Config} {dimension : Dimension} {planning : PlanningSelection}
@@ -4500,25 +6433,20 @@ theorem door_multiVisit_acquisition {interface : Interface} {profile : FeaturePr
     (fits : ∀ t, t ≤ 4 →
       (laidAt (Agent.initial interface profile config .discounted dimension planning)
         (door key shown paid) Door.start t).features.indices.length ≤ 100)
-    (winSlot : FeatIdx dimension)
-    (hWin0 : winSlot ∈ (laidAt (Agent.initial interface profile config .discounted dimension
-      planning) (door key shown paid) Door.start 0).features.indices)
-    (hWin2 : winSlot ∈ (laidAt (Agent.initial interface profile config .discounted dimension
-      planning) (door key shown paid) Door.start 2).features.indices)
-    (hWin4 : winSlot ∈ (laidAt (Agent.initial interface profile config .discounted dimension
-      planning) (door key shown paid) Door.start 4).features.indices)
-    (hDisj21 : ∀ idx ∈ (laidAt (Agent.initial interface profile config .discounted dimension
-      planning) (door key shown paid) Door.start 2).features.indices,
-      idx ∉ (laidAt (Agent.initial interface profile config .discounted dimension planning)
-        (door key shown paid) Door.start 1).features.indices)
-    (hDisj41 : ∀ idx ∈ (laidAt (Agent.initial interface profile config .discounted dimension
-      planning) (door key shown paid) Door.start 4).features.indices,
-      idx ∉ (laidAt (Agent.initial interface profile config .discounted dimension planning)
-        (door key shown paid) Door.start 1).features.indices)
-    (hDisj43 : ∀ idx ∈ (laidAt (Agent.initial interface profile config .discounted dimension
-      planning) (door key shown paid) Door.start 4).features.indices,
-      idx ∉ (laidAt (Agent.initial interface profile config .discounted dimension planning)
-        (door key shown paid) Door.start 3).features.indices)
+    (hWin02 : ∃ slot,
+      slot ∈ (laidAt (Agent.initial interface profile config .discounted dimension planning)
+        (door key shown paid) Door.start 0).features.indices ∧
+      slot ∈ (laidAt (Agent.initial interface profile config .discounted dimension planning)
+        (door key shown paid) Door.start 2).features.indices)
+    (hOverlap4 :
+      4 * (laidAt (Agent.initial interface profile config .discounted dimension planning)
+        (door key shown paid) Door.start 4).features.indices.length + 1 <
+      5 * ((laidAt (Agent.initial interface profile config .discounted dimension planning)
+        (door key shown paid) Door.start 4).features.indices.countP fun idx =>
+          decide (idx ∈ (laidAt (Agent.initial interface profile config .discounted dimension
+              planning) (door key shown paid) Door.start 0).features.indices ∧
+            idx ∈ (laidAt (Agent.initial interface profile config .discounted dimension
+              planning) (door key shown paid) Door.start 2).features.indices)))
     (hUnserved2 : (explorerOf (Kernel.memoryAt (door key shown paid)
       (executedAgent (Agent.initial interface profile config .discounted dimension planning))
       Door.start 2).control).run.bind ExploratoryRun.serve = none)
@@ -4537,10 +6465,12 @@ theorem door_multiVisit_acquisition {interface : Interface} {profile : FeaturePr
     let world := door key shown paid
     Kernel.actionAt world (executedAgent agent) Door.start 2 = key ∧
       Kernel.perceptAt world (executedAgent agent) Door.start 3 = paid ∧
-      numerical32 (((controlOf (Kernel.memoryAt world (executedAgent agent) Door.start
-          2)).learners.get key).state.weights.get winSlot).value + 4 / 1000000 ≤
+      (∀ idx ∈ (laidAt agent world Door.start 0).features.indices,
+        idx ∈ (laidAt agent world Door.start 2).features.indices →
         numerical32 (((controlOf (Kernel.memoryAt world (executedAgent agent) Door.start
-          4)).learners.get key).state.weights.get winSlot).value ∧
+            2)).learners.get key).state.weights.get idx).value + 3 / 100000 ≤
+          numerical32 (((controlOf (Kernel.memoryAt world (executedAgent agent) Door.start
+            4)).learners.get key).state.weights.get idx).value) ∧
       Kernel.actionAt world (executedAgent agent) Door.start 4 = key ∧
       Kernel.perceptAt world (executedAgent agent) Door.start 5 = paid ∧
       CtrlInEnv BetaBand.grid (PostRewardEnv.ofQuiet.fold BetaBand.grid 100 [1, 0, 1, 0])
@@ -4548,20 +6478,10 @@ theorem door_multiVisit_acquisition {interface : Interface} {profile : FeaturePr
   dsimp only
   set agent := Agent.initial interface profile config .discounted dimension planning
   have hColdClock : agent.clock.toNat = 0 := rfl
-  obtain ⟨hP0, hSt4, hAct2, hP3, hEnv1, hEnv2, hCtrl3, hW2NN, hW2WinLo, hW3GeW2, hFreshAll⟩ :=
+  obtain ⟨_, hSt4, hAct2, hP3, _, _, hEnv2, hW2KeyOn0, hW2NN, hW3KeyGe, hW3OtherLe, hZ3OtherLe,
+    hZD3Other, hFreshAll⟩ :=
     door_visits_0_to_3 primitive perStep declared key shown paid silent pays young opens fits
-      winSlot hWin0 hWin2 hDisj21 hDisj41 hUnserved2 hCalm2
-  have hSilent0 : ∀ earlier, earlier < 1 →
-      (Kernel.perceptAt (door key shown paid) (executedAgent agent) Door.start earlier).reward =
-        .zero := by
-    intro e he
-    obtain rfl : e = 0 := by omega
-    rw [hP0]; exact silent
-  have hFitsBefore1 : ∀ earlier, earlier < 1 →
-      (laidAt agent (door key shown paid) Door.start earlier).features.indices.length ≤ 1999 := by
-    intro e he
-    obtain rfl : e = 0 := by omega
-    exact le_trans (fits 0 (by omega)) (by omega)
+      hWin02 hUnserved2 hCalm2
   obtain ⟨_, _, _, hAdm3, _⟩ := postReward_admissible_door_100
   have hCtrl4 : controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent)
       Door.start 4) =
@@ -4573,67 +6493,90 @@ theorem door_multiVisit_acquisition {interface : Interface} {profile : FeaturePr
     rw [hP3, pays] at hEq
     exact hEq
   have hStep3W := door_step3_weights
-    (controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent) Door.start 2))
     (controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent) Door.start 3))
     (laidAt agent (door key shown paid) Door.start 2).features
     (laidAt agent (door key shown paid) Door.start 3).features
-    (laidAt agent (door key shown paid) Door.start 4).features
-    (laidAt agent (door key shown paid) Door.start 2).row
     (laidAt agent (door key shown paid) Door.start 3).row key
-    hEnv1 hEnv2 hCtrl3 (fits 3 (by omega))
-    (fun idx hIdx => le_trans (hW2NN key idx) (hW3GeW2 idx hIdx)) hFreshAll
+    hEnv2 (fits 3 (by omega))
+    (fun idx => by linarith only [hW2NN key idx, hW3KeyGe idx])
+    hW3OtherLe hZ3OtherLe hZD3Other hFreshAll
   have hEnv3 : CtrlInEnv BetaBand.grid
       (((PostRewardEnv.ofQuiet.next BetaBand.grid 100 1).next BetaBand.grid 100 0).next
         BetaBand.grid 100 1)
       (controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent) Door.start 4)) :=
     hCtrl4 ▸ hStep3W.1
-  have hW4WinGain : numerical32 (((controlOf (Kernel.memoryAt (door key shown paid)
-      (executedAgent agent) Door.start 2)).learners.get key).state.weights.get winSlot).value +
-      4 / 1000000 ≤
+  have hW4Gain : ∀ idx ∈ (laidAt agent (door key shown paid) Door.start 0).features.indices,
+      idx ∈ (laidAt agent (door key shown paid) Door.start 2).features.indices →
       numerical32 (((controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent)
-        Door.start 4)).learners.get key).state.weights.get winSlot).value := by
-    have h1 := hW3GeW2 winSlot hWin4
-    have h2 := hStep3W.2.1 winSlot hWin2
+        Door.start 2)).learners.get key).state.weights.get idx).value + 3 / 100000 ≤
+      numerical32 (((controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent)
+        Door.start 4)).learners.get key).state.weights.get idx).value := by
+    intro idx _ hIn2
+    have h1 := hW3KeyGe idx
+    have h2 := hStep3W.2.1 idx hIn2
     rw [hCtrl4]
     linarith only [h1, h2]
-  have hW4NN : ∀ idx ∈ (laidAt agent (door key shown paid) Door.start 4).features.indices,
-      0 ≤ numerical32 (((controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent)
-        Door.start 4)).learners.get key).state.weights.get idx).value := fun idx hIdx => by
-    rw [hCtrl4]
-    exact hStep3W.2.2 idx hIdx
+  have hStepLo : 5 / 100000 ≤ numerical32 stepWord := by rw [step_value]; norm_num
   have hEnv3WCap : (((PostRewardEnv.ofQuiet.next BetaBand.grid 100 1).next BetaBand.grid 100
       0).next BetaBand.grid 100 1).wMax ≤ 13 / 10000 := door_env3_wCap
+  set c4 := controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent) Door.start 4)
+  set f4 := (laidAt agent (door key shown paid) Door.start 4).features
+  have hL4 : (f4.indices.length : ℚ) ≤ 100 := by exact_mod_cast fits 4 (by omega)
+  have hL4NN : (0 : ℚ) ≤ (f4.indices.length : ℚ) := Nat.cast_nonneg _
+  have hFit0 : (f4.indices.length : ℚ) * ((13 / 10000 : ℚ) + ulpHalf 0) < (2 : ℚ) ^ (0 : Int) := by
+    unfold ulpHalf; norm_num; linarith only [hL4]
+  have hU0 : ulpHalf 0 ≤ 3 / 100000000 := by unfold ulpHalf; norm_num
+  have hPredKeyCap : |numerical32 ((c4.predictAll f4).get key)| ≤ 2 / 10 := by
+    rw [Controller.predictAll_def, get_map_vec]
+    have hA := linearPrediction_approx (c4.learners.get key).state f4 (13 / 10000) (by norm_num)
+      (fun i _ => le_trans (hEnv3.slots key i).wBd hEnv3WCap) 0 (by omega) hFit0
+    nlinarith only [hA.2.2, hL4, hL4NN, hU0]
+  let p02 : FeatIdx dimension → Bool := fun idx =>
+    decide (idx ∈ (laidAt agent (door key shown paid) Door.start 0).features.indices ∧
+      idx ∈ (laidAt agent (door key shown paid) Door.start 2).features.indices)
+  have hPredKeyLo :
+      (f4.indices.countP p02 : ℚ) * (8 / 100000 : ℚ) +
+          ((f4.indices.length - f4.indices.countP p02 : ℕ) : ℚ) * (-4 / 1000000 : ℚ) -
+          (f4.indices.length : ℚ) * ulpHalf 0 ≤
+        numerical32 ((c4.predictAll f4).get key) := by
+    rw [Controller.predictAll_def, get_map_vec]
+    exact linearPrediction_lower_of_counts (c4.learners.get key).state f4 p02
+      (8 / 100000) (-4 / 1000000) (13 / 10000) (by norm_num)
+      (fun i _ => le_trans (hEnv3.slots key i).wBd hEnv3WCap)
+      (fun i _ hp => by
+        obtain ⟨h0, h2⟩ := of_decide_eq_true hp
+        have hEq := hW2KeyOn0 i h0
+        have hG := hW4Gain i h0 h2
+        linarith only [hStepLo, hEq, hG])
+      (fun i _ => hCtrl4 ▸ hStep3W.2.2.1 i) 0 (by omega) hFit0
   have hAct4 : Kernel.actionAt (door key shown paid) (executedAgent agent) Door.start 4 = key := by
-    have hLow08 : numerical32 (lowChain .discounted 8) ≤ numerical32 (lowChain .discounted 0) := by
-      simpa using lowChain_antitone .discounted 0 8
-    exact agent_action_of_nonneg_winner primitive declared agent (door key shown paid) Door.start 4
-      key (13 / 10000) (by norm_num) (lowChain .discounted 8) (lowChain_facts .discounted 8).1
-      (low_clears_tie .discounted) hUnserved4 hCalm4
-      hW4NN
-      (fun idx hIdx => by
-        have hBd : |numerical32 (((controlOf (Kernel.memoryAt (door key shown paid)
-            (executedAgent agent) Door.start 4)).learners.get key).state.weights.get idx).value| ≤
-            (((PostRewardEnv.ofQuiet.next BetaBand.grid 100 1).next BetaBand.grid 100 0).next
-              BetaBand.grid 100 1).wMax :=
-          (hEnv3.slots key idx).wBd
-        rw [abs_of_nonneg (hW4NN idx hIdx)] at hBd; linarith only [hBd, hEnv3WCap])
-      (by
-        have hL : ((laidAt agent (door key shown paid) Door.start 4).features.indices.length : ℚ) ≤
-            100 := by exact_mod_cast fits 4 (by omega)
-        unfold ulpHalf; norm_num; linarith only [hL])
-      winSlot hWin4 (by linarith only [hLow08, hW2WinLo, hW4WinGain])
-      (fun other hNe idx hIdx =>
-        (agent_postReward_ineligible_zero primitive perStep agent Quiet.initial ctrlQuiet_initial
-          (door key shown paid) Door.start 1 3 (by rw [hColdClock]; omega) hSilent0 hFitsBefore1
-          other idx
-          (fun e he _ hAct => by
-            obtain rfl : e = 0 := by omega
-            exact absurd (hAct.symm.trans opens) hNe)
-          (fun s hs1 hs2 hAct => by
-            obtain rfl | rfl | rfl : s = 1 ∨ s = 2 ∨ s = 3 := by omega
-            · exact hDisj41 idx hIdx
-            · exact absurd (hAct.symm.trans hAct2) hNe
-            · exact hDisj43 idx hIdx)).2)
+    apply agent_action_of_margin primitive declared agent (door key shown paid) Door.start 4 key 0
+      (by omega) hUnserved4 hCalm4
+    · have hS := abs_le.mp hPredKeyCap
+      have hTieLo : 0 ≤ numerical32 tieWindow := by
+        change 0 ≤ (1 : ℚ) * 8796093 * (2 : ℚ) ^ (-43 : Int); norm_num
+      have hTieHi := tieWindow_le
+      rw [abs_lt]; norm_num
+      constructor <;> linarith only [hS.1, hS.2, hTieLo, hTieHi]
+    · intro other hNe
+      have hPredOther : numerical32 ((c4.predictAll f4).get other) ≤
+          (f4.indices.length : ℚ) * ((62 / 1000000 : ℚ) + ulpHalf 0) := by
+        rw [Controller.predictAll_def, get_map_vec]
+        exact linearPrediction_upper_of_bound (c4.learners.get other).state f4 (62 / 1000000)
+          (13 / 10000) (by norm_num) (fun i _ => le_trans (hEnv3.slots other i).wBd hEnv3WCap)
+          (fun i _ => hCtrl4 ▸ hStep3W.2.2.2 other hNe i) 0 (by omega) hFit0
+      have hCntLe : f4.indices.countP p02 ≤ f4.indices.length := List.countP_le_length
+      have hSubCast : ((f4.indices.length - f4.indices.countP p02 : ℕ) : ℚ) =
+          (f4.indices.length : ℚ) - (f4.indices.countP p02 : ℚ) :=
+        Nat.cast_sub hCntLe
+      have hOvQ : (4 : ℚ) * (f4.indices.length : ℚ) + 2 ≤ 5 * (f4.indices.countP p02 : ℚ) := by
+        have hOvN : 4 * f4.indices.length + 2 ≤ 5 * f4.indices.countP p02 := by
+          change 4 * f4.indices.length + 1 < 5 * f4.indices.countP p02 at hOverlap4
+          omega
+        exact_mod_cast hOvN
+      have hTieHi := tieWindow_le
+      rw [hSubCast] at hPredKeyLo
+      nlinarith only [hPredKeyLo, hPredOther, hOvQ, hL4, hL4NN, hU0, hTieHi]
   obtain ⟨hP4, hSt5, _⟩ := door_visit key shown paid (executedAgent agent) 4 hSt4
   have hP5 : Kernel.perceptAt (door key shown paid) (executedAgent agent) Door.start 5 = paid := by
     change (door key shown paid).percept
@@ -4660,7 +6603,295 @@ theorem door_multiVisit_acquisition {interface : Interface} {profile : FeaturePr
       (controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent) Door.start 5)) := by
     rw [postRewardEnv_fold_four]
     exact hCtrl5 ▸ hStep4.1
-  exact ⟨hAct2, hP3, hW4WinGain, hAct4, hP5, hEnv4⟩
+  exact ⟨hAct2, hP3, hW4Gain, hAct4, hP5, hEnv4⟩
+
+def doorWitnessInterface : Interface where
+  symbols := ⟨1, by decide, by decide⟩
+  signals := []
+  actions := ⟨2, by decide⟩
+  words := 16
+  feedback := 0x50
+  timing := .synchronized
+
+def doorWitnessProfile : FeatureProfile :=
+  ⟨.primitiveOnly, .perStep, .declared, .learned⟩
+
+def doorWitnessConfig : Features.Config :=
+  ⟨1, 8, by decide, ⟨1, by decide, by decide⟩, declaredTester⟩
+
+def doorWitnessDim : Dimension :=
+  ⟨Acorn.FeatureConstants.defaultWeightSpace, by decide, ⟨14, rfl⟩, by decide⟩
+
+def doorWitnessWords : List SensorWord :=
+  [⟨0x01, 0⟩, ⟨0x01, 1⟩, ⟨0x01, 2⟩, ⟨0x01, 3⟩, ⟨0x01, 4⟩, ⟨0x01, 5⟩, ⟨0x01, 6⟩, ⟨0x01, 7⟩]
+
+def doorWitnessShown : Percept doorWitnessInterface where
+  frame := {
+    words := doorWitnessWords
+    bounded := by decide
+    clear := by decide
+    symbols := Vector.replicate 1 0
+    signals := .nil
+    potentials := Vector.replicate Acorn.FeatureConstants.skillCount false
+    achieved := false
+  }
+  reward := .zero
+
+def doorWitnessPaid : Percept doorWitnessInterface :=
+  { doorWitnessShown with reward := .one }
+
+def doorWitnessKey : Kernel.Act doorWitnessInterface :=
+  ⟨1, by decide⟩
+
+private def doorWitnessExplorer : Explorer doorWitnessInterface.actions :=
+  Explorer.cold doorWitnessInterface.actions 1
+
+private def doorWitnessAfterByWord (explorer : Explorer doorWitnessInterface.actions) :
+    ℕ → Explorer doorWitnessInterface.actions
+  | 0 => explorer
+  | time + 1 => (doorWitnessAfterByWord explorer time).byWord.2
+
+private theorem doorWitness_after_eq_byWord (explorer : Explorer doorWitnessInterface.actions)
+    (time : ℕ) : explorer.after time = doorWitnessAfterByWord explorer time := by
+  induction time with
+  | zero => rfl
+  | succ time ih =>
+    simp only [Explorer.after, doorWitnessAfterByWord, ih, Explorer.step_eq]
+
+private theorem doorWitness_explorer_facts :
+    doorWitnessExplorer.actionAt 0 = doorWitnessKey ∧
+      (doorWitnessExplorer.after 2).run.bind ExploratoryRun.serve = none ∧
+      (beginExploration doorWitnessInterface.actions declaredRate
+        (doorWitnessExplorer.after 2).rng).1 = none ∧
+      (beginExploration doorWitnessInterface.actions declaredRate
+        (beginExploration doorWitnessInterface.actions declaredRate
+          (doorWitnessExplorer.after 2).rng).2.next.2).1 = none ∧
+      (beginExploration doorWitnessInterface.actions declaredRate
+        (beginExploration doorWitnessInterface.actions declaredRate
+          (beginExploration doorWitnessInterface.actions declaredRate
+            (doorWitnessExplorer.after 2).rng).2.next.2).2.next.2).1 = none := by
+  have hA0 : doorWitnessExplorer.actionAt 0 = doorWitnessExplorer.byWord.1 := by
+    simp only [Explorer.actionAt, Explorer.after, Explorer.step_eq]
+  rw [hA0, doorWitness_after_eq_byWord]
+  decide +kernel
+
+private def doorWitnessHashes : List (FeatIdx doorWitnessDim) :=
+  ((List.range 8).flatMap fun t => doorWitnessWords.map fun w =>
+    FeatIdx.fromHash doorWitnessDim
+      (Rng.hash3 ((1 : UInt64) ^^^ t.toUInt64) w.channel w.value)).eraseDups
+
+private theorem doorWitness_hashes_ok :
+    doorWitnessHashes.Nodup ∧ 60 ≤ doorWitnessHashes.length := by
+  decide +kernel
+
+private theorem doorWitness_hashes_in_step (planning : PlanningSelection) (t : ℕ)
+    (slot : FeatIdx doorWitnessDim) (hSlot : slot ∈ doorWitnessHashes) :
+    let agent := Agent.initial doorWitnessInterface doorWitnessProfile doorWitnessConfig
+      .discounted doorWitnessDim planning
+    let world := door doorWitnessKey doorWitnessShown doorWitnessPaid
+    slot ∈ (laidAt agent world Door.start t).features.indices := by
+  dsimp only
+  let agent := Agent.initial doorWitnessInterface doorWitnessProfile doorWitnessConfig
+    .discounted doorWitnessDim planning
+  let world := door doorWitnessKey doorWitnessShown doorWitnessPaid
+  have hMem : slot ∈ (List.range 8).flatMap fun i => doorWitnessWords.map fun w =>
+      FeatIdx.fromHash doorWitnessDim
+        (Rng.hash3 ((1 : UInt64) ^^^ i.toUInt64) w.channel w.value) :=
+    List.mem_eraseDups.mp hSlot
+  obtain ⟨i, hi, hMap⟩ := List.mem_flatMap.mp hMem
+  obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hMap
+  have hWIn : w ∈ (Kernel.perceptAt world (executedAgent agent) Door.start t).frame.words := by
+    have hP := door_percept doorWitnessKey doorWitnessShown doorWitnessPaid
+      (Kernel.stateAt world (executedAgent agent) Door.start t)
+    rcases hP with hS | hP
+    · change w ∈ (world.percept
+        (Kernel.stateAt world (executedAgent agent) Door.start t)).frame.words
+      rw [hS]; exact hw
+    · change w ∈ (world.percept
+        (Kernel.stateAt world (executedAgent agent) Door.start t)).frame.words
+      rw [hP]; exact hw
+  have hI : i < doorWitnessConfig.tilings.toNat := by
+    have hLt := List.mem_range.mp hi
+    change i < (8 : UInt64).toNat
+    have h8 : (8 : UInt64).toNat = 8 := by decide
+    omega
+  exact AcornVerif.CurrentFrameSlots.word_slot
+    (Kernel.memoryAt world (executedAgent agent) Door.start t) .learnThenAct _ w hWIn i hI
+
+theorem door_multiVisit_witness (planning : PlanningSelection) :
+    let agent := Agent.initial doorWitnessInterface doorWitnessProfile doorWitnessConfig
+      .discounted doorWitnessDim planning
+    let world := door doorWitnessKey doorWitnessShown doorWitnessPaid
+    Kernel.actionAt world (executedAgent agent) Door.start 0 = doorWitnessKey ∧
+      Kernel.perceptAt world (executedAgent agent) Door.start 1 = doorWitnessPaid ∧
+      Kernel.actionAt world (executedAgent agent) Door.start 2 = doorWitnessKey ∧
+      Kernel.perceptAt world (executedAgent agent) Door.start 3 = doorWitnessPaid ∧
+      (∀ idx ∈ (laidAt agent world Door.start 0).features.indices,
+        idx ∈ (laidAt agent world Door.start 2).features.indices →
+        numerical32 (((controlOf (Kernel.memoryAt world (executedAgent agent) Door.start
+            2)).learners.get doorWitnessKey).state.weights.get idx).value + 3 / 100000 ≤
+          numerical32 (((controlOf (Kernel.memoryAt world (executedAgent agent) Door.start
+            4)).learners.get doorWitnessKey).state.weights.get idx).value) ∧
+      Kernel.actionAt world (executedAgent agent) Door.start 4 = doorWitnessKey ∧
+      Kernel.perceptAt world (executedAgent agent) Door.start 5 = doorWitnessPaid ∧
+      CtrlInEnv BetaBand.grid (PostRewardEnv.ofQuiet.fold BetaBand.grid 100 [1, 0, 1, 0])
+        (controlOf (Kernel.memoryAt world (executedAgent agent) Door.start 5)) := by
+  dsimp only
+  let agent := Agent.initial doorWitnessInterface doorWitnessProfile doorWitnessConfig
+    .discounted doorWitnessDim planning
+  let world := door doorWitnessKey doorWitnessShown doorWitnessPaid
+  have hPrim : doorWitnessProfile.usesHierarchy = false := rfl
+  have hPerStep : doorWitnessProfile.credit = .perStep := rfl
+  have hDecl : doorWitnessProfile.rate = .declared := rfl
+  have hExpInit : explorerOf agent.control = doorWitnessExplorer := rfl
+  have hExpFacts := doorWitness_explorer_facts
+  obtain ⟨hP0, hSt1, _⟩ := door_visit doorWitnessKey doorWitnessShown doorWitnessPaid
+    (executedAgent agent) 0 rfl
+  have hQuiet1 := explorer_after_quiet hPrim hDecl agent Quiet.initial world Door.start 1
+    (fun e he => by
+      obtain rfl : e = 0 := by omega
+      rw [hP0]; rfl)
+  have hAct0 : Kernel.actionAt world (executedAgent agent) Door.start 0 = doorWitnessKey := by
+    have hA := hQuiet1.1 0 (by omega)
+    rw [hExpInit] at hA; exact hA.trans hExpFacts.1
+  have hP1 : Kernel.perceptAt world (executedAgent agent) Door.start 1 = doorWitnessPaid := by
+    change world.percept (Kernel.stateAt world (executedAgent agent) Door.start 1) = doorWitnessPaid
+    rw [hSt1, hAct0, decide_eq_true rfl]; rfl
+  have hExp2 : explorerOf (Kernel.memoryAt world (executedAgent agent) Door.start 2).control =
+      doorWitnessExplorer.after 2 := by
+    rw [hQuiet1.2, hExpInit]
+  have hFits73 : ∀ t, (laidAt agent world Door.start t).features.indices.length ≤ 73 := by
+    intro t
+    have hS := choose_slots (Kernel.memoryAt world (executedAgent agent) Door.start t)
+      .learnThenAct (Kernel.perceptAt world (executedAgent agent) Door.start t)
+    have hWLen : (Kernel.perceptAt world (executedAgent agent) Door.start t).frame.words.length =
+        8 := by
+      have hP := door_percept doorWitnessKey doorWitnessShown doorWitnessPaid
+        (Kernel.stateAt world (executedAgent agent) Door.start t)
+      rcases hP with hS' | hP'
+      · change (world.percept (Kernel.stateAt world (executedAgent agent)
+          Door.start t)).frame.words.length = 8
+        rw [hS']; rfl
+      · change (world.percept (Kernel.stateAt world (executedAgent agent)
+          Door.start t)).frame.words.length = 8
+        rw [hP']; rfl
+    have hTil : doorWitnessConfig.tilings.toNat = 8 := by decide
+    have hLay : doorWitnessInterface.layout.length = 1 := rfl
+    have hUni : doorWitnessConfig.units.count = 1 := rfl
+    rw [hWLen, hTil, hLay, hUni] at hS
+    exact hS
+  have hFits100 : ∀ t, t ≤ 4 →
+      (laidAt agent world Door.start t).features.indices.length ≤ 100 := fun t _ =>
+    le_trans (hFits73 t) (by omega)
+  have hWin02 : ∃ slot,
+      slot ∈ (laidAt agent world Door.start 0).features.indices ∧
+      slot ∈ (laidAt agent world Door.start 2).features.indices := by
+    have hNonEmpty : doorWitnessHashes ≠ [] := by
+      intro hE; have hLen := doorWitness_hashes_ok.2; rw [hE] at hLen; simp at hLen
+    obtain ⟨s, hs⟩ := List.exists_mem_of_ne_nil doorWitnessHashes hNonEmpty
+    exact ⟨s, doorWitness_hashes_in_step planning 0 s hs,
+      doorWitness_hashes_in_step planning 2 s hs⟩
+  have hV03 := door_visits_0_to_3 hPrim hPerStep hDecl doorWitnessKey doorWitnessShown
+    doorWitnessPaid rfl rfl (by decide) hAct0 hFits100 hWin02
+    (by rw [hExp2]; exact hExpFacts.2.1) (by rw [hExp2]; exact hExpFacts.2.2.1)
+  have hExp3 : explorerOf (Kernel.memoryAt world (executedAgent agent) Door.start 3).control =
+      ⟨none, (beginExploration doorWitnessInterface.actions declaredRate
+        (doorWitnessExplorer.after 2).rng).2.next.2⟩ := by
+    have hE := hV03.2.2.2.2.1; rw [hExp2] at hE; exact hE
+  have hEnv2 := hV03.2.2.2.2.2.2.1
+  have hW2KeyOn0 := hV03.2.2.2.2.2.2.2.1
+  have hW2NN := hV03.2.2.2.2.2.2.2.2.1
+  have hW3KeyGe := hV03.2.2.2.2.2.2.2.2.2.1
+  have hW3OtherLe := hV03.2.2.2.2.2.2.2.2.2.2.1
+  have hExp4 : explorerOf (Kernel.memoryAt world (executedAgent agent) Door.start 4).control =
+      ⟨none, (beginExploration doorWitnessInterface.actions declaredRate
+        (beginExploration doorWitnessInterface.actions declaredRate
+          (doorWitnessExplorer.after 2).rng).2.next.2).2.next.2⟩ := by
+    let c3 := controlOf (Kernel.memoryAt world (executedAgent agent) Door.start 3)
+    let f3 := (laidAt agent world Door.start 3).features
+    have hEnv2Bds := door_env2_bounds
+    have hL3 : (f3.indices.length : ℚ) ≤ 73 := by exact_mod_cast hFits73 3
+    have hL3NN : (0 : ℚ) ≤ (f3.indices.length : ℚ) := Nat.cast_nonneg _
+    have hFit0 : (f3.indices.length : ℚ) * ((6 / 10000 : ℚ) + ulpHalf 0) < (2 : ℚ) ^ (0 : Int) := by
+      unfold ulpHalf; norm_num; linarith only [hL3]
+    have hU0 : ulpHalf 0 ≤ 3 / 100000000 := by unfold ulpHalf; norm_num
+    have hStepLo : 5 / 100000 ≤ numerical32 stepWord := by rw [step_value]; norm_num
+    have hPredKeyCap : |numerical32 ((c3.predictAll f3).get doorWitnessKey)| ≤ 1 / 10 := by
+      rw [Controller.predictAll_def, get_map_vec]
+      have hA := linearPrediction_approx (c3.learners.get doorWitnessKey).state f3 (6 / 10000)
+        (by norm_num) (fun i _ => le_trans (hEnv2.slots doorWitnessKey i).wBd hEnv2Bds.1)
+        0 (by omega) hFit0
+      nlinarith only [hA.2.2, hL3, hL3NN, hU0]
+    let p0 : FeatIdx doorWitnessDim → Bool := fun idx =>
+      decide (idx ∈ (laidAt agent world Door.start 0).features.indices)
+    have hCnt3 : 60 ≤ f3.indices.countP p0 :=
+      le_trans doorWitness_hashes_ok.2 (countP_ge_of_nodup_subset doorWitnessHashes _ p0
+        doorWitness_hashes_ok.1 (fun s hs =>
+          ⟨doorWitness_hashes_in_step planning 3 s hs,
+            decide_eq_true (doorWitness_hashes_in_step planning 0 s hs)⟩))
+    have hPredKeyLo :
+        (f3.indices.countP p0 : ℚ) * (468 / 10000000 : ℚ) +
+            ((f3.indices.length - f3.indices.countP p0 : ℕ) : ℚ) * (-4 / 1000000 : ℚ) -
+            (f3.indices.length : ℚ) * ulpHalf 0 ≤
+          numerical32 ((c3.predictAll f3).get doorWitnessKey) := by
+      rw [Controller.predictAll_def, get_map_vec]
+      exact linearPrediction_lower_of_counts (c3.learners.get doorWitnessKey).state f3 p0
+        (468 / 10000000) (-4 / 1000000) (6 / 10000) (by norm_num)
+        (fun i _ => le_trans (hEnv2.slots doorWitnessKey i).wBd hEnv2Bds.1)
+        (fun i _ hp => by
+          have h0 := of_decide_eq_true hp
+          have hEq := hW2KeyOn0 i h0
+          have hGe := hW3KeyGe i
+          linarith only [hStepLo, hEq, hGe])
+        (fun i _ => by linarith only [hW2NN doorWitnessKey i, hW3KeyGe i]) 0 (by omega) hFit0
+    have hE := agent_explorer_of_margin hPrim hDecl agent world Door.start 3 doorWitnessKey 0
+      (by omega) (by rw [hExp3]; rfl) (by rw [hExp3]; exact hExpFacts.2.2.2.1)
+      (by
+        have hS := abs_le.mp hPredKeyCap
+        have hTieLo : 0 ≤ numerical32 tieWindow := by
+          change 0 ≤ (1 : ℚ) * 8796093 * (2 : ℚ) ^ (-43 : Int); norm_num
+        have hTieHi := tieWindow_le
+        rw [abs_lt]; norm_num
+        constructor <;> linarith only [hS.1, hS.2, hTieLo, hTieHi])
+      (by
+        intro other hNe
+        have hPredOther : numerical32 ((c3.predictAll f3).get other) ≤
+            (f3.indices.length : ℚ) * ((4 / 1000000 : ℚ) + ulpHalf 0) := by
+          rw [Controller.predictAll_def, get_map_vec]
+          exact linearPrediction_upper_of_bound (c3.learners.get other).state f3 (4 / 1000000)
+            (6 / 10000) (by norm_num) (fun i _ => le_trans (hEnv2.slots other i).wBd hEnv2Bds.1)
+            (fun i _ => hW3OtherLe other hNe i) 0 (by omega) hFit0
+        have hCntLe : f3.indices.countP p0 ≤ f3.indices.length := List.countP_le_length
+        have hSubCast : ((f3.indices.length - f3.indices.countP p0 : ℕ) : ℚ) =
+            (f3.indices.length : ℚ) - (f3.indices.countP p0 : ℚ) :=
+          Nat.cast_sub hCntLe
+        have hCntQ : (60 : ℚ) ≤ (f3.indices.countP p0 : ℚ) := by exact_mod_cast hCnt3
+        have hTieHi := tieWindow_le
+        rw [hSubCast] at hPredKeyLo
+        nlinarith only [hPredKeyLo, hPredOther, hCntQ, hL3, hL3NN, hU0, hTieHi])
+    rw [hExp3] at hE
+    exact hE
+  have hOverlap4 :
+      4 * (laidAt agent world Door.start 4).features.indices.length + 1 <
+      5 * ((laidAt agent world Door.start 4).features.indices.countP fun idx =>
+        decide (idx ∈ (laidAt agent world Door.start 0).features.indices ∧
+          idx ∈ (laidAt agent world Door.start 2).features.indices)) := by
+    have hCnt4 : 60 ≤ (laidAt agent world Door.start 4).features.indices.countP (fun idx =>
+        decide (idx ∈ (laidAt agent world Door.start 0).features.indices ∧
+          idx ∈ (laidAt agent world Door.start 2).features.indices)) :=
+      le_trans doorWitness_hashes_ok.2 (countP_ge_of_nodup_subset doorWitnessHashes _ _
+        doorWitness_hashes_ok.1 (fun s hs =>
+          ⟨doorWitness_hashes_in_step planning 4 s hs,
+            decide_eq_true ⟨doorWitness_hashes_in_step planning 0 s hs,
+              doorWitness_hashes_in_step planning 2 s hs⟩⟩))
+    exact Nat.lt_of_le_of_lt (Nat.add_le_add_right (Nat.mul_le_mul_left 4 (hFits73 4)) 1)
+      (Nat.lt_of_lt_of_le (by omega : 4 * 73 + 1 < 5 * 60) (Nat.mul_le_mul_left 5 hCnt4))
+  have hMain := door_multiVisit_acquisition hPrim hPerStep hDecl doorWitnessKey doorWitnessShown
+    doorWitnessPaid rfl rfl (by decide) hAct0 hFits100 hWin02 hOverlap4
+    (by rw [hExp2]; exact hExpFacts.2.1) (by rw [hExp2]; exact hExpFacts.2.2.1)
+    (by rw [hExp4]; rfl) (by rw [hExp4]; exact hExpFacts.2.2.2.2)
+  exact ⟨hAct0, hP1, hMain.1, hMain.2.1, hMain.2.2.1, hMain.2.2.2.1, hMain.2.2.2.2.1,
+    hMain.2.2.2.2.2⟩
 
 end DoorMultiVisit
 
