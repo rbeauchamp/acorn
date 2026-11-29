@@ -5,7 +5,7 @@
 Before opening a question, check the repository documentation:
 
 - [README](README.md) and [MISSION](MISSION.md) for Acorn's mission, launching the live viewer (`./scripts/start.sh`) and touring the repository layout;
-- [Verification and platform setup](docs/verification.md#platform-setup) for provisioning pinned Lean, Mathlib, FloatLib, Regula and Verso and resolving build or setup problems (note that the local merge gate `./scripts/gate.sh` supports Apple silicon macOS `Darwin-arm64` and x86-64 Ubuntu/Debian Linux `Linux-x86_64`, while Intel macOS and arm64 Linux are outside the local merge-gate platform contract);
+- [Verification and platform setup](docs/verification.md#platform-setup) for provisioning pinned Lean, Mathlib, Regula, lean-intent and Verso and resolving build or setup problems (note that the local merge gate `./scripts/gate.sh` supports Apple silicon macOS `Darwin-arm64` and x86-64 Ubuntu/Debian Linux `Linux-x86_64`, while Intel macOS and arm64 Linux are outside the local merge-gate platform contract);
 - [Design](docs/design.md), [Prior-art review](docs/prior-art-review.md), [Learned-only binding](docs/learned-only-binding.md) and [Research frontier](docs/frontier.md) for implemented mechanisms, equations, adaptations, departures and open research questions;
 - [Contributing](CONTRIBUTING.md), [Challenges](docs/challenges.md) and [Challenges for outside contributors and agents](CONTRIBUTING.md#challenges-for-outside-contributors-and-agents) for finding and claiming an open [challenge](docs/roadmap.md#glossary) and running the merge gate (`./scripts/gate.sh`).
 

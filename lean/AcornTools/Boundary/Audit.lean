@@ -51,8 +51,6 @@ def worldIndependent (name : Name) : Bool :=
 
 def proofContracts : Name := `AcornVerif.Decisions
 
-def floatLibBridge : Name := `AcornVerif.FloatLibBridge
-
 def leanIntentBridge : Name := `AcornVerif.LeanIntentBridge
 
 def generatorOnly (name : Name) : Bool :=
@@ -81,10 +79,8 @@ def importAllowedFor (decisionReg : Name) (owner imported : Name) : Bool :=
       nameIn [`Regula.Contract, `Regula.Decision] imported
   else if generatorOnly owner && generatorExcluded imported then false
   else if proofOwner owner then
-    !nameIn [`Mathlib, `Mathlib.Tactic, `FloatLib] imported &&
+    !nameIn [`Mathlib, `Mathlib.Tactic] imported &&
       (hasPrefixIn [`Acorn, `AcornVerif, `Mathlib, `Lean, `Std] imported ||
-        (AcornArtifacts.nameEq owner floatLibBridge &&
-          AcornArtifacts.nameIsPrefixOf `FloatLib imported) ||
         (AcornArtifacts.nameEq owner leanIntentBridge &&
           AcornArtifacts.nameIsPrefixOf `LeanIntent imported) ||
         (AcornArtifacts.nameEq owner proofContracts &&
@@ -515,7 +511,6 @@ private theorem selfCheck_module_header_gate :
   decide
 
 private theorem selfCheck_package_and_proof_isolation :
-    execPackageImportAllowed (some `floatlib) `FloatLib.Floats.Format = false ∧
     execPackageImportAllowed (some `«lean-intent») `LeanIntent.Confirmation = false ∧
     execPackageImportAllowed (some `mathlib) `Mathlib.Data.Nat.Basic = false ∧
     execPackageImportAllowed (some `regula) `Regula.Contract = false ∧
@@ -525,12 +520,8 @@ private theorem selfCheck_package_and_proof_isolation :
     execPackageImportAllowed (some `«acorn-contracts-exec») `AcornContracts.Kernel = true ∧
     execPackageImportAllowed (some `«acorn-primitives») `AcornPrimitives.SwiftTd = true ∧
     execPackageImportAllowed none `Init.Prelude = true ∧
-    importAllowedFor `Acorn.Decisions `Acorn.State `FloatLib.Floats.Format = false ∧
     importAllowedFor `Acorn.Decisions `Acorn.State `LeanIntent.Confirmation = false ∧
     importAllowedFor `Acorn.Decisions `Acorn.State `AcornVerif.Kernel = false ∧
-    importAllowedFor `Acorn.Decisions `AcornVerif.Kernel `FloatLib.Floats.Format = false ∧
-    importAllowedFor `Acorn.Decisions `AcornVerif.FloatLibBridge `FloatLib.Floats.Format = true ∧
-    importAllowedFor `Acorn.Decisions `AcornVerif.FloatLibBridge `FloatLib = false ∧
     importAllowedFor `Acorn.Decisions `AcornVerif.Kernel `LeanIntent.Confirmation = false ∧
     importAllowedFor `Acorn.Decisions `AcornVerif.LeanIntentBridge `LeanIntent.Confirmation = true := by
   decide

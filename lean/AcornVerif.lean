@@ -13,7 +13,7 @@ public import AcornVerif.CurrentArithmetic
 public import AcornVerif.CurrentOrder
 public import AcornVerif.CurrentOperations
 public import AcornVerif.CurrentDivision
-public import AcornVerif.FloatLibBridge
+public import AcornVerif.CurrentRounding
 public import AcornVerif.CurrentIntervals
 public import AcornVerif.CurrentReduction
 public import AcornVerif.CurrentSeries

@@ -3,7 +3,7 @@ module
 public import Acorn.Host.WorldObservation
 public import AcornVerif.CurrentTerrain
 public import AcornVerif.CurrentActions
-public import AcornVerif.FloatLibBridge
+public import AcornVerif.CurrentRounding
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Tactic.Ring
@@ -96,7 +96,7 @@ theorem admissible_latticeAdmits {config : WorldConfig} (hadm : config.raw.admis
           ((coordinateFloat c).div (CurrentTerrain.octaveScale config.raw.baseScale octave)) := by
     intro c hc_lo hc_hi hpl
     rw [← octaveScale_eq, ← isPastLast_iff_pastLast] at hpl
-    have hfalse := FloatLibBridge.coordinateFloat_div_pastLast_interval
+    have hfalse := CurrentRounding.coordinateFloat_div_pastLast_interval
       config.raw.admitLo c (config.raw.admitHi hmax) hbounds.1 hbounds.2 hc_lo hc_hi
       (octaveScale config.raw.baseScale octave) hlo_f hhi_f
     rw [hpl] at hfalse
@@ -230,9 +230,9 @@ theorem standard_admits (seed : UInt64) (side : Coordinate) (config : WorldConfi
         config.raw.baseScale = true :=
     (scaleAdmitsRange_iff _ _ _).mpr fun octave below => by
       rw [hbase_eq]
-      exact ⟨FloatLibBridge.octaveScale_ofNat_not_pastLast sNat hs_lo hs_hi
+      exact ⟨CurrentRounding.octaveScale_ofNat_not_pastLast sNat hs_lo hs_hi
           config.raw.admitLo octave below,
-        FloatLibBridge.octaveScale_ofNat_not_pastLast sNat hs_lo hs_hi
+        CurrentRounding.octaveScale_ofNat_not_pastLast sNat hs_lo hs_hi
           (config.raw.admitHi hmax) octave below⟩
   have hday_eq : config.raw.dayLength.toNat = 2048 := by
     rw [hraw]

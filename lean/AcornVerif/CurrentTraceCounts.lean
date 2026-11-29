@@ -1,7 +1,7 @@
 module
 
 public import AcornVerif.CurrentFirstChoice
-public import AcornVerif.FloatLibBridge
+public import AcornVerif.CurrentRounding
 
 @[expose] public section
 
@@ -66,7 +66,7 @@ end Words
 
 section Numbers
 
-open AcornVerif.FloatLibBridge
+open AcornVerif.CurrentRounding
 
 theorem decay_word : decayOf .discounted = ⟨0x3f641893⟩ := by
   decide +kernel
