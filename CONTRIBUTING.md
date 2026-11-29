@@ -1,8 +1,10 @@
 # Contributing
 
 Questions, research criticism, documentation improvements and code contributions
-are welcome, including from AI agents directed by contributors. Open an
-[issue](https://github.com/rbeauchamp/acorn/issues) using the
+are welcome, including from AI agents directed by contributors. Start a thread in
+[GitHub Discussions](https://github.com/rbeauchamp/acorn/discussions) for
+open-ended questions, conjectures, statement ideas or research criticism, or open
+an [issue](https://github.com/rbeauchamp/acorn/issues) using the
 [issue templates](.github/ISSUE_TEMPLATE) (or a blank issue for a question) with
 the question or problem and links to the relevant text, equation or source; see
 [SUPPORT](SUPPORT.md) for where to ask questions and what to include. You do
@@ -27,9 +29,12 @@ provide the review workflow, proof-specific questions and how the
 
 For each change, explain the intended behavior, its implementation and proof
 owners, and any assumptions in the PR, whose description keeps the sections of
-the [pull request template](.github/pull_request_template.md). Run
-`./scripts/verify.sh` from the checkout and report its actual result and
-material limits. The merge gate,
+the [pull request template](.github/pull_request_template.md). On supported
+merge-gate platforms (`Darwin-arm64` and `Linux-x86_64`), provision the pinned
+dependencies once with `./scripts/gate.sh provision` (or follow manual
+provisioning in [platform setup](docs/verification.md#platform-setup) on other
+hosts), then run `./scripts/verify.sh` from the checkout and report its actual
+result and material limits. The merge gate,
 `./scripts/gate.sh`, which the no-mistakes pipeline runs before a pull request
 opens, also requires the [Regula audit](docs/verification.md#regula-audit),
 lean-intent's four checks (confirmation, implementation, required-theorems, and
@@ -366,9 +371,11 @@ every promise is one that an organization of one owner and its agents can keep:
   target initial response within seven days, without promising 24/7 coverage or
   a fixed merge date. Pull requests that do not name an issue or challenge, omit
   the sections of the [pull request template](.github/pull_request_template.md),
-  omit a passing `./scripts/gate.sh` result, or weaken a frozen challenge
-  contract may be closed on triage with a note explaining what is needed to
-  reopen.
+  omit a passing `./scripts/gate.sh` result, weaken a frozen challenge contract,
+  include fabricated or unverified citations, offer unauthorized agent or
+  learner runs or unit tests as correctness evidence, or arrive as mass drive-by
+  or duplicate submissions may be closed on triage with a note explaining what
+  is needed to reopen.
 - **How a challenge claim lapses:** as stated above under claiming, a
   contributor claims a challenge by opening a pull request with `Closes #<id>.`
   or by commenting claim on the issue; a claim comment lapses after seven days

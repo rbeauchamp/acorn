@@ -1,0 +1,56 @@
+name: Research, prior art, or documentation
+description: Propose a prior-art design pass, world-class specification, research question, or documentation improvement
+labels:
+  - documentation
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Triage may replace or supplement the `documentation` label with `prior art`, `conformance`, `enhancement`, or `evidence` as appropriate.
+
+        - **Open-ended questions and conjectures:** Start a thread in [GitHub Discussions](https://github.com/rbeauchamp/acorn/discussions) or see [SUPPORT.md](https://github.com/rbeauchamp/acorn/blob/main/SUPPORT.md) for quick questions about an equation, adaptation, or unclear explanation.
+        - **Security vulnerabilities:** Do not post security flaws or trusted-base gate bypasses here; use [GitHub private vulnerability reporting](https://github.com/rbeauchamp/acorn/security/advisories/new) ([SECURITY.md](https://github.com/rbeauchamp/acorn/blob/main/SECURITY.md)).
+        - **Honest evidence and zero-run rules:** Verify every citation against the primary source before submitting, and do not execute an agent or learner run without owner authorization ([CONTRIBUTING.md](https://github.com/rbeauchamp/acorn/blob/main/CONTRIBUTING.md#running-a-program)).
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Proposal area
+      options:
+        - Prior art or adaptation
+        - World-class specification
+        - Research question
+        - Documentation improvement
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Baseline commit SHA (if applicable)
+      description: Output of `git rev-parse HEAD` for references to current code or documentation.
+      placeholder: "0bfb7666..."
+    validations:
+      required: false
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal and context
+      description: State the research question, world-class specification, verified primary-source citation (author, work, venue/year, and exact equation, section, or theorem), or documentation gap, with links to `docs/design.md`, `docs/prior-art-review.md`, `docs/frontier.md`, or source modules.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and completion criteria
+      description: Define the intended outcome, relevant module or document owners, design decisions to settle first, and how completion is checked (`./scripts/gate.sh` for repository changes; PR completion is decided by `docs/review-protocol.md`, not here).
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Confirmations
+      options:
+        - label: This is not a security vulnerability or trusted-base gate bypass (those go to SECURITY.md / GitHub private vulnerability reporting).
+          required: true
+        - label: Any citations included have been verified against their primary sources, and no unauthorized agent or learner run was executed.
+          required: true

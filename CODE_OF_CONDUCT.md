@@ -10,13 +10,15 @@ Acorn adopts the [Contributor Covenant Code of Conduct, version 2.1](https://www
 
 ## Scope
 
-This Code of Conduct applies in all spaces managed by the Acorn project on GitHub ([issues](https://github.com/rbeauchamp/acorn/issues), [pull requests](https://github.com/rbeauchamp/acorn/pulls), reviews, comments, and GitHub Discussions when enabled) and whenever someone represents the project in public.
+This Code of Conduct applies in all spaces managed by the Acorn project on GitHub ([issues](https://github.com/rbeauchamp/acorn/issues), [pull requests](https://github.com/rbeauchamp/acorn/pulls), reviews, comments, and [GitHub Discussions](https://github.com/rbeauchamp/acorn/discussions)) and whenever someone represents the project in public.
 
 ## Reporting and enforcement
 
-Acorn is maintained by one owner, Richard Beauchamp ([@rbeauchamp](https://github.com/rbeauchamp)), together with the organization's autonomous agents.
+Acorn is maintained by one owner, Richard Beauchamp ([@rbeauchamp](https://github.com/rbeauchamp)), together with the organization's autonomous agents, targeting initial triage within seven days where applicable without promising 24/7 coverage (matching [CONTRIBUTING.md](CONTRIBUTING.md#triage-and-response) and [SECURITY.md](SECURITY.md)).
 
-Report unacceptable behavior privately through [GitHub's private reporting for rbeauchamp/acorn](https://github.com/rbeauchamp/acorn/security/advisories/new) (Security → Advisories → Report a vulnerability, which reaches only the repository owner; see [SECURITY](SECURITY.md)). The owner reviews reports with the assistance of the project's agents (targeting initial review within seven days, matching the repository's [triage cadence](CONTRIBUTING.md#triage-and-response)) and keeps the reporter's identity confidential.
+Acorn does not currently publish a dedicated conduct email or private direct contact channel to the owner for conduct-only complaints. Report security vulnerabilities and trusted-base gate-bypass flaws covered by [SECURITY.md](SECURITY.md) privately through [GitHub's private vulnerability reporting for rbeauchamp/acorn](https://github.com/rbeauchamp/acorn/security/advisories/new); do not use that form for conduct complaints, as GitHub treats submissions as proposed security advisories and adds the submitter as a collaborator and credited user.
+
+For abusive or harassing content or accounts in Acorn's GitHub spaces, use [GitHub's abuse-reporting workflow](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam) to report them to GitHub Trust & Safety.
 
 To enforce these standards, the owner may warn a participant, edit, remove or close comments, issues, commits or pull requests that violate this Code of Conduct, or temporarily or permanently block an account from the repository.
 
