@@ -414,4 +414,132 @@ theorem postcondition_pairs :
     ∀ c ∈ postcondition.props, OPair (Pair.whole postcondition c) (fun _ => True) :=
   fun c hc => (oPair_whole_iff _ _ _).mpr ⟨base, trivial, fun _ => base_meets.2 c hc⟩
 
+def countedDistinct : Clause Trial :=
+  ⟨"the counted members list contains no duplicates", fun w => w.counted.Nodup⟩
+
+def rewardCountsMembersBefore : Clause Trial :=
+  ⟨"among the agents compared, and for any attempt before the horizon of each, one earns more \
+    reward across the class on its attempt than the other on its own exactly when it solves more \
+    members on it", fun w =>
+    ∀ A B, w.Compared A → w.Compared B → ∀ n k, n < w.horizon → k < w.horizon →
+      (w.classReward B k < w.classReward A n ↔ w.solvedCount B k < w.solvedCount A n)⟩
+
+def earnsMoreBeforeHorizon : Clause Trial :=
+  ⟨"on some attempt that leaves more later attempts before a stated attempt than a stated number \
+    of lapses, the agent earns more reward across the class than any agent that keeps nothing of \
+    its experience earns on any attempt before that stated attempt", fun w =>
+    ∃ n, n + w.lapses + 1 < w.horizon ∧
+      ∀ B, KeepsNothing B → ∀ k, k < w.horizon → w.classReward B k < w.classReward w.agent n⟩
+
+def learnsAgainBeforeHorizon : Clause Trial :=
+  ⟨"once the agent has solved a member, it solves it again within the stated number of lapses \
+    and one attempt more, once the member's attempts up to the stated attempt stay at the state \
+    the solved one started from, where those attempts come before the stated attempt", fun w =>
+    ∀ i n n', n ≤ n' → n' + w.lapses < w.horizon →
+      (∀ k, n' ≤ k → k < w.horizon → w.SameProblem i n k) →
+      w.solves w.agent i n = true →
+        ∃ n'', n' ≤ n'' ∧ n'' ≤ n' + w.lapses ∧ w.solves w.agent i n'' = true⟩
+
+def boundedPostcondition : IntentRecord Trial where
+  shape := .value _
+  dom := []
+  props := [countedDistinct, rewardCountsMembersBefore, earnsMoreBeforeHorizon, keepsSolving,
+    learnsAgainBeforeHorizon]
+  vocab := [
+    ⟨"the agent keeps nothing of its experience", Entrant, fun c => KeepsNothing c.2⟩,
+    ⟨"the agent solves the member on the attempt", Attempt,
+      fun c => c.1.solves c.2.1 c.2.2.1 c.2.2.2 = true⟩]
+
+theorem boundedPostcondition_meets {w : Trial} :
+    boundedPostcondition.Meets w ↔
+      countedDistinct.holds w ∧ rewardCountsMembersBefore.holds w ∧
+        earnsMoreBeforeHorizon.holds w ∧ keepsSolving.holds w ∧
+        learnsAgainBeforeHorizon.holds w := by
+  constructor
+  · intro hm
+    have h := hm.2
+    exact ⟨h _ (by simp [boundedPostcondition]), h _ (by simp [boundedPostcondition]),
+      h _ (by simp [boundedPostcondition]), h _ (by simp [boundedPostcondition]),
+      h _ (by simp [boundedPostcondition])⟩
+  · intro ⟨h0, h1, h2, h3, h4⟩
+    refine ⟨(fun d hd => nomatch hd), fun p hp => ?_⟩
+    simp only [boundedPostcondition, List.mem_cons, List.not_mem_nil, or_false] at hp
+    rcases hp with rfl | rfl | rfl | rfl | rfl
+    · exact h0
+    · exact h1
+    · exact h2
+    · exact h3
+    · exact h4
+
+theorem doors_finder_meets_bounded (total : List Rat → Rat) (pay : Rat) (h : Fair total pay) :
+    boundedPostcondition.Meets (doors total pay finder) := by
+  have hm := postcondition_meets.mp (doors_finder_meets total pay h)
+  refine boundedPostcondition_meets.mpr ⟨by simp [countedDistinct, doors],
+    fun A B hA hB n k _ _ => hm.1 A B hA hB n k,
+    ?_, hm.2.2.1, fun b n n' hle room _ hs => ?_⟩
+  · obtain ⟨n, hroom, hmore⟩ := hm.2.1
+    exact ⟨n, hroom, fun B hB k _ => hmore B hB k⟩
+  · cases n' with
+    | zero => exact ⟨0, Nat.le_refl 0, Nat.le_add_right _ _, (Nat.le_zero.mp hle) ▸ hs⟩
+    | succ n' => exact ⟨n' + 1, Nat.le_refl _, Nat.le_add_right _ _, finder_solves ..⟩
+
+theorem base_meets_bounded : boundedPostcondition.Meets base :=
+  doors_finder_meets_bounded _ _ fair_sum_one
+
+def duplicateCounted : Trial := { base with counted := [true, true, false] }
+
+theorem not_earnsMoreBefore_of_keepsNothing {w : Trial} (h : KeepsNothing w.agent) :
+    ¬ earnsMoreBeforeHorizon.holds w :=
+  fun ⟨n, hroom, hn⟩ => Rat.lt_irrefl (hn w.agent h n (by omega))
+
+theorem boundedPostcondition_o2 : O2 boundedPostcondition := by
+  refine (o2_correct _).mpr ⟨⟨base, fun _ h => nomatch h⟩, fun p hp => ?_⟩
+  simp only [boundedPostcondition, List.mem_cons, List.not_mem_nil, or_false] at hp
+  rcases hp with rfl | rfl
+  · exact ⟨⟨base, always true⟩, always_keepsNothing true⟩
+  · exact ⟨⟨base, finder, true, 0⟩, rfl⟩
+
+theorem boundedPostcondition_o2Run : O2Run boundedPostcondition :=
+  (o2Run_correct _).mpr ⟨base, base_meets_bounded.1, base_meets_bounded.2⟩
+
+theorem boundedPostcondition_o3 : O3 boundedPostcondition := by
+  refine (o3_correct _).mpr fun p hp => ?_
+  simp only [boundedPostcondition, List.mem_cons, List.not_mem_nil, or_false] at hp
+  rcases hp with rfl | rfl | rfl | rfl | rfl
+  · exact ⟨duplicateCounted, by simp [countedDistinct, duplicateCounted, base, doors]⟩
+  · refine ⟨unpaid, fun h => ?_⟩
+    have hlt : unpaid.classReward (always true) 0 < unpaid.classReward finder 1 :=
+      (h finder (always true) (.inl rfl) (.inr (always_keepsNothing true)) 1 0
+        (by decide) (by decide)).mpr (by decide)
+    exact absurd hlt (by decide +kernel)
+  · exact ⟨fixed, not_earnsMoreBefore_of_keepsNothing (w := fixed) (always_keepsNothing true)⟩
+  · refine ⟨forgetful, fun h => ?_⟩
+    obtain ⟨lapsed, few, keeps⟩ := h true
+    have none : lapsed = [] := List.length_eq_zero_iff.mp (Nat.le_zero.mp few)
+    have hs : forgetful.solves once true 1 = true :=
+      keeps 0 1 (by decide) (by decide)
+        (fun k _ _ => doors_sameProblem List.sum 1 once true 0 k) rfl
+        (by rw [none]; exact List.not_mem_nil)
+    exact absurd hs (by decide)
+  · refine ⟨forgetful, fun h => ?_⟩
+    obtain ⟨n, hn, -, hs⟩ :=
+      h true 0 1 (by decide) (by decide)
+        (fun k _ _ => doors_sameProblem List.sum 1 once true 0 k) rfl
+    obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+    exact Bool.noConfusion (hs.symm.trans (once_misses List.sum 1 once m))
+
+theorem boundedPostcondition_o4 : O4 boundedPostcondition := (o4_correct _).mpr trivial
+
+theorem boundedPostcondition_o5_widest : O5 boundedPostcondition .widest := o5_widest _
+
+theorem boundedPostcondition_not_o5_eq : ¬ O5 boundedPostcondition .eq := by
+  refine not_o5_eq base_meets_bounded (doors_finder_meets_bounded _ _ fair_double_one) fun h => ?_
+  have ht : base.total [1] = doubled.total [1] := congrArg (fun w : Trial => w.total [1]) h
+  exact absurd ht (by decide +kernel)
+
+theorem boundedPostcondition_pairs :
+    ∀ c ∈ boundedPostcondition.props,
+      OPair (Pair.whole boundedPostcondition c) (fun _ => True) :=
+  fun c hc => (oPair_whole_iff _ _ _).mpr ⟨base, trivial, fun _ => base_meets_bounded.2 c hc⟩
+
 end AcornVerif.Intent.Postcondition
