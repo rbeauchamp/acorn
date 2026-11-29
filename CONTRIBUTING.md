@@ -118,8 +118,9 @@ standard-logical profile enforced by the
 `lean/lakefile.lean` states, and pinned for selected theorems by
 `lean/AcornTools/AxiomPins.lean`), since the algorithm is explicit in the
 running code (Lean's compiler refuses compiled code that reaches a noncomputable
-declaration, and challenge [#132](https://github.com/rbeauchamp/acorn/issues/132)
-adds a source-admission check refusing noncomputable in executing modules).
+declaration; [#132](https://github.com/rbeauchamp/acorn/issues/132) had proposed
+a source-admission check refusing noncomputable in executing modules and was
+closed without being completed).
 
 - **What a challenge is:** a GitHub issue labelled challenge
   ([glossary](docs/roadmap.md#glossary)) whose contract, the exact Lean theorem
@@ -173,9 +174,8 @@ adds a source-admission check refusing noncomputable in executing modules).
     for the proof of a statement that is fixed before work starts and is about
     what exists. Either kind of challenge can have registered targets, and a
     target challenge can have none (for example,
-    [#132](https://github.com/rbeauchamp/acorn/issues/132) and
-    [#174](https://github.com/rbeauchamp/acorn/issues/174) are accepted
-    challenges with no registered target).
+    [#174](https://github.com/rbeauchamp/acorn/issues/174) is an accepted
+    challenge with no registered target).
 
   Four subject labels describe the area of work: `subject:proof` for proofs
   over executing definitions or mathematical models in `lean/AcornVerif/`,
@@ -186,8 +186,9 @@ adds a source-admission check refusing noncomputable in executing modules).
   passes, implementations and proofs. The first three accepted challenges
   ([#163](https://github.com/rbeauchamp/acorn/issues/163),
   [#174](https://github.com/rbeauchamp/acorn/issues/174) and
-  [#132](https://github.com/rbeauchamp/acorn/issues/132)) are starter target
-  challenges with proof and contract subjects (`subject:proof` and
+  [#132](https://github.com/rbeauchamp/acorn/issues/132), the last since closed
+  without being completed) were starter target challenges with proof and
+  contract subjects (`subject:proof` and
   `subject:contract`). [#135](https://github.com/rbeauchamp/acorn/issues/135)
   and [#134](https://github.com/rbeauchamp/acorn/issues/134) were checked and
   left unlabelled, with the reason recorded on each issue, until their
