@@ -1624,7 +1624,7 @@ restricts attributes to bare `AcornBoundaryAudit.allowedAttributes` plus
 `@[specialize <ident>...]` (refusing numeric literals, qualified names,
 local or scoped modifiers, and unreviewed attributes), enforces multi-package
 proof/tooling isolation in compiled executing closures
-(`AcornArtifacts.execPackageImportAllowed`, blocking all twelve locked
+(`AcornArtifacts.execPackageImportAllowed`, blocking all eleven locked
 proof/tooling packages, `-verif`, \_verif, and Verif suffixes, and proof-only module
 prefixes), and refuses a proof hole through the build, where a warning is an
 error.
