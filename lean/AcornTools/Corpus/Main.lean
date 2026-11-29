@@ -1,4 +1,8 @@
+module
+
 import AcornTools.Corpus.Audit
+
+public section
 
 unsafe def main (args : List String) : IO UInt32 := do
   try

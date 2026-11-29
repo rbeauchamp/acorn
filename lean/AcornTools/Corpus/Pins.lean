@@ -1,5 +1,9 @@
+module
+
 import NativeApp.MutationAudit
 import AcornTools.TrackedFiles
+
+public section
 
 namespace AcornPinAudit
 

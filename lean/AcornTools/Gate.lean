@@ -1,6 +1,11 @@
+module
+
 import AcornTools.ModuleInventory
+import AcornTools.Ownership
 import AcornTools.OwnershipSource
 import AcornTools.TrackedFiles
+
+public section
 
 namespace AcornGate
 

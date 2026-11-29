@@ -82,4 +82,91 @@ def statement : BlockCommandOf StatementArgs
     let text := "theorem " ++ signature.fmt.pretty 100 ++ "\n"
     ``(Verso.Doc.Block.other (Block.fenced "lean" $(quote text)) #[])
 
+private def resolveCanonicalExtension (kind : String) (name : Ident) (allowed : Array Name) :
+    DocElabM Name := do
+  let resolved ← realizeGlobalConstNoOverloadWithInfo name
+  unless allowed.contains resolved do
+    let expected := String.intercalate ", " (allowed.toList.map toString)
+    throwErrorAt name
+      "{kind} `{name.getId}` resolved to `{resolved}`, expected one of: {expected}"
+  return resolved
+
+@[part_command Lean.Doc.Parser.Block.command]
+def admitPartCommand : PartCommand
+  | .command v => do
+    if v.name.getId == `include then
+      match ← PartElabM.liftDocElabM (parseArgs v.args) with
+      | #[.anon (.num _), .anon (.name target)]
+      | #[.anon (.name target)] =>
+        unless (`AcornDocs).isPrefixOf target.getId do
+          throwErrorAt target "unadmitted include target `{target.getId}`"
+        throwUnsupportedSyntax
+      | _ => throwErrorAt v.stx "invalid arguments to `include`"
+    else if v.name.getId == `includeLiterate then
+      throwErrorAt v.name "unadmitted part command `includeLiterate`"
+    else
+      throwUnsupportedSyntax
+  | _ => throwUnsupportedSyntax
+
+@[block_expander Lean.Doc.Parser.Block.command]
+def admitBlockCommand : BlockExpander
+  | .command v => do
+    withRef v.stx <| withFreshMacroScope <| withIncRecDepth <| do
+      let resolved ← resolveCanonicalExtension "block command" v.name #[``AcornSite.statement]
+      let argVals ← parseArgs v.args
+      let genre := (← readThe DocElabContext).genreSyntax
+      if resolved == ``AcornSite.statement then
+        let parsed : StatementArgs ← ArgParse.parse argVals
+        let termStx ← statement parsed
+        ``(Verso.Doc.Block.concat (genre := $(⟨genre⟩)) #[$termStx])
+      else
+        throwErrorAt v.name "unadmitted block command `{resolved}`"
+  | _ => throwUnsupportedSyntax
+
+@[inline_expander Lean.Doc.Parser.Inline.role]
+def admitRole : InlineExpander
+  | .role v => do
+    withRef v.stx <| withFreshMacroScope <| withIncRecDepth <| do
+      let resolved ← resolveCanonicalExtension "role" v.name
+        #[``AcornSite.decl, ``AcornSite.leanModule, ``AcornSite.splice, ``AcornSite.spliceCode]
+      let argVals ← parseArgs v.args
+      let genre := (← readThe DocElabContext).genreSyntax
+      let parsed : Unit ← ArgParse.parse argVals
+      let termStx ←
+        if resolved == ``AcornSite.decl then decl parsed v.content
+        else if resolved == ``AcornSite.leanModule then leanModule parsed v.content
+        else if resolved == ``AcornSite.splice then splice parsed v.content
+        else if resolved == ``AcornSite.spliceCode then spliceCode parsed v.content
+        else throwErrorAt v.name "unadmitted role `{resolved}`"
+      ``(($termStx : Verso.Doc.Inline $(⟨genre⟩)))
+  | _ => throwUnsupportedSyntax
+
+@[block_expander Lean.Doc.Parser.Block.codeblock]
+def admitCodeBlock : BlockExpander
+  | .codeblock v => do
+    let some nameStx := v.name?
+      | return ← ``(Verso.Doc.Block.code $(quote v.getVersoCodeBlock))
+    withRef v.stx <| withFreshMacroScope <| withIncRecDepth <| do
+      let resolved ← resolveCanonicalExtension "code block" nameStx
+        #[``AcornSite.sh, ``AcornSite.spliced]
+      let argVals ← parseArgs v.args
+      let genre := (← readThe DocElabContext).genreSyntax
+      let termStx ←
+        if resolved == ``AcornSite.sh then
+          let parsed : Unit ← ArgParse.parse argVals
+          sh parsed v.content
+        else if resolved == ``AcornSite.spliced then
+          let parsed : SplicedArgs ← ArgParse.parse argVals
+          spliced parsed v.content
+        else
+          throwErrorAt nameStx "unadmitted code block `{resolved}`"
+      ``(Verso.Doc.Block.concat (genre := $(⟨genre⟩)) #[$termStx])
+  | _ => throwUnsupportedSyntax
+
+@[block_expander Lean.Doc.Parser.Block.directive]
+def admitDirective : BlockExpander
+  | .directive v =>
+    throwErrorAt v.name "unadmitted directive `{v.name.getId}`"
+  | _ => throwUnsupportedSyntax
+
 end AcornSite

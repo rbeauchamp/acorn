@@ -1,4 +1,8 @@
+module
+
 import AcornTools.Theorems
+
+public section
 
 unsafe def main (args : List String) : IO UInt32 := do
   unless args.isEmpty do

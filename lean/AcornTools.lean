@@ -1,1 +1,3 @@
-import AcornTools.ModuleInventory
+module
+
+public import AcornTools.ModuleInventory
