@@ -64,6 +64,197 @@ the wrong quantity. A known incompatibility or degeneracy needs a correction
 with a formal characterization and closure at the strongest applicable layer
 in `AGENTS.md`; disclosure or hoped-for tuning does not clear it.
 
+**Setting and cost clauses against their sources.** The bar combines directions
+from the Alberta Plan, Oak Lab and the streaming continual-learning literature
+with stricter engineering and admission choices made by Acorn (and, for resets,
+the owner's decision [fork F3](mission-contract.md#fork-f3-the-world-may-restart-the-agent-never-does)).
+Each clause is read against its primary texts as follows (every PDF and post
+page below was read directly on 2026-11-29; talk and archived-page passages
+come from the audited records in
+[contract 3](mission-contract.md#contract-3-invariants-of-learning-from-one-stream)):
+
+- **One unbroken stream.** Sutton, Bowling & Pilarski, *The Alberta Plan for AI
+  Research*, [arXiv:2208.11173v3](https://arxiv.org/abs/2208.11173v3) (2023),
+  "Research Vision", pp. 1–2, frame long-lived agents in "non-stationary,
+  continuing environments" under temporal uniformity ("There are no special
+  training periods", "If the agent learns or plans, then it learns or plans on
+  every time step", p. 2) while acknowledging "there may be situations in which
+  it is preferable to depart from absolute temporal uniformity" (p. 2), and
+  Step 6 (p. 8) converts episodic benchmarks to continuing versions; Sutton's
+  talk slides (*The Alberta Plan for AI Research*, Aug. 25, 2022,
+  [PDF](http://incompleteideas.net/Talks/AlbertaPlan.pdf), slide 5) summarize
+  the preferred setting as "no episodes, no discounting". Javed, Shah, Sutton &
+  White, *Scalable Real-Time Recurrent Learning Using Columnar-Constructive
+  Networks*, JMLR 24 (2023)
+  ([PDF](https://www.jmlr.org/papers/volume24/23-0367/23-0367.pdf)), §1 p. 2
+  and §2 p. 4, and Javed, Sharifnassab & Sutton, *SwiftTD: A Fast and Robust
+  Algorithm for Temporal Difference Learning*, RLJ vol. 2 / RLC 2024
+  ([PDF](https://rlj.cs.umass.edu/2024/papers/RLJ_RLC_2024_111.pdf)), Abstract
+  p. 1 (RLJ p. 840) and §1 p. 2 (RLJ p. 841), study prediction from "an online
+  stream" with "no distinction between learning and deployment"; Javed in
+  Sequoia Capital's 2026 interview names a single stream as the common case
+  while noting multi-user batch continual learning exists
+  ([contract 3](mission-contract.md#contract-3-invariants-of-learning-from-one-stream)).
+  Enforcing one unbroken agent stream as a strict admission bar without
+  exceptions—whereas the streaming deep RL and recurrent-memory papers evaluate
+  on episodic or segmented benchmarks (below) and Acorn allows world restarts
+  under [fork F3](mission-contract.md#fork-f3-the-world-may-restart-the-agent-never-does)—is
+  Acorn's admission policy.
+- **Batch size one.** *The Alberta Plan* (`arXiv:2208.11173v3`) does not use
+  the phrase "batch size one"; it states a "strong preference ... to fully
+  process events as they occur" using "the most recent events together with
+  short-term credit-assignment memories such as eligibility traces" ("Designing
+  around a base agent", p. 5) and frames Step 1 over single examples (pp. 6–7).
+  Javed & Sutton, *The Big World Hypothesis and its Ramifications for
+  Artificial Intelligence*, Oak Lab post (2024,
+  [page](https://oaklab.ai/posts/the-big-world-hypothesis), section "Need for
+  Computationally Efficient Learning Algorithms") treat mini-batch size as a
+  compute-versus-capacity trade-off ("an agent can double the number of
+  parameters by halving the mini-batch size"). Explicit batch-size-one
+  statements come from Oak Lab's *Mission* (archived, audited in
+  [contract 3](mission-contract.md#contract-3-invariants-of-learning-from-one-stream):
+  "Our batch-size-one learning algorithms") and *Making Learning Abundant*
+  (Nov. 18, 2026, [page](https://oaklab.ai/posts/making-learning-abundant.html),
+  section "A glimpse at Oak Lab’s approach to computationally efficient
+  learning from experience": "batch-size-one learning"), Javed, Shah, Sutton &
+  White (JMLR 24, 2023, App. A.2 p. 18: "Every observation is processed once"),
+  and the streaming deep RL and recurrent-memory papers: Vasan, Elsayed, Azimi,
+  He, Shariar, Bellinger, White & Mahmood, *Deep Policy Gradient Methods
+  Without Batch Updates, Target Networks, or Replay Buffers*, NeurIPS 37 (2024;
+  [arXiv:2411.15370v2](https://arxiv.org/abs/2411.15370v2), 2025, Abstract p. 1
+  and §1 pp. 1–2: "updates only use the most recent sample without batch
+  updates", "'buffer size' of 1"); Elsayed, Vasan & Mahmood, *Streaming Deep
+  Reinforcement Learning Finally Works*,
+  [arXiv:2410.14606v2](https://arxiv.org/abs/2410.14606v2) (2024, §1 p. 2:
+  "updates from immediate individual samples", "does not permit the use of a
+  replay buffer or batch updates"), revised with E. S. Lupu as
+  [arXiv:2410.14606v3](https://arxiv.org/abs/2410.14606v3) (2026, §2 p. 3 and
+  §3 p. 5: "reduce the experience buffer to one transition and enforce an
+  immediate update", "process one sample at a time"); Sharifnassab, Elsayed, De
+  Asis, Mahmood & Sutton, *Intentional Updates for Streaming Reinforcement
+  Learning*, [arXiv:2604.19033v1](https://arxiv.org/abs/2604.19033v1) (2026,
+  Abstract and §1 p. 1: "batch size=1" / "batch size of one", §7.1 p. 6, App. E
+  p. 17); and Elsayed, Pham & Mahmood, *Streaming Recurrent Memory*,
+  [arXiv:2610.34833v1](https://arxiv.org/abs/2610.34833v1) (2026, §4.3 p. 9,
+  §6 p. 12: "batch size one", though its MQAR experiment accumulates gradients
+  and updates once per sequence, App. D.7 p. 24). Requiring batch size one on
+  every step without per-sequence exceptions is Acorn's admission choice.
+- **No replay.** *The Alberta Plan* (`arXiv:2208.11173v3`) does not mention
+  replay buffers, stating instead its preference to process events as they
+  occur (p. 5) and to plan with a learned model on every step (p. 4); neither
+  does the Big World Hypothesis post. No-replay is stated by Oak Lab (*Mission*,
+  archived, and *Making Learning Abundant*, 2026: "without ever storing or
+  replaying data"), Sutton's OaK talks (RLC 2025 slide at 21:57, "streams the
+  experiential data (never saves it)"; AGI-25 keynote at 6:29:15, "exclude
+  things like replay buffers" under compute limits; audited in
+  [contract 3](mission-contract.md#contract-3-invariants-of-learning-from-one-stream)),
+  Javed, Shah, Sutton & White (JMLR 24, 2023, §1 p. 2: "does not postpone
+  learning to the future by storing data"), Javed, Sharifnassab & Sutton
+  (RLJ 2 / RLC 2024, §1 p. 2 / RLJ p. 841: replay-buffer multi-update learning
+  "is computationally wasteful", "makes agents less reactive", motivating
+  algorithms that "remove the need for storing and replaying data"), Vasan et
+  al. (NeurIPS 2024, `arXiv:2411.15370v2`, Abstract and §1 pp. 1–2), Elsayed et
+  al. (`arXiv:2410.14606v2`, §1 pp. 2–3; `arXiv:2410.14606v3`, §1 p. 2 and §4
+  p. 9), Sharifnassab et al. (`arXiv:2604.19033v1`, §2 p. 2 and §8 p. 7), and
+  Elsayed, Pham & Mahmood (`arXiv:2610.34833v1`, Abstract p. 1 and §4 p. 7).
+  It is a chosen streaming discipline rather than universal across Sutton's
+  co-authored work—for example, Javed, Modayil, Kennickell, Sutton & Carmack,
+  *Physical Atari*, RLC 2026
+  ([arXiv:2606.19357v1](https://arxiv.org/abs/2606.19357v1), §4 p. 8), learns
+  from a replay buffer. Enforcing no replay strictly—and drawing the exact line
+  between stored experience and feature vectors kept for model-based planning
+  ([PAR-14](#par-14--background-planning),
+  [obligation 7](mission-contract.md#open-obligations))—is Acorn's policy.
+- **No target network.** **Acorn's own engineering and admission choice,
+  aligned with the streaming deep RL papers below rather than attributed to the
+  Alberta Plan, Big World Hypothesis or Oak Lab.** Neither *The Alberta Plan*
+  (`arXiv:2208.11173v3`), Javed & Sutton's Big World Hypothesis post (2024),
+  Oak Lab's *Making Learning Abundant* (2026), SwiftTD (RLJ 2024),
+  Columnar-Constructive Networks (JMLR 2023) nor *Streaming Recurrent Memory*
+  (`arXiv:2610.34833v1`) mentions target networks. The criterion appears in
+  streaming deep RL: Vasan et al. (NeurIPS 2024, `arXiv:2411.15370v2`, title,
+  §1 pp. 1–2, §3 p. 4, and §5.3 p. 9) eliminate target networks, reporting that
+  target networks slow online RL via delayed value propagation, show no
+  empirical benefit over Polyak coefficient τ = 1 on Ant-v4, Hopper-v4 and
+  Humanoid-v4, and add memory and complexity; Elsayed, Vasan & Mahmood (`arXiv:2410.14606v2`, §1
+  p. 3) describe Stream-X as learning "without using replay buffers, batch
+  updates, or target networks" (in `arXiv:2410.14606v3`, Stream-X keeps no
+  target networks in Algs. 1–2 pp. 8–9 and Algs. 5–6 pp. 29–30 and §8 p. 15
+  cites Vasan et al. for learning without them, whereas its streaming baselines
+  DQN1 and SAC1 retain target networks, §2 p. 3, App. E.3 p. 38 and App. E.4
+  p. 39); and
+  Sharifnassab et al. (`arXiv:2604.19033v1`, §8 p. 7) characterize fully
+  streaming deep RL as updating "without replay buffers, target networks, or
+  mini-batches" (noting target-network forward-pass cost in App. E p. 17).
+  Holding "no target network" as a uniform bar across all admitted mechanisms
+  is Acorn's admission choice.
+- **No resets.** **Acorn's policy and the owner's decision
+  ([fork F3](mission-contract.md#fork-f3-the-world-may-restart-the-agent-never-does),
+  [contract 3](mission-contract.md#contract-3-invariants-of-learning-from-one-stream)
+  sentence 4, and [departure 13](mission-contract.md#departures-from-the-research)
+  from the research), not a rule enforced by the primary literature.** While
+  *The Alberta Plan* (`arXiv:2208.11173v3`, p. 2 and Step 6 p. 8; slides,
+  slide 5) favors continuing, non-episodic interaction and temporal uniformity,
+  it states no blanket ban on internal resets (and Steps 2 and 11 replace
+  features and elements continually, pp. 7–8, 10). Published continual and
+  streaming agents routinely clear transient, trace or recurrent state at
+  episode or segment boundaries: Silver, Sutton & Müller, *Sample-Based
+  Learning and Search with Permanent and Transient Memories*, ICML 2008
+  ([PDF](http://incompleteideas.net/papers/SSM-08.pdf), §4 p. 4) clear
+  transient memory at each real episode; Vasan et al. (NeurIPS 2024,
+  `arXiv:2411.15370v2`, §2 p. 2, Alg. 1 p. 4) run a one-step episodic loop with
+  no eligibility traces that resets the episode state S and episodic return
+  accumulator G ← 0 each episode; Elsayed et al. run episodic loops that reset
+  eligibility traces at each episode boundary and reset the discounted reward
+  trace at terminal or episode boundaries (`arXiv:2410.14606v2`, Algs. 7–8
+  p. 11 and Alg. 5 p. 10; `arXiv:2410.14606v3`, §3 p. 6 and Algs. 1–2 pp. 8–9,
+  even as `arXiv:2410.14606v3` §4.1 p. 10 avoids switch-triggered weight resets
+  on non-stationary Ant); and Elsayed, Pham &
+  Mahmood (`arXiv:2610.34833v1`, [INC-1](#inc-1--streaming-recurrent-memory))
+  state that SRM is designed for streaming training "without resetting or
+  storing contexts" (§5 p. 12) and reset in Algorithm 1 only on a stream reset
+  flag (App. A p. 18; clock reset at stream boundaries, App. C p. 19), yet
+  reset the recurrent state at every story boundary in TinyStories (§4.3 p. 9,
+  App. D.9 p. 26) and per example in App. D.4 (p. 22), and reset eligibility
+  traces at each Associative T-Maze episode end (App. D.8 p. 25). Acorn admits
+  a mechanism whose update itself takes no reset (and distinguishes agent
+  memory resets from individual unit replacement in
+  [PAR-11](#par-11--generate-and-test-tester) and option-boundary trace release
+  in [PAR-7](#par-7--options-and-interruption)/[PAR-17](#par-17--off-policy-option-learning);
+  [obligation 29](mission-contract.md#open-obligations)).
+- **Bounded work per step and affordability (`O(active)` work, `O(d)` memory).**
+  The primary sources support fixed, non-growing per-step resource budgets,
+  parameter-linear scaling and sparse computation in direction, while the exact
+  `O(active)` / `O(d)` admission wording is **Acorn's own standard**
+  ([contract 3](mission-contract.md#contract-3-invariants-of-learning-from-one-stream),
+  sentence 2). Specifically: *The Alberta Plan* (`arXiv:2208.11173v3`) states
+  that computer power "is never infinite" and asks for uniform, small time
+  steps ("Research Vision", p. 3), a "resource budget" for features (Step 2,
+  p. 7) and recurrent networks doing "a limited amount of processing per
+  observation" (Step 3, p. 8); Javed & Sutton's Big World Hypothesis post
+  (2024, sections "Need for Computationally Efficient Learning Algorithms" and
+  "Benchmarking Algorithms in Big Worlds") motivates restricting operations,
+  memory, bandwidth or energy; Javed, Shah, Sutton & White (JMLR 24, 2023)
+  state a "fixed amount of computational resources throughout its lifetime"
+  (§1 p. 2), "a fixed per-step compute and memory budget" (§2.1 p. 4) and
+  columnar RTRL scaling linearly in parameters, O(|θ_t|) (Abstract p. 1, §1
+  p. 2, §3.1 eq. (9) p. 7); Sutton's 2026 MIT CSAIL lecture caps feature growth
+  ([contract 3](mission-contract.md#contract-3-invariants-of-learning-from-one-stream));
+  Elsayed, Pham & Mahmood (`arXiv:2610.34833v1`) require a "non-growing state"
+  (§1 p. 2) and reject full BPTT because per-step compute and memory grow with
+  sequence length (§2.1 p. 3, §3 p. 5 desideratum D2); Oak Lab's *Making
+  Learning Abundant* (2026) cites "sparse distributed representations, which
+  can be implemented as event-driven networks" combined with batch-size-one
+  learning for sparse computation; and SwiftTD (RLJ 2 / RLC 2024, Algorithm 1
+  p. 9 / RLJ p. 848) and Swift-Sarsa (`arXiv:2507.19539v1`, Algorithm 1
+  printed p. 4) iterate sparsely over nonzero traces and active features rather
+  than sweeping all features (note that update work therefore tracks both the
+  eligible trace set and active features, as [PAR-2](#par-2--swift-sarsa)
+  records, and dense recurrent units assessed in
+  [INC-1](#inc-1--streaming-recurrent-memory) and
+  [INC-2](#inc-2--state-feedback-gated-column) satisfy linear-in-parameters
+  work `O(P)` rather than the bar's literal `O(active)`).
+
 **Material adaptation contract.** Each entry identifies the source mechanism,
 its state, update equations, interfaces and load-bearing assumptions. For each
 material change, record:
@@ -219,9 +410,15 @@ Adaptive sparse TD with per-feature step sizes. Projection, trace pruning, meta-
 
 ### PAR-2 · Swift-Sarsa
 
-[Source](https://arxiv.org/abs/2507.19539): Javed & Sutton, *Swift-Sarsa: Fast and Robust Linear Control*, arXiv:2507.19539v1 (2025), equation (4) (printed p. 1) and Algorithm 1 (printed p. 4). Execution owner: `Acorn.Sarsa`.
+[Source](https://arxiv.org/abs/2507.19539): Javed & Sutton, *Swift-Sarsa: Fast and Robust Linear Control*, arXiv:2507.19539v1 (2025), §2 and equation (4) (printed p. 1, PDF p. 2) and Algorithm 1 (printed p. 4, PDF p. 5). Execution owner: `Acorn.Sarsa`.
 
-On-policy per-action learners with semi-Markov credit. The declared Sarsa substitution does not implement every control variant; corrected meta-gradient and duration credit must retain their executed owners.
+On-policy per-action learners with semi-Markov credit. Swift-Sarsa is Acorn's chosen discrete-action control algorithm in place of the Alberta Plan's Step 4 actor-critic direction; it does not implement every control variant, and corrected meta-gradient and duration credit must retain their executed owners. This substitution is an algorithm choice admitted through PAR-2 rather than a hand-authored action-path bias, so it is not an entry in `Acorn.Departure` (`lean/Acorn/Provenance.lean`); the action-path departures its εz-greedy exploration implies are already registered as [D3](learned-only-binding.md#d3--exploration-duration--step-9) (`Acorn.Departure.explorationDuration`) and [D6](learned-only-binding.md#d6--exploration-rate--step-9) (`Acorn.Departure.explorationRate`).
+
+**Why Swift-Sarsa in place of actor-critic.** Three reasons govern this substitution (recorded here as the single owner, linked from [the design](design.md#implementation-scope) and [the baseline assessment](baseline-assessment.md#baseline-scorecard)):
+
+- *Alberta Plan Step 4 states no case against action-value control.* Step 4 of *The Alberta Plan for AI Research*, "Control I: Continual actor-critic control" (Sutton, Bowling & Pilarski, [arXiv:2208.11173v3](https://arxiv.org/abs/2208.11173v3), 2023, p. 8), asks for an actor-critic algorithm in its sequential sub-steps but gives no argument for actor-critic over action-value control; across the full paper, Sarsa, action values, Q-learning and ε-greedy are never mentioned.
+- *Later work by the plan's authors and collaborators uses action-value control for discrete actions.* For discrete action spaces, subsequent streaming work from the same research group uses action-value methods beside actor-critic for continuous control: Swift-Sarsa itself is limited to discrete actions with ε-greedy or softmax policies (Javed & Sutton, [arXiv:2507.19539v1](https://arxiv.org/abs/2507.19539v1), 2025, §2 printed p. 1); *Streaming Deep Reinforcement Learning Finally Works* pairs streaming Q(λ) and streaming SARSA(λ) on discrete-action MinAtar and Atari benchmarks with a Gaussian-policy streaming actor-critic on continuous-control MuJoCo and DM Control tasks (Elsayed, Vasan & Mahmood, [arXiv:2410.14606v2](https://arxiv.org/abs/2410.14606v2), 2024, §3.5 Algs. 7–8 pp. 10–11, §4 pp. 12–15, App. A Alg. 10 p. 30, App. F.2–F.4 pp. 32–34; revised with E. S. Lupu as [arXiv:2410.14606v3](https://arxiv.org/abs/2410.14606v3), 2026, §2 p. 4, §3 Algs. 1–2 pp. 8–9, App. B Alg. 6 p. 30, App. E.4 p. 39, noting softmax can also parameterize discrete policies while evaluating Stream-Q and Stream-SARSA on discrete Atari and Stream-AC on continuous control); and *Intentional Updates for Streaming Reinforcement Learning* evaluates Intentional Q-learning / Intentional Q(λ) with ε-greedy behavior on discrete-action Atari and MinAtar beside Intentional AC for continuous control in MuJoCo and DM Control (Sharifnassab, Elsayed, De Asis, Mahmood & Sutton, [arXiv:2604.19033v1](https://arxiv.org/abs/2604.19033v1), 2026, §6 Alg. 2 p. 5, §§7.2–7.4 p. 6, App. D.1–D.3 pp. 14–15).
+- *Acorn's options interfaces read action and option values.* Every options interface Acorn runs consumes action or option values directly: value-based option interruption ([PAR-7](#par-7--options-and-interruption)), option-value planning backups ([PAR-14](#par-14--background-planning)), and tree-backup off-policy option credit alongside the policy-distribution consistency test for option models ([PAR-17](#par-17--off-policy-option-learning)).
 
 **Adaptation and rationale.** One persistent value-difference register and per-action learners specialize the step-size machinery to on-policy control. Semi-Markov duration catch-up uses Sutton, Precup & Singh, *Between MDPs and semi-MDPs*, Artificial Intelligence 112 (1999), equations (8)–(9), p. 190, at meta decisions, while `Controller.stopStep` applies Sutton, Machado et al., *Reward-respecting subtasks for model-based reinforcement learning*, Artificial Intelligence 324 (2023), 104001, §3 `UpdateWeights&Traces` at `β = 1` with zero trace decay and structural trace release; primitive credit uses executed actions each learning step. The eligibility set, not only the active feature set, owns update cost.
 
@@ -596,7 +793,7 @@ It is not rejected, because the standard rejects on an actual incompatible depen
 - *Two divisions.* The key's norm can vanish, because the fixed maps' ranges overlap in the paper's configurations, and the axis U x vanishes on the kernel of U (published unit only). Correction: a total definition, with no write and an identity transition.
 - *Distinct addresses.* §3.1 says the fixed maps keep "distinct inputs at distinct addresses". Over all inputs that is false: with d = dk = 32 (Table 3) the content part of the key maps R⁶⁴ to R³². Correction: rely on it at most for finite sets in general position.
 
-**Setting.** One stream at batch size one, no replay, no target network and bounded work per step; the MQAR experiment updates once per sequence instead of once per step (D.7). Algorithm 1 resets only on a flag the stream raises, so a stream that never resets is admissible. The evidence does not reach that setting: the experiments run in sequences, stories or episodes, D.4 and D.9 reset the state, and D.8 resets the traces at each episode's end.
+**Setting.** One stream at batch size one, no replay, no target network (SRM is a recurrent memory unit and does not use or discuss target networks) and bounded work per step (§4 p. 7, §5 p. 12, §6 p. 12); the MQAR experiment departs from per-step updating by accumulating gradients within each sequence and updating once per sequence (App. D.7, p. 24). Algorithm 1 (App. A, p. 18) resets its hidden state only on a stream reset flag (with the oscillatory clock reset alongside the recurrent state at stream boundaries, App. C, p. 19), so a stream that never resets is admissible in form. The paper's empirical evidence does not reach that unbroken setting: its experiments run in sequences, stories or episodes, resetting the recurrent state at every story boundary in TinyStories (§4.3 p. 9, App. D.9 p. 26) and per example in App. D.4 (p. 22), and resetting eligibility traces at each Associative T-Maze episode's end (App. D.8, p. 25).
 
 **Cost.** Derived from Eq. 6, §3 and Appendix C, with input width d, key width dk, value width dv, Nₕ read heads, C clock rotors and tracking width G (here d is the paper's input width, not the number of feature slots). Per unit, not counting the tracking parameters' learned d + 1 or their forward G·d + d + 2G:
 
