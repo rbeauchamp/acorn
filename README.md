@@ -74,7 +74,11 @@ viewer shows the run stopped. Once started, it runs continuously until you stop
 it, with no configuration required. The first launch needs internet access and
 may trigger system installation prompts; subsequent launches reuse installed
 dependencies and unchanged build outputs. Automatic setup supports macOS and
-Ubuntu/Debian Linux.
+Ubuntu/Debian Linux; running the full merge gate (`./scripts/gate.sh`) locally
+requires Apple silicon macOS (`Darwin-arm64`) or x86-64 Ubuntu/Debian Linux
+(`Linux-x86_64`), matching `lean/no-comments.pin` (Intel macOS and arm64 Linux
+contributors can run `./scripts/verify.sh` locally after manual setup; see
+[platform setup](docs/verification.md#platform-setup)).
 
 <details>
 <summary>Need to get the code first?</summary>
@@ -268,7 +272,7 @@ Lean.
 | Contracts & research status | Formal mission contracts, open obligations, unresolved research questions, baseline assessment, and roadmap | [Mission contract](docs/mission-contract.md), [Research frontier and limitations](docs/frontier.md), [Baseline assessment](docs/baseline-assessment.md), and [Roadmap](docs/roadmap.md) |
 | Learned agent state | Frame specification and referee review criteria for learned-state submissions | [The frame of a learned-state result](docs/learned-state-frame.md) and [How a submission on learned agent state is checked](docs/learned-state-check.md) |
 | Architecture & live upgrades | Modular 4-layer federation and always-on operational lifecycle | [Architectural intent](docs/architectural-intent.md) and [Architectural foundation](docs/architecture-foundation.md) |
-| Contributing & challenges | Contribution workflow, review protocol, challenge instructions, and landed credits | [Contributing](CONTRIBUTING.md), [Review protocol](docs/review-protocol.md), [Challenges](docs/challenges.md), and [Challenge board](docs/challenge-board.md) |
+| Contributing & governance | Contribution workflow, governance index, review protocol, challenge instructions, and landed credits | [Contributing](CONTRIBUTING.md), [Governance](GOVERNANCE.md), [Review protocol](docs/review-protocol.md), [Challenges](docs/challenges.md), and [Challenge board](docs/challenge-board.md) |
 
 ## Lean package layout
 
@@ -286,7 +290,8 @@ including from outside contributors and their AI agents through
 [challenges](docs/challenges.md). Questions about an equation, an adaptation, or an
 unclear explanation are useful contributions too; join
 [GitHub Discussions](https://github.com/rbeauchamp/acorn/discussions) or see
-[support](SUPPORT.md) for where to ask and what to include, and the
+[support](SUPPORT.md) for where to ask and what to include, [governance](GOVERNANCE.md)
+for standing decision authority and release status, and the
 [code of conduct](CODE_OF_CONDUCT.md) for community standards. Report vulnerabilities through
 [private reporting](SECURITY.md), not public issues. MIT licensed; see
 [LICENSE](LICENSE). Dependencies retain their own licenses.

@@ -1,0 +1,87 @@
+name: Defect report
+description: Report a soundness, contract, specification, runtime, viewer, or documentation defect
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form for concrete defects in code, proofs, specifications, gates, or documentation.
+
+        - **Security vulnerabilities:** Do not report security flaws or trusted-base gate bypasses in public issues; use [GitHub private vulnerability reporting](https://github.com/rbeauchamp/acorn/security/advisories/new) ([SECURITY.md](https://github.com/rbeauchamp/acorn/blob/main/SECURITY.md)).
+        - **Questions and discussions:** For open-ended questions, conjectures, or research criticism, start a thread in [GitHub Discussions](https://github.com/rbeauchamp/acorn/discussions) or see [SUPPORT.md](https://github.com/rbeauchamp/acorn/blob/main/SUPPORT.md).
+        - **Zero-run and evidence rules:** Per [CONTRIBUTING.md](https://github.com/rbeauchamp/acorn/blob/main/CONTRIBUTING.md#running-a-program), do not launch `./scripts/start.sh` or step the agent or one of its learners in work on a change without owner authorization. Counterexamples diagnose missing invariants or contracts to close the whole defect class by type, proof, or gate check, never scenario tests.
+  - type: input
+    id: commit
+    attributes:
+      label: Baseline commit SHA
+      description: Output of `git rev-parse HEAD` where the defect occurs.
+      placeholder: "0bfb7666..."
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Operating system and architecture
+      description: Local `./scripts/gate.sh` supports `Darwin-arm64` and `Linux-x86_64`; see `docs/verification.md#platform-setup`.
+      options:
+        - Darwin-arm64 (Apple silicon macOS — supported merge-gate platform)
+        - Linux-x86_64 (Ubuntu/Debian x86-64 — supported merge-gate platform)
+        - Darwin-x86_64 (Intel macOS — outside local merge-gate platform contract)
+        - Linux-aarch64 (arm64 Linux — outside local merge-gate platform contract)
+        - Platform-independent (specification, proof, or documentation)
+        - Other (specify in the diagnostic section below)
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and evidence
+      description: State the expected vs. actual behavior or contract gap and the affected module, theorem, or document owners.
+      placeholder: "Expected: ... Actual: ... Affected owners: ..."
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostic
+    attributes:
+      label: Diagnostic command, reproduction, or structural argument
+      description: Give the smallest command, inspection step, or counterexample that demonstrates the defect. For setup, build, or gate defects, include the exact command run, its terminal output, and `./scripts/lean.sh provision-status` (if dependencies are provisioned).
+      placeholder: "Command: ./scripts/verify.sh (or inspection step / counterexample)"
+    validations:
+      required: true
+  - type: dropdown
+    id: how_found
+    attributes:
+      label: How found
+      description: Select how the defect was observed. Selecting `live run` applies only to an authorized run under `CONTRIBUTING.md#running-a-program`; never start an unauthorized agent or learner run to reproduce a defect.
+      options:
+        - inspection
+        - proof attempt
+        - gate run
+        - live run (authorized run only — do not start an unauthorized agent/learner run)
+    validations:
+      required: true
+  - type: textarea
+    id: retrospective
+    attributes:
+      label: Defect-class retrospective
+      description: Record how to close the whole defect class and why the system let it arise undetected.
+      value: |
+        - Failed mission-level property:
+        - Executable contract to close the class:
+        - Assumption that stood in for that contract:
+        - Root cause and link change:
+        - Class (external system behaviour | case coverage | prose nothing enforces | theorem misses executed path | plain logic | requirement gap | time budget | stale text | process):
+        - External system (if any):
+        - Earlier issue repeated (if any):
+    validations:
+      required: false
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Confirmations
+      options:
+        - label: This is not a security vulnerability or trusted-base gate bypass (those go to SECURITY.md / GitHub private vulnerability reporting).
+          required: true
+        - label: No unauthorized agent or learner run was executed to file this report (CONTRIBUTING.md#running-a-program).
+          required: true

@@ -8,7 +8,11 @@ start with the [README](../README.md#start-with-the-live-viewer).
 
 Run `./scripts/verify.sh` in the actual Git checkout after provisioning the pinned
 Lean, Mathlib, FloatLib, lean-intent and Verso dependencies, ShellCheck `0.11.0`,
-a C compiler, OpenSSL 3 and GNU coreutils.
+a C compiler, OpenSSL 3 and GNU coreutils. On supported merge-gate platforms
+(`Darwin-arm64` Apple silicon macOS and `Linux-x86_64` Ubuntu/Debian Linux),
+`./scripts/gate.sh provision` provisions every pinned dependency together before
+running `./scripts/gate.sh` or `./scripts/verify.sh`; see
+[platform setup](#platform-setup) for manual setup on Intel macOS or arm64 Linux.
 Each run of the command has a hard 360-second deadline, which includes the
 project compilation the run does and every ordinary check; from cold project
 outputs that is the whole build. The [merge gate](#build-and-source-inventory)
@@ -77,7 +81,26 @@ sudo apt-get update
 sudo apt-get install -y build-essential curl git libgmp-dev openssl coreutils elan
 ```
 
-Then provision pinned ShellCheck `0.11.0` (`scripts/shellcheck.pin`, covering Apple silicon macOS, Intel macOS, x86-64 Linux and arm64 Linux) into `lean/.lake/packages` from the repository root using the shared checked helper (refusing symlinks outside the checkout, verifying archive and extracted binary SHA-256 digests and `--version`, and leaving user or system binaries untouched; alternatively, `./scripts/gate.sh provision` provisions all pinned dependencies together on supported merge-gate platforms):
+Then, on supported merge-gate platforms (`Darwin-arm64` Apple silicon macOS and
+`Linux-x86_64` Ubuntu/Debian Linux, matching `lean/no-comments.pin`), run one
+command from the repository root to provision all pinned Lean, Mathlib, FloatLib,
+lean-intent, Regula, Verso, `no-comments` and ShellCheck `0.11.0` dependencies
+together, then run the full merge gate (`./scripts/gate.sh`) or ordinary
+verification (`./scripts/verify.sh`):
+
+```sh
+./scripts/gate.sh provision
+./scripts/gate.sh
+```
+
+Contributors on Intel macOS or arm64 Linux are outside the local merge-gate
+platform contract: `./scripts/gate.sh` (and `./scripts/gate.sh provision`)
+refuses platforms without a pinned `no-comments` release in `lean/no-comments.pin`.
+On those hosts, use the manual provisioning commands below and run
+`./scripts/verify.sh` locally, relying on GitHub's `ubuntu-24.04` x64 workflow
+for the full merge gate.
+
+For manual provisioning (or on Intel macOS and arm64 Linux), first provision pinned ShellCheck `0.11.0` (`scripts/shellcheck.pin`, covering Apple silicon macOS, Intel macOS, x86-64 Linux and arm64 Linux) into `lean/.lake/packages` from the repository root using the shared checked helper (refusing symlinks outside the checkout, verifying archive and extracted binary SHA-256 digests and `--version`, and leaving user or system binaries untouched):
 
 ```sh
 ./scripts/shellcheck.sh provision
