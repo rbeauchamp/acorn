@@ -181,7 +181,8 @@ come from the audited records in
   updates, or target networks" (in `arXiv:2410.14606v3`, Stream-X keeps no
   target networks in Algs. 1–2 pp. 8–9 and Algs. 5–6 pp. 29–30 and §8 p. 15
   cites Vasan et al. for learning without them, whereas its streaming baselines
-  DQN1 and SAC1 retain target networks, §2 p. 3 and App. E.3 pp. 38–39); and
+  DQN1 and SAC1 retain target networks, §2 p. 3, App. E.3 p. 38 and App. E.4
+  p. 39); and
   Sharifnassab et al. (`arXiv:2604.19033v1`, §8 p. 7) characterize fully
   streaming deep RL as updating "without replay buffers, target networks, or
   mini-batches" (noting target-network forward-pass cost in App. E p. 17).
@@ -201,11 +202,14 @@ come from the audited records in
   Learning and Search with Permanent and Transient Memories*, ICML 2008
   ([PDF](http://incompleteideas.net/papers/SSM-08.pdf), §4 p. 4) clear
   transient memory at each real episode; Vasan et al. (NeurIPS 2024,
-  `arXiv:2411.15370v2`, §2 p. 2, Alg. 1 p. 4) and Elsayed et al.
-  (`arXiv:2410.14606v2`, Algs. 7–8 p. 11; `arXiv:2410.14606v3`, §3 p. 6 and
-  Algs. 1–2 pp. 8–9) run episodic loops that reset eligibility traces and the
-  reward trace at each episode boundary (even as `arXiv:2410.14606v3` §4.1 p. 10 avoids
-  switch-triggered weight resets on non-stationary Ant); and Elsayed, Pham &
+  `arXiv:2411.15370v2`, §2 p. 2, Alg. 1 p. 4) run a one-step episodic loop with
+  no eligibility traces that resets the episode state S and episodic return
+  accumulator G ← 0 each episode; Elsayed et al. run episodic loops that reset
+  eligibility traces at each episode boundary and reset the discounted reward
+  trace at terminal or episode boundaries (`arXiv:2410.14606v2`, Algs. 7–8
+  p. 11 and Alg. 5 p. 10; `arXiv:2410.14606v3`, §3 p. 6 and Algs. 1–2 pp. 8–9,
+  even as `arXiv:2410.14606v3` §4.1 p. 10 avoids switch-triggered weight resets
+  on non-stationary Ant); and Elsayed, Pham &
   Mahmood (`arXiv:2610.34833v1`, [INC-1](#inc-1--streaming-recurrent-memory))
   state that SRM is designed for streaming training "without resetting or
   storing contexts" (§5 p. 12) and reset in Algorithm 1 only on a stream reset
