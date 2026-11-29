@@ -115,7 +115,8 @@ def dayCycleExplained (c : Ctx) (a : Act) {lo hi hi' : E} (hlt : lo < hi) (hlt' 
       rulesOut := "Nothing by itself; it fixes only what the statements below talk about."
       allows := "Any world's situations, actions, sights and energy amounts."
       freedom := "None of its own. It carries no state from one tick to the next, so it is \
-        declared a plain value, of which obligation O4 asks nothing." }
+        declared a description made of functions, and obligation O4 asks that a world in which \
+        any of the three ignores its input fails the record." }
   dom := []
   props := [
     { requires := "A day lasts a fixed, even number of ticks, at least two. The night is one \

@@ -26,7 +26,7 @@ theorem day_o3 : O3 dayCycle :=
   dayCycle_o3 () .wait (lo := 0) (hi := 1) (Nat.lt_irrefl 0) quarterSight
 
 theorem day_o4 : O4 dayCycle :=
-  dayCycle_o4
+  dayCycle_o4 () .wait 0 0 Nat.lt_irrefl
 
 theorem day_o5 : O5 dayCycle .widest :=
   dayCycle_o5_widest
@@ -65,12 +65,11 @@ def dayRequired : LeanIntent.Required dayDeliverable where
     [⟨day_everyDayAlike⟩, ⟨day_seesQuarter⟩, ⟨day_refutes_dayOrNightOnly⟩, ⟨day_nightCostVaries⟩]
     "pilot blind formalization (docs/spec-first-pilot.md) predates committed blind records; \
       divergence consequences proved on dayCycle"
-  additional := [⟨day_not_o5_eq⟩]
+  additional := [⟨day_not_o5_eq⟩, ⟨dayCycle_not_o4_without_a_situation⟩]
 
 def hashRequired : LeanIntent.Required hashDeliverable where
   o2 := hashes_o2
-  o2Run := .deferred
-    "rbeauchamp/acorn#184 tracks proving O2Run and the implementation for AcornVerif.Intent.Hash.hashes"
+  o2Run := .proved hashes_o2Run
   o3 := hashes_o3
   o4 := hashes_o4
   freedom := .widest
