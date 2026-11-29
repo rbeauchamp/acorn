@@ -38,19 +38,34 @@ private def Store.next (store : Store) : BaseIO UInt64 :=
     set (sequence + 1)
     return sequence
 
+@[expose] def checkpointFileRights : IO.FileRight :=
+  { user := { read := true, write := true } }
+
+@[expose] def admitCheckpointFileType : IO.FS.FileType → Bool
+  | .file => true
+  | _ => false
+
 private def Store.reserve (store : Store) (destination : System.FilePath) : Nat → IO (Temporary .created)
   | 0 => throw (IO.userError "checkpoint temporary names exhausted")
   | remaining + 1 => do
     let sequence ← store.next
     let some path := temporaryPath destination store.process sequence
       | throw (IO.userError "checkpoint needs a filename")
-    try
-      let handle ← IO.FS.Handle.mk path .writeNew
+    let handle? ← try
+        pure (some (← IO.FS.Handle.mk path .writeNew))
+      catch error =>
+        match error with
+        | .alreadyExists _ _ _ => pure none
+        | _ => throw error
+    match handle? with
+    | some handle =>
+      try
+        IO.setAccessRights path checkpointFileRights
+      catch error =>
+        try IO.FS.removeFile path catch _ => pure ()
+        throw error
       return ⟨destination, path, handle⟩
-    catch error =>
-      match error with
-      | .alreadyExists _ _ _ => store.reserve destination remaining
-      | _ => throw error
+    | none => store.reserve destination remaining
 
 private def Temporary.write (temporary : Temporary .created) (bytes : ByteArray) : IO (Temporary .written) := do
   temporary.handle.write bytes
@@ -62,7 +77,8 @@ private def Temporary.flush (temporary : Temporary .written) : IO (Temporary .fl
 
 private def requestSync (program : System.FilePath) (kind : String) (path : System.FilePath) :
     IO Unit := do
-  let result ← IO.Process.output { cmd := program.toString, args := #[kind, path.toString] }
+  let result ← IO.Process.output {
+    cmd := program.toString, args := #[kind, path.toString], stdin := .null }
   unless result.exitCode == 0 do
     throw (IO.userError s!"checkpoint {kind} sync failed: {result.stderr}")
   unless result.stderr.isEmpty do
@@ -120,6 +136,9 @@ private def readChunks (handle : IO.FS.Handle) (remaining : Nat) (bytes : ByteAr
 termination_by remaining
 
 def readBounded (construction : AgentConstruction) (path : System.FilePath) : IO ByteArray := do
+  let metadata ← path.symlinkMetadata
+  unless admitCheckpointFileType metadata.type do
+    throw (IO.userError s!"checkpoint path is not a regular file: {path}")
   let handle ← IO.FS.Handle.mk path .read
   readChunks handle (maximumBytes construction) ByteArray.empty
 
