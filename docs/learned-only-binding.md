@@ -72,7 +72,7 @@ reviewed contract; usefulness requires separate prospective qualification.
 
 ### D2 · Spatial potentials — Step 10
 
-The ranked profile uses learned assignments; the spatial comparison uses authored potentials, which a world's frame carries and the grid world's adapter produces. F1–F3 describe the questions around model quality, planning and feature selection.
+The ranked profile uses learned assignments; the spatial comparison uses authored potentials, which a world's frame carries and the grid world's adapter produces. [RQ1](frontier.md#rq1--option-model-quality)–[RQ3](frontier.md#rq3--representation-and-retirement) describe the questions around model quality, planning and feature selection.
 
 Loci: `Acorn.Handcrafted.Observation`, `Acorn.Handcrafted.GridWorld`, `Acorn.Handcrafted.FeatureProfile`, `Acorn.Handcrafted.TemporalProfile`, `Acorn.Handcrafted.TemporalControl`, `Acorn.Handcrafted.DrawFirst`, `Acorn.Handcrafted.AgentAlignment`, `Acorn.Handcrafted.AgentEpisodes`, `Acorn.Handcrafted.Agent`, `Acorn.Handcrafted.StepParts`.
 

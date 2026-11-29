@@ -4,10 +4,10 @@
 
 Before opening a question, check the repository documentation:
 
-- [README](README.md) for launching the live viewer (`./scripts/start.sh`) and touring the repository layout;
+- [README](README.md) and [MISSION](MISSION.md) for Acorn's mission, launching the live viewer (`./scripts/start.sh`) and touring the repository layout;
 - [Verification and platform setup](docs/verification.md#platform-setup) for provisioning pinned Lean, Mathlib, FloatLib, Regula and Verso and resolving build or setup problems on macOS and Ubuntu/Debian Linux;
 - [Design](docs/design.md), [Prior-art review](docs/prior-art-review.md), [Learned-only binding](docs/learned-only-binding.md) and [Research frontier](docs/frontier.md) for implemented mechanisms, equations, adaptations, departures and open research questions;
-- [Contributing](CONTRIBUTING.md) and [Missions for outside contributors and agents](CONTRIBUTING.md#missions-for-outside-contributors-and-agents) for finding and claiming an open mission and running the merge gate (`./scripts/gate.sh`).
+- [Contributing](CONTRIBUTING.md), [Challenges](docs/challenges.md) and [Challenges for outside contributors and agents](CONTRIBUTING.md#challenges-for-outside-contributors-and-agents) for finding and claiming an open [challenge](docs/roadmap.md#glossary) and running the merge gate (`./scripts/gate.sh`).
 
 ## Where to ask questions
 
@@ -26,4 +26,4 @@ Do not post security vulnerabilities, credentials or private run data in public 
 
 Acorn is maintained by one owner ([@rbeauchamp](https://github.com/rbeauchamp)) and the organization's autonomous agents, with a target initial triage within seven days and no 24/7 coverage or guaranteed response schedule (see [Triage and response](CONTRIBUTING.md#triage-and-response)).
 
-Support covers questions about Acorn's specifications, proofs, equations, mission contracts, and reproducible build or gate problems on supported platforms. General Lean 4 or Mathlib tutoring and debugging of unsubmitted proof drafts are outside what a one-owner organization can provide; for missions, running `./scripts/gate.sh` locally gives immediate verification feedback before opening a pull request.
+Support covers questions about Acorn's specifications, proofs, equations, the [mission contract](docs/mission-contract.md), challenge contracts, and reproducible build or gate problems on supported platforms. General Lean 4 or Mathlib tutoring and debugging of unsubmitted proof drafts are outside what a one-owner organization can provide; for challenges, running `./scripts/gate.sh` locally gives immediate verification feedback before opening a pull request.
