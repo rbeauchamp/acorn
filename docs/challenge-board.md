@@ -1,18 +1,15 @@
 # Challenge board
 
-This page is a copy of what GitHub records about Acorn's [challenges](roadmap.md#glossary), derived at 2026-11-29T02:23:57Z. GitHub is the record: this copy may lag it and never overrides it. For the current state, see the [open challenges on GitHub](https://github.com/rbeauchamp/acorn/issues?q=is%3Aopen+label%3Achallenge). [Regenerating the board](challenges.md#regenerating-the-board) says how this page is made. New to challenges? [Start here](challenges.md).
+This page is a copy of what GitHub records about Acorn's [challenges](roadmap.md#glossary), derived at 2026-11-29T13:14:46Z. GitHub is the record: this copy may lag it and never overrides it. For the current state, see the [open challenges on GitHub](https://github.com/rbeauchamp/acorn/issues?q=is%3Aopen+label%3Achallenge). [Regenerating the board](challenges.md#regenerating-the-board) says how this page is made. New to challenges? [Start here](challenges.md).
 
 ## Open challenges
 
-7 challenges are open.
+4 challenges are open.
 
 | Challenge | What it asks | Kind | Subject | Contract |
 |---|---|---|---|---|
-| [#132](https://github.com/rbeauchamp/acorn/issues/132) | Refuse noncomputable in executing sources and document classical proofs | target | contract | frozen |
 | [#163](https://github.com/rbeauchamp/acorn/issues/163) | Prove that Json.parse accepts every JSON text of its grammar | target | proof | frozen |
 | [#174](https://github.com/rbeauchamp/acorn/issues/174) | Wait for a Microduck posture's declared duration only when its release sends the toggle | target | contract | frozen |
-| [#200](https://github.com/rbeauchamp/acorn/issues/200) | Prove the acceptance theorems for how learned recurrent state enters the linear learners | target | proof | frozen |
-| [#201](https://github.com/rbeauchamp/acorn/issues/201) | Prove what a gated column holds, and what reaches the learners, from threshold letters | target | proof | frozen |
 | [#272](https://github.com/rbeauchamp/acorn/issues/272) | Prove that the tile world's run of visits meets the interface record, with a bounded memory it resumes | not yet given | none | proposed |
 | [#273](https://github.com/rbeauchamp/acorn/issues/273) | Prove that the tile world's campaign, the run the viewer stops, meets the interface record, with a bounded memory | not yet given | none | proposed |
 
@@ -84,6 +81,9 @@ A challenge has landed when the pull request that closed it was merged into the 
 
 Closed without a landed result, so these earn no credit:
 
+- [#132](https://github.com/rbeauchamp/acorn/issues/132) Refuse noncomputable in executing sources and document classical proofs: closed without being completed.
+- [#200](https://github.com/rbeauchamp/acorn/issues/200) Prove the acceptance theorems for how learned recurrent state enters the linear learners: closed without being completed.
+- [#201](https://github.com/rbeauchamp/acorn/issues/201) Prove what a gated column holds, and what reaches the learners, from threshold letters: closed without being completed.
 - [#283](https://github.com/rbeauchamp/acorn/issues/283) Mission (withdrawn 2026-11-18, to be superseded): an algorithm for which the first rung's agent gets ahead and keeps what it has solved (&#96;rung&#95;learns&#96;): closed without being completed.
 
 ## Credit
