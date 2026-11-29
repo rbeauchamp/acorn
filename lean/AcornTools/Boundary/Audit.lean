@@ -12,20 +12,9 @@ public section
 namespace AcornBoundaryAudit
 open Lean
 
-private def nameIn (xs : List Name) (n : Name) : Bool :=
-  xs.any (AcornArtifacts.nameEq n)
+private abbrev nameIn : List Name → Name → Bool := AcornArtifacts.nameIn
 
-private def hasPrefixIn (xs : List Name) (n : Name) : Bool :=
-  xs.any (fun p => AcornArtifacts.nameIsPrefixOf p n)
-
-private def endsWithChars (s suffix : List Char) : Bool :=
-  suffix.length ≤ s.length && s.drop (s.length - suffix.length) == suffix
-
-private def rootSegString : Name → String
-  | .anonymous => ""
-  | .str .anonymous s => s
-  | .str parent _ => rootSegString parent
-  | .num parent _ => rootSegString parent
+private abbrev hasPrefixIn : List Name → Name → Bool := AcornArtifacts.hasPrefixIn
 
 def compositionRoots : Array Name :=
   #[`Acorn, `Acorn.SwiftTdDriver, `Acorn.FeatureDriver, `Acorn.WorldDriver, `Acorn.ControlDriver,
@@ -73,32 +62,16 @@ def generatorExcluded (imported : Name) : Bool :=
   AcornArtifacts.nameIsPrefixOf `Acorn.Handcrafted imported ||
     nameIn [`Acorn.Host.Runner, `Acorn.Host.Baseline] imported
 
-def proofOnlyPackages : List Name :=
-  [`floatlib, `«lean-intent», `mathlib, `regula, `aesop, `batteries, `Qq,
-    `plausible, `LeanSearchClient, `importGraph, `proofwidgets, `Cli]
+def proofOnlyPackages : List Name := AcornArtifacts.proofOnlyPackages
 
-def isProofOnlyPackage (pkg : Name) : Bool :=
-  let seg := (rootSegString pkg).toList
-  nameIn proofOnlyPackages pkg ||
-    endsWithChars seg "-verif".toList ||
-    endsWithChars seg "_verif".toList ||
-    endsWithChars seg "Verif".toList
+def isProofOnlyPackage (pkg : Name) : Bool := AcornArtifacts.isProofOnlyPackage pkg
 
-def proofOnlyModulePrefixes : List Name :=
-  [`FloatLib, `LeanIntent, `Mathlib, `Regula, `Aesop, `Batteries, `Qq,
-    `Plausible, `LeanSearchClient, `ImportGraph, `ProofWidgets, `Cli,
-    `AcornVerif, `Lean, `Lake]
+def proofOnlyModulePrefixes : List Name := AcornArtifacts.proofOnlyModulePrefixes
 
-def isProofOnlyModule (mod : Name) : Bool :=
-  let seg := (rootSegString mod).toList
-  hasPrefixIn proofOnlyModulePrefixes mod || endsWithChars seg "Verif".toList
+def isProofOnlyModule (mod : Name) : Bool := AcornArtifacts.isProofOnlyModule mod
 
 def execPackageImportAllowed (pkgName? : Option Name) (mod : Name) : Bool :=
-  if AcornArtifacts.nameIsPrefixOf `Init mod || AcornArtifacts.nameIsPrefixOf `Std mod then true
-  else if isProofOnlyModule mod then false
-  else match pkgName? with
-    | none => true
-    | some pkg => !isProofOnlyPackage pkg
+  AcornArtifacts.execPackageImportAllowed pkgName? mod
 
 def importAllowedFor (decisionReg : Name) (owner imported : Name) : Bool :=
   if AcornArtifacts.nameIsPrefixOf `Init imported then true
@@ -435,17 +408,6 @@ def inspectDeclarations (env : Environment) (owners : Array Name) : IO Unit := d
       let dependencyOwner ← declarationOwner env dependency
       unless dependencyOwner == owner || importAllowed owner dependencyOwner do
         reject owner s!"{name} references {dependency} owned by {dependencyOwner}"
-
-def flushOLeanCache (library : System.FilePath) : IO Unit :=
-  AcornArtifacts.flushOLeanCache library
-
-unsafe def withScopedImportModules {α : Type} (library : System.FilePath)
-    (imports : Array Import) (opts : Options) (action : Environment → IO α) : IO α :=
-  withImportModules imports opts fun env => do
-    try
-      action env
-    finally
-      flushOLeanCache library
 
 unsafe def compiled (owners : Array Name) : IO Unit := do
   let allModules ← AcornModuleInventory.allModules

@@ -93,9 +93,7 @@ def vectorsHold : Bool :=
     sha256 "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq" ==
       "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
 
-def externalInfraPackages : List Name :=
-  [`mathlib, `batteries, `aesop, `Qq, `plausible, `LeanSearchClient,
-    `importGraph, `proofwidgets, `Cli, `floatlib, `regula, `«lean-intent»]
+def externalInfraPackages : List Name := AcornArtifacts.proofOnlyPackages
 
 def isOwnedPackage (pkgName? homePkg? : Option Name) : Bool :=
   match pkgName? with

@@ -18,6 +18,68 @@ open Lean
   | .str parent s => nameEq p (.str parent s) || nameIsPrefixOf p parent
   | .num parent k => nameEq p (.num parent k) || nameIsPrefixOf p parent
 
+@[expose] public def nameIn (xs : List Name) (n : Name) : Bool :=
+  xs.any (nameEq n)
+
+@[expose] public def hasPrefixIn (xs : List Name) (n : Name) : Bool :=
+  xs.any (fun p => nameIsPrefixOf p n)
+
+@[expose] public def toLowerAsciiChar (c : Char) : Char :=
+  if 'A' ≤ c && c ≤ 'Z' then Char.ofNat (c.toNat + 32) else c
+
+@[expose] public def toLowerAsciiChars (cs : List Char) : List Char :=
+  cs.map toLowerAsciiChar
+
+@[expose] public def endsWithChars (s suffix : List Char) : Bool :=
+  suffix.length ≤ s.length && s.drop (s.length - suffix.length) == suffix
+
+@[expose] public def rootSegString : Name → String
+  | .anonymous => ""
+  | .str .anonymous s => s
+  | .str parent _ => rootSegString parent
+  | .num parent _ => rootSegString parent
+
+@[expose] public def leafSegString : Name → String
+  | .anonymous => ""
+  | .str _ s => s
+  | .num _ _ => ""
+
+@[expose] public def proofOnlyPackages : List Name :=
+  [`floatlib, `«lean-intent», `mathlib, `regula, `aesop, `batteries, `Qq,
+    `plausible, `LeanSearchClient, `importGraph, `proofwidgets, `Cli]
+
+@[expose] public def isProofOnlyPackageChars (cs : List Char) : Bool :=
+  let lower := toLowerAsciiChars cs
+  proofOnlyPackages.any (fun p => toLowerAsciiChars (rootSegString p).toList == lower) ||
+    endsWithChars lower "-verif".toList ||
+    endsWithChars lower "_verif".toList ||
+    endsWithChars cs "Verif".toList
+
+@[expose] public def isProofOnlyPackage (pkg : Name) : Bool :=
+  let rootCs := (rootSegString pkg).toList
+  let leafCs := (leafSegString pkg).toList
+  nameIn proofOnlyPackages pkg ||
+    isProofOnlyPackageChars rootCs ||
+    isProofOnlyPackageChars leafCs
+
+@[expose] public def proofOnlyModulePrefixes : List Name :=
+  [`FloatLib, `LeanIntent, `Mathlib, `Regula, `Aesop, `Batteries, `Qq,
+    `Plausible, `LeanSearchClient, `ImportGraph, `ProofWidgets, `Cli,
+    `AcornVerif, `Lean, `Lake]
+
+@[expose] public def isProofOnlyModule (mod : Name) : Bool :=
+  let seg := (rootSegString mod).toList
+  hasPrefixIn proofOnlyModulePrefixes mod || endsWithChars seg "Verif".toList
+
+@[expose] public def execPackageImportAllowed (pkgName? : Option Name) (mod : Name) : Bool :=
+  match pkgName? with
+  | none =>
+    if nameIsPrefixOf `Init mod || nameIsPrefixOf `Std mod then true
+    else !isProofOnlyModule mod
+  | some pkg =>
+    !nameIsPrefixOf `Init mod && !nameIsPrefixOf `Std mod &&
+      !isProofOnlyModule mod && !isProofOnlyPackage pkg
+
 public def moduleComponents? : Name → Option (List String)
   | .anonymous => some []
   | .str parent seg => do
@@ -292,6 +354,7 @@ public structure GuardContext where
   pkgName : Name
   allModules : Array Name
   deps : Array LockedDep
+  sysroot : System.FilePath
   sysrootLib : System.FilePath
 
 public structure AdmittedClosure where
@@ -448,6 +511,38 @@ public def parseManifestPkgName (raw : String) : Except String Name := do
     throw s!"unsupported package name in lake-manifest.json: {raw}"
   return Name.str .anonymous clean
 
+public structure LockedPackageSpec where
+  rawName : String
+  dirName : String
+  rev : String
+  configFile : String
+  manifestFile : String
+  deriving BEq
+
+public def validateManifestLayout (version rawPkgName packagesDir lakeDir : String)
+    (rawEntries : List (String × String × String × String × String × Bool)) :
+    Except String (List LockedPackageSpec) := do
+  unless version == "1.3.0" && packagesDir == ".lake/packages" && lakeDir == ".lake" do
+    throw "unsupported Lake lock layout in lake-manifest.json"
+  let _ ← parseManifestPkgName rawPkgName
+  if rawEntries.isEmpty then
+    throw "empty locked dependency inventory in lake-manifest.json"
+  let mut seenDirs : List String := []
+  let mut specs : List LockedPackageSpec := []
+  for (rawName, entryType, rev, configFile, manifestFile, subDirIsNull) in rawEntries do
+    let dirName := unescapePkgName rawName
+    unless isSafeComponent dirName && !seenDirs.contains dirName && entryType == "git" do
+      throw s!"duplicate or unsupported locked dependency: {rawName}"
+    unless isSafeComponent configFile && isSafeComponent manifestFile do
+      throw s!"unsafe manifest filename for locked dependency {rawName}"
+    unless isHex40 rev do
+      throw s!"invalid locked revision for {rawName}"
+    unless subDirIsNull do
+      throw s!"unsupported subDir for locked dependency {rawName}"
+    seenDirs := dirName :: seenDirs
+    specs := { rawName, dirName, rev, configFile, manifestFile } :: specs
+  return specs.reverse
+
 public def admitManifest (requireClean : Bool := true)
     (expectedPkgName? : Option String := none) : IO ManifestInfo := do
   AcornTrackedFiles.ensureTrackedRegular "." "lean/" "Bootstrap.lean" requireClean
@@ -470,35 +565,25 @@ public def admitManifest (requireClean : Bool := true)
       throw (IO.userError s!"lake-manifest.json package {rawPkgName} differs from expected {expected}")
   let packagesDir ← IO.ofExcept (lock.getObjValAs? String "packagesDir")
   let lakeDir ← IO.ofExcept (lock.getObjValAs? String "lakeDir")
-  unless version == "1.3.0" &&
-      packagesDir == ".lake/packages" && lakeDir == ".lake" do
-    throw (IO.userError "unsupported Lake lock layout in lake-manifest.json")
   let packages ← IO.ofExcept (lock.getObjValAs? (Array Json) "packages")
-  if packages.isEmpty then
-    throw (IO.userError "empty locked dependency inventory in lake-manifest.json")
-  let mut seenNames : Array Name := #[]
-  let mut seenDirs : Array String := #[]
-  let mut deps : Array LockedDep := #[]
+  let mut rawEntries : List (String × String × String × String × String × Bool) := []
   for entry in packages do
     let name ← IO.ofExcept (entry.getObjValAs? String "name")
-    let decoded := name.toName
-    let dirName := decoded.toString (escape := false)
     let entryType ← IO.ofExcept (entry.getObjValAs? String "type")
-    unless !decoded.isAnonymous && isSafeComponent dirName && !seenNames.contains decoded &&
-        !seenDirs.contains dirName && entryType == "git" do
-      throw (IO.userError s!"duplicate or unsupported locked dependency: {name}")
-    seenNames := seenNames.push decoded
-    seenDirs := seenDirs.push dirName
+    let rev ← IO.ofExcept (entry.getObjValAs? String "rev")
     let configFile ← IO.ofExcept (entry.getObjValAs? String "configFile")
     let manifestFile ← IO.ofExcept (entry.getObjValAs? String "manifestFile")
-    unless isSafeComponent configFile && isSafeComponent manifestFile do
-      throw (IO.userError s!"unsafe manifest filename for locked dependency {name}")
-    let rev ← IO.ofExcept (entry.getObjValAs? String "rev")
-    unless isHex40 rev do
-      throw (IO.userError s!"invalid locked revision for {name}")
     let subDir ← IO.ofExcept (entry.getObjVal? "subDir")
-    unless subDir == Json.null do
-      throw (IO.userError s!"unsupported subDir for locked dependency {name}")
+    rawEntries := (name, entryType, rev, configFile, manifestFile, subDir == Json.null) :: rawEntries
+  let specs ← IO.ofExcept (validateManifestLayout version rawPkgName packagesDir lakeDir rawEntries.reverse)
+  let mut seenNames : Array Name := #[]
+  let mut deps : Array LockedDep := #[]
+  for spec in specs do
+    let decoded := spec.rawName.toName
+    let dirName := decoded.toString (escape := false)
+    unless !decoded.isAnonymous && dirName == spec.dirName && !seenNames.contains decoded do
+      throw (IO.userError s!"duplicate or unsupported locked dependency: {spec.rawName}")
+    seenNames := seenNames.push decoded
     let depDir : System.FilePath := ".lake/packages" / dirName
     ensureRegularDir depDir
     let realDep ← IO.FS.realPath depDir
@@ -508,19 +593,19 @@ public def admitManifest (requireClean : Bool := true)
       if let some gm ← symlinkMetadata? (depDir / ".git") then
         unless gm.type == .dir || gm.type == .file do
           throw (IO.userError s!"non-regular .git in dependency checkout: {depDir}")
-        some <$> verifyLockedDepGit depDir realDep rev configFile manifestFile
+        some <$> verifyLockedDepGit depDir realDep spec.rev spec.configFile spec.manifestFile
       else
         pure none
-    discard (ensureNoSymlinkChain depDir [configFile] false)
-    discard (ensureNoSymlinkChain depDir [manifestFile] false)
-    deps := deps.push { name := decoded, dirName, pkgDir := depDir, rev, trackedFiles }
+    discard (ensureNoSymlinkChain depDir [spec.configFile] false)
+    discard (ensureNoSymlinkChain depDir [spec.manifestFile] false)
+    deps := deps.push { name := decoded, dirName, pkgDir := depDir, rev := spec.rev, trackedFiles }
   return { pkgName, rawPkgName, deps }
 
 public def newGuardContext (allModules : Array Name) (requireClean : Bool := true)
     (expectedPkgName? : Option String := none) : IO GuardContext := do
-  let (_, sysrootLib) ← admitSysroot requireClean
+  let (sysroot, sysrootLib) ← admitSysroot requireClean
   let manifest ← admitManifest requireClean expectedPkgName?
-  return { pkgName := manifest.pkgName, allModules, deps := manifest.deps, sysrootLib }
+  return { pkgName := manifest.pkgName, allModules, deps := manifest.deps, sysroot, sysrootLib }
 
 public def toolchainPrefixes : Array Name := #[`Init, `Std, `Lean, `Lake]
 
@@ -623,7 +708,7 @@ public def verifyOriginAllArtifacts (root : System.FilePath) (mod : Name) :
         pure (none, none)
   return { oleanPath := realOLean, companions?, irPair? }
 
-private def queryLakeBatch (contextLabel : String) (specs : Array String) :
+public def queryLakeBatch (contextLabel : String) (specs : Array String) :
     IO (Array Json) := do
   if specs.isEmpty then return #[]
   let mut results : Array Json := #[]
@@ -657,14 +742,14 @@ private def queryLakeBatch (contextLabel : String) (specs : Array String) :
     start := stop
   return results
 
-private def requireLakeString (label : String) (json : Json) : IO String :=
+public def requireLakeString (label : String) (json : Json) : IO String :=
   IO.ofExcept ((json.getStr?).mapError fun e => s!"{label}: malformed Lake string answer: {e}")
 
 private def requireHeaderIsModule (label : String) (json : Json) : IO Bool :=
   IO.ofExcept ((json.getObjValAs? Bool "isModule").mapError fun e =>
     s!"{label}: malformed Lake module header: {e}")
 
-private def parseTransImports (label : String) (json : Json) : IO (Array (Name × String)) := do
+public def parseTransImports (label : String) (json : Json) : IO (Array (Name × String)) := do
   let arr ← IO.ofExcept ((json.getArr?).mapError fun e =>
     s!"{label}: malformed Lake transImports array: {e}")
   let mut mods : Array (Name × String) := #[]
@@ -704,7 +789,7 @@ private def verifyRootFiles (mod : Name) (text : String)
       {found} and Lake answered for {answeredPath}, which is not that file")
   return (found, realAnswered)
 
-private def findOwningDep (deps : Array LockedDep) (sourcePath : System.FilePath) :
+public def findOwningDep (deps : Array LockedDep) (sourcePath : System.FilePath) :
     IO (Option LockedDep) := do
   for dep in deps do
     let matchesOwner ← try
@@ -1302,5 +1387,74 @@ private theorem selfCheck_parseManifestPkgName :
     (parseManifestPkgName "acorn").toOption = some `acorn ∧
     (parseManifestPkgName "«acorn-contracts»").toOption = some `«acorn-contracts» :=
   ⟨by decide, by decide, rfl, rfl⟩
+
+private theorem selfCheck_validateManifestLayout :
+    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake" []).isOk = false ∧
+    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
+      [("dep", "path", "0123456789abcdef0123456789abcdef01234567", "lakefile.lean", "lake-manifest.json", true)]).isOk = false ∧
+    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
+      [("dep", "git", "not-a-sha", "lakefile.lean", "lake-manifest.json", true)]).isOk = false ∧
+    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
+      [("dep", "git", "0123456789abcdef0123456789abcdef01234567", "lakefile.lean", "lake-manifest.json", false)]).isOk = false ∧
+    (validateManifestLayout "1.3.0" "acorn" "custom/packages" ".lake"
+      [("dep", "git", "0123456789abcdef0123456789abcdef01234567", "lakefile.lean", "lake-manifest.json", true)]).isOk = false ∧
+    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" "custom-lake"
+      [("dep", "git", "0123456789abcdef0123456789abcdef01234567", "lakefile.lean", "lake-manifest.json", true)]).isOk = false ∧
+    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
+      [("dep", "git", "0123456789abcdef0123456789abcdef01234567", "lakefile.lean", "lake-manifest.json", true),
+       ("«dep»", "git", "0123456789abcdef0123456789abcdef01234567", "lakefile.lean", "lake-manifest.json", true)]).isOk = false ∧
+    (validateManifestLayout "1.3.0" "other-pkg" ".lake/packages" ".lake"
+      [("«lean-intent»", "git", "0123456789abcdef0123456789abcdef01234567", "lakefile.toml", "lake-manifest.json", true)]).isOk = true := by
+  decide
+
+private theorem selfCheck_proofOnly_packages_and_modules :
+    isProofOnlyPackage `floatlib = true ∧
+    isProofOnlyPackage `FloatLib = true ∧
+    isProofOnlyPackage `«lean-intent» = true ∧
+    isProofOnlyPackage `mathlib = true ∧
+    isProofOnlyPackage `regula = true ∧
+    isProofOnlyPackage `aesop = true ∧
+    isProofOnlyPackage `batteries = true ∧
+    isProofOnlyPackage `Qq = true ∧
+    isProofOnlyPackage `qq = true ∧
+    isProofOnlyPackage `plausible = true ∧
+    isProofOnlyPackage `LeanSearchClient = true ∧
+    isProofOnlyPackage `leansearchclient = true ∧
+    isProofOnlyPackage `importGraph = true ∧
+    isProofOnlyPackage `importgraph = true ∧
+    isProofOnlyPackage `proofwidgets = true ∧
+    isProofOnlyPackage `Cli = true ∧
+    isProofOnlyPackage `cli = true ∧
+    isProofOnlyPackage `«acorn-contracts-verif» = true ∧
+    isProofOnlyPackage `acorn_contracts_verif = true ∧
+    isProofOnlyPackage `AcornContractsVerif = true ∧
+    isProofOnlyPackage `«acorn-primitives» = false ∧
+    isProofOnlyPackage `«acorn-contracts-exec» = false ∧
+    isProofOnlyModule `FloatLib.Floats.Format = true ∧
+    isProofOnlyModule `LeanIntent.Confirmation = true ∧
+    isProofOnlyModule `Mathlib.Data.Nat.Basic = true ∧
+    isProofOnlyModule `Regula.Contract = true ∧
+    isProofOnlyModule `Aesop.Frontend.Tactic = true ∧
+    isProofOnlyModule `Batteries.Data.List.Basic = true ∧
+    isProofOnlyModule `Qq.Macro = true ∧
+    isProofOnlyModule `Plausible.Testable = true ∧
+    isProofOnlyModule `LeanSearchClient.Basic = true ∧
+    isProofOnlyModule `ImportGraph.RequiredModules = true ∧
+    isProofOnlyModule `ProofWidgets.Component.Basic = true ∧
+    isProofOnlyModule `Cli.Basic = true ∧
+    isProofOnlyModule `AcornVerif.Kernel = true ∧
+    isProofOnlyModule `Lean.Data.Json = true ∧
+    isProofOnlyModule `Lake.CLI.Main = true ∧
+    isProofOnlyModule `AcornContractsVerif.Kernel = true ∧
+    isProofOnlyModule `AcornContracts.Kernel = false ∧
+    execPackageImportAllowed (some `mathlib) `Init.Prelude = false ∧
+    execPackageImportAllowed (some `batteries) `Batteries.Data.List.Basic = false ∧
+    execPackageImportAllowed (some `«acorn-contracts-verif») `AcornContracts.Kernel = false ∧
+    execPackageImportAllowed (some `«acorn-contracts-exec») `AcornContracts.Kernel = true ∧
+    execPackageImportAllowed (some `«acorn-primitives») `AcornPrimitives.SwiftTd = true ∧
+    execPackageImportAllowed none `Init.Prelude = true ∧
+    execPackageImportAllowed none `Std.Sync.Mutex = true ∧
+    execPackageImportAllowed none `Acorn.State = true := by
+  decide
 
 end AcornArtifacts

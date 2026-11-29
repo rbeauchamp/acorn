@@ -5,10 +5,10 @@ import Lean.Data.NameMap.Basic
 import Lean.Data.Json.Parser
 import Lean.Data.Json.FromToJson.Basic
 import Std.Data.HashSet.Basic
+import AcornTools.Artifacts
 import AcornTools.ModuleInventory
 import AcornTools.Native.Routes
 import AcornTools.Native.Resources
-import AcornTools.TrackedFiles
 
 namespace AcornNativeAudit
 open Lean
@@ -89,30 +89,16 @@ private def splitCharsBy (isSep : Char → Bool) : List Char → List Char → L
     else
       splitCharsBy isSep rest (c :: cur)
 
-private def splitCharKeepEmpty (sep : Char) : List Char → List Char → List String
-  | [], cur => [String.ofList cur.reverse]
-  | c :: rest, cur =>
-    if c == sep then
-      String.ofList cur.reverse :: splitCharKeepEmpty sep rest []
-    else
-      splitCharKeepEmpty sep rest (c :: cur)
-
-private def nameEq : Name → Name → Bool
-  | .anonymous, .anonymous => true
-  | .str p1 s1, .str p2 s2 => s1 == s2 && nameEq p1 p2
-  | .num p1 n1, .num p2 n2 => n1 == n2 && nameEq p1 p2
-  | _, _ => false
-
 public def primitiveAllowed (owner : Name) (token : String) : Bool :=
   ["lean_float_of_bits", "lean_float_to_bits", "lean_float_add", "lean_float_sub",
     "lean_float_mul", "lean_float_div", "lean_float_once", "lean_float32_of_bits",
     "lean_float32_to_bits", "lean_float32_add", "lean_float32_sub", "lean_float32_mul",
     "lean_float32_div", "lean_float32_once", "lean_float32_to_float", "lean_float32_to_uint8",
     "lean_float_to_float32", "lean_uint64_to_float", "lean_uint64_to_float32"].contains token ||
-  (nameEq owner `Acorn.Host.Endurance &&
+  (AcornArtifacts.nameEq owner `Acorn.Host.Endurance &&
     ["lean_float_decLt", "lean_float_decLe", "lean_float32_isnan", "lean_float32_isinf",
       "lean_float32_of_nat", "lean_float_of_nat"].contains token) ||
-  (nameEq owner `Acorn.Host.Viewer.BrowserMath &&
+  (AcornArtifacts.nameEq owner `Acorn.Host.Viewer.BrowserMath &&
     ["lean_float_of_nat", "lean_float_isnan", "lean_float_isinf", "lean_float_decLt",
       "lean_float_negate", "lean_float_beq"].contains token)
 
@@ -227,441 +213,31 @@ public def compileFlags (text : String) (requireNoFastMath : Bool := true)
   | .ok () => pure ()
   | .error msg => throw (IO.userError s!"native boundary: {msg}")
 
-public structure LockedPackageSpec where
-  rawName : String
-  dirName : String
-  rev : String
-  configFile : String
-  manifestFile : String
-  deriving BEq
-
-public structure LockedPackage where
-  name : Name
-  dirName : String
-  rev : String
-  pkgDir : System.FilePath
-  lakeDir : String
-  irDir : System.FilePath
-
-public structure ManifestLock where
-  rootPkgName : String
-  lakeDir : String
-  packagesDir : String
-  deps : Array LockedPackage
-
-private def isSafeComponent (value : String) : Bool :=
-  let cs := value.toList
-  !cs.isEmpty && value != "." && value != ".." &&
-    cs.all (fun c => c.isAlphanum || c == '-' || c == '_' || c == '.')
-
-private def isHex40 (value : String) : Bool :=
-  let cs := value.toList
-  cs.length == 40 && cs.all (fun c => c.isDigit || ('a' ≤ c && c ≤ 'f'))
-
-private def stripNewline (text : String) : String :=
-  (text.dropEndWhile fun c => c == '\n' || c == '\r').toString
-
-private def cleanRelParts (raw : String) : Except String (List String) := do
-  let cs := raw.toList
-  if cs.isEmpty || hasPrefix raw "/" || hasSuffix raw "/" ||
-      cs.any (fun c => c == '\n' || c == '\r' || c == Char.ofNat 0 || c == '\\') then
-    throw s!"unsupported relative path: {raw}"
-  let parts := splitCharKeepEmpty '/' cs []
-  for part in parts do
-    if part.isEmpty || part == "." || part == ".." then
-      throw s!"unsupported relative path component in {raw}"
-  return parts
-
-private def cleanSegments (raw : String) (expectAbs : Bool) : Except String (List String) := do
-  if raw.isEmpty || raw.contains '\n' || raw.contains '\r' ||
-      raw.contains (Char.ofNat 0) || raw.contains '\\' then
-    throw s!"unsupported path: {raw}"
-  let body ← if expectAbs then
-      if raw.startsWith "/" then pure (raw.drop 1).toString
-      else throw s!"expected absolute path: {raw}"
-    else
-      if !raw.startsWith "/" then pure raw
-      else throw s!"expected relative path: {raw}"
-  if body.isEmpty then
-    return []
-  let mut segs : Array String := #[]
-  for seg in body.splitOn "/" do
-    if seg.isEmpty || seg == ".." then
-      throw s!"unsupported path component in {raw}"
-    if seg != "." then
-      segs := segs.push seg
-  return segs.toList
-
-private def stripPrefixParts : List String → List String → Option (List String)
-  | [], rest => some rest
-  | p :: ps, f :: fs => if p == f then stripPrefixParts ps fs else none
-  | _ :: _, [] => none
-
-private def moduleComponents? : Name → Option (List String)
-  | .anonymous => some []
-  | .str parent seg => do
-    if seg.isEmpty || seg == "." || seg == ".." ||
-        seg.contains '/' || seg.contains ':' || seg.contains '«' || seg.contains '»' ||
-        seg.contains '\n' || seg.contains '\r' || seg.contains (Char.ofNat 0) then
-      none
-    let rest ← moduleComponents? parent
-    return rest ++ [seg]
-  | .num _ _ => none
-
-private def moduleFileParts? (parts : List String) (ext : String) : Option (List String) := do
-  let leaf ← parts.getLast?
-  return parts.dropLast ++ [s!"{leaf}.{ext}"]
-
-private def requestText (mod : Name) : Option String :=
-  let text := mod.toString
-  if !mod.isAnonymous && (moduleComponents? mod).isSome &&
-      !text.toList.any (fun c => c == ':' || c == '/') &&
-      text.toName == mod then some text
-  else none
-
-private def symlinkMetadata? (path : System.FilePath) : IO (Option IO.FS.Metadata) :=
-  try some <$> path.symlinkMetadata catch error =>
-    if error matches .noFileOrDirectory .. then pure none else throw error
-
-private def ensureRegularDir (path : System.FilePath) : IO Unit := do
-  let entryMeta ← path.symlinkMetadata
-  unless entryMeta.type == .dir do
-    throw (IO.userError s!"native boundary: non-directory path {path}")
-
-private def ensureNoSymlinkChain (root : System.FilePath) (parts : List String)
-    (isLeafDir : Bool := false) : IO System.FilePath := do
-  ensureRegularDir root
-  let mut cur := root
-  for part in parts.dropLast do
-    if part.isEmpty || part == "." || part == ".." then
-      throw (IO.userError s!"native boundary: unsupported path component {root}/{part}")
-    cur := cur / part
-    ensureRegularDir cur
-  let some leaf := parts.getLast?
-    | throw (IO.userError s!"native boundary: empty relative path under {root}")
-  if leaf.isEmpty || leaf == "." || leaf == ".." then
-    throw (IO.userError s!"native boundary: unsupported path component {root}/{leaf}")
-  cur := cur / leaf
-  let leafMeta ← cur.symlinkMetadata
-  let expected := if isLeafDir then IO.FS.FileType.dir else .file
-  unless leafMeta.type == expected do
-    throw (IO.userError s!"native boundary: non-regular path {cur}")
-  return cur
-
-private def relativePartsUnder (ownerDir realOwner candidate : System.FilePath) :
-    IO (List String) := do
-  let realOwnerParts ← IO.ofExcept (cleanSegments realOwner.toString true)
-  let relParts? : Option (List String) ←
-    if ownerDir.isAbsolute then
-      if !candidate.isAbsolute then
-        throw (IO.userError s!"native boundary: path {candidate} must be absolute under {ownerDir}")
-      let candParts ← IO.ofExcept (cleanSegments candidate.toString true)
-      let ownerParts ← IO.ofExcept (cleanSegments ownerDir.toString true)
-      pure (stripPrefixParts ownerParts candParts <|> stripPrefixParts realOwnerParts candParts)
-    else if !candidate.isAbsolute then
-      let candParts ← IO.ofExcept (cleanSegments candidate.toString false)
-      let ownerParts ← IO.ofExcept (cleanSegments ownerDir.toString false)
-      pure (stripPrefixParts ownerParts candParts)
-    else
-      let candParts ← IO.ofExcept (cleanSegments candidate.toString true)
-      let logicalOwner := (← IO.currentDir) / ownerDir
-      let logicalParts? ←
-        if (← IO.FS.realPath logicalOwner) == realOwner then
-          pure (some (← IO.ofExcept (cleanSegments logicalOwner.toString true)))
-        else
-          pure none
-      pure (stripPrefixParts realOwnerParts candParts <|>
-        (logicalParts?.bind fun lp => stripPrefixParts lp candParts))
-  let some relParts := relParts?
-    | throw (IO.userError s!"native boundary: path {candidate} is lexically outside {ownerDir}")
-  if relParts.isEmpty then
-    throw (IO.userError s!"native boundary: path {candidate} names directory {ownerDir} itself")
-  return relParts
-
-private def ensureContainedRegular (ownerDir candidate : System.FilePath)
-    (expectedRel? : Option (List String) := none) : IO (List String × System.FilePath) := do
-  let realOwner ← IO.FS.realPath ownerDir
-  let relParts ← relativePartsUnder ownerDir realOwner candidate
-  if let some expectedRel := expectedRel? then
-    unless relParts == expectedRel do
-      throw (IO.userError s!"native boundary: path {candidate} has relative path \
-        {String.intercalate "/" relParts}, expected {String.intercalate "/" expectedRel}")
-  let verified ← ensureNoSymlinkChain ownerDir relParts false
-  let relStr := String.intercalate "/" relParts
-  let realVerified ← IO.FS.realPath verified
-  unless realVerified == realOwner / relStr do
-    throw (IO.userError s!"native boundary: canonical path {realVerified} disagrees with {ownerDir}/{relStr}")
-  let realCand ← IO.FS.realPath candidate
-  unless realCand == realVerified do
-    throw (IO.userError s!"native boundary: path mismatch for {candidate}: expected {verified}")
-  return (relParts, realVerified)
-
-public def validateManifestLayout (version rootPkgName packagesDir lakeDir : String)
-    (rawEntries : List (String × String × String × String × String × Bool)) :
-    Except String (List LockedPackageSpec) := do
-  unless version == "1.3.0" do
-    throw s!"unsupported lake-manifest.json version: {version}"
-  unless isSafeComponent rootPkgName do
-    throw s!"unsafe root package name in lake-manifest.json: {rootPkgName}"
-  let _ ← cleanRelParts lakeDir
-  let _ ← cleanRelParts packagesDir
-  if rawEntries.isEmpty then
-    throw "empty locked dependency inventory in lake-manifest.json"
-  let mut seenDirs : List String := []
-  let mut specs : List LockedPackageSpec := []
-  for (rawName, entryType, rev, configFile, manifestFile, subDirIsNull) in rawEntries do
-    let nameChars := rawName.toList
-    let dirName :=
-      if hasPrefix rawName "«" && hasSuffix rawName "»" && nameChars.length ≥ 2 then
-        String.ofList ((nameChars.drop 1).dropLast)
-      else
-        rawName
-    unless isSafeComponent dirName && !seenDirs.contains dirName do
-      throw s!"duplicate or unsafe locked dependency name: {rawName}"
-    unless entryType == "git" do
-      throw s!"unsupported locked dependency type for {rawName}: {entryType}"
-    unless isHex40 rev do
-      throw s!"invalid locked revision for {rawName}: {rev}"
-    unless subDirIsNull do
-      throw s!"unsupported subDir for locked dependency {rawName}"
-    unless isSafeComponent configFile && isSafeComponent manifestFile do
-      throw s!"unsafe config or manifest filename for locked dependency {rawName}"
-    seenDirs := dirName :: seenDirs
-    specs := { rawName, dirName, rev, configFile, manifestFile } :: specs
-  return specs.reverse
-
-private def runDepGit (depDir : System.FilePath) (args : Array String) : IO IO.Process.Output :=
-  IO.Process.output {
-    cmd := "git",
-    args := #["--no-replace-objects", "--no-optional-locks", "-C", depDir.toString] ++ args,
-    env := #[("GIT_NO_REPLACE_OBJECTS", some "1")],
-    stdin := .null }
-
-private def isHexOid (value : String) : Bool :=
-  let cs := value.toList
-  (cs.length == 40 || cs.length == 64) &&
-    cs.all (fun c => c.isDigit || ('a' ≤ c && c ≤ 'f'))
-
-private def checkDepRawDiff (depDir : System.FilePath) (configFile manifestFile : String) :
-    List String → IO Unit
-  | [] => pure ()
-  | header :: path :: rest => do
-    unless header.startsWith ":" do
-      throw (IO.userError s!"native boundary: malformed git diff header in {depDir}: {header}")
-    let [oldMode, newMode, oldOid, _, status] := ((header.drop 1).toString).splitOn " "
-      | throw (IO.userError s!"native boundary: malformed git diff metadata in {depDir}: {header}")
-    unless oldMode == "120000" && newMode == "100644" && status == "T" && isHexOid oldOid &&
-        path != configFile && path != manifestFile && !path.endsWith ".lean" do
-      throw (IO.userError s!"native boundary: dependency checkout {depDir} working tree differs from locked revision at {path}")
-    let parts ← AcornTrackedFiles.checkComponents path
-    discard (ensureNoSymlinkChain depDir parts false)
-    let hashOut ← runDepGit depDir #["hash-object", "--", path]
-    unless hashOut.exitCode == 0 && stripNewline hashOut.stdout == oldOid do
-      throw (IO.userError s!"native boundary: dependency checkout {depDir} materialized entry {path} differs from locked revision")
-    checkDepRawDiff depDir configFile manifestFile rest
-  | _ => throw (IO.userError s!"native boundary: malformed git diff output in {depDir}")
-
-private def verifyLockedDepGit (depDir realDep : System.FilePath)
-    (rev configFile manifestFile : String) : IO Unit := do
-  let topOut ← runDepGit depDir #["rev-parse", "--show-toplevel"]
-  unless topOut.exitCode == 0 do
-    throw (IO.userError s!"native boundary: git rev-parse failed in {depDir}: {topOut.stderr}")
-  let prefixOut ← runDepGit depDir #["rev-parse", "--show-prefix"]
-  unless prefixOut.exitCode == 0 && (stripNewline prefixOut.stdout).isEmpty do
-    throw (IO.userError s!"native boundary: dependency checkout {depDir} is not a Git repository root")
-  unless (← IO.FS.realPath (stripNewline topOut.stdout)) == realDep do
-    throw (IO.userError s!"native boundary: dependency checkout {depDir} Git root mismatch")
-  let revOut ← runDepGit depDir #["rev-parse", "--verify", "-q", "HEAD"]
-  unless revOut.exitCode == 0 && stripNewline revOut.stdout == rev do
-    throw (IO.userError s!"native boundary: dependency checkout {depDir} HEAD differs from locked {rev}")
-  let commitOut ← runDepGit depDir #["rev-parse", "--verify", "-q", rev ++ "^{commit}"]
-  unless commitOut.exitCode == 0 && stripNewline commitOut.stdout == rev do
-    throw (IO.userError s!"native boundary: dependency checkout {depDir} lacks locked commit {rev}")
-  let cachedOut ← runDepGit depDir
-    #["diff-index", "--cached", "--quiet", "--ignore-submodules=none", rev, "--"]
-  unless cachedOut.exitCode == 0 do
-    throw (IO.userError s!"native boundary: dependency checkout {depDir} has staged changes against {rev}")
-  let flagOut ← runDepGit depDir #["-c", "core.quotePath=false", "ls-files", "-v", "-z"]
-  unless flagOut.exitCode == 0 do
-    throw (IO.userError s!"native boundary: git ls-files -v failed in {depDir}: {flagOut.stderr}")
-  let flagRecords := (flagOut.stdout.splitOn (String.singleton (Char.ofNat 0))).filter (!·.isEmpty)
-  if flagRecords.isEmpty then
-    throw (IO.userError s!"native boundary: git ls-files -v returned no tracked files in {depDir}")
-  for record in flagRecords do
-    unless record.startsWith "H " do
-      throw (IO.userError s!"native boundary: dependency checkout {depDir} has non-clean Git index flag: {record}")
-  let untrackedOut ← runDepGit depDir
-    #["-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard", "-z"]
-  unless untrackedOut.exitCode == 0 && untrackedOut.stdout.isEmpty do
-    throw (IO.userError s!"native boundary: dependency checkout {depDir} contains untracked files")
-  let wtOut ← runDepGit depDir
-    #["-c", "core.symlinks=true", "-c", "core.fsmonitor=false",
-      "diff", "--raw", "-z", "--no-abbrev", "--no-renames", "--no-ext-diff", "--no-textconv",
-      "--ignore-submodules=none", rev, "--"]
-  unless wtOut.exitCode == 0 do
-    throw (IO.userError s!"native boundary: git diff failed in {depDir}: {wtOut.stderr}")
-  unless wtOut.stdout.isEmpty do
-    let tokens := wtOut.stdout.splitOn (String.singleton (Char.ofNat 0))
-    unless tokens.getLast? == some "" do
-      throw (IO.userError s!"native boundary: unterminated git diff output in {depDir}")
-    checkDepRawDiff depDir configFile manifestFile tokens.dropLast
-
-private def readDepLakeDir (depDir : System.FilePath) (manifestFile : String) : IO String := do
-  let manifestPath ← ensureNoSymlinkChain depDir [manifestFile] false
-  let parsed ← IO.ofExcept (Json.parse (← IO.FS.readFile manifestPath))
-  match parsed.getObjVal? "lakeDir" with
-  | .ok val =>
-    let depLakeDir ← IO.ofExcept val.getStr?
-    discard (IO.ofExcept (cleanRelParts depLakeDir))
-    return depLakeDir
-  | .error _ => return ".lake"
-
-private def admitManifest : IO ManifestLock := do
-  AcornTrackedFiles.ensureTrackedRegular "." "lean/" "Bootstrap.lean" true
-  AcornTrackedFiles.ensureTrackedRegular "." "lean/" "lakefile.lean" true
-  AcornTrackedFiles.ensureTrackedRegular "." "lean/" "lake-manifest.json" true
-  AcornTrackedFiles.ensureTrackedRegular "." "lean/" "lean-toolchain" true
-  let lock ← IO.ofExcept (Json.parse (← IO.FS.readFile "lake-manifest.json"))
-  let version ← IO.ofExcept (lock.getObjValAs? String "version")
-  let rootPkgRaw ← IO.ofExcept (lock.getObjValAs? String "name")
-  let rootPkgName := rootPkgRaw.toName.toString (escape := false)
-  let packagesDir ← IO.ofExcept (lock.getObjValAs? String "packagesDir")
-  let lakeDir ← IO.ofExcept (lock.getObjValAs? String "lakeDir")
-  let packages ← IO.ofExcept (lock.getObjValAs? (Array Json) "packages")
-  let mut rawEntries : List (String × String × String × String × String × Bool) := []
-  for entry in packages do
-    let name ← IO.ofExcept (entry.getObjValAs? String "name")
-    let entryType ← IO.ofExcept (entry.getObjValAs? String "type")
-    let rev ← IO.ofExcept (entry.getObjValAs? String "rev")
-    let configFile ← IO.ofExcept (entry.getObjValAs? String "configFile")
-    let manifestFile ← IO.ofExcept (entry.getObjValAs? String "manifestFile")
-    let subDir ← IO.ofExcept (entry.getObjVal? "subDir")
-    rawEntries := (name, entryType, rev, configFile, manifestFile, subDir == Json.null) :: rawEntries
-  let specs ← IO.ofExcept (validateManifestLayout version rootPkgName packagesDir lakeDir rawEntries.reverse)
-  let lakeParts ← IO.ofExcept (cleanRelParts lakeDir)
-  let pkgDirParts ← IO.ofExcept (cleanRelParts packagesDir)
-  let verifiedLake ← ensureNoSymlinkChain "." lakeParts true
-  let verifiedPkgs ← ensureNoSymlinkChain "." pkgDirParts true
-  let realRoot ← IO.FS.realPath "."
-  let realLake ← IO.FS.realPath verifiedLake
-  let realPkgs ← IO.FS.realPath verifiedPkgs
-  unless realLake == realRoot / lakeDir do
-    throw (IO.userError s!"native boundary: {lakeDir} resolves outside workspace")
-  unless realPkgs == realRoot / packagesDir do
-    throw (IO.userError s!"native boundary: {packagesDir} resolves outside workspace")
-  if (← symlinkMetadata? (verifiedLake / "package-overrides.json")).isSome then
-    throw (IO.userError "native boundary: unbound package-overrides.json; remove ambient override")
-  let mut seenNames : Array Name := #[]
-  let mut deps : Array LockedPackage := #[]
-  for spec in specs do
-    let decoded := spec.rawName.toName
-    let dirName := decoded.toString (escape := false)
-    unless dirName == spec.dirName && !seenNames.contains decoded do
-      throw (IO.userError s!"native boundary: inconsistent or duplicate locked dependency {spec.rawName}")
-    seenNames := seenNames.push decoded
-    let depDir : System.FilePath := System.FilePath.mk packagesDir / dirName
-    ensureRegularDir depDir
-    let realDep ← IO.FS.realPath depDir
-    unless realDep == realPkgs / dirName do
-      throw (IO.userError s!"native boundary: dependency {depDir} resolves outside {packagesDir}")
-    if let some gm ← symlinkMetadata? (depDir / ".git") then
-      unless gm.type == .dir || gm.type == .file do
-        throw (IO.userError s!"native boundary: non-regular .git in {depDir}")
-      verifyLockedDepGit depDir realDep spec.rev spec.configFile spec.manifestFile
-    discard (ensureNoSymlinkChain depDir [spec.configFile] false)
-    let depLakeDir ← readDepLakeDir depDir spec.manifestFile
-    let irDir := depDir / depLakeDir / "build" / "ir"
-    deps := deps.push { name := decoded, dirName, rev := spec.rev, pkgDir := depDir, lakeDir := depLakeDir, irDir }
-  return { rootPkgName, lakeDir, packagesDir, deps }
-
-private def queryLakeBatch (contextLabel : String) (specs : Array String) : IO (Array Json) := do
-  if specs.isEmpty then return #[]
-  let mut results : Array Json := #[]
-  let maxSpecs := 1600
-  let maxBytes := 128000
-  let mut start := 0
-  while start < specs.size do
-    let mut stop := start
-    let mut totalBytes := 0
-    while stop < specs.size && stop - start < maxSpecs do
-      let nextBytes := totalBytes + specs[stop]!.utf8ByteSize + 1
-      if stop > start && nextBytes > maxBytes then break
-      totalBytes := nextBytes
-      stop := stop + 1
-    let chunk := specs.extract start stop
-    let output ← IO.Process.output (← AcornTrackedFiles.bootstrapProcess
-      (#["query", "-J", "--no-build"] ++ chunk))
-    unless output.exitCode == 0 do
-      throw (IO.userError s!"native boundary: {contextLabel}: Lake reports missing or stale \
-        native artifacts (status {output.exitCode}): {(output.stdout ++ output.stderr).trimAscii}")
-    let lines := output.stdout.splitOn "\n"
-    unless lines.length == chunk.size + 1 && lines.getLast? == some "" do
-      throw (IO.userError s!"native boundary: {contextLabel}: Lake query answer count mismatch")
-    for line in lines.dropLast do
-      if line.isEmpty then
-        throw (IO.userError s!"native boundary: {contextLabel}: empty JSON line from Lake query")
-      results := results.push (← IO.ofExcept (Json.parse line))
-    start := stop
-  return results
-
-private def requireLakeString (label : String) (json : Json) : IO String :=
-  IO.ofExcept ((json.getStr?).mapError fun e => s!"native boundary: {label}: malformed Lake path: {e}")
-
-private def parseTransImports (label : String) (json : Json) : IO (Array Name) := do
-  let arr ← IO.ofExcept ((json.getArr?).mapError fun e =>
-    s!"native boundary: {label}: malformed Lake transImports: {e}")
-  let mut mods : Array Name := #[]
-  for item in arr do
-    let s ← IO.ofExcept ((item.getStr?).mapError fun e =>
-      s!"native boundary: {label}: malformed Lake transImports entry: {e}")
-    let mod := s.toName
-    unless requestText mod == some s do
-      throw (IO.userError s!"native boundary: {label}: unsupported transitive import name {s}")
-    mods := mods.push mod
-  return mods
-
-public def forbiddenRuntimePackage (dirName : String) : Bool :=
-  ["floatlib", "lean-intent", "mathlib", "regula"].contains (toLowerAscii dirName)
-
-private def verifyIrBundle (pkgDir : System.FilePath) (lakeDir : String) (mod : Name)
+private def verifyIrBundle (pkgDir : System.FilePath) (mod : Name)
     (answeredC answeredObj : System.FilePath) :
     IO (System.FilePath × System.FilePath × System.FilePath × String × String) := do
-  let some parts := moduleComponents? mod
+  let some parts := AcornArtifacts.moduleComponents? mod
     | throw (IO.userError s!"native boundary: invalid module path components for {mod}")
-  let some cParts := moduleFileParts? parts "c"
+  let some cParts := AcornArtifacts.moduleFileParts? parts "c"
     | throw (IO.userError s!"native boundary: empty module path for {mod}")
-  let some objParts := moduleFileParts? parts "c.o.export"
+  let some objParts := AcornArtifacts.moduleFileParts? parts "c.o.export"
     | throw (IO.userError s!"native boundary: empty module path for {mod}")
-  let some traceParts := moduleFileParts? parts "c.o.export.trace"
-    | throw (IO.userError s!"native boundary: empty module path for {mod}")
-  let lakeParts ← IO.ofExcept (cleanRelParts lakeDir)
-  let irPrefix := lakeParts ++ ["build", "ir"]
-  let (_, realC) ← ensureContainedRegular pkgDir answeredC (some (irPrefix ++ cParts))
-  let (_, realObj) ← ensureContainedRegular pkgDir answeredObj (some (irPrefix ++ objParts))
+  let realC ← AcornArtifacts.ensureContainedIrArtifact pkgDir parts "c" answeredC
+  let realObj ← AcornArtifacts.ensureContainedIrArtifact pkgDir parts "c.o.export" answeredObj
   let traceCand : System.FilePath := answeredObj.toString ++ ".trace"
-  let (_, realTrace) ← ensureContainedRegular pkgDir traceCand (some (irPrefix ++ traceParts))
-  if let some bcParts := moduleFileParts? parts "bc.o" then
+  let realTrace ← AcornArtifacts.ensureContainedIrArtifact pkgDir parts "c.o.export.trace" traceCand
+  let irPrefix := [".lake", "build", "ir"]
+  if let some bcParts := AcornArtifacts.moduleFileParts? parts "bc.o" then
     let bcPath := pkgDir / String.intercalate "/" (irPrefix ++ bcParts)
-    if (← symlinkMetadata? bcPath).isSome then
+    if (← AcornArtifacts.symlinkMetadata? bcPath).isSome then
       throw (IO.userError s!"native boundary: unreviewed LLVM bitcode artifact for {mod}: {bcPath}")
-  if let some bcTraceParts := moduleFileParts? parts "bc.o.trace" then
+  if let some bcTraceParts := AcornArtifacts.moduleFileParts? parts "bc.o.trace" then
     let bcTracePath := pkgDir / String.intercalate "/" (irPrefix ++ bcTraceParts)
-    if (← symlinkMetadata? bcTracePath).isSome then
+    if (← AcornArtifacts.symlinkMetadata? bcTracePath).isSome then
       throw (IO.userError s!"native boundary: unreviewed LLVM bitcode trace for {mod}: {bcTracePath}")
   let cSuffix := "/" ++ String.intercalate "/" cParts
   let objSuffix := "/" ++ String.intercalate "/" objParts
   return (realC, realObj, realTrace, cSuffix, objSuffix)
-
-private def findOwningPackage (deps : Array LockedPackage) (candidate : System.FilePath) :
-    IO (Option LockedPackage) := do
-  for dep in deps do
-    let ok ← try
-      discard (relativePartsUnder dep.pkgDir (← IO.FS.realPath dep.pkgDir) candidate)
-      pure true
-    catch _ => pure false
-    if ok then
-      return some dep
-  return none
 
 private def walkIrFiles : Nat → System.FilePath → System.FilePath → List String →
     Array (List String × System.FilePath) → IO (Array (List String × System.FilePath))
@@ -701,20 +277,20 @@ private def moduleFromRelC (relParts : List String) : Except String Name := do
     throw s!"empty module segment in {String.intercalate "/" relParts}"
   return modParts.foldl Name.str .anonymous
 
-private def auditLockedPackages (manifest : ManifestLock)
+private def auditLockedPackages (deps : Array AcornArtifacts.LockedDep)
     (strictAuditedTraces : Std.HashSet String) : IO Nat := do
   let mut auditedUpstream := 0
-  for dep in manifest.deps do
-    let some irMeta ← symlinkMetadata? dep.irDir | continue
+  for dep in deps do
+    let depIrDir := dep.pkgDir / ".lake" / "build" / "ir"
+    let some irMeta ← AcornArtifacts.symlinkMetadata? depIrDir | continue
     unless irMeta.type == .dir do
-      throw (IO.userError s!"native boundary: non-directory IR path in {dep.dirName}: {dep.irDir}")
-    let lakeParts ← IO.ofExcept (cleanRelParts dep.lakeDir)
-    discard (ensureNoSymlinkChain dep.pkgDir (lakeParts ++ ["build", "ir"]) true)
+      throw (IO.userError s!"native boundary: non-directory IR path in {dep.dirName}: {depIrDir}")
+    discard (AcornArtifacts.ensureNoSymlinkChain dep.pkgDir [".lake", "build", "ir"] true)
     let realDep ← IO.FS.realPath dep.pkgDir
-    let realIr ← IO.FS.realPath dep.irDir
-    unless realIr == realDep / dep.lakeDir / "build" / "ir" do
-      throw (IO.userError s!"native boundary: IR directory {dep.irDir} resolves outside {dep.pkgDir}")
-    let files ← walkIrFiles 32 dep.irDir realIr [] #[]
+    let realIr ← IO.FS.realPath depIrDir
+    unless realIr == realDep / ".lake" / "build" / "ir" do
+      throw (IO.userError s!"native boundary: IR directory {depIrDir} resolves outside {dep.pkgDir}")
+    let files ← walkIrFiles 32 depIrDir realIr [] #[]
     let mut regularByRel : Std.HashSet String := {}
     for (relParts, _) in files do
       regularByRel := regularByRel.insert (String.intercalate "/" relParts)
@@ -766,19 +342,22 @@ private def readIrC (irCPaths : NameMap System.FilePath) (mod : Name) : IO Strin
   read path
 
 public unsafe def audit : IO Unit := do
-  let manifest ← admitManifest
   let allRootModules ← AcornModuleInventory.allModules
+  let ctx ← AcornArtifacts.newGuardContext allRootModules true
+  Lean.initSearchPath ctx.sysroot
   let modules ← AcornModuleInventory.projectModules
   let nativeModules := modules.filter AcornModuleInventory.nativeModule
   require (!nativeModules.isEmpty) "empty admitted native module inventory"
   let mut rootSpecs : Array String := #[]
   for mod in nativeModules do
-    let some text := requestText mod
+    require (AcornArtifacts.execPackageImportAllowed none mod)
+      s!"root native module {mod} is proof/tooling-only"
+    let some text := AcornArtifacts.requestText mod
       | throw (IO.userError s!"native boundary: unsupported module name {mod}")
     rootSpecs := rootSpecs.push s!"@/+{text}:transImports"
     rootSpecs := rootSpecs.push s!"@/+{text}:c"
     rootSpecs := rootSpecs.push s!"@/+{text}:c.o.export"
-  let rootAnswers ← queryLakeBatch "root native modules" rootSpecs
+  let rootAnswers ← AcornArtifacts.queryLakeBatch "native boundary: root native modules" rootSpecs
   let mut irCPaths : NameMap System.FilePath := {}
   let mut strictAuditedTraces : Std.HashSet String := {}
   let mut externalSeen : NameSet := {}
@@ -786,51 +365,66 @@ public unsafe def audit : IO Unit := do
   for h : i in [:nativeModules.size] do
     let owner := nativeModules[i]
     let base := 3 * i
-    let trans ← parseTransImports owner.toString rootAnswers[base]!
-    let cAns ← requireLakeString s!"{owner}:c" rootAnswers[base + 1]!
-    let objAns ← requireLakeString s!"{owner}:c.o.export" rootAnswers[base + 2]!
+    let trans ← AcornArtifacts.parseTransImports owner.toString rootAnswers[base]!
+    let cAns ← AcornArtifacts.requireLakeString s!"{owner}:c" rootAnswers[base + 1]!
+    let objAns ← AcornArtifacts.requireLakeString s!"{owner}:c.o.export" rootAnswers[base + 2]!
     let (realC, _, realTrace, cSuffix, objSuffix) ←
-      verifyIrBundle "." manifest.lakeDir owner cAns objAns
+      verifyIrBundle "." owner cAns objAns
     irCPaths := irCPaths.insert owner realC
     strictAuditedTraces := strictAuditedTraces.insert realTrace.toString
     primitives owner (← read realC)
     compileFlags (← read realTrace) (requireNoFastMath := true)
       (expectedCSuffix? := some cSuffix) (expectedOSuffix? := some objSuffix)
-    for imp in trans do
+    for (imp, _) in trans do
       if allRootModules.contains imp then
         require (nativeModules.contains imp)
           s!"native module {owner} transitively imports non-native root module {imp}"
       else if !externalSeen.contains imp then
         externalSeen := externalSeen.insert imp
         externalNativeMods := externalNativeMods.push imp
+  let mut externalDepOwners : NameMap Name := {}
   if !externalNativeMods.isEmpty then
     let mut extSpecs : Array String := #[]
     for imp in externalNativeMods do
-      let some text := requestText imp
+      let some text := AcornArtifacts.requestText imp
         | throw (IO.userError s!"native boundary: unsupported transitive module name {imp}")
       extSpecs := extSpecs.push s!"+{text}:c"
       extSpecs := extSpecs.push s!"+{text}:c.o.export"
-    let extAnswers ← queryLakeBatch "transitive native dependencies" extSpecs
+    let extAnswers ← AcornArtifacts.queryLakeBatch "native boundary: transitive native dependencies" extSpecs
     for h : i in [:externalNativeMods.size] do
       let imp := externalNativeMods[i]
       let base := 2 * i
-      let cAns ← requireLakeString s!"{imp}:c" extAnswers[base]!
-      let objAns ← requireLakeString s!"{imp}:c.o.export" extAnswers[base + 1]!
-      let some dep ← findOwningPackage manifest.deps cAns
+      let cAns ← AcornArtifacts.requireLakeString s!"{imp}:c" extAnswers[base]!
+      let objAns ← AcornArtifacts.requireLakeString s!"{imp}:c.o.export" extAnswers[base + 1]!
+      let some dep ← AcornArtifacts.findOwningDep ctx.deps cAns
         | throw (IO.userError s!"native boundary: transitive native module {imp} resolves outside manifest-locked packages")
-      require (!forbiddenRuntimePackage dep.dirName)
-        s!"native closure leaks forbidden proof/tooling package {dep.dirName} via {imp}"
+      require (AcornArtifacts.execPackageImportAllowed (some dep.name) imp)
+        s!"native closure leaks forbidden proof/tooling package {dep.dirName} or module {imp}"
       let (realC, _, realTrace, cSuffix, objSuffix) ←
-        verifyIrBundle dep.pkgDir dep.lakeDir imp cAns objAns
+        verifyIrBundle dep.pkgDir imp cAns objAns
       irCPaths := irCPaths.insert imp realC
+      externalDepOwners := externalDepOwners.insert imp dep.name
       strictAuditedTraces := strictAuditedTraces.insert realTrace.toString
       primitives imp (← read realC)
       compileFlags (← read realTrace) (requireNoFastMath := true)
         (expectedCSuffix? := some cSuffix) (expectedOSuffix? := some objSuffix)
-  let auditedUpstream ← auditLockedPackages manifest strictAuditedTraces
+  let auditedUpstream ← auditLockedPackages ctx.deps strictAuditedTraces
   require (auditedUpstream + externalNativeMods.size > 0)
     "empty upstream locked package native audit scope"
   let closureModules := nativeModules ++ externalNativeMods
+  let admitted ← AcornArtifacts.admitBuildClosure ctx closureModules
+    (requireModule := fun _ => true) (includeDeps := true)
+  for mod in closureModules do
+    let some info := admitted.verified.find? mod
+      | throw (IO.userError s!"native boundary: module {mod} absent from admitted build closure")
+    require (AcornArtifacts.execPackageImportAllowed info.pkgName? mod)
+      s!"native closure module {mod} violates proof/tooling package boundary"
+    if nativeModules.contains mod then
+      require info.pkgName?.isNone
+        s!"root native module {mod} has unexpected dependency ownership"
+    else
+      require (info.pkgName? == externalDepOwners.find? mod)
+        s!"external native module {mod} package ownership disagrees between IR and build library"
   require (!AcornNativeRoutes.routes.isEmpty) "empty reviewed call route inventory"
   for (owner, symbol, calls) in AcornNativeRoutes.routes do
     let mod := routeModule irCPaths owner
@@ -844,7 +438,7 @@ public unsafe def audit : IO Unit := do
     let mod := routeModule irCPaths owner
     require (closureModules.contains mod) s!"tail-jump owner {mod} is not an admitted native module"
     selfTailJump (← readIrC irCPaths mod) symbol
-  AcornNativeResourceAudit.audit closureModules irCPaths
+  AcornNativeResourceAudit.audit admitted closureModules irCPaths
   IO.println s!"native boundary: {nativeModules.size} root modules, {externalNativeMods.size} transitive native deps, {auditedUpstream} locked upstream objects, {AcornNativeRoutes.routes.size} reviewed call routes; flags and primitives admitted"
 
 private theorem forbiddenFloatArgument_rejects_fp_contract_fast :
@@ -933,31 +527,41 @@ private theorem checkPrimitives_rejects_endurance_only_on_other :
 private theorem checkPrimitives_admits_reviewed_float_add :
     (checkPrimitives `External.Mod "x = lean_float_add(a, b);").isOk = true := by decide
 
-private theorem validateManifestLayout_rejects_empty_packages :
-    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake" []).isOk = false := by decide
-
-private theorem validateManifestLayout_rejects_path_dep :
-    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
-      [("dep", "path", "0123456789abcdef0123456789abcdef01234567", "lakefile.lean", "lake-manifest.json", true)]).isOk = false := by decide
-
-private theorem validateManifestLayout_rejects_bad_rev :
-    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
-      [("dep", "git", "not-a-sha", "lakefile.lean", "lake-manifest.json", true)]).isOk = false := by decide
-
-private theorem validateManifestLayout_rejects_subdir :
-    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
-      [("dep", "git", "0123456789abcdef0123456789abcdef01234567", "lakefile.lean", "lake-manifest.json", false)]).isOk = false := by decide
-
-private theorem validateManifestLayout_accepts_escaped_pkg_name :
-    (validateManifestLayout "1.3.0" "other-pkg" ".lake/packages" ".lake"
-      [("«lean-intent»", "git", "0123456789abcdef0123456789abcdef01234567", "lakefile.toml", "lake-manifest.json", true)]).isOk = true := by decide
-
-private theorem forbiddenRuntimePackage_blocks_proof_pkgs :
-    forbiddenRuntimePackage "floatlib" = true &&
-      forbiddenRuntimePackage "lean-intent" = true &&
-      forbiddenRuntimePackage "mathlib" = true &&
-      forbiddenRuntimePackage "regula" = true &&
-      forbiddenRuntimePackage "acorn-primitives" = false := by decide
+private theorem execPackageImportAllowed_blocks_proof_pkgs_and_prefixes :
+    AcornArtifacts.execPackageImportAllowed (some `floatlib) `AcornPrimitives.M = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `«lean-intent») `AcornPrimitives.M = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `mathlib) `AcornPrimitives.M = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `regula) `AcornPrimitives.M = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `aesop) `AcornPrimitives.M = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `batteries) `AcornPrimitives.M = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `Qq) `AcornPrimitives.M = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `plausible) `AcornPrimitives.M = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `LeanSearchClient) `AcornPrimitives.M = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `importGraph) `AcornPrimitives.M = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `proofwidgets) `AcornPrimitives.M = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `Cli) `AcornPrimitives.M = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `«acorn-contracts-verif») `AcornContracts.Kernel = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `acorn_contracts_verif) `AcornContracts.Kernel = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `AcornContractsVerif) `AcornContracts.Kernel = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `«acorn-primitives») `FloatLib.Floats.Format = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `«acorn-primitives») `LeanIntent.Confirmation = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `«acorn-primitives») `Mathlib.Data.Nat.Basic = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `«acorn-primitives») `Regula.Contract = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `«acorn-primitives») `Aesop.Frontend.Tactic = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `«acorn-primitives») `Batteries.Data.List.Basic = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `«acorn-primitives») `Qq.Macro = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `«acorn-primitives») `Plausible.Testable = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `«acorn-primitives») `LeanSearchClient.Basic = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `«acorn-primitives») `ImportGraph.RequiredModules = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `«acorn-primitives») `ProofWidgets.Component.Basic = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `«acorn-primitives») `Cli.Basic = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `«acorn-primitives») `AcornVerif.Kernel = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `«acorn-primitives») `Lean.Data.Json = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `«acorn-primitives») `Lake.CLI.Main = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `«acorn-primitives») `AcornContractsVerif.Kernel = false ∧
+    AcornArtifacts.execPackageImportAllowed (some `«acorn-primitives») `AcornPrimitives.SwiftTd = true ∧
+    AcornArtifacts.execPackageImportAllowed (some `«acorn-contracts-exec») `AcornContracts.Kernel = true := by
+  decide
 
 end AcornNativeAudit
 
