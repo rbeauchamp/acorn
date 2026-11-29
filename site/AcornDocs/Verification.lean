@@ -840,9 +840,11 @@ check finds nothing. Another finding, an awaiting-implementation declaration, a 
 name that is no declared deliverable and a listed deliverable that gains an
 implementation each fail it, and the checks refuse a project that declares no
 deliverable. The awaiting list names the hash record's
-deliverable, whose proof rbeauchamp/acorn#184 tracks (and for which
-`AcornVerif.Intent.Required.hashRequired` honestly defers O2 before running while
-awaiting implementation), the deliverable of the
+deliverable, whose implementation proof for `Rng.hash2` and `Rng.hash3`
+rbeauchamp/acorn#184 tracks (`AcornVerif.Intent.Required.hashRequired` proves O2
+before running via the synthetic witness `AcornVerif.Intent.Hash.o2Model` in
+`AcornVerif.Intent.Hash.hashes_o2Run`, which shows only that the record has a
+model and is not `Rng.hash2` or `Rng.hash3`), the deliverable of the
 intent record of contract 1 of the mission contract, the interface every world
 meets, whose proof rbeauchamp/acorn#213 tracks, and the deliverable of the intent
 record of contract 3, the invariants of learning from one stream, whose proof
