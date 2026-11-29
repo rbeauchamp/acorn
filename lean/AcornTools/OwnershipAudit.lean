@@ -1,7 +1,14 @@
+module
+
+public import Lean
+import AcornTools.ModuleInventory
+import AcornTools.Ownership
 import AcornTools.OwnershipSource
 import AcornTools.Theorems
 import AcornTools.Corpus.Audit
 import AcornTools.Artifacts
+
+public section
 
 namespace AcornOwnershipAudit
 open Lean
@@ -147,10 +154,7 @@ unsafe def compiled (complete : Bool := false) : IO Unit := do
   let (sysroot, _) ← AcornArtifacts.admitSysroot true
   initSearchPath sysroot
   let ctx ← AcornArtifacts.newGuardContext modules true
-  let requireModule := fun m =>
-    AcornModuleInventory.libraryModule m || m == `Bootstrap ||
-      m == `AcornTools.TrackedFiles || m == `AcornTools.Artifacts
-  let admitted ← AcornArtifacts.admitBuildClosure ctx modules requireModule true
+  let admitted ← AcornArtifacts.admitBuildClosure ctx modules (fun _ => true) true
   let arts := admitted.importArtifactsMap
   let mut dependencies : Array Import := #[]
   for (_, owner) in entries do

@@ -1,8 +1,13 @@
+module
+
+public import Lean
 import AcornTools.ModuleInventory
 import AcornTools.Ownership
 import AcornTools.Boundary.Departures
 import AcornTools.TrackedFiles
-import AcornTools.Artifacts
+public import AcornTools.Artifacts
+
+public section
 
 namespace AcornBoundaryAudit
 open Lean
@@ -446,7 +451,7 @@ unsafe def compiled (owners : Array Name) : IO Unit := do
   let allModules ← AcornModuleInventory.allModules
   let ctx ← AcornArtifacts.newGuardContext allModules true
   let admitted ← AcornArtifacts.admitBuildClosure ctx owners
-    (requireModule := fun m => owners.contains m) (includeDeps := true)
+    (requireModule := fun _ => true) (includeDeps := true)
   let inspect (env : Environment) (selected : Array Name) : IO Unit := do
     let imports ← artifactImports admitted env owners
     for owner in selected do
@@ -478,8 +483,7 @@ unsafe def command (args : List String) : IO UInt32 := do
   let owners := projectMods.filter
     (if proofs then fun name => proofOwner name || registry name else governed)
   if args == ["source"] then
-    let checkedHeaders := projectMods ++ #[`Bootstrap, `AcornTools.TrackedFiles, `AcornTools.Artifacts]
-    inspectModuleHeaders checkedHeaders AcornModuleInventory.toolingModules
+    inspectModuleHeaders (← AcornModuleInventory.allModules) AcornModuleInventory.toolingModules
   if args == ["compiled"] then AcornBoundaryAudit.compiled owners
   Lean.enableInitializersExecution
   AcornBoundaryAudit.sources owners proofs

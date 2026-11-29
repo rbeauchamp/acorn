@@ -1,7 +1,11 @@
-import Lean
+module
+
+public import Lean
 import AcornTools.ModuleInventory
 import AcornTools.TrackedFiles
-import AcornTools.Artifacts
+public import AcornTools.Artifacts
+
+public section
 
 namespace AcornFrameCheck
 
