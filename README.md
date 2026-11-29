@@ -1,6 +1,6 @@
 # Acorn
 
-Acorn builds a formally verified, runnable continual-learning agent in Lean 4 for big worlds, coupling algorithmic discovery and implementation with coherent agent composition ([MISSION.md](MISSION.md)). Guided by the [Alberta Plan](https://arxiv.org/abs/2208.11173v3) and the Options and Knowledge (OaK) architecture, the agent learns one observation at a time from one continuous stream of experience, without replay buffers or curated training data.
+Acorn's mission is to build a formally verified, runnable continual-learning agent in Lean 4 by discovering, implementing, and coherently composing the algorithms it needs to achieve goals in big worlds ([MISSION.md](MISSION.md)). **The open problem:** exhibit a runnable Lean 4 agent that learns one observation at a time from one unbroken stream of experience—within fixed memory and per-step work, never reset, with no replay buffer or curated training data—and prove that it achieves goals over formally stated classes of big worlds ([mission contract](docs/mission-contract.md)), guided by the [Alberta Plan](https://arxiv.org/abs/2208.11173v3) and the Options and Knowledge (OaK) architecture. Join research criticism, conjectures, and statement ideas in [GitHub Discussions](https://github.com/rbeauchamp/acorn/discussions).
 
 - **Live today (tile world and viewer):** Launch the browser viewer
   (`./scripts/start.sh`) to watch an agent explore a 1024 × 1024 tile world
@@ -35,6 +35,10 @@ Acorn builds a formally verified, runnable continual-learning agent in Lean 4 fo
   between an eighth and a third not shown to be small), with no claim yet that
   the class is big, needs perceiving, or that the executed agent learns there
   ([contract 2](docs/mission-contract.md#contract-2-what-makes-a-class-of-worlds-big)).
+  Two registered studies on the standard curriculum
+  ([baseline assessment](docs/baseline-assessment.md#conformance-sequence), U6
+  and U7) refuted their registered win-criterion hypotheses at their horizons
+  before a later hash change and did not run on the first rung's class.
   Ahead of scaling external contributor [challenges](docs/roadmap.md#glossary),
   [Milestone 4](docs/roadmap.md#architectural-foundation-active-priority-ahead-of-scaling-external-challenges)
   ([#321](https://github.com/rbeauchamp/acorn/issues/321)) builds a 4-layer
@@ -117,23 +121,36 @@ state for the supported profile; the world restarts when the core restarts.
 
 Acorn's open problems are posted as *challenges*
 ([glossary](docs/roadmap.md#glossary)): GitHub issues in two kinds—[*discovery
-challenges*](docs/roadmap.md#glossary) asking for a new runnable Lean algorithm
-with its proof, and [*target challenges*](docs/roadmap.md#glossary) asking for a
-proof of a fixed statement about existing code—each held to formal verification
-in Lean. Whether a challenge's theorem is proved is decided by Lean's kernel and
-a check script you can run yourself, not by a score or by anyone's taste; a
-referee then reads the pull request against the whole contract
-([review protocol](docs/review-protocol.md)). To contribute with an AI
-agent, give it one instruction:
+challenges*](docs/roadmap.md#glossary) (`challenge:discovery`), which look for
+the algorithmic discovery the mission names by asking for a new runnable Lean
+algorithm Acorn does not have together with its proof (implementing a published
+algorithm remains prior-art work rather than a discovery), and [*target
+challenges*](docs/roadmap.md#glossary) (`challenge:target`), which ask for a
+Lean proof establishing a fixed statement about existing code. For either kind,
+a contributor submits a pull request that passes `./scripts/gate.sh` and
+independent review ([review protocol](docs/review-protocol.md)); whether a
+challenge's theorem is proved is decided by Lean's kernel and the gate script,
+not by a score or by anyone's taste. Discovery challenges are selective and at
+times zero discovery challenges are open: when none is open, pick an open
+[target challenge](https://github.com/rbeauchamp/acorn/issues?q=is%3Aopen+label%3Achallenge+label%3Achallenge%3Atarget)
+on GitHub or the [challenge board](docs/challenge-board.md), investigate the
+open mathematical questions on Acorn's learners
+([#296](https://github.com/rbeauchamp/acorn/issues/296) and
+[#297](https://github.com/rbeauchamp/acorn/issues/297)), or discuss conjectures
+and statement ideas in
+[GitHub Discussions](https://github.com/rbeauchamp/acorn/discussions). To
+contribute with an AI agent, give it one instruction:
 
 > Read https://github.com/rbeauchamp/acorn/blob/main/docs/challenges.md and follow its instructions for agents.
 
 [Challenges](docs/challenges.md) says what a challenge costs and what you get
 for it, and the [challenge board](docs/challenge-board.md) lists open challenges
-and credits each person and agent with what has landed. External outreach and new
-monolith-coupled scaling currently wait on
+and credits each person and agent with what has landed. External outreach and
+public announcement remain gated on
 [Milestone 4](docs/roadmap.md#architectural-foundation-active-priority-ahead-of-scaling-external-challenges)
-([#321](https://github.com/rbeauchamp/acorn/issues/321)).
+([#321](https://github.com/rbeauchamp/acorn/issues/321), through Phase 1.3
+[#327](https://github.com/rbeauchamp/acorn/issues/327)) and the open-roadmap
+prerequisites in [#237](https://github.com/rbeauchamp/acorn/issues/237).
 
 ## Purpose and worlds
 
@@ -142,14 +159,18 @@ and generalize in any big world. Acorn restricts its worlds at first to make
 progress practical, with each restriction a step toward that end rather than a
 narrowing of it. The [roadmap](docs/roadmap.md) sets the order of work below
 the mission: the first class of worlds
-([#230](https://github.com/rbeauchamp/acorn/issues/230)) is decided, and the
-order of the classes after it—including a class beyond the agent's capacity
-([#276](https://github.com/rbeauchamp/acorn/issues/276), recommended next in
-[#234](https://github.com/rbeauchamp/acorn/issues/234)), ARC-AGI-3 games
+([#230](https://github.com/rbeauchamp/acorn/issues/230)) is decided, and on
+2026-11-18 the owner decided that the class after it is one beyond the agent's
+capacity ([#276](https://github.com/rbeauchamp/acorn/issues/276), recorded in
+[#234](https://github.com/rbeauchamp/acorn/issues/234)). The restricted-capacity
+configuration it is first proved for
+([obligation 5](docs/mission-contract.md#open-obligations)) and the order of the
+classes after capacity—ARC-AGI-3 games
 ([#71](https://github.com/rbeauchamp/acorn/issues/71)), Microduck scenes
 ([#236](https://github.com/rbeauchamp/acorn/issues/236)), and continuing worlds
-with no restarts—is not yet finalized in
-[the roadmap](docs/roadmap.md#the-rungs-after-the-first). The
+with no restarts—are working choices of the agents that work on Acorn, argued in
+[#276](https://github.com/rbeauchamp/acorn/issues/276), which the owner can
+overrule ([the rungs after the first](docs/roadmap.md#the-rungs-after-the-first)). The
 [mission contract](docs/mission-contract.md) states what Acorn promises to prove
 about its agent, the decisions behind it, and the sources for each.
 
@@ -263,8 +284,9 @@ the Verso documentation site lives in `site/`.
 Research criticism, proof/implementation review, and contributions are welcome,
 including from outside contributors and their AI agents through
 [challenges](docs/challenges.md). Questions about an equation, an adaptation, or an
-unclear explanation are useful contributions too; see [support](SUPPORT.md) for
-where to ask and what to include, and the [code of conduct](CODE_OF_CONDUCT.md)
-for community standards. Report vulnerabilities through
+unclear explanation are useful contributions too; join
+[GitHub Discussions](https://github.com/rbeauchamp/acorn/discussions) or see
+[support](SUPPORT.md) for where to ask and what to include, and the
+[code of conduct](CODE_OF_CONDUCT.md) for community standards. Report vulnerabilities through
 [private reporting](SECURITY.md), not public issues. MIT licensed; see
 [LICENSE](LICENSE). Dependencies retain their own licenses.

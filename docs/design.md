@@ -67,7 +67,7 @@ preceding transition. A frame has three parts, one for each kind of learner inpu
   sample. Every interface declares its shape and every frame fills it. The
   interface design's requirement R1, that a world may supply no symbol array, is
   deferred until its feature-construction semantics is decided;
-  [issue #95](https://github.com/rbeauchamp/acorn/issues/95) tracks it. A world with
+  [issue #175](https://github.com/rbeauchamp/acorn/issues/175) tracks it. A world with
   only words can lay those words' codes over symbol positions, as the grid world does
   with its task context. The [Microduck](https://github.com/pollen-robotics/microduck) world's symbols are its depth zones, and for a
   body with no depth sensor its frames fill every position with one constant, so every
@@ -703,7 +703,10 @@ Operation in real time needs three more parts. The first and the third are built
 
 - a driver of a host loop for a world on a wall clock, which reads the declared timing and
   counts a missed deadline as a fault: `microduck-host`
-  ([issue #95](https://github.com/rbeauchamp/acorn/issues/95));
+  (built under closed [issue #95](https://github.com/rbeauchamp/acorn/issues/95);
+  world-class formalization tracked in
+  [#173](https://github.com/rbeauchamp/acorn/issues/173) and
+  [#236](https://github.com/rbeauchamp/acorn/issues/236));
 - a bound of the work of each part of a step, begun in
   [the work of the first part](#the-work-of-the-first-part), which states what is proved
   and on what it rests;
@@ -966,7 +969,10 @@ advances without reading percepts, though its action may read the current one.
 An open-loop agent reads no percept at all. A reactive agent's action is a
 function of the latest percept alone.
 
-[Issue #69](https://github.com/rbeauchamp/acorn/issues/69) asks for need against
+[Contract 2](mission-contract.md#contract-2-what-makes-a-class-of-worlds-big)
+([#214](https://github.com/rbeauchamp/acorn/issues/214)) and the first rung
+([#230](https://github.com/rbeauchamp/acorn/issues/230), superseding closed
+[issue #69](https://github.com/rbeauchamp/acorn/issues/69)) ask for need against
 within-envelope agents that keep nothing of their experience, the uniform-random
 comparator included. That class is the experience-free agents within a memory width with room for the step
 counter (12 bits at a cap of 3000): what such an agent retains does not depend
@@ -1064,7 +1070,9 @@ on that visit it solves all of them, more than any experience-free agent solves 
 visit.
 
 **Visits supersede "the world is not reset" for goals with proved need.** The protocol of
-the design pass of [issue #69](https://github.com/rbeauchamp/acorn/issues/69) required one
+the earlier design pass of closed [issue #69](https://github.com/rbeauchamp/acorn/issues/69)
+(superseded by [#214](https://github.com/rbeauchamp/acorn/issues/214) and
+[#230](https://github.com/rbeauchamp/acorn/issues/230)) required one
 life: the agent's state persists across every host boundary, and the world is not reset.
 For goals whose need is to be proved on later visits, the second half gives way, and only
 for that class. In a world that persists, an experience-free agent keeps every goal it has
@@ -1193,7 +1201,8 @@ confirmation files, so `Mission` can change with them; and (5) its postcondition
 [obligation 7](mission-contract.md#open-obligations) and
 [#233](https://github.com/rbeauchamp/acorn/issues/233), and `KeepsDiscipline` to step 5 of
 [#215](https://github.com/rbeauchamp/acorn/issues/215) and
-[#250](https://github.com/rbeauchamp/acorn/issues/250).
+[#271](https://github.com/rbeauchamp/acorn/issues/271) (no separate obligation number;
+closed [#250](https://github.com/rbeauchamp/acorn/issues/250)).
 
 | Property | What is proved | Theorems |
 |---|---|---|
@@ -1460,7 +1469,10 @@ and [the interface value with the frame of a reading](../lean/Acorn/Handcrafted/
 [The transport](../lean/Acorn/Host/Microduck/Transport.lean) and
 [the driver of the loop](../lean/Acorn/Host/Microduck/Driver.lean) make the executable
 `microduck-host`, which runs the agent against the simulator's daemons
-([issue #95](https://github.com/rbeauchamp/acorn/issues/95)).
+(built under closed [issue #95](https://github.com/rbeauchamp/acorn/issues/95);
+open Microduck class formalization is tracked in
+[#173](https://github.com/rbeauchamp/acorn/issues/173) and
+[#236](https://github.com/rbeauchamp/acorn/issues/236)).
 
 **The daemon's networks are the world's actuation interface.** Every intent is
 executed by a network inside the daemon, which holds the only write handle to the
@@ -2154,7 +2166,7 @@ The focus column paraphrases its twelve steps; the status column describes Acorn
 | 1 | Fixed-feature learning | Learning machinery with per-weight step-size adaptation. |
 | 2 | Representation search | Generated projection features over the kind patch and task words, replaced by a published generate-and-test tester at a declared rate; authored input channels remain. |
 | 3 | Predictive questions | Fixed questions, on-policy about the agent's behaviour. |
-| 4 | Choosing actions | Declared Sarsa substitution for the plan's actor-critic direction. |
+| 4 | Choosing actions | On-policy action-value control with Swift-Sarsa ([PAR-2](prior-art-review.md#par-2--swift-sarsa)) in place of the plan's actor-critic direction—a chosen prior-art control algorithm rather than an `Acorn.Departure` (its action-path exploration consequences are declared as [D3](learned-only-binding.md#d3--exploration-duration--step-9) and [D6](learned-only-binding.md#d6--exploration-rate--step-9)). |
 | 5 | Long-run prediction | General average-reward GVFs are absent. |
 | 6 | Continuing decisions | Differential-control research integration. |
 | 7 | Planning with differential values | Approximate option planning. |

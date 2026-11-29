@@ -118,8 +118,9 @@ standard-logical profile enforced by the
 `lean/lakefile.lean` states, and pinned for selected theorems by
 `lean/AcornTools/AxiomPins.lean`), since the algorithm is explicit in the
 running code (Lean's compiler refuses compiled code that reaches a noncomputable
-declaration, and challenge [#132](https://github.com/rbeauchamp/acorn/issues/132)
-adds a source-admission check refusing noncomputable in executing modules).
+declaration; [#132](https://github.com/rbeauchamp/acorn/issues/132) had proposed
+a source-admission check refusing noncomputable in executing modules and was
+closed without being completed).
 
 - **What a challenge is:** a GitHub issue labelled challenge
   ([glossary](docs/roadmap.md#glossary)) whose contract, the exact Lean theorem
@@ -137,9 +138,11 @@ adds a source-admission check refusing noncomputable in executing modules).
   registered targets, and a target challenge need not have one. Every build
   elaborates each registered target against the current definitions, so a
   statement cannot stop type-checking unnoticed.
-  [CODEOWNERS](.github/CODEOWNERS) names the directory, which requests the
-  owner's review on every pull request that changes it, and only the owner
-  merges, so a change to a registered target is the owner's to make. A
+  [CODEOWNERS](.github/CODEOWNERS) names the directory, so GitHub requests the
+  owner's review on a ready-for-review pull request opened under another
+  account that changes it (not on a draft pull request until marked ready, and
+  not on a pull request opened under the owner's own account), and only the
+  owner merges, so a change to a registered target is the owner's to make. A
   registered target fixes its own text: the definitions it names are outside
   the directory, and a challenge does not change them either. Where a pin file
   stands beside a frozen statement, the gate's frame check also refuses a
@@ -171,9 +174,8 @@ adds a source-admission check refusing noncomputable in executing modules).
     for the proof of a statement that is fixed before work starts and is about
     what exists. Either kind of challenge can have registered targets, and a
     target challenge can have none (for example,
-    [#132](https://github.com/rbeauchamp/acorn/issues/132) and
-    [#174](https://github.com/rbeauchamp/acorn/issues/174) are accepted
-    challenges with no registered target).
+    [#174](https://github.com/rbeauchamp/acorn/issues/174) is an accepted
+    challenge with no registered target).
 
   Four subject labels describe the area of work: `subject:proof` for proofs
   over executing definitions or mathematical models in `lean/AcornVerif/`,
@@ -184,8 +186,9 @@ adds a source-admission check refusing noncomputable in executing modules).
   passes, implementations and proofs. The first three accepted challenges
   ([#163](https://github.com/rbeauchamp/acorn/issues/163),
   [#174](https://github.com/rbeauchamp/acorn/issues/174) and
-  [#132](https://github.com/rbeauchamp/acorn/issues/132)) are starter target
-  challenges with proof and contract subjects (`subject:proof` and
+  [#132](https://github.com/rbeauchamp/acorn/issues/132), the last since closed
+  without being completed) were starter target challenges with proof and
+  contract subjects (`subject:proof` and
   `subject:contract`). [#135](https://github.com/rbeauchamp/acorn/issues/135)
   and [#134](https://github.com/rbeauchamp/acorn/issues/134) were checked and
   left unlabelled, with the reason recorded on each issue, until their
@@ -225,9 +228,11 @@ adds a source-admission check refusing noncomputable in executing modules).
   (`scripts/`, `lean/lakefile.lean`, `site/lakefile.toml`, `lean/AcornTools/`,
   `lean/AcornTools.lean`, `lean/Bootstrap.lean`, `lean/os/`,
   `.no-comments.json`, `lean/no-comments.pin` and `.github/`) are listed in
-  [CODEOWNERS](.github/CODEOWNERS), which requests the owner's review on every
-  pull request that changes them, and only the owner's account, the one with
-  write access, merges outside pull requests; do not touch them unless the
+  [CODEOWNERS](.github/CODEOWNERS), so GitHub requests the owner's review on a
+  ready-for-review pull request opened under another account that changes them
+  (not on a draft pull request until marked ready, and not on a pull request
+  opened under the owner's own account), and only the owner's account, the one
+  with write access, merges outside pull requests; do not touch them unless the
   challenge contract explicitly requires it. Two documents under `docs/` are also
   the owner's, the [review protocol](docs/review-protocol.md) and
   [how a submission on learned agent state is checked](docs/learned-state-check.md):

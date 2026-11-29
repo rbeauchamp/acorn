@@ -1745,8 +1745,10 @@ no model is the
 maintainers' call. A change to what the protocol requires, allows or rules
 out merges only once the owner has confirmed it, and no check enforces that
 either: [CODEOWNERS](../.github/CODEOWNERS) names `docs/review-protocol.md`,
-so GitHub requests the owner's review on pull requests that change the
-protocol itself, but naming a path there does not by itself enforce owner
+so GitHub requests the owner's review on a ready-for-review pull request
+opened under another account that changes the protocol itself (not on a draft
+pull request until marked ready, and not on a pull request opened under the
+owner's own account), but naming a path there does not by itself enforce owner
 confirmation, and `.github/CODEOWNERS` names neither the contributor guide
 nor the review skills, so GitHub requests the owner's review of no change to
 them. A review counts only for the commit, title and description it
