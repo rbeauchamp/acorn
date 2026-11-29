@@ -38,8 +38,7 @@ name: Verify
 on:
   pull_request:
     types: [opened, synchronize, reopened]
-permissions:
-  contents: read
+permissions: {}
 env:
   # The elan release for x64 Linux. The SHA-256 of its archive admits the download.
   ELAN_VERSION: 4.2.4
@@ -57,6 +56,8 @@ jobs:
     # owners-log append-only check (60s) and no-comments execution (300s) individually. Regula's contract names Ubuntu 24.04.5 LTS on
     # x86-64, the release that this runner image held when Regula observed it; an image of another
     # release is outside that contract.
+    permissions:
+      contents: read
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -83,7 +84,7 @@ jobs:
       # commit). CodeQL's actions/untrusted-checkout/medium rule matches a step output named
       # after commit or sha heuristically regardless of trigger, whereas the direct GitHub
       # context expression is evaluated against this workflow's pull_request-only trigger.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 2
         with:
           ref: ${{ github.event.pull_request.head.sha }}

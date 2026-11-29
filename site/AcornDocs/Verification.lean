@@ -1798,13 +1798,12 @@ no model is the
 maintainers' call. A change to what the protocol requires, allows or rules
 out merges only once the owner has confirmed it, and no check enforces that
 either: [CODEOWNERS](../.github/CODEOWNERS) names `docs/review-protocol.md`,
-so GitHub requests the owner's review on a ready-for-review pull request
-opened under another account that changes the protocol itself (not on a draft
-pull request until marked ready, and not on a pull request opened under the
-owner's own account), but naming a path there does not by itself enforce owner
-confirmation, and `.github/CODEOWNERS` names neither the contributor guide
-nor the review skills, so GitHub requests the owner's review of no change to
-them. A review counts only for the commit, title and description it
+`CONTRIBUTING.md`, `AGENTS.md`, `.agents/`, and the other trusted-base and
+governance paths it lists, so GitHub requests the owner's review on a
+ready-for-review pull request opened under another account that changes them
+(not on a draft pull request until marked ready, and not on a pull request
+opened under the owner's own account), but naming a path there does not by
+itself enforce owner confirmation. A review counts only for the commit, title and description it
 read, and GitHub lets a title or a description be edited at any time, so that
 the description that merged is the one that was reviewed rests on the
 maintainers' reading at the merge. A finding that discloses a security

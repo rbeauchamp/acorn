@@ -55,8 +55,9 @@ and the PR body its message. Title each PR as a
 test, build, ci, chore or revert. The scope is optional text without parentheses;
 the optional `!` marks a breaking change, which also carries a
 `BREAKING CHANGE:` footer in the body. The no-mistakes pipeline drafts each
-title in this form, and the [PR title check](.github/workflows/pr-title.yml),
-started by hand, rejects any other title.
+title in this form, and the [PR title check](.github/workflows/pr-title.yml)
+runs automatically on pull requests (as well as by manual dispatch) and rejects
+any other title.
 Releases follow [Semantic Versioning](https://semver.org/): fix implies a patch
 release, feat a minor release and a breaking change a major release, or a minor
 release before 1.0.
@@ -230,15 +231,24 @@ proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
   [AGENTS](AGENTS.md#learned-only-and-research-admission) and
   [review and delivery](AGENTS.md#review-and-delivery) rather than adding Lean
   comments under `.no-comments.json`. Files that make up Acorn's trusted base
-  (`scripts/`, `lean/lakefile.lean`, `site/lakefile.toml`, `lean/AcornTools/`,
-  `lean/AcornTools.lean`, `lean/Bootstrap.lean`, `lean/os/`,
-  `.no-comments.json`, `lean/no-comments.pin` and `.github/`) are listed in
-  [CODEOWNERS](.github/CODEOWNERS), so GitHub requests the owner's review on a
-  ready-for-review pull request opened under another account that changes them
-  (not on a draft pull request until marked ready, and not on a pull request
-  opened under the owner's own account), and only the owner's account, the one
-  with write access, merges outside pull requests; do not touch them unless the
-  challenge contract explicitly requires it. Two documents under `docs/`—the
+  (`scripts/`, `lean/lakefile.lean`, `lean/lean-toolchain`,
+  `lean/lake-manifest.json`, `site/lakefile.toml`, `site/lean-toolchain`,
+  `site/lake-manifest.json`, `site/AcornSite/`, `site/Main.lean`,
+  `lean/AcornTools/`, `lean/AcornTools.lean`, `lean/Bootstrap.lean`, `lean/os/`,
+  `.no-mistakes.yaml`, `.no-comments.json`, `comment-ratchet.json`,
+  `lean/no-comments.pin` and `.github/`), governance and policy files
+  (`SECURITY.md`, `GOVERNANCE.md`, `AGENTS.md`, `CONTRIBUTING.md`, `MISSION.md`,
+  `CODE_OF_CONDUCT.md`, `LICENSE` and `.agents/`), target, audit, and board
+  files (`lean/AcornVerif/Targets/`, `lean/AcornVerif/Landings.lean`,
+  `lean/Acorn/Host/AuditPins.lean` and `lean/AcornVerif/ChallengeBoard.lean`),
+  and the local viewer boundary (`lean/Acorn/Host/Viewer/` and
+  `lean/NativeApp/Viewer.lean`) are listed in [CODEOWNERS](.github/CODEOWNERS),
+  so GitHub requests the owner's review on a ready-for-review pull request
+  opened under another account that changes them (not on a draft pull request
+  until marked ready, and not on a pull request opened under the owner's own
+  account), and only the owner's account, the one with write access, merges
+  outside pull requests; do not touch them unless the challenge contract
+  explicitly requires it. Two documents under `docs/`—the
   [review protocol](docs/review-protocol.md) and
   [how a submission on learned agent state is checked](docs/learned-state-check.md)—and
   the append-only owners' log (`lean/AcornVerif/Intent/OwnersLog.lean`, enforced
