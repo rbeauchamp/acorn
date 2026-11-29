@@ -566,8 +566,642 @@ private def number (cs : List Char) : Except String (Value × List Char) :=
   | some (numeral, rest) => .ok (.number (String.ofList numeral.chars), rest)
   | none => .error "missing JSON number digits"
 
+private theorem string_compare_eq_iff (a b : String) : compare a b = .eq ↔ a = b :=
+  ⟨Std.LawfulEqOrd.eq_of_compare, fun same => same ▸ Std.ReflOrd.compare_self⟩
+
+private theorem string_compare_gt_iff_lt (a b : String) :
+    compare a b = .gt ↔ compare b a = .lt := by
+  have swap := Std.OrientedOrd.eq_swap (a := a) (b := b)
+  cases h : compare b a <;> simp [swap, h]
+
+private theorem string_compare_lt_trans {a b c : String}
+    (ab : compare a b = .lt) (bc : compare b c = .lt) : compare a c = .lt := by
+  have leAC := Std.TransOrd.isLE_trans (a := a) (b := b) (c := c) (by simp [ab]) (by simp [bc])
+  cases h : compare a c with
+  | lt => rfl
+  | gt => simp [h] at leAC
+  | eq =>
+    have eqAC := (string_compare_eq_iff a c).mp h
+    subst eqAC
+    have swap := Std.OrientedOrd.eq_swap (a := a) (b := b)
+    rw [ab, bc] at swap
+    cases swap
+
+inductive KeyColor where
+  | red
+  | black
+  deriving DecidableEq
+
+inductive KeySet where
+  | leaf
+  | node (color : KeyColor) (left : KeySet) (key : String) (right : KeySet)
+
+def KeySet.cmp (a b : String) : Ordering :=
+  if a < b then .lt else if a == b then .eq else .gt
+
+private theorem string_lt_iff_compare_lt (a b : String) : a < b ↔ compare a b = .lt := by
+  rw [Std.LawfulOrderLT.lt_iff, ← Std.LawfulOrderOrd.isLE_compare,
+    ← Std.LawfulOrderOrd.isGE_compare]
+  cases compare a b <;> decide
+
+private theorem KeySet.cmp_eq_compare (a b : String) : KeySet.cmp a b = compare a b := by
+  unfold KeySet.cmp
+  by_cases hlt : a < b
+  · simp [hlt, (string_lt_iff_compare_lt a b).mp hlt]
+  · simp only [hlt, ↓reduceIte]
+    by_cases heq : a = b
+    · subst heq
+      simp [Std.ReflOrd.compare_self]
+    · have hbeq : (a == b) = false := beq_false_of_ne heq
+      simp only [hbeq, Bool.false_eq_true, ↓reduceIte]
+      cases hc : compare a b with
+      | lt => exact absurd ((string_lt_iff_compare_lt a b).mpr hc) hlt
+      | eq => exact absurd ((string_compare_eq_iff a b).mp hc) heq
+      | gt => rfl
+
+def KeySet.contains (set : KeySet) (target : String) : Bool :=
+  match set with
+  | .leaf => false
+  | .node _ left key right =>
+    match KeySet.cmp target key with
+    | .lt => left.contains target
+    | .eq => true
+    | .gt => right.contains target
+
+def KeySet.balance : KeyColor → KeySet → String → KeySet → KeySet
+  | .black, .node .red (.node .red a x b) y c, z, d =>
+    .node .red (.node .black a x b) y (.node .black c z d)
+  | .black, .node .red a x (.node .red b y c), z, d =>
+    .node .red (.node .black a x b) y (.node .black c z d)
+  | .black, a, x, .node .red (.node .red b y c) z d =>
+    .node .red (.node .black a x b) y (.node .black c z d)
+  | .black, a, x, .node .red b y (.node .red c z d) =>
+    .node .red (.node .black a x b) y (.node .black c z d)
+  | color, left, key, right => .node color left key right
+
+def KeySet.insertAux (target : String) : KeySet → KeySet
+  | .leaf => .node .red .leaf target .leaf
+  | .node color left key right =>
+    match KeySet.cmp target key with
+    | .lt => balance color (insertAux target left) key right
+    | .eq => .node color left key right
+    | .gt => balance color left key (insertAux target right)
+
+def KeySet.makeBlack : KeySet → KeySet
+  | .leaf => .leaf
+  | .node _ left key right => .node .black left key right
+
+def KeySet.insert (set : KeySet) (target : String) : KeySet :=
+  (insertAux target set).makeBlack
+
+def KeySet.InSet (target : String) : KeySet → Prop
+  | .leaf => False
+  | .node _ left key right => InSet target left ∨ target = key ∨ InSet target right
+
+def KeySet.Ordered : KeySet → Prop
+  | .leaf => True
+  | .node _ left key right =>
+    Ordered left ∧ Ordered right ∧
+      (∀ x, InSet x left → compare x key = .lt) ∧
+      (∀ x, InSet x right → compare key x = .lt)
+
+def KeySet.size : KeySet → Nat
+  | .leaf => 0
+  | .node _ left _ right => 1 + left.size + right.size
+
+def KeySet.height : KeySet → Nat
+  | .leaf => 0
+  | .node _ left _ right => 1 + max left.height right.height
+
+def KeySet.IsBlack : KeySet → Prop
+  | .leaf => True
+  | .node .black _ _ _ => True
+  | .node .red _ _ _ => False
+
+def KeySet.RedBlack : Nat → KeySet → Prop
+  | bh, .leaf => bh = 0
+  | bh, .node .black left _ right =>
+    ∃ bh', bh = bh' + 1 ∧ RedBlack bh' left ∧ RedBlack bh' right
+  | bh, .node .red left _ right =>
+    RedBlack bh left ∧ RedBlack bh right ∧ IsBlack left ∧ IsBlack right
+
+def KeySet.AlmostRedBlack : Nat → KeySet → Prop
+  | bh, .leaf => bh = 0
+  | bh, .node .black left _ right =>
+    ∃ bh', bh = bh' + 1 ∧ RedBlack bh' left ∧ RedBlack bh' right
+  | bh, .node .red left _ right =>
+    RedBlack bh left ∧ RedBlack bh right
+
+private theorem KeySet.balance_mem (c : KeyColor) (l : KeySet) (k : String) (r : KeySet)
+    (x : String) :
+    InSet x (balance c l k r) ↔ InSet x l ∨ x = k ∨ InSet x r := by
+  unfold balance
+  split <;> simp only [InSet]
+  · constructor
+    · rintro ((ha | rfl | hb) | rfl | (hc | rfl | hd))
+      · exact .inl (.inl (.inl ha))
+      · exact .inl (.inl (.inr (.inl rfl)))
+      · exact .inl (.inl (.inr (.inr hb)))
+      · exact .inl (.inr (.inl rfl))
+      · exact .inl (.inr (.inr hc))
+      · exact .inr (.inl rfl)
+      · exact .inr (.inr hd)
+    · rintro (((ha | rfl | hb) | rfl | hc) | rfl | hd)
+      · exact .inl (.inl ha)
+      · exact .inl (.inr (.inl rfl))
+      · exact .inl (.inr (.inr hb))
+      · exact .inr (.inl rfl)
+      · exact .inr (.inr (.inl hc))
+      · exact .inr (.inr (.inr (.inl rfl)))
+      · exact .inr (.inr (.inr (.inr hd)))
+  · constructor
+    · rintro ((ha | rfl | hb) | rfl | (hc | rfl | hd))
+      · exact .inl (.inl ha)
+      · exact .inl (.inr (.inl rfl))
+      · exact .inl (.inr (.inr (.inl hb)))
+      · exact .inl (.inr (.inr (.inr (.inl rfl))))
+      · exact .inl (.inr (.inr (.inr (.inr hc))))
+      · exact .inr (.inl rfl)
+      · exact .inr (.inr hd)
+    · rintro ((ha | rfl | (hb | rfl | hc)) | rfl | hd)
+      · exact .inl (.inl ha)
+      · exact .inl (.inr (.inl rfl))
+      · exact .inl (.inr (.inr hb))
+      · exact .inr (.inl rfl)
+      · exact .inr (.inr (.inl hc))
+      · exact .inr (.inr (.inr (.inl rfl)))
+      · exact .inr (.inr (.inr (.inr hd)))
+  · constructor
+    · rintro ((ha | rfl | hb) | rfl | (hc | rfl | hd))
+      · exact .inl ha
+      · exact .inr (.inl rfl)
+      · exact .inr (.inr (.inl (.inl hb)))
+      · exact .inr (.inr (.inl (.inr (.inl rfl))))
+      · exact .inr (.inr (.inl (.inr (.inr hc))))
+      · exact .inr (.inr (.inr (.inl rfl)))
+      · exact .inr (.inr (.inr (.inr hd)))
+    · rintro (ha | rfl | ((hb | rfl | hc) | rfl | hd))
+      · exact .inl (.inl ha)
+      · exact .inl (.inr (.inl rfl))
+      · exact .inl (.inr (.inr hb))
+      · exact .inr (.inl rfl)
+      · exact .inr (.inr (.inl hc))
+      · exact .inr (.inr (.inr (.inl rfl)))
+      · exact .inr (.inr (.inr (.inr hd)))
+  · constructor
+    · rintro ((ha | rfl | hb) | rfl | (hc | rfl | hd))
+      · exact .inl ha
+      · exact .inr (.inl rfl)
+      · exact .inr (.inr (.inl hb))
+      · exact .inr (.inr (.inr (.inl rfl)))
+      · exact .inr (.inr (.inr (.inr (.inl hc))))
+      · exact .inr (.inr (.inr (.inr (.inr (.inl rfl)))))
+      · exact .inr (.inr (.inr (.inr (.inr (.inr hd)))))
+    · rintro (ha | rfl | (hb | rfl | (hc | rfl | hd)))
+      · exact .inl (.inl ha)
+      · exact .inl (.inr (.inl rfl))
+      · exact .inl (.inr (.inr hb))
+      · exact .inr (.inl rfl)
+      · exact .inr (.inr (.inl hc))
+      · exact .inr (.inr (.inr (.inl rfl)))
+      · exact .inr (.inr (.inr (.inr hd)))
+
+private theorem KeySet.balance_ordered (c : KeyColor) (l : KeySet) (k : String) (r : KeySet)
+    (ol : Ordered l) (or' : Ordered r)
+    (hl : ∀ x, InSet x l → compare x k = .lt)
+    (hr : ∀ x, InSet x r → compare k x = .lt) :
+    Ordered (balance c l k r) := by
+  unfold balance
+  split
+  · rename_i a x b y c'
+    rcases ol with ⟨⟨oa, ob, hax, hxb⟩, oc', hxy, hyc⟩
+    refine ⟨⟨oa, ob, hax, hxb⟩, ⟨oc', or', ?_, hr⟩, ?_, ?_⟩
+    · exact fun u hu => hl u (.inr (.inr hu))
+    · intro u hu
+      exact hxy u hu
+    · intro u hu
+      rcases hu with hc' | rfl | hd
+      · exact hyc u hc'
+      · exact hl y (.inr (.inl rfl))
+      · exact string_compare_lt_trans (hl y (.inr (.inl rfl))) (hr u hd)
+  · rename_i a x b y c' _
+    rcases ol with ⟨oa, ⟨ob, oc', hby, hyc⟩, hxa, hxb⟩
+    refine ⟨⟨oa, ob, hxa, fun u hu => hxb u (.inl hu)⟩,
+      ⟨oc', or', fun u hu => hl u (.inr (.inr (.inr (.inr hu)))), hr⟩, ?_, ?_⟩
+    · intro u hu
+      rcases hu with ha | rfl | hb
+      · exact string_compare_lt_trans (hxa u ha) (hxb y (.inr (.inl rfl)))
+      · exact hxb y (.inr (.inl rfl))
+      · exact hby u hb
+    · intro u hu
+      rcases hu with hc' | rfl | hd
+      · exact hyc u hc'
+      · exact hl y (.inr (.inr (.inr (.inl rfl))))
+      · exact string_compare_lt_trans (hl y (.inr (.inr (.inr (.inl rfl))))) (hr u hd)
+  · rename_i b y c' z d _ _
+    rcases or' with ⟨⟨ob, oc', hby, hyc⟩, od, hzb, hzd⟩
+    refine ⟨⟨ol, ob, hl, fun u hu => hr u (.inl (.inl hu))⟩,
+      ⟨oc', od, fun u hu => hzb u (.inr (.inr hu)), hzd⟩, ?_, ?_⟩
+    · intro u hu
+      rcases hu with ha | rfl | hb
+      · exact string_compare_lt_trans (hl u ha) (hr y (.inl (.inr (.inl rfl))))
+      · exact hr y (.inl (.inr (.inl rfl)))
+      · exact hby u hb
+    · intro u hu
+      rcases hu with hc' | rfl | hd
+      · exact hyc u hc'
+      · exact hzb y (.inr (.inl rfl))
+      · exact string_compare_lt_trans (hzb y (.inr (.inl rfl))) (hzd u hd)
+  · rename_i b y c' z d _ _ _
+    rcases or' with ⟨ob, ⟨oc', od, hcz, hzd⟩, hyb, hyc⟩
+    refine ⟨⟨ol, ob, hl, fun u hu => hr u (.inl hu)⟩, ⟨oc', od, hcz, hzd⟩, ?_, ?_⟩
+    · intro u hu
+      rcases hu with ha | rfl | hb
+      · exact string_compare_lt_trans (hl u ha) (hr y (.inr (.inl rfl)))
+      · exact hr y (.inr (.inl rfl))
+      · exact hyb u hb
+    · intro u hu
+      exact hyc u hu
+  · exact ⟨ol, or', hl, hr⟩
+
+private theorem KeySet.insertAux_mem (target : String) (set : KeySet) (x : String) :
+    InSet x (insertAux target set) ↔ x = target ∨ InSet x set := by
+  induction set with
+  | leaf =>
+    simp [insertAux, InSet]
+  | node color left key right ihl ihr =>
+    unfold insertAux
+    rw [cmp_eq_compare]
+    cases h : compare target key with
+    | lt =>
+      rw [balance_mem, ihl]
+      simp only [InSet]
+      constructor
+      · rintro ((rfl | hl) | rfl | hr)
+        · exact .inl rfl
+        · exact .inr (.inl hl)
+        · exact .inr (.inr (.inl rfl))
+        · exact .inr (.inr (.inr hr))
+      · rintro (rfl | (hl | rfl | hr))
+        · exact .inl (.inl rfl)
+        · exact .inl (.inr hl)
+        · exact .inr (.inl rfl)
+        · exact .inr (.inr hr)
+    | eq =>
+      have same := (string_compare_eq_iff target key).mp h
+      subst same
+      simp only [InSet]
+      constructor
+      · exact fun mem => .inr mem
+      · rintro (rfl | mem)
+        · exact .inr (.inl rfl)
+        · exact mem
+    | gt =>
+      rw [balance_mem, ihr]
+      simp only [InSet]
+      constructor
+      · rintro (hl | rfl | (rfl | hr))
+        · exact .inr (.inl hl)
+        · exact .inr (.inr (.inl rfl))
+        · exact .inl rfl
+        · exact .inr (.inr (.inr hr))
+      · rintro (rfl | (hl | rfl | hr))
+        · exact .inr (.inr (.inl rfl))
+        · exact .inl hl
+        · exact .inr (.inl rfl)
+        · exact .inr (.inr (.inr hr))
+
+private theorem KeySet.makeBlack_mem (set : KeySet) (x : String) :
+    InSet x set.makeBlack ↔ InSet x set := by
+  cases set <;> simp [makeBlack, InSet]
+
+theorem KeySet.insert_mem (set : KeySet) (target x : String) :
+    InSet x (set.insert target) ↔ x = target ∨ InSet x set :=
+  (makeBlack_mem _ x).trans (insertAux_mem target set x)
+
+private theorem KeySet.insertAux_ordered (target : String) (set : KeySet) (ord : Ordered set) :
+    Ordered (insertAux target set) := by
+  induction set with
+  | leaf =>
+    exact ⟨trivial, trivial, fun _ h => False.elim h, fun _ h => False.elim h⟩
+  | node color left key right ihl ihr =>
+    rcases ord with ⟨ol, or', hl, hr⟩
+    unfold insertAux
+    rw [cmp_eq_compare]
+    cases h : compare target key with
+    | lt =>
+      refine balance_ordered color _ key right (ihl ol) or' (fun x hx => ?_) hr
+      rcases (insertAux_mem target left x).mp hx with rfl | old
+      · exact h
+      · exact hl x old
+    | eq =>
+      exact ⟨ol, or', hl, hr⟩
+    | gt =>
+      refine balance_ordered color left key _ ol (ihr or') hl (fun x hx => ?_)
+      rcases (insertAux_mem target right x).mp hx with rfl | old
+      · exact (string_compare_gt_iff_lt x key).mp h
+      · exact hr x old
+
+private theorem KeySet.makeBlack_ordered (set : KeySet) (ord : Ordered set) :
+    Ordered set.makeBlack := by
+  cases set <;> exact ord
+
+theorem KeySet.insert_ordered (set : KeySet) (target : String) (ord : Ordered set) :
+    Ordered (set.insert target) :=
+  makeBlack_ordered _ (insertAux_ordered target set ord)
+
+theorem KeySet.contains_iff (set : KeySet) (ord : Ordered set) (target : String) :
+    set.contains target = true ↔ InSet target set := by
+  induction set with
+  | leaf => simp [contains, InSet]
+  | node color left key right ihl ihr =>
+    rcases ord with ⟨ol, or', hl, hr⟩
+    unfold contains InSet
+    rw [cmp_eq_compare]
+    cases h : compare target key with
+    | lt =>
+      rw [ihl ol]
+      constructor
+      · exact fun mem => .inl mem
+      · rintro (mem | rfl | mem)
+        · exact mem
+        · rw [Std.ReflOrd.compare_self] at h; cases h
+        · have lt' := string_compare_lt_trans h (hr target mem)
+          rw [Std.ReflOrd.compare_self] at lt'; cases lt'
+    | eq =>
+      have same := (string_compare_eq_iff target key).mp h
+      simp [same]
+    | gt =>
+      rw [ihr or']
+      have ltKey := (string_compare_gt_iff_lt target key).mp h
+      constructor
+      · exact fun mem => .inr (.inr mem)
+      · rintro (mem | rfl | mem)
+        · have lt' := string_compare_lt_trans ltKey (hl target mem)
+          rw [Std.ReflOrd.compare_self] at lt'; cases lt'
+        · rw [Std.ReflOrd.compare_self] at h; cases h
+        · exact mem
+
+private theorem KeySet.redBlack_almost {bh : Nat} {set : KeySet} (rb : RedBlack bh set) :
+    AlmostRedBlack bh set := by
+  cases set with
+  | leaf => exact rb
+  | node color left key right =>
+    cases color with
+    | black => exact rb
+    | red => exact ⟨rb.1, rb.2.1⟩
+
+private theorem KeySet.balance_black_left {bh : Nat} {l r : KeySet} {k : String}
+    (hl : AlmostRedBlack bh l) (hr : RedBlack bh r) :
+    RedBlack (bh + 1) (balance .black l k r) := by
+  unfold balance
+  split
+  · rcases hl with ⟨hll, hlr⟩
+    exact ⟨⟨bh, rfl, hll.1, hll.2.1⟩, ⟨bh, rfl, hlr, hr⟩, trivial, trivial⟩
+  · rcases hl with ⟨hll, hlr⟩
+    exact ⟨⟨bh, rfl, hll, hlr.1⟩, ⟨bh, rfl, hlr.2.1, hr⟩, trivial, trivial⟩
+  · exact False.elim hr.2.2.1
+  · exact False.elim hr.2.2.2
+  · rename_i l' _ r' _ _ _ _ no1 no2 _ _
+    refine ⟨bh, rfl, ?_, hr⟩
+    cases l' with
+    | leaf => exact hl
+    | node cl ll lk lr =>
+      cases cl with
+      | black => exact hl
+      | red =>
+        rcases hl with ⟨hll, hlr⟩
+        refine ⟨hll, hlr, ?_, ?_⟩
+        · cases ll with
+          | leaf => trivial
+          | node cll lll llk llr =>
+            cases cll with
+            | black => trivial
+            | red => exact False.elim (no1 lll llk llr lk lr rfl rfl)
+        · cases lr with
+          | leaf => trivial
+          | node clr lrl lrk lrr =>
+            cases clr with
+            | black => trivial
+            | red => exact False.elim (no2 ll lk lrl lrk lrr rfl rfl)
+
+private theorem KeySet.balance_black_right {bh : Nat} {l r : KeySet} {k : String}
+    (hl : RedBlack bh l) (hr : AlmostRedBlack bh r) :
+    RedBlack (bh + 1) (balance .black l k r) := by
+  unfold balance
+  split
+  · exact False.elim hl.2.2.1
+  · exact False.elim hl.2.2.2
+  · rcases hr with ⟨hbc, hd⟩
+    exact ⟨⟨bh, rfl, hl, hbc.1⟩, ⟨bh, rfl, hbc.2.1, hd⟩, trivial, trivial⟩
+  · rcases hr with ⟨hb, hcd⟩
+    exact ⟨⟨bh, rfl, hl, hb⟩, ⟨bh, rfl, hcd.1, hcd.2.1⟩, trivial, trivial⟩
+  · rename_i l' _ r' _ _ _ _ _ _ no3 no4
+    refine ⟨bh, rfl, hl, ?_⟩
+    cases r' with
+    | leaf => exact hr
+    | node cr rl rk rr =>
+      cases cr with
+      | black => exact hr
+      | red =>
+        rcases hr with ⟨hrl, hrr⟩
+        refine ⟨hrl, hrr, ?_, ?_⟩
+        · cases rl with
+          | leaf => trivial
+          | node crl rll rlk rlr =>
+            cases crl with
+            | black => trivial
+            | red => exact False.elim (no3 rll rlk rlr rk rr rfl rfl)
+        · cases rr with
+          | leaf => trivial
+          | node crr rrl rrk rrr =>
+            cases crr with
+            | black => trivial
+            | red => exact False.elim (no4 rl rk rrl rrk rrr rfl rfl)
+
+private theorem KeySet.insertAux_redBlack (target : String) :
+    ∀ {bh : Nat} (set : KeySet), RedBlack bh set →
+      AlmostRedBlack bh (insertAux target set) ∧
+        (IsBlack set → RedBlack bh (insertAux target set)) := by
+  intro bh set
+  induction set generalizing bh with
+  | leaf =>
+    intro rb
+    cases rb
+    exact ⟨⟨rfl, rfl⟩, fun _ => ⟨rfl, rfl, trivial, trivial⟩⟩
+  | node color left key right ihl ihr =>
+    intro rb
+    cases color with
+    | black =>
+      rcases rb with ⟨bh', rfl, hl, hr⟩
+      have step : RedBlack (bh' + 1) (insertAux target (.node .black left key right)) := by
+        unfold insertAux
+        rw [cmp_eq_compare]
+        cases compare target key with
+        | lt => exact balance_black_left (ihl hl).1 hr
+        | eq => exact ⟨bh', rfl, hl, hr⟩
+        | gt => exact balance_black_right hl (ihr hr).1
+      exact ⟨redBlack_almost step, fun _ => step⟩
+    | red =>
+      rcases rb with ⟨hl, hr, hbl, hbr⟩
+      refine ⟨?_, fun h => False.elim h⟩
+      unfold insertAux
+      rw [cmp_eq_compare]
+      cases compare target key with
+      | lt =>
+        show AlmostRedBlack bh (.node .red (insertAux target left) key right)
+        exact ⟨(ihl hl).2 hbl, hr⟩
+      | eq => exact ⟨hl, hr⟩
+      | gt =>
+        show AlmostRedBlack bh (.node .red left key (insertAux target right))
+        exact ⟨hl, (ihr hr).2 hbr⟩
+
+theorem KeySet.insert_redBlack {bh : Nat} (set : KeySet) (target : String) (rb : RedBlack bh set) :
+    ∃ bh', RedBlack bh' (set.insert target) ∧ IsBlack (set.insert target) := by
+  have almost := (insertAux_redBlack target set rb).1
+  unfold insert makeBlack
+  cases h : insertAux target set with
+  | leaf =>
+    rw [h] at almost
+    exact ⟨0, rfl, trivial⟩
+  | node color left key right =>
+    rw [h] at almost
+    cases color with
+    | black =>
+      rcases almost with ⟨bh', rfl, hl, hr⟩
+      exact ⟨bh' + 1, ⟨bh', rfl, hl, hr⟩, trivial⟩
+    | red =>
+      rcases almost with ⟨hl, hr⟩
+      exact ⟨bh + 1, ⟨bh, rfl, hl, hr⟩, trivial⟩
+
+private theorem KeySet.redBlack_height_aux :
+    ∀ {bh : Nat} (set : KeySet), RedBlack bh set →
+      (IsBlack set → set.height ≤ 2 * bh) ∧ set.height ≤ 2 * bh + 1 := by
+  intro bh set
+  induction set generalizing bh with
+  | leaf =>
+    intro rb
+    cases rb
+    simp [height]
+  | node color left key right ihl ihr =>
+    intro rb
+    cases color with
+    | black =>
+      rcases rb with ⟨bh', rfl, hl, hr⟩
+      have bl := (ihl hl).2
+      have br := (ihr hr).2
+      simp only [height]
+      constructor
+      · intro _
+        omega
+      · omega
+    | red =>
+      rcases rb with ⟨hl, hr, hbl, hbr⟩
+      have bl := (ihl hl).1 hbl
+      have br := (ihr hr).1 hbr
+      simp only [height]
+      exact ⟨fun h => False.elim h, by omega⟩
+
+theorem KeySet.redBlack_height_le {bh : Nat} (set : KeySet) (rb : RedBlack bh set)
+    (black : IsBlack set) : set.height ≤ 2 * bh :=
+  (redBlack_height_aux set rb).1 black
+
+theorem KeySet.redBlack_size_ge :
+    ∀ {bh : Nat} (set : KeySet), RedBlack bh set → 2 ^ bh ≤ set.size + 1 := by
+  intro bh set
+  induction set generalizing bh with
+  | leaf =>
+    intro rb
+    cases rb
+    simp [size]
+  | node color left key right ihl ihr =>
+    intro rb
+    cases color with
+    | black =>
+      rcases rb with ⟨bh', rfl, hl, hr⟩
+      have sl := ihl hl
+      have sr := ihr hr
+      have powStep : 2 ^ (bh' + 1) = 2 ^ bh' + 2 ^ bh' := by
+        rw [Nat.pow_succ]
+        omega
+      simp only [size, powStep]
+      omega
+    | red =>
+      rcases rb with ⟨hl, hr, _, _⟩
+      have sl := ihl hl
+      simp only [size]
+      omega
+
+theorem KeySet.fold_redBlack_bound (keys : List String) :
+    let set := keys.foldl KeySet.insert .leaf
+    set.Ordered ∧ (∀ k, set.contains k = true ↔ k ∈ keys) ∧
+      ∃ bh, set.RedBlack bh ∧ set.IsBlack ∧ set.height ≤ 2 * bh ∧
+        2 ^ bh ≤ set.size + 1 := by
+  have step : ∀ (xs : List String) (acc : KeySet) (seen : List String),
+      acc.Ordered → (∀ k, acc.InSet k ↔ k ∈ seen) →
+      (∃ bh, acc.RedBlack bh ∧ acc.IsBlack) →
+      let final := xs.foldl KeySet.insert acc
+      final.Ordered ∧ (∀ k, final.InSet k ↔ k ∈ seen ++ xs) ∧
+        ∃ bh, final.RedBlack bh ∧ final.IsBlack := by
+    intro xs
+    induction xs with
+    | nil =>
+      intro acc seen ord mem rb
+      simp only [List.foldl_nil, List.append_nil]
+      exact ⟨ord, mem, rb⟩
+    | cons x rest ih =>
+      intro acc seen ord mem ⟨bh, rb, _⟩
+      obtain ⟨bh', rb', blk'⟩ := insert_redBlack acc x rb
+      have next := ih (acc.insert x) (seen ++ [x]) (insert_ordered acc x ord)
+        (fun k => by
+          rw [insert_mem, mem, List.mem_append, List.mem_singleton]
+          exact ⟨fun h => h.symm, fun h => h.symm⟩)
+        ⟨bh', rb', blk'⟩
+      simpa only [List.foldl_cons, List.append_assoc, List.singleton_append] using next
+  obtain ⟨ord, mem, bh, rb, blk⟩ := step keys .leaf [] trivial (fun _ => by simp [InSet])
+    ⟨0, rfl, trivial⟩
+  refine ⟨ord, fun k => (contains_iff _ ord k).trans (by simpa using mem k),
+    bh, rb, blk, redBlack_height_le _ rb blk, redBlack_size_ge _ rb⟩
+
+def defaultMaxContainerItems : Nat := 16384
+
+inductive Value.WithinItems (cap : Nat) : Value → Prop
+  | null : WithinItems cap .null
+  | bool (b : Bool) : WithinItems cap (.bool b)
+  | number (s : String) : WithinItems cap (.number s)
+  | string (s : String) : WithinItems cap (.string s)
+  | array {values : List Value} (bounded : values.length ≤ cap)
+      (items : ∀ v ∈ values, WithinItems cap v) : WithinItems cap (.array values)
+  | object {members : List (String × Value)} (bounded : members.length ≤ cap)
+      (items : ∀ pair ∈ members, WithinItems cap pair.2) : WithinItems cap (.object members)
+
+private def checkLimit (limit : Option Nat) (count : Nat) (kind : String) : Except String Unit :=
+  match limit with
+  | none => .ok ()
+  | some cap => if count ≥ cap then .error s!"JSON {kind} exceeds {cap} items" else .ok ()
+
+private theorem checkLimit_none (count : Nat) (kind : String) :
+    checkLimit none count kind = .ok () := rfl
+
+private theorem checkLimit_ok {limit : Option Nat} {count : Nat} {kind : String}
+    (ok : checkLimit limit count kind = .ok ()) : ∀ cap, limit = some cap → count < cap := by
+  intro cap eq
+  subst eq
+  unfold checkLimit at ok
+  dsimp only at ok
+  split at ok
+  · exact nomatch ok
+  · omega
+
+private theorem checkLimit_some_of_lt {cap count : Nat} {kind : String} (lt : count < cap) :
+    checkLimit (some cap) count kind = .ok () := by
+  unfold checkLimit
+  have notGe : ¬count ≥ cap := by omega
+  simp [notGe]
+
 mutual
-private def value : Nat → Nat → List Char → Except String (Value × List Char)
+private def value (limit : Option Nat) :
+    Nat → Nat → List Char → Except String (Value × List Char)
   | 0, _, _ => .error "JSON input exhausted"
   | fuel + 1, depth, input => do
     if depth > 128 then throw "JSON nesting exceeds 128"
@@ -577,36 +1211,42 @@ private def value : Nat → Nat → List Char → Except String (Value × List C
     | '{' :: rest =>
       match ws rest with
       | '}' :: tail => return (.object [], tail)
-      | rest => fields fuel (depth + 1) rest []
+      | rest => fields limit fuel (depth + 1) rest [] .leaf 0
     | '[' :: rest =>
       match ws rest with
       | ']' :: tail => return (.array [], tail)
-      | rest => elements fuel (depth + 1) rest []
+      | rest => elements limit fuel (depth + 1) rest [] 0
     | 'n' :: 'u' :: 'l' :: 'l' :: rest => return (.null, rest)
     | 't' :: 'r' :: 'u' :: 'e' :: rest => return (.bool true, rest)
     | 'f' :: 'a' :: 'l' :: 's' :: 'e' :: rest => return (.bool false, rest)
     | c :: _ => if c == '-' || c.isDigit then number cs else throw "invalid JSON value"
     | [] => throw "missing JSON value"
-private def fields : Nat → Nat → List Char → List (String × Value) → Except String (Value × List Char)
-  | 0, _, _, _ => .error "JSON input exhausted"
-  | fuel + 1, depth, cs, out => do
+private def fields (limit : Option Nat) :
+    Nat → Nat → List Char → List (String × Value) → KeySet → Nat →
+      Except String (Value × List Char)
+  | 0, _, _, _, _, _ => .error "JSON input exhausted"
+  | fuel + 1, depth, cs, revOut, seen, count => do
+    checkLimit limit count "object"
     let (key, rest) ← stringValue (ws cs)
-    if out.any (fun field => field.1 == key) then throw s!"duplicate JSON key {key}"
+    if seen.contains key then throw s!"duplicate JSON key {key}"
     let rest ← require ':' (ws rest)
-    let (v, rest) ← value fuel depth rest
-    let out := out ++ [(key, v)]
+    let (v, rest) ← value limit fuel depth rest
+    let revOut := (key, v) :: revOut
+    let seen := seen.insert key
     match ws rest with
-    | '}' :: tail => return (.object out, tail)
-    | ',' :: tail => fields fuel depth tail out
+    | '}' :: tail => return (.object revOut.reverse, tail)
+    | ',' :: tail => fields limit fuel depth tail revOut seen (count + 1)
     | _ => throw "expected object separator or end"
-private def elements : Nat → Nat → List Char → List Value → Except String (Value × List Char)
-  | 0, _, _, _ => .error "JSON input exhausted"
-  | fuel + 1, depth, cs, out => do
-    let (v, rest) ← value fuel depth cs
-    let out := out ++ [v]
+private def elements (limit : Option Nat) :
+    Nat → Nat → List Char → List Value → Nat → Except String (Value × List Char)
+  | 0, _, _, _, _ => .error "JSON input exhausted"
+  | fuel + 1, depth, cs, revOut, count => do
+    checkLimit limit count "array"
+    let (v, rest) ← value limit fuel depth cs
+    let revOut := v :: revOut
     match ws rest with
-    | ']' :: tail => return (.array out, tail)
-    | ',' :: tail => elements fuel depth tail out
+    | ']' :: tail => return (.array revOut.reverse, tail)
+    | ',' :: tail => elements limit fuel depth tail revOut (count + 1)
     | _ => throw "expected array separator or end"
 end
 
@@ -619,7 +1259,13 @@ public section
 namespace Acorn.Json
 
 def parse (text : String) : Except String Value := do
-  let (v, rest) ← value (text.length + 2) 0 text.toList
+  let (v, rest) ← value none (text.length + 2) 0 text.toList
+  unless (ws rest).isEmpty do throw "trailing JSON input"
+  return v
+
+def parseBounded (maxItems : Nat := defaultMaxContainerItems) (text : String) :
+    Except String Value := do
+  let (v, rest) ← value (some maxItems) (text.length + 2) 0 text.toList
   unless (ws rest).isEmpty do throw "trailing JSON input"
   return v
 
@@ -920,13 +1566,13 @@ private theorem Numeral.chars_head (numeral : Numeral) (formed : numeral.Formed)
 
 private theorem value_scalar (scalar : Scalar) (simple : scalar.Simple) (rest : List Char)
     (delimited : Delimited rest) (fuel depth : Nat) (shallow : depth ≤ 128) :
-    value (fuel + 1) depth (scalar.chars ++ rest) = .ok (scalar.value, rest) := by
+    value none (fuel + 1) depth (scalar.chars ++ rest) = .ok (scalar.value, rest) := by
   have deep : ¬depth > 128 := Nat.not_lt.mpr shallow
   cases scalar with
   | text written =>
     have opened : ws ('"' :: (written.toList ++ '"' :: rest)) =
         '"' :: (written.toList ++ '"' :: rest) := ws_cons _ _ (by decide)
-    show value (fuel + 1) depth ('"' :: ((written.toList ++ ['"']) ++ rest)) = _
+    show value none (fuel + 1) depth ('"' :: ((written.toList ++ ['"']) ++ rest)) = _
     rw [List.append_assoc, List.singleton_append]
     unfold value
     simp only [deep, ↓reduceIte, opened, stringValue_plain written.toList rest simple,
@@ -935,12 +1581,12 @@ private theorem value_scalar (scalar : Scalar) (simple : scalar.Simple) (rest : 
   | flag truth =>
     cases truth with
     | true =>
-      show value (fuel + 1) depth ('t' :: 'r' :: 'u' :: 'e' :: rest) = _
+      show value none (fuel + 1) depth ('t' :: 'r' :: 'u' :: 'e' :: rest) = _
       unfold value
       simp only [deep, ↓reduceIte, ws_cons 't' _ (by decide)]
       rfl
     | false =>
-      show value (fuel + 1) depth ('f' :: 'a' :: 'l' :: 's' :: 'e' :: rest) = _
+      show value none (fuel + 1) depth ('f' :: 'a' :: 'l' :: 's' :: 'e' :: rest) = _
       unfold value
       simp only [deep, ↓reduceIte, ws_cons 'f' _ (by decide)]
       rfl
@@ -963,7 +1609,7 @@ private theorem value_scalar (scalar : Scalar) (simple : scalar.Simple) (rest : 
         first ≠ 'f' := by
       refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro same <;> rw [same] at leading <;>
         exact absurd leading (by decide)
-    show value (fuel + 1) depth (numeral.chars ++ rest) = _
+    show value none (fuel + 1) depth (numeral.chars ++ rest) = _
     rw [spelled] at read ⊢
     rw [List.cons_append] at read ⊢
     unfold value
@@ -1001,7 +1647,7 @@ private structure Entry where
 
 private def Entry.Read (depth : Nat) (entry : Entry) : Prop :=
   ∀ fuel rest, entry.need ≤ fuel → Delimited rest →
-    value fuel depth (entry.text ++ rest) = .ok (entry.parsed, rest)
+    value none fuel depth (entry.text ++ rest) = .ok (entry.parsed, rest)
 
 private def Entry.chars (entry : Entry) : List Char :=
   '"' :: (entry.name ++ '"' :: ':' :: entry.text)
@@ -1015,24 +1661,31 @@ private def Entry.field (entry : Entry) : String × Value :=
   (String.ofList entry.name, entry.parsed)
 
 private theorem fields_entries (entries : List Entry) (depth : Nat) :
-    ∀ (out : List (String × Value)) (rest : List Char) (fuel : Nat),
+    ∀ (revOut : List (String × Value)) (seen : KeySet) (count : Nat) (rest : List Char)
+      (fuel : Nat),
       entries ≠ [] →
       (∀ entry ∈ entries, ∀ c ∈ entry.name, Plain c) →
       (∀ entry ∈ entries, entry.Read depth) →
-      (∀ entry ∈ entries, ∀ field ∈ out, field.1 ≠ String.ofList entry.name) →
+      seen.Ordered →
+      (∀ k, seen.InSet k ↔ k ∈ revOut.map Prod.fst) →
+      (∀ entry ∈ entries, ∀ field ∈ revOut, field.1 ≠ String.ofList entry.name) →
       (entries.map fun entry => String.ofList entry.name).Nodup →
       (∀ entry ∈ entries, entry.need + entries.length ≤ fuel) →
-      fields fuel depth (joined (entries.map Entry.chars) ++ '}' :: rest) out =
-        .ok (.object (out ++ entries.map Entry.field), rest) := by
+      fields none fuel depth (joined (entries.map Entry.chars) ++ '}' :: rest) revOut seen
+          count =
+        .ok (.object (revOut.reverse ++ entries.map Entry.field), rest) := by
   induction entries with
-  | nil => exact fun _ _ _ wrong => absurd rfl wrong
+  | nil => exact fun _ _ _ _ _ wrong => absurd rfl wrong
   | cons entry more hold =>
-    intro out rest fuel _ names read fresh distinct enough
+    intro revOut seen count rest fuel _ names read ord matches' fresh distinct enough
     have plain := names entry List.mem_cons_self
-    have unseen : (out.any fun field => field.1 == String.ofList entry.name) = false := by
-      rw [List.any_eq_false]
-      intro field inside
-      simpa using fresh entry List.mem_cons_self field inside
+    have unseen : seen.contains (String.ofList entry.name) = false := by
+      cases h : seen.contains (String.ofList entry.name) with
+      | false => rfl
+      | true =>
+        have inRev := (matches' _).mp ((KeySet.contains_iff seen ord _).mp h)
+        obtain ⟨field, held, same⟩ := List.mem_map.mp inRev
+        exact absurd same (fresh entry List.mem_cons_self field held)
     obtain ⟨less, fueled⟩ : ∃ less, fuel = less + 1 :=
       ⟨fuel - 1, by have := enough entry List.mem_cons_self; simp at this; omega⟩
     subst fueled
@@ -1043,13 +1696,16 @@ private theorem fields_entries (entries : List Entry) (depth : Nat) :
     cases more with
     | nil =>
       have valued := read entry List.mem_cons_self less ('}' :: rest) needed ⟨rest, .inr rfl⟩
-      show fields (less + 1) depth
-        ('"' :: (entry.name ++ '"' :: ':' :: entry.text) ++ '}' :: rest) out = _
+      show fields none (less + 1) depth
+        ('"' :: (entry.name ++ '"' :: ':' :: entry.text) ++ '}' :: rest) revOut seen count = _
       rw [List.cons_append, List.append_assoc, List.cons_append, List.cons_append]
       unfold fields
-      simp only [ws_cons '"' _ (by decide), stringValue_plain entry.name _ plain, Bind.bind,
-        Except.bind, unseen, Bool.false_eq_true, ↓reduceIte, ws_cons ':' _ (by decide), require,
-        beq_self_eq_true, valued, ws_cons '}' _ (by decide), pure, Except.pure, List.map_cons,
+      simp only [checkLimit_none, ws_cons '"' _ (by decide), stringValue_plain entry.name _ plain,
+        Bind.bind, Except.bind, unseen, Bool.false_eq_true, ↓reduceIte, ws_cons ':' _ (by decide),
+        require, beq_self_eq_true,
+        show value none less depth (entry.text ++ '}' :: rest) =
+          .ok (entry.parsed, '}' :: rest) from valued,
+        ws_cons '}' _ (by decide), pure, Except.pure, List.reverse_cons, List.map_cons,
         List.map_nil]
       rfl
     | cons next others =>
@@ -1057,33 +1713,42 @@ private theorem fields_entries (entries : List Entry) (depth : Nat) :
           Delimited (',' :: (joined ((next :: others).map Entry.chars) ++ '}' :: rest)) :=
         ⟨_, .inl rfl⟩
       have valued := read entry List.mem_cons_self less _ needed following
-      have later := hold (out ++ [entry.field]) rest less (fun wrong => nomatch wrong)
+      have later := hold (entry.field :: revOut) (seen.insert (String.ofList entry.name))
+        (count + 1) rest less (fun wrong => nomatch wrong)
         (fun other inside => names other (List.mem_cons_of_mem entry inside))
         (fun other inside => read other (List.mem_cons_of_mem entry inside))
+        (KeySet.insert_ordered seen _ ord)
+        (fun k => by
+          rw [KeySet.insert_mem, matches', List.map_cons, List.mem_cons]
+          rfl)
         (fun other inside field held => by
-          rcases List.mem_append.mp held with before | here
-          · exact fresh other (List.mem_cons_of_mem entry inside) field before
-          · rw [List.mem_singleton.mp here]
-            intro same
+          rcases List.mem_cons.mp held with rfl | before
+          · intro same
             have apart := (List.nodup_cons.mp distinct).1
-            exact apart (List.mem_map.mpr ⟨other, inside, same.symm⟩))
+            exact apart (List.mem_map.mpr ⟨other, inside, same.symm⟩)
+          · exact fresh other (List.mem_cons_of_mem entry inside) field before)
         (List.nodup_cons.mp distinct).2
         (fun other inside => by
           have := enough other (List.mem_cons_of_mem entry inside)
           simp at this ⊢
           omega)
-      show fields (less + 1) depth
+      show fields none (less + 1) depth
         (('"' :: (entry.name ++ '"' :: ':' :: entry.text) ++
-          ',' :: joined ((next :: others).map Entry.chars)) ++ '}' :: rest) out = _
+          ',' :: joined ((next :: others).map Entry.chars)) ++ '}' :: rest) revOut seen count = _
       rw [List.cons_append, List.cons_append, List.append_assoc, List.append_assoc,
         List.cons_append, List.cons_append, List.cons_append]
       unfold fields
-      simp only [ws_cons '"' _ (by decide), stringValue_plain entry.name _ plain, Bind.bind,
-        Except.bind, unseen, Bool.false_eq_true, ↓reduceIte, ws_cons ':' _ (by decide), require,
-        beq_self_eq_true, valued, ws_cons ',' _ (by decide)]
-      have regroup : out ++ [entry.field] ++ List.map Entry.field (next :: others) =
-          out ++ List.map Entry.field (entry :: next :: others) := by
-        rw [List.append_assoc]
+      simp only [checkLimit_none, ws_cons '"' _ (by decide), stringValue_plain entry.name _ plain,
+        Bind.bind, Except.bind, unseen, Bool.false_eq_true, ↓reduceIte, ws_cons ':' _ (by decide),
+        require, beq_self_eq_true,
+        show value none less depth
+          (entry.text ++ ',' :: (joined ((next :: others).map Entry.chars) ++ '}' :: rest)) =
+          .ok (entry.parsed, ',' :: (joined ((next :: others).map Entry.chars) ++ '}' :: rest))
+          from valued,
+        ws_cons ',' _ (by decide)]
+      have regroup : (entry.field :: revOut).reverse ++ List.map Entry.field (next :: others) =
+          revOut.reverse ++ List.map Entry.field (entry :: next :: others) := by
+        rw [List.reverse_cons, List.append_assoc]
         rfl
       rw [regroup] at later
       exact later
@@ -1094,12 +1759,12 @@ private theorem value_entries (entries : List Entry) (depth fuel : Nat) (rest : 
     (read : ∀ entry ∈ entries, entry.Read (depth + 1))
     (distinct : (entries.map fun entry => String.ofList entry.name).Nodup)
     (enough : ∀ entry ∈ entries, entry.need + entries.length ≤ fuel) :
-    value (fuel + 1) depth ('{' :: (joined (entries.map Entry.chars) ++ '}' :: rest)) =
+    value none (fuel + 1) depth ('{' :: (joined (entries.map Entry.chars) ++ '}' :: rest)) =
       .ok (.object (entries.map Entry.field), rest) := by
   have deep : ¬depth > 128 := Nat.not_lt.mpr shallow
-  have inner := fields_entries entries (depth + 1) [] rest fuel nonempty names read
-    (fun _ _ _ wrong => nomatch wrong) distinct enough
-  rw [List.nil_append] at inner
+  have inner := fields_entries entries (depth + 1) [] .leaf 0 rest fuel nonempty names read
+    trivial (fun _ => by simp [KeySet.InSet]) (fun _ _ _ wrong => nomatch wrong) distinct enough
+  rw [List.reverse_nil, List.nil_append] at inner
   cases entries with
   | nil => exact absurd rfl nonempty
   | cons entry more =>
@@ -1109,6 +1774,7 @@ private theorem value_entries (entries : List Entry) (depth fuel : Nat) (rest : 
       | cons next others => exact ⟨_, rfl⟩
     obtain ⟨tail, shape⟩ := opened
     rw [shape] at inner ⊢
+    show value none (fuel + 1) depth ('{' :: '"' :: tail) = _
     unfold value
     simp only [deep, ↓reduceIte, ws_cons '{' _ (by decide), ws_cons '"' _ (by decide)]
     exact inner
@@ -1221,13 +1887,13 @@ private theorem part_read (name : String) (part : Part) (simple : part.Simple)
     have sized : members.length + 1 ≤ less := by
       have : members.length + 2 ≤ less + 1 := needed
       omega
-    show value (less + 1) depth
+    show value none (less + 1) depth
       ('{' :: (joined (members.map fun pair => member pair.1 pair.2.chars) ++ ['}']) ++ rest) = _
     rw [List.cons_append, List.append_assoc, List.singleton_append]
     cases members with
     | nil =>
       have deep : ¬depth > 128 := by omega
-      show value (less + 1) depth ('{' :: '}' :: rest) = _
+      show value none (less + 1) depth ('{' :: '}' :: rest) = _
       unfold value
       simp only [deep, ↓reduceIte, ws_cons '{' _ (by decide), ws_cons '}' _ (by decide)]
       rfl
@@ -1263,14 +1929,14 @@ theorem parse_request (request : Request) (simple : request.Simple) :
   rw [String.toList_ofList, String.length_ofList]
   cases request with
   | nil =>
-    have read : value (['{', '}'].length + 2) 0 ['{', '}'] = .ok (.object [], []) := by
-      show value (3 + 1) 0 ['{', '}'] = _
+    have read : value none (['{', '}'].length + 2) 0 ['{', '}'] = .ok (.object [], []) := by
+      show value none (3 + 1) 0 ['{', '}'] = _
       unfold value
       simp only [Nat.not_lt.mpr (Nat.zero_le 128), ↓reduceIte, ws_cons '{' _ (by decide),
         ws_cons '}' _ (by decide)]
       rfl
     show (do
-      let (v, rest) ← value (['{', '}'].length + 2) 0 ['{', '}']
+      let (v, rest) ← value none (['{', '}'].length + 2) 0 ['{', '}']
       unless (ws rest).isEmpty do throw "trailing JSON input"
       return v) = _
     rw [read]
@@ -1305,10 +1971,10 @@ theorem parse_request (request : Request) (simple : request.Simple) :
       exact List.map_congr_left fun found _ =>
         Prod.ext (String.ofList_toList (s := found.1)) rfl
     rw [fielded, List.map_map] at read
-    have whole : value ((Request.chars (pair :: more)).length + 2) 0
+    have whole : value none ((Request.chars (pair :: more)).length + 2) 0
         (Request.chars (pair :: more)) = .ok (Request.value (pair :: more), []) := read
     show (do
-      let (v, rest) ← value ((Request.chars (pair :: more)).length + 2) 0
+      let (v, rest) ← value none ((Request.chars (pair :: more)).length + 2) 0
         (Request.chars (pair :: more))
       unless (ws rest).isEmpty do throw "trailing JSON input"
       return v) = _
@@ -1330,7 +1996,7 @@ private theorem nullableEntry_read (name : String) (item : Option Scalar)
       have : 1 ≤ fuel := needed
       omega⟩
     have deep : ¬depth > 128 := Nat.not_lt.mpr shallow
-    show value (less + 1) depth ('n' :: 'u' :: 'l' :: 'l' :: rest) = .ok (.null, rest)
+    show value none (less + 1) depth ('n' :: 'u' :: 'l' :: 'l' :: rest) = .ok (.null, rest)
     unfold value
     simp only [deep, ↓reduceIte, ws_cons 'n' _ (by decide)]
     rfl
@@ -1421,10 +2087,10 @@ theorem parse_nullable_line (members : List (String × Option Scalar))
     rcases pair with ⟨k, v⟩
     cases v <;> exact Prod.ext (String.ofList_toList (s := k)) rfl
   rw [fielded] at read
-  have whole : value ((nullableChars members).length + 2) 0 (nullableChars members) =
+  have whole : value none ((nullableChars members).length + 2) 0 (nullableChars members) =
       .ok (nullableValue members, ['\n']) := read
   show (do
-    let (v, rest) ← value ((nullableChars members).length + 2) 0 (nullableChars members)
+    let (v, rest) ← value none ((nullableChars members).length + 2) 0 (nullableChars members)
     unless (ws rest).isEmpty do throw "trailing JSON input"
     return v) = _
   rw [whole]
@@ -1928,25 +2594,65 @@ private theorem Grammar.Elements.blank {depth : Nat} {space body : List Char}
     have joined := Grammar.Elements.cons (blank.append leading) item trailing rest
     simpa only [List.append_assoc, List.cons_append] using joined
 
-private theorem read_sound (fuel : Nat) :
-    (∀ depth input v rest, value fuel depth input = .ok (v, rest) →
-      ∃ before cs, Grammar.Blank before ∧ Grammar.Value depth cs v ∧
+private def WithinOpt (limit : Option Nat) (v : Value) : Prop :=
+  match limit with
+  | none => True
+  | some cap => Value.WithinItems cap v
+
+private theorem WithinOpt.emptyObject (limit : Option Nat) : WithinOpt limit (.object []) := by
+  cases limit with
+  | none => trivial
+  | some cap => exact .object (Nat.zero_le cap) (fun _ h => nomatch h)
+
+private theorem WithinOpt.emptyArray (limit : Option Nat) : WithinOpt limit (.array []) := by
+  cases limit with
+  | none => trivial
+  | some cap => exact .array (Nat.zero_le cap) (fun _ h => nomatch h)
+
+private theorem nodup_reverse {α : Type} {xs : List α} (h : xs.Nodup) : xs.reverse.Nodup := by
+  induction xs with
+  | nil => exact List.nodup_nil
+  | cons x rest ih =>
+    obtain ⟨notIn, restNd⟩ := List.nodup_cons.mp h
+    rw [List.reverse_cons, List.nodup_append]
+    refine ⟨ih restNd, by simp, fun a ha b hb eq => ?_⟩
+    rw [List.mem_singleton.mp hb] at eq
+    exact notIn (eq ▸ List.mem_reverse.mp ha)
+
+private theorem read_sound (limit : Option Nat) (fuel : Nat) :
+    (∀ depth input v rest, value limit fuel depth input = .ok (v, rest) →
+      ∃ before cs, Grammar.Blank before ∧ Grammar.Value depth cs v ∧ WithinOpt limit v ∧
         input = before ++ cs ++ rest) ∧
-    (∀ depth cs out v rest, fields fuel depth cs out = .ok (v, rest) →
-      (out.map Prod.fst).Nodup →
-      ∃ body more, Grammar.Members depth body more ∧ ((out ++ more).map Prod.fst).Nodup ∧
-        v = .object (out ++ more) ∧ cs = body ++ '}' :: rest) ∧
-    (∀ depth cs out v rest, elements fuel depth cs out = .ok (v, rest) →
-      ∃ body more, Grammar.Elements depth body more ∧ v = .array (out ++ more) ∧
-        cs = body ++ ']' :: rest) := by
+    (∀ depth cs revOut seen count v rest,
+      fields limit fuel depth cs revOut seen count = .ok (v, rest) →
+      seen.Ordered → (∀ k, seen.InSet k ↔ k ∈ revOut.map Prod.fst) →
+      (revOut.map Prod.fst).Nodup → count = revOut.length →
+      (∀ pair ∈ revOut, WithinOpt limit pair.2) →
+      ∃ body more, Grammar.Members depth body more ∧
+        ((revOut.reverse ++ more).map Prod.fst).Nodup ∧
+        v = .object (revOut.reverse ++ more) ∧ WithinOpt limit v ∧ cs = body ++ '}' :: rest) ∧
+    (∀ depth cs revOut count v rest,
+      elements limit fuel depth cs revOut count = .ok (v, rest) →
+      count = revOut.length → (∀ item ∈ revOut, WithinOpt limit item) →
+      ∃ body more, Grammar.Elements depth body more ∧ v = .array (revOut.reverse ++ more) ∧
+        WithinOpt limit v ∧ cs = body ++ ']' :: rest) := by
   induction fuel with
   | zero =>
-    refine ⟨fun _ _ _ _ read => ?_, fun _ _ _ _ _ read => ?_, fun _ _ _ _ _ read => ?_⟩ <;>
+    refine ⟨?_, ?_, ?_⟩
+    · intro _ _ _ _ read
+      unfold value at read
+      exact nomatch read
+    · intro _ _ _ _ _ _ _ read _ _ _ _ _
+      unfold fields at read
+      exact nomatch read
+    · intro _ _ _ _ _ _ read _ _
+      unfold elements at read
       exact nomatch read
   | succ fuel hold =>
     obtain ⟨valued, fielded, listed⟩ := hold
-    refine ⟨fun depth input v rest read => ?_, fun depth cs out v rest read distinct => ?_,
-      fun depth cs out v rest read => ?_⟩
+    refine ⟨fun depth input v rest read => ?_,
+      fun depth cs revOut seen count v rest read ord matches' distinct hcount revWithin => ?_,
+      fun depth cs revOut count v rest read hcount revWithin => ?_⟩
     · unfold value at read
       simp only at read
       split at read
@@ -1961,7 +2667,9 @@ private theorem read_sound (fuel : Nat) :
           obtain ⟨same, rfl⟩ := Prod.mk.inj (Except.ok.inj returned)
           subst same
           obtain ⟨spelled, quoted, written⟩ := stringValue_ok quoting
-          exact ⟨before, spelled, blank, .string within quoted, by rw [written, List.append_assoc]⟩
+          exact ⟨before, spelled, blank, .string within quoted,
+            by cases limit with | none => trivial | some _ => exact .string _,
+            by rw [written, List.append_assoc]⟩
         · rename_i opened
           obtain ⟨inside, insideBlank, insideShape⟩ := ws_blank opened
           generalize ws opened = cs at read insideShape
@@ -1969,11 +2677,13 @@ private theorem read_sound (fuel : Nat) :
           split at read
           · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj read)
             exact ⟨before, '{' :: (inside ++ ['}']), blank, .emptyObject within insideBlank,
-              by simp⟩
-          · obtain ⟨body, more, members, distinct, rfl, rfl⟩ :=
-              fielded _ _ _ _ _ read List.nodup_nil
+              WithinOpt.emptyObject limit, by simp⟩
+          · obtain ⟨body, more, members, distinct, rfl, bounded, rfl⟩ :=
+              fielded _ _ _ _ _ _ _ read trivial (fun _ => by simp [KeySet.InSet])
+                List.nodup_nil rfl (fun _ h => nomatch h)
             exact ⟨before, '{' :: ((inside ++ body) ++ ['}']), blank,
-              .object within (members.blank insideBlank) (by simpa using distinct), by simp⟩
+              .object within (members.blank insideBlank) (by simpa using distinct),
+              by simpa using bounded, by simp⟩
         · rename_i opened
           obtain ⟨inside, insideBlank, insideShape⟩ := ws_blank opened
           generalize ws opened = cs at read insideShape
@@ -1981,38 +2691,42 @@ private theorem read_sound (fuel : Nat) :
           split at read
           · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj read)
             exact ⟨before, '[' :: (inside ++ [']']), blank, .emptyArray within insideBlank,
-              by simp⟩
-          · obtain ⟨body, more, items, rfl, rfl⟩ := listed _ _ _ _ _ read
+              WithinOpt.emptyArray limit, by simp⟩
+          · obtain ⟨body, more, items, rfl, bounded, rfl⟩ :=
+              listed _ _ _ _ _ _ read rfl (fun _ h => nomatch h)
             exact ⟨before, '[' :: ((inside ++ body) ++ [']']), blank,
-              .array within (items.blank insideBlank), by simp⟩
+              .array within (items.blank insideBlank), by simpa using bounded, by simp⟩
         · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj read)
-          exact ⟨before, _, blank, .null within, by simp⟩
+          exact ⟨before, _, blank, .null within,
+            by cases limit with | none => trivial | some _ => exact .null, by simp⟩
         · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj read)
-          exact ⟨before, _, blank, .truth within, by simp⟩
+          exact ⟨before, _, blank, .truth within,
+            by cases limit with | none => trivial | some _ => exact .bool true, by simp⟩
         · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj read)
-          exact ⟨before, _, blank, .falsity within, by simp⟩
+          exact ⟨before, _, blank, .falsity within,
+            by cases limit with | none => trivial | some _ => exact .bool false, by simp⟩
         · split at read
           · obtain ⟨numeral, formed, rfl, written⟩ := number_ok read
             exact ⟨before, numeral.chars, blank,
               .number within ((Grammar.number_iff _).mpr ⟨numeral, formed, rfl⟩),
+              by cases limit with | none => trivial | some _ => exact .number _,
               by rw [written, List.append_assoc]⟩
           · exact nomatch read
         · exact nomatch read
     · unfold fields at read
+      obtain ⟨_, limOk, read'⟩ := except_bind_ok read
+      have under := checkLimit_ok limOk
       obtain ⟨before, blank, shape⟩ := ws_blank cs
-      generalize ws cs = opened at read shape
+      generalize ws cs = opened at read' shape
       subst shape
-      obtain ⟨⟨key, named⟩, naming, continued⟩ := except_bind_ok read
+      obtain ⟨⟨key, named⟩, naming, continued⟩ := except_bind_ok read'
       obtain ⟨name, quoted, rfl⟩ := stringValue_ok naming
       simp only at continued
       split at continued
       · exact nomatch continued
       · rename_i repeated
-        have fresh : key ∉ out.map Prod.fst := by
-          intro inside
-          obtain ⟨field, held, same⟩ := List.mem_map.mp inside
-          exact repeated (List.any_eq_true.mpr
-            ⟨field, held, by rw [same]; exact beq_self_eq_true key⟩)
+        have fresh : key ∉ revOut.map Prod.fst := fun inside =>
+          repeated ((KeySet.contains_iff seen ord key).mpr ((matches' key).mpr inside))
         obtain ⟨afterColon, colon, valuing⟩ := except_bind_ok continued
         obtain ⟨between, betweenBlank, betweenShape⟩ := ws_blank named
         generalize ws named = marked at colon betweenShape
@@ -2020,49 +2734,96 @@ private theorem read_sound (fuel : Nat) :
         have colonShape := require_ok colon
         subst colonShape
         obtain ⟨⟨item, afterItem⟩, itemRead, closing⟩ := except_bind_ok valuing
-        obtain ⟨colonBlank, itemText, colonBlankIs, itemIs, rfl⟩ :=
+        obtain ⟨colonBlank, itemText, colonBlankIs, itemIs, itemWithin, rfl⟩ :=
           valued _ _ _ _ itemRead
-        have extended : ((out ++ [(key, item)]).map Prod.fst).Nodup := by
-          rw [List.map_append, List.nodup_append]
-          refine ⟨distinct, by simp, fun earlier inside later single same => ?_⟩
-          have named : later = key := by simpa using single
-          exact fresh (named ▸ same ▸ inside)
+        have nodupExt : (((key, item) :: revOut).map Prod.fst).Nodup := by
+          rw [List.map_cons]
+          exact List.nodup_cons.mpr ⟨fresh, distinct⟩
+        have withinExt : ∀ pair ∈ (key, item) :: revOut, WithinOpt limit pair.2 := by
+          intro pair inside
+          rcases List.mem_cons.mp inside with rfl | tail
+          · exact itemWithin
+          · exact revWithin pair tail
         simp only at closing
         obtain ⟨after, afterBlank, afterShape⟩ := ws_blank afterItem
         generalize ws afterItem = ending at closing afterShape
         subst afterShape
         split at closing
         · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj closing)
+          have nodupRev : ((revOut.reverse ++ [(key, item)]).map Prod.fst).Nodup := by
+            rw [← List.reverse_cons, List.map_reverse]
+            exact nodup_reverse nodupExt
+          have withinObj : WithinOpt limit (.object ((key, item) :: revOut).reverse) := by
+            cases limit with
+            | none => trivial
+            | some cap =>
+              refine .object ?_ (fun pair inside => ?_)
+              · have lt := under cap rfl
+                rw [List.length_reverse, List.length_cons]
+                omega
+              · rw [List.mem_reverse] at inside
+                exact withinExt pair inside
           exact ⟨before ++ name ++ between ++ ':' :: (colonBlank ++ itemText ++ after),
             [(key, item)], .last blank quoted betweenBlank colonBlankIs itemIs afterBlank,
-            extended, rfl, by simp⟩
-        · obtain ⟨body, more, members, nodup, rfl, rfl⟩ := fielded _ _ _ _ _ closing extended
+            nodupRev, by rw [List.reverse_cons], withinObj, by simp⟩
+        · obtain ⟨body, more, members, nodup, rfl, bounded, rfl⟩ :=
+            fielded _ _ _ _ _ _ _ closing (KeySet.insert_ordered seen key ord)
+              (fun k => by
+                rw [KeySet.insert_mem, matches', List.map_cons, List.mem_cons])
+              nodupExt (by simp [hcount]) withinExt
+          have assocRev : ((key, item) :: revOut).reverse ++ more =
+              revOut.reverse ++ (key, item) :: more := by
+            rw [List.reverse_cons, List.append_assoc]
+            rfl
+          rw [assocRev] at nodup bounded ⊢
           exact ⟨before ++ name ++ between ++ ':' :: (colonBlank ++ itemText ++ after) ++
               ',' :: body, (key, item) :: more,
             .cons blank quoted betweenBlank colonBlankIs itemIs afterBlank members,
-            by simpa using nodup, by simp, by simp⟩
+            nodup, rfl, bounded, by simp⟩
         · exact nomatch closing
     · unfold elements at read
-      obtain ⟨⟨item, afterItem⟩, itemRead, closing⟩ := except_bind_ok read
-      obtain ⟨before, itemText, blank, itemIs, rfl⟩ := valued _ _ _ _ itemRead
+      obtain ⟨_, limOk, read'⟩ := except_bind_ok read
+      have under := checkLimit_ok limOk
+      obtain ⟨⟨item, afterItem⟩, itemRead, closing⟩ := except_bind_ok read'
+      obtain ⟨before, itemText, blank, itemIs, itemWithin, rfl⟩ := valued _ _ _ _ itemRead
+      have withinExt : ∀ entry ∈ item :: revOut, WithinOpt limit entry := by
+        intro entry inside
+        rcases List.mem_cons.mp inside with rfl | tail
+        · exact itemWithin
+        · exact revWithin entry tail
       simp only at closing
       obtain ⟨after, afterBlank, afterShape⟩ := ws_blank afterItem
       generalize ws afterItem = ending at closing afterShape
       subst afterShape
       split at closing
       · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj closing)
-        exact ⟨before ++ itemText ++ after, [item], .last blank itemIs afterBlank, rfl,
-          by simp⟩
-      · obtain ⟨body, more, items, rfl, rfl⟩ := listed _ _ _ _ _ closing
+        have withinArr : WithinOpt limit (.array (item :: revOut).reverse) := by
+          cases limit with
+          | none => trivial
+          | some cap =>
+            refine .array ?_ (fun entry inside => ?_)
+            · have lt := under cap rfl
+              rw [List.length_reverse, List.length_cons]
+              omega
+            · rw [List.mem_reverse] at inside
+              exact withinExt entry inside
+        exact ⟨before ++ itemText ++ after, [item], .last blank itemIs afterBlank,
+          by rw [List.reverse_cons], withinArr, by simp⟩
+      · obtain ⟨body, more, items, rfl, bounded, rfl⟩ :=
+          listed _ _ _ _ _ _ closing (by simp [hcount]) withinExt
+        have assocRev : (item :: revOut).reverse ++ more = revOut.reverse ++ item :: more := by
+          rw [List.reverse_cons, List.append_assoc]
+          rfl
+        rw [assocRev] at bounded ⊢
         exact ⟨before ++ itemText ++ after ++ ',' :: body, item :: more,
-          .cons blank itemIs afterBlank items, by simp, by simp⟩
+          .cons blank itemIs afterBlank items, rfl, bounded, by simp⟩
       · exact nomatch closing
 
 theorem parse_sound (text : String) (v : Value) (parsed : parse text = .ok v) :
     Grammar.Text text.toList v := by
   unfold parse at parsed
   obtain ⟨⟨found, rest⟩, read, finished⟩ := except_bind_ok parsed
-  obtain ⟨before, body, blank, item, shape⟩ := (read_sound _).1 _ _ _ _ read
+  obtain ⟨before, body, blank, item, _, shape⟩ := (read_sound none _).1 _ _ _ _ read
   obtain ⟨after, afterBlank, afterShape⟩ := ws_blank rest
   simp only at finished
   split at finished
@@ -2073,6 +2834,343 @@ theorem parse_sound (text : String) (v : Value) (parsed : parse text = .ok v) :
     rw [ended, List.append_nil] at afterShape
     exact ⟨before, body, after, blank, item, afterBlank, by rw [shape, afterShape]⟩
   · exact nomatch finished
+
+theorem parseBounded_sound (cap : Nat) (text : String) (v : Value)
+    (parsed : parseBounded cap text = .ok v) :
+    Grammar.Text text.toList v ∧ Value.WithinItems cap v := by
+  unfold parseBounded at parsed
+  obtain ⟨⟨found, rest⟩, read, finished⟩ := except_bind_ok parsed
+  obtain ⟨before, body, blank, item, bounded, shape⟩ := (read_sound (some cap) _).1 _ _ _ _ read
+  obtain ⟨after, afterBlank, afterShape⟩ := ws_blank rest
+  simp only at finished
+  split at finished
+  · rename_i ended
+    have same : found = v := Except.ok.inj finished
+    subst same
+    rw [List.isEmpty_iff] at ended
+    rw [ended, List.append_nil] at afterShape
+    exact ⟨⟨before, body, after, blank, item, afterBlank,
+      by rw [shape, afterShape]⟩, bounded⟩
+  · exact nomatch finished
+
+private theorem fields_shape (limit : Option Nat) (fuel : Nat) :
+    ∀ depth cs revOut seen count v rest,
+      fields limit fuel depth cs revOut seen count = .ok (v, rest) →
+      ∃ more, more ≠ [] ∧ v = .object (revOut.reverse ++ more) := by
+  induction fuel with
+  | zero => exact fun _ _ _ _ _ _ _ read => by unfold fields at read; exact nomatch read
+  | succ fuel ih =>
+    intro depth cs revOut seen count v rest read
+    unfold fields at read
+    obtain ⟨_, _, read'⟩ := except_bind_ok read
+    obtain ⟨⟨key, named⟩, _, continued⟩ := except_bind_ok read'
+    simp only at continued
+    split at continued
+    · exact nomatch continued
+    · obtain ⟨_, _, valuing⟩ := except_bind_ok continued
+      obtain ⟨⟨item, afterItem⟩, _, closing⟩ := except_bind_ok valuing
+      simp only at closing
+      split at closing
+      · obtain ⟨rfl, _⟩ := Prod.mk.inj (Except.ok.inj closing)
+        exact ⟨[(key, item)], List.cons_ne_nil _ _, by rw [List.reverse_cons]⟩
+      · obtain ⟨more, _, rfl⟩ := ih _ _ _ _ _ _ _ closing
+        exact ⟨(key, item) :: more, List.cons_ne_nil _ _, by
+          rw [List.reverse_cons, List.append_assoc]; rfl⟩
+      · exact nomatch closing
+
+private theorem elements_shape (limit : Option Nat) (fuel : Nat) :
+    ∀ depth cs revOut count v rest,
+      elements limit fuel depth cs revOut count = .ok (v, rest) →
+      ∃ more, more ≠ [] ∧ v = .array (revOut.reverse ++ more) := by
+  induction fuel with
+  | zero => exact fun _ _ _ _ _ _ read => by unfold elements at read; exact nomatch read
+  | succ fuel ih =>
+    intro depth cs revOut count v rest read
+    unfold elements at read
+    obtain ⟨_, _, read'⟩ := except_bind_ok read
+    obtain ⟨⟨item, afterItem⟩, _, closing⟩ := except_bind_ok read'
+    simp only at closing
+    split at closing
+    · obtain ⟨rfl, _⟩ := Prod.mk.inj (Except.ok.inj closing)
+      exact ⟨[item], List.cons_ne_nil _ _, by rw [List.reverse_cons]⟩
+    · obtain ⟨more, _, rfl⟩ := ih _ _ _ _ _ _ closing
+      exact ⟨item :: more, List.cons_ne_nil _ _, by
+        rw [List.reverse_cons, List.append_assoc]; rfl⟩
+    · exact nomatch closing
+
+private theorem value_some_implies_none (cap : Nat) (fuel : Nat) :
+    (∀ depth input v rest, value (some cap) fuel depth input = .ok (v, rest) →
+      value none fuel depth input = .ok (v, rest)) ∧
+    (∀ depth cs revOut seen count v rest,
+      fields (some cap) fuel depth cs revOut seen count = .ok (v, rest) →
+      fields none fuel depth cs revOut seen count = .ok (v, rest)) ∧
+    (∀ depth cs revOut count v rest,
+      elements (some cap) fuel depth cs revOut count = .ok (v, rest) →
+      elements none fuel depth cs revOut count = .ok (v, rest)) := by
+  induction fuel with
+  | zero =>
+    refine ⟨?_, ?_, ?_⟩
+    · intro _ _ _ _ read
+      unfold value at read
+      exact nomatch read
+    · intro _ _ _ _ _ _ _ read
+      unfold fields at read
+      exact nomatch read
+    · intro _ _ _ _ _ _ read
+      unfold elements at read
+      exact nomatch read
+  | succ fuel ih =>
+    obtain ⟨ihv, ihf, ihe⟩ := ih
+    refine ⟨fun depth input v rest read => ?_, fun depth cs revOut seen count v rest read => ?_,
+      fun depth cs revOut count v rest read => ?_⟩
+    · unfold value at read ⊢
+      simp only at read ⊢
+      split at read
+      · exact nomatch read
+      · rename_i shallow
+        rw [ite_eq_right shallow]
+        generalize ws input = cs at read ⊢
+        split at read
+        · exact read
+        · rename_i opened
+          split at read
+          · exact read
+          · exact ihf _ _ _ _ _ _ _ read
+        · rename_i opened
+          split at read
+          · exact read
+          · exact ihe _ _ _ _ _ _ read
+        · exact read
+        · exact read
+        · exact read
+        · exact read
+        · exact nomatch read
+    · unfold fields at read ⊢
+      obtain ⟨_, _, read'⟩ := except_bind_ok read
+      obtain ⟨⟨key, named⟩, naming, continued⟩ := except_bind_ok read'
+      simp only [checkLimit_none, naming, Bind.bind, Except.bind] at continued ⊢
+      split at continued
+      · exact nomatch continued
+      · rename_i repeated
+        rw [ite_eq_right repeated]
+        obtain ⟨afterColon, colon, valuing⟩ := except_bind_ok continued
+        simp only [colon] at valuing ⊢
+        obtain ⟨⟨item, afterItem⟩, itemRead, closing⟩ := except_bind_ok valuing
+        have itemNone := ihv _ _ _ _ itemRead
+        simp only [itemNone] at closing ⊢
+        split at closing
+        · exact closing
+        · exact ihf _ _ _ _ _ _ _ closing
+        · exact nomatch closing
+    · unfold elements at read ⊢
+      obtain ⟨_, _, read'⟩ := except_bind_ok read
+      obtain ⟨⟨item, afterItem⟩, itemRead, closing⟩ := except_bind_ok read'
+      have itemNone := ihv _ _ _ _ itemRead
+      simp only [checkLimit_none, itemNone, Bind.bind, Except.bind] at closing ⊢
+      split at closing
+      · exact closing
+      · exact ihe _ _ _ _ _ _ closing
+      · exact nomatch closing
+
+private theorem value_none_implies_some (cap : Nat) (fuel : Nat) :
+    (∀ depth input v rest, value none fuel depth input = .ok (v, rest) →
+      Value.WithinItems cap v → value (some cap) fuel depth input = .ok (v, rest)) ∧
+    (∀ depth cs revOut seen count v rest,
+      fields none fuel depth cs revOut seen count = .ok (v, rest) →
+      count = revOut.length → Value.WithinItems cap v →
+      fields (some cap) fuel depth cs revOut seen count = .ok (v, rest)) ∧
+    (∀ depth cs revOut count v rest,
+      elements none fuel depth cs revOut count = .ok (v, rest) →
+      count = revOut.length → Value.WithinItems cap v →
+      elements (some cap) fuel depth cs revOut count = .ok (v, rest)) := by
+  induction fuel with
+  | zero =>
+    refine ⟨?_, ?_, ?_⟩
+    · intro _ _ _ _ read _
+      unfold value at read
+      exact nomatch read
+    · intro _ _ _ _ _ _ _ read _ _
+      unfold fields at read
+      exact nomatch read
+    · intro _ _ _ _ _ _ read _ _
+      unfold elements at read
+      exact nomatch read
+  | succ fuel ih =>
+    obtain ⟨ihv, ihf, ihe⟩ := ih
+    refine ⟨fun depth input v rest read bounded => ?_,
+      fun depth cs revOut seen count v rest read hcount bounded => ?_,
+      fun depth cs revOut count v rest read hcount bounded => ?_⟩
+    · unfold value at read ⊢
+      simp only at read ⊢
+      split at read
+      · exact nomatch read
+      · rename_i shallow
+        rw [ite_eq_right shallow]
+        generalize ws input = cs at read ⊢
+        split at read
+        · exact read
+        · rename_i opened
+          split at read
+          · exact read
+          · exact ihf _ _ _ _ _ _ _ read rfl bounded
+        · rename_i opened
+          split at read
+          · exact read
+          · exact ihe _ _ _ _ _ _ read rfl bounded
+        · exact read
+        · exact read
+        · exact read
+        · exact read
+        · exact nomatch read
+    · unfold fields at read ⊢
+      obtain ⟨_, _, read'⟩ := except_bind_ok read
+      obtain ⟨⟨key, named⟩, naming, continued⟩ := except_bind_ok read'
+      simp only at continued
+      split at continued
+      · exact nomatch continued
+      · rename_i repeated
+        obtain ⟨afterColon, colon, valuing⟩ := except_bind_ok continued
+        obtain ⟨⟨item, afterItem⟩, itemRead, closing⟩ := except_bind_ok valuing
+        simp only at closing
+        cases hws : ws afterItem with
+        | nil =>
+          rw [hws] at closing
+          exact nomatch closing
+        | cons ch tail =>
+          cases ch with
+          | mk val valid =>
+            by_cases isClose : Char.mk val valid = '}'
+            · rw [isClose] at hws
+              rw [hws] at closing
+              obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj closing)
+              cases bounded with
+              | object hb hitems =>
+                have hlen : revOut.length + 1 ≤ cap := by
+                  rw [List.length_reverse, List.length_cons] at hb
+                  exact hb
+                have limOk : checkLimit (some cap) count "object" = .ok () :=
+                  checkLimit_some_of_lt (by omega)
+                have itemBounded : Value.WithinItems cap item :=
+                  hitems (key, item) (List.mem_reverse.mpr List.mem_cons_self)
+                have itemSome := ihv _ _ _ _ itemRead itemBounded
+                simp only [limOk, naming, repeated, Bool.false_eq_true, ↓reduceIte, colon,
+                  itemSome, Bind.bind, Except.bind, hws, pure, Except.pure]
+            · by_cases isComma : Char.mk val valid = ','
+              · rw [isComma] at hws
+                rw [hws] at closing
+                obtain ⟨more, _, rfl⟩ := fields_shape none fuel _ _ _ _ _ _ _ closing
+                cases bounded with
+                | object hb hitems =>
+                  have hlen : revOut.length + 1 + more.length ≤ cap := by
+                    rw [List.length_append, List.length_reverse, List.length_cons] at hb
+                    exact hb
+                  have limOk : checkLimit (some cap) count "object" = .ok () :=
+                    checkLimit_some_of_lt (by omega)
+                  have itemBounded : Value.WithinItems cap item :=
+                    hitems (key, item)
+                      (List.mem_append_left more (List.mem_reverse.mpr List.mem_cons_self))
+                  have itemSome := ihv _ _ _ _ itemRead itemBounded
+                  have nextSome := ihf _ _ _ _ _ _ _ closing (by simp [hcount])
+                    (.object hb hitems)
+                  simp only [limOk, naming, repeated, Bool.false_eq_true, ↓reduceIte, colon,
+                    itemSome, Bind.bind, Except.bind, hws]
+                  exact nextSome
+              · rw [hws] at closing
+                split at closing
+                · rename_i heq
+                  exact absurd (List.cons.inj heq).1 isClose
+                · rename_i heq
+                  exact absurd (List.cons.inj heq).1 isComma
+                · exact nomatch closing
+    · unfold elements at read ⊢
+      obtain ⟨_, _, read'⟩ := except_bind_ok read
+      obtain ⟨⟨item, afterItem⟩, itemRead, closing⟩ := except_bind_ok read'
+      simp only at closing
+      cases hws : ws afterItem with
+      | nil =>
+        rw [hws] at closing
+        exact nomatch closing
+      | cons ch tail =>
+        by_cases isClose : ch = ']'
+        · subst isClose
+          rw [hws] at closing
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj closing)
+          cases bounded with
+          | array hb hitems =>
+            have hlen : revOut.length + 1 ≤ cap := by
+              rw [List.length_reverse, List.length_cons] at hb
+              exact hb
+            have limOk : checkLimit (some cap) count "array" = .ok () :=
+              checkLimit_some_of_lt (by omega)
+            have itemBounded : Value.WithinItems cap item :=
+              hitems item (List.mem_reverse.mpr List.mem_cons_self)
+            have itemSome := ihv _ _ _ _ itemRead itemBounded
+            simp only [limOk, itemSome, Bind.bind, Except.bind, hws, pure, Except.pure]
+        · by_cases isComma : ch = ','
+          · subst isComma
+            rw [hws] at closing
+            obtain ⟨more, _, rfl⟩ := elements_shape none fuel _ _ _ _ _ _ closing
+            cases bounded with
+            | array hb hitems =>
+              have hlen : revOut.length + 1 + more.length ≤ cap := by
+                rw [List.length_append, List.length_reverse, List.length_cons] at hb
+                exact hb
+              have limOk : checkLimit (some cap) count "array" = .ok () :=
+                checkLimit_some_of_lt (by omega)
+              have itemBounded : Value.WithinItems cap item :=
+                hitems item
+                  (List.mem_append_left more (List.mem_reverse.mpr List.mem_cons_self))
+              have itemSome := ihv _ _ _ _ itemRead itemBounded
+              have nextSome := ihe _ _ _ _ _ _ closing (by simp [hcount]) (.array hb hitems)
+              simp only [limOk, itemSome, Bind.bind, Except.bind, hws]
+              exact nextSome
+          · rw [hws] at closing
+            split at closing
+            · rename_i heq
+              exact absurd (List.cons.inj heq).1 isClose
+            · rename_i heq
+              exact absurd (List.cons.inj heq).1 isComma
+            · exact nomatch closing
+
+theorem parseBounded_eq_parse (cap : Nat) (text : String) (v : Value)
+    (parsed : parseBounded cap text = .ok v) : parse text = .ok v := by
+  unfold parseBounded at parsed
+  obtain ⟨⟨found, rest⟩, read, finished⟩ := except_bind_ok parsed
+  have readNone := (value_some_implies_none cap _).1 _ _ _ _ read
+  unfold parse
+  simp only [readNone, Bind.bind, Except.bind]
+  exact finished
+
+theorem parseBounded_of_parse (cap : Nat) (text : String) (v : Value)
+    (parsed : parse text = .ok v) (bounded : Value.WithinItems cap v) :
+    parseBounded cap text = .ok v := by
+  unfold parse at parsed
+  obtain ⟨⟨found, rest⟩, read, finished⟩ := except_bind_ok parsed
+  simp only at finished
+  split at finished
+  · rename_i ended
+    have same : found = v := Except.ok.inj finished
+    subst same
+    have readSome := (value_none_implies_some cap _).1 _ _ _ _ read bounded
+    unfold parseBounded
+    simp only [readSome, ended, ↓reduceIte, Bind.bind, Except.bind, pure, Except.pure]
+  · exact nomatch finished
+
+theorem parseBounded_ok_iff (cap : Nat) (text : String) (v : Value) :
+    parseBounded cap text = .ok v ↔ parse text = .ok v ∧ Value.WithinItems cap v :=
+  ⟨fun h => ⟨parseBounded_eq_parse cap text v h, (parseBounded_sound cap text v h).2⟩,
+    fun ⟨h, b⟩ => parseBounded_of_parse cap text v h b⟩
+
+theorem parseBounded_refuses_exceeding (cap : Nat) (text : String) (v : Value)
+    (parsed : parse text = .ok v) (exceeds : ¬Value.WithinItems cap v) :
+    (parseBounded cap text).isOk = false := by
+  cases h : parseBounded cap text with
+  | error _ => rfl
+  | ok w =>
+    have ⟨sameParse, bounded⟩ := (parseBounded_ok_iff cap text w).mp h
+    rw [parsed] at sameParse
+    cases Except.ok.inj sameParse
+    exact False.elim (exceeds bounded)
 
 def Numeral.figure : Fin 10 → Char
   | 0 => '0'
