@@ -1,6 +1,6 @@
 # Challenge board
 
-This page is a copy of what GitHub records about Acorn's [challenges](roadmap.md#glossary), derived at 2026-11-29T18:23:23Z. GitHub is the record: this copy may lag it and never overrides it. For the current state, see the [open challenges on GitHub](https://github.com/rbeauchamp/acorn/issues?q=is%3Aopen+label%3Achallenge). [Regenerating the board](challenges.md#regenerating-the-board) says how this page is made. New to challenges? [Start here](challenges.md).
+This page is a copy of what GitHub records about Acorn's [challenges](roadmap.md#glossary), derived at 2026-11-29T22:18:24Z. GitHub is the record: this copy may lag it and never overrides it. For the current state, see the [open challenges on GitHub](https://github.com/rbeauchamp/acorn/issues?q=is%3Aopen+label%3Achallenge). [Regenerating the board](challenges.md#regenerating-the-board) says how this page is made. New to challenges? [Start here](challenges.md).
 
 ## Open challenges
 

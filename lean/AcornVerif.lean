@@ -105,3 +105,4 @@ public import AcornVerif.WorldGoals
 public import AcornVerif.CurrentMemoryFinite
 public import AcornVerif.CurrentNextVisit
 public import AcornVerif.CurrentForkedTargetPerceiving
+public import AcornVerif.ChallengeFindings

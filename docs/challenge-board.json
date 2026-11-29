@@ -268,7 +268,7 @@
    "account": {"login": "rbeauchamp", "kind": "User"}}],
  "findings_withheld": [],
  "findings": [],
- "derived_at": "2026-11-29T18:23:23Z",
+ "derived_at": "2026-11-29T22:18:24Z",
  "credit":
  {"ranking": "discoveries desc, completed desc, earliest landing order",
   "agents_note":
