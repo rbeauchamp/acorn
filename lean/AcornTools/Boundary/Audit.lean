@@ -409,6 +409,9 @@ def inspectDeclarations (env : Environment) (owners : Array Name) : IO Unit := d
       unless dependencyOwner == owner || importAllowed owner dependencyOwner do
         reject owner s!"{name} references {dependency} owned by {dependencyOwner}"
 
+def flushOLeanCache (library : System.FilePath) : IO Unit :=
+  AcornArtifacts.flushOLeanCache library
+
 unsafe def compiled (owners : Array Name) : IO Unit := do
   let allModules ← AcornModuleInventory.allModules
   let ctx ← AcornArtifacts.newGuardContext allModules true

@@ -385,7 +385,10 @@ private def deriveRootModules (env : Environment) (admitted : Array Name)
   return modules
 
 @[expose] public def reviewedNonNumericalInitializers : List (Name × Name) :=
-  [(`Acorn.Host.Geometry, `Acorn.Host.RawWorldConfig.maxSide)]
+  [(`Acorn.Host.Geometry, `Acorn.Host.RawWorldConfig.maxSide),
+    (`Acorn.SwiftTd, `Acorn.SwiftTd.ExploreRate.never),
+    (`Acorn.SwiftTd, `Acorn.NumericState.firstLoopElement._redArg._boxed_const_1),
+    (`Acorn.SwiftTd, `Acorn.NumericState.checksumMultiplier)]
 
 @[expose] public def isReviewedNonNumericalInitializer (mod declName : Name) : Bool :=
   reviewedNonNumericalInitializers.any fun (m, d) =>
@@ -436,6 +439,10 @@ public unsafe def audit (closure : AcornArtifacts.AdmittedClosure) (admitted : A
           let some admittedTree := tree.admit limit
             | throw (IO.userError s!"native resource: {root}: bound {tree.bound} exceeds budget {limit}")
           IO.println s!"native resource: {root}: ≤ {admittedTree.tree.bound}/{limit} abstract units; only admitted scalar operations and bounded integer adapters"
+      for (mod, declName) in reviewedNonNumericalInitializers do
+        unless rootModules.contains mod &&
+            eagerEntries.any (fun (m, d, _) => m == mod && d == declName) do
+          throw (IO.userError s!"native resource: stale reviewed non-numerical initializer ({mod}, {declName})")
       let mut startupEager : List String := []
       for (mod, declName, _) in eagerEntries do
         if rootModules.contains mod && !isReviewedNonNumericalInitializer mod declName then
@@ -483,6 +490,10 @@ private theorem splitEagerInitializerLine_multiple_eq_rejected :
 
 private theorem isReviewedNonNumericalInitializer_closed :
     isReviewedNonNumericalInitializer `Acorn.Host.Geometry `Acorn.Host.RawWorldConfig.maxSide = true ∧
+    isReviewedNonNumericalInitializer `Acorn.SwiftTd `Acorn.SwiftTd.ExploreRate.never = true ∧
+    isReviewedNonNumericalInitializer `Acorn.SwiftTd `Acorn.NumericState.firstLoopElement._redArg._boxed_const_1 = true ∧
+    isReviewedNonNumericalInitializer `Acorn.SwiftTd `Acorn.NumericState.checksumMultiplier = true ∧
+    isReviewedNonNumericalInitializer `Acorn.SwiftTd `Acorn.Binary32.one = false ∧
     isReviewedNonNumericalInitializer `Acorn.Encoding `Acorn.Host.RawWorldConfig.maxSide = false ∧
     isReviewedNonNumericalInitializer `Acorn.Host.Geometry `Acorn.Host.coordinateFloat = false ∧
     isReviewedNonNumericalInitializer `Acorn.Portable `Acorn.Portable.expCoefficients = false := by
