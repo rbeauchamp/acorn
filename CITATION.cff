@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you reference Acorn, please cite it using the metadata from this file."
+title: Acorn
+abstract: "A formally verified, runnable continual-learning agent in Lean 4 guided by the Alberta Plan and the Options and Knowledge (OaK) architecture."
+type: software
+version: "0.1.0"
+license: MIT
+repository-code: "https://github.com/rbeauchamp/acorn"
+authors:
+  - family-names: Beauchamp
+    given-names: Richard
+    alias: rbeauchamp
+keywords:
+  - alberta-plan
+  - continual-learning
+  - formal-verification
+  - hierarchical-reinforcement-learning
+  - lean4
+  - model-based-reinforcement-learning
+  - online-learning
+  - reinforcement-learning
+  - temporal-difference-learning
