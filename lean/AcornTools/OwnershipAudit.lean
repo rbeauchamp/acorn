@@ -1,7 +1,7 @@
 module
 
 public import Lean
-import AcornTools.ModuleInventory
+public import AcornTools.ModuleInventory
 public import AcornTools.Ownership
 import AcornTools.OwnershipSource
 import AcornTools.Theorems
@@ -14,25 +14,10 @@ namespace AcornOwnershipAudit
 open Lean
 
 @[expose] def isOwnershipShard (name : Name) : Bool :=
-  AcornArtifacts.nameIsPrefixOf `AcornTools.Ownership name &&
-    !AcornArtifacts.nameEq name `AcornTools.Ownership
+  AcornModuleInventory.isShardUnder `AcornTools.Ownership name
 
-@[expose] def hasDupNames : List Name → Bool
-  | [] => false
-  | head :: tail => AcornArtifacts.nameIn tail head || hasDupNames tail
-
-@[expose] def checkShardsCoveredPure (discovered registered : List Name) : Except String Unit := do
-  let shards := discovered.filter isOwnershipShard
-  if shards.isEmpty then
-    throw "no ownership shards discovered under AcornTools.Ownership"
-  if hasDupNames registered then
-    throw "duplicate module in registered ownership shards"
-  for mod in shards do
-    unless AcornArtifacts.nameIn registered mod do
-      throw s!"unregistered ownership shard: {mod}"
-  for mod in registered do
-    unless AcornArtifacts.nameIn shards mod do
-      throw s!"stale registered ownership shard: {mod}"
+@[expose] def checkShardsCoveredPure (discovered registered : List Name) : Except String Unit :=
+  AcornModuleInventory.checkShardsCoveredPure `AcornTools.Ownership discovered registered
 
 def checkShardsCovered (modules : Array Name) : IO Unit :=
   IO.ofExcept (checkShardsCoveredPure modules.toList AcornOwnership.registeredShards)

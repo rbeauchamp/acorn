@@ -5,7 +5,7 @@ public import Acorn.Provenance
 public import AcornTools.Artifacts
 public import AcornTools.Boundary.Departures.Blessed
 public import AcornTools.Boundary.Departures.Candidates
-import AcornTools.ModuleInventory
+public import AcornTools.ModuleInventory
 import AcornTools.TrackedFiles
 
 public section
@@ -24,25 +24,14 @@ open Lean Acorn
    `AcornTools.Boundary.Departures.Candidates]
 
 @[expose] def isDepartureShard (name : Name) : Bool :=
-  AcornArtifacts.nameIsPrefixOf `AcornTools.Boundary.Departures name &&
-    !AcornArtifacts.nameEq name `AcornTools.Boundary.Departures
+  AcornModuleInventory.isShardUnder `AcornTools.Boundary.Departures name
 
-@[expose] def checkShardsCoveredPure (discovered registered : List Name) : Except String Unit := do
-  let shards := discovered.filter isDepartureShard
-  if shards.isEmpty then
-    throw "no departure shards discovered under AcornTools.Boundary.Departures"
-  if Candidates.hasDupNames registered then
-    throw "duplicate module in registered departure shards"
-  for mod in shards do
-    unless AcornArtifacts.nameIn registered mod do
-      throw s!"unregistered departure shard: {mod}"
-  for mod in registered do
-    unless AcornArtifacts.nameIn shards mod do
-      throw s!"stale registered departure shard: {mod}"
+@[expose] def checkShardsCoveredPure (discovered registered : List Name) : Except String Unit :=
+  AcornModuleInventory.checkShardsCoveredPure `AcornTools.Boundary.Departures discovered registered
 
-def checkShardsCovered (requireClean : Bool := true) : IO Unit := do
-  let discovered ← AcornModuleInventory.allModules "." requireClean
-  IO.ofExcept (checkShardsCoveredPure discovered.toList registeredShards)
+def checkShardsCovered (requireClean : Bool := true) : IO Unit :=
+  AcornModuleInventory.checkShardsCovered `AcornTools.Boundary.Departures registeredShards "."
+    requireClean
 
 private def require (legal : Bool) (message : String) : IO Unit :=
   unless legal do throw (IO.userError s!"departure ownership: {message}")

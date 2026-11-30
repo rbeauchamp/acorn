@@ -9,7 +9,7 @@ import Lean.Compiler.ExportAttr
 import Lean.Compiler.NameMangling
 import Lean.Compiler.ModPkgExt
 import AcornTools.Artifacts
-import AcornTools.ModuleInventory
+public import AcornTools.ModuleInventory
 
 namespace AcornNativeIRCheck
 open Lean Lean.IR
@@ -630,27 +630,12 @@ public def auditSpecs (env : Environment) (admitted : Array Name)
     | .ok () => pure ()
     | .error msg => throw (IO.userError s!"native IR tail-jump audit: {msg}")
 
-public def isShardUnder (ns mod : Name) : Bool :=
-  AcornArtifacts.nameIsPrefixOf ns mod && !AcornArtifacts.nameEq ns mod
+public abbrev isShardUnder (ns mod : Name) : Bool :=
+  AcornModuleInventory.isShardUnder ns mod
 
-public def checkShardsCoveredPure (ns : Name)
-    (discovered registered : List Name) : Except String Unit := do
-  let mut seen : List Name := []
-  for mod in registered do
-    unless isShardUnder ns mod do
-      throw ("registered shard " ++ formatName mod ++ " is not strictly under " ++ formatName ns)
-    if seen.any (AcornArtifacts.nameEq · mod) then
-      throw ("duplicate registered shard " ++ formatName mod ++ " under " ++ formatName ns)
-    seen := mod :: seen
-  let onDisk := discovered.filter (isShardUnder ns)
-  if onDisk.isEmpty then
-    throw ("no tracked shard modules discovered under " ++ formatName ns)
-  for mod in onDisk do
-    unless registered.any (AcornArtifacts.nameEq · mod) do
-      throw ("unregistered shard module on disk: " ++ formatName mod)
-  for mod in registered do
-    unless onDisk.any (AcornArtifacts.nameEq · mod) do
-      throw ("stale registered shard not present on disk: " ++ formatName mod)
+public abbrev checkShardsCoveredPure (ns : Name)
+    (discovered registered : List Name) : Except String Unit :=
+  AcornModuleInventory.checkShardsCoveredPure ns discovered registered
 
 public def checkShardsCovered (ns : Name) (registered : Array Name)
     (package : System.FilePath := ".") (requireClean : Bool := true) : IO Unit := do
