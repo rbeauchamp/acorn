@@ -386,7 +386,7 @@ bfs_closure() {
 }
 
 # Build "<module_name>\t<fs_path>" for all tracked Lean source modules under lean/
-# at HEAD (excluding lean/lakefile.lean and lean/Bootstrap.lean).
+# (excluding lean/lakefile.lean and lean/Bootstrap.lean).
 build_acorn_module_list() {
   local out_list="$1" ls_file path rel mod
   ensure_scratch
@@ -632,9 +632,9 @@ ghcr_fetch_auth_config() {
   (umask 077 && printf 'header = "Authorization: Bearer %s"\n' "$token" > "$out_cfg")
 }
 
-# Returns 0 if manifest exists (printing Docker-Content-Digest if present),
-# returns 3 if HTTP 404/401/403 (uncreated package or absent tag), and
-# returns 1 on transport/unexpected HTTP errors.
+# Returns 0 if manifest exists (assigning Docker-Content-Digest to the optional
+# 4th output variable if present), returns 3 if HTTP 404/401/403 (uncreated
+# package or absent tag), and returns 1 on transport/unexpected HTTP errors.
 ghcr_head_manifest() {
   local _ghm_pkg="$1" _ghm_ref="$2" _ghm_auth="$3" _ghm_out_var="${4:-}"
   validate_package_tag "$_ghm_pkg" "$_ghm_ref" || return 1
@@ -1250,9 +1250,10 @@ cmd_restore_main_base() {
     return 0
   fi
 
-  # Compute a UTC timestamp strictly older than every checked-out dirty source
-  # file (or all tracked Lean sources when DIRTY=NONE) so Lake cold-compiles
-  # 100% of dirty_cone(PR).
+  # Compute a UTC timestamp strictly older than every checked-out excluded source
+  # file (dirty_cone(PR) plus NativeApp.Build's reverse-import closure, falling
+  # back to all tracked Lean sources if none exist on disk) so Lake cold-compiles
+  # 100% of excluded modules.
   local min_epoch='' src_epoch='' mod src_path target_epoch='' touch_stamp=''
   while IFS= read -r mod; do
     [[ -n "$mod" ]] || continue
