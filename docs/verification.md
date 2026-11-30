@@ -880,7 +880,7 @@ When ordinary verification passed, `scripts/gate.sh` first verifies
 of `.no-comments.json` and its configured ratchet path, the `lean/` workspace,
 Lake flags (refusing reconfiguring/rehashing flags such as `-R`,
 `--reconfigure`, `--rehash` and `--old`), empty tool/workspace-exclude prefixes,
-and admitted frozen-archive (`lean/AcornRung1Archive/`) exclude prefixes
+and the single admitted frozen-archive (`lean/AcornRung1Archive/`) exclude prefix
 alongside `lean/no-comments.pin`. It then runs the Regula audit in the foreground while lean-intent's
 four checks, the frame check, the append-only owners' log check and (when
 admitted) the `no-comments` check run one

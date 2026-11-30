@@ -167,7 +167,7 @@ Use ux-review for viewer behavior or [viewer specification](docs/viewer-ux.md) c
 rendered-state inspection. The skills under .agents/skills are maintained
 contributor interfaces.
 
-All tracked Lean source files across `lean/` (including `lean/lakefile.lean`)
+Scoped Lean source files across `lean/` (including `lean/lakefile.lean`)
 are governed by the `no-comments` ban
 (`.no-comments.json`, `comment-ratchet.json` empty at `[]`, pinned in
 `lean/no-comments.pin`): do not add `--`, `/- -/`, `/-- -/`, or `/-! -/`
