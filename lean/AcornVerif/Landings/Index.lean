@@ -50,24 +50,6 @@ def shardModules (shards : List LandingShard) : List Lean.Name :=
 def landingTargets (entries : List Targets.Landing) : List Lean.Name :=
   entries.map (·.target)
 
-def isLandingShardModule : Lean.Name → Bool
-  | .str `AcornVerif.Landings label => label != "Index"
-  | .str parent _ => isLandingShardModule parent
-  | .num parent _ => isLandingShardModule parent
-  | .anonymous => false
-
-def unregisteredShards (discovered : List Lean.Name) (shards : List LandingShard) :
-    List Lean.Name :=
-  (discovered.filter isLandingShardModule).filter fun mod => !(shardModules shards).contains mod
-
-def staleShards (discovered : List Lean.Name) (shards : List LandingShard) : List Lean.Name :=
-  (shardModules shards).filter fun mod => !(discovered.filter isLandingShardModule).contains mod
-
-def duplicateNames : List Lean.Name → List Lean.Name
-  | [] => []
-  | head :: tail =>
-    if tail.contains head then head :: duplicateNames tail else duplicateNames tail
-
 theorem collectLandings_mem_iff {shards : List LandingShard} {entry : Targets.Landing} :
     entry ∈ collectLandings shards ↔ ∃ shard ∈ shards, entry ∈ shard.entries := by
   simp [collectLandings]
@@ -85,57 +67,5 @@ theorem collectLandings_mission_linked {shards : List LandingShard} {entry : Tar
   obtain ⟨shard, shardMem, entryMem⟩ := collectLandings_mem_iff.mp mem
   obtain ⟨target, targetMem, named, missionEq⟩ := shard.forMission entry entryMem
   exact ⟨shard, shardMem, target, targetMem, entryMem, named, missionEq⟩
-
-theorem unregisteredShards_eq_nil_iff (discovered : List Lean.Name) (shards : List LandingShard) :
-    unregisteredShards discovered shards = [] ↔
-      ∀ mod ∈ discovered, isLandingShardModule mod = true → mod ∈ shardModules shards := by
-  unfold unregisteredShards
-  rw [List.filter_eq_nil_iff]
-  constructor
-  · intro h mod mem isShard
-    have absent := h mod (List.mem_filter.mpr ⟨mem, isShard⟩)
-    simp only [Bool.not_eq_true', Bool.not_eq_false] at absent
-    exact List.contains_iff_mem.mp absent
-  · intro h mod mem
-    obtain ⟨discMem, isShard⟩ := List.mem_filter.mp mem
-    simp [h mod discMem isShard]
-
-theorem staleShards_eq_nil_iff (discovered : List Lean.Name) (shards : List LandingShard) :
-    staleShards discovered shards = [] ↔
-      ∀ mod ∈ shardModules shards, mod ∈ discovered ∧ isLandingShardModule mod = true := by
-  unfold staleShards
-  rw [List.filter_eq_nil_iff]
-  constructor
-  · intro h mod mem
-    have present := h mod mem
-    simp only [Bool.not_eq_true', Bool.not_eq_false] at present
-    exact List.mem_filter.mp (List.contains_iff_mem.mp present)
-  · intro h mod mem
-    simp [h mod mem]
-
-theorem duplicateNames_eq_nil_iff (names : List Lean.Name) :
-    duplicateNames names = [] ↔ names.Nodup := by
-  induction names with
-  | nil => simp [duplicateNames]
-  | cons head tail ih =>
-    unfold duplicateNames
-    cases h : tail.contains head with
-    | true =>
-      have mem : head ∈ tail := List.contains_iff_mem.mp h
-      simp [List.nodup_cons, mem]
-    | false =>
-      have notMem : head ∉ tail := fun mem => by
-        have ht := List.contains_iff_mem.mpr mem
-        rw [ht] at h
-        exact nomatch h
-      simp [ih, List.nodup_cons, notMem]
-
-theorem isLandingShardModule_root_false :
-    isLandingShardModule `AcornVerif.Landings = false := by
-  decide
-
-theorem isLandingShardModule_index_false :
-    isLandingShardModule `AcornVerif.Landings.Index = false := by
-  decide
 
 end AcornVerif.Landings

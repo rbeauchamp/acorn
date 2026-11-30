@@ -198,10 +198,8 @@ def admitAttributeInstance (attrInst : Syntax) : Except String Unit :=
   | _ => .error "malformed attribute instance syntax"
 
 def toolingMetaImportAllowed (owner imported : Name) : Bool :=
-  AcornArtifacts.nameIsPrefixOf `AcornTools.AxiomPins owner &&
-    (nameIn [`Lean.Elab.Command, `Lean.Util.CollectAxioms] imported ||
-      (AcornArtifacts.nameIsPrefixOf `AcornTools.AxiomPins imported &&
-        !AcornArtifacts.nameEq owner imported))
+  AcornArtifacts.nameEq owner `AcornTools.AxiomPins.Core &&
+    nameIn [`Lean.Elab.Command, `Lean.Util.CollectAxioms] imported
 
 def importAllAllowed (owner imported : Name) : Bool :=
   AcornArtifacts.nameIsPrefixOf `Init imported ||
@@ -506,13 +504,13 @@ private theorem selfCheck_module_header_gate :
     (admitModuleHeader `AcornTools.Frame true [{ module := `Lean.Elab.Command, isMeta := true }] true).isOk = false ∧
     (admitModuleHeader `AcornTools.Frame true [{ module := `AcornTools.AxiomPins.Core, isMeta := true }] true).isOk = false ∧
     (admitModuleHeader `AcornTools.AxiomPinsExtra true [{ module := `Lean.Elab.Command, isMeta := true }] true).isOk = false ∧
-    (admitModuleHeader `AcornTools.AxiomPins true [{ module := `Mathlib.Tactic.Ring, isMeta := true }] true).isOk = false ∧
-    (admitModuleHeader `AcornTools.AxiomPins true [{ module := `Lean.Elab.Command, isMeta := true }] true).isOk = true ∧
+    (admitModuleHeader `AcornTools.AxiomPins.Core true [{ module := `Mathlib.Tactic.Ring, isMeta := true }] true).isOk = false ∧
+    (admitModuleHeader `AcornTools.AxiomPins true [{ module := `Lean.Elab.Command, isMeta := true }] true).isOk = false ∧
     (admitModuleHeader `AcornTools.AxiomPins.Core true [{ module := `Lean.Elab.Command, isMeta := true }, { module := `Lean.Util.CollectAxioms, isMeta := true }] true).isOk = true ∧
     (admitModuleHeader `AcornTools.AxiomPins.Core true [{ module := `AcornTools.AxiomPins.Core, isMeta := true }] true).isOk = false ∧
-    (admitModuleHeader `AcornTools.AxiomPins.Host true [{ module := `AcornTools.AxiomPins.Core, isMeta := true }] true).isOk = true ∧
-    (admitModuleHeader `AcornTools.AxiomPins.Host true [{ module := `AcornTools.Gate, isMeta := true }] true).isOk = false ∧
-    (admitModuleHeader `AcornTools.AxiomPins.Host true [{ module := `Lean.Elab.Command, isMeta := true }] false).isOk = false ∧
+    (admitModuleHeader `AcornTools.AxiomPins.Host true [{ module := `AcornTools.AxiomPins.Core, isMeta := true }] true).isOk = false ∧
+    (admitModuleHeader `AcornTools.AxiomPins.Host true [{ module := `Lean.Elab.Command, isMeta := true }] true).isOk = false ∧
+    (admitModuleHeader `AcornTools.AxiomPins.Core true [{ module := `Lean.Elab.Command, isMeta := true }] false).isOk = false ∧
     (admitModuleHeader `Acorn.Conversion true [{ module := `Init.Data.UInt.Log2, importAll := true }] false).isOk = true ∧
     (admitModuleHeader `Acorn.Decisions true [{ module := `Regula.Contract, importAll := true }] false).isOk = true ∧
     (admitModuleHeader `Acorn.Host.Viewer.Decisions true [{ module := `Regula.Contract, importAll := true }] false).isOk = true ∧

@@ -1652,12 +1652,10 @@ enforces Lean 4 `module` headers across every maintained `.lean` source in
 AcornModuleInventory.allModules (covering Entry and all `AcornTools` modules
 outside Regula's claim as well as all claimed libraries, excluding
 `lean/lakefile.lean`) without allowNonModules overrides, refusing `meta`
-imports everywhere except `AcornTools.AxiomPins` modules' reviewed imports
-(Lean.Elab.Command, Lean.Util.CollectAxioms, and non-self sibling modules under
-`lean/AcornTools/AxiomPins/*.lean`, with `meta` imports held in
-`AcornTools.AxiomPins.Core`) and refusing `import all` everywhere except Init
-modules and Regula.Contract in executing or proof decision registries
-(`AcornModuleInventory.isDecisionRegistry` or
+imports everywhere except `AcornTools.AxiomPins.Core`'s two reviewed imports
+(Lean.Elab.Command and Lean.Util.CollectAxioms) and refusing `import all`
+everywhere except Init modules and Regula.Contract in executing or proof
+decision registries (`AcornModuleInventory.isDecisionRegistry` or
 `AcornModuleInventory.isProofDecisionRegistry`).
 
 *Kernel replay.* `lake lint` checks every constant of the claim's cone in Lean's
