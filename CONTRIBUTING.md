@@ -240,7 +240,8 @@ proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
   (`SECURITY.md`, `GOVERNANCE.md`, `AGENTS.md`, `CONTRIBUTING.md`, `MISSION.md`,
   `CODE_OF_CONDUCT.md`, `LICENSE` and `.agents/`), target, audit, and board
   files (`lean/AcornVerif/Targets/`, `lean/AcornVerif/Landings.lean`,
-  `lean/Acorn/Host/AuditPins.lean` and `lean/AcornVerif/ChallengeBoard.lean`),
+  `lean/AcornVerif/Landings/`, `lean/Acorn/Host/AuditPins.lean` and
+  `lean/AcornVerif/ChallengeBoard.lean`),
   and the local viewer boundary (`lean/Acorn/Host/Viewer/` and
   `lean/NativeApp/Viewer.lean`) are listed in [CODEOWNERS](.github/CODEOWNERS),
   so GitHub requests the owner's review on a ready-for-review pull request

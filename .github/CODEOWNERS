@@ -34,6 +34,7 @@
 # the registry and landings record that bind them, mutation-audit pins, and challenge board logic.
 /lean/AcornVerif/Targets/ @rbeauchamp
 /lean/AcornVerif/Landings.lean @rbeauchamp
+/lean/AcornVerif/Landings/ @rbeauchamp
 /lean/Acorn/Host/AuditPins.lean @rbeauchamp
 /lean/AcornVerif/ChallengeBoard.lean @rbeauchamp
 
