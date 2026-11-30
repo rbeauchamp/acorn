@@ -127,7 +127,7 @@ def main (args : List String) : IO UInt32 := do
     | [] => AcornGate.verify
     | ["build-executing"] =>
       AcornGate.admitAndBuild fun name =>
-        !(`AcornVerif).isPrefixOf name && name != `AcornTools.AxiomPins
+        !(`AcornVerif).isPrefixOf name && !(`AcornTools.AxiomPins).isPrefixOf name
       IO.println "build-executing: sources admitted; modules outside AcornVerif except axiom pins and entries built"
     | ["diagnostics"] =>
       AcornGate.lake #["build", "acorn-core"]

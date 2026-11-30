@@ -12,11 +12,11 @@ def executable (name : String) (_listed : name ∈ executableNames := by decide)
 
 def applicationExecutables : List String :=
   (AcornOwnership.executables.toList.filter fun entry =>
-    !AcornModuleInventory.toolingModules.contains entry.2).map (·.1)
+    !AcornModuleInventory.isToolingModule entry.2).map (·.1)
 
 def toolExecutables : List String :=
   (AcornOwnership.executables.toList.filter fun entry =>
-    AcornModuleInventory.toolingModules.contains entry.2).map (·.1)
+    AcornModuleInventory.isToolingModule entry.2).map (·.1)
 
 def auditArms : List NativeApp.AuditArm := NativeApp.AuditArm.all
 
