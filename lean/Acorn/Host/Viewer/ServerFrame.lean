@@ -405,8 +405,8 @@ private def reqList (fields : List (String × Json.Value)) (key : String) (expec
     | none => return xs
   | _ => throw (.malformed, key)
 
-private def reqNatArr (fields : List (String × Json.Value)) (key : String) (expected : Option Nat) :
-    Except (BrowserRefusal × String) (Array Nat) := do
+private def reqNatArr (fields : List (String × Json.Value)) (key : String)
+    (expected : Option Nat) : Except (BrowserRefusal × String) (Array Nat) := do
   let xs ← reqList fields key expected
   let mut out := #[]
   for v in xs do
@@ -430,8 +430,8 @@ private def reqOptNatArr (fields : List (String × Json.Value)) (key : String)
       | .error _ => throw (.malformed, key)
   return out
 
-private def reqStrArr (fields : List (String × Json.Value)) (key : String) (expected : Option Nat) :
-    Except (BrowserRefusal × String) (Array String) := do
+private def reqStrArr (fields : List (String × Json.Value)) (key : String)
+    (expected : Option Nat) : Except (BrowserRefusal × String) (Array String) := do
   let xs ← reqList fields key expected
   let mut out := #[]
   for v in xs do
@@ -474,12 +474,205 @@ private def firstNonFinite (checks : List (String × Bool)) : Option String :=
 private def allFinite (xs : Array Scalar) : Bool :=
   xs.all Scalar.isFinite
 
-@[no_expose] def decodeServerFrame (value : Json.Value) : Except (BrowserRefusal × String) ServerFrame := do
-  let fields ← match value with
-    | .object fs => pure fs
-    | _ => throw (.malformed, "frame")
-  for (key, _) in browserSchema do
-    let _ ← fieldOf fields key
+private structure DecodedIdentity where
+  sourceSha : String
+  buildSha : String
+  auditDigest : String
+  runId : String
+  agentEpoch : Nat
+  origin : String
+
+private structure DecodedRuntime where
+  timestampMs : Nat
+  updateUs : Nat
+  environmentUs : Nat
+  processUptimeMs : Nat
+  processStartedMs : Nat
+  coreRssBytes : Option Nat
+  checkpointBytes : Option Nat
+  checkpointWriteUs : Option Nat
+  checkpointFailures : Nat
+  telemetryRefusals : Nat
+  telemetryDrops : Nat
+
+private structure DecodedGoalMetrics where
+  goalCount : Nat
+  attemptCap : Nat
+  stepCap : Nat
+  invalid : Bool
+  cycle : Nat
+  resolved : Nat
+  attempt : Nat
+  achieved : Nat
+  completedCycle : Option Nat
+  completedAchieved : Option Nat
+  score : Option Nat
+
+private structure DecodedCurriculum where
+  names : Array String
+  failed : Array Nat
+  successSteps : Array (Option Nat)
+
+private structure DecodedGoalProgress where
+  metrics : DecodedGoalMetrics
+  curriculum : DecodedCurriculum
+
+private structure DecodedWorldPose where
+  worldStep : Nat
+  seed : Nat
+  side : Nat
+  dayLength : Nat
+  x : Int
+  y : Int
+  facing : Nat
+
+private structure DecodedInventoryAction where
+  energy : Nat
+  wood : Nat
+  stone : Nat
+  food : Nat
+  gold : Nat
+  axe : Bool
+  boat : Bool
+  action : Nat
+  reward : Scalar
+  done : Bool
+  ev : Nat
+
+private structure DecodedGoalAndTiles where
+  goal : Nat
+  attempt : Nat
+  tier : Nat
+  cycle : Nat
+  gkind : Nat
+  gitem : Nat
+  gx : Int
+  gy : Int
+  gn : Nat
+  tiles : Array Nat
+  tileExtra : Array Nat
+  terminal : Bool
+  lifetimeStep : Nat
+
+private structure DecodedAlphas where
+  rewardRate : Scalar
+  eps : Scalar
+  meanAlpha : Scalar
+  aCtl : Scalar
+  aDem : Scalar
+  alphaControl : Array Scalar
+  alphaMeta : Array Scalar
+  alphaOptions : Array Scalar
+  alphaDemons : Array Scalar
+  alphaModels : Array Scalar
+
+private structure DecodedCreditsModels where
+  creditControl : Array Nat
+  creditMeta : Array Nat
+  creditOptions : Array Nat
+  creditDemons : Array Nat
+  creditModels : Array Nat
+  optModRew : Array Scalar
+  optModCont : Array Scalar
+  optModDur : Array Scalar
+  planningErrors : Array Scalar
+  planningSteps : Nat
+
+private structure DecodedDecision where
+  decisionSource : String
+  skill : Nat
+  explored : Bool
+  controlValues : Array Scalar
+  metaValues : Array Scalar
+  actionProbs : Array Scalar
+  metaProbs : Array Scalar
+  metaAction : Nat
+  optionStart : Nat
+  optionEndSkill : Nat
+  optionEndDuration : Nat
+  optionEndReason : Nat
+  optionElapsed : Nat
+
+private structure DecodedLifetimeRewards where
+  rewardSum : Scalar
+  rewardCount : Nat
+  rewardFamilySum : Array Scalar
+  rewardHistorySum : Array Scalar
+  rewardHistoryCount : Array Nat
+  errorHistorySum : Array Scalar
+  errorHistoryCount : Array Nat
+  errorSum : Array Scalar
+  settledReturn : Array Scalar
+  settledError : Array Scalar
+
+private structure DecodedLifetimeCounts where
+  optionStarted : Array Nat
+  optionCompleted : Array Nat
+  optionDuration : Array Nat
+  optionEndReasons : Array Nat
+  goalAttempts : Array Nat
+  goalSuccesses : Array Nat
+  goalSteps : Array Nat
+  cycleAttempts : Array Nat
+  cycleSuccesses : Array Nat
+  cycleSteps : Array Nat
+
+private structure DecodedAgreementHead where
+  scale : Nat
+  started : Option Nat
+  stopped : Bool
+  score : Option Nat
+  text : Option String
+  error : Option Nat
+  channelScore : Array (Option Nat)
+  channelText : Array (Option String)
+  channelError : Array (Option Nat)
+  count : Array String
+  pending : Array Nat
+
+private structure DecodedAgreementTail where
+  censored : Array String
+  status : Array String
+  horizon : Array Nat
+  startFirst : Array (Option Nat)
+  startLast : Array (Option Nat)
+  settlementFirst : Array (Option Nat)
+  settlementLast : Array (Option Nat)
+  tail : Array (Option Nat)
+  rounding : Array (Option Nat)
+  historyClock : Array (Option Nat)
+  historyScore : Array (Option Nat)
+
+private structure DecodedArchitecture where
+  controlCriterion : ControlCriterion
+  weightSpace : Nat
+  settleStride : Nat
+  settleRemaining : Scalar
+  nTilings : Nat
+  imprintUnits : Nat
+
+private structure DecodedRetireSubtasks where
+  retireStep : Option Nat
+  retireUnit : Option Nat
+  retireCount : Nat
+  subtaskPolicy : SubtaskPolicy
+  subtaskUnit : Array (Option Nat)
+  subtaskBonus : Array Scalar
+
+private structure DecodedNamesDemons where
+  actionNames : Array String
+  metaNames : Array String
+  skillNames : Array String
+  goalFamilyNames : Array String
+  demons : Array Scalar
+  cums : Array Scalar
+  demonNames : Array String
+  demonTargetPolicy : Array String
+  demonGamma : Array Scalar
+  demonHorizon : Array Scalar
+
+@[noinline] private def decodeIdentity (fields : List (String × Json.Value)) :
+    Except (BrowserRefusal × String) DecodedIdentity := do
   let schemaVer ← reqNat fields "schema_version"
   checkExact "schema_version" schemaVer telemetrySchemaVersion .schema
   let sourceSha ← reqStr fields "source_sha256"
@@ -493,6 +686,10 @@ private def allFinite (xs : Array Scalar) : Bool :=
   let agentEpoch ← reqNat fields "agent_epoch"
   let origin ← reqStr fields "origin"
   checkBound "origin" (["fresh", "resumed", "cleared"].contains origin)
+  return { sourceSha, buildSha, auditDigest, runId, agentEpoch, origin }
+
+@[noinline] private def decodeRuntime (fields : List (String × Json.Value)) :
+    Except (BrowserRefusal × String) DecodedRuntime := do
   let timestampMs ← reqNat fields "timestamp_ms"
   let updateUs ← reqNat fields "update_us"
   let environmentUs ← reqNat fields "environment_us"
@@ -504,6 +701,14 @@ private def allFinite (xs : Array Scalar) : Bool :=
   let checkpointFailures ← reqNat fields "checkpoint_failures"
   let telemetryRefusals ← reqNat fields "telemetry_refusals"
   let telemetryDrops ← reqNat fields "telemetry_drops"
+  return {
+    timestampMs, updateUs, environmentUs, processUptimeMs, processStartedMs,
+    coreRssBytes, checkpointBytes, checkpointWriteUs, checkpointFailures,
+    telemetryRefusals, telemetryDrops
+  }
+
+@[noinline] private def decodeGoalMetrics (fields : List (String × Json.Value)) :
+    Except (BrowserRefusal × String) DecodedGoalMetrics := do
   let goalCount ← reqNat fields "goal_count"
   let attemptCap ← reqNat fields "attempt_cap"
   let stepCap ← reqNat fields "step_cap"
@@ -522,6 +727,15 @@ private def allFinite (xs : Array Scalar) : Bool :=
   checkBound "goal_progress_completed_achieved" (gpCompAchieved.all (· ≤ goalCount))
   checkBound "goal_progress_completed_cycle" (gpCompCycle.all (· ≤ gpCycle))
   checkBound "goal_progress_score" (gpScore.all (· < 1001))
+  return {
+    goalCount, attemptCap, stepCap, invalid := gpInvalid, cycle := gpCycle,
+    resolved := gpResolved, attempt := gpAttempt, achieved := gpAchieved,
+    completedCycle := gpCompCycle, completedAchieved := gpCompAchieved, score := gpScore
+  }
+
+@[noinline] private def decodeCurriculum (fields : List (String × Json.Value))
+    (goalCount attemptCap stepCap : Nat) :
+    Except (BrowserRefusal × String) DecodedCurriculum := do
   let currNames ← reqStrArr fields "curriculum_names" none
   let currFailed ← reqNatArr fields "curriculum_failed_attempts" none
   let currSuccess ← reqOptNatArr fields "curriculum_success_steps" none
@@ -530,6 +744,16 @@ private def allFinite (xs : Array Scalar) : Bool :=
     (currFailed.size == goalCount && currFailed.all (· ≤ attemptCap))
   checkBound "curriculum_success_steps"
     (currSuccess.size == goalCount && currSuccess.all (fun s => s.all (· ≤ stepCap)))
+  return { names := currNames, failed := currFailed, successSteps := currSuccess }
+
+@[noinline] private def decodeGoalProgress (fields : List (String × Json.Value)) :
+    Except (BrowserRefusal × String) DecodedGoalProgress := do
+  let metrics ← decodeGoalMetrics fields
+  let curriculum ← decodeCurriculum fields metrics.goalCount metrics.attemptCap metrics.stepCap
+  return { metrics, curriculum }
+
+@[noinline] private def decodeWorldPose (fields : List (String × Json.Value)) :
+    Except (BrowserRefusal × String) DecodedWorldPose := do
   let worldStep ← reqNat fields "world_step"
   let seed ← reqNat fields "seed"
   let side ← reqNat fields "side"
@@ -543,6 +767,10 @@ private def allFinite (xs : Array Scalar) : Bool :=
   let y ← reqInt fields "y"
   let facing ← reqNat fields "facing"
   checkBound "facing" (facing < 4)
+  return { worldStep, seed, side, dayLength, x, y, facing }
+
+@[noinline] private def decodeInventoryAction (fields : List (String × Json.Value)) :
+    Except (BrowserRefusal × String) DecodedInventoryAction := do
   let energy ← reqNat fields "energy"
   let wood ← reqNat fields "wood"
   let stone ← reqNat fields "stone"
@@ -556,6 +784,10 @@ private def allFinite (xs : Array Scalar) : Bool :=
   let done ← reqBool fields "done"
   let ev ← reqNat fields "ev"
   checkBound "ev" (ev < 64)
+  return { energy, wood, stone, food, gold, axe, boat, action, reward, done, ev }
+
+@[noinline] private def decodeGoalAndTiles (fields : List (String × Json.Value)) :
+    Except (BrowserRefusal × String) DecodedGoalAndTiles := do
   let goal ← reqNat fields "goal"
   let attempt ← reqNat fields "attempt"
   let tier ← reqNat fields "tier"
@@ -573,6 +805,13 @@ private def allFinite (xs : Array Scalar) : Bool :=
   checkBound "tile_extra" (tileExtra.all (· < 256))
   let terminal ← reqBool fields "end"
   let lifetimeStep ← reqNat fields "lifetime_step"
+  return {
+    goal, attempt, tier, cycle, gkind, gitem, gx, gy, gn,
+    tiles, tileExtra, terminal, lifetimeStep
+  }
+
+@[noinline] private def decodeAlphas (fields : List (String × Json.Value)) :
+    Except (BrowserRefusal × String) DecodedAlphas := do
   let rewardRate ← reqScalar fields "reward_rate"
   let eps ← reqScalar fields "eps"
   let meanAlpha ← reqScalar fields "mean_alpha"
@@ -583,6 +822,13 @@ private def allFinite (xs : Array Scalar) : Bool :=
   let alphaOptions ← reqScalarArr fields "alpha_option_all" (some 27)
   let alphaDemons ← reqScalarArr fields "alpha_demon_all" (some 11)
   let alphaModels ← reqScalarArr fields "alpha_models" (some 9)
+  return {
+    rewardRate, eps, meanAlpha, aCtl, aDem,
+    alphaControl, alphaMeta, alphaOptions, alphaDemons, alphaModels
+  }
+
+@[noinline] private def decodeCreditsModels (fields : List (String × Json.Value)) :
+    Except (BrowserRefusal × String) DecodedCreditsModels := do
   let creditControl ← reqNatArr fields "credit_control" (some 9)
   let creditMeta ← reqNatArr fields "credit_meta" (some 4)
   let creditOptions ← reqNatArr fields "credit_options" (some 27)
@@ -593,9 +839,17 @@ private def allFinite (xs : Array Scalar) : Bool :=
   let optModDur ← reqScalarArr fields "option_model_durations" (some 3)
   let planningErrors ← reqScalarArr fields "planning_errors" (some 3)
   let planningSteps ← reqNat fields "planning_steps"
+  return {
+    creditControl, creditMeta, creditOptions, creditDemons, creditModels,
+    optModRew, optModCont, optModDur, planningErrors, planningSteps
+  }
+
+@[noinline] private def decodeDecision (fields : List (String × Json.Value)) :
+    Except (BrowserRefusal × String) DecodedDecision := do
   let decisionSource ← reqStr fields "decision_source"
   checkBound "decision_source"
-    (["primitive", "exploration_start", "exploration_continuation", "option"].contains decisionSource)
+    (["primitive", "exploration_start", "exploration_continuation", "option"].contains
+      decisionSource)
   let skill ← reqNat fields "skill"
   checkBound "skill" (skill < FeatureConstants.skillCount || skill == 255)
   let explored ← reqBool fields "explored"
@@ -608,33 +862,55 @@ private def allFinite (xs : Array Scalar) : Bool :=
   let optionStart ← reqNat fields "option_start"
   checkBound "option_start" (optionStart < FeatureConstants.skillCount || optionStart == 255)
   let optionEndSkill ← reqNat fields "option_end_skill"
-  checkBound "option_end_skill" (optionEndSkill < FeatureConstants.skillCount || optionEndSkill == 255)
+  checkBound "option_end_skill"
+    (optionEndSkill < FeatureConstants.skillCount || optionEndSkill == 255)
   let optionEndDuration ← reqNat fields "option_end_duration"
   let optionEndReason ← reqNat fields "option_end_reason"
   checkBound "option_end_reason" (optionEndReason < 3 || optionEndReason == 255)
   let optionElapsed ← reqNat fields "option_elapsed"
-  let lifetimeRewardSum ← reqScalar fields "lifetime_reward_sum"
-  let lifetimeRewardCount ← reqNat fields "lifetime_reward_count"
-  let lifetimeRewardFamilySum ← reqScalarArr fields "lifetime_reward_family_sum" (some 4)
-  let _lifetimeRewardFamilyCount ← reqNatArr fields "lifetime_reward_family_count" (some 4)
-  let lifetimeRewardHistorySum ← reqScalarArr fields "lifetime_reward_history_sum" (some 64)
-  let lifetimeRewardHistoryCount ← reqNatArr fields "lifetime_reward_history_count" (some 64)
-  let lifetimeErrorHistorySum ← reqScalarArr fields "lifetime_error_history_sum" (some 64)
-  let lifetimeErrorHistoryCount ← reqNatArr fields "lifetime_error_history_count" (some 64)
-  let lifetimeErrorSum ← reqScalarArr fields "lifetime_error_sum" (some 11)
-  let _lifetimeErrorCount ← reqNatArr fields "lifetime_error_count" (some 11)
+  return {
+    decisionSource, skill, explored, controlValues, metaValues, actionProbs, metaProbs,
+    metaAction, optionStart, optionEndSkill, optionEndDuration, optionEndReason, optionElapsed
+  }
+
+@[noinline] private def decodeLifetimeRewards (fields : List (String × Json.Value)) :
+    Except (BrowserRefusal × String) DecodedLifetimeRewards := do
+  let rewardSum ← reqScalar fields "lifetime_reward_sum"
+  let rewardCount ← reqNat fields "lifetime_reward_count"
+  let rewardFamilySum ← reqScalarArr fields "lifetime_reward_family_sum" (some 4)
+  let _rewardFamilyCount ← reqNatArr fields "lifetime_reward_family_count" (some 4)
+  let rewardHistorySum ← reqScalarArr fields "lifetime_reward_history_sum" (some 64)
+  let rewardHistoryCount ← reqNatArr fields "lifetime_reward_history_count" (some 64)
+  let errorHistorySum ← reqScalarArr fields "lifetime_error_history_sum" (some 64)
+  let errorHistoryCount ← reqNatArr fields "lifetime_error_history_count" (some 64)
+  let errorSum ← reqScalarArr fields "lifetime_error_sum" (some 11)
+  let _errorCount ← reqNatArr fields "lifetime_error_count" (some 11)
   let settledReturn ← reqScalarArr fields "settled_return" (some 11)
   let settledError ← reqScalarArr fields "settled_error" (some 11)
-  let lifetimeOptionStarted ← reqNatArr fields "lifetime_option_started" (some 3)
-  let lifetimeOptionCompleted ← reqNatArr fields "lifetime_option_completed" (some 3)
-  let lifetimeOptionDuration ← reqNatArr fields "lifetime_option_duration" (some 3)
-  let lifetimeOptionEndReasons ← reqNatArr fields "lifetime_option_end_reasons" (some 9)
-  let lifetimeGoalAttempts ← reqNatArr fields "lifetime_goal_attempts" (some 4)
-  let lifetimeGoalSuccesses ← reqNatArr fields "lifetime_goal_successes" (some 4)
-  let lifetimeGoalSteps ← reqNatArr fields "lifetime_goal_steps" (some 4)
-  let lifetimeCycleAttempts ← reqNatArr fields "lifetime_cycle_attempts" (some 64)
-  let lifetimeCycleSuccesses ← reqNatArr fields "lifetime_cycle_successes" (some 64)
-  let lifetimeCycleSteps ← reqNatArr fields "lifetime_cycle_steps" (some 64)
+  return {
+    rewardSum, rewardCount, rewardFamilySum, rewardHistorySum, rewardHistoryCount,
+    errorHistorySum, errorHistoryCount, errorSum, settledReturn, settledError
+  }
+
+@[noinline] private def decodeLifetimeCounts (fields : List (String × Json.Value)) :
+    Except (BrowserRefusal × String) DecodedLifetimeCounts := do
+  let optionStarted ← reqNatArr fields "lifetime_option_started" (some 3)
+  let optionCompleted ← reqNatArr fields "lifetime_option_completed" (some 3)
+  let optionDuration ← reqNatArr fields "lifetime_option_duration" (some 3)
+  let optionEndReasons ← reqNatArr fields "lifetime_option_end_reasons" (some 9)
+  let goalAttempts ← reqNatArr fields "lifetime_goal_attempts" (some 4)
+  let goalSuccesses ← reqNatArr fields "lifetime_goal_successes" (some 4)
+  let goalSteps ← reqNatArr fields "lifetime_goal_steps" (some 4)
+  let cycleAttempts ← reqNatArr fields "lifetime_cycle_attempts" (some 64)
+  let cycleSuccesses ← reqNatArr fields "lifetime_cycle_successes" (some 64)
+  let cycleSteps ← reqNatArr fields "lifetime_cycle_steps" (some 64)
+  return {
+    optionStarted, optionCompleted, optionDuration, optionEndReasons,
+    goalAttempts, goalSuccesses, goalSteps, cycleAttempts, cycleSuccesses, cycleSteps
+  }
+
+@[noinline] private def decodeAgreementHead (fields : List (String × Json.Value)) :
+    Except (BrowserRefusal × String) DecodedAgreementHead := do
   let agVersion ← reqNat fields "agreement_version"
   checkExact "agreement_version" agVersion 1
   let agScale ← reqNat fields "agreement_scale"
@@ -655,11 +931,20 @@ private def allFinite (xs : Array Scalar) : Bool :=
   checkBound "agreement_count" (agCount.all (isDecimalUpTo Agreement.countLimit))
   let agPending ← reqNatArr fields "agreement_pending" (some 11)
   checkBound "agreement_pending" (agPending.all (· ≤ FeatureConstants.pendingSamples))
+  return {
+    scale := agScale, started := agStarted, stopped := agStopped, score := agScore,
+    text := agText, error := agError, channelScore := agChScore, channelText := agChText,
+    channelError := agChError, count := agCount, pending := agPending
+  }
+
+@[noinline] private def decodeAgreementTail (fields : List (String × Json.Value)) :
+    Except (BrowserRefusal × String) DecodedAgreementTail := do
   let agCensored ← reqStrArr fields "agreement_censored" (some 11)
   checkBound "agreement_censored" (agCensored.all (isDecimalUpTo Agreement.countLimit))
   let agStatus ← reqStrArr fields "agreement_status" (some 11)
   checkBound "agreement_status" (agStatus.all fun s =>
-    ["invalid", "saturated", "partially censored", "censored", "pending", "complete", "empty"].contains s)
+    ["invalid", "saturated", "partially censored", "censored", "pending",
+      "complete", "empty"].contains s)
   let agHorizon ← reqNatArr fields "agreement_horizon" (some 11)
   checkBound "agreement_horizon" (agHorizon.all (· ≤ FeatureConstants.maxSettlement))
   let agStartFirst ← reqOptNatArr fields "agreement_start_first" (some 11)
@@ -673,11 +958,15 @@ private def allFinite (xs : Array Scalar) : Bool :=
   let agHistClock ← reqOptNatArr fields "agreement_history_clock" (some 64)
   let agHistScore ← reqOptNatArr fields "agreement_history_score" (some 64)
   checkBound "agreement_history_score" (agHistScore.all (·.all (· ≤ Agreement.displayScale)))
-  let _ckptFmt ← reqNat fields "checkpoint_format"
-  let controlCriterionRaw ← reqNat fields "control_criterion"
-  let some controlCriterion := ControlCriterion.ofWire? controlCriterionRaw
-    | .error (.malformed, "control_criterion")
-  let weightSpace ← reqNat fields "weight_space"
+  return {
+    censored := agCensored, status := agStatus, horizon := agHorizon,
+    startFirst := agStartFirst, startLast := agStartLast, settlementFirst := agSettleFirst,
+    settlementLast := agSettleLast, tail := agTail, rounding := agRounding,
+    historyClock := agHistClock, historyScore := agHistScore
+  }
+
+@[noinline] private def checkFrameCounts (fields : List (String × Json.Value)) :
+    Except (BrowserRefusal × String) Unit := do
   checkExact "primitive_count" (← reqNat fields "primitive_count") FeatureConstants.primitiveCount
   checkExact "meta_count" (← reqNat fields "meta_count") FeatureConstants.metaActionCount
   checkExact "skill_count" (← reqNat fields "skill_count") FeatureConstants.skillCount
@@ -687,10 +976,24 @@ private def allFinite (xs : Array Scalar) : Bool :=
   checkExact "history_bins" (← reqNat fields "history_bins") FeatureConstants.historyBins
   checkExact "cycle_bins" (← reqNat fields "cycle_bins") FeatureConstants.cycleBins
   checkExact "exact_cycles" (← reqNat fields "exact_cycles") FeatureConstants.exactCycles
+
+@[noinline] private def decodeArchitecture (fields : List (String × Json.Value)) :
+    Except (BrowserRefusal × String) DecodedArchitecture := do
+  let _ckptFmt ← reqNat fields "checkpoint_format"
+  let controlCriterionRaw ← reqNat fields "control_criterion"
+  let some controlCriterion := ControlCriterion.ofWire? controlCriterionRaw
+    | .error (.malformed, "control_criterion")
+  let weightSpace ← reqNat fields "weight_space"
+  checkFrameCounts fields
   let settleStride ← reqNat fields "settle_stride"
   let settleRemaining ← reqScalar fields "settle_remaining"
   let nTilings ← reqNat fields "n_tilings"
   let imprintUnits ← reqNat fields "imprint_units"
+  return { controlCriterion, weightSpace, settleStride, settleRemaining, nTilings, imprintUnits }
+
+@[noinline] private def decodeRetireSubtasks (fields : List (String × Json.Value))
+    (lifetimeStep imprintUnits : Nat) :
+    Except (BrowserRefusal × String) DecodedRetireSubtasks := do
   let retireStep ← reqOptNat fields "retire_step"
   checkBound "retire_step" (retireStep.all (· ≤ lifetimeStep))
   let retireUnit ← reqOptNat fields "retire_unit"
@@ -700,8 +1003,13 @@ private def allFinite (xs : Array Scalar) : Bool :=
   let some subtaskPolicy := SubtaskPolicy.ofWire? subtaskPolicyRaw
     | .error (.malformed, "subtask_policy")
   let subtaskUnit ← reqOptNatArr fields "subtask_unit" (some 3)
-  checkBound "subtask_unit" (subtaskUnit.all fun u => u.all fun idx => idx < imprintUnits && idx < 2 ^ 31)
+  checkBound "subtask_unit"
+    (subtaskUnit.all fun u => u.all fun idx => idx < imprintUnits && idx < 2 ^ 31)
   let subtaskBonus ← reqScalarArr fields "subtask_bonus" (some 3)
+  return { retireStep, retireUnit, retireCount, subtaskPolicy, subtaskUnit, subtaskBonus }
+
+@[noinline] private def decodeNamesDemons (fields : List (String × Json.Value)) :
+    Except (BrowserRefusal × String) DecodedNamesDemons := do
   let actionNames ← reqStrArr fields "action_names" (some 9)
   let metaNames ← reqStrArr fields "meta_names" (some 4)
   let skillNames ← reqStrArr fields "skill_names" (some 3)
@@ -712,81 +1020,145 @@ private def allFinite (xs : Array Scalar) : Bool :=
   let demonTargetPolicy ← reqStrArr fields "demon_target_policy" (some 11)
   let demonGamma ← reqScalarArr fields "demon_gamma" (some 11)
   let demonHorizon ← reqScalarArr fields "demon_horizon" (some 11)
-  let nonFiniteKey := firstNonFinite [
-    ("reward", reward.isFinite),
-    ("reward_rate", rewardRate.isFinite),
-    ("eps", eps.isFinite),
-    ("mean_alpha", meanAlpha.isFinite),
-    ("a_ctl", aCtl.isFinite),
-    ("a_dem", aDem.isFinite),
-    ("alpha_control_all", allFinite alphaControl),
-    ("alpha_meta_all", allFinite alphaMeta),
-    ("alpha_option_all", allFinite alphaOptions),
-    ("alpha_demon_all", allFinite alphaDemons),
-    ("alpha_models", allFinite alphaModels),
-    ("option_model_rewards", allFinite optModRew),
-    ("option_model_continuations", allFinite optModCont),
-    ("option_model_durations", allFinite optModDur),
-    ("planning_errors", allFinite planningErrors),
-    ("control", allFinite controlValues),
-    ("meta", allFinite metaValues),
-    ("action_probabilities", allFinite actionProbs),
-    ("meta_probabilities", allFinite metaProbs),
-    ("lifetime_reward_sum", lifetimeRewardSum.isFinite),
-    ("lifetime_reward_family_sum", allFinite lifetimeRewardFamilySum),
-    ("lifetime_reward_history_sum", allFinite lifetimeRewardHistorySum),
-    ("lifetime_error_history_sum", allFinite lifetimeErrorHistorySum),
-    ("lifetime_error_sum", allFinite lifetimeErrorSum),
-    ("settled_return", allFinite settledReturn),
-    ("settled_error", allFinite settledError),
-    ("settle_remaining", settleRemaining.isFinite),
-    ("subtask_bonus", allFinite subtaskBonus),
-    ("demons", allFinite demons),
-    ("cums", allFinite cums),
-    ("demon_gamma", allFinite demonGamma),
-    ("demon_horizon", allFinite demonHorizon)]
-  let aMeta := meanPositiveScaled alphaMeta.toList
-  let aOpt := meanPositiveScaled alphaOptions.toList
+  return {
+    actionNames, metaNames, skillNames, goalFamilyNames,
+    demons, cums, demonNames, demonTargetPolicy, demonGamma, demonHorizon
+  }
+
+@[noinline] private def frameNonFiniteKey (ia : DecodedInventoryAction) (al : DecodedAlphas)
+    (cm : DecodedCreditsModels) (dc : DecodedDecision) (lr : DecodedLifetimeRewards)
+    (ar : DecodedArchitecture) (rs : DecodedRetireSubtasks) (nd : DecodedNamesDemons) :
+    Option String :=
+  firstNonFinite [
+    ("reward", ia.reward.isFinite),
+    ("reward_rate", al.rewardRate.isFinite),
+    ("eps", al.eps.isFinite),
+    ("mean_alpha", al.meanAlpha.isFinite),
+    ("a_ctl", al.aCtl.isFinite),
+    ("a_dem", al.aDem.isFinite),
+    ("alpha_control_all", allFinite al.alphaControl),
+    ("alpha_meta_all", allFinite al.alphaMeta),
+    ("alpha_option_all", allFinite al.alphaOptions),
+    ("alpha_demon_all", allFinite al.alphaDemons),
+    ("alpha_models", allFinite al.alphaModels),
+    ("option_model_rewards", allFinite cm.optModRew),
+    ("option_model_continuations", allFinite cm.optModCont),
+    ("option_model_durations", allFinite cm.optModDur),
+    ("planning_errors", allFinite cm.planningErrors),
+    ("control", allFinite dc.controlValues),
+    ("meta", allFinite dc.metaValues),
+    ("action_probabilities", allFinite dc.actionProbs),
+    ("meta_probabilities", allFinite dc.metaProbs),
+    ("lifetime_reward_sum", lr.rewardSum.isFinite),
+    ("lifetime_reward_family_sum", allFinite lr.rewardFamilySum),
+    ("lifetime_reward_history_sum", allFinite lr.rewardHistorySum),
+    ("lifetime_error_history_sum", allFinite lr.errorHistorySum),
+    ("lifetime_error_sum", allFinite lr.errorSum),
+    ("settled_return", allFinite lr.settledReturn),
+    ("settled_error", allFinite lr.settledError),
+    ("settle_remaining", ar.settleRemaining.isFinite),
+    ("subtask_bonus", allFinite rs.subtaskBonus),
+    ("demons", allFinite nd.demons),
+    ("cums", allFinite nd.cums),
+    ("demon_gamma", allFinite nd.demonGamma),
+    ("demon_horizon", allFinite nd.demonHorizon)]
+
+@[no_expose] def decodeServerFrame (value : Json.Value) :
+    Except (BrowserRefusal × String) ServerFrame := do
+  let fields ← match value with
+    | .object fs => pure fs
+    | _ => throw (.malformed, "frame")
+  for (key, _) in browserSchema do
+    let _ ← fieldOf fields key
+  let id ← decodeIdentity fields
+  let rt ← decodeRuntime fields
+  let gp ← decodeGoalProgress fields
+  let wp ← decodeWorldPose fields
+  let ia ← decodeInventoryAction fields
+  let gt ← decodeGoalAndTiles fields
+  let al ← decodeAlphas fields
+  let cm ← decodeCreditsModels fields
+  let dc ← decodeDecision fields
+  let lr ← decodeLifetimeRewards fields
+  let lc ← decodeLifetimeCounts fields
+  let ah ← decodeAgreementHead fields
+  let atail ← decodeAgreementTail fields
+  let ar ← decodeArchitecture fields
+  let rs ← decodeRetireSubtasks fields gt.lifetimeStep ar.imprintUnits
+  let nd ← decodeNamesDemons fields
+  let nonFiniteKey := frameNonFiniteKey ia al cm dc lr ar rs nd
+  let aMeta := meanPositiveScaled al.alphaMeta.toList
+  let aOpt := meanPositiveScaled al.alphaOptions.toList
   let summary : FrameSummary := {
-    runId, agentEpoch, origin, timestampMs, worldStep, lifetimeStep, side, dayLength,
-    x, y, facing, action, reward, done, terminal, goal, cycle, decisionSource, skill, explored,
-    optionStart, optionEndSkill, optionEndReason, eps, updateUs, environmentUs,
-    aCtl, aDem, aMeta, aOpt, nonFiniteKey
+    runId := id.runId, agentEpoch := id.agentEpoch, origin := id.origin,
+    timestampMs := rt.timestampMs, worldStep := wp.worldStep, lifetimeStep := gt.lifetimeStep,
+    side := wp.side, dayLength := wp.dayLength, x := wp.x, y := wp.y, facing := wp.facing,
+    action := ia.action, reward := ia.reward, done := ia.done, terminal := gt.terminal,
+    goal := gt.goal, cycle := gt.cycle, decisionSource := dc.decisionSource, skill := dc.skill,
+    explored := dc.explored, optionStart := dc.optionStart, optionEndSkill := dc.optionEndSkill,
+    optionEndReason := dc.optionEndReason, eps := al.eps, updateUs := rt.updateUs,
+    environmentUs := rt.environmentUs, aCtl := al.aCtl, aDem := al.aDem,
+    aMeta, aOpt, nonFiniteKey
   }
   let goalProgress : GoalProgressSnapshot := {
-    goalCount, attemptCap, stepCap, invalid := gpInvalid, cycle := gpCycle,
-    resolved := gpResolved, attempt := gpAttempt, achieved := gpAchieved,
-    completedCycle := gpCompCycle, completedAchieved := gpCompAchieved, score := gpScore,
-    curriculumNames := currNames, curriculumFailed := currFailed,
-    curriculumSuccessSteps := currSuccess, activeGoal := goal
+    goalCount := gp.metrics.goalCount, attemptCap := gp.metrics.attemptCap,
+    stepCap := gp.metrics.stepCap, invalid := gp.metrics.invalid, cycle := gp.metrics.cycle,
+    resolved := gp.metrics.resolved, attempt := gp.metrics.attempt,
+    achieved := gp.metrics.achieved, completedCycle := gp.metrics.completedCycle,
+    completedAchieved := gp.metrics.completedAchieved, score := gp.metrics.score,
+    curriculumNames := gp.curriculum.names, curriculumFailed := gp.curriculum.failed,
+    curriculumSuccessSteps := gp.curriculum.successSteps, activeGoal := gt.goal
   }
   let agreement : AgreementSnapshot := {
-    sourceSha, buildSha, processStartedMs, clock := lifetimeStep, scale := agScale,
-    started := agStarted, stopped := agStopped, score := agScore, text := agText, error := agError,
-    channelScore := agChScore, channelText := agChText, channelError := agChError,
-    count := agCount, pending := agPending, censored := agCensored, status := agStatus,
-    horizon := agHorizon, startFirst := agStartFirst, startLast := agStartLast,
-    settlementFirst := agSettleFirst, settlementLast := agSettleLast,
-    tail := agTail, rounding := agRounding, historyClock := agHistClock,
-    historyScore := agHistScore, settleStride, demonNames, demonTargetPolicy,
-    demonGamma, demonHorizon, goalProgress
+    sourceSha := id.sourceSha, buildSha := id.buildSha,
+    processStartedMs := rt.processStartedMs, clock := gt.lifetimeStep,
+    scale := ah.scale, started := ah.started, stopped := ah.stopped, score := ah.score,
+    text := ah.text, error := ah.error, channelScore := ah.channelScore,
+    channelText := ah.channelText, channelError := ah.channelError, count := ah.count,
+    pending := ah.pending, censored := atail.censored, status := atail.status,
+    horizon := atail.horizon, startFirst := atail.startFirst, startLast := atail.startLast,
+    settlementFirst := atail.settlementFirst, settlementLast := atail.settlementLast,
+    tail := atail.tail, rounding := atail.rounding, historyClock := atail.historyClock,
+    historyScore := atail.historyScore, settleStride := ar.settleStride,
+    demonNames := nd.demonNames, demonTargetPolicy := nd.demonTargetPolicy,
+    demonGamma := nd.demonGamma, demonHorizon := nd.demonHorizon, goalProgress
   }
   return {
-    summary, sourceSha, buildSha, auditDigest, seed, energy, wood, stone, food, gold, axe, boat,
-    ev, attempt, tier, gkind, gitem, gx, gy, gn, tiles, tileExtra, rewardRate, controlCriterion,
-    processUptimeMs, coreRssBytes, checkpointBytes, checkpointWriteUs, checkpointFailures,
-    telemetryRefusals, telemetryDrops, weightSpace, nTilings, imprintUnits, retireStep, retireUnit,
-    retireCount, subtaskPolicy, subtaskUnit, subtaskBonus, actionNames, metaNames, skillNames,
-    goalFamilyNames, controlValues, metaValues, actionProbs, metaProbs, metaAction, optionElapsed,
-    optionEndDuration, optionModelRewards := optModRew, optionModelContinuations := optModCont,
-    optionModelDurations := optModDur, planningSteps, planningErrors, alphaControl, alphaMeta,
-    alphaOptions, alphaDemons, alphaModels, creditControl, creditMeta, creditOptions, creditDemons,
-    creditModels, demons, cums, settledReturn, settledError, lifetimeRewardSum,
-    lifetimeRewardCount, lifetimeRewardHistorySum, lifetimeRewardHistoryCount,
-    lifetimeErrorHistorySum, lifetimeErrorHistoryCount, lifetimeOptionStarted,
-    lifetimeOptionCompleted, lifetimeOptionDuration, lifetimeOptionEndReasons,
-    lifetimeGoalAttempts, lifetimeGoalSuccesses, lifetimeGoalSteps, lifetimeCycleAttempts,
-    lifetimeCycleSuccesses, lifetimeCycleSteps, agreement
+    summary, sourceSha := id.sourceSha, buildSha := id.buildSha, auditDigest := id.auditDigest,
+    seed := wp.seed, energy := ia.energy, wood := ia.wood, stone := ia.stone, food := ia.food,
+    gold := ia.gold, axe := ia.axe, boat := ia.boat, ev := ia.ev, attempt := gt.attempt,
+    tier := gt.tier, gkind := gt.gkind, gitem := gt.gitem, gx := gt.gx, gy := gt.gy, gn := gt.gn,
+    tiles := gt.tiles, tileExtra := gt.tileExtra, rewardRate := al.rewardRate,
+    controlCriterion := ar.controlCriterion, processUptimeMs := rt.processUptimeMs,
+    coreRssBytes := rt.coreRssBytes, checkpointBytes := rt.checkpointBytes,
+    checkpointWriteUs := rt.checkpointWriteUs, checkpointFailures := rt.checkpointFailures,
+    telemetryRefusals := rt.telemetryRefusals, telemetryDrops := rt.telemetryDrops,
+    weightSpace := ar.weightSpace, nTilings := ar.nTilings, imprintUnits := ar.imprintUnits,
+    retireStep := rs.retireStep, retireUnit := rs.retireUnit, retireCount := rs.retireCount,
+    subtaskPolicy := rs.subtaskPolicy, subtaskUnit := rs.subtaskUnit,
+    subtaskBonus := rs.subtaskBonus, actionNames := nd.actionNames, metaNames := nd.metaNames,
+    skillNames := nd.skillNames, goalFamilyNames := nd.goalFamilyNames,
+    controlValues := dc.controlValues, metaValues := dc.metaValues,
+    actionProbs := dc.actionProbs, metaProbs := dc.metaProbs, metaAction := dc.metaAction,
+    optionElapsed := dc.optionElapsed, optionEndDuration := dc.optionEndDuration,
+    optionModelRewards := cm.optModRew, optionModelContinuations := cm.optModCont,
+    optionModelDurations := cm.optModDur, planningSteps := cm.planningSteps,
+    planningErrors := cm.planningErrors, alphaControl := al.alphaControl,
+    alphaMeta := al.alphaMeta, alphaOptions := al.alphaOptions, alphaDemons := al.alphaDemons,
+    alphaModels := al.alphaModels, creditControl := cm.creditControl,
+    creditMeta := cm.creditMeta, creditOptions := cm.creditOptions,
+    creditDemons := cm.creditDemons, creditModels := cm.creditModels,
+    demons := nd.demons, cums := nd.cums, settledReturn := lr.settledReturn,
+    settledError := lr.settledError, lifetimeRewardSum := lr.rewardSum,
+    lifetimeRewardCount := lr.rewardCount, lifetimeRewardHistorySum := lr.rewardHistorySum,
+    lifetimeRewardHistoryCount := lr.rewardHistoryCount,
+    lifetimeErrorHistorySum := lr.errorHistorySum,
+    lifetimeErrorHistoryCount := lr.errorHistoryCount,
+    lifetimeOptionStarted := lc.optionStarted, lifetimeOptionCompleted := lc.optionCompleted,
+    lifetimeOptionDuration := lc.optionDuration, lifetimeOptionEndReasons := lc.optionEndReasons,
+    lifetimeGoalAttempts := lc.goalAttempts, lifetimeGoalSuccesses := lc.goalSuccesses,
+    lifetimeGoalSteps := lc.goalSteps, lifetimeCycleAttempts := lc.cycleAttempts,
+    lifetimeCycleSuccesses := lc.cycleSuccesses, lifetimeCycleSteps := lc.cycleSteps, agreement
   }
 
 def agreementSnapshotFollows (prev next : AgreementSnapshot) : Bool :=
@@ -848,7 +1220,8 @@ private def computeSurprise (prev : Option (Nat × Array Scalar)) (frame : Serve
       if h2 : idx < frame.agreement.demonGamma.size then
         if h3 : idx < frame.demons.size then
           if h4 : idx < prevDemons.size then
-            match frame.cums[idx], frame.agreement.demonGamma[idx], frame.demons[idx], prevDemons[idx] with
+            match frame.cums[idx], frame.agreement.demonGamma[idx], frame.demons[idx],
+                prevDemons[idx] with
             | .finite c, .finite g, .finite pNow, .finite pPrev =>
               let some cs := c.scaled? 6 | failure
               let some gs := g.scaled? 6 | failure
@@ -884,8 +1257,8 @@ structure DecodedTelemetry where
     let sensed := (sensedFromJson value).toOption
     ⟨identity, health, some frame, subtaskSig, sensed⟩
 
-@[no_expose] def ServerObserverState.observe (state : ServerObserverState) (decoded : DecodedTelemetry)
-    (nowMonoMs : Nat) : ServerObserverState :=
+@[no_expose] def ServerObserverState.observe (state : ServerObserverState)
+    (decoded : DecodedTelemetry) (nowMonoMs : Nat) : ServerObserverState :=
   let (freshCapture, healthAdmission) := match decoded.health with
     | some capture => state.healthAdmission.receive capture
     | none => (false, state.healthAdmission)
@@ -929,7 +1302,8 @@ structure DecodedTelemetry where
         let lastNonFiniteKey := frame.summary.nonFiniteKey.or state.lastNonFiniteKey
         let retireChangedAt :=
           match state.lastRetireCount with
-          | some prev => if prev != frame.retireCount then some admittedCount else state.retireChangedAt
+          | some prev =>
+            if prev != frame.retireCount then some admittedCount else state.retireChangedAt
           | none => state.retireChangedAt
         let sig := decoded.subtaskSig.getD (subtaskSignature frame)
         let subtaskChangedAt :=
@@ -938,7 +1312,8 @@ structure DecodedTelemetry where
           | none => state.subtaskChangedAt
         let planningChangedAt :=
           match state.lastPlanningSteps with
-          | some prev => if prev != frame.planningSteps then some admittedCount else state.planningChangedAt
+          | some prev =>
+            if prev != frame.planningSteps then some admittedCount else state.planningChangedAt
           | none => state.planningChangedAt
         let samples :=
           if admittedCount % verifyStride == 1 then
@@ -1139,7 +1514,8 @@ theorem ServerObserverState.streamLiveness_live_requires_fresh
     (runningSinceMonoMs : Option Nat) (nowMonoMs : Nat)
     (hLive : state.streamLiveness lifecycle unaskedStop runningSinceMonoMs nowMonoMs = .live) :
     unaskedStop = false ∧ (∃ gen, lifecycle.phaseValue = .running gen) ∧
-      ∃ last, state.lastFreshMonoMs = some last ∧ nowMonoMs - last < BrowserConstant.staleAfter.value := by
+      ∃ last, state.lastFreshMonoMs = some last ∧
+        nowMonoMs - last < BrowserConstant.staleAfter.value := by
   unfold ServerObserverState.streamLiveness at hLive
   cases hUnasked : unaskedStop with
   | true => simp [hUnasked] at hLive
