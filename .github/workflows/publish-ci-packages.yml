@@ -43,7 +43,7 @@ env:
 
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main'
+    if: github.repository == 'rbeauchamp/acorn' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
       packages: write
@@ -55,9 +55,14 @@ jobs:
       - name: Validate main branch commit
         id: commit
         env:
+          ACORN_EVENT_REPO: ${{ github.repository }}
           ACORN_EVENT_REF: ${{ github.ref }}
           ACORN_EVENT_SHA: ${{ github.sha }}
         run: |
+          if [[ "$ACORN_EVENT_REPO" != 'rbeauchamp/acorn' ]]; then
+            echo "::error::Refusing to publish CI packages from repository: $ACORN_EVENT_REPO"
+            exit 1
+          fi
           if [[ "$ACORN_EVENT_REF" != 'refs/heads/main' ]]; then
             echo "::error::Refusing to publish CI packages from non-main ref: $ACORN_EVENT_REF"
             exit 1
@@ -108,6 +113,7 @@ jobs:
           man_sha=''
           imp_sha=''
           cone_tag=''
+          cone_key_out=$(./scripts/ci-packages.sh mathlib-cone-key)
           while IFS='=' read -r k v; do
             case "$k" in
               TOOLCHAIN_SHA256) tc_sha="$v" ;;
@@ -115,7 +121,7 @@ jobs:
               CONE_IMPORTS_SHA256) imp_sha="$v" ;;
               MATHLIB_CONE_TAG) cone_tag="$v" ;;
             esac
-          done < <(./scripts/ci-packages.sh mathlib-cone-key)
+          done <<< "$cone_key_out"
           if [[ ! "$tc_sha" =~ ^[0-9a-f]{64}$ || ! "$man_sha" =~ ^[0-9a-f]{64}$ ||
                 ! "$imp_sha" =~ ^[0-9a-f]{64}$ || ! "$cone_tag" =~ ^cone-[0-9a-f]{64}$ ]]; then
             echo '::error::Failed to compute valid Mathlib cone key'
