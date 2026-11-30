@@ -33,7 +33,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: publish-ci-packages-${{ github.ref }}
+  group: publish-ci-packages-${{ github.sha }}
   cancel-in-progress: false
 
 env:
@@ -213,6 +213,7 @@ jobs:
           # @sigstore/oci reads ~/.docker/config.json directly (ignoring DOCKER_CONFIG).
           mkdir -p "${HOME}/.docker"
           chmod 700 "${HOME}/.docker"
+          rm -f -- "${HOME}/.docker/config.json"
           auth_b64=$(printf '%s:%s' "$GHCR_USER" "$GHCR_TOKEN" | base64 | tr -d '\r\n')
           (umask 077 && jq -nc --arg auth "$auth_b64" '{auths:{"ghcr.io":{auth:$auth}}}' > "${HOME}/.docker/config.json")
 
@@ -258,6 +259,7 @@ jobs:
           # @sigstore/oci reads ~/.docker/config.json directly (ignoring DOCKER_CONFIG).
           mkdir -p "${HOME}/.docker"
           chmod 700 "${HOME}/.docker"
+          rm -f -- "${HOME}/.docker/config.json"
           auth_b64=$(printf '%s:%s' "$GHCR_USER" "$GHCR_TOKEN" | base64 | tr -d '\r\n')
           (umask 077 && jq -nc --arg auth "$auth_b64" '{auths:{"ghcr.io":{auth:$auth}}}' > "${HOME}/.docker/config.json")
 
