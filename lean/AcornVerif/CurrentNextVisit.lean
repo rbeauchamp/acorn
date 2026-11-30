@@ -314,7 +314,7 @@ variable {count : Word.Count}
 
 def afterLoneGreedy (count : Word.Count) (rate : SwiftTd.ExploreRate)
     (explorer : Explorer count) : Explorer count :=
-  ⟨none, ((beginExploration count rate explorer.rng).2.nextBelow (Word.Count.ofWord 1)).2⟩
+  ⟨none, Rng.advance count.word.toNat (beginExploration count rate explorer.rng).2⟩
 
 theorem stepOver_lone_greedy (explorer : Explorer count) (policy : PolicySnapshot count)
     (winner : Action count.word.toNat)
@@ -329,11 +329,14 @@ theorem stepOver_lone_greedy (explorer : Explorer count) (policy : PolicySnapsho
   dsimp only
   rw [calm]
   dsimp only
-  rw [PolicySnapshot.greedy_def, lone, reservoir_cons]
-  dsimp only
-  rw [show (0 + 1 : UInt64) = 1 by decide, first_reservoir_draw]
-  simp only [beq_self_eq_true, ↓reduceIte, reservoir_nil]
-  rfl
+  refine Prod.ext ?_ ?_
+  · rw [PolicySnapshot.greedy_action, lone, reservoir_cons]
+    dsimp only
+    rw [show (0 + 1 : UInt64) = 1 by decide, first_reservoir_draw]
+    simp only [beq_self_eq_true, ↓reduceIte, reservoir_nil]
+  · change Explorer.mk none
+      (policy.greedy (beginExploration count policy.epsilon explorer.rng).2).2 = _
+    rw [PolicySnapshot.greedy_rng]
 
 end Explorer
 

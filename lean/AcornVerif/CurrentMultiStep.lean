@@ -3721,47 +3721,28 @@ private theorem tieWindow_le : numerical32 tieWindow ≤ 1 / 1000000 := by
   change (1 : ℚ) * 8796093 * (2 : ℚ) ^ (-43 : Int) ≤ 1 / 1000000
   norm_num
 
-private theorem agent_explorer_of_margin {interface : Interface} {profile : FeatureProfile}
+private theorem agent_explorer_of_calm {interface : Interface} {profile : FeatureProfile}
     {config : Features.Config} {criterion : Criterion} {dimension : Dimension}
     {planning : PlanningSelection}
     (primitive : profile.usesHierarchy = false) (declared : profile.rate = .declared)
     (agent : Agent interface profile config criterion dimension planning)
     (world : Kernel.World interface) (start : world.State) (time : ℕ)
-    (winner : Features.Action interface.actions.word.toNat) (limit : Int) (hLim : limit ≤ 33)
     (hUnserved : (explorerOf (Kernel.memoryAt world (executedAgent agent) start
       time).control).run.bind ExploratoryRun.serve = none)
     (hCalm : (beginExploration interface.actions declaredRate
       (explorerOf (Kernel.memoryAt world (executedAgent agent) start time).control).rng).1 =
-      none)
-    (hCap : |numerical32 (((controlOf (Kernel.memoryAt world (executedAgent agent) start
-        time)).predictAll (laidAt agent world start time).features).get winner) -
-      numerical32 tieWindow| < (2 : ℚ) ^ limit)
-    (hGap : ∀ other, other ≠ winner →
-      numerical32 (((controlOf (Kernel.memoryAt world (executedAgent agent) start
-          time)).predictAll (laidAt agent world start time).features).get other) +
-        numerical32 tieWindow + ulpHalf limit <
-      numerical32 (((controlOf (Kernel.memoryAt world (executedAgent agent) start
-          time)).predictAll (laidAt agent world start time).features).get winner)) :
+      none) :
     explorerOf (Kernel.memoryAt world (executedAgent agent) start (time + 1)).control =
-      ⟨none, (beginExploration interface.actions declaredRate
-        (explorerOf (Kernel.memoryAt world (executedAgent agent) start
-          time).control).rng).2.next.2⟩ := by
+      ⟨none, Rng.advance interface.actions.word.toNat
+        (beginExploration interface.actions declaredRate
+          (explorerOf (Kernel.memoryAt world (executedAgent agent) start
+            time).control).rng).2⟩ := by
   let mem : Agent interface profile config criterion dimension planning :=
     Kernel.memoryAt world (executedAgent agent) start time
   let percept := Kernel.perceptAt world (executedAgent agent) start time
   let feat := (laidAt agent world start time).features
   let snap := (controlOf mem).snapshot feat declaredRate
   have hDrawn := (act_draws mem primitive declared percept).2
-  have hSnapVal : ∀ row, snap.values.get row = ((controlOf mem).predictAll feat).get row := by
-    intro row
-    dsimp only [snap]
-    rw [Controller.snapshot_def]
-  have hCand := snapshot_candidates_of_margin snap winner limit hLim
-    (fun row => by
-      rw [hSnapVal row]
-      exact prediction_finite (controlOf mem) feat row)
-    (by rw [hSnapVal winner]; exact hCap)
-    (fun other hNe => by rw [hSnapVal other, hSnapVal winner]; exact hGap other hNe)
   have hEps : snap.epsilon = declaredRate := by
     dsimp only [snap]
     rw [Controller.snapshot_def]
@@ -3775,10 +3756,10 @@ private theorem agent_explorer_of_margin {interface : Interface} {profile : Feat
   dsimp only
   rw [hCalm]
   dsimp only
-  rw [PolicySnapshot.greedy_def, hCand.1, reservoir_cons]
-  dsimp only
-  rw [reservoir_nil, Rng.nextBelow_transition]
-  rfl
+  change Explorer.mk none
+    (snap.greedy (beginExploration interface.actions declaredRate
+      (explorerOf mem.control).rng).2).2 = _
+  rw [PolicySnapshot.greedy_rng]
 
 private theorem explorer_after_quiet {interface : Interface} {profile : FeatureProfile}
     {config : Features.Config} {criterion : Criterion} {dimension : Dimension}
@@ -4824,8 +4805,9 @@ private theorem gridWitness_explorer_facts :
       (beginExploration Grid.interface.actions declaredRate
         (gridWitnessExplorer.after 2).rng).1 = none ∧
       (beginExploration Grid.interface.actions declaredRate
-        (beginExploration Grid.interface.actions declaredRate
-          (gridWitnessExplorer.after 2).rng).2.next.2).1 = none := by
+        (Rng.advance Grid.interface.actions.word.toNat
+          (beginExploration Grid.interface.actions declaredRate
+            (gridWitnessExplorer.after 2).rng).2)).1 = none := by
   have hA0 : gridWitnessExplorer.actionAt 0 = gridWitnessExplorer.byWord.1 := by
     simp only [Explorer.actionAt, Explorer.after, Explorer.step_eq]
   have hA1 : gridWitnessExplorer.actionAt 1 =
@@ -5226,9 +5208,10 @@ private theorem cold_postReward1_step2_choice {interface : Interface} {profile :
     let winner := Kernel.actionAt world (executedAgent agent) start 0
     Kernel.actionAt world (executedAgent agent) start 2 = winner ∧
       explorerOf (Kernel.memoryAt world (executedAgent agent) start 3).control =
-        ⟨none, (beginExploration interface.actions declaredRate
-          (explorerOf (Kernel.memoryAt world (executedAgent agent) start
-            2).control).rng).2.next.2⟩ := by
+        ⟨none, Rng.advance interface.actions.word.toNat
+          (beginExploration interface.actions declaredRate
+            (explorerOf (Kernel.memoryAt world (executedAgent agent) start
+              2).control).rng).2⟩ := by
   dsimp only
   set agent := Agent.initial interface profile config .discounted dimension planning
   set winner := Kernel.actionAt world (executedAgent agent) start 0
@@ -5348,8 +5331,7 @@ private theorem cold_postReward1_step2_choice {interface : Interface} {profile :
     linarith only [hPredWin.1, hStepBds.1, hTie, hU0]
   exact ⟨agent_action_of_margin primitive declared agent world start 2 winner 0 (by omega)
       hUnserv2 hCalm2 hCap2 hGap2,
-    agent_explorer_of_margin primitive declared agent world start 2 winner 0 (by omega)
-      hUnserv2 hCalm2 hCap2 hGap2⟩
+    agent_explorer_of_calm primitive declared agent world start 2 hUnserv2 hCalm2⟩
 
 private theorem gridWitness_walk :
     let live0 : Live witnessConfig :=
@@ -5655,8 +5637,9 @@ theorem unpopulated_grid_postReward_witness (planning : PlanningSelection) :
       (executedAgent agent) (some live0) 2 = code .south := hStep2.1.trans hAct0
   have hExp3 : explorerOf (Kernel.memoryAt (gridWorld witnessConfig construction.profile.taskMode)
       (executedAgent agent) (some live0) 3).control =
-      ⟨none, (beginExploration Grid.interface.actions declaredRate
-        (gridWitnessExplorer.after 2).rng).2.next.2⟩ := by
+      ⟨none, Rng.advance Grid.interface.actions.word.toNat
+        (beginExploration Grid.interface.actions declaredRate
+          (gridWitnessExplorer.after 2).rng).2⟩ := by
     have hE := hStep2.2; rw [hExp2] at hE; exact hE
   have hSt3 : Kernel.stateAt (gridWorld witnessConfig construction.profile.taskMode)
       (executedAgent agent) (some live0) 3 = some live3 :=
@@ -5952,9 +5935,10 @@ private theorem door_visits_0_to_3 {interface : Interface} {profile : FeaturePro
       Kernel.actionAt world (executedAgent agent) Door.start 2 = key ∧
       Kernel.perceptAt world (executedAgent agent) Door.start 3 = paid ∧
       explorerOf (Kernel.memoryAt world (executedAgent agent) Door.start 3).control =
-        ⟨none, (beginExploration interface.actions declaredRate
-          (explorerOf (Kernel.memoryAt world (executedAgent agent) Door.start
-            2).control).rng).2.next.2⟩ ∧
+        ⟨none, Rng.advance interface.actions.word.toNat
+          (beginExploration interface.actions declaredRate
+            (explorerOf (Kernel.memoryAt world (executedAgent agent) Door.start
+              2).control).rng).2⟩ ∧
       CtrlInEnv BetaBand.grid (PostRewardEnv.ofQuiet.next BetaBand.grid 100 1)
         (controlOf (Kernel.memoryAt world (executedAgent agent) Door.start 2)) ∧
       CtrlInEnv BetaBand.grid
@@ -6691,12 +6675,15 @@ private theorem doorWitness_explorer_facts :
       (beginExploration doorWitnessInterface.actions declaredRate
         (doorWitnessExplorer.after 2).rng).1 = none ∧
       (beginExploration doorWitnessInterface.actions declaredRate
-        (beginExploration doorWitnessInterface.actions declaredRate
-          (doorWitnessExplorer.after 2).rng).2.next.2).1 = none ∧
-      (beginExploration doorWitnessInterface.actions declaredRate
-        (beginExploration doorWitnessInterface.actions declaredRate
+        (Rng.advance doorWitnessInterface.actions.word.toNat
           (beginExploration doorWitnessInterface.actions declaredRate
-            (doorWitnessExplorer.after 2).rng).2.next.2).2.next.2).1 = none := by
+            (doorWitnessExplorer.after 2).rng).2)).1 = none ∧
+      (beginExploration doorWitnessInterface.actions declaredRate
+        (Rng.advance doorWitnessInterface.actions.word.toNat
+          (beginExploration doorWitnessInterface.actions declaredRate
+            (Rng.advance doorWitnessInterface.actions.word.toNat
+              (beginExploration doorWitnessInterface.actions declaredRate
+                (doorWitnessExplorer.after 2).rng).2)).2)).1 = none := by
   have hA0 : doorWitnessExplorer.actionAt 0 = doorWitnessExplorer.byWord.1 := by
     simp only [Explorer.actionAt, Explorer.after, Explorer.step_eq]
   rw [hA0, doorWitness_after_eq_byWord]
@@ -6744,81 +6731,6 @@ private theorem doorWitness_hashes_in_step (planning : PlanningSelection) (t : �
     omega
   exact AcornVerif.CurrentFrameSlots.word_slot
     (Kernel.memoryAt world (executedAgent agent) Door.start t) .learnThenAct _ w hWIn i hI
-
-private theorem door_margin_of_ctrl
-    (c2 c3 : Features.Controller ctrlCfg doorWitnessDim doorWitnessInterface.actions.word.toNat)
-    (f0 f3 : SwiftTd.ActiveSet doorWitnessDim)
-    (hLen3 : f3.indices.length ≤ 73)
-    (hEnv2 : CtrlInEnv BetaBand.grid
-      ((PostRewardEnv.ofQuiet.next BetaBand.grid 100 1).next BetaBand.grid 100 0) c3)
-    (hW2KeyOn0 : ∀ idx ∈ f0.indices,
-      numerical32 ((c2.learners.get doorWitnessKey).state.weights.get idx).value =
-        numerical32 stepWord)
-    (hW2NN : ∀ row idx,
-      0 ≤ numerical32 ((c2.learners.get row).state.weights.get idx).value)
-    (hW3KeyGe : ∀ idx,
-      numerical32 ((c2.learners.get doorWitnessKey).state.weights.get idx).value -
-        318 / 100000000 ≤
-        numerical32 ((c3.learners.get doorWitnessKey).state.weights.get idx).value)
-    (hW3OtherLe : ∀ other, other ≠ doorWitnessKey → ∀ idx,
-      numerical32 ((c3.learners.get other).state.weights.get idx).value ≤ 4 / 1000000)
-    (hCnt3 : 60 ≤ f3.indices.countP (fun idx => decide (idx ∈ f0.indices))) :
-    |numerical32 ((c3.predictAll f3).get doorWitnessKey) - numerical32 tieWindow| <
-        (2 : ℚ) ^ (0 : Int) ∧
-      ∀ other, other ≠ doorWitnessKey →
-        numerical32 ((c3.predictAll f3).get other) + numerical32 tieWindow + ulpHalf 0 <
-          numerical32 ((c3.predictAll f3).get doorWitnessKey) := by
-  have hEnv2Bds := door_env2_bounds
-  have hL3 : (f3.indices.length : ℚ) ≤ 73 := by exact_mod_cast hLen3
-  have hL3NN : (0 : ℚ) ≤ (f3.indices.length : ℚ) := Nat.cast_nonneg _
-  have hFit0 : (f3.indices.length : ℚ) * ((6 / 10000 : ℚ) + ulpHalf 0) < (2 : ℚ) ^ (0 : Int) := by
-    unfold ulpHalf; norm_num; linarith only [hL3]
-  have hU0 : ulpHalf 0 ≤ 3 / 100000000 := by unfold ulpHalf; norm_num
-  have hStepLo : 5 / 100000 ≤ numerical32 stepWord := by rw [step_value]; norm_num
-  have hPredKeyCap : |numerical32 ((c3.predictAll f3).get doorWitnessKey)| ≤ 1 / 10 := by
-    rw [Controller.predictAll_def, get_map_vec]
-    have hA := linearPrediction_approx (c3.learners.get doorWitnessKey).state f3 (6 / 10000)
-      (by norm_num) (fun i _ => le_trans (hEnv2.slots doorWitnessKey i).wBd hEnv2Bds.1)
-      0 (by omega) hFit0
-    nlinarith only [hA.2.2, hL3, hL3NN, hU0]
-  let p0 : FeatIdx doorWitnessDim → Bool := fun idx => decide (idx ∈ f0.indices)
-  have hPredKeyLo :
-      (f3.indices.countP p0 : ℚ) * (468 / 10000000 : ℚ) +
-          ((f3.indices.length - f3.indices.countP p0 : ℕ) : ℚ) * (-4 / 1000000 : ℚ) -
-          (f3.indices.length : ℚ) * ulpHalf 0 ≤
-        numerical32 ((c3.predictAll f3).get doorWitnessKey) := by
-    rw [Controller.predictAll_def, get_map_vec]
-    exact linearPrediction_lower_of_counts (c3.learners.get doorWitnessKey).state f3 p0
-      (468 / 10000000) (-4 / 1000000) (6 / 10000) (by norm_num)
-      (fun i _ => le_trans (hEnv2.slots doorWitnessKey i).wBd hEnv2Bds.1)
-      (fun i _ hp => by
-        have h0 := of_decide_eq_true hp
-        have hEq := hW2KeyOn0 i h0
-        have hGe := hW3KeyGe i
-        linarith only [hStepLo, hEq, hGe])
-      (fun i _ => by linarith only [hW2NN doorWitnessKey i, hW3KeyGe i]) 0 (by omega) hFit0
-  refine ⟨?_, ?_⟩
-  · have hS := abs_le.mp hPredKeyCap
-    have hTieLo : 0 ≤ numerical32 tieWindow := by
-      change 0 ≤ (1 : ℚ) * 8796093 * (2 : ℚ) ^ (-43 : Int); norm_num
-    have hTieHi := tieWindow_le
-    rw [abs_lt]; norm_num
-    constructor <;> linarith only [hS.1, hS.2, hTieLo, hTieHi]
-  · intro other hNe
-    have hPredOther : numerical32 ((c3.predictAll f3).get other) ≤
-        (f3.indices.length : ℚ) * ((4 / 1000000 : ℚ) + ulpHalf 0) := by
-      rw [Controller.predictAll_def, get_map_vec]
-      exact linearPrediction_upper_of_bound (c3.learners.get other).state f3 (4 / 1000000)
-        (6 / 10000) (by norm_num) (fun i _ => le_trans (hEnv2.slots other i).wBd hEnv2Bds.1)
-        (fun i _ => hW3OtherLe other hNe i) 0 (by omega) hFit0
-    have hCntLe : f3.indices.countP p0 ≤ f3.indices.length := List.countP_le_length
-    have hSubCast : ((f3.indices.length - f3.indices.countP p0 : ℕ) : ℚ) =
-        (f3.indices.length : ℚ) - (f3.indices.countP p0 : ℚ) :=
-      Nat.cast_sub hCntLe
-    have hCntQ : (60 : ℚ) ≤ (f3.indices.countP p0 : ℚ) := by exact_mod_cast hCnt3
-    have hTieHi := tieWindow_le
-    rw [hSubCast] at hPredKeyLo
-    nlinarith only [hPredKeyLo, hPredOther, hCntQ, hL3, hL3NN, hU0, hTieHi]
 
 theorem door_multiVisit_witness (planning : PlanningSelection) :
     let agent := Agent.initial doorWitnessInterface doorWitnessProfile doorWitnessConfig
@@ -6897,33 +6809,18 @@ theorem door_multiVisit_witness (planning : PlanningSelection) :
     doorWitnessPaid rfl rfl (by decide) hAct0 hFits100 hWin02
     (by rw [hExp2]; exact hExpFacts.2.1) (by rw [hExp2]; exact hExpFacts.2.2.1)
   have hExp3 : explorerOf (Kernel.memoryAt world (executedAgent agent) Door.start 3).control =
-      ⟨none, (beginExploration doorWitnessInterface.actions declaredRate
-        (doorWitnessExplorer.after 2).rng).2.next.2⟩ := by
-    have hE := hV03.2.2.2.2.1; rw [hExp2] at hE; exact hE
-  have hEnv2 := hV03.2.2.2.2.2.2.1
-  have hW2KeyOn0 := hV03.2.2.2.2.2.2.2.1
-  have hW2NN := hV03.2.2.2.2.2.2.2.2.1
-  have hW3KeyGe := hV03.2.2.2.2.2.2.2.2.2.1
-  have hW3OtherLe := hV03.2.2.2.2.2.2.2.2.2.2.1
-  have hExp4 : explorerOf (Kernel.memoryAt world (executedAgent agent) Door.start 4).control =
-      ⟨none, (beginExploration doorWitnessInterface.actions declaredRate
+      ⟨none, Rng.advance doorWitnessInterface.actions.word.toNat
         (beginExploration doorWitnessInterface.actions declaredRate
-          (doorWitnessExplorer.after 2).rng).2.next.2).2.next.2⟩ := by
-    have hCnt3 : 60 ≤ (laidAt agent world Door.start 3).features.indices.countP
-        (fun idx => decide (idx ∈ (laidAt agent world Door.start 0).features.indices)) :=
-      le_trans doorWitness_hashes_ok.2 (countP_ge_of_nodup_subset doorWitnessHashes _ _
-        doorWitness_hashes_ok.1 (fun s hs =>
-          ⟨doorWitness_hashes_in_step planning 3 s hs,
-            decide_eq_true (doorWitness_hashes_in_step planning 0 s hs)⟩))
-    have hMargin := door_margin_of_ctrl
-      (controlOf (Kernel.memoryAt world (executedAgent agent) Door.start 2))
-      (controlOf (Kernel.memoryAt world (executedAgent agent) Door.start 3))
-      (laidAt agent world Door.start 0).features
-      (laidAt agent world Door.start 3).features
-      (hFits73 3) hEnv2 hW2KeyOn0 hW2NN hW3KeyGe hW3OtherLe hCnt3
-    have hE := agent_explorer_of_margin hPrim hDecl agent world Door.start 3 doorWitnessKey 0
-      (by omega) (by rw [hExp3]; rfl) (by rw [hExp3]; exact hExpFacts.2.2.2.1)
-      hMargin.1 hMargin.2
+          (doorWitnessExplorer.after 2).rng).2⟩ := by
+    have hE := hV03.2.2.2.2.1; rw [hExp2] at hE; exact hE
+  have hExp4 : explorerOf (Kernel.memoryAt world (executedAgent agent) Door.start 4).control =
+      ⟨none, Rng.advance doorWitnessInterface.actions.word.toNat
+        (beginExploration doorWitnessInterface.actions declaredRate
+          (Rng.advance doorWitnessInterface.actions.word.toNat
+            (beginExploration doorWitnessInterface.actions declaredRate
+              (doorWitnessExplorer.after 2).rng).2)).2⟩ := by
+    have hE := agent_explorer_of_calm hPrim hDecl agent world Door.start 3
+      (by rw [hExp3]; rfl) (by rw [hExp3]; exact hExpFacts.2.2.2.1)
     rw [hExp3] at hE
     exact hE
   have hOverlap4 :

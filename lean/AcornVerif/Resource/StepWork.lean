@@ -220,7 +220,7 @@ private theorem primitiveBound_costs {words κ : Costs} (bounds : SiteBounds wor
     primitiveBound words rows capacity width ≤ primitiveBound κ rows capacity width := by
   have pers : persistentBound words rows ≤ persistentBound κ rows := by
     simp only [persistentBound, greedyBound, probabilitiesBound, candidatesBound, bestBound, pass,
-      Library.work, Library.control]
+      Library.work, Library.control, Library.passes]
     gcongr <;> exact bounds _
   exact add_le (metaRateBound_costs bounds rows capacity)
     (add_le (add_le (predictAllBound_costs bounds rows width) (bounds _))
@@ -265,7 +265,8 @@ private theorem atBoundaryBound_costs {words κ : Costs} (bounds : SiteBounds wo
     have tail : words .drawClose + max (words .uniform) (greedyBound words metaCount.word.toNat) +
         words .drawMeta ≤
         κ .drawClose + max (κ .uniform) (greedyBound κ metaCount.word.toNat) + κ .drawMeta := by
-      simp only [greedyBound, candidatesBound, pass, bestBound, Library.work, Library.control]
+      simp only [greedyBound, candidatesBound, pass, bestBound, Library.work, Library.control,
+        Library.passes]
       gcongr <;> exact bounds _
     exact add_le (metaRateBound_costs bounds rows capacity)
       (add_le (add_le (predictAllBound_costs bounds metaCount.word.toNat width) (bounds _)) tail)
