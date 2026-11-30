@@ -53,9 +53,10 @@ an available inductive argument.
 ### Credit to learning
 
 Ask two more questions of every claim that the agent learned something, or that
-a result comes from what it learned. A review that the author runs tends to miss
-both, because each can fail while the proof is sound and the statement reads
-well.
+a result comes from what it learned—plus a third for multi-subsystem
+compositions and whole-agent architectures. A review that the author runs tends
+to miss them, because each can fail while the proof is sound and the statement
+reads well.
 
 - **Does the theorem survive if the learner it credits is removed?** Keep
   everything else the change adds, and replace the outputs of the credited
@@ -67,9 +68,25 @@ well.
   percept. A hypothesis that weights, traces or other learned state already
   have some value assumes what learning was to show. Each such hypothesis
   needs a theorem that the executed agent reaches that state from the cold
-  start, for every seed the claim covers. Where one has none, the theorem is a
-  result with a premise: report it as that, and the claim of learning as not
-  established.
+  start, for every seed the claim covers (under either a deterministic all-seed
+  statement or a stochastic proof-shaped finite-time expected regret /
+  high-probability bound per
+  [proof-shaped specifications](../../../../CONTRIBUTING.md#proof-shaped-specifications);
+  for single-subsystem model or planning operator components, universal
+  executing-code contraction/soundness from cold start plus universal
+  capability or approximation separation against the public/zero operator class
+  and experience-free/stopped-learning stubs). Where one has none, the theorem
+  is a result with a premise: report it as that, and the claim of learning as
+  not established.
+- **Compositional non-decomposability (for multi-subsystem compositions and
+  whole-agent architectures):** On one shared, non-decomposable world class and
+  goal (excluding disjoint-union padding and parallel-channel product goals
+  whose sub-goals factor onto independent observation/action slices), does the
+  theorem survive under any single uncomposed constituent, under sound
+  (repaired) naive or published wiring across any admissible non-degenerate
+  parameter configuration, or under a READ public solver meeting the same
+  information, setting, and resource assumptions (D6)? If so, the compositional
+  advance is not established ([A claim of discovery](../../../../docs/review-protocol.md#a-claim-of-discovery)).
 
 ### Evidence and compute cost
 

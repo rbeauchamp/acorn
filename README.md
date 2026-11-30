@@ -127,8 +127,9 @@ Acorn's open problems are posted as *challenges*
 ([glossary](docs/roadmap.md#glossary)): GitHub issues in two kinds—[*discovery
 challenges*](docs/roadmap.md#glossary) (`challenge:discovery`), which look for
 the algorithmic discovery the mission names by asking for a new runnable Lean
-algorithm Acorn does not have together with its proof (implementing a published
-algorithm remains prior-art work rather than a discovery), and [*target
+algorithm or closed-loop algorithmic composition Acorn does not have together
+with its proof (implementing or repairing a published algorithm remains
+prior-art work rather than a discovery), and [*target
 challenges*](docs/roadmap.md#glossary) (`challenge:target`), which ask for a
 Lean proof establishing a fixed statement about existing code. For either kind,
 a contributor submits a pull request that passes `./scripts/gate.sh` and
@@ -188,12 +189,17 @@ opens with a plain restatement in numbered sentences labeled with citations to
 the research that supports it, and records Acorn's departures from that
 research.
 
-Within Acorn's work, a [*discovery*](docs/roadmap.md#glossary) is an algorithm nobody has published.
-Implementing a published algorithm, however well adapted and completely proved,
-is prior-art work (and much of Acorn so far is that); it is never called or
-counted as a discovery. Between the two lies a range with no bright line, judged
-by extent with written reasons in
-[prior art and discovery](docs/prior-art-review.md#prior-art-and-discovery).
+Within Acorn's work, a [*discovery*](docs/roadmap.md#glossary) is an executable
+algorithm or closed-loop algorithmic composition nobody has published (certified
+in two stages: zero-run Stage-1 Candidate Discovery by Lean proofs and blind
+referees, then post-merge Stage-2 Validated Discovery by private blind measured
+runs). Implementing, repairing, or routinely wiring a published algorithm,
+however well adapted and completely proved, is prior-art work (and much of Acorn
+so far is that), and pure impossibility proofs are interim theory; neither is
+ever called or counted as a discovery. Between prior art and discovery lies a
+range with no bright line, judged by extent and operational gates with written
+reasons in [prior art and discovery](docs/prior-art-review.md#prior-art-and-discovery)
+and [A claim of discovery](docs/review-protocol.md#a-claim-of-discovery).
 
 Rich Sutton presented the OaK (*options and knowledge*) architecture at the 2025
 Reinforcement Learning Conference in
