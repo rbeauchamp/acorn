@@ -1619,16 +1619,22 @@ def rawTiledVal (words : List SensorWord) : List Nat :=
 private theorem rawTiledVal_eq (planning : PlanningSelection) (words : List SensorWord) :
     (tiledFeatures (rungConstruction planning).dimension (rungConstruction planning).config
       words).map Fin.val = rawTiledVal words := by
-  rw [tiledFeatures_def]
-  change ((List.range 8).flatMap fun tiling => words.map fun word =>
-    FeatIdx.fromHash (rungConstruction planning).dimension
-      (Rng.hash3 ((1 : UInt64) ^^^ tiling.toUInt64) word.channel word.value)).map Fin.val = _
-  rw [List.map_flatMap]
+  have hTilings : (rungConstruction planning).config.tilings.toNat = 8 := by
+    change Acorn.FeatureConstants.defaultTilings.toUInt64.toNat = 8
+    decide
+  have hSeed : (rungConstruction planning).config.seed = 1 := rfl
+  have hMask :
+      ((rungConstruction planning).dimension.capacity - 1).toUInt32 = (16383 : UInt32) := by
+    change (Acorn.FeatureConstants.defaultWeightSpace - 1).toUInt32 = 16383
+    decide
+  have hVal : ∀ (dimension : Dimension) (word : UInt64),
+      (FeatIdx.fromHash dimension word).val =
+        (word.toUInt32 &&& (dimension.capacity - 1).toUInt32).toNat := fun _ _ => rfl
+  rw [tiledFeatures_def, rawTiledVal, hTilings, hSeed, List.map_flatMap]
   refine List.flatMap_congr fun tiling _ => ?_
   rw [List.map_map]
   refine List.map_congr_left fun word _ => ?_
-  simp only [Function.comp_apply, FeatIdx.fromHash]
-  rfl
+  rw [Function.comp_apply, hVal, hMask]
 
 theorem rung_lock_keeps (planning : PlanningSelection) (shown later paid : Percept Grid.interface)
     (silent : shown.reward = .zero) (still : later.reward = .zero) (pays : paid.reward = .one)
