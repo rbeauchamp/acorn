@@ -10,16 +10,19 @@ namespace AcornVerif.LearnedState.Acorn
 open _root_.Acorn _root_.Acorn.Handcrafted _root_.Acorn.Features
 
 structure Configuration where
-  selection : Host.AgentSelection
+  criterion : Criterion
   planning : PlanningSelection
   order : StepOrder
+
+def Configuration.selection (configuration : Configuration) : Host.AgentSelection :=
+  ⟨.primitive, configuration.criterion⟩
 
 def Configuration.construction (configuration : Configuration) (seed : UInt64) :
     AgentConstruction :=
   AgentConstruction.standard seed configuration.selection configuration.planning
     configuration.order
 
-structure Emitted where
+structure Shown where
   action : Kernel.Act Grid.interface
   predictions : List Binary32
 
@@ -62,11 +65,13 @@ def putControllers {construction : AgentConstruction} (state : State constructio
 
 end Base
 
-def base (configuration : Configuration) : Agent UInt64 (Percept Grid.interface) Emitted where
+def base (configuration : Configuration) :
+    Agent UInt64 (Percept Grid.interface) (Emitted Shown) where
   State := Σ seed : UInt64, Base.State (configuration.construction seed)
   cold seed := ⟨seed, Base.cold (configuration.construction seed)⟩
   step state percept :=
-    (⟨(Base.step state.2 percept).2.action, Base.predictions (Base.step state.2 percept).1⟩,
+    (⟨⟨(Base.step state.2 percept).2.action, Base.predictions (Base.step state.2 percept).1⟩,
+        (Base.step state.2 percept).2.explored⟩,
       ⟨state.1, (Base.step state.2 percept).1⟩)
 
 def extend (percept : Percept Grid.interface) (words : List SensorWord) :
@@ -91,8 +96,8 @@ def setting (configuration : Configuration) : Setting where
   seeded := ⟨0⟩
   Percept := Percept Grid.interface
   Action := Kernel.Act Grid.interface
-  Output := Emitted
-  action := Emitted.action
+  Shown := Shown
+  action := Shown.action
   base := base configuration
   Extra := List SensorWord
   extend := extend
