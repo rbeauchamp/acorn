@@ -1,7 +1,7 @@
 module
 
 public import AcornVerif.CurrentLearnerStep
-public import AcornVerif.CurrentOnePlace
+public import AcornRung1Archive.CurrentOnePlace
 public import AcornVerif.Targets.LearnedStateAcorn
 
 @[expose] public section

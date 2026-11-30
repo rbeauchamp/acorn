@@ -196,7 +196,7 @@ def Pin.parse (text : String) : Except String Pin := do
   | _, _ => throw "no target line or no module line"
 
 def current (module : Name) (requireClean : Bool := true) : IO AcornArtifacts.AdmittedClosure := do
-  let allModules ← AcornModuleInventory.allModules (requireClean := requireClean)
+  let allModules ← AcornModuleInventory.allTrackedModules (requireClean := requireClean)
   AcornArtifacts.admitClosure allModules module requireClean
 
 def imported (module : Name) (requireClean : Bool := true) :

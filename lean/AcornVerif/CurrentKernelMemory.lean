@@ -1,8 +1,9 @@
 module
 
 public import AcornVerif.Campaign
-public import AcornVerif.CurrentConcealedTargetMission
+public import AcornVerif.CurrentGridWorld
 public import AcornVerif.CurrentRunningMemory
+public import AcornVerif.MissionVisits
 public import Mathlib.Data.Fintype.Card
 
 @[expose] public section
@@ -10,7 +11,6 @@ public import Mathlib.Data.Fintype.Card
 namespace AcornVerif.CurrentKernelMemory
 open Acorn Acorn.Features Acorn.Handcrafted Acorn.Checkpoint
 open AcornVerif.CurrentGridWorld AcornVerif.CurrentRunningMemory
-open AcornVerif.CurrentConcealedTarget AcornVerif.CurrentConcealedTargetMission
 open AcornVerif.MissionVisits AcornVerif.Intent AcornVerif.Intent.MissionTheorem
 
 def ShowsGrid (mode : TaskFeatureMode) (world : Kernel.World Grid.interface) : Prop :=
@@ -83,6 +83,16 @@ section Projected
 
 variable {profile : FeatureProfile} {features : Features.Config} {criterion : Criterion}
   {dimension : Dimension} {planning : PlanningSelection}
+
+def ActsAsExecuted (state : Agent Grid.interface profile features criterion dimension planning)
+    (agent : Kernel.Agent Grid.interface) : Prop :=
+  ∀ (world : Kernel.World Grid.interface) (start : world.State) (time : ℕ),
+    Kernel.actionAt world agent start time = Kernel.actionAt world (executedAgent state) start time
+
+theorem executedAgent_actsAs
+    (state : Agent Grid.interface profile features criterion dimension planning) :
+    ActsAsExecuted state (executedAgent state) :=
+  fun _ _ _ => rfl
 
 theorem projected_actsAs
     (state : Agent Grid.interface profile features criterion dimension planning)
@@ -164,21 +174,6 @@ theorem visits_memory_bounded (construction : AgentConstruction)
     met counted
     (executedAgent origin.agent) id rfl (fun _ _ => rfl) updates work resume
 
-theorem find_memory_bounded (construction : AgentConstruction)
-    (default : construction.order = .learnThenAct)
-    {origin : construction.State} (running : Running construction origin)
-    (config : Host.WorldConfig) (live : Live config) (length horizon lapses : ℕ)
-    (counted : List (feasibleFind config construction.profile.taskMode live length).Index)
-    (updates : (executedAgent origin.agent).Memory → Percept Grid.interface × ℚ →
-      List OneStream.Update)
-    (work : (executedAgent origin.agent).Memory → Percept Grid.interface × ℚ → ℕ)
-    (resume : (executedAgent origin.agent).Memory → (executedAgent origin.agent).Memory) :
-    MemoryBounded (findRung config construction.profile.taskMode live length horizon lapses
-      counted (executedAgent origin.agent) updates work resume) :=
-  visits_memory_bounded construction default running _
-    (fun _ => gridWorld_shows config construction.profile.taskMode) length horizon lapses reward
-    (fun _ => goalMet) counted updates work resume
-
 theorem executed_campaign_count (construction : AgentConstruction)
     (default : construction.order = .learnThenAct)
     {origin : construction.State} (running : Running construction origin)
@@ -222,23 +217,6 @@ theorem executed_campaign_count (construction : AgentConstruction)
       (fun first _ second _ same => agentCode_injective construction first second same)
     rwa [Finset.card_range] at counted
   exact reached.trans (Nat.mul_le_mul_right _ few)
-
-theorem find_campaign_count (construction : AgentConstruction)
-    (default : construction.order = .learnThenAct)
-    {origin : construction.State} (running : Running construction origin)
-    (config : Host.WorldConfig) (live : Live config) (length slots cycle : ℕ)
-    (assignments : Finset (Fin (slots + 1) →
-      (feasibleFind config construction.profile.taskMode live length).Index))
-    (each : ∀ assignment ∈ assignments, ∀ slot,
-      Kernel.SolvesSlot (feasibleFind config construction.profile.taskMode live length)
-        (fun _ => completion config construction.profile.taskMode length) length slots assignment
-        (executedAgent origin.agent) cycle slot) :
-    assignments.card ≤
-      2 ^ (8 * (maximumBytes construction + 1)) * (49 + 7 * length) ^ (slots + 1) :=
-  executed_campaign_count construction default running
-    (feasibleFind_conceals construction.profile.taskMode live length length)
-    (feasibleFind_covered config construction.profile.taskMode live length)
-    (fun _ => gridWorld_shows config construction.profile.taskMode) slots cycle assignments each
 
 theorem standard_width (seed : UInt64) (selection : Host.AgentSelection)
     (planning : PlanningSelection) (order : StepOrder) :

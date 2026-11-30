@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.CurrentForkedTargetRung
+public import AcornRung1Archive.CurrentForkedTargetRung
 public import AcornVerif.Perceiving
 
 @[expose] public section

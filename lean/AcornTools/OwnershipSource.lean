@@ -30,19 +30,20 @@ def siteSources (requireClean : Bool := true) : IO Unit := do
 
 def sources : IO (Array Name) := do
   siteSources
-  let actual ← AcornModuleInventory.allModules
-  require (actual.toList.eraseDups.length == actual.size) "duplicate discovered module"
+  let tracked ← AcornModuleInventory.allTrackedModules
+  require (tracked.toList.eraseDups.length == tracked.size) "duplicate discovered module"
   let mut toolCount := 0
-  for name in actual do
+  for name in tracked do
     let isLib := AcornModuleInventory.libraryModule name
     let isTool := AcornModuleInventory.isToolingModule name
-    require (isLib || isTool)
+    let isArchive := AcornModuleInventory.isArchiveModule name
+    require (isLib || isTool || isArchive)
       s!"unowned maintained module {name}"
-    require (!(isLib && isTool))
-      s!"module owned as both library and tooling {name}"
+    require (!(isLib && isTool) && !(isLib && isArchive) && !(isTool && isArchive))
+      s!"module owned by multiple classes {name}"
     if isTool then toolCount := toolCount + 1
   require (toolCount > 0) "no tooling modules discovered"
-  return actual
+  return tracked.filter (!AcornModuleInventory.isArchiveModule ·)
 
 def inventory (modules : Array Name) : IO (Array (String × Name) × Array String) := do
   let output ← IO.Process.output (← AcornTrackedFiles.bootstrapProcess

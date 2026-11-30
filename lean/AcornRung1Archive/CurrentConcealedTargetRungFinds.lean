@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.CurrentConcealedTargetRung
+public import AcornRung1Archive.CurrentConcealedTargetRung
 
 @[expose] public section
 

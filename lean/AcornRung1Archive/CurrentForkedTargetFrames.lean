@@ -1,8 +1,8 @@
 module
 
-public import AcornVerif.CurrentForkedTargetRung
-public import AcornVerif.CurrentFrameSize
-public import AcornVerif.CurrentFrameSlots
+public import AcornRung1Archive.CurrentForkedTargetRung
+public import AcornRung1Archive.CurrentFrameSize
+public import AcornRung1Archive.CurrentFrameSlots
 
 @[expose] public section
 

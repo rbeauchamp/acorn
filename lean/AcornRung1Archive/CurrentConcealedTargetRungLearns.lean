@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.Targets.CurrentConcealedTargetRung
+public import AcornRung1Archive.CurrentConcealedTargetRungTarget
 
 @[expose] public section
 
@@ -8,6 +8,7 @@ namespace AcornVerif.CurrentConcealedTargetRungLearns
 open Acorn Acorn.Features Acorn.Handcrafted
 open AcornVerif.CurrentGridWorld AcornVerif.CurrentConcealedTarget
 open AcornVerif.CurrentConcealedTargetMission AcornVerif.CurrentConcealedTargetRung
+open AcornVerif.CurrentKernelMemory
 open AcornVerif.Intent AcornVerif.Intent.MissionTheorem
 
 theorem learns_frame (planning : PlanningSelection)

@@ -157,7 +157,8 @@ unsafe def compiled (complete : Bool := false) : IO Unit := do
   let entries ← targets modules
   let (sysroot, _) ← AcornArtifacts.admitSysroot true
   initSearchPath sysroot
-  let ctx ← AcornArtifacts.newGuardContext modules true
+  let allTracked ← AcornModuleInventory.allTrackedModules
+  let ctx ← AcornArtifacts.newGuardContext allTracked true
   let admitted ← AcornArtifacts.admitBuildClosure ctx modules (fun _ => true) true
   let arts := admitted.importArtifactsMap
   let mut dependencies : Array Import := #[]

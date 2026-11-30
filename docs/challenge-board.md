@@ -1,6 +1,6 @@
 # Challenge board
 
-This page is a copy of what GitHub records about Acorn's [challenges](roadmap.md#glossary), derived at 2026-11-30T04:21:21Z. GitHub is the record: this copy may lag it and never overrides it. For the current state, see the [open challenges on GitHub](https://github.com/rbeauchamp/acorn/issues?q=is%3Aopen+label%3Achallenge). [Regenerating the board](challenges.md#regenerating-the-board) says how this page is made. New to challenges? [Start here](challenges.md).
+This page is a copy of what GitHub records about Acorn's [challenges](roadmap.md#glossary), derived at 2026-11-30T11:42:28Z. GitHub is the record: this copy may lag it and never overrides it. For the current state, see the [open challenges on GitHub](https://github.com/rbeauchamp/acorn/issues?q=is%3Aopen+label%3Achallenge). [Regenerating the board](challenges.md#regenerating-the-board) says how this page is made. New to challenges? [Start here](challenges.md).
 
 ## Open challenges
 
@@ -34,54 +34,11 @@ A *frozen* contract is accepted and may not be weakened. A *proposed* one has no
 
 A [*registered target*](roadmap.md#glossary) is a statement that a challenge is to prove, held in the repository as a Lean definition. Both [discovery challenges](roadmap.md#glossary) and [target challenges](roadmap.md#glossary) can have registered targets, and a target challenge can have none. Every build has Lean read each registered target against the current code, so it cannot stop making sense unnoticed, and only the owner merges a change to it. A challenge with registered targets establishes those statements by proving each of them, and a registered target is marked as proved once the repository records the theorem that proves it. [Challenges](challenges.md#step-3-read-the-contract) says how to find one and [how to prove it](challenges.md#step-5-do-the-work).
 
-44 targets are registered.
+1 target is registered.
 
 | Challenge | Registered target | File | Proved by |
 |---|---|---|---|
 | [#163](https://github.com/rbeauchamp/acorn/issues/163) | AcornVerif.Targets.Json.parse&#95;complete | [lean/AcornVerif/Targets/Json.lean](../lean/AcornVerif/Targets/Json.lean) | not yet |
-| [#200](https://github.com/rbeauchamp/acorn/issues/200) | AcornVerif.Targets.StateEntry.arm&#95;letter | [lean/AcornVerif/Targets/StateEntry.lean](../lean/AcornVerif/Targets/StateEntry.lean) | not yet |
-| [#200](https://github.com/rbeauchamp/acorn/issues/200) | AcornVerif.Targets.StateEntry.fold&#95;arm | [lean/AcornVerif/Targets/StateEntry.lean](../lean/AcornVerif/Targets/StateEntry.lean) | not yet |
-| [#200](https://github.com/rbeauchamp/acorn/issues/200) | AcornVerif.Targets.StateEntry.near&#95;threshold | [lean/AcornVerif/Targets/StateEntry.lean](../lean/AcornVerif/Targets/StateEntry.lean) | not yet |
-| [#200](https://github.com/rbeauchamp/acorn/issues/200) | AcornVerif.Targets.StateEntry.clear&#95;threshold | [lean/AcornVerif/Targets/StateEntry.lean](../lean/AcornVerif/Targets/StateEntry.lean) | not yet |
-| [#200](https://github.com/rbeauchamp/acorn/issues/200) | AcornVerif.Targets.StateEntry.latches&#95;mono | [lean/AcornVerif/Targets/StateEntry.lean](../lean/AcornVerif/Targets/StateEntry.lean) | not yet |
-| [#200](https://github.com/rbeauchamp/acorn/issues/200) | AcornVerif.Targets.StateEntry.memoryless&#95;refused | [lean/AcornVerif/Targets/StateEntry.lean](../lean/AcornVerif/Targets/StateEntry.lean) | not yet |
-| [#200](https://github.com/rbeauchamp/acorn/issues/200) | AcornVerif.Targets.StateEntry.frozen&#95;refused | [lean/AcornVerif/Targets/StateEntry.lean](../lean/AcornVerif/Targets/StateEntry.lean) | not yet |
-| [#200](https://github.com/rbeauchamp/acorn/issues/200) | AcornVerif.Targets.StateEntry.fading&#95;margin | [lean/AcornVerif/Targets/StateEntry.lean](../lean/AcornVerif/Targets/StateEntry.lean) | not yet |
-| [#200](https://github.com/rbeauchamp/acorn/issues/200) | AcornVerif.Targets.StateEntry.fading&#95;no&#95;uniform | [lean/AcornVerif/Targets/StateEntry.lean](../lean/AcornVerif/Targets/StateEntry.lean) | not yet |
-| [#200](https://github.com/rbeauchamp/acorn/issues/200) | AcornVerif.Targets.StateEntry.additive&#95;margin | [lean/AcornVerif/Targets/StateEntry.lean](../lean/AcornVerif/Targets/StateEntry.lean) | not yet |
-| [#200](https://github.com/rbeauchamp/acorn/issues/200) | AcornVerif.Targets.StateEntry.rows&#95;accept | [lean/AcornVerif/Targets/StateEntry.lean](../lean/AcornVerif/Targets/StateEntry.lean) | not yet |
-| [#200](https://github.com/rbeauchamp/acorn/issues/200) | AcornVerif.Targets.StateEntry.rows&#95;clamped | [lean/AcornVerif/Targets/StateEntry.lean](../lean/AcornVerif/Targets/StateEntry.lean) | not yet |
-| [#200](https://github.com/rbeauchamp/acorn/issues/200) | AcornVerif.Targets.StateEntry.linearTrace&#95;additive | [lean/AcornVerif/Targets/StateEntry.lean](../lean/AcornVerif/Targets/StateEntry.lean) | not yet |
-| [#200](https://github.com/rbeauchamp/acorn/issues/200) | AcornVerif.Targets.StateEntry.linearTrace&#95;margin | [lean/AcornVerif/Targets/StateEntry.lean](../lean/AcornVerif/Targets/StateEntry.lean) | not yet |
-| [#200](https://github.com/rbeauchamp/acorn/issues/200) | AcornVerif.Targets.StateEntry.linearTrace&#95;refused | [lean/AcornVerif/Targets/StateEntry.lean](../lean/AcornVerif/Targets/StateEntry.lean) | not yet |
-| [#200](https://github.com/rbeauchamp/acorn/issues/200) | AcornVerif.Targets.StateEntry.column&#95;accepts | [lean/AcornVerif/Targets/StateEntry.lean](../lean/AcornVerif/Targets/StateEntry.lean) | not yet |
-| [#200](https://github.com/rbeauchamp/acorn/issues/200) | AcornVerif.Targets.StateEntry.tracks&#95;decide | [lean/AcornVerif/Targets/StateEntry.lean](../lean/AcornVerif/Targets/StateEntry.lean) | not yet |
-| [#200](https://github.com/rbeauchamp/acorn/issues/200) | AcornVerif.Targets.StateEntry.column&#95;tracks | [lean/AcornVerif/Targets/StateEntry.lean](../lean/AcornVerif/Targets/StateEntry.lean) | not yet |
-| [#200](https://github.com/rbeauchamp/acorn/issues/200) | AcornVerif.Targets.StateEntry.bucket&#95;refuses | [lean/AcornVerif/Targets/StateEntry.lean](../lean/AcornVerif/Targets/StateEntry.lean) | not yet |
-| [#200](https://github.com/rbeauchamp/acorn/issues/200) | AcornVerif.Targets.StateEntry.level&#95;carries | [lean/AcornVerif/Targets/StateEntry.lean](../lean/AcornVerif/Targets/StateEntry.lean) | not yet |
-| [#200](https://github.com/rbeauchamp/acorn/issues/200) | AcornVerif.Targets.StateEntry.two&#95;values&#95;levels | [lean/AcornVerif/Targets/StateEntry.lean](../lean/AcornVerif/Targets/StateEntry.lean) | not yet |
-| [#200](https://github.com/rbeauchamp/acorn/issues/200) | AcornVerif.Targets.StateEntry.values&#95;bellman | [lean/AcornVerif/Targets/StateEntry.lean](../lean/AcornVerif/Targets/StateEntry.lean) | not yet |
-| [#200](https://github.com/rbeauchamp/acorn/issues/200) | AcornVerif.Targets.StateEntry.values&#95;first&#95;bucket | [lean/AcornVerif/Targets/StateEntry.lean](../lean/AcornVerif/Targets/StateEntry.lean) | not yet |
-| [#201](https://github.com/rbeauchamp/acorn/issues/201) | AcornVerif.Targets.ColumnLatch.cell&#95;accepts | [lean/AcornVerif/Targets/ColumnLatch.lean](../lean/AcornVerif/Targets/ColumnLatch.lean) | not yet |
-| [#201](https://github.com/rbeauchamp/acorn/issues/201) | AcornVerif.Targets.ColumnLatch.cell&#95;bands | [lean/AcornVerif/Targets/ColumnLatch.lean](../lean/AcornVerif/Targets/ColumnLatch.lean) | not yet |
-| [#201](https://github.com/rbeauchamp/acorn/issues/201) | AcornVerif.Targets.ColumnLatch.read&#95;lipschitz | [lean/AcornVerif/Targets/ColumnLatch.lean](../lean/AcornVerif/Targets/ColumnLatch.lean) | not yet |
-| [#201](https://github.com/rbeauchamp/acorn/issues/201) | AcornVerif.Targets.ColumnLatch.threshold&#95;trap | [lean/AcornVerif/Targets/ColumnLatch.lean](../lean/AcornVerif/Targets/ColumnLatch.lean) | not yet |
-| [#201](https://github.com/rbeauchamp/acorn/issues/201) | AcornVerif.Targets.ColumnLatch.front&#95;accepts | [lean/AcornVerif/Targets/ColumnLatch.lean](../lean/AcornVerif/Targets/ColumnLatch.lean) | not yet |
-| [#201](https://github.com/rbeauchamp/acorn/issues/201) | AcornVerif.Targets.ColumnLatch.tied&#95;bounded | [lean/AcornVerif/Targets/ColumnLatch.lean](../lean/AcornVerif/Targets/ColumnLatch.lean) | not yet |
-| [#201](https://github.com/rbeauchamp/acorn/issues/201) | AcornVerif.Targets.ColumnLatch.tied&#95;fixed | [lean/AcornVerif/Targets/ColumnLatch.lean](../lean/AcornVerif/Targets/ColumnLatch.lean) | not yet |
-| [#201](https://github.com/rbeauchamp/acorn/issues/201) | AcornVerif.Targets.ColumnLatch.tied&#95;drift | [lean/AcornVerif/Targets/ColumnLatch.lean](../lean/AcornVerif/Targets/ColumnLatch.lean) | not yet |
-| [#201](https://github.com/rbeauchamp/acorn/issues/201) | AcornVerif.Targets.ColumnLatch.tied&#95;fades | [lean/AcornVerif/Targets/ColumnLatch.lean](../lean/AcornVerif/Targets/ColumnLatch.lean) | not yet |
-| [#201](https://github.com/rbeauchamp/acorn/issues/201) | AcornVerif.Targets.ColumnLatch.tied&#95;accepts | [lean/AcornVerif/Targets/ColumnLatch.lean](../lean/AcornVerif/Targets/ColumnLatch.lean) | not yet |
-| [#201](https://github.com/rbeauchamp/acorn/issues/201) | AcornVerif.Targets.ColumnLatch.tiedFront&#95;accepts | [lean/AcornVerif/Targets/ColumnLatch.lean](../lean/AcornVerif/Targets/ColumnLatch.lean) | not yet |
-| [#201](https://github.com/rbeauchamp/acorn/issues/201) | AcornVerif.Targets.ColumnLatch.tied&#95;slope | [lean/AcornVerif/Targets/ColumnLatch.lean](../lean/AcornVerif/Targets/ColumnLatch.lean) | not yet |
-| [#201](https://github.com/rbeauchamp/acorn/issues/201) | AcornVerif.Targets.ColumnLatch.state&#95;bound | [lean/AcornVerif/Targets/ColumnLatch.lean](../lean/AcornVerif/Targets/ColumnLatch.lean) | not yet |
-| [#201](https://github.com/rbeauchamp/acorn/issues/201) | AcornVerif.Targets.ColumnLatch.standardized&#95;fades | [lean/AcornVerif/Targets/ColumnLatch.lean](../lean/AcornVerif/Targets/ColumnLatch.lean) | not yet |
-| [#201](https://github.com/rbeauchamp/acorn/issues/201) | AcornVerif.Targets.ColumnLatch.grid&#95;carries | [lean/AcornVerif/Targets/ColumnLatch.lean](../lean/AcornVerif/Targets/ColumnLatch.lean) | not yet |
-| [#201](https://github.com/rbeauchamp/acorn/issues/201) | AcornVerif.Targets.ColumnLatch.envelope&#95;decides | [lean/AcornVerif/Targets/ColumnLatch.lean](../lean/AcornVerif/Targets/ColumnLatch.lean) | not yet |
-| [#201](https://github.com/rbeauchamp/acorn/issues/201) | AcornVerif.Targets.ColumnLatch.swing&#95;bound | [lean/AcornVerif/Targets/ColumnLatch.lean](../lean/AcornVerif/Targets/ColumnLatch.lean) | not yet |
-| [#201](https://github.com/rbeauchamp/acorn/issues/201) | AcornVerif.Targets.ColumnLatch.cell&#95;word&#95;decides | [lean/AcornVerif/Targets/ColumnLatch.lean](../lean/AcornVerif/Targets/ColumnLatch.lean) | not yet |
-| [#201](https://github.com/rbeauchamp/acorn/issues/201) | AcornVerif.Targets.ColumnLatch.counts&#95;separated | [lean/AcornVerif/Targets/ColumnLatch.lean](../lean/AcornVerif/Targets/ColumnLatch.lean) | not yet |
-| [#283](https://github.com/rbeauchamp/acorn/issues/283) | AcornVerif.Targets.CurrentConcealedTargetRung.rung&#95;learns | [lean/AcornVerif/Targets/CurrentConcealedTargetRung.lean](../lean/AcornVerif/Targets/CurrentConcealedTargetRung.lean) | not yet |
 
 ## Recorded findings
 

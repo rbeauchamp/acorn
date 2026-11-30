@@ -2,7 +2,7 @@ module
 
 public import Acorn.Host.Visits
 public import AcornVerif.CurrentCheckpoint
-public import AcornVerif.CurrentConcealedTarget
+public import AcornRung1Archive.CurrentConcealedTarget
 public import AcornVerif.CurrentAccounting
 public import AcornVerif.CurrentHostLoop
 

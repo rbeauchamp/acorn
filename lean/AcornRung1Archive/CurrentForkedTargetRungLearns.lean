@@ -1,8 +1,8 @@
 module
 
-public import AcornVerif.CurrentForkedTargetFrames
-public import AcornVerif.CurrentForkedTargetRule
-public import AcornVerif.CurrentForkedTargetRungBoth
+public import AcornRung1Archive.CurrentForkedTargetFrames
+public import AcornRung1Archive.CurrentForkedTargetRule
+public import AcornRung1Archive.CurrentForkedTargetRungBoth
 
 @[expose] public section
 

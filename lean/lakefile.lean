@@ -160,6 +160,10 @@ lean_lib «AcornVerif» where
   roots := #[]
   globs := trackedLibGlobs trackedPackageEntries `AcornVerif
 
+lean_lib «AcornRung1Archive» where
+  roots := #[]
+  globs := trackedLibGlobs trackedPackageEntries `AcornRung1Archive
+
 @[default_target]
 lean_lib «Acorn» where
   roots := #[]
