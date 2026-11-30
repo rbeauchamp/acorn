@@ -2817,17 +2817,6 @@ theorem explorer_cold_rng_nonzero (count : Word.Count) (seed : UInt64) :
     (Explorer.cold count seed).rng ≠ Rng.Xoshiro256.zero :=
   Rng.seed_nonzero _
 
-private theorem reservoir_rng {actions : Nat} (pending : List (Action actions)) (seen : UInt64)
-    (pick : Action actions) (rng : Rng.Xoshiro256) :
-    (reservoir pending seen pick rng).2 = Rng.advance pending.length rng := by
-  induction pending generalizing seen pick rng with
-  | nil => exact congrArg Prod.snd (reservoir_nil seen pick rng)
-  | cons action rest ih =>
-    rw [reservoir_cons]
-    dsimp only
-    rw [ih _ _ _, Rng.nextBelow_transition, List.length_cons, advance_add]
-    rfl
-
 private theorem declared_calm_iff {count : Word.Count} (rng : Rng.Xoshiro256) :
     decide ((rng.next.1 >>> 11).toNat < 10737418 * 2 ^ 23) = false →
       (beginExploration count declaredRate rng).1 = none := by
@@ -2932,15 +2921,14 @@ private theorem stepOver_transition {count : Word.Count} (hCount : count.word.to
     | none =>
       rw [hB] at hRngMatch
       have hG : (pol.greedy (beginExploration count pol.epsilon ex.rng).2).2 =
-          Rng.advance (pol.candidates.length + 1) ex.rng := by
-        rw [PolicySnapshot.greedy_def, reservoir_rng, hRngMatch, ← advance_add]
-      have hLen := Nat.le_trans (AcornVerif.Resource.Twin.candidates_length pol) hCount
-      have hNz : (Rng.advance (pol.candidates.length + 1) ex.rng) ≠ Rng.Xoshiro256.zero :=
+          Rng.advance (1 + count.word.toNat) ex.rng := by
+        rw [PolicySnapshot.greedy_rng, hRngMatch, ← Rng.advance_add]
+      have hNz : (Rng.advance (1 + count.word.toNat) ex.rng) ≠ Rng.Xoshiro256.zero :=
         Rng.advance_nonzero _ _ hZero
       dsimp only
       rw [hG]
       refine ⟨hNz, Or.inr ⟨rfl, leftToServe_remLeft_le none,
-        ⟨pol.candidates.length + 1, by omega, by omega, rfl⟩, fun _ => rfl⟩⟩
+        ⟨1 + count.word.toNat, by omega, by omega, rfl⟩, fun _ => rfl⟩⟩
 
 private theorem drain_to_idle {count : Word.Count} (hCount : count.word.toNat ≤ 9)
     (ex : Nat → Explorer count)
@@ -3138,7 +3126,7 @@ theorem greedyFresh_action_mem {interface : Interface} {profile : FeatureProfile
       simp only [snap, Controller.snapshot_def]
     rw [hEps]
     exact declared_calm_iff _ calm
-  rw [hAct, Explorer.stepOver_greedy _ _ unserved hCalmBegin, PolicySnapshot.greedy_def]
+  rw [hAct, Explorer.stepOver_greedy _ _ unserved hCalmBegin, PolicySnapshot.greedy_action]
   cases hC : snap.candidates with
   | nil => exact absurd hC hNe
   | cons c cs => exact reservoir_nonempty c cs _ _
