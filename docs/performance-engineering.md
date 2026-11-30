@@ -196,7 +196,8 @@ sources. Project outputs still build cold in every
 gate run. One run of `./scripts/verify.sh` bounds the cold build and every check
 with one fixed deadline. The gate runs the command twice, each run under its own
 deadline: `./scripts/verify.sh build-executing` selects every module outside
-`AcornVerif` except `AcornTools.AxiomPins`, and every executable. It builds these
+`AcornVerif` except the `AcornTools.AxiomPins` modules
+(`lean/AcornTools/AxiomPins/*.lean`), and every executable. It builds these
 targets and their dependencies, with native objects where applicable. The
 complete command selects every tracked module, including the proof library
 and axiom pins, and reuses outputs only where Lake's traces match. So in the gate

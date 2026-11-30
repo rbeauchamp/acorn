@@ -31,14 +31,17 @@ def siteSources (requireClean : Bool := true) : IO Unit := do
 def sources : IO (Array Name) := do
   siteSources
   let actual ← AcornModuleInventory.allModules
-  let tools := AcornModuleInventory.toolingModules
   require (actual.toList.eraseDups.length == actual.size) "duplicate discovered module"
-  require (tools.toList.eraseDups.length == tools.size) "duplicate registered module"
+  let mut toolCount := 0
   for name in actual do
-    require (AcornModuleInventory.libraryModule name || tools.contains name)
+    let isLib := AcornModuleInventory.libraryModule name
+    let isTool := AcornModuleInventory.isToolingModule name
+    require (isLib || isTool)
       s!"unowned maintained module {name}"
-  for name in tools do
-    require (actual.contains name) s!"stale module owner {name}"
+    require (!(isLib && isTool))
+      s!"module owned as both library and tooling {name}"
+    if isTool then toolCount := toolCount + 1
+  require (toolCount > 0) "no tooling modules discovered"
   return actual
 
 def inventory (modules : Array Name) : IO (Array (String × Name) × Array String) := do

@@ -825,8 +825,8 @@ at every cap (`blocked_infeasible`). The owners of the table's theorems are the
 [world admission proofs](../lean/AcornVerif/CurrentWorld.lean) (where `retained_records_bound` bounds logical variable-size record counts only, without promising allocation success or bounding allocator/node byte overhead),
 [world geometry](../lean/Acorn/Host/Geometry.lean),
 [day-cycle world proofs](../lean/AcornVerif/Intent/DayCycleWorld.lean),
-[decision contracts](../lean/Acorn/Decisions.lean) and
-[proof-library decision contracts](../lean/AcornVerif/Decisions.lean). Separate
+and the [decision contracts](decision-contracts.md) (sharded across
+`lean/Acorn/**/Decisions.lean` and `lean/AcornVerif/**/Decisions.lean`). Separate
 real/rational model modules carry explicit scope limits: `AcornVerif.Energy`
 (`exhausted_bound`, `exhaustion_rate_at_build`, giving `X · 24 ≤ 2000 + 4 · N`)
 proves its conservation bound conditionally on `Ledger.conserved` (which must
@@ -856,9 +856,11 @@ certificate proves its row below, and a rejected or missing one proves nothing.
 The checkers are in [the certificate module](../lean/Acorn/Host/Certificate.lean)
 and the theorems in
 [the certificate proofs](../lean/AcornVerif/CurrentCertificates.lean).
-[AcornVerif.Decisions](../lean/AcornVerif/Decisions.lean) states each checker's
-Regula contract, which says what its acceptance establishes, and
-[Acorn.Decisions](../lean/Acorn/Decisions.lean) registers the checker.
+[AcornVerif.HostEndurance.Decisions](../lean/AcornVerif/HostEndurance/Decisions.lean)
+(namespace `AcornVerif.Decisions`) states each checker's Regula contract, which
+says what its acceptance establishes, and
+[Acorn.Host.Certificate.Decisions](../lean/Acorn/Host/Certificate/Decisions.lean)
+(namespace `Acorn.Decisions`) registers the checker.
 
 | Certificate | The checker accepts when | What acceptance proves | Theorems |
 |---|---|---|---|
@@ -2649,7 +2651,9 @@ updated values must satisfy the same admission as initial construction. Learned
 code cannot import host/handcrafted owners except at explicit composition roots.
 A provenance witness declares an origin; review must assess whether it is honest.
 The viewer receives telemetry and requests lifecycle stop only.
-[Acorn.Decisions](../lean/Acorn/Decisions.lean) registers the admissions, parsers
+The sharded executing decision registries (`lean/Acorn/**/Decisions.lean`,
+namespace `Acorn.Decisions`, indexed in [decision contracts](decision-contracts.md))
+register the admissions, parsers
 and validity tests of the executing library for which a property of the accepted
 or refused result is proved, with what each proof establishes; the
 ownership audit requires a contract about the whole function whose condition
@@ -2700,5 +2704,5 @@ bin holds `⌊W / n⌋` or `⌊W / n⌋ + 1` preimages generalized over word siz
 so arithmetic over `2^64` is never evaluated, and
 `next_below_word_bins_within_one` instantiates `W = 2^64` (for example, at
 `n = 3`, bin `0` has `(2^64 + 2) / 3` preimages against `(2^64 − 1) / 3` for
-bins `1` and `2`). Notable non-obvious decision contract boundaries registered in `Acorn.Decisions` (`lean/Acorn/Decisions.lean`) include: control-body decoding separates soundness (`Decisions.control_command`, establishing via `Json.parse_sound` that `controlCommand` accepts only bodies satisfying `Host.Viewer.ControlSpelled`, paired with `Decisions.control_command_value` binding the returned command value to `Host.Viewer.ControlSpelled`, without claiming completeness over arbitrary RFC 8259 whitespace or escapes) from completeness (`Decisions.control_command_written`, proving acceptance for any `Host.Viewer.ControlBody` whose bytes equal the exact compact UTF-8 spelling `{"cmd":"<word>"}` of a recognized command—excluding bodies with leading, interior, or trailing whitespace or escapes), while the zero-JS HTML viewer submits lifecycle controls through standard HTML forms to `POST /control/form` (`Host.Viewer.authorizeFormCommand`, backed by `AuthorizedFormCommand.post`, `AuthorizedFormCommand.token_eq`, and `authorizeFormCommand_spec`, preserving the exact same HTTP POST, `Content-Length`, body-size, and per-start token checks); `Decisions.token_matches` establishes functional equality only and makes no compiler or hardware timing claim; `Decisions.schema_covers` is sound-only because `Host.Viewer.schemaCovers` walks tables in schema order and refuses fitting tables listed in another order; `Decisions.column_fits` is complete-only over `browserColumns` × `browserSchema` (accepting unshipped columns); `Decisions.conversion_indexed` checks `.absentIndices` against the first matching `BrowserRule.each (.nullable (.range upper))` (`upper ≤ 2^31`); `Decisions.unit_feature` passes tag `0x1D` twice to `Rng.hash3` (`config.seed ^^^ 0x1D` and `0x1D`) without cancelling because `Rng.mix64` mixes the first word (including adding `0x9e3779b97f4a7c15`) before XORing the second, and masking `capacity - 1` equals `% dimension.capacity` since capacity is a power of two `≤ 2^32`; `Decisions.day_phase` partitions each day with eighth `max 1 (dayLength / 8)`, keeping overflow slots past each half's third eighth in phases `3` and `7` (for example, a 20-step day maps slots `0..9` to `0,0,1,1,2,2,3,3,3,3` and `10..19` to `4,4,5,5,6,6,7,7,7,7`); and `Decisions.snapshot_masses` specifies tie-window `0x358637bd` (`1e-6`) with `PolicySnapshot.best` folding `Binary32.Less` from action `0`. See
+bins `1` and `2`). Notable non-obvious decision contract boundaries registered in `Acorn.Decisions` (`lean/Acorn/**/Decisions.lean`) include: control-body decoding separates soundness (`Decisions.control_command`, establishing via `Json.parse_sound` that `controlCommand` accepts only bodies satisfying `Host.Viewer.ControlSpelled`, paired with `Decisions.control_command_value` binding the returned command value to `Host.Viewer.ControlSpelled`, without claiming completeness over arbitrary RFC 8259 whitespace or escapes) from completeness (`Decisions.control_command_written`, proving acceptance for any `Host.Viewer.ControlBody` whose bytes equal the exact compact UTF-8 spelling `{"cmd":"<word>"}` of a recognized command—excluding bodies with leading, interior, or trailing whitespace or escapes), while the zero-JS HTML viewer submits lifecycle controls through standard HTML forms to `POST /control/form` (`Host.Viewer.authorizeFormCommand`, backed by `AuthorizedFormCommand.post`, `AuthorizedFormCommand.token_eq`, and `authorizeFormCommand_spec`, preserving the exact same HTTP POST, `Content-Length`, body-size, and per-start token checks); `Decisions.token_matches` establishes functional equality only and makes no compiler or hardware timing claim; `Decisions.schema_covers` is sound-only because `Host.Viewer.schemaCovers` walks tables in schema order and refuses fitting tables listed in another order; `Decisions.column_fits` is complete-only over `browserColumns` × `browserSchema` (accepting unshipped columns); `Decisions.conversion_indexed` checks `.absentIndices` against the first matching `BrowserRule.each (.nullable (.range upper))` (`upper ≤ 2^31`); `Decisions.unit_feature` passes tag `0x1D` twice to `Rng.hash3` (`config.seed ^^^ 0x1D` and `0x1D`) without cancelling because `Rng.mix64` mixes the first word (including adding `0x9e3779b97f4a7c15`) before XORing the second, and masking `capacity - 1` equals `% dimension.capacity` since capacity is a power of two `≤ 2^32`; `Decisions.day_phase` partitions each day with eighth `max 1 (dayLength / 8)`, keeping overflow slots past each half's third eighth in phases `3` and `7` (for example, a 20-step day maps slots `0..9` to `0,0,1,1,2,2,3,3,3,3` and `10..19` to `4,4,5,5,6,6,7,7,7,7`); and `Decisions.snapshot_masses` specifies tie-window `0x358637bd` (`1e-6`) with `PolicySnapshot.best` folding `Binary32.Less` from action `0`. See
 [learned-only binding](learned-only-binding.md) and [verification](verification.md).

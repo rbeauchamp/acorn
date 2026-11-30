@@ -1,7 +1,7 @@
 module
 
 public import Lean
-import AcornTools.ModuleInventory
+public import AcornTools.ModuleInventory
 import AcornTools.Ownership
 import AcornTools.Boundary.Departures
 import AcornTools.TrackedFiles
@@ -21,7 +21,7 @@ def compositionRoots : Array Name :=
     `Acorn.TemporalDriver, `Acorn.AgentDriver]
 
 def registry (name : Name) : Bool :=
-  AcornArtifacts.nameEq name AcornModuleInventory.decisionRegistry
+  AcornModuleInventory.isDecisionRegistry name
 
 def entry (name : Name) : Bool := AcornArtifacts.nameIsPrefixOf `Entry name
 
@@ -49,7 +49,8 @@ def worldOwners : Array Name := gridOwners ++ microduckOwners
 def worldIndependent (name : Name) : Bool :=
   AcornArtifacts.nameIsPrefixOf `Acorn.Handcrafted name && !nameIn worldOwners.toList name
 
-def proofContracts : Name := `AcornVerif.Decisions
+def isProofContracts (name : Name) : Bool :=
+  AcornModuleInventory.isProofDecisionRegistry name
 
 def leanIntentBridge : Name := `AcornVerif.LeanIntentBridge
 
@@ -71,10 +72,11 @@ def isProofOnlyModule (mod : Name) : Bool := AcornArtifacts.isProofOnlyModule mo
 def execPackageImportAllowed (pkgName? : Option Name) (mod : Name) : Bool :=
   AcornArtifacts.execPackageImportAllowed pkgName? mod
 
-def importAllowedFor (decisionReg : Name) (owner imported : Name) : Bool :=
+def importAllowed (owner imported : Name) : Bool :=
   if AcornArtifacts.nameIsPrefixOf `Init imported then true
-  else if AcornArtifacts.nameEq imported decisionReg then false
-  else if AcornArtifacts.nameEq owner decisionReg then
+  else if AcornModuleInventory.isDecisionRegistry imported then false
+  else if AcornModuleInventory.isProofDecisionRegistry imported then false
+  else if AcornModuleInventory.isDecisionRegistry owner then
     AcornArtifacts.nameIsPrefixOf `Acorn imported ||
       nameIn [`Regula.Contract, `Regula.Decision] imported
   else if generatorOnly owner && generatorExcluded imported then false
@@ -83,7 +85,7 @@ def importAllowedFor (decisionReg : Name) (owner imported : Name) : Bool :=
       (hasPrefixIn [`Acorn, `AcornVerif, `Mathlib, `Lean, `Std] imported ||
         (AcornArtifacts.nameEq owner leanIntentBridge &&
           AcornArtifacts.nameIsPrefixOf `LeanIntent imported) ||
-        (AcornArtifacts.nameEq owner proofContracts &&
+        (isProofContracts owner &&
           AcornArtifacts.nameEq imported `Regula.Contract))
   else if nativeBootstrap owner then
     AcornArtifacts.nameIsPrefixOf `NativeApp imported ||
@@ -97,9 +99,6 @@ def importAllowedFor (decisionReg : Name) (owner imported : Name) : Bool :=
   else if learned owner then learned imported
   else if worldIndependent owner then learned imported || worldIndependent imported
   else true
-
-def importAllowed (owner imported : Name) : Bool :=
-  importAllowedFor AcornModuleInventory.decisionRegistry owner imported
 
 def reject {α : Type} (owner : Name) (reason : String) : IO α :=
   throw (IO.userError s!"Lean boundary {owner}: {reason}")
@@ -199,22 +198,22 @@ def admitAttributeInstance (attrInst : Syntax) : Except String Unit :=
   | _ => .error "malformed attribute instance syntax"
 
 def toolingMetaImportAllowed (owner imported : Name) : Bool :=
-  AcornArtifacts.nameEq owner `AcornTools.AxiomPins &&
+  AcornArtifacts.nameEq owner `AcornTools.AxiomPins.Core &&
     nameIn [`Lean.Elab.Command, `Lean.Util.CollectAxioms] imported
 
-def importAllAllowedFor (decisionReg : Name) (owner imported : Name) : Bool :=
+def importAllAllowed (owner imported : Name) : Bool :=
   AcornArtifacts.nameIsPrefixOf `Init imported ||
     (AcornArtifacts.nameEq imported `Regula.Contract &&
-      (AcornArtifacts.nameEq owner decisionReg || AcornArtifacts.nameEq owner proofContracts))
+      (AcornModuleInventory.isDecisionRegistry owner || isProofContracts owner))
 
-def admitModuleHeaderFor (decisionReg : Name) (owner : Name) (isModule : Bool)
+def admitModuleHeader (owner : Name) (isModule : Bool)
     (imports : List Import) (isTooling : Bool) : Except String Unit := do
   unless isModule do
     throw "source file must use Lean 4 module header"
   for imported in imports do
     if imported.isMeta && !(isTooling && toolingMetaImportAllowed owner imported.module) then
       throw s!"meta import is forbidden: {imported.module}"
-    if imported.importAll && !importAllAllowedFor decisionReg owner imported.module then
+    if imported.importAll && !importAllAllowed owner imported.module then
       throw s!"import all is forbidden: {imported.module}"
 
 partial def inspectSyntax (owner : Name) (nodeSyntax : Syntax) : IO Unit := do
@@ -276,14 +275,14 @@ def inspectModuleHeader (owner : Name) (isTooling : Bool) : IO Unit := do
   let (header, _, initialMessages) ← Parser.parseHeader context
   if initialMessages.hasErrors then reject owner "header parse failed"
   let rawImports := (Elab.headerToImports header (includeInit := false)).toList
-  match admitModuleHeaderFor AcornModuleInventory.decisionRegistry owner
-      (Elab.HeaderSyntax.isModule header) rawImports isTooling with
+  match admitModuleHeader owner (Elab.HeaderSyntax.isModule header) rawImports isTooling with
   | .ok () => pure ()
   | .error reason => reject owner reason
 
-def inspectModuleHeaders (modules : Array Name) (tooling : Array Name) : IO Unit := do
+def inspectModuleHeaders (modules : Array Name)
+    (isTooling : Name → Bool := AcornModuleInventory.isToolingModule) : IO Unit := do
   for mod in modules do
-    inspectModuleHeader mod (tooling.contains mod)
+    inspectModuleHeader mod (isTooling mod)
 
 def inspectSource (parserEnv : Environment) (admitted : AcornArtifacts.AdmittedClosure)
     (owners : Array Name) (owner : Name) : IO Unit := do
@@ -293,8 +292,7 @@ def inspectSource (parserEnv : Environment) (admitted : AcornArtifacts.AdmittedC
   let (header, initial, initialMessages) ← Parser.parseHeader context
   if initialMessages.hasErrors then reject owner "header parse failed"
   let rawImports := (Elab.headerToImports header (includeInit := false)).toList
-  match admitModuleHeaderFor AcornModuleInventory.decisionRegistry owner
-      (Elab.HeaderSyntax.isModule header) rawImports false with
+  match admitModuleHeader owner (Elab.HeaderSyntax.isModule header) rawImports false with
   | .ok () => pure ()
   | .error reason => reject owner reason
   for imported in Elab.headerToImports header do
@@ -444,7 +442,7 @@ unsafe def command (args : List String) : IO UInt32 := do
   let owners := projectMods.filter
     (if proofs then fun name => proofOwner name || registry name else governed)
   if args == ["source"] then
-    inspectModuleHeaders (← AcornModuleInventory.allModules) AcornModuleInventory.toolingModules
+    inspectModuleHeaders (← AcornModuleInventory.allModules)
   if args == ["compiled"] then AcornBoundaryAudit.compiled owners
   Lean.enableInitializersExecution
   AcornBoundaryAudit.sources owners proofs
@@ -499,15 +497,61 @@ private theorem selfCheck_attribute_escapes_refused :
   decide
 
 private theorem selfCheck_module_header_gate :
-    (admitModuleHeaderFor `Acorn.Decisions `Acorn.State false [] false).isOk = false ∧
-    (admitModuleHeaderFor `Acorn.Decisions `Acorn.State true [{ module := `Acorn.Cost, isMeta := true }] false).isOk = false ∧
-    (admitModuleHeaderFor `Acorn.Decisions `Acorn.State true [{ module := `Acorn.Cost, importAll := true }] false).isOk = false ∧
-    (admitModuleHeaderFor `Acorn.Decisions `AcornVerif.Kernel true [{ module := `Mathlib.Data.Nat.Basic, importAll := true }] false).isOk = false ∧
-    (admitModuleHeaderFor `Acorn.Decisions `AcornTools.Frame true [{ module := `Lean.Elab.Command, isMeta := true }] true).isOk = false ∧
-    (admitModuleHeaderFor `Acorn.Decisions `AcornTools.AxiomPins true [{ module := `Mathlib.Tactic.Ring, isMeta := true }] true).isOk = false ∧
-    (admitModuleHeaderFor `Acorn.Decisions `AcornTools.AxiomPins true [{ module := `Lean.Elab.Command, isMeta := true }] true).isOk = true ∧
-    (admitModuleHeaderFor `Acorn.Decisions `Acorn.Conversion true [{ module := `Init.Data.UInt.Log2, importAll := true }] false).isOk = true ∧
-    (admitModuleHeaderFor `Acorn.Decisions `Acorn.Decisions true [{ module := `Regula.Contract, importAll := true }] false).isOk = true := by
+    (admitModuleHeader `Acorn.State false [] false).isOk = false ∧
+    (admitModuleHeader `Acorn.State true [{ module := `Acorn.Cost, isMeta := true }] false).isOk = false ∧
+    (admitModuleHeader `Acorn.State true [{ module := `Acorn.Cost, importAll := true }] false).isOk = false ∧
+    (admitModuleHeader `AcornVerif.Kernel true [{ module := `Mathlib.Data.Nat.Basic, importAll := true }] false).isOk = false ∧
+    (admitModuleHeader `AcornTools.Frame true [{ module := `Lean.Elab.Command, isMeta := true }] true).isOk = false ∧
+    (admitModuleHeader `AcornTools.Frame true [{ module := `AcornTools.AxiomPins.Core, isMeta := true }] true).isOk = false ∧
+    (admitModuleHeader `AcornTools.AxiomPinsExtra true [{ module := `Lean.Elab.Command, isMeta := true }] true).isOk = false ∧
+    (admitModuleHeader `AcornTools.AxiomPins.Core true [{ module := `Mathlib.Tactic.Ring, isMeta := true }] true).isOk = false ∧
+    (admitModuleHeader `AcornTools.AxiomPins true [{ module := `Lean.Elab.Command, isMeta := true }] true).isOk = false ∧
+    (admitModuleHeader `AcornTools.AxiomPins.Core true [{ module := `Lean.Elab.Command, isMeta := true }, { module := `Lean.Util.CollectAxioms, isMeta := true }] true).isOk = true ∧
+    (admitModuleHeader `AcornTools.AxiomPins.Core true [{ module := `AcornTools.AxiomPins.Core, isMeta := true }] true).isOk = false ∧
+    (admitModuleHeader `AcornTools.AxiomPins.Host true [{ module := `AcornTools.AxiomPins.Core, isMeta := true }] true).isOk = false ∧
+    (admitModuleHeader `AcornTools.AxiomPins.Host true [{ module := `Lean.Elab.Command, isMeta := true }] true).isOk = false ∧
+    (admitModuleHeader `AcornTools.AxiomPins.Core true [{ module := `Lean.Elab.Command, isMeta := true }] false).isOk = false ∧
+    (admitModuleHeader `Acorn.Conversion true [{ module := `Init.Data.UInt.Log2, importAll := true }] false).isOk = true ∧
+    (admitModuleHeader `Acorn.Decisions true [{ module := `Regula.Contract, importAll := true }] false).isOk = true ∧
+    (admitModuleHeader `Acorn.Host.Viewer.Decisions true [{ module := `Regula.Contract, importAll := true }] false).isOk = true ∧
+    (admitModuleHeader `Acorn.Host.Viewer.Decisions true [{ module := `Regula.Decision, importAll := true }] false).isOk = false ∧
+    (admitModuleHeader `Acorn.Decisions.Helper true [{ module := `Regula.Contract, importAll := true }] false).isOk = false ∧
+    (admitModuleHeader `AcornVerif.Decisions true [{ module := `Regula.Contract, importAll := true }] false).isOk = true ∧
+    (admitModuleHeader `AcornVerif.Agreement.Decisions true [{ module := `Regula.Contract, importAll := true }] false).isOk = true ∧
+    (admitModuleHeader `AcornVerif.Intent.Decisions true [{ module := `Regula.Contract, importAll := true }] false).isOk = false := by
+  decide
+
+private theorem selfCheck_decision_and_tooling_inventory :
+    AcornModuleInventory.isDecisionRegistry `Acorn.Decisions = true ∧
+    AcornModuleInventory.isDecisionRegistry `Acorn.Core.Decisions = true ∧
+    AcornModuleInventory.isDecisionRegistry `Acorn.Host.Viewer.Decisions = true ∧
+    AcornModuleInventory.isDecisionRegistry `Acorn.Decisions.Helper = false ∧
+    AcornModuleInventory.isDecisionRegistry `Acorn.Decisions.Decisions = false ∧
+    AcornModuleInventory.isDecisionRegistry `AcornVerif.Decisions = false ∧
+    AcornModuleInventory.isDecisionRegistry `NativeApp.Decisions = false ∧
+    AcornModuleInventory.isDecisionRegistry `Decisions = false ∧
+    AcornModuleInventory.isProofDecisionRegistry `AcornVerif.Decisions = true ∧
+    AcornModuleInventory.isProofDecisionRegistry `AcornVerif.Agreement.Decisions = true ∧
+    AcornModuleInventory.isProofDecisionRegistry `AcornVerif.CurrentWorld.Decisions = true ∧
+    AcornModuleInventory.isProofDecisionRegistry `AcornVerif.Intent.Decisions = false ∧
+    AcornModuleInventory.isProofDecisionRegistry `AcornVerif.Intent.Sub.Decisions = false ∧
+    AcornModuleInventory.isProofDecisionRegistry `AcornVerif.Decisions.Helper = false ∧
+    AcornModuleInventory.isProofDecisionRegistry `AcornVerif.Decisions.Decisions = false ∧
+    AcornModuleInventory.isProofDecisionRegistry `Acorn.Decisions = false ∧
+    AcornModuleInventory.isToolingModule `Bootstrap = true ∧
+    AcornModuleInventory.isToolingModule `Bootstrap.Extra = false ∧
+    AcornModuleInventory.isToolingModule `AcornTools = true ∧
+    AcornModuleInventory.isToolingModule `AcornTools.Gate = true ∧
+    AcornModuleInventory.isToolingModule `AcornTools.AxiomPins.Core = true ∧
+    AcornModuleInventory.isToolingModule `AcornToolsExtra = false ∧
+    AcornModuleInventory.isToolingModule `Acorn.State = false ∧
+    AcornModuleInventory.isToolingModule `Entry.AcornCore = false ∧
+    AcornModuleInventory.nativeModule `Acorn.State = true ∧
+    AcornModuleInventory.nativeModule `Acorn.Decisions = false ∧
+    AcornModuleInventory.nativeModule `Acorn.Host.Viewer.Decisions = false ∧
+    AcornModuleInventory.nativeModule `NativeApp.Core = true ∧
+    AcornModuleInventory.nativeModule `Entry.AcornCore = true ∧
+    AcornModuleInventory.nativeModule `AcornVerif.Kernel = false := by
   decide
 
 private theorem selfCheck_package_and_proof_isolation :
@@ -520,10 +564,24 @@ private theorem selfCheck_package_and_proof_isolation :
     execPackageImportAllowed (some `«acorn-contracts-exec») `AcornContracts.Kernel = true ∧
     execPackageImportAllowed (some `«acorn-primitives») `AcornPrimitives.SwiftTd = true ∧
     execPackageImportAllowed none `Init.Prelude = true ∧
-    importAllowedFor `Acorn.Decisions `Acorn.State `LeanIntent.Confirmation = false ∧
-    importAllowedFor `Acorn.Decisions `Acorn.State `AcornVerif.Kernel = false ∧
-    importAllowedFor `Acorn.Decisions `AcornVerif.Kernel `LeanIntent.Confirmation = false ∧
-    importAllowedFor `Acorn.Decisions `AcornVerif.LeanIntentBridge `LeanIntent.Confirmation = true := by
+    importAllowed `Acorn.State `LeanIntent.Confirmation = false ∧
+    importAllowed `Acorn.State `AcornVerif.Kernel = false ∧
+    importAllowed `AcornVerif.Kernel `LeanIntent.Confirmation = false ∧
+    importAllowed `AcornVerif.LeanIntentBridge `LeanIntent.Confirmation = true ∧
+    importAllowed `Acorn.Decisions `Acorn.Agreement = true ∧
+    importAllowed `Acorn.Host.Viewer.Decisions `Acorn.Host.Viewer.Line = true ∧
+    importAllowed `Acorn.Host.Viewer.Decisions `Regula.Contract = true ∧
+    importAllowed `Acorn.Host.Viewer.Decisions `Regula.Decision = true ∧
+    importAllowed `Acorn.Host.Viewer.Decisions `Acorn.Core.Decisions = false ∧
+    importAllowed `Acorn.State `Acorn.Host.Viewer.Decisions = false ∧
+    importAllowed `AcornVerif.Kernel `Acorn.Host.Viewer.Decisions = false ∧
+    importAllowed `AcornVerif.Decisions `Regula.Contract = true ∧
+    importAllowed `AcornVerif.Agreement.Decisions `Regula.Contract = true ∧
+    importAllowed `AcornVerif.Agreement.Decisions `Regula.Decision = false ∧
+    importAllowed `AcornVerif.Kernel `AcornVerif.Agreement.Decisions = false ∧
+    importAllowed `AcornVerif.Agreement.Decisions `AcornVerif.CurrentWorld.Decisions = false ∧
+    importAllowed `AcornVerif.Intent.Implementations `AcornVerif.Intent.Decisions = true ∧
+    importAllowed `AcornVerif.Intent.Decisions `Regula.Contract = false := by
   decide
 
 private theorem selfCheck_noncomputable_refusal :

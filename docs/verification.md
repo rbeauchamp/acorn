@@ -166,7 +166,8 @@ run as a pass. Run the complete command to check all verification owners.
 Every Git-tracked Lean source below `lean/` must be a regular file and a module
 of the libraries Acorn, AcornVerif, NativeApp, AcornDocument or Entry, which
 [the Lake configuration](../lean/lakefile.lean) assigns only from tracked
-modules, or a listed tool module. The [Regula audit](#regula-audit) claims the
+modules, or a tool module admitted by `AcornModuleInventory.isToolingModule`
+(Bootstrap or under `AcornTools`). The [Regula audit](#regula-audit) claims the
 first four with Bootstrap; Entry holds the executables' roots and `Entry.Forever`. Every retained
 native target is built and checked against Lake's evaluated targets and compiled
 entry owners; each executable root must be a maintained module. Ownership
@@ -818,7 +819,8 @@ described after the frame check below. The gate provisions the pinned dependenci
 then runs the command twice, from cold project outputs, each run under its own
 360-second deadline. The first, `./scripts/verify.sh build-executing`, admits the
 sources as the complete command does, then selects every module outside the proof
-library `AcornVerif` except `AcornTools.AxiomPins`, and every executable. It builds
+library `AcornVerif` except the `AcornTools.AxiomPins` modules
+(`lean/AcornTools/AxiomPins/*.lean`), and every executable. It builds
 these targets and their dependencies, with native objects where applicable, and
 admits nothing after the build. The axiom pins import the proof library, so they
 remain in the second stage despite belonging to the tools. The second is the
@@ -1502,7 +1504,8 @@ gate's lean-intent checker, `lean/AcornTools/Intent.lean`, imports lean-intent, 
 the four readers it runs. The compiler, native runtime, operating system and spawned
 processes stay trusted.
 
-`lean/Acorn/Decisions.lean` states the contracts of the library's decision
+The sharded executing decision registries (`lean/Acorn/**/Decisions.lean`,
+sharing namespace `Acorn.Decisions`) state the contracts of the library's decision
 functions for which a property of the accepted or refused result is proved, and
 registers those functions. A decision function is an admission, parser or
 validity test: its result accepts or refuses an input. A contract is a Regula
@@ -1512,7 +1515,8 @@ inputs that satisfy the written specification, with one accepted and one refused
 input as witnesses. A registration is a declaration of Regula's type
 RegisteredDecision. No rule of Regula reads a contract or a registration: the
 ownership audit requires, for each registered function, a contract with a kind
-in `Acorn.Decisions` or `AcornVerif.Decisions`, so it fails when a contract is
+in an executing decision registry (`Acorn.Decisions`) or a proof decision
+registry (`AcornVerif.Decisions`), so it fails when a contract is
 removed while its function stays registered. A decision procedure whose result
 type is `Decidable` carries both directions in its type and is registered with
 no contract. An admission with an argument or result type that depends on an
@@ -1569,23 +1573,30 @@ No check of Acorn finds a decision function that is not registered. `docs/decisi
 a `Bool`, `Option`, `Except` or `Decidable` result that carry no contract, with
 the reason for each group. That list has no check of completeness: a new
 definition with such a result can arrive with no contract and no entry. No kind
-says that a specification is the intended one. `Acorn.Decisions` belongs to the
-Acorn library, so the claim covers it, and it registers no function of another
-library. It is the only module that imports Regula's registration type. No module
-imports it, so no entry point links what it declares; the boundary audit admits
-it with the proof sources and refuses an import of it. `AcornVerif.Decisions`
-states the contracts whose proofs need the proof library. Their functions are
-registered in `Acorn.Decisions`, and the ownership audit counts a contract with a
-kind in either module toward a registration. It requires each statement there
-with no kind by name. The certificate checkers have their contracts there. No
-checker is complete about its goal, so a refused certificate establishes nothing
-about whether the goal can be reached: the blocked checker and the stance
-checker carry the sound kind. The replay checker carries the two-way kind about
-its action list: it accepts exactly an action list of at least one and at most
-the cap actions whose run of the executed world step, from the world with the
-goal installed, ends in a world in which the goal is attained. The world step
-decides propositions in the place of its tests, so that specification shares no
-test with the checker. `docs/decision-contracts.md` lists the functions of `lean/AcornVerif/Decisions.lean` that keep no
+says that a specification is the intended one. Each executing decision registry
+(`AcornModuleInventory.isDecisionRegistry`, `lean/Acorn/**/Decisions.lean`,
+namespace `Acorn.Decisions`) belongs to the Acorn library, so the claim covers
+it, and it registers no function of another library. Only executing decision
+registries may import Regula's registration type. No module may import any
+executing or proof decision registry, so no entry point links what they declare;
+the boundary audit admits executing decision registries with the proof sources
+and refuses any import of a decision registry. The proof decision registries
+(`AcornModuleInventory.isProofDecisionRegistry`,
+`lean/AcornVerif/**/Decisions.lean` outside `AcornVerif.Intent`, namespace
+`AcornVerif.Decisions`) state the contracts whose proofs need the proof library.
+Their functions are registered in an executing decision registry, and the
+ownership audit counts a contract with a kind in any executing or proof decision
+registry toward a registration. It requires each statement there with no kind by
+name. The certificate checkers have their contracts there. No checker is
+complete about its goal, so a refused certificate establishes nothing about
+whether the goal can be reached: the blocked checker and the stance checker
+carry the sound kind. The replay checker carries the two-way kind about its
+action list: it accepts exactly an action list of at least one and at most the
+cap actions whose run of the executed world step, from the world with the goal
+installed, ends in a world in which the goal is attained. The world step decides
+propositions in the place of its tests, so that specification shares no test
+with the checker. `docs/decision-contracts.md` lists the functions of the proof
+decision registries (`lean/AcornVerif/**/Decisions.lean`) that keep no
 kind, with the reason for each and which of them are also remaining work of
 issue 105.
 
@@ -1640,17 +1651,19 @@ instances—and read what each constant mentions as Lean's kernel checks it, so
 an axiom that a claimed constant reaches only through an inductive type's block
 counts, and new declarations cannot bypass the audit through namespace aliases
 or source formatting. The tools make no such check across all claimed constants.
-To complement RG1003 and RG1005, the tool module `AcornTools.AxiomPins` pins
-the exact transitive axiom sets of selected theorems (`AcornTools.AxiomPins.pins`)
-during elaboration via a compile-time command-elaboration check
+To complement RG1003 and RG1005, the sharded tool modules under
+`lean/AcornTools/AxiomPins/*.lean` (`AcornTools.AxiomPins.Core` and its per-area
+pin shards) pin the exact transitive axiom sets of selected theorems during
+elaboration via a compile-time command-elaboration check
 (`AcornTools.AxiomPins.verifyPins`, backed by Lean's Lean.Elab.Command and
-Lean.collectAxioms) that fails the build if the pin table is empty, any pinned
-declaration is missing from the environment, any pinned declaration or expected
-axiom is duplicated, or a declaration's sorted transitive axiom set differs in
-either direction (extra unexpected axiom or missing expected axiom) from its
-pinned set. Verification builds every discovered module, `AcornTools.AxiomPins`
-included, so any drift in a pinned dependency set fails the build; the module
-imports the proof library and lies outside the Regula claim with the other tools.
+Lean.collectAxioms) that fails the build if a shard's pin table is empty, any
+pinned declaration is missing from the environment, any pinned declaration or
+expected axiom is duplicated, or a declaration's sorted transitive axiom set
+differs in either direction (extra unexpected axiom or missing expected axiom)
+from its pinned set. Verification builds every discovered module, all
+`lean/AcornTools/AxiomPins/*.lean` shards included, so any drift in a pinned
+dependency set fails the build; the domain shards import the proof library and
+lie outside the Regula claim with the other tools.
 
 **Proof holes and compiler-trusting proofs.** RG1002 refuses a constant that
 depends on Lean's proof-hole axiom, directly or through an import, and RG1004 one
@@ -1690,10 +1703,11 @@ enforces Lean 4 `module` headers across every maintained `.lean` source in
 AcornModuleInventory.allModules (covering Entry and all `AcornTools` modules
 outside Regula's claim as well as all claimed libraries, excluding
 `lean/lakefile.lean`) without allowNonModules overrides, refusing `meta`
-imports everywhere except `AcornTools.AxiomPins`'s two reviewed imports
+imports everywhere except `AcornTools.AxiomPins.Core`'s two reviewed imports
 (Lean.Elab.Command and Lean.Util.CollectAxioms) and refusing `import all`
-everywhere except Init modules and Regula.Contract in `Acorn.Decisions` or
-`AcornVerif.Decisions`.
+everywhere except Init modules and Regula.Contract in executing or proof
+decision registries (`AcornModuleInventory.isDecisionRegistry` or
+`AcornModuleInventory.isProofDecisionRegistry`).
 
 **Kernel replay.** `lake lint` checks every constant of the claim's cone in Lean's
 kernel again from an empty environment, so a proof that the build's own kernel
@@ -1753,8 +1767,10 @@ libraries nor buildable as library modules or executable roots. The tools keep n
 list of those application modules. A new tracked source below
 `lean/AcornTools` is a module of a tool library outside the claim: ownership
 admission enumerates tracked regular `.lean` files from Git and requires each
-tracked source outside the five libraries assigned from tracked modules to be an
-entry of `toolingModules`, and each entry to be a tracked source. A tracked
+tracked source outside the five libraries assigned from tracked modules to be
+admitted by `AcornModuleInventory.isToolingModule` (Bootstrap or a module under
+`AcornTools`), disjoint from `AcornModuleInventory.libraryModule`, with at least
+one tooling module discovered. A tracked
 source below `lean/` that no library has is outside the claim unless a claimed
 module imports it: the same requirement refuses it, and Lake refuses the build
 request for a module that no library has.
