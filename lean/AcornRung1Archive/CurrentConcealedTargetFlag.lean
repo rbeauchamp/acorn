@@ -1,7 +1,7 @@
 module
 
 public import AcornVerif.Perceiving
-public import AcornVerif.CurrentConcealedTargetTwin
+public import AcornRung1Archive.CurrentConcealedTargetTwin
 
 @[expose] public section
 

@@ -3,8 +3,8 @@ module
 public import AcornVerif.CurrentLearnerStep
 public import AcornVerif.CurrentPortable
 public import AcornVerif.CurrentFirstChoice
-public import AcornVerif.CurrentFrameSize
-public import AcornVerif.CurrentOnePlace
+public import AcornRung1Archive.CurrentFrameSize
+public import AcornRung1Archive.CurrentOnePlace
 public import Mathlib.Tactic.Linarith
 public import Mathlib.Tactic.NormNum
 public import Mathlib.Tactic.Positivity

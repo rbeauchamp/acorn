@@ -516,12 +516,173 @@ private def resolves (inventory : SymbolInventory) (name : String) : Bool :=
       inventory.preludeOps.contains name ||
       (libraryRoots.contains name && inventory.library.contains name)
 
+private def splitChar (sep : Char) (chars : List Char) : List (List Char) :=
+  let rec go : List Char → List Char → List (List Char) → List (List Char)
+    | [], cur, acc => (cur.reverse :: acc).reverse
+    | c :: rest, cur, acc =>
+      if c == sep then go rest [] (cur.reverse :: acc)
+      else go rest (c :: cur) acc
+  go chars [] []
+
+private def trimSpaceChars (chars : List Char) : List Char :=
+  ((chars.dropWhile (· == ' ')).reverse.dropWhile (fun c => c == ' ' || c == '\r')).reverse
+
+private def isArchiveIdentStart (c : Char) : Bool :=
+  ('a' ≤ c && c ≤ 'z') || ('A' ≤ c && c ≤ 'Z') || c == '_'
+
+private def isArchiveIdentChar (c : Char) : Bool :=
+  isArchiveIdentStart c || ('0' ≤ c && c ≤ '9') || c == '\'' || c == '.'
+
+private def takeArchiveIdent (chars : List Char) : Option (List Char × List Char) :=
+  let rest := chars.dropWhile (· == ' ')
+  match rest with
+  | c :: _ =>
+    if isArchiveIdentStart c then
+      let ident := rest.takeWhile isArchiveIdentChar
+      let tail := rest.dropWhile isArchiveIdentChar
+      some (ident, tail)
+    else none
+  | [] => none
+
+private def stripArchivePrefixAux : Nat → List Char → List Char
+  | 0, chars => chars.dropWhile (· == ' ')
+  | fuel + 1, chars =>
+    let cur := chars.dropWhile (· == ' ')
+    if "@[".toList.isPrefixOf cur then
+      match cur.dropWhile (· != ']') with
+      | ']' :: rest => stripArchivePrefixAux fuel rest
+      | _ => cur
+    else
+      let mods : List (List Char) :=
+        ["public ".toList, "private ".toList, "protected ".toList,
+          "noncomputable ".toList, "scoped ".toList, "local ".toList]
+      match mods.find? (fun m => m.isPrefixOf cur) with
+      | some m => stripArchivePrefixAux fuel (cur.drop m.length)
+      | none => cur
+
+private def stripArchivePrefix (chars : List Char) : List Char :=
+  stripArchivePrefixAux 8 chars
+
+private def appendDottedParts (base : List String) (ident : List Char) : List String :=
+  base ++ (splitChar '.' ident).filterMap fun seg =>
+    if seg.isEmpty then none else some (String.ofList seg)
+
+private def namespacePartsOfFrames (frames : List (Bool × List String)) : List String :=
+  frames.reverse.foldl (fun acc (isNs, segs) => if isNs then acc ++ segs else acc) []
+
+private def archiveSourceDeclsLines (lines : List (List Char)) :
+    List (List String × Option String) := Id.run do
+  let mut decls : List (List String × Option String) := []
+  let mut frames : List (Bool × List String) := []
+  let mut activeStruct : Option (List String) := none
+  let mut activeInductive : Option (List String) := none
+  for chars in lines do
+    let trimmed := trimSpaceChars chars
+    if trimmed.isEmpty then continue
+    if chars.head? == some ' ' then
+      let indent := (chars.takeWhile (· == ' ')).length
+      let rest := chars.drop indent
+      if let some structParts := activeStruct then
+        if indent == 2 then
+          if let some (fld, after) := takeArchiveIdent rest then
+            let afterTrim := after.dropWhile (· == ' ')
+            if !fld.contains '.' && afterTrim.head? == some ':' then
+              decls := (structParts, some (String.ofList fld)) :: decls
+      else if let some indParts := activeInductive then
+        if "| ".toList.isPrefixOf rest then
+          if let some (ctor, _) := takeArchiveIdent (rest.drop 2) then
+            if !ctor.contains '.' then
+              decls := (indParts ++ [String.ofList ctor], none) :: decls
+    else
+      activeStruct := none
+      activeInductive := none
+      if "namespace ".toList.isPrefixOf chars then
+        if let some (ns, _) := takeArchiveIdent (chars.drop 10) then
+          let segs := (splitChar '.' ns).filterMap fun s =>
+            if s.isEmpty then none else some (String.ofList s)
+          frames := (true, segs) :: frames
+          decls := (namespacePartsOfFrames frames, none) :: decls
+      else if trimmed == "section".toList || "section ".toList.isPrefixOf chars then
+        frames := (false, []) :: frames
+      else if trimmed == "end".toList || "end ".toList.isPrefixOf chars then
+        frames := frames.tailD []
+      else
+        let body := stripArchivePrefix chars
+        let ns := namespacePartsOfFrames frames
+        let declKinds : List (List Char × Nat) :=
+          [("theorem ".toList, 0), ("lemma ".toList, 0), ("def ".toList, 0),
+            ("abbrev ".toList, 0), ("structure ".toList, 1), ("class ".toList, 1),
+            ("inductive ".toList, 2)]
+        if let some (kw, kind) := declKinds.find? (fun p => p.1.isPrefixOf body) then
+          if let some (ident, _) := takeArchiveIdent (body.drop kw.length) then
+            let full := appendDottedParts ns ident
+            decls := (full, none) :: decls
+            if kind == 1 then activeStruct := some full
+            else if kind == 2 then activeInductive := some full
+  return decls.reverse
+
+private def archiveSourceDecls (source : String) : List (List String × Option String) :=
+  archiveSourceDeclsLines (splitChar '\n' source.toList)
+
+private def archiveSourceSymbols (source : String) (acorn acornFields : Std.HashSet String) :
+    Std.HashSet String × Std.HashSet String := Id.run do
+  let mut acorn := acorn
+  let mut acornFields := acornFields
+  for (ownerParts, field?) in archiveSourceDecls source do
+    let owner := ownerParts.foldl Name.str .anonymous
+    match field? with
+    | none => acorn := insertQualifiedParts acorn owner
+    | some fieldName =>
+      acornFields := insertQualifiedField acornFields owner (Name.mkSimple fieldName)
+      acorn := insertQualifiedParts acorn (owner.str fieldName)
+  return (acorn, acornFields)
+
+private def addArchiveInventory (tracked : Array String) (inventory : SymbolInventory) :
+    IO SymbolInventory := do
+  let mut acorn := inventory.acorn
+  let mut acornFields := inventory.acornFields
+  for path in tracked do
+    if path.startsWith "lean/AcornRung1Archive/" && path.endsWith ".lean" then
+      AcornTrackedFiles.ensureRegular "." path
+      acorn := acorn.insert "AcornRung1Archive"
+      let rel := ((path.drop 5).dropEnd 5).toString
+      let parts := rel.splitOn "/"
+      for start in [:parts.length] do
+        acorn := acorn.insert (String.intercalate "." (parts.drop start))
+      let source ← IO.FS.readFile path
+      let (nextAcorn, nextFields) := archiveSourceSymbols source acorn acornFields
+      acorn := nextAcorn
+      acornFields := nextFields
+  return { inventory with acorn, acornFields }
+
+private theorem selfCheck_archiveSourceDecls :
+    let lines := [
+      "namespace A.B",
+      "section S",
+      "@[inline] def f := 1",
+      "end S",
+      "structure Box where",
+      "  v : Nat",
+      "inductive T where",
+      "  | c",
+      "theorem ok : True",
+      "end A.B"].map String.toList
+    let decls := archiveSourceDeclsLines lines
+    decls.contains (["A", "B", "f"], none) = true ∧
+    decls.contains (["A", "B", "Box"], none) = true ∧
+    decls.contains (["A", "B", "Box"], some "v") = true ∧
+    decls.contains (["A", "B", "T", "c"], none) = true ∧
+    decls.contains (["A", "B", "ok"], none) = true ∧
+    decls.contains (["A", "B", "no"], none) = false := by
+  decide
+
 unsafe def check (documents : Array (String × String)) (selection : Array Name)
     (tracked : Array String) (env? : Option Environment := none) : IO Unit := do
   let index := trackedIndex tracked
-  let inventory ← match env? with
+  let baseInventory ← match env? with
     | some env => symbolsFrom env selection
     | none => symbols selection
+  let inventory ← addArchiveInventory tracked baseInventory
   let mut failures := 0
   for (path, text) in documents do
     for span in (spans text).eraseDups do

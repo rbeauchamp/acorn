@@ -1,7 +1,7 @@
 module
 
-public import AcornVerif.CurrentDeclaredStep
-public import AcornVerif.CurrentForkedTargetRung
+public import AcornRung1Archive.CurrentDeclaredStep
+public import AcornRung1Archive.CurrentForkedTargetRung
 
 @[expose] public section
 

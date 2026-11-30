@@ -990,8 +990,8 @@ def validateConfig (text : String) : Except String (String × Array String) := d
       let reason := (← (← getRequiredField ctx eObj "reason").getStr?).trimAscii.toString
       if reason.isEmpty then throw s!"{ctx}.reason must not be empty"
       unless pfx == "site/AcornDocs.lean" || pfx == "site/AcornDocs/" ||
-          pfx.startsWith "site/AcornDocs/" do
-        throw s!"unadmitted exclude prefix '{pfx}' outside Verso documentation scope"
+          pfx.startsWith "site/AcornDocs/" || pfx == "lean/AcornRung1Archive/" do
+        throw s!"unadmitted exclude prefix '{pfx}' outside Verso documentation or frozen archive scope"
       excludes := excludes.push pfx
   let ratchet ← normalizeRelFile "config.ratchet"
     (← (← getRequiredField "config" obj "ratchet").getStr?)

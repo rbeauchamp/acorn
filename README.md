@@ -283,7 +283,8 @@ Lean.
 ## Lean package layout
 
 The `lean/` package holds the executing agent and its proof-bearing definitions
-in `Acorn/`, implementation contracts and supporting mathematics in `AcornVerif/`,
+in `Acorn/`, active implementation contracts and supporting mathematics in
+`AcornVerif/`, frozen non-default Rung-1 archive proofs in `AcornRung1Archive/`,
 and build/verification tools in `AcornTools/`. Native runtime modules live in
 `NativeApp/` (its `Viewer.lean` module starts the viewer), executable entry
 points live in `Entry/`, and `Bootstrap.lean` is the directly invoked build

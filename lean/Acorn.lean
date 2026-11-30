@@ -15,4 +15,3 @@ public import Acorn.Host.Ansi
 public import Acorn.Host.Baseline
 public import Acorn.Host.Visits
 public import Acorn.Host.Endurance
-public import Acorn.Host.TemporalProfile

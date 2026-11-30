@@ -1,7 +1,8 @@
 module
 
 public import AcornVerif.CurrentArithmetic
-public import AcornVerif.CurrentConcealedTarget
+public import AcornRung1Archive.CurrentConcealedTarget
+public import AcornVerif.CurrentKernelMemory
 public import AcornVerif.MissionVisits
 
 @[expose] public section
@@ -9,6 +10,7 @@ public import AcornVerif.MissionVisits
 namespace AcornVerif.CurrentConcealedTargetMission
 open Acorn Acorn.Features Acorn.Handcrafted
 open AcornVerif.CurrentArithmetic AcornVerif.CurrentGridWorld AcornVerif.CurrentConcealedTarget
+open AcornVerif.CurrentKernelMemory AcornVerif.CurrentRunningMemory
 open AcornVerif.MissionVisits AcornVerif.Intent AcornVerif.Intent.MissionTheorem
 
 variable {config : Host.WorldConfig}
@@ -140,16 +142,6 @@ section executed
 variable {profile : FeatureProfile} {features : Features.Config} {criterion : Criterion}
   {dimension : Dimension} {planning : PlanningSelection}
 
-def ActsAsExecuted (state : Agent Grid.interface profile features criterion dimension planning)
-    (agent : Kernel.Agent Grid.interface) : Prop :=
-  ∀ (world : Kernel.World Grid.interface) (start : world.State) (time : ℕ),
-    Kernel.actionAt world agent start time = Kernel.actionAt world (executedAgent state) start time
-
-theorem executedAgent_actsAs
-    (state : Agent Grid.interface profile features criterion dimension planning) :
-    ActsAsExecuted state (executedAgent state) :=
-  fun _ _ _ => rfl
-
 def ExecutedFinds (state : Agent Grid.interface profile features criterion dimension planning)
     (config : Host.WorldConfig) (live : Live config) (length : ℕ)
     (counted : List (feasibleFind config profile.taskMode live length).Index) : Prop :=
@@ -236,3 +228,43 @@ theorem executed_mission
 end executed
 
 end AcornVerif.CurrentConcealedTargetMission
+
+namespace AcornVerif.CurrentKernelMemory
+open Acorn Acorn.Features Acorn.Handcrafted Acorn.Checkpoint
+open AcornVerif.CurrentGridWorld AcornVerif.CurrentRunningMemory
+open AcornVerif.CurrentConcealedTarget AcornVerif.CurrentConcealedTargetMission
+open AcornVerif.MissionVisits AcornVerif.Intent AcornVerif.Intent.MissionTheorem
+
+theorem find_memory_bounded (construction : AgentConstruction)
+    (default : construction.order = .learnThenAct)
+    {origin : construction.State} (running : Running construction origin)
+    (config : Host.WorldConfig) (live : Live config) (length horizon lapses : ℕ)
+    (counted : List (feasibleFind config construction.profile.taskMode live length).Index)
+    (updates : (executedAgent origin.agent).Memory → Percept Grid.interface × ℚ →
+      List OneStream.Update)
+    (work : (executedAgent origin.agent).Memory → Percept Grid.interface × ℚ → ℕ)
+    (resume : (executedAgent origin.agent).Memory → (executedAgent origin.agent).Memory) :
+    MemoryBounded (findRung config construction.profile.taskMode live length horizon lapses
+      counted (executedAgent origin.agent) updates work resume) :=
+  visits_memory_bounded construction default running _
+    (fun _ => gridWorld_shows config construction.profile.taskMode) length horizon lapses reward
+    (fun _ => goalMet) counted updates work resume
+
+theorem find_campaign_count (construction : AgentConstruction)
+    (default : construction.order = .learnThenAct)
+    {origin : construction.State} (running : Running construction origin)
+    (config : Host.WorldConfig) (live : Live config) (length slots cycle : ℕ)
+    (assignments : Finset (Fin (slots + 1) →
+      (feasibleFind config construction.profile.taskMode live length).Index))
+    (each : ∀ assignment ∈ assignments, ∀ slot,
+      Kernel.SolvesSlot (feasibleFind config construction.profile.taskMode live length)
+        (fun _ => completion config construction.profile.taskMode length) length slots assignment
+        (executedAgent origin.agent) cycle slot) :
+    assignments.card ≤
+      2 ^ (8 * (maximumBytes construction + 1)) * (49 + 7 * length) ^ (slots + 1) :=
+  executed_campaign_count construction default running
+    (feasibleFind_conceals construction.profile.taskMode live length length)
+    (feasibleFind_covered config construction.profile.taskMode live length)
+    (fun _ => gridWorld_shows config construction.profile.taskMode) slots cycle assignments each
+
+end AcornVerif.CurrentKernelMemory

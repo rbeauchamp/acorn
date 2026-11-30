@@ -166,8 +166,10 @@ run as a pass. Run the complete command to check all verification owners.
 Every Git-tracked Lean source below `lean/` must be a regular file and a module
 of the libraries Acorn, AcornVerif, NativeApp, AcornDocument or Entry, which
 [the Lake configuration](../lean/lakefile.lean) assigns only from tracked
-modules, or a tool module admitted by `AcornModuleInventory.isToolingModule`
-(Bootstrap or under `AcornTools`). The [Regula audit](#regula-audit) claims the
+modules, a tool module admitted by `AcornModuleInventory.isToolingModule`
+(Bootstrap or under `AcornTools`), or a frozen archive module admitted by
+`AcornModuleInventory.isArchiveModule` (`AcornRung1Archive`, non-default and
+excluded from hot builds). The [Regula audit](#regula-audit) claims the
 first four with Bootstrap; Entry holds the executables' roots and `Entry.Forever`. Every retained
 native target is built and checked against Lake's evaluated targets and compiled
 entry owners; each executable root must be a maintained module. Ownership
@@ -189,9 +191,10 @@ including a header-time warning such as a deprecated import, fails the build
 imports, capability
 owners, artifact origins and native routes. The Regula audit, not ordinary
 verification, checks the axioms that each declaration of the claimed libraries
-depends on. The theorem inventory counts the theorem declarations and refuses a
-native replacement other than a verified compiler-generated constructor-index
-pair. Every proof passes through the kernel.
+depends on. The theorem inventory counts the theorem declarations of the active
+libraries (excluding frozen `AcornRung1Archive`) and refuses a native
+replacement other than a verified compiler-generated constructor-index pair.
+Every compiled proof passes through the kernel.
 
 The modules that compose the agent import no world. Source and compiled admission
 refuse a declared module that imports a host module, or references a declaration
@@ -837,14 +840,18 @@ script at each event that gives a pull request its head, within the limits
 described after the frame check below. The gate provisions the pinned dependencies,
 then runs the command twice, from cold project outputs, each run under its own
 360-second deadline. The first, `./scripts/verify.sh build-executing`, admits the
-sources as the complete command does, then selects every module outside the proof
+tracked sources as the complete command does (including ownership, module-header
+and parse-time zero-comment admission of frozen `AcornRung1Archive`), then
+selects every active (non-archive) module outside the proof
 library `AcornVerif` except the `AcornTools.AxiomPins` modules
 (`lean/AcornTools/AxiomPins/*.lean`), and every executable. It builds
 these targets and their dependencies, with native objects where applicable, and
 admits nothing after the build. The axiom pins import the proof library, so they
 remain in the second stage despite belonging to the tools. The second is the
-identical complete command, which selects every tracked module: Lake
-reuses an output of the first only where its trace matches the checked-out
+identical complete command, which selects every active (non-archive) tracked
+module (`AcornOwnershipAudit.sources`, excluding non-default `AcornRung1Archive`,
+which stays buildable standalone via `./scripts/lean.sh build AcornRung1Archive --wfail`):
+Lake reuses an output of the first only where its trace matches the checked-out
 source, toolchain and options, and builds the rest. So in the gate the cold
 build and the checks no longer share one deadline: the first bounds the build of
 the executing library, the tools except the axiom pins, and their dependencies;
@@ -880,15 +887,16 @@ When ordinary verification passed, `scripts/gate.sh` first verifies
 of `.no-comments.json` and its configured ratchet path, workspace directories,
 Lake flags (refusing reconfiguring/rehashing flags such as `-R`,
 `--reconfigure`, `--rehash` and `--old`), empty tool/workspace-exclude prefixes
-and Verso-scoped exclude prefixes alongside `lean/no-comments.pin` and both
+and admitted Verso-scoped or frozen-archive (`lean/AcornRung1Archive/`) exclude
+prefixes alongside `lean/no-comments.pin` and both
 workspaces. It then runs the Regula audit in the foreground while lean-intent's
 four checks, the frame check, the append-only owners' log check and (when
 admitted) the `no-comments` check run one
 after another in a background subshell, passing only when every check and the
 background supervisor itself exit cleanly (recording missing timing data as
 unavailable rather than zero). Because ordinary verification has
-already built every module and executable and synchronized Lake's configuration
-cache, the generated override file and the tracked-module stamp inside
+already built every active (non-archive) module and executable and synchronized
+Lake's configuration cache, the generated override file and the tracked-module stamp inside
 `lean/.lake/`, those compiled and cached build artifacts stay unmodified across
 the overlapped phase: `sync-config` writes its comparison file inside temporary
 storage and creates no files under `lean/.lake/` on a stamp hit (writing an
@@ -908,7 +916,10 @@ lean-intent, the frame check and the append-only owners' log check run one after
 another under their individual deadlines, and the `no-comments` check is refused
 without executing the binary.
 When executed, `no-comments` checks all scoped `.lean`
-files across `lean/` (including `lean/lakefile.lean`) and `site/` code
+files across `lean/` (including `lean/lakefile.lean`, excluding frozen archive
+sources under `lean/AcornRung1Archive/`, whose zero-comment invariant is
+enforced at parse time by `AcornBoundaryAudit.inspectArchiveNoComments` during
+`lean-boundary-audit proof-source`) and `site/` code
 (`site/AcornSite.lean`, `site/AcornSite/`, and `site/Main.lean`, excluding
 `site/AcornDocs.lean` and `site/AcornDocs/` Verso prose), using explicit
 `-f lakefile.lean` and `-f lakefile.toml` workspace configuration flags in
@@ -1066,12 +1077,12 @@ from that literal commit apart from exact-blob materialization of non-Lean,
 non-config, non-manifest tracked symlinks, and stage-0 tracked regular-file
 membership for its configuration and manifest files), and resolves the named
 root module either as a tracked Lean source of this package in
-AcornModuleInventory.allModules or as a tracked source inside a manifest-locked
+AcornModuleInventory.allTrackedModules or as a tracked source inside a manifest-locked
 dependency checkout in `lean/.lake/packages`. It then asks Lake, through the
 bootstrap and building nothing, for the root module's source file, compiled
 file, module header, and transitive workspace imports. For the root module and
 every transitive root-package import in that closure, it requires membership in
-AcornModuleInventory.allModules, currency reported by Lake against the present
+AcornModuleInventory.allTrackedModules, currency reported by Lake against the present
 sources, and lexical containment under the root directory with no parent
 traversal or symbolic links along the candidate path itself: Lake's source
 answer must walk directly to the exact case-sensitive inventoried `.lean` file,
@@ -1112,7 +1123,7 @@ the current closure's verified map, module-system flag, lexically contained
 regular `.olean` (plus the four companion artifacts when the module system is
 enabled), and Lake's `.ilean`, `.c`, conditional `.bc`, and native object
 outputs when present or required, and every remaining loaded module must carry a core toolchain prefix
-(Init, Std, Lean, or Lake) outside AcornModuleInventory.allModules matching its
+(Init, Std, Lean, or Lake) outside AcornModuleInventory.allTrackedModules matching its
 pre-admitted core entry, module-system flag, and lexically contained
 non-symlink regular `.olean` (plus its four companions when the module system
 is enabled) under the admitted sysroot library directory. It fails, naming the
@@ -1404,11 +1415,12 @@ In `lean/lakefile.lean`, passing `-j2` through weakLeanArgs bounds each compiler
 process to two threads, where the default is one for each processor, as a weak
 trace-neutral flag that changes no module elaboration; debug.skipKernelTC stays
 at its default (false), so the build kernel-checks every proof term alongside
-Regula's `lake lint` replay; every maintained `.lean` source under `lean/`
+Regula's `lake lint` replay; every tracked `.lean` source under `lean/`
 (all claimed libraries Acorn, AcornVerif, NativeApp, Bootstrap and
-AcornDocument, plus Entry and all `AcornTools` modules, excluding
-`lean/lakefile.lean`) consists of Lean 4 `module` files
-without allowNonModules overrides, enforced repo-wide by
+AcornDocument, plus Entry, `AcornRung1Archive` and all `AcornTools` modules,
+excluding `lean/lakefile.lean`) consists of Lean 4 `module` files
+without allowNonModules overrides, enforced repo-wide over
+`AcornModuleInventory.allTrackedModules` by
 `AcornBoundaryAudit.inspectModuleHeaders` during `lean-boundary-audit source`; and the generator-only `world-certificates` executable excludes
 agent composition, the campaign runner and the random-policy comparator from its
 import closure (`AcornBoundaryAudit.generatorOnly`,
@@ -1490,10 +1502,10 @@ state both verdicts and what each rests on.
 The claim is the modules of the default targets of the Lake configuration and
 every module of the package that their imports reach. The default targets are
 the libraries Acorn, AcornVerif, NativeApp, Bootstrap and AcornDocument. They hold
-every Acorn theorem: the executing definitions with the theorems stated beside
-them, the proof library, the native application, the build launcher, and the
-names that the document audit admits from outside the project with the theorem
-that states what an admitted name is. A theorem can mention only declarations of
+every active (non-archive) Acorn theorem: the executing definitions with the
+theorems stated beside them, the active proof library, the native application,
+the build launcher, and the names that the document audit admits from outside
+the project with the theorem that states what an admitted name is. A theorem can mention only declarations of
 the modules its own module imports, so every definition of the package that a
 claimed theorem is about is claimed as well. `lake lint` imports the claimed
 modules into one environment, where Lean refuses two
@@ -1510,7 +1522,15 @@ Entry. AcornTools, the
 reviewed tooling trust boundary with the
 eight tool executables, and the
 [documentation site](#documentation-site) are also outside the claim and hold no
-theorem.
+theorem. The frozen archive library `AcornRung1Archive`
+(`lean/AcornRung1Archive/`, non-default in `lean/lakefile.lean`) is likewise
+outside the Regula claim and excluded from hot verification builds; unlike
+Entry, AcornTools and the documentation site, it holds archived Rung-1 theorems
+(and the archived withdrawn challenge #283 target statement), remains buildable
+standalone via `./scripts/lean.sh build AcornRung1Archive --wfail`, and is kept
+isolated from Acorn, NativeApp, Entry and AcornVerif imports by
+`AcornBoundaryAudit.importAllowed` and executing artifact audits
+(`AcornArtifacts.execPackageImportAllowed`).
 
 The profile is standard-logical: propext, Quot.sound and Classical.choice, and no
 other axiom, for the whole claim. No stricter profile is attainable, because
@@ -1680,7 +1700,8 @@ Lean.collectAxioms) that fails the build if a shard's pin table is empty, any
 pinned declaration is missing from the environment, any pinned declaration or
 expected axiom is duplicated, or a declaration's sorted transitive axiom set
 differs in either direction (extra unexpected axiom or missing expected axiom)
-from its pinned set. Verification builds every discovered module, all
+from its pinned set. Verification builds every active (non-archive) discovered
+module (excluding non-default `AcornRung1Archive`), all
 `lean/AcornTools/AxiomPins/*.lean` shards included, so any drift in a pinned
 dependency set fails the build; the domain shards import the proof library and
 lie outside the Regula claim with the other tools.
@@ -1719,10 +1740,10 @@ check across compiled definitions.
 **Lean 4 module files: the tools cover more.** RG1013 refuses any claimed module
 whose file Lean did not elaborate as a Lean 4 `module` file. In addition,
 `lean-boundary-audit source` (`AcornBoundaryAudit.inspectModuleHeaders`)
-enforces Lean 4 `module` headers across every maintained `.lean` source in
-AcornModuleInventory.allModules (covering Entry and all `AcornTools` modules
-outside Regula's claim as well as all claimed libraries, excluding
-`lean/lakefile.lean`) without allowNonModules overrides, refusing `meta`
+enforces Lean 4 `module` headers across every tracked `.lean` source in
+AcornModuleInventory.allTrackedModules (covering Entry, `AcornRung1Archive` and
+all `AcornTools` modules outside Regula's claim as well as all claimed
+libraries, excluding `lean/lakefile.lean`) without allowNonModules overrides, refusing `meta`
 imports everywhere except `AcornTools.AxiomPins.Core`'s two reviewed imports
 (Lean.Elab.Command and Lean.Util.CollectAxioms) and refusing `import all`
 everywhere except Init modules and Regula.Contract in executing or proof
@@ -1785,12 +1806,18 @@ destinations, an untracked `lakefile.toml` inside `lean/` during
 `site/` refused fail-closed), untracked files on disk are neither assigned to
 libraries nor buildable as library modules or executable roots. The tools keep no written
 list of those application modules. A new tracked source below
-`lean/AcornTools` is a module of a tool library outside the claim: ownership
-admission enumerates tracked regular `.lean` files from Git and requires each
-tracked source outside the five libraries assigned from tracked modules to be
-admitted by `AcornModuleInventory.isToolingModule` (Bootstrap or a module under
-`AcornTools`), disjoint from `AcornModuleInventory.libraryModule`, with at least
-one tooling module discovered. A tracked
+`lean/AcornTools` is a module of a tool library outside the claim, and a tracked
+source below `lean/AcornRung1Archive/` is a frozen archive module of the
+non-default `AcornRung1Archive` library outside the claim and excluded from hot
+builds: ownership admission (`AcornOwnershipAudit.sources`) enumerates tracked
+regular `.lean` files from Git (`AcornModuleInventory.allTrackedModules`) and
+requires each tracked source outside the five active libraries
+(`AcornModuleInventory.libraryModule`) to be admitted either by
+`AcornModuleInventory.isToolingModule` (Bootstrap or a module under
+`AcornTools`) or by `AcornModuleInventory.isArchiveModule`
+(`AcornRung1Archive`), with all three classes pairwise disjoint and at least one
+tooling module discovered, before returning only the active (non-archive)
+modules for ordinary verification. A tracked
 source below `lean/` that no library has is outside the claim unless a claimed
 module imports it: the same requirement refuses it, and Lake refuses the build
 request for a module that no library has.

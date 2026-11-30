@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.CurrentDeclaredStep
+public import AcornRung1Archive.CurrentDeclaredStep
 
 @[expose] public section
 

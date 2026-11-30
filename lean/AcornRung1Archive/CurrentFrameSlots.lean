@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.CurrentFrameSize
+public import AcornRung1Archive.CurrentFrameSize
 
 @[expose] public section
 
