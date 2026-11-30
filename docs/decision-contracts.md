@@ -1,9 +1,19 @@
 # Decision contracts
 
 This document owns the selection rule, kindless-contract inventory, shared-test
-rule, and unregistered-definition inventory for the decision registries in
-[Acorn.Decisions](../lean/Acorn/Decisions.lean) and
-[AcornVerif.Decisions](../lean/AcornVerif/Decisions.lean).
+rule, and unregistered-definition inventory for the sharded decision registries
+sharing namespaces `Acorn.Decisions`
+([Core](../lean/Acorn/Core/Decisions.lean),
+[Certificate](../lean/Acorn/Host/Certificate/Decisions.lean),
+[Checkpoint](../lean/Acorn/Host/Checkpoint/Decisions.lean),
+[Cli](../lean/Acorn/Host/Cli/Decisions.lean),
+[Microduck](../lean/Acorn/Host/Microduck/Decisions.lean),
+[Viewer](../lean/Acorn/Host/Viewer/Decisions.lean)) and
+`AcornVerif.Decisions`
+([Agreement](../lean/AcornVerif/Agreement/Decisions.lean),
+[CurrentCore](../lean/AcornVerif/CurrentCore/Decisions.lean),
+[CurrentWorld](../lean/AcornVerif/CurrentWorld/Decisions.lean),
+[HostEndurance](../lean/AcornVerif/HostEndurance/Decisions.lean)).
 
 ## Registered decisions of the executing library
 

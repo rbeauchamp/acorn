@@ -21,7 +21,7 @@ Acorn must support 100–1,000+ concurrent human and AI-agent contributors autho
 
 - **Requires:** Shared world interfaces, mission contracts, and verification harnesses are pinned behind versioned boundaries; candidate contributions build and pass verification in isolation; and the released baseline stays a single coherent agent updated strictly by replacing and removing superseded mechanisms rather than piling on feature flags or compatibility shims.
 - **Allows:** Both surgical component upgrades inside a versioned baseline (Track A) and wholly independent `Kernel.Agent` architectures competing against frozen rung contracts (Track B), with winning [discoveries](roadmap.md#glossary) consolidated into reusable verified primitives before baseline promotion.
-- **Rules out:** Requiring every contributor to edit central hand-maintained lists (`lean/Acorn/Decisions.lean`, `lean/AcornVerif/Landings.lean`, closed global cost enums, or central C-route regex tables), retaining deprecated experimental algorithms behind runtime flags inside the released baseline, or forcing all novel algorithms through one fixed internal OaK slot diagram.
+- **Rules out:** Requiring every contributor to edit central hand-maintained lists (*lean/Acorn/Decisions.lean*, `lean/AcornVerif/Landings.lean`, closed global cost enums, or central C-route regex tables), retaining deprecated experimental algorithms behind runtime flags inside the released baseline, or forcing all novel algorithms through one fixed internal OaK slot diagram.
 
 ### 2. One standard, formally verified plugin protocol
 

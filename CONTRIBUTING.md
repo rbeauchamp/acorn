@@ -122,7 +122,7 @@ standard classical axioms (propext, Quot.sound and Classical.choice, the
 standard-logical profile enforced by the
 [Regula audit](docs/verification.md#regula-audit), whose profile
 `lean/lakefile.lean` states, and pinned for selected theorems by
-`lean/AcornTools/AxiomPins.lean`), since the algorithm is explicit in the
+`lean/AcornTools/AxiomPins/*.lean`), since the algorithm is explicit in the
 running code (Lean's compiler refuses compiled code that reaches a noncomputable
 declaration, and source admission in `lean/AcornTools/Boundary/Audit.lean` also
 refuses `noncomputable` in executing modules, absorbing the check originally
@@ -186,7 +186,7 @@ proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
   Four subject labels describe the area of work: `subject:proof` for proofs
   over executing definitions or mathematical models in `lean/AcornVerif/`,
   `subject:contract` for Regula decision contracts
-  (`lean/Acorn/Decisions.lean`, `lean/AcornVerif/Decisions.lean`) and bounded
+  (`lean/Acorn/**/Decisions.lean`, `lean/AcornVerif/**/Decisions.lean`) and bounded
   host or gate checks, `subject:world` for spatial, kinematic and world-class
   specifications and proofs, and `subject:prior-art` for prior-art design
   passes, implementations and proofs. The first three accepted challenges
@@ -222,8 +222,8 @@ proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
   after seven days without a pull request that passes the gate.
 - **Files a challenge may touch:** modify only the modules and documents the
   challenge names (such as the modules that hold its proofs in `lean/Acorn/` or
-  `lean/AcornVerif/`, the decision registries `lean/Acorn/Decisions.lean` and
-  `lean/AcornVerif/Decisions.lean`, `docs/` or `site/`). A challenge with
+  `lean/AcornVerif/`, the decision registries (`lean/Acorn/**/Decisions.lean` and
+  `lean/AcornVerif/**/Decisions.lean`), `docs/` or `site/`). A challenge with
   registered targets also adds its entries to `lean/AcornVerif/Landings.lean`,
   and changes nothing under `lean/AcornVerif/Targets/` and no definition that a
   registered target names, which together are its contract. Record citations and
