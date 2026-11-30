@@ -76,10 +76,19 @@ Write the report in the form the protocol gives: the head commit read; what
 is claimed; what is established, claim by claim, with the statement read; what
 must change, each finding with its place, its reason and the correction it
 needs; and a verdict of accept, revise or reject. A report that restates the
-gate's result is no report. The report reaches the pull request as a comment
-and is kept there: post it there, except for a pull request that claims a
-discovery, where each of the two referees files its report with the
-maintainers, who post both once they hold both.
+gate's result is no report. For any pull request claiming discovery—or if you
+intend to propose discovery placement on a non-claim pull request, in which case
+file privately with the maintainers without posting so a second blind referee is
+assigned—apply [A claim of discovery](../../../docs/review-protocol.md#a-claim-of-discovery):
+verify the 6-field blind submission manifest, grade Universal Gates **U1–U8**
+plus triggered Compositional Gates **C1–C4** (grading U3 and U8 N/A on sound
+non-claim Prior Art pull requests when rendering a matrix), record the complete
+READ/UNREAD prior-art search log and D6 public-solver check, check compositional
+non-decomposability, and enforce zero post-round-3 accepted-risk waiver on
+discovery gates. The report reaches the pull request as a comment and is kept
+there: post it there, except for a pull request that claims a discovery (or
+where you propose discovery placement), where each of the two referees files its
+report with the maintainers, who post both unedited once they hold both.
 
 A reviewer assigned to an ordinary change that did not pass the maintainers'
 validation pipeline gives the protocol's short review with the same standard.
