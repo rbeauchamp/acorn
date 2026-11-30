@@ -106,3 +106,5 @@ public import AcornVerif.CurrentMemoryFinite
 public import AcornVerif.CurrentNextVisit
 public import AcornVerif.CurrentForkedTargetPerceiving
 public import AcornVerif.ChallengeFindings
+public import AcornVerif.CurrentMultiStep
+public import AcornVerif.CurrentStateFeatureUse

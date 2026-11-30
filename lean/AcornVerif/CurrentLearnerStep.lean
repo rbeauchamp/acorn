@@ -1039,4 +1039,875 @@ theorem secondLoop_pointwise {cfg : Acorn.Config} {dim : Dimension}
   · intro idx hMem
     exact slotOf_eq_iff.mp (hSlots.2.2.1 idx hMem)
 
+theorem swapRemove_toList_perm {α : Type} (items : Array α) (pos : Nat)
+    (h : pos < items.size) :
+    (SwiftTd.swapRemove items pos h).toList.Perm (items.toList.eraseIdx pos) := by
+  by_cases hLast : pos = items.size - 1
+  · have hEq : (SwiftTd.swapRemove items pos h).toList = items.toList.eraseIdx pos := by
+      apply List.ext_getElem
+      · simp only [Array.length_toList, swap_remove_size, List.length_eraseIdx, h, ↓reduceIte]
+      · intro i hi1 hi2
+        have hiSz : i < (SwiftTd.swapRemove items pos h).size := by simpa using hi1
+        have hiLt : i < items.size - 1 := by rwa [swap_remove_size] at hiSz
+        have hNe : pos ≠ i := by omega
+        rw [Array.getElem_toList, swap_remove_get, ite_eq_right hNe,
+          List.getElem_eraseIdx, dite_eq_left (by omega)]
+        rfl
+    rw [hEq]
+  · have hLt : pos < items.size - 1 := by omega
+    let pref := items.toList.take pos
+    let mid := (items.toList.drop (pos + 1)).dropLast
+    let last := items[items.size - 1]
+    have hLhs : (SwiftTd.swapRemove items pos h).toList = pref ++ [last] ++ mid := by
+      apply List.ext_getElem
+      · simp only [pref, mid, Array.length_toList, swap_remove_size, List.length_append,
+          List.length_singleton, List.length_take, List.length_dropLast, List.length_drop]
+        omega
+      · intro i hi1 hi2
+        have hiSz : i < (SwiftTd.swapRemove items pos h).size := by simpa using hi1
+        have hiLt : i < items.size - 1 := by rwa [swap_remove_size] at hiSz
+        rw [Array.getElem_toList, swap_remove_get]
+        by_cases h1 : i < pos
+        · rw [ite_eq_right (by omega : pos ≠ i)]
+          have hPrefLen : i < (pref ++ [last]).length := by
+            simp only [pref, List.length_append, List.length_take, List.length_singleton,
+              Array.length_toList]
+            omega
+          have hPrefOnly : i < pref.length := by
+            simp only [pref, List.length_take, Array.length_toList]
+            omega
+          rw [List.getElem_append_left hPrefLen, List.getElem_append_left hPrefOnly]
+          simp [pref]
+        · by_cases h2 : i = pos
+          · subst h2
+            rw [ite_eq_left rfl]
+            have hPrefLen : i < (pref ++ [last]).length := by
+              simp only [pref, List.length_append, List.length_take, List.length_singleton,
+                Array.length_toList]
+              omega
+            have hPrefEq : pref.length = i := by
+              simp only [pref, List.length_take, Array.length_toList]
+              omega
+            rw [List.getElem_append_left hPrefLen, List.getElem_append_right (by omega)]
+            simp [hPrefEq, last]
+          · rw [ite_eq_right (by omega : pos ≠ i)]
+            have hPrefLen : (pref ++ [last]).length ≤ i := by
+              simp only [pref, List.length_append, List.length_take, List.length_singleton,
+                Array.length_toList]
+              omega
+            have hPrefEq : (pref ++ [last]).length = pos + 1 := by
+              simp only [pref, List.length_append, List.length_take, List.length_singleton,
+                Array.length_toList]
+              omega
+            rw [List.getElem_append_right hPrefLen]
+            simp only [mid, List.getElem_dropLast, List.getElem_drop, hPrefEq,
+              Array.getElem_toList]
+            congr 1
+            omega
+    have hRhs : items.toList.eraseIdx pos = pref ++ mid ++ [last] := by
+      apply List.ext_getElem
+      · simp only [pref, mid, List.length_eraseIdx, Array.length_toList,
+          show pos < items.size from h, ↓reduceIte, List.length_append, List.length_take,
+          List.length_dropLast, List.length_drop, List.length_singleton]
+        omega
+      · intro i hi1 hi2
+        have hiLt : i < items.size - 1 := by
+          simp only [List.length_eraseIdx, Array.length_toList,
+            show pos < items.size from h, ↓reduceIte] at hi1
+          exact hi1
+        by_cases h1 : i < pos
+        · rw [List.getElem_eraseIdx, dite_eq_left h1]
+          have hPMLen : i < (pref ++ mid).length := by
+            simp only [pref, mid, List.length_append, List.length_take, List.length_dropLast,
+              List.length_drop, Array.length_toList]
+            omega
+          have hPrefOnly : i < pref.length := by
+            simp only [pref, List.length_take, Array.length_toList]
+            omega
+          rw [List.getElem_append_left hPMLen, List.getElem_append_left hPrefOnly]
+          simp [pref]
+        · rw [List.getElem_eraseIdx, dite_eq_right h1]
+          by_cases h2 : i < items.size - 2
+          · have hPMLen : i < (pref ++ mid).length := by
+              simp only [pref, mid, List.length_append, List.length_take, List.length_dropLast,
+                List.length_drop, Array.length_toList]
+              omega
+            have hPrefEq : pref.length = pos := by
+              simp only [pref, List.length_take, Array.length_toList]
+              omega
+            rw [List.getElem_append_left hPMLen, List.getElem_append_right (by omega)]
+            simp only [mid, List.getElem_dropLast, List.getElem_drop, hPrefEq]
+            congr 1
+            omega
+          · have hPMLen : (pref ++ mid).length ≤ i := by
+              simp only [pref, mid, List.length_append, List.length_take, List.length_dropLast,
+                List.length_drop, Array.length_toList]
+              omega
+            have hPMEq : (pref ++ mid).length = items.size - 2 := by
+              simp only [pref, mid, List.length_append, List.length_take, List.length_dropLast,
+                List.length_drop, Array.length_toList]
+              omega
+            rw [List.getElem_append_right hPMLen]
+            have hiEq : i - (pref ++ mid).length = 0 := by omega
+            simp only [hiEq, List.getElem_cons_zero, last, Array.getElem_toList]
+            congr 1
+            omega
+    rw [hLhs, hRhs, List.append_assoc, List.append_assoc]
+    exact List.Perm.append_left pref (List.perm_append_comm)
+
+theorem swapRemove_mem_iff {α : Type} (items : Array α) (pos : Nat)
+    (h : pos < items.size) (hNd : items.toList.Nodup) (x : α) :
+    x ∈ SwiftTd.swapRemove items pos h ↔ x ∈ items ∧ x ≠ items[pos] := by
+  constructor
+  · intro hMem
+    refine ⟨swap_remove_subset items pos h x hMem, ?_⟩
+    intro hEq
+    subst hEq
+    exact swap_remove_absent items pos h hNd hMem
+  · rintro ⟨hMem, hNe⟩
+    exact swap_remove_preserves_other items pos h x hNe hMem
+
+theorem swapRemove_toList_perm_erase {α : Type} [BEq α] [LawfulBEq α]
+    (items : Array α) (pos : Nat) (h : pos < items.size) (hNd : items.toList.Nodup) :
+    (SwiftTd.swapRemove items pos h).toList.Perm (items.toList.erase items[pos]) := by
+  rw [List.perm_ext_iff_of_nodup (swap_remove_nodup items pos h hNd) (hNd.erase _)]
+  intro x
+  rw [Array.mem_toList_iff, swapRemove_mem_iff items pos h hNd, hNd.mem_erase_iff,
+    Array.mem_toList_iff, and_comm]
+
+theorem firstLoop_eligible_perm {cfg : Acorn.Config} {dim : Dimension}
+    (st : NumericState cfg dim) (hUnique : st.transient.eligible.toList.Nodup)
+    (delta vDelta decay : Binary32) :
+    (st.learnFirstLoop cfg delta vDelta decay).transient.eligible.toList.Perm
+      (st.transient.eligible.toList.filter fun idx =>
+        !(st.firstLoopElement idx delta vDelta decay).2) := by
+  have hPw := firstLoop_pointwise st hUnique delta vDelta decay
+  rw [List.perm_ext_iff_of_nodup hPw.2.2.2.1 (hUnique.filter _)]
+  intro idx
+  rw [Array.mem_toList_iff, hPw.2.2.2.2.1, List.mem_filter, Array.mem_toList_iff]
+  simp
+
+private theorem firstLoopGo_no_prune_eq {cfg : Acorn.Config} {dim : Dimension}
+    (st : NumericState cfg dim) (delta vDelta decay : Binary32)
+    (cur : NumericState cfg dim) (work : Array (FeatIdx dim)) (pos : Nat)
+    (hRails : cur.rails = st.rails) (hUnique : work.toList.Nodup)
+    (hTodo : ∀ i (hi : i < work.size), pos ≤ i →
+      slotOf cur work[i] = slotOf st work[i] ∧
+      (st.firstLoopElement work[i] delta vDelta decay).2 = false) :
+    (NumericState.learnFirstLoopGo cfg delta vDelta decay cur work pos).transient.eligible =
+      work := by
+  induction cur, work, pos using
+      NumericState.learnFirstLoopGoCosted.induct cfg delta vDelta decay with
+  | case1 cur work pos valid idx0 next equation ih =>
+    dsimp only [idx0] at equation
+    have hAt := hTodo pos valid le_rfl
+    have hCg := firstLoopElement_congr cur st work[pos] delta vDelta decay hRails hAt.1
+    have hPr : (cur.firstLoopElement work[pos] delta vDelta decay).2 = true :=
+      congrArg Prod.snd equation
+    dsimp only at hCg
+    rw [hPr] at hCg
+    have hFalse := hCg.1.trans hAt.2
+    contradiction
+  | case2 cur work pos valid idx0 next prune equation noPrune ih =>
+    dsimp only [idx0] at equation ih
+    have hN : next = (cur.firstLoopElement work[pos] delta vDelta decay).1 :=
+      (congrArg Prod.fst equation).symm
+    have hNextRails : next.rails = st.rails := by
+      rw [hN]
+      exact (first_element_rails cur work[pos] delta vDelta decay).trans hRails
+    rw [NumericState.learnFirstLoopGo_def, dite_eq_left valid]
+    simp only [equation, ite_eq_right noPrune]
+    refine ih hNextRails hUnique fun i hi hGe => ?_
+    have hNe : work[pos] ≠ work[i] := by
+      intro hEq
+      have := (array_nodup_iff work).mp hUnique pos i valid hi hEq
+      omega
+    have hAt := hTodo i hi (by omega)
+    refine ⟨?_, hAt.2⟩
+    rw [hN, slotOf_first_other cur work[pos] work[i] hNe delta vDelta decay]
+    exact hAt.1
+  | case3 cur work pos finished =>
+    rw [NumericState.learnFirstLoopGo_def, dite_eq_right finished]
+
+theorem firstLoop_eligible_eq_of_none_pruned {cfg : Acorn.Config} {dim : Dimension}
+    (st : NumericState cfg dim) (hUnique : st.transient.eligible.toList.Nodup)
+    (delta vDelta decay : Binary32)
+    (hKeep : ∀ idx ∈ st.transient.eligible,
+      (st.firstLoopElement idx delta vDelta decay).2 = false) :
+    (st.learnFirstLoop cfg delta vDelta decay).transient.eligible = st.transient.eligible := by
+  rw [NumericState.learnFirstLoop_def]
+  exact firstLoopGo_no_prune_eq st delta vDelta decay
+    { st with transient := { st.transient with eligible := #[] } }
+    st.transient.eligible 0 rfl hUnique fun i hi _ => ⟨rfl, hKeep _ (Array.getElem_mem hi)⟩
+
+theorem retireIndex_eligible_perm {cfg : Acorn.Config} {dim : Dimension}
+    (st : NumericState cfg dim) (hUnique : st.transient.eligible.toList.Nodup)
+    (feature : FeatIdx dim) :
+    (st.retireIndex feature).transient.eligible.toList.Perm
+      (st.transient.eligible.toList.erase feature) := by
+  rw [NumericState.retireIndex_def]
+  split
+  · rename_i pos found
+    obtain ⟨valid, same, _⟩ := Array.findIdx?_eq_some_iff_getElem.mp found
+    have hEq : st.transient.eligible[pos] = feature := by simpa using same
+    have hPerm := swapRemove_toList_perm_erase st.transient.eligible pos valid hUnique
+    rw [hEq] at hPerm
+    exact hPerm
+  · rename_i found
+    have hAbs : feature ∉ st.transient.eligible.toList := by
+      intro hMem
+      have hNo := Array.findIdx?_eq_none_iff.mp found feature (Array.mem_toList_iff.mp hMem)
+      simp at hNo
+    rw [List.erase_of_not_mem hAbs]
+    exact List.Perm.refl _
+
+structure EligibleOrderEquiv {cfg : Acorn.Config} {dim : Dimension}
+    (s1 s2 : NumericState cfg dim) : Prop where
+  rails : s1.rails = s2.rails
+  weights : s1.weights = s2.weights
+  beta : ∀ idx, (s1.beta.get idx).value = (s2.beta.get idx).value
+  regs : ∀ idx, registers s1 idx = registers s2 idx
+  vOld : s1.transient.vOld = s2.transient.vOld
+  vDelta : s1.transient.vDelta = s2.transient.vDelta
+  eligiblePerm : s1.transient.eligible.toList.Perm s2.transient.eligible.toList
+
+theorem EligibleOrderEquiv.refl {cfg : Acorn.Config} {dim : Dimension}
+    (s : NumericState cfg dim) : EligibleOrderEquiv s s where
+  rails := rfl
+  weights := rfl
+  beta _ := rfl
+  regs _ := rfl
+  vOld := rfl
+  vDelta := rfl
+  eligiblePerm := List.Perm.refl _
+
+theorem EligibleOrderEquiv.symm {cfg : Acorn.Config} {dim : Dimension}
+    {s1 s2 : NumericState cfg dim} (h : EligibleOrderEquiv s1 s2) :
+    EligibleOrderEquiv s2 s1 where
+  rails := h.rails.symm
+  weights := h.weights.symm
+  beta idx := (h.beta idx).symm
+  regs idx := (h.regs idx).symm
+  vOld := h.vOld.symm
+  vDelta := h.vDelta.symm
+  eligiblePerm := h.eligiblePerm.symm
+
+theorem EligibleOrderEquiv.trans {cfg : Acorn.Config} {dim : Dimension}
+    {s1 s2 s3 : NumericState cfg dim}
+    (h12 : EligibleOrderEquiv s1 s2) (h23 : EligibleOrderEquiv s2 s3) :
+    EligibleOrderEquiv s1 s3 where
+  rails := h12.rails.trans h23.rails
+  weights := h12.weights.trans h23.weights
+  beta idx := (h12.beta idx).trans (h23.beta idx)
+  regs idx := (h12.regs idx).trans (h23.regs idx)
+  vOld := h12.vOld.trans h23.vOld
+  vDelta := h12.vDelta.trans h23.vDelta
+  eligiblePerm := h12.eligiblePerm.trans h23.eligiblePerm
+
+theorem EligibleOrderEquiv.slotOf_eq {cfg : Acorn.Config} {dim : Dimension}
+    {s1 s2 : NumericState cfg dim} (h : EligibleOrderEquiv s1 s2) (idx : FeatIdx dim) :
+    slotOf s1 idx = slotOf s2 idx :=
+  slotOf_eq_iff.mpr ⟨by rw [h.weights], h.beta idx, h.regs idx⟩
+
+theorem EligibleOrderEquiv.linearPrediction_eq {cfg : Acorn.Config} {dim : Dimension}
+    {s1 s2 : NumericState cfg dim} (h : EligibleOrderEquiv s1 s2)
+    (features : SwiftTd.ActiveSet dim) :
+    s1.linearPrediction features = s2.linearPrediction features := by
+  rw [NumericState.linearPrediction_eq_sumFrom, NumericState.linearPrediction_eq_sumFrom,
+    h.weights]
+
+theorem EligibleOrderEquiv.predict_eq {cfg : Acorn.Config} {dim : Dimension}
+    {s1 s2 : NumericState cfg dim} (h : EligibleOrderEquiv s1 s2)
+    (features : SwiftTd.ActiveSet dim) :
+    s1.predict features = s2.predict features :=
+  h.linearPrediction_eq features
+
+theorem EligibleOrderEquiv.coreInv {cfg : Acorn.Config} {dim : Dimension}
+    {s1 s2 : NumericState cfg dim} (h : EligibleOrderEquiv s1 s2) (hCore : CoreInv s1) :
+    CoreInv s2 := by
+  refine ⟨fun idx hAbs => ?_, fun idx => ?_⟩
+  · rw [← h.regs idx]
+    exact hCore.1 idx fun hIn => hAbs
+      (Array.mem_toList_iff.mp (h.eligiblePerm.subset (Array.mem_toList_iff.mpr hIn)))
+  · rw [← (registers_fields_eq (h.regs idx)).2.2.2.1]
+    exact hCore.2 idx
+
+theorem EligibleOrderEquiv.firstLoop {cfg : Acorn.Config} {dim : Dimension}
+    {s1 s2 : NumericState cfg dim} (h : EligibleOrderEquiv s1 s2)
+    (hUnique : s1.transient.eligible.toList.Nodup) (delta vDelta decay : Binary32) :
+    EligibleOrderEquiv
+      (s1.learnFirstLoop cfg delta vDelta decay)
+      (s2.learnFirstLoop cfg delta vDelta decay) := by
+  have hUnique2 : s2.transient.eligible.toList.Nodup := h.eligiblePerm.nodup_iff.mp hUnique
+  have hPw1 := firstLoop_pointwise s1 hUnique delta vDelta decay
+  have hPw2 := firstLoop_pointwise s2 hUnique2 delta vDelta decay
+  have hMemIff : ∀ idx, idx ∈ s1.transient.eligible ↔ idx ∈ s2.transient.eligible := fun idx => by
+    rw [← Array.mem_toList_iff, ← Array.mem_toList_iff]
+    exact h.eligiblePerm.mem_iff
+  have hElem : ∀ idx,
+      (s1.firstLoopElement idx delta vDelta decay).2 =
+        (s2.firstLoopElement idx delta vDelta decay).2 ∧
+      slotOf (s1.firstLoopElement idx delta vDelta decay).1 idx =
+        slotOf (s2.firstLoopElement idx delta vDelta decay).1 idx :=
+    fun idx => firstLoopElement_congr s1 s2 idx delta vDelta decay h.rails (h.slotOf_eq idx)
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · exact hPw1.1.trans (h.rails.trans hPw2.1.symm)
+  · apply Vector.ext
+    intro i hi
+    let idx : FeatIdx dim := ⟨i, hi⟩
+    change (s1.learnFirstLoop cfg delta vDelta decay).weights.get idx =
+      (s2.learnFirstLoop cfg delta vDelta decay).weights.get idx
+    by_cases hMem : idx ∈ s1.transient.eligible
+    · have hMem2 := (hMemIff idx).mp hMem
+      rw [(hPw1.2.2.2.2.2.2 idx hMem).1, (hPw2.2.2.2.2.2.2 idx hMem2).1]
+      exact (slotOf_eq_iff.mp (hElem idx).2).1
+    · have hMem2 : idx ∉ s2.transient.eligible := fun hm => hMem ((hMemIff idx).mpr hm)
+      rw [(hPw1.2.2.2.2.2.1 idx hMem).1, (hPw2.2.2.2.2.2.1 idx hMem2).1, h.weights]
+  · intro idx
+    by_cases hMem : idx ∈ s1.transient.eligible
+    · have hMem2 := (hMemIff idx).mp hMem
+      rw [(hPw1.2.2.2.2.2.2 idx hMem).2.1, (hPw2.2.2.2.2.2.2 idx hMem2).2.1]
+      exact (slotOf_eq_iff.mp (hElem idx).2).2.1
+    · have hMem2 : idx ∉ s2.transient.eligible := fun hm => hMem ((hMemIff idx).mpr hm)
+      rw [(hPw1.2.2.2.2.2.1 idx hMem).2.1, (hPw2.2.2.2.2.2.1 idx hMem2).2.1, h.beta idx]
+  · intro idx
+    by_cases hMem : idx ∈ s1.transient.eligible
+    · have hMem2 := (hMemIff idx).mp hMem
+      rw [(hPw1.2.2.2.2.2.2 idx hMem).2.2, (hPw2.2.2.2.2.2.2 idx hMem2).2.2,
+        (hElem idx).1, (slotOf_eq_iff.mp (hElem idx).2).2.2]
+    · have hMem2 : idx ∉ s2.transient.eligible := fun hm => hMem ((hMemIff idx).mpr hm)
+      rw [(hPw1.2.2.2.2.2.1 idx hMem).2.2, (hPw2.2.2.2.2.2.1 idx hMem2).2.2, h.regs idx]
+  · exact hPw1.2.1.trans (h.vOld.trans hPw2.2.1.symm)
+  · exact hPw1.2.2.1.trans (h.vDelta.trans hPw2.2.2.1.symm)
+  · have hP1 := firstLoop_eligible_perm s1 hUnique delta vDelta decay
+    have hP2 := firstLoop_eligible_perm s2 hUnique2 delta vDelta decay
+    have hF : (fun idx => !(s1.firstLoopElement idx delta vDelta decay).2) =
+        (fun idx => !(s2.firstLoopElement idx delta vDelta decay).2) := by
+      funext idx
+      rw [(hElem idx).1]
+    rw [hF] at hP1
+    exact hP1.trans ((h.eligiblePerm.filter _).trans hP2.symm)
+
+theorem EligibleOrderEquiv.secondLoop {cfg : Acorn.Config} {dim : Dimension}
+    {s1 s2 : NumericState cfg dim} (h : EligibleOrderEquiv s1 s2)
+    (features : SwiftTd.ActiveSet dim) (vDelta : Binary32) :
+    EligibleOrderEquiv
+        (s1.learnSecondLoop cfg features vDelta).1
+        (s2.learnSecondLoop cfg features vDelta).1 ∧
+      (s1.learnSecondLoop cfg features vDelta).2 =
+        (s2.learnSecondLoop cfg features vDelta).2 := by
+  have hPw1 := secondLoop_pointwise s1 features vDelta
+  have hPw2 := secondLoop_pointwise s2 features vDelta
+  have hRate : Binary32.sumFrom .zero (features.indices.map fun idx => (s1.beta.get idx).alpha) =
+      Binary32.sumFrom .zero (features.indices.map fun idx => (s2.beta.get idx).alpha) := by
+    congr 1
+    apply List.map_congr_left
+    intro idx _
+    unfold LogStepSize.alpha
+    rw [h.beta idx]
+  have hT : Binary32.sumFrom .zero
+        (features.indices.map fun idx => (s1.transient.z.get idx).value) =
+      Binary32.sumFrom .zero
+        (features.indices.map fun idx => (s2.transient.z.get idx).value) := by
+    congr 1
+    apply List.map_congr_left
+    intro idx _
+    exact (registers_fields_eq (h.regs idx)).1
+  have hDW : features.indices.map (fun idx => (s1.transient.deltaWeight.get idx).value) =
+      features.indices.map (fun idx => (s2.transient.deltaWeight.get idx).value) :=
+    List.map_congr_left fun idx _ => (registers_fields_eq (h.regs idx)).2.2.2.2.1
+  have hVd : (s1.learnSecondLoop cfg features vDelta).2 =
+      (s2.learnSecondLoop cfg features vDelta).2 := by
+    rw [hPw1.1, hPw2.1, hDW]
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, hVd⟩
+  · exact hPw1.2.1.trans (h.rails.trans hPw2.2.1.symm)
+  · rw [second_loop_weights, second_loop_weights, h.weights]
+  · intro idx
+    by_cases hMem : idx ∈ features.indices
+    · rw [(hPw1.2.2.2.2.2.2 idx hMem).2.1, (hPw2.2.2.2.2.2.2 idx hMem).2.1, hRate, hT]
+      exact (slotOf_eq_iff.mp (secondLoopElement_congr _ _ _ s1 s2 .zero .zero idx
+        h.rails (h.slotOf_eq idx))).2.1
+    · rw [(hPw1.2.2.2.2.2.1 idx hMem).2.1, (hPw2.2.2.2.2.2.1 idx hMem).2.1, h.beta idx]
+  · intro idx
+    by_cases hMem : idx ∈ features.indices
+    · rw [(hPw1.2.2.2.2.2.2 idx hMem).2.2, (hPw2.2.2.2.2.2.2 idx hMem).2.2, hRate, hT]
+      exact (slotOf_eq_iff.mp (secondLoopElement_congr _ _ _ s1 s2 .zero .zero idx
+        h.rails (h.slotOf_eq idx))).2.2
+    · rw [(hPw1.2.2.2.2.2.1 idx hMem).2.2, (hPw2.2.2.2.2.2.1 idx hMem).2.2, h.regs idx]
+  · exact hPw1.2.2.1.trans (h.vOld.trans hPw2.2.2.1.symm)
+  · exact hPw1.2.2.2.1.trans (h.vDelta.trans hPw2.2.2.2.1.symm)
+  · rw [hPw1.2.2.2.2.1, hPw2.2.2.2.2.1]
+    have hFilt : features.indices.filter (fun idx => (s1.transient.z.get idx).value.isZero) =
+        features.indices.filter (fun idx => (s2.transient.z.get idx).value.isZero) :=
+      List.filter_congr fun idx _ => by rw [(registers_fields_eq (h.regs idx)).1]
+    rw [hFilt]
+    exact h.eligiblePerm.append_right _
+
+theorem EligibleOrderEquiv.step {cfg : Acorn.Config} {dim : Dimension}
+    {s1 s2 : NumericState cfg dim} (h : EligibleOrderEquiv s1 s2)
+    (hUnique : s1.transient.eligible.toList.Nodup)
+    (features : SwiftTd.ActiveSet dim) (reward : Binary32) :
+    EligibleOrderEquiv (s1.step cfg features reward).1 (s2.step cfg features reward).1 ∧
+      (s1.step cfg features reward).2 = (s2.step cfg features reward).2 := by
+  have hv := h.linearPrediction_eq features
+  rw [NumericState.step_def, NumericState.step_def]
+  dsimp only
+  rw [hv, h.vOld, h.vDelta]
+  have hFirst := h.firstLoop hUnique
+    ((reward.add (cfg.rule.gamma.mul (s2.linearPrediction features))).sub s2.transient.vOld)
+    s2.transient.vDelta (cfg.rule.gamma.mul cfg.lambda)
+  have hSecond := hFirst.secondLoop features .zero
+  refine ⟨⟨hSecond.1.rails, hSecond.1.weights, hSecond.1.beta, hSecond.1.regs, rfl, hSecond.2,
+    hSecond.1.eligiblePerm⟩, rfl⟩
+
+theorem EligibleOrderEquiv.retireIndex {cfg : Acorn.Config} {dim : Dimension}
+    {s1 s2 : NumericState cfg dim} (h : EligibleOrderEquiv s1 s2)
+    (hUnique : s1.transient.eligible.toList.Nodup) (feature : FeatIdx dim) :
+    EligibleOrderEquiv (s1.retireIndex feature) (s2.retireIndex feature) := by
+  have hUnique2 : s2.transient.eligible.toList.Nodup := h.eligiblePerm.nodup_iff.mp hUnique
+  have hSelf1 := retire_registers s1 feature
+  have hSelf2 := retire_registers s2 feature
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [retire_rails, retire_rails, h.rails]
+  · apply Vector.ext
+    intro i hi
+    let idx : FeatIdx dim := ⟨i, hi⟩
+    change (s1.retireIndex feature).weights.get idx = (s2.retireIndex feature).weights.get idx
+    by_cases hEq : feature = idx
+    · subst hEq
+      exact weight_eq_of_val (hSelf1.2.1.trans hSelf2.2.1.symm)
+    · exact weight_eq_of_val (by
+        rw [retire_weight_other s1 feature idx hEq, retire_weight_other s2 feature idx hEq,
+          h.weights])
+  · intro idx
+    by_cases hEq : feature = idx
+    · subst hEq
+      rw [hSelf1.2.2.1, hSelf2.2.2.1, h.rails]
+    · have hO1 := retire_other s1 feature idx hEq
+      have hO2 := retire_other s2 feature idx hEq
+      exact (slotOf_eq_iff.mp (hO1.trans ((h.slotOf_eq idx).trans hO2.symm))).2.1
+  · intro idx
+    by_cases hEq : feature = idx
+    · subst hEq
+      exact hSelf1.1.trans hSelf2.1.symm
+    · have hO1 := retire_other s1 feature idx hEq
+      have hO2 := retire_other s2 feature idx hEq
+      exact (slotOf_eq_iff.mp (hO1.trans ((h.slotOf_eq idx).trans hO2.symm))).2.2
+  · exact hSelf1.2.2.2.1.trans (h.vOld.trans hSelf2.2.2.2.1.symm)
+  · exact hSelf1.2.2.2.2.trans (h.vDelta.trans hSelf2.2.2.2.2.symm)
+  · exact (retireIndex_eligible_perm s1 hUnique feature).trans
+      ((h.eligiblePerm.erase feature).trans (retireIndex_eligible_perm s2 hUnique2 feature).symm)
+
+theorem EligibleOrderEquiv.clearTransient {cfg : Acorn.Config} {dim : Dimension}
+    {s1 s2 : NumericState cfg dim} (h : EligibleOrderEquiv s1 s2) :
+    EligibleOrderEquiv s1.clearTransient s2.clearTransient := by
+  rw [NumericState.clearTransient_def, NumericState.clearTransient_def]
+  refine ⟨h.rails, h.weights, h.beta, fun idx => ?_, rfl, rfl, List.Perm.refl _⟩
+  rfl
+
+theorem EligibleOrderEquiv.releaseEligible {cfg : Acorn.Config} {dim : Dimension}
+    {s1 s2 : NumericState cfg dim} (h : EligibleOrderEquiv s1 s2) :
+    EligibleOrderEquiv s1.releaseEligible s2.releaseEligible := by
+  have hRegs : ∀ idx, registers s1.releaseEligible idx = registers s2.releaseEligible idx := by
+    intro idx
+    have h1 := clear_fold_registers s1.transient.eligible.toList s1 idx
+    have h2 := clear_fold_registers s2.transient.eligible.toList s2 idx
+    rw [Array.foldl_toList] at h1 h2
+    have hRel1 : registers s1.releaseEligible idx =
+        registers (s1.transient.eligible.foldl (fun n i => n.clearFeatureRegisters i) s1) idx := by
+      rw [NumericState.releaseEligible_def]; rfl
+    have hRel2 : registers s2.releaseEligible idx =
+        registers (s2.transient.eligible.foldl (fun n i => n.clearFeatureRegisters i) s2) idx := by
+      rw [NumericState.releaseEligible_def]; rfl
+    rw [hRel1, hRel2, h1, h2, h.regs idx]
+    simp only [h.eligiblePerm.mem_iff]
+  have hFoldRails : ∀ (xs : List (FeatIdx dim)) (s : NumericState cfg dim),
+      (xs.foldl (fun n i => n.clearFeatureRegisters i) s).rails = s.rails := by
+    intro xs
+    induction xs with
+    | nil => intro _; rfl
+    | cons a rest ih =>
+      intro s
+      rw [List.foldl_cons, ih, clear_rails]
+  have hFoldLags : ∀ (xs : List (FeatIdx dim)) (s : NumericState cfg dim),
+      (xs.foldl (fun n i => n.clearFeatureRegisters i) s).transient.vOld = s.transient.vOld ∧
+      (xs.foldl (fun n i => n.clearFeatureRegisters i) s).transient.vDelta =
+        s.transient.vDelta := by
+    intro xs
+    induction xs with
+    | nil => intro _; exact ⟨rfl, rfl⟩
+    | cons a rest ih =>
+      intro s
+      rw [List.foldl_cons]
+      exact ih (s.clearFeatureRegisters a)
+  refine ⟨?_, ?_, ?_, hRegs, ?_, ?_, ?_⟩
+  · have h1 := hFoldRails s1.transient.eligible.toList s1
+    have h2 := hFoldRails s2.transient.eligible.toList s2
+    rw [Array.foldl_toList] at h1 h2
+    rw [NumericState.releaseEligible_def, NumericState.releaseEligible_def]
+    exact h1.trans (h.rails.trans h2.symm)
+  · apply Vector.ext
+    intro i hi
+    let idx : FeatIdx dim := ⟨i, hi⟩
+    change s1.releaseEligible.weights.get idx = s2.releaseEligible.weights.get idx
+    rw [(release_knowledge s1 idx).1, (release_knowledge s2 idx).1, h.weights]
+  · intro idx
+    rw [(release_knowledge s1 idx).2, (release_knowledge s2 idx).2, h.beta idx]
+  · have h1 := (hFoldLags s1.transient.eligible.toList s1).1
+    have h2 := (hFoldLags s2.transient.eligible.toList s2).1
+    rw [Array.foldl_toList] at h1 h2
+    rw [NumericState.releaseEligible_def, NumericState.releaseEligible_def]
+    exact h1.trans (h.vOld.trans h2.symm)
+  · have h1 := (hFoldLags s1.transient.eligible.toList s1).2
+    have h2 := (hFoldLags s2.transient.eligible.toList s2).2
+    rw [Array.foldl_toList] at h1 h2
+    rw [NumericState.releaseEligible_def, NumericState.releaseEligible_def]
+    exact h1.trans (h.vDelta.trans h2.symm)
+  · rw [NumericState.releaseEligible_def, NumericState.releaseEligible_def]
+
+theorem EligibleOrderEquiv.foldl_step {cfg : Acorn.Config} {dim : Dimension}
+    (steps : List (SwiftTd.ActiveSet dim × Binary32)) :
+    ∀ {s1 s2 : NumericState cfg dim},
+      EligibleOrderEquiv s1 s2 → CoreInv s1 → s1.transient.eligible.toList.Nodup →
+      EligibleOrderEquiv
+        (steps.foldl (fun s p => (s.step cfg p.1 p.2).1) s1)
+        (steps.foldl (fun s p => (s.step cfg p.1 p.2).1) s2) := by
+  induction steps with
+  | nil => intro _ _ h _ _; exact h
+  | cons p rest ih =>
+    intro s1 s2 h hCore hUnique
+    rw [List.foldl_cons, List.foldl_cons]
+    have hStep := h.step hUnique p.1 p.2
+    have hCore' : CoreInv (s1.step cfg p.1 p.2).1 := step_core s1 p.1 p.2 hCore
+    have hUnique' : (s1.step cfg p.1 p.2).1.transient.eligible.toList.Nodup := by
+      rw [NumericState.step_def]
+      exact second_loop_unique _ p.1 .zero (first_loop_ready s1 _ _ _ hUnique hCore.2)
+    exact ih hStep.1 hCore' hUnique'
+
+structure ControllerOrderEquiv {cfg : Acorn.Config} {dim : Dimension} {actions : Nat}
+    (c1 c2 : Features.Controller cfg dim actions) : Prop where
+  vOld : c1.vOld = c2.vOld
+  vDelta : c1.vDelta = c2.vDelta
+  restart : c1.restartPending = c2.restartPending
+  rows : ∀ row, EligibleOrderEquiv (c1.learners.get row).state (c2.learners.get row).state
+
+theorem ControllerOrderEquiv.refl {cfg : Acorn.Config} {dim : Dimension} {actions : Nat}
+    (c : Features.Controller cfg dim actions) : ControllerOrderEquiv c c where
+  vOld := rfl
+  vDelta := rfl
+  restart := rfl
+  rows _ := EligibleOrderEquiv.refl _
+
+theorem ControllerOrderEquiv.symm {cfg : Acorn.Config} {dim : Dimension} {actions : Nat}
+    {c1 c2 : Features.Controller cfg dim actions} (h : ControllerOrderEquiv c1 c2) :
+    ControllerOrderEquiv c2 c1 where
+  vOld := h.vOld.symm
+  vDelta := h.vDelta.symm
+  restart := h.restart.symm
+  rows row := (h.rows row).symm
+
+theorem ControllerOrderEquiv.trans {cfg : Acorn.Config} {dim : Dimension} {actions : Nat}
+    {c1 c2 c3 : Features.Controller cfg dim actions}
+    (h12 : ControllerOrderEquiv c1 c2) (h23 : ControllerOrderEquiv c2 c3) :
+    ControllerOrderEquiv c1 c3 where
+  vOld := h12.vOld.trans h23.vOld
+  vDelta := h12.vDelta.trans h23.vDelta
+  restart := h12.restart.trans h23.restart
+  rows row := (h12.rows row).trans (h23.rows row)
+
+theorem ControllerOrderEquiv.predictAll_eq {cfg : Acorn.Config} {dim : Dimension} {actions : Nat}
+    {c1 c2 : Features.Controller cfg dim actions} (h : ControllerOrderEquiv c1 c2)
+    (features : SwiftTd.ActiveSet dim) :
+    c1.predictAll features = c2.predictAll features := by
+  apply Vector.ext
+  intro i hi
+  let row : Fin actions := ⟨i, hi⟩
+  change (c1.predictAll features).get row = (c2.predictAll features).get row
+  rw [Features.Controller.predictAll_def, Features.Controller.predictAll_def,
+    get_map_vec, get_map_vec]
+  exact (h.rows row).linearPrediction_eq features
+
+theorem ControllerOrderEquiv.snapshot_eq {cfg : Acorn.Config} {dim : Dimension}
+    {count : Word.Count}
+    {c1 c2 : Features.Controller cfg dim count.word.toNat} (h : ControllerOrderEquiv c1 c2)
+    (features : SwiftTd.ActiveSet dim) (epsilon : SwiftTd.ExploreRate) :
+    c1.snapshot features epsilon = c2.snapshot features epsilon := by
+  rw [Features.Controller.snapshot_def, Features.Controller.snapshot_def,
+    h.predictAll_eq features]
+
+theorem ControllerOrderEquiv.creditStep {cfg : Acorn.Config} {dim : Dimension} {actions : Nat}
+    {c1 c2 : Features.Controller cfg dim actions} (h : ControllerOrderEquiv c1 c2)
+    (features : SwiftTd.ActiveSet dim) (action : Features.Action actions)
+    (lag delta decay : Binary32) :
+    ControllerOrderEquiv
+      (c1.creditStep features action lag delta decay)
+      (c2.creditStep features action lag delta decay) := by
+  have hCredit : ∀ row, EligibleOrderEquiv
+      ((c1.learners.get row).credit delta c1.vDelta decay c1.restartPending).val.state
+      ((c2.learners.get row).credit delta c2.vDelta decay c2.restartPending).val.state := by
+    intro row
+    rw [credit_state, credit_state, h.vDelta, h.restart]
+    have hFirst := (h.rows row).firstLoop (row_unique c1 row) delta c2.vDelta decay
+    cases c2.restartPending
+    · simpa using hFirst
+    · simpa using hFirst.clearTransient
+  have hSec := (hCredit action).secondLoop features .zero
+  have hLags1 := creditStep_lags c1 features action lag delta decay
+  have hLags2 := creditStep_lags c2 features action lag delta decay
+  refine ⟨hLags1.1.trans hLags2.1.symm, hLags1.2.1.trans (hSec.2.trans hLags2.2.1.symm),
+    hLags1.2.2.trans hLags2.2.2.symm, fun row => ?_⟩
+  rw [creditStep_row, creditStep_row]
+  split
+  · rename_i hAct
+    subst hAct
+    exact hSec.1
+  · exact hCredit row
+
+theorem ControllerOrderEquiv.valuesStep {cfg : Acorn.Config} {dim : Dimension} {actions : Nat}
+    {c1 c2 : Features.Controller cfg dim actions} (h : ControllerOrderEquiv c1 c2)
+    (features : SwiftTd.ActiveSet dim) (values : Vector Binary32 actions)
+    (action : Features.Action actions) (reward bootstrap decay : Binary32) :
+    ControllerOrderEquiv
+      (c1.valuesStep features values action reward bootstrap decay)
+      (c2.valuesStep features values action reward bootstrap decay) := by
+  rw [Features.Controller.valuesStep_def, Features.Controller.valuesStep_def, h.vOld]
+  exact h.creditStep features action (values.get action) _ decay
+
+theorem ControllerOrderEquiv.step {cfg : Acorn.Config} {dim : Dimension} {actions : Nat}
+    {c1 c2 : Features.Controller cfg dim actions} (h : ControllerOrderEquiv c1 c2)
+    (features : SwiftTd.ActiveSet dim) (action : Features.Action actions) (reward : Binary32) :
+    ControllerOrderEquiv
+        (c1.step features action reward).1 (c2.step features action reward).1 ∧
+      (c1.step features action reward).2 = (c2.step features action reward).2 := by
+  have hPred := h.predictAll_eq features
+  rw [Features.Controller.step_def, Features.Controller.step_def]
+  dsimp only
+  rw [hPred]
+  exact ⟨h.valuesStep features (c2.predictAll features) action reward cfg.rule.gamma
+    (cfg.rule.gamma.mul cfg.lambda), rfl⟩
+
+theorem ControllerOrderEquiv.retire {cfg : Acorn.Config} {dim : Dimension} {actions : Nat}
+    {c1 c2 : Features.Controller cfg dim actions} (h : ControllerOrderEquiv c1 c2)
+    (feature : FeatIdx dim) :
+    ControllerOrderEquiv (c1.retire feature) (c2.retire feature) := by
+  have h1 := retire_row c1 feature
+  have h2 := retire_row c2 feature
+  refine ⟨?_, ?_, ?_, fun row => ?_⟩
+  · rw [Features.Controller.retire_def, Features.Controller.retire_def]; exact h.vOld
+  · rw [Features.Controller.retire_def, Features.Controller.retire_def]; exact h.vDelta
+  · rw [Features.Controller.retire_def, Features.Controller.retire_def]; exact h.restart
+  · rw [(h1 row).1, (h2 row).1]
+    exact (h.rows row).retireIndex (row_unique c1 row) feature
+
+theorem ControllerOrderEquiv.foldl_step {cfg : Acorn.Config} {dim : Dimension} {actions : Nat}
+    (steps : List (SwiftTd.ActiveSet dim × Features.Action actions × Binary32)) :
+    ∀ {c1 c2 : Features.Controller cfg dim actions},
+      ControllerOrderEquiv c1 c2 →
+      ControllerOrderEquiv
+        (steps.foldl (fun c p => (c.step p.1 p.2.1 p.2.2).1) c1)
+        (steps.foldl (fun c p => (c.step p.1 p.2.1 p.2.2).1) c2) := by
+  induction steps with
+  | nil => intro _ _ h; exact h
+  | cons p rest ih =>
+    intro c1 c2 h
+    rw [List.foldl_cons, List.foldl_cons]
+    exact ih (h.step p.1 p.2.1 p.2.2).1
+
+theorem numericStep_pointwise {cfg : Acorn.Config} {dim : Dimension}
+    (st : NumericState cfg dim) (hCore : CoreInv st)
+    (hUnique : st.transient.eligible.toList.Nodup)
+    (features : SwiftTd.ActiveSet dim) (reward : Binary32) :
+    let v := st.linearPrediction features
+    let delta := (reward.add (cfg.rule.gamma.mul v)).sub st.transient.vOld
+    let decay := cfg.rule.gamma.mul cfg.lambda
+    let mid := st.learnFirstLoop cfg delta st.transient.vDelta decay
+    let rate := Binary32.sumFrom .zero (features.indices.map fun idx => (mid.beta.get idx).alpha)
+    let overshoot := cfg.eta.less rate
+    let e := if overshoot then rate else cfg.eta
+    let t := Binary32.sumFrom .zero
+      (features.indices.map fun idx => (mid.transient.z.get idx).value)
+    let out := (st.step cfg features reward).1
+    out.rails = st.rails ∧
+    out.transient.vOld = v ∧
+    out.transient.vDelta = Binary32.sumFrom .zero
+      (features.indices.map fun idx => (mid.transient.deltaWeight.get idx).value) ∧
+    out.transient.eligible.toList.Nodup ∧
+    (∀ idx, idx ∈ out.transient.eligible ↔
+      (idx ∈ st.transient.eligible ∧
+        (st.firstLoopElement idx delta st.transient.vDelta decay).2 = false) ∨
+      idx ∈ features.indices) ∧
+    (∀ idx, idx ∉ st.transient.eligible → out.weights.get idx = st.weights.get idx) ∧
+    (∀ idx, idx ∈ st.transient.eligible →
+      out.weights.get idx =
+        (st.firstLoopElement idx delta st.transient.vDelta decay).1.weights.get idx) ∧
+    (∀ idx, idx ∉ features.indices →
+      (out.beta.get idx).value = (mid.beta.get idx).value ∧
+      registers out idx = registers mid idx) ∧
+    (∀ idx, idx ∈ features.indices →
+      let step1 := (NumericState.secondLoopElement cfg overshoot e t mid .zero idx).1
+      (out.beta.get idx).value = (step1.beta.get idx).value ∧
+      registers out idx = registers step1 idx) := by
+  dsimp only
+  set v := st.linearPrediction features
+  set delta := (reward.add (cfg.rule.gamma.mul v)).sub st.transient.vOld
+  set decay := cfg.rule.gamma.mul cfg.lambda
+  set mid := st.learnFirstLoop cfg delta st.transient.vDelta decay
+  have hFirst := firstLoop_pointwise st hUnique delta st.transient.vDelta decay
+  have hSecond := secondLoop_pointwise mid features .zero
+  have hMidCore : CoreInv mid := first_loop_core st delta st.transient.vDelta decay hCore
+  have hMidReady : Ready mid := first_loop_ready st delta st.transient.vDelta decay hUnique hCore.2
+  have hStepDef := NumericState.step_def cfg st features reward
+  rw [hStepDef]
+  dsimp only
+  refine ⟨hSecond.2.1.trans hFirst.1, rfl, hSecond.1,
+    second_loop_unique mid features .zero hMidReady, ?_, ?_, ?_, ?_, ?_⟩
+  · intro idx
+    change idx ∈ (mid.learnSecondLoop cfg features .zero).1.transient.eligible ↔ _
+    rw [← Array.mem_toList_iff, hSecond.2.2.2.2.1, List.mem_append, Array.mem_toList_iff,
+      List.mem_filter]
+    constructor
+    · rintro (hIn | ⟨hAct, _⟩)
+      · exact Or.inl ((hFirst.2.2.2.2.1 idx).mp hIn)
+      · exact Or.inr hAct
+    · rintro (hKeep | hAct)
+      · exact Or.inl ((hFirst.2.2.2.2.1 idx).mpr hKeep)
+      · by_cases hZ : (mid.transient.z.get idx).value.isZero = true
+        · exact Or.inr ⟨hAct, hZ⟩
+        · left
+          by_contra hOut
+          have hZero := registers_zero_trace mid idx (hMidCore.1 idx hOut)
+          rw [hZero] at hZ
+          exact hZ rfl
+  · intro idx hOut
+    change ((mid.learnSecondLoop cfg features .zero).1.weights.get idx) = st.weights.get idx
+    rw [second_loop_weights]
+    exact (hFirst.2.2.2.2.2.1 idx hOut).1
+  · intro idx hIn
+    change ((mid.learnSecondLoop cfg features .zero).1.weights.get idx) = _
+    rw [second_loop_weights]
+    exact (hFirst.2.2.2.2.2.2 idx hIn).1
+  · intro idx hOut
+    exact ⟨(hSecond.2.2.2.2.2.1 idx hOut).2.1, (hSecond.2.2.2.2.2.1 idx hOut).2.2⟩
+  · intro idx hIn
+    exact ⟨(hSecond.2.2.2.2.2.2 idx hIn).2.1, (hSecond.2.2.2.2.2.2 idx hIn).2.2⟩
+
+theorem controllerStep_pointwise {cfg : Acorn.Config} {dim : Dimension} {actions : Nat}
+    (controller : Features.Controller cfg dim actions)
+    (hRestart : controller.restartPending = false)
+    (features : SwiftTd.ActiveSet dim) (action : Features.Action actions) (reward : Binary32) :
+    let v := (controller.predictAll features).get action
+    let delta := (reward.add (cfg.rule.gamma.mul v)).sub controller.vOld
+    let decay := cfg.rule.gamma.mul cfg.lambda
+    let mid : Fin actions → NumericState cfg dim := fun row =>
+      (controller.learners.get row).state.learnFirstLoop cfg delta controller.vDelta decay
+    let next := (controller.step features action reward).1
+    next.vOld = v ∧
+    next.restartPending = false ∧
+    next.vDelta = Binary32.sumFrom .zero
+      (features.indices.map fun idx => ((mid action).transient.deltaWeight.get idx).value) ∧
+    (∀ row : Fin actions,
+      let st := (controller.learners.get row).state
+      let out := (next.learners.get row).state
+      out.rails = st.rails ∧
+      (∀ idx, idx ∈ out.transient.eligible ↔
+        (idx ∈ st.transient.eligible ∧
+          (st.firstLoopElement idx delta controller.vDelta decay).2 = false) ∨
+        (action = row ∧ idx ∈ features.indices)) ∧
+      (∀ idx, idx ∉ st.transient.eligible → out.weights.get idx = st.weights.get idx) ∧
+      (∀ idx, idx ∈ st.transient.eligible →
+        out.weights.get idx =
+          (st.firstLoopElement idx delta controller.vDelta decay).1.weights.get idx)) := by
+  dsimp only
+  set v := (controller.predictAll features).get action
+  set delta := (reward.add (cfg.rule.gamma.mul v)).sub controller.vOld
+  set decay := cfg.rule.gamma.mul cfg.lambda
+  have hStepEq := step_eq controller features action reward
+  have hCredit : ∀ row : Fin actions,
+      ((controller.learners.get row).credit delta controller.vDelta decay
+        controller.restartPending).val.state =
+      (controller.learners.get row).state.learnFirstLoop cfg delta controller.vDelta decay := by
+    intro row
+    rw [credit_state, hRestart]
+    rfl
+  have hLags := creditStep_lags controller features action v delta decay
+  have hSecAct := secondLoop_pointwise
+    ((controller.learners.get action).state.learnFirstLoop cfg delta controller.vDelta decay)
+    features .zero
+  rw [hStepEq]
+  refine ⟨hLags.1, hLags.2.2, ?_, fun row => ?_⟩
+  · rw [hLags.2.1, hCredit action]
+    exact hSecAct.1
+  · rw [creditStep_row, hCredit row]
+    set st := (controller.learners.get row).state
+    set mid := st.learnFirstLoop cfg delta controller.vDelta decay
+    have hUnique : st.transient.eligible.toList.Nodup := row_unique controller row
+    have hCore : CoreInv st := (CurrentControl.controller_schedule controller row).1
+    have hFirst := firstLoop_pointwise st hUnique delta controller.vDelta decay
+    have hMidCore : CoreInv mid := first_loop_core st delta controller.vDelta decay hCore
+    split
+    · rename_i hAct
+      subst hAct
+      have hSecond := secondLoop_pointwise mid features .zero
+      refine ⟨hSecond.2.1.trans hFirst.1, ?_, ?_, ?_⟩
+      · intro idx
+        rw [← Array.mem_toList_iff, hSecond.2.2.2.2.1, List.mem_append, Array.mem_toList_iff,
+          List.mem_filter]
+        constructor
+        · rintro (hIn | ⟨hMem, _⟩)
+          · exact Or.inl ((hFirst.2.2.2.2.1 idx).mp hIn)
+          · exact Or.inr ⟨rfl, hMem⟩
+        · rintro (hKeep | ⟨_, hMem⟩)
+          · exact Or.inl ((hFirst.2.2.2.2.1 idx).mpr hKeep)
+          · by_cases hZ : (mid.transient.z.get idx).value.isZero = true
+            · exact Or.inr ⟨hMem, hZ⟩
+            · left
+              by_contra hOut
+              have hZero := registers_zero_trace mid idx (hMidCore.1 idx hOut)
+              rw [hZero] at hZ
+              exact hZ rfl
+      · intro idx hOut
+        rw [second_loop_weights]
+        exact (hFirst.2.2.2.2.2.1 idx hOut).1
+      · intro idx hIn
+        rw [second_loop_weights]
+        exact (hFirst.2.2.2.2.2.2 idx hIn).1
+    · rename_i hNe
+      refine ⟨hFirst.1, ?_, ?_, ?_⟩
+      · intro idx
+        rw [hFirst.2.2.2.2.1 idx]
+        simp [hNe]
+      · intro idx hOut
+        exact (hFirst.2.2.2.2.2.1 idx hOut).1
+      · intro idx hIn
+        exact (hFirst.2.2.2.2.2.2 idx hIn).1
+
+theorem controllerStep_row_action {cfg : Acorn.Config} {dim : Dimension} {actions : Nat}
+    (controller : Features.Controller cfg dim actions)
+    (hRestart : controller.restartPending = false)
+    (features : SwiftTd.ActiveSet dim) (action : Features.Action actions) (reward : Binary32) :
+    let v := (controller.predictAll features).get action
+    let delta := (reward.add (cfg.rule.gamma.mul v)).sub controller.vOld
+    let decay := cfg.rule.gamma.mul cfg.lambda
+    let mid := (controller.learners.get action).state.learnFirstLoop
+      cfg delta controller.vDelta decay
+    (((controller.step features action reward).1.learners.get action).state) =
+      (mid.learnSecondLoop cfg features .zero).1 := by
+  dsimp only
+  rw [step_eq, creditStep_row, ite_eq_left rfl, credit_state, hRestart]
+  rfl
+
+theorem controllerStep_row_other {cfg : Acorn.Config} {dim : Dimension} {actions : Nat}
+    (controller : Features.Controller cfg dim actions)
+    (hRestart : controller.restartPending = false)
+    (features : SwiftTd.ActiveSet dim) (action row : Features.Action actions) (hNe : action ≠ row)
+    (reward : Binary32) :
+    let v := (controller.predictAll features).get action
+    let delta := (reward.add (cfg.rule.gamma.mul v)).sub controller.vOld
+    let decay := cfg.rule.gamma.mul cfg.lambda
+    (((controller.step features action reward).1.learners.get row).state) =
+      (controller.learners.get row).state.learnFirstLoop cfg delta controller.vDelta decay := by
+  dsimp only
+  rw [step_eq, creditStep_row, ite_eq_right hNe, credit_state, hRestart]
+  rfl
+
 end AcornVerif.CurrentLearnerStep
