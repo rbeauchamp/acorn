@@ -521,7 +521,12 @@ and `exp_admitted_reduction`), `AcornVerif.CurrentExponential`, `AcornVerif.Curr
 `AcornVerif.CurrentIntervals`, `AcornVerif.CurrentPortable`, `AcornVerif.CurrentLogarithm`
 (`ln_total_contract` returning exact exceptional words `0x7fc00000`, `0xff800000`, and `0x7f800000`),
 `AcornVerif.CurrentPrediction`, and `AcornVerif.CurrentState` establish machine-domain range,
-monotonicity, and exception contracts rather than ideal transcendental approximation accuracy,
+monotonicity, and exception contracts rather than ideal transcendental approximation accuracy
+(ideal-function ULP error bounds for finite `Portable.exp` and positive finite `Portable.ln` are
+proved separately over Lean core's floating-point model in `AcornVerif.PortableErrorBase`,
+`AcornVerif.PortableExpError`, and `AcornVerif.PortableLnError`; see
+[PAR-16](prior-art-review.md#par-16--floatlib-rounding-theory), with cross-platform NaN payload
+equivalence and native primitive/compiler correspondence remaining outside),
 and `AcornVerif.CurrentState`'s projected-state contracts give no bound on raw transient
 registers. Universal program properties are limited to their checked
 implementation linkage. Compiler/native runtime, filesystem stability, the
