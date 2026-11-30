@@ -288,7 +288,8 @@ A result on learned agent state
 ([#295](https://github.com/rbeauchamp/acorn/issues/295)) is stated in a fixed
 frame (**Frame 1**, pinned-baseline single-seam Mode B).
 [The frame of a learned-state result](docs/learned-state-frame.md) is
-its owner-confirmed plain-word account. The Lean is
+its plain-word account (its head records the owner's confirmation and
+revisions). The Lean is
 `lean/AcornVerif/Targets/LearnedState.lean` and
 `lean/AcornVerif/Targets/LearnedStateAcorn.lean`, and the agent it names is
 pinned by `lean/AcornVerif/Targets/LearnedStateAcorn.frame`.
