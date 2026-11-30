@@ -15,14 +15,18 @@ structure Agent (Seed Percept Output : Type) where
   cold : Seed → State
   step : State → Percept → Output × State
 
+structure Emitted (Shown : Type) where
+  shown : Shown
+  explored : Bool
+
 structure Setting where
   Seed : Type
   seeded : Nonempty Seed
   Percept : Type
   Action : Type
-  Output : Type
-  action : Output → Action
-  base : Agent Seed Percept Output
+  Shown : Type
+  action : Shown → Action
+  base : Agent Seed Percept (Emitted Shown)
   Extra : Type
   extend : Percept → Extra → Percept
   Predictor : Type
@@ -34,19 +38,32 @@ structure Setting where
   predictor_same : ∀ state, setPredictor state (predictor state) = state
   controller_same : ∀ state, setController state (controller state) = state
 
+abbrev Setting.Output (S : Setting) : Type :=
+  Emitted S.Shown
+
 def run (S : Setting) (agent : Agent S.Seed S.Percept S.Output) (seed : S.Seed)
     (world : World S.Percept S.Action) : Nat → world.State × agent.State
   | 0 => (world.start, agent.cold seed)
   | time + 1 =>
     let before := run S agent seed world time
     let stepped := agent.step before.2 (world.percept before.1)
-    (world.step before.1 (S.action stepped.1), stepped.2)
+    (world.step before.1 (S.action stepped.1.shown), stepped.2)
 
 def trace (S : Setting) (agent : Agent S.Seed S.Percept S.Output) (seed : S.Seed)
     (world : World S.Percept S.Action) (time : Nat) : world.State × S.Output :=
   ((run S agent seed world time).1,
     (agent.step (run S agent seed world time).2
       (world.percept (run S agent seed world time).1)).1)
+
+def flagFree {State Shown : Type} (trace : Nat → State × Emitted Shown) (time : Nat) :
+    State × Shown :=
+  ((trace time).1, (trace time).2.shown)
+
+def Verdict {State Shown : Type} (condition : (Nat → State × Shown) → Prop)
+    (scored : (Nat → State × Shown) → Nat → Prop) (trace : Nat → State × Emitted Shown) : Prop :=
+  condition (flagFree trace) ∧
+    ∃ start, ∀ time, start ≤ time → (trace time).2.explored = false →
+      scored (flagFree trace) time
 
 structure Mechanism (S : Setting) where
   Memory : Type
@@ -57,9 +74,16 @@ structure Mechanism (S : Setting) where
 structure Task (S : Setting) where
   Family : Type
   world : Family → World S.Percept S.Action
-  goal : (member : Family) → (Nat → (world member).State × S.Output) → Prop
+  condition : (member : Family) → (Nat → (world member).State × S.Shown) → Prop
+  scored : (member : Family) → (Nat → (world member).State × S.Shown) → Nat → Prop
   sameWorld : ∀ (first second : Family) (same : world first = world second)
-    (trace : Nat → (world first).State × S.Output), goal first trace → goal second (same ▸ trace)
+    (trace : Nat → (world first).State × S.Output),
+    Verdict (condition first) (scored first) trace →
+      Verdict (condition second) (scored second) (same ▸ trace)
+
+def Task.goal {S : Setting} (task : Task S) (member : task.Family)
+    (trace : Nat → (task.world member).State × S.Output) : Prop :=
+  Verdict (task.condition member) (task.scored member) trace
 
 abbrev rewritten (S : Setting) (mechanism : Mechanism S)
     (rewrite : Nat → S.base.State → S.base.State) : Agent S.Seed S.Percept S.Output where
@@ -73,11 +97,11 @@ abbrev rewritten (S : Setting) (mechanism : Mechanism S)
 abbrev assembled (S : Setting) (mechanism : Mechanism S) : Agent S.Seed S.Percept S.Output :=
   rewritten S mechanism fun _ state => state
 
-abbrev responding (S : Setting) (reply : Nat → S.Percept → S.Output) :
+abbrev responding (S : Setting) (reply : Nat → S.Percept → S.Shown) :
     Agent S.Seed S.Percept S.Output where
   State := Nat
   cold _ := 0
-  step time percept := (reply time percept, time + 1)
+  step time percept := (⟨reply time percept, false⟩, time + 1)
 
 abbrev fed (S : Setting) (rule : Nat → S.Percept → S.Extra) : Agent S.Seed S.Percept S.Output where
   State := S.base.State × Nat
