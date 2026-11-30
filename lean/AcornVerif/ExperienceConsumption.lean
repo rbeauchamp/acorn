@@ -1541,6 +1541,41 @@ private theorem planning_fold_preserves {criterion : Criterion}
     have more := ih (stepFn state slot)
     exact ⟨more.1.trans one.1, more.2.trans one.2⟩
 
+private theorem planningResult_backupAll_preserves_transient_beta {wordActions : Word.Count}
+    {fConfig : Features.Config} {criterion : Criterion} {discounts : List Discount}
+    (state : PlanningResult criterion dimension)
+    (skills : Vector (Skill wordActions fConfig criterion dimension discounts)
+      Acorn.FeatureConstants.skillCount)
+    (features : SwiftTd.ActiveSet dimension) (gain : RewardRate) (rate : SwiftTd.ExploreRate) :
+    SameControllerTransientBeta (state.backupAll skills features gain rate).controller
+        state.controller ∧
+      (state.backupAll skills features gain rate).recent = state.recent :=
+  planning_fold_preserves
+    (fun st slot => st.backup skills features gain rate slot)
+    (fun st slot => planningResult_lookAhead_preserves_transient_beta st skills features gain
+      rate slot)
+    planningSlots state
+
+private theorem planningResult_sweepAll_preserves_transient_beta {wordActions : Word.Count}
+    {fConfig : Features.Config} {criterion : Criterion} {discounts : List Discount}
+    (state : PlanningResult criterion dimension)
+    (skills : Vector (Skill wordActions fConfig criterion dimension discounts)
+      Acorn.FeatureConstants.skillCount)
+    (features : SwiftTd.ActiveSet dimension) (gain : RewardRate) (rate : SwiftTd.ExploreRate) :
+    SameControllerTransientBeta (state.sweepAll skills features gain rate).controller
+        state.controller ∧
+      (state.sweepAll skills features gain rate).recent = state.recent :=
+  planning_fold_preserves
+    (fun st slot => st.sweep skills features gain rate slot)
+    (fun st slot => planningResult_lookAhead_preserves_transient_beta st skills features gain
+      rate slot)
+    planningSlots state
+
+private theorem recentFeatures_advance_frames
+    (store : RecentFeatures dimension) :
+    store.advance.frames = store.frames :=
+  rfl
+
 theorem planningBoundary_preserves_transient_beta {wordActions : Word.Count}
     {fConfig : Features.Config} {criterion : Criterion} {discounts : List Discount}
     (selection : PlanningSelection) (state : PlanningResult criterion dimension)
@@ -1554,21 +1589,16 @@ theorem planningBoundary_preserves_transient_beta {wordActions : Word.Count}
   | none =>
     exact ⟨SameControllerTransientBeta.refl state.controller, rfl⟩
   | expectation =>
-    have hBackup := planning_fold_preserves
-      (fun st slot => st.backup skills features gain rate slot)
-      (fun st slot => planningResult_lookAhead_preserves_transient_beta st skills features gain
-        rate slot)
-      planningSlots state
-    have hSweep := planning_fold_preserves
-      (fun st slot => st.sweep skills (state.backupAll skills features gain rate).recent.selected
-        gain rate slot)
-      (fun st slot => planningResult_lookAhead_preserves_transient_beta st skills _ gain rate slot)
-      planningSlots (state.backupAll skills features gain rate)
-    refine ⟨hSweep.1.trans hBackup.1, ?_⟩
-    have hRec := hSweep.2.trans hBackup.2
+    dsimp only
     rw [planning_expectation]
-    dsimp only [RecentFeatures.advance]
-    exact congrArg RecentFeatures.frames hRec
+    dsimp only
+    rw [recentFeatures_advance_frames]
+    have hBackup := planningResult_backupAll_preserves_transient_beta
+      state skills features gain rate
+    have hSweep := planningResult_sweepAll_preserves_transient_beta
+      (state.backupAll skills features gain rate) skills
+      (state.backupAll skills features gain rate).recent.selected gain rate
+    exact ⟨hSweep.1.trans hBackup.1, congrArg RecentFeatures.frames (hSweep.2.trans hBackup.2)⟩
 
 theorem planFree_preserves_non_planning_state {interface : Interface} {profile : FeatureProfile}
     {fConfig : Features.Config} {criterion : Criterion}
