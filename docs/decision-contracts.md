@@ -4,10 +4,12 @@ This document owns the selection rule, kindless-contract inventory, shared-test
 rule, and unregistered-definition inventory for the sharded decision registries
 sharing namespaces `Acorn.Decisions`
 ([Core](../lean/Acorn/Core/Decisions.lean),
+[Handcrafted.Microduck](../lean/Acorn/Handcrafted/Microduck/Decisions.lean),
 [Certificate](../lean/Acorn/Host/Certificate/Decisions.lean),
 [Checkpoint](../lean/Acorn/Host/Checkpoint/Decisions.lean),
 [Cli](../lean/Acorn/Host/Cli/Decisions.lean),
 [Microduck](../lean/Acorn/Host/Microduck/Decisions.lean),
+[Telemetry](../lean/Acorn/Host/Telemetry/Decisions.lean),
 [Viewer](../lean/Acorn/Host/Viewer/Decisions.lean)) and
 `AcornVerif.Decisions`
 ([Agreement](../lean/AcornVerif/Agreement/Decisions.lean),

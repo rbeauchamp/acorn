@@ -87,15 +87,33 @@ private def trackedExeRoot (entries : Array String) (root : Lean.Name) : IO Lean
     throw (IO.userError s!"executable root is not a tracked regular file: {rel}")
   return root
 
+private def trackedLibGlobsWhere (entries : Array String)
+    (keep : String → Bool) : Array Glob :=
+  entries.filterMap fun rel =>
+    if rel.endsWith ".lean" && keep rel then
+      let stem := (rel.dropEnd 5).toString
+      some <| Glob.one ((stem.splitOn "/").foldl Lean.Name.str Lean.Name.anonymous)
+    else none
+
 private def trackedLibGlobs (entries : Array String) (root : Lean.Name) : Array Glob :=
   let prefixStr := Lean.Name.toString (escape := false) root
   let exactFile := prefixStr ++ ".lean"
   let subPrefix := prefixStr ++ "/"
-  entries.filterMap fun rel =>
-    if rel == exactFile || (rel.startsWith subPrefix && rel.endsWith ".lean") then
-      let stem := (rel.dropEnd 5).toString
-      some <| Glob.one ((stem.splitOn "/").foldl Lean.Name.str Lean.Name.anonymous)
-    else none
+  trackedLibGlobsWhere entries fun rel =>
+    rel == exactFile || rel.startsWith subPrefix
+
+private def isViewerLibPath (rel : String) : Bool :=
+  rel == "Acorn/Host/Viewer.lean" || rel.startsWith "Acorn/Host/Viewer/" ||
+    rel == "NativeApp/Viewer.lean" || rel == "NativeApp/Assets.lean"
+
+private def isMicroduckLibPath (rel : String) : Bool :=
+  #[
+    "Acorn/Host/Microduck/Session.lean",
+    "Acorn/Host/Microduck/Loop.lean",
+    "Acorn/Host/Microduck/Transport.lean",
+    "Acorn/Host/Microduck/Driver.lean",
+    "Acorn/Host/Microduck/Decisions.lean"
+  ].contains rel
 
 private def trackedPackageEntries : Array String :=
   run_io (trackedEntriesIn __dir__ "lean/")
@@ -167,14 +185,29 @@ lean_lib «AcornRung1Archive» where
 @[default_target]
 lean_lib «Acorn» where
   roots := #[]
-  globs := trackedLibGlobs trackedPackageEntries `Acorn
+  globs := trackedLibGlobsWhere trackedPackageEntries fun rel =>
+    (rel == "Acorn.lean" || rel.startsWith "Acorn/") &&
+      !isViewerLibPath rel && !isMicroduckLibPath rel
   moreLeancArgs := nativeFloatFlags
 
 @[default_target]
 lean_lib «NativeApp» where
   roots := #[]
-  globs := trackedLibGlobs trackedPackageEntries `NativeApp
+  globs := trackedLibGlobsWhere trackedPackageEntries fun rel =>
+    (rel == "NativeApp.lean" || rel.startsWith "NativeApp/") &&
+      !isViewerLibPath rel
   extraDepTargets := #[`nativeProvenance, `checkpointSync]
+  moreLeancArgs := nativeFloatFlags
+
+lean_lib «AcornViewer» where
+  roots := #[]
+  globs := trackedLibGlobsWhere trackedPackageEntries isViewerLibPath
+  extraDepTargets := #[`nativeProvenance, `checkpointSync]
+  moreLeancArgs := nativeFloatFlags
+
+lean_lib «AcornMicroduck» where
+  roots := #[]
+  globs := trackedLibGlobsWhere trackedPackageEntries isMicroduckLibPath
   moreLeancArgs := nativeFloatFlags
 
 def provenanceJob (pkg : Package) : FetchM (Job System.FilePath) := do
@@ -328,6 +361,14 @@ lean_exe «intent-check» where
 
 lean_exe «frame-check» where
   root := run_io (trackedExeRoot trackedPackageEntries `AcornTools.Frame)
+  supportInterpreter := true
+
+lean_exe «viewer-audit» where
+  root := run_io (trackedExeRoot trackedPackageEntries `AcornTools.ViewerAudit)
+  supportInterpreter := true
+
+lean_exe «regula-host-apps» where
+  root := run_io (trackedExeRoot trackedPackageEntries `AcornTools.RegulaHostApps)
   supportInterpreter := true
 
 def singleJobKey (key : PartialBuildKey) : Bool :=

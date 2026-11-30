@@ -3,9 +3,9 @@ module
 public import Lean
 import AcornDocument
 import Acorn.Digits
+import Acorn.Host.Telemetry.CoreTelemetry
+import AcornTools.ModuleInventory
 import AcornTools.Ownership
-import Acorn.Host.Viewer.BrowserSchema
-import Acorn.Host.Viewer.BrowserStore
 import AcornTools.TrackedFiles
 
 public section
@@ -386,11 +386,211 @@ structure SymbolInventory where
   preludeRootTypes : Std.HashSet String := {}
   preludeOps : Std.HashSet String := {}
 
-def symbolsFrom (env : Environment) (selection : Array Name) : IO SymbolInventory := do
+private def fullDeclName (scopes : Array (Bool × List String)) (raw : Name) : Name :=
+  let rawParts := (pushNameComponents raw #[]).toList
+  let fullParts := match rawParts with
+    | "_root_" :: rest => rest
+    | _ =>
+      let nsParts := scopes.foldl (init := []) fun acc (entry : Bool × List String) =>
+        if entry.1 then acc ++ entry.2 else acc
+      nsParts ++ rawParts
+  fullParts.foldl Name.str .anonymous
+
+private def popScopeRev : List (Bool × List String) → List String → List (Bool × List String)
+  | [], _ => []
+  | rest, [] => rest
+  | top :: rest, rem =>
+    if top.2.isEmpty then popScopeRev rest rem
+    else if top.2.isSuffixOf rem then
+      popScopeRev rest (rem.take (rem.length - top.2.length))
+    else rest
+
+private def popScope (scopes : Array (Bool × List String)) (target : Name) :
+    Array (Bool × List String) :=
+  if target.isAnonymous then
+    scopes.pop
+  else
+    let want := (pushNameComponents target #[]).toList
+    (popScopeRev scopes.toList.reverse want).reverse.toArray
+
+private partial def collectInductiveCtors (indName : Name) (stx : Syntax)
+    (acorn : Std.HashSet String) : Std.HashSet String :=
+  match stx with
+  | .node _ kind args =>
+    if kind == ``Parser.Command.ctor then
+      match args.toList[3]? with
+      | some (Syntax.ident _ _ ctorId _) => insertQualifiedParts acorn (indName ++ ctorId)
+      | _ => acorn
+    else
+      args.foldl (fun acc child => collectInductiveCtors indName child acc) acorn
+  | _ => acorn
+
+private partial def collectStructMembers (structName : Name) (stx : Syntax)
+    (acc : Std.HashSet String × Std.HashSet String) :
+    Std.HashSet String × Std.HashSet String :=
+  match stx with
+  | .node _ kind args =>
+    if kind == ``Parser.Command.structCtor then
+      match args.toList[1]? with
+      | some (Syntax.ident _ _ ctorId _) =>
+        (insertQualifiedParts acc.1 (structName ++ ctorId), acc.2)
+      | _ => acc
+    else if kind == ``Parser.Command.structSimpleBinder then
+      match args.toList[1]? with
+      | some (Syntax.ident _ _ fieldId _) =>
+        (insertQualifiedParts acc.1 (structName ++ fieldId),
+          insertQualifiedField acc.2 structName fieldId)
+      | _ => acc
+    else if kind == ``Parser.Command.structExplicitBinder ||
+        kind == ``Parser.Command.structImplicitBinder then
+      match args.toList[2]? with
+      | some (Syntax.node _ _ idents) =>
+        idents.foldl (init := acc) fun cur identStx =>
+          match identStx with
+          | Syntax.ident _ _ fieldId _ =>
+            (insertQualifiedParts cur.1 (structName ++ fieldId),
+              insertQualifiedField cur.2 structName fieldId)
+          | _ => cur
+      | _ => acc
+    else
+      args.foldl (fun cur child => collectStructMembers structName child cur) acc
+  | _ => acc
+
+private partial def findDeclId? : Syntax → Option Name
+  | .node _ kind args =>
+    if kind == ``Parser.Command.declId then
+      match args.toList[0]? with
+      | some (Syntax.ident _ _ id _) => some id
+      | _ => none
+    else
+      args.findSome? findDeclId?
+  | _ => none
+
+private partial def collectDeclSyntax (cmd : Syntax)
+    (acc : Array (Bool × List String) × Std.HashSet String × Std.HashSet String) :
+    Array (Bool × List String) × Std.HashSet String × Std.HashSet String :=
+  let (curScopes, acorn, acornFields) := acc
+  let kind := cmd.getKind
+  let args := cmd.getArgs.toList
+  if kind == ``Parser.Command.namespace then
+    let nsId := match args[1]? with | some (Syntax.ident _ _ id _) => id | _ => .anonymous
+    let parts := (pushNameComponents nsId #[]).toList
+    (curScopes.push (true, parts), acorn, acornFields)
+  else if kind == ``Parser.Command.section then
+    let secId := match args[2]? with
+      | some (Syntax.node _ _ sub) =>
+        match sub.toList[0]? with | some (Syntax.ident _ _ id _) => id | _ => .anonymous
+      | _ => .anonymous
+    let parts := if secId.isAnonymous then [] else (pushNameComponents secId #[]).toList
+    (curScopes.push (false, parts), acorn, acornFields)
+  else if kind == ``Parser.Command.end then
+    let endId := match args[1]? with
+      | some (Syntax.node _ _ sub) =>
+        match sub.toList[0]? with | some (Syntax.ident _ _ id _) => id | _ => .anonymous
+      | _ => .anonymous
+    (popScope curScopes endId, acorn, acornFields)
+  else if kind == ``Parser.Command.in then
+    match args[2]? with
+    | some inner => collectDeclSyntax inner (curScopes, acorn, acornFields)
+    | none => (curScopes, acorn, acornFields)
+  else if kind == ``Parser.Command.mutual then
+    match args[1]? with
+    | some (Syntax.node _ _ decls) =>
+      decls.foldl (fun st d => collectDeclSyntax d st) (curScopes, acorn, acornFields)
+    | _ => (curScopes, acorn, acornFields)
+  else if kind == ``Parser.Command.declaration then
+    match args[1]? with
+    | none => (curScopes, acorn, acornFields)
+    | some body =>
+      match findDeclId? body with
+      | none => (curScopes, acorn, acornFields)
+      | some rawId =>
+        let full := fullDeclName curScopes rawId
+        let acorn := insertQualifiedParts acorn full
+        let bodyKind := body.getKind
+        if bodyKind == ``Parser.Command.inductive ||
+            bodyKind == ``Parser.Command.classInductive then
+          (curScopes, collectInductiveCtors full body acorn, acornFields)
+        else if bodyKind == ``Parser.Command.structure then
+          let acorn := insertQualifiedParts acorn (full.str "mk")
+          let (acorn, acornFields) := collectStructMembers full body (acorn, acornFields)
+          (curScopes, acorn, acornFields)
+        else
+          (curScopes, acorn, acornFields)
+  else
+    (curScopes, acorn, acornFields)
+
+private def collectDeferredSourceSymbols (parserEnv : Environment)
+    (packageRoot : System.FilePath) (owner : Name)
+    (acorn acornFields : Std.HashSet String) :
+    IO (Std.HashSet String × Std.HashSet String) := do
+  let rel : System.FilePath := owner.toString.replace "." "/" ++ ".lean"
+  let path := packageRoot / rel
+  let source ← IO.FS.readFile path
+  let context := Parser.mkInputContext source path.toString
+  let (_, initial, initialMessages) ← Parser.parseHeader context
+  if initialMessages.hasErrors then
+    throw (IO.userError s!"document symbols: deferred host-app header parse failed for {owner}")
+  let mut state := initial
+  let mut messages := initialMessages
+  let mut scopes : Array (Bool × List String) := #[]
+  let mut acorn := acorn
+  let mut acornFields := acornFields
+  repeat
+    let (cmd, next, log) :=
+      Parser.parseCommand context { env := parserEnv, options := {} } state messages
+    if log.hasErrors then
+      throw (IO.userError s!"document symbols: deferred host-app parse failed for {owner}")
+    let (nextScopes, nextAcorn, nextFields) := collectDeclSyntax cmd (scopes, acorn, acornFields)
+    scopes := nextScopes
+    acorn := nextAcorn
+    acornFields := nextFields
+    if cmd.isOfKind ``Parser.Command.eoi then break
+    unless state.pos < next.pos do
+      throw (IO.userError s!"document symbols: parser made no progress for {owner}")
+    state := next
+    messages := log
+  return (acorn, acornFields)
+
+private def sampleTelemetryContext : Acorn.Host.Viewer.TelemetryContext :=
+  let hex64 : Acorn.Host.Viewer.HexText 64 := ⟨String.ofList (List.replicate 64 '0'), by decide⟩
+  let hex16 : Acorn.Host.Viewer.HexText 16 := ⟨String.ofList (List.replicate 16 '0'), by decide⟩
+  { build := ⟨hex64, hex64, hex16⟩
+    identity := ⟨0, 0, 0⟩
+    origin := .fresh
+    timestampMs := 0
+    updateUs := 0
+    environmentUs := 0
+    processUptimeMs := 0
+    processStartedMs := 0
+    coreRssBytes := none
+    checkpointBytes := none
+    checkpointWriteUs := none
+    checkpointFailures := 0
+    telemetryRefusals := 0
+    goalCount := 0
+    attemptCap := 0
+    stepCap := 0
+    cycleCap := 0
+    curriculumNames := #v[]
+    goalProgress := .empty 0 0 }
+
+private def coreContextKeys : List String :=
+  (Acorn.Host.Viewer.contextTelemetry sampleTelemetryContext).map (·.name)
+
+def symbolsFrom (env : Environment) (selection : Array Name)
+    (extraTokens : List String := []) (allowDeferredHostApps : Bool := false)
+    (packageRoot : System.FilePath := "lean") : IO SymbolInventory := do
   let owners := selection.filter fun owner =>
     !AcornOwnership.executables.any (fun entry => entry.2 == owner)
+  let mut compiledOwners : Array Name := #[]
+  let mut deferredOwners : Array Name := #[]
   for owner in owners do
-    unless (env.getModuleIdx? owner).isSome do
+    if (env.getModuleIdx? owner).isSome then
+      compiledOwners := compiledOwners.push owner
+    else if allowDeferredHostApps && AcornModuleInventory.isDeferredHostAppModule owner then
+      deferredOwners := deferredOwners.push owner
+    else
       throw (IO.userError s!"document symbols: missing compiled owner {owner}")
   let mut acorn : Std.HashSet String := {}
   let mut acornFields : Std.HashSet String := {}
@@ -408,14 +608,10 @@ def symbolsFrom (env : Environment) (selection : Array Name) : IO SymbolInventor
   for imported in env.header.modules do
     if isLeanLibraryModule imported.module then
       library := insertRootPrefixes library imported.module
-  for (key, _) in Acorn.Host.Viewer.browserSchema do acorn := acorn.insert key
-  for constant in Acorn.Host.Viewer.BrowserConstant.all do acorn := acorn.insert constant.name
-  for (key, rule) in Acorn.Host.Viewer.browserRules ++ Acorn.Host.Viewer.browserControlRules do
-    acorn := acorn.insert key
-    if let .tags tags := rule then
-      for tag in tags do acorn := acorn.insert tag
+  for token in coreContextKeys ++ extraTokens do
+    acorn := acorn.insert token
   acorn := acorn.insert "main"
-  let selected := owners.foldl (fun set owner => set.insert owner) ({} : NameSet)
+  let selected := compiledOwners.foldl (fun set owner => set.insert owner) ({} : NameSet)
   let mut usedByAcorn : NameSet := {}
   for (name, info) in env.constants do
     if let some index := env.getModuleIdxFor? name then
@@ -429,6 +625,11 @@ def symbolsFrom (env : Environment) (selection : Array Name) : IO SymbolInventor
           usedByAcorn := usedByAcorn.union info.type.getUsedConstantsAsSet
           if let some value := info.value? then
             usedByAcorn := usedByAcorn.union value.getUsedConstantsAsSet
+  for owner in deferredOwners do
+    let (nextAcorn, nextFields) ←
+      collectDeferredSourceSymbols env packageRoot owner acorn acornFields
+    acorn := nextAcorn
+    acornFields := nextFields
   let mut initOpCandidates : Std.HashMap String (Option Name) := {}
   for (name, _) in env.constants do
     if let some index := env.getModuleIdxFor? name then
@@ -468,7 +669,8 @@ def symbolsFrom (env : Environment) (selection : Array Name) : IO SymbolInventor
     preludeRootTypes, preludeOps
   }
 
-unsafe def symbols (selection : Array Name) : IO SymbolInventory := do
+unsafe def symbols (selection : Array Name) (extraTokens : List String := [])
+    (allowDeferredHostApps : Bool := false) : IO SymbolInventory := do
   let package : System.FilePath := "lean"
   AcornTrackedFiles.ensureTrackedRegular "." "" "scripts/lean.sh"
   let setup ← IO.Process.output {
@@ -491,10 +693,11 @@ unsafe def symbols (selection : Array Name) : IO SymbolInventory := do
   searchPathRef.set (paths ++ [← getLibDir sysroot])
   enableInitializersExecution
   let owners := selection.filter fun owner =>
-    !AcornOwnership.executables.any (fun entry => entry.2 == owner)
+    !AcornOwnership.executables.any (fun entry => entry.2 == owner) &&
+      (!allowDeferredHostApps || !AcornModuleInventory.isDeferredHostAppModule owner)
   let env ← importModules (owners.map fun owner => { module := owner, importAll := true }) {}
     (leakEnv := true) (loadExts := true)
-  symbolsFrom env selection
+  symbolsFrom env selection extraTokens allowDeferredHostApps package
 
 private def resolves (inventory : SymbolInventory) (name : String) : Bool :=
   let name := name.replace "::" "."
@@ -677,14 +880,17 @@ private theorem selfCheck_archiveSourceDecls :
   decide
 
 unsafe def check (documents : Array (String × String)) (selection : Array Name)
-    (tracked : Array String) (env? : Option Environment := none) : IO Unit := do
+    (tracked : Array String) (env? : Option Environment := none)
+    (extraTokens : List String := []) (allowDeferredHostApps : Bool := false)
+    (skipDocs : List String := []) : IO Unit := do
   let index := trackedIndex tracked
   let baseInventory ← match env? with
-    | some env => symbolsFrom env selection
-    | none => symbols selection
+    | some env => symbolsFrom env selection extraTokens allowDeferredHostApps
+    | none => symbols selection extraTokens allowDeferredHostApps
   let inventory ← addArchiveInventory tracked baseInventory
   let mut failures := 0
   for (path, text) in documents do
+    if skipDocs.contains path then continue
     for span in (spans text).eraseDups do
       try
         if pathPrefixes.any (fun lead => span.startsWith lead) && !pathPrefixes.contains span then

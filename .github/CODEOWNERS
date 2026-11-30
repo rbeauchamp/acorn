@@ -33,8 +33,10 @@
 /lean/Acorn/Host/AuditPins.lean @rbeauchamp
 /lean/AcornVerif/ChallengeBoard.lean @rbeauchamp
 
-# Local web viewer HTTP, rendering, and supervision boundary.
+# Local web viewer HTTP, rendering, supervision, zero-JS admission, and core telemetry boundary.
 /lean/Acorn/Host/Viewer/ @rbeauchamp
+/lean/Acorn/Host/ZeroJs.lean @rbeauchamp
+/lean/Acorn/Host/Telemetry/ @rbeauchamp
 /lean/NativeApp/Viewer.lean @rbeauchamp
 
 # The check by which a submission on learned agent state (issue #295) is read, which

@@ -1,6 +1,7 @@
 module
 
 public import Acorn.Host.Control
+public import Acorn.Host.Telemetry.Identity
 public import Acorn.Host.Viewer.Buffer
 public import Acorn.Host.Viewer.Retry
 
@@ -28,12 +29,6 @@ theorem Command.parse_spelled (text : String) (command : Command) :
     Command.parse text = some command ↔ Command.Spelled text command := by
   unfold Command.parse Command.Spelled
   split <;> cases command <;> simp_all
-
-structure Identity where
-  run : UInt64
-  seed : UInt64
-  agentEpoch : UInt64
-  deriving DecidableEq, BEq
 
 inductive Desired where
   | running

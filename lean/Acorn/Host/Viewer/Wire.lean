@@ -16,25 +16,6 @@ def sseLine (capacity : Nat) (text : String) : Option (SseLine capacity) :=
       text.contains '\n' = false ∧ text.contains '\r' = false then
     some ⟨text, legal⟩ else none
 
-def wireTextLegal (text : String) : Bool :=
-  text.utf8ByteSize ≤ lineCapacity && !text.contains '\n' && !text.contains '\r'
-
-abbrev WireText := {text : String // wireTextLegal text = true}
-
-def wireText (text : String) : Option WireText :=
-  if h : wireTextLegal text = true then some ⟨text, h⟩ else none
-
-theorem WireText.byte_bound (text : WireText) : text.val.utf8ByteSize ≤ lineCapacity := by
-  have := text.property
-  simp [wireTextLegal] at this
-  exact this.1.1
-
-theorem WireText.delimiter_bound (text : WireText) :
-    text.val.contains '\n' = false ∧ text.val.contains '\r' = false := by
-  have := text.property
-  simp [wireTextLegal] at this
-  constructor <;> simp_all
-
 def jsonField (value : Json.Value) (key : String) : Except String Json.Value := do
   let fields ← value.fields
   let some pair := fields.find? (fun field => field.1 == key) | throw s!"missing field {key}"

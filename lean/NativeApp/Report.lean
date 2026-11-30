@@ -2,7 +2,8 @@ module
 
 public import Acorn.Host.AgentAudit
 public import Acorn.Host.Baseline
-public import Acorn.Host.Viewer.NativeCore
+public import Acorn.Host.Telemetry.Buffer
+public import Acorn.Host.Telemetry.NativeCore
 
 @[expose] public section
 

@@ -5,6 +5,7 @@ import LeanIntent.Implementation.Read
 import LeanIntent.Required.Read
 import LeanIntent.Execution.Read
 import AcornVerif.Intent.Awaiting
+import AcornTools.ModuleInventory
 import AcornTools.TrackedFiles
 
 namespace AcornIntentCheck
@@ -41,14 +42,16 @@ def projectModules : IO (Array String × Array Name) := do
     throw (IO.userError "Lake lists a module twice")
   return (libraries, modules)
 
-def projectExecutables : IO (Array (Name × Name)) := do
+def projectExecutables (allExecutables : Bool := false) : IO (Array (Name × Name)) := do
   let output ← bootstrap #["script", "run", "acornTargets"]
   let values ← IO.ofExcept ((← IO.ofExcept (Json.parse output)).getArr?)
   let mut executables : Array (Name × Name) := #[]
   for value in values do
     let target ← IO.ofExcept (value.getObjValAs? String "target")
     let root ← IO.ofExcept (value.getObjValAs? String "module")
-    executables := executables.push (Name.mkSimple target, root.toName)
+    let rootName := root.toName
+    if allExecutables || !AcornModuleInventory.isDeferredHostAppModule rootName then
+      executables := executables.push (Name.mkSimple target, rootName)
   if executables.isEmpty then throw (IO.userError "Lake lists no executable")
   unless executables.toList.eraseDups.length == executables.size do
     throw (IO.userError "Lake lists an executable twice")
@@ -338,10 +341,10 @@ def runExecutableWorker : IO Unit := do
     ("executable", executableToJson exe),
     ("heartbeats", toJson used)]).compress
 
-public def run : IO Bool := do
+public def run (allExecutables : Bool := false) : IO Bool := do
   AcornTrackedFiles.verifyGitRoot ".." "" true
   let (libraries, modules) ← projectModules
-  let executables ← projectExecutables
+  let executables ← projectExecutables allExecutables
   let phase1Json ← runWorker "--worker-modules" <| Json.mkObj [
     ("libraries", toJson libraries),
     ("modules", Json.arr (modules.map nameToJson))]
@@ -400,6 +403,16 @@ unsafe def main (args : List String) : IO UInt32 := do
   | [] =>
     try
       if ← AcornIntentCheck.run then
+        IO.println "intent: all four lean-intent checks pass"
+        return 0
+      IO.println "intent: the lean-intent checks do not pass"
+      return 1
+    catch error =>
+      IO.eprintln s!"intent-check: {error}"
+      return 1
+  | ["--all-executables"] =>
+    try
+      if ← AcornIntentCheck.run true then
         IO.println "intent: all four lean-intent checks pass"
         return 0
       IO.println "intent: the lean-intent checks do not pass"

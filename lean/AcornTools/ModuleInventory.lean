@@ -39,6 +39,28 @@ open Lean
 @[expose] def isArchiveModule (name : Name) : Bool :=
   nameIsPrefixOf `AcornRung1Archive name
 
+@[expose] def isViewerProjectModule (name : Name) : Bool :=
+  nameIsPrefixOf `Acorn.Host.Viewer name ||
+    nameEq name `NativeApp.Viewer ||
+    nameEq name `NativeApp.Assets ||
+    nameEq name `Entry.AcornViewer
+
+@[expose] def isMicroduckProjectModule (name : Name) : Bool :=
+  nameEq name `Entry.MicroduckHost ||
+    [`Acorn.Host.Microduck.Session, `Acorn.Host.Microduck.Loop,
+      `Acorn.Host.Microduck.Transport, `Acorn.Host.Microduck.Driver,
+      `Acorn.Host.Microduck.Decisions].any (nameEq · name)
+
+@[expose] def isHostAppProjectModule (name : Name) : Bool :=
+  isViewerProjectModule name || isMicroduckProjectModule name
+
+@[expose] def isHostAppToolingModule (name : Name) : Bool :=
+  [`AcornTools.AxiomPins.Viewer, `AcornTools.ViewerAudit, `AcornTools.Corpus.Browser,
+    `AcornTools.RegulaHostApps].any (nameEq · name)
+
+@[expose] def isDeferredHostAppModule (name : Name) : Bool :=
+  isHostAppProjectModule name || isHostAppToolingModule name
+
 def modulesUnder (root : System.FilePath) (skipped : Array String)
     (expectedPrefix : String) (requireClean : Bool := true) : IO (Array Name) := do
   let paths ← AcornTrackedFiles.listTracked root expectedPrefix requireClean
