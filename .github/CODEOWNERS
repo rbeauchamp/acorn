@@ -1,20 +1,45 @@
 # Trusted base of Acorn: build and gate scripts, Lake package configurations,
+# toolchain and dependency locks, validation and comment-ratchet config,
 # Acorn's own build/verification tools, native C primitive, and GitHub config.
 /scripts/ @rbeauchamp
 /lean/lakefile.lean @rbeauchamp
+/lean/lean-toolchain @rbeauchamp
+/lean/lake-manifest.json @rbeauchamp
 /site/lakefile.toml @rbeauchamp
+/site/lean-toolchain @rbeauchamp
+/site/lake-manifest.json @rbeauchamp
+/site/AcornSite/ @rbeauchamp
+/site/Main.lean @rbeauchamp
 /lean/AcornTools/ @rbeauchamp
 /lean/AcornTools.lean @rbeauchamp
 /lean/Bootstrap.lean @rbeauchamp
 /lean/os/ @rbeauchamp
+/.no-mistakes.yaml @rbeauchamp
 /.no-comments.json @rbeauchamp
+/comment-ratchet.json @rbeauchamp
 /lean/no-comments.pin @rbeauchamp
 /.github/ @rbeauchamp
 
-# Statements that missions are to prove, held as Lean definitions of type Prop (targets),
-# and the registry that lists them. Each is a frozen contract: a change to one is the
-# owner's to make.
+# Governance, security policy, mission, license, contributor instructions, and shipped agent skills.
+/SECURITY.md @rbeauchamp
+/GOVERNANCE.md @rbeauchamp
+/AGENTS.md @rbeauchamp
+/CONTRIBUTING.md @rbeauchamp
+/MISSION.md @rbeauchamp
+/CODE_OF_CONDUCT.md @rbeauchamp
+/LICENSE @rbeauchamp
+/.agents/ @rbeauchamp
+
+# Statements that challenges are to prove, held as Lean definitions of type Prop (targets),
+# the registry and landings record that bind them, mutation-audit pins, and challenge board logic.
 /lean/AcornVerif/Targets/ @rbeauchamp
+/lean/AcornVerif/Landings.lean @rbeauchamp
+/lean/Acorn/Host/AuditPins.lean @rbeauchamp
+/lean/AcornVerif/ChallengeBoard.lean @rbeauchamp
+
+# Local web viewer HTTP, rendering, and supervision boundary.
+/lean/Acorn/Host/Viewer/ @rbeauchamp
+/lean/NativeApp/Viewer.lean @rbeauchamp
 
 # The check by which a submission on learned agent state (issue #295) is read, which
 # is the referee's instrument. A change to it is the owner's to review.
