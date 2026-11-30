@@ -242,7 +242,6 @@ private def requiresCleanHead (args : List String) : Bool :=
   match args with
   | "exe" :: rest =>
     match findExeTarget rest with
-    | some ("acorn-gates", ["site", "write"]) => false
     | some ("acorn-gates", ["diagnostics"]) => false
     | some ("acorn-gates", _) => true
     | some ("frame-check", "print" :: _) => false

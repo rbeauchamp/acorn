@@ -103,8 +103,7 @@ it cannot alter learning decisions.
 Verify citations against the actual source before adding them. Paper-based code
 and proofs must identify author, work, venue/year and exact equation, section or
 theorem in Acorn's documentation (`docs/prior-art-review.md`, `docs/design.md`,
-all checked by `corpus-audit` via `AcornCorpus.prose`, or
-`site/AcornDocs/Verification.lean`, checked through `docs/verification.md`),
+and `docs/verification.md`, all checked by `corpus-audit` via `AcornCorpus.prose`),
 rather than adding comments in Lean files. Reproduce derivations
 and explain material adaptations, their rationale, semantic consequences and
 composition compatibility there. Fix defects found in prior art, with a characterization theorem or identity and
@@ -168,16 +167,13 @@ Use ux-review for viewer behavior or [viewer specification](docs/viewer-ux.md) c
 rendered-state inspection. The skills under .agents/skills are maintained
 contributor interfaces.
 
-Lean source files across `lean/` (including `lean/lakefile.lean`) and `site/`
-code (`site/AcornSite.lean`, `site/AcornSite/`, and `site/Main.lean`, excluding
-`site/AcornDocs.lean` and `site/AcornDocs/` Verso `#doc` prose) are governed by
-the `no-comments` ban
+All tracked Lean source files across `lean/` (including `lean/lakefile.lean`)
+are governed by the `no-comments` ban
 (`.no-comments.json`, `comment-ratchet.json` empty at `[]`, pinned in
 `lean/no-comments.pin`): do not add `--`, `/- -/`, `/-- -/`, or `/-! -/`
 comments to scoped `.lean` files. Record semantics, decision records, and rationale in `docs/`
-(`docs/design.md`, `docs/prior-art-review.md`, automatically
-checked by `corpus-audit` via `AcornCorpus.prose`, or
-`site/AcornDocs/Verification.lean`, checked via `docs/verification.md`) rather
+(`docs/design.md`, `docs/prior-art-review.md`, and `docs/verification.md`,
+automatically checked by `corpus-audit` via `AcornCorpus.prose`) rather
 than in Lean source comments; Git records chronology.
 Name files and modules for their current role; rename or remove artifacts named
 for a retired implementation.
@@ -186,14 +182,14 @@ broader scope or new follow-up issues. Prefer small coherent changes over rewrit
 Apply [performance engineering](docs/performance-engineering.md) to performance-sensitive work; preserve proofs and
 admission predicates. Do not replace unresolved proof obligations with measurements.
 
-Provision pinned Lean/Mathlib v4.36.0, Regula, lean-intent, Verso, OpenSSL 3, GNU coreutils, ShellCheck and a C
+Provision pinned Lean/Mathlib v4.36.0, Regula, lean-intent, OpenSSL 3, GNU coreutils, ShellCheck and a C
 compiler first. On supported merge-gate platforms (`Darwin-arm64` and `Linux-x86_64`),
 run `./scripts/gate.sh provision` from the repository root to provision all pinned
 dependencies together (including `no-comments` and ShellCheck `0.11.0`). A fresh
 worktree on another host (or manual provisioning) has no `lean/.lake` dependencies;
-run `./scripts/shellcheck.sh provision`,
-`(cd lean && lake exe cache get && lake build Mathlib regula/lint regulaInterface leanIntentBridge leanIntentNative)`, and
-`(cd site && lake build verso/VersoManual verso/VersoManual:shared)` there before verifying.
+run `./scripts/shellcheck.sh provision` and
+`(cd lean && lake exe cache get && lake build Mathlib regula/lint regulaInterface leanIntentBridge leanIntentNative)`
+there before verifying.
 Then run the complete command in the actual Git checkout:
 
 ```sh

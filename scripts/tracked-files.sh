@@ -230,11 +230,6 @@ admit_lake_dirs() {
   case "$workspace" in
     lean)
       admit_pkg_lake_containment "$root" lean 1 ;;
-    site)
-      admit_pkg_lake_containment "$root" site 1 ;;
-    both)
-      admit_pkg_lake_containment "$root" lean 1
-      admit_pkg_lake_containment "$root" site 1 ;;
     *)
       fail "unsupported workspace selector: $workspace" ;;
   esac
@@ -312,31 +307,27 @@ import Lean.Data.Json.FromToJson.Basic
 
 open Lean
 
-def checkPair (pkg : String) (idxStr : String) (tracePath : System.FilePath) : IO Bool := do
+def checkPair (idxStr : String) (tracePath : System.FilePath) : IO Bool := do
   let some idx := idxStr.toNat? | return false
   let content ← try IO.FS.readFile tracePath catch _ => return false
   let .ok json := Json.parse content | return false
   let some traceIdx := (json.getObjValAs? Nat "idx").toOption | return false
   let some traceName := (json.getObjValAs? String "name").toOption | return false
   if traceIdx != idx then return false
-  if pkg == "lean" then
-    return idx == 0 && (traceName == "[anonymous]" || traceName == "acorn")
-  else
-    return idx > 0 && traceName == "acorn"
+  return idx == 0 && (traceName == "[anonymous]" || traceName == "acorn")
 
-def checkAll (pkg : String) : List String → IO Unit
+def checkAll : List String → IO Unit
   | idxStr :: path :: tail => do
-    if ← checkPair pkg idxStr path then
+    if ← checkPair idxStr path then
       IO.println idxStr
-    checkAll pkg tail
+    checkAll tail
   | _ => pure ()
 
 def main (args : List String) : IO UInt32 := do
-  let pkg :: rest := args | return 2
-  checkAll pkg rest
+  checkAll args
   return 0
 EOF
-  (cd "$real_root/lean" && lean -DwarningAsError=true -DautoImplicit=false --run "$work/check_traces.lean" "$pkg" "${candidates[@]}") > "$work/matches.txt" || status=$?
+  (cd "$real_root/lean" && lean -DwarningAsError=true -DautoImplicit=false --run "$work/check_traces.lean" "${candidates[@]}") > "$work/matches.txt" || status=$?
   if [[ "$status" == 0 ]]; then
     while IFS= read -r line; do
       [[ "$line" =~ ^[0-9]+$ ]] || continue
@@ -369,10 +360,6 @@ sync_config() {
   validate_tracked_subtree "$real_root/lean" "lean" "$tracked_tmp" 1 0
   if [[ ! -f "$stamp" ]] || ! cmp -s "$tracked_tmp" "$stamp"; then
     clean_acorn_config_cache "$real_root" lean
-    if [[ -e "$real_root/site/.lake" || -L "$real_root/site/.lake" ]]; then
-      admit_pkg_lake_containment "$real_root" site 0 0
-      clean_acorn_config_cache "$real_root" site
-    fi
     stage_tmp=$(mktemp "$real_root/lean/.lake/acorn-tracked-modules.z.XXXXXX")
     cleanup_paths+=("$stage_tmp")
     cp -f "$tracked_tmp" "$stage_tmp"
@@ -380,25 +367,20 @@ sync_config() {
   fi
   rm -f "$tracked_tmp"
   if [[ "$admit_manifest" == 1 ]]; then
-    admit_manifests_and_site "$real_root" lean
+    admit_lean_manifest "$real_root"
   fi
 }
 
-admit_manifests_and_site() {
-  local root="$1" mode="$2" site_stage="${3:-}" overrides_out="${4:-}" work prefix lib status=0 run_dir
+admit_lean_manifest() {
+  local root="$1" work prefix lib status=0
   work=$(mktemp -d "${TMPDIR:-/tmp}/acorn-manifest-admit.XXXXXX")
   cleanup_paths+=("$work")
   work=$(cd "$work" && pwd -P)
   cat > "$work/admit_manifest.lean" <<'EOF'
 import Lake.CLI.Main
-import Lake.Load.Toml
 import Lake.Load.Manifest
-import Lean.Parser.Module
-import Lean.Parser.Command
-import Lean.Parser.Term
-import Lean.Elab.Import
 
-open Lean Lake Parser Elab
+open Lean Lake
 
 def safeComponent (value : String) : Bool :=
   !value.isEmpty && value != "." && value != ".." &&
@@ -411,13 +393,12 @@ def symlinkMetadata? (path : System.FilePath) : IO (Option IO.FS.Metadata) :=
   try some <$> path.symlinkMetadata catch error =>
     if error matches .noFileOrDirectory .. then pure none else throw error
 
-def checkManifestEntries (manifest : Manifest) (allowAcornPath : Bool) :
+def checkManifestEntries (manifest : Manifest) :
     IO (Std.HashMap Name PackageEntry) := do
   if manifest.packages.isEmpty then
     throw (IO.userError "empty manifest package inventory")
   let mut byName : Std.HashMap Name PackageEntry := {}
   let mut seenDirs : Std.HashSet String := {}
-  let mut sawAcorn := false
   for entry in manifest.packages do
     if byName.contains entry.name then
       throw (IO.userError s!"duplicate manifest package name: {entry.name}")
@@ -440,24 +421,13 @@ def checkManifestEntries (manifest : Manifest) (allowAcornPath : Bool) :
         throw (IO.userError s!"invalid git revision for {entry.name}")
       unless subDir?.isNone do
         throw (IO.userError s!"unsupported subDir for git dependency {entry.name}")
-    | .path dir copy =>
-      unless allowAcornPath && entry.name == `acorn && !sawAcorn &&
-          dir == "../lean" && !copy &&
-          cfgStr == "lakefile.lean" && manStr == "lake-manifest.json" &&
-          entry.scope == "" && !entry.inherited do
-        throw (IO.userError s!"unsupported path package entry: {entry.name}")
-      sawAcorn := true
-  if allowAcornPath && !sawAcorn then
-    throw (IO.userError "site/lake-manifest.json missing acorn path entry")
+    | .path .. =>
+      throw (IO.userError s!"unsupported path package entry: {entry.name}")
   return byName
 
-def checkDepCheckouts (lakeDir pkgsRoot : System.FilePath) (manifest : Manifest)
-    (requireProvisioned : Bool) : IO Unit := do
+def checkDepCheckouts (lakeDir pkgsRoot : System.FilePath) (manifest : Manifest) : IO Unit := do
   match ← symlinkMetadata? pkgsRoot with
-  | none =>
-    if requireProvisioned then
-      throw (IO.userError s!"missing pinned documentation dependencies ({pkgsRoot}); see docs/verification.md#platform-setup")
-    return
+  | none => return
   | some m =>
     unless m.type == .dir do
       throw (IO.userError s!"non-directory packages path: {pkgsRoot}")
@@ -472,9 +442,7 @@ def checkDepCheckouts (lakeDir pkgsRoot : System.FilePath) (manifest : Manifest)
         let dirName := entry.dirName
         let depDir := pkgsRoot / dirName
         match ← symlinkMetadata? depDir with
-        | none =>
-          if requireProvisioned then
-            throw (IO.userError s!"missing pinned documentation dependencies ({entry.name}); see docs/verification.md#platform-setup")
+        | none => pure ()
         | some dm =>
           unless dm.type == .dir do
             throw (IO.userError s!"non-directory package checkout: {depDir}")
@@ -486,9 +454,7 @@ def checkDepCheckouts (lakeDir pkgsRoot : System.FilePath) (manifest : Manifest)
               throw (IO.userError s!"non-regular .git in package checkout: {depDir}")
           let cfgPath := depDir / entry.configFile
           match ← symlinkMetadata? cfgPath with
-          | none =>
-            if requireProvisioned then
-              throw (IO.userError s!"missing pinned documentation dependencies ({entry.name}); see docs/verification.md#platform-setup")
+          | none => pure ()
           | some cm =>
             unless cm.type == .file do
               throw (IO.userError s!"non-regular package configFile: {cfgPath}")
@@ -497,271 +463,30 @@ def checkDepCheckouts (lakeDir pkgsRoot : System.FilePath) (manifest : Manifest)
               unless mm.type == .file do
                 throw (IO.userError s!"non-regular package manifestFile: {depDir / mf}")
 
-def checkLeanManifest (leanManifestPath lakeDir pkgsRoot : System.FilePath) : IO (Std.HashMap Name PackageEntry) := do
+def checkLeanManifest (leanManifestPath lakeDir pkgsRoot : System.FilePath) :
+    IO (Std.HashMap Name PackageEntry) := do
   let leanManifest ← Manifest.load leanManifestPath
   unless leanManifest.name == `acorn &&
       leanManifest.packagesDir? == some ".lake/packages" &&
       leanManifest.lakeDir == ".lake" do
     throw (IO.userError "unsupported parsed lean/lake-manifest.json header")
-  let leanPkgs ← checkManifestEntries leanManifest false
-  checkDepCheckouts lakeDir pkgsRoot leanManifest false
+  let leanPkgs ← checkManifestEntries leanManifest
+  checkDepCheckouts lakeDir pkgsRoot leanManifest
   return leanPkgs
-
-def titleCharacter (c : Char) : Bool :=
-  c.isAlphanum || c == ' ' || c == ',' || c == '.' || c == '\'' || c == '-'
-
-def docHeaderParser : Parser :=
-  andthen (symbol "#doc")
-    (andthen (symbol "(")
-      (andthen (symbol "Manual")
-        (andthen (symbol ")")
-          (andthen strLit (symbol "=>")))))
-
-def admitDocFile (env : Environment) (mod : Name) : IO (Array Name) := do
-  let path : System.FilePath := mod.toString.replace "." "/" ++ ".lean"
-  let text ← IO.FS.readFile path
-  let ictx := mkInputContext text path.toString
-  let (header, pstate, messages) ← parseHeader ictx
-  if messages.hasErrors then
-    throw (IO.userError s!"site document {path}: failed to parse Lean header")
-  let imps := headerToImports header (includeInit := false)
-  for imp in imps do
-    if imp.isMeta || imp.importAll then
-      throw (IO.userError s!"site document {path}: meta/import-all import is disallowed: {imp.module}")
-  let pmctx : ParserModuleContext := { env, options := {} }
-  let tokens := (getTokenTable pmctx.env).insert "#doc" "#doc" |>.insert "Manual" "Manual"
-  let docFn := andthenFn whitespace docHeaderParser.fn
-  let mut st := pstate
-  let mut sawDoc := false
-  repeat
-    let prePos := st.pos
-    let stDoc := docFn.run ictx pmctx tokens ((mkParserState ictx.inputString).setPos prePos)
-    if !stDoc.hasError then
-      let titleStx := stDoc.stxStack.get! (stDoc.stxStack.size - 2)
-      match titleStx.isStrLit? with
-      | some title =>
-        unless title.toList.all titleCharacter do
-          throw (IO.userError s!"site document {path}: #doc title contains non-plain characters: {title}")
-      | none =>
-        throw (IO.userError s!"site document {path}: #doc title is not a string literal")
-      sawDoc := true
-      break
-    let (cmd, st', msgs') := parseCommand ictx pmctx st {}
-    if msgs'.hasErrors then
-      throw (IO.userError s!"site document {path}: expected `open` or `#doc (Manual) \"...\" =>` before document body")
-    if isTerminalCommand cmd then
-      throw (IO.userError s!"site document {path}: missing `#doc (Manual) \"...\" =>`")
-    unless cmd.isOfKind ``Command.open && cmd.getNumArgs == 2 &&
-        cmd[1].isOfKind ``Command.openSimple && cmd[1][0].getArgs.size > 0 &&
-        cmd[1][0].getArgs.all (fun id => id.isIdent &&
-          #[`Verso.Genre, `Manual, `AcornSite].contains id.getId) do
-      throw (IO.userError s!"site document {path}: unadmitted pre-document command `{cmd.getKind}`")
-    st := st'
-  unless sawDoc do
-    throw (IO.userError s!"site document {path}: missing `#doc (Manual) \"...\" =>`")
-  return imps.map (·.module)
-
-unsafe def admitSiteDocuments (trackedModules : Std.HashSet Name) : IO Unit := do
-  let siteRootText ← IO.FS.readFile "AcornSite.lean"
-  let (siteHeader, _, siteMsgs) ← parseHeader (mkInputContext siteRootText "AcornSite.lean")
-  if siteMsgs.hasErrors then
-    throw (IO.userError "site/AcornSite.lean: failed to parse Lean header")
-  let siteImps := headerToImports siteHeader (includeInit := false)
-  for imp in siteImps do
-    if imp.isMeta || imp.importAll then
-      throw (IO.userError s!"site/AcornSite.lean: meta/import-all import is disallowed: {imp.module}")
-  unless siteImps.any (·.module == `AcornSite.Reference) do
-    throw (IO.userError "site/AcornSite.lean must import AcornSite.Reference")
-
-  initSearchPath (← findSysroot)
-  enableInitializersExecution
-  let env ← importModules #[{ module := `Init }] {} (loadExts := true)
-  let mut docImports : Std.HashMap Name (Array Name) := {}
-  let mut docMods : Array Name := #[]
-  for mod in trackedModules do
-    if mod == `AcornDocs || (`AcornDocs).isPrefixOf mod then
-      let imps ← admitDocFile env mod
-      docImports := docImports.insert mod imps
-      docMods := docMods.push mod
-  if docMods.isEmpty then
-    throw (IO.userError "site package contains no AcornDocs modules")
-  for mod in docMods do
-    let mut stack : Array Name := #[mod]
-    let mut seen : Std.HashSet Name := {}
-    let mut reachesRef := false
-    while !stack.isEmpty do
-      let cur := stack.back!
-      stack := stack.pop
-      if seen.contains cur then continue
-      seen := seen.insert cur
-      let imps := docImports.getD cur #[]
-      if imps.contains `AcornSite || imps.contains `AcornSite.Reference then
-        reachesRef := true
-        break
-      for imp in imps do
-        if docImports.contains imp && !seen.contains imp then
-          stack := stack.push imp
-    unless reachesRef do
-      throw (IO.userError s!"site document {mod} must import AcornSite or AcornSite.Reference (directly or via another AcornDocs module)")
-
-unsafe def checkSite (leanManifestPath siteManifestPath leanLakeDir pkgsRoot trackedStagePath : System.FilePath)
-    (overridesOut? : Option System.FilePath) : IO Unit := do
-  let leanPkgs ← checkLeanManifest leanManifestPath leanLakeDir pkgsRoot
-  let siteManifest ← Manifest.load siteManifestPath
-  unless siteManifest.name == `acorn_site &&
-      siteManifest.packagesDir? == some "../lean/.lake/packages" &&
-      siteManifest.lakeDir == ".lake" do
-    throw (IO.userError "unsupported parsed site/lake-manifest.json header")
-  let sitePkgs ← checkManifestEntries siteManifest true
-  for (name, leanEntry) in leanPkgs.toList do
-    let some siteEntry := sitePkgs[name]?
-      | throw (IO.userError s!"site/lake-manifest.json missing shared dependency {name}")
-    match leanEntry.src, siteEntry.src with
-    | .git lUrl lRev _ lSub, .git sUrl sRev _ sSub =>
-      unless lUrl == sUrl && lRev == sRev && lSub == sSub &&
-          leanEntry.scope == siteEntry.scope &&
-          leanEntry.configFile == siteEntry.configFile &&
-          leanEntry.manifestFile? == siteEntry.manifestFile? do
-        throw (IO.userError s!"site/lake-manifest.json lock mismatch for {name}")
-    | _, _ =>
-      throw (IO.userError s!"site/lake-manifest.json source kind mismatch for {name}")
-  checkDepCheckouts leanLakeDir pkgsRoot siteManifest overridesOut?.isSome
-
-  let (elanInstall?, leanInstall?, lakeInstall?) ← findInstall?
-  let opts : LakeOptions := { elanInstall?, leanInstall?, lakeInstall?, configFile := "lakefile.toml" }
-  let cfg ← match ← opts.mkLoadConfig.toBaseIO with
-    | .ok cfg => pure cfg
-    | .error e => throw (IO.userError (toString e))
-  let some tomlCfg ← (loadTomlConfig cfg).toBaseIO { out := .stderr }
-    | throw (IO.userError "failed to load site/lakefile.toml via Lake")
-  unless tomlCfg.pkgDecl.origName == `acorn_site &&
-      tomlCfg.pkgDecl.config.packagesDir == "../lean/.lake/packages" &&
-      tomlCfg.pkgDecl.config.srcDir == "." &&
-      tomlCfg.pkgDecl.config.buildDir == defaultBuildDir &&
-      tomlCfg.pkgDecl.config.leanLibDir == defaultLeanLibDir &&
-      tomlCfg.pkgDecl.config.extraDepTargets.isEmpty &&
-      tomlCfg.pkgDecl.config.testDriver.isEmpty &&
-      tomlCfg.pkgDecl.config.lintDriver.isEmpty &&
-      tomlCfg.scripts.isEmpty &&
-      tomlCfg.postUpdateHooks.isEmpty do
-    throw (IO.userError "unsupported site/lakefile.toml package configuration")
-
-  let mut seenReq : Std.HashSet Name := {}
-  let mut sawAcornReq := false
-  for dep in tomlCfg.depConfigs do
-    if seenReq.contains dep.name then
-      throw (IO.userError s!"duplicate require in site/lakefile.toml: {dep.name}")
-    seenReq := seenReq.insert dep.name
-    let some manifestEntry := sitePkgs[dep.name]?
-      | throw (IO.userError s!"site/lakefile.toml require missing from site/lake-manifest.json: {dep.name}")
-    if dep.name == `acorn then
-      match dep.src? with
-      | some (.path dir copy) =>
-        unless dir == "../lean" && !copy && dep.scope == "" do
-          throw (IO.userError "site/lakefile.toml acorn require must point to ../lean without copy")
-        sawAcornReq := true
-      | _ => throw (IO.userError "site/lakefile.toml acorn require must be a path dependency")
-    else
-      match dep.src?, manifestEntry.src with
-      | some (.git url rev? subDir?), .git mUrl mRev mInputRev? mSubDir? =>
-        unless dep.scope == manifestEntry.scope &&
-            subDir?.isNone && mSubDir?.isNone && url == mUrl do
-          throw (IO.userError s!"site/lakefile.toml git require mismatch for {dep.name}")
-        if let some r := rev? then
-          unless r == mRev || some r == mInputRev? do
-            throw (IO.userError s!"site/lakefile.toml revision mismatch for {dep.name}")
-      | _, _ => throw (IO.userError s!"unsupported require in site/lakefile.toml: {dep.name}")
-  unless sawAcornReq do
-    throw (IO.userError "site/lakefile.toml missing acorn path require")
-
-  let mut libNames : Std.HashSet Name := {}
-  let mut configuredModules : Std.HashSet Name := {}
-  for decl in tomlCfg.targetDecls do
-    let some libCfg := decl.config? LeanLib.configKind
-      | throw (IO.userError s!"unsupported non-library target in site/lakefile.toml: {decl.name}")
-    unless libCfg.srcDir == "." && libCfg.extraDepTargets.isEmpty && libCfg.needs.isEmpty do
-      throw (IO.userError s!"unsupported library configuration in site/lakefile.toml: {decl.name}")
-    unless libCfg.roots.isEmpty do
-      throw (IO.userError s!"site/lakefile.toml library {decl.name} must set roots = []")
-    if libCfg.globs.isEmpty then
-      throw (IO.userError s!"site/lakefile.toml library {decl.name} has empty globs")
-    libNames := libNames.insert decl.name
-    for glob in libCfg.globs do
-      match glob with
-      | .one mod =>
-        if mod == `Main || configuredModules.contains mod then
-          throw (IO.userError s!"duplicate or reserved configured site module {mod}")
-        configuredModules := configuredModules.insert mod
-      | _ =>
-        throw (IO.userError s!"open glob {glob} is forbidden in site/lakefile.toml library {decl.name}")
-  for target in tomlCfg.defaultTargets do
-    unless libNames.contains target do
-      throw (IO.userError s!"unknown defaultTarget in site/lakefile.toml: {target}")
-  unless libNames.contains `AcornSite && libNames.contains `AcornDocs do
-    throw (IO.userError "site/lakefile.toml missing AcornSite or AcornDocs library")
-
-  let expectedModules := configuredModules.insert `Main
-  let stageData ← IO.FS.readFile trackedStagePath
-  let records := (stageData.splitOn (String.singleton (Char.ofNat 0))).filter (!·.isEmpty)
-  let mut trackedModules : Std.HashSet Name := {}
-  for rec in records do
-    let [_, path] := rec.splitOn "\t"
-      | throw (IO.userError s!"malformed tracked stage record: {rec}")
-    let parts := path.splitOn "/"
-    if parts.head?.any (fun h => h == ".lake" || h == "_out" || h == ".DS_Store") then continue
-    let stem := ((System.FilePath.mk (parts.getLastD "")).withExtension "").toString
-    let modParts := parts.dropLast ++ [stem]
-    if modParts.any (·.isEmpty) then
-      throw (IO.userError s!"empty site module component in {path}")
-    let mod := modParts.foldl Name.str .anonymous
-    trackedModules := trackedModules.insert mod
-  for mod in expectedModules do
-    unless trackedModules.contains mod do
-      throw (IO.userError s!"configured site module is not a tracked regular file: {mod}")
-  for mod in trackedModules do
-    unless expectedModules.contains mod do
-      throw (IO.userError s!"tracked site module is not configured in site/lakefile.toml: {mod}")
-
-  admitSiteDocuments trackedModules
-
-  if let some outPath := overridesOut? then
-    let mut overrideEntries : Array PackageEntry := #[]
-    for entry in siteManifest.packages do
-      match entry.src with
-      | .git .. =>
-        overrideEntries := overrideEntries.push
-          { entry with src := .path s!"../lean/.lake/packages/{entry.dirName}" false }
-      | .path .. => pure ()
-    if overrideEntries.isEmpty then
-      throw (IO.userError "incomplete documentation manifest package inventory")
-    let payload := Json.mkObj [
-      ("version", toJson Manifest.version),
-      ("packages", toJson overrideEntries)
-    ]
-    IO.FS.writeFile outPath (payload.compress ++ "\n")
 
 unsafe def main (args : List String) : IO UInt32 := do
   try
     match args with
     | ["lean", leanManifestPath, lakeDir, pkgsRoot] =>
       discard (checkLeanManifest leanManifestPath lakeDir pkgsRoot)
-    | ["site", leanManifestPath, siteManifestPath, leanLakeDir, pkgsRoot, stagePath] =>
-      checkSite leanManifestPath siteManifestPath leanLakeDir pkgsRoot stagePath none
-    | ["site-overrides", leanManifestPath, siteManifestPath, leanLakeDir, pkgsRoot, stagePath, outPath] =>
-      checkSite leanManifestPath siteManifestPath leanLakeDir pkgsRoot stagePath (some outPath)
     | _ => return 2
     return 0
   catch error =>
     IO.eprintln s!"tracked-files: {error}"
     return 1
 EOF
-  if [[ "$mode" == lean ]]; then
-    run_dir="$root/lean"
-  else
-    run_dir="$root/site"
-  fi
   (
-    cd "$run_dir"
+    cd "$root/lean"
     prefix=$(lean --print-prefix)
     lib="$prefix/lib/lean/libLake_shared.dylib"
     [[ -e "$lib" ]] || lib="$prefix/lib/lean/libLake_shared.so"
@@ -769,47 +494,10 @@ EOF
       echo "tracked-files: missing Lake shared library in Lean sysroot" >&2
       exit 1
     }
-    if [[ "$mode" == lean ]]; then
-      lean -DwarningAsError=true -DautoImplicit=false --load-dynlib="$lib" --run "$work/admit_manifest.lean" \
-        lean lake-manifest.json .lake .lake/packages
-    elif [[ "$mode" == site ]]; then
-      lean -DwarningAsError=true -DautoImplicit=false --load-dynlib="$lib" --run "$work/admit_manifest.lean" \
-        site ../lean/lake-manifest.json lake-manifest.json ../lean/.lake ../lean/.lake/packages "$site_stage"
-    else
-      lean -DwarningAsError=true -DautoImplicit=false --load-dynlib="$lib" --run "$work/admit_manifest.lean" \
-        site-overrides ../lean/lake-manifest.json lake-manifest.json ../lean/.lake ../lean/.lake/packages "$site_stage" "$overrides_out"
-    fi
+    lean -DwarningAsError=true -DautoImplicit=false --load-dynlib="$lib" --run "$work/admit_manifest.lean" \
+      lean lake-manifest.json .lake .lake/packages
   ) || status=$?
   rm -rf "$work"
-  return "$status"
-}
-
-admit_site() {
-  local root="$1" require_clean="$2" emit_overrides="${3:-0}" real_root site_stage abs_stage overrides_tmp abs_out='' mode='site' status=0
-  sync_config "$root" "$require_clean" 0 0
-  real_root=$(cd "$root" && pwd -P) || fail "failed to resolve repository root: $root"
-  admit_pkg_lake_containment "$real_root" site 1 1
-  for rel in site/lakefile.toml site/lake-manifest.json site/lean-toolchain site/Main.lean docs/verification.md; do
-    admit_one_file "$real_root" "$rel"
-  done
-  site_stage=$(mktemp "${TMPDIR:-/tmp}/acorn-site-stage.XXXXXX")
-  cleanup_paths+=("$site_stage")
-  abs_stage="$(cd "$(dirname "$site_stage")" && pwd -P)/$(basename "$site_stage")"
-  validate_tracked_subtree "$real_root/site" "site" "$abs_stage" 1 0
-  if [[ "$emit_overrides" == 1 ]]; then
-    mode='site-overrides'
-    overrides_tmp=$(mktemp "${TMPDIR:-/tmp}/acorn-site-overrides.XXXXXX")
-    cleanup_paths+=("$overrides_tmp")
-    abs_out="$(cd "$(dirname "$overrides_tmp")" && pwd -P)/$(basename "$overrides_tmp")"
-  fi
-  admit_manifests_and_site "$real_root" "$mode" "$abs_stage" "$abs_out" || status=$?
-  rm -f "$abs_stage"
-  if [[ "$status" == 0 && "$emit_overrides" == 1 ]]; then
-    cat "$abs_out"
-  fi
-  if [[ -n "$abs_out" ]]; then
-    rm -f "$abs_out"
-  fi
   return "$status"
 }
 
@@ -819,7 +507,7 @@ admit_no_comments() {
   real_root=$(cd "$root" && pwd -P) || fail "failed to resolve repository root: $root"
   admit_one_file "$real_root" .no-comments.json
   admit_one_file "$real_root" lean/no-comments.pin
-  admit_site "$real_root" "$require_clean" 0
+  sync_config "$real_root" "$require_clean" 0 1
   work=$(mktemp -d "${TMPDIR:-/tmp}/acorn-nc-admit.XXXXXX")
   cleanup_paths+=("$work")
   work=$(cd "$work" && pwd -P)
@@ -945,7 +633,6 @@ def validateConfig (text : String) : Except String (String × Array String) := d
   checkAllowedKeys "config" obj #["workspaces", "exclude", "ratchet"]
   let wsArr ← (← getRequiredField "config" obj "workspaces").getArr?
   let mut seenLean := false
-  let mut seenSite := false
   for h : idx in [:wsArr.size] do
     let ctx := s!"workspaces[{idx}]"
     let wsObj ← wsArr[idx].getObj?
@@ -971,14 +658,10 @@ def validateConfig (text : String) : Except String (String × Array String) := d
       if seenLean then throw "duplicate workspace 'lean'"
       seenLean := true
       checkLakeArgs "lean" "lakefile.lean" lakeArgs
-    else if dir == "site" then
-      if seenSite then throw "duplicate workspace 'site'"
-      seenSite := true
-      checkLakeArgs "site" "lakefile.toml" lakeArgs
     else
       throw s!"unadmitted workspace dir '{dir}' in .no-comments.json"
-  unless seenLean && seenSite do
-    throw ".no-comments.json must configure both 'lean' and 'site' workspaces"
+  unless seenLean do
+    throw ".no-comments.json must configure the 'lean' workspace"
   let mut excludes : Array String := #[]
   if let some v := obj.get? "exclude" then
     let arr ← v.getArr?
@@ -989,9 +672,8 @@ def validateConfig (text : String) : Except String (String × Array String) := d
       let pfx ← normalizePrefix s!"{ctx}.prefix" (← (← getRequiredField ctx eObj "prefix").getStr?)
       let reason := (← (← getRequiredField ctx eObj "reason").getStr?).trimAscii.toString
       if reason.isEmpty then throw s!"{ctx}.reason must not be empty"
-      unless pfx == "site/AcornDocs.lean" || pfx == "site/AcornDocs/" ||
-          pfx.startsWith "site/AcornDocs/" || pfx == "lean/AcornRung1Archive/" do
-        throw s!"unadmitted exclude prefix '{pfx}' outside Verso documentation or frozen archive scope"
+      unless pfx == "lean/AcornRung1Archive/" do
+        throw s!"unadmitted exclude prefix '{pfx}' outside frozen archive scope"
       excludes := excludes.push pfx
   let ratchet ← normalizeRelFile "config.ratchet"
     (← (← getRequiredField "config" obj "ratchet").getStr?)
@@ -1389,13 +1071,12 @@ EOF
 }
 
 cmd="${1:-}"
-[[ -n "$cmd" ]] || fail "usage: tracked-files.sh (admit-file|list-tracked|admit-lake-dirs|sync-config|admit-site|admit-no-comments|check-owners-log) [options] <root> [paths...]"
+[[ -n "$cmd" ]] || fail "usage: tracked-files.sh (admit-file|list-tracked|admit-lake-dirs|sync-config|admit-no-comments|check-owners-log) [options] <root> [paths...]"
 shift
 
 require_clean=0
 for_regula=0
 admit_manifest=0
-emit_overrides=0
 require_lean=0
 has_prefix=0
 expected_prefix=''
@@ -1406,7 +1087,6 @@ while (( $# > 0 )); do
     --clean) require_clean=1; shift ;;
     --for-regula) for_regula=1; shift ;;
     --admit-manifest) admit_manifest=1; shift ;;
-    --emit-overrides) emit_overrides=1; shift ;;
     --require-lean) require_lean=1; shift ;;
     --prefix)
       (( $# >= 2 )) || fail "--prefix requires an argument"
@@ -1431,7 +1111,7 @@ shift
 
 case "$cmd" in
   admit-file)
-    [[ "$for_regula" == 0 && "$admit_manifest" == 0 && "$emit_overrides" == 0 && "$require_lean" == 0 && "$has_prefix" == 0 && -z "$workspace" && -z "$base_ref" ]] ||
+    [[ "$for_regula" == 0 && "$admit_manifest" == 0 && "$require_lean" == 0 && "$has_prefix" == 0 && -z "$workspace" && -z "$base_ref" ]] ||
       fail "unsupported option for admit-file"
     (( $# > 0 )) || fail "missing file path(s)"
     verify_repo_root "$root" "$require_clean"
@@ -1440,38 +1120,32 @@ case "$cmd" in
     done
     ;;
   list-tracked)
-    [[ "$for_regula" == 0 && "$admit_manifest" == 0 && "$emit_overrides" == 0 && "$has_prefix" == 1 && -z "$workspace" && -z "$base_ref" ]] ||
-      fail "list-tracked requires --prefix and rejects --for-regula/--admit-manifest/--emit-overrides/--workspace/--base-ref"
+    [[ "$for_regula" == 0 && "$admit_manifest" == 0 && "$has_prefix" == 1 && -z "$workspace" && -z "$base_ref" ]] ||
+      fail "list-tracked requires --prefix and rejects --for-regula/--admit-manifest/--workspace/--base-ref"
     (( $# == 0 )) || fail "unexpected extra arguments"
     verify_git_dir "$root" "$expected_prefix" "$require_clean"
     validate_tracked_subtree "$root" "${expected_prefix:-repo}" "" "$require_lean" 1
     ;;
   admit-lake-dirs)
-    [[ "$for_regula" == 0 && "$admit_manifest" == 0 && "$emit_overrides" == 0 && "$require_lean" == 0 && "$has_prefix" == 0 && -n "$workspace" && -z "$base_ref" ]] ||
+    [[ "$for_regula" == 0 && "$admit_manifest" == 0 && "$require_lean" == 0 && "$has_prefix" == 0 && -n "$workspace" && -z "$base_ref" ]] ||
       fail "admit-lake-dirs requires --workspace and rejects unsupported options"
     (( $# == 0 )) || fail "unexpected extra arguments"
     admit_lake_dirs "$root" "$require_clean" "$workspace"
     ;;
   sync-config)
-    [[ "$emit_overrides" == 0 && "$require_lean" == 0 && "$has_prefix" == 0 && -z "$workspace" && -z "$base_ref" ]] ||
+    [[ "$require_lean" == 0 && "$has_prefix" == 0 && -z "$workspace" && -z "$base_ref" ]] ||
       fail "unsupported option for sync-config"
     (( $# == 0 )) || fail "unexpected extra arguments"
     sync_config "$root" "$require_clean" "$for_regula" "$admit_manifest"
     ;;
-  admit-site)
-    [[ "$for_regula" == 0 && "$admit_manifest" == 0 && "$require_lean" == 0 && "$has_prefix" == 0 && -z "$workspace" && -z "$base_ref" ]] ||
-      fail "unsupported option for admit-site"
-    (( $# == 0 )) || fail "unexpected extra arguments"
-    admit_site "$root" "$require_clean" "$emit_overrides"
-    ;;
   admit-no-comments)
-    [[ "$for_regula" == 0 && "$admit_manifest" == 0 && "$emit_overrides" == 0 && "$require_lean" == 0 && "$has_prefix" == 0 && -z "$workspace" && -z "$base_ref" ]] ||
+    [[ "$for_regula" == 0 && "$admit_manifest" == 0 && "$require_lean" == 0 && "$has_prefix" == 0 && -z "$workspace" && -z "$base_ref" ]] ||
       fail "unsupported option for admit-no-comments"
     (( $# == 0 )) || fail "unexpected extra arguments"
     admit_no_comments "$root" "$require_clean"
     ;;
   check-owners-log)
-    [[ "$for_regula" == 0 && "$admit_manifest" == 0 && "$emit_overrides" == 0 && "$require_lean" == 0 && "$has_prefix" == 0 && -z "$workspace" ]] ||
+    [[ "$for_regula" == 0 && "$admit_manifest" == 0 && "$require_lean" == 0 && "$has_prefix" == 0 && -z "$workspace" ]] ||
       fail "unsupported option for check-owners-log"
     (( $# == 0 )) || fail "unexpected extra arguments"
     check_owners_log "$root" "$require_clean" "$base_ref"

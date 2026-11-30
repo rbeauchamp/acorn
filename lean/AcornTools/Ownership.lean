@@ -16,11 +16,6 @@ public section
 namespace AcornOwnership
 open Lean
 
-def siteModules : Array Name := #[
-  `AcornDocs, `AcornDocs.Verification, `AcornSite, `AcornSite.Markdown, `AcornSite.Owners,
-  `AcornSite.Reference, `Main
-]
-
 @[expose] def executables : Array (String × Name) := #[
   ("swifttd-native", `Entry.SwiftTdNative),
   ("feature-native", `Entry.FeatureNative),

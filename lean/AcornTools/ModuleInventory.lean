@@ -72,10 +72,6 @@ def archiveModules (package : System.FilePath := ".") (requireClean : Bool := tr
 @[expose] def libraryModule (name : Name) : Bool :=
   [`Acorn, `AcornVerif, `NativeApp, `AcornDocument, `Entry].any (fun p => nameIsPrefixOf p name)
 
-def siteModules (requireClean : Bool := true) : IO (Array Name) :=
-  modulesUnder (System.FilePath.mk ".." / "site") #[".lake", "_out", ".DS_Store"] "site/"
-    requireClean
-
 def projectModules : IO (Array Name) := do
   return (← allModules).filter (!isToolingModule ·)
 

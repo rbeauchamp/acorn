@@ -8,8 +8,8 @@ Assessments that were not admitted are kept apart, under
 [Assessments not admitted](#assessments-not-admitted).
 Some entries describe local constructions inspired by prior art, rather than
 an unchanged published algorithm. Equation-level citations and derivations live
-in `docs/` (`docs/prior-art-review.md`, `docs/design.md`) or
-`site/AcornDocs/Verification.lean` (checked via `docs/verification.md`), rather
+in `docs/` (`docs/prior-art-review.md`, `docs/design.md`, and
+`docs/verification.md`), rather
 than as comments in scoped Lean files (`comment-ratchet.json` is empty `[]`).
 
 ## Prior art and discovery
@@ -646,7 +646,7 @@ Reward minus estimated gain times duration supplies the continuing criterion. Ga
 
 Retired as an external dependency ([#372](https://github.com/rbeauchamp/acorn/issues/372)); replaced by native Lean 4 proofs directly over Lean core's floating-point model. Former [source](https://github.com/lean-dojo/FloatLib): R. J. George, W. Adkisson and A. Anandkumar, *FloatLib* (2026), MIT licence. Proof owners: `AcornVerif.CurrentRounding`, `AcornVerif.PortableErrorBase`, `AcornVerif.PortableExpError`, and `AcornVerif.PortableLnError`.
 
-**Decision.** Acorn originally adopted FloatLib as a proof-only dependency confined to one bridge module so that real-valued nearest-even rounding theorems over Lean core's logical floating-point model did not have to be duplicated. FloatLib published no Lake artifact cache (~574 MiB source, 1,813 modules) and depended on a single-committer external library; the owner approved replacing the bridge with self-contained native proofs in `AcornVerif.CurrentRounding` and removing FloatLib from `lean/lakefile.lean`, `lean/lake-manifest.json`, `site/lake-manifest.json`, and all gate scripts (`#372`). No executing definition, native binary, or target frame changed.
+**Decision.** Acorn originally adopted FloatLib as a proof-only dependency confined to one bridge module so that real-valued nearest-even rounding theorems over Lean core's logical floating-point model did not have to be duplicated. FloatLib published no Lake artifact cache (~574 MiB source, 1,813 modules) and depended on a single-committer external library; the owner approved replacing the bridge with self-contained native proofs in `AcornVerif.CurrentRounding` and removing FloatLib from `lean/lakefile.lean`, `lean/lake-manifest.json`, the former Verso site manifest, and all gate scripts (`#372`). No executing definition, native binary, or target frame changed.
 
 **Native replacement and scope.** `AcornVerif.CurrentRounding` defines `roundNearestEven` directly over Lean core's `Float.Model.Format` and `Float.Model.UnpackedFloat` (`cexp`, `ulp`, algebraic `binade`, and `nearestEvenInt`, with ties-to-even) and proves the full contract with zero weakening:
 

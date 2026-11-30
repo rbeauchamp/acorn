@@ -14,22 +14,7 @@ open Lean
 def require (condition : Bool) (message : String) : IO Unit :=
   unless condition do throw (IO.userError s!"ownership: {message}")
 
-def siteModuleInventory (requireClean : Bool := true) : IO Unit := do
-  let actual ← AcornModuleInventory.siteModules requireClean
-  require (AcornOwnership.siteModules.toList.eraseDups.length == AcornOwnership.siteModules.size)
-    "duplicate registered site module"
-  for name in actual do
-    require (AcornOwnership.siteModules.contains name) s!"unowned site module {name}"
-  for name in AcornOwnership.siteModules do
-    require (actual.contains name) s!"stale site module owner {name}"
-
-def siteSources (requireClean : Bool := true) : IO Unit := do
-  siteModuleInventory requireClean
-  let args := if requireClean then #["admit-site", "--clean", ".."] else #["admit-site", ".."]
-  AcornTrackedFiles.runTrackedHelper ".." args requireClean
-
 def sources : IO (Array Name) := do
-  siteSources
   let tracked ← AcornModuleInventory.allTrackedModules
   require (tracked.toList.eraseDups.length == tracked.size) "duplicate discovered module"
   let mut toolCount := 0
