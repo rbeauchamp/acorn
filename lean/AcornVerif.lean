@@ -73,6 +73,7 @@ public import AcornVerif.CurrentRunningMemory
 public import AcornVerif.CurrentKernelMemory
 public import AcornVerif.CurrentHostLoop
 public import AcornVerif.ExperienceConsumption
+public import AcornVerif.CurrentDiscipline
 public import AcornVerif.CurrentModels
 public import AcornVerif.CurrentPlanning
 public import AcornVerif.CurrentPolicyMean
