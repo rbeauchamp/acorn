@@ -7,7 +7,9 @@ planning in Lean. [Design](docs/design.md) owns implementation coverage;
 qualification; [learned-only binding](docs/learned-only-binding.md) owns departures;
 [architectural intent](docs/architectural-intent.md) and
 [architectural foundation](docs/architecture-foundation.md) own the modular 4-layer
-federated and always-on live-upgrade target architecture.
+federated and always-on live-upgrade target architecture;
+[mission admission](docs/mission-admission.md) owns value-stream work tiers and
+the five mission-solvency red lines.
 Core calls select an explicit research profile. The prior-art register records
 current qualification decisions.
 
@@ -145,6 +147,23 @@ PR merge certifies **Candidate (Formal) Discovery** without overwriting the
 default baseline; Stage-2 **Validated Discovery** and Default Promotion rely on
 separate post-merge blind measured runs under Acorn's public-protocol /
 private-worlds certification boundary.
+
+### Mission value-stream admission
+
+Before opening an issue, branch, or pull request, classify the work under
+[mission admission](docs/mission-admission.md) into `tier:1-mission` (direct
+mission closure—next-generation `acorn-agent v2`, Phase-0-cleared discoveries,
+executable contracts, and Frame 2; steady-state target `>= 60%`),
+`tier:2-multiplier` (time-boxed quantified-ROI CI/tooling speedups, security,
+or gate integrity with an explicit exit criterion; steady-state `<= 25%` unless
+under an owner-approved sprint), or `tier:3-auxiliary` (viewer, Microduck,
+frozen v0 / archived Rung-1 surfaces, non-blocking docs, or cosmetic refactors;
+`0%` autonomous spend, explicit owner direction only) and verify all five hard
+red lines (zero net unwired leaf growth in hot default build targets, zero
+unauthorized frozen v0 or withdrawn Rung-1 expansion, zero hot-gate re-coupling
+or unexplained Mathlib/CI regression, Phase-0 clearance and blind read-back
+before formalization, and closure-first priority with active non-security WIP
+capped at `<= 6`).
 
 ## Review and delivery
 
