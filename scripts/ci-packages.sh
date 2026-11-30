@@ -807,9 +807,10 @@ parse_single_layer_manifest() {
   printf -v "$_psl_out_size" '%s' "$_psl_size"
 }
 
-# Pre-extraction safety audit of tar.zst members (rejects absolute paths, "..",
-# symlinks, hardlinks, special files, binaries, provenance files, and anything
-# outside the package's closed path prefix).
+# Safety and license-inclusion audit of tar.zst members (rejects absolute paths,
+# "..", symlinks, hardlinks, special files, binaries, provenance files, paths
+# outside the package's closed prefix, and missing or directory LICENSE entries
+# in mathlib-cone archives).
 audit_tar_zst() {
   local mode="$1" tar_zst="$2"
   [[ -f "$tar_zst" && ! -L "$tar_zst" ]] || {
