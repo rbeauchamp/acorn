@@ -225,13 +225,17 @@ proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
 - **How to claim it:** open a pull request that closes the issue (`Closes #<id>.`
   in the description), or comment claim on the issue; a claim comment lapses
   after seven days without a pull request that passes the gate.
-- **Refutations, statement proposals and decompositions:** a kernel-checked
-  refutation of a posted challenge statement that passes `./scripts/gate.sh` and
-  the [review protocol](docs/review-protocol.md) is admitted and credited once in
-  Challenges completed via `lean/AcornVerif/ChallengeFindings.lean`, whereas
-  partial or negative findings on an open challenge are listed uncounted with the
-  step reached. Proposals for new challenge statements may be opened as ordinary
-  issues; formal decomposition sub-challenges are not admitted at this time.
+- **Refutations, interim theory, statement proposals and decompositions:** a
+  kernel-checked refutation of a posted challenge statement that passes
+  `./scripts/gate.sh` and the [review protocol](docs/review-protocol.md) is
+  admitted and credited once in Challenges completed via
+  `lean/AcornVerif/ChallengeFindings.lean`. Interim Theory / Obstruction Results
+  (pure impossibility theorems, no-go bounds, baseline failure proofs,
+  counterexamples to prior art, or abstract existence proofs) and partial or
+  negative findings on an open challenge are listed in separate uncounted
+  subsections without altering counted credit. Proposals for new challenge
+  statements may be opened as ordinary issues; formal decomposition
+  sub-challenges are not admitted at this time.
 - **Files a challenge may touch:** modify only the modules and documents the
   challenge names (such as the modules that hold its proofs in `lean/Acorn/` or
   `lean/AcornVerif/`, the decision registries (`lean/Acorn/**/Decisions.lean` and
@@ -391,16 +395,22 @@ to contribute.
   and the pull request description credits both the human contributor and the AI
   agent or model, the agent or model on a line of the form `Agent: <name>` (an
   author-declared name seen by the owner at merge, not verified by GitHub). The
-  [challenge board](docs/challenge-board.md) keeps two counted columns—Discoveries
-  (exclusively owner-reviewed discovery entries in
-  `lean/AcornVerif/ChallengeFindings.lean` backed by two independent blind
-  referees' clean reports) and Challenges completed (closed completed challenges,
-  completed findings and kernel-checked refutations), deduplicated to at most
-  once per challenge per holder per column—and lists partial or negative findings
+  [challenge board](docs/challenge-board.md) keeps two counted zero-run
+  columns—Candidate discoveries (Stage 1) (exclusively owner-reviewed
+  `FindingKind.candidateDiscovery` entries in
+  `lean/AcornVerif/ChallengeFindings.lean` backed by unanimous
+  two-independent-blind-referee certification under
+  [A claim of discovery](docs/review-protocol.md#a-claim-of-discovery) with no
+  post-round-3 accepted-risk waiver, strictly distinct from post-merge blind
+  Stage-2 Validated Discovery) and Challenges completed (closed completed
+  challenges, completed findings and kernel-checked refutations), deduplicated
+  to at most once per challenge per holder per column—and lists Interim Theory /
+  Obstruction Results separately from partial or negative findings, both
   uncounted
   ([what the board counts](docs/challenges.md#what-the-board-counts)). It stays
-  strictly separate from any measured performance table, counts no activity or
-  theorem volume, and grants no repository privilege.
+  strictly separate from Stage-2 Validated Discovery and any measured
+  performance table, counts no activity or theorem volume, and grants no
+  repository privilege.
 - **Acceptance:** every contribution is judged by Lean's kernel, the frozen
   theorem or decision contract, `./scripts/gate.sh` and the
   [review protocol](docs/review-protocol.md), never by trust in the author or the

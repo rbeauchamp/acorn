@@ -660,9 +660,61 @@ theorem findingsLandedOf_complete {findings : List Finding} {s : Snapshot} {f : 
 def allLanded (findings : List Finding) (s : Snapshot) : List Landed :=
   landedOf s ++ findingsLandedOf findings s
 
+def countedFindingsOf (findings : List Finding) (s : Snapshot) : List Landed :=
+  (findingsLandedOf findings s).filter (·.kind.isCounted)
+
+def interimTheoryFindingsOf (findings : List Finding) (s : Snapshot) : List Landed :=
+  (findingsLandedOf findings s).filter (·.kind.isInterimTheory)
+
+def partialOrNegativeFindingsOf (findings : List Finding) (s : Snapshot) : List Landed :=
+  (findingsLandedOf findings s).filter (·.kind.isPartialOrNegative)
+
+theorem finding_buckets_partition (findings : List Finding) (s : Snapshot) (l : Landed)
+    (member : l ∈ findingsLandedOf findings s) :
+    (l ∈ countedFindingsOf findings s ∧
+      l ∉ interimTheoryFindingsOf findings s ∧
+      l ∉ partialOrNegativeFindingsOf findings s) ∨
+    (l ∉ countedFindingsOf findings s ∧
+      l ∈ interimTheoryFindingsOf findings s ∧
+      l ∉ partialOrNegativeFindingsOf findings s) ∨
+    (l ∉ countedFindingsOf findings s ∧
+      l ∉ interimTheoryFindingsOf findings s ∧
+      l ∈ partialOrNegativeFindingsOf findings s) := by
+  simp only [countedFindingsOf, interimTheoryFindingsOf, partialOrNegativeFindingsOf,
+    List.mem_filter]
+  cases l.kind with
+  | candidateDiscovery =>
+    left
+    simp [member, FindingKind.isCounted, FindingKind.countsAsCandidateDiscovery,
+      FindingKind.countsAsCompleted, FindingKind.isInterimTheory, FindingKind.isPartialOrNegative]
+  | completed =>
+    left
+    simp [member, FindingKind.isCounted, FindingKind.countsAsCandidateDiscovery,
+      FindingKind.countsAsCompleted, FindingKind.isInterimTheory, FindingKind.isPartialOrNegative]
+  | refutation =>
+    left
+    simp [member, FindingKind.isCounted, FindingKind.countsAsCandidateDiscovery,
+      FindingKind.countsAsCompleted, FindingKind.isInterimTheory, FindingKind.isPartialOrNegative]
+  | interimTheory =>
+    right; left
+    simp [member, FindingKind.isCounted, FindingKind.countsAsCandidateDiscovery,
+      FindingKind.countsAsCompleted, FindingKind.isInterimTheory, FindingKind.isPartialOrNegative]
+  | partialOrNegative =>
+    right; right
+    simp [member, FindingKind.isCounted, FindingKind.countsAsCandidateDiscovery,
+      FindingKind.countsAsCompleted, FindingKind.isInterimTheory, FindingKind.isPartialOrNegative]
+
+theorem interimTheory_disjoint_partialOrNegative (findings : List Finding) (s : Snapshot)
+    (l : Landed) :
+    ¬(l ∈ interimTheoryFindingsOf findings s ∧ l ∈ partialOrNegativeFindingsOf findings s) := by
+  rintro ⟨hI, hP⟩
+  simp only [interimTheoryFindingsOf, partialOrNegativeFindingsOf, List.mem_filter] at hI hP
+  cases hk : l.kind <;>
+    simp [hk, FindingKind.isInterimTheory, FindingKind.isPartialOrNegative] at hI hP
+
 structure Credit (α : Type) where
   holder : α
-  discoveries : List Nat
+  candidateDiscoveries : List Nat
   completed : List Nat
   deriving DecidableEq
 
@@ -674,8 +726,8 @@ private def earliestMergedAt (landed : List Landed) : Option String :=
     none
 
 def creditOrder {α : Type} (a b : Credit α × Option String) : Bool :=
-  if a.1.discoveries.length != b.1.discoveries.length then
-    decide (b.1.discoveries.length ≤ a.1.discoveries.length)
+  if a.1.candidateDiscoveries.length != b.1.candidateDiscoveries.length then
+    decide (b.1.candidateDiscoveries.length ≤ a.1.candidateDiscoveries.length)
   else if a.1.completed.length != b.1.completed.length then
     decide (b.1.completed.length ≤ a.1.completed.length)
   else match a.2, b.2 with
@@ -690,7 +742,8 @@ def credits {α : Type} [DecidableEq α] (names : Landed → List α) (landed : 
   let rows := ((counted.flatMap names).eraseDups).map fun holder =>
     let owned := counted.filter (fun l => decide (holder ∈ names l))
     ({ holder
-       discoveries := ((owned.filter (·.kind.countsAsDiscovery)).map (·.challenge)).eraseDups
+       candidateDiscoveries :=
+         ((owned.filter (·.kind.countsAsCandidateDiscovery)).map (·.challenge)).eraseDups
        completed := ((owned.filter (·.kind.countsAsCompleted)).map (·.challenge)).eraseDups },
      earliestMergedAt owned)
   (rows.mergeSort creditOrder).map Prod.fst
@@ -702,7 +755,8 @@ private theorem mem_credits_iff {α : Type} [DecidableEq α] {names : Landed →
       ∃ holder ∈ (counted.flatMap names).eraseDups,
         let owned := counted.filter (fun l => decide (holder ∈ names l))
         c = { holder
-              discoveries := ((owned.filter (·.kind.countsAsDiscovery)).map (·.challenge)).eraseDups
+              candidateDiscoveries :=
+                ((owned.filter (·.kind.countsAsCandidateDiscovery)).map (·.challenge)).eraseDups
               completed :=
                 ((owned.filter (·.kind.countsAsCompleted)).map (·.challenge)).eraseDups } := by
   simp only [credits, List.mem_map, List.mem_mergeSort]
@@ -726,9 +780,9 @@ termination_by l => l.length
 decreasing_by
   exact Nat.lt_succ_of_le (List.length_filter_le _ as)
 
-theorem credits_discoveries_nodup {α : Type} [DecidableEq α] {names : Landed → List α}
+theorem credits_candidateDiscoveries_nodup {α : Type} [DecidableEq α] {names : Landed → List α}
     {landed : List Landed} {c : Credit α} (row : c ∈ credits names landed) :
-    c.discoveries.Nodup := by
+    c.candidateDiscoveries.Nodup := by
   obtain ⟨_, _, rfl⟩ := mem_credits_iff.mp row
   exact eraseDups_nodup _
 
@@ -746,7 +800,8 @@ theorem credits_holders_nodup {α : Type} [DecidableEq α] {names : Landed → L
   let mkRow : α → Credit α × Option String := fun holder =>
     let owned := counted.filter (fun l => decide (holder ∈ names l))
     ({ holder
-       discoveries := ((owned.filter (·.kind.countsAsDiscovery)).map (·.challenge)).eraseDups
+       candidateDiscoveries :=
+         ((owned.filter (·.kind.countsAsCandidateDiscovery)).map (·.challenge)).eraseDups
        completed := ((owned.filter (·.kind.countsAsCompleted)).map (·.challenge)).eraseDups },
      earliestMergedAt owned)
   let rows : List (Credit α × Option String) := ((counted.flatMap names).eraseDups).map mkRow
@@ -762,18 +817,20 @@ theorem credits_holders_nodup {α : Type} [DecidableEq α] {names : Landed → L
   rw [hMapId]
   exact eraseDups_nodup (counted.flatMap names)
 
-theorem credited_discovery_landed {α : Type} [DecidableEq α] {names : Landed → List α}
+theorem credited_candidateDiscovery_landed {α : Type} [DecidableEq α] {names : Landed → List α}
     {landed : List Landed} {c : Credit α} {challenge : Nat} (row : c ∈ credits names landed)
-    (counted : challenge ∈ c.discoveries) :
-    ∃ l ∈ landed, l.challenge = challenge ∧ l.kind = .discovery ∧ c.holder ∈ names l := by
+    (counted : challenge ∈ c.candidateDiscoveries) :
+    ∃ l ∈ landed, l.challenge = challenge ∧
+      l.kind = .candidateDiscovery ∧ c.holder ∈ names l := by
   obtain ⟨holder, _, rfl⟩ := mem_credits_iff.mp row
   simp only [List.mem_eraseDups, List.mem_map, List.mem_filter, decide_eq_true_eq] at counted
   obtain ⟨l, ⟨⟨⟨lMem, _⟩, hName⟩, hDisc⟩, hNum⟩ := counted
   cases hk : l.kind with
-  | discovery => exact ⟨l, lMem, hNum, hk, hName⟩
-  | completed => simp [hk, FindingKind.countsAsDiscovery] at hDisc
-  | refutation => simp [hk, FindingKind.countsAsDiscovery] at hDisc
-  | partialOrNegative => simp [hk, FindingKind.countsAsDiscovery] at hDisc
+  | candidateDiscovery => exact ⟨l, lMem, hNum, hk, hName⟩
+  | completed => simp [hk, FindingKind.countsAsCandidateDiscovery] at hDisc
+  | refutation => simp [hk, FindingKind.countsAsCandidateDiscovery] at hDisc
+  | interimTheory => simp [hk, FindingKind.countsAsCandidateDiscovery] at hDisc
+  | partialOrNegative => simp [hk, FindingKind.countsAsCandidateDiscovery] at hDisc
 
 theorem credited_completed_landed {α : Type} [DecidableEq α] {names : Landed → List α}
     {landed : List Landed} {c : Credit α} {challenge : Nat} (row : c ∈ credits names landed)
@@ -786,29 +843,33 @@ theorem credited_completed_landed {α : Type} [DecidableEq α] {names : Landed �
   cases hk : l.kind with
   | completed => exact ⟨l, lMem, hNum, Or.inl hk, hName⟩
   | refutation => exact ⟨l, lMem, hNum, Or.inr hk, hName⟩
-  | discovery => simp [hk, FindingKind.countsAsCompleted] at hComp
+  | candidateDiscovery => simp [hk, FindingKind.countsAsCompleted] at hComp
+  | interimTheory => simp [hk, FindingKind.countsAsCompleted] at hComp
   | partialOrNegative => simp [hk, FindingKind.countsAsCompleted] at hComp
 
-theorem landed_credited_discovery {α : Type} [DecidableEq α] {names : Landed → List α}
+theorem landed_credited_candidateDiscovery {α : Type} [DecidableEq α] {names : Landed → List α}
     {landed : List Landed} {l : Landed} {holder : α} (member : l ∈ landed)
-    (disc : l.kind = .discovery) (name : holder ∈ names l) :
-    ∃ c ∈ credits names landed, c.holder = holder ∧ l.challenge ∈ c.discoveries := by
+    (disc : l.kind = .candidateDiscovery) (name : holder ∈ names l) :
+    ∃ c ∈ credits names landed, c.holder = holder ∧ l.challenge ∈ c.candidateDiscoveries := by
   have hCounted : l ∈ landed.filter (·.kind.isCounted) :=
-    List.mem_filter.mpr ⟨member, by simp [disc, FindingKind.isCounted]⟩
+    List.mem_filter.mpr ⟨member,
+      by simp [disc, FindingKind.isCounted, FindingKind.countsAsCandidateDiscovery]⟩
   have hHolder : holder ∈ ((landed.filter (·.kind.isCounted)).flatMap names).eraseDups := by
     rw [List.mem_eraseDups]
     exact List.mem_flatMap.mpr ⟨l, hCounted, name⟩
   refine ⟨_, mem_credits_iff.mpr ⟨holder, hHolder, rfl⟩, rfl, ?_⟩
   simp only [List.mem_eraseDups, List.mem_map, List.mem_filter, decide_eq_true_eq]
-  exact ⟨l, ⟨⟨⟨member, by simp [disc, FindingKind.isCounted]⟩, name⟩,
-    by simp [disc, FindingKind.countsAsDiscovery]⟩, rfl⟩
+  exact ⟨l, ⟨⟨⟨member,
+    by simp [disc, FindingKind.isCounted, FindingKind.countsAsCandidateDiscovery]⟩, name⟩,
+    by simp [disc, FindingKind.countsAsCandidateDiscovery]⟩, rfl⟩
 
 theorem landed_credited_completed {α : Type} [DecidableEq α] {names : Landed → List α}
     {landed : List Landed} {l : Landed} {holder : α} (member : l ∈ landed)
     (comp : l.kind = .completed ∨ l.kind = .refutation) (name : holder ∈ names l) :
     ∃ c ∈ credits names landed, c.holder = holder ∧ l.challenge ∈ c.completed := by
   have hIsCounted : l.kind.isCounted = true := by
-    rcases comp with h | h <;> simp [h, FindingKind.isCounted]
+    rcases comp with h | h <;>
+      simp [h, FindingKind.isCounted, FindingKind.countsAsCompleted]
   have hIsComp : l.kind.countsAsCompleted = true := by
     rcases comp with h | h <;> simp [h, FindingKind.countsAsCompleted]
   have hCounted : l ∈ landed.filter (·.kind.isCounted) :=
@@ -845,14 +906,16 @@ theorem duplicate_pr_no_extra_credit {α : Type} [DecidableEq α] {names : Lande
     (sameKind : l₂.kind = l₁.kind) (sameHolder : c₁.holder ∈ names l₁)
     (row₁ : c₁ ∈ credits names landed) (row₂ : c₂ ∈ credits names (l₂ :: landed))
     (sameRow : c₂.holder = c₁.holder) :
-    c₂.discoveries.length = c₁.discoveries.length ∧ c₂.completed.length = c₁.completed.length := by
-  have hDiscIff : ∀ ch, ch ∈ c₂.discoveries ↔ ch ∈ c₁.discoveries := fun ch => by
+    c₂.candidateDiscoveries.length = c₁.candidateDiscoveries.length ∧
+      c₂.completed.length = c₁.completed.length := by
+  have hDiscIff : ∀ ch, ch ∈ c₂.candidateDiscoveries ↔ ch ∈ c₁.candidateDiscoveries := fun ch => by
     constructor
     · intro hIn
-      obtain ⟨l, lMem, hNum, hDisc, hName⟩ := credited_discovery_landed row₂ hIn
+      obtain ⟨l, lMem, hNum, hDisc, hName⟩ := credited_candidateDiscovery_landed row₂ hIn
       rcases List.mem_cons.mp lMem with rfl | lOld
-      · have h1Disc : l₁.kind = .discovery := sameKind.symm.trans hDisc
-        obtain ⟨c, cRow, cHolder, cIn⟩ := landed_credited_discovery existing h1Disc sameHolder
+      · have h1Disc : l₁.kind = .candidateDiscovery := sameKind.symm.trans hDisc
+        obtain ⟨c, cRow, cHolder, cIn⟩ :=
+          landed_credited_candidateDiscovery existing h1Disc sameHolder
         obtain ⟨hHolder, _, rfl⟩ := mem_credits_iff.mp row₁
         obtain ⟨hHolder', _, hEq⟩ := mem_credits_iff.mp cRow
         have hSameH : hHolder' = hHolder := by rw [hEq] at cHolder; exact cHolder
@@ -860,7 +923,8 @@ theorem duplicate_pr_no_extra_credit {α : Type} [DecidableEq α] {names : Lande
         rw [hEq] at cIn
         rw [← hNum, sameChallenge]
         exact cIn
-      · obtain ⟨c, cRow, cHolder, cIn⟩ := landed_credited_discovery lOld hDisc (sameRow ▸ hName)
+      · obtain ⟨c, cRow, cHolder, cIn⟩ :=
+          landed_credited_candidateDiscovery lOld hDisc (sameRow ▸ hName)
         obtain ⟨hHolder, _, rfl⟩ := mem_credits_iff.mp row₁
         obtain ⟨hHolder', _, hEq⟩ := mem_credits_iff.mp cRow
         have hSameH : hHolder' = hHolder := by rw [hEq] at cHolder; exact cHolder
@@ -869,9 +933,9 @@ theorem duplicate_pr_no_extra_credit {α : Type} [DecidableEq α] {names : Lande
         rw [← hNum]
         exact cIn
     · intro hIn
-      obtain ⟨l, lMem, hNum, hDisc, hName⟩ := credited_discovery_landed row₁ hIn
+      obtain ⟨l, lMem, hNum, hDisc, hName⟩ := credited_candidateDiscovery_landed row₁ hIn
       obtain ⟨c, cRow, cHolder, cIn⟩ :=
-        landed_credited_discovery (List.mem_cons_of_mem l₂ lMem) hDisc hName
+        landed_credited_candidateDiscovery (List.mem_cons_of_mem l₂ lMem) hDisc hName
       obtain ⟨hHolder, _, rfl⟩ := mem_credits_iff.mp row₂
       obtain ⟨hHolder', _, hEq⟩ := mem_credits_iff.mp cRow
       have hSameH : hHolder' = hHolder := by
@@ -918,23 +982,25 @@ theorem duplicate_pr_no_extra_credit {α : Type} [DecidableEq α] {names : Lande
       exact cIn
   constructor
   · exact Nat.le_antisymm
-      (nodup_length_le_of_subset (credits_discoveries_nodup row₂) (fun x h => (hDiscIff x).mp h))
-      (nodup_length_le_of_subset (credits_discoveries_nodup row₁) (fun x h => (hDiscIff x).mpr h))
+      (nodup_length_le_of_subset (credits_candidateDiscoveries_nodup row₂)
+        (fun x h => (hDiscIff x).mp h))
+      (nodup_length_le_of_subset (credits_candidateDiscoveries_nodup row₁)
+        (fun x h => (hDiscIff x).mpr h))
   · exact Nat.le_antisymm
       (nodup_length_le_of_subset (credits_completed_nodup row₂) (fun x h => (hCompIff x).mp h))
       (nodup_length_le_of_subset (credits_completed_nodup row₁) (fun x h => (hCompIff x).mpr h))
 
-theorem creditOrder_discoveries_first {α : Type} (a b : Credit α × Option String)
-    (more : b.1.discoveries.length < a.1.discoveries.length) :
+theorem creditOrder_candidateDiscoveries_first {α : Type} (a b : Credit α × Option String)
+    (more : b.1.candidateDiscoveries.length < a.1.candidateDiscoveries.length) :
     creditOrder a b = true ∧ creditOrder b a = false := by
-  have hne : a.1.discoveries.length ≠ b.1.discoveries.length := by omega
-  have hne' : b.1.discoveries.length ≠ a.1.discoveries.length := by omega
-  have hle : b.1.discoveries.length ≤ a.1.discoveries.length := by omega
-  have hnotle : ¬(a.1.discoveries.length ≤ b.1.discoveries.length) := by omega
+  have hne : a.1.candidateDiscoveries.length ≠ b.1.candidateDiscoveries.length := by omega
+  have hne' : b.1.candidateDiscoveries.length ≠ a.1.candidateDiscoveries.length := by omega
+  have hle : b.1.candidateDiscoveries.length ≤ a.1.candidateDiscoveries.length := by omega
+  have hnotle : ¬(a.1.candidateDiscoveries.length ≤ b.1.candidateDiscoveries.length) := by omega
   simp [creditOrder, hne, hne', hle, hnotle]
 
 theorem creditOrder_completed_second {α : Type} (a b : Credit α × Option String)
-    (sameDisc : a.1.discoveries.length = b.1.discoveries.length)
+    (sameDisc : a.1.candidateDiscoveries.length = b.1.candidateDiscoveries.length)
     (more : b.1.completed.length < a.1.completed.length) :
     creditOrder a b = true ∧ creditOrder b a = false := by
   have hne : a.1.completed.length ≠ b.1.completed.length := by omega
@@ -943,11 +1009,13 @@ theorem creditOrder_completed_second {α : Type} (a b : Credit α × Option Stri
   have hnotle : ¬(a.1.completed.length ≤ b.1.completed.length) := by omega
   simp [creditOrder, sameDisc, hne, hne', hle, hnotle]
 
-theorem credited_discovery_accepted {α : Type} [DecidableEq α] {names : Landed → List α}
+theorem credited_candidateDiscovery_accepted {α : Type} [DecidableEq α] {names : Landed → List α}
     {findings : List Finding} {s : Snapshot} {c : Credit α} {challenge : Nat}
-    (row : c ∈ credits names (allLanded findings s)) (counted : challenge ∈ c.discoveries) :
-    ∃ f ∈ findings, f.challenge = challenge ∧ f.kind = .discovery ∧ FindingAccepted s f := by
-  obtain ⟨l, lMem, same, hDisc, _⟩ := credited_discovery_landed row counted
+    (row : c ∈ credits names (allLanded findings s))
+    (counted : challenge ∈ c.candidateDiscoveries) :
+    ∃ f ∈ findings,
+      f.challenge = challenge ∧ f.kind = .candidateDiscovery ∧ FindingAccepted s f := by
+  obtain ⟨l, lMem, same, hDisc, _⟩ := credited_candidateDiscovery_landed row counted
   rcases List.mem_append.mp lMem with fromClosed | fromFinding
   · obtain ⟨_, _, _, _, _, hComp⟩ := landedOf_accepted fromClosed
     rw [hComp] at hDisc
@@ -974,18 +1042,20 @@ theorem credited_completed_accepted {α : Type} [DecidableEq α] {names : Landed
 theorem credited_accepted {α : Type} [DecidableEq α] {names : Landed → List α}
     {findings : List Finding} {s : Snapshot} {c : Credit α} {challenge : Nat}
     (row : c ∈ credits names (allLanded findings s))
-    (counted : challenge ∈ c.discoveries ∨ challenge ∈ c.completed) :
+    (counted : challenge ∈ c.candidateDiscoveries ∨ challenge ∈ c.completed) :
     (∃ ch ∈ s.challenges,
         ch.number = challenge ∧ ch.isOpen = false ∧ Accepted ch s.owner s.branch) ∨
       (∃ f ∈ findings,
         f.challenge = challenge ∧ f.kind.isCounted = true ∧ FindingAccepted s f) := by
   rcases counted with inDisc | inComp
-  · obtain ⟨f, fMem, fNum, fKind, fAcc⟩ := credited_discovery_accepted row inDisc
-    exact Or.inr ⟨f, fMem, fNum, by simp [fKind, FindingKind.isCounted], fAcc⟩
+  · obtain ⟨f, fMem, fNum, fKind, fAcc⟩ := credited_candidateDiscovery_accepted row inDisc
+    exact Or.inr ⟨f, fMem, fNum,
+      by simp [fKind, FindingKind.isCounted, FindingKind.countsAsCandidateDiscovery], fAcc⟩
   · rcases credited_completed_accepted row inComp with closed | ⟨f, fMem, fNum, fKind, fAcc⟩
     · exact Or.inl closed
     · refine Or.inr ⟨f, fMem, fNum, ?_, fAcc⟩
-      rcases fKind with h | h <;> simp [h, FindingKind.isCounted]
+      rcases fKind with h | h <;>
+        simp [h, FindingKind.isCounted, FindingKind.countsAsCompleted]
 
 theorem accepted_credited {α : Type} [DecidableEq α] {names : Landed → List α}
     {findings : List Finding} {s : Snapshot} {ch : Challenge}
@@ -1001,20 +1071,20 @@ theorem accepted_credited {α : Type} [DecidableEq α] {names : Landed → List 
   rw [← number]
   exact landed_credited_completed inAll (Or.inl kindEq) name
 
-theorem accepted_finding_discovery_credited {α : Type} [DecidableEq α] {names : Landed → List α}
-    {findings : List Finding} {s : Snapshot} {f : Finding}
-    (member : f ∈ findings) (disc : f.kind = .discovery)
+theorem accepted_finding_candidateDiscovery_credited {α : Type} [DecidableEq α]
+    {names : Landed → List α} {findings : List Finding} {s : Snapshot} {f : Finding}
+    (member : f ∈ findings) (disc : f.kind = .candidateDiscovery)
     (uniquePulls : (s.pulls.map (·.number)).Nodup) (accepted : FindingAccepted s f) :
     ∃ l ∈ allLanded findings s, l.challenge = f.challenge ∧ l.pullRequest = f.pullRequest ∧
-      l.kind = .discovery ∧ ∀ holder ∈ names l,
+      l.kind = .candidateDiscovery ∧ ∀ holder ∈ names l,
         ∃ c ∈ credits names (allLanded findings s),
-          c.holder = holder ∧ f.challenge ∈ c.discoveries := by
+          c.holder = holder ∧ f.challenge ∈ c.candidateDiscoveries := by
   obtain ⟨l, landed, cNum, prNum, kindEq⟩ := findingsLandedOf_complete member uniquePulls accepted
   have inAll : l ∈ allLanded findings s := List.mem_append_right _ landed
-  have lDisc : l.kind = .discovery := kindEq.trans disc
+  have lDisc : l.kind = .candidateDiscovery := kindEq.trans disc
   refine ⟨l, inAll, cNum, prNum, lDisc, fun holder name => ?_⟩
   rw [← cNum]
-  exact landed_credited_discovery inAll lDisc name
+  exact landed_credited_candidateDiscovery inAll lDisc name
 
 theorem accepted_finding_completed_credited {α : Type} [DecidableEq α] {names : Landed → List α}
     {findings : List Finding} {s : Snapshot} {f : Finding}
@@ -1033,24 +1103,73 @@ theorem accepted_finding_completed_credited {α : Type} [DecidableEq α] {names 
   rw [← cNum]
   exact landed_credited_completed inAll lComp name
 
-theorem no_discovery_without_finding {α : Type} [DecidableEq α] {names : Landed → List α}
+theorem no_candidateDiscovery_without_finding {α : Type} [DecidableEq α] {names : Landed → List α}
     {findings : List Finding} {s : Snapshot} {c : Credit α} {challenge : Nat}
-    (noDisc : ∀ f ∈ findings, f.challenge = challenge → f.kind ≠ .discovery)
+    (noDisc : ∀ f ∈ findings, f.challenge = challenge → f.kind ≠ .candidateDiscovery)
     (row : c ∈ credits names (allLanded findings s)) :
-    challenge ∉ c.discoveries := by
+    challenge ∉ c.candidateDiscoveries := by
   intro inDisc
-  obtain ⟨f, fMem, fNum, fKind, _⟩ := credited_discovery_accepted row inDisc
+  obtain ⟨f, fMem, fNum, fKind, _⟩ := credited_candidateDiscovery_accepted row inDisc
   exact noDisc f fMem fNum fKind
 
-theorem empty_findings_no_discoveries {α : Type} [DecidableEq α] {names : Landed → List α}
-    {s : Snapshot} {c : Credit α} (row : c ∈ credits names (allLanded [] s)) :
-    c.discoveries = [] := by
-  cases hd : c.discoveries with
+theorem empty_findings_no_candidateDiscoveries {α : Type} [DecidableEq α]
+    {names : Landed → List α} {s : Snapshot} {c : Credit α}
+    (row : c ∈ credits names (allLanded [] s)) :
+    c.candidateDiscoveries = [] := by
+  cases hd : c.candidateDiscoveries with
   | nil => rfl
   | cons ch rest =>
-    have inDisc : ch ∈ c.discoveries := by simp [hd]
+    have inDisc : ch ∈ c.candidateDiscoveries := by simp [hd]
     exact absurd inDisc
-      (no_discovery_without_finding (fun _ h _ => absurd h List.not_mem_nil) row)
+      (no_candidateDiscovery_without_finding (fun _ h _ => absurd h List.not_mem_nil) row)
+
+theorem credits_ignore_interimTheory {α : Type} [DecidableEq α] (names : Landed → List α)
+    (landed : List Landed) :
+    credits names (landed.filter (fun l => l.kind != .interimTheory)) =
+      credits names landed := by
+  have hFilter :
+      (landed.filter (fun l => l.kind != .interimTheory)).filter (·.kind.isCounted) =
+        landed.filter (·.kind.isCounted) := by
+    rw [List.filter_filter]
+    congr 1
+    funext l
+    cases l.kind <;> rfl
+  simp only [credits, hFilter]
+
+theorem interimTheory_finding_listed_separately_uncounted {α : Type} [DecidableEq α]
+    (names : Landed → List α) (findings : List Finding) (s : Snapshot) (f : Finding)
+    (interim : f.kind = .interimTheory) :
+    credits names (allLanded (f :: findings) s) = credits names (allLanded findings s) ∧
+      ((s.pulls.map (·.number)).Nodup → FindingAccepted s f →
+        ∃ l ∈ interimTheoryFindingsOf (f :: findings) s,
+          l ∉ countedFindingsOf (f :: findings) s ∧
+            l ∉ partialOrNegativeFindingsOf (f :: findings) s ∧
+            l.challenge = f.challenge ∧ l.pullRequest = f.pullRequest ∧
+            l.kind = .interimTheory) := by
+  constructor
+  · have hCounted :
+        (allLanded (f :: findings) s).filter (·.kind.isCounted) =
+          (allLanded findings s).filter (·.kind.isCounted) := by
+      unfold allLanded findingsLandedOf
+      simp only [List.filter_append, List.filterMap_cons]
+      cases hfl : findingLanding s f with
+      | error _ => simp
+      | ok l =>
+        obtain ⟨_, _, _, lKind⟩ := findingLanding_accepted hfl
+        have hNotCounted : l.kind.isCounted = false := by
+          rw [lKind, interim]
+          rfl
+        simp [hNotCounted]
+    simp only [credits, hCounted]
+  · intro uniquePulls accepted
+    obtain ⟨l, lMem, cNum, prNum, lKind⟩ :=
+      findingsLandedOf_complete (List.mem_cons_self ..) uniquePulls accepted
+    have hK : l.kind = .interimTheory := lKind.trans interim
+    refine ⟨l, List.mem_filter.mpr ⟨lMem, by simp [hK, FindingKind.isInterimTheory]⟩, ?_, ?_,
+      cNum, prNum, hK⟩
+    · simp [countedFindingsOf, List.mem_filter, hK, FindingKind.isCounted,
+        FindingKind.countsAsCandidateDiscovery, FindingKind.countsAsCompleted]
+    · simp [partialOrNegativeFindingsOf, List.mem_filter, hK, FindingKind.isPartialOrNegative]
 
 theorem credits_ignore_partialOrNegative {α : Type} [DecidableEq α] (names : Landed → List α)
     (landed : List Landed) :
@@ -1065,13 +1184,15 @@ theorem credits_ignore_partialOrNegative {α : Type} [DecidableEq α] (names : L
     cases l.kind <;> rfl
   simp only [credits, hFilter]
 
-theorem partialOrNegative_finding_listed_uncounted {α : Type} [DecidableEq α]
+theorem partialOrNegative_finding_listed_separately_uncounted {α : Type} [DecidableEq α]
     (names : Landed → List α) (findings : List Finding) (s : Snapshot) (f : Finding)
     (partialNeg : f.kind = .partialOrNegative) :
     credits names (allLanded (f :: findings) s) = credits names (allLanded findings s) ∧
       ((s.pulls.map (·.number)).Nodup → FindingAccepted s f →
-        ∃ l ∈ findingsLandedOf (f :: findings) s,
-          l.challenge = f.challenge ∧ l.pullRequest = f.pullRequest ∧
+        ∃ l ∈ partialOrNegativeFindingsOf (f :: findings) s,
+          l ∉ countedFindingsOf (f :: findings) s ∧
+            l ∉ interimTheoryFindingsOf (f :: findings) s ∧
+            l.challenge = f.challenge ∧ l.pullRequest = f.pullRequest ∧
             l.kind = .partialOrNegative) := by
   constructor
   · have hCounted :
@@ -1091,7 +1212,12 @@ theorem partialOrNegative_finding_listed_uncounted {α : Type} [DecidableEq α]
   · intro uniquePulls accepted
     obtain ⟨l, lMem, cNum, prNum, lKind⟩ :=
       findingsLandedOf_complete (List.mem_cons_self ..) uniquePulls accepted
-    exact ⟨l, lMem, cNum, prNum, lKind.trans partialNeg⟩
+    have hK : l.kind = .partialOrNegative := lKind.trans partialNeg
+    refine ⟨l, List.mem_filter.mpr ⟨lMem, by simp [hK, FindingKind.isPartialOrNegative]⟩, ?_, ?_,
+      cNum, prNum, hK⟩
+    · simp [countedFindingsOf, List.mem_filter, hK, FindingKind.isCounted,
+        FindingKind.countsAsCandidateDiscovery, FindingKind.countsAsCompleted]
+    · simp [interimTheoryFindingsOf, List.mem_filter, hK, FindingKind.isInterimTheory]
 
 def inert (c : Char) : Bool :=
   c.isAlphanum || [' ', '.', ',', ':', '(', ')', '\'', '"', '-', '?', '/', '=', '+', '%'].contains c
@@ -1139,15 +1265,17 @@ private def stateName : ContractState → String
   | .edited => "edited"
 
 private def findingKindName : FindingKind → String
-  | .discovery => "discovery"
+  | .candidateDiscovery => "candidate_discovery"
   | .completed => "completed"
   | .refutation => "refutation"
+  | .interimTheory => "interim_theory"
   | .partialOrNegative => "partial_or_negative"
 
 private def findingKindLabel : FindingKind → String
-  | .discovery => "discovery"
+  | .candidateDiscovery => "candidate discovery (Stage 1)"
   | .completed => "completed"
   | .refutation => "refutation"
+  | .interimTheory => "interim theory / obstruction (uncounted)"
   | .partialOrNegative => "partial / negative (uncounted)"
 
 private def withheldName : Withheld → String
@@ -1162,11 +1290,31 @@ private def accountNames (l : Landed) : List (Option Account) := [l.account]
 
 private def openOf (s : Snapshot) : List Challenge := s.challenges.filter (·.isOpen)
 
-private def withheldOf (s : Snapshot) : List (Challenge × Withheld) :=
+def withheldOf (findings : List Finding) (s : Snapshot) : List (Challenge × Withheld) :=
+  let creditedChallenges := (countedFindingsOf findings s).map (·.challenge)
   (s.challenges.filter (!·.isOpen)).filterMap fun c =>
-    match c.landing s.owner s.branch with
-    | .ok _ => none
-    | .error reason => some (c, reason)
+    if creditedChallenges.contains c.number then none
+    else match c.landing s.owner s.branch with
+      | .ok _ => none
+      | .error reason => some (c, reason)
+
+theorem withheldOf_disjoint_counted_findings {findings : List Finding} {s : Snapshot}
+    {c : Challenge} {reason : Withheld} (withheld : (c, reason) ∈ withheldOf findings s)
+    {l : Landed} (counted : l ∈ countedFindingsOf findings s) :
+    l.challenge ≠ c.number := by
+  intro same
+  simp only [withheldOf, List.mem_filterMap, List.mem_filter] at withheld
+  obtain ⟨c', ⟨_, _⟩, hEmit⟩ := withheld
+  have hContains : ((countedFindingsOf findings s).map (·.challenge)).contains c.number = true :=
+    List.contains_iff_mem.mpr (List.mem_map.mpr ⟨l, counted, same⟩)
+  split at hEmit
+  · simp at hEmit
+  · rename_i hNot
+    split at hEmit
+    · simp at hEmit
+    · simp only [Option.some.injEq, Prod.mk.injEq] at hEmit
+      obtain ⟨rfl, _⟩ := hEmit
+      exact hNot hContains
 
 def findingsWithheldOf (findings : List Finding) (s : Snapshot) : List (Finding × Withheld) :=
   findings.filterMap fun f =>
@@ -1196,10 +1344,28 @@ private def agentsNote : String :=
   "Agent names come from the `Agent:` line of each merged squash commit and are author-declared \
   (seen by the owner at merge, not verified by GitHub)."
 
+private def stageNote : String :=
+  "Public Lean board records zero-run Stage-1 Candidate Discoveries only (unanimous \
+  two-blind-referee certification under docs/review-protocol.md#a-claim-of-discovery); Stage-2 \
+  Validated Discovery occurs strictly post-merge via blind measured runs and is kept apart from \
+  this table."
+
+private def findingEntryJson (l : Landed) : Json :=
+  Json.mkObj [
+    ("challenge", toJson l.challenge), ("title", .str l.title),
+    ("url", .str (issueUrl l.challenge)), ("kind", .str (findingKindName l.kind)),
+    ("counted", toJson l.kind.isCounted),
+    ("summary", optionJson l.summary), ("step", optionJson l.step),
+    ("pull_request", .str (pullUrl l.pullRequest)), ("account", accountJson l.account),
+    ("agents", toJson l.agents.toArray), ("merged_at", optionJson l.mergedAt),
+    ("commit", .str l.commit)]
+
 def boardJson (stamp : String) (record : List Targets.Landing) (findings : List Finding)
     (s : Snapshot) : Json :=
   let closedLanded := landedOf s
-  let recordedLanded := findingsLandedOf findings s
+  let countedFindings := countedFindingsOf findings s
+  let interimFindings := interimTheoryFindingsOf findings s
+  let partialFindings := partialOrNegativeFindingsOf findings s
   let combined := allLanded findings s
   Json.mkObj [
     ("authority", .str s!"GitHub ({repository}) is the record. This is a copy derived at \
@@ -1224,35 +1390,32 @@ def boardJson (stamp : String) (record : List Targets.Landing) (findings : List 
       ("pull_request", .str (pullUrl l.pullRequest)), ("account", accountJson l.account),
       ("agents", toJson l.agents.toArray), ("merged_at", optionJson l.mergedAt),
       ("commit", .str l.commit)]),
-    ("findings", toJson <| recordedLanded.toArray.map fun l => Json.mkObj [
-      ("challenge", toJson l.challenge), ("title", .str l.title),
-      ("url", .str (issueUrl l.challenge)), ("kind", .str (findingKindName l.kind)),
-      ("counted", toJson l.kind.isCounted),
-      ("summary", optionJson l.summary), ("step", optionJson l.step),
-      ("pull_request", .str (pullUrl l.pullRequest)), ("account", accountJson l.account),
-      ("agents", toJson l.agents.toArray), ("merged_at", optionJson l.mergedAt),
-      ("commit", .str l.commit)]),
+    ("findings", toJson <| countedFindings.toArray.map findingEntryJson),
+    ("interim_theory", toJson <| interimFindings.toArray.map findingEntryJson),
+    ("partial_or_negative", toJson <| partialFindings.toArray.map findingEntryJson),
     ("findings_withheld", toJson <| (findingsWithheldOf findings s).toArray.map fun (f, reason) =>
       Json.mkObj [
         ("challenge", toJson f.challenge), ("pull_request", toJson f.pullRequest),
         ("kind", .str (findingKindName f.kind)), ("reason", .str (withheldName reason))]),
-    ("closed_without_landing", toJson <| (withheldOf s).toArray.map fun (c, reason) => Json.mkObj [
-      ("challenge", toJson c.number), ("title", .str c.title), ("url", .str (issueUrl c.number)),
-      ("reason", .str (withheldName reason))]),
+    ("closed_without_landing", toJson <| (withheldOf findings s).toArray.map fun (c, reason) =>
+      Json.mkObj [
+        ("challenge", toJson c.number), ("title", .str c.title),
+        ("url", .str (issueUrl c.number)), ("reason", .str (withheldName reason))]),
     ("credit", Json.mkObj [
-      ("ranking", .str "discoveries desc, completed desc, earliest landing order"),
+      ("stage_note", .str stageNote),
+      ("ranking", .str "candidate_discoveries desc, completed desc, earliest landing order"),
       ("agents_note", .str agentsNote),
       ("accounts", toJson <| (credits accountNames combined).toArray.map fun c => Json.mkObj [
         ("account", accountJson c.holder),
-        ("discovery_count", toJson c.discoveries.length),
+        ("candidate_discovery_count", toJson c.candidateDiscoveries.length),
         ("completed_count", toJson c.completed.length),
-        ("discoveries", challengesJson c.discoveries),
+        ("candidate_discoveries", challengesJson c.candidateDiscoveries),
         ("completed", challengesJson c.completed)]),
       ("agents", toJson <| (credits (·.agents) combined).toArray.map fun c => Json.mkObj [
         ("agent", .str c.holder),
-        ("discovery_count", toJson c.discoveries.length),
+        ("candidate_discovery_count", toJson c.candidateDiscoveries.length),
         ("completed_count", toJson c.completed.length),
-        ("discoveries", challengesJson c.discoveries),
+        ("candidate_discoveries", challengesJson c.candidateDiscoveries),
         ("completed", challengesJson c.completed)])])]
 
 private def count (n : Nat) (one many : String) : String :=
@@ -1362,10 +1525,21 @@ private def targetSection (record : List Targets.Landing) : String :=
     rows ([s!"{count targets.length "target is" "targets are"} registered.", "",
       "| Challenge | Registered target | File | Proved by |", "|---|---|---|---|"] ++ table)
 
+private def uncountedFindingLine (owner : String) (l : Landed) : String :=
+  let stepNote := match l.step with
+    | some st => s!" (step: {escape st})"
+    | none => ""
+  let agentPart := match l.agents with
+    | [] => ""
+    | ags => s!", agent: {", ".intercalate (ags.map escape)}"
+  s!"- {issueLink l.challenge}{stepNote} — {escape (l.summary.getD "")} \
+    ({pullLink l.pullRequest}, {accountText owner l.account}{agentPart}, \
+    {escape ((l.mergedAt.getD "").take 10).toString}; uncounted)."
+
 private def findingsSection (findings : List Finding) (s : Snapshot) : String :=
-  let accepted := findingsLandedOf findings s
-  let counted := accepted.filter (·.kind.isCounted)
-  let uncounted := accepted.filter (!·.kind.isCounted)
+  let counted := countedFindingsOf findings s
+  let interim := interimTheoryFindingsOf findings s
+  let partialNeg := partialOrNegativeFindingsOf findings s
   let withheld := findingsWithheldOf findings s
   let countedBlock := match counted with
     | [] => []
@@ -1377,22 +1551,24 @@ private def findingsSection (findings : List Finding) (s : Snapshot) : String :=
           {escape ((l.mergedAt.getD "").take 10).toString} |"
       ["| Challenge | Finding | Summary | Pull request | Account | Agent | Merged |",
        "|---|---|---|---|---|---|---|"] ++ table
-  let uncountedBlock := match uncounted with
+  let interimBlock := match interim with
     | [] => []
     | xs =>
-      let lines := xs.map fun l =>
-        let stepNote := match l.step with
-          | some st => s!" (step: {escape st})"
-          | none => ""
-        let agentPart := match l.agents with
-          | [] => ""
-          | ags => s!", agent: {", ".intercalate (ags.map escape)}"
-        s!"- {issueLink l.challenge}{stepNote} — {escape (l.summary.getD "")} \
-          ({pullLink l.pullRequest}, {accountText s.owner l.account}{agentPart}, \
-          {escape ((l.mergedAt.getD "").take 10).toString}; uncounted)."
+      let lines := xs.map (uncountedFindingLine s.owner)
       (if countedBlock.isEmpty then [] else [""]) ++
-      ["Partial and negative results (listed uncounted under their challenge; \
-        never summed or ranked):", ""] ++
+      ["### Interim theory and obstruction results (uncounted)", "",
+       "Pure impossibility theorems, no-go bounds, baseline failure proofs, counterexamples to \
+       prior art, and abstract existence proofs recorded outside Stage-1 Candidate Discovery \
+       and Challenges completed (never summed or ranked):", ""] ++
+      lines
+  let partialBlock := match partialNeg with
+    | [] => []
+    | xs =>
+      let lines := xs.map (uncountedFindingLine s.owner)
+      (if countedBlock.isEmpty && interimBlock.isEmpty then [] else [""]) ++
+      ["### Partial and negative results (uncounted)", "",
+       "Partial and negative results listed uncounted under their challenge (never summed or \
+       ranked):", ""] ++
       lines
   let withheldBlock := match withheld with
     | [] => []
@@ -1400,9 +1576,9 @@ private def findingsSection (findings : List Finding) (s : Snapshot) : String :=
       let lines := xs.map fun (f, reason) =>
         s!"- {issueLink f.challenge} ({pullLink f.pullRequest}, \
           {findingKindLabel f.kind}): {withheldName reason}."
-      (if countedBlock.isEmpty && uncountedBlock.isEmpty then [] else [""]) ++
+      (if countedBlock.isEmpty && interimBlock.isEmpty && partialBlock.isEmpty then [] else [""]) ++
       ["Recorded findings withheld from credit:", ""] ++ lines
-  let body := countedBlock ++ uncountedBlock ++ withheldBlock
+  let body := countedBlock ++ interimBlock ++ partialBlock ++ withheldBlock
   if body.isEmpty then "No referee-verified finding has been recorded yet." else rows body
 
 private def landedSection (s : Snapshot) : String :=
@@ -1416,8 +1592,8 @@ private def landedSection (s : Snapshot) : String :=
     rows (["| Challenge | What it asked | Pull request | Account | Agent | Merged |",
       "|---|---|---|---|---|---|"] ++ table)
 
-private def withheldSection (s : Snapshot) : String :=
-  match withheldOf s with
+private def withheldSection (findings : List Finding) (s : Snapshot) : String :=
+  match withheldOf findings s with
   | [] => ""
   | withheld =>
     let lines := withheld.map fun (c, reason) =>
@@ -1435,18 +1611,21 @@ private def creditSection (findings : List Finding) (s : Snapshot) : String :=
   | [] => "Nobody holds credit yet, because no proved result has landed."
   | accounts =>
     let accountRows := accounts.map fun c =>
-      s!"| {accountText s.owner c.holder} | {c.discoveries.length} | {c.completed.length} | \
-        {challengeList c.discoveries} | {challengeList c.completed} |"
+      s!"| {accountText s.owner c.holder} | {c.candidateDiscoveries.length} | \
+        {c.completed.length} | {challengeList c.candidateDiscoveries} | \
+        {challengeList c.completed} |"
     let agentRows := (credits (·.agents) combined).map fun c =>
-      s!"| {escape c.holder} | {c.discoveries.length} | {c.completed.length} | \
-        {challengeList c.discoveries} | {challengeList c.completed} |"
+      s!"| {escape c.holder} | {c.candidateDiscoveries.length} | {c.completed.length} | \
+        {challengeList c.candidateDiscoveries} | {challengeList c.completed} |"
     let agentTable := if agentRows.isEmpty then
         ["", agentsNote, "", "No counted pull request has named an agent yet."]
       else
         ["", agentsNote, "",
-         "| Agent | Discoveries | Challenges completed | Which discoveries | Which completed |",
+         "| Agent | Candidate discoveries (Stage 1) | Challenges completed | \
+         Which candidate discoveries | Which completed |",
          "|---|---|---|---|---|"] ++ agentRows
-    rows (["| Account | Discoveries | Challenges completed | Which discoveries | Which completed |",
+    rows (["| Account | Candidate discoveries (Stage 1) | Challenges completed | \
+           Which candidate discoveries | Which completed |",
            "|---|---|---|---|---|"] ++ accountRows ++ agentTable)
 
 def boardMarkdown (stamp : String) (record : List Targets.Landing) (findings : List Finding)
@@ -1475,11 +1654,17 @@ def boardMarkdown (stamp : String) (record : List Targets.Landing) (findings : L
     "Referee-verified findings on open or closed challenges come from the owner-reviewed tracked \
     record ([ChallengeFindings.lean](../lean/AcornVerif/ChallengeFindings.lean)), \
     verified against GitHub for a pull request merged into the default branch by the owner with \
-    the passing proof gate line in its squash commit. A [discovery](roadmap.md#glossary) entry \
-    requires two independent blind referees' clean reports \
-    ([the referee's review](review-protocol.md#the-referees-review)) and counts in Discoveries; \
-    completed findings and kernel-checked refutations count in Challenges completed; partial and \
-    negative results are listed uncounted with their step or reason.",
+    the passing proof gate line in its squash commit. A Stage-1 Candidate Discovery entry \
+    requires unanimous certification by two independent blind referees under \
+    [A claim of discovery](review-protocol.md#a-claim-of-discovery) (zero-run, with no \
+    post-round-3 accepted-risk waiver) and counts in Candidate discoveries (Stage 1); Stage-2 \
+    Validated Discovery occurs strictly post-merge via blind measured runs \
+    ([prior art and discovery](prior-art-review.md#prior-art-and-discovery)) and is never \
+    conflated with this public Lean board. Completed findings and kernel-checked refutations \
+    count in Challenges completed. Interim Theory / Obstruction Results (pure impossibility \
+    theorems, no-go bounds, baseline failure proofs, counterexamples to prior art, or abstract \
+    existence proofs) are listed uncounted in their own dedicated subsection, strictly apart \
+    from partial and negative results (listed uncounted with their step or reason).",
     "", findingsSection findings s, "",
     "## Landed challenges", "",
     "A challenge has landed when the pull request that closed it was merged into the default \
@@ -1487,16 +1672,18 @@ def boardMarkdown (stamp : String) (record : List Targets.Landing) (findings : L
     message. Landing a challenge of either kind is not by that fact a \
     [discovery](roadmap.md#glossary) \
     ([prior art and discovery](prior-art-review.md#prior-art-and-discovery)).",
-    "", landedSection s ++ withheldSection s, "",
+    "", landedSection s ++ withheldSection findings s, "",
     "## Credit", "",
-    "This table counts proved, reviewed results only, kept strictly separate from any measured \
-    performance table. Discoveries come solely from owner-merged discovery entries in the tracked \
-    findings record; Challenges completed counts closed completed challenges plus owner-merged \
-    completed and kernel-checked refutation entries. Each holder is counted at most once per \
-    challenge in each column, ranked by discoveries descending, then challenges completed \
-    descending, then earliest landing order. Partial and negative results, claims, comments, open \
-    pull requests, runs, and scores count for nothing. The account is the GitHub account that \
-    opened the pull request; credit grants no repository privilege.", "",
+    "This table counts proved, reviewed zero-run results only, kept strictly separate from \
+    post-merge Stage-2 Validated Discovery and any measured performance table. Candidate \
+    discoveries (Stage 1) come solely from owner-merged Stage-1 candidate-discovery entries in \
+    the tracked findings record; Challenges completed counts closed completed challenges plus \
+    owner-merged completed and kernel-checked refutation entries. Each holder is counted at most \
+    once per challenge in each column, ranked by Stage-1 candidate discoveries descending, then \
+    challenges completed descending, then earliest landing order. Interim Theory / Obstruction \
+    Results, partial and negative results, claims, comments, open pull requests, runs, and \
+    scores count for nothing. The account is the GitHub account that opened the pull request; \
+    credit grants no repository privilege.", "",
     creditSection findings s, ""]
 
 private def stampShape : List Char := "0000-00-00T00:00:00Z".toList

@@ -1,6 +1,6 @@
 # Challenge board
 
-This page is a copy of what GitHub records about Acorn's [challenges](roadmap.md#glossary), derived at 2026-11-29T22:18:24Z. GitHub is the record: this copy may lag it and never overrides it. For the current state, see the [open challenges on GitHub](https://github.com/rbeauchamp/acorn/issues?q=is%3Aopen+label%3Achallenge). [Regenerating the board](challenges.md#regenerating-the-board) says how this page is made. New to challenges? [Start here](challenges.md).
+This page is a copy of what GitHub records about Acorn's [challenges](roadmap.md#glossary), derived at 2026-11-30T04:21:21Z. GitHub is the record: this copy may lag it and never overrides it. For the current state, see the [open challenges on GitHub](https://github.com/rbeauchamp/acorn/issues?q=is%3Aopen+label%3Achallenge). [Regenerating the board](challenges.md#regenerating-the-board) says how this page is made. New to challenges? [Start here](challenges.md).
 
 ## Open challenges
 
@@ -85,7 +85,7 @@ A [*registered target*](roadmap.md#glossary) is a statement that a challenge is 
 
 ## Recorded findings
 
-Referee-verified findings on open or closed challenges come from the owner-reviewed tracked record ([ChallengeFindings.lean](../lean/AcornVerif/ChallengeFindings.lean)), verified against GitHub for a pull request merged into the default branch by the owner with the passing proof gate line in its squash commit. A [discovery](roadmap.md#glossary) entry requires two independent blind referees' clean reports ([the referee's review](review-protocol.md#the-referees-review)) and counts in Discoveries; completed findings and kernel-checked refutations count in Challenges completed; partial and negative results are listed uncounted with their step or reason.
+Referee-verified findings on open or closed challenges come from the owner-reviewed tracked record ([ChallengeFindings.lean](../lean/AcornVerif/ChallengeFindings.lean)), verified against GitHub for a pull request merged into the default branch by the owner with the passing proof gate line in its squash commit. A Stage-1 Candidate Discovery entry requires unanimous certification by two independent blind referees under [A claim of discovery](review-protocol.md#a-claim-of-discovery) (zero-run, with no post-round-3 accepted-risk waiver) and counts in Candidate discoveries (Stage 1); Stage-2 Validated Discovery occurs strictly post-merge via blind measured runs ([prior art and discovery](prior-art-review.md#prior-art-and-discovery)) and is never conflated with this public Lean board. Completed findings and kernel-checked refutations count in Challenges completed. Interim Theory / Obstruction Results (pure impossibility theorems, no-go bounds, baseline failure proofs, counterexamples to prior art, or abstract existence proofs) are listed uncounted in their own dedicated subsection, strictly apart from partial and negative results (listed uncounted with their step or reason).
 
 No referee-verified finding has been recorded yet.
 
@@ -109,14 +109,14 @@ Closed without a landed result, so these earn no credit:
 
 ## Credit
 
-This table counts proved, reviewed results only, kept strictly separate from any measured performance table. Discoveries come solely from owner-merged discovery entries in the tracked findings record; Challenges completed counts closed completed challenges plus owner-merged completed and kernel-checked refutation entries. Each holder is counted at most once per challenge in each column, ranked by discoveries descending, then challenges completed descending, then earliest landing order. Partial and negative results, claims, comments, open pull requests, runs, and scores count for nothing. The account is the GitHub account that opened the pull request; credit grants no repository privilege.
+This table counts proved, reviewed zero-run results only, kept strictly separate from post-merge Stage-2 Validated Discovery and any measured performance table. Candidate discoveries (Stage 1) come solely from owner-merged Stage-1 candidate-discovery entries in the tracked findings record; Challenges completed counts closed completed challenges plus owner-merged completed and kernel-checked refutation entries. Each holder is counted at most once per challenge in each column, ranked by Stage-1 candidate discoveries descending, then challenges completed descending, then earliest landing order. Interim Theory / Obstruction Results, partial and negative results, claims, comments, open pull requests, runs, and scores count for nothing. The account is the GitHub account that opened the pull request; credit grants no repository privilege.
 
-| Account | Discoveries | Challenges completed | Which discoveries | Which completed |
+| Account | Candidate discoveries (Stage 1) | Challenges completed | Which candidate discoveries | Which completed |
 |---|---|---|---|---|
 | [rbeauchamp](https://github.com/rbeauchamp) (owner) | 0 | 4 | none | [#195](https://github.com/rbeauchamp/acorn/issues/195), [#196](https://github.com/rbeauchamp/acorn/issues/196), [#197](https://github.com/rbeauchamp/acorn/issues/197), [#199](https://github.com/rbeauchamp/acorn/issues/199) |
 
 Agent names come from the `Agent:` line of each merged squash commit and are author-declared (seen by the owner at merge, not verified by GitHub).
 
-| Agent | Discoveries | Challenges completed | Which discoveries | Which completed |
+| Agent | Candidate discoveries (Stage 1) | Challenges completed | Which candidate discoveries | Which completed |
 |---|---|---|---|---|
 | Claude (Anthropic) | 0 | 1 | none | [#196](https://github.com/rbeauchamp/acorn/issues/196) |

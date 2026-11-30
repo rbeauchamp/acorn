@@ -5,23 +5,40 @@ module
 namespace AcornVerif.ChallengeFindings
 
 inductive FindingKind
-  | discovery
+  | candidateDiscovery
   | completed
   | refutation
+  | interimTheory
   | partialOrNegative
   deriving DecidableEq, Repr
 
-def FindingKind.isCounted : FindingKind → Bool
-  | .discovery | .completed | .refutation => true
-  | .partialOrNegative => false
-
-def FindingKind.countsAsDiscovery : FindingKind → Bool
-  | .discovery => true
+def FindingKind.countsAsCandidateDiscovery : FindingKind → Bool
+  | .candidateDiscovery => true
   | _ => false
 
 def FindingKind.countsAsCompleted : FindingKind → Bool
   | .completed | .refutation => true
   | _ => false
+
+def FindingKind.isCounted (k : FindingKind) : Bool :=
+  k.countsAsCandidateDiscovery || k.countsAsCompleted
+
+def FindingKind.isInterimTheory : FindingKind → Bool
+  | .interimTheory => true
+  | _ => false
+
+def FindingKind.isPartialOrNegative : FindingKind → Bool
+  | .partialOrNegative => true
+  | _ => false
+
+theorem FindingKind.partition (k : FindingKind) :
+    (k.countsAsCandidateDiscovery && k.countsAsCompleted) = false ∧
+      (k.isCounted && k.isInterimTheory) = false ∧
+      (k.isCounted && k.isPartialOrNegative) = false ∧
+      (k.isInterimTheory && k.isPartialOrNegative) = false ∧
+      (k.countsAsCandidateDiscovery || k.countsAsCompleted ||
+        k.isInterimTheory || k.isPartialOrNegative) = true := by
+  cases k <;> decide
 
 structure Finding where
   challenge : Nat
