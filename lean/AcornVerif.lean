@@ -98,3 +98,6 @@ public import AcornVerif.Retirement
 public import AcornVerif.ParameterBudget
 public import AcornVerif.Rng
 public import AcornVerif.WorldGoals
+public import AcornVerif.CurrentMemoryFinite
+public import AcornVerif.CurrentNextVisit
+public import AcornVerif.CurrentForkedTargetPerceiving

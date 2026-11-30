@@ -133,4 +133,141 @@ theorem BeyondCapacity.unsolved {length slots bits margin : ℕ}
     Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by decide) (Nat.le_add_right bits margin))
   exact absurd beyond.beyond (Nat.not_lt.mpr (count.trans wider))
 
+theorem memoryWithin_zero_experienceFree {agent : Agent interface}
+    (zero : MemoryWithin agent 0) : ExperienceFree agent := by
+  obtain ⟨embed⟩ := zero
+  refine ⟨id, fun memory percept => ?_⟩
+  apply embed.injective
+  have first := (embed (agent.act memory percept).2).isLt
+  have second := (embed memory).isLt
+  exact Fin.ext (by omega)
+
+theorem BeyondCapacity.solved_bound {length slots bits margin : ℕ}
+    (beyond : BeyondCapacity family goals length slots bits margin) (agent : Agent interface)
+    (fits : MemoryWithin agent bits) (cycle : ℕ)
+    (solved : Finset (Fin (slots + 1) → family.Index))
+    (each : ∀ assignment ∈ solved,
+      ∀ slot, SolvesSlot family goals length slots assignment agent cycle slot) :
+    solved.card ≤ 2 ^ bits * beyond.cover ^ (slots + 1) ∧
+      2 ^ margin * solved.card < beyond.members.card ^ (slots + 1) := by
+  have count := campaign_count_bits beyond.conceals beyond.covered agent bits fits slots cycle
+    solved each
+  refine ⟨count, ?_⟩
+  calc 2 ^ margin * solved.card
+      ≤ 2 ^ margin * (2 ^ bits * beyond.cover ^ (slots + 1)) := Nat.mul_le_mul_left _ count
+    _ = 2 ^ (bits + margin) * beyond.cover ^ (slots + 1) := by
+        rw [Nat.pow_add 2 bits margin, ← Nat.mul_assoc, Nat.mul_comm (2 ^ margin) (2 ^ bits)]
+    _ < beyond.members.card ^ (slots + 1) := beyond.beyond
+
+structure FeasibleBeyondCapacity (family : WorldClass interface) (goals : family.Goals)
+    (length slots bits margin : ℕ) extends
+    BeyondCapacity family goals length slots bits margin where
+  feasible : ∀ index ∈ members, Feasible (visitGoals goals length index) (family.start index)
+
+theorem FeasibleBeyondCapacity.cover_pos {length slots bits margin : ℕ}
+    (beyond : FeasibleBeyondCapacity family goals length slots bits margin) :
+    1 ≤ beyond.cover := by
+  have nonempty : beyond.members.Nonempty := by
+    by_contra empty
+    have zero : beyond.members.card = 0 :=
+      Finset.card_eq_zero.mpr (Finset.not_nonempty_iff_eq_empty.mp empty)
+    have bad := beyond.beyond
+    rw [zero, Nat.zero_pow (Nat.succ_pos slots)] at bad
+    exact Nat.not_lt_zero _ bad
+  obtain ⟨index, inside⟩ := nonempty
+  obtain ⟨actions, met⟩ := beyond.feasible index inside
+  have one := beyond.covered actions {index} (fun member listed => by
+    rw [Finset.mem_singleton.mp listed]
+    exact met)
+  simpa using one
+
+abbrev unfeasibleClass (interface : Interface) (shown : Percept interface) :
+    WorldClass interface where
+  Index := Unit
+  world := fun _ => idleWorld interface shown
+  start := fun _ => (0 : ℕ)
+
+def unfeasibleGoals (interface : Interface) (shown : Percept interface) :
+    (unfeasibleClass interface shown).Goals :=
+  fun _ => ⟨fun _ => False, 1⟩
+
+theorem vacuous_beyondCapacity (shown : Percept interface) (length slots bits margin : ℕ) :
+    Nonempty (BeyondCapacity (unfeasibleClass interface shown)
+        (unfeasibleGoals interface shown) length slots bits margin) ∧
+      IsEmpty (FeasibleBeyondCapacity (unfeasibleClass interface shown)
+        (unfeasibleGoals interface shown) length slots bits margin) := by
+  refine ⟨⟨{
+      reference := idleWorld interface shown
+      origin := (0 : ℕ)
+      conceals := fun _ _ _ _ => rfl
+      cover := 0
+      covered := fun actions solved each => by
+        have empty : solved = ∅ := Finset.eq_empty_of_forall_notMem (fun index inside => by
+          obtain ⟨_, _, _, met⟩ := each index inside
+          exact met)
+        rw [empty]
+        exact Nat.le_refl 0
+      members := {()}
+      beyond := by simp [Nat.zero_pow (Nat.succ_pos slots)] }⟩,
+    ⟨fun beyond => by
+      have pos := beyond.cover_pos
+      have zero : beyond.cover = 0 := by
+        by_contra nonzero
+        have one : beyond.members.card ≤ 1 := by
+          have sub : beyond.members ⊆ {()} :=
+            fun x _ => Finset.mem_singleton.mpr (Subsingleton.elim _ _)
+          exact (Finset.card_le_card sub).trans (by simp)
+        have lhs : 1 ≤ 2 ^ (bits + margin) * beyond.cover ^ (slots + 1) :=
+          Nat.mul_pos (Nat.pow_pos (by decide)) (Nat.pow_pos (Nat.pos_of_ne_zero nonzero))
+        have rhs : beyond.members.card ^ (slots + 1) ≤ 1 := by
+          have le := Nat.pow_le_pow_left one (slots + 1)
+          simpa using le
+        have bad := beyond.beyond
+        omega
+      omega⟩⟩
+
+structure ResourceGap {Resource Score : Type} [LT Score]
+    (le : Resource → Resource → Prop) (within : Resource → Agent interface → Prop)
+    (score : Agent interface → Score) (tight loose : Resource) : Prop where
+  looser : le tight loose
+  monotone : ∀ first second agent, le first second → within first agent → within second agent
+  strictlyBetter : ∃ agent : Agent interface, within loose agent ∧
+    ∀ bounded : Agent interface, within tight bounded → score bounded < score agent
+
+theorem ResourceGap.noShortcut {Resource Score : Type} [LT Score]
+    {le : Resource → Resource → Prop} {within : Resource → Agent interface → Prop}
+    {score : Agent interface → Score} {tight loose : Resource}
+    (gap : ResourceGap le within score tight loose) :
+    ∃ free : Agent interface, ∀ bounded : Agent interface,
+      within tight bounded → score bounded < score free := by
+  obtain ⟨agent, -, better⟩ := gap.strictlyBetter
+  exact ⟨agent, better⟩
+
+theorem ResourceGap.capacityDependent {Score : Type} [LT Score]
+    (irrefl : ∀ x : Score, ¬ x < x) {within : ℕ → Agent interface → Prop}
+    {score : Agent interface → Score} {tight loose : ℕ}
+    (gap : ResourceGap (· ≤ ·) within score tight loose) :
+    ∃ target : Score, CapacityDependent
+      (fun width => ∀ agent : Agent interface, within width agent → score agent < target)
+      tight loose := by
+  obtain ⟨agent, fits, better⟩ := gap.strictlyBetter
+  exact ⟨score agent, gap.looser, better, fun all => irrefl (score agent) (all agent fits)⟩
+
+theorem not_resourceGap_self {Resource Score : Type} [LT Score]
+    (irrefl : ∀ x : Score, ¬ x < x) {le : Resource → Resource → Prop}
+    {within : Resource → Agent interface → Prop} {score : Agent interface → Score}
+    (bound : Resource) : ¬ ResourceGap le within score bound bound := by
+  intro gap
+  obtain ⟨agent, fits, better⟩ := gap.strictlyBetter
+  exact irrefl (score agent) (better agent fits)
+
+structure BeyondCapacityFamily (interface : Interface) (minBits margin : ℕ) where
+  positive : 1 ≤ minBits
+  family : ℕ → WorldClass interface
+  goals : (bits : ℕ) → (family bits).Goals
+  length : ℕ → ℕ
+  slots : ℕ → ℕ
+  beyond : ∀ bits, minBits ≤ bits →
+    FeasibleBeyondCapacity (family bits) (goals bits) (length bits) (slots bits) bits margin
+
 end AcornVerif.Kernel

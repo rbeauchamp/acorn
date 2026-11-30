@@ -82,4 +82,40 @@ def ConcealedClass.situated {family : WorldClass interface} {goals : family.Goal
   members := concealed.members
   large := by simpa using concealed.large
 
+structure ObservableSituatedClass (family : WorldClass interface) (goals : family.Goals)
+    (length : ℕ) (Situation : Type) [Fintype Situation] extends
+    SituatedClass family goals length Situation where
+  feasible : ∀ index ∈ members, Feasible (visitGoals goals length index) (family.start index)
+  distinguishable : ∀ first second : Situation, first ≠ second →
+    ∃ (actions : ℕ → Act interface) (time : ℕ), time ≤ length ∧
+      (reference first).percept (path (reference first) (origin first) actions time) ≠
+        (reference second).percept (path (reference second) (origin second) actions time)
+
+def ConcealedClass.observableSituated {family : WorldClass interface} {goals : family.Goals}
+    {length bound : ℕ} (concealed : ConcealedClass family goals length bound) :
+    ObservableSituatedClass family goals length Unit where
+  toSituatedClass := concealed.situated
+  feasible := fun index _ => concealed.feasible index
+  distinguishable := fun first second differ =>
+    absurd (Subsingleton.elim first second) differ
+
+private theorem percept_path_eq {first second : World interface} (sameWorld : first = second)
+    {startFirst : first.State} {startSecond : second.State}
+    (sameOrigin : HEq startFirst startSecond)
+    (actions : ℕ → Act interface) (time : ℕ) :
+    first.percept (path first startFirst actions time) =
+      second.percept (path second startSecond actions time) := by
+  cases sameWorld
+  cases eq_of_heq sameOrigin
+  rfl
+
+theorem not_observableSituated_of_sameReference {family : WorldClass interface}
+    {goals : family.Goals} {length : ℕ} {Situation : Type} [Fintype Situation]
+    (situated : ObservableSituatedClass family goals length Situation)
+    {first second : Situation} (differ : first ≠ second)
+    (sameWorld : situated.reference first = situated.reference second)
+    (sameOrigin : HEq (situated.origin first) (situated.origin second)) : False := by
+  obtain ⟨actions, time, -, apart⟩ := situated.distinguishable first second differ
+  exact apart (percept_path_eq sameWorld sameOrigin actions time)
+
 end AcornVerif.Kernel

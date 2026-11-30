@@ -232,4 +232,342 @@ theorem unmet_of_lapses (w : Trial) (covered : w.horizon ≤ w.lapses + 1) :
   obtain ⟨n, room, -⟩ := (postcondition_meets.mp h).2.1
   omega
 
+theorem boundedPostcondition_of_postcondition {w : Trial} (distinct : w.counted.Nodup)
+    (sameStart : ∀ i n k, w.SameProblem i n k) (h : postcondition.Meets w) :
+    boundedPostcondition.Meets w := by
+  obtain ⟨h1, ⟨n, room, hmore⟩, h3, h4⟩ := postcondition_meets.mp h
+  exact boundedPostcondition_meets.mpr ⟨distinct,
+    fun A B hA hB m k _ _ => h1 A B hA hB m k,
+    ⟨n, room, fun B hB k _ => hmore B hB k⟩,
+    h3,
+    fun i m m' hle hroom _ hs => h4 i m m' hle hroom (fun k _ => sameStart i m k) hs⟩
+
+theorem duplicateCounted_meets_postcondition : postcondition.Meets duplicateCounted := by
+  have rewardEq : ∀ (A : Agent (Option Bool) Bool) (n : Nat),
+      duplicateCounted.classReward A n =
+        paid List.sum 1 ((doors List.sum 1 finder).solves A true n) +
+          (paid List.sum 1 ((doors List.sum 1 finder).solves A true n) +
+            (paid List.sum 1 ((doors List.sum 1 finder).solves A false n) + 0)) := by
+    intro A n
+    change (doors List.sum 1 finder).earned A true n +
+        ((doors List.sum 1 finder).earned A true n +
+          ((doors List.sum 1 finder).earned A false n + 0)) = _
+    rw [doors_earned, doors_earned]
+  have countEq : ∀ (A : Agent (Option Bool) Bool) (n : Nat),
+      duplicateCounted.solvedCount A n =
+        (bif (doors List.sum 1 finder).solves A true n then 1 else 0) +
+          ((bif (doors List.sum 1 finder).solves A true n then 1 else 0) +
+            (bif (doors List.sum 1 finder).solves A false n then 1 else 0)) := by
+    intro A n
+    show ([true, true, false].filter fun i => (doors List.sum 1 finder).solves A i n).length = _
+    cases h1 : (doors List.sum 1 finder).solves A true n <;>
+      cases h2 : (doors List.sum 1 finder).solves A false n <;>
+        simp only [List.filter, h1, h2] <;> rfl
+  refine postcondition_meets.mpr
+    ⟨fun (A B : Agent (Option Bool) Bool) _ _ n k => ?_, ?_, ?_, ?_⟩
+  · show duplicateCounted.classReward B k < duplicateCounted.classReward A n ↔
+      duplicateCounted.solvedCount B k < duplicateCounted.solvedCount A n
+    rw [rewardEq, rewardEq, countEq, countEq]
+    cases (doors List.sum 1 finder).solves A true n <;>
+      cases (doors List.sum 1 finder).solves A false n <;>
+      cases (doors List.sum 1 finder).solves B true k <;>
+      cases (doors List.sum 1 finder).solves B false k <;>
+        decide +kernel
+  · refine ⟨1, show 1 + 0 + 1 < 3 by decide, fun (B : Agent (Option Bool) Bool) hB k => ?_⟩
+    show duplicateCounted.classReward B k < duplicateCounted.classReward finder 1
+    rw [rewardEq, rewardEq, finder_solves List.sum 1 finder true 0,
+      finder_solves List.sum 1 finder false 0, doors_solves, doors_solves,
+      keepsNothing_tried 1 hB, keepsNothing_tried 1 hB]
+    cases guess B k <;> decide +kernel
+  · intro (b : Bool)
+    refine ⟨[], Nat.le_refl 0, fun n n' hle _ _ hs _ => ?_⟩
+    cases n' with
+    | zero => exact (Nat.le_zero.mp hle) ▸ hs
+    | succ n' => exact finder_solves List.sum 1 finder b n'
+  · intro (b : Bool) n n' hle _ _ hs
+    cases n' with
+    | zero => exact ⟨0, Nat.le_refl 0, Nat.le_add_right _ _, (Nat.le_zero.mp hle) ▸ hs⟩
+    | succ n' => exact ⟨n' + 1, Nat.le_refl _, Nat.le_add_right _ _,
+        finder_solves List.sum 1 finder b n'⟩
+
+theorem duplicateCounted_fails_bounded : ¬ boundedPostcondition.Meets duplicateCounted := fun h =>
+  (by simp [countedDistinct, duplicateCounted, base, doors] :
+    ¬ countedDistinct.holds duplicateCounted) (boundedPostcondition_meets.mp h).1
+
+def timedDoor (latePay : Rat) (b : Bool) : Member (Option Bool) Bool where
+  State := Door × Nat
+  start := (.ask, 0)
+  observe := fun s =>
+    match s.1 with
+    | .ask => none
+    | .hit => some true
+    | .miss => some false
+  reward := fun s =>
+    match s.1 with
+    | .hit => if s.2 < 6 then 1 else latePay
+    | _ => 0
+  step := fun s a =>
+    match s.1 with
+    | .ask => (bif a == b then .hit else .miss, s.2 + 1)
+    | _ => (.ask, s.2 + 1)
+  goal := fun s =>
+    match s.1 with
+    | .hit => true
+    | _ => false
+
+theorem timedDoor_run (latePay : Rat) (b : Bool) (A : Agent (Option Bool) Bool) :
+    ∀ t, t ≤ 6 →
+      ((timedDoor latePay b).run A t).1 = (((door 1 b).run A t).1, t) ∧
+        ((timedDoor latePay b).run A t).2 = ((door 1 b).run A t).2
+  | 0, _ => ⟨rfl, rfl⟩
+  | t + 1, ht => by
+    obtain ⟨ihs, ihm⟩ := timedDoor_run latePay b A t (Nat.le_of_succ_le ht)
+    have hlt : t < 6 := Nat.lt_of_succ_le ht
+    have hobs : (timedDoor latePay b).observe ((timedDoor latePay b).run A t).1 =
+        (door 1 b).observe ((door 1 b).run A t).1 := by
+      rw [ihs]
+      cases ((door 1 b).run A t).1 <;> rfl
+    have hrew : (timedDoor latePay b).reward ((timedDoor latePay b).run A t).1 =
+        (door 1 b).reward ((door 1 b).run A t).1 := by
+      rw [ihs]
+      cases ((door 1 b).run A t).1 <;> simp [timedDoor, door, hlt]
+    refine ⟨?_, ?_⟩
+    · show (timedDoor latePay b).step ((timedDoor latePay b).run A t).1
+          (A.act ((timedDoor latePay b).run A t).2
+            ((timedDoor latePay b).observe ((timedDoor latePay b).run A t).1,
+              (timedDoor latePay b).reward ((timedDoor latePay b).run A t).1)).1 =
+        ((door 1 b).step ((door 1 b).run A t).1
+          (A.act ((door 1 b).run A t).2
+            ((door 1 b).observe ((door 1 b).run A t).1,
+              (door 1 b).reward ((door 1 b).run A t).1)).1, t + 1)
+      rw [hobs, hrew, ihs, ihm]
+      cases ((door 1 b).run A t).1 <;> rfl
+    · show (A.act ((timedDoor latePay b).run A t).2
+          ((timedDoor latePay b).observe ((timedDoor latePay b).run A t).1,
+            (timedDoor latePay b).reward ((timedDoor latePay b).run A t).1)).2 = _
+      rw [hobs, hrew, ihm]
+      rfl
+
+def postHorizonRival : Trial where
+  Obs := Option Bool
+  Act := Bool
+  Index := Bool
+  member := timedDoor 10
+  counted := [true, false]
+  length := 2
+  total := List.sum
+  horizon := 3
+  lapses := 0
+  agent := finder
+
+theorem postHorizonRival_solves_before (b : Bool) (A : Agent (Option Bool) Bool)
+    (n : Nat) (hn : n < 3) :
+    postHorizonRival.solves A b n = base.solves A b n := by
+  have h0 := (timedDoor_run 10 b A (2 * n) (by omega)).1
+  have h1 := (timedDoor_run 10 b A (2 * n + 1) (by omega)).1
+  show ((timedDoor 10 b).goal ((timedDoor 10 b).run A (2 * n)).1 ||
+      ((timedDoor 10 b).goal ((timedDoor 10 b).run A (2 * n + 1)).1 || false)) =
+    ((door 1 b).goal ((door 1 b).run A (2 * n)).1 ||
+      ((door 1 b).goal ((door 1 b).run A (2 * n + 1)).1 || false))
+  rw [h0, h1]
+  cases ((door 1 b).run A (2 * n)).1 <;> cases ((door 1 b).run A (2 * n + 1)).1 <;> rfl
+
+theorem postHorizonRival_earned_before (b : Bool) (A : Agent (Option Bool) Bool)
+    (n : Nat) (hn : n < 3) :
+    postHorizonRival.earned A b n = base.earned A b n := by
+  have h0 := (timedDoor_run 10 b A (2 * n) (by omega)).1
+  have h1 := (timedDoor_run 10 b A (2 * n + 1) (by omega)).1
+  have hlt0 : 2 * n < 6 := by omega
+  have hlt1 : 2 * n + 1 < 6 := by omega
+  show (timedDoor 10 b).reward ((timedDoor 10 b).run A (2 * n)).1 +
+      ((timedDoor 10 b).reward ((timedDoor 10 b).run A (2 * n + 1)).1 + 0) =
+    (door 1 b).reward ((door 1 b).run A (2 * n)).1 +
+      ((door 1 b).reward ((door 1 b).run A (2 * n + 1)).1 + 0)
+  rw [h0, h1]
+  cases ((door 1 b).run A (2 * n)).1 <;> cases ((door 1 b).run A (2 * n + 1)).1 <;>
+    simp [timedDoor, door, hlt0, hlt1]
+
+theorem postHorizonRival_meets_bounded : boundedPostcondition.Meets postHorizonRival := by
+  have hbase := boundedPostcondition_meets.mp base_meets_bounded
+  have hcr : ∀ (A : Agent (Option Bool) Bool) n, n < 3 →
+      postHorizonRival.classReward A n = base.classReward A n := by
+    intro A n hn
+    show postHorizonRival.earned A true n + (postHorizonRival.earned A false n + 0) =
+      base.earned A true n + (base.earned A false n + 0)
+    rw [postHorizonRival_earned_before true A n hn, postHorizonRival_earned_before false A n hn]
+  have hsc : ∀ (A : Agent (Option Bool) Bool) n, n < 3 →
+      postHorizonRival.solvedCount A n = base.solvedCount A n := by
+    intro A n hn
+    show ([true, false].filter fun i => postHorizonRival.solves A i n).length =
+      ([true, false].filter fun i => base.solves A i n).length
+    rw [show (fun i => postHorizonRival.solves A i n) = fun i => base.solves A i n from
+      funext fun i => postHorizonRival_solves_before i A n hn]
+    rfl
+  refine boundedPostcondition_meets.mpr
+    ⟨by simp [countedDistinct, postHorizonRival],
+      fun (A B : Agent (Option Bool) Bool) hA hB n k hn hk => ?_, ?_, ?_, ?_⟩
+  · show postHorizonRival.classReward B k < postHorizonRival.classReward A n ↔
+      postHorizonRival.solvedCount B k < postHorizonRival.solvedCount A n
+    have hn3 : n < 3 := hn
+    have hk3 : k < 3 := hk
+    rw [hcr B k hk3, hcr A n hn3, hsc B k hk3, hsc A n hn3]
+    exact hbase.2.1 A B hA hB n k hn3 hk3
+  · refine ⟨1, show 1 + 0 + 1 < 3 by decide,
+      fun (B : Agent (Option Bool) Bool) hB k hk => ?_⟩
+    have hk3 : k < 3 := hk
+    show postHorizonRival.classReward B k < postHorizonRival.classReward finder 1
+    rw [hcr B k hk3, hcr finder 1 (by decide)]
+    change (doors List.sum 1 finder).classReward B k <
+      (doors List.sum 1 finder).classReward finder 1
+    rw [doors_classReward, doors_classReward, finder_solves List.sum 1 finder true 0,
+      finder_solves List.sum 1 finder false 0, doors_solves, doors_solves,
+      keepsNothing_tried 1 hB, keepsNothing_tried 1 hB]
+    exact (fair_sum_one _ _ _ _).mpr (by cases guess B k <;> decide)
+  · intro (b : Bool)
+    refine ⟨[], Nat.le_refl 0, fun n n' hle hlt _ hs _ => ?_⟩
+    have hlt3 : n' < 3 := hlt
+    show postHorizonRival.solves finder b n' = true
+    rw [postHorizonRival_solves_before b finder n' hlt3]
+    cases n' with
+    | zero =>
+      have hz : n = 0 := Nat.le_zero.mp hle
+      subst hz
+      have hs0 : postHorizonRival.solves finder b 0 = true := hs
+      rwa [postHorizonRival_solves_before b finder 0 (by decide)] at hs0
+    | succ n' => exact finder_solves List.sum 1 finder b n'
+  · intro (b : Bool) n n' hle hroom _ hs
+    have hlt3 : n' < 3 := by
+      have hr : n' + 0 < 3 := hroom
+      omega
+    cases n' with
+    | zero => exact ⟨0, Nat.le_refl 0, Nat.le_add_right _ _, (Nat.le_zero.mp hle) ▸ hs⟩
+    | succ n' =>
+      refine ⟨n' + 1, Nat.le_refl _, Nat.le_add_right _ _, ?_⟩
+      show postHorizonRival.solves finder b (n' + 1) = true
+      rw [postHorizonRival_solves_before b finder (n' + 1) hlt3]
+      exact finder_solves List.sum 1 finder b n'
+
+theorem postHorizonRival_fails_postcondition : ¬ postcondition.Meets postHorizonRival := by
+  intro h
+  obtain ⟨n, hroom, hmore⟩ := (postcondition_meets.mp h).2.1
+  have hn : n < 3 := by
+    have hr : n + 0 + 1 < 3 := hroom
+    omega
+  have hlt : postHorizonRival.classReward (always true) 3 < postHorizonRival.classReward finder n :=
+    hmore (always true) (always_keepsNothing true) 3
+  have hRival : postHorizonRival.classReward (always true) 3 = 10 := by decide +kernel
+  have hAgent : postHorizonRival.classReward finder n = base.classReward finder n := by
+    show postHorizonRival.earned finder true n + (postHorizonRival.earned finder false n + 0) =
+      base.earned finder true n + (base.earned finder false n + 0)
+    rw [postHorizonRival_earned_before true finder n hn,
+      postHorizonRival_earned_before false finder n hn]
+  rw [hRival, hAgent] at hlt
+  rcases (by omega : n = 0 ∨ n = 1 ∨ n = 2) with rfl | rfl | rfl <;>
+    exact absurd hlt (by decide +kernel)
+
+def driftTrueDoor : Member (Option Bool) Bool where
+  State := Door × Bool
+  start := (.ask, false)
+  observe := fun s =>
+    match s.1 with
+    | .ask => none
+    | .hit => some true
+    | .miss => some false
+  reward := fun s =>
+    match s.1 with
+    | .hit => 1
+    | _ => 0
+  step := fun s a =>
+    match s.1 with
+    | .ask => (bif a == true then .hit else .miss, s.2)
+    | .hit => (.ask, s.2)
+    | .miss => (.ask, true)
+  goal := fun s =>
+    match s.1 with
+    | .hit => true
+    | _ => false
+
+def postHorizonDrift : Trial where
+  Obs := Option Bool
+  Act := Bool
+  Index := Unit
+  member := fun _ => driftTrueDoor
+  counted := [()]
+  length := 2
+  total := List.sum
+  horizon := 3
+  lapses := 0
+  agent := flash
+
+theorem postHorizonDrift_escapes_learnsAgain :
+    learnsAgain.holds postHorizonDrift ∧ ¬ learnsAgainBeforeHorizon.holds postHorizonDrift := by
+  refine ⟨fun u n n' hle hroom hall _ => ?_, fun h => ?_⟩
+  · have hlt : n' < 3 := by
+      have hr : n' + 0 < 3 := hroom
+      omega
+    have hsame : (driftTrueDoor.run flash 6).1 = (driftTrueDoor.run flash (2 * n)).1 :=
+      hall 3 (by omega)
+    rcases (by omega : n = 0 ∨ n = 1 ∨ n = 2) with rfl | rfl | rfl
+    · have bad : (Door.ask, true) = (Door.ask, false) := hsame
+      cases bad
+    · have bad : (Door.ask, true) = (Door.ask, false) := hsame
+      cases bad
+    · have bad : (Door.ask, true) = (Door.ask, false) := hsame
+      cases bad
+  · obtain ⟨m, hm1, hm2, hsol⟩ := h () 1 2 (by decide) (by decide)
+      (fun k hk1 hk2 => by
+        have hk3 : k < 3 := hk2
+        have hk : k = 2 := by omega
+        subst hk
+        rfl)
+      (by decide)
+    have hm2' : m ≤ 2 + 0 := hm2
+    have hm : m = 2 := by omega
+    subst hm
+    exact absurd hsol (by decide)
+
+def boundedLearnerKeepsSomething : Consequence Trial :=
+  ⟨"the agent keeps something of its experience", .entailment, fun w => ¬ KeepsNothing w.agent⟩
+
+theorem boundedLearnerKeepsSomething_holds :
+    boundedLearnerKeepsSomething.HoldsOf boundedPostcondition :=
+  fun _ hw hk => not_earnsMoreBefore_of_keepsNothing hk (boundedPostcondition_meets.mp hw).2.2.1
+
+def boundedSolvesMoreBeforeHorizon : Consequence Trial :=
+  ⟨"on some attempt that leaves more later attempts before the stated attempt than the stated \
+    number of lapses, the agent solves more members than any agent that keeps nothing of its \
+    experience solves on any attempt before that stated attempt", .entailment, fun w =>
+    ∃ n, n + w.lapses + 1 < w.horizon ∧
+      ∀ B, KeepsNothing B → ∀ k, k < w.horizon → w.solvedCount B k < w.solvedCount w.agent n⟩
+
+theorem boundedSolvesMoreBeforeHorizon_holds :
+    boundedSolvesMoreBeforeHorizon.HoldsOf boundedPostcondition :=
+  fun w hw =>
+    let ⟨_, h1, ⟨n, room, hn⟩, _, _⟩ := boundedPostcondition_meets.mp hw
+    ⟨n, room, fun B hB k hk =>
+      (h1 w.agent B (.inl rfl) (.inr hB) n k (by omega) hk).mp (hn B hB k hk)⟩
+
+def boundedAdvantageSolvedAgain : Consequence Trial :=
+  ⟨"each member the agent solves on the attempt of its advantage it solves again on a later \
+    attempt before the stated attempt, where the member's later attempts before the horizon start \
+    from the same state", .entailment, fun w =>
+    ∃ n, (∀ B, KeepsNothing B → ∀ k, k < w.horizon → w.classReward B k < w.classReward w.agent n) ∧
+      ∀ i, w.solves w.agent i n = true →
+        (∀ k, n < k → k < w.horizon → w.SameProblem i n k) →
+        ∃ n', n < n' ∧ n' < w.horizon ∧ w.solves w.agent i n' = true⟩
+
+theorem boundedAdvantageSolvedAgain_holds :
+    boundedAdvantageSolvedAgain.HoldsOf boundedPostcondition :=
+  fun w hw =>
+    let ⟨_, _, ⟨n, room, more⟩, _, again⟩ := boundedPostcondition_meets.mp hw
+    ⟨n, more, fun i solved same =>
+      let ⟨n', low, high, hs⟩ := again i n (n + 1) (Nat.le_succ n) (by omega)
+        (fun k later before => same k later before) solved
+      ⟨n', low, by omega, hs⟩⟩
+
+theorem bounded_unmet_of_lapses (w : Trial) (covered : w.horizon ≤ w.lapses + 1) :
+    ¬ boundedPostcondition.Meets w := fun h => by
+  obtain ⟨n, room, -⟩ := (boundedPostcondition_meets.mp h).2.2.1
+  omega
+
 end AcornVerif.Intent.Postcondition

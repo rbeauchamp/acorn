@@ -280,4 +280,161 @@ theorem not_decides_before_zero {ι : Type} (feedback : Percept interface → Φ
     obtain ⟨_, _, _, before, _⟩ := masters
     exact Nat.not_lt_zero _ before)
 
+theorem FeedbackDriven.of_comp {Ψ : Type} {coarse : Percept interface → Φ}
+    {fine : Percept interface → Ψ} (project : Ψ → Φ)
+    (factors : ∀ percept, coarse percept = project (fine percept))
+    {agent : Agent interface} (blind : FeedbackDriven coarse agent) :
+    FeedbackDriven fine agent :=
+  fun first second time same =>
+    blind first second time (fun earlier within => by
+      rw [factors (first earlier), factors (second earlier), same earlier within])
+
+theorem RunsAsDriven.of_comp {ι Ψ : Type} {coarse : Percept interface → Φ}
+    {fine : Percept interface → Ψ} (project : Ψ → Φ)
+    (factors : ∀ percept, coarse percept = project (fine percept))
+    {run : ι → Run interface} {agent : Agent interface}
+    (driven : RunsAsDriven coarse run agent) :
+    RunsAsDriven fine run agent := by
+  obtain ⟨shadow, blind, same⟩ := driven
+  exact ⟨shadow, blind.of_comp project factors, same⟩
+
+theorem PerceivingNeeded.of_comp {ι Ψ : Type} {coarse : Percept interface → Φ}
+    {fine : Percept interface → Ψ} (project : Ψ → Φ)
+    (factors : ∀ percept, coarse percept = project (fine percept))
+    {run : ι → Run interface} {promise : Agent interface → Prop}
+    (needed : PerceivingNeeded fine run promise) :
+    PerceivingNeeded coarse run promise :=
+  fun agent driven => needed agent (driven.of_comp project factors)
+
+theorem PerceivingDecides.of_comp {ι Ψ : Type} {coarse : Percept interface → Φ}
+    {fine : Percept interface → Ψ} (project : Ψ → Φ)
+    (factors : ∀ percept, coarse percept = project (fine percept))
+    {run : ι → Run interface} {promise : Agent interface → Prop}
+    (decides : PerceivingDecides fine run promise) :
+    PerceivingDecides coarse run promise :=
+  ⟨decides.1.of_comp project factors, decides.2⟩
+
+theorem RunsAsDriven.of_reachable_factor {ι Ψ : Type} {fine : Percept interface → Φ}
+    {coarse : Percept interface → Ψ} (lift : Ψ → Percept interface)
+    {run : ι → Run interface}
+    (reconstructs : ∀ (index : ι) (agent : Agent interface) (time : ℕ),
+      fine (lift (coarse (perceptAt (run index).world agent (run index).start time))) =
+        fine (perceptAt (run index).world agent (run index).start time))
+    {agent : Agent interface} (driven : RunsAsDriven fine run agent) :
+    RunsAsDriven coarse run agent := by
+  obtain ⟨shadow, blind, same⟩ := driven
+  let rebuilt : Agent interface :=
+    { Memory := shadow.Memory
+      initial := shadow.initial
+      act := fun memory percept => shadow.act memory (lift (coarse percept)) }
+  have stepped : Stepped coarse rebuilt :=
+    ⟨fun memory signal => shadow.act memory (lift signal), fun _ _ => rfl⟩
+  have tracks : ∀ (index : ι) (time : ℕ),
+      stateAt (run index).world rebuilt (run index).start time =
+        stateAt (run index).world shadow (run index).start time := by
+    intro index time
+    induction time using Nat.strong_induction_on with
+    | _ time ih =>
+      cases time with
+      | zero => rfl
+      | succ time =>
+        have acts : actionAt (run index).world rebuilt (run index).start time =
+            actionAt (run index).world shadow (run index).start time := by
+          have resp : actionAt (run index).world rebuilt (run index).start time =
+              response shadow (fun moment =>
+                lift (coarse (perceptAt (run index).world rebuilt (run index).start moment)))
+                time := by
+            have mem : ∀ count,
+                memoryAt (run index).world rebuilt (run index).start count =
+                  Kernel.driven shadow (fun moment =>
+                    lift (coarse (perceptAt (run index).world rebuilt (run index).start moment)))
+                    count := by
+              intro count
+              induction count with
+              | zero => rfl
+              | succ count ihMem =>
+                change (shadow.act (memoryAt (run index).world rebuilt (run index).start count)
+                    (lift (coarse (perceptAt (run index).world rebuilt (run index).start
+                      count)))).2 = _
+                rw [ihMem]
+                rfl
+            change (shadow.act (memoryAt (run index).world rebuilt (run index).start time)
+                (lift (coarse (perceptAt (run index).world rebuilt (run index).start time)))).1 = _
+            rw [mem time]
+            rfl
+          rw [resp, actionAt_response]
+          refine blind _ _ time (fun earlier within => ?_)
+          rw [reconstructs index rebuilt earlier]
+          exact congrArg (fun state => fine ((run index).world.percept state))
+            (ih earlier (Nat.lt_succ_of_le within))
+        change (run index).world.step (stateAt (run index).world rebuilt (run index).start time)
+            (actionAt (run index).world rebuilt (run index).start time) =
+          (run index).world.step (stateAt (run index).world shadow (run index).start time)
+            (actionAt (run index).world shadow (run index).start time)
+        rw [acts, ih time (Nat.lt_succ_self time)]
+  exact ⟨rebuilt, stepped.feedbackDriven, fun index time => (same index time).trans
+    (tracks index time).symm⟩
+
+theorem perceivingNeeded_not_runsAsDriven {ι : Type} (feedback : Percept interface → Φ)
+    (run : ι → Run interface) :
+    PerceivingNeeded feedback run (fun agent => ¬ RunsAsDriven feedback run agent) :=
+  fun _ driven notDriven => notDriven driven
+
+theorem not_perceivingDecides_id {ι : Type} (run : ι → Run interface)
+    (promise : Agent interface → Prop) :
+    ¬ PerceivingDecides (fun percept : Percept interface => percept) run promise := by
+  rintro ⟨needed, agent, meets⟩
+  have blind : FeedbackDriven (fun percept : Percept interface => percept) agent :=
+    Stepped.feedbackDriven (⟨agent.act, fun _ _ => rfl⟩ :
+      Stepped (fun percept : Percept interface => percept) agent)
+  exact needed agent (blind.runsAsDriven run) meets
+
+def PerceivingDecidesReward {ι Score : Type} [LT Score]
+    (rewardOf : Percept interface → Φ) (run : ι → Run interface)
+    (score : Agent interface → Score) : Prop :=
+  ∃ agent : Agent interface, ∀ rival : Agent interface,
+    RunsAsDriven rewardOf run rival → score rival < score agent
+
+theorem PerceivingDecidesReward.perceivingDecides {ι Score : Type} [LT Score]
+    (irrefl : ∀ x : Score, ¬ x < x) {rewardOf : Percept interface → Φ}
+    {run : ι → Run interface} {score : Agent interface → Score}
+    (decides : PerceivingDecidesReward rewardOf run score) :
+    PerceivingDecides rewardOf run
+      (fun agent => ∀ rival : Agent interface,
+        RunsAsDriven rewardOf run rival → score rival < score agent) :=
+  ⟨fun agent driven beats => irrefl (score agent) (beats agent driven), decides⟩
+
+theorem PerceivingDecidesReward.actions_differ {ι Score : Type} [LT Score]
+    (irrefl : ∀ x : Score, ¬ x < x) {rewardOf : Percept interface → Φ}
+    {run : ι → Run interface} {score : Agent interface → Score}
+    (extensional : ∀ first second : Agent interface,
+      (∀ index time, stateAt (run index).world first (run index).start time =
+        stateAt (run index).world second (run index).start time) →
+      score first = score second)
+    (decides : PerceivingDecidesReward rewardOf run score) :
+    ∃ agent : Agent interface, ∀ rival : Agent interface,
+      RunsAsDriven rewardOf run rival →
+        score rival < score agent ∧
+          ∃ index time,
+            actionAt (run index).world agent (run index).start time ≠
+              actionAt (run index).world rival (run index).start time := by
+  obtain ⟨agent, beats⟩ := decides
+  refine ⟨agent, fun rival driven => ⟨beats rival driven, ?_⟩⟩
+  by_contra same
+  have eqActions : ∀ index time,
+      actionAt (run index).world agent (run index).start time =
+        actionAt (run index).world rival (run index).start time := by
+    intro index time
+    by_contra diff
+    exact same ⟨index, time, diff⟩
+  have eqStates : ∀ index time,
+      stateAt (run index).world agent (run index).start time =
+        stateAt (run index).world rival (run index).start time := by
+    intro index time
+    rw [stateAt_eq_path, stateAt_eq_path]
+    exact path_congr _ _ _ _ time (fun step _ => eqActions index step)
+  have eqScore := extensional agent rival eqStates
+  rw [eqScore] at beats
+  exact irrefl (score rival) (beats rival driven)
+
 end AcornVerif.Kernel

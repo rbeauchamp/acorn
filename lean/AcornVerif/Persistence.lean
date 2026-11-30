@@ -97,6 +97,184 @@ theorem nothing_stops (agent : Agent interface) (world : World interface) (start
     (time : ℕ) : StopsLearningAt (declaresNothing agent) world start time :=
   fun _ _ => rfl
 
+def FreezesFrom (agent : Agent interface) (frozen : agent.Memory) : Prop :=
+  ∃ advance : agent.Memory → agent.Memory, ∀ (later : ℕ) (percept : Percept interface),
+    (agent.act (advanced advance frozen later) percept).2 =
+      advance (advanced advance frozen later)
+
+def FreezesAt (agent : Agent interface) (world : World interface) (start : world.State)
+    (time : ℕ) : Prop :=
+  FreezesFrom agent (memoryAt world agent start time)
+
+def FreezesOnClass (family : WorldClass interface) (agent : Agent interface) (time : ℕ) : Prop :=
+  ∀ index, FreezesAt agent (family.world index) (family.start index) time
+
+theorem ExperienceFree.freezesFrom {agent : Agent interface} (free : ExperienceFree agent)
+    (frozen : agent.Memory) : FreezesFrom agent frozen := by
+  obtain ⟨advance, law⟩ := free
+  exact ⟨advance, fun later percept => law (advanced advance frozen later) percept⟩
+
+theorem ExperienceFree.freezesAt {agent : Agent interface} (free : ExperienceFree agent)
+    (world : World interface) (start : world.State) (time : ℕ) :
+    FreezesAt agent world start time :=
+  free.freezesFrom (memoryAt world agent start time)
+
+theorem FreezesFrom.driven_eq {agent : Agent interface} {frozen : agent.Memory}
+    {advance : agent.Memory → agent.Memory}
+    (law : ∀ (later : ℕ) (percept : Percept interface),
+      (agent.act (advanced advance frozen later) percept).2 =
+        advance (advanced advance frozen later))
+    (percepts : ℕ → Percept interface) (later : ℕ) :
+    driven (agent.resume frozen) percepts later = advanced advance frozen later := by
+  induction later with
+  | zero => rfl
+  | succ later ih =>
+    change (agent.act (driven (agent.resume frozen) percepts later) (percepts later)).2 =
+      advance (advanced advance frozen later)
+    rw [ih]
+    exact law later (percepts later)
+
+theorem FreezesFrom.asExperienceFree {agent : Agent interface} {frozen : agent.Memory}
+    (freezes : FreezesFrom agent frozen) :
+    ∃ shadow : Agent interface, ExperienceFree shadow ∧
+      ∀ (percepts : ℕ → Percept interface) (time : ℕ),
+        response (agent.resume frozen) percepts time = response shadow percepts time := by
+  obtain ⟨advance, law⟩ := freezes
+  let shadow : Agent interface :=
+    { Memory := ℕ
+      initial := 0
+      act := fun count percept =>
+        ((agent.act (advanced advance frozen count) percept).1, count + 1) }
+  have clock : ∀ (percepts : ℕ → Percept interface) (time : ℕ),
+      driven shadow percepts time = time := by
+    intro percepts time
+    induction time with
+    | zero => rfl
+    | succ time ih => exact congrArg Nat.succ ih
+  refine ⟨shadow, ⟨Nat.succ, fun _ _ => rfl⟩, fun percepts time => ?_⟩
+  change (agent.act (driven (agent.resume frozen) percepts time) (percepts time)).1 =
+    (agent.act (advanced advance frozen (driven shadow percepts time)) (percepts time)).1
+  rw [FreezesFrom.driven_eq law percepts time, clock percepts time]
+
+theorem FreezesFrom.memory_eq_of_zero {agent : Agent interface} {frozen : agent.Memory}
+    (freezes : FreezesFrom agent frozen) (first second : Percept interface) :
+    (agent.act frozen first).2 = (agent.act frozen second).2 := by
+  obtain ⟨advance, law⟩ := freezes
+  exact (law 0 first).trans (law 0 second).symm
+
+def learnThenFreeze (cutoff : ℕ) (stepAct : Percept interface → Act interface)
+    (defaultAct : Act interface) (record : Percept interface → Bool) : Agent interface where
+  Memory := ℕ × Bool
+  initial := (0, false)
+  act := fun memory percept =>
+    (if memory.2 then stepAct percept else defaultAct,
+      if memory.1 < cutoff then (memory.1 + 1, memory.2 || record percept)
+      else (memory.1 + 1, memory.2))
+
+theorem learnThenFreeze_clock (cutoff : ℕ) (stepAct : Percept interface → Act interface)
+    (defaultAct : Act interface) (record : Percept interface → Bool) (world : World interface)
+    (start : world.State) (time : ℕ) :
+    (memoryAt world (learnThenFreeze cutoff stepAct defaultAct record) start time).1 = time := by
+  induction time with
+  | zero => rfl
+  | succ time ih =>
+    change (if (memoryAt world (learnThenFreeze cutoff stepAct defaultAct record) start time).1 <
+        cutoff then
+      ((memoryAt world (learnThenFreeze cutoff stepAct defaultAct record) start time).1 + 1,
+        (memoryAt world (learnThenFreeze cutoff stepAct defaultAct record) start time).2 ||
+          record (perceptAt world (learnThenFreeze cutoff stepAct defaultAct record) start time))
+    else
+      ((memoryAt world (learnThenFreeze cutoff stepAct defaultAct record) start time).1 + 1,
+        (memoryAt world (learnThenFreeze cutoff stepAct defaultAct record) start time).2)).1 =
+      time + 1
+    split <;> exact congrArg Nat.succ ih
+
+theorem learnThenFreeze_freezesAt (cutoff : ℕ) (stepAct : Percept interface → Act interface)
+    (defaultAct : Act interface) (record : Percept interface → Bool) (world : World interface)
+    (start : world.State) :
+    FreezesAt (learnThenFreeze cutoff stepAct defaultAct record) world start cutoff := by
+  let adv : ℕ × Bool → ℕ × Bool := fun pair => (pair.1 + 1, pair.2)
+  let frozen : ℕ × Bool :=
+    memoryAt world (learnThenFreeze cutoff stepAct defaultAct record) start cutoff
+  have shift : ∀ (pair : ℕ × Bool) (later : ℕ),
+      (advanced adv pair later).1 = pair.1 + later := by
+    intro pair later
+    induction later with
+    | zero => rfl
+    | succ later ih => exact (congrArg (· + 1) ih).trans (Nat.add_assoc pair.1 later 1)
+  refine ⟨adv, fun later percept => ?_⟩
+  have past : ¬ (advanced adv frozen later).1 < cutoff := by
+    rw [shift]
+    have clock : frozen.1 = cutoff :=
+      learnThenFreeze_clock cutoff stepAct defaultAct record world start cutoff
+    omega
+  change (if (advanced adv frozen later).1 < cutoff then
+      ((advanced adv frozen later).1 + 1, (advanced adv frozen later).2 || record percept)
+    else adv (advanced adv frozen later)) = adv (advanced adv frozen later)
+  exact ite_eq_right past
+
+theorem learnThenFreeze_not_experienceFree {cutoff : ℕ} (positive : 0 < cutoff)
+    (stepAct : Percept interface → Act interface) (defaultAct : Act interface)
+    (record : Percept interface → Bool) {first second : Percept interface}
+    (differ : record first ≠ record second) :
+    ¬ ExperienceFree (learnThenFreeze cutoff stepAct defaultAct record) := by
+  rintro ⟨advance, law⟩
+  have same := (law (0, false) first).trans (law (0, false) second).symm
+  change (if 0 < cutoff then (1, false || record first) else (1, false)) =
+    (if 0 < cutoff then (1, false || record second) else (1, false)) at same
+  rw [ite_eq_left positive, ite_eq_left positive] at same
+  have flags := congrArg Prod.snd same
+  simp only [Bool.false_or] at flags
+  exact differ flags
+
+theorem pupil_not_freezesAt_zero (four : 4 ≤ interface.actions.word.toNat)
+    (signal sees : Percept interface → Bool) (world : World interface) (start : world.State)
+    {first second : Percept interface} (differ : sees first ≠ sees second) :
+    ¬ FreezesAt (pupil four signal sees) world start 0 := by
+  intro freezes
+  have same := freezes.memory_eq_of_zero first second
+  have seen : sees first = sees second := congrArg (fun memory => memory.2.1) same
+  exact differ seen
+
+def smuggler (four : 4 ≤ interface.actions.word.toNat) (signal sees : Percept interface → Bool) :
+    Agent interface where
+  Memory := Bool × (Bool × Bool × Bool × Bool)
+  initial := (false, (false, false, false, false))
+  act := fun memory percept =>
+    (((pupil four signal sees).act memory.2 percept).1,
+      (memory.1, ((pupil four signal sees).act memory.2 percept).2))
+
+def smuggler_keepsOnly (four : 4 ≤ interface.actions.word.toNat)
+    (signal sees : Percept interface → Bool) :
+    KeepsOnly (smuggler four signal sees) Bool (Bool × Bool × Bool × Bool)
+      (fun named _ percept => ((pupil four signal sees).act named percept).2) where
+  learned := Prod.fst
+  named := Prod.snd
+  isSealed := fun _ _ same =>
+    Prod.ext (congrArg Prod.fst same) (congrArg Prod.snd same)
+  lawful := fun _ _ => rfl
+
+theorem smuggler_stops (four : 4 ≤ interface.actions.word.toNat)
+    (signal sees : Percept interface → Bool) (world : World interface) (start : world.State)
+    (time : ℕ) :
+    StopsLearningAt (smuggler_keepsOnly four signal sees) world start time := by
+  have fixed : ∀ count, (memoryAt world (smuggler four signal sees) start count).1 = false := by
+    intro count
+    induction count with
+    | zero => rfl
+    | succ count ih => exact ih
+  intro later _
+  exact (fixed later).trans (fixed time).symm
+
+theorem smuggler_not_freezesAt_zero (four : 4 ≤ interface.actions.word.toNat)
+    (signal sees : Percept interface → Bool) (world : World interface) (start : world.State)
+    {first second : Percept interface} (differ : sees first ≠ sees second) :
+    ¬ FreezesAt (smuggler four signal sees) world start 0 := by
+  intro freezes
+  have same := freezes.memory_eq_of_zero first second
+  have seen : sees first = sees second := congrArg (fun memory => memory.2.2.1) same
+  exact differ seen
+
 end AcornVerif.Kernel
 
 namespace AcornVerif.Persistence
