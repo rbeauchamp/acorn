@@ -1041,7 +1041,8 @@ loads any environment, for the check and for `frame-check print` alike, it
 calls AcornFrameCheck.current (delegating to `AcornArtifacts.admitClosure` in
 shared `lean/AcornTools/Artifacts.lean`, which also backs
 `lean/AcornTools/Boundary/Audit.lean`, `lean/AcornTools/OwnershipAudit.lean`,
-`lean/AcornTools/Native/Audit.lean`, and `lean/AcornTools/Native/Resources.lean`)
+and `lean/AcornTools/Native/Audit.lean`, whose shared admitted IR environment
+feeds `lean/AcornTools/Native/IRCheck.lean` and `lean/AcornTools/Native/Resources.lean`)
 and consumes the admission that call returns.
 AcornFrameCheck.current first admits the Lean sysroot by resolving the expected
 prefix directly from the Git-tracked regular file `lean/lean-toolchain` through
@@ -1698,7 +1699,7 @@ the end of a stream or a stop request, iterate over an injected total capability
 libraries free of `partial_fixpoint`. The three OS executable entry points
 supply `Entry.Forever.unbounded` backed by `Entry.Forever.loopIO` in
 `lean/Entry/Forever.lean` (outside the claim, governed by the boundary,
-ownership and native-route audits, which verify the C self tail-jump in
+ownership and native-route audits, which verify the self tail-jump in IR and
 Entry/Forever.c). The viewer's stream of live frames runs in Std's Async monad,
 which runs a continuation in a task, so no such definition exists for it; it
 calls Std's own loop of that monad, the one that repeat reaches there, and that
