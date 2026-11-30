@@ -233,7 +233,8 @@ definitions shared by specifications):
 
 Notable scope notes for registered and helper statements in
 `AcornVerif.Decisions`: `AcornVerif.Decisions.fresh` duplicates
-`Acorn.Decisions.fresh` locally because no module may import `Acorn.Decisions`;
+`Acorn.Decisions.fresh` locally because no module may import an executing
+decision registry;
 `spawn_count` (`Host.countKindNear`) has no early exit and reads every tile of
 its `(2r + 1)²` square (`SquareAdmits`); `task_satisfied` (DecidesCompletely)
 claims no soundness outside observations produced by `Goal.observe`;
@@ -393,5 +394,5 @@ contract and no entry here.
 No kind says that a specification is the intended one, that every caller acts on
 the verdict, or which value an accepting result carries. Exactness of the
 accepted value is stated by the theorems beside each definition. No executable
-and no other module imports `Acorn.Decisions`, so no native entry point links
-its witness values or registration declarations.
+and no other module imports any executing or proof decision registry, so no
+native entry point links their witness values or registration declarations.

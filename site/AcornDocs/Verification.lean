@@ -212,7 +212,8 @@ tag := "compiler-and-execution-boundary"
 Every Git-tracked Lean source below `lean/` must be a regular file and a module
 of the libraries Acorn, AcornVerif, NativeApp, AcornDocument or Entry, which
 [the Lake configuration](../lean/lakefile.lean) assigns only from tracked
-modules, or a listed tool module. The [Regula audit](#regula-audit) claims the
+modules, or a tool module admitted by `AcornModuleInventory.isToolingModule`
+(Bootstrap or under `AcornTools`). The [Regula audit](#regula-audit) claims the
 first four with Bootstrap; Entry holds the executables' roots and `Entry.Forever`. Every retained
 native target is built and checked against Lake's evaluated targets and compiled
 entry owners; each executable root must be a maintained module. Ownership
