@@ -501,30 +501,644 @@ private theorem atanh_series_bounds (u : ℝ) (hu : |u| < 1) (n : Nat) :
 private noncomputable def lnExactCoeffs : List ℝ :=
   ([15, 13, 11, 9, 7, 5, 3, 1] : List UInt64).map (fun d : UInt64 => (1 : ℝ) / (d.toNat : ℝ))
 
+private theorem lnExactCoeffs_eq :
+    lnExactCoeffs = [1 / 15, 1 / 13, 1 / 11, 1 / 9, 1 / 7, 1 / 5, 1 / 3, 1] := by
+  simp only [lnExactCoeffs, List.map_cons, List.map_nil]
+  norm_num
+
 private theorem evalHorner_lnExact (u : ℝ) :
     2 * u * evalHorner (u ^ 2) 0 lnExactCoeffs =
       2 * ∑ j ∈ Finset.range 8, u ^ (2 * j + 1) / (2 * (j : ℝ) + 1) := by
-  simp only [evalHorner, lnExactCoeffs, List.map_cons, List.map_nil, List.foldl_cons,
-    List.foldl_nil, Finset.sum_range_succ, Finset.range_zero, Finset.sum_empty]
+  rw [lnExactCoeffs_eq]
+  simp only [evalHorner, List.foldl_cons, List.foldl_nil, Finset.sum_range_succ, Finset.range_zero,
+    Finset.sum_empty]
   norm_num
   ring
 
 private theorem evalHorner_lnExact_ge_one (u : ℝ) : 1 ≤ evalHorner (u ^ 2) 0 lnExactCoeffs := by
-  have h : evalHorner (u ^ 2) 0 lnExactCoeffs =
-      ∑ j ∈ Finset.range 8, (u ^ 2) ^ j / (2 * (j : ℝ) + 1) := by
-    simp only [evalHorner, lnExactCoeffs, List.map_cons, List.map_nil, List.foldl_cons,
-      List.foldl_nil, Finset.sum_range_succ, Finset.range_zero, Finset.sum_empty]
-    norm_num
+  rw [lnExactCoeffs_eq]
+  simp only [evalHorner, List.foldl_cons, List.foldl_nil]
+  have hsq : 0 ≤ u ^ 2 := sq_nonneg u
+  have h0 : (0 : ℝ) ≤ 0 * u ^ 2 + 1 / 15 := by positivity
+  have h1 : (0 : ℝ) ≤ (0 * u ^ 2 + 1 / 15) * u ^ 2 + 1 / 13 :=
+    add_nonneg (mul_nonneg h0 hsq) (by norm_num)
+  have h2 : (0 : ℝ) ≤ ((0 * u ^ 2 + 1 / 15) * u ^ 2 + 1 / 13) * u ^ 2 + 1 / 11 :=
+    add_nonneg (mul_nonneg h1 hsq) (by norm_num)
+  have h3 : (0 : ℝ) ≤ (((0 * u ^ 2 + 1 / 15) * u ^ 2 + 1 / 13) * u ^ 2 + 1 / 11) * u ^ 2 + 1 / 9 :=
+    add_nonneg (mul_nonneg h2 hsq) (by norm_num)
+  have h4 :
+      (0 : ℝ) ≤ ((((0 * u ^ 2 + 1 / 15) * u ^ 2 + 1 / 13) * u ^ 2 + 1 / 11) * u ^ 2 + 1 / 9) *
+        u ^ 2 + 1 / 7 :=
+    add_nonneg (mul_nonneg h3 hsq) (by norm_num)
+  have h5 :
+      (0 : ℝ) ≤ (((((0 * u ^ 2 + 1 / 15) * u ^ 2 + 1 / 13) * u ^ 2 + 1 / 11) * u ^ 2 + 1 / 9) *
+        u ^ 2 + 1 / 7) * u ^ 2 + 1 / 5 :=
+    add_nonneg (mul_nonneg h4 hsq) (by norm_num)
+  have h6 :
+      (0 : ℝ) ≤ ((((((0 * u ^ 2 + 1 / 15) * u ^ 2 + 1 / 13) * u ^ 2 + 1 / 11) * u ^ 2 + 1 / 9) *
+        u ^ 2 + 1 / 7) * u ^ 2 + 1 / 5) * u ^ 2 + 1 / 3 :=
+    add_nonneg (mul_nonneg h5 hsq) (by norm_num)
+  have h7 := mul_nonneg h6 hsq
+  linarith only [h7]
+
+private theorem lnCoeffs_forall₂ : List.Forall₂
+    (fun (c : Binary64) (r : ℝ) =>
+      c.Finite ∧ |(numerical64 c : ℝ)| ≤ 1 + (2 : ℝ) ^ (-53 : Int) ∧
+        |(numerical64 c : ℝ) - r| ≤ (2 : ℝ) ^ (-53 : Int))
+    Portable.lnCoefficients lnExactCoeffs :=
+  forall₂_coefficients ([15, 13, 11, 9, 7, 5, 3, 1] : List UInt64) (by
+    intro d hd
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
+    rcases hd with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide)
+
+private theorem lnMantissa_log_bound (m : ℝ)
+    (hm_lo : (70710 / 100000 : ℝ) < m) (hm_hi : m < (141422 / 100000 : ℝ)) :
+    let u := (m - 1) / (m + 1)
+    0 < m + 1 ∧ |u| ≤ 1716 / 10000 ∧ (1 + u) / (1 - u) = m ∧ |Real.log m| ≤ 355 / 1000 := by
+  dsimp only
+  set u : ℝ := (m - 1) / (m + 1)
+  have hden_pos : (0 : ℝ) < m + 1 := by linarith only [hm_lo]
+  have hu_abs : |u| ≤ 1716 / 10000 := by
+    dsimp [u]
+    rw [abs_div, abs_of_pos hden_pos, div_le_iff₀ hden_pos, abs_le]
+    constructor <;> linarith only [hm_lo, hm_hi]
+  have hu_lt1 : |u| < 1 := lt_of_le_of_lt hu_abs (by norm_num)
+  have hu_sq_le : u ^ 2 ≤ 3 / 100 := by
+    have h1 : |u| ^ 2 ≤ (1716 / 10000 : ℝ) ^ 2 :=
+      pow_le_pow_left₀ (abs_nonneg u) hu_abs 2
+    rw [sq_abs] at h1
+    exact le_trans h1 (by norm_num)
+  have hm_eq_div : (1 + u) / (1 - u) = m := by
+    dsimp [u]
+    have hne : m + 1 ≠ 0 := ne_of_gt hden_pos
+    field_simp
     ring
-  rw [h, Finset.sum_range_succ']
-  have hnonneg :
-      0 ≤ ∑ k ∈ Finset.range 7, (u ^ 2) ^ (k + 1) / (2 * ((k + 1 : Nat) : ℝ) + 1) :=
-    Finset.sum_nonneg fun k _ => div_nonneg (pow_nonneg (sq_nonneg u) _) (by positivity)
-  norm_num at hnonneg ⊢
-  linarith
+  have hlogm_abs : |Real.log m| ≤ 355 / 1000 := by
+    have hb1 := (atanh_series_bounds u hu_lt1 1).2
+    rw [hm_eq_div] at hb1
+    simp only [Finset.range_one, Finset.sum_singleton, mul_zero, zero_add, pow_one,
+      Nat.cast_zero, div_one] at hb1
+    have hden1 : (97 / 100 : ℝ) ≤ 1 - u ^ 2 := by linarith only [hu_sq_le]
+    have hnum : 2 * |u| ^ 3 ≤ 2 * (1716 / 10000 : ℝ) ^ 3 :=
+      mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (abs_nonneg u) hu_abs 3) (by norm_num)
+    have hcube : 2 * |u| ^ 3 / (1 - u ^ 2) ≤ 2 * (1716 / 10000 : ℝ) ^ 3 / (97 / 100) := by
+      calc
+        2 * |u| ^ 3 / (1 - u ^ 2) ≤ 2 * (1716 / 10000 : ℝ) ^ 3 / (1 - u ^ 2) :=
+          div_le_div_of_nonneg_right hnum (by linarith only [hden1])
+        _ ≤ 2 * (1716 / 10000 : ℝ) ^ 3 / (97 / 100) :=
+          div_le_div_of_nonneg_left (by norm_num) (by norm_num) hden1
+    have htri := abs_add_le (Real.log m - 2 * u) (2 * u)
+    rw [sub_add_cancel, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)] at htri
+    have hnum_eval :
+        2 * (1716 / 10000 : ℝ) ^ 3 / (97 / 100) + 2 * (1716 / 10000) ≤ 355 / 1000 := by
+      norm_num
+    linarith only [hb1, hcube, htri, hu_abs, hnum_eval]
+  exact ⟨hden_pos, hu_abs, hm_eq_div, hlogm_abs⟩
+
+private theorem lnMantissa_ratio_setup (mantissa : Binary64) (q : Nat)
+    (hq_hi : q < 2 ^ 25) (hmantFin : mantissa.Finite)
+    (hmantVal : numerical64 mantissa = (q : ℚ) * (2 : ℚ) ^ (-24 : Int))
+    (hmantLo : numerical64 Portable.sqrt2 / 2 < numerical64 mantissa)
+    (hmantHi : numerical64 mantissa ≤ numerical64 Portable.sqrt2) :
+    let ratio := (mantissa.sub (Binary64.ofUInt64 1)).div
+      (mantissa.add (Binary64.ofUInt64 1))
+    let m : ℝ := (numerical64 mantissa : ℝ)
+    (70710 / 100000 : ℝ) < m ∧ m < (141422 / 100000 : ℝ) ∧
+      m = (q : ℝ) * (2 : ℝ) ^ (-24 : Int) ∧ ratio.Finite ∧
+      (numerical64 ratio : ℝ) = roundNearestEven Format.binary64 ((m - 1) / (m + 1)) := by
+  dsimp only
+  set one := Binary64.ofUInt64 1
+  set numerator := mantissa.sub one
+  set denominator := mantissa.add one
+  set ratio := numerator.div denominator
+  set m : ℝ := (numerical64 mantissa : ℝ)
+  have hm_lo_q : (70710 / 100000 : ℚ) < numerical64 mantissa := by
+    have hq1 : (70710 / 100000 : ℚ) < numerical64 Portable.sqrt2 / 2 := by
+      rw [sqrt2_value]; norm_num
+    exact lt_trans hq1 hmantLo
+  have hm_hi_q : numerical64 mantissa < (141422 / 100000 : ℚ) := by
+    have hq2 : numerical64 Portable.sqrt2 < (141422 / 100000 : ℚ) := by
+      rw [sqrt2_value]; norm_num
+    exact lt_of_le_of_lt hmantHi hq2
+  have hm_lo : (70710 / 100000 : ℝ) < m := by
+    simpa [m] using Rat.cast_lt (K := ℝ).mpr hm_lo_q
+  have hm_hi : m < (141422 / 100000 : ℝ) := by
+    simpa [m] using Rat.cast_lt (K := ℝ).mpr hm_hi_q
+  have hm_dyad : m = (q : ℝ) * (2 : ℝ) ^ (-24 : Int) := by
+    have hr := congrArg (fun x : ℚ => (x : ℝ)) hmantVal
+    simpa only [m, Rat.cast_mul, Rat.cast_natCast, Rat.cast_zpow, Rat.cast_ofNat] using hr
+  have hnum_bound_q : |numerical64 mantissa - numerical64 one| ≤ 65536 := by
+    rw [one64_value, abs_le]
+    constructor <;> linarith only [hm_lo_q, hm_hi_q]
+  have hnumFin : numerator.Finite :=
+    (binary64_sub_finite_error mantissa one hmantFin one64_finite hnum_bound_q).1
+  have hnumVal : (numerical64 numerator : ℝ) = m - 1 := by
+    have hr := binary64_sub_roundNearestEven mantissa one hmantFin one64_finite hnumFin
+    rw [one64_value] at hr
+    push_cast at hr
+    have hdyad : m - 1 = (((q : Int) - 2 ^ 24 : Int) : ℝ) * (2 : ℝ) ^ (-24 : Int) := by
+      rw [hm_dyad]; push_cast; norm_num; ring
+    change (numerical64 numerator : ℝ) = roundNearestEven Format.binary64 (m - 1) at hr
+    rw [hr, hdyad, roundNearestEven_dyadic_exact Format.binary64 ((q : Int) - 2 ^ 24) (-24)
+      (by change ((q : Int) - 2 ^ 24).natAbs < 2 ^ 53; omega) (by decide), ← hdyad]
+  have hden_bound_q : |numerical64 mantissa + numerical64 one| ≤ 65536 := by
+    rw [one64_value, abs_le]
+    constructor <;> linarith only [hm_lo_q, hm_hi_q]
+  have hdenFin : denominator.Finite :=
+    (binary64_add_finite_error mantissa one hmantFin one64_finite hden_bound_q).1
+  have hdenVal : (numerical64 denominator : ℝ) = m + 1 := by
+    have hr := binary64_add_roundNearestEven mantissa one hmantFin one64_finite hdenFin
+    rw [one64_value] at hr
+    push_cast at hr
+    have hdyad : m + 1 = (((q : Int) + 2 ^ 24 : Int) : ℝ) * (2 : ℝ) ^ (-24 : Int) := by
+      rw [hm_dyad]; push_cast; norm_num; ring
+    change (numerical64 denominator : ℝ) = roundNearestEven Format.binary64 (m + 1) at hr
+    rw [hr, hdyad, roundNearestEven_dyadic_exact Format.binary64 ((q : Int) + 2 ^ 24) (-24)
+      (by change ((q : Int) + 2 ^ 24).natAbs < 2 ^ 53; omega) (by decide), ← hdyad]
+  have hden_pos : (0 : ℝ) < m + 1 := by linarith only [hm_lo]
+  have hden_ne_q : numerical64 denominator ≠ 0 := by
+    intro h0
+    have hr : (numerical64 denominator : ℝ) = 0 := by simp [h0]
+    linarith only [hdenVal, hr, hden_pos]
+  have hrat_bound_q : |numerical64 numerator / numerical64 denominator| ≤ 65536 := by
+    have hu_abs : |(m - 1) / (m + 1)| ≤ 1716 / 10000 :=
+      (lnMantissa_log_bound m hm_lo hm_hi).2.1
+    have hr : |(numerical64 numerator : ℝ) / (numerical64 denominator : ℝ)| ≤ 65536 := by
+      rw [hnumVal, hdenVal]
+      exact le_trans hu_abs (by norm_num)
+    exact (Rat.cast_le (K := ℝ)).mp (by push_cast; exact hr)
+  have hratFin : ratio.Finite :=
+    (binary64_div_finite_error numerator denominator hnumFin hdenFin hden_ne_q hrat_bound_q).1
+  have hratRound :
+      (numerical64 ratio : ℝ) = roundNearestEven Format.binary64 ((m - 1) / (m + 1)) := by
+    have hr := binary64_div_roundNearestEven numerator denominator hnumFin hdenFin hden_ne_q hratFin
+    rw [hnumVal, hdenVal] at hr
+    exact hr
+  exact ⟨hm_lo, hm_hi, hm_dyad, hratFin, hratRound⟩
+
+private theorem lnMantissa_zero_case (ratio : Binary64)
+    (hratFin : ratio.Finite) (hrat_zero : (numerical64 ratio : ℝ) = 0) :
+    let ratioSq := ratio.mul ratio
+    let polynomial := Binary64.hornerFrom ratioSq ⟨0⟩ Portable.lnCoefficients
+    let lnMantissa := ((Binary64.ofUInt64 2).mul ratio).mul polynomial
+    lnMantissa.Finite ∧ (numerical64 lnMantissa : ℝ) = 0 := by
+  dsimp only
+  set ratioSq := ratio.mul ratio
+  set polynomial := Binary64.hornerFrom ratioSq ⟨0⟩ Portable.lnCoefficients
+  set twiceRatio := (Binary64.ofUInt64 2).mul ratio
+  set lnMantissa := twiceRatio.mul polynomial
+  have hrat_zero_q : numerical64 ratio = 0 :=
+    (Rat.cast_inj (α := ℝ)).mp (by simpa using hrat_zero)
+  have hsqFin : ratioSq.Finite :=
+    (binary64_mul_finite_error ratio ratio hratFin hratFin
+      (by rw [hrat_zero_q]; norm_num)).1
+  have hsq_zero : (numerical64 ratioSq : ℝ) = 0 := by
+    have hr := binary64_mul_roundNearestEven ratio ratio hratFin hratFin hsqFin
+    rw [hrat_zero_q] at hr
+    simpa [roundNearestEven_zero] using hr
+  have hpoly := hornerFrom_error ratioSq 0 Portable.lnCoefficients lnExactCoeffs
+    (3 / 100) (3 / 2) (1 + (2 : ℝ) ^ (-53 : Int)) 0 ((2 : ℝ) ^ (-53 : Int)) (-4) 1
+    hsqFin (by norm_num) (by norm_num) (by norm_num)
+    (by rw [hsq_zero]; norm_num) (by norm_num) (by rw [hsq_zero]; norm_num)
+    (by decide) (by decide) (by decide) (by decide)
+    (by norm_num) (by norm_num) (by norm_num) lnCoeffs_forall₂
+  have htwiceFin : twiceRatio.Finite :=
+    (binary64_mul_finite_error (Binary64.ofUInt64 2) ratio two64_finite hratFin
+      (by rw [two64_value, hrat_zero_q]; norm_num)).1
+  have htwice_zero : (numerical64 twiceRatio : ℝ) = 0 := by
+    have hr := binary64_mul_roundNearestEven (Binary64.ofUInt64 2) ratio two64_finite hratFin
+      htwiceFin
+    rw [two64_value, hrat_zero_q] at hr
+    simpa [roundNearestEven_zero] using hr
+  have htwice_zero_q : numerical64 twiceRatio = 0 :=
+    (Rat.cast_inj (α := ℝ)).mp (by simpa using htwice_zero)
+  have hlnFin : lnMantissa.Finite :=
+    (binary64_mul_finite_error twiceRatio polynomial htwiceFin hpoly.1
+      (by rw [htwice_zero_q]; norm_num)).1
+  have hln_zero : (numerical64 lnMantissa : ℝ) = 0 := by
+    have hr := binary64_mul_roundNearestEven twiceRatio polynomial htwiceFin hpoly.1 hlnFin
+    rw [htwice_zero_q] at hr
+    simpa [roundNearestEven_zero] using hr
+  exact ⟨hlnFin, hln_zero⟩
+
+private theorem lnMantissa_ratio_bounds (m r : ℝ) (q : Nat)
+    (hq_ne : q ≠ 2 ^ 24) (hm_dyad : m = (q : ℝ) * (2 : ℝ) ^ (-24 : Int))
+    (hm_pos : 0 < m + 1) (hm_hi : m < 141422 / 100000)
+    (hu_abs : |(m - 1) / (m + 1)| ≤ 1716 / 10000)
+    (hr_round : r = roundNearestEven Format.binary64 ((m - 1) / (m + 1))) :
+    let u := (m - 1) / (m + 1)
+    (2 : ℝ) ^ (-26 : Int) ≤ |u| ∧ |r - u| ≤ (2 : ℝ) ^ (-53 : Int) * |u| ∧
+      |r| ≤ (1 + (2 : ℝ) ^ (-53 : Int)) * |u| ∧ |r| ≤ 1717 / 10000 ∧
+      (2 : ℝ) ^ (-27 : Int) ≤ |r| := by
+  dsimp only
+  set u : ℝ := (m - 1) / (m + 1)
+  have hm_diff_ge : (2 : ℝ) ^ (-24 : Int) ≤ |m - 1| := by
+    have hdyad : m - 1 = (((q : Int) - 2 ^ 24 : Int) : ℝ) * (2 : ℝ) ^ (-24 : Int) := by
+      rw [hm_dyad]; push_cast; norm_num; ring
+    have hnz : 1 ≤ ((q : Int) - 2 ^ 24).natAbs := by omega
+    have habs_int : (1 : ℝ) ≤ |(((q : Int) - 2 ^ 24 : Int) : ℝ)| := by
+      rw [← Int.cast_abs, Int.abs_eq_natAbs, Int.cast_natCast]
+      exact_mod_cast hnz
+    rw [hdyad, abs_mul, abs_of_pos (zpow_pos (by norm_num : (0 : ℝ) < 2) (-24 : Int))]
+    calc
+      (2 : ℝ) ^ (-24 : Int) = 1 * (2 : ℝ) ^ (-24 : Int) := (one_mul _).symm
+      _ ≤ _ := mul_le_mul_of_nonneg_right habs_int (le_of_lt (zpow_pos (by norm_num) _))
+  have hu_lo : (2 : ℝ) ^ (-26 : Int) ≤ |u| := by
+    dsimp [u]
+    rw [abs_div, abs_of_pos hm_pos, le_div_iff₀ hm_pos]
+    have h1 : (2 : ℝ) ^ (-26 : Int) * (m + 1) ≤ (2 : ℝ) ^ (-26 : Int) * 4 :=
+      mul_le_mul_of_nonneg_left (by linarith only [hm_hi]) (le_of_lt (zpow_pos (by norm_num) _))
+    have h2 : (2 : ℝ) ^ (-26 : Int) * 4 = (2 : ℝ) ^ (-24 : Int) := by norm_num
+    linarith only [h1, h2, hm_diff_ge]
+  have hu_ge_min : (2 : ℝ) ^ (-1022 : Int) ≤ |u| :=
+    le_trans (zpow_le_zpow_right₀ (by norm_num) (by decide)) hu_lo
+  have hrat_err : |r - u| ≤ (2 : ℝ) ^ (-53 : Int) * |u| := by
+    rw [hr_round]
+    exact roundAt64_rel u hu_ge_min
+  have hr_ub : |r| ≤ (1 + (2 : ℝ) ^ (-53 : Int)) * |u| := by
+    have htri := abs_add_le (r - u) u
+    rw [sub_add_cancel] at htri
+    have heq : (1 + (2 : ℝ) ^ (-53 : Int)) * |u| = |u| + (2 : ℝ) ^ (-53 : Int) * |u| := by ring
+    linarith only [htri, hrat_err, heq]
+  have hr_lb : (1 - (2 : ℝ) ^ (-53 : Int)) * |u| ≤ |r| := by
+    have htri := abs_add_le (u - r) r
+    rw [sub_add_cancel, abs_sub_comm] at htri
+    have heq : (1 - (2 : ℝ) ^ (-53 : Int)) * |u| = |u| - (2 : ℝ) ^ (-53 : Int) * |u| := by ring
+    linarith only [htri, hrat_err, heq]
+  have hr_le_const : |r| ≤ 1717 / 10000 := by
+    have h1 :
+        (1 + (2 : ℝ) ^ (-53 : Int)) * |u| ≤ (1 + (2 : ℝ) ^ (-53 : Int)) * (1716 / 10000) :=
+      mul_le_mul_of_nonneg_left hu_abs (by norm_num)
+    have h2 : (1 + (2 : ℝ) ^ (-53 : Int)) * (1716 / 10000 : ℝ) ≤ 1717 / 10000 := by norm_num
+    exact le_trans hr_ub (le_trans h1 h2)
+  have hr_ge_pow : (2 : ℝ) ^ (-27 : Int) ≤ |r| := by
+    have h1 : (1 / 2 : ℝ) ≤ 1 - (2 : ℝ) ^ (-53 : Int) := by norm_num
+    have h2 : (1 / 2 : ℝ) * (2 : ℝ) ^ (-26 : Int) ≤ (1 - (2 : ℝ) ^ (-53 : Int)) * |u| :=
+      mul_le_mul h1 hu_lo (by norm_num) (by norm_num)
+    have h3 : (2 : ℝ) ^ (-27 : Int) = (1 / 2 : ℝ) * (2 : ℝ) ^ (-26 : Int) := by norm_num
+    exact le_trans (le_of_eq h3) (le_trans h2 hr_lb)
+  exact ⟨hu_lo, hrat_err, hr_ub, hr_le_const, hr_ge_pow⟩
+
+private theorem lnMantissa_ratioSq_bounds (ratio : Binary64) (u : ℝ)
+    (hratFin : ratio.Finite) (hu_abs : |u| ≤ 1716 / 10000)
+    (hrat_err : |(numerical64 ratio : ℝ) - u| ≤ (2 : ℝ) ^ (-53 : Int) * |u|)
+    (hr_ub : |(numerical64 ratio : ℝ)| ≤ (1 + (2 : ℝ) ^ (-53 : Int)) * |u|)
+    (hr_le_const : |(numerical64 ratio : ℝ)| ≤ 1717 / 10000)
+    (hr_ge_pow : (2 : ℝ) ^ (-27 : Int) ≤ |(numerical64 ratio : ℝ)|) :
+    let ratioSq := ratio.mul ratio
+    ratioSq.Finite ∧ |(numerical64 ratioSq : ℝ) - u ^ 2| ≤ (2 : ℝ) ^ (-51 : Int) * (3 / 100) ∧
+      |(numerical64 ratioSq : ℝ)| ≤ 3 / 100 := by
+  dsimp only
+  set ratioSq := ratio.mul ratio
+  set r : ℝ := (numerical64 ratio : ℝ)
+  have hu2_tight : u ^ 2 ≤ (1716 / 10000 : ℝ) ^ 2 := by
+    rw [← sq_abs]
+    exact pow_le_pow_left₀ (abs_nonneg u) hu_abs 2
+  have hu_sq_le : u ^ 2 ≤ 3 / 100 := le_trans hu2_tight (by norm_num)
+  have hsq_bound_q : |numerical64 ratio * numerical64 ratio| ≤ 65536 := by
+    have hr : |r * r| ≤ 65536 := by
+      rw [abs_mul]
+      exact le_trans (mul_le_mul hr_le_const hr_le_const (abs_nonneg r) (by norm_num))
+        (by norm_num)
+    exact (Rat.cast_le (K := ℝ)).mp (by push_cast; exact hr)
+  have hsqFin : ratioSq.Finite :=
+    (binary64_mul_finite_error ratio ratio hratFin hratFin hsq_bound_q).1
+  have hsqRound : (numerical64 ratioSq : ℝ) = roundNearestEven Format.binary64 (r ^ 2) := by
+    have hr := binary64_mul_roundNearestEven ratio ratio hratFin hratFin hsqFin
+    rw [sq]
+    exact hr
+  have hr2_ge_min : (2 : ℝ) ^ (-1022 : Int) ≤ |r ^ 2| := by
+    rw [abs_pow]
+    have h1 : ((2 : ℝ) ^ (-27 : Int)) ^ 2 ≤ |r| ^ 2 :=
+      pow_le_pow_left₀ (by norm_num) hr_ge_pow 2
+    have h2 : (2 : ℝ) ^ (-1022 : Int) ≤ ((2 : ℝ) ^ (-27 : Int)) ^ 2 := by
+      rw [← zpow_natCast ((2 : ℝ) ^ (-27 : Int)) 2, ← zpow_mul]
+      exact zpow_le_zpow_right₀ (by norm_num) (by decide)
+    exact le_trans h2 h1
+  have hsq_round_err : |(numerical64 ratioSq : ℝ) - r ^ 2| ≤ (2 : ℝ) ^ (-53 : Int) * r ^ 2 := by
+    rw [hsqRound]
+    have h := roundAt64_rel (r ^ 2) hr2_ge_min
+    rwa [abs_of_nonneg (sq_nonneg r)] at h
+  have hr2_diff :
+      |r ^ 2 - u ^ 2| ≤ (2 + (2 : ℝ) ^ (-53 : Int)) * (2 : ℝ) ^ (-53 : Int) * u ^ 2 := by
+    have hfac : r ^ 2 - u ^ 2 = (r - u) * (r + u) := by ring
+    have hsum : |r + u| ≤ (2 + (2 : ℝ) ^ (-53 : Int)) * |u| := by
+      have ht := abs_add_le r u
+      have heq : (2 + (2 : ℝ) ^ (-53 : Int)) * |u| =
+          (1 + (2 : ℝ) ^ (-53 : Int)) * |u| + |u| := by ring
+      linarith only [ht, hr_ub, heq]
+    rw [hfac, abs_mul]
+    calc
+      |r - u| * |r + u| ≤
+          ((2 : ℝ) ^ (-53 : Int) * |u|) * ((2 + (2 : ℝ) ^ (-53 : Int)) * |u|) :=
+        mul_le_mul hrat_err hsum (abs_nonneg _) (mul_nonneg (by norm_num) (abs_nonneg u))
+      _ = (2 + (2 : ℝ) ^ (-53 : Int)) * (2 : ℝ) ^ (-53 : Int) * |u| ^ 2 := by ring
+      _ = (2 + (2 : ℝ) ^ (-53 : Int)) * (2 : ℝ) ^ (-53 : Int) * u ^ 2 := by rw [sq_abs]
+  have hr2_ub : r ^ 2 ≤ (1 + (2 : ℝ) ^ (-53 : Int)) ^ 2 * u ^ 2 := by
+    have h1 : |r| ^ 2 ≤ ((1 + (2 : ℝ) ^ (-53 : Int)) * |u|) ^ 2 :=
+      pow_le_pow_left₀ (abs_nonneg r) hr_ub 2
+    rw [sq_abs, mul_pow, sq_abs] at h1
+    exact h1
+  have hsq_err : |(numerical64 ratioSq : ℝ) - u ^ 2| ≤ (2 : ℝ) ^ (-51 : Int) * u ^ 2 := by
+    have htri := abs_add_le ((numerical64 ratioSq : ℝ) - r ^ 2) (r ^ 2 - u ^ 2)
+    rw [sub_add_sub_cancel] at htri
+    have h1 : (2 : ℝ) ^ (-53 : Int) * r ^ 2 ≤
+        (2 : ℝ) ^ (-53 : Int) * ((1 + (2 : ℝ) ^ (-53 : Int)) ^ 2 * u ^ 2) :=
+      mul_le_mul_of_nonneg_left hr2_ub (by norm_num)
+    have hcoeff :
+        (2 : ℝ) ^ (-53 : Int) * (1 + (2 : ℝ) ^ (-53 : Int)) ^ 2 +
+          (2 + (2 : ℝ) ^ (-53 : Int)) * (2 : ℝ) ^ (-53 : Int) ≤ (2 : ℝ) ^ (-51 : Int) := by
+      norm_num
+    have hcomb := mul_le_mul_of_nonneg_right hcoeff (sq_nonneg u)
+    have heq : ((2 : ℝ) ^ (-53 : Int) * (1 + (2 : ℝ) ^ (-53 : Int)) ^ 2 +
+        (2 + (2 : ℝ) ^ (-53 : Int)) * (2 : ℝ) ^ (-53 : Int)) * u ^ 2 =
+      (2 : ℝ) ^ (-53 : Int) * ((1 + (2 : ℝ) ^ (-53 : Int)) ^ 2 * u ^ 2) +
+        (2 + (2 : ℝ) ^ (-53 : Int)) * (2 : ℝ) ^ (-53 : Int) * u ^ 2 := by ring
+    linarith only [htri, hsq_round_err, h1, hr2_diff, hcomb, heq]
+  have hsq_err_const :
+      |(numerical64 ratioSq : ℝ) - u ^ 2| ≤ (2 : ℝ) ^ (-51 : Int) * (3 / 100) :=
+    le_trans hsq_err (mul_le_mul_of_nonneg_left hu_sq_le (by norm_num))
+  have hsq_abs : |(numerical64 ratioSq : ℝ)| ≤ 3 / 100 := by
+    have htri := abs_add_le ((numerical64 ratioSq : ℝ) - u ^ 2) (u ^ 2)
+    rw [sub_add_cancel, abs_of_nonneg (sq_nonneg u)] at htri
+    have hnum : (2 : ℝ) ^ (-51 : Int) * (3 / 100) + (1716 / 10000 : ℝ) ^ 2 ≤ 3 / 100 := by
+      norm_num
+    linarith only [htri, hsq_err_const, hu2_tight, hnum]
+  exact ⟨hsqFin, hsq_err_const, hsq_abs⟩
+
+private theorem lnMantissa_poly_bounds (ratioSq : Binary64) (u : ℝ)
+    (hsqFin : ratioSq.Finite) (hu_sq_le : u ^ 2 ≤ 3 / 100)
+    (hsq_abs : |(numerical64 ratioSq : ℝ)| ≤ 3 / 100)
+    (hsq_err_const : |(numerical64 ratioSq : ℝ) - u ^ 2| ≤ (2 : ℝ) ^ (-51 : Int) * (3 / 100)) :
+    let polynomial := Binary64.hornerFrom ratioSq ⟨0⟩ Portable.lnCoefficients
+    polynomial.Finite ∧ |(numerical64 polynomial : ℝ)| ≤ 3 / 2 ∧
+      |(numerical64 polynomial : ℝ) - evalHorner (u ^ 2) 0 lnExactCoeffs| ≤
+        (2 : ℝ) ^ (-51 : Int) ∧
+      (1 / 2 : ℝ) ≤ |(numerical64 polynomial : ℝ)| := by
+  dsimp only
+  set polynomial := Binary64.hornerFrom ratioSq ⟨0⟩ Portable.lnCoefficients
+  have hpoly := hornerFrom_error ratioSq (u ^ 2) Portable.lnCoefficients lnExactCoeffs
+    (3 / 100) (3 / 2) (1 + (2 : ℝ) ^ (-53 : Int))
+    ((2 : ℝ) ^ (-51 : Int) * (3 / 100)) ((2 : ℝ) ^ (-53 : Int)) (-4) 1
+    hsqFin (by norm_num) (by norm_num) (by norm_num)
+    hsq_abs (by rw [abs_of_nonneg (sq_nonneg u)]; exact hu_sq_le) hsq_err_const
+    (by decide) (by decide) (by decide) (by decide)
+    (by norm_num) (by norm_num) (by norm_num) lnCoeffs_forall₂
+  have hpoly_err : |(numerical64 polynomial : ℝ) - evalHorner (u ^ 2) 0 lnExactCoeffs| ≤
+      (2 : ℝ) ^ (-51 : Int) :=
+    le_trans hpoly.2.2 (by norm_num)
+  have hpoly_lb : (1 / 2 : ℝ) ≤ |(numerical64 polynomial : ℝ)| := by
+    have h1 := evalHorner_lnExact_ge_one u
+    have h2 : evalHorner (u ^ 2) 0 lnExactCoeffs - (numerical64 polynomial : ℝ) ≤ 1 / 2 :=
+      le_trans (abs_sub_le_iff.mp hpoly_err).2 (by norm_num)
+    have h3 : (1 / 2 : ℝ) ≤ (numerical64 polynomial : ℝ) := by linarith only [h1, h2]
+    exact le_trans h3 (le_abs_self _)
+  exact ⟨hpoly.1, hpoly.2.1, hpoly_err, hpoly_lb⟩
+
+private theorem lnMantissa_twice_bounds (ratio : Binary64) (u : ℝ)
+    (hratFin : ratio.Finite) (hu_lo : (2 : ℝ) ^ (-26 : Int) ≤ |u|)
+    (hrat_err : |(numerical64 ratio : ℝ) - u| ≤ (2 : ℝ) ^ (-53 : Int) * |u|)
+    (hr_ub : |(numerical64 ratio : ℝ)| ≤ (1 + (2 : ℝ) ^ (-53 : Int)) * |u|)
+    (hr_le_const : |(numerical64 ratio : ℝ)| ≤ 1717 / 10000)
+    (hr_ge_pow : (2 : ℝ) ^ (-27 : Int) ≤ |(numerical64 ratio : ℝ)|) :
+    let twiceRatio := (Binary64.ofUInt64 2).mul ratio
+    twiceRatio.Finite ∧
+      |(numerical64 twiceRatio : ℝ) - 2 * u| ≤ 3 * (2 : ℝ) ^ (-53 : Int) * (2 * |u|) ∧
+      |(numerical64 twiceRatio : ℝ)| ≤ (1 + 3 * (2 : ℝ) ^ (-53 : Int)) * (2 * |u|) ∧
+      (2 : ℝ) ^ (-26 : Int) ≤ |(numerical64 twiceRatio : ℝ)| := by
+  dsimp only
+  set two := Binary64.ofUInt64 2
+  set twiceRatio := two.mul ratio
+  set r : ℝ := (numerical64 ratio : ℝ)
+  have htwice_bound_q : |numerical64 two * numerical64 ratio| ≤ 65536 := by
+    have hr : |(2 : ℝ) * r| ≤ 65536 := by
+      rw [abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
+      linarith only [hr_le_const]
+    exact (Rat.cast_le (K := ℝ)).mp (by rw [two64_value]; push_cast; exact hr)
+  have htwiceFin : twiceRatio.Finite :=
+    (binary64_mul_finite_error two ratio two64_finite hratFin htwice_bound_q).1
+  have htwiceRound : (numerical64 twiceRatio : ℝ) = roundNearestEven Format.binary64 (2 * r) := by
+    have hr := binary64_mul_roundNearestEven two ratio two64_finite hratFin htwiceFin
+    rw [two64_value] at hr
+    simpa using hr
+  have h2r_ge_min : (2 : ℝ) ^ (-1022 : Int) ≤ |2 * r| := by
+    rw [abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
+    have h1 : (2 : ℝ) ^ (-1022 : Int) ≤ (2 : ℝ) ^ (-27 : Int) :=
+      zpow_le_zpow_right₀ (by norm_num) (by decide)
+    have hnn : 0 ≤ |r| := abs_nonneg r
+    linarith only [h1, hr_ge_pow, hnn]
+  have htwice_round_err :
+      |(numerical64 twiceRatio : ℝ) - 2 * r| ≤ (2 : ℝ) ^ (-53 : Int) * |2 * r| := by
+    rw [htwiceRound]
+    exact roundAt64_rel (2 * r) h2r_ge_min
+  have htwice_err :
+      |(numerical64 twiceRatio : ℝ) - 2 * u| ≤ 3 * (2 : ℝ) ^ (-53 : Int) * (2 * |u|) := by
+    have htri := abs_add_le ((numerical64 twiceRatio : ℝ) - 2 * r) (2 * r - 2 * u)
+    rw [sub_add_sub_cancel] at htri
+    have h1 : |2 * r - 2 * u| ≤ (2 : ℝ) ^ (-53 : Int) * (2 * |u|) := by
+      rw [show 2 * r - 2 * u = 2 * (r - u) by ring, abs_mul,
+        abs_of_pos (by norm_num : (0 : ℝ) < 2)]
+      linarith only [hrat_err]
+    have h2 : |2 * r| ≤ (1 + (2 : ℝ) ^ (-53 : Int)) * (2 * |u|) := by
+      rw [abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
+      linarith only [hr_ub]
+    have h3 : (2 : ℝ) ^ (-53 : Int) * |2 * r| ≤
+        (2 : ℝ) ^ (-53 : Int) * ((1 + (2 : ℝ) ^ (-53 : Int)) * (2 * |u|)) :=
+      mul_le_mul_of_nonneg_left h2 (by norm_num)
+    have h4 : (2 : ℝ) ^ (-53 : Int) * (1 + (2 : ℝ) ^ (-53 : Int)) + (2 : ℝ) ^ (-53 : Int) ≤
+        3 * (2 : ℝ) ^ (-53 : Int) := by norm_num
+    have h5 := mul_le_mul_of_nonneg_right h4 (mul_nonneg (by norm_num : (0 : ℝ) ≤ 2) (abs_nonneg u))
+    have heq : ((2 : ℝ) ^ (-53 : Int) * (1 + (2 : ℝ) ^ (-53 : Int)) +
+        (2 : ℝ) ^ (-53 : Int)) * (2 * |u|) =
+      (2 : ℝ) ^ (-53 : Int) * ((1 + (2 : ℝ) ^ (-53 : Int)) * (2 * |u|)) +
+        (2 : ℝ) ^ (-53 : Int) * (2 * |u|) := by ring
+    linarith only [htri, htwice_round_err, h3, h1, h5, heq]
+  have htwice_ub :
+      |(numerical64 twiceRatio : ℝ)| ≤ (1 + 3 * (2 : ℝ) ^ (-53 : Int)) * (2 * |u|) := by
+    have htri := abs_add_le ((numerical64 twiceRatio : ℝ) - 2 * u) (2 * u)
+    rw [sub_add_cancel, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)] at htri
+    have heq : (1 + 3 * (2 : ℝ) ^ (-53 : Int)) * (2 * |u|) =
+        2 * |u| + 3 * (2 : ℝ) ^ (-53 : Int) * (2 * |u|) := by ring
+    linarith only [htri, htwice_err, heq]
+  have htwice_lo : (2 : ℝ) ^ (-26 : Int) ≤ |(numerical64 twiceRatio : ℝ)| := by
+    have htri := abs_add_le (2 * u - (numerical64 twiceRatio : ℝ)) (numerical64 twiceRatio : ℝ)
+    rw [sub_add_cancel, abs_sub_comm, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)] at htri
+    have heq : (1 - 3 * (2 : ℝ) ^ (-53 : Int)) * (2 * |u|) =
+        2 * |u| - 3 * (2 : ℝ) ^ (-53 : Int) * (2 * |u|) := by ring
+    have htwice_lb :
+        (1 - 3 * (2 : ℝ) ^ (-53 : Int)) * (2 * |u|) ≤ |(numerical64 twiceRatio : ℝ)| := by
+      linarith only [htri, htwice_err, heq]
+    have h1 : (1 / 2 : ℝ) ≤ 1 - 3 * (2 : ℝ) ^ (-53 : Int) := by norm_num
+    have h2 : (1 / 2 : ℝ) * (2 * (2 : ℝ) ^ (-26 : Int)) ≤
+        (1 - 3 * (2 : ℝ) ^ (-53 : Int)) * (2 * |u|) :=
+      mul_le_mul h1 (by linarith only [hu_lo]) (by norm_num) (by norm_num)
+    have h3 : (2 : ℝ) ^ (-26 : Int) = (1 / 2 : ℝ) * (2 * (2 : ℝ) ^ (-26 : Int)) := by ring
+    exact le_trans (le_of_eq h3) (le_trans h2 htwice_lb)
+  exact ⟨htwiceFin, htwice_err, htwice_ub, htwice_lo⟩
+
+private theorem lnMantissa_prod_bounds (twiceRatio polynomial : Binary64) (m u : ℝ)
+    (htwiceFin : twiceRatio.Finite) (hpolyFin : polynomial.Finite)
+    (hu_abs : |u| ≤ 1716 / 10000) (hm_eq_div : (1 + u) / (1 - u) = m)
+    (htwice_err : |(numerical64 twiceRatio : ℝ) - 2 * u| ≤ 3 * (2 : ℝ) ^ (-53 : Int) * (2 * |u|))
+    (htwice_ub : |(numerical64 twiceRatio : ℝ)| ≤ (1 + 3 * (2 : ℝ) ^ (-53 : Int)) * (2 * |u|))
+    (htwice_lo : (2 : ℝ) ^ (-26 : Int) ≤ |(numerical64 twiceRatio : ℝ)|)
+    (hpoly_abs : |(numerical64 polynomial : ℝ)| ≤ 3 / 2)
+    (hpoly_err :
+      |(numerical64 polynomial : ℝ) - evalHorner (u ^ 2) 0 lnExactCoeffs| ≤ (2 : ℝ) ^ (-51 : Int))
+    (hpoly_lb : (1 / 2 : ℝ) ≤ |(numerical64 polynomial : ℝ)|) :
+    let lnMantissa := twiceRatio.mul polynomial
+    lnMantissa.Finite ∧
+      |(numerical64 lnMantissa : ℝ) - Real.log m| ≤
+        (7 / 10000000000000 : ℝ) * |Real.log m| := by
+  dsimp only
+  set lnMantissa := twiceRatio.mul polynomial
+  have h2u_nn : 0 ≤ 2 * |u| := mul_nonneg (by norm_num) (abs_nonneg u)
+  have hu_lt1 : |u| < 1 := lt_of_le_of_lt hu_abs (by norm_num)
+  have hu_sq_le : u ^ 2 ≤ 3 / 100 := by
+    have h1 : |u| ^ 2 ≤ (1716 / 10000 : ℝ) ^ 2 :=
+      pow_le_pow_left₀ (abs_nonneg u) hu_abs 2
+    rw [sq_abs] at h1
+    exact le_trans h1 (by norm_num)
+  have hln_bound_q : |numerical64 twiceRatio * numerical64 polynomial| ≤ 65536 := by
+    have hr : |(numerical64 twiceRatio : ℝ) * (numerical64 polynomial : ℝ)| ≤ 65536 := by
+      rw [abs_mul]
+      have ht1 : |(numerical64 twiceRatio : ℝ)| ≤ 1 := by
+        have h1 : (1 + 3 * (2 : ℝ) ^ (-53 : Int)) * (2 * |u|) ≤
+            (1 + 3 * (2 : ℝ) ^ (-53 : Int)) * (2 * (1716 / 10000)) :=
+          mul_le_mul_of_nonneg_left (by linarith only [hu_abs]) (by norm_num)
+        have h2 : (1 + 3 * (2 : ℝ) ^ (-53 : Int)) * (2 * (1716 / 10000 : ℝ)) ≤ 1 := by norm_num
+        exact le_trans htwice_ub (le_trans h1 h2)
+      exact le_trans (mul_le_mul ht1 hpoly_abs (abs_nonneg _) (by norm_num)) (by norm_num)
+    exact (Rat.cast_le (K := ℝ)).mp (by push_cast; exact hr)
+  have hlnFin : lnMantissa.Finite :=
+    (binary64_mul_finite_error twiceRatio polynomial htwiceFin hpolyFin hln_bound_q).1
+  have hlnRound := binary64_mul_roundNearestEven twiceRatio polynomial htwiceFin hpolyFin hlnFin
+  have htp_ge_min : (2 : ℝ) ^ (-1022 : Int) ≤
+      |(numerical64 twiceRatio : ℝ) * (numerical64 polynomial : ℝ)| := by
+    rw [abs_mul]
+    have hprod : (2 : ℝ) ^ (-26 : Int) * (1 / 2 : ℝ) ≤
+        |(numerical64 twiceRatio : ℝ)| * |(numerical64 polynomial : ℝ)| :=
+      mul_le_mul htwice_lo hpoly_lb (by norm_num) (abs_nonneg _)
+    have hmin : (2 : ℝ) ^ (-1022 : Int) ≤ (2 : ℝ) ^ (-26 : Int) * (1 / 2 : ℝ) := by
+      have hpow : (2 : ℝ) ^ (-26 : Int) * (1 / 2 : ℝ) = (2 : ℝ) ^ (-27 : Int) := by norm_num
+      rw [hpow]
+      exact zpow_le_zpow_right₀ (by norm_num) (by decide)
+    exact le_trans hmin hprod
+  have hln_round_err :
+      |(numerical64 lnMantissa : ℝ) -
+        (numerical64 twiceRatio : ℝ) * (numerical64 polynomial : ℝ)| ≤
+      2 * (2 : ℝ) ^ (-53 : Int) * (2 * |u|) := by
+    have h1 :=
+      roundAt64_rel ((numerical64 twiceRatio : ℝ) * (numerical64 polynomial : ℝ)) htp_ge_min
+    rw [← hlnRound, abs_mul] at h1
+    have h2 : |(numerical64 twiceRatio : ℝ)| * |(numerical64 polynomial : ℝ)| ≤
+        ((1 + 3 * (2 : ℝ) ^ (-53 : Int)) * (2 * |u|)) * (3 / 2) :=
+      mul_le_mul htwice_ub hpoly_abs (abs_nonneg _) (mul_nonneg (by norm_num) h2u_nn)
+    have h3 :
+        (2 : ℝ) ^ (-53 : Int) * (((1 + 3 * (2 : ℝ) ^ (-53 : Int)) * (2 * |u|)) * (3 / 2)) ≤
+          2 * (2 : ℝ) ^ (-53 : Int) * (2 * |u|) := by
+      have hc : (2 : ℝ) ^ (-53 : Int) * ((1 + 3 * (2 : ℝ) ^ (-53 : Int)) * (3 / 2)) ≤
+          2 * (2 : ℝ) ^ (-53 : Int) := by norm_num
+      have hm := mul_le_mul_of_nonneg_right hc h2u_nn
+      have heq : (2 : ℝ) ^ (-53 : Int) *
+          (((1 + 3 * (2 : ℝ) ^ (-53 : Int)) * (2 * |u|)) * (3 / 2)) =
+        (2 : ℝ) ^ (-53 : Int) * ((1 + 3 * (2 : ℝ) ^ (-53 : Int)) * (3 / 2)) * (2 * |u|) := by ring
+      linarith only [hm, heq]
+    exact le_trans h1 (le_trans (mul_le_mul_of_nonneg_left h2 (by norm_num)) h3)
+  have hln_alg_err :
+      |(numerical64 twiceRatio : ℝ) * (numerical64 polynomial : ℝ) -
+        2 * u * evalHorner (u ^ 2) 0 lnExactCoeffs| ≤
+      9 * (2 : ℝ) ^ (-53 : Int) * (2 * |u|) := by
+    have hsplit :
+        (numerical64 twiceRatio : ℝ) * (numerical64 polynomial : ℝ) -
+          2 * u * evalHorner (u ^ 2) 0 lnExactCoeffs =
+        ((numerical64 twiceRatio : ℝ) - 2 * u) * (numerical64 polynomial : ℝ) +
+          (2 * u) * ((numerical64 polynomial : ℝ) - evalHorner (u ^ 2) 0 lnExactCoeffs) := by
+      ring
+    have htri := abs_add_le
+      (((numerical64 twiceRatio : ℝ) - 2 * u) * (numerical64 polynomial : ℝ))
+      ((2 * u) * ((numerical64 polynomial : ℝ) - evalHorner (u ^ 2) 0 lnExactCoeffs))
+    rw [← hsplit, abs_mul, abs_mul, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)] at htri
+    have ht1 :
+        |(numerical64 twiceRatio : ℝ) - 2 * u| * |(numerical64 polynomial : ℝ)| ≤
+          (3 * (2 : ℝ) ^ (-53 : Int) * (2 * |u|)) * (3 / 2) :=
+      mul_le_mul htwice_err hpoly_abs (abs_nonneg _) (mul_nonneg (by norm_num) h2u_nn)
+    have ht2 :
+        2 * |u| * |(numerical64 polynomial : ℝ) - evalHorner (u ^ 2) 0 lnExactCoeffs| ≤
+          (2 * |u|) * (2 : ℝ) ^ (-51 : Int) :=
+      mul_le_mul_of_nonneg_left hpoly_err h2u_nn
+    have hc : (3 * (2 : ℝ) ^ (-53 : Int)) * (3 / 2) + (2 : ℝ) ^ (-51 : Int) ≤
+        9 * (2 : ℝ) ^ (-53 : Int) := by norm_num
+    have hm := mul_le_mul_of_nonneg_right hc h2u_nn
+    calc
+      |(numerical64 twiceRatio : ℝ) * (numerical64 polynomial : ℝ) -
+          2 * u * evalHorner (u ^ 2) 0 lnExactCoeffs| ≤
+          |(numerical64 twiceRatio : ℝ) - 2 * u| * |(numerical64 polynomial : ℝ)| +
+            2 * |u| * |(numerical64 polynomial : ℝ) - evalHorner (u ^ 2) 0 lnExactCoeffs| := htri
+      _ ≤ (3 * (2 : ℝ) ^ (-53 : Int) * (2 * |u|)) * (3 / 2) +
+            (2 * |u|) * (2 : ℝ) ^ (-51 : Int) := add_le_add ht1 ht2
+      _ = ((3 * (2 : ℝ) ^ (-53 : Int)) * (3 / 2) + (2 : ℝ) ^ (-51 : Int)) * (2 * |u|) := by ring
+      _ ≤ 9 * (2 : ℝ) ^ (-53 : Int) * (2 * |u|) := hm
+  have hseries := atanh_series_bounds u hu_lt1 8
+  rw [hm_eq_div, ← evalHorner_lnExact u] at hseries
+  have htrunc :
+      |Real.log m - 2 * u * evalHorner (u ^ 2) 0 lnExactCoeffs| ≤
+        ((3 / 100 : ℝ) ^ 8 / (97 / 100)) * (2 * |u|) := by
+    refine le_trans hseries.2 ?_
+    have hpow17 : 2 * |u| ^ (2 * 8 + 1) / (1 - u ^ 2) =
+        ((u ^ 2) ^ 8 / (1 - u ^ 2)) * (2 * |u|) := by
+      have h1 : |u| ^ 17 = (u ^ 2) ^ 8 * |u| := by
+        rw [← sq_abs, ← pow_mul]
+        ring
+      rw [show 2 * 8 + 1 = 17 by decide, h1]
+      ring
+    rw [hpow17]
+    have hnum : (u ^ 2) ^ 8 ≤ (3 / 100 : ℝ) ^ 8 := pow_le_pow_left₀ (sq_nonneg u) hu_sq_le 8
+    have hden1 : (97 / 100 : ℝ) ≤ 1 - u ^ 2 := by linarith only [hu_sq_le]
+    have hfrac : (u ^ 2) ^ 8 / (1 - u ^ 2) ≤ (3 / 100 : ℝ) ^ 8 / (97 / 100) := by
+      calc
+        (u ^ 2) ^ 8 / (1 - u ^ 2) ≤ (3 / 100 : ℝ) ^ 8 / (1 - u ^ 2) :=
+          div_le_div_of_nonneg_right hnum (by linarith only [hden1])
+        _ ≤ (3 / 100 : ℝ) ^ 8 / (97 / 100) :=
+          div_le_div_of_nonneg_left (by norm_num) (by norm_num) hden1
+    exact mul_le_mul_of_nonneg_right hfrac h2u_nn
+  have htotal :
+      |(numerical64 lnMantissa : ℝ) - Real.log m| ≤
+        (7 / 10000000000000 : ℝ) * (2 * |u|) := by
+    have ht1 := abs_add_le
+      ((numerical64 lnMantissa : ℝ) - 2 * u * evalHorner (u ^ 2) 0 lnExactCoeffs)
+      (2 * u * evalHorner (u ^ 2) 0 lnExactCoeffs - Real.log m)
+    rw [sub_add_sub_cancel, abs_sub_comm (2 * u * evalHorner (u ^ 2) 0 lnExactCoeffs)] at ht1
+    have ht2 := abs_add_le
+      ((numerical64 lnMantissa : ℝ) -
+        (numerical64 twiceRatio : ℝ) * (numerical64 polynomial : ℝ))
+      ((numerical64 twiceRatio : ℝ) * (numerical64 polynomial : ℝ) -
+        2 * u * evalHorner (u ^ 2) 0 lnExactCoeffs)
+    rw [sub_add_sub_cancel] at ht2
+    have hconst :
+        2 * (2 : ℝ) ^ (-53 : Int) + 9 * (2 : ℝ) ^ (-53 : Int) +
+          (3 / 100 : ℝ) ^ 8 / (97 / 100) ≤ 7 / 10000000000000 := by norm_num
+    have hm := mul_le_mul_of_nonneg_right hconst h2u_nn
+    calc
+      |(numerical64 lnMantissa : ℝ) - Real.log m| ≤
+          |(numerical64 lnMantissa : ℝ) - 2 * u * evalHorner (u ^ 2) 0 lnExactCoeffs| +
+            |Real.log m - 2 * u * evalHorner (u ^ 2) 0 lnExactCoeffs| := ht1
+      _ ≤ (|(numerical64 lnMantissa : ℝ) -
+              (numerical64 twiceRatio : ℝ) * (numerical64 polynomial : ℝ)| +
+            |(numerical64 twiceRatio : ℝ) * (numerical64 polynomial : ℝ) -
+              2 * u * evalHorner (u ^ 2) 0 lnExactCoeffs|) +
+            |Real.log m - 2 * u * evalHorner (u ^ 2) 0 lnExactCoeffs| :=
+          add_le_add ht2 (le_refl _)
+      _ ≤ (2 * (2 : ℝ) ^ (-53 : Int) * (2 * |u|) + 9 * (2 : ℝ) ^ (-53 : Int) * (2 * |u|)) +
+            ((3 / 100 : ℝ) ^ 8 / (97 / 100)) * (2 * |u|) :=
+          add_le_add (add_le_add hln_round_err hln_alg_err) htrunc
+      _ = (2 * (2 : ℝ) ^ (-53 : Int) + 9 * (2 : ℝ) ^ (-53 : Int) +
+            (3 / 100 : ℝ) ^ 8 / (97 / 100)) * (2 * |u|) := by ring
+      _ ≤ (7 / 10000000000000 : ℝ) * (2 * |u|) := hm
+  exact ⟨hlnFin, le_trans htotal (mul_le_mul_of_nonneg_left hseries.1 (by norm_num))⟩
 
 private theorem lnMantissa_rel_error (mantissa : Binary64) (q : Nat)
-    (hq_lo : 2 ^ 23 ≤ q) (hq_hi : q < 2 ^ 25)
+    (_hq_lo : 2 ^ 23 ≤ q) (hq_hi : q < 2 ^ 25)
     (hmantFin : mantissa.Finite)
     (hmantVal : numerical64 mantissa = (q : ℚ) * (2 : ℚ) ^ (-24 : Int))
     (hmantLo : numerical64 Portable.sqrt2 / 2 < numerical64 mantissa)
@@ -539,508 +1153,51 @@ private theorem lnMantissa_rel_error (mantissa : Binary64) (q : Nat)
       |(numerical64 lnMantissa : ℝ) - Real.log (numerical64 mantissa : ℝ)| ≤
         (7 / 10000000000000 : ℝ) * |Real.log (numerical64 mantissa : ℝ)| := by
   dsimp only
-  set one := Binary64.ofUInt64 1
-  set two := Binary64.ofUInt64 2
-  set numerator := mantissa.sub one
-  set denominator := mantissa.add one
-  set ratio := numerator.div denominator
-  set ratioSq := ratio.mul ratio
-  set polynomial := Binary64.hornerFrom ratioSq ⟨0⟩ Portable.lnCoefficients
-  set twiceRatio := two.mul ratio
-  set lnMantissa := twiceRatio.mul polynomial
+  have hsetup := lnMantissa_ratio_setup mantissa q hq_hi hmantFin hmantVal hmantLo hmantHi
+  dsimp only at hsetup
+  obtain ⟨hm_lo, hm_hi, hm_dyad, hratFin, hratRound⟩ := hsetup
+  have hlog := lnMantissa_log_bound (numerical64 mantissa : ℝ) hm_lo hm_hi
+  dsimp only at hlog
+  obtain ⟨hden_pos, hu_abs, hm_eq_div, hlogm_abs⟩ := hlog
   set m : ℝ := (numerical64 mantissa : ℝ)
-  have hm_lo_q : (70710 / 100000 : ℚ) < numerical64 mantissa := by
-    have hq1 : (70710 / 100000 : ℚ) < numerical64 Portable.sqrt2 / 2 := by
-      rw [sqrt2_value]; norm_num
-    exact lt_trans hq1 hmantLo
-  have hm_hi_q : numerical64 mantissa < (141422 / 100000 : ℚ) := by
-    have hq2 : numerical64 Portable.sqrt2 < (141422 / 100000 : ℚ) := by
-      rw [sqrt2_value]; norm_num
-    exact lt_of_le_of_lt hmantHi hq2
-  have hm_lo : (70710 / 100000 : ℝ) < m := by
-    have h := Rat.cast_lt (K := ℝ).mpr hm_lo_q
-    simpa [m] using h
-  have hm_hi : m < (141422 / 100000 : ℝ) := by
-    have h := Rat.cast_lt (K := ℝ).mpr hm_hi_q
-    simpa [m] using h
-  have hm_dyad : m = (q : ℝ) * (2 : ℝ) ^ (-24 : Int) := by
-    have hr := congrArg (fun x : ℚ => (x : ℝ)) hmantVal
-    simpa only [m, Rat.cast_mul, Rat.cast_natCast, Rat.cast_zpow, Rat.cast_ofNat] using hr
-  have hnum_bound_q : |numerical64 mantissa - numerical64 one| ≤ 65536 := by
-    rw [one64_value, abs_le]
-    constructor <;> linarith
-  have hnumFin : numerator.Finite :=
-    (binary64_sub_finite_error mantissa one hmantFin one64_finite hnum_bound_q).1
-  have hnumVal : (numerical64 numerator : ℝ) = m - 1 := by
-    have hr := binary64_sub_roundNearestEven mantissa one hmantFin one64_finite hnumFin
-    rw [one64_value] at hr
-    push_cast at hr
-    have hdyad : m - 1 = (((q : Int) - 2 ^ 24 : Int) : ℝ) * (2 : ℝ) ^ (-24 : Int) := by
-      rw [hm_dyad]
-      push_cast
-      norm_num
-      ring
-    change (numerical64 numerator : ℝ) = roundNearestEven Format.binary64 (m - 1) at hr
-    rw [hr, hdyad, roundNearestEven_dyadic_exact Format.binary64 ((q : Int) - 2 ^ 24) (-24)
-      (by change ((q : Int) - 2 ^ 24).natAbs < 2 ^ 53; omega) (by decide), ← hdyad]
-  have hden_bound_q : |numerical64 mantissa + numerical64 one| ≤ 65536 := by
-    rw [one64_value, abs_le]
-    constructor <;> linarith
-  have hdenFin : denominator.Finite :=
-    (binary64_add_finite_error mantissa one hmantFin one64_finite hden_bound_q).1
-  have hdenVal : (numerical64 denominator : ℝ) = m + 1 := by
-    have hr := binary64_add_roundNearestEven mantissa one hmantFin one64_finite hdenFin
-    rw [one64_value] at hr
-    push_cast at hr
-    have hdyad : m + 1 = (((q : Int) + 2 ^ 24 : Int) : ℝ) * (2 : ℝ) ^ (-24 : Int) := by
-      rw [hm_dyad]
-      push_cast
-      norm_num
-      ring
-    change (numerical64 denominator : ℝ) = roundNearestEven Format.binary64 (m + 1) at hr
-    rw [hr, hdyad, roundNearestEven_dyadic_exact Format.binary64 ((q : Int) + 2 ^ 24) (-24)
-      (by change ((q : Int) + 2 ^ 24).natAbs < 2 ^ 53; omega) (by decide), ← hdyad]
-  have hden_pos_r : (0 : ℝ) < m + 1 := by linarith
-  have hden_ne_q : numerical64 denominator ≠ 0 := by
-    intro h0
-    have hr : (numerical64 denominator : ℝ) = 0 := by simp [h0]
-    linarith
   set u : ℝ := (m - 1) / (m + 1)
-  have hu_abs : |u| ≤ 1716 / 10000 := by
-    dsimp [u]
-    rw [abs_div, abs_of_pos hden_pos_r, div_le_iff₀ hden_pos_r, abs_le]
-    constructor <;> linarith
-  have hu_lt1 : |u| < 1 := lt_of_le_of_lt hu_abs (by norm_num)
-  have hu_sq_le : u ^ 2 ≤ 3 / 100 := by
-    have h1 : |u| ^ 2 ≤ (1716 / 10000 : ℝ) ^ 2 :=
-      pow_le_pow_left₀ (abs_nonneg u) hu_abs 2
-    rw [sq_abs] at h1
-    linarith [show ((1716 / 10000 : ℝ) ^ 2) ≤ 3 / 100 by norm_num]
-  have hm_eq_div : (1 + u) / (1 - u) = m := by
-    dsimp [u]
-    have hne : m + 1 ≠ 0 := ne_of_gt hden_pos_r
-    field_simp
-    ring
-  have hlogm_abs : |Real.log m| ≤ 355 / 1000 := by
-    have hb1 := (atanh_series_bounds u hu_lt1 1).2
-    rw [hm_eq_div] at hb1
-    simp only [Finset.range_one, Finset.sum_singleton, mul_zero, zero_add, pow_one,
-      Nat.cast_zero, div_one] at hb1
-    have hcube : 2 * |u| ^ 3 / (1 - u ^ 2) ≤ 2 * (1716 / 10000 : ℝ) ^ 3 / (97 / 100) := by
-      have hnum : 2 * |u| ^ 3 ≤ 2 * (1716 / 10000 : ℝ) ^ 3 :=
-        mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (abs_nonneg u) hu_abs 3) (by norm_num)
-      have hden1 : (97 / 100 : ℝ) ≤ 1 - u ^ 2 := by linarith
-      calc
-        2 * |u| ^ 3 / (1 - u ^ 2) ≤ 2 * (1716 / 10000 : ℝ) ^ 3 / (1 - u ^ 2) :=
-          div_le_div_of_nonneg_right hnum (by linarith)
-        _ ≤ 2 * (1716 / 10000 : ℝ) ^ 3 / (97 / 100) :=
-          div_le_div_of_nonneg_left (by positivity) (by norm_num) hden1
-    have htri := abs_add_le (Real.log m - 2 * u) (2 * u)
-    rw [sub_add_cancel, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)] at htri
-    have hnum_eval :
-        2 * (1716 / 10000 : ℝ) ^ 3 / (97 / 100) + 2 * (1716 / 10000) ≤ 355 / 1000 := by
-      norm_num
-    linarith
-  have hrat_bound_q : |numerical64 numerator / numerical64 denominator| ≤ 65536 := by
-    have hr : |(numerical64 numerator : ℝ) / (numerical64 denominator : ℝ)| ≤ 65536 := by
-      rw [hnumVal, hdenVal]
-      exact le_trans hu_abs (by norm_num)
-    exact (Rat.cast_le (K := ℝ)).mp (by push_cast; exact hr)
-  have hratFin : ratio.Finite :=
-    (binary64_div_finite_error numerator denominator hnumFin hdenFin hden_ne_q hrat_bound_q).1
-  have hratRound : (numerical64 ratio : ℝ) = roundNearestEven Format.binary64 u := by
-    have hr := binary64_div_roundNearestEven numerator denominator hnumFin hdenFin hden_ne_q hratFin
-    rw [hnumVal, hdenVal] at hr
-    exact hr
+  set ratio := (mantissa.sub (Binary64.ofUInt64 1)).div (mantissa.add (Binary64.ofUInt64 1))
   by_cases hq_one : q = 2 ^ 24
-  · have hm_one : m = 1 := by
-      rw [hm_dyad, hq_one]
-      norm_num
-    have hu_zero : u = 0 := by dsimp [u]; rw [hm_one]; ring
+  · have hm_one : m = 1 := by rw [hm_dyad, hq_one]; norm_num
     have hrat_zero : (numerical64 ratio : ℝ) = 0 := by
-      rw [hratRound, hu_zero, roundNearestEven_zero]
-    have hrat_zero_q : numerical64 ratio = 0 :=
-      (Rat.cast_inj (α := ℝ)).mp (by simpa using hrat_zero)
-    have hsqFin : ratioSq.Finite :=
-      (binary64_mul_finite_error ratio ratio hratFin hratFin
-        (by rw [hrat_zero_q]; norm_num)).1
-    have hsq_zero : (numerical64 ratioSq : ℝ) = 0 := by
-      have hr := binary64_mul_roundNearestEven ratio ratio hratFin hratFin hsqFin
-      rw [hrat_zero_q] at hr
-      simpa [roundNearestEven_zero] using hr
-    have hcoeff_f2 : List.Forall₂
-        (fun (c : Binary64) (r : ℝ) =>
-          c.Finite ∧ |(numerical64 c : ℝ)| ≤ 1 + (2 : ℝ) ^ (-53 : Int) ∧
-            |(numerical64 c : ℝ) - r| ≤ (2 : ℝ) ^ (-53 : Int))
-        Portable.lnCoefficients lnExactCoeffs :=
-      forall₂_coefficients ([15, 13, 11, 9, 7, 5, 3, 1] : List UInt64) (by
-        intro d hd
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
-        rcases hd with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide)
-    have hpoly := hornerFrom_error ratioSq 0 Portable.lnCoefficients lnExactCoeffs
-      (3 / 100) (3 / 2) (1 + (2 : ℝ) ^ (-53 : Int)) 0 ((2 : ℝ) ^ (-53 : Int)) (-4) 1
-      hsqFin (by norm_num) (by norm_num) (by norm_num)
-      (by rw [hsq_zero]; norm_num) (by norm_num) (by rw [hsq_zero]; norm_num)
-      (by decide) (by decide) (by decide) (by decide)
-      (by norm_num) (by norm_num) (by norm_num) hcoeff_f2
-    have htwiceFin : twiceRatio.Finite :=
-      (binary64_mul_finite_error two ratio two64_finite hratFin
-        (by rw [two64_value, hrat_zero_q]; norm_num)).1
-    have htwice_zero : (numerical64 twiceRatio : ℝ) = 0 := by
-      have hr := binary64_mul_roundNearestEven two ratio two64_finite hratFin htwiceFin
-      rw [two64_value, hrat_zero_q] at hr
-      simpa [roundNearestEven_zero] using hr
-    have htwice_zero_q : numerical64 twiceRatio = 0 :=
-      (Rat.cast_inj (α := ℝ)).mp (by simpa using htwice_zero)
-    have hlnFin : lnMantissa.Finite :=
-      (binary64_mul_finite_error twiceRatio polynomial htwiceFin hpoly.1
-        (by rw [htwice_zero_q]; norm_num)).1
-    have hln_zero : (numerical64 lnMantissa : ℝ) = 0 := by
-      have hr := binary64_mul_roundNearestEven twiceRatio polynomial htwiceFin hpoly.1 hlnFin
-      rw [htwice_zero_q] at hr
-      simpa [roundNearestEven_zero] using hr
-    refine ⟨hlnFin, hlogm_abs, ?_⟩
-    rw [hln_zero, hm_one, Real.log_one]
+      have hu0 : u = 0 := by dsimp [u]; rw [hm_one]; ring
+      rw [hratRound, hu0, roundNearestEven_zero]
+    have hz := lnMantissa_zero_case ratio hratFin hrat_zero
+    dsimp only at hz
+    refine ⟨hz.1, hlogm_abs, ?_⟩
+    rw [hz.2, hm_one, Real.log_one]
     norm_num
-  · have hm_diff_ge : (2 : ℝ) ^ (-24 : Int) ≤ |m - 1| := by
-      have hdyad : m - 1 = (((q : Int) - 2 ^ 24 : Int) : ℝ) * (2 : ℝ) ^ (-24 : Int) := by
-        rw [hm_dyad]; push_cast; norm_num; ring
-      have hnz : 1 ≤ ((q : Int) - 2 ^ 24).natAbs := by omega
-      have habs_int : (1 : ℝ) ≤ |(((q : Int) - 2 ^ 24 : Int) : ℝ)| := by
-        rw [← Int.cast_abs, Int.abs_eq_natAbs, Int.cast_natCast]
-        exact_mod_cast hnz
-      rw [hdyad, abs_mul, abs_of_pos (zpow_pos (by norm_num : (0 : ℝ) < 2) (-24 : Int))]
-      calc
-        (2 : ℝ) ^ (-24 : Int) = 1 * (2 : ℝ) ^ (-24 : Int) := (one_mul _).symm
-        _ ≤ _ := mul_le_mul_of_nonneg_right habs_int (le_of_lt (zpow_pos (by norm_num) _))
-    have hu_lo : (2 : ℝ) ^ (-26 : Int) ≤ |u| := by
-      dsimp [u]
-      rw [abs_div, abs_of_pos hden_pos_r, le_div_iff₀ hden_pos_r]
-      have h1 : (2 : ℝ) ^ (-26 : Int) * (m + 1) ≤ (2 : ℝ) ^ (-26 : Int) * 4 :=
-        mul_le_mul_of_nonneg_left (by linarith) (le_of_lt (zpow_pos (by norm_num) _))
-      have h2 : (2 : ℝ) ^ (-26 : Int) * 4 = (2 : ℝ) ^ (-24 : Int) := by norm_num
-      linarith
-    have hu_ge_min : (2 : ℝ) ^ (-1022 : Int) ≤ |u| :=
-      le_trans (zpow_le_zpow_right₀ (by norm_num) (by decide)) hu_lo
-    have hrat_err : |(numerical64 ratio : ℝ) - u| ≤ (2 : ℝ) ^ (-53 : Int) * |u| := by
-      rw [hratRound]
-      exact roundAt64_rel u hu_ge_min
-    set r : ℝ := (numerical64 ratio : ℝ)
-    have hr_ub : |r| ≤ (1 + (2 : ℝ) ^ (-53 : Int)) * |u| := by
-      have htri := abs_add_le (r - u) u
-      rw [sub_add_cancel] at htri
-      linarith [show (1 + (2 : ℝ) ^ (-53 : Int)) * |u| = |u| + (2 : ℝ) ^ (-53 : Int) * |u| by ring]
-    have hr_lb : (1 - (2 : ℝ) ^ (-53 : Int)) * |u| ≤ |r| := by
-      have htri := abs_add_le (u - r) r
-      rw [sub_add_cancel, abs_sub_comm] at htri
-      linarith [show (1 - (2 : ℝ) ^ (-53 : Int)) * |u| = |u| - (2 : ℝ) ^ (-53 : Int) * |u| by ring]
-    have hr_le_const : |r| ≤ 1717 / 10000 := by
-      have h1 :
-          (1 + (2 : ℝ) ^ (-53 : Int)) * |u| ≤ (1 + (2 : ℝ) ^ (-53 : Int)) * (1716 / 10000) :=
-        mul_le_mul_of_nonneg_left hu_abs (by positivity)
-      have h2 : (1 + (2 : ℝ) ^ (-53 : Int)) * (1716 / 10000 : ℝ) ≤ 1717 / 10000 := by norm_num
-      exact le_trans hr_ub (le_trans h1 h2)
-    have hr_ge_pow : (2 : ℝ) ^ (-27 : Int) ≤ |r| := by
-      have h1 : (1 / 2 : ℝ) ≤ 1 - (2 : ℝ) ^ (-53 : Int) := by norm_num
-      have h2 : (1 / 2 : ℝ) * (2 : ℝ) ^ (-26 : Int) ≤ (1 - (2 : ℝ) ^ (-53 : Int)) * |u| :=
-        mul_le_mul h1 hu_lo (by positivity) (by norm_num)
-      have h3 : (2 : ℝ) ^ (-27 : Int) = (1 / 2 : ℝ) * (2 : ℝ) ^ (-26 : Int) := by norm_num
-      exact le_trans (le_of_eq h3) (le_trans h2 hr_lb)
-    have hsq_bound_q : |numerical64 ratio * numerical64 ratio| ≤ 65536 := by
-      have hr : |r * r| ≤ 65536 := by
-        rw [abs_mul]
-        exact le_trans (mul_le_mul hr_le_const hr_le_const (abs_nonneg r) (by norm_num))
-          (by norm_num)
-      exact (Rat.cast_le (K := ℝ)).mp (by push_cast; exact hr)
-    have hsqFin : ratioSq.Finite :=
-      (binary64_mul_finite_error ratio ratio hratFin hratFin hsq_bound_q).1
-    have hsqRound : (numerical64 ratioSq : ℝ) = roundNearestEven Format.binary64 (r ^ 2) := by
-      have hr := binary64_mul_roundNearestEven ratio ratio hratFin hratFin hsqFin
-      rw [sq]
-      exact hr
-    have hr2_ge_min : (2 : ℝ) ^ (-1022 : Int) ≤ |r ^ 2| := by
-      rw [abs_pow]
-      have h1 : ((2 : ℝ) ^ (-27 : Int)) ^ 2 ≤ |r| ^ 2 :=
-        pow_le_pow_left₀ (by positivity) hr_ge_pow 2
-      have h2 : (2 : ℝ) ^ (-1022 : Int) ≤ ((2 : ℝ) ^ (-27 : Int)) ^ 2 := by
-        rw [← zpow_natCast ((2 : ℝ) ^ (-27 : Int)) 2, ← zpow_mul]
-        exact zpow_le_zpow_right₀ (by norm_num) (by decide)
-      exact le_trans h2 h1
-    have hsq_round_err : |(numerical64 ratioSq : ℝ) - r ^ 2| ≤ (2 : ℝ) ^ (-53 : Int) * r ^ 2 := by
-      rw [hsqRound]
-      have h := roundAt64_rel (r ^ 2) hr2_ge_min
-      rwa [abs_of_nonneg (sq_nonneg r)] at h
-    have hr2_diff :
-        |r ^ 2 - u ^ 2| ≤ (2 + (2 : ℝ) ^ (-53 : Int)) * (2 : ℝ) ^ (-53 : Int) * u ^ 2 := by
-      have hfac : r ^ 2 - u ^ 2 = (r - u) * (r + u) := by ring
-      have hsum : |r + u| ≤ (2 + (2 : ℝ) ^ (-53 : Int)) * |u| := by
-        have ht := abs_add_le r u
-        linarith [show (2 + (2 : ℝ) ^ (-53 : Int)) * |u| =
-          (1 + (2 : ℝ) ^ (-53 : Int)) * |u| + |u| by ring]
-      rw [hfac, abs_mul]
-      calc
-        |r - u| * |r + u| ≤
-            ((2 : ℝ) ^ (-53 : Int) * |u|) * ((2 + (2 : ℝ) ^ (-53 : Int)) * |u|) :=
-          mul_le_mul hrat_err hsum (abs_nonneg _) (by positivity)
-        _ = (2 + (2 : ℝ) ^ (-53 : Int)) * (2 : ℝ) ^ (-53 : Int) * |u| ^ 2 := by ring
-        _ = (2 + (2 : ℝ) ^ (-53 : Int)) * (2 : ℝ) ^ (-53 : Int) * u ^ 2 := by rw [sq_abs]
-    have hr2_ub : r ^ 2 ≤ (1 + (2 : ℝ) ^ (-53 : Int)) ^ 2 * u ^ 2 := by
-      have h1 : |r| ^ 2 ≤ ((1 + (2 : ℝ) ^ (-53 : Int)) * |u|) ^ 2 :=
-        pow_le_pow_left₀ (abs_nonneg r) hr_ub 2
-      rw [sq_abs, mul_pow, sq_abs] at h1
-      exact h1
-    have hsq_err : |(numerical64 ratioSq : ℝ) - u ^ 2| ≤ (2 : ℝ) ^ (-51 : Int) * u ^ 2 := by
-      have htri := abs_add_le ((numerical64 ratioSq : ℝ) - r ^ 2) (r ^ 2 - u ^ 2)
-      rw [sub_add_sub_cancel] at htri
-      have h1 : (2 : ℝ) ^ (-53 : Int) * r ^ 2 ≤
-          (2 : ℝ) ^ (-53 : Int) * ((1 + (2 : ℝ) ^ (-53 : Int)) ^ 2 * u ^ 2) :=
-        mul_le_mul_of_nonneg_left hr2_ub (by positivity)
-      have hcoeff :
-          (2 : ℝ) ^ (-53 : Int) * (1 + (2 : ℝ) ^ (-53 : Int)) ^ 2 +
-            (2 + (2 : ℝ) ^ (-53 : Int)) * (2 : ℝ) ^ (-53 : Int) ≤ (2 : ℝ) ^ (-51 : Int) := by
-        norm_num
-      have hcomb := mul_le_mul_of_nonneg_right hcoeff (sq_nonneg u)
-      linarith [show ((2 : ℝ) ^ (-53 : Int) * (1 + (2 : ℝ) ^ (-53 : Int)) ^ 2 +
-          (2 + (2 : ℝ) ^ (-53 : Int)) * (2 : ℝ) ^ (-53 : Int)) * u ^ 2 =
-        (2 : ℝ) ^ (-53 : Int) * ((1 + (2 : ℝ) ^ (-53 : Int)) ^ 2 * u ^ 2) +
-          (2 + (2 : ℝ) ^ (-53 : Int)) * (2 : ℝ) ^ (-53 : Int) * u ^ 2 by ring]
-    have hsq_err_const :
-        |(numerical64 ratioSq : ℝ) - u ^ 2| ≤ (2 : ℝ) ^ (-51 : Int) * (3 / 100) :=
-      le_trans hsq_err (mul_le_mul_of_nonneg_left hu_sq_le (by positivity))
-    have hsq_abs : |(numerical64 ratioSq : ℝ)| ≤ 3 / 100 := by
-      have htri := abs_add_le ((numerical64 ratioSq : ℝ) - u ^ 2) (u ^ 2)
-      rw [sub_add_cancel, abs_of_nonneg (sq_nonneg u)] at htri
-      have hu2_tight : u ^ 2 ≤ (1716 / 10000 : ℝ) ^ 2 := by
-        rw [← sq_abs]
-        exact pow_le_pow_left₀ (abs_nonneg u) hu_abs 2
-      have hnum : (2 : ℝ) ^ (-51 : Int) * (3 / 100) + (1716 / 10000 : ℝ) ^ 2 ≤ 3 / 100 := by
-        norm_num
-      linarith
-    have hcoeff_f2 : List.Forall₂
-        (fun (c : Binary64) (r : ℝ) =>
-          c.Finite ∧ |(numerical64 c : ℝ)| ≤ 1 + (2 : ℝ) ^ (-53 : Int) ∧
-            |(numerical64 c : ℝ) - r| ≤ (2 : ℝ) ^ (-53 : Int))
-        Portable.lnCoefficients lnExactCoeffs :=
-      forall₂_coefficients ([15, 13, 11, 9, 7, 5, 3, 1] : List UInt64) (by
-        intro d hd
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
-        rcases hd with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide)
-    have hpoly := hornerFrom_error ratioSq (u ^ 2) Portable.lnCoefficients lnExactCoeffs
-      (3 / 100) (3 / 2) (1 + (2 : ℝ) ^ (-53 : Int))
-      ((2 : ℝ) ^ (-51 : Int) * (3 / 100)) ((2 : ℝ) ^ (-53 : Int)) (-4) 1
-      hsqFin (by norm_num) (by norm_num) (by norm_num)
-      hsq_abs (by rw [abs_of_nonneg (sq_nonneg u)]; exact hu_sq_le) hsq_err_const
-      (by decide) (by decide) (by decide) (by decide)
-      (by norm_num) (by norm_num) (by norm_num) hcoeff_f2
-    have hpoly_err : |(numerical64 polynomial : ℝ) - evalHorner (u ^ 2) 0 lnExactCoeffs| ≤
-        (2 : ℝ) ^ (-51 : Int) := by
-      refine le_trans hpoly.2.2 ?_
-      norm_num
-    have hpoly_lb : (1 / 2 : ℝ) ≤ |(numerical64 polynomial : ℝ)| := by
-      have h1 := evalHorner_lnExact_ge_one u
-      have h2 : evalHorner (u ^ 2) 0 lnExactCoeffs - (numerical64 polynomial : ℝ) ≤ 1 / 2 :=
-        le_trans (abs_sub_le_iff.mp hpoly_err).2 (by norm_num)
-      have h4 : (1 : ℝ) ≤ 1 / 2 + (numerical64 polynomial : ℝ) :=
-        le_trans h1 (sub_le_iff_le_add.mp h2)
-      have h3 : (1 / 2 : ℝ) ≤ (numerical64 polynomial : ℝ) := by linarith only [h4]
-      exact le_trans h3 (le_abs_self _)
-    have htwice_bound_q : |numerical64 two * numerical64 ratio| ≤ 65536 := by
-      have hr : |(2 : ℝ) * r| ≤ 65536 := by
-        rw [abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
-        linarith
-      exact (Rat.cast_le (K := ℝ)).mp (by rw [two64_value]; push_cast; exact hr)
-    have htwiceFin : twiceRatio.Finite :=
-      (binary64_mul_finite_error two ratio two64_finite hratFin htwice_bound_q).1
-    have htwiceRound : (numerical64 twiceRatio : ℝ) = roundNearestEven Format.binary64 (2 * r) := by
-      have hr := binary64_mul_roundNearestEven two ratio two64_finite hratFin htwiceFin
-      rw [two64_value] at hr
-      simpa using hr
-    have h2r_ge_min : (2 : ℝ) ^ (-1022 : Int) ≤ |2 * r| := by
-      rw [abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
-      have h1 : (2 : ℝ) ^ (-1022 : Int) ≤ (2 : ℝ) ^ (-27 : Int) :=
-        zpow_le_zpow_right₀ (by norm_num) (by decide)
-      have hnn : 0 ≤ |r| := abs_nonneg r
-      linarith
-    have htwice_round_err :
-        |(numerical64 twiceRatio : ℝ) - 2 * r| ≤ (2 : ℝ) ^ (-53 : Int) * |2 * r| := by
-      rw [htwiceRound]
-      exact roundAt64_rel (2 * r) h2r_ge_min
-    have htwice_err :
-        |(numerical64 twiceRatio : ℝ) - 2 * u| ≤ 3 * (2 : ℝ) ^ (-53 : Int) * (2 * |u|) := by
-      have htri := abs_add_le ((numerical64 twiceRatio : ℝ) - 2 * r) (2 * r - 2 * u)
-      rw [sub_add_sub_cancel] at htri
-      have h1 : |2 * r - 2 * u| ≤ (2 : ℝ) ^ (-53 : Int) * (2 * |u|) := by
-        rw [show 2 * r - 2 * u = 2 * (r - u) by ring, abs_mul,
-          abs_of_pos (by norm_num : (0 : ℝ) < 2)]
-        linarith
-      have h2 : |2 * r| ≤ (1 + (2 : ℝ) ^ (-53 : Int)) * (2 * |u|) := by
-        rw [abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
-        linarith
-      have h3 : (2 : ℝ) ^ (-53 : Int) * |2 * r| ≤
-          (2 : ℝ) ^ (-53 : Int) * ((1 + (2 : ℝ) ^ (-53 : Int)) * (2 * |u|)) :=
-        mul_le_mul_of_nonneg_left h2 (by positivity)
-      have h4 : (2 : ℝ) ^ (-53 : Int) * (1 + (2 : ℝ) ^ (-53 : Int)) + (2 : ℝ) ^ (-53 : Int) ≤
-          3 * (2 : ℝ) ^ (-53 : Int) := by norm_num
-      have h5 := mul_le_mul_of_nonneg_right h4 (by positivity : 0 ≤ 2 * |u|)
-      linarith [show ((2 : ℝ) ^ (-53 : Int) * (1 + (2 : ℝ) ^ (-53 : Int)) +
-          (2 : ℝ) ^ (-53 : Int)) * (2 * |u|) =
-        (2 : ℝ) ^ (-53 : Int) * ((1 + (2 : ℝ) ^ (-53 : Int)) * (2 * |u|)) +
-          (2 : ℝ) ^ (-53 : Int) * (2 * |u|) by ring]
-    have htwice_ub :
-        |(numerical64 twiceRatio : ℝ)| ≤ (1 + 3 * (2 : ℝ) ^ (-53 : Int)) * (2 * |u|) := by
-      have htri := abs_add_le ((numerical64 twiceRatio : ℝ) - 2 * u) (2 * u)
-      rw [sub_add_cancel, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)] at htri
-      linarith [show (1 + 3 * (2 : ℝ) ^ (-53 : Int)) * (2 * |u|) =
-        2 * |u| + 3 * (2 : ℝ) ^ (-53 : Int) * (2 * |u|) by ring]
-    have htwice_lb :
-        (1 - 3 * (2 : ℝ) ^ (-53 : Int)) * (2 * |u|) ≤ |(numerical64 twiceRatio : ℝ)| := by
-      have htri := abs_add_le (2 * u - (numerical64 twiceRatio : ℝ)) (numerical64 twiceRatio : ℝ)
-      rw [sub_add_cancel, abs_sub_comm, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)] at htri
-      linarith [show (1 - 3 * (2 : ℝ) ^ (-53 : Int)) * (2 * |u|) =
-        2 * |u| - 3 * (2 : ℝ) ^ (-53 : Int) * (2 * |u|) by ring]
-    have hln_bound_q : |numerical64 twiceRatio * numerical64 polynomial| ≤ 65536 := by
-      have hr : |(numerical64 twiceRatio : ℝ) * (numerical64 polynomial : ℝ)| ≤ 65536 := by
-        rw [abs_mul]
-        have ht1 : |(numerical64 twiceRatio : ℝ)| ≤ 1 := by
-          have h1 : (1 + 3 * (2 : ℝ) ^ (-53 : Int)) * (2 * |u|) ≤
-              (1 + 3 * (2 : ℝ) ^ (-53 : Int)) * (2 * (1716 / 10000)) :=
-            mul_le_mul_of_nonneg_left (by linarith) (by positivity)
-          have h2 : (1 + 3 * (2 : ℝ) ^ (-53 : Int)) * (2 * (1716 / 10000 : ℝ)) ≤ 1 := by norm_num
-          exact le_trans htwice_ub (le_trans h1 h2)
-        exact le_trans (mul_le_mul ht1 hpoly.2.1 (abs_nonneg _) (by norm_num)) (by norm_num)
-      exact (Rat.cast_le (K := ℝ)).mp (by push_cast; exact hr)
-    have hlnFin : lnMantissa.Finite :=
-      (binary64_mul_finite_error twiceRatio polynomial htwiceFin hpoly.1 hln_bound_q).1
-    have hlnRound := binary64_mul_roundNearestEven twiceRatio polynomial htwiceFin hpoly.1 hlnFin
-    have htp_ge_min : (2 : ℝ) ^ (-1022 : Int) ≤
-        |(numerical64 twiceRatio : ℝ) * (numerical64 polynomial : ℝ)| := by
-      rw [abs_mul]
-      have ht_lo : (2 : ℝ) ^ (-26 : Int) ≤ |(numerical64 twiceRatio : ℝ)| := by
-        have h1 : (1 / 2 : ℝ) ≤ 1 - 3 * (2 : ℝ) ^ (-53 : Int) := by norm_num
-        have h2 : (1 / 2 : ℝ) * (2 * (2 : ℝ) ^ (-26 : Int)) ≤
-            (1 - 3 * (2 : ℝ) ^ (-53 : Int)) * (2 * |u|) :=
-          mul_le_mul h1 (by linarith) (by positivity) (by norm_num)
-        have h3 : (2 : ℝ) ^ (-26 : Int) = (1 / 2 : ℝ) * (2 * (2 : ℝ) ^ (-26 : Int)) := by ring
-        exact le_trans (le_of_eq h3) (le_trans h2 htwice_lb)
-      have hprod : (2 : ℝ) ^ (-26 : Int) * (1 / 2 : ℝ) ≤
-          |(numerical64 twiceRatio : ℝ)| * |(numerical64 polynomial : ℝ)| :=
-        mul_le_mul ht_lo hpoly_lb (by norm_num) (abs_nonneg _)
-      have hmin : (2 : ℝ) ^ (-1022 : Int) ≤ (2 : ℝ) ^ (-26 : Int) * (1 / 2 : ℝ) := by
-        have hpow : (2 : ℝ) ^ (-26 : Int) * (1 / 2 : ℝ) = (2 : ℝ) ^ (-27 : Int) := by norm_num
-        rw [hpow]
-        exact zpow_le_zpow_right₀ (by norm_num) (by decide)
-      exact le_trans hmin hprod
-    have hln_round_err :
-        |(numerical64 lnMantissa : ℝ) -
-          (numerical64 twiceRatio : ℝ) * (numerical64 polynomial : ℝ)| ≤
-        2 * (2 : ℝ) ^ (-53 : Int) * (2 * |u|) := by
-      have h1 :=
-        roundAt64_rel ((numerical64 twiceRatio : ℝ) * (numerical64 polynomial : ℝ)) htp_ge_min
-      rw [← hlnRound, abs_mul] at h1
-      have h2 : |(numerical64 twiceRatio : ℝ)| * |(numerical64 polynomial : ℝ)| ≤
-          ((1 + 3 * (2 : ℝ) ^ (-53 : Int)) * (2 * |u|)) * (3 / 2) :=
-        mul_le_mul htwice_ub hpoly.2.1 (abs_nonneg _) (by positivity)
-      have h3 :
-          (2 : ℝ) ^ (-53 : Int) * (((1 + 3 * (2 : ℝ) ^ (-53 : Int)) * (2 * |u|)) * (3 / 2)) ≤
-            2 * (2 : ℝ) ^ (-53 : Int) * (2 * |u|) := by
-        have hc : (2 : ℝ) ^ (-53 : Int) * ((1 + 3 * (2 : ℝ) ^ (-53 : Int)) * (3 / 2)) ≤
-            2 * (2 : ℝ) ^ (-53 : Int) := by norm_num
-        have hm := mul_le_mul_of_nonneg_right hc (by positivity : 0 ≤ 2 * |u|)
-        linarith [show (2 : ℝ) ^ (-53 : Int) *
-            (((1 + 3 * (2 : ℝ) ^ (-53 : Int)) * (2 * |u|)) * (3 / 2)) =
-          (2 : ℝ) ^ (-53 : Int) * ((1 + 3 * (2 : ℝ) ^ (-53 : Int)) * (3 / 2)) * (2 * |u|) by ring]
-      exact le_trans h1 (le_trans (mul_le_mul_of_nonneg_left h2 (by positivity)) h3)
-    have hln_alg_err :
-        |(numerical64 twiceRatio : ℝ) * (numerical64 polynomial : ℝ) -
-          2 * u * evalHorner (u ^ 2) 0 lnExactCoeffs| ≤
-        9 * (2 : ℝ) ^ (-53 : Int) * (2 * |u|) := by
-      have hsplit :
-          (numerical64 twiceRatio : ℝ) * (numerical64 polynomial : ℝ) -
-            2 * u * evalHorner (u ^ 2) 0 lnExactCoeffs =
-          ((numerical64 twiceRatio : ℝ) - 2 * u) * (numerical64 polynomial : ℝ) +
-            (2 * u) * ((numerical64 polynomial : ℝ) - evalHorner (u ^ 2) 0 lnExactCoeffs) := by
-        ring
-      have htri := abs_add_le
-        (((numerical64 twiceRatio : ℝ) - 2 * u) * (numerical64 polynomial : ℝ))
-        ((2 * u) * ((numerical64 polynomial : ℝ) - evalHorner (u ^ 2) 0 lnExactCoeffs))
-      rw [← hsplit, abs_mul, abs_mul, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)] at htri
-      have ht1 :
-          |(numerical64 twiceRatio : ℝ) - 2 * u| * |(numerical64 polynomial : ℝ)| ≤
-            (3 * (2 : ℝ) ^ (-53 : Int) * (2 * |u|)) * (3 / 2) :=
-        mul_le_mul htwice_err hpoly.2.1 (abs_nonneg _) (by positivity)
-      have ht2 :
-          2 * |u| * |(numerical64 polynomial : ℝ) - evalHorner (u ^ 2) 0 lnExactCoeffs| ≤
-            (2 * |u|) * (2 : ℝ) ^ (-51 : Int) :=
-        mul_le_mul_of_nonneg_left hpoly_err (by positivity)
-      have hc : (3 * (2 : ℝ) ^ (-53 : Int)) * (3 / 2) + (2 : ℝ) ^ (-51 : Int) ≤
-          9 * (2 : ℝ) ^ (-53 : Int) := by norm_num
-      have hm := mul_le_mul_of_nonneg_right hc (by positivity : 0 ≤ 2 * |u|)
-      calc
-        |(numerical64 twiceRatio : ℝ) * (numerical64 polynomial : ℝ) -
-            2 * u * evalHorner (u ^ 2) 0 lnExactCoeffs| ≤
-            |(numerical64 twiceRatio : ℝ) - 2 * u| * |(numerical64 polynomial : ℝ)| +
-              2 * |u| * |(numerical64 polynomial : ℝ) - evalHorner (u ^ 2) 0 lnExactCoeffs| := htri
-        _ ≤ (3 * (2 : ℝ) ^ (-53 : Int) * (2 * |u|)) * (3 / 2) +
-              (2 * |u|) * (2 : ℝ) ^ (-51 : Int) := add_le_add ht1 ht2
-        _ = ((3 * (2 : ℝ) ^ (-53 : Int)) * (3 / 2) + (2 : ℝ) ^ (-51 : Int)) * (2 * |u|) := by ring
-        _ ≤ 9 * (2 : ℝ) ^ (-53 : Int) * (2 * |u|) := hm
-    have hseries := atanh_series_bounds u hu_lt1 8
-    rw [hm_eq_div, ← evalHorner_lnExact u] at hseries
-    have htrunc :
-        |Real.log m - 2 * u * evalHorner (u ^ 2) 0 lnExactCoeffs| ≤
-          ((3 / 100 : ℝ) ^ 8 / (97 / 100)) * (2 * |u|) := by
-      refine le_trans hseries.2 ?_
-      have hpow17 : 2 * |u| ^ (2 * 8 + 1) / (1 - u ^ 2) =
-          ((u ^ 2) ^ 8 / (1 - u ^ 2)) * (2 * |u|) := by
-        have h1 : |u| ^ 17 = (u ^ 2) ^ 8 * |u| := by
-          rw [← sq_abs, ← pow_mul]
-          ring
-        rw [show 2 * 8 + 1 = 17 by decide, h1]
-        ring
-      rw [hpow17]
-      have hnum : (u ^ 2) ^ 8 ≤ (3 / 100 : ℝ) ^ 8 := pow_le_pow_left₀ (sq_nonneg u) hu_sq_le 8
-      have hfrac : (u ^ 2) ^ 8 / (1 - u ^ 2) ≤ (3 / 100 : ℝ) ^ 8 / (97 / 100) := by
-        calc
-          (u ^ 2) ^ 8 / (1 - u ^ 2) ≤ (3 / 100 : ℝ) ^ 8 / (1 - u ^ 2) :=
-            div_le_div_of_nonneg_right hnum (by linarith)
-          _ ≤ (3 / 100 : ℝ) ^ 8 / (97 / 100) :=
-            div_le_div_of_nonneg_left (by positivity) (by norm_num) (by linarith)
-      exact mul_le_mul_of_nonneg_right hfrac (by positivity)
-    have htotal :
-        |(numerical64 lnMantissa : ℝ) - Real.log m| ≤
-          (7 / 10000000000000 : ℝ) * (2 * |u|) := by
-      have ht1 := abs_add_le
-        ((numerical64 lnMantissa : ℝ) - 2 * u * evalHorner (u ^ 2) 0 lnExactCoeffs)
-        (2 * u * evalHorner (u ^ 2) 0 lnExactCoeffs - Real.log m)
-      rw [sub_add_sub_cancel, abs_sub_comm (2 * u * evalHorner (u ^ 2) 0 lnExactCoeffs)] at ht1
-      have ht2 := abs_add_le
-        ((numerical64 lnMantissa : ℝ) -
-          (numerical64 twiceRatio : ℝ) * (numerical64 polynomial : ℝ))
-        ((numerical64 twiceRatio : ℝ) * (numerical64 polynomial : ℝ) -
-          2 * u * evalHorner (u ^ 2) 0 lnExactCoeffs)
-      rw [sub_add_sub_cancel] at ht2
-      have hconst :
-          2 * (2 : ℝ) ^ (-53 : Int) + 9 * (2 : ℝ) ^ (-53 : Int) +
-            (3 / 100 : ℝ) ^ 8 / (97 / 100) ≤ 7 / 10000000000000 := by norm_num
-      have hm := mul_le_mul_of_nonneg_right hconst (by positivity : 0 ≤ 2 * |u|)
-      calc
-        |(numerical64 lnMantissa : ℝ) - Real.log m| ≤
-            |(numerical64 lnMantissa : ℝ) - 2 * u * evalHorner (u ^ 2) 0 lnExactCoeffs| +
-              |Real.log m - 2 * u * evalHorner (u ^ 2) 0 lnExactCoeffs| := ht1
-        _ ≤ (|(numerical64 lnMantissa : ℝ) -
-                (numerical64 twiceRatio : ℝ) * (numerical64 polynomial : ℝ)| +
-              |(numerical64 twiceRatio : ℝ) * (numerical64 polynomial : ℝ) -
-                2 * u * evalHorner (u ^ 2) 0 lnExactCoeffs|) +
-              |Real.log m - 2 * u * evalHorner (u ^ 2) 0 lnExactCoeffs| :=
-            add_le_add ht2 (le_refl _)
-        _ ≤ (2 * (2 : ℝ) ^ (-53 : Int) * (2 * |u|) + 9 * (2 : ℝ) ^ (-53 : Int) * (2 * |u|)) +
-              ((3 / 100 : ℝ) ^ 8 / (97 / 100)) * (2 * |u|) :=
-            add_le_add (add_le_add hln_round_err hln_alg_err) htrunc
-        _ = (2 * (2 : ℝ) ^ (-53 : Int) + 9 * (2 : ℝ) ^ (-53 : Int) +
-              (3 / 100 : ℝ) ^ 8 / (97 / 100)) * (2 * |u|) := by ring
-        _ ≤ (7 / 10000000000000 : ℝ) * (2 * |u|) := hm
-    refine ⟨hlnFin, hlogm_abs, le_trans htotal ?_⟩
-    exact mul_le_mul_of_nonneg_left hseries.1 (by positivity)
+  · have hrb := lnMantissa_ratio_bounds m (numerical64 ratio : ℝ) q hq_one hm_dyad hden_pos hm_hi
+      hu_abs hratRound
+    dsimp only at hrb
+    obtain ⟨hu_lo, hrat_err, hr_ub, hr_le_const, hr_ge_pow⟩ := hrb
+    have hsq := lnMantissa_ratioSq_bounds ratio u hratFin hu_abs hrat_err hr_ub hr_le_const
+      hr_ge_pow
+    dsimp only at hsq
+    obtain ⟨hsqFin, hsq_err_const, hsq_abs⟩ := hsq
+    have hu_sq_le : u ^ 2 ≤ 3 / 100 := by
+      have h1 : |u| ^ 2 ≤ (1716 / 10000 : ℝ) ^ 2 :=
+        pow_le_pow_left₀ (abs_nonneg u) hu_abs 2
+      rw [sq_abs] at h1
+      exact le_trans h1 (by norm_num)
+    have hpoly := lnMantissa_poly_bounds (ratio.mul ratio) u hsqFin hu_sq_le hsq_abs hsq_err_const
+    dsimp only at hpoly
+    obtain ⟨hpolyFin, hpoly_abs, hpoly_err, hpoly_lb⟩ := hpoly
+    have htwice := lnMantissa_twice_bounds ratio u hratFin hu_lo hrat_err hr_ub hr_le_const
+      hr_ge_pow
+    dsimp only at htwice
+    obtain ⟨htwiceFin, htwice_err, htwice_ub, htwice_lo⟩ := htwice
+    have hprod := lnMantissa_prod_bounds ((Binary64.ofUInt64 2).mul ratio)
+      (Binary64.hornerFrom (ratio.mul ratio) ⟨0⟩ Portable.lnCoefficients) m u
+      htwiceFin hpolyFin hu_abs hm_eq_div htwice_err htwice_ub htwice_lo
+      hpoly_abs hpoly_err hpoly_lb
+    dsimp only at hprod
+    exact ⟨hprod.1, hlogm_abs, hprod.2⟩
 
 private theorem mul_ln2Hi_exact (exponent : Binary64) (k : Int)
     (hexpFin : exponent.Finite) (hk : k.natAbs ≤ 149) (hexpVal : numerical64 exponent = (k : ℚ)) :
@@ -1076,11 +1233,75 @@ private theorem mul_ln2Hi_exact (exponent : Binary64) (k : Int)
     (by decide), ← hdyad, ← ln2Hi_value] at hround
   simpa using hround
 
-private theorem ln_recombine_error (exponent lnMantissa : Binary64) (k : Int) (logM : ℝ)
+private theorem ln_recombine_zero (exponent lnMantissa : Binary64) (logM : ℝ)
     (hexpFin : exponent.Finite) (hlnFin : lnMantissa.Finite)
-    (hkLo : -149 ≤ k) (hkHi : k ≤ 128)
+    (hexp0 : numerical64 exponent = 0)
+    (hlnAbs : |(numerical64 lnMantissa : ℝ)| ≤ 36 / 100)
+    (hlnErr : |(numerical64 lnMantissa : ℝ) - logM| ≤ (7 / 10000000000000 : ℝ) * |logM|) :
+    let high := exponent.mul Portable.ln2Hi
+    let low := exponent.mul Portable.ln2Lo
+    let tailValue := low.add lnMantissa
+    let result := high.add tailValue
+    result.Finite ∧
+      |(numerical64 result : ℝ) - ((0 : Int) * Real.log 2 + logM)| ≤
+        (2 : ℝ) ^ (-40 : Int) * |(0 : Int) * Real.log 2 + logM| := by
+  dsimp only
+  set high := exponent.mul Portable.ln2Hi
+  set low := exponent.mul Portable.ln2Lo
+  set tailValue := low.add lnMantissa
+  set result := high.add tailValue
+  have hHiFin : Portable.ln2Hi.Finite := reduction_constants.2.1
+  have hLoFin : Portable.ln2Lo.Finite := reduction_constants.2.2.1
+  have hhighFin : high.Finite :=
+    (binary64_mul_finite_error exponent Portable.ln2Hi hexpFin hHiFin
+      (by rw [hexp0]; norm_num)).1
+  have hhighVal : (numerical64 high : ℝ) = 0 := by
+    have hr := binary64_mul_roundNearestEven exponent Portable.ln2Hi hexpFin hHiFin hhighFin
+    rw [hexp0] at hr
+    simpa [roundNearestEven_zero] using hr
+  have hhighVal_q : numerical64 high = 0 :=
+    (Rat.cast_inj (α := ℝ)).mp (by simpa using hhighVal)
+  have hlowFin : low.Finite :=
+    (binary64_mul_finite_error exponent Portable.ln2Lo hexpFin hLoFin
+      (by rw [hexp0]; norm_num)).1
+  have hlowVal : (numerical64 low : ℝ) = 0 := by
+    have hr := binary64_mul_roundNearestEven exponent Portable.ln2Lo hexpFin hLoFin hlowFin
+    rw [hexp0] at hr
+    simpa [roundNearestEven_zero] using hr
+  have hlowVal_q : numerical64 low = 0 :=
+    (Rat.cast_inj (α := ℝ)).mp (by simpa using hlowVal)
+  have htail_bound_q : |numerical64 low + numerical64 lnMantissa| ≤ 65536 := by
+    rw [hlowVal_q, zero_add]
+    exact (Rat.cast_le (K := ℝ)).mp (by push_cast; linarith only [hlnAbs])
+  have htailFin : tailValue.Finite :=
+    (binary64_add_finite_error low lnMantissa hlowFin hlnFin htail_bound_q).1
+  have htailVal : (numerical64 tailValue : ℝ) = (numerical64 lnMantissa : ℝ) := by
+    have hr := binary64_add_roundNearestEven low lnMantissa hlowFin hlnFin htailFin
+    rw [hlowVal_q] at hr
+    simpa [roundNearestEven_exact64 lnMantissa hlnFin] using hr
+  have htailVal_q : numerical64 tailValue = numerical64 lnMantissa :=
+    (Rat.cast_inj (α := ℝ)).mp (by simpa using htailVal)
+  have hres_bound_q : |numerical64 high + numerical64 tailValue| ≤ 65536 := by
+    rw [hhighVal_q, zero_add, htailVal_q]
+    exact (Rat.cast_le (K := ℝ)).mp (by push_cast; linarith only [hlnAbs])
+  have hresFin : result.Finite :=
+    (binary64_add_finite_error high tailValue hhighFin htailFin hres_bound_q).1
+  have hresVal : (numerical64 result : ℝ) = (numerical64 lnMantissa : ℝ) := by
+    have hr := binary64_add_roundNearestEven high tailValue hhighFin htailFin hresFin
+    rw [hhighVal_q, htailVal_q] at hr
+    simpa [roundNearestEven_exact64 lnMantissa hlnFin] using hr
+  refine ⟨hresFin, ?_⟩
+  rw [hresVal]
+  simp only [Int.cast_zero, zero_mul, zero_add]
+  have hconst : (7 / 10000000000000 : ℝ) ≤ (2 : ℝ) ^ (-40 : Int) := by norm_num
+  exact le_trans hlnErr (mul_le_mul_of_nonneg_right hconst (abs_nonneg logM))
+
+private theorem ln_recombine_nonzero (exponent lnMantissa : Binary64) (k : Int) (logM : ℝ)
+    (hexpFin : exponent.Finite) (hlnFin : lnMantissa.Finite)
+    (hk0 : k ≠ 0) (hkAbs : k.natAbs ≤ 149)
     (hexpVal : numerical64 exponent = (k : ℚ))
     (hlogM_abs : |logM| ≤ 355 / 1000)
+    (hlnAbs : |(numerical64 lnMantissa : ℝ)| ≤ 36 / 100)
     (hlnErr : |(numerical64 lnMantissa : ℝ) - logM| ≤ (7 / 10000000000000 : ℝ) * |logM|) :
     let high := exponent.mul Portable.ln2Hi
     let low := exponent.mul Portable.ln2Lo
@@ -1094,229 +1315,203 @@ private theorem ln_recombine_error (exponent lnMantissa : Binary64) (k : Int) (l
   set low := exponent.mul Portable.ln2Lo
   set tailValue := low.add lnMantissa
   set result := high.add tailValue
-  have hHiFin : Portable.ln2Hi.Finite := reduction_constants.2.1
   have hLoFin : Portable.ln2Lo.Finite := reduction_constants.2.2.1
+  have hhigh := mul_ln2Hi_exact exponent k hexpFin hkAbs hexpVal
+  have hk_ge1 : (1 : ℝ) ≤ |(k : ℝ)| := by
+    rw [← Int.cast_abs, Int.abs_eq_natAbs, Int.cast_natCast]
+    exact_mod_cast (show 1 ≤ k.natAbs by omega)
+  have hk_le149 : |(k : ℝ)| ≤ 149 := by
+    rw [← Int.cast_abs, Int.abs_eq_natAbs, Int.cast_natCast]
+    exact_mod_cast hkAbs
+  have hlog2 := log2_bounds
+  have hlogx_lb : (338 / 1000 : ℝ) ≤ |(k : ℝ) * Real.log 2 + logM| := by
+    have htri := abs_add_le ((k : ℝ) * Real.log 2 + logM) (-logM)
+    rw [add_neg_cancel_right, abs_neg, abs_mul,
+      abs_of_pos (by linarith only [hlog2.1] : (0 : ℝ) < Real.log 2)] at htri
+    have h1 : (693147 / 1000000 : ℝ) ≤ |(k : ℝ)| * Real.log 2 := by
+      have h2 := mul_le_mul hk_ge1 (le_of_lt hlog2.1) (by norm_num) (abs_nonneg _)
+      simpa only [one_mul] using h2
+    linarith only [htri, h1, hlogM_abs]
+  have hlogM_rel : |logM| ≤ (11 / 10 : ℝ) * |(k : ℝ) * Real.log 2 + logM| := by
+    linarith only [hlogM_abs, hlogx_lb]
+  have hlow_exact_abs : |(k : ℝ) * (numerical64 Portable.ln2Lo : ℝ)| ≤ (2 : ℝ) ^ (-24 : Int) := by
+    rw [abs_mul, ln2Lo_real,
+      abs_of_pos (by norm_num : (0 : ℝ) < 7382048951581815 / 38685626227668133590597632)]
+    have h1 : |(k : ℝ)| * (7382048951581815 / 38685626227668133590597632 : ℝ) ≤
+        149 * (7382048951581815 / 38685626227668133590597632) :=
+      mul_le_mul_of_nonneg_right hk_le149 (by norm_num)
+    have h2 :
+        (149 : ℝ) * (7382048951581815 / 38685626227668133590597632) ≤ (2 : ℝ) ^ (-24 : Int) := by
+      norm_num
+    exact le_trans h1 h2
+  have hlow_bound_q : |numerical64 exponent * numerical64 Portable.ln2Lo| ≤ 65536 := by
+    have hr : |(numerical64 exponent : ℝ) * (numerical64 Portable.ln2Lo : ℝ)| ≤ 65536 := by
+      rw [hexpVal]
+      push_cast
+      exact le_trans hlow_exact_abs (by norm_num)
+    exact (Rat.cast_le (K := ℝ)).mp (by push_cast; exact hr)
+  have hlowFin : low.Finite :=
+    (binary64_mul_finite_error exponent Portable.ln2Lo hexpFin hLoFin hlow_bound_q).1
+  have hlowErr : |(numerical64 low : ℝ) - (k : ℝ) * (numerical64 Portable.ln2Lo : ℝ)| ≤
+      (2 : ℝ) ^ (-77 : Int) := by
+    have hr := binary64_mul_roundNearestEven exponent Portable.ln2Lo hexpFin hLoFin hlowFin
+    rw [hexpVal] at hr
+    push_cast at hr
+    rw [hr]
+    have hloc := roundAt64_local ((k : ℝ) * (numerical64 Portable.ln2Lo : ℝ)) (-24)
+      hlow_exact_abs (by decide)
+    exact le_trans hloc (by norm_num)
+  have hlowAbs : |(numerical64 low : ℝ)| ≤ (2 : ℝ) ^ (-23 : Int) := by
+    have htri := abs_add_le
+      ((numerical64 low : ℝ) - (k : ℝ) * (numerical64 Portable.ln2Lo : ℝ))
+      ((k : ℝ) * (numerical64 Portable.ln2Lo : ℝ))
+    rw [sub_add_cancel] at htri
+    have hsum : (2 : ℝ) ^ (-77 : Int) + (2 : ℝ) ^ (-24 : Int) ≤ (2 : ℝ) ^ (-23 : Int) := by
+      norm_num
+    linarith only [htri, hlowErr, hlow_exact_abs, hsum]
+  have htail_exact_abs :
+      |(numerical64 low : ℝ) + (numerical64 lnMantissa : ℝ)| ≤ (2 : ℝ) ^ (-1 : Int) := by
+    have htri := abs_add_le (numerical64 low : ℝ) (numerical64 lnMantissa : ℝ)
+    have hsum : (2 : ℝ) ^ (-23 : Int) + 36 / 100 ≤ (2 : ℝ) ^ (-1 : Int) := by norm_num
+    exact le_trans htri (le_trans (add_le_add hlowAbs hlnAbs) hsum)
+  have htail_bound_q : |numerical64 low + numerical64 lnMantissa| ≤ 65536 :=
+    (Rat.cast_le (K := ℝ)).mp (by push_cast; exact le_trans htail_exact_abs (by norm_num))
+  have htailFin : tailValue.Finite :=
+    (binary64_add_finite_error low lnMantissa hlowFin hlnFin htail_bound_q).1
+  have htailErr :
+      |(numerical64 tailValue : ℝ) - ((numerical64 low : ℝ) + (numerical64 lnMantissa : ℝ))| ≤
+        (2 : ℝ) ^ (-54 : Int) := by
+    have hr := binary64_add_roundNearestEven low lnMantissa hlowFin hlnFin htailFin
+    rw [hr]
+    have hloc := roundAt64_local ((numerical64 low : ℝ) + (numerical64 lnMantissa : ℝ)) (-1)
+      htail_exact_abs (by decide)
+    exact le_trans hloc (by norm_num)
+  have htailAbs : |(numerical64 tailValue : ℝ)| ≤ 1 := by
+    have htri := abs_add_le
+      ((numerical64 tailValue : ℝ) - ((numerical64 low : ℝ) + (numerical64 lnMantissa : ℝ)))
+      ((numerical64 low : ℝ) + (numerical64 lnMantissa : ℝ))
+    rw [sub_add_cancel] at htri
+    have hsum : (2 : ℝ) ^ (-54 : Int) + (2 : ℝ) ^ (-1 : Int) ≤ 1 := by norm_num
+    linarith only [htri, htailErr, htail_exact_abs, hsum]
+  have hhighAbs : |(numerical64 high : ℝ)| ≤ 105 := by
+    rw [hhigh.2, abs_mul, ln2Hi_real,
+      abs_of_pos (by norm_num : (0 : ℝ) < 2977044471 / 4294967296)]
+    have h1 : |(k : ℝ)| * (2977044471 / 4294967296 : ℝ) ≤ 149 * (2977044471 / 4294967296) :=
+      mul_le_mul_of_nonneg_right hk_le149 (by norm_num)
+    have h2 : (149 : ℝ) * (2977044471 / 4294967296) ≤ 105 := by norm_num
+    exact le_trans h1 h2
+  have hres_exact_abs :
+      |(numerical64 high : ℝ) + (numerical64 tailValue : ℝ)| ≤ (2 : ℝ) ^ (7 : Int) := by
+    have htri := abs_add_le (numerical64 high : ℝ) (numerical64 tailValue : ℝ)
+    have hsum : (105 : ℝ) + 1 ≤ (2 : ℝ) ^ (7 : Int) := by norm_num
+    linarith only [htri, hhighAbs, htailAbs, hsum]
+  have hres_bound_q : |numerical64 high + numerical64 tailValue| ≤ 65536 :=
+    (Rat.cast_le (K := ℝ)).mp (by push_cast; exact le_trans hres_exact_abs (by norm_num))
+  have hresFin : result.Finite :=
+    (binary64_add_finite_error high tailValue hhigh.1 htailFin hres_bound_q).1
+  have hresErr :
+      |(numerical64 result : ℝ) - ((numerical64 high : ℝ) + (numerical64 tailValue : ℝ))| ≤
+        (2 : ℝ) ^ (-46 : Int) := by
+    have hr := binary64_add_roundNearestEven high tailValue hhigh.1 htailFin hresFin
+    rw [hr]
+    have hloc := roundAt64_local ((numerical64 high : ℝ) + (numerical64 tailValue : ℝ)) 7
+      hres_exact_abs (by decide)
+    exact le_trans hloc (by norm_num)
+  have hconst_err :
+      |(k : ℝ) * ((numerical64 Portable.ln2Hi : ℝ) + (numerical64 Portable.ln2Lo : ℝ) -
+        Real.log 2)| ≤ 149 * (2 : ℝ) ^ (-85 : Int) := by
+    rw [abs_mul]
+    exact mul_le_mul hk_le149 ln2_constants_error (abs_nonneg _) (by norm_num)
+  have hdecomp :
+      (numerical64 result : ℝ) - ((k : ℝ) * Real.log 2 + logM) =
+      ((numerical64 result : ℝ) - ((numerical64 high : ℝ) + (numerical64 tailValue : ℝ))) +
+      ((numerical64 tailValue : ℝ) - ((numerical64 low : ℝ) + (numerical64 lnMantissa : ℝ))) +
+      ((numerical64 low : ℝ) - (k : ℝ) * (numerical64 Portable.ln2Lo : ℝ)) +
+      ((k : ℝ) * ((numerical64 Portable.ln2Hi : ℝ) + (numerical64 Portable.ln2Lo : ℝ) -
+        Real.log 2)) +
+      ((numerical64 lnMantissa : ℝ) - logM) := by
+    rw [hhigh.2]
+    ring
+  have htot_abs :
+      |(numerical64 result : ℝ) - ((k : ℝ) * Real.log 2 + logM)| ≤
+        (2 : ℝ) ^ (-46 : Int) + (2 : ℝ) ^ (-54 : Int) + (2 : ℝ) ^ (-77 : Int) +
+        149 * (2 : ℝ) ^ (-85 : Int) + (7 / 10000000000000 : ℝ) * |logM| := by
+    rw [hdecomp]
+    have t1 := abs_add_le
+      (((numerical64 result : ℝ) - ((numerical64 high : ℝ) + (numerical64 tailValue : ℝ))) +
+        ((numerical64 tailValue : ℝ) - ((numerical64 low : ℝ) + (numerical64 lnMantissa : ℝ))) +
+        ((numerical64 low : ℝ) - (k : ℝ) * (numerical64 Portable.ln2Lo : ℝ)) +
+        ((k : ℝ) * ((numerical64 Portable.ln2Hi : ℝ) + (numerical64 Portable.ln2Lo : ℝ) -
+          Real.log 2)))
+      ((numerical64 lnMantissa : ℝ) - logM)
+    have t2 := abs_add_le
+      (((numerical64 result : ℝ) - ((numerical64 high : ℝ) + (numerical64 tailValue : ℝ))) +
+        ((numerical64 tailValue : ℝ) - ((numerical64 low : ℝ) + (numerical64 lnMantissa : ℝ))) +
+        ((numerical64 low : ℝ) - (k : ℝ) * (numerical64 Portable.ln2Lo : ℝ)))
+      ((k : ℝ) * ((numerical64 Portable.ln2Hi : ℝ) + (numerical64 Portable.ln2Lo : ℝ) -
+        Real.log 2))
+    have t3 := abs_add_le
+      (((numerical64 result : ℝ) - ((numerical64 high : ℝ) + (numerical64 tailValue : ℝ))) +
+        ((numerical64 tailValue : ℝ) - ((numerical64 low : ℝ) + (numerical64 lnMantissa : ℝ))))
+      ((numerical64 low : ℝ) - (k : ℝ) * (numerical64 Portable.ln2Lo : ℝ))
+    have t4 := abs_add_le
+      ((numerical64 result : ℝ) - ((numerical64 high : ℝ) + (numerical64 tailValue : ℝ)))
+      ((numerical64 tailValue : ℝ) - ((numerical64 low : ℝ) + (numerical64 lnMantissa : ℝ)))
+    exact le_trans t1 (add_le_add (le_trans t2 (add_le_add (le_trans t3 (add_le_add
+      (le_trans t4 (add_le_add hresErr htailErr)) hlowErr)) hconst_err)) hlnErr)
+  have hfixed :
+      (2 : ℝ) ^ (-46 : Int) + (2 : ℝ) ^ (-54 : Int) + (2 : ℝ) ^ (-77 : Int) +
+        149 * (2 : ℝ) ^ (-85 : Int) ≤
+      ((2 : ℝ) ^ (-40 : Int) - (11 / 10 : ℝ) * (7 / 10000000000000 : ℝ)) * (338 / 1000) := by
+    norm_num
+  have hgap_nn : (0 : ℝ) ≤ (2 : ℝ) ^ (-40 : Int) - (11 / 10 : ℝ) * (7 / 10000000000000 : ℝ) := by
+    norm_num
+  have hfixed_rel :
+      (2 : ℝ) ^ (-46 : Int) + (2 : ℝ) ^ (-54 : Int) + (2 : ℝ) ^ (-77 : Int) +
+        149 * (2 : ℝ) ^ (-85 : Int) ≤
+      ((2 : ℝ) ^ (-40 : Int) - (11 / 10 : ℝ) * (7 / 10000000000000 : ℝ)) *
+        |(k : ℝ) * Real.log 2 + logM| :=
+    le_trans hfixed (mul_le_mul_of_nonneg_left hlogx_lb hgap_nn)
+  refine ⟨hresFin, ?_⟩
+  have hmul_logM :
+      (7 / 10000000000000 : ℝ) * |logM| ≤
+        (11 / 10 : ℝ) * (7 / 10000000000000 : ℝ) * |(k : ℝ) * Real.log 2 + logM| := by
+    have h := mul_le_mul_of_nonneg_left hlogM_rel (by norm_num : (0 : ℝ) ≤ 7 / 10000000000000)
+    linarith only [h]
+  calc
+    |(numerical64 result : ℝ) - ((k : ℝ) * Real.log 2 + logM)| ≤
+        ((2 : ℝ) ^ (-46 : Int) + (2 : ℝ) ^ (-54 : Int) + (2 : ℝ) ^ (-77 : Int) +
+          149 * (2 : ℝ) ^ (-85 : Int)) + (7 / 10000000000000 : ℝ) * |logM| := htot_abs
+    _ ≤ ((2 : ℝ) ^ (-40 : Int) - (11 / 10 : ℝ) * (7 / 10000000000000 : ℝ)) *
+          |(k : ℝ) * Real.log 2 + logM| +
+        (11 / 10 : ℝ) * (7 / 10000000000000 : ℝ) * |(k : ℝ) * Real.log 2 + logM| :=
+      add_le_add hfixed_rel hmul_logM
+    _ = (2 : ℝ) ^ (-40 : Int) * |(k : ℝ) * Real.log 2 + logM| := by ring
+
+private theorem ln_recombine_error (exponent lnMantissa : Binary64) (k : Int) (logM : ℝ)
+    (hexpFin : exponent.Finite) (hlnFin : lnMantissa.Finite)
+    (hkLo : -149 ≤ k) (hkHi : k ≤ 128)
+    (hexpVal : numerical64 exponent = (k : ℚ))
+    (hlogM_abs : |logM| ≤ 355 / 1000)
+    (hlnErr : |(numerical64 lnMantissa : ℝ) - logM| ≤ (7 / 10000000000000 : ℝ) * |logM|) :
+    let high := exponent.mul Portable.ln2Hi
+    let low := exponent.mul Portable.ln2Lo
+    let tailValue := low.add lnMantissa
+    let result := high.add tailValue
+    result.Finite ∧
+      |(numerical64 result : ℝ) - ((k : ℝ) * Real.log 2 + logM)| ≤
+        (2 : ℝ) ^ (-40 : Int) * |(k : ℝ) * Real.log 2 + logM| := by
   have hkAbs : k.natAbs ≤ 149 := by omega
   have hlnAbs : |(numerical64 lnMantissa : ℝ)| ≤ 36 / 100 := by
     have htri := abs_add_le ((numerical64 lnMantissa : ℝ) - logM) logM
     rw [sub_add_cancel] at htri
-    linarith
+    linarith only [htri, hlnErr, hlogM_abs]
   by_cases hk0 : k = 0
   · subst hk0
-    have hexp0 : numerical64 exponent = 0 := by simpa using hexpVal
-    have hhighFin : high.Finite :=
-      (binary64_mul_finite_error exponent Portable.ln2Hi hexpFin hHiFin
-        (by rw [hexp0]; norm_num)).1
-    have hhighVal : (numerical64 high : ℝ) = 0 := by
-      have hr := binary64_mul_roundNearestEven exponent Portable.ln2Hi hexpFin hHiFin hhighFin
-      rw [hexp0] at hr
-      simpa [roundNearestEven_zero] using hr
-    have hhighVal_q : numerical64 high = 0 :=
-      (Rat.cast_inj (α := ℝ)).mp (by simpa using hhighVal)
-    have hlowFin : low.Finite :=
-      (binary64_mul_finite_error exponent Portable.ln2Lo hexpFin hLoFin
-        (by rw [hexp0]; norm_num)).1
-    have hlowVal : (numerical64 low : ℝ) = 0 := by
-      have hr := binary64_mul_roundNearestEven exponent Portable.ln2Lo hexpFin hLoFin hlowFin
-      rw [hexp0] at hr
-      simpa [roundNearestEven_zero] using hr
-    have hlowVal_q : numerical64 low = 0 :=
-      (Rat.cast_inj (α := ℝ)).mp (by simpa using hlowVal)
-    have htail_bound_q : |numerical64 low + numerical64 lnMantissa| ≤ 65536 := by
-      rw [hlowVal_q, zero_add]
-      exact (Rat.cast_le (K := ℝ)).mp (by push_cast; linarith)
-    have htailFin : tailValue.Finite :=
-      (binary64_add_finite_error low lnMantissa hlowFin hlnFin htail_bound_q).1
-    have htailVal : (numerical64 tailValue : ℝ) = (numerical64 lnMantissa : ℝ) := by
-      have hr := binary64_add_roundNearestEven low lnMantissa hlowFin hlnFin htailFin
-      rw [hlowVal_q] at hr
-      simpa [roundNearestEven_exact64 lnMantissa hlnFin] using hr
-    have htailVal_q : numerical64 tailValue = numerical64 lnMantissa :=
-      (Rat.cast_inj (α := ℝ)).mp (by simpa using htailVal)
-    have hres_bound_q : |numerical64 high + numerical64 tailValue| ≤ 65536 := by
-      rw [hhighVal_q, zero_add, htailVal_q]
-      exact (Rat.cast_le (K := ℝ)).mp (by push_cast; linarith)
-    have hresFin : result.Finite :=
-      (binary64_add_finite_error high tailValue hhighFin htailFin hres_bound_q).1
-    have hresVal : (numerical64 result : ℝ) = (numerical64 lnMantissa : ℝ) := by
-      have hr := binary64_add_roundNearestEven high tailValue hhighFin htailFin hresFin
-      rw [hhighVal_q, htailVal_q] at hr
-      simpa [roundNearestEven_exact64 lnMantissa hlnFin] using hr
-    refine ⟨hresFin, ?_⟩
-    rw [hresVal]
-    simp only [Int.cast_zero, zero_mul, zero_add]
-    have hconst : (7 / 10000000000000 : ℝ) ≤ (2 : ℝ) ^ (-40 : Int) := by norm_num
-    exact le_trans hlnErr (mul_le_mul_of_nonneg_right hconst (abs_nonneg logM))
-  · have hhigh := mul_ln2Hi_exact exponent k hexpFin hkAbs hexpVal
-    have hk_ge1 : (1 : ℝ) ≤ |(k : ℝ)| := by
-      rw [← Int.cast_abs, Int.abs_eq_natAbs, Int.cast_natCast]
-      exact_mod_cast (show 1 ≤ k.natAbs by omega)
-    have hk_le149 : |(k : ℝ)| ≤ 149 := by
-      rw [← Int.cast_abs, Int.abs_eq_natAbs, Int.cast_natCast]
-      exact_mod_cast hkAbs
-    have hlog2 := log2_bounds
-    have hlogx_lb : (338 / 1000 : ℝ) ≤ |(k : ℝ) * Real.log 2 + logM| := by
-      have htri := abs_add_le ((k : ℝ) * Real.log 2 + logM) (-logM)
-      rw [add_neg_cancel_right, abs_neg, abs_mul,
-        abs_of_pos (by linarith : (0 : ℝ) < Real.log 2)] at htri
-      have h1 : (693147 / 1000000 : ℝ) ≤ |(k : ℝ)| * Real.log 2 := by nlinarith
-      linarith
-    have hlogM_rel : |logM| ≤ (11 / 10 : ℝ) * |(k : ℝ) * Real.log 2 + logM| := by linarith
-    have hlow_exact_abs : |(k : ℝ) * (numerical64 Portable.ln2Lo : ℝ)| ≤ (2 : ℝ) ^ (-24 : Int) := by
-      rw [abs_mul, ln2Lo_real,
-        abs_of_pos (by norm_num : (0 : ℝ) < 7382048951581815 / 38685626227668133590597632)]
-      have h1 : |(k : ℝ)| * (7382048951581815 / 38685626227668133590597632 : ℝ) ≤
-          149 * (7382048951581815 / 38685626227668133590597632) :=
-        mul_le_mul_of_nonneg_right hk_le149 (by positivity)
-      have h2 :
-          (149 : ℝ) * (7382048951581815 / 38685626227668133590597632) ≤ (2 : ℝ) ^ (-24 : Int) := by
-        norm_num
-      exact le_trans h1 h2
-    have hlow_bound_q : |numerical64 exponent * numerical64 Portable.ln2Lo| ≤ 65536 := by
-      have hr : |(numerical64 exponent : ℝ) * (numerical64 Portable.ln2Lo : ℝ)| ≤ 65536 := by
-        rw [hexpVal]
-        push_cast
-        exact le_trans hlow_exact_abs (by norm_num)
-      exact (Rat.cast_le (K := ℝ)).mp (by push_cast; exact hr)
-    have hlowFin : low.Finite :=
-      (binary64_mul_finite_error exponent Portable.ln2Lo hexpFin hLoFin hlow_bound_q).1
-    have hlowErr : |(numerical64 low : ℝ) - (k : ℝ) * (numerical64 Portable.ln2Lo : ℝ)| ≤
-        (2 : ℝ) ^ (-77 : Int) := by
-      have hr := binary64_mul_roundNearestEven exponent Portable.ln2Lo hexpFin hLoFin hlowFin
-      rw [hexpVal] at hr
-      push_cast at hr
-      rw [hr]
-      have hloc := roundAt64_local ((k : ℝ) * (numerical64 Portable.ln2Lo : ℝ)) (-24)
-        hlow_exact_abs (by decide)
-      refine le_trans hloc ?_
-      norm_num
-    have hlowAbs : |(numerical64 low : ℝ)| ≤ (2 : ℝ) ^ (-23 : Int) := by
-      have htri := abs_add_le
-        ((numerical64 low : ℝ) - (k : ℝ) * (numerical64 Portable.ln2Lo : ℝ))
-        ((k : ℝ) * (numerical64 Portable.ln2Lo : ℝ))
-      rw [sub_add_cancel] at htri
-      have hsum : (2 : ℝ) ^ (-77 : Int) + (2 : ℝ) ^ (-24 : Int) ≤ (2 : ℝ) ^ (-23 : Int) := by
-        norm_num
-      linarith
-    have htail_exact_abs :
-        |(numerical64 low : ℝ) + (numerical64 lnMantissa : ℝ)| ≤ (2 : ℝ) ^ (-1 : Int) := by
-      have htri := abs_add_le (numerical64 low : ℝ) (numerical64 lnMantissa : ℝ)
-      have hsum : (2 : ℝ) ^ (-23 : Int) + 36 / 100 ≤ (2 : ℝ) ^ (-1 : Int) := by norm_num
-      exact le_trans htri (le_trans (add_le_add hlowAbs hlnAbs) hsum)
-    have htail_bound_q : |numerical64 low + numerical64 lnMantissa| ≤ 65536 :=
-      (Rat.cast_le (K := ℝ)).mp (by push_cast; exact le_trans htail_exact_abs (by norm_num))
-    have htailFin : tailValue.Finite :=
-      (binary64_add_finite_error low lnMantissa hlowFin hlnFin htail_bound_q).1
-    have htailErr :
-        |(numerical64 tailValue : ℝ) - ((numerical64 low : ℝ) + (numerical64 lnMantissa : ℝ))| ≤
-          (2 : ℝ) ^ (-54 : Int) := by
-      have hr := binary64_add_roundNearestEven low lnMantissa hlowFin hlnFin htailFin
-      rw [hr]
-      have hloc := roundAt64_local ((numerical64 low : ℝ) + (numerical64 lnMantissa : ℝ)) (-1)
-        htail_exact_abs (by decide)
-      refine le_trans hloc ?_
-      norm_num
-    have htailAbs : |(numerical64 tailValue : ℝ)| ≤ 1 := by
-      have htri := abs_add_le
-        ((numerical64 tailValue : ℝ) - ((numerical64 low : ℝ) + (numerical64 lnMantissa : ℝ)))
-        ((numerical64 low : ℝ) + (numerical64 lnMantissa : ℝ))
-      rw [sub_add_cancel] at htri
-      have hsum : (2 : ℝ) ^ (-54 : Int) + (2 : ℝ) ^ (-1 : Int) ≤ 1 := by norm_num
-      linarith
-    have hhighAbs : |(numerical64 high : ℝ)| ≤ 105 := by
-      rw [hhigh.2, abs_mul, ln2Hi_real,
-        abs_of_pos (by norm_num : (0 : ℝ) < 2977044471 / 4294967296)]
-      have h1 : |(k : ℝ)| * (2977044471 / 4294967296 : ℝ) ≤ 149 * (2977044471 / 4294967296) :=
-        mul_le_mul_of_nonneg_right hk_le149 (by positivity)
-      have h2 : (149 : ℝ) * (2977044471 / 4294967296) ≤ 105 := by norm_num
-      exact le_trans h1 h2
-    have hres_exact_abs :
-        |(numerical64 high : ℝ) + (numerical64 tailValue : ℝ)| ≤ (2 : ℝ) ^ (7 : Int) := by
-      have htri := abs_add_le (numerical64 high : ℝ) (numerical64 tailValue : ℝ)
-      have hsum : (105 : ℝ) + 1 ≤ (2 : ℝ) ^ (7 : Int) := by norm_num
-      linarith
-    have hres_bound_q : |numerical64 high + numerical64 tailValue| ≤ 65536 :=
-      (Rat.cast_le (K := ℝ)).mp (by push_cast; exact le_trans hres_exact_abs (by norm_num))
-    have hresFin : result.Finite :=
-      (binary64_add_finite_error high tailValue hhigh.1 htailFin hres_bound_q).1
-    have hresErr :
-        |(numerical64 result : ℝ) - ((numerical64 high : ℝ) + (numerical64 tailValue : ℝ))| ≤
-          (2 : ℝ) ^ (-46 : Int) := by
-      have hr := binary64_add_roundNearestEven high tailValue hhigh.1 htailFin hresFin
-      rw [hr]
-      have hloc := roundAt64_local ((numerical64 high : ℝ) + (numerical64 tailValue : ℝ)) 7
-        hres_exact_abs (by decide)
-      refine le_trans hloc ?_
-      norm_num
-    have hconst_err :
-        |(k : ℝ) * ((numerical64 Portable.ln2Hi : ℝ) + (numerical64 Portable.ln2Lo : ℝ) -
-          Real.log 2)| ≤ 149 * (2 : ℝ) ^ (-85 : Int) := by
-      rw [abs_mul]
-      exact mul_le_mul hk_le149 ln2_constants_error (abs_nonneg _) (by norm_num)
-    have hdecomp :
-        (numerical64 result : ℝ) - ((k : ℝ) * Real.log 2 + logM) =
-        ((numerical64 result : ℝ) - ((numerical64 high : ℝ) + (numerical64 tailValue : ℝ))) +
-        ((numerical64 tailValue : ℝ) - ((numerical64 low : ℝ) + (numerical64 lnMantissa : ℝ))) +
-        ((numerical64 low : ℝ) - (k : ℝ) * (numerical64 Portable.ln2Lo : ℝ)) +
-        ((k : ℝ) * ((numerical64 Portable.ln2Hi : ℝ) + (numerical64 Portable.ln2Lo : ℝ) -
-          Real.log 2)) +
-        ((numerical64 lnMantissa : ℝ) - logM) := by
-      rw [hhigh.2]
-      ring
-    have htot_abs :
-        |(numerical64 result : ℝ) - ((k : ℝ) * Real.log 2 + logM)| ≤
-          (2 : ℝ) ^ (-46 : Int) + (2 : ℝ) ^ (-54 : Int) + (2 : ℝ) ^ (-77 : Int) +
-          149 * (2 : ℝ) ^ (-85 : Int) + (7 / 10000000000000 : ℝ) * |logM| := by
-      rw [hdecomp]
-      have t1 := abs_add_le
-        (((numerical64 result : ℝ) - ((numerical64 high : ℝ) + (numerical64 tailValue : ℝ))) +
-          ((numerical64 tailValue : ℝ) - ((numerical64 low : ℝ) + (numerical64 lnMantissa : ℝ))) +
-          ((numerical64 low : ℝ) - (k : ℝ) * (numerical64 Portable.ln2Lo : ℝ)) +
-          ((k : ℝ) * ((numerical64 Portable.ln2Hi : ℝ) + (numerical64 Portable.ln2Lo : ℝ) -
-            Real.log 2)))
-        ((numerical64 lnMantissa : ℝ) - logM)
-      have t2 := abs_add_le
-        (((numerical64 result : ℝ) - ((numerical64 high : ℝ) + (numerical64 tailValue : ℝ))) +
-          ((numerical64 tailValue : ℝ) - ((numerical64 low : ℝ) + (numerical64 lnMantissa : ℝ))) +
-          ((numerical64 low : ℝ) - (k : ℝ) * (numerical64 Portable.ln2Lo : ℝ)))
-        ((k : ℝ) * ((numerical64 Portable.ln2Hi : ℝ) + (numerical64 Portable.ln2Lo : ℝ) -
-          Real.log 2))
-      have t3 := abs_add_le
-        (((numerical64 result : ℝ) - ((numerical64 high : ℝ) + (numerical64 tailValue : ℝ))) +
-          ((numerical64 tailValue : ℝ) - ((numerical64 low : ℝ) + (numerical64 lnMantissa : ℝ))))
-        ((numerical64 low : ℝ) - (k : ℝ) * (numerical64 Portable.ln2Lo : ℝ))
-      have t4 := abs_add_le
-        ((numerical64 result : ℝ) - ((numerical64 high : ℝ) + (numerical64 tailValue : ℝ)))
-        ((numerical64 tailValue : ℝ) - ((numerical64 low : ℝ) + (numerical64 lnMantissa : ℝ)))
-      exact le_trans t1 (add_le_add (le_trans t2 (add_le_add (le_trans t3 (add_le_add
-        (le_trans t4 (add_le_add hresErr htailErr)) hlowErr)) hconst_err)) hlnErr)
-    have hfixed :
-        (2 : ℝ) ^ (-46 : Int) + (2 : ℝ) ^ (-54 : Int) + (2 : ℝ) ^ (-77 : Int) +
-          149 * (2 : ℝ) ^ (-85 : Int) ≤
-        ((2 : ℝ) ^ (-40 : Int) - (11 / 10 : ℝ) * (7 / 10000000000000 : ℝ)) * (338 / 1000) := by
-      norm_num
-    have hgap_nn : (0 : ℝ) ≤ (2 : ℝ) ^ (-40 : Int) - (11 / 10 : ℝ) * (7 / 10000000000000 : ℝ) := by
-      norm_num
-    have hfixed_rel :
-        (2 : ℝ) ^ (-46 : Int) + (2 : ℝ) ^ (-54 : Int) + (2 : ℝ) ^ (-77 : Int) +
-          149 * (2 : ℝ) ^ (-85 : Int) ≤
-        ((2 : ℝ) ^ (-40 : Int) - (11 / 10 : ℝ) * (7 / 10000000000000 : ℝ)) *
-          |(k : ℝ) * Real.log 2 + logM| :=
-      le_trans hfixed (mul_le_mul_of_nonneg_left hlogx_lb hgap_nn)
-    refine ⟨hresFin, ?_⟩
-    have hmul_logM :
-        (7 / 10000000000000 : ℝ) * |logM| ≤
-          (11 / 10 : ℝ) * (7 / 10000000000000 : ℝ) * |(k : ℝ) * Real.log 2 + logM| := by
-      nlinarith
-    calc
-      |(numerical64 result : ℝ) - ((k : ℝ) * Real.log 2 + logM)| ≤
-          ((2 : ℝ) ^ (-46 : Int) + (2 : ℝ) ^ (-54 : Int) + (2 : ℝ) ^ (-77 : Int) +
-            149 * (2 : ℝ) ^ (-85 : Int)) + (7 / 10000000000000 : ℝ) * |logM| := htot_abs
-      _ ≤ ((2 : ℝ) ^ (-40 : Int) - (11 / 10 : ℝ) * (7 / 10000000000000 : ℝ)) *
-            |(k : ℝ) * Real.log 2 + logM| +
-          (11 / 10 : ℝ) * (7 / 10000000000000 : ℝ) * |(k : ℝ) * Real.log 2 + logM| :=
-        add_le_add hfixed_rel hmul_logM
-      _ = (2 : ℝ) ^ (-40 : Int) * |(k : ℝ) * Real.log 2 + logM| := by ring
+    exact ln_recombine_zero exponent lnMantissa logM hexpFin hlnFin (by simpa using hexpVal)
+      hlnAbs hlnErr
+  · exact ln_recombine_nonzero exponent lnMantissa k logM hexpFin hlnFin hk0 hkAbs hexpVal
+      hlogM_abs hlnAbs hlnErr
 
 theorem ln_error (value : Binary32) (finite : value.Finite)
     (positive : 0 < numerical32 value) :

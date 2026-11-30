@@ -2658,171 +2658,159 @@ def selectedPool : List SensorWord :=
 
 def extraSlotNat : ℕ := 0
 
-private theorem mergeNatsAux_mem :
-    ∀ (fuel : ℕ) (xs ys : List ℕ) (a : ℕ), a ∈ mergeNatsAux fuel xs ys ↔ a ∈ xs ∨ a ∈ ys
-  | 0, xs, ys, a => by simp [mergeNatsAux]
-  | _ + 1, [], ys, a => by simp [mergeNatsAux]
-  | _ + 1, x :: xs, [], a => by simp [mergeNatsAux]
-  | fuel + 1, x :: xs, y :: ys, a => by
-    simp only [mergeNatsAux]
-    split
-    · simp only [List.mem_cons, mergeNatsAux_mem fuel, or_assoc]
-    · simp only [List.mem_cons, mergeNatsAux_mem fuel]
-      exact ⟨fun h => match h with
-        | Or.inl h1 => Or.inr (Or.inl h1)
-        | Or.inr (Or.inl h1) => Or.inl h1
-        | Or.inr (Or.inr h2) => Or.inr (Or.inr h2),
-        fun h => match h with
-        | Or.inl h1 => Or.inr (Or.inl h1)
-        | Or.inr (Or.inl h1) => Or.inl h1
-        | Or.inr (Or.inr h2) => Or.inr (Or.inr h2)⟩
+private def mask64 : ℕ := 18446744073709551616
 
-private theorem mergeNats_mem (xs ys : List ℕ) (a : ℕ) :
-    a ∈ mergeNats xs ys ↔ a ∈ xs ∨ a ∈ ys :=
-  mergeNatsAux_mem (xs.length + ys.length) xs ys a
+private def mix64Nat (w : ℕ) : ℕ :=
+  let w0 := (w + 0x9e3779b97f4a7c15) % mask64
+  let f := ((w0 ^^^ (w0 >>> 30)) * 0xbf58476d1ce4e5b9) % mask64
+  let s := ((f ^^^ (f >>> 27)) * 0x94d049bb133111eb) % mask64
+  s ^^^ (s >>> 31)
 
-private theorem mergeSortNatsAux_mem :
-    ∀ (fuel : ℕ) (xs : List ℕ) (a : ℕ), a ∈ mergeSortNatsAux fuel xs ↔ a ∈ xs
-  | 0, _, _ => Iff.rfl
-  | _ + 1, [], _ => Iff.rfl
-  | _ + 1, [_], _ => Iff.rfl
-  | fuel + 1, x :: y :: rest, a => by
-    unfold mergeSortNatsAux
-    dsimp only
-    rw [mergeNats_mem, mergeSortNatsAux_mem fuel, mergeSortNatsAux_mem fuel, ← List.mem_append,
-      List.take_append_drop]
+private theorem mix64_toNat (w : UInt64) : (Rng.mix64 w).toNat = mix64Nat w.toNat := by
+  unfold Rng.mix64 Rng.mixFinal Rng.increment mix64Nat mask64
+  simp only [UInt64.toNat_add, UInt64.toNat_xor, UInt64.toNat_shiftRight, UInt64.toNat_mul,
+    UInt64.toNat_ofNat]
 
-private theorem mergeSortNats_mem (xs : List ℕ) (a : ℕ) : a ∈ mergeSortNats xs ↔ a ∈ xs :=
-  mergeSortNatsAux_mem xs.length xs a
+private theorem rotateLeft_17_toNat (c : ℕ) (hc : c < 2 ^ 47) :
+    (Rng.rotateLeft c.toUInt64 17).toNat = c <<< 17 := by
+  unfold Rng.rotateLeft
+  have h1 : c.toUInt64.toNat = c := by
+    change c % 2 ^ 64 = c
+    exact Nat.mod_eq_of_lt (by omega)
+  have hL : ((17 : UInt64) &&& 63).toNat = 17 := by decide
+  have hR : (((64 : UInt64) - 17) &&& 63).toNat = 47 := by decide
+  simp only [UInt64.toNat_or, UInt64.toNat_shiftLeft, UInt64.toNat_shiftRight, h1, hL, hR]
+  have hShiftR : c >>> 47 = 0 := by
+    rw [Nat.shiftRight_eq_div_pow]
+    exact Nat.div_eq_of_lt hc
+  have hShiftL : (c <<< 17) % 2 ^ 64 = c <<< 17 := by
+    rw [Nat.shiftLeft_eq]
+    exact Nat.mod_eq_of_lt (by omega)
+  change ((c <<< 17) % 2 ^ 64) ||| (c >>> 47) = c <<< 17
+  rw [hShiftL, hShiftR, Nat.or_zero]
 
-private theorem mergeNatsAux_length :
-    ∀ (fuel : ℕ) (xs ys : List ℕ), (mergeNatsAux fuel xs ys).length = xs.length + ys.length
-  | 0, xs, ys => by simp [mergeNatsAux]
-  | _ + 1, [], ys => by simp [mergeNatsAux]
-  | _ + 1, x :: xs, [] => by simp [mergeNatsAux]
-  | fuel + 1, x :: xs, y :: ys => by
-    simp only [mergeNatsAux]
-    split
-    · simp only [List.length_cons, mergeNatsAux_length fuel]; omega
-    · simp only [List.length_cons, mergeNatsAux_length fuel]; omega
+private theorem hash_mask_16383 (x : UInt64) :
+    (x.toUInt32 &&& (16383 : ℕ).toUInt32).toNat = x.toNat &&& 16383 := by
+  simp only [UInt32.toNat_and, UInt64.toNat_toUInt32]
+  change (x.toNat % 2 ^ 32) &&& (2 ^ 14 - 1) = x.toNat &&& (2 ^ 14 - 1)
+  rw [Nat.and_two_pow_sub_one_eq_mod, Nat.and_two_pow_sub_one_eq_mod]
+  omega
 
-private theorem mergeNats_length (xs ys : List ℕ) :
-    (mergeNats xs ys).length = xs.length + ys.length :=
-  mergeNatsAux_length (xs.length + ys.length) xs ys
+private theorem rungSlotNat_eq_nat (tiling : ℕ) (channel : UInt64) (val : ℕ)
+    (ht : tiling < 2 ^ 64) (hv : val < 2 ^ 47) :
+    rungSlotNat tiling ⟨channel, val.toUInt64⟩ =
+      mix64Nat (mix64Nat (mix64Nat ((1 ^^^ tiling) ^^^ 0x9e3779b97f4a7c15) ^^^
+        channel.toNat) ^^^ (val <<< 17)) &&& 16383 := by
+  unfold rungSlotNat Rng.hash3
+  rw [hash_mask_16383, mix64_toNat, UInt64.toNat_xor, mix64_toNat, UInt64.toNat_xor,
+    mix64_toNat, UInt64.toNat_xor, UInt64.toNat_xor, rotateLeft_17_toNat val hv]
+  have htEq : tiling.toUInt64.toNat = tiling := by
+    change tiling % 2 ^ 64 = tiling
+    exact Nat.mod_eq_of_lt ht
+  rw [htEq]
+  rfl
 
-private theorem mergeSortNatsAux_length :
-    ∀ (fuel : ℕ) (xs : List ℕ), (mergeSortNatsAux fuel xs).length = xs.length
-  | 0, _ => rfl
-  | _ + 1, [] => rfl
-  | _ + 1, [_] => rfl
-  | fuel + 1, x :: y :: rest => by
-    unfold mergeSortNatsAux
-    dsimp only
-    rw [mergeNats_length, mergeSortNatsAux_length fuel, mergeSortNatsAux_length fuel,
-      ← List.length_append, List.take_append_drop]
+private def rungSlotFast (tiling ch val : ℕ) : ℕ :=
+  mix64Nat (mix64Nat (mix64Nat ((1 ^^^ tiling) ^^^ 0x9e3779b97f4a7c15) ^^^ ch) ^^^
+    (val <<< 17)) &&& 16383
 
-private theorem mergeSortNats_length (xs : List ℕ) : (mergeSortNats xs).length = xs.length :=
-  mergeSortNatsAux_length xs.length xs
+private def rungUnitFast (unit : ℕ) : ℕ :=
+  mix64Nat (mix64Nat (mix64Nat ((1 ^^^ 0x1D) ^^^ 0x9e3779b97f4a7c15) ^^^ 0x1D) ^^^
+    (unit <<< 17)) &&& 16383
 
-private theorem strictlySorted_head_lt :
-    ∀ (x : ℕ) (xs : List ℕ), strictlySorted (x :: xs) = true → ∀ z ∈ xs, x < z
-  | _, [], _, _, hz => by cases hz
-  | x, y :: rest, h, z, hz => by
-    simp only [strictlySorted, Bool.and_eq_true, decide_eq_true_eq] at h
-    rcases List.mem_cons.mp hz with rfl | hmem
-    · exact h.1
-    · exact Nat.lt_trans h.1 (strictlySorted_head_lt y rest h.2 z hmem)
+private theorem rungUnitNat_eq_fast (unit : ℕ) (hu : unit < 2 ^ 47) :
+    rungUnitNat unit = rungUnitFast unit := by
+  unfold rungUnitNat Rng.hash3 rungUnitFast
+  rw [hash_mask_16383, mix64_toNat, UInt64.toNat_xor, mix64_toNat, UInt64.toNat_xor,
+    mix64_toNat, UInt64.toNat_xor, rotateLeft_17_toNat unit hu]
+  rfl
 
-private theorem strictlySorted_tail :
-    ∀ (x : ℕ) (xs : List ℕ), strictlySorted (x :: xs) = true → strictlySorted xs = true
-  | _, [], _ => rfl
-  | _, _ :: _, h => by
-    simp only [strictlySorted, Bool.and_eq_true] at h
-    exact h.2
+private theorem testBit_one_shiftLeft (s i : ℕ) : (1 <<< s).testBit i = decide (s = i) := by
+  rw [Nat.shiftLeft_eq, Nat.one_mul, Nat.testBit_two_pow]
 
-private theorem strictlySorted_nodup : ∀ xs : List ℕ, strictlySorted xs = true → xs.Nodup
-  | [], _ => List.nodup_nil
-  | x :: rest, h =>
-    List.nodup_cons.mpr
-      ⟨fun hx => Nat.lt_irrefl x (strictlySorted_head_lt x rest h x hx),
-        strictlySorted_nodup rest (strictlySorted_tail x rest h)⟩
+private def buildMask : ℕ → List ℕ → Option ℕ
+  | acc, [] => some acc
+  | acc, s :: rest =>
+    if acc.testBit s then none
+    else buildMask (acc ||| (1 <<< s)) rest
 
-private theorem nodup_of_mergeSort_strict (xs : List ℕ)
-    (h : strictlySorted (mergeSortNats xs) = true) : xs.Nodup := by
-  have hNd := strictlySorted_nodup _ h
-  have hPerm : ∀ ys : List ℕ, ys.length = xs.length →
-      (∀ a, a ∈ ys ↔ a ∈ xs) → ys.Nodup → xs.Nodup := by
-    intro ys hlen hiff hnd
-    have hle := nodup_subset_length ys xs.dedup hnd fun a ha =>
-      List.mem_dedup.mpr ((hiff a).mp ha)
-    have hSub : xs.dedup.length ≤ xs.length := List.Sublist.length_le (List.dedup_sublist xs)
-    have hEq : xs.dedup.length = xs.length := by omega
-    have hDedupEq : xs.dedup = xs := (List.dedup_sublist xs).eq_of_length hEq
-    exact hDedupEq ▸ List.nodup_dedup xs
-  exact hPerm (mergeSortNats xs) (mergeSortNats_length xs) (mergeSortNats_mem xs) hNd
+private theorem buildMask_spec :
+    ∀ (acc : ℕ) (xs : List ℕ) (final : ℕ), buildMask acc xs = some final →
+      xs.Nodup ∧ (∀ a ∈ xs, acc.testBit a = false) ∧
+        (∀ a, final.testBit a = (acc.testBit a || decide (a ∈ xs)))
+  | acc, [], final, h => by
+    simp only [buildMask, Option.some.injEq] at h
+    subst h
+    exact ⟨List.nodup_nil, fun _ ha => (by cases ha), fun a => by simp⟩
+  | acc, s :: rest, final, h => by
+    simp only [buildMask] at h
+    cases hBit : acc.testBit s
+    · rw [hBit] at h
+      simp only [Bool.false_eq_true, ↓reduceIte] at h
+      obtain ⟨hNd, hFresh, hBits⟩ := buildMask_spec (acc ||| (1 <<< s)) rest final h
+      refine ⟨List.nodup_cons.mpr ⟨fun hs => ?_, hNd⟩, fun a ha => ?_, fun a => ?_⟩
+      · have hFalse := hFresh s hs
+        rw [Nat.testBit_or, testBit_one_shiftLeft] at hFalse
+        simp at hFalse
+      · rcases List.mem_cons.mp ha with rfl | hTail
+        · exact hBit
+        · have hFalse := hFresh a hTail
+          rw [Nat.testBit_or, Bool.or_eq_false_iff] at hFalse
+          exact hFalse.1
+      · rw [hBits a, Nat.testBit_or, testBit_one_shiftLeft]
+        by_cases ha : a = s
+        · subst ha
+          simp
+        · have hne : (s = a) = False := propext ⟨fun heq => ha heq.symm, False.elim⟩
+          simp [ha, hne]
+    · rw [hBit] at h
+      simp at h
 
-private theorem dedupSorted_mem : ∀ xs : List ℕ, ∀ a, a ∈ dedupSorted xs ↔ a ∈ xs
-  | [], _ => Iff.rfl
-  | [_], _ => Iff.rfl
-  | x :: y :: rest, a => by
-    simp only [dedupSorted]
-    by_cases h : x = y
-    · subst h
-      simp only [beq_self_eq_true, ↓reduceIte, dedupSorted_mem (x :: rest), List.mem_cons]
-      exact ⟨fun h => Or.inr h, fun h => match h with
-        | Or.inl h1 => Or.inl h1
-        | Or.inr h1 => h1⟩
-    · simp only [beq_eq_false_iff_ne.mpr h, Bool.false_eq_true, ↓reduceIte, List.mem_cons,
-        dedupSorted_mem (y :: rest)]
+private def addMask : ℕ → List ℕ → ℕ
+  | acc, [] => acc
+  | acc, s :: rest => addMask (acc ||| (1 <<< s)) rest
 
-private theorem sortedMem_false_not_mem (target : ℕ) :
-    ∀ xs : List ℕ, strictlySorted xs = true → sortedMem target xs = false → target ∉ xs
-  | [], _, _ => List.not_mem_nil
-  | x :: rest, hS, hM => by
-    intro hm
-    simp only [sortedMem] at hM
-    rcases List.mem_cons.mp hm with rfl | hTail
-    · simp at hM
-    · split at hM
-      · rename_i hlt
-        exact Nat.not_lt_of_gt (strictlySorted_head_lt x rest hS target hTail) hlt
-      · split at hM
-        · cases hM
-        · exact sortedMem_false_not_mem target rest (strictlySorted_tail x rest hS) hM hTail
+private theorem addMask_testBit :
+    ∀ (acc : ℕ) (xs : List ℕ) (a : ℕ),
+      (addMask acc xs).testBit a = (acc.testBit a || decide (a ∈ xs))
+  | acc, [], a => by simp [addMask]
+  | acc, s :: rest, a => by
+    simp only [addMask, addMask_testBit, Nat.testBit_or, testBit_one_shiftLeft]
+    by_cases ha : a = s
+    · subst ha
+      simp
+    · have hne : (s = a) = False := propext ⟨fun heq => ha heq.symm, False.elim⟩
+      simp [ha, hne]
 
-private theorem sortedDisjointAux_true :
-    ∀ (fuel : ℕ) (xs ys : List ℕ),
-      strictlySorted xs = true → strictlySorted ys = true →
-      sortedDisjointAux fuel xs ys = true → ∀ a ∈ xs, a ∉ ys
-  | 0, _, _, _, _, h, _, _, _ => by cases h
-  | _ + 1, [], _, _, _, _, _, ha, _ => by cases ha
-  | _ + 1, _, [], _, _, _, _, _, hay => by cases hay
-  | fuel + 1, x :: xs, y :: ys, hSx, hSy, hD, a, ha, hay => by
-    simp only [sortedDisjointAux] at hD
-    split at hD
-    · rename_i hxy
-      rcases List.mem_cons.mp ha with rfl | hax
-      · rcases List.mem_cons.mp hay with rfl | hay'
-        · exact Nat.lt_irrefl _ hxy
-        · have hlt := strictlySorted_head_lt y ys hSy a hay'
-          omega
-      · exact sortedDisjointAux_true fuel xs (y :: ys) (strictlySorted_tail x xs hSx) hSy hD
-          a hax hay
-    · split at hD
-      · rename_i _ hyx
-        rcases List.mem_cons.mp hay with rfl | hay'
-        · rcases List.mem_cons.mp ha with rfl | hax
-          · exact Nat.lt_irrefl _ hyx
-          · have hlt := strictlySorted_head_lt x xs hSx a hax
-            omega
-        · exact sortedDisjointAux_true fuel (x :: xs) ys hSx (strictlySorted_tail y ys hSy) hD
-            a ha hay'
-      · cases hD
+private def countFreshMask : ℕ → List ℕ → ℕ
+  | _, [] => 0
+  | seen, s :: rest =>
+    if seen.testBit s then countFreshMask seen rest
+    else 1 + countFreshMask (seen ||| (1 <<< s)) rest
 
-private theorem sortedDisjoint_true (xs ys : List ℕ)
-    (hSx : strictlySorted xs = true) (hSy : strictlySorted ys = true)
-    (hD : sortedDisjoint xs ys = true) : ∀ a ∈ xs, a ∉ ys :=
-  sortedDisjointAux_true (xs.length + ys.length + 1) xs ys hSx hSy hD
+private theorem countFreshMask_spec :
+    ∀ (seen : ℕ) (xs : List ℕ),
+      ∃ fresh : List ℕ, fresh.Nodup ∧ (∀ a ∈ fresh, a ∈ xs ∧ seen.testBit a = false) ∧
+        fresh.length = countFreshMask seen xs
+  | _, [] => ⟨[], List.nodup_nil, fun _ ha => (by cases ha), rfl⟩
+  | seen, s :: rest => by
+    simp only [countFreshMask]
+    cases hBit : seen.testBit s
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      obtain ⟨fresh, hNd, hMem, hLen⟩ := countFreshMask_spec (seen ||| (1 <<< s)) rest
+      refine ⟨s :: fresh, List.nodup_cons.mpr ⟨fun hs => ?_, hNd⟩, fun a ha => ?_, ?_⟩
+      · have hF := (hMem s hs).2
+        rw [Nat.testBit_or, testBit_one_shiftLeft] at hF
+        simp at hF
+      · rcases List.mem_cons.mp ha with rfl | hTail
+        · exact ⟨List.mem_cons_self, hBit⟩
+        · have hF := (hMem a hTail).2
+          rw [Nat.testBit_or, Bool.or_eq_false_iff] at hF
+          exact ⟨List.mem_cons_of_mem _ (hMem a hTail).1, hF.1⟩
+      · simp [hLen]; omega
+    · simp only [↓reduceIte]
+      obtain ⟨fresh, hNd, hMem, hLen⟩ := countFreshMask_spec seen rest
+      exact ⟨fresh, hNd, fun a ha => ⟨List.mem_cons_of_mem _ (hMem a ha).1, (hMem a ha).2⟩, hLen⟩
 
 private theorem foldl_min_le_init (xs : List ℕ) : ∀ init : ℕ, xs.foldl min init ≤ init := by
   induction xs with
@@ -2843,55 +2831,72 @@ private theorem foldl_min_le (xs : List ℕ) : ∀ (init : ℕ) (a : ℕ), a ∈
     · exact Nat.le_trans (foldl_min_le_init rest (min init a)) (Nat.min_le_right init a)
     · exact ih (min init x) a hmem
 
+private def poolSlotsFast : List ℕ :=
+  extraSlotNat :: selectedPoolIndices.flatMap fun i =>
+    (List.range 8).map fun t => rungSlotFast t 0x60 i
+
+private theorem poolSlotsFast_eq :
+    poolSlotsFast = extraSlotNat :: selectedPool.flatMap wordSlotNats := by
+  unfold poolSlotsFast selectedPool wordSlotNats
+  apply congrArg (extraSlotNat :: ·)
+  rw [List.flatMap_map]
+  refine List.flatMap_congr fun i hi => ?_
+  have hiLt : i < 2 ^ 47 := by
+    have hAll : selectedPoolIndices.all (fun x => decide (x < 2 ^ 47)) = true := by decide
+    exact of_decide_eq_true (List.all_eq_true.mp hAll i hi)
+  refine List.map_congr_left fun t ht => ?_
+  have htLt : t < 2 ^ 64 := by
+    have := List.mem_range.mp ht
+    omega
+  exact (rungSlotNat_eq_nat t 0x60 i htLt hiLt).symm
+
+private def fbWordSlotsFast (pos b : ℕ) : List ℕ :=
+  (List.range 8).map fun t => rungSlotFast t (0x50 + pos) b
+
+private theorem fbWordSlotsFast_eq (pos b : ℕ) (hpos : pos < 11) (hb : b < 9) :
+    fbWordSlotsFast pos b = wordSlotNats (fbWord pos b) := by
+  unfold fbWordSlotsFast wordSlotNats fbWord
+  refine List.map_congr_left fun t ht => ?_
+  have htLt : t < 2 ^ 64 := by
+    have := List.mem_range.mp ht
+    omega
+  have hCh : (0x50 + pos.toUInt64).toNat = 0x50 + pos := by
+    simp only [UInt64.toNat_add, UInt64.toNat_ofNat]
+    change (80 + pos % 2 ^ 64) % 2 ^ 64 = 80 + pos
+    rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
+  have hEq := rungSlotNat_eq_nat t (0x50 + pos.toUInt64) b htLt (by omega)
+  rw [hCh] at hEq
+  exact hEq.symm
+
+private def poolDisjointFastCheck : Bool :=
+  match buildMask 0 poolSlotsFast with
+  | none => false
+  | some mask =>
+    (List.range 8).all (fun t =>
+      (List.range 11).all fun pos =>
+        (List.range 9).all fun b => !mask.testBit (rungSlotFast t (0x50 + pos) b)) &&
+    (List.range 512).all fun u => !mask.testBit (rungUnitFast u)
+
+private def fbBoundMaskStep : ℕ → ℕ × ℕ
+  | 0 => (0, 0)
+  | n + 1 =>
+    let prev := fbBoundMaskStep n
+    let buckets := (List.range 9).map fun b => fbWordSlotsFast n b
+    let minFresh := (buckets.map (countFreshMask prev.1)).foldl min 8
+    let nextMask := buckets.foldl addMask prev.1
+    (nextMask, prev.2 + minFresh)
+
 private theorem pool_basic_facts :
     selectedPool.length = 66 ∧
       selectedPool.all (fun w => !Grid.interface.reserved w.channel) = true ∧
       extraSlotNat < 16384 := by
   decide
 
-private theorem pool_disjoint_facts :
-    let poolSorted := mergeSortNats (extraSlotNat :: selectedPool.flatMap wordSlotNats)
-    let forb := forbiddenSorted
-    strictlySorted poolSorted = true ∧
-      strictlySorted forb = true ∧
-      sortedDisjoint poolSorted forb = true := by
+private theorem pool_disjoint_fast_ok : poolDisjointFastCheck = true := by
   decide +kernel
 
-private theorem feedbackBoundStep_sorted :
-    ∀ n, (feedbackBoundStep n).2.2 = true →
-      ∀ m ≤ n, strictlySorted (feedbackBoundStep m).1 = true
-  | 0, _, m, hm => by
-    obtain rfl : m = 0 := by omega
-    rfl
-  | n + 1, h, m, hm => by
-    simp only [feedbackBoundStep, Bool.and_eq_true] at h
-    rcases Nat.lt_or_eq_of_le hm with hlt | rfl
-    · exact feedbackBoundStep_sorted n h.1 m (by omega)
-    · exact h.2
-
-private theorem feedback_bound_facts :
-    let step11 := feedbackBoundStep 11
-    67 ≤ step11.2.1 ∧
-      step11.2.2 = true ∧
-      (List.range 11).all (fun i => (List.range 9).all fun b =>
-        strictlySorted (dedupSorted (mergeSortNats (wordSlotNats (fbWord i b))))) = true := by
+private theorem fbBoundMask_ge_67 : 67 ≤ (fbBoundMaskStep 11).2 := by
   decide +kernel
-
-private theorem pool_facts :
-    selectedPool.length = 66 ∧
-      selectedPool.all (fun w => !Grid.interface.reserved w.channel) = true ∧
-      strictlySorted (mergeSortNats (extraSlotNat :: selectedPool.flatMap wordSlotNats)) = true ∧
-      sortedDisjoint (mergeSortNats (extraSlotNat :: selectedPool.flatMap wordSlotNats))
-        forbiddenSorted = true ∧
-      strictlySorted forbiddenSorted = true ∧
-      extraSlotNat < 16384 ∧
-      67 ≤ (feedbackBoundStep 11).2.1 ∧
-      (feedbackBoundStep 11).2.2 = true ∧
-      (List.range 11).all (fun i => (List.range 9).all fun b =>
-        strictlySorted (dedupSorted (mergeSortNats (wordSlotNats (fbWord i b))))) = true :=
-  ⟨pool_basic_facts.1, pool_basic_facts.2.1, pool_disjoint_facts.1, pool_disjoint_facts.2.2,
-    pool_disjoint_facts.2.1, pool_basic_facts.2.2, feedback_bound_facts.1,
-    feedback_bound_facts.2.1, feedback_bound_facts.2.2⟩
 
 private theorem feedbackWords_spec (base : UInt64) :
     ∀ (discounts : List Discount) (values : List Binary32) (idx : ℕ),
@@ -2982,12 +2987,27 @@ theorem rung_unit_val (planning : PlanningSelection)
       rungUnitNat unit.val := by
   cases planning <;> rfl
 
+private theorem foldl_addMask_testBit :
+    ∀ (xss : List (List ℕ)) (acc a : ℕ),
+      (xss.foldl addMask acc).testBit a =
+        (acc.testBit a || decide (∃ xs ∈ xss, a ∈ xs))
+  | [], acc, a => by simp
+  | xs :: rest, acc, a => by
+    simp only [List.foldl_cons, foldl_addMask_testBit, addMask_testBit]
+    by_cases h1 : acc.testBit a = true
+    · simp [h1]
+    · have h1f : acc.testBit a = false := Bool.eq_false_iff.mpr h1
+      simp only [h1f, Bool.false_or]
+      by_cases h2 : a ∈ xs
+      · simp [h2]
+      · simp [h2]
+
 private theorem feedbackBound_covers (buckets : ℕ → ℕ) (hb : ∀ i < 11, buckets i < 9) :
     ∀ n ≤ 11,
       let chosen := (List.range n).flatMap fun i => wordSlotNats (fbWord i (buckets i))
-      (∀ s ∈ chosen, s ∈ (feedbackBoundStep n).1) ∧
+      (∀ s ∈ chosen, (fbBoundMaskStep n).1.testBit s = true) ∧
       ∃ sub : List ℕ, sub.Nodup ∧ (∀ s ∈ sub, s ∈ chosen) ∧
-        (feedbackBoundStep n).2.1 ≤ sub.length := by
+        (fbBoundMaskStep n).2 ≤ sub.length := by
   intro n
   induction n with
   | zero =>
@@ -3004,45 +3024,46 @@ private theorem feedbackBound_covers (buckets : ℕ → ℕ) (hb : ∀ i < 11, b
           wordSlotNats (fbWord n (buckets n)) := by
       rw [hRange, List.flatMap_append, List.flatMap_singleton]
     have hBn : buckets n < 9 := hb n (by omega)
+    have hFastEq : fbWordSlotsFast n (buckets n) = wordSlotNats (fbWord n (buckets n)) :=
+      fbWordSlotsFast_eq n (buckets n) (by omega) hBn
     refine ⟨fun s hs => ?_, ?_⟩
     · rw [hChosenSplit] at hs
-      change s ∈ dedupSorted (mergeNats (feedbackBoundStep n).1 (posAllSlots n))
-      rw [dedupSorted_mem, mergeNats_mem]
+      change (((List.range 9).map fun b => fbWordSlotsFast n b).foldl addMask
+        (fbBoundMaskStep n).1).testBit s = true
+      rw [foldl_addMask_testBit]
       rcases List.mem_append.mp hs with hOld | hNew
-      · exact Or.inl (hCovPrev s hOld)
-      · right
-        unfold posAllSlots
-        rw [dedupSorted_mem, mergeSortNats_mem]
-        exact List.mem_flatMap.mpr ⟨buckets n, List.mem_range.mpr hBn, hNew⟩
-    · let newSlots := freshIn (feedbackBoundStep n).1 (fbWord n (buckets n))
-      have hWordSorted :
-          strictlySorted (dedupSorted (mergeSortNats (wordSlotNats (fbWord n (buckets n))))) =
-            true := by
-        have h1 := List.all_eq_true.mp pool_facts.2.2.2.2.2.2.2.2 n (List.mem_range.mpr (by omega))
-        exact List.all_eq_true.mp h1 (buckets n) (List.mem_range.mpr hBn)
-      have hUsedSorted : strictlySorted (feedbackBoundStep n).1 = true :=
-        feedbackBoundStep_sorted 11 pool_facts.2.2.2.2.2.2.2.1 n (by omega)
-      have hNewNd : newSlots.Nodup := (strictlySorted_nodup _ hWordSorted).filter _
+      · rw [hCovPrev s hOld]
+        rfl
+      · rw [Bool.or_eq_true, decide_eq_true_eq]
+        right
+        exact ⟨fbWordSlotsFast n (buckets n),
+          List.mem_map.mpr ⟨buckets n, List.mem_range.mpr hBn, rfl⟩,
+          hFastEq ▸ hNew⟩
+    · obtain ⟨newSlots, hNewNd, hNewMem, hNewLen⟩ :=
+        countFreshMask_spec (fbBoundMaskStep n).1 (fbWordSlotsFast n (buckets n))
       have hNewDisj : ∀ s ∈ newSlots, s ∉ subPrev := fun s hs hIn => by
-        have hFalse : sortedMem s (feedbackBoundStep n).1 = false := by
-          have hf := (List.mem_filter.mp hs).2
-          simpa using hf
-        have hNotUsed := sortedMem_false_not_mem s (feedbackBoundStep n).1 hUsedSorted hFalse
-        exact hNotUsed (hCovPrev s (hSubPrev s hIn))
+        have hFalse : (fbBoundMaskStep n).1.testBit s = false := (hNewMem s hs).2
+        have hTrue : (fbBoundMaskStep n).1.testBit s = true := hCovPrev s (hSubPrev s hIn)
+        rw [hTrue] at hFalse
+        cases hFalse
       have hAppNd : (subPrev ++ newSlots).Nodup :=
         List.nodup_append.mpr ⟨hNdPrev, hNewNd, fun a ha b hb heq => hNewDisj b hb (heq ▸ ha)⟩
-      have hMinLe : posMinFresh (feedbackBoundStep n).1 n ≤ newSlots.length := by
-        unfold posMinFresh
-        exact foldl_min_le _ 8 newSlots.length
-          (List.mem_map.mpr ⟨buckets n, List.mem_range.mpr hBn, rfl⟩)
+      have hMinLe :
+          (((List.range 9).map fun b => fbWordSlotsFast n b).map
+            (countFreshMask (fbBoundMaskStep n).1)).foldl min 8 ≤ newSlots.length := by
+        rw [hNewLen]
+        exact foldl_min_le _ 8 _
+          (List.mem_map.mpr ⟨fbWordSlotsFast n (buckets n),
+            List.mem_map.mpr ⟨buckets n, List.mem_range.mpr hBn, rfl⟩, rfl⟩)
       refine ⟨subPrev ++ newSlots, hAppNd, fun s hs => ?_, ?_⟩
       · rw [hChosenSplit]
         rcases List.mem_append.mp hs with hOld | hNew
         · exact List.mem_append_left _ (hSubPrev s hOld)
-        · exact List.mem_append_right _
-            ((mergeSortNats_mem _ _).mp ((dedupSorted_mem _ _).mp (List.mem_filter.mp hNew).1))
+        · exact List.mem_append_right _ (hFastEq ▸ (hNewMem s hNew).1)
       · rw [List.length_append]
-        change (feedbackBoundStep n).2.1 + posMinFresh (feedbackBoundStep n).1 n ≤ _
+        change (fbBoundMaskStep n).2 +
+          (((List.range 9).map fun b => fbWordSlotsFast n b).map
+            (countFreshMask (fbBoundMaskStep n).1)).foldl min 8 ≤ _
         omega
 
 theorem rung_feedback_slots_ge_67 (planning : PlanningSelection)
@@ -3080,7 +3101,7 @@ theorem rung_feedback_slots_ge_67 (planning : PlanningSelection)
         List.mem_append_right _ (hbMem i (List.mem_range.mp hi)), rfl⟩⟩)
   have hLe := nodup_subset_length sub (enc.indices.map Fin.val) hNd hSubEnc
   rw [List.length_map] at hLe
-  exact Nat.le_trans pool_facts.2.2.2.2.2.2.1 (Nat.le_trans hLen67 hLe)
+  exact Nat.le_trans fbBoundMask_ge_67 (Nat.le_trans hLen67 hLe)
 
 private theorem rung_explorer_initial (planning : PlanningSelection) :
     explorerOf (Agent.initial Grid.interface (rungConstruction planning).profile
@@ -3476,12 +3497,17 @@ private def checkBalance (k p q : ℕ) : Bool :=
     (k + 8 * q) * 391898848 + 8828861 < (k + 8 * p) * 439772032 ∧
     (k + 8 * p) * 439837568 + 8861629 < (k + 8 * q + 1) * 391833312)
 
+private def tryBalance (k p : ℕ) : Option (ℕ × ℕ) :=
+  let c1 := k + 8 * p
+  let maxC0 := (c1 * 439772032 - 8828862) / 391898848
+  let q := (maxC0 - k) / 8
+  if checkBalance k p q then some (p, q) else none
+
 private def findBalance (k : ℕ) : ℕ × ℕ :=
-  ((List.range 58).findSome? fun p =>
-    let c1 := k + 8 * p
-    let maxC0 := (c1 * 439772032 - 8828862) / 391898848
-    let q := (maxC0 - k) / 8
-    if checkBalance k p q then some (p, q) else none).getD (0, 0)
+  let rem := ((k * 47873184 - 8828862) / 391898848) % 8
+  let p0 := (8 - rem) % 8
+  let candidates := [p0, p0 + 1, p0 + 8, p0 + 9, p0 + 16, p0 + 17, p0 + 24]
+  (candidates.findSome? (tryBalance k)).getD (0, 0)
 
 private theorem balance_all_valid :
     (List.range 601).all (fun k =>
@@ -3544,30 +3570,79 @@ def rungExtraSlot (planning : PlanningSelection) : FeatIdx (rungConstruction pla
   ⟨extraSlotNat, by
     change extraSlotNat < Acorn.FeatureConstants.defaultWeightSpace
     change extraSlotNat < 16384
-    exact pool_facts.2.2.2.2.2.1⟩
+    exact pool_basic_facts.2.2⟩
 
 def rungExtraWord : SensorWord :=
   selectedPool.getD 65 ⟨0x60, 0⟩
 
 private theorem selectedPool_word_clear (w : SensorWord) (hw : w ∈ selectedPool) :
     Grid.interface.reserved w.channel = false := by
-  have hAll := List.all_eq_true.mp pool_facts.2.1 w hw
+  have hAll := List.all_eq_true.mp pool_basic_facts.2.1 w hw
   simpa using hAll
 
+private theorem pool_mask_spec :
+    ∃ mask : ℕ, buildMask 0 poolSlotsFast = some mask ∧
+      (∀ t < 8, ∀ pos < 11, ∀ b < 9, mask.testBit (rungSlotFast t (0x50 + pos) b) = false) ∧
+      (∀ u < 512, mask.testBit (rungUnitFast u) = false) := by
+  have hOk := pool_disjoint_fast_ok
+  unfold poolDisjointFastCheck at hOk
+  cases hM : buildMask 0 poolSlotsFast with
+  | none =>
+    rw [hM] at hOk
+    cases hOk
+  | some mask =>
+    rw [hM] at hOk
+    simp only [Bool.and_eq_true] at hOk
+    refine ⟨mask, rfl, fun t ht pos hpos b hb => ?_, fun u hu => ?_⟩
+    · have h1 := List.all_eq_true.mp hOk.1 t (List.mem_range.mpr ht)
+      have h2 := List.all_eq_true.mp h1 pos (List.mem_range.mpr hpos)
+      have h3 := List.all_eq_true.mp h2 b (List.mem_range.mpr hb)
+      simpa using h3
+    · have h1 := List.all_eq_true.mp hOk.2 u (List.mem_range.mpr hu)
+      simpa using h1
+
 private theorem pool_slots_nodup :
-    (extraSlotNat :: selectedPool.flatMap wordSlotNats).Nodup :=
-  nodup_of_mergeSort_strict _ pool_facts.2.2.1
+    (extraSlotNat :: selectedPool.flatMap wordSlotNats).Nodup := by
+  obtain ⟨mask, hM, -, -⟩ := pool_mask_spec
+  rw [← poolSlotsFast_eq]
+  exact (buildMask_spec 0 poolSlotsFast mask hM).1
 
 private theorem pool_slots_disjoint_forbidden (s : ℕ)
     (hs : s ∈ extraSlotNat :: selectedPool.flatMap wordSlotNats) :
     s ∉ allFeedbackSlotNats ∧ s ∉ allUnitSlotNats := by
-  have hInSorted : s ∈ mergeSortNats (extraSlotNat :: selectedPool.flatMap wordSlotNats) :=
-    (mergeSortNats_mem _ _).mpr hs
-  have hNotF : s ∉ forbiddenSorted :=
-    sortedDisjoint_true _ _ pool_facts.2.2.1 pool_facts.2.2.2.2.1 pool_facts.2.2.2.1 s hInSorted
-  unfold forbiddenSorted at hNotF
-  rw [dedupSorted_mem, mergeSortNats_mem, List.mem_append, not_or] at hNotF
-  exact hNotF
+  obtain ⟨mask, hM, hFb, hUn⟩ := pool_mask_spec
+  have hBits := (buildMask_spec 0 poolSlotsFast mask hM).2.2 s
+  rw [Nat.zero_testBit, Bool.false_or, poolSlotsFast_eq, decide_eq_true hs] at hBits
+  constructor
+  · intro hIn
+    unfold allFeedbackSlotNats allFeedbackWords at hIn
+    obtain ⟨t, ht, hIn1⟩ := List.mem_flatMap.mp hIn
+    obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hIn1
+    obtain ⟨pos, hpos, hIn2⟩ := List.mem_flatMap.mp hw
+    obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hIn2
+    have htLt := List.mem_range.mp ht
+    have hSlotEq : rungSlotNat t (fbWord pos b) = rungSlotFast t (0x50 + pos) b := by
+      have hCh : (0x50 + pos.toUInt64).toNat = 0x50 + pos := by
+        simp only [UInt64.toNat_add, UInt64.toNat_ofNat]
+        change (80 + pos % 2 ^ 64) % 2 ^ 64 = 80 + pos
+        have hposLt := List.mem_range.mp hpos
+        rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
+      have hR := rungSlotNat_eq_nat t (0x50 + pos.toUInt64) b (by omega)
+        (by have := List.mem_range.mp hb; omega)
+      rw [hCh] at hR
+      exact hR
+    have hF := hFb t htLt pos (List.mem_range.mp hpos) b (List.mem_range.mp hb)
+    rw [hSlotEq] at hBits
+    rw [hBits] at hF
+    cases hF
+  · intro hIn
+    unfold allUnitSlotNats at hIn
+    obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hIn
+    have huLt := List.mem_range.mp hu
+    have hF := hUn u huLt
+    rw [rungUnitNat_eq_fast u (by omega)] at hBits
+    rw [hBits] at hF
+    cases hF
 
 private theorem word_slots_map_val (planning : PlanningSelection) (xs : List ℕ)
     (w : SensorWord) :
@@ -3628,7 +3703,7 @@ private theorem encode_take_length (planning : PlanningSelection)
         simp only [List.flatMap_cons, List.length_append, List.length_cons, ih]
         have h8 : (wordSlotNats w).length = 8 := by simp [wordSlotNats]
         omega
-    rw [hFlat, List.length_take, pool_facts.1]
+    rw [hFlat, List.length_take, pool_basic_facts.1]
     omega
   have hBaseForb : ∀ x ∈ baseF.indices,
       x.val ∈ allFeedbackSlotNats ∨ x.val ∈ allUnitSlotNats := by
@@ -3740,9 +3815,9 @@ private theorem extraWord_slots_fresh (planning : PlanningSelection)
     cases planning <;> rfl
   have hUnits : (rungConstruction planning).config.units.count = 512 := by
     cases planning <;> rfl
-  have hExtraEq : selectedPool[65]'(by rw [pool_facts.1]; omega) = rungExtraWord := by
+  have hExtraEq : selectedPool[65]'(by rw [pool_basic_facts.1]; omega) = rungExtraWord := by
     unfold rungExtraWord
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by rw [pool_facts.1]; omega)]
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by rw [pool_basic_facts.1]; omega)]
     rfl
   let baseQ := encode (rungConstruction planning).dimension bank
     (selectedPool.take q ++ initialFeedbackWords) patch
@@ -3757,7 +3832,7 @@ private theorem extraWord_slots_fresh (planning : PlanningSelection)
     word_slots_map_val planning (List.range 8) rungExtraWord
   have hPoolSplit : selectedPool = selectedPool.take 65 ++ [rungExtraWord] := by
     have hDrop : selectedPool.drop 65 = [rungExtraWord] := by
-      have hLen : selectedPool.length = 66 := pool_facts.1
+      have hLen : selectedPool.length = 66 := pool_basic_facts.1
       rw [← hExtraEq]
       cases h : selectedPool.drop 65 with
       | nil =>
@@ -3955,7 +4030,7 @@ theorem single_slot_refutation (planning : PlanningSelection) (symbols : Patch H
   obtain ⟨p, q, hpq, hq65, hBaseIneq, hAugIneq⟩ := balance_exists k (by omega) hkLe
   have hWordsLe : ∀ n ≤ 65, (selectedPool.take n).length ≤ Grid.interface.words := fun n hn => by
     have hLen : (selectedPool.take n).length = n := by
-      rw [List.length_take, pool_facts.1]; omega
+      rw [List.length_take, pool_basic_facts.1]; omega
     rw [hLen]
     change n ≤ Grid.wordBound + Grid.seatWords
     have hBd : 65 ≤ Grid.wordBound + Grid.seatWords := by decide
@@ -3968,10 +4043,10 @@ theorem single_slot_refutation (planning : PlanningSelection) (symbols : Patch H
   let paid := makePercept (selectedPool.take p) (hWordsLe p (by omega)) (hWordsClear p) symbols .one
   have hShownLen : shown.frame.words.length ≤ 65 := by
     change (selectedPool.take q).length ≤ 65
-    rw [List.length_take, pool_facts.1]; omega
+    rw [List.length_take, pool_basic_facts.1]; omega
   have hLaterLen : later.frame.words.length ≤ 65 := by
     change (selectedPool.take p).length ≤ 65
-    rw [List.length_take, pool_facts.1]; omega
+    rw [List.length_take, pool_basic_facts.1]; omega
   refine ⟨shown, later, paid, rfl, rfl, rfl, rfl, rfl, hShownLen, hLaterLen, ?_⟩
   let world := lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid
   obtain ⟨shows, next, ended, back⟩ :=
@@ -4525,7 +4600,7 @@ theorem single_word_refutation (planning : PlanningSelection) (symbols : Patch H
   obtain ⟨p, q, hpq, hq65, hBaseIneq, hAugIneq⟩ := balance_exists k (by omega) hkLe
   have hWordsLe : ∀ n ≤ 65, (selectedPool.take n).length ≤ Grid.interface.words := fun n hn => by
     have hLen : (selectedPool.take n).length = n := by
-      rw [List.length_take, pool_facts.1]; omega
+      rw [List.length_take, pool_basic_facts.1]; omega
     rw [hLen]
     change n ≤ Grid.wordBound + Grid.seatWords
     have hBd : 65 ≤ Grid.wordBound + Grid.seatWords := by decide
@@ -4534,7 +4609,7 @@ theorem single_word_refutation (planning : PlanningSelection) (symbols : Patch H
     fun n w hw => selectedPool_word_clear w (List.mem_of_mem_take hw)
   have hExtraWordMem : rungExtraWord ∈ selectedPool := by
     unfold rungExtraWord
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by rw [pool_facts.1]; omega)]
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by rw [pool_basic_facts.1]; omega)]
     exact List.getElem_mem _
   have hExtraWordClear : Grid.interface.reserved rungExtraWord.channel = false :=
     selectedPool_word_clear rungExtraWord hExtraWordMem
@@ -4544,10 +4619,10 @@ theorem single_word_refutation (planning : PlanningSelection) (symbols : Patch H
   let paid := makePercept (selectedPool.take p) (hWordsLe p (by omega)) (hWordsClear p) symbols .one
   have hShownLen : shown.frame.words.length ≤ 65 := by
     change (selectedPool.take q).length ≤ 65
-    rw [List.length_take, pool_facts.1]; omega
+    rw [List.length_take, pool_basic_facts.1]; omega
   have hLaterLen : later.frame.words.length ≤ 65 := by
     change (selectedPool.take p).length ≤ 65
-    rw [List.length_take, pool_facts.1]; omega
+    rw [List.length_take, pool_basic_facts.1]; omega
   refine ⟨shown, later, paid, rfl, rfl, rfl, rfl, rfl, hShownLen, hLaterLen, ?_⟩
   let world := lock (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown later paid
   obtain ⟨shows, next, ended, back⟩ :=
