@@ -53,9 +53,10 @@ an available inductive argument.
 ### Credit to learning
 
 Ask two more questions of every claim that the agent learned something, or that
-a result comes from what it learned. A review that the author runs tends to miss
-both, because each can fail while the proof is sound and the statement reads
-well.
+a result comes from what it learned—plus a third for multi-subsystem
+compositions and whole-agent architectures. A review that the author runs tends
+to miss them, because each can fail while the proof is sound and the statement
+reads well.
 
 - **Does the theorem survive if the learner it credits is removed?** Keep
   everything else the change adds, and replace the outputs of the credited

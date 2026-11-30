@@ -198,7 +198,7 @@ adversarial: for each claim the referee looks for the cheapest way it could be
 false, or weaker than the pull request says, while every check passes. It reads
 the claims against the issue's contract, against Acorn's
 [proof standard](../.agents/skills/proof-review/references/proof-standard.md),
-which includes its two questions on credit to learning, and against
+which includes its questions on credit to learning, and against
 [AGENTS](../AGENTS.md). It reads the Lean statements themselves, not their names
 or the description. The referee does not repair the work.
 

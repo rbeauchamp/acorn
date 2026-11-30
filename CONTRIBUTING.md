@@ -309,7 +309,7 @@ pinned by `lean/AcornVerif/Targets/LearnedStateAcorn.frame`.
   contract-owned external agents evaluated through the outer `Kernel.World` /
   `Kernel.Agent` loop with full `Acorn.Departure` rules across the entire action
   path and zero internal store-overwrite hooks in author-editable step code.
-- **What a complete result is:** a proof of
+- **What a complete Frame-1 result is:** a proof of
   `AcornVerif.LearnedState.Acorn.Complete` for the submitted configuration,
   mechanism and task: the seven statements the account lists, from the agent's
   cold start, at every seed. It is necessary and not sufficient for a

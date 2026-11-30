@@ -58,7 +58,7 @@ standard report-only and adversarially. For each claim of the pull request,
 look for the cheapest way it could be false, or weaker than the pull request
 says, while every check passes. Read the Lean statements themselves, with
 their binders, hypotheses and the definitions they unfold, not their names or
-the description. Read the claims against the issue's contract. Ask the two
+the description. Read the claims against the issue's contract. Ask the
 questions on [credit to learning](references/proof-standard.md#credit-to-learning)
 of every claim that the agent learned something. Read the pull request's list
 of computations against
