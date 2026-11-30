@@ -135,6 +135,16 @@ validate_package_name() {
   esac
 }
 
+package_license_spdx() {
+  case "$1" in
+    "$PKG_MATHLIB_CONE") printf '%s\n' 'Apache-2.0 AND MIT' ;;
+    "$PKG_MAIN_BASE") printf '%s\n' 'MIT' ;;
+    *)
+      echo "ci-packages: unsupported package name for license SPDX: $1" >&2
+      return 1 ;;
+  esac
+}
+
 validate_package_tag() {
   local pkg="$1" tag="$2"
   validate_package_name "$pkg" || return 1
@@ -731,9 +741,10 @@ ghcr_get_blob_by_digest() {
 parse_single_layer_manifest() {
   local _psl_file="$1" _psl_pkg="$2" _psl_expected_tag="$3" _psl_expected_rev="$4"
   local _psl_out_dig="$5" _psl_out_size="$6"
-  local _psl_dig='' _psl_size='' _psl_rev=''
+  local _psl_dig='' _psl_size='' _psl_rev='' _psl_expected_license=''
 
   validate_package_tag "$_psl_pkg" "$_psl_expected_tag" || return 1
+  _psl_expected_license=$(package_license_spdx "$_psl_pkg") || return 1
   if [[ -n "$_psl_expected_rev" && ! "$_psl_expected_rev" =~ ^[0-9a-f]{40}$ ]]; then
     echo "ci-packages: invalid expected revision SHA: $_psl_expected_rev" >&2
     return 1
@@ -748,7 +759,8 @@ parse_single_layer_manifest() {
     --arg layer_title "${_psl_pkg}.tar.zst" \
     --arg source "https://github.com/${GHCR_SOURCE_REPO}" \
     --arg pkg "$_psl_pkg" \
-    --arg expected_tag "$_psl_expected_tag" '
+    --arg expected_tag "$_psl_expected_tag" \
+    --arg expected_license "$_psl_expected_license" '
       type == "object" and
       .schemaVersion == 2 and
       .mediaType == $media_type and
@@ -768,6 +780,7 @@ parse_single_layer_manifest() {
         .["org.opencontainers.image.source"] == $source and
         .["org.opencontainers.image.title"] == $pkg and
         .["org.opencontainers.image.version"] == $expected_tag and
+        .["org.opencontainers.image.licenses"] == $expected_license and
         (.["org.opencontainers.image.revision"] | type == "string"))
     ' "$_psl_file" >/dev/null; then
     echo "ci-packages: OCI manifest envelope or annotations failed validation for ${_psl_pkg}:${_psl_expected_tag}" >&2
@@ -804,21 +817,29 @@ audit_tar_zst() {
     return 1
   }
 
-  zstd -dc -- "$tar_zst" | tar -tvf - | awk '
-    BEGIN { count = 0 }
+  zstd -dc -- "$tar_zst" | tar -tvf - | awk -v mode="$mode" '
+    BEGIN { count = 0; failed = 0 }
     {
       count++
       t = substr($0, 1, 1)
       if (t != "-" && t != "d") {
         print "ci-packages: refusing non-regular/non-dir tar entry: " $0 > "/dev/stderr"
+        failed = 1
         exit 1
       }
       if (index($0, " -> ") > 0 || index($0, " link to ") > 0) {
         print "ci-packages: refusing symlink or hardlink tar entry: " $0 > "/dev/stderr"
+        failed = 1
+        exit 1
+      }
+      if (mode == "mathlib-cone" && t == "d" && $0 ~ /[ \t]lean\/\.lake\/packages\/[^\/]+\/LICENSE\/?$/) {
+        print "ci-packages: refusing directory at LICENSE path: " $0 > "/dev/stderr"
+        failed = 1
         exit 1
       }
     }
     END {
+      if (failed) exit 1
       if (count == 0) {
         print "ci-packages: refusing empty tar archive" > "/dev/stderr"
         exit 1
@@ -827,41 +848,72 @@ audit_tar_zst() {
   ' || return 1
 
   zstd -dc -- "$tar_zst" | tar -tf - | awk -v mode="$mode" '
-    BEGIN { count = 0 }
+    BEGIN {
+      count = 0
+      failed = 0
+      pkg_pfx = "lean/.lake/packages/"
+      pkg_pfx_len = length(pkg_pfx)
+    }
     {
       count++
       p = $0
       if (p ~ /^\// || p ~ /(^|\/)\.\.(\/|$)/ || p ~ /\r/) {
         print "ci-packages: refusing unsafe tar path: " p > "/dev/stderr"
+        failed = 1
         exit 1
       }
       if (mode == "main-base") {
         if (p !~ /^lean\/\.lake\/build\/(lib\/lean|ir)(\/.*)?$/) {
           print "ci-packages: refusing out-of-scope main-base tar path: " p > "/dev/stderr"
+          failed = 1
           exit 1
         }
         if (p ~ /(^|\/)bin(\/|$)/ || p ~ /\.rsp$/ || p ~ /native-provenance/ || p ~ /native-build-identity/ || p ~ /native-source-inventory/) {
           print "ci-packages: refusing forbidden main-base tar path: " p > "/dev/stderr"
+          failed = 1
           exit 1
         }
       } else if (mode == "mathlib-cone") {
         if (p !~ /^lean\/\.lake\/packages\/(mathlib|batteries|aesop|Qq|plausible|proofwidgets|importGraph|LeanSearchClient|Cli)(\/.*)?$/) {
           print "ci-packages: refusing out-of-scope mathlib-cone tar path: " p > "/dev/stderr"
+          failed = 1
           exit 1
         }
         if (p ~ /\/\.git(\/|$)/ || p ~ /\/\.lake\/build\/bin(\/|$)/ || p ~ /\.rsp$/) {
           print "ci-packages: refusing forbidden mathlib-cone tar path: " p > "/dev/stderr"
+          failed = 1
           exit 1
+        }
+        rest = substr(p, pkg_pfx_len + 1)
+        slash = index(rest, "/")
+        pkg = (slash > 0) ? substr(rest, 1, slash - 1) : rest
+        seen_pkg[pkg] = 1
+        if (p == pkg_pfx pkg "/LICENSE") {
+          has_license[pkg] = 1
         }
       } else {
         print "ci-packages: unknown tar audit mode: " mode > "/dev/stderr"
+        failed = 1
         exit 1
       }
     }
     END {
+      if (failed) exit 1
       if (count == 0) {
         print "ci-packages: refusing empty tar listing" > "/dev/stderr"
         exit 1
+      }
+      if (mode == "mathlib-cone") {
+        if (!("mathlib" in has_license)) {
+          print "ci-packages: mathlib-cone archive is missing required lean/.lake/packages/mathlib/LICENSE" > "/dev/stderr"
+          exit 1
+        }
+        for (pkg in seen_pkg) {
+          if (!(pkg in has_license)) {
+            print "ci-packages: mathlib-cone archive is missing required " pkg_pfx pkg "/LICENSE" > "/dev/stderr"
+            exit 1
+          }
+        }
       }
     }
   ' || return 1
@@ -1441,6 +1493,15 @@ cmd_pack_mathlib_cone() {
   bfs_closure "$mathlib_edges" "$mathlib_seeds" forward "$mathlib_cone" || exit 1
 
   : > "$file_list"
+  local mathlib_license='lean/.lake/packages/mathlib/LICENSE'
+  if [[ ! -f "$mathlib_license" || -L "$mathlib_license" || ! -s "$mathlib_license" ]]; then
+    echo "ci-packages: missing, empty, or non-regular required license file: $mathlib_license" >&2
+    exit 1
+  fi
+  printf '%s\n' "$mathlib_license" >> "$file_list"
+  find lean/.lake/packages/mathlib -maxdepth 1 -type f \
+    \( -name 'NOTICE*' -o -name 'COPYING*' \) -print >> "$file_list" || exit 1
+
   for path in \
     lean/.lake/packages/mathlib/lakefile.lean \
     lean/.lake/packages/mathlib/lake-manifest.json \
@@ -1480,13 +1541,24 @@ cmd_pack_mathlib_cone() {
     mod_count=$((mod_count + 1))
   done < "$mathlib_cone"
 
-  local pkg pkg_dir
+  local pkg pkg_dir pkg_license
+  local -a required_licenses=("$mathlib_license")
   for pkg in "${MATHLIB_EXTRA_PKGS[@]}"; do
     pkg_dir="lean/.lake/packages/$pkg"
-    if [[ -d "$pkg_dir" && ! -L "$pkg_dir" ]]; then
+    if [[ -L "$pkg_dir" ]]; then
+      echo "ci-packages: refusing symlinked package directory: $pkg_dir" >&2
+      exit 1
+    fi
+    if [[ -d "$pkg_dir" ]]; then
+      pkg_license="$pkg_dir/LICENSE"
+      if [[ ! -f "$pkg_license" || -L "$pkg_license" || ! -s "$pkg_license" ]]; then
+        echo "ci-packages: missing, empty, or non-regular required license file for ${pkg}: ${pkg_license}" >&2
+        exit 1
+      fi
       find "$pkg_dir" \
         \( -path "$pkg_dir/.git" -o -path "$pkg_dir/.lake/build/bin" \) -prune \
-        -o -type f ! -name '*.rsp' -print >> "$file_list"
+        -o -type f ! -name '*.rsp' -print >> "$file_list" || exit 1
+      required_licenses+=("$pkg_license")
     fi
   done
 
@@ -1495,6 +1567,14 @@ cmd_pack_mathlib_cone() {
     echo 'ci-packages: empty file list when packing acorn-mathlib-cone' >&2
     exit 1
   fi
+
+  local req_license
+  for req_license in "${required_licenses[@]}"; do
+    if ! awk -v target="$req_license" '$0 == target { found = 1; exit } END { exit (found ? 0 : 1) }' "$file_list"; then
+      echo "ci-packages: required license file absent from archive file list: $req_license" >&2
+      exit 1
+    fi
+  done
 
   COPYFILE_DISABLE=1 tar -cf - -T "$file_list" | zstd -3 -T0 -q -f -o "$out_archive"
   audit_tar_zst mathlib-cone "$out_archive" || {
@@ -1772,7 +1852,9 @@ cmd_push_oci() {
   fi
   require_tools curl jq openssl awk dd head tr || exit 1
   local pkg="$1" tag="$2" tar_zst="$3" revision="$4"
+  local license_spdx=''
   validate_package_tag "$pkg" "$tag" || exit 2
+  license_spdx=$(package_license_spdx "$pkg") || exit 2
   [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || {
     echo "ci-packages: invalid 40-hex revision SHA: $revision" >&2
     exit 2
@@ -1825,6 +1907,7 @@ cmd_push_oci() {
     --arg pkg "$pkg" \
     --arg tag "$tag" \
     --arg revision "$revision" \
+    --arg licenses "$license_spdx" \
     '{
       schemaVersion: 2,
       mediaType: $media_type,
@@ -1848,7 +1931,8 @@ cmd_push_oci() {
         "org.opencontainers.image.source": $source,
         "org.opencontainers.image.revision": $revision,
         "org.opencontainers.image.title": $pkg,
-        "org.opencontainers.image.version": $tag
+        "org.opencontainers.image.version": $tag,
+        "org.opencontainers.image.licenses": $licenses
       }
     }' > "$manifest_file"
 
