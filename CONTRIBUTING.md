@@ -627,12 +627,12 @@ discovery pull request may pass **U8** under
 [A claim of discovery](docs/review-protocol.md#a-claim-of-discovery)—it must
 clear a pre-registered, disposable **Phase-0 exploratory falsification sandbox**
 executed strictly outside the repository and receive an **owner-recorded Phase-0
-clearance** (recorded on the tracking issue or
-`lean/AcornVerif/Intent/OwnersLog.lean` referencing the external pre-registered
-protocol digest; the 500-line / multi-round rule governs when work must pause,
-never an exemption for smaller discovery pull requests, and unsolicited external
-fork pull requests arriving without prior clearance pause at maintainer triage
-to record clearance before blind referee assignment).
+clearance** (recorded on the tracking issue—or via an admitted lean-intent
+statement in `lean/AcornVerif/Intent/OwnersLog.lean`—referencing the external
+pre-registered protocol digest; the 500-line / multi-round rule governs when work
+must pause, never an exemption for smaller discovery pull requests, and
+unsolicited external fork pull requests arriving without prior clearance pause at
+maintainer triage to record clearance before blind referee assignment).
 
 - **Boundary, evidentiary status, and Acorn-learner comparators:** the sandbox
   lives strictly outside `acorn/` (nothing from it is committed into the
