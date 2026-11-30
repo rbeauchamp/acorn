@@ -278,7 +278,7 @@ Lean.
 | Contracts & research status | Formal mission contracts, open obligations, unresolved research questions, baseline assessment, and roadmap | [Mission contract](docs/mission-contract.md), [Research frontier and limitations](docs/frontier.md), [Baseline assessment](docs/baseline-assessment.md), and [Roadmap](docs/roadmap.md) |
 | Learned agent state | Frame specification and referee review criteria for learned-state submissions | [The frame of a learned-state result](docs/learned-state-frame.md) and [How a submission on learned agent state is checked](docs/learned-state-check.md) |
 | Architecture & live upgrades | Modular 4-layer federation and always-on operational lifecycle | [Architectural intent](docs/architectural-intent.md) and [Architectural foundation](docs/architecture-foundation.md) |
-| Contributing & governance | Contribution workflow, governance index, review protocol, challenge instructions, and landed credits | [Contributing](CONTRIBUTING.md), [Governance](GOVERNANCE.md), [Review protocol](docs/review-protocol.md), [Challenges](docs/challenges.md), and [Challenge board](docs/challenge-board.md) |
+| Contributing & governance | Contribution workflow, governance index, mission admission, review protocol, challenge instructions, and landed credits | [Contributing](CONTRIBUTING.md), [Governance](GOVERNANCE.md), [Mission admission](docs/mission-admission.md), [Review protocol](docs/review-protocol.md), [Challenges](docs/challenges.md), and [Challenge board](docs/challenge-board.md) |
 
 ## Lean package layout
 
