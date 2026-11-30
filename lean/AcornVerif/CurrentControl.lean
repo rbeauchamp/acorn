@@ -143,9 +143,9 @@ theorem greedy_support {count : Word.Count} (snapshot : PolicySnapshot count)
     if snapshot.candidates = [] then (snapshot.greedy rng).1 = firstAction count
     else (snapshot.greedy rng).1 ∈ snapshot.candidates := by
   cases h : snapshot.candidates with
-  | nil => simp [PolicySnapshot.greedy_def, h, reservoir_nil]
+  | nil => simp [PolicySnapshot.greedy_action, h, reservoir_nil]
   | cons action rest =>
-    simpa [PolicySnapshot.greedy_def, h] using
+    simpa [PolicySnapshot.greedy_action, h] using
       reservoir_nonempty action rest (firstAction count) rng
 
 theorem finite_prefix_schedule (initial : Controller config dimension actions)
