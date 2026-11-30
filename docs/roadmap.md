@@ -304,7 +304,7 @@ The [challenge board](challenge-board.md) is the dated list.
 ## Upkeep
 
 Bugs and problems of velocity stay in scope under the owner's direction: [#103](https://github.com/rbeauchamp/acorn/issues/103) remains open among the earlier upkeep items (closed upkeep items such as [#165](https://github.com/rbeauchamp/acorn/issues/165) and [#185](https://github.com/rbeauchamp/acorn/issues/185) are complete).
-[#36](https://github.com/rbeauchamp/acorn/issues/36) waits on the constants of its bounds before it can be posted as a challenge.
+[#36](https://github.com/rbeauchamp/acorn/issues/36) is resolved directly over Lean core's floating-point model in `AcornVerif.PortableErrorBase`, `AcornVerif.PortableExpError` (`exp_error`, `exp_overflow_exact`, `exp_error_one_ulp`, `exp_admitted_error`), and `AcornVerif.PortableLnError` (`ln_error`, `ln_error_one_ulp`).
 
 Four more bugs were filed on 2026-11-18, found in the work of the fifth step of the records of contracts 1 and 3 ([order of work](#order-of-work), step 3). Each reports a failure of the executing code against one of those contracts: against a sentence the owner confirmed or, for [#268](https://github.com/rbeauchamp/acorn/issues/268), against the reading of contract 3's third sentence that its record takes, which was decided on the owner's behalf. [#267](https://github.com/rbeauchamp/acorn/issues/267) (world admission bounds and reachable non-refusal) is resolved (`CurrentWorld.admitted_config_reachable_nonrefusal`); three remain open:
 

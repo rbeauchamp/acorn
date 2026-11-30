@@ -2657,7 +2657,7 @@ for fields, rendering, process lifecycle and persistence.
 - [PAR-13](prior-art-review.md#par-13--option-expectation-models): Option expectation models, [Acorn.Models](../lean/Acorn/Models.lean) over [Acorn.RankedFeatures](../lean/Acorn/RankedFeatures.lean).
 - [PAR-14](prior-art-review.md#par-14--background-planning): Background planning, [Acorn.Planning](../lean/Acorn/Planning.lean).
 - [PAR-15](prior-art-review.md#par-15--differential-control): Differential control, [Acorn.Average](../lean/Acorn/Average.lean).
-- [PAR-16](prior-art-review.md#par-16--floatlib-rounding-theory): FloatLib rounding theory, retired; replaced by native Lean core rounding proofs in [AcornVerif.CurrentRounding](../lean/AcornVerif/CurrentRounding.lean).
+- [PAR-16](prior-art-review.md#par-16--floatlib-rounding-theory): FloatLib rounding theory, retired; replaced by native Lean core rounding proofs in [AcornVerif.CurrentRounding](../lean/AcornVerif/CurrentRounding.lean) and ideal-function error proofs for `Portable.exp` and `Portable.ln` in [AcornVerif.PortableErrorBase](../lean/AcornVerif/PortableErrorBase.lean), [AcornVerif.PortableExpError](../lean/AcornVerif/PortableExpError.lean), and [AcornVerif.PortableLnError](../lean/AcornVerif/PortableLnError.lean).
 - [PAR-17](prior-art-review.md#par-17--off-policy-option-learning): Off-policy option learning, [Acorn.Temporal](../lean/Acorn/Temporal.lean).
 - [PAR-18](prior-art-review.md#par-18--off-policy-questions): Off-policy questions, retired; no owner.
 - [PAR-19](prior-art-review.md#par-19--planning-after-the-action): Planning after the action, [Acorn.Timing](../lean/Acorn/Timing.lean) and [Acorn.Handcrafted.StepParts](../lean/Acorn/Handcrafted/StepParts.lean).
