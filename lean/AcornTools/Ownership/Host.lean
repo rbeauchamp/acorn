@@ -1,0 +1,51 @@
+module
+
+public import Init
+
+public section
+
+namespace AcornOwnership.Host
+open Lean
+
+def anchors : Array (Name × Name × Name) := #[
+  (`Acorn.Host.AgentConstruction, `Acorn.Handcrafted.AgentConstruction.admit_iff,
+    `Acorn.Handcrafted.AgentConstruction.admit),
+  (`Acorn.Host.AgentPrefix, `Acorn.Handcrafted.Agent.prefix_path,
+    `Acorn.Handcrafted.Agent.runPrefix),
+  (`Acorn.Host.AgentPrefix, `Acorn.Handcrafted.Agent.act_execution, `Acorn.Handcrafted.Agent.act),
+  (`Acorn.Host.Attempt, `Acorn.Host.DecisionInput.chooseOwned_release,
+    `Acorn.Host.DecisionInput.chooseOwned),
+  (`Acorn.Host.Attempt, `Acorn.Host.DecisionInput.chooseOwned_release, `Acorn.Host.Released.learn),
+  (`Acorn.Host.AgentAdmission, `Acorn.Handcrafted.AgentConstruction.callbacks_act,
+    `Acorn.Handcrafted.AgentConstruction.callbacks),
+  (`Acorn.Host.AgentAdmission, `Acorn.Handcrafted.DefaultConstruction.runPrefix_agent,
+    `Acorn.Handcrafted.DefaultConstruction.runPrefix),
+  (`Acorn.Host.Cli, `Acorn.Host.Cli.profile_spelled, `Acorn.Host.Cli.profile),
+  (`Acorn.Host.Cli, `Acorn.Host.Cli.value_absent, `Acorn.Host.Cli.value),
+  (`Acorn.Host.Cli, `Acorn.Host.Cli.value_follows, `Acorn.Host.Cli.value),
+  (`Acorn.Host.Cli, `Acorn.Host.Cli.value_missing, `Acorn.Host.Cli.value),
+  (`Acorn.Host.Cli, `Acorn.Host.Cli.stepOrderValue_iff, `Acorn.Host.Cli.stepOrderValue),
+  (`Acorn.Host.Cli, `Acorn.Host.Cli.stepOrder_iff, `Acorn.Host.Cli.stepOrder),
+  (`Acorn.Host.Cli, `Acorn.Host.Cli.stepOrder_refused, `Acorn.Host.Cli.stepOrder),
+  (`Acorn.Host.Checkpoint.Admission, `Acorn.Checkpoint.admitHeader_iff,
+    `Acorn.Checkpoint.admitHeader),
+  (`Acorn.Host.Checkpoint.Admission, `Acorn.Checkpoint.loadCandidate_header,
+    `Acorn.Checkpoint.loadCandidate),
+  (`Acorn.Host.Checkpoint.Load, `Acorn.Checkpoint.load_candidate, `Acorn.Checkpoint.load),
+  (`Acorn.Host.Attempt, `Acorn.Host.Attempt.complete_learned, `Acorn.Host.Attempt.complete),
+  (`Acorn.Host.Runner, `Acorn.Host.runAttemptSteps_complete, `Acorn.Host.runAttemptSteps),
+  (`Acorn.Host.Runner, `Acorn.Host.runReleasedSteps_complete, `Acorn.Host.runReleasedSteps),
+  (`Acorn.Host.Runner, `Acorn.Host.campaignStep_attempt, `Acorn.Host.campaignStep),
+  (`Acorn.Host.AgentInterface, `Acorn.Handcrafted.Agent.callbacks_act,
+    `Acorn.Handcrafted.Agent.callbacks),
+  (`Acorn.Host.AgentInterface, `Acorn.Handcrafted.Agent.observe_predictions,
+    `Acorn.Handcrafted.Agent.observe),
+  (`Acorn.Host.AgentInterface, `Acorn.Handcrafted.Agent.grid_inputs, `Acorn.Handcrafted.Grid.frame),
+  (`Acorn.Host.Checkpoint.Frame, `Acorn.Checkpoint.roundtrip, `Acorn.Checkpoint.encode),
+  (`Acorn.Host.Checkpoint.Frame, `Acorn.Checkpoint.roundtrip, `Acorn.Checkpoint.decode),
+  (`Acorn.Host.Checkpoint.Load, `Acorn.Checkpoint.load_nonmutation, `Acorn.Checkpoint.load),
+  (`NativeApp.MutationAudit, `NativeApp.AuditArm.incumbent_profile,
+    `NativeApp.AuditArm.construction)
+]
+
+end AcornOwnership.Host
