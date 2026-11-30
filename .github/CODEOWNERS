@@ -54,3 +54,7 @@
 # The owners' log of declarations, delegations, and confirmations read by intent-check.
 # It is append-only: existing recorded statements must never be edited, reordered, or deleted.
 /lean/AcornVerif/Intent/OwnersLog.lean @rbeauchamp
+
+# Tracked challenge findings read by the challenge board (discoveries, completed findings,
+# refutations, and uncounted partial or negative results). Every entry is owner-reviewed.
+/lean/AcornVerif/ChallengeFindings.lean @rbeauchamp

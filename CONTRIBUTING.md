@@ -264,8 +264,10 @@ proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
   explicitly requires it. Two documents under `docs/`—the
   [review protocol](docs/review-protocol.md) and
   [how a submission on learned agent state is checked](docs/learned-state-check.md)—and
-  the append-only owners' log (`lean/AcornVerif/Intent/OwnersLog.lean`, enforced
-  append-only by `./scripts/gate.sh`) are also the owner's:
+  two Lean records—the append-only owners' log
+  (`lean/AcornVerif/Intent/OwnersLog.lean`, enforced append-only by
+  `./scripts/gate.sh`) and the tracked challenge findings record
+  (`lean/AcornVerif/ChallengeFindings.lean`)—are also the owner's:
   [CODEOWNERS](.github/CODEOWNERS) is the list of every such path, and a
   challenge does not touch a path it names unless its contract explicitly
   requires it.
