@@ -27,7 +27,7 @@ def routes : Array RouteSpec := #[
     subject := .logical `Acorn.NumericState.secondLoopElementAt,
     calls := #[
       .decl `Acorn.Binary32.isZero,
-      .onceCell "lean_uint32_once" (some `Acorn.NumericState.secondLoopElementAt),
+      .onceCell "lean_uint32_once" `Acorn.NumericState.secondLoopElementAt,
       .decl `Acorn.Binary32.add,
       .decl `Acorn.Interval32.saturate,
       .decl `Acorn.NumericState.writeBetaValue,

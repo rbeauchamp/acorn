@@ -373,9 +373,10 @@ public unsafe def audit : IO Unit := do
     else
       require (info.pkgName? == externalDepOwners.find? mod)
         s!"external native module {mod} package ownership disagrees between IR and build library"
-  AcornNativeIRCheck.checkShardsCovered `AcornTools.Native.Routes AcornNativeRoutes.registeredShards
-  AcornNativeIRCheck.checkShardsCovered `AcornTools.Native.Resources
-    AcornNativeResourceAudit.registeredShards
+  IO.ofExcept (AcornModuleInventory.checkShardsCoveredPure `AcornTools.Native.Routes
+    allRootModules.toList AcornNativeRoutes.registeredShards.toList)
+  IO.ofExcept (AcornModuleInventory.checkShardsCoveredPure `AcornTools.Native.Resources
+    allRootModules.toList AcornNativeResourceAudit.registeredShards.toList)
   require (!AcornNativeRoutes.routes.isEmpty) "empty reviewed call route inventory"
   require (!AcornNativeRoutes.closures.isEmpty) "empty reviewed closure inventory"
   require (!AcornNativeRoutes.selfTailJumps.isEmpty) "empty reviewed self tail-jump inventory"

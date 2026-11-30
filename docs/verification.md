@@ -706,9 +706,9 @@ semantic route, closure, and self tail-jump admission runs through
 `lean/AcornTools/Native/IRCheck.lean` (`AcornNativeIRCheck`) over typed domain
 shards in `lean/AcornTools/Native/Routes/*.lean` (aggregated by
 `lean/AcornTools/Native/Routes.lean` and verified fail-closed for shard
-completeness via `AcornModuleInventory.checkShardsCovered`): walking
-`Lean.IR.FnBody` in emission order to enforce exact call order, exact
-multiplicity, separate direct-call versus closure-allocation accounting, dual IR
+completeness via `AcornModuleInventory.checkShardsCoveredPure`): walking
+`Lean.IR.FnBody` in emission order to enforce ordered subsequence presence and
+minimum multiplicity, separate direct-call versus closure-allocation accounting, dual IR
 and emitted-C self tail-jump checks, and emitted-C symbol correspondence via
 `Lean.getSymbolStem` against verified `.c` artifacts (with `static` definition
 matching for compiler-hoisted `_init_…` constant initializers). Compile flag admission
@@ -722,10 +722,13 @@ options) and `.bc.o` bitcode artifacts, requiring `-ffp-contract=off` (and
 abstraction of admitted compiler IR rather than a second implementation of
 numerical functions: `lean/AcornTools/Native/Resources.lean` aggregates sharded
 roots and reviewed non-numerical initializers from
-`lean/AcornTools/Native/Resources/*.lean` (checked fail-closed via
-`AcornModuleInventory.checkShardsCovered`), loads the verified
-native closure through `AcornArtifacts.withAdmittedImportModules` (with no
-ambient search-path fallback) and extracts formal
+`lean/AcornTools/Native/Resources/*.lean` (checked fail-closed in
+`lean/AcornTools/Native/Audit.lean` via
+`AcornModuleInventory.checkShardsCoveredPure`), while
+`lean/AcornTools/Native/Audit.lean` loads the shared admitted IR environment
+once through `AcornArtifacts.withAdmittedImportModules` (with no ambient
+search-path fallback) and calls `AcornNativeResourceAudit.auditLoaded`
+(alongside `AcornNativeIRCheck.auditSpecs`) to extract formal
 `WordTree` values from typed compiler IR (Lean.IR.FnBody) for finite scalar
 operations and the checked u32 halving recurrence (`Acorn.Portable.powLoopWord`,
 33 body visits via `AcornNativeResourceAudit.checkHalving` and
@@ -1791,10 +1794,11 @@ executable whose target name and root module are not a pair of `executables`,
 and a listed pair that Lake does not have. It also requires that a module
 declares `main` exactly when it is the root module of an executable or is
 Bootstrap, the interpreted build launcher. `lean/AcornTools/Ownership.lean`
-keeps `executables` and `siteModules` exposed while aggregating `anchors` and
-`entryUses` across domain shards in `lean/AcornTools/Ownership/*.lean` (checked
-fail-closed for shard completeness via `AcornModuleInventory.checkShardsCovered`
-in `lean/AcornTools/OwnershipAudit.lean`). Likewise,
+exposes `executables` via `@[expose]` and keeps `public def siteModules` while
+aggregating `anchors` and `entryUses` across domain shards in
+`lean/AcornTools/Ownership/*.lean` (checked fail-closed for shard completeness
+via `AcornModuleInventory.checkShardsCoveredPure` in
+`lean/AcornTools/OwnershipAudit.lean`). Likewise,
 `lean/AcornTools/Boundary/Departures.lean` separates the blessed core register
 (`lean/AcornTools/Boundary/Departures/Blessed.lean`) from candidate departure
 manifests (`lean/AcornTools/Boundary/Departures/Candidates.lean`), checking

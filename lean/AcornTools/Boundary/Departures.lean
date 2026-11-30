@@ -23,16 +23,6 @@ open Lean Acorn
   [`AcornTools.Boundary.Departures.Blessed,
    `AcornTools.Boundary.Departures.Candidates]
 
-@[expose] def isDepartureShard (name : Name) : Bool :=
-  AcornModuleInventory.isShardUnder `AcornTools.Boundary.Departures name
-
-@[expose] def checkShardsCoveredPure (discovered registered : List Name) : Except String Unit :=
-  AcornModuleInventory.checkShardsCoveredPure `AcornTools.Boundary.Departures discovered registered
-
-def checkShardsCovered (requireClean : Bool := true) : IO Unit :=
-  AcornModuleInventory.checkShardsCovered `AcornTools.Boundary.Departures registeredShards "."
-    requireClean
-
 private def require (legal : Bool) (message : String) : IO Unit :=
   unless legal do throw (IO.userError s!"departure ownership: {message}")
 
@@ -43,7 +33,7 @@ private def inductiveOwnerOf (env : Environment) (name : Name) : Option Name :=
   | _ => none
 
 def check (env : Environment) (maintained : Array Name) : IO Unit := do
-  checkShardsCovered
+  AcornModuleInventory.checkShardsCovered `AcornTools.Boundary.Departures registeredShards
   IO.ofExcept (Candidates.validateCandidates Candidates.manifests (inductiveOwnerOf env))
   let departures := Blessed.allDepartures
   let some (.inductInfo declaration) := env.find? `Acorn.Departure
@@ -94,23 +84,23 @@ def check (env : Environment) (maintained : Array Name) : IO Unit := do
   IO.println "departures: compiled domain, quarantine modules/types and register loci admitted"
 
 private theorem selfCheck_shards_and_blessed :
-    (checkShardsCoveredPure
+    (AcornModuleInventory.checkShardsCoveredPure `AcornTools.Boundary.Departures
       [`Acorn.State, `AcornTools.Boundary.Departures,
        `AcornTools.Boundary.Departures.Blessed,
        `AcornTools.Boundary.Departures.Candidates]
       registeredShards).isOk = true ∧
-    (checkShardsCoveredPure
+    (AcornModuleInventory.checkShardsCoveredPure `AcornTools.Boundary.Departures
       [`AcornTools.Boundary.Departures.Blessed,
        `AcornTools.Boundary.Departures.Candidates,
        `AcornTools.Boundary.Departures.Extra]
       registeredShards).isOk = false ∧
-    (checkShardsCoveredPure
+    (AcornModuleInventory.checkShardsCoveredPure `AcornTools.Boundary.Departures
       [`AcornTools.Boundary.Departures.Blessed]
       registeredShards).isOk = false ∧
-    (checkShardsCoveredPure
+    (AcornModuleInventory.checkShardsCoveredPure `AcornTools.Boundary.Departures
       [`Acorn.State, `AcornTools.Boundary.Departures]
       registeredShards).isOk = false ∧
-    (checkShardsCoveredPure
+    (AcornModuleInventory.checkShardsCoveredPure `AcornTools.Boundary.Departures
       [`AcornTools.Boundary.Departures.Blessed,
        `AcornTools.Boundary.Departures.Candidates]
       [`AcornTools.Boundary.Departures.Blessed,

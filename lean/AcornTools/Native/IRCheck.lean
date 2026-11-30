@@ -9,7 +9,7 @@ import Lean.Compiler.ExportAttr
 import Lean.Compiler.NameMangling
 import Lean.Compiler.ModPkgExt
 import AcornTools.Artifacts
-public import AcornTools.ModuleInventory
+import AcornTools.ModuleInventory
 
 namespace AcornNativeIRCheck
 open Lean Lean.IR
@@ -133,13 +133,12 @@ public inductive DirectTarget where
   | lambda (parent : Name) (index : Nat)
   | specialized (callee : Name) (site : Name) (index : Nat)
   | cPrimitive (sym : String)
-  | onceCell (op : String) (parent? : Option Name := none)
+  | onceCell (op : String) (parent : Name)
   | apply (arity : Nat)
   deriving BEq, Repr
 
 public inductive ClosureTarget where
   | decl (name : Name)
-  | exactDecl (name : Name)
   | lambda (parent : Name) (index : Nat)
   deriving BEq, Repr
 
@@ -180,13 +179,11 @@ public def formatDirectTarget : DirectTarget → String
   | .specialized callee site idx =>
     formatName callee ++ "@(" ++ formatName site ++ ")#" ++ formatNat idx
   | .cPrimitive sym => "c:" ++ sym
-  | .onceCell op none => "once:" ++ op
-  | .onceCell op (some p) => "once:" ++ op ++ "(" ++ formatName p ++ ")"
+  | .onceCell op p => "once:" ++ op ++ "(" ++ formatName p ++ ")"
   | .apply k => "apply_" ++ formatNat k
 
 public def formatClosureTarget : ClosureTarget → String
   | .decl name => formatName name
-  | .exactDecl name => "exact:" ++ formatName name
   | .lambda parent idx => formatName parent ++ "._lam_" ++ formatNat idx
 
 public def onceOpOfType : IRType → String
@@ -203,7 +200,6 @@ public def classifyFap (env : Environment) (ty : IRType) (fn : Name)
     (args : Array Arg) : CallTarget :=
   match (Lean.getExternAttrData? env fn).bind (Lean.getExternEntryFor · `c) with
   | some (.standard _ cSym) => .cPrimitive cSym
-  | some (.inline _ pat) => .cPrimitive pat
   | _ =>
     if args.isEmpty then
       match Lean.IR.findEnvDecl env fn with
@@ -315,8 +311,7 @@ public def directTargetMatches (spec : DirectTarget) (actual : CallTarget) : Boo
       AcornArtifacts.nameEq fn (.str (.str parent "_redArg") seg)
   | .specialized callee site idx, .decl fn => isSpecializedName callee site idx fn
   | .cPrimitive sym, .cPrimitive actualSym => actualSym == sym
-  | .onceCell op none, .onceCell actualOp _ => actualOp == op
-  | .onceCell op (some parent), .onceCell actualOp declName =>
+  | .onceCell op parent, .onceCell actualOp declName =>
     actualOp == op && isClosedOf parent declName
   | .apply k, .apply actualK => actualK == k
   | _, _ => false
@@ -326,7 +321,6 @@ public def closureTargetMatches (spec : ClosureTarget) (actualFn : Name) : Bool 
   match spec with
   | .decl name =>
     AcornArtifacts.nameEq unboxed name || AcornArtifacts.nameEq unboxed (.str name "_redArg")
-  | .exactDecl name => AcornArtifacts.nameEq actualFn name
   | .lambda parent idx =>
     let seg := "_lam_" ++ formatNat idx
     AcornArtifacts.nameEq unboxed (.str parent seg) ||
@@ -630,20 +624,6 @@ public def auditSpecs (env : Environment) (admitted : Array Name)
     | .ok () => pure ()
     | .error msg => throw (IO.userError s!"native IR tail-jump audit: {msg}")
 
-public abbrev isShardUnder (ns mod : Name) : Bool :=
-  AcornModuleInventory.isShardUnder ns mod
-
-public abbrev checkShardsCoveredPure (ns : Name)
-    (discovered registered : List Name) : Except String Unit :=
-  AcornModuleInventory.checkShardsCoveredPure ns discovered registered
-
-public def checkShardsCovered (ns : Name) (registered : Array Name)
-    (package : System.FilePath := ".") (requireClean : Bool := true) : IO Unit := do
-  let discovered ← AcornModuleInventory.allModules package requireClean
-  match checkShardsCoveredPure ns discovered.toList registered.toList with
-  | .ok () => pure ()
-  | .error msg => throw (IO.userError s!"native shard completeness: {msg}")
-
 private def resolvedEq (expected : Name) : Except String Name → Bool
   | .ok actual => AcornArtifacts.nameEq actual expected
   | .error _ => false
@@ -786,6 +766,12 @@ private theorem logical_subject_resolution_fail_closed :
     isSpecializedName `List.foldl `Acorn.Sum 0 `List.foldl._at_.Acorn.Sum.spec_0._boxed = false ∧
     isClosedOf `Acorn.Bar `Acorn.Bar._redArg._closed_0 = true ∧
     isClosedOf `Acorn.Bar `Acorn.Other._closed_0 = false ∧
+    directTargetMatches (.onceCell "lean_uint32_once" `Acorn.Bar)
+      (.onceCell "lean_uint32_once" `Acorn.Bar._redArg._closed_0) = true ∧
+    directTargetMatches (.onceCell "lean_uint32_once" `Acorn.Bar)
+      (.onceCell "lean_uint32_once" `Acorn.Other._closed_0) = false ∧
+    directTargetMatches (.onceCell "lean_uint32_once" `Acorn.Bar)
+      (.onceCell "lean_obj_once" `Acorn.Bar._redArg._closed_0) = false ∧
     resolvedEq (mkPrivateNameIn `Acorn.Mod `Acorn.secret)
       (resolveSubjectEntry `Acorn.Mod entries (.privateFn `Acorn.secret)) = true := by
   decide
@@ -795,12 +781,12 @@ private theorem shard_completeness_enforced :
     let s1 := `AcornTools.Native.Routes.Numerics
     let s2 := `AcornTools.Native.Routes.Host
     let other := `AcornTools.Native.Audit
-    (checkShardsCoveredPure ns [ns, s1, s2, other] [s1, s2]).isOk = true ∧
-    (checkShardsCoveredPure ns [ns, s1, s2] [s1]).isOk = false ∧
-    (checkShardsCoveredPure ns [ns, s1] [s1, s1]).isOk = false ∧
-    (checkShardsCoveredPure ns [ns, s1] [s1, s2]).isOk = false ∧
-    (checkShardsCoveredPure ns [ns, s1] [ns, s1]).isOk = false ∧
-    (checkShardsCoveredPure ns [ns, other] []).isOk = false := by
+    (AcornModuleInventory.checkShardsCoveredPure ns [ns, s1, s2, other] [s1, s2]).isOk = true ∧
+    (AcornModuleInventory.checkShardsCoveredPure ns [ns, s1, s2] [s1]).isOk = false ∧
+    (AcornModuleInventory.checkShardsCoveredPure ns [ns, s1] [s1, s1]).isOk = false ∧
+    (AcornModuleInventory.checkShardsCoveredPure ns [ns, s1] [s1, s2]).isOk = false ∧
+    (AcornModuleInventory.checkShardsCoveredPure ns [ns, s1] [ns, s1]).isOk = false ∧
+    (AcornModuleInventory.checkShardsCoveredPure ns [ns, other] []).isOk = false := by
   decide
 
 end AcornNativeIRCheck

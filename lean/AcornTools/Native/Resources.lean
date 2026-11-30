@@ -423,35 +423,6 @@ public def auditLoaded (env : Environment) (admitted : Array Name)
     throw (IO.userError s!"numerical initializer count ({cells.length}) or startup budget ({initCredit (fun _ => 1) cells}) exceeded")
   IO.println s!"native resource: {cells.length} distinct numerical cached initializers; startup/first-use bound {initCredit (fun _ => 1) cells} abstract units"
 
-public unsafe def audit (closure : AcornArtifacts.AdmittedClosure) (admitted : Array Name)
-    (irCPaths : NameMap System.FilePath) : IO Unit := do
-  if admitted.isEmpty then
-    throw (IO.userError "native resource: empty admitted native module set")
-  let nonEntry := admitted.filter fun mod => !(`Entry).isPrefixOf mod
-  if nonEntry.isEmpty then
-    throw (IO.userError "native resource: no non-entry native modules to import")
-  let imports := nonEntry.map fun mod => { module := mod, importAll := true : Import }
-  AcornArtifacts.withAdmittedImportModules closure imports {}
-    (checkLakeOutputs := true)
-    (requireObj := fun mod => admitted.contains mod)
-    fun env => do
-      for mod in nonEntry do
-        unless (env.getModuleIdx? mod).isSome do
-          throw (IO.userError s!"native resource: admitted module {mod} did not enter environment")
-      for entry in env.header.modules do
-        let mod := entry.module
-        if (`Init).isPrefixOf mod || (`Std).isPrefixOf mod then
-          unless closure.coreArtifacts.contains mod do
-            throw (IO.userError s!"native resource: standard module {mod} is absent from admitted sysroot")
-        else
-          unless admitted.contains mod do
-            throw (IO.userError s!"native resource: unadmitted module {mod} entered compiled environment")
-          let some info := closure.verified.find? mod
-            | throw (IO.userError s!"native resource: module {mod} is absent from admitted build closure")
-          unless AcornArtifacts.execPackageImportAllowed info.pkgName? mod do
-            throw (IO.userError s!"native resource: proof/tooling module {mod} entered compiled environment")
-      auditLoaded env admitted irCPaths
-
 private def splitInitResultMatches (expected : Option (String × String)) :
     Except String (Option (String × String)) → Bool
   | .ok actual => actual == expected
