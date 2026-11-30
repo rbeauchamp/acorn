@@ -49,7 +49,7 @@ surface cannot exercise it; do not audit unrelated repository code.
    The source and compiled checks in `AcornTools/Boundary/Audit.lean` enforce module ownership;
    typed origin witnesses govern the admitted producers. Neither mechanism
    proves that a provenance declaration is scientifically honest.
-6. **Observer invariant** — nothing in `NativeApp.Viewer` or `Acorn.Host.Viewer` may
+6. **Observer invariant** — nothing in `NativeApp.Viewer`, `Acorn.Host.Viewer`, or `Acorn.Host.Telemetry` may
    change agent decisions, and the audit digest must confirm it. The command
    that prints the digest is not on the closed list of the Test instructions:
    obtain it only on the owner's authorization for that run, stated in the

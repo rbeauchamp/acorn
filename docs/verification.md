@@ -187,8 +187,11 @@ including a header-time warning such as a deprecated import, fails the build
 imports, capability
 owners, artifact origins and native routes. The Regula audit, not ordinary
 verification, checks the axioms that each declaration of the claimed libraries
-depends on. The theorem inventory counts the theorem declarations of the active
-libraries (excluding frozen `AcornRung1Archive`) and refuses a native
+depends on. The theorem inventory counts the theorem declarations of the active,
+non-deferred libraries in ordinary verification (excluding frozen
+`AcornRung1Archive` and the deferred host-app libraries AcornViewer and
+AcornMicroduck, which `ownership-audit host-apps` in
+`./scripts/verify-host-apps.sh` includes) and refuses a native
 replacement other than a verified compiler-generated constructor-index pair.
 Every compiled proof passes through the kernel.
 
@@ -600,7 +603,8 @@ directory to be regular, ignoring untracked working-copy files and run
 directories while failing closed on an empty or non-Git tree, unmerged stages,
 or any tracked symbolic link or non-regular entry, and check explicit
 inventories of the tool modules and of the native entries. Each shell launcher
-(`scripts/gate.sh`, `scripts/verify.sh`, `scripts/lean.sh`, `scripts/regula.sh`),
+(`scripts/gate.sh`, `scripts/verify.sh`, `scripts/lean.sh`, `scripts/regula.sh`,
+`scripts/verify-host-apps.sh`),
 `lean/Bootstrap.lean`, `lean/lakefile.lean` and `lean/AcornTools/TrackedFiles.lean`
 admit `scripts/tracked-files.sh` directly against Git before executing it,
 `lean/AcornTools/TrackedFiles.lean` admits `lean/Bootstrap.lean` and
@@ -619,9 +623,10 @@ configuration cache directories, and `lakefile.olean`, trace and
 `lakefile.olean.lock` destinations (ignoring unrelated untracked entries such as
 `.DS_Store`, refusing ambient `package-overrides.json` in any active workspace,
 and refusing an untracked `lakefile.toml` inside `lean/` on the
-`scripts/regula.sh` route that uses Lake's default resolution), and decodes
+`scripts/regula.sh` and `regula-host-apps` routes that use Lake's default resolution), and decodes
 `lean/lake-manifest.json` through Lake's manifest loader before the first Lake
-workspace load in `scripts/gate.sh` and `scripts/regula.sh`.
+workspace load in `scripts/gate.sh`, `scripts/regula.sh`, `scripts/verify-host-apps.sh`
+and `regula-host-apps`.
 Repository-relative document path references, browser assets, Lake manifests
 and native inputs likewise require tracked regular entries (with `lean/.lake`
 and `lean/.lake/packages` admitted only as directory references in
@@ -835,7 +840,7 @@ files so untracked working-copy entries do not enter checks or change the
 verdict, apart from the deliberate fail-closed refusals of ambient
 `package-overrides.json` in an active workspace, non-regular or symlinked
 entries in checked `.lake` destinations, an untracked `lakefile.toml` inside
-`lean/` during `scripts/regula.sh`, and an untracked nested `.git` directory
+`lean/` during `scripts/regula.sh` or `regula-host-apps`, and an untracked nested `.git` directory
 inside `lean/` (which redirects subtree index lookup so verdict
 routes fail closed). In a reused local checkout (unlike fresh hosted CI
 checkouts), that untracked-file boundary also rests on two residual
@@ -1561,10 +1566,11 @@ applies the entry function of a claimed module (hot or host-app), such as
 `Entry.Forever.loopIO` in `lean/Entry/Forever.lean` where the host runs an
 unbounded IO loop), and Entry declares no theorem; the theorem inventory skips
 only compiler-generated private internal-detail theorems in `Entry.Forever` and
-refuses every other theorem in Entry (covering the 9 non-deferred Entry modules
-among 17 non-deferred executables in hot `ownership-audit complete` and all
-11 Entry modules among 21 executables including `Entry.AcornViewer` and
-`Entry.MicroduckHost` in `ownership-audit host-apps`). AcornTools, the reviewed
+refuses every other theorem in Entry (covering the 9 non-deferred Entry
+executable roots plus `Entry.Forever` among 17 non-deferred executables in hot
+`ownership-audit complete`, and all 11 Entry executable roots including
+`Entry.AcornViewer` and `Entry.MicroduckHost` plus `Entry.Forever` among 21
+executables in `ownership-audit host-apps`). AcornTools, the reviewed
 tooling trust boundary with the ten tool executables, is also outside the claim
 and holds no theorem. The frozen archive library `AcornRung1Archive`
 (`lean/AcornRung1Archive/`, non-default in `lean/lakefile.lean`) is likewise
@@ -1816,7 +1822,8 @@ initializer attribute (init or builtin\_init), and any exported (global or
 scoped) csimp entry registered in a claimed module whose theorem is not declared
 in any claimed module; only the verified safe half of a compiler-generated
 constructor-index pair is exempt. The theorem inventory refuses each
-declaration of a module of Acorn, AcornVerif, NativeApp, AcornDocument or Entry
+declaration of a module of Acorn, AcornVerif, NativeApp, AcornDocument, Entry,
+or (in `ownership-audit host-apps`) AcornViewer and AcornMicroduck
 that carries a replacement attribute or an extern attribute, whatever reaches it
 and whatever is proved about it, except that same verified compiler-generated
 constructor-index replacement that Lean v4.36.0 emits for every safe, non-Prop,
@@ -1856,7 +1863,7 @@ stale cached `lakefile.olean` in `.lake/config`, no untracked `.gitattributes`
 or local Git conversion filter altering `git diff HEAD` working-tree bytes, and
 with ambient `package-overrides.json`, non-regular or symlinked `.lake`
 destinations, an untracked `lakefile.toml` inside `lean/` during
-`scripts/regula.sh`, and an untracked nested `.git` directory inside `lean/`
+`scripts/regula.sh` or `regula-host-apps`, and an untracked nested `.git` directory inside `lean/`
 refused fail-closed), untracked files on disk are neither assigned to
 libraries nor buildable as library modules or executable roots. The tools keep no written
 list of those application modules. A new tracked source below
@@ -2001,8 +2008,12 @@ reviewer reads against the change.
 This guide and the other documents under `docs/` are maintained directly as
 plain Markdown and checked inside `./scripts/verify.sh` (via
 `ownership-audit complete`) by `AcornCorpus.check`
-(`lean/AcornTools/Corpus/Audit.lean`). To run the corpus audit standalone from
-the repository root after building `corpus-audit`:
+(`lean/AcornTools/Corpus/Audit.lean`), while `docs/viewer-ux.md` (including its
+Appendix A constants table via `AcornBrowserAudit.check`) and full compiled
+host-app symbol admission are checked by `viewer-audit`
+(`lean/AcornTools/ViewerAudit.lean`) in `./scripts/verify-host-apps.sh`. To run
+the hot corpus audit standalone from the repository root after building
+`corpus-audit`:
 
 ```sh
 ./scripts/lean.sh build corpus-audit
@@ -2014,10 +2025,12 @@ prefixes (`lean/`, `scripts/`, and retired top-level prefixes; not `docs/` or
 root files) are checked against Git's tracked inventory (`AcornDocument.check`
 in `lean/AcornTools/Corpus/Documents.lean`), inline backticked Lean declaration
 and module references outside fenced code blocks are resolved against the
-compiled active `lean/` environment, tracked `lean/AcornRung1Archive/` source
-declarations, and `AcornDocument.externalSymbols`, and the
-pinned mutation-audit digests and checksums in this guide and `docs/frontier.md`
-are checked against `NativeApp.AuditArm` by `AcornPinAudit.check`
+compiled active `lean/` environment (plus parsed deferred host-app sources in
+hot `corpus-audit`, or the compiled host-app modules in `viewer-audit`),
+tracked `lean/AcornRung1Archive/` source declarations, and
+`AcornDocument.externalSymbols`, and the pinned mutation-audit digests and
+checksums in this guide and `docs/frontier.md` are checked against
+`NativeApp.AuditArm` by `AcornPinAudit.check`
 (`lean/AcornTools/Corpus/Pins.lean`). Printed theorem statements in fenced code
 blocks, prose counts, and whether the prose describes each referenced owner
 faithfully remain review obligations.
@@ -2420,8 +2433,9 @@ starting a core on a parse or schema refusal from
 `Acorn.Host.Viewer.RunDirectory.readState` in `lean/NativeApp/Viewer.lean` is likewise
 read from the code.
 
-Across the host-viewer modules under `lean/Acorn/Host/Viewer/`, several operational boundaries sit
-outside proved host theorems. HttpServer.lean sets viewerHttpConfig to bind `127.0.0.1` with
+Across the host-viewer modules under `lean/Acorn/Host/Viewer/` and shared
+core-telemetry modules under `lean/Acorn/Host/Telemetry/`, several operational
+boundaries sit outside proved host theorems. HttpServer.lean sets viewerHttpConfig to bind `127.0.0.1` with
 maxConnections 32, maxRequests 1, enableKeepAlive false, generateDate false,
 serverName none, maxBodySize and maxChunkSize equal to controlBodyCapacity (1024 bytes),
 maximumRecvSize 2048, and 10000 ms headerTimeout and lingeringTimeout. HTML responses from `/`
@@ -2495,7 +2509,7 @@ one mutex acquisition; Subscription.poll checks `Acorn.Host.Viewer.pollVersionSt
 of intervening updates into a single `.updated` result or install a fresh wake promise (`.wait`);
 and Subscription.close removes the subscriber entry under the mutex before resolving its wake
 promise outside the mutex, with native mutex/promise scheduling and allocator overhead remaining
-trusted infrastructure without a liveness guarantee. Line.lean bounds LineDecoder lines at
+trusted infrastructure without a liveness guarantee. `lean/Acorn/Host/Telemetry/Line.lean` (re-exported by `lean/Acorn/Host/Viewer/Line.lean`) bounds LineDecoder lines at
 lineCapacity (1 MiB, discarding oversize suffixes through newline and refusing incomplete oversized
 EOF), and readLines reads one byte at a time (input.read 1) because Lean v4.36.0 Handle.read
 calls buffered C fread (Lean runtime `io.cpp` lines 593–615), where multi-byte reads can block past
@@ -2521,12 +2535,12 @@ and reserveArchive retry exclusive creation up to 64 times. Supervisor.lean caps
 chains per drive turn at callChainBound (8) and keeps Supervisor.shutdown advancing across turn
 errors; Supervision.lean sets mapInterval to 10000 ms and handles Core.command while a
 replacement awaits by refusing Clear, recording `.replacement next true` on Stop, and updating
-replacement.desired in memory on Start. NativeCore.lean defaults streaming to `.discounted`
+replacement.desired in memory on Start. Under `lean/Acorn/Host/Telemetry/` (each re-exported by a shim under `lean/Acorn/Host/Viewer/`), `lean/Acorn/Host/Telemetry/NativeCore.lean` defaults streaming to `.discounted`
 rather than profile promotion and applies AgentConstruction.State.censorObservations before
-final-frame emission; NativeContext.lean fixes first CheckpointAdmission via Option.or
+final-frame emission; `lean/Acorn/Host/Telemetry/NativeContext.lean` fixes first CheckpointAdmission via Option.or
 (treating refused like missing) and saturates timestamps and uptime at `2^64 - 1`;
-NativeResources.lean polls `/bin/ps` (`-o rss= -p <pid>`) every 256th non-terminal clock (requiring
-kib × 1024 \< 2^64, returning none on error, and reusing terminal readings); CoreTelemetry.lean
+`lean/Acorn/Host/Telemetry/NativeResources.lean` polls `/bin/ps` (`-o rss= -p <pid>`) every 256th non-terminal clock (requiring
+kib × 1024 \< 2^64, returning none on error, and reusing terminal readings); `lean/Acorn/Host/Telemetry/CoreTelemetry.lean`
 pins telemetrySchemaVersion 10 and telemetry\_drops 0; Admission.receive advances
 newestTimestamp without shifting previous on `.rewound` current-identity captures (when the timestamp strictly exceeds newestTimestamp), whereas `.skipped` captures (both stale or duplicate current-identity captures and wrong-identity captures) keep previous and newestTimestamp unchanged;
 and WorldMemory.seen counts non-`255` entries via countP directly from ByteArray while

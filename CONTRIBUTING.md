@@ -257,8 +257,10 @@ proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
   files (`lean/AcornVerif/Targets/`, `lean/AcornVerif/Landings.lean`,
   `lean/AcornVerif/Landings/`, `lean/Acorn/Host/AuditPins.lean` and
   `lean/AcornVerif/ChallengeBoard.lean`),
-  and the local viewer boundary (`lean/Acorn/Host/Viewer/` and
-  `lean/NativeApp/Viewer.lean`) are listed in [CODEOWNERS](.github/CODEOWNERS),
+  and the local viewer, zero-JS admission, and core telemetry boundary
+  (`lean/Acorn/Host/Viewer/`, `lean/Acorn/Host/ZeroJs.lean`,
+  `lean/Acorn/Host/Telemetry/` and `lean/NativeApp/Viewer.lean`) are listed in
+  [CODEOWNERS](.github/CODEOWNERS),
   so GitHub requests the owner's review on a ready-for-review pull request
   opened under another account that changes them (not on a draft pull request
   until marked ready, and not on a pull request opened under the owner's own
