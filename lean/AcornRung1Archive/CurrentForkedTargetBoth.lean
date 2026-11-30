@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.CurrentForkedTarget
+public import AcornRung1Archive.CurrentForkedTarget
 public import AcornVerif.TurnsBoth
 
 @[expose] public section

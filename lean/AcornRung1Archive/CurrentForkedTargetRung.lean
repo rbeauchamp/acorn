@@ -1,9 +1,9 @@
 module
 
-public import AcornVerif.CurrentConcealedTargetRung
+public import AcornRung1Archive.CurrentConcealedTargetRung
 public import AcornVerif.CurrentExplorer
-public import AcornVerif.CurrentForkedTarget
-public import AcornVerif.CurrentFrameSlots
+public import AcornRung1Archive.CurrentForkedTarget
+public import AcornRung1Archive.CurrentFrameSlots
 public import AcornVerif.CurrentTerrain
 
 @[expose] public section

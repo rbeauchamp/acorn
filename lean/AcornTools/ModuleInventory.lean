@@ -36,6 +36,9 @@ open Lean
 @[expose] def isToolingModule (name : Name) : Bool :=
   nameEq name `Bootstrap || nameIsPrefixOf `AcornTools name
 
+@[expose] def isArchiveModule (name : Name) : Bool :=
+  nameIsPrefixOf `AcornRung1Archive name
+
 def modulesUnder (root : System.FilePath) (skipped : Array String)
     (expectedPrefix : String) (requireClean : Bool := true) : IO (Array Name) := do
   let paths ← AcornTrackedFiles.listTracked root expectedPrefix requireClean
@@ -53,9 +56,18 @@ def modulesUnder (root : System.FilePath) (skipped : Array String)
     throw (IO.userError s!"no tracked Lean modules under {root}")
   pure (modules.qsort fun a b => a.toString < b.toString)
 
-def allModules (package : System.FilePath := ".") (requireClean : Bool := true) : IO (Array Name) :=
+def allTrackedModules (package : System.FilePath := ".") (requireClean : Bool := true) :
+    IO (Array Name) :=
   modulesUnder package #[".lake", "lake-packages", ".git", ".DS_Store", "lakefile.lean"]
     "lean/" requireClean
+
+def allModules (package : System.FilePath := ".") (requireClean : Bool := true) :
+    IO (Array Name) := do
+  return (← allTrackedModules package requireClean).filter (!isArchiveModule ·)
+
+def archiveModules (package : System.FilePath := ".") (requireClean : Bool := true) :
+    IO (Array Name) := do
+  return (← allTrackedModules package requireClean).filter isArchiveModule
 
 @[expose] def libraryModule (name : Name) : Bool :=
   [`Acorn, `AcornVerif, `NativeApp, `AcornDocument, `Entry].any (fun p => nameIsPrefixOf p name)

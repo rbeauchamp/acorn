@@ -2,7 +2,6 @@ module
 
 import AcornTools.AxiomPins.Core
 import AcornVerif.CurrentCertificates
-import AcornVerif.CurrentConcealedTarget
 import AcornVerif.CurrentCurriculum
 import AcornVerif.CurrentGoals
 import AcornVerif.CurrentGridWorld
@@ -75,30 +74,6 @@ private def pins01 : Array (Lean.Name × Array Lean.Name) := #[
   (`AcornVerif.CurrentGridWorld.far_window_unsolved,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.CurrentGoals.find_satisfied_iff,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentConcealedTarget.find_conceals,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentConcealedTarget.find_covered,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentConcealedTarget.find_need,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentConcealedTarget.find_visits_need,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentConcealedTarget.find_visits_first_success,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentConcealedTarget.achieved_decodes,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentConcealedTarget.find_replay,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentConcealedTarget.far_window_visits,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentConcealedTarget.witness_walk,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentConcealedTarget.witness_separation,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentConcealedTarget.find_replay_separates,
-    #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.CurrentConcealedTarget.find_replay_learns,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.GridCorrespondence.initial_eq,
     #[`propext, `Classical.choice, `Quot.sound]),

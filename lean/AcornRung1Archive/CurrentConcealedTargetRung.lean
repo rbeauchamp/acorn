@@ -1,8 +1,9 @@
 module
 
 public import Acorn.Host.AgentAdmission
-public import AcornVerif.CurrentConcealedTargetFinding
-public import AcornVerif.CurrentFrameSlots
+public import AcornRung1Archive.CurrentConcealedTargetFinding
+public import AcornRung1Archive.CurrentConcealedTargetMission
+public import AcornRung1Archive.CurrentFrameSlots
 public import AcornVerif.CurrentKernelMemory
 
 @[expose] public section

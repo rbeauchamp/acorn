@@ -290,7 +290,7 @@ private def auditLockedPackages (deps : Array AcornArtifacts.LockedDep)
   return auditedUpstream
 
 public unsafe def audit : IO Unit := do
-  let allRootModules ← AcornModuleInventory.allModules
+  let allRootModules ← AcornModuleInventory.allTrackedModules
   let ctx ← AcornArtifacts.newGuardContext allRootModules true
   Lean.initSearchPath ctx.sysroot
   let modules ← AcornModuleInventory.projectModules

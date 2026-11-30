@@ -30,6 +30,8 @@ def governed (name : Name) : Bool := (AcornArtifacts.nameIsPrefixOf `Acorn name 
 
 def proofOwner (name : Name) : Bool := AcornArtifacts.nameIsPrefixOf `AcornVerif name
 
+def archiveOwner (name : Name) : Bool := AcornModuleInventory.isArchiveModule name
+
 def nativeBootstrap (name : Name) : Bool :=
   AcornArtifacts.nameIsPrefixOf `NativeApp name || entry name
 
@@ -87,6 +89,9 @@ def importAllowed (owner imported : Name) : Bool :=
           AcornArtifacts.nameIsPrefixOf `LeanIntent imported) ||
         (isProofContracts owner &&
           AcornArtifacts.nameEq imported `Regula.Contract))
+  else if archiveOwner owner then
+    !nameIn [`Mathlib, `Mathlib.Tactic] imported &&
+      hasPrefixIn [`Acorn, `AcornVerif, `AcornRung1Archive, `Mathlib, `Lean, `Std] imported
   else if nativeBootstrap owner then
     AcornArtifacts.nameIsPrefixOf `NativeApp imported ||
       AcornArtifacts.nameIsPrefixOf `Acorn imported ||
@@ -136,7 +141,8 @@ def forbiddenWords : Array String := #["unsafe", "partial", "meta", "axiom", "so
   "simproc", "builtin_simproc", "elab", "macro", "initialize", "builtin_initialize", "_unsafe_rec"]
 
 def forbiddenAtom (owner : Name) (word : String) : Bool :=
-  forbiddenWords.toList.contains word || (!proofOwner owner && word == "noncomputable")
+  forbiddenWords.toList.contains word ||
+    (!proofOwner owner && !archiveOwner owner && word == "noncomputable")
 
 def isAtomicIdent : Syntax → Bool
   | .ident _ _ (.str .anonymous s) _ => !s.isEmpty
@@ -284,6 +290,32 @@ def inspectModuleHeaders (modules : Array Name)
   for mod in modules do
     inspectModuleHeader mod (isTooling mod)
 
+private def hasCommentMarker (text : String) : Bool :=
+  (text.splitOn "--").length > 1 || (text.splitOn "/-").length > 1
+
+private def triviaHasComment : SourceInfo → Bool
+  | .original leading _ trailing _ =>
+    hasCommentMarker leading.toString || hasCommentMarker trailing.toString
+  | _ => false
+
+private partial def inspectArchiveNoComments (owner : Name) (stx : Syntax) : IO Unit := do
+  let kind := stx.getKind
+  if kind == ``Parser.Command.docComment || kind == ``Parser.Command.moduleDoc then
+    reject owner "comment is forbidden in archived proof module"
+  match stx with
+  | .atom info _ =>
+    if triviaHasComment info then
+      reject owner "comment is forbidden in archived proof module"
+  | .ident info _ _ _ =>
+    if triviaHasComment info then
+      reject owner "comment is forbidden in archived proof module"
+  | .node info _ children =>
+    if triviaHasComment info then
+      reject owner "comment is forbidden in archived proof module"
+    for child in children do
+      inspectArchiveNoComments owner child
+  | .missing => pure ()
+
 def inspectSource (parserEnv : Environment) (admitted : AcornArtifacts.AdmittedClosure)
     (owners : Array Name) (owner : Name) : IO Unit := do
   let path : System.FilePath := owner.toString.replace "." "/" ++ ".lean"
@@ -291,6 +323,7 @@ def inspectSource (parserEnv : Environment) (admitted : AcornArtifacts.AdmittedC
   let context := Parser.mkInputContext source path.toString
   let (header, initial, initialMessages) ← Parser.parseHeader context
   if initialMessages.hasErrors then reject owner "header parse failed"
+  if archiveOwner owner then inspectArchiveNoComments owner header
   let rawImports := (Elab.headerToImports header (includeInit := false)).toList
   match admitModuleHeader owner (Elab.HeaderSyntax.isModule header) rawImports false with
   | .ok () => pure ()
@@ -298,7 +331,7 @@ def inspectSource (parserEnv : Environment) (admitted : AcornArtifacts.AdmittedC
   for imported in Elab.headerToImports header do
     unless importAllowed owner imported.module do
       reject owner s!"unreviewed import {imported.module}"
-    if !proofOwner owner && (`Std).isPrefixOf imported.module &&
+    if !proofOwner owner && !archiveOwner owner && (`Std).isPrefixOf imported.module &&
         !(#[`Std.Data.TreeMap.Lemmas, `Std.Sync.Mutex].contains imported.module) &&
         !(owner == `Acorn.Host.Viewer.HttpServer && imported.module == `Std.Http.Server) &&
         !(owner == `Acorn.Host.Viewer.NativeContext &&
@@ -317,6 +350,7 @@ def inspectSource (parserEnv : Environment) (admitted : AcornArtifacts.AdmittedC
     if log.hasErrors then
       for message in log.toList do IO.eprintln (← message.toString)
       reject owner "source does not parse under the trusted parser"
+    if archiveOwner owner then inspectArchiveNoComments owner command
     inspectCommand owner command
     if command.isOfKind ``Parser.Command.eoi then break
     unless state.pos < next.pos do reject owner "parser made no progress"
@@ -324,7 +358,7 @@ def inspectSource (parserEnv : Environment) (admitted : AcornArtifacts.AdmittedC
     messages := log
 
 def sources (owners : Array Name) (proofs : Bool := false) : IO Unit := do
-  let allModules ← AcornModuleInventory.allModules
+  let allModules ← AcornModuleInventory.allTrackedModules
   let ctx ← AcornArtifacts.newGuardContext allModules true
   let parserModules := if proofs then #[`Mathlib.Tactic.FieldSimp,
     `Mathlib.Tactic.FinCases, `Mathlib.Tactic.Linarith, `Mathlib.Tactic.LinearCombination,
@@ -407,7 +441,7 @@ def flushOLeanCache (library : System.FilePath) : IO Unit :=
   AcornArtifacts.flushOLeanCache library
 
 unsafe def compiled (owners : Array Name) : IO Unit := do
-  let allModules ← AcornModuleInventory.allModules
+  let allModules ← AcornModuleInventory.allTrackedModules
   let ctx ← AcornArtifacts.newGuardContext allModules true
   let admitted ← AcornArtifacts.admitBuildClosure ctx owners
     (requireModule := fun _ => true) (includeDeps := true)
@@ -439,10 +473,14 @@ unsafe def command (args : List String) : IO UInt32 := do
   Lean.initSearchPath sysroot
   let proofs := args == ["proof-source"]
   let projectMods ← AcornModuleInventory.projectModules
-  let owners := projectMods.filter
-    (if proofs then fun name => proofOwner name || registry name else governed)
+  let owners ←
+    if proofs then
+      pure (projectMods.filter (fun name => proofOwner name || registry name) ++
+        (← AcornModuleInventory.archiveModules))
+    else
+      pure (projectMods.filter governed)
   if args == ["source"] then
-    inspectModuleHeaders (← AcornModuleInventory.allModules)
+    inspectModuleHeaders (← AcornModuleInventory.allTrackedModules)
   if args == ["compiled"] then AcornBoundaryAudit.compiled owners
   Lean.enableInitializersExecution
   AcornBoundaryAudit.sources owners proofs
@@ -551,7 +589,10 @@ private theorem selfCheck_decision_and_tooling_inventory :
     AcornModuleInventory.nativeModule `Acorn.Host.Viewer.Decisions = false ∧
     AcornModuleInventory.nativeModule `NativeApp.Core = true ∧
     AcornModuleInventory.nativeModule `Entry.AcornCore = true ∧
-    AcornModuleInventory.nativeModule `AcornVerif.Kernel = false := by
+    AcornModuleInventory.nativeModule `AcornVerif.Kernel = false ∧
+    AcornModuleInventory.isArchiveModule `AcornRung1Archive.CurrentMultiStep = true ∧
+    AcornModuleInventory.isArchiveModule `AcornVerif.Kernel = false ∧
+    AcornModuleInventory.nativeModule `AcornRung1Archive.CurrentMultiStep = false := by
   decide
 
 private theorem selfCheck_package_and_proof_isolation :
@@ -581,7 +622,15 @@ private theorem selfCheck_package_and_proof_isolation :
     importAllowed `AcornVerif.Kernel `AcornVerif.Agreement.Decisions = false ∧
     importAllowed `AcornVerif.Agreement.Decisions `AcornVerif.CurrentWorld.Decisions = false ∧
     importAllowed `AcornVerif.Intent.Implementations `AcornVerif.Intent.Decisions = true ∧
-    importAllowed `AcornVerif.Intent.Decisions `Regula.Contract = false := by
+    importAllowed `AcornVerif.Intent.Decisions `Regula.Contract = false ∧
+    execPackageImportAllowed (some `«acorn-contracts-exec»)
+      `AcornRung1Archive.CurrentMultiStep = false ∧
+    importAllowed `Acorn.State `AcornRung1Archive.CurrentMultiStep = false ∧
+    importAllowed `AcornVerif.Kernel `AcornRung1Archive.CurrentMultiStep = false ∧
+    importAllowed `AcornRung1Archive.CurrentMultiStep `AcornVerif.Kernel = true ∧
+    importAllowed `AcornRung1Archive.CurrentMultiStep `AcornRung1Archive.CurrentColdStart = true ∧
+    importAllowed `AcornRung1Archive.CurrentMultiStep `Mathlib = false ∧
+    importAllowed `AcornRung1Archive.CurrentMultiStep `LeanIntent.Confirmation = false := by
   decide
 
 private theorem selfCheck_noncomputable_refusal :
@@ -590,6 +639,8 @@ private theorem selfCheck_noncomputable_refusal :
     forbiddenAtom `Entry.AcornCore "noncomputable" = true ∧
     forbiddenAtom `AcornVerif.Exploration "noncomputable" = false ∧
     forbiddenAtom `AcornVerif.Exploration "unsafe" = true ∧
+    forbiddenAtom `AcornRung1Archive.CurrentMultiStep "noncomputable" = false ∧
+    forbiddenAtom `AcornRung1Archive.CurrentMultiStep "sorry" = true ∧
     forbiddenAtom `Acorn.State "extern" = true := by
   decide
 

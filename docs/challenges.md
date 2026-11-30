@@ -96,7 +96,7 @@ def parse_complete : Prop :=
   ∀ text v, Grammar.Text text.toList v → Json.parse text = .ok v
 ```
 
-A registered target's name is the name of its file's module followed by the name of the theorem that is to prove it, so the name tells you the file: `AcornVerif.Targets.StateEntry.arm_letter` is in `lean/AcornVerif/Targets/StateEntry.lean`. The definitions a contract introduces are in the same file. Many registered targets write leading arrows, `(name : type) → …` (such as `(positive : 0 ≤ range) → …`), rather than `∀` because Lean's unused-variable linter rejects a named hypothesis under `∀` that the statement does not mention; the two say the same as listing hypotheses before a theorem's colon.
+A registered target's name is the name of its file's module followed by the name of the theorem that is to prove it, so the name tells you the file: `AcornVerif.Targets.Json.parse_complete` is in `lean/AcornVerif/Targets/Json.lean`. The definitions a contract introduces are in the same file. Many registered targets write leading arrows, `(name : type) → …` (such as `(positive : 0 ≤ range) → …`), rather than `∀` because Lean's unused-variable linter rejects a named hypothesis under `∀` that the statement does not mention; the two say the same as listing hypotheses before a theorem's colon.
 
 If a statement is false, say so on the issue with the counterexample rather than changing it; a kernel-checked refutation that passes the gate and review protocol is admitted and credited once in Challenges completed once recorded in `lean/AcornVerif/ChallengeFindings.lean`. To propose a new challenge statement, open an ordinary issue (formal decomposition sub-challenges are not admitted at this time).
 
@@ -118,37 +118,30 @@ Read [AGENTS](../AGENTS.md), the repository's rules for proofs and code, and [Co
 
 Change only the files the contract names. Establish the statement as written, with Lean checking the proof.
 
-To prove a registered target, write a theorem whose statement is the registered target, in a file the contract names. Import the registered target's module, which also holds the definitions the contract introduces: use them from there, and do not define them again. The theorem's statement can be written in two ways. The first writes the registered target's statement out, as an ordinary theorem:
+To prove a registered target, write a theorem whose statement is the registered target, in a file the contract names. When the proof file may import the registered target's module, import it and use the definitions the contract introduces there rather than defining them again. The theorem's statement can be written in two ways. The first writes the registered target's statement out, as an ordinary theorem (required when the proof file cannot import the target's module, as in `lean/Acorn/Json.lean` for challenge #163):
 
 ```lean
-module
+namespace Acorn.Json
 
-public import AcornVerif.Targets.StateEntry
-
-public section
-
-namespace AcornVerif.StateEntry
-open Acorn Acorn.Handcrafted
-
-theorem arm_letter (armed : Bool) (reading : Acorn.Host.Microduck.Reading) :
-    Microduck.arm armed reading = latchStep armed (letterOf reading) := by
+theorem parse_complete (text : String) (v : Value)
+    (h : Grammar.Text text.toList v) : parse text = .ok v := by
   -- the proof
 ```
 
-The second gives the registered target itself as the statement, which is shorter and cannot be mistyped:
+The second, available whenever the proof file is allowed to import the registered target's module (`public import AcornVerif.Targets.<Module>`), gives the registered target itself as the statement, which is shorter and cannot be mistyped:
 
 ```lean
-theorem arm_letter : Targets.StateEntry.arm_letter := by
-  intro armed reading
+theorem <name> : Targets.<Module>.<name> := by
+  intro ...
   -- the proof
 ```
 
-A theorem stated the second way is not read as an equation by Lean's rewriting and simplifying tactics until its statement is unfolded, so write out a theorem that later proofs will rewrite with. A theorem must be written out where its file cannot import the registered target's module: `lean/Acorn/Json.lean`, where challenge #163's theorem belongs, is itself imported by that registered target's module.
+A theorem stated the second way is not read as an equation by Lean's rewriting and simplifying tactics until its statement is unfolded, so write out a theorem that later proofs will rewrite with. A theorem must be written out where its file cannot import the registered target's module: `lean/Acorn/Json.lean`, where challenge #163's theorem belongs, is itself imported by `lean/AcornVerif/Targets/Json.lean`.
 
 Then record each registered target you proved in [the record of proved targets](../lean/AcornVerif/Landings.lean), which a challenge with registered targets may always change. Add a `public import` of your module there and add one entry for each registered target to its list: the registered target's name, your theorem's name, and your theorem written with `@`.
 
 ```lean
-⟨``Targets.StateEntry.arm_letter, ``StateEntry.arm_letter, @StateEntry.arm_letter⟩
+⟨``Targets.Json.parse_complete, ``Acorn.Json.parse_complete, @Acorn.Json.parse_complete⟩
 ```
 
 Lean accepts an entry only when the theorem proves the statement the registry holds under that name (`Targets.Landing.proves`), whichever way you stated it, so the record is how the repository knows a registered target is proved, and a statement written out wrongly fails there. Nothing checks that the entry's recorded theorem name matches the proof term it carries; that name is display-only for readers. Change nothing under `lean/AcornVerif/Targets/`, and do not change a definition that a registered target names: together they are the contract.

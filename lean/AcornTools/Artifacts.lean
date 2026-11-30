@@ -59,7 +59,7 @@ public abbrev nameIsPrefixOf : Name → Name → Bool := AcornModuleInventory.na
 @[expose] public def proofOnlyModulePrefixes : List Name :=
   [`LeanIntent, `Mathlib, `Regula, `Aesop, `Batteries, `Qq,
     `Plausible, `LeanSearchClient, `ImportGraph, `ProofWidgets, `Cli,
-    `AcornVerif, `Lean, `Lake]
+    `AcornVerif, `AcornRung1Archive, `Lean, `Lake]
 
 @[expose] public def isProofOnlyModule (mod : Name) : Bool :=
   let seg := (rootSegString mod).toList
@@ -1434,6 +1434,7 @@ private theorem selfCheck_proofOnly_packages_and_modules :
     isProofOnlyModule `ProofWidgets.Component.Basic = true ∧
     isProofOnlyModule `Cli.Basic = true ∧
     isProofOnlyModule `AcornVerif.Kernel = true ∧
+    isProofOnlyModule `AcornRung1Archive.CurrentMultiStep = true ∧
     isProofOnlyModule `Lean.Data.Json = true ∧
     isProofOnlyModule `Lake.CLI.Main = true ∧
     isProofOnlyModule `AcornContractsVerif.Kernel = true ∧
@@ -1445,7 +1446,8 @@ private theorem selfCheck_proofOnly_packages_and_modules :
     execPackageImportAllowed (some `«acorn-primitives») `AcornPrimitives.SwiftTd = true ∧
     execPackageImportAllowed none `Init.Prelude = true ∧
     execPackageImportAllowed none `Std.Sync.Mutex = true ∧
-    execPackageImportAllowed none `Acorn.State = true := by
+    execPackageImportAllowed none `Acorn.State = true ∧
+    execPackageImportAllowed none `AcornRung1Archive.CurrentMultiStep = false := by
   decide
 
 end AcornArtifacts

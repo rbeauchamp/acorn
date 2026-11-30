@@ -212,8 +212,10 @@ tag := "compiler-and-execution-boundary"
 Every Git-tracked Lean source below `lean/` must be a regular file and a module
 of the libraries Acorn, AcornVerif, NativeApp, AcornDocument or Entry, which
 [the Lake configuration](../lean/lakefile.lean) assigns only from tracked
-modules, or a tool module admitted by `AcornModuleInventory.isToolingModule`
-(Bootstrap or under `AcornTools`). The [Regula audit](#regula-audit) claims the
+modules, a tool module admitted by `AcornModuleInventory.isToolingModule`
+(Bootstrap or under `AcornTools`), or a frozen archive module admitted by
+`AcornModuleInventory.isArchiveModule` (`AcornRung1Archive`, non-default and
+excluded from hot builds). The [Regula audit](#regula-audit) claims the
 first four with Bootstrap; Entry holds the executables' roots and `Entry.Forever`. Every retained
 native target is built and checked against Lake's evaluated targets and compiled
 entry owners; each executable root must be a maintained module. Ownership
@@ -824,7 +826,8 @@ When ordinary verification passed, `scripts/gate.sh` first verifies
 of `.no-comments.json` and its configured ratchet path, workspace directories,
 Lake flags (refusing reconfiguring/rehashing flags such as `-R`,
 `--reconfigure`, `--rehash` and `--old`), empty tool/workspace-exclude prefixes
-and Verso-scoped exclude prefixes alongside `lean/no-comments.pin` and both
+and admitted Verso-scoped or frozen-archive (`lean/AcornRung1Archive/`) exclude
+prefixes alongside `lean/no-comments.pin` and both
 workspaces. It then runs the Regula audit in the foreground while lean-intent's
 four checks, the frame check, the append-only owners' log check and (when
 admitted) the `no-comments` check run one
@@ -852,7 +855,10 @@ lean-intent, the frame check and the append-only owners' log check run one after
 another under their individual deadlines, and the `no-comments` check is refused
 without executing the binary.
 When executed, `no-comments` checks all scoped `.lean`
-files across `lean/` (including `lean/lakefile.lean`) and `site/` code
+files across `lean/` (including `lean/lakefile.lean`, excluding frozen archive
+sources under `lean/AcornRung1Archive/`, whose zero-comment invariant is
+enforced at parse time by `AcornBoundaryAudit.inspectArchiveNoComments` during
+`lean-boundary-audit proof-source`) and `site/` code
 (`site/AcornSite.lean`, `site/AcornSite/`, and `site/Main.lean`, excluding
 `site/AcornDocs.lean` and `site/AcornDocs/` Verso prose), using explicit
 `-f lakefile.lean` and `-f lakefile.toml` workspace configuration flags in
@@ -1010,12 +1016,12 @@ from that literal commit apart from exact-blob materialization of non-Lean,
 non-config, non-manifest tracked symlinks, and stage-0 tracked regular-file
 membership for its configuration and manifest files), and resolves the named
 root module either as a tracked Lean source of this package in
-AcornModuleInventory.allModules or as a tracked source inside a manifest-locked
+AcornModuleInventory.allTrackedModules or as a tracked source inside a manifest-locked
 dependency checkout in `lean/.lake/packages`. It then asks Lake, through the
 bootstrap and building nothing, for the root module's source file, compiled
 file, module header, and transitive workspace imports. For the root module and
 every transitive root-package import in that closure, it requires membership in
-AcornModuleInventory.allModules, currency reported by Lake against the present
+AcornModuleInventory.allTrackedModules, currency reported by Lake against the present
 sources, and lexical containment under the root directory with no parent
 traversal or symbolic links along the candidate path itself: Lake's source
 answer must walk directly to the exact case-sensitive inventoried `.lean` file,
@@ -1056,7 +1062,7 @@ the current closure's verified map, module-system flag, lexically contained
 regular `.olean` (plus the four companion artifacts when the module system is
 enabled), and Lake's `.ilean`, `.c`, conditional `.bc`, and native object
 outputs when present or required, and every remaining loaded module must carry a core toolchain prefix
-(Init, Std, Lean, or Lake) outside AcornModuleInventory.allModules matching its
+(Init, Std, Lean, or Lake) outside AcornModuleInventory.allTrackedModules matching its
 pre-admitted core entry, module-system flag, and lexically contained
 non-symlink regular `.olean` (plus its four companions when the module system
 is enabled) under the admitted sysroot library directory. It fails, naming the
@@ -1348,11 +1354,12 @@ In `lean/lakefile.lean`, passing `-j2` through weakLeanArgs bounds each compiler
 process to two threads, where the default is one for each processor, as a weak
 trace-neutral flag that changes no module elaboration; debug.skipKernelTC stays
 at its default (false), so the build kernel-checks every proof term alongside
-Regula's `lake lint` replay; every maintained `.lean` source under `lean/`
+Regula's `lake lint` replay; every tracked `.lean` source under `lean/`
 (all claimed libraries Acorn, AcornVerif, NativeApp, Bootstrap and
-AcornDocument, plus Entry and all `AcornTools` modules, excluding
-`lean/lakefile.lean`) consists of Lean 4 `module` files
-without allowNonModules overrides, enforced repo-wide by
+AcornDocument, plus Entry, `AcornRung1Archive` and all `AcornTools` modules,
+excluding `lean/lakefile.lean`) consists of Lean 4 `module` files
+without allowNonModules overrides, enforced repo-wide over
+`AcornModuleInventory.allTrackedModules` by
 `AcornBoundaryAudit.inspectModuleHeaders` during `lean-boundary-audit source`; and the generator-only `world-certificates` executable excludes
 agent composition, the campaign runner and the random-policy comparator from its
 import closure (`AcornBoundaryAudit.generatorOnly`,
@@ -1669,10 +1676,10 @@ check across compiled definitions.
 *Lean 4 module files: the tools cover more.* RG1013 refuses any claimed module
 whose file Lean did not elaborate as a Lean 4 `module` file. In addition,
 `lean-boundary-audit source` (`AcornBoundaryAudit.inspectModuleHeaders`)
-enforces Lean 4 `module` headers across every maintained `.lean` source in
-AcornModuleInventory.allModules (covering Entry and all `AcornTools` modules
-outside Regula's claim as well as all claimed libraries, excluding
-`lean/lakefile.lean`) without allowNonModules overrides, refusing `meta`
+enforces Lean 4 `module` headers across every tracked `.lean` source in
+AcornModuleInventory.allTrackedModules (covering Entry, `AcornRung1Archive` and
+all `AcornTools` modules outside Regula's claim as well as all claimed
+libraries, excluding `lean/lakefile.lean`) without allowNonModules overrides, refusing `meta`
 imports everywhere except `AcornTools.AxiomPins.Core`'s two reviewed imports
 (Lean.Elab.Command and Lean.Util.CollectAxioms) and refusing `import all`
 everywhere except Init modules and Regula.Contract in executing or proof

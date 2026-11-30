@@ -1,7 +1,7 @@
 module
 
-public import AcornVerif.CurrentForkedTargetBoth
-public import AcornVerif.CurrentForkedTargetRung
+public import AcornRung1Archive.CurrentForkedTargetBoth
+public import AcornRung1Archive.CurrentForkedTargetRung
 
 @[expose] public section
 

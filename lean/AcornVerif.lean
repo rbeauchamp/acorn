@@ -54,18 +54,9 @@ public import AcornVerif.Retrace
 public import AcornVerif.VisitsClass
 public import AcornVerif.Separation
 public import AcornVerif.MissionVisits
-public import AcornVerif.CurrentConcealedTarget
-public import AcornVerif.CurrentConcealedTargetFinding
-public import AcornVerif.CurrentConcealedTargetMission
-public import AcornVerif.CurrentConcealedTargetRung
-public import AcornVerif.CurrentConcealedTargetRungChoice
-public import AcornVerif.CurrentConcealedTargetRungCredit
-public import AcornVerif.CurrentConcealedTargetRungFinds
-public import AcornVerif.CurrentConcealedTargetRungFirstVisit
 public import AcornVerif.Oak
 public import AcornVerif.CurrentOak
 public import AcornVerif.CurrentAccounting
-public import AcornVerif.CurrentColdStart
 public import AcornVerif.CurrentPreReward
 public import AcornVerif.CurrentExplorer
 public import AcornVerif.CurrentXoshiroPeriod
@@ -75,8 +66,6 @@ public import AcornVerif.CurrentCreditHorizon
 public import AcornVerif.CurrentFirstChoice
 public import AcornVerif.CurrentTraceCounts
 public import AcornVerif.CurrentFirstCredit
-public import AcornVerif.CurrentFrameSize
-public import AcornVerif.CurrentFrameSlots
 public import AcornVerif.CurrentAgent
 public import AcornVerif.CurrentCheckpoint
 public import AcornVerif.CurrentCheckpointSize
@@ -84,7 +73,6 @@ public import AcornVerif.CurrentRunningMemory
 public import AcornVerif.CurrentKernelMemory
 public import AcornVerif.CurrentHostLoop
 public import AcornVerif.ExperienceConsumption
-public import AcornVerif.CurrentVisits
 public import AcornVerif.CurrentModels
 public import AcornVerif.CurrentPlanning
 public import AcornVerif.CurrentPolicyMean
@@ -103,8 +91,4 @@ public import AcornVerif.ParameterBudget
 public import AcornVerif.Rng
 public import AcornVerif.WorldGoals
 public import AcornVerif.CurrentMemoryFinite
-public import AcornVerif.CurrentNextVisit
-public import AcornVerif.CurrentForkedTargetPerceiving
 public import AcornVerif.ChallengeFindings
-public import AcornVerif.CurrentMultiStep
-public import AcornVerif.CurrentStateFeatureUse
