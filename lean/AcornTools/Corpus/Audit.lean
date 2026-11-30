@@ -16,7 +16,7 @@ private def require (legal : Bool) (message : String) : IO Unit :=
   unless legal do throw (IO.userError message)
 
 private def excluded : List String := [".git", "target", "viewer/target", "gates/target",
-  "lean/.lake", "lean/lake-packages", "site/.lake", "site/_out", "session"]
+  "lean/.lake", "lean/lake-packages", "session"]
 
 private def isExcluded (path : String) : Bool :=
   (System.FilePath.mk path).fileName == some ".DS_Store" ||

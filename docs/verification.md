@@ -1,5 +1,3 @@
-<!-- Generated from site/AcornDocs/Verification.lean by ./scripts/verify.sh site write. Edit that source, not this file. -->
-
 # Verification
 
 This guide describes Acorn's compiler, proof and execution checks. Each theorem
@@ -7,7 +5,7 @@ states the property and assumptions it checks. For installation and a first run,
 start with the [README](../README.md#start-with-the-live-viewer).
 
 Run `./scripts/verify.sh` in the actual Git checkout after provisioning the pinned
-Lean, Mathlib, Regula, lean-intent and Verso dependencies, ShellCheck `0.11.0`,
+Lean, Mathlib, Regula and lean-intent dependencies, ShellCheck `0.11.0`,
 a C compiler, OpenSSL 3 and GNU coreutils. On supported merge-gate platforms
 (`Darwin-arm64` Apple silicon macOS and `Linux-x86_64` Ubuntu/Debian Linux),
 `./scripts/gate.sh provision` provisions every pinned dependency together before
@@ -83,7 +81,7 @@ sudo apt-get install -y build-essential curl git libgmp-dev openssl coreutils el
 Then, on supported merge-gate platforms (`Darwin-arm64` Apple silicon macOS and
 `Linux-x86_64` Ubuntu/Debian Linux, matching `lean/no-comments.pin`), run one
 command from the repository root to provision all pinned Lean, Mathlib,
-lean-intent, Regula, Verso, `no-comments` and ShellCheck `0.11.0` dependencies
+lean-intent, Regula, `no-comments` and ShellCheck `0.11.0` dependencies
 together, then run the full merge gate (`./scripts/gate.sh`) or ordinary
 verification (`./scripts/verify.sh`):
 
@@ -116,10 +114,7 @@ the checker links, and the Regula modules that the decision registries and the
 theorem inventory import with the native objects the theorem inventory links.
 The offline bootstrap asks Lake whether every artifact those imports need is
 current and refuses to run until it is: verification never compiles a dependency
-inside its deadline. Verification also builds the
-[documentation site](#documentation-site): run
-`(cd site && lake build verso/VersoManual verso/VersoManual:shared)` once to provision pinned Verso and its shared library, which
-verification likewise requires to be built already. Do not use `lake update` to
+inside its deadline. Do not use `lake update` to
 resolve a missing dependency; that changes the selected versions.
 
 Build with `./scripts/lean.sh build acorn-viewer`; Lake also builds its declared
@@ -181,9 +176,7 @@ build store so a second job can run on the same output file; a facetless key is 
 through its package and fetched synchronously, so it is the form admitted. Before any Lake command, `Bootstrap.lean` must elaborate with no message,
 reject `-f`/`--file`/`-d`/`--dir`/`--packages` overrides on build and query
 (and as leading Lake options on exe and env, while preserving `-K`
-configuration settings and executable or command arguments), and run Lake
-explicitly against the tracked configuration (`-f lakefile.lean`, while
-documentation site commands pass `-f lakefile.toml` directly) with `--wfail`, so any warning,
+configuration settings and executable or command arguments), and run Lake explicitly against the tracked configuration (`-f lakefile.lean`) with `--wfail`, so any warning,
 including a header-time warning such as a deprecated import, fails the build
 (while `scripts/regula.sh` preserves Regula's default `lake build --wfail` and
 `lake lint` invocation after verifying `lean/lakefile.lean` and refusing any
@@ -610,13 +603,11 @@ admit `scripts/tracked-files.sh` directly against Git before executing it,
 `lean/AcornTools/TrackedFiles.lean` admits `lean/Bootstrap.lean` and
 `lean/lean-toolchain` before compiled tools invoke them, and `scripts/gate.sh`
 admits its child scripts before launching them. Before any shell or Lake consumer reads them,
-`scripts/tracked-files.sh` admits manifests (`lean/lake-manifest.json`,
-`site/lake-manifest.json`), toolchains (`lean/lean-toolchain`,
-`site/lean-toolchain`), Lake configurations (`lean/lakefile.lean`,
-`site/lakefile.toml`), `lean/Bootstrap.lean`, the verified shell scripts,
+`scripts/tracked-files.sh` admits `lean/lake-manifest.json`, `lean/lean-toolchain`,
+`lean/lakefile.lean`, `lean/Bootstrap.lean`, the verified shell scripts,
 `lean/no-comments.pin`, `.no-comments.json`, and `comment-ratchet.json`. On
 both cache-stamp hits and misses, it validates every tracked source under
-`lean/` (and under `site/` for site commands) on disk as a current non-symlink
+`lean/` on disk as a current non-symlink
 regular file beneath non-symlink directories, enforces real workspace-owned
 non-symlink containment across `.lake`, `lean/.lake/packages` (and each
 manifest-named dependency checkout directory, its git metadata, configuration
@@ -645,9 +636,9 @@ audit scope. When tracked Lean files change,
 `scripts/tracked-files.sh` deletes only cached `lakefile.olean` and trace files
 whose parsed trace confirms Acorn ownership (leaving missing, malformed and
 other packages' traces untouched) and writes the tracked-module stamp
-atomically through an exclusive temporary file (while `lean/Bootstrap.lean` and
-`lean/AcornTools/Gate.lean` write their override files the same way) before invoking Lake
-(`-f lakefile.lean` through `Bootstrap.lean`, `-f lakefile.toml` under `site/`,
+atomically through an exclusive temporary file (while `lean/Bootstrap.lean`
+writes its override file the same way) before invoking Lake
+(`-f lakefile.lean` through `Bootstrap.lean`,
 and default workspace resolution after shadow-config refusal for
 `scripts/regula.sh`), while `scripts/verify.sh` admits `scripts/shellcheck.sh` and `scripts/shellcheck.pin`
 and delegates script linting to `./scripts/shellcheck.sh check`, which resolves only the dedicated
@@ -657,9 +648,9 @@ pinned `0.11.0` release (failing closed on any absence, symlink, digest mismatch
 and invokes that binary with `SHELLCHECK_OPTS=''` and `--norc` so ambient configuration cannot alter script checks. The checks take their file lists from Git's stage-0 tracked
 regular-file index without materializing a separate HEAD checkout or hashing
 every tracked file independently against HEAD; verdict-producing commands
-(`./scripts/gate.sh`, `./scripts/verify.sh` outside `site write` and
+(`./scripts/gate.sh`, `./scripts/verify.sh` outside
 diagnostics, `./scripts/regula.sh`, and the compiled audit executables
-`acorn-gates` outside `site write` and diagnostics, `lean-boundary-audit`,
+`acorn-gates` outside diagnostics, `lean-boundary-audit`,
 `native-audit`, `ownership-audit`, `corpus-audit`, `theorem-count`,
 `intent-check`, and `frame-check` outside `frame-check print`) additionally
 check via Git that the index and working tree report no staged or unstaged
@@ -667,18 +658,20 @@ changes against HEAD and no assume-unchanged or skip-worktree index flags
 (hosted CI and validation runs already execute on fresh checkouts of the exact
 commit), while keeping `git diff --check` and `no-comments`'s internal index
 lookup intact. Direct development builds, non-verdict executables (such as
-`world-certificates`), `frame-check print`, `./scripts/verify.sh diagnostics`
-and `./scripts/verify.sh site write` enforce stage-0 regular-file tracked
+`world-certificates`), `frame-check print`, and `./scripts/verify.sh diagnostics`
+enforce stage-0 regular-file tracked
 admission while permitting uncommitted edits to tracked files. Runtime
 `--research-profile` selects agent mechanisms; it does not change verification.
 Resource, route and compiler flag admission, browser byte generation, corpus and
 declaration checks always run. Missing or untracked referenced files fail
 admission. In `lean/Bootstrap.lean`, `AcornBootstrap.overrides` inspects every
 locked manifest dependency entry even when an earlier dependency is absent, so
-missing provisioning cannot hide a later schema or filesystem refusal; both
-`AcornBootstrap.packageDir` and `lean/AcornTools/Gate.lean` resolve each locked
-dependency directory as Lake of Lean v4.36.0 does (reading the name with
-String.toName and mapping it via Name.toString with escape disabled, matching
+missing provisioning cannot hide a later schema or filesystem refusal;
+`AcornBootstrap.packageDir`, `AcornArtifacts.admitManifest`
+(`lean/AcornTools/Artifacts.lean`), and `AcornDocument.symbols`
+(`lean/AcornTools/Corpus/Documents.lean`) resolve each locked dependency
+directory as Lake of Lean v4.36.0 does (reading the name with String.toName and
+mapping it via Name.toString with escape disabled, matching
 PackageEntry.dirName), so escaped manifest names such as `«lean-intent»` resolve
 to `lean-intent`. `AcornDocument.external` (`lean/AcornDocument.lean`) admits
 external prose names strictly by exact equality with
@@ -827,7 +820,7 @@ verdict, apart from the deliberate fail-closed refusals of ambient
 `package-overrides.json` in an active workspace, non-regular or symlinked
 entries in checked `.lake` destinations, an untracked `lakefile.toml` inside
 `lean/` during `scripts/regula.sh`, and an untracked nested `.git` directory
-inside `lean/` or `site/` (which redirects subtree index lookup so verdict
+inside `lean/` (which redirects subtree index lookup so verdict
 routes fail closed). In a reused local checkout (unlike fresh hosted CI
 checkouts), that untracked-file boundary also rests on two residual
 local-checkout hypotheses: no direct out-of-wrapper Lake reconfiguration was
@@ -884,12 +877,11 @@ When ordinary verification passed, `scripts/gate.sh` first verifies
 `no-comments` cache containment, offline SHA-256 against `lean/no-comments.pin`
 (for `darwin-arm64` and `linux-x86_64`) and bounded tracked-file admission
 (`admit-no-comments`, timed and bounded separately under its 60-second deadline)
-of `.no-comments.json` and its configured ratchet path, workspace directories,
+of `.no-comments.json` and its configured ratchet path, the `lean/` workspace,
 Lake flags (refusing reconfiguring/rehashing flags such as `-R`,
-`--reconfigure`, `--rehash` and `--old`), empty tool/workspace-exclude prefixes
-and admitted Verso-scoped or frozen-archive (`lean/AcornRung1Archive/`) exclude
-prefixes alongside `lean/no-comments.pin` and both
-workspaces. It then runs the Regula audit in the foreground while lean-intent's
+`--reconfigure`, `--rehash` and `--old`), empty tool/workspace-exclude prefixes,
+and the single admitted frozen-archive (`lean/AcornRung1Archive/`) exclude prefix
+alongside `lean/no-comments.pin`. It then runs the Regula audit in the foreground while lean-intent's
 four checks, the frame check, the append-only owners' log check and (when
 admitted) the `no-comments` check run one
 after another in a background subshell, passing only when every check and the
@@ -919,10 +911,8 @@ When executed, `no-comments` checks all scoped `.lean`
 files across `lean/` (including `lean/lakefile.lean`, excluding frozen archive
 sources under `lean/AcornRung1Archive/`, whose zero-comment invariant is
 enforced at parse time by `AcornBoundaryAudit.inspectArchiveNoComments` during
-`lean-boundary-audit proof-source`) and `site/` code
-(`site/AcornSite.lean`, `site/AcornSite/`, and `site/Main.lean`, excluding
-`site/AcornDocs.lean` and `site/AcornDocs/` Verso prose), using explicit
-`-f lakefile.lean` and `-f lakefile.toml` workspace configuration flags in
+`lean-boundary-audit proof-source`), using the explicit
+`-f lakefile.lean` workspace configuration flag in
 `.no-comments.json`, against `comment-ratchet.json` for exact head sync, plus
 unconditional monotonic non-growth against the merge-base ratchet alongside
 rejecting newly excluded files that still hold comments at the merge base
@@ -933,14 +923,13 @@ environment (spawning fresh processes across distinct headers); while exact
 inventory agreement with v0.2.0 is verified on the repository tree and governed
 executing/proof modules are barred from defining unsafe or native-plugin
 initializers by `lean-boundary-audit`, process reuse across matching-header
-files (including tooling modules, site code and imported libraries) rests on
+files (including tooling modules and imported libraries) rests on
 the upstream tool's documented trust assumption that elaborated commands and
 imported plugins or initializers do not depend on per-file isolation of
 process-global mutable state within a batch.
 
 The lean-intent checks run from `lean/AcornTools/Intent.lean` against lean-intent
-v0.3.0 (`lean/lakefile.lean`, locked in `lean/lake-manifest.json` and
-`site/lake-manifest.json`). It reads the
+v0.3.0 (`lean/lakefile.lean`, locked in `lean/lake-manifest.json`). It reads the
 modules from Lake: the libraries among the default targets, through the Lake
 script intentLibraries of the [Lake configuration](../lean/lakefile.lean), and
 the modules of each through the modules facet of Lake itself, refusing an empty list of
@@ -1134,8 +1123,7 @@ workspace import closure current, when any source, compiled `.olean`, or
 companion artifact resolves elsewhere, uses a symbolic link along its path, or
 diverges from a Git-tracked locked dependency checkout, or when an unverified
 or shadowed module enters the loaded environment. A module outside both this
-package's tracked sources and its manifest-locked dependencies (such as the
-documentation package under `site/`) is refused as a root target, and any tracked entry below the package directory that is neither a
+package's tracked sources and its manifest-locked dependencies is refused as a root target, and any tracked entry below the package directory that is neither a
 regular file nor below regular directories fails the inventory and the check
 with it. So a compiled file left behind by an earlier build or shadowed on
 Lean's search path is neither deserialized by the frame import nor read in place
@@ -1401,10 +1389,7 @@ Checks that do not depend on one another run at once: the two source admissions
 with Lake's target inventory before the project build, and compiled boundary,
 native and ownership admission after it. Each of these
 prints the output of a step whole when the step ends, and all of them are reaped
-before a failure is reported. The site check runs after these admissions, also
-when one of them fails, because `site/lakefile.toml` requires `../lean` by path
-and building the documents can rebuild this package's modules into the build
-directory under `lean/.lake` that the admissions read. The build
+before a failure is reported. The build
 requests library modules first, ordinary executables next, and executables whose
 Lake configuration names a target in needs together with their root modules last:
 Lake resolves the build graph on one thread in request order and waits for needs
@@ -1520,12 +1505,11 @@ declares no theorem; the theorem inventory skips only compiler-generated private
 internal-detail theorems in `Entry.Forever` and refuses every other theorem in
 Entry. AcornTools, the
 reviewed tooling trust boundary with the
-eight tool executables, and the
-[documentation site](#documentation-site) are also outside the claim and hold no
+eight tool executables, is also outside the claim and holds no
 theorem. The frozen archive library `AcornRung1Archive`
 (`lean/AcornRung1Archive/`, non-default in `lean/lakefile.lean`) is likewise
 outside the Regula claim and excluded from hot verification builds; unlike
-Entry, AcornTools and the documentation site, it holds archived Rung-1 theorems
+Entry and AcornTools, it holds archived Rung-1 theorems
 (and the archived withdrawn challenge #283 target statement), remains buildable
 standalone via `./scripts/lean.sh build AcornRung1Archive --wfail`, and is kept
 isolated from Acorn, NativeApp, Entry and AcornVerif imports by
@@ -1802,8 +1786,8 @@ stale cached `lakefile.olean` in `.lake/config`, no untracked `.gitattributes`
 or local Git conversion filter altering `git diff HEAD` working-tree bytes, and
 with ambient `package-overrides.json`, non-regular or symlinked `.lake`
 destinations, an untracked `lakefile.toml` inside `lean/` during
-`scripts/regula.sh`, and an untracked nested `.git` directory inside `lean/` or
-`site/` refused fail-closed), untracked files on disk are neither assigned to
+`scripts/regula.sh`, and an untracked nested `.git` directory inside `lean/`
+refused fail-closed), untracked files on disk are neither assigned to
 libraries nor buildable as library modules or executable roots. The tools keep no written
 list of those application modules. A new tracked source below
 `lean/AcornTools` is a module of a tool library outside the claim, and a tracked
@@ -1827,7 +1811,7 @@ executable whose target name and root module are not a pair of `executables`,
 and a listed pair that Lake does not have. It also requires that a module
 declares `main` exactly when it is the root module of an executable or is
 Bootstrap, the interpreted build launcher. `lean/AcornTools/Ownership.lean`
-exposes `executables` via `@[expose]` and keeps `public def siteModules` while
+exposes `executables` via `@[expose]` while
 aggregating `anchors` and `entryUses` across domain shards in
 `lean/AcornTools/Ownership/*.lean` (checked fail-closed for shard completeness
 via `AcornModuleInventory.checkShardsCoveredPure` in
@@ -1837,7 +1821,7 @@ via `AcornModuleInventory.checkShardsCoveredPure` in
 manifests (`lean/AcornTools/Boundary/Departures/Candidates.lean`), checking
 shard completeness via `AcornModuleInventory.checkShardsCovered`. The
 `executables` list is also the Lean owner of the executable names that the build
-order and this document read.
+order and `corpus-audit` read.
 
 **Decision registrations.** The ownership audit requires a contract with a kind for
 each registered decision function whose result is not `Decidable`, as stated
@@ -1941,75 +1925,31 @@ reach the pull request. The rule's trace is the list in the pull request's
 description, which rests on its author's account and which the referee or
 reviewer reads against the change.
 
-## Documentation site
+## Documentation checks
 
-This guide is a [Verso](https://verso.lean-lang.org/) document,
-`site/AcornDocs/Verification.lean`, in a separate Lake package under site. A Verso
-document is a Lean module, so building the page elaborates what it says about
-Lean. A declaration or module it names must resolve. A theorem statement is
-printed from the theorem Lean checked. A constant or an audit pin is a Lean term
-whose value is read from its owner when the page is rendered, so the document
-holds no copy of it. A reference that no longer matches its owner fails the
-build. The other documents under docs are Markdown and are not built this way.
+This guide and the other documents under `docs/` are maintained directly as
+plain Markdown and checked inside `./scripts/verify.sh` (via
+`ownership-audit complete`) by `AcornCorpus.check`
+(`lean/AcornTools/Corpus/Audit.lean`). To run the corpus audit standalone from
+the repository root after building `corpus-audit`:
 
 ```sh
-./scripts/verify.sh site
+./scripts/lean.sh build corpus-audit
+lean/.lake/build/bin/corpus-audit
 ```
 
-The site check runs after the project build and the other admissions of the
-finished build, inside the deadline of `./scripts/verify.sh`; the command above
-runs it alone. It builds the documents, renders the pages
-and requires `docs/verification.md` to equal the Markdown rendering of this
-document; `./scripts/verify.sh site write` writes that file. The Markdown file is
-kept so that existing links and readers on GitHub are served, and so that the
-document and pin checks of verification, which read Markdown, still cover this
-guide. Rendering in `site/AcornSite/Markdown.lean` is total and fails closed by
-refusing unrendered Verso constructs (unordered, ordered and definition lists,
-block quotations, mathematics, footnotes, images and unrecognized extensions) by
-name rather than dropping or approximating them. The rendered pages stay in the working copy; nothing is published.
-
-The step maps each locked dependency of the site to its provisioned checkout, so
-Lake fetches nothing, and refuses to run until Lake reports pinned Verso built.
-The renderer runs in Lean's interpreter: a linked executable would compile the
-native code of every proof module a document imports. If the site check stops
-fitting the verification deadline, it becomes a separate check of the merge
-gate with its own bound; the deadline is not raised. At the shared site entry of `lean/AcornTools/Gate.lean` (covering
-`./scripts/verify.sh site`, `./scripts/verify.sh site write` and full
-verification) and before site provisioning in `scripts/gate.sh`,
-`scripts/tracked-files.sh` parses `site/lakefile.toml` and both lock manifests
-through Lake itself (deriving the site's path-override manifest directly from
-Lake's decoded manifest entries), requires `roots = []` and closed single-module
-globs whose effective module set together with `site/Main.lean` equals the
-Git-tracked regular `.lean` files under `site/` (and `AcornOwnership.siteModules`),
-admits `site/lakefile.toml`, `site/lake-manifest.json`, `site/lean-toolchain`,
-`site/Main.lean`, `docs/verification.md`, and `.lake` containment (without
-refusing unrelated `lakefile.lean` files under `site/`, since every site
-invocation passes `-f lakefile.toml`), synchronizes `lean/` tracked-module
-configuration traces, enforces unique decoded package names and checkout
-directories, requires the exact Acorn path requirement and manifest entry
-(`../lean` without copy), and requires every shared Git dependency of
-`lean/lake-manifest.json` to match in URL, revision, subdirectory (none),
-configuration file and manifest file, because both packages share one set of
-dependency checkouts. `admit-site` also verifies that `site/AcornSite.lean`
-imports AcornSite.Reference without `meta` or `import all`, parses every
-tracked AcornDocs module header and pre-document commands (refusing `meta` or
-`import all` imports, restricting pre-document commands to `open` over
-Verso.Genre, Manual, or AcornSite, requiring plain characters in the `#doc`
-title, and requiring every AcornDocs module to transitively import AcornSite or
-AcornSite.Reference), while `site/AcornSite/Reference.lean` installs closed
-Verso expanders resolving extension names canonically through Lean's global
-constant resolver against closed allowlists (AcornSite.statement for block
-commands; AcornSite.decl, AcornSite.leanModule, AcornSite.splice, and
-AcornSite.spliceCode for inline roles; AcornSite.sh and AcornSite.spliced for
-named code blocks; `include` restricted to AcornDocs targets; and
-includeLiterate plus all directives refused) so document references cannot be
-shadowed or forged.
-
-The site package is documentation tooling outside the Regula claim.
-[Verso](https://github.com/leanprover/verso), pinned in `site/lakefile.toml`, and
-Lean's elaborator are trusted to build it. The build establishes that each
-reference exists, has the stated type and shows its owner's current value; review
-still decides whether the prose describes that owner faithfully.
+Inline backticked path claims under the checked source and infrastructure
+prefixes (`lean/`, `scripts/`, and retired top-level prefixes; not `docs/` or
+root files) are checked against Git's tracked inventory (`AcornDocument.check`
+in `lean/AcornTools/Corpus/Documents.lean`), inline backticked Lean declaration
+and module references outside fenced code blocks are resolved against the
+compiled active `lean/` environment, tracked `lean/AcornRung1Archive/` source
+declarations, and `AcornDocument.externalSymbols`, and the
+pinned mutation-audit digests and checksums in this guide and `docs/frontier.md`
+are checked against `NativeApp.AuditArm` by `AcornPinAudit.check`
+(`lean/AcornTools/Corpus/Pins.lean`). Printed theorem statements in fenced code
+blocks, prose counts, and whether the prose describes each referenced owner
+faithfully remain review obligations.
 
 ## Mutation diagnostics
 

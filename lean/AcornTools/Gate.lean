@@ -46,46 +46,6 @@ def audits : IO Unit :=
       #["audit", "--arm", "differential"]].map fun args =>
     run "lean/.lake/build/bin/acorn-core" args (some "..")
 
-def siteUnprovisioned (missing : String) : IO.Error := IO.userError
-  s!"missing pinned documentation dependencies ({missing}); see docs/verification.md#platform-setup"
-
-def siteOverrides (requireClean : Bool := true) : IO String := do
-  let admitArgs := if requireClean then
-    #["admit-site", "--clean", "--emit-overrides", ".."]
-  else
-    #["admit-site", "--emit-overrides", ".."]
-  let text ← AcornTrackedFiles.runTrackedHelperStdout ".." admitArgs requireClean
-  if text.isEmpty then
-    throw (IO.userError "empty documentation dependency overrides")
-  let dirArgs := if requireClean then
-    #["admit-lake-dirs", "--clean", "--workspace", "site", ".."]
-  else
-    #["admit-lake-dirs", "--workspace", "site", ".."]
-  IO.FS.createDirAll "../site/.lake"
-  AcornTrackedFiles.runTrackedHelper ".." dirArgs requireClean
-  let overridePath : System.FilePath := "../site/.lake/acorn-path-packages.json"
-  let current ← try some <$> IO.FS.readFile overridePath catch _ => pure none
-  unless current == some text do
-    AcornTrackedFiles.writeFileAtomicExclusive overridePath text
-  return ".lake/acorn-path-packages.json"
-
-def site (write : Bool) (whole : Bool := false) : IO Unit := do
-  let requireClean := !write
-  AcornOwnershipAudit.siteModuleInventory requireClean
-  let flags := #["-f", "lakefile.toml", "--no-cache", "--wfail",
-    s!"--packages={← siteOverrides requireClean}"]
-  let env := #[("LAKE_ARTIFACT_CACHE", some "false")]
-  let ready ← IO.Process.output {
-    cmd := "lake", args := flags ++ #["build", "--no-build", "verso/VersoManual"],
-    cwd := some "../site", stdin := .null, env }
-  if ready.exitCode == 3 then throw (siteUnprovisioned "Verso is not built")
-  unless ready.exitCode == 0 do
-    throw (IO.userError s!"Lake could not decide Verso provisioning:\n{ready.stdout}{ready.stderr}")
-  run "lake" (flags ++ #["build", "AcornSite", "AcornDocs"]) (some "../site") env whole
-  run "lake" (flags ++ #["env", "lean", "-DwarningAsError=true", "-DautoImplicit=false", "--run",
-    "Main.lean"] ++ (if write then #["write"] else #[])) (some "../site") env whole
-  IO.println "site: documents elaborated against their Lean owners; kept Markdown matches"
-
 def admitAndBuild (keep : Lean.Name → Bool) : IO Unit := do
   AcornTrackedFiles.runTrackedHelper ".." #["sync-config", "--clean", ".."] true
   lake #["build", "lean-boundary-audit"]
@@ -111,12 +71,10 @@ def admitAndBuild (keep : Lean.Name → Bool) : IO Unit := do
 
 def verify : IO Unit := do
   admitAndBuild fun _ => true
-  let admitted ← (together [
+  together [
     run ".lake/build/bin/lean-boundary-audit" #["compiled"] (whole := true),
     run ".lake/build/bin/native-audit" (whole := true),
-    run ".lake/build/bin/ownership-audit" #["complete"] (whole := true)]).toBaseIO
-  site false (whole := true)
-  IO.ofExcept admitted
+    run ".lake/build/bin/ownership-audit" #["complete"] (whole := true)]
   IO.println "All required Lean checks passed, including proof, execution and corpus admission."
 
 end AcornGate
@@ -133,9 +91,7 @@ def main (args : List String) : IO UInt32 := do
       AcornGate.lake #["build", "acorn-core"]
       AcornGate.audits
       IO.println "Optional mutation diagnostics passed; this is not ordinary merge verification."
-    | ["site"] => AcornGate.site false
-    | ["site", "write"] => AcornGate.site true
-    | _ => throw (IO.userError "usage: acorn-gates [build-executing | diagnostics | site [write]]")
+    | _ => throw (IO.userError "usage: acorn-gates [build-executing | diagnostics]")
     return 0
   catch error =>
     IO.eprintln s!"acorn-gates: {error}"
