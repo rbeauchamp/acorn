@@ -71,4 +71,31 @@ def projectModules : IO (Array Name) := do
   !isDecisionRegistry owner && (nameIsPrefixOf `Acorn owner || nameIsPrefixOf `NativeApp owner ||
     nameIsPrefixOf `Entry owner)
 
+@[expose] def isShardUnder (ns mod : Name) : Bool :=
+  nameIsPrefixOf ns mod && !nameEq ns mod
+
+@[expose] def checkShardsCoveredPure (ns : Name)
+    (discovered registered : List Name) : Except String Unit := do
+  let mut seen : List Name := []
+  for mod in registered do
+    unless isShardUnder ns mod do
+      throw s!"registered shard {mod} is not strictly under {ns}"
+    if seen.any (nameEq · mod) then
+      throw s!"duplicate registered shard {mod} under {ns}"
+    seen := mod :: seen
+  let onDisk := discovered.filter (isShardUnder ns)
+  if onDisk.isEmpty then
+    throw s!"no tracked shard modules discovered under {ns}"
+  for mod in onDisk do
+    unless registered.any (nameEq · mod) do
+      throw s!"unregistered shard module on disk: {mod}"
+  for mod in registered do
+    unless onDisk.any (nameEq · mod) do
+      throw s!"stale registered shard not present on disk: {mod}"
+
+def checkShardsCovered (ns : Name) (registered : List Name)
+    (package : System.FilePath := ".") (requireClean : Bool := true) : IO Unit := do
+  let discovered ← allModules package requireClean
+  IO.ofExcept (checkShardsCoveredPure ns discovered.toList registered)
+
 end AcornModuleInventory

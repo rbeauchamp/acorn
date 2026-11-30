@@ -1,0 +1,40 @@
+module
+
+public import Init
+
+public section
+
+namespace AcornOwnership.Core
+open Lean
+
+def anchors : Array (Name × Name × Name) := #[
+  (`Acorn.Options, `Acorn.Features.Skill.optionStep_credit, `Acorn.Features.Skill.optionStep),
+  (`Acorn.Options, `Acorn.Features.Skill.optionStep_credit, `Acorn.Features.Skill.optionCredit),
+  (`Acorn.Temporal, `Acorn.Features.Skill.stepTemporal_credit, `Acorn.Features.Skill.stepTemporal),
+  (`Acorn.Temporal, `Acorn.Features.Skill.stepTemporal_credit,
+    `Acorn.Features.Skill.creditTemporal),
+  (`Acorn.Temporal, `Acorn.Features.Skill.startTemporal_step, `Acorn.Features.Skill.startTemporal),
+  (`Acorn.Timing, `Acorn.StepOrder.parse_spelled, `Acorn.StepOrder.parse),
+  (`Acorn.Timing, `Acorn.StepOrder.tag_stored, `Acorn.StepOrder.tag),
+  (`Acorn.Options, `Acorn.Features.Skill.optionCredit_frozen, `Acorn.Features.Skill.optionCredit),
+  (`Acorn.Options, `Acorn.Features.Skill.decide_frozen, `Acorn.Features.Skill.frozenPolicy),
+  (`Acorn.Timing, `Acorn.Pace.meets_index, `Acorn.Pace.index),
+  (`Acorn.Timing, `Acorn.Pace.outcome_fault, `Acorn.Pace.outcome),
+  (`Acorn.Timing, `Acorn.Pace.step_fault, `Acorn.Pace.outcome),
+  (`Acorn.Timing, `Acorn.Pace.step_fault, `Acorn.Standing.during),
+  (`Acorn.Timing, `Acorn.Pace.step_holds, `Acorn.Pace.outcome),
+  (`Acorn.Timing, `Acorn.Pace.step_faultless, `Acorn.Pace.meets),
+  (`Acorn.Json, `Acorn.Json.Numeral.scan_formed, `Acorn.Json.Numeral.scan),
+  (`Acorn.Json, `Acorn.Json.Numeral.scan_chars, `Acorn.Json.Numeral.scan),
+  (`Acorn.Json, `Acorn.Json.Value.numeral_iff, `Acorn.Json.Value.numeral),
+  (`Acorn.Json, `Acorn.Json.Value.member_iff, `Acorn.Json.Value.member),
+  (`Acorn.Json, `Acorn.Json.parse_request, `Acorn.Json.parse),
+  (`Acorn.Json, `Acorn.Json.Numeral.scan_append, `Acorn.Json.Numeral.scan),
+  (`Acorn.Json, `Acorn.Json.Numeral.natural_formed, `Acorn.Json.Numeral.natural),
+  (`Acorn.Timing, `Acorn.Pace.step_lapsed, `Acorn.Pace.outcome),
+  (`Acorn.Timing, `Acorn.Pace.first_starts, `Acorn.Pace.first),
+  (`Acorn.Rng, `Acorn.Rng.fnv_byte, `Acorn.Rng.fnv),
+  (`AcornDocument, `AcornDocument.external_listed, `AcornDocument.external)
+]
+
+end AcornOwnership.Core

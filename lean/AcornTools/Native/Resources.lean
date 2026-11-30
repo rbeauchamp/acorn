@@ -5,6 +5,10 @@ public import Lean.Compiler.IR.Basic
 public import Lean.Data.NameMap.Basic
 public import AcornVerif.Resource.WordKernel
 public import AcornTools.Artifacts
+public import AcornTools.Native.Resources.AcornCore
+public import AcornTools.Native.Resources.Host
+public import AcornTools.Native.Resources.Viewer
+public import AcornTools.Native.Resources.NativeApp
 import Lean.Compiler.IR.CompilerM
 import Lean.Compiler.IR.EmitUtil
 import Lean.Compiler.IR.Format
@@ -259,28 +263,15 @@ public def initializerClosure (env : Environment) (onceSymbols globalSymbols : L
           ((onceNames tree).map (fun child => (child, name :: ancestors)) ++ rest)
           (⟨name, tree⟩ :: admitted)
 
-public def roots : Array (Name × Nat) :=
-  #[(`Acorn.Binary32.add, 9), (`Acorn.Binary32.sub, 9),
-    (`Acorn.Binary32.mul, 9), (`Acorn.Binary32.div, 9), (`Acorn.Binary32.ofUInt64, 5),
-    (`Acorn.Binary64.add, 9), (`Acorn.Binary64.sub, 9), (`Acorn.Binary64.mul, 9),
-    (`Acorn.Binary64.div, 9), (`Acorn.Binary64.ofUInt64, 5),
-    (`Acorn.Word.multiplyHigh, 69), (`Acorn.Word.below, 71),
-    (`Acorn.Host.coordinateFloatWord, 18), (`Acorn.Host.coordinateFloat, 22),
-    (`Acorn.Host.coordinateWord, 3), (`Acorn.Binary64.less, 48), (`Acorn.Conversion.toI32Word, 59), (`Acorn.Portable.powerOfTwoWord, 9),
-    (`Acorn.Rounding.nearestEvenWord, 24), (`Acorn.Rounding.wordShift64, 35),
-    (`Acorn.Conversion.roundedNormal, 46), (`Acorn.Conversion.subnormalFractionWord, 70),
-    (`Acorn.Conversion.normalMagnitude, 78),
-    (`Acorn.Conversion.ofI64Word, 15), (`Acorn.Conversion.ofI32Word, 19),
-    (`Acorn.Conversion.narrow, 105), (`Acorn.Portable.expSeries, 254),
-    (`Acorn.Portable.lnSeries, 186), (`Acorn.Conversion.widen, 65), (`Acorn.Binary32.less, 48),
-    (`Acorn.Binary32.numericallyEqual, 54), (`Acorn.Binary32.lessOrEqual, 70),
-    (`Acorn.Binary32.isZero, 7), (`Acorn.Conversion.toI64Word, 60),
-    (`Acorn.Host.floor32, 69), (`Acorn.Portable.exp, 762), (`Acorn.Portable.ln, 658), (`Acorn.Portable.pow, 1396), (`Acorn.Conversion.cappedTrunc128, 45),
-    (`Acorn.Features.durationWord, 128), (`Acorn.Binary32.positiveDecidable, 22),
-    (`Acorn.Binary32.instDecidableFinite, 9), (`Acorn.Binary64.instDecidableFinite, 9),
-    (`Acorn.Interval32.orderedDecidable, 70),
-    (`Acorn.Interval32.instDecidableContains, 113), (`Acorn.Interval32.saturate, 114), (`Acorn.Conversion.toI64, 64),
-    (`Acorn.Host.coordinateCast, 143), (`Acorn.Features.durationRemaining, 132)]
+public def registeredShards : Array Name := #[
+  `AcornTools.Native.Resources.AcornCore,
+  `AcornTools.Native.Resources.Host,
+  `AcornTools.Native.Resources.Viewer,
+  `AcornTools.Native.Resources.NativeApp
+]
+
+@[expose] public def roots : Array (Name × Nat) :=
+  AcornCore.roots ++ Host.roots ++ Viewer.roots ++ NativeApp.roots
 
 private def splitOnSepAux (sep : List Char) : Nat → List Char → List Char → List (List Char)
   | 0, rest, cur => [(cur.reverse ++ rest)]
@@ -385,77 +376,52 @@ private def deriveRootModules (env : Environment) (admitted : Array Name)
   return modules
 
 @[expose] public def reviewedNonNumericalInitializers : List (Name × Name) :=
-  [(`Acorn.Host.Geometry, `Acorn.Host.RawWorldConfig.maxSide),
-    (`Acorn.SwiftTd, `Acorn.SwiftTd.ExploreRate.never),
-    (`Acorn.SwiftTd, `Acorn.NumericState.firstLoopElement._redArg._boxed_const_1),
-    (`Acorn.SwiftTd, `Acorn.NumericState.checksumMultiplier)]
+  AcornCore.reviewedNonNumericalInitializers ++
+    Host.reviewedNonNumericalInitializers ++
+    Viewer.reviewedNonNumericalInitializers ++
+    NativeApp.reviewedNonNumericalInitializers
 
 @[expose] public def isReviewedNonNumericalInitializer (mod declName : Name) : Bool :=
   reviewedNonNumericalInitializers.any fun (m, d) =>
     AcornArtifacts.nameEq m mod && AcornArtifacts.nameEq d declName
 
-public unsafe def audit (closure : AcornArtifacts.AdmittedClosure) (admitted : Array Name)
+public def auditLoaded (env : Environment) (admitted : Array Name)
     (irCPaths : NameMap System.FilePath) : IO Unit := do
-  if admitted.isEmpty then
-    throw (IO.userError "native resource: empty admitted native module set")
-  let nonEntry := admitted.filter fun mod => !(`Entry).isPrefixOf mod
-  if nonEntry.isEmpty then
-    throw (IO.userError "native resource: no non-entry native modules to import")
-  let imports := nonEntry.map fun mod => { module := mod, importAll := true : Import }
-  AcornArtifacts.withAdmittedImportModules closure imports {}
-    (checkLakeOutputs := true)
-    (requireObj := fun mod => admitted.contains mod)
-    fun env => do
-      for mod in nonEntry do
-        unless (env.getModuleIdx? mod).isSome do
-          throw (IO.userError s!"native resource: admitted module {mod} did not enter environment")
-      for entry in env.header.modules do
-        let mod := entry.module
-        if (`Init).isPrefixOf mod || (`Std).isPrefixOf mod then
-          unless closure.coreArtifacts.contains mod do
-            throw (IO.userError s!"native resource: standard module {mod} is absent from admitted sysroot")
-        else
-          unless admitted.contains mod do
-            throw (IO.userError s!"native resource: unadmitted module {mod} entered compiled environment")
-          let some info := closure.verified.find? mod
-            | throw (IO.userError s!"native resource: module {mod} is absent from admitted build closure")
-          unless AcornArtifacts.execPackageImportAllowed info.pkgName? mod do
-            throw (IO.userError s!"native resource: proof/tooling module {mod} entered compiled environment")
-      let eagerEntries ← eagerInitializers env admitted irCPaths
-      let globalSymbols := eagerEntries.toList.map (·.2.2)
-      let onceSymbols ← readOnceSymbols env admitted irCPaths
-      let seedDecls := #[`Acorn.Portable.powLoopWord] ++ roots.map Prod.fst
-      let rootModules ← deriveRootModules env admitted seedDecls
-      let loop ← match extractHalving env onceSymbols globalSymbols `Acorn.Portable.powLoopWord with
-        | .ok tree => pure tree
-        | .error reason => throw (IO.userError s!"native resource: {reason}")
-      IO.println s!"native resource: powLoopWord: ≤ 33 × {loop.bound} abstract units; checked u32 halving"
-      let mut reachedCaches := onceNames loop
-      for (root, limit) in roots do
-        match extract env onceSymbols globalSymbols false none (some loop) 4096 (.decl root []) with
-        | .error reason => throw (IO.userError s!"native resource: {reason}")
-        | .ok tree =>
-          reachedCaches := reachedCaches ++ onceNames tree
-          let some admittedTree := tree.admit limit
-            | throw (IO.userError s!"native resource: {root}: bound {tree.bound} exceeds budget {limit}")
-          IO.println s!"native resource: {root}: ≤ {admittedTree.tree.bound}/{limit} abstract units; only admitted scalar operations and bounded integer adapters"
-      for (mod, declName) in reviewedNonNumericalInitializers do
-        unless rootModules.contains mod &&
-            eagerEntries.any (fun (m, d, _) => m == mod && d == declName) do
-          throw (IO.userError s!"native resource: stale reviewed non-numerical initializer ({mod}, {declName})")
-      let mut startupEager : List String := []
-      for (mod, declName, _) in eagerEntries do
-        if rootModules.contains mod && !isReviewedNonNumericalInitializer mod declName then
-          startupEager := declName.toString :: startupEager
-      if startupEager.isEmpty then
-        throw (IO.userError "native resource: derived empty numerical startup initializer set")
-      let cells ← match initializerClosure env onceSymbols globalSymbols 4096
-          ((startupEager ++ reachedCaches).map (·, [])) [] with
-        | .ok cells => pure cells
-        | .error reason => throw (IO.userError s!"native resource: {reason}")
-      unless cells.length ≤ 68 && initCredit (fun _ => 1) cells ≤ 575 do
-        throw (IO.userError s!"numerical initializer count ({cells.length}) or startup budget ({initCredit (fun _ => 1) cells}) exceeded")
-      IO.println s!"native resource: {cells.length} distinct numerical cached initializers; startup/first-use bound {initCredit (fun _ => 1) cells} abstract units"
+  let eagerEntries ← eagerInitializers env admitted irCPaths
+  let globalSymbols := eagerEntries.toList.map (·.2.2)
+  let onceSymbols ← readOnceSymbols env admitted irCPaths
+  let seedDecls := #[`Acorn.Portable.powLoopWord] ++ roots.map Prod.fst
+  let rootModules ← deriveRootModules env admitted seedDecls
+  let loop ← match extractHalving env onceSymbols globalSymbols `Acorn.Portable.powLoopWord with
+    | .ok tree => pure tree
+    | .error reason => throw (IO.userError s!"native resource: {reason}")
+  IO.println s!"native resource: powLoopWord: ≤ 33 × {loop.bound} abstract units; checked u32 halving"
+  let mut reachedCaches := onceNames loop
+  for (root, limit) in roots do
+    match extract env onceSymbols globalSymbols false none (some loop) 4096 (.decl root []) with
+    | .error reason => throw (IO.userError s!"native resource: {reason}")
+    | .ok tree =>
+      reachedCaches := reachedCaches ++ onceNames tree
+      let some admittedTree := tree.admit limit
+        | throw (IO.userError s!"native resource: {root}: bound {tree.bound} exceeds budget {limit}")
+      IO.println s!"native resource: {root}: ≤ {admittedTree.tree.bound}/{limit} abstract units; only admitted scalar operations and bounded integer adapters"
+  for (mod, declName) in reviewedNonNumericalInitializers do
+    unless rootModules.contains mod &&
+        eagerEntries.any (fun (m, d, _) => m == mod && d == declName) do
+      throw (IO.userError s!"native resource: stale reviewed non-numerical initializer ({mod}, {declName})")
+  let mut startupEager : List String := []
+  for (mod, declName, _) in eagerEntries do
+    if rootModules.contains mod && !isReviewedNonNumericalInitializer mod declName then
+      startupEager := declName.toString :: startupEager
+  if startupEager.isEmpty then
+    throw (IO.userError "native resource: derived empty numerical startup initializer set")
+  let cells ← match initializerClosure env onceSymbols globalSymbols 4096
+      ((startupEager ++ reachedCaches).map (·, [])) [] with
+    | .ok cells => pure cells
+    | .error reason => throw (IO.userError s!"native resource: {reason}")
+  unless cells.length ≤ 68 && initCredit (fun _ => 1) cells ≤ 575 do
+    throw (IO.userError s!"numerical initializer count ({cells.length}) or startup budget ({initCredit (fun _ => 1) cells}) exceeded")
+  IO.println s!"native resource: {cells.length} distinct numerical cached initializers; startup/first-use bound {initCredit (fun _ => 1) cells} abstract units"
 
 private def splitInitResultMatches (expected : Option (String × String)) :
     Except String (Option (String × String)) → Bool

@@ -702,8 +702,16 @@ root native modules and transitive manifest-locked dependencies, sharing
 `lean/AcornTools/Artifacts.lean` (`AcornTools.Artifacts`) for sysroot,
 manifest-lock, 5-artifact `module` closure, and proof/tooling package isolation
 (`AcornArtifacts.execPackageImportAllowed`). In `lean/AcornTools/Native/Audit.lean`,
-definition scanning matches `static` rather than `"LEAN_EXPORT"` for
-compiler-hoisted `_init_…` constant initializers, and compile flag admission
+semantic route, closure, and self tail-jump admission runs through
+`lean/AcornTools/Native/IRCheck.lean` (`AcornNativeIRCheck`) over typed domain
+shards in `lean/AcornTools/Native/Routes/*.lean` (aggregated by
+`lean/AcornTools/Native/Routes.lean` and verified fail-closed for shard
+completeness via `AcornModuleInventory.checkShardsCoveredPure`): walking
+`Lean.IR.FnBody` in emission order to enforce ordered subsequence presence and
+minimum multiplicity, separate direct-call versus closure-allocation accounting, dual IR
+and emitted-C self tail-jump checks, and emitted-C symbol correspondence via
+`Lean.getSymbolStem` against verified `.c` artifacts (with `static` definition
+matching for compiler-hoisted `_init_…` constant initializers). Compile flag admission
 permits `-fPIC` supplied on Linux because it does not authorize floating-point
 reassociation, while refusing forbidden fast-math and contraction flags
 (`-ffast-math`, `-Ofast`, `-ffp-contract=fast`, `-ffp-contract=on`, and related
@@ -712,9 +720,15 @@ options) and `.bc.o` bitcode artifacts, requiring `-ffp-contract=off` (and
 `.c` input and `-o` output paths. `AcornVerif.Resource.WordKernel`
 (`lean/AcornVerif/Resource/WordKernel.lean`) is a control and resource
 abstraction of admitted compiler IR rather than a second implementation of
-numerical functions: `lean/AcornTools/Native/Resources.lean` loads the verified
-native closure through `AcornArtifacts.withAdmittedImportModules` (with no
-ambient search-path fallback) and extracts formal
+numerical functions: `lean/AcornTools/Native/Resources.lean` aggregates sharded
+roots and reviewed non-numerical initializers from
+`lean/AcornTools/Native/Resources/*.lean` (checked fail-closed in
+`lean/AcornTools/Native/Audit.lean` via
+`AcornModuleInventory.checkShardsCoveredPure`), while
+`lean/AcornTools/Native/Audit.lean` loads the shared admitted IR environment
+once through `AcornArtifacts.withAdmittedImportModules` (with no ambient
+search-path fallback) and calls `AcornNativeResourceAudit.auditLoaded`
+(alongside `AcornNativeIRCheck.auditSpecs`) to extract formal
 `WordTree` values from typed compiler IR (Lean.IR.FnBody) for finite scalar
 operations and the checked u32 halving recurrence (`Acorn.Portable.powLoopWord`,
 33 body visits via `AcornNativeResourceAudit.checkHalving` and
@@ -1027,7 +1041,8 @@ loads any environment, for the check and for `frame-check print` alike, it
 calls AcornFrameCheck.current (delegating to `AcornArtifacts.admitClosure` in
 shared `lean/AcornTools/Artifacts.lean`, which also backs
 `lean/AcornTools/Boundary/Audit.lean`, `lean/AcornTools/OwnershipAudit.lean`,
-`lean/AcornTools/Native/Audit.lean`, and `lean/AcornTools/Native/Resources.lean`)
+and `lean/AcornTools/Native/Audit.lean`, whose shared admitted IR environment
+feeds `lean/AcornTools/Native/IRCheck.lean` and `lean/AcornTools/Native/Resources.lean`)
 and consumes the admission that call returns.
 AcornFrameCheck.current first admits the Lean sysroot by resolving the expected
 prefix directly from the Git-tracked regular file `lean/lean-toolchain` through
@@ -1684,7 +1699,7 @@ the end of a stream or a stop request, iterate over an injected total capability
 libraries free of `partial_fixpoint`. The three OS executable entry points
 supply `Entry.Forever.unbounded` backed by `Entry.Forever.loopIO` in
 `lean/Entry/Forever.lean` (outside the claim, governed by the boundary,
-ownership and native-route audits, which verify the C self tail-jump in
+ownership and native-route audits, which verify the self tail-jump in IR and
 Entry/Forever.c). The viewer's stream of live frames runs in Std's Async monad,
 which runs a continuation in a task, so no such definition exists for it; it
 calls Std's own loop of that monad, the one that repeat reaches there, and that
@@ -1779,8 +1794,18 @@ request for a module that no library has.
 executable whose target name and root module are not a pair of `executables`,
 and a listed pair that Lake does not have. It also requires that a module
 declares `main` exactly when it is the root module of an executable or is
-Bootstrap, the interpreted build launcher. The list is also the Lean owner of the
-executable names that the build order and this document read.
+Bootstrap, the interpreted build launcher. `lean/AcornTools/Ownership.lean`
+exposes `executables` via `@[expose]` and keeps `public def siteModules` while
+aggregating `anchors` and `entryUses` across domain shards in
+`lean/AcornTools/Ownership/*.lean` (checked fail-closed for shard completeness
+via `AcornModuleInventory.checkShardsCoveredPure` in
+`lean/AcornTools/OwnershipAudit.lean`). Likewise,
+`lean/AcornTools/Boundary/Departures.lean` separates the blessed core register
+(`lean/AcornTools/Boundary/Departures/Blessed.lean`) from candidate departure
+manifests (`lean/AcornTools/Boundary/Departures/Candidates.lean`), checking
+shard completeness via `AcornModuleInventory.checkShardsCovered`. The
+`executables` list is also the Lean owner of the executable names that the build
+order and this document read.
 
 **Decision registrations.** The ownership audit requires a contract with a kind for
 each registered decision function whose result is not `Decidable`, as stated
@@ -2811,5 +2836,5 @@ when the file could not be read or the state file cannot hold those words. Wheth
 leaves the state file as it is until its listener is bound is
 `Acorn.Host.Viewer.StartSource.kept`. The one line that says why the run a viewer starts
 with is shown stopped, and nothing when it is not, is `Acorn.Host.Viewer.startAccount`,
-so a person who finds the run stopped is told why and what starts it. The relay of standard input under `--control-stdin` is `/bin/cat` (`Acorn.Host.StopFlag.withCommands` in `lean/Acorn/Host/Control.lean`), where `Acorn.Host.controlWhitespace` trims exact Unicode White\_Space codepoints (`9..13`, `32`, `133`, `160`, `5760`, `8192..8202`, `8232`, `8233`, `8239`, `8287`, `12288`) before matching case-sensitive `"stop"`, spawning `/bin/cat` with inherited stdin, piped stdout, and null stderr (keeping core stdout/stderr uninherited, checking IO.checkCanceled around getLine, absorbing stderr write errors, and cancelling/reaping `/bin/cat` on exit without waiting on an external stdin owner); cleanup via closeCommandSource (shared by `lean/NativeApp/Core.lean` and `lean/NativeApp/Viewer.lean`) proves no shutdown deadline and no progress guarantee after native IO failure (propagating any tryWait or kill error before reaping the relay or joining the reader, and waiting without a deadline if child.wait blocks). Unbounded host loops iterate over an injected total capability `Acorn.Host.Forever` (`lean/Acorn/Host/Forever.lean`), instantiated at the three OS executable entry points (`Entry.AcornCore`, `Entry.AcornViewer`, `Entry.MicroduckHost`) by `Entry.Forever.unbounded` and `Entry.Forever.loopIO` in `lean/Entry/Forever.lean` (outside the Regula claim because RG1006 refuses `partial_fixpoint` on claimed definitions), specializing directly to `IO` so Lean v4.36.0 inlines bind and emits C self tail-jumps (`Lean/Compiler/LCNF/EmitC.lean`, lines 527–531 and 725–747; verified in Entry/Forever.c by `AcornTools.Native.Routes`) without stack growth, making no termination claim for non-exiting loop bodies.
+so a person who finds the run stopped is told why and what starts it. The relay of standard input under `--control-stdin` is `/bin/cat` (`Acorn.Host.StopFlag.withCommands` in `lean/Acorn/Host/Control.lean`), where `Acorn.Host.controlWhitespace` trims exact Unicode White\_Space codepoints (`9..13`, `32`, `133`, `160`, `5760`, `8192..8202`, `8232`, `8233`, `8239`, `8287`, `12288`) before matching case-sensitive `"stop"`, spawning `/bin/cat` with inherited stdin, piped stdout, and null stderr (keeping core stdout/stderr uninherited, checking IO.checkCanceled around getLine, absorbing stderr write errors, and cancelling/reaping `/bin/cat` on exit without waiting on an external stdin owner); cleanup via closeCommandSource (shared by `lean/NativeApp/Core.lean` and `lean/NativeApp/Viewer.lean`) proves no shutdown deadline and no progress guarantee after native IO failure (propagating any tryWait or kill error before reaping the relay or joining the reader, and waiting without a deadline if child.wait blocks). Unbounded host loops iterate over an injected total capability `Acorn.Host.Forever` (`lean/Acorn/Host/Forever.lean`), instantiated at the three OS executable entry points (`Entry.AcornCore`, `Entry.AcornViewer`, `Entry.MicroduckHost`) by `Entry.Forever.unbounded` and `Entry.Forever.loopIO` in `lean/Entry/Forever.lean` (outside the Regula claim because RG1006 refuses `partial_fixpoint` on claimed definitions), specializing directly to `IO` so Lean v4.36.0 inlines bind and emits C self tail-jumps (`Lean/Compiler/LCNF/EmitC.lean`, lines 527–531 and 725–747; verified in IR and Entry/Forever.c by `AcornTools.Native.IRCheck` and `AcornTools.Native.Routes`) without stack growth, making no termination claim for non-exiting loop bodies.
 In `lean/NativeApp/Viewer.lean`, pollBrowser clears the child handle once tryWait consumes the exit status so the child is never waited on again; desktop browser opening (openBrowser, spawned in a new session with setsid enabled) never holds a worker or blocks viewer exit and is polled once more at shutdown so a still-running detached opener survives process exit; the main `NativeApp.runViewer` loop over its `Acorn.Host.Forever` capability has no break and exits only by returning or throwing; and in its cleanup block, supervisor shutdown runs while HTTP remains alive during wind-up before the server shutdown wait releases the server's sole shutdown waiter.

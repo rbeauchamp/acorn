@@ -1,0 +1,46 @@
+module
+
+public import Init
+
+public section
+
+namespace AcornOwnership.EntryUses
+open Lean
+
+def entryUses : Array (Name × Array Name) := #[
+  (`Entry.AcornCore, #[`NativeApp.Main.main, `NativeApp.streamingOptions,
+    `Acorn.Host.Viewer.runNativeCampaign,
+    `Acorn.Host.StopFlag.withCommands._redArg,
+    `Acorn.Handcrafted.Agent.callbacks, `Acorn.Handcrafted.AgentConstruction.callbacks,
+    `Acorn.Handcrafted.AgentConstruction.runCampaign._redArg,
+    `Acorn.Checkpoint.Store.hooks,
+    `Acorn.Host.runAnsi._redArg, `Acorn.Host.agentChecksum._redArg, `NativeApp.runMutationAudit,
+    `NativeApp.AuditArm.construction]),
+  (`Entry.AcornViewer, #[`NativeApp.Viewer.main, `NativeApp.runViewer,
+    `Acorn.Host.Viewer.ViewerOptions.decode,
+    `Acorn.Host.Viewer.Supervisor.new, `Acorn.Host.Viewer.Supervisor.step,
+    `Acorn.Host.Viewer.renderViewerPage, `Acorn.Host.Viewer.authorizeFormCommand]),
+  (`Entry.SwiftTdNative, #[`Acorn.SwiftTdDriver.main, `Acorn.SwiftTdDriver.execute]),
+  (`Entry.FeatureNative, #[`Acorn.FeatureDriver.main, `Acorn.FeatureDriver.execute]),
+  (`Entry.ControlNative, #[`Acorn.ControlDriver.main, `Acorn.ControlDriver.execute]),
+  (`Entry.TemporalNative, #[`Acorn.TemporalDriver.main, `Acorn.TemporalDriver.execute]),
+  (`Entry.AgentNative, #[`Acorn.AgentDriver.main, `Acorn.AgentDriver.execute]),
+  (`Entry.WorldNative, #[`Acorn.WorldDriver.main, `Acorn.WorldDriver.execute]),
+  (`Entry.CheckpointNative, #[`Acorn.Host.CheckpointDriver.main,
+    `Acorn.Host.CheckpointDriver.dispatch]),
+  (`Entry.MicroduckHost, #[`Acorn.Host.Microduck.Driver.main,
+    `Acorn.Host.Microduck.Options.run]),
+  (`Entry.WorldCertificates, #[`Acorn.Host.CertificateDriver.main,
+    `Acorn.Host.CertificateDriver.execute,
+    `Acorn.Host.replayCertified, `Acorn.Host.regionBlocked, `Acorn.Host.stanceCertified]),
+  (`AcornTools.Boundary.Main, #[`AcornBoundaryAudit.command]),
+  (`AcornTools.TheoremCount, #[`AcornTheoremCount.inventory]),
+  (`AcornTools.Native.Audit, #[`AcornNativeAudit.audit]),
+  (`AcornTools.OwnershipAudit, #[`AcornOwnershipAudit.compiled]),
+  (`AcornTools.Corpus.Main, #[`AcornCorpus.check]),
+  (`AcornTools.Gate, #[`AcornGate.verify]),
+  (`AcornTools.Intent, #[`AcornIntentCheck.run]),
+  (`AcornTools.Frame, #[`AcornFrameCheck.run])
+]
+
+end AcornOwnership.EntryUses

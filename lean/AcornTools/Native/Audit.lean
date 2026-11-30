@@ -7,6 +7,7 @@ import Lean.Data.Json.FromToJson.Basic
 import Std.Data.HashSet.Basic
 import AcornTools.Artifacts
 import AcornTools.ModuleInventory
+import AcornTools.Native.IRCheck
 import AcornTools.Native.Routes
 import AcornTools.Native.Resources
 
@@ -21,47 +22,6 @@ public def read (path : System.FilePath) : IO String := do
   unless entryMeta.type == .file do
     throw (IO.userError s!"native boundary: non-regular file {path}")
   IO.FS.readFile path
-
-public def functionBody (source symbol : String) : Option String := do
-  let marker := if symbol.startsWith "_init_" then "static " else "LEAN_EXPORT "
-  let start ← (source.splitOn "\n").find? fun line =>
-    line.startsWith marker && (line.splitOn (symbol ++ "(")).length > 1 && line.endsWith "{"
-  let after : String ← (source.splitOn start)[1]?
-  let mut depth := 1
-  let mut body := ""
-  for c in after.toList do
-    if c == '{' then depth := depth + 1
-    else if c == '}' then
-      depth := depth - 1
-      if depth == 0 then return body
-    body := body.push c
-  none
-
-public def orderedCalls (source symbol : String) (calls : Array String) : IO Unit := do
-  let some body := functionBody source symbol
-    | throw (IO.userError s!"missing compiled definition {symbol}")
-  let mut remaining := body
-  for call in calls do
-    let parts := remaining.splitOn (call ++ "(")
-    require (parts.length > 1) s!"{symbol} lacks ordered call {call}"
-    remaining := String.intercalate (call ++ "(") parts.tail
-
-public def orderedClosures (source symbol : String) (closures : Array String) : IO Unit := do
-  let some body := functionBody source symbol
-    | throw (IO.userError s!"missing compiled definition {symbol}")
-  let mut remaining := body
-  for closure in closures do
-    let token := "lean_alloc_closure((void*)(" ++ closure ++ "),"
-    let parts := remaining.splitOn token
-    require (parts.length > 1) s!"{symbol} lacks ordered closure {closure}"
-    remaining := String.intercalate token parts.tail
-
-public def selfTailJump (source symbol : String) : IO Unit := do
-  let some body := functionBody source symbol
-    | throw (IO.userError s!"missing compiled definition {symbol}")
-  require ((body.splitOn "_start:").length > 1) s!"{symbol} lacks _start label"
-  require ((body.splitOn "goto _start;").length > 1) s!"{symbol} lacks self tail-jump goto _start"
-  require ((body.splitOn (symbol ++ "(")).length == 1) s!"{symbol} contains recursive self-call"
 
 private def hasPrefix (s pfx : String) : Bool :=
   pfx.toList.isPrefixOf s.toList
@@ -329,18 +289,6 @@ private def auditLockedPackages (deps : Array AcornArtifacts.LockedDep)
         auditedUpstream := auditedUpstream + 1
   return auditedUpstream
 
-private def routeModule (irCPaths : NameMap System.FilePath) (owner : String) : Name :=
-  let direct := (owner.splitOn "/").foldl Name.str .anonymous
-  if irCPaths.contains direct then direct
-  else
-    let full := if owner.startsWith "Entry/" then owner else "Acorn/" ++ owner
-    (full.splitOn "/").foldl Name.str .anonymous
-
-private def readIrC (irCPaths : NameMap System.FilePath) (mod : Name) : IO String := do
-  let some path := irCPaths.find? mod
-    | throw (IO.userError s!"native boundary: missing verified C artifact for {mod}")
-  read path
-
 public unsafe def audit : IO Unit := do
   let allRootModules ← AcornModuleInventory.allModules
   let ctx ← AcornArtifacts.newGuardContext allRootModules true
@@ -425,20 +373,40 @@ public unsafe def audit : IO Unit := do
     else
       require (info.pkgName? == externalDepOwners.find? mod)
         s!"external native module {mod} package ownership disagrees between IR and build library"
+  IO.ofExcept (AcornModuleInventory.checkShardsCoveredPure `AcornTools.Native.Routes
+    allRootModules.toList AcornNativeRoutes.registeredShards.toList)
+  IO.ofExcept (AcornModuleInventory.checkShardsCoveredPure `AcornTools.Native.Resources
+    allRootModules.toList AcornNativeResourceAudit.registeredShards.toList)
   require (!AcornNativeRoutes.routes.isEmpty) "empty reviewed call route inventory"
-  for (owner, symbol, calls) in AcornNativeRoutes.routes do
-    let mod := routeModule irCPaths owner
-    require (closureModules.contains mod) s!"route owner {mod} is not an admitted native module"
-    orderedCalls (← readIrC irCPaths mod) symbol calls
-  for (owner, symbol, closures) in AcornNativeRoutes.closures do
-    let mod := routeModule irCPaths owner
-    require (closureModules.contains mod) s!"closure owner {mod} is not an admitted native module"
-    orderedClosures (← readIrC irCPaths mod) symbol closures
-  for (owner, symbol) in AcornNativeRoutes.selfTailJumps do
-    let mod := routeModule irCPaths owner
-    require (closureModules.contains mod) s!"tail-jump owner {mod} is not an admitted native module"
-    selfTailJump (← readIrC irCPaths mod) symbol
-  AcornNativeResourceAudit.audit admitted closureModules irCPaths
+  require (!AcornNativeRoutes.closures.isEmpty) "empty reviewed closure inventory"
+  require (!AcornNativeRoutes.selfTailJumps.isEmpty) "empty reviewed self tail-jump inventory"
+  let loadModules := closureModules.filter fun mod =>
+    !(`Entry).isPrefixOf mod || AcornArtifacts.nameEq mod `Entry.Forever
+  require (!loadModules.isEmpty) "empty admitted IR environment module set"
+  require (loadModules.contains `Entry.Forever) "Entry.Forever absent from admitted IR modules"
+  let imports := loadModules.map fun mod => { module := mod, importAll := true : Import }
+  AcornArtifacts.withAdmittedImportModules admitted imports {}
+    (checkLakeOutputs := true)
+    (requireObj := fun mod => closureModules.contains mod)
+    fun env => do
+      for mod in loadModules do
+        unless (env.getModuleIdx? mod).isSome do
+          throw (IO.userError s!"native boundary: admitted module {mod} did not enter environment")
+      for entry in env.header.modules do
+        let mod := entry.module
+        if (`Init).isPrefixOf mod || (`Std).isPrefixOf mod then
+          unless admitted.coreArtifacts.contains mod do
+            throw (IO.userError s!"native boundary: standard module {mod} is absent from admitted sysroot")
+        else
+          unless closureModules.contains mod do
+            throw (IO.userError s!"native boundary: unadmitted module {mod} entered compiled environment")
+          let some info := admitted.verified.find? mod
+            | throw (IO.userError s!"native boundary: module {mod} is absent from admitted build closure")
+          unless AcornArtifacts.execPackageImportAllowed info.pkgName? mod do
+            throw (IO.userError s!"native boundary: proof/tooling module {mod} entered compiled environment")
+      AcornNativeIRCheck.auditSpecs env closureModules irCPaths
+        AcornNativeRoutes.routes AcornNativeRoutes.closures AcornNativeRoutes.selfTailJumps
+      AcornNativeResourceAudit.auditLoaded env closureModules irCPaths
   IO.println s!"native boundary: {nativeModules.size} root modules, {externalNativeMods.size} transitive native deps, {auditedUpstream} locked upstream objects, {AcornNativeRoutes.routes.size} reviewed call routes; flags and primitives admitted"
 
 private theorem forbiddenFloatArgument_rejects_fp_contract_fast :
