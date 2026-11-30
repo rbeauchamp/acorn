@@ -2382,13 +2382,18 @@ state and on a grid percept, the executed step returns the agent of a running st
 world, its visits and its campaigns) every memory of the kernel's closed loop is one
 (`loop_running`). One finite list holds them (`running_agents`). So the executed agent, with
 its whole state as its memory, meets the premise on memory of a class's theorem on every class
-of the grid in visits (`visits_memory_bounded`, `find_memory_bounded`). So does every agent
+of the grid in visits (`visits_memory_bounded`, specialized to concealed targets as
+`find_memory_bounded` in
+[the archived concealed-target mission module](../lean/AcornRung1Archive/CurrentConcealedTargetMission.lean)).
+So does every agent
 whose memory is one function of that state which its step keeps
 (`projected_memory_bounded`), and where its step also answers as the executed step does, it
 takes the executed agent's actions (`projected_actsAs`). The campaign counting bound holds of
 the executed agent with 2 to the power 8 · (`maximumBytes` + 1), which bounds the number of
-running states, in place of a set of memories (`executed_campaign_count`,
-`find_campaign_count`); for the standard construction that width is 455,844,664 bits
+running states, in place of a set of memories (`executed_campaign_count`, specialized to
+concealed targets as `find_campaign_count` in
+[the archived concealed-target mission module](../lean/AcornRung1Archive/CurrentConcealedTargetMission.lean));
+for the standard construction that width is 455,844,664 bits
 (`standard_width`). `Running` is a definition: that a native loop holds only running states
 is *argued*, not proved.
 [Obligation 6](mission-contract.md#open-obligations) records this. The bounds of the work and
