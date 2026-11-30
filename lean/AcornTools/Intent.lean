@@ -6,6 +6,7 @@ import LeanIntent.Required.Read
 import LeanIntent.Execution.Read
 import AcornVerif.Intent.Awaiting
 import AcornTools.ModuleInventory
+import AcornTools.Ownership
 import AcornTools.TrackedFiles
 
 namespace AcornIntentCheck
@@ -16,6 +17,49 @@ public def awaiting : List (Name × String) :=
   [(`AcornVerif.Intent.Decisions.hashDeliverable, "rbeauchamp/acorn#184"),
     (`AcornVerif.Intent.Decisions.worldInterfaceDeliverable, "rbeauchamp/acorn#213"),
     (`AcornVerif.Intent.Decisions.oneStreamDeliverable, "rbeauchamp/acorn#215")]
+
+def toolExempt (allExecutables : Bool := false) : List Name :=
+  (AcornOwnership.executables.toList.filter fun (_, root) =>
+    AcornModuleInventory.isToolingModule root &&
+      (allExecutables || !AcornModuleInventory.isDeferredHostAppModule root)).map
+    fun (target, _) => Name.mkSimple target
+
+def coreNonDeliverableEntries : List Name :=
+  [`«swifttd-native», `«feature-native», `«control-native», `«temporal-native»,
+    `«agent-native», `«checkpoint-native», `«world-certificates»]
+
+def deferredHostAppEntries : List Name :=
+  [`«acorn-viewer», `«microduck-host»]
+
+public def exemptExecutables (allExecutables : Bool := false) : List Name :=
+  let entries :=
+    if allExecutables then
+      coreNonDeliverableEntries ++ deferredHostAppEntries
+    else
+      coreNonDeliverableEntries
+  entries ++ toolExempt allExecutables
+
+private def memName (x : Name) (xs : List Name) : Bool :=
+  xs.any (AcornModuleInventory.nameEq x)
+
+private def noDupNames : List Name → Bool
+  | [] => true
+  | x :: xs => !memName x xs && noDupNames xs
+
+private theorem selfCheck_exemptExecutables :
+    let hot := exemptExecutables false
+    let all := exemptExecutables true
+    let hotTargets := (AcornOwnership.executables.toList.filter AcornOwnership.isCoreExecutable).map
+      (fun p => Name.mkSimple p.1)
+    let allTargets := AcornOwnership.executables.toList.map (fun p => Name.mkSimple p.1)
+    let claimed : List Name := [`«acorn-core», `«world-native»]
+    hot.length = 15 ∧ noDupNames hot = true ∧
+    all.length = 19 ∧ noDupNames all = true ∧
+    hot.all (fun x => memName x hotTargets && !memName x claimed) = true ∧
+    hotTargets.all (fun x => memName x claimed || memName x hot) = true ∧
+    all.all (fun x => memName x allTargets && !memName x claimed) = true ∧
+    allTargets.all (fun x => memName x claimed || memName x all) = true := by
+  decide
 
 def bootstrap (args : Array String) : IO String := do
   let output ← IO.Process.output (← AcornTrackedFiles.bootstrapProcess args)
@@ -103,7 +147,14 @@ def describeExecution : LeanIntent.Execution.Finding → String
   | .idleExecutable executable => s!"executable {executable} claims no deliverable"
   | .deliverableNotRun deliverable => s!"deliverable {deliverable} is run by no executable"
   | .noncomputableSubject deliverable executable impl =>
-    s!"executable {executable} claims noncomputable subject {impl.name} of {impl.module} for {deliverable}"
+    s!"executable {executable} claims noncomputable subject {impl.name} of {impl.module} \
+      for {deliverable}"
+  | .unknownExemption executable =>
+    s!"exempt executable {executable} is not a Lake executable"
+  | .duplicateExemption executable =>
+    s!"exempt executable {executable} is listed more than once"
+  | .claimedExemption claim executable =>
+    s!"exempt executable {executable} is claimed by {claim}"
 
 def heartbeats : Nat := 2000000
 
@@ -114,74 +165,11 @@ def inEnvironment {α : Type} (env : Environment) (x : MetaM α) : IO (α × Nat
       initHeartbeats := start } { env }
   return (value, ((← IO.getNumHeartbeats) - start) / 1000)
 
-def nameParts : Name → List (Sum String Nat)
-  | .anonymous => []
-  | .str parent part => nameParts parent ++ [.inl part]
-  | .num parent part => nameParts parent ++ [.inr part]
-
-def nameToJson (name : Name) : Json :=
-  Json.arr <| (nameParts name).toArray.map fun
-    | .inl part => Json.str part
-    | .inr part => Json.num part
-
-def nameFromJson (json : Json) : Except String Name := do
-  let items ← json.getArr?
-  items.foldlM (init := Name.anonymous) fun acc item =>
-    match item with
-    | .str part => return .str acc part
-    | .num _ => return .num acc (← item.getNat?)
-    | _ => throw s!"invalid encoded Name component: {item.compress}"
-
-def optionNameToJson : Option Name → Json
-  | none => Json.null
-  | some name => nameToJson name
-
-def optionNameFromJson : Json → Except String (Option Name)
-  | .null => return none
-  | other => return some (← nameFromJson other)
-
-def constantToJson (constant : LeanIntent.Implementation.Constant) : Json :=
-  Json.mkObj [("module", nameToJson constant.module), ("name", nameToJson constant.name)]
-
-def constantFromJson (json : Json) : Except String LeanIntent.Implementation.Constant := do
-  let mod ← nameFromJson (← json.getObjVal? "module")
-  let name ← nameFromJson (← json.getObjVal? "name")
-  return ⟨mod, name⟩
-
-def claimToJson (claim : LeanIntent.Execution.Claim) : Json :=
-  Json.mkObj [
-    ("name", nameToJson claim.name),
-    ("deliverable", optionNameToJson claim.deliverable),
-    ("executable", nameToJson claim.executable)]
-
-def claimFromJson (json : Json) : Except String LeanIntent.Execution.Claim := do
-  let name ← nameFromJson (← json.getObjVal? "name")
-  let deliverable ← optionNameFromJson (← json.getObjVal? "deliverable")
-  let executable ← nameFromJson (← json.getObjVal? "executable")
-  return ⟨name, deliverable, executable⟩
-
-def executableToJson (executable : LeanIntent.Execution.Executable) : Json :=
-  Json.mkObj [
-    ("name", nameToJson executable.name),
-    ("root", nameToJson executable.root),
-    ("entry", toJson executable.entry),
-    ("reaches", Json.arr (executable.reaches.toArray.map constantToJson))]
-
-def executableFromJson (json : Json) : Except String LeanIntent.Execution.Executable := do
-  let name ← nameFromJson (← json.getObjVal? "name")
-  let root ← nameFromJson (← json.getObjVal? "root")
-  let entry ← json.getObjValAs? Bool "entry"
-  let reaches ← (← (← json.getObjVal? "reaches").getArr?).mapM constantFromJson
-  return ⟨name, root, entry, reaches.toList⟩
-
 structure ModulesResult where
   ok : Bool
   summaryLines : Array String
   detailLines : Array String
-  deliverables : Array Name
-  implementations : Array (Name × LeanIntent.Implementation.Constant)
-  awaiting : Array Name
-  claims : Array LeanIntent.Execution.Claim
+  inputs : LeanIntent.Execution.Inputs
   claimingHeartbeats : Nat
 
 def modulesResultToJson (result : ModulesResult) : Json :=
@@ -189,28 +177,17 @@ def modulesResultToJson (result : ModulesResult) : Json :=
     ("ok", toJson result.ok),
     ("summaryLines", toJson result.summaryLines),
     ("detailLines", toJson result.detailLines),
-    ("deliverables", Json.arr (result.deliverables.map nameToJson)),
-    ("implementations", Json.arr (result.implementations.map fun (d, c) =>
-      Json.mkObj [("deliverable", nameToJson d), ("constant", constantToJson c)])),
-    ("awaiting", Json.arr (result.awaiting.map nameToJson)),
-    ("claims", Json.arr (result.claims.map claimToJson)),
+    ("inputs", toJson (LeanIntent.Execution.encodeInputs result.inputs)),
     ("claimingHeartbeats", toJson result.claimingHeartbeats)]
 
 def modulesResultFromJson (json : Json) : Except String ModulesResult := do
   let ok ← json.getObjValAs? Bool "ok"
   let summaryLines ← json.getObjValAs? (Array String) "summaryLines"
   let detailLines ← json.getObjValAs? (Array String) "detailLines"
-  let deliverables ← (← (← json.getObjVal? "deliverables").getArr?).mapM nameFromJson
-  let implementations ← (← (← json.getObjVal? "implementations").getArr?).mapM fun item => do
-    let deliverable ← nameFromJson (← item.getObjVal? "deliverable")
-    let constant ← constantFromJson (← item.getObjVal? "constant")
-    return (deliverable, constant)
-  let awaiting ← (← (← json.getObjVal? "awaiting").getArr?).mapM nameFromJson
-  let claims ← (← (← json.getObjVal? "claims").getArr?).mapM claimFromJson
+  let inputsRaw ← json.getObjValAs? String "inputs"
+  let inputs ← LeanIntent.Execution.decodeInputs inputsRaw
   let claimingHeartbeats ← json.getObjValAs? Nat "claimingHeartbeats"
-  return {
-    ok, summaryLines, detailLines, deliverables, implementations, awaiting, claims,
-    claimingHeartbeats }
+  return { ok, summaryLines, detailLines, inputs, claimingHeartbeats }
 
 def writeStdin
     (child : IO.Process.Child { stdin := .piped, stdout := .piped, stderr := .piped })
@@ -221,7 +198,7 @@ def writeStdin
   stdin.flush
   return child
 
-def runWorker (flag : String) (payload : Json) : IO Json := do
+def runWorkerText (flag : String) (input : String) : IO String := do
   let app ← IO.appPath
   let child ← IO.Process.spawn {
     cmd := app.toString
@@ -230,7 +207,7 @@ def runWorker (flag : String) (payload : Json) : IO Json := do
     stdout := .piped
     stderr := .piped
   }
-  let child ← writeStdin child payload.compress
+  let child ← writeStdin child input
   let stdoutTask ← IO.asTask child.stdout.readToEnd Task.Priority.dedicated
   let stderr ← child.stderr.readToEnd
   let exitCode ← child.wait
@@ -239,14 +216,18 @@ def runWorker (flag : String) (payload : Json) : IO Json := do
     let detail := stderr.trimAscii.toString
     let message := if detail.isEmpty then stdout.trimAscii.toString else detail
     throw (IO.userError message)
+  return stdout
+
+def runWorkerJson (flag : String) (payload : Json) : IO Json := do
+  let stdout ← runWorkerText flag payload.compress
   IO.ofExcept (Json.parse stdout)
 
 unsafe def runModulesWorker : IO Unit := do
   let input ← (← IO.getStdin).readToEnd
   let payload ← IO.ofExcept (Json.parse input)
   let libraries ← IO.ofExcept (payload.getObjValAs? (Array String) "libraries")
-  let modules ← IO.ofExcept do
-    (← (← payload.getObjVal? "modules").getArr?).mapM nameFromJson
+  let modulesRaw ← IO.ofExcept (payload.getObjValAs? String "modules")
+  let modules := (← IO.ofExcept (LeanIntent.Execution.decodeModules modulesRaw)).toArray
   initSearchPath (← findSysroot)
   enableInitializersExecution
   let env ← importModules (modules.map ({ module := ·, importAll := true })) {} (loadExts := true)
@@ -275,26 +256,19 @@ unsafe def runModulesWorker : IO Unit := do
       s!"intent: implementation check: {deliverable} is implemented by {value}, which \
         records {constant.name} of {constant.module}"
   for (deliverable, value, reason) in implemented.awaiting do
-    detailLines := detailLines.push
-      s!"intent: implementation finding: {deliverable} declares {value} awaiting \
-        ({reason}), which Acorn's closed awaiting list refuses"
-  let pending := awaiting.map (·.1)
-  for finding in implemented.findings do
-    match finding with
-    | .unimplemented d =>
-      match awaiting.find? (·.1 == d) with
-      | some (_, issue) =>
-        detailLines := detailLines.push
-          s!"intent: implementation check: {d} awaits an implementation ({issue})"
-      | none =>
-        detailLines := detailLines.push s!"intent: implementation finding: {d} is not implemented"
-    | other =>
-      detailLines := detailLines.push s!"intent: implementation finding: {repr other}"
-  for d in pending do
-    unless implemented.findings.contains (.unimplemented d) do
+    if awaiting.contains (deliverable, reason) then
       detailLines := detailLines.push
-        s!"intent: {d} is listed as awaiting an implementation, and the check finds no \
-          unimplemented deliverable of that name"
+        s!"intent: implementation check: {deliverable} declares {value} awaiting ({reason})"
+    else
+      detailLines := detailLines.push
+        s!"intent: implementation finding: {deliverable} declares unexpected awaiting \
+          {value} ({reason})"
+  for finding in implemented.findings do
+    detailLines := detailLines.push s!"intent: implementation finding: {repr finding}"
+  for (deliverable, issue) in awaiting do
+    unless implemented.awaiting.any fun (d, _, r) => d == deliverable && r == issue do
+      detailLines := detailLines.push
+        s!"intent: implementation finding: expected awaiting {deliverable} ({issue}) is absent"
   for (value, reason) in required.deferredO2Run do
     detailLines := detailLines.push s!"intent: required check: {value} defers O2Run ({reason})"
   for (value, direction, reason) in required.unprovedComparisons do
@@ -307,78 +281,47 @@ unsafe def runModulesWorker : IO Unit := do
     detailLines := detailLines.push s!"intent: required finding: {finding.message}"
   if required.theorems.isEmpty then
     detailLines := detailLines.push "intent: required finding: no Required theorems were checked"
+  let is := implemented.implementations.map fun (d, _, c) => (d, c)
+  let as := implemented.awaiting.map (·.1)
+  let ncs := (is.map (·.2)).eraseDups.filter fun c => Lean.isNoncomputable env c.name
+  let inputs : LeanIntent.Execution.Inputs :=
+    ⟨deliverables.toList, is, as, claims.toList, ncs⟩
   let ok := confirmed.findings.isEmpty && !deliverables.isEmpty &&
-    implemented.awaiting.isEmpty &&
-    AcornVerif.Intent.onlyAwaiting pending implemented.findings &&
+    implemented.findings.isEmpty &&
+    AcornVerif.Intent.expectedAwaiting awaiting implemented.awaiting &&
     required.findings.isEmpty && !required.theorems.isEmpty
   let result : ModulesResult := {
     ok
     summaryLines
     detailLines
-    deliverables
-    implementations := (implemented.implementations.map fun (d, _, c) => (d, c)).toArray
-    awaiting := (implemented.awaiting.map (·.1)).toArray
-    claims
+    inputs
     claimingHeartbeats := claiming
   }
   IO.println (modulesResultToJson result).compress
 
 def runExecutableWorker : IO Unit := do
-  let input ← (← IO.getStdin).readToEnd
-  let payload ← IO.ofExcept (Json.parse input)
-  let name ← IO.ofExcept (nameFromJson (← IO.ofExcept (payload.getObjVal? "name")))
-  let root ← IO.ofExcept (nameFromJson (← IO.ofExcept (payload.getObjVal? "root")))
-  let targets ← IO.ofExcept do
-    (← (← payload.getObjVal? "targets").getArr?).mapM constantFromJson
   initSearchPath (← findSysroot)
-  let start ← IO.getNumHeartbeats
-  let stored ← LeanIntent.Imported.stored root {}
-  let exe ← match LeanIntent.Execution.Read.executableIn stored name root targets.toList with
-    | .ok exe => pure exe
-    | .error why => throw (IO.userError why)
-  let used := ((← IO.getNumHeartbeats) - start) / 1000
-  IO.println (Json.mkObj [
-    ("executable", executableToJson exe),
-    ("heartbeats", toJson used)]).compress
+  LeanIntent.Execution.Read.runExecutableWorker {}
 
 public def run (allExecutables : Bool := false) : IO Bool := do
   AcornTrackedFiles.verifyGitRoot ".." "" true
   let (libraries, modules) ← projectModules
   let executables ← projectExecutables allExecutables
-  let phase1Json ← runWorker "--worker-modules" <| Json.mkObj [
+  let exempt := exemptExecutables allExecutables
+  let phase1Json ← runWorkerJson "--worker-modules" <| Json.mkObj [
     ("libraries", toJson libraries),
-    ("modules", Json.arr (modules.map nameToJson))]
+    ("modules", toJson (LeanIntent.Execution.encodeModules modules.toList))]
   let phase1 ← IO.ofExcept (modulesResultFromJson phase1Json)
-  let mut checkedExecutables : Array LeanIntent.Execution.Executable := #[]
-  let mut executing := phase1.claimingHeartbeats
-  let is := phase1.implementations.toList
-  let cls := phase1.claims.toList
-  for (name, root) in executables do
-    let targets := (cls.filter (·.executable == name)).flatMap fun cl =>
-      is.filterMap fun (d, c) => if cl.deliverable == some d then some c else none
-    let response ← try
-      runWorker "--worker-executable" <| Json.mkObj [
-        ("name", nameToJson name),
-        ("root", nameToJson root),
-        ("targets", Json.arr (targets.eraseDups.toArray.map constantToJson))]
-    catch err =>
-      throw (IO.userError
-        s!"the executable {name}, whose root module is {root}, cannot be read: {err}")
-    let exe ← IO.ofExcept (executableFromJson (← IO.ofExcept (response.getObjVal? "executable")))
-    unless exe.name == name && exe.root == root do
-      throw (IO.userError
-        s!"executable worker returned {exe.name} ({exe.root}) for {name} ({root})")
-    let used ← IO.ofExcept (response.getObjValAs? Nat "heartbeats")
-    checkedExecutables := checkedExecutables.push exe
-    executing := executing + used
-  let executed := LeanIntent.Execution.report phase1.deliverables.toList is
-    phase1.awaiting.toList checkedExecutables.toList cls
+  let executed ← LeanIntent.Execution.Read.checkStrictInputsWith phase1.inputs executables
+    (LeanIntent.Execution.Read.inspectVia (runWorkerText "--worker-executable"))
+    (exempt := exempt)
   for line in phase1.summaryLines do
     IO.println line
-  IO.println s!"intent: execution check (strict := false): {executables.size} executables, \
-    {executed.reached.length} reached, {executed.awaiting.length} awaiting, \
-    {executed.notRun.length} not run, {executed.idle.length} idle, \
-    {executed.findings.length} findings, {executing} of {heartbeats} thousand heartbeats"
+  IO.println s!"intent: execution check (strict := true): {executables.size} executables \
+    ({exempt.length} exempt), {executed.reached.length} reached, \
+    {executed.awaiting.length} awaiting, {executed.notRun.length} not run, \
+    {executed.idle.length} idle, {executed.findings.length} findings, \
+    {phase1.claimingHeartbeats} of {heartbeats} thousand heartbeats"
   for line in phase1.detailLines do
     IO.println line
   for (deliverable, executable, constant) in executed.reached do
@@ -392,7 +335,8 @@ public def run (allExecutables : Bool := false) : IO Bool := do
     IO.println s!"intent: execution check: {executable} claims no deliverable"
   for finding in executed.findings do
     IO.println s!"intent: execution finding: {describeExecution finding}"
-  return phase1.ok && executed.findings.isEmpty
+  return phase1.ok && executed.findings.isEmpty &&
+    executed.idle.isEmpty && executed.notRun.isEmpty
 
 end AcornIntentCheck
 

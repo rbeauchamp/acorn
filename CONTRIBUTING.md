@@ -38,7 +38,7 @@ result and material limits. The merge gate,
 `./scripts/gate.sh`, which the no-mistakes pipeline runs before a pull request
 opens, also requires the [Regula audit](docs/verification.md#regula-audit),
 lean-intent's four checks (confirmation, implementation, required-theorems, and
-non-strict execution) of Acorn's intent records,
+strict execution) of Acorn's intent records,
 the check that the declarations a pinned [registered target](docs/roadmap.md#glossary) reads are unchanged, and the
 pinned `no-comments` ratchet check. When a pull
 request is opened or reopened and at every push to it, from a branch of the

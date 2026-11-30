@@ -966,7 +966,7 @@ imported plugins or initializers do not depend on per-file isolation of
 process-global mutable state within a batch.
 
 The lean-intent checks run from `lean/AcornTools/Intent.lean` against lean-intent
-v0.3.0 (`lean/lakefile.lean`, locked in `lean/lake-manifest.json`). It reads the
+v0.5.0 (`lean/lakefile.lean`, locked in `lean/lake-manifest.json`). It reads the
 modules from Lake: the libraries among the default targets, through the Lake
 script intentLibraries of the [Lake configuration](../lean/lakefile.lean), and
 the modules of each through the modules facet of Lake itself, refusing an empty list of
@@ -979,10 +979,13 @@ empty or duplicated executable inventory. It imports the default-library modules
 the module-level readers of all four lean-intent checks: the confirmation check,
 which decides that each deliverable's current revision is confirmed by answers
 whose authority traces back to the owner; the implementation check, which under
-lean-intent v0.3.0 requires each declared implementation to prove that its
-recorded constant meets the record (both domain hypotheses and properties, as
+lean-intent v0.5.0 requires each declared implementation (direct or via
+projection witness) to prove that its recorded constant meets the record (both
+domain hypotheses and properties, as
 `AcornVerif.Intent.Implementations.dayImplementation` proves via
-`AcornVerif.Intent.DayCycle.acornStandardDay_meets`); the required-theorems
+`AcornVerif.Intent.Implementations.dayView` and
+`AcornVerif.Intent.DayCycle.acornStandardDay_meets` over executing
+`Acorn.Host.World.dayPhase`); the required-theorems
 check, which verifies that every declared deliverable has exactly one typed
 required-theorems record (`lean/AcornVerif/Intent/Required.lean`:
 `AcornVerif.Intent.Required.dayRequired`,
@@ -990,61 +993,81 @@ required-theorems record (`lean/AcornVerif/Intent/Required.lean`:
 `AcornVerif.Intent.Required.worldInterfaceRequired` and
 `AcornVerif.Intent.Required.oneStreamRequired`) whose adequacy obligations, blind
 comparisons and cited theorems live in the built modules; and the execution
-check, run in non-strict mode against the selected Lake executable inventory
-(the 17 non-deferred executables in hot `./scripts/gate.sh`, and all
-21 executables including `acorn-viewer`,
-`microduck-host`, `viewer-audit`, and `regula-host-apps` via
-`--all-executables` in `./scripts/verify-host-apps.sh`) by reading
-declared execution claims from the default-library environment and inspecting
-each executable root through lean-intent's stored-module and reachability
-readers in its own sequential child process (so the operating system reclaims
-each imported environment's compacted regions before the next executable loads,
-avoiding multi-gigabyte memory accumulation beside Regula on 16 GiB CI runners),
-verifying that every executable root compiles a `main` entry point and that
-every declared execution claim reaches its deliverable's recorded implementation
-constant from `main` in compiled IR. The gate passes only when the confirmation check finds nothing, the
-implementation check reports no awaiting-implementation declaration and its findings
-are, as a set, the unimplemented findings of the deliverables that the checker's one
-closed list names as awaiting an implementation, each with the issue that tracks its
-fulfilment proof
-(`AcornVerif.Intent.onlyAwaiting_iff`, `AcornVerif.Intent.implemented_of_onlyAwaiting`),
+check, run in strict mode (`strict := true`) against the selected Lake
+executable inventory (the 17 non-deferred executables in hot `./scripts/gate.sh`,
+and all 21 executables including `acorn-viewer`, `microduck-host`,
+`viewer-audit`, and `regula-host-apps` via `--all-executables` in
+`./scripts/verify-host-apps.sh`) via lean-intent's proved isolated worker
+protocol (finishStrict and exact wire codecs) by reading declared execution
+claims and noncomputability facts from the default-library environment and
+inspecting each executable root through lean-intent's stored-module and
+reachability readers in its own sequential child process (so the operating
+system reclaims each imported environment's compacted regions before the next
+executable loads, avoiding multi-gigabyte memory accumulation beside Regula on
+16 GiB CI runners), verifying that every executable root compiles a `main`
+entry point, every declared deliverable is claimed by at least one executable,
+every non-exempt executable claims at least one deliverable, every entry of the
+closed exemption allowlist names a distinct unclaimed selected Lake executable,
+and every declared execution claim for a non-awaiting deliverable reaches its
+deliverable's recorded computable implementation constant from `main` in
+compiled IR. The gate passes only when the confirmation check finds nothing, the
+implementation check finds nothing and its reported awaiting-implementation
+declarations match, as a set of `(deliverable, reason)` pairs, the checker's one
+closed reviewed awaiting list in `lean/AcornTools/Intent.lean`, each with the issue
+that tracks its fulfilment proof
+(`AcornVerif.Intent.expectedAwaiting_iff`, `AcornVerif.Intent.accounted_of_expectedAwaiting`),
 the required-theorems check finds nothing and checks a non-empty set of theorems (so
-removing all required-theorems declarations cannot pass vacuously), and the execution
-check finds nothing. Another finding, an awaiting-implementation declaration, a listed
-name that is no declared deliverable and a listed deliverable that gains an
-implementation each fail it, and the checks refuse a project that declares no
-deliverable. The awaiting list names the hash record's
+removing all required-theorems declarations cannot pass vacuously), and the strict
+execution check finds nothing with zero idle executables and zero unrun
+deliverables. Any other finding, an unreviewed awaiting-implementation declaration
+or altered reason, a listed awaiting name that is no declared deliverable or lacks
+its awaiting declaration, and a listed deliverable that gains an implementation
+each fail it, and the checks refuse a project that declares no
+deliverable. The awaiting list matches the three declared awaiting records in
+`lean/AcornVerif/Intent/Implementations.lean`:
+`AcornVerif.Intent.Implementations.hashAwaiting` for the hash record's
 deliverable, whose implementation proof for `Rng.hash2` and `Rng.hash3`
 rbeauchamp/acorn#184 tracks (`AcornVerif.Intent.Required.hashRequired` proves O2
 before running via the synthetic witness `AcornVerif.Intent.Hash.o2Model` in
 `AcornVerif.Intent.Hash.hashes_o2Run`, which shows only that the record has a
-model and is not `Rng.hash2` or `Rng.hash3`), the deliverable of the
-intent record of contract 1 of the mission contract, the interface every world
-meets, whose proof rbeauchamp/acorn#213 tracks, and the deliverable of the intent
-record of contract 3, the invariants of learning from one stream, whose proof
-rbeauchamp/acorn#215 tracks; it was decided on the owner's
+model and is not `Rng.hash2` or `Rng.hash3`),
+`AcornVerif.Intent.Implementations.worldInterfaceAwaiting` for the deliverable of
+the intent record of contract 1 of the mission contract, the interface every world
+meets, whose proof rbeauchamp/acorn#213 tracks, and
+`AcornVerif.Intent.Implementations.oneStreamAwaiting` for the deliverable of the
+intent record of contract 3, the invariants of learning from one stream, whose
+proof rbeauchamp/acorn#215 tracks; it was decided on the owner's
 behalf by the agent supervising Acorn's research on 2026-11-03, since the intent-first method
-confirms a record before its implementation exists, and it remains until the
-listed deliverables migrate to lean-intent's awaiting-implementation
-declaration (rbeauchamp/lean-intent#52). Contracts 1 and 3 compare against their
+confirms a record before its implementation exists, and remains closed and
+reviewed in `lean/AcornTools/Intent.lean` until each proof lands. Contracts 1 and 3 compare against their
 committed blind records in both directions, while the two earlier pilot records
 (`AcornVerif.Intent.Required.dayRequired` and `AcornVerif.Intent.Required.hashRequired`)
 use concrete-case comparisons because the pilot predated committed blind records.
-The execution check runs in non-strict mode (surfacing unrun deliverables and idle
-executables without failing on them) because three deliverables still await
-implementation, the 21 Lake executables
-(17 checked in hot `intent-check` and all
-21 under `--all-executables` in
-`./scripts/verify-host-apps.sh`) include
-ten gate tools and standalone
-consumers that correspond to no deliverable, and
-`AcornVerif.Intent.Implementations.dayImplementation` records the proof-library
-reading `AcornVerif.Intent.DayCycle.acornStandardDay` in `AcornVerif`, which executing
-modules are forbidden by the boundary audit to import, so all four deliverables are
-reported as run by no executable until executing-code implementations and execution
-claims land. That the modules and executables Lake lists are all those of the
-package, and that the executing code corresponds to a proof-library reading where no
-execution claim binds an executable directly, are trusted. Each check runs under a
+Under strict execution mode (`strict := true`),
+`AcornVerif.Intent.Implementations.dayImplementation` records executing
+`Acorn.Host.World.dayPhase` of `Acorn.Host.WorldState` through lean-intent's
+projection witness (`AcornVerif.Intent.Implementations.dayView`, with refutation
+and non-constancy theorems `AcornVerif.Intent.Implementations.dayView_refutes_const`,
+`AcornVerif.Intent.Implementations.dayView_no_const_impl`, and
+`AcornVerif.Intent.Implementations.dayView_nonConstant` alongside caller-linking
+theorems `AcornVerif.Intent.DayCycle.payAndAct_spends` and
+`AcornVerif.Intent.DayCycle.observe_day` checked by
+`AcornVerif.Intent.Required.dayRequired`), keeping `AcornVerif` model records out
+of executing modules and leaving `lean/AcornVerif/Intent/OwnersLog.lean` untouched.
+`lean/AcornVerif/Intent/Executions.lean` binds `acorn-core` to all four deliverables
+and `world-native` to `dayDeliverable` and `hashDeliverable`, so the strict
+execution check verifies compiled-IR reachability of `Acorn.Host.World.dayPhase`
+from `main` in both `acorn-core` and `world-native`, while the remaining selected
+executables—15 of the 17 non-deferred executables in hot `./scripts/gate.sh` (the
+eight non-deferred gate tools derived via `AcornModuleInventory.isToolingModule`
+plus seven reviewed non-deliverable core drivers) and 19 of all 21 Lake
+executables under `--all-executables` in `./scripts/verify-host-apps.sh` (all ten
+gate tools plus nine reviewed non-deliverable drivers including `acorn-viewer`
+and `microduck-host`)—are explicitly listed in the closed exemption allowlist of
+`lean/AcornTools/Intent.lean`. That the modules and executables Lake lists are all
+those of the package, that `AcornVerif.Intent.Implementations.dayView` and the
+compiler faithfully reflect executing behaviour, and that awaiting deliverables
+have no reached implementation until their proofs land are trusted. Each check runs under a
 `2,000,000` heartbeat budget in Lean's unit
 of a thousand (ten times Lean's `200,000` per-declaration default) because
 confirmation renders each record and every definition its answers' predicates
