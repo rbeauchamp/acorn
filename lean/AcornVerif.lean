@@ -19,6 +19,9 @@ public import AcornVerif.CurrentReduction
 public import AcornVerif.CurrentSeries
 public import AcornVerif.CurrentPortable
 public import AcornVerif.CurrentLogarithm
+public import AcornVerif.PortableErrorBase
+public import AcornVerif.PortableExpError
+public import AcornVerif.PortableLnError
 public import AcornVerif.CurrentPrediction
 public import AcornVerif.CurrentState
 public import AcornVerif.CurrentLearnerArithmetic

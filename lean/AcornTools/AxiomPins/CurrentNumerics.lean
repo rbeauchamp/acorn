@@ -16,6 +16,9 @@ import AcornVerif.CurrentReduction
 import AcornVerif.CurrentRng
 import AcornVerif.CurrentRounding
 import AcornVerif.CurrentSeries
+import AcornVerif.PortableErrorBase
+import AcornVerif.PortableExpError
+import AcornVerif.PortableLnError
 
 public meta section
 
@@ -623,7 +626,63 @@ private def pins07 : Array (Lean.Name × Array Lean.Name) := #[
   (`AcornVerif.CurrentConstants.numeric_values,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.CurrentConstants.dimensions,
-    #[])
+    #[]),
+  (`AcornVerif.PortableErrorBase.roundNearestEven_dyadic_exact,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableErrorBase.abs_le_two_pow_mantissaBits_mul_ulp,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableErrorBase.abs_le_two_pow_24_mul_ulp32,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableErrorBase.roundNearestEven_perturbed_ulp,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableErrorBase.roundAt64_local,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableErrorBase.roundAt64_rel,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableErrorBase.narrow_roundNearestEven,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableErrorBase.narrow_finite_of_abs_lt,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableErrorBase.narrow_overflow_pos,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableErrorBase.ln2Hi_value,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableErrorBase.ln2Lo_value,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableErrorBase.log2e_value,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableErrorBase.ln2_constants_error,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableErrorBase.log2e_constant_error,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableErrorBase.ln2Hi_mul_exact,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableErrorBase.coefficient_error,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableErrorBase.hornerFrom_error_of_stable,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableErrorBase.hornerFrom_error,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableErrorBase.forall₂_coefficients,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableExpError.expReduce_error,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableExpError.expSeries_error,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableExpError.expScale_wide_exact,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableExpError.exp_error,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableExpError.exp_overflow_exact,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableExpError.exp_error_one_ulp,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableExpError.exp_admitted_error,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableLnError.ln_error,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableLnError.ln_error_one_ulp,
+    #[`propext, `Classical.choice, `Quot.sound])
 ]
 
 def pins : Array (Lean.Name × Array Lean.Name) := #[
