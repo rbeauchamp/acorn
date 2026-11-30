@@ -86,10 +86,13 @@ checks pass. A referee reads the pull request against the whole contract, the
 list of files it may change included, which no check reads, and the
 [review protocol](docs/review-protocol.md) decides when a challenge's pull request is
 accepted. Landing a challenge of either kind is not by that fact a discovery: a
-discovery is an algorithm nobody has published, and a challenge that implements
-or proves a published algorithm is prior-art work.
+discovery is an executable algorithm or closed-loop algorithmic composition
+nobody has published (pure impossibility or obstruction proofs sit outside
+discovery as Interim Theory / Obstruction Results), and a challenge that
+implements, repairs, or proves a published algorithm is prior-art work.
 [Prior art and discovery](docs/prior-art-review.md#prior-art-and-discovery)
-states both terms and how work between them is judged.
+states these terms, the two-stage discovery lifecycle, and how work between them
+is judged.
 
 An Acorn challenge is accepted by a proof rather than a benchmark score because a
 score measures a finite set of cases, while a theorem covers every world in the
@@ -168,13 +171,15 @@ proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
   exactly one kind label—`challenge:discovery` or `challenge:target`—dividing
   work by what is produced rather than by who writes the statement:
   - A [*discovery challenge*](docs/roadmap.md#glossary) (`challenge:discovery`)
-    asks for an algorithm Acorn does not have, written as Lean code that runs,
-    with its proof; its statement may be fixed in advance or left to the
-    contributor. A discovery challenge asks for every proof a target challenge
-    would, and for an algorithm as well. It is named for what the work looks
-    for, not for what it finds: completing a challenge of either kind is not by
-    that fact a discovery, and implementing a published algorithm remains
-    prior-art work
+    asks for an algorithm or closed-loop algorithmic composition Acorn does not
+    have, written as Lean code that runs, with its proof; its statement may be
+    fixed in advance or left to the contributor. A discovery challenge asks for
+    every proof a target challenge would, and for the runnable algorithm or
+    composition as well. It is named for what the work looks for, not for what
+    it finds: completing a challenge of either kind is not by that fact a
+    discovery, implementing or repairing a published algorithm remains
+    prior-art work, and pure impossibility theorems remain Interim Theory /
+    Obstruction Results
     ([prior art and discovery](docs/prior-art-review.md#prior-art-and-discovery)).
   - A [*target challenge*](docs/roadmap.md#glossary) (`challenge:target`) asks
     for the proof of a statement that is fixed before work starts and is about
@@ -267,17 +272,18 @@ proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
 
 A result on learned agent state
 ([#295](https://github.com/rbeauchamp/acorn/issues/295)) is stated in a fixed
-frame. [The frame of a learned-state result](docs/learned-state-frame.md) is
+frame (**Frame 1**, pinned-baseline single-seam Mode B).
+[The frame of a learned-state result](docs/learned-state-frame.md) is
 its owner-confirmed plain-word account. The Lean is
 `lean/AcornVerif/Targets/LearnedState.lean` and
 `lean/AcornVerif/Targets/LearnedStateAcorn.lean`, and the agent it names is
 pinned by `lean/AcornVerif/Targets/LearnedStateAcorn.frame`.
 
-- **What a submission adds:** a state mechanism, a family of worlds and a goal,
+- **What a Frame-1 submission adds:** a state mechanism, a family of worlds and a goal,
   and the choice of a standard configuration apart from the seed. It does not
   change the agent's learners, the way the agent chooses actions or the way it
   explores.
-- **How a learner change lands:** separately, and first. It is its own pull
+- **How a learner change lands under Frame 1:** separately, and first. It is its own pull
   request to the agent, which states and proves what the change is for on its
   own terms and passes the same review and the same gate as any other
   contribution. A change to the agent alters the type or value of definitions
@@ -288,8 +294,22 @@ pinned by `lean/AcornVerif/Targets/LearnedStateAcorn.frame`.
   a learned-state submission build its mechanism on the changed agent.
   Theorems already proved about the earlier agent have to be proved again for
   the new one, and a later result is compared against the changed agent, not
-  against the agent as it stood before.
-- **What a complete result is:** a proof of
+  against the agent as it stood before. Per
+  [A claim of discovery](docs/review-protocol.md#a-claim-of-discovery), staging
+  a prerequisite baseline-learner pull request specifically to supply a
+  co-designed coupling interface for a subsequent submission still triggers the
+  compositional anti-inflation gates (**C1–C4**).
+- **Frame 2 (co-designed compositional and whole-agent discovery):** submissions
+  that co-design two or more coupled subsystems or introduce a competing
+  whole-agent `Kernel.Agent` architecture do not reopen Frame 1 (`#295`). They
+  use **Frame 2** (Track B / Mode A per
+  [architectural intent](docs/architectural-intent.md) and
+  [architectural foundation](docs/architecture-foundation.md)), where all world
+  classes, goals, resource contracts, and ablation comparators are
+  contract-owned external agents evaluated through the outer `Kernel.World` /
+  `Kernel.Agent` loop with full `Acorn.Departure` rules across the entire action
+  path and zero internal store-overwrite hooks in author-editable step code.
+- **What a complete Frame-1 result is:** a proof of
   `AcornVerif.LearnedState.Acorn.Complete` for the submitted configuration,
   mechanism and task: the seven statements the account lists, from the agent's
   cold start, at every seed. It is necessary and not sufficient for a
@@ -601,34 +621,69 @@ and stop it at the specification, in this order:
 Tests remain forbidden as correctness evidence inside Acorn, and strict zero-run
 discipline continues to govern every Acorn pull request, merge gate, proof
 claim, and run of Acorn's executed agent or learners. Separately from that
-proof and delivery boundary, before any new discovery algorithm enters
-multi-round blind refereeing or more than 500 lines of Lean, it must clear a
-disposable **Phase-0 exploratory falsification sandbox** executed strictly
-outside the repository.
+proof and delivery boundary, before any new discovery candidate enters
+multi-round blind refereeing or more than 500 lines of Lean—and before any
+discovery pull request may pass **U8** under
+[A claim of discovery](docs/review-protocol.md#a-claim-of-discovery)—it must
+clear a pre-registered, disposable **Phase-0 exploratory falsification sandbox**
+executed strictly outside the repository and receive an **owner-recorded Phase-0
+clearance** (recorded on the tracking issue—or via an admitted lean-intent
+statement in `lean/AcornVerif/Intent/OwnersLog.lean`—referencing the external
+pre-registered protocol digest; the 500-line / multi-round rule governs when work
+must pause, never an exemption for smaller discovery pull requests, and
+unsolicited external fork pull requests arriving without prior clearance pause at
+maintainer triage to record clearance before blind referee assignment).
 
-- **Boundary and evidentiary status:** the sandbox lives strictly outside
-  `acorn/` (nothing from it is committed into the repository or run in Acorn's
-  merge gate), is disposable, and is explicitly labeled as an exploratory
-  falsification diagnostic—never as correctness evidence, acceptance evidence,
-  or a substitute for formal proofs. Any comparator run that steps Acorn's
-  existing agent or one of its implemented learners remains governed by
-  [What counts as a run](#what-counts-as-a-run) and
-  [Running a program](#running-a-program).
-- **Falsification criteria:** the sandbox checks a candidate discovery algorithm
-  before spending formalization or multi-round referee budget for:
+- **Boundary, evidentiary status, and Acorn-learner comparators:** the sandbox
+  lives strictly outside `acorn/` (nothing from it is committed into the
+  repository or run in Acorn's merge gate), is disposable, and is explicitly
+  labeled as an exploratory falsification diagnostic—never as correctness
+  evidence, acceptance evidence, a source of theorem thresholds or bounds, or a
+  substitute for formal proofs or Stage-2 private blind certification. Where a
+  candidate builds on or compares against an existing Acorn learner (such as
+  `Acorn.SwiftTd`), either obtain explicit owner authorization on the tracking
+  issue before running that comparator in Phase-0
+  ([What counts as a run](#what-counts-as-a-run),
+  [Running a program](#running-a-program)) or run the pre-registered comparator
+  against the published paper's reference equations with that substitution
+  recorded explicitly in the pre-registration.
+- **Pre-registration and falsification criteria:** exact equations, seeds, equal
+  comparator sweep budgets, compute cap, and blunt PASS/FALSIFIED criteria are
+  fixed before viewing outcomes. The sandbox checks a candidate before spending
+  formalization or multi-round referee budget for:
   - **(a) Scale plausibility:** wall-clock and sample-efficiency plausibility at
-    target scale (M = 4,096);
-  - **(b) Numeric sanity:** absence of pathological constants or dynamic ranges,
-    compatible with Binary32 precision unless the owner explicitly approves
-    Binary64;
-  - **(c) Realistic continual non-collapse:** non-collapse on at least one
-    realistic non-stationary continual-learning testbed beyond a bespoke
-    synthetic world.
-- **Outcome and sequencing:** failure on any criterion falsifies the candidate
-  before formalization; passing all three clears the candidate only to proceed
-  toward owner confirmation and formal review, never to claim correctness.
-  Sequence lean-intent Step 3 (independent blind formalization) after algorithm
-  viability and owner confirmation.
+    target scale M = 4,096, where M denotes input/feature dimension or active
+    state-bank width (never total parameter count disguising quadratic cost);
+  - **(b) Numeric sanity:** executing numeric type (`Binary32`, exact
+    fixed-width integer/fixed-point arithmetic, or explicitly owner-approved
+    Binary64) paired with a Binary64 (`f64`) shadow run confirming absence of
+    catastrophic precision cliffs, subnormal/overflow traps, or pathological
+    constants;
+  - **(c) Realistic continual non-collapse:** non-collapse across realistic
+    non-stationary continual-learning streams beyond a bespoke synthetic world
+    (including multi-step bootstrapping, continuing drift, and wide
+    hyperparameter sensitivity);
+  - **(d) Compositional ablation and seam-crossing check (mandatory whenever
+    Compositional / Whole-Agent Scope triggers; recommended subtractive filter
+    for all candidates):** (1) *equal-budget double-ablation dominance* giving
+    each constituent alone, sound naive/published wiring, simpler public
+    substitutes, and subtractive removals of each auxiliary sub-component an
+    equal, pre-registered hyperparameter sweep budget on the same out-of-family
+    stream(s)—matching or outperformance by any simpler comparator falsifies the
+    candidate before formalization; and (2) *seam-crossing fidelity* verifying
+    externally that the coupling interface respects real target-seam constraints
+    (such as binary `SwiftTd.ActiveSet`, observation word-slot limits,
+    step-order causality, and finite-word margins) rather than an incompatible
+    continuous or privileged-access sidecar.
+- **Outcome, sequencing, and Stage-2 boundary:** failure on any criterion
+  falsifies the candidate before formalization; passing all criteria establishes
+  zero proof of correctness and clears the candidate solely for owner Phase-0
+  clearance, lean-intent Step 3 (independent blind formalization), Lean 4 proof
+  development, and Stage-1 blind two-referee review. Public dev worlds and
+  Phase-0 sandboxes carry zero Stage-2 certification standing; post-merge
+  Stage-2 validation against unseen target worlds runs strictly in Acorn's
+  separate private blind certification boundary under the public protocol
+  described in [prior art and discovery](docs/prior-art-review.md#prior-art-and-discovery).
 
 ### Deliverable placement
 

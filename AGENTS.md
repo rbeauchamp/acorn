@@ -109,31 +109,43 @@ rather than adding comments in Lean files. Reproduce derivations
 and explain material adaptations, their rationale, semantic consequences and
 composition compatibility there. Fix defects found in prior art, with a characterization theorem or identity and
 present-tense explanation. Do not replicate a known error for fidelity.
-Implementing a published algorithm is prior-art work and is never called or
-counted as a [discovery](docs/roadmap.md#glossary);
-[prior art and discovery](docs/prior-art-review.md#prior-art-and-discovery)
-states both terms and how work between them is judged.
+Implementing, repairing, proving, or routinely wiring a published algorithm is
+prior-art work and is never called or counted as a [discovery](docs/roadmap.md#glossary);
+pure impossibility or obstruction proofs sit outside discovery as Interim Theory /
+Obstruction Results; [prior art and discovery](docs/prior-art-review.md#prior-art-and-discovery)
+states the unified executable-advance definition (Component vs. Compositional /
+Whole-Agent scope, universal zero-UNREAD clearance, and Two-Stage Discovery
+Certification) and how work between them is judged.
 
 Technical admission requires soundness, fit to the continuing setting, semantic
 compatibility/nondegeneracy, affordable work/storage and sufficient specification.
 Promotion requires separate prospective evidence and an explicit decision. Keep
 negative and inconclusive evidence honest; exclusion is not a positive result.
 
-Before any new discovery algorithm enters multi-round blind refereeing or more
-than 500 lines of Lean, it must pass a disposable
+Before any new discovery candidate enters multi-round blind refereeing or more
+than 500 lines of Lean—and before any discovery pull request may pass **U8**—it
+must clear a pre-registered, disposable
 [Phase-0 exploratory falsification sandbox](CONTRIBUTING.md#phase-0-exploratory-falsification-sandbox)
-strictly outside the repository, explicitly labeled as a falsification diagnostic
-and never correctness evidence, checking (a) wall-clock and sample-efficiency
-plausibility at target scale (M = 4,096), (b) absence of pathological constants
-or dynamic ranges (Binary32-compatible unless the owner explicitly approves
-Binary64), and (c) non-collapse on at least one realistic non-stationary
-continual-learning testbed beyond a bespoke synthetic world. Sequence
-lean-intent Step 3 (independent blind formalization) after algorithm viability
-and owner confirmation. Blind referees judge discovery proposals under the
-OaK and Bitter-Lesson discovery rubric ([the referee's review](docs/review-protocol.md#the-referees-review)),
-evaluating both local soundness and OaK generality, simplicity and constant
-plausibility; never embed prior-round Closure Matrices or "LOCKED" banners
-inside manuscripts sent to blind referees.
+strictly outside the repository and obtain an owner-recorded Phase-0 clearance
+(explicitly labeled as a falsification diagnostic and never correctness or
+acceptance evidence), checking (a) wall-clock and sample-efficiency plausibility
+at target scale M = 4,096 (input/feature/state-bank width, never total parameter
+count), (b) numeric sanity (`Binary32` or exact fixed-width integer/fixed-point
+arithmetic, or owner-approved Binary64, paired with an `f64` shadow run), (c)
+non-collapse across realistic non-stationary continual-learning streams beyond a
+bespoke synthetic world, and (d) equal-budget compositional double-ablation
+dominance and target-seam fidelity (mandatory whenever Compositional /
+Whole-Agent Scope triggers). Sequence lean-intent Step 3 (independent blind
+formalization) after algorithm viability and owner confirmation. Blind referees
+judge discovery pull requests under the two-referee operational rubric in
+[A claim of discovery](docs/review-protocol.md#a-claim-of-discovery) (Universal
+Gates **U1–U8** plus additive **C1–C4** when triggered, zero-UNREAD clearance,
+and no post-round-3 accepted-risk waiver); never embed prior-round Closure
+Matrices or "LOCKED" banners inside manuscripts sent to blind referees. Stage-1
+PR merge certifies **Candidate (Formal) Discovery** without overwriting the
+default baseline; Stage-2 **Validated Discovery** and Default Promotion rely on
+separate post-merge blind measured runs under Acorn's public-protocol /
+private-worlds certification boundary.
 
 ## Review and delivery
 
