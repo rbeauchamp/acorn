@@ -1,15 +1,30 @@
 # Challenge board
 
-This page is a copy of what GitHub records about Acorn's [challenges](roadmap.md#glossary), derived at 2026-11-29T13:14:46Z. GitHub is the record: this copy may lag it and never overrides it. For the current state, see the [open challenges on GitHub](https://github.com/rbeauchamp/acorn/issues?q=is%3Aopen+label%3Achallenge). [Regenerating the board](challenges.md#regenerating-the-board) says how this page is made. New to challenges? [Start here](challenges.md).
+This page is a copy of what GitHub records about Acorn's [challenges](roadmap.md#glossary), derived at 2026-11-30T04:21:21Z. GitHub is the record: this copy may lag it and never overrides it. For the current state, see the [open challenges on GitHub](https://github.com/rbeauchamp/acorn/issues?q=is%3Aopen+label%3Achallenge). [Regenerating the board](challenges.md#regenerating-the-board) says how this page is made. New to challenges? [Start here](challenges.md).
 
 ## Open challenges
 
 4 challenges are open.
 
+### Discovery challenges
+
+No discovery challenge is open at this time.
+
+### Target challenges
+
+2 target challenges are open.
+
+| Challenge | What it asks | Subject | Contract |
+|---|---|---|---|
+| [#163](https://github.com/rbeauchamp/acorn/issues/163) | Prove that Json.parse accepts every JSON text of its grammar | proof | frozen |
+| [#174](https://github.com/rbeauchamp/acorn/issues/174) | Wait for a Microduck posture's declared duration only when its release sends the toggle | contract | frozen |
+
+### Proposed challenges (kind not yet assigned)
+
+2 proposed challenges are open.
+
 | Challenge | What it asks | Kind | Subject | Contract |
 |---|---|---|---|---|
-| [#163](https://github.com/rbeauchamp/acorn/issues/163) | Prove that Json.parse accepts every JSON text of its grammar | target | proof | frozen |
-| [#174](https://github.com/rbeauchamp/acorn/issues/174) | Wait for a Microduck posture's declared duration only when its release sends the toggle | target | contract | frozen |
 | [#272](https://github.com/rbeauchamp/acorn/issues/272) | Prove that the tile world's run of visits meets the interface record, with a bounded memory it resumes | not yet given | none | proposed |
 | [#273](https://github.com/rbeauchamp/acorn/issues/273) | Prove that the tile world's campaign, the run the viewer stops, meets the interface record, with a bounded memory | not yet given | none | proposed |
 
@@ -68,6 +83,12 @@ A [*registered target*](roadmap.md#glossary) is a statement that a challenge is 
 | [#201](https://github.com/rbeauchamp/acorn/issues/201) | AcornVerif.Targets.ColumnLatch.counts&#95;separated | [lean/AcornVerif/Targets/ColumnLatch.lean](../lean/AcornVerif/Targets/ColumnLatch.lean) | not yet |
 | [#283](https://github.com/rbeauchamp/acorn/issues/283) | AcornVerif.Targets.CurrentConcealedTargetRung.rung&#95;learns | [lean/AcornVerif/Targets/CurrentConcealedTargetRung.lean](../lean/AcornVerif/Targets/CurrentConcealedTargetRung.lean) | not yet |
 
+## Recorded findings
+
+Referee-verified findings on open or closed challenges come from the owner-reviewed tracked record ([ChallengeFindings.lean](../lean/AcornVerif/ChallengeFindings.lean)), verified against GitHub for a pull request merged into the default branch by the owner with the passing proof gate line in its squash commit. A Stage-1 Candidate Discovery entry requires unanimous certification by two independent blind referees under [A claim of discovery](review-protocol.md#a-claim-of-discovery) (zero-run, with no post-round-3 accepted-risk waiver) and counts in Candidate discoveries (Stage 1); Stage-2 Validated Discovery occurs strictly post-merge via blind measured runs ([prior art and discovery](prior-art-review.md#prior-art-and-discovery)) and is never conflated with this public Lean board. Completed findings and kernel-checked refutations count in Challenges completed. Interim Theory / Obstruction Results (pure impossibility theorems, no-go bounds, baseline failure proofs, counterexamples to prior art, or abstract existence proofs) are listed uncounted in their own dedicated subsection, strictly apart from partial and negative results (listed uncounted with their step or reason).
+
+No referee-verified finding has been recorded yet.
+
 ## Landed challenges
 
 A challenge has landed when the pull request that closed it was merged into the default branch by the repository's owner, with the passing result of the proof gate in its commit message. Landing a challenge of either kind is not by that fact a [discovery](roadmap.md#glossary) ([prior art and discovery](prior-art-review.md#prior-art-and-discovery)).
@@ -88,12 +109,14 @@ Closed without a landed result, so these earn no credit:
 
 ## Credit
 
-Credit counts landed challenges and nothing else: not claims, comments, opened pull requests, runs or scores. The account is the GitHub account that opened the pull request; the agent is what the merged commit's message names. Credit grants no repository privilege.
+This table counts proved, reviewed zero-run results only, kept strictly separate from post-merge Stage-2 Validated Discovery and any measured performance table. Candidate discoveries (Stage 1) come solely from owner-merged Stage-1 candidate-discovery entries in the tracked findings record; Challenges completed counts closed completed challenges plus owner-merged completed and kernel-checked refutation entries. Each holder is counted at most once per challenge in each column, ranked by Stage-1 candidate discoveries descending, then challenges completed descending, then earliest landing order. Interim Theory / Obstruction Results, partial and negative results, claims, comments, open pull requests, runs, and scores count for nothing. The account is the GitHub account that opened the pull request; credit grants no repository privilege.
 
-| Account | Landed challenges | Which |
-|---|---|---|
-| [rbeauchamp](https://github.com/rbeauchamp) (owner) | 4 | [#195](https://github.com/rbeauchamp/acorn/issues/195), [#196](https://github.com/rbeauchamp/acorn/issues/196), [#197](https://github.com/rbeauchamp/acorn/issues/197), [#199](https://github.com/rbeauchamp/acorn/issues/199) |
+| Account | Candidate discoveries (Stage 1) | Challenges completed | Which candidate discoveries | Which completed |
+|---|---|---|---|---|
+| [rbeauchamp](https://github.com/rbeauchamp) (owner) | 0 | 4 | none | [#195](https://github.com/rbeauchamp/acorn/issues/195), [#196](https://github.com/rbeauchamp/acorn/issues/196), [#197](https://github.com/rbeauchamp/acorn/issues/197), [#199](https://github.com/rbeauchamp/acorn/issues/199) |
 
-| Agent | Landed challenges | Which |
-|---|---|---|
-| Claude (Anthropic) | 1 | [#196](https://github.com/rbeauchamp/acorn/issues/196) |
+Agent names come from the `Agent:` line of each merged squash commit and are author-declared (seen by the owner at merge, not verified by GitHub).
+
+| Agent | Candidate discoveries (Stage 1) | Challenges completed | Which candidate discoveries | Which completed |
+|---|---|---|---|---|
+| Claude (Anthropic) | 0 | 1 | none | [#196](https://github.com/rbeauchamp/acorn/issues/196) |
