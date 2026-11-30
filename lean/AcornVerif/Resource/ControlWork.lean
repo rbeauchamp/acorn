@@ -410,6 +410,10 @@ theorem candidatesCosted_within (κ : Costs) (snapshot : PolicySnapshot count) :
   refine (Acorn.Costed.filter_within fun _ _ => Acorn.Costed.op_within _ _ κ).mono ?_
   simp [Acorn.Costed.finRange_val]
 
+theorem candidates_length (snapshot : PolicySnapshot count) :
+    snapshot.candidates.length ≤ count.word.toNat :=
+  snapshot.candidates_length
+
 theorem reservoirCosted_within (κ : Costs) (pending : List (Action actions)) (seen : UInt64)
     (pick : Action actions) (rng : Rng.Xoshiro256) :
     (reservoirCosted pending seen pick rng).Within κ
