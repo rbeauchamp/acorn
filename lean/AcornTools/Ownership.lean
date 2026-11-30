@@ -1,6 +1,7 @@
 module
 
 public import Init
+public import AcornTools.ModuleInventory
 import AcornTools.Ownership.Core
 import AcornTools.Ownership.Handcrafted
 import AcornTools.Ownership.Host
@@ -35,8 +36,13 @@ open Lean
   ("corpus-audit", `AcornTools.Corpus.Main),
   ("acorn-gates", `AcornTools.Gate),
   ("intent-check", `AcornTools.Intent),
-  ("frame-check", `AcornTools.Frame)
+  ("frame-check", `AcornTools.Frame),
+  ("viewer-audit", `AcornTools.ViewerAudit),
+  ("regula-host-apps", `AcornTools.RegulaHostApps)
 ]
+
+@[expose] def isCoreExecutable (entry : String × Name) : Bool :=
+  !AcornModuleInventory.isDeferredHostAppModule entry.2
 
 @[expose] def registeredShards : List Name :=
   [`AcornTools.Ownership.Core,

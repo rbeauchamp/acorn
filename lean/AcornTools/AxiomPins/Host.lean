@@ -11,8 +11,7 @@ import Acorn.Host.Checkpoint.Load
 import Acorn.Host.Cli
 import Acorn.Host.Runner
 import Acorn.Host.Terrain
-import Acorn.Host.Viewer.ClockProgram
-import Acorn.Host.Viewer.GoalAchievement
+import Acorn.Host.Telemetry.GoalAchievement
 import AcornVerif.AgreementInterpretation
 import AcornVerif.AgreementLifecycle
 import AcornVerif.AgreementPrecision
@@ -32,8 +31,6 @@ private def pins01 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound]),
   (`Acorn.Host.Viewer.GoalAchievement.Pass.permille_precision,
     #[`propext]),
-  (`Acorn.Host.Viewer.ClockProgram.snapshotFollows_goal,
-    #[`propext, `Quot.sound]),
   (`AcornVerif.AgreementLifecycle.observe_invariant,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.AgreementLifecycle.settlement_available,

@@ -127,7 +127,7 @@ requires_clean_exe() {
         return 1
       fi
       return 0 ;;
-    lean-boundary-audit|native-audit|ownership-audit|corpus-audit|theorem-count|intent-check)
+    lean-boundary-audit|native-audit|ownership-audit|corpus-audit|viewer-audit|regula-host-apps|theorem-count|intent-check)
       return 0 ;;
     *)
       return 1 ;;

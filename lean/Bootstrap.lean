@@ -248,6 +248,7 @@ private def requiresCleanHead (args : List String) : Bool :=
     | some ("frame-check", _) => true
     | some ("lean-boundary-audit", _) | some ("native-audit", _)
     | some ("ownership-audit", _) | some ("corpus-audit", _)
+    | some ("viewer-audit", _) | some ("regula-host-apps", _)
     | some ("theorem-count", _) | some ("intent-check", _) => true
     | _ => false
   | _ => false

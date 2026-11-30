@@ -1,5 +1,6 @@
 module
 
+public import Acorn.Host.Telemetry.Identity
 public import Acorn.Host.Viewer.RunDirectory
 public import Acorn.Host.Viewer.Wire
 public import Acorn.Rng
@@ -7,15 +8,6 @@ public import Acorn.Rng
 @[expose] public section
 
 namespace Acorn.Host.Viewer
-
-inductive NewAgentOrigin where
-  | fresh
-  | cleared
-  deriving DecidableEq, BEq
-
-def NewAgentOrigin.tag : NewAgentOrigin → String
-  | .fresh => "fresh"
-  | .cleared => "cleared"
 
 structure PersistedState where
   identity : Identity
@@ -27,11 +19,6 @@ structure PersistedState where
 def Desired.tag : Desired → String
   | .running => "running"
   | .stopped => "stopped"
-
-def runHex (word : UInt64) : String :=
-  String.ofList ((List.range 16).reverse.map fun index =>
-    let digit := word.toNat / 16 ^ index % 16
-    Char.ofNat (if digit < 10 then 48 + digit else 87 + digit))
 
 def stateSchema : Nat := 2
 

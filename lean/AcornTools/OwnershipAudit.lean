@@ -49,6 +49,15 @@ def entryContract (env : Environment) (maintained : Array Name) (owner : Name)
   let missing := required.filter (!reachable.contains ·)
   require missing.isEmpty s!"{owner}: native main no longer reaches {missing}"
 
+def isContractOwner (owner : Name) : Bool :=
+  AcornModuleInventory.isDecisionRegistry owner ||
+    AcornModuleInventory.isProofDecisionRegistry owner
+
+def decisionLibrary (owner : Name) : Name :=
+  if AcornModuleInventory.isViewerProjectModule owner then `AcornViewer
+  else if AcornModuleInventory.isMicroduckProjectModule owner then `AcornMicroduck
+  else `Acorn
+
 def anchor (env : Environment) (maintained : Array Name)
     (proofOwner theoremName implementation : Name) : IO Unit := do
   let some (.thmInfo theoremInfo) := env.find? theoremName
@@ -58,17 +67,17 @@ def anchor (env : Environment) (maintained : Array Name)
     | throw (IO.userError s!"{theoremName}: missing execution owner {implementation}")
   require (!implementationInfo.isUnsafe && !implementationInfo.isPartial)
     s!"{implementation}: unreviewed execution replacement"
-  require (maintained.contains (← ownerOf env implementation))
+  let implementationOwner ← ownerOf env implementation
+  require (maintained.contains implementationOwner)
     s!"{implementation}: execution owner is not maintained"
+  if isContractOwner proofOwner then
+    require (decisionLibrary proofOwner == decisionLibrary implementationOwner)
+      s!"{theoremName}: decision registry {proofOwner} ({decisionLibrary proofOwner}) and {implementation} ({implementationOwner}, {decisionLibrary implementationOwner}) belong to different libraries"
   require (theoremInfo.type.getUsedConstantsAsSet.contains implementation)
     s!"{theoremName}: statement no longer refers to {implementation}"
 
 def decisionKinds : Array Name :=
   #[`Regula.Decides, `Regula.DecidesSoundly, `Regula.DecidesCompletely]
-
-def isContractOwner (owner : Name) : Bool :=
-  AcornModuleInventory.isDecisionRegistry owner ||
-    AcornModuleInventory.isProofDecisionRegistry owner
 
 def binderInfos : Expr → List BinderInfo
   | .mdata _ type => binderInfos type
@@ -122,9 +131,15 @@ def registrations (env : Environment) : IO Nat := do
         s!"{name}: a registration outside an Acorn decision registry ({owner})"
       let some function := (type.getArgD 1 default).consumeMData.getAppFn.constName?
         | throw (IO.userError s!"{name}: registers no named function")
+      let functionOwner ← ownerOf env function
+      require (decisionLibrary owner == decisionLibrary functionOwner)
+        s!"{name}: registry {owner} ({decisionLibrary owner}) registers {function} from {functionOwner} ({decisionLibrary functionOwner})"
       registered := registered.push function
     else if isContractOwner owner && appliesKind env (type.getArgD 2 default) then
       if let some function := wholeFunction env (type.getArgD 1 default) then
+        let functionOwner ← ownerOf env function
+        require (decisionLibrary owner == decisionLibrary functionOwner)
+          s!"{name}: contract owner {owner} ({decisionLibrary owner}) contracts {function} from {functionOwner} ({decisionLibrary functionOwner})"
         contracted := contracted.insert function
   require (!registered.isEmpty) "the decision registry registers no function"
   for function in registered do
@@ -150,11 +165,22 @@ def importClosure (env : Environment) (root : Name) : IO NameSet := do
     pending := pending ++ data.imports.map (·.module)
   return seen
 
-unsafe def compiled (complete : Bool := false) : IO Unit := do
-  let modules ← sources
+unsafe def compiled (complete : Bool := false) (hostApps : Bool := false) : IO Unit := do
+  let allModules ← sources
   IO.ofExcept (AcornModuleInventory.checkShardsCoveredPure `AcornTools.Ownership
-    modules.toList AcornOwnership.registeredShards)
-  let entries ← targets modules
+    allModules.toList AcornOwnership.registeredShards)
+  let allEntries ← targets allModules
+  for (proofOwner, _, _) in AcornOwnership.anchors do
+    require (allModules.contains proofOwner) s!"stale proof owner {proofOwner}"
+  for (owner, _) in AcornOwnership.entryUses do
+    require (allEntries.any (·.2 == owner)) s!"stale entry contract {owner}"
+  let modules := if hostApps then allModules
+    else allModules.filter (!AcornModuleInventory.isDeferredHostAppModule ·)
+  let entries := if hostApps then allEntries
+    else allEntries.filter fun entry => !AcornModuleInventory.isDeferredHostAppModule entry.2
+  let activeAnchors := if hostApps then AcornOwnership.anchors
+    else AcornOwnership.anchors.filter fun entry =>
+      !AcornModuleInventory.isDeferredHostAppModule entry.1
   let (sysroot, _) ← AcornArtifacts.admitSysroot true
   initSearchPath sysroot
   let allTracked ← AcornModuleInventory.allTrackedModules
@@ -167,7 +193,8 @@ unsafe def compiled (complete : Bool := false) : IO Unit := do
     dependencies := dependencies ++ entryImports.map fun imp =>
       { imp with importAll := true, isMeta := true }
   let origSearchPath ← searchPathRef.get
-  let requireObj := if complete then AcornModuleInventory.nativeModule else fun _ => false
+  let countTheorems := complete || hostApps
+  let requireObj := if countTheorems then AcornModuleInventory.nativeModule else fun _ => false
   let verifiedCache ← IO.mkRef ({} : NameSet)
   withImporting do
     let (_, base) ← try
@@ -183,13 +210,14 @@ unsafe def compiled (complete : Bool := false) : IO Unit := do
       (importModulesCore commonImports (arts := arts)).run base
     finally
       searchPathRef.set origSearchPath
-    if complete then enableInitializersExecution
-    let common ← finalizeImport commonState commonImports {} (leakEnv := true) (loadExts := complete)
+    if countTheorems then enableInitializersExecution
+    let common ← finalizeImport commonState commonImports {} (leakEnv := true)
+      (loadExts := countTheorems)
     AcornArtifacts.verifyLoadedEnvAll admitted shared common true requireObj (some verifiedCache)
     let projects := modules.filter (!AcornModuleInventory.isToolingModule ·)
     let included := projects.filter fun owner => (common.getModuleIdx? owner).isSome
     let mut counts : AcornTheoremCount.Counts := {}
-    if complete then counts ← AcornTheoremCount.countEnvironment common included
+    if countTheorems then counts ← AcornTheoremCount.countEnvironment common included
     let mut counted := included
     for owner in modules do
       let isEntry := entries.any (·.2 == owner)
@@ -202,7 +230,7 @@ unsafe def compiled (complete : Bool := false) : IO Unit := do
           s!"{owner}: compiled main and executable inventory disagree"
         if isEntry then
           entryContract env modules owner (← importClosure env owner)
-        for (proofOwner, theoremName, implementation) in AcornOwnership.anchors do
+        for (proofOwner, theoremName, implementation) in activeAnchors do
           if proofOwner == owner then anchor env modules proofOwner theoremName implementation
       if isEntry then
         let imports := #[{ module := owner, importAll := true, isMeta := true : Import }]
@@ -214,24 +242,21 @@ unsafe def compiled (complete : Bool := false) : IO Unit := do
         let env ← finalizeImport state imports {} (leakEnv := false) (loadExts := false)
         AcornArtifacts.verifyLoadedEnv admitted owner env true requireObj (some verifiedCache)
         inspect env
-        if complete && projects.contains owner && !counted.contains owner then
+        if countTheorems && projects.contains owner && !counted.contains owner then
           let extra ← AcornTheoremCount.countEnvironment env #[owner]
           counts := counts.add extra
           counted := counted.push owner
       else
         inspect common
-    for (proofOwner, _, _) in AcornOwnership.anchors do
-      require (modules.contains proofOwner) s!"stale proof owner {proofOwner}"
-    for (owner, _) in AcornOwnership.entryUses do
-      require (entries.any (·.2 == owner)) s!"stale entry contract {owner}"
     let registered ← registrations common
     IO.println (s!"ownership: {modules.size} maintained modules, {entries.size} native entries, " ++
-      s!"{AcornOwnership.anchors.size} required execution/proof links, " ++
+      s!"{activeAnchors.size} required execution/proof links, " ++
       s!"{registered} registered decisions")
-    if complete then
+    if countTheorems then
       require (projects.all counted.contains && counted.size == projects.size)
         "incomplete or duplicate theorem-owner admission"
       counts.report
+    if complete then
       let cwd ← IO.Process.getCurrentDir
       try
         IO.Process.setCurrentDir ".."
@@ -272,7 +297,8 @@ unsafe def main (args : List String) : IO UInt32 := do
       IO.println "ownership: source modules and Lake entries admitted"
     | ["compiled"] => AcornOwnershipAudit.compiled
     | ["complete"] => AcornOwnershipAudit.compiled true
-    | _ => throw (IO.userError "usage: ownership-audit (source|compiled|complete)")
+    | ["host-apps"] => AcornOwnershipAudit.compiled false true
+    | _ => throw (IO.userError "usage: ownership-audit (source|compiled|complete|host-apps)")
     return 0
   catch error =>
     IO.eprintln s!"ownership-audit: {error}"

@@ -1,12 +1,11 @@
 module
 
 import Acorn.Host.AuditPins
-import Acorn.Host.Viewer.Html
+import Acorn.Host.ZeroJs
 import AcornTools.ModuleInventory
 import AcornTools.TrackedFiles
 public import AcornTools.Corpus.Documents
 import AcornTools.Corpus.Pins
-import AcornTools.Corpus.Browser
 
 public section
 
@@ -162,9 +161,9 @@ unsafe def check (documentsOnly : Bool := false)
     (← IO.FS.readFile "docs/design.md") (← IO.FS.readFile "docs/frontier.md")
   let documents ← (paths.filter prose).mapM fun (path : String) => do
     pure (path, ← IO.FS.readFile path)
-  AcornBrowserAudit.check
   AcornPinAudit.check documents
-  AcornDocument.check documents (← AcornModuleInventory.allModules "lean") tracked (env? := env?)
+  AcornDocument.check documents (← AcornModuleInventory.allModules "lean") tracked
+    (env? := env?) (allowDeferredHostApps := true) (skipDocs := ["docs/viewer-ux.md"])
   IO.println (if documentsOnly then "corpus: document references and prior-art qualifications admitted"
     else "corpus: language, document references and prior-art qualifications admitted")
 

@@ -115,19 +115,21 @@ def allowedOptions : Array Name := #[`maxRecDepth, `maxHeartbeats, `exponentiati
 
 def processOwners : Array Name := #[`Acorn.Host.Checkpoint.IO, `Acorn.Host.Control,
   `Acorn.Host.Viewer.RunDirectory, `Acorn.Host.Viewer.ProcessOwner,
-  `Acorn.Host.Viewer.NativeResources, `Acorn.Host.Microduck.Transport, `NativeApp.Viewer]
+  `Acorn.Host.Telemetry.NativeResources, `Acorn.Host.Microduck.Transport, `NativeApp.Viewer]
 
 def capabilityAllowed (owner dependency : Name) : Bool :=
   if AcornArtifacts.nameEq owner `Acorn.Host.Viewer.ProcessOwner &&
       AcornArtifacts.nameIsPrefixOf `IO.Process.Child.kill dependency then false
   else if AcornArtifacts.nameIsPrefixOf `IO.Process dependency then nameIn processOwners.toList owner
-  else if AcornArtifacts.nameIsPrefixOf `Acorn.Host.Viewer owner &&
+  else if (AcornArtifacts.nameIsPrefixOf `Acorn.Host.Viewer owner ||
+        AcornArtifacts.nameIsPrefixOf `Acorn.Host.Telemetry owner) &&
       !AcornArtifacts.nameEq owner `Acorn.Host.Viewer.RunDirectory &&
       hasPrefixIn [`IO.FS.writeFile, `IO.FS.writeBinFile, `IO.FS.createDir, `IO.FS.createDirAll,
         `IO.FS.removeFile, `IO.FS.removeDir, `IO.FS.removeDirAll, `IO.FS.rename,
         `IO.FS.Handle.mk, `IO.FS.withFile, `IO.FS.createTempFile, `IO.FS.createTempDir,
         `IO.setAccessRights] dependency then false
-  else if AcornArtifacts.nameIsPrefixOf `Acorn.Host.Viewer owner &&
+  else if (AcornArtifacts.nameIsPrefixOf `Acorn.Host.Viewer owner ||
+        AcornArtifacts.nameIsPrefixOf `Acorn.Host.Telemetry owner) &&
       hasPrefixIn [`IO.FS.Handle.write, `IO.FS.Handle.putStr, `IO.FS.Handle.putStrLn,
         `IO.FS.Handle.truncate] dependency then
     AcornArtifacts.nameEq owner `Acorn.Host.Viewer.RunDirectory ||
@@ -290,40 +292,74 @@ def inspectModuleHeaders (modules : Array Name)
   for mod in modules do
     inspectModuleHeader mod (isTooling mod)
 
-private def hasCommentMarker (text : String) : Bool :=
-  (text.splitOn "--").length > 1 || (text.splitOn "/-").length > 1
+def hasCommentChars : List Char → Bool
+  | '-' :: '-' :: _ => true
+  | '/' :: '-' :: _ => true
+  | _ :: rest => hasCommentChars rest
+  | [] => false
 
-private def triviaHasComment : SourceInfo → Bool
+def hasCommentInTrivia (text : String) : Bool :=
+  hasCommentChars text.toList
+
+def sourceInfoHasComment : SourceInfo → Bool
   | .original leading _ trailing _ =>
-    hasCommentMarker leading.toString || hasCommentMarker trailing.toString
+    hasCommentInTrivia leading.toString || hasCommentInTrivia trailing.toString
   | _ => false
 
-private partial def inspectArchiveNoComments (owner : Name) (stx : Syntax) : IO Unit := do
-  let kind := stx.getKind
-  if kind == ``Parser.Command.docComment || kind == ``Parser.Command.moduleDoc then
-    reject owner "comment is forbidden in archived proof module"
-  match stx with
-  | .atom info _ =>
-    if triviaHasComment info then
-      reject owner "comment is forbidden in archived proof module"
-  | .ident info _ _ _ =>
-    if triviaHasComment info then
-      reject owner "comment is forbidden in archived proof module"
-  | .node info _ children =>
-    if triviaHasComment info then
-      reject owner "comment is forbidden in archived proof module"
-    for child in children do
-      inspectArchiveNoComments owner child
-  | .missing => pure ()
+mutual
+def syntaxHasComment : Syntax → Bool
+  | .missing => false
+  | .atom info _ => sourceInfoHasComment info
+  | .ident info _ _ _ => sourceInfoHasComment info
+  | .node info kind args =>
+    AcornArtifacts.nameEq kind ``Parser.Command.docComment ||
+      AcornArtifacts.nameEq kind ``Parser.Command.moduleDoc ||
+      sourceInfoHasComment info ||
+      syntaxListHasComment args.toList
 
-def inspectSource (parserEnv : Environment) (admitted : AcornArtifacts.AdmittedClosure)
-    (owners : Array Name) (owner : Name) : IO Unit := do
+def syntaxListHasComment : List Syntax → Bool
+  | [] => false
+  | child :: rest => syntaxHasComment child || syntaxListHasComment rest
+end
+
+private def inspectArchiveNoComments (owner : Name) (stx : Syntax) : IO Unit := do
+  if syntaxHasComment stx then
+    reject owner "comment is forbidden in archived proof module"
+
+def inspectFileNoComments (parserEnv : Environment) (owner : Name) : IO Unit := do
   let path : System.FilePath := owner.toString.replace "." "/" ++ ".lean"
   let source ← IO.FS.readFile path
   let context := Parser.mkInputContext source path.toString
   let (header, initial, initialMessages) ← Parser.parseHeader context
   if initialMessages.hasErrors then reject owner "header parse failed"
-  if archiveOwner owner then inspectArchiveNoComments owner header
+  if syntaxHasComment header.raw then
+    reject owner "comment is forbidden in deferred host-app source"
+  let mut state := initial
+  let mut messages := initialMessages
+  repeat
+    let (command, next, log) :=
+      Parser.parseCommand context { env := parserEnv, options := {} } state messages
+    if log.hasErrors then
+      for message in log.toList do IO.eprintln (← message.toString)
+      reject owner "deferred host-app source does not parse under the trusted parser"
+    if syntaxHasComment command then
+      reject owner "comment is forbidden in deferred host-app source"
+    if command.isOfKind ``Parser.Command.eoi then break
+    unless state.pos < next.pos do reject owner "parser made no progress"
+    state := next
+    messages := log
+
+def inspectSource (parserEnv : Environment) (admitted : AcornArtifacts.AdmittedClosure)
+    (owners : Array Name) (owner : Name) : IO Unit := do
+  let deferred := AcornModuleInventory.isDeferredHostAppModule owner
+  let path : System.FilePath := owner.toString.replace "." "/" ++ ".lean"
+  let source ← IO.FS.readFile path
+  let context := Parser.mkInputContext source path.toString
+  let (header, initial, initialMessages) ← Parser.parseHeader context
+  if initialMessages.hasErrors then reject owner "header parse failed"
+  if archiveOwner owner then inspectArchiveNoComments owner header.raw
+  if deferred && syntaxHasComment header.raw then
+    reject owner "comment is forbidden in deferred host-app source"
   let rawImports := (Elab.headerToImports header (includeInit := false)).toList
   match admitModuleHeader owner (Elab.HeaderSyntax.isModule header) rawImports false with
   | .ok () => pure ()
@@ -334,7 +370,7 @@ def inspectSource (parserEnv : Environment) (admitted : AcornArtifacts.AdmittedC
     if !proofOwner owner && !archiveOwner owner && (`Std).isPrefixOf imported.module &&
         !(#[`Std.Data.TreeMap.Lemmas, `Std.Sync.Mutex].contains imported.module) &&
         !(owner == `Acorn.Host.Viewer.HttpServer && imported.module == `Std.Http.Server) &&
-        !(owner == `Acorn.Host.Viewer.NativeContext &&
+        !(owner == `Acorn.Host.Telemetry.NativeContext &&
           imported.module == `Std.Time.DateTime.Timestamp) then
       reject owner s!"unreviewed direct standard import {imported.module}"
     if (`Init).isPrefixOf imported.module || (`Std).isPrefixOf imported.module then
@@ -351,6 +387,8 @@ def inspectSource (parserEnv : Environment) (admitted : AcornArtifacts.AdmittedC
       for message in log.toList do IO.eprintln (← message.toString)
       reject owner "source does not parse under the trusted parser"
     if archiveOwner owner then inspectArchiveNoComments owner command
+    if deferred && syntaxHasComment command then
+      reject owner "comment is forbidden in deferred host-app source"
     inspectCommand owner command
     if command.isOfKind ``Parser.Command.eoi then break
     unless state.pos < next.pos do reject owner "parser made no progress"
@@ -373,6 +411,9 @@ def sources (owners : Array Name) (proofs : Bool := false) : IO Unit := do
     (leakEnv := true) (loadExts := true) (checkLakeOutputs := proofs)
   let projectAdmitted ← AcornModuleInventory.projectModules
   for owner in owners do inspectSource parserEnv admitted projectAdmitted owner
+  if !proofs then
+    for toolMod in allModules.filter AcornModuleInventory.isHostAppToolingModule do
+      inspectFileNoComments parserEnv toolMod
 
 def declarationOwner (env : Environment) (name : Name) : IO Name := do
   let some index := env.getModuleIdxFor? name
@@ -466,22 +507,27 @@ unsafe def compiled (owners : Array Name) : IO Unit := do
       fun env => inspect env #[owner]
 
 unsafe def command (args : List String) : IO UInt32 := do
-  unless [["source"], ["compiled"], ["proof-source"]].contains args do
-    IO.eprintln "usage: lean-boundary-audit (source|compiled|proof-source)"
+  unless [["source"], ["compiled"], ["compiled-host-apps"], ["proof-source"]].contains args do
+    IO.eprintln "usage: lean-boundary-audit (source|compiled|compiled-host-apps|proof-source)"
     return 1
   let (sysroot, _) ← AcornArtifacts.admitSysroot true
   Lean.initSearchPath sysroot
   let proofs := args == ["proof-source"]
   let projectMods ← AcornModuleInventory.projectModules
-  let owners ←
+  let allOwners ←
     if proofs then
       pure (projectMods.filter (fun name => proofOwner name || registry name) ++
         (← AcornModuleInventory.archiveModules))
     else
       pure (projectMods.filter governed)
+  let owners := if args == ["compiled"] then
+      allOwners.filter (!AcornModuleInventory.isDeferredHostAppModule ·)
+    else
+      allOwners
   if args == ["source"] then
     inspectModuleHeaders (← AcornModuleInventory.allTrackedModules)
-  if args == ["compiled"] then AcornBoundaryAudit.compiled owners
+  if args == ["compiled"] || args == ["compiled-host-apps"] then
+    AcornBoundaryAudit.compiled owners
   Lean.enableInitializersExecution
   AcornBoundaryAudit.sources owners proofs
   IO.println s!"lean-boundary-audit: {owners.size} modules admitted ({args.headD ""})"
@@ -656,6 +702,43 @@ private theorem selfCheck_array_exports :
     worldIndependent `Acorn.Handcrafted.Agent = true ∧
     worldIndependent `Acorn.Handcrafted.Microduck = false ∧
     worldIndependent `Acorn.Handcrafted.GridWorld = false := by
+  decide
+
+private theorem selfCheck_deferred_host_apps :
+    AcornModuleInventory.isDeferredHostAppModule `Acorn.Host.Viewer.ServerFrame = true ∧
+    AcornModuleInventory.isDeferredHostAppModule `Acorn.Host.Viewer.Options = true ∧
+    AcornModuleInventory.isDeferredHostAppModule `NativeApp.Viewer = true ∧
+    AcornModuleInventory.isDeferredHostAppModule `NativeApp.Assets = true ∧
+    AcornModuleInventory.isDeferredHostAppModule `Entry.AcornViewer = true ∧
+    AcornModuleInventory.isDeferredHostAppModule `Entry.MicroduckHost = true ∧
+    AcornModuleInventory.isDeferredHostAppModule `Acorn.Host.Microduck.Session = true ∧
+    AcornModuleInventory.isDeferredHostAppModule `Acorn.Host.Microduck.Wire = false ∧
+    AcornModuleInventory.isDeferredHostAppModule `AcornTools.AxiomPins.Viewer = true ∧
+    AcornModuleInventory.isDeferredHostAppModule `AcornTools.ViewerAudit = true ∧
+    AcornModuleInventory.isDeferredHostAppModule `AcornTools.Corpus.Browser = true ∧
+    AcornModuleInventory.isDeferredHostAppModule `AcornTools.RegulaHostApps = true ∧
+    AcornModuleInventory.isDeferredHostAppModule `Acorn.Host.Telemetry.CoreTelemetry = false ∧
+    AcornModuleInventory.isDeferredHostAppModule `Acorn.Host.ZeroJs = false ∧
+    AcornModuleInventory.isDeferredHostAppModule `Acorn.Host.Microduck.Bridge = false ∧
+    AcornModuleInventory.isDeferredHostAppModule `Acorn.Handcrafted.Microduck = false ∧
+    AcornModuleInventory.isDeferredHostAppModule `NativeApp.Core = false ∧
+    AcornModuleInventory.isDeferredHostAppModule `Entry.AcornCore = false ∧
+    capabilityAllowed `Acorn.Host.Telemetry.CoreTelemetry `IO.FS.writeFile = false ∧
+    capabilityAllowed `Acorn.Host.Telemetry.NativeResources `IO.Process.output = true := by
+  decide
+
+private theorem selfCheck_deferred_no_comments :
+    hasCommentInTrivia "-- line comment\n" = true ∧
+    hasCommentInTrivia "  /- block comment -/ " = true ∧
+    hasCommentInTrivia "/-- doc comment -/" = true ∧
+    hasCommentInTrivia "/-! module doc -/" = true ∧
+    hasCommentInTrivia "  \n\t  " = false ∧
+    sourceInfoHasComment .none = false ∧
+    sourceInfoHasComment (.synthetic 0 0 false) = false ∧
+    syntaxHasComment (.node .none ``Parser.Command.docComment #[]) = true ∧
+    syntaxHasComment (.node .none ``Parser.Command.moduleDoc #[]) = true ∧
+    syntaxHasComment (.node .none nullKind #[.node .none ``Parser.Command.docComment #[]]) = true ∧
+    syntaxHasComment (.atom .none "\"--string-literal\"") = false := by
   decide
 
 end AcornBoundaryAudit

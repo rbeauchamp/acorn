@@ -195,13 +195,17 @@ nothing between runs: each run provisions the dependencies from their pinned
 sources. Project outputs still build cold in every
 gate run. One run of `./scripts/verify.sh` bounds the cold build and every check
 with one fixed deadline. The gate runs the command twice, each run under its own
-deadline: `./scripts/verify.sh build-executing` selects every active (non-archive)
-module outside `AcornVerif` except the `AcornTools.AxiomPins` modules
-(`lean/AcornTools/AxiomPins/*.lean`), and every executable. It builds these
+deadline: `./scripts/verify.sh build-executing` selects every active
+(non-archive), non-deferred module outside `AcornVerif` except the
+`AcornTools.AxiomPins` modules (`lean/AcornTools/AxiomPins/*.lean`), and every
+non-deferred executable (deferred AcornViewer and AcornMicroduck host-app
+targets build in `./scripts/verify-host-apps.sh`; see
+[verification](verification.md#build-and-source-inventory)). It builds these
 targets and their dependencies, with native objects where applicable. The
-complete command selects every active (non-archive) tracked module (excluding
-frozen `AcornRung1Archive`), including the proof library
-and axiom pins, and reuses outputs only where Lake's traces match. So in the gate
+complete command selects every active (non-archive), non-deferred tracked module
+and executable (excluding frozen `AcornRung1Archive` and deferred host-app
+targets), including the active proof library and non-deferred axiom pins, and
+reuses outputs only where Lake's traces match. So in the gate
 the cold build and the checks no longer share one deadline. Reuse Lake's
 source/toolchain-validated configuration trace and batch independent source
 hashes while checking every result's filename and digest. Neither mechanism
@@ -209,8 +213,9 @@ reuses a previous verification result or substitutes a digest for correctness.
 Import only the mathematics and tooling a module uses. Order build requests so
 that none delays the scheduling of independent work, as the gate's
 [build request order](verification.md#build-and-source-inventory) does;
-request order must retain the complete active (non-archive) tracked module and
-target inventory.
+request order must retain the selected active (non-archive) tracked module and
+target inventory (all non-deferred targets in ordinary verification, and all
+active targets including host apps in `./scripts/verify-host-apps.sh`).
 Within one verification process, reuse imported compiler data across consumers
 and isolated entry environments. Retain compiler ownership, duplicate-declaration
 refusals and each entry's actual import closure. Shared memory must outlive every
