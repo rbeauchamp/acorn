@@ -2,16 +2,40 @@ module
 
 public import Lean
 import AcornTools.ModuleInventory
-import AcornTools.Ownership
+public import AcornTools.Ownership
 import AcornTools.OwnershipSource
 import AcornTools.Theorems
 import AcornTools.Corpus.Audit
-import AcornTools.Artifacts
+public import AcornTools.Artifacts
 
 public section
 
 namespace AcornOwnershipAudit
 open Lean
+
+@[expose] def isOwnershipShard (name : Name) : Bool :=
+  AcornArtifacts.nameIsPrefixOf `AcornTools.Ownership name &&
+    !AcornArtifacts.nameEq name `AcornTools.Ownership
+
+@[expose] def hasDupNames : List Name → Bool
+  | [] => false
+  | head :: tail => AcornArtifacts.nameIn tail head || hasDupNames tail
+
+@[expose] def checkShardsCoveredPure (discovered registered : List Name) : Except String Unit := do
+  let shards := discovered.filter isOwnershipShard
+  if shards.isEmpty then
+    throw "no ownership shards discovered under AcornTools.Ownership"
+  if hasDupNames registered then
+    throw "duplicate module in registered ownership shards"
+  for mod in shards do
+    unless AcornArtifacts.nameIn registered mod do
+      throw s!"unregistered ownership shard: {mod}"
+  for mod in registered do
+    unless AcornArtifacts.nameIn shards mod do
+      throw s!"stale registered ownership shard: {mod}"
+
+def checkShardsCovered (modules : Array Name) : IO Unit :=
+  IO.ofExcept (checkShardsCoveredPure modules.toList AcornOwnership.registeredShards)
 
 def ownerOf (env : Environment) (name : Name) : IO Name := do
   let some index := env.getModuleIdxFor? name
@@ -152,6 +176,7 @@ def importClosure (env : Environment) (root : Name) : IO NameSet := do
 
 unsafe def compiled (complete : Bool := false) : IO Unit := do
   let modules ← sources
+  checkShardsCovered modules
   let entries ← targets modules
   let (sysroot, _) ← AcornArtifacts.admitSysroot true
   initSearchPath sysroot
@@ -235,13 +260,36 @@ unsafe def compiled (complete : Bool := false) : IO Unit := do
         AcornCorpus.check (env? := some common)
       finally IO.Process.setCurrentDir cwd
 
+private theorem selfCheck_ownership_shards :
+    (checkShardsCoveredPure
+      ([`Acorn.State, `AcornTools.Ownership] ++ AcornOwnership.registeredShards)
+      AcornOwnership.registeredShards).isOk = true ∧
+    (checkShardsCoveredPure
+      (AcornOwnership.registeredShards ++ [`AcornTools.Ownership.Extra])
+      AcornOwnership.registeredShards).isOk = false ∧
+    (checkShardsCoveredPure
+      (AcornOwnership.registeredShards.drop 1)
+      AcornOwnership.registeredShards).isOk = false ∧
+    (checkShardsCoveredPure
+      [`Acorn.State, `AcornTools.Ownership]
+      AcornOwnership.registeredShards).isOk = false ∧
+    (checkShardsCoveredPure
+      AcornOwnership.registeredShards
+      (`AcornTools.Ownership.Core :: AcornOwnership.registeredShards)).isOk = false ∧
+    isOwnershipShard `AcornTools.Ownership = false ∧
+    isOwnershipShard `AcornTools.Ownership.Core = true ∧
+    AcornOwnership.registeredShards.length = 9 := by
+  decide
+
 end AcornOwnershipAudit
 
 unsafe def main (args : List String) : IO UInt32 := do
   try
     match args with
     | ["source"] =>
-      discard (AcornOwnershipAudit.targets (← AcornOwnershipAudit.sources))
+      let modules ← AcornOwnershipAudit.sources
+      AcornOwnershipAudit.checkShardsCovered modules
+      discard (AcornOwnershipAudit.targets modules)
       IO.println "ownership: source modules and Lake entries admitted"
     | ["compiled"] => AcornOwnershipAudit.compiled
     | ["complete"] => AcornOwnershipAudit.compiled true
