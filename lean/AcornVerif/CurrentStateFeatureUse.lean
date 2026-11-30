@@ -2244,6 +2244,17 @@ private theorem extend_encode_bounds
     exact ⟨hSub, hCov, hLen⟩
   · exact ⟨fun _ h => h, fun _ h => Or.inl h, Nat.le_add_right _ _⟩
 
+private theorem action_eq_of_tracePolicy {cfg : Acorn.Config} {dim : Dimension}
+    {actions : Word.Count} {a1 a2 : Features.Action actions.word.toNat}
+    (e : Explorer actions) (c1 c2 : Features.Controller cfg dim actions.word.toNat)
+    (f1 f2 : ActiveSet dim) (rate : SwiftTd.ExploreRate)
+    (h1 : a1 = (e.stepOver (tracePolicy c1 f1 rate)).1)
+    (h2 : a2 = (e.stepOver (tracePolicy c2 f2 rate)).1)
+    (hC : (tracePolicy c1 f1 rate).candidates = (tracePolicy c2 f2 rate).candidates) :
+    a1 = a2 := by
+  rw [h1, h2]
+  exact congrArg Prod.fst (Explorer.stepOver_congr e _ _ rfl hC)
+
 theorem single_word_obstruction_nested (primitive : profile.usesHierarchy = false)
     (perStep : profile.credit = .perStep) (declared : profile.rate = .declared)
     (eightTilings : config.tilings.toNat = 8)
@@ -2523,6 +2534,7 @@ theorem single_word_obstruction_nested (primitive : profile.usesHierarchy = fals
   rcases Nat.lt_or_eq_of_le ht with hlt | rfl
   · have hWAct := (word_quiet_prefix primitive declared init coldM extraWord Quiet.initial world
       start t (fun e he => by rw [hSilentRew e (by omega)]; decide)).2.2.2
+    rw [hExp0] at hWAct
     have hBaseAct := cold_actions (profile := profile) (config := config) (dimension := dimension)
       primitive declared planning world start t
       (fun e he => by rw [hSilentRew e (by omega)]; decide)
@@ -2533,8 +2545,8 @@ theorem single_word_obstruction_nested (primitive : profile.usesHierarchy = fals
     have hBaseChoice := first_choice primitive perStep declared init [] Quiet.initial
       ctrlQuiet_initial world start (last + 1) (by rw [hClock0]; omega) hSilentRew pays
       (fun e he => hFitsBase1999 e (by omega)) (hFitsBase1999 (last + 2) le_rfl)
-    rw [hWChoice, hBaseChoice]
-    exact congrArg Prod.fst (Explorer.stepOver_congr _ _ _ rfl (hWordCand.trans hBaseCand.symm))
+    exact action_eq_of_tracePolicy _ _ _ _ _ _ hWChoice hBaseChoice
+      (hWordCand.trans hBaseCand.symm)
 
 end Obstruction
 
@@ -3557,6 +3569,17 @@ private theorem pool_slots_disjoint_forbidden (s : ℕ)
   rw [dedupSorted_mem, mergeSortNats_mem, List.mem_append, not_or] at hNotF
   exact hNotF
 
+private theorem word_slots_map_val (planning : PlanningSelection) (xs : List ℕ)
+    (w : SensorWord) :
+    (xs.map fun t =>
+      FeatIdx.fromHash (rungConstruction planning).dimension
+        (Rng.hash3 ((rungConstruction planning).config.seed ^^^ t.toUInt64)
+          w.channel w.value)).map Fin.val = xs.map fun t => rungSlotNat t w := by
+  rw [List.map_map]
+  refine List.map_congr_left fun t _ => ?_
+  rw [Function.comp_apply]
+  exact rung_slot_val planning t w
+
 private theorem encode_take_length (planning : PlanningSelection)
     (bank : Bank Host.patchShape (rungConstruction planning).config)
     (patch : Patch Host.patchShape) (n : ℕ) (hn : n ≤ 66) :
@@ -3578,14 +3601,9 @@ private theorem encode_take_length (planning : PlanningSelection)
       FeatIdx.fromHash (rungConstruction planning).dimension
         (Rng.hash3 ((rungConstruction planning).config.seed ^^^ t.toUInt64) w.channel w.value)
   have hPoolVals : poolSlots.map Fin.val = (selectedPool.take n).flatMap wordSlotNats := by
-    unfold poolSlots wordSlotNats
+    unfold poolSlots
     rw [List.map_flatMap]
-    apply List.flatMap_congr
-    intro w _
-    rw [List.map_map]
-    apply List.map_congr_left
-    intro t _
-    exact rung_slot_val planning t w
+    exact List.flatMap_congr fun w _ => word_slots_map_val planning (List.range 8) w
   have hTakeSub : ∀ s ∈ (selectedPool.take n).flatMap wordSlotNats,
       s ∈ selectedPool.flatMap wordSlotNats := by
     intro s hs
@@ -3735,12 +3753,8 @@ private theorem extraWord_slots_fresh (planning : PlanningSelection)
       FeatIdx.fromHash (rungConstruction planning).dimension
         (Rng.hash3 ((rungConstruction planning).config.seed ^^^ t.toUInt64)
           rungExtraWord.channel rungExtraWord.value)
-  have hExtraVals : extraSlots.map Fin.val = wordSlotNats rungExtraWord := by
-    unfold extraSlots wordSlotNats
-    rw [List.map_map]
-    apply List.map_congr_left
-    intro t _
-    exact rung_slot_val planning t rungExtraWord
+  have hExtraVals : extraSlots.map Fin.val = wordSlotNats rungExtraWord :=
+    word_slots_map_val planning (List.range 8) rungExtraWord
   have hPoolSplit : selectedPool = selectedPool.take 65 ++ [rungExtraWord] := by
     have hDrop : selectedPool.drop 65 = [rungExtraWord] := by
       have hLen : selectedPool.length = 66 := pool_facts.1
@@ -4444,6 +4458,18 @@ theorem single_slot_refutation (planning : PlanningSelection) (symbols : Patch H
     rw [hAug3]
     exact hNe3
 
+private theorem paid_weight_eq_z {criterion : Criterion} {dim : Dimension} {actions : Nat}
+    {history : List (Laid dim actions)}
+    {c2 c3 : Features.Controller (criterion.config .control) dim actions}
+    {features : ActiveSet dim} {action : Features.Action actions}
+    (hStep : c3 = (c2.step features action .one).1)
+    (hQuiet : CtrlQuiet criterion c2 history) (row : Features.Action actions)
+    (slot : FeatIdx dim) :
+    numerical32 ((c3.learners.get row).state.weights.get slot).value =
+      numerical32 ((c2.learners.get row).state.transient.z.get slot).value := by
+  rw [hStep, ← slotOf_z]
+  exact reward_writes_traces hQuiet features action row slot
+
 theorem single_word_refutation (planning : PlanningSelection) (symbols : Patch Host.patchShape) :
     let init := (rungConstruction planning).initial.agent
     let base := executedAgent init
@@ -4997,17 +5023,17 @@ theorem single_word_refutation (planning : PlanningSelection) (symbols : Patch H
       (Rng.hash3 ((rungConstruction planning).config.seed ^^^ t.toUInt64)
         rungExtraWord.channel rungExtraWord.value)
     have hF := hExtraFresh.2.2 t ht
+    have hCtrl3 := word_loop_paid (profile := (rungConstruction planning).profile)
+      (config := (rungConstruction planning).config)
+      (dimension := (rungConstruction planning).dimension) rfl rfl rfl init true
+      (rewardPulseWord rungExtraWord) Quiet.initial world Lock.start 2
+      (by change 0 + 2 < 1000; decide) (fun e he => (hSil e he).1) (by rw [paidAt]; rfl)
     have hPaidW : ∀ row, numerical32 (((controlOf (wordAgentAt init true
         (rewardPulseWord rungExtraWord) world Lock.start 3)).learners.get row).state.weights.get
           slot).value =
         numerical32 (((controlOf (wordAgentAt init true (rewardPulseWord rungExtraWord) world
-          Lock.start 2)).learners.get row).state.transient.z.get slot).value := fun row => by
-      rw [word_loop_paid (profile := (rungConstruction planning).profile)
-        (config := (rungConstruction planning).config)
-        (dimension := (rungConstruction planning).dimension) rfl rfl rfl init true
-        (rewardPulseWord rungExtraWord) Quiet.initial world Lock.start 2
-        (by change 0 + 2 < 1000; decide) (fun e he => (hSil e he).1) (by rw [paidAt]; rfl)]
-      exact reward_writes_traces hCtrl2 _ _ row slot
+          Lock.start 2)).learners.get row).state.transient.z.get slot).value :=
+      fun row => paid_weight_eq_z hCtrl3 hCtrl2 row slot
     refine ⟨by rw [hLaidEq.2.2.2]; exact hF.2, ?_, fun row hne => ?_⟩
     · have hZ := (hFresh0.1 slot (by rw [hWordActEq.1]; exact hF.1)).2
       rw [slotOf_z] at hZ
@@ -5033,6 +5059,7 @@ theorem single_word_refutation (planning : PlanningSelection) (symbols : Patch H
             (dimension := (rungConstruction planning).dimension) rfl rfl init true
             (rewardPulseWord rungExtraWord) Quiet.initial world Lock.start idx
             (fun e he => by rw [(hSil e (by omega)).1]; decide)).2.2.2
+          rw [rung_explorer_initial planning] at hAct
           have hRowEq : rungExplorer.actionAt idx = row := hAct.symm.trans lays.1
           obtain rfl | rfl : idx = 0 ∨ idx = 1 := by omega
           · exact hne hRowEq.symm
