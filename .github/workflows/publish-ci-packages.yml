@@ -1,0 +1,327 @@
+name: Publish CI Packages
+# Publishes immutable, write-isolated, Sigstore-attested public OCI artifacts to
+# ghcr.io/rbeauchamp/ strictly from protected main pushes (and manual dispatch
+# on refs/heads/main). This workflow NEVER runs on pull_request or
+# pull_request_target so pull requests can never write, overwrite, or poison any
+# GHCR package digest.
+#
+# Published packages (both strictly write-once by tag):
+#   1. ghcr.io/rbeauchamp/acorn-mathlib-cone:cone-<sha256>
+#      Built and pushed only when the content-addressed tag for
+#      (lean/lean-toolchain, lean/lake-manifest.json, direct Mathlib-ecosystem
+#      imports) is absent from GHCR. Contains strictly Acorn's transitive
+#      Mathlib cone (.lean sources and .lake/build/{lib/lean,ir} artifacts) plus
+#      the Mathlib dependency packages (batteries, aesop, Qq, plausible,
+#      proofwidgets, importGraph, LeanSearchClient, Cli), compressed with
+#      zstd -3 and attested with SLSA Provenance v1.
+#   2. ghcr.io/rbeauchamp/acorn-main-base:sha-<40hex>
+#      Built and pushed only when sha-<40hex> is absent from GHCR, after
+#      two-stage verify.sh passes on main. Contains strictly
+#      lean/.lake/build/{lib/lean,ir} compressed with zstd -3 (no bin/, no
+#      *.rsp, no native-provenance.txt, no native-build-identity.txt, no
+#      native-source-inventory.txt) and attested with SLSA Provenance v1.
+#      Attestations keep the default GitHub Attestations API storage record
+#      alongside push-to-registry: true so fork PRs verify via
+#      `gh attestation verify <manifest> --repo rbeauchamp/acorn` without
+#      requiring Docker registry credentials.
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: publish-ci-packages-${{ github.sha }}
+  cancel-in-progress: false
+
+env:
+  # Pinned elan release for x86-64 Linux (matches verify.yml).
+  ELAN_VERSION: 4.2.4
+  ELAN_SHA256: 42b94d4244e8353142c456ec0e4ca6528fd898a6c604d4059f494e706e431f63
+
+jobs:
+  publish:
+    if: github.repository == 'rbeauchamp/acorn' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Validate main branch commit
+        id: commit
+        env:
+          ACORN_EVENT_REPO: ${{ github.repository }}
+          ACORN_EVENT_REF: ${{ github.ref }}
+          ACORN_EVENT_SHA: ${{ github.sha }}
+        run: |
+          if [[ "$ACORN_EVENT_REPO" != 'rbeauchamp/acorn' ]]; then
+            echo "::error::Refusing to publish CI packages from repository: $ACORN_EVENT_REPO"
+            exit 1
+          fi
+          if [[ "$ACORN_EVENT_REF" != 'refs/heads/main' ]]; then
+            echo "::error::Refusing to publish CI packages from non-main ref: $ACORN_EVENT_REF"
+            exit 1
+          fi
+          if [[ ! "$ACORN_EVENT_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Invalid 40-hex commit SHA: $ACORN_EVENT_SHA"
+            exit 1
+          fi
+          echo "sha=$ACORN_EVENT_SHA" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Confirm checked-out main commit and admit helper script
+        env:
+          ACORN_PUBLISH_SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$ACORN_PUBLISH_SHA"
+          ./scripts/tracked-files.sh admit-file --clean . scripts/ci-packages.sh
+
+      - name: Admit runner image system packages
+        run: |
+          status=0
+          for package in libc6-dev gcc g++ make dpkg-dev curl git libgmp-dev openssl coreutils jq zstd; do
+            if [[ $(dpkg-query -W -f='${Status}' "$package" 2>/dev/null || true) == 'install ok installed' ]]; then
+              dpkg-query -W -f='${Package} ${Version}\n' "$package"
+            else
+              echo "::error::The runner image does not provide $package."
+              status=1
+            fi
+          done
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          exit "$status"
+
+      - name: Check existing GHCR tags (write-once guard)
+        id: ghcr_check
+        timeout-minutes: 2
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+          ACORN_PUBLISH_SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          tc_sha=''
+          man_sha=''
+          imp_sha=''
+          cone_tag=''
+          cone_key_out=$(./scripts/ci-packages.sh mathlib-cone-key)
+          while IFS='=' read -r k v; do
+            case "$k" in
+              TOOLCHAIN_SHA256) tc_sha="$v" ;;
+              MANIFEST_SHA256) man_sha="$v" ;;
+              CONE_IMPORTS_SHA256) imp_sha="$v" ;;
+              MATHLIB_CONE_TAG) cone_tag="$v" ;;
+            esac
+          done <<< "$cone_key_out"
+          if [[ ! "$tc_sha" =~ ^[0-9a-f]{64}$ || ! "$man_sha" =~ ^[0-9a-f]{64}$ ||
+                ! "$imp_sha" =~ ^[0-9a-f]{64}$ || ! "$cone_tag" =~ ^cone-[0-9a-f]{64}$ ]]; then
+            echo '::error::Failed to compute valid Mathlib cone key'
+            exit 1
+          fi
+          {
+            echo "toolchain_sha256=$tc_sha"
+            echo "manifest_sha256=$man_sha"
+            echo "cone_imports_sha256=$imp_sha"
+            echo "mathlib_tag=$cone_tag"
+          } >> "$GITHUB_OUTPUT"
+
+          existing_mathlib=''
+          mathlib_rc=0
+          existing_mathlib=$(./scripts/ci-packages.sh check-tag acorn-mathlib-cone "$cone_tag") || mathlib_rc=$?
+          if [[ "$mathlib_rc" == 0 && "$existing_mathlib" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo 'publish_mathlib=false' >> "$GITHUB_OUTPUT"
+            echo "existing_mathlib_digest=$existing_mathlib" >> "$GITHUB_OUTPUT"
+            echo "acorn-mathlib-cone:${cone_tag} already exists (${existing_mathlib}); skipping publish"
+          elif [[ "$mathlib_rc" == 3 ]]; then
+            echo 'publish_mathlib=true' >> "$GITHUB_OUTPUT"
+            echo 'existing_mathlib_digest=' >> "$GITHUB_OUTPUT"
+            echo "acorn-mathlib-cone:${cone_tag} not found in GHCR; will pack and publish"
+          else
+            echo "::error::Failed to query GHCR for acorn-mathlib-cone:${cone_tag} (exit $mathlib_rc)"
+            exit 1
+          fi
+
+          main_base_tag="sha-${ACORN_PUBLISH_SHA}"
+          existing_main_base=''
+          main_base_rc=0
+          existing_main_base=$(./scripts/ci-packages.sh check-tag acorn-main-base "$main_base_tag") || main_base_rc=$?
+          if [[ "$main_base_rc" == 0 && "$existing_main_base" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo 'publish_main_base=false' >> "$GITHUB_OUTPUT"
+            echo "existing_main_base_digest=$existing_main_base" >> "$GITHUB_OUTPUT"
+            echo "acorn-main-base:${main_base_tag} already exists (${existing_main_base}); skipping publish"
+          elif [[ "$main_base_rc" == 3 ]]; then
+            echo 'publish_main_base=true' >> "$GITHUB_OUTPUT"
+            echo 'existing_main_base_digest=' >> "$GITHUB_OUTPUT"
+            echo "acorn-main-base:${main_base_tag} not found in GHCR; will build, pack, and publish"
+          else
+            echo "::error::Failed to query GHCR for acorn-main-base:${main_base_tag} (exit $main_base_rc)"
+            exit 1
+          fi
+
+      - name: Provision pinned elan
+        if: steps.ghcr_check.outputs.publish_mathlib == 'true' || steps.ghcr_check.outputs.publish_main_base == 'true'
+        timeout-minutes: 2
+        run: |
+          archive="$RUNNER_TEMP/elan.tar.gz"
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 2 --retry-max-time 60 \
+            --output "$archive" \
+            "https://github.com/leanprover/elan/releases/download/v$ELAN_VERSION/elan-x86_64-unknown-linux-gnu.tar.gz"
+          sha256sum --check --strict <<< "$ELAN_SHA256  $archive"
+          tar -xzf "$archive" -C "$RUNNER_TEMP" elan-init
+          "$RUNNER_TEMP/elan-init" -y --no-modify-path --default-toolchain none
+          version="$(elan --version)"
+          echo "$version"
+          if [[ $version != "elan $ELAN_VERSION "* ]]; then
+            echo "::error::elan is not the pinned release $ELAN_VERSION."
+            exit 1
+          fi
+
+      - name: Provision pinned dependencies
+        if: steps.ghcr_check.outputs.publish_mathlib == 'true' || steps.ghcr_check.outputs.publish_main_base == 'true'
+        timeout-minutes: 12
+        run: ./scripts/gate.sh provision
+
+      - name: Pack and push acorn-mathlib-cone
+        id: push_mathlib_cone
+        if: steps.ghcr_check.outputs.publish_mathlib == 'true'
+        timeout-minutes: 10
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+          ACORN_CONE_TAG: ${{ steps.ghcr_check.outputs.mathlib_tag }}
+          ACORN_PUBLISH_SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          archive="$RUNNER_TEMP/acorn-mathlib-cone.tar.zst"
+          ./scripts/ci-packages.sh pack-mathlib-cone "$archive"
+          digest=$(./scripts/ci-packages.sh push-oci acorn-mathlib-cone "$ACORN_CONE_TAG" "$archive" "$ACORN_PUBLISH_SHA")
+          rm -f -- "$archive"
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Invalid manifest digest returned for acorn-mathlib-cone: $digest"
+            exit 1
+          fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          # @sigstore/oci reads ~/.docker/config.json directly (ignoring DOCKER_CONFIG).
+          mkdir -p "${HOME}/.docker"
+          chmod 700 "${HOME}/.docker"
+          rm -f -- "${HOME}/.docker/config.json"
+          auth_b64=$(printf '%s:%s' "$GHCR_USER" "$GHCR_TOKEN" | base64 | tr -d '\r\n')
+          (umask 077 && jq -nc --arg auth "$auth_b64" '{auths:{"ghcr.io":{auth:$auth}}}' > "${HOME}/.docker/config.json")
+
+      - name: Attest acorn-mathlib-cone provenance
+        if: steps.ghcr_check.outputs.publish_mathlib == 'true'
+        timeout-minutes: 3
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/rbeauchamp/acorn-mathlib-cone
+          subject-digest: ${{ steps.push_mathlib_cone.outputs.digest }}
+          push-to-registry: true
+
+      - name: Clear temporary registry credentials before build
+        if: always()
+        timeout-minutes: 1
+        run: rm -f -- "${HOME}/.docker/config.json"
+
+      - name: Build verified Acorn main-base artifacts
+        if: steps.ghcr_check.outputs.publish_main_base == 'true'
+        timeout-minutes: 15
+        run: |
+          ./scripts/verify.sh build-executing
+          ./scripts/verify.sh
+
+      - name: Pack and push acorn-main-base
+        id: push_main_base
+        if: steps.ghcr_check.outputs.publish_main_base == 'true'
+        timeout-minutes: 6
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+          ACORN_PUBLISH_SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          archive="$RUNNER_TEMP/acorn-main-base.tar.zst"
+          ./scripts/ci-packages.sh pack-main-base "$archive"
+          digest=$(./scripts/ci-packages.sh push-oci acorn-main-base "sha-${ACORN_PUBLISH_SHA}" "$archive" "$ACORN_PUBLISH_SHA")
+          rm -f -- "$archive"
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Invalid manifest digest returned for acorn-main-base: $digest"
+            exit 1
+          fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          # @sigstore/oci reads ~/.docker/config.json directly (ignoring DOCKER_CONFIG).
+          mkdir -p "${HOME}/.docker"
+          chmod 700 "${HOME}/.docker"
+          rm -f -- "${HOME}/.docker/config.json"
+          auth_b64=$(printf '%s:%s' "$GHCR_USER" "$GHCR_TOKEN" | base64 | tr -d '\r\n')
+          (umask 077 && jq -nc --arg auth "$auth_b64" '{auths:{"ghcr.io":{auth:$auth}}}' > "${HOME}/.docker/config.json")
+
+      - name: Attest acorn-main-base provenance
+        if: steps.ghcr_check.outputs.publish_main_base == 'true'
+        timeout-minutes: 3
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/rbeauchamp/acorn-main-base
+          subject-digest: ${{ steps.push_main_base.outputs.digest }}
+          push-to-registry: true
+
+      - name: Clean up temporary registry credentials
+        if: always()
+        timeout-minutes: 1
+        run: rm -f -- "${HOME}/.docker/config.json"
+
+      - name: Write CI package summary
+        timeout-minutes: 1
+        env:
+          ACORN_PUBLISH_SHA: ${{ steps.commit.outputs.sha }}
+          ACORN_TOOLCHAIN_SHA256: ${{ steps.ghcr_check.outputs.toolchain_sha256 }}
+          ACORN_MANIFEST_SHA256: ${{ steps.ghcr_check.outputs.manifest_sha256 }}
+          ACORN_CONE_IMPORTS_SHA256: ${{ steps.ghcr_check.outputs.cone_imports_sha256 }}
+          ACORN_CONE_TAG: ${{ steps.ghcr_check.outputs.mathlib_tag }}
+          ACORN_MATHLIB_PUBLISHED: ${{ steps.ghcr_check.outputs.publish_mathlib }}
+          ACORN_MATHLIB_NEW_DIGEST: ${{ steps.push_mathlib_cone.outputs.digest }}
+          ACORN_MATHLIB_EXISTING_DIGEST: ${{ steps.ghcr_check.outputs.existing_mathlib_digest }}
+          ACORN_MAIN_BASE_PUBLISHED: ${{ steps.ghcr_check.outputs.publish_main_base }}
+          ACORN_MAIN_BASE_NEW_DIGEST: ${{ steps.push_main_base.outputs.digest }}
+          ACORN_MAIN_BASE_EXISTING_DIGEST: ${{ steps.ghcr_check.outputs.existing_main_base_digest }}
+        run: |
+          if [[ -z "${GITHUB_STEP_SUMMARY:-}" || -L "$GITHUB_STEP_SUMMARY" || ( -e "$GITHUB_STEP_SUMMARY" && ! -f "$GITHUB_STEP_SUMMARY" ) ]]; then
+            echo '::error::Refusing to write summary to unsuitable GITHUB_STEP_SUMMARY destination'
+            exit 1
+          fi
+          mathlib_digest="$ACORN_MATHLIB_EXISTING_DIGEST"
+          mathlib_status='unchanged (already present in GHCR)'
+          if [[ "$ACORN_MATHLIB_PUBLISHED" == 'true' ]]; then
+            mathlib_digest="$ACORN_MATHLIB_NEW_DIGEST"
+            mathlib_status='published and attested'
+          fi
+          main_base_digest="$ACORN_MAIN_BASE_EXISTING_DIGEST"
+          main_base_status='unchanged (already present in GHCR)'
+          if [[ "$ACORN_MAIN_BASE_PUBLISHED" == 'true' ]]; then
+            main_base_digest="$ACORN_MAIN_BASE_NEW_DIGEST"
+            main_base_status='published and attested'
+          fi
+          {
+            printf '## Published CI Packages\n\n'
+            printf '| Package | Tag | Digest | Status |\n'
+            printf '|---|---|---|---|\n'
+            printf "| \`%s\` | \`%s\` | \`%s\` | %s |\n" 'ghcr.io/rbeauchamp/acorn-mathlib-cone' "$ACORN_CONE_TAG" "$mathlib_digest" "$mathlib_status"
+            printf "| \`%s\` | \`sha-%s\` | \`%s\` | %s |\n\n" 'ghcr.io/rbeauchamp/acorn-main-base' "$ACORN_PUBLISH_SHA" "$main_base_digest" "$main_base_status"
+            cat <<'EOF'
+          ### Pin entry for `lean/ci-packages.pin`
+          ```text
+          MATHLIB_CONE_REPO=rbeauchamp/acorn-mathlib-cone
+          EOF
+            printf 'TOOLCHAIN_SHA256=%s\n' "$ACORN_TOOLCHAIN_SHA256"
+            printf 'MANIFEST_SHA256=%s\n' "$ACORN_MANIFEST_SHA256"
+            printf 'CONE_IMPORTS_SHA256=%s\n' "$ACORN_CONE_IMPORTS_SHA256"
+            printf 'MATHLIB_CONE_DIGEST=%s\n' "$mathlib_digest"
+            printf '\140\140\140\n'
+          } >> "$GITHUB_STEP_SUMMARY"
