@@ -1,22 +1,16 @@
 module
 
 public import Lean
+public import AcornTools.ModuleInventory
 import AcornTools.TrackedFiles
 
 namespace AcornArtifacts
 
 open Lean
 
-@[expose] public def nameEq : Name → Name → Bool
-  | .anonymous, .anonymous => true
-  | .str p1 s1, .str p2 s2 => s1 == s2 && nameEq p1 p2
-  | .num p1 n1, .num p2 n2 => n1 == n2 && nameEq p1 p2
-  | _, _ => false
+public abbrev nameEq : Name → Name → Bool := AcornModuleInventory.nameEq
 
-@[expose] public def nameIsPrefixOf (p : Name) : Name → Bool
-  | .anonymous => nameEq p .anonymous
-  | .str parent s => nameEq p (.str parent s) || nameIsPrefixOf p parent
-  | .num parent k => nameEq p (.num parent k) || nameIsPrefixOf p parent
+public abbrev nameIsPrefixOf : Name → Name → Bool := AcornModuleInventory.nameIsPrefixOf
 
 @[expose] public def nameIn (xs : List Name) (n : Name) : Bool :=
   xs.any (nameEq n)

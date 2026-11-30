@@ -392,25 +392,37 @@ private def importedModule? (line library : String) : Option Lean.Name :=
 def importedArtifacts (sources : Array System.FilePath) (library : String) :
     FetchM (Job Unit) := do
   let mut job : Job Unit := Job.nil
+  let mut seen : Lean.NameSet := {}
   for path in sources do
     for line in (← IO.FS.readFile path).splitOn "\n" do
       if let some name := importedModule? line library then
+        if seen.contains name then continue
+        seen := seen.insert name
         let some mod ← findModule? name
           | error s!"{path} imports an unknown module: {name}"
         job := job.mix (← mod.irArts.fetch)
+  if seen.isEmpty then
+    error s!"no {library} imports discovered in {sources.size} source files"
   return job
 
 def importedNativeObjects (sources : Array System.FilePath) (library : String) :
     FetchM (Job Unit) := do
   let mut job : Job Unit := Job.nil
+  let mut seen : Lean.NameSet := {}
+  let mut matched := false
   for path in sources do
     for line in (← IO.FS.readFile path).splitOn "\n" do
       if let some name := importedModule? line library then
+        matched := true
         let some mod ← findModule? name
           | error s!"{path} imports an unknown module: {name}"
         let imported ← (← mod.transImports.fetch).await
         for dependency in imported.push mod do
+          if seen.contains dependency.name then continue
+          seen := seen.insert dependency.name
           job := job.mix ((← dependency.coExport.fetch).map fun _ => ())
+  if !matched || seen.isEmpty then
+    error s!"no {library} native imports discovered in {sources.size} source files"
   return job
 
 def trackedSourceFiles (pkg : Package) (rels : Array String) : IO (Array System.FilePath) := do
@@ -418,8 +430,33 @@ def trackedSourceFiles (pkg : Package) (rels : Array String) : IO (Array System.
     ensureTrackedRegularIn pkg.dir "lean/" rel
   return rels.map (fun rel => pkg.dir / System.FilePath.mk rel)
 
+private def isAcornDecisionPath (rel : String) : Bool :=
+  let parts := rel.splitOn "/"
+  if parts.getLast? != some "Decisions.lean" then false
+  else
+    let parent := parts.dropLast
+    match parent with
+    | "Acorn" :: _ => !parent.contains "Decisions"
+    | _ => false
+
+private def isProofDecisionPath (rel : String) : Bool :=
+  let parts := rel.splitOn "/"
+  if parts.getLast? != some "Decisions.lean" then false
+  else
+    let parent := parts.dropLast
+    match parent with
+    | "AcornVerif" :: rest => !parent.contains "Decisions" && rest.head? != some "Intent"
+    | _ => false
+
 target regulaInterface pkg : Unit := do
-  let registries ← trackedSourceFiles pkg #["Acorn/Decisions.lean", "AcornVerif/Decisions.lean"]
+  let tracked ← trackedEntriesIn pkg.dir "lean/"
+  let acornRegs := tracked.filter isAcornDecisionPath
+  let proofRegs := tracked.filter isProofDecisionPath
+  if acornRegs.isEmpty then
+    error "regulaInterface: no tracked Acorn decision registry files discovered"
+  if proofRegs.isEmpty then
+    error "regulaInterface: no tracked AcornVerif decision registry files discovered"
+  let registries ← trackedSourceFiles pkg (acornRegs ++ proofRegs)
   let tools ← trackedSourceFiles pkg #["AcornTools/Theorems.lean"]
   let arts ← importedArtifacts (registries ++ tools) "Regula"
   let native ← importedNativeObjects tools "Regula"

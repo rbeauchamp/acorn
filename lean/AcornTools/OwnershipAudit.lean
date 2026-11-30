@@ -66,7 +66,9 @@ def anchor (env : Environment) (maintained : Array Name)
 def decisionKinds : Array Name :=
   #[`Regula.Decides, `Regula.DecidesSoundly, `Regula.DecidesCompletely]
 
-def contractOwners : Array Name := #[AcornModuleInventory.decisionRegistry, `AcornVerif.Decisions]
+def isContractOwner (owner : Name) : Bool :=
+  AcornModuleInventory.isDecisionRegistry owner ||
+    AcornModuleInventory.isProofDecisionRegistry owner
 
 def binderInfos : Expr → List BinderInfo
   | .mdata _ type => binderInfos type
@@ -116,12 +118,12 @@ def registrations (env : Environment) : IO Nat := do
     unless isRegistration || isContract do continue
     let owner ← ownerOf env name
     if isRegistration then
-      require (owner == AcornModuleInventory.decisionRegistry)
-        s!"{name}: a registration outside {AcornModuleInventory.decisionRegistry}"
+      require (AcornModuleInventory.isDecisionRegistry owner)
+        s!"{name}: a registration outside an Acorn decision registry ({owner})"
       let some function := (type.getArgD 1 default).consumeMData.getAppFn.constName?
         | throw (IO.userError s!"{name}: registers no named function")
       registered := registered.push function
-    else if contractOwners.contains owner && appliesKind env (type.getArgD 2 default) then
+    else if isContractOwner owner && appliesKind env (type.getArgD 2 default) then
       if let some function := wholeFunction env (type.getArgD 1 default) then
         contracted := contracted.insert function
   require (!registered.isEmpty) "the decision registry registers no function"
@@ -181,7 +183,7 @@ unsafe def compiled (complete : Bool := false) : IO Unit := do
     if complete then enableInitializersExecution
     let common ← finalizeImport commonState commonImports {} (leakEnv := true) (loadExts := complete)
     AcornArtifacts.verifyLoadedEnvAll admitted shared common true requireObj (some verifiedCache)
-    let projects := modules.filter (!AcornModuleInventory.toolingModules.contains ·)
+    let projects := modules.filter (!AcornModuleInventory.isToolingModule ·)
     let included := projects.filter fun owner => (common.getModuleIdx? owner).isSome
     let mut counts : AcornTheoremCount.Counts := {}
     if complete then counts ← AcornTheoremCount.countEnvironment common included

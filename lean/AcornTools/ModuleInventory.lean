@@ -8,8 +8,33 @@ public section
 namespace AcornModuleInventory
 open Lean
 
-def toolingModules : Array Name := #[`AcornTools, `Bootstrap, `AcornTools.Artifacts, `AcornTools.Boundary.Audit, `AcornTools.Boundary.Main, `AcornTools.ModuleInventory, `AcornTools.TrackedFiles,
-  `AcornTools.Corpus.Audit, `AcornTools.Corpus.Main, `AcornTools.Boundary.Departures, `AcornTools.Corpus.Browser, `AcornTools.Corpus.Documents, `AcornTools.Corpus.Pins, `AcornTools.Native.Audit, `AcornTools.Native.Resources, `AcornTools.Native.Routes, `AcornTools.OwnershipSource, `AcornTools.Theorems, `AcornTools.TheoremCount, `AcornTools.AxiomPins, `AcornTools.Ownership, `AcornTools.OwnershipAudit, `AcornTools.Gate, `AcornTools.Intent, `AcornTools.Frame]
+@[expose] def nameEq : Name → Name → Bool
+  | .anonymous, .anonymous => true
+  | .str p1 s1, .str p2 s2 => s1 == s2 && nameEq p1 p2
+  | .num p1 n1, .num p2 n2 => n1 == n2 && nameEq p1 p2
+  | _, _ => false
+
+@[expose] def nameIsPrefixOf (p : Name) : Name → Bool
+  | .anonymous => nameEq p .anonymous
+  | .str parent s => nameEq p (.str parent s) || nameIsPrefixOf p parent
+  | .num parent k => nameEq p (.num parent k) || nameIsPrefixOf p parent
+
+@[expose] def hasDecisionParent (root : String) : Name → Bool
+  | .str .anonymous seg => seg == root
+  | .str parent seg => seg != "Decisions" && hasDecisionParent root parent
+  | _ => false
+
+@[expose] def isDecisionRegistry : Name → Bool
+  | .str parent "Decisions" => hasDecisionParent "Acorn" parent
+  | _ => false
+
+@[expose] def isProofDecisionRegistry : Name → Bool
+  | .str parent "Decisions" =>
+    hasDecisionParent "AcornVerif" parent && !nameIsPrefixOf `AcornVerif.Intent parent
+  | _ => false
+
+@[expose] def isToolingModule (name : Name) : Bool :=
+  nameEq name `Bootstrap || nameIsPrefixOf `AcornTools name
 
 def modulesUnder (root : System.FilePath) (skipped : Array String)
     (expectedPrefix : String) (requireClean : Bool := true) : IO (Array Name) := do
@@ -32,20 +57,18 @@ def allModules (package : System.FilePath := ".") (requireClean : Bool := true) 
   modulesUnder package #[".lake", "lake-packages", ".git", ".DS_Store", "lakefile.lean"]
     "lean/" requireClean
 
-def libraryModule (name : Name) : Bool :=
-  #[`Acorn, `AcornVerif, `NativeApp, `AcornDocument, `Entry].any (·.isPrefixOf name)
+@[expose] def libraryModule (name : Name) : Bool :=
+  [`Acorn, `AcornVerif, `NativeApp, `AcornDocument, `Entry].any (fun p => nameIsPrefixOf p name)
 
 def siteModules (requireClean : Bool := true) : IO (Array Name) :=
   modulesUnder (System.FilePath.mk ".." / "site") #[".lake", "_out", ".DS_Store"] "site/"
     requireClean
 
 def projectModules : IO (Array Name) := do
-  return (← allModules).filter (!toolingModules.contains ·)
+  return (← allModules).filter (!isToolingModule ·)
 
-def decisionRegistry : Name := `Acorn.Decisions
-
-def nativeModule (owner : Name) : Bool :=
-  owner != decisionRegistry && ((`Acorn).isPrefixOf owner || (`NativeApp).isPrefixOf owner ||
-    (`Entry).isPrefixOf owner)
+@[expose] def nativeModule (owner : Name) : Bool :=
+  !isDecisionRegistry owner && (nameIsPrefixOf `Acorn owner || nameIsPrefixOf `NativeApp owner ||
+    nameIsPrefixOf `Entry owner)
 
 end AcornModuleInventory
