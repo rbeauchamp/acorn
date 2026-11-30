@@ -42,6 +42,7 @@ EMPTY_CONFIG_MEDIA_TYPE='application/vnd.oci.empty.v1+json'
 OCI_MANIFEST_MEDIA_TYPE='application/vnd.oci.image.manifest.v1+json'
 ARTIFACT_MEDIA_TYPE='application/vnd.rbeauchamp.acorn.ci-package.v1'
 LAYER_MEDIA_TYPE='application/vnd.rbeauchamp.acorn.ci-package.layer.v1.tar+zstd'
+MONOLITHIC_MAX_BYTES=2147483648
 CHUNK_BYTES=67108864
 CHUNK_MIB=64
 
@@ -130,6 +131,16 @@ validate_package_name() {
     "$PKG_MATHLIB_CONE"|"$PKG_MAIN_BASE") return 0 ;;
     *)
       echo "ci-packages: unsupported package name: $1" >&2
+      return 1 ;;
+  esac
+}
+
+package_license_spdx() {
+  case "$1" in
+    "$PKG_MATHLIB_CONE") printf '%s\n' 'Apache-2.0 AND MIT' ;;
+    "$PKG_MAIN_BASE") printf '%s\n' 'MIT' ;;
+    *)
+      echo "ci-packages: unsupported package name for license SPDX: $1" >&2
       return 1 ;;
   esac
 }
@@ -730,9 +741,10 @@ ghcr_get_blob_by_digest() {
 parse_single_layer_manifest() {
   local _psl_file="$1" _psl_pkg="$2" _psl_expected_tag="$3" _psl_expected_rev="$4"
   local _psl_out_dig="$5" _psl_out_size="$6"
-  local _psl_dig='' _psl_size='' _psl_rev=''
+  local _psl_dig='' _psl_size='' _psl_rev='' _psl_expected_license=''
 
   validate_package_tag "$_psl_pkg" "$_psl_expected_tag" || return 1
+  _psl_expected_license=$(package_license_spdx "$_psl_pkg") || return 1
   if [[ -n "$_psl_expected_rev" && ! "$_psl_expected_rev" =~ ^[0-9a-f]{40}$ ]]; then
     echo "ci-packages: invalid expected revision SHA: $_psl_expected_rev" >&2
     return 1
@@ -747,7 +759,8 @@ parse_single_layer_manifest() {
     --arg layer_title "${_psl_pkg}.tar.zst" \
     --arg source "https://github.com/${GHCR_SOURCE_REPO}" \
     --arg pkg "$_psl_pkg" \
-    --arg expected_tag "$_psl_expected_tag" '
+    --arg expected_tag "$_psl_expected_tag" \
+    --arg expected_license "$_psl_expected_license" '
       type == "object" and
       .schemaVersion == 2 and
       .mediaType == $media_type and
@@ -767,6 +780,7 @@ parse_single_layer_manifest() {
         .["org.opencontainers.image.source"] == $source and
         .["org.opencontainers.image.title"] == $pkg and
         .["org.opencontainers.image.version"] == $expected_tag and
+        .["org.opencontainers.image.licenses"] == $expected_license and
         (.["org.opencontainers.image.revision"] | type == "string"))
     ' "$_psl_file" >/dev/null; then
     echo "ci-packages: OCI manifest envelope or annotations failed validation for ${_psl_pkg}:${_psl_expected_tag}" >&2
@@ -793,9 +807,10 @@ parse_single_layer_manifest() {
   printf -v "$_psl_out_size" '%s' "$_psl_size"
 }
 
-# Pre-extraction safety audit of tar.zst members (rejects absolute paths, "..",
-# symlinks, hardlinks, special files, binaries, provenance files, and anything
-# outside the package's closed path prefix).
+# Safety and license-inclusion audit of tar.zst members (rejects absolute paths,
+# "..", symlinks, hardlinks, special files, binaries, provenance files, paths
+# outside the package's closed prefix, and missing or directory LICENSE entries
+# in mathlib-cone archives).
 audit_tar_zst() {
   local mode="$1" tar_zst="$2"
   [[ -f "$tar_zst" && ! -L "$tar_zst" ]] || {
@@ -803,21 +818,29 @@ audit_tar_zst() {
     return 1
   }
 
-  zstd -dc -- "$tar_zst" | tar -tvf - | awk '
-    BEGIN { count = 0 }
+  zstd -dc -- "$tar_zst" | tar -tvf - | awk -v mode="$mode" '
+    BEGIN { count = 0; failed = 0 }
     {
       count++
       t = substr($0, 1, 1)
       if (t != "-" && t != "d") {
         print "ci-packages: refusing non-regular/non-dir tar entry: " $0 > "/dev/stderr"
+        failed = 1
         exit 1
       }
       if (index($0, " -> ") > 0 || index($0, " link to ") > 0) {
         print "ci-packages: refusing symlink or hardlink tar entry: " $0 > "/dev/stderr"
+        failed = 1
+        exit 1
+      }
+      if (mode == "mathlib-cone" && t == "d" && $0 ~ /[ \t]lean\/\.lake\/packages\/[^\/]+\/LICENSE\/?$/) {
+        print "ci-packages: refusing directory at LICENSE path: " $0 > "/dev/stderr"
+        failed = 1
         exit 1
       }
     }
     END {
+      if (failed) exit 1
       if (count == 0) {
         print "ci-packages: refusing empty tar archive" > "/dev/stderr"
         exit 1
@@ -826,41 +849,72 @@ audit_tar_zst() {
   ' || return 1
 
   zstd -dc -- "$tar_zst" | tar -tf - | awk -v mode="$mode" '
-    BEGIN { count = 0 }
+    BEGIN {
+      count = 0
+      failed = 0
+      pkg_pfx = "lean/.lake/packages/"
+      pkg_pfx_len = length(pkg_pfx)
+    }
     {
       count++
       p = $0
       if (p ~ /^\// || p ~ /(^|\/)\.\.(\/|$)/ || p ~ /\r/) {
         print "ci-packages: refusing unsafe tar path: " p > "/dev/stderr"
+        failed = 1
         exit 1
       }
       if (mode == "main-base") {
         if (p !~ /^lean\/\.lake\/build\/(lib\/lean|ir)(\/.*)?$/) {
           print "ci-packages: refusing out-of-scope main-base tar path: " p > "/dev/stderr"
+          failed = 1
           exit 1
         }
         if (p ~ /(^|\/)bin(\/|$)/ || p ~ /\.rsp$/ || p ~ /native-provenance/ || p ~ /native-build-identity/ || p ~ /native-source-inventory/) {
           print "ci-packages: refusing forbidden main-base tar path: " p > "/dev/stderr"
+          failed = 1
           exit 1
         }
       } else if (mode == "mathlib-cone") {
         if (p !~ /^lean\/\.lake\/packages\/(mathlib|batteries|aesop|Qq|plausible|proofwidgets|importGraph|LeanSearchClient|Cli)(\/.*)?$/) {
           print "ci-packages: refusing out-of-scope mathlib-cone tar path: " p > "/dev/stderr"
+          failed = 1
           exit 1
         }
         if (p ~ /\/\.git(\/|$)/ || p ~ /\/\.lake\/build\/bin(\/|$)/ || p ~ /\.rsp$/) {
           print "ci-packages: refusing forbidden mathlib-cone tar path: " p > "/dev/stderr"
+          failed = 1
           exit 1
+        }
+        rest = substr(p, pkg_pfx_len + 1)
+        slash = index(rest, "/")
+        pkg = (slash > 0) ? substr(rest, 1, slash - 1) : rest
+        seen_pkg[pkg] = 1
+        if (p == pkg_pfx pkg "/LICENSE") {
+          has_license[pkg] = 1
         }
       } else {
         print "ci-packages: unknown tar audit mode: " mode > "/dev/stderr"
+        failed = 1
         exit 1
       }
     }
     END {
+      if (failed) exit 1
       if (count == 0) {
         print "ci-packages: refusing empty tar listing" > "/dev/stderr"
         exit 1
+      }
+      if (mode == "mathlib-cone") {
+        if (!("mathlib" in has_license)) {
+          print "ci-packages: mathlib-cone archive is missing required lean/.lake/packages/mathlib/LICENSE" > "/dev/stderr"
+          exit 1
+        }
+        for (pkg in seen_pkg) {
+          if (!(pkg in has_license)) {
+            print "ci-packages: mathlib-cone archive is missing required " pkg_pfx pkg "/LICENSE" > "/dev/stderr"
+            exit 1
+          }
+        }
       }
     }
   ' || return 1
@@ -1440,6 +1494,15 @@ cmd_pack_mathlib_cone() {
   bfs_closure "$mathlib_edges" "$mathlib_seeds" forward "$mathlib_cone" || exit 1
 
   : > "$file_list"
+  local mathlib_license='lean/.lake/packages/mathlib/LICENSE'
+  if [[ ! -f "$mathlib_license" || -L "$mathlib_license" || ! -s "$mathlib_license" ]]; then
+    echo "ci-packages: missing, empty, or non-regular required license file: $mathlib_license" >&2
+    exit 1
+  fi
+  printf '%s\n' "$mathlib_license" >> "$file_list"
+  find lean/.lake/packages/mathlib -maxdepth 1 -type f \
+    \( -name 'NOTICE*' -o -name 'COPYING*' \) -print >> "$file_list" || exit 1
+
   for path in \
     lean/.lake/packages/mathlib/lakefile.lean \
     lean/.lake/packages/mathlib/lake-manifest.json \
@@ -1479,13 +1542,24 @@ cmd_pack_mathlib_cone() {
     mod_count=$((mod_count + 1))
   done < "$mathlib_cone"
 
-  local pkg pkg_dir
+  local pkg pkg_dir pkg_license
+  local -a required_licenses=("$mathlib_license")
   for pkg in "${MATHLIB_EXTRA_PKGS[@]}"; do
     pkg_dir="lean/.lake/packages/$pkg"
-    if [[ -d "$pkg_dir" && ! -L "$pkg_dir" ]]; then
+    if [[ -L "$pkg_dir" ]]; then
+      echo "ci-packages: refusing symlinked package directory: $pkg_dir" >&2
+      exit 1
+    fi
+    if [[ -d "$pkg_dir" ]]; then
+      pkg_license="$pkg_dir/LICENSE"
+      if [[ ! -f "$pkg_license" || -L "$pkg_license" || ! -s "$pkg_license" ]]; then
+        echo "ci-packages: missing, empty, or non-regular required license file for ${pkg}: ${pkg_license}" >&2
+        exit 1
+      fi
       find "$pkg_dir" \
         \( -path "$pkg_dir/.git" -o -path "$pkg_dir/.lake/build/bin" \) -prune \
-        -o -type f ! -name '*.rsp' -print >> "$file_list"
+        -o -type f ! -name '*.rsp' -print >> "$file_list" || exit 1
+      required_licenses+=("$pkg_license")
     fi
   done
 
@@ -1494,6 +1568,14 @@ cmd_pack_mathlib_cone() {
     echo 'ci-packages: empty file list when packing acorn-mathlib-cone' >&2
     exit 1
   fi
+
+  local req_license
+  for req_license in "${required_licenses[@]}"; do
+    if ! awk -v target="$req_license" '$0 == target { found = 1; exit } END { exit (found ? 0 : 1) }' "$file_list"; then
+      echo "ci-packages: required license file absent from archive file list: $req_license" >&2
+      exit 1
+    fi
+  done
 
   COPYFILE_DISABLE=1 tar -cf - -T "$file_list" | zstd -3 -T0 -q -f -o "$out_archive"
   audit_tar_zst mathlib-cone "$out_archive" || {
@@ -1549,45 +1631,139 @@ normalize_ghcr_location() {
   printf '%s\n' "$url"
 }
 
+extract_http_header() {
+  local hdr_file="$1" target_name="$2"
+  [[ -f "$hdr_file" && ! -L "$hdr_file" ]] || return 0
+  awk -v name="$target_name" '
+    {
+      line = $0
+      sub(/\r$/, "", line)
+      if (line ~ /^HTTP\//) {
+        val = ""
+        next
+      }
+      colon = index(line, ":")
+      if (colon > 1) {
+        k = tolower(substr(line, 1, colon - 1))
+        if (k == name) {
+          v = substr(line, colon + 1)
+          sub(/^[ \t]+/, "", v)
+          sub(/[ \t]+$/, "", v)
+          val = v
+        }
+      }
+    }
+    END {
+      if (val != "") print val
+    }
+  ' "$hdr_file"
+}
+
+ghcr_log_http_error() {
+  local context="$1" http_code="$2" body_file="$3" snippet=''
+  if [[ -f "$body_file" && ! -L "$body_file" && -s "$body_file" ]]; then
+    snippet=$(
+      {
+        head -c 512 "$body_file" 2>/dev/null |
+          LC_ALL=C tr '\r\n\t' '   ' |
+          LC_ALL=C tr -cd '\040-\176'
+        printf '\n'
+      } | awk '
+        {
+          gsub(/ +/, " ")
+          sub(/^ /, "")
+          sub(/ $/, "")
+          gsub(/[Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]:[ ]*[^ ",;}]+([ ]+[^ ",;}]+)?/, "Authorization: [REDACTED]")
+          gsub(/[Bb][Ee][Aa][Rr][Ee][Rr] [^ ",;}]+/, "Bearer [REDACTED]")
+          gsub(/[Bb][Aa][Ss][Ii][Cc] [^ ",;}]+/, "Basic [REDACTED]")
+          if (length($0) > 0) print
+        }
+      ' 2>/dev/null || true
+    )
+  fi
+  if [[ -n "$snippet" ]]; then
+    printf 'ci-packages: %s returned HTTP %s: %s\n' "$context" "$http_code" "$snippet" >&2
+  else
+    printf 'ci-packages: %s returned HTTP %s\n' "$context" "$http_code" >&2
+  fi
+}
+
 ghcr_upload_blob() {
   local pkg="$1" blob_file="$2" expected_digest="$3" auth_cfg="$4"
-  local blob_size='' http_code='' hdr_file="$scratch_dir/upload.hdr"
-  local loc='' upload_url='' sep=''
+  ensure_scratch
+  local blob_size='' http_code=''
+  local hdr_file="$scratch_dir/upload.hdr"
+  local body_file="$scratch_dir/upload.body"
+  local loc='' upload_url='' sep='' returned_digest=''
 
+  [[ "$expected_digest" =~ ^sha256:[0-9a-f]{64}$ ]] || {
+    echo "ci-packages: invalid OCI blob digest: $expected_digest" >&2
+    return 1
+  }
   blob_size=$(file_size_bytes "$blob_file") || return 1
+  [[ "$blob_size" =~ ^[0-9]+$ ]] || {
+    echo "ci-packages: invalid OCI blob size for ${blob_file}: ${blob_size}" >&2
+    return 1
+  }
 
+  : > "$hdr_file"
+  : > "$body_file"
   http_code=$(curl --silent --show-error --proto '=https' --tlsv1.2 \
     --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 2 \
-    --head --config "$auth_cfg" -o /dev/null -w '%{http_code}' \
+    --head --no-include --config "$auth_cfg" \
+    -D "$hdr_file" -o "$body_file" -w '%{http_code}' \
     "https://ghcr.io/v2/${GHCR_OWNER}/${pkg}/blobs/${expected_digest}") || return 1
   if [[ "$http_code" == '200' ]]; then
+    returned_digest=$(extract_http_header "$hdr_file" 'docker-content-digest')
+    if [[ -n "$returned_digest" && "$returned_digest" != "$expected_digest" ]]; then
+      echo "ci-packages: blob HEAD digest mismatch (got $returned_digest, expected $expected_digest)" >&2
+      return 1
+    fi
     return 0
   fi
+  # Match ghcr_head_manifest: GHCR may return 404, 401, or 403 on read probes
+  # before a package's first manifest is pushed; genuine auth failures fail
+  # closed with a diagnostic body on the immediately following POST init.
+  if [[ "$http_code" != '404' && "$http_code" != '401' && "$http_code" != '403' ]]; then
+    ghcr_log_http_error "blob HEAD (${expected_digest})" "$http_code" "$body_file"
+    return 1
+  fi
 
+  : > "$hdr_file"
+  : > "$body_file"
   http_code=$(curl --silent --show-error --proto '=https' --tlsv1.2 \
     --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 2 \
     -X POST --config "$auth_cfg" -H 'Content-Length: 0' \
-    -D "$hdr_file" -o /dev/null -w '%{http_code}' \
+    -D "$hdr_file" -o "$body_file" -w '%{http_code}' \
     "https://ghcr.io/v2/${GHCR_OWNER}/${pkg}/blobs/uploads/") || return 1
   if [[ "$http_code" != '202' ]]; then
-    echo "ci-packages: blob upload init returned HTTP $http_code" >&2
+    ghcr_log_http_error 'blob upload init' "$http_code" "$body_file"
     return 1
   fi
-  loc=$(awk 'tolower($1) == "location:" {gsub(/\r/, "", $2); print $2; exit}' "$hdr_file")
+  loc=$(extract_http_header "$hdr_file" 'location')
   upload_url=$(normalize_ghcr_location "$loc") || return 1
 
-  if (( blob_size <= CHUNK_BYTES )); then
+  if (( blob_size <= MONOLITHIC_MAX_BYTES )); then
     sep='?'
     [[ "$upload_url" == *\?* ]] && sep='&'
+    : > "$hdr_file"
+    : > "$body_file"
     http_code=$(curl --silent --show-error --proto '=https' --tlsv1.2 \
-      --connect-timeout 15 --max-time 300 \
+      --connect-timeout 15 --max-time 900 \
       -X PUT --config "$auth_cfg" \
       -H 'Content-Type: application/octet-stream' \
+      -H "Content-Length: ${blob_size}" \
+      -H 'Expect:' \
       --upload-file "$blob_file" \
-      -o /dev/null -w '%{http_code}' \
+      -D "$hdr_file" -o "$body_file" -w '%{http_code}' \
       "${upload_url}${sep}digest=${expected_digest}") || return 1
     if [[ "$http_code" != '201' && "$http_code" != '200' ]]; then
-      echo "ci-packages: monolithic blob upload returned HTTP $http_code" >&2
+      ghcr_log_http_error 'monolithic blob upload' "$http_code" "$body_file"
+      return 1
+    fi
+    returned_digest=$(extract_http_header "$hdr_file" 'docker-content-digest')
+    if [[ -n "$returned_digest" && "$returned_digest" != "$expected_digest" ]]; then
+      echo "ci-packages: monolithic blob upload digest mismatch (got $returned_digest, expected $expected_digest)" >&2
       return 1
     fi
     return 0
@@ -1596,28 +1772,52 @@ ghcr_upload_blob() {
   local chunk_file="$scratch_dir/upload.chunk"
   local offset=0 mb_skip=0 chunk_len=0 end_byte=0
   while (( offset < blob_size )); do
-    dd if="$blob_file" of="$chunk_file" bs=1048576 skip="$mb_skip" count="$CHUNK_MIB" status=none
-    chunk_len=$(file_size_bytes "$chunk_file") || return 1
+    dd if="$blob_file" of="$chunk_file" bs=1048576 skip="$mb_skip" count="$CHUNK_MIB" status=none || {
+      rm -f -- "$chunk_file"
+      echo "ci-packages: failed to slice upload chunk at offset ${offset}" >&2
+      return 1
+    }
+    chunk_len=$(file_size_bytes "$chunk_file") || {
+      rm -f -- "$chunk_file"
+      return 1
+    }
     if (( chunk_len == 0 )); then
+      rm -f -- "$chunk_file"
       echo 'ci-packages: unexpected empty chunk during OCI upload' >&2
       return 1
     fi
+    if (( offset + chunk_len > blob_size || (offset + chunk_len < blob_size && chunk_len != CHUNK_BYTES) )); then
+      rm -f -- "$chunk_file"
+      echo "ci-packages: unexpected chunk size (${chunk_len} bytes at offset ${offset}/${blob_size})" >&2
+      return 1
+    fi
     end_byte=$((offset + chunk_len - 1))
+    : > "$hdr_file"
+    : > "$body_file"
     http_code=$(curl --silent --show-error --proto '=https' --tlsv1.2 \
       --connect-timeout 15 --max-time 300 \
       -X PATCH --config "$auth_cfg" \
       -H 'Content-Type: application/octet-stream' \
+      -H "Content-Length: ${chunk_len}" \
       -H "Content-Range: ${offset}-${end_byte}" \
+      -H 'Expect:' \
       --upload-file "$chunk_file" \
-      -D "$hdr_file" -o /dev/null -w '%{http_code}' \
-      "$upload_url") || return 1
+      -D "$hdr_file" -o "$body_file" -w '%{http_code}' \
+      "$upload_url") || {
+        rm -f -- "$chunk_file"
+        return 1
+      }
     if [[ "$http_code" != '202' && "$http_code" != '204' ]]; then
-      echo "ci-packages: chunk PATCH (${offset}-${end_byte}) returned HTTP $http_code" >&2
+      rm -f -- "$chunk_file"
+      ghcr_log_http_error "chunk PATCH (${offset}-${end_byte})" "$http_code" "$body_file"
       return 1
     fi
-    loc=$(awk 'tolower($1) == "location:" {gsub(/\r/, "", $2); print $2; exit}' "$hdr_file")
+    loc=$(extract_http_header "$hdr_file" 'location')
     if [[ -n "$loc" ]]; then
-      upload_url=$(normalize_ghcr_location "$loc") || return 1
+      upload_url=$(normalize_ghcr_location "$loc") || {
+        rm -f -- "$chunk_file"
+        return 1
+      }
     fi
     offset=$((offset + chunk_len))
     mb_skip=$((mb_skip + CHUNK_MIB))
@@ -1626,14 +1826,22 @@ ghcr_upload_blob() {
 
   sep='?'
   [[ "$upload_url" == *\?* ]] && sep='&'
+  : > "$hdr_file"
+  : > "$body_file"
   http_code=$(curl --silent --show-error --proto '=https' --tlsv1.2 \
     --connect-timeout 15 --max-time 120 \
     -X PUT --config "$auth_cfg" \
     -H 'Content-Length: 0' \
-    -o /dev/null -w '%{http_code}' \
+    -H 'Expect:' \
+    -D "$hdr_file" -o "$body_file" -w '%{http_code}' \
     "${upload_url}${sep}digest=${expected_digest}") || return 1
   if [[ "$http_code" != '201' && "$http_code" != '200' ]]; then
-    echo "ci-packages: chunked upload finalize PUT returned HTTP $http_code" >&2
+    ghcr_log_http_error 'chunked upload finalize PUT' "$http_code" "$body_file"
+    return 1
+  fi
+  returned_digest=$(extract_http_header "$hdr_file" 'docker-content-digest')
+  if [[ -n "$returned_digest" && "$returned_digest" != "$expected_digest" ]]; then
+    echo "ci-packages: chunked upload finalize PUT digest mismatch (got $returned_digest, expected $expected_digest)" >&2
     return 1
   fi
 }
@@ -1643,9 +1851,11 @@ cmd_push_oci() {
     usage
     exit 2
   fi
-  require_tools curl jq openssl awk dd || exit 1
+  require_tools curl jq openssl awk dd head tr || exit 1
   local pkg="$1" tag="$2" tar_zst="$3" revision="$4"
+  local license_spdx=''
   validate_package_tag "$pkg" "$tag" || exit 2
+  license_spdx=$(package_license_spdx "$pkg") || exit 2
   [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || {
     echo "ci-packages: invalid 40-hex revision SHA: $revision" >&2
     exit 2
@@ -1664,7 +1874,8 @@ cmd_push_oci() {
   local cfg_file="$scratch_dir/empty-config.json"
   local manifest_file="$scratch_dir/manifest.push.json"
   local hdr_file="$scratch_dir/manifest.push.hdr"
-  local layer_hex='' layer_digest='' layer_size='' manifest_hex='' expected_manifest_digest=''
+  local body_file="$scratch_dir/manifest.push.body"
+  local layer_hex='' layer_digest='' layer_size='' manifest_hex='' manifest_size='' expected_manifest_digest=''
   local returned_digest='' http_code=''
 
   printf '%s' "$EMPTY_CONFIG_JSON" > "$cfg_file"
@@ -1697,6 +1908,7 @@ cmd_push_oci() {
     --arg pkg "$pkg" \
     --arg tag "$tag" \
     --arg revision "$revision" \
+    --arg licenses "$license_spdx" \
     '{
       schemaVersion: 2,
       mediaType: $media_type,
@@ -1720,28 +1932,34 @@ cmd_push_oci() {
         "org.opencontainers.image.source": $source,
         "org.opencontainers.image.revision": $revision,
         "org.opencontainers.image.title": $pkg,
-        "org.opencontainers.image.version": $tag
+        "org.opencontainers.image.version": $tag,
+        "org.opencontainers.image.licenses": $licenses
       }
     }' > "$manifest_file"
 
   manifest_hex=$(sha256_file "$manifest_file") || exit 1
+  manifest_size=$(file_size_bytes "$manifest_file") || exit 1
   expected_manifest_digest="sha256:${manifest_hex}"
 
   ghcr_refuse_existing_tag "$pkg" "$tag" "$auth_cfg" || exit 1
 
+  : > "$hdr_file"
+  : > "$body_file"
   http_code=$(curl --silent --show-error --proto '=https' --tlsv1.2 \
     --connect-timeout 15 --max-time 120 \
     -X PUT --config "$auth_cfg" \
     -H "Content-Type: $OCI_MANIFEST_MEDIA_TYPE" \
+    -H "Content-Length: ${manifest_size}" \
+    -H 'Expect:' \
     --upload-file "$manifest_file" \
-    -D "$hdr_file" -o /dev/null -w '%{http_code}' \
+    -D "$hdr_file" -o "$body_file" -w '%{http_code}' \
     "https://ghcr.io/v2/${GHCR_OWNER}/${pkg}/manifests/${tag}") || exit 1
   if [[ "$http_code" != '201' && "$http_code" != '200' ]]; then
-    echo "ci-packages: manifest PUT returned HTTP $http_code for ${pkg}:${tag}" >&2
+    ghcr_log_http_error "manifest PUT for ${pkg}:${tag}" "$http_code" "$body_file"
     exit 1
   fi
 
-  returned_digest=$(awk 'tolower($1) == "docker-content-digest:" {gsub(/\r/, "", $2); print $2; exit}' "$hdr_file")
+  returned_digest=$(extract_http_header "$hdr_file" 'docker-content-digest')
   if [[ -n "$returned_digest" && "$returned_digest" != "$expected_manifest_digest" ]]; then
     echo "ci-packages: registry digest mismatch (got $returned_digest, computed $expected_manifest_digest)" >&2
     exit 1
