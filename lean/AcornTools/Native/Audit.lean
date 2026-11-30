@@ -289,12 +289,14 @@ private def auditLockedPackages (deps : Array AcornArtifacts.LockedDep)
         auditedUpstream := auditedUpstream + 1
   return auditedUpstream
 
-public unsafe def audit : IO Unit := do
+public unsafe def audit (hostApps : Bool := false) : IO Unit := do
   let allRootModules ← AcornModuleInventory.allTrackedModules
   let ctx ← AcornArtifacts.newGuardContext allRootModules true
   Lean.initSearchPath ctx.sysroot
   let modules ← AcornModuleInventory.projectModules
-  let nativeModules := modules.filter AcornModuleInventory.nativeModule
+  let nativeModules := modules.filter fun mod =>
+    AcornModuleInventory.nativeModule mod &&
+      (hostApps || !AcornModuleInventory.isDeferredHostAppModule mod)
   require (!nativeModules.isEmpty) "empty admitted native module inventory"
   let mut rootSpecs : Array String := #[]
   for mod in nativeModules do
@@ -532,11 +534,14 @@ private theorem execPackageImportAllowed_blocks_proof_pkgs_and_prefixes :
 end AcornNativeAudit
 
 public unsafe def main (args : List String) : IO UInt32 := do
-  unless args.isEmpty do
-    IO.eprintln "usage: native-audit"
-    return 1
+  let hostApps ← match args with
+    | [] => pure false
+    | ["host-apps"] => pure true
+    | _ =>
+      IO.eprintln "usage: native-audit [host-apps]"
+      return 1
   try
-    AcornNativeAudit.audit
+    AcornNativeAudit.audit hostApps
     return 0
   catch error =>
     IO.eprintln s!"native-audit: {error}"

@@ -1,7 +1,7 @@
 module
 
 import AcornTools.ModuleInventory
-import AcornTools.Ownership
+public import AcornTools.Ownership
 import AcornTools.OwnershipSource
 import AcornTools.TrackedFiles
 
@@ -46,7 +46,8 @@ def audits : IO Unit :=
       #["audit", "--arm", "differential"]].map fun args =>
     run "lean/.lake/build/bin/acorn-core" args (some "..")
 
-def admitAndBuild (keep : Lean.Name → Bool) : IO Unit := do
+def admitAndBuild (keep : Lean.Name → Bool)
+    (keepExe : String × Lean.Name → Bool := AcornOwnership.isCoreExecutable) : IO Unit := do
   AcornTrackedFiles.runTrackedHelper ".." #["sync-config", "--clean", ".."] true
   lake #["build", "lean-boundary-audit"]
   let modules ← AcornOwnershipAudit.sources
@@ -59,9 +60,10 @@ def admitAndBuild (keep : Lean.Name → Bool) : IO Unit := do
   (← IO.getStdout).flush
   let modules := modules.filter keep
   let waiting ← waiting.get
-  let late := AcornOwnership.executables.filter fun entry => waiting.contains entry.1
+  let activeExes := AcornOwnership.executables.filter keepExe
+  let late := activeExes.filter fun entry => waiting.contains entry.1
   let (lateModules, modules) := modules.partition fun name => late.any (·.2 == name)
-  let (lateTargets, executableTargets) := AcornOwnership.executables.partition late.contains
+  let (lateTargets, executableTargets) := activeExes.partition late.contains
   let requests (modules : Array Lean.Name) : Array String :=
     modules.map (fun name => "+" ++ name.toString) ++
       (modules.filter AcornModuleInventory.nativeModule).map
@@ -70,12 +72,24 @@ def admitAndBuild (keep : Lean.Name → Bool) : IO Unit := do
     lateTargets.map (·.1) ++ requests lateModules)
 
 def verify : IO Unit := do
-  admitAndBuild fun _ => true
+  admitAndBuild (!AcornModuleInventory.isDeferredHostAppModule ·)
   together [
     run ".lake/build/bin/lean-boundary-audit" #["compiled"] (whole := true),
     run ".lake/build/bin/native-audit" (whole := true),
     run ".lake/build/bin/ownership-audit" #["complete"] (whole := true)]
   IO.println "All required Lean checks passed, including proof, execution and corpus admission."
+
+def verifyHostApps : IO Unit := do
+  admitAndBuild (fun _ => true) (fun _ => true)
+  together [
+    run ".lake/build/bin/lean-boundary-audit" #["compiled-host-apps"] (whole := true),
+    run ".lake/build/bin/native-audit" #["host-apps"] (whole := true),
+    run ".lake/build/bin/ownership-audit" #["host-apps"] (whole := true)]
+  run ".lake/build/bin/viewer-audit" (whole := true)
+  run ".lake/build/bin/intent-check" #["--all-executables"] (whole := true)
+  lake #["env", ".lake/build/bin/regula-host-apps"]
+  IO.println ("All host-app checks passed, including " ++
+    "viewer/microduck boundaries, ownership, docs and Regula.")
 
 end AcornGate
 
@@ -85,13 +99,17 @@ def main (args : List String) : IO UInt32 := do
     | [] => AcornGate.verify
     | ["build-executing"] =>
       AcornGate.admitAndBuild fun name =>
-        !(`AcornVerif).isPrefixOf name && !(`AcornTools.AxiomPins).isPrefixOf name
-      IO.println "build-executing: sources admitted; modules outside AcornVerif except axiom pins and entries built"
+        !(`AcornVerif).isPrefixOf name &&
+          !(`AcornTools.AxiomPins).isPrefixOf name &&
+          !AcornModuleInventory.isDeferredHostAppModule name
+      IO.println ("build-executing: sources admitted; " ++
+        "core modules outside AcornVerif except axiom pins and entries built")
+    | ["host-apps"] => AcornGate.verifyHostApps
     | ["diagnostics"] =>
       AcornGate.lake #["build", "acorn-core"]
       AcornGate.audits
       IO.println "Optional mutation diagnostics passed; this is not ordinary merge verification."
-    | _ => throw (IO.userError "usage: acorn-gates [build-executing | diagnostics]")
+    | _ => throw (IO.userError "usage: acorn-gates [build-executing | host-apps | diagnostics]")
     return 0
   catch error =>
     IO.eprintln s!"acorn-gates: {error}"

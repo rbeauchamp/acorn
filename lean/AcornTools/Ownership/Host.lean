@@ -45,7 +45,9 @@ def anchors : Array (Name × Name × Name) := #[
   (`Acorn.Host.Checkpoint.Frame, `Acorn.Checkpoint.roundtrip, `Acorn.Checkpoint.decode),
   (`Acorn.Host.Checkpoint.Load, `Acorn.Checkpoint.load_nonmutation, `Acorn.Checkpoint.load),
   (`NativeApp.MutationAudit, `NativeApp.AuditArm.incumbent_profile,
-    `NativeApp.AuditArm.construction)
+    `NativeApp.AuditArm.construction),
+  (`Acorn.Host.ZeroJs, `Acorn.Host.Viewer.Html.admitZeroJsFile_spec,
+    `Acorn.Host.Viewer.Html.admitZeroJsFile)
 ]
 
 end AcornOwnership.Host

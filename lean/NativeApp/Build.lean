@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Host.Viewer.CoreTelemetry
+public import Acorn.Host.Telemetry.CoreTelemetry
 
 @[expose] public section
 

@@ -672,8 +672,24 @@ def validateConfig (text : String) : Except String (String × Array String) := d
       let pfx ← normalizePrefix s!"{ctx}.prefix" (← (← getRequiredField ctx eObj "prefix").getStr?)
       let reason := (← (← getRequiredField ctx eObj "reason").getStr?).trimAscii.toString
       if reason.isEmpty then throw s!"{ctx}.reason must not be empty"
-      unless pfx == "lean/AcornRung1Archive/" do
-        throw s!"unadmitted exclude prefix '{pfx}' outside frozen archive scope"
+      let deferredHostAppExcludes : Array String := #[
+        "lean/Acorn/Host/Viewer/",
+        "lean/NativeApp/Viewer.lean",
+        "lean/NativeApp/Assets.lean",
+        "lean/Entry/AcornViewer.lean",
+        "lean/Entry/MicroduckHost.lean",
+        "lean/Acorn/Host/Microduck/Session.lean",
+        "lean/Acorn/Host/Microduck/Loop.lean",
+        "lean/Acorn/Host/Microduck/Transport.lean",
+        "lean/Acorn/Host/Microduck/Driver.lean",
+        "lean/Acorn/Host/Microduck/Decisions.lean",
+        "lean/AcornTools/AxiomPins/Viewer.lean",
+        "lean/AcornTools/Corpus/Browser.lean",
+        "lean/AcornTools/ViewerAudit.lean",
+        "lean/AcornTools/RegulaHostApps.lean"
+      ]
+      unless pfx == "lean/AcornRung1Archive/" || deferredHostAppExcludes.contains pfx do
+        throw s!"unadmitted exclude prefix '{pfx}' outside frozen archive and deferred host-app scope"
       excludes := excludes.push pfx
   let ratchet ← normalizeRelFile "config.ratchet"
     (← (← getRequiredField "config" obj "ratchet").getStr?)

@@ -1,7 +1,7 @@
 module
 
 public import NativeApp.Build
-public import Acorn.Host.Viewer.NativeCore
+public import Acorn.Host.Telemetry.NativeCore
 public import Acorn.Host.Ansi
 public import Acorn.Host.AgentAudit
 public import Acorn.Host.Baseline

@@ -40,7 +40,9 @@ def entryUses : Array (Name × Array Name) := #[
   (`AcornTools.Corpus.Main, #[`AcornCorpus.check]),
   (`AcornTools.Gate, #[`AcornGate.verify]),
   (`AcornTools.Intent, #[`AcornIntentCheck.run]),
-  (`AcornTools.Frame, #[`AcornFrameCheck.run])
+  (`AcornTools.Frame, #[`AcornFrameCheck.run]),
+  (`AcornTools.ViewerAudit, #[`AcornViewerAudit.run]),
+  (`AcornTools.RegulaHostApps, #[`AcornRegulaHostApps.run])
 ]
 
 end AcornOwnership.EntryUses

@@ -1,0 +1,120 @@
+name: Verify Host Apps
+# Optional/path-filtered verification of the decoupled AcornViewer and AcornMicroduck
+# host applications, including full boundary, native, ownership, viewer-document,
+# intent executable, and pinned Regula checks across AcornViewer and AcornMicroduck.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - '.no-comments.json'
+      - 'lean/lakefile.lean'
+      - 'lean/lean-toolchain'
+      - 'lean/lake-manifest.json'
+      - 'lean/no-comments.pin'
+      - 'comment-ratchet.json'
+      - 'lean/Bootstrap.lean'
+      - 'lean/NativeApp.lean'
+      - 'lean/NativeApp/**'
+      - 'lean/Entry/AcornViewer.lean'
+      - 'lean/Entry/MicroduckHost.lean'
+      - 'lean/Entry/Forever.lean'
+      - 'lean/os/checkpoint-sync.c'
+      - 'lean/Acorn/Host/AuditPins.lean'
+      - 'lean/Acorn/Host/Control.lean'
+      - 'lean/Acorn/Host/Forever.lean'
+      - 'lean/Acorn/Host/Cli.lean'
+      - 'lean/Acorn/Host/AgentAdmission.lean'
+      - 'lean/Acorn/Host/CheckpointDiagnostic.lean'
+      - 'lean/Acorn/Host/WorldState.lean'
+      - 'lean/Acorn/Host/Viewer/**'
+      - 'lean/Acorn/Host/Microduck/**'
+      - 'lean/Acorn/Host/Telemetry/**'
+      - 'lean/Acorn/Host/ZeroJs.lean'
+      - 'lean/Acorn/Handcrafted/Microduck.lean'
+      - 'lean/AcornTools/**'
+      - 'docs/viewer-ux.md'
+      - 'scripts/gate.sh'
+      - 'scripts/shellcheck.sh'
+      - 'scripts/shellcheck.pin'
+      - 'scripts/tracked-files.sh'
+      - 'scripts/lean.sh'
+      - 'scripts/verify-host-apps.sh'
+      - '.github/workflows/verify-host-apps.yml'
+  workflow_dispatch:
+permissions: {}
+env:
+  ELAN_VERSION: 4.2.4
+  ELAN_SHA256: 42b94d4244e8353142c456ec0e4ca6528fd898a6c604d4059f494e706e431f63
+jobs:
+  host-apps:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Identify the commit to verify
+        id: commit
+        env:
+          ACORN_EVENT_NAME: ${{ github.event_name }}
+          ACORN_PULL_REQUEST_HEAD: ${{ github.event.pull_request.head.sha }}
+          ACORN_DISPATCH_SHA: ${{ github.sha }}
+        run: |
+          if [[ "$ACORN_EVENT_NAME" == "pull_request" ]]; then
+            sha="$ACORN_PULL_REQUEST_HEAD"
+          else
+            sha="$ACORN_DISPATCH_SHA"
+          fi
+          if [[ ! $sha =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::The $ACORN_EVENT_NAME event names no commit to verify."
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 2
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Confirm checked-out commit
+        env:
+          ACORN_VERIFY_SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$ACORN_VERIFY_SHA"
+      - name: Admit the runner image's system packages
+        run: |
+          status=0
+          for package in libc6-dev gcc g++ make dpkg-dev curl git libgmp-dev openssl coreutils; do
+            if [[ $(dpkg-query -W -f='${Status}' "$package" 2>/dev/null || true) == 'install ok installed' ]]; then
+              dpkg-query -W -f='${Package} ${Version}\n' "$package"
+            else
+              echo "::error::The runner image does not provide $package."
+              status=1
+            fi
+          done
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          exit "$status"
+      - name: Provision pinned elan
+        timeout-minutes: 2
+        run: |
+          archive="$RUNNER_TEMP/elan.tar.gz"
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 2 --retry-max-time 60 \
+            --output "$archive" \
+            "https://github.com/leanprover/elan/releases/download/v$ELAN_VERSION/elan-x86_64-unknown-linux-gnu.tar.gz"
+          sha256sum --check --strict <<< "$ELAN_SHA256  $archive"
+          tar -xzf "$archive" -C "$RUNNER_TEMP" elan-init
+          "$RUNNER_TEMP/elan-init" -y --no-modify-path --default-toolchain none
+          version="$(elan --version)"
+          echo "$version"
+          if [[ $version != "elan $ELAN_VERSION "* ]]; then
+            echo "::error::elan is not the pinned release $ELAN_VERSION."
+            exit 1
+          fi
+      - name: Provision pinned dependencies
+        timeout-minutes: 12
+        run: exec ./scripts/gate.sh provision
+      - name: Verify host applications and Regula proof verdict
+        timeout-minutes: 22
+        env:
+          ACORN_BASE_REF: ${{ github.event_name == 'pull_request' && format('refs/remotes/origin/{0}', github.base_ref) || '' }}
+        run: exec ./scripts/verify-host-apps.sh
