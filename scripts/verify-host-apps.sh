@@ -154,9 +154,10 @@ acorn_verify_host_apps() {
   ./scripts/tracked-files.sh admit-file --clean . \
     scripts/tracked-files.sh scripts/verify-host-apps.sh scripts/lean.sh \
     scripts/shellcheck.sh scripts/shellcheck.pin lean/no-comments.pin comment-ratchet.json
+  ./scripts/tracked-files.sh sync-config --clean --for-regula --admit-manifest .
   git diff --check
   git diff --cached --check
-  ./scripts/shellcheck.sh check scripts/verify-host-apps.sh scripts/tracked-files.sh
+  ./scripts/shellcheck.sh check scripts/verify-host-apps.sh scripts/tracked-files.sh scripts/lean.sh
   ./scripts/lean.sh build --wfail AcornViewer acorn-viewer AcornMicroduck microduck-host
   ./scripts/lean.sh exe acorn-gates host-apps
   verify_host_apps_no_comments

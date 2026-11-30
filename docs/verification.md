@@ -642,8 +642,8 @@ other packages' traces untouched) and writes the tracked-module stamp
 atomically through an exclusive temporary file (while `lean/Bootstrap.lean`
 writes its override file the same way) before invoking Lake
 (`-f lakefile.lean` through `Bootstrap.lean`,
-and default workspace resolution after shadow-config refusal for
-`scripts/regula.sh`), while `scripts/verify.sh` admits `scripts/shellcheck.sh` and `scripts/shellcheck.pin`
+and default workspace resolution after shadow-config refusal and manifest admission for
+`scripts/regula.sh` and `regula-host-apps`), while `scripts/verify.sh` admits `scripts/shellcheck.sh` and `scripts/shellcheck.pin`
 and delegates script linting to `./scripts/shellcheck.sh check`, which resolves only the dedicated
 pinned binary inside `lean/.lake/packages` (never searching the shell's executable path), verifies real-directory workspace
 containment, the platform binary's SHA-256 digest and a successful `--version` match against the
@@ -1532,18 +1532,22 @@ The hot claim is the modules of the default targets of the Lake configuration
 and every module of the package that their imports reach. The default targets
 are the libraries Acorn, AcornVerif, NativeApp, Bootstrap and AcornDocument.
 They hold every active (non-archive), non-deferred Acorn theorem: the
-non-deferred executing definitions with the theorems stated beside them (while
+non-deferred executing definitions with the theorems stated beside them (including
 the five non-deferred Microduck modules under `lean/Acorn/Host/Microduck/` —
-Action, Bridge, Decimal, Sensing and Wire — belong to AcornMicroduck in
-`lean/lakefile.lean`, remain non-deferred in `AcornModuleInventory`, and stay
-transitively claimed in hot Regula via `Acorn.Handcrafted.Microduck` and
-`AcornVerif.Decimal`), the active proof library, the non-viewer native
+Action, Bridge, Decimal, Sensing and Wire — together with the hot decision
+registries `lean/Acorn/Handcrafted/Microduck/Decisions.lean` and
+`lean/Acorn/Host/Telemetry/Decisions.lean`, all belonging directly to Acorn in
+`lean/lakefile.lean`), the active proof library, the non-viewer native
 application, the build launcher, and the names that the document audit admits
 from outside the project with the theorem that states what an admitted name is.
 The non-default host-app libraries AcornViewer and AcornMicroduck live outside
-the hot default targets and hold the viewer and deferred Microduck theorems;
-`regula-host-apps` in `./scripts/verify-host-apps.sh` claims them through
-Regula v0.16.1 under the same standard-logical profile. A theorem can mention
+the hot default targets and hold the viewer and deferred Microduck theorems
+(the five deferred Microduck modules Session, Loop, Transport, Driver and
+Decisions); `regula-host-apps` in `./scripts/verify-host-apps.sh` claims them
+through Regula v0.16.1 under the same standard-logical profile after enforcing
+clean-HEAD admission, shadow-config refusal and manifest admission, and
+`acorn-gates` passes only when `regula-host-apps` exits 0 with Regula's exact
+final proof-verdict line on the real path of `lean/`. A theorem can mention
 only declarations of the modules its own module imports, so every definition of
 the package that a
 claimed theorem is about is claimed as well. `lake lint` imports the claimed
@@ -1659,8 +1663,9 @@ namespace `Acorn.Decisions`) belongs to Acorn — except
 `lean/Acorn/Host/Viewer/Decisions.lean`, which belongs to AcornViewer, and
 `lean/Acorn/Host/Microduck/Decisions.lean`, which belongs to AcornMicroduck
 (both claimed by `regula-host-apps` in `./scripts/verify-host-apps.sh`) — so
-Regula's hot or host-app claim covers it, and it registers no function of
-another library. Only executing decision
+Regula's hot or host-app claim covers it, and `ownership-audit` refuses any
+registration, kinded contract, or anchored statement in a decision registry
+whose subject function belongs to another library. Only executing decision
 registries may import Regula's registration type. No module may import any
 executing or proof decision registry, so no entry point links what they declare;
 the boundary audit admits executing decision registries with the proof sources

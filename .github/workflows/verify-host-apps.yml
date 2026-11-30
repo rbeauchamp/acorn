@@ -31,6 +31,7 @@ on:
       - 'lean/Acorn/Host/Telemetry/**'
       - 'lean/Acorn/Host/ZeroJs.lean'
       - 'lean/Acorn/Handcrafted/Microduck.lean'
+      - 'lean/Acorn/Handcrafted/Microduck/**'
       - 'lean/AcornTools/**'
       - 'docs/viewer-ux.md'
       - 'scripts/gate.sh'
@@ -40,7 +41,6 @@ on:
       - 'scripts/lean.sh'
       - 'scripts/verify-host-apps.sh'
       - '.github/workflows/verify-host-apps.yml'
-  workflow_dispatch:
 permissions: {}
 env:
   ELAN_VERSION: 4.2.4
@@ -55,31 +55,32 @@ jobs:
       - name: Identify the commit to verify
         id: commit
         env:
-          ACORN_EVENT_NAME: ${{ github.event_name }}
           ACORN_PULL_REQUEST_HEAD: ${{ github.event.pull_request.head.sha }}
-          ACORN_DISPATCH_SHA: ${{ github.sha }}
         run: |
-          if [[ "$ACORN_EVENT_NAME" == "pull_request" ]]; then
-            sha="$ACORN_PULL_REQUEST_HEAD"
-          else
-            sha="$ACORN_DISPATCH_SHA"
-          fi
+          sha="$ACORN_PULL_REQUEST_HEAD"
           if [[ ! $sha =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::The $ACORN_EVENT_NAME event names no commit to verify."
+            echo "::error::The $GITHUB_EVENT_NAME event names no commit to verify."
             exit 1
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 2
         with:
-          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
           fetch-depth: 0
       - name: Confirm checked-out commit
         env:
           ACORN_VERIFY_SHA: ${{ steps.commit.outputs.sha }}
+          ACORN_BASE_BRANCH: ${{ github.base_ref }}
         run: |
           test "$(git rev-parse HEAD)" = "$ACORN_VERIFY_SHA"
+          if [[ -z "$ACORN_BASE_BRANCH" ]]; then
+            echo "::error::The $GITHUB_EVENT_NAME event names no base branch."
+            exit 1
+          fi
+          base_commit="$(git rev-parse --verify "refs/remotes/origin/${ACORN_BASE_BRANCH}^{commit}")"
+          git merge-base "$base_commit" HEAD >/dev/null
       - name: Admit the runner image's system packages
         run: |
           status=0
@@ -116,5 +117,5 @@ jobs:
       - name: Verify host applications and Regula proof verdict
         timeout-minutes: 22
         env:
-          ACORN_BASE_REF: ${{ github.event_name == 'pull_request' && format('refs/remotes/origin/{0}', github.base_ref) || '' }}
+          ACORN_BASE_REF: refs/remotes/origin/${{ github.base_ref }}
         run: exec ./scripts/verify-host-apps.sh

@@ -3,6 +3,7 @@ module
 import Lean.ImportingFlag
 import Regula.Shell
 import Regula.Workspace
+import AcornTools.TrackedFiles
 
 public section
 
@@ -29,7 +30,10 @@ private unsafe def hostAppsTable :
       IO.getEnv name
   | other => Regula.Effect.table Lean.enableInitializersExecution hostAppsLakeCalls other
 
-unsafe def run : IO UInt32 :=
+unsafe def run : IO UInt32 := do
+  AcornTrackedFiles.verifyGitRoot "." "lean/" true
+  AcornTrackedFiles.runTrackedHelper ".."
+    #["sync-config", "--clean", "--for-regula", "--admit-manifest", ".."] true
   (Regula.Effect.Prog.interpret hostAppsTable
     (Regula.Shell.run ["standard-logical"])).toIO
 
@@ -39,4 +43,8 @@ unsafe def main (args : List String) : IO UInt32 := do
   unless args.isEmpty do
     IO.eprintln "usage: regula-host-apps"
     return 1
-  AcornRegulaHostApps.run
+  try
+    AcornRegulaHostApps.run
+  catch error =>
+    IO.eprintln s!"regula-host-apps: {error}"
+    return 1

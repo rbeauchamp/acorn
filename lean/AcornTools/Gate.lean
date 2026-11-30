@@ -46,9 +46,20 @@ def audits : IO Unit :=
       #["audit", "--arm", "differential"]].map fun args =>
     run "lean/.lake/build/bin/acorn-core" args (some "..")
 
+def lastLine (text : String) : String :=
+  let body := if text.endsWith "\n" then (text.dropEnd 1).toString else text
+  match (body.splitOn "\n").reverse with
+  | line :: _ => line
+  | [] => ""
+
 def admitAndBuild (keep : Lean.Name → Bool)
-    (keepExe : String × Lean.Name → Bool := AcornOwnership.isCoreExecutable) : IO Unit := do
-  AcornTrackedFiles.runTrackedHelper ".." #["sync-config", "--clean", ".."] true
+    (keepExe : String × Lean.Name → Bool := AcornOwnership.isCoreExecutable)
+    (forRegula : Bool := false) : IO Unit := do
+  let syncArgs := if forRegula then
+    #["sync-config", "--clean", "--for-regula", "--admit-manifest", ".."]
+  else
+    #["sync-config", "--clean", ".."]
+  AcornTrackedFiles.runTrackedHelper ".." syncArgs true
   lake #["build", "lean-boundary-audit"]
   let modules ← AcornOwnershipAudit.sources
   let waiting ← IO.mkRef #[]
@@ -71,6 +82,22 @@ def admitAndBuild (keep : Lean.Name → Bool)
   lake (#["build"] ++ requests modules ++ executableTargets.map (·.1) ++
     lateTargets.map (·.1) ++ requests lateModules)
 
+def runRegulaHostApps : IO Unit := do
+  let started ← IO.monoMsNow
+  let process ← AcornTrackedFiles.bootstrapProcess #["env", ".lake/build/bin/regula-host-apps"]
+  let output ← IO.Process.output
+    { process with env := #[("REGULA_FULL", none), ("REGULA_PROOF", none)] }
+  IO.eprint output.stderr
+  IO.print output.stdout
+  IO.println s!"check {process.cmd}: {(← IO.monoMsNow) - started} ms; status {output.exitCode}"
+  (← IO.getStdout).flush
+  let realLean ← IO.FS.realPath "."
+  let expected :=
+    s!"regula: proof verdict: pass, which says nothing about what ran during the build, on {realLean}"
+  let verdict := lastLine output.stdout
+  unless output.exitCode == 0 && verdict == expected do
+    throw (IO.userError s!"regula-host-apps exited {output.exitCode} with last line: {verdict}")
+
 def verify : IO Unit := do
   admitAndBuild (!AcornModuleInventory.isDeferredHostAppModule ·)
   together [
@@ -80,14 +107,14 @@ def verify : IO Unit := do
   IO.println "All required Lean checks passed, including proof, execution and corpus admission."
 
 def verifyHostApps : IO Unit := do
-  admitAndBuild (fun _ => true) (fun _ => true)
+  admitAndBuild (fun _ => true) (fun _ => true) (forRegula := true)
   together [
     run ".lake/build/bin/lean-boundary-audit" #["compiled-host-apps"] (whole := true),
     run ".lake/build/bin/native-audit" #["host-apps"] (whole := true),
     run ".lake/build/bin/ownership-audit" #["host-apps"] (whole := true)]
   run ".lake/build/bin/viewer-audit" (whole := true)
   run ".lake/build/bin/intent-check" #["--all-executables"] (whole := true)
-  lake #["env", ".lake/build/bin/regula-host-apps"]
+  runRegulaHostApps
   IO.println ("All host-app checks passed, including " ++
     "viewer/microduck boundaries, ownership, docs and Regula.")
 

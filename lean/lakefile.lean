@@ -107,7 +107,13 @@ private def isViewerLibPath (rel : String) : Bool :=
     rel == "NativeApp/Viewer.lean" || rel == "NativeApp/Assets.lean"
 
 private def isMicroduckLibPath (rel : String) : Bool :=
-  rel == "Acorn/Host/Microduck.lean" || rel.startsWith "Acorn/Host/Microduck/"
+  #[
+    "Acorn/Host/Microduck/Session.lean",
+    "Acorn/Host/Microduck/Loop.lean",
+    "Acorn/Host/Microduck/Transport.lean",
+    "Acorn/Host/Microduck/Driver.lean",
+    "Acorn/Host/Microduck/Decisions.lean"
+  ].contains rel
 
 private def trackedPackageEntries : Array String :=
   run_io (trackedEntriesIn __dir__ "lean/")
