@@ -182,35 +182,4 @@ public def runTrackedHelper (repoRoot : System.FilePath) (args : Array String)
     (requireClean : Bool := true) : IO Unit :=
   discard (runTrackedHelperStdout repoRoot args requireClean)
 
-private def byteHex (b : UInt8) : String :=
-  let digits := "0123456789abcdef".toList
-  let hi := digits[(b >>> 4).toNat]?.getD '0'
-  let lo := digits[(b &&& 0x0f).toNat]?.getD '0'
-  String.ofList [hi, lo]
-
-private def randomHex8 : IO String := do
-  let bytes ← IO.getRandomBytes 8
-  let mut out := ""
-  for b in bytes.data do
-    out := out ++ byteHex b
-  return out
-
-public def writeFileAtomicExclusive (path : System.FilePath) (text : String) : IO Unit := do
-  let pid ← IO.Process.getPID
-  for _ in [:16] do
-    let suffix ← randomHex8
-    let tmp : System.FilePath := s!"{path}.{pid}.{suffix}.tmp"
-    let handle? ← try some <$> IO.FS.Handle.mk tmp .writeNew catch error =>
-      if error matches .alreadyExists .. then pure none else throw error
-    if let some h := handle? then
-      try
-        h.putStr text
-        h.flush
-        IO.FS.rename tmp path
-      catch error =>
-        try IO.FS.removeFile tmp catch _ => pure ()
-        throw error
-      return
-  throw (IO.userError s!"unable to allocate exclusive temporary file for {path}")
-
 end AcornTrackedFiles

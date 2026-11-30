@@ -5,11 +5,6 @@
 /lean/lakefile.lean @rbeauchamp
 /lean/lean-toolchain @rbeauchamp
 /lean/lake-manifest.json @rbeauchamp
-/site/lakefile.toml @rbeauchamp
-/site/lean-toolchain @rbeauchamp
-/site/lake-manifest.json @rbeauchamp
-/site/AcornSite/ @rbeauchamp
-/site/Main.lean @rbeauchamp
 /lean/AcornTools/ @rbeauchamp
 /lean/AcornTools.lean @rbeauchamp
 /lean/Bootstrap.lean @rbeauchamp

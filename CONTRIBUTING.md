@@ -239,7 +239,7 @@ proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
 - **Files a challenge may touch:** modify only the modules and documents the
   challenge names (such as the modules that hold its proofs in `lean/Acorn/` or
   `lean/AcornVerif/`, the decision registries (`lean/Acorn/**/Decisions.lean` and
-  `lean/AcornVerif/**/Decisions.lean`), `docs/` or `site/`). A challenge with
+  `lean/AcornVerif/**/Decisions.lean`), or `docs/`). A challenge with
   registered targets also adds its entries to `lean/AcornVerif/Landings.lean`,
   and changes nothing under `lean/AcornVerif/Targets/` and no definition that a
   registered target names, which together are its contract. Record citations and
@@ -248,9 +248,8 @@ proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
   [review and delivery](AGENTS.md#review-and-delivery) rather than adding Lean
   comments under `.no-comments.json`. Files that make up Acorn's trusted base
   (`scripts/`, `lean/lakefile.lean`, `lean/lean-toolchain`,
-  `lean/lake-manifest.json`, `site/lakefile.toml`, `site/lean-toolchain`,
-  `site/lake-manifest.json`, `site/AcornSite/`, `site/Main.lean`,
-  `lean/AcornTools/`, `lean/AcornTools.lean`, `lean/Bootstrap.lean`, `lean/os/`,
+  `lean/lake-manifest.json`, `lean/AcornTools/`, `lean/AcornTools.lean`,
+  `lean/Bootstrap.lean`, `lean/os/`,
   `.no-mistakes.yaml`, `.no-comments.json`, `comment-ratchet.json`,
   `lean/no-comments.pin` and `.github/`), governance and policy files
   (`SECURITY.md`, `GOVERNANCE.md`, `AGENTS.md`, `CONTRIBUTING.md`, `MISSION.md`,

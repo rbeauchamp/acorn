@@ -939,20 +939,11 @@ provision_lean_workspace() {
   lake -f lakefile.lean build regulaInterface leanIntentBridge leanIntentNative
 }
 
-provision_site_workspace() {
-  dependency_git
-  cd site
-  # Verso's modules and the shared library its documents load.
-  lake -f lakefile.toml build verso/VersoManual verso/VersoManual:shared
-}
-
 provision_state='running'
 provision_start="$SECONDS"
 step 'provisioning the pinned dependencies'
 run_fg_group "$gate_scratch/prov-tmp" provision_lean_workspace
 run_fg_exec "$gate_scratch/prov-tmp" ./scripts/lean.sh provision-status
-run_fg_exec "$gate_scratch/prov-tmp" ./scripts/tracked-files.sh admit-site --clean .
-run_fg_group "$gate_scratch/prov-tmp" provision_site_workspace
 check_nc_cache_dirs allow-missing
 if [[ ! -L "$nc_bin" && -e "$nc_bin" && ! -f "$nc_bin" ]]; then
   echo "gate: refusing unexpected non-regular cache entry: $nc_bin" >&2

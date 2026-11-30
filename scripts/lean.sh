@@ -118,8 +118,7 @@ requires_clean_exe() {
   fi
   case "$target" in
     acorn-gates)
-      if [[ ( "$#" == 2 && "$1" == "site" && "$2" == "write" ) ||
-            ( "$#" == 1 && "$1" == "diagnostics" ) ]]; then
+      if [[ "$#" == 1 && "$1" == "diagnostics" ]]; then
         return 1
       fi
       return 0 ;;
