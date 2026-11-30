@@ -34,6 +34,18 @@ theorem rung_grid_blind (mode : TaskFeatureMode) {agent : Kernel.Agent Grid.inte
   forked_blind_grid mode witnessLive duskLive 7 dusk_carried blind bound limit horizon returns
     one two admits
 
+theorem rung_grid_blind_reward (mode : TaskFeatureMode) {agent : Kernel.Agent Grid.interface}
+    (blind : Kernel.FeedbackDriven (fun percept : Percept Grid.interface => percept.reward) agent)
+    (bound limit horizon returns : ℕ)
+    {κ μ : Type} (one : (rungForks mode).Index → κ) (two : (rungForks mode).Index → μ)
+    (admits : (rungForks mode).Index → (ℕ → Bool) → ℕ → Prop) :
+    ¬ Kernel.MastersGridBy (rungForks mode) (rungForkGoals mode) 7 bound one two limit horizon
+      returns admits agent :=
+  rung_grid_blind mode
+    (fun first second time same => blind first second time
+      (fun earlier within => congrArg Prod.fst (same earlier within)))
+    bound limit horizon returns one two admits
+
 theorem rung_grid_hybrid (mode : TaskFeatureMode) {E Core V : Type}
     (select : E → V → Kernel.Act Grid.interface × E) (core : Core) (seed : E)
     (prefer : Core → Binary32 × Bool → V)
