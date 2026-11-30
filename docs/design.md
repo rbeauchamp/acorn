@@ -2314,6 +2314,21 @@ restores every agent is reached (`CurrentCheckpoint.loader_reaches`) and the typ
 bounds neither of its naturals, so the bound does not hold of every reached agent (*argued*);
 a host runs a loaded agent only after a new session.
 
+Quotienting `AgentConstruction.State` by `CurrentAccounting.learners` drops the evaluator's
+session—the memory that the agent's decisions read (`CurrentMemoryFinite.sameLearners`,
+`CurrentMemoryFinite.Memory`). [The construction-memory finiteness
+proof](../lean/AcornVerif/CurrentMemoryFinite.lean) normalizes each `TemporalControl` via
+`CurrentAccounting.relabel` to `Stats.initial` (`canonicalControl`), encodes with `controlFormat`
+(`controlBytes`, `controlCode`), establishes injectivity across every profile, criterion,
+dimension, planning selection, and step order via `CurrentImage.controlFormat_exact` and
+`CurrentRunningMemory.code_injective` (`controlCode_injective`, `memoryCode_injective`), and
+bounds encoded length unconditionally via `CurrentCheckpointSize.controlFormat_fits`
+(`initial_stats_allowed`, `controlBytes_length`). The quotient therefore embeds in bit strings of
+8 · (`imageBytes` + 1) bits (`memory_bits`) and is finite (`memory_finite`, `quotient_finite`)
+for every `AgentConstruction` with no `Running` or checkpoint-support hypothesis; constructing
+the full agent with that memory and proving `ActsAsExecuted` and resumption remain in step 5 of
+[#215](https://github.com/rbeauchamp/acorn/issues/215).
+
 [The memories of a kernel run](../lean/AcornVerif/CurrentKernelMemory.lean) are agents of
 running states. For a construction of the default step order, from the agent of a running
 state and on a grid percept, the executed step returns the agent of a running state
