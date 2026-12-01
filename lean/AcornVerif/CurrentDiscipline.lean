@@ -1492,7 +1492,7 @@ private theorem select_primitive_preserves_hierarchy
       | some pair =>
         simp only [hRs, bind, Option.bind, pure, Option.some.injEq, Prod.mk.injEq] at hS
         have hOriginNone : comm.origin = none := by
-          have hEp := state.episodes.2 noHier
+          have hEp := state.episodes.2.1 noHier
           unfold TemporalControl.activeSlot at hEp
           rw [← hPrepPhase, hPh] at hEp
           cases hOr : comm.origin with
@@ -1595,7 +1595,7 @@ theorem actOrdered_primitive_preserves_hierarchy (order : StepOrder)
             | some pair =>
               simp only [hRs, bind, Option.bind, pure, Option.some.injEq, Prod.mk.injEq] at hS
               have hOriginNone : comm.origin = none := by
-                have hEp := state.episodes.2 noHier
+                have hEp := state.episodes.2.1 noHier
                 unfold TemporalControl.activeSlot at hEp
                 rw [← hPrepPhase, hPh] at hEp
                 cases hOr : comm.origin with
@@ -2839,9 +2839,10 @@ structure DisciplineStepCoupled (order : StepOrder)
   turnover : LocalizedTurnoverStep order state percept
   noResetReported : ∀ r, OneStream.Update.reset ∉ executedUpdates order state (percept, r)
   onArrival : OnArrival (executedStepEvents order state percept)
+  onceOnly : OnceOnlyNoReplay (executedStepEvents order state percept)
   eventBound :
     (executedStepEvents order state percept).length ≤
-      executedMaxEventBound interface.layout.length
+      executedEventBound interface.layout.length
 
 theorem actOrdered_discipline_coupled (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
@@ -2860,23 +2861,31 @@ theorem actOrdered_discipline_coupled (order : StepOrder)
   noResetReported _ :=
     (reset_not_mem_toUpdate_iff _).mpr (executedStepEvents_no_reset order state percept)
   onArrival := executedStepEvents_onArrival order state percept
-  eventBound := executedStepEvents_length_le_unconditional order state percept
+  onceOnly := executedStepEvents_onceOnlyNoReplay order state percept
+  eventBound := executedStepEvents_length_le order state percept
 
 theorem actOrdered_discipline_and_onceOnly (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
-    (percept : Percept interface) (unlinked : ExecutingUnlinked state.control) :
+    (percept : Percept interface) :
     DisciplineStepCoupled order state percept ∧ StepCoupled order state percept :=
   ⟨actOrdered_discipline_coupled order state percept,
-   actOrdered_step_coupled order state percept unlinked⟩
+   actOrdered_step_coupled order state percept⟩
+
+theorem reached_discipline_and_onceOnly (construction : AgentConstruction)
+    (state : Agent Grid.interface construction.profile construction.config construction.criterion
+      construction.dimension construction.planning)
+    (_ : construction.Reached state) (percept : Percept Grid.interface) :
+    DisciplineStepCoupled construction.order state percept ∧
+      StepCoupled construction.order state percept :=
+  actOrdered_discipline_and_onceOnly construction.order state percept
 
 theorem coldReached_discipline_and_onceOnly (construction : AgentConstruction)
     (state : Agent Grid.interface construction.profile construction.config construction.criterion
       construction.dimension construction.planning)
-    (cold : ColdReached construction state) (percept : Percept Grid.interface) :
+    (_ : ColdReached construction state) (percept : Percept Grid.interface) :
     DisciplineStepCoupled construction.order state percept ∧
       StepCoupled construction.order state percept :=
   actOrdered_discipline_and_onceOnly construction.order state percept
-    (coldReached_executingUnlinked construction cold)
 
 end ExactPlanning
 

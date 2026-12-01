@@ -289,4 +289,115 @@ theorem relabeled_unloaded (construction : AgentConstruction) (payload : Payload
     (by rw [word]; exact fun same => other (StepOrder.tag_injective _ _ same))
     replaced.tag_small (by rw [word]; exact saved.tag_small) image
 
+theorem image_executingUnlinked (construction : AgentConstruction) (image : construction.Image) :
+    image.image.control.ExecutingUnlinked :=
+  image.image.episodes.2.2
+
+theorem admitPayload_executingUnlinked (construction : AgentConstruction) (payload : Payload)
+    (image : construction.Image) (_ : admitPayload construction payload = .ok image) :
+    image.image.control.ExecutingUnlinked :=
+  image_executingUnlinked construction image
+
+theorem loadCandidate_executingUnlinked (construction : AgentConstruction) (bytes : List UInt8)
+    (image : construction.Image) (_ : loadCandidate construction bytes = .ok image) :
+    image.image.control.ExecutingUnlinked :=
+  image_executingUnlinked construction image
+
+theorem reached_executingUnlinked (construction : AgentConstruction)
+    {agent : Agent Grid.interface construction.profile construction.config
+      construction.criterion construction.dimension construction.planning}
+    (_ : construction.Reached agent) :
+    agent.control.ExecutingUnlinked :=
+  agent.episodes.2.2
+
+theorem imagePack_refuses_unlinked {interface : Interface} {profile : FeatureProfile}
+    {config : Features.Config} {criterion : Criterion} {dimension : Dimension}
+    (control : TemporalControl interface profile config criterion dimension)
+    (violated : ¬ control.ExecutingUnlinked) :
+    imagePack control = none := by
+  unfold imagePack
+  split
+  · split
+    · rename_i episodes
+      exact absurd episodes.2.2 violated
+    · rfl
+  · rfl
+
+theorem imagePack_refuses_active_following {interface : Interface} {profile : FeatureProfile}
+    {config : Features.Config} {criterion : Criterion} {dimension : Dimension}
+    (control : TemporalControl interface profile config criterion dimension)
+    (slot : Fin Acorn.FeatureConstants.skillCount) (following : Following)
+    (active : control.activeSlot = some slot)
+    (linked : (control.runtime.lifecycle.consumers.skills.get slot).following = some following) :
+    imagePack control = none :=
+  imagePack_refuses_unlinked control fun unlinked => by
+    have cleared := unlinked.1 slot active
+    rw [linked] at cleared
+    cases cleared
+
+theorem imageFormat_decode_refuses_unlinked (construction : AgentConstruction)
+    (control : TemporalControl Grid.interface construction.profile construction.config
+      construction.criterion construction.dimension)
+    (violated : ¬ control.ExecutingUnlinked) (suffix : List UInt8) :
+    (imageFormat construction).decode
+      ((controlFormat Grid.interface construction.profile construction.config
+        construction.criterion construction.dimension).encode control ++ suffix) = none := by
+  have decoded := (CurrentImage.controlFormat_exact Grid.interface construction.profile
+    construction.config construction.criterion construction.dimension).lawful control suffix
+  simp only [imageFormat, agentImageFormat, Format.map, Format.filterMap, decoded,
+    bind, Option.bind, imagePack_refuses_unlinked control violated]
+
+theorem admitPayload_refuses_unlinked (construction : AgentConstruction) (header : Header)
+    (gain : RewardRate) (headerOk : admitHeader construction header = .ok gain)
+    (control : TemporalControl Grid.interface construction.profile construction.config
+      construction.criterion construction.dimension)
+    (violated : ¬ control.ExecutingUnlinked) :
+    admitPayload construction
+      ⟨header, (controlFormat Grid.interface construction.profile construction.config
+        construction.criterion construction.dimension).encode control⟩ = .error .corrupt := by
+  have refused := imageFormat_decode_refuses_unlinked construction control violated []
+  rw [List.append_nil] at refused
+  unfold admitPayload
+  rw [headerOk]
+  simp only [bind, Except.bind, refused, throw, throwThe, MonadExceptOf.throw]
+
+theorem loadCandidate_refuses_unlinked (construction : AgentConstruction) (header : Header)
+    (gain : RewardRate) (headerOk : admitHeader construction header = .ok gain)
+    (control : TemporalControl Grid.interface construction.profile construction.config
+      construction.criterion construction.dimension)
+    (violated : ¬ control.ExecutingUnlinked) :
+    loadCandidate construction (encode
+      ⟨header, (controlFormat Grid.interface construction.profile construction.config
+        construction.criterion construction.dimension).encode control⟩) = .error .corrupt := by
+  let payload : Payload :=
+    ⟨header, (controlFormat Grid.interface construction.profile construction.config
+      construction.criterion construction.dimension).encode control⟩
+  have large := encoded_minimum payload
+  obtain ⟨rest, decHeader⟩ := encoded_header payload
+  have magicOk : (encode payload).take magic.length = magic := by
+    simp [Checkpoint.encode, List.append_assoc]
+  change loadCandidate construction (encode payload) = .error .corrupt
+  unfold loadCandidate
+  simp only [show ¬(encode payload).length < 72 by omega, decide_false, magicOk,
+    bne_self_eq_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte, decHeader]
+  have headerOk' : admitHeader construction payload.header = .ok gain := headerOk
+  rw [headerOk']
+  simp only [bind, Except.bind, roundtrip]
+  exact admitPayload_refuses_unlinked construction header gain headerOk control violated
+
+theorem loadCandidate_refuses_active_following (construction : AgentConstruction) (header : Header)
+    (gain : RewardRate) (headerOk : admitHeader construction header = .ok gain)
+    (control : TemporalControl Grid.interface construction.profile construction.config
+      construction.criterion construction.dimension)
+    (slot : Fin Acorn.FeatureConstants.skillCount) (following : Following)
+    (active : control.activeSlot = some slot)
+    (linked : (control.runtime.lifecycle.consumers.skills.get slot).following = some following) :
+    loadCandidate construction (encode
+      ⟨header, (controlFormat Grid.interface construction.profile construction.config
+        construction.criterion construction.dimension).encode control⟩) = .error .corrupt :=
+  loadCandidate_refuses_unlinked construction header gain headerOk control fun unlinked => by
+    have cleared := unlinked.1 slot active
+    rw [linked] at cleared
+    cases cleared
+
 end AcornVerif.CurrentCheckpoint

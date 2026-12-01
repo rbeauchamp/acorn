@@ -148,6 +148,9 @@ theorem Checkpoint_instDecidableEnsembleAligned_registered :
 theorem Checkpoint_instDecidableEnsembleDistinct_registered :
     Regula.RegisteredDecision @Checkpoint.instDecidableEnsembleDistinct := ⟨⟩
 
+theorem Checkpoint_instDecidableExecutingUnlinked_registered :
+    Regula.RegisteredDecision @Checkpoint.instDecidableExecutingUnlinked := ⟨⟩
+
 theorem Checkpoint_instDecidableEpisodes_registered :
     Regula.RegisteredDecision @Checkpoint.instDecidableEpisodes := ⟨⟩
 

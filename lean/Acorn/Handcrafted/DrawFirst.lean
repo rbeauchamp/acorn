@@ -671,4 +671,212 @@ theorem TemporalControl.settle_framed (state : TemporalControl interface profile
       exact TemporalControl.startOption_framed _ state learnedKept models features start goal _
         reward
 
+private theorem vec_get {α : Type _} {n : Nat} (v : Vector α n) (i : Fin n) :
+    v.get i = v[i.val] := rfl
+
+theorem TemporalControl.settle_frozen_skills
+    (state : TemporalControl interface profile config criterion dimension)
+    (owed : Owed interface profile config criterion dimension)
+    (models : OptionModelOps criterion dimension) (features : SwiftTd.ActiveSet dimension)
+    (reward : Binary32) (goal : Bool) (frozen : profile.mode = .frozen) :
+    (state.settle owed models features reward goal).runtime.lifecycle.consumers.skills =
+      state.runtime.lifecycle.consumers.skills := by
+  have frozenBool : (profile.mode != .frozen) = false := by simp [frozen]
+  have oweSkills : ∀ t : TemporalControl interface profile config criterion dimension,
+      (t.oweReward reward).runtime.lifecycle.consumers.skills =
+        t.runtime.lifecycle.consumers.skills := by
+    intro t
+    unfold TemporalControl.oweReward
+    split <;> rfl
+  have skipSkills : ∀ t : TemporalControl interface profile config criterion dimension,
+      t.skipMeta.runtime.lifecycle.consumers.skills =
+        t.runtime.lifecycle.consumers.skills := by
+    intro t
+    unfold TemporalControl.skipMeta
+    split <;> rfl
+  cases owed with
+  | settled => rfl
+  | served skip =>
+    cases skip <;>
+      simp only [TemporalControl.settle, ↓reduceIte, Bool.false_eq_true, skipSkills, oweSkills]
+  | continuing slot activation next drawn =>
+    simp only [TemporalControl.settle, skipSkills, TemporalControl.creditOption_eq,
+      Skill.creditTemporal_def, OptionActivation.learning, frozenBool, Bool.false_and,
+      Bool.false_eq_true, ↓reduceIte, Skill.optionCredit_def, TemporalControl.withSkill]
+    rw [← oweSkills state]
+    apply Vector.ext
+    intro i hi
+    by_cases same : slot.val = i
+    · subst same
+      simp [vec_get]
+    · simp [Vector.getElem_set_ne slot.isLt hi same]
+  | boundary closing decision start =>
+    have learnMetaSkills : ∀ t : TemporalControl interface profile config criterion dimension,
+        (t.learnMeta features decision).runtime.lifecycle.consumers.skills =
+          t.runtime.lifecycle.consumers.skills := by
+      intro t
+      rw [TemporalControl.learnMeta_eq]
+      split <;> rfl
+    cases start with
+    | none =>
+      cases closing with
+      | none => simp only [TemporalControl.settle, learnMetaSkills, oweSkills]
+      | some c =>
+        simp only [TemporalControl.settle, learnMetaSkills,
+          TemporalControl.closeOption_frozen_skills _ _ _ _ _ _ frozen, oweSkills]
+    | some sd =>
+      simp only [TemporalControl.settle, TemporalControl.startOption_eq,
+        Skill.startTemporal_def, Skill.settleTemporal_def, frozenBool, Bool.false_eq_true,
+        ↓reduceIte, Skill.beginTemporal_def, (Skill.beginOption_def ..).1,
+        Skill.creditTemporal_def, OptionActivation.learning, Bool.false_and,
+        Skill.optionCredit_def, TemporalControl.withSkill]
+      cases closing with
+      | none =>
+        apply Vector.ext
+        intro i hi
+        by_cases same : sd.slot.val = i
+        · subst same
+          simp [vec_get, learnMetaSkills, oweSkills]
+        · simp [Vector.getElem_set_ne sd.slot.isLt hi same, learnMetaSkills, oweSkills]
+      | some c =>
+        apply Vector.ext
+        intro i hi
+        by_cases same : sd.slot.val = i
+        · subst same
+          simp [vec_get, learnMetaSkills,
+            TemporalControl.closeOption_frozen_skills _ _ _ _ _ _ frozen, oweSkills]
+        · simp [Vector.getElem_set_ne sd.slot.isLt hi same, learnMetaSkills,
+            TemporalControl.closeOption_frozen_skills _ _ _ _ _ _ frozen, oweSkills]
+
+theorem TemporalControl.drawBoundary_frozen_unlinked
+    (state next : TemporalControl interface profile config criterion dimension)
+    (plan : PlanBoundary interface.actions config criterion dimension interface.layout)
+    (features : SwiftTd.ActiveSet dimension) (declared : DeclaredPotentials)
+    (closing : Option (Closing interface.actions config criterion dimension interface.layout
+      (EndingPayload (profile.mode != .frozen))))
+    (estimate : Binary32)
+    (owed : Owed interface profile config criterion dimension)
+    (observed : TemporalDecision interface.actions)
+    (unlinked : ∀ slot : Fin Acorn.FeatureConstants.skillCount,
+      (state.runtime.lifecycle.consumers.skills.get slot).following = none)
+    (executed : state.drawBoundary plan features declared closing estimate =
+      some (next, owed, observed)) :
+    ∀ slot : Fin Acorn.FeatureConstants.skillCount,
+      (next.runtime.lifecycle.consumers.skills.get slot).following = none := by
+  unfold TemporalControl.drawBoundary at executed
+  have refUnlinked : ∀ slot : Fin Acorn.FeatureConstants.skillCount,
+      ((state.refreshFree closing).1.runtime.lifecycle.consumers.skills.get slot).following =
+        none :=
+    FreeDispatch.refreshModels_unlinked
+      ⟨state.runtime.lifecycle, state.runtime.references.modelPredictions, closing⟩
+      profile.ranksSubtasks unlinked
+  generalize state.refreshFree closing = refreshed at executed refUnlinked
+  dsimp only at executed
+  have drawnUnlinked : ∀ slot : Fin Acorn.FeatureConstants.skillCount,
+      (((refreshed.1.planFree plan features).drawMeta features).1.runtime.lifecycle.consumers.skills.get
+        slot).following = none := refUnlinked
+  generalize (refreshed.1.planFree plan features).drawMeta features = drawn at executed drawnUnlinked
+  cases selected : skillOfMeta drawn.2.action with
+  | none =>
+    simp only [selected, Option.some.injEq] at executed
+    cases executed
+    exact drawnUnlinked
+  | some slot =>
+    simp only [selected] at executed
+    cases potential : (drawn.1.runtime.lifecycle.consumers.skills.get slot).interest.potential
+        features declared with
+    | none => simp [potential, bind, Option.bind] at executed
+    | some value =>
+      simp only [potential, bind, Option.bind, pure, Option.some.injEq] at executed
+      cases executed
+      exact drawnUnlinked
+
+theorem TemporalControl.drawFirst_frozen_unlinked
+    (state next : TemporalControl interface profile config criterion dimension)
+    (models : OptionModelOps criterion dimension)
+    (plan : PlanBoundary interface.actions config criterion dimension interface.layout)
+    (features : SwiftTd.ActiveSet dimension) (declared : DeclaredPotentials) (goal : Bool)
+    (owed : Owed interface profile config criterion dimension)
+    (observed : TemporalDecision interface.actions) (frozen : profile.mode = .frozen)
+    (unlinked : ∀ slot : Fin Acorn.FeatureConstants.skillCount,
+      (state.runtime.lifecycle.consumers.skills.get slot).following = none)
+    (executed : state.drawFirst models plan features declared goal =
+      some (next, owed, observed)) :
+    ∀ slot : Fin Acorn.FeatureConstants.skillCount,
+      (next.runtime.lifecycle.consumers.skills.get slot).following = none := by
+  have frozenBool : (profile.mode != .frozen) = false := by simp [frozen]
+  have prepSkills : (state.prepareDraw models features).runtime.lifecycle.consumers.skills =
+      state.runtime.lifecycle.consumers.skills := by
+    unfold TemporalControl.prepareDraw
+    dsimp only
+    split <;> rfl
+  have prepUnlinked : ∀ slot : Fin Acorn.FeatureConstants.skillCount,
+      ((state.prepareDraw models features).runtime.lifecycle.consumers.skills.get
+        slot).following = none := by
+    intro slot
+    rw [prepSkills]
+    exact unlinked slot
+  unfold TemporalControl.drawFirst at executed
+  generalize state.prepareDraw models features = prepared at executed prepUnlinked
+  dsimp only at executed
+  cases served : prepared.serveDraw features with
+  | some result =>
+    simp only [served, pure, Option.some.injEq] at executed
+    cases executed
+    unfold TemporalControl.serveDraw at served
+    cases phase : prepared.runtime.references.phase with
+    | idle => simp [phase] at served
+    | option _ _ => simp [phase] at served
+    | exploring committed =>
+      simp only [phase] at served
+      cases hs : committed.run.serve with
+      | none => simp [hs, bind, Option.bind] at served
+      | some pair =>
+        simp only [hs, bind, Option.bind, pure, Option.some.injEq] at served
+        have eqNext : result.1 = _ := (congrArg Prod.fst served).symm
+        rw [eqNext]
+        have intSkills : (prepared.interrupt committed.origin).1.runtime.lifecycle.consumers.skills =
+            prepared.runtime.lifecycle.consumers.skills := by
+          cases committed.origin with
+          | none => rfl
+          | some p => simp [TemporalControl.interrupt, OptionActivation.learning, frozenBool]
+        intro slot
+        split
+        · change ((prepared.interrupt committed.origin).1.runtime.lifecycle.consumers.skills.get
+            slot).following = none
+          rw [intSkills]
+          exact prepUnlinked slot
+        · change ((prepared.interrupt committed.origin).1.runtime.lifecycle.consumers.skills.get
+            slot).following = none
+          rw [intSkills]
+          exact prepUnlinked slot
+  | none =>
+    simp only [served] at executed
+    split at executed
+    · simp only [pure, Option.some.injEq] at executed
+      cases executed
+      exact prepUnlinked
+    · cases phase : prepared.runtime.references.phase with
+      | idle =>
+        simp only [phase] at executed
+        exact (prepared.withPhase .idle).drawBoundary_frozen_unlinked next plan features declared
+          none .zero owed observed prepUnlinked executed
+      | exploring committed =>
+        simp only [phase] at executed
+        exact (prepared.withPhase .idle).drawBoundary_frozen_unlinked next plan features declared
+          none .zero owed observed prepUnlinked executed
+      | option slot activation =>
+        simp only [phase] at executed
+        cases potential : ((prepared.withPhase .idle).runtime.lifecycle.consumers.skills.get
+            slot).interest.potential features declared with
+        | none => simp [potential, bind, Option.bind] at executed
+        | some value =>
+          simp only [potential, bind, Option.bind] at executed
+          split at executed
+          · simp only [pure, Option.some.injEq] at executed
+            cases executed
+            exact prepUnlinked
+          · exact (prepared.withPhase .idle).drawBoundary_frozen_unlinked next plan features
+              declared _ _ owed observed prepUnlinked executed
+
 end Acorn.Handcrafted

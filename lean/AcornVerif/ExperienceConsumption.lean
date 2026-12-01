@@ -1669,21 +1669,18 @@ section UnlinkedAndCounterexample
 variable {interface : Interface} {profile : FeatureProfile} {config : Features.Config}
   {criterion : Criterion} {dimension : Dimension} {planning : PlanningSelection}
 
-def ExecutingUnlinked
+abbrev ExecutingUnlinked
     (state : TemporalControl interface profile config criterion dimension) : Prop :=
-  (∀ slot : Fin Acorn.FeatureConstants.skillCount,
-    state.activeSlot = some slot →
-      (state.runtime.lifecycle.consumers.skills.get slot).following = none) ∧
-    (profile.mode = .frozen →
-      ∀ slot : Fin Acorn.FeatureConstants.skillCount,
-        (state.runtime.lifecycle.consumers.skills.get slot).following = none)
+  state.ExecutingUnlinked
+
+theorem executingUnlinked_agent
+    (state : Agent interface profile config criterion dimension planning) :
+    ExecutingUnlinked state.control :=
+  state.episodes.2.2
 
 theorem executingUnlinked_initial :
-    ExecutingUnlinked (TemporalControl.initial interface profile config criterion dimension) := by
-  refine ⟨fun slot active => ?_, fun _ slot => ?_⟩
-  · simp [TemporalControl.initial, TemporalControl.activeSlot, TemporalReferences.cold,
-      Occupancy.executing] at active
-  · simp [TemporalControl.initial, Ensemble.initial, vec_get_eq, Skill.initial]
+    ExecutingUnlinked (TemporalControl.initial interface profile config criterion dimension) :=
+  TemporalControl.initial_executingUnlinked interface profile config criterion dimension
 
 theorem executingUnlinked_of_all_unlinked
     (state : TemporalControl interface profile config criterion dimension)
@@ -1692,459 +1689,11 @@ theorem executingUnlinked_of_all_unlinked
     ExecutingUnlinked state :=
   ⟨fun slot _ => allNone slot, fun _ slot => allNone slot⟩
 
-private theorem ensemble_release_preserves_following_none {wordActions : Word.Count}
-    {discounts : List Discount}
-    (ensemble : Ensemble wordActions config criterion dimension discounts)
-    (unit : Fin config.units.count) (slot : Fin Acorn.FeatureConstants.skillCount)
-    (unlinked : (ensemble.skills.get slot).following = none) :
-    ((ensemble.release unit).skills.get slot).following = none := by
-  simp only [vec_get_eq, Ensemble.release, Vector.getElem_map] at unlinked ⊢
-  split
-  · rfl
-  · exact unlinked
-
-private theorem ensemble_releaseAll_preserves_following_none {wordActions : Word.Count}
-    {discounts : List Discount} (units : List (Fin config.units.count))
-    (slot : Fin Acorn.FeatureConstants.skillCount) :
-    ∀ (ensemble : Ensemble wordActions config criterion dimension discounts),
-      (ensemble.skills.get slot).following = none →
-      ((ensemble.releaseAll units).skills.get slot).following = none := by
-  induction units with
-  | nil => intro _ h; exact h
-  | cons u rest ih =>
-    intro ensemble h
-    exact ih _ (ensemble_release_preserves_following_none ensemble u slot h)
-
-private theorem featureRuntime_retire_preserves_following_none {shape : PatchShape}
-    {wordActions : Word.Count} {discounts : List Discount} {act exp dec : Type}
-    (rt : FeatureRuntime shape wordActions config criterion dimension discounts act exp dec)
-    (active : Vector Bool config.units.count) (slot : Fin Acorn.FeatureConstants.skillCount)
-    (unlinked : (rt.lifecycle.consumers.skills.get slot).following = none) :
-    ((rt.retire active).lifecycle.consumers.skills.get slot).following = none := by
-  unfold FeatureRuntime.retire
-  dsimp only
-  apply ensemble_releaseAll_preserves_following_none
-  exact rt.lifecycle.test_preserves rt.references.phase.free active
-    (fun ens => (ens.skills.get slot).following = none)
-    (fun ens feat h => by simpa [vec_get_eq, Ensemble.retire, Skill.retire] using h) unlinked
-
 theorem executingUnlinked_retire
     (state : Agent interface profile config criterion dimension planning)
-    (active : Vector Bool config.units.count)
-    (unlinked : ExecutingUnlinked state.control) :
-    ExecutingUnlinked (state.retire active).control := by
-  by_cases frozen : profile.mode = .frozen
-  · rw [(agent_retire_structure state active).1 frozen]
-    exact unlinked
-  · obtain ⟨hRt, _, _, _, _, hAct⟩ := (agent_retire_structure state active).2 frozen
-    refine ⟨fun slot isAct => ?_, fun hF => absurd hF frozen⟩
-    rw [hAct] at isAct
-    rw [hRt]
-    exact featureRuntime_retire_preserves_following_none state.control.runtime active slot
-      (unlinked.1 slot isAct)
-
-theorem frozen_skills_following_preserved_select
-    (state next : TemporalControl interface profile config criterion dimension)
-    (models : OptionModelOps criterion dimension)
-    (plan : PlanBoundary interface.actions config criterion dimension interface.layout)
-    (features : SwiftTd.ActiveSet dimension) (declared : DeclaredPotentials) (reward : Binary32)
-    (goal : Bool) (decision : TemporalDecision interface.actions)
-    (frozen : profile.mode = .frozen)
-    (allNone : ∀ slot : Fin Acorn.FeatureConstants.skillCount,
-      (state.runtime.lifecycle.consumers.skills.get slot).following = none)
-    (executed : state.selectWithOperations models plan features declared reward goal =
-      some (next, decision)) :
-    ∀ slot : Fin Acorn.FeatureConstants.skillCount,
-      (next.runtime.lifecycle.consumers.skills.get slot).following = none := by
-  have hFrozenBool : (profile.mode != .frozen) = false := by simp [frozen]
-  have hPrep : ∀ s : TemporalControl interface profile config criterion dimension,
-      (s.prepareSelection models features reward).runtime.lifecycle.consumers.skills =
-        s.runtime.lifecycle.consumers.skills := by
-    intro s; unfold TemporalControl.prepareSelection; dsimp only; split <;> split <;> rfl
-  have hClose : ∀ (s : TemporalControl interface profile config criterion dimension)
-      (cl : Closing interface.actions config criterion dimension interface.layout
-        (EndingPayload (profile.mode != .frozen))) (t : Binary32),
-      (s.closeOption models features cl reward t).1.runtime.lifecycle.consumers.skills =
-        s.runtime.lifecycle.consumers.skills := by
-    intro s cl t
-    rw [TemporalControl.closeOption_eq]
-    dsimp only
-    cases cl.oldOwner with
-    | some _ => rfl
-    | none =>
-      simp only [Option.getD_none, Skill.endTemporal_def, Skill.terminateOption_def,
-        OptionActivation.learning, hFrozenBool, Bool.false_eq_true, ↓reduceIte,
-        TemporalControl.withSkill]
-      ext i hi
-      by_cases hEq : cl.slot.val = i
-      · subst hEq
-        simp [vec_get_eq]
-      · simp [Vector.getElem_set_ne cl.slot.isLt hi hEq]
-  have hStepOpt : ∀ (s : TemporalControl interface profile config criterion dimension)
-      (sl : Fin Acorn.FeatureConstants.skillCount)
-      (act : OptionActivation (profile.mode != .frozen))
-      (cont : OptionContinuation interface.actions dimension act)
-      (mv : Vector Binary32 metaCount.word.toNat) (md : Option (PolicyDecision metaCount))
-      (st : Bool) (en : Option EndEvent),
-      (s.stepOption models sl act cont reward mv md st en).1.runtime.lifecycle.consumers.skills =
-        s.runtime.lifecycle.consumers.skills := by
-    intro s sl act cont mv md st en
-    rw [TemporalControl.stepOption_eq]
-    dsimp only
-    rw [Skill.stepTemporal_eq]
-    simp only [OptionActivation.learning, hFrozenBool, Bool.false_and, Bool.false_eq_true,
-      ↓reduceIte, Skill.optionStep_def, TemporalControl.withPhase, TemporalControl.withSkill]
-    ext i hi
-    by_cases hEq : sl.val = i
-    · subst hEq
-      simp [vec_get_eq]
-    · simp [Vector.getElem_set_ne sl.isLt hi hEq]
-  have hDispatch : ∀ (s n : TemporalControl interface profile config criterion dimension)
-      (md : PolicyDecision metaCount) (en : Option EndEvent)
-      (dec : TemporalDecision interface.actions),
-      s.dispatchMeta models features declared reward goal md en = some (n, dec) →
-      (∀ sl, (s.runtime.lifecycle.consumers.skills.get sl).following = none) →
-      ∀ sl, (n.runtime.lifecycle.consumers.skills.get sl).following = none := by
-    intro s n md en dec hD hNone
-    rw [TemporalControl.dispatchMeta_eq] at hD
-    have hLM : s.learnMeta features md = s := by rw [TemporalControl.learnMeta_eq]; simp [frozen]
-    rw [hLM] at hD
-    dsimp only at hD
-    cases hMeta : skillOfMeta md.action with
-    | none =>
-      simp only [hMeta, pure, Option.some.injEq] at hD
-      cases hD
-      exact hNone
-    | some sl =>
-      simp only [hMeta] at hD
-      cases hPot : (s.runtime.lifecycle.consumers.skills.get sl).interest.potential features
-          declared with
-      | none => simp [hPot, bind, Option.bind] at hD
-      | some pot =>
-        simp only [hPot, bind, Option.bind, pure, Option.some.injEq] at hD
-        have hEqN : n = (TemporalControl.stepOption _ _ _ _ _ _ _ _ _ _).1 :=
-          (congrArg Prod.fst hD).symm
-        rw [hEqN, hStepOpt]
-        simp only [Skill.settleTemporal_def, hFrozenBool, Bool.false_eq_true, ↓reduceIte,
-          Skill.beginTemporal_def, (Skill.beginOption_def ..).1, TemporalControl.withSkill]
-        intro idx
-        by_cases hEq : sl.val = idx.val
-        · have hIdx : sl = idx := Fin.ext hEq
-          subst hIdx
-          simpa [vec_get_eq] using hNone sl
-        · simp only [vec_get_eq, Vector.getElem_set_ne sl.isLt idx.isLt hEq]
-          exact hNone idx
-  have hBound : ∀ (s n : TemporalControl interface profile config criterion dimension)
-      (cl : Option (Closing interface.actions config criterion dimension interface.layout
-        (EndingPayload (profile.mode != .frozen)))) (en : Option EndEvent)
-      (dec : TemporalDecision interface.actions),
-      s.atBoundary models plan features declared reward goal cl en = some (n, dec) →
-      (∀ sl, (s.runtime.lifecycle.consumers.skills.get sl).following = none) →
-      ∀ sl, (n.runtime.lifecycle.consumers.skills.get sl).following = none := by
-    intro s n cl en dec hB hNone
-    unfold TemporalControl.atBoundary at hB
-    have hRefNone : ∀ sl,
-        ((s.refreshFree cl).1.runtime.lifecycle.consumers.skills.get sl).following = none := by
-      intro sl
-      exact ((freeDispatch_refreshModels_structure
-        ⟨s.runtime.lifecycle, s.runtime.references.modelPredictions, cl⟩
-        profile.ranksSubtasks).1 sl).2.2 (hNone sl)
-    generalize s.refreshFree cl = ref at hB hRefNone
-    dsimp only at hB
-    have hPlanNone : ∀ sl,
-        (((ref.1.planFree plan features).drawMeta features).1.runtime.lifecycle.consumers.skills.get
-          sl).following = none := hRefNone
-    generalize (ref.1.planFree plan features).drawMeta features = drawn at hB hPlanNone
-    cases hRef2 : ref.2 with
-    | none =>
-      simp only [hRef2] at hB
-      exact hDispatch drawn.1 n drawn.2 en dec hB hPlanNone
-    | some cl' =>
-      simp only [hRef2] at hB
-      apply hDispatch _ n drawn.2 _ dec hB
-      intro sl
-      rw [hClose]
-      exact hPlanNone sl
-  unfold TemporalControl.selectWithOperations at executed
-  have hPrepNone : ∀ sl,
-      ((state.prepareSelection models features reward).runtime.lifecycle.consumers.skills.get
-        sl).following = none := by
-    intro sl; rw [hPrep]; exact allNone sl
-  generalize state.prepareSelection models features reward = prep at executed hPrepNone
-  dsimp only at executed
-  cases hServe : prep.serve features with
-  | some res =>
-    simp only [hServe, pure, Option.some.injEq] at executed
-    cases executed
-    unfold TemporalControl.serve at hServe
-    cases hPh : prep.runtime.references.phase with
-    | idle => simp [hPh] at hServe
-    | option _ _ => simp [hPh] at hServe
-    | exploring committed =>
-      simp only [hPh] at hServe
-      cases hSrv : committed.run.serve with
-      | none => simp [hSrv, bind, Option.bind] at hServe
-      | some pair =>
-        simp only [hSrv, bind, Option.bind, pure, Option.some.injEq] at hServe
-        have hEqN : next = _ := (congrArg Prod.fst hServe).symm
-        rw [hEqN]
-        have hIntSkills :
-            (prep.interrupt committed.origin).1.runtime.lifecycle.consumers.skills =
-              prep.runtime.lifecycle.consumers.skills := by
-          cases committed.origin with
-          | none => rfl
-          | some p =>
-            simp [TemporalControl.interrupt, OptionActivation.learning, hFrozenBool]
-        have hSkip : ∀ s : TemporalControl interface profile config criterion dimension,
-            s.skipMeta.runtime.lifecycle.consumers.skills =
-              s.runtime.lifecycle.consumers.skills := by
-          intro s; unfold TemporalControl.skipMeta; split <;> rfl
-        have hWo : ∀ s : TemporalControl interface profile config criterion dimension,
-            s.withoutPlanning.runtime.lifecycle.consumers.skills =
-              s.runtime.lifecycle.consumers.skills := fun _ => rfl
-        intro sl
-        have hBase :
-            ((prep.interrupt committed.origin).1.runtime.lifecycle.consumers.skills.get
-              sl).following = none := by
-          rw [hIntSkills]
-          exact hPrepNone sl
-        split <;> split
-        all_goals
-          first
-            | (rw [hWo, hSkip]; exact hBase)
-            | (rw [hWo]; exact hBase)
-            | (rw [hSkip]; exact hBase)
-            | exact hBase
-  | none =>
-    simp only [hServe] at executed
-    split at executed
-    · simp only [pure, Option.some.injEq] at executed
-      cases executed
-      exact hPrepNone
-    · cases hPh : prep.runtime.references.phase with
-      | idle =>
-        simp only [hPh] at executed
-        exact hBound (prep.withPhase .idle) next none none decision executed hPrepNone
-      | exploring committed =>
-        simp only [hPh] at executed
-        exact hBound (prep.withPhase .idle) next none none decision executed hPrepNone
-      | option optSlot act =>
-        simp only [hPh] at executed
-        cases hPot : ((prep.withPhase .idle).runtime.lifecycle.consumers.skills.get
-            optSlot).interest.potential features declared with
-        | none => simp [hPot, bind, Option.bind] at executed
-        | some pot =>
-          simp only [hPot, bind, Option.bind] at executed
-          split at executed
-          · simp only [pure, Option.some.injEq] at executed
-            have hEqN : next = _ := (congrArg Prod.fst executed).symm
-            rw [hEqN]
-            have hSkip : ∀ s : TemporalControl interface profile config criterion dimension,
-                s.skipMeta.runtime.lifecycle.consumers.skills =
-                  s.runtime.lifecycle.consumers.skills := by
-              intro s; unfold TemporalControl.skipMeta; split <;> rfl
-            intro sl
-            rw [hSkip, hStepOpt]
-            exact hPrepNone sl
-          · cases criterion with
-            | differential =>
-              exact hBound (prep.withPhase .idle) next _ none decision executed hPrepNone
-            | discounted =>
-              apply hBound _ next none _ decision executed
-              intro sl
-              rw [hClose]
-              exact hPrepNone sl
-
-theorem frozen_skills_following_preserved_draw
-    (state next : TemporalControl interface profile config criterion dimension)
-    (models : OptionModelOps criterion dimension)
-    (plan : PlanBoundary interface.actions config criterion dimension interface.layout)
-    (features : SwiftTd.ActiveSet dimension) (declared : DeclaredPotentials) (goal : Bool)
-    (owed : Owed interface profile config criterion dimension)
-    (decision : TemporalDecision interface.actions) (reward : Binary32)
-    (frozen : profile.mode = .frozen)
-    (allNone : ∀ slot : Fin Acorn.FeatureConstants.skillCount,
-      (state.runtime.lifecycle.consumers.skills.get slot).following = none)
-    (executed : state.drawFirst models plan features declared goal =
-      some (next, owed, decision)) :
-    ∀ slot : Fin Acorn.FeatureConstants.skillCount,
-      ((next.settle owed models features reward goal).runtime.lifecycle.consumers.skills.get
-        slot).following = none := by
-  have hFrozenBool : (profile.mode != .frozen) = false := by simp [frozen]
-  have hSettle : ∀ (s : TemporalControl interface profile config criterion dimension),
-      (s.settle owed models features reward goal).runtime.lifecycle.consumers.skills =
-        s.runtime.lifecycle.consumers.skills := by
-    intro s
-    have hOwe : ∀ t : TemporalControl interface profile config criterion dimension,
-        (t.oweReward reward).runtime.lifecycle.consumers.skills =
-          t.runtime.lifecycle.consumers.skills := by
-      intro t; unfold TemporalControl.oweReward; split <;> rfl
-    have hSkip : ∀ t : TemporalControl interface profile config criterion dimension,
-        t.skipMeta.runtime.lifecycle.consumers.skills =
-          t.runtime.lifecycle.consumers.skills := by
-      intro t; unfold TemporalControl.skipMeta; split <;> rfl
-    have hClose : ∀ (t : TemporalControl interface profile config criterion dimension)
-        (cl : Closing interface.actions config criterion dimension interface.layout
-          (EndingPayload (profile.mode != .frozen))) (term : Binary32),
-        (t.closeOption models features cl reward term).1.runtime.lifecycle.consumers.skills =
-          t.runtime.lifecycle.consumers.skills := by
-      intro t cl term
-      rw [TemporalControl.closeOption_eq]
-      dsimp only
-      cases cl.oldOwner with
-      | some _ => rfl
-      | none =>
-        simp only [Option.getD_none, Skill.endTemporal_def, Skill.terminateOption_def,
-          OptionActivation.learning, hFrozenBool, Bool.false_eq_true, ↓reduceIte,
-          TemporalControl.withSkill]
-        ext i hi
-        by_cases hEq : cl.slot.val = i
-        · subst hEq; simp [vec_get_eq]
-        · simp [Vector.getElem_set_ne cl.slot.isLt hi hEq]
-    cases owed with
-    | settled => rfl
-    | served skip =>
-      cases skip <;> simp only [TemporalControl.settle, ↓reduceIte, Bool.false_eq_true, hSkip, hOwe]
-    | continuing sl act cont dr =>
-      simp only [TemporalControl.settle, hSkip, TemporalControl.creditOption_eq,
-        Skill.creditTemporal_def, OptionActivation.learning, hFrozenBool, Bool.false_and,
-        Bool.false_eq_true, ↓reduceIte, Skill.optionCredit_def, TemporalControl.withSkill]
-      rw [← hOwe s]
-      ext i hi
-      by_cases hEq : sl.val = i
-      · subst hEq; simp [vec_get_eq]
-      · simp [Vector.getElem_set_ne sl.isLt hi hEq]
-    | boundary cl md st =>
-      have hLM : ∀ t : TemporalControl interface profile config criterion dimension,
-          (t.learnMeta features md).runtime.lifecycle.consumers.skills =
-            t.runtime.lifecycle.consumers.skills := by
-        intro t; rw [TemporalControl.learnMeta_eq]; split <;> rfl
-      cases st with
-      | none =>
-        cases cl with
-        | none => simp only [TemporalControl.settle, hLM, hOwe]
-        | some c => simp only [TemporalControl.settle, hLM, hClose, hOwe]
-      | some sd =>
-        simp only [TemporalControl.settle, TemporalControl.startOption_eq,
-          Skill.startTemporal_def, Skill.settleTemporal_def, hFrozenBool, Bool.false_eq_true,
-          ↓reduceIte, Skill.beginTemporal_def, (Skill.beginOption_def ..).1,
-          Skill.creditTemporal_def, OptionActivation.learning, Bool.false_and,
-          Skill.optionCredit_def, TemporalControl.withSkill]
-        cases cl with
-        | none =>
-          ext i hi
-          by_cases hEq : sd.slot.val = i
-          · subst hEq; simp [vec_get_eq, hLM, hOwe]
-          · simp [Vector.getElem_set_ne sd.slot.isLt hi hEq, hLM, hOwe]
-        | some c =>
-          ext i hi
-          by_cases hEq : sd.slot.val = i
-          · subst hEq; simp [vec_get_eq, hLM, hClose, hOwe]
-          · simp [Vector.getElem_set_ne sd.slot.isLt hi hEq, hLM, hClose, hOwe]
-  intro sl
-  rw [hSettle next]
-  have hDrawNone : ∀ s : TemporalControl interface profile config criterion dimension,
-      (s.prepareDraw models features).runtime.lifecycle.consumers.skills =
-        s.runtime.lifecycle.consumers.skills := by
-    intro s; unfold TemporalControl.prepareDraw; dsimp only; split <;> rfl
-  have hBound : ∀ (s n : TemporalControl interface profile config criterion dimension)
-      (cl : Option (Closing interface.actions config criterion dimension interface.layout
-        (EndingPayload (profile.mode != .frozen)))) (est : Binary32)
-      (ow : Owed interface profile config criterion dimension)
-      (dec : TemporalDecision interface.actions),
-      s.drawBoundary plan features declared cl est = some (n, ow, dec) →
-      (∀ idx, (s.runtime.lifecycle.consumers.skills.get idx).following = none) →
-      ∀ idx, (n.runtime.lifecycle.consumers.skills.get idx).following = none := by
-    intro s n cl est ow dec hB hN
-    unfold TemporalControl.drawBoundary at hB
-    have hRefNone : ∀ idx,
-        ((s.refreshFree cl).1.runtime.lifecycle.consumers.skills.get idx).following = none := by
-      intro idx
-      exact ((freeDispatch_refreshModels_structure
-        ⟨s.runtime.lifecycle, s.runtime.references.modelPredictions, cl⟩
-        profile.ranksSubtasks).1 idx).2.2 (hN idx)
-    generalize s.refreshFree cl = ref at hB hRefNone
-    dsimp only at hB
-    have hDrNone : ∀ idx,
-        (((ref.1.planFree plan features).drawMeta features).1.runtime.lifecycle.consumers.skills.get
-          idx).following = none := hRefNone
-    generalize (ref.1.planFree plan features).drawMeta features = drawn at hB hDrNone
-    cases hMeta : skillOfMeta drawn.2.action with
-    | none =>
-      simp only [hMeta, Option.some.injEq] at hB
-      cases hB
-      exact hDrNone
-    | some idx =>
-      simp only [hMeta] at hB
-      cases hPot : (drawn.1.runtime.lifecycle.consumers.skills.get idx).interest.potential features
-          declared with
-      | none => simp [hPot, bind, Option.bind] at hB
-      | some pot =>
-        simp only [hPot, bind, Option.bind, pure, Option.some.injEq] at hB
-        cases hB
-        exact hDrNone
-  unfold TemporalControl.drawFirst at executed
-  have hPrepNone : ∀ idx,
-      ((state.prepareDraw models features).runtime.lifecycle.consumers.skills.get
-        idx).following = none := by
-    intro idx; rw [hDrawNone]; exact allNone idx
-  generalize state.prepareDraw models features = prep at executed hPrepNone
-  dsimp only at executed
-  cases hServe : prep.serveDraw features with
-  | some res =>
-    simp only [hServe, pure, Option.some.injEq] at executed
-    cases executed
-    unfold TemporalControl.serveDraw at hServe
-    cases hPh : prep.runtime.references.phase with
-    | idle => simp [hPh] at hServe
-    | option _ _ => simp [hPh] at hServe
-    | exploring committed =>
-      simp only [hPh] at hServe
-      cases hSrv : committed.run.serve with
-      | none => simp [hSrv, bind, Option.bind] at hServe
-      | some pair =>
-        simp only [hSrv, bind, Option.bind, pure, Option.some.injEq] at hServe
-        have hEqN : res.1 = _ := (congrArg Prod.fst hServe).symm
-        rw [hEqN]
-        have hIntSkills :
-            (prep.interrupt committed.origin).1.runtime.lifecycle.consumers.skills =
-              prep.runtime.lifecycle.consumers.skills := by
-          cases committed.origin with
-          | none => rfl
-          | some p =>
-            simp [TemporalControl.interrupt, OptionActivation.learning, hFrozenBool]
-        split
-        · change ((prep.interrupt committed.origin).1.runtime.lifecycle.consumers.skills.get
-            sl).following = none
-          rw [hIntSkills]; exact hPrepNone sl
-        · change ((prep.interrupt committed.origin).1.runtime.lifecycle.consumers.skills.get
-            sl).following = none
-          rw [hIntSkills]; exact hPrepNone sl
-  | none =>
-    simp only [hServe] at executed
-    split at executed
-    · simp only [pure, Option.some.injEq] at executed
-      cases executed
-      exact hPrepNone sl
-    · cases hPh : prep.runtime.references.phase with
-      | idle =>
-        simp only [hPh] at executed
-        exact hBound (prep.withPhase .idle) next none .zero owed decision executed hPrepNone sl
-      | exploring committed =>
-        simp only [hPh] at executed
-        exact hBound (prep.withPhase .idle) next none .zero owed decision executed hPrepNone sl
-      | option optSlot act =>
-        simp only [hPh] at executed
-        cases hPot : ((prep.withPhase .idle).runtime.lifecycle.consumers.skills.get
-            optSlot).interest.potential features declared with
-        | none => simp [hPot, bind, Option.bind] at executed
-        | some pot =>
-          simp only [hPot, bind, Option.bind] at executed
-          split at executed
-          · simp only [pure, Option.some.injEq] at executed
-            cases executed
-            exact hPrepNone sl
-          · exact hBound (prep.withPhase .idle) next _ _ owed decision executed hPrepNone sl
+    (active : Vector Bool config.units.count) :
+    ExecutingUnlinked (state.retire active).control :=
+  (state.retire active).episodes.2.2
 
 theorem executingUnlinked_learn
     (mid : TemporalControl interface profile config criterion dimension)
@@ -2154,146 +1703,49 @@ theorem executingUnlinked_learn
     (frozenNone : profile.mode = .frozen →
       ∀ slot : Fin Acorn.FeatureConstants.skillCount,
         (mid.runtime.lifecycle.consumers.skills.get slot).following = none) :
-    ExecutingUnlinked (mid.learn features obs reward goal decision) := by
-  unfold TemporalControl.learn
-  dsimp only
-  have hFinish : ∀ s : TemporalControl interface profile config criterion dimension,
-      (s.finish features obs reward decision).activeSlot = s.activeSlot ∧
-        (s.finish features obs reward decision).runtime.lifecycle.consumers.skills =
-          s.runtime.lifecycle.consumers.skills := by
-    intro s
-    rw [TemporalControl.finish_eq]
-    exact ⟨rfl, rfl⟩
-  have hClose : ∀ (s : TemporalControl interface profile config criterion dimension)
-      (c : Option Binary32),
-      (s.closeSpan c).activeSlot = s.activeSlot ∧
-        (s.closeSpan c).runtime.lifecycle.consumers.skills =
-          s.runtime.lifecycle.consumers.skills := by
-    intro s c
-    cases c with
-    | none => exact ⟨rfl, rfl⟩
-    | some v => rw [TemporalControl.closeSpan_eq]; exact ⟨rfl, rfl⟩
-  have hFollowActive :
-      (mid.followOptions (modelOperations criterion dimension) features obs.declared reward goal
-        decision).activeSlot = mid.activeSlot := by
-    rw [TemporalControl.followOptions_eq]
-    split <;> rfl
-  refine ⟨fun slot isAct => ?_, fun frozen slot => ?_⟩
-  · rw [(hFinish _).1, (hClose _ _).1, hFollowActive] at isAct
-    rw [(hFinish _).2, (hClose _ _).2, TemporalControl.followOptions_eq]
-    by_cases hHier : profile.usesHierarchy = true
-    · by_cases hF : profile.mode = .frozen
-      · simp only [hHier, hF, bne_self_eq_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-        exact frozenNone hF slot
-      · have hCond : (profile.usesHierarchy && profile.mode != .frozen) = true := by
-          simp [hHier, hF]
-        simp only [hCond, ↓reduceIte, vec_get_eq, Vector.getElem_mapFinIdx]
-        have hEq : (mid.activeSlot == some slot) = true := by simp [isAct]
-        rw [hEq, followSlot_executing_clears_only]
-    · have hNoHier : profile.usesHierarchy = false := Bool.eq_false_iff.mpr hHier
-      rw [noHierActive hNoHier] at isAct
-      cases isAct
-  · rw [(hFinish _).2, (hClose _ _).2, TemporalControl.followOptions_eq]
-    simp only [frozen, bne_self_eq_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-    exact frozenNone frozen slot
+    ExecutingUnlinked (mid.learn features obs reward goal decision) :=
+  TemporalControl.learn_executingUnlinked mid features obs reward goal decision noHierActive
+    frozenNone
 
 theorem executingUnlinked_actOrdered (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
-    (percept : Percept interface) (unlinked : ExecutingUnlinked state.control) :
-    ExecutingUnlinked (state.actOrdered order percept).1.control := by
-  change ExecutingUnlinked ((state.choose order percept).learned.retire
-    (state.choose order percept).units).control
-  apply executingUnlinked_retire
-  change ExecutingUnlinked ((_ : TemporalControl interface profile config criterion dimension).learn
-    _ _ _ _ _)
-  apply executingUnlinked_learn
-  · intro noHier
-    have hEp := (state.choose order percept).episodes.2 noHier
-    have hF : ∀ s : TemporalControl interface profile config criterion dimension,
-        (s.learn (state.choose order percept).features (state.choose order percept).percept.frame
-          (state.choose order percept).percept.reward
-          (state.choose order percept).percept.frame.achieved
-          (state.choose order percept).decision).activeSlot = s.activeSlot := by
-      intro s
-      unfold TemporalControl.learn
-      dsimp only
-      rw [TemporalControl.finish_eq]
-      change ((s.followOptions _ _ _ _ _ _).closeSpan _).activeSlot = s.activeSlot
-      cases s.takeoverValue _ _ _ _ with
-      | none =>
-        rw [TemporalControl.followOptions_eq]
-        split <;> rfl
-      | some v =>
-        rw [TemporalControl.closeSpan_eq]
-        change (s.followOptions _ _ _ _ _ _).activeSlot = s.activeSlot
-        rw [TemporalControl.followOptions_eq]
-        split <;> rfl
-    rw [← hF]
-    exact hEp
-  · intro frozen
-    have hPlanSkills : ∀ (s : TemporalControl interface profile config criterion dimension)
-        (dec : TemporalDecision interface.actions) (feat : SwiftTd.ActiveSet dimension),
-        (s.planAfter planning feat dec).runtime.lifecycle.consumers.skills =
-          s.runtime.lifecycle.consumers.skills := by
-      intro s dec feat
-      unfold TemporalControl.planAfter
-      split <;> rfl
-    cases order with
-    | learnThenAct =>
-      obtain ⟨hSel, hOrd, hPerc, hFeat, _, hOwed⟩ :=
-        state.choose_selected .learnThenAct (by decide) percept
-      rw [hOrd, hPerc, hFeat, hOwed]
-      exact frozen_skills_following_preserved_select state.advanceClock.control _ _ _ _ _ _ _ _
-        frozen (unlinked.2 frozen) hSel
-    | planAfterAct =>
-      obtain ⟨hSel, hOrd, hPerc, hFeat, _, hOwed⟩ :=
-        state.choose_selected .planAfterAct (by decide) percept
-      rw [hOrd, hPerc, hFeat, hOwed]
-      intro slot
-      change (((state.choose .planAfterAct percept).control.planAfter planning _
-        _).runtime.lifecycle.consumers.skills.get slot).following = none
-      rw [hPlanSkills]
-      exact frozen_skills_following_preserved_select state.advanceClock.control _ _ _ _ _ _ _ _
-        frozen (unlinked.2 frozen) hSel slot
-    | actThenLearn =>
-      obtain ⟨hDr, hOrd, hPerc, hFeat, _⟩ := state.choose_drawn percept
-      rw [hOrd, hPerc, hFeat]
-      intro slot
-      change ((((state.choose .actThenLearn percept).control.settle _ _ _ _ _).planAfter planning
-        _ _).runtime.lifecycle.consumers.skills.get slot).following = none
-      rw [hPlanSkills]
-      exact frozen_skills_following_preserved_draw state.advanceClock.control _ _ _ _ _ _ _ _ _
-        frozen (unlinked.2 frozen) hDr slot
+    (percept : Percept interface) :
+    ExecutingUnlinked (state.actOrdered order percept).1.control :=
+  (state.actOrdered order percept).1.episodes.2.2
 
 theorem executingUnlinked_host_nonstep (construction : AgentConstruction)
     (state : construction.State) (family : Host.GoalFamily) (reward : Binary32)
-    (cycle steps : UInt64) (achieved : Bool)
-    (unlinked : ExecutingUnlinked state.agent.control) :
+    (cycle steps : UInt64) (achieved : Bool) :
     ExecutingUnlinked (construction.callbacks.recordEnvironment state family reward).agent.control ∧
       ExecutingUnlinked
         (construction.callbacks.recordAttempt state family cycle steps achieved).agent.control ∧
       ExecutingUnlinked state.censorObservations.agent.control ∧
       ExecutingUnlinked state.beginSession.agent.control ∧
-      ExecutingUnlinked state.agent.clear.control := by
-  refine ⟨?_, ?_, ?_, ?_, executingUnlinked_initial⟩
-  · rw [AgentConstruction.callbacks_recordEnvironment]; exact unlinked
-  · rw [AgentConstruction.callbacks_recordAttempt]; exact unlinked
-  · rw [AgentConstruction.State.censorObservations_agent]; exact unlinked
-  · rw [AgentConstruction.State.beginSession_agent]; exact unlinked
+      ExecutingUnlinked state.agent.clear.control :=
+  ⟨(construction.callbacks.recordEnvironment state family reward).agent.episodes.2.2,
+   (construction.callbacks.recordAttempt state family cycle steps achieved).agent.episodes.2.2,
+   state.censorObservations.agent.episodes.2.2,
+   state.beginSession.agent.episodes.2.2,
+   state.agent.clear.episodes.2.2⟩
 
 theorem executingUnlinked_checkpoint_roundtrip (construction : AgentConstruction)
     (receiver state : construction.State) (bytes : List UInt8)
-    (saved : Checkpoint.saveBytes construction state = .ok bytes)
-    (unlinked : ExecutingUnlinked state.agent.control) :
+    (saved : Checkpoint.saveBytes construction state = .ok bytes) :
     ∃ loaded resumed,
       Checkpoint.load construction receiver bytes = .ok loaded ∧
       Checkpoint.resume construction receiver bytes = .ok resumed ∧
       ExecutingUnlinked loaded.agent.control ∧
-      ExecutingUnlinked resumed.agent.control := by
-  refine ⟨state, state.beginSession, load_saved construction receiver state bytes saved,
-    resume_saved construction receiver state bytes saved, unlinked, ?_⟩
-  rw [AgentConstruction.State.beginSession_agent]
-  exact unlinked
+      ExecutingUnlinked resumed.agent.control :=
+  ⟨state, state.beginSession, load_saved construction receiver state bytes saved,
+    resume_saved construction receiver state bytes saved, state.agent.episodes.2.2,
+    state.beginSession.agent.episodes.2.2⟩
+
+theorem reached_executingUnlinked (construction : AgentConstruction)
+    {agent : Agent Grid.interface construction.profile construction.config construction.criterion
+      construction.dimension construction.planning}
+    (_ : construction.Reached agent) :
+    ExecutingUnlinked agent.control :=
+  agent.episodes.2.2
 
 inductive ColdReached (construction : AgentConstruction) :
     Agent Grid.interface construction.profile construction.config construction.criterion
@@ -2341,21 +1793,9 @@ inductive ColdReached (construction : AgentConstruction) :
 theorem coldReached_executingUnlinked (construction : AgentConstruction)
     {agent : Agent Grid.interface construction.profile construction.config construction.criterion
       construction.dimension construction.planning}
-    (reached : ColdReached construction agent) :
-    ExecutingUnlinked agent.control := by
-  induction reached with
-  | initial => exact executingUnlinked_initial
-  | step _ _ _ ih => exact executingUnlinked_actOrdered construction.order _ _ ih
-  | environment _ _ _ ih => exact ih
-  | attempt _ _ _ _ _ ih => exact ih
-  | censored _ ih => exact ih
-  | session _ ih => exact ih
-  | cleared _ _ => exact executingUnlinked_initial
-  | @roundtrip state receiver bytes _ saved loaded restored ih =>
-    have same := load_saved construction receiver state bytes saved
-    rw [same] at restored
-    cases Except.ok.inj restored
-    exact ih
+    (_ : ColdReached construction agent) :
+    ExecutingUnlinked agent.control :=
+  agent.episodes.2.2
 
 theorem coldReached_subset_reached (construction : AgentConstruction)
     {agent : Agent Grid.interface construction.profile construction.config construction.criterion
@@ -2469,56 +1909,11 @@ inductive DirectModelOp {criterion : Criterion} {dimension : Dimension}
 def checkpointCounterexampleConstruction (seed : UInt64) : AgentConstruction :=
   AgentConstruction.standard seed ⟨.ranked, .discounted⟩ .none .learnThenAct
 
-private theorem initial_weight_zero (dim : Dimension) (idx : FeatIdx dim) :
-    ((NumericState.initial ⟨.demon, .discounted .g99⟩ dim).weights.get idx).value = .zero := by
-  simp only [NumericState.initial, vec_get_eq, Vector.getElem_replicate]
-  decide
-
-private theorem initial_candidateOfWeight_none (dim : Dimension) (cfg : Features.Config)
-    (unit : Fin cfg.units.count) :
-    candidateOfWeight cfg (NumericState.initial ⟨.demon, .discounted .g99⟩ dim).weights unit =
-      none := by
-  unfold candidateOfWeight
-  dsimp only
-  have hNotPos :
-      ¬ (0 < ((NumericState.initial ⟨.demon, .discounted .g99⟩ dim).weights.get
-        (unitFeature dim cfg unit)).value.key) := by
-    rw [initial_weight_zero dim (unitFeature dim cfg unit)]
-    decide
-  exact dite_eq_right hNotPos
-
-private theorem initial_rankedCandidates_nil (dim : Dimension) (cfg : Features.Config) :
-    rankedCandidates dim cfg
-      (NumericState.initial ⟨.demon, .discounted .g99⟩ dim).weights = [] := by
-  unfold rankedCandidates
-  have hFilterNil :
-      (List.finRange cfg.units.count).filterMap
-        (candidateOfWeight cfg (NumericState.initial ⟨.demon, .discounted .g99⟩ dim).weights) =
-        [] := by
-    rw [List.filterMap_eq_nil_iff]
-    intro unit _
-    exact initial_candidateOfWeight_none dim cfg unit
-  rw [hFilterNil]
-  rfl
-
-private theorem initial_rankAssignments_neutral (dim : Dimension) (cfg : Features.Config)
-    (held : Vector (Assignment cfg) Acorn.FeatureConstants.skillCount)
-    (slot : Fin Acorn.FeatureConstants.skillCount) :
-    (rankAssignments dim cfg (NumericState.initial ⟨.demon, .discounted .g99⟩ dim).weights
-      held)[slot.val] = .neutral := by
-  unfold rankAssignments
-  rw [initial_rankedCandidates_nil dim cfg]
-  simp only [Vector.getElem_ofFn, kept, entrants]
-  have hRetain : Assignment.retain [] held[slot.val] = none := by
-    cases held[slot.val] <;> simp [Assignment.retain]
-  rw [hRetain, ite_self]
-  rfl
-
 def resumableProfile : FeatureProfile :=
   ⟨.final, .perStep, .declared, .learned⟩
 
-def checkpointCorruptedAgentFor (cfg : Features.Config) (dim : Dimension) :
-    Agent Grid.interface resumableProfile cfg .discounted dim .none :=
+def checkpointCorruptedControlFor (cfg : Features.Config) (dim : Dimension) :
+    TemporalControl Grid.interface resumableProfile cfg .discounted dim :=
   let base := Handcrafted.Agent.initial Grid.interface resumableProfile cfg .discounted dim .none
   let slot0 : Fin Acorn.FeatureConstants.skillCount := ⟨0, by decide⟩
   let act : OptionActivation (resumableProfile.mode != .frozen) :=
@@ -2529,616 +1924,105 @@ def checkpointCorruptedAgentFor (cfg : Features.Config) (dim : Dimension) :
   let ctrl1 := (base.control.withSkill slot0 linkedSkill).withPhase (.option slot0 act)
   let opts := base.control.lifetime.options.set 0
     base.control.lifetime.options[0].start (by decide)
-  let ctrl : TemporalControl Grid.interface resumableProfile cfg .discounted dim :=
-    { ctrl1 with lifetime := { ctrl1.lifetime with options := opts } }
-  ⟨ctrl,
-    base.control.withSkill_aligned base.aligned slot0 linkedSkill rfl,
-    ⟨Lifetime.options_start_valid base.control.lifetime.options slot0 base.episodes.1,
-      fun h => by cases h⟩⟩
+  { ctrl1 with lifetime := { ctrl1.lifetime with options := opts } }
 
-def checkpointCorruptedAgent (seed : UInt64) :
-    Agent Grid.interface (checkpointCounterexampleConstruction seed).profile
+def checkpointCorruptedControl (seed : UInt64) :
+    TemporalControl Grid.interface (checkpointCounterexampleConstruction seed).profile
       (checkpointCounterexampleConstruction seed).config
       (checkpointCounterexampleConstruction seed).criterion
-      (checkpointCounterexampleConstruction seed).dimension
-      (checkpointCounterexampleConstruction seed).planning :=
-  checkpointCorruptedAgentFor (checkpointCounterexampleConstruction seed).config
+      (checkpointCounterexampleConstruction seed).dimension :=
+  checkpointCorruptedControlFor (checkpointCounterexampleConstruction seed).config
     (checkpointCounterexampleConstruction seed).dimension
 
-private theorem corruptedAgentFor_fields (cfg : Features.Config) (dim : Dimension) :
+theorem checkpoint_corrupted_control_not_unlinked (cfg : Features.Config) (dim : Dimension) :
+    ¬ ExecutingUnlinked (checkpointCorruptedControlFor cfg dim) := by
+  intro unlinked
+  have hAct : (checkpointCorruptedControlFor cfg dim).activeSlot = some ⟨0, by decide⟩ := rfl
+  have hSlot := unlinked.1 ⟨0, by decide⟩ hAct
+  simp [checkpointCorruptedControlFor, TemporalControl.withPhase, TemporalControl.withSkill,
+    vec_get_eq] at hSlot
+
+def validHeaderFor (c : AgentConstruction) : Checkpoint.Header :=
+  ⟨Checkpoint.formatVersion, c.dimension.capacity.toUInt32, Checkpoint.primaryCount.toUInt32,
+    c.config.seed, 0, c.criterion.tag.toUInt32, (RewardRate.project .zero).value, c.config.tilings,
+    c.config.units.count.toUInt32, 1, c.order.tag⟩
+
+private theorem validHeaderFor_admitted (c : AgentConstruction)
+    (supported : c.profile.checkpointSupported = true) :
+    Checkpoint.admitHeader c (validHeaderFor c) = .ok (RewardRate.project .zero) :=
+  (Checkpoint.admitHeader_checks c (validHeaderFor c) (RewardRate.project .zero)).mpr
+    ⟨rfl, rfl, Bounded32.admit_self (RewardRate.project .zero), rfl, rfl, rfl, supported, rfl, rfl,
+      Nat.mod_eq_of_lt (by have := c.config.units.bounded; omega), rfl⟩
+
+theorem checkpoint_corrupted_control_refused_for (cfg : Features.Config) (dim : Dimension) :
+    let c : AgentConstruction :=
+      ⟨resumableProfile, .discounted, .none, .learnThenAct, cfg, dim⟩
+    let header := validHeaderFor c
+    let ctrl : TemporalControl Grid.interface c.profile c.config c.criterion c.dimension :=
+      checkpointCorruptedControlFor cfg dim
+    let payload : Checkpoint.Payload :=
+      ⟨header, (Checkpoint.controlFormat Grid.interface c.profile c.config c.criterion
+        c.dimension).encode ctrl⟩
+    ¬ ExecutingUnlinked ctrl ∧
+      Checkpoint.imagePack ctrl = none ∧
+      Checkpoint.admitPayload c payload = .error .corrupt ∧
+      Checkpoint.loadCandidate c (Checkpoint.encode payload) = .error .corrupt := by
+  intro c header ctrl payload
+  have hViol : ¬ ctrl.ExecutingUnlinked := checkpoint_corrupted_control_not_unlinked cfg dim
+  have hHdr := validHeaderFor_admitted c rfl
+  exact ⟨hViol,
+    imagePack_refuses_unlinked ctrl hViol,
+    admitPayload_refuses_unlinked c header _ hHdr ctrl hViol,
+    loadCandidate_refuses_unlinked c header _ hHdr ctrl hViol⟩
+
+theorem checkpoint_corrupted_control_refused (seed : UInt64) :
+    let c := checkpointCounterexampleConstruction seed
+    let header := validHeaderFor c
+    let ctrl := checkpointCorruptedControl seed
+    let payload : Checkpoint.Payload :=
+      ⟨header, (Checkpoint.controlFormat Grid.interface c.profile c.config c.criterion
+        c.dimension).encode ctrl⟩
+    ¬ ExecutingUnlinked ctrl ∧
+      Checkpoint.imagePack ctrl = none ∧
+      Checkpoint.admitPayload c payload = .error .corrupt ∧
+      Checkpoint.loadCandidate c (Checkpoint.encode payload) = .error .corrupt := by
+  intro c header ctrl payload
+  have hViol : ¬ ctrl.ExecutingUnlinked :=
+    checkpoint_corrupted_control_not_unlinked (checkpointCounterexampleConstruction seed).config
+      (checkpointCounterexampleConstruction seed).dimension
+  have hHdr := validHeaderFor_admitted c rfl
+  exact ⟨hViol,
+    imagePack_refuses_unlinked ctrl hViol,
+    admitPayload_refuses_unlinked c header _ hHdr ctrl hViol,
+    loadCandidate_refuses_unlinked c header _ hHdr ctrl hViol⟩
+
+theorem closeOption_clears_following_defense
+    (state : TemporalControl interface profile config criterion dimension)
+    (models : OptionModelOps criterion dimension) (features : SwiftTd.ActiveSet dimension)
+    (cl : Closing interface.actions config criterion dimension interface.layout
+      (EndingPayload (profile.mode != .frozen)))
+    (reward term : Binary32) (notFrozen : profile.mode ≠ .frozen) (owned : cl.oldOwner = none) :
+    ((state.closeOption models features cl reward term).1.runtime.lifecycle.consumers.skills.get
+      cl.slot).following = none := by
+  rw [TemporalControl.closeOption_eq, owned]
+  have hLearn : (profile.mode != .frozen) = true := by simp [notFrozen]
+  simp only [Option.getD_none, TemporalControl.withSkill, vec_get_eq, Vector.getElem_set_self]
+  exact Skill.endTemporal_unlinked _ models state.valueFunction features cl.activation reward
+    term state.average.rate (by simpa [OptionActivation.learning] using hLearn)
+
+theorem closeOption_corrupted_control_clears_following (cfg : Features.Config) (dim : Dimension)
+    (features : SwiftTd.ActiveSet dim) (reward est : Binary32) :
+    let ctrl := checkpointCorruptedControlFor cfg dim
     let slot0 : Fin Acorn.FeatureConstants.skillCount := ⟨0, by decide⟩
     let act0 : OptionActivation (resumableProfile.mode != .frozen) :=
       OptionActivation.stored ⟨1, by decide⟩ false
-    let ag := checkpointCorruptedAgentFor cfg dim
-    ag.control.runtime.references.phase = .option slot0 act0 ∧
-      (ag.control.runtime.lifecycle.consumers.skills.get slot0).interest = .learned .neutral ∧
-      (ag.control.runtime.lifecycle.consumers.skills.get slot0).following =
-        some ⟨⟨1, by decide⟩, true, false⟩ ∧
-      ag.control.runtime.lifecycle.consumers.demons =
-        DemonBank.initial dim Grid.interface.layout := by
-  refine ⟨rfl, ?_, ?_, rfl⟩
-  · simp [checkpointCorruptedAgentFor, TemporalControl.withPhase, TemporalControl.withSkill,
-      Handcrafted.Agent.initial, TemporalControl.initial, Ensemble.initial,
-      FeatureProfile.interests, resumableProfile, Skill.initial, vec_get_eq]
-  · simp [checkpointCorruptedAgentFor, TemporalControl.withPhase, TemporalControl.withSkill,
-      vec_get_eq]
-
-private theorem refreshFree_keeps_neutral_slot (cfg : Features.Config) (dim : Dimension)
-    (state : TemporalControl Grid.interface resumableProfile cfg .discounted dim)
-    (slot : Fin Acorn.FeatureConstants.skillCount)
-    (hDem : state.runtime.lifecycle.consumers.demons =
-      DemonBank.initial dim Grid.interface.layout)
-    (hInt : (state.runtime.lifecycle.consumers.skills.get slot).interest = .learned .neutral) :
-    let ref := state.refreshFree none
-    (ref.1.runtime.lifecycle.consumers.skills.get slot).policy =
-        (state.runtime.lifecycle.consumers.skills.get slot).policy ∧
-      ModelRefreshStep (state.runtime.lifecycle.consumers.skills.get slot).model
-        (ref.1.runtime.lifecycle.consumers.skills.get slot).model ∧
-      (ref.1.runtime.lifecycle.consumers.skills.get slot).following =
-        (state.runtime.lifecycle.consumers.skills.get slot).following ∧
-      (ref.1.runtime.lifecycle.consumers.skills.get slot).interest = .learned .neutral ∧
-      ref.2 = none := by
-  let fd : FreeDispatch Grid.interface.symbols Grid.interface.actions cfg .discounted dim
-      Grid.interface.signals (EndingPayload (resumableProfile.mode != .frozen)) :=
-    ⟨state.runtime.lifecycle, state.runtime.references.modelPredictions, none⟩
-  have hTargetNeutral :
-      (rankAssignments dim cfg fd.lifecycle.consumers.demons.rankingWeights
-        (fd.lifecycle.consumers.skills.map (·.interest.held)))[slot.val] = .neutral := by
-    have hRw : fd.lifecycle.consumers.demons.rankingWeights =
-        (NumericState.initial ⟨.demon, .discounted .g99⟩ dim).weights := by
-      change state.runtime.lifecycle.consumers.demons.rankingWeights = _
-      rw [hDem]
-      rfl
-    rw [hRw]
-    exact initial_rankAssignments_neutral dim cfg _ slot
-  have hSameAssgn :
-      fd.lifecycle.consumers.skills[slot.val].interest.sameAssignment
-        (rankAssignments dim cfg fd.lifecycle.consumers.demons.rankingWeights
-          (fd.lifecycle.consumers.skills.map (·.interest.held)))[slot.val] = true := by
-    rw [hTargetNeutral]
-    change (state.runtime.lifecycle.consumers.skills.get slot).interest.sameAssignment
-      .neutral = true
-    rw [hInt]
-    rfl
-  have hRefKeep := FreeDispatch.fold_retains (List.finRange Acorn.FeatureConstants.skillCount)
-    _ fd slot hSameAssgn
-  have hRefFol : fd.refreshRanked.lifecycle.consumers.skills[slot.val].following =
-      fd.lifecycle.consumers.skills[slot.val].following := by
-    have hFoldFol : ∀ (slots : List (Fin Acorn.FeatureConstants.skillCount))
-        (targets : Vector (Assignment cfg) Acorn.FeatureConstants.skillCount)
-        (cur : FreeDispatch Grid.interface.symbols Grid.interface.actions cfg .discounted dim
-          Grid.interface.signals (EndingPayload (resumableProfile.mode != .frozen))),
-        cur.lifecycle.consumers.skills[slot.val].interest.sameAssignment
-          targets[slot.val] = true →
-        (slots.foldl (fun s sl => s.install sl targets[sl.val])
-          cur).lifecycle.consumers.skills[slot.val].following =
-            cur.lifecycle.consumers.skills[slot.val].following := by
-      intro slots targets
-      induction slots with
-      | nil => intro cur _; rfl
-      | cons sl rest ih =>
-        intro cur hKeep
-        simp only [List.foldl_cons]
-        by_cases hEq : slot = sl
-        · subst hEq
-          have hIns := cur.install_same slot targets[slot.val] hKeep
-          have hNext := ih (cur.install slot targets[slot.val]) (by
-            rw [hIns.1]; exact Assignment.same_refl _)
-          rw [hNext, hIns.1]
-        · have hOth := cur.install_other sl slot targets[sl.val] hEq
-          have hNext := ih (cur.install sl targets[sl.val]) (by rw [hOth.1]; exact hKeep)
-          rw [hNext, hOth.1]
-    exact hFoldFol _ _ fd hSameAssgn
-  have hRefClosing : fd.refreshRanked.closing = none := by
-    have hFoldNone : ∀ (slots : List (Fin Acorn.FeatureConstants.skillCount))
-        (targets : Vector (Assignment cfg) Acorn.FeatureConstants.skillCount)
-        (cur : FreeDispatch Grid.interface.symbols Grid.interface.actions cfg .discounted dim
-          Grid.interface.signals (EndingPayload (resumableProfile.mode != .frozen))),
-        cur.closing = none →
-        (slots.foldl (fun s sl => s.install sl targets[sl.val]) cur).closing = none := by
-      intro slots targets
-      induction slots with
-      | nil => intro cur h; exact h
-      | cons sl rest ih =>
-        intro cur h
-        simp only [List.foldl_cons]
-        apply ih
-        unfold FreeDispatch.install
-        dsimp only
-        split <;> simp [h]
-    exact hFoldNone _ _ fd rfl
-  have hRank : resumableProfile.ranksSubtasks = true := rfl
-  have hRefLc : (state.refreshFree none).1.runtime.lifecycle = (fd.refreshModels true).lifecycle :=
-    state.refreshFree_assigns hRank none
-  have hRefCl : (state.refreshFree none).2 = (fd.refreshModels true).closing := by
-    unfold TemporalControl.refreshFree
-    dsimp only
-    rw [hRank]
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · simp only [vec_get_eq, hRefLc, FreeDispatch.refreshModels_assign,
-      FreeDispatch.rerankModels_skill]
-    exact hRefKeep.1
-  · simp only [vec_get_eq, hRefLc, FreeDispatch.refreshModels_assign,
-      FreeDispatch.rerankModels_skill]
-    exact ⟨_, Or.inl hRefKeep.2.1, Or.inr ⟨_, _, rfl⟩⟩
-  · simp only [vec_get_eq, hRefLc, FreeDispatch.refreshModels_assign,
-      FreeDispatch.rerankModels_skill]
-    exact hRefFol
-  · simp only [vec_get_eq, hRefLc, FreeDispatch.refreshModels_assign,
-      FreeDispatch.rerankModels_skill]
-    exact (fd.refresh_targets slot).trans (by rw [hTargetNeutral])
-  · rw [hRefCl, FreeDispatch.refreshModels_assign]
-    exact hRefClosing
-
-private theorem corrupted_state_double_update (cfg : Features.Config) (dim : Dimension)
-    (agent : Agent Grid.interface resumableProfile cfg .discounted dim .none)
-    (hAgPhase : agent.control.runtime.references.phase =
-      .option ⟨0, by decide⟩ (OptionActivation.stored ⟨1, by decide⟩ false))
-    (hAgInt : (agent.control.runtime.lifecycle.consumers.skills.get ⟨0, by decide⟩).interest =
-      .learned .neutral)
-    (hAgFol : (agent.control.runtime.lifecycle.consumers.skills.get ⟨0, by decide⟩).following =
-      some ⟨⟨1, by decide⟩, true, false⟩)
-    (hAgDemons : agent.control.runtime.lifecycle.consumers.demons =
-      DemonBank.initial dim Grid.interface.layout)
-    (percept : Percept Grid.interface) (hAchieved : percept.frame.achieved = true) :
-    let slot0 : Fin Acorn.FeatureConstants.skillCount := ⟨0, by decide⟩
-    let features := (agent.advanceClock.frame percept.frame).active
-    let beforeSkill := agent.control.runtime.lifecycle.consumers.skills.get slot0
-    let learnedCtrl := (agent.choose .learnThenAct percept).learned.control
-    let learnedSkill := learnedCtrl.runtime.lifecycle.consumers.skills.get slot0
-    (∃ p1 p2,
-      DirectPolicyOp features percept.reward agent.control.average.rate beforeSkill.policy p1 ∧
-      DirectPolicyOp features percept.reward agent.control.average.rate p1 p2 ∧
-      SameControllerWeights learnedSkill.policy p2) ∧
-    (∃ m1 m2 m3,
-      DirectModelOp features percept.reward beforeSkill.model m1 ∧
-      ModelRefreshStep m1 m2 ∧
-      DirectModelOp features percept.reward m2 m3 ∧
-      SameModelWeights learnedSkill.model m3) := by
-  let slot0 : Fin Acorn.FeatureConstants.skillCount := ⟨0, by decide⟩
-  let act0 : OptionActivation (resumableProfile.mode != .frozen) :=
-    OptionActivation.stored ⟨1, by decide⟩ false
-  let f0 : Following := ⟨⟨1, by decide⟩, true, false⟩
-  let features := (agent.advanceClock.frame percept.frame).active
-  obtain ⟨hSel, hOrd, hPerc, hFeat, _, hOwed⟩ :=
-    agent.choose_selected .learnThenAct (by decide) percept
-  let prep := agent.advanceClock.control.prepareSelection
-    (modelOperations .discounted dim) features percept.reward
-  have hPrepPhase : prep.runtime.references.phase = .option slot0 act0 := hAgPhase
-  have hPrepDemons : prep.runtime.lifecycle.consumers.demons =
-      DemonBank.initial dim Grid.interface.layout := hAgDemons
-  have hServeNone : prep.serve features = none := by
-    unfold TemporalControl.serve
-    rw [hPrepPhase]
-  let free := prep.withPhase .idle
-  let skill0 := free.runtime.lifecycle.consumers.skills.get slot0
-  have hSkill0Eq : skill0 = agent.control.runtime.lifecycle.consumers.skills.get slot0 := rfl
-  have hSkill0Int : skill0.interest = .learned .neutral := hSkill0Eq ▸ hAgInt
-  have hSkill0Fol : skill0.following = some f0 := hSkill0Eq ▸ hAgFol
-  have hPot0 : skill0.interest.potential features percept.frame.declared = some false := by
-    rw [hSkill0Int]
-    simp [Interest.potential_def, Assignment.potential_def, Assignment.feature]
-  let metaPol := free.runtime.lifecycle.consumers.metaController.snapshot
-    (count := metaCount) features free.metaRate
-  let est := comparisonValue .discounted metaPol
-  have hDecide : skill0.decideOption act0 features false true est free.skillRate =
-      .ending .goal :=
-    Skill.goal_ends skill0 act0 features false est free.skillRate
-  let closing : Closing Grid.interface.actions cfg .discounted dim Grid.interface.layout
-      (EndingPayload (resumableProfile.mode != .frozen)) :=
-    ⟨slot0, ⟨act0, false, .goal⟩, none⟩
-  let closed := free.closeOption (modelOperations .discounted dim) features closing
-    percept.reward est
-  have hSelBound :
-      closed.1.atBoundary (modelOperations .discounted dim) (planningBoundary .none) features
-        percept.frame.declared percept.reward true none (some closed.2) =
-      some ((agent.choose .learnThenAct percept).control,
-        (agent.choose .learnThenAct percept).decision) := by
-    have hSel' : agent.advanceClock.control.selectWithOperations
-        (modelOperations .discounted dim) (planningBoundary .none) features
-        percept.frame.declared percept.reward true =
-        some ((agent.choose .learnThenAct percept).control,
-          (agent.choose .learnThenAct percept).decision) := by
-      simpa [TemporalControl.select, firstPlanning, hAchieved] using hSel
-    unfold TemporalControl.selectWithOperations at hSel'
-    dsimp only at hSel'
-    have hServeNone' : (agent.advanceClock.control.prepareSelection
-        (modelOperations .discounted dim) features percept.reward).serve features = none :=
-      hServeNone
-    rw [hServeNone'] at hSel'
-    dsimp only at hSel'
-    have hUseHier : (!resumableProfile.usesHierarchy) = false := rfl
-    rw [hUseHier] at hSel'
-    simp only [Bool.false_eq_true, ↓reduceIte] at hSel'
-    have hPhase' : (agent.advanceClock.control.prepareSelection
-        (modelOperations .discounted dim) features percept.reward).runtime.references.phase =
-        .option slot0 act0 := hPrepPhase
-    rw [hPhase'] at hSel'
-    dsimp only at hSel'
-    have hPotFree : (free.runtime.lifecycle.consumers.skills.get slot0).interest.potential
-        features percept.frame.declared = some false := hPot0
-    rw [hPotFree] at hSel'
-    simp only [bind, Option.bind] at hSel'
-    have hDecFree : (free.runtime.lifecycle.consumers.skills.get slot0).decideOption act0
-        features false true est free.skillRate = .ending .goal := hDecide
-    rw [hDecFree] at hSel'
-    exact hSel'
-  have hClosedSkill0 :
-      closed.1.runtime.lifecycle.consumers.skills.get slot0 =
-        skill0.endTemporal (modelOperations .discounted dim) free.valueFunction features
-          closing.activation percept.reward est free.average.rate := by
-    simp [closed, TemporalControl.closeOption_eq, closing, TemporalControl.withSkill,
-      vec_get_eq, skill0]
-  have hClosedPol :
-      (closed.1.runtime.lifecycle.consumers.skills.get slot0).policy =
-        skill0.policy.terminal (terminalCumulant (Criterion.discounted.center percept.reward 1
-          agent.control.average.rate) (skill0.interest.stoppingValue est false) false) := by
-    rw [hClosedSkill0, Skill.endTemporal_def, Skill.terminateOption_def]
-    simp only [closing, act0, OptionActivation.learning, OptionActivation.stored_previous]
-    rfl
-  have hClosedMod :
-      (closed.1.runtime.lifecycle.consumers.skills.get slot0).model =
-        skill0.model.terminal free.valueFunction features percept.reward := by
-    rw [hClosedSkill0, Skill.endTemporal_def, Skill.terminateOption_def]
-    simp only [closing, act0, OptionActivation.learning]
-    rfl
-  have hClosedFol :
-      (closed.1.runtime.lifecycle.consumers.skills.get slot0).following = some f0 := by
-    rw [hClosedSkill0, Skill.endTemporal_def, Skill.terminateOption_def]
-    simp only [closing, act0, OptionActivation.learning]
-    exact hSkill0Fol
-  have hClosedInt :
-      (closed.1.runtime.lifecycle.consumers.skills.get slot0).interest = .learned .neutral := by
-    rw [hClosedSkill0, Skill.endTemporal_interest]
-    exact hSkill0Int
-  have hDemonsInit : closed.1.runtime.lifecycle.consumers.demons =
-      DemonBank.initial dim Grid.interface.layout := by
-    have hK := free.closeOption_keeps free ⟨rfl, rfl⟩
-      (modelOperations .discounted dim) features closing percept.reward est
-    exact hK.2.trans hPrepDemons
-  let ref := closed.1.refreshFree none
-  obtain ⟨hRefPol, hRefModStep, hRefFolEq, hRefInt', hRef2None⟩ :=
-    refreshFree_keeps_neutral_slot cfg dim closed.1 slot0 hDemonsInit hClosedInt
-  have hRefFol' : (ref.1.runtime.lifecycle.consumers.skills.get slot0).following = some f0 :=
-    hRefFolEq.trans hClosedFol
-  unfold TemporalControl.atBoundary at hSelBound
-  dsimp only at hSelBound
-  have hRef2' : (closed.1.refreshFree none).2 = none := hRef2None
-  rw [hRef2'] at hSelBound
-  dsimp only at hSelBound
-  let drawn := (ref.1.planFree (planningBoundary .none) features).drawMeta features
-  let learnedMeta := drawn.1.learnMeta features drawn.2
-  have hLmSkills : learnedMeta.runtime.lifecycle.consumers.skills =
-      ref.1.runtime.lifecycle.consumers.skills := by
-    change (drawn.1.learnMeta features drawn.2).runtime.lifecycle.consumers.skills = _
-    rw [TemporalControl.learnMeta_eq]
-    rfl
-  have hLmAvg : learnedMeta.average = agent.control.average := by
-    change (drawn.1.learnMeta features drawn.2).average = _
-    rw [TemporalControl.learnMeta_eq]
-    rfl
-  have hLearnCtrl :
-      (agent.choose .learnThenAct percept).learned.control =
-        ((agent.choose .learnThenAct percept).control.followOptions
-          (modelOperations .discounted dim) features percept.frame.declared percept.reward
-          true (agent.choose .learnThenAct percept).decision
-          |>.closeSpan ((agent.choose .learnThenAct percept).control.takeoverValue features
-            percept.frame.declared true (agent.choose .learnThenAct percept).decision)).finish
-          features percept.frame percept.reward
-          (agent.choose .learnThenAct percept).decision := by
-    simp only [Chosen.learned, hOrd, hPerc, hFeat, hAchieved, TemporalControl.deferred,
-      TemporalControl.learn]
-    rfl
-  have hCloseFinishSkills :
-      ∀ (s : TemporalControl Grid.interface resumableProfile cfg .discounted dim)
-        (cont : Option Binary32) (dec : TemporalDecision Grid.interface.actions),
-        ((s.closeSpan cont).finish features percept.frame percept.reward
-          dec).runtime.lifecycle.consumers.skills = s.runtime.lifecycle.consumers.skills := by
-    intro s cont dec
-    rw [TemporalControl.finish_skills]
-    cases cont with
-    | none => rfl
-    | some v => rw [TemporalControl.closeSpan_eq]; rfl
-  change drawn.1.dispatchMeta (modelOperations .discounted dim) features percept.frame.declared
-      percept.reward true drawn.2 (some closed.2) =
-    some ((agent.choose .learnThenAct percept).control,
-      (agent.choose .learnThenAct percept).decision) at hSelBound
-  rw [TemporalControl.dispatchMeta_eq] at hSelBound
-  dsimp only at hSelBound
-  let refSkill0 := ref.1.runtime.lifecycle.consumers.skills.get slot0
-  have hOp1Pol : DirectPolicyOp features percept.reward agent.control.average.rate
-      (agent.control.runtime.lifecycle.consumers.skills.get slot0).policy refSkill0.policy := by
-    change DirectPolicyOp features percept.reward agent.control.average.rate
-      (agent.control.runtime.lifecycle.consumers.skills.get slot0).policy
-      (ref.1.runtime.lifecycle.consumers.skills.get slot0).policy
-    rw [hRefPol, hClosedPol, ← hSkill0Eq]
-    exact DirectPolicyOp.terminal skill0.policy _ false
-  have hOp1Mod : DirectModelOp features percept.reward
-      (agent.control.runtime.lifecycle.consumers.skills.get slot0).model
-      (closed.1.runtime.lifecycle.consumers.skills.get slot0).model := by
-    rw [hClosedMod, ← hSkill0Eq]
-    exact DirectModelOp.terminal skill0.model free.valueFunction
-  have hPotRef : refSkill0.interest.potential features percept.frame.declared = some false := by
-    change (ref.1.runtime.lifecycle.consumers.skills.get slot0).interest.potential features
-      percept.frame.declared = some false
-    rw [hRefInt']
-    simp [Interest.potential_def, Assignment.potential_def, Assignment.feature]
-  cases hMetaAct : skillOfMeta drawn.2.action with
-  | none =>
-    simp only [hMetaAct, pure, Option.some.injEq] at hSelBound
-    have hChCtrl : (agent.choose .learnThenAct percept).control =
-        (learnedMeta.choosePrimitive features drawn.2.snapshot.values (some drawn.2)
-          (some closed.2)).1 := (congrArg Prod.fst hSelBound).symm
-    have hChActive : (agent.choose .learnThenAct percept).control.activeSlot = none := by
-      rw [hChCtrl]
-      exact (learnedMeta.primitive_episodes features drawn.2.snapshot.values (some drawn.2)
-        (some closed.2)).2.1
-    have hChSkills :
-        (agent.choose .learnThenAct percept).control.runtime.lifecycle.consumers.skills =
-          ref.1.runtime.lifecycle.consumers.skills := by
-      rw [hChCtrl]
-      exact hLmSkills
-    have hChAvg :
-        (agent.choose .learnThenAct percept).control.average = agent.control.average := by
-      rw [hChCtrl]
-      exact hLmAvg
-    have hFollow0 :
-        ((agent.choose .learnThenAct percept).learned.control.runtime.lifecycle.consumers.skills
-          |>.get slot0) =
-        refSkill0.followTemporal (modelOperations .discounted dim)
-          (agent.choose .learnThenAct percept).control.valueFunction features false true
-          ((agent.choose .learnThenAct percept).control.stoppingEstimate
-            (agent.choose .learnThenAct percept).decision)
-          (agent.choose .learnThenAct percept).control.skillRate
-          (agent.choose .learnThenAct percept).decision.action
-          (agent.choose .learnThenAct percept).decision.probabilities percept.reward
-          agent.control.average.rate := by
-      rw [hLearnCtrl, hCloseFinishSkills, TemporalControl.followOptions_eq]
-      have hCond :
-          (resumableProfile.usesHierarchy && resumableProfile.mode != .frozen) = true := rfl
-      simp only [hCond, ↓reduceIte, vec_get_eq, Vector.getElem_mapFinIdx, hChActive, hChAvg]
-      have hNe : (none == some slot0) = false := rfl
-      rw [hNe, followSlot_def]
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      have hSkillAt :
-          (agent.choose .learnThenAct percept).control.runtime.lifecycle.consumers.skills[0] =
-            refSkill0 := by
-        rw [hChSkills]; rfl
-      rw [hSkillAt, hPotRef]
-    have hEndF0 :
-        refSkill0.decideOption f0.activation features false true
-          ((agent.choose .learnThenAct percept).control.stoppingEstimate
-            (agent.choose .learnThenAct percept).decision)
-          (agent.choose .learnThenAct percept).control.skillRate = .ending .goal :=
-      Skill.goal_ends refSkill0 f0.activation features false _ _
-    have hStopW := skill_followTemporal_ending_no_second_weight_update refSkill0
-      (agent.choose .learnThenAct percept).control.valueFunction features false true
-      ((agent.choose .learnThenAct percept).control.stoppingEstimate
-        (agent.choose .learnThenAct percept).decision)
-      (agent.choose .learnThenAct percept).control.skillRate
-      (agent.choose .learnThenAct percept).decision.action
-      (agent.choose .learnThenAct percept).decision.probabilities percept.reward
-      agent.control.average.rate f0 .goal hRefFol' hEndF0
-    let stopped := refSkill0.stopFollowing (modelOperations .discounted dim)
-      (agent.choose .learnThenAct percept).control.valueFunction features f0 false
-      ((agent.choose .learnThenAct percept).control.stoppingEstimate
-        (agent.choose .learnThenAct percept).decision) percept.reward agent.control.average.rate
-    refine ⟨⟨refSkill0.policy, stopped.policy, hOp1Pol, ?_, ?_⟩,
-      ⟨(closed.1.runtime.lifecycle.consumers.skills.get slot0).model, refSkill0.model,
-        stopped.model, hOp1Mod, hRefModStep, ?_, ?_⟩⟩
-    · simp only [stopped, Skill.stopFollowing_def]
-      exact DirectPolicyOp.stopFollowing refSkill0.policy _ false
-    · rw [hFollow0]; exact hStopW.1
-    · simp only [stopped, Skill.stopFollowing_def, f0, ↓reduceIte]
-      exact DirectModelOp.stop refSkill0.model _
-    · rw [hFollow0]; exact hStopW.2
-  | some startSlot =>
-    simp only [hMetaAct] at hSelBound
-    cases hPotStart :
-        ((drawn.1.learnMeta features drawn.2).runtime.lifecycle.consumers.skills.get
-          startSlot).interest.potential features percept.frame.declared with
-    | none => simp [hPotStart, bind, Option.bind] at hSelBound
-    | some potStart =>
-      simp only [hPotStart, bind, Option.bind, pure, Option.some.injEq] at hSelBound
-      have hChCtrl : (agent.choose .learnThenAct percept).control =
-          ((learnedMeta.withSkill startSlot
-            (((learnedMeta.runtime.lifecycle.consumers.skills.get startSlot).settleTemporal
-              (modelOperations .discounted dim) learnedMeta.valueFunction features potStart true
-              (comparisonValue .discounted drawn.2.snapshot) learnedMeta.skillRate
-              percept.reward learnedMeta.average.rate true).beginTemporal
-              (modelOperations .discounted dim) features potStart true
-              learnedMeta.skillRate).1).stepOption
-            (modelOperations .discounted dim) startSlot _ _ percept.reward
-            drawn.2.snapshot.values (some drawn.2) true (some closed.2)).1 :=
-        (congrArg Prod.fst hSelBound).symm
-      have hChActive :
-          (agent.choose .learnThenAct percept).control.activeSlot = some startSlot := by
-        rw [hChCtrl]
-        exact (TemporalControl.option_episodes ..).2.1
-      have hChAvg :
-          (agent.choose .learnThenAct percept).control.average = agent.control.average := by
-        rw [hChCtrl, TemporalControl.stepOption_eq]
-        exact hLmAvg
-      by_cases hSameSlot : startSlot = slot0
-      · subst hSameSlot
-        have hStartSkill :
-            learnedMeta.runtime.lifecycle.consumers.skills.get slot0 = refSkill0 := by
-          simp [vec_get_eq, hLmSkills, refSkill0]
-        have hPotFalse : potStart = false := by
-          rw [hStartSkill, hPotRef] at hPotStart
-          exact Option.some.inj hPotStart.symm
-        subst hPotFalse
-        let settled := refSkill0.settleTemporal (modelOperations .discounted dim)
-          learnedMeta.valueFunction features false true
-          (comparisonValue .discounted drawn.2.snapshot) learnedMeta.skillRate percept.reward
-          agent.control.average.rate true
-        have hSettledEq :
-            settled = refSkill0.stopFollowing (modelOperations .discounted dim)
-              learnedMeta.valueFunction features f0 false
-              (comparisonValue .discounted drawn.2.snapshot) percept.reward
-              agent.control.average.rate := by
-          simp only [settled, Skill.settleTemporal_def, ↓reduceIte, Skill.settleFollowing_def]
-          rw [show refSkill0.following = some f0 from hRefFol']
-          dsimp only
-          rw [Skill.goal_ends]
-        have hLearnedSlot0 :
-            ((agent.choose .learnThenAct percept).learned.control.runtime.lifecycle.consumers.skills
-              |>.get slot0) =
-            { ((agent.choose .learnThenAct percept).control.runtime.lifecycle.consumers.skills.get
-                slot0) with following := none } := by
-          rw [hLearnCtrl, hCloseFinishSkills, TemporalControl.followOptions_eq]
-          have hCond :
-              (resumableProfile.usesHierarchy && resumableProfile.mode != .frozen) = true := rfl
-          simp only [hCond, ↓reduceIte, vec_get_eq, Vector.getElem_mapFinIdx, hChActive,
-            beq_self_eq_true]
-          rw [followSlot_executing_clears_only]
-        have hStepSlot0 :
-            ((agent.choose .learnThenAct percept).control.runtime.lifecycle.consumers.skills.get
-              slot0) =
-            let begun := settled.beginTemporal (modelOperations .discounted dim) features
-              false true learnedMeta.skillRate
-            (begun.1.stepTemporal (modelOperations .discounted dim) begun.2.1 begun.2.2
-              percept.reward agent.control.average.rate
-              learnedMeta.runtime.references.rng).1 := by
-          rw [hChCtrl, TemporalControl.stepOption_eq]
-          simp only [TemporalControl.withPhase, TemporalControl.withSkill, vec_get_eq,
-            Vector.getElem_set_self, hLmAvg]
-          rfl
-        have hBegunW := skill_begin_then_stepTemporal_preserves_weights settled features false true
-          learnedMeta.skillRate percept.reward agent.control.average.rate
-          learnedMeta.runtime.references.rng
-        refine ⟨⟨refSkill0.policy, settled.policy, hOp1Pol, ?_, ?_⟩,
-          ⟨(closed.1.runtime.lifecycle.consumers.skills.get slot0).model, refSkill0.model,
-            settled.model, hOp1Mod, hRefModStep, ?_, ?_⟩⟩
-        · rw [hSettledEq, Skill.stopFollowing_def]
-          exact DirectPolicyOp.stopFollowing refSkill0.policy _ false
-        · rw [hLearnedSlot0, hStepSlot0]; exact hBegunW.1
-        · rw [hSettledEq, Skill.stopFollowing_def]
-          exact DirectModelOp.stop refSkill0.model _
-        · rw [hLearnedSlot0, hStepSlot0]; exact hBegunW.2
-      · have hNeVal : startSlot.val ≠ slot0.val := fun h => hSameSlot (Fin.ext h)
-        have hChSkill0 :
-            (agent.choose .learnThenAct percept).control.runtime.lifecycle.consumers.skills.get
-              slot0 = refSkill0 := by
-          rw [hChCtrl, TemporalControl.stepOption_eq]
-          simp only [TemporalControl.withPhase, TemporalControl.withSkill, vec_get_eq,
-            Vector.getElem_set_ne startSlot.isLt slot0.isLt hNeVal, hLmSkills, refSkill0]
-        have hNeOpt : (some startSlot == some slot0) = false :=
-          Bool.eq_false_iff.mpr fun h => hSameSlot (Option.some.inj (beq_iff_eq.mp h))
-        have hFollow0 :
-            ((agent.choose .learnThenAct percept).learned.control.runtime.lifecycle.consumers.skills
-              |>.get slot0) =
-            refSkill0.followTemporal (modelOperations .discounted dim)
-              (agent.choose .learnThenAct percept).control.valueFunction features false true
-              ((agent.choose .learnThenAct percept).control.stoppingEstimate
-                (agent.choose .learnThenAct percept).decision)
-              (agent.choose .learnThenAct percept).control.skillRate
-              (agent.choose .learnThenAct percept).decision.action
-              (agent.choose .learnThenAct percept).decision.probabilities percept.reward
-              agent.control.average.rate := by
-          rw [hLearnCtrl, hCloseFinishSkills, TemporalControl.followOptions_eq]
-          have hCond :
-              (resumableProfile.usesHierarchy && resumableProfile.mode != .frozen) = true := rfl
-          simp only [hCond, ↓reduceIte, vec_get_eq, Vector.getElem_mapFinIdx, hChActive, hChAvg,
-            hNeOpt]
-          rw [followSlot_def]
-          simp only [Bool.false_eq_true, ↓reduceIte]
-          have hSkillAt :
-              (agent.choose .learnThenAct percept).control.runtime.lifecycle.consumers.skills[0] =
-                refSkill0 := hChSkill0
-          rw [hSkillAt, hPotRef]
-        have hEndF0 :
-            refSkill0.decideOption f0.activation features false true
-              ((agent.choose .learnThenAct percept).control.stoppingEstimate
-                (agent.choose .learnThenAct percept).decision)
-              (agent.choose .learnThenAct percept).control.skillRate = .ending .goal :=
-          Skill.goal_ends refSkill0 f0.activation features false _ _
-        have hStopW := skill_followTemporal_ending_no_second_weight_update refSkill0
-          (agent.choose .learnThenAct percept).control.valueFunction features false true
-          ((agent.choose .learnThenAct percept).control.stoppingEstimate
-            (agent.choose .learnThenAct percept).decision)
-          (agent.choose .learnThenAct percept).control.skillRate
-          (agent.choose .learnThenAct percept).decision.action
-          (agent.choose .learnThenAct percept).decision.probabilities percept.reward
-          agent.control.average.rate f0 .goal hRefFol' hEndF0
-        let stopped := refSkill0.stopFollowing (modelOperations .discounted dim)
-          (agent.choose .learnThenAct percept).control.valueFunction features f0 false
-          ((agent.choose .learnThenAct percept).control.stoppingEstimate
-            (agent.choose .learnThenAct percept).decision) percept.reward agent.control.average.rate
-        refine ⟨⟨refSkill0.policy, stopped.policy, hOp1Pol, ?_, ?_⟩,
-          ⟨(closed.1.runtime.lifecycle.consumers.skills.get slot0).model, refSkill0.model,
-            stopped.model, hOp1Mod, hRefModStep, ?_, ?_⟩⟩
-        · simp only [stopped, Skill.stopFollowing_def]
-          exact DirectPolicyOp.stopFollowing refSkill0.policy _ false
-        · rw [hFollow0]; exact hStopW.1
-        · simp only [stopped, Skill.stopFollowing_def, f0, ↓reduceIte]
-          exact DirectModelOp.stop refSkill0.model _
-        · rw [hFollow0]; exact hStopW.2
-
-theorem checkpoint_admitted_double_update_for (cfg : Features.Config) (dim : Dimension) :
-    let c : AgentConstruction :=
-      ⟨resumableProfile, .discounted, .none, .learnThenAct, cfg, dim⟩
-    let agent := checkpointCorruptedAgentFor cfg dim
-    let bytes := Checkpoint.encode (Checkpoint.imagePayload c ⟨agent.image⟩)
-    Checkpoint.loadCandidate c bytes = .ok ⟨agent.image⟩ ∧
-      c.Reached agent ∧
-      ¬ ExecutingUnlinked agent.control ∧
-      ∀ (percept : Percept Grid.interface), percept.frame.achieved = true →
-        let slot0 : Fin Acorn.FeatureConstants.skillCount := ⟨0, by decide⟩
-        let features := (agent.advanceClock.frame percept.frame).active
-        let beforeSkill := agent.control.runtime.lifecycle.consumers.skills.get slot0
-        let learnedCtrl := (agent.choose .learnThenAct percept).learned.control
-        let learnedSkill := learnedCtrl.runtime.lifecycle.consumers.skills.get slot0
-        (∃ p1 p2,
-          DirectPolicyOp features percept.reward agent.control.average.rate beforeSkill.policy p1 ∧
-          DirectPolicyOp features percept.reward agent.control.average.rate p1 p2 ∧
-          SameControllerWeights learnedSkill.policy p2) ∧
-        (∃ m1 m2 m3,
-          DirectModelOp features percept.reward beforeSkill.model m1 ∧
-          ModelRefreshStep m1 m2 ∧
-          DirectModelOp features percept.reward m2 m3 ∧
-          SameModelWeights learnedSkill.model m3) := by
-  intro c agent bytes
-  have hSupp : c.profile.checkpointSupported = true := rfl
-  obtain ⟨hAgPhase, hAgInt, hAgFol, hAgDemons⟩ := corruptedAgentFor_fields cfg dim
-  refine ⟨candidate_roundtrip c ⟨agent.image⟩ hSupp,
-    loader_reaches c agent hSupp, ?_,
-    fun percept hAchieved =>
-      corrupted_state_double_update cfg dim agent hAgPhase hAgInt hAgFol hAgDemons
-        percept hAchieved⟩
-  intro unlinked
-  have hAct : agent.control.activeSlot = some ⟨0, by decide⟩ := by
-    unfold TemporalControl.activeSlot
-    rw [hAgPhase]
-    rfl
-  have hSlot := unlinked.1 ⟨0, by decide⟩ hAct
-  rw [hAgFol] at hSlot
-  cases hSlot
-
-theorem checkpoint_admitted_double_update_counterexample (seed : UInt64) :
-    let c := checkpointCounterexampleConstruction seed
-    let agent := checkpointCorruptedAgent seed
-    let bytes := Checkpoint.encode (Checkpoint.imagePayload c ⟨agent.image⟩)
-    Checkpoint.loadCandidate c bytes = .ok ⟨agent.image⟩ ∧
-      c.Reached agent ∧
-      ¬ ExecutingUnlinked agent.control ∧
-      ∀ (percept : Percept Grid.interface), percept.frame.achieved = true →
-        let slot0 : Fin Acorn.FeatureConstants.skillCount := ⟨0, by decide⟩
-        let features := (agent.advanceClock.frame percept.frame).active
-        let beforeSkill := agent.control.runtime.lifecycle.consumers.skills.get slot0
-        let learnedCtrl := (agent.choose .learnThenAct percept).learned.control
-        let learnedSkill := learnedCtrl.runtime.lifecycle.consumers.skills.get slot0
-        (∃ p1 p2,
-          DirectPolicyOp features percept.reward agent.control.average.rate beforeSkill.policy p1 ∧
-          DirectPolicyOp features percept.reward agent.control.average.rate p1 p2 ∧
-          SameControllerWeights learnedSkill.policy p2) ∧
-        (∃ m1 m2 m3,
-          DirectModelOp features percept.reward beforeSkill.model m1 ∧
-          ModelRefreshStep m1 m2 ∧
-          DirectModelOp features percept.reward m2 m3 ∧
-          SameModelWeights learnedSkill.model m3) :=
-  checkpoint_admitted_double_update_for (checkpointCounterexampleConstruction seed).config
-    (checkpointCounterexampleConstruction seed).dimension
+    let cl : Closing Grid.interface.actions cfg .discounted dim Grid.interface.layout
+        (EndingPayload (resumableProfile.mode != .frozen)) :=
+      ⟨slot0, ⟨act0, false, .goal⟩, none⟩
+    ((ctrl.closeOption (modelOperations .discounted dim) features cl reward
+      est).1.runtime.lifecycle.consumers.skills.get slot0).following = none :=
+  closeOption_clears_following_defense (checkpointCorruptedControlFor cfg dim)
+    (modelOperations .discounted dim) features _ reward est (by decide) rfl
 
 end UnlinkedAndCounterexample
 
@@ -4565,12 +3449,13 @@ private theorem closeOption_coupled
     res.1.runtime.lifecycle.consumers.metaController =
       s.runtime.lifecycle.consumers.metaController ∧
     (∀ slot,
-      ((res.1.runtime.lifecycle.consumers.skills.get slot).following =
-        (s.runtime.lifecycle.consumers.skills.get slot).following) ∧
+      ((s.runtime.lifecycle.consumers.skills.get slot).following = none →
+        (res.1.runtime.lifecycle.consumers.skills.get slot).following = none) ∧
       (cl.oldOwner.isSome = true ∨ cl.slot ≠ slot ∨ profile.mode = .frozen →
         res.1.runtime.lifecycle.consumers.skills.get slot =
           s.runtime.lifecycle.consumers.skills.get slot) ∧
       (cl.oldOwner = none → cl.slot = slot → profile.mode ≠ .frozen →
+        (res.1.runtime.lifecycle.consumers.skills.get slot).following = none ∧
         DirectPolicyOp features reward s.average.rate
           (s.runtime.lifecycle.consumers.skills.get slot).policy
           (res.1.runtime.lifecycle.consumers.skills.get slot).policy ∧
@@ -4583,7 +3468,8 @@ private theorem closeOption_coupled
     have hSame : (s.closeOption (modelOperations criterion dimension) features cl reward term).1 =
         s := by rw [hEq, hOld]
     refine ⟨by rw [hSame]; exact KeepsCore.refl _, by rw [hSame], by rw [hSame], by rw [hSame],
-      fun slot => ⟨by rw [hSame], fun _ => by rw [hSame], fun hNone => by cases hNone⟩⟩
+      fun slot => ⟨fun h => by rw [hSame]; exact h, fun _ => by rw [hSame],
+        fun hNone => by cases hNone⟩⟩
   | none =>
     have hStep : (s.closeOption (modelOperations criterion dimension) features cl reward term).1 =
         s.withSkill cl.slot
@@ -4609,15 +3495,15 @@ private theorem closeOption_coupled
       by_cases hF : profile.mode = .frozen
       · have hFb : (profile.mode != .frozen) = false := by simp [hF]
         simp only [OptionActivation.learning, hFb, Bool.false_eq_true, ↓reduceIte]
-        exact ⟨trivial, fun _ => trivial, fun _ _ hNf => absurd hF hNf⟩
+        exact ⟨fun h => h, fun _ => trivial, fun _ _ hNf => absurd hF hNf⟩
       · have hNf : (profile.mode != .frozen) = true := by simp [hF]
         simp only [OptionActivation.learning, hNf, ↓reduceIte]
-        refine ⟨trivial, ?_, fun _ _ _ => ?_⟩
+        refine ⟨fun _ => trivial, ?_, fun _ _ _ => ?_⟩
         · rintro (hO | hNe | hF')
           · cases hO
           · exact absurd rfl hNe
           · exact absurd hF' hF
-        · exact ⟨DirectPolicyOp.terminal _ _ _, DirectModelOp.terminal _ _⟩
+        · exact ⟨trivial, DirectPolicyOp.terminal _ _ _, DirectModelOp.terminal _ _⟩
     · have hNeVal : cl.slot.val ≠ slot.val := fun h => hSl (Fin.ext h)
       have hGet :
           ((s.closeOption (modelOperations criterion dimension) features cl reward
@@ -4626,7 +3512,7 @@ private theorem closeOption_coupled
         rw [hStep]
         simp [TemporalControl.withSkill, vec_get_eq,
           Vector.getElem_set_ne cl.slot.isLt slot.isLt hNeVal]
-      exact ⟨by rw [hGet], fun _ => hGet, fun _ hEq => absurd hEq hSl⟩
+      exact ⟨fun h => by rw [hGet]; exact h, fun _ => hGet, fun _ hEq => absurd hEq hSl⟩
 
 private theorem phase2_skill_coupled
     (mid : TemporalControl interface profile config criterion dimension)
@@ -5370,8 +4256,8 @@ private theorem atBoundary_phase1
           SingleModelUpdate features reward bSk.model dSk.model) := by
       intro slot
       dsimp only
-      obtain ⟨hFolEq, hNoTouch, hTouched⟩ := hClose.2.2.2.2 slot
-      obtain ⟨hPolR, hModR, hFolR⟩ := hRefSkills slot
+      obtain ⟨_, hNoTouch, hTouched⟩ := hClose.2.2.2.2 slot
+      obtain ⟨hPolR, hModR, _⟩ := hRefSkills slot
       have hNotPre : enter.runtime.lifecycle.consumers.skills.get slot =
           before.runtime.lifecycle.consumers.skills.get slot :=
         (hEnterSkills slot).1 (by simp [hPreNone])
@@ -5400,12 +4286,8 @@ private theorem atBoundary_phase1
             exact ⟨hNotPre ▸ hPolR, hNotPre ▸ hModR⟩
           · rw [hEffS] at hEq
             have hSlotEq : cl'.slot = slot := Option.some.inj hEq
-            obtain ⟨hPolOp, hModOp⟩ := hTouched hOld hSlotEq hF
+            obtain ⟨hFolNone, hPolOp, hModOp⟩ := hTouched hOld hSlotEq hF
             rw [hDrawnCore.2.2.2] at hPolOp
-            have hFolNone : (closed.1.runtime.lifecycle.consumers.skills.get slot).following =
-                none := by
-              rw [hFolEq, hDrawnSkills, ← hSlotEq, hClSlot]
-              exact (hRefSkills cl0.slot).2.2 hCl0Fol
             rw [hDrawnSkills] at hPolOp hModOp
             exact ⟨hF, hFolNone,
               ⟨_, _, _, hNotPre ▸ hPolR, hPolOp, .refl _, SameControllerWeights.refl _⟩,
@@ -5465,8 +4347,21 @@ private theorem atBoundary_phase1
               (cl'.slot == slot && cl'.oldOwner.isNone) = (effClosed == some slot) := by
             cases hOld : cl'.oldOwner <;> simp [effClosed, hNf, hOld]
           have hFolEq' : (closed.1.runtime.lifecycle.consumers.skills.get slot).following =
-              (ref.1.runtime.lifecycle.consumers.skills.get slot).following :=
-            (hClose.2.2.2.2 slot).1.trans (by rw [hDrawnSkills])
+              (ref.1.runtime.lifecycle.consumers.skills.get slot).following := by
+            by_cases hCase : cl'.oldOwner.isSome = true ∨ cl'.slot ≠ slot
+            · have hEq := (hClose.2.2.2.2 slot).2.1 (hCase.imp id Or.inl)
+              rw [hEq, hDrawnSkills]
+            · push Not at hCase
+              have hOldN : cl'.oldOwner = none := by
+                cases hO : cl'.oldOwner with
+                | none => rfl
+                | some _ => simp [hO] at hCase
+              have hClosedN := ((hClose.2.2.2.2 slot).2.2 hOldN hCase.2 hF).1
+              have hRefN :
+                  (ref.1.runtime.lifecycle.consumers.skills.get slot).following = none := by
+                rw [← hCase.2, hClSlot]
+                exact (hRefSkills cl0.slot).2.2 hCl0Fol
+              exact hClosedN.trans hRefN.symm
           have hIntEq' : (closed.1.runtime.lifecycle.consumers.skills.get slot).interest =
               (ref.1.runtime.lifecycle.consumers.skills.get slot).interest := by
             by_cases hCase : cl'.oldOwner.isSome = true ∨ cl'.slot ≠ slot
@@ -6011,17 +4906,17 @@ private theorem select_phase1_coupled
                   (fun hNf => hClose.2.2.1.trans (hFreeGap hNf))
                   (fun _ h => by cases h)
                   (fun slot => by
-                    obtain ⟨hFol, hNoT, hT⟩ := hClose.2.2.2.2 slot
+                    obtain ⟨_, hNoT, hT⟩ := hClose.2.2.2.2 slot
                     refine ⟨fun hNe => ?_, fun hEq => ?_⟩
                     · have hNe' : optSlot ≠ slot := fun h => hNe (congrArg some h)
                       exact (hNoT (Or.inr (Or.inl hNe'))).trans (hFreeSk slot)
                     · have hEq' : optSlot = slot := Option.some.inj hEq
                       refine ⟨rfl, fun hF => (hNoT (Or.inr (Or.inr hF))).trans (hFreeSk slot),
                         fun hNf => ?_⟩
-                      obtain ⟨hP, hM⟩ := hT rfl hEq' hNf
+                      obtain ⟨hFolN, hP, hM⟩ := hT rfl hEq' hNf
                       rw [hFreeCore.2.2.2, hFreeSk slot] at hP
                       rw [hFreeSk slot] at hM
-                      exact ⟨hFol.trans (by rw [hFreeSk slot, ← hEq']; exact hOptUnlinked), hP, hM⟩)
+                      exact ⟨hFolN, hP, hM⟩)
                   hExec
               refine ⟨hC, hR, (fun h => by rw [hM] at h; cases h),
                 fun _ => ⟨hSrc, hHier, hMF, hMA⟩, fun slot => ?_⟩
@@ -6266,11 +5161,23 @@ private theorem drawBoundary_settle_phase1
         (fun hNf => hCl.2.2.1.trans (hOweG hNf))
       refine ⟨h1, h2, h3, h4, h5, fun slot => ?_⟩
       rw [hSkLm]
-      obtain ⟨hFolEq, hNoT, hT⟩ := hCl.2.2.2.2 slot
+      obtain ⟨_, hNoT, hT⟩ := hCl.2.2.2.2 slot
       obtain ⟨hPolR, hModR, _⟩ := hRefSkills slot
       have hFolRef : (clRes.1.runtime.lifecycle.consumers.skills.get slot).following =
-          (ref.1.runtime.lifecycle.consumers.skills.get slot).following :=
-        hFolEq.trans (by simp [vec_get_eq, hOweS])
+          (ref.1.runtime.lifecycle.consumers.skills.get slot).following := by
+        by_cases hCase : cl'.oldOwner.isSome = true ∨ cl'.slot ≠ slot ∨ profile.mode = .frozen
+        · rw [hNoT hCase]
+          simp [vec_get_eq, hOweS]
+        · push Not at hCase
+          have hOldN : cl'.oldOwner = none := by
+            cases hO : cl'.oldOwner with
+            | none => rfl
+            | some _ => simp [hO] at hCase
+          have hClN := (hT hOldN hCase.2.1 hCase.2.2).1
+          have hRefN : (ref.1.runtime.lifecycle.consumers.skills.get slot).following = none := by
+            rw [← hCase.2.1, hClSlot]
+            exact (hRefSkills cl0.slot).2.2 hCl0Fol
+          exact hClN.trans hRefN.symm
       have hIntRef : (clRes.1.runtime.lifecycle.consumers.skills.get slot).interest =
           (ref.1.runtime.lifecycle.consumers.skills.get slot).interest := by
         have hEq := afterOwe.closeOption_eq (modelOperations criterion dimension) features cl'
@@ -6326,15 +5233,11 @@ private theorem drawBoundary_settle_phase1
           | none =>
             simp only [hNf, hOld, Option.isNone_none, Bool.and_self, ↓reduceIte,
               Option.some.injEq] at hEq
-            obtain ⟨hPolOp, hModOp⟩ := hT hOld hEq hF
+            obtain ⟨hFolN, hPolOp, hModOp⟩ := hT hOld hEq hF
             rw [hOweC.2.2.2] at hPolOp
             have hSk : afterOwe.runtime.lifecycle.consumers.skills.get slot =
                 ref.1.runtime.lifecycle.consumers.skills.get slot := by simp [vec_get_eq, hOweS]
             rw [hSk] at hPolOp hModOp
-            have hFolN :
-                (clRes.1.runtime.lifecycle.consumers.skills.get slot).following = none := by
-              rw [hFolRef, ← hEq, hClSlot]
-              exact (hRefSkills cl0.slot).2.2 hCl0Fol
             exact ⟨hF, hFolN,
               ⟨_, _, _, hEnterSkills slot ▸ hPolR, hPolOp, .refl _, SameControllerWeights.refl _⟩,
               ⟨_, _, _, hEnterSkills slot ▸ hModR, hModOp, .refl _, SameModelWeights.refl _⟩⟩
@@ -7198,7 +6101,7 @@ private theorem planning_eq_none_of_ne :
 
 private theorem actOrdered_phase1_spec (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
-    (percept : Percept interface) (unlinked : ExecutingUnlinked state.control) :
+    (percept : Percept interface) :
     let chosen := state.choose order percept
     let features := (state.advanceClock.frame percept.frame).active
     let mid := postDeferredControl order state percept
@@ -7210,7 +6113,7 @@ private theorem actOrdered_phase1_spec (order : StepOrder)
   set chosen := state.choose order percept
   let features := (state.advanceClock.frame percept.frame).active
   set mid := postDeferredControl order state percept
-  have hAdvUnlinked : ExecutingUnlinked state.advanceClock.control := unlinked
+  have hAdvUnlinked : ExecutingUnlinked state.advanceClock.control := state.episodes.2.2
   cases order with
   | learnThenAct =>
     obtain ⟨hSel, hOrd, hPerc, hFeat, _, hOwed⟩ :=
@@ -7394,8 +6297,7 @@ private theorem selectPhase1EndingSplit_disjoint :
       plan features declared none (some closing.slot) slot (fun _ h => by cases h)
       (fun h => by
         cases Option.some.inj h
-        rw [((closeOption_coupled free features closing reward est).2.2.2.2 closing.slot).1]
-        exact hUnl)
+        exact ((closeOption_coupled free features closing reward est).2.2.2.2 closing.slot).1 hUnl)
 
 private theorem selectPhase1Split_disjoint
     (state : TemporalControl interface profile config criterion dimension)
@@ -7504,18 +6406,17 @@ private theorem drawPhase1Split_disjoint
 
 private theorem phase1SkillSplit_disjoint (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
-    (percept : Percept interface) (slot : Fin Acorn.FeatureConstants.skillCount)
-    (unlinked : ExecutingUnlinked state.control) :
+    (percept : Percept interface) (slot : Fin Acorn.FeatureConstants.skillCount) :
     let sp := phase1SkillSplit order state percept slot
     sp.1 = (false, false) ∨ sp.2 = (false, false) := by
   cases order with
-  | learnThenAct => exact selectPhase1Split_disjoint _ _ _ _ _ _ _ unlinked
-  | planAfterAct => exact selectPhase1Split_disjoint _ _ _ _ _ _ _ unlinked
-  | actThenLearn => exact drawPhase1Split_disjoint _ _ _ _ _ _ unlinked
+  | learnThenAct => exact selectPhase1Split_disjoint _ _ _ _ _ _ _ state.episodes.2.2
+  | planAfterAct => exact selectPhase1Split_disjoint _ _ _ _ _ _ _ state.episodes.2.2
+  | actThenLearn => exact drawPhase1Split_disjoint _ _ _ _ _ _ state.episodes.2.2
 
 theorem skillPhases_disjoint (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
-    (percept : Percept interface) (unlinked : ExecutingUnlinked state.control)
+    (percept : Percept interface)
     (slot : Fin Acorn.FeatureConstants.skillCount) :
     let sp1 := phase1SkillSplit order state percept slot
     let p2 := phase2SkillFlags (postDeferredControl order state percept)
@@ -7524,9 +6425,9 @@ theorem skillPhases_disjoint (order : StepOrder)
       (sp1.1 = (false, false) ∧ p2 = (false, false)) ∨
       (sp1.2 = (false, false) ∧ p2 = (false, false)) := by
   dsimp only
-  have hDisj1 := phase1SkillSplit_disjoint order state percept slot unlinked
+  have hDisj1 := phase1SkillSplit_disjoint order state percept slot
   have hOr := phase1SkillSplit_or_eq order state percept slot
-  have hSpec := (actOrdered_phase1_spec order state percept unlinked).2.2 slot
+  have hSpec := (actOrdered_phase1_spec order state percept).2.2 slot
   rcases hSpec with ⟨hP1False, _, _⟩ | ⟨hNoP2, _, _, _, _⟩
   · left
     dsimp only at hOr
@@ -7568,12 +6469,12 @@ private theorem skillPhaseEvents_false (layoutLen : Nat)
 
 private theorem skillSlotEvents_eq_single_phase (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
-    (percept : Percept interface) (unlinked : ExecutingUnlinked state.control)
+    (percept : Percept interface)
     (slot : Fin Acorn.FeatureConstants.skillCount) :
     ∃ flags : Bool × Bool,
       skillSlotEvents order state percept slot =
         skillPhaseEvents interface.layout.length slot flags := by
-  rcases skillPhases_disjoint order state percept unlinked slot with
+  rcases skillPhases_disjoint order state percept slot with
     ⟨h1, h2⟩ | ⟨h1, h3⟩ | ⟨h2, h3⟩
   · refine ⟨phase2SkillFlags (postDeferredControl order state percept)
         (state.advanceClock.frame percept.frame).active percept.frame.declared slot, ?_⟩
@@ -7583,22 +6484,22 @@ private theorem skillSlotEvents_eq_single_phase (order : StepOrder)
   · refine ⟨(phase1SkillSplit order state percept slot).1, ?_⟩
     unfold skillSlotEvents; dsimp only; rw [h2, h3, skillPhaseEvents_false]; simp
 
-private theorem directSites_skillSlotEvents_of_unlinked (order : StepOrder)
+private theorem directSites_skillSlotEvents_nodup (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
-    (percept : Percept interface) (unlinked : ExecutingUnlinked state.control)
+    (percept : Percept interface)
     (slot : Fin Acorn.FeatureConstants.skillCount) :
     (directSites (skillSlotEvents order state percept slot)).Nodup ∧
       (∀ s ∈ directSites (skillSlotEvents order state percept slot),
         s = .skillPolicy slot ∨ s = .skillModel slot) ∧
       (skillSlotEvents order state percept slot).length ≤ 2 := by
-  obtain ⟨flags, hEq⟩ := skillSlotEvents_eq_single_phase order state percept unlinked slot
+  obtain ⟨flags, hEq⟩ := skillSlotEvents_eq_single_phase order state percept slot
   rw [hEq]
   have hD := directSites_skillPhaseEvents interface.layout.length slot flags
   exact ⟨hD.1, hD.2, skillPhaseEvents_length_le interface.layout.length slot flags⟩
 
-private theorem directSites_skillDirectEvents_nodup_of_unlinked (order : StepOrder)
+private theorem directSites_skillDirectEvents_nodup (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
-    (percept : Percept interface) (unlinked : ExecutingUnlinked state.control) :
+    (percept : Percept interface) :
     (directSites (skillDirectEvents order state percept)).Nodup ∧
       ∀ s ∈ directSites (skillDirectEvents order state percept),
         ∃ slot, s = .skillPolicy slot ∨ s = .skillModel slot := by
@@ -7615,7 +6516,7 @@ private theorem directSites_skillDirectEvents_nodup_of_unlinked (order : StepOrd
       intro nodup
       rw [List.nodup_cons] at nodup
       obtain ⟨hRestNodup, hRestMem⟩ := ih nodup.2
-      have hHead := directSites_skillSlotEvents_of_unlinked order state percept unlinked slot
+      have hHead := directSites_skillSlotEvents_nodup order state percept slot
       rw [List.flatMap_cons, directSites_append]
       refine ⟨List.nodup_append.mpr ⟨hHead.1, hRestNodup, ?_⟩, ?_⟩
       · intro s hsHead s' hsRest hEq
@@ -7637,7 +6538,7 @@ private theorem directSites_skillDirectEvents_nodup_of_unlinked (order : StepOrd
 
 theorem executedStepEvents_oncePerSite (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
-    (percept : Percept interface) (unlinked : ExecutingUnlinked state.control) :
+    (percept : Percept interface) :
     OncePerSitePerStep (executedStepEvents order state percept) := by
   unfold OncePerSitePerStep executedStepEvents
   rw [directSites_append, directSites_append, directSites_executedPlanEvents]
@@ -7672,7 +6573,7 @@ theorem executedStepEvents_oncePerSite (order : StepOrder)
       unfold hierDirectEvents
       split
       · obtain ⟨hSkNodup, hSkMem⟩ :=
-          directSites_skillDirectEvents_nodup_of_unlinked order state percept unlinked
+          directSites_skillDirectEvents_nodup order state percept
         split
         · simp only [directSites, List.filterMap_cons, ConsumptionEvent.directSite?,
             List.nodup_cons]
@@ -7718,18 +6619,18 @@ theorem executedStepEvents_oncePerSite (order : StepOrder)
 
 theorem executedStepEvents_onceOnlyNoReplay (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
-    (percept : Percept interface) (unlinked : ExecutingUnlinked state.control) :
+    (percept : Percept interface) :
     OnceOnlyNoReplay (executedStepEvents order state percept) :=
   ⟨executedStepEvents_onArrival order state percept,
-   executedStepEvents_oncePerSite order state percept unlinked⟩
+   executedStepEvents_oncePerSite order state percept⟩
 
 theorem executedStepEvents_length_le (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
-    (percept : Percept interface) (unlinked : ExecutingUnlinked state.control) :
+    (percept : Percept interface) :
     (executedStepEvents order state percept).length ≤
       executedEventBound interface.layout.length := by
   have hSkillSlot : ∀ slot, (skillSlotEvents order state percept slot).length ≤ 2 := fun slot =>
-    (directSites_skillSlotEvents_of_unlinked order state percept unlinked slot).2.2
+    (directSites_skillSlotEvents_nodup order state percept slot).2.2
   have hSkills :
       (skillDirectEvents order state percept).length ≤ 2 * Acorn.FeatureConstants.skillCount := by
     unfold skillDirectEvents
@@ -7771,7 +6672,7 @@ theorem executedStepEvents_length_le (order : StepOrder)
 
 theorem actOrdered_step_coupled (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
-    (percept : Percept interface) (unlinked : ExecutingUnlinked state.control) :
+    (percept : Percept interface) :
     StepCoupled order state percept := by
   set chosen := state.choose order percept
   let features := (state.advanceClock.frame percept.frame).active
@@ -7791,7 +6692,7 @@ theorem actOrdered_step_coupled (order : StepOrder)
     | actThenLearn =>
       obtain ⟨_, hOrd, hPerc, hFeat, _⟩ := state.choose_drawn percept
       simp only [chosen, Chosen.learned, mid, postDeferredControl, features, hOrd, hPerc, hFeat]
-  obtain ⟨hMidCore, hMidMeta, hMidSkills⟩ := actOrdered_phase1_spec order state percept unlinked
+  obtain ⟨hMidCore, hMidMeta, hMidSkills⟩ := actOrdered_phase1_spec order state percept
   let cont := mid.takeoverValue features percept.frame.declared percept.frame.achieved
     chosen.decision
   let followed := mid.followOptions (modelOperations criterion dimension) features
@@ -7819,7 +6720,7 @@ theorem actOrdered_step_coupled (order : StepOrder)
     hSpanCore.trans (hFolCore.trans hMidCore)
   have hLearnDef : mid.learn features percept.frame percept.reward percept.frame.achieved
       chosen.decision = spanned.finish features percept.frame percept.reward chosen.decision := rfl
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, executedStepEvents_onceOnlyNoReplay order state percept unlinked⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, executedStepEvents_onceOnlyNoReplay order state percept⟩
   · unfold ControlStepCoupled
     dsimp only
     rw [hMidEq, hLearnDef, TemporalControl.finish_eq, control_direct_mem_iff]
@@ -8068,21 +6969,16 @@ def actOrderedTrajectory (order : StepOrder)
 
 theorem executingUnlinked_actOrderedTrajectory (order : StepOrder)
     (start : Agent interface profile config criterion dimension planning)
-    (percepts : Nat → Percept interface) (unlinked : ExecutingUnlinked start.control)
-    (step : Nat) :
-    ExecutingUnlinked (actOrderedTrajectory order start percepts step).control := by
-  induction step with
-  | zero => exact unlinked
-  | succ k ih => exact executingUnlinked_actOrdered order _ _ ih
+    (percepts : Nat → Percept interface) (step : Nat) :
+    ExecutingUnlinked (actOrderedTrajectory order start percepts step).control :=
+  (actOrderedTrajectory order start percepts step).episodes.2.2
 
 theorem executingUnlinked_kernelMemoryAt (world : Kernel.World interface) (order : StepOrder)
     (start : Agent interface profile config criterion dimension planning)
-    (worldStart : world.State) (unlinked : ExecutingUnlinked start.control) (step : Nat) :
+    (worldStart : world.State) (step : Nat) :
     ExecutingUnlinked
-      (Kernel.memoryAt world (orderedAgent order start) worldStart step).control := by
-  induction step with
-  | zero => exact unlinked
-  | succ k ih => exact executingUnlinked_actOrdered order _ _ ih
+      (Kernel.memoryAt world (orderedAgent order start) worldStart step).control :=
+  (Kernel.memoryAt world (orderedAgent order start) worldStart step).episodes.2.2
 
 private theorem directCountInStep_append {Site : Type} [DecidableEq Site]
     (left right : List (ConsumptionEvent Site)) (step : Nat) (site : Site) (experience : Nat) :
@@ -8307,384 +7203,6 @@ theorem directCountInStep_skillModel_eq (order : StepOrder)
     directCountInStep_skillPhaseEvents_model]
   simp
 
-private theorem corrupted_state_violates_onceOnly (cfg : Features.Config) (dim : Dimension)
-    (agent : Agent Grid.interface resumableProfile cfg .discounted dim .none)
-    (hAgPhase : agent.control.runtime.references.phase =
-      .option ⟨0, by decide⟩ (OptionActivation.stored ⟨1, by decide⟩ false))
-    (hAgInt : (agent.control.runtime.lifecycle.consumers.skills.get ⟨0, by decide⟩).interest =
-      .learned .neutral)
-    (hAgFol : (agent.control.runtime.lifecycle.consumers.skills.get ⟨0, by decide⟩).following =
-      some ⟨⟨1, by decide⟩, true, false⟩)
-    (hAgDemons : agent.control.runtime.lifecycle.consumers.demons =
-      DemonBank.initial dim Grid.interface.layout)
-    (percept : Percept Grid.interface) (hAchieved : percept.frame.achieved = true) :
-    let slot0 : Fin Acorn.FeatureConstants.skillCount := ⟨0, by decide⟩
-    let events := executedStepEvents .learnThenAct agent percept
-    ¬ OnceOnlyNoReplay events ∧
-      ∀ step,
-        directCountInStep events step (.skillPolicy slot0) step = 2 ∧
-        directCountInStep events step (.skillModel slot0) step = 2 := by
-  let slot0 : Fin Acorn.FeatureConstants.skillCount := ⟨0, by decide⟩
-  let act0 : OptionActivation (resumableProfile.mode != .frozen) :=
-    OptionActivation.stored ⟨1, by decide⟩ false
-  let f0 : Following := ⟨⟨1, by decide⟩, true, false⟩
-  let features := (agent.advanceClock.frame percept.frame).active
-  obtain ⟨hSel, hOrd, _, _, _, _⟩ := agent.choose_selected .learnThenAct (by decide) percept
-  let prep := agent.advanceClock.control.prepareSelection
-    (modelOperations .discounted dim) features percept.reward
-  have hPrepPhase : prep.runtime.references.phase = .option slot0 act0 := hAgPhase
-  have hPrepDemons : prep.runtime.lifecycle.consumers.demons =
-      DemonBank.initial dim Grid.interface.layout := hAgDemons
-  have hServeNone : prep.serve features = none := by
-    unfold TemporalControl.serve
-    rw [hPrepPhase]
-  let free := prep.withPhase .idle
-  let skill0 := free.runtime.lifecycle.consumers.skills.get slot0
-  have hSkill0Eq : skill0 = agent.control.runtime.lifecycle.consumers.skills.get slot0 := rfl
-  have hSkill0Int : skill0.interest = .learned .neutral := hSkill0Eq ▸ hAgInt
-  have hSkill0Fol : skill0.following = some f0 := hSkill0Eq ▸ hAgFol
-  have hPot0 : skill0.interest.potential features percept.frame.declared = some false := by
-    rw [hSkill0Int]
-    simp [Interest.potential_def, Assignment.potential_def, Assignment.feature]
-  let metaPol := free.runtime.lifecycle.consumers.metaController.snapshot
-    (count := metaCount) features free.metaRate
-  let est := comparisonValue .discounted metaPol
-  have hDecide : skill0.decideOption act0 features false true est free.skillRate =
-      .ending .goal :=
-    Skill.goal_ends skill0 act0 features false est free.skillRate
-  let closing : Closing Grid.interface.actions cfg .discounted dim Grid.interface.layout
-      (EndingPayload (resumableProfile.mode != .frozen)) :=
-    ⟨slot0, ⟨act0, false, .goal⟩, none⟩
-  let closed := free.closeOption (modelOperations .discounted dim) features closing
-    percept.reward est
-  have hSelBound :
-      closed.1.atBoundary (modelOperations .discounted dim) (planningBoundary .none) features
-        percept.frame.declared percept.reward true none (some closed.2) =
-      some ((agent.choose .learnThenAct percept).control,
-        (agent.choose .learnThenAct percept).decision) := by
-    have hSel' : agent.advanceClock.control.selectWithOperations
-        (modelOperations .discounted dim) (planningBoundary .none) features
-        percept.frame.declared percept.reward true =
-        some ((agent.choose .learnThenAct percept).control,
-          (agent.choose .learnThenAct percept).decision) := by
-      simpa [TemporalControl.select, firstPlanning, hAchieved] using hSel
-    unfold TemporalControl.selectWithOperations at hSel'
-    dsimp only at hSel'
-    have hServeNone' : (agent.advanceClock.control.prepareSelection
-        (modelOperations .discounted dim) features percept.reward).serve features = none :=
-      hServeNone
-    rw [hServeNone'] at hSel'
-    dsimp only at hSel'
-    have hUseHier : (!resumableProfile.usesHierarchy) = false := rfl
-    rw [hUseHier] at hSel'
-    simp only [Bool.false_eq_true, ↓reduceIte] at hSel'
-    have hPhase' : (agent.advanceClock.control.prepareSelection
-        (modelOperations .discounted dim) features percept.reward).runtime.references.phase =
-        .option slot0 act0 := hPrepPhase
-    rw [hPhase'] at hSel'
-    dsimp only at hSel'
-    have hPotFree : (free.runtime.lifecycle.consumers.skills.get slot0).interest.potential
-        features percept.frame.declared = some false := hPot0
-    rw [hPotFree] at hSel'
-    simp only [bind, Option.bind] at hSel'
-    have hDecFree : (free.runtime.lifecycle.consumers.skills.get slot0).decideOption act0
-        features false true est free.skillRate = .ending .goal := hDecide
-    rw [hDecFree] at hSel'
-    exact hSel'
-  have hClosedSkill0 :
-      closed.1.runtime.lifecycle.consumers.skills.get slot0 =
-        skill0.endTemporal (modelOperations .discounted dim) free.valueFunction features
-          closing.activation percept.reward est free.average.rate := by
-    simp [closed, TemporalControl.closeOption_eq, closing, TemporalControl.withSkill,
-      vec_get_eq, skill0]
-  have hClosedFol :
-      (closed.1.runtime.lifecycle.consumers.skills.get slot0).following = some f0 := by
-    rw [hClosedSkill0, Skill.endTemporal_def, Skill.terminateOption_def]
-    simp only [closing, act0, OptionActivation.learning]
-    exact hSkill0Fol
-  have hClosedInt :
-      (closed.1.runtime.lifecycle.consumers.skills.get slot0).interest = .learned .neutral := by
-    rw [hClosedSkill0, Skill.endTemporal_interest]
-    exact hSkill0Int
-  have hDemonsInit : closed.1.runtime.lifecycle.consumers.demons =
-      DemonBank.initial dim Grid.interface.layout := by
-    have hK := free.closeOption_keeps free ⟨rfl, rfl⟩
-      (modelOperations .discounted dim) features closing percept.reward est
-    exact hK.2.trans hPrepDemons
-  let ref := closed.1.refreshFree none
-  obtain ⟨_, _, hRefFolEq, hRefInt', hRef2None⟩ :=
-    refreshFree_keeps_neutral_slot cfg dim closed.1 slot0 hDemonsInit hClosedInt
-  have hRefFol' : (ref.1.runtime.lifecycle.consumers.skills.get slot0).following = some f0 :=
-    hRefFolEq.trans hClosedFol
-  unfold TemporalControl.atBoundary at hSelBound
-  dsimp only at hSelBound
-  have hRef2' : (closed.1.refreshFree none).2 = none := hRef2None
-  rw [hRef2'] at hSelBound
-  dsimp only at hSelBound
-  let drawn := (ref.1.planFree (planningBoundary .none) features).drawMeta features
-  let learnedMeta := drawn.1.learnMeta features drawn.2
-  have hLmSkills : learnedMeta.runtime.lifecycle.consumers.skills =
-      ref.1.runtime.lifecycle.consumers.skills := by
-    change (drawn.1.learnMeta features drawn.2).runtime.lifecycle.consumers.skills = _
-    rw [TemporalControl.learnMeta_eq]
-    rfl
-  change drawn.1.dispatchMeta (modelOperations .discounted dim) features percept.frame.declared
-      percept.reward true drawn.2 (some closed.2) =
-    some ((agent.choose .learnThenAct percept).control,
-      (agent.choose .learnThenAct percept).decision) at hSelBound
-  rw [TemporalControl.dispatchMeta_eq] at hSelBound
-  dsimp only at hSelBound
-  let refSkill0 := ref.1.runtime.lifecycle.consumers.skills.get slot0
-  have hPotRef : refSkill0.interest.potential features percept.frame.declared = some false := by
-    change (ref.1.runtime.lifecycle.consumers.skills.get slot0).interest.potential features
-      percept.frame.declared = some false
-    rw [hRefInt']
-    simp [Interest.potential_def, Assignment.potential_def, Assignment.feature]
-  have hSp1 : phase1SkillSplit .learnThenAct agent percept slot0 =
-      boundaryPhase1Split closed.1 (planningBoundary .none) features percept.frame.declared
-        none (some slot0) slot0 := by
-    unfold phase1SkillSplit selectPhase1Split
-    have hCond : (resumableProfile.usesHierarchy && resumableProfile.mode != .frozen) = true := rfl
-    simp only [hCond, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-    have hServeNone' : (agent.advanceClock.control.prepareSelection
-        (modelOperations .discounted dim) features percept.reward).serve features = none :=
-      hServeNone
-    rw [hServeNone']
-    dsimp only
-    have hPhase' : (agent.advanceClock.control.prepareSelection
-        (modelOperations .discounted dim) features percept.reward).runtime.references.phase =
-        .option slot0 act0 := hPrepPhase
-    rw [hPhase']
-    dsimp only
-    have hPotFree : (free.runtime.lifecycle.consumers.skills.get slot0).interest.potential
-        features percept.frame.declared = some false := hPot0
-    rw [hPotFree]
-    dsimp only
-    rw [hAchieved]
-    have hDecFree : (free.runtime.lifecycle.consumers.skills.get slot0).decideOption act0
-        features false true est free.skillRate = .ending .goal := hDecide
-    rw [hDecFree]
-    rfl
-  have hSp1Fst : (phase1SkillSplit .learnThenAct agent percept slot0).1 = (true, true) := by
-    rw [hSp1]
-    unfold boundaryPhase1Split
-    simp
-  have hMidEq : postDeferredControl .learnThenAct agent percept =
-      (agent.choose .learnThenAct percept).control := by
-    simp only [postDeferredControl, TemporalControl.deferred]
-  have hSum :
-      let sp1 := phase1SkillSplit .learnThenAct agent percept slot0
-      let p2 := phase2SkillFlags (postDeferredControl .learnThenAct agent percept) features
-        percept.frame.declared slot0
-      ((if sp1.1.1 then 1 else 0) + (if sp1.2.1 then 1 else 0) + (if p2.1 then 1 else 0) = 2) ∧
-      ((if sp1.1.2 then 1 else 0) + (if sp1.2.2 then 1 else 0) + (if p2.2 then 1 else 0) = 2) := by
-    cases hMetaAct : skillOfMeta drawn.2.action with
-    | none =>
-      simp only [hMetaAct, pure, Option.some.injEq] at hSelBound
-      have hChCtrl : (agent.choose .learnThenAct percept).control =
-          (learnedMeta.choosePrimitive features drawn.2.snapshot.values (some drawn.2)
-            (some closed.2)).1 := (congrArg Prod.fst hSelBound).symm
-      have hChActive : (agent.choose .learnThenAct percept).control.activeSlot = none := by
-        rw [hChCtrl]
-        exact (learnedMeta.primitive_episodes features drawn.2.snapshot.values (some drawn.2)
-          (some closed.2)).2.1
-      have hChSkills :
-          (agent.choose .learnThenAct percept).control.runtime.lifecycle.consumers.skills =
-            ref.1.runtime.lifecycle.consumers.skills := by
-        rw [hChCtrl]
-        exact hLmSkills
-      have hSp1Snd : (phase1SkillSplit .learnThenAct agent percept slot0).2 = (false, false) := by
-        have hAct' : skillOfMeta (((closed.1.refreshFree none).1.planFree
-            (planningBoundary .none) features).drawMeta features).2.action = none := hMetaAct
-        rw [hSp1]
-        unfold boundaryPhase1Split
-        dsimp only
-        rw [hAct']
-      have hP2 : phase2SkillFlags (postDeferredControl .learnThenAct agent percept) features
-          percept.frame.declared slot0 = (true, true) := by
-        rw [hMidEq]
-        unfold phase2SkillFlags
-        have hNe : ((agent.choose .learnThenAct percept).control.activeSlot != some slot0) =
-            true := by rw [hChActive]; rfl
-        have hC : (resumableProfile.usesHierarchy && resumableProfile.mode != .frozen &&
-            ((agent.choose .learnThenAct percept).control.activeSlot != some slot0)) = true := by
-          rw [hNe]; rfl
-        simp only [hC, ↓reduceIte]
-        have hSk :
-            (agent.choose .learnThenAct percept).control.runtime.lifecycle.consumers.skills.get
-              slot0 = refSkill0 := by simp [vec_get_eq, hChSkills, refSkill0]
-        rw [hSk, hPotRef, hRefFol']
-      simp [hSp1Fst, hSp1Snd, hP2]
-    | some startSlot =>
-      simp only [hMetaAct] at hSelBound
-      cases hPotStart :
-          ((drawn.1.learnMeta features drawn.2).runtime.lifecycle.consumers.skills.get
-            startSlot).interest.potential features percept.frame.declared with
-      | none => simp [hPotStart, bind, Option.bind] at hSelBound
-      | some potStart =>
-        simp only [hPotStart, bind, Option.bind, pure, Option.some.injEq] at hSelBound
-        have hChCtrl : (agent.choose .learnThenAct percept).control =
-            ((learnedMeta.withSkill startSlot
-              (((learnedMeta.runtime.lifecycle.consumers.skills.get startSlot).settleTemporal
-                (modelOperations .discounted dim) learnedMeta.valueFunction features potStart true
-                (comparisonValue .discounted drawn.2.snapshot) learnedMeta.skillRate
-                percept.reward learnedMeta.average.rate true).beginTemporal
-                (modelOperations .discounted dim) features potStart true
-                learnedMeta.skillRate).1).stepOption
-              (modelOperations .discounted dim) startSlot _ _ percept.reward
-              drawn.2.snapshot.values (some drawn.2) true (some closed.2)).1 :=
-          (congrArg Prod.fst hSelBound).symm
-        have hChActive :
-            (agent.choose .learnThenAct percept).control.activeSlot = some startSlot := by
-          rw [hChCtrl]
-          exact (TemporalControl.option_episodes ..).2.1
-        by_cases hSameSlot : startSlot = slot0
-        · subst hSameSlot
-          have hSp1Snd :
-              (phase1SkillSplit .learnThenAct agent percept slot0).2 = (true, true) := by
-            have hAct' : skillOfMeta (((closed.1.refreshFree none).1.planFree
-                (planningBoundary .none) features).drawMeta features).2.action =
-                some slot0 := hMetaAct
-            have hBeq0 : (slot0 == slot0) = true := rfl
-            rw [hSp1]
-            unfold boundaryPhase1Split
-            dsimp only
-            rw [hAct']
-            dsimp only
-            rw [hBeq0]
-            have hPot' : ((closed.1.refreshFree none).1.runtime.lifecycle.consumers.skills.get
-                slot0).interest.potential features percept.frame.declared =
-                some false := hPotRef
-            have hFol' : ((closed.1.refreshFree none).1.runtime.lifecycle.consumers.skills.get
-                slot0).following = some f0 := hRefFol'
-            simp only [↓reduceIte]
-            rw [hPot', hFol']
-          have hP2 : phase2SkillFlags (postDeferredControl .learnThenAct agent percept) features
-              percept.frame.declared slot0 = (false, false) := by
-            rw [hMidEq]
-            unfold phase2SkillFlags
-            rw [hChActive]
-            rfl
-          simp [hSp1Fst, hSp1Snd, hP2]
-        · have hBeqS : (startSlot == slot0) = false :=
-            Bool.eq_false_iff.mpr fun h => hSameSlot (beq_iff_eq.mp h)
-          have hNeVal : startSlot.val ≠ slot0.val := fun h => hSameSlot (Fin.ext h)
-          have hSp1Snd :
-              (phase1SkillSplit .learnThenAct agent percept slot0).2 = (false, false) := by
-            have hAct' : skillOfMeta (((closed.1.refreshFree none).1.planFree
-                (planningBoundary .none) features).drawMeta features).2.action =
-                some startSlot := hMetaAct
-            rw [hSp1]
-            unfold boundaryPhase1Split
-            dsimp only
-            rw [hAct']
-            simp [hBeqS]
-          have hChSkill0 :
-              (agent.choose .learnThenAct percept).control.runtime.lifecycle.consumers.skills.get
-                slot0 = refSkill0 := by
-            rw [hChCtrl, TemporalControl.stepOption_eq]
-            simp only [TemporalControl.withPhase, TemporalControl.withSkill, vec_get_eq,
-              Vector.getElem_set_ne startSlot.isLt slot0.isLt hNeVal, hLmSkills, refSkill0]
-          have hP2 : phase2SkillFlags (postDeferredControl .learnThenAct agent percept) features
-              percept.frame.declared slot0 = (true, true) := by
-            rw [hMidEq]
-            unfold phase2SkillFlags
-            have hNe : ((agent.choose .learnThenAct percept).control.activeSlot != some slot0) =
-                true := by
-              rw [hChActive]
-              simp [hSameSlot]
-            have hC :
-                (resumableProfile.usesHierarchy && resumableProfile.mode != .frozen &&
-                  ((agent.choose .learnThenAct percept).control.activeSlot != some slot0)) =
-                  true := by
-              rw [hNe]; rfl
-            simp only [hC, ↓reduceIte]
-            rw [hChSkill0, hPotRef, hRefFol']
-          simp [hSp1Fst, hSp1Snd, hP2]
-  have hCounts : ∀ step,
-      directCountInStep (executedStepEvents .learnThenAct agent percept) step
-          (.skillPolicy slot0) step = 2 ∧
-        directCountInStep (executedStepEvents .learnThenAct agent percept) step
-          (.skillModel slot0) step = 2 := by
-    intro step
-    rw [directCountInStep_skillPolicy_eq .learnThenAct agent percept (by decide) rfl slot0 step,
-      directCountInStep_skillModel_eq .learnThenAct agent percept (by decide) rfl slot0 step]
-    exact hSum
-  refine ⟨fun hOnce => ?_, hCounts⟩
-  have hLe := onceOnly_directCountInStep_le_one hOnce 0 (.skillPolicy slot0) 0
-  have hEq := (hCounts 0).1
-  omega
-
-theorem checkpoint_admitted_violates_onceOnly_for (cfg : Features.Config) (dim : Dimension) :
-    let c : AgentConstruction :=
-      ⟨resumableProfile, .discounted, .none, .learnThenAct, cfg, dim⟩
-    let agent := checkpointCorruptedAgentFor cfg dim
-    let bytes := Checkpoint.encode (Checkpoint.imagePayload c ⟨agent.image⟩)
-    Checkpoint.loadCandidate c bytes = .ok ⟨agent.image⟩ ∧
-      c.Reached agent ∧
-      ¬ ExecutingUnlinked agent.control ∧
-      (∀ (percept : Percept Grid.interface), percept.frame.achieved = true →
-        let slot0 : Fin Acorn.FeatureConstants.skillCount := ⟨0, by decide⟩
-        let events := executedStepEvents .learnThenAct agent percept
-        ¬ OnceOnlyNoReplay events ∧
-          ∀ step,
-            directCountInStep events step (.skillPolicy slot0) step = 2 ∧
-            directCountInStep events step (.skillModel slot0) step = 2) ∧
-      (∀ (percepts : Nat → Percept Grid.interface), (percepts 0).frame.achieved = true →
-        let slot0 : Fin Acorn.FeatureConstants.skillCount := ⟨0, by decide⟩
-        let trace := fun step => executedStepEvents .learnThenAct
-          (actOrderedTrajectory .learnThenAct agent percepts step) (percepts step)
-        directCountUpTo trace 1 (.skillPolicy slot0) 0 = 2 ∧
-          directCountUpTo trace 1 (.skillModel slot0) 0 = 2) := by
-  intro c agent bytes
-  have hSupp : c.profile.checkpointSupported = true := rfl
-  obtain ⟨hAgPhase, hAgInt, hAgFol, hAgDemons⟩ := corruptedAgentFor_fields cfg dim
-  have hStep : ∀ (percept : Percept Grid.interface), percept.frame.achieved = true →
-      let slot0 : Fin Acorn.FeatureConstants.skillCount := ⟨0, by decide⟩
-      let events := executedStepEvents .learnThenAct agent percept
-      ¬ OnceOnlyNoReplay events ∧
-        ∀ step,
-          directCountInStep events step (.skillPolicy slot0) step = 2 ∧
-          directCountInStep events step (.skillModel slot0) step = 2 :=
-    fun percept hAchieved =>
-      corrupted_state_violates_onceOnly cfg dim agent hAgPhase hAgInt hAgFol hAgDemons
-        percept hAchieved
-  refine ⟨candidate_roundtrip c ⟨agent.image⟩ hSupp, loader_reaches c agent hSupp, ?_, hStep, ?_⟩
-  · intro unlinked
-    have hAct : agent.control.activeSlot = some ⟨0, by decide⟩ := by
-      unfold TemporalControl.activeSlot
-      rw [hAgPhase]
-      rfl
-    have hSlot := unlinked.1 ⟨0, by decide⟩ hAct
-    rw [hAgFol] at hSlot
-    cases hSlot
-  · intro percepts hAch0
-    have hC0 := (hStep (percepts 0) hAch0).2 0
-    simpa [directCountUpTo, actOrderedTrajectory] using hC0
-
-theorem checkpoint_admitted_violates_onceOnly_counterexample (seed : UInt64) :
-    let c := checkpointCounterexampleConstruction seed
-    let agent := checkpointCorruptedAgent seed
-    let bytes := Checkpoint.encode (Checkpoint.imagePayload c ⟨agent.image⟩)
-    Checkpoint.loadCandidate c bytes = .ok ⟨agent.image⟩ ∧
-      c.Reached agent ∧
-      ¬ ExecutingUnlinked agent.control ∧
-      (∀ (percept : Percept Grid.interface), percept.frame.achieved = true →
-        let slot0 : Fin Acorn.FeatureConstants.skillCount := ⟨0, by decide⟩
-        let events := executedStepEvents .learnThenAct agent percept
-        ¬ OnceOnlyNoReplay events ∧
-          ∀ step,
-            directCountInStep events step (.skillPolicy slot0) step = 2 ∧
-            directCountInStep events step (.skillModel slot0) step = 2) ∧
-      (∀ (percepts : Nat → Percept Grid.interface), (percepts 0).frame.achieved = true →
-        let slot0 : Fin Acorn.FeatureConstants.skillCount := ⟨0, by decide⟩
-        let trace := fun step => executedStepEvents .learnThenAct
-          (actOrderedTrajectory .learnThenAct agent percepts step) (percepts step)
-        directCountUpTo trace 1 (.skillPolicy slot0) 0 = 2 ∧
-          directCountUpTo trace 1 (.skillModel slot0) 0 = 2) :=
-  checkpoint_admitted_violates_onceOnly_for (checkpointCounterexampleConstruction seed).config
-    (checkpointCounterexampleConstruction seed).dimension
-
 def executedConsumingSystem {State : Type} (start : State) (observe : State → Percept interface)
     (reward : State → Rat) (available : State → Kernel.Act interface → Prop)
     (step : State → Kernel.Act interface → State) (order : StepOrder)
@@ -8703,19 +7221,10 @@ theorem executedConsumingSystem_onceOnly {State : Type} (start : State)
     (step : State → Kernel.Act interface → State) (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
     (cost : Agent interface profile config criterion dimension planning →
-      Percept interface × Rat → Nat)
-    (unlinked : ExecutingUnlinked state.control) :
+      Percept interface × Rat → Nat) :
     (executedConsumingSystem start observe reward available step order state
-      cost).OnceOnlyOnRuns := by
-  intro ins t s m takes
-  have hUnl : ∀ t s m,
-      (executedConsumingSystem start observe reward available step order state cost).Reaches
-        ins t s m → ExecutingUnlinked m.control := by
-    intro t' s' m' hReach
-    induction hReach with
-    | start => exact unlinked
-    | next _ _ ih => exact executingUnlinked_actOrdered order _ _ ih
-  exact executedStepEvents_onceOnlyNoReplay order m _ (hUnl t s m takes.1)
+      cost).OnceOnlyOnRuns := fun _ _ _ m _ =>
+  executedStepEvents_onceOnlyNoReplay order m _
 
 theorem executedVisitsRung_learnsOnArrival (family : Kernel.WorldClass interface)
     (length horizon lapses : ℕ) (pay : Percept interface → ℚ)
@@ -8917,8 +7426,7 @@ theorem checkpoint_reload_restores_prior_state (construction : AgentConstruction
 theorem attempt_reaches_consumption (construction : AgentConstruction)
     {wConfig : Host.WorldConfig} {goal : Host.Goal} {cap : UInt64}
     {attempt reached : Host.Attempt wConfig construction.State goal cap} {passes : ℕ}
-    (run : Host.Attempt.Reaches construction.callbacks passes attempt reached)
-    (unlinked : ExecutingUnlinked attempt.run.agent.agent.control) :
+    (run : Host.Attempt.Reaches construction.callbacks passes attempt reached) :
     ExecutingUnlinked reached.run.agent.agent.control ∧
       ∀ time, time < passes →
         ∃ (before : Host.Attempt wConfig construction.State goal cap)
@@ -8933,31 +7441,17 @@ theorem attempt_reaches_consumption (construction : AgentConstruction)
               before.run.carried.reward before.run.carried.events.done) := by
   induction run with
   | same att =>
-    exact ⟨unlinked, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+    exact ⟨att.run.agent.agent.episodes.2.2, fun _ h => absurd h (Nat.not_lt_zero _)⟩
   | pass rem att rch inp env unfinished sensed accepted rest ih =>
     have hBefore := CurrentHostLoop.sense_before sensed
     subst hBefore
-    have hEnvSel := CurrentHostLoop.release_accepted accepted
-    have hNextUnlinked :
-        ExecutingUnlinked (env.record construction.callbacks).run.agent.agent.control := by
-      cases env with
-      | mk selected next result stepped =>
-        dsimp only at hEnvSel
-        subst hEnvSel
-        change ExecutingUnlinked (construction.callbacks.recordEnvironment
-          (inp.selectOwned construction.callbacks).agent _ _).agent.control
-        rw [AgentConstruction.callbacks_recordEnvironment]
-        change ExecutingUnlinked (inp.selectOwned construction.callbacks).agent.agent.control
-        rw [CurrentHostLoop.selectOwned_agent,
-          (host_step_eq_actOrdered construction inp.before.run.agent inp.observation
-            inp.before.run.carried).2]
-        exact executingUnlinked_actOrdered construction.order _ _ unlinked
-    obtain ⟨hEndUnlinked, hRestSteps⟩ := ih hNextUnlinked
+    obtain ⟨hEndUnlinked, hRestSteps⟩ := ih
     refine ⟨hEndUnlinked, fun time hLt => ?_⟩
     cases time with
     | zero =>
-      exact ⟨inp.before, inp, env, .same inp.before, sensed, accepted, unlinked,
-        actOrdered_step_coupled construction.order inp.before.run.agent.agent _ unlinked⟩
+      exact ⟨inp.before, inp, env, .same inp.before, sensed, accepted,
+        inp.before.run.agent.agent.episodes.2.2,
+        actOrdered_step_coupled construction.order inp.before.run.agent.agent _⟩
     | succ k =>
       obtain ⟨bef, inp', env', hReach, hS', hAcc', hUnl', hCoup'⟩ :=
         hRestSteps k (Nat.lt_of_succ_lt_succ hLt)
@@ -8972,8 +7466,7 @@ theorem campaignStep_consumption (construction : AgentConstruction) {wConfig : H
     (progress next : Host.CampaignProgress wConfig construction.State plan)
     (world after : Void IO.RealWorld)
     (returned : Host.campaignStep curriculum construction.callbacks observer readStop progress
-      world = .ok (.inl next) after)
-    (unlinked : ExecutingUnlinked progress.run.agent.agent.control) :
+      world = .ok (.inl next) after) :
     ExecutingUnlinked next.run.agent.agent.control ∧
       ∃ (cursor : Host.CampaignCursor plan) (bound : cursor.goal.val < curriculum.size)
         (passes : ℕ)
@@ -9006,22 +7499,15 @@ theorem campaignStep_consumption (construction : AgentConstruction) {wConfig : H
               (Kernel.memoryAt kernelWorld kernelAgent start step)
               (Kernel.perceptAt kernelWorld kernelAgent start step))
             passes site experience ≤ 1) := by
-  obtain ⟨cursor, bound, passes, reached, _, _, run, _, hNextRun, _, _, _⟩ :=
+  obtain ⟨cursor, bound, passes, reached, _, _, run, _, _, _, _, _⟩ :=
     CurrentHostLoop.campaignStep_closed_loop construction curriculum observer readStop progress
       next world after returned
-  have hStartUnlinked : ExecutingUnlinked
-      (Host.Attempt.start progress.run (curriculum[cursor.goal.val]'bound).1
-        plan.stepCap).run.agent.agent.control := unlinked
-  obtain ⟨hEndUnl, hSteps⟩ := attempt_reaches_consumption construction run hStartUnlinked
-  have hNextUnl : ExecutingUnlinked next.run.agent.agent.control := by
-    rw [hNextRun]
-    exact (executingUnlinked_host_nonstep construction reached.run.agent _ .zero _ _ _
-      hEndUnl).2.1
-  exact ⟨hNextUnl, cursor, bound, passes, reached, run, hSteps, fun site experience =>
-    onceOnly_global_le_one _
-      (fun step => executedStepEvents_onceOnlyNoReplay construction.order _ _
-        (executingUnlinked_kernelMemoryAt _ construction.order _ _ hStartUnlinked step))
-      passes site experience⟩
+  obtain ⟨_, hSteps⟩ := attempt_reaches_consumption construction run
+  exact ⟨next.run.agent.agent.episodes.2.2, cursor, bound, passes, reached, run, hSteps,
+    fun site experience =>
+      onceOnly_global_le_one _
+        (fun step => executedStepEvents_onceOnlyNoReplay construction.order _ _)
+        passes site experience⟩
 
 inductive ColdReachedConsumption (construction : AgentConstruction) :
     Agent Grid.interface construction.profile construction.config construction.criterion
@@ -9056,10 +7542,8 @@ theorem coldReached_consumption_sound (construction : AgentConstruction) :
   intro agent reached
   induction reached with
   | initial => exact .initial
-  | @step prev hPrev observation result ih =>
-    exact .step ih observation result
-      (actOrdered_step_coupled construction.order prev _
-        (coldReached_executingUnlinked construction hPrev))
+  | @step prev _ observation result ih =>
+    exact .step ih observation result (actOrdered_step_coupled construction.order prev _)
   | environment _ _ _ ih => exact .maintenance ih rfl
   | attempt _ _ _ _ _ ih => exact .maintenance ih rfl
   | censored _ ih => exact .maintenance ih rfl
@@ -9071,13 +7555,70 @@ theorem coldReached_consumption_sound (construction : AgentConstruction) :
     cases Except.ok.inj restored
     exact ih
 
+inductive ReachedConsumption (construction : AgentConstruction) :
+    Agent Grid.interface construction.profile construction.config construction.criterion
+      construction.dimension construction.planning → Prop where
+  | initial :
+      ReachedConsumption construction (Agent.initial _ _ _ _ _ _)
+  | loaded {bytes : List UInt8} {image : construction.Image}
+      (admitted : Checkpoint.loadCandidate construction bytes = .ok image)
+      (unlinked : ExecutingUnlinked image.agent.control) :
+      ReachedConsumption construction image.agent
+  | step {agent : Agent Grid.interface construction.profile construction.config
+        construction.criterion construction.dimension construction.planning}
+      (before : ReachedConsumption construction agent)
+      (observation : Host.Observation) (result : Host.RawStepResult)
+      (coupled : StepCoupled construction.order agent
+        (Grid.percept construction.profile.taskMode observation result.reward
+          result.events.done)) :
+      ReachedConsumption construction
+        (agent.actOrdered construction.order
+          (Grid.percept construction.profile.taskMode observation result.reward
+            result.events.done)).1
+  | maintenance {agent next : Agent Grid.interface construction.profile construction.config
+        construction.criterion construction.dimension construction.planning}
+      (before : ReachedConsumption construction agent)
+      (preserved : learners next.control = learners agent.control) :
+      ReachedConsumption construction next
+
+theorem reached_consumption_sound (construction : AgentConstruction) :
+    ∀ {agent : Agent Grid.interface construction.profile construction.config
+        construction.criterion construction.dimension construction.planning},
+      construction.Reached agent → ReachedConsumption construction agent := by
+  intro agent reached
+  induction reached with
+  | initial => exact .initial
+  | @loaded bytes image admitted =>
+    exact .loaded admitted image.agent.episodes.2.2
+  | @step prev _ observation result ih =>
+    have stepped :
+        construction.agentCallbacks.learn
+          (construction.agentCallbacks.choose prev observation result).2 =
+        (prev.actOrdered construction.order
+          (Grid.percept construction.profile.taskMode observation result.reward
+            result.events.done)).1 :=
+      congrArg Prod.snd (Agent.callbacks_ordered construction.order prev observation result)
+    rw [stepped]
+    exact .step ih observation result (actOrdered_step_coupled construction.order prev _)
+  | environment _ _ _ ih => exact .maintenance ih rfl
+  | attempt _ _ _ _ _ ih => exact .maintenance ih rfl
+  | censored _ ih => exact .maintenance ih rfl
+  | session _ ih => exact .maintenance ih rfl
+
 structure ExecutedOnceOnlyContract (construction : AgentConstruction) : Prop where
   stepCoupled :
     ∀ (agent : Agent Grid.interface construction.profile construction.config
         construction.criterion construction.dimension construction.planning)
       (percept : Percept Grid.interface),
-      ExecutingUnlinked agent.control →
       StepCoupled construction.order agent percept
+  agentUnlinked :
+    ∀ (agent : Agent Grid.interface construction.profile construction.config
+        construction.criterion construction.dimension construction.planning),
+      ExecutingUnlinked agent.control
+  reachedUnlinked :
+    ∀ (agent : Agent Grid.interface construction.profile construction.config
+        construction.criterion construction.dimension construction.planning),
+      construction.Reached agent → ExecutingUnlinked agent.control
   coldReachedUnlinked :
     ∀ (agent : Agent Grid.interface construction.profile construction.config
         construction.criterion construction.dimension construction.planning),
@@ -9086,7 +7627,6 @@ structure ExecutedOnceOnlyContract (construction : AgentConstruction) : Prop whe
     ∀ (agent : Agent Grid.interface construction.profile construction.config
         construction.criterion construction.dimension construction.planning)
       (percept : Percept Grid.interface),
-      ExecutingUnlinked agent.control →
       OnceOnlyNoReplay (executedStepEvents construction.order agent percept) ∧
         ConsumptionEvent.reset ∉ executedStepEvents construction.order agent percept ∧
         (executedStepEvents construction.order agent percept).length ≤
@@ -9094,13 +7634,12 @@ structure ExecutedOnceOnlyContract (construction : AgentConstruction) : Prop whe
   globalStream :
     ∀ (start : Agent Grid.interface construction.profile construction.config
         construction.criterion construction.dimension construction.planning)
-      (percepts : Nat → Percept Grid.interface),
-      ExecutingUnlinked start.control →
-      ∀ (horizon : Nat) (site : ExecutedSite Grid.interface.layout.length) (experience : Nat),
-        directCountUpTo
-          (fun step => executedStepEvents construction.order
-            (actOrderedTrajectory construction.order start percepts step) (percepts step))
-          horizon site experience ≤ 1
+      (percepts : Nat → Percept Grid.interface)
+      (horizon : Nat) (site : ExecutedSite Grid.interface.layout.length) (experience : Nat),
+      directCountUpTo
+        (fun step => executedStepEvents construction.order
+          (actOrderedTrajectory construction.order start percepts step) (percepts step))
+        horizon site experience ≤ 1
   unifiedOneStream :
     ∀ (agent : Agent Grid.interface construction.profile construction.config
         construction.criterion construction.dimension construction.planning)
@@ -9161,7 +7700,6 @@ structure ExecutedOnceOnlyContract (construction : AgentConstruction) : Prop whe
     ∀ {wConfig : Host.WorldConfig} {goal : Host.Goal} {cap : UInt64}
       {attempt reached : Host.Attempt wConfig construction.State goal cap} {passes : ℕ},
       Host.Attempt.Reaches construction.callbacks passes attempt reached →
-      ExecutingUnlinked attempt.run.agent.agent.control →
       ExecutingUnlinked reached.run.agent.agent.control ∧
         ∀ time, time < passes →
           ∃ (before : Host.Attempt wConfig construction.State goal cap)
@@ -9180,6 +7718,10 @@ structure ExecutedOnceOnlyContract (construction : AgentConstruction) : Prop whe
       Checkpoint.load construction receiver bytes = .ok state ∧
         ∃ resumed, Checkpoint.resume construction receiver bytes = .ok resumed ∧
           learners resumed.agent.control = learners state.agent.control
+  reachedCovered :
+    ∀ (agent : Agent Grid.interface construction.profile construction.config
+        construction.criterion construction.dimension construction.planning),
+      construction.Reached agent → ReachedConsumption construction agent
   coldReachedCovered :
     ∀ (agent : Agent Grid.interface construction.profile construction.config
         construction.criterion construction.dimension construction.planning),
@@ -9187,21 +7729,21 @@ structure ExecutedOnceOnlyContract (construction : AgentConstruction) : Prop whe
 
 theorem executed_onceOnly_contract (construction : AgentConstruction) :
     ExecutedOnceOnlyContract construction where
-  stepCoupled := fun agent percept unlinked =>
-    actOrdered_step_coupled construction.order agent percept unlinked
-  coldReachedUnlinked := fun _ reached =>
-    coldReached_executingUnlinked construction reached
-  perStep := fun agent percept unlinked =>
-    ⟨executedStepEvents_onceOnlyNoReplay construction.order agent percept unlinked,
+  stepCoupled := fun agent percept =>
+    actOrdered_step_coupled construction.order agent percept
+  agentUnlinked := fun agent => agent.episodes.2.2
+  reachedUnlinked := fun agent _ => agent.episodes.2.2
+  coldReachedUnlinked := fun agent _ => agent.episodes.2.2
+  perStep := fun agent percept =>
+    ⟨executedStepEvents_onceOnlyNoReplay construction.order agent percept,
      executedStepEvents_no_reset construction.order agent percept,
-     executedStepEvents_length_le construction.order agent percept unlinked⟩
-  globalStream := fun start percepts unlinked horizon site experience =>
+     executedStepEvents_length_le construction.order agent percept⟩
+  globalStream := fun start percepts horizon site experience =>
     onceOnly_global_le_one
       (fun step => executedStepEvents construction.order
         (actOrderedTrajectory construction.order start percepts step) (percepts step))
       (fun step => executedStepEvents_onceOnlyNoReplay construction.order
-        (actOrderedTrajectory construction.order start percepts step) (percepts step)
-        (executingUnlinked_actOrderedTrajectory construction.order start percepts unlinked step))
+        (actOrderedTrajectory construction.order start percepts step) (percepts step))
       horizon site experience
   unifiedOneStream := fun agent percept _ datum listed =>
     (onArrival_iff_toUpdate (executedStepEvents construction.order agent percept)).mp
@@ -9224,10 +7766,12 @@ theorem executed_onceOnly_contract (construction : AgentConstruction) :
   hostNonStepPreserves := fun state family reward cycle steps achieved =>
     let h := host_nonstep_preserves_learners construction state family reward cycle steps achieved
     ⟨h.1, h.2.1, h.2.2.1, h.2.2.2, (agentInput_clear_resets_to_initial state.agent).1⟩
-  hostLoopCovered := fun run unlinked =>
-    attempt_reaches_consumption construction run unlinked
+  hostLoopCovered := fun run =>
+    attempt_reaches_consumption construction run
   checkpointPreserves := fun receiver state bytes saved =>
     checkpoint_load_resume_preserves_learners construction receiver state bytes saved
+  reachedCovered := fun _ reached =>
+    reached_consumption_sound construction reached
   coldReachedCovered := fun _ reached =>
     coldReached_consumption_sound construction reached
 
@@ -9279,27 +7823,70 @@ structure Obligation7Target (construction : AgentConstruction)
 
 theorem obligation7_coldReached (construction : AgentConstruction) :
     Obligation7Target construction (ColdReached construction) where
-  admittedUnlinked := fun _ reached => coldReached_executingUnlinked construction reached
+  admittedUnlinked := fun agent _ => agent.episodes.2.2
   stepPreservesAdmitted := fun _ observation result reached =>
     ColdReached.step reached observation result
-  stepPreservesUnlinked := fun agent percept reached =>
-    executingUnlinked_actOrdered construction.order agent percept
-      (coldReached_executingUnlinked construction reached)
-  stepCoupled := fun agent percept reached =>
+  stepPreservesUnlinked := fun agent percept _ =>
+    (agent.actOrdered construction.order percept).1.episodes.2.2
+  stepCoupled := fun agent percept _ =>
     actOrdered_step_coupled construction.order agent percept
-      (coldReached_executingUnlinked construction reached)
-  globalOnceOnly := fun start percepts hStart horizon site experience =>
-    (executed_onceOnly_contract construction).globalStream start percepts
-      (coldReached_executingUnlinked construction hStart) horizon site experience
+  globalOnceOnly := fun start percepts _ horizon site experience =>
+    (executed_onceOnly_contract construction).globalStream start percepts horizon site experience
   learnsOnArrival := (executed_onceOnly_contract construction).unifiedOneStream
   neverResets := fun agent percept _ =>
     (reset_not_mem_toUpdate_iff _).mpr
       (executedStepEvents_no_reset construction.order agent percept)
-  workBounded := fun agent percept _ hAdmitted => by
+  workBounded := fun agent percept _ _ => by
     unfold executedUpdates
     rw [List.length_map]
     exact executedStepEvents_length_le construction.order agent percept
-      (coldReached_executingUnlinked construction hAdmitted)
+
+theorem obligation7_reached (construction : AgentConstruction) :
+    Obligation7Target construction construction.Reached where
+  admittedUnlinked := fun agent _ => agent.episodes.2.2
+  stepPreservesAdmitted := fun agent observation result reached => by
+    have stepped :
+        construction.agentCallbacks.learn
+          (construction.agentCallbacks.choose agent observation result).2 =
+        (agent.actOrdered construction.order
+          (Grid.percept construction.profile.taskMode observation result.reward
+            result.events.done)).1 :=
+      congrArg Prod.snd (Agent.callbacks_ordered construction.order agent observation result)
+    rw [← stepped]
+    exact .step reached observation result
+  stepPreservesUnlinked := fun agent percept _ =>
+    (agent.actOrdered construction.order percept).1.episodes.2.2
+  stepCoupled := fun agent percept _ =>
+    actOrdered_step_coupled construction.order agent percept
+  globalOnceOnly := fun start percepts _ horizon site experience =>
+    (executed_onceOnly_contract construction).globalStream start percepts horizon site experience
+  learnsOnArrival := (executed_onceOnly_contract construction).unifiedOneStream
+  neverResets := fun agent percept _ =>
+    (reset_not_mem_toUpdate_iff _).mpr
+      (executedStepEvents_no_reset construction.order agent percept)
+  workBounded := fun agent percept _ _ => by
+    unfold executedUpdates
+    rw [List.length_map]
+    exact executedStepEvents_length_le construction.order agent percept
+
+theorem obligation7_all_agents (construction : AgentConstruction) :
+    Obligation7Target construction (fun _ => True) where
+  admittedUnlinked := fun agent _ => agent.episodes.2.2
+  stepPreservesAdmitted := fun _ _ _ _ => trivial
+  stepPreservesUnlinked := fun agent percept _ =>
+    (agent.actOrdered construction.order percept).1.episodes.2.2
+  stepCoupled := fun agent percept _ =>
+    actOrdered_step_coupled construction.order agent percept
+  globalOnceOnly := fun start percepts _ horizon site experience =>
+    (executed_onceOnly_contract construction).globalStream start percepts horizon site experience
+  learnsOnArrival := (executed_onceOnly_contract construction).unifiedOneStream
+  neverResets := fun agent percept _ =>
+    (reset_not_mem_toUpdate_iff _).mpr
+      (executedStepEvents_no_reset construction.order agent percept)
+  workBounded := fun agent percept _ _ => by
+    unfold executedUpdates
+    rw [List.length_map]
+    exact executedStepEvents_length_le construction.order agent percept
 
 theorem obligation7_host_trajectory (construction : AgentConstruction)
     {Admitted : Agent Grid.interface construction.profile construction.config
@@ -9328,20 +7915,6 @@ theorem obligation7_host_trajectory (construction : AgentConstruction)
     fun step => target.stepCoupled _ (percepts step) (hAdm step),
     fun horizon site experience => target.globalOnceOnly start percepts hStart horizon site
       experience⟩
-
-theorem obligation7_not_reached_before_446_for (cfg : Features.Config) (dim : Dimension) :
-    let c : AgentConstruction :=
-      ⟨resumableProfile, .discounted, .none, .learnThenAct, cfg, dim⟩
-    ¬ Obligation7Target c c.Reached := by
-  intro c hTarget
-  have hCx := checkpoint_admitted_violates_onceOnly_for cfg dim
-  exact hCx.2.2.1 (hTarget.admittedUnlinked _ hCx.2.1)
-
-theorem obligation7_not_reached_before_446 (seed : UInt64) :
-    ¬ Obligation7Target (checkpointCounterexampleConstruction seed)
-      (checkpointCounterexampleConstruction seed).Reached :=
-  obligation7_not_reached_before_446_for (checkpointCounterexampleConstruction seed).config
-    (checkpointCounterexampleConstruction seed).dimension
 
 end ExecutedContract
 

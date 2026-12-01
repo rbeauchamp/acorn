@@ -787,4 +787,14 @@ theorem Skill.settleTemporal_interest {config : Config} {criterion : Criterion}
       gain).1
   · rfl
 
+theorem Skill.endTemporal_unlinked {config : Config} {criterion : Criterion}
+    {dimension : Dimension} {discounts : List Discount}
+    (skill : Skill actions config criterion dimension discounts)
+    (models : OptionModelOps criterion dimension) (value : ValueFunction criterion dimension)
+    (features : SwiftTd.ActiveSet dimension) (ending : EndingPayload mode)
+    (reward terminal : Binary32) (gain : RewardRate)
+    (learning : ending.activation.learning = true) :
+    (skill.endTemporal models value features ending reward terminal gain).following = none := by
+  simp [Skill.endTemporal_def, Skill.terminateOption_def, learning]
+
 end Acorn.Features

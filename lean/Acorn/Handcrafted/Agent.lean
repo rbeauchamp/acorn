@@ -142,12 +142,58 @@ theorem TemporalControl.retire_aligned (state : TemporalControl interface profil
   exact Ensemble.releaseAll_admitted
     (state.runtime.lifecycle.test state.runtime.references.phase.free active).2 _ tested.1 tested.2
 
+private theorem vec_get {α : Type _} {n : Nat} (v : Vector α n) (i : Fin n) :
+    v.get i = v[i.val] := rfl
+
+theorem Ensemble.release_unlinked (ensemble : Ensemble interface.actions config criterion dimension interface.layout)
+    (unit : Fin config.units.count) (slot : Fin Acorn.FeatureConstants.skillCount)
+    (unlinked : (ensemble.skills.get slot).following = none) :
+    ((ensemble.release unit).skills.get slot).following = none := by
+  simp only [vec_get, Ensemble.release, Vector.getElem_map] at unlinked ⊢
+  split
+  · rfl
+  · exact unlinked
+
+theorem Ensemble.releaseAll_unlinked (units : List (Fin config.units.count))
+    (slot : Fin Acorn.FeatureConstants.skillCount) :
+    ∀ (ensemble : Ensemble interface.actions config criterion dimension interface.layout),
+      (ensemble.skills.get slot).following = none →
+      ((ensemble.releaseAll units).skills.get slot).following = none := by
+  induction units with
+  | nil => intro _ unlinked; exact unlinked
+  | cons head rest ih =>
+    intro ensemble unlinked
+    exact ih _ (Ensemble.release_unlinked ensemble head slot unlinked)
+
 theorem TemporalControl.retire_episodes (state : TemporalControl interface profile config criterion dimension)
     (valid : state.Episodes) (active : Vector Bool config.units.count) :
     ({ state with runtime := state.runtime.retire active }).Episodes := by
-  unfold TemporalControl.Episodes TemporalControl.activeSlot
-  rw [state.runtime.retire_references active]
-  exact valid
+  have refSame := state.runtime.retire_references active
+  have keepUnlinked : ∀ slot : Fin Acorn.FeatureConstants.skillCount,
+      (state.runtime.lifecycle.consumers.skills.get slot).following = none →
+      ((state.runtime.retire active).lifecycle.consumers.skills.get slot).following = none := by
+    intro slot unlinked
+    unfold FeatureRuntime.retire
+    dsimp only
+    apply Ensemble.releaseAll_unlinked
+    exact state.runtime.lifecycle.test_preserves state.runtime.references.phase.free active
+      (fun ensemble => (ensemble.skills.get slot).following = none)
+      (fun ensemble feature held => by
+        simpa [vec_get, Ensemble.retire, Skill.retire] using held)
+      unlinked
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · unfold TemporalControl.activeSlot
+    rw [refSame]
+    exact valid.1
+  · unfold TemporalControl.activeSlot
+    rw [refSame]
+    exact valid.2.1
+  · intro slot isActive
+    unfold TemporalControl.activeSlot at isActive
+    rw [refSame] at isActive
+    exact keepUnlinked slot (valid.2.2.1 slot isActive)
+  · intro frozen slot
+    exact keepUnlinked slot (valid.2.2.2 frozen slot)
 
 @[noinline] def Agent.retire (state : Agent interface profile config criterion dimension planning)
     (active : Vector Bool config.units.count) : Agent interface profile config criterion dimension planning :=
