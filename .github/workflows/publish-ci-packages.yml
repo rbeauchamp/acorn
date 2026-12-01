@@ -8,7 +8,8 @@ name: Publish CI Packages
 # Published packages (both strictly write-once by tag):
 #   1. ghcr.io/rbeauchamp/acorn-mathlib-cone:cone-<sha256>
 #      Built and pushed only when the content-addressed tag for
-#      (lean/lean-toolchain, lean/lake-manifest.json, direct Mathlib-ecosystem
+#      (lean/lean-toolchain, the Mathlib-cone package subset of
+#      lean/lake-manifest.json, direct Mathlib-ecosystem
 #      imports) is absent from GHCR. Contains strictly Acorn's transitive
 #      Mathlib cone (.lean sources and .lake/build/{lib/lean,ir} artifacts) plus
 #      the Mathlib dependency packages (batteries, aesop, Qq, plausible,
@@ -85,7 +86,7 @@ jobs:
           ACORN_PUBLISH_SHA: ${{ steps.commit.outputs.sha }}
         run: |
           test "$(git rev-parse HEAD)" = "$ACORN_PUBLISH_SHA"
-          ./scripts/tracked-files.sh admit-file --clean . scripts/ci-packages.sh
+          ./scripts/tracked-files.sh admit-file --clean . scripts/ci-packages.sh lean/ci-packages.pin
 
       - name: Admit runner image system packages
         run: |
@@ -173,7 +174,7 @@ jobs:
         run: |
           archive="$RUNNER_TEMP/elan.tar.gz"
           curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
-            --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 2 --retry-max-time 60 \
+            --connect-timeout 10 --max-time 30 --retry 4 --retry-all-errors --retry-delay 2 --retry-max-time 60 \
             --output "$archive" \
             "https://github.com/leanprover/elan/releases/download/v$ELAN_VERSION/elan-x86_64-unknown-linux-gnu.tar.gz"
           sha256sum --check --strict <<< "$ELAN_SHA256  $archive"
@@ -308,20 +309,52 @@ jobs:
             main_base_digest="$ACORN_MAIN_BASE_NEW_DIGEST"
             main_base_status='published and attested'
           fi
+          reg_repo=''
+          reg_ver=''
+          reg_rev=''
+          reg_dig=''
+          li_repo=''
+          li_ver=''
+          li_rev=''
+          li_dig=''
+          while IFS='=' read -r k v; do
+            v="${v%$'\r'}"
+            case "$k" in
+              REGULA_BUILD_REPO) reg_repo="$v" ;;
+              REGULA_BUILD_VERSION) reg_ver="$v" ;;
+              REGULA_BUILD_REV) reg_rev="$v" ;;
+              REGULA_BUILD_DIGEST) reg_dig="$v" ;;
+              LEAN_INTENT_BUILD_REPO) li_repo="$v" ;;
+              LEAN_INTENT_BUILD_VERSION) li_ver="$v" ;;
+              LEAN_INTENT_BUILD_REV) li_rev="$v" ;;
+              LEAN_INTENT_BUILD_DIGEST) li_dig="$v" ;;
+            esac
+          done < lean/ci-packages.pin
+          if [[ -z "$reg_repo" || -z "$reg_ver" || -z "$reg_rev" || -z "$reg_dig" ||
+                -z "$li_repo" || -z "$li_ver" || -z "$li_rev" || -z "$li_dig" ]]; then
+            echo '::error::lean/ci-packages.pin is missing required regula-build or lean-intent-build keys'
+            exit 1
+          fi
           {
             printf '## Published CI Packages\n\n'
             printf '| Package | Tag | Digest | Status |\n'
             printf '|---|---|---|---|\n'
             printf "| \`%s\` | \`%s\` | \`%s\` | %s |\n" 'ghcr.io/rbeauchamp/acorn-mathlib-cone' "$ACORN_CONE_TAG" "$mathlib_digest" "$mathlib_status"
             printf "| \`%s\` | \`sha-%s\` | \`%s\` | %s |\n\n" 'ghcr.io/rbeauchamp/acorn-main-base' "$ACORN_PUBLISH_SHA" "$main_base_digest" "$main_base_status"
-            cat <<'EOF'
-          ### Pin entry for `lean/ci-packages.pin`
-          ```text
-          MATHLIB_CONE_REPO=rbeauchamp/acorn-mathlib-cone
-          EOF
+            printf '### Pin entry for \140lean/ci-packages.pin\140\n'
+            printf '\140\140\140text\n'
+            printf 'MATHLIB_CONE_REPO=rbeauchamp/acorn-mathlib-cone\n'
             printf 'TOOLCHAIN_SHA256=%s\n' "$ACORN_TOOLCHAIN_SHA256"
             printf 'MANIFEST_SHA256=%s\n' "$ACORN_MANIFEST_SHA256"
             printf 'CONE_IMPORTS_SHA256=%s\n' "$ACORN_CONE_IMPORTS_SHA256"
             printf 'MATHLIB_CONE_DIGEST=%s\n' "$mathlib_digest"
+            printf 'REGULA_BUILD_REPO=%s\n' "$reg_repo"
+            printf 'REGULA_BUILD_VERSION=%s\n' "$reg_ver"
+            printf 'REGULA_BUILD_REV=%s\n' "$reg_rev"
+            printf 'REGULA_BUILD_DIGEST=%s\n' "$reg_dig"
+            printf 'LEAN_INTENT_BUILD_REPO=%s\n' "$li_repo"
+            printf 'LEAN_INTENT_BUILD_VERSION=%s\n' "$li_ver"
+            printf 'LEAN_INTENT_BUILD_REV=%s\n' "$li_rev"
+            printf 'LEAN_INTENT_BUILD_DIGEST=%s\n' "$li_dig"
             printf '\140\140\140\n'
           } >> "$GITHUB_STEP_SUMMARY"

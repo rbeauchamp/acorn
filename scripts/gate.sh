@@ -15,6 +15,8 @@ case "$*" in
 esac
 cd "$(dirname "$0")/.."
 export PATH="${ELAN_HOME:-$HOME/.elan}/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+# The local merge gate always runs the complete unsharded in-tree Regula proof verdict.
+unset REGULA_FULL REGULA_PROOF REGULA_SHARD REGULA_RECEIPT_OUT
 
 step() { printf 'gate: %s at %s (%d s)\n' "$1" "$(date -u +%H:%M:%SZ)" "$SECONDS"; }
 
@@ -958,25 +960,25 @@ provision_lean_workspace() {
   cd lean
   if [[ "$cone_ready" == 1 ]]; then
     # Cone-restored workspace matching lean/ci-packages.pin: verify or build only
-    # the four tool targets without running umbrella `lake build --no-build Mathlib`
+    # the tool targets without running umbrella `lake build --no-build Mathlib`
     # (which would trigger `lake exe cache get` for unimported Mathlib modules).
-    lake -f lakefile.lean build --no-build regula/lint regulaInterface leanIntentBridge leanIntentNative || current=$?
+    lake -f lakefile.lean build --no-build regula/lint regula/verify_shards regulaInterface leanIntentBridge leanIntentNative || current=$?
     case "$current" in
       0) ;;
       3)
-        lake -f lakefile.lean build regula/lint regulaInterface leanIntentBridge leanIntentNative ;;
+        lake -f lakefile.lean build regula/lint regula/verify_shards regulaInterface leanIntentBridge leanIntentNative ;;
       *) exit "$current" ;;
     esac
   else
-    # Lake decides whether Mathlib and Regula's lint driver need provisioning: with
+    # Lake decides whether Mathlib and Regula's executables need provisioning: with
     # --no-build it exits 3 unless every artifact and trace of these targets is current.
-    lake -f lakefile.lean build --no-build Mathlib regula/lint || current=$?
+    lake -f lakefile.lean build --no-build Mathlib regula/lint regula/verify_shards || current=$?
     case "$current" in
       0) ;;
       3)
         # The upstream cache can omit modules; Lake compiles only those it lacks.
         lake -f lakefile.lean exe cache get
-        lake -f lakefile.lean build Mathlib regula/lint ;;
+        lake -f lakefile.lean build Mathlib regula/lint regula/verify_shards ;;
       *) exit "$current" ;;
     esac
     # lean-intent and Regula publish no Lake build cache (their Linux-x86_64 GHCR packages
@@ -1008,10 +1010,24 @@ else
   fi
   nc_dl_dir="$gate_scratch/nc-download"
   mkdir -p "$nc_dl_dir"
-  run_fg_exec "$nc_dl_dir" curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
-    --connect-timeout 10 --max-time 180 --retry 2 --retry-delay 2 --retry-max-time 300 \
-    --output "$nc_dl_dir/no-comments" \
-    "https://github.com/rbeauchamp/lean-no-comments/releases/download/${nc_version}/no-comments-${nc_target}"
+  nc_dl_rc=1
+  for nc_attempt in 1 2 3; do
+    nc_dl_rc=0
+    run_fg_exec "$nc_dl_dir" curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+      --connect-timeout 10 --max-time 90 --retry 2 --retry-delay 2 --retry-max-time 120 \
+      --output "$nc_dl_dir/no-comments" \
+      "https://github.com/rbeauchamp/lean-no-comments/releases/download/${nc_version}/no-comments-${nc_target}" || nc_dl_rc=$?
+    if [[ "$nc_dl_rc" == 0 ]]; then
+      break
+    fi
+    if (( nc_attempt < 3 )); then
+      echo "gate: download of no-comments-${nc_target} failed (attempt ${nc_attempt}/3, exit ${nc_dl_rc}); retrying" >&2
+      sleep $((nc_attempt * 2))
+    fi
+  done
+  if [[ "$nc_dl_rc" != 0 ]]; then
+    exit "$nc_dl_rc"
+  fi
   if ! verify_sha256 "$nc_sha256" "$nc_dl_dir/no-comments"; then
     echo "gate: downloaded no-comments-${nc_target} failed SHA-256 verification" >&2
     exit 1
