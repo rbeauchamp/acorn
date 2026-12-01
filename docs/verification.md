@@ -1818,9 +1818,12 @@ states; it does not replace review.
 ### Candidate package verification
 
 To verify external candidate Lean modules against Acorn's pinned toolchain,
-manifest, Lake configuration, and float flags without mutating the trusted
-checkout, run the read-only Trusted Verifier Inversion harness from the
-repository root:
+manifest, Lake configuration, and float flags without mutating tracked sources
+or build artifacts in the trusted checkout (note that
+`scripts/tracked-files.sh` `sync-config` writes no bytes when the internal
+tracked-module stamp under `lean/.lake` is already current, but refreshes that
+stamp if missing or stale and fails closed on a strictly read-only mount), run
+the read-only Trusted Verifier Inversion harness from the repository root:
 
 ```sh
 ./scripts/verify-candidate.sh --candidate-dir <dir>
@@ -1860,7 +1863,8 @@ written with core names (for example `Nat` and *Rat*).
 After pre-build admission passes, the script appends an isolated
 `@[default_target]` *AcornCandidate* library with Acorn's *nativeFloatFlags* in
 the temporary workspace, copies `lean/.lake/packages` (and compiled `lean/`
-build outputs when present), unsets `REGULA_FULL` and `REGULA_PROOF`, sets
+build outputs when present), unsets `REGULA_FULL`, `REGULA_PROOF`,
+`REGULA_SHARD`, and `REGULA_RECEIPT_OUT`, sets
 `LAKE_ARTIFACT_CACHE=false`, and runs `lake build --offline --no-cache --wfail`
 followed by `lake lint`, passing only when `lake lint` exits `0` with Regula's
 exact proof-verdict pass line on the temporary workspace's `lean/` directory.

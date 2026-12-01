@@ -74,6 +74,11 @@ structure ExpectedRegretSpec (Seed : Type) (iface : Interface) (family : WorldCl
     (ℕ → (family.world index).State × Kernel.Act iface) → ℚ
   minHorizon : ℕ
   bound : ℕ → ℚ
+  sameWorld : ∀ (first second : family.Index)
+    (hw : family.world first = family.world second),
+    hw ▸ family.start first = family.start second →
+    ∀ (horizon : ℕ) (trace : ℕ → (family.world first).State × Kernel.Act iface),
+      regret second horizon (hw ▸ trace) = regret first horizon trace
 
 def MeetsExpectedRegret {Seed : Type} {iface : Interface} {family : WorldClass iface}
     (spec : ExpectedRegretSpec Seed iface family) (candidate : SeededAgent Seed iface) : Prop :=
@@ -110,6 +115,11 @@ structure HighProbSpec (Seed : Type) (iface : Interface) (family : WorldClass if
   measure : FailureMeasure Seed
   GoalAt : ℚ → (index : family.Index) →
     (ℕ → (family.world index).State × Kernel.Act iface) → Prop
+  sameWorld : ∀ (δ : ℚ) (first second : family.Index)
+    (hw : family.world first = family.world second),
+    hw ▸ family.start first = family.start second →
+    ∀ trace : ℕ → (family.world first).State × Kernel.Act iface,
+      GoalAt δ first trace → GoalAt δ second (hw ▸ trace)
 
 def MeetsHighProb {Seed : Type} {iface : Interface} {family : WorldClass iface}
     (spec : HighProbSpec Seed iface family) (candidate : SeededAgent Seed iface) : Prop :=
@@ -126,7 +136,7 @@ def FailsHighProb {Seed : Type} {iface : Interface} {family : WorldClass iface}
 theorem deterministic_implies_highProb {Seed : Type} [Nonempty Seed] {iface : Interface}
     (task : Task iface) (measure : FailureMeasure Seed) (candidate : SeededAgent Seed iface)
     (meets : DeterministicMeets task candidate) :
-    MeetsHighProb ⟨measure, fun _ => task.Goal⟩ candidate := by
+    MeetsHighProb ⟨measure, fun _ => task.Goal, fun _ => task.sameWorld⟩ candidate := by
   intro δ hPos _ index
   refine measure.mono δ _ (fun _ => False) (fun seed hFail => hFail (meets seed index))
     (measure.empty_small δ hPos)
@@ -425,6 +435,48 @@ theorem Result.refuses_frozen {Seed : Type} [Nonempty Seed] {iface : Interface}
     res.beatsStopsLearning (candidate.agent seed) (res.candidateWithin seed) frozen
   exact hFail (res.candidateMeets seed index)
 
+theorem Result.refuses_frozen_le {Seed : Type} [Nonempty Seed] {iface : Interface}
+    {scope : Frame2Scope} {task : Task iface} {Within : Kernel.Agent iface → Prop}
+    {cutoff horizon : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within}
+    {candidate : SeededAgent Seed iface}
+    (res : Result scope task Within cutoff horizon requirePerceiving
+      publicSolvers constituents naiveWiring candidate)
+    (seed : Seed) {t : ℕ} (hle : t ≤ cutoff)
+    (frozen : FreezesOnClass task.family (candidate.agent seed) t) : False :=
+  res.refuses_frozen seed (frozen.mono hle)
+
+theorem Result.refuses_rewardOnly {Seed : Type} [Nonempty Seed] {iface : Interface}
+    {scope : Frame2Scope} {task : Task iface} {Within : Kernel.Agent iface → Prop}
+    {cutoff horizon : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within}
+    {candidate : SeededAgent Seed iface}
+    (res : Result scope task Within cutoff horizon requirePerceiving
+      publicSolvers constituents naiveWiring candidate)
+    (hPerc : requirePerceiving = true) (seed : Seed)
+    (blind : IsRewardOnly task.family (candidate.agent seed)) : False := by
+  obtain ⟨index, hFail⟩ := res.beatsRewardOnly hPerc (candidate.agent seed) blind
+  exact hFail (res.candidateMeets seed index)
+
+theorem Result.refuses_constituent {Seed : Type} [Nonempty Seed] {iface : Interface}
+    {scope : Frame2Scope} {task : Task iface} {Within : Kernel.Agent iface → Prop}
+    {cutoff horizon : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within}
+    {candidate : SeededAgent Seed iface}
+    (res : Result scope task Within cutoff horizon requirePerceiving
+      publicSolvers constituents naiveWiring candidate)
+    (hScope : scope ≠ .monolithicTrackB) (seed : Seed) (c : constituents.ConstituentId)
+    (hEq : candidate.agent seed = constituents.agent c) : False := by
+  obtain ⟨index, hFail⟩ := res.constituentsFail hScope c
+  rw [← hEq] at hFail
+  exact hFail (res.candidateMeets seed index)
+
 theorem Result.refuses_publicSolver {Seed : Type} [Nonempty Seed] {iface : Interface}
     {scope : Frame2Scope} {task : Task iface} {Within : Kernel.Agent iface → Prop}
     {cutoff horizon : ℕ} {requirePerceiving : Bool}
@@ -698,6 +750,48 @@ theorem StochasticExpectedRegretResult.refuses_frozen {Seed : Type} {iface : Int
     (frozen : ∀ seed, FreezesOnClass family (candidate.agent seed) cutoff) : False :=
   res.beatsStopsLearning candidate res.candidateWithin frozen res.candidateMeets
 
+theorem StochasticExpectedRegretResult.refuses_frozen_le {Seed : Type} {iface : Interface}
+    {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : ExpectedRegretSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff horizon : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    {t : ℕ} (hle : t ≤ cutoff)
+    (frozen : ∀ seed, FreezesOnClass family (candidate.agent seed) t) : False :=
+  res.refuses_frozen fun seed => (frozen seed).mono hle
+
+theorem StochasticExpectedRegretResult.refuses_rewardOnly {Seed : Type} {iface : Interface}
+    {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : ExpectedRegretSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff horizon : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hPerc : requirePerceiving = true)
+    (blind : ∀ seed, IsRewardOnly family (candidate.agent seed)) : False :=
+  res.beatsRewardOnly hPerc candidate blind res.candidateMeets
+
+theorem StochasticExpectedRegretResult.refuses_constituent {Seed : Type} {iface : Interface}
+    {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : ExpectedRegretSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff horizon : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hScope : scope ≠ .monolithicTrackB)
+    (hMix : IsConstituentMixture constituents candidate) : False :=
+  res.constituentsFail hScope candidate hMix res.candidateMeets
+
 theorem StochasticExpectedRegretResult.refuses_publicSolver {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
     {spec : ExpectedRegretSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
@@ -936,6 +1030,48 @@ theorem StochasticHighProbResult.refuses_frozen {Seed : Type} {iface : Interface
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     (frozen : ∀ seed, FreezesOnClass family (candidate.agent seed) cutoff) : False :=
   res.beatsStopsLearning candidate res.candidateWithin frozen res.candidateMeets
+
+theorem StochasticHighProbResult.refuses_frozen_le {Seed : Type} {iface : Interface}
+    {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : HighProbSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff horizon : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticHighProbResult scope family spec Within cutoff horizon
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    {t : ℕ} (hle : t ≤ cutoff)
+    (frozen : ∀ seed, FreezesOnClass family (candidate.agent seed) t) : False :=
+  res.refuses_frozen fun seed => (frozen seed).mono hle
+
+theorem StochasticHighProbResult.refuses_rewardOnly {Seed : Type} {iface : Interface}
+    {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : HighProbSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff horizon : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticHighProbResult scope family spec Within cutoff horizon
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hPerc : requirePerceiving = true)
+    (blind : ∀ seed, IsRewardOnly family (candidate.agent seed)) : False :=
+  res.beatsRewardOnly hPerc candidate blind res.candidateMeets
+
+theorem StochasticHighProbResult.refuses_constituent {Seed : Type} {iface : Interface}
+    {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : HighProbSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff horizon : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticHighProbResult scope family spec Within cutoff horizon
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hScope : scope ≠ .monolithicTrackB)
+    (hMix : IsConstituentMixture constituents candidate) : False :=
+  res.constituentsFail hScope candidate hMix res.candidateMeets
 
 theorem StochasticHighProbResult.refuses_publicSolver {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
@@ -1308,6 +1444,48 @@ theorem PolyResult.refuses_frozen {Seed : Type} [Nonempty Seed] {piface : PolyIn
     res.beatsStopsLearning (candidate.agent seed) (res.candidateWithin seed) frozen
   exact hFail (res.candidateMeets seed index)
 
+theorem PolyResult.refuses_frozen_le {Seed : Type} [Nonempty Seed] {piface : PolyInterface}
+    {scope : Frame2Scope} {task : PolyTask piface} {Within : PolyAgent piface → Prop}
+    {cutoff horizon : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyResult scope task Within cutoff horizon requirePerceiving
+      publicSolvers constituents naiveWiring candidate)
+    (seed : Seed) {t : ℕ} (hle : t ≤ cutoff)
+    (frozen : PolyFreezesOnClass task.family (candidate.agent seed) t) : False :=
+  res.refuses_frozen seed (frozen.mono hle)
+
+theorem PolyResult.refuses_rewardOnly {Seed : Type} [Nonempty Seed] {piface : PolyInterface}
+    {scope : Frame2Scope} {task : PolyTask piface} {Within : PolyAgent piface → Prop}
+    {cutoff horizon : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyResult scope task Within cutoff horizon requirePerceiving
+      publicSolvers constituents naiveWiring candidate)
+    (hPerc : requirePerceiving = true) (seed : Seed)
+    (blind : PolyRunsAsRewardOnly task.family (candidate.agent seed)) : False := by
+  obtain ⟨index, hFail⟩ := res.beatsRewardOnly hPerc (candidate.agent seed) blind
+  exact hFail (res.candidateMeets seed index)
+
+theorem PolyResult.refuses_constituent {Seed : Type} [Nonempty Seed] {piface : PolyInterface}
+    {scope : Frame2Scope} {task : PolyTask piface} {Within : PolyAgent piface → Prop}
+    {cutoff horizon : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyResult scope task Within cutoff horizon requirePerceiving
+      publicSolvers constituents naiveWiring candidate)
+    (hScope : scope ≠ .monolithicTrackB) (seed : Seed) (c : constituents.ConstituentId)
+    (hEq : candidate.agent seed = constituents.agent c) : False := by
+  obtain ⟨index, hFail⟩ := res.constituentsFail hScope c
+  rw [← hEq] at hFail
+  exact hFail (res.candidateMeets seed index)
+
 theorem PolyResult.refuses_publicSolver {Seed : Type} [Nonempty Seed] {piface : PolyInterface}
     {scope : Frame2Scope} {task : PolyTask piface} {Within : PolyAgent piface → Prop}
     {cutoff horizon : ℕ} {requirePerceiving : Bool}
@@ -1371,23 +1549,31 @@ private theorem world_step_heq {iface : Interface} {w₁ w₂ : Kernel.World ifa
   cases h
   rfl
 
+private theorem twoPhaseSwitch_index_eq {iface : Interface} (quiet hit : Percept iface)
+    {first second : Bool}
+    (hw : twoPhaseSwitchWorld quiet hit first = twoPhaseSwitchWorld quiet hit second) :
+    first = second := by
+  cases first <;> cases second
+  · rfl
+  · exfalso
+    have hStep : (twoPhaseSwitchWorld quiet hit false).step =
+        (twoPhaseSwitchWorld quiet hit true).step := eq_of_heq (world_step_heq hw)
+    have hEval := congrFun (congrFun hStep (2, false)) ⟨0, iface.actions.positive⟩
+    simp [twoPhaseSwitchWorld] at hEval
+  · exfalso
+    have hStep : (twoPhaseSwitchWorld quiet hit true).step =
+        (twoPhaseSwitchWorld quiet hit false).step := eq_of_heq (world_step_heq hw)
+    have hEval := congrFun (congrFun hStep (2, false)) ⟨0, iface.actions.positive⟩
+    simp [twoPhaseSwitchWorld] at hEval
+  · rfl
+
 def twoPhaseHitTask {iface : Interface} (quiet hit : Percept iface) : Task iface where
   family := twoPhaseSwitchClass quiet hit
   Goal _ tr := (tr 5).1.2 = true
   sameWorld first second hw _ trace holds := by
-    cases first <;> cases second
-    · exact holds
-    · exfalso
-      have hStep : (twoPhaseSwitchWorld quiet hit false).step =
-          (twoPhaseSwitchWorld quiet hit true).step := eq_of_heq (world_step_heq hw)
-      have hEval := congrFun (congrFun hStep (2, false)) ⟨0, iface.actions.positive⟩
-      simp [twoPhaseSwitchWorld] at hEval
-    · exfalso
-      have hStep : (twoPhaseSwitchWorld quiet hit true).step =
-          (twoPhaseSwitchWorld quiet hit false).step := eq_of_heq (world_step_heq hw)
-      have hEval := congrFun (congrFun hStep (2, false)) ⟨0, iface.actions.positive⟩
-      simp [twoPhaseSwitchWorld] at hEval
-    · exact holds
+    have hEq := twoPhaseSwitch_index_eq quiet hit hw
+    subst hEq
+    exact holds
 
 theorem twoPhaseHitTask_freezes_fails {iface : Interface} (quiet hit : Percept iface)
     (rival : Kernel.Agent iface) (frozen : FreezesOnClass (twoPhaseSwitchClass quiet hit) rival 2) :
@@ -1724,7 +1910,8 @@ theorem inhabited_highProb {iface : Interface} (two : 2 ≤ iface.actions.word.t
   obtain ⟨publicSolvers, constituents, naiveWiring, candidate, hRes⟩ :=
     inhabited_monolithic two quiet hit isHit quietFalse hitTrue
   let spec : HighProbSpec Unit iface (twoPhaseSwitchClass quiet hit) :=
-    ⟨unitFailureMeasure, fun _ => (twoPhaseHitTask quiet hit).Goal⟩
+    ⟨unitFailureMeasure, fun _ => (twoPhaseHitTask quiet hit).Goal,
+      fun _ => (twoPhaseHitTask quiet hit).sameWorld⟩
   obtain ⟨hHalfPos, hHalfLtOne⟩ := half_bounds
   have hLift : ∀ rival, DeterministicFails (twoPhaseHitTask quiet hit) rival →
       FailsHighProb spec rival := fun rival ⟨index, hFail⟩ =>
@@ -1787,7 +1974,8 @@ theorem inhabited_highProb_compositional {iface : Interface} (two : 2 ≤ iface.
   let candidate : SeededAgent Unit iface :=
     { agent := fun _ => twoBitSwitchLearner two isHit }
   let spec : HighProbSpec Unit iface (twoPhaseSwitchClass quiet hit) :=
-    ⟨unitFailureMeasure, fun _ => (twoPhaseHitTask quiet hit).Goal⟩
+    ⟨unitFailureMeasure, fun _ => (twoPhaseHitTask quiet hit).Goal,
+      fun _ => (twoPhaseHitTask quiet hit).sameWorld⟩
   obtain ⟨hHalfPos, hHalfLtOne⟩ := half_bounds
   have hLift : ∀ rival, DeterministicFails (twoPhaseHitTask quiet hit) rival →
       FailsHighProb spec rival := fun rival ⟨index, hFail⟩ =>
@@ -1860,7 +2048,11 @@ theorem inhabited_expectedRegret {iface : Interface} (two : 2 ≤ iface.actions.
     { dist := unitExpectation
       regret := fun _ _ tr => if (tr 5).1.2 then 0 else 1
       minHorizon := 6
-      bound := fun _ => 0 }
+      bound := fun _ => 0
+      sameWorld := fun first second hw _ _ _ => by
+        have hEq := twoPhaseSwitch_index_eq quiet hit hw
+        subst hEq
+        rfl }
   have hLift : ∀ rival, DeterministicFails (twoPhaseHitTask quiet hit) rival →
       FailsExpectedRegret spec rival := by
     intro rival ⟨secret, hFail⟩
@@ -1935,7 +2127,11 @@ theorem inhabited_expectedRegret_compositional {iface : Interface}
     { dist := unitExpectation
       regret := fun _ _ tr => if (tr 5).1.2 then 0 else 1
       minHorizon := 6
-      bound := fun _ => 0 }
+      bound := fun _ => 0
+      sameWorld := fun first second hw _ _ _ => by
+        have hEq := twoPhaseSwitch_index_eq quiet hit hw
+        subst hEq
+        rfl }
   have hLift : ∀ rival, DeterministicFails (twoPhaseHitTask quiet hit) rival →
       FailsExpectedRegret spec rival := by
     intro rival ⟨secret, hFail⟩
