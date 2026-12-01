@@ -1022,7 +1022,7 @@ fi
 # parent-owned scratch directory removed on exit or cancellation), so after admitting
 # no-comments upfront, the Regula audit runs in the foreground while lean-intent, frame-check,
 # owners' log check and (when admitted) no-comments run one after another in a background subshell, capping
-# no-comments workers to leave one core for Regula's single-threaded kernel replay and limit
+# no-comments workers to leave headroom for Regula's parallelized kernel replay and limit
 # concurrent worker parallelism; when verification failed, Regula, lean-intent, frame-check and
 # owners' log check run one after another.
 

@@ -929,7 +929,7 @@ bounded phase writes temporary/staging files inside its isolated parent-owned
 scratch directory. In that overlapped phase
 `no-comments` runs with `--jobs` set to one less than the host CPU count,
 clamped between `1` and `6` (3 workers on a four-processor runner and 6 on
-larger hosts), leaving a core for Regula's single-threaded kernel replay and
+larger hosts), leaving headroom for Regula's parallelized kernel replay and
 limiting concurrent worker parallelism; the worker cap is a concurrency bound
 and does not enforce a hard combined-memory ceiling (measured on macOS arm64,
 the overlapped post-verification phase peaked at 6.31 GiB physical footprint at
@@ -2019,10 +2019,12 @@ governance paths it lists, so GitHub requests the owner's review on a
 ready-for-review pull request opened under another account that changes them
 (not on a draft pull request until marked ready, and not on a pull request
 opened under the owner's own account), but naming a path there does not by
-itself enforce owner confirmation. A review counts only for the commit, title and description it
-read, and GitHub lets a title or a description be edited at any time, so that
-the description that merged is the one that was reviewed rests on the
-maintainers' reading at the merge. A finding that discloses a security
+itself enforce owner confirmation. A referee's report or short review counts
+only for the commit, title and description it read, while a pipeline-passed
+ordinary change retains the validation pipeline's review only across verified
+patch-equivalent clean rebases and absent material post-pipeline claim edits;
+GitHub lets a title or a description be edited at any time, so confirming those
+conditions at merge rests on the maintainers' reading. A finding that discloses a security
 vulnerability is reported, answered and ruled on by the private route and
 only named as open or closed on the pull request; that it is closed before a
 merge is likewise checked by no tool.
