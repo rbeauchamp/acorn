@@ -2,7 +2,7 @@ module
 
 public import Acorn.Digits
 public import Acorn.FeatureReferences
-public import Acorn.Handcrafted.GridWorld
+public import Acorn.Host.GridBridge
 
 @[expose] public section
 

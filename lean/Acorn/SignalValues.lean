@@ -1,11 +1,16 @@
 module
 
+public import Acorn.Discount
+public import Acorn.Encoding
 public import Acorn.Provenance
-public import Acorn.State
 
 @[expose] public section
 
 namespace Acorn.Features
+
+class Signal (S Obs Res : Type) extends Provenance S where
+  discount : S → Discount
+  eval : S → Obs → Res → Binary32
 
 inductive Cumulants : List Discount → Type where
   | nil : Cumulants []

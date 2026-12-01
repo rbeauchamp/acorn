@@ -1,5 +1,6 @@
 module
 
+public import Acorn.FeatureReferences
 public import Acorn.Handcrafted.GridWorld
 
 @[expose] public section

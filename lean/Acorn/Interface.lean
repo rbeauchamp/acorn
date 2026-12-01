@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Options
+public import Acorn.InterfaceTypes
 public import Acorn.SignalValues
 public import Acorn.Timing
 

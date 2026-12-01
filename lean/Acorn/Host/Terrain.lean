@@ -1,5 +1,6 @@
 module
 
+public import Acorn.Constants
 public import Acorn.Host.Geometry
 public import Acorn.Rng
 

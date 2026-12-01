@@ -3,6 +3,7 @@ module
 public import Acorn.FeatureConstants
 public import Acorn.Interface
 public import Acorn.Provenance
+public import Acorn.State
 
 @[expose] public section
 

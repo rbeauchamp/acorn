@@ -5,7 +5,7 @@ public import AcornVerif.Intent.Delegation
 public import AcornVerif.Intent.HashConsequences
 public import AcornVerif.Intent.WorldInterfaceConsequences
 public import AcornVerif.Intent.OneStreamConsequences
-public import Acorn.Host.Task
+public import Acorn.Host.Action
 
 @[expose] public section
 

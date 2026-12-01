@@ -139,6 +139,8 @@ instance (left right : Binary32) : Decidable (left.Less right) :=
 
 def zero : Binary32 := ⟨0⟩
 
+def one : Binary32 := ⟨0x3f800000⟩
+
 def negate (x : Binary32) : Binary32 := ⟨x.bits ^^^ 0x80000000⟩
 
 def saturate (value lower upper : Binary32) : Binary32 :=

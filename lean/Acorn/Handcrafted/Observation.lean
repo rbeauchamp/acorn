@@ -2,6 +2,7 @@ module
 
 public import Acorn.Handcrafted.Signals
 public import Acorn.Host.Observation
+public import Acorn.Rng
 
 @[expose] public section
 
@@ -110,11 +111,6 @@ theorem taskContext_slot (obs : Observation) (mode : TaskFeatureMode)
 
 def observationPatch (obs : Observation) (mode : TaskFeatureMode) : Patch patchShape :=
   (obs.tiles.map (fun row => row.map (·.kind.toUInt64))).flatten ++ taskContext obs mode
-
-def encodeObservation (dimension : Dimension) {config : Features.Config}
-    (bank : Bank patchShape config) (obs : Observation) (predictions : Predictions)
-    (mode : TaskFeatureMode := .complete) : SwiftTd.ActiveSet dimension :=
-  encode dimension bank (observationWords obs predictions mode) (observationPatch obs mode)
 
 inductive SpatialInterest where
   | wood

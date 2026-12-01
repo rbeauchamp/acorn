@@ -1,15 +1,11 @@
 module
 
+public import Acorn.InterfaceTypes
 public import Acorn.SwiftTd
 
 @[expose] public section
 
 namespace Acorn.Features
-
-structure SensorWord where
-  channel : UInt64
-  value : UInt64
-  deriving DecidableEq
 
 def insertCosted {dimension : Dimension} (active : SwiftTd.ActiveSet dimension)
     (index : FeatIdx dimension) : Costed (SwiftTd.ActiveSet dimension) :=
@@ -191,11 +187,6 @@ theorem mem_unique {dimension : Dimension} (indices : List (FeatIdx dimension))
 theorem unique_nodup {dimension : Dimension} (indices : List (FeatIdx dimension)) :
     (unique indices).indices.Nodup := (unique indices).nodup
 
-structure PatchShape where
-  inputs : Nat
-  positive : 0 < inputs
-  bounded : inputs ≤ 65536
-
 structure Sample (shape : PatchShape) where
   input : Fin shape.inputs
   positive : Bool
@@ -311,8 +302,6 @@ def Bank.checksum {shape : PatchShape} {config : Config} (bank : Bank shape conf
     projection.toList.foldl (fun hash sample =>
       Rng.fnvStep (Rng.fnvStep (Rng.fnvStep hash sample.input.val.toUInt8)
         (sample.input.val / 256).toUInt8) (if sample.positive then 1 else 0)) hash) Rng.fnvOffset
-
-abbrev Patch (shape : PatchShape) := Vector UInt64 shape.inputs
 
 def sampleTerm {shape : PatchShape} (seed : UInt64) (unit sampleNumber : Nat)
     (patch : Patch shape) (sample : Sample shape) : Int :=

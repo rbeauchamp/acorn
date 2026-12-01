@@ -14,6 +14,7 @@ import AcornVerif.CurrentPortable
 import AcornVerif.CurrentPower
 import AcornVerif.CurrentReduction
 import AcornVerif.CurrentRng
+import AcornVerif.CurrentCoordinateRounding
 import AcornVerif.CurrentRounding
 import AcornVerif.CurrentSeries
 import AcornVerif.PortableErrorBase
