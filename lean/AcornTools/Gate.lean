@@ -1,5 +1,6 @@
 module
 
+import AcornTools.Artifacts
 import AcornTools.ModuleInventory
 public import AcornTools.Ownership
 import AcornTools.OwnershipSource
@@ -52,6 +53,40 @@ def lastLine (text : String) : String :=
   | line :: _ => line
   | [] => ""
 
+private def formatModuleName : Lean.Name → String
+  | .anonymous => ""
+  | .str .anonymous seg => seg
+  | .str parent seg => formatModuleName parent ++ "." ++ seg
+  | .num .anonymous n => toString n
+  | .num parent n => formatModuleName parent ++ "." ++ toString n
+
+private def moduleBuildRequestList (modules : List Lean.Name) : List String :=
+  modules.map (fun name => "+" ++ formatModuleName name) ++
+    (modules.filter AcornModuleInventory.nativeModule).map
+      fun name => "+" ++ formatModuleName name ++ ":c.o.export"
+
+def moduleBuildRequests (modules : Array Lean.Name) : Array String :=
+  (moduleBuildRequestList modules.toList).toArray
+
+def localExecutingWorkspaceModules (keep : Lean.Name → Bool)
+    (requireClean : Bool := true) : IO (Array Lean.Name) := do
+  let manifest ← AcornArtifacts.admitManifest requireClean (some "acorn")
+  let mut out : Array Lean.Name := #[]
+  let mut seen : Lean.NameSet := {}
+  for dep in manifest.deps do
+    if dep.isLocalWorkspace then
+      let some wp := AcornModuleInventory.localWorkspacePackageByDir? dep.dirName
+        | throw (IO.userError s!"unlisted local workspace dependency: {dep.dirName}")
+      if wp.tier.isExecuting then
+        let pkgMods ← AcornModuleInventory.localPackageModules wp requireClean
+        for mod in pkgMods do
+          if AcornModuleInventory.nativeModule mod && keep mod then
+            if seen.contains mod then
+              throw (IO.userError s!"duplicate local workspace executing module: {mod}")
+            seen := seen.insert mod
+            out := out.push mod
+  return out
+
 def admitAndBuild (keep : Lean.Name → Bool)
     (keepExe : String × Lean.Name → Bool := AcornOwnership.isCoreExecutable)
     (forRegula : Bool := false) : IO Unit := do
@@ -63,24 +98,26 @@ def admitAndBuild (keep : Lean.Name → Bool)
   lake #["build", "lean-boundary-audit"]
   let modules ← AcornOwnershipAudit.sources
   let waiting ← IO.mkRef #[]
+  let localExecRef ← IO.mkRef #[]
   together [
     do waiting.set (← AcornOwnershipAudit.inventory modules).2,
+    do localExecRef.set (← localExecutingWorkspaceModules keep true),
     run ".lake/build/bin/lean-boundary-audit" #["source"] (whole := true),
     run ".lake/build/bin/lean-boundary-audit" #["proof-source"] (whole := true)]
   IO.println "ownership: source modules and Lake entries admitted"
   (← IO.getStdout).flush
+  let localExecMods ← localExecRef.get
+  for mod in localExecMods do
+    if modules.contains mod then
+      throw (IO.userError s!"local workspace executing module collides with root module: {mod}")
   let modules := modules.filter keep
   let waiting ← waiting.get
   let activeExes := AcornOwnership.executables.filter keepExe
   let late := activeExes.filter fun entry => waiting.contains entry.1
   let (lateModules, modules) := modules.partition fun name => late.any (·.2 == name)
   let (lateTargets, executableTargets) := activeExes.partition late.contains
-  let requests (modules : Array Lean.Name) : Array String :=
-    modules.map (fun name => "+" ++ name.toString) ++
-      (modules.filter AcornModuleInventory.nativeModule).map
-        fun name => "+" ++ name.toString ++ ":c.o.export"
-  lake (#["build"] ++ requests modules ++ executableTargets.map (·.1) ++
-    lateTargets.map (·.1) ++ requests lateModules)
+  lake (#["build"] ++ moduleBuildRequests modules ++ moduleBuildRequests localExecMods ++
+    executableTargets.map (·.1) ++ lateTargets.map (·.1) ++ moduleBuildRequests lateModules)
 
 def runRegulaHostApps : IO Unit := do
   let started ← IO.monoMsNow
@@ -117,6 +154,15 @@ def verifyHostApps : IO Unit := do
   runRegulaHostApps
   IO.println ("All host-app checks passed, including " ++
     "viewer/microduck boundaries, ownership, docs and Regula.")
+
+private theorem selfCheck_moduleBuildRequests :
+    moduleBuildRequestList [`Acorn.State, `Acorn.Decisions, `AcornVerif.Kernel] =
+      ["+Acorn.State", "+Acorn.Decisions", "+AcornVerif.Kernel", "+Acorn.State:c.o.export"] ∧
+    moduleBuildRequestList [`AcornContracts.Wire, `AcornPrimitives.SwiftTd, `AcornContracts.Decisions] =
+      ["+AcornContracts.Wire", "+AcornPrimitives.SwiftTd", "+AcornContracts.Decisions",
+        "+AcornContracts.Wire:c.o.export", "+AcornPrimitives.SwiftTd:c.o.export"] ∧
+    moduleBuildRequestList [] = [] := by
+  decide
 
 end AcornGate
 

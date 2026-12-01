@@ -17,9 +17,26 @@ private def require (legal : Bool) (message : String) : IO Unit :=
 private def excluded : List String := [".git", "target", "viewer/target", "gates/target",
   "lean/.lake", "lean/lake-packages", "session"]
 
+private def splitSlashChars : List Char → List Char → List String
+  | [], cur => [String.ofList cur.reverse]
+  | '/' :: rest, cur => String.ofList cur.reverse :: splitSlashChars rest []
+  | c :: rest, cur => splitSlashChars rest (c :: cur)
+
+private def hasPrefixChars (s pfx : String) : Bool :=
+  pfx.toList.isPrefixOf s.toList
+
+private def isPackageBuildArtifact (path : String) : Bool :=
+  match splitSlashChars path.toList [] with
+  | "packages" :: pkg :: ".lake" :: _ =>
+    !pkg.isEmpty && pkg != "." && pkg != ".."
+  | _ => false
+
+private def isExcludedPrefix (path : String) : Bool :=
+  excluded.any (fun prefixPath => path == prefixPath || hasPrefixChars path (prefixPath ++ "/")) ||
+    isPackageBuildArtifact path
+
 private def isExcluded (path : String) : Bool :=
-  (System.FilePath.mk path).fileName == some ".DS_Store" ||
-    excluded.any fun prefixPath => path == prefixPath || path.startsWith (prefixPath ++ "/")
+  (System.FilePath.mk path).fileName == some ".DS_Store" || isExcludedPrefix path
 
 private def corpusFilesFrom (tracked : Array String) : IO (Array String) := do
   let result := tracked.filter (!isExcluded ·)
@@ -166,5 +183,22 @@ unsafe def check (documentsOnly : Bool := false)
     (env? := env?) (allowDeferredHostApps := true) (skipDocs := ["docs/viewer-ux.md"])
   IO.println (if documentsOnly then "corpus: document references and prior-art qualifications admitted"
     else "corpus: language, document references and prior-art qualifications admitted")
+
+private theorem selfCheck_isExcludedPrefix :
+    isExcludedPrefix ".git/config" = true ∧
+    isExcludedPrefix "lean/.lake/build/lib/lean/Acorn.olean" = true ∧
+    isExcludedPrefix "lean/lake-packages/foo" = true ∧
+    isExcludedPrefix "packages/acorn-contracts-exec/.lake" = true ∧
+    isExcludedPrefix "packages/acorn-contracts-exec/.lake/build/lib/lean/Acorn/Interface.olean" = true ∧
+    isExcludedPrefix "packages/acorn-primitives/.lake/build/ir/Acorn/SwiftTd.c" = true ∧
+    isExcludedPrefix "packages/acorn-contracts-exec/lakefile.toml" = false ∧
+    isExcludedPrefix "packages/acorn-contracts-exec/Acorn/Interface.lean" = false ∧
+    isExcludedPrefix "packages/.lake/foo" = false ∧
+    isExcludedPrefix "packages/a/b/.lake/foo" = false ∧
+    isExcludedPrefix "packages/acorn-contracts-exec/.lake-extra/foo" = false ∧
+    isExcludedPrefix "packages/../.lake/foo" = false ∧
+    isExcludedPrefix "packages/./.lake/foo" = false ∧
+    isExcludedPrefix "packages//.lake/foo" = false := by
+  decide
 
 end AcornCorpus

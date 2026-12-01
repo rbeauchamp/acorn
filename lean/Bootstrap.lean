@@ -39,6 +39,52 @@ def regularFile (path : System.FilePath) : IO Unit := do
   unless ← regularFileAvailable path do
     throw (IO.userError s!"missing provisioned file: {path}")
 
+private def stripNewline (text : String) : String :=
+  (text.dropEndWhile fun c => c == '\n' || c == '\r').toString
+
+def allowedLocalWorkspacePackages : List String :=
+  ["acorn-contracts-exec", "acorn-contracts-verif", "acorn-worlds", "acorn-primitives"]
+
+def validateLocalWorkspacePath (directory dir : String) (copy? : Option Bool)
+    (subDirIsNull : Bool) : Except String String := do
+  unless allowedLocalWorkspacePackages.contains directory do
+    throw s!"unlisted local workspace dependency: {directory}"
+  unless subDirIsNull do
+    throw s!"unsupported subDir for local workspace dependency {directory}"
+  if copy? == some true then
+    throw s!"copy=true is forbidden for local workspace dependency {directory}"
+  let expected := s!"../packages/{directory}"
+  unless dir == expected do
+    throw s!"local workspace dependency {directory} path {dir} differs from expected {expected}"
+  return expected
+
+private def verifiedRepoRoot : IO System.FilePath := do
+  let topOut ← IO.Process.output {
+    cmd := "git", args := #["--no-optional-locks", "-C", ".", "rev-parse", "--show-toplevel"],
+    stdin := .null }
+  unless topOut.exitCode == 0 do
+    throw (IO.userError s!"git rev-parse --show-toplevel failed: {topOut.stderr}")
+  let prefixOut ← IO.Process.output {
+    cmd := "git", args := #["--no-optional-locks", "-C", ".", "rev-parse", "--show-prefix"],
+    stdin := .null }
+  unless prefixOut.exitCode == 0 && stripNewline prefixOut.stdout == "lean/" do
+    throw (IO.userError "unexpected git prefix in lean directory")
+  let realRoot ← IO.FS.realPath (stripNewline topOut.stdout)
+  unless (← IO.FS.realPath (realRoot / "lean")) == (← IO.FS.realPath ".") do
+    throw (IO.userError "git root mismatch in lean directory")
+  return realRoot
+
+private def regularFileInDirAvailable (dir realDir : System.FilePath) (file : String) : IO Bool := do
+  let target := dir / file
+  let metadata ← try some <$> target.symlinkMetadata catch error =>
+    if error matches .noFileOrDirectory .. then pure none else throw error
+  let some metadata := metadata | return false
+  unless metadata.type == .file do
+    throw (IO.userError s!"non-regular provisioned path: {target}")
+  unless (← IO.FS.realPath target) == realDir / file do
+    throw (IO.userError s!"provisioned file resolves outside package: {target}")
+  return true
+
 def overrides : IO (Json × Bool) := do
   regularFile "lake-manifest.json"
   let lock ← checked (Json.parse (← IO.FS.readFile "lake-manifest.json"))
@@ -53,12 +99,14 @@ def overrides : IO (Json × Bool) := do
   let mut names : Array String := #[]
   let mut entries : Array Json := #[]
   let mut available := true
+  let mut repoRoot? : Option System.FilePath := none
   for entry in packages do
+    let obj ← checked entry.getObj?
     let name ← checked (entry.getObjValAs? String "name")
     let decoded := name.toName
     let directory ← packageDir name
-    unless !seenNames.contains decoded && !names.contains directory &&
-        (← checked (entry.getObjValAs? String "type")) == "git" do
+    let entryType ← checked (entry.getObjValAs? String "type")
+    unless !seenNames.contains decoded && !names.contains directory do
       throw (IO.userError "duplicate or unsupported locked dependency")
     seenNames := seenNames.push decoded
     names := names.push directory
@@ -66,27 +114,79 @@ def overrides : IO (Json × Bool) := do
     let manifest ← component (← checked (entry.getObjValAs? String "manifestFile"))
     let scope ← checked (entry.getObjValAs? String "scope")
     let inherited ← checked (entry.getObjValAs? Bool "inherited")
-    let url ← checked (entry.getObjValAs? String "url")
-    unless !url.isEmpty do
-      throw (IO.userError s!"empty locked URL for {name}")
-    let revision ← checked (entry.getObjValAs? String "rev")
-    unless revision.length == 40 && revision.toList.all (fun c => c.isDigit || ('a' ≤ c && c ≤ 'f')) do
-      throw (IO.userError s!"invalid locked revision for {name}")
-    unless (← checked (entry.getObjVal? "subDir")) == Json.null do
-      throw (IO.userError "subdirectory dependencies need explicit provisioning support")
-    let dir := s!".lake/packages/{directory}"
-    let configAvailable ← regularFileAvailable (dir / config)
-    let manifestAvailable ← regularFileAvailable (dir / manifest)
-    let gitMeta? ← try some <$> (System.FilePath.mk dir / ".git").symlinkMetadata catch error =>
-      if error matches .noFileOrDirectory .. then pure none else throw error
-    if let some gm := gitMeta? then
-      unless gm.type == .dir || gm.type == .file do
-        throw (IO.userError s!"non-regular provisioned path: {dir}/.git")
-    available := available && configAvailable && manifestAvailable
-    entries := entries.push (Json.mkObj [
-      ("name", toJson name), ("scope", toJson scope), ("inherited", toJson inherited),
-      ("configFile", toJson config), ("manifestFile", toJson manifest),
-      ("type", toJson "path"), ("dir", toJson dir)])
+    match entryType with
+    | "git" =>
+      unless (obj.get? "dir").isNone && (obj.get? "copy").isNone do
+        throw (IO.userError s!"unexpected path field for git dependency {name}")
+      let url ← checked (entry.getObjValAs? String "url")
+      unless !url.isEmpty do
+        throw (IO.userError s!"empty locked URL for {name}")
+      let revision ← checked (entry.getObjValAs? String "rev")
+      unless revision.length == 40 && revision.toList.all (fun c => c.isDigit || ('a' ≤ c && c ≤ 'f')) do
+        throw (IO.userError s!"invalid locked revision for {name}")
+      unless (← checked (entry.getObjVal? "subDir")) == Json.null do
+        throw (IO.userError "subdirectory dependencies need explicit provisioning support")
+      let dir := s!".lake/packages/{directory}"
+      let configAvailable ← regularFileAvailable (dir / config)
+      let manifestAvailable ← regularFileAvailable (dir / manifest)
+      let gitMeta? ← try some <$> (System.FilePath.mk dir / ".git").symlinkMetadata catch error =>
+        if error matches .noFileOrDirectory .. then pure none else throw error
+      if let some gm := gitMeta? then
+        unless gm.type == .dir || gm.type == .file do
+          throw (IO.userError s!"non-regular provisioned path: {dir}/.git")
+      available := available && configAvailable && manifestAvailable
+      entries := entries.push (Json.mkObj [
+        ("name", toJson name), ("scope", toJson scope), ("inherited", toJson inherited),
+        ("configFile", toJson config), ("manifestFile", toJson manifest),
+        ("type", toJson "path"), ("dir", toJson dir)])
+    | "path" =>
+      unless (obj.get? "rev").isNone && (obj.get? "url").isNone do
+        throw (IO.userError s!"unexpected git field for local workspace dependency {name}")
+      let copy? ← match obj.get? "copy" with
+        | none => pure none
+        | some j => some <$> checked (fromJson? j : Except String Bool)
+      let subDirIsNull := match obj.get? "subDir" with
+        | none => true
+        | some j => j == Json.null
+      let dir ← checked (entry.getObjValAs? String "dir")
+      let checkedRel ← checked (validateLocalWorkspacePath directory dir copy? subDirIsNull)
+      let realRoot ← match repoRoot? with
+        | some r => pure r
+        | none => do
+          let r ← verifiedRepoRoot
+          repoRoot? := some r
+          pure r
+      let packagesRoot : System.FilePath := "../packages"
+      let pkgRootMeta ← packagesRoot.symlinkMetadata
+      unless pkgRootMeta.type == .dir do
+        throw (IO.userError s!"non-regular local workspace root: {packagesRoot}")
+      let realPackagesRoot ← IO.FS.realPath packagesRoot
+      unless realPackagesRoot == realRoot / "packages" do
+        throw (IO.userError s!"local workspace root resolves outside repository: {packagesRoot}")
+      let depDir : System.FilePath := checkedRel
+      let depMeta ← depDir.symlinkMetadata
+      unless depMeta.type == .dir do
+        throw (IO.userError s!"non-regular local workspace package: {depDir}")
+      let realDep ← IO.FS.realPath depDir
+      unless realDep == realPackagesRoot / directory do
+        throw (IO.userError s!"local workspace package resolves outside repository: {depDir}")
+      let nestedGit? ← try some <$> (depDir / ".git").symlinkMetadata catch error =>
+        if error matches .noFileOrDirectory .. then pure none else throw error
+      if nestedGit?.isSome then
+        throw (IO.userError s!"local workspace package must not contain nested .git: {depDir}")
+      let depAmbient? ← try some <$> (depDir / ".lake" / "package-overrides.json").symlinkMetadata catch error =>
+        if error matches .noFileOrDirectory .. then pure none else throw error
+      if depAmbient?.isSome then
+        throw (IO.userError s!"unbound {depDir}/.lake/package-overrides.json; remove the ambient override")
+      let configAvailable ← regularFileInDirAvailable depDir realDep config
+      let manifestAvailable ← regularFileInDirAvailable depDir realDep manifest
+      available := available && configAvailable && manifestAvailable
+      entries := entries.push (Json.mkObj [
+        ("name", toJson name), ("scope", toJson scope), ("inherited", toJson inherited),
+        ("configFile", toJson config), ("manifestFile", toJson manifest),
+        ("type", toJson "path"), ("dir", toJson checkedRel), ("copy", toJson false)])
+    | _ =>
+      throw (IO.userError "duplicate or unsupported locked dependency")
   let mathlibAvailable ← regularFileAvailable ".lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean"
   let ambient ← try
     let _ ← System.FilePath.symlinkMetadata ".lake/package-overrides.json"
@@ -97,6 +197,22 @@ def overrides : IO (Json × Bool) := do
     throw (IO.userError "unbound .lake/package-overrides.json; remove the ambient override")
   return (Json.mkObj [("version", toJson "1.2.0"), ("packages", toJson entries)],
     available && mathlibAvailable)
+
+private theorem selfCheck_validateLocalWorkspacePath :
+    (validateLocalWorkspacePath "acorn-contracts-exec" "../packages/acorn-contracts-exec" (some false) true).isOk = true ∧
+    (validateLocalWorkspacePath "acorn-contracts-verif" "../packages/acorn-contracts-verif" none true).isOk = true ∧
+    (validateLocalWorkspacePath "acorn-worlds" "../packages/acorn-worlds" (some false) true).isOk = true ∧
+    (validateLocalWorkspacePath "acorn-primitives" "../packages/acorn-primitives" (some false) true).isOk = true ∧
+    (validateLocalWorkspacePath "acorn-contracts-exec" "../packages/acorn-contracts-exec" (some true) true).isOk = false ∧
+    (validateLocalWorkspacePath "acorn-contracts-exec" "../packages/acorn-contracts-exec" (some false) false).isOk = false ∧
+    (validateLocalWorkspacePath "acorn-contracts-exec" "../outside/acorn-contracts-exec" (some false) true).isOk = false ∧
+    (validateLocalWorkspacePath "acorn-contracts-exec" "../../packages/acorn-contracts-exec" (some false) true).isOk = false ∧
+    (validateLocalWorkspacePath "acorn-contracts-exec" "/tmp/packages/acorn-contracts-exec" (some false) true).isOk = false ∧
+    (validateLocalWorkspacePath "acorn-contracts-exec" "../packages/acorn-contracts-exec/" (some false) true).isOk = false ∧
+    (validateLocalWorkspacePath "acorn-contracts-exec" "../packages/acorn-worlds" (some false) true).isOk = false ∧
+    (validateLocalWorkspacePath "evil" "../packages/evil" (some false) true).isOk = false ∧
+    (validateLocalWorkspacePath "mathlib" "../packages/mathlib" (some false) true).isOk = false := by
+  decide
 
 def silentElaboration : IO Unit := do
   let output ← IO.Process.output {
@@ -118,9 +234,6 @@ def dependencyImportsBuilt (overrides : System.FilePath) : IO Bool := do
   if output.exitCode == 3 then return false
   throw (IO.userError
     s!"Lake could not decide dependency provisioning:\n{output.stdout}{output.stderr}")
-
-private def stripNewline (text : String) : String :=
-  (text.dropEndWhile fun c => c == '\n' || c == '\r').toString
 
 private def isHexOid (value : String) : Bool :=
   (value.length == 40 || value.length == 64) &&

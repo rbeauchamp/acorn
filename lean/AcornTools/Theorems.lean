@@ -1,7 +1,7 @@
 module
 
 public import Lean
-import AcornTools.ModuleInventory
+public import AcornTools.ModuleInventory
 import AcornTools.Boundary.Audit
 import AcornTools.Ownership
 import AcornTools.TrackedFiles
@@ -12,6 +12,27 @@ public section
 namespace AcornTheoremCount
 
 open Lean
+
+inductive TheoremBucket where
+  | verification
+  | current
+  | application
+  | document
+  deriving DecidableEq, Repr
+
+@[expose] def theoremBucket? (owner : Name) : Option TheoremBucket :=
+  if [`AcornVerif, `AcornContractsVerif, `AcornWorldsVerif, `AcornPrimitivesVerif].any
+      (fun p => AcornModuleInventory.nameIsPrefixOf p owner) then
+    some .verification
+  else if [`Acorn, `AcornContracts, `AcornWorlds, `AcornPrimitives, `AcornCandidate].any
+      (fun p => AcornModuleInventory.nameIsPrefixOf p owner) then
+    some .current
+  else if AcornModuleInventory.nameIsPrefixOf `NativeApp owner then
+    some .application
+  else if AcornModuleInventory.nameEq owner `AcornDocument then
+    some .document
+  else
+    none
 
 structure Counts where
   verification : Nat := 0
@@ -61,18 +82,20 @@ def countEnvironment (env : Environment) (owners : Array Name) : IO Counts := do
       unless (← isCompilerCtorIdx env library owner name info) do
         throw (IO.userError s!"{owner}: native replacement for {name}")
     if let .thmInfo _ := info then
-      if (`AcornVerif).isPrefixOf owner then
+      match theoremBucket? owner with
+      | some .verification =>
         counts := { counts with verification := counts.verification + 1 }
-      else if (`Acorn).isPrefixOf owner then
+      | some .current =>
         counts := { counts with current := counts.current + 1 }
-      else if (`NativeApp).isPrefixOf owner then
+      | some .application =>
         counts := { counts with application := counts.application + 1 }
-      else if owner == `AcornDocument then
+      | some .document =>
         counts := { counts with document := counts.document + 1 }
-      else if owner == `Entry.Forever && isPrivateName name && name.isInternalDetail then
-        pure ()
-      else
-        throw (IO.userError s!"{owner}: unexpected project module")
+      | none =>
+        if owner == `Entry.Forever && isPrivateName name && name.isInternalDetail then
+          pure ()
+        else
+          throw (IO.userError s!"{owner}: unexpected project module")
   pure counts
 
 unsafe def inventory : IO Counts := do
@@ -95,5 +118,23 @@ unsafe def inventory : IO Counts := do
       let extra ← countEnvironment other #[name]
       counts := counts.add extra
   pure counts
+
+private theorem selfCheck_theoremBucket :
+    theoremBucket? `AcornVerif.Kernel = some .verification ∧
+    theoremBucket? `AcornContractsVerif.Frame2 = some .verification ∧
+    theoremBucket? `AcornWorldsVerif.CurrentWorld = some .verification ∧
+    theoremBucket? `AcornPrimitivesVerif.SwiftTd = some .verification ∧
+    theoremBucket? `Acorn.State = some .current ∧
+    theoremBucket? `AcornContracts.Wire = some .current ∧
+    theoremBucket? `AcornWorlds.Grid = some .current ∧
+    theoremBucket? `AcornPrimitives.SwiftTd = some .current ∧
+    theoremBucket? `AcornCandidate.V2 = some .current ∧
+    theoremBucket? `NativeApp.Core = some .application ∧
+    theoremBucket? `AcornDocument = some .document ∧
+    theoremBucket? `AcornDocument.Extra = none ∧
+    theoremBucket? `Entry.AcornCore = none ∧
+    theoremBucket? `Mathlib.Data.Nat.Basic = none ∧
+    theoremBucket? `Unknown.Mod = none := by
+  decide
 
 end AcornTheoremCount
