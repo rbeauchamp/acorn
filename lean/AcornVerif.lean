@@ -55,6 +55,7 @@ public import AcornVerif.Retrace
 public import AcornVerif.VisitsClass
 public import AcornVerif.Separation
 public import AcornVerif.MissionVisits
+public import AcornVerif.Persistence
 public import AcornVerif.Oak
 public import AcornVerif.CurrentOak
 public import AcornVerif.CurrentAccounting
