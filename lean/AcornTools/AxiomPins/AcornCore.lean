@@ -14,6 +14,7 @@ import Acorn.Handcrafted.AgentEpisodes
 import Acorn.Handcrafted.DrawFirst
 import Acorn.Handcrafted.StepParts
 import Acorn.Options
+import Acorn.Poly
 import Acorn.Portable
 import Acorn.Rng
 import Acorn.Rounding
@@ -425,7 +426,13 @@ private def pins04 : Array (Lean.Name × Array Lean.Name) := #[
 
 private def pins05 : Array (Lean.Name × Array Lean.Name) := #[
   (`Acorn.StepOrder.stored_injective,
-    #[`propext])
+    #[`propext]),
+  (`Acorn.Poly.ActionMask.admit_self,
+    #[`propext, `Quot.sound]),
+  (`Acorn.Poly.ActionMask.firstLegal_allowed,
+    #[`propext, `Quot.sound]),
+  (`Acorn.Poly.polyPerceptFormat_exact,
+    #[`propext, `Classical.choice, `Quot.sound])
 ]
 
 def pins : Array (Lean.Name × Array Lean.Name) := #[

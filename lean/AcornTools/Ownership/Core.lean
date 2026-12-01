@@ -34,6 +34,9 @@ def anchors : Array (Name × Name × Name) := #[
   (`Acorn.Timing, `Acorn.Pace.step_lapsed, `Acorn.Pace.outcome),
   (`Acorn.Timing, `Acorn.Pace.first_starts, `Acorn.Pace.first),
   (`Acorn.Rng, `Acorn.Rng.fnv_byte, `Acorn.Rng.fnv),
+  (`Acorn.Poly, `Acorn.Poly.ActionMask.admit_self, `Acorn.Poly.ActionMask.admit),
+  (`Acorn.Poly, `Acorn.Poly.ActionMask.firstLegal_allowed, `Acorn.Poly.ActionMask.firstLegal),
+  (`Acorn.Poly, `Acorn.Poly.polyPerceptFormat_exact, `Acorn.Poly.polyPerceptFormat),
   (`AcornDocument, `AcornDocument.external_listed, `AcornDocument.external)
 ]
 

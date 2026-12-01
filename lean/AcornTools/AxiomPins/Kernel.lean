@@ -1,12 +1,18 @@
 module
 
 import AcornTools.AxiomPins.Core
+import AcornVerif.Comparators
+import AcornVerif.CompositionLaws
 import AcornVerif.Concealment
 import AcornVerif.Coverage
 import AcornVerif.DrawFirst
+import AcornVerif.Frame2
+import AcornVerif.NonInterference
+import AcornVerif.PolyKernel
 import AcornVerif.Replay
 import AcornVerif.Resource.WordKernel
 import AcornVerif.StepParts
+import AcornVerif.Targets.TrackBRung
 import AcornVerif.Visits
 import AcornVerif.WorldClass
 
@@ -86,6 +92,88 @@ private def pins01 : Array (Lean.Name × Array Lean.Name) := #[
   (`AcornVerif.Kernel.Moving.interact_commutes,
     #[`propext]),
   (`AcornVerif.StepParts.executedParts_agent,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyKernel.loop_ofKernel_toKernel,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyKernel.loop_ofKernel_ofKernelWith,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Comparators.twoPhaseSwitch_stopsLearning_separated,
+    #[`propext, `Quot.sound]),
+  (`AcornVerif.Comparators.cuedBit_rewardOnly_separated,
+    #[`propext, `Quot.sound]),
+  (`AcornVerif.Comparators.poly_twoPhaseSwitch_separated,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Frame2.inhabited_monolithic,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Frame2.inhabited_compositional,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Frame2.inhabited_highProb,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Frame2.inhabited_highProb_compositional,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Frame2.inhabited_expectedRegret,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Frame2.inhabited_expectedRegret_compositional,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Frame2.ParallelChannelFactorization.parallelProduct_meets,
+    #[`Quot.sound]),
+  (`AcornVerif.Frame2.ParallelChannelFactorization.parallelProduct_experienceFree,
+    #[`Classical.choice, `Quot.sound]),
+  (`AcornVerif.Frame2.Result.refuses_disjointUnion,
+    #[]),
+  (`AcornVerif.Frame2.Result.refuses_factorizedProductGoal,
+    #[]),
+  (`AcornVerif.Frame2.ExpectedRegretParallelChannelFactorization.parallelProduct_meets,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Frame2.ExpectedRegretParallelChannelFactorization.parallelProduct_experienceFree,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Frame2.StochasticExpectedRegretResult.refuses_experienceFree,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Frame2.StochasticExpectedRegretResult.refuses_reactive,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Frame2.StochasticExpectedRegretResult.refuses_frozen,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Frame2.StochasticExpectedRegretResult.refuses_disjointUnion,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Frame2.StochasticExpectedRegretResult.refuses_factorizedGoal,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Frame2.HighProbParallelChannelFactorization.parallelProduct_meets,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Frame2.HighProbParallelChannelFactorization.parallelProduct_experienceFree,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Frame2.StochasticHighProbResult.refuses_experienceFree,
+    #[`propext, `Quot.sound]),
+  (`AcornVerif.Frame2.StochasticHighProbResult.refuses_reactive,
+    #[`propext, `Quot.sound]),
+  (`AcornVerif.Frame2.StochasticHighProbResult.refuses_frozen,
+    #[`propext, `Quot.sound]),
+  (`AcornVerif.Frame2.StochasticHighProbResult.refuses_disjointUnion,
+    #[`propext, `Quot.sound]),
+  (`AcornVerif.Frame2.StochasticHighProbResult.refuses_factorizedProductGoal,
+    #[`propext, `Quot.sound]),
+  (`AcornVerif.Frame2.PolyParallelChannelFactorization.parallelProduct_meets,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Frame2.PolyParallelChannelFactorization.parallelProduct_experienceFree,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Frame2.PolyResult.refuses_disjointUnion,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Frame2.PolyResult.refuses_factorizedProductGoal,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Frame2.polyParallelChannelFactorization_inhabited,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.NonInterference.equiToggleLearner_equivariant,
+    #[`propext, `Quot.sound]),
+  (`AcornVerif.NonInterference.hardcodedCue_fails_obsRelabelInvariant,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.NonInterference.equiToggleLearner_obsRelabelInvariant,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.NonInterference.hardcodedCue_fails_rewardedTarget_obsRelabelInvariant,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CompositionLaws.PublishedScalarSeat.producer_output_independent,
+    #[]),
+  (`AcornVerif.CompositionLaws.ExactCodec.roundtrip_exact,
+    #[]),
+  (`AcornVerif.Targets.TrackBRung.inhabited_draft,
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 
