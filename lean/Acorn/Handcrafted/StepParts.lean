@@ -926,7 +926,8 @@ theorem TemporalControl.learn_episodes
     (lifetime : middle.lifetime = selected.lifetime)
     (active : middle.activeSlot = selected.activeSlot)
     (frozenSkills : profile.mode = .frozen →
-      middle.runtime.lifecycle.consumers.skills = selected.runtime.lifecycle.consumers.skills) :
+      middle.runtime.lifecycle.consumers.skills = selected.runtime.lifecycle.consumers.skills := by
+      intro _; rfl) :
     (middle.learn features observation reward goal decision).Episodes :=
   state.learn_traced selected middle valid features observation reward goal decision
     (state.select_episodes selected models plan features observation.declared reward goal decision
