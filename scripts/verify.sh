@@ -58,6 +58,7 @@ export -f admit_tracked_helper
 acorn_verify_checks() {
   local admit_clean=1
   local sc_pin='scripts/shellcheck.pin'
+  local ci_pkg_pin='lean/ci-packages.pin'
   local -a admit_args
   if [[ $("$2" --version) != *"GNU coreutils"* ]]; then
     echo "verification requires GNU coreutils timeout" >&2
@@ -76,11 +77,11 @@ acorn_verify_checks() {
     admit_args+=(--clean)
   fi
   ./scripts/tracked-files.sh "${admit_args[@]}" . \
-    scripts/tracked-files.sh scripts/verify.sh scripts/lean.sh scripts/start.sh scripts/gate.sh scripts/regula.sh scripts/shellcheck.sh "$sc_pin"
+    scripts/tracked-files.sh scripts/verify.sh scripts/lean.sh scripts/start.sh scripts/gate.sh scripts/regula.sh scripts/shellcheck.sh scripts/ci-packages.sh "$sc_pin" "$ci_pkg_pin"
   git diff --check
   git diff --cached --check
   ./scripts/shellcheck.sh check \
-    scripts/tracked-files.sh scripts/verify.sh scripts/lean.sh scripts/start.sh scripts/gate.sh scripts/regula.sh scripts/shellcheck.sh
+    scripts/tracked-files.sh scripts/verify.sh scripts/lean.sh scripts/start.sh scripts/gate.sh scripts/regula.sh scripts/shellcheck.sh scripts/ci-packages.sh
   shift 2
   ./scripts/lean.sh exe acorn-gates "$@"
 }

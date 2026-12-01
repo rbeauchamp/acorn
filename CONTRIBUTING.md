@@ -251,7 +251,7 @@ proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
   `lean/lake-manifest.json`, `lean/AcornTools/`, `lean/AcornTools.lean`,
   `lean/Bootstrap.lean`, `lean/os/`,
   `.no-mistakes.yaml`, `.no-comments.json`, `comment-ratchet.json`,
-  `lean/no-comments.pin` and `.github/`), governance and policy files
+  `lean/no-comments.pin`, `lean/ci-packages.pin` and `.github/`), governance and policy files
   (`SECURITY.md`, `GOVERNANCE.md`, `AGENTS.md`, `CONTRIBUTING.md`, `MISSION.md`,
   `CODE_OF_CONDUCT.md`, `LICENSE` and `.agents/`), target, audit, and board
   files (`lean/AcornVerif/Targets/`, `lean/AcornVerif/Landings.lean`,
