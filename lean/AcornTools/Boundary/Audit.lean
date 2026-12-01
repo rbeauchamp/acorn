@@ -63,6 +63,39 @@ def generatorExcluded (imported : Name) : Bool :=
   AcornArtifacts.nameIsPrefixOf `Acorn.Handcrafted imported ||
     nameIn [`Acorn.Host.Runner, `Acorn.Host.Baseline] imported
 
+def wireTransportOwner (name : Name) : Bool :=
+  AcornArtifacts.nameIsPrefixOf `Acorn.Host.Wire name
+
+def wireSandboxOwner (name : Name) : Bool :=
+  wireTransportOwner name || AcornArtifacts.nameEq name `Entry.WireAgent
+
+def wireAllowedIoNames : List Name := [
+  `IO,
+  `IO.Error,
+  `IO.Error.userError,
+  `IO.userError,
+  `IO.Error.toString,
+  `IO.Error.instToString,
+  `IO.RealWorld,
+  `IO.instMonad,
+  `IO.getStdin,
+  `IO.getStdout,
+  `IO.getStderr,
+  `IO.FS.Stream,
+  `IO.FS.Stream.read,
+  `IO.FS.Stream.write,
+  `IO.FS.Stream.flush,
+  `EIO,
+  `EIO.instMonad,
+  `EIO.instMonadExceptOf,
+  `EIO.instMonadFinally,
+  `EIO.toBaseIO,
+  `EIO.tryCatch,
+  `EIO.catchExceptions,
+  `BaseIO,
+  `BaseIO.toIO
+]
+
 def proofOnlyPackages : List Name := AcornArtifacts.proofOnlyPackages
 
 def isProofOnlyPackage (pkg : Name) : Bool := AcornArtifacts.isProofOnlyPackage pkg
@@ -92,11 +125,22 @@ def importAllowed (owner imported : Name) : Bool :=
   else if archiveOwner owner then
     !nameIn [`Mathlib, `Mathlib.Tactic] imported &&
       hasPrefixIn [`Acorn, `AcornVerif, `AcornRung1Archive, `Mathlib, `Lean, `Std] imported
+  else if AcornArtifacts.nameEq owner `Entry.WireAgent then
+    AcornArtifacts.nameEq imported `Entry.Forever ||
+      AcornArtifacts.nameEq imported `Acorn.Host.Forever ||
+      wireTransportOwner imported ||
+      learned imported ||
+      worldIndependent imported
   else if nativeBootstrap owner then
     AcornArtifacts.nameIsPrefixOf `NativeApp imported ||
       AcornArtifacts.nameIsPrefixOf `Acorn imported ||
       AcornArtifacts.nameIsPrefixOf `Std imported ||
       (entry owner && AcornArtifacts.nameEq imported `Entry.Forever)
+  else if wireTransportOwner owner then
+    AcornArtifacts.nameEq imported `Acorn.Host.Forever ||
+      wireTransportOwner imported ||
+      learned imported ||
+      worldIndependent imported
   else if AcornArtifacts.nameEq owner `Acorn.Constants then false
   else if AcornArtifacts.nameIsPrefixOf `Std imported then
     AcornArtifacts.nameIsPrefixOf `Acorn.Host owner || nameIn compositionRoots.toList owner
@@ -118,7 +162,11 @@ def processOwners : Array Name := #[`Acorn.Host.Checkpoint.IO, `Acorn.Host.Contr
   `Acorn.Host.Telemetry.NativeResources, `Acorn.Host.Microduck.Transport, `NativeApp.Viewer]
 
 def capabilityAllowed (owner dependency : Name) : Bool :=
-  if AcornArtifacts.nameEq owner `Acorn.Host.Viewer.ProcessOwner &&
+  if wireSandboxOwner owner then
+    if hasPrefixIn [`IO, `BaseIO, `EIO, `System] dependency then
+      nameIn wireAllowedIoNames dependency
+    else true
+  else if AcornArtifacts.nameEq owner `Acorn.Host.Viewer.ProcessOwner &&
       AcornArtifacts.nameIsPrefixOf `IO.Process.Child.kill dependency then false
   else if AcornArtifacts.nameIsPrefixOf `IO.Process dependency then nameIn processOwners.toList owner
   else if (AcornArtifacts.nameIsPrefixOf `Acorn.Host.Viewer owner ||
@@ -739,6 +787,59 @@ private theorem selfCheck_deferred_no_comments :
     syntaxHasComment (.node .none ``Parser.Command.moduleDoc #[]) = true ∧
     syntaxHasComment (.node .none nullKind #[.node .none ``Parser.Command.docComment #[]]) = true ∧
     syntaxHasComment (.atom .none "\"--string-literal\"") = false := by
+  decide
+
+private theorem selfCheck_wire_capability_lockdown :
+    wireSandboxOwner `Acorn.Host.Wire.Transport = true ∧
+    wireSandboxOwner `Entry.WireAgent = true ∧
+    !nameIn processOwners.toList `Acorn.Host.Wire.Transport = true ∧
+    !nameIn processOwners.toList `Entry.WireAgent = true ∧
+    capabilityAllowed `Acorn.Host.Wire.Transport `IO.getStdin = true ∧
+    capabilityAllowed `Acorn.Host.Wire.Transport `IO.getStdout = true ∧
+    capabilityAllowed `Acorn.Host.Wire.Transport `IO.getStderr = true ∧
+    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.Stream.read = true ∧
+    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.Stream.write = true ∧
+    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.Stream.flush = true ∧
+    capabilityAllowed `Acorn.Host.Wire.Transport `IO.Process.spawn = false ∧
+    capabilityAllowed `Acorn.Host.Wire.Transport `IO.Process.output = false ∧
+    capabilityAllowed `Entry.WireAgent `IO.Process.spawn = false ∧
+    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.Handle.mk = false ∧
+    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.readFile = false ∧
+    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.readBinFile = false ∧
+    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.writeFile = false ∧
+    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.writeBinFile = false ∧
+    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.withFile = false ∧
+    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.createDir = false ∧
+    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.createDirAll = false ∧
+    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.removeFile = false ∧
+    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.removeDir = false ∧
+    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.removeDirAll = false ∧
+    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.rename = false ∧
+    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.createTempFile = false ∧
+    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.createTempDir = false ∧
+    capabilityAllowed `Acorn.Host.Wire.Transport `System.FilePath.readDir = false ∧
+    capabilityAllowed `Acorn.Host.Wire.Transport `IO.setAccessRights = false ∧
+    capabilityAllowed `Acorn.Host.Wire.Transport `IO.getEnv = false ∧
+    capabilityAllowed `Acorn.Host.Wire.Transport `IO.monoNanosNow = false ∧
+    capabilityAllowed `Acorn.Host.Wire.Transport `IO.monoMsNow = false ∧
+    capabilityAllowed `Entry.WireAgent `IO.FS.readFile = false ∧
+    capabilityAllowed `Entry.WireAgent `IO.getEnv = false ∧
+    capabilityAllowed `Entry.WireAgent `IO.monoNanosNow = false ∧
+    importAllowed `Acorn.Host.Wire.Transport `Acorn.Wire.Session = true ∧
+    importAllowed `Acorn.Host.Wire.Transport `Acorn.Host.Forever = true ∧
+    importAllowed `Acorn.Host.Wire.Transport `Acorn.Handcrafted.Agent = true ∧
+    importAllowed `Acorn.Host.Wire.Transport `Acorn.Host.Checkpoint.IO = false ∧
+    importAllowed `Acorn.Host.Wire.Transport `Acorn.Host.Microduck.Transport = false ∧
+    importAllowed `Acorn.Host.Wire.Transport `Acorn.Host.Runner = false ∧
+    importAllowed `Acorn.Host.Wire.Transport `Acorn.Handcrafted.GridWorld = false ∧
+    importAllowed `Acorn.Host.Wire.Transport `Std.Sync.Mutex = false ∧
+    importAllowed `Entry.WireAgent `Acorn.Host.Wire.Transport = true ∧
+    importAllowed `Entry.WireAgent `Entry.Forever = true ∧
+    importAllowed `Entry.WireAgent `Acorn.Host.Checkpoint.IO = false ∧
+    learned `Acorn.Wire.Protocol = true ∧
+    learned `Acorn.Wire.Codec = true ∧
+    learned `Acorn.Wire.Session = true ∧
+    learned `Acorn.Wire.Conformance = true := by
   decide
 
 end AcornBoundaryAudit

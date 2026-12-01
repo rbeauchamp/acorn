@@ -28,6 +28,7 @@ open Lean
   ("checkpoint-native", `Entry.CheckpointNative),
   ("world-native", `Entry.WorldNative),
   ("world-certificates", `Entry.WorldCertificates),
+  ("wire-agent", `Entry.WireAgent),
   ("microduck-host", `Entry.MicroduckHost),
   ("theorem-count", `AcornTools.TheoremCount),
   ("lean-boundary-audit", `AcornTools.Boundary.Main),

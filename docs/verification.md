@@ -1670,17 +1670,17 @@ claimed theorem is about is claimed as well. `lake lint` imports the claimed
 modules into one environment, where Lean refuses two declarations of `main`. So
 Bootstrap, which `lean --run` interprets before anything is built, declares the
 one top-level `main` of the hot claim, and the root of each of the
-eleven application executables is a
+twelve application executables is a
 module of the library Entry, outside the claim. Each executable root's `main`
 applies the entry function of a claimed module (hot or host-app), such as
 `Acorn.SwiftTdDriver.main` (supplying `Entry.Forever.unbounded` backed by
 `Entry.Forever.loopIO` in `lean/Entry/Forever.lean` where the host runs an
 unbounded IO loop), and Entry declares no theorem; the theorem inventory skips
 only compiler-generated private internal-detail theorems in `Entry.Forever` and
-refuses every other theorem in Entry (covering the 9 non-deferred Entry
-executable roots plus `Entry.Forever` among 17 non-deferred executables in hot
-`ownership-audit complete`, and all 11 Entry executable roots including
-`Entry.AcornViewer` and `Entry.MicroduckHost` plus `Entry.Forever` among 21
+refuses every other theorem in Entry (covering the 10 non-deferred Entry
+executable roots plus `Entry.Forever` among 18 non-deferred executables in hot
+`ownership-audit complete`, and all 12 Entry executable roots including
+`Entry.AcornViewer` and `Entry.MicroduckHost` plus `Entry.Forever` among 22
 executables in `ownership-audit host-apps`). AcornTools, the reviewed
 tooling trust boundary with the ten tool executables, is also outside the claim
 and holds no theorem. The frozen archive library `AcornRung1Archive`
@@ -1870,6 +1870,71 @@ runs, while full host isolation against hostile elaborator code still requires
 an OS sandbox for untrusted submissions, and hosted multi-package inversion
 (checking `AcornVerif.Targets` type equality and transitive C-flag/float audits
 across separate packages) remains planned under `#325`.
+
+### Public binary wire protocol and capability lockdown
+
+Stage-2 external blind head-to-head evaluation interacts with signed Stage-1
+releases exclusively over Acorn's public binary wire protocol:
+
+- **Pure Layer 0 wire protocol, canonical codec, and session state machine:**
+  `Acorn.Wire.Protocol` (`lean/Acorn/Wire/Protocol.lean`), `Acorn.Wire.Codec`
+  (`lean/Acorn/Wire/Codec.lean`), and `Acorn.Wire.Session`
+  (`lean/Acorn/Wire/Session.lean`) are 100% pure, deterministic Layer 0 modules
+  with zero Mathlib, zero `IO`, and zero floating-point arithmetic
+  (`Binary32` values are transmitted as raw `UInt32` bit words, keeping
+  `AcornTools.Native.Resources` startup initializers unchanged). The protocol
+  pins `Acorn.Wire.currentProtocolVersion` (`Acorn.Wire.ProtocolVersion`),
+  bounds `Acorn.Wire.WireInterface` and total frame size at
+  `Acorn.Wire.maxWireFrameBytes`, and defines `Acorn.Wire.Handshake`,
+  `Acorn.Wire.HandshakeAck`, `Acorn.Wire.StepPercept`, `Acorn.Wire.StepAction`,
+  and `Acorn.Wire.SessionClose` over length-prefixed framing with magic
+  `Acorn.Wire.wireMagic`.
+- **Proved `Format.Exact` framing, fail-closed rejection, and session invariants:**
+  `AcornVerif.WireCodec` (`lean/AcornVerif/WireCodec.lean`) proves
+  `Acorn.Checkpoint.Format.Exact` (both lawful round-trip and canonical
+  uniqueness) and static `Acorn.Wire.maxWireFrameBytes` upper bounds for all
+  framed host, agent, and opening message formats
+  (`AcornVerif.WireCodec.framedHostMessageFormat_exact`,
+  `AcornVerif.WireCodec.framedAgentMessageFormat_exact`,
+  `AcornVerif.WireCodec.framedOpeningMessageFormat_exact`,
+  `AcornVerif.WireCodec.framedHostMessageFormat_length_le`,
+  `AcornVerif.WireCodec.framedAgentMessageFormat_length_le`), universal
+  canonicality (`AcornVerif.WireCodec.decodeFramedExact_canonical`), universal
+  fail-closed rejection of short, bad-magic, oversized, truncated, and
+  inner/outer trailing-byte frames
+  (`AcornVerif.WireCodec.decodeFramedExact_rejects_oversized`,
+  `AcornVerif.WireCodec.decodeFramedExact_rejects_truncated`,
+  `AcornVerif.WireCodec.decodeFramedExact_rejects_outerTrailing`,
+  `AcornVerif.WireCodec.decodeFramedExact_rejects_innerTrailing`), and
+  deterministic `Acorn.Wire.Session.step` enforcement of handshake-first
+  sequencing, protocol-version and interface matching, strictly monotonic step
+  indices, `Acorn.Poly.ActionMask` legality
+  (`AcornVerif.WireCodec.session_enforces_legalAction`), and refusal after
+  `Acorn.Wire.SessionClose`
+  (`AcornVerif.WireCodec.session_refuses_after_close`).
+- **Public Tier-0 wire-conformance harness:** `Acorn.Wire.Conformance`
+  (`lean/Acorn/Wire/Conformance.lean`) provides pure executable Tier-0 protocol
+  conformance checks (`Acorn.Wire.Conformance.runTier0Suite`, containing zero
+  worlds and zero learner or agent runs), proved sound in
+  `AcornVerif.WireCodec`
+  (`AcornVerif.WireCodec.conformance_tier0Suite_allPassed` plus universal
+  soundness theorems).
+- **Compile-time capability-locked binary pipe transport and entry point:**
+  `Acorn.Host.Wire.Transport` (`lean/Acorn/Host/Wire/Transport.lean`) and
+  `Entry.WireAgent` (`lean/Entry/WireAgent.lean`, executable `wire-agent`,
+  protected in `.github/CODEOWNERS`) communicate strictly over pre-opened
+  standard input, standard output, and standard error binary streams using the total
+  `Acorn.Host.Forever` loop capability supplied by `Entry.Forever.unbounded`.
+  `AcornBoundaryAudit.capabilityAllowed` and `AcornBoundaryAudit.importAllowed`
+  in `lean/AcornTools/Boundary/Audit.lean` lock `Acorn.Host.Wire.Transport` and
+  `Entry.WireAgent` (`AcornBoundaryAudit.wireSandboxOwner`) with a fail-closed
+  allowlist admitting only `IO.getStdin`, `IO.getStdout`, `IO.getStderr`, and
+  `IO.FS.Stream.read` / `IO.FS.Stream.write` / `IO.FS.Stream.flush` (excluding
+  `AcornBoundaryAudit.processOwners` and forbidding all process-spawning,
+  filesystem, `IO.getEnv`, and monotonic-clock capabilities), while
+  `AcornOwnership.entryUses` verifies compiled IR execution closure from
+  `Entry.WireAgent` through `Acorn.Wire.Session.step` and
+  `Acorn.Handcrafted.Agent.act`.
 
 ### What Regula checks in place of Acorn's tools
 
@@ -3069,5 +3134,5 @@ when the file could not be read or the state file cannot hold those words. Wheth
 leaves the state file as it is until its listener is bound is
 `Acorn.Host.Viewer.StartSource.kept`. The one line that says why the run a viewer starts
 with is shown stopped, and nothing when it is not, is `Acorn.Host.Viewer.startAccount`,
-so a person who finds the run stopped is told why and what starts it. The relay of standard input under `--control-stdin` is `/bin/cat` (`Acorn.Host.StopFlag.withCommands` in `lean/Acorn/Host/Control.lean`), where `Acorn.Host.controlWhitespace` trims exact Unicode White\_Space codepoints (`9..13`, `32`, `133`, `160`, `5760`, `8192..8202`, `8232`, `8233`, `8239`, `8287`, `12288`) before matching case-sensitive `"stop"`, spawning `/bin/cat` with inherited stdin, piped stdout, and null stderr (keeping core stdout/stderr uninherited, checking IO.checkCanceled around getLine, absorbing stderr write errors, and cancelling/reaping `/bin/cat` on exit without waiting on an external stdin owner); cleanup via closeCommandSource (shared by `lean/NativeApp/Core.lean` and `lean/NativeApp/Viewer.lean`) proves no shutdown deadline and no progress guarantee after native IO failure (propagating any tryWait or kill error before reaping the relay or joining the reader, and waiting without a deadline if child.wait blocks). Unbounded host loops iterate over an injected total capability `Acorn.Host.Forever` (`lean/Acorn/Host/Forever.lean`), instantiated at the three OS executable entry points (`Entry.AcornCore`, `Entry.AcornViewer`, `Entry.MicroduckHost`) by `Entry.Forever.unbounded` and `Entry.Forever.loopIO` in `lean/Entry/Forever.lean` (outside the Regula claim because RG1006 refuses `partial_fixpoint` on claimed definitions), specializing directly to `IO` so Lean v4.36.0 inlines bind and emits C self tail-jumps (`Lean/Compiler/LCNF/EmitC.lean`, lines 527–531 and 725–747; verified in IR and Entry/Forever.c by `AcornTools.Native.IRCheck` and `AcornTools.Native.Routes`) without stack growth, making no termination claim for non-exiting loop bodies.
+so a person who finds the run stopped is told why and what starts it. The relay of standard input under `--control-stdin` is `/bin/cat` (`Acorn.Host.StopFlag.withCommands` in `lean/Acorn/Host/Control.lean`), where `Acorn.Host.controlWhitespace` trims exact Unicode White\_Space codepoints (`9..13`, `32`, `133`, `160`, `5760`, `8192..8202`, `8232`, `8233`, `8239`, `8287`, `12288`) before matching case-sensitive `"stop"`, spawning `/bin/cat` with inherited stdin, piped stdout, and null stderr (keeping core stdout/stderr uninherited, checking IO.checkCanceled around getLine, absorbing stderr write errors, and cancelling/reaping `/bin/cat` on exit without waiting on an external stdin owner); cleanup via closeCommandSource (shared by `lean/NativeApp/Core.lean` and `lean/NativeApp/Viewer.lean`) proves no shutdown deadline and no progress guarantee after native IO failure (propagating any tryWait or kill error before reaping the relay or joining the reader, and waiting without a deadline if child.wait blocks). Unbounded host loops iterate over an injected total capability `Acorn.Host.Forever` (`lean/Acorn/Host/Forever.lean`), instantiated at the four OS executable entry points (`Entry.AcornCore`, `Entry.AcornViewer`, `Entry.MicroduckHost`, `Entry.WireAgent`) by `Entry.Forever.unbounded` and `Entry.Forever.loopIO` in `lean/Entry/Forever.lean` (outside the Regula claim because RG1006 refuses `partial_fixpoint` on claimed definitions), specializing directly to `IO` so Lean v4.36.0 inlines bind and emits C self tail-jumps (`Lean/Compiler/LCNF/EmitC.lean`, lines 527–531 and 725–747; verified in IR and Entry/Forever.c by `AcornTools.Native.IRCheck` and `AcornTools.Native.Routes`) without stack growth, making no termination claim for non-exiting loop bodies.
 In `lean/NativeApp/Viewer.lean`, pollBrowser clears the child handle once tryWait consumes the exit status so the child is never waited on again; desktop browser opening (openBrowser, spawned in a new session with setsid enabled) never holds a worker or blocks viewer exit and is polled once more at shutdown so a still-running detached opener survives process exit; the main `NativeApp.runViewer` loop over its `Acorn.Host.Forever` capability has no break and exits only by returning or throwing; and in its cleanup block, supervisor shutdown runs while HTTP remains alive during wind-up before the server shutdown wait releases the server's sole shutdown waiter.

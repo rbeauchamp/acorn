@@ -95,7 +95,17 @@ def anchors : Array (Name × Name × Name) := #[
     `AcornVerif.CompositionLaws.PublishedScalarSeat.producer_output_independent,
     `Acorn.Composition.PublishedScalarSeat.runStep),
   (`AcornVerif.CompositionLaws, `AcornVerif.CompositionLaws.SymmetricUpgradeLens.comp_putrl,
-    `Acorn.Composition.SymmetricUpgradeLens.comp)
+    `Acorn.Composition.SymmetricUpgradeLens.comp),
+  (`AcornVerif.WireCodec, `AcornVerif.WireCodec.framedHostMessageFormat_exact,
+    `Acorn.Wire.framedHostMessageFormat),
+  (`AcornVerif.WireCodec, `AcornVerif.WireCodec.framedAgentMessageFormat_exact,
+    `Acorn.Wire.framedAgentMessageFormat),
+  (`AcornVerif.WireCodec, `AcornVerif.WireCodec.decodeFramedExact_canonical,
+    `Acorn.Wire.decodeFramedExact),
+  (`AcornVerif.WireCodec, `AcornVerif.WireCodec.session_enforces_legalAction,
+    `Acorn.Wire.Session.step),
+  (`AcornVerif.WireCodec, `AcornVerif.WireCodec.conformance_tier0Suite_allPassed,
+    `Acorn.Wire.Conformance.runTier0Suite)
 ]
 
 end AcornOwnership.Verif

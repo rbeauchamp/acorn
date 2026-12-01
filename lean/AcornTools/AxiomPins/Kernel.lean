@@ -14,6 +14,7 @@ import AcornVerif.Resource.WordKernel
 import AcornVerif.StepParts
 import AcornVerif.Targets.TrackBRung
 import AcornVerif.Visits
+import AcornVerif.WireCodec
 import AcornVerif.WorldClass
 
 public meta section
@@ -174,6 +175,26 @@ private def pins01 : Array (Lean.Name × Array Lean.Name) := #[
   (`AcornVerif.CompositionLaws.ExactCodec.roundtrip_exact,
     #[]),
   (`AcornVerif.Targets.TrackBRung.inhabited_draft,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.WireCodec.framedHostMessageFormat_exact,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.WireCodec.framedAgentMessageFormat_exact,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.WireCodec.framedHostMessageFormat_length_le,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.WireCodec.decodeFramedExact_canonical,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.WireCodec.decodeFramedExact_rejects_oversized,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.WireCodec.decodeFramedExact_rejects_outerTrailing,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.WireCodec.decodeFramedExact_rejects_innerTrailing,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.WireCodec.session_enforces_legalAction,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.WireCodec.session_refuses_after_close,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.WireCodec.conformance_tier0Suite_allPassed,
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 

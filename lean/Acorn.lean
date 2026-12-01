@@ -17,3 +17,8 @@ public import Acorn.Host.Visits
 public import Acorn.Host.Endurance
 public import Acorn.Poly
 public import Acorn.Composition
+public import Acorn.Wire.Protocol
+public import Acorn.Wire.Codec
+public import Acorn.Wire.Session
+public import Acorn.Wire.Conformance
+public import Acorn.Host.Wire.Transport
