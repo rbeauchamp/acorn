@@ -1913,7 +1913,7 @@ releases exclusively over Acorn's public binary wire protocol:
   `Acorn.Wire.SessionClose`
   (`AcornVerif.WireCodec.session_refuses_after_close`).
 - **Formal Tier-0 wire-conformance contract:** `Acorn.Wire.Conformance`
-  (`lean/Acorn/Wire/Conformance.lean`) states the formal `Prop` Tier-0 protocol
+  (`lean/Acorn/Wire/Conformance.lean`) states the formal Prop Tier-0 protocol
   conformance contracts (`Acorn.Wire.Conformance.WireCodecConforms`,
   `Acorn.Wire.Conformance.WireSessionConforms`, and
   `Acorn.Wire.Conformance.Tier0Conformance`) universally over arbitrary wire
