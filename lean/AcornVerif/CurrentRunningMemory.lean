@@ -517,20 +517,20 @@ theorem choose_lifetime (state : Agent interface profile config criterion dimens
     exact (TemporalControl.drawFirst_episodes state.advanceClock.control _
       (modelOperations criterion dimension) (planningBoundary .none)
       (state.advanceClock.frame percept.frame).active percept.frame.declared
-      percept.frame.achieved _ _ state.advanceClock.episodes.2 (state.choose_drawn percept).1).1
+      percept.frame.achieved _ _ state.advanceClock.episodes.2.1 (state.choose_drawn percept).1).1
   | learnThenAct =>
     exact (TemporalControl.select_episodes state.advanceClock.control _
       (modelOperations criterion dimension)
       (planningBoundary (firstPlanning .learnThenAct planning))
       (state.advanceClock.frame percept.frame).active percept.frame.declared percept.reward
-      percept.frame.achieved _ state.advanceClock.episodes.2
+      percept.frame.achieved _ state.advanceClock.episodes.2.1
       (state.choose_selected .learnThenAct (by decide) percept).1).1
   | planAfterAct =>
     exact (TemporalControl.select_episodes state.advanceClock.control _
       (modelOperations criterion dimension)
       (planningBoundary (firstPlanning .planAfterAct planning))
       (state.advanceClock.frame percept.frame).active percept.frame.declared percept.reward
-      percept.frame.achieved _ state.advanceClock.episodes.2
+      percept.frame.achieved _ state.advanceClock.episodes.2.1
       (state.choose_selected .planAfterAct (by decide) percept).1).1
 
 theorem retire_lifetime (state : Agent interface profile config criterion dimension planning)

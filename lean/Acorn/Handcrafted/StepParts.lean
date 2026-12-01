@@ -848,6 +848,30 @@ theorem TemporalControl.learn_aligned
     (middle.followOptions_aligned aligned (modelOperations criterion dimension) features
       observation.declared reward goal decision) _) features observation reward decision
 
+theorem TemporalControl.deferred_frozen_skills
+    (selected : TemporalControl interface profile config criterion dimension)
+    (order : StepOrder) (planning : PlanningSelection) (features : SwiftTd.ActiveSet dimension)
+    (owed : Owed interface profile config criterion dimension) (reward : Binary32) (goal : Bool)
+    (decision : TemporalDecision interface.actions) (frozen : profile.mode = .frozen) :
+    (selected.deferred order planning features owed reward goal
+        decision).runtime.lifecycle.consumers.skills =
+      selected.runtime.lifecycle.consumers.skills := by
+  have planSkills : ∀ s : TemporalControl interface profile config criterion dimension,
+      (s.planAfter planning features decision).runtime.lifecycle.consumers.skills =
+        s.runtime.lifecycle.consumers.skills := by
+    intro s
+    unfold TemporalControl.planAfter
+    split <;> rfl
+  cases order with
+  | learnThenAct => rfl
+  | planAfterAct => exact planSkills selected
+  | actThenLearn =>
+    change ((selected.settle owed (modelOperations criterion dimension) features reward
+      goal).planAfter planning features decision).runtime.lifecycle.consumers.skills = _
+    rw [planSkills]
+    exact selected.settle_frozen_skills owed (modelOperations criterion dimension) features reward
+      goal frozen
+
 theorem TemporalControl.learn_traced
     (state selected middle : TemporalControl interface profile config criterion dimension)
     (valid : state.Episodes) (features : SwiftTd.ActiveSet dimension)
@@ -858,19 +882,26 @@ theorem TemporalControl.learn_traced
         selected.activeSlot)
     (primitive : profile.usesHierarchy = false → selected.activeSlot = none)
     (lifetime : middle.lifetime = selected.lifetime)
-    (active : middle.activeSlot = selected.activeSlot) :
+    (active : middle.activeSlot = selected.activeSlot)
+    (frozenUnlinked : profile.mode = .frozen →
+      ∀ slot : Fin Acorn.FeatureConstants.skillCount,
+        (middle.runtime.lifecycle.consumers.skills.get slot).following = none) :
     (middle.learn features observation reward goal decision).Episodes := by
+  have primMid : profile.usesHierarchy = false → middle.activeSlot = none := fun hierarchy =>
+    active.trans (primitive hierarchy)
+  have unlinked := middle.learn_executingUnlinked features observation reward goal decision primMid
+    frozenUnlinked
   have follow := middle.follow_episodes (modelOperations criterion dimension) features
     observation.declared reward goal decision
-  unfold TemporalControl.learn
-  dsimp only
-  generalize middle.followOptions (modelOperations criterion dimension) features
-    observation.declared reward goal decision = followed at follow ⊢
+  unfold TemporalControl.learn at unlinked ⊢
+  dsimp only at unlinked ⊢
+  generalize hf : middle.followOptions (modelOperations criterion dimension) features
+    observation.declared reward goal decision = followed at follow
   have closed := followed.closeSpan_episodes
     (middle.takeoverValue features observation.declared goal decision)
-  generalize followed.closeSpan
-    (middle.takeoverValue features observation.declared goal decision) = spanned at closed ⊢
-  constructor
+  generalize hc : followed.closeSpan
+    (middle.takeoverValue features observation.declared goal decision) = spanned at closed
+  refine ⟨?_, ?_, ?_⟩
   · change Lifetime.OptionsValid
       (spanned.finish features observation reward decision).lifetime.options spanned.activeSlot
     rw [TemporalControl.finish_options, closed.1, closed.2, follow.1, follow.2, lifetime, active,
@@ -879,8 +910,10 @@ theorem TemporalControl.learn_traced
     simp [TemporalDecision.episodeEnd, Option.map_map, Function.comp_def]
   · intro hierarchy
     change spanned.activeSlot = none
-    rw [closed.2, follow.2, active]
-    exact primitive hierarchy
+    rw [closed.2, follow.2]
+    exact primMid hierarchy
+  · rw [← hc, ← hf]
+    exact unlinked
 
 theorem TemporalControl.learn_episodes
     (state selected middle : TemporalControl interface profile config criterion dimension)
@@ -891,14 +924,20 @@ theorem TemporalControl.learn_episodes
     (executed : state.selectWithOperations models plan features observation.declared reward goal =
       some (selected, decision))
     (lifetime : middle.lifetime = selected.lifetime)
-    (active : middle.activeSlot = selected.activeSlot) :
+    (active : middle.activeSlot = selected.activeSlot)
+    (frozenSkills : profile.mode = .frozen →
+      middle.runtime.lifecycle.consumers.skills = selected.runtime.lifecycle.consumers.skills) :
     (middle.learn features observation reward goal decision).Episodes :=
   state.learn_traced selected middle valid features observation reward goal decision
     (state.select_episodes selected models plan features observation.declared reward goal decision
-      valid.2 executed)
+      valid.2.1 executed)
     (fun primitive => state.select_primitive selected models plan features observation.declared
       reward goal decision primitive executed)
     lifetime active
+    (fun frozen slot => by
+      rw [frozenSkills frozen]
+      exact state.select_frozen_unlinked selected models plan features observation.declared reward
+        goal decision frozen (valid.2.2.2 frozen) executed slot)
 
 def TemporalControl.alignedDraw
     (state : TemporalControl interface profile config criterion dimension)
@@ -982,7 +1021,9 @@ structure Chosen (interface : Interface) (profile : FeatureProfile) (config : Fe
     prepared.control.learn_episodes selected.1.1 _ prepared.episodes
       (modelOperations criterion dimension) (planningBoundary (firstPlanning order planning))
       frame.active percept.frame percept.reward percept.frame.achieved selected.1.2 selected.2
-      kept.1 kept.2.1⟩
+      kept.1 kept.2.1
+      (fun frozen => selected.1.1.deferred_frozen_skills order planning frame.active .settled
+        percept.reward percept.frame.achieved selected.1.2 frozen)⟩
 
 @[no_expose] def Agent.chooseDrawn (state : Agent interface profile config criterion dimension planning)
     (percept : Percept interface) :
@@ -1005,11 +1046,18 @@ structure Chosen (interface : Interface) (profile : FeatureProfile) (config : Fe
       percept.reward percept.frame.achieved drawn.1.2.2
       (prepared.control.drawFirst_episodes drawn.1.1 (modelOperations criterion dimension)
         (planningBoundary .none) frame.active percept.frame.declared percept.frame.achieved
-        drawn.1.2.1 drawn.1.2.2 prepared.episodes.2 drawn.2)
+        drawn.1.2.1 drawn.1.2.2 prepared.episodes.2.1 drawn.2)
       (fun primitive => prepared.control.drawFirst_primitive drawn.1.1
         (modelOperations criterion dimension) (planningBoundary .none) frame.active
         percept.frame.declared percept.frame.achieved drawn.1.2.1 drawn.1.2.2 primitive drawn.2)
-      kept.1 kept.2.1⟩
+      kept.1 kept.2.1
+      (fun frozen slot => by
+        rw [drawn.1.1.deferred_frozen_skills .actThenLearn planning frame.active drawn.1.2.1
+          percept.reward percept.frame.achieved drawn.1.2.2 frozen]
+        exact prepared.control.drawFirst_frozen_unlinked drawn.1.1
+          (modelOperations criterion dimension) (planningBoundary .none) frame.active
+          percept.frame.declared percept.frame.achieved drawn.1.2.1 drawn.1.2.2 frozen
+          (prepared.episodes.2.2.2 frozen) drawn.2 slot)⟩
 
 theorem Agent.chooseSelected_percept
     (state : Agent interface profile config criterion dimension planning)

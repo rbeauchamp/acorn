@@ -1462,7 +1462,7 @@ theorem SkillCalm.terminateOption (calm : SkillCalm learned skill)
     SkillCalm learned (skill.terminateOption activation potential reward terminal gain) := by
   rw [Skill.terminateOption_def]
   split
-  · refine ⟨calm.model, fun held => ?_, calm.interest, calm.following⟩
+  · refine ⟨calm.model, fun held => ?_, calm.interest, fun _ _ h => nomatch h⟩
     have cumulant : Inert32 (terminalCumulant (criterion.center reward 1 gain)
         (skill.interest.stoppingValue terminal potential) activation.previous) := by
       rw [quietActivation held, calm.interest held]

@@ -682,11 +682,24 @@ instance instDecidableEnsembleDistinct {actions : Word.Count} {config : Features
     Decidable ensemble.Distinct :=
   decidable_of_iff _ (Assignment.distinct_iff (ensemble.skills.map (·.interest.held)))
 
+instance instDecidableExecutingUnlinked {interface : Interface} {profile : FeatureProfile}
+    {config : Features.Config} {criterion : Criterion} {dimension : Dimension}
+    (control : TemporalControl interface profile config criterion dimension) :
+    Decidable control.ExecutingUnlinked := by
+  unfold TemporalControl.ExecutingUnlinked
+  have slotUnlinked : ∀ slot : Fin Acorn.FeatureConstants.skillCount,
+      Decidable ((control.runtime.lifecycle.consumers.skills.get slot).following = none) :=
+    fun slot =>
+      match h : (control.runtime.lifecycle.consumers.skills.get slot).following with
+      | none => isTrue rfl
+      | some _ => isFalse (by simp)
+  exact inferInstance
+
 instance instDecidableEpisodes {interface : Interface} {profile : FeatureProfile} {config : Features.Config}
     {criterion : Criterion} {dimension : Dimension}
     (control : TemporalControl interface profile config criterion dimension) :
     Decidable control.Episodes :=
-  inferInstanceAs (Decidable (_ ∧ _))
+  inferInstanceAs (Decidable (_ ∧ _ ∧ _))
 
 def controlPack {interface : Interface} {profile : FeatureProfile} {config : Features.Config}
     {criterion : Criterion} {dimension : Dimension}
