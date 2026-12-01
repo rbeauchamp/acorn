@@ -314,17 +314,76 @@ def forbiddenWords : List String := [
   "macro", "initialize", "builtin_initialize", "_unsafe_rec",
   "partial_fixpoint", "dsimproc", "builtin_dsimproc",
   "command_elab", "term_elab", "tactic_elab",
-  "IO", "BaseIO", "EIO"
+  "IO", "BaseIO", "EIO",
+  "include_str", "set_option", "idbg",
+  "dbg_trace", "dbg_sleep", "dbg_stack",
+  "dbgTrace", "dbgTraceVal", "dbgTraceIfShared", "dbgSleep", "dbgStackTrace",
+  "bv_decide", "bv_decide?", "bv_check",
+  "unsafeCast", "unsafeIO", "unsafeBaseIO", "ptrAddrUnsafe",
+  "sorryAx", "ofReduceBool", "ofReduceNat", "trustCompiler"
+]
+
+def forbiddenSyntaxKinds : List Name := [
+  `Lean.includeStr,
+  `Lean.byElab,
+  `Lean.Parser.Term.set_option,
+  `Lean.Parser.Tactic.set_option,
+  `Lean.Parser.Command.set_option,
+  `Lean.Parser.Term.idbg,
+  `Lean.Parser.Term.doIdbg,
+  `Lean.Parser.Term.dbgTrace,
+  `Lean.Parser.Term.doDbgTrace,
+  `Lean.Parser.Tactic.dbgTrace,
+  `Lean.Parser.Tactic.sleep,
+  `Lean.Parser.Tactic.bvDecide,
+  `Lean.Parser.Tactic.bvTrace,
+  `Lean.Parser.Tactic.bvCheck,
+  `Lean.Parser.Tactic.nativeDecide,
+  `Lean.Parser.Tactic.runTac,
+  `Lean.Parser.Term.unsafe,
+  `Lean.Parser.Term.sorry,
+  `Lean.Parser.Tactic.tacticSorry,
+  `Lean.Parser.Tactic.tacticAdmit,
+  `Lean.Parser.Term.elabToSyntax,
+  `Lean.Parser.Term.doLetMetaExpr,
+  `Lean.Parser.Term.logNamedErrorMacro,
+  `Lean.Parser.Term.logNamedErrorAtMacro,
+  `Lean.Parser.Term.logNamedWarningMacro,
+  `Lean.Parser.Term.logNamedWarningAtMacro,
+  `Lean.Parser.Term.throwNamedErrorMacro,
+  `Lean.Parser.Term.throwNamedErrorAtMacro,
+  `Lean.«termMacro.trace[_]_»
 ]
 
 def reject (file : String) (reason : String) : IO Unit :=
   throw (IO.userError s!"verify-candidate ({file}): {reason}")
+
+def isAllowedDecideConfigItem : Syntax → Bool
+  | .node _ k #[.node _ ik #[_, .ident _ _ n _]] =>
+    nameEq k `Lean.Parser.Tactic.configItem &&
+      (nameEq ik `Lean.Parser.Tactic.posConfigItem ||
+        nameEq ik `Lean.Parser.Tactic.negConfigItem) &&
+      (nameEq n `revert || nameEq n `kernel)
+  | _ => false
+
+def admitDecideTactic (file : String) (children : Array Syntax) : IO Unit :=
+  match children.toList with
+  | [_, .node _ cfgKind #[.node _ itemsKind items]] =>
+    if nameEq cfgKind `Lean.Parser.Tactic.optConfig &&
+        nameEq itemsKind nullKind &&
+        items.toList.all isAllowedDecideConfigItem then
+      pure ()
+    else
+      reject file "forbidden decide tactic configuration"
+  | _ => reject file "malformed decide tactic syntax"
 
 partial def inspectSyntax (file : String) (stx : Syntax) : IO Unit := do
   let kind := stx.getKind
   if kind == `str || kind == `char then return
   if nameEq kind ``Command.docComment || nameEq kind ``Command.moduleDoc then
     reject file "comment syntax is forbidden"
+  if forbiddenSyntaxKinds.any (nameEq · kind) then
+    reject file s!"forbidden syntax kind {kind}"
   match stx with
   | .atom _ word =>
     if forbiddenWords.contains word then
@@ -337,6 +396,8 @@ partial def inspectSyntax (file : String) (stx : Syntax) : IO Unit := do
       match admitAttributeInstance stx with
       | .ok () => pure ()
       | .error reason => reject file reason
+    if nameEq kind `Lean.Parser.Tactic.decide then
+      admitDecideTactic file children
     for child in children do inspectSyntax file child
   | .missing => reject file "missing syntax node"
 

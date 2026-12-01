@@ -159,6 +159,8 @@ private def pins01 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.Frame2.PolyResult.refuses_factorizedProductGoal,
     #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Frame2.polyParallelChannelFactorization_inhabited,
+    #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.NonInterference.equiToggleLearner_equivariant,
     #[`propext, `Quot.sound]),
   (`AcornVerif.NonInterference.hardcodedCue_fails_obsRelabelInvariant,

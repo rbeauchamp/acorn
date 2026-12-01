@@ -1067,11 +1067,11 @@ theorem parallelProductPolyAgentK_chanTrace_eq {piface : PolyInterface} {k : ℕ
     (combineLegal : ∀ (mask : ActionMask piface.maxActions) (acts : (j : Fin k) → ActChan j),
       (∀ j, ∃ a : PolyAction piface, PolyAction.Legal mask a ∧ actProj j a = acts j) →
       PolyAction.Legal mask (combine mask acts))
-    (actProj_combine : ∀ (mask : ActionMask piface.maxActions) (j : Fin k)
-      (acts : (j : Fin k) → ActChan j),
-      (∀ j', ∃ a : PolyAction piface, PolyAction.Legal mask a ∧ actProj j' a = acts j') →
-      actProj j (combine mask acts) = acts j)
     (world : PolyWorld piface) (start : world.State)
+    (actProj_combine : ∀ (s : world.State) (j : Fin k) (acts : (j : Fin k) → ActChan j),
+      (∀ j', ∃ a : PolyAction piface,
+        PolyAction.Legal (world.percept s).available a ∧ actProj j' a = acts j') →
+      actProj j (combine (world.percept s).available acts) = acts j)
     (j : Fin k)
     (StateChan : Type)
     (stateProj : world.State → StateChan)
@@ -1115,7 +1115,7 @@ theorem parallelProductPolyAgentK_chanTrace_eq {piface : PolyInterface} {k : ℕ
         change actProj j (combine (world.percept (PolyKernel.stateAt world prod start t)).available
           (fun j' => actProj j' ((agents j').act (PolyKernel.memoryAt world prod start t j')
             (world.percept (PolyKernel.stateAt world prod start t))).1)) = _
-        rw [actProj_combine _ j _ fun j' =>
+        rw [actProj_combine (PolyKernel.stateAt world prod start t) j _ fun j' =>
           ⟨((agents j').act (PolyKernel.memoryAt world prod start t j')
             (world.percept (PolyKernel.stateAt world prod start t))).1,
             (agents j').legal _ _, rfl⟩]
@@ -1139,7 +1139,7 @@ theorem parallelProductPolyAgentK_chanTrace_eq {piface : PolyInterface} {k : ℕ
     change actProj j (combine (world.percept (PolyKernel.stateAt world prod start t)).available
       (fun j' => actProj j' ((agents j').act (PolyKernel.memoryAt world prod start t j')
         (world.percept (PolyKernel.stateAt world prod start t))).1)) = _
-    rw [actProj_combine _ j _ fun j' =>
+    rw [actProj_combine (PolyKernel.stateAt world prod start t) j _ fun j' =>
       ⟨((agents j').act (PolyKernel.memoryAt world prod start t j')
         (world.percept (PolyKernel.stateAt world prod start t))).1,
         (agents j').legal _ _, rfl⟩]
@@ -1156,10 +1156,12 @@ structure PolyParallelChannelFactorization {piface : PolyInterface} (task : Poly
   combineLegal : ∀ (mask : ActionMask piface.maxActions) (acts : (j : Fin k) → ActChan j),
     (∀ j, ∃ a : PolyAction piface, PolyAction.Legal mask a ∧ actProj j a = acts j) →
     PolyAction.Legal mask (combine mask acts)
-  actProj_combine : ∀ (mask : ActionMask piface.maxActions) (j : Fin k)
+  actProj_combine : ∀ (i : task.family.Index) (s : (task.family.world i).State) (j : Fin k)
     (acts : (j : Fin k) → ActChan j),
-    (∀ j', ∃ a : PolyAction piface, PolyAction.Legal mask a ∧ actProj j' a = acts j') →
-    actProj j (combine mask acts) = acts j
+    (∀ j', ∃ a : PolyAction piface,
+      PolyAction.Legal ((task.family.world i).percept s).available a ∧
+        actProj j' a = acts j') →
+    actProj j (combine ((task.family.world i).percept s).available acts) = acts j
   StateChan : Fin k → task.family.Index → Type
   stateProj : (j : Fin k) → (i : task.family.Index) →
     (task.family.world i).State → StateChan j i
@@ -1222,7 +1224,7 @@ theorem PolyParallelChannelFactorization.parallelProduct_meets {piface : PolyInt
   intro j
   have hTr := parallelProductPolyAgentK_chanTrace_eq
     (fun j' => constituents.agent (split.member j')) split.ActChan split.actProj split.combine
-    split.combineLegal split.actProj_combine (task.family.world i) (task.family.start i) j
+    split.combineLegal (task.family.world i) (task.family.start i) (split.actProj_combine i) j
     (split.StateChan j i) (split.stateProj j i) (split.stepChan j i) (split.nonInterfering j i)
     (split.MemEquiv j) (split.memEquiv_init j) (split.channelLocal j i)
   exact hTr.symm ▸ split.constituentSolves j i
@@ -1998,5 +2000,133 @@ theorem inhabited_expectedRegret_compositional {iface : Interface}
             ((hFree ()).freezesOnClass (twoPhaseSwitchClass quiet hit) 2))
           split.parallelProduct_meets },
     compConstituents_traces_ne two quiet hit⟩
+
+theorem polyParallelChannelFactorization_inhabited :
+    ∃ (piface : PolyInterface) (task : PolyTask piface)
+      (constituents : PolyUncomposedConstituents piface)
+      (split : PolyParallelChannelFactorization task constituents),
+      piface.maxActions.word.toNat = 4 ∧
+      (∀ c, PolyDeterministicFails task (constituents.agent c)) ∧
+      PolyMeetsSingle task split.parallelProduct ∧
+      ∃ h0 : 0 < split.k, ∃ h1 : 1 < split.k,
+        (∃ a b, split.actProj ⟨0, h0⟩ a ≠ split.actProj ⟨0, h0⟩ b) ∧
+        (∃ a b, split.actProj ⟨1, h1⟩ a ≠ split.actProj ⟨1, h1⟩ b) := by
+  let piface : PolyInterface :=
+    { maxActions := ⟨4, by decide⟩
+      maxTokens := 0
+      maxScalars := 0
+      signalCount := 0 }
+  let percept0 : PolyPercept piface :=
+    { obs := ⟨[], by decide, #v[], #v[]⟩
+      available := ActionMask.all piface.maxActions
+      reward := .zero
+      signals := #v[] }
+  let world0 : PolyWorld piface :=
+    { State := Bool × Bool
+      step s a := (s.1 || decide (a.val / 2 = 1), s.2 || decide (a.val % 2 = 1))
+      percept _ := percept0 }
+  let task : PolyTask piface :=
+    { family := ⟨Unit, fun _ => world0, fun _ => (false, false)⟩
+      Goal _ tr := (tr 1).1.1 = true ∧ (tr 1).1.2 = true
+      sameWorld first second _ _ _ h := by
+        cases first
+        cases second
+        exact h }
+  let mkConstAgent : PolyAction piface → PolyAgent piface := fun choice =>
+    { Memory := Unit
+      initial := ()
+      act _ p :=
+        (if p.available.allowed[choice] = true then choice else p.available.firstLegal, ())
+      legal _ p := by
+        dsimp only [PolyAction.Legal]
+        split
+        · rename_i h
+          exact h
+        · exact p.available.firstLegal_allowed }
+  let constituents : PolyUncomposedConstituents piface :=
+    { ConstituentId := Fin 2
+      agent j :=
+        if j.val = 0 then mkConstAgent ⟨2, by decide⟩
+        else mkConstAgent ⟨1, by decide⟩ }
+  let rawCombine : (Fin 2 → Bool) → PolyAction piface := fun acts =>
+    ⟨(if acts 0 then 2 else 0) + (if acts 1 then 1 else 0),
+      by cases acts 0 <;> cases acts 1 <;> decide⟩
+  let polyCombine : ActionMask piface.maxActions → (Fin 2 → Bool) → PolyAction piface :=
+    fun mask acts =>
+      let chosen := rawCombine acts
+      if mask.allowed[chosen] = true then chosen else mask.firstLegal
+  let split : PolyParallelChannelFactorization task constituents :=
+    { k := 2
+      member := id
+      ActChan := fun _ => Bool
+      actProj := fun j a =>
+        if j.val = 0 then decide (a.val / 2 = 1) else decide (a.val % 2 = 1)
+      combine := polyCombine
+      combineLegal := fun mask acts _ => by
+        dsimp only [polyCombine, PolyAction.Legal]
+        split
+        · rename_i h
+          exact h
+        · exact mask.firstLegal_allowed
+      actProj_combine := fun _ _ j acts _ => by
+        have hAll : (ActionMask.all piface.maxActions).allowed[rawCombine acts] = true :=
+          ActionMask.all_legal (iface := piface) (rawCombine acts)
+        have hDiv : ∀ b0 b1 : Bool,
+            decide (((if b0 then 2 else 0) + (if b1 then 1 else 0)) / 2 = 1) = b0 := by decide
+        have hMod : ∀ b0 b1 : Bool,
+            decide (((if b0 then 2 else 0) + (if b1 then 1 else 0)) % 2 = 1) = b1 := by decide
+        change (if j.val = 0 then
+            decide ((polyCombine (ActionMask.all piface.maxActions) acts).val / 2 = 1)
+          else
+            decide ((polyCombine (ActionMask.all piface.maxActions) acts).val % 2 = 1)) = acts j
+        simp only [polyCombine, hAll, ↓reduceIte]
+        rcases j with ⟨jv, hj⟩
+        match jv, hj with
+        | 0, _ => exact hDiv (acts 0) (acts 1)
+        | 1, _ => exact hMod (acts 0) (acts 1)
+      StateChan := fun _ _ => Bool
+      stateProj := fun j _ s => if j.val = 0 then s.1 else s.2
+      stepChan := fun _ _ s a => s || a
+      nonInterfering := fun j _ s a => by
+        rcases j with ⟨jv, hj⟩
+        match jv, hj with
+        | 0, _ => rfl
+        | 1, _ => rfl
+      MemEquiv := fun _ _ _ => True
+      memEquiv_init := fun _ => trivial
+      channelLocal := fun j =>
+        match j with
+        | ⟨0, _⟩ => fun _ _ _ _ _ _ _ => ⟨rfl, trivial⟩
+        | ⟨1, _⟩ => fun _ _ _ _ _ _ _ => ⟨rfl, trivial⟩
+      GoalChan := fun _ _ tr => (tr 1).1 = true
+      goalIff := fun _ tr =>
+        ⟨fun ⟨h0, h1⟩ ⟨jv, hj⟩ =>
+          match jv, hj with
+          | 0, _ => h0
+          | 1, _ => h1,
+         fun h => ⟨h 0, h 1⟩⟩
+      constituentSolves := fun j _ => by
+        rcases j with ⟨jv, hj⟩
+        match jv, hj with
+        | 0, _ =>
+          simp [piface, task, world0, percept0, constituents, mkConstAgent, polyTraceOf,
+            PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact, ActionMask.all]
+        | 1, _ =>
+          simp [piface, task, world0, percept0, constituents, mkConstAgent, polyTraceOf,
+            PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact, ActionMask.all] }
+  refine ⟨piface, task, constituents, split, rfl, ?_,
+    split.parallelProduct_meets, by decide, by decide,
+    ⟨⟨0, by decide⟩, ⟨2, by decide⟩, by decide⟩,
+    ⟨⟨0, by decide⟩, ⟨1, by decide⟩, by decide⟩⟩
+  intro ⟨cv, hc⟩
+  match cv, hc with
+  | 0, _ =>
+    refine ⟨(), ?_⟩
+    simp [piface, task, world0, percept0, constituents, mkConstAgent, polyTraceOf,
+      PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact, ActionMask.all]
+  | 1, _ =>
+    refine ⟨(), ?_⟩
+    simp [piface, task, world0, percept0, constituents, mkConstAgent, polyTraceOf,
+      PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact, ActionMask.all]
 
 end AcornVerif.Frame2
