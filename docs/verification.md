@@ -104,9 +104,10 @@ For manual provisioning (or on Intel macOS and arm64 Linux), first provision pin
 ```
 
 Ensure Lean and Lake are available in your shell, then run
-`(cd lean && lake exe cache get && lake build Mathlib regula/lint regulaInterface leanIntentBridge leanIntentNative)` from the
+`(cd lean && lake exe cache get && lake build Mathlib regula/lint regula/verify_shards regulaInterface leanIntentBridge leanIntentNative)` from the
 repository root to provision the pinned toolchain/dependencies; the build compiles
-only Mathlib modules absent from the upstream cache, plus Regula's lint driver.
+only Mathlib modules absent from the upstream cache, plus Regula's lint driver
+and shard verifier.
 lean-intent and Regula publish no Lake build cache (their pinned `Linux-x86_64`
 GHCR build packages are restored only through `scripts/ci-packages.sh` during
 `./scripts/gate.sh provision`), so the same command
@@ -853,13 +854,15 @@ run across a stage/unstage transition (since `scripts/tracked-files.sh` clears
 Acorn's cached `lakefile.olean` only when its tracked-module stamp changes,
 leaving any out-of-wrapper cached module list until `.lake/config` is cleared),
 and no untracked `.gitattributes` or local Git conversion filter alters
-working-tree comparison bytes under the `git diff HEAD` clean check. GitHub runs the same
-script at each event that gives a pull request its head, within the limits
-described after the frame check below. The gate provisions the pinned dependencies,
-then runs the command twice, each run under its own 360-second deadline (building
-from cold project outputs in local pipeline runs and on cold fallback, or reusing
-trace-valid non-dirty outputs when GitHub Actions restores `acorn-main-base`
-before the gate). The first, `./scripts/verify.sh build-executing`, admits the
+working-tree comparison bytes under the `git diff HEAD` clean check. GitHub runs
+the same checks through the three-phase
+[verification workflow](../.github/workflows/verify.yml) at each event that
+gives a pull request its head, within the limits described after the frame check
+below. The gate provisions the pinned dependencies, then runs the command twice,
+each run under its own 360-second deadline (building from cold project outputs
+in local pipeline runs and on cold fallback, or reusing trace-valid non-dirty
+outputs when GitHub Actions restores `acorn-main-base` in Phase 1 before
+ordinary verification). The first, `./scripts/verify.sh build-executing`, admits the
 tracked sources as the complete command does (including ownership, module-header
 and parse-time zero-comment admission of frozen `AcornRung1Archive` and the 63
 deferred host-app files), then selects every active (non-archive), non-deferred
@@ -1355,17 +1358,20 @@ exact head commit, Phase 2 runs every `no-comments` shard and replays every
 claimed declaration from scratch in Lean's kernel into an empty environment
 across the 6/6 Regula shards, and Phase 3 verifies complete 6/6 Regula receipt
 coverage (via verify_shards) and 4/4 `no-comments` coverage before passing the
-gate. Each of verification's two stages keeps its 360-second deadline, and every
+gate. Each of verification's two stages keeps its 360-second deadline, every
 per-check timeout matches `scripts/gate.sh` (`no-comments` admission 60 seconds,
 Regula shard 600 seconds, lean-intent 180 seconds, frame check 120 seconds,
-owners' log check 60 seconds, `no-comments` shard 300 seconds). On every run,
+owners' log check 60 seconds, `no-comments` shard 300 seconds), and each job
+carries an explicit `timeout-minutes` ceiling (30 minutes for Phase 1, 15
+minutes for each Phase 2 shard job, and 10 minutes for Phase 3). Phase 1 emits
+GitHub Actions `::warning::` budget annotations when provisioning exceeds 8
+minutes or verification stages 1 and 2 combined exceed 6 minutes; on every run,
 the Phase 3 gate job prints a consolidated timing line, writes a 3-phase timing
 table to `$GITHUB_STEP_SUMMARY` when set to a non-symlink regular file path
-(failing a passing gate if writing that summary fails), and emits GitHub Actions
-`::warning::` budget annotations when Phase 1 provisioning, verification stages
-1+2, or total 3-phase workflow elapsed time exceed their warning budgets.
-Warnings surface creeping duration regressions without loosening any check;
-hitting a per-check, step or job hard limit fails the check or job. This
+(failing a passing gate if writing that summary fails), and emits a
+`::warning::` budget annotation when total 3-phase workflow elapsed time exceeds
+3 minutes. Warnings surface creeping duration regressions without loosening any
+check; hitting a per-check, step or job hard limit fails the check or job. This
 three-phase, read-only GHCR-restored shape with automatic cold fallback
 preserves full write isolation and identical check semantics on free 4-vCPU
 `ubuntu-24.04` runners.
@@ -1374,8 +1380,9 @@ A pull request's run is started by GitHub's ordinary event for pull requests,
 never the privileged one that runs with the base repository's rights, so the run
 for a fork's pull request receives none of the repository's secrets and a token
 that cannot write to the repository. The workflow names no secret, asks for read
-access to contents only, keeps no credentials in its checkout and pins the
-checkout action by revision. No setting cancels or skips a run because a newer
+access to contents only, keeps no credentials in its checkout and pins every
+action it uses (actions/checkout, actions/upload-artifact, and
+actions/download-artifact) by commit revision. No setting cancels or skips a run because a newer
 head arrived: each head's run finishes, and its result stays on that commit.
 
 That event has five limits, which Acorn accepts: GitHub's other event for pull
@@ -1402,16 +1409,16 @@ read on 2026-11-20, GitHub holds the workflows of a first-time contributor's
 fork until someone with write access approves them, and marks a run left
 unapproved for 30 days as failed (GitHub's documentation, Approving workflow
 runs from forks). Until then the pull request shows the workflow as awaiting
-approval, with no result. The approval lets the job start and nothing more: it
+approval, with no result. The approval lets the workflow start and nothing more: it
 is no review of the change and no result of a check. GitHub holds in the same
 way the run of a pull request that a workflow opens or updates with its own
 token (the same notes); no workflow of Acorn does that.
 
-Third, a pull request that edits the workflow or the gate script is checked by
+Third, a pull request that edits the workflow or the gate scripts is checked by
 its own edit. GitHub uses the version of a workflow in the commit of the event
 that starts it (GitHub's documentation, Workflows), which for a pull request is
-its merge with its base, and the job runs the script of the head. Such a pull
-request can show the job as passed while it runs fewer checks than the gate on
+its merge with its base, and the workflow runs the scripts of the head. Such a pull
+request can show the gate job as passed while it runs fewer checks than the gate on
 main has. A reader sees that only in the pull request's changed files, under
 the paths that [CODEOWNERS](../.github/CODEOWNERS) gives to the owner; nothing
 in the run refuses the edit.
@@ -1419,19 +1426,22 @@ in the run refuses the edit.
 Fourth, a head whose event came before this workflow ran on pull requests, or whose
 merge with the base it then had did not hold this workflow, has no run, since
 GitHub repeats no event. A pull request open at that time shows no run of this
-job until its next push or reopening, and then runs like any other, by its own
-head's script.
+workflow until its next push or reopening, and then runs like any other, by its own
+head's scripts.
 
 Fifth, a head whose commit message carries one of GitHub's skip instructions gets
 no run (GitHub's documentation, Skipping workflow runs). The pull request shows
-no run of this job for that head until a commit without the instruction is
+no run of this workflow for that head until a commit without the instruction is
 pushed.
 
 Neither the absence of a run nor a failed run is by itself the result of a
-check. What a run says about the checks is read from the log of the job's last
-step, "The merge gate on the exact source", the only step in which a check
-runs, in the `gate:` lines that the head's own script prints there. Each of
-these lines ends with the time of day and the seconds since the script started.
+check. Each attempt of a run is read by its own logs, and a head with no run at
+all has no verdict of any check.
+
+In a local `./scripts/gate.sh` run (including the no-mistakes pipeline's Test
+step), what the run says about the checks is read in the `gate:` lines that the
+head's own script prints. Each of these lines ends with the time of day and the
+seconds since the script started.
 The script of this revision prints `gate: verification, stage one` before its
 first check and then reports each check's exit status on its own line:
 `gate: verification exited 0; Regula audit beside lean-intent, frame, owners' log and no-comments checks`
@@ -1463,31 +1473,37 @@ duration, and it prints `gate: every merge check passed` last, and only when
 every status is 0. A head that holds another revision of the script runs that revision's
 checks and prints that revision's lines, which the head's own `scripts/gate.sh`
 gives: a revision from before the `no-comments` check, owners' log check or frame check prints no
-line for it.
+line for it. For a local `./scripts/gate.sh` attempt, a check's only evidence
+that it ran and passed or failed is its `gate:` status line (a check with no
+status line, including a `no-comments` refusal line or `status unavailable`, has
+no verdict and still fails the gate), and the only evidence that every check of
+the head's script passed is `gate: every merge check passed`.
 
-For each check, the only evidence that it ran on the head and failed is a
-`gate:` line that reports its exit status as other than 0, and the only evidence
-that it ran and passed is such a line with the status 0. The only evidence that
-every check of the head's script passed is the line
-`gate: every merge check passed`. Each attempt of a run is read by its own log.
-In the attempt being read, a check with no line that reports its exit status has
-no verdict (including when the script prints
-`gate: no-comments check refused (integrity check failed)`,
-`gate: no-comments check refused (admission check failed, exit N)` or
-`gate: no-comments check refused (verification failed)` before starting the
-binary, or reports `status unavailable` when the background supervisor fails to
-record a child exit status, each of which still fails the gate), and an attempt without the passing line is
-no pass of the gate. So an
-attempt gives no check a verdict when GitHub marked it failed before a runner
-started, as when an approval was never given; when a step before the last
-failed; and when the last step ended before `gate: verification, stage one`, as
-when the script's own recheck of the provisioned dependencies fails. When the
-last step ends in the middle of a check, as when the job is cancelled at its
-limit, each check already reported keeps its line, and that check and those
-after it have no verdict in that attempt. A head with no run at all has no
-verdict of any check.
+In a GitHub Verify three-phase workflow run of this revision, each check's
+result is read from its owning phase's job log: Phase 1 (the build job) runs
+both stages of `./scripts/verify.sh` in "Run verification stages 1 and 2 (360s hard deadline each)"
+and reports `intent-check`, `frame-check`, `check-owners-log`, and
+`pack-phase1-build` in "Run lean-intent, frame, owners-log checks and pack Phase 1 build";
+Phase 2 reports each `regula-shard` (`0/6` through `5/6`, requiring
+`regula: proof shard s/6: pass, incomplete without verify_shards, on ...`) in
+"Run Regula proof shard" and each `no-comments-shard` (`0/4` through `3/4`,
+requiring `admit-no-comments` and `ok: shard s/4: ...` with 0 comments) in
+"Admit and run no-comments shard"; and Phase 3 (the gate job) verifies all
+receipts in "Verify 6/6 Regula shards and 4/4 no-comments shards" (printing
+`regula: sharded proof verdict: pass (6/6 shards, ...)` and
+`no-comments: sharded check verdict: pass (4/4 shards, ...)`) and then runs
+"Write workflow timing summary and enforce final gate verdict" with
+`if: always()`, printing `gate: 3-phase verdict=PASS ...` (or `verdict=FAILED ...`)
+and exiting 0 only when Phase 1 and all 10 Phase 2 shard jobs succeeded on the
+exact head commit, both shard verifications passed, and writing
+`$GITHUB_STEP_SUMMARY` succeeded. An attempt gives no verdict for any check
+whose job or step never ran or ended before finishing—such as when GitHub marked
+the run failed before a runner started (as when an approval was never given), an
+upstream checkout or provisioning step failed, or a job was cancelled at its
+limit—and an attempt without `gate: 3-phase verdict=PASS` and a 0 exit from the
+Phase 3 gate job is no pass of the hosted gate.
 
-Whether a merge requires this job is set in the repository's rules on GitHub,
+Whether a merge requires the gate job is set in the repository's rules on GitHub,
 not in a file of the repository. Where the rules require it, a head on which it
 has not passed does not merge: GitHub requires a required check to pass on the
 latest commit (GitHub's documentation, Troubleshooting required status checks).
