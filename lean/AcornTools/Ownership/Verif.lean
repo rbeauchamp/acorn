@@ -90,7 +90,12 @@ def anchors : Array (Name × Name × Name) := #[
   (`AcornVerif.CurrentCertificates, `AcornVerif.CurrentCertificates.blocked_outside,
     `Acorn.Host.regionBlocked),
   (`AcornVerif.CurrentCertificates, `AcornVerif.CurrentCertificates.stance_harvest,
-    `Acorn.Host.stanceCertified)
+    `Acorn.Host.stanceCertified),
+  (`AcornVerif.CompositionLaws,
+    `AcornVerif.CompositionLaws.PublishedScalarSeat.producer_output_independent,
+    `Acorn.Composition.PublishedScalarSeat.runStep),
+  (`AcornVerif.CompositionLaws, `AcornVerif.CompositionLaws.SymmetricUpgradeLens.comp_putrl,
+    `Acorn.Composition.SymmetricUpgradeLens.comp)
 ]
 
 end AcornOwnership.Verif

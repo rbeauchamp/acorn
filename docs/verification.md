@@ -605,7 +605,7 @@ directories while failing closed on an empty or non-Git tree, unmerged stages,
 or any tracked symbolic link or non-regular entry, and check explicit
 inventories of the tool modules and of the native entries. Each shell launcher
 (`scripts/gate.sh`, `scripts/verify.sh`, `scripts/lean.sh`, `scripts/regula.sh`,
-`scripts/verify-host-apps.sh`),
+`scripts/verify-host-apps.sh`, `scripts/verify-candidate.sh`),
 `lean/Bootstrap.lean`, `lean/lakefile.lean` and `lean/AcornTools/TrackedFiles.lean`
 admit `scripts/tracked-files.sh` directly against Git before executing it,
 `lean/AcornTools/TrackedFiles.lean` admits `lean/Bootstrap.lean` and
@@ -613,7 +613,7 @@ admit `scripts/tracked-files.sh` directly against Git before executing it,
 admits its child scripts before launching them. Before any shell or Lake consumer reads them,
 `scripts/tracked-files.sh` admits `lean/lake-manifest.json`, `lean/lean-toolchain`,
 `lean/lakefile.lean`, `lean/Bootstrap.lean`, the verified shell scripts (including
-`scripts/ci-packages.sh`), `lean/ci-packages.pin`,
+`scripts/ci-packages.sh` and `scripts/verify-candidate.sh`), `lean/ci-packages.pin`,
 `lean/no-comments.pin`, `.no-comments.json`, and `comment-ratchet.json`. On
 both cache-stamp hits and misses, it validates every tracked source under
 `lean/` on disk as a current non-symlink
@@ -625,10 +625,10 @@ configuration cache directories, and `lakefile.olean`, trace and
 `lakefile.olean.lock` destinations (ignoring unrelated untracked entries such as
 `.DS_Store`, refusing ambient `package-overrides.json` in any active workspace,
 and refusing an untracked `lakefile.toml` inside `lean/` on the
-`scripts/regula.sh` and `regula-host-apps` routes that use Lake's default resolution), and decodes
+`scripts/regula.sh`, `scripts/verify-candidate.sh`, and `regula-host-apps` routes that use Lake's default resolution), and decodes
 `lean/lake-manifest.json` through Lake's manifest loader before the first Lake
-workspace load in `scripts/gate.sh`, `scripts/regula.sh`, `scripts/verify-host-apps.sh`
-and `regula-host-apps`.
+workspace load in `scripts/gate.sh`, `scripts/regula.sh`, `scripts/verify-host-apps.sh`,
+`scripts/verify-candidate.sh`, and `regula-host-apps`.
 Repository-relative document path references, browser assets, Lake manifests
 and native inputs likewise require tracked regular entries (with `lean/.lake`
 and `lean/.lake/packages` admitted only as directory references in
@@ -659,7 +659,8 @@ and invokes that binary with `SHELLCHECK_OPTS=''` and `--norc` so ambient config
 regular-file index without materializing a separate HEAD checkout or hashing
 every tracked file independently against HEAD; verdict-producing commands
 (`./scripts/gate.sh`, `./scripts/verify.sh` outside
-diagnostics, `./scripts/regula.sh`, `./scripts/verify-host-apps.sh` — run in CI
+diagnostics, `./scripts/regula.sh`, `./scripts/verify-candidate.sh` on its
+trusted checkout, `./scripts/verify-host-apps.sh` — run in CI
 by [the host-apps workflow](../.github/workflows/verify-host-apps.yml) — and the
 compiled audit executables `acorn-gates` outside diagnostics,
 `lean-boundary-audit`, `native-audit`, `ownership-audit`, `corpus-audit`,
@@ -1761,6 +1762,62 @@ after ordinary verification, under its own 600-second deadline, and requires
 both before a merge. A pass is Regula's
 proof verdict, with the meaning and the assumption that the section above
 states; it does not replace review.
+
+### Candidate package verification
+
+To verify external candidate Lean modules against Acorn's pinned toolchain,
+manifest, Lake configuration, and float flags without mutating the trusted
+checkout, run the read-only Trusted Verifier Inversion harness from the
+repository root:
+
+```sh
+./scripts/verify-candidate.sh --candidate-dir <dir>
+```
+
+`scripts/verify-candidate.sh` requires `<dir>` to be a real non-symlink
+directory outside the trusted Acorn checkout (passing `--help` or `-h` prints
+usage). Before staging candidate sources, it admits `scripts/tracked-files.sh`
+directly against Git, runs `scripts/tracked-files.sh` `admit-file --clean` on
+`scripts/tracked-files.sh`, `scripts/verify-candidate.sh`, `scripts/regula.sh`,
+`lean/lakefile.lean`, `lean/lake-manifest.json`, and `lean/lean-toolchain`, runs
+`scripts/tracked-files.sh` `sync-config --clean --for-regula --admit-manifest`,
+and requires a provisioned non-symlink `lean/.lake/packages` directory.
+
+It stages only regular non-hidden `.lean` files strictly under the closed
+*AcornCandidate* namespace (*AcornCandidate.lean* or
+*AcornCandidate/<PascalCase>/.../<Name>.lean*, refusing symlinks, newlines, hidden
+entries, non-Lean files, and collisions with tracked `lean/` files) alongside
+tracked `lean/` sources into a temporary Git workspace removed on exit, then
+parses every staged candidate file before invoking Lake via
+`lean -DwarningAsError=true -DautoImplicit=false --run` over Lean.Parser in an
+Init-only environment. That pre-build parser gate enforces zero comments (`--`
+or `/-`), Lean 4 `module` headers, and non-`meta`, non-`import all` imports
+restricted to Init, *AcornCandidate*, pure Acorn modules (excluding composition
+roots, Acorn.Host modules, Acorn.Handcrafted modules, and `*.Decisions`),
+`AcornVerif` submodules (excluding root `AcornVerif` and `*.Decisions`), and
+targeted Mathlib submodules (excluding bare Mathlib and Mathlib.Tactic);
+restricts top-level commands and declaration attributes to the closed allowlist
+matching `AcornTools.Boundary.Audit` (plus `decide` options restricted to
+*revert* and *kernel*); and rejects forbidden syntax kinds and capability tokens
+(including `include_str`, *set_option*, *idbg*, *dbg_trace*, *bv_decide*,
+`unsafe`, `partial`, `axiom`, `sorry`, *admit*, `native_decide`, `IO`, *BaseIO*,
+and *EIO*). Because the pre-build parser loads Init only, notations outside Init
+(such as Mathlib Unicode aliases) fail closed at pre-build parse time unless
+written with core names (for example `Nat` and *Rat*).
+
+After pre-build admission passes, the script appends an isolated
+`@[default_target]` *AcornCandidate* library with Acorn's *nativeFloatFlags* in
+the temporary workspace, copies `lean/.lake/packages` (and compiled `lean/`
+build outputs when present), unsets `REGULA_FULL` and `REGULA_PROOF`, sets
+`LAKE_ARTIFACT_CACHE=false`, and runs `lake build --offline --no-cache --wfail`
+followed by `lake lint`, passing only when `lake lint` exits `0` with Regula's
+exact proof-verdict pass line on the temporary workspace's `lean/` directory.
+Regula's published project-trust assumption above stays explicitly in the
+trusted base: pre-build parser admission narrows the source surface before Lake
+runs, while full host isolation against hostile elaborator code still requires
+an OS sandbox for untrusted submissions, and hosted multi-package inversion
+(checking `AcornVerif.Targets` type equality and transitive C-flag/float audits
+across separate packages) remains planned under `#325`.
 
 ### What Regula checks in place of Acorn's tools
 
