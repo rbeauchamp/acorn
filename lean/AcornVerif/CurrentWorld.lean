@@ -3,6 +3,7 @@ module
 public import Acorn.Host.WorldObservation
 public import AcornVerif.CurrentTerrain
 public import AcornVerif.CurrentActions
+public import AcornVerif.CurrentCoordinateRounding
 public import AcornVerif.CurrentRounding
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic

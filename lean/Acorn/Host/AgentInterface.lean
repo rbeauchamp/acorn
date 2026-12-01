@@ -1,7 +1,7 @@
 module
 
 public import Acorn.Handcrafted.StepParts
-public import Acorn.Handcrafted.GridWorld
+public import Acorn.Host.GridBridge
 public import Acorn.Host.Runner
 public import Acorn.Host.AgentDiagnostics
 

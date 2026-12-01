@@ -7,7 +7,7 @@ public import Acorn.Agreement
 public import Acorn.FeatureRanking
 public import Acorn.Handcrafted.Agent
 public import Acorn.Handcrafted.DrawFirst
-public import Acorn.Handcrafted.GridWorld
+public import Acorn.Host.GridBridge
 public import Acorn.Handcrafted.StepParts
 public import Acorn.Json
 

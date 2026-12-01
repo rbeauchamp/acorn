@@ -550,7 +550,7 @@ and Binary64 proofs concern admitted finite words or explicitly stated conversio
 semantics; real/rational identities do not automatically establish machine
 rounding equivalence. Across the executing floating-point proof modules,
 `AcornVerif.CurrentArithmetic`, `AcornVerif.CurrentOrder`, `AcornVerif.CurrentFloat`,
-`AcornVerif.CurrentOperations`, `AcornVerif.CurrentDivision`, `AcornVerif.CurrentRounding`, `AcornVerif.CurrentPower`,
+`AcornVerif.CurrentOperations`, `AcornVerif.CurrentDivision`, `AcornVerif.CurrentRounding`, `AcornVerif.CurrentCoordinateRounding`, `AcornVerif.CurrentPower`,
 `AcornVerif.CurrentBackupBounds`, `AcornVerif.CurrentModelArithmetic`,
 `AcornVerif.CurrentRetirementRounding`, and `AcornVerif.CurrentLifetimeArithmetic`
 unfold Lean v4.36.0's logical floating-point model

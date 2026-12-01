@@ -2,17 +2,12 @@ module
 
 public import Acorn.Arithmetic
 public import Acorn.Constants
+public import Acorn.Discount
 public import Acorn.Portable
 
 @[expose] public section
 
 namespace Acorn
-
-inductive Discount where
-  | g90
-  | g95
-  | g99
-  deriving DecidableEq
 
 def Discount.gamma : Discount → Binary32
   | .g90 => ⟨Acorn.Constants.gamma90Bits⟩

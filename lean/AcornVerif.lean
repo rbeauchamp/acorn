@@ -13,6 +13,7 @@ public import AcornVerif.CurrentArithmetic
 public import AcornVerif.CurrentOrder
 public import AcornVerif.CurrentOperations
 public import AcornVerif.CurrentDivision
+public import AcornVerif.CurrentCoordinateRounding
 public import AcornVerif.CurrentRounding
 public import AcornVerif.CurrentIntervals
 public import AcornVerif.CurrentReduction
@@ -54,6 +55,7 @@ public import AcornVerif.Retrace
 public import AcornVerif.VisitsClass
 public import AcornVerif.Separation
 public import AcornVerif.MissionVisits
+public import AcornVerif.Persistence
 public import AcornVerif.Oak
 public import AcornVerif.CurrentOak
 public import AcornVerif.CurrentAccounting

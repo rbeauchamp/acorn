@@ -7,10 +7,6 @@ public import Acorn.SignalValues
 
 namespace Acorn.Features
 
-class Signal (S Obs Res : Type) extends Provenance S where
-  discount : S → Discount
-  eval : S → Obs → Res → Binary32
-
 structure Demon {S Obs Res : Type} [Signal S Obs Res] (signal : S) (dimension : Dimension) where
   learner : Managed ⟨.demon, .discounted (Signal.discount (Obs := Obs) (Res := Res) signal)⟩ dimension
 

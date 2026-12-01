@@ -63,8 +63,6 @@ theorem isZero_eq_key (value : Binary32) : value.isZero = decide (value.key = 0)
 
 def abs (value : Binary32) : Binary32 := ⟨value.bits &&& 0x7fffffff⟩
 
-def one : Binary32 := ⟨0x3f800000⟩
-
 end Binary32
 
 def SwiftTd.swapRemove {α : Type} (items : Array α) (pos : Nat) (inRange : pos < items.size) :
