@@ -8,30 +8,61 @@ import Lean.Compiler.ExternAttr
 import Lean.Compiler.ExportAttr
 import Lean.Compiler.NameMangling
 import Lean.Compiler.ModPkgExt
+import Std.Data.TreeMap.Basic
 import AcornTools.Artifacts
 import AcornTools.ModuleInventory
 
 namespace AcornNativeIRCheck
 open Lean Lean.IR
 
-private def hasPrefix (s pfx : String) : Bool :=
-  pfx.toList.isPrefixOf s.toList
-
-private def hasSuffix (s sfx : String) : Bool :=
-  sfx.toList.isSuffixOf s.toList
-
-private def splitOnSepAux (sep : List Char) : Nat → List Char → List Char → List (List Char)
-  | 0, rest, cur => [cur.reverse ++ rest]
-  | _ + 1, [], cur => [cur.reverse]
-  | fuel + 1, c :: rest, cur =>
-    if !sep.isEmpty && sep.isPrefixOf (c :: rest) then
-      cur.reverse :: splitOnSepAux sep fuel ((c :: rest).drop sep.length) []
+private def matchesBytesAtAux (bs pat : ByteArray) : Nat → Nat → Nat → Option Nat
+  | 0, _, _ => none
+  | fuel + 1, i, j =>
+    if hj : j < pat.size then
+      if hi : i < bs.size then
+        if bs[i] == pat[j] then
+          matchesBytesAtAux bs pat fuel (i + 1) (j + 1)
+        else
+          none
+      else
+        none
     else
-      splitOnSepAux sep fuel rest (c :: cur)
+      some i
 
-private def splitOnSep (s sep : String) : List String :=
-  let cs := s.toList
-  (splitOnSepAux sep.toList (cs.length + 1) cs []).map String.ofList
+private def matchesBytesAt (bs pat : ByteArray) (i : Nat) : Option Nat :=
+  if i + pat.size ≤ bs.size then
+    matchesBytesAtAux bs pat (pat.size + 1) i 0
+  else
+    none
+
+private def hasPrefix (s pfx : String) : Bool :=
+  (matchesBytesAt s.toByteArray pfx.toByteArray 0).isSome
+
+private def findBytesRawAux (bs pat : ByteArray) (firstByte : UInt8) :
+    Nat → Nat → Option (Nat × Nat)
+  | 0, _ => none
+  | fuel + 1, i =>
+    if i + pat.size ≤ bs.size then
+      if hi : i < bs.size then
+        if bs[i] == firstByte then
+          match matchesBytesAtAux bs pat (pat.size + 1) (i + 1) 1 with
+          | some afterIdx => some (i, afterIdx)
+          | none => findBytesRawAux bs pat firstByte fuel (i + 1)
+        else
+          findBytesRawAux bs pat firstByte fuel (i + 1)
+      else
+        none
+    else
+      none
+
+private def findBytesRaw (bs pat : ByteArray) (start : Nat) : Option (Nat × Nat) :=
+  if h : 0 < pat.size then
+    if start + pat.size ≤ bs.size then
+      findBytesRawAux bs pat pat[0] (bs.size - start + 1) start
+    else
+      none
+  else
+    none
 
 private def joinWith (sep : String) : List String → String
   | [] => ""
@@ -436,58 +467,251 @@ public def resolveSubjectEntry (owner : Name) (entries : List DeclEntry)
       throw ("ambiguous closed term #" ++ formatNat idx ++ " of " ++ formatName parent ++
         " in " ++ ownerStr)
 
-private def collectBraceBody : List Char → Nat → List Char → Option String
-  | [], _, _ => none
-  | c :: rest, depth, acc =>
-    if c == '{' then collectBraceBody rest (depth + 1) (c :: acc)
-    else if c == '}' then
-      if depth ≤ 1 then some (String.ofList acc.reverse)
-      else collectBraceBody rest (depth - 1) (c :: acc)
-    else collectBraceBody rest depth (c :: acc)
+public inductive IndexedBody where
+  | unique (body : String)
+  | duplicate
+  deriving BEq, Repr
 
-public def extractCFunctionBody (source symbol : String) : Option String := do
-  let marker := if hasPrefix symbol "_init_" then "static " else "LEAN_EXPORT "
-  let start ← (splitOnSep source "\n").find? fun line =>
-    hasPrefix line marker && (splitOnSep line (symbol ++ "(")).length > 1 && hasSuffix line "{"
-  let after ← (splitOnSep source start)[1]?
-  collectBraceBody after.toList 1 []
+public structure CFunctionIndex where
+  exported : Std.TreeMap String IndexedBody compare
+  staticFns : Std.TreeMap String IndexedBody compare
+
+private def leanExportBytes : ByteArray := "LEAN_EXPORT ".toByteArray
+private def staticBytes : ByteArray := "static ".toByteArray
+private def startLabelBytes : ByteArray := "_start:".toByteArray
+private def gotoStartBytes : ByteArray := "goto _start;".toByteArray
+
+private def isAsciiAlphaByte (b : UInt8) : Bool :=
+  ('A'.toUInt8 ≤ b && b ≤ 'Z'.toUInt8) || ('a'.toUInt8 ≤ b && b ≤ 'z'.toUInt8)
+
+private def isAsciiDigitByte (b : UInt8) : Bool :=
+  '0'.toUInt8 ≤ b && b ≤ '9'.toUInt8
+
+private def isCIdentStartByte (b : UInt8) : Bool :=
+  isAsciiAlphaByte b || b == '_'.toUInt8
+
+private def isCIdentByte (b : UInt8) : Bool :=
+  isAsciiAlphaByte b || isAsciiDigitByte b || b == '_'.toUInt8
+
+private def isCTypeByte (b : UInt8) : Bool :=
+  isCIdentByte b || b == '*'.toUInt8
+
+private def allBytesRangeAux (bs : ByteArray) (stop : Nat) (p : UInt8 → Bool) :
+    Nat → Nat → Bool
+  | 0, _ => false
+  | fuel + 1, i =>
+    if i ≥ stop then true
+    else if hi : i < bs.size then
+      if p bs[i] then allBytesRangeAux bs stop p fuel (i + 1) else false
+    else true
+
+private def allBytesRange (bs : ByteArray) (start stop : Nat) (p : UInt8 → Bool) : Bool :=
+  allBytesRangeAux bs stop p (stop - start + 1) start
+
+private def findByteRangeAux (bs : ByteArray) (stop : Nat) (target : UInt8) :
+    Nat → Nat → Option Nat
+  | 0, _ => none
+  | fuel + 1, i =>
+    if i ≥ stop then none
+    else if hi : i < bs.size then
+      if bs[i] == target then some i
+      else findByteRangeAux bs stop target fuel (i + 1)
+    else none
+
+private def findByteRange (bs : ByteArray) (start stop : Nat) (target : UInt8) : Option Nat :=
+  findByteRangeAux bs stop target (stop - start + 1) start
+
+private def skipSpaceBytesAux (bs : ByteArray) (stop : Nat) : Nat → Nat → Nat
+  | 0, i => i
+  | fuel + 1, i =>
+    if i ≥ stop then i
+    else if hi : i < bs.size then
+      if bs[i] == ' '.toUInt8 then skipSpaceBytesAux bs stop fuel (i + 1) else i
+    else i
+
+private def skipSpaceBytes (bs : ByteArray) (start stop : Nat) : Nat :=
+  skipSpaceBytesAux bs stop (stop - start + 1) start
+
+private def scanNonSpaceBytesAux (bs : ByteArray) (stop : Nat) : Nat → Nat → Nat
+  | 0, i => i
+  | fuel + 1, i =>
+    if i ≥ stop then i
+    else if hi : i < bs.size then
+      if bs[i] == ' '.toUInt8 then i else scanNonSpaceBytesAux bs stop fuel (i + 1)
+    else i
+
+private def scanNonSpaceBytes (bs : ByteArray) (start stop : Nat) : Nat :=
+  scanNonSpaceBytesAux bs stop (stop - start + 1) start
+
+private def parseCFnHeaderBytes (s : String) (bs : ByteArray)
+    (lineStart lineEnd : Nat) : Option (Bool × String) := do
+  guard (lineStart < lineEnd && lineEnd ≤ bs.size)
+  let braceIdx := lineEnd - 1
+  if hBrace : braceIdx < bs.size then
+    guard (bs[braceIdx] == '{'.toUInt8)
+    let (isStatic, afterPfx) ←
+      match matchesBytesAt bs leanExportBytes lineStart with
+      | some p => some (false, p)
+      | none =>
+        match matchesBytesAt bs staticBytes lineStart with
+        | some p => some (true, p)
+        | none => none
+    guard (afterPfx < braceIdx)
+    let openParen ← findByteRange bs afterPfx braceIdx '('.toUInt8
+    let afterOpen := openParen + 1
+    guard (findByteRange bs afterOpen braceIdx '('.toUInt8).isNone
+    let closeParen ← findByteRange bs afterOpen braceIdx ')'.toUInt8
+    let afterClose := closeParen + 1
+    guard (findByteRange bs afterClose braceIdx ')'.toUInt8).isNone
+    guard (allBytesRange bs afterOpen closeParen fun b =>
+      b != '{'.toUInt8 && b != '}'.toUInt8 && b != ';'.toUInt8)
+    guard (allBytesRange bs afterClose braceIdx fun b =>
+      b == ' '.toUInt8 || b == '\t'.toUInt8)
+    let t1Start := skipSpaceBytes bs afterPfx openParen
+    let t1End := scanNonSpaceBytes bs t1Start openParen
+    guard (t1Start < t1End && allBytesRange bs t1Start t1End isCTypeByte)
+    let t2Start := skipSpaceBytes bs t1End openParen
+    let t2End := scanNonSpaceBytes bs t2Start openParen
+    if hSym : t2Start < bs.size then
+      guard (t2Start < t2End && isCIdentStartByte bs[t2Start] &&
+        allBytesRange bs t2Start t2End isCIdentByte)
+      let trailing := skipSpaceBytes bs t2End openParen
+      guard (trailing ≥ openParen)
+      some (isStatic, String.Pos.Raw.extract s ⟨t2Start⟩ ⟨t2End⟩)
+    else
+      none
+  else
+    none
+
+public def parseCFnHeader (line : String) : Option (Bool × String) :=
+  let bs := line.toByteArray
+  parseCFnHeaderBytes line bs 0 bs.size
+
+private def findNewlineByteAux (bs : ByteArray) : Nat → Nat → Nat
+  | 0, i => i
+  | fuel + 1, i =>
+    if hi : i < bs.size then
+      if bs[i] == '\n'.toUInt8 then i else findNewlineByteAux bs fuel (i + 1)
+    else i
+
+private def findNewlineByte (bs : ByteArray) (start : Nat) : Nat :=
+  findNewlineByteAux bs (bs.size - start + 1) start
+
+private def scanBraceBodyEndAux (bs : ByteArray) : Nat → Nat → Nat → Option Nat
+  | 0, _, _ => none
+  | fuel + 1, i, depth =>
+    if hi : i < bs.size then
+      let b := bs[i]
+      if b == '{'.toUInt8 then
+        scanBraceBodyEndAux bs fuel (i + 1) (depth + 1)
+      else if b == '}'.toUInt8 then
+        if depth ≤ 1 then some i
+        else scanBraceBodyEndAux bs fuel (i + 1) (depth - 1)
+      else
+        scanBraceBodyEndAux bs fuel (i + 1) depth
+    else
+      none
+
+private def scanBraceBodyEnd (bs : ByteArray) (start depth : Nat) : Option Nat :=
+  scanBraceBodyEndAux bs (bs.size - start + 1) start depth
+
+private def insertIndexedBody (map : Std.TreeMap String IndexedBody compare)
+    (sym body : String) : Std.TreeMap String IndexedBody compare :=
+  match map.get? sym with
+  | none => map.insert sym (.unique body)
+  | some _ => map.insert sym .duplicate
+
+private def indexCFunctionsAux (s : String) (bs : ByteArray) : Nat → Nat →
+    Std.TreeMap String IndexedBody compare →
+    Std.TreeMap String IndexedBody compare → CFunctionIndex
+  | 0, _, exported, staticFns => { exported, staticFns }
+  | fuel + 1, pos, exported, staticFns =>
+    if hPos : pos < bs.size then
+      let lineEnd := findNewlineByte bs pos
+      let firstByte := bs[pos]
+      let header? :=
+        if (firstByte == 'L'.toUInt8 || firstByte == 's'.toUInt8) && pos < lineEnd then
+          parseCFnHeaderBytes s bs pos lineEnd
+        else
+          none
+      match header? with
+      | some (isStatic, sym) =>
+        match scanBraceBodyEnd bs lineEnd 1 with
+        | none => { exported, staticFns }
+        | some closeIdx =>
+          let body := String.Pos.Raw.extract s ⟨lineEnd⟩ ⟨closeIdx⟩
+          let (exported', staticFns') :=
+            if isStatic then
+              (exported, insertIndexedBody staticFns sym body)
+            else
+              (insertIndexedBody exported sym body, staticFns)
+          let afterClose := findNewlineByte bs (closeIdx + 1)
+          if afterClose < bs.size then
+            indexCFunctionsAux s bs fuel (afterClose + 1) exported' staticFns'
+          else
+            { exported := exported', staticFns := staticFns' }
+      | none =>
+        if lineEnd < bs.size then
+          indexCFunctionsAux s bs fuel (lineEnd + 1) exported staticFns
+        else
+          { exported, staticFns }
+    else
+      { exported, staticFns }
+
+public def indexCFunctions (source : String) : CFunctionIndex :=
+  let bs := source.toByteArray
+  indexCFunctionsAux source bs (bs.size + 1) 0 {} {}
+
+public def lookupCFunctionBody (idx : CFunctionIndex) (symbol : String) : Option String :=
+  let entry := if hasPrefix symbol "_init_" then
+      idx.staticFns.get? symbol
+    else
+      idx.exported.get? symbol
+  match entry with
+  | some (.unique body) => some body
+  | _ => none
+
+public def extractCFunctionBody (source symbol : String) : Option String :=
+  lookupCFunctionBody (indexCFunctions source) symbol
 
 public def checkCOrderedTokens (symbol cBody : String)
     (tokens : List String) : Except String Unit := do
-  let mut remaining := cBody
+  let bs := cBody.toByteArray
+  let mut pos : Nat := 0
   for tok in tokens do
-    let parts := splitOnSep remaining tok
-    unless parts.length > 1 do
-      throw (symbol ++ ": emitted C lacks ordered token " ++ tok)
-    remaining := joinWith tok parts.tail
+    match findBytesRaw bs tok.toByteArray pos with
+    | none => throw (symbol ++ ": emitted C lacks ordered token " ++ tok)
+    | some (_, afterPos) => pos := afterPos
 
 public def checkCOrderedAlternatives (symbol cBody : String)
     (alternatives : List (List String)) : Except String Unit := do
-  let mut remaining := cBody
+  let bs := cBody.toByteArray
+  let mut pos : Nat := 0
   for alts in alternatives do
-    let mut best : Option (Nat × String) := none
+    let mut best : Option (Nat × Nat) := none
     for tok in alts do
-      let parts := splitOnSep remaining tok
-      if parts.length > 1 then
-        let pos := parts.head!.length
-        let tail := joinWith tok parts.tail
+      if let some (hitPos, afterPos) := findBytesRaw bs tok.toByteArray pos then
         match best with
-        | none => best := some (pos, tail)
+        | none => best := some (hitPos, afterPos)
         | some (bestPos, _) =>
-          if pos < bestPos then best := some (pos, tail)
+          if hitPos < bestPos then best := some (hitPos, afterPos)
     match best with
-    | some (_, tail) => remaining := tail
+    | some (_, afterPos) => pos := afterPos
     | none => throw (symbol ++ ": emitted C lacks ordered token in [" ++ joinWith ", " alts ++ "]")
+
+public def checkSelfTailJumpBody (symbol cBody : String) : Except String Unit := do
+  let bs := cBody.toByteArray
+  unless (findBytesRaw bs startLabelBytes 0).isSome do
+    throw (symbol ++ ": emitted C lacks _start label")
+  unless (findBytesRaw bs gotoStartBytes 0).isSome do
+    throw (symbol ++ ": emitted C lacks self tail-jump goto _start")
+  unless (findBytesRaw bs (symbol ++ "(").toByteArray 0).isNone do
+    throw (symbol ++ ": emitted C contains recursive self-call")
 
 public def checkSelfTailJumpC (symbol cSource : String) : Except String Unit := do
   let some cBody := extractCFunctionBody cSource symbol
     | throw ("emitted C lacks definition " ++ symbol)
-  unless (splitOnSep cBody "_start:").length > 1 do
-    throw (symbol ++ ": emitted C lacks _start label")
-  unless (splitOnSep cBody "goto _start;").length > 1 do
-    throw (symbol ++ ": emitted C lacks self tail-jump goto _start")
-  unless (splitOnSep cBody (symbol ++ "(")).length == 1 do
-    throw (symbol ++ ": emitted C contains recursive self-call")
+  checkSelfTailJumpBody symbol cBody
 
 public def cCallSymbol (env : Environment) (declName : Name) : String :=
   match Lean.getExportNameFor? env declName with
@@ -550,7 +774,7 @@ private def readVerifiedC (irCPaths : NameMap System.FilePath) (mod : Name) : IO
     throw (IO.userError s!"native IR audit: non-regular C artifact for {mod}: {path}")
   IO.FS.readFile path
 
-public def verifyRoute (env : Environment) (cSource : String)
+public def verifyRouteIndexed (env : Environment) (cIndex : CFunctionIndex)
     (spec : RouteSpec) : Except String Unit := do
   let (modIdx, decl) ← resolveSubjectDecl env spec.owner spec.subject
   let .fdecl name _ _ body _ := decl
@@ -559,13 +783,17 @@ public def verifyRoute (env : Environment) (cSource : String)
   let trace := extractTrace env body
   let matched ← matchOrderedDirect trace.directCalls spec.calls
   let cSym ← cDefinitionSymbol env modIdx decl
-  let some cBody := extractCFunctionBody cSource cSym
+  let some cBody := lookupCFunctionBody cIndex cSym
     | throw (formatName spec.owner ++ ": emitted C lacks definition " ++
         cSym ++ " for " ++ formatName name)
   let cTokens := matched.toList.map (directTargetCTokens env name)
   checkCOrderedAlternatives cSym cBody cTokens
 
-public def verifyClosure (env : Environment) (cSource : String)
+public def verifyRoute (env : Environment) (cSource : String)
+    (spec : RouteSpec) : Except String Unit :=
+  verifyRouteIndexed env (indexCFunctions cSource) spec
+
+public def verifyClosureIndexed (env : Environment) (cIndex : CFunctionIndex)
     (spec : ClosureSpec) : Except String Unit := do
   let (modIdx, decl) ← resolveSubjectDecl env spec.owner spec.subject
   let .fdecl name _ _ body _ := decl
@@ -574,14 +802,18 @@ public def verifyClosure (env : Environment) (cSource : String)
   let trace := extractTrace env body
   let matched ← matchOrderedClosures trace.closureTargets spec.closures
   let cSym ← cDefinitionSymbol env modIdx decl
-  let some cBody := extractCFunctionBody cSource cSym
+  let some cBody := lookupCFunctionBody cIndex cSym
     | throw (formatName spec.owner ++ ": emitted C lacks definition " ++
         cSym ++ " for " ++ formatName name)
   let cTokens := matched.toList.map fun targetFn =>
     "lean_alloc_closure((void*)(" ++ cCallSymbol env targetFn ++ "),"
   checkCOrderedTokens cSym cBody cTokens
 
-public def verifySelfTailJump (env : Environment) (cSource : String)
+public def verifyClosure (env : Environment) (cSource : String)
+    (spec : ClosureSpec) : Except String Unit :=
+  verifyClosureIndexed env (indexCFunctions cSource) spec
+
+public def verifySelfTailJumpIndexed (env : Environment) (cIndex : CFunctionIndex)
     (spec : SelfTailJumpSpec) : Except String Unit := do
   let (modIdx, decl) ← resolveSubjectDecl env spec.owner spec.subject
   let .fdecl name _ _ body _ := decl
@@ -589,38 +821,46 @@ public def verifySelfTailJump (env : Environment) (cSource : String)
         formatName decl.name ++ " is extern, not fdecl")
   checkSelfTailJumpIR name body
   let cSym ← cDefinitionSymbol env modIdx decl
-  checkSelfTailJumpC cSym cSource
+  let some cBody := lookupCFunctionBody cIndex cSym
+    | throw ("emitted C lacks definition " ++ cSym)
+  checkSelfTailJumpBody cSym cBody
+
+public def verifySelfTailJump (env : Environment) (cSource : String)
+    (spec : SelfTailJumpSpec) : Except String Unit :=
+  verifySelfTailJumpIndexed env (indexCFunctions cSource) spec
 
 public def auditSpecs (env : Environment) (admitted : Array Name)
     (irCPaths : NameMap System.FilePath) (routes : Array RouteSpec)
     (closures : Array ClosureSpec) (tailJumps : Array SelfTailJumpSpec) : IO Unit := do
   if routes.isEmpty then
     throw (IO.userError "native IR audit: empty reviewed call route inventory")
-  let mut cCache : NameMap String := {}
-  let loadC (cache : NameMap String) (mod : Name) : IO (NameMap String × String) := do
+  let mut cCache : NameMap CFunctionIndex := {}
+  let loadC (cache : NameMap CFunctionIndex) (mod : Name) :
+      IO (NameMap CFunctionIndex × CFunctionIndex) := do
     unless admitted.contains mod do
       throw (IO.userError s!"native IR audit: owner {mod} is not an admitted native module")
     match cache.find? mod with
-    | some src => return (cache, src)
+    | some idx => return (cache, idx)
     | none =>
       let src ← readVerifiedC irCPaths mod
-      return (cache.insert mod src, src)
+      let idx := indexCFunctions src
+      return (cache.insert mod idx, idx)
   for spec in routes do
-    let (nextCache, src) ← loadC cCache spec.owner
+    let (nextCache, idx) ← loadC cCache spec.owner
     cCache := nextCache
-    match verifyRoute env src spec with
+    match verifyRouteIndexed env idx spec with
     | .ok () => pure ()
     | .error msg => throw (IO.userError s!"native IR route audit: {msg}")
   for spec in closures do
-    let (nextCache, src) ← loadC cCache spec.owner
+    let (nextCache, idx) ← loadC cCache spec.owner
     cCache := nextCache
-    match verifyClosure env src spec with
+    match verifyClosureIndexed env idx spec with
     | .ok () => pure ()
     | .error msg => throw (IO.userError s!"native IR closure audit: {msg}")
   for spec in tailJumps do
-    let (nextCache, src) ← loadC cCache spec.owner
+    let (nextCache, idx) ← loadC cCache spec.owner
     cCache := nextCache
-    match verifySelfTailJump env src spec with
+    match verifySelfTailJumpIndexed env idx spec with
     | .ok () => pure ()
     | .error msg => throw (IO.userError s!"native IR tail-jump audit: {msg}")
 
@@ -787,6 +1027,37 @@ private theorem shard_completeness_enforced :
     (AcornModuleInventory.checkShardsCoveredPure ns [ns, s1] [s1, s2]).isOk = false ∧
     (AcornModuleInventory.checkShardsCoveredPure ns [ns, s1] [ns, s1]).isOk = false ∧
     (AcornModuleInventory.checkShardsCoveredPure ns [ns, other] []).isOk = false := by
+  decide
+
+private theorem c_function_index_valid_and_boundary :
+    let src1 := "static int c0 = {\n0\n};\nLEAN_EXPORT int f(int x){\nif(x){\na();\n}\nb();\n}\n"
+    let idx1 := indexCFunctions src1
+    (lookupCFunctionBody idx1 "f") == some "\nif(x){\na();\n}\nb();\n" ∧
+    (extractCFunctionBody "static int _init_k(void){\nreturn 1;\n}" "_init_k") ==
+      some "\nreturn 1;\n" ∧
+    (extractCFunctionBody "static int s(int x){\na();\n}" "s") == none ∧
+    (extractCFunctionBody "LEAN_EXPORT int _init_e(void){\nreturn 2;\n}" "_init_e") == none ∧
+    (extractCFunctionBody "LEAN_EXPORT int e(int x){\n}" "e") == some "\n" ∧
+    (checkCOrderedTokens "e" "\n" ["a("]).isOk = false ∧
+    (extractCFunctionBody "LEAN_EXPORT int other_f(int x){\na();\n}" "f") == none ∧
+    (extractCFunctionBody
+      "LEAN_EXPORT int d(int x){\na();\n}\nLEAN_EXPORT int d(int x){\nb();\n}"
+      "d") == none := by
+  decide
+
+private theorem c_function_index_malformed_refused :
+    (extractCFunctionBody "LEAN_EXPORT int f(int x);\n" "f") == none ∧
+    (extractCFunctionBody "LEAN_EXPORT int m(\n int x){\na();\n}" "m") == none ∧
+    (extractCFunctionBody "LEAN_EXPORT int u(int x){\na();\n" "u") == none ∧
+    (extractCFunctionBody "LEAN_EXPORT int o(int x){}" "o") == none ∧
+    parseCFnHeader "LEAN_EXPORT no_ret(int x){" == none ∧
+    parseCFnHeader "LEAN_EXPORT int no_rp(int x{" == none ∧
+    parseCFnHeader "LEAN_EXPORT int junk(int x) bad {" == none ∧
+    parseCFnHeader "LEAN_EXPORT int two(int x) f(y){" == none ∧
+    parseCFnHeader "LEAN_EXPORT int semi(int x;){" == none ∧
+    (checkCOrderedAlternatives "f" "b(); a();" [["a(", "b("], ["a("]]).isOk = true ∧
+    (checkCOrderedAlternatives "f" "b(); a();" [["a(", "b("], ["b("]]).isOk = false ∧
+    (checkCOrderedAlternatives "f" "a();" [[""]]).isOk = false := by
   decide
 
 end AcornNativeIRCheck
