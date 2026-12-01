@@ -55,12 +55,13 @@ admit_tracked_helper() {
 
 nc_pin='lean/no-comments.pin'
 sc_pin='scripts/shellcheck.pin'
+ci_pkg_pin='lean/ci-packages.pin'
 admit_tracked_helper . 1 || {
   echo "gate: scripts/tracked-files.sh failed pre-execution Git admission" >&2
   exit 1
 }
 ./scripts/tracked-files.sh admit-file --clean . \
-  scripts/tracked-files.sh scripts/gate.sh scripts/lean.sh scripts/verify.sh scripts/regula.sh scripts/shellcheck.sh "$nc_pin" "$sc_pin"
+  scripts/tracked-files.sh scripts/gate.sh scripts/lean.sh scripts/verify.sh scripts/regula.sh scripts/shellcheck.sh scripts/ci-packages.sh "$nc_pin" "$sc_pin" "$ci_pkg_pin"
 if [[ -L lean || ! -d lean || ! -f "$nc_pin" || -L "$nc_pin" ]]; then
   echo "gate: missing or non-regular pin file: $nc_pin" >&2
   exit 1
@@ -914,29 +915,76 @@ provision_lean_workspace() {
   # Parallel cache extraction can exhaust macOS's inherited 256-descriptor limit.
   # Give provisioning a process-local floor before Lake can fetch dependencies;
   # preserve higher limits and the hard limit. This is a budget, not a peak bound.
-  local descriptor_limit current=0
+  local descriptor_limit current=0 cone_ready=0
+  local pin_tc='' pin_man='' pin_imp='' cur_tc='' cur_man='' cur_imp='' k v cone_out=''
   descriptor_limit=$(ulimit -Sn)
   if [[ "$descriptor_limit" != unlimited ]] && (( descriptor_limit < 4096 )); then
     ulimit -Sn 4096
   fi
   ./scripts/tracked-files.sh sync-config --clean --admit-manifest .
+  if [[ "$(uname -s)-$(uname -m)" == 'Linux-x86_64' &&
+        "${ACORN_DISABLE_GHCR_RESTORE:-0}" != '1' &&
+        -f "$ci_pkg_pin" && ! -L "$ci_pkg_pin" &&
+        ! -f 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' ]]; then
+    ./scripts/ci-packages.sh restore-ci-deps || true
+  fi
+  if [[ -f 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' &&
+        ! -L 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' &&
+        -f "$ci_pkg_pin" && ! -L "$ci_pkg_pin" ]]; then
+    while IFS='=' read -r k v; do
+      v="${v%$'\r'}"
+      case "$k" in
+        TOOLCHAIN_SHA256) pin_tc="$v" ;;
+        MANIFEST_SHA256) pin_man="$v" ;;
+        CONE_IMPORTS_SHA256) pin_imp="$v" ;;
+      esac
+    done < "$ci_pkg_pin"
+    if [[ "$pin_tc" =~ ^[0-9a-f]{64}$ && "$pin_man" =~ ^[0-9a-f]{64}$ && "$pin_imp" =~ ^[0-9a-f]{64}$ ]]; then
+      if cone_out=$(./scripts/ci-packages.sh mathlib-cone-key 2>/dev/null); then
+        while IFS='=' read -r k v; do
+          case "$k" in
+            TOOLCHAIN_SHA256) cur_tc="$v" ;;
+            MANIFEST_SHA256) cur_man="$v" ;;
+            CONE_IMPORTS_SHA256) cur_imp="$v" ;;
+          esac
+        done <<< "$cone_out"
+        if [[ "$pin_tc" == "$cur_tc" && "$pin_man" == "$cur_man" && "$pin_imp" == "$cur_imp" ]]; then
+          cone_ready=1
+        fi
+      fi
+    fi
+  fi
   dependency_git
   cd lean
-  # Lake decides whether Mathlib and Regula's lint driver need provisioning: with
-  # --no-build it exits 3 unless every artifact and trace of these targets is current.
-  lake -f lakefile.lean build --no-build Mathlib regula/lint || current=$?
-  case "$current" in
-    0) ;;
-    3)
-      # The upstream cache can omit modules; Lake compiles only those it lacks.
-      lake -f lakefile.lean exe cache get
-      lake -f lakefile.lean build Mathlib regula/lint ;;
-    *) exit "$current" ;;
-  esac
-  # lean-intent and Regula publish no build cache. This builds the lean-intent modules the
-  # intent bridge and intent-check import with the native objects intent-check links, and the
-  # Regula modules the decision registries and AcornTools.Theorems import with their native objects.
-  lake -f lakefile.lean build regulaInterface leanIntentBridge leanIntentNative
+  if [[ "$cone_ready" == 1 ]]; then
+    # Cone-restored workspace matching lean/ci-packages.pin: verify or build only
+    # the four tool targets without running umbrella `lake build --no-build Mathlib`
+    # (which would trigger `lake exe cache get` for unimported Mathlib modules).
+    lake -f lakefile.lean build --no-build regula/lint regulaInterface leanIntentBridge leanIntentNative || current=$?
+    case "$current" in
+      0) ;;
+      3)
+        lake -f lakefile.lean build regula/lint regulaInterface leanIntentBridge leanIntentNative ;;
+      *) exit "$current" ;;
+    esac
+  else
+    # Lake decides whether Mathlib and Regula's lint driver need provisioning: with
+    # --no-build it exits 3 unless every artifact and trace of these targets is current.
+    lake -f lakefile.lean build --no-build Mathlib regula/lint || current=$?
+    case "$current" in
+      0) ;;
+      3)
+        # The upstream cache can omit modules; Lake compiles only those it lacks.
+        lake -f lakefile.lean exe cache get
+        lake -f lakefile.lean build Mathlib regula/lint ;;
+      *) exit "$current" ;;
+    esac
+    # lean-intent and Regula publish no Lake build cache (their Linux-x86_64 GHCR packages
+    # are restored via scripts/ci-packages.sh when lean/ci-packages.pin applies). This builds the lean-intent modules the
+    # intent bridge and intent-check import with the native objects intent-check links, and the
+    # Regula modules the decision registries and AcornTools.Theorems import with their native objects.
+    lake -f lakefile.lean build regulaInterface leanIntentBridge leanIntentNative
+  fi
 }
 
 provision_state='running'
@@ -1020,11 +1068,12 @@ fi
 # no files under lean/.lake/ on a stamp hit, scripts/tracked-files.sh refuses Lake reconfiguring
 # flags in .no-comments.json, and gate.sh isolates every bounded phase's TMPDIR under a
 # parent-owned scratch directory removed on exit or cancellation), so after admitting
-# no-comments upfront, the Regula audit runs in the foreground while lean-intent, frame-check,
-# owners' log check and (when admitted) no-comments run one after another in a background subshell, capping
-# no-comments workers to leave headroom for Regula's parallelized kernel replay and limit
-# concurrent worker parallelism; when verification failed, Regula, lean-intent, frame-check and
-# owners' log check run one after another.
+# no-comments upfront, the Regula audit runs in the foreground while the background
+# subshell runs lean-intent, frame-check and owners' log check concurrently and then
+# (when admitted) runs no-comments, capping no-comments workers to leave headroom for
+# Regula's parallelized kernel replay and limit concurrent worker parallelism; when
+# verification failed, Regula, lean-intent, frame-check and owners' log check run one
+# after another.
 
 verified=0
 stage1_state='running'
@@ -1126,6 +1175,7 @@ if [[ "$verified" == 0 ]]; then
     exec 5<&-
     bg_child_pid=''
     bg_reap_open=0
+    bg_parallel_pids=()
     # shellcheck disable=SC2317,SC2329
     reap_bg_group() {
       if [[ "$bg_reap_open" == 1 ]]; then
@@ -1135,9 +1185,9 @@ if [[ "$verified" == 0 ]]; then
         exec 5<&-
       fi
     }
-    # Invoked by the background subshell's EXIT/INT/TERM traps.
+    # Worker trap: only reaps its own single bounded child group, never sibling workers.
     # shellcheck disable=SC2317,SC2329
-    cleanup_bg_child() {
+    cleanup_bg_worker() {
       trap '' INT TERM
       local pid="$bg_child_pid"
       bg_child_pid=''
@@ -1146,18 +1196,43 @@ if [[ "$verified" == 0 ]]; then
         wait "$pid" 2>/dev/null || true
       fi
     }
-    trap cleanup_bg_child EXIT
-    trap 'cleanup_bg_child; exit 130' INT
-    trap 'cleanup_bg_child; exit 143' TERM
+    # Invoked by the background supervisor subshell's EXIT/INT/TERM traps.
+    # shellcheck disable=SC2317,SC2329
+    cleanup_bg_supervisor() {
+      trap '' INT TERM
+      local pid="$bg_child_pid" wpid
+      bg_child_pid=''
+      if (( ${#bg_parallel_pids[@]} > 0 )); then
+        for wpid in "${bg_parallel_pids[@]}"; do
+          [[ -n "$wpid" ]] || continue
+          if [[ -n "$gate_scratch" ]] && job_is_running "$wpid" "$gate_scratch/sup-jobs.tmp"; then
+            kill -TERM "$wpid" 2>/dev/null || true
+          fi
+        done
+        for wpid in "${bg_parallel_pids[@]}"; do
+          [[ -n "$wpid" ]] || continue
+          wait "$wpid" 2>/dev/null || true
+        done
+        bg_parallel_pids=()
+      fi
+      reap_bg_group
+      if [[ -n "$pid" ]]; then
+        wait "$pid" 2>/dev/null || true
+      fi
+    }
+    trap cleanup_bg_supervisor EXIT
+    trap 'cleanup_bg_supervisor; exit 130' INT
+    trap 'cleanup_bg_supervisor; exit 143' TERM
 
     run_bg_bounded() {
-      local limit_s="$1" custom_tmpdir="$2" prefix="$3"
-      shift 3
+      local tag="$1" limit_s="$2" custom_tmpdir="$3" prefix="$4"
+      shift 4
       [[ -n "$custom_tmpdir" && ! -L "$custom_tmpdir" && -d "$custom_tmpdir" ]] || {
         echo "gate: isolated TMPDIR missing for background phase: $prefix" >&2
         return 1
       }
-      local t0="$SECONDS" rc=0 ctrl_fifo="$gate_scratch/bg.ctrl" done_fifo="$gate_scratch/bg.done"
+      local t0="$SECONDS" rc=0
+      local ctrl_fifo="$gate_scratch/bg.${tag}.ctrl" done_fifo="$gate_scratch/bg.${tag}.done"
       printf '%d\n' "$t0" > "${prefix}.started.tmp"
       mv -f "${prefix}.started.tmp" "${prefix}.started"
       rm -f "$ctrl_fifo" "$done_fifo"
@@ -1172,7 +1247,7 @@ if [[ "$verified" == 0 ]]; then
       (
         set +m
         exec 5<&- 7>&-
-        spawn_pgid_reap_anchor "$gate_scratch/bg.pgid" 8
+        spawn_pgid_reap_anchor "$gate_scratch/bg.${tag}.pgid" 8
         exec 4>&- 6>&- 8<&-
         dependency_git
         exec env TMPDIR="$custom_tmpdir" "$timeout_command" --signal=KILL "${limit_s}s" "$@"
@@ -1189,16 +1264,41 @@ if [[ "$verified" == 0 ]]; then
       mv -f "${prefix}.status.tmp" "${prefix}.status"
     }
 
-    run_bg_bounded "$intent_timeout_s" "$gate_scratch/intent-tmp" "$post_logs/intent" \
+    launch_bg_parallel() {
+      (
+        trap cleanup_bg_worker EXIT
+        trap 'cleanup_bg_worker; exit 130' INT
+        trap 'cleanup_bg_worker; exit 143' TERM
+        run_bg_bounded "$@"
+      ) &
+      bg_parallel_pids+=("$!")
+    }
+
+    launch_bg_parallel intent "$intent_timeout_s" "$gate_scratch/intent-tmp" "$post_logs/intent" \
       ./scripts/lean.sh exe intent-check
-    run_bg_bounded "$frame_timeout_s" "$gate_scratch/frame-tmp" "$post_logs/frame" \
+    launch_bg_parallel frame "$frame_timeout_s" "$gate_scratch/frame-tmp" "$post_logs/frame" \
       ./scripts/lean.sh exe frame-check
-    run_bg_bounded "$owners_log_timeout_s" "$gate_scratch/owners-log-tmp" "$post_logs/owners-log" \
+    launch_bg_parallel owners-log "$owners_log_timeout_s" "$gate_scratch/owners-log-tmp" "$post_logs/owners-log" \
       ./scripts/tracked-files.sh "${owners_log_args[@]}"
+
+    parallel_rc=0
+    for (( idx = 0; idx < ${#bg_parallel_pids[@]}; idx++ )); do
+      wpid="${bg_parallel_pids[$idx]}"
+      [[ -n "$wpid" ]] || continue
+      wrc=0
+      wait "$wpid" 2>/dev/null || wrc=$?
+      bg_parallel_pids[idx]=''
+      if [[ "$wrc" != 0 && "$parallel_rc" == 0 ]]; then
+        parallel_rc="$wrc"
+      fi
+    done
+    bg_parallel_pids=()
+
     if [[ "$nc_admitted" == 1 ]]; then
-      run_bg_bounded "$nc_timeout_s" "$gate_scratch/nc-tmp" "$post_logs/no-comments" \
+      run_bg_bounded no-comments "$nc_timeout_s" "$gate_scratch/nc-tmp" "$post_logs/no-comments" \
         "$nc_bin" "${nc_args[@]}"
     fi
+    exit "$parallel_rc"
   ) < /dev/null &
   post_checks_pid=$!
   set +m

@@ -4,7 +4,10 @@
 # Read-only / restore commands (zero network writes, zero write credentials):
 #   compute-dirty-cone <base_sha>
 #   mathlib-cone-key
+#   materialize-deps
 #   restore-mathlib-cone
+#   restore-tool-builds
+#   restore-ci-deps
 #   restore-main-base [base_ref]
 #   check-tag <package_name> <tag>
 #
@@ -19,7 +22,10 @@ usage() {
 usage: ./scripts/ci-packages.sh <command> [args...]
   compute-dirty-cone <base_sha>
   mathlib-cone-key
+  materialize-deps
   restore-mathlib-cone
+  restore-tool-builds
+  restore-ci-deps
   restore-main-base [base_ref]
   check-tag <acorn-mathlib-cone|acorn-main-base> <tag>
   pack-mathlib-cone <output_tar_zst>
@@ -34,6 +40,10 @@ SIGNER_WORKFLOW='rbeauchamp/acorn/.github/workflows/publish-ci-packages.yml'
 SIGNER_REF='refs/heads/main'
 PKG_MATHLIB_CONE='acorn-mathlib-cone'
 PKG_MAIN_BASE='acorn-main-base'
+PKG_REGULA_BUILD='regula-build'
+PKG_LEAN_INTENT_BUILD='lean-intent-build'
+REGULA_SOURCE_REPO='rbeauchamp/regula'
+LEAN_INTENT_SOURCE_REPO='rbeauchamp/lean-intent'
 PIN_FILE='lean/ci-packages.pin'
 
 EMPTY_CONFIG_JSON='{}'
@@ -71,6 +81,7 @@ ensure_scratch() {
   if [[ -z "$scratch_dir" ]]; then
     scratch_dir=$(mktemp -d)
     chmod 700 "$scratch_dir"
+    scratch_dir=$(cd "$scratch_dir" && pwd -P)
   fi
 }
 
@@ -82,6 +93,19 @@ require_tools() {
       return 1
     fi
   done
+}
+
+job_is_running() {
+  local target_pid="$1" jobs_file="$2" line
+  local re='^\[([0-9]+)\][+-]?[[:space:]]+([0-9]+)[[:space:]]+Running'
+  [[ -n "$target_pid" && -n "$jobs_file" ]] || return 1
+  jobs -rl > "$jobs_file" 2>/dev/null || return 1
+  while IFS= read -r line; do
+    if [[ "$line" =~ $re && "${BASH_REMATCH[2]}" == "$target_pid" ]]; then
+      return 0
+    fi
+  done < "$jobs_file"
+  return 1
 }
 
 sha256_file() {
@@ -131,6 +155,15 @@ validate_package_name() {
     "$PKG_MATHLIB_CONE"|"$PKG_MAIN_BASE") return 0 ;;
     *)
       echo "ci-packages: unsupported package name: $1" >&2
+      return 1 ;;
+  esac
+}
+
+validate_pull_package_name() {
+  case "$1" in
+    "$PKG_MATHLIB_CONE"|"$PKG_MAIN_BASE"|"$PKG_REGULA_BUILD"|"$PKG_LEAN_INTENT_BUILD") return 0 ;;
+    *)
+      echo "ci-packages: unsupported pull package name: $1" >&2
       return 1 ;;
   esac
 }
@@ -578,19 +611,21 @@ cmd_mathlib_cone_key() {
 #   pull,push - write-scoped token requiring GHCR_TOKEN/GITHUB_TOKEN (push-oci only)
 ghcr_fetch_auth_config() {
   local pkg="$1" mode="$2" out_cfg="$3"
-  validate_package_name "$pkg" || return 1
   ensure_scratch
   local scope='pull' use_auth=0
   case "$mode" in
     pull)
+      validate_pull_package_name "$pkg" || return 1
       scope='pull'
       use_auth=0 ;;
     pull-auth)
+      validate_pull_package_name "$pkg" || return 1
       scope='pull'
       if [[ -n "${GHCR_TOKEN:-${GITHUB_TOKEN:-}}" ]]; then
         use_auth=1
       fi ;;
     pull,push)
+      validate_package_name "$pkg" || return 1
       scope='pull,push'
       use_auth=1 ;;
     *)
@@ -687,7 +722,7 @@ ghcr_refuse_existing_tag() {
 
 ghcr_get_manifest_by_digest() {
   local pkg="$1" digest="$2" auth_cfg="$3" out_file="$4" actual_hex='' expected_hex=''
-  validate_package_name "$pkg" || return 1
+  validate_pull_package_name "$pkg" || return 1
   [[ "$digest" =~ ^sha256:([0-9a-f]{64})$ ]] || {
     echo "ci-packages: invalid OCI manifest digest: $digest" >&2
     return 1
@@ -709,7 +744,7 @@ ghcr_get_manifest_by_digest() {
 ghcr_get_blob_by_digest() {
   local pkg="$1" digest="$2" expected_size="$3" auth_cfg="$4" out_file="$5"
   local actual_hex='' expected_hex='' actual_size=''
-  validate_package_name "$pkg" || return 1
+  validate_pull_package_name "$pkg" || return 1
   [[ "$digest" =~ ^sha256:([0-9a-f]{64})$ ]] || {
     echo "ci-packages: invalid OCI blob digest: $digest" >&2
     return 1
@@ -940,9 +975,35 @@ verify_staged_tree_regular_only() {
   fi
 }
 
+PIN_TOOLCHAIN_SHA256=''
+PIN_MANIFEST_SHA256=''
+PIN_CONE_IMPORTS_SHA256=''
+PIN_MATHLIB_CONE_DIGEST=''
+PIN_REGULA_BUILD_VERSION=''
+PIN_REGULA_BUILD_REV=''
+PIN_REGULA_BUILD_DIGEST=''
+PIN_LEAN_INTENT_BUILD_VERSION=''
+PIN_LEAN_INTENT_BUILD_REV=''
+PIN_LEAN_INTENT_BUILD_DIGEST=''
+
 parse_ci_packages_pin() {
-  local _pcp_path="$1" _pcp_out_tc="$2" _pcp_out_man="$3" _pcp_out_imp="$4" _pcp_out_dig="$5"
-  local _pcp_line _pcp_key _pcp_val _pcp_tc='' _pcp_man='' _pcp_imp='' _pcp_dig='' _pcp_repo=''
+  local _pcp_path="$1"
+  local _pcp_line _pcp_key _pcp_val
+  local _pcp_repo='' _pcp_tc='' _pcp_man='' _pcp_imp='' _pcp_dig=''
+  local _pcp_reg_repo='' _pcp_reg_ver='' _pcp_reg_rev='' _pcp_reg_dig=''
+  local _pcp_li_repo='' _pcp_li_ver='' _pcp_li_rev='' _pcp_li_dig=''
+
+  PIN_TOOLCHAIN_SHA256=''
+  PIN_MANIFEST_SHA256=''
+  PIN_CONE_IMPORTS_SHA256=''
+  PIN_MATHLIB_CONE_DIGEST=''
+  PIN_REGULA_BUILD_VERSION=''
+  PIN_REGULA_BUILD_REV=''
+  PIN_REGULA_BUILD_DIGEST=''
+  PIN_LEAN_INTENT_BUILD_VERSION=''
+  PIN_LEAN_INTENT_BUILD_REV=''
+  PIN_LEAN_INTENT_BUILD_DIGEST=''
+
   if [[ -L "$_pcp_path" || ! -f "$_pcp_path" ]]; then
     return 1
   fi
@@ -974,98 +1035,365 @@ parse_ci_packages_pin() {
       MATHLIB_CONE_DIGEST)
         [[ -z "$_pcp_dig" && "$_pcp_val" =~ ^sha256:[0-9a-f]{64}$ ]] || return 1
         _pcp_dig="$_pcp_val" ;;
+      REGULA_BUILD_REPO)
+        [[ -z "$_pcp_reg_repo" && "$_pcp_val" == "${GHCR_OWNER}/${PKG_REGULA_BUILD}" ]] || {
+          echo "ci-packages: unexpected REGULA_BUILD_REPO in $_pcp_path" >&2
+          return 1
+        }
+        _pcp_reg_repo="$_pcp_val" ;;
+      REGULA_BUILD_VERSION)
+        [[ -z "$_pcp_reg_ver" && "$_pcp_val" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+        _pcp_reg_ver="$_pcp_val" ;;
+      REGULA_BUILD_REV)
+        [[ -z "$_pcp_reg_rev" && "$_pcp_val" =~ ^[0-9a-f]{40}$ ]] || return 1
+        _pcp_reg_rev="$_pcp_val" ;;
+      REGULA_BUILD_DIGEST)
+        [[ -z "$_pcp_reg_dig" && "$_pcp_val" =~ ^sha256:[0-9a-f]{64}$ ]] || return 1
+        _pcp_reg_dig="$_pcp_val" ;;
+      LEAN_INTENT_BUILD_REPO)
+        [[ -z "$_pcp_li_repo" && "$_pcp_val" == "${GHCR_OWNER}/${PKG_LEAN_INTENT_BUILD}" ]] || {
+          echo "ci-packages: unexpected LEAN_INTENT_BUILD_REPO in $_pcp_path" >&2
+          return 1
+        }
+        _pcp_li_repo="$_pcp_val" ;;
+      LEAN_INTENT_BUILD_VERSION)
+        [[ -z "$_pcp_li_ver" && "$_pcp_val" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+        _pcp_li_ver="$_pcp_val" ;;
+      LEAN_INTENT_BUILD_REV)
+        [[ -z "$_pcp_li_rev" && "$_pcp_val" =~ ^[0-9a-f]{40}$ ]] || return 1
+        _pcp_li_rev="$_pcp_val" ;;
+      LEAN_INTENT_BUILD_DIGEST)
+        [[ -z "$_pcp_li_dig" && "$_pcp_val" =~ ^sha256:[0-9a-f]{64}$ ]] || return 1
+        _pcp_li_dig="$_pcp_val" ;;
       *)
         echo "ci-packages: unknown key in $_pcp_path: $_pcp_key" >&2
         return 1 ;;
     esac
   done < "$_pcp_path"
 
-  [[ -n "$_pcp_repo" && -n "$_pcp_tc" && -n "$_pcp_man" && -n "$_pcp_imp" && -n "$_pcp_dig" ]] || {
+  [[ -n "$_pcp_repo" && -n "$_pcp_tc" && -n "$_pcp_man" && -n "$_pcp_imp" && -n "$_pcp_dig" &&
+     -n "$_pcp_reg_repo" && -n "$_pcp_reg_ver" && -n "$_pcp_reg_rev" && -n "$_pcp_reg_dig" &&
+     -n "$_pcp_li_repo" && -n "$_pcp_li_ver" && -n "$_pcp_li_rev" && -n "$_pcp_li_dig" ]] || {
     echo "ci-packages: incomplete pin file: $_pcp_path" >&2
     return 1
   }
-  printf -v "$_pcp_out_tc" '%s' "$_pcp_tc"
-  printf -v "$_pcp_out_man" '%s' "$_pcp_man"
-  printf -v "$_pcp_out_imp" '%s' "$_pcp_imp"
-  printf -v "$_pcp_out_dig" '%s' "$_pcp_dig"
+
+  PIN_TOOLCHAIN_SHA256="$_pcp_tc"
+  PIN_MANIFEST_SHA256="$_pcp_man"
+  PIN_CONE_IMPORTS_SHA256="$_pcp_imp"
+  PIN_MATHLIB_CONE_DIGEST="$_pcp_dig"
+  PIN_REGULA_BUILD_VERSION="$_pcp_reg_ver"
+  PIN_REGULA_BUILD_REV="$_pcp_reg_rev"
+  PIN_REGULA_BUILD_DIGEST="$_pcp_reg_dig"
+  PIN_LEAN_INTENT_BUILD_VERSION="$_pcp_li_ver"
+  PIN_LEAN_INTENT_BUILD_REV="$_pcp_li_rev"
+  PIN_LEAN_INTENT_BUILD_DIGEST="$_pcp_li_dig"
 }
 
-cmd_restore_mathlib_cone() {
+atomic_install_lake_build() {
+  local dst_pkg="$1" src_build="$2" tmp_build=''
+  check_workspace_dir_containment "$dst_pkg" require-present || return 1
+  [[ -d "$src_build" && ! -L "$src_build" ]] || {
+    echo "ci-packages: missing staged .lake/build directory: $src_build" >&2
+    return 1
+  }
+  ensure_workspace_dir "$dst_pkg/.lake" || return 1
+  if [[ -L "$dst_pkg/.lake/build" || ( -e "$dst_pkg/.lake/build" && ! -d "$dst_pkg/.lake/build" ) ]]; then
+    echo "ci-packages: refusing non-directory or symlinked build target: $dst_pkg/.lake/build" >&2
+    return 1
+  fi
+  tmp_build="$dst_pkg/.lake/.build-install.$$"
+  if [[ -L "$tmp_build" || -e "$tmp_build" ]]; then
+    rm -rf -- "$tmp_build"
+  fi
+  if ! mv -- "$src_build" "$tmp_build"; then
+    rm -rf -- "$tmp_build"
+    return 1
+  fi
+  if [[ -d "$dst_pkg/.lake/build" ]]; then
+    rm -rf -- "$dst_pkg/.lake/build"
+  fi
+  if ! mv -- "$tmp_build" "$dst_pkg/.lake/build"; then
+    rm -rf -- "$tmp_build"
+    return 1
+  fi
+}
+
+materialize_one_dep() {
+  local dir_name="$1" url="$2" rev="$3" log_file="$4"
+  local dst="lean/.lake/packages/${dir_name}"
+  local created=0 cur_url='' cur_head='' fetched='' final_head=''
+
+  if [[ -L "$dst" || ( -e "$dst" && ! -d "$dst" ) ]]; then
+    echo "ci-packages: refusing symlinked or non-directory package path: $dst" >> "$log_file"
+    return 1
+  fi
+
+  if [[ -d "$dst/.git" && ! -L "$dst/.git" ]]; then
+    check_workspace_dir_containment "$dst" require-present >> "$log_file" 2>&1 || return 1
+    cur_url=$(git --no-optional-locks -C "$dst" remote get-url origin 2>/dev/null || true)
+    cur_head=$(git --no-optional-locks -C "$dst" rev-parse --verify -q 'HEAD^{commit}' 2>/dev/null || true)
+    if [[ "$cur_url" == "$url" && "$cur_head" == "$rev" ]] &&
+        git --no-optional-locks -C "$dst" -c core.symlinks=false diff --quiet HEAD -- 2>/dev/null; then
+      return 0
+    fi
+    git -C "$dst" config core.symlinks false >> "$log_file" 2>&1 || return 1
+    if [[ -n "$cur_url" ]]; then
+      if [[ "$cur_url" != "$url" ]]; then
+        git -C "$dst" remote set-url origin "$url" >> "$log_file" 2>&1 || return 1
+      fi
+    else
+      git -C "$dst" remote add origin "$url" >> "$log_file" 2>&1 || return 1
+    fi
+  else
+    if [[ -d "$dst" ]]; then
+      check_workspace_dir_containment "$dst" require-present >> "$log_file" 2>&1 || return 1
+      rm -rf -- "$dst"
+    fi
+    mkdir "$dst" || return 1
+    created=1
+    if ! git -c core.symlinks=false -C "$dst" init -q >> "$log_file" 2>&1 ||
+        ! git -C "$dst" config core.symlinks false >> "$log_file" 2>&1 ||
+        ! git -C "$dst" remote add origin "$url" >> "$log_file" 2>&1; then
+      rm -rf -- "$dst"
+      return 1
+    fi
+  fi
+
+  if ! git -c core.symlinks=false -C "$dst" fetch --tags --force --filter=tree:0 origin "$rev" >> "$log_file" 2>&1; then
+    [[ "$created" == 1 ]] && rm -rf -- "$dst"
+    return 1
+  fi
+  fetched=$(git --no-optional-locks -C "$dst" rev-parse --verify -q 'FETCH_HEAD^{commit}' 2>/dev/null || true)
+  if [[ "$fetched" != "$rev" ]]; then
+    echo "ci-packages: FETCH_HEAD mismatch for ${dir_name} (got ${fetched:-empty}, expected ${rev})" >> "$log_file"
+    [[ "$created" == 1 ]] && rm -rf -- "$dst"
+    return 1
+  fi
+  if ! git -c core.symlinks=false -C "$dst" checkout -q --detach "$rev" -- >> "$log_file" 2>&1 ||
+      ! git -c core.symlinks=false -C "$dst" clean -q -xf >> "$log_file" 2>&1; then
+    [[ "$created" == 1 ]] && rm -rf -- "$dst"
+    return 1
+  fi
+  if [[ "$created" == 0 && "$cur_head" != "$rev" && -d "$dst/.lake/build" && ! -L "$dst/.lake/build" ]]; then
+    rm -rf -- "$dst/.lake/build"
+  fi
+  final_head=$(git --no-optional-locks -C "$dst" rev-parse --verify -q 'HEAD^{commit}' 2>/dev/null || true)
+  if [[ "$final_head" != "$rev" ]]; then
+    echo "ci-packages: HEAD verification failed for ${dir_name} (got ${final_head:-empty}, expected ${rev})" >> "$log_file"
+    [[ "$created" == 1 ]] && rm -rf -- "$dst"
+    return 1
+  fi
+}
+
+cmd_materialize_deps() {
   if (( $# != 0 )); then
     usage
     exit 2
   fi
-  if [[ ! -e "$PIN_FILE" ]]; then
-    echo "ci-packages: $PIN_FILE not present; falling back to cold provision"
-    return 0
-  fi
-  if ! require_tools git awk sort openssl curl jq tar zstd; then
-    echo 'ci-packages: missing restore prerequisites; falling back to cold provision'
-    return 0
+  require_tools git jq awk || return 1
+  [[ -f lean/lake-manifest.json && ! -L lean/lake-manifest.json ]] || {
+    echo 'ci-packages: missing regular file lean/lake-manifest.json' >&2
+    return 1
+  }
+
+  ensure_scratch
+  local deps_tsv="$scratch_dir/manifest.deps.tsv"
+  if ! jq -er '
+    select(
+      type == "object" and
+      .version == "1.3.0" and
+      .name == "acorn" and
+      .packagesDir == ".lake/packages" and
+      .lakeDir == ".lake" and
+      (.packages | type == "array" and length > 0)
+    ) |
+    .packages[] |
+    select(
+      type == "object" and
+      .type == "git" and
+      .subDir == null and
+      (.name | type == "string" and length > 0) and
+      (.url | type == "string" and test("^https://[^[:space:]]+$")) and
+      (.rev | type == "string" and test("^[0-9a-f]{40}$"))
+    ) |
+    [(.name | gsub("^«|»$"; "")), .url, .rev] | @tsv
+  ' lean/lake-manifest.json > "$deps_tsv"; then
+    echo 'ci-packages: lean/lake-manifest.json failed strict git dependency validation' >&2
+    return 1
   fi
 
-  local pin_tc='' pin_man='' pin_imp='' pin_digest=''
-  if ! parse_ci_packages_pin "$PIN_FILE" pin_tc pin_man pin_imp pin_digest; then
-    echo "ci-packages: $PIN_FILE is non-regular or malformed; falling back to cold provision"
-    return 0
+  local manifest_count parsed_count
+  manifest_count=$(jq -er '.packages | length' lean/lake-manifest.json) || return 1
+  parsed_count=$(wc -l < "$deps_tsv" | awk '{print $1}')
+  if [[ "$parsed_count" != "$manifest_count" || "$parsed_count" == 0 ]]; then
+    echo "ci-packages: unsupported or non-git entry in lean/lake-manifest.json (${parsed_count}/${manifest_count} validated)" >&2
+    return 1
   fi
 
+  local ordered_tsv="$scratch_dir/manifest.deps.ordered.tsv"
+  if ! awk -F '\t' '
+    {
+      dir = $1; url = $2; rev = $3
+      if (dir == "" || dir == "." || dir == ".." || dir !~ /^[A-Za-z0-9._-]+$/) {
+        print "ci-packages: unsafe package directory name in lake-manifest.json: " dir > "/dev/stderr"
+        exit 1
+      }
+      if (dir in seen) {
+        print "ci-packages: duplicate package directory in lake-manifest.json: " dir > "/dev/stderr"
+        exit 1
+      }
+      seen[dir] = 1
+      if (dir == "mathlib") {
+        first = $0
+      } else {
+        rest[++n] = $0
+      }
+    }
+    END {
+      if (first != "") print first
+      for (i = 1; i <= n; i++) print rest[i]
+    }
+  ' "$deps_tsv" > "$ordered_tsv"; then
+    return 1
+  fi
+
+  ensure_workspace_dir 'lean/.lake/packages' || return 1
+
+  local t0="$SECONDS" max_jobs=4 failed=0
+  local -a slot_pids=() slot_names=() slot_logs=()
+  local dir_name url rev log_file idx pid name rc
+
+  reap_materialize_slots() {
+    local -a next_pids=() next_names=() next_logs=()
+    local s_idx s_pid s_name s_log s_rc
+    for (( s_idx = 0; s_idx < ${#slot_pids[@]}; s_idx++ )); do
+      s_pid="${slot_pids[$s_idx]}"
+      s_name="${slot_names[$s_idx]}"
+      s_log="${slot_logs[$s_idx]}"
+      if job_is_running "$s_pid" "$scratch_dir/mat-jobs.tmp"; then
+        next_pids+=("$s_pid")
+        next_names+=("$s_name")
+        next_logs+=("$s_log")
+      else
+        s_rc=0
+        wait "$s_pid" || s_rc=$?
+        if [[ "$s_rc" != 0 ]]; then
+          echo "ci-packages: materialize-deps failed for ${s_name} (exit ${s_rc})" >&2
+          if [[ -s "$s_log" ]]; then
+            tail -n 20 "$s_log" >&2
+          fi
+          failed=1
+        fi
+      fi
+    done
+    slot_pids=("${next_pids[@]+"${next_pids[@]}"}")
+    slot_names=("${next_names[@]+"${next_names[@]}"}")
+    slot_logs=("${next_logs[@]+"${next_logs[@]}"}")
+  }
+
+  while IFS=$'\t' read -r dir_name url rev; do
+    while (( ${#slot_pids[@]} >= max_jobs )); do
+      sleep 0.1
+      reap_materialize_slots
+    done
+    log_file="$scratch_dir/mat.${dir_name}.log"
+    : > "$log_file"
+    (
+      trap - EXIT INT TERM
+      materialize_one_dep "$dir_name" "$url" "$rev" "$log_file"
+    ) &
+    slot_pids+=("$!")
+    slot_names+=("$dir_name")
+    slot_logs+=("$log_file")
+  done < "$ordered_tsv"
+
+  for (( idx = 0; idx < ${#slot_pids[@]}; idx++ )); do
+    pid="${slot_pids[$idx]}"
+    name="${slot_names[$idx]}"
+    log_file="${slot_logs[$idx]}"
+    rc=0
+    wait "$pid" || rc=$?
+    if [[ "$rc" != 0 ]]; then
+      echo "ci-packages: materialize-deps failed for ${name} (exit ${rc})" >&2
+      if [[ -s "$log_file" ]]; then
+        tail -n 20 "$log_file" >&2
+      fi
+      failed=1
+    fi
+  done
+
+  if [[ "$failed" != 0 ]]; then
+    return 1
+  fi
+  echo "ci-packages: materialized ${parsed_count} locked git dependencies in $((SECONDS - t0))s"
+}
+
+fetch_and_stage_mathlib_cone() {
+  local stage_dir="$1" out_tag_file="$2" out_digest_file="$3"
   local cur_tc='' cur_man='' cur_imp='' cur_tag=''
   if ! compute_mathlib_cone_metadata cur_tc cur_man cur_imp cur_tag; then
     echo 'ci-packages: failed to compute local Mathlib cone key; falling back to cold provision'
-    return 0
+    return 1
   fi
-  if [[ "$pin_tc" != "$cur_tc" || "$pin_man" != "$cur_man" || "$pin_imp" != "$cur_imp" ]]; then
+  if [[ "$PIN_TOOLCHAIN_SHA256" != "$cur_tc" ||
+        "$PIN_MANIFEST_SHA256" != "$cur_man" ||
+        "$PIN_CONE_IMPORTS_SHA256" != "$cur_imp" ]]; then
     echo "ci-packages: $PIN_FILE does not match current lean-toolchain/lake-manifest.json/Mathlib cone ($cur_tag); falling back to cold provision"
-    return 0
+    return 1
   fi
 
   ensure_scratch
   local auth_cfg="$scratch_dir/auth.mathlib.cfg"
   local manifest_file="$scratch_dir/manifest.mathlib.json"
   local blob_file="$scratch_dir/mathlib-cone.tar.zst"
-  local stage_dir="$scratch_dir/stage-mathlib"
   local layer_digest='' layer_size=''
 
   if ! ghcr_fetch_auth_config "$PKG_MATHLIB_CONE" pull "$auth_cfg"; then
     echo 'ci-packages: failed to obtain read-only GHCR pull token for acorn-mathlib-cone; falling back to cold provision'
-    return 0
+    return 1
   fi
-  if ! ghcr_get_manifest_by_digest "$PKG_MATHLIB_CONE" "$pin_digest" "$auth_cfg" "$manifest_file"; then
-    echo "ci-packages: failed to fetch verified manifest acorn-mathlib-cone@${pin_digest}; falling back to cold provision"
-    return 0
+  if ! ghcr_get_manifest_by_digest "$PKG_MATHLIB_CONE" "$PIN_MATHLIB_CONE_DIGEST" "$auth_cfg" "$manifest_file"; then
+    echo "ci-packages: failed to fetch verified manifest acorn-mathlib-cone@${PIN_MATHLIB_CONE_DIGEST}; falling back to cold provision"
+    return 1
   fi
   if ! parse_single_layer_manifest "$manifest_file" "$PKG_MATHLIB_CONE" "$cur_tag" '' layer_digest layer_size; then
     echo "ci-packages: invalid or mismatched acorn-mathlib-cone manifest (expected ${cur_tag}); falling back to cold provision"
-    return 0
+    return 1
   fi
   if ! ghcr_get_blob_by_digest "$PKG_MATHLIB_CONE" "$layer_digest" "$layer_size" "$auth_cfg" "$blob_file"; then
     echo "ci-packages: failed to fetch verified blob ${layer_digest}; falling back to cold provision"
-    return 0
+    return 1
   fi
   if ! audit_tar_zst mathlib-cone "$blob_file"; then
     echo 'ci-packages: acorn-mathlib-cone archive failed safety audit; falling back to cold provision'
-    return 0
+    return 1
   fi
 
   mkdir -p "$stage_dir"
   if ! zstd -dc -- "$blob_file" | tar -xf - -C "$stage_dir"; then
     echo 'ci-packages: failed to unpack acorn-mathlib-cone into staging dir; falling back to cold provision'
-    return 0
+    return 1
   fi
   if ! verify_staged_tree_regular_only "$stage_dir"; then
     echo 'ci-packages: staged acorn-mathlib-cone failed regular-file audit; falling back to cold provision'
-    return 0
+    return 1
   fi
   if [[ ! -f "$stage_dir/lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean" ||
         ! -f "$stage_dir/lean/.lake/packages/mathlib/.lake/build/ir/Mathlib.c" ]]; then
     echo 'ci-packages: staged acorn-mathlib-cone lacks Mathlib.olean or ir/Mathlib.c; falling back to cold provision'
-    return 0
+    return 1
   fi
 
+  printf '%s\n' "$cur_tag" > "$out_tag_file"
+  printf '%s\n' "$PIN_MATHLIB_CONE_DIGEST" > "$out_digest_file"
+}
+
+install_staged_mathlib_cone() {
+  local stage_dir="$1" _ismc_out_count="$2"
   if ! ensure_workspace_dir 'lean/.lake/packages'; then
     echo 'ci-packages: workspace lean/.lake/packages failed containment check; falling back to cold provision'
-    return 0
+    return 1
   fi
 
   local pkg src_pkg dst_pkg restored_pkgs=0
@@ -1073,17 +1401,597 @@ cmd_restore_mathlib_cone() {
     src_pkg="$stage_dir/lean/.lake/packages/$pkg"
     dst_pkg="lean/.lake/packages/$pkg"
     if [[ -d "$src_pkg" ]]; then
-      if [[ -L "$dst_pkg" ]]; then
-        echo "ci-packages: refusing symlinked destination $dst_pkg; falling back to cold provision"
-        return 0
+      if [[ -L "$dst_pkg" || ( -e "$dst_pkg" && ! -d "$dst_pkg" ) ]]; then
+        echo "ci-packages: refusing symlinked or non-directory destination $dst_pkg; falling back to cold provision"
+        return 1
       fi
-      rm -rf -- "$dst_pkg"
-      mv -- "$src_pkg" "$dst_pkg"
-      restored_pkgs=$((restored_pkgs + 1))
+      if [[ -d "$dst_pkg/.git" && ! -L "$dst_pkg/.git" ]]; then
+        if [[ ! -f "$dst_pkg/LICENSE" || -L "$dst_pkg/LICENSE" || ! -s "$dst_pkg/LICENSE" ]]; then
+          echo "ci-packages: missing required regular LICENSE in materialized checkout $dst_pkg; falling back to cold provision"
+          return 1
+        fi
+        if [[ -d "$src_pkg/.lake/build" && ! -L "$src_pkg/.lake/build" ]]; then
+          if ! atomic_install_lake_build "$dst_pkg" "$src_pkg/.lake/build"; then
+            echo "ci-packages: failed to overlay .lake/build into $dst_pkg; falling back to cold provision"
+            return 1
+          fi
+          restored_pkgs=$((restored_pkgs + 1))
+        fi
+      else
+        if [[ ! -f "$src_pkg/LICENSE" || -L "$src_pkg/LICENSE" || ! -s "$src_pkg/LICENSE" ]]; then
+          echo "ci-packages: staged package lacks required regular LICENSE: $src_pkg/LICENSE"
+          return 1
+        fi
+        rm -rf -- "$dst_pkg"
+        mv -- "$src_pkg" "$dst_pkg"
+        restored_pkgs=$((restored_pkgs + 1))
+      fi
     fi
   done
 
+  printf -v "$_ismc_out_count" '%s' "$restored_pkgs"
+}
+
+cmd_restore_mathlib_cone() {
+  if (( $# != 0 )); then
+    usage
+    exit 2
+  fi
+  if [[ "$(uname -s)-$(uname -m)" != 'Linux-x86_64' ]]; then
+    echo "ci-packages: skipping Linux-x86_64 ${PKG_MATHLIB_CONE} restore on $(uname -s)-$(uname -m)"
+    return 0
+  fi
+  if [[ "${ACORN_DISABLE_GHCR_RESTORE:-0}" == '1' ]]; then
+    echo "ci-packages: GHCR restore disabled (ACORN_DISABLE_GHCR_RESTORE=1); skipping ${PKG_MATHLIB_CONE}"
+    return 0
+  fi
+  if [[ ! -e "$PIN_FILE" ]]; then
+    echo "ci-packages: $PIN_FILE not present; falling back to cold provision"
+    return 0
+  fi
+  if ! require_tools git awk sort openssl curl jq tar zstd find; then
+    echo 'ci-packages: missing restore prerequisites; falling back to cold provision'
+    return 0
+  fi
+  if ! parse_ci_packages_pin "$PIN_FILE"; then
+    echo "ci-packages: $PIN_FILE is non-regular or malformed; falling back to cold provision"
+    return 0
+  fi
+
+  ensure_scratch
+  local stage_dir="$scratch_dir/stage-mathlib"
+  local tag_file="$scratch_dir/mathlib.tag"
+  local dig_file="$scratch_dir/mathlib.digest"
+  local cur_tag='' pin_digest='' restored_pkgs=0
+
+  if ! fetch_and_stage_mathlib_cone "$stage_dir" "$tag_file" "$dig_file"; then
+    return 0
+  fi
+  IFS= read -r cur_tag < "$tag_file" || true
+  IFS= read -r pin_digest < "$dig_file" || true
+  if ! install_staged_mathlib_cone "$stage_dir" restored_pkgs; then
+    return 0
+  fi
+
   echo "ci-packages: restored ${PKG_MATHLIB_CONE}@${pin_digest} (${restored_pkgs} packages for ${cur_tag})"
+}
+
+read_manifest_dep_rev() {
+  local target_dir="$1"
+  [[ -f lean/lake-manifest.json && ! -L lean/lake-manifest.json ]] || return 1
+  jq -er --arg dir "$target_dir" '
+    select(type == "object" and (.packages | type == "array")) |
+    [ .packages[] | select(
+        type == "object" and
+        .type == "git" and
+        .subDir == null and
+        ((.name | type == "string") and ((.name | gsub("^«|»$"; "")) == $dir)) and
+        (.rev | type == "string" and test("^[0-9a-f]{40}$"))
+      ) ] |
+    select(length == 1) | .[0].rev
+  ' lean/lake-manifest.json
+}
+
+audit_tool_build_tar_zst() {
+  local tar_zst="$1"
+  [[ -f "$tar_zst" && ! -L "$tar_zst" ]] || {
+    echo "ci-packages: tool archive is not a regular file: $tar_zst" >&2
+    return 1
+  }
+
+  zstd -dc -- "$tar_zst" | tar -tvf - | awk '
+    BEGIN { count = 0; failed = 0 }
+    {
+      count++
+      t = substr($0, 1, 1)
+      if (t != "-" && t != "d") {
+        print "ci-packages: refusing non-regular/non-dir tool tar entry: " $0 > "/dev/stderr"
+        failed = 1
+        exit 1
+      }
+      if (index($0, " -> ") > 0 || index($0, " link to ") > 0) {
+        print "ci-packages: refusing symlink or hardlink tool tar entry: " $0 > "/dev/stderr"
+        failed = 1
+        exit 1
+      }
+    }
+    END {
+      if (failed) exit 1
+      if (count == 0) {
+        print "ci-packages: refusing empty tool tar archive" > "/dev/stderr"
+        exit 1
+      }
+    }
+  ' || return 1
+
+  zstd -dc -- "$tar_zst" | tar -tf - | awk '
+    BEGIN { count = 0; failed = 0 }
+    {
+      count++
+      p = $0
+      if (p ~ /^\// || p ~ /(^|\/)\.\.(\/|$)/ || p ~ /\r/) {
+        print "ci-packages: refusing unsafe tool tar path: " p > "/dev/stderr"
+        failed = 1
+        exit 1
+      }
+      if (p !~ /^\.lake\/build(\/.*)?$/) {
+        print "ci-packages: refusing out-of-scope tool tar path: " p > "/dev/stderr"
+        failed = 1
+        exit 1
+      }
+      if (p ~ /\.rsp$/ || p ~ /(^|\/)\.git(\/|$)/ || p ~ /\.bc\.o(\.trace)?$/) {
+        print "ci-packages: refusing forbidden tool tar path: " p > "/dev/stderr"
+        failed = 1
+        exit 1
+      }
+    }
+    END {
+      if (failed) exit 1
+      if (count == 0) {
+        print "ci-packages: refusing empty tool tar listing" > "/dev/stderr"
+        exit 1
+      }
+    }
+  ' || return 1
+}
+
+verify_tool_build_sha256_manifest() {
+  local stage_dir="$1" sha_file="$2" expected_count="$3"
+  local listed_paths="$scratch_dir/tool.listed.paths"
+  local actual_paths="$scratch_dir/tool.actual.paths"
+  local line_count=''
+
+  if ! awk -v out_paths="$listed_paths" '
+    BEGIN { count = 0; failed = 0 }
+    {
+      line = $0
+      if (index(line, "\r") > 0) {
+        print "ci-packages: CR character in sha256 manifest" > "/dev/stderr"
+        failed = 1
+        exit 1
+      }
+      if (length(line) < 67 || substr(line, 65, 2) != "  ") {
+        print "ci-packages: malformed sha256 manifest line" > "/dev/stderr"
+        failed = 1
+        exit 1
+      }
+      h = substr(line, 1, 64)
+      rel = substr(line, 67)
+      if (h !~ /^[0-9a-f]+$/ || length(h) != 64) {
+        print "ci-packages: invalid hex digest in sha256 manifest" > "/dev/stderr"
+        failed = 1
+        exit 1
+      }
+      if (rel ~ /^\// || rel ~ /(^|\/)\.\.(\/|$)/ || rel !~ /^\.lake\/build\/.+$/ || rel ~ /\.rsp$/) {
+        print "ci-packages: unsafe or out-of-scope path in sha256 manifest: " rel > "/dev/stderr"
+        failed = 1
+        exit 1
+      }
+      if (rel in seen) {
+        print "ci-packages: duplicate path in sha256 manifest: " rel > "/dev/stderr"
+        failed = 1
+        exit 1
+      }
+      seen[rel] = 1
+      count++
+      print rel > out_paths
+    }
+    END {
+      close(out_paths)
+      if (failed) exit 1
+      if (count == 0) {
+        print "ci-packages: empty sha256 manifest" > "/dev/stderr"
+        exit 1
+      }
+    }
+  ' "$sha_file"; then
+    return 1
+  fi
+
+  LC_ALL=C sort -o "$listed_paths" "$listed_paths"
+  line_count=$(wc -l < "$listed_paths" | awk '{print $1}')
+  if [[ "$line_count" != "$expected_count" ]]; then
+    echo "ci-packages: sha256 manifest file count mismatch (got $line_count, expected $expected_count)" >&2
+    return 1
+  fi
+
+  (cd "$stage_dir" && find .lake/build -type f -print | LC_ALL=C sort) > "$actual_paths" || return 1
+  if ! cmp -s "$listed_paths" "$actual_paths"; then
+    echo 'ci-packages: unpacked tool build file inventory does not match sha256 manifest' >&2
+    return 1
+  fi
+
+  if command -v sha256sum >/dev/null 2>&1; then
+    (cd "$stage_dir" && sha256sum --check --strict --status "$sha_file") || {
+      echo 'ci-packages: unpacked tool build failed per-file sha256sum verification' >&2
+      return 1
+    }
+  elif command -v shasum >/dev/null 2>&1; then
+    (cd "$stage_dir" && shasum -a 256 --check --status "$sha_file") || {
+      echo 'ci-packages: unpacked tool build failed per-file shasum verification' >&2
+      return 1
+    }
+  else
+    local line expected_hash rel_path actual_hash
+    while IFS= read -r line; do
+      expected_hash="${line:0:64}"
+      rel_path="${line:66}"
+      actual_hash=$(sha256_file "${stage_dir}/${rel_path}") || return 1
+      if [[ "$actual_hash" != "$expected_hash" ]]; then
+        echo "ci-packages: unpacked file SHA-256 mismatch: $rel_path" >&2
+        return 1
+      fi
+    done < "$sha_file"
+  fi
+}
+
+fetch_and_stage_tool_build() {
+  local pkg="$1" dep_dir="$2" source_repo="$3" pin_ver="$4" pin_rev="$5" pin_digest="$6" stage_dir="$7"
+  local manifest_rev='' local_toolchain=''
+  local ver_bare="${pin_ver#v}"
+
+  if ! manifest_rev=$(read_manifest_dep_rev "$dep_dir") || [[ "$manifest_rev" != "$pin_rev" ]]; then
+    echo "ci-packages: lake-manifest.json rev for ${dep_dir} (${manifest_rev:-missing}) does not match pin (${pin_rev}); falling back to cold build"
+    return 1
+  fi
+  [[ -f lean/lean-toolchain && ! -L lean/lean-toolchain ]] || {
+    echo 'ci-packages: missing regular file lean/lean-toolchain' >&2
+    return 1
+  }
+  local_toolchain=$(tr -d ' \t\r\n' < lean/lean-toolchain)
+  [[ -n "$local_toolchain" ]] || return 1
+
+  ensure_scratch
+  local auth_cfg="$scratch_dir/auth.${pkg}.cfg"
+  local manifest_file="$scratch_dir/manifest.${pkg}.json"
+  local cfg_file="$scratch_dir/config.${pkg}.json"
+  local tar_file="$scratch_dir/${pkg}.tar.zst"
+  local sha_file="$scratch_dir/${pkg}.sha256"
+
+  if ! ghcr_fetch_auth_config "$pkg" pull "$auth_cfg"; then
+    echo "ci-packages: failed to obtain read-only GHCR pull token for ${pkg}; falling back to cold build"
+    return 1
+  fi
+  if ! ghcr_get_manifest_by_digest "$pkg" "$pin_digest" "$auth_cfg" "$manifest_file"; then
+    echo "ci-packages: failed to fetch verified manifest ${pkg}@${pin_digest}; falling back to cold build"
+    return 1
+  fi
+
+  local expected_artifact_type="application/vnd.rbeauchamp.${pkg}.v1"
+  local expected_cfg_media="application/vnd.rbeauchamp.${pkg}.config.v1+json"
+  local expected_tar_media="application/vnd.rbeauchamp.${pkg}.v1+tar+zstd"
+  local expected_source_url="https://github.com/${source_repo}"
+
+  if ! jq -e \
+    --arg media_type "$OCI_MANIFEST_MEDIA_TYPE" \
+    --arg artifact_type "$expected_artifact_type" \
+    --arg cfg_media "$expected_cfg_media" \
+    --arg tar_media "$expected_tar_media" \
+    --arg tar_title "${pkg}.tar.zst" \
+    --arg sha_title "${pkg}.sha256" \
+    --arg rev "$pin_rev" \
+    --arg source "$expected_source_url" \
+    --arg ver "$pin_ver" \
+    --arg ver_bare "$ver_bare" '
+      type == "object" and
+      .schemaVersion == 2 and
+      .mediaType == $media_type and
+      .artifactType == $artifact_type and
+      (.config | type == "object" and
+        .mediaType == $cfg_media and
+        (.digest | type == "string" and test("^sha256:[0-9a-f]{64}$")) and
+        (.size | type == "number" and . > 0 and (. == floor))) and
+      (.layers | type == "array" and length == 2) and
+      (.layers[0] | type == "object" and
+        .mediaType == $tar_media and
+        (.digest | type == "string" and test("^sha256:[0-9a-f]{64}$")) and
+        (.size | type == "number" and . > 0 and (. == floor)) and
+        (.annotations | type == "object" and
+          .["org.opencontainers.image.title"] == $tar_title)) and
+      (.layers[1] | type == "object" and
+        .mediaType == "text/plain" and
+        (.digest | type == "string" and test("^sha256:[0-9a-f]{64}$")) and
+        (.size | type == "number" and . > 0 and (. == floor)) and
+        (.annotations | type == "object" and
+          .["org.opencontainers.image.title"] == $sha_title)) and
+      (.annotations | type == "object" and
+        .["org.opencontainers.image.revision"] == $rev and
+        .["org.opencontainers.image.source"] == $source and
+        .["org.opencontainers.image.licenses"] == "MIT" and
+        (((.["org.opencontainers.image.version"] // null) == null) or
+          .["org.opencontainers.image.version"] == $ver_bare or
+          .["org.opencontainers.image.version"] == $ver))
+    ' "$manifest_file" >/dev/null; then
+    echo "ci-packages: OCI manifest failed validation for ${pkg}:${pin_ver}@${pin_digest}" >&2
+    return 1
+  fi
+
+  local cfg_digest cfg_size tar_digest tar_size sha_digest sha_size
+  cfg_digest=$(jq -er '.config.digest' "$manifest_file") || return 1
+  cfg_size=$(jq -er '.config.size' "$manifest_file") || return 1
+  tar_digest=$(jq -er '.layers[0].digest' "$manifest_file") || return 1
+  tar_size=$(jq -er '.layers[0].size' "$manifest_file") || return 1
+  sha_digest=$(jq -er '.layers[1].digest' "$manifest_file") || return 1
+  sha_size=$(jq -er '.layers[1].size' "$manifest_file") || return 1
+
+  if ! ghcr_get_blob_by_digest "$pkg" "$cfg_digest" "$cfg_size" "$auth_cfg" "$cfg_file"; then
+    echo "ci-packages: failed to fetch verified config blob for ${pkg}" >&2
+    return 1
+  fi
+
+  local tar_hex="${tar_digest#sha256:}"
+  local sha_hex="${sha_digest#sha256:}"
+  if ! jq -e \
+    --arg repo "$source_repo" \
+    --arg rev "$pin_rev" \
+    --arg toolchain "$local_toolchain" \
+    --arg ver "$pin_ver" \
+    --arg ver_bare "$ver_bare" \
+    --arg tar_name "${pkg}.tar.zst" \
+    --arg tar_media "$expected_tar_media" \
+    --arg tar_hex "$tar_hex" \
+    --argjson tar_size "$tar_size" \
+    --arg sha_name "${pkg}.sha256" \
+    --arg sha_hex "$sha_hex" \
+    --argjson sha_size "$sha_size" '
+      type == "object" and
+      .schema_version == 1 and
+      .platform == "linux-x86_64" and
+      .repository == $repo and
+      .commit == $rev and
+      .lean_toolchain == $toolchain and
+      (.file_count | type == "number" and . > 0 and (. == floor)) and
+      (((.version // null) == null) or .version == $ver_bare or .version == $ver) and
+      (.archive | type == "object" and
+        .filename == $tar_name and
+        .media_type == $tar_media and
+        .sha256 == $tar_hex and
+        .size == $tar_size) and
+      (.files_sha256_manifest | type == "object" and
+        .filename == $sha_name and
+        .media_type == "text/plain" and
+        .sha256 == $sha_hex and
+        .size == $sha_size)
+    ' "$cfg_file" >/dev/null; then
+    echo "ci-packages: OCI config failed validation for ${pkg}:${pin_ver}" >&2
+    return 1
+  fi
+
+  local file_count
+  file_count=$(jq -er '.file_count' "$cfg_file") || return 1
+
+  if ! ghcr_get_blob_by_digest "$pkg" "$tar_digest" "$tar_size" "$auth_cfg" "$tar_file"; then
+    echo "ci-packages: failed to fetch verified archive blob for ${pkg}" >&2
+    return 1
+  fi
+  if ! ghcr_get_blob_by_digest "$pkg" "$sha_digest" "$sha_size" "$auth_cfg" "$sha_file"; then
+    echo "ci-packages: failed to fetch verified sha256 manifest blob for ${pkg}" >&2
+    return 1
+  fi
+
+  if ! audit_tool_build_tar_zst "$tar_file"; then
+    echo "ci-packages: ${pkg} archive failed safety audit" >&2
+    return 1
+  fi
+
+  mkdir -p "$stage_dir"
+  if ! zstd -dc -- "$tar_file" | tar -xf - -C "$stage_dir"; then
+    echo "ci-packages: failed to unpack ${pkg} into staging dir" >&2
+    return 1
+  fi
+  if ! verify_staged_tree_regular_only "$stage_dir"; then
+    echo "ci-packages: staged ${pkg} failed regular-file audit" >&2
+    return 1
+  fi
+  if [[ ! -d "$stage_dir/.lake/build" || -L "$stage_dir/.lake/build" ]]; then
+    echo "ci-packages: staged ${pkg} lacks .lake/build directory" >&2
+    return 1
+  fi
+  if ! verify_tool_build_sha256_manifest "$stage_dir" "$sha_file" "$file_count"; then
+    echo "ci-packages: staged ${pkg} failed per-file SHA-256 verification" >&2
+    return 1
+  fi
+  if [[ "$dep_dir" == 'regula' ]]; then
+    if [[ ! -f "$stage_dir/.lake/build/bin/lint" || -L "$stage_dir/.lake/build/bin/lint" || ! -x "$stage_dir/.lake/build/bin/lint" ]]; then
+      echo 'ci-packages: staged regula-build lacks executable regular .lake/build/bin/lint' >&2
+      return 1
+    fi
+  fi
+}
+
+install_staged_tool_build() {
+  local dep_dir="$1" stage_dir="$2"
+  local dst_pkg="lean/.lake/packages/${dep_dir}"
+  if [[ ! -d "$dst_pkg/.git" || -L "$dst_pkg/.git" ]]; then
+    echo "ci-packages: materialized git checkout required before installing ${dep_dir} build: $dst_pkg" >&2
+    return 1
+  fi
+  atomic_install_lake_build "$dst_pkg" "$stage_dir/.lake/build"
+}
+
+cmd_restore_tool_builds() {
+  if (( $# != 0 )); then
+    usage
+    exit 2
+  fi
+  if [[ "$(uname -s)-$(uname -m)" != 'Linux-x86_64' ]]; then
+    echo "ci-packages: skipping Linux-x86_64 tool build restore on $(uname -s)-$(uname -m)"
+    return 0
+  fi
+  if [[ "${ACORN_DISABLE_GHCR_RESTORE:-0}" == '1' ]]; then
+    echo 'ci-packages: GHCR restore disabled (ACORN_DISABLE_GHCR_RESTORE=1); skipping tool builds'
+    return 0
+  fi
+  if [[ ! -e "$PIN_FILE" ]]; then
+    echo "ci-packages: $PIN_FILE not present; falling back to cold tool builds"
+    return 0
+  fi
+  if ! require_tools git awk sort openssl curl jq tar zstd find; then
+    echo 'ci-packages: missing restore prerequisites; falling back to cold tool builds'
+    return 0
+  fi
+  if ! parse_ci_packages_pin "$PIN_FILE"; then
+    echo "ci-packages: $PIN_FILE is non-regular or malformed; falling back to cold tool builds"
+    return 0
+  fi
+
+  ensure_scratch
+  local reg_stage="$scratch_dir/stage-regula"
+  local li_stage="$scratch_dir/stage-lean-intent"
+
+  if fetch_and_stage_tool_build "$PKG_REGULA_BUILD" 'regula' "$REGULA_SOURCE_REPO" \
+      "$PIN_REGULA_BUILD_VERSION" "$PIN_REGULA_BUILD_REV" "$PIN_REGULA_BUILD_DIGEST" "$reg_stage" &&
+      install_staged_tool_build 'regula' "$reg_stage"; then
+    echo "ci-packages: restored ${PKG_REGULA_BUILD}:${PIN_REGULA_BUILD_VERSION}@${PIN_REGULA_BUILD_DIGEST}"
+  else
+    echo "ci-packages: skipped ${PKG_REGULA_BUILD} restore; cold build will supply regula"
+  fi
+
+  if fetch_and_stage_tool_build "$PKG_LEAN_INTENT_BUILD" 'lean-intent' "$LEAN_INTENT_SOURCE_REPO" \
+      "$PIN_LEAN_INTENT_BUILD_VERSION" "$PIN_LEAN_INTENT_BUILD_REV" "$PIN_LEAN_INTENT_BUILD_DIGEST" "$li_stage" &&
+      install_staged_tool_build 'lean-intent' "$li_stage"; then
+    echo "ci-packages: restored ${PKG_LEAN_INTENT_BUILD}:${PIN_LEAN_INTENT_BUILD_VERSION}@${PIN_LEAN_INTENT_BUILD_DIGEST}"
+  else
+    echo "ci-packages: skipped ${PKG_LEAN_INTENT_BUILD} restore; cold build will supply lean-intent"
+  fi
+}
+
+run_in_subscratch() {
+  local scratch_dir="$1"
+  shift
+  trap - EXIT INT TERM
+  "$@"
+}
+
+cmd_restore_ci_deps() {
+  if (( $# != 0 )); then
+    usage
+    exit 2
+  fi
+  if [[ "$(uname -s)-$(uname -m)" != 'Linux-x86_64' ]]; then
+    echo "ci-packages: skipping Linux-x86_64 restore-ci-deps on $(uname -s)-$(uname -m)"
+    return 0
+  fi
+  if [[ "${ACORN_DISABLE_GHCR_RESTORE:-0}" == '1' ]]; then
+    echo 'ci-packages: GHCR restore disabled (ACORN_DISABLE_GHCR_RESTORE=1); falling back to cold provision'
+    return 0
+  fi
+  if [[ ! -e "$PIN_FILE" ]]; then
+    echo "ci-packages: $PIN_FILE not present; falling back to cold provision"
+    return 0
+  fi
+  if ! require_tools git awk sort openssl curl jq tar zstd find; then
+    echo 'ci-packages: missing restore prerequisites; falling back to cold provision'
+    return 0
+  fi
+  if ! parse_ci_packages_pin "$PIN_FILE"; then
+    echo "ci-packages: $PIN_FILE is non-regular or malformed; falling back to cold provision"
+    return 0
+  fi
+
+  ensure_scratch
+  local t0="$SECONDS"
+  local parent_scratch="$scratch_dir"
+  local mat_sub="$parent_scratch/sub-mat"
+  local cone_sub="$parent_scratch/sub-cone"
+  local reg_sub="$parent_scratch/sub-regula"
+  local li_sub="$parent_scratch/sub-lean-intent"
+  local cone_stage="$parent_scratch/stage-mathlib"
+  local reg_stage="$parent_scratch/stage-regula"
+  local li_stage="$parent_scratch/stage-lean-intent"
+  local cone_tag_file="$parent_scratch/mathlib.tag"
+  local cone_dig_file="$parent_scratch/mathlib.digest"
+  local mat_log="$parent_scratch/mat.log"
+  local cone_log="$parent_scratch/cone.log"
+  local reg_log="$parent_scratch/regula.log"
+  local li_log="$parent_scratch/lean-intent.log"
+  mkdir -p "$mat_sub" "$cone_sub" "$reg_sub" "$li_sub"
+
+  local mat_pid='' cone_pid='' reg_pid='' li_pid=''
+  local mat_rc=0 cone_rc=0 reg_rc=0 li_rc=0
+
+  ( run_in_subscratch "$mat_sub" cmd_materialize_deps ) > "$mat_log" 2>&1 &
+  mat_pid=$!
+
+  ( run_in_subscratch "$cone_sub" fetch_and_stage_mathlib_cone "$cone_stage" "$cone_tag_file" "$cone_dig_file" ) > "$cone_log" 2>&1 &
+  cone_pid=$!
+
+  ( run_in_subscratch "$reg_sub" fetch_and_stage_tool_build "$PKG_REGULA_BUILD" 'regula' "$REGULA_SOURCE_REPO" \
+      "$PIN_REGULA_BUILD_VERSION" "$PIN_REGULA_BUILD_REV" "$PIN_REGULA_BUILD_DIGEST" "$reg_stage" ) > "$reg_log" 2>&1 &
+  reg_pid=$!
+
+  ( run_in_subscratch "$li_sub" fetch_and_stage_tool_build "$PKG_LEAN_INTENT_BUILD" 'lean-intent' "$LEAN_INTENT_SOURCE_REPO" \
+      "$PIN_LEAN_INTENT_BUILD_VERSION" "$PIN_LEAN_INTENT_BUILD_REV" "$PIN_LEAN_INTENT_BUILD_DIGEST" "$li_stage" ) > "$li_log" 2>&1 &
+  li_pid=$!
+
+  wait "$mat_pid" || mat_rc=$?
+  wait "$cone_pid" || cone_rc=$?
+  wait "$reg_pid" || reg_rc=$?
+  wait "$li_pid" || li_rc=$?
+
+  [[ -s "$mat_log" ]] && cat "$mat_log"
+  [[ -s "$cone_log" ]] && cat "$cone_log"
+  [[ -s "$reg_log" ]] && cat "$reg_log"
+  [[ -s "$li_log" ]] && cat "$li_log"
+
+  if [[ "$mat_rc" != 0 ]]; then
+    echo "ci-packages: materialize-deps failed (exit ${mat_rc}); skipping GHCR overlays so cold provision takes over ($((SECONDS - t0))s)"
+    return 0
+  fi
+
+  local cone_status='skipped' reg_status='skipped' li_status='skipped'
+  local cur_tag='' pin_digest='' restored_pkgs=0
+
+  if [[ "$cone_rc" == 0 ]]; then
+    IFS= read -r cur_tag < "$cone_tag_file" || true
+    IFS= read -r pin_digest < "$cone_dig_file" || true
+    if install_staged_mathlib_cone "$cone_stage" restored_pkgs; then
+      cone_status="restored (${restored_pkgs} pkgs, ${cur_tag})"
+      echo "ci-packages: restored ${PKG_MATHLIB_CONE}@${pin_digest} (${restored_pkgs} packages for ${cur_tag})"
+    else
+      cone_status='install-failed'
+    fi
+  fi
+
+  if [[ "$reg_rc" == 0 ]]; then
+    if install_staged_tool_build 'regula' "$reg_stage"; then
+      reg_status="restored (${PIN_REGULA_BUILD_VERSION})"
+      echo "ci-packages: restored ${PKG_REGULA_BUILD}:${PIN_REGULA_BUILD_VERSION}@${PIN_REGULA_BUILD_DIGEST}"
+    else
+      reg_status='install-failed'
+    fi
+  fi
+
+  if [[ "$li_rc" == 0 ]]; then
+    if install_staged_tool_build 'lean-intent' "$li_stage"; then
+      li_status="restored (${PIN_LEAN_INTENT_BUILD_VERSION})"
+      echo "ci-packages: restored ${PKG_LEAN_INTENT_BUILD}:${PIN_LEAN_INTENT_BUILD_VERSION}@${PIN_LEAN_INTENT_BUILD_DIGEST}"
+    else
+      li_status='install-failed'
+    fi
+  fi
+
+  echo "ci-packages: restore-ci-deps finished in $((SECONDS - t0))s (mathlib-cone=${cone_status}, regula-build=${reg_status}, lean-intent-build=${li_status})"
 }
 
 # Verify Sigstore SLSA Provenance v1 attestation for acorn-main-base against the
@@ -1203,6 +2111,14 @@ cmd_restore_main_base() {
   if (( $# > 1 )); then
     usage
     exit 2
+  fi
+  if [[ "$(uname -s)-$(uname -m)" != 'Linux-x86_64' ]]; then
+    echo "ci-packages: skipping Linux-x86_64 ${PKG_MAIN_BASE} restore on $(uname -s)-$(uname -m)"
+    return 0
+  fi
+  if [[ "${ACORN_DISABLE_GHCR_RESTORE:-0}" == '1' ]]; then
+    echo "ci-packages: GHCR restore disabled (ACORN_DISABLE_GHCR_RESTORE=1); skipping ${PKG_MAIN_BASE}"
+    return 0
   fi
   local base_ref="${1:-origin/main}"
   if ! require_tools git awk sort openssl curl jq tar zstd gh; then
@@ -1977,7 +2893,10 @@ shift
 case "$cmd" in
   compute-dirty-cone) cmd_compute_dirty_cone "$@" ;;
   mathlib-cone-key) cmd_mathlib_cone_key "$@" ;;
+  materialize-deps) cmd_materialize_deps "$@" ;;
   restore-mathlib-cone) cmd_restore_mathlib_cone "$@" ;;
+  restore-tool-builds) cmd_restore_tool_builds "$@" ;;
+  restore-ci-deps) cmd_restore_ci_deps "$@" ;;
   restore-main-base) cmd_restore_main_base "$@" ;;
   check-tag) cmd_check_tag "$@" ;;
   pack-mathlib-cone) cmd_pack_mathlib_cone "$@" ;;

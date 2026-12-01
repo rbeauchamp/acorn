@@ -183,18 +183,19 @@ correspondence arguments connecting the required guarantees to the new execution
 ## Evidence for performance claims
 
 Keep contributor verification economical within its full admission contract.
-The merge gate reuses only pinned dependencies, as described in
-[verification](verification.md#build-and-source-inventory): the no-mistakes
-pipeline reuses provisioned outputs only while a run's toolchain, lock and pin
-files match the base commit. A changed set of Regula or lean-intent modules that
-the intent bridge, decision registries or checkers import keeps the same locked dependencies, and Lake builds
-only the added ones.
-Provisioning is stored apart from every run's checks, so a project failure does
-not discard useful provisioning work. On GitHub the verification workflow stores
-nothing between runs: each run provisions the dependencies from their pinned
-sources. Project outputs still build cold in every
-gate run. One run of `./scripts/verify.sh` bounds the cold build and every check
-with one fixed deadline. The gate runs the command twice, each run under its own
+Local `no-mistakes` pipeline runs reuse only provisioned dependencies (storing
+them apart from each run's checks and reusing them only while a run's
+toolchain, lock and pin files match the base commit, so a project failure does
+not discard provisioning work) and build project outputs cold in every run; a
+changed set of Regula or lean-intent modules that the intent bridge, decision
+registries or checkers import keeps the same locked dependencies and Lake
+builds only the added ones. On GitHub the verification workflow stores nothing
+between runs and uses no Actions cache, restoring SHA-256-pinned GHCR
+dependency builds and Sigstore-attested `acorn-main-base` clean-module outputs
+read-only with automatic cold fallback as detailed in
+[verification](verification.md#build-and-source-inventory). One run of
+`./scripts/verify.sh` bounds the cold build and every check with one fixed
+deadline. The gate runs the command twice, each run under its own
 deadline: `./scripts/verify.sh build-executing` selects every active
 (non-archive), non-deferred module outside `AcornVerif` except the
 `AcornTools.AxiomPins` modules (`lean/AcornTools/AxiomPins/*.lean`), and every
@@ -220,10 +221,11 @@ Within one verification process, reuse imported compiler data across consumers
 and isolated entry environments. Retain compiler ownership, duplicate-declaration
 refusals and each entry's actual import closure. Shared memory must outlive every
 consumer; never free one environment's regions while a sibling still uses them.
-After ordinary verification passes in `scripts/gate.sh`, run the post-verification
-checks (`lean-intent`, `frame-check`, `check-owners-log` and the SHA-256-verified
-`no-comments` check, after bounded upfront admission refusing Lake reconfiguring
-flags) sequentially in a background subshell beside the Regula audit, sizing
+After ordinary verification passes in `scripts/gate.sh`, run `lean-intent`,
+`frame-check` and `check-owners-log` concurrently followed by the
+SHA-256-verified `no-comments` check (after bounded upfront admission refusing
+Lake reconfiguring flags) in a background subshell beside the Regula audit,
+sizing
 `no-comments` worker concurrency (`clamp(cpus - 1, 1, 6)`) to leave headroom for
 Regula's parallelized kernel replay and limit concurrent worker parallelism
 (note this caps worker count rather than enforcing a hard combined-memory
