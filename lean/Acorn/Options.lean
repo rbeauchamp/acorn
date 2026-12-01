@@ -420,7 +420,7 @@ def Skill.terminateOptionCosted (skill : Skill actions config criterion dimensio
     (fun _ => do
       let policy ← skill.policy.terminalCosted (terminalCumulant (criterion.center reward 1 gain)
         (skill.interest.stoppingValue terminal potential) activation.previous)
-      Costed.pure { skill with policy })
+      Costed.pure { skill with policy, following := none })
     (fun _ => Costed.pure skill)
 
 def Skill.terminateOption (skill : Skill actions config criterion dimension discounts) (activation : OptionActivation mode)
@@ -433,9 +433,11 @@ theorem Skill.terminateOption_def (skill : Skill actions config criterion dimens
     (gain : RewardRate) :
     skill.terminateOption activation potential reward terminal gain =
       if activation.learning then
-        { skill with policy := (skill.policy.terminal
-          (terminalCumulant (criterion.center reward 1 gain)
-            (skill.interest.stoppingValue terminal potential) activation.previous)) }
+        { skill with
+          policy := (skill.policy.terminal
+            (terminalCumulant (criterion.center reward 1 gain)
+              (skill.interest.stoppingValue terminal potential) activation.previous))
+          following := none }
       else skill := by
   unfold Skill.terminateOption Skill.terminateOptionCosted
   rw [Costed.charge_val, Costed.ite_val]
@@ -567,5 +569,11 @@ theorem Skill.terminal_owners (skill : Skill actions config criterion dimension 
     (skill.terminateOption activation potential reward terminal gain).model = skill.model := by
   rw [Skill.terminateOption_def]
   split <;> exact ⟨rfl, rfl⟩
+
+theorem Skill.terminateOption_unlinked (skill : Skill actions config criterion dimension discounts)
+    (activation : OptionActivation mode) (potential : Potential) (reward terminal : Binary32)
+    (gain : RewardRate) (learning : activation.learning = true) :
+    (skill.terminateOption activation potential reward terminal gain).following = none := by
+  simp [Skill.terminateOption_def, learning]
 
 end Acorn.Features
