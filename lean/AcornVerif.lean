@@ -95,3 +95,9 @@ public import AcornVerif.Rng
 public import AcornVerif.WorldGoals
 public import AcornVerif.CurrentMemoryFinite
 public import AcornVerif.ChallengeFindings
+public import AcornVerif.PolyKernel
+public import AcornVerif.Comparators
+public import AcornVerif.Frame2
+public import AcornVerif.NonInterference
+public import AcornVerif.CompositionLaws
+public import AcornVerif.Targets.TrackBRung

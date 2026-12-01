@@ -1,12 +1,18 @@
 module
 
 import AcornTools.AxiomPins.Core
+import AcornVerif.Comparators
+import AcornVerif.CompositionLaws
 import AcornVerif.Concealment
 import AcornVerif.Coverage
 import AcornVerif.DrawFirst
+import AcornVerif.Frame2
+import AcornVerif.NonInterference
+import AcornVerif.PolyKernel
 import AcornVerif.Replay
 import AcornVerif.Resource.WordKernel
 import AcornVerif.StepParts
+import AcornVerif.Targets.TrackBRung
 import AcornVerif.Visits
 import AcornVerif.WorldClass
 
@@ -86,6 +92,34 @@ private def pins01 : Array (Lean.Name × Array Lean.Name) := #[
   (`AcornVerif.Kernel.Moving.interact_commutes,
     #[`propext]),
   (`AcornVerif.StepParts.executedParts_agent,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyKernel.loop_ofKernel_toKernel,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PolyKernel.loop_ofKernel_ofKernelWith,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Comparators.twoPhaseSwitch_stopsLearning_separated,
+    #[`propext, `Quot.sound]),
+  (`AcornVerif.Comparators.cuedBit_rewardOnly_separated,
+    #[`propext, `Quot.sound]),
+  (`AcornVerif.Comparators.poly_twoPhaseSwitch_separated,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Frame2.inhabited_monolithic,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Frame2.inhabited_compositional,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Frame2.inhabited_highProb,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Frame2.inhabited_expectedRegret,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.NonInterference.equiToggleLearner_equivariant,
+    #[`propext, `Quot.sound]),
+  (`AcornVerif.NonInterference.hardcodedCue_fails_obsRelabelInvariant,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.CompositionLaws.PublishedScalarSeat.producer_output_independent,
+    #[]),
+  (`AcornVerif.CompositionLaws.ExactCodec.roundtrip_exact,
+    #[]),
+  (`AcornVerif.Targets.TrackBRung.inhabited_draft,
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 
