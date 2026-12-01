@@ -1864,7 +1864,7 @@ After pre-build admission passes, the script appends an isolated
 `@[default_target]` *AcornCandidate* library with Acorn's *nativeFloatFlags* in
 the temporary workspace, copies `lean/.lake/packages` (and compiled `lean/`
 build outputs when present), unsets `REGULA_FULL`, `REGULA_PROOF`,
-`REGULA_SHARD`, and `REGULA_RECEIPT_OUT`, sets
+*REGULA_SHARD*, and *REGULA_RECEIPT_OUT*, sets
 `LAKE_ARTIFACT_CACHE=false`, and runs `lake build --offline --no-cache --wfail`
 followed by `lake lint`, passing only when `lake lint` exits `0` with Regula's
 exact proof-verdict pass line on the temporary workspace's `lean/` directory.
