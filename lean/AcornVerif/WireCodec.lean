@@ -818,12 +818,12 @@ theorem session_refuses_after_close {w : WireInterface} {AgentState : Type}
     (msg : HostMessage w.iface) :
     Session.step ops (.closed completed reason) msg = .error .sessionClosed := rfl
 
-theorem session_handleFrame_rejects_invalid_before_step {w : WireInterface} {AgentState : Type}
+theorem session_handlePayload_rejects_invalid_before_step {w : WireInterface} {AgentState : Type}
     (ops : WireAgentOps w AgentState) (phase : SessionPhase AgentState)
-    (frame : List UInt8) (err : WireError)
-    (hBad : decodeFramedHostMessage w frame = .error err) :
-    Session.handleFrame ops phase frame = .error err := by
-  unfold Session.handleFrame
+    (payload : List UInt8) (err : WireError)
+    (hBad : decodePayloadExact (hostMessageFormat w) payload = .error err) :
+    Session.handlePayload ops phase payload = .error err := by
+  unfold Session.handlePayload
   rw [hBad]
   rfl
 
@@ -835,72 +835,66 @@ theorem session_openPayload_rejects_stepPercept {AgentState : WireInterface → 
   unfold Session.openPayload
   simp only [hNotOver, ↓reduceIte, beq_self_eq_true]
 
-theorem conformance_canonicalRoundtrip_universal (w : WireInterface) (h : Handshake)
-    (ack : HandshakeAck) (p : StepPercept w.iface) (a : StepAction w.iface)
-    (c : SessionClose) :
-    Conformance.checkCanonicalRoundtrip w h ack p a c = true := by
-  have hHost : ∀ msg : HostMessage w.iface,
-      (encodeFramedHostMessage w msg).length ≤ maxWireFrameBytes ∧
-        decodeFramedHostMessage w (encodeFramedHostMessage w msg) = .ok msg := fun msg =>
+theorem acorn_wireCodecConforms :
+    Conformance.WireCodecConforms
+      ⟨decodeFrameHeader, encodeFramedHostMessage, decodeFramedHostMessage,
+        encodeFramedAgentMessage, decodeFramedAgentMessage⟩ where
+  hostRoundtrip w msg :=
     ⟨framedHostMessageFormat_length_le w msg,
       decodeFramedExact_roundtrip (hostMessageFormat_exact w).lawful msg
         (hostMessageFormat_payload_bounded w msg)⟩
-  have hAgent : ∀ msg : AgentMessage w.iface,
-      (encodeFramedAgentMessage w msg).length ≤ maxWireFrameBytes ∧
-        decodeFramedAgentMessage w (encodeFramedAgentMessage w msg) = .ok msg := fun msg =>
+  hostCanonical w frame msg hDec :=
+    decodeFramedExact_canonical (hostMessageFormat_exact w).canonical frame msg hDec
+  agentRoundtrip w msg :=
     ⟨framedAgentMessageFormat_length_le w msg,
       decodeFramedExact_roundtrip (agentMessageFormat_exact w).lawful msg
         (agentMessageFormat_payload_bounded w msg)⟩
-  simp [Conformance.checkCanonicalRoundtrip, Conformance.expectOk, hHost, hAgent]
+  agentCanonical w frame msg hDec :=
+    decodeFramedExact_canonical (agentMessageFormat_exact w).canonical frame msg hDec
+  rejectsShortHeader := decodeFrameHeader_rejects_short
+  rejectsBadMagic := decodeFrameHeader_rejects_badMagic
+  rejectsOversizedHeader := decodeFrameHeader_rejects_oversized
+  rejectsOversizedHost w payload hOver hFit :=
+    decodeFramedExact_rejects_oversized (hostMessageFormat w) payload hOver hFit
+  rejectsOversizedAgent w payload hOver hFit :=
+    decodeFramedExact_rejects_oversized (agentMessageFormat w) payload hOver hFit
+  rejectsTruncatedHost w declaredLen tail hBound hShort :=
+    decodeFramedExact_rejects_truncated (hostMessageFormat w) declaredLen tail hBound hShort
+  rejectsTruncatedAgent w declaredLen tail hBound hShort :=
+    decodeFramedExact_rejects_truncated (agentMessageFormat w) declaredLen tail hBound hShort
+  rejectsOuterTrailingHost w payload extra hBound hNonEmpty :=
+    decodeFramedExact_rejects_outerTrailing (hostMessageFormat w) payload extra hBound hNonEmpty
+  rejectsOuterTrailingAgent w payload extra hBound hNonEmpty :=
+    decodeFramedExact_rejects_outerTrailing (agentMessageFormat w) payload extra hBound hNonEmpty
+  rejectsInnerTrailingHost w msg extra hBound hNonEmpty :=
+    decodeFramedExact_rejects_innerTrailing (hostMessageFormat_exact w).lawful msg extra hBound
+      hNonEmpty
+  rejectsInnerTrailingAgent w msg extra hBound hNonEmpty :=
+    decodeFramedExact_rejects_innerTrailing (agentMessageFormat_exact w).lawful msg extra hBound
+      hNonEmpty
 
-theorem conformance_versionMismatch_universal (w : WireInterface) (badVersion : ProtocolVersion)
-    (seed : UInt64) (hBad : badVersion ≠ currentProtocolVersion) :
-    Conformance.checkVersionMismatchRejected w badVersion seed = true := by
-  simp [Conformance.checkVersionMismatchRejected, Conformance.expectError,
-    session_handshake_rejects_badVersion _ ⟨badVersion, w, seed⟩ hBad]
+theorem acorn_wireSessionConforms :
+    Conformance.WireSessionConforms
+      ⟨@Session.step, @Session.handlePayload, @Session.openPayload⟩ where
+  rejectsBadVersion := session_handshake_rejects_badVersion
+  rejectsInterfaceMismatch := session_handshake_rejects_interfaceMismatch
+  activatesOnHandshake := session_handshake_activates
+  requiresHandshake := session_requires_handshake
+  rejectsDuplicateHandshake := session_rejects_duplicate_handshake
+  enforcesStepIndex := session_enforces_stepIndex
+  enforcesLegalAction := session_enforces_legalAction
+  rejectsIllegalAction := session_rejects_illegalAction
+  closesFromAwaiting _ _ := rfl
+  closesFromActive _ _ _ _ := rfl
+  refusesAfterClose := session_refuses_after_close
+  handlePayloadRejectsInvalid := session_handlePayload_rejects_invalid_before_step
+  openPayloadRejectsStepPercept := session_openPayload_rejects_stepPercept
 
-theorem conformance_handshakeBeforeStep_universal (w : WireInterface) (p : StepPercept w.iface) :
-    Conformance.checkHandshakeBeforeStep w p = true := by
-  simp [Conformance.checkHandshakeBeforeStep, session_requires_handshake]
-
-theorem conformance_closedAfterClose_universal (w : WireInterface) (seed : UInt64)
-    (c : SessionClose) (afterMsg : HostMessage w.iface) :
-    Conformance.checkClosedAfterClose w seed c afterMsg = true := by
-  simp [Conformance.checkClosedAfterClose, Session.step]
-
-theorem conformance_tier0Suite_allPassed :
-    Conformance.runTier0Suite.allPassed = true := by
-  have hCanon := conformance_canonicalRoundtrip_universal Conformance.tier0Interface
-    ⟨currentProtocolVersion, Conformance.tier0Interface, 7⟩
-    ⟨currentProtocolVersion, Conformance.stubAgentId, Conformance.stubBuildId,
-      Conformance.stubEnvelope⟩
-    (Conformance.tier0Percept 0) ⟨0, ⟨1, by decide⟩⟩ ⟨0, .normal⟩
-  have hVer := conformance_versionMismatch_universal Conformance.tier0Interface ⟨2, 0⟩ 7 (by decide)
-  have hMal : Conformance.checkMalformedFramesRejected Conformance.tier0Interface
-      ((hostMessageFormat Conformance.tier0Interface).encode (.close ⟨0, .normal⟩)) = true := by
-    decide
-  have hHbs := conformance_handshakeBeforeStep_universal Conformance.tier0Interface
-    (Conformance.tier0Percept 0)
-  have hFirst := Poly.ActionMask.firstLegal_allowed (Conformance.tier0Percept 0).percept.available
-  have hIllegal :
-      (Conformance.tier0Percept 0).percept.available.allowed[(⟨0, by decide⟩ :
-        PolyAction Conformance.tier0Interface.iface)] = false := rfl
-  have hMono : Conformance.checkStepIndexMonotonicity Conformance.tier0Interface 7
-      (Conformance.tier0Percept 0) (Conformance.tier0Percept 0) = true := by
-    simp only [Conformance.checkStepIndexMonotonicity, Session.step,
-      Conformance.firstLegalStubOps, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
-      hFirst]
-    rfl
-  have hStep0 : (Conformance.tier0Percept 0).stepIndex.toNat = 0 := rfl
-  have hMask : Conformance.checkActionMaskEnforced Conformance.tier0Interface 7
-      (Conformance.tier0Percept 0) ⟨0, by decide⟩ = true := by
-    simp only [Conformance.checkActionMaskEnforced, Session.step,
-      Conformance.constantActionStubOps, Conformance.firstLegalStubOps,
-      hStep0, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hIllegal, hFirst]
-    rfl
-  have hClose := conformance_closedAfterClose_universal Conformance.tier0Interface 7
-    ⟨0, .normal⟩ (.stepPercept (Conformance.tier0Percept 0))
-  simp only [Conformance.runTier0Suite, Conformance.ConformanceReport.allPassed,
-    hCanon, hVer, hMal, hHbs, hMono, hMask, hClose, Bool.and_self]
+theorem acorn_tier0Conformance :
+    Conformance.Tier0Conformance
+      ⟨decodeFrameHeader, encodeFramedHostMessage, decodeFramedHostMessage,
+        encodeFramedAgentMessage, decodeFramedAgentMessage⟩
+      ⟨@Session.step, @Session.handlePayload, @Session.openPayload⟩ :=
+  ⟨acorn_wireCodecConforms, acorn_wireSessionConforms⟩
 
 end AcornVerif.WireCodec

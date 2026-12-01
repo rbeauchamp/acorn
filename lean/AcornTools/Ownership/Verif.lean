@@ -104,8 +104,12 @@ def anchors : Array (Name × Name × Name) := #[
     `Acorn.Wire.decodeFramedExact),
   (`AcornVerif.WireCodec, `AcornVerif.WireCodec.session_enforces_legalAction,
     `Acorn.Wire.Session.step),
-  (`AcornVerif.WireCodec, `AcornVerif.WireCodec.conformance_tier0Suite_allPassed,
-    `Acorn.Wire.Conformance.runTier0Suite)
+  (`AcornVerif.WireCodec, `AcornVerif.WireCodec.acorn_tier0Conformance,
+    `Acorn.Wire.Conformance.Tier0Conformance),
+  (`AcornVerif.WireCodec, `AcornVerif.WireCodec.acorn_tier0Conformance,
+    `Acorn.Wire.Session.handlePayload),
+  (`AcornVerif.WireCodec, `AcornVerif.WireCodec.acorn_tier0Conformance,
+    `Acorn.Wire.Session.openPayload)
 ]
 
 end AcornOwnership.Verif

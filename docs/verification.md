@@ -1912,27 +1912,37 @@ releases exclusively over Acorn's public binary wire protocol:
   (`AcornVerif.WireCodec.session_enforces_legalAction`), and refusal after
   `Acorn.Wire.SessionClose`
   (`AcornVerif.WireCodec.session_refuses_after_close`).
-- **Public Tier-0 wire-conformance harness:** `Acorn.Wire.Conformance`
-  (`lean/Acorn/Wire/Conformance.lean`) provides pure executable Tier-0 protocol
-  conformance checks (`Acorn.Wire.Conformance.runTier0Suite`, containing zero
-  worlds and zero learner or agent runs), proved sound in
-  `AcornVerif.WireCodec`
-  (`AcornVerif.WireCodec.conformance_tier0Suite_allPassed` plus universal
-  soundness theorems).
+- **Formal Tier-0 wire-conformance contract:** `Acorn.Wire.Conformance`
+  (`lean/Acorn/Wire/Conformance.lean`) states the formal `Prop` Tier-0 protocol
+  conformance contracts (`Acorn.Wire.Conformance.WireCodecConforms`,
+  `Acorn.Wire.Conformance.WireSessionConforms`, and
+  `Acorn.Wire.Conformance.Tier0Conformance`) universally over arbitrary wire
+  codec and session implementations (containing zero fixtures, zero tests, and
+  zero agent runs), proved satisfied by Acorn's executed codec and session in
+  `AcornVerif.WireCodec` (`AcornVerif.WireCodec.acorn_tier0Conformance`).
 - **Compile-time capability-locked binary pipe transport and entry point:**
-  `Acorn.Host.Wire.Transport` (`lean/Acorn/Host/Wire/Transport.lean`) and
-  `Entry.WireAgent` (`lean/Entry/WireAgent.lean`, executable `wire-agent`,
-  protected in `.github/CODEOWNERS`) communicate strictly over pre-opened
-  standard input, standard output, and standard error binary streams using the total
+  `Acorn.Host.Wire.Transport` (`lean/Acorn/Host/Wire/Transport.lean`),
+  `Entry.WireAgent` (`lean/Entry/WireAgent.lean`, executable `wire-agent`),
+  `Acorn.Host.Forever`, and `Entry.Forever` (all protected in
+  `.github/CODEOWNERS`) communicate strictly over pre-opened standard input,
+  standard output, and standard error binary streams using the total
   `Acorn.Host.Forever` loop capability supplied by `Entry.Forever.unbounded`.
-  `AcornBoundaryAudit.capabilityAllowed` and `AcornBoundaryAudit.importAllowed`
-  in `lean/AcornTools/Boundary/Audit.lean` lock `Acorn.Host.Wire.Transport` and
-  `Entry.WireAgent` (`AcornBoundaryAudit.wireSandboxOwner`) with a fail-closed
-  allowlist admitting only `IO.getStdin`, `IO.getStdout`, `IO.getStderr`, and
-  `IO.FS.Stream.read` / `IO.FS.Stream.write` / `IO.FS.Stream.flush` (excluding
-  `AcornBoundaryAudit.processOwners` and forbidding all process-spawning,
-  filesystem, `IO.getEnv`, and monotonic-clock capabilities), while
-  `AcornOwnership.entryUses` verifies compiled IR execution closure from
+  `AcornBoundaryAudit.capabilityAllowed`,
+  `AcornBoundaryAudit.wireClosureCapabilityAllowed`, and
+  `AcornBoundaryAudit.importAllowed` in `lean/AcornTools/Boundary/Audit.lean`
+  enforce a closed capability allowlist transitively across every non-Init
+  module in the import closure of `AcornBoundaryAudit.wireSandboxOwner` (gating
+  every capability identified by `AcornBoundaryAudit.isRestrictedCapability`
+  across system, debug, task, mutable-reference, share-common, random, and meta
+  modules and prefixes), admitting only `AcornBoundaryAudit.wireAllowedIoNames`
+  (`IO.getStdin`, `IO.getStdout`, `IO.getStderr`, `IO.FS.Stream.read`,
+  `IO.FS.Stream.write`, `IO.FS.Stream.flush`, and pure IO/EIO/BaseIO monad
+  combinators) inside `AcornBoundaryAudit.wireSandboxOwner`, only
+  `AcornBoundaryAudit.wireMonadIoNames` inside
+  `AcornBoundaryAudit.wireForeverOwner`, and zero restricted capabilities in
+  `AcornBoundaryAudit.learned` and `AcornBoundaryAudit.worldIndependent`
+  modules (backed by universal closed-allowlist theorems over `Lean.Name`),
+  while `AcornOwnership.entryUses` verifies compiled IR execution closure from
   `Entry.WireAgent` through `Acorn.Wire.Session.step` and
   `Acorn.Handcrafted.Agent.act`.
 

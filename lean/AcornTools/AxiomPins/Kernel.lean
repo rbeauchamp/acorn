@@ -194,7 +194,7 @@ private def pins01 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.WireCodec.session_refuses_after_close,
     #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.WireCodec.conformance_tier0Suite_allPassed,
+  (`AcornVerif.WireCodec.acorn_tier0Conformance,
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 

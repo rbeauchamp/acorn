@@ -86,14 +86,6 @@ namespace Session
   let (reply, nextPhase) ← step ops phase msg
   .ok ((agentMessageFormat w).encode reply, nextPhase)
 
-@[noinline] def handleFrame {w : WireInterface} {AgentState : Type}
-    (ops : WireAgentOps w AgentState) (phase : SessionPhase AgentState)
-    (frame : List UInt8) :
-    Except WireError (List UInt8 × SessionPhase AgentState) := do
-  let msg ← decodeFramedHostMessage w frame
-  let (reply, nextPhase) ← step ops phase msg
-  .ok (encodeFramedAgentMessage w reply, nextPhase)
-
 inductive OpenOutcome (AgentState : WireInterface → Type) where
   | closed (replyPayload : List UInt8)
   | opened (w : WireInterface) (ackPayload : List UInt8) (phase : SessionPhase (AgentState w))

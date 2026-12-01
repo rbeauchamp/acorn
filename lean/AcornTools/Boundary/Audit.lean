@@ -69,32 +69,82 @@ def wireTransportOwner (name : Name) : Bool :=
 def wireSandboxOwner (name : Name) : Bool :=
   wireTransportOwner name || AcornArtifacts.nameEq name `Entry.WireAgent
 
-def wireAllowedIoNames : List Name := [
+def wireForeverOwner (name : Name) : Bool :=
+  AcornArtifacts.nameEq name `Entry.Forever || AcornArtifacts.nameEq name `Acorn.Host.Forever
+
+def restrictedCapabilityModulePrefixes : List Name := [
+  `Init.System,
+  `Init.Util,
+  `Init.Task,
+  `Init.ShareCommon,
+  `Init.Control.StateRef,
+  `Init.Data.Random,
+  `Init.Meta
+]
+
+def restrictedCapabilityNamePrefixes : List Name := [
+  `IO,
+  `BaseIO,
+  `EIO,
+  `System,
+  `Task,
+  `Internal,
+  `Runtime,
+  `ST,
+  `EST,
+  `StateRefT',
+  `ShareCommon,
+  `panic,
+  `panicCore
+]
+
+def isRestrictedCapability (dependencyOwner dependency : Name) : Bool :=
+  hasPrefixIn restrictedCapabilityModulePrefixes dependencyOwner ||
+    hasPrefixIn restrictedCapabilityNamePrefixes dependency
+
+def wireMonadIoNames : List Name := [
   `IO,
   `IO.Error,
-  `IO.Error.userError,
-  `IO.userError,
-  `IO.Error.toString,
-  `IO.Error.instToString,
-  `IO.RealWorld,
-  `IO.instMonad,
+  `EIO,
+  `instMonadEIO,
+  `instMonadExceptOfEIO,
+  `instMonadLiftBaseIOEIO,
+  `BaseIO
+]
+
+def wireStreamIoNames : List Name := [
   `IO.getStdin,
   `IO.getStdout,
   `IO.getStderr,
   `IO.FS.Stream,
   `IO.FS.Stream.read,
   `IO.FS.Stream.write,
-  `IO.FS.Stream.flush,
-  `EIO,
-  `EIO.instMonad,
-  `EIO.instMonadExceptOf,
-  `EIO.instMonadFinally,
-  `EIO.toBaseIO,
-  `EIO.tryCatch,
-  `EIO.catchExceptions,
-  `BaseIO,
-  `BaseIO.toIO
+  `IO.FS.Stream.flush
 ]
+
+def wireAllowedIoNames : List Name :=
+  wireMonadIoNames ++ wireStreamIoNames
+
+def wireCapabilityAllowed (dependencyOwner dependency : Name) : Bool :=
+  if isRestrictedCapability dependencyOwner dependency then
+    nameIn wireAllowedIoNames dependency
+  else true
+
+def wireForeverCapabilityAllowed (dependencyOwner dependency : Name) : Bool :=
+  if isRestrictedCapability dependencyOwner dependency then
+    nameIn wireMonadIoNames dependency
+  else true
+
+def pureCapabilityAllowed (dependencyOwner dependency : Name) : Bool :=
+  !isRestrictedCapability dependencyOwner dependency
+
+def wireClosureCapabilityAllowed (owner dependencyOwner dependency : Name) : Bool :=
+  if wireSandboxOwner owner then
+    wireCapabilityAllowed dependencyOwner dependency
+  else if wireForeverOwner owner then
+    wireForeverCapabilityAllowed dependencyOwner dependency
+  else
+    pureCapabilityAllowed dependencyOwner dependency
 
 def proofOnlyPackages : List Name := AcornArtifacts.proofOnlyPackages
 
@@ -131,6 +181,10 @@ def importAllowed (owner imported : Name) : Bool :=
       wireTransportOwner imported ||
       learned imported ||
       worldIndependent imported
+  else if AcornArtifacts.nameEq owner `Entry.Forever then
+    AcornArtifacts.nameEq imported `Acorn.Host.Forever
+  else if AcornArtifacts.nameEq owner `Acorn.Host.Forever then
+    false
   else if nativeBootstrap owner then
     AcornArtifacts.nameIsPrefixOf `NativeApp imported ||
       AcornArtifacts.nameIsPrefixOf `Acorn imported ||
@@ -161,11 +215,13 @@ def processOwners : Array Name := #[`Acorn.Host.Checkpoint.IO, `Acorn.Host.Contr
   `Acorn.Host.Viewer.RunDirectory, `Acorn.Host.Viewer.ProcessOwner,
   `Acorn.Host.Telemetry.NativeResources, `Acorn.Host.Microduck.Transport, `NativeApp.Viewer]
 
-def capabilityAllowed (owner dependency : Name) : Bool :=
+def capabilityAllowed (owner dependencyOwner dependency : Name) : Bool :=
   if wireSandboxOwner owner then
-    if hasPrefixIn [`IO, `BaseIO, `EIO, `System] dependency then
-      nameIn wireAllowedIoNames dependency
-    else true
+    wireCapabilityAllowed dependencyOwner dependency
+  else if wireForeverOwner owner then
+    wireForeverCapabilityAllowed dependencyOwner dependency
+  else if learned owner || worldIndependent owner then
+    pureCapabilityAllowed dependencyOwner dependency
   else if AcornArtifacts.nameEq owner `Acorn.Host.Viewer.ProcessOwner &&
       AcornArtifacts.nameIsPrefixOf `IO.Process.Child.kill dependency then false
   else if AcornArtifacts.nameIsPrefixOf `IO.Process dependency then nameIn processOwners.toList owner
@@ -182,8 +238,6 @@ def capabilityAllowed (owner dependency : Name) : Bool :=
         `IO.FS.Handle.truncate] dependency then
     AcornArtifacts.nameEq owner `Acorn.Host.Viewer.RunDirectory ||
       AcornArtifacts.nameEq owner `Acorn.Host.Viewer.ProcessOwner
-  else if learned owner then
-    !hasPrefixIn [`IO, `BaseIO, `EIO] dependency
   else true
 
 def forbiddenWords : Array String := #["unsafe", "partial", "meta", "axiom", "sorry", "admit",
@@ -501,7 +555,7 @@ def artifactImports (admitted : AcornArtifacts.AdmittedClosure) (env : Environme
     imports := imports.insert name (data.imports.map (·.module))
   return imports
 
-def checkImports (imports : NameMap (Array Name)) (owner : Name) : IO Unit := do
+def checkImports (imports : NameMap (Array Name)) (owner : Name) : IO NameSet := do
   let mut pending := #[owner]
   let mut seen : NameSet := {}
   while !pending.isEmpty do
@@ -513,18 +567,26 @@ def checkImports (imports : NameMap (Array Name)) (owner : Name) : IO Unit := do
       reject owner s!"transitive import crosses the boundary: {name}"
     let some dependencies := imports.find? name | reject owner s!"missing import metadata {name}"
     pending := pending ++ dependencies
+  return seen
 
-def inspectDeclarations (env : Environment) (owners : Array Name) : IO Unit := do
+def inspectDeclarations (env : Environment) (owners : Array Name)
+    (wireClosure : NameSet := {}) : IO Unit := do
   let selected := owners.foldl (fun selected owner => selected.insert owner) ({} : NameSet)
   for (name, info) in env.constants do
     let owner ← declarationOwner env name
-    if !selected.contains owner then continue
+    let inSelected := selected.contains owner
+    let inWireClosure := wireClosure.contains owner
+    if !inSelected && !inWireClosure then continue
     for dependency in info.getUsedConstantsAsSet do
-      unless capabilityAllowed owner dependency do
-        reject owner s!"{name} uses unowned native capability {dependency}"
       let dependencyOwner ← declarationOwner env dependency
-      unless dependencyOwner == owner || importAllowed owner dependencyOwner do
-        reject owner s!"{name} references {dependency} owned by {dependencyOwner}"
+      if inSelected then
+        unless capabilityAllowed owner dependencyOwner dependency do
+          reject owner s!"{name} uses unowned native capability {dependency} (owned by {dependencyOwner})"
+        unless dependencyOwner == owner || importAllowed owner dependencyOwner do
+          reject owner s!"{name} references {dependency} owned by {dependencyOwner}"
+      if inWireClosure then
+        unless wireClosureCapabilityAllowed owner dependencyOwner dependency do
+          reject owner s!"{name} in wire sandbox closure uses forbidden capability {dependency} (owned by {dependencyOwner})"
 
 def flushOLeanCache (library : System.FilePath) : IO Unit :=
   AcornArtifacts.flushOLeanCache library
@@ -536,11 +598,16 @@ unsafe def compiled (owners : Array Name) : IO Unit := do
     (requireModule := fun _ => true) (includeDeps := true)
   let inspect (env : Environment) (selected : Array Name) : IO Unit := do
     let imports ← artifactImports admitted env owners
+    let mut wireClosure : NameSet := {}
     for owner in selected do
       unless (env.getModuleIdx? owner).isSome do
         reject owner "compiled module did not enter the environment"
-      checkImports imports owner
-    inspectDeclarations env selected
+      let closure ← checkImports imports owner
+      if wireSandboxOwner owner then
+        for mod in closure do
+          if !AcornArtifacts.nameIsPrefixOf `Init mod then
+            wireClosure := wireClosure.insert mod
+    inspectDeclarations env selected wireClosure
   let shared := owners.filter fun owner => !AcornOwnership.executables.any (·.2 == owner)
   let included ← AcornArtifacts.withAdmittedImportModules admitted
     (shared.map fun owner => { module := owner, importAll := true }) {}
@@ -771,8 +838,8 @@ private theorem selfCheck_deferred_host_apps :
     AcornModuleInventory.isDeferredHostAppModule `Acorn.Handcrafted.Microduck = false ∧
     AcornModuleInventory.isDeferredHostAppModule `NativeApp.Core = false ∧
     AcornModuleInventory.isDeferredHostAppModule `Entry.AcornCore = false ∧
-    capabilityAllowed `Acorn.Host.Telemetry.CoreTelemetry `IO.FS.writeFile = false ∧
-    capabilityAllowed `Acorn.Host.Telemetry.NativeResources `IO.Process.output = true := by
+    capabilityAllowed `Acorn.Host.Telemetry.CoreTelemetry `Init.System.IO `IO.FS.writeFile = false ∧
+    capabilityAllowed `Acorn.Host.Telemetry.NativeResources `Init.System.IO `IO.Process.output = true := by
   decide
 
 private theorem selfCheck_deferred_no_comments :
@@ -789,57 +856,503 @@ private theorem selfCheck_deferred_no_comments :
     syntaxHasComment (.atom .none "\"--string-literal\"") = false := by
   decide
 
-private theorem selfCheck_wire_capability_lockdown :
-    wireSandboxOwner `Acorn.Host.Wire.Transport = true ∧
-    wireSandboxOwner `Entry.WireAgent = true ∧
-    !nameIn processOwners.toList `Acorn.Host.Wire.Transport = true ∧
-    !nameIn processOwners.toList `Entry.WireAgent = true ∧
-    capabilityAllowed `Acorn.Host.Wire.Transport `IO.getStdin = true ∧
-    capabilityAllowed `Acorn.Host.Wire.Transport `IO.getStdout = true ∧
-    capabilityAllowed `Acorn.Host.Wire.Transport `IO.getStderr = true ∧
-    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.Stream.read = true ∧
-    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.Stream.write = true ∧
-    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.Stream.flush = true ∧
-    capabilityAllowed `Acorn.Host.Wire.Transport `IO.Process.spawn = false ∧
-    capabilityAllowed `Acorn.Host.Wire.Transport `IO.Process.output = false ∧
-    capabilityAllowed `Entry.WireAgent `IO.Process.spawn = false ∧
-    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.Handle.mk = false ∧
-    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.readFile = false ∧
-    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.readBinFile = false ∧
-    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.writeFile = false ∧
-    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.writeBinFile = false ∧
-    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.withFile = false ∧
-    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.createDir = false ∧
-    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.createDirAll = false ∧
-    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.removeFile = false ∧
-    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.removeDir = false ∧
-    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.removeDirAll = false ∧
-    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.rename = false ∧
-    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.createTempFile = false ∧
-    capabilityAllowed `Acorn.Host.Wire.Transport `IO.FS.createTempDir = false ∧
-    capabilityAllowed `Acorn.Host.Wire.Transport `System.FilePath.readDir = false ∧
-    capabilityAllowed `Acorn.Host.Wire.Transport `IO.setAccessRights = false ∧
-    capabilityAllowed `Acorn.Host.Wire.Transport `IO.getEnv = false ∧
-    capabilityAllowed `Acorn.Host.Wire.Transport `IO.monoNanosNow = false ∧
-    capabilityAllowed `Acorn.Host.Wire.Transport `IO.monoMsNow = false ∧
-    capabilityAllowed `Entry.WireAgent `IO.FS.readFile = false ∧
-    capabilityAllowed `Entry.WireAgent `IO.getEnv = false ∧
-    capabilityAllowed `Entry.WireAgent `IO.monoNanosNow = false ∧
-    importAllowed `Acorn.Host.Wire.Transport `Acorn.Wire.Session = true ∧
-    importAllowed `Acorn.Host.Wire.Transport `Acorn.Host.Forever = true ∧
-    importAllowed `Acorn.Host.Wire.Transport `Acorn.Handcrafted.Agent = true ∧
-    importAllowed `Acorn.Host.Wire.Transport `Acorn.Host.Checkpoint.IO = false ∧
-    importAllowed `Acorn.Host.Wire.Transport `Acorn.Host.Microduck.Transport = false ∧
-    importAllowed `Acorn.Host.Wire.Transport `Acorn.Host.Runner = false ∧
-    importAllowed `Acorn.Host.Wire.Transport `Acorn.Handcrafted.GridWorld = false ∧
-    importAllowed `Acorn.Host.Wire.Transport `Std.Sync.Mutex = false ∧
-    importAllowed `Entry.WireAgent `Acorn.Host.Wire.Transport = true ∧
-    importAllowed `Entry.WireAgent `Entry.Forever = true ∧
-    importAllowed `Entry.WireAgent `Acorn.Host.Checkpoint.IO = false ∧
-    learned `Acorn.Wire.Protocol = true ∧
-    learned `Acorn.Wire.Codec = true ∧
-    learned `Acorn.Wire.Session = true ∧
-    learned `Acorn.Wire.Conformance = true := by
-  decide
+def wireForbiddenPrefixes : List Name := [
+  `IO.Process,
+  `IO.FS.Handle,
+  `IO.FS.readFile,
+  `IO.FS.readBinFile,
+  `IO.FS.writeFile,
+  `IO.FS.writeBinFile,
+  `IO.FS.withFile,
+  `IO.FS.createDir,
+  `IO.FS.createDirAll,
+  `IO.FS.removeFile,
+  `IO.FS.removeDir,
+  `IO.FS.removeDirAll,
+  `IO.FS.rename,
+  `IO.FS.createTempFile,
+  `IO.FS.createTempDir,
+  `IO.setAccessRights,
+  `IO.getEnv,
+  `IO.monoNanosNow,
+  `IO.monoMsNow,
+  `IO.getRandomBytes,
+  `IO.asTask,
+  `IO.setStdin,
+  `IO.setStdout,
+  `IO.setStderr,
+  `IO.rand,
+  `IO.setRandSeed,
+  `IO.stdGenRef,
+  `IO.Promise,
+  `IO.CancelToken,
+  `System,
+  `Task,
+  `Internal,
+  `Runtime,
+  `ST,
+  `EST,
+  `StateRefT',
+  `ShareCommon,
+  `panic,
+  `panicCore
+]
+
+private theorem nameEq_iff : ∀ a b : Name, AcornArtifacts.nameEq a b = true ↔ a = b
+  | .anonymous, .anonymous => by simp [AcornArtifacts.nameEq, AcornModuleInventory.nameEq]
+  | .str p1 s1, .str p2 s2 => by
+    simp only [AcornArtifacts.nameEq, AcornModuleInventory.nameEq, Bool.and_eq_true, beq_iff_eq,
+      Name.str.injEq]
+    constructor
+    · intro ⟨hs, hp⟩; exact ⟨(nameEq_iff p1 p2).mp hp, hs⟩
+    · intro ⟨hp, hs⟩; exact ⟨hs, (nameEq_iff p1 p2).mpr hp⟩
+  | .num p1 n1, .num p2 n2 => by
+    simp only [AcornArtifacts.nameEq, AcornModuleInventory.nameEq, Bool.and_eq_true, beq_iff_eq,
+      Name.num.injEq]
+    constructor
+    · intro ⟨hn, hp⟩; exact ⟨(nameEq_iff p1 p2).mp hp, hn⟩
+    · intro ⟨hp, hn⟩; exact ⟨hn, (nameEq_iff p1 p2).mpr hp⟩
+  | .anonymous, .str _ _ | .anonymous, .num _ _
+  | .str _ _, .anonymous | .str _ _, .num _ _
+  | .num _ _, .anonymous | .num _ _, .str _ _ => by
+    simp [AcornArtifacts.nameEq, AcornModuleInventory.nameEq]
+
+private theorem nameIsPrefixOf_trans (p q : Name) :
+    ∀ n : Name, AcornArtifacts.nameIsPrefixOf p q = true →
+      AcornArtifacts.nameIsPrefixOf q n = true →
+      AcornArtifacts.nameIsPrefixOf p n = true
+  | .anonymous, hpq, hqn => by
+    have hq : q = .anonymous := (nameEq_iff q .anonymous).mp hqn
+    subst hq
+    exact hpq
+  | .str parent s, hpq, hqn => by
+    simp only [AcornArtifacts.nameIsPrefixOf, AcornModuleInventory.nameIsPrefixOf,
+      Bool.or_eq_true] at hqn ⊢
+    rcases hqn with hEq | hRec
+    · have hq : q = .str parent s := (nameEq_iff q _).mp hEq
+      subst hq
+      simpa [AcornArtifacts.nameIsPrefixOf, AcornModuleInventory.nameIsPrefixOf] using hpq
+    · exact Or.inr (nameIsPrefixOf_trans p q parent hpq hRec)
+  | .num parent k, hpq, hqn => by
+    simp only [AcornArtifacts.nameIsPrefixOf, AcornModuleInventory.nameIsPrefixOf,
+      Bool.or_eq_true] at hqn ⊢
+    rcases hqn with hEq | hRec
+    · have hq : q = .num parent k := (nameEq_iff q _).mp hEq
+      subst hq
+      simpa [AcornArtifacts.nameIsPrefixOf, AcornModuleInventory.nameIsPrefixOf] using hpq
+    · exact Or.inr (nameIsPrefixOf_trans p q parent hpq hRec)
+
+private theorem nameIsPrefixOf_disjoint (p q : Name)
+    (hPQ : AcornArtifacts.nameIsPrefixOf p q = false)
+    (hQP : AcornArtifacts.nameIsPrefixOf q p = false) :
+    ∀ n : Name, AcornArtifacts.nameIsPrefixOf p n = true →
+      AcornArtifacts.nameIsPrefixOf q n = false
+  | .anonymous, hpn => by
+    have hp : p = .anonymous := (nameEq_iff p .anonymous).mp hpn
+    subst hp
+    have hAnon : AcornArtifacts.nameIsPrefixOf .anonymous q = true := by
+      clear hPQ hQP
+      induction q with
+      | anonymous => rfl
+      | str parent s ih =>
+        simp [AcornArtifacts.nameIsPrefixOf, AcornModuleInventory.nameIsPrefixOf, ih]
+      | num parent k ih =>
+        simp [AcornArtifacts.nameIsPrefixOf, AcornModuleInventory.nameIsPrefixOf, ih]
+    rw [hAnon] at hPQ
+    contradiction
+  | .str parent s, hpn => by
+    simp only [AcornArtifacts.nameIsPrefixOf, AcornModuleInventory.nameIsPrefixOf,
+      Bool.or_eq_true] at hpn
+    rcases hpn with hEq | hRec
+    · have hp : p = .str parent s := (nameEq_iff p _).mp hEq
+      subst hp
+      exact hQP
+    · have hRecQ := nameIsPrefixOf_disjoint p q hPQ hQP parent hRec
+      simp only [AcornArtifacts.nameIsPrefixOf, AcornModuleInventory.nameIsPrefixOf,
+        Bool.or_eq_false_iff]
+      refine ⟨?_, hRecQ⟩
+      cases hEqQ : AcornArtifacts.nameEq q (.str parent s) with
+      | false => exact hEqQ
+      | true =>
+        have hq : q = .str parent s := (nameEq_iff q _).mp hEqQ
+        subst hq
+        simp only [AcornArtifacts.nameIsPrefixOf, AcornModuleInventory.nameIsPrefixOf,
+          Bool.or_eq_false_iff] at hPQ
+        rw [hRec] at hPQ
+        cases hPQ.2
+  | .num parent k, hpn => by
+    simp only [AcornArtifacts.nameIsPrefixOf, AcornModuleInventory.nameIsPrefixOf,
+      Bool.or_eq_true] at hpn
+    rcases hpn with hEq | hRec
+    · have hp : p = .num parent k := (nameEq_iff p _).mp hEq
+      subst hp
+      exact hQP
+    · have hRecQ := nameIsPrefixOf_disjoint p q hPQ hQP parent hRec
+      simp only [AcornArtifacts.nameIsPrefixOf, AcornModuleInventory.nameIsPrefixOf,
+        Bool.or_eq_false_iff]
+      refine ⟨?_, hRecQ⟩
+      cases hEqQ : AcornArtifacts.nameEq q (.num parent k) with
+      | false => exact hEqQ
+      | true =>
+        have hq : q = .num parent k := (nameEq_iff q _).mp hEqQ
+        subst hq
+        simp only [AcornArtifacts.nameIsPrefixOf, AcornModuleInventory.nameIsPrefixOf,
+          Bool.or_eq_false_iff] at hPQ
+        rw [hRec] at hPQ
+        cases hPQ.2
+
+private theorem nameIn_iff (xs : List Name) (n : Name) :
+    nameIn xs n = true ↔ n ∈ xs := by
+  induction xs with
+  | nil => simp [nameIn, AcornArtifacts.nameIn]
+  | cons x rest ih =>
+    simp only [nameIn, AcornArtifacts.nameIn] at ih ⊢
+    simp only [List.any_cons, Bool.or_eq_true, List.mem_cons, nameEq_iff, ih]
+
+private theorem hasPrefixIn_iff (xs : List Name) (n : Name) :
+    hasPrefixIn xs n = true ↔ ∃ p ∈ xs, AcornArtifacts.nameIsPrefixOf p n = true := by
+  induction xs with
+  | nil => simp [hasPrefixIn, AcornArtifacts.hasPrefixIn]
+  | cons x rest ih =>
+    simp only [hasPrefixIn, AcornArtifacts.hasPrefixIn] at ih ⊢
+    simp only [List.any_cons, Bool.or_eq_true, List.mem_cons, exists_eq_or_imp, ih]
+
+private theorem nameIn_all {xs : List Name} {P : Name → Bool}
+    (hAll : xs.all P = true) (d : Name) (hMem : nameIn xs d = true) :
+    P d = true :=
+  List.all_eq_true.mp hAll d ((nameIn_iff xs d).mp hMem)
+
+private theorem wireCapabilityAllowed_closed (dependencyOwner dependency : Name)
+    (hRestr : isRestrictedCapability dependencyOwner dependency = true)
+    (hAllow : wireCapabilityAllowed dependencyOwner dependency = true) :
+    nameIn wireAllowedIoNames dependency = true := by
+  unfold wireCapabilityAllowed at hAllow
+  simp only [hRestr, ↓reduceIte] at hAllow
+  exact hAllow
+
+private theorem wireForeverCapabilityAllowed_closed (dependencyOwner dependency : Name)
+    (hRestr : isRestrictedCapability dependencyOwner dependency = true)
+    (hAllow : wireForeverCapabilityAllowed dependencyOwner dependency = true) :
+    nameIn wireMonadIoNames dependency = true := by
+  unfold wireForeverCapabilityAllowed at hAllow
+  simp only [hRestr, ↓reduceIte] at hAllow
+  exact hAllow
+
+private theorem wireMonadIoNames_subset_allowed (dependency : Name)
+    (hMem : nameIn wireMonadIoNames dependency = true) :
+    nameIn wireAllowedIoNames dependency = true :=
+  nameIn_all (by decide : wireMonadIoNames.all (nameIn wireAllowedIoNames) = true) dependency hMem
+
+private theorem wireClosureCapabilityAllowed_closed (owner dependencyOwner dependency : Name)
+    (hAllow : wireClosureCapabilityAllowed owner dependencyOwner dependency = true)
+    (hRestr : isRestrictedCapability dependencyOwner dependency = true) :
+    nameIn wireAllowedIoNames dependency = true := by
+  unfold wireClosureCapabilityAllowed at hAllow
+  split at hAllow
+  · exact wireCapabilityAllowed_closed dependencyOwner dependency hRestr hAllow
+  · split at hAllow
+    · exact wireMonadIoNames_subset_allowed dependency
+        (wireForeverCapabilityAllowed_closed dependencyOwner dependency hRestr hAllow)
+    · simp [pureCapabilityAllowed, hRestr] at hAllow
+
+private theorem wireClosureCapabilityAllowed_forever_closed (owner dependencyOwner dependency : Name)
+    (hForever : wireForeverOwner owner = true)
+    (hAllow : wireClosureCapabilityAllowed owner dependencyOwner dependency = true)
+    (hRestr : isRestrictedCapability dependencyOwner dependency = true) :
+    nameIn wireMonadIoNames dependency = true := by
+  have hNotSandbox : wireSandboxOwner owner = false := by
+    simp only [wireForeverOwner, Bool.or_eq_true, nameEq_iff] at hForever
+    rcases hForever with rfl | rfl <;> decide
+  unfold wireClosureCapabilityAllowed at hAllow
+  simp only [hNotSandbox, Bool.false_eq_true, ↓reduceIte, hForever] at hAllow
+  exact wireForeverCapabilityAllowed_closed dependencyOwner dependency hRestr hAllow
+
+private theorem wireClosureCapabilityAllowed_nonSandbox_pure (owner dependencyOwner dependency : Name)
+    (hNotSandbox : wireSandboxOwner owner = false)
+    (hNotForever : wireForeverOwner owner = false)
+    (hAllow : wireClosureCapabilityAllowed owner dependencyOwner dependency = true) :
+    isRestrictedCapability dependencyOwner dependency = false := by
+  unfold wireClosureCapabilityAllowed at hAllow
+  simp only [hNotSandbox, hNotForever, Bool.false_eq_true, ↓reduceIte, pureCapabilityAllowed,
+    Bool.not_eq_true'] at hAllow
+  exact hAllow
+
+private theorem capabilityAllowed_wireSandbox_closed (owner dependencyOwner dependency : Name)
+    (hSandbox : wireSandboxOwner owner = true)
+    (hAllow : capabilityAllowed owner dependencyOwner dependency = true)
+    (hRestr : isRestrictedCapability dependencyOwner dependency = true) :
+    nameIn wireAllowedIoNames dependency = true := by
+  unfold capabilityAllowed at hAllow
+  simp only [hSandbox, ↓reduceIte] at hAllow
+  exact wireCapabilityAllowed_closed dependencyOwner dependency hRestr hAllow
+
+private theorem capabilityAllowed_wireForever_closed (owner dependencyOwner dependency : Name)
+    (hForever : wireForeverOwner owner = true)
+    (hAllow : capabilityAllowed owner dependencyOwner dependency = true)
+    (hRestr : isRestrictedCapability dependencyOwner dependency = true) :
+    nameIn wireMonadIoNames dependency = true := by
+  have hNotSandbox : wireSandboxOwner owner = false := by
+    simp only [wireForeverOwner, Bool.or_eq_true, nameEq_iff] at hForever
+    rcases hForever with rfl | rfl <;> decide
+  unfold capabilityAllowed at hAllow
+  simp only [hNotSandbox, Bool.false_eq_true, ↓reduceIte, hForever] at hAllow
+  exact wireForeverCapabilityAllowed_closed dependencyOwner dependency hRestr hAllow
+
+private theorem pure_not_wireSandbox (owner : Name)
+    (hPure : learned owner = true ∨ worldIndependent owner = true) :
+    wireSandboxOwner owner = false := by
+  have hNotWireAgent : AcornArtifacts.nameEq owner `Entry.WireAgent = false := by
+    cases hEq : AcornArtifacts.nameEq owner `Entry.WireAgent with
+    | false => rfl
+    | true =>
+      have h : owner = `Entry.WireAgent := (nameEq_iff owner `Entry.WireAgent).mp hEq
+      subst h
+      rcases hPure with hL | hW
+      · cases (by decide : learned `Entry.WireAgent = false).symm.trans hL
+      · cases (by decide : worldIndependent `Entry.WireAgent = false).symm.trans hW
+  have hNotTransport : wireTransportOwner owner = false := by
+    rcases hPure with hL | hW
+    · simp only [learned, Bool.and_eq_true, Bool.not_eq_true', quarantined,
+        Bool.or_eq_false_iff] at hL
+      cases hTr : wireTransportOwner owner with
+      | false => rfl
+      | true =>
+        have hHost := nameIsPrefixOf_trans `Acorn.Host `Acorn.Host.Wire owner (by decide) hTr
+        rw [hL.1.2.1] at hHost
+        contradiction
+    · simp only [worldIndependent, Bool.and_eq_true] at hW
+      exact nameIsPrefixOf_disjoint `Acorn.Handcrafted `Acorn.Host.Wire
+        (by decide) (by decide) owner hW.1
+  simp [wireSandboxOwner, hNotTransport, hNotWireAgent]
+
+private theorem pure_not_wireForever (owner : Name)
+    (hPure : learned owner = true ∨ worldIndependent owner = true) :
+    wireForeverOwner owner = false := by
+  cases hFor : wireForeverOwner owner with
+  | false => rfl
+  | true =>
+    simp only [wireForeverOwner, Bool.or_eq_true, nameEq_iff] at hFor
+    rcases hFor with rfl | rfl
+    · rcases hPure with hL | hW
+      · cases (by decide : learned `Entry.Forever = false).symm.trans hL
+      · cases (by decide : worldIndependent `Entry.Forever = false).symm.trans hW
+    · rcases hPure with hL | hW
+      · cases (by decide : learned `Acorn.Host.Forever = false).symm.trans hL
+      · cases (by decide : worldIndependent `Acorn.Host.Forever = false).symm.trans hW
+
+private theorem capabilityAllowed_pure_forbids_restricted (owner dependencyOwner dependency : Name)
+    (hPure : learned owner = true ∨ worldIndependent owner = true)
+    (hAllow : capabilityAllowed owner dependencyOwner dependency = true) :
+    isRestrictedCapability dependencyOwner dependency = false := by
+  have hNotSandbox := pure_not_wireSandbox owner hPure
+  have hNotForever := pure_not_wireForever owner hPure
+  have hPureBool : (learned owner || worldIndependent owner) = true := by
+    rcases hPure with hL | hW
+    · simp [hL]
+    · simp [hW]
+  unfold capabilityAllowed at hAllow
+  simp only [hNotSandbox, hNotForever, Bool.false_eq_true, ↓reduceIte, hPureBool,
+    pureCapabilityAllowed, Bool.not_eq_true'] at hAllow
+  exact hAllow
+
+private theorem wireForbiddenPrefixes_restricted (dependencyOwner dependency : Name)
+    (hForb : hasPrefixIn wireForbiddenPrefixes dependency = true) :
+    isRestrictedCapability dependencyOwner dependency = true := by
+  obtain ⟨p, hpMem, hpPref⟩ := (hasPrefixIn_iff wireForbiddenPrefixes dependency).mp hForb
+  have hAll : wireForbiddenPrefixes.all (hasPrefixIn restrictedCapabilityNamePrefixes) = true := by
+    decide
+  have hP := List.all_eq_true.mp hAll p hpMem
+  obtain ⟨q, hqMem, hqPref⟩ := (hasPrefixIn_iff restrictedCapabilityNamePrefixes p).mp hP
+  have hDepPref := nameIsPrefixOf_trans q p dependency hqPref hpPref
+  have hName : hasPrefixIn restrictedCapabilityNamePrefixes dependency = true :=
+    (hasPrefixIn_iff restrictedCapabilityNamePrefixes dependency).mpr ⟨q, hqMem, hDepPref⟩
+  simp [isRestrictedCapability, hName]
+
+private theorem wireClosureCapabilityAllowed_forbids_os_families
+    (owner dependencyOwner dependency : Name)
+    (hForb : hasPrefixIn wireForbiddenPrefixes dependency = true) :
+    wireClosureCapabilityAllowed owner dependencyOwner dependency = false := by
+  cases hAllow : wireClosureCapabilityAllowed owner dependencyOwner dependency with
+  | false => rfl
+  | true =>
+    have hRestr := wireForbiddenPrefixes_restricted dependencyOwner dependency hForb
+    have hIn := wireClosureCapabilityAllowed_closed owner dependencyOwner dependency hAllow hRestr
+    have hNoForb := nameIn_all
+      (by decide : wireAllowedIoNames.all (fun n => !hasPrefixIn wireForbiddenPrefixes n) = true)
+      dependency hIn
+    simp [hForb] at hNoForb
+
+private theorem wireClosureCapabilityAllowed_forbids_unlisted_restricted_module
+    (owner dependencyOwner dependency : Name)
+    (hMod : hasPrefixIn restrictedCapabilityModulePrefixes dependencyOwner = true)
+    (hNotAllowed : nameIn wireAllowedIoNames dependency = false) :
+    wireClosureCapabilityAllowed owner dependencyOwner dependency = false := by
+  cases hAllow : wireClosureCapabilityAllowed owner dependencyOwner dependency with
+  | false => rfl
+  | true =>
+    have hRestr : isRestrictedCapability dependencyOwner dependency = true := by
+      simp [isRestrictedCapability, hMod]
+    have hIn := wireClosureCapabilityAllowed_closed owner dependencyOwner dependency hAllow hRestr
+    rw [hNotAllowed] at hIn
+    contradiction
+
+private theorem wireMonadIoNames_forbids_streams (dependency : Name)
+    (hMem : nameIn wireMonadIoNames dependency = true) :
+    hasPrefixIn [`IO.FS, `IO.getStdin, `IO.getStdout, `IO.getStderr] dependency = false := by
+  have hNo := nameIn_all
+    (by decide : wireMonadIoNames.all (fun n =>
+      !hasPrefixIn [`IO.FS, `IO.getStdin, `IO.getStdout, `IO.getStderr] n) = true)
+    dependency hMem
+  simp only [Bool.not_eq_true'] at hNo
+  exact hNo
+
+private theorem importAllowed_wireAgent_closed (imported : Name)
+    (hAllow : importAllowed `Entry.WireAgent imported = true) :
+    AcornArtifacts.nameIsPrefixOf `Init imported = true ∨
+      wireSandboxOwner imported = true ∨
+      wireForeverOwner imported = true ∨
+      learned imported = true ∨
+      worldIndependent imported = true := by
+  cases hInit : AcornArtifacts.nameIsPrefixOf `Init imported with
+  | true => exact Or.inl rfl
+  | false =>
+    cases hDR : AcornModuleInventory.isDecisionRegistry imported with
+    | true =>
+      unfold importAllowed at hAllow
+      rw [hInit, hDR] at hAllow
+      simp only [Bool.false_eq_true, ↓reduceIte] at hAllow
+    | false =>
+      cases hPDR : AcornModuleInventory.isProofDecisionRegistry imported with
+      | true =>
+        unfold importAllowed at hAllow
+        rw [hInit, hDR, hPDR] at hAllow
+        simp only [Bool.false_eq_true, ↓reduceIte] at hAllow
+      | false =>
+        have hDec : AcornModuleInventory.isDecisionRegistry `Entry.WireAgent = false := by decide
+        have hGen : generatorOnly `Entry.WireAgent = false := by decide
+        have hPrf : proofOwner `Entry.WireAgent = false := by decide
+        have hArc : archiveOwner `Entry.WireAgent = false := by decide
+        have hSelf : AcornArtifacts.nameEq `Entry.WireAgent `Entry.WireAgent = true := by decide
+        unfold importAllowed at hAllow
+        rw [hInit, hDR, hPDR, hDec, hGen, hPrf, hArc, hSelf] at hAllow
+        simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, Bool.or_eq_true] at hAllow
+        rcases hAllow with (((hEF | hHF) | hTr) | hL) | hW
+        · exact Or.inr (Or.inr (Or.inl (by simp [wireForeverOwner, hEF])))
+        · exact Or.inr (Or.inr (Or.inl (by simp [wireForeverOwner, hHF])))
+        · exact Or.inr (Or.inl (by simp [wireSandboxOwner, hTr]))
+        · exact Or.inr (Or.inr (Or.inr (Or.inl hL)))
+        · exact Or.inr (Or.inr (Or.inr (Or.inr hW)))
+
+private theorem importAllowed_wireTransport_closed (owner imported : Name)
+    (hTr : wireTransportOwner owner = true)
+    (hNotDec : AcornModuleInventory.isDecisionRegistry owner = false)
+    (hAllow : importAllowed owner imported = true) :
+    AcornArtifacts.nameIsPrefixOf `Init imported = true ∨
+      wireTransportOwner imported = true ∨
+      AcornArtifacts.nameEq imported `Acorn.Host.Forever = true ∨
+      learned imported = true ∨
+      worldIndependent imported = true := by
+  have hNotGen : generatorOnly owner = false := by
+    cases hGen : generatorOnly owner with
+    | false => rfl
+    | true =>
+      have hIn := (nameIn_iff _ owner).mp hGen
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hIn
+      rcases hIn with rfl | rfl | rfl <;> cases (by decide : wireTransportOwner _ = false).symm.trans hTr
+  have hNotPrf : proofOwner owner = false :=
+    nameIsPrefixOf_disjoint `Acorn.Host.Wire `AcornVerif (by decide) (by decide) owner hTr
+  have hNotArc : archiveOwner owner = false :=
+    nameIsPrefixOf_disjoint `Acorn.Host.Wire `AcornRung1Archive (by decide) (by decide) owner hTr
+  have hNotWA : AcornArtifacts.nameEq owner `Entry.WireAgent = false := by
+    cases hEq : AcornArtifacts.nameEq owner `Entry.WireAgent with
+    | false => rfl
+    | true =>
+      have h := (nameEq_iff owner `Entry.WireAgent).mp hEq
+      subst h
+      cases (by decide : wireTransportOwner `Entry.WireAgent = false).symm.trans hTr
+  have hNotEF : AcornArtifacts.nameEq owner `Entry.Forever = false := by
+    cases hEq : AcornArtifacts.nameEq owner `Entry.Forever with
+    | false => rfl
+    | true =>
+      have h := (nameEq_iff owner `Entry.Forever).mp hEq
+      subst h
+      cases (by decide : wireTransportOwner `Entry.Forever = false).symm.trans hTr
+  have hNotHF : AcornArtifacts.nameEq owner `Acorn.Host.Forever = false := by
+    cases hEq : AcornArtifacts.nameEq owner `Acorn.Host.Forever with
+    | false => rfl
+    | true =>
+      have h := (nameEq_iff owner `Acorn.Host.Forever).mp hEq
+      subst h
+      cases (by decide : wireTransportOwner `Acorn.Host.Forever = false).symm.trans hTr
+  have hNotBoot : nativeBootstrap owner = false := by
+    have h1 := nameIsPrefixOf_disjoint `Acorn.Host.Wire `NativeApp (by decide) (by decide) owner hTr
+    have h2 := nameIsPrefixOf_disjoint `Acorn.Host.Wire `Entry (by decide) (by decide) owner hTr
+    simp [nativeBootstrap, entry, h1, h2]
+  cases hInit : AcornArtifacts.nameIsPrefixOf `Init imported with
+  | true => exact Or.inl rfl
+  | false =>
+    cases hDR : AcornModuleInventory.isDecisionRegistry imported with
+    | true =>
+      unfold importAllowed at hAllow
+      rw [hInit, hDR] at hAllow
+      simp only [Bool.false_eq_true, ↓reduceIte] at hAllow
+    | false =>
+      cases hPDR : AcornModuleInventory.isProofDecisionRegistry imported with
+      | true =>
+        unfold importAllowed at hAllow
+        rw [hInit, hDR, hPDR] at hAllow
+        simp only [Bool.false_eq_true, ↓reduceIte] at hAllow
+      | false =>
+        unfold importAllowed at hAllow
+        rw [hInit, hDR, hPDR, hNotDec, hNotGen, hNotPrf, hNotArc, hNotWA, hNotEF, hNotHF, hNotBoot, hTr] at hAllow
+        simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, Bool.or_eq_true] at hAllow
+        rcases hAllow with ((hHF | hTrImp) | hL) | hW
+        · exact Or.inr (Or.inr (Or.inl hHF))
+        · exact Or.inr (Or.inl hTrImp)
+        · exact Or.inr (Or.inr (Or.inr (Or.inl hL)))
+        · exact Or.inr (Or.inr (Or.inr (Or.inr hW)))
+
+private theorem importAllowed_wireForever_closed (owner imported : Name)
+    (hForever : wireForeverOwner owner = true)
+    (hAllow : importAllowed owner imported = true) :
+    AcornArtifacts.nameIsPrefixOf `Init imported = true ∨
+      AcornArtifacts.nameEq imported `Acorn.Host.Forever = true := by
+  simp only [wireForeverOwner, Bool.or_eq_true, nameEq_iff] at hForever
+  cases hInit : AcornArtifacts.nameIsPrefixOf `Init imported with
+  | true => exact Or.inl rfl
+  | false =>
+    cases hDR : AcornModuleInventory.isDecisionRegistry imported with
+    | true =>
+      unfold importAllowed at hAllow
+      rw [hInit, hDR] at hAllow
+      simp only [Bool.false_eq_true, ↓reduceIte] at hAllow
+    | false =>
+      cases hPDR : AcornModuleInventory.isProofDecisionRegistry imported with
+      | true =>
+        unfold importAllowed at hAllow
+        rw [hInit, hDR, hPDR] at hAllow
+        simp only [Bool.false_eq_true, ↓reduceIte] at hAllow
+      | false =>
+        rcases hForever with rfl | rfl
+        · have hDec : AcornModuleInventory.isDecisionRegistry `Entry.Forever = false := by decide
+          have hGen : generatorOnly `Entry.Forever = false := by decide
+          have hPrf : proofOwner `Entry.Forever = false := by decide
+          have hArc : archiveOwner `Entry.Forever = false := by decide
+          have hWA : AcornArtifacts.nameEq `Entry.Forever `Entry.WireAgent = false := by decide
+          have hSelf : AcornArtifacts.nameEq `Entry.Forever `Entry.Forever = true := by decide
+          unfold importAllowed at hAllow
+          rw [hInit, hDR, hPDR, hDec, hGen, hPrf, hArc, hWA, hSelf] at hAllow
+          simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hAllow
+          exact Or.inr hAllow
+        · have hDec : AcornModuleInventory.isDecisionRegistry `Acorn.Host.Forever = false := by decide
+          have hGen : generatorOnly `Acorn.Host.Forever = false := by decide
+          have hPrf : proofOwner `Acorn.Host.Forever = false := by decide
+          have hArc : archiveOwner `Acorn.Host.Forever = false := by decide
+          have hWA : AcornArtifacts.nameEq `Acorn.Host.Forever `Entry.WireAgent = false := by decide
+          have hEF : AcornArtifacts.nameEq `Acorn.Host.Forever `Entry.Forever = false := by decide
+          have hSelf : AcornArtifacts.nameEq `Acorn.Host.Forever `Acorn.Host.Forever = true := by decide
+          unfold importAllowed at hAllow
+          rw [hInit, hDR, hPDR, hDec, hGen, hPrf, hArc, hWA, hEF, hSelf] at hAllow
+          simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hAllow
 
 end AcornBoundaryAudit

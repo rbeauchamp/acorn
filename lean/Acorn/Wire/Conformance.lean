@@ -6,195 +6,146 @@ public import Acorn.Wire.Session
 
 namespace Acorn.Wire.Conformance
 
-def tier0Interface : WireInterface where
-  iface :=
-    { maxActions := ⟨2, by decide⟩
-      maxTokens := 2
-      maxScalars := 1
-      signalCount := 1 }
-  actionsBounded := by decide
-  tokensBounded := by decide
-  scalarsBounded := by decide
-  signalsBounded := by decide
+structure WireCodecInterface where
+  decodeHeader : List UInt8 → Except WireError (Nat × List UInt8)
+  encodeHost : (w : WireInterface) → HostMessage w.iface → List UInt8
+  decodeHost : (w : WireInterface) → List UInt8 → Except WireError (HostMessage w.iface)
+  encodeAgent : (w : WireInterface) → AgentMessage w.iface → List UInt8
+  decodeAgent : (w : WireInterface) → List UInt8 → Except WireError (AgentMessage w.iface)
 
-def stubAgentId : BoundedBytes maxAgentIdBytes :=
-  ⟨[115, 116, 117, 98], by decide⟩
+structure WireCodecConforms (codec : WireCodecInterface) : Prop where
+  hostRoundtrip : ∀ (w : WireInterface) (msg : HostMessage w.iface),
+    (codec.encodeHost w msg).length ≤ maxWireFrameBytes ∧
+      codec.decodeHost w (codec.encodeHost w msg) = .ok msg
+  hostCanonical : ∀ (w : WireInterface) (frame : List UInt8) (msg : HostMessage w.iface),
+    codec.decodeHost w frame = .ok msg →
+      frame = codec.encodeHost w msg ∧ frame.length ≤ maxWireFrameBytes
+  agentRoundtrip : ∀ (w : WireInterface) (msg : AgentMessage w.iface),
+    (codec.encodeAgent w msg).length ≤ maxWireFrameBytes ∧
+      codec.decodeAgent w (codec.encodeAgent w msg) = .ok msg
+  agentCanonical : ∀ (w : WireInterface) (frame : List UInt8) (msg : AgentMessage w.iface),
+    codec.decodeAgent w frame = .ok msg →
+      frame = codec.encodeAgent w msg ∧ frame.length ≤ maxWireFrameBytes
+  rejectsShortHeader : ∀ (bytes : List UInt8),
+    bytes.length < wireFrameHeaderBytes →
+      codec.decodeHeader bytes = .error .malformedFrame
+  rejectsBadMagic : ∀ (bytes : List UInt8),
+    bytes.take wireMagicBytes ≠ wireMagic →
+      codec.decodeHeader bytes = .error .malformedFrame
+  rejectsOversizedHeader : ∀ (lenWord : UInt32) (rest : List UInt8),
+    maxWirePayloadBytes < lenWord.toNat →
+      codec.decodeHeader (wireMagic ++ Checkpoint.u32Codec.encode lenWord ++ rest) =
+        .error .frameTooLarge
+  rejectsOversizedHost : ∀ (w : WireInterface) (payload : List UInt8),
+    maxWirePayloadBytes < payload.length → payload.length < 2 ^ 32 →
+      codec.decodeHost w (encodeFrameBytes payload) = .error .frameTooLarge
+  rejectsOversizedAgent : ∀ (w : WireInterface) (payload : List UInt8),
+    maxWirePayloadBytes < payload.length → payload.length < 2 ^ 32 →
+      codec.decodeAgent w (encodeFrameBytes payload) = .error .frameTooLarge
+  rejectsTruncatedHost : ∀ (w : WireInterface) (declaredLen : Nat) (tail : List UInt8),
+    declaredLen ≤ maxWirePayloadBytes → tail.length < declaredLen →
+      codec.decodeHost w
+        (wireMagic ++ Checkpoint.u32Codec.encode declaredLen.toUInt32 ++ tail) =
+        .error .malformedFrame
+  rejectsTruncatedAgent : ∀ (w : WireInterface) (declaredLen : Nat) (tail : List UInt8),
+    declaredLen ≤ maxWirePayloadBytes → tail.length < declaredLen →
+      codec.decodeAgent w
+        (wireMagic ++ Checkpoint.u32Codec.encode declaredLen.toUInt32 ++ tail) =
+        .error .malformedFrame
+  rejectsOuterTrailingHost : ∀ (w : WireInterface) (payload extra : List UInt8),
+    payload.length ≤ maxWirePayloadBytes → extra ≠ [] →
+      codec.decodeHost w (encodeFrameBytes payload ++ extra) = .error .trailingBytes
+  rejectsOuterTrailingAgent : ∀ (w : WireInterface) (payload extra : List UInt8),
+    payload.length ≤ maxWirePayloadBytes → extra ≠ [] →
+      codec.decodeAgent w (encodeFrameBytes payload ++ extra) = .error .trailingBytes
+  rejectsInnerTrailingHost : ∀ (w : WireInterface) (msg : HostMessage w.iface)
+    (extra : List UInt8),
+    ((hostMessageFormat w).encode msg ++ extra).length ≤ maxWirePayloadBytes →
+      extra ≠ [] →
+      codec.decodeHost w (encodeFrameBytes ((hostMessageFormat w).encode msg ++ extra)) =
+        .error .trailingBytes
+  rejectsInnerTrailingAgent : ∀ (w : WireInterface) (msg : AgentMessage w.iface)
+    (extra : List UInt8),
+    ((agentMessageFormat w).encode msg ++ extra).length ≤ maxWirePayloadBytes →
+      extra ≠ [] →
+      codec.decodeAgent w (encodeFrameBytes ((agentMessageFormat w).encode msg ++ extra)) =
+        .error .trailingBytes
 
-def stubBuildId : BoundedBytes maxAgentIdBytes :=
-  ⟨[118, 49], by decide⟩
+structure WireSessionInterface where
+  step : ∀ {w : WireInterface} {AgentState : Type},
+    WireAgentOps w AgentState → SessionPhase AgentState → HostMessage w.iface →
+      Except WireError (AgentMessage w.iface × SessionPhase AgentState)
+  handlePayload : ∀ {w : WireInterface} {AgentState : Type},
+    WireAgentOps w AgentState → SessionPhase AgentState → List UInt8 →
+      Except WireError (List UInt8 × SessionPhase AgentState)
+  openPayload : ∀ {AgentState : WireInterface → Type},
+    PolyWireFactory AgentState → List UInt8 →
+      Except WireError (Session.OpenOutcome AgentState)
 
-def stubEnvelope : ResourceEnvelope := ⟨4096, 1024⟩
+structure WireSessionConforms (session : WireSessionInterface) : Prop where
+  rejectsBadVersion : ∀ {w : WireInterface} {AgentState : Type}
+    (ops : WireAgentOps w AgentState) (h : Handshake),
+    h.version ≠ currentProtocolVersion →
+      session.step ops .awaitingHandshake (.handshake h) = .error .unsupportedVersion
+  rejectsInterfaceMismatch : ∀ {w : WireInterface} {AgentState : Type}
+    (ops : WireAgentOps w AgentState) (h : Handshake),
+    h.version = currentProtocolVersion → h.wireInterface ≠ w →
+      session.step ops .awaitingHandshake (.handshake h) = .error .interfaceMismatch
+  activatesOnHandshake : ∀ {w : WireInterface} {AgentState : Type}
+    (ops : WireAgentOps w AgentState) (h : Handshake),
+    h.version = currentProtocolVersion → h.wireInterface = w →
+      session.step ops .awaitingHandshake (.handshake h) =
+        .ok (.handshakeAck ⟨currentProtocolVersion, ops.agentId, ops.buildId, ops.envelope⟩,
+          .active (ops.init h.seed) 0)
+  requiresHandshake : ∀ {w : WireInterface} {AgentState : Type}
+    (ops : WireAgentOps w AgentState) (p : StepPercept w.iface),
+    session.step ops .awaitingHandshake (.stepPercept p) = .error .handshakeRequired
+  rejectsDuplicateHandshake : ∀ {w : WireInterface} {AgentState : Type}
+    (ops : WireAgentOps w AgentState) (agent : AgentState) (n : Nat) (h : Handshake),
+    session.step ops (.active agent n) (.handshake h) = .error .unexpectedHandshake
+  enforcesStepIndex : ∀ {w : WireInterface} {AgentState : Type}
+    (ops : WireAgentOps w AgentState) (agent : AgentState) (n : Nat)
+    (p : StepPercept w.iface),
+    p.stepIndex.toNat ≠ n →
+      session.step ops (.active agent n) (.stepPercept p) = .error .stepIndexMismatch
+  enforcesLegalAction : ∀ {w : WireInterface} {AgentState : Type}
+    (ops : WireAgentOps w AgentState) (agent : AgentState) (n : Nat)
+    (p : StepPercept w.iface) (act : StepAction w.iface) (next : SessionPhase AgentState),
+    session.step ops (.active agent n) (.stepPercept p) = .ok (.stepAction act, next) →
+      Poly.PolyAction.Legal p.percept.available act.action ∧
+        act.stepIndex = p.stepIndex ∧
+        p.stepIndex.toNat = n ∧
+        next = .active (ops.step agent p.percept).2 (n + 1)
+  rejectsIllegalAction : ∀ {w : WireInterface} {AgentState : Type}
+    (ops : WireAgentOps w AgentState) (agent : AgentState) (n : Nat)
+    (p : StepPercept w.iface),
+    p.stepIndex.toNat = n →
+      ¬ Poly.PolyAction.Legal p.percept.available (ops.step agent p.percept).1 →
+        session.step ops (.active agent n) (.stepPercept p) = .error .illegalAction
+  closesFromAwaiting : ∀ {w : WireInterface} {AgentState : Type}
+    (ops : WireAgentOps w AgentState) (c : SessionClose),
+    session.step ops .awaitingHandshake (.close c) =
+      .ok (.close ⟨0, c.reason⟩, .closed 0 c.reason)
+  closesFromActive : ∀ {w : WireInterface} {AgentState : Type}
+    (ops : WireAgentOps w AgentState) (agent : AgentState) (n : Nat) (c : SessionClose),
+    session.step ops (.active agent n) (.close c) =
+      .ok (.close ⟨n.toUInt64, c.reason⟩, .closed n c.reason)
+  refusesAfterClose : ∀ {w : WireInterface} {AgentState : Type}
+    (ops : WireAgentOps w AgentState) (completed : Nat) (reason : CloseReason)
+    (msg : HostMessage w.iface),
+    session.step ops (.closed completed reason) msg = .error .sessionClosed
+  handlePayloadRejectsInvalid : ∀ {w : WireInterface} {AgentState : Type}
+    (ops : WireAgentOps w AgentState) (phase : SessionPhase AgentState)
+    (payload : List UInt8) (err : WireError),
+    decodePayloadExact (hostMessageFormat w) payload = .error err →
+      session.handlePayload ops phase payload = .error err
+  openPayloadRejectsStepPercept : ∀ {AgentState : WireInterface → Type}
+    (factory : PolyWireFactory AgentState) (rest : List UInt8),
+    (tagStepPercept :: rest).length ≤ maxWirePayloadBytes →
+      session.openPayload factory (tagStepPercept :: rest) = .error .handshakeRequired
 
-def firstLegalStubOps (w : WireInterface) : WireAgentOps w Unit where
-  agentId := stubAgentId
-  buildId := stubBuildId
-  envelope := stubEnvelope
-  init _ := ()
-  step _ percept := (percept.available.firstLegal, ())
-
-def constantActionStubOps (w : WireInterface) (fixed : Poly.PolyAction w.iface) :
-    WireAgentOps w Unit where
-  agentId := stubAgentId
-  buildId := stubBuildId
-  envelope := stubEnvelope
-  init _ := ()
-  step _ _ := (fixed, ())
-
-def expectError {α : Type} (res : Except WireError α) (expected : WireError) : Bool :=
-  match res with
-  | .error e => e == expected
-  | .ok _ => false
-
-def expectOk {α : Type} [DecidableEq α] (res : Except WireError α) (expected : α) : Bool :=
-  match res with
-  | .ok v => decide (v = expected)
-  | .error _ => false
-
-def checkCanonicalRoundtrip (w : WireInterface) (h : Handshake) (ack : HandshakeAck)
-    (p : StepPercept w.iface) (a : StepAction w.iface) (c : SessionClose) : Bool :=
-  let hostMsgs : List (HostMessage w.iface) := [.handshake h, .stepPercept p, .close c]
-  let agentMsgs : List (AgentMessage w.iface) := [.handshakeAck ack, .stepAction a, .close c]
-  let hostOk := hostMsgs.all fun msg =>
-    let frame := encodeFramedHostMessage w msg
-    frame.length ≤ maxWireFrameBytes &&
-      expectOk (decodeFramedHostMessage w frame) msg
-  let agentOk := agentMsgs.all fun msg =>
-    let frame := encodeFramedAgentMessage w msg
-    frame.length ≤ maxWireFrameBytes &&
-      expectOk (decodeFramedAgentMessage w frame) msg
-  hostOk && agentOk
-
-def checkVersionMismatchRejected (w : WireInterface) (badVersion : ProtocolVersion)
-    (seed : UInt64) : Bool :=
-  let ops := firstLegalStubOps w
-  let h : Handshake := ⟨badVersion, w, seed⟩
-  expectError (Session.step ops .awaitingHandshake (.handshake h)) .unsupportedVersion
-
-def oversizedHeaderFrame : List UInt8 :=
-  wireMagic ++ Checkpoint.u32Codec.encode (maxWirePayloadBytes + 1).toUInt32
-
-def badMagicFrame : List UInt8 :=
-  [0, 0, 0, 0] ++ Checkpoint.u32Codec.encode 1 ++ [tagSessionClose]
-
-def checkMalformedFramesRejected (w : WireInterface) (validPayload : List UInt8) : Bool :=
-  let validFrame := encodeFrameBytes validPayload
-  let badMagicOk := expectError (decodeFramedHostMessage w badMagicFrame) .malformedFrame
-  let shortHeaderOk := expectError (decodeFramedHostMessage w [65, 67]) .malformedFrame
-  let truncatedPayloadOk :=
-    let truncated := validFrame.take (validFrame.length - 1)
-    expectError (decodeFramedHostMessage w truncated) .malformedFrame
-  let oversizedOk := expectError (decodeFramedHostMessage w oversizedHeaderFrame) .frameTooLarge
-  let outerTrailingOk :=
-    expectError (decodeFramedHostMessage w (validFrame ++ [0])) .trailingBytes
-  let innerTrailingOk :=
-    expectError (decodeFramedHostMessage w (encodeFrameBytes (validPayload ++ [0]))) .trailingBytes
-  badMagicOk && shortHeaderOk && truncatedPayloadOk && oversizedOk &&
-    outerTrailingOk && innerTrailingOk
-
-def checkHandshakeBeforeStep (w : WireInterface) (p : StepPercept w.iface) : Bool :=
-  let ops := firstLegalStubOps w
-  match Session.step ops .awaitingHandshake (.stepPercept p) with
-  | .error .handshakeRequired => true
-  | _ => false
-
-def checkStepIndexMonotonicity (w : WireInterface) (seed : UInt64)
-    (p0 pWrong : StepPercept w.iface) : Bool :=
-  let ops := firstLegalStubOps w
-  let h : Handshake := ⟨currentProtocolVersion, w, seed⟩
-  match Session.step ops .awaitingHandshake (.handshake h) with
-  | .ok (.handshakeAck _, phase1) =>
-    match Session.step ops phase1 (.stepPercept p0) with
-    | .ok (.stepAction act0, phase2) =>
-      let actOk := act0.stepIndex == p0.stepIndex
-      let wrongRejected :=
-        match Session.step ops phase2 (.stepPercept pWrong) with
-        | .error .stepIndexMismatch => true
-        | _ => false
-      actOk && wrongRejected
-    | _ => false
-  | _ => false
-
-def checkActionMaskEnforced (w : WireInterface) (seed : UInt64)
-    (p : StepPercept w.iface) (illegal : Poly.PolyAction w.iface) : Bool :=
-  let h : Handshake := ⟨currentProtocolVersion, w, seed⟩
-  let badOps := constantActionStubOps w illegal
-  let goodOps := firstLegalStubOps w
-  let badRejected :=
-    match Session.step badOps .awaitingHandshake (.handshake h) with
-    | .ok (.handshakeAck _, phase1) =>
-      match Session.step badOps phase1 (.stepPercept p) with
-      | .error .illegalAction => true
-      | _ => false
-    | _ => false
-  let goodAccepted :=
-    match Session.step goodOps .awaitingHandshake (.handshake h) with
-    | .ok (.handshakeAck _, phase1) =>
-      match Session.step goodOps phase1 (.stepPercept p) with
-      | .ok (.stepAction act, _) => p.percept.available.allowed[act.action]
-      | _ => false
-    | _ => false
-  badRejected && goodAccepted
-
-def checkClosedAfterClose (w : WireInterface) (seed : UInt64) (c : SessionClose)
-    (afterMsg : HostMessage w.iface) : Bool :=
-  let ops := firstLegalStubOps w
-  let h : Handshake := ⟨currentProtocolVersion, w, seed⟩
-  match Session.step ops .awaitingHandshake (.handshake h) with
-  | .ok (.handshakeAck _, phase1) =>
-    match Session.step ops phase1 (.close c) with
-    | .ok (.close _, closedPhase) =>
-      match Session.step ops closedPhase afterMsg with
-      | .error .sessionClosed => true
-      | _ => false
-    | _ => false
-  | _ => false
-
-structure ConformanceReport where
-  canonicalRoundtrip : Bool
-  versionMismatchRejected : Bool
-  malformedFramesRejected : Bool
-  handshakeBeforeStep : Bool
-  stepIndexMonotonicity : Bool
-  actionMaskEnforced : Bool
-  closedAfterClose : Bool
-  deriving DecidableEq, Repr
-
-def ConformanceReport.allPassed (report : ConformanceReport) : Bool :=
-  report.canonicalRoundtrip &&
-    report.versionMismatchRejected &&
-    report.malformedFramesRejected &&
-    report.handshakeBeforeStep &&
-    report.stepIndexMonotonicity &&
-    report.actionMaskEnforced &&
-    report.closedAfterClose
-
-def tier0Percept (stepIndex : UInt64) : StepPercept tier0Interface.iface where
-  stepIndex := stepIndex
-  percept :=
-    { obs :=
-        { tokens := [⟨1, 42⟩]
-          tokensBounded := by decide
-          scalars := #v[⟨Binary32.zero, by decide⟩]
-          scalarMask := #v[true] }
-      available := ⟨#v[false, true], ⟨⟨1, by decide⟩, by decide⟩⟩
-      reward := Binary32.one
-      signals := #v[Binary32.zero] }
-
-def runTier0Suite : ConformanceReport :=
-  let w := tier0Interface
-  let h : Handshake := ⟨currentProtocolVersion, w, 7⟩
-  let ack : HandshakeAck := ⟨currentProtocolVersion, stubAgentId, stubBuildId, stubEnvelope⟩
-  let p0 := tier0Percept 0
-  let pBad := tier0Percept 0
-  let a0 : StepAction w.iface := ⟨0, ⟨1, by decide⟩⟩
-  let closeMsg : SessionClose := ⟨0, .normal⟩
-  let validClosePayload := (hostMessageFormat w).encode (.close closeMsg)
-  { canonicalRoundtrip := checkCanonicalRoundtrip w h ack p0 a0 closeMsg
-    versionMismatchRejected := checkVersionMismatchRejected w ⟨2, 0⟩ 7
-    malformedFramesRejected := checkMalformedFramesRejected w validClosePayload
-    handshakeBeforeStep := checkHandshakeBeforeStep w p0
-    stepIndexMonotonicity := checkStepIndexMonotonicity w 7 p0 pBad
-    actionMaskEnforced := checkActionMaskEnforced w 7 p0 ⟨0, by decide⟩
-    closedAfterClose := checkClosedAfterClose w 7 closeMsg (.stepPercept p0) }
+structure Tier0Conformance (codec : WireCodecInterface) (session : WireSessionInterface) : Prop where
+  codecConforms : WireCodecConforms codec
+  sessionConforms : WireSessionConforms session
 
 end Acorn.Wire.Conformance
