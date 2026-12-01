@@ -1048,8 +1048,10 @@ theorem inhabited_compositional {iface : Interface} (two : 2 ≤ iface.actions.w
   have hTrace1 : traceOf (twoPhaseSwitchWorld quiet hit true) solver1 (0, false) =
       traceOf (twoPhaseSwitchWorld quiet hit true) solver0 (0, false) := by
     funext t
-    simp [traceOf, Kernel.stateAt, Kernel.actionAt, Kernel.memoryAt, Kernel.perceptAt,
-      hLoop0 t, hLoop1 t, twoPhaseSwitchWorld, solver0, solver1, constActionAgent, quietFalse]
+    unfold traceOf Kernel.actionAt Kernel.memoryAt Kernel.perceptAt
+    unfold Kernel.stateAt
+    rw [hLoop0 t, hLoop1 t]
+    simp [twoPhaseSwitchWorld, solver0, solver1, constActionAgent, quietFalse]
   have hTraceEq : ∀ c : Bool,
       traceOf (twoPhaseSwitchWorld quiet hit true) (constituents.agent c) (0, false) =
         traceOf (twoPhaseSwitchWorld quiet hit true) solver0 (0, false) := by
@@ -1093,8 +1095,12 @@ theorem inhabited_compositional {iface : Interface} (two : 2 ≤ iface.actions.w
         · exact hConstFail c₁ (hT true hs)
       nonFactorized := fun _ c₁ c₂ G₁ G₂ ⟨hIff, hG1, hG2⟩ => by
         exfalso
-        have h1 := hG1 true
-        have h2 := hG2 true
+        have h1 : G₁ true
+            (traceOf (twoPhaseSwitchWorld quiet hit true) (constituents.agent c₁) (0, false)) :=
+          hG1 true
+        have h2 : G₂ true
+            (traceOf (twoPhaseSwitchWorld quiet hit true) (constituents.agent c₂) (0, false)) :=
+          hG2 true
         rw [hTraceEq c₁] at h1
         rw [hTraceEq c₂] at h2
         exact hSolverFalse ((hIff true _).mpr ⟨h1, h2⟩) }⟩
@@ -1102,9 +1108,6 @@ theorem inhabited_compositional {iface : Interface} (two : 2 ≤ iface.actions.w
 private theorem seededUnit_eq {iface : Interface} (rival : SeededAgent Unit iface) :
     rival = ⟨fun _ => rival.agent ()⟩ := by
   cases rival
-  congr
-  funext u
-  cases u
   rfl
 
 def unitFailureMeasure : FailureMeasure Unit where
