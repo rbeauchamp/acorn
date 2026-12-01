@@ -1,6 +1,8 @@
 module
 
 public import AcornVerif.Campaign
+public import AcornVerif.Persistence
+public import Mathlib.Algebra.Order.Field.Rat
 public import Mathlib.Data.Fintype.BigOperators
 
 @[expose] public section
@@ -269,5 +271,566 @@ structure BeyondCapacityFamily (interface : Interface) (minBits margin : ℕ) wh
   slots : ℕ → ℕ
   beyond : ∀ bits, minBits ≤ bits →
     FeasibleBeyondCapacity (family bits) (goals bits) (length bits) (slots bits) bits margin
+
+structure ResourceBudget where
+  mutableBits : ℕ
+  staticBits : ℕ
+  workPerStep : ℕ
+  deriving DecidableEq
+
+def ResourceBudget.le (tight loose : ResourceBudget) : Prop :=
+  tight.mutableBits ≤ loose.mutableBits ∧
+    tight.staticBits ≤ loose.staticBits ∧
+    tight.workPerStep ≤ loose.workPerStep
+
+theorem ResourceBudget.le_refl (budget : ResourceBudget) : budget.le budget :=
+  ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _⟩
+
+theorem ResourceBudget.le_trans {first second third : ResourceBudget}
+    (h₁ : first.le second) (h₂ : second.le third) : first.le third :=
+  ⟨h₁.1.trans h₂.1, h₁.2.1.trans h₂.2.1, h₁.2.2.trans h₂.2.2⟩
+
+structure ParameterizedClass (interface : Interface) where
+  Code : Type
+  decode : Code → Agent interface
+  codeBits : Code → ℕ
+  stepWork : Code → ℕ
+
+def WithinResourceBudget (arch : ParameterizedClass interface)
+    (budget : ResourceBudget) (agent : Agent interface) : Prop :=
+  MemoryWithin agent budget.mutableBits ∧
+    ∃ code : arch.Code, arch.decode code = agent ∧
+      arch.codeBits code ≤ budget.staticBits ∧
+      arch.stepWork code ≤ budget.workPerStep
+
+theorem WithinResourceBudget.memoryWithin {arch : ParameterizedClass interface}
+    {budget : ResourceBudget} {agent : Agent interface}
+    (fits : WithinResourceBudget arch budget agent) :
+    MemoryWithin agent budget.mutableBits :=
+  fits.1
+
+theorem WithinResourceBudget.mono {arch : ParameterizedClass interface}
+    {tight loose : ResourceBudget} {agent : Agent interface}
+    (order : tight.le loose) (fits : WithinResourceBudget arch tight agent) :
+    WithinResourceBudget arch loose agent := by
+  obtain ⟨⟨embed⟩, code, rfl, smallCode, smallWork⟩ := fits
+  refine ⟨⟨embed.trans
+    ⟨Fin.castLE (Nat.pow_le_pow_right (by decide) order.1),
+      Fin.castLE_injective _⟩⟩,
+    code, rfl, smallCode.trans order.2.1, smallWork.trans order.2.2⟩
+
+theorem FeasibleBeyondCapacity.defeats_arbitrary_static_code {length slots bits margin : ℕ}
+    (beyond : FeasibleBeyondCapacity family goals length slots bits margin)
+    (arch : ParameterizedClass interface) (staticBits workPerStep : ℕ)
+    (agent : Agent interface)
+    (fits : WithinResourceBudget arch ⟨bits, staticBits, workPerStep⟩ agent) (cycle : ℕ) :
+    ∃ assignment : Fin (slots + 1) → family.Index,
+      (∀ slot, assignment slot ∈ beyond.members) ∧
+        ¬ ∀ slot, SolvesSlot family goals length slots assignment agent cycle slot :=
+  beyond.toBeyondCapacity.unsolved agent fits.memoryWithin cycle
+
+def bitAct (two : 2 ≤ interface.actions.word.toNat) (choice : Bool) : Act interface :=
+  if choice then ⟨1, by omega⟩ else ⟨0, by omega⟩
+
+def observablePairScore (cue : Bool → Percept interface) (agent : Agent interface) : ℕ :=
+  (if (agent.act agent.initial (cue false)).1.val = 0 then 1 else 0) +
+    (if (agent.act agent.initial (cue true)).1.val = 1 then 1 else 0)
+
+theorem observablePairScore_le_two (cue : Bool → Percept interface) (agent : Agent interface) :
+    observablePairScore cue agent ≤ 2 := by
+  unfold observablePairScore
+  split <;> split <;> omega
+
+def zeroMutableTableAgent (two : 2 ≤ interface.actions.word.toNat)
+    (readCue : Percept interface → Bool) : Agent interface where
+  Memory := Unit
+  initial := ()
+  act := fun _ percept => (bitAct two (readCue percept), ())
+
+theorem zeroMutableTableAgent_memory (two : 2 ≤ interface.actions.word.toNat)
+    (readCue : Percept interface → Bool) :
+    MemoryWithin (zeroMutableTableAgent two readCue) 0 :=
+  ⟨⟨fun _ => ⟨0, by decide⟩, fun _ _ _ => rfl⟩⟩
+
+theorem zeroMutableTableAgent_reactive (two : 2 ≤ interface.actions.word.toNat)
+    (readCue : Percept interface → Bool) :
+    Reactive (zeroMutableTableAgent two readCue) :=
+  ⟨fun percept => bitAct two (readCue percept), fun _ _ => rfl⟩
+
+theorem zeroMutable_solves_observablePair (two : 2 ≤ interface.actions.word.toNat)
+    (cue : Bool → Percept interface) (readCue : Percept interface → Bool)
+    (reads : ∀ b, readCue (cue b) = b) :
+    observablePairScore cue (zeroMutableTableAgent two readCue) = 2 := by
+  unfold observablePairScore zeroMutableTableAgent
+  simp [reads, bitAct]
+
+theorem zeroMutable_no_resourceGap_observable (two : 2 ≤ interface.actions.word.toNat)
+    (cue : Bool → Percept interface) (readCue : Percept interface → Bool)
+    (reads : ∀ b, readCue (cue b) = b) (loose : ℕ) :
+    ¬ ResourceGap (· ≤ ·) (fun bits agent => MemoryWithin agent bits)
+      (observablePairScore cue) 0 loose := by
+  intro gap
+  obtain ⟨agent, _, better⟩ := gap.strictlyBetter
+  have lt := better (zeroMutableTableAgent two readCue) (zeroMutableTableAgent_memory two readCue)
+  rw [zeroMutable_solves_observablePair two cue readCue reads] at lt
+  have bound := observablePairScore_le_two cue agent
+  omega
+
+def constActionAgent (two : 2 ≤ interface.actions.word.toNat)
+    (choice : Bool) : Agent interface where
+  Memory := Unit
+  initial := ()
+  act := fun _ _ => (bitAct two choice, ())
+
+def pairArch (two : 2 ≤ interface.actions.word.toNat)
+    (readCue : Percept interface → Bool) : ParameterizedClass interface where
+  Code := Option Bool
+  decode := fun
+    | none => zeroMutableTableAgent two readCue
+    | some choice => constActionAgent two choice
+  codeBits := fun
+    | none => 1
+    | some _ => 0
+  stepWork := fun _ => 1
+
+theorem staticBudget_resourceGap (two : 2 ≤ interface.actions.word.toNat)
+    (cue : Bool → Percept interface) (readCue : Percept interface → Bool)
+    (reads : ∀ b, readCue (cue b) = b) :
+    ResourceGap ResourceBudget.le (WithinResourceBudget (pairArch two readCue))
+      (observablePairScore cue) ⟨0, 0, 1⟩ ⟨0, 1, 1⟩ := by
+  refine ⟨⟨Nat.le_refl 0, Nat.zero_le 1, Nat.le_refl 1⟩,
+    fun _ _ _ order fits => fits.mono order,
+    zeroMutableTableAgent two readCue,
+    ⟨zeroMutableTableAgent_memory two readCue, none, rfl, Nat.le_refl 1, Nat.le_refl 1⟩, ?_⟩
+  intro bounded ⟨_, code, hEq, hBits, _⟩
+  rw [zeroMutable_solves_observablePair two cue readCue reads]
+  cases code with
+  | none =>
+    have bad : 1 ≤ 0 := hBits
+    omega
+  | some choice =>
+    rw [← hEq]
+    cases choice <;> simp [observablePairScore, pairArch, constActionAgent, bitAct]
+
+def twoStateObservableWorld (cue : Bool → Percept interface) : World interface where
+  State := ℕ
+  step := fun state _ => state + 1
+  percept := fun state => cue (decide (state = 1))
+
+theorem reactive_zero_bits_actionsDistinct (two : 2 ≤ interface.actions.word.toNat)
+    (cue : Bool → Percept interface) (readCue : Percept interface → Bool)
+    (reads : ∀ b, readCue (cue b) = b) :
+    MemoryWithin (zeroMutableTableAgent two readCue) 0 ∧
+      Reactive (zeroMutableTableAgent two readCue) ∧
+      ActionsDistinct (twoStateObservableWorld cue) (0 : ℕ)
+        (fun state => ((zeroMutableTableAgent two readCue).act ()
+          ((twoStateObservableWorld cue).percept state)).1) 2 := by
+  refine ⟨zeroMutableTableAgent_memory two readCue, zeroMutableTableAgent_reactive two readCue, ?_⟩
+  intro actions
+  have pathEq : ∀ t, path (twoStateObservableWorld cue) (0 : ℕ) actions t = t := by
+    intro t
+    induction t with
+    | zero => rfl
+    | succ t ih => exact congrArg Nat.succ ih
+  refine ⟨fun idx => idx.val, fun first second differ same => ?_⟩
+  rw [pathEq, pathEq] at same
+  have vals := congrArg Fin.val same
+  simp only [zeroMutableTableAgent, twoStateObservableWorld, reads, bitAct] at vals
+  have fLt := first.isLt
+  have sLt := second.isLt
+  have neVal : first.val ≠ second.val := fun eq => differ (Fin.ext eq)
+  rcases (by omega : (first.val = 0 ∧ second.val = 1) ∨ (first.val = 1 ∧ second.val = 0)) with
+    ⟨h0, h1⟩ | ⟨h1, h0⟩
+  · simp [h0, h1] at vals
+  · simp [h1, h0] at vals
+
+structure NeverFinished {Resource Score : Type} [LT Score]
+    (family : WorldClass interface)
+    (within : Resource → Agent interface → Prop)
+    (scoreAfter : ℕ → Agent interface → Score)
+    (bound : Resource) (cutoff horizon : ℕ) : Prop where
+  beforeHorizon : cutoff < horizon
+  continuing : ∃ learner : Agent interface,
+    within bound learner ∧
+    ∀ rival : Agent interface,
+      within bound rival →
+      FreezesOnClass family rival cutoff →
+      scoreAfter cutoff rival < scoreAfter cutoff learner
+
+theorem NeverFinished.learner_not_freezes {Resource Score : Type} [LT Score]
+    (irrefl : ∀ x : Score, ¬ x < x) {family : WorldClass interface}
+    {within : Resource → Agent interface → Prop} {scoreAfter : ℕ → Agent interface → Score}
+    {bound : Resource} {cutoff horizon : ℕ}
+    (never : NeverFinished family within scoreAfter bound cutoff horizon) :
+    ∃ learner : Agent interface,
+      within bound learner ∧
+        ¬ FreezesOnClass family learner cutoff ∧
+        ¬ ExperienceFree learner := by
+  obtain ⟨learner, fits, beats⟩ := never.continuing
+  exact ⟨learner, fits, fun frozen => irrefl _ (beats learner fits frozen),
+    fun free => irrefl _ (beats learner fits (free.freezesOnClass family cutoff))⟩
+
+theorem not_neverFinished_of_cutoff_ge {Resource Score : Type} [LT Score]
+    {family : WorldClass interface} {within : Resource → Agent interface → Prop}
+    {scoreAfter : ℕ → Agent interface → Score} {bound : Resource} {cutoff horizon : ℕ}
+    (late : horizon ≤ cutoff) :
+    ¬ NeverFinished family within scoreAfter bound cutoff horizon :=
+  fun never => Nat.not_lt.mpr late never.beforeHorizon
+
+theorem not_neverFinished_of_zero_bits {Score : Type} [LT Score]
+    (irrefl : ∀ x : Score, ¬ x < x) (family : WorldClass interface)
+    (scoreAfter : ℕ → Agent interface → Score) (cutoff horizon : ℕ) :
+    ¬ NeverFinished family (fun bits agent => MemoryWithin agent bits)
+      scoreAfter 0 cutoff horizon := by
+  intro never
+  obtain ⟨learner, fits, _, notFree⟩ := never.learner_not_freezes irrefl
+  exact notFree (memoryWithin_zero_experienceFree fits)
+
+abbrev twoPhaseSwitchWorld (quiet hit : Percept interface) (secret : Bool) : World interface where
+  State := ℕ × Bool
+  step := fun state action =>
+    if state.1 = 2 ∨ state.1 = 4 then
+      (state.1 + 1, decide (action.val = if secret then 1 else 0))
+    else
+      (state.1 + 1, false)
+  percept := fun state => if state.2 then hit else quiet
+
+abbrev twoPhaseSwitchClass (quiet hit : Percept interface) : WorldClass interface where
+  Index := Bool
+  world := twoPhaseSwitchWorld quiet hit
+  start := fun _ => (0, false)
+
+def twoPhaseSwitchScore (quiet hit : Percept interface) (_cutoff : ℕ)
+    (agent : Agent interface) : ℕ :=
+  (if (stateAt (twoPhaseSwitchWorld quiet hit false) agent (0, false) 3).2 then 1 else 0) +
+    (if (stateAt (twoPhaseSwitchWorld quiet hit false) agent (0, false) 5).2 then 1 else 0) +
+    (if (stateAt (twoPhaseSwitchWorld quiet hit true) agent (0, false) 3).2 then 1 else 0) +
+    (if (stateAt (twoPhaseSwitchWorld quiet hit true) agent (0, false) 5).2 then 1 else 0)
+
+def twoBitSwitchLearner (two : 2 ≤ interface.actions.word.toNat)
+    (isHit : Percept interface → Bool) : Agent interface where
+  Memory := Bool × Bool
+  initial := (false, false)
+  act := fun memory percept =>
+    (bitAct two memory.2,
+      (!memory.1, if memory.1 then (if isHit percept then memory.2 else !memory.2) else memory.2))
+
+theorem twoBitSwitchLearner_memory (two : 2 ≤ interface.actions.word.toNat)
+    (isHit : Percept interface → Bool) :
+    MemoryWithin (twoBitSwitchLearner two isHit) 2 :=
+  ⟨⟨fun pair => ⟨(if pair.1 then 2 else 0) + (if pair.2 then 1 else 0), by
+      cases pair.1 <;> cases pair.2 <;> decide⟩,
+    by
+      rintro ⟨a1, b1⟩ ⟨a2, b2⟩ same
+      have vals := congrArg Fin.val same
+      cases a1 <;> cases b1 <;> cases a2 <;> cases b2 <;> first | rfl | simp at vals⟩⟩
+
+theorem twoPhaseSwitchWorld_step (quiet hit : Percept interface) (secret : Bool)
+    (state : ℕ × Bool) (action : Act interface) :
+    (twoPhaseSwitchWorld quiet hit secret).step state action =
+      if state.1 = 2 ∨ state.1 = 4 then
+        (state.1 + 1, decide (action.val = if secret then 1 else 0))
+      else (state.1 + 1, false) := rfl
+
+theorem twoPhaseSwitch_step2_eq (quiet hit : Percept interface) (agent : Agent interface) :
+    loop (twoPhaseSwitchWorld quiet hit false) agent (0, false) 2 =
+      loop (twoPhaseSwitchWorld quiet hit true) agent (0, false) 2 := rfl
+
+theorem twoPhaseSwitch_state_step (quiet hit : Percept interface) (secret : Bool)
+    (agent : Agent interface) :
+    ∀ t, (stateAt (twoPhaseSwitchWorld quiet hit secret) agent (0, false) t).1 = t
+  | 0 => rfl
+  | t + 1 => by
+    have ih := twoPhaseSwitch_state_step quiet hit secret agent t
+    change ((twoPhaseSwitchWorld quiet hit secret).step
+      (stateAt (twoPhaseSwitchWorld quiet hit secret) agent (0, false) t)
+      (actionAt (twoPhaseSwitchWorld quiet hit secret) agent (0, false) t)).1 = t + 1
+    rw [twoPhaseSwitchWorld_step]
+    split <;> exact congrArg Nat.succ ih
+
+theorem twoPhaseSwitch_state_even (quiet hit : Percept interface) (secret : Bool)
+    (agent : Agent interface) :
+    stateAt (twoPhaseSwitchWorld quiet hit secret) agent (0, false) 2 = (2, false) ∧
+      stateAt (twoPhaseSwitchWorld quiet hit secret) agent (0, false) 4 = (4, false) := by
+  have h1 := twoPhaseSwitch_state_step quiet hit secret agent 1
+  have h3 := twoPhaseSwitch_state_step quiet hit secret agent 3
+  constructor
+  · change (twoPhaseSwitchWorld quiet hit secret).step
+      (stateAt (twoPhaseSwitchWorld quiet hit secret) agent (0, false) 1)
+      (actionAt (twoPhaseSwitchWorld quiet hit secret) agent (0, false) 1) = (2, false)
+    rw [twoPhaseSwitchWorld_step, h1]
+    simp
+  · change (twoPhaseSwitchWorld quiet hit secret).step
+      (stateAt (twoPhaseSwitchWorld quiet hit secret) agent (0, false) 3)
+      (actionAt (twoPhaseSwitchWorld quiet hit secret) agent (0, false) 3) = (4, false)
+    rw [twoPhaseSwitchWorld_step, h3]
+    simp
+
+theorem twoPhaseSwitch_freezes_bound (quiet hit : Percept interface) (rival : Agent interface)
+    (frozen : FreezesOnClass (twoPhaseSwitchClass quiet hit) rival 2) :
+    twoPhaseSwitchScore quiet hit 2 rival ≤ 2 := by
+  obtain ⟨advance, law⟩ := frozen false
+  have hEq2 : memoryAt (twoPhaseSwitchWorld quiet hit false) rival (0, false) 2 =
+      memoryAt (twoPhaseSwitchWorld quiet hit true) rival (0, false) 2 :=
+    congrArg Prod.snd (twoPhaseSwitch_step2_eq quiet hit rival)
+  have lawT : ∀ (later : ℕ) (percept : Percept interface),
+      (rival.act (advanced advance
+          (memoryAt (twoPhaseSwitchWorld quiet hit true) rival (0, false) 2) later) percept).2 =
+        advance (advanced advance
+          (memoryAt (twoPhaseSwitchWorld quiet hit true) rival (0, false) 2) later) := by
+    rw [← hEq2]
+    exact law
+  have hm4F : memoryAt (twoPhaseSwitchWorld quiet hit false) rival (0, false) 4 =
+      advanced advance (memoryAt (twoPhaseSwitchWorld quiet hit false) rival (0, false) 2) 2 :=
+    (memoryAt_add (twoPhaseSwitchWorld quiet hit false) rival (0, false) 2 2).trans
+      (FreezesFrom.memoryAt_eq law _ _ 2)
+  have hm4T : memoryAt (twoPhaseSwitchWorld quiet hit true) rival (0, false) 4 =
+      advanced advance (memoryAt (twoPhaseSwitchWorld quiet hit false) rival (0, false) 2) 2 :=
+    ((memoryAt_add (twoPhaseSwitchWorld quiet hit true) rival (0, false) 2 2).trans
+      (FreezesFrom.memoryAt_eq lawT _ _ 2)).trans (by rw [← hEq2])
+  have hS2F := (twoPhaseSwitch_state_even quiet hit false rival).1
+  have hS4F := (twoPhaseSwitch_state_even quiet hit false rival).2
+  have hS2T := (twoPhaseSwitch_state_even quiet hit true rival).1
+  have hS4T := (twoPhaseSwitch_state_even quiet hit true rival).2
+  have hAct2 : actionAt (twoPhaseSwitchWorld quiet hit false) rival (0, false) 2 =
+      actionAt (twoPhaseSwitchWorld quiet hit true) rival (0, false) 2 := by
+    unfold actionAt perceptAt
+    rw [hS2F, hS2T, hEq2]
+  have hAct4 : actionAt (twoPhaseSwitchWorld quiet hit false) rival (0, false) 4 =
+      actionAt (twoPhaseSwitchWorld quiet hit true) rival (0, false) 4 := by
+    unfold actionAt perceptAt
+    rw [hS4F, hS4T, hm4F, hm4T]
+  have hWon : ∀ (secret : Bool) (t : ℕ), (t = 2 ∨ t = 4) →
+      (stateAt (twoPhaseSwitchWorld quiet hit secret) rival (0, false) (t + 1)).2 =
+        decide ((actionAt (twoPhaseSwitchWorld quiet hit secret) rival (0, false) t).val =
+          if secret then 1 else 0) := by
+    intro secret t ht
+    have hs := twoPhaseSwitch_state_step quiet hit secret rival t
+    change ((twoPhaseSwitchWorld quiet hit secret).step
+      (stateAt (twoPhaseSwitchWorld quiet hit secret) rival (0, false) t)
+      (actionAt (twoPhaseSwitchWorld quiet hit secret) rival (0, false) t)).2 = _
+    rw [twoPhaseSwitchWorld_step, hs]
+    simp [ht]
+  unfold twoPhaseSwitchScore
+  rw [hWon false 2 (.inl rfl), hWon false 4 (.inr rfl),
+    hWon true 2 (.inl rfl), hWon true 4 (.inr rfl), ← hAct2, ← hAct4]
+  have hPair : ∀ n : ℕ, (if decide (n = 0) then 1 else 0) + (if decide (n = 1) then 1 else 0) ≤ 1 :=
+    fun n => by by_cases h0 : n = 0 <;> by_cases h1 : n = 1 <;> simp [h0, h1]
+  have p2 := hPair (actionAt (twoPhaseSwitchWorld quiet hit false) rival (0, false) 2).val
+  have p4 := hPair (actionAt (twoPhaseSwitchWorld quiet hit false) rival (0, false) 4).val
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  omega
+
+theorem twoPhaseSwitch_neverFinished (two : 2 ≤ interface.actions.word.toNat)
+    (quiet hit : Percept interface) (isHit : Percept interface → Bool)
+    (quietFalse : isHit quiet = false) (hitTrue : isHit hit = true) :
+    NeverFinished (twoPhaseSwitchClass quiet hit)
+      (fun bits agent => MemoryWithin agent bits) (twoPhaseSwitchScore quiet hit) 2 2 6 := by
+  refine ⟨by decide, twoBitSwitchLearner two isHit, twoBitSwitchLearner_memory two isHit, ?_⟩
+  intro rival _ frozen
+  have hBound := twoPhaseSwitch_freezes_bound quiet hit rival frozen
+  have hScore : twoPhaseSwitchScore quiet hit 2 (twoBitSwitchLearner two isHit) = 3 := by
+    simp [twoPhaseSwitchScore, stateAt, loop, interact, twoPhaseSwitchWorld,
+      twoBitSwitchLearner, bitAct, quietFalse, hitTrue]
+  omega
+
+def VanishingShare (cover total : ℕ → ℕ) : Prop :=
+  ∀ denom : ℕ, ∃ threshold : ℕ, ∀ n, threshold ≤ n → 0 < total n ∧ denom * cover n ≤ total n
+
+theorem vanishingShare_iff_rat {cover total : ℕ → ℕ} :
+    VanishingShare cover total ↔
+      ∀ ε : ℚ, 0 < ε → ∃ threshold : ℕ, ∀ n, threshold ≤ n →
+        0 < total n ∧ (cover n : ℚ) / (total n : ℚ) < ε := by
+  constructor
+  · intro vanish ε hPos
+    obtain ⟨threshold, hBound⟩ := vanish (ε.den + 1)
+    refine ⟨threshold, fun n hn => ?_⟩
+    obtain ⟨hTotPos, hMul⟩ := hBound n hn
+    refine ⟨hTotPos, ?_⟩
+    have hTotQ : (0 : ℚ) < (total n : ℚ) := Nat.cast_pos.mpr hTotPos
+    rw [div_lt_iff₀ hTotQ]
+    have hNumPos : (1 : ℤ) ≤ ε.num := by
+      have hGt : (0 : ℤ) < ε.num := Rat.num_pos.mpr hPos
+      omega
+    have hDenPos : (0 : ℚ) < (ε.den : ℚ) := Nat.cast_pos.mpr ε.den_pos
+    have hEpsGe : (1 : ℚ) / (ε.den : ℚ) ≤ ε := by
+      have hOneLe : (1 : ℚ) ≤ (ε.num : ℚ) := by
+        simpa using (Int.cast_le (R := ℚ)).mpr hNumPos
+      calc
+        (1 : ℚ) / (ε.den : ℚ) ≤ (ε.num : ℚ) / (ε.den : ℚ) :=
+          div_le_div_of_nonneg_right hOneLe (le_of_lt hDenPos)
+        _ = ε := Rat.num_div_den ε
+    by_cases hCov : cover n = 0
+    · rw [hCov]
+      simpa using mul_pos hPos hTotQ
+    · have hCovPos : 0 < cover n := Nat.pos_of_ne_zero hCov
+      have hStrict : ε.den * cover n < total n := by
+        have hStep : ε.den * cover n + cover n ≤ total n := by
+          simpa [Nat.add_mul, Nat.one_mul] using hMul
+        omega
+      have hStrictQ : (ε.den : ℚ) * (cover n : ℚ) < (total n : ℚ) := by
+        exact_mod_cast hStrict
+      have hDiv : (cover n : ℚ) < (1 : ℚ) / (ε.den : ℚ) * (total n : ℚ) := by
+        rw [one_div, inv_mul_eq_div, lt_div_iff₀ hDenPos]
+        simpa [mul_comm] using hStrictQ
+      exact lt_of_lt_of_le hDiv (mul_le_mul_of_nonneg_right hEpsGe (le_of_lt hTotQ))
+  · intro hRat denom
+    by_cases hZero : denom = 0
+    · subst hZero
+      obtain ⟨threshold, hSmall⟩ := hRat 1 (by decide)
+      exact ⟨threshold, fun n hn => ⟨(hSmall n hn).1, by rw [Nat.zero_mul]; exact Nat.zero_le _⟩⟩
+    · have hDenPos : 0 < denom := Nat.pos_of_ne_zero hZero
+      have hDenQ : (0 : ℚ) < (denom : ℚ) := Nat.cast_pos.mpr hDenPos
+      obtain ⟨threshold, hSmall⟩ := hRat (1 / (denom : ℚ)) (one_div_pos.mpr hDenQ)
+      refine ⟨threshold, fun n hn => ?_⟩
+      obtain ⟨hTotPos, hLt⟩ := hSmall n hn
+      refine ⟨hTotPos, ?_⟩
+      have hTotQ : (0 : ℚ) < (total n : ℚ) := Nat.cast_pos.mpr hTotPos
+      rw [div_lt_div_iff₀ hTotQ hDenQ, one_mul] at hLt
+      have hNat : cover n * denom < total n := by exact_mod_cast hLt
+      rw [Nat.mul_comm]
+      exact Nat.le_of_lt hNat
+
+def campaignClass (family : WorldClass interface) (length slots : ℕ) : WorldClass interface where
+  Index := Fin (slots + 1) → family.Index
+  world := fun assignment => campaign family length slots assignment
+  start := fun assignment => campaignStart family length slots assignment
+
+def worldStreamSum (world : World interface) (start : world.State)
+    (pay : Percept interface → ℚ) (agent : Agent interface) (fromStep toStep : ℕ) : ℚ :=
+  ((List.range (toStep - fromStep)).map fun offset =>
+    pay (perceptAt world agent start (fromStep + offset))).sum
+
+def classStreamSum (family : WorldClass interface) (counted : List family.Index)
+    (pay : Percept interface → ℚ) (agent : Agent interface) (fromStep toStep : ℕ) : ℚ :=
+  (counted.map fun index =>
+    worldStreamSum (family.world index) (family.start index) pay agent fromStep toStep).sum
+
+theorem worldStreamSum_eq_of_const_percept (world : World interface) (start : world.State)
+    (pay : Percept interface → ℚ) (shown : Percept interface)
+    (const : ∀ state, world.percept state = shown)
+    (first second : Agent interface) (fromStep toStep : ℕ) :
+    worldStreamSum world start pay first fromStep toStep =
+      worldStreamSum world start pay second fromStep toStep := by
+  unfold worldStreamSum perceptAt
+  congr 1
+  apply List.map_congr_left
+  intro offset _
+  rw [const, const]
+
+structure StationaryBigCampaign (interface : Interface) (arch : ParameterizedClass interface)
+    (budget looseBudget : ResourceBudget) (denom length slots margin cutoff horizon : ℕ) where
+  family : WorldClass interface
+  goals : family.Goals
+  cover : ℕ
+  pay : Percept interface → ℚ
+  assignments : List (Fin (slots + 1) → family.Index)
+  assignmentsDistinct : assignments.Nodup
+  concealed : SmallShareConcealedClass family goals length cover denom
+  beyond : FeasibleBeyondCapacity family goals length slots budget.mutableBits margin
+  gap : ResourceGap ResourceBudget.le (WithinResourceBudget arch)
+    (fun agent =>
+      classStreamSum (campaignClass family length slots) assignments pay agent 0 horizon)
+    budget looseBudget
+  neverFinished : NeverFinished (campaignClass family length slots) (WithinResourceBudget arch)
+    (fun startStep agent =>
+      classStreamSum (campaignClass family length slots) assignments pay agent startStep horizon)
+    budget cutoff horizon
+
+theorem StationaryBigCampaign.not_const_percept {arch : ParameterizedClass interface}
+    {budget looseBudget : ResourceBudget} {denom length slots margin cutoff horizon : ℕ}
+    (c : StationaryBigCampaign interface arch budget looseBudget
+      denom length slots margin cutoff horizon)
+    (shown : Percept interface)
+    (const : ∀ index state, (c.family.world index).percept state = shown) : False := by
+  obtain ⟨loose, _, beats⟩ := c.gap.strictlyBetter
+  have hSame : ∀ first second : Agent interface,
+      classStreamSum (campaignClass c.family length slots) c.assignments c.pay first 0 horizon =
+        classStreamSum (campaignClass c.family length slots) c.assignments c.pay second 0 horizon :=
+    by
+    intro first second
+    unfold classStreamSum
+    congr 1
+    apply List.map_congr_left
+    intro assignment _
+    exact worldStreamSum_eq_of_const_percept (campaign c.family length slots assignment)
+      (campaignStart c.family length slots assignment) c.pay shown
+      (fun state => const (assignment state.1) state.2.1) first second 0 horizon
+  obtain ⟨_, learner, hWithin, _⟩ := c.neverFinished
+  have hLt := beats learner hWithin
+  rw [hSame learner loose] at hLt
+  exact lt_irrefl _ hLt
+
+structure BigScalingFamily (interface : Interface) (arch : ParameterizedClass interface)
+    (minBudget : ResourceBudget) (denom margin : ℕ) where
+  positive : 1 ≤ minBudget.mutableBits
+  looseBudget : ResourceBudget → ResourceBudget
+  length : ResourceBudget → ℕ
+  slots : ResourceBudget → ℕ
+  cutoff : ResourceBudget → ℕ
+  horizon : ResourceBudget → ℕ
+  campaignAt : (budget : ResourceBudget) → minBudget.le budget →
+    StationaryBigCampaign interface arch budget (looseBudget budget) denom
+      (length budget) (slots budget) margin (cutoff budget) (horizon budget)
+  vanishing : ∀ q : ℕ, ∃ threshold : ℕ, ∀ (budget : ResourceBudget) (h : minBudget.le budget),
+    threshold ≤ budget.mutableBits →
+      0 < (campaignAt budget h).concealed.members.card ∧
+      q * (campaignAt budget h).cover ≤ (campaignAt budget h).concealed.members.card
+
+theorem BigScalingFamily.vanishingShare_along {arch : ParameterizedClass interface}
+    {minBudget : ResourceBudget} {denom margin : ℕ}
+    (fam : BigScalingFamily interface arch minBudget denom margin)
+    (seq : ℕ → ResourceBudget) (admitted : ∀ n, minBudget.le (seq n))
+    (grows : ∀ k, ∃ start, ∀ n, start ≤ n → k ≤ (seq n).mutableBits) :
+    VanishingShare
+      (fun n => (fam.campaignAt (seq n) (admitted n)).cover)
+      (fun n => (fam.campaignAt (seq n) (admitted n)).concealed.members.card) := by
+  intro q
+  obtain ⟨threshold, hBound⟩ := fam.vanishing q
+  obtain ⟨start, hGrow⟩ := grows threshold
+  exact ⟨start, fun n hn => hBound (seq n) (admitted n) (hGrow n hn)⟩
+
+def codeDoors_beyondCapacityFamily (two : 2 ≤ interface.actions.word.toNat)
+    (shown : Percept interface) : BeyondCapacityFamily interface 1 1 where
+  positive := Nat.le_refl 1
+  family := fun bits => codeDoors interface shown (bits + 4)
+  goals := fun bits => codeDoorsGoals shown (bits + 4)
+  length := fun bits => bits + 4
+  slots := fun bits => bits + 1
+  beyond := fun bits _ =>
+    { reference := codeWorld interface shown
+      origin := (0, 0)
+      conceals := fun _ _ _ _ => rfl
+      cover := 1
+      covered := codeDoors_covered shown (bits + 4)
+      members := Finset.univ
+      beyond := by
+        rw [Finset.card_univ, Fintype.card_fin, Nat.one_pow, Nat.mul_one, ← Nat.pow_mul]
+        have hExp : bits + 1 < (bits + 4) * (bits + 2) := by
+          have h1 : 1 * (bits + 2) ≤ (bits + 4) * (bits + 2) :=
+            Nat.mul_le_mul_right _ (by omega)
+          omega
+        exact Nat.pow_lt_pow_right (by decide) hExp
+      feasible := fun code _ => codeDoors_feasible two shown (by omega) code }
+
+theorem codeDoors_scaling_smallShare_and_vanishing (two : 2 ≤ interface.actions.word.toNat)
+    (shown : Percept interface) :
+    (∀ bits, Nonempty (ConcealedClass10 (codeDoors interface shown (bits + 4))
+      (codeDoorsGoals shown (bits + 4)) (bits + 4) 1)) ∧
+    VanishingShare (fun _ => 1) (fun bits => 2 ^ (bits + 4)) := by
+  constructor
+  · intro bits
+    have h16 : 16 ≤ 2 ^ (bits + 4) := by
+      have hPow : 2 ^ 4 ≤ 2 ^ (bits + 4) := Nat.pow_le_pow_right (by decide) (by omega)
+      exact le_trans (by decide) hPow
+    exact ⟨codeDoors_smallShareConcealed two shown (bits + 4) defaultShareDenom
+      (by omega) (by decide) (by unfold defaultShareDenom; omega)⟩
+  · intro denom
+    refine ⟨denom, fun n hn => ⟨Nat.pow_pos (by decide), ?_⟩⟩
+    dsimp only
+    rw [Nat.mul_one]
+    have hLt : n < 2 ^ n := Nat.lt_two_pow_self
+    have hGrow : 2 ^ n ≤ 2 ^ (n + 4) := Nat.pow_le_pow_right (by decide) (by omega)
+    omega
 
 end AcornVerif.Kernel

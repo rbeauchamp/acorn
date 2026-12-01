@@ -275,6 +275,204 @@ theorem smuggler_not_freezesAt_zero (four : 4 ≤ interface.actions.word.toNat)
   have seen : sees first = sees second := congrArg (fun memory => memory.2.2.1) same
   exact differ seen
 
+theorem ExperienceFree.freezesOnClass {agent : Agent interface} (free : ExperienceFree agent)
+    (family : WorldClass interface) (time : ℕ) :
+    FreezesOnClass family agent time :=
+  fun index => free.freezesAt (family.world index) (family.start index) time
+
+theorem advanced_add {Memory : Type} (advance : Memory → Memory) (initial : Memory)
+    (first second : ℕ) :
+    advanced advance (advanced advance initial first) second =
+      advanced advance initial (first + second) := by
+  induction second with
+  | zero => rfl
+  | succ second ih => exact congrArg advance ih
+
+theorem FreezesFrom.later {agent : Agent interface} {frozen : agent.Memory}
+    (freezes : FreezesFrom agent frozen) (percepts : ℕ → Percept interface) (step : ℕ) :
+    FreezesFrom agent (driven (agent.resume frozen) percepts step) := by
+  obtain ⟨advance, law⟩ := freezes
+  rw [FreezesFrom.driven_eq law percepts step]
+  refine ⟨advance, fun later percept => ?_⟩
+  rw [advanced_add]
+  exact law (step + later) percept
+
+theorem FreezesAt.mono {agent : Agent interface} {world : World interface} {start : world.State}
+    {first second : ℕ} (freezes : FreezesAt agent world start first) (order : first ≤ second) :
+    FreezesAt agent world start second := by
+  have split : second = first + (second - first) := (Nat.add_sub_of_le order).symm
+  rw [FreezesAt, split, memoryAt_add, memoryAt_driven]
+  exact freezes.later _ (second - first)
+
+theorem FreezesOnClass.mono {family : WorldClass interface} {agent : Agent interface}
+    {first second : ℕ} (freezes : FreezesOnClass family agent first) (order : first ≤ second) :
+    FreezesOnClass family agent second :=
+  fun index => (freezes index).mono order
+
+theorem FreezesFrom.memoryAt_eq {agent : Agent interface} {frozen : agent.Memory}
+    {advance : agent.Memory → agent.Memory}
+    (law : ∀ (later : ℕ) (percept : Percept interface),
+      (agent.act (advanced advance frozen later) percept).2 =
+        advance (advanced advance frozen later))
+    (world : World interface) (start : world.State) (later : ℕ) :
+    memoryAt world (agent.resume frozen) start later = advanced advance frozen later := by
+  rw [memoryAt_driven]
+  exact FreezesFrom.driven_eq law _ later
+
+structure PerceptWindow (interface : Interface) where
+  State : Type
+  initial : State
+  step : State → Frame interface → State
+
+def runWindow (window : PerceptWindow interface) (percepts : ℕ → Percept interface) :
+    ℕ → window.State
+  | 0 => window.initial
+  | time + 1 =>
+    window.step (runWindow window percepts time) { (percepts time).frame with achieved := false }
+
+theorem runWindow_reward_achieved_blind (window : PerceptWindow interface)
+    (first second : ℕ → Percept interface) (time : ℕ)
+    (same : ∀ earlier, earlier < time →
+      { (first earlier).frame with achieved := false } =
+        { (second earlier).frame with achieved := false }) :
+    runWindow window first time = runWindow window second time := by
+  induction time with
+  | zero => rfl
+  | succ time ih =>
+    change window.step (runWindow window first time)
+        { (first time).frame with achieved := false } =
+      window.step (runWindow window second time)
+        { (second time).frame with achieved := false }
+    rw [ih (fun earlier before => same earlier (Nat.lt_succ_of_lt before)),
+      same time (Nat.lt_succ_self time)]
+
+def clockWindow (interface : Interface) : PerceptWindow interface where
+  State := ℕ
+  initial := 0
+  step := fun count _ => count + 1
+
+theorem runWindow_clock (percepts : ℕ → Percept interface) (time : ℕ) :
+    runWindow (clockWindow interface) percepts time = time := by
+  induction time with
+  | zero => rfl
+  | succ time ih => exact congrArg Nat.succ ih
+
+def FreezesWithWindowFrom (window : PerceptWindow interface) (agent : Agent interface)
+    (frozen : agent.Memory) : Prop :=
+  ∃ policy : window.State → Percept interface → Act interface,
+    ∀ (percepts : ℕ → Percept interface) (time : ℕ),
+      response (agent.resume frozen) percepts time =
+        policy (runWindow window percepts time) (percepts time)
+
+def FreezesWithWindowAt (window : PerceptWindow interface) (agent : Agent interface)
+    (world : World interface) (start : world.State) (time : ℕ) : Prop :=
+  FreezesWithWindowFrom window agent (memoryAt world agent start time)
+
+theorem FreezesFrom.freezesWithClockWindow {agent : Agent interface} {frozen : agent.Memory}
+    (freezes : FreezesFrom agent frozen) :
+    FreezesWithWindowFrom (clockWindow interface) agent frozen := by
+  obtain ⟨advance, law⟩ := freezes
+  refine ⟨fun count percept => (agent.act (advanced advance frozen count) percept).1,
+    fun percepts time => ?_⟩
+  change (agent.act (driven (agent.resume frozen) percepts time) (percepts time)).1 = _
+  rw [FreezesFrom.driven_eq law percepts time, runWindow_clock]
+
+def CounterfactuallyFrozen {agent : Agent interface} {Learned Named : Type}
+    {law : Named → Learned → Percept interface → Named}
+    (keeps : KeepsOnly agent Learned Named law) (frozen : agent.Memory) : Prop :=
+  ∀ (percepts : ℕ → Percept interface) (later : ℕ),
+    keeps.learned (driven (agent.resume frozen) percepts later) = keeps.learned frozen
+
+theorem CounterfactuallyFrozen.stopsLearningAt {agent : Agent interface} {Learned Named : Type}
+    {law : Named → Learned → Percept interface → Named}
+    {keeps : KeepsOnly agent Learned Named law} {world : World interface} {start : world.State}
+    {time : ℕ} (frozen : CounterfactuallyFrozen keeps (memoryAt world agent start time)) :
+    StopsLearningAt keeps world start time := by
+  intro later order
+  have split : later = time + (later - time) := (Nat.add_sub_of_le order).symm
+  rw [split, memoryAt_add, memoryAt_driven]
+  exact frozen _ (later - time)
+
+theorem counterfactuallyFrozen_prod_iff {agent : Agent interface}
+    {Weights Meta Named : Type}
+    {law : Named → Weights × Meta → Percept interface → Named}
+    (keeps : KeepsOnly agent (Weights × Meta) Named law) (frozen : agent.Memory) :
+    CounterfactuallyFrozen keeps frozen ↔
+      (∀ (percepts : ℕ → Percept interface) (later : ℕ),
+        (keeps.learned (driven (agent.resume frozen) percepts later)).1 =
+          (keeps.learned frozen).1) ∧
+      (∀ (percepts : ℕ → Percept interface) (later : ℕ),
+        (keeps.learned (driven (agent.resume frozen) percepts later)).2 =
+          (keeps.learned frozen).2) := by
+  constructor
+  · intro frozenAll
+    exact ⟨fun percepts later => congrArg Prod.fst (frozenAll percepts later),
+      fun percepts later => congrArg Prod.snd (frozenAll percepts later)⟩
+  · rintro ⟨weightsFixed, metaFixed⟩ percepts later
+    exact Prod.ext (weightsFixed percepts later) (metaFixed percepts later)
+
+theorem FreezesFrom.counterfactuallyFrozen_of_invariant {agent : Agent interface}
+    {Learned Named : Type} {law : Named → Learned → Percept interface → Named}
+    (keeps : KeepsOnly agent Learned Named law) {frozen : agent.Memory}
+    {advance : agent.Memory → agent.Memory}
+    (advLaw : ∀ (later : ℕ) (percept : Percept interface),
+      (agent.act (advanced advance frozen later) percept).2 =
+        advance (advanced advance frozen later))
+    (keepsLearned : ∀ later,
+      keeps.learned (advance (advanced advance frozen later)) =
+        keeps.learned (advanced advance frozen later)) :
+    CounterfactuallyFrozen keeps frozen := by
+  intro percepts later
+  rw [FreezesFrom.driven_eq advLaw percepts later]
+  induction later with
+  | zero => rfl
+  | succ later ih => exact (keepsLearned later).trans ih
+
+def fixedStepSizeLearner (stepAct : Bool → Act interface)
+    (signal : Percept interface → Bool) : Agent interface where
+  Memory := (Bool × Bool) × ℕ
+  initial := ((false, false), 0)
+  act := fun memory percept =>
+    (stepAct memory.1.1, ((memory.1.1 || signal percept, memory.1.2), memory.2 + 1))
+
+def fixedStepSizeLearner_keepsOnly (stepAct : Bool → Act interface)
+    (signal : Percept interface → Bool) :
+    KeepsOnly (fixedStepSizeLearner stepAct signal) (Bool × Bool) ℕ
+      (fun count _ _ => count + 1) where
+  learned := Prod.fst
+  named := Prod.snd
+  isSealed := fun _ _ same => Prod.ext (congrArg Prod.fst same) (congrArg Prod.snd same)
+  lawful := fun _ _ => rfl
+
+theorem fixedStepSizeLearner_meta_const (stepAct : Bool → Act interface)
+    (signal : Percept interface → Bool) (percepts : ℕ → Percept interface) (later : ℕ) :
+    ((fixedStepSizeLearner_keepsOnly stepAct signal).learned
+      (driven (fixedStepSizeLearner stepAct signal) percepts later)).2 = false := by
+  induction later with
+  | zero => rfl
+  | succ later ih => exact ih
+
+theorem fixedStepSizeLearner_not_counterfactuallyFrozen (stepAct : Bool → Act interface)
+    (signal : Percept interface → Bool) {hit : Percept interface} (fired : signal hit = true) :
+    ¬ CounterfactuallyFrozen (fixedStepSizeLearner_keepsOnly stepAct signal)
+      (fixedStepSizeLearner stepAct signal).initial := by
+  intro frozen
+  have step1 := frozen (fun _ => hit) 1
+  have weight : (false || signal hit) = false := congrArg Prod.fst step1
+  rw [fired] at weight
+  exact Bool.noConfusion weight
+
+theorem fixedStepSizeLearner_not_freezesAt_zero (stepAct : Bool → Act interface)
+    (signal : Percept interface → Bool) (world : World interface) (start : world.State)
+    {quiet hit : Percept interface} (differ : signal quiet ≠ signal hit) :
+    ¬ FreezesAt (fixedStepSizeLearner stepAct signal) world start 0 := by
+  intro freezes
+  have same := freezes.memory_eq_of_zero quiet hit
+  have weight : (false || signal quiet) = (false || signal hit) :=
+    congrArg (fun memory => memory.1.1) same
+  simp only [Bool.false_or] at weight
+  exact differ weight
+
 end AcornVerif.Kernel
 
 namespace AcornVerif.Persistence

@@ -2,6 +2,7 @@ module
 
 public import AcornVerif.Intent.BigClassConsequences
 public import AcornVerif.Intent.OneStream
+public import AcornVerif.Intent.StreamPostconditionConsequences
 
 @[expose] public section
 
@@ -89,5 +90,140 @@ theorem doors_mission (total : List Rat → Rat) (pay : Rat) (h : Fair total pay
         · exact nomatch List.mem_singleton.mp h2)
       fun _ => rfl)
     (doors_finder_meets total pay h)
+
+abbrev ModeAMission (r : Rung) : Prop :=
+  Mission r
+
+structure ModeABoundedMission (r : Rung) : Prop where
+  interface : ∀ i, worldInterface.Meets (couple (r.member i).world r.agent)
+  big : bigClass.Meets r.toTrial
+  stream : ∀ i, oneStream.Meets (r.learner i)
+  achieves : boundedPostcondition.Meets r.toTrial
+
+theorem ModeABoundedMission.of_records {r : Rung} (big : bigClass.Meets r.toTrial)
+    (stream : ∀ i, oneStream.Meets (r.learner i))
+    (achieves : boundedPostcondition.Meets r.toTrial) :
+    ModeABoundedMission r :=
+  ⟨r.interface_met, big, stream, achieves⟩
+
+theorem doors_modeABounded_mission (total : List Rat → Rat) (pay : Rat) (h : Fair total pay) :
+    ModeABoundedMission (doorsRung total pay) :=
+  ModeABoundedMission.of_records (doors_big total pay finder)
+    (doors_mission total pay h).stream
+    (doors_finder_meets_bounded total pay h)
+
+structure StreamRung extends StreamPostcondition.StreamTrial where
+  updates : agent.Memory → Obs × Rat → List Update
+  work : agent.Memory → Obs × Rat → Nat
+  resume : agent.Memory → agent.Memory
+
+def StreamRung.learner (r : StreamRung) (i : r.Index) : Learner :=
+  OneStream.learner (r.member i).world r.agent r.updates r.work r.resume
+
+theorem StreamRung.interface_met (r : StreamRung) (i : r.Index) :
+    worldInterface.Meets (couple (r.member i).world r.agent) :=
+  couple_meets _ _ (fun _ _ _ => Iff.rfl) (fun _ _ _ => trivial)
+
+structure ModeBMission (r : StreamRung) : Prop where
+  interface : ∀ i, worldInterface.Meets (couple (r.member i).world r.agent)
+  stream : ∀ i, oneStream.Meets (r.learner i)
+  achieves : StreamPostcondition.streamPostcondition.Meets r.toStreamTrial
+
+theorem ModeBMission.of_records {r : StreamRung}
+    (stream : ∀ i, oneStream.Meets (r.learner i))
+    (achieves : StreamPostcondition.streamPostcondition.Meets r.toStreamTrial) :
+    ModeBMission r :=
+  ⟨r.interface_met, stream, achieves⟩
+
+theorem ModeBMission.not_freezes {r : StreamRung} (m : ModeBMission r) :
+    ¬ StreamPostcondition.FreezesOnTrial r.toStreamTrial r.agent r.stopStep :=
+  StreamPostcondition.streamLearnerNotFreezes_holds r.toStreamTrial m.achieves
+
+theorem ModeBMission.threeRivals_not_rewardDriven {r : StreamRung}
+    (hMode : r.mode = .threeRivals) (m : ModeBMission r) :
+    ¬ StreamPostcondition.RewardDriven r.agent :=
+  StreamPostcondition.streamThreeRivals_refuses_rewardDriven hMode m.achieves
+
+theorem ModeBMission.threeRivals_perceivingDecides {r : StreamRung}
+    (hMode : r.mode = .threeRivals) (m : ModeBMission r) :
+    StreamPostcondition.PerceivingDecidesPromise r.toStreamTrial :=
+  StreamPostcondition.streamThreeRivalsPerceivingDecidesPromise_holds r.toStreamTrial m.achieves
+    hMode
+
+def streamBaseRung : StreamRung where
+  toStreamTrial := StreamPostcondition.streamBase
+  updates := fun _ _ => [.learn (.stream 0), .other]
+  work := fun _ _ => 2
+  resume := id
+
+theorem streamBase_modeB_mission : ModeBMission streamBaseRung :=
+  ModeBMission.of_records
+    (fun _ => learner_meets _ _ _ _ _
+      (fun _ _ d hd => by
+        rcases List.mem_cons.mp hd with h1 | h2
+        · exact Update.learn.inj h1
+        · exact nomatch List.mem_singleton.mp h2)
+      ⟨2, fun _ _ => ⟨Nat.le_refl _, Nat.le_refl _⟩⟩
+      ⟨List.finRange 4, fun m => List.mem_finRange m⟩
+      (.inl fun _ _ => ⟨_, List.mem_cons_self⟩)
+      (.inr fun _ _ hp => by
+        rcases List.mem_cons.mp hp with h1 | h2
+        · exact nomatch h1
+        · exact nomatch List.mem_singleton.mp h2)
+      (fun _ _ hr => by
+        rcases List.mem_cons.mp hr with h1 | h2
+        · exact nomatch h1
+        · exact nomatch List.mem_singleton.mp h2)
+      fun _ => rfl)
+    StreamPostcondition.streamBase_meets
+
+def twoRivalsBaseRung : StreamRung where
+  toStreamTrial := StreamPostcondition.twoRivalsRewardOnlyTrial
+  updates := fun _ _ => [.learn (.stream 0), .other]
+  work := fun _ _ => 2
+  resume := id
+
+theorem twoRivalsBase_modeB_mission : ModeBMission twoRivalsBaseRung :=
+  ModeBMission.of_records
+    (fun _ => learner_meets _ _ _ _ _
+      (fun _ _ d hd => by
+        rcases List.mem_cons.mp hd with h1 | h2
+        · exact Update.learn.inj h1
+        · exact nomatch List.mem_singleton.mp h2)
+      ⟨2, fun _ _ => ⟨Nat.le_refl _, Nat.le_refl _⟩⟩
+      ⟨List.finRange 6, fun m => List.mem_finRange m⟩
+      (.inl fun _ _ => ⟨_, List.mem_cons_self⟩)
+      (.inr fun _ _ hp => by
+        rcases List.mem_cons.mp hp with h1 | h2
+        · exact nomatch h1
+        · exact nomatch List.mem_singleton.mp h2)
+      (fun _ _ hr => by
+        rcases List.mem_cons.mp hr with h1 | h2
+        · exact nomatch h1
+        · exact nomatch List.mem_singleton.mp h2)
+      fun _ => rfl)
+    StreamPostcondition.twoRivalsRewardOnlyTrial_meets
+
+theorem modeB_twoRivals_vs_threeRivals_separation :
+    ModeBMission twoRivalsBaseRung ∧
+      StreamPostcondition.RewardDriven twoRivalsBaseRung.agent ∧
+      ∀ r : StreamRung, r.mode = .threeRivals → ModeBMission r →
+        ¬ StreamPostcondition.RewardDriven r.agent :=
+  ⟨twoRivalsBase_modeB_mission,
+    StreamPostcondition.unitObs_rewardDriven StreamPostcondition.rewardOnlyLearner,
+    fun _ hMode hm => hm.threeRivals_not_rewardDriven hMode⟩
+
+theorem modeA_vs_modeB_separation :
+    ModeAMission (doorsRung List.sum 1) ∧
+      ModeBMission streamBaseRung ∧
+      streamBaseRung.mode = .threeRivals ∧
+      ¬ StreamPostcondition.RewardDriven streamBaseRung.agent ∧
+      ¬ StreamPostcondition.FreezesOnTrial streamBaseRung.toStreamTrial
+          streamBaseRung.agent streamBaseRung.stopStep :=
+  ⟨doors_mission List.sum 1 fair_sum_one,
+    streamBase_modeB_mission,
+    rfl,
+    streamBase_modeB_mission.threeRivals_not_rewardDriven rfl,
+    streamBase_modeB_mission.not_freezes⟩
 
 end AcornVerif.Intent.MissionTheorem
