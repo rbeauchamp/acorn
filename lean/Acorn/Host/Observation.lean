@@ -1,7 +1,7 @@
 module
 
 public import Acorn.FeatureConstants
-public import Acorn.Features
+public import Acorn.InterfaceTypes
 
 @[expose] public section
 

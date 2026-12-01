@@ -161,8 +161,8 @@ proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
   (`lean/AcornTools/Frame.lean`). A theorem's proof is not part of the pin, so
   a change to a proof alone is not refused. The frame of a learned-state
   result, below, is pinned in this way.
-  `lean/AcornVerif/Targets/Registry.lean` lists the registered targets under
-  each challenge's issue number. A part of a contract that is not a statement
+  `AcornVerif.Targets.registry` ([challenges](docs/challenges.md#step-2-choose-a-challenge-whose-contract-is-frozen))
+  lists the registered targets under each challenge's issue number. A part of a contract that is not a statement
   to prove, such as a change to a decision's kind or the list of files a pull
   request may change, is frozen in the issue, and so is the whole contract of
   a challenge with no registered target: there it is frozen while nobody but

@@ -7,15 +7,6 @@ public import Acorn.Average
 
 namespace Acorn.Features
 
-abbrev Action (actions : Nat) := Fin actions
-
-def Action.admit (actions raw : Nat) : Option (Action actions) :=
-  if h : raw < actions then some ⟨raw, h⟩ else none
-
-theorem Action.admit_none (actions raw : Nat) :
-    Action.admit actions raw = none ↔ actions ≤ raw := by
-  simp [Action.admit]
-
 variable {config : Acorn.Config} {dimension : Dimension} {actions : Nat}
 
 def Controller.predictAllCosted (controller : Controller config dimension actions)

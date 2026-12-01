@@ -1,22 +1,12 @@
 module
 
 public import Acorn.Handcrafted.Cumulants
-public import Acorn.Handcrafted.PredictionControl
-public import Acorn.Handcrafted.TemporalProfile
 public import Acorn.Host.Terrain
 
 @[expose] public section
 
 namespace Acorn.Handcrafted
 open Features Host
-
-def FeatureProfile.taskMode (profile : FeatureProfile) : TaskFeatureMode :=
-  if profile.mode == .withoutReachRelation then .withoutReachRelation else .complete
-
-def FeatureProfile.encode (profile : FeatureProfile) (dimension : Dimension)
-    {config : Features.Config} (bank : Bank Host.patchShape config) (observation : Host.Observation)
-    (predictions : Predictions) : SwiftTd.ActiveSet dimension :=
-  encodeObservation dimension bank observation predictions profile.taskMode
 
 def spatialPotentials (obs : Host.Observation) : DeclaredPotentials :=
   let kind := fun code => obs.tiles.any (fun row => row.any (fun tile => tile.kind == code))
@@ -128,9 +118,6 @@ theorem signalValues_eq (mode : TaskFeatureMode) (obs : Observation) (reward : B
     (achieved : Bool) :
     signalValues (frame mode obs achieved) reward = evaluateCumulants cumulantOrder obs reward := rfl
 
-theorem declared_eq (mode : TaskFeatureMode) (obs : Observation) (achieved : Bool) :
-    (frame mode obs achieved).declared = spatialPotentials obs := rfl
-
 theorem order_length : cumulantOrder.length = Acorn.FeatureConstants.demonCount := by
   simp [cumulantOrder]
 
@@ -155,30 +142,5 @@ theorem feedback_eq (predictions : Predictions) :
   feedback_signals predictions
 
 end Grid
-
-variable {profile : FeatureProfile} {criterion : Criterion} {dimension : Dimension}
-
-def PredictionControl.encode (state : PredictionControl Grid.interface profile criterion dimension)
-    {config : Features.Config} (bank : Bank patchShape config) (obs : Observation) :
-    SwiftTd.ActiveSet dimension :=
-  profile.encode dimension bank obs (feedbackPredictions state.predictions)
-
-def PredictionControl.advanceRaw (state : PredictionControl Grid.interface profile criterion dimension)
-    {config : Features.Config} (bank : Bank patchShape config) (obs : Observation)
-    (reward : Binary32) (raw : Nat) (own : Bool) :
-    Option (PredictionControl Grid.interface profile criterion dimension) :=
-  (Action.admit Acorn.FeatureConstants.primitiveCount raw).map fun action =>
-    state.advance (state.encode bank obs) (Grid.frame profile.taskMode obs false) reward action own
-
-theorem PredictionControl.raw_refusal (state : PredictionControl Grid.interface profile criterion dimension)
-    {config : Features.Config} (bank : Bank patchShape config) (obs : Observation)
-    (reward : Binary32) (raw : Nat) (own : Bool) (outside : Acorn.FeatureConstants.primitiveCount ≤ raw) :
-    state.advanceRaw bank obs reward raw own = none := by
-  simp only [PredictionControl.advanceRaw, Action.admit, Nat.not_lt.mpr outside, dite_false]
-  rfl
-
-theorem PredictionControl.feedback_input (state : PredictionControl Grid.interface profile criterion dimension)
-    {config : Features.Config} (bank : Bank patchShape config) (obs : Observation) :
-    state.encode bank obs = profile.encode dimension bank obs (feedbackPredictions state.predictions) := rfl
 
 end Acorn.Handcrafted

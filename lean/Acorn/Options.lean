@@ -7,13 +7,7 @@ public import Acorn.FeatureModelInput
 
 namespace Acorn.Features
 
-abbrev Potential := Bool
-
 def Potential.value (potential : Potential) : Binary32 := if potential then .one else .zero
-
-structure DeclaredPotentials where
-  origin : Departure
-  values : Vector Potential Acorn.FeatureConstants.skillCount
 
 def Interest.potentialCosted {config : Config} {dimension : Dimension} (interest : Interest config)
     (features : SwiftTd.ActiveSet dimension) (declared : DeclaredPotentials) :

@@ -1,6 +1,5 @@
 module
 
-public import Acorn.Demon
 public import Acorn.Handcrafted.Observation
 public import Acorn.Host.Terrain
 
@@ -67,13 +66,5 @@ theorem Cumulant.indicator (signal : Cumulant) (obs : Observation) (reward : Bin
       Acorn.Handcrafted.indicator b = .one := by
     cases b <;> simp [Acorn.Handcrafted.indicator]
   exact range _
-
-def feedbackPredictions (cache : PredictionCache demonLayout) : Predictions :=
-  ⟨cache.words, by
-    rw [cache.length, demonLayout_signals]
-    simp [cumulantOrder]⟩
-
-theorem feedback_words (cache : PredictionCache demonLayout) :
-    (feedbackPredictions cache).values = cache.words := rfl
 
 end Acorn.Handcrafted

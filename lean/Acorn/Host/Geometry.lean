@@ -1,7 +1,8 @@
 module
 
-public import Acorn.Host.Observation
+public import Acorn.Arithmetic
 public import Acorn.Conversion
+public import Acorn.Host.Observation
 
 @[expose] public section
 

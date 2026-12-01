@@ -1,9 +1,10 @@
 module
 
 public import AcornVerif.Campaign
-public import AcornVerif.Persistence
+public import AcornVerif.KernelPersistence
 public import Mathlib.Algebra.Order.Field.Rat
 public import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Data.Rat.Cast.Order
 
 @[expose] public section
 

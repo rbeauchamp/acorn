@@ -1,7 +1,7 @@
 module
 
 public import AcornVerif.Intent.MissionTheorem
-public import AcornVerif.Persistence
+public import AcornVerif.KernelPersistence
 public import AcornVerif.Retrace
 public import AcornVerif.VisitsClass
 public import Mathlib.Tactic.NormNum
