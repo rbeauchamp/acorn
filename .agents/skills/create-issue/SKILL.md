@@ -19,6 +19,33 @@ only consequential ambiguity with the user. An issue-writing request authorizes
 its requested publication, not implementation, a study or additional issues.
 Honor draft-only requests.
 
+Before drafting or publishing any Acorn issue, enforce the
+[Mission Value-Stream Admission Gate](../../../docs/mission-admission.md):
+
+1. Classify the work into exactly one Value-Stream Tier—`tier:1-mission`
+   (direct mission closure: `acorn-agent v2`, Phase-0-cleared discoveries,
+   executable contracts, and Frame 2), `tier:2-multiplier` (time-boxed
+   quantified-ROI CI/tooling speedups, security, or gate integrity—must include
+   an explicit, measurable exit criterion), or `tier:3-auxiliary` (viewer,
+   Microduck, frozen v0 / archived Rung-1 surfaces, non-blocking docs, or
+   cosmetic refactors)—and apply the corresponding `tier:*` label on
+   publication.
+2. Check all five hard red lines: zero net unwired leaf (Bucket E) growth in
+   hot default build targets (name the live mission root importing any new hot
+   Lean module in the same PR or a linked `<= 7`-day closing PR), zero
+   unauthorized frozen v0 or withdrawn Rung-1 expansion, zero hot-gate
+   re-coupling or unexplained Mathlib/CI regression, Phase-0 clearance before
+   `> 500` lines of discovery Lean and blind specification read-back before
+   stacking proofs on unconfirmed contracts, and closure-first priority with
+   active non-security WIP `<= 6`.
+3. Refuse to file autonomous `tier:3-auxiliary` issues or unwired-leaf
+   hot-module proposals unless explicit owner direction is stated (or a hard
+   build break on an active binary requires repair).
+4. Match the repository's structured issue templates under
+   `.github/ISSUE_TEMPLATE/` (including `mission_feature.yml` for feature,
+   architecture, and engineering work; blank issues are disabled in
+   `.github/ISSUE_TEMPLATE/config.yml`).
+
 Explain the concrete contribution to [Acorn's mission](../../../MISSION.md):
 continual learning, representation, prediction, control, planning, or an
 enabling correctness/resource requirement. Use current

@@ -12,6 +12,17 @@ body:
         - **Security vulnerabilities:** Do not post security flaws or trusted-base gate bypasses here; use [GitHub private vulnerability reporting](https://github.com/rbeauchamp/acorn/security/advisories/new) ([SECURITY.md](https://github.com/rbeauchamp/acorn/blob/main/SECURITY.md)).
         - **Honest evidence and zero-run rules:** Verify every citation against the primary source before submitting, and do not execute an agent or learner run without owner authorization ([CONTRIBUTING.md](https://github.com/rbeauchamp/acorn/blob/main/CONTRIBUTING.md#running-a-program)).
   - type: dropdown
+    id: tier
+    attributes:
+      label: Value-Stream Tier
+      description: Classify this proposal per `docs/mission-admission.md` (Tier 3 requires explicit owner direction; Tier 2 requires an explicit exit criterion in Scope below).
+      options:
+        - "tier:1-mission"
+        - "tier:2-multiplier"
+        - "tier:3-auxiliary (owner-directed only)"
+    validations:
+      required: true
+  - type: dropdown
     id: kind
     attributes:
       label: Proposal area
@@ -53,4 +64,6 @@ body:
         - label: This is not a security vulnerability or trusted-base gate bypass (those go to SECURITY.md / GitHub private vulnerability reporting).
           required: true
         - label: Any citations included have been verified against their primary sources, and no unauthorized agent or learner run was executed.
+          required: true
+        - label: "Mission Admission Gate checked (docs/mission-admission.md): tier classified honestly, no unauthorized Tier 3 or frozen v0/withdrawn Rung-1 expansion, and five hard red lines respected."
           required: true

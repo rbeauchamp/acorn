@@ -1,0 +1,67 @@
+name: Feature, architecture, or engineering work
+description: Propose mission-aligned agent, contract, CI/tooling multiplier, or architectural work under the Mission Admission Gate
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form for bounded engineering, architecture, contract, or CI/tooling work governed by [docs/mission-admission.md](https://github.com/rbeauchamp/acorn/blob/main/docs/mission-admission.md) and [MISSION.md](https://github.com/rbeauchamp/acorn/blob/main/MISSION.md).
+
+        - **Security vulnerabilities:** Do not report security flaws or trusted-base gate bypasses in public issues; use [GitHub private vulnerability reporting](https://github.com/rbeauchamp/acorn/security/advisories/new) ([SECURITY.md](https://github.com/rbeauchamp/acorn/blob/main/SECURITY.md)).
+        - **Questions and discussions:** For open-ended questions, conjectures, or research criticism, start a thread in [GitHub Discussions](https://github.com/rbeauchamp/acorn/discussions) or see [SUPPORT.md](https://github.com/rbeauchamp/acorn/blob/main/SUPPORT.md).
+        - **Zero-run and evidence rules:** Tests remain forbidden as correctness evidence, and no unauthorized agent or learner run may be executed ([CONTRIBUTING.md](https://github.com/rbeauchamp/acorn/blob/main/CONTRIBUTING.md#running-a-program)).
+  - type: dropdown
+    id: tier
+    attributes:
+      label: Value-Stream Tier
+      description: Classify this work per `docs/mission-admission.md`. Tier 3 receives 0% autonomous spend and requires explicit owner direction.
+      options:
+        - "tier:1-mission (Tier 1A — acorn-agent v2 & Phase-0-cleared discoveries)"
+        - "tier:1-mission (Tier 1B — executable mission contracts, proof-to-binary linkage & Frame 2)"
+        - "tier:2-multiplier (Time-boxed quantified-ROI CI/tooling speedup, security, or gate integrity — exit criterion required below)"
+        - "tier:3-auxiliary (Owner-directed ONLY — viewer, Microduck, frozen v0/Rung-1 archive, or non-blocking docs)"
+    validations:
+      required: true
+  - type: input
+    id: exit_criterion
+    attributes:
+      label: Tier-2 Exit Criterion
+      description: Required objective, measurable exit criterion for `tier:2-multiplier` work (so tooling work terminates once met). Write "N/A (Tier 1)" for `tier:1-mission` or cite the owner directive for `tier:3-auxiliary`.
+      placeholder: "e.g., Hosted Verify / gate median <= 110 s on free 4-vCPU runners with 0 gate weakenings (or N/A (Tier 1))"
+    validations:
+      required: true
+  - type: textarea
+    id: wiring_plan
+    attributes:
+      label: Live Mission-Root Wiring Plan
+      description: Name the live mission root that will import every new hot Lean module in the same PR (or link the <= 7-day closing PR). Write "none — no new hot Lean modules" if untouched. Zero net unwired leaf (Bucket E) growth is allowed in hot default targets.
+      placeholder: "Root importing new modules: ... (or 'none — no new hot Lean modules')"
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Baseline commit SHA
+      description: Output of `git rev-parse HEAD` where this work is anchored.
+      placeholder: "548d87b4..."
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope, mission contribution, and completion criteria
+      description: State the concrete contribution to `MISSION.md`, affected module/document owners, remaining design decisions, and observable completion criteria (`./scripts/gate.sh`; PR completion is decided by `docs/review-protocol.md`).
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Mission Admission Gate & Policy Confirmations
+      options:
+        - label: "5 Hard Red Lines checked (docs/mission-admission.md): zero net unwired leaf (Bucket E) growth in hot default targets, zero unauthorized frozen v0 / withdrawn Rung-1 expansion, zero hot-gate re-coupling or unexplained Mathlib/CI regression, Phase-0 clearance & blind read-back respected where applicable, and closure-first WIP discipline."
+          required: true
+        - label: This is not a security vulnerability or trusted-base gate bypass (those go to SECURITY.md / GitHub private vulnerability reporting).
+          required: true
+        - label: No unauthorized agent or learner run was executed, and no scenario or unit tests will be offered as correctness evidence (CONTRIBUTING.md#running-a-program).
+          required: true
