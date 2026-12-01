@@ -2,6 +2,7 @@ module
 
 public import AcornVerif.Intent.BeforeFixes
 public import AcornVerif.Intent.Decisions
+public import AcornVerif.Intent.Implementations
 public import AcornVerif.Intent.OneStreamBlindCompare
 public import AcornVerif.Intent.WorldInterfaceBlindReading
 
@@ -65,7 +66,9 @@ def dayRequired : LeanIntent.Required dayDeliverable where
     [⟨day_everyDayAlike⟩, ⟨day_seesQuarter⟩, ⟨day_refutes_dayOrNightOnly⟩, ⟨day_nightCostVaries⟩]
     "pilot blind formalization (docs/spec-first-pilot.md) predates committed blind records; \
       divergence consequences proved on dayCycle"
-  additional := [⟨day_not_o5_eq⟩, ⟨dayCycle_not_o4_without_a_situation⟩]
+  additional := [⟨day_not_o5_eq⟩, ⟨dayCycle_not_o4_without_a_situation⟩,
+    ⟨Implementations.dayView_refutes_const⟩, ⟨Implementations.dayView_no_const_impl⟩,
+    ⟨Implementations.dayView_nonConstant⟩, ⟨@payAndAct_spends⟩, ⟨@observe_day⟩]
 
 def hashRequired : LeanIntent.Required hashDeliverable where
   o2 := hashes_o2
