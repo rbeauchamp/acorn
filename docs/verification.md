@@ -1065,9 +1065,10 @@ executables under `--all-executables` in `./scripts/verify-host-apps.sh` (all te
 gate tools plus nine reviewed non-deliverable drivers including `acorn-viewer`
 and `microduck-host`)—are explicitly listed in the closed exemption allowlist of
 `lean/AcornTools/Intent.lean`. That the modules and executables Lake lists are all
-those of the package, that `AcornVerif.Intent.Implementations.dayView` and the
-compiler faithfully reflect executing behaviour, and that awaiting deliverables
-have no reached implementation until their proofs land are trusted. Each check runs under a
+those of the package, and that `AcornVerif.Intent.Implementations.dayView` and the
+compiler faithfully reflect executing behaviour, are trusted; implementation
+correspondence and compiled-IR reachability for the three awaiting deliverables
+remain unchecked until their proofs land. Each check runs under a
 `2,000,000` heartbeat budget in Lean's unit
 of a thousand (ten times Lean's `200,000` per-declaration default) because
 confirmation renders each record and every definition its answers' predicates
