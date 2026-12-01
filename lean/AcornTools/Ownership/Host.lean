@@ -47,7 +47,11 @@ def anchors : Array (Name × Name × Name) := #[
   (`NativeApp.MutationAudit, `NativeApp.AuditArm.incumbent_profile,
     `NativeApp.AuditArm.construction),
   (`Acorn.Host.ZeroJs, `Acorn.Host.Viewer.Html.admitZeroJsFile_spec,
-    `Acorn.Host.Viewer.Html.admitZeroJsFile)
+    `Acorn.Host.Viewer.Html.admitZeroJsFile),
+  (`Acorn.Host.Wire.Transport, `Acorn.Host.Wire.Transport.baselineStep_legal,
+    `Acorn.Host.Wire.Transport.baselineStep),
+  (`Acorn.Host.Wire.Transport, `Acorn.Host.Wire.Transport.wireTokenChannel_clear,
+    `Acorn.Host.Wire.Transport.wireTokenChannel)
 ]
 
 end AcornOwnership.Host

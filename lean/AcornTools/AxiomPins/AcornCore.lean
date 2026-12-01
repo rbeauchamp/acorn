@@ -22,6 +22,7 @@ import Acorn.Shuffle
 import Acorn.State
 import Acorn.Temporal
 import Acorn.Timing
+import Acorn.Wire.Protocol
 import Acorn.Word
 
 public meta section
@@ -432,7 +433,13 @@ private def pins05 : Array (Lean.Name × Array Lean.Name) := #[
   (`Acorn.Poly.ActionMask.firstLegal_allowed,
     #[`propext, `Quot.sound]),
   (`Acorn.Poly.polyPerceptFormat_exact,
-    #[`propext, `Classical.choice, `Quot.sound])
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Wire.WireInterface.admit_self,
+    #[`propext]),
+  (`Acorn.Wire.hostMessageMaxPayloadBytes_le,
+    #[`propext, `Quot.sound]),
+  (`Acorn.Wire.agentMessageMaxPayloadBytes_le,
+    #[])
 ]
 
 def pins : Array (Lean.Name × Array Lean.Name) := #[
