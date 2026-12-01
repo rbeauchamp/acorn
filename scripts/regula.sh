@@ -1,5 +1,5 @@
 #!/bin/bash
-# The Regula audit: Regula v0.17.1's proof verdict (single-process or sharded via REGULA_SHARD
+# The Regula audit: Regula v0.17.2's proof verdict (single-process or sharded via REGULA_SHARD
 # and REGULA_RECEIPT_OUT) on the package in lean/, by the route that the release publishes
 # (its README and specification/README.md at the tag, "What a pass means", "Sharded proof
 # verdict", and "The named configurations"). Its two commands run in order on one build, each
@@ -111,10 +111,147 @@ cd "$repo_root/lean"
 # Acorn's verification keeps Lake's artifact cache off.
 export LAKE_ARTIFACT_CACHE=false
 
+cleanup_reports=()
+# Invoked by the EXIT trap; older ShellCheck does not trace trap callbacks.
+# shellcheck disable=SC2317,SC2329
+cleanup_regula() {
+  local f
+  if (( ${#cleanup_reports[@]} > 0 )); then
+    for f in "${cleanup_reports[@]}"; do
+      [[ -n "$f" ]] && rm -f "$f"
+    done
+  fi
+}
+trap cleanup_regula EXIT
+
+admit_local_pkg_dir() {
+  local pkg="$1" out_var="$2" pkgs_dir="$repo_root/packages" pkg_dir="$repo_root/packages/$1" real_pkgs real_pkg
+  [[ ! -L "$pkgs_dir" && -d "$pkgs_dir" ]] || {
+    echo "Regula audit: packages root is not a real directory: $pkgs_dir" >&2
+    exit 1
+  }
+  real_pkgs=$(cd "$pkgs_dir" && pwd -P) || {
+    echo "Regula audit: failed to resolve packages root: $pkgs_dir" >&2
+    exit 1
+  }
+  [[ "$real_pkgs" == "$repo_root/packages" ]] || {
+    echo "Regula audit: packages root resolves outside repository: $real_pkgs" >&2
+    exit 1
+  }
+  [[ ! -L "$pkg_dir" && -d "$pkg_dir" ]] || {
+    echo "Regula audit: local workspace package is not a real directory: $pkg_dir" >&2
+    exit 1
+  }
+  real_pkg=$(cd "$pkg_dir" && pwd -P) || {
+    echo "Regula audit: failed to resolve local workspace package: $pkg_dir" >&2
+    exit 1
+  }
+  [[ "$real_pkg" == "$real_pkgs/$pkg" ]] || {
+    echo "Regula audit: local workspace package resolves outside packages/: $real_pkg" >&2
+    exit 1
+  }
+  if [[ -e "$real_pkg/.git" || -L "$real_pkg/.git" ]]; then
+    echo "Regula audit: local workspace package must not contain nested .git: $real_pkg" >&2
+    exit 1
+  fi
+  if [[ -L "$real_pkg/lakefile.toml" || ! -f "$real_pkg/lakefile.toml" ]]; then
+    echo "Regula audit: missing or non-regular lakefile.toml in $real_pkg" >&2
+    exit 1
+  fi
+  if [[ -e "$real_pkg/lakefile.lean" || -L "$real_pkg/lakefile.lean" ]]; then
+    echo "Regula audit: unexpected lakefile.lean shadowing lakefile.toml in $real_pkg" >&2
+    exit 1
+  fi
+  printf -v "$out_var" '%s' "$real_pkg"
+}
+
+audit_full_package() {
+  local pkg="$1" pkg_real='' regula_dir="$repo_root/lean/.lake/packages/regula" real_regula pkg_report pkg_status=0 pkg_verdict pkg_expected toolchain_raw lean_version
+  admit_local_pkg_dir "$pkg" pkg_real
+  if [[ -L "$pkg_real/lean-toolchain" || ! -f "$pkg_real/lean-toolchain" ]]; then
+    echo "Regula audit: missing or non-regular lean-toolchain in $pkg_real" >&2
+    exit 1
+  fi
+  toolchain_raw=$(<"$pkg_real/lean-toolchain")
+  toolchain_raw="${toolchain_raw%$'\r'}"
+  if [[ ! "$toolchain_raw" =~ ^leanprover/lean4:v([0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?)$ ]]; then
+    echo "Regula audit: unsupported lean-toolchain in $pkg_real: $toolchain_raw" >&2
+    exit 1
+  fi
+  lean_version="${BASH_REMATCH[1]}"
+  [[ ! -L "$regula_dir" && -d "$regula_dir" ]] || {
+    echo "Regula audit: missing or non-directory Regula checkout: $regula_dir" >&2
+    exit 1
+  }
+  real_regula=$(cd "$regula_dir" && pwd -P) || {
+    echo "Regula audit: failed to resolve Regula checkout: $regula_dir" >&2
+    exit 1
+  }
+  [[ "$real_regula" == "$repo_root/lean/.lake/packages/regula" ]] || {
+    echo "Regula audit: Regula checkout resolves outside lean/.lake/packages: $real_regula" >&2
+    exit 1
+  }
+  pkg_report=$(mktemp)
+  cleanup_reports+=("$pkg_report")
+  (
+    cd "$real_regula"
+    unset REGULA_PROOF REGULA_SHARD REGULA_RECEIPT_OUT
+    LAKE_ARTIFACT_CACHE=false REGULA_FULL="$pkg_real" lake exe lint standard-logical
+  ) > "$pkg_report" || pkg_status=$?
+  cat "$pkg_report"
+  pkg_verdict=$(tail -n 1 "$pkg_report")
+  pkg_expected="regula: full verdict: pass, under the hypotheses H1 to H5 and the trusted base of its specification, at Lean ${lean_version}, on ${pkg_real}"
+  if [[ "$pkg_status" != 0 || "$pkg_verdict" != "$pkg_expected" ]]; then
+    echo "Regula audit: REGULA_FULL on $pkg_real exited $pkg_status with the last line: $pkg_verdict" >&2
+    exit 1
+  fi
+  echo "Regula audit: Regula's full verdict passes on $pkg_real"
+}
+
+audit_proof_package() {
+  local pkg="$1" pkg_real='' pkg_report pkg_status=0 pkg_verdict pkg_expected
+  admit_local_pkg_dir "$pkg" pkg_real
+  (
+    cd "$pkg_real"
+    unset REGULA_FULL REGULA_PROOF REGULA_SHARD REGULA_RECEIPT_OUT
+    LAKE_ARTIFACT_CACHE=false lake build --wfail
+  )
+  pkg_report=$(mktemp)
+  cleanup_reports+=("$pkg_report")
+  (
+    cd "$pkg_real"
+    unset REGULA_FULL REGULA_PROOF REGULA_SHARD REGULA_RECEIPT_OUT
+    LAKE_ARTIFACT_CACHE=false lake lint
+  ) > "$pkg_report" || pkg_status=$?
+  cat "$pkg_report"
+  pkg_verdict=$(tail -n 1 "$pkg_report")
+  pkg_expected="regula: proof verdict: pass, which says nothing about what ran during the build, on ${pkg_real}"
+  if [[ "$pkg_status" != 0 || "$pkg_verdict" != "$pkg_expected" ]]; then
+    echo "Regula audit: lake lint on $pkg_real exited $pkg_status with the last line: $pkg_verdict" >&2
+    exit 1
+  fi
+  echo "Regula audit: Regula's proof verdict passes on $pkg_real"
+}
+
+if [[ "$shard_mode" == 0 ]] && { [[ -e "$repo_root/packages" || -L "$repo_root/packages" ]]; }; then
+  [[ ! -L "$repo_root/packages" && -d "$repo_root/packages" ]] || {
+    echo "Regula audit: packages root is not a real directory: $repo_root/packages" >&2
+    exit 1
+  }
+  if [[ -e "$repo_root/packages/acorn-contracts-exec" || -L "$repo_root/packages/acorn-contracts-exec" ]]; then
+    audit_full_package acorn-contracts-exec
+  fi
+  for pkg in acorn-contracts-verif acorn-worlds acorn-primitives; do
+    if [[ -e "$repo_root/packages/$pkg" || -L "$repo_root/packages/$pkg" ]]; then
+      audit_proof_package "$pkg"
+    fi
+  done
+fi
+
 lake build --wfail
 
 report=$(mktemp)
-trap 'rm -f "$report"' EXIT
+cleanup_reports+=("$report")
 status=0
 lake lint > "$report" || status=$?
 cat "$report"

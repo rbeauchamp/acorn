@@ -53,6 +53,29 @@ def isContractOwner (owner : Name) : Bool :=
   AcornModuleInventory.isDecisionRegistry owner ||
     AcornModuleInventory.isProofDecisionRegistry owner
 
+@[expose] def isExecutingMaintained (pkg? : Option Name) (mod : Name) : Bool :=
+  !AcornModuleInventory.isDecisionRegistry mod &&
+    match AcornModuleInventory.moduleTier? pkg? mod with
+    | some tier => tier.isExecuting
+    | none => false
+
+@[expose] def mergeWorkspaceModules (rootMods : List Name)
+    (localGroups : List (Name × List Name)) : Except String (List (Name × Option Name)) := do
+  let mut seen : List Name := []
+  let mut out : List (Name × Option Name) := []
+  for mod in rootMods do
+    if AcornArtifacts.nameIn seen mod then
+      throw s!"duplicate root workspace module: {mod}"
+    seen := mod :: seen
+    out := (mod, none) :: out
+  for (pkgName, mods) in localGroups do
+    for mod in mods do
+      if AcornArtifacts.nameIn seen mod then
+        throw s!"duplicate or colliding workspace module {mod} in {pkgName}"
+      seen := mod :: seen
+      out := (mod, some pkgName) :: out
+  return out.reverse
+
 def decisionLibrary (owner : Name) : Name :=
   if AcornModuleInventory.isViewerProjectModule owner then `AcornViewer
   else if AcornModuleInventory.isMicroduckProjectModule owner then `AcornMicroduck
@@ -115,7 +138,8 @@ def wholeFunction (env : Environment) (subject : Expr) : Option Name := do
     type := body
   return function
 
-def registrations (env : Environment) : IO Nat := do
+def registrations (env : Environment) (maintainedExecuting : Array Name)
+    (workspaceModules : Array Name) : IO Nat := do
   let mut registered : Array Name := #[]
   let mut contracted : NameSet := {}
   for (name, info) in env.constants do
@@ -127,17 +151,22 @@ def registrations (env : Environment) : IO Nat := do
     unless isRegistration || isContract do continue
     let owner ← ownerOf env name
     if isRegistration then
-      require (AcornModuleInventory.isDecisionRegistry owner)
-        s!"{name}: a registration outside an Acorn decision registry ({owner})"
+      require (AcornModuleInventory.isDecisionRegistry owner && workspaceModules.contains owner)
+        s!"{name}: a registration outside an admitted Acorn decision registry ({owner})"
       let some function := (type.getArgD 1 default).consumeMData.getAppFn.constName?
         | throw (IO.userError s!"{name}: registers no named function")
       let functionOwner ← ownerOf env function
+      require (maintainedExecuting.contains functionOwner)
+        s!"{name}: registry {owner} registers {function} from non-maintained owner {functionOwner}"
       require (decisionLibrary owner == decisionLibrary functionOwner)
         s!"{name}: registry {owner} ({decisionLibrary owner}) registers {function} from {functionOwner} ({decisionLibrary functionOwner})"
       registered := registered.push function
-    else if isContractOwner owner && appliesKind env (type.getArgD 2 default) then
+    else if isContractOwner owner && workspaceModules.contains owner &&
+        appliesKind env (type.getArgD 2 default) then
       if let some function := wholeFunction env (type.getArgD 1 default) then
         let functionOwner ← ownerOf env function
+        require (maintainedExecuting.contains functionOwner)
+          s!"{name}: contract owner {owner} contracts {function} from non-maintained owner {functionOwner}"
         require (decisionLibrary owner == decisionLibrary functionOwner)
           s!"{name}: contract owner {owner} ({decisionLibrary owner}) contracts {function} from {functionOwner} ({decisionLibrary functionOwner})"
         contracted := contracted.insert function
@@ -149,6 +178,45 @@ def registrations (env : Environment) : IO Nat := do
       throw (IO.userError
         s!"{function}: registered with no contract that applies a decision kind to it")
   return registered.size
+
+def discoverLocalWorkspaceModules (ctx : AcornArtifacts.GuardContext) (rootTracked : Array Name) :
+    IO (Array (Name × Option Name)) := do
+  let declaredLocalDirs := (ctx.deps.filter (·.isLocalWorkspace)).toList.map (·.dirName)
+  if let some pkgsMeta ← AcornArtifacts.symlinkMetadata? "../packages" then
+    unless pkgsMeta.type == .dir do
+      throw (IO.userError "ownership: non-directory local workspace root ../packages")
+    let realRoot ← IO.FS.realPath ".."
+    let realPackages ← IO.FS.realPath "../packages"
+    unless realPackages == realRoot / "packages" do
+      throw (IO.userError "ownership: ../packages resolves outside repository")
+    for wp in AcornModuleInventory.localWorkspacePackages do
+      let wpDir : System.FilePath := wp.relFromLean
+      if let some wpMeta ← AcornArtifacts.symlinkMetadata? wpDir then
+        unless wpMeta.type == .dir do
+          throw (IO.userError s!"ownership: non-directory local package {wpDir}")
+        let realWp ← IO.FS.realPath wpDir
+        unless realWp == realPackages / wp.dirName do
+          throw (IO.userError s!"ownership: local package {wpDir} resolves outside {realPackages}")
+        if (← AcornArtifacts.symlinkMetadata? (wpDir / ".git")).isSome then
+          throw (IO.userError s!"ownership: local package {wpDir} must not contain nested .git")
+        unless declaredLocalDirs.contains wp.dirName do
+          throw (IO.userError
+            s!"ownership: local package packages/{wp.dirName} is absent from lake-manifest.json")
+  let mut out : Array (Name × Option Name) := #[]
+  let mut seen : NameSet := {}
+  for dep in ctx.deps do
+    if dep.isLocalWorkspace then
+      let some wp := AcornModuleInventory.localWorkspacePackageByDir? dep.dirName
+        | throw (IO.userError s!"ownership: unlisted local workspace package {dep.dirName}")
+      let pkgMods ← AcornModuleInventory.localPackageModules wp true
+      for mod in pkgMods do
+        if rootTracked.contains mod || seen.contains mod then
+          throw (IO.userError s!"ownership: local workspace module {mod} collides across packages ({dep.dirName})")
+        if AcornModuleInventory.isToolingModule mod || AcornModuleInventory.isArchiveModule mod then
+          throw (IO.userError s!"ownership: unsupported tooling or archive module {mod} in {dep.dirName}")
+        seen := seen.insert mod
+        out := out.push (mod, some dep.name)
+  return out
 
 def importClosure (env : Environment) (root : Name) : IO NameSet := do
   let mut seen : NameSet := {}
@@ -170,21 +238,27 @@ unsafe def compiled (complete : Bool := false) (hostApps : Bool := false) : IO U
   IO.ofExcept (AcornModuleInventory.checkShardsCoveredPure `AcornTools.Ownership
     allModules.toList AcornOwnership.registeredShards)
   let allEntries ← targets allModules
+  let (sysroot, _) ← AcornArtifacts.admitSysroot true
+  initSearchPath sysroot
+  let allTracked ← AcornModuleInventory.allTrackedModules
+  let ctx ← AcornArtifacts.newGuardContext allTracked true (some "acorn")
+  let localTagged ← discoverLocalWorkspaceModules ctx allTracked
+  let allTagged : Array (Name × Option Name) := allModules.map (·, none) ++ localTagged
+  let allWorkspaceModules := allTagged.map Prod.fst
   for (proofOwner, _, _) in AcornOwnership.anchors do
-    require (allModules.contains proofOwner) s!"stale proof owner {proofOwner}"
+    require (allWorkspaceModules.contains proofOwner) s!"stale proof owner {proofOwner}"
   for (owner, _) in AcornOwnership.entryUses do
     require (allEntries.any (·.2 == owner)) s!"stale entry contract {owner}"
-  let modules := if hostApps then allModules
-    else allModules.filter (!AcornModuleInventory.isDeferredHostAppModule ·)
+  let activeTagged := if hostApps then allTagged
+    else allTagged.filter fun (m, _) => !AcornModuleInventory.isDeferredHostAppModule m
+  let modules := activeTagged.map Prod.fst
+  let maintainedExecuting :=
+    (activeTagged.filter fun (m, pkg?) => isExecutingMaintained pkg? m).map Prod.fst
   let entries := if hostApps then allEntries
     else allEntries.filter fun entry => !AcornModuleInventory.isDeferredHostAppModule entry.2
   let activeAnchors := if hostApps then AcornOwnership.anchors
     else AcornOwnership.anchors.filter fun entry =>
       !AcornModuleInventory.isDeferredHostAppModule entry.1
-  let (sysroot, _) ← AcornArtifacts.admitSysroot true
-  initSearchPath sysroot
-  let allTracked ← AcornModuleInventory.allTrackedModules
-  let ctx ← AcornArtifacts.newGuardContext allTracked true
   let admitted ← AcornArtifacts.admitBuildClosure ctx modules (fun _ => true) true
   let arts := admitted.importArtifactsMap
   let mut dependencies : Array Import := #[]
@@ -229,9 +303,12 @@ unsafe def compiled (complete : Bool := false) (hostApps : Bool := false) : IO U
         require (ownsMain == (isEntry || owner == `Bootstrap))
           s!"{owner}: compiled main and executable inventory disagree"
         if isEntry then
-          entryContract env modules owner (← importClosure env owner)
+          let entryMaintained :=
+            if AcornModuleInventory.isToolingModule owner then modules else maintainedExecuting
+          entryContract env entryMaintained owner (← importClosure env owner)
         for (proofOwner, theoremName, implementation) in activeAnchors do
-          if proofOwner == owner then anchor env modules proofOwner theoremName implementation
+          if proofOwner == owner then
+            anchor env maintainedExecuting proofOwner theoremName implementation
       if isEntry then
         let imports := #[{ module := owner, importAll := true, isMeta := true : Import }]
         let (_, state) ← try
@@ -248,7 +325,7 @@ unsafe def compiled (complete : Bool := false) (hostApps : Bool := false) : IO U
           counted := counted.push owner
       else
         inspect common
-    let registered ← registrations common
+    let registered ← registrations common maintainedExecuting modules
     IO.println (s!"ownership: {modules.size} maintained modules, {entries.size} native entries, " ++
       s!"{activeAnchors.size} required execution/proof links, " ++
       s!"{registered} registered decisions")
@@ -282,6 +359,38 @@ private theorem selfCheck_ownership_shards :
     AcornModuleInventory.isShardUnder `AcornTools.Ownership `AcornTools.Ownership = false ∧
     AcornModuleInventory.isShardUnder `AcornTools.Ownership `AcornTools.Ownership.Core = true ∧
     AcornOwnership.registeredShards.length = 9 := by
+  decide
+
+private theorem selfCheck_multiPackage_ownership :
+    isExecutingMaintained none `Acorn.State = true ∧
+    isExecutingMaintained none `NativeApp.Core = true ∧
+    isExecutingMaintained none `Entry.WireAgent = true ∧
+    isExecutingMaintained none `AcornDocument = true ∧
+    isExecutingMaintained (some `«acorn-contracts-exec») `Acorn.Interface = true ∧
+    isExecutingMaintained (some `«acorn-worlds») `Acorn.Host.WorldState = true ∧
+    isExecutingMaintained (some `«acorn-primitives») `Acorn.SwiftTd = true ∧
+    isExecutingMaintained (some `«acorn-candidate») `AcornCandidate.V2 = true ∧
+    isExecutingMaintained (some `«acorn-contracts-verif») `AcornVerif.Kernel = false ∧
+    isExecutingMaintained none `AcornVerif.Kernel = false ∧
+    isExecutingMaintained none `Acorn.Core.Decisions = false ∧
+    isExecutingMaintained (some `«acorn-primitives») `AcornPrimitives.Decisions = false ∧
+    isExecutingMaintained none `AcornTools.Gate = false ∧
+    isExecutingMaintained (some `mathlib) `Mathlib.Data.Nat.Basic = false ∧
+    isContractOwner `AcornContracts.Decisions = true ∧
+    isContractOwner `AcornWorlds.Decisions = true ∧
+    isContractOwner `AcornPrimitives.Decisions = true ∧
+    isContractOwner `AcornContractsVerif.Decisions = true ∧
+    AcornModuleInventory.nameEq (decisionLibrary `AcornContracts.Decisions) `Acorn = true ∧
+    AcornModuleInventory.nameEq (decisionLibrary `AcornWorlds.Decisions) `Acorn = true ∧
+    AcornModuleInventory.nameEq (decisionLibrary `AcornPrimitives.Decisions) `Acorn = true ∧
+    AcornModuleInventory.nameEq (decisionLibrary `Acorn.Host.Viewer.Decisions) `AcornViewer = true ∧
+    AcornModuleInventory.nameEq (decisionLibrary `Acorn.Host.Microduck.Decisions) `AcornMicroduck = true ∧
+    (mergeWorkspaceModules [`Acorn.Handcrafted.Agent]
+      [(`«acorn-contracts-exec», [`Acorn.Interface]),
+       (`«acorn-worlds», [`Acorn.Host.WorldState]),
+       (`«acorn-primitives», [`Acorn.SwiftTd])]).isOk = true ∧
+    (mergeWorkspaceModules [`Acorn.Interface]
+      [(`«acorn-contracts-exec», [`Acorn.Interface])]).isOk = false := by
   decide
 
 end AcornOwnershipAudit

@@ -25,10 +25,25 @@ def registry (name : Name) : Bool :=
 
 def entry (name : Name) : Bool := AcornArtifacts.nameIsPrefixOf `Entry name
 
-def governed (name : Name) : Bool := (AcornArtifacts.nameIsPrefixOf `Acorn name ||
-  AcornArtifacts.nameIsPrefixOf `NativeApp name || entry name) && !registry name
+def executingPrefix (name : Name) : Bool :=
+  hasPrefixIn [`Acorn, `AcornContracts, `AcornWorlds, `AcornPrimitives, `AcornCandidate] name
 
-def proofOwner (name : Name) : Bool := AcornArtifacts.nameIsPrefixOf `AcornVerif name
+def isCandidateModule (name : Name) : Bool :=
+  AcornModuleInventory.rootModuleTier? name == some .candidateExec
+
+def isCandidateEntry (name : Name) : Bool :=
+  AcornArtifacts.nameIsPrefixOf `Entry.Candidate name
+
+def isCandidateOwner (pkg? : Option Name) (name : Name) : Bool :=
+  AcornModuleInventory.moduleTier? pkg? name == some .candidateExec ||
+    isCandidateModule name
+
+def governed (name : Name) : Bool :=
+  (executingPrefix name ||
+    AcornArtifacts.nameIsPrefixOf `NativeApp name || entry name) && !registry name
+
+def proofOwner (name : Name) : Bool :=
+  hasPrefixIn [`AcornVerif, `AcornContractsVerif, `AcornWorldsVerif, `AcornPrimitivesVerif] name
 
 def archiveOwner (name : Name) : Bool := AcornModuleInventory.isArchiveModule name
 
@@ -39,7 +54,53 @@ def quarantined (name : Name) : Bool :=
   AcornArtifacts.nameIsPrefixOf `Acorn.Host name || AcornArtifacts.nameIsPrefixOf `Acorn.Handcrafted name
 
 def learned (name : Name) : Bool :=
-  AcornArtifacts.nameIsPrefixOf `Acorn name && !quarantined name && !nameIn compositionRoots.toList name
+  (AcornArtifacts.nameIsPrefixOf `Acorn name ||
+    AcornArtifacts.nameIsPrefixOf `AcornContracts name ||
+    AcornArtifacts.nameIsPrefixOf `AcornPrimitives name) &&
+    !quarantined name && !nameIn compositionRoots.toList name && !isCandidateModule name
+
+def isPureTier : AcornModuleInventory.WorkspacePackageTier → Bool
+  | .contractsExec | .primitivesExec | .candidateExec => true
+  | _ => false
+
+def isRootPkg? : Option Name → Bool
+  | none => true
+  | some pkg => AcornArtifacts.nameEq pkg `acorn
+
+def tierImportAllowed :
+    AcornModuleInventory.WorkspacePackageTier →
+      AcornModuleInventory.WorkspacePackageTier → Bool
+  | .contractsExec, .contractsExec => true
+  | .contractsExec, _ => false
+  | .primitivesExec, .contractsExec | .primitivesExec, .primitivesExec => true
+  | .primitivesExec, _ => false
+  | .worldsExec, .contractsExec | .worldsExec, .worldsExec => true
+  | .worldsExec, _ => false
+  | .candidateExec, .contractsExec
+  | .candidateExec, .primitivesExec
+  | .candidateExec, .worldsExec
+  | .candidateExec, .candidateExec => true
+  | .candidateExec, _ => false
+  | .baselineExec, .contractsExec
+  | .baselineExec, .primitivesExec
+  | .baselineExec, .worldsExec
+  | .baselineExec, .baselineExec => true
+  | .baselineExec, _ => false
+  | .contractsVerif, .contractsExec | .contractsVerif, .contractsVerif => true
+  | .contractsVerif, _ => false
+  | .primitivesVerif, .contractsExec
+  | .primitivesVerif, .primitivesExec
+  | .primitivesVerif, .contractsVerif
+  | .primitivesVerif, .primitivesVerif => true
+  | .primitivesVerif, _ => false
+  | .worldsVerif, .contractsExec
+  | .worldsVerif, .worldsExec
+  | .worldsVerif, .contractsVerif
+  | .worldsVerif, .worldsVerif => true
+  | .worldsVerif, _ => false
+  | .baselineVerif, .tooling => false
+  | .baselineVerif, _ => true
+  | .tooling, _ => true
 
 def gridOwners : Array Name :=
   #[`Acorn.Handcrafted.Observation, `Acorn.Handcrafted.Cumulants, `Acorn.Handcrafted.GridWorld]
@@ -162,19 +223,23 @@ def importAllowed (owner imported : Name) : Bool :=
   else if AcornModuleInventory.isDecisionRegistry imported then false
   else if AcornModuleInventory.isProofDecisionRegistry imported then false
   else if AcornModuleInventory.isDecisionRegistry owner then
-    AcornArtifacts.nameIsPrefixOf `Acorn imported ||
+    executingPrefix imported ||
       nameIn [`Regula.Contract, `Regula.Decision] imported
   else if generatorOnly owner && generatorExcluded imported then false
   else if proofOwner owner then
     !nameIn [`Mathlib, `Mathlib.Tactic] imported &&
-      (hasPrefixIn [`Acorn, `AcornVerif, `Mathlib, `Lean, `Std] imported ||
+      (executingPrefix imported ||
+        proofOwner imported ||
+        hasPrefixIn [`Mathlib, `Lean, `Std] imported ||
         (AcornArtifacts.nameEq owner leanIntentBridge &&
           AcornArtifacts.nameIsPrefixOf `LeanIntent imported) ||
         (isProofContracts owner &&
           AcornArtifacts.nameEq imported `Regula.Contract))
   else if archiveOwner owner then
     !nameIn [`Mathlib, `Mathlib.Tactic] imported &&
-      hasPrefixIn [`Acorn, `AcornVerif, `AcornRung1Archive, `Mathlib, `Lean, `Std] imported
+      (executingPrefix imported ||
+        proofOwner imported ||
+        hasPrefixIn [`AcornRung1Archive, `Mathlib, `Lean, `Std] imported)
   else if AcornArtifacts.nameEq owner `Entry.WireAgent then
     AcornArtifacts.nameEq imported `Entry.Forever ||
       AcornArtifacts.nameEq imported `Acorn.Host.Forever ||
@@ -185,11 +250,19 @@ def importAllowed (owner imported : Name) : Bool :=
     AcornArtifacts.nameEq imported `Acorn.Host.Forever
   else if AcornArtifacts.nameEq owner `Acorn.Host.Forever then
     false
+  else if isCandidateEntry owner then
+    AcornArtifacts.nameEq imported `Entry.Forever ||
+      AcornArtifacts.nameEq imported `Acorn.Host.Forever ||
+      isCandidateModule imported ||
+      learned imported ||
+      nameIn worldOwners.toList imported ||
+      AcornArtifacts.nameIsPrefixOf `AcornWorlds imported
   else if nativeBootstrap owner then
-    AcornArtifacts.nameIsPrefixOf `NativeApp imported ||
-      AcornArtifacts.nameIsPrefixOf `Acorn imported ||
-      AcornArtifacts.nameIsPrefixOf `Std imported ||
-      (entry owner && AcornArtifacts.nameEq imported `Entry.Forever)
+    !isCandidateModule imported &&
+      (AcornArtifacts.nameIsPrefixOf `NativeApp imported ||
+        executingPrefix imported ||
+        AcornArtifacts.nameIsPrefixOf `Std imported ||
+        (entry owner && AcornArtifacts.nameEq imported `Entry.Forever))
   else if wireTransportOwner owner then
     AcornArtifacts.nameEq imported `Acorn.Host.Forever ||
       wireTransportOwner imported ||
@@ -198,10 +271,64 @@ def importAllowed (owner imported : Name) : Bool :=
   else if AcornArtifacts.nameEq owner `Acorn.Constants then false
   else if AcornArtifacts.nameIsPrefixOf `Std imported then
     AcornArtifacts.nameIsPrefixOf `Acorn.Host owner || nameIn compositionRoots.toList owner
-  else if !AcornArtifacts.nameIsPrefixOf `Acorn imported then false
+  else if !executingPrefix imported then false
+  else if isCandidateModule owner then
+    isCandidateModule imported || learned imported ||
+      nameIn worldOwners.toList imported ||
+      AcornArtifacts.nameIsPrefixOf `AcornWorlds imported
+  else if isCandidateModule imported then false
+  else if AcornArtifacts.nameIsPrefixOf `AcornContracts owner then
+    AcornArtifacts.nameIsPrefixOf `AcornContracts imported && !quarantined imported
+  else if AcornArtifacts.nameIsPrefixOf `AcornPrimitives owner then
+    (AcornArtifacts.nameIsPrefixOf `AcornContracts imported ||
+      AcornArtifacts.nameIsPrefixOf `AcornPrimitives imported ||
+      learned imported) && !quarantined imported
   else if learned owner then learned imported
   else if worldIndependent owner then learned imported || worldIndependent imported
   else true
+
+def importAllowedFor (ownerPkg? : Option Name) (owner : Name)
+    (importedPkg? : Option Name) (imported : Name) : Bool :=
+  if !importAllowed owner imported then false
+  else if AcornArtifacts.nameIsPrefixOf `Init imported then true
+  else if AcornModuleInventory.isDecisionRegistry owner then
+    match AcornModuleInventory.moduleTier? ownerPkg? owner,
+        AcornModuleInventory.moduleTier? importedPkg? imported with
+    | some ownerTier, some importedTier => tierImportAllowed ownerTier importedTier
+    | some ownerTier, none =>
+      ownerTier != .contractsExec &&
+        nameIn [`Regula.Contract, `Regula.Decision] imported
+    | none, _ => false
+  else
+    match AcornModuleInventory.moduleTier? ownerPkg? owner with
+    | none => false
+    | some ownerTier =>
+      let pureExecOk :=
+        if ownerTier == .contractsExec || ownerTier == .primitivesExec then
+          !quarantined owner && !nativeBootstrap owner &&
+            !quarantined imported && !nativeBootstrap imported &&
+            !AcornArtifacts.nameIsPrefixOf `Std imported &&
+            !isProofOnlyModule imported &&
+            !isCandidateOwner importedPkg? imported
+        else true
+      if !pureExecOk then false
+      else
+        match AcornModuleInventory.moduleTier? importedPkg? imported with
+        | some importedTier =>
+          if importedTier == .candidateExec then
+            isCandidateEntry owner || ownerTier == .candidateExec ||
+              ownerTier == .baselineVerif || ownerTier == .tooling
+          else if ownerTier == .candidateExec && importedTier == .baselineExec &&
+              isRootPkg? importedPkg? then
+            learned imported || nameIn worldOwners.toList imported
+          else
+            tierImportAllowed ownerTier importedTier
+        | none =>
+          if ownerTier.isExecuting then
+            execPackageImportAllowed importedPkg? imported &&
+              (!isPureTier ownerTier || !AcornArtifacts.nameIsPrefixOf `Std imported)
+          else
+            true
 
 def reject {α : Type} (owner : Name) (reason : String) : IO α :=
   throw (IO.userError s!"Lean boundary {owner}: {reason}")
@@ -220,7 +347,7 @@ def capabilityAllowed (owner dependencyOwner dependency : Name) : Bool :=
     wireCapabilityAllowed dependencyOwner dependency
   else if wireForeverOwner owner then
     wireForeverCapabilityAllowed dependencyOwner dependency
-  else if learned owner || worldIndependent owner then
+  else if learned owner || worldIndependent owner || isCandidateModule owner then
     pureCapabilityAllowed dependencyOwner dependency
   else if AcornArtifacts.nameEq owner `Acorn.Host.Viewer.ProcessOwner &&
       AcornArtifacts.nameIsPrefixOf `IO.Process.Child.kill dependency then false
@@ -240,13 +367,33 @@ def capabilityAllowed (owner dependencyOwner dependency : Name) : Bool :=
       AcornArtifacts.nameEq owner `Acorn.Host.Viewer.ProcessOwner
   else true
 
+def capabilityAllowedFor (ownerPkg? : Option Name)
+    (owner dependencyOwner dependency : Name) : Bool :=
+  match AcornModuleInventory.moduleTier? ownerPkg? owner with
+  | some tier =>
+    if isPureTier tier then
+      pureCapabilityAllowed dependencyOwner dependency
+    else
+      capabilityAllowed owner dependencyOwner dependency
+  | none =>
+    capabilityAllowed owner dependencyOwner dependency
+
 def forbiddenWords : Array String := #["unsafe", "partial", "meta", "axiom", "sorry", "admit",
   "native_decide", "run_tac", "run_elab", "by_elab", "extern", "implemented_by", "csimp",
   "simproc", "builtin_simproc", "elab", "macro", "initialize", "builtin_initialize", "_unsafe_rec"]
 
+def isProofOwnerFor (ownerPkg? : Option Name) (owner : Name) : Bool :=
+  match AcornModuleInventory.moduleTier? ownerPkg? owner with
+  | some tier => tier.isVerification || archiveOwner owner
+  | none => proofOwner owner || archiveOwner owner
+
 def forbiddenAtom (owner : Name) (word : String) : Bool :=
   forbiddenWords.toList.contains word ||
     (!proofOwner owner && !archiveOwner owner && word == "noncomputable")
+
+def forbiddenAtomFor (ownerPkg? : Option Name) (owner : Name) (word : String) : Bool :=
+  forbiddenWords.toList.contains word ||
+    (!isProofOwnerFor ownerPkg? owner && word == "noncomputable")
 
 def isAtomicIdent : Syntax → Bool
   | .ident _ _ (.str .anonymous s) _ => !s.isEmpty
@@ -326,13 +473,19 @@ def admitModuleHeader (owner : Name) (isModule : Bool)
     if imported.importAll && !importAllAllowed owner imported.module then
       throw s!"import all is forbidden: {imported.module}"
 
-partial def inspectSyntax (owner : Name) (nodeSyntax : Syntax) : IO Unit := do
+structure AuditedModule where
+  name : Name
+  pkgName? : Option Name
+  pkgDir : System.FilePath
+
+partial def inspectSyntaxFor (ownerPkg? : Option Name) (owner : Name) (nodeSyntax : Syntax) :
+    IO Unit := do
   let kind := nodeSyntax.getKind
   if kind == ``Parser.Command.docComment || kind == ``Parser.Command.moduleDoc ||
       kind == `str || kind == `char then return
   match nodeSyntax with
   | .atom _ word =>
-    if forbiddenAtom owner word then reject owner s!"forbidden syntax capability {word}"
+    if forbiddenAtomFor ownerPkg? owner word then reject owner s!"forbidden syntax capability {word}"
   | .ident _ _ name _ =>
     if name.components.any (fun part => part != `admit && forbiddenWords.toList.contains part.toString) then
       reject owner s!"forbidden syntax identifier {name}"
@@ -341,36 +494,44 @@ partial def inspectSyntax (owner : Name) (nodeSyntax : Syntax) : IO Unit := do
       match admitAttributeInstance nodeSyntax with
       | .ok () => pure ()
       | .error reason => reject owner reason
-    for child in children do inspectSyntax owner child
+    for child in children do inspectSyntaxFor ownerPkg? owner child
   | .missing => reject owner "missing syntax node"
 
-partial def inspectCommand (owner : Name) (command : Syntax) : IO Unit := do
+def inspectSyntax (owner : Name) (nodeSyntax : Syntax) : IO Unit :=
+  inspectSyntaxFor none owner nodeSyntax
+
+partial def inspectCommandFor (ownerPkg? : Option Name) (owner : Name) (command : Syntax) :
+    IO Unit := do
   let kind := command.getKind
+  let isProof := isProofOwnerFor ownerPkg? owner && !archiveOwner owner
   if kind == ``Parser.Command.in then
     unless command.getArgs.size == 3 do reject owner "unexpected scoped-command shape"
-    inspectCommand owner command[0]
-    inspectCommand owner command[2]
+    inspectCommandFor ownerPkg? owner command[0]
+    inspectCommandFor ownerPkg? owner command[2]
   else if kind == ``Parser.Command.mutual then
     unless command.getArgs.size == 3 do reject owner "unexpected mutual-command shape"
-    for declaration in command[1].getArgs do inspectCommand owner declaration
+    for declaration in command[1].getArgs do inspectCommandFor ownerPkg? owner declaration
   else if kind == ``Parser.Command.set_option then
     let option := command[1].getId
-    unless nameIn allowedOptions.toList option || (proofOwner owner && option == `linter.hashCommand) do
+    unless nameIn allowedOptions.toList option || (isProof && option == `linter.hashCommand) do
       reject owner s!"unreviewed option {option}"
-  else if proofOwner owner && kind == `Lean.guardMsgsCmd then
+  else if isProof && kind == `Lean.guardMsgsCmd then
     let some nested := command.getArgs.back?
       | reject owner "empty message guard"
     unless #[``Parser.Command.printAxioms, ``Parser.Command.declaration].contains nested.getKind do
       reject owner "message guards may only inspect axioms or compiler-refusal declarations"
-    inspectCommand owner nested
-    inspectSyntax owner command
-  else if proofOwner owner && kind == ``Parser.Command.printAxioms then
-    inspectSyntax owner command
+    inspectCommandFor ownerPkg? owner nested
+    inspectSyntaxFor ownerPkg? owner command
+  else if isProof && kind == ``Parser.Command.printAxioms then
+    inspectSyntaxFor ownerPkg? owner command
   else if #[``Parser.Command.declaration, ``Parser.Command.namespace, ``Parser.Command.end,
       ``Parser.Command.section, ``Parser.Command.open, ``Parser.Command.variable,
       ``Parser.Command.moduleDoc, ``Parser.Command.eoi].contains kind then
-    inspectSyntax owner command
+    inspectSyntaxFor ownerPkg? owner command
   else reject owner s!"unreviewed command {kind}"
+
+def inspectCommand (owner : Name) (command : Syntax) : IO Unit :=
+  inspectCommandFor none owner command
 
 def checkOrigin (root : System.FilePath) (name : Name) : IO Unit := do
   try
@@ -378,8 +539,9 @@ def checkOrigin (root : System.FilePath) (name : Name) : IO Unit := do
   catch error =>
     reject name s!"artifact origin verification failed under {root}: {error}"
 
-def inspectModuleHeader (owner : Name) (isTooling : Bool) : IO Unit := do
-  let path : System.FilePath := owner.toString.replace "." "/" ++ ".lean"
+def inspectModuleHeaderAt (pkgDir : System.FilePath) (owner : Name) (isTooling : Bool) :
+    IO Unit := do
+  let path : System.FilePath := pkgDir / (owner.toString.replace "." "/" ++ ".lean")
   let source ← IO.FS.readFile path
   let context := Parser.mkInputContext source path.toString
   let (header, _, initialMessages) ← Parser.parseHeader context
@@ -388,6 +550,9 @@ def inspectModuleHeader (owner : Name) (isTooling : Bool) : IO Unit := do
   match admitModuleHeader owner (Elab.HeaderSyntax.isModule header) rawImports isTooling with
   | .ok () => pure ()
   | .error reason => reject owner reason
+
+def inspectModuleHeader (owner : Name) (isTooling : Bool) : IO Unit :=
+  inspectModuleHeaderAt "." owner isTooling
 
 def inspectModuleHeaders (modules : Array Name)
     (isTooling : Name → Bool := AcornModuleInventory.isToolingModule) : IO Unit := do
@@ -451,10 +616,12 @@ def inspectFileNoComments (parserEnv : Environment) (owner : Name) : IO Unit := 
     state := next
     messages := log
 
-def inspectSource (parserEnv : Environment) (admitted : AcornArtifacts.AdmittedClosure)
-    (owners : Array Name) (owner : Name) : IO Unit := do
+def inspectSourceAt (parserEnv : Environment) (admitted : AcornArtifacts.AdmittedClosure)
+    (pkgOf : NameMap (Option Name)) (mod : AuditedModule) : IO Unit := do
+  let owner := mod.name
+  let ownerPkg? := mod.pkgName?
   let deferred := AcornModuleInventory.isDeferredHostAppModule owner
-  let path : System.FilePath := owner.toString.replace "." "/" ++ ".lean"
+  let path : System.FilePath := mod.pkgDir / (owner.toString.replace "." "/" ++ ".lean")
   let source ← IO.FS.readFile path
   let context := Parser.mkInputContext source path.toString
   let (header, initial, initialMessages) ← Parser.parseHeader context
@@ -467,9 +634,10 @@ def inspectSource (parserEnv : Environment) (admitted : AcornArtifacts.AdmittedC
   | .ok () => pure ()
   | .error reason => reject owner reason
   for imported in Elab.headerToImports header do
-    unless importAllowed owner imported.module do
+    let impPkg? := pkgOf.getD imported.module none
+    unless importAllowedFor ownerPkg? owner impPkg? imported.module do
       reject owner s!"unreviewed import {imported.module}"
-    if !proofOwner owner && !archiveOwner owner && (`Std).isPrefixOf imported.module &&
+    if !isProofOwnerFor ownerPkg? owner && (`Std).isPrefixOf imported.module &&
         !(#[`Std.Data.TreeMap.Lemmas, `Std.Sync.Mutex].contains imported.module) &&
         !(owner == `Acorn.Host.Viewer.HttpServer && imported.module == `Std.Http.Server) &&
         !(owner == `Acorn.Host.Telemetry.NativeContext &&
@@ -479,7 +647,7 @@ def inspectSource (parserEnv : Environment) (admitted : AcornArtifacts.AdmittedC
       unless admitted.coreArtifacts.contains imported.module do
         reject owner s!"standard import {imported.module} is absent from admitted sysroot"
       checkOrigin admitted.ctx.sysrootLib imported.module
-    if governed imported.module && !owners.contains imported.module then
+    if governed imported.module && !pkgOf.contains imported.module then
       reject owner s!"import has no admitted regular source: {imported.module}"
   let mut state := initial
   let mut messages := initialMessages
@@ -491,15 +659,79 @@ def inspectSource (parserEnv : Environment) (admitted : AcornArtifacts.AdmittedC
     if archiveOwner owner then inspectArchiveNoComments owner command
     if deferred && syntaxHasComment command then
       reject owner "comment is forbidden in deferred host-app source"
-    inspectCommand owner command
+    inspectCommandFor ownerPkg? owner command
     if command.isOfKind ``Parser.Command.eoi then break
     unless state.pos < next.pos do reject owner "parser made no progress"
     state := next
     messages := log
 
-def sources (owners : Array Name) (proofs : Bool := false) : IO Unit := do
-  let allModules ← AcornModuleInventory.allTrackedModules
-  let ctx ← AcornArtifacts.newGuardContext allModules true
+def inspectSource (parserEnv : Environment) (admitted : AcornArtifacts.AdmittedClosure)
+    (owners : Array Name) (owner : Name) : IO Unit := do
+  let pkgOf := owners.foldl (fun acc m => acc.insert m none) ({} : NameMap (Option Name))
+  inspectSourceAt parserEnv admitted pkgOf { name := owner, pkgName? := none, pkgDir := "." }
+
+def discoverLocalWorkspaceModules (ctx : AcornArtifacts.GuardContext) (rootTracked : Array Name) :
+    IO (Array AuditedModule × Array AuditedModule × Array AuditedModule × Array AuditedModule) := do
+  let declaredLocalDirs := (ctx.deps.filter (·.isLocalWorkspace)).toList.map (·.dirName)
+  if let some pkgsMeta ← AcornArtifacts.symlinkMetadata? "../packages" then
+    unless pkgsMeta.type == .dir do
+      throw (IO.userError "Lean boundary: non-directory local workspace root ../packages")
+    let realRoot ← IO.FS.realPath ".."
+    let realPackages ← IO.FS.realPath "../packages"
+    unless realPackages == realRoot / "packages" do
+      throw (IO.userError "Lean boundary: ../packages resolves outside repository")
+    for wp in AcornModuleInventory.localWorkspacePackages do
+      let wpDir : System.FilePath := wp.relFromLean
+      if let some wpMeta ← AcornArtifacts.symlinkMetadata? wpDir then
+        unless wpMeta.type == .dir do
+          throw (IO.userError s!"Lean boundary: non-directory local package {wpDir}")
+        let realWp ← IO.FS.realPath wpDir
+        unless realWp == realPackages / wp.dirName do
+          throw (IO.userError s!"Lean boundary: local package {wpDir} resolves outside {realPackages}")
+        if (← AcornArtifacts.symlinkMetadata? (wpDir / ".git")).isSome then
+          throw (IO.userError s!"Lean boundary: local package {wpDir} must not contain nested .git")
+        unless declaredLocalDirs.contains wp.dirName do
+          throw (IO.userError
+            s!"Lean boundary: local package packages/{wp.dirName} is absent from lake-manifest.json")
+  let mut localExec : Array AuditedModule := #[]
+  let mut localVerif : Array AuditedModule := #[]
+  let mut localRegistry : Array AuditedModule := #[]
+  let mut localAll : Array AuditedModule := #[]
+  let mut seen : NameSet := {}
+  for dep in ctx.deps do
+    if dep.isLocalWorkspace then
+      let some wp := AcornModuleInventory.localWorkspacePackageByDir? dep.dirName
+        | throw (IO.userError s!"Lean boundary: unlisted local workspace package {dep.dirName}")
+      let pkgMods ← AcornModuleInventory.localPackageModules wp true
+      for mod in pkgMods do
+        if rootTracked.contains mod || seen.contains mod then
+          reject mod s!"local workspace module collides across packages ({dep.dirName})"
+        if AcornModuleInventory.isToolingModule mod || archiveOwner mod then
+          reject mod s!"unsupported tooling or archive module in {dep.dirName}"
+        seen := seen.insert mod
+        let entry : AuditedModule := { name := mod, pkgName? := some dep.name, pkgDir := dep.pkgDir }
+        localAll := localAll.push entry
+        if wp.tier.isExecuting then
+          if registry mod then
+            localRegistry := localRegistry.push entry
+          else
+            unless governed mod && !proofOwner mod do
+              reject mod s!"non-executing module in local executing package {dep.dirName}"
+            if (wp.tier == .contractsExec || wp.tier == .primitivesExec) &&
+                (quarantined mod || nativeBootstrap mod) then
+              reject mod s!"quarantined or bootstrap module forbidden in pure package {dep.dirName}"
+            localExec := localExec.push entry
+        else if wp.tier.isVerification then
+          unless proofOwner mod do
+            reject mod s!"non-verification module in local verification package {dep.dirName}"
+          localVerif := localVerif.push entry
+        else
+          reject mod s!"unsupported package tier for {dep.dirName}"
+  return (localExec, localVerif, localRegistry, localAll)
+
+def sourcesWith (ctx : AcornArtifacts.GuardContext) (allModules : Array Name)
+    (owners : Array AuditedModule) (pkgOf : NameMap (Option Name))
+    (proofs : Bool := false) : IO Unit := do
   let parserModules := if proofs then #[`Mathlib.Tactic.FieldSimp,
     `Mathlib.Tactic.FinCases, `Mathlib.Tactic.Linarith, `Mathlib.Tactic.LinearCombination,
     `Mathlib.Tactic.NormNum, `Mathlib.Tactic.Positivity, `Mathlib.Tactic.Ring,
@@ -511,11 +743,18 @@ def sources (owners : Array Name) (proofs : Bool := false) : IO Unit := do
   let parserEnv ← AcornArtifacts.importAdmitted admitted
     (parserModules.map fun name => { module := name }) {}
     (leakEnv := true) (loadExts := true) (checkLakeOutputs := proofs)
-  let projectAdmitted ← AcornModuleInventory.projectModules
-  for owner in owners do inspectSource parserEnv admitted projectAdmitted owner
+  for mod in owners do inspectSourceAt parserEnv admitted pkgOf mod
   if !proofs then
     for toolMod in allModules.filter AcornModuleInventory.isHostAppToolingModule do
       inspectFileNoComments parserEnv toolMod
+
+def sources (owners : Array Name) (proofs : Bool := false) : IO Unit := do
+  let allModules ← AcornModuleInventory.allTrackedModules
+  let ctx ← AcornArtifacts.newGuardContext allModules true (some "acorn")
+  let projectAdmitted ← AcornModuleInventory.projectModules
+  let pkgOf := projectAdmitted.foldl (fun acc m => acc.insert m none) ({} : NameMap (Option Name))
+  let audited := owners.map fun m => { name := m, pkgName? := none, pkgDir := "." : AuditedModule }
+  sourcesWith ctx allModules audited pkgOf proofs
 
 def declarationOwner (env : Environment) (name : Name) : IO Name := do
   let some index := env.getModuleIdxFor? name
@@ -524,8 +763,8 @@ def declarationOwner (env : Environment) (name : Name) : IO Name := do
     | throw (IO.userError s!"Lean boundary: declaration {name} has an invalid owning module")
   return imported.module
 
-def artifactImports (admitted : AcornArtifacts.AdmittedClosure) (env : Environment)
-    (owners : Array Name) : IO (NameMap (Array Name)) := do
+def artifactImportsWith (admitted : AcornArtifacts.AdmittedClosure) (env : Environment)
+    (ownerPkgs : NameMap (Option Name)) : IO (NameMap (Array Name)) := do
   unless env.header.modules.size == env.header.moduleData.size do
     reject Name.anonymous "module inventory and metadata differ"
   let mut imports : NameMap (Array Name) := {}
@@ -534,11 +773,12 @@ def artifactImports (admitted : AcornArtifacts.AdmittedClosure) (env : Environme
     if (`Init).isPrefixOf name || (`Std).isPrefixOf name then
       unless admitted.coreArtifacts.contains name do
         reject name "standard artifact import is absent from admitted sysroot"
-    else if owners.contains name then
+    else if let some expectedPkg? := ownerPkgs.find? name then
       match admitted.verified.find? name with
       | some info =>
-        unless info.pkgName?.isNone && !isProofOnlyModule name do
-          reject name "root governed artifact has unexpected package ownership"
+        unless info.pkgName? == expectedPkg? && !isProofOnlyModule name &&
+            execPackageImportAllowed info.pkgName? name do
+          reject name "governed artifact has unexpected package ownership"
       | none =>
         reject name "governed artifact is absent from admitted build closure"
     else if let some info := admitted.verified.find? name then
@@ -555,7 +795,14 @@ def artifactImports (admitted : AcornArtifacts.AdmittedClosure) (env : Environme
     imports := imports.insert name (data.imports.map (·.module))
   return imports
 
-def checkImports (imports : NameMap (Array Name)) (owner : Name) : IO NameSet := do
+def artifactImports (admitted : AcornArtifacts.AdmittedClosure) (env : Environment)
+    (owners : Array Name) : IO (NameMap (Array Name)) :=
+  let ownerPkgs := owners.foldl (fun acc m => acc.insert m none) ({} : NameMap (Option Name))
+  artifactImportsWith admitted env ownerPkgs
+
+def checkImportsWith (pkgOf : NameMap (Option Name)) (imports : NameMap (Array Name))
+    (owner : Name) : IO NameSet := do
+  let ownerPkg? := pkgOf.getD owner none
   let mut pending := #[owner]
   let mut seen : NameSet := {}
   while !pending.isEmpty do
@@ -563,88 +810,124 @@ def checkImports (imports : NameMap (Array Name)) (owner : Name) : IO NameSet :=
     pending := pending.pop
     if seen.contains name then continue
     seen := seen.insert name
-    unless name == owner || importAllowed owner name do
+    unless name == owner || importAllowedFor ownerPkg? owner (pkgOf.getD name none) name do
       reject owner s!"transitive import crosses the boundary: {name}"
     let some dependencies := imports.find? name | reject owner s!"missing import metadata {name}"
     pending := pending ++ dependencies
   return seen
 
-def inspectDeclarations (env : Environment) (owners : Array Name)
-    (wireClosure : NameSet := {}) : IO Unit := do
+def checkImports (imports : NameMap (Array Name)) (owner : Name) : IO NameSet :=
+  checkImportsWith {} imports owner
+
+def inspectDeclarationsWith (pkgOf : NameMap (Option Name)) (env : Environment)
+    (owners : Array Name) (wireClosure : NameSet := {}) : IO Unit := do
   let selected := owners.foldl (fun selected owner => selected.insert owner) ({} : NameSet)
   for (name, info) in env.constants do
     let owner ← declarationOwner env name
     let inSelected := selected.contains owner
     let inWireClosure := wireClosure.contains owner
     if !inSelected && !inWireClosure then continue
+    let ownerPkg? := pkgOf.getD owner none
     for dependency in info.getUsedConstantsAsSet do
       let dependencyOwner ← declarationOwner env dependency
       if inSelected then
-        unless capabilityAllowed owner dependencyOwner dependency do
+        unless capabilityAllowedFor ownerPkg? owner dependencyOwner dependency do
           reject owner s!"{name} uses unowned native capability {dependency} (owned by {dependencyOwner})"
-        unless dependencyOwner == owner || importAllowed owner dependencyOwner do
+        unless dependencyOwner == owner ||
+            importAllowedFor ownerPkg? owner (pkgOf.getD dependencyOwner none) dependencyOwner do
           reject owner s!"{name} references {dependency} owned by {dependencyOwner}"
       if inWireClosure then
         unless wireClosureCapabilityAllowed owner dependencyOwner dependency do
           reject owner s!"{name} in wire sandbox closure uses forbidden capability {dependency} (owned by {dependencyOwner})"
 
+def inspectDeclarations (env : Environment) (owners : Array Name)
+    (wireClosure : NameSet := {}) : IO Unit :=
+  inspectDeclarationsWith {} env owners wireClosure
+
 def flushOLeanCache (library : System.FilePath) : IO Unit :=
   AcornArtifacts.flushOLeanCache library
 
-unsafe def compiled (owners : Array Name) : IO Unit := do
-  let allModules ← AcornModuleInventory.allTrackedModules
-  let ctx ← AcornArtifacts.newGuardContext allModules true
-  let admitted ← AcornArtifacts.admitBuildClosure ctx owners
+unsafe def compiledWith (ctx : AcornArtifacts.GuardContext) (owners : Array AuditedModule)
+    (basePkgOf : NameMap (Option Name)) : IO Unit := do
+  let ownerNames := owners.map (·.name)
+  let ownerPkgs := owners.foldl
+    (fun acc m => acc.insert m.name m.pkgName?) ({} : NameMap (Option Name))
+  let admitted ← AcornArtifacts.admitBuildClosure ctx ownerNames
     (requireModule := fun _ => true) (includeDeps := true)
+  let pkgOf := admitted.verified.foldl
+    (fun acc mod info => acc.insert mod info.pkgName?) basePkgOf
   let inspect (env : Environment) (selected : Array Name) : IO Unit := do
-    let imports ← artifactImports admitted env owners
+    let imports ← artifactImportsWith admitted env ownerPkgs
     let mut wireClosure : NameSet := {}
     for owner in selected do
       unless (env.getModuleIdx? owner).isSome do
         reject owner "compiled module did not enter the environment"
-      let closure ← checkImports imports owner
+      let closure ← checkImportsWith pkgOf imports owner
       if wireSandboxOwner owner then
         for mod in closure do
           if !AcornArtifacts.nameIsPrefixOf `Init mod then
             wireClosure := wireClosure.insert mod
-    inspectDeclarations env selected wireClosure
-  let shared := owners.filter fun owner => !AcornOwnership.executables.any (·.2 == owner)
+    inspectDeclarationsWith pkgOf env selected wireClosure
+  let shared := ownerNames.filter fun owner => !AcornOwnership.executables.any (·.2 == owner)
   let included ← AcornArtifacts.withAdmittedImportModules admitted
     (shared.map fun owner => { module := owner, importAll := true }) {}
     fun common => do
-      let included := owners.filter fun owner => (common.getModuleIdx? owner).isSome
+      let included := ownerNames.filter fun owner => (common.getModuleIdx? owner).isSome
       inspect common included
-      AcornDepartureAudit.check common owners
+      AcornDepartureAudit.check common ownerNames
       pure included
-  for owner in owners do
+  for owner in ownerNames do
     if included.contains owner then continue
     AcornArtifacts.withAdmittedImportModules admitted #[{ module := owner, importAll := true }] {}
       fun env => inspect env #[owner]
+
+unsafe def compiled (owners : Array Name) : IO Unit := do
+  let allModules ← AcornModuleInventory.allTrackedModules
+  let ctx ← AcornArtifacts.newGuardContext allModules true (some "acorn")
+  let audited := owners.map fun m => { name := m, pkgName? := none, pkgDir := "." : AuditedModule }
+  let pkgOf := allModules.foldl (fun acc m => acc.insert m none) ({} : NameMap (Option Name))
+  compiledWith ctx audited pkgOf
 
 unsafe def command (args : List String) : IO UInt32 := do
   unless [["source"], ["compiled"], ["compiled-host-apps"], ["proof-source"]].contains args do
     IO.eprintln "usage: lean-boundary-audit (source|compiled|compiled-host-apps|proof-source)"
     return 1
-  let (sysroot, _) ← AcornArtifacts.admitSysroot true
-  Lean.initSearchPath sysroot
+  let allTracked ← AcornModuleInventory.allTrackedModules
+  let ctx ← AcornArtifacts.newGuardContext allTracked true (some "acorn")
+  Lean.initSearchPath ctx.sysroot
   let proofs := args == ["proof-source"]
   let projectMods ← AcornModuleInventory.projectModules
-  let allOwners ←
+  let archiveMods ← AcornModuleInventory.archiveModules
+  let (localExec, localVerif, localRegistry, localAll) ←
+    discoverLocalWorkspaceModules ctx allTracked
+  let mut pkgOf : NameMap (Option Name) := {}
+  for mod in projectMods do
+    pkgOf := pkgOf.insert mod none
+  for mod in archiveMods do
+    pkgOf := pkgOf.insert mod none
+  for entry in localAll do
+    pkgOf := pkgOf.insert entry.name entry.pkgName?
+  let allOwners : Array AuditedModule :=
     if proofs then
-      pure (projectMods.filter (fun name => proofOwner name || registry name) ++
-        (← AcornModuleInventory.archiveModules))
+      (projectMods.filter (fun name => proofOwner name || registry name) ++ archiveMods).map
+        (fun name => { name, pkgName? := none, pkgDir := "." }) ++
+        localVerif ++ localRegistry
     else
-      pure (projectMods.filter governed)
+      (projectMods.filter governed).map
+        (fun name => { name, pkgName? := none, pkgDir := "." }) ++
+        localExec
   let owners := if args == ["compiled"] then
-      allOwners.filter (!AcornModuleInventory.isDeferredHostAppModule ·)
+      allOwners.filter fun m => !AcornModuleInventory.isDeferredHostAppModule m.name
     else
       allOwners
   if args == ["source"] then
-    inspectModuleHeaders (← AcornModuleInventory.allTrackedModules)
+    inspectModuleHeaders allTracked
+    for entry in localAll do
+      inspectModuleHeaderAt entry.pkgDir entry.name false
   if args == ["compiled"] || args == ["compiled-host-apps"] then
-    AcornBoundaryAudit.compiled owners
+    AcornBoundaryAudit.compiledWith ctx owners pkgOf
   Lean.enableInitializersExecution
-  AcornBoundaryAudit.sources owners proofs
+  AcornBoundaryAudit.sourcesWith ctx allTracked owners pkgOf proofs
   IO.println s!"lean-boundary-audit: {owners.size} modules admitted ({args.headD ""})"
   return 0
 
@@ -1118,7 +1401,7 @@ private theorem pure_not_wireSandbox (owner : Name)
       | false => rfl
       | true =>
         have hHost := nameIsPrefixOf_trans `Acorn.Host `Acorn.Host.Wire owner (by decide) hTr
-        rw [hL.1.2.1] at hHost
+        rw [hL.1.1.2.1] at hHost
         contradiction
     · simp only [worldIndependent, Bool.and_eq_true] at hW
       exact nameIsPrefixOf_disjoint `Acorn.Handcrafted `Acorn.Host.Wire
@@ -1146,7 +1429,7 @@ private theorem capabilityAllowed_pure_forbids_restricted (owner dependencyOwner
     isRestrictedCapability dependencyOwner dependency = false := by
   have hNotSandbox := pure_not_wireSandbox owner hPure
   have hNotForever := pure_not_wireForever owner hPure
-  have hPureBool : (learned owner || worldIndependent owner) = true := by
+  have hPureBool : (learned owner || worldIndependent owner || isCandidateModule owner) = true := by
     rcases hPure with hL | hW
     · simp [hL]
     · simp [hW]
@@ -1259,8 +1542,12 @@ private theorem importAllowed_wireTransport_closed (owner imported : Name)
       have hIn := (nameIn_iff _ owner).mp hGen
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hIn
       rcases hIn with rfl | rfl | rfl <;> cases (by decide : wireTransportOwner _ = false).symm.trans hTr
-  have hNotPrf : proofOwner owner = false :=
-    nameIsPrefixOf_disjoint `Acorn.Host.Wire `AcornVerif (by decide) (by decide) owner hTr
+  have hNotPrf : proofOwner owner = false := by
+    have h1 := nameIsPrefixOf_disjoint `Acorn.Host.Wire `AcornVerif (by decide) (by decide) owner hTr
+    have h2 := nameIsPrefixOf_disjoint `Acorn.Host.Wire `AcornContractsVerif (by decide) (by decide) owner hTr
+    have h3 := nameIsPrefixOf_disjoint `Acorn.Host.Wire `AcornWorldsVerif (by decide) (by decide) owner hTr
+    have h4 := nameIsPrefixOf_disjoint `Acorn.Host.Wire `AcornPrimitivesVerif (by decide) (by decide) owner hTr
+    simp [proofOwner, hasPrefixIn, AcornArtifacts.hasPrefixIn, h1, h2, h3, h4]
   have hNotArc : archiveOwner owner = false :=
     nameIsPrefixOf_disjoint `Acorn.Host.Wire `AcornRung1Archive (by decide) (by decide) owner hTr
   have hNotWA : AcornArtifacts.nameEq owner `Entry.WireAgent = false := by
@@ -1284,6 +1571,8 @@ private theorem importAllowed_wireTransport_closed (owner imported : Name)
       have h := (nameEq_iff owner `Acorn.Host.Forever).mp hEq
       subst h
       cases (by decide : wireTransportOwner `Acorn.Host.Forever = false).symm.trans hTr
+  have hNotCandEntry : isCandidateEntry owner = false :=
+    nameIsPrefixOf_disjoint `Acorn.Host.Wire `Entry.Candidate (by decide) (by decide) owner hTr
   have hNotBoot : nativeBootstrap owner = false := by
     have h1 := nameIsPrefixOf_disjoint `Acorn.Host.Wire `NativeApp (by decide) (by decide) owner hTr
     have h2 := nameIsPrefixOf_disjoint `Acorn.Host.Wire `Entry (by decide) (by decide) owner hTr
@@ -1304,7 +1593,8 @@ private theorem importAllowed_wireTransport_closed (owner imported : Name)
         simp only [Bool.false_eq_true, ↓reduceIte] at hAllow
       | false =>
         unfold importAllowed at hAllow
-        rw [hInit, hDR, hPDR, hNotDec, hNotGen, hNotPrf, hNotArc, hNotWA, hNotEF, hNotHF, hNotBoot, hTr] at hAllow
+        rw [hInit, hDR, hPDR, hNotDec, hNotGen, hNotPrf, hNotArc, hNotWA, hNotEF, hNotHF,
+          hNotCandEntry, hNotBoot, hTr] at hAllow
         simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, Bool.or_eq_true] at hAllow
         rcases hAllow with ((hHF | hTrImp) | hL) | hW
         · exact Or.inr (Or.inr (Or.inl hHF))
@@ -1354,5 +1644,92 @@ private theorem importAllowed_wireForever_closed (owner imported : Name)
           unfold importAllowed at hAllow
           rw [hInit, hDR, hPDR, hDec, hGen, hPrf, hArc, hWA, hEF, hSelf] at hAllow
           simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hAllow
+
+private theorem capabilityAllowedFor_pureTier_forbids_restricted
+    (ownerPkg? : Option Name) (owner dependencyOwner dependency : Name)
+    (tier : AcornModuleInventory.WorkspacePackageTier)
+    (hTier : AcornModuleInventory.moduleTier? ownerPkg? owner = some tier)
+    (hPure : isPureTier tier = true)
+    (hAllow : capabilityAllowedFor ownerPkg? owner dependencyOwner dependency = true) :
+    isRestrictedCapability dependencyOwner dependency = false := by
+  unfold capabilityAllowedFor at hAllow
+  rw [hTier] at hAllow
+  simp only [hPure, ↓reduceIte, pureCapabilityAllowed, Bool.not_eq_true'] at hAllow
+  exact hAllow
+
+private theorem importAllowedFor_baseline_forbids_candidate
+    (ownerPkg? : Option Name) (owner : Name)
+    (candPkg? : Option Name) (cand : Name)
+    (hBase : AcornModuleInventory.moduleTier? ownerPkg? owner = some .baselineExec)
+    (hNotCandEntry : isCandidateEntry owner = false)
+    (hNotDec : AcornModuleInventory.isDecisionRegistry owner = false)
+    (hCand : AcornModuleInventory.moduleTier? candPkg? cand = some .candidateExec)
+    (hNotInit : AcornArtifacts.nameIsPrefixOf `Init cand = false) :
+    importAllowedFor ownerPkg? owner candPkg? cand = false := by
+  unfold importAllowedFor
+  cases hImp : importAllowed owner cand with
+  | false => simp
+  | true =>
+    simp [hNotInit, hNotDec, hBase, hCand, hNotCandEntry]
+
+private theorem selfCheck_package_tier_isolation_and_c4_baseline_isolation :
+    capabilityAllowedFor (some `«acorn-contracts-exec») `Acorn.Interface `Init.System.IO `IO = false ∧
+    capabilityAllowedFor (some `«acorn-contracts-exec») `Acorn.Interface `Init.System.IO `BaseIO = false ∧
+    capabilityAllowedFor (some `«acorn-contracts-exec») `Acorn.Interface `Init.System.IO `EIO = false ∧
+    capabilityAllowedFor (some `«acorn-contracts-exec») `Acorn.Host.Sneaky `Init.System.IO `IO.getStdin = false ∧
+    capabilityAllowedFor (some `«acorn-primitives») `Acorn.SwiftTd `Init.System.IO `IO = false ∧
+    capabilityAllowedFor (some `«acorn-primitives») `Acorn.SwiftTd `Init.System.IO `BaseIO = false ∧
+    capabilityAllowedFor (some `«acorn-primitives») `Acorn.SwiftTd `Init.System.IO `EIO = false ∧
+    capabilityAllowedFor (some `«acorn-candidate») `AcornCandidate.V2 `Init.System.IO `IO = false ∧
+    capabilityAllowedFor none `Acorn.Candidate.V2 `Init.System.IO `IO = false ∧
+    capabilityAllowedFor none `Acorn.Host.Wire.Transport `Init.System.IO `IO.getStdin = true ∧
+    capabilityAllowedFor none `Acorn.Host.Wire.Transport `Init.System.IO `IO.Process.output = false ∧
+    forbiddenAtomFor (some `«acorn-contracts-exec») `Acorn.Interface "noncomputable" = true ∧
+    forbiddenAtomFor (some `«acorn-contracts-exec») `Acorn.Interface "unsafe" = true ∧
+    forbiddenAtomFor (some `«acorn-contracts-exec») `Acorn.Interface "partial" = true ∧
+    forbiddenAtomFor (some `«acorn-primitives») `Acorn.SwiftTd "noncomputable" = true ∧
+    forbiddenAtomFor (some `«acorn-primitives») `Acorn.SwiftTd "unsafe" = true ∧
+    forbiddenAtomFor (some `«acorn-primitives») `Acorn.SwiftTd "partial" = true ∧
+    forbiddenAtomFor (some `«acorn-contracts-verif») `AcornVerif.Kernel "noncomputable" = false ∧
+    forbiddenAtomFor (some `«acorn-contracts-verif») `AcornVerif.Kernel "unsafe" = true ∧
+    importAllowedFor (some `«acorn-contracts-exec») `Acorn.Interface (some `«acorn-contracts-exec») `Acorn.Encoding = true ∧
+    importAllowedFor (some `«acorn-contracts-exec») `Acorn.Interface (some `«acorn-primitives») `Acorn.SwiftTd = false ∧
+    importAllowedFor (some `«acorn-contracts-exec») `Acorn.Interface (some `«acorn-worlds») `Acorn.Host.WorldState = false ∧
+    importAllowedFor (some `«acorn-contracts-exec») `Acorn.Interface none `Acorn.Host.Runner = false ∧
+    importAllowedFor (some `«acorn-contracts-exec») `Acorn.Interface none `Acorn.Handcrafted.Agent = false ∧
+    importAllowedFor (some `«acorn-contracts-exec») `Acorn.Interface (some `«acorn-contracts-verif») `AcornVerif.Kernel = false ∧
+    importAllowedFor (some `«acorn-contracts-exec») `Acorn.Interface (some `mathlib) `Mathlib.Data.Nat.Basic = false ∧
+    importAllowedFor (some `«acorn-contracts-exec») `Acorn.Host.Sneaky none `Std.Sync.Mutex = false ∧
+    importAllowedFor (some `«acorn-primitives») `Acorn.SwiftTd (some `«acorn-contracts-exec») `Acorn.Encoding = true ∧
+    importAllowedFor (some `«acorn-primitives») `Acorn.SwiftTd (some `«acorn-primitives») `Acorn.State = true ∧
+    importAllowedFor (some `«acorn-primitives») `Acorn.SwiftTd (some `«acorn-worlds») `Acorn.Host.WorldState = false ∧
+    importAllowedFor (some `«acorn-primitives») `Acorn.SwiftTd none `Acorn.Host.Runner = false ∧
+    importAllowedFor (some `«acorn-primitives») `Acorn.SwiftTd none `Acorn.Handcrafted.Agent = false ∧
+    importAllowedFor (some `«acorn-primitives») `Acorn.SwiftTd (some `«acorn-contracts-verif») `AcornVerif.Kernel = false ∧
+    importAllowedFor (some `«acorn-primitives») `Acorn.SwiftTd (some `mathlib) `Mathlib.Data.Nat.Basic = false ∧
+    importAllowedFor (some `«acorn-worlds») `Acorn.Host.WorldState (some `«acorn-contracts-exec») `Acorn.Interface = true ∧
+    importAllowedFor (some `«acorn-worlds») `Acorn.Host.WorldState none `Std.Data.TreeMap.Lemmas = true ∧
+    importAllowedFor (some `«acorn-worlds») `Acorn.Host.WorldState (some `«acorn-primitives») `Acorn.SwiftTd = false ∧
+    importAllowedFor (some `«acorn-contracts-verif») `AcornVerif.Kernel (some `«acorn-contracts-exec») `Acorn.Interface = true ∧
+    importAllowedFor (some `«acorn-contracts-verif») `AcornVerif.Kernel none `Acorn.Handcrafted.Agent = false ∧
+    importAllowed `Acorn.Handcrafted.Agent `Acorn.Candidate.V2 = false ∧
+    importAllowed `Acorn.Handcrafted.Agent `AcornCandidate.V2 = false ∧
+    importAllowed `Acorn.Handcrafted.GridWorld `Acorn.Candidate.V2 = false ∧
+    importAllowed `Acorn.Host.Runner `Acorn.Candidate.V2 = false ∧
+    importAllowed `Acorn.SwiftTd `Acorn.Candidate.V2 = false ∧
+    importAllowed `NativeApp.Core `Acorn.Candidate.V2 = false ∧
+    importAllowed `Entry.AcornCore `Acorn.Candidate.V2 = false ∧
+    importAllowed `Entry.WireAgent `Acorn.Candidate.V2 = false ∧
+    importAllowed `Acorn.Host.Wire.Transport `Acorn.Candidate.V2 = false ∧
+    importAllowedFor none `Acorn.Handcrafted.Agent (some `«acorn-candidate») `Acorn.HiddenCandidate = false ∧
+    importAllowedFor (some `«acorn-baseline») `Acorn.Handcrafted.Agent (some `«acorn-candidate») `AcornCandidate.V2 = false ∧
+    importAllowedFor none `Acorn.Candidate.V2 (some `«acorn-contracts-exec») `Acorn.Interface = true ∧
+    importAllowedFor none `Acorn.Candidate.V2 (some `«acorn-primitives») `Acorn.SwiftTd = true ∧
+    importAllowedFor none `Acorn.Candidate.V2 none `Acorn.SwiftTd = true ∧
+    importAllowedFor none `Acorn.Candidate.V2 none `Acorn.Handcrafted.Agent = false ∧
+    importAllowedFor (some `«acorn-candidate») `AcornCandidate.V2 (some `«acorn-baseline») `Acorn.Handcrafted.Agent = false ∧
+    importAllowedFor none `Entry.Candidate.V2 none `Acorn.Candidate.V2 = true ∧
+    importAllowedFor none `Entry.Candidate.V2 (some `«acorn-candidate») `AcornCandidate.V2 = true := by
+  decide
 
 end AcornBoundaryAudit
