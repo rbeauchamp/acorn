@@ -1000,11 +1000,11 @@ fi
 # the Regula audit (scripts/regula.sh: Regula's proof verdict, by the two commands its release
 # publishes) under its own 600-second deadline, lean-intent's four checks (180-second deadline):
 # intent-check (lean/AcornTools/Intent.lean) runs the confirmation, implementation, required-theorems,
-# and non-strict execution checks on one list of modules (those Lake lists for the default libraries)
+# and strict execution checks on one list of modules (those Lake lists for the default libraries)
 # and the package's Lake executables, passing only when confirmation finds nothing, implementation
-# finds only the deliverables its closed list names as awaiting an implementation (with no awaiting
-# declarations), required-theorems finds nothing over a non-empty theorem set, and execution finds
-# nothing. Next, frame-check (lean/AcornTools/Frame.lean, 120-second deadline) compares
+# finds nothing and its awaiting declarations match the checker's closed reviewed awaiting list,
+# required-theorems finds nothing over a non-empty theorem set, and strict execution (with the
+# closed exemption allowlist) finds nothing, zero idle executables, and zero unrun deliverables. Next, frame-check (lean/AcornTools/Frame.lean, 120-second deadline) compares
 # each target's pin file, if it has one (requiring at least one pin file), with the declarations
 # the target reads in the finished build, and check-owners-log (scripts/tracked-files.sh,
 # 60-second deadline) parses lean/AcornVerif/Intent/OwnersLog.lean at merge-base and HEAD in a

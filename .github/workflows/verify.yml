@@ -308,7 +308,7 @@ jobs:
       # matches the checked-out source, toolchain and options, and builds everything else.
       # The script then runs the Regula audit (scripts/regula.sh,
       # docs/verification.md#regula-audit, 600-second deadline), lean-intent's four checks
-      # (confirmation, implementation, required-theorems, and non-strict execution;
+      # (confirmation, implementation, required-theorems, and strict execution;
       # lean/AcornTools/Intent.lean, 180-second deadline), the check
       # of each target's pin file (lean/AcornTools/Frame.lean, 120-second deadline), and the
       # append-only owners' log check (scripts/tracked-files.sh check-owners-log, 60-second

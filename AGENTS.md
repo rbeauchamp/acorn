@@ -213,7 +213,7 @@ gate, `./scripts/gate.sh`, which the no-mistakes pipeline runs on the exact
 proposed head before a pull request opens, runs the same command and, outside
 `verify.sh`'s deadline under individual hard deadlines, the Regula audit
 `./scripts/regula.sh`, lean-intent's four checks (confirmation, implementation,
-required-theorems, and non-strict execution; `lean/AcornTools/Intent.lean`), the
+required-theorems, and strict execution; `lean/AcornTools/Intent.lean`), the
 check of each [registered target](docs/roadmap.md#glossary)'s pinned frame
 (`lean/AcornTools/Frame.lean`), and the pinned `no-comments` ratchet check
 (`.no-comments.json`, `comment-ratchet.json`, `lean/no-comments.pin`); GitHub
