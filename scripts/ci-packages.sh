@@ -95,6 +95,19 @@ require_tools() {
   done
 }
 
+job_is_running() {
+  local target_pid="$1" jobs_file="$2" line
+  local re='^\[([0-9]+)\][+-]?[[:space:]]+([0-9]+)[[:space:]]+Running'
+  [[ -n "$target_pid" && -n "$jobs_file" ]] || return 1
+  jobs -rl > "$jobs_file" 2>/dev/null || return 1
+  while IFS= read -r line; do
+    if [[ "$line" =~ $re && "${BASH_REMATCH[2]}" == "$target_pid" ]]; then
+      return 0
+    fi
+  done < "$jobs_file"
+  return 1
+}
+
 sha256_file() {
   local file="$1"
   [[ -f "$file" && ! -L "$file" ]] || return 1
@@ -1258,7 +1271,7 @@ cmd_materialize_deps() {
       s_pid="${slot_pids[$s_idx]}"
       s_name="${slot_names[$s_idx]}"
       s_log="${slot_logs[$s_idx]}"
-      if kill -0 "$s_pid" 2>/dev/null; then
+      if job_is_running "$s_pid" "$scratch_dir/mat-jobs.tmp"; then
         next_pids+=("$s_pid")
         next_names+=("$s_name")
         next_logs+=("$s_log")

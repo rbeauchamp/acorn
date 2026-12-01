@@ -1203,9 +1203,13 @@ if [[ "$verified" == 0 ]]; then
       bg_child_pid=''
       if (( ${#bg_parallel_pids[@]} > 0 )); then
         for wpid in "${bg_parallel_pids[@]}"; do
-          kill -TERM "$wpid" 2>/dev/null || true
+          [[ -n "$wpid" ]] || continue
+          if [[ -n "$gate_scratch" ]] && job_is_running "$wpid" "$gate_scratch/sup-jobs.tmp"; then
+            kill -TERM "$wpid" 2>/dev/null || true
+          fi
         done
         for wpid in "${bg_parallel_pids[@]}"; do
+          [[ -n "$wpid" ]] || continue
           wait "$wpid" 2>/dev/null || true
         done
         bg_parallel_pids=()
@@ -1277,9 +1281,12 @@ if [[ "$verified" == 0 ]]; then
       ./scripts/tracked-files.sh "${owners_log_args[@]}"
 
     parallel_rc=0
-    for wpid in "${bg_parallel_pids[@]}"; do
+    for (( idx = 0; idx < ${#bg_parallel_pids[@]}; idx++ )); do
+      wpid="${bg_parallel_pids[$idx]}"
+      [[ -n "$wpid" ]] || continue
       wrc=0
       wait "$wpid" 2>/dev/null || wrc=$?
+      bg_parallel_pids[idx]=''
       if [[ "$wrc" != 0 && "$parallel_rc" == 0 ]]; then
         parallel_rc="$wrc"
       fi
