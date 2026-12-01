@@ -987,8 +987,8 @@ script intentLibraries of the [Lake configuration](../lean/lakefile.lean), and
 the modules of each through the modules facet of Lake itself, refusing an empty list of
 libraries, a library with no module and a module listed twice; and it reads the
 package's executable targets and root modules through the Lake script
-acornTargets, selecting the 17 non-deferred executables by default (or all
-21 executables when
+acornTargets, selecting the 18 non-deferred executables by default (or all
+22 executables when
 `./scripts/verify-host-apps.sh` passes `--all-executables`) and refusing an
 empty or duplicated executable inventory. It imports the default-library modules into one isolated worker environment for
 the module-level readers of all four lean-intent checks: the confirmation check,
@@ -1009,8 +1009,8 @@ required-theorems record (`lean/AcornVerif/Intent/Required.lean`:
 `AcornVerif.Intent.Required.oneStreamRequired`) whose adequacy obligations, blind
 comparisons and cited theorems live in the built modules; and the execution
 check, run in strict mode (`strict := true`) against the selected Lake
-executable inventory (the 17 non-deferred executables in hot `./scripts/gate.sh`,
-and all 21 executables including `acorn-viewer`, `microduck-host`,
+executable inventory (the 18 non-deferred executables in hot `./scripts/gate.sh`,
+and all 22 executables including `acorn-viewer`, `microduck-host`,
 `viewer-audit`, and `regula-host-apps` via `--all-executables` in
 `./scripts/verify-host-apps.sh`) via lean-intent's proved isolated worker
 protocol (finishStrict and exact wire codecs) by reading declared execution
@@ -1073,11 +1073,11 @@ of executing modules and leaving `lean/AcornVerif/Intent/OwnersLog.lean` untouch
 and `world-native` to `dayDeliverable` and `hashDeliverable`, so the strict
 execution check verifies compiled-IR reachability of `Acorn.Host.World.dayPhase`
 from `main` in both `acorn-core` and `world-native`, while the remaining selected
-executables—15 of the 17 non-deferred executables in hot `./scripts/gate.sh` (the
+executables—16 of the 18 non-deferred executables in hot `./scripts/gate.sh` (the
 eight non-deferred gate tools derived via `AcornModuleInventory.isToolingModule`
-plus seven reviewed non-deliverable core drivers) and 19 of all 21 Lake
+plus eight reviewed non-deliverable core drivers) and 20 of all 22 Lake
 executables under `--all-executables` in `./scripts/verify-host-apps.sh` (all ten
-gate tools plus nine reviewed non-deliverable drivers including `acorn-viewer`
+gate tools plus ten reviewed non-deliverable drivers including `acorn-viewer`
 and `microduck-host`)—are explicitly listed in the closed exemption allowlist of
 `lean/AcornTools/Intent.lean`. That the modules and executables Lake lists are all
 those of the package, and that `AcornVerif.Intent.Implementations.dayView` and the
@@ -1921,23 +1921,28 @@ releases exclusively over Acorn's public binary wire protocol:
   zero agent runs), proved satisfied by Acorn's executed codec and session in
   `AcornVerif.WireCodec` (`AcornVerif.WireCodec.acorn_tier0Conformance`).
 - **Compile-time capability-locked binary pipe transport and entry point:**
-  `Acorn.Host.Wire.Transport` (`lean/Acorn/Host/Wire/Transport.lean`),
-  `Entry.WireAgent` (`lean/Entry/WireAgent.lean`, executable `wire-agent`),
-  `Acorn.Host.Forever`, and `Entry.Forever` (all protected in
-  `.github/CODEOWNERS`) communicate strictly over pre-opened standard input,
-  standard output, and standard error binary streams using the total
-  `Acorn.Host.Forever` loop capability supplied by `Entry.Forever.unbounded`.
+  `Acorn.Host.Wire.Transport` (`lean/Acorn/Host/Wire/Transport.lean`) and
+  `Entry.WireAgent` (`lean/Entry/WireAgent.lean`, executable `wire-agent`)
+  communicate strictly over pre-opened standard input, standard output, and
+  standard error binary streams using the total `Acorn.Host.Forever`
+  (`lean/Acorn/Host/Forever.lean`) loop capability supplied by
+  `Entry.Forever.unbounded` (`lean/Entry/Forever.lean`), with all four paths
+  protected in `.github/CODEOWNERS`. `wire-agent` accepts no command-line
+  arguments (exiting `2` on unexpected arguments, `0` on a clean
+  `Acorn.Wire.SessionClose`, and `1` on unexpected EOF or, after attempting a
+  protocol-error `Acorn.Wire.SessionClose` frame, on frame or protocol errors).
   `AcornBoundaryAudit.capabilityAllowed`,
   `AcornBoundaryAudit.wireClosureCapabilityAllowed`, and
   `AcornBoundaryAudit.importAllowed` in `lean/AcornTools/Boundary/Audit.lean`
   enforce a closed capability allowlist transitively across every non-Init
   module in the import closure of `AcornBoundaryAudit.wireSandboxOwner` (gating
   every capability identified by `AcornBoundaryAudit.isRestrictedCapability`
-  across system, debug, task, mutable-reference, share-common, random, and meta
-  modules and prefixes), admitting only `AcornBoundaryAudit.wireAllowedIoNames`
-  (`IO.getStdin`, `IO.getStdout`, `IO.getStderr`, `IO.FS.Stream.read`,
-  `IO.FS.Stream.write`, `IO.FS.Stream.flush`, and pure IO/EIO/BaseIO monad
-  combinators) inside `AcornBoundaryAudit.wireSandboxOwner`, only
+  across system, runtime, debug, task, mutable-reference, share-common, random,
+  meta, and panic modules and prefixes), admitting only
+  `AcornBoundaryAudit.wireAllowedIoNames` (`IO.getStdin`, `IO.getStdout`,
+  `IO.getStderr`, `IO.FS.Stream`, `IO.FS.Stream.read`, `IO.FS.Stream.write`,
+  `IO.FS.Stream.flush`, and `AcornBoundaryAudit.wireMonadIoNames`) inside
+  `AcornBoundaryAudit.wireSandboxOwner`, only
   `AcornBoundaryAudit.wireMonadIoNames` inside
   `AcornBoundaryAudit.wireForeverOwner`, and zero restricted capabilities in
   `AcornBoundaryAudit.learned` and `AcornBoundaryAudit.worldIndependent`
@@ -2021,7 +2026,7 @@ tools make no such check of compiled declarations.
 The host's loops that run until something outside the program happens, such as
 the end of a stream or a stop request, iterate over an injected total capability
 `Acorn.Host.Forever` (`lean/Acorn/Host/Forever.lean`), keeping all claimed
-libraries free of `partial_fixpoint`. The three OS executable entry points
+libraries free of `partial_fixpoint`. The four OS executable entry points
 supply `Entry.Forever.unbounded` backed by `Entry.Forever.loopIO` in
 `lean/Entry/Forever.lean` (outside the claim, governed by the boundary,
 ownership and native-route audits, which verify the self tail-jump in IR and
