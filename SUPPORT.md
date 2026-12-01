@@ -11,7 +11,7 @@ Before opening a question, check the repository documentation:
 
 ## Where to ask questions
 
-Start a conversation in [GitHub Discussions](https://github.com/rbeauchamp/acorn/discussions) for open-ended questions, conjectures, statement ideas, or research criticism, or open a [GitHub issue](https://github.com/rbeauchamp/acorn/issues) for concrete defects, documentation fixes, or reproducible build problems. You do not need a proposed fix or a Lean proof to ask about an equation, a theorem statement, a prior-art adaptation, or an unclear explanation: start a discussion or open a blank issue with links to the relevant document, equation, or module.
+Start a conversation in [GitHub Discussions](https://github.com/rbeauchamp/acorn/discussions) for open-ended questions, conjectures, statement ideas, or research criticism, or open a [GitHub issue](https://github.com/rbeauchamp/acorn/issues) using the structured [issue templates](.github/ISSUE_TEMPLATE) (governed by [mission admission](docs/mission-admission.md)) for concrete defects, feature or engineering proposals, documentation fixes, or reproducible build problems. You do not need a proposed fix or a Lean proof to ask about an equation, a theorem statement, a prior-art adaptation, or an unclear explanation: start a thread in [GitHub Discussions](https://github.com/rbeauchamp/acorn/discussions) (or use a structured issue template for a concrete defect or documentation gap) with links to the relevant document, equation, or module.
 
 For a setup, build or verification problem, include:
 

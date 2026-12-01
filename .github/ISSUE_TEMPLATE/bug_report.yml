@@ -11,6 +11,17 @@ body:
         - **Security vulnerabilities:** Do not report security flaws or trusted-base gate bypasses in public issues; use [GitHub private vulnerability reporting](https://github.com/rbeauchamp/acorn/security/advisories/new) ([SECURITY.md](https://github.com/rbeauchamp/acorn/blob/main/SECURITY.md)).
         - **Questions and discussions:** For open-ended questions, conjectures, or research criticism, start a thread in [GitHub Discussions](https://github.com/rbeauchamp/acorn/discussions) or see [SUPPORT.md](https://github.com/rbeauchamp/acorn/blob/main/SUPPORT.md).
         - **Zero-run and evidence rules:** Per [CONTRIBUTING.md](https://github.com/rbeauchamp/acorn/blob/main/CONTRIBUTING.md#running-a-program), do not launch `./scripts/start.sh` or step the agent or one of its learners in work on a change without owner authorization. Counterexamples diagnose missing invariants or contracts to close the whole defect class by type, proof, or gate check, never scenario tests.
+  - type: dropdown
+    id: tier
+    attributes:
+      label: Value-Stream Tier
+      description: Classify this defect per `docs/mission-admission.md` (Tier 3 requires explicit owner direction unless fixing a hard build break on an active binary).
+      options:
+        - "tier:1-mission"
+        - "tier:2-multiplier"
+        - "tier:3-auxiliary (owner-directed only)"
+    validations:
+      required: true
   - type: input
     id: commit
     attributes:
@@ -84,4 +95,6 @@ body:
         - label: This is not a security vulnerability or trusted-base gate bypass (those go to SECURITY.md / GitHub private vulnerability reporting).
           required: true
         - label: No unauthorized agent or learner run was executed to file this report (CONTRIBUTING.md#running-a-program).
+          required: true
+        - label: "Mission Admission Gate checked (docs/mission-admission.md): tier classified honestly and fix respects the five hard red lines."
           required: true
