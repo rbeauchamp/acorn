@@ -57,7 +57,7 @@ env:
 jobs:
   gate:
     # The standard public Ubuntu runner has four CPUs and 16 GB RAM. The job's 30-minute ceiling
-    # and the 12-minute provisioning / 18-minute merge-gate step ceilings bound wall-clock time
+    # and the 12-minute provisioning / 5-minute main-base restore / 18-minute merge-gate step ceilings bound wall-clock time
     # while leaving headroom for Azure and AWS ubuntu-24.04 runner variance so regressions fail
     # promptly; each verification stage keeps verify.sh's 360-second deadline and scripts/gate.sh
     # bounds no-comments admission (60s), Regula (600s), lean-intent (180s), frame-check (120s),
@@ -342,12 +342,14 @@ jobs:
           ./scripts/ci-packages.sh restore-main-base "refs/remotes/origin/${ACORN_BASE_BRANCH}"
       # The merge gate itself, by the same script with no argument. Its own provisioning
       # finds the dependencies current. It then runs verification as two timed
-      # stages, each under verify.sh's own 360-second deadline: the cold build fills all four
-      # CPUs, and with the checks beside it a slow runner came within 40 seconds of one
-      # deadline. Stage one admits the sources and builds cold every module outside the
+      # stages, each under verify.sh's own 360-second deadline: on a cold fallback the build fills
+      # all four CPUs, and with the checks beside it a slow runner came within 40 seconds of one
+      # deadline. Stage one admits the sources and builds every active non-deferred module outside the
       # proof library AcornVerif except AcornTools.AxiomPins, with native objects where
-      # applicable, and every executable. Stage two is the
-      # complete command unchanged: Lake reuses a stage one output only where its trace
+      # applicable, and every non-deferred executable (reusing trace-valid restored main-base
+      # outputs for clean modules and compiling dirty, provenance-dependent, or un-restored
+      # modules cold). Stage two is the
+      # complete command unchanged: Lake reuses a prior output only where its trace
       # matches the checked-out source, toolchain and options, and builds everything else.
       # The script then runs the Regula audit (scripts/regula.sh,
       # docs/verification.md#regula-audit, 600-second deadline), lean-intent's four checks

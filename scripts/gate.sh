@@ -979,7 +979,8 @@ provision_lean_workspace() {
         lake -f lakefile.lean build Mathlib regula/lint ;;
       *) exit "$current" ;;
     esac
-    # lean-intent and Regula publish no build cache. This builds the lean-intent modules the
+    # lean-intent and Regula publish no Lake build cache (their Linux-x86_64 GHCR packages
+    # are restored via scripts/ci-packages.sh when lean/ci-packages.pin applies). This builds the lean-intent modules the
     # intent bridge and intent-check import with the native objects intent-check links, and the
     # Regula modules the decision registries and AcornTools.Theorems import with their native objects.
     lake -f lakefile.lean build regulaInterface leanIntentBridge leanIntentNative

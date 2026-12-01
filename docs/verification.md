@@ -106,7 +106,9 @@ Ensure Lean and Lake are available in your shell, then run
 `(cd lean && lake exe cache get && lake build Mathlib regula/lint regulaInterface leanIntentBridge leanIntentNative)` from the
 repository root to provision the pinned toolchain/dependencies; the build compiles
 only Mathlib modules absent from the upstream cache, plus Regula's lint driver.
-lean-intent and Regula publish no cache, so the same command
+lean-intent and Regula publish no Lake build cache (their pinned `Linux-x86_64`
+GHCR build packages are restored only through `scripts/ci-packages.sh` during
+`./scripts/gate.sh provision`), so the same command
 compiles the lean-intent modules
 that the intent bridge and the lean-intent checker import with the native objects
 the checker links, and the Regula modules that the decision registries and the
@@ -852,8 +854,10 @@ and no untracked `.gitattributes` or local Git conversion filter alters
 working-tree comparison bytes under the `git diff HEAD` clean check. GitHub runs the same
 script at each event that gives a pull request its head, within the limits
 described after the frame check below. The gate provisions the pinned dependencies,
-then runs the command twice, from cold project outputs, each run under its own
-360-second deadline. The first, `./scripts/verify.sh build-executing`, admits the
+then runs the command twice, each run under its own 360-second deadline (building
+from cold project outputs in local pipeline runs and on cold fallback, or reusing
+trace-valid non-dirty outputs when GitHub Actions restores `acorn-main-base`
+before the gate). The first, `./scripts/verify.sh build-executing`, admits the
 tracked sources as the complete command does (including ownership, module-header
 and parse-time zero-comment admission of frozen `AcornRung1Archive` and the 63
 deferred host-app files), then selects every active (non-archive), non-deferred
@@ -1251,10 +1255,13 @@ never falls back to the merge of the head with its base. From that checkout
 it admits `lean/lean-toolchain`, `scripts/ci-packages.sh`, and `lean/ci-packages.pin`,
 overlaps `elan toolchain install` with `./scripts/ci-packages.sh restore-ci-deps`
 (materializing locked Git checkouts in `lean/.lake/packages` and anonymously restoring
-immutable SHA-256-pinned `Linux-x86_64` GHCR artifacts for `acorn-mathlib-cone`,
-`regula-build`, and `lean-intent-build` after OCI manifest, config, tar-safety, and
-per-file SHA-256 verification), runs `./scripts/gate.sh provision` to verify or build
-any remaining pinned dependencies (using a cone-aware check when `lean/ci-packages.pin`
+immutable SHA-256-pinned `Linux-x86_64` GHCR artifacts: `acorn-mathlib-cone` after
+OCI manifest, blob size/SHA-256, tar-safety, regular-file, and `LICENSE` verification,
+and `regula-build` and `lean-intent-build` after manifest-revision, OCI manifest, OCI
+config blob, layer size/SHA-256, tar-safety, regular-file, and per-file SHA-256
+verification), runs `./scripts/gate.sh provision` to verify or build
+any remaining pinned dependencies (using a cone-aware check of the four tool targets
+when `Mathlib.olean` is present as a regular file and `lean/ci-packages.pin`
 matches the current `mathlib-cone-key` so unimported Mathlib modules are not fetched,
 and provisioning the SHA-256-verified `no-comments` and ShellCheck `0.11.0` binaries
 into `lean/.lake/packages`), attempts read-only restoration of Sigstore-attested
@@ -1281,11 +1288,15 @@ The arrangement on GitHub differs from the pipeline's as follows. A step of
 the workflow downloads elan's pinned release in every run and installs it only
 after its archive's SHA-256 matches. Dependency restoration and `./scripts/gate.sh provision`
 run in a step of their own, whose 12-minute limit bounds a stalled download and is no check's
-deadline, and the script's provisioning in the last step then finds the
-dependencies current (checking only the four tool targets when `lean/ci-packages.pin`
-matches the current `mathlib-cone-key`, or falling back to full cold Mathlib and tool
-provisioning whenever `lean/ci-packages.pin` is absent, mismatched, disabled via
-`ACORN_DISABLE_GHCR_RESTORE=1`, or any GHCR verification fails). Nothing is stored
+deadline, followed by a 5-minute read-only step attempting `acorn-main-base`
+restoration; the script's provisioning in the last step then finds the
+dependencies current (checking only the four tool targets when `Mathlib.olean` is
+present as a regular file and `lean/ci-packages.pin` matches the current
+`mathlib-cone-key`, building any missing tool targets cold if a tool-build restore
+was skipped, and falling back to full cold Mathlib and tool provisioning whenever
+`Mathlib.olean` is absent—such as when `lean/ci-packages.pin` is absent or
+mismatched, `ACORN_DISABLE_GHCR_RESTORE=1` disables GHCR restore, or
+`materialize-deps` or `acorn-mathlib-cone` fails verification). Nothing is stored
 between pull-request runs and no GitHub Actions cache is read or written: `acorn-mathlib-cone`
 and `acorn-main-base` are published write-once strictly from protected main by
 [the CI package publisher](../.github/workflows/publish-ci-packages.yml), while
@@ -1310,8 +1321,8 @@ execution (300 seconds). On every run that reaches the provisioning or merge-gat
 provisioning failure/cancellation and gate failure/cancellation after
 `scripts/gate.sh`'s pre-execution admission and trap setup, while the runner
 can still publish step outputs; failures in earlier workflow steps such as
-commit check, checkout, package admission or elan provisioning, or pre-trap
-startup admission, exit without writing a phase table), the workflow and
+commit check, checkout, package admission, elan provisioning, or main-base
+restore, or pre-trap startup admission, exit without writing a phase table), the workflow and
 `scripts/gate.sh` print a per-phase timing summary line, write a per-phase
 duration table (provisioning, dependency re-check, verification stages 1 and 2,
 `no-comments` admission, Regula, lean-intent, frame, owners' log, `no-comments` execution,
