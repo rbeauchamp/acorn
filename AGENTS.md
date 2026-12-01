@@ -146,7 +146,7 @@ Matrices or "LOCKED" banners inside manuscripts sent to blind referees. Stage-1
 PR merge certifies **Candidate (Formal) Discovery** without overwriting the
 default baseline; Stage-2 **Validated Discovery** and Default Promotion rely on
 separate post-merge blind measured runs under Acorn's public-protocol /
-private-worlds certification boundary.
+blind-worlds certification boundary.
 
 ### Mission value-stream admission
 
@@ -174,10 +174,15 @@ when work is complete and discharges no review that Acorn requires. The
 [review protocol](docs/review-protocol.md) does, for every author:
 every pull request requires an independent review, chosen by what it claims or
 changes and by whether it passed the maintainers' validation pipeline, never by
-who wrote it. A pull request that claims a result gets the referee's review; one
-that claims no result counts the validation pipeline's review where it passed
-that pipeline, and gets the referee's review or the short review where it did
-not. Any model reviewer must run in an independent fresh session that took no
+who wrote it. A pull request that claims a result or changes a specification
+gets the referee's review (one concise adversarial report on the exact final
+head, title, and description, or two independent blind referees for a claim of
+discovery); an ordinary change that claims no result directly discharges the
+validation pipeline's review where it passed that pipeline with green
+exact-head hosted CI and the pipeline's pull request body appendix (retained
+across clean, conflict-free, patch-equivalent rebases onto main with passing
+`./scripts/gate.sh` and green exact-head hosted CI), and gets the short review
+where it did not. Any model reviewer must run in an independent fresh session that took no
 part in writing, fixing, or advising on the work (no same-session self-review),
 and the applicable assignment rule determines when an uninvolved person is
 eligible. Every review is bounded by

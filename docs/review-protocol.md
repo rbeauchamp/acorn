@@ -27,15 +27,19 @@ a pull request gets is decided by what it claims or changes and by whether it
 passed the maintainers' validation pipeline, never by who wrote it or by how
 its author describes it:
 
-- a pull request that claims a result gets the referee's review, whatever else
-  holds of it, whether it passed the validation pipeline or not;
-- a pull request that claims no result and passed the validation pipeline gets
-  [the validation pipeline's review](#the-validation-pipelines-review), whether
-  it is a specification change or an ordinary change, and no short review or
-  referee is assigned to it;
-- a pull request that claims no result and did not pass the validation
-  pipeline gets the referee's review if it is a specification change, and
-  [the short review](#the-short-review) if it is an ordinary change.
+- a pull request that claims a result or is a specification change gets the
+  referee's review (one concise, strictly adversarial independent referee
+  report on the exact final head, title, and description—or two independent
+  blind referees for a claim of discovery), whatever else holds of it, whether
+  it passed the validation pipeline or not;
+- an ordinary change that claims no scientific, challenge, or
+  specification-contract result and passed the maintainers' validation pipeline
+  directly discharges
+  [the validation pipeline's review](#the-validation-pipelines-review), and no
+  short review, separate independent referee session, or redundant manual
+  assignment or essay comment is required;
+- an ordinary change that claims no result and did not pass the validation
+  pipeline gets [the short review](#the-short-review).
 
 A pull request claims a result when it claims to complete or advance a
 [challenge](roadmap.md#glossary), or an issue that asks for a proof or a
@@ -43,50 +47,59 @@ A pull request claims a result when it claims to complete or advance a
 It is a specification change when it adds or changes the statement of a theorem
 about the agent, which is a theorem that says what the executed agent or one of
 its learners does, or when it adds or changes a specification, which is a
-statement of what is to be established, such as a registered target, an intent
-record, a decision contract, the [mission contract](mission-contract.md),
-an issue's contract or the [viewer specification](viewer-ux.md). Every
-other pull request is an ordinary change.
+statement of what is to be established, such as a registered target, a pinned
+frame, an intent record, a decision contract, the
+[mission contract](mission-contract.md), an issue's contract or the
+[viewer specification](viewer-ux.md). Every other pull request (such as
+infrastructure, performance, chore, tooling, refactor, or documentation changes
+claiming no scientific, challenge, or specification-contract result) is an
+ordinary change.
 
 A pull request passed the maintainers' validation pipeline only when a run of
 it that the maintainers started reached its successful final outcome for the
-pull request's exact head commit, the checks GitHub registers on that head
-included, the run's reviewer read the change and the run's review ended with
-no finding open that blocks under
-[three rounds of review](#three-rounds-of-review), and the run's reviewer
-meets the rule of no same-session self-review that the single-maintainer
-interim provision below states, the run's own fixers counted among the sessions
-that fixed the work. A run that pushed the head but whose checks on GitHub
-failed or have not finished has not passed. What the run's review covers of
-the pull request's title and description is as
+pull request's exact head commit (or for an earlier commit from which the pull
+request's exact head is a clean, conflict-free, patch-equivalent rebase onto
+main with verified zero patch diff change, passing local `./scripts/gate.sh`,
+and green exact-head hosted CI), the checks GitHub registers on that exact head
+included, the run's reviewer read the change and the run's review ended with no
+finding open that blocks under
+[three rounds of review](#three-rounds-of-review), the run's reviewer meets the
+rule of no same-session self-review that the single-maintainer interim
+provision below states (the run's own fixers counted among the sessions that
+fixed the work), the pipeline's generated pull request body appendix is
+present, and no human or external edit materially altered the pull request's
+claims after the pipeline completed. A run that pushed the head but whose
+checks on GitHub failed or have not finished has not passed. What the run's
+review covers of the pull request's title and description is as
 [the validation pipeline's review](#the-validation-pipelines-review) says. Who
 wrote the pull request is no part of this condition.
 
 The maintainers decide which review a pull request gets at triage, from the
 pull request's head, title and description, and decide it again at every push
-and at every edit of its title or description. In doubt whether a pull
-request claims a result, or, where it did not pass the validation pipeline,
-whether it is a specification change, it gets the referee's review.
+and at every edit of its title or description. In doubt whether a pull request
+claims a result or is a specification change, it gets the referee's review.
 
 An author may run a review of their own on any pull request, with a reviewer
 of their choice, as [AGENTS](../AGENTS.md#review-and-delivery) and the review
 skills under .agents/skills describe. It helps the work and discharges nothing
 of this protocol, for any pull request.
 
-The review this protocol requires is posted as a comment on the pull request
-for the exact head commit, title and description that its reviewer read,
-beside a comment that records its assignment: a referee's report or a short
-review from a reviewer assigned under the rule of assignment below, or the
-validation pipeline's review, with any reading of the title and description
-that its section below requires. A check made by a validation pipeline,
-before or after the pull request opens, discharges nothing of the protocol
-until that review and its assignment comment are posted on the pull request.
+For a referee's review or a short review, the review this protocol requires is
+posted as a comment on the pull request for the exact head commit, title and
+description that its reviewer read, beside a comment that records its
+assignment from a reviewer assigned under the rule of assignment below. For
+[the validation pipeline's review](#the-validation-pipelines-review) on a
+pipeline-passed ordinary change (per the owner's 2026-11-30 confirmation),
+passing the maintainers' validation pipeline with green exact-head hosted CI
+and the pipeline's pull request body appendix directly discharges the review
+without a separate manual assignment comment, essay comment, or independent
+referee session, provided no external edit materially alters the pull request's
+claims after the pipeline completes.
 
 Private material is a private path, a private record or personal data. A
 posting that this protocol requires on the pull request, whether a referee's
-report, a short review, the validation pipeline's review with the findings of
-every round of its run, a reading of a title and description posted with that
-review, a ruling or a record of accepted risk, may withhold private material,
+report, a short review, the validation pipeline's pull request body appendix or
+findings, a ruling or a record of accepted risk, may withhold private material,
 besides what the security-vulnerability rule below keeps off the pull request.
 Each withheld part is marked in the posting as withheld, with its kind, one of
 those three, and the posting still shows each finding, the verdict and what
@@ -200,7 +213,15 @@ the claims against the issue's contract, against Acorn's
 [proof standard](../.agents/skills/proof-review/references/proof-standard.md),
 which includes its questions on credit to learning, and against
 [AGENTS](../AGENTS.md). It reads the Lean statements themselves, not their names
-or the description. The referee does not repair the work.
+or the description. The referee does not repair the work. On claim-of-result
+pull requests and specification changes, this independent referee review runs
+once on the exact final head, title, and description (paired with blind
+specification read-back under
+[triage and response](../CONTRIBUTING.md#triage-and-response) when introducing
+or editing a specification), without redundant pre-gate referee passes; the
+report stays concise and strictly adversarial, focusing on theorem statements
+versus the issue contract, hypotheses and vacuity, and proof-to-execution
+linkage.
 
 **The report.** The referee's report is a comment on the pull request, and
 stays there. It names the head commit it read, counts only for that commit
@@ -264,11 +285,11 @@ closed, and new work is a new pull request.
 
 A pull request that claims a discovery in the sense of [prior art and discovery](prior-art-review.md#prior-art-and-discovery) (or any pull request on which a single assigned referee intends to propose discovery placement) requires **two independent blind referees**, each assigned by the rule above. Neither sees the other's report before filing its own: each files with the maintainers, who post both unedited on the pull request once they hold both. If a single referee assigned to a non-claim pull request intends to propose discovery placement, it files privately with the maintainers without posting so a second blind referee is assigned and both reports post together unedited. Manuscripts and briefs handed to blind referees must never contain prior-round Closure Matrices or "LOCKED" banners.
 
-Every discovery submission packet handed to blind referees carries a **6-field submission manifest**: (1) tracking-issue Phase-0 clearance reference (or an admitted lean-intent statement in `lean/AcornVerif/Intent/OwnersLog.lean` referencing the external protocol digest); (2) exact-head `./scripts/gate.sh` pass record; (3) `Acorn.Departure` diff; (4) Frame-1 or Frame-2 comparator module paths; (5) experience-free, stopped-learning, and D6 comparator theorem names; and (6) the author's READ/UNREAD primary-source table. Each referee files a structured report naming: exact head commit, title and description read, triggered structural scope (**Component**, **Compositional / Whole-Agent**, or **N/A**), full prior-art search log (READ and plausible UNREAD sources), per-gate matrix (**U1–U8**, plus **C1–C4** whenever triggered; sound non-claim Prior Art pull requests grade discovery-only gates **U3** and **U8** **N/A** when rendered in a U1–U8 matrix), **Classification** (**Discovery**, **Prior Art**, **Interim Theory / Obstruction**, **Unresolved**, or **Rejected**), and **Verdict** (accept, revise, or reject). Each gate is graded strictly **PASS**, **FAIL**, **UNRESOLVED**, or **N/A** (where explicitly permitted) with file, line, theorem, and primary-source citations.
+Every discovery submission packet handed to blind referees carries a **6-field submission manifest**: (1) tracking-issue Phase-0 clearance reference (or an admitted lean-intent statement in `lean/AcornVerif/Intent/OwnersLog.lean` referencing the external protocol digest); (2) exact-head `./scripts/gate.sh` pass record; (3) `Acorn.Departure` diff; (4) Frame-1 or Frame-2 comparator module paths; (5) experience-free, stopped-learning, and D6 comparator theorem names; and (6) the author's READ/UNREAD primary-source table. Each referee files a structured report naming: exact head commit, title and description read, triggered structural scope (**Component**, **Compositional / Whole-Agent**, or **N/A**), full prior-art search log (READ and plausible UNREAD sources), per-gate matrix (**U1–U8**, plus **C1–C4** whenever triggered; when rendered in a U1–U8 matrix, sound non-claim Prior Art pull requests grade discovery-only gates **U3** and **U8** **N/A**, and pure `lean/AcornVerif/` Interim Theory / Obstruction pull requests grade **U1**, **U3**, and **U8** **N/A**), **Classification** (**Discovery**, **Prior Art**, **Interim Theory / Obstruction**, **Unresolved**, or **Rejected**), and **Verdict** (accept, revise, or reject). Each gate is graded strictly **PASS**, **FAIL**, **UNRESOLVED**, or **N/A** (where explicitly permitted) with file, line, theorem, and primary-source citations.
 
 #### Universal Gates (U1–U8 — Stage 1 Zero-Run OaK and Bitter-Lesson Discovery Rubric)
 
-- **U1. Executing Module and Gate Integrity:** (1) Resides in an executing Lean 4 module passing `AcornTools.Boundary.Audit` (zero `sorry`, custom axioms, `unsafe`, `partial`, or `noncomputable`) and executes inside the runnable baseline binary, an admitted Frame-1 `AcornVerif.LearnedState.assembled` seat (pending owner-side `#320` host attachment per [learned-state check](learned-state-check.md) Step 6–7), or an admitted executable Frame-2 `Kernel.Agent` target. (2) `./scripts/gate.sh` passes on the exact head commit. (3) Every agent or learner computation satisfies [what counts as a run](../CONTRIBUTING.md#what-counts-as-a-run) with zero unauthorized runs. **FAIL** if abstract, placed only in `lean/AcornVerif/` bypassing executing-module isolation, unintegrated dead code, missing exact-head gate pass, or any unaccounted run.
+- **U1. Executing Module and Gate Integrity:** (1) Resides in an executing Lean 4 module passing `AcornTools.Boundary.Audit` (zero `sorry`, custom axioms, `unsafe`, `partial`, or `noncomputable`) and executes inside the runnable baseline binary, an admitted Frame-1 `AcornVerif.LearnedState.assembled` seat (pending owner-side `#320` host attachment per [learned-state check](learned-state-check.md) Step 6–7), or an admitted executable Frame-2 `Kernel.Agent` target. (2) `./scripts/gate.sh` passes on the exact head commit. (3) Every agent or learner computation satisfies [what counts as a run](../CONTRIBUTING.md#what-counts-as-a-run) with zero unauthorized runs. **FAIL** if abstract, placed only in `lean/AcornVerif/` bypassing executing-module isolation, unintegrated dead code, missing exact-head gate pass, or any unaccounted run (graded **N/A** only when rendering a non-claim pure `lean/AcornVerif/` Interim Theory / Obstruction pull request in a U1–U8 matrix).
 - **U2. Continuing-Setting and Resource Invariants:** All seven invariants are proved of executing code: (1) single unbroken stream, batch size 1; (2) no stored-experience replay under [learned-state check](learned-state-check.md) D2's purpose test over all reachable streams (learned-model planning over bounded query states per Contract 3 sentence 1 and PAR-14 is permitted provided raw transitions/rewards are never stored or replayed as training data; a fixed observation window under the owner's 2026-11-21 decision is designed state, never learned state); (3) no target network; (4) no agent or episode memory resets (distinguishing forbidden resets from bounded per-unit replacement per PAR-11 and option-boundary trace release per PAR-7/PAR-17); (5) fixed bounded memory (`O(d)` or declared sub-quadratic / owner-admitted parameter budget `O(P)` relative to feature width with proved width constraint—never unconstrained quadratic blowup) and bounded per-step work (`O(active)` or declared bounded `O(P)`); (6) executing numeric soundness (`Binary32` or exact fixed-width integer/fixed-point arithmetic, or explicitly owner-approved Binary64); and (7) **temporal uniformity** ([mission contract](mission-contract.md#contract-3-invariants-of-learning-from-one-stream) Contract 3 sentence 3: no burn-in, staged-freeze, or explore-then-freeze phases—every learning or planning mechanism operating on some step operates on every step). **FAIL** on any unproved clause, unbounded growth, quadratic blowup, broken temporal uniformity, disguised replay, or unapproved Binary64; **UNRESOLVED** if D2 stream-purpose status cannot be determined.
 - **U3. Cold-Start Non-Vacuity and Credit-to-Learning:** (1) Universal capability theorem over a quantified world class derived strictly from cold start in either (a) deterministic form across every seed admitted by the agent interface (no cherry-picked seed subset) or (b) stochastic proof-shaped form ([proof-shaped specifications](../CONTRIBUTING.md#proof-shaped-specifications), Fork F4: symbolic finite-time expected regret/error bound or symbolic high-probability `AllBut` bound for every failure probability delta in `(0, 1)`, with any ideal-draw premise as an explicit hypothesis, never an axiom). For single-subsystem model or planning operator components, **U3** requires universal executing-code contraction/soundness from cold start plus universal capability or approximation separation over the quantified world class against the public/zero operator class and experience-free/stopped-learning stubs (plus end-to-end online convergence whenever online weight estimation is claimed). (2) The goal is stated strictly in terms of world-defined rewards, world outcomes, or accuracy of emitted predictions against true world cumulants/returns—poseable unchanged to an unseen agent without encoding the submitted agent's exact trajectory in the goal or a history-recording world state ([learned-state frame](learned-state-frame.md)). (3) The theorem fails when the credited mechanism is removed or replaced by an experience-free stub ([proof standard](../.agents/skills/proof-review/references/proof-standard.md#credit-to-learning)). (4) Memoryless, reward-only (where perceiving is claimed), and fixed-store/stopped-learning shortcuts are formally excluded.
 - **U4. Primary-Source Novelty, Extent, and Zero-UNREAD Clearance:** Prior art covers any publicly available primary source predating the submission (papers, preprints/arXiv, theses, technical reports, equation-bearing talks/slides, public code). (1) Every plausible predecessor is inspected in full (READ with author, venue/date, and equation/algorithm/theorem locators, or an author-released full-equation preprint/appendix). (2) Not equivalent to prior art under reparameterization, change of representation, or finite-word discretization. (3) Passes the owner's 2026-11-19 extent test ([prior art and discovery](prior-art-review.md#prior-art-and-discovery)): a genuinely new, load-bearing mechanism (not a slight tweak or bug/clamp/init/rail repair) overcoming a documented or formally proved failure across the valid parameter regimes of its closest predecessors. (4) **D6 public-solver check:** if any READ public method already solves the claimed world class under the same information, setting, and resource assumptions, the submission formally establishes what capability or resource barrier it crosses beyond that public solver. **UNRESOLVED** (blocking discovery) if any plausible predecessor with concrete equation- or mechanism-level overlap remains UNREAD; **FAIL** (reclassify as Prior Art) if equivalent, slight tweak, repair, non-load-bearing, or dominated/matched by a public solver without crossing a stated barrier.
@@ -281,17 +302,17 @@ Every discovery submission packet handed to blind referees carries a **6-field s
 
 Gates **C1–C4** activate automatically (regardless of author framing) whenever **any** of four objective structural conditions holds: (1) all constituent mechanisms are public prior art (or prior-art repairs) and the submission claims discovery via their closed-loop coupling; (2) the submission modifies a producer subsystem's update law or introduces/alters a new bidirectional cross-subsystem coupling interface across two or more distinct continual-learning subsystems outside any single pinned or existing seam (whereas read-only consumption of an already-computed published scalar by one new component without altering the producer stays in Component Scope); (3) the submission introduces a whole-agent (`Kernel.Agent`) architecture competing outside a single baseline seam; or (4) the submission relies on a prerequisite baseline-learner change landed specifically to supply a co-designed coupling interface for this submission (closing two-PR split-staging across Frame-1 re-pins).
 
-- **C1. Unpublished Closed-Loop Coupling Law:** (1) Stated as an explicit, compact mathematical rule or interface (not ad-hoc glue). (2) Clears **U4**'s READ/UNREAD prior-art and extent audit—not a public architecture or standard composition (standard Dyna, Option-Critic, Horde-to-TD feed, Actor-Critic, textbook feature-to-planner wiring). **Hybrid and Monolithic Track B clause:** If a triggered submission introduces both an unpublished component and a new coupling (or a `Kernel.Agent` over a standard coupling), **C1** passes if either the coupling clears **U4** or (for a `Kernel.Agent` over a standard coupling) the unpublished component clears **U4** while **C4** enforces Frame-2 external comparators; if a Frame-2 `Kernel.Agent` triggered solely by trigger (3) is a monolithic single-mechanism architecture rather than a multi-subsystem composition, **C1** is **N/A** (alongside multi-constituent coupling ablations in **C2** and **C3**) while full **U1–U8**, D6 separation, and **C4** still apply.
-- **C2. Non-Fabricated Compositional Obstruction Crossed:** Overcomes a concrete mechanism-level failure arising under naive/standard coupling satisfying at least one anti-fabrication criterion: **(i) Externally Documented:** derived or characterized as a concrete failure mechanism in a READ public primary source predating the work, or in an independently reviewed/owner-accepted entry of `docs/prior-art-review.md` or `docs/baseline-assessment.md` (never self-seeded by the same author or campaign), and linked to **C3**; **OR (ii) Formally Proved Across All Valid Regimes of Sound Naive Wiring:** proved in Lean 4 over sound (single-component defects/rails repaired) published wiring quantified universally over every admissible non-degenerate parameter regime. *(Hybrid clause: substitute any unpublished constituent with its closest sound prior-art baseline AND test open-loop/uncoupled wiring. Monolithic Track B clause: if a Frame-2 `Kernel.Agent` triggered solely by trigger (3) is a monolithic single-mechanism architecture, **C1** and multi-constituent coupling ablations in **C2** and **C3** are **N/A** while full **U1–U8**, D6 separation, and **C4** still apply.)*
-- **C3. Strict Non-Decomposable Lean 4 Separation (Double Ablation):** Under **U3**(1), on **one shared, non-decomposable world class and goal** (forbidding both disjoint-union padding and parallel-channel product goals whose sub-goals factor onto independent observation/action slices), Lean 4 proves the composed executing agent meets the contract while all three ablation classes fail it: (1) uncomposed constituents; (2) sound naive/published wiring failing across **all** admissible non-degenerate parameter configurations (even when **C2**(i) cites an externally documented baseline obstruction, **C3**(2)'s naive-wiring comparator must repair independent single-component baseline defects such as `#268` or a fixed default step size and quantify universally over admissible parameters); and (3) non-learning and **U4**(4) D6 public-solver comparators. *(Hybrid and Monolithic Track B clauses per **C2**.)*
+- **C1. Unpublished Closed-Loop Coupling Law:** (1) Stated as an explicit, compact mathematical rule or interface (not ad-hoc glue). (2) Clears **U4**'s READ/UNREAD prior-art and extent audit—not a public architecture or standard composition (standard Dyna, Option-Critic, Horde-to-TD feed, Actor-Critic, textbook feature-to-planner wiring). **Hybrid and Monolithic Track B clause:** If a triggered submission introduces both an unpublished component and a new coupling (or a `Kernel.Agent` over a standard coupling), **C1** passes if either the coupling clears **U4** or (for a `Kernel.Agent` over a standard coupling) the unpublished component clears **U4** while **C4** enforces Frame-2 external comparators; if a Frame-2 `Kernel.Agent` triggered solely by trigger (3) is a monolithic single-mechanism architecture rather than a multi-subsystem composition, **C1** and **C2** are **N/A** (alongside multi-constituent coupling ablations **C3**(1)–(2)) while full **U1–U8**, **C3**(3) (non-learning and **U4**(4) D6 public-solver separation), and **C4** remain active.
+- **C2. Non-Fabricated Compositional Obstruction Crossed:** Overcomes a concrete mechanism-level failure arising under naive/standard coupling satisfying at least one anti-fabrication criterion: **(i) Externally Documented:** derived or characterized as a concrete failure mechanism in a READ public primary source predating the work, or in an independently reviewed/owner-accepted entry of `docs/prior-art-review.md` or `docs/baseline-assessment.md` (never self-seeded by the same author or campaign), and linked to **C3**; **OR (ii) Formally Proved Across All Valid Regimes of Sound Naive Wiring:** proved in Lean 4 over sound (single-component defects/rails repaired) published wiring quantified universally over every admissible non-degenerate parameter regime. *(Hybrid clause: substitute any unpublished constituent with its closest sound prior-art baseline AND test open-loop/uncoupled wiring. Monolithic Track B clause: if a Frame-2 `Kernel.Agent` triggered solely by trigger (3) is a monolithic single-mechanism architecture, **C1** and **C2** are **N/A** and multi-constituent coupling ablations **C3**(1)–(2) are **N/A**, while full **U1–U8**, **C3**(3) (non-learning and **U4**(4) D6 public-solver separation), and **C4** remain active.)*
+- **C3. Strict Non-Decomposable Lean 4 Separation (Double Ablation):** Under **U3**(1), on **one shared, non-decomposable world class and goal** (forbidding both disjoint-union padding and parallel-channel product goals whose sub-goals factor onto independent observation/action slices), Lean 4 proves the composed executing agent meets the contract while all three ablation classes fail it: (1) uncomposed constituents; (2) sound naive/published wiring failing across **all** admissible non-degenerate parameter configurations (even when **C2**(i) cites an externally documented baseline obstruction, **C3**(2)'s naive-wiring comparator must repair independent single-component baseline defects such as `#268` or a fixed default step size and quantify universally over admissible parameters); and (3) non-learning and **U4**(4) D6 public-solver comparators. *(Hybrid and Monolithic Track B clauses per **C2**: for a monolithic single-mechanism Frame-2 `Kernel.Agent` triggered solely by trigger (3), **C3**(1)–(2) are **N/A** while **C3**(3) remains active.)*
 - **C4. Submission-Frame Integrity and Promotion-Time Consolidation:** (1) Uses the valid submission frame: **Frame 1** (`#295` pinned-baseline Mode B, [learned-state frame](learned-state-frame.md)) for single-seam `#295` additions that leave Acorn's baseline learners unchanged (including Trigger (1) combinations inside `#295`), or **Frame 2** (co-designed / whole-agent Track B / Mode A per [architectural intent](architectural-intent.md) and [architectural foundation](architecture-foundation.md)) where all world classes, goals, resource contracts, and ablation comparators are contract-owned external agents evaluated through the outer `Kernel.World` / `Kernel.Agent` loop with zero internal store-overwrite hooks in author-editable code (direct baseline-binary replacements under consolidation satisfy **C4**(1) whenever all ablation comparators are contract-owned external agents). (2) Every action-path bias outside `#295`'s Frame-1 sensor-word seat is declared in `Acorn.Departure` ([learned-only binding](learned-only-binding.md)). (3) **Promotion-time consolidation (Two-Stage Discovery):** at Stage-1 technical admission, new candidates enter cleanly as isolated competing Track B `Kernel.Agent` or experimental targets without overwriting the default baseline or piling Franken-switches onto the baseline step loop; only upon Stage-2 Default Promotion ([default promotion and demotion](prior-art-review.md#default-promotion-and-demotion)) does a consolidation pull request replace and remove superseded baseline mechanisms cleanly with zero dead profile flags or parallel legacy branches.
 
 #### Two-Referee Aggregation, Split Verdicts, and Stage-2 Transition
 
 1. **Unanimous Stage-1 Certification:** Stage-1 **Candidate (Formal) Discovery** status is awarded if and only if both blind referees independently record **PASS** (or explicitly permitted **N/A**) on every applicable gate, **Discovery** classification, and a clean verdict of accept on the exact head commit.
 2. **Scope-Split and Any-UNRESOLVED Rules:** If referees split on structural scope, the maintainers rule on the objective code-level trigger in writing and any referee who omitted **C1–C4** completes **C1–C4** before final aggregation. If either referee records **UNRESOLVED** (such as a plausible UNREAD predecessor under **U4**/**C1** or unresolved D2 replay under **U2**), discovery status is withheld as **Unresolved** until resolved; pausing to retrieve and read a named UNREAD source does not consume a review round.
-3. **Classification-Split Handling (No Cross-Editing):** Conflicting reports are never edited to agree. If both referees confirm technical soundness (**U1–U3**, **U5–U7** **PASS**, or **N/A** on **U3** where permitted for sound non-claim Prior Art or Interim Theory / Obstruction) while disagreeing on novelty or scope classification, discovery status is not awarded. The author may answer a verifiable factual error (the maintainers rule in writing on that exact factual point and any re-read is strictly confined to it, never cross-editing subjective judgments to match the other referee), or reclassify the pull request honestly as **Prior Art** or **Interim Theory / Obstruction** so sound code and proofs merge with both reports preserved.
-4. **Stage-2 Empirical Validation (Separate From PR Merge):** Upgrading a Stage-1 **Candidate (Formal) Discovery** to **Validated Discovery**—and any subsequent Default Promotion replacing the baseline agent—occurs strictly post-merge under the public-protocol / private-worlds blind Pareto evaluation described in [prior art and discovery](prior-art-review.md#prior-art-and-discovery) and [default promotion and demotion](prior-art-review.md#default-promotion-and-demotion), never during PR merge.
+3. **Classification-Split Handling (No Cross-Editing):** Conflicting reports are never edited to agree. If both referees confirm technical soundness (**U1–U3**, **U5–U7** **PASS**, or explicitly permitted **N/A** on **U3** for sound non-claim Prior Art pull requests and on **U1** and **U3** for pure `lean/AcornVerif/` Interim Theory / Obstruction pull requests, with **U8** **N/A** where permitted for either) while disagreeing on novelty or scope classification, discovery status is not awarded. The author may answer a verifiable factual error (the maintainers rule in writing on that exact factual point and any re-read is strictly confined to it, never cross-editing subjective judgments to match the other referee), or reclassify the pull request honestly as **Prior Art** or **Interim Theory / Obstruction** so sound code and proofs merge with both reports preserved.
+4. **Stage-2 Empirical Validation (Separate From PR Merge):** Upgrading a Stage-1 **Candidate (Formal) Discovery** to **Validated Discovery**—and any subsequent Default Promotion replacing the baseline agent—occurs strictly post-merge under the public-protocol / blind-worlds Pareto evaluation described in [prior art and discovery](prior-art-review.md#prior-art-and-discovery) and [default promotion and demotion](prior-art-review.md#default-promotion-and-demotion), never during PR merge.
 
 ## The short review
 
@@ -330,48 +351,59 @@ is open.
 
 ## The validation pipeline's review
 
-The validation pipeline's review is what the pipeline's reviewer found in
-every round of the run that reached its successful final outcome for the head
-commit: each finding with its place, its reason and what was done about it,
-and the outcome of that run. It counts as the protocol's review when all of
-the following hold:
+For an ordinary change claiming no scientific, challenge, or
+specification-contract result (per the owner's 2026-11-30 confirmation),
+passing the maintainers' validation pipeline (`no-mistakes`: review, verify,
+document, lint, and pull request steps) directly discharges this protocol's
+review without a separate independent referee session, short review, or
+redundant manual assignment or essay comment when all of the following hold:
 
-- an assignment comment is written on the pull request recording the owner's
-  standing designation of the validation pipeline's configured reviewer, that
-  the pull request passed the validation pipeline, the run, that the reviewer
-  ran in an independent fresh session, and the exact head commit;
-- the review is posted on the pull request, unedited except for any redaction
-  required by the security-vulnerability rule above and any private material
-  withheld under the rule on private material above;
-- the reviewer meets the rule of no same-session self-review that the
-  single-maintainer interim provision above states: it ran in an independent
-  fresh session that took no part in writing or fixing the change (the run's
-  own fixers included) and did not review it or advise on it for its author;
-  reviews issued strictly as the validation pipeline's reviewer do not
-  disqualify fresh review sessions on revised commits.
+- the maintainers' validation pipeline run reached its successful final
+  outcome, with no finding open that blocks under
+  [three rounds of review](#three-rounds-of-review) and with every finding
+  raised in an earlier run or round whose failure would be serious or hard to
+  undo, or that has been observed, closed or shown not to apply to that head;
+- the pipeline's reviewer meets the rule of no same-session self-review that
+  the single-maintainer interim provision above states: it ran in an
+  independent fresh session that took no part in writing or fixing the change
+  (the run's own fixers included) and did not review it or advise on it for its
+  author (reviews issued strictly as the validation pipeline's reviewer do not
+  disqualify fresh review sessions on revised commits);
+- every check GitHub registers on the pull request's exact head commit
+  (including the merge gate and required workflow checks) has passed;
+- the validation pipeline's pull request body appendix is present on the pull
+  request; and
+- no human or external edit has materially altered the pull request's claims
+  after the validation pipeline completed.
 
-The review counts only for the head commit, title and description that its
-reviewer read. Where the pull request's title and description were drafted or
-edited after the run's review, the review covers them only when the validation
-pipeline's configured reviewer has read the published title and description
-against the exact head, run standalone as the single-maintainer interim
-provision above allows, and that reading is posted with the run's review.
-After a push, the pull request has not passed the validation pipeline until a
-run of it reaches its successful final outcome for the new head, and until
-then it gets the review that
+Minor wording inaccuracies in pipeline-generated pull request descriptions on
+ordinary non-claim pull requests are an accepted risk covered by the pipeline's
+pull request step and automated draft-hygiene verification rather than a
+separate standalone fresh-session reading. If a post-pipeline edit materially
+alters the pull request's claims—or turns it into a claim of a result or a
+specification change—the pull request no longer discharges review under this
+section and is reclassified under
+[which review a pull request gets](#which-review-a-pull-request-gets).
+
+**Patch-equivalent clean rebase.** A clean, conflict-free rebase onto main
+after the maintainers' validation pipeline has already passed retains the
+validation pipeline's review without requiring a redundant pipeline re-run or
+independent referee session, provided that: (1) the rebased commit has verified
+zero patch diff change relative to the commit that passed the validation
+pipeline; (2) local `./scripts/gate.sh` passes on the rebased head; and
+(3) every check GitHub registers on the rebased exact head has passed. After
+any other push—such as new commits, conflict resolution that alters the patch,
+or edits changing the diff—the pull request has not passed the validation
+pipeline until a run of it reaches its successful final outcome for the new
+head, and until then it gets the review that
 [which review a pull request gets](#which-review-a-pull-request-gets) gives a
-pull request that did not pass it. The review is clean when a run of the
-validation pipeline reached its successful final outcome for that exact head
-commit, the checks GitHub registers on that head included; when the review,
-with any such reading, covers the title and description as they stand and
-leaves no finding open that blocks under
-[three rounds of review](#three-rounds-of-review); when every finding raised
-in an earlier run or round of review whose failure would be serious or hard
-to undo, or that has been observed, is closed or shown not to apply to that
-head; and when the review and its assignment comment are posted. A finding
-that discloses a security vulnerability is reported, answered and ruled on by
-the private route, as for a referee's report, and the review is not clean
-while it is open.
+pull request that did not pass it.
+
+The validation pipeline's review is clean when every condition above holds on
+the exact head commit (or its verified patch-equivalent clean rebase) and no
+finding that discloses a security vulnerability is open; any such finding is
+reported, answered and ruled on by the private route, as for a referee's
+report, and the review is not clean while it is open.
 
 ## Three rounds of review
 
