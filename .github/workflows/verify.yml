@@ -7,31 +7,34 @@ name: Verify
 #   Admits the exact pull request head commit and runner packages, overlaps elan toolchain
 #   installation with anonymous read-only restoration of SHA-256-pinned GHCR dependency packages
 #   (`acorn-mathlib-cone`, `regula-build`, `lean-intent-build` from `lean/ci-packages.pin`),
-#   runs `./scripts/gate.sh provision`, attempts Sigstore-verified read-only restoration of
-#   `acorn-main-base` for the merge-base commit (excluding dirty_cone(PR) and NativeApp.Build's
-#   reverse-import closure, falling back cleanly to a cold build on any miss or DIRTY=ALL),
+#   Sigstore-verified read-only restoration of `acorn-main-base` for the merge-base commit
+#   (excluding dirty_cone(PR) and NativeApp.Build's reverse-import closure, falling back cleanly
+#   to a cold build on any miss or DIRTY=ALL), and SHA-256-verified `no-comments` and ShellCheck
+#   provisioning, then runs `./scripts/gate.sh provision`,
 #   runs both stages of `./scripts/verify.sh` (each keeping its unloosened 360-second process-group
 #   SIGKILL deadline), then runs `intent-check` (180s), `frame-check` (120s), `check-owners-log`
 #   (60s), and packs `lean/.lake/build/{lib/lean,ir}` + Phase 1 provenance outputs into a
 #   run-scoped zstd artifact bound by SHA-256 to this exact `github.run_id` and `head.sha`.
 #
-# Phase 2 (`6x regula-shard || 4x no-comments-shard`, 10 concurrent free 4-vCPU jobs):
-#   - `regula-shard` (shards 0/6..5/6): restores pinned dependencies + SHA-256-verified Phase 1
-#     build artifact, runs `REGULA_SHARD=s/6 REGULA_RECEIPT_OUT=... ./scripts/regula.sh` (600s
-#     hard deadline; full rules RG1001-RG1013 + full inductive/Quot spine + s/6 kernel replay),
-#     confirms Regula v0.17.1's distinct shard pass line (`incomplete without verify_shards`),
+# Phase 2 (`6x regula-shard || 8x no-comments-shard`, 14 concurrent free 4-vCPU jobs):
+#   - `regula-shard` (shards 0/6..5/6): overlaps elan toolchain install, pinned dependency restore,
+#     and SHA-256-verified Phase 1 build artifact unpack across disjoint workspace paths, runs
+#     `REGULA_SHARD=s/6 REGULA_RECEIPT_OUT=... ./scripts/regula.sh` (600s hard deadline; full rules
+#     RG1001-RG1013 + full inductive/Quot spine + s/6 kernel replay),
+#     confirms Regula v0.17.2's distinct shard pass line (`incomplete without verify_shards`),
 #     and uploads the shard receipt + commit/run binding metadata.
-#   - `no-comments-shard` (shards 0/4..3/4): restores pinned dependencies + pinned `no-comments`
-#     v0.5.0 (verified SHA-256) + SHA-256-verified Phase 1 build artifact, runs `admit-no-comments`
-#     (60s), runs `no-comments check --shard s/4 --jobs 4 --base-ref ...` (300s), validates the
-#     distinct `ok: shard s/4: ...` stdout line and 0-comment invariant, and uploads the receipt.
+#   - `no-comments-shard` (shards 0/8..7/8): overlaps elan toolchain install, pinned dependency
+#     restore, pinned `no-comments` v0.5.0 provisioning (verified SHA-256), and SHA-256-verified
+#     Phase 1 build artifact unpack across disjoint workspace paths, runs `admit-no-comments`
+#     (60s), runs `no-comments check --shard s/8 --jobs 4 --base-ref ...` (300s), validates the
+#     distinct `ok: shard s/8: ...` stdout line and 0-comment invariant, and uploads the receipt.
 #
 # Phase 3 (`gate` — exact required status check context in ruleset 23495172):
 #   Runs with `if: always()` and fails closed unless `build`, all 6 `regula-shard` jobs, and all
-#   4 `no-comments-shard` jobs succeeded on the exact head commit; verifies all 6 Regula receipts
-#   with Regula v0.17.1's standalone `verify_shards standard-logical 6 ...` (confirming
+#   8 `no-comments-shard` jobs succeeded on the exact head commit; verifies all 6 Regula receipts
+#   with Regula v0.17.2's standalone `verify_shards standard-logical 6 ...` (confirming
 #   `regula: sharded proof verdict: pass (6/6 shards, env ...)` and exact commit/run binding);
-#   verifies all 4 `no-comments` receipts fail-closed (`sum(shard_checked) == total_checked`,
+#   verifies all 8 `no-comments` receipts fail-closed (`sum(shard_checked) == total_checked`,
 #   zero duplicates, identical `total_checked`/`excluded`/`merge_base`/`commit_sha`, 0 comments);
 #   and emits a complete phase timing table to `$GITHUB_STEP_SUMMARY`.
 #
@@ -60,7 +63,7 @@ jobs:
       start_epoch: ${{ steps.commit.outputs.start_epoch }}
       build_archive_sha256: ${{ steps.post_build.outputs.archive_sha256 }}
       provision_seconds: ${{ steps.provision.outputs.seconds }}
-      main_base_seconds: ${{ steps.main_base.outputs.seconds }}
+      main_base_seconds: ${{ steps.provision.outputs.main_base_seconds }}
       stage1_seconds: ${{ steps.verify.outputs.stage1_seconds }}
       stage2_seconds: ${{ steps.verify.outputs.stage2_seconds }}
       intent_seconds: ${{ steps.post_build.outputs.intent_seconds }}
@@ -129,9 +132,12 @@ jobs:
             echo "::error::elan is not the pinned release $ELAN_VERSION."
             exit 1
           fi
-      - name: Provision the pinned dependencies
+      - name: Provision the pinned dependencies and restore verified main-base artifacts
         id: provision
         timeout-minutes: 12
+        env:
+          ACORN_BASE_BRANCH: ${{ github.base_ref }}
+          ACORN_MAIN_BASE_TOKEN: ${{ github.token }}
         run: |
           start_epoch=$(date +%s)
           prov_dir=$(mktemp -d)
@@ -181,11 +187,19 @@ jobs:
             fi
           }
           report_provision() {
-            local rc="$1" elapsed handoff_rc=0
+            local rc="$1" elapsed handoff_rc=0 mb_dur=''
             prov_report_rc="$rc"
             elapsed=$(( $(date +%s) - start_epoch ))
             if [[ "$prov_output_written" == 0 ]]; then
-              if echo "seconds=$elapsed" >> "${GITHUB_OUTPUT:-}"; then
+              if [[ -n "$prov_dir" && -f "$prov_dir/main-base.dur" ]]; then
+                mb_dur=$(tr -d '\r\n' < "$prov_dir/main-base.dur" 2>/dev/null || true)
+              fi
+              if {
+                echo "seconds=$elapsed"
+                if [[ "$mb_dur" =~ ^[0-9]+$ ]]; then
+                  echo "main_base_seconds=$mb_dur"
+                fi
+              } >> "${GITHUB_OUTPUT:-}"; then
                 prov_output_written=1
               else
                 # shellcheck disable=SC2320
@@ -262,12 +276,33 @@ jobs:
               fi
             ) &
             exec 5<&- 6>&-
-            ./scripts/tracked-files.sh admit-file --clean . lean/lean-toolchain scripts/ci-packages.sh lean/ci-packages.pin
+            mb_token="${ACORN_MAIN_BASE_TOKEN:-}"
+            unset ACORN_MAIN_BASE_TOKEN
+            ./scripts/tracked-files.sh admit-file --clean . \
+              lean/lean-toolchain scripts/ci-packages.sh lean/ci-packages.pin \
+              lean/no-comments.pin scripts/shellcheck.sh scripts/shellcheck.pin
+            ./scripts/tracked-files.sh admit-lake-dirs --clean --workspace lean .
             toolchain=$(tr -d ' \t\r\n' < lean/lean-toolchain)
             if [[ -z "$toolchain" ]]; then
               echo '::error::lean/lean-toolchain is empty.'
               exit 1
             fi
+            mkdir -p lean/.lake/packages lean/.lake/build
+            (
+              mb_t0=$(date +%s)
+              mb_rc=0
+              t_pid=''
+              trap '[[ -n "$t_pid" ]] && kill -TERM "$t_pid" 2>/dev/null || true' TERM INT
+              GH_TOKEN="$mb_token" timeout --signal=KILL 300s \
+                ./scripts/ci-packages.sh restore-main-base "refs/remotes/origin/${ACORN_BASE_BRANCH}" \
+                > "$prov_dir/main-base.log" 2>&1 &
+              t_pid=$!
+              wait "$t_pid" || mb_rc=$?
+              printf '%d\n' $(( $(date +%s) - mb_t0 )) > "$prov_dir/main-base.dur"
+              exit "$mb_rc"
+            ) &
+            mb_pid=$!
+            unset mb_token
             (
               rc=1
               for attempt in 1 2 3; do
@@ -286,15 +321,46 @@ jobs:
             elan_pid=$!
             ./scripts/ci-packages.sh restore-ci-deps > "$prov_dir/restore.log" 2>&1 &
             restore_pid=$!
+            ./scripts/ci-packages.sh provision-no-comments > "$prov_dir/nc.out" 2> "$prov_dir/nc.log" &
+            nc_pid=$!
+            ./scripts/shellcheck.sh provision > "$prov_dir/sc.log" 2>&1 &
+            sc_pid=$!
             elan_rc=0
             wait "$elan_pid" || elan_rc=$?
             restore_rc=0
             wait "$restore_pid" || restore_rc=$?
+            mb_rc=0
+            wait "$mb_pid" || mb_rc=$?
+            nc_rc=0
+            wait "$nc_pid" || nc_rc=$?
+            sc_rc=0
+            wait "$sc_pid" || sc_rc=$?
             if [[ -s "$prov_dir/restore.log" ]]; then
               cat "$prov_dir/restore.log"
             fi
+            if [[ -s "$prov_dir/main-base.log" ]]; then
+              cat "$prov_dir/main-base.log"
+            fi
+            if [[ -s "$prov_dir/nc.log" ]]; then
+              cat "$prov_dir/nc.log"
+            fi
+            if [[ -s "$prov_dir/sc.log" ]]; then
+              cat "$prov_dir/sc.log"
+            fi
             if [[ "$elan_rc" != 0 ]]; then
               exit "$elan_rc"
+            fi
+            if [[ "$mb_rc" != 0 ]]; then
+              echo "::error::restore-main-base failed (exit $mb_rc)."
+              exit "$mb_rc"
+            fi
+            if [[ "$nc_rc" != 0 ]]; then
+              echo "::error::provision-no-comments failed (exit $nc_rc)."
+              exit "$nc_rc"
+            fi
+            if [[ "$sc_rc" != 0 ]]; then
+              echo "::error::shellcheck.sh provision failed (exit $sc_rc)."
+              exit "$sc_rc"
             fi
             if [[ "$restore_rc" != 0 ]]; then
               echo "verify: restore-ci-deps exited $restore_rc; falling back to cold provision"
@@ -302,6 +368,7 @@ jobs:
             exec ./scripts/gate.sh provision
           ) &
           prov_pid=$!
+          unset ACORN_MAIN_BASE_TOKEN
           set +m
           exec 5<&- 6>&-
           wait "$prov_pid" 2>/dev/null || status=$?
@@ -309,17 +376,6 @@ jobs:
           reap_provision
           report_provision "$status"
           exit "$prov_report_rc"
-      - name: Restore verified main-base build artifacts
-        id: main_base
-        timeout-minutes: 5
-        env:
-          ACORN_BASE_BRANCH: ${{ github.base_ref }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          t0=$(date +%s)
-          ./scripts/tracked-files.sh admit-file --clean . scripts/ci-packages.sh
-          ./scripts/ci-packages.sh restore-main-base "refs/remotes/origin/${ACORN_BASE_BRANCH}"
-          echo "seconds=$(( $(date +%s) - t0 ))" >> "$GITHUB_OUTPUT"
       - name: Run verification stages 1 and 2 (360s hard deadline each)
         id: verify
         timeout-minutes: 14
@@ -528,13 +584,15 @@ jobs:
           ./scripts/tracked-files.sh admit-file --clean . \
             scripts/tracked-files.sh scripts/regula.sh scripts/ci-packages.sh \
             lean/lean-toolchain lean/ci-packages.pin
+          ./scripts/tracked-files.sh admit-lake-dirs --clean --workspace lean .
           toolchain=$(tr -d ' \t\r\n' < lean/lean-toolchain)
           if [[ -z "$toolchain" ]]; then
             echo '::error::lean/lean-toolchain is empty.'
             exit 1
           fi
-          prov_log=$(mktemp "$RUNNER_TEMP/regula-restore.XXXXXX")
-          trap 'rm -f "$prov_log"' EXIT
+          mkdir -p lean/.lake/packages lean/.lake/build
+          prov_tmp=$(mktemp -d "$RUNNER_TEMP/regula-prov.XXXXXX")
+          trap 'rm -rf "$prov_tmp"' EXIT
           (
             rc=1
             for attempt in 1 2 3; do
@@ -551,15 +609,26 @@ jobs:
             exit "$rc"
           ) &
           elan_pid=$!
-          ./scripts/ci-packages.sh restore-ci-deps > "$prov_log" 2>&1 &
+          ./scripts/ci-packages.sh restore-ci-deps > "$prov_tmp/restore.log" 2>&1 &
           restore_pid=$!
+          ./scripts/ci-packages.sh unpack-phase1-build \
+            "$RUNNER_TEMP/phase1-build/acorn-build.tar.zst" "$ACORN_BUILD_ARCHIVE_SHA256" \
+            > "$prov_tmp/unpack.log" 2>&1 &
+          unpack_pid=$!
           elan_rc=0
           wait "$elan_pid" || elan_rc=$?
           restore_rc=0
           wait "$restore_pid" || restore_rc=$?
-          [[ -s "$prov_log" ]] && cat "$prov_log"
+          unpack_rc=0
+          wait "$unpack_pid" || unpack_rc=$?
+          [[ -s "$prov_tmp/restore.log" ]] && cat "$prov_tmp/restore.log"
+          [[ -s "$prov_tmp/unpack.log" ]] && cat "$prov_tmp/unpack.log"
           if [[ "$elan_rc" != 0 ]]; then
             exit "$elan_rc"
+          fi
+          if [[ "$unpack_rc" != 0 ]]; then
+            echo "::error::unpack-phase1-build failed (exit $unpack_rc)."
+            exit "$unpack_rc"
           fi
           if [[ "$restore_rc" != 0 ]]; then
             echo "regula-shard: restore-ci-deps exited $restore_rc; falling back to cold deps"
@@ -580,8 +649,6 @@ jobs:
             3) (cd lean && lake -f lakefile.lean build regula/lint regulaInterface leanIntentBridge) ;;
             *) exit "$cur_rc" ;;
           esac
-          ./scripts/ci-packages.sh unpack-phase1-build \
-            "$RUNNER_TEMP/phase1-build/acorn-build.tar.zst" "$ACORN_BUILD_ARCHIVE_SHA256"
       - name: Run Regula proof shard
         timeout-minutes: 11
         env:
@@ -637,7 +704,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
       - name: Identify and bind commit
         id: commit
@@ -725,13 +792,15 @@ jobs:
           ./scripts/tracked-files.sh admit-file --clean . \
             scripts/tracked-files.sh scripts/ci-packages.sh \
             lean/lean-toolchain lean/ci-packages.pin lean/no-comments.pin
+          ./scripts/tracked-files.sh admit-lake-dirs --clean --workspace lean .
           toolchain=$(tr -d ' \t\r\n' < lean/lean-toolchain)
           if [[ -z "$toolchain" ]]; then
             echo '::error::lean/lean-toolchain is empty.'
             exit 1
           fi
-          prov_log=$(mktemp "$RUNNER_TEMP/nc-restore.XXXXXX")
-          trap 'rm -f "$prov_log"' EXIT
+          mkdir -p lean/.lake/packages lean/.lake/build
+          prov_tmp=$(mktemp -d "$RUNNER_TEMP/nc-prov.XXXXXX")
+          trap 'rm -rf "$prov_tmp"' EXIT
           (
             rc=1
             for attempt in 1 2 3; do
@@ -748,15 +817,41 @@ jobs:
             exit "$rc"
           ) &
           elan_pid=$!
-          ./scripts/ci-packages.sh restore-ci-deps > "$prov_log" 2>&1 &
+          ./scripts/ci-packages.sh restore-ci-deps > "$prov_tmp/restore.log" 2>&1 &
           restore_pid=$!
+          ./scripts/ci-packages.sh unpack-phase1-build \
+            "$RUNNER_TEMP/phase1-build/acorn-build.tar.zst" "$ACORN_BUILD_ARCHIVE_SHA256" \
+            > "$prov_tmp/unpack.log" 2>&1 &
+          unpack_pid=$!
+          ./scripts/ci-packages.sh provision-no-comments \
+            > "$prov_tmp/nc_bin.out" 2> "$prov_tmp/nc_prov.log" &
+          nc_prov_pid=$!
           elan_rc=0
           wait "$elan_pid" || elan_rc=$?
           restore_rc=0
           wait "$restore_pid" || restore_rc=$?
-          [[ -s "$prov_log" ]] && cat "$prov_log"
+          unpack_rc=0
+          wait "$unpack_pid" || unpack_rc=$?
+          nc_prov_rc=0
+          wait "$nc_prov_pid" || nc_prov_rc=$?
+          [[ -s "$prov_tmp/restore.log" ]] && cat "$prov_tmp/restore.log"
+          [[ -s "$prov_tmp/unpack.log" ]] && cat "$prov_tmp/unpack.log"
+          [[ -s "$prov_tmp/nc_prov.log" ]] && cat "$prov_tmp/nc_prov.log"
           if [[ "$elan_rc" != 0 ]]; then
             exit "$elan_rc"
+          fi
+          if [[ "$unpack_rc" != 0 ]]; then
+            echo "::error::unpack-phase1-build failed (exit $unpack_rc)."
+            exit "$unpack_rc"
+          fi
+          if [[ "$nc_prov_rc" != 0 ]]; then
+            echo "::error::provision-no-comments failed (exit $nc_prov_rc)."
+            exit "$nc_prov_rc"
+          fi
+          nc_bin=$(tr -d '\r\n' < "$prov_tmp/nc_bin.out")
+          if [[ -z "$nc_bin" ]]; then
+            echo '::error::provision-no-comments returned empty binary path.'
+            exit 1
           fi
           if [[ "$restore_rc" != 0 ]]; then
             echo "no-comments-shard: restore-ci-deps exited $restore_rc; falling back to cold deps"
@@ -776,10 +871,7 @@ jobs:
             3) (cd lean && lake -f lakefile.lean build regulaInterface leanIntentBridge) ;;
             *) exit "$cur_rc" ;;
           esac
-          nc_bin=$(./scripts/ci-packages.sh provision-no-comments)
           nc_ver=$(awk -F '=' '$1 == "VERSION" { print $2; exit }' lean/no-comments.pin)
-          ./scripts/ci-packages.sh unpack-phase1-build \
-            "$RUNNER_TEMP/phase1-build/acorn-build.tar.zst" "$ACORN_BUILD_ARCHIVE_SHA256"
           echo "nc_bin=$nc_bin" >> "$GITHUB_OUTPUT"
           echo "nc_version=$nc_ver" >> "$GITHUB_OUTPUT"
       - name: Admit and run no-comments shard
@@ -812,7 +904,7 @@ jobs:
           base_ref="refs/remotes/origin/${ACORN_BASE_BRANCH}"
           t0=$(date +%s)
           TMPDIR="$tmp_nc" timeout --signal=KILL 300s \
-            "$ACORN_NC_BIN" check --shard "${ACORN_SHARD}/4" --jobs 4 --base-ref "$base_ref" \
+            "$ACORN_NC_BIN" check --shard "${ACORN_SHARD}/8" --jobs 4 --base-ref "$base_ref" \
             > "$stdout_file"
           dur=$(( $(date +%s) - t0 ))
           cat "$stdout_file"
@@ -822,7 +914,7 @@ jobs:
           ./scripts/ci-packages.sh write-no-comments-receipt \
             "${receipt_dir}/no-comments-shard-${ACORN_SHARD}.json" \
             "$ACORN_VERIFY_SHA" "$base_ref" "$ACORN_MERGE_BASE" "$ACORN_RUN_ID" \
-            "$ACORN_SHARD" 4 "$ACORN_NC_VERSION" "$dur" "$stdout_file"
+            "$ACORN_SHARD" 8 "$ACORN_NC_VERSION" "$dur" "$stdout_file"
       - name: Upload no-comments shard receipt
         timeout-minutes: 2
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -925,7 +1017,7 @@ jobs:
           pattern: no-comments-shard-*
           path: ${{ runner.temp }}/nc-receipts
           merge-multiple: true
-      - name: Verify 6/6 Regula shards and 4/4 no-comments shards
+      - name: Verify 6/6 Regula shards and 8/8 no-comments shards
         id: verify_shards
         if: steps.upstream.outputs.all_ok == 'true'
         timeout-minutes: 6
@@ -988,7 +1080,7 @@ jobs:
             "$verify_bin" standard-logical 6 "$ACORN_VERIFY_SHA" "$ACORN_RUN_ID" \
             "$RUNNER_TEMP/regula-receipts" --summary-out "$reg_summary" || reg_rc=$?
           ./scripts/ci-packages.sh verify-no-comments-shards \
-            4 "$ACORN_VERIFY_SHA" "$ACORN_MERGE_BASE" "$ACORN_NC_VERSION" "$ACORN_RUN_ID" \
+            8 "$ACORN_VERIFY_SHA" "$ACORN_MERGE_BASE" "$ACORN_NC_VERSION" "$ACORN_RUN_ID" \
             "$RUNNER_TEMP/nc-receipts" --summary-out "$nc_summary" || nc_rc=$?
 
           gate_verify_s=$(( $(date +%s) - t0 ))
@@ -1077,8 +1169,8 @@ jobs:
               printf '## Verify / gate 3-phase timings\n\n'
               printf '| Phase / Check | Duration | Details | Status |\n'
               printf '|---|---:|---|---|\n'
-              printf '| Phase 1: provision pinned deps | %s | GHCR deps + gate provision | %s |\n' "$(fmt_s "$ACORN_PROV_S")" "$ACORN_BUILD_RESULT"
-              printf '| Phase 1: restore main-base | %s | Sigstore-attested clean cone | %s |\n' "$(fmt_s "$ACORN_MAIN_BASE_S")" "$ACORN_BUILD_RESULT"
+              printf '| Phase 1: provision pinned deps | %s | GHCR deps + main-base + gate provision | %s |\n' "$(fmt_s "$ACORN_PROV_S")" "$ACORN_BUILD_RESULT"
+              printf '| Phase 1: restore main-base | %s | Sigstore-attested clean cone (overlapped) | %s |\n' "$(fmt_s "$ACORN_MAIN_BASE_S")" "$ACORN_BUILD_RESULT"
               printf '| Phase 1: verify.sh stage 1 | %s | Hard limit 360 s | %s |\n' "$(fmt_s "$ACORN_S1_S")" "$ACORN_BUILD_RESULT"
               printf '| Phase 1: verify.sh stage 2 | %s | Hard limit 360 s | %s |\n' "$(fmt_s "$ACORN_S2_S")" "$ACORN_BUILD_RESULT"
               printf '| Phase 1: intent / frame / owners-log / pack | %s / %s / %s / %s | Concurrent post-build | %s |\n' \
@@ -1091,13 +1183,13 @@ jobs:
                   "$(fmt_s "$ACORN_REGULA_MAX_S")" "$ACORN_REGULA_RESULT" "${ACORN_REGULA_OK:-not run}"
               fi
               if [[ "$ACORN_NC_OK" == 'true' ]]; then
-                printf '| Phase 2b: no-comments 4/4 shards | max %s | %s/%s files (%s excluded), 0 comments | pass |\n' \
+                printf '| Phase 2b: no-comments 8/8 shards | max %s | %s/%s files (%s excluded), 0 comments | pass |\n' \
                   "$(fmt_s "$ACORN_NC_MAX_S")" "$ACORN_NC_CHECKED" "$ACORN_NC_CHECKED" "$ACORN_NC_EXCLUDED"
               else
-                printf '| Phase 2b: no-comments 4/4 shards | %s | job=%s, 4/4 verify=%s | fail |\n' \
+                printf '| Phase 2b: no-comments 8/8 shards | %s | job=%s, 8/8 verify=%s | fail |\n' \
                   "$(fmt_s "$ACORN_NC_MAX_S")" "$ACORN_NC_RESULT" "${ACORN_NC_OK:-not run}"
               fi
-              printf '| Phase 3: gate aggregation | %s | \140verify_shards\140 + 4/4 completeness | %s |\n' \
+              printf '| Phase 3: gate aggregation | %s | \140verify_shards\140 + 8/8 completeness | %s |\n' \
                 "$(fmt_s "$ACORN_GATE_VERIFY_S")" "$verdict_label"
               printf '| **Total workflow elapsed (Phase 1 start -> gate)** | **%s** | **Free 4-vCPU target <= 110 s scoped** | **%s** |\n\n' \
                 "$(fmt_s "$workflow_s")" "$verdict_label"
@@ -1111,7 +1203,7 @@ jobs:
             printf '::warning title=Verify / gate budget::3-phase workflow elapsed %s (scoped target <= 110 s).\n' "$(fmt_s "$workflow_s")"
           fi
 
-          printf 'gate: 3-phase verdict=%s workflow=%ss build=%s (prov=%ss base=%ss s1=%ss s2=%ss intent=%ss frame=%ss owners=%ss pack=%ss) regula-6/6=%s (max=%ss env=%s) no-comments-4/4=%s (max=%ss files=%s) gate-verify=%ss\n' \
+          printf 'gate: 3-phase verdict=%s workflow=%ss build=%s (prov=%ss base=%ss s1=%ss s2=%ss intent=%ss frame=%ss owners=%ss pack=%ss) regula-6/6=%s (max=%ss env=%s) no-comments-8/8=%s (max=%ss files=%s) gate-verify=%ss\n' \
             "$verdict_label" "${workflow_s:--}" "$ACORN_BUILD_RESULT" \
             "${ACORN_PROV_S:--}" "${ACORN_MAIN_BASE_S:--}" "${ACORN_S1_S:--}" "${ACORN_S2_S:--}" \
             "${ACORN_INTENT_S:--}" "${ACORN_FRAME_S:--}" "${ACORN_OWNERS_S:--}" "${ACORN_PACK_S:--}" \
