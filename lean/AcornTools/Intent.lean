@@ -26,7 +26,7 @@ def toolExempt (allExecutables : Bool := false) : List Name :=
 
 def coreNonDeliverableEntries : List Name :=
   [`«swifttd-native», `«feature-native», `«control-native», `«temporal-native»,
-    `«agent-native», `«checkpoint-native», `«world-certificates»]
+    `«agent-native», `«checkpoint-native», `«world-certificates», `«wire-agent»]
 
 def deferredHostAppEntries : List Name :=
   [`«acorn-viewer», `«microduck-host»]
@@ -53,8 +53,8 @@ private theorem selfCheck_exemptExecutables :
       (fun p => Name.mkSimple p.1)
     let allTargets := AcornOwnership.executables.toList.map (fun p => Name.mkSimple p.1)
     let claimed : List Name := [`«acorn-core», `«world-native»]
-    hot.length = 15 ∧ noDupNames hot = true ∧
-    all.length = 19 ∧ noDupNames all = true ∧
+    hot.length = 16 ∧ noDupNames hot = true ∧
+    all.length = 20 ∧ noDupNames all = true ∧
     hot.all (fun x => memName x hotTargets && !memName x claimed) = true ∧
     hotTargets.all (fun x => memName x claimed || memName x hot) = true ∧
     all.all (fun x => memName x allTargets && !memName x claimed) = true ∧

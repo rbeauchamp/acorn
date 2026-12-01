@@ -101,3 +101,4 @@ public import AcornVerif.Frame2
 public import AcornVerif.NonInterference
 public import AcornVerif.CompositionLaws
 public import AcornVerif.Targets.TrackBRung
+public import AcornVerif.WireCodec

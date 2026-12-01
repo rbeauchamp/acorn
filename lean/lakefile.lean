@@ -314,6 +314,10 @@ lean_exe «world-certificates» where
   root := run_io (trackedExeRoot trackedPackageEntries `Entry.WorldCertificates)
   moreLeancArgs := #["-ffp-contract=off", "-fno-fast-math"]
 
+lean_exe «wire-agent» where
+  root := run_io (trackedExeRoot trackedPackageEntries `Entry.WireAgent)
+  moreLeancArgs := nativeFloatFlags
+
 lean_exe «theorem-count» where
   root := run_io (trackedExeRoot trackedPackageEntries `AcornTools.TheoremCount)
   supportInterpreter := true
