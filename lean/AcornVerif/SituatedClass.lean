@@ -118,4 +118,24 @@ theorem not_observableSituated_of_sameReference {family : WorldClass interface}
   obtain ⟨actions, time, -, apart⟩ := situated.distinguishable first second differ
   exact apart (percept_path_eq sameWorld sameOrigin actions time)
 
+structure SmallShareSituatedClass (family : WorldClass interface) (goals : family.Goals)
+    (length denom : ℕ) (Situation : Type) [Fintype Situation] extends
+    ObservableSituatedClass family goals length Situation where
+  smallShare : SmallShare denom (∑ here, cover here) members.card
+
+def SmallShareConcealedClass.smallShareSituated {family : WorldClass interface}
+    {goals : family.Goals} {length bound denom : ℕ}
+    (concealed : SmallShareConcealedClass family goals length bound denom) :
+    SmallShareSituatedClass family goals length denom Unit where
+  toObservableSituatedClass := concealed.toConcealedClass.observableSituated
+  smallShare := by simpa [ConcealedClass.observableSituated, ConcealedClass.situated] using
+    concealed.smallShare
+
+theorem not_smallShareSituated_of_gt {family : WorldClass interface} {goals : family.Goals}
+    {length denom : ℕ} {Situation : Type} [Fintype Situation]
+    (situated : SituatedClass family goals length Situation)
+    (over : situated.members.card < denom * ∑ here, situated.cover here) :
+    ¬ SmallShare denom (∑ here, situated.cover here) situated.members.card :=
+  not_smallShare_of_gt over
+
 end AcornVerif.Kernel

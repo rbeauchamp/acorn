@@ -159,4 +159,30 @@ theorem cued_need (four : 4 ≤ interface.actions.word.toNat) (quiet : Bool → 
     solved.card ≤ 2 :=
   (cuedSituated four quiet win).need free visit solved each
 
+def cuedObservableSituated (four : 4 ≤ interface.actions.word.toNat)
+    (quiet : Bool → Percept interface) (win : Percept interface)
+    (differ : quiet false ≠ quiet true) :
+    ObservableSituatedClass (cuedDoors four quiet win) (cuedGoals four quiet win) 1 Bool where
+  toSituatedClass := cuedSituated four quiet win
+  feasible := fun index _ => ⟨fun _ => key four index.1 index.2, 1, Nat.le_refl 1, Nat.le_refl 1,
+    by
+      change path (cued four quiet win index.1 index.2) none
+        (fun _ => key four index.1 index.2) 1 = some true
+      simp [path, cued]⟩
+  distinguishable := fun first second apart => by
+    refine ⟨fun _ => key four false false, 0, Nat.zero_le 1, ?_⟩
+    cases first <;> cases second
+    · exact absurd rfl apart
+    · exact differ
+    · exact differ.symm
+    · exact absurd rfl apart
+
+theorem cued_not_smallShare10 (four : 4 ≤ interface.actions.word.toNat)
+    (quiet : Bool → Percept interface) (win : Percept interface) :
+    ¬ SmallShare defaultShareDenom
+      (∑ here, (cuedSituated four quiet win).cover here)
+      (cuedSituated four quiet win).members.card :=
+  not_smallShareSituated_of_gt (cuedSituated four quiet win)
+    (show cuedAll.toFinset.card < defaultShareDenom * ∑ _ : Bool, 1 by decide)
+
 end AcornVerif.Kernel

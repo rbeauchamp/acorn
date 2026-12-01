@@ -1,6 +1,7 @@
 module
 
 public import AcornVerif.Intent.MissionTheorem
+public import AcornVerif.Persistence
 public import AcornVerif.Retrace
 public import AcornVerif.VisitsClass
 public import Mathlib.Tactic.NormNum
@@ -598,5 +599,260 @@ theorem retrace_mission (stated : PaysAtGoals family goals pay met)
       fun _ => rfl)
 
 end mission
+
+section bridges
+
+theorem advanced_eq_advanceIter {Memory : Type} (advance : Memory → Memory) (initial : Memory) :
+    ∀ n, advanced advance initial n = StreamPostcondition.advanceIter advance initial n
+  | 0 => rfl
+  | n + 1 => congrArg advance (advanced_eq_advanceIter advance initial n)
+
+theorem kernelAgent_freezesFrom (pay : Percept interface → ℚ)
+    (other : WorldInterface.Agent (Percept interface) (Act interface)) (frozen : other.Memory)
+    (h : StreamPostcondition.FreezesAfterMemory other frozen) :
+    FreezesFrom (kernelAgent pay other) frozen := by
+  obtain ⟨advance, law⟩ := h
+  refine ⟨advance, fun later percept => ?_⟩
+  change (other.act (advanced advance frozen later) (percept, pay percept)).2 =
+    advance (advanced advance frozen later)
+  rw [advanced_eq_advanceIter]
+  exact law later (percept, pay percept)
+
+theorem recordAgent_freezesAfterMemory (agent : Agent interface) (frozen : agent.Memory)
+    (h : FreezesFrom agent frozen) :
+    StreamPostcondition.FreezesAfterMemory (recordAgent agent) frozen := by
+  obtain ⟨advance, law⟩ := h
+  refine ⟨advance, fun later given => ?_⟩
+  change (agent.act (StreamPostcondition.advanceIter advance frozen later) given.1).2 =
+    advance (StreamPostcondition.advanceIter advance frozen later)
+  rw [← advanced_eq_advanceIter]
+  exact law later given.1
+
+theorem kernelAgent_driven_eq (pay : Percept interface → ℚ)
+    (other : WorldInterface.Agent (Percept interface) (Act interface))
+    (percepts : ℕ → Percept interface) :
+    ∀ t, driven (kernelAgent pay other) percepts t =
+      StreamPostcondition.agentDriven other (fun u => (percepts u, pay (percepts u))) t
+  | 0 => rfl
+  | t + 1 => by
+    change (other.act (driven (kernelAgent pay other) percepts t)
+        (percepts t, pay (percepts t))).2 =
+      (other.act (StreamPostcondition.agentDriven other
+        (fun u => (percepts u, pay (percepts u))) t) (percepts t, pay (percepts t))).2
+    rw [kernelAgent_driven_eq pay other percepts t]
+
+theorem kernelAgent_feedbackDriven (pay : Percept interface → ℚ)
+    (other : WorldInterface.Agent (Percept interface) (Act interface))
+    (h : StreamPostcondition.RewardDriven other) :
+    FeedbackDriven pay (kernelAgent pay other) := by
+  intro first second time same
+  change (other.act (driven (kernelAgent pay other) first time) (first time, pay (first time))).1 =
+    (other.act (driven (kernelAgent pay other) second time) (second time, pay (second time))).1
+  rw [kernelAgent_driven_eq, kernelAgent_driven_eq]
+  exact h (fun u => (first u, pay (first u))) (fun u => (second u, pay (second u))) time same
+
+theorem feedbackDriven_runsAsRewardDriven (pay : Percept interface → ℚ)
+    {Index : Type} (member : Index → Postcondition.Member (Percept interface) (Act interface))
+    (counted : List Index) (length horizon lapses stopStep : ℕ)
+    (mode : StreamPostcondition.ComparisonMode)
+    (WithinBound : WorldInterface.Agent (Percept interface) (Act interface) → Prop)
+    (agent0 : WorldInterface.Agent (Percept interface) (Act interface))
+    (agent : Agent interface)
+    (hPays : ∀ (i : Index) (s : (member i).State),
+      (member i).reward s = pay ((member i).observe s))
+    (hFb : FeedbackDriven pay agent) :
+    StreamPostcondition.RunsAsRewardDriven
+      ⟨Percept interface, Act interface, Index, member, counted, length, horizon, lapses,
+        stopStep, mode, WithinBound, agent0⟩
+      (recordAgent agent) := by
+  by_cases hNe : Nonempty (Percept interface)
+  · classical
+    obtain ⟨p₀⟩ := hNe
+    let canon : ℚ → Percept interface := fun r =>
+      if hex : ∃ p, pay p = r then Classical.choose hex else p₀
+    have hPayCanon : ∀ p, pay (canon (pay p)) = pay p := by
+      intro p
+      have hex : ∃ q, pay q = pay p := ⟨p, rfl⟩
+      have hEq : canon (pay p) = Classical.choose hex := by simp [canon, hex]
+      rw [hEq]
+      exact Classical.choose_spec hex
+    let shadow : WorldInterface.Agent (Percept interface) (Act interface) :=
+      { Memory := agent.Memory
+        initial := agent.initial
+        act := fun m g => agent.act m (canon g.2) }
+    have hRev : StreamPostcondition.RewardDriven shadow := by
+      intro first second t same
+      have hMem : ∀ k, k ≤ t →
+          StreamPostcondition.agentDriven shadow first k =
+            StreamPostcondition.agentDriven shadow second k := by
+        intro k
+        induction k with
+        | zero => intro _; rfl
+        | succ k ih =>
+          intro hk
+          change (agent.act (StreamPostcondition.agentDriven shadow first k)
+              (canon (first k).2)).2 =
+            (agent.act (StreamPostcondition.agentDriven shadow second k)
+              (canon (second k).2)).2
+          rw [ih (Nat.le_of_succ_le hk), same k (Nat.le_of_succ_le hk)]
+      change (agent.act (StreamPostcondition.agentDriven shadow first t) (canon (first t).2)).1 =
+        (agent.act (StreamPostcondition.agentDriven shadow second t) (canon (second t).2)).1
+      rw [hMem t (Nat.le_refl t), same t (Nat.le_refl t)]
+    refine ⟨shadow, hRev, fun i t _ => ?_⟩
+    have hRecMem : ∀ k, ((member i).run (recordAgent agent) k).2 =
+        driven agent (fun u => (member i).observe ((member i).run (recordAgent agent) u).1)
+          k := by
+      intro k
+      induction k with
+      | zero => rfl
+      | succ k ih =>
+        change (agent.act ((member i).run (recordAgent agent) k).2
+            ((member i).observe ((member i).run (recordAgent agent) k).1)).2 =
+          (agent.act (driven agent
+            (fun u => (member i).observe ((member i).run (recordAgent agent) u).1) k)
+            ((member i).observe ((member i).run (recordAgent agent) k).1)).2
+        rw [ih]
+    have hShMem : ∀ k, ((member i).run shadow k).2 =
+        driven agent (fun u => canon ((member i).reward ((member i).run shadow u).1)) k := by
+      intro k
+      induction k with
+      | zero => rfl
+      | succ k ih =>
+        change (agent.act ((member i).run shadow k).2
+            (canon ((member i).reward ((member i).run shadow k).1))).2 =
+          (agent.act (driven agent
+            (fun u => canon ((member i).reward ((member i).run shadow u).1)) k)
+            (canon ((member i).reward ((member i).run shadow k).1))).2
+        rw [ih]
+    have hStateEq : ∀ t, ((member i).run (recordAgent agent) t).1 =
+        ((member i).run shadow t).1 := by
+      intro t
+      induction t using Nat.strong_induction_on with
+      | _ t ih =>
+        cases t with
+        | zero => rfl
+        | succ t =>
+          have hSt := ih t (Nat.lt_succ_self t)
+          have hActEq : ((recordAgent agent).act ((member i).run (recordAgent agent) t).2
+              ((member i).observe ((member i).run (recordAgent agent) t).1,
+                (member i).reward ((member i).run (recordAgent agent) t).1)).1 =
+            (shadow.act ((member i).run shadow t).2
+              ((member i).observe ((member i).run shadow t).1,
+                (member i).reward ((member i).run shadow t).1)).1 := by
+            change (agent.act ((member i).run (recordAgent agent) t).2
+                ((member i).observe ((member i).run (recordAgent agent) t).1)).1 =
+              (agent.act ((member i).run shadow t).2
+                (canon ((member i).reward ((member i).run shadow t).1))).1
+            rw [hRecMem t, hShMem t]
+            exact hFb _ _ t fun u hu => by
+              have huSt := ih u (Nat.lt_succ_of_le hu)
+              rw [hPays i, hPayCanon, ← huSt]
+          change (member i).step ((member i).run (recordAgent agent) t).1
+              ((recordAgent agent).act ((member i).run (recordAgent agent) t).2
+                ((member i).observe ((member i).run (recordAgent agent) t).1,
+                  (member i).reward ((member i).run (recordAgent agent) t).1)).1 =
+            (member i).step ((member i).run shadow t).1
+              (shadow.act ((member i).run shadow t).2
+                ((member i).observe ((member i).run shadow t).1,
+                  (member i).reward ((member i).run shadow t).1)).1
+          rw [hActEq, hSt]
+    exact hStateEq t
+  · refine ⟨recordAgent agent, ?_, fun _ _ _ => rfl⟩
+    intro first _ t _
+    exact absurd ⟨(first t).1⟩ hNe
+
+theorem visits_frozenShareAtMost (family : WorldClass interface) (goals : family.Goals)
+    (length horizon lapses denom bound : ℕ) (pay : Percept interface → ℚ)
+    (met : (index : family.Index) → (family.world index).State → Bool)
+    (counted : List family.Index) (agent : Agent interface)
+    {reference : World interface} {origin : reference.State}
+    (stated : PaysAtGoals family goals pay met)
+    (hidden : Conceals family goals reference origin)
+    (covered : Covered family (visitGoals goals length) bound)
+    (distinct : counted.Nodup) (small : SmallShare denom bound counted.length) :
+    (BigClass.frozenShareAtMost denom).holds
+      (visitsTrial family length horizon lapses pay met counted agent) :=
+  ⟨small.1, small.2.1, bound, small.2.2,
+    fun (other : WorldInterface.Agent (Percept interface) (Act interface)) frozen attempt =>
+      frozen_bound family goals length horizon lapses pay met counted agent stated hidden covered
+        distinct other frozen attempt⟩
+
+theorem visits_bigWithShare (family : WorldClass interface) (goals : family.Goals)
+    (length horizon lapses denom bound : ℕ) (pay : Percept interface → ℚ)
+    (met : (index : family.Index) → (family.world index).State → Bool)
+    (counted : List family.Index) (agent : Agent interface)
+    {reference : World interface} {origin : reference.State}
+    (stated : PaysAtGoals family goals pay met)
+    (hidden : Conceals family goals reference origin)
+    (covered : Covered family (visitGoals goals length) bound)
+    (feasible : ∀ index, Feasible (visitGoals goals length index) (family.start index))
+    (distinct : counted.Nodup) (small : SmallShare denom bound counted.length) :
+    (BigClass.bigClassWithShare denom).Meets
+      (visitsTrial family length horizon lapses pay met counted agent) :=
+  BigClass.bigClassWithShare_meets.mpr
+    ⟨visits_goalsReachable family goals length horizon lapses pay met counted agent stated feasible,
+      visits_goalsConcealed family goals length horizon lapses pay met counted agent stated hidden,
+      visits_frozenShareAtMost family goals length horizon lapses denom bound pay met counted agent
+        stated hidden covered distinct small,
+      visits_successShows family goals length horizon lapses pay met counted agent stated,
+      visits_attemptsRecur family length horizon lapses pay met counted agent⟩
+
+theorem visits_achieves_bounded (family : WorldClass interface) (goals : family.Goals)
+    (length horizon lapses bound : ℕ) (pay : Percept interface → ℚ)
+    (met : (index : family.Index) → (family.world index).State → Bool)
+    (counted : List family.Index) (agent : Agent interface)
+    {reference : World interface} {origin : reference.State}
+    (stated : PaysAtGoals family goals pay met)
+    (hidden : Conceals family goals reference origin)
+    (covered : Covered family (visitGoals goals length) bound) (distinct : counted.Nodup)
+    {limit : ℕ} (separates : SeparatesBy family goals length bound counted limit agent)
+    (room : limit + lapses < horizon)
+    (retains : RetainsBut family goals length horizon lapses agent) :
+    Postcondition.boundedPostcondition.Meets
+      (visitsTrial family length horizon lapses pay met counted agent) := by
+  have hm := Postcondition.postcondition_meets.mp
+    (visits_achieves family goals length horizon lapses pay met counted agent stated hidden covered
+      distinct separates room retains)
+  refine Postcondition.boundedPostcondition_meets.mpr
+    ⟨distinct,
+      fun A B hA hB n k _ _ => hm.1 A B hA hB n k,
+      ?_, hm.2.2.1,
+      fun index attempt later order room' _ solved => ?_⟩
+  · obtain ⟨n, hroom, hmore⟩ := hm.2.1
+    exact ⟨n, hroom, fun B hB k _ => hmore B hB k⟩
+  · obtain ⟨again, low, high, once⟩ := retains.again index attempt later order room'
+      ((solves_iff family goals length horizon lapses pay met counted agent stated
+        (recordAgent agent) index attempt).mp solved)
+    exact ⟨again, low, high,
+      (solves_iff family goals length horizon lapses pay met counted agent stated
+        (recordAgent agent) index again).mpr once⟩
+
+theorem visits_modeABounded_mission {family : WorldClass interface} {goals : family.Goals}
+    {length horizon lapses bound : ℕ} {pay : Percept interface → ℚ}
+    {met : (index : family.Index) → (family.world index).State → Bool}
+    {counted : List family.Index} {reference : World interface} {origin : reference.State}
+    (stated : PaysAtGoals family goals pay met)
+    (hidden : Conceals family goals reference origin)
+    (covered : Covered family (visitGoals goals length) bound)
+    (feasible : ∀ index, Feasible (visitGoals goals length index) (family.start index))
+    (distinct : counted.Nodup) {agent : Agent interface}
+    {updates : agent.Memory → Percept interface × ℚ → List OneStream.Update}
+    {work : agent.Memory → Percept interface × ℚ → ℕ} {resume : agent.Memory → agent.Memory}
+    {limit : ℕ} (separates : SeparatesBy family goals length bound counted limit agent)
+    (room : limit + lapses < horizon)
+    (retains : RetainsBut family goals length horizon lapses agent)
+    (stream : ∀ index, OneStream.oneStream.Meets
+      ((visitsRung family length horizon lapses pay met counted agent updates work
+        resume).learner index)) :
+    ModeABoundedMission
+      (visitsRung family length horizon lapses pay met counted agent updates work resume) :=
+  ModeABoundedMission.of_records
+    (visits_big family goals length horizon lapses pay met counted agent stated hidden covered
+      feasible distinct separates.separates.finds.many)
+    stream
+    (visits_achieves_bounded family goals length horizon lapses bound pay met counted agent stated
+      hidden covered distinct separates room retains)
+
+end bridges
 
 end AcornVerif.MissionVisits

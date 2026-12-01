@@ -508,4 +508,161 @@ theorem blindSolvable_covered {family : WorldClass interface} {goals : family.Go
     members.card ≤ bound :=
   covered actions members (fun index _ => solves index)
 
+def defaultShareDenom : ℕ := 10
+
+def SmallShare (denom cover total : ℕ) : Prop :=
+  2 ≤ denom ∧ 0 < total ∧ denom * cover ≤ total
+
+theorem SmallShare.lt_of_cover_pos {denom cover total : ℕ}
+    (small : SmallShare denom cover total) (pos : 0 < cover) :
+    cover < total := by
+  obtain ⟨two, _, bound⟩ := small
+  have twice : 2 * cover ≤ denom * cover := Nat.mul_le_mul_right cover two
+  omega
+
+theorem SmallShare.mono_denom {low high cover total : ℕ} (lowTwo : 2 ≤ low)
+    (order : low ≤ high) (small : SmallShare high cover total) :
+    SmallShare low cover total :=
+  ⟨lowTwo, small.2.1, (Nat.mul_le_mul_right cover order).trans small.2.2⟩
+
+theorem not_smallShare_of_gt {denom cover total : ℕ} (over : total < denom * cover) :
+    ¬ SmallShare denom cover total :=
+  fun small => Nat.not_lt.mpr small.2.2 over
+
+structure SmallShareConcealedClass (family : WorldClass interface) (goals : family.Goals)
+    (len k denom : ℕ) extends ConcealedClass family goals len k where
+  smallShare : SmallShare denom k members.card
+
+abbrev ConcealedClass10 (family : WorldClass interface) (goals : family.Goals)
+    (len k : ℕ) : Type _ :=
+  SmallShareConcealedClass family goals len k defaultShareDenom
+
+def codeWorld (interface : Interface) (shown : Percept interface) : World interface where
+  State := ℕ × ℕ
+  step := fun state action =>
+    (state.1 + 1, state.2 + if action.val = 1 then 2 ^ state.1 else 0)
+  percept := fun _ => shown
+
+def encodeBits (actions : ℕ → Act interface) : ℕ → ℕ
+  | 0 => 0
+  | time + 1 => encodeBits actions time + if (actions time).val = 1 then 2 ^ time else 0
+
+theorem codeWorld_path (shown : Percept interface) (actions : ℕ → Act interface) (time : ℕ) :
+    path (codeWorld interface shown) (0, 0) actions time = (time, encodeBits actions time) := by
+  induction time with
+  | zero => rfl
+  | succ time ih =>
+    change (codeWorld interface shown).step
+      (path (codeWorld interface shown) (0, 0) actions time) (actions time) = _
+    rw [ih]
+    rfl
+
+def bitActions (two : 2 ≤ interface.actions.word.toNat) (target step : ℕ) : Act interface :=
+  if (target / 2 ^ step) % 2 = 1 then ⟨1, by omega⟩ else ⟨0, by omega⟩
+
+theorem encodeBits_bitActions (two : 2 ≤ interface.actions.word.toNat) (target : ℕ) :
+    ∀ width, encodeBits (bitActions two target) width = target % 2 ^ width
+  | 0 => (Nat.mod_one target).symm
+  | width + 1 => by
+    have ih := encodeBits_bitActions two target width
+    have split : target % 2 ^ (width + 1) =
+        target % 2 ^ width + 2 ^ width * ((target / 2 ^ width) % 2) := by
+      have divMod := Nat.div_add_mod target (2 ^ width)
+      have qMod := Nat.div_add_mod (target / 2 ^ width) 2
+      have powNext : 2 ^ (width + 1) = 2 ^ width * 2 := Nat.pow_succ 2 width
+      have h1 : target = 2 ^ (width + 1) * (target / 2 ^ width / 2) +
+          (target % 2 ^ width + 2 ^ width * ((target / 2 ^ width) % 2)) := by
+        rw [powNext]
+        have mulEq : 2 ^ width * (target / 2 ^ width) =
+            2 ^ width * 2 * (target / 2 ^ width / 2) +
+              2 ^ width * ((target / 2 ^ width) % 2) := by
+          calc 2 ^ width * (target / 2 ^ width)
+              = 2 ^ width * (2 * (target / 2 ^ width / 2) + (target / 2 ^ width) % 2) := by
+                rw [qMod]
+            _ = 2 ^ width * (2 * (target / 2 ^ width / 2)) +
+                2 ^ width * ((target / 2 ^ width) % 2) := Nat.mul_add ..
+            _ = 2 ^ width * 2 * (target / 2 ^ width / 2) +
+                2 ^ width * ((target / 2 ^ width) % 2) := by rw [Nat.mul_assoc]
+        omega
+      have hlt : target % 2 ^ width + 2 ^ width * ((target / 2 ^ width) % 2) <
+          2 ^ (width + 1) := by
+        have m1 : target % 2 ^ width < 2 ^ width := Nat.mod_lt _ (Nat.pow_pos (by decide))
+        have m2 : (target / 2 ^ width) % 2 < 2 := Nat.mod_lt _ (by decide)
+        rw [powNext]
+        have mulLe : 2 ^ width * ((target / 2 ^ width) % 2) ≤ 2 ^ width * 1 :=
+          Nat.mul_le_mul_left _ (by omega)
+        omega
+      conv_lhs => rw [h1]
+      rw [Nat.mul_add_mod, Nat.mod_eq_of_lt hlt]
+    rw [encodeBits, ih, split]
+    unfold bitActions
+    rcases Nat.mod_two_eq_zero_or_one (target / 2 ^ width) with h0 | h1
+    · rw [h0]
+      simp
+    · rw [h1]
+      simp
+
+abbrev codeDoors (interface : Interface) (shown : Percept interface) (width : ℕ) :
+    WorldClass interface where
+  Index := Fin (2 ^ width)
+  world := fun _ => codeWorld interface shown
+  start := fun _ => (0, 0)
+
+def codeDoorsGoals (shown : Percept interface) (width : ℕ) :
+    (codeDoors interface shown width).Goals :=
+  fun code => ⟨fun state => state = (width, code.val), width⟩
+
+theorem codeDoors_met (shown : Percept interface) (width : ℕ) (code : Fin (2 ^ width))
+    (actions : ℕ → Act interface)
+    (met : (visitGoals (codeDoorsGoals shown width) width code).MetBy
+      ((codeDoors interface shown width).start code) actions) :
+    code.val = encodeBits actions width := by
+  obtain ⟨time, _, _, reached⟩ := met
+  rw [codeWorld_path] at reached
+  have parts := Prod.mk.inj reached
+  have eqTime : time = width := parts.1
+  subst eqTime
+  exact parts.2.symm
+
+theorem codeDoors_covered (shown : Percept interface) (width : ℕ) :
+    Covered (codeDoors interface shown width)
+      (visitGoals (codeDoorsGoals shown width) width) 1 := by
+  intro actions solved each
+  refine Finset.card_le_one.mpr (fun first inFirst second inSecond => Fin.ext ?_)
+  exact (codeDoors_met shown width first actions (each first inFirst)).trans
+    (codeDoors_met shown width second actions (each second inSecond)).symm
+
+theorem codeDoors_feasible (two : 2 ≤ interface.actions.word.toNat) (shown : Percept interface)
+    {width : ℕ} (pos : 1 ≤ width) (code : Fin (2 ^ width)) :
+    Feasible (visitGoals (codeDoorsGoals shown width) width code)
+      ((codeDoors interface shown width).start code) := by
+  refine ⟨bitActions two code.val, width, pos, Nat.le_refl width, ?_⟩
+  change path (codeWorld interface shown) (0, 0) (bitActions two code.val) width = (width, code.val)
+  rw [codeWorld_path, encodeBits_bitActions, Nat.mod_eq_of_lt code.isLt]
+
+def codeDoors_smallShareConcealed (two : 2 ≤ interface.actions.word.toNat)
+    (shown : Percept interface) (width denom : ℕ) (pos : 1 ≤ width) (twoDenom : 2 ≤ denom)
+    (enough : denom ≤ 2 ^ width) :
+    SmallShareConcealedClass (codeDoors interface shown width)
+      (codeDoorsGoals shown width) width 1 denom where
+  reference := codeWorld interface shown
+  origin := (0, 0)
+  conceals := fun _ _ _ _ => rfl
+  covered := codeDoors_covered shown width
+  feasible := codeDoors_feasible two shown pos
+  members := Finset.univ
+  large := by
+    rw [Finset.card_univ, Fintype.card_fin]
+    omega
+  smallShare := by
+    refine ⟨twoDenom, ?_, ?_⟩
+    · rw [Finset.card_univ, Fintype.card_fin]
+      exact Nat.pow_pos (by decide)
+    · rw [Finset.card_univ, Fintype.card_fin, Nat.mul_one]
+      exact enough
+
+def codeDoors10 (two : 2 ≤ interface.actions.word.toNat) (shown : Percept interface) :
+    ConcealedClass10 (codeDoors interface shown 4) (codeDoorsGoals shown 4) 4 1 :=
+  codeDoors_smallShareConcealed two shown 4 defaultShareDenom (by decide) (by decide) (by decide)
+
 end AcornVerif.Kernel

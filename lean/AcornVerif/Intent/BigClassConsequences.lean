@@ -238,4 +238,47 @@ theorem doors_served (total : List Rat → Rat) (pay : Rat) (X : Agent (Option B
     (h : Fair total pay) : Served (doors total pay X) :=
   ⟨finder, doors_finder_meets total pay h⟩
 
+theorem doors_fails_bigClass10 (total : List Rat → Rat) (pay : Rat)
+    (X : Agent (Option Bool) Bool) :
+    ¬ bigClass10.Meets (doors total pay X) := by
+  intro h
+  obtain ⟨_, _, ⟨_, _, k, hMul, hBound⟩, _, _⟩ := bigClassWithShare_meets.mp h
+  have hLen : (doors total pay X).counted.length = 2 := rfl
+  rw [hLen] at hMul
+  have hOne : (doors total pay X).solvedCount (always (Obs := Option Bool) true) 0 = 1 :=
+    (doors_solvedCount total pay X (always true) 0).trans
+      (by rw [doors_solves, doors_solves]; rfl)
+  have hLe := hBound (always (Obs := Option Bool) true) (always_keepsNothing true) 0
+  omega
+
+def noFrozenSolvesMoreThanTenth : Consequence Trial :=
+  ⟨"no agent that keeps nothing of its experience solves more than a tenth of the counted members \
+    on an attempt", .entailment, fun w =>
+    ∀ B : Agent w.Obs w.Act, KeepsNothing B → ∀ n, 10 * w.solvedCount B n ≤ w.counted.length⟩
+
+theorem noFrozenSolvesMoreThanTenth_holds :
+    noFrozenSolvesMoreThanTenth.HoldsOf bigClass10 := by
+  intro w hw B hB n
+  obtain ⟨_, _, k, hMul, hBound⟩ := (bigClassWithShare_meets.mp hw).2.2.1
+  exact Nat.le_trans (Nat.mul_le_mul_left 10 (hBound B hB n)) hMul
+
+def firstAttemptAtMostTenth : Consequence Trial :=
+  ⟨"on its first attempt, every agent solves at most a tenth of the counted members", .entailment,
+    fun w => ∀ A : Agent w.Obs w.Act, 10 * w.solvedCount A 0 ≤ w.counted.length⟩
+
+theorem firstAttemptAtMostTenth_holds :
+    firstAttemptAtMostTenth.HoldsOf bigClass10 := by
+  intro w hw A
+  obtain ⟨_, ⟨R, hR⟩, ⟨_, _, k, hMul, hfrozen⟩, _, _⟩ := bigClassWithShare_meets.mp hw
+  have hLe : w.solvedCount A 0 ≤ w.solvedCount (script R A) 0 := by
+    show (w.counted.filter fun i => w.solves A i 0).length ≤
+      (w.counted.filter fun i => w.solves (script R A) i 0).length
+    apply filter_length_mono
+    intro i hi
+    obtain ⟨t, ht, hg⟩ := (solves_first_iff w A i).mp hi
+    obtain ⟨t', ht', hg'⟩ := script_meets R (w.member i) A (fun t h => hR A i t h) t hg
+    exact (solves_first_iff w (script R A) i).mpr ⟨t', Nat.lt_of_le_of_lt ht' ht, hg'⟩
+  exact Nat.le_trans (Nat.mul_le_mul_left 10 (Nat.le_trans hLe
+    (hfrozen (script R A) (script_keepsNothing R A) 0))) hMul
+
 end AcornVerif.Intent.BigClass
