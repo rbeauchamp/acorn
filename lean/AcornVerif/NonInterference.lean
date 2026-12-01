@@ -438,4 +438,96 @@ theorem hardcodedCue_fails_obsRelabelInvariant {iface : Interface}
       simp at hVal
     simp [h1, hNe] at hMet
 
+def rewardedTargetWorld {iface : Interface} (target : Act iface)
+    (quiet hit : Percept iface) : Kernel.World iface where
+  State := Bool
+  step _ action := decide (action = target)
+  percept state := if state then hit else quiet
+
+theorem equiToggleLearner_relabel_loop_eq {iface : Interface}
+    (two : iface.actions.word.toNat = 2) (rewardHit : Binary32 → Bool)
+    (σ : ObsBijection iface) (world : Kernel.World iface) (start : world.State)
+    (seed : Fin 2) (t : ℕ) :
+    Kernel.loop (relabelWorld σ world)
+        (equiToggleLearner two (fun p => rewardHit p.reward) seed) start t =
+      Kernel.loop world
+        (equiToggleLearner two (fun p => rewardHit p.reward) seed) start t := by
+  induction t with
+  | zero => rfl
+  | succ t ih =>
+    change Kernel.interact (relabelWorld σ world)
+        (equiToggleLearner two (fun p => rewardHit p.reward) seed)
+        (Kernel.loop (relabelWorld σ world)
+          (equiToggleLearner two (fun p => rewardHit p.reward) seed) start t) =
+      Kernel.interact world (equiToggleLearner two (fun p => rewardHit p.reward) seed)
+        (Kernel.loop world (equiToggleLearner two (fun p => rewardHit p.reward) seed) start t)
+    rw [ih]
+    generalize Kernel.loop world
+      (equiToggleLearner two (fun p => rewardHit p.reward) seed) start t = pair
+    simp only [Kernel.interact, relabelWorld, equiToggleLearner, σ.preservesReward]
+
+theorem equiToggleLearner_obsRelabelInvariant {iface : Interface}
+    (two : iface.actions.word.toNat = 2)
+    (p0 hit : Percept iface) (rewardHit : Binary32 → Bool)
+    (hQuiet : rewardHit p0.reward = false) (hHit : rewardHit hit.reward = true) :
+    ObsRelabelInvariant
+      (rewardedTargetWorld (iface := iface) ⟨0, iface.actions.positive⟩ p0 hit)
+      false (fun tr => tr 2 = true ∧ tr 3 = true)
+      (equiToggleLearner two (fun p => rewardHit p.reward)) := by
+  intro σ seed
+  have hS2 : Kernel.stateAt
+      (relabelWorld σ (rewardedTargetWorld (iface := iface) ⟨0, iface.actions.positive⟩ p0 hit))
+      (equiToggleLearner two (fun p => rewardHit p.reward) seed) false 2 =
+      Kernel.stateAt (rewardedTargetWorld (iface := iface) ⟨0, iface.actions.positive⟩ p0 hit)
+        (equiToggleLearner two (fun p => rewardHit p.reward) seed) false 2 :=
+    congrArg Prod.fst (equiToggleLearner_relabel_loop_eq two rewardHit σ _ false seed 2)
+  have hS3 : Kernel.stateAt
+      (relabelWorld σ (rewardedTargetWorld (iface := iface) ⟨0, iface.actions.positive⟩ p0 hit))
+      (equiToggleLearner two (fun p => rewardHit p.reward) seed) false 3 =
+      Kernel.stateAt (rewardedTargetWorld (iface := iface) ⟨0, iface.actions.positive⟩ p0 hit)
+        (equiToggleLearner two (fun p => rewardHit p.reward) seed) false 3 :=
+    congrArg Prod.fst (equiToggleLearner_relabel_loop_eq two rewardHit σ _ false seed 3)
+  rw [hS2, hS3]
+  have hNe : (⟨1, by omega⟩ : Act iface) ≠ ⟨0, iface.actions.positive⟩ := by
+    intro same
+    have hVal := congrArg Fin.val same
+    simp at hVal
+  rcases seed with ⟨v, hv⟩
+  match v with
+  | 0 =>
+    simp [Kernel.stateAt, Kernel.loop, Kernel.interact, rewardedTargetWorld,
+      equiToggleLearner, hHit]
+  | 1 =>
+    simp [Kernel.stateAt, Kernel.loop, Kernel.interact, rewardedTargetWorld,
+      equiToggleLearner, hQuiet, hHit, hNe]
+  | _ + 2 => omega
+
+theorem hardcodedCue_fails_rewardedTarget_obsRelabelInvariant {iface : Interface}
+    (two : 2 ≤ iface.actions.word.toNat)
+    (p0 p1 hit : Percept iface) (sameRew : p0.reward = p1.reward)
+    (readCue : Percept iface → Bool)
+    (h0 : readCue p0 = false) (h1 : readCue p1 = true) (hHit : readCue hit = false) :
+    (Kernel.stateAt
+        (rewardedTargetWorld (iface := iface) ⟨0, iface.actions.positive⟩ p0 hit)
+        (hardcodedCueAgent two readCue) false 2 = true ∧
+      Kernel.stateAt
+        (rewardedTargetWorld (iface := iface) ⟨0, iface.actions.positive⟩ p0 hit)
+        (hardcodedCueAgent two readCue) false 3 = true) ∧
+      ¬ ObsRelabelInvariant
+        (rewardedTargetWorld (iface := iface) ⟨0, iface.actions.positive⟩ p0 hit)
+        false (fun tr => tr 2 = true ∧ tr 3 = true)
+        (fun _ : Unit => hardcodedCueAgent two readCue) := by
+  classical
+  have hNe : (⟨1, two⟩ : Act iface) ≠ ⟨0, iface.actions.positive⟩ := by
+    intro same
+    have hVal := congrArg Fin.val same
+    simp at hVal
+  constructor
+  · simp [Kernel.stateAt, Kernel.loop, Kernel.interact, rewardedTargetWorld,
+      hardcodedCueAgent, h0, hHit]
+  · intro inv
+    have hMet := (inv (swapPercepts p0 p1 sameRew) ()).1
+    simp [Kernel.stateAt, Kernel.loop, Kernel.interact, relabelWorld, rewardedTargetWorld,
+      swapPercepts, hardcodedCueAgent, h1, hNe] at hMet
+
 end AcornVerif.NonInterference

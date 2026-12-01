@@ -454,9 +454,11 @@ theorem inhabited_draft :
           beatsPublicSolver := fun _ _ =>
             polyTwoPhaseHitTask_freezes_fails draftQuietPercept draftHitPercept draftConstPolyAgent
               (hConstFree.freezesOnClass (polyTwoPhaseClass draftQuietPercept draftHitPercept) 2)
+          constituentsNonempty := fun hNe => False.elim (hNe rfl)
           constituentsFail := fun hNe => False.elim (hNe rfl)
           naiveWiringFails := fun hNe => False.elim (hNe rfl)
-          nonDecomposable := fun hNe => False.elim (hNe rfl) }
+          nonDecomposable := fun hNe => False.elim (hNe rfl)
+          nonFactorized := fun hNe => False.elim (hNe rfl) }
       actionPermInvariant := fun secret π _ =>
         ⟨PolyKernel.actionAt
             (permutePolyWorld π (polyTwoPhaseWorld draftQuietPercept draftHitPercept secret))
