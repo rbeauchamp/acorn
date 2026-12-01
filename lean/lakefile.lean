@@ -416,7 +416,7 @@ require mathlib from git
   "https://github.com/leanprover-community/mathlib4" @ "v4.36.0"
 
 require regula from git
-  "https://github.com/rbeauchamp/regula" @ "v0.16.1"
+  "https://github.com/rbeauchamp/regula" @ "v0.16.2"
 
 require "lean-intent" from git
   "https://github.com/rbeauchamp/lean-intent" @ "v0.5.0"

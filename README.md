@@ -192,7 +192,7 @@ research.
 Within Acorn's work, a [*discovery*](docs/roadmap.md#glossary) is an executable
 algorithm or closed-loop algorithmic composition nobody has published (certified
 in two stages: zero-run Stage-1 Candidate Discovery by Lean proofs and blind
-referees, then post-merge Stage-2 Validated Discovery by private blind measured
+referees, then post-merge Stage-2 Validated Discovery by blind measured
 runs). Implementing, repairing, or routinely wiring a published algorithm,
 however well adapted and completely proved, is prior-art work (and much of Acorn
 so far is that), and pure impossibility proofs are interim theory; neither is

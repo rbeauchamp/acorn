@@ -20,8 +20,9 @@ review, from a reviewer assigned under the protocol's rule of assignment
 single-maintainer standing designation applies), or the maintainers'
 validation pipeline's review. Any model reviewer must run in an independent
 fresh session that took no part in writing, fixing, or advising on the work
-(no same-session self-review). That review, a comment
-on the pull request, decides whether the work is accepted. Never report work as complete on the
+(no same-session self-review). That review—a referee's report or short review
+comment on the pull request, or the validation pipeline's review for a
+pipeline-passed ordinary change—decides whether the work is accepted. Never report work as complete on the
 strength of this review.
 
 1. Identify the intended diff, relevant callers and claimed behavior. Preserve

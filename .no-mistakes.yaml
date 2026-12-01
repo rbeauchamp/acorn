@@ -21,6 +21,14 @@
 commands:
   test: ./scripts/gate.sh
 
+# Deterministic linting (`--wfail`, Regula, lean-intent, frame-check, owners-log, and pinned
+# no-comments) is owned by ./scripts/gate.sh (commands.test above). Setting
+# lint.covered_by_test: true (read only from the trusted default branch) keeps the pipeline's
+# housekeeping pass doc-only without faking commands.lint, while leaving commands.test intact
+# and still running any machine-local lint.additional checks if configured.
+lint:
+  covered_by_test: true
+
 # Dependency provisioning, the largest part of a run from nothing, is reused across runs. For each
 # run's base commit on the default branch, no-mistakes runs the command once and stores
 # lean/.lake/packages: the locked dependency checkouts, their build outputs, and the pinned no-comments binary. A run starts from a
@@ -229,6 +237,8 @@ test:
     A change has a surface when it alters what one of those programs does, accepts, prints, renders or writes when it runs, or when it alters the viewer specification in docs/viewer-ux.md. Its verdict is go, no-go or inconclusive, never no-surface, even when proofs settle most of its claims. Proofs and the gate settle what they state. Derive a runtime claim for what they do not reach, such as the compiled program's arguments, files, sockets, process lifetime, output or rendering, and drive that claim, as the directions below allow.
 
     A change has no surface when it leaves the behaviour of all those programs as it was and does not modify docs/viewer-ux.md: proofs and other modules that no such program executes, other documents, comments, the audit tools, the gate and this configuration. The gate's result, derivation or reading settle its claims, so run no program for it and return no-surface. The build embeds a digest of every Lean and C source in the native entry points, so any such edit changes that digest; that alone is not a surface.
+
+    What a passing gate establishes. A passing ./scripts/gate.sh on the exact commit under validation already establishes compilation (--wfail), boundary, native, ownership, and corpus audits, Regula kernel replay (./scripts/regula.sh), lean-intent (intent-check), frame-check, owners-log (check-owners-log), and the pinned no-comments ratchet check. Once ./scripts/gate.sh has passed on that commit, never launch redundant ad-hoc lean --run or lake env lean kernel-replay scripts. If ./scripts/gate.sh or ./scripts/regula.sh fails and a diagnostic probe of a named Regula failure is needed (still obeying the rule on learners and never stepping the agent or a learner), run every such diagnostic probe bounded under no-mistakes admit --memory 12GiB --limit "none; bounded diagnostic Regula-failure probe" --timeout 4m -- ... and never as an unbounded lean --run or lake env lean invocation.
 
     The closed list. The lines below are the complete list of the invocations of Acorn's executables that a step may drive without the owner's authorization. An Acorn executable is a program that lean/lakefile.lean declares, and the scripts and commands that run those programs count with them: scripts/start.sh, scripts/gate.sh, scripts/verify.sh, scripts/regula.sh, and ./scripts/lean.sh exe or lake exe followed by a program's name. The list is policy. Each entry is written out exactly, token for token, and an invocation that is not written here needs the owner's authorization, stated in the change's intent, whether or not it would step a learner. The list says nothing about what an unlisted invocation does: being left off is no statement that an invocation steps a learner, and some invocations are left off that would, by their source, step nothing. They are left off as policy, to keep the list closed and exact. Such a drive is not forbidden for ever: it is made on the owner's authorization, or it is added here by a reviewed change to this runbook once its source has been read. A step does not decide an unlisted invocation for itself during a run. A spelling that differs from an entry in one character is another invocation, and so is asking a program for help. A step never follows a program's printed advice to run another command without first finding that command on this list.
 
