@@ -139,292 +139,34 @@ private def iterStep : Nat → Nat → Nat
   | 0, v => v
   | n + 1, v => iterStep n (stepNat v)
 
-private def invBasisList : List Nat := [
-  0x0000000000000000000000000000000000000000000000000000000000000001,
-  0xf2c9adf7af0df9f465ab73f77cd3a2ef3c25140c5c9c3038e1dedd95ca1747bb,
-  0x0b460444ac625d79b203cd6b025af2f4ac2a3bb3949b9b88bb714d51dc513ff9,
-  0x3551458e3890805b945c1b47157b3a5e69b3afa458ab4f609978da00617ff5df,
-  0xdf47767c553f3001a1d225b497038b0a8296cd3a1e5e73c9d37648a6a077762c,
-  0x919955f819cf734aae74a0c3528773bf594698cbe24c201bf75bb029e5370af6,
-  0x4f360160b8ba7f5839a35309544b938097aa4026f3c3246637d527114e9e5c03,
-  0x878e684570dd1a2fb420385235f699a998ad6fbb19907ff9f2e21b93d5c0bb00,
-  0x0877ae21c02c2f0d8f023f169078d5ba155bf47e5d123c6966f8bfa66bbe07f2,
-  0x8443be2e129ae113b575190e092eda0c4bb3d7964eac24622d80c1e9a8aa51f3,
-  0xac86331b906f1879278675f2f91c33f2d73e6d9fcc56dc6d5524f5ae275f3594,
-  0x8c7bd673189f29a00644c1bc411593687c063b2b45b0e0377787b22ce9a70db6,
-  0x8b48e6dc3ee323f718ef9aeba1ebda63ee156c10a348d0b758e9ccb2c611da0f,
-  0x3c0983725f6e0a82965f304d65de789c2c8f887cb776dbdb9298aadf12472bf2,
-  0x0ce2bb4c57d9bd28a735e07cef04e43c8fa63333b1f5e002019a9a8e232b213e,
-  0x48f60e0a500cd7ea18f2b39ee60290def1e935bdc1e2ffeb161296e849eab201,
-  0x9214069e88fd4d32d92800681171d7541cda6a0b12e646193d5c2497d0a5f6af,
-  0xf765117ab7bdca5917e70b6aebd99d35693efad2fb24dec4f9ef5c4b4297aafc,
-  0xec48e053e19f460ef691f5491ccc7ca8d85501b197b93a9ad5ffa09be83e4edb,
-  0x81478d3e7da97a2d9c785136f3f04442aef9a71b507f20b6e47cca56aa7a9e45,
-  0x96d538ee43b0728a2a28e01c5b87169df7aebae792938ce632a5976409e10449,
-  0x052e56790d730b665e764f0de28c69d6382056c0236744ff6502769bd863b017,
-  0x0059775805a2f1a9e797c407f95007f2e605a4f1a6154310e9218c028ab2d984,
-  0x55759818f8a22dc5c56d946938bbef5c0ce147d9cb4de6d20c06b110e316b421,
-  0xb7e0cf5459a9150148908641c2e7c7d9f537dc2a55eb94c88e9c9f82d5c01a0b,
-  0x3a74ea63bdaf892e80beaa8c5383564fa427c620cf849a7398b05dc2f0cc9f5a,
-  0x1f7e55eca1bd520677be006d8e34b9665fb54310b7773899b6e4e17452361fb6,
-  0xe23a606b789ae0b17e3198ec56ed9af4f993df6acf0de2a732c2827db3c507b6,
-  0xfac451a8560880a12c127103ebaee67070e91848508324138cf300c012cbfd02,
-  0x845ed8a3a86fa7347123109ca8d5472bc280f77498b87365a1a9c29fa49d9243,
-  0xde2e2570cac9424f5150daa66b71f2e901b7dd57563489b91f583c2ca02be3d3,
-  0xe95777bc2e70a59eb57fbbfd9f6292bbd2792aa0670378e213dedbbd61139002,
-  0x5691044a4901cbd416aa594bfce5e38517602b0c5be0e539ed60f057a9c9bdf6,
-  0x1f62a7cd1b67f0a4cb1051648c6d9b00c94489d5c39ccfd026a76adba409a306,
-  0x5bf0110a1b2e33841ac5015891119a4b65fb0b5dc079a7740f6392847d2ce324,
-  0xa9cefbb2398fde751a075e9c8d033999d6ab7cb1cf3dbf4733eaf5f8a952c432,
-  0x8197a7371801283f05095cfacbdbec99116e83b0893f4bb9c585577028ee41a9,
-  0xc3cfb69a0840156fc1ad4d65fb58a271fe2d5f79346d7c065a6b9b9c74f00926,
-  0x442fa7f8fec3fde23f315234282ac158ae5cd073d8054526ee6c5139d5e7ff7d,
-  0xc5ccfa104c4ea917c8c3bc7bdde4f53bd803da661447c47bef897c5fca45ede6,
-  0x3541748facd1b46868bed551f2ab30fdeeecf5b3515237de78b96d75f6344bde,
-  0xd90a7d792d282235eff7a1722f49a007ed616b462ebb003479403bb048fd8d83,
-  0x934c81c6d9b632a9f3dd52ad03800717900ca6c845043fbcec1de38eb7216bb6,
-  0x1ffb87dd592a5db160f711ad7a70cbeb3191b42b49c4613eb55dad8aaa6c7531,
-  0xdf151fadca38f28b46d1e95bbd70287e44b7c6dd26a4d1c230ad372015834ff9,
-  0x784d601d889e9508ab04072506a8b174f5278c34e9430c94aa7b06e0af15bc30,
-  0xece66530c6962977860b3d87e954b8dcf4a98d21e525e3dc53b9f0dbcbb0f508,
-  0x110d6660856a26f51ab823bd6fd53955fd362620f6c3b74d20c0f82e2faf52c9,
-  0x13731e8f7e052045c917769561b48b6cc92c593c3dcbf9d93d90bd5c686b1033,
-  0xe13618d737a989ea1ee7a32ea1e8b4d21ce38f67eeecc1f8a114a8ea5551277f,
-  0xe3b5d2841d30ddf22e6c3ccdce4b63452df24aac7dc3004ef9e7424484c45807,
-  0xb84cb22cfc89e93a2ee3286f22eba23fd993cfb863226cf8ce5a2745bb4be98b,
-  0xdd1605839d4476f956b883a3c7ff63a33cf08321c5410af1b4fc494cc05e5350,
-  0xc1a8e347ef8a8d9eb3a06220e9608f49990082b39b08383d853d019d7000d8d4,
-  0xcbd1a53b7d01d3f3d5e6b80f7790c995e0bb7574018ea3980727bfa7a6933345,
-  0x2e430dcc18c87e7b62625db74347e6bda17fd27d64485c93bb902e31f17dfba3,
-  0xd356e8ce367ae60a4e10de3b84f7807cb82d58f851fe8a173edb643cfbf8051d,
-  0x1318159d212269000ab2524aa69d2134db16949c8b524d144e31b504ac97fe56,
-  0x4eac4963c14804e3302b6779d28ac9ecba2d02f1997e144a3be429067fad8bb7,
-  0x26fea1baeb2a4023493f5e18c459a0f35cb2afa2760388d7bd7bca9144bf07f5,
-  0xd20eda578f7681dc663b60417732c050cc72a09bfd7b2b94c974f582f5d45807,
-  0xe9286a960c0eb016907539bbe66597ec7ae8656f4bea496075dac159d9a2818d,
-  0x884c7d752f75136f2b49a9de29a5c44ef244495bffad8a8584b97f12063c4901,
-  0xb2dea88091ac86cdf10ab9187ad2975c5734fdd4d83f34abef97db4e9a9ccb91,
-  0x8001e01e1f9f658c825a76e79312cfc281400015e77e8d2f4e88b795d8787802,
-  0x1cf5ad36a93ca1877f6dc53df2f9c4ee6598a220bef5ef1c60cb0d5f19ada4aa,
-  0x932eeab5116af1c33f5c0a84168a53518f016aab040477fa65d28b9e8ef2980e,
-  0xf00bc9c572f6251660cc4dca3359265166fe888f7a7db45e30c56e952a386951,
-  0xd12e97fabfdf331a97f9b47c43a34c1546e6fcc2fd6ec429d246da35a025a74f,
-  0x6bfdc130004794290f67fc282a68c1241cae7dd9fb434a64880bd76c88056096,
-  0x39f6e26f32b6a490edcd797191a02103e5c1a04b791957d03ac86a3fe20bee07,
-  0x4cd8249466ea7251b6e481425733e002ff8c68807115da5181a455c5f191db81,
-  0x14d48b53604e499dd98561a668cdc1a9201a12c394ad66e67e8d209fe2a30c1d,
-  0xcaa483690cd91c3b36be25b3a3fd8959317e44d9938dcd849e583b99ed89031e,
-  0x0f4cbf86d7d777d7d87b3cd3a893e199c763eddbb07bccb29dcafea0ede101e3,
-  0x5ec987e3824f0c890b1f0e69848470e1c48f6be8e744aa2bc9ddd264176d6db6,
-  0xd3379ef4421678803b46638a261509b1a8e06e173eb65e44ce3ea78287a3d118,
-  0x6617c75d916b10446791f8bc7953cd764f58d4c73556da5aec7d00d1adadc21d,
-  0x1fb42b3e845fa4c51df130c7a98bba67589f7ffebb11300503f8785b57c3d2e3,
-  0x3596fb0f9780a1adbfc648152c16a6101a66f1b0844a0d0ce9a4d1316f584502,
-  0xed202e5075259269582a9bcc9f6c1545b419e12d853c384f378f83da21919e08,
-  0x957b6a740b9bba87a0897eaf847a6b75646288e74526c8b51238799894947087,
-  0x2eb790ac1350818f10858b1e02c997425f408385cd2d7f09129949c44ceb32da,
-  0xc22efcc1e527e7d8702211de2b2ffae3894f9d8521424647695e29386940fba9,
-  0xe6c2cd89861972c4c7ab2b1e2ffaf632974a2882c5ed48ceaf803dc47fba02b7,
-  0x88ca67d083c0f6f3118dcf7aa74c2885ed1086f5b003a6ae360d61ef848ec025,
-  0x009e551c09949b873ce46a0c0e080c1cbf099b9b9f2027a9a6d3de04503cdfca,
-  0x00501c23928a28e5ea3794017e38e6d49ef22c4a9443b3e250868d3c6fde4a52,
-  0xb433d920bf270e17b387d48bd18b3c189334567fa8a1748489eea87aa9e8b112,
-  0x69d3a1f6a588d6ca4122005e8ec707b89a5c6f51f8cb79defd38956499ff7119,
-  0x3143812f13a40d0fd4a300eddb732e7f90b027a93555ed7fb6bbb2528d7730b7,
-  0xb56a30df72467a2347cf1061a08867168d6e514b37602e4361f52aee0e987cb6,
-  0x88e94bb8b82b8a0bca99374904af205ddb26bc9f47bac070428eeecb9c02f484,
-  0xca90fd34a44933675c39325fb0f77d85e781956d54af4808401ebccef3fd65a6,
-  0x5349787bd0578b2c8ce74337566c4ce10074543b2ef0c0df6285bef178cabe4e,
-  0xa606949a74e7d2eb34f447cad751f3af4f4ec03b337a57ebb343b58fc25e1804,
-  0x866a8ab1b683724226019e3207b936c8a570439e9a31b8ef2c7198848777a517,
-  0x31741c7cbb7c191bf3a88a7b5eedfb81f62b574166f7f8485e1d60da9a17978f,
-  0x9a182a913bcb7eca38e8821d6aabf9b3790b931560cf9d521976ec4ac4cfb7da,
-  0x07794a8150e698c9bdb9ffb87aa2707a44834710b718bb736331fe26b6fc1a7c,
-  0xc3e6bdd79ca36af40e788ca0476d7f3929aa46877f62a5deba51dde62d232b87,
-  0xe67b76452b9eeb716738d1b62d388a5e01cc11653c115c5104f395dd6368e6de,
-  0x2a497c139d7960b9e3a07b95d7522ddf8ad7c8cbbb76a5f1e5663d7a99447944,
-  0xe97c49148184cdbd71524b05731e0f6f5e8659d4ec517094b5c729bbc159dd3e,
-  0x702253588fcbb2e4e522c00b1c03f9852aaf91bf0a0d7453cd2e6c511772b253,
-  0x5e93e46cec65fbe4aefa0975fc00c04bafb2631163a817031db9b206dd0d55c6,
-  0x6f3c8352e089b71e1ae0e1c3a0e59221ea9f1edf66777af9332459f1852292b6,
-  0xb00b2c4a015ef036f3cfdd6bdacb3de17aabb256d0147fcd7e9d3a45d996a8fa,
-  0x51a290af51cc32c6a825bd32116f148428f46eeaf7985c14aa952d6e494fb00f,
-  0xccbc7035d5726095038a0dd88e053a5390dcde73a6279f6301cb8eb109a1a678,
-  0xafbc38c5d1598d4dcba708030026b2529187dcf8f6242c0813be76f1c2496095,
-  0xaa9d9fef57fe3b1c3a762043fb5221c385b75f44719838139f693bde90f174f6,
-  0xaf5e52475c97b525f4ff2087e0a19cad778e9ef3820c8271ab6193833c9bd07f,
-  0x32f51de7d42679b4b4520ce2a612638ab476d942032c747cc13add1fe8825540,
-  0x36b36c6814587b88cd00fcd5ce84276f4eddb030ece417cb5ca4fd152362140c,
-  0xacbd1d6da7f6887ccc595fc16195c527dc2e7892de5678fc28008597c3baafd2,
-  0xd4a4c9facb141d970299ab594a24e912e51947f8a6df8ac52e97d91450637f09,
-  0xe386771017ee96eb3a24189e8054c6b2fc0144153569763b55f5ecdfe8f12dc3,
-  0x7249b8c96422e08bc7d0b731e1dea7a6b2eb506c2a59818dde457822f6e77729,
-  0xcba67d60226ba647f7afe352b43ef1e713004dd19dca1a41e460fceec23d7297,
-  0x4f0485d9576911843dc748427ea39080af8c1db2a281c6543142a2d9e28480b5,
-  0x2fbc21f4d2d5e680103d8db01e74d2f3dba66377530dbca2bb7bb08b0f640387,
-  0x3a0f56687dab6e3b7a190ba8df4238eda80c848e193daf9e24b2f11a18f5aab5,
-  0xde83f3b6bc5ec5dbb4bb65da798d5e5d967c0880307858ebeac2c7fff359f410,
-  0x4d18f9a6f9f7edc37985eb8ae0cbb0ce7d1c11442dc8559225ca497af9ca140c,
-  0x26c6c0453ebb96b3ee3e74828aceb4694b64f8571ba2210102c13aa1371ccbdd,
-  0xd4bce472e9f101fc45d91c7bf2ae3afd1e6ab624290e473818b7991367ee3e83,
-  0xbcd025634b2ee0689c7eb5947dfb35510633857df5e26473fb7d838410ff7aeb,
-  0x8001e01e1f9f658c825a76e79312cfc281400015e77e8d2f4e88b795d8787801,
-  0x0bac9b1267146082d524bceb51a8bc5a23779e1f95aca50bdfb904caf7649c66,
-  0x8ee4e678e5cc1649e9585d391065444c7b7f267fb9a8db63a8415c6cea01d805,
-  0xaff807573b47a5fadc2860030cd468b3dc2a7863938065ff9b4c009589b87730,
-  0xb0e4cd427fa0a801713b376edc824e8fc3ddaba711714a2d3acd6cf5f04ccd3a,
-  0xd955ff041528caeff94ef0a2fbc4ca60f5e5d4ae136a30160cf6683d17ac8f8d,
-  0xe8ace1cefb782578a7288c6a6d7c95825d3f60206d5c3b7a62b7030c31a90a02,
-  0xc4495c67c8b397386e30247b2f0dd57d54fbd866955840050b93165a3f20e680,
-  0x0c4c7931203a388b4883209dd844bf671ff60e41739b225dd584e0755e61040b,
-  0x466381270448f416ed95e36e9eab78c8ef2a3c488e84bb7c75c81688a487010a,
-  0xfac52a9658589445b4454f0b85922a0bbca15b502a7db25bffb68f7934f0af5e,
-  0xca463d4a94d0bd700566a162619f5adc420526bee768902ccc446b3a9d748b6d,
-  0x4eed75ac3e0dd78016c22179e20cf890985fda0d159235c3ba159d7e7d614f08,
-  0x220d42cb70d90fc3dd70a86bd73144d23ac84c42eccdb6365bd4ffb09b64be0b,
-  0x0a93e6ea7c3563bcf4af104298869622c8752aaa690f10030157d7c932beb1a1,
-  0xec8ce9116795d99396d19cb606111773085daf76c66d0d31d3936a09b5679301,
-  0x5b1fe5cfd31c8e2737e676bb8adbf33c93f75f1b7cebe83aed7a8149e08f75f8,
-  0x8cd799c7ec632f759c148edf9e3553afdda187bb86b6b1a68518f26ee3dc7f82,
-  0x1a6d70640ecf80850f83790a01b88d3e353f817cbb1b2af8f188c743c45911b6,
-  0x41e5abbf5ce2a2b7d01e0f4a191aa9a178c574831f3e3dc2d8ca18e8273fa967,
-  0x5dbe44877df72e43bd66e6f5e55652118d39e781bca4c7ba657feb43d569fe6d,
-  0x87b89d5b9455eb59f3171e6c80d892ffa5707db5d5aa6baf990bfa43ec2a101c,
-  0x0075ccf40773897d145c260405f8040b95077689751fe2989db14a03cfebb546,
-  0xffceb40a9b6c5eaba58128ba37f4d7308bd1e420c9959894448d5e0d4ae59631,
-  0x6c1148e06ae2fa0d6e82b386b086ebf78eec322a9860d383875a67d667586f0e,
-  0x274e9f5263784db9c0e1ffca7a42fd6876342530a846d74a54e8732388aad0f7,
-  0x10c17f1af163fb054c61005b492ee5d5706fe298eccca4d56d9691ce7b2d106d,
-  0x9327505ec4d790e9c129549a7d9b578e855a30dfa88b13f4aba3c3436a27846d,
-  0x87a6797c7d0cc0f1ba1b49821e799548489d946c78c2b61a4a8a80a01bae0383,
-  0x467054ec63c71122cbe8ee356fad2b7ca2808cdb339ac7f83ff59445aeab2362,
-  0x3138d7d6b03286e47ba2c112cddbc45f002c33e91a50404ade7c95af28466a3a,
-  0x9dfccc623948f751efc0660350d3dbe63b45bff05482c4931a31b663d19a5803,
-  0x7dd9866f6d812e3e1dff75ee029712479cd03e8a761097a51bd0887c7d2d630d,
-  0x10d3f42b96d408f6ae9879d6ca5b5680ade6cd3f2252a83835f4dfb6760d7285,
-  0x7608198f16b92a4617a781f4d999576ed7068ef3204574ce08d25bc643ba92b6,
-  0xfd29866b2548314f9704f1d2cb82a5553dfec2e928a360e4aa1f8f04fdfba62b,
-  0x415d94b28b9ed9ac05d784603d24d5171899c27d2ade634a69cf4b5de4e1197d,
-  0xa2286dd70c601fd8217bebd706f4f349013bf0c5ae5bc205775e56524e880db5,
-  0xe639941a9e3d669fa2f38dc9af2d6e367832b85fd3796a9ad7d2ce30e76c78c3,
-  0xa72a87186a69fd9c2ca2624633168fa6340237551e642646184dc2702f671b15,
-  0x2fe1cec87ab96e5c5ce1bff90bfea883199a8f6af9fb2c3144e5dbcf0d2e6e31,
-  0x358ea3dba42356a39a56072cabffbfc69a91def0de980d010b6891fdb4fb3342,
-  0xdaeac125b56d2bfd0a33fbfb8240049c580af5ac678620629a131249ecb1de6d,
-  0x9007a42dea2016e552d6ef9c545a61dc28196e2b0a58dc8ea17bccda272237a9,
-  0x309e706530bbee4267e36b11f0daf383e7ac25a65288340c66731b25c73a9005,
-  0x446bd0134cd1df8cfe8604b785fce9ce8fb44a2e9de28adeff468590f89f6228,
-  0x9a9557a8a5dd3dcc450ea3441dfee4b28efd4bb117b712327a6508b62e688f8c,
-  0x998a354ed840500315be44844b2d6a3d82ed35256adce1c4fe2833ace00083ad,
-  0x9acb71d6de98d5ebafc6bb38427c01182cfa75b7c450881aedd054678426e02a,
-  0x11acf4a2b3e2289393ce045e620e217993d248c1fee42c2bbf164b0aa781ccc0,
-  0x126edbd80c37d687bb00544cba7c1d253a4b6fefa45c0d46cb9c54f31ede0c04,
-  0x646b0b249d52782bbbc8cabf208cbce2b41a2871b5cdd7abe7ff8372be96654e,
-  0xb39d074253e64d85fde4c2722400d272a288c2b127e18f896e826deaa0717af8,
-  0xa17c92e4184fcb51ea7053309dd0c8ed5580c3ea568c242347a38153c800b4be,
-  0x2e3897b8dc1e5f86bd4f92ef5f4a629d91a6cfdbe6377f7b4a3cd7e1ada2d2e7,
-  0xb9636b340b3324ca5109058b71f6da21f0803b563112fff528d08ebcd1bb7e72,
-  0x3afc7cb732d8f083eb42c7c1d59e8f80657bf4919e7f4233ef3e61b75e7c7f93,
-  0x1a941f53b1b35d800feb7b6ff5d3b1aeb69dded2cefb6b9e69296f86fadc017d,
-  0xe9fb8dcc3e73631e2a64a222a8dd62d8667b839cb2bf9340689e8a109803366c,
-  0xb5801179812005be6ffa87f33567bf4873abf866aa7cc1932d4e984c3e98fc0f,
-  0x3b0857625752a4bed77ca6865fb96fba2b0bf0c3e4b83371e34638d657460c04,
-  0x1dbdbfc315968d915a15d381864593d8c6dc57cd0961e0ff01bf1660ed0bb94b,
-  0x4c6ba3d1a750ff543cb70bd6ae65e9ab0a266de3e705c2e8086d770edd5a1581,
-  0x6bb01cdec6e5a0278bd59373d4a91330fdee832b535e23d156d4817c0faad659,
-  0x866adcf2e66140f00d7d0afb958101f42f30c3c2d79a936bab40956845aa7bc2,
-  0x1fb9c39ffac53106471a9b260b5960064dcb338ebc028dee286ae8517757fe24,
-  0x7a4aaa2e2831bdf5caa77e848250e1eb75a365aaeee7dfc975d675b0026c78ba,
-  0xa6d10f647576a0bc8e191855d85e9c71131d3f0819110dac1a182c7e5590a2cf,
-  0x7a6472b435853ab7a7d49793b10c6ca2b66dbc6c8e721ec5b968fd9b5e5a04e6,
-  0x5e39c7d203dd9a8302fa113e3da0a3b3d87af871bc6d1e1a82d699db2bf20a7e,
-  0x5aeac95de65bd98d49eb5194428a5a1a52c9827ea15f307205eaf026b67cd21c,
-  0xdcbd72b07f7153f3588deec7b7fbaa3ac67c45c0e2d1d397cc53fb59e28d79c6,
-  0x0d198153e1d54b8fd5372e90618a5fc98b0d093a0ad8be306bbf8941d7a7e268,
-  0x27979d4eed9b0a28898bc1a04586f0dd90b697eccb53f4032937d927fea372a7,
-  0x4179486ade570448d4d208f74217ba92667f0359bc03a31186fe60512e024324,
-  0xb27f98b262718f39d1c75b7bdae84df783c6143f4ff9291c46fecc93c974a2ac,
-  0x99947bf852fecc514311255582c918d72dd01f713820129ab6db3e611327a825,
-  0xcd81af061e58be98ebd2128cb005062069a2a745c5ab1a7dbbf57dfb37206e0e,
-  0x5e905890dad40d0f64e99ba5d5278aa7e9721ff9ccd8ca4e0f1c9f4714ef1793,
-  0x91b0a5a1f51f03e8ec80a00f2844b3f9587d96381a19cd775e164a023e1aae05,
-  0x13d823739b423aaa21299c2626e57b65b9a6773131f5fd5bf83a9a79d227904e,
-  0x64c333979a95976bf94477e5b9993aba3c908bf890e99ba7d1c5df22277b799f,
-  0xc7797bd197c3bc63d11f409ff57ec18b6f5fa3265894fdd080529d31cc1b00a2,
-  0x839748f8527b78e24ad8db01202a6d19c1a4b279248c54c1e916980aaf900ac3,
-  0xc4b79da6c325c44ab4c34b7abb7df48f5c72c4a170360dab43ef080f67230536,
-  0xbfb39e358d3e3ec54832ee23237c8bdc278199a081bec0b446e2b600357f9c56,
-  0xd345dc0027f54d06369d18ce839582037bcc4de938fcaa71371467abb7e945a5,
-  0x97891548790cee35b306f71ad7c90e3ddc067dcf45e17124943f91d006de2063,
-  0xf4ed645d32a5224da76f3d586cb17df797e6923813bdc84648adb4b92761703a,
-  0x304f119f2dfa2851e4aafd8c0884862afb77222f376dd500cead56f2235826a3,
-  0x61e193ae6f6600fa9799f7551ce789ae4ce483682ad375873d5b8d16d85db338,
-  0x7791f09c4ca7d59f55835b3e1bb3e29eb94f6b2862eaae4bacbe859e323172ef,
-  0xeea8066d4256a0c85096aeb64406c494716fc7c7aa96e5271c6adb662e4c3fd2,
-  0xe292287aa4833432d0a2fad26673b11e533ffa03752365155d2366f29d3790b3,
-  0xb6293eff4bc30337c211b6094bde104dc078e4a1eb985d7de25bcfca6cd7d8bf,
-  0xb860663c21d8516b796d39b39dc70af4fe949afd48ef38131c0a457be1626413,
-  0x4d8855a62bacbaa67ebc25e3a67072d2bf614624cf25ffa22b4ac6d64f74e9fc,
-  0xa0f89fb0ff469b5955a693873fb7c711115b4b03e0dc8fe05a554d5b800b224a,
-  0xe521ba4be887fdbaf978a64c4fb85b1b9f834ea70a4eb82ee6325bd6f9e35e90,
-  0x5d0b6c60d166f26f9d97615d55f3217e378685c07f64210e65e837c0bdbaaa3e,
-  0x72aa4a50414a5faa7e26958fb9216b1196ff04240ceb680f0a20442907ca9c1b,
-  0x025b66a5cfc1d486085906fd071331fd48b97e2fb67cc0eb6d1c8356dc7584c2,
-  0x63dc7780565c42803af4c49a84005620b7fc31057e4488f383bd6499bd3bfadf,
-  0x00bdb3db47b5b6aebe007b80b34c80da42388f63b238e4e856333a2856b37468,
-  0x4579755d10f7c55690461db968ebdd90e4b6b609e8767bb51f2dedbae1a5ebc4,
-  0x0527d0bc856eb799ecb55cde566e11024b5693578b23d522a72a2e0dff8a6413,
-  0x82632a594fc20bc2a237a43c79364b57a7456d96670c2a6372998eba8087ddea,
-  0xf58a91de2a58da72e196609d187214ccd27b931c4a4259933070bb0c1efefa85,
-  0x77ad071973e16d6d513d8a6bdafa572a5fe0727908e482617f0030e91b6db4ad,
-  0x0cd679d9f3fc4af91e4ef8380d279c6d5ce187ae61c83c89cb9045fb3ba40784,
-  0xcdba2ac85a879bf8eb9e45bb6a6162e3a7b3731124992be4b10b0d3724b8bbf3,
-  0xffd35018fc012692274d306206fb3122476cf0e64954241a50dda631d889ce8d,
-  0x78f09b7aed430a3b8cdac62383e39d394d09d19fa4744e663059edd77aae4040,
-  0x2b8f93143e35456eee7b0a93f51b524fee4db5e302ba4e42a1a7b3901cc37fe0,
-  0x2deada5c1e74464cab8082bf29c634d8e9b368289a961c2ef2f6839fb2d31e0a,
-  0xfae393db740dcc42aa75f021d15f27b4323944dbb17d44823c00c75c2267f83b,
-  0x3ef74d19b10176d0018f08127c24525916d5e41112cec288f754820ba02ab88d,
-  0x1244ac860386b812256c6236536c6a290341e60a48a34009b187ad25c4f1c322,
-  0xcb6c84b3c9acf542a6629a4e82233bb76adef84fd80bcc647fef73a655ecb4bd,
-  0x2e74a3ce2cc110e88e22641c7d3346d61bc06b2cb4519a4e58d8350c7b5bb3dc,
-  0xe887272be342fccaa17e9a84d2e09702790a137e14bfa851676b4420cbbeb8ef,
-  0xb863d110a420704c9a793d8f825c7448b73552d91df5efdca84edf5b50ae7a44,
-  0xa7091d425ce1bcaa454ff89b23f1eb59fd4ac6dcf2ddf57e78633e02ccf707ef,
-  0xb1c20a6de271a7366ee6d737454bf1735d420cc02844749e1fa3a4000af50e18,
-  0x6b948575850c1b22c5471e4f90ae68a9439219e63b2c7f5b372f6dc7852f1e0a,
-  0xb5a44079be7938669b7b38245cbb219f6f968469710dbcaecd29106474ead633,
-  0x3ee376558296e48ee56fe4a198ebe841101fed23daf7e98b5a64e20f0c6159c2,
-  0x62b9d7ccf126f5d0501b99b9d014603b046a47d6e86ddb65484bf5d3c0f8bf9e
-]
+private inductive FactorTree where
+  | leaf : Nat → FactorTree
+  | node : FactorTree → FactorTree → FactorTree
 
-private def evalBinvGo : Nat → List Nat → Nat → Nat
-  | _, [], acc => acc
-  | v, b :: bs, acc =>
-    let acc1 := if v &&& 1 == 1 then acc ^^^ b else acc
-    evalBinvGo (v >>> 1) bs acc1
+private def FactorTree.prod : FactorTree → Nat
+  | .leaf p => p
+  | .node l r => l.prod * r.prod
 
-private def evalBinv (v : Nat) : Nat := evalBinvGo v invBasisList 0
+private def FactorTree.toList : FactorTree → List Nat
+  | .leaf p => [p]
+  | .node l r => l.toList ++ r.toList
 
-private def checkInvBasisB : Nat → List Nat → Bool
-  | _, [] => true
-  | idx, b :: bs => (evalPoly b == 1 <<< idx) && checkInvBasisB (idx + 1) bs
+private def factorTree256 : FactorTree :=
+  .node
+    (.node (.leaf 5704689200685129054721) (.leaf 59649589127497217))
+    (.node
+      (.node (.leaf 67280421310721) (.leaf 6700417))
+      (.node
+        (.node (.leaf 274177) (.leaf 65537))
+        (.node
+          (.node (.leaf 641) (.leaf 257))
+          (.node (.leaf 17) (.node (.leaf 5) (.leaf 3))))))
 
-private def primeFactors256 : List Nat := [
-  3, 5, 17, 257, 641, 65537, 274177, 6700417,
-  67280421310721, 59649589127497217, 5704689200685129054721
-]
+private def primeFactors256 : List Nat := factorTree256.toList
 
-private def checkTree (g : Nat) : Nat → List Nat → Bool
-  | 0, _ => false
-  | _, [] => true
-  | _, [_] => g != 1
-  | fuel + 1, ps =>
-    let half := ps.length / 2
-    let left := ps.take half
-    let right := ps.drop half
-    checkTree (polyPow g (List.prod right)) fuel left &&
-      checkTree (polyPow g (List.prod left)) fuel right
+private def checkTree (g : Nat) : FactorTree → Bool
+  | .leaf q => (g != 1) && (q != 3 || polyPow g 3 == 1)
+  | .node l r => checkTree (polyPow g r.prod) l && checkTree (polyPow g l.prod) r
 
 set_option maxRecDepth 8192 in
 private theorem spread16_basis_all :
@@ -443,36 +185,22 @@ private theorem barrett_rem_bound :
 set_option maxRecDepth 8192 in
 private theorem charpoly_check : evalPoly pLow = iterStep 256 1 := by decide
 
-set_option maxRecDepth 8192 in
-private theorem b_invbasis_check : checkInvBasisB 0 invBasisList = true := by decide
-
-set_option maxRecDepth 65536 in
-private theorem pow_period_one : polyPow 2 (2 ^ 256 - 1) = 1 := by decide
-
 set_option maxRecDepth 32768 in
-private theorem tree_check : checkTree 2 6 primeFactors256 = true := by decide
+private theorem tree_check : checkTree 2 factorTree256 = true := by decide
 
-private theorem primeFactors256_prod : primeFactors256.prod = 2 ^ 256 - 1 := by decide
+private theorem factorTree256_prod : factorTree256.prod = 2 ^ 256 - 1 := by decide
+
+private theorem factorTree_prod_eq_toList_prod : ∀ t : FactorTree, t.prod = t.toList.prod
+  | .leaf _ => by simp [FactorTree.prod, FactorTree.toList]
+  | .node l r => by
+    simp [FactorTree.prod, FactorTree.toList, List.prod_append,
+      factorTree_prod_eq_toList_prod l, factorTree_prod_eq_toList_prod r]
+
+private theorem primeFactors256_prod : primeFactors256.prod = 2 ^ 256 - 1 :=
+  (factorTree_prod_eq_toList_prod factorTree256).symm.trans factorTree256_prod
 
 private theorem pLow_lt : pLow < 2 ^ 256 := by decide
 private theorem barrettQ0_lt : barrettQ0 < 2 ^ 256 := by decide
-set_option maxRecDepth 8192 in
-private theorem invBasisList_len : invBasisList.length = 256 := by decide
-
-set_option maxRecDepth 32768 in
-private theorem invBasisList_shift_lt :
-    invBasisList.all (fun b => b >>> 256 == 0) = true := by
-  decide
-
-private theorem invBasisList_lt :
-    invBasisList.all (fun b => decide (b < 2 ^ 256)) = true := by
-  rw [List.all_eq_true]
-  intro b hb
-  have hS := eq_of_beq ((List.all_eq_true.mp invBasisList_shift_lt) b hb)
-  rw [Nat.shiftRight_eq_div_pow, Nat.div_eq_zero_iff] at hS
-  rcases hS with h0 | hLt
-  · exact absurd h0 (by decide)
-  · exact decide_eq_true hLt
 
 private theorem two_pow_lt_two_pow {a b : Nat} (h : a < b) : 2 ^ a < 2 ^ b :=
   Nat.pow_lt_pow_right (by decide) h
@@ -1786,19 +1514,20 @@ private theorem prime_5704689200685129054721 : Nat.Prime 5704689200685129054721 
 private theorem primeFactors256_all_prime :
     ∀ q ∈ primeFactors256, Nat.Prime q := by
   intro q hq
-  simp only [primeFactors256, List.mem_cons, List.not_mem_nil, or_false] at hq
+  simp only [primeFactors256, factorTree256, FactorTree.toList, List.cons_append,
+    List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hq
   rcases hq with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · exact prime_3
-  · exact prime_5
-  · exact prime_17
-  · exact prime_257
-  · exact prime_641
-  · exact prime_65537
-  · exact prime_274177
-  · exact prime_6700417
-  · exact prime_67280421310721
-  · exact prime_59649589127497217
   · exact prime_5704689200685129054721
+  · exact prime_59649589127497217
+  · exact prime_67280421310721
+  · exact prime_6700417
+  · exact prime_274177
+  · exact prime_65537
+  · exact prime_641
+  · exact prime_257
+  · exact prime_17
+  · exact prime_5
+  · exact prime_3
 
 private theorem nat_div_mul_assoc {a b q : Nat} (hq : q ∣ a) : (a * b) / q = (a / q) * b := by
   rcases hq with ⟨k, rfl⟩
@@ -1810,89 +1539,128 @@ private theorem nat_div_mul_assoc {a b q : Nat} (hq : q ∣ a) : (a * b) / q = (
 private theorem nat_mul_div_assoc {a b q : Nat} (hq : q ∣ b) : (a * b) / q = a * (b / q) := by
   rw [mul_comm, nat_div_mul_assoc hq, mul_comm]
 
+private theorem factorTree_prod_pos :
+    ∀ t : FactorTree, (∀ q ∈ t.toList, 0 < q) → 0 < t.prod
+  | .leaf p, hPos => hPos p List.mem_cons_self
+  | .node l r, hPos =>
+    Nat.mul_pos
+      (factorTree_prod_pos l fun q hq => hPos q (List.mem_append_left _ hq))
+      (factorTree_prod_pos r fun q hq => hPos q (List.mem_append_right _ hq))
+
 private theorem checkTree_sound :
-    ∀ (fuel : Nat) (ps : List Nat) (g e : Nat),
-      g < 2 ^ 256 → ps.prod ≤ 2 ^ 256 - 1 → (∀ q ∈ ps, 0 < q) →
+    ∀ (t : FactorTree) (g e : Nat),
+      g < 2 ^ 256 → t.prod ≤ 2 ^ 256 - 1 → (∀ q ∈ t.toList, 0 < q) →
       natToPoly g = modByMonic (Polynomial.X ^ e) charPoly →
-      checkTree g fuel ps = true →
-      ∀ q ∈ ps, modByMonic (Polynomial.X ^ (e * (ps.prod / q))) charPoly ≠ 1
-  | 0, _, _, _, _, _, _, _, h, _, _ => by simp [checkTree] at h
-  | _ + 1, [], _, _, _, _, _, _, _, _, hq => by simp at hq
-  | _ + 1, [q0], g, e, _, _, hPos, hg, hChk, q, hq => by
-    simp only [List.mem_singleton] at hq
-    subst hq
-    simp only [List.prod_singleton, Nat.div_self (hPos q List.mem_cons_self), mul_one]
-    have hNe1 : g ≠ 1 := by
-      have hB : (g != 1) = true := hChk
-      exact bne_iff_ne.mp hB
-    rw [← hg]
-    intro hOne
-    exact hNe1 (natToPoly_inj (hOne.trans natToPoly_one.symm))
-  | fuel + 1, p1 :: p2 :: rest, g, e, hgLt, hProd, hPos, hg, hChk, q, hq => by
-    set ps := p1 :: p2 :: rest
-    set half := ps.length / 2
-    set left := ps.take half
-    set right := ps.drop half
-    change checkTree (polyPow g right.prod) fuel left &&
-      checkTree (polyPow g left.prod) fuel right = true at hChk
+      checkTree g t = true →
+      (∀ q ∈ t.toList, modByMonic (Polynomial.X ^ (e * (t.prod / q))) charPoly ≠ 1) ∧
+      (3 ∈ t.toList → modByMonic (Polynomial.X ^ (e * t.prod)) charPoly = 1)
+  | .leaf q0, g, e, hgLt, _, hPos, hg, hChk => by
+    have hPair := Bool.and_eq_true_iff.mp hChk
+    refine ⟨?_, ?_⟩
+    · intro q hq
+      simp only [FactorTree.toList, List.mem_singleton] at hq
+      subst hq
+      simp only [FactorTree.prod, Nat.div_self (hPos q List.mem_cons_self), mul_one]
+      have hNe1 : g ≠ 1 := bne_iff_ne.mp hPair.1
+      rw [← hg]
+      intro hOne
+      exact hNe1 (natToPoly_inj (hOne.trans natToPoly_one.symm))
+    · intro h3
+      simp only [FactorTree.toList, List.mem_singleton] at h3
+      subst h3
+      have hEq1 : polyPow g 3 = 1 := by
+        have hOr := Bool.or_eq_true_iff.mp hPair.2
+        rcases hOr with hNe3 | hPow1
+        · exact absurd rfl (bne_iff_ne.mp hNe3)
+        · exact eq_of_beq hPow1
+      have hP3 := (natToPoly_polyPow g 3
+        (lt_trans (by decide : 3 < 2 ^ 256) pow256_lt_pow257) hgLt).2
+      rw [hEq1, natToPoly_one, hg, poly_pow_modByMonic_idem, ← pow_mul] at hP3
+      exact hP3.symm
+  | .node l r, g, e, hgLt, hProd, hPos, hg, hChk => by
     have hLR := Bool.and_eq_true_iff.mp hChk
-    have hProdEq : left.prod * right.prod = ps.prod := by
-      rw [← List.prod_append, List.take_append_drop]
-    have hLeftPos : ∀ x ∈ left, 0 < x := fun x hx => hPos x (List.mem_of_mem_take hx)
-    have hRightPos : ∀ x ∈ right, 0 < x := fun x hx => hPos x (List.mem_of_mem_drop hx)
-    have listProdPos : ∀ l : List Nat, (∀ x ∈ l, 0 < x) → 0 < l.prod := by
-      intro l
-      induction l with
-      | nil => intro _; exact Nat.one_pos
-      | cons a rest ih =>
-        intro h
-        exact Nat.mul_pos (h a (List.mem_cons_self ..))
-          (ih fun x hx => h x (List.mem_cons_of_mem _ hx))
-    have hLeftProdPos : 0 < left.prod := listProdPos left hLeftPos
-    have hRightProdPos : 0 < right.prod := listProdPos right hRightPos
-    have hLeftProdLe : left.prod ≤ ps.prod := by
-      rw [← hProdEq]; exact Nat.le_mul_of_pos_right _ hRightProdPos
-    have hRightProdLe : right.prod ≤ ps.prod := by
-      rw [← hProdEq]; exact Nat.le_mul_of_pos_left _ hLeftProdPos
+    have hLeftPos : ∀ x ∈ l.toList, 0 < x := fun x hx => hPos x (List.mem_append_left _ hx)
+    have hRightPos : ∀ x ∈ r.toList, 0 < x := fun x hx => hPos x (List.mem_append_right _ hx)
+    have hLeftProdPos : 0 < l.prod := factorTree_prod_pos l hLeftPos
+    have hRightProdPos : 0 < r.prod := factorTree_prod_pos r hRightPos
+    have hLeftProdLe : l.prod ≤ (FactorTree.node l r).prod :=
+      Nat.le_mul_of_pos_right _ hRightProdPos
+    have hRightProdLe : r.prod ≤ (FactorTree.node l r).prod :=
+      Nat.le_mul_of_pos_left _ hLeftProdPos
     have h256Lt257 : 2 ^ 256 - 1 < 2 ^ 257 :=
       lt_trans pow256_sub_one_lt pow256_lt_pow257
-    have hLeftLt257 : left.prod < 2 ^ 257 :=
+    have hLeftLt257 : l.prod < 2 ^ 257 :=
       lt_of_le_of_lt (le_trans hLeftProdLe hProd) h256Lt257
-    have hRightLt257 : right.prod < 2 ^ 257 :=
+    have hRightLt257 : r.prod < 2 ^ 257 :=
       lt_of_le_of_lt (le_trans hRightProdLe hProd) h256Lt257
-    have hSplit := List.take_append_drop half ps
-    have hMem : q ∈ left ∨ q ∈ right := by
-      rw [← List.mem_append, hSplit]; exact hq
-    rcases hMem with hL | hR
-    · obtain ⟨hgLLt, hgLPoly⟩ := natToPoly_polyPow g right.prod hRightLt257 hgLt
-      have hgLExact : natToPoly (polyPow g right.prod) =
-          modByMonic (Polynomial.X ^ (e * right.prod)) charPoly := by
-        rw [hgLPoly, hg, poly_pow_modByMonic_idem, ← pow_mul]
-      have hIH := checkTree_sound fuel left (polyPow g right.prod) (e * right.prod)
-        hgLLt (le_trans hLeftProdLe hProd) hLeftPos hgLExact hLR.1 q hL
-      have hDvd : q ∣ left.prod := List.dvd_prod hL
-      have hExp : e * (ps.prod / q) = e * right.prod * (left.prod / q) := by
-        rw [← hProdEq, nat_div_mul_assoc hDvd]; ring
-      rw [hExp]
-      exact hIH
-    · obtain ⟨hgRLt, hgRPoly⟩ := natToPoly_polyPow g left.prod hLeftLt257 hgLt
-      have hgRExact : natToPoly (polyPow g left.prod) =
-          modByMonic (Polynomial.X ^ (e * left.prod)) charPoly := by
-        rw [hgRPoly, hg, poly_pow_modByMonic_idem, ← pow_mul]
-      have hIH := checkTree_sound fuel right (polyPow g left.prod) (e * left.prod)
-        hgRLt (le_trans hRightProdLe hProd) hRightPos hgRExact hLR.2 q hR
-      have hDvd : q ∣ right.prod := List.dvd_prod hR
-      have hExp : e * (ps.prod / q) = e * left.prod * (right.prod / q) := by
-        rw [← hProdEq, nat_mul_div_assoc hDvd]; ring
-      rw [hExp]
-      exact hIH
+    obtain ⟨hgLLt, hgLPoly⟩ := natToPoly_polyPow g r.prod hRightLt257 hgLt
+    have hgLExact : natToPoly (polyPow g r.prod) =
+        modByMonic (Polynomial.X ^ (e * r.prod)) charPoly := by
+      rw [hgLPoly, hg, poly_pow_modByMonic_idem, ← pow_mul]
+    have hIHL := checkTree_sound l (polyPow g r.prod) (e * r.prod)
+      hgLLt (le_trans hLeftProdLe hProd) hLeftPos hgLExact hLR.1
+    obtain ⟨hgRLt, hgRPoly⟩ := natToPoly_polyPow g l.prod hLeftLt257 hgLt
+    have hgRExact : natToPoly (polyPow g l.prod) =
+        modByMonic (Polynomial.X ^ (e * l.prod)) charPoly := by
+      rw [hgRPoly, hg, poly_pow_modByMonic_idem, ← pow_mul]
+    have hIHR := checkTree_sound r (polyPow g l.prod) (e * l.prod)
+      hgRLt (le_trans hRightProdLe hProd) hRightPos hgRExact hLR.2
+    refine ⟨?_, ?_⟩
+    · intro q hq
+      rcases List.mem_append.mp hq with hL | hR
+      · have hDvd : q ∣ l.prod := by
+          rw [factorTree_prod_eq_toList_prod l]
+          exact List.dvd_prod hL
+        have hExp : e * (l.prod * r.prod / q) = e * r.prod * (l.prod / q) := by
+          rw [nat_div_mul_assoc hDvd]; ring
+        change modByMonic (Polynomial.X ^ (e * (l.prod * r.prod / q))) charPoly ≠ 1
+        rw [hExp]
+        exact hIHL.1 q hL
+      · have hDvd : q ∣ r.prod := by
+          rw [factorTree_prod_eq_toList_prod r]
+          exact List.dvd_prod hR
+        have hExp : e * (l.prod * r.prod / q) = e * l.prod * (r.prod / q) := by
+          rw [nat_mul_div_assoc hDvd]; ring
+        change modByMonic (Polynomial.X ^ (e * (l.prod * r.prod / q))) charPoly ≠ 1
+        rw [hExp]
+        exact hIHR.1 q hR
+    · intro h3
+      rcases List.mem_append.mp h3 with h3L | h3R
+      · have hExp : e * (l.prod * r.prod) = e * r.prod * l.prod := by ring
+        change modByMonic (Polynomial.X ^ (e * (l.prod * r.prod))) charPoly = 1
+        rw [hExp]
+        exact hIHL.2 h3L
+      · have hExp : e * (l.prod * r.prod) = e * l.prod * r.prod := by ring
+        change modByMonic (Polynomial.X ^ (e * (l.prod * r.prod))) charPoly = 1
+        rw [hExp]
+        exact hIHR.2 h3R
+
+private theorem factorTree256_sound :
+    (∀ q ∈ primeFactors256,
+      modByMonic (Polynomial.X ^ ((2 ^ 256 - 1) / q)) charPoly ≠ 1) ∧
+    modByMonic (Polynomial.X ^ (2 ^ 256 - 1)) charPoly = 1 := by
+  have hMod2 : natToPoly 2 = modByMonic (Polynomial.X ^ 1) charPoly := by
+    rw [natToPoly_two, pow_one, (Polynomial.modByMonic_eq_self_iff charPoly_monic).mpr (by
+      rw [charPoly_degree, Polynomial.degree_X]; decide)]
+  have hAllPos : ∀ p ∈ factorTree256.toList, 0 < p :=
+    fun p hp => (primeFactors256_all_prime p hp).pos
+  have hChk := checkTree_sound factorTree256 2 1 two_lt_pow256
+    (le_of_eq factorTree256_prod) hAllPos hMod2 tree_check
+  refine ⟨?_, ?_⟩
+  · intro q hq
+    simpa [factorTree256_prod] using hChk.1 q hq
+  · have h3Mem : 3 ∈ factorTree256.toList := by decide
+    simpa [factorTree256_prod] using hChk.2 h3Mem
 
 private theorem x_pow_period_mod :
-    modByMonic (Polynomial.X ^ (2 ^ 256 - 1)) charPoly = 1 := by
+    modByMonic (Polynomial.X ^ (2 ^ 256 - 1)) charPoly = 1 :=
+  factorTree256_sound.2
+
+private theorem pow_period_one : polyPow 2 (2 ^ 256 - 1) = 1 := by
   have hN257 : 2 ^ 256 - 1 < 2 ^ 257 := lt_trans pow256_sub_one_lt pow256_lt_pow257
-  have hP := (natToPoly_polyPow 2 (2 ^ 256 - 1) hN257 two_lt_pow256).2
-  rw [pow_period_one, natToPoly_one, natToPoly_two] at hP
-  exact hP.symm
+  apply natToPoly_inj
+  rw [(natToPoly_polyPow 2 (2 ^ 256 - 1) hN257 two_lt_pow256).2, natToPoly_two,
+    x_pow_period_mod, natToPoly_one]
 
 private theorem x_pow_prime_quot_ne_one {q : Nat} (hq : q.Prime) (hdvd : q ∣ 2 ^ 256 - 1) :
     modByMonic (Polynomial.X ^ ((2 ^ 256 - 1) / q)) charPoly ≠ 1 := by
@@ -1905,14 +1673,7 @@ private theorem x_pow_prime_quot_ne_one {q : Nat} (hq : q.Prime) (hdvd : q ∣ 2
       (by rw [List.map_map]; simpa [Function.comp_def] using hdvd')
     obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hpq
     exact hqEq ▸ hp
-  have hMod2 : natToPoly 2 = modByMonic (Polynomial.X ^ 1) charPoly := by
-    rw [natToPoly_two, pow_one, (Polynomial.modByMonic_eq_self_iff charPoly_monic).mpr (by
-      rw [charPoly_degree, Polynomial.degree_X]; decide)]
-  have hAllOne : ∀ p ∈ primeFactors256, 0 < p :=
-    fun p hp => (primeFactors256_all_prime p hp).pos
-  have hChk := checkTree_sound 6 primeFactors256 2 1 two_lt_pow256
-    (by rw [primeFactors256_prod]) hAllOne hMod2 tree_check q hQMem
-  simpa [primeFactors256_prod] using hChk
+  exact factorTree256_sound.1 q hQMem
 
 private theorem adjoinRoot_mk_modByMonic (f : Polynomial (ZMod 2)) :
     AdjoinRoot.mk charPoly (modByMonic f charPoly) = AdjoinRoot.mk charPoly f := by
@@ -2373,109 +2134,6 @@ private theorem evalPolyGo_lt :
 private theorem evalPoly_lt (f : Nat) : evalPoly f < 2 ^ 256 :=
   evalPolyGo_lt 256 f 1 0 one_lt_pow256 pow256_pos
 
-private theorem evalBinvGo_lt :
-    ∀ (bs : List Nat) (v acc : Nat),
-      bs.all (fun b => decide (b < 2 ^ 256)) = true → acc < 2 ^ 256 →
-      evalBinvGo v bs acc < 2 ^ 256
-  | [], _, acc, _, hacc => hacc
-  | b :: rest, v, acc, hAll, hacc => by
-    have hPair := Bool.and_eq_true_iff.mp hAll
-    have hbLt : b < 2 ^ 256 := of_decide_eq_true hPair.1
-    unfold evalBinvGo
-    split
-    · exact evalBinvGo_lt rest (v >>> 1) (acc ^^^ b) hPair.2 (Nat.xor_lt_two_pow hacc hbLt)
-    · exact evalBinvGo_lt rest (v >>> 1) acc hPair.2 hacc
-
-private theorem evalBinv_lt (v : Nat) : evalBinv v < 2 ^ 256 :=
-  evalBinvGo_lt invBasisList v 0 invBasisList_lt pow256_pos
-
-private theorem one_shiftLeft_xor_even_shift {q idx : Nat} :
-    (1 <<< idx) ^^^ ((q <<< 1) <<< idx) = ((2 * q + 1) <<< idx) := by
-  rw [← xor_shiftLeft]
-  congr 1
-  apply Nat.eq_of_testBit_eq
-  intro k
-  rw [Nat.testBit_xor]
-  cases k with
-  | zero =>
-    have h0 : (q <<< 1).testBit 0 = false := by simp
-    have h1 : (1 : Nat).testBit 0 = true := by decide
-    have hR : (2 * q + 1).testBit 0 = true := by simp [Nat.testBit_zero]
-    rw [h0, h1, hR]; rfl
-  | succ m =>
-    have h1 : (1 : Nat).testBit (m + 1) = false :=
-      Bool.eq_false_iff.mpr fun h => by
-        have := Nat.testBit_one_eq_true_iff_self_eq_zero.mp h; omega
-    have hQ : (q <<< 1).testBit (m + 1) = q.testBit m := by
-      simp [Nat.testBit_shiftLeft]
-    have hR : (2 * q + 1).testBit (m + 1) = q.testBit m := by
-      rw [Nat.testBit_succ, show (2 * q + 1) / 2 = q by omega]
-    rw [h1, hQ, hR, Bool.false_xor]
-
-private theorem evalPoly_evalBinvGo :
-    ∀ (bs : List Nat) (idx v acc : Nat),
-      v < 2 ^ bs.length → checkInvBasisB idx bs = true →
-      evalPoly (evalBinvGo v bs acc) = evalPoly acc ^^^ (v <<< idx)
-  | [], idx, v, acc, hv, _ => by
-    have hv0 : v = 0 := by rw [List.length_nil, Nat.pow_zero] at hv; omega
-    subst hv0
-    simp [evalBinvGo]
-  | b :: rest, idx, v, acc, hv, hChk => by
-    rw [checkInvBasisB] at hChk
-    have hPair := Bool.and_eq_true_iff.mp hChk
-    have hbEq : evalPoly b = 1 <<< idx := eq_of_beq hPair.1
-    have hvHalf : v >>> 1 < 2 ^ rest.length := by
-      rw [List.length_cons, Nat.pow_succ, Nat.mul_comm] at hv
-      rw [Nat.shiftRight_eq_div_pow, Nat.pow_one]
-      exact Nat.div_lt_of_lt_mul hv
-    unfold evalBinvGo
-    have hMod : v &&& 1 = v % 2 := Nat.and_one_is_mod v
-    by_cases hOdd : (v &&& 1 == 1) = true
-    · simp only [hOdd, ↓reduceIte]
-      have ih := evalPoly_evalBinvGo rest (idx + 1) (v >>> 1) (acc ^^^ b) hvHalf hPair.2
-      rw [ih, evalPoly_xor, hbEq]
-      have hVMod : v % 2 = 1 := by have := eq_of_beq hOdd; omega
-      have hvDecomp : v = 2 * (v >>> 1) + 1 := by rw [Nat.shiftRight_eq_div_pow]; omega
-      have hShift : (v >>> 1) <<< (idx + 1) = (((v >>> 1) <<< 1) <<< idx) := by
-        simp only [Nat.shiftLeft_eq, Nat.pow_succ]
-        ring
-      rw [hShift, Nat.xor_assoc, one_shiftLeft_xor_even_shift]
-      conv_rhs => rw [hvDecomp]
-    · have hEven : (v &&& 1 == 1) = false := Bool.eq_false_iff.mpr hOdd
-      simp only [hEven, Bool.false_eq_true, ↓reduceIte]
-      have ih := evalPoly_evalBinvGo rest (idx + 1) (v >>> 1) acc hvHalf hPair.2
-      rw [ih]
-      have hVMod : v % 2 ≠ 1 := fun h => hOdd (by rw [hMod, h]; rfl)
-      have hvDecomp : v = 2 * (v >>> 1) := by rw [Nat.shiftRight_eq_div_pow]; omega
-      have hShift : (v >>> 1) <<< (idx + 1) = (2 * (v >>> 1)) <<< idx := by
-        simp only [Nat.shiftLeft_eq, Nat.pow_succ]
-        ring
-      rw [hShift, ← hvDecomp]
-
-private theorem evalPoly_evalBinv {v : Nat} (hv : v < 2 ^ 256) :
-    evalPoly (evalBinv v) = v := by
-  have hvLen : v < 2 ^ invBasisList.length := by rw [invBasisList_len]; exact hv
-  have h := evalPoly_evalBinvGo invBasisList 0 v 0 hvLen b_invbasis_check
-  simpa [evalBinv, evalPoly_zero] using h
-
-private theorem evalPoly_inj {f g : Nat} (hf : f < 2 ^ 256) (hg : g < 2 ^ 256)
-    (h : evalPoly f = evalPoly g) : f = g := by
-  let evalPolyFin : Fin (2 ^ 256) → Fin (2 ^ 256) :=
-    fun x => ⟨evalPoly x.val, evalPoly_lt x.val⟩
-  have hSurj : Function.Surjective evalPolyFin := by
-    intro y
-    refine ⟨⟨evalBinv y.val, evalBinv_lt y.val⟩, ?_⟩
-    apply Fin.ext
-    dsimp only [evalPolyFin]
-    exact evalPoly_evalBinv y.isLt
-  have hBij : Function.Bijective evalPolyFin :=
-    (Fintype.bijective_iff_surjective_and_card evalPolyFin).mpr ⟨hSurj, rfl⟩
-  have hEq : evalPolyFin ⟨f, hf⟩ = evalPolyFin ⟨g, hg⟩ := by
-    apply Fin.ext
-    dsimp only [evalPolyFin]
-    exact h
-  exact congrArg Fin.val (hBij.1 hEq)
-
 private theorem evalPolyGo_stepNat :
     ∀ n f c acc : Nat,
       stepNat (evalPolyGo n f c acc) = evalPolyGo n f (stepNat c) (stepNat acc)
@@ -2525,6 +2183,15 @@ private theorem iterStep_succ_right :
   | 0, _ => rfl
   | k + 1, v => iterStep_succ_right k (stepNat v)
 
+private theorem iterStep_zero : ∀ k : Nat, iterStep k 0 = 0
+  | 0 => rfl
+  | k + 1 => by rw [iterStep, stepNat_zero, iterStep_zero k]
+
+private theorem iterStep_add : ∀ a b v : Nat, iterStep a (iterStep b v) = iterStep (a + b) v
+  | 0, _, _ => by simp [iterStep]
+  | a + 1, b, v => by
+    rw [iterStep_succ_right, iterStep_add a b v, ← iterStep_succ_right, Nat.succ_add]
+
 private theorem evalPolyGo_one_shl :
     ∀ (k n c : Nat), k < n → evalPolyGo n (1 <<< k) c 0 = iterStep k c
   | 0, n + 1, c, _ => by
@@ -2543,6 +2210,9 @@ private theorem evalPolyGo_one_shl :
     unfold evalPolyGo
     simp only [hMod, hDiv, show (0 == 1) = false by decide, Bool.false_eq_true, ↓reduceIte]
     exact evalPolyGo_one_shl k n (stepNat c) (by omega)
+
+private theorem evalPoly_one : evalPoly 1 = 1 := by
+  simpa [evalPoly, iterStep] using evalPolyGo_one_shl 0 256 1 (by decide)
 
 private theorem stepNat_bit255 : stepNat (evalPoly (1 <<< 255)) = evalPoly pLow := by
   unfold evalPoly
@@ -2657,12 +2327,68 @@ private theorem iterStep_evalPoly :
     rw [modByMonic_mul_right, modByMonic_mul_left, mul_assoc, ← pow_succ,
       modByMonic_mul_right]
 
+private theorem polyMul_one_left {h : Nat} (hh : h < 2 ^ 256) : polyMul 1 h = h := by
+  have hm := natToPoly_polyMul one_lt_pow256 hh
+  have hMod : modByMonic (natToPoly 1 * natToPoly h) charPoly = natToPoly h := by
+    rw [natToPoly_one, one_mul, Polynomial.modByMonic_eq_self_iff charPoly_monic, charPoly_degree]
+    exact natToPoly_degree_lt h 256 hh
+  exact natToPoly_inj (hm.2.trans hMod)
+
+private theorem evalPoly_ne_zero {h : Nat} (hPos : 0 < h) (hLt : h < 2 ^ 256) :
+    evalPoly h ≠ 0 := by
+  intro hZero
+  obtain ⟨m, hmLt, hmPoly⟩ := poly_surj_x_pow hPos hLt
+  have hm256 : m < 2 ^ 256 := lt_trans hmLt pow256_sub_one_lt
+  have hm257 : m < 2 ^ 257 := lt_trans hm256 pow256_lt_pow257
+  have hPowM : polyPow 2 m = h := by
+    apply natToPoly_inj
+    rw [(natToPoly_polyPow 2 m hm257 two_lt_pow256).2, natToPoly_two, hmPoly]
+  have hIterM : iterStep m 1 = 0 := by
+    rw [← evalPoly_one, iterStep_evalPoly m 1 hm256 one_lt_pow256,
+      hPowM, polyMul_one_left hLt, hZero]
+  set N := 2 ^ 256 - 1
+  have hN : N - m + m = N := by omega
+  have hIterN : iterStep N 1 = 0 := by
+    rw [← hN, ← iterStep_add, hIterM, iterStep_zero]
+  have hIterN1 : iterStep N 1 = 1 := by
+    rw [← evalPoly_one, iterStep_evalPoly N 1 pow256_sub_one_lt one_lt_pow256,
+      pow_period_one, polyMul_one_left one_lt_pow256, evalPoly_one]
+  omega
+
+private theorem evalPoly_inj {f g : Nat} (hf : f < 2 ^ 256) (hg : g < 2 ^ 256)
+    (h : evalPoly f = evalPoly g) : f = g := by
+  have hXor0 : evalPoly (f ^^^ g) = 0 := by rw [evalPoly_xor, h, Nat.xor_self]
+  have hXorLt : f ^^^ g < 2 ^ 256 := Nat.xor_lt_two_pow hf hg
+  have hfg0 : f ^^^ g = 0 := by
+    by_contra hNe
+    exact evalPoly_ne_zero (Nat.pos_of_ne_zero hNe) hXorLt hXor0
+  apply Nat.eq_of_testBit_eq
+  intro k
+  have hk := congrArg (fun x => x.testBit k) hfg0
+  simp only [Nat.testBit_xor, Nat.zero_testBit] at hk
+  cases hfB : f.testBit k <;> cases hgB : g.testBit k <;> simp_all
+
+private theorem surj_of_inj_on_lt {M : Nat} (fn : Nat → Nat)
+    (hLt : ∀ x, fn x < M)
+    (hInj : ∀ a b, a < M → b < M → fn a = fn b → a = b)
+    {v : Nat} (hv : v < M) : ∃ x < M, fn x = v := by
+  let g : Fin M → Fin M := fun x => ⟨fn x.val, hLt x.val⟩
+  have hgInj : Function.Injective g := by
+    intro a b hab
+    exact Fin.ext (hInj a.val b.val a.isLt b.isLt (congrArg Fin.val hab))
+  have hgBij : Function.Bijective g :=
+    (Fintype.bijective_iff_injective_and_card g).mpr ⟨hgInj, rfl⟩
+  obtain ⟨x, hx⟩ := hgBij.2 ⟨v, hv⟩
+  exact ⟨x.val, x.isLt, congrArg Fin.val hx⟩
+
+private theorem evalPoly_surj {v : Nat} (hv : v < 2 ^ 256) :
+    ∃ f < 2 ^ 256, evalPoly f = v :=
+  surj_of_inj_on_lt evalPoly evalPoly_lt (fun _ _ hf hg h => evalPoly_inj hf hg h) hv
+
 theorem xoshiro_period (r : Rng.Xoshiro256) : Rng.advance (2 ^ 256 - 1) r = r := by
   apply packState_inj
   rw [packState_advance]
-  set f := evalBinv (packState r)
-  have hfLt : f < 2 ^ 256 := evalBinv_lt (packState r)
-  have hEval : evalPoly f = packState r := evalPoly_evalBinv (packState_lt r)
+  obtain ⟨f, hfLt, hEval⟩ := evalPoly_surj (packState_lt r)
   rw [← hEval, iterStep_evalPoly (2 ^ 256 - 1) f pow256_sub_one_lt hfLt, pow_period_one]
   have hm := natToPoly_polyMul hfLt one_lt_pow256
   have hMod : modByMonic (natToPoly f * natToPoly 1) charPoly = natToPoly f := by
@@ -2671,11 +2397,10 @@ theorem xoshiro_period (r : Rng.Xoshiro256) : Rng.advance (2 ^ 256 - 1) r = r :=
     exact natToPoly_degree_lt f 256 hfLt
   rw [natToPoly_inj (hm.2.trans hMod)]
 
-private theorem evalBinv_packState_pos {r : Rng.Xoshiro256} (hr : r ≠ Rng.Xoshiro256.zero) :
-    0 < evalBinv (packState r) := by
+private theorem evalPoly_pos_of_packState {r : Rng.Xoshiro256} {f : Nat}
+    (hr : r ≠ Rng.Xoshiro256.zero) (hEval : evalPoly f = packState r) : 0 < f := by
   by_contra hLe
-  have hz : evalBinv (packState r) = 0 := by omega
-  have hEval := evalPoly_evalBinv (packState_lt r)
+  have hz : f = 0 := by omega
   rw [hz, evalPoly_zero] at hEval
   have hZero : packState Rng.Xoshiro256.zero = 0 := by decide
   exact hr (packState_inj (hEval.symm.trans hZero.symm))
@@ -2683,10 +2408,8 @@ private theorem evalBinv_packState_pos {r : Rng.Xoshiro256} (hr : r ≠ Rng.Xosh
 theorem xoshiro_orbit_inj (r : Rng.Xoshiro256) (hr : r ≠ Rng.Xoshiro256.zero)
     {i j : Nat} (hi : i < 2 ^ 256 - 1) (hj : j < 2 ^ 256 - 1)
     (hEq : Rng.advance i r = Rng.advance j r) : i = j := by
-  set f := evalBinv (packState r)
-  have hfPos : 0 < f := evalBinv_packState_pos hr
-  have hfLt : f < 2 ^ 256 := evalBinv_lt (packState r)
-  have hEval : evalPoly f = packState r := evalPoly_evalBinv (packState_lt r)
+  obtain ⟨f, hfLt, hEval⟩ := evalPoly_surj (packState_lt r)
+  have hfPos : 0 < f := evalPoly_pos_of_packState hr hEval
   obtain ⟨m, _hmLt, hmPoly⟩ := poly_surj_x_pow hfPos hfLt
   have hPack := congrArg packState hEq
   have hiLt : i < 2 ^ 256 := lt_trans hi pow256_sub_one_lt
@@ -2718,12 +2441,10 @@ theorem xoshiro_orbit_inj (r : Rng.Xoshiro256) (hr : r ≠ Rng.Xoshiro256.zero)
 theorem xoshiro_orbit_surj (r target : Rng.Xoshiro256) (hr : r ≠ Rng.Xoshiro256.zero)
     (ht : target ≠ Rng.Xoshiro256.zero) :
     ∃ d < 2 ^ 256 - 1, Rng.advance d r = target := by
-  set fr := evalBinv (packState r)
-  set ft := evalBinv (packState target)
-  have hfrPos : 0 < fr := evalBinv_packState_pos hr
-  have hftPos : 0 < ft := evalBinv_packState_pos ht
-  have hfrLt : fr < 2 ^ 256 := evalBinv_lt (packState r)
-  have hftLt : ft < 2 ^ 256 := evalBinv_lt (packState target)
+  obtain ⟨fr, hfrLt, hfrEval⟩ := evalPoly_surj (packState_lt r)
+  obtain ⟨ft, hftLt, hftEval⟩ := evalPoly_surj (packState_lt target)
+  have hfrPos : 0 < fr := evalPoly_pos_of_packState hr hfrEval
+  have hftPos : 0 < ft := evalPoly_pos_of_packState ht hftEval
   obtain ⟨mr, hmrLt, hmrPoly⟩ := poly_surj_x_pow hfrPos hfrLt
   obtain ⟨mt, hmtLt, hmtPoly⟩ := poly_surj_x_pow hftPos hftLt
   set N := 2 ^ 256 - 1
@@ -2739,8 +2460,7 @@ theorem xoshiro_orbit_surj (r target : Rng.Xoshiro256) (hr : r ≠ Rng.Xoshiro25
   apply packState_inj
   have hd256 : d < 2 ^ 256 := lt_trans hdLt pow256_sub_one_lt
   have hd257 : d < 2 ^ 257 := lt_trans hd256 pow256_lt_pow257
-  rw [packState_advance, ← evalPoly_evalBinv (packState_lt r),
-    ← evalPoly_evalBinv (packState_lt target), iterStep_evalPoly d fr hd256 hfrLt]
+  rw [packState_advance, ← hfrEval, ← hftEval, iterStep_evalPoly d fr hd256 hfrLt]
   apply congrArg evalPoly
   apply natToPoly_inj
   have hMd := (natToPoly_polyMul hfrLt (natToPoly_polyPow 2 d hd257 two_lt_pow256).1).2
