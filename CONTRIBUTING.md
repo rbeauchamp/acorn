@@ -455,8 +455,10 @@ every promise is one that an organization of one owner and its agents can keep:
   specification), and only once the review that the
   [review protocol](docs/review-protocol.md) gives the pull request, each referee's
   report, the short review or the validation pipeline's review, is clean on
-  that head and for the title and description as they stand at the merge,
-  which its reviewer has read. A change to what the
+  that head and for the title and description as they stand at the merge
+  (read by its referee or reviewer, or discharged by the validation pipeline's
+  pull request step and appendix without material post-pipeline claim edits for
+  a pipeline-passed ordinary change). A change to what the
   review protocol requires, allows or rules out merges only once the owner
   has confirmed it. Changes to the trusted-base files listed in
   [CODEOWNERS](.github/CODEOWNERS) are reviewed by the owner. Until the gate
@@ -686,7 +688,7 @@ maintainer triage to record clearance before blind referee assignment).
   repository or run in Acorn's merge gate), is disposable, and is explicitly
   labeled as an exploratory falsification diagnostic—never as correctness
   evidence, acceptance evidence, a source of theorem thresholds or bounds, or a
-  substitute for formal proofs or Stage-2 private blind certification. Where a
+  substitute for formal proofs or Stage-2 blind certification. Where a
   candidate builds on or compares against an existing Acorn learner (such as
   `Acorn.SwiftTd`), either obtain explicit owner authorization on the tracking
   issue before running that comparator in Phase-0
@@ -728,9 +730,9 @@ maintainer triage to record clearance before blind referee assignment).
   clearance, lean-intent Step 3 (independent blind formalization), Lean 4 proof
   development, and Stage-1 blind two-referee review. Public dev worlds and
   Phase-0 sandboxes carry zero Stage-2 certification standing; post-merge
-  Stage-2 validation against unseen target worlds runs strictly in Acorn's
-  separate private blind certification boundary under the public protocol
-  described in [prior art and discovery](docs/prior-art-review.md#prior-art-and-discovery).
+  Stage-2 validation against unseen target worlds runs strictly under Acorn's
+  public-protocol / blind-worlds certification boundary described in
+  [prior art and discovery](docs/prior-art-review.md#prior-art-and-discovery).
 
 ### Deliverable placement
 

@@ -10,8 +10,7 @@ scoring standard, apply these criteria inside that workflow; do not launch a
 second review or simplification cycle. A referee, or a reviewer assigned
 under the review protocol to give a short review, uses it as
 [referee's review](#referees-review) below says. The validation pipeline's
-reviewer, its standalone reading of a title and description included, gives
-the review that [the validation pipeline's
+reviewer gives the review that [the validation pipeline's
 review](../../../docs/review-protocol.md#the-validation-pipelines-review) describes,
 not a referee's report or a short review.
 
@@ -81,8 +80,10 @@ intend to propose discovery placement on a non-claim pull request, in which case
 file privately with the maintainers without posting so a second blind referee is
 assigned—apply [A claim of discovery](../../../docs/review-protocol.md#a-claim-of-discovery):
 verify the 6-field blind submission manifest, grade Universal Gates **U1–U8**
-plus triggered Compositional Gates **C1–C4** (grading U3 and U8 N/A on sound
-non-claim Prior Art pull requests when rendering a matrix), record the complete
+plus triggered Compositional Gates **C1–C4** (when rendering a U1–U8 matrix,
+grading **U3** and **U8** **N/A** on sound non-claim Prior Art pull requests
+and grading **U1**, **U3**, and **U8** **N/A** on pure `lean/AcornVerif/`
+Interim Theory / Obstruction pull requests), record the complete
 READ/UNREAD prior-art search log and D6 public-solver check, check compositional
 non-decomposability, and enforce zero post-round-3 accepted-risk waiver on
 discovery gates. The report reaches the pull request as a comment and is kept

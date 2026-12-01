@@ -929,7 +929,7 @@ bounded phase writes temporary/staging files inside its isolated parent-owned
 scratch directory. In that overlapped phase
 `no-comments` runs with `--jobs` set to one less than the host CPU count,
 clamped between `1` and `6` (3 workers on a four-processor runner and 6 on
-larger hosts), leaving a core for Regula's single-threaded kernel replay and
+larger hosts), leaving headroom for Regula's parallelized kernel replay and
 limiting concurrent worker parallelism; the worker cap is a concurrency bound
 and does not enforce a hard combined-memory ceiling (measured on macOS arm64,
 the overlapped post-verification phase peaked at 6.31 GiB physical footprint at
@@ -954,12 +954,15 @@ configuration flag in
 unconditional monotonic non-growth against the merge-base ratchet alongside
 rejecting newly excluded files that still hold comments at the merge base
 (tracked files with zero comments carry no ratchet entry). The pinned
-`lean-no-comments` v0.3.1 release batches Lake workspace setup and reuses a
-persistent worker process across files sharing an identical import header and
-environment (spawning fresh processes across distinct headers); while exact
-inventory agreement with v0.2.0 is verified on the repository tree and governed
-executing/proof modules are barred from defining unsafe or native-plugin
-initializers by `lean-boundary-audit`, process reuse across matching-header
+`lean-no-comments` v0.4.0 release uses single-parse elaboration with
+debug.skipKernelTC, `.olean` transparency bucketing, a fail-closed
+syntax-inert fast path (falling back to unmodified full imports and full
+elaboration on any parse error, shadowed or unverified open, unknown option,
+matched custom macro/elaborator hook, or non-inert command), and
+prefix-cached persistent worker processes reused across files sharing a
+matching runtime environment; while governed executing/proof modules are
+barred from defining unsafe or native-plugin initializers by
+`lean-boundary-audit`, persistent worker reuse across matching-environment
 files (including tooling modules and imported libraries) rests on
 the upstream tool's documented trust assumption that elaborated commands and
 imported plugins or initializers do not depend on per-file isolation of
@@ -1489,7 +1492,7 @@ the tool starts no attempt.
 ## Regula audit
 
 [Regula](https://github.com/rbeauchamp/regula) is an audit of Lean builds. Acorn
-requires its release v0.16.1, pinned in `lean/lakefile.lean` and locked in
+requires its release v0.16.2, pinned in `lean/lakefile.lean` and locked in
 `lean/lake-manifest.json` at the commit that the release's tag names, and the
 merge gate requires the Regula audit:
 
@@ -1552,9 +1555,9 @@ system, no code of the project runs while it builds. Acorn cannot get it: only a
 project with no dependency in its Lake configuration and no Mathlib in its
 imports can, and Acorn requires Mathlib, Regula and lean-intent.
 Regula's
-[README](https://github.com/rbeauchamp/regula/tree/v0.16.1#what-a-pass-means)
+[README](https://github.com/rbeauchamp/regula/tree/v0.16.2#what-a-pass-means)
 and
-[specification](https://github.com/rbeauchamp/regula/blob/v0.16.1/specification/README.md#a-project-aimed-at-the-checker)
+[specification](https://github.com/rbeauchamp/regula/blob/v0.16.2/specification/README.md#a-project-aimed-at-the-checker)
 state both verdicts and what each rests on.
 
 The hot claim is the modules of the default targets of the Lake configuration
@@ -1573,7 +1576,7 @@ The non-default host-app libraries AcornViewer and AcornMicroduck live outside
 the hot default targets and hold the viewer and deferred Microduck theorems
 (the five deferred Microduck modules Session, Loop, Transport, Driver and
 Decisions); `regula-host-apps` in `./scripts/verify-host-apps.sh` claims them
-through Regula v0.16.1 under the same standard-logical profile after enforcing
+through Regula v0.16.2 under the same standard-logical profile after enforcing
 clean-HEAD admission, shadow-config refusal and manifest admission, and
 `acorn-gates` passes only when `regula-host-apps` exits 0 with Regula's exact
 final proof-verdict line on the real path of `lean/`. A theorem can mention
@@ -1839,7 +1842,7 @@ as internal and that nothing mentions: Regula v0.12.0's three commands passed
 it, and v0.13.0 onward gives an incomplete verdict, RG2001, with the kernel's
 refusal. The tools make no such check.
 
-**Native replacements: the tools refuse more.** Regula v0.16.1's RG1011 refuses
+**Native replacements: the tools refuse more.** Regula v0.16.2's RG1011 refuses
 any claimed declaration carrying an unexempted replacement attribute
 (implemented\_by) or `extern` attribute, any claimed definition with an
 initializer attribute (init or builtin\_init), and any exported (global or
@@ -1853,7 +1856,7 @@ and whatever is proved about it, except that same verified compiler-generated
 constructor-index replacement that Lean v4.36.0 emits for every safe, non-Prop,
 non-builtin inductive type whose constructor count is not one
 (`AcornTheoremCount.isCompilerCtorIdx`, matching Lean v4.36.0's
-Lean/Meta/Constructions/CtorIdx.lean, lines 40 to 141, and Regula v0.16.1's
+Lean/Meta/Constructions/CtorIdx.lean, lines 40 to 141, and Regula v0.16.2's
 structural check Regula.Load.ctorIdxFormOf and Regula.Closed.Tables.ctorIdxPair
 on the pair and its toolchain constructor-tag helper). Because Entry lies
 outside the Regula claim, the theorem inventory refuses more than RG1011 by
@@ -1958,17 +1961,21 @@ establishes nothing about whether a theorem states what its pull request
 claims, which the referee reads, nothing about whether a referee or a
 reviewer was assigned as the protocol requires, and nothing about whether a
 pull request passed the maintainers' validation pipeline. The trace of the
-protocol is the pull request itself: the comment that records the assignment
-and each referee's report, the short review or the validation pipeline's
-review. One GitHub account serves the owner and the organization's agents, so
-under individual maintainer-led assignment GitHub does not show that the agent
-that assigned a referee or a reviewer is another than the one that did the work;
-the assignment comment states who assigned. For a pull request that claims no
-result and passed the maintainers' validation pipeline, the assignment comment
-records the owner's standing designation of the validation pipeline's
-configured reviewer, that the pull request passed, the run, that the reviewer
-ran in an independent fresh session, and the exact head commit, beside the
-run's unedited review.
+protocol is the pull request itself: for a referee's review (required on every
+claim-of-result pull request and specification change, with two independent
+blind referees on a claim of discovery) or a short review (required on an
+ordinary change that did not pass the maintainers' validation pipeline), the
+comment that records the assignment and each referee's report or short review;
+for an ordinary change claiming no scientific, challenge, or
+specification-contract result that passed the maintainers' validation pipeline,
+the pipeline's generated pull request body appendix and green exact-head hosted
+CI (retained across clean, conflict-free, patch-equivalent rebases onto main
+with passing `./scripts/gate.sh` and green exact-head hosted CI), with no
+separate manual assignment comment or standalone essay required. One GitHub
+account serves the owner and the organization's agents, so under individual
+maintainer-led assignment GitHub does not show that the agent that assigned a
+referee or a reviewer is another than the one that did the work; the
+assignment comment states who assigned.
 Unedited means that a posting withholds nothing but a security
 vulnerability's details and private material, which is a private path, a
 private record or personal data, each withheld part of private material
@@ -1987,10 +1994,13 @@ after findings issued strictly in the designated referee or reviewer role),
 falls back to another independent fresh session or an uninvolved person under
 the general rule when a review session is disqualified, and retires that use of
 the designation once Acorn has more than one human maintainer. No check enforces
-that a pull request passed the validation pipeline, fresh-session separation,
-designated-role vs. author-side advice, multi-maintainer retirement, or which
-findings still block after a review's third round, leaving those checks as
-accepted risk in the written protocol. A
+that a pull request passed the validation pipeline, patch-equivalence across a
+clean rebase, absence of material post-pipeline claim edits, fresh-session
+separation, designated-role vs. author-side advice, multi-maintainer
+retirement, or which findings still block after a review's third round, leaving
+those checks—along with minor wording inaccuracies in pipeline-generated
+descriptions on ordinary non-claim pull requests—as accepted risk in the
+written protocol. A
 referee or a reviewer can be wrong, and two referees can both be wrong. An
 author's own account of a goal that changed while the work was done is
 something the protocol cannot check, since a referee sees the pull request and
@@ -2009,10 +2019,12 @@ governance paths it lists, so GitHub requests the owner's review on a
 ready-for-review pull request opened under another account that changes them
 (not on a draft pull request until marked ready, and not on a pull request
 opened under the owner's own account), but naming a path there does not by
-itself enforce owner confirmation. A review counts only for the commit, title and description it
-read, and GitHub lets a title or a description be edited at any time, so that
-the description that merged is the one that was reviewed rests on the
-maintainers' reading at the merge. A finding that discloses a security
+itself enforce owner confirmation. A referee's report or short review counts
+only for the commit, title and description it read, while a pipeline-passed
+ordinary change retains the validation pipeline's review only across verified
+patch-equivalent clean rebases and absent material post-pipeline claim edits;
+GitHub lets a title or a description be edited at any time, so confirming those
+conditions at merge rests on the maintainers' reading. A finding that discloses a security
 vulnerability is reported, answered and ruled on by the private route and
 only named as open or closed on the pull request; that it is closed before a
 merge is likewise checked by no tool.
