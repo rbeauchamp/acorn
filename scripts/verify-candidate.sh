@@ -100,11 +100,14 @@ while (( $# > 0 )); do
 done
 
 [[ -n "$candidate_dir" ]] || fail "missing required --candidate-dir <dir> (try --help)"
+while [[ "$candidate_dir" != "/" && "$candidate_dir" == */ ]]; do
+  candidate_dir="${candidate_dir%/}"
+done
 [[ ! -L "$candidate_dir" && -d "$candidate_dir" ]] ||
   fail "candidate directory must be a real non-symlink directory: $candidate_dir"
 
-repo_root=$(cd "$(dirname "$0")/.." && pwd -P)
-real_candidate=$(cd "$candidate_dir" && pwd -P)
+repo_root=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
+real_candidate=$(cd -- "$candidate_dir" && pwd -P)
 case "$real_candidate" in
   "$repo_root"|"$repo_root"/*)
     fail "candidate directory must reside outside the trusted Acorn checkout: $real_candidate"
@@ -516,8 +519,8 @@ if [[ -d "$repo_root/lean/.lake/build" && ! -L "$repo_root/lean/.lake/build" ]];
   fi
 fi
 
-cd "$work_lean"
-unset REGULA_FULL REGULA_PROOF
+cd -- "$work_lean"
+unset REGULA_FULL REGULA_PROOF REGULA_SHARD REGULA_RECEIPT_OUT
 export LAKE_ARTIFACT_CACHE=false
 
 echo "verify-candidate: building ${#candidate_modules[@]} candidate module(s) in isolated workspace $work_lean"
