@@ -1,22 +1,22 @@
 ---
 name: regula
-description: Regula v0.16.2 and the Regula audit of Acorn's merge gate, which obtains Regula's proof verdict. Use before writing or changing Lean definitions, theorems, proofs or lean/lakefile.lean, and when `lake lint` reports an RG rule ID or a verdict other than pass.
+description: Regula v0.17.1 and the Regula audit of Acorn's merge gate, which obtains Regula's proof verdict. Use before writing or changing Lean definitions, theorems, proofs or lean/lakefile.lean, and when `lake lint` reports an RG rule ID or a verdict other than pass.
 ---
 
 # Regula in Acorn
 
-[Regula](https://github.com/rbeauchamp/regula) v0.16.2 is the audit of Lean builds that Acorn's merge gate runs. Its README and `specification/README.md` at the tag `v0.16.2` are its documentation; this skill states how Acorn uses it.
+[Regula](https://github.com/rbeauchamp/regula) v0.17.1 is the audit of Lean builds that Acorn's merge gate runs. Its README and `specification/README.md` at the tag `v0.17.1` are its documentation; this skill states how Acorn uses it.
 
 ## The Regula audit
 
-The merge gate runs `./scripts/regula.sh`, which obtains Regula's proof verdict by the route the release publishes: two commands in order on one build, each in `lean/` with no option of Lake's and with `REGULA_FULL` and `REGULA_PROOF` unset.
+The local merge gate (`./scripts/gate.sh`) runs `./scripts/regula.sh` unsharded, which obtains Regula's proof verdict by the route the release publishes: two commands in order on one build, each in `lean/` with no option of Lake's and with `REGULA_FULL`, `REGULA_PROOF`, `REGULA_SHARD`, and `REGULA_RECEIPT_OUT` unset.
 
 ```sh
 lake build --wfail
 lake lint
 ```
 
-`lake build --wfail` fails on any warning, `sorry` among them. `lake lint` reads the build, replays the claim's cone in Lean's kernel into an empty environment, and runs Regula's rules under the profile of the package's `lintDriverArgs`. The cone is each constant of a claimed module, every constant that one of them reaches through what each mentions as the kernel checks it, and the constants that the kernel builds into a term, and nothing else; an unsound proof in a dependency that the claim reaches fails it. `lake lint` exits 0 for `pass`, 1 for `fail` and 2 for `incomplete` (RG2001), and its last line names the verdict: a pass reads `regula: proof verdict: pass, which says nothing about what ran during the build, on <directory>`. The script passes only when `lake lint` exits 0 with that line naming the real path of `lean/`.
+`lake build --wfail` fails on any warning, `sorry` among them. `lake lint` reads the build, replays the claim's cone in Lean's kernel into an empty environment, and runs Regula's rules under the profile of the package's `lintDriverArgs`. The cone is each constant of a claimed module, every constant that one of them reaches through what each mentions as the kernel checks it, and the constants that the kernel builds into a term, and nothing else; an unsound proof in a dependency that the claim reaches fails it. `lake lint` exits 0 for `pass`, 1 for `fail` and 2 for `incomplete` (RG2001), and its last line names the verdict: an unsharded pass reads `regula: proof verdict: pass, which says nothing about what ran during the build, on <directory>`. In sharded CI mode (`.github/workflows/verify.yml` Phase 2 `regula-shard` jobs), `./scripts/regula.sh` runs with both `REGULA_SHARD=s/K` and `REGULA_RECEIPT_OUT=PATH` set, checking the distinct shard pass line `regula: proof shard s/K: pass, incomplete without verify_shards, on <directory>`, and Phase 3 (`gate`) runs `regula/verify_shards` (`verify_shards standard-logical 6 ...`) over all 6 receipts to obtain the combined sharded proof verdict (`regula: sharded proof verdict: pass (6/6 shards, env <digest16>), which says nothing about what ran during the build`). The script passes only when `lake lint` exits 0 with the exact expected verdict line naming the real path of `lean/`.
 
 A pass means, as Regula states, that the proofs of the claimed modules are sound and use only axioms that the profile admits, and that Lean read each claimed file as a `module` file (RG1013), for a project that places no file or code aimed at the checker or the toolchain. Both commands run in Acorn's own Lake, so such a file or code could make them print a pass whatever the build holds. Acorn relies on that assumption about itself: it is part of Acorn's trusted base, and no check establishes it. Add no file or code meant to change what Lake, Lean's loader or Regula's checker does. Beyond RG1011's refusal of unexempted `@[implemented_by]`, `@[extern]`, `@[init]`/`@[builtin_init]` on claimed definitions, and foreign exported `@[csimp]` entries, and RG1012's refusal of claimed definitions whose values mention panic forms, a pass says nothing about what a compiled program runs, and nothing about whether a theorem states what was meant: review still reads each statement. Regula's full verdict needs no assumption about the project, and Acorn cannot get it: only a project with no dependency in its Lake configuration and no Mathlib in its imports can. `docs/verification.md` (section "Regula audit") states this for the documents.
 

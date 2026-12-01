@@ -190,10 +190,12 @@ not discard provisioning work) and build project outputs cold in every run; a
 changed set of Regula or lean-intent modules that the intent bridge, decision
 registries or checkers import keeps the same locked dependencies and Lake
 builds only the added ones. On GitHub the verification workflow stores nothing
-between runs and uses no Actions cache, restoring SHA-256-pinned GHCR
-dependency builds and Sigstore-attested `acorn-main-base` clean-module outputs
-read-only with automatic cold fallback as detailed in
-[verification](verification.md#build-and-source-inventory). One run of
+between runs and uses no Actions cache, running a three-phase multi-job DAG
+(Phase 1 build, Phase 2 parallel 6-shard Regula plus 4-shard `no-comments`
+fan-out, and Phase 3 gate aggregation) on free 4-vCPU `ubuntu-24.04` runners
+that restores SHA-256-pinned GHCR dependency builds and Sigstore-attested
+`acorn-main-base` clean-module outputs read-only with automatic cold fallback
+as detailed in [verification](verification.md#build-and-source-inventory). One run of
 `./scripts/verify.sh` bounds the cold build and every check with one fixed
 deadline. The gate runs the command twice, each run under its own
 deadline: `./scripts/verify.sh build-executing` selects every active
@@ -229,13 +231,15 @@ sizing
 `no-comments` worker concurrency (`clamp(cpus - 1, 1, 6)`) to leave headroom for
 Regula's parallelized kernel replay and limit concurrent worker parallelism
 (note this caps worker count rather than enforcing a hard combined-memory
-bound). The pinned `lean-no-comments` v0.4.0 release uses single-parse
+bound). The pinned `lean-no-comments` v0.5.0 release uses single-parse
 elaboration with debug.skipKernelTC, `.olean` transparency bucketing, a
-fail-closed syntax-inert fast path, and prefix-cached persistent worker pools
-reusing processes across matching runtime environments; exact inventory parity
-with full unmodified elaboration is enforced by fail-closed fallback, while
-cross-file independence from process-global mutable state within a batch
-remains an explicit upstream trust assumption documented in
+fail-closed syntax-inert fast path, deterministic modular sharding via
+`--shard s/K` (used in Phase 2 of `.github/workflows/verify.yml`), and
+prefix-cached persistent worker pools reusing processes across matching runtime
+environments; exact inventory parity with full unmodified elaboration is
+enforced by fail-closed fallback, while cross-file independence from
+process-global mutable state within a batch remains an explicit upstream trust
+assumption documented in
 [verification](verification.md#build-and-source-inventory). Enforce explicit
 hard ceilings on every check, step and job in `scripts/gate.sh` and
 `.github/workflows/verify.yml`, and emit `$GITHUB_STEP_SUMMARY` phase timings

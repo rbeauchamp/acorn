@@ -9,6 +9,14 @@
 #   restore-tool-builds
 #   restore-ci-deps
 #   restore-main-base [base_ref]
+#   restore-verify-shards <output_bin>
+#   provision-no-comments
+#   pack-phase1-build <output_tar_zst> <expected_commit_sha>
+#   unpack-phase1-build <input_tar_zst> <expected_sha256>
+#   write-regula-shard-meta <out_meta> <receipt> <sha> <run_id> <s> <K> <dur_s> <verdict_line>
+#   verify-regula-shards <verify_shards_bin> <profile> <K> <sha> <run_id> <receipt_dir> [--summary-out <file>]
+#   write-no-comments-receipt <out_json> <sha> <base_ref> <merge_base> <run_id> <s> <K> <nc_ver> <dur_s> <stdout_file>
+#   verify-no-comments-shards <K> <sha> <merge_base> <nc_ver> <run_id> <receipt_dir> [--summary-out <file>]
 #   check-tag <package_name> <tag>
 #
 # Publish commands (used only by .github/workflows/publish-ci-packages.yml on main):
@@ -27,6 +35,14 @@ usage: ./scripts/ci-packages.sh <command> [args...]
   restore-tool-builds
   restore-ci-deps
   restore-main-base [base_ref]
+  restore-verify-shards <output_bin>
+  provision-no-comments
+  pack-phase1-build <output_tar_zst> <expected_commit_sha>
+  unpack-phase1-build <input_tar_zst> <expected_sha256>
+  write-regula-shard-meta <out_meta> <receipt> <sha> <run_id> <s> <K> <dur_s> <verdict_line>
+  verify-regula-shards <verify_shards_bin> <profile> <K> <sha> <run_id> <receipt_dir> [--summary-out <file>]
+  write-no-comments-receipt <out_json> <sha> <base_ref> <merge_base> <run_id> <s> <K> <nc_ver> <dur_s> <stdout_file>
+  verify-no-comments-shards <K> <sha> <merge_base> <nc_ver> <run_id> <receipt_dir> [--summary-out <file>]
   check-tag <acorn-mathlib-cone|acorn-main-base> <tag>
   pack-mathlib-cone <output_tar_zst>
   pack-main-base <output_tar_zst>
@@ -58,10 +74,23 @@ CHUNK_MIB=64
 
 MATHLIB_EXTRA_PKGS=(batteries aesop Qq plausible proofwidgets importGraph LeanSearchClient Cli)
 
+caller_pwd=$(pwd -P) || {
+  echo 'ci-packages: failed to resolve caller directory' >&2
+  exit 1
+}
 cd "$(dirname "$0")/.."
 repo_root=$(pwd -P) || {
   echo 'ci-packages: failed to resolve repository root' >&2
   exit 1
+}
+
+resolve_caller_path() {
+  local raw="$1"
+  if [[ "$raw" == /* ]]; then
+    printf '%s\n' "$raw"
+  else
+    printf '%s/%s\n' "$caller_pwd" "$raw"
+  fi
 }
 
 scratch_dir=''
@@ -549,7 +578,7 @@ cmd_compute_dirty_cone() {
 
 compute_mathlib_cone_metadata() {
   local _cmk_out_tc="$1" _cmk_out_man="$2" _cmk_out_imp="$3" _cmk_out_tag="$4" _cmk_out_direct="${5:-}"
-  require_tools git awk sort openssl || return 1
+  require_tools git awk sort openssl jq || return 1
   [[ -f lean/lean-toolchain && ! -L lean/lean-toolchain ]] || {
     echo 'ci-packages: missing regular file lean/lean-toolchain' >&2
     return 1
@@ -560,10 +589,11 @@ compute_mathlib_cone_metadata() {
   }
 
   ensure_scratch
-  local _cmk_mods _cmk_edges _cmk_direct _cmk_tc _cmk_man _cmk_imp _cmk_tag_hex
+  local _cmk_mods _cmk_edges _cmk_direct _cmk_tc _cmk_man _cmk_imp _cmk_tag_hex _cmk_subset_json
   _cmk_mods="$scratch_dir/cone.mods"
   _cmk_edges="$scratch_dir/cone.edges"
   _cmk_direct="${_cmk_out_direct:-$scratch_dir/cone.direct}"
+  _cmk_subset_json="$scratch_dir/cone.manifest-subset.json"
 
   build_acorn_module_list "$_cmk_mods" || return 1
   extract_lean_imports "$_cmk_mods" "$_cmk_edges" || return 1
@@ -578,8 +608,38 @@ compute_mathlib_cone_metadata() {
     return 1
   fi
 
+  # Key acorn-mathlib-cone strictly on the closed Mathlib-cone package subset of
+  # lean/lake-manifest.json (excluding independently packaged regula and lean-intent,
+  # while failing closed if any unknown package enters lean/lake-manifest.json).
+  if ! jq -Sce '
+    def norm_name: (.name | gsub("^«|»$"; ""));
+    def mathlib_set: ["mathlib", "batteries", "aesop", "Qq", "plausible", "proofwidgets", "importGraph", "LeanSearchClient", "Cli"];
+    def tool_set: ["regula", "lean-intent"];
+    select(
+      type == "object" and
+      .version == "1.3.0" and
+      .name == "acorn" and
+      .packagesDir == ".lake/packages" and
+      .lakeDir == ".lake" and
+      (.packages | type == "array" and length > 0) and
+      ([.packages[] | norm_name] | all(. as $n | (mathlib_set | index($n)) != null or (tool_set | index($n)) != null)) and
+      ([.packages[] | norm_name] | index("mathlib") != null)
+    ) |
+    {
+      version,
+      name,
+      packagesDir,
+      lakeDir,
+      fixedToolchain,
+      packages: ([.packages[] | select((norm_name as $n | mathlib_set | index($n)) != null)] | sort_by(norm_name))
+    }
+  ' lean/lake-manifest.json > "$_cmk_subset_json"; then
+    echo 'ci-packages: lean/lake-manifest.json failed closed-set Mathlib-cone subset projection' >&2
+    return 1
+  fi
+
   _cmk_tc=$(sha256_file lean/lean-toolchain) || return 1
-  _cmk_man=$(sha256_file lean/lake-manifest.json) || return 1
+  _cmk_man=$(sha256_file "$_cmk_subset_json") || return 1
   _cmk_imp=$(sha256_file "$_cmk_direct") || return 1
   _cmk_tag_hex=$(printf '%s\n%s\n%s\n' "$_cmk_tc" "$_cmk_man" "$_cmk_imp" | sha256_stdin) || return 1
 
@@ -906,6 +966,23 @@ audit_tar_zst() {
         }
         if (p ~ /(^|\/)bin(\/|$)/ || p ~ /\.rsp$/ || p ~ /native-provenance/ || p ~ /native-build-identity/ || p ~ /native-source-inventory/) {
           print "ci-packages: refusing forbidden main-base tar path: " p > "/dev/stderr"
+          failed = 1
+          exit 1
+        }
+      } else if (mode == "phase1-build") {
+        if (p !~ /^lean\/\.lake\/build\/(lib\/lean|ir)(\/.*)?$/ &&
+            p !~ /^lean\/\.lake\/build\/native-(provenance|source-inventory|build-identity)\.txt(\.(hash|trace))?$/ &&
+            p !~ /^lean\/\.lake\/build\/bin\/checkpoint-sync(\.trace)?$/ &&
+            p != "lean/.lake/build" &&
+            p != "lean/.lake/build/" &&
+            p != "lean/.lake/build/bin" &&
+            p != "lean/.lake/build/bin/") {
+          print "ci-packages: refusing out-of-scope phase1-build tar path: " p > "/dev/stderr"
+          failed = 1
+          exit 1
+        }
+        if (p ~ /\.rsp$/ || p ~ /(^|\/)\.git(\/|$)/) {
+          print "ci-packages: refusing forbidden phase1-build tar path: " p > "/dev/stderr"
           failed = 1
           exit 1
         }
@@ -1396,40 +1473,40 @@ install_staged_mathlib_cone() {
     return 1
   fi
 
-  local pkg src_pkg dst_pkg restored_pkgs=0
-  for pkg in mathlib "${MATHLIB_EXTRA_PKGS[@]}"; do
-    src_pkg="$stage_dir/lean/.lake/packages/$pkg"
-    dst_pkg="lean/.lake/packages/$pkg"
-    if [[ -d "$src_pkg" ]]; then
-      if [[ -L "$dst_pkg" || ( -e "$dst_pkg" && ! -d "$dst_pkg" ) ]]; then
-        echo "ci-packages: refusing symlinked or non-directory destination $dst_pkg; falling back to cold provision"
+  local _ismc_pkg _ismc_src_pkg _ismc_dst_pkg _ismc_count=0
+  for _ismc_pkg in mathlib "${MATHLIB_EXTRA_PKGS[@]}"; do
+    _ismc_src_pkg="$stage_dir/lean/.lake/packages/$_ismc_pkg"
+    _ismc_dst_pkg="lean/.lake/packages/$_ismc_pkg"
+    if [[ -d "$_ismc_src_pkg" ]]; then
+      if [[ -L "$_ismc_dst_pkg" || ( -e "$_ismc_dst_pkg" && ! -d "$_ismc_dst_pkg" ) ]]; then
+        echo "ci-packages: refusing symlinked or non-directory destination $_ismc_dst_pkg; falling back to cold provision"
         return 1
       fi
-      if [[ -d "$dst_pkg/.git" && ! -L "$dst_pkg/.git" ]]; then
-        if [[ ! -f "$dst_pkg/LICENSE" || -L "$dst_pkg/LICENSE" || ! -s "$dst_pkg/LICENSE" ]]; then
-          echo "ci-packages: missing required regular LICENSE in materialized checkout $dst_pkg; falling back to cold provision"
+      if [[ -d "$_ismc_dst_pkg/.git" && ! -L "$_ismc_dst_pkg/.git" ]]; then
+        if [[ ! -f "$_ismc_dst_pkg/LICENSE" || -L "$_ismc_dst_pkg/LICENSE" || ! -s "$_ismc_dst_pkg/LICENSE" ]]; then
+          echo "ci-packages: missing required regular LICENSE in materialized checkout $_ismc_dst_pkg; falling back to cold provision"
           return 1
         fi
-        if [[ -d "$src_pkg/.lake/build" && ! -L "$src_pkg/.lake/build" ]]; then
-          if ! atomic_install_lake_build "$dst_pkg" "$src_pkg/.lake/build"; then
-            echo "ci-packages: failed to overlay .lake/build into $dst_pkg; falling back to cold provision"
+        if [[ -d "$_ismc_src_pkg/.lake/build" && ! -L "$_ismc_src_pkg/.lake/build" ]]; then
+          if ! atomic_install_lake_build "$_ismc_dst_pkg" "$_ismc_src_pkg/.lake/build"; then
+            echo "ci-packages: failed to overlay .lake/build into $_ismc_dst_pkg; falling back to cold provision"
             return 1
           fi
-          restored_pkgs=$((restored_pkgs + 1))
+          _ismc_count=$((_ismc_count + 1))
         fi
       else
-        if [[ ! -f "$src_pkg/LICENSE" || -L "$src_pkg/LICENSE" || ! -s "$src_pkg/LICENSE" ]]; then
-          echo "ci-packages: staged package lacks required regular LICENSE: $src_pkg/LICENSE"
+        if [[ ! -f "$_ismc_src_pkg/LICENSE" || -L "$_ismc_src_pkg/LICENSE" || ! -s "$_ismc_src_pkg/LICENSE" ]]; then
+          echo "ci-packages: staged package lacks required regular LICENSE: $_ismc_src_pkg/LICENSE"
           return 1
         fi
-        rm -rf -- "$dst_pkg"
-        mv -- "$src_pkg" "$dst_pkg"
-        restored_pkgs=$((restored_pkgs + 1))
+        rm -rf -- "$_ismc_dst_pkg"
+        mv -- "$_ismc_src_pkg" "$_ismc_dst_pkg"
+        _ismc_count=$((_ismc_count + 1))
       fi
     fi
   done
 
-  printf -v "$_ismc_out_count" '%s' "$restored_pkgs"
+  printf -v "$_ismc_out_count" '%s' "$_ismc_count"
 }
 
 cmd_restore_mathlib_cone() {
@@ -1814,6 +1891,10 @@ fetch_and_stage_tool_build() {
   if [[ "$dep_dir" == 'regula' ]]; then
     if [[ ! -f "$stage_dir/.lake/build/bin/lint" || -L "$stage_dir/.lake/build/bin/lint" || ! -x "$stage_dir/.lake/build/bin/lint" ]]; then
       echo 'ci-packages: staged regula-build lacks executable regular .lake/build/bin/lint' >&2
+      return 1
+    fi
+    if [[ ! -f "$stage_dir/.lake/build/bin/verify_shards" || -L "$stage_dir/.lake/build/bin/verify_shards" || ! -x "$stage_dir/.lake/build/bin/verify_shards" ]]; then
+      echo 'ci-packages: staged regula-build lacks executable regular .lake/build/bin/verify_shards' >&2
       return 1
     fi
   fi
@@ -2362,7 +2443,7 @@ cmd_pack_mathlib_cone() {
     usage
     exit 2
   fi
-  require_tools git awk sort find tar zstd openssl || exit 1
+  require_tools git awk sort find tar zstd openssl jq || exit 1
   local out_archive="$1"
   check_workspace_dir_containment 'lean/.lake/packages/mathlib' require-present || exit 1
   if [[ ! -f 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' ||
@@ -2883,6 +2964,834 @@ cmd_push_oci() {
   printf '%s\n' "$expected_manifest_digest"
 }
 
+check_strict_nonneg_int() {
+  local val="$1" max_digits="${2:-12}"
+  [[ "$val" =~ ^(0|[1-9][0-9]*)$ ]] && (( ${#val} <= max_digits ))
+}
+
+check_strict_pos_int_range() {
+  local val="$1" min_v="$2" max_v="$3"
+  [[ "$val" =~ ^[1-9][0-9]*$ ]] && (( ${#val} <= 6 && val >= min_v && val <= max_v ))
+}
+
+check_json_unique_keys() {
+  local file="$1" expected_count="$2"
+  jq -se --argjson n "$expected_count" --stream '
+    [ .[] | select(length == 2 and (.[0] | length) == 1) | .[0][0] ] as $keys |
+    ($keys | length) == $n and (($keys | unique) | length) == $n
+  ' "$file" >/dev/null
+}
+
+expected_mod_shard_count() {
+  local shard_idx="$1" shard_count="$2" total="$3"
+  if (( shard_idx < total )); then
+    printf '%d\n' $(( (total - 1 - shard_idx) / shard_count + 1 ))
+  else
+    printf '0\n'
+  fi
+}
+
+cmd_restore_verify_shards() {
+  if (( $# != 1 )); then
+    usage
+    exit 2
+  fi
+  local out_bin
+  out_bin=$(resolve_caller_path "$1")
+  if [[ "$(uname -s)-$(uname -m)" != 'Linux-x86_64' ]]; then
+    echo "ci-packages: skipping Linux-x86_64 verify_shards restore on $(uname -s)-$(uname -m)" >&2
+    return 1
+  fi
+  if [[ "${ACORN_DISABLE_GHCR_RESTORE:-0}" == '1' ]]; then
+    echo 'ci-packages: GHCR restore disabled (ACORN_DISABLE_GHCR_RESTORE=1); skipping verify_shards restore' >&2
+    return 1
+  fi
+  if [[ ! -f "$PIN_FILE" || -L "$PIN_FILE" ]]; then
+    echo "ci-packages: $PIN_FILE missing or non-regular; cannot restore verify_shards" >&2
+    return 1
+  fi
+  require_tools git awk sort openssl curl jq tar zstd find || return 1
+  parse_ci_packages_pin "$PIN_FILE" || return 1
+
+  ensure_scratch
+  local reg_stage="$scratch_dir/stage-verify-shards"
+  if ! fetch_and_stage_tool_build "$PKG_REGULA_BUILD" 'regula' "$REGULA_SOURCE_REPO" \
+      "$PIN_REGULA_BUILD_VERSION" "$PIN_REGULA_BUILD_REV" "$PIN_REGULA_BUILD_DIGEST" "$reg_stage"; then
+    return 1
+  fi
+
+  local src_bin="$reg_stage/.lake/build/bin/verify_shards"
+  if [[ -L "$src_bin" || ! -f "$src_bin" || ! -x "$src_bin" ]]; then
+    echo 'ci-packages: staged regula-build lacks executable regular verify_shards binary' >&2
+    return 1
+  fi
+  if [[ -L "$out_bin" || ( -e "$out_bin" && ! -f "$out_bin" ) ]]; then
+    echo "ci-packages: refusing symlink or non-regular verify_shards destination: $out_bin" >&2
+    return 1
+  fi
+  local out_dir tmp_bin
+  out_dir=$(dirname -- "$out_bin")
+  mkdir -p -- "$out_dir"
+  tmp_bin=$(mktemp "${out_dir}/verify_shards.XXXXXX")
+  if ! cp -- "$src_bin" "$tmp_bin" || ! chmod 755 "$tmp_bin" || ! mv -f -- "$tmp_bin" "$out_bin"; then
+    rm -f -- "$tmp_bin"
+    return 1
+  fi
+  echo "ci-packages: restored verify_shards from ${PKG_REGULA_BUILD}:${PIN_REGULA_BUILD_VERSION}@${PIN_REGULA_BUILD_DIGEST}" >&2
+}
+
+cmd_provision_no_comments() {
+  if (( $# != 0 )); then
+    usage
+    exit 2
+  fi
+  require_tools openssl awk curl || exit 1
+  local nc_pin='lean/no-comments.pin'
+  if [[ -L lean || ! -d lean || ! -f "$nc_pin" || -L "$nc_pin" ]]; then
+    echo "ci-packages: missing or non-regular pin file: $nc_pin" >&2
+    exit 1
+  fi
+  local nc_line1 nc_line2 nc_line3 nc_extra=''
+  {
+    IFS= read -r nc_line1 &&
+      IFS= read -r nc_line2 &&
+      IFS= read -r nc_line3 &&
+      ! IFS= read -r nc_extra &&
+      [[ -z "$nc_extra" ]]
+  } < "$nc_pin" || {
+    echo "ci-packages: malformed pin file: $nc_pin" >&2
+    exit 1
+  }
+  if [[ ! $nc_line1 =~ ^VERSION=(v[0-9]+\.[0-9]+\.[0-9]+)$ ]] ||
+      [[ ! $nc_line2 =~ ^DARWIN_SHA256=([0-9a-f]{64})$ ]] ||
+      [[ ! $nc_line3 =~ ^LINUX_SHA256=([0-9a-f]{64})$ ]]; then
+    echo "ci-packages: malformed pin values in $nc_pin" >&2
+    exit 1
+  fi
+  local nc_version="${nc_line1#VERSION=}"
+  local nc_target nc_sha256
+  case "$(uname -s)-$(uname -m)" in
+    Darwin-arm64)
+      nc_target='darwin-arm64'
+      nc_sha256="${nc_line2#DARWIN_SHA256=}" ;;
+    Linux-x86_64)
+      nc_target='linux-x86_64'
+      nc_sha256="${nc_line3#LINUX_SHA256=}" ;;
+    *)
+      echo "ci-packages: unsupported platform for no-comments: $(uname -s)-$(uname -m)" >&2
+      exit 1 ;;
+  esac
+
+  local nc_dir="lean/.lake/packages/.no-comments/${nc_version}"
+  local nc_bin="${nc_dir}/no-comments"
+  ensure_workspace_dir "$nc_dir" || exit 1
+  if [[ -L "$nc_bin" || ( -e "$nc_bin" && ! -f "$nc_bin" ) ]]; then
+    echo "ci-packages: refusing non-regular or symlinked no-comments cache entry: $nc_bin" >&2
+    exit 1
+  fi
+
+  local actual_sha=''
+  if [[ -f "$nc_bin" ]]; then
+    if actual_sha=$(sha256_file "$nc_bin") && [[ "$actual_sha" == "$nc_sha256" ]]; then
+      [[ -x "$nc_bin" ]] || chmod 755 "$nc_bin"
+      printf '%s\n' "$nc_bin"
+      return 0
+    fi
+    echo "ci-packages: cached $nc_bin failed SHA-256 verification; re-downloading" >&2
+  fi
+
+  ensure_scratch
+  local dl_file="$scratch_dir/no-comments"
+  local attempt dl_rc=1
+  for attempt in 1 2 3; do
+    dl_rc=0
+    curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+      --connect-timeout 10 --max-time 90 --retry 2 --retry-delay 2 --retry-max-time 120 \
+      --output "$dl_file" \
+      "https://github.com/rbeauchamp/lean-no-comments/releases/download/${nc_version}/no-comments-${nc_target}" || dl_rc=$?
+    if [[ "$dl_rc" == 0 ]]; then
+      break
+    fi
+    if (( attempt < 3 )); then
+      echo "ci-packages: download of no-comments-${nc_target} failed (attempt ${attempt}/3, exit ${dl_rc}); retrying" >&2
+      sleep $((attempt * 2))
+    fi
+  done
+  if [[ "$dl_rc" != 0 ]]; then
+    exit "$dl_rc"
+  fi
+  if ! actual_sha=$(sha256_file "$dl_file") || [[ "$actual_sha" != "$nc_sha256" ]]; then
+    echo "ci-packages: downloaded no-comments-${nc_target} failed SHA-256 verification" >&2
+    exit 1
+  fi
+  chmod 755 "$dl_file"
+  ensure_workspace_dir "$nc_dir" || exit 1
+  if [[ -L "$nc_bin" || ( -e "$nc_bin" && ! -f "$nc_bin" ) ]]; then
+    echo "ci-packages: refusing non-regular or symlinked no-comments cache entry: $nc_bin" >&2
+    exit 1
+  fi
+  mv -f -- "$dl_file" "$nc_bin"
+  printf '%s\n' "$nc_bin"
+}
+
+cmd_pack_phase1_build() {
+  if (( $# != 2 )); then
+    usage
+    exit 2
+  fi
+  require_tools git find sort tar zstd openssl awk || exit 1
+  local out_archive expected_sha head_sha
+  out_archive=$(resolve_caller_path "$1")
+  expected_sha="$2"
+  [[ "$expected_sha" =~ ^[0-9a-f]{40}$ ]] || {
+    echo "ci-packages: invalid expected commit SHA: $expected_sha" >&2
+    exit 2
+  }
+  head_sha=$(git --no-optional-locks rev-parse --verify 'HEAD^{commit}') || exit 1
+  if [[ "$head_sha" != "$expected_sha" ]]; then
+    echo "ci-packages: HEAD ($head_sha) disagrees with expected commit ($expected_sha)" >&2
+    exit 1
+  fi
+  check_workspace_dir_containment 'lean/.lake/build/lib/lean' require-present || exit 1
+  check_workspace_dir_containment 'lean/.lake/build/ir' require-present || exit 1
+
+  local req_file
+  for req_file in \
+    lean/.lake/build/native-provenance.txt \
+    lean/.lake/build/native-source-inventory.txt \
+    lean/.lake/build/native-build-identity.txt; do
+    if [[ -L "$req_file" || ! -f "$req_file" || ! -s "$req_file" ]]; then
+      echo "ci-packages: required Phase 1 provenance file missing or non-regular: $req_file" >&2
+      exit 1
+    fi
+  done
+
+  ensure_scratch
+  local file_list="$scratch_dir/pack.phase1.files"
+  : > "$file_list"
+  find lean/.lake/build/lib/lean -type f ! -name '*.rsp' -print >> "$file_list"
+  find lean/.lake/build/ir -type f \
+    ! -name '*.rsp' ! -name '*.c.o' ! -name '*.c.o.*' ! -name '*.bc' ! -name '*.bc.*' \
+    -print >> "$file_list"
+  local extra
+  for extra in \
+    lean/.lake/build/native-provenance.txt \
+    lean/.lake/build/native-provenance.txt.hash \
+    lean/.lake/build/native-provenance.txt.trace \
+    lean/.lake/build/native-source-inventory.txt \
+    lean/.lake/build/native-source-inventory.txt.hash \
+    lean/.lake/build/native-source-inventory.txt.trace \
+    lean/.lake/build/native-build-identity.txt \
+    lean/.lake/build/native-build-identity.txt.hash \
+    lean/.lake/build/native-build-identity.txt.trace \
+    lean/.lake/build/bin/checkpoint-sync \
+    lean/.lake/build/bin/checkpoint-sync.trace; do
+    if [[ -f "$extra" && ! -L "$extra" ]]; then
+      printf '%s\n' "$extra" >> "$file_list"
+    fi
+  done
+  LC_ALL=C sort -u -o "$file_list" "$file_list"
+  if [[ ! -s "$file_list" ]]; then
+    echo 'ci-packages: no regular files discovered to pack for phase1-build' >&2
+    exit 1
+  fi
+
+  local out_dir
+  out_dir=$(dirname -- "$out_archive")
+  mkdir -p -- "$out_dir"
+  COPYFILE_DISABLE=1 tar -cf - -T "$file_list" | zstd -3 -T0 -q -f -o "$out_archive"
+  audit_tar_zst phase1-build "$out_archive" || {
+    rm -f -- "$out_archive"
+    exit 1
+  }
+  local archive_sha archive_bytes file_count
+  archive_sha=$(sha256_file "$out_archive") || exit 1
+  archive_bytes=$(file_size_bytes "$out_archive") || exit 1
+  file_count=$(wc -l < "$file_list" | awk '{print $1}')
+  echo "ci-packages: packed phase1-build (${file_count} files, ${archive_bytes} bytes, sha256:${archive_sha})" >&2
+  printf 'sha256:%s\n' "$archive_sha"
+}
+
+cmd_unpack_phase1_build() {
+  if (( $# != 2 )); then
+    usage
+    exit 2
+  fi
+  require_tools find tar zstd openssl awk || exit 1
+  local in_archive expected_digest expected_hex actual_hex
+  in_archive=$(resolve_caller_path "$1")
+  expected_digest="$2"
+  if [[ ! "$expected_digest" =~ ^sha256:([0-9a-f]{64})$ ]]; then
+    echo "ci-packages: invalid expected phase1-build digest: $expected_digest" >&2
+    exit 2
+  fi
+  expected_hex="${BASH_REMATCH[1]}"
+  if [[ -L "$in_archive" || ! -f "$in_archive" ]]; then
+    echo "ci-packages: phase1-build archive missing or non-regular: $in_archive" >&2
+    exit 1
+  fi
+  actual_hex=$(sha256_file "$in_archive") || exit 1
+  if [[ "$actual_hex" != "$expected_hex" ]]; then
+    echo "ci-packages: phase1-build archive SHA-256 mismatch (got sha256:${actual_hex}, expected ${expected_digest})" >&2
+    exit 1
+  fi
+  audit_tar_zst phase1-build "$in_archive" || exit 1
+
+  ensure_scratch
+  local stage_dir="$scratch_dir/stage-phase1"
+  mkdir -p "$stage_dir"
+  # Touch unpacked mtimes to current wall clock (>= checkout mtime) so Lake
+  # verifies traces without redundant source re-hashing on matching checkouts.
+  zstd -dc -- "$in_archive" | tar -xmf - -C "$stage_dir"
+  verify_staged_tree_regular_only "$stage_dir" || exit 1
+
+  local staged_build="$stage_dir/lean/.lake/build"
+  if [[ ! -d "$staged_build/lib/lean" || ! -d "$staged_build/ir" ]]; then
+    echo 'ci-packages: staged phase1-build missing lib/lean or ir directory' >&2
+    exit 1
+  fi
+  local req_file
+  for req_file in \
+    "$staged_build/native-provenance.txt" \
+    "$staged_build/native-source-inventory.txt" \
+    "$staged_build/native-build-identity.txt"; do
+    if [[ -L "$req_file" || ! -f "$req_file" || ! -s "$req_file" ]]; then
+      echo "ci-packages: staged phase1-build missing required provenance file: $req_file" >&2
+      exit 1
+    fi
+  done
+
+  ensure_workspace_dir 'lean/.lake/build' || exit 1
+  local existing_symlink=''
+  if ! existing_symlink=$(find lean/.lake/build -type l -print | head -n 1) || [[ -n "$existing_symlink" ]]; then
+    echo 'ci-packages: refusing existing symlink or unreadable entry inside lean/.lake/build' >&2
+    exit 1
+  fi
+
+  local sub extra base_name
+  for sub in lib/lean ir; do
+    ensure_workspace_dir "lean/.lake/build/${sub}" || exit 1
+    rm -rf -- "lean/.lake/build/${sub}"
+    mv -- "${staged_build}/${sub}" "lean/.lake/build/${sub}"
+  done
+  for extra in \
+    native-provenance.txt \
+    native-provenance.txt.hash \
+    native-provenance.txt.trace \
+    native-source-inventory.txt \
+    native-source-inventory.txt.hash \
+    native-source-inventory.txt.trace \
+    native-build-identity.txt \
+    native-build-identity.txt.hash \
+    native-build-identity.txt.trace; do
+    if [[ -f "${staged_build}/${extra}" && ! -L "${staged_build}/${extra}" ]]; then
+      if [[ -L "lean/.lake/build/${extra}" || ( -e "lean/.lake/build/${extra}" && ! -f "lean/.lake/build/${extra}" ) ]]; then
+        echo "ci-packages: refusing non-regular build destination: lean/.lake/build/${extra}" >&2
+        exit 1
+      fi
+      mv -f -- "${staged_build}/${extra}" "lean/.lake/build/${extra}"
+    fi
+  done
+  if [[ -d "${staged_build}/bin" ]]; then
+    ensure_workspace_dir 'lean/.lake/build/bin' || exit 1
+    for base_name in checkpoint-sync checkpoint-sync.trace; do
+      if [[ -f "${staged_build}/bin/${base_name}" && ! -L "${staged_build}/bin/${base_name}" ]]; then
+        if [[ -L "lean/.lake/build/bin/${base_name}" || ( -e "lean/.lake/build/bin/${base_name}" && ! -f "lean/.lake/build/bin/${base_name}" ) ]]; then
+          echo "ci-packages: refusing non-regular bin destination: lean/.lake/build/bin/${base_name}" >&2
+          exit 1
+        fi
+        mv -f -- "${staged_build}/bin/${base_name}" "lean/.lake/build/bin/${base_name}"
+      fi
+    done
+    if [[ -f 'lean/.lake/build/bin/checkpoint-sync' ]]; then
+      chmod 755 'lean/.lake/build/bin/checkpoint-sync'
+    fi
+  fi
+  echo "ci-packages: unpacked verified phase1-build (${expected_digest})" >&2
+}
+
+cmd_write_regula_shard_meta() {
+  if (( $# != 8 )); then
+    usage
+    exit 2
+  fi
+  require_tools jq openssl awk || exit 1
+  local out_meta receipt_path commit_sha run_id shard_idx shard_count dur_s verdict_line
+  out_meta=$(resolve_caller_path "$1")
+  receipt_path=$(resolve_caller_path "$2")
+  commit_sha="$3"
+  run_id="$4"
+  shard_idx="$5"
+  shard_count="$6"
+  dur_s="$7"
+  verdict_line="$8"
+
+  [[ "$commit_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "ci-packages: invalid commit_sha: $commit_sha" >&2; exit 1; }
+  [[ -n "$run_id" && "$run_id" != *[$'\r\n']* ]] || { echo "ci-packages: invalid run_id" >&2; exit 1; }
+  check_strict_pos_int_range "$shard_count" 1 1024 || { echo "ci-packages: invalid shard_count: $shard_count" >&2; exit 1; }
+  if ! check_strict_nonneg_int "$shard_idx" 6 || (( shard_idx >= shard_count )); then
+    echo "ci-packages: invalid shard_index: $shard_idx/$shard_count" >&2
+    exit 1
+  fi
+  check_strict_nonneg_int "$dur_s" 9 || { echo "ci-packages: invalid duration_s: $dur_s" >&2; exit 1; }
+  local expected_prefix="regula: proof shard ${shard_idx}/${shard_count}: pass, incomplete without verify_shards, on "
+  if [[ "$verdict_line" == *[$'\r\n']* || "$verdict_line" != "${expected_prefix}"* || "${#verdict_line}" -le "${#expected_prefix}" ]]; then
+    echo "ci-packages: unexpected Regula shard verdict line: $verdict_line" >&2
+    exit 1
+  fi
+  if [[ -L "$receipt_path" || ! -f "$receipt_path" || ! -s "$receipt_path" ]]; then
+    echo "ci-packages: missing, empty, or non-regular Regula receipt: $receipt_path" >&2
+    exit 1
+  fi
+  if [[ -L "$out_meta" || ( -e "$out_meta" && ! -f "$out_meta" ) ]]; then
+    echo "ci-packages: refusing non-regular metadata destination: $out_meta" >&2
+    exit 1
+  fi
+  local receipt_sha out_dir
+  receipt_sha=$(sha256_file "$receipt_path") || exit 1
+  out_dir=$(dirname -- "$out_meta")
+  mkdir -p -- "$out_dir"
+  jq -n \
+    --arg commit_sha "$commit_sha" \
+    --arg run_id "$run_id" \
+    --argjson shard_index "$shard_idx" \
+    --argjson shard_count "$shard_count" \
+    --arg receipt_sha256 "$receipt_sha" \
+    --argjson duration_s "$dur_s" \
+    --arg verdict_line "$verdict_line" \
+    '{
+      schema_version: 1,
+      commit_sha: $commit_sha,
+      run_id: $run_id,
+      shard_index: $shard_index,
+      shard_count: $shard_count,
+      receipt_sha256: $receipt_sha256,
+      duration_s: $duration_s,
+      verdict_line: $verdict_line
+    }' > "$out_meta"
+}
+
+cmd_verify_regula_shards() {
+  if (( $# != 6 && $# != 8 )); then
+    usage
+    exit 2
+  fi
+  require_tools jq openssl awk find sort sed cmp || exit 1
+  local verify_bin expected_profile expected_k expected_sha expected_run_id receipt_dir summary_out=''
+  verify_bin=$(resolve_caller_path "$1")
+  expected_profile="$2"
+  expected_k="$3"
+  expected_sha="$4"
+  expected_run_id="$5"
+  receipt_dir=$(resolve_caller_path "$6")
+  if (( $# == 8 )); then
+    if [[ "$7" != '--summary-out' ]]; then
+      usage
+      exit 2
+    fi
+    summary_out=$(resolve_caller_path "$8")
+  fi
+
+  if [[ -L "$verify_bin" || ! -f "$verify_bin" || ! -x "$verify_bin" ]]; then
+    echo "ci-packages: verify_shards binary missing or non-executable: $verify_bin" >&2
+    exit 1
+  fi
+  case "$expected_profile" in
+    kernel-only|choice-free|standard-logical) ;;
+    *) echo "ci-packages: unsupported Regula profile: $expected_profile" >&2; exit 1 ;;
+  esac
+  check_strict_pos_int_range "$expected_k" 1 1024 || { echo "ci-packages: invalid expected_K: $expected_k" >&2; exit 1; }
+  [[ "$expected_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "ci-packages: invalid expected_commit_sha: $expected_sha" >&2; exit 1; }
+  [[ -n "$expected_run_id" && "$expected_run_id" != *[$'\r\n']* ]] || { echo "ci-packages: invalid expected_run_id" >&2; exit 1; }
+  if [[ -L "$receipt_dir" || ! -d "$receipt_dir" ]]; then
+    echo "ci-packages: Regula receipt directory missing or non-directory: $receipt_dir" >&2
+    exit 1
+  fi
+
+  ensure_scratch
+  local bad_entry=''
+  bad_entry=$(find "$receipt_dir" -mindepth 1 \( -type l -o ! -type f \) -print | head -n 1)
+  if [[ -n "$bad_entry" ]]; then
+    echo "ci-packages: refusing non-regular or nested entry in Regula receipt dir: $bad_entry" >&2
+    exit 1
+  fi
+
+  local actual_list="$scratch_dir/regula.actual.files"
+  local expected_list="$scratch_dir/regula.expected.files"
+  (cd "$receipt_dir" && find . -mindepth 1 -maxdepth 1 -type f -print | sed 's|^\./||' | LC_ALL=C sort) > "$actual_list"
+  : > "$expected_list"
+  local s
+  local -a receipt_files=()
+  for (( s = 0; s < expected_k; s++ )); do
+    printf 'regula-shard-%d.json\n' "$s" >> "$expected_list"
+    printf 'regula-shard-%d.meta.json\n' "$s" >> "$expected_list"
+    receipt_files+=("${receipt_dir}/regula-shard-${s}.json")
+  done
+  LC_ALL=C sort -o "$expected_list" "$expected_list"
+  if ! cmp -s "$expected_list" "$actual_list"; then
+    echo "ci-packages: Regula receipt directory inventory mismatch (expected exact 0..$((expected_k - 1)) .json and .meta.json files)" >&2
+    diff -u "$expected_list" "$actual_list" >&2 || true
+    exit 1
+  fi
+
+  local max_dur=0 meta_file rec_file actual_sha expected_prefix dur
+  for (( s = 0; s < expected_k; s++ )); do
+    rec_file="${receipt_dir}/regula-shard-${s}.json"
+    meta_file="${receipt_dir}/regula-shard-${s}.meta.json"
+    if ! check_json_unique_keys "$meta_file" 8; then
+      echo "ci-packages: Regula shard ${s} metadata JSON has duplicate or unexpected key count" >&2
+      exit 1
+    fi
+    actual_sha=$(sha256_file "$rec_file") || exit 1
+    expected_prefix="regula: proof shard ${s}/${expected_k}: pass, incomplete without verify_shards, on "
+    if ! jq -e \
+      --arg commit_sha "$expected_sha" \
+      --arg run_id "$expected_run_id" \
+      --argjson s "$s" \
+      --argjson k "$expected_k" \
+      --arg rec_sha "$actual_sha" \
+      --arg pfx "$expected_prefix" '
+        type == "object" and
+        (keys | length) == 8 and
+        .schema_version == 1 and
+        .commit_sha == $commit_sha and
+        .run_id == $run_id and
+        .shard_index == $s and
+        .shard_count == $k and
+        .receipt_sha256 == $rec_sha and
+        (.duration_s | type == "number" and . >= 0 and (. == floor)) and
+        (.verdict_line | type == "string" and startswith($pfx) and (length > ($pfx | length)))
+      ' "$meta_file" >/dev/null; then
+      echo "ci-packages: Regula shard ${s} metadata failed commit/run/digest binding verification" >&2
+      exit 1
+    fi
+    if ! jq -e 'type == "object" and .route == "proof"' "$rec_file" >/dev/null; then
+      echo "ci-packages: Regula shard ${s} receipt route is not in-tree proof" >&2
+      exit 1
+    fi
+    dur=$(jq -er '.duration_s' "$meta_file") || exit 1
+    if (( dur > max_dur )); then
+      max_dur="$dur"
+    fi
+  done
+
+  local report="$scratch_dir/verify_shards.out"
+  local vs_rc=0
+  "$verify_bin" "$expected_profile" "$expected_k" "${receipt_files[@]}" > "$report" 2>&1 || vs_rc=$?
+  cat "$report"
+
+  local env_digest env_digest16 mod_count const_count total_batches last_line expected_line
+  env_digest=$(jq -er '.env_table_digest | select(type == "string" and test("^[0-9a-f]{64}$"))' "${receipt_files[0]}") || exit 1
+  mod_count=$(jq -er '.claimed_module_count | select(type == "number" and . > 0 and (. == floor))' "${receipt_files[0]}") || exit 1
+  const_count=$(jq -er '.claimed_constant_count | select(type == "number" and . > 0 and (. == floor))' "${receipt_files[0]}") || exit 1
+  total_batches=$(jq -er '.total_batches | select(type == "number" and . > 0 and (. == floor))' "${receipt_files[0]}") || exit 1
+  env_digest16="${env_digest:0:16}"
+  last_line=$(tail -n 1 "$report")
+  expected_line="regula: sharded proof verdict: pass (${expected_k}/${expected_k} shards, env ${env_digest16}), which says nothing about what ran during the build"
+  if [[ "$vs_rc" != 0 || "$last_line" != "$expected_line" ]]; then
+    echo "ci-packages: verify_shards failed (exit ${vs_rc}, last line: ${last_line})" >&2
+    exit 1
+  fi
+
+  if [[ -n "$summary_out" ]]; then
+    local sum_dir
+    sum_dir=$(dirname -- "$summary_out")
+    mkdir -p -- "$sum_dir"
+    jq -n \
+      --arg profile "$expected_profile" \
+      --argjson shard_count "$expected_k" \
+      --arg commit_sha "$expected_sha" \
+      --arg env_digest16 "$env_digest16" \
+      --argjson claimed_module_count "$mod_count" \
+      --argjson claimed_constant_count "$const_count" \
+      --argjson total_batches "$total_batches" \
+      --argjson max_duration_s "$max_dur" \
+      '{
+        profile: $profile,
+        shard_count: $shard_count,
+        commit_sha: $commit_sha,
+        env_digest16: $env_digest16,
+        claimed_module_count: $claimed_module_count,
+        claimed_constant_count: $claimed_constant_count,
+        total_batches: $total_batches,
+        max_duration_s: $max_duration_s
+      }' > "$summary_out"
+  fi
+}
+
+cmd_write_no_comments_receipt() {
+  if (( $# != 10 )); then
+    usage
+    exit 2
+  fi
+  require_tools jq awk || exit 1
+  local out_json commit_sha base_ref merge_base_sha run_id shard_idx shard_count nc_ver dur_s stdout_file
+  out_json=$(resolve_caller_path "$1")
+  commit_sha="$2"
+  base_ref="$3"
+  merge_base_sha="$4"
+  run_id="$5"
+  shard_idx="$6"
+  shard_count="$7"
+  nc_ver="$8"
+  dur_s="$9"
+  stdout_file=$(resolve_caller_path "${10}")
+
+  [[ "$commit_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "ci-packages: invalid commit_sha: $commit_sha" >&2; exit 1; }
+  [[ -n "$base_ref" && "$base_ref" != *[$'\r\n']* ]] || { echo "ci-packages: invalid base_ref" >&2; exit 1; }
+  [[ "$merge_base_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "ci-packages: invalid merge_base_sha: $merge_base_sha" >&2; exit 1; }
+  [[ -n "$run_id" && "$run_id" != *[$'\r\n']* ]] || { echo "ci-packages: invalid run_id" >&2; exit 1; }
+  check_strict_pos_int_range "$shard_count" 1 1024 || { echo "ci-packages: invalid shard_count: $shard_count" >&2; exit 1; }
+  if ! check_strict_nonneg_int "$shard_idx" 6 || (( shard_idx >= shard_count )); then
+    echo "ci-packages: invalid shard_index: $shard_idx/$shard_count" >&2
+    exit 1
+  fi
+  [[ "$nc_ver" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "ci-packages: invalid nc_version: $nc_ver" >&2; exit 1; }
+  check_strict_nonneg_int "$dur_s" 9 || { echo "ci-packages: invalid duration_s: $dur_s" >&2; exit 1; }
+  if [[ -L "$stdout_file" || ! -f "$stdout_file" ]]; then
+    echo "ci-packages: missing or non-regular no-comments stdout file: $stdout_file" >&2
+    exit 1
+  fi
+  if [[ -L "$out_json" || ( -e "$out_json" && ! -f "$out_json" ) ]]; then
+    echo "ci-packages: refusing non-regular no-comments receipt destination: $out_json" >&2
+    exit 1
+  fi
+
+  local line='' extra='' line_count=0
+  while IFS= read -r extra || [[ -n "$extra" ]]; do
+    line_count=$((line_count + 1))
+    if (( line_count == 1 )); then
+      line="$extra"
+    fi
+  done < "$stdout_file"
+  if (( line_count != 1 )) || [[ "$line" == *$'\r'* ]]; then
+    echo "ci-packages: expected exactly 1 stdout line from no-comments shard, got ${line_count}" >&2
+    exit 1
+  fi
+
+  local re='^ok: shard (0|[1-9][0-9]*)/([1-9][0-9]*): (0|[1-9][0-9]*)/([1-9][0-9]*) file\(s\) checked \((0|[1-9][0-9]*) excluded\), (0|[1-9][0-9]*) comment\(s\), (0|[1-9][0-9]*) line\(s\), merge-base ([0-9a-f]{12})$'
+  if [[ ! "$line" =~ $re ]]; then
+    echo "ci-packages: unexpected no-comments shard stdout: $line" >&2
+    exit 1
+  fi
+  local p_idx="${BASH_REMATCH[1]}"
+  local p_cnt="${BASH_REMATCH[2]}"
+  local p_shard_checked="${BASH_REMATCH[3]}"
+  local p_total_checked="${BASH_REMATCH[4]}"
+  local p_excluded="${BASH_REMATCH[5]}"
+  local p_comments="${BASH_REMATCH[6]}"
+  local p_lines="${BASH_REMATCH[7]}"
+  local p_short="${BASH_REMATCH[8]}"
+  local expected_short="${merge_base_sha:0:12}"
+
+  if [[ "$p_idx" != "$shard_idx" || "$p_cnt" != "$shard_count" ]]; then
+    echo "ci-packages: no-comments shard stdout index ${p_idx}/${p_cnt} disagrees with expected ${shard_idx}/${shard_count}" >&2
+    exit 1
+  fi
+  if [[ "$p_short" != "$expected_short" ]]; then
+    echo "ci-packages: no-comments shard merge-base ${p_short} disagrees with expected ${expected_short}" >&2
+    exit 1
+  fi
+  if [[ "$p_comments" != '0' || "$p_lines" != '0' ]]; then
+    echo "ci-packages: no-comments shard reported non-zero comments/lines (${p_comments} comments, ${p_lines} lines)" >&2
+    exit 1
+  fi
+  local expected_shard_checked
+  expected_shard_checked=$(expected_mod_shard_count "$shard_idx" "$shard_count" "$p_total_checked")
+  if [[ "$p_shard_checked" != "$expected_shard_checked" ]]; then
+    echo "ci-packages: no-comments shard ${shard_idx}/${shard_count} checked count ${p_shard_checked} disagrees with modular partition ${expected_shard_checked} of ${p_total_checked}" >&2
+    exit 1
+  fi
+
+  local out_dir
+  out_dir=$(dirname -- "$out_json")
+  mkdir -p -- "$out_dir"
+  jq -n \
+    --arg nc_ver "$nc_ver" \
+    --arg commit_sha "$commit_sha" \
+    --arg base_ref "$base_ref" \
+    --arg merge_base_sha "$merge_base_sha" \
+    --arg merge_base_short "$p_short" \
+    --arg run_id "$run_id" \
+    --argjson shard_index "$shard_idx" \
+    --argjson shard_count "$shard_count" \
+    --argjson shard_checked "$p_shard_checked" \
+    --argjson total_checked "$p_total_checked" \
+    --argjson excluded "$p_excluded" \
+    --argjson comments "$p_comments" \
+    --argjson lines "$p_lines" \
+    --arg stdout_line "$line" \
+    --argjson duration_s "$dur_s" \
+    '{
+      schema_version: 1,
+      no_comments_version: $nc_ver,
+      commit_sha: $commit_sha,
+      base_ref: $base_ref,
+      merge_base_sha: $merge_base_sha,
+      merge_base_short: $merge_base_short,
+      run_id: $run_id,
+      shard_index: $shard_index,
+      shard_count: $shard_count,
+      shard_checked: $shard_checked,
+      total_checked: $total_checked,
+      excluded: $excluded,
+      comments: $comments,
+      lines: $lines,
+      stdout: $stdout_line,
+      duration_s: $duration_s
+    }' > "$out_json"
+}
+
+cmd_verify_no_comments_shards() {
+  if (( $# != 6 && $# != 8 )); then
+    usage
+    exit 2
+  fi
+  require_tools jq find sort sed cmp || exit 1
+  local expected_k expected_sha expected_merge_base expected_nc_ver expected_run_id receipt_dir summary_out=''
+  expected_k="$1"
+  expected_sha="$2"
+  expected_merge_base="$3"
+  expected_nc_ver="$4"
+  expected_run_id="$5"
+  receipt_dir=$(resolve_caller_path "$6")
+  if (( $# == 8 )); then
+    if [[ "$7" != '--summary-out' ]]; then
+      usage
+      exit 2
+    fi
+    summary_out=$(resolve_caller_path "$8")
+  fi
+
+  check_strict_pos_int_range "$expected_k" 1 1024 || { echo "ci-packages: invalid expected_K: $expected_k" >&2; exit 1; }
+  [[ "$expected_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "ci-packages: invalid expected_commit_sha: $expected_sha" >&2; exit 1; }
+  [[ "$expected_merge_base" =~ ^[0-9a-f]{40}$ ]] || { echo "ci-packages: invalid expected_merge_base: $expected_merge_base" >&2; exit 1; }
+  [[ "$expected_nc_ver" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "ci-packages: invalid expected_nc_version: $expected_nc_ver" >&2; exit 1; }
+  [[ -n "$expected_run_id" && "$expected_run_id" != *[$'\r\n']* ]] || { echo "ci-packages: invalid expected_run_id" >&2; exit 1; }
+  if [[ -L "$receipt_dir" || ! -d "$receipt_dir" ]]; then
+    echo "ci-packages: no-comments receipt directory missing or non-directory: $receipt_dir" >&2
+    exit 1
+  fi
+
+  ensure_scratch
+  local bad_entry=''
+  bad_entry=$(find "$receipt_dir" -mindepth 1 \( -type l -o ! -type f \) -print | head -n 1)
+  if [[ -n "$bad_entry" ]]; then
+    echo "ci-packages: refusing non-regular or nested entry in no-comments receipt dir: $bad_entry" >&2
+    exit 1
+  fi
+
+  local actual_list="$scratch_dir/nc.actual.files"
+  local expected_list="$scratch_dir/nc.expected.files"
+  (cd "$receipt_dir" && find . -mindepth 1 -maxdepth 1 -type f -print | sed 's|^\./||' | LC_ALL=C sort) > "$actual_list"
+  : > "$expected_list"
+  local s
+  local -a receipt_files=()
+  for (( s = 0; s < expected_k; s++ )); do
+    printf 'no-comments-shard-%d.json\n' "$s" >> "$expected_list"
+    receipt_files+=("${receipt_dir}/no-comments-shard-${s}.json")
+  done
+  LC_ALL=C sort -o "$expected_list" "$expected_list"
+  if ! cmp -s "$expected_list" "$actual_list"; then
+    echo "ci-packages: no-comments receipt directory inventory mismatch (expected exact 0..$((expected_k - 1)) receipts)" >&2
+    diff -u "$expected_list" "$actual_list" >&2 || true
+    exit 1
+  fi
+
+  for (( s = 0; s < expected_k; s++ )); do
+    if ! check_json_unique_keys "${receipt_files[$s]}" 16; then
+      echo "ci-packages: no-comments shard ${s} receipt JSON has duplicate or unexpected key count" >&2
+      exit 1
+    fi
+  done
+
+  local expected_short="${expected_merge_base:0:12}"
+  local verified_json="$scratch_dir/nc.verified.json"
+  if ! jq -se \
+    --argjson K "$expected_k" \
+    --arg commit_sha "$expected_sha" \
+    --arg merge_base_sha "$expected_merge_base" \
+    --arg merge_base_short "$expected_short" \
+    --arg nc_ver "$expected_nc_ver" \
+    --arg run_id "$expected_run_id" '
+      def expected_keys: [
+        "base_ref", "comments", "commit_sha", "duration_s", "excluded", "lines",
+        "merge_base_sha", "merge_base_short", "no_comments_version", "run_id",
+        "schema_version", "shard_checked", "shard_count", "shard_index",
+        "stdout", "total_checked"
+      ];
+      def is_nonneg_int: (type == "number" and . >= 0 and (. == floor));
+      def is_pos_int: (type == "number" and . > 0 and (. == floor));
+      def expected_slice($s; $K; $tot):
+        if $s < $tot then (((($tot - 1 - $s) / $K) | floor) + 1) else 0 end;
+      def expected_stdout($r):
+        "ok: shard \($r.shard_index)/\($r.shard_count): \($r.shard_checked)/\($r.total_checked) file(s) checked (\($r.excluded) excluded), \($r.comments) comment(s), \($r.lines) line(s), merge-base \($r.merge_base_short)";
+      select(
+        type == "array" and
+        length == $K and
+        all(.[];
+          type == "object" and
+          (keys | sort) == expected_keys and
+          .schema_version == 1 and
+          .no_comments_version == $nc_ver and
+          .commit_sha == $commit_sha and
+          (.base_ref | type == "string" and length > 0) and
+          .merge_base_sha == $merge_base_sha and
+          .merge_base_short == $merge_base_short and
+          .run_id == $run_id and
+          .shard_count == $K and
+          (.shard_index | is_nonneg_int and . < $K) and
+          (.shard_checked | is_nonneg_int) and
+          (.total_checked | is_pos_int) and
+          (.excluded | is_nonneg_int) and
+          .comments == 0 and
+          .lines == 0 and
+          (.duration_s | is_nonneg_int) and
+          .shard_checked == expected_slice(.shard_index; $K; .total_checked) and
+          .stdout == expected_stdout(.)
+        ) and
+        ([.[].shard_index] | sort) == [range(0; $K)] and
+        ([.[].total_checked] | unique | length) == 1 and
+        ([.[].excluded] | unique | length) == 1 and
+        ([.[].base_ref] | unique | length) == 1 and
+        ([.[].shard_checked] | add) == .[0].total_checked
+      ) |
+      {
+        no_comments_version: $nc_ver,
+        shard_count: $K,
+        commit_sha: $commit_sha,
+        merge_base_short: $merge_base_short,
+        total_checked: .[0].total_checked,
+        sum_shard_checked: ([.[].shard_checked] | add),
+        excluded: .[0].excluded,
+        comments: 0,
+        lines: 0,
+        max_duration_s: ([.[].duration_s] | max)
+      }
+    ' "${receipt_files[@]}" > "$verified_json"; then
+    echo 'ci-packages: no-comments shard receipts failed fail-closed completeness or binding verification' >&2
+    exit 1
+  fi
+
+  local total_checked sum_checked excluded max_dur
+  total_checked=$(jq -er '.total_checked' "$verified_json") || exit 1
+  sum_checked=$(jq -er '.sum_shard_checked' "$verified_json") || exit 1
+  excluded=$(jq -er '.excluded' "$verified_json") || exit 1
+  max_dur=$(jq -er '.max_duration_s' "$verified_json") || exit 1
+  if [[ "$sum_checked" != "$total_checked" ]]; then
+    echo "ci-packages: no-comments sum(shard_checked)=$sum_checked != total_checked=$total_checked" >&2
+    exit 1
+  fi
+
+  echo "no-comments: sharded check verdict: pass (${expected_k}/${expected_k} shards, ${sum_checked}/${total_checked} file(s) checked, ${excluded} excluded, 0 comment(s), 0 line(s), merge-base ${expected_short}, max shard ${max_dur}s)"
+  if [[ -n "$summary_out" ]]; then
+    local sum_dir
+    sum_dir=$(dirname -- "$summary_out")
+    mkdir -p -- "$sum_dir"
+    cp -- "$verified_json" "$summary_out"
+  fi
+}
+
 cmd="${1:-}"
 if [[ -z "$cmd" ]]; then
   usage
@@ -2898,6 +3807,14 @@ case "$cmd" in
   restore-tool-builds) cmd_restore_tool_builds "$@" ;;
   restore-ci-deps) cmd_restore_ci_deps "$@" ;;
   restore-main-base) cmd_restore_main_base "$@" ;;
+  restore-verify-shards) cmd_restore_verify_shards "$@" ;;
+  provision-no-comments) cmd_provision_no_comments "$@" ;;
+  pack-phase1-build) cmd_pack_phase1_build "$@" ;;
+  unpack-phase1-build) cmd_unpack_phase1_build "$@" ;;
+  write-regula-shard-meta) cmd_write_regula_shard_meta "$@" ;;
+  verify-regula-shards) cmd_verify_regula_shards "$@" ;;
+  write-no-comments-receipt) cmd_write_no_comments_receipt "$@" ;;
+  verify-no-comments-shards) cmd_verify_no_comments_shards "$@" ;;
   check-tag) cmd_check_tag "$@" ;;
   pack-mathlib-cone) cmd_pack_mathlib_cone "$@" ;;
   pack-main-base) cmd_pack_main_base "$@" ;;
