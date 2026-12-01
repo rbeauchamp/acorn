@@ -13,6 +13,7 @@
 /.no-comments.json @rbeauchamp
 /comment-ratchet.json @rbeauchamp
 /lean/no-comments.pin @rbeauchamp
+/lean/ci-packages.pin @rbeauchamp
 /.github/ @rbeauchamp
 
 # Governance, security policy, mission, license, contributor instructions, and shipped agent skills.

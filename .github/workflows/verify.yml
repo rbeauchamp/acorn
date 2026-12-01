@@ -3,16 +3,21 @@ name: Verify
 # opened or reopened and at every push to its branch, whether that branch is in this
 # repository or in a fork, and at no other time. The one job runs the checked-out
 # commit's own ./scripts/gate.sh twice: with the argument `provision`, which
-# provisions the pinned dependencies, and then with no argument, the command the no-mistakes
-# pipeline also runs before a pull request opens (.no-mistakes.yaml). No step names a Lake
-# target, a module, a package or another script of the project: the job relies on the head only
-# for that script and its two forms. So the dependencies and the checks are that script's, and
-# a head whose script or Lake configuration is older or newer than main's is provisioned and
-# checked by its own.
+# provisions the pinned dependencies (overlapped with elan toolchain installation and
+# anonymous read-only restoration of SHA-256-pinned GHCR dependency packages from
+# lean/ci-packages.pin via ./scripts/ci-packages.sh restore-ci-deps), and then with no
+# argument, the command the no-mistakes pipeline also runs before a pull request opens
+# (.no-mistakes.yaml). Immediately before the merge gate, a read-only step attempts to
+# restore Sigstore-attested main-base build artifacts for the merge-base commit via
+# ./scripts/ci-packages.sh restore-main-base (strictly excluding the pull request's dirty
+# cone and NativeApp.Build's reverse-import closure, stripping all native provenance files,
+# and falling back automatically to a cold build on any miss, attestation failure, or
+# DIRTY=ALL).
 #
 # A pull request's run is started by the pull_request event, never pull_request_target, so
 # the run for a fork's pull request receives no secret of this repository and a token that
-# cannot write to it; this file names no secret and asks for read access to contents only.
+# cannot write to it; this file names no secret and asks for read access to contents only
+# (zero packages: write, zero actions/cache).
 # No filter names a base branch, so a pull request to another base that is later retargeted
 # to main keeps the run made on its head. Nothing runs after a merge.
 #
@@ -22,11 +27,14 @@ name: Verify
 # from a pull request. With no such trigger no run of this file is in that context. A pull
 # request's job is run again from the pull request, on the same commit.
 #
-# No step restores or saves a cache: every run provisions everything from its pinned
-# sources. A copy stored by an earlier head of a pull request, which controls its own
-# workflow, could otherwise be restored and trusted by a later head. No setting cancels or
-# skips a run because a later head arrived: each head's run finishes, and its result stays
-# on that commit.
+# No step saves a cache or uses actions/cache: GHCR packages are published write-once from
+# protected main (.github/workflows/publish-ci-packages.yml) or pinned by immutable SHA-256
+# digest in lean/ci-packages.pin, never writable from pull requests, and every restore fails
+# closed with automatic cold fallback. Zero soundness trust is placed in restored .olean
+# files: Lake checks input traces, Regula replays every claimed declaration from scratch in
+# Lean's kernel into an empty environment, and every gate check runs unchanged on HEAD. No
+# setting cancels or skips a run because a later head arrived: each head's run finishes, and
+# its result stays on that commit.
 #
 # GitHub runs the version of this file in the pull request's merge with its base, so a pull
 # request that edits this file is checked by its own edit. GitHub starts no run for a head
@@ -109,7 +117,7 @@ jobs:
         # step with its name.
         run: |
           status=0
-          for package in libc6-dev gcc g++ make dpkg-dev curl git libgmp-dev openssl coreutils; do
+          for package in libc6-dev gcc g++ make dpkg-dev curl git libgmp-dev openssl coreutils jq zstd; do
             if [[ $(dpkg-query -W -f='${Status}' "$package" 2>/dev/null || true) == 'install ok installed' ]]; then
               dpkg-query -W -f='${Package} ${Version}\n' "$package"
             else
@@ -287,6 +295,29 @@ jobs:
               fi
             ) &
             exec 5<&- 6>&-
+            ./scripts/tracked-files.sh admit-file --clean . lean/lean-toolchain scripts/ci-packages.sh lean/ci-packages.pin
+            toolchain=$(tr -d ' \t\r\n' < lean/lean-toolchain)
+            if [[ -z "$toolchain" ]]; then
+              echo '::error::lean/lean-toolchain is empty.'
+              exit 1
+            fi
+            elan toolchain install "$toolchain" &
+            elan_pid=$!
+            ./scripts/ci-packages.sh restore-ci-deps > "$prov_dir/restore.log" 2>&1 &
+            restore_pid=$!
+            elan_rc=0
+            wait "$elan_pid" || elan_rc=$?
+            restore_rc=0
+            wait "$restore_pid" || restore_rc=$?
+            if [[ -s "$prov_dir/restore.log" ]]; then
+              cat "$prov_dir/restore.log"
+            fi
+            if [[ "$elan_rc" != 0 ]]; then
+              exit "$elan_rc"
+            fi
+            if [[ "$restore_rc" != 0 ]]; then
+              echo "verify: restore-ci-deps exited $restore_rc; falling back to cold provision"
+            fi
             exec ./scripts/gate.sh provision
           ) &
           prov_pid=$!
@@ -297,6 +328,18 @@ jobs:
           reap_provision
           report_provision "$status" "failed (exit $status)"
           exit "$prov_report_rc"
+      # Read-only Sigstore-verified restoration of immutable main-base artifacts for the
+      # merge-base commit (excluding dirty modules and NativeApp.Build's reverse-import
+      # closure, and stripping native provenance outputs). Falls back cleanly to a cold
+      # build on any miss, attestation failure, or DIRTY=ALL.
+      - name: Restore verified main-base build artifacts
+        timeout-minutes: 5
+        env:
+          ACORN_BASE_BRANCH: ${{ github.base_ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./scripts/tracked-files.sh admit-file --clean . scripts/ci-packages.sh
+          ./scripts/ci-packages.sh restore-main-base "refs/remotes/origin/${ACORN_BASE_BRANCH}"
       # The merge gate itself, by the same script with no argument. Its own provisioning
       # finds the dependencies current. It then runs verification as two timed
       # stages, each under verify.sh's own 360-second deadline: the cold build fills all four
@@ -316,7 +359,7 @@ jobs:
       # sources are never elaborated), after admitting cache containment, offline SHA-256 and
       # bounded tracked config/ratchet files upfront (60-second deadline), it runs the pinned
       # no-comments check (.no-comments.json, comment-ratchet.json, lean/no-comments.pin,
-      # 300-second deadline) after lean-intent, frame-check and check-owners-log inside the background subshell
+      # 300-second deadline) after lean-intent, frame-check and check-owners-log run concurrently inside the background subshell
       # beside Regula. The script writes a per-phase duration table to $GITHUB_STEP_SUMMARY
       # (including partial progress on early failure or cancellation), emits ::warning:: budget
       # alerts when target budgets are exceeded, exits non-zero when any check failed, and prints

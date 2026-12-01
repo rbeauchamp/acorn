@@ -54,12 +54,11 @@ The [verification workflow](../.github/workflows/verify.yml) runs the
 [merge gate](#build-and-source-inventory) when a pull request is opened or
 reopened and at every push to it, and at no other time, on GitHub's standard
 `ubuntu-24.04` x64 image. It installs no
-system package: it admits by name the packages that image provides, takes
-elan from a release pinned by the SHA-256 of its archive, and provisions pinned ShellCheck (`0.11.0`, `scripts/shellcheck.pin`) into `lean/.lake/packages` through `./scripts/gate.sh provision` (which calls `scripts/shellcheck.sh`) after verifying workspace containment, archive and binary SHA-256 digests, and version output. Every workflow step
+system package: it admits by name the packages that image provides (including jq and zstd), takes
+elan from a release pinned by the SHA-256 of its archive, overlaps `elan toolchain install` with anonymous read-only restoration of immutable SHA-256-pinned GHCR dependency packages (`acorn-mathlib-cone`, `regula-build:v0.16.2`, and `lean-intent-build:v0.5.0`, pinned in `lean/ci-packages.pin` and restored by `scripts/ci-packages.sh` `restore-ci-deps` onto materialized locked Git checkouts), and provisions pinned ShellCheck (`0.11.0`, `scripts/shellcheck.pin`) into `lean/.lake/packages` through `./scripts/gate.sh provision` (which calls `scripts/shellcheck.sh`) after verifying workspace containment, archive and binary SHA-256 digests, and version output. Before the merge gate, a read-only step attempts to restore Sigstore-attested `acorn-main-base` build artifacts for the merge-base commit (`scripts/ci-packages.sh` `restore-main-base`), excluding the pull request's dirty cone and `NativeApp.Build`'s reverse-import closure and falling back automatically to a cold build on any miss, attestation failure, or `DIRTY=ALL`. Every workflow step
 that reaches the network before the gate, the merge-gate step itself and the
 overall job each carry an explicit time limit, so a stalled download or a
-duration regression fails promptly. The workflow keeps no cache: each run provisions the
-dependencies from their pinned sources. Automatic local setup supports macOS and
+duration regression fails promptly. The workflow uses no GitHub Actions cache and writes nothing to any registry: pull requests remain strictly read-only, and every restore fails closed to cold provisioning and cold compilation. Automatic local setup supports macOS and
 Ubuntu/Debian Linux and delegates pinned ShellCheck (`0.11.0`, `scripts/shellcheck.pin`) provisioning to `scripts/shellcheck.sh`, installing into `lean/.lake/packages` without modifying existing user or system ShellCheck binaries.
 
 For manual setup, which changes the machine's package manager state and so is
@@ -611,7 +610,8 @@ admit `scripts/tracked-files.sh` directly against Git before executing it,
 `lean/lean-toolchain` before compiled tools invoke them, and `scripts/gate.sh`
 admits its child scripts before launching them. Before any shell or Lake consumer reads them,
 `scripts/tracked-files.sh` admits `lean/lake-manifest.json`, `lean/lean-toolchain`,
-`lean/lakefile.lean`, `lean/Bootstrap.lean`, the verified shell scripts,
+`lean/lakefile.lean`, `lean/Bootstrap.lean`, the verified shell scripts (including
+`scripts/ci-packages.sh`), `lean/ci-packages.pin`,
 `lean/no-comments.pin`, `.no-comments.json`, and `comment-ratchet.json`. On
 both cache-stamp hits and misses, it validates every tracked source under
 `lean/` on disk as a current non-symlink
@@ -910,10 +910,11 @@ Lake flags (refusing reconfiguring/rehashing flags such as `-R`,
 `--reconfigure`, `--rehash` and `--old`), empty tool/workspace-exclude prefixes,
 the admitted frozen-archive (`lean/AcornRung1Archive/`) exclude prefix, and the
 closed set of 14 deferred host-app exclude prefixes under `lean/` alongside
-`lean/no-comments.pin`. It then runs the Regula audit in the foreground while lean-intent's
-four checks, the frame check, the append-only owners' log check and (when
-admitted) the `no-comments` check run one
-after another in a background subshell, passing only when every check and the
+`lean/no-comments.pin`. It then runs the Regula audit in the foreground while
+the background subshell runs lean-intent's four checks, the frame check, and
+the append-only owners' log check concurrently (each with its own isolated
+temporary directory, timeout, and process-group reap anchor) and then (when
+admitted) runs the `no-comments` check, passing only when every check and the
 background supervisor itself exit cleanly (recording missing timing data as
 unavailable rather than zero). Because ordinary verification has
 already built every active (non-archive), non-deferred module and executable
@@ -1247,19 +1248,28 @@ head commit from the event, fails before any check when the event names none,
 checks out full history (so `origin` holds the pull request base branch,
 verified with `git merge-base` against `ACORN_BASE_REF`), and
 never falls back to the merge of the head with its base. From that checkout
-it runs `./scripts/gate.sh provision` to provision the pinned dependencies
-(including the SHA-256-verified `no-comments` and ShellCheck `0.11.0` binaries into `lean/.lake/packages`),
+it admits `lean/lean-toolchain`, `scripts/ci-packages.sh`, and `lean/ci-packages.pin`,
+overlaps `elan toolchain install` with `./scripts/ci-packages.sh restore-ci-deps`
+(materializing locked Git checkouts in `lean/.lake/packages` and anonymously restoring
+immutable SHA-256-pinned `Linux-x86_64` GHCR artifacts for `acorn-mathlib-cone`,
+`regula-build`, and `lean-intent-build` after OCI manifest, config, tar-safety, and
+per-file SHA-256 verification), runs `./scripts/gate.sh provision` to verify or build
+any remaining pinned dependencies (using a cone-aware check when `lean/ci-packages.pin`
+matches the current `mathlib-cone-key` so unimported Mathlib modules are not fetched,
+and provisioning the SHA-256-verified `no-comments` and ShellCheck `0.11.0` binaries
+into `lean/.lake/packages`), attempts read-only restoration of Sigstore-attested
+`acorn-main-base` build artifacts for the merge-base commit via
+`./scripts/ci-packages.sh restore-main-base` (verified with `gh attestation verify`
+against SLSA Provenance v1 signed by `.github/workflows/publish-ci-packages.yml` on
+`refs/heads/main`, strictly excluding the pull request's reverse-import dirty cone
+and `NativeApp.Build`'s reverse-import closure and stripping native provenance files,
+or skipping on `DIRTY=ALL`), and
 then runs `./scripts/gate.sh` with `ACORN_BASE_REF` set to `refs/remotes/origin/`
 and the pull request's base branch name (which the script passes through
 `--base-ref` to both `scripts/tracked-files.sh` `check-owners-log` and the pinned
 `no-comments` checker, each resolving it and refusing an
 unavailable reference) to run the same gate as the pipeline's Test step.
-No step of the workflow names a Lake target, a module, a package or another
-script of the project, so the job relies on the
-head only for that script and its two forms. So the dependencies and the checks
-on GitHub are the script's own, with no second list to keep equal to it, and a
-head whose script or Lake configuration is older or newer than the one on main
-is provisioned and checked by its own. A failing check fails the job, and the
+A failing check fails the job, and the
 job's result is shown on the pull request. The job runs for a pull request to any
 base branch, so that one later retargeted to main keeps the run made on its
 head, and nothing runs after a merge. Because `no-comments` compares against
@@ -1269,14 +1279,24 @@ relies on the owner re-running `./scripts/gate.sh` against main before merge.
 
 The arrangement on GitHub differs from the pipeline's as follows. A step of
 the workflow downloads elan's pinned release in every run and installs it only
-after its archive's SHA-256 matches. The script's provisioning runs in a step
-of its own, whose 12-minute limit bounds a stalled download and is no check's
+after its archive's SHA-256 matches. Dependency restoration and `./scripts/gate.sh provision`
+run in a step of their own, whose 12-minute limit bounds a stalled download and is no check's
 deadline, and the script's provisioning in the last step then finds the
-dependencies current. Nothing is stored between runs: every run
-provisions everything from its pinned sources and builds from cold project
-outputs. A copy stored by an earlier head of a pull request, which controls its
-own workflow, could otherwise be restored and trusted by a later head whose own
-changes show nothing of it. The merge-gate step runs `exec ./scripts/gate.sh` (so runner cancellation
+dependencies current (checking only the four tool targets when `lean/ci-packages.pin`
+matches the current `mathlib-cone-key`, or falling back to full cold Mathlib and tool
+provisioning whenever `lean/ci-packages.pin` is absent, mismatched, disabled via
+`ACORN_DISABLE_GHCR_RESTORE=1`, or any GHCR verification fails). Nothing is stored
+between pull-request runs and no GitHub Actions cache is read or written: `acorn-mathlib-cone`
+and `acorn-main-base` are published write-once strictly from protected main by
+[the CI package publisher](../.github/workflows/publish-ci-packages.yml), while
+`regula-build` and `lean-intent-build` are pinned by immutable OCI manifest SHA-256 in
+owner-protected `lean/ci-packages.pin`, so no pull request can write, overwrite, or
+poison any restored package. Zero soundness trust is placed in restored `.olean`
+artifacts: Lake validates input traces against the checked-out sources and toolchain,
+the merge gate runs every source, boundary, native, ownership, corpus, lean-intent,
+frame, owners' log, and `no-comments` check unchanged on the exact head commit, and the
+Regula audit replays every claimed declaration from scratch in Lean's kernel into an
+empty environment. The merge-gate step runs `exec ./scripts/gate.sh` (so runner cancellation
 signals reach the gate directly) under an 18-minute
 `timeout-minutes` limit and the workflow's gate job carries a 30-minute `timeout-minutes`
 limit, where the pipeline's Test step has none; a successful provisioning step
@@ -1307,9 +1327,9 @@ minutes, Regula over 4 minutes, `no-comments` execution over 3 minutes, merge
 gate over 10 minutes, or workflow elapsed time over 15 minutes) so slowdowns
 surface before hitting the hard ceilings. Warnings surface creeping duration
 regressions without loosening any check; hitting a per-check, step or job hard
-limit fails the check or job. This cold-provisioned single-job shape, slower
-than two jobs with stored dependencies, was decided on the owner's behalf by the
-agent supervising Acorn's research.
+limit fails the check or job. This single-job, read-only GHCR-restored shape with
+automatic cold fallback preserves full write isolation and identical check semantics
+on free 4-vCPU `ubuntu-24.04` runners.
 
 A pull request's run is started by GitHub's ordinary event for pull requests,
 never the privileged one that runs with the base repository's rights, so the run
