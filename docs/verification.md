@@ -1823,7 +1823,7 @@ or build artifacts in the trusted checkout (note that
 `scripts/tracked-files.sh` `sync-config` writes no bytes when the internal
 tracked-module stamp under `lean/.lake` is already current, but refreshes that
 stamp if missing or stale and fails closed on a strictly read-only mount), run
-the read-only Trusted Verifier Inversion harness from the repository root:
+the isolated Trusted Verifier Inversion harness from the repository root:
 
 ```sh
 ./scripts/verify-candidate.sh --candidate-dir <dir>
