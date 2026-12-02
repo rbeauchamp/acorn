@@ -1120,12 +1120,12 @@ theorem polyCueMatchTask_reactive_fails (rival : PolyAgent perceivingPolyInterfa
 theorem polyCueMatchTask_rewardOnly_fails (rival : PolyAgent perceivingPolyInterface)
     (blind : PolyRunsAsRewardOnly polyCueMatchClass rival) :
     PolyDeterministicFails polyCueMatchTask rival := by
-  obtain ⟨shadow, hDriven, hStates⟩ := blind
+  obtain ⟨shadow, hDriven, hTrace⟩ := blind
   have hSep := (polyCueMatchLearner_perceiving_obsRelabelInvariant perceivingTwo
     perceivingHasTok perceivingTok0 perceivingTok1 perceivingToks_ne).2.2 shadow hDriven
   obtain ⟨q, hShadowFail⟩ := hSep
   refine ⟨(false, q), fun hMet => ?_⟩
-  have hEq := hStates (false, q) 3
+  have hEq := (hTrace (false, q) 3).1
   exact hShadowFail (hEq ▸ hMet.1)
 
 def cueMatchMemExactCodec : ExactCodec (Fin 3 × Bool × Option Features.SensorWord) Unit where
@@ -1196,35 +1196,6 @@ private theorem perceivingConstituents_experienceFree
   cases c
   · exact ⟨id, fun _ _ => rfl⟩
   · exact ⟨fun _ => false, fun _ _ => rfl⟩
-
-private theorem perceivingConstituents_fail_trueTrue
-    (c : perceivingConstituents.ConstituentId) :
-    ¬ polyCueMatchTask.Goal (true, true)
-      (polyTraceOf (polyCueMatchClass.world (true, true)) (perceivingConstituents.agent c)
-        (polyCueMatchClass.start (true, true))) := by
-  cases c
-  · intro hMet
-    have hState : (PolyKernel.stateAt (polyCueMatchClass.world (true, true))
-        perceivingConstAgent0 (0, false) 3).2 = true := hMet.1
-    simp [polyCueMatchClass, polyCueMatchWorld, mkTokenPercept, PolyKernel.stateAt,
-      PolyKernel.loop, PolyKernel.interact, perceivingConstAgent0, chooseLegal_all] at hState
-  · intro hMet
-    have hState : (PolyKernel.stateAt (polyCueMatchClass.world (true, true))
-        perceivingOneShotFlipAgent (0, false) 3).2 = true := hMet.1
-    simp [polyCueMatchClass, polyCueMatchWorld, mkTokenPercept, PolyKernel.stateAt,
-      PolyKernel.loop, PolyKernel.interact, perceivingOneShotFlipAgent, chooseLegal_all] at hState
-
-private theorem perceivingConstituents_traces_ne :
-    polyTraceOf (polyCueMatchClass.world (true, true)) (perceivingConstituents.agent false)
-        (polyCueMatchClass.start (true, true)) ≠
-      polyTraceOf (polyCueMatchClass.world (true, true)) (perceivingConstituents.agent true)
-        (polyCueMatchClass.start (true, true)) := by
-  intro hEq
-  have hVal := congrArg (fun tr => (tr 0).2.val) hEq
-  simp [perceivingConstituents, polyCueMatchClass, polyCueMatchWorld, mkTokenPercept,
-    polyTraceOf, PolyKernel.actionAt, PolyKernel.memoryAt, PolyKernel.perceptAt,
-    PolyKernel.stateAt, PolyKernel.loop, perceivingConstAgent0, perceivingOneShotFlipAgent,
-    chooseLegal_all] at hVal
 
 def polyDelayedCueMatchWorld {iface : PolyInterface} (hasTok : 1 ≤ iface.maxTokens)
     (w0 w1 : Features.SensorWord) (secret queryIsFirst : Bool) : PolyWorld iface where
@@ -1355,7 +1326,7 @@ theorem polyDelayedCueMatchTask_freezesWindow_fails (rival : PolyAgent perceivin
 theorem polyDelayedCueMatchTask_rewardOnly_fails (rival : PolyAgent perceivingPolyInterface)
     (blind : PolyRunsAsRewardOnly polyDelayedCueMatchClass rival) :
     PolyDeterministicFails polyDelayedCueMatchTask rival := by
-  obtain ⟨shadow, hDriven, hStates⟩ := blind
+  obtain ⟨shadow, hDriven, hTrace⟩ := blind
   let wT := polyDelayedCueMatchWorld perceivingHasTok perceivingTok0 perceivingTok1 false true
   let wF := polyDelayedCueMatchWorld perceivingHasTok perceivingTok0 perceivingTok1 false false
   let s0T : wT.State := (0, false)
@@ -1422,12 +1393,12 @@ theorem polyDelayedCueMatchTask_rewardOnly_fails (rival : PolyAgent perceivingPo
     rfl
   by_cases hAct0 : (PolyKernel.actionAt wT shadow s0T 3).val = 0
   · refine ⟨(false, false), fun hMet => ?_⟩
-    have hEq := hStates (false, false) 4
+    have hEq := (hTrace (false, false) 4).1
     have hSh : (PolyKernel.stateAt wF shadow s0F 4).2 = true := hEq ▸ hMet.1
     rw [hS4F, ← hA3, hAct0] at hSh
     exact Bool.noConfusion hSh
   · refine ⟨(false, true), fun hMet => ?_⟩
-    have hEq := hStates (false, true) 4
+    have hEq := (hTrace (false, true) 4).1
     have hSh : (PolyKernel.stateAt wT shadow s0T 4).2 = true := hEq ▸ hMet.1
     rw [hS4T] at hSh
     exact hAct0 (of_decide_eq_true hSh)
