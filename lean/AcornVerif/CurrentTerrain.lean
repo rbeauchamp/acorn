@@ -1,6 +1,7 @@
 module
 
 public import Acorn.Host.WorldState
+public import AcornVerif.ConversionWiden
 public import AcornVerif.CurrentFloor
 
 @[expose] public section
