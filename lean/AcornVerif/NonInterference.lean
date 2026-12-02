@@ -1,5 +1,6 @@
 module
 
+public import AcornVerif.Frame2
 public import AcornVerif.PolyKernel
 public import Mathlib.Algebra.Order.Field.Rat
 public import Mathlib.Data.Fintype.BigOperators
@@ -7,7 +8,7 @@ public import Mathlib.Data.Fintype.BigOperators
 @[expose] public section
 
 namespace AcornVerif.NonInterference
-open Acorn Acorn.Features Acorn.Poly AcornVerif.Kernel AcornVerif.PolyKernel
+open Acorn Acorn.Features Acorn.Poly AcornVerif.Kernel AcornVerif.PolyKernel AcornVerif.Frame2
 
 structure ActionPerm (n : ℕ) where
   toFun : Fin n → Fin n
@@ -905,9 +906,96 @@ theorem hardcodedCue_fails_rewardedTarget_obsRelabelInvariant {iface : Interface
     simp [Kernel.stateAt, Kernel.loop, Kernel.interact, relabelWorld, rewardedTargetWorld,
       swapPercepts, hardcodedCueAgent, h1, hNe] at hMet
 
+def permuteList {α : Type} {n : ℕ} (π : ActionPerm n) (xs : List α) (hLen : xs.length = n) :
+    List α :=
+  List.ofFn fun i : Fin n => xs[(π.invFun i).val]'(hLen.symm ▸ (π.invFun i).isLt)
+
+theorem permuteList_length {α : Type} {n : ℕ} (π : ActionPerm n) (xs : List α)
+    (hLen : xs.length = n) :
+    (permuteList π xs hLen).length = n := by
+  unfold permuteList
+  exact List.length_ofFn
+
+theorem permuteList_id {α : Type} (xs : List α) :
+    permuteList (ActionPerm.id xs.length) xs rfl = xs := by
+  apply List.ext_getElem
+  · exact permuteList_length _ _ rfl
+  · intro i hi _
+    simp [permuteList, ActionPerm.id]
+
+theorem permuteList_singleton {α : Type} (π : ActionPerm 1) (x : α) :
+    permuteList π [x] rfl = [x] := by
+  apply List.ext_getElem
+  · exact permuteList_length π [x] rfl
+  · intro i hi _
+    rw [permuteList_length] at hi
+    have hi0 : i = 0 := Nat.lt_one_iff.mp hi
+    subst hi0
+    have hInv0 : (π.invFun ⟨0, Nat.zero_lt_one⟩).val = 0 :=
+      Nat.lt_one_iff.mp (π.invFun ⟨0, Nat.zero_lt_one⟩).isLt
+    simp only [permuteList, List.getElem_ofFn, hInv0]
+
+theorem permuteList_map {α β : Type} {n : ℕ} (π : ActionPerm n) (f : α → β) (xs : List α)
+    (hLen : xs.length = n) :
+    (permuteList π xs hLen).map f =
+      permuteList π (xs.map f) (by rw [List.length_map, hLen]) := by
+  apply List.ext_getElem
+  · rw [List.length_map, permuteList_length, permuteList_length]
+  · intro i hi _
+    simp only [permuteList, List.getElem_map, List.getElem_ofFn]
+
+theorem permuteList_symm_left {α : Type} {n : ℕ} (π : ActionPerm n) (xs : List α)
+    (hLen : xs.length = n) :
+    permuteList π.symm (permuteList π xs hLen) (permuteList_length π xs hLen) = xs := by
+  apply List.ext_getElem
+  · rw [permuteList_length, hLen]
+  · intro i hi hxi
+    have hin : i < n := hLen ▸ hxi
+    simp only [permuteList, List.getElem_ofFn]
+    have hEq : (π.invFun (π.symm.invFun ⟨i, hin⟩)).val = i :=
+      congrArg Fin.val (π.left_inv ⟨i, hin⟩)
+    simp only [hEq]
+
+theorem permuteList_symm_right {α : Type} {n : ℕ} (π : ActionPerm n) (xs : List α)
+    (hLen : xs.length = n) :
+    permuteList π (permuteList π.symm xs hLen) (permuteList_length π.symm xs hLen) = xs := by
+  apply List.ext_getElem
+  · rw [permuteList_length, hLen]
+  · intro i hi hxi
+    have hin : i < n := hLen ▸ hxi
+    simp only [permuteList, List.getElem_ofFn]
+    have hEq : (π.symm.invFun (π.invFun ⟨i, hin⟩)).val = i :=
+      congrArg Fin.val (π.right_inv ⟨i, hin⟩)
+    simp only [hEq]
+
+theorem mem_permuteList_iff {α : Type} {n : ℕ} (π : ActionPerm n) (xs : List α)
+    (hLen : xs.length = n) (x : α) :
+    x ∈ permuteList π xs hLen ↔ x ∈ xs := by
+  unfold permuteList
+  rw [List.mem_ofFn, List.mem_iff_getElem]
+  constructor
+  · rintro ⟨i, rfl⟩
+    exact ⟨(π.invFun i).val, hLen.symm ▸ (π.invFun i).isLt, rfl⟩
+  · rintro ⟨k, hk, rfl⟩
+    have hkn : k < n := hLen ▸ hk
+    refine ⟨π.toFun ⟨k, hkn⟩, ?_⟩
+    have hEq : (π.invFun (π.toFun ⟨k, hkn⟩)).val = k := congrArg Fin.val (π.left_inv ⟨k, hkn⟩)
+    simp [hEq]
+
+theorem permuteList_pair_swap {α : Type} (x y : α) :
+    permuteList (ActionPerm.swap ⟨0, Nat.zero_lt_two⟩ ⟨1, Nat.one_lt_two⟩) [x, y] rfl =
+      [y, x] := by
+  apply List.ext_getElem
+  · exact permuteList_length _ [x, y] rfl
+  · intro i hi _
+    match i, hi with
+    | 0, _ => simp [permuteList, ActionPerm.swap, ActionPerm.swapFun]
+    | 1, _ => simp [permuteList, ActionPerm.swap, ActionPerm.swapFun]
+
 structure PolyObsRelabel (iface : PolyInterface) where
   channelPerm : Bijection UInt64
   valuePerm : UInt64 → Bijection UInt64
+  tokenPerm : (n : ℕ) → ActionPerm n
   scalarPerm : ActionPerm iface.maxScalars
   signalPerm : ActionPerm iface.signalCount
 
@@ -916,30 +1004,45 @@ namespace PolyObsRelabel
 def id (iface : PolyInterface) : PolyObsRelabel iface where
   channelPerm := Bijection.id UInt64
   valuePerm _ := Bijection.id UInt64
+  tokenPerm n := ActionPerm.id n
   scalarPerm := ActionPerm.id iface.maxScalars
   signalPerm := ActionPerm.id iface.signalCount
 
 def symm {iface : PolyInterface} (σ : PolyObsRelabel iface) : PolyObsRelabel iface where
   channelPerm := σ.channelPerm.symm
   valuePerm c := (σ.valuePerm (σ.channelPerm.invFun c)).symm
+  tokenPerm n := (σ.tokenPerm n).symm
   scalarPerm := σ.scalarPerm.symm
   signalPerm := σ.signalPerm.symm
 
 def comp {iface : PolyInterface} (second first : PolyObsRelabel iface) : PolyObsRelabel iface where
   channelPerm := second.channelPerm.comp first.channelPerm
   valuePerm c := (second.valuePerm (first.channelPerm.toFun c)).comp (first.valuePerm c)
+  tokenPerm n := (second.tokenPerm n).comp (first.tokenPerm n)
   scalarPerm := second.scalarPerm.comp first.scalarPerm
   signalPerm := second.signalPerm.comp first.signalPerm
 
 def swapTokenValues (iface : PolyInterface) (v0 v1 : UInt64) : PolyObsRelabel iface where
   channelPerm := Bijection.id UInt64
   valuePerm _ := Bijection.swap v0 v1
+  tokenPerm n := ActionPerm.id n
   scalarPerm := ActionPerm.id iface.maxScalars
   signalPerm := ActionPerm.id iface.signalCount
 
 def swapTokenChannels (iface : PolyInterface) (c0 c1 : UInt64) : PolyObsRelabel iface where
   channelPerm := Bijection.swap c0 c1
   valuePerm _ := Bijection.id UInt64
+  tokenPerm n := ActionPerm.id n
+  scalarPerm := ActionPerm.id iface.maxScalars
+  signalPerm := ActionPerm.id iface.signalCount
+
+def swapTokenPair (iface : PolyInterface) : PolyObsRelabel iface where
+  channelPerm := Bijection.id UInt64
+  valuePerm _ := Bijection.id UInt64
+  tokenPerm n :=
+    match n with
+    | 2 => ActionPerm.swap ⟨0, by decide⟩ ⟨1, by decide⟩
+    | m => ActionPerm.id m
   scalarPerm := ActionPerm.id iface.maxScalars
   signalPerm := ActionPerm.id iface.signalCount
 
@@ -947,6 +1050,7 @@ def swapScalarSlots (iface : PolyInterface) (i j : Fin iface.maxScalars) :
     PolyObsRelabel iface where
   channelPerm := Bijection.id UInt64
   valuePerm _ := Bijection.id UInt64
+  tokenPerm n := ActionPerm.id n
   scalarPerm := ActionPerm.swap i j
   signalPerm := ActionPerm.id iface.signalCount
 
@@ -954,6 +1058,7 @@ def swapSignalSlots (iface : PolyInterface) (i j : Fin iface.signalCount) :
     PolyObsRelabel iface where
   channelPerm := Bijection.id UInt64
   valuePerm _ := Bijection.id UInt64
+  tokenPerm n := ActionPerm.id n
   scalarPerm := ActionPerm.id iface.maxScalars
   signalPerm := ActionPerm.swap i j
 
@@ -1002,36 +1107,85 @@ theorem relabelSensorWord_symm_right {iface : PolyInterface} (σ : PolyObsRelabe
     simp [relabelSensorWord, PolyObsRelabel.symm, Bijection.symm, σ.channelPerm.right_inv,
       (σ.valuePerm (σ.channelPerm.invFun c)).right_inv]
 
-private theorem map_relabelSensorWord_id {iface : PolyInterface}
-    (tokens : List Features.SensorWord) :
-    tokens.map (relabelSensorWord (PolyObsRelabel.id iface)) = tokens := by
-  induction tokens with
-  | nil => rfl
-  | cons w ws ih =>
-    simp [relabelSensorWord_id, ih]
+def relabelTokens {iface : PolyInterface} (σ : PolyObsRelabel iface)
+    (tokens : List Features.SensorWord) : List Features.SensorWord :=
+  permuteList (σ.tokenPerm tokens.length) (tokens.map (relabelSensorWord σ)) (List.length_map ..)
 
-private theorem map_relabelSensorWord_symm_left {iface : PolyInterface} (σ : PolyObsRelabel iface)
+theorem relabelTokens_length {iface : PolyInterface} (σ : PolyObsRelabel iface)
     (tokens : List Features.SensorWord) :
-    (tokens.map (relabelSensorWord σ)).map (relabelSensorWord σ.symm) = tokens := by
-  induction tokens with
-  | nil => rfl
-  | cons w ws ih =>
-    simp only [List.map_cons, relabelSensorWord_symm_left, ih]
+    (relabelTokens σ tokens).length = tokens.length :=
+  permuteList_length _ _ _
 
-private theorem map_relabelSensorWord_symm_right {iface : PolyInterface} (σ : PolyObsRelabel iface)
+theorem relabelTokens_eq_of_length {iface : PolyInterface} (σ : PolyObsRelabel iface)
+    (tokens : List Features.SensorWord) {m : ℕ} (h : tokens.length = m) :
+    relabelTokens σ tokens =
+      permuteList (σ.tokenPerm m) (tokens.map (relabelSensorWord σ))
+        (by rw [List.length_map, h]) := by
+  subst h
+  rfl
+
+theorem relabelTokens_id {iface : PolyInterface} (tokens : List Features.SensorWord) :
+    relabelTokens (PolyObsRelabel.id iface) tokens = tokens := by
+  unfold relabelTokens
+  apply List.ext_getElem
+  · rw [permuteList_length]
+  · intro i hi _
+    simp only [permuteList, List.getElem_ofFn, List.getElem_map, relabelSensorWord_id]
+    rfl
+
+theorem relabelTokens_singleton {iface : PolyInterface} (σ : PolyObsRelabel iface)
+    (w : Features.SensorWord) :
+    relabelTokens σ [w] = [relabelSensorWord σ w] := by
+  unfold relabelTokens
+  exact permuteList_singleton (σ.tokenPerm 1) (relabelSensorWord σ w)
+
+theorem relabelTokens_symm_left {iface : PolyInterface} (σ : PolyObsRelabel iface)
     (tokens : List Features.SensorWord) :
-    (tokens.map (relabelSensorWord σ.symm)).map (relabelSensorWord σ) = tokens := by
+    relabelTokens σ.symm (relabelTokens σ tokens) = tokens := by
+  rw [relabelTokens_eq_of_length σ.symm (relabelTokens σ tokens) (relabelTokens_length σ tokens)]
+  unfold relabelTokens
+  have hPerm : σ.symm.tokenPerm tokens.length = (σ.tokenPerm tokens.length).symm := rfl
+  rw [← permuteList_map (hLen := permuteList_length _ _ _), hPerm, permuteList_symm_left]
+  clear hPerm
   induction tokens with
   | nil => rfl
-  | cons w ws ih =>
-    simp only [List.map_cons, relabelSensorWord_symm_right, ih]
+  | cons w ws ih => simp only [List.map_cons, relabelSensorWord_symm_left, ih]
+
+theorem relabelTokens_symm_right {iface : PolyInterface} (σ : PolyObsRelabel iface)
+    (tokens : List Features.SensorWord) :
+    relabelTokens σ (relabelTokens σ.symm tokens) = tokens := by
+  rw [relabelTokens_eq_of_length σ (relabelTokens σ.symm tokens)
+    (relabelTokens_length σ.symm tokens)]
+  unfold relabelTokens
+  have hPerm : σ.symm.tokenPerm tokens.length = (σ.tokenPerm tokens.length).symm := rfl
+  rw [← permuteList_map (hLen := permuteList_length _ _ _), hPerm, permuteList_symm_right]
+  clear hPerm
+  induction tokens with
+  | nil => rfl
+  | cons w ws ih => simp only [List.map_cons, relabelSensorWord_symm_right, ih]
+
+theorem mem_relabelTokens_iff {iface : PolyInterface} (σ : PolyObsRelabel iface)
+    (tokens : List Features.SensorWord) (w : Features.SensorWord) :
+    w ∈ relabelTokens σ tokens ↔ ∃ w' ∈ tokens, relabelSensorWord σ w' = w := by
+  unfold relabelTokens
+  rw [mem_permuteList_iff, List.mem_map]
+
+theorem relabelSensorWord_mem_relabelTokens_iff {iface : PolyInterface} (σ : PolyObsRelabel iface)
+    (tokens : List Features.SensorWord) (w : Features.SensorWord) :
+    relabelSensorWord σ w ∈ relabelTokens σ tokens ↔ w ∈ tokens := by
+  rw [mem_relabelTokens_iff]
+  constructor
+  · rintro ⟨w', hw', hEq⟩
+    exact (relabelSensorWord_injective σ hEq) ▸ hw'
+  · intro hw
+    exact ⟨w, hw, rfl⟩
 
 def relabelStructuredObs {iface : PolyInterface} (σ : PolyObsRelabel iface)
     (obs : StructuredObs iface.maxTokens iface.maxScalars) :
     StructuredObs iface.maxTokens iface.maxScalars where
-  tokens := obs.tokens.map (relabelSensorWord σ)
+  tokens := relabelTokens σ obs.tokens
   tokensBounded := by
-    rw [List.length_map]
+    rw [relabelTokens_length]
     exact obs.tokensBounded
   scalars := Vector.ofFn fun i => obs.scalars[σ.scalarPerm.invFun i]
   scalarMask := Vector.ofFn fun i => obs.scalarMask[σ.scalarPerm.invFun i]
@@ -1049,7 +1203,7 @@ theorem relabelPolyPercept_id {iface : PolyInterface} (percept : PolyPercept ifa
   | mk obs available reward signals =>
     cases obs with
     | mk tokens tokensBounded scalars scalarMask =>
-      have hTok := map_relabelSensorWord_id (iface := iface) tokens
+      have hTok := relabelTokens_id (iface := iface) tokens
       have hSc : (Vector.ofFn fun i : Fin iface.maxScalars =>
           scalars[(PolyObsRelabel.id iface).scalarPerm.invFun i]) = scalars := by
         apply Vector.ext
@@ -1074,7 +1228,7 @@ theorem relabelPolyPercept_symm_left {iface : PolyInterface} (σ : PolyObsRelabe
   | mk obs available reward signals =>
     cases obs with
     | mk tokens tokensBounded scalars scalarMask =>
-      have hTok := map_relabelSensorWord_symm_left σ tokens
+      have hTok := relabelTokens_symm_left σ tokens
       have hSc : (Vector.ofFn fun i : Fin iface.maxScalars =>
           (Vector.ofFn fun j : Fin iface.maxScalars =>
             scalars[σ.scalarPerm.invFun j])[σ.symm.scalarPerm.invFun i]) = scalars := by
@@ -1102,7 +1256,7 @@ theorem relabelPolyPercept_symm_right {iface : PolyInterface} (σ : PolyObsRelab
   | mk obs available reward signals =>
     cases obs with
     | mk tokens tokensBounded scalars scalarMask =>
-      have hTok := map_relabelSensorWord_symm_right σ tokens
+      have hTok := relabelTokens_symm_right σ tokens
       have hSc : (Vector.ofFn fun i : Fin iface.maxScalars =>
           (Vector.ofFn fun j : Fin iface.maxScalars =>
             scalars[σ.symm.scalarPerm.invFun j])[σ.scalarPerm.invFun i]) = scalars := by
@@ -1363,8 +1517,8 @@ theorem polyHardcodedTokenValue_fails_obsRelabelInvariant {iface : PolyInterface
         false (fun tr => tr 1 = true) (fun _ : Unit => polyHardcodedCueAgent two readCue) := by
   refine polyHardcodedCue_fails_obsRelabelInvariant two (mkTokenPercept hasTok ⟨0, 0⟩ .zero) rfl
     (PolyObsRelabel.swapTokenValues iface 0 1) _ rfl ?_
-  simp [mkTokenPercept, relabelPolyPercept, relabelStructuredObs, relabelSensorWord,
-    PolyObsRelabel.swapTokenValues, Bijection.swap, Bijection.swapFun]
+  simp [mkTokenPercept, relabelPolyPercept, relabelStructuredObs, relabelTokens_singleton,
+    relabelSensorWord, PolyObsRelabel.swapTokenValues, Bijection.swap, Bijection.swapFun]
 
 def polyCueMatchWorld {iface : PolyInterface} (hasTok : 1 ≤ iface.maxTokens)
     (w0 w1 : Features.SensorWord) (secret queryIsFirst : Bool) : PolyWorld iface where
@@ -1427,8 +1581,8 @@ theorem polyCueMatchLearner_relabel_solves {iface : PolyInterface}
   cases secret <;> cases queryIsFirst <;>
     simp [PolyKernel.stateAt, PolyKernel.actionAt, PolyKernel.memoryAt, PolyKernel.perceptAt,
       PolyKernel.loop, PolyKernel.interact, relabelPolyWorld, relabelPolyPercept,
-      relabelStructuredObs, polyCueMatchWorld, mkTokenPercept, polyCueMatchLearner,
-      chooseLegal_all, hBeqNe, hZeroNotOne]
+      relabelStructuredObs, relabelTokens_singleton, polyCueMatchWorld, mkTokenPercept,
+      polyCueMatchLearner, chooseLegal_all, hBeqNe, hZeroNotOne]
 
 theorem polyCueMatchLearner_joint_solves {iface : PolyInterface}
     (twoEq : iface.maxActions.word.toNat = 2) (hasTok : 1 ≤ iface.maxTokens)
@@ -1471,9 +1625,9 @@ theorem polyCueMatchLearner_joint_solves {iface : PolyInterface}
   rcases hCases with ⟨hv0, hv1⟩ | ⟨hv0, hv1⟩ <;> cases secret <;> cases queryIsFirst <;>
     simp [PolyKernel.stateAt, PolyKernel.actionAt, PolyKernel.memoryAt, PolyKernel.perceptAt,
       PolyKernel.loop, PolyKernel.interact, permutePolyWorld, permutePolyPercept,
-      relabelPolyWorld, relabelPolyPercept, relabelStructuredObs, polyCueMatchWorld,
-      mkTokenPercept, polyCueMatchLearner, hMask, chooseLegal_all, hBeqNe, a0, a1]
-      at hv0 hv1 ⊢ <;>
+      relabelPolyWorld, relabelPolyPercept, relabelStructuredObs, relabelTokens_singleton,
+      polyCueMatchWorld, mkTokenPercept, polyCueMatchLearner, hMask, chooseLegal_all, hBeqNe,
+      a0, a1] at hv0 hv1 ⊢ <;>
     simp [hv0, hv1, hZeroNeOne]
 
 theorem polyCueMatchLearner_perceiving_obsRelabelInvariant {iface : PolyInterface}
@@ -1573,5 +1727,600 @@ theorem polyCueMatchLearner_perceiving_obsRelabelInvariant {iface : PolyInterfac
       change (PolyKernel.stateAt wT rival s0T 3).2 ≠ true
       rw [hS3T]
       simp [hAct0]
+
+def mkTwoTokenPercept {iface : PolyInterface} (hasTwo : 2 ≤ iface.maxTokens)
+    (wA wB : Features.SensorWord) (rew : Binary32) : PolyPercept iface where
+  obs :=
+    { tokens := [wA, wB]
+      tokensBounded := hasTwo
+      scalars := Vector.replicate iface.maxScalars unitScalarZero
+      scalarMask := Vector.replicate iface.maxScalars false }
+  available := ActionMask.all iface.maxActions
+  reward := rew
+  signals := Vector.replicate iface.signalCount .zero
+
+def polyTwoTokenCueWorld {iface : PolyInterface} (hasTwo : 2 ≤ iface.maxTokens)
+    (w0 w1 wDist : Features.SensorWord) (secret queryIsFirst : Bool) : PolyWorld iface where
+  State := ℕ × Bool
+  step state action :=
+    if state.1 = 0 then
+      (1, decide (action.val = if secret then 1 else 0))
+    else if state.1 = 2 then
+      (3, decide (action.val = if (if queryIsFirst then secret else !secret) then 1 else 0))
+    else
+      (state.1 + 1, false)
+  percept state :=
+    if state.1 = 0 then mkTwoTokenPercept hasTwo w0 wDist .zero
+    else if state.1 = 1 then mkTwoTokenPercept hasTwo w0 wDist (if state.2 then .one else .zero)
+    else if state.1 = 2 then mkTwoTokenPercept hasTwo (if queryIsFirst then w0 else w1) wDist .zero
+    else mkTwoTokenPercept hasTwo w0 wDist .zero
+
+def tokenListMatchesBag (stored curr : List Features.SensorWord) : Bool :=
+  stored.all (fun w => curr.any (fun w' => decide (w' = w)))
+
+theorem tokenListMatchesBag_eq_true (stored curr : List Features.SensorWord) :
+    tokenListMatchesBag stored curr = true ↔ ∀ w ∈ stored, w ∈ curr := by
+  simp [tokenListMatchesBag, List.all_eq_true, List.any_eq_true]
+
+theorem tokenListMatchesBag_relabel_same {iface : PolyInterface} (σ : PolyObsRelabel iface)
+    (tokens : List Features.SensorWord) :
+    tokenListMatchesBag (relabelTokens σ tokens) (relabelTokens σ tokens) = true :=
+  (tokenListMatchesBag_eq_true _ _).mpr fun _ hw => hw
+
+theorem tokenListMatchesBag_relabel_diff_two {iface : PolyInterface} (σ : PolyObsRelabel iface)
+    (w0 w1 wDist : Features.SensorWord) (hNe01 : w0 ≠ w1) (hNe0D : w0 ≠ wDist) :
+    tokenListMatchesBag (relabelTokens σ [w0, wDist]) (relabelTokens σ [w1, wDist]) = false := by
+  cases h : tokenListMatchesBag (relabelTokens σ [w0, wDist]) (relabelTokens σ [w1, wDist])
+  · rfl
+  · exfalso
+    have hSub := (tokenListMatchesBag_eq_true _ _).mp h
+    have hIn0 : relabelSensorWord σ w0 ∈ relabelTokens σ [w0, wDist] :=
+      (relabelSensorWord_mem_relabelTokens_iff σ [w0, wDist] w0).mpr (List.Mem.head _)
+    have hIn1 : relabelSensorWord σ w0 ∈ relabelTokens σ [w1, wDist] := hSub _ hIn0
+    have hMem : w0 ∈ [w1, wDist] :=
+      (relabelSensorWord_mem_relabelTokens_iff σ [w1, wDist] w0).mp hIn1
+    simp [hNe01, hNe0D] at hMem
+
+def polyTokenSetMatchLearner {iface : PolyInterface} (two : 2 ≤ iface.maxActions.word.toNat) :
+    PolyAgent iface where
+  Memory := Fin 3 × Bool × List Features.SensorWord
+  initial := (⟨0, by decide⟩, false, [])
+  act memory percept :=
+    let desired : Bool → PolyAction iface := fun bit =>
+      if bit then ⟨1, two⟩ else ⟨0, by omega⟩
+    match memory.1.val with
+    | 0 => (chooseLegal percept.available (desired false),
+        (⟨1, by decide⟩, false, percept.obs.tokens))
+    | 1 => (chooseLegal percept.available (desired false),
+        (⟨2, by decide⟩, !(percept.reward == .one), memory.2.2))
+    | _ =>
+      let sameBag := tokenListMatchesBag memory.2.2 percept.obs.tokens
+      let targetBit := if sameBag then memory.2.1 else !memory.2.1
+      (chooseLegal percept.available (desired targetBit),
+        (⟨2, by decide⟩, memory.2.1, memory.2.2))
+  legal memory percept := by
+    dsimp only
+    split
+    · exact chooseLegal_allowed percept.available _
+    · exact chooseLegal_allowed percept.available _
+    · exact chooseLegal_allowed percept.available _
+
+theorem polyTokenSetMatchLearner_joint_solves {iface : PolyInterface}
+    (twoEq : iface.maxActions.word.toNat = 2) (hasTwo : 2 ≤ iface.maxTokens)
+    (w0 w1 wDist : Features.SensorWord) (hNe01 : w0 ≠ w1) (hNe0D : w0 ≠ wDist)
+    (secret queryIsFirst : Bool)
+    (π : ActionPerm iface.maxActions.word.toNat) (σ : PolyObsRelabel iface) :
+    let two : 2 ≤ iface.maxActions.word.toNat := by omega
+    let world' := permutePolyWorld π
+      (relabelPolyWorld σ (polyTwoTokenCueWorld hasTwo w0 w1 wDist secret queryIsFirst))
+    (PolyKernel.stateAt world' (polyTokenSetMatchLearner two) (0, false) 3).2 = true ∧
+      (π.invFun (PolyKernel.actionAt world' (polyTokenSetMatchLearner two) (0, false) 2)).val =
+        if (if queryIsFirst then secret else !secret) then 1 else 0 := by
+  have two : 2 ≤ iface.maxActions.word.toNat := by omega
+  let a0 : PolyAction iface := ⟨0, by omega⟩
+  let a1 : PolyAction iface := ⟨1, two⟩
+  have hBij : ∀ x y : PolyAction iface, π.invFun x = π.invFun y → x = y := by
+    intro x y hEq
+    have := congrArg π.toFun hEq
+    rwa [π.right_inv, π.right_inv] at this
+  have hNeA : π.invFun a0 ≠ π.invFun a1 := by
+    intro hEq
+    have hVal := congrArg Fin.val (hBij a0 a1 hEq)
+    simp [a0, a1] at hVal
+  have h0Lt : (π.invFun a0).val < 2 := by omega
+  have h1Lt : (π.invFun a1).val < 2 := by omega
+  have hValNe : (π.invFun a0).val ≠ (π.invFun a1).val := fun h => hNeA (Fin.ext h)
+  have hCases :
+      ((π.invFun a0).val = 0 ∧ (π.invFun a1).val = 1) ∨
+      ((π.invFun a0).val = 1 ∧ (π.invFun a1).val = 0) := by omega
+  have hMask : permuteActionMask π (ActionMask.all iface.maxActions) =
+      ActionMask.all iface.maxActions := permuteActionMask_all π
+  have hSame := tokenListMatchesBag_relabel_same σ [w0, wDist]
+  have hDiff := tokenListMatchesBag_relabel_diff_two σ w0 w1 wDist hNe01 hNe0D
+  have hZeroNeOne : Binary32.zero ≠ Binary32.one := by decide
+  dsimp only
+  rcases hCases with ⟨hv0, hv1⟩ | ⟨hv0, hv1⟩ <;> cases secret <;> cases queryIsFirst <;>
+    simp [PolyKernel.stateAt, PolyKernel.actionAt, PolyKernel.memoryAt, PolyKernel.perceptAt,
+      PolyKernel.loop, PolyKernel.interact, permutePolyWorld, permutePolyPercept,
+      relabelPolyWorld, relabelPolyPercept, relabelStructuredObs, polyTwoTokenCueWorld,
+      mkTwoTokenPercept, polyTokenSetMatchLearner, hMask, chooseLegal_all, hSame, hDiff,
+      a0, a1] at hv0 hv1 ⊢ <;>
+    simp [hv0, hv1, hZeroNeOne]
+
+theorem polyTwoTokenDistractor_refutes_headLearner_and_passes_setLearner {iface : PolyInterface}
+    (twoEq : iface.maxActions.word.toNat = 2) (hasTwo : 2 ≤ iface.maxTokens)
+    (w0 w1 wDist : Features.SensorWord) (hNe01 : w0 ≠ w1) (hNe0D : w0 ≠ wDist) :
+    let two : 2 ≤ iface.maxActions.word.toNat := by omega
+    let goal : Bool → Bool → (ℕ → (ℕ × Bool) × PolyAction iface) → Prop :=
+      fun secret queryIsFirst tr =>
+        (tr 3).1.2 = true ∧
+        (tr 2).2.val = if (if queryIsFirst then secret else !secret) then 1 else 0
+    (∀ secret queryIsFirst,
+      goal secret queryIsFirst
+        (polyTraceOf (polyTwoTokenCueWorld hasTwo w0 w1 wDist secret queryIsFirst)
+          (polyCueMatchLearner two) (0, false))) ∧
+    ¬ PolyObsRelabelTraceInvariant
+        (polyTwoTokenCueWorld hasTwo w0 w1 wDist false false) (0, false)
+        (goal false false) (fun _ : Unit => polyCueMatchLearner two) ∧
+    ¬ PolyJointRelabelTraceInvariant
+        (polyTwoTokenCueWorld hasTwo w0 w1 wDist false false) (0, false)
+        (goal false false) (fun _ : Unit => polyCueMatchLearner two) ∧
+    (∀ secret queryIsFirst,
+      PolyJointRelabelTraceInvariant
+        (polyTwoTokenCueWorld hasTwo w0 w1 wDist secret queryIsFirst) (0, false)
+        (goal secret queryIsFirst) (fun _ : Unit => polyTokenSetMatchLearner two)) := by
+  have two : 2 ≤ iface.maxActions.word.toNat := by omega
+  have hBeqNe : (some w1 == some w0) = false := by
+    rw [beq_eq_false_iff_ne]
+    intro hSome
+    exact hNe01 (Option.some.inj hSome).symm
+  have hZeroNotOne : (Binary32.zero == Binary32.one) = false := by decide
+  have hSwapPair : ∀ x y : Features.SensorWord,
+      relabelTokens (PolyObsRelabel.swapTokenPair iface) [x, y] = [y, x] := by
+    intro x y
+    cases x
+    cases y
+    exact permuteList_pair_swap _ _
+  have hHeadFailsObs :
+      ¬ PolyObsRelabelTraceInvariant
+          (polyTwoTokenCueWorld hasTwo w0 w1 wDist false false) (0, false)
+          (fun tr => (tr 3).1.2 = true ∧ (tr 2).2.val = 1)
+          (fun _ : Unit => polyCueMatchLearner two) := by
+    intro hInv
+    have hMet := (hInv (PolyObsRelabel.swapTokenPair iface) ()).1
+    simp [PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact, relabelPolyWorld,
+      relabelPolyPercept, relabelStructuredObs, polyTwoTokenCueWorld, mkTwoTokenPercept,
+      polyCueMatchLearner, chooseLegal_all, hSwapPair] at hMet
+  refine ⟨fun secret queryIsFirst => ?_, hHeadFailsObs,
+    fun hJoint => hHeadFailsObs hJoint.toObsRelabel,
+    fun secret queryIsFirst π σ _ =>
+      polyTokenSetMatchLearner_joint_solves twoEq hasTwo w0 w1 wDist hNe01 hNe0D
+        secret queryIsFirst π σ⟩
+  cases secret <;> cases queryIsFirst <;>
+    simp [polyTraceOf, PolyKernel.stateAt, PolyKernel.actionAt, PolyKernel.memoryAt,
+      PolyKernel.perceptAt, PolyKernel.loop, PolyKernel.interact, polyTwoTokenCueWorld,
+      mkTwoTokenPercept, polyCueMatchLearner, chooseLegal_all, hBeqNe, hZeroNotOne]
+
+def SeedDistActionEquivariant {Seed : Type} {iface : Interface}
+    (dist : SeedDist Seed) (seeded : Seed → Kernel.Agent iface) : Prop :=
+  ∀ π : ActionPerm iface.actions.word.toNat,
+    ∃ ρ : SeedBijection Seed,
+      (∀ s, ρ.toFun s ∈ dist.support ↔ s ∈ dist.support) ∧
+      (∀ s ∈ dist.support, dist.weight (ρ.toFun s) = dist.weight s) ∧
+      ∀ (seed : Seed) (world : Kernel.World iface) (start : world.State) (time : ℕ),
+        Kernel.stateAt (permuteWorld π world) (seeded (ρ.toFun seed)) start time =
+          Kernel.stateAt world (seeded seed) start time ∧
+        Kernel.actionAt (permuteWorld π world) (seeded (ρ.toFun seed)) start time =
+          π.toFun (Kernel.actionAt world (seeded seed) start time)
+
+theorem SeedDistActionEquivariant.preserves_trace_expect {Seed : Type} {iface : Interface}
+    {dist : SeedDist Seed} {seeded : Seed → Kernel.Agent iface}
+    (equiv : SeedDistActionEquivariant dist seeded)
+    (world : Kernel.World iface) (start : world.State)
+    (score : (ℕ → world.State × Kernel.Act iface) → ℚ)
+    (π : ActionPerm iface.actions.word.toNat) :
+    dist.expect (fun seed => score (fun t =>
+      (Kernel.stateAt (permuteWorld π world) (seeded seed) start t,
+       π.invFun (Kernel.actionAt (permuteWorld π world) (seeded seed) start t)))) =
+      dist.expect (fun seed => score (traceOf world (seeded seed) start)) := by
+  obtain ⟨ρ, hSupp, hWeight, hLaw⟩ := equiv π
+  unfold SeedDist.expect
+  symm
+  refine Finset.sum_bij (fun s _ => ρ.toFun s)
+    (fun s hs => (hSupp s).mpr hs)
+    (fun s₁ _ s₂ _ hEq => by
+      have h := congrArg ρ.invFun hEq
+      rwa [ρ.left_inv, ρ.left_inv] at h)
+    (fun b hb => ⟨ρ.invFun b, (hSupp (ρ.invFun b)).mp (by rwa [ρ.right_inv]), ρ.right_inv b⟩)
+    (fun s hs => ?_)
+  have hTraj :
+      (fun t =>
+        (Kernel.stateAt (permuteWorld π world) (seeded (ρ.toFun s)) start t,
+         π.invFun (Kernel.actionAt (permuteWorld π world) (seeded (ρ.toFun s)) start t))) =
+      traceOf world (seeded s) start := by
+    funext t
+    have hPair := hLaw s world start t
+    apply Prod.ext hPair.1
+    rw [hPair.2, π.left_inv]
+    rfl
+  rw [hWeight s hs]
+  exact congrArg (dist.weight s * score ·) hTraj.symm
+
+theorem SeedDistActionEquivariant.preserves_state_expect {Seed : Type} {iface : Interface}
+    {dist : SeedDist Seed} {seeded : Seed → Kernel.Agent iface}
+    (equiv : SeedDistActionEquivariant dist seeded)
+    (world : Kernel.World iface) (start : world.State)
+    (score : (ℕ → world.State) → ℚ)
+    (π : ActionPerm iface.actions.word.toNat) :
+    dist.expect (fun seed => score (Kernel.stateAt (permuteWorld π world) (seeded seed) start)) =
+      dist.expect (fun seed => score (Kernel.stateAt world (seeded seed) start)) :=
+  equiv.preserves_trace_expect world start (fun tr => score (fun t => (tr t).1)) π
+
+theorem SeedDistActionEquivariant.preserves_trace_failProb {Seed : Type} {iface : Interface}
+    {dist : SeedDist Seed} {seeded : Seed → Kernel.Agent iface}
+    (equiv : SeedDistActionEquivariant dist seeded)
+    (world : Kernel.World iface) (start : world.State)
+    (Bad : (ℕ → world.State × Kernel.Act iface) → Prop)
+    (π : ActionPerm iface.actions.word.toNat) :
+    dist.failProb (fun seed => Bad (fun t =>
+      (Kernel.stateAt (permuteWorld π world) (seeded seed) start t,
+       π.invFun (Kernel.actionAt (permuteWorld π world) (seeded seed) start t)))) =
+      dist.failProb (fun seed => Bad (traceOf world (seeded seed) start)) := by
+  rw [dist.failProb_eq_expect_indicator, dist.failProb_eq_expect_indicator]
+  exact equiv.preserves_trace_expect world start
+    (fun tr => letI := Classical.propDecidable; if Bad tr then 1 else 0) π
+
+theorem SeedDistActionEquivariant.preserves_state_failProb {Seed : Type} {iface : Interface}
+    {dist : SeedDist Seed} {seeded : Seed → Kernel.Agent iface}
+    (equiv : SeedDistActionEquivariant dist seeded)
+    (world : Kernel.World iface) (start : world.State)
+    (Bad : (ℕ → world.State) → Prop)
+    (π : ActionPerm iface.actions.word.toNat) :
+    dist.failProb (fun seed => Bad (Kernel.stateAt (permuteWorld π world) (seeded seed) start)) =
+      dist.failProb (fun seed => Bad (Kernel.stateAt world (seeded seed) start)) :=
+  equiv.preserves_trace_failProb world start (fun tr => Bad (fun t => (tr t).1)) π
+
+def PolySeedDistActionEquivariant {Seed : Type} {iface : PolyInterface}
+    (dist : SeedDist Seed) (seeded : Seed → PolyAgent iface) : Prop :=
+  ∀ π : ActionPerm iface.maxActions.word.toNat,
+    ∃ ρ : SeedBijection Seed,
+      (∀ s, ρ.toFun s ∈ dist.support ↔ s ∈ dist.support) ∧
+      (∀ s ∈ dist.support, dist.weight (ρ.toFun s) = dist.weight s) ∧
+      ∀ (seed : Seed) (world : PolyWorld iface) (start : world.State) (time : ℕ),
+        PolyKernel.stateAt (permutePolyWorld π world) (seeded (ρ.toFun seed)) start time =
+          PolyKernel.stateAt world (seeded seed) start time ∧
+        PolyKernel.actionAt (permutePolyWorld π world) (seeded (ρ.toFun seed)) start time =
+          π.toFun (PolyKernel.actionAt world (seeded seed) start time)
+
+theorem PolySeedDistActionEquivariant.preserves_trace_expect {Seed : Type} {iface : PolyInterface}
+    {dist : SeedDist Seed} {seeded : Seed → PolyAgent iface}
+    (equiv : PolySeedDistActionEquivariant dist seeded)
+    (world : PolyWorld iface) (start : world.State)
+    (score : (ℕ → world.State × PolyAction iface) → ℚ)
+    (π : ActionPerm iface.maxActions.word.toNat) :
+    dist.expect (fun seed => score (fun t =>
+      (PolyKernel.stateAt (permutePolyWorld π world) (seeded seed) start t,
+       π.invFun (PolyKernel.actionAt (permutePolyWorld π world) (seeded seed) start t)))) =
+      dist.expect (fun seed => score (polyTraceOf world (seeded seed) start)) := by
+  obtain ⟨ρ, hSupp, hWeight, hLaw⟩ := equiv π
+  unfold SeedDist.expect
+  symm
+  refine Finset.sum_bij (fun s _ => ρ.toFun s)
+    (fun s hs => (hSupp s).mpr hs)
+    (fun s₁ _ s₂ _ hEq => by
+      have h := congrArg ρ.invFun hEq
+      rwa [ρ.left_inv, ρ.left_inv] at h)
+    (fun b hb => ⟨ρ.invFun b, (hSupp (ρ.invFun b)).mp (by rwa [ρ.right_inv]), ρ.right_inv b⟩)
+    (fun s hs => ?_)
+  have hTraj :
+      (fun t =>
+        (PolyKernel.stateAt (permutePolyWorld π world) (seeded (ρ.toFun s)) start t,
+         π.invFun (PolyKernel.actionAt (permutePolyWorld π world) (seeded (ρ.toFun s)) start t))) =
+      polyTraceOf world (seeded s) start := by
+    funext t
+    have hPair := hLaw s world start t
+    apply Prod.ext hPair.1
+    rw [hPair.2, π.left_inv]
+    rfl
+  rw [hWeight s hs]
+  exact congrArg (dist.weight s * score ·) hTraj.symm
+
+theorem PolySeedDistActionEquivariant.preserves_state_expect {Seed : Type} {iface : PolyInterface}
+    {dist : SeedDist Seed} {seeded : Seed → PolyAgent iface}
+    (equiv : PolySeedDistActionEquivariant dist seeded)
+    (world : PolyWorld iface) (start : world.State)
+    (score : (ℕ → world.State) → ℚ)
+    (π : ActionPerm iface.maxActions.word.toNat) :
+    dist.expect (fun seed =>
+        score (PolyKernel.stateAt (permutePolyWorld π world) (seeded seed) start)) =
+      dist.expect (fun seed => score (PolyKernel.stateAt world (seeded seed) start)) :=
+  equiv.preserves_trace_expect world start (fun tr => score (fun t => (tr t).1)) π
+
+theorem PolySeedDistActionEquivariant.preserves_trace_failProb {Seed : Type}
+    {iface : PolyInterface} {dist : SeedDist Seed} {seeded : Seed → PolyAgent iface}
+    (equiv : PolySeedDistActionEquivariant dist seeded)
+    (world : PolyWorld iface) (start : world.State)
+    (Bad : (ℕ → world.State × PolyAction iface) → Prop)
+    (π : ActionPerm iface.maxActions.word.toNat) :
+    dist.failProb (fun seed => Bad (fun t =>
+      (PolyKernel.stateAt (permutePolyWorld π world) (seeded seed) start t,
+       π.invFun (PolyKernel.actionAt (permutePolyWorld π world) (seeded seed) start t)))) =
+      dist.failProb (fun seed => Bad (polyTraceOf world (seeded seed) start)) := by
+  rw [dist.failProb_eq_expect_indicator, dist.failProb_eq_expect_indicator]
+  exact equiv.preserves_trace_expect world start
+    (fun tr => letI := Classical.propDecidable; if Bad tr then 1 else 0) π
+
+theorem PolySeedDistActionEquivariant.preserves_state_failProb {Seed : Type}
+    {iface : PolyInterface} {dist : SeedDist Seed} {seeded : Seed → PolyAgent iface}
+    (equiv : PolySeedDistActionEquivariant dist seeded)
+    (world : PolyWorld iface) (start : world.State)
+    (Bad : (ℕ → world.State) → Prop)
+    (π : ActionPerm iface.maxActions.word.toNat) :
+    dist.failProb (fun seed =>
+        Bad (PolyKernel.stateAt (permutePolyWorld π world) (seeded seed) start)) =
+      dist.failProb (fun seed => Bad (PolyKernel.stateAt world (seeded seed) start)) :=
+  equiv.preserves_trace_failProb world start (fun tr => Bad (fun t => (tr t).1)) π
+
+def uniformFin2Dist : SeedDist (Fin 2) where
+  support := {⟨0, by decide⟩, ⟨1, by decide⟩}
+  weight _ := (1 : ℚ) / 2
+  nonneg _ _ := le_of_lt half_bounds.1
+  sum_one := by
+    have hNe : (⟨0, by decide⟩ : Fin 2) ≠ ⟨1, by decide⟩ := by decide
+    rw [Finset.sum_pair hNe, ← add_div, one_add_one_eq_two, div_self (ne_of_gt two_pos_rat)]
+
+def skewedFin2Dist : SeedDist (Fin 2) where
+  support := {⟨0, by decide⟩, ⟨1, by decide⟩}
+  weight s := if s.val = 0 then (99 : ℚ) / 100 else (1 : ℚ) / 100
+  nonneg s _ := by
+    have h100 : (0 : ℚ) < 100 := by
+      rw [← Nat.cast_ofNat (n := 100) (R := ℚ)]
+      exact Nat.cast_pos.mpr (by decide)
+    have h99 : (0 : ℚ) ≤ 99 := by
+      rw [← Nat.cast_ofNat (n := 99) (R := ℚ)]
+      exact Nat.cast_nonneg 99
+    rcases s with ⟨sv, hs⟩
+    match sv, hs with
+    | 0, _ => exact div_nonneg h99 (le_of_lt h100)
+    | 1, _ => exact div_nonneg zero_le_one (le_of_lt h100)
+  sum_one := by
+    have hNe : (⟨0, by decide⟩ : Fin 2) ≠ ⟨1, by decide⟩ := by decide
+    have h100Pos : (0 : ℚ) < 100 := by
+      rw [← Nat.cast_ofNat (n := 100) (R := ℚ)]
+      exact Nat.cast_pos.mpr (by decide)
+    have h99Add1 : (99 : ℚ) + 1 = 100 := by
+      rw [← Nat.cast_ofNat (n := 99) (R := ℚ), ← Nat.cast_ofNat (n := 100) (R := ℚ),
+        ← Nat.cast_one, ← Nat.cast_add]
+    rw [Finset.sum_pair hNe]
+    simp only [↓reduceIte, Nat.one_ne_zero]
+    rw [← add_div, h99Add1, div_self (ne_of_gt h100Pos)]
+
+private theorem fin2_mem_support (s : Fin 2) : s ∈ uniformFin2Dist.support := by
+  rcases s with ⟨sv, hs⟩
+  match sv, hs with
+  | 0, _ => simp [uniformFin2Dist]
+  | 1, _ => simp [uniformFin2Dist]
+
+theorem equiToggleLearner_seedDistEquivariant_uniform {iface : Interface}
+    (two : iface.actions.word.toNat = 2) (isHit : Percept iface → Bool) :
+    SeedDistActionEquivariant uniformFin2Dist (equiToggleLearner two isHit) := by
+  intro π
+  obtain ⟨ρ, hLaw⟩ := equiToggleLearner_equivariant two isHit π
+  exact ⟨ρ, fun s => ⟨fun _ => fin2_mem_support s, fun _ => fin2_mem_support (ρ.toFun s)⟩,
+    fun _ _ => rfl, hLaw⟩
+
+theorem polyEquiToggleLearner_seedDistEquivariant_uniform {iface : PolyInterface}
+    (two : iface.maxActions.word.toNat = 2) (isHit : PolyPercept iface → Bool)
+    (hitInv : ∀ π p, isHit (permutePolyPercept π p) = isHit p) :
+    PolySeedDistActionEquivariant uniformFin2Dist (polyEquiToggleLearner two isHit) := by
+  intro π
+  obtain ⟨ρ, hLaw⟩ := polyEquiToggleLearner_equivariant two isHit hitInv π
+  exact ⟨ρ, fun s => ⟨fun _ => fin2_mem_support s, fun _ => fin2_mem_support (ρ.toFun s)⟩,
+    fun _ _ => rfl, hLaw⟩
+
+private theorem skewedFin2_weights_ne :
+    skewedFin2Dist.weight ⟨1, by decide⟩ ≠ skewedFin2Dist.weight ⟨0, by decide⟩ := by
+  intro hEq
+  have h100Pos : (0 : ℚ) < 100 := by
+    rw [← Nat.cast_ofNat (n := 100) (R := ℚ)]
+    exact Nat.cast_pos.mpr (by decide)
+  change (1 : ℚ) / 100 = (99 : ℚ) / 100 at hEq
+  have hMul := congrArg (fun q : ℚ => q * 100) hEq
+  rw [div_mul_cancel₀ _ (ne_of_gt h100Pos), div_mul_cancel₀ _ (ne_of_gt h100Pos)] at hMul
+  simp at hMul
+
+theorem skewedFin2_equiToggle_fails_seedDistEquivariant {iface : Interface}
+    (two : iface.actions.word.toNat = 2) (isHit : Percept iface → Bool) (shown : Percept iface) :
+    SeededActionEquivariant (equiToggleLearner two isHit) ∧
+      ¬ SeedDistActionEquivariant skewedFin2Dist (equiToggleLearner two isHit) := by
+  refine ⟨equiToggleLearner_equivariant two isHit, fun hEqv => ?_⟩
+  let i0 : Act iface := ⟨0, by omega⟩
+  let i1 : Act iface := ⟨1, by omega⟩
+  obtain ⟨ρ, _, hWeight, hLaw⟩ := hEqv (ActionPerm.swap i0 i1)
+  have hAct0 := (hLaw ⟨0, by decide⟩ (singleActionGoalWorld i0 shown) false 0).2
+  have hValEq : (ρ.toFun ⟨0, by decide⟩).val = 1 := by
+    have hSwap : (ActionPerm.swap i0 i1).toFun i0 = i1 := by
+      simp [ActionPerm.swap, ActionPerm.swapFun]
+    have hVal := congrArg Fin.val hAct0
+    simpa [Kernel.actionAt, Kernel.memoryAt, Kernel.perceptAt, Kernel.stateAt, Kernel.loop,
+      equiToggleLearner, hSwap, i0, i1] using hVal
+  have hRho0 : ρ.toFun ⟨0, by decide⟩ = ⟨1, by decide⟩ := Fin.ext hValEq
+  have hMem0 : (⟨0, by decide⟩ : Fin 2) ∈ skewedFin2Dist.support := by simp [skewedFin2Dist]
+  have hW := hWeight ⟨0, by decide⟩ hMem0
+  rw [hRho0] at hW
+  exact skewedFin2_weights_ne hW
+
+theorem polySkewedFin2_equiToggle_fails_seedDistEquivariant {iface : PolyInterface}
+    (two : iface.maxActions.word.toNat = 2) (isHit : PolyPercept iface → Bool)
+    (hitInv : ∀ π p, isHit (permutePolyPercept π p) = isHit p) :
+    PolySeededActionEquivariant (polyEquiToggleLearner two isHit) ∧
+      ¬ PolySeedDistActionEquivariant skewedFin2Dist (polyEquiToggleLearner two isHit) := by
+  refine ⟨polyEquiToggleLearner_equivariant two isHit hitInv, fun hEqv => ?_⟩
+  let i0 : PolyAction iface := ⟨0, by omega⟩
+  let i1 : PolyAction iface := ⟨1, by omega⟩
+  let shown : PolyPercept iface :=
+    { obs :=
+        { tokens := []
+          tokensBounded := Nat.zero_le _
+          scalars := Vector.replicate iface.maxScalars unitScalarZero
+          scalarMask := Vector.replicate iface.maxScalars false }
+      available := ActionMask.all iface.maxActions
+      reward := .zero
+      signals := Vector.replicate iface.signalCount .zero }
+  obtain ⟨ρ, _, hWeight, hLaw⟩ := hEqv (ActionPerm.swap i0 i1)
+  have hAct0 := (hLaw ⟨0, by decide⟩ (polySingleActionGoalWorld i0 shown) false 0).2
+  have hValEq : (ρ.toFun ⟨0, by decide⟩).val = 1 := by
+    have hSwap : (ActionPerm.swap i0 i1).toFun i0 = i1 := by
+      simp [ActionPerm.swap, ActionPerm.swapFun]
+    have hMask : permuteActionMask (ActionPerm.swap i0 i1) (ActionMask.all iface.maxActions) =
+        ActionMask.all iface.maxActions := permuteActionMask_all _
+    have hVal := congrArg Fin.val hAct0
+    simpa [PolyKernel.actionAt, PolyKernel.memoryAt, PolyKernel.perceptAt, PolyKernel.stateAt,
+      PolyKernel.loop, permutePolyWorld, permutePolyPercept, polySingleActionGoalWorld,
+      polyEquiToggleLearner, shown, hMask, chooseLegal_all, hSwap, i0, i1] using hVal
+  have hRho0 : ρ.toFun ⟨0, by decide⟩ = ⟨1, by decide⟩ := Fin.ext hValEq
+  have hMem0 : (⟨0, by decide⟩ : Fin 2) ∈ skewedFin2Dist.support := by simp [skewedFin2Dist]
+  have hW := hWeight ⟨0, by decide⟩ hMem0
+  rw [hRho0] at hW
+  exact skewedFin2_weights_ne hW
+
+def PolyJointRelabelExpectedRegretInvariant {Seed : Type} {iface : PolyInterface}
+    {family : PolyWorldClass iface} (spec : PolyExpectedRegretSpec Seed iface family)
+    (candidate : SeededPolyAgent Seed iface) : Prop :=
+  ∀ (π : ActionPerm iface.maxActions.word.toNat) (σ : PolyObsRelabel iface)
+    (index : family.Index) (horizon : ℕ),
+    spec.minHorizon ≤ horizon →
+    spec.dist.expect (fun seed =>
+      spec.regret index horizon (fun t =>
+        (PolyKernel.stateAt
+            (permutePolyWorld π (relabelPolyWorld σ (family.world index)))
+            (candidate.agent seed) (family.start index) t,
+         π.invFun (PolyKernel.actionAt
+            (permutePolyWorld π (relabelPolyWorld σ (family.world index)))
+            (candidate.agent seed) (family.start index) t)))) ≤
+      spec.bound horizon
+
+def PolyJointRelabelHighProbInvariant {Seed : Type} {iface : PolyInterface}
+    {family : PolyWorldClass iface} (spec : PolyHighProbSpec Seed iface family)
+    (candidate : SeededPolyAgent Seed iface) : Prop :=
+  ∀ (π : ActionPerm iface.maxActions.word.toNat) (σ : PolyObsRelabel iface)
+    (index : family.Index),
+    spec.dist.failProb (fun seed =>
+      ¬ spec.Goal index (fun t =>
+        (PolyKernel.stateAt
+            (permutePolyWorld π (relabelPolyWorld σ (family.world index)))
+            (candidate.agent seed) (family.start index) t,
+         π.invFun (PolyKernel.actionAt
+            (permutePolyWorld π (relabelPolyWorld σ (family.world index)))
+            (candidate.agent seed) (family.start index) t)))) ≤
+      spec.failBound
+
+theorem PolyJointRelabelExpectedRegretInvariant.toMeets {Seed : Type} {iface : PolyInterface}
+    {family : PolyWorldClass iface} {spec : PolyExpectedRegretSpec Seed iface family}
+    {candidate : SeededPolyAgent Seed iface}
+    (hJoint : PolyJointRelabelExpectedRegretInvariant spec candidate) :
+    PolyMeetsExpectedRegret spec candidate := by
+  intro index horizon hMin
+  have h := hJoint (ActionPerm.id iface.maxActions.word.toNat) (PolyObsRelabel.id iface)
+    index horizon hMin
+  have hEq :
+      (fun seed =>
+        spec.regret index horizon (fun t =>
+          (PolyKernel.stateAt
+              (permutePolyWorld (ActionPerm.id iface.maxActions.word.toNat)
+                (relabelPolyWorld (PolyObsRelabel.id iface) (family.world index)))
+              (candidate.agent seed) (family.start index) t,
+           (ActionPerm.id iface.maxActions.word.toNat).invFun (PolyKernel.actionAt
+              (permutePolyWorld (ActionPerm.id iface.maxActions.word.toNat)
+                (relabelPolyWorld (PolyObsRelabel.id iface) (family.world index)))
+              (candidate.agent seed) (family.start index) t)))) =
+      (fun seed =>
+        spec.regret index horizon
+          (polyTraceOf (family.world index) (candidate.agent seed) (family.start index))) := by
+    funext seed
+    congr 1
+    funext t
+    have hL1 := loop_permutePolyWorld_id
+      (relabelPolyWorld (PolyObsRelabel.id iface) (family.world index))
+      (candidate.agent seed) (family.start index) t
+    have hL2 := loop_relabelPolyWorld_id (family.world index)
+      (candidate.agent seed) (family.start index) t
+    have hA1 := actionAt_permutePolyWorld_id
+      (relabelPolyWorld (PolyObsRelabel.id iface) (family.world index))
+      (candidate.agent seed) (family.start index) t
+    have hA2 := actionAt_relabelPolyWorld_id (family.world index)
+      (candidate.agent seed) (family.start index) t
+    exact Prod.ext ((congrArg Prod.fst hL1).trans (congrArg Prod.fst hL2)) (hA1.trans hA2)
+  exact hEq ▸ h
+
+theorem PolyJointRelabelHighProbInvariant.toMeets {Seed : Type} {iface : PolyInterface}
+    {family : PolyWorldClass iface} {spec : PolyHighProbSpec Seed iface family}
+    {candidate : SeededPolyAgent Seed iface}
+    (hJoint : PolyJointRelabelHighProbInvariant spec candidate) :
+    PolyMeetsHighProb spec candidate := by
+  intro index
+  have h := hJoint (ActionPerm.id iface.maxActions.word.toNat) (PolyObsRelabel.id iface) index
+  have hEq :
+      (fun seed =>
+        ¬ spec.Goal index (fun t =>
+          (PolyKernel.stateAt
+              (permutePolyWorld (ActionPerm.id iface.maxActions.word.toNat)
+                (relabelPolyWorld (PolyObsRelabel.id iface) (family.world index)))
+              (candidate.agent seed) (family.start index) t,
+           (ActionPerm.id iface.maxActions.word.toNat).invFun (PolyKernel.actionAt
+              (permutePolyWorld (ActionPerm.id iface.maxActions.word.toNat)
+                (relabelPolyWorld (PolyObsRelabel.id iface) (family.world index)))
+              (candidate.agent seed) (family.start index) t)))) =
+      (fun seed =>
+        ¬ spec.Goal index
+          (polyTraceOf (family.world index) (candidate.agent seed) (family.start index))) := by
+    funext seed
+    congr 2
+    funext t
+    have hL1 := loop_permutePolyWorld_id
+      (relabelPolyWorld (PolyObsRelabel.id iface) (family.world index))
+      (candidate.agent seed) (family.start index) t
+    have hL2 := loop_relabelPolyWorld_id (family.world index)
+      (candidate.agent seed) (family.start index) t
+    have hA1 := actionAt_permutePolyWorld_id
+      (relabelPolyWorld (PolyObsRelabel.id iface) (family.world index))
+      (candidate.agent seed) (family.start index) t
+    have hA2 := actionAt_relabelPolyWorld_id (family.world index)
+      (candidate.agent seed) (family.start index) t
+    exact Prod.ext ((congrArg Prod.fst hL1).trans (congrArg Prod.fst hL2)) (hA1.trans hA2)
+  exact hEq ▸ h
+
+theorem PolySeedDistActionEquivariant.toJointRelabelExpectedRegret {Seed : Type}
+    {iface : PolyInterface} {family : PolyWorldClass iface}
+    {spec : PolyExpectedRegretSpec Seed iface family}
+    {candidate : SeededPolyAgent Seed iface}
+    (equiv : PolySeedDistActionEquivariant spec.dist candidate.agent)
+    (hObs : ∀ (σ : PolyObsRelabel iface) (index : family.Index) (horizon : ℕ),
+      spec.minHorizon ≤ horizon →
+      spec.dist.expect (fun seed =>
+        spec.regret index horizon
+          (polyTraceOf (relabelPolyWorld σ (family.world index))
+            (candidate.agent seed) (family.start index))) ≤
+        spec.bound horizon) :
+    PolyJointRelabelExpectedRegretInvariant spec candidate := fun π σ index horizon hMin =>
+  (equiv.preserves_trace_expect (relabelPolyWorld σ (family.world index))
+    (family.start index) (spec.regret index horizon) π).trans_le
+    (hObs σ index horizon hMin)
+
+theorem PolySeedDistActionEquivariant.toJointRelabelHighProb {Seed : Type}
+    {iface : PolyInterface} {family : PolyWorldClass iface}
+    {spec : PolyHighProbSpec Seed iface family}
+    {candidate : SeededPolyAgent Seed iface}
+    (equiv : PolySeedDistActionEquivariant spec.dist candidate.agent)
+    (hObs : ∀ (σ : PolyObsRelabel iface) (index : family.Index),
+      spec.dist.failProb (fun seed =>
+        ¬ spec.Goal index
+          (polyTraceOf (relabelPolyWorld σ (family.world index))
+            (candidate.agent seed) (family.start index))) ≤
+        spec.failBound) :
+    PolyJointRelabelHighProbInvariant spec candidate := fun π σ index =>
+  (equiv.preserves_trace_failProb (relabelPolyWorld σ (family.world index))
+    (family.start index) (fun tr => ¬ spec.Goal index tr) π).trans_le
+    (hObs σ index)
 
 end AcornVerif.NonInterference
