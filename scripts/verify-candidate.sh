@@ -223,7 +223,9 @@ def importAllowed (mod : Name) : Bool :=
   else if nameIsPrefixOf `AcornContracts mod then
     !nameEq `AcornContracts mod && !hasDecisionsSegment mod
   else if nameIsPrefixOf `AcornWorlds mod then
-    !nameEq `AcornWorlds mod && !hasDecisionsSegment mod
+    !nameEq `AcornWorlds mod &&
+      !nameIsPrefixOf `AcornWorlds.CertificateDriver mod &&
+      !hasDecisionsSegment mod
   else if nameIsPrefixOf `AcornPrimitives mod then
     !nameEq `AcornPrimitives mod && !hasDecisionsSegment mod
   else if nameIsPrefixOf `AcornContractsVerif mod then
@@ -234,7 +236,9 @@ def importAllowed (mod : Name) : Bool :=
       !nameIsPrefixOf `Acorn.Handcrafted mod &&
       !hasDecisionsSegment mod
   else if nameIsPrefixOf `AcornVerif mod then
-    !nameEq `AcornVerif mod && !hasDecisionsSegment mod
+    !nameEq `AcornVerif mod &&
+      !nameIsPrefixOf `AcornVerif.ChallengeBoard mod &&
+      !hasDecisionsSegment mod
   else if nameIsPrefixOf `Mathlib mod then
     !nameEq `Mathlib mod && !nameIsPrefixOf `Mathlib.Tactic mod
   else false
@@ -563,6 +567,130 @@ export LAKE_ARTIFACT_CACHE=false
 
 echo "verify-candidate: building ${#candidate_modules[@]} candidate module(s) in isolated workspace $work_lean"
 lake build --offline --no-cache --wfail
+
+compiled_check_dir=$(mktemp -d "${TMPDIR:-/tmp}/acorn-verify-candidate-compiled.XXXXXX")
+cleanup_paths+=("$compiled_check_dir")
+cat > "$compiled_check_dir/check_compiled.lean" <<'EOF'
+import Lean.Environment
+
+open Lean
+
+def nameEq : Name → Name → Bool
+  | .anonymous, .anonymous => true
+  | .str p1 s1, .str p2 s2 => s1 == s2 && nameEq p1 p2
+  | .num p1 n1, .num p2 n2 => n1 == n2 && nameEq p1 p2
+  | _, _ => false
+
+def nameIsPrefixOf (p : Name) : Name → Bool
+  | .anonymous => nameEq p .anonymous
+  | .str parent s => nameEq p (.str parent s) || nameIsPrefixOf p parent
+  | .num parent k => nameEq p (.num parent k) || nameIsPrefixOf p parent
+
+def hasDecisionsSegment (n : Name) : Bool :=
+  n.components.any (fun part => nameEq part `Decisions)
+
+def acornCompositionRoots : List Name :=
+  [`Acorn, `Acorn.SwiftTdDriver, `Acorn.FeatureDriver, `Acorn.WorldDriver,
+    `Acorn.ControlDriver, `Acorn.TemporalDriver, `Acorn.AgentDriver]
+
+def restrictedCapabilityModulePrefixes : List Name := [
+  `Init.System,
+  `Init.Util,
+  `Init.Task,
+  `Init.ShareCommon,
+  `Init.Control.StateRef,
+  `Init.Data.Random,
+  `Init.Meta
+]
+
+def restrictedCapabilityNamePrefixes : List Name := [
+  `IO,
+  `BaseIO,
+  `EIO,
+  `System,
+  `Task,
+  `Internal,
+  `Runtime,
+  `ST,
+  `EST,
+  `StateRefT',
+  `ShareCommon,
+  `panic,
+  `panicCore
+]
+
+def isRestrictedCapability (dependencyOwner dependency : Name) : Bool :=
+  restrictedCapabilityModulePrefixes.any (nameIsPrefixOf · dependencyOwner) ||
+    restrictedCapabilityNamePrefixes.any (nameIsPrefixOf · dependency)
+
+def isDisallowedDependencyOwner (mod : Name) : Bool :=
+  nameIsPrefixOf `AcornWorlds.CertificateDriver mod ||
+    nameIsPrefixOf `AcornVerif.ChallengeBoard mod ||
+    acornCompositionRoots.any (nameEq · mod) ||
+    hasDecisionsSegment mod
+
+def parseModuleName (s : String) : Name :=
+  (s.splitOn ".").foldl Name.str .anonymous
+
+def declarationOwner (env : Environment) (name : Name) : IO Name := do
+  let some idx := env.getModuleIdxFor? name
+    | throw (IO.userError s!"verify-candidate: declaration {name} has no owning module")
+  let some mod := env.header.modules[idx.toNat]?
+    | throw (IO.userError s!"verify-candidate: declaration {name} has invalid module index")
+  return mod.module
+
+def checkDeps (env : Environment) (owner declName : Name)
+    (roots : NameSet) : IO Unit := do
+  let mut visited : NameSet := {}
+  let mut pending : List Name := roots.toList
+  while !pending.isEmpty do
+    match pending with
+    | [] => break
+    | dep :: rest =>
+      pending := rest
+      if visited.contains dep then continue
+      visited := visited.insert dep
+      let depOwner ← declarationOwner env dep
+      if isRestrictedCapability depOwner dep then
+        throw (IO.userError
+          s!"verify-candidate ({owner}): {declName} uses forbidden capability {dep} (owned by {depOwner})")
+      if isDisallowedDependencyOwner depOwner then
+        throw (IO.userError
+          s!"verify-candidate ({owner}): {declName} references disallowed module {depOwner} via {dep}")
+      if nameIsPrefixOf `Acorn.Host depOwner then
+        if let some depInfo := env.find? dep then
+          for next in depInfo.getUsedConstantsAsSet do
+            if !visited.contains next then
+              pending := next :: pending
+          match depInfo with
+          | .inductInfo iv =>
+            for ctor in iv.ctors do
+              if !visited.contains ctor && (env.find? ctor).isSome then
+                pending := ctor :: pending
+          | _ => pure ()
+
+def main (args : List String) : IO UInt32 := do
+  if args.isEmpty then
+    IO.eprintln "verify-candidate: missing candidate modules for compiled check"
+    return 2
+  try
+    let mods := args.map parseModuleName
+    initSearchPath (← findSysroot)
+    let env ← importModules (mods.toArray.map fun m => { module := m, importAll := true }) {}
+    for mod in mods do
+      let some idx := env.getModuleIdx? mod
+        | throw (IO.userError s!"verify-candidate: compiled module {mod} did not enter environment")
+      let some mdata := env.header.moduleData[idx.toNat]?
+        | throw (IO.userError s!"verify-candidate: missing module metadata for {mod}")
+      for info in mdata.constants do
+        checkDeps env mod info.name info.getUsedConstantsAsSet
+    return 0
+  catch err =>
+    IO.eprintln s!"{err}"
+    return 1
+EOF
+lake env lean -DwarningAsError=true -DautoImplicit=false --run \
+  "$compiled_check_dir/check_compiled.lean" "${candidate_modules[@]}"
 
 report=$(mktemp "${TMPDIR:-/tmp}/acorn-verify-candidate-lint.XXXXXX")
 cleanup_paths+=("$report")
