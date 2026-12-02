@@ -4192,10 +4192,30 @@ private theorem polyTestBit_eq_iff_eq_mod_two_pow {k a b : ℕ} (ha : a < 2 ^ k)
   · intro hEq j hj
     rw [hEq, Nat.testBit_mod_two_pow, decide_eq_true hj, Bool.true_and]
 
-private def polyPacTrapWorld {piface : PolyInterface} (two : 2 ≤ piface.maxActions.word.toNat)
+private def polyPacBitsNat (f : ℕ → Bool) : ℕ → ℕ
+  | 0 => 0
+  | n + 1 => 2 * polyPacBitsNat (fun j => f (j + 1)) n + if f 0 then 1 else 0
+
+private theorem polyPacBitsNat_testBit (f : ℕ → Bool) :
+    ∀ (n j : ℕ), j < n → (polyPacBitsNat f n).testBit j = f j
+  | 0, _, hj => False.elim (Nat.not_lt_zero _ hj)
+  | n + 1, 0, _ => by
+    cases h0 : f 0 <;> simp [polyPacBitsNat, h0, Nat.testBit_zero]
+  | n + 1, j + 1, hj => by
+    cases h0 : f 0
+    · simp only [polyPacBitsNat, h0, Bool.false_eq_true, ↓reduceIte, Nat.add_zero,
+        Nat.testBit_succ, Nat.mul_div_right _ (by decide : 0 < 2)]
+      exact polyPacBitsNat_testBit (fun i => f (i + 1)) n j (Nat.lt_of_succ_lt_succ hj)
+    · simp only [polyPacBitsNat, h0, ↓reduceIte, Nat.testBit_succ]
+      have hDiv : (2 * polyPacBitsNat (fun i => f (i + 1)) n + 1) / 2 =
+          polyPacBitsNat (fun i => f (i + 1)) n := by omega
+      rw [hDiv]
+      exact polyPacBitsNat_testBit (fun i => f (i + 1)) n j (Nat.lt_of_succ_lt_succ hj)
+
+private def polyPacTrapWorld {piface : PolyInterface} (_two : 2 ≤ piface.maxActions.word.toNat)
     (quiet hit : PolyPercept piface) (idx : Option ℕ × ℕ) : PolyWorld piface where
   State := ℕ × Bool
-  step s a := (s.1 + 1, s.2 && decide (a = polyBitAct two (idx.2.testBit s.1)))
+  step s a := (s.1 + 1, s.2 && decide ((a.val == 1) = idx.2.testBit s.1))
   percept s := if idx.1 = some s.1 then hit else quiet
 
 private def polyPacTrapClass {piface : PolyInterface} (two : 2 ≤ piface.maxActions.word.toNat)
@@ -4337,21 +4357,15 @@ private theorem polyPacTrapLearner_trapState {piface : PolyInterface}
       exact ite_eq_left hAll
     change ((PolyKernel.stateAt (polyPacTrapWorld two quiet hit idx)
           (polyPacTrapLearner two isHit k seed) (0, true) t).2 &&
-        decide (PolyKernel.actionAt (polyPacTrapWorld two quiet hit idx)
-          (polyPacTrapLearner two isHit k seed) (0, true) t =
-          polyBitAct two (idx.2.testBit
+        decide (((PolyKernel.actionAt (polyPacTrapWorld two quiet hit idx)
+          (polyPacTrapLearner two isHit k seed) (0, true) t).val == 1) =
+          idx.2.testBit
             (PolyKernel.stateAt (polyPacTrapWorld two quiet hit idx)
-              (polyPacTrapLearner two isHit k seed) (0, true) t).1))) = true ↔ _
+              (polyPacTrapLearner two isHit k seed) (0, true) t).1)) = true ↔ _
     rw [hAct, hFst, Bool.and_eq_true, ih, decide_eq_true_eq]
-    have hBitInj : ∀ {b1 b2 : Bool}, polyBitAct two b1 = polyBitAct two b2 ↔ b1 = b2 := by
-      intro b1 b2
-      constructor
-      · intro hEq
-        have hVal := congrArg Fin.val hEq
-        cases b1 <;> cases b2 <;> simp [polyBitAct] at hVal ⊢
-      · intro hEq
-        rw [hEq]
-    rw [hBitInj]
+    have hBitVal : ((polyBitAct two (seed.val.testBit t)).val == 1) = seed.val.testBit t := by
+      cases seed.val.testBit t <;> rfl
+    rw [hBitVal]
     constructor
     · rintro ⟨hPrev, hCurr⟩ j hj
       by_cases hEq : j = t
@@ -4392,9 +4406,9 @@ theorem inhabited_polyPacHighProb_growingHorizon {piface : PolyInterface}
         maxFailBound Seed dist Within cutoff freezeWindow false
         publicSolvers constituents naiveWiring candidate ∧
       (∀ N : ℕ, ∃ δ : ℚ, 0 < δ ∧ δ ≤ maxFailBound ∧ N ≤ horizon δ) ∧
-      (∀ (δ : ℚ), 0 < δ → δ ≤ maxFailBound → ∀ (s : Seed δ),
+      (∀ (δ : ℚ), 0 < δ → δ ≤ maxFailBound → ∀ (det : PolyAgent piface),
         ∃ i : family.Index,
-          ¬ Goal δ i (polyTraceOf (family.world i) ((candidate δ).agent s) (family.start i))) := by
+          ¬ Goal δ i (polyTraceOf (family.world i) det (family.start i))) := by
   let family := polyPacTrapClass two quiet hit
   let horizon : ℚ → ℕ := fun δ => polyPacTrapLen δ + 3
   let cutoff : ℚ → ℕ := polyPacTrapLen
@@ -4424,13 +4438,9 @@ theorem inhabited_polyPacHighProb_growingHorizon {piface : PolyInterface}
       cases hb1 : tr1.testBit t <;> cases hb2 : tr2.testBit t
       · rfl
       · exfalso
-        have hEq : decide (polyBitAct two true = polyBitAct two false) = true := by
-          simpa [hb1, hb2] using hEv
-        exact hBitNe (of_decide_eq_true hEq).symm
+        simp [polyBitAct, hb1, hb2] at hEv
       · exfalso
-        have hEq : decide (polyBitAct two true = polyBitAct two false) = true := by
-          simpa [hb1, hb2] using hEv.symm
-        exact hBitNe (of_decide_eq_true hEq).symm
+        simp [polyBitAct, hb1, hb2] at hEv
       · rfl
     have hCEq : c1 = c2 := by
       cases c1 with
@@ -4703,31 +4713,86 @@ theorem inhabited_polyPacHighProb_growingHorizon {piface : PolyInterface}
             nonDecomposable := fun h => Frame2Scope.noConfusion h
             nonFactorized := fun h => Frame2Scope.noConfusion h } },
     fun N => ?_,
-    fun δ _ _ s => ⟨(none, s.val), (hCandFailIff δ (none, s.val) s).mpr
-      (Fin.ext (Nat.mod_eq_of_lt s.isLt).symm)⟩⟩
-  let q : ℕ := 2 ^ (N + 2)
-  have hQPosN : 0 < q := Nat.two_pow_pos (N + 2)
-  let δ : ℚ := ⟨1, q, Nat.ne_of_gt hQPosN, Nat.coprime_one_left q⟩
-  have hDeltaEq : δ = (1 : ℚ) / (q : ℚ) := by
-    rw [← Rat.num_div_den δ]
-    simp [δ]
-  have hQPos : (0 : ℚ) < (q : ℚ) := Nat.cast_pos.mpr hQPosN
-  have hDeltaPos : 0 < δ := by
-    rw [hDeltaEq]
-    exact div_pos zero_lt_one hQPos
-  have hFourLeQ : (4 : ℚ) ≤ (q : ℚ) := by
-    have h4 : 4 ≤ q := Nat.pow_le_pow_right (by decide : 1 ≤ 2) (by omega : 2 ≤ N + 2)
-    exact_mod_cast h4
-  have hDeltaLe : δ ≤ (1 : ℚ) / 4 := by
-    rw [hDeltaEq, div_le_iff₀ hQPos]
-    have h4Pos : (0 : ℚ) < 4 := by exact_mod_cast (by decide : (0 : ℕ) < 4)
-    calc (1 : ℚ) = ((1 : ℚ) / 4) * 4 := (div_mul_cancel₀ (1 : ℚ) (ne_of_gt h4Pos)).symm
-      _ ≤ ((1 : ℚ) / 4) * (q : ℚ) :=
-        mul_le_mul_of_nonneg_left hFourLeQ (le_of_lt quarter_bounds.1)
-  refine ⟨δ, hDeltaPos, hDeltaLe, ?_⟩
-  have hLog : Nat.log 2 q = N + 2 := Nat.log_pow (by decide : 1 < 2) (N + 2)
-  change N ≤ Nat.log 2 q + 1 + 3
-  rw [hLog]
-  omega
+    fun δ _ _ det => ?_⟩
+  · let q : ℕ := 2 ^ (N + 2)
+    have hQPosN : 0 < q := Nat.two_pow_pos (N + 2)
+    let δ : ℚ := ⟨1, q, Nat.ne_of_gt hQPosN, Nat.coprime_one_left q⟩
+    have hDeltaEq : δ = (1 : ℚ) / (q : ℚ) := by
+      rw [← Rat.num_div_den δ]
+      simp [δ]
+    have hQPos : (0 : ℚ) < (q : ℚ) := Nat.cast_pos.mpr hQPosN
+    have hDeltaPos : 0 < δ := by
+      rw [hDeltaEq]
+      exact div_pos zero_lt_one hQPos
+    have hFourLeQ : (4 : ℚ) ≤ (q : ℚ) := by
+      have h4 : 4 ≤ q := Nat.pow_le_pow_right (by decide : 1 ≤ 2) (by omega : 2 ≤ N + 2)
+      exact_mod_cast h4
+    have hDeltaLe : δ ≤ (1 : ℚ) / 4 := by
+      rw [hDeltaEq, div_le_iff₀ hQPos]
+      have h4Pos : (0 : ℚ) < 4 := by exact_mod_cast (by decide : (0 : ℕ) < 4)
+      calc (1 : ℚ) = ((1 : ℚ) / 4) * 4 := (div_mul_cancel₀ (1 : ℚ) (ne_of_gt h4Pos)).symm
+        _ ≤ ((1 : ℚ) / 4) * (q : ℚ) :=
+          mul_le_mul_of_nonneg_left hFourLeQ (le_of_lt quarter_bounds.1)
+    refine ⟨δ, hDeltaPos, hDeltaLe, ?_⟩
+    have hLog : Nat.log 2 q = N + 2 := Nat.log_pow (by decide : 1 < 2) (N + 2)
+    change N ≤ Nat.log 2 q + 1 + 3
+    rw [hLog]
+    omega
+  · let k := polyPacTrapLen δ
+    let bad : ℕ := polyPacBitsNat
+      (fun j =>
+        (PolyKernel.actionAt (polyPacTrapWorld two quiet hit (none, 0)) det (0, true) j).val == 1)
+      k
+    refine ⟨(none, bad), ?_⟩
+    have hMemEq : ∀ t,
+        PolyKernel.memoryAt (polyPacTrapWorld two quiet hit (none, bad)) det (0, true) t =
+          PolyKernel.memoryAt (polyPacTrapWorld two quiet hit (none, 0)) det (0, true) t := by
+      intro t
+      induction t with
+      | zero => rfl
+      | succ t ih =>
+        change (det.act
+            (PolyKernel.memoryAt (polyPacTrapWorld two quiet hit (none, bad)) det (0, true) t)
+            (PolyKernel.perceptAt
+              (polyPacTrapWorld two quiet hit (none, bad)) det (0, true) t)).2 =
+          (det.act
+            (PolyKernel.memoryAt (polyPacTrapWorld two quiet hit (none, 0)) det (0, true) t)
+            (PolyKernel.perceptAt
+              (polyPacTrapWorld two quiet hit (none, 0)) det (0, true) t)).2
+        rw [ih, polyPacTrapWorld_percept_eq, polyPacTrapWorld_percept_eq]
+    have hActEq : ∀ t,
+        PolyKernel.actionAt (polyPacTrapWorld two quiet hit (none, bad)) det (0, true) t =
+          PolyKernel.actionAt (polyPacTrapWorld two quiet hit (none, 0)) det (0, true) t := by
+      intro t
+      change (det.act
+          (PolyKernel.memoryAt (polyPacTrapWorld two quiet hit (none, bad)) det (0, true) t)
+          (PolyKernel.perceptAt
+            (polyPacTrapWorld two quiet hit (none, bad)) det (0, true) t)).1 =
+        (det.act
+          (PolyKernel.memoryAt (polyPacTrapWorld two quiet hit (none, 0)) det (0, true) t)
+          (PolyKernel.perceptAt
+            (polyPacTrapWorld two quiet hit (none, 0)) det (0, true) t)).1
+      rw [hMemEq t, polyPacTrapWorld_percept_eq, polyPacTrapWorld_percept_eq]
+    have hTrapTrue : ∀ t, t ≤ k →
+        (PolyKernel.stateAt (polyPacTrapWorld two quiet hit (none, bad)) det (0, true) t).2 =
+          true := by
+      intro t ht
+      induction t with
+      | zero => rfl
+      | succ t ih =>
+        have hFst := polyPacTrapWorld_state_fst two quiet hit (none, bad) det t
+        change ((PolyKernel.stateAt (polyPacTrapWorld two quiet hit (none, bad)) det (0, true) t).2
+          && decide (((PolyKernel.actionAt
+              (polyPacTrapWorld two quiet hit (none, bad)) det (0, true) t).val == 1) =
+            bad.testBit (PolyKernel.stateAt
+              (polyPacTrapWorld two quiet hit (none, bad)) det (0, true) t).1)) = true
+        rw [ih (by omega), hFst, hActEq t, polyPacBitsNat_testBit _ k t (by omega)]
+        simp
+    intro hMet
+    have hTrue := hTrapTrue k le_rfl
+    have hFalse : (PolyKernel.stateAt (polyPacTrapWorld two quiet hit (none, bad))
+        det (0, true) k).2 = false := hMet.1
+    rw [hTrue] at hFalse
+    exact Bool.noConfusion hFalse
 
 end AcornVerif.Frame2
