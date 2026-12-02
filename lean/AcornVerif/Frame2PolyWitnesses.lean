@@ -1519,8 +1519,8 @@ private theorem polyUnion_inl_state3 (s : Fin 3) (agent : PolyAgent polyUnionPif
   rw [h2]
   simp
 
-private theorem polyUnion_frozen0_sum_ge_two (rival : PolyAgent polyUnionPiface)
-    (frozen : PolyFreezesWithWindowOnClass polyUnionClass rival 0 0) :
+private theorem polyUnion_frozen1_sum_ge_two (rival : PolyAgent polyUnionPiface)
+    (frozen : PolyFreezesWithWindowOnClass polyUnionClass rival 1 0) :
     (2 : ℚ) ≤
       (if (PolyKernel.stateAt (polyUnionWorld (Sum.inl ⟨0, by decide⟩))
           rival (0, false) 4).2 then (0 : ℚ) else 1) +
@@ -1534,9 +1534,9 @@ private theorem polyUnion_frozen0_sum_ge_two (rival : PolyAgent polyUnionPiface)
     intro s
     have hEq := (frozen (Sum.inl ⟨0, by decide⟩)).actionAt_eq_of_recent_eq
       (w₂ := polyUnionWorld (Sum.inl s)) (s₂ := (0, false))
-      (later := 3) rfl fun k hle hwin => by
-        have hk3 : k = 3 := by omega
-        subst hk3
+      (later := 2) rfl fun k hle hwin => by
+        have hk2 : k = 2 := by omega
+        subst hk2
         unfold PolyKernel.perceptAt
         dsimp only [polyUnionClass]
         rw [polyUnion_inl_state3, polyUnion_inl_state3]
@@ -1598,6 +1598,7 @@ theorem polyUnionRivalMix_refuted_by_expectedRegret :
     ∃ (piface : PolyInterface) (family : PolyWorldClass piface)
       (spec : PolyExpectedRegretSpec Bool piface family)
       (coinFlip : SeededPolyAgent Bool piface),
+      spec.minHorizon ≤ 4 ∧
       PolyMeetsExpectedRegret (spec.upTo 4) coinFlip ∧
       (∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
           (rival : SeededPolyAgent RivalSeed piface),
@@ -1613,13 +1614,13 @@ theorem polyUnionRivalMix_refuted_by_expectedRegret :
         ¬ PolyMeetsExpectedRegret ((spec.withDist rivalDist).upTo 4) rival) ∧
       (∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
           (rival : SeededPolyAgent RivalSeed piface),
-        (∀ s ∈ rivalDist.support, PolyFreezesWithWindowOnClass family (rival.agent s) 0 0) →
+        (∀ s ∈ rivalDist.support, PolyFreezesWithWindowOnClass family (rival.agent s) 1 0) →
         ¬ PolyMeetsExpectedRegret ((spec.withDist rivalDist).upTo 4) rival) ∧
       ∀ (Within : PolyAgent piface → Prop) (scope : Frame2Scope)
         (publicSolvers : PolyPublicSolverClass piface Within)
         (constituents : PolyUncomposedConstituents piface)
         (naiveWiring : PolySoundNaiveWiring piface Within constituents),
-        ¬ PolyExpectedRegretResult scope family spec Within 0 4 0 true
+        ¬ PolyExpectedRegretResult scope family spec Within 1 4 0 true
           publicSolvers constituents naiveWiring coinFlip := by
   let spec : PolyExpectedRegretSpec Bool polyUnionPiface polyUnionClass :=
     { dist := uniformBoolDist
@@ -1654,7 +1655,7 @@ theorem polyUnionRivalMix_refuted_by_expectedRegret :
       exact half_bool_plus_half_zero_le _
   have hFrozFail : ∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
       (rival : SeededPolyAgent RivalSeed polyUnionPiface),
-      (∀ s ∈ rivalDist.support, PolyFreezesWithWindowOnClass polyUnionClass (rival.agent s) 0 0) →
+      (∀ s ∈ rivalDist.support, PolyFreezesWithWindowOnClass polyUnionClass (rival.agent s) 1 0) →
       ¬ PolyMeetsExpectedRegret ((spec.withDist rivalDist).upTo 4) rival := by
     intro RivalSeed rivalDist rival hFroz hMet
     rw [polyMeetsExpectedRegret_upTo_iff] at hMet
@@ -1673,7 +1674,7 @@ theorem polyUnionRivalMix_refuted_by_expectedRegret :
             (rival.agent s) (0, false) 4).2 then (0 : ℚ) else 1) := by
       rw [← rivalDist.expect_add, ← rivalDist.expect_add, ← rivalDist.expect_const (2 : ℚ)]
       exact rivalDist.expect_mono fun s hs =>
-        polyUnion_frozen0_sum_ge_two (rival.agent s) (hFroz s hs)
+        polyUnion_frozen1_sum_ge_two (rival.agent s) (hFroz s hs)
     exact three_le_half_sum_impossible hSumGe h0 h1 h2
   have hRewFail : ∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
       (rival : SeededPolyAgent RivalSeed polyUnionPiface),
@@ -1698,11 +1699,11 @@ theorem polyUnionRivalMix_refuted_by_expectedRegret :
       exact rivalDist.expect_mono fun s hs =>
         polyUnion_rewardOnly_sum_ge_two (rival.agent s) (hBlind s hs)
     exact three_le_half_sum_impossible hSumGe h0 h1 h2
-  refine ⟨polyUnionPiface, polyUnionClass, spec, coinFlip, hMeets,
+  refine ⟨polyUnionPiface, polyUnionClass, spec, coinFlip, le_rfl, hMeets,
     fun _ d r hFree =>
-      hFrozFail _ d r fun s hs => (hFree s hs).freezesWithWindowOnClass polyUnionClass 0 0,
+      hFrozFail _ d r fun s hs => (hFree s hs).freezesWithWindowOnClass polyUnionClass 1 0,
     fun _ d r hReact =>
-      hFrozFail _ d r fun s hs => (hReact s hs).freezesWithWindowOnClass polyUnionClass 0 0,
+      hFrozFail _ d r fun s hs => (hReact s hs).freezesWithWindowOnClass polyUnionClass 1 0,
     hRewFail,
     hFrozFail,
     fun Within scope publicSolvers constituents naiveWiring res => ?_⟩
@@ -2481,6 +2482,7 @@ theorem polyParallelChannelFactorization_nonRectangular_and_poison :
     ∃ (piface : PolyInterface) (task : PolyTask piface)
       (constituents : PolyUncomposedConstituents piface)
       (split : PolyParallelChannelFactorization task constituents),
+      2 ≤ task.horizon ∧
       (∀ c, PolyDeterministicFails task (constituents.agent c)) ∧
       PolyMeetsSingle task split.parallelProduct ∧
       ¬ PolyNonFactorizedOver task constituents ∧
@@ -2526,9 +2528,9 @@ theorem polyParallelChannelFactorization_nonRectangular_and_poison :
       percept _ := perceptNR }
   let task : PolyTask piface :=
     { family := ⟨Unit, fun _ => world0, fun _ => (false, false)⟩
-      horizon := 1
+      horizon := 2
       Goal _ tr := (tr 1).1 = (true, true)
-      withinHorizon _ tr₁ tr₂ hEq h := by rw [← hEq 1 le_rfl]; exact h
+      withinHorizon _ tr₁ tr₂ hEq h := by rw [← hEq 1 (by decide)]; exact h
       sameWorld first second _ _ _ h := by cases first; cases second; exact h }
   let mkConst : PolyAction piface → PolyAgent piface := fun choice =>
     { Memory := Unit
@@ -2700,7 +2702,7 @@ theorem polyParallelChannelFactorization_nonRectangular_and_poison :
     simpa [world0] using
       PolyReachableWithin.next (world := world0) (start := (false, false))
         (PolyReachableWithin.here (bound := 0)) (⟨3, by decide⟩ : PolyAction piface) rfl
-  refine ⟨piface, task, constituents, split, ?_, split.parallelProduct_meets,
+  refine ⟨piface, task, constituents, split, le_rfl, ?_, split.parallelProduct_meets,
     fun hNon => hNon ⟨split⟩,
     ⟨(), ⟨1, by decide⟩, ⟨2, by decide⟩, Nat.zero_lt_two, Nat.one_lt_two,
       rfl, rfl, hNoFF⟩,
@@ -2724,6 +2726,7 @@ theorem polyTightWithin_zeroPostCutoff_refuted_by_polyFreezeAt {piface : PolyInt
     (isCueT : PolyPercept piface → Bool)
     (hQuiet : isCueT quiet = false) (hCueF : isCueT cueF = false) (hCueT : isCueT cueT = true) :
     ∃ (task : PolyTask piface) (learner : PolyAgent piface),
+      2 < task.horizon ∧
       PolyMemoryWithin learner 1 ∧
       PolyDeterministicMeets task ⟨fun _ : Unit => learner⟩ ∧
       (∀ rival, PolyExperienceFree rival → PolyDeterministicFails task rival) ∧
@@ -2875,7 +2878,7 @@ theorem polyTightWithin_zeroPostCutoff_refuted_by_polyFreezeAt {piface : PolyInt
         exact hFroz true
     obtain ⟨idx, hIdxFail⟩ := hFrozen0Fail rival hFrozInit
     exact hNoFail ⟨idx, hIdxFail⟩
-  refine ⟨task, learner, hLearnerMem, fun _ => hLearnerMeets,
+  refine ⟨task, learner, (by decide : 2 < 3), hLearnerMem, fun _ => hLearnerMeets,
     fun rival hFree =>
       hFrozen0Fail rival (hFree.freezesWithWindowOnClass task.family 0 0 false),
     fun rival hReact =>
@@ -2891,12 +2894,14 @@ theorem polyParallelProduct_reactive_mix_refuted :
       (erSpec : PolyExpectedRegretSpec Bool piface family)
       (constituents : PolyUncomposedConstituents piface)
       (coinFlip : SeededPolyAgent Bool piface),
+      2 ≤ hpSpec.horizon ∧
+      erSpec.minHorizon ≤ 2 ∧
       PolyMeetsHighProb hpSpec coinFlip ∧
-      PolyMeetsExpectedRegret (erSpec.upTo 1) coinFlip ∧
+      PolyMeetsExpectedRegret (erSpec.upTo 2) coinFlip ∧
       PolyHighProbNonDecomposableOver hpSpec constituents ∧
       PolyHighProbNonFactorizedOver hpSpec constituents ∧
-      PolyExpectedRegretNonDecomposableOver (erSpec.upTo 1) constituents ∧
-      PolyExpectedRegretNonFactorizedOver erSpec 1 constituents ∧
+      PolyExpectedRegretNonDecomposableOver (erSpec.upTo 2) constituents ∧
+      PolyExpectedRegretNonFactorizedOver erSpec 2 constituents ∧
       (∀ (Within : PolyAgent piface → Prop) (cutoff freezeWindow : ℕ)
           (requirePerceiving : Bool) (publicSolvers : PolyPublicSolverClass piface Within)
           (naiveWiring : PolySoundNaiveWiring piface Within constituents),
@@ -2905,7 +2910,7 @@ theorem polyParallelProduct_reactive_mix_refuted :
       (∀ (Within : PolyAgent piface → Prop) (cutoff freezeWindow : ℕ)
           (requirePerceiving : Bool) (publicSolvers : PolyPublicSolverClass piface Within)
           (naiveWiring : PolySoundNaiveWiring piface Within constituents),
-        ¬ PolyExpectedRegretResult .compositional family erSpec Within cutoff 1 freezeWindow
+        ¬ PolyExpectedRegretResult .compositional family erSpec Within cutoff 2 freezeWindow
           requirePerceiving publicSolvers constituents naiveWiring coinFlip) := by
   let piface : PolyInterface :=
     { maxActions := ⟨4, by decide⟩
@@ -3015,12 +3020,12 @@ theorem polyParallelProduct_reactive_mix_refuted :
   let coinFlip : SeededPolyAgent Bool piface := ⟨fun b => if b then reactR else parProd⟩
   let hpSpec : PolyHighProbSpec Bool piface family :=
     { dist := uniformBoolDist
-      horizon := 1
+      horizon := 2
       failBound := (1 : ℚ) / 2
       failBoundPos := half_bounds.1
       failBoundLtOne := half_bounds.2
       Goal := fun _ tr => (tr 1).1 = (true, true)
-      withinHorizon := fun _ tr₁ tr₂ hEq h => by rw [← hEq 1 le_rfl]; exact h
+      withinHorizon := fun _ tr₁ tr₂ hEq h => by rw [← hEq 1 (by decide)]; exact h
       sameWorld := fun first second hw _ _ h => by
         have hIdx := hWorldIdxEq hw
         subst hIdx
@@ -3079,11 +3084,9 @@ theorem polyParallelProduct_reactive_mix_refuted :
           (polyTraceOf (worldOf (Sum.inr c)) parProd (false, false) 1).1 = (true, true)
       · simp [hP]
       · simp [hP]
-  have hMeetsEr : PolyMeetsExpectedRegret (erSpec.upTo 1) coinFlip := by
+  have hMeetsEr : PolyMeetsExpectedRegret (erSpec.upTo 2) coinFlip := by
     rw [polyMeetsExpectedRegret_upTo_iff]
-    intro idx h hMin hLe
-    have hEq1 : h = 1 := Nat.le_antisymm hLe hMin
-    subst hEq1
+    intro idx h _ _
     change uniformBoolDist.expect (fun b =>
       if (polyTraceOf (worldOf idx) (coinFlip.agent b) (false, false) 1).1 = (true, true)
       then (0 : ℚ) else 1) ≤ (1 : ℚ) / 2
@@ -3176,13 +3179,13 @@ theorem polyParallelProduct_reactive_mix_refuted :
             exact hConstFailsA c
         _ ≤ (1 : ℚ) / 2 := hLe
     exact not_lt_of_ge hOneLe half_bounds.2
-  have hNonDecompEr : PolyExpectedRegretNonDecomposableOver (erSpec.upTo 1) constituents := by
+  have hNonDecompEr : PolyExpectedRegretNonDecomposableOver (erSpec.upTo 2) constituents := by
     intro hDecomp
     obtain ⟨_, rivalDist, cover, hMix, hLe⟩ := hDecomp (Sum.inl ())
     have hAt1 := hLe 1 le_rfl
     have hOneLe : (1 : ℚ) ≤ (1 : ℚ) / 2 := by
       calc (1 : ℚ) = rivalDist.expect (fun _ => 1) := (rivalDist.expect_const 1).symm
-        _ ≤ rivalDist.expect (fun s => (erSpec.upTo 1).regret (Sum.inl ()) 1
+        _ ≤ rivalDist.expect (fun s => (erSpec.upTo 2).regret (Sum.inl ()) 1
               (polyTraceOf (worldOf (Sum.inl ())) (cover.agent s) (false, false))) := by
             refine rivalDist.expect_mono fun s hs => ?_
             obtain ⟨c, hEq⟩ := hMix s hs
@@ -3231,16 +3234,16 @@ theorem polyParallelProduct_reactive_mix_refuted :
       exact hIndepSumGe2 (split.parallelProduct.agent s)
         (hParCueIndep (combineLegal := split.combineLegal) split.memberMix s hs)
     exact three_le_half_sum_impossible hSumGe h0 h1 h2
-  have hNonFactEr : PolyExpectedRegretNonFactorizedOver erSpec 1 constituents := by
+  have hNonFactEr : PolyExpectedRegretNonFactorizedOver erSpec 2 constituents := by
     intro RivalSeed rivalDist ⟨split⟩
     let c0 : Fin 3 := ⟨0, by decide⟩
     let c1 : Fin 3 := ⟨1, by decide⟩
     let c2 : Fin 3 := ⟨2, by decide⟩
     have hMet := split.parallelProduct_meets
     rw [polyMeetsExpectedRegret_upTo_iff] at hMet
-    have h0 := hMet (Sum.inr c0) 1 le_rfl le_rfl
-    have h1 := hMet (Sum.inr c1) 1 le_rfl le_rfl
-    have h2 := hMet (Sum.inr c2) 1 le_rfl le_rfl
+    have h0 := hMet (Sum.inr c0) 1 le_rfl (by decide)
+    have h1 := hMet (Sum.inr c1) 1 le_rfl (by decide)
+    have h2 := hMet (Sum.inr c2) 1 le_rfl (by decide)
     dsimp only [PolyExpectedRegretSpec.withDist, PolyExpectedRegretSpec.upTo,
       erSpec, family] at h0 h1 h2
     have hSumGe : (2 : ℚ) ≤
@@ -3280,7 +3283,8 @@ theorem polyParallelProduct_reactive_mix_refuted :
           if p.available.allowed[chosen] = true then chosen else p.available.firstLegal,
           fun _ _ => rfl⟩),
         fun _ => rfl⟩
-  exact ⟨piface, family, hpSpec, erSpec, constituents, coinFlip, hMeetsHp, hMeetsEr,
+  exact ⟨piface, family, hpSpec, erSpec, constituents, coinFlip, le_rfl, (by decide : 1 ≤ 2),
+    hMeetsHp, hMeetsEr,
     hNonDecompHp, hNonFactHp, hNonDecompEr, hNonFactEr,
     fun Within cutoff freezeWindow requirePerceiving publicSolvers naiveWiring res =>
       res.beatsUnionRivalMixture_traceEq Bool uniformBoolDist coinFlip
@@ -3289,7 +3293,7 @@ theorem polyParallelProduct_reactive_mix_refuted :
     fun Within cutoff freezeWindow requirePerceiving publicSolvers naiveWiring res =>
       res.beatsUnionRivalMixture_traceEq Bool uniformBoolDist coinFlip
         (hCoinTraceEq Within cutoff freezeWindow requirePerceiving publicSolvers naiveWiring)
-        (res.candidateMeets.upTo 1)⟩
+        (res.candidateMeets.upTo 2)⟩
 
 private def polyPairToggleWiring {piface : PolyInterface} (a1 a2 : PolyAgent piface) :
     PolyAgent piface where
@@ -3669,6 +3673,8 @@ theorem polyUncoupledRouter_clocked_and_perceptMux_refuted {piface : PolyInterfa
     ∃ (constituents : PolyUncomposedConstituents piface)
       (clockedTask muxTask : PolyTask piface)
       (clockedWiring clockedRouter perceptMux : PolyAgent piface),
+      2 ≤ clockedTask.horizon ∧
+      2 ≤ muxTask.horizon ∧
       PolyDeterministicMeets clockedTask ⟨fun _ : Unit => clockedWiring⟩ ∧
       PolyDeterministicMeets clockedTask ⟨fun _ : Unit => clockedRouter⟩ ∧
       IsPolyConstituentUncoupledRouter constituents clockedRouter ∧
@@ -4142,6 +4148,7 @@ theorem polyUncoupledRouter_clocked_and_perceptMux_refuted {piface : PolyInterfa
       fun _ p acts => safeAct p.available (if isHit p then acts 1 else acts 0),
       fun _ p _ => hSafeLegal p.available _, rfl⟩
   exact ⟨constituents, clockedTask, muxTask, clockedWiring, clockedRouter, perceptMux,
+    (by decide : 2 ≤ 6), (by decide : 2 ≤ 6),
     hWiringMeets, hClockedMeets, hClockedIsRouter, hClockedTraceEq, hClockedNonDecomp,
     hClockedParFail, hMuxMeets, hMuxIsRouter, hMuxNonDecomp, hMuxParFail,
     fun _ _ _ _ _ _ _ res => by

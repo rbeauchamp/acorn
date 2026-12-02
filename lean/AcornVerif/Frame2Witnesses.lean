@@ -1225,9 +1225,9 @@ private theorem unionMix_inr_state_le3 {iface : Interface} (quiet hit : Percept 
     Kernel.stateAt (unionMixWorld quiet hit cues (Sum.inr c)) agent (0, false) 3 = (3, false) := by
   refine ⟨rfl, rfl, rfl, rfl⟩
 
-private theorem unionMix_frozen0_sum_ge_two {iface : Interface} (quiet hit : Percept iface)
+private theorem unionMix_frozen1_sum_ge_two {iface : Interface} (quiet hit : Percept iface)
     (cues : Fin 3 → Percept iface) (rival : Kernel.Agent iface)
-    (frozen : FreezesWithRecentWindowOnClass (unionMixClass quiet hit cues) rival 0 0) :
+    (frozen : FreezesWithRecentWindowOnClass (unionMixClass quiet hit cues) rival 1 0) :
     (2 : ℚ) ≤
       (if (Kernel.stateAt (unionMixWorld quiet hit cues (Sum.inl ⟨0, by decide⟩))
           rival (0, false) 4).2 then (0 : ℚ) else 1) +
@@ -1242,9 +1242,9 @@ private theorem unionMix_frozen0_sum_ge_two {iface : Interface} (quiet hit : Per
     intro s
     have hEq := (frozen (Sum.inl ⟨0, by decide⟩)).actionAt_eq_of_recent_eq
       (w₂ := unionMixWorld quiet hit cues (Sum.inl s)) (s₂ := (0, false))
-      (later := 3) rfl fun k hle hwin => by
-        have hk3 : k = 3 := by omega
-        subst hk3
+      (later := 2) rfl fun k hle hwin => by
+        have hk2 : k = 2 := by omega
+        subst hk2
         unfold Kernel.perceptAt
         dsimp only [unionMixClass]
         rw [unionMix_inl_state3, unionMix_inl_state3]
@@ -1335,6 +1335,7 @@ theorem unionRivalMix_refuted_by_expectedRegret {iface : Interface}
     (hRead : ∀ c, readCue (cues c) = c) :
     ∃ (family : WorldClass iface) (spec : ExpectedRegretSpec Bool iface family)
       (coinFlip : SeededAgent Bool iface),
+      spec.minHorizon ≤ 4 ∧
       MeetsExpectedRegret (spec.upTo 4) coinFlip ∧
       (∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
           (rival : SeededAgent RivalSeed iface),
@@ -1350,13 +1351,13 @@ theorem unionRivalMix_refuted_by_expectedRegret {iface : Interface}
         ¬ MeetsExpectedRegret ((spec.withDist rivalDist).upTo 4) rival) ∧
       (∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
           (rival : SeededAgent RivalSeed iface),
-        (∀ s ∈ rivalDist.support, FreezesWithRecentWindowOnClass family (rival.agent s) 0 0) →
+        (∀ s ∈ rivalDist.support, FreezesWithRecentWindowOnClass family (rival.agent s) 1 0) →
         ¬ MeetsExpectedRegret ((spec.withDist rivalDist).upTo 4) rival) ∧
       ∀ (Within : Kernel.Agent iface → Prop) (scope : Frame2Scope)
         (publicSolvers : PublicSolverClass iface Within)
         (constituents : UncomposedConstituents iface)
         (naiveWiring : SoundNaiveWiring iface Within constituents),
-        ¬ StochasticExpectedRegretResult scope family spec Within 0 4 0 true
+        ¬ StochasticExpectedRegretResult scope family spec Within 1 4 0 true
           publicSolvers constituents naiveWiring coinFlip := by
   let family := unionMixClass quiet hit cues
   let spec : ExpectedRegretSpec Bool iface family :=
@@ -1394,7 +1395,7 @@ theorem unionRivalMix_refuted_by_expectedRegret {iface : Interface}
       exact half_bool_plus_half_zero_le _
   have hFrozFail : ∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
       (rival : SeededAgent RivalSeed iface),
-      (∀ s ∈ rivalDist.support, FreezesWithRecentWindowOnClass family (rival.agent s) 0 0) →
+      (∀ s ∈ rivalDist.support, FreezesWithRecentWindowOnClass family (rival.agent s) 1 0) →
       ¬ MeetsExpectedRegret ((spec.withDist rivalDist).upTo 4) rival := by
     intro RivalSeed rivalDist rival hFroz hMet
     rw [meetsExpectedRegret_upTo_iff] at hMet
@@ -1413,7 +1414,7 @@ theorem unionRivalMix_refuted_by_expectedRegret {iface : Interface}
             (rival.agent s) (0, false) 4).2 then (0 : ℚ) else 1) := by
       rw [← rivalDist.expect_add, ← rivalDist.expect_add, ← rivalDist.expect_const (2 : ℚ)]
       exact rivalDist.expect_mono fun s hs =>
-        unionMix_frozen0_sum_ge_two quiet hit cues (rival.agent s) (hFroz s hs)
+        unionMix_frozen1_sum_ge_two quiet hit cues (rival.agent s) (hFroz s hs)
     exact three_le_half_sum_impossible hSumGe h0 h1 h2
   have hRewFail : ∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
       (rival : SeededAgent RivalSeed iface),
@@ -1438,11 +1439,11 @@ theorem unionRivalMix_refuted_by_expectedRegret {iface : Interface}
       exact rivalDist.expect_mono fun s hs =>
         unionMix_rewardOnly_sum_ge_two quiet hit cues hCueFeedback (rival.agent s) (hBlind s hs)
     exact three_le_half_sum_impossible hSumGe h0 h1 h2
-  refine ⟨family, spec, coinFlip, hMeets,
+  refine ⟨family, spec, coinFlip, le_rfl, hMeets,
     fun _ d r hFree =>
-      hFrozFail _ d r fun s hs => (hFree s hs).freezesWithRecentWindowOnClass family 0 0,
+      hFrozFail _ d r fun s hs => (hFree s hs).freezesWithRecentWindowOnClass family 1 0,
     fun _ d r hReact =>
-      hFrozFail _ d r fun s hs => (hReact s hs).freezesWithRecentWindowOnClass family 0 0,
+      hFrozFail _ d r fun s hs => (hReact s hs).freezesWithRecentWindowOnClass family 1 0,
     hRewFail,
     hFrozFail,
     fun Within scope publicSolvers constituents naiveWiring res => ?_⟩
@@ -1466,6 +1467,7 @@ theorem unionRivalMix_refuted_by_highProb {iface : Interface}
     (hRead : ∀ c, readCue (cues c) = c) :
     ∃ (family : WorldClass iface) (spec : HighProbSpec Bool iface family)
       (coinFlip : SeededAgent Bool iface),
+      1 < spec.horizon ∧
       MeetsHighProb spec coinFlip ∧
       (∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
           (rival : SeededAgent RivalSeed iface),
@@ -1481,13 +1483,13 @@ theorem unionRivalMix_refuted_by_highProb {iface : Interface}
         ¬ MeetsHighProb (spec.withDist rivalDist) rival) ∧
       (∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
           (rival : SeededAgent RivalSeed iface),
-        (∀ s ∈ rivalDist.support, FreezesWithRecentWindowOnClass family (rival.agent s) 0 0) →
+        (∀ s ∈ rivalDist.support, FreezesWithRecentWindowOnClass family (rival.agent s) 1 0) →
         ¬ MeetsHighProb (spec.withDist rivalDist) rival) ∧
       ∀ (Within : Kernel.Agent iface → Prop) (scope : Frame2Scope)
         (publicSolvers : PublicSolverClass iface Within)
         (constituents : UncomposedConstituents iface)
         (naiveWiring : SoundNaiveWiring iface Within constituents),
-        ¬ StochasticHighProbResult scope family spec Within 0 0 true
+        ¬ StochasticHighProbResult scope family spec Within 1 0 true
           publicSolvers constituents naiveWiring coinFlip := by
   let family := unionMixClass quiet hit cues
   let spec : HighProbSpec Bool iface family :=
@@ -1529,7 +1531,7 @@ theorem unionRivalMix_refuted_by_highProb {iface : Interface}
       exact half_bool_plus_half_zero_le _
   have hFrozFail : ∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
       (rival : SeededAgent RivalSeed iface),
-      (∀ s ∈ rivalDist.support, FreezesWithRecentWindowOnClass family (rival.agent s) 0 0) →
+      (∀ s ∈ rivalDist.support, FreezesWithRecentWindowOnClass family (rival.agent s) 1 0) →
       ¬ MeetsHighProb (spec.withDist rivalDist) rival := by
     intro RivalSeed rivalDist rival hFroz hMet
     have h0 := hMet (Sum.inl ⟨0, by decide⟩)
@@ -1550,7 +1552,7 @@ theorem unionRivalMix_refuted_by_highProb {iface : Interface}
       rw [← rivalDist.expect_add, ← rivalDist.expect_add, ← rivalDist.expect_const (2 : ℚ)]
       refine rivalDist.expect_mono fun s hs => ?_
       simp only [hIndEq]
-      exact unionMix_frozen0_sum_ge_two quiet hit cues (rival.agent s) (hFroz s hs)
+      exact unionMix_frozen1_sum_ge_two quiet hit cues (rival.agent s) (hFroz s hs)
     exact three_le_half_sum_impossible hSumGe h0 h1 h2
   have hRewFail : ∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
       (rival : SeededAgent RivalSeed iface),
@@ -1578,11 +1580,11 @@ theorem unionRivalMix_refuted_by_highProb {iface : Interface}
       exact unionMix_rewardOnly_sum_ge_two quiet hit cues hCueFeedback (rival.agent s)
         (hBlind s hs)
     exact three_le_half_sum_impossible hSumGe h0 h1 h2
-  refine ⟨family, spec, coinFlip, hMeets,
+  refine ⟨family, spec, coinFlip, (by decide : 1 < 4), hMeets,
     fun _ d r hFree =>
-      hFrozFail _ d r fun s hs => (hFree s hs).freezesWithRecentWindowOnClass family 0 0,
+      hFrozFail _ d r fun s hs => (hFree s hs).freezesWithRecentWindowOnClass family 1 0,
     fun _ d r hReact =>
-      hFrozFail _ d r fun s hs => (hReact s hs).freezesWithRecentWindowOnClass family 0 0,
+      hFrozFail _ d r fun s hs => (hReact s hs).freezesWithRecentWindowOnClass family 1 0,
     hRewFail,
     hFrozFail,
     fun Within scope publicSolvers constituents naiveWiring res => ?_⟩
@@ -1916,6 +1918,7 @@ theorem parallelChannelFactorization_immune_to_poisonAction {iface : Interface}
     (five : 5 ≤ iface.actions.word.toNat) (quiet : Percept iface) :
     ∃ (task : Task iface) (constituents : UncomposedConstituents iface)
       (split : ParallelChannelFactorization task constituents),
+      2 ≤ task.horizon ∧
       (∀ c, DeterministicFails task (constituents.agent c)) ∧
       MeetsSingle task split.parallelProduct ∧
       ¬ NonFactorizedOver task constituents ∧
@@ -1933,9 +1936,9 @@ theorem parallelChannelFactorization_immune_to_poisonAction {iface : Interface}
       percept _ := quiet }
   let task : Task iface :=
     { family := ⟨Unit, fun _ => world0, fun _ => (false, false)⟩
-      horizon := 1
+      horizon := 2
       Goal _ tr := (tr 1).1 = (true, true)
-      withinHorizon _ tr₁ tr₂ hEq h := by rw [← hEq 1 le_rfl]; exact h
+      withinHorizon _ tr₁ tr₂ hEq h := by rw [← hEq 1 (by decide)]; exact h
       sameWorld first second _ _ _ h := by cases first; cases second; exact h }
   let mkConst : (n : ℕ) → n < 4 → Kernel.Agent iface := fun n hn =>
     { Memory := Unit
@@ -2001,7 +2004,8 @@ theorem parallelChannelFactorization_immune_to_poisonAction {iface : Interface}
             Kernel.interact]
         · simp [task, world0, constituents, mkConst, traceOf, Kernel.stateAt, Kernel.loop,
             Kernel.interact] }
-  refine ⟨task, constituents, split, ?_, split.parallelProduct_meets, fun hNon => hNon ⟨split⟩,
+  refine ⟨task, constituents, split, le_rfl, ?_, split.parallelProduct_meets,
+    fun hNon => hNon ⟨split⟩,
     fun _ _ _ _ _ _ _ res => res.refuses_factorizedProductGoal rfl split⟩
   intro ⟨cv, hc⟩
   match cv, hc with
@@ -2019,6 +2023,7 @@ theorem tightWithin_zeroPostCutoff_refuted_by_freezeAt {iface : Interface}
     (isCueT : Percept iface → Bool)
     (hQuiet : isCueT quiet = false) (hCueF : isCueT cueF = false) (hCueT : isCueT cueT = true) :
     ∃ (task : Task iface) (learner : Kernel.Agent iface),
+      2 < task.horizon ∧
       MemoryWithin learner 1 ∧
       DeterministicMeets task ⟨fun _ : Unit => learner⟩ ∧
       (∀ rival, IsExperienceFree rival → DeterministicFails task rival) ∧
@@ -2155,7 +2160,7 @@ theorem tightWithin_zeroPostCutoff_refuted_by_freezeAt {iface : Interface}
         exact hFroz true
     obtain ⟨idx, hIdxFail⟩ := hFrozen0Fail rival hFrozInit
     exact hNoFail ⟨idx, hIdxFail⟩
-  refine ⟨task, learner, hLearnerMem, fun _ => hLearnerMeets,
+  refine ⟨task, learner, (by decide : 2 < 3), hLearnerMem, fun _ => hLearnerMeets,
     fun rival hFree =>
       hFrozen0Fail rival (hFree.freezesWithRecentWindowOnClass task.family 0 0 false),
     fun rival hReact =>
@@ -2174,12 +2179,14 @@ theorem parallelProduct_reactive_mix_refuted {iface : Interface}
       (erSpec : ExpectedRegretSpec Bool iface family)
       (constituents : UncomposedConstituents iface)
       (coinFlip : SeededAgent Bool iface),
+      2 ≤ hpSpec.horizon ∧
+      erSpec.minHorizon ≤ 2 ∧
       MeetsHighProb hpSpec coinFlip ∧
-      MeetsExpectedRegret (erSpec.upTo 1) coinFlip ∧
+      MeetsExpectedRegret (erSpec.upTo 2) coinFlip ∧
       HighProbNonDecomposableOver hpSpec constituents ∧
       HighProbNonFactorizedOver hpSpec constituents ∧
-      ExpectedRegretNonDecomposableOver (erSpec.upTo 1) constituents ∧
-      ExpectedRegretNonFactorizedOver erSpec 1 constituents ∧
+      ExpectedRegretNonDecomposableOver (erSpec.upTo 2) constituents ∧
+      ExpectedRegretNonFactorizedOver erSpec 2 constituents ∧
       (∀ (Within : Kernel.Agent iface → Prop) (cutoff freezeWindow : ℕ)
           (requirePerceiving : Bool) (publicSolvers : PublicSolverClass iface Within)
           (naiveWiring : SoundNaiveWiring iface Within constituents),
@@ -2188,7 +2195,7 @@ theorem parallelProduct_reactive_mix_refuted {iface : Interface}
       (∀ (Within : Kernel.Agent iface → Prop) (cutoff freezeWindow : ℕ)
           (requirePerceiving : Bool) (publicSolvers : PublicSolverClass iface Within)
           (naiveWiring : SoundNaiveWiring iface Within constituents),
-        ¬ StochasticExpectedRegretResult .compositional family erSpec Within cutoff 1 freezeWindow
+        ¬ StochasticExpectedRegretResult .compositional family erSpec Within cutoff 2 freezeWindow
           requirePerceiving publicSolvers constituents naiveWiring coinFlip) := by
   let worldOf : Unit ⊕ Fin 3 → Kernel.World iface := fun idx =>
     { State := Bool × Bool
@@ -2253,12 +2260,12 @@ theorem parallelProduct_reactive_mix_refuted {iface : Interface}
   let coinFlip : SeededAgent Bool iface := ⟨fun b => if b then reactR else parProd⟩
   let hpSpec : HighProbSpec Bool iface family :=
     { dist := uniformBoolDist
-      horizon := 1
+      horizon := 2
       failBound := (1 : ℚ) / 2
       failBoundPos := half_bounds.1
       failBoundLtOne := half_bounds.2
       Goal := fun _ tr => (tr 1).1 = (true, true)
-      withinHorizon := fun _ tr₁ tr₂ hEq h => by rw [← hEq 1 le_rfl]; exact h
+      withinHorizon := fun _ tr₁ tr₂ hEq h => by rw [← hEq 1 (by decide)]; exact h
       sameWorld := fun first second hw _ tr h => by
         have hIdx := hWorldIdxEq hw
         subst hIdx
@@ -2304,11 +2311,9 @@ theorem parallelProduct_reactive_mix_refuted {iface : Interface}
       by_cases hP : (traceOf (worldOf (Sum.inr c)) parProd (false, false) 1).1 = (true, true)
       · simp [hP]
       · simp [hP]
-  have hMeetsEr : MeetsExpectedRegret (erSpec.upTo 1) coinFlip := by
+  have hMeetsEr : MeetsExpectedRegret (erSpec.upTo 2) coinFlip := by
     rw [meetsExpectedRegret_upTo_iff]
-    intro idx h hMin hLe
-    have hEq1 : h = 1 := Nat.le_antisymm hLe hMin
-    subst hEq1
+    intro idx h _ _
     change uniformBoolDist.expect (fun b =>
       if (traceOf (worldOf idx) (coinFlip.agent b) (false, false) 1).1 = (true, true)
       then (0 : ℚ) else 1) ≤ (1 : ℚ) / 2
@@ -2394,13 +2399,13 @@ theorem parallelProduct_reactive_mix_refuted {iface : Interface}
             exact hConstFailsA c
         _ ≤ (1 : ℚ) / 2 := hLe
     exact not_lt_of_ge hOneLe half_bounds.2
-  have hNonDecompEr : ExpectedRegretNonDecomposableOver (erSpec.upTo 1) constituents := by
+  have hNonDecompEr : ExpectedRegretNonDecomposableOver (erSpec.upTo 2) constituents := by
     intro hDecomp
     obtain ⟨_, rivalDist, cover, hMix, hLe⟩ := hDecomp (Sum.inl ())
     have hAt1 := hLe 1 le_rfl
     have hOneLe : (1 : ℚ) ≤ (1 : ℚ) / 2 := by
       calc (1 : ℚ) = rivalDist.expect (fun _ => 1) := (rivalDist.expect_const 1).symm
-        _ ≤ rivalDist.expect (fun s => (erSpec.upTo 1).regret (Sum.inl ()) 1
+        _ ≤ rivalDist.expect (fun s => (erSpec.upTo 2).regret (Sum.inl ()) 1
               (traceOf (worldOf (Sum.inl ())) (cover.agent s) (false, false))) := by
             refine rivalDist.expect_mono fun s hs => ?_
             obtain ⟨c, hEq⟩ := hMix s hs
@@ -2449,16 +2454,16 @@ theorem parallelProduct_reactive_mix_refuted {iface : Interface}
       exact hIndepSumGe2 (split.parallelProduct.agent s)
         (hParPerceptIndep split.memberMix s hs)
     exact three_le_half_sum_impossible hSumGe h0 h1 h2
-  have hNonFactEr : ExpectedRegretNonFactorizedOver erSpec 1 constituents := by
+  have hNonFactEr : ExpectedRegretNonFactorizedOver erSpec 2 constituents := by
     intro RivalSeed rivalDist ⟨split⟩
     let c0 : Fin 3 := ⟨0, by decide⟩
     let c1 : Fin 3 := ⟨1, by decide⟩
     let c2 : Fin 3 := ⟨2, by decide⟩
     have hMet := split.parallelProduct_meets
     rw [meetsExpectedRegret_upTo_iff] at hMet
-    have h0 := hMet (Sum.inr c0) 1 le_rfl le_rfl
-    have h1 := hMet (Sum.inr c1) 1 le_rfl le_rfl
-    have h2 := hMet (Sum.inr c2) 1 le_rfl le_rfl
+    have h0 := hMet (Sum.inr c0) 1 le_rfl (by decide)
+    have h1 := hMet (Sum.inr c1) 1 le_rfl (by decide)
+    have h2 := hMet (Sum.inr c2) 1 le_rfl (by decide)
     dsimp only [ExpectedRegretSpec.withDist, ExpectedRegretSpec.upTo, erSpec, family] at h0 h1 h2
     have hSumGe : (2 : ℚ) ≤
         rivalDist.expect (fun s =>
@@ -2494,7 +2499,8 @@ theorem parallelProduct_reactive_mix_refuted {iface : Interface}
         Or.inr (Or.inl ⟨fun p => ⟨(readCue p).val, by have := (readCue p).isLt; omega⟩,
           fun _ _ => rfl⟩),
         fun _ => rfl⟩
-  exact ⟨family, hpSpec, erSpec, constituents, coinFlip, hMeetsHp, hMeetsEr,
+  exact ⟨family, hpSpec, erSpec, constituents, coinFlip, le_rfl, (by decide : 1 ≤ 2),
+    hMeetsHp, hMeetsEr,
     hNonDecompHp, hNonFactHp, hNonDecompEr, hNonFactEr,
     fun Within cutoff freezeWindow requirePerceiving publicSolvers naiveWiring res =>
       res.beatsUnionRivalMixture_traceEq Bool uniformBoolDist coinFlip
@@ -2503,7 +2509,7 @@ theorem parallelProduct_reactive_mix_refuted {iface : Interface}
     fun Within cutoff freezeWindow requirePerceiving publicSolvers naiveWiring res =>
       res.beatsUnionRivalMixture_traceEq Bool uniformBoolDist coinFlip
         (hCoinTraceEq Within cutoff freezeWindow requirePerceiving publicSolvers naiveWiring)
-        (res.candidateMeets.upTo 1)⟩
+        (res.candidateMeets.upTo 2)⟩
 
 theorem naiveWiring_bypasses_refuted {iface : Interface} (two : 2 ≤ iface.actions.word.toNat)
     (quiet hit : Percept iface) :
@@ -2728,6 +2734,8 @@ theorem uncoupledRouter_clocked_and_perceptMux_refuted {iface : Interface}
     ∃ (constituents : UncomposedConstituents iface)
       (clockedTask muxTask : Task iface)
       (clockedWiring clockedRouter perceptMux : Kernel.Agent iface),
+      2 ≤ clockedTask.horizon ∧
+      2 ≤ muxTask.horizon ∧
       DeterministicMeets clockedTask ⟨fun _ : Unit => clockedWiring⟩ ∧
       DeterministicMeets clockedTask ⟨fun _ : Unit => clockedRouter⟩ ∧
       IsConstituentUncoupledRouter constituents clockedRouter ∧
@@ -3142,6 +3150,7 @@ theorem uncoupledRouter_clocked_and_perceptMux_refuted {iface : Interface}
     ⟨2, member2, fun _ => Kernel.Act iface, fun _ a => a, fun _ _ => true,
       fun _ p acts => if isHit p then acts 1 else acts 0, rfl⟩
   exact ⟨constituents, clockedTask, muxTask, clockedWiring, clockedRouter, perceptMux,
+    (by decide : 2 ≤ 6), (by decide : 2 ≤ 6),
     hWiringMeets, hClockedMeets, hClockedIsRouter, hClockedTraceEq, hClockedNonDecomp,
     hClockedParFail, hMuxMeets, hMuxIsRouter, hMuxNonDecomp, hMuxParFail,
     fun _ _ _ _ _ _ _ res => by

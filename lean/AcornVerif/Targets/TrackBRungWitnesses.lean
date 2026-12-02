@@ -2103,6 +2103,7 @@ private def oneByteFin256Codec : ExactCodec (Fin 256) Unit where
 
 theorem trackB_oneByte_zeroPostCutoff_refuted_by_polyFreezeAt :
     ∃ (task : PolyTask oneBytePiface) (learner : PolyAgent oneBytePiface),
+      2 < task.horizon ∧
       PolyCodecWithin learner 1 1 1 1 ∧
       PolyDeterministicMeets task ⟨fun _ : Unit => learner⟩ ∧
       (∀ rival, PolyExperienceFree rival → PolyDeterministicFails task rival) ∧
@@ -2272,7 +2273,7 @@ theorem trackB_oneByte_zeroPostCutoff_refuted_by_polyFreezeAt :
       exact hFroz i0
     obtain ⟨idx, hIdxFail⟩ := hFrozen0Fail rival hFrozInit
     exact hNoFail ⟨idx, hIdxFail⟩
-  refine ⟨task, learner, hLearnerWithin, fun _ => hLearnerMeets,
+  refine ⟨task, learner, (by decide : 2 < 3), hLearnerWithin, fun _ => hLearnerMeets,
     fun rival hFree =>
       hFrozen0Fail rival (hFree.freezesWithWindowOnClass task.family 0 0 ⟨0, by decide⟩),
     fun rival hReact =>
