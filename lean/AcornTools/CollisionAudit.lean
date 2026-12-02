@@ -142,20 +142,6 @@ structure Collision where
       reason := "duplicate top-level declaration exported across distinct modules"
     }
 
-@[expose] def detectCollisionsPure {α : Type} (entries : List Name) (sameSig : α → α → Bool)
-    (decls : List (DeclEntry α)) : List Collision :=
-  let rec go (seen : List (DeclEntry α)) (cols : List Collision) :
-      List (DeclEntry α) → List Collision
-    | [] => cols.reverse
-    | d :: rest =>
-      match seen.find? (fun prev => nameEq prev.declName d.declName) with
-      | none => go (d :: seen) cols rest
-      | some prev =>
-        match classifyDuplicate entries sameSig prev d with
-        | none => go seen cols rest
-        | some col => go seen (col :: cols) rest
-  go [] [] decls
-
 private def formatOwner (pkg? : Option Name) (mod : Name) : String :=
   match pkg? with
   | none => s!"acorn:{mod}"
@@ -355,51 +341,29 @@ private theorem selfCheck_isRealizedTheoremName :
     isRealizedTheoremName `main = false := by
   decide
 
-private theorem selfCheck_detectCollisionsPure :
-    let sameStr : String → String → Bool := (· == ·)
-    let entries : List Name := [`Bootstrap, `Entry.AcornCore, `AcornTools.Gate]
-    let mkDef (d m : Name) (pkg : Option Name := none) : DeclEntry String :=
-      { declName := d, ownerMod := m, ownerPkg := pkg, shape := .other "defn" }
-    let mkThm (d m : Name) (sig : String) (pkg : Option Name := none) : DeclEntry String :=
-      { declName := d, ownerMod := m, ownerPkg := pkg, shape := .thm sig }
-    detectCollisionsPure entries sameStr [] = [] ∧
-    detectCollisionsPure entries sameStr [
-      mkDef `AcornPrimitives.a `AcornPrimitives.A (some `«acorn-primitives»),
-      mkDef `AcornPrimitives.b `AcornPrimitives.B (some `«acorn-primitives»)
-    ] = [] ∧
-    (detectCollisionsPure entries sameStr [
-      mkDef `AcornPrimitives.dup `AcornPrimitives.A (some `«acorn-primitives»),
-      mkDef `AcornPrimitives.dup `AcornPrimitives.B (some `«acorn-primitives»)
-    ]).length = 1 ∧
-    (detectCollisionsPure entries sameStr [
-      mkThm `AcornPrimitives.dupThm `AcornPrimitives.A "True" (some `«acorn-primitives»),
-      mkThm `AcornPrimitives.dupThm `AcornPrimitives.B "True" (some `«acorn-primitives»)
-    ]).length = 1 ∧
-    detectCollisionsPure entries sameStr [
-      mkDef `main `Entry.AcornCore,
-      mkDef `main `AcornTools.Gate,
-      mkDef `main `Bootstrap
-    ] = [] ∧
-    (detectCollisionsPure entries sameStr [
-      mkDef `main `Entry.AcornCore,
-      mkDef `main `AcornPrimitives.Rogue (some `«acorn-primitives»)
-    ]).length = 1 ∧
-    detectCollisionsPure entries sameStr [
-      mkThm `Acorn.SwiftTd.step.eq_1 `AcornVerif.A "eq_sig",
-      mkThm `Acorn.SwiftTd.step.eq_1 `AcornVerif.B "eq_sig"
-    ] = [] ∧
-    (detectCollisionsPure entries sameStr [
-      mkThm `Acorn.SwiftTd.step.eq_1 `AcornVerif.A "eq_sig_1",
-      mkThm `Acorn.SwiftTd.step.eq_1 `AcornVerif.B "eq_sig_2"
-    ]).length = 1 ∧
-    (detectCollisionsPure entries sameStr [
-      mkThm `Acorn.SwiftTd.step.eq_1 `AcornVerif.A "eq_sig",
-      mkDef `Acorn.SwiftTd.step.eq_1 `AcornVerif.B
-    ]).length = 1 ∧
-    (detectCollisionsPure entries sameStr [
-      mkDef `Acorn.x `Acorn.A,
-      mkDef `Acorn.x `Acorn.A
-    ]).length = 1 := by
-  decide
+private theorem classifyDuplicate_none_iff {α : Type} (entries : List Name)
+    (sameSig : α → α → Bool) (first second : DeclEntry α) :
+    classifyDuplicate entries sameSig first second = none ↔
+      nameEq first.ownerMod second.ownerMod = false ∧
+      ((nameEq second.declName `main = true ∧
+          nameIn entries first.ownerMod = true ∧ nameIn entries second.ownerMod = true) ∨
+        (nameEq second.declName `main = false ∧
+          isRealizedTheoremName second.declName = true ∧
+          ∃ s1 s2, first.shape = .thm s1 ∧ second.shape = .thm s2 ∧ sameSig s1 s2 = true)) := by
+  unfold classifyDuplicate
+  cases hMod : nameEq first.ownerMod second.ownerMod
+  · cases hMain : nameEq second.declName `main
+    · cases hReal : isRealizedTheoremName second.declName
+      · simp
+      · cases h1 : first.shape with
+        | thm s1 =>
+          cases h2 : second.shape with
+          | thm s2 =>
+            cases hSig : sameSig s1 s2 <;> simp
+          | other _ => simp
+        | other _ => simp
+    · cases hIn1 : nameIn entries first.ownerMod <;>
+        cases hIn2 : nameIn entries second.ownerMod <;> simp
+  · simp
 
 end AcornCollisionAudit

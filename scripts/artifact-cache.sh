@@ -103,6 +103,14 @@ while (( $# > 0 )); do
     --bundle)
       (( $# >= 2 )) || fail "--bundle requires a directory argument"
       raw_bundle="$2"
+      [[ -n "$raw_bundle" ]] || fail "--bundle path must not be empty"
+      if [[ "$raw_bundle" == *$'\n'* || "$raw_bundle" == *$'\r'* ]]; then
+        fail "--bundle path must not contain control characters"
+      fi
+      if [[ "$raw_bundle" == */ || "$raw_bundle" == "." || "$raw_bundle" == ".." ||
+            "$raw_bundle" == */. || "$raw_bundle" == */.. ]]; then
+        fail "--bundle path must not end with '/', '.' or '..': $raw_bundle"
+      fi
       if [[ "$raw_bundle" == /* ]]; then
         resolved_bundle="$raw_bundle"
       else

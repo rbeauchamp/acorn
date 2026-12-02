@@ -282,6 +282,20 @@ structure ParsedArtifactPath where
   | _ =>
     throw s!"artifact path must lie under lib/lean/ or ir/: {rel}"
 
+@[expose] def validateBundlePath (raw : String) : Except String Unit :=
+  let chars := raw.toList
+  if chars.isEmpty then
+    .error "empty --bundle path"
+  else if chars.any (fun c => c == '\n' || c == '\r' || c == Char.ofNat 0) then
+    .error s!"unsupported control character in --bundle path: {raw}"
+  else if chars.getLast? == some '/' then
+    .error s!"--bundle path must not end with '/': {raw}"
+  else
+    match (splitCharChars '/' chars []).getLast? with
+    | some "." | some ".." =>
+      .error s!"--bundle path must not end with '.' or '..': {raw}"
+    | _ => .ok ()
+
 structure CacheKeyInfo where
   package : String
   platform : String
@@ -413,11 +427,6 @@ def CacheManifest.render (m : CacheManifest) : String :=
   if oleanCount == 0 then
     throw "artifact manifest contains no compiled .olean module"
 
-@[expose] def checkManifestCompleteness (hasLlvm : Bool) (entries : List ManifestEntry) :
-    Except String Unit :=
-  let paths := entries.map (·.relPath)
-  checkManifestCompletenessUsing isSha256Hex hasLlvm entries (fun p => paths.contains p)
-
 def checkManifestCompletenessFast (hasLlvm : Bool) (entries : List ManifestEntry) :
     Except String Unit :=
   let pathSet : Std.HashSet String := entries.foldl (fun acc e => acc.insert e.relPath) {}
@@ -489,10 +498,6 @@ def checkManifestCompletenessFast (hasLlvm : Bool) (entries : List ManifestEntry
     checkEntries hasLlvm entries
     return { keyInfo, contentKey, entries }
   | _ => throw "truncated artifact manifest header"
-
-@[expose] def CacheManifest.parseLinesWith (hashFn : String → String) (lines : List String) :
-    Except String CacheManifest :=
-  CacheManifest.parseLinesWithCheck isSha256Hex hashFn checkManifestCompleteness lines
 
 def CacheManifest.parseWith (hashFn : String → String) (text : String) :
     Except String CacheManifest := do
@@ -784,9 +789,12 @@ private def resolveNearestExisting : Nat → System.FilePath → List String →
       | _, _ =>
         throw (IO.userError s!"artifact-cache: cannot resolve ancestor of bundle path: {cur}")
 
+private def requireValidBundlePath (bundleDir : System.FilePath) : IO Unit :=
+  IO.ofExcept ((validateBundlePath bundleDir.toString).mapError
+    fun err => IO.userError s!"artifact-cache: {err}")
+
 private def ensureBundleOutsideRepo (realRepoRoot bundleDir : System.FilePath) : IO Unit := do
-  if bundleDir.toString.isEmpty then
-    throw (IO.userError "artifact-cache: empty bundle path")
+  requireValidBundlePath bundleDir
   let absCand ← if bundleDir.isAbsolute then
       pure bundleDir
     else
@@ -823,6 +831,7 @@ private def trackedModuleRelSet (tracked : Array String) : Std.HashSet String :=
   return out
 
 def packBundle (target : CacheTarget) (bundleDir : System.FilePath) : IO Unit := do
+  requireValidBundlePath bundleDir
   let realRepoRoot ← verifiedRepoRoot
   ensureBundleOutsideRepo realRepoRoot bundleDir
   match ← AcornArtifacts.symlinkMetadata? bundleDir with
@@ -878,16 +887,22 @@ def packBundle (target : CacheTarget) (bundleDir : System.FilePath) : IO Unit :=
   let existedBefore := (← AcornArtifacts.symlinkMetadata? bundleDir).isSome
   if !existedBefore then
     IO.FS.createDirAll bundleDir
+  let mut createdFiles := false
+  let mut wroteManifest := false
   try
     AcornArtifacts.ensureRegularDir bundleDir
     let filesRoot := bundleDir / "files"
     IO.FS.createDir filesRoot
+    createdFiles := true
     for (rel, realPath, _) in selected do
       let parsed ← IO.ofExcept (admitArtifactRelPath rel)
       let segs := parsed.segments
       ensureParentDirsNoSymlink filesRoot segs.dropLast
       copyRegularChecked realPath (filesRoot / rel)
     let manifestPath := bundleDir / "manifest.txt"
+    if (← AcornArtifacts.symlinkMetadata? manifestPath).isSome then
+      throw (IO.userError s!"artifact-cache: refusing to overwrite existing path: {manifestPath}")
+    wroteManifest := true
     IO.FS.writeFile manifestPath rendered
     let manifestSha ← sha256File manifestPath
     unless manifestSha == sha256String rendered do
@@ -898,10 +913,16 @@ def packBundle (target : CacheTarget) (bundleDir : System.FilePath) : IO Unit :=
   catch err =>
     if !existedBefore then
       try IO.FS.removeDirAll bundleDir catch _ => pure ()
+    else
+      if wroteManifest then
+        try IO.FS.removeFile (bundleDir / "manifest.txt") catch _ => pure ()
+      if createdFiles then
+        try IO.FS.removeDirAll (bundleDir / "files") catch _ => pure ()
     throw err
 
 def verifyBundle (bundleDir : System.FilePath) (expectedManifestSha? expectedContentKey? : Option String) :
     IO (CacheManifest × String × Nat) := do
+  requireValidBundlePath bundleDir
   if let some exp := expectedManifestSha? then
     unless isSha256Hex exp do
       throw (IO.userError s!"artifact-cache: malformed --expected-manifest-sha256: {exp}")
@@ -983,6 +1004,7 @@ private def ensureContainedBuildSubdir (pkgDir realPkg : System.FilePath) (parts
 
 def restoreBundle (target : CacheTarget) (bundleDir : System.FilePath) (expectedManifestSha : String) :
     IO Unit := do
+  requireValidBundlePath bundleDir
   unless isSha256Hex expectedManifestSha do
     throw (IO.userError s!"artifact-cache: restore requires a 64-hex --expected-manifest-sha256")
   let (manifest, actualManifestSha, totalBytes) ←
@@ -1026,34 +1048,46 @@ def restoreBundle (target : CacheTarget) (bundleDir : System.FilePath) (expected
     let dstIr := buildDir / "ir"
     let oldLibLean := buildLibDir / s!".lean.old.{pid}"
     let oldIr := buildDir / s!".ir.old.{pid}"
-    let mut hadOldLib := false
-    let mut hadOldIr := false
-    if let some m ← AcornArtifacts.symlinkMetadata? dstLibLean then
-      unless m.type == .dir do
-        throw (IO.userError s!"artifact-cache: refusing non-directory {dstLibLean}")
-      IO.FS.rename dstLibLean oldLibLean
-      hadOldLib := true
-    if let some m ← AcornArtifacts.symlinkMetadata? dstIr then
-      unless m.type == .dir do
-        throw (IO.userError s!"artifact-cache: refusing non-directory {dstIr}")
-      IO.FS.rename dstIr oldIr
-      hadOldIr := true
+    let hadLib ← match ← AcornArtifacts.symlinkMetadata? dstLibLean with
+      | none => pure false
+      | some m =>
+        unless m.type == .dir do
+          throw (IO.userError s!"artifact-cache: refusing non-directory {dstLibLean}")
+        pure true
+    let hadIr ← match ← AcornArtifacts.symlinkMetadata? dstIr with
+      | none => pure false
+      | some m =>
+        unless m.type == .dir do
+          throw (IO.userError s!"artifact-cache: refusing non-directory {dstIr}")
+        pure true
+    if (← AcornArtifacts.symlinkMetadata? oldLibLean).isSome then
+      throw (IO.userError s!"artifact-cache: backup directory already exists: {oldLibLean}")
+    if (← AcornArtifacts.symlinkMetadata? oldIr).isSome then
+      throw (IO.userError s!"artifact-cache: backup directory already exists: {oldIr}")
+    let mut movedOldLib := false
+    let mut movedOldIr := false
+    let mut installedLib := false
     try
+      if hadLib then
+        IO.FS.rename dstLibLean oldLibLean
+        movedOldLib := true
+      if hadIr then
+        IO.FS.rename dstIr oldIr
+        movedOldIr := true
       IO.FS.rename (stageDir / "lib" / "lean") dstLibLean
+      installedLib := true
       IO.FS.rename (stageDir / "ir") dstIr
     catch err =>
-      if (← AcornArtifacts.symlinkMetadata? dstLibLean).isSome then
+      if installedLib then
         try IO.FS.removeDirAll dstLibLean catch _ => pure ()
-      if (← AcornArtifacts.symlinkMetadata? dstIr).isSome then
-        try IO.FS.removeDirAll dstIr catch _ => pure ()
-      if hadOldLib then
-        try IO.FS.rename oldLibLean dstLibLean catch _ => pure ()
-      if hadOldIr then
+      if movedOldIr then
         try IO.FS.rename oldIr dstIr catch _ => pure ()
+      if movedOldLib then
+        try IO.FS.rename oldLibLean dstLibLean catch _ => pure ()
       throw err
-    if hadOldLib then
+    if movedOldLib then
       IO.FS.removeDirAll oldLibLean
-    if hadOldIr then
+    if movedOldIr then
       IO.FS.removeDirAll oldIr
   finally
     if (← AcornArtifacts.symlinkMetadata? stageDir).isSome then
@@ -1094,9 +1128,9 @@ private def requireTarget (pkg? : Option String) : IO CacheTarget := do
 private def requireBundle (bundle? : Option String) : IO System.FilePath := do
   let some path := bundle?
     | throw (IO.userError "artifact-cache: missing required --bundle <dir>")
-  if path.isEmpty then
-    throw (IO.userError "artifact-cache: empty --bundle path")
-  return path
+  let bundleDir : System.FilePath := path
+  requireValidBundlePath bundleDir
+  return bundleDir
 
 def run (args : List String) : IO Unit := do
   unless sha256VectorsHold do
@@ -1288,5 +1322,33 @@ private theorem selfCheck_manifestRefusals :
     (CacheManifest.parseLinesWithCheck check2 fakeHash checkComp unsorted.renderLines).isOk = false ∧
     (CacheManifest.parseLinesWithCheck check2 fakeHash checkComp (good.renderLines.take 5)).isOk = false := by
   decide
+
+private theorem validateBundlePath_ok_invariants (raw : String) :
+    validateBundlePath raw = .ok () →
+      raw.toList ≠ [] ∧
+      raw.toList.any (fun c => c == '\n' || c == '\r' || c == Char.ofNat 0) = false ∧
+      raw.toList.getLast? ≠ some '/' ∧
+      (splitCharChars '/' raw.toList []).getLast? ≠ some "." ∧
+      (splitCharChars '/' raw.toList []).getLast? ≠ some ".." := by
+  unfold validateBundlePath
+  intro h
+  by_cases h1 : raw.toList.isEmpty = true
+  · simp [h1] at h
+  · by_cases h2 : raw.toList.any (fun c => c == '\n' || c == '\r' || c == Char.ofNat 0) = true
+    · simp [h1, h2] at h
+    · by_cases h3 : raw.toList.getLast? = some '/'
+      · simp [h1, h2, h3] at h
+      · have hne : raw.toList ≠ [] := by
+          intro he
+          simp [he] at h1
+        have h2f : raw.toList.any (fun c => c == '\n' || c == '\r' || c == Char.ofNat 0) = false := by
+          cases hc : raw.toList.any (fun c => c == '\n' || c == '\r' || c == Char.ofNat 0) <;>
+            simp_all
+        simp only [h1, h2, h3, Bool.false_eq_true, ↓reduceIte, beq_iff_eq] at h
+        refine ⟨hne, h2f, h3, ?_, ?_⟩
+        · intro hdot
+          simp [hdot] at h
+        · intro hddot
+          simp [hddot] at h
 
 end AcornArtifactCache
