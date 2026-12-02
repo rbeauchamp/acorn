@@ -348,12 +348,21 @@ structure UncomposedConstituents (iface : Interface) where
   ConstituentId : Type
   agent : ConstituentId → Kernel.Agent iface
 
-structure SoundNaiveWiring (iface : Interface) (Within : Kernel.Agent iface → Prop) where
+structure SoundNaiveWiring (iface : Interface) (Within : Kernel.Agent iface → Prop)
+    (constituents : UncomposedConstituents iface) where
   Params : Type
   Admissible : Params → Prop
   nonempty : ∃ p, Admissible p
-  wired : Params → Kernel.Agent iface
-  within : ∀ p, Admissible p → Within (wired p)
+  members : Params → List constituents.ConstituentId
+  wire : (p : Params) →
+    ((c : constituents.ConstituentId) → c ∈ members p → Kernel.Agent iface) →
+    Kernel.Agent iface
+  within : ∀ p, Admissible p → Within (wire p fun c _ => constituents.agent c)
+
+def SoundNaiveWiring.wired {iface : Interface} {Within : Kernel.Agent iface → Prop}
+    {constituents : UncomposedConstituents iface}
+    (nw : SoundNaiveWiring iface Within constituents) (p : nw.Params) : Kernel.Agent iface :=
+  nw.wire p fun c _ => constituents.agent c
 
 def PolyExperienceFree (agent : PolyAgent piface) : Prop :=
   ∃ advance : agent.Memory → agent.Memory,
@@ -832,12 +841,21 @@ structure PolyUncomposedConstituents (piface : PolyInterface) where
   ConstituentId : Type
   agent : ConstituentId → PolyAgent piface
 
-structure PolySoundNaiveWiring (piface : PolyInterface) (Within : PolyAgent piface → Prop) where
+structure PolySoundNaiveWiring (piface : PolyInterface) (Within : PolyAgent piface → Prop)
+    (constituents : PolyUncomposedConstituents piface) where
   Params : Type
   Admissible : Params → Prop
   nonempty : ∃ p, Admissible p
-  wired : Params → PolyAgent piface
-  within : ∀ p, Admissible p → Within (wired p)
+  members : Params → List constituents.ConstituentId
+  wire : (p : Params) →
+    ((c : constituents.ConstituentId) → c ∈ members p → PolyAgent piface) →
+    PolyAgent piface
+  within : ∀ p, Admissible p → Within (wire p fun c _ => constituents.agent c)
+
+def PolySoundNaiveWiring.wired {piface : PolyInterface} {Within : PolyAgent piface → Prop}
+    {constituents : PolyUncomposedConstituents piface}
+    (nw : PolySoundNaiveWiring piface Within constituents) (p : nw.Params) : PolyAgent piface :=
+  nw.wire p fun c _ => constituents.agent c
 
 def clockedPolicy (policy : ℕ → Percept iface → Act iface) : Kernel.Agent iface where
   Memory := ℕ × Unit

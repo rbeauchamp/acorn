@@ -53,6 +53,7 @@ structure TrackBRungSpec (Seed : Type) [Nonempty Seed] (iface : PolyInterface) w
   constituents : PolyUncomposedConstituents iface
   naiveWiring : PolySoundNaiveWiring iface
     (fun agent => PolyCodecWithin agent maxBytes maxEncodeWork maxDecodeWork maxMemoryBytes)
+    constituents
 
 abbrev TrackBRungSpec.Within {Seed : Type} [Nonempty Seed] {iface : PolyInterface}
     (spec : TrackBRungSpec Seed iface) (agent : PolyAgent iface) : Prop :=
@@ -271,7 +272,7 @@ theorem TrackBRungStatement.refuses_publicSolver {Seed : Type} [Nonempty Seed]
 theorem TrackBRungStatement.refuses_constituent {Seed : Type} [Nonempty Seed]
     {iface : PolyInterface} {spec : TrackBRungSpec Seed iface}
     {candidate : TrackBCandidate Seed iface}
-    (holds : TrackBRungStatement spec candidate) (hScope : spec.scope ≠ .monolithicTrackB)
+    (holds : TrackBRungStatement spec candidate) (hScope : spec.scope = .compositional)
     (seed : Seed) (c : spec.constituents.ConstituentId)
     (hEq : candidate.seeded.agent seed = spec.constituents.agent c) : False :=
   holds.frame2.refuses_constituent hScope seed c hEq
@@ -279,7 +280,7 @@ theorem TrackBRungStatement.refuses_constituent {Seed : Type} [Nonempty Seed]
 theorem TrackBRungStatement.refuses_naiveWiring {Seed : Type} [Nonempty Seed]
     {iface : PolyInterface} {spec : TrackBRungSpec Seed iface}
     {candidate : TrackBCandidate Seed iface}
-    (holds : TrackBRungStatement spec candidate) (hScope : spec.scope ≠ .monolithicTrackB)
+    (holds : TrackBRungStatement spec candidate) (hScope : spec.scope = .compositional)
     (seed : Seed) (p : spec.naiveWiring.Params) (hadm : spec.naiveWiring.Admissible p)
     (hEq : candidate.seeded.agent seed = spec.naiveWiring.wired p) : False :=
   holds.frame2.refuses_naiveWiring hScope seed p hadm hEq
@@ -287,14 +288,14 @@ theorem TrackBRungStatement.refuses_naiveWiring {Seed : Type} [Nonempty Seed]
 theorem TrackBRungStatement.refuses_disjointUnion {Seed : Type} [Nonempty Seed]
     {iface : PolyInterface} {spec : TrackBRungSpec Seed iface}
     {candidate : TrackBCandidate Seed iface}
-    (holds : TrackBRungStatement spec candidate) (hScope : spec.scope ≠ .monolithicTrackB)
+    (holds : TrackBRungStatement spec candidate) (hScope : spec.scope = .compositional)
     (hDecomp : PolyDisjointUnionDecomposable spec.task spec.constituents) : False :=
   holds.frame2.refuses_disjointUnion hScope hDecomp
 
 theorem TrackBRungStatement.refuses_factorizedProductGoal {Seed : Type} [Nonempty Seed]
     {iface : PolyInterface} {spec : TrackBRungSpec Seed iface}
     {candidate : TrackBCandidate Seed iface}
-    (holds : TrackBRungStatement spec candidate) (hScope : spec.scope ≠ .monolithicTrackB)
+    (holds : TrackBRungStatement spec candidate) (hScope : spec.scope = .compositional)
     (split : PolyParallelChannelFactorization spec.task spec.constituents) : False :=
   holds.frame2.refuses_factorizedProductGoal hScope split
 
@@ -866,11 +867,12 @@ theorem inhabited_draft :
   let constituents : PolyUncomposedConstituents draftPolyInterface :=
     { ConstituentId := Empty
       agent := fun e => nomatch e }
-  let naiveWiring : PolySoundNaiveWiring draftPolyInterface Within :=
+  let naiveWiring : PolySoundNaiveWiring draftPolyInterface Within constituents :=
     { Params := Unit
       Admissible := fun _ => True
       nonempty := ⟨(), trivial⟩
-      wired := fun _ => draftConstPolyAgent
+      members := fun _ => []
+      wire := fun _ _ => draftConstPolyAgent
       within := fun _ _ => hConstWithin }
   let spec : TrackBRungSpec Unit draftPolyInterface :=
     { scope := .monolithicTrackB
@@ -940,11 +942,12 @@ theorem inhabited_draft :
               draftConstPolyAgent (w := 0) (by decide)
               (hConstFree.freezesWithWindowOnClass
                 (polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept) 2 0)
-          constituentsNonempty := fun hNe => False.elim (hNe rfl)
-          constituentsFail := fun hNe => False.elim (hNe rfl)
-          naiveWiringFails := fun hNe => False.elim (hNe rfl)
-          nonDecomposable := fun hNe => False.elim (hNe rfl)
-          nonFactorized := fun hNe => False.elim (hNe rfl) }
+          constituentsDistinct := fun h => Frame2Scope.noConfusion h
+          naiveWiringCovers := fun h => Frame2Scope.noConfusion h
+          constituentsFail := fun h => Frame2Scope.noConfusion h
+          naiveWiringFails := fun h => Frame2Scope.noConfusion h
+          nonDecomposable := fun h => Frame2Scope.noConfusion h
+          nonFactorized := fun h => Frame2Scope.noConfusion h }
       jointRelabelInvariant := fun secret π σ _ =>
         draftLearner_delayed_joint_solves π σ secret
       codecWithin := fun _ => ⟨le_rfl, le_rfl, le_rfl, le_rfl, le_rfl⟩
@@ -1442,9 +1445,9 @@ theorem polyCueMatchLearner_delayed_joint_solves (secret queryIsFirst : Bool)
   rcases hCases with ⟨hv0, hv1⟩ | ⟨hv0, hv1⟩ <;> cases secret <;> cases queryIsFirst <;>
     simp [PolyKernel.stateAt, PolyKernel.actionAt, PolyKernel.memoryAt, PolyKernel.perceptAt,
       PolyKernel.loop, PolyKernel.interact, permutePolyWorld, permutePolyPercept,
-      relabelPolyWorld, relabelPolyPercept, relabelStructuredObs, polyDelayedCueMatchWorld,
-      mkTokenPercept, polyCueMatchLearner, hMask, chooseLegal_all, hBeqNe, a0, a1]
-      at hv0 hv1 ⊢ <;>
+      relabelPolyWorld, relabelPolyPercept, relabelStructuredObs, relabelTokens_singleton,
+      polyDelayedCueMatchWorld, mkTokenPercept, polyCueMatchLearner, hMask, chooseLegal_all,
+      hBeqNe, a0, a1] at hv0 hv1 ⊢ <;>
     simp [hv0, hv1, hZeroNeOne]
 
 private theorem perceivingConstituents_delayed_fail_trueTrue
@@ -1464,17 +1467,79 @@ private theorem perceivingConstituents_delayed_fail_trueTrue
     simp [polyDelayedCueMatchClass, polyDelayedCueMatchWorld, mkTokenPercept, PolyKernel.stateAt,
       PolyKernel.loop, PolyKernel.interact, perceivingOneShotFlipAgent, chooseLegal_all] at hState
 
+private theorem perceivingConstituents_delayed_action0_ne :
+    PolyKernel.actionAt (polyDelayedCueMatchClass.world (true, true))
+        (perceivingConstituents.agent false) (polyDelayedCueMatchClass.start (true, true)) 0 ≠
+      PolyKernel.actionAt (polyDelayedCueMatchClass.world (true, true))
+        (perceivingConstituents.agent true) (polyDelayedCueMatchClass.start (true, true)) 0 := by
+  intro hEq
+  have hVal := congrArg Fin.val hEq
+  simp [perceivingConstituents, polyDelayedCueMatchClass, polyDelayedCueMatchWorld, mkTokenPercept,
+    PolyKernel.actionAt, PolyKernel.memoryAt, PolyKernel.perceptAt,
+    PolyKernel.stateAt, PolyKernel.loop, perceivingConstAgent0, perceivingOneShotFlipAgent,
+    chooseLegal_all] at hVal
+
 private theorem perceivingConstituents_delayed_traces_ne :
     polyTraceOf (polyDelayedCueMatchClass.world (true, true))
         (perceivingConstituents.agent false) (polyDelayedCueMatchClass.start (true, true)) ≠
       polyTraceOf (polyDelayedCueMatchClass.world (true, true))
-        (perceivingConstituents.agent true) (polyDelayedCueMatchClass.start (true, true)) := by
-  intro hEq
-  have hVal := congrArg (fun tr => (tr 0).2.val) hEq
-  simp [perceivingConstituents, polyDelayedCueMatchClass, polyDelayedCueMatchWorld, mkTokenPercept,
-    polyTraceOf, PolyKernel.actionAt, PolyKernel.memoryAt, PolyKernel.perceptAt,
-    PolyKernel.stateAt, PolyKernel.loop, perceivingConstAgent0, perceivingOneShotFlipAgent,
-    chooseLegal_all] at hVal
+        (perceivingConstituents.agent true) (polyDelayedCueMatchClass.start (true, true)) :=
+  fun hEq => perceivingConstituents_delayed_action0_ne (congrArg (fun tr => (tr 0).2) hEq)
+
+private def polyPairToggleWiring {iface : PolyInterface} (a0 a1 : PolyAgent iface) :
+    PolyAgent iface where
+  Memory := Bool × a0.Memory × a1.Memory
+  initial := (false, a0.initial, a1.initial)
+  act mem percept :=
+    let r0 := a0.act mem.2.1 percept
+    let r1 := a1.act mem.2.2 percept
+    (if mem.1 then r1.1 else r0.1, (!mem.1, r0.2, r1.2))
+  legal mem percept := by
+    dsimp only
+    cases mem.1
+    · exact a0.legal mem.2.1 percept
+    · exact a1.legal mem.2.2 percept
+
+private theorem polyPairToggleWiring_experienceFree {iface : PolyInterface}
+    {a0 a1 : PolyAgent iface} (h0 : PolyExperienceFree a0) (h1 : PolyExperienceFree a1) :
+    PolyExperienceFree (polyPairToggleWiring a0 a1) := by
+  obtain ⟨adv0, law0⟩ := h0
+  obtain ⟨adv1, law1⟩ := h1
+  refine ⟨fun mem => (!mem.1, adv0 mem.2.1, adv1 mem.2.2), fun mem percept => ?_⟩
+  change (!mem.1, (a0.act mem.2.1 percept).2, (a1.act mem.2.2 percept).2) = _
+  rw [law0 mem.2.1 percept, law1 mem.2.2 percept]
+
+private def boolUnitBoolExactCodec : ExactCodec (Bool × Unit × Bool) Unit where
+  format := Format.bool.pair (Format.unit.pair Format.bool)
+  exact :=
+    Format.pair_exact Format.bool_exact (Format.pair_exact Format.unit_exact Format.bool_exact)
+  budget :=
+    { maxBytes := 2
+      encodeWorkBound := 3
+      decodeWorkBound := 3
+      memoryBoundBytes := 2 }
+  encodedBounded mem := by
+    rcases mem with ⟨b1, ⟨⟩, b2⟩
+    change ((Format.bool.pair (Format.unit.pair Format.bool)).encode (b1, (), b2)).length ≤ 2
+    cases b1 <;> cases b2 <;> decide
+  encodeCosted mem :=
+    CostedWith.charge () (CostedWith.charge ()
+      (CostedWith.op () ((Format.bool.pair (Format.unit.pair Format.bool)).encode mem)))
+  decodeCosted bytes :=
+    CostedWith.charge () (CostedWith.charge ()
+      (CostedWith.op () ((Format.bool.pair (Format.unit.pair Format.bool)).decode bytes)))
+  encodeMatches _ :=
+    (CostedWith.charge_val () _).trans ((CostedWith.charge_val () _).trans (CostedWith.op_val () _))
+  decodeMatches _ :=
+    (CostedWith.charge_val () _).trans ((CostedWith.charge_val () _).trans (CostedWith.op_val () _))
+  encodeWork κ := κ () + (κ () + κ ())
+  decodeWork κ := κ () + (κ () + κ ())
+  encodeWithin κ mem :=
+    CostedWith.charge_within (CostedWith.charge_within (CostedWith.op_within () _ κ))
+  decodeWithin κ bytes :=
+    CostedWith.charge_within (CostedWith.charge_within (CostedWith.op_within () _ κ))
+  encodeUnitBound := by decide
+  decodeUnitBound := by decide
 
 private def delayedPerceivingSpec : TrackBRungSpec Unit perceivingPolyInterface where
   scope := .compositional
@@ -1500,9 +1565,12 @@ private def delayedPerceivingSpec : TrackBRungSpec Unit perceivingPolyInterface 
     { Params := Unit
       Admissible := fun _ => True
       nonempty := ⟨(), trivial⟩
-      wired := fun _ => perceivingConstAgent0
+      members := fun _ => [false, true]
+      wire := fun _ f =>
+        polyPairToggleWiring (f false (List.Mem.head _))
+          (f true (List.Mem.tail _ (List.Mem.head _)))
       within := fun _ _ =>
-        ⟨Unit, unitExactCodec, by decide, by decide, by decide, by decide, le_rfl⟩ }
+        ⟨Unit, boolUnitBoolExactCodec, by decide, by decide, by decide, by decide, le_rfl⟩ }
 
 private def delayedPerceivingCandidate : TrackBCandidate Unit perceivingPolyInterface where
   seeded := ⟨fun _ => polyCueMatchLearner perceivingTwo⟩
@@ -1589,11 +1657,19 @@ private theorem delayedPerceiving_statement :
             polyDelayedCueMatchTask_freezesWindow_fails rival hw frozen
           beatsPublicSolver := fun _ _ =>
             ⟨(true, true), perceivingConstituents_delayed_fail_trueTrue false⟩
-          constituentsNonempty := fun _ => ⟨false⟩
+          constituentsDistinct := fun _ =>
+            ⟨false, true, Bool.noConfusion, (true, true), 0, Nat.zero_le 4,
+              Or.inr perceivingConstituents_delayed_action0_ne⟩
+          naiveWiringCovers := fun _ =>
+            ⟨(), trivial, false, List.Mem.head _, true,
+              List.Mem.tail _ (List.Mem.head _), Bool.noConfusion⟩
           constituentsFail := fun _ c =>
             ⟨(true, true), perceivingConstituents_delayed_fail_trueTrue c⟩
           naiveWiringFails := fun _ _ _ =>
-            ⟨(true, true), perceivingConstituents_delayed_fail_trueTrue false⟩
+            polyDelayedCueMatchTask_freezesWindow_fails _ (w := 0) (by decide)
+              ((polyPairToggleWiring_experienceFree (perceivingConstituents_experienceFree false)
+                (perceivingConstituents_experienceFree true)).freezesWithWindowOnClass
+                polyDelayedCueMatchClass 1 0)
           nonDecomposable := fun _ ⟨cover, hCover⟩ =>
             perceivingConstituents_delayed_fail_trueTrue (cover (true, true)) (hCover (true, true))
           nonFactorized := fun _ ⟨split⟩ => by
@@ -1640,5 +1716,731 @@ theorem inhabited_slidingWindow_refuses_oneStepWindow :
       polyDelayedCueMatchTask_freezesWindow_fails (polyOneStepWindowAgent choose chooseLegal) le_rfl
         (polyOneStepWindowAgent_freezesWithWindowOnClass polyDelayedCueMatchClass
           choose chooseLegal 1)⟩
+
+structure TrackBExpectedRegretSpec (Seed : Type) (iface : PolyInterface) where
+  scope : Frame2Scope
+  family : PolyWorldClass iface
+  spec : PolyExpectedRegretSpec Seed iface family
+  maxHorizon : ℕ
+  maxBytes : Nat
+  maxEncodeWork : Nat
+  maxDecodeWork : Nat
+  maxMemoryBytes : Nat
+  maxWorkPerStep : Nat
+  cutoff : ℕ
+  freezeWindow : ℕ
+  beforeHorizon : cutoff < maxHorizon
+  horizonActive : spec.minHorizon ≤ maxHorizon
+  requirePerceiving : Bool
+  publicSolvers : PolyPublicSolverClass iface
+    (fun agent => PolyCodecWithin agent maxBytes maxEncodeWork maxDecodeWork maxMemoryBytes)
+  constituents : PolyUncomposedConstituents iface
+  naiveWiring : PolySoundNaiveWiring iface
+    (fun agent => PolyCodecWithin agent maxBytes maxEncodeWork maxDecodeWork maxMemoryBytes)
+    constituents
+
+abbrev TrackBExpectedRegretSpec.Within {Seed : Type} {iface : PolyInterface}
+    (rspec : TrackBExpectedRegretSpec Seed iface) (agent : PolyAgent iface) : Prop :=
+  PolyCodecWithin agent rspec.maxBytes rspec.maxEncodeWork rspec.maxDecodeWork rspec.maxMemoryBytes
+
+structure TrackBExpectedRegretStatement {Seed : Type} {iface : PolyInterface}
+    (rspec : TrackBExpectedRegretSpec Seed iface) (candidate : TrackBCandidate Seed iface) :
+    Prop where
+  frame2 : PolyExpectedRegretResult rspec.scope rspec.family rspec.spec rspec.Within
+    rspec.cutoff rspec.maxHorizon rspec.freezeWindow rspec.requirePerceiving
+    rspec.publicSolvers rspec.constituents rspec.naiveWiring candidate.seeded
+  jointRelabelInvariant :
+    PolyJointRelabelExpectedRegretInvariant rspec.spec candidate.seeded
+  codecWithin : ∀ seed : Seed,
+    (candidate.codec seed).budget.maxBytes ≤ rspec.maxBytes ∧
+    (candidate.codec seed).budget.encodeWorkBound ≤ rspec.maxEncodeWork ∧
+    (candidate.codec seed).budget.decodeWorkBound ≤ rspec.maxDecodeWork ∧
+    (candidate.codec seed).budget.memoryBoundBytes ≤ rspec.maxMemoryBytes ∧
+    (candidate.codec seed).budget.maxBytes ≤ (candidate.codec seed).budget.memoryBoundBytes
+  stepWorkWithin : ∀ seed : Seed,
+    candidate.stepWork seed (fun _ => 1) ≤ rspec.maxWorkPerStep
+
+theorem TrackBExpectedRegretStatement.refuses_unionRivalMixture {Seed : Type}
+    {iface : PolyInterface} {rspec : TrackBExpectedRegretSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBExpectedRegretStatement rspec candidate)
+    (hMix : IsPolyUnionRivalMixture rspec.scope rspec.family rspec.Within rspec.cutoff
+      rspec.freezeWindow rspec.requirePerceiving rspec.publicSolvers rspec.constituents
+      rspec.naiveWiring rspec.spec.dist candidate.seeded) : False :=
+  holds.frame2.refuses_unionRivalMixture hMix
+
+theorem TrackBExpectedRegretStatement.refuses_experienceFree {Seed : Type}
+    {iface : PolyInterface} {rspec : TrackBExpectedRegretSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBExpectedRegretStatement rspec candidate)
+    (hFree : ∀ seed ∈ rspec.spec.dist.support, PolyExperienceFree (candidate.seeded.agent seed)) :
+    False :=
+  holds.frame2.refuses_unionRivalMixture fun seed hs => Or.inl (hFree seed hs)
+
+theorem TrackBExpectedRegretStatement.refuses_reactive {Seed : Type}
+    {iface : PolyInterface} {rspec : TrackBExpectedRegretSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBExpectedRegretStatement rspec candidate)
+    (hReact : ∀ seed ∈ rspec.spec.dist.support, PolyReactive (candidate.seeded.agent seed)) :
+    False :=
+  holds.frame2.refuses_unionRivalMixture fun seed hs => Or.inr (Or.inl (hReact seed hs))
+
+theorem TrackBExpectedRegretStatement.refuses_rewardOnly {Seed : Type}
+    {iface : PolyInterface} {rspec : TrackBExpectedRegretSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBExpectedRegretStatement rspec candidate)
+    (hPerc : rspec.requirePerceiving = true)
+    (hBlind : ∀ seed ∈ rspec.spec.dist.support,
+      PolyRunsAsRewardOnly rspec.family (candidate.seeded.agent seed)) : False :=
+  holds.frame2.refuses_unionRivalMixture fun seed hs =>
+    Or.inr (Or.inr (Or.inl ⟨hPerc, hBlind seed hs⟩))
+
+theorem TrackBExpectedRegretStatement.refuses_frozenWithWindow_le {Seed : Type}
+    {iface : PolyInterface} {rspec : TrackBExpectedRegretSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBExpectedRegretStatement rspec candidate)
+    (hFroz : ∀ seed ∈ rspec.spec.dist.support,
+      ∃ t ≤ rspec.cutoff, ∃ w ≤ rspec.freezeWindow,
+        PolyFreezesWithWindowOnClass rspec.family (candidate.seeded.agent seed) t w) : False :=
+  holds.frame2.refuses_unionRivalMixture fun seed hs => by
+    obtain ⟨t, ht, w, hw, hF⟩ := hFroz seed hs
+    exact Or.inr (Or.inr (Or.inr (Or.inl ⟨holds.frame2.candidateWithin seed, w, hw,
+      hF.mono_time ht⟩)))
+
+theorem TrackBExpectedRegretStatement.refuses_publicSolver {Seed : Type}
+    {iface : PolyInterface} {rspec : TrackBExpectedRegretSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBExpectedRegretStatement rspec candidate)
+    (hPub : IsPolyPublicSolverMixture rspec.publicSolvers rspec.spec.dist candidate.seeded) :
+    False :=
+  holds.frame2.refuses_publicSolver hPub
+
+theorem TrackBExpectedRegretStatement.refuses_constituent {Seed : Type}
+    {iface : PolyInterface} {rspec : TrackBExpectedRegretSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBExpectedRegretStatement rspec candidate)
+    (hScope : rspec.scope = .compositional)
+    (hConst : IsPolyConstituentMixture rspec.constituents rspec.spec.dist candidate.seeded) :
+    False :=
+  holds.frame2.refuses_constituent hScope hConst
+
+theorem TrackBExpectedRegretStatement.refuses_naiveWiring {Seed : Type}
+    {iface : PolyInterface} {rspec : TrackBExpectedRegretSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBExpectedRegretStatement rspec candidate)
+    (hScope : rspec.scope = .compositional)
+    (hWire : IsPolyNaiveWiringMixture rspec.naiveWiring rspec.spec.dist candidate.seeded) :
+    False :=
+  holds.frame2.refuses_naiveWiring hScope hWire
+
+theorem TrackBExpectedRegretStatement.refuses_disjointUnion {Seed : Type}
+    {iface : PolyInterface} {rspec : TrackBExpectedRegretSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBExpectedRegretStatement rspec candidate)
+    (hScope : rspec.scope = .compositional)
+    (hDecomp : PolyExpectedRegretDisjointUnionDecomposable rspec.spec rspec.constituents) :
+    False :=
+  holds.frame2.refuses_disjointUnion hScope hDecomp
+
+theorem TrackBExpectedRegretStatement.refuses_factorized {Seed : Type}
+    {iface : PolyInterface} {rspec : TrackBExpectedRegretSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBExpectedRegretStatement rspec candidate)
+    (hScope : rspec.scope = .compositional)
+    {RivalSeed : Type} (rivalDist : SeedDist RivalSeed)
+    (split : PolyExpectedRegretParallelChannelFactorization (rspec.spec.withDist rivalDist)
+      rspec.maxHorizon rspec.constituents) : False :=
+  holds.frame2.refuses_factorizedGoal_anyDist hScope rivalDist split
+
+structure TrackBHighProbSpec (Seed : Type) (iface : PolyInterface) where
+  scope : Frame2Scope
+  family : PolyWorldClass iface
+  spec : PolyHighProbSpec Seed iface family
+  maxBytes : Nat
+  maxEncodeWork : Nat
+  maxDecodeWork : Nat
+  maxMemoryBytes : Nat
+  maxWorkPerStep : Nat
+  cutoff : ℕ
+  freezeWindow : ℕ
+  beforeHorizon : cutoff < spec.horizon
+  requirePerceiving : Bool
+  publicSolvers : PolyPublicSolverClass iface
+    (fun agent => PolyCodecWithin agent maxBytes maxEncodeWork maxDecodeWork maxMemoryBytes)
+  constituents : PolyUncomposedConstituents iface
+  naiveWiring : PolySoundNaiveWiring iface
+    (fun agent => PolyCodecWithin agent maxBytes maxEncodeWork maxDecodeWork maxMemoryBytes)
+    constituents
+
+abbrev TrackBHighProbSpec.Within {Seed : Type} {iface : PolyInterface}
+    (hspec : TrackBHighProbSpec Seed iface) (agent : PolyAgent iface) : Prop :=
+  PolyCodecWithin agent hspec.maxBytes hspec.maxEncodeWork hspec.maxDecodeWork hspec.maxMemoryBytes
+
+structure TrackBHighProbStatement {Seed : Type} {iface : PolyInterface}
+    (hspec : TrackBHighProbSpec Seed iface) (candidate : TrackBCandidate Seed iface) : Prop where
+  frame2 : PolyHighProbResult hspec.scope hspec.family hspec.spec hspec.Within
+    hspec.cutoff hspec.freezeWindow hspec.requirePerceiving
+    hspec.publicSolvers hspec.constituents hspec.naiveWiring candidate.seeded
+  jointRelabelInvariant : PolyJointRelabelHighProbInvariant hspec.spec candidate.seeded
+  codecWithin : ∀ seed : Seed,
+    (candidate.codec seed).budget.maxBytes ≤ hspec.maxBytes ∧
+    (candidate.codec seed).budget.encodeWorkBound ≤ hspec.maxEncodeWork ∧
+    (candidate.codec seed).budget.decodeWorkBound ≤ hspec.maxDecodeWork ∧
+    (candidate.codec seed).budget.memoryBoundBytes ≤ hspec.maxMemoryBytes ∧
+    (candidate.codec seed).budget.maxBytes ≤ (candidate.codec seed).budget.memoryBoundBytes
+  stepWorkWithin : ∀ seed : Seed,
+    candidate.stepWork seed (fun _ => 1) ≤ hspec.maxWorkPerStep
+
+theorem TrackBHighProbStatement.refuses_unionRivalMixture {Seed : Type}
+    {iface : PolyInterface} {hspec : TrackBHighProbSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBHighProbStatement hspec candidate)
+    (hMix : IsPolyUnionRivalMixture hspec.scope hspec.family hspec.Within hspec.cutoff
+      hspec.freezeWindow hspec.requirePerceiving hspec.publicSolvers hspec.constituents
+      hspec.naiveWiring hspec.spec.dist candidate.seeded) : False :=
+  holds.frame2.refuses_unionRivalMixture hMix
+
+theorem TrackBHighProbStatement.refuses_experienceFree {Seed : Type}
+    {iface : PolyInterface} {hspec : TrackBHighProbSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBHighProbStatement hspec candidate)
+    (hFree : ∀ seed ∈ hspec.spec.dist.support, PolyExperienceFree (candidate.seeded.agent seed)) :
+    False :=
+  holds.frame2.refuses_unionRivalMixture fun seed hs => Or.inl (hFree seed hs)
+
+theorem TrackBHighProbStatement.refuses_reactive {Seed : Type}
+    {iface : PolyInterface} {hspec : TrackBHighProbSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBHighProbStatement hspec candidate)
+    (hReact : ∀ seed ∈ hspec.spec.dist.support, PolyReactive (candidate.seeded.agent seed)) :
+    False :=
+  holds.frame2.refuses_unionRivalMixture fun seed hs => Or.inr (Or.inl (hReact seed hs))
+
+theorem TrackBHighProbStatement.refuses_rewardOnly {Seed : Type}
+    {iface : PolyInterface} {hspec : TrackBHighProbSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBHighProbStatement hspec candidate)
+    (hPerc : hspec.requirePerceiving = true)
+    (hBlind : ∀ seed ∈ hspec.spec.dist.support,
+      PolyRunsAsRewardOnly hspec.family (candidate.seeded.agent seed)) : False :=
+  holds.frame2.refuses_unionRivalMixture fun seed hs =>
+    Or.inr (Or.inr (Or.inl ⟨hPerc, hBlind seed hs⟩))
+
+theorem TrackBHighProbStatement.refuses_frozenWithWindow_le {Seed : Type}
+    {iface : PolyInterface} {hspec : TrackBHighProbSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBHighProbStatement hspec candidate)
+    (hFroz : ∀ seed ∈ hspec.spec.dist.support,
+      ∃ t ≤ hspec.cutoff, ∃ w ≤ hspec.freezeWindow,
+        PolyFreezesWithWindowOnClass hspec.family (candidate.seeded.agent seed) t w) : False :=
+  holds.frame2.refuses_unionRivalMixture fun seed hs => by
+    obtain ⟨t, ht, w, hw, hF⟩ := hFroz seed hs
+    exact Or.inr (Or.inr (Or.inr (Or.inl ⟨holds.frame2.candidateWithin seed, w, hw,
+      hF.mono_time ht⟩)))
+
+theorem TrackBHighProbStatement.refuses_publicSolver {Seed : Type}
+    {iface : PolyInterface} {hspec : TrackBHighProbSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBHighProbStatement hspec candidate)
+    (hPub : IsPolyPublicSolverMixture hspec.publicSolvers hspec.spec.dist candidate.seeded) :
+    False :=
+  holds.frame2.refuses_publicSolver hPub
+
+theorem TrackBHighProbStatement.refuses_constituent {Seed : Type}
+    {iface : PolyInterface} {hspec : TrackBHighProbSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBHighProbStatement hspec candidate)
+    (hScope : hspec.scope = .compositional)
+    (hConst : IsPolyConstituentMixture hspec.constituents hspec.spec.dist candidate.seeded) :
+    False :=
+  holds.frame2.refuses_constituent hScope hConst
+
+theorem TrackBHighProbStatement.refuses_naiveWiring {Seed : Type}
+    {iface : PolyInterface} {hspec : TrackBHighProbSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBHighProbStatement hspec candidate)
+    (hScope : hspec.scope = .compositional)
+    (hWire : IsPolyNaiveWiringMixture hspec.naiveWiring hspec.spec.dist candidate.seeded) :
+    False :=
+  holds.frame2.refuses_naiveWiring hScope hWire
+
+theorem TrackBHighProbStatement.refuses_disjointUnion {Seed : Type}
+    {iface : PolyInterface} {hspec : TrackBHighProbSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBHighProbStatement hspec candidate)
+    (hScope : hspec.scope = .compositional)
+    (hDecomp : PolyHighProbDisjointUnionDecomposable hspec.spec hspec.constituents) : False :=
+  holds.frame2.refuses_disjointUnion hScope hDecomp
+
+theorem TrackBHighProbStatement.refuses_factorized {Seed : Type}
+    {iface : PolyInterface} {hspec : TrackBHighProbSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBHighProbStatement hspec candidate)
+    (hScope : hspec.scope = .compositional)
+    {RivalSeed : Type} (rivalDist : SeedDist RivalSeed)
+    (split : PolyHighProbParallelChannelFactorization (hspec.spec.withDist rivalDist)
+      hspec.constituents) : False :=
+  holds.frame2.refuses_factorizedProductGoal_anyDist hScope rivalDist split
+
+private theorem delayedTwoPhase_activeRival_detFail
+    {scope : Frame2Scope} {Within : PolyAgent draftPolyInterface → Prop}
+    {publicSolvers : PolyPublicSolverClass draftPolyInterface Within}
+    {constituents : PolyUncomposedConstituents draftPolyInterface}
+    {naiveWiring : PolySoundNaiveWiring draftPolyInterface Within constituents}
+    {rival : PolyAgent draftPolyInterface}
+    (hRiv : IsPolyActiveRival scope (polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept)
+      Within 2 1 false publicSolvers constituents naiveWiring rival)
+    (hPub : ∀ p, publicSolvers.Admissible p →
+      PolyDeterministicFails
+        (polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept) (publicSolvers.solver p))
+    (hConst : scope = .compositional → ∀ c : constituents.ConstituentId,
+      PolyDeterministicFails
+        (polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept) (constituents.agent c))
+    (hNaive : scope = .compositional → ∀ p, naiveWiring.Admissible p →
+      PolyDeterministicFails
+        (polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept) (naiveWiring.wired p)) :
+    PolyDeterministicFails
+      (polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept) rival := by
+  rcases hRiv with hFree | hReact | ⟨hFalse, _⟩ | ⟨_, w, hw, hFroz⟩ |
+      ⟨p, hAdm, rfl⟩ | ⟨hScope, c, rfl⟩ | ⟨hScope, p, hAdm, rfl⟩
+  · exact polyDelayedTwoPhaseHitTask_freezesWindow_fails draftQuietPercept draftHitPercept rival
+      (w := 0) (by decide)
+      (hFree.freezesWithWindowOnClass
+        (polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept) 2 0)
+  · exact polyDelayedTwoPhaseHitTask_freezesWindow_fails draftQuietPercept draftHitPercept rival
+      (w := 0) (by decide)
+      (hReact.freezesWithWindowOnClass
+        (polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept) 2 0)
+  · exact Bool.noConfusion hFalse
+  · exact polyDelayedTwoPhaseHitTask_freezesWindow_fails draftQuietPercept draftHitPercept rival
+      hw hFroz
+  · exact hPub p hAdm
+  · exact hConst hScope c
+  · exact hNaive hScope p hAdm
+
+private def draftStochasticCandidate : TrackBCandidate Bool draftPolyInterface where
+  seeded := ⟨fun b => if b then draftConstPolyAgent else draftLearner⟩
+  costSite := Unit
+  codec b :=
+    match b with
+    | false => boolPairExactCodec
+    | true => unitExactCodec
+  actCosted b mem percept :=
+    match b with
+    | false => CostedWith.op () (draftLearner.act mem percept)
+    | true => CostedWith.op () (draftConstPolyAgent.act mem percept)
+  actMatches b mem percept := by
+    cases b
+    · exact CostedWith.op_val () (draftLearner.act mem percept)
+    · exact CostedWith.op_val () (draftConstPolyAgent.act mem percept)
+  stepWork _ κ := κ ()
+  stepWithin b κ mem percept := by
+    cases b
+    · exact CostedWith.op_within () (draftLearner.act mem percept) κ
+    · exact CostedWith.op_within () (draftConstPolyAgent.act mem percept) κ
+
+private theorem draftLearner_delayed_unpermuted_solves (secret : Bool) :
+    (PolyKernel.stateAt
+      (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept secret)
+      draftLearner (0, false) 6).2 = true := by
+  have hId := draftLearner_delayed_joint_solves
+    (ActionPerm.id draftPolyInterface.maxActions.word.toNat)
+    (PolyObsRelabel.id draftPolyInterface) secret
+  have hL1 := loop_permutePolyWorld_id
+    (relabelPolyWorld (PolyObsRelabel.id draftPolyInterface)
+      (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept secret))
+    draftLearner (0, false) 6
+  have hL2 := loop_relabelPolyWorld_id
+    (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept secret)
+    draftLearner (0, false) 6
+  change (PolyKernel.loop
+    (permutePolyWorld (ActionPerm.id draftPolyInterface.maxActions.word.toNat)
+      (relabelPolyWorld (PolyObsRelabel.id draftPolyInterface)
+        (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept secret)))
+    draftLearner (0, false) 6).1.2 = true at hId
+  rw [hL1, hL2] at hId
+  exact hId
+
+private theorem quarter_mul_bool_le_quarter (b : Bool) :
+    (1 - (1 : ℚ) / 4) * 0 + (1 : ℚ) / 4 * (if b then (0 : ℚ) else 1) ≤ (1 : ℚ) / 4 := by
+  cases b <;> simp
+
+private def draftDelayedRegretSpec :
+    PolyExpectedRegretSpec Bool draftPolyInterface
+      (polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept) where
+  dist := skewedBoolDist ((1 : ℚ) / 4) quarter_bounds.1 quarter_bounds.2.2
+  regret := fun _ _ tr => if (tr 6).1.2 then 0 else 1
+  regretNonneg := fun _ _ tr => by cases (tr 6).1.2 <;> [exact zero_le_one; exact le_rfl]
+  minHorizon := 6
+  withinHorizon := fun _ _ hMin _ _ hEq => by rw [hEq 6 hMin]
+  bound := fun _ => (1 : ℚ) / 4
+  sameWorld := fun first second hw _ _ _ => by
+    cases first <;> cases second
+    · rfl
+    · exfalso
+      have hStep : (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept false).step =
+          (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept true).step :=
+        eq_of_heq (polyWorld_step_heq hw)
+      have hEval := congrFun (congrFun hStep (2, false)) ⟨0, by decide⟩
+      simp [polyDelayedTwoPhaseWorld] at hEval
+    · exfalso
+      have hStep : (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept true).step =
+          (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept false).step :=
+        eq_of_heq (polyWorld_step_heq hw)
+      have hEval := congrFun (congrFun hStep (2, false)) ⟨0, by decide⟩
+      simp [polyDelayedTwoPhaseWorld] at hEval
+    · rfl
+
+private theorem draftStochastic_joint_expectedRegret :
+    PolyJointRelabelExpectedRegretInvariant draftDelayedRegretSpec
+      draftStochasticCandidate.seeded := by
+  intro π σ secret h hMin
+  dsimp only [draftDelayedRegretSpec, polyDelayedTwoPhaseClass, polyTraceOf]
+  rw [skewedBoolDist_expect]
+  have hWin := draftLearner_delayed_joint_solves π σ secret
+  change (1 - (1 : ℚ) / 4) *
+      (if (PolyKernel.stateAt
+          (permutePolyWorld π (relabelPolyWorld σ
+            (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept secret)))
+          draftLearner (0, false) 6).2 then (0 : ℚ) else 1) +
+      (1 : ℚ) / 4 *
+      (if (PolyKernel.stateAt
+          (permutePolyWorld π (relabelPolyWorld σ
+            (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept secret)))
+          draftConstPolyAgent (0, false) 6).2 then (0 : ℚ) else 1) ≤ (1 : ℚ) / 4
+  rw [hWin]
+  exact quarter_mul_bool_le_quarter _
+
+private theorem draftDelayedRegret_notMeets_of_detFail
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
+    (rival : SeededPolyAgent RivalSeed draftPolyInterface)
+    (hFail : ∀ seed ∈ rivalDist.support,
+      PolyDeterministicFails
+        (polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept) (rival.agent seed)) :
+    ¬ PolyMeetsExpectedRegret ((draftDelayedRegretSpec.withDist rivalDist).upTo 6) rival := by
+  intro hMet
+  rw [polyMeetsExpectedRegret_upTo_iff] at hMet
+  have hF : rivalDist.expect (fun s =>
+      draftDelayedRegretSpec.regret false 6
+        (polyTraceOf
+          ((polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept).world false)
+          (rival.agent s)
+          ((polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept).start false))) ≤
+      (1 : ℚ) / 4 := hMet false 6 le_rfl le_rfl
+  have hT : rivalDist.expect (fun s =>
+      draftDelayedRegretSpec.regret true 6
+        (polyTraceOf
+          ((polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept).world true)
+          (rival.agent s)
+          ((polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept).start true))) ≤
+      (1 : ℚ) / 4 := hMet true 6 le_rfl le_rfl
+  have hOneLe : (1 : ℚ) ≤ (1 : ℚ) / 4 + (1 : ℚ) / 4 := by
+    calc (1 : ℚ) = rivalDist.expect (fun _ => 1) := (rivalDist.expect_const 1).symm
+      _ ≤ rivalDist.expect (fun s =>
+            draftDelayedRegretSpec.regret false 6
+              (polyTraceOf
+                ((polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept).world false)
+                (rival.agent s)
+                ((polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept).start false)) +
+            draftDelayedRegretSpec.regret true 6
+              (polyTraceOf
+                ((polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept).world true)
+                (rival.agent s)
+                ((polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept).start true))) := by
+          refine rivalDist.expect_mono fun s hs => ?_
+          obtain ⟨idx, hIdxFail⟩ := hFail s hs
+          cases idx
+          · have hN : (polyTraceOf
+                (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept false)
+                (rival.agent s) (0, false) 6).1.2 = false :=
+              Bool.eq_false_iff.mpr hIdxFail
+            dsimp only [draftDelayedRegretSpec, polyDelayedTwoPhaseClass]
+            rw [hN]
+            cases (polyTraceOf
+                (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept true)
+                (rival.agent s) (0, false) 6).1.2 <;> simp [zero_le_one]
+          · have hN : (polyTraceOf
+                (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept true)
+                (rival.agent s) (0, false) 6).1.2 = false :=
+              Bool.eq_false_iff.mpr hIdxFail
+            dsimp only [draftDelayedRegretSpec, polyDelayedTwoPhaseClass]
+            rw [hN]
+            cases (polyTraceOf
+                (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept false)
+                (rival.agent s) (0, false) 6).1.2 <;> simp [zero_le_one]
+      _ = rivalDist.expect (fun s =>
+            draftDelayedRegretSpec.regret false 6
+              (polyTraceOf
+                ((polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept).world false)
+                (rival.agent s)
+                ((polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept).start false))) +
+          rivalDist.expect (fun s =>
+            draftDelayedRegretSpec.regret true 6
+              (polyTraceOf
+                ((polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept).world true)
+                (rival.agent s)
+                ((polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept).start true))) :=
+          rivalDist.expect_add _ _
+      _ ≤ (1 : ℚ) / 4 + (1 : ℚ) / 4 := add_le_add hF hT
+  rw [quarter_add_quarter] at hOneLe
+  exact not_lt_of_ge hOneLe half_bounds.2
+
+private theorem draftStochastic_pos_expectedRegret (secret : Bool)
+    (hSecretFail : ¬ (polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept).Goal secret
+      (polyTraceOf (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept secret)
+        draftConstPolyAgent (0, false))) :
+    0 < draftDelayedRegretSpec.dist.expect (fun s =>
+      draftDelayedRegretSpec.regret secret 6
+        (polyTraceOf
+          ((polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept).world secret)
+          (draftStochasticCandidate.seeded.agent s)
+          ((polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept).start secret))) := by
+  dsimp only [draftDelayedRegretSpec, polyDelayedTwoPhaseClass, polyTraceOf]
+  rw [skewedBoolDist_expect]
+  have hWin := draftLearner_delayed_unpermuted_solves secret
+  have hFail : (PolyKernel.stateAt
+      (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept secret)
+      draftConstPolyAgent (0, false) 6).2 = false :=
+    Bool.eq_false_iff.mpr hSecretFail
+  change 0 < (1 - (1 : ℚ) / 4) *
+      (if (PolyKernel.stateAt
+          (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept secret)
+          draftLearner (0, false) 6).2 then (0 : ℚ) else 1) +
+      (1 : ℚ) / 4 *
+      (if (PolyKernel.stateAt
+          (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept secret)
+          draftConstPolyAgent (0, false) 6).2 then (0 : ℚ) else 1)
+  rw [hWin, hFail]
+  simp only [↓reduceIte, Bool.false_eq_true, mul_zero, zero_add, mul_one]
+  exact quarter_bounds.1
+
+theorem inhabited_expectedRegret_draft :
+    ∃ (rspec : TrackBExpectedRegretSpec Bool draftPolyInterface)
+      (candidate : TrackBCandidate Bool draftPolyInterface),
+      TrackBExpectedRegretStatement rspec candidate ∧
+      ∃ i : rspec.family.Index,
+        0 < rspec.spec.dist.expect (fun s =>
+          rspec.spec.regret i rspec.maxHorizon
+            (polyTraceOf (rspec.family.world i) (candidate.seeded.agent s)
+              (rspec.family.start i))) := by
+  let Within : PolyAgent draftPolyInterface → Prop :=
+    fun agent => PolyCodecWithin agent 2 2 2 2
+  have hConstWithin : Within draftConstPolyAgent :=
+    ⟨Unit, unitExactCodec, Nat.zero_le 2, Nat.le_succ 1, Nat.le_succ 1, Nat.zero_le 2, le_rfl⟩
+  have hLearnerWithin : Within draftLearner :=
+    ⟨Unit, boolPairExactCodec, le_rfl, le_rfl, le_rfl, le_rfl, le_rfl⟩
+  let publicSolvers : PolyPublicSolverClass draftPolyInterface Within :=
+    { Params := Unit
+      Admissible := fun _ => True
+      nonempty := ⟨(), trivial⟩
+      solver := fun _ => draftConstPolyAgent
+      within := fun _ _ => hConstWithin }
+  let constituents : PolyUncomposedConstituents draftPolyInterface :=
+    { ConstituentId := Empty
+      agent := fun e => nomatch e }
+  let naiveWiring : PolySoundNaiveWiring draftPolyInterface Within constituents :=
+    { Params := Unit
+      Admissible := fun _ => True
+      nonempty := ⟨(), trivial⟩
+      members := fun _ => []
+      wire := fun _ _ => draftConstPolyAgent
+      within := fun _ _ => hConstWithin }
+  let rspec : TrackBExpectedRegretSpec Bool draftPolyInterface :=
+    { scope := .monolithicTrackB
+      family := polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept
+      spec := draftDelayedRegretSpec
+      maxHorizon := 6
+      maxBytes := 2
+      maxEncodeWork := 2
+      maxDecodeWork := 2
+      maxMemoryBytes := 2
+      maxWorkPerStep := 1
+      cutoff := 2
+      freezeWindow := 1
+      beforeHorizon := show 2 < 6 from by decide
+      horizonActive := le_rfl
+      requirePerceiving := false
+      publicSolvers := publicSolvers
+      constituents := constituents
+      naiveWiring := naiveWiring }
+  have hConstFree : PolyExperienceFree draftConstPolyAgent := ⟨id, fun _ _ => rfl⟩
+  have hConstDetFail : PolyDeterministicFails
+      (polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept) draftConstPolyAgent :=
+    polyDelayedTwoPhaseHitTask_freezesWindow_fails draftQuietPercept draftHitPercept
+      draftConstPolyAgent (w := 0) (Nat.zero_le 1)
+      (hConstFree.freezesWithWindowOnClass
+        (polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept) 2 0)
+  obtain ⟨secret, hSecretFail⟩ := hConstDetFail
+  exact ⟨rspec, draftStochasticCandidate,
+    { frame2 :=
+        { beforeHorizon := rspec.beforeHorizon
+          horizonActive := rspec.horizonActive
+          candidateMeets := draftStochastic_joint_expectedRegret.toMeets
+          candidateWithin := fun b => by
+            cases b
+            · exact hLearnerWithin
+            · exact hConstWithin
+          beatsUnionRivalMixture := fun _ rivalDist rival hMix =>
+            draftDelayedRegret_notMeets_of_detFail _ rivalDist rival fun seed hs =>
+              delayedTwoPhase_activeRival_detFail (hMix seed hs)
+                (fun _ _ => ⟨secret, hSecretFail⟩)
+                (fun h => Frame2Scope.noConfusion h) (fun h => Frame2Scope.noConfusion h)
+          constituentsDistinct := fun h => Frame2Scope.noConfusion h
+          naiveWiringCovers := fun h => Frame2Scope.noConfusion h
+          nonDecomposable := fun h => Frame2Scope.noConfusion h
+          nonFactorized := fun h => Frame2Scope.noConfusion h }
+      jointRelabelInvariant := draftStochastic_joint_expectedRegret
+      codecWithin := fun b => by
+        cases b
+        · exact ⟨le_rfl, le_rfl, le_rfl, le_rfl, le_rfl⟩
+        · exact ⟨Nat.zero_le 2, Nat.le_succ 1, Nat.le_succ 1, Nat.zero_le 2, le_rfl⟩
+      stepWorkWithin := fun _ => le_rfl },
+    ⟨secret, draftStochastic_pos_expectedRegret secret hSecretFail⟩⟩
+
+theorem inhabited_highProb_draft :
+    ∃ (hspec : TrackBHighProbSpec Bool draftPolyInterface)
+      (candidate : TrackBCandidate Bool draftPolyInterface),
+      TrackBHighProbStatement hspec candidate ∧
+      ∃ i : hspec.family.Index,
+        0 < hspec.spec.dist.failProb (fun s =>
+          ¬ hspec.spec.Goal i
+            (polyTraceOf (hspec.family.world i) (candidate.seeded.agent s)
+              (hspec.family.start i))) := by
+  let Within : PolyAgent draftPolyInterface → Prop :=
+    fun agent => PolyCodecWithin agent 2 2 2 2
+  have hConstWithin : Within draftConstPolyAgent :=
+    ⟨Unit, unitExactCodec, Nat.zero_le 2, Nat.le_succ 1, Nat.le_succ 1, Nat.zero_le 2, le_rfl⟩
+  have hLearnerWithin : Within draftLearner :=
+    ⟨Unit, boolPairExactCodec, le_rfl, le_rfl, le_rfl, le_rfl, le_rfl⟩
+  let publicSolvers : PolyPublicSolverClass draftPolyInterface Within :=
+    { Params := Unit
+      Admissible := fun _ => True
+      nonempty := ⟨(), trivial⟩
+      solver := fun _ => draftConstPolyAgent
+      within := fun _ _ => hConstWithin }
+  let constituents : PolyUncomposedConstituents draftPolyInterface :=
+    { ConstituentId := Empty
+      agent := fun e => nomatch e }
+  let naiveWiring : PolySoundNaiveWiring draftPolyInterface Within constituents :=
+    { Params := Unit
+      Admissible := fun _ => True
+      nonempty := ⟨(), trivial⟩
+      members := fun _ => []
+      wire := fun _ _ => draftConstPolyAgent
+      within := fun _ _ => hConstWithin }
+  let d := skewedBoolDist ((1 : ℚ) / 4) quarter_bounds.1 quarter_bounds.2.2
+  let task := polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept
+  let hpSpec := PolyHighProbSpec.ofPolyTask task d ((1 : ℚ) / 4)
+    quarter_bounds.1 quarter_bounds.2.2
+  let hspec : TrackBHighProbSpec Bool draftPolyInterface :=
+    { scope := .monolithicTrackB
+      family := polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept
+      spec := hpSpec
+      maxBytes := 2
+      maxEncodeWork := 2
+      maxDecodeWork := 2
+      maxMemoryBytes := 2
+      maxWorkPerStep := 1
+      cutoff := 2
+      freezeWindow := 1
+      beforeHorizon := show 2 < 6 from by decide
+      requirePerceiving := false
+      publicSolvers := publicSolvers
+      constituents := constituents
+      naiveWiring := naiveWiring }
+  have hJoint : PolyJointRelabelHighProbInvariant hspec.spec draftStochasticCandidate.seeded := by
+    intro π σ secret
+    change d.failProb (fun b =>
+      ¬ (PolyKernel.stateAt
+          (permutePolyWorld π (relabelPolyWorld σ
+            (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept secret)))
+          (draftStochasticCandidate.seeded.agent b) (0, false) 6).2 = true) ≤ (1 : ℚ) / 4
+    have hWin := draftLearner_delayed_joint_solves π σ secret
+    by_cases hConst : (PolyKernel.stateAt
+        (permutePolyWorld π (relabelPolyWorld σ
+          (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept secret)))
+        draftConstPolyAgent (0, false) 6).2 = true
+    · rw [skewedBoolDist_failProb_none ((1 : ℚ) / 4) quarter_bounds.1 quarter_bounds.2.2 _
+        (not_not.mpr hWin) (not_not.mpr hConst)]
+      exact le_of_lt quarter_bounds.1
+    · rw [skewedBoolDist_failProb_trueOnly ((1 : ℚ) / 4) quarter_bounds.1 quarter_bounds.2.2 _
+        (not_not.mpr hWin) hConst]
+  have hNotMeetsOfDetFail : ∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
+      (rival : SeededPolyAgent RivalSeed draftPolyInterface),
+      (∀ seed ∈ rivalDist.support, PolyDeterministicFails task (rival.agent seed)) →
+      ¬ PolyMeetsHighProb (hpSpec.withDist rivalDist) rival := by
+    intro RivalSeed rivalDist rival hFail hMet
+    have hF : rivalDist.failProb (fun s =>
+        ¬ task.Goal false
+            (polyTraceOf (task.family.world false) (rival.agent s) (task.family.start false))) ≤
+        (1 : ℚ) / 4 := hMet false
+    have hT : rivalDist.failProb (fun s =>
+        ¬ task.Goal true
+            (polyTraceOf (task.family.world true) (rival.agent s) (task.family.start true))) ≤
+        (1 : ℚ) / 4 := hMet true
+    have hOneLe : (1 : ℚ) ≤ (1 : ℚ) / 4 + (1 : ℚ) / 4 := by
+      calc (1 : ℚ) = rivalDist.failProb (fun _ => True) := rivalDist.failProb_univ.symm
+        _ ≤ rivalDist.failProb (fun s =>
+              ¬ task.Goal false
+                  (polyTraceOf (task.family.world false) (rival.agent s)
+                    (task.family.start false)) ∨
+              ¬ task.Goal true
+                  (polyTraceOf (task.family.world true) (rival.agent s)
+                    (task.family.start true))) := by
+            refine rivalDist.failProb_mono fun s hs _ => ?_
+            obtain ⟨idx, hIdxFail⟩ := hFail s hs
+            cases idx
+            · exact Or.inl hIdxFail
+            · exact Or.inr hIdxFail
+        _ ≤ rivalDist.failProb (fun s =>
+              ¬ task.Goal false
+                  (polyTraceOf (task.family.world false) (rival.agent s)
+                    (task.family.start false))) +
+            rivalDist.failProb (fun s =>
+              ¬ task.Goal true
+                  (polyTraceOf (task.family.world true) (rival.agent s)
+                    (task.family.start true))) :=
+            rivalDist.failProb_union_le _ _
+        _ ≤ (1 : ℚ) / 4 + (1 : ℚ) / 4 := add_le_add hF hT
+    rw [quarter_add_quarter] at hOneLe
+    exact not_lt_of_ge hOneLe half_bounds.2
+  have hConstFree : PolyExperienceFree draftConstPolyAgent := ⟨id, fun _ _ => rfl⟩
+  have hConstDetFail : PolyDeterministicFails task draftConstPolyAgent :=
+    polyDelayedTwoPhaseHitTask_freezesWindow_fails draftQuietPercept draftHitPercept
+      draftConstPolyAgent (w := 0) (Nat.zero_le 1)
+      (hConstFree.freezesWithWindowOnClass
+        (polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept) 2 0)
+  refine ⟨hspec, draftStochasticCandidate,
+    { frame2 :=
+        { beforeHorizon := hspec.beforeHorizon
+          candidateMeets := hJoint.toMeets
+          candidateWithin := fun b => by
+            cases b
+            · exact hLearnerWithin
+            · exact hConstWithin
+          beatsUnionRivalMixture := fun _ rivalDist rival hMix =>
+            hNotMeetsOfDetFail _ rivalDist rival fun seed hs =>
+              delayedTwoPhase_activeRival_detFail (hMix seed hs)
+                (fun _ _ => hConstDetFail)
+                (fun h => Frame2Scope.noConfusion h) (fun h => Frame2Scope.noConfusion h)
+          constituentsDistinct := fun h => Frame2Scope.noConfusion h
+          naiveWiringCovers := fun h => Frame2Scope.noConfusion h
+          nonDecomposable := fun h => Frame2Scope.noConfusion h
+          nonFactorized := fun h => Frame2Scope.noConfusion h }
+      jointRelabelInvariant := hJoint
+      codecWithin := fun b => by
+        cases b
+        · exact ⟨le_rfl, le_rfl, le_rfl, le_rfl, le_rfl⟩
+        · exact ⟨Nat.zero_le 2, Nat.le_succ 1, Nat.le_succ 1, Nat.zero_le 2, le_rfl⟩
+      stepWorkWithin := fun _ => le_rfl },
+    ?_⟩
+  obtain ⟨secret, hSecretFail⟩ := hConstDetFail
+  refine ⟨secret, ?_⟩
+  change 0 < d.failProb (fun b =>
+    ¬ (PolyKernel.stateAt (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept secret)
+        (draftStochasticCandidate.seeded.agent b) (0, false) 6).2 = true)
+  rw [skewedBoolDist_failProb_trueOnly ((1 : ℚ) / 4) quarter_bounds.1 quarter_bounds.2.2 _
+    (not_not.mpr (draftLearner_delayed_unpermuted_solves secret)) hSecretFail]
+  exact quarter_bounds.1
 
 end AcornVerif.Targets.TrackBRung
