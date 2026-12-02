@@ -610,10 +610,26 @@ private def elements : Nat → Nat → List Char → List Value → Except Strin
     | _ => throw "expected array separator or end"
 end
 
-@[no_expose] def parse (text : String) : Except String Value := do
+end Acorn.Json
+
+end
+
+public section
+
+namespace Acorn.Json
+
+def parse (text : String) : Except String Value := do
   let (v, rest) ← value (text.length + 2) 0 text.toList
   unless (ws rest).isEmpty do throw "trailing JSON input"
   return v
+
+end Acorn.Json
+
+end
+
+@[expose] public section
+
+namespace Acorn.Json
 
 theorem parse_empty : (parse "").isOk = false := by decide +kernel
 
@@ -1319,9 +1335,25 @@ private theorem nullableEntry_read (name : String) (item : Option Scalar)
     simp only [deep, ↓reduceIte, ws_cons 'n' _ (by decide)]
     rfl
 
-@[no_expose] def nullableChars (members : List (String × Option Scalar)) : List Char :=
+end Acorn.Json
+
+end
+
+public section
+
+namespace Acorn.Json
+
+def nullableChars (members : List (String × Option Scalar)) : List Char :=
   '{' :: (joined ((members.map fun pair => nullableEntry pair.1 pair.2).map Entry.chars) ++
     ['}', '\n'])
+
+end Acorn.Json
+
+end
+
+@[expose] public section
+
+namespace Acorn.Json
 
 theorem nullableChars_eq (members : List (String × Option Scalar)) :
     nullableChars members =

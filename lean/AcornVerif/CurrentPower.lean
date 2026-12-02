@@ -1,6 +1,7 @@
 module
 
 public import AcornVerif.CurrentFloat
+public import AcornVerif.ConversionWiden
 public import Acorn.Portable
 
 @[expose] public section
