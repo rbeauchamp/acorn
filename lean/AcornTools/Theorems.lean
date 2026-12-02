@@ -1,10 +1,10 @@
 module
 
 public import Lean
-import AcornTools.ModuleInventory
+public import AcornTools.ModuleInventory
+import AcornTools.Artifacts
 import AcornTools.Boundary.Audit
 import AcornTools.Ownership
-import AcornTools.TrackedFiles
 import Regula.Load
 
 public section
@@ -12,6 +12,27 @@ public section
 namespace AcornTheoremCount
 
 open Lean
+
+inductive TheoremBucket where
+  | verification
+  | current
+  | application
+  | document
+  deriving DecidableEq, Repr
+
+@[expose] def theoremBucket? (owner : Name) : Option TheoremBucket :=
+  if [`AcornVerif, `AcornContractsVerif].any
+      (fun p => AcornModuleInventory.nameIsPrefixOf p owner) then
+    some .verification
+  else if [`Acorn, `AcornContracts, `AcornWorlds, `AcornPrimitives, `AcornCandidate].any
+      (fun p => AcornModuleInventory.nameIsPrefixOf p owner) then
+    some .current
+  else if AcornModuleInventory.nameIsPrefixOf `NativeApp owner then
+    some .application
+  else if AcornModuleInventory.nameEq owner `AcornDocument then
+    some .document
+  else
+    none
 
 structure Counts where
   verification : Nat := 0
@@ -61,39 +82,103 @@ def countEnvironment (env : Environment) (owners : Array Name) : IO Counts := do
       unless (← isCompilerCtorIdx env library owner name info) do
         throw (IO.userError s!"{owner}: native replacement for {name}")
     if let .thmInfo _ := info then
-      if (`AcornVerif).isPrefixOf owner then
+      match theoremBucket? owner with
+      | some .verification =>
         counts := { counts with verification := counts.verification + 1 }
-      else if (`Acorn).isPrefixOf owner then
+      | some .current =>
         counts := { counts with current := counts.current + 1 }
-      else if (`NativeApp).isPrefixOf owner then
+      | some .application =>
         counts := { counts with application := counts.application + 1 }
-      else if owner == `AcornDocument then
+      | some .document =>
         counts := { counts with document := counts.document + 1 }
-      else if owner == `Entry.Forever && isPrivateName name && name.isInternalDetail then
-        pure ()
-      else
-        throw (IO.userError s!"{owner}: unexpected project module")
+      | none =>
+        if owner == `Entry.Forever && isPrivateName name && name.isInternalDetail then
+          pure ()
+        else
+          throw (IO.userError s!"{owner}: unexpected project module")
   pure counts
 
+private def discoverLocalWorkspaceModules (ctx : AcornArtifacts.GuardContext)
+    (allTracked : Array Name) : IO (Array Name) := do
+  let declaredLocalDirs := (ctx.deps.filter (·.isLocalWorkspace)).toList.map (·.dirName)
+  if let some pkgsMeta ← AcornArtifacts.symlinkMetadata? "../packages" then
+    unless pkgsMeta.type == .dir do
+      throw (IO.userError "theorem-count: non-directory local workspace root ../packages")
+    let realRoot ← IO.FS.realPath ".."
+    let realPackages ← IO.FS.realPath "../packages"
+    unless realPackages == realRoot / "packages" do
+      throw (IO.userError "theorem-count: ../packages resolves outside repository")
+    for wp in AcornModuleInventory.localWorkspacePackages do
+      let wpDir : System.FilePath := wp.relFromLean
+      if let some wpMeta ← AcornArtifacts.symlinkMetadata? wpDir then
+        unless wpMeta.type == .dir do
+          throw (IO.userError s!"theorem-count: non-directory local package {wpDir}")
+        let realWp ← IO.FS.realPath wpDir
+        unless realWp == realPackages / wp.dirName do
+          throw (IO.userError s!"theorem-count: local package {wpDir} resolves outside {realPackages}")
+        if (← AcornArtifacts.symlinkMetadata? (wpDir / ".git")).isSome then
+          throw (IO.userError s!"theorem-count: local package {wpDir} must not contain nested .git")
+        unless declaredLocalDirs.contains wp.dirName do
+          throw (IO.userError
+            s!"theorem-count: local package packages/{wp.dirName} is absent from lake-manifest.json")
+  let mut out : Array Name := #[]
+  let mut seen : NameSet := {}
+  for dep in ctx.deps do
+    if dep.isLocalWorkspace then
+      let some wp := AcornModuleInventory.localWorkspacePackageByDir? dep.dirName
+        | throw (IO.userError s!"theorem-count: unlisted local workspace package {dep.dirName}")
+      let pkgMods ← AcornModuleInventory.localPackageModules wp true
+      for mod in pkgMods do
+        if allTracked.contains mod || seen.contains mod then
+          throw (IO.userError s!"theorem-count: local workspace module {mod} collides across packages ({dep.dirName})")
+        if AcornModuleInventory.isToolingModule mod || AcornModuleInventory.isArchiveModule mod then
+          throw (IO.userError s!"theorem-count: unsupported tooling or archive module {mod} in {dep.dirName}")
+        seen := seen.insert mod
+        out := out.push mod
+  return out
+
 unsafe def inventory : IO Counts := do
-  AcornTrackedFiles.admitLeanToolchain
-  initSearchPath (← findSysroot)
-  enableInitializersExecution
-  let modules ← AcornModuleInventory.projectModules
+  let allTracked ← AcornModuleInventory.allTrackedModules
+  let ctx ← AcornArtifacts.newGuardContext allTracked true (some "acorn")
+  initSearchPath ctx.sysroot
+  let rootProjects := (allTracked.filter (!AcornModuleInventory.isArchiveModule ·)).filter
+    (!AcornModuleInventory.isToolingModule ·)
+  let localMods ← discoverLocalWorkspaceModules ctx allTracked
+  let modules := rootProjects ++ localMods
+  let admitted ← AcornArtifacts.admitBuildClosure ctx modules
+    (requireModule := fun _ => true) (includeDeps := true)
   let shared := modules.filter fun owner => !AcornOwnership.executables.any (·.2 == owner)
-  let env ← importModules (shared.map fun owner => { module := owner, importAll := true }) {}
-    (leakEnv := true) (loadExts := true)
+  enableInitializersExecution
+  let env ← AcornArtifacts.importAdmitted admitted
+    (shared.map fun owner => { module := owner, importAll := true }) {}
+    (leakEnv := true) (loadExts := true) (checkLakeOutputs := true)
   let included := modules.filter fun name => (env.getModuleIdx? name).isSome
   let mut counts ← countEnvironment env included
   for name in modules do
     if !included.contains name then
       enableInitializersExecution
-      let other ← importModules #[{ module := name, importAll := true }] {}
-        (leakEnv := true) (loadExts := true)
-      unless (other.getModuleIdx? name).isSome do
-        throw (IO.userError s!"{name}: compiled module did not enter the environment")
+      let other ← AcornArtifacts.importAdmitted admitted #[{ module := name, importAll := true }] {}
+        (leakEnv := true) (loadExts := true) (checkLakeOutputs := true)
       let extra ← countEnvironment other #[name]
       counts := counts.add extra
   pure counts
+
+private theorem selfCheck_theoremBucket :
+    theoremBucket? `AcornVerif.Kernel = some .verification ∧
+    theoremBucket? `AcornContractsVerif.Frame2 = some .verification ∧
+    theoremBucket? `AcornWorldsVerif.CurrentWorld = none ∧
+    theoremBucket? `AcornPrimitivesVerif.SwiftTd = none ∧
+    theoremBucket? `Acorn.State = some .current ∧
+    theoremBucket? `AcornContracts.Wire = some .current ∧
+    theoremBucket? `AcornWorlds.Grid = some .current ∧
+    theoremBucket? `AcornPrimitives.SwiftTd = some .current ∧
+    theoremBucket? `AcornCandidate.V2 = some .current ∧
+    theoremBucket? `NativeApp.Core = some .application ∧
+    theoremBucket? `AcornDocument = some .document ∧
+    theoremBucket? `AcornDocument.Extra = none ∧
+    theoremBucket? `Entry.AcornCore = none ∧
+    theoremBucket? `Mathlib.Data.Nat.Basic = none ∧
+    theoremBucket? `Unknown.Mod = none := by
+  decide
 
 end AcornTheoremCount

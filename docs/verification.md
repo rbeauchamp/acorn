@@ -616,38 +616,53 @@ admits its child scripts before launching them. Before any shell or Lake consume
 `scripts/tracked-files.sh` admits `lean/lake-manifest.json`, `lean/lean-toolchain`,
 `lean/lakefile.lean`, `lean/Bootstrap.lean`, the verified shell scripts (including
 `scripts/ci-packages.sh` and `scripts/verify-candidate.sh`), `lean/ci-packages.pin`,
-`lean/no-comments.pin`, `.no-comments.json`, and `comment-ratchet.json`. On
-both cache-stamp hits and misses, it validates every tracked source under
-`lean/` on disk as a current non-symlink
-regular file beneath non-symlink directories, enforces real workspace-owned
-non-symlink containment across `.lake`, `lean/.lake/packages` (and each
+`lean/no-comments.pin`, `.no-comments.json`, and `comment-ratchet.json`. On both cache-stamp hits and misses, it validates every tracked source under
+`lean/` (and any present allowlisted local workspace package under `packages/`:
+`acorn-contracts-exec`, `acorn-contracts-verif`, `acorn-worlds`, and
+`acorn-primitives`, failing closed on any unadmitted entry under `packages/`,
+nested `.git`, missing tracked `lakefile.toml`, `lake-manifest.json`, or
+matching `lean-toolchain`, or shadowing `lakefile.lean` on `--for-regula`) on
+disk as a current non-symlink regular file beneath non-symlink directories,
+enforces real workspace-owned non-symlink containment across `.lake` (in `lean/`
+and each present local workspace package), `lean/.lake/packages` (and each
 manifest-named dependency checkout directory, its git metadata, configuration
 file and manifest file when present), `.lake/config`, Lake's numeric package
 configuration cache directories, and `lakefile.olean`, trace and
 `lakefile.olean.lock` destinations (ignoring unrelated untracked entries such as
-`.DS_Store`, refusing ambient `package-overrides.json` in any active workspace,
-and refusing an untracked `lakefile.toml` inside `lean/` on the
-`scripts/regula.sh`, `scripts/verify-candidate.sh`, and `regula-host-apps` routes that use Lake's default resolution), and decodes
-`lean/lake-manifest.json` through Lake's manifest loader before the first Lake
-workspace load in `scripts/gate.sh`, `scripts/regula.sh`, `scripts/verify-host-apps.sh`,
+`.DS_Store`, refusing ambient `package-overrides.json` in any active workspace
+or local workspace package, and refusing an untracked `lakefile.toml` inside
+`lean/` on the `scripts/regula.sh`, `scripts/verify-candidate.sh`, and
+`regula-host-apps` routes that use Lake's default resolution), and validates
+`lean/lake-manifest.json` both in raw JSON and through Lake's manifest loader
+(admitting locked `"git"` entries and allowlisted local workspace `"path"`
+entries pinned to `lakefile.toml`, `lake-manifest.json`, `copy != true`, and
+`../packages/<pkg>` with real containment) before the first Lake workspace load
+in `scripts/gate.sh`, `scripts/regula.sh`, `scripts/verify-host-apps.sh`,
 `scripts/verify-candidate.sh`, and `regula-host-apps`.
 Repository-relative document path references, browser assets, Lake manifests
 and native inputs likewise require tracked regular entries (with `lean/.lake`
 and `lean/.lake/packages` admitted only as directory references in
 documentation), and `native-audit` queries Lake (`Bootstrap.lean query -J --no-build`)
 for `:transImports`, `:c`, and `:c.o.export` across the admitted root native
-modules and their transitive manifest-locked external native dependencies
-(verifying containment under `.` or locked checkouts in `lean/.lake/packages`,
+modules, all non-deferred native modules of declared local executing workspace
+packages (`acorn-contracts-exec`, `acorn-worlds`, `acorn-primitives`, failing
+closed if any on-disk allowlisted local executing package is absent from
+`lean/lake-manifest.json`), and their transitive manifest-locked external native
+dependencies (verifying containment under `.`, locked checkouts in
+`lean/.lake/packages`, or allowlisted local workspace packages under `packages/`,
 refusing `.bc.o` and `.bc.o.trace` artifacts and proof/tooling package leaks
 through `AcornArtifacts.execPackageImportAllowed`, and requiring
 `-ffp-contract=off` and `-fno-fast-math`), while also walking `.lake/build/ir`
-inside manifest-locked dependency checkouts to reject bitcode or unpaired
-`.c`, object, and compile-trace files and verify `-ffp-contract=off`, absence
-of fast-math flags, and reviewed float primitives across a non-empty upstream
-audit scope. When tracked Lean files change,
+inside manifest-locked dependency checkouts and local workspace packages to
+reject bitcode, unpaired `.c`, object, and compile-trace files, or any compiled
+local executing native module that bypassed strict audit (enforcing
+`-fno-fast-math` on local executing package traces as well) and verify
+`-ffp-contract=off`, absence of fast-math flags, and reviewed float primitives
+across a non-empty upstream audit scope. When tracked Lean files change,
 `scripts/tracked-files.sh` deletes only cached `lakefile.olean` and trace files
-whose parsed trace confirms Acorn ownership (leaving missing, malformed and
-other packages' traces untouched) and writes the tracked-module stamp
+whose parsed trace confirms the owning package (`"acorn"` in `lean/`, or the
+package name for a local workspace package) (leaving missing, malformed and
+other packages' traces untouched) and writes each workspace's tracked-module stamp
 atomically through an exclusive temporary file (while `lean/Bootstrap.lean`
 writes its override file the same way) before invoking Lake
 (`-f lakefile.lean` through `Bootstrap.lean`,
@@ -683,14 +698,21 @@ always run in ordinary verification, while browser byte generation and
 `./scripts/verify-host-apps.sh`. Missing or untracked referenced files fail
 admission. In `lean/Bootstrap.lean`, `AcornBootstrap.overrides` inspects every
 locked manifest dependency entry even when an earlier dependency is absent, so
-missing provisioning cannot hide a later schema or filesystem refusal;
+missing provisioning cannot hide a later schema or filesystem refusal, and
+admits both locked `"git"` entries under `lean/.lake/packages` and allowlisted
+local workspace `"path"` entries (`acorn-contracts-exec`, `acorn-contracts-verif`,
+`acorn-worlds`, and `acorn-primitives`, validated by
+`AcornBootstrap.validateLocalWorkspacePath` to pin configFile to `lakefile.toml`,
+manifestFile to `lake-manifest.json`, `copy != true`, real repo-root containment
+under `packages/`, no nested `.git`, and no ambient `.lake/package-overrides.json`).
 `AcornBootstrap.packageDir`, `AcornArtifacts.admitManifest`
 (`lean/AcornTools/Artifacts.lean`), and `AcornDocument.symbols`
-(`lean/AcornTools/Corpus/Documents.lean`) resolve each locked dependency
-directory as Lake of Lean v4.36.0 does (reading the name with String.toName and
-mapping it via Name.toString with escape disabled, matching
-PackageEntry.dirName), so escaped manifest names such as `«lean-intent»` resolve
-to `lean-intent`. `AcornDocument.external` (`lean/AcornDocument.lean`) admits
+(`lean/AcornTools/Corpus/Documents.lean`, delegating manifest validation to
+`AcornArtifacts.parseRawManifestEntry` and `AcornArtifacts.validateManifestLayout`
+via `AcornArtifacts.unescapePkgName`) resolve each locked dependency directory
+to match Lake of Lean v4.36.0's PackageEntry.dirName, so escaped manifest names
+such as `«lean-intent»` and `«acorn-contracts-exec»` resolve to `lean-intent`
+and `acorn-contracts-exec`. `AcornDocument.external` (`lean/AcornDocument.lean`) admits
 external prose names strictly by exact equality with
 `AcornDocument.externalSymbols` (after normalizing `::` to `.`), so listing a
 namespace or type admits no other member of its namespace (every qualified
@@ -843,11 +865,15 @@ The merge gate is `./scripts/gate.sh`. The no-mistakes pipeline runs it
 validates, and every gate check enumerates only Git-tracked stage-0 regular
 files so untracked working-copy entries do not enter checks or change the
 verdict, apart from the deliberate fail-closed refusals of ambient
-`package-overrides.json` in an active workspace, non-regular or symlinked
-entries in checked `.lake` destinations, an untracked `lakefile.toml` inside
-`lean/` during `scripts/regula.sh` or `regula-host-apps`, and an untracked nested `.git` directory
-inside `lean/` (which redirects subtree index lookup so verdict
-routes fail closed). In a reused local checkout (unlike fresh hosted CI
+`package-overrides.json` in an active workspace or local workspace package,
+non-regular or symlinked entries in checked `.lake` destinations, untracked or
+non-regular entries inside `AcornVerif/Targets/` during `frame-check`,
+an untracked `lakefile.toml` inside `lean/` during `scripts/regula.sh` or
+`regula-host-apps`, an untracked nested `.git` directory inside `lean/` or a
+local workspace package (which redirects subtree index lookup so verdict routes
+fail closed), unadmitted entries under `packages/`, and on-disk allowlisted
+local workspace packages absent from `lean/lake-manifest.json` or
+`.no-comments.json` (or shadowed by a `lakefile.lean`). In a reused local checkout (unlike fresh hosted CI
 checkouts), that untracked-file boundary also rests on two residual
 local-checkout hypotheses: no direct out-of-wrapper Lake reconfiguration was
 run across a stage/unstage transition (since `scripts/tracked-files.sh` clears
@@ -866,18 +892,25 @@ ordinary verification). The first, `./scripts/verify.sh build-executing`, admits
 tracked sources as the complete command does (including ownership, module-header
 and parse-time zero-comment admission of frozen `AcornRung1Archive` and the 63
 deferred host-app files), then selects every active (non-archive), non-deferred
-module outside the proof library `AcornVerif` except the `AcornTools.AxiomPins`
-modules (`lean/AcornTools/AxiomPins/*.lean`), and every non-deferred executable
-(excluding deferred AcornViewer and AcornMicroduck modules and executables,
-which build in `./scripts/verify-host-apps.sh`). It builds these targets and
-their dependencies, with native objects where applicable, and admits nothing
+module outside the proof libraries `AcornVerif` and *AcornContractsVerif* except
+the `AcornTools.AxiomPins` modules (`lean/AcornTools/AxiomPins/*.lean`), every
+non-deferred executable (excluding deferred AcornViewer and AcornMicroduck
+modules and executables, which build in `./scripts/verify-host-apps.sh`), and
+every executing-tier module of declared local workspace packages
+(`acorn-contracts-exec`, `acorn-worlds`, and `acorn-primitives`, skipping
+verification-tier packages such as `acorn-contracts-verif` and refusing module
+collisions with `lean/`). It builds these targets and
+their dependencies, with native objects (`:c.o.export`) where
+`AcornModuleInventory.nativeModule` holds, and admits nothing
 after the build. The axiom pins import the proof library, so they remain in the
 second stage despite belonging to the tools. The second is the identical
 complete command, which selects every active (non-archive), non-deferred tracked
 module and executable (`AcornOwnershipAudit.sources` filtered to non-deferred
 modules, excluding non-default `AcornRung1Archive`, which stays buildable
 standalone via `./scripts/lean.sh build AcornRung1Archive --wfail`, and deferred
-host-app targets): Lake reuses an output of the first only where its trace
+host-app targets) together with all modules of every declared local workspace
+package across all tiers (including `acorn-contracts-verif` and decision
+registries): Lake reuses an output of the first only where its trace
 matches the checked-out source, toolchain and options, and builds the rest. So
 in the gate the cold build and the checks no longer share one deadline: the
 first bounds the build of the active non-deferred executing library, the
@@ -914,7 +947,14 @@ When ordinary verification passed, `scripts/gate.sh` first verifies
 `no-comments` cache containment, offline SHA-256 against `lean/no-comments.pin`
 (for `darwin-arm64` and `linux-x86_64`) and bounded tracked-file admission
 (`admit-no-comments`, timed and bounded separately under its 60-second deadline)
-of `.no-comments.json` and its configured ratchet path, the `lean/` workspace,
+of `.no-comments.json` and its configured ratchet path, the `lean/` workspace
+plus any allowlisted local workspace directories under `packages/`
+(`acorn-contracts-exec`, `acorn-contracts-verif`, `acorn-worlds`, and
+`acorn-primitives`, requiring `-f lakefile.toml`, `--offline`, and `--no-cache`
+in their Lake flags, admitting their tracked `lakefile.toml`,
+`lake-manifest.json`, `lean-toolchain`, and `.lake` containment, and failing
+closed if an allowlisted package exists on disk under `packages/` while absent
+from `.no-comments.json`),
 Lake flags (refusing reconfiguring/rehashing flags such as `-R`,
 `--reconfigure`, `--rehash` and `--old`), empty tool/workspace-exclude prefixes,
 the admitted frozen-archive (`lean/AcornRung1Archive/`) exclude prefix, and the
@@ -984,13 +1024,20 @@ The lean-intent checks run from `lean/AcornTools/Intent.lean` against lean-inten
 v0.5.0 (`lean/lakefile.lean`, locked in `lean/lake-manifest.json`). It reads the
 modules from Lake: the libraries among the default targets, through the Lake
 script intentLibraries of the [Lake configuration](../lean/lakefile.lean), and
-the modules of each through the modules facet of Lake itself, refusing an empty list of
-libraries, a library with no module and a module listed twice; and it reads the
+the modules of each through the modules facet of Lake itself, merged with the
+tracked modules of any declared local verification packages in
+`lean/lake-manifest.json` (`acorn-contracts-verif`, failing closed if an
+on-disk local verification package under `packages/` is absent from
+`lean/lake-manifest.json`, contains nested `.git`, or declares archive/tooling
+modules), refusing an empty list of libraries, a library or package with no
+module, and any duplicate library label or module; and it reads the
 package's executable targets and root modules through the Lake script
 acornTargets, selecting the 18 non-deferred executables by default (or all
 22 executables when
 `./scripts/verify-host-apps.sh` passes `--all-executables`) and refusing an
-empty or duplicated executable inventory. It imports the default-library modules into one isolated worker environment for
+empty or duplicated executable inventory. It imports the selected modules into
+one isolated worker environment through `AcornArtifacts.admitBuildClosure` and
+`AcornArtifacts.importAdmitted` (with Lake output verification enabled) for
 the module-level readers of all four lean-intent checks: the confirmation check,
 which decides that each deliverable's current revision is confirmed by answers
 whose authority traces back to the owner; the implementation check, which under
@@ -1014,12 +1061,15 @@ and all 22 executables including `acorn-viewer`, `microduck-host`,
 `viewer-audit`, and `regula-host-apps` via `--all-executables` in
 `./scripts/verify-host-apps.sh`) via lean-intent's proved isolated worker
 protocol (finishStrict and exact wire codecs) by reading declared execution
-claims and noncomputability facts from the default-library environment and
-inspecting each executable root through lean-intent's stored-module and
-reachability readers in its own sequential child process (so the operating
-system reclaims each imported environment's compacted regions before the next
-executable loads, avoiding multi-gigabyte memory accumulation beside Regula on
-16 GiB CI runners), verifying that every executable root compiles a `main`
+claims and noncomputability facts from the module-level worker environment and
+inspecting every selected executable root in one batched isolated worker
+process (`--worker-executables`) that admits the build closure once through
+`AcornArtifacts.admitBuildClosure` and inspects each executable root
+sequentially through `AcornArtifacts.withAdmittedImportModules` (unmapping each
+imported environment's `.olean` compacted regions via
+`AcornArtifacts.flushOLeanCache` before the next executable loads, avoiding
+multi-gigabyte memory accumulation beside Regula on 16 GiB CI runners),
+verifying that every executable root compiles a `main`
 entry point, every declared deliverable is claimed by at least one executable,
 every non-exempt executable claims at least one deliverable, every entry of the
 closed exemption allowlist names a distinct unclaimed selected Lake executable,
@@ -1091,8 +1141,12 @@ reach; the runner is `unsafe` solely so Lean executes module initializers to loa
 environment extensions when importing compiled modules. Alongside `intent-check`,
 [CODEOWNERS](../.github/CODEOWNERS) lists `lean/AcornVerif/Intent/OwnersLog.lean`,
 and `scripts/gate.sh` runs `scripts/tracked-files.sh` `check-owners-log` (60-second
-deadline) comparing that file at merge-base (resolved from `ACORN_BASE_REF`,
-required in GitHub Actions CI, or `origin/main` / `main` locally) against HEAD in a
+deadline) resolving `OwnersLog.lean` across either
+`lean/AcornVerif/Intent/OwnersLog.lean` or `acorn-contracts-verif`'s
+`AcornVerif/Intent/OwnersLog.lean` at both merge-base (resolved from
+`ACORN_BASE_REF`, required in GitHub Actions CI, or `origin/main` / `main`
+locally) and HEAD (failing closed if present at both locations, missing at both,
+or accompanied by the other path on disk), comparing them in a
 closed Lean grammar: HEAD may import only `AcornVerif.LeanIntentBridge` without
 `meta` or `import all`, declare only `AcornVerif.Intent.Decisions.ownersLog` as a
 non-empty literal string list (refusing constructor-shadowing aliases), and must
@@ -1101,10 +1155,14 @@ cannot be edited, reordered, or deleted.
 
 The frame check runs from `lean/AcornTools/Frame.lean`. A target's file freezes
 the target's text. A pin file beside it, a regular file ending in `.frame` in
-`lean/AcornVerif/Targets/`, freezes what that text reads: it names the target, the
+`lean/AcornVerif/Targets/` (or in `AcornVerif/Targets/` inside any present
+allowlisted local verification package under `packages/`, currently
+`acorn-contracts-verif`), freezes what that text reads: it names the target, the
 names a submission may change, the names kept and not followed, and, for every
 other declaration of the project that the target reaches through types and
-definitions, the SHA-256 digest of its printed kind, universe parameters, type and
+definitions, the SHA-256 digest (required to be 64 lowercase hexadecimal
+characters, with empty names and duplicate pins refused) of its printed kind,
+universe parameters, type and
 value. The checker implements SHA-256 directly over UTF-8 bytes
 (AcornFrameCheck.roundConstants, AcornFrameCheck.initialHash,
 AcornFrameCheck.padded, AcornFrameCheck.compress, and AcornFrameCheck.sha256)
@@ -1119,12 +1177,15 @@ SHA256ShortMsg.rsp, Len = 0), "abc", which pads to one 64-byte block, and a
 [SHA-256 examples](https://csrc.nist.gov/csrc/media/projects/cryptographic-standards-and-guidelines/documents/examples/sha256.pdf),
 one-block and two-block message samples); passing those three digests is a
 startup self-check rather than a proof of FIPS 180-4 equivalence. The check
-enumerates Git-tracked regular files under
-`lean/AcornVerif/Targets/` (refusing an empty targets set), admits only regular
-files ending in `.lean` and regular files ending in `.frame`, and requires at
-least one `.frame` file under that directory; any other tracked
-entry under that directory, a subdirectory or a symbolic link included, fails
-it and is named, while untracked working-copy entries are ignored. The check
+enumerates Git-tracked regular files under `lean/AcornVerif/Targets/` and under
+`AcornVerif/Targets/` of any present allowlisted local verification package
+(verifying real repo containment and absence of nested `.git`, and refusing an
+empty targets set), checks all on-disk entries in each present targets directory
+directly against the tracked set, admits only tracked regular files ending in
+`.lean` and tracked regular files ending in `.frame`, and requires at least one
+`.frame` file across those directories; any untracked file, non-regular entry,
+subdirectory, symbolic link, or other file under any scanned
+`AcornVerif/Targets/` directory fails it and is named. The check
 reads declarations
 from compiled modules, never from sources, and running it builds the checking
 program and no module that program reads. So before AcornFrameCheck.imported
@@ -1132,8 +1193,9 @@ loads any environment, for the check and for `frame-check print` alike, it
 calls AcornFrameCheck.current (delegating to `AcornArtifacts.admitClosure` in
 shared `lean/AcornTools/Artifacts.lean`, which also backs
 `lean/AcornTools/Boundary/Audit.lean`, `lean/AcornTools/OwnershipAudit.lean`,
-and `lean/AcornTools/Native/Audit.lean`, whose shared admitted IR environment
-feeds `lean/AcornTools/Native/IRCheck.lean` and `lean/AcornTools/Native/Resources.lean`)
+`lean/AcornTools/Native/Audit.lean` — whose shared admitted IR environment
+feeds `lean/AcornTools/Native/IRCheck.lean` and `lean/AcornTools/Native/Resources.lean` —
+`lean/AcornTools/Intent.lean`, and `lean/AcornTools/Theorems.lean`)
 and consumes the admission that call returns.
 AcornFrameCheck.current first admits the Lean sysroot by resolving the expected
 prefix directly from the Git-tracked regular file `lean/lean-toolchain` through
@@ -1143,17 +1205,25 @@ and verifying non-symlink `lib/lean` directories; AcornFrameCheck.run initialize
 Lean's search path from that admitted prefix), verifies tracked regular-file
 admission for `lean/Bootstrap.lean`, `lean/lakefile.lean`, and `lean/lake-manifest.json`,
 admits non-symlink directories across `lean/.lake` and `lean/.lake/packages`
-and each locked dependency checkout (rejecting ambient package-override
-manifests, and whenever `.git` metadata is present running Git with replacement
+and each locked dependency (rejecting ambient package-override manifests in
+`lean/` and in local workspace packages; for `"git"` checkouts, whenever `.git`
+metadata is present running Git with replacement
 objects disabled via `--no-replace-objects` to verify that the checkout is a
 Git repository root at the literal locked commit revision with clean index,
 clean index flags, no untracked non-ignored files, no working-tree divergence
 from that literal commit apart from exact-blob materialization of non-Lean,
 non-config, non-manifest tracked symlinks, and stage-0 tracked regular-file
-membership for its configuration and manifest files), and resolves the named
+membership for its configuration and manifest files; and for allowlisted local
+workspace `"path"` packages under `packages/` — `acorn-contracts-exec`,
+`acorn-contracts-verif`, `acorn-worlds`, and `acorn-primitives` — verifying
+real repo-root containment, `lakefile.toml`, `lake-manifest.json`, `copy != true`,
+absence of nested `.git`, mandatory stage-0 tracked regular-file inventory,
+mandatory Lean 4 `module` headers, and tracked-source backing for every built
+`.olean` in `AcornArtifacts.admitBuildClosure`), and resolves the named
 root module either as a tracked Lean source of this package in
 AcornModuleInventory.allTrackedModules or as a tracked source inside a manifest-locked
-dependency checkout in `lean/.lake/packages`. It then asks Lake, through the
+dependency (a Git checkout in `lean/.lake/packages` or an allowlisted local
+workspace package under `packages/`). It then asks Lake, through the
 bootstrap and building nothing, for the root module's source file, compiled
 file, module header, and transitive workspace imports. For the root module and
 every transitive root-package import in that closure, it requires membership in
@@ -1166,9 +1236,10 @@ to the exact case-sensitive path under `.lake/build/lib/lean` with equal
 canonical real paths. For every non-root workspace module in Lake's transitive
 imports, it requires absence of any shadowing entry in `.lake/build/lib/lean`,
 lexical non-symlink regular-file containment of Lake's source answer inside a
-locked dependency checkout under `lean/.lake/packages` with exact module
-`.lean` suffix (and stage-0 tracked regular-file membership when `.git`
-metadata is present), and lexical non-symlink regular-file containment of both
+locked dependency checkout under `lean/.lake/packages` or an allowlisted local
+workspace package under `packages/` with exact module
+`.lean` suffix (and stage-0 tracked regular-file membership whenever `.git`
+metadata is present or the dependency is a local workspace package), and lexical non-symlink regular-file containment of both
 Lake's compiled answer and Lean's resolved `.olean` under that dependency's
 `.lake/build/lib/lean` with equal canonical real paths. Whenever a workspace
 module's header declares the Lean module system, it additionally queries Lake's
@@ -1307,7 +1378,9 @@ named gate:
    paths before running `sync-config` and tool readiness checks. Each
    `regula-shard` job
    (`0/6` through `5/6`) runs `./scripts/regula.sh` under a 600-second hard
-   deadline with `REGULA_SHARD=s/6` and `REGULA_RECEIPT_OUT=PATH`, checks
+   deadline with `REGULA_SHARD=s/6` and `REGULA_RECEIPT_OUT=PATH` (with shard
+   `0/6` also auditing any present local workspace packages under `packages/`
+   before `lean/`, as [Regula audit](#regula-audit) describes), checks
    Regula v0.17.2's exact shard pass line (incomplete without verify_shards),
    writes commit/run binding metadata via `write-regula-shard-meta`, and
    uploads its shard receipt artifact. Each `no-comments-shard` job (`0/8`
@@ -1562,10 +1635,12 @@ Regula's `lake lint` replay; every tracked `.lean` source under `lean/`
 (all hot claimed libraries Acorn, AcornVerif, NativeApp, Bootstrap and
 AcornDocument, the non-default host-app libraries AcornViewer and
 AcornMicroduck claimed by `regula-host-apps`, plus Entry, `AcornRung1Archive`
-and all `AcornTools` modules, excluding `lean/lakefile.lean`) consists of Lean 4
+and all `AcornTools` modules, excluding `lean/lakefile.lean`) and every tracked
+source of declared local workspace packages under `packages/` consists of Lean 4
 `module` files without allowNonModules overrides, enforced repo-wide over
-`AcornModuleInventory.allTrackedModules` by
-`AcornBoundaryAudit.inspectModuleHeaders` during `lean-boundary-audit source`; and the generator-only `world-certificates` executable excludes
+`AcornModuleInventory.allTrackedModules` and local workspace packages by
+`AcornBoundaryAudit.inspectModuleHeaders` and
+`AcornBoundaryAudit.inspectModuleHeaderAt` during `lean-boundary-audit source`; and the generator-only `world-certificates` executable excludes
 agent composition, the campaign runner and the random-policy comparator from its
 import closure (`AcornBoundaryAudit.generatorOnly`,
 `AcornBoundaryAudit.generatorExcluded`), though its closure holds the attempt
@@ -1583,7 +1658,7 @@ merge gate requires the Regula audit:
 ./scripts/regula.sh
 ```
 
-The script obtains Regula's proof verdict by the route that the release
+The script obtains Regula's proof verdict on `lean/` by the route that the release
 publishes: two commands, in order, on one build, each from the directory lean
 with no option of Lake's and with the variables `REGULA_FULL` and `REGULA_PROOF`
 unset. The first,
@@ -1601,10 +1676,24 @@ the full inductive/Quot spine plus its slice of declaration batches, writes a
 JSON receipt, and emits the distinct shard pass line (incomplete without
 verify_shards); the combined verdict holds only after Regula's standalone
 `regula/verify_shards` checks all K/K receipts under standard-logical (as Phase
-3 of `.github/workflows/verify.yml` enforces). The commands resolve
-dependencies through the Git lock in `lean/lake-manifest.json`, without the
-bootstrap's path overrides, so Lake fetches a dependency whose checkout is not
-at the locked revision. The other passages of Acorn's documents that describe
+3 of `.github/workflows/verify.yml` enforces). When `packages/` exists on disk,
+`./scripts/regula.sh` (in unsharded mode, or on shard `0/K` in sharded mode,
+running before `lean/`'s build and lint so `lean/`'s verdict stays the final
+stdout line and any shard receipt remains untouched by subshells) first verifies
+each present allowlisted local workspace package (real repo containment, no
+nested `.git`, regular `lakefile.toml`, and no shadowing `lakefile.lean`): on
+`acorn-contracts-exec` it obtains Regula's full verdict (`REGULA_FULL` via
+`lake exe lint standard-logical` from the pinned Regula checkout in
+`lean/.lake/packages`, verifying the exact full-verdict pass line against that
+package's `lean-toolchain`), and on any present `acorn-contracts-verif`,
+`acorn-worlds`, or `acorn-primitives` package it runs `lake build --wfail` and
+`lake lint` inside that package (with `REGULA_FULL`, `REGULA_PROOF`, shard, and
+receipt variables unset), verifying Regula's exact proof-verdict pass line on
+that package's real path. The `lean/` commands resolve dependencies through
+`lean/lake-manifest.json` (Git locks for external dependencies and allowlisted
+local `"path"` entries for workspace packages), without the bootstrap's path
+overrides, so Lake fetches any Git dependency whose checkout is not at the
+locked revision. The other passages of Acorn's documents that describe
 the gate's Regula step refer to this one.
 
 The claim's cone is each constant of a claimed module and every constant that
@@ -1984,15 +2073,21 @@ merge gate requires it. Run `./scripts/regula.sh` for it before proposing a
 change to a Lean source.
 Ordinary verification still refuses the words `axiom`, `sorry`, `unsafe`,
 partial and `native_decide` in every executing and proof source, refuses
-`noncomputable` in executing modules (`AcornBoundaryAudit.forbiddenAtom`),
+`noncomputable` in executing modules (`AcornBoundaryAudit.forbiddenAtom` and
+`AcornBoundaryAudit.forbiddenAtomFor`),
 restricts attributes to bare `AcornBoundaryAudit.allowedAttributes` plus
 `@[specialize <ident>...]` (refusing numeric literals, qualified names,
 local or scoped modifiers, and unreviewed attributes), enforces multi-package
 proof/tooling isolation in compiled executing closures
 (`AcornArtifacts.execPackageImportAllowed`, blocking all eleven locked
 proof/tooling packages, `-verif`, \_verif, and Verif suffixes, and proof-only module
-prefixes), and refuses a proof hole through the build, where a warning is an
-error.
+prefixes), enforces bottom-up workspace package-tier imports, pure-tier
+capability lockdown (`acorn-contracts-exec`, `acorn-primitives`, and
+`acorn-candidate`), and fail-closed baseline-vs-candidate isolation across
+packages (`AcornModuleInventory.WorkspacePackageTier`,
+`AcornBoundaryAudit.importAllowedFor`, and
+`AcornBoundaryAudit.capabilityAllowedFor`), and refuses a proof hole through
+the build, where a warning is an error.
 
 **Project axioms.** RG1001 refuses an axiom declared in a claimed module. The tools
 make no such check.
@@ -2055,11 +2150,14 @@ check across compiled definitions.
 
 **Lean 4 module files: the tools cover more.** RG1013 refuses any claimed module
 whose file Lean did not elaborate as a Lean 4 `module` file. In addition,
-`lean-boundary-audit source` (`AcornBoundaryAudit.inspectModuleHeaders`)
+`lean-boundary-audit source` (`AcornBoundaryAudit.inspectModuleHeaders` and
+`AcornBoundaryAudit.inspectModuleHeaderAt`)
 enforces Lean 4 `module` headers across every tracked `.lean` source in
 AcornModuleInventory.allTrackedModules (covering Entry, `AcornRung1Archive` and
 all `AcornTools` modules outside Regula's claim as well as all claimed
-libraries, excluding `lean/lakefile.lean`) without allowNonModules overrides, refusing `meta`
+libraries, excluding `lean/lakefile.lean`) and across every tracked module of
+declared local workspace packages under `packages/` without allowNonModules
+overrides, refusing `meta`
 imports everywhere except `AcornTools.AxiomPins.Core`'s two reviewed imports
 (Lean.Elab.Command and Lean.Util.CollectAxioms) and refusing `import all`
 everywhere except Init modules and Regula.Contract in executing or proof
@@ -2080,8 +2178,12 @@ any claimed declaration carrying an unexempted replacement attribute
 initializer attribute (init or builtin\_init), and any exported (global or
 scoped) csimp entry registered in a claimed module whose theorem is not declared
 in any claimed module; only the verified safe half of a compiler-generated
-constructor-index pair is exempt. The theorem inventory refuses each
+constructor-index pair is exempt. The theorem inventory (`AcornTheoremCount.inventory`, loading admitted closures
+through `AcornTools.Artifacts`) refuses each
 declaration of a module of Acorn, AcornVerif, NativeApp, AcornDocument, Entry,
+declared local workspace packages under `packages/` (classified by
+`AcornTheoremCount.TheoremBucket` across *AcornContracts*, *AcornContractsVerif*,
+*AcornWorlds*, *AcornPrimitives*, and *AcornCandidate*),
 or (in `ownership-audit host-apps`) AcornViewer and AcornMicroduck
 that carries a replacement attribute or an extern attribute, whatever reaches it
 and whatever is proved about it, except that same verified compiler-generated
@@ -2152,11 +2254,21 @@ exposes `executables` via `@[expose]` while
 aggregating `anchors` and `entryUses` across domain shards in
 `lean/AcornTools/Ownership/*.lean` (checked fail-closed for shard completeness
 via `AcornModuleInventory.checkShardsCoveredPure` in
-`lean/AcornTools/OwnershipAudit.lean`). Likewise,
+`lean/AcornTools/OwnershipAudit.lean`, which merges root `lean/` modules with
+all declared local workspace packages — failing closed on module collisions,
+unsupported tooling/archive modules, or on-disk allowlisted packages absent
+from `lean/lake-manifest.json` — and checks anchors, entry contracts, and
+decision registrations against executing maintained modules across the merged
+workspace). Likewise,
 `lean/AcornTools/Boundary/Departures.lean` separates the blessed core register
 (`lean/AcornTools/Boundary/Departures/Blessed.lean`) from candidate departure
 manifests (`lean/AcornTools/Boundary/Departures/Candidates.lean`), checking
-shard completeness via `AcornModuleInventory.checkShardsCovered`. The
+shard completeness via `AcornModuleInventory.checkShardsCovered` and merging
+root and declared local executing workspace packages
+(`AcornDepartureAudit.mergeMaintainedPackages`,
+`AcornDepartureAudit.checkLocalPackagesCovered`, and
+`AcornDepartureAudit.checkQuarantineInventory`) so quarantine
+(`Acorn.Handcrafted`) inventory checks span the full executing workspace. The
 `executables` list is also the Lean owner of the executable names that the build
 order and `corpus-audit` read.
 
@@ -2289,12 +2401,17 @@ lean/.lake/build/bin/corpus-audit
 ```
 
 Inline backticked path claims under the checked source and infrastructure
-prefixes (`lean/`, `scripts/`, and retired top-level prefixes; not `docs/` or
+prefixes (`lean/`, `packages/`, `scripts/`, and retired top-level prefixes; not `docs/` or
 root files) are checked against Git's tracked inventory (`AcornDocument.check`
 in `lean/AcornTools/Corpus/Documents.lean`), inline backticked Lean declaration
 and module references outside fenced code blocks are resolved against the
-compiled active `lean/` environment (plus parsed deferred host-app sources in
-hot `corpus-audit`, or the compiled host-app modules in `viewer-audit`),
+compiled active `lean/` environment and declared local workspace package
+modules (excluding `.lake` build trees under allowlisted local workspace
+packages in `AcornCorpus.check`, resolving both `"git"` and allowlisted local
+`"path"` manifest dependencies in `AcornDocument.symbols` through
+`AcornArtifacts.validateManifestLayout`, plus parsed deferred host-app sources in
+hot `corpus-audit`, while `viewer-audit` checks compiled host-app modules over
+`lean/`),
 tracked `lean/AcornRung1Archive/` source declarations, and
 `AcornDocument.externalSymbols`, and the pinned mutation-audit digests and
 checksums in this guide and `docs/frontier.md` are checked against

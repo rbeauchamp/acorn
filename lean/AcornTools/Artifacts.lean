@@ -327,12 +327,24 @@ public def AdmittedArtifacts.importArtifacts (self : AdmittedArtifacts) : Import
     | some (irSig, ir) => .ofArrays #[#[self.oleanPath], #[irSig, ir]]
     | none => .ofArrays #[#[self.oleanPath], #[]]
 
+public inductive DepSource where
+  | git (rev : String)
+  | localPath (relDir : String)
+  deriving BEq, DecidableEq, Repr
+
+@[expose] public def DepSource.isLocalWorkspace : DepSource → Bool
+  | .git _ => false
+  | .localPath _ => true
+
 public structure LockedDep where
   name : Name
   dirName : String
   pkgDir : System.FilePath
-  rev : String
+  source : DepSource
   trackedFiles : Option (Std.HashSet String)
+
+@[expose] public def LockedDep.isLocalWorkspace (dep : LockedDep) : Bool :=
+  dep.source.isLocalWorkspace
 
 public structure ManifestInfo where
   pkgName : Name
@@ -491,6 +503,48 @@ private def verifyLockedDepGit (depDir realDep : System.FilePath)
     throw (IO.userError s!"dependency checkout {depDir} config or manifest is not tracked at {rev}")
   return tracked
 
+private def verifiedRepoRoot : IO System.FilePath := do
+  let topOut ← IO.Process.output {
+    cmd := "git", args := #["--no-optional-locks", "-C", ".", "rev-parse", "--show-toplevel"],
+    stdin := .null }
+  unless topOut.exitCode == 0 do
+    throw (IO.userError s!"git rev-parse --show-toplevel failed in lean directory: {topOut.stderr}")
+  let realRoot ← IO.FS.realPath (stripNewline topOut.stdout)
+  let realLean ← IO.FS.realPath "."
+  unless realLean == realRoot / "lean" do
+    throw (IO.userError "git root mismatch in lean directory")
+  return realRoot
+
+private def verifyLocalWorkspaceDep (realRepoRoot : System.FilePath)
+    (wp : AcornModuleInventory.WorkspacePackage) (configFile manifestFile : String)
+    (requireClean : Bool) : IO (System.FilePath × Std.HashSet String) := do
+  let packagesDir : System.FilePath := "../packages"
+  ensureRegularDir packagesDir
+  let realPackages ← IO.FS.realPath packagesDir
+  unless realPackages == realRepoRoot / "packages" do
+    throw (IO.userError
+      s!"local workspace packages root {packagesDir} resolves outside {realRepoRoot}/packages")
+  let depDir : System.FilePath := wp.relFromLean
+  ensureRegularDir depDir
+  let realDep ← IO.FS.realPath depDir
+  unless realDep == realPackages / wp.dirName do
+    throw (IO.userError
+      s!"local workspace package {depDir} resolves outside {realPackages}/{wp.dirName}")
+  if (← symlinkMetadata? (depDir / ".git")).isSome then
+    throw (IO.userError s!"local workspace package {depDir} must not contain a nested .git entry")
+  if (← symlinkMetadata? (depDir / ".lake" / "package-overrides.json")).isSome then
+    throw (IO.userError s!"unbound {depDir}/.lake/package-overrides.json; remove the ambient override")
+  let trackedArr ← AcornTrackedFiles.listTracked depDir wp.repoPrefix requireClean
+  let mut tracked : Std.HashSet String := {}
+  for rel in trackedArr do
+    tracked := tracked.insert rel
+  unless tracked.contains configFile && tracked.contains manifestFile do
+    throw (IO.userError
+      s!"local workspace package {depDir} config or manifest is not tracked at {wp.repoPrefix}")
+  discard (ensureNoSymlinkChain depDir [configFile] false)
+  discard (ensureNoSymlinkChain depDir [manifestFile] false)
+  return (realDep, tracked)
+
 public def unescapePkgName (raw : String) : String :=
   match raw.toList with
   | '«' :: rest =>
@@ -505,16 +559,57 @@ public def parseManifestPkgName (raw : String) : Except String Name := do
     throw s!"unsupported package name in lake-manifest.json: {raw}"
   return Name.str .anonymous clean
 
+public structure RawManifestEntry where
+  rawName : String
+  entryType : String
+  rev? : Option String := none
+  dir? : Option String := none
+  copy? : Option Bool := none
+  configFile : String
+  manifestFile : String
+  subDirIsNull : Bool
+  deriving BEq, DecidableEq
+
 public structure LockedPackageSpec where
   rawName : String
   dirName : String
-  rev : String
+  source : DepSource
   configFile : String
   manifestFile : String
-  deriving BEq
+  deriving BEq, DecidableEq
+
+@[expose] public def validateLocalWorkspaceDir (dirName relDir : String) :
+    Except String String := do
+  let some wp := AcornModuleInventory.localWorkspacePackageByDir? dirName
+    | throw s!"unlisted local workspace dependency: {dirName}"
+  unless relDir == wp.relFromLean do
+    throw s!"local workspace dependency {dirName} path {relDir} differs from expected {wp.relFromLean}"
+  return wp.relFromLean
+
+public def parseRawManifestEntry (entry : Json) : Except String RawManifestEntry := do
+  let obj ← entry.getObj?
+  let name ← entry.getObjValAs? String "name"
+  let entryType ← entry.getObjValAs? String "type"
+  let configFile ← entry.getObjValAs? String "configFile"
+  let manifestFile ← entry.getObjValAs? String "manifestFile"
+  let rev? ← match obj.get? "rev" with
+    | none => pure none
+    | some j => some <$> (fromJson? j : Except String String)
+  let dir? ← match obj.get? "dir" with
+    | none => pure none
+    | some j => some <$> (fromJson? j : Except String String)
+  let copy? ← match obj.get? "copy" with
+    | none => pure none
+    | some j => some <$> (fromJson? j : Except String Bool)
+  if entryType == "path" && (obj.get? "url").isSome then
+    throw s!"unexpected url field for local workspace dependency {name}"
+  let subDirIsNull ← match obj.get? "subDir" with
+    | none => pure (entryType == "path")
+    | some j => pure (j == Json.null)
+  return { rawName := name, entryType, rev?, dir?, copy?, configFile, manifestFile, subDirIsNull }
 
 public def validateManifestLayout (version rawPkgName packagesDir lakeDir : String)
-    (rawEntries : List (String × String × String × String × String × Bool)) :
+    (rawEntries : List RawManifestEntry) :
     Except String (List LockedPackageSpec) := do
   unless version == "1.3.0" && packagesDir == ".lake/packages" && lakeDir == ".lake" do
     throw "unsupported Lake lock layout in lake-manifest.json"
@@ -523,18 +618,43 @@ public def validateManifestLayout (version rawPkgName packagesDir lakeDir : Stri
     throw "empty locked dependency inventory in lake-manifest.json"
   let mut seenDirs : List String := []
   let mut specs : List LockedPackageSpec := []
-  for (rawName, entryType, rev, configFile, manifestFile, subDirIsNull) in rawEntries do
-    let dirName := unescapePkgName rawName
-    unless isSafeComponent dirName && !seenDirs.contains dirName && entryType == "git" do
-      throw s!"duplicate or unsupported locked dependency: {rawName}"
-    unless isSafeComponent configFile && isSafeComponent manifestFile do
-      throw s!"unsafe manifest filename for locked dependency {rawName}"
-    unless isHex40 rev do
-      throw s!"invalid locked revision for {rawName}"
-    unless subDirIsNull do
-      throw s!"unsupported subDir for locked dependency {rawName}"
+  for entry in rawEntries do
+    let dirName := unescapePkgName entry.rawName
+    unless isSafeComponent dirName && !seenDirs.contains dirName do
+      throw s!"duplicate or unsupported locked dependency: {entry.rawName}"
+    unless isSafeComponent entry.configFile && isSafeComponent entry.manifestFile do
+      throw s!"unsafe manifest filename for locked dependency {entry.rawName}"
+    unless entry.subDirIsNull do
+      throw s!"unsupported subDir for locked dependency {entry.rawName}"
+    let source ← match entry.entryType with
+      | "git" =>
+        unless entry.dir?.isNone && entry.copy?.isNone do
+          throw s!"unexpected path field for git dependency {entry.rawName}"
+        let some rev := entry.rev?
+          | throw s!"missing locked revision for {entry.rawName}"
+        unless isHex40 rev do
+          throw s!"invalid locked revision for {entry.rawName}"
+        pure (.git rev)
+      | "path" =>
+        unless entry.rev?.isNone do
+          throw s!"unexpected revision field for local workspace dependency {entry.rawName}"
+        unless entry.configFile == "lakefile.toml" do
+          throw s!"local workspace dependency {entry.rawName} configFile {entry.configFile} must be lakefile.toml"
+        unless entry.manifestFile == "lake-manifest.json" do
+          throw s!"local workspace dependency {entry.rawName} manifestFile {entry.manifestFile} must be lake-manifest.json"
+        if entry.copy? == some true then
+          throw s!"copy=true is forbidden for local workspace dependency {entry.rawName}"
+        let some relDir := entry.dir?
+          | throw s!"missing dir for local workspace dependency {entry.rawName}"
+        let checkedRel ← validateLocalWorkspaceDir dirName relDir
+        pure (.localPath checkedRel)
+      | _ =>
+        throw s!"duplicate or unsupported locked dependency: {entry.rawName}"
     seenDirs := dirName :: seenDirs
-    specs := { rawName, dirName, rev, configFile, manifestFile } :: specs
+    specs := {
+      rawName := entry.rawName, dirName, source,
+      configFile := entry.configFile, manifestFile := entry.manifestFile
+    } :: specs
   return specs.reverse
 
 public def admitManifest (requireClean : Bool := true)
@@ -542,6 +662,7 @@ public def admitManifest (requireClean : Bool := true)
   AcornTrackedFiles.ensureTrackedRegular "." "lean/" "Bootstrap.lean" requireClean
   AcornTrackedFiles.ensureTrackedRegular "." "lean/" "lakefile.lean" requireClean
   AcornTrackedFiles.ensureTrackedRegular "." "lean/" "lake-manifest.json" requireClean
+  let realRepoRoot ← verifiedRepoRoot
   ensureRegularDir ".lake"
   ensureRegularDir ".lake/packages"
   let realLake ← IO.FS.realPath ".lake"
@@ -560,15 +681,10 @@ public def admitManifest (requireClean : Bool := true)
   let packagesDir ← IO.ofExcept (lock.getObjValAs? String "packagesDir")
   let lakeDir ← IO.ofExcept (lock.getObjValAs? String "lakeDir")
   let packages ← IO.ofExcept (lock.getObjValAs? (Array Json) "packages")
-  let mut rawEntries : List (String × String × String × String × String × Bool) := []
+  let mut rawEntries : List RawManifestEntry := []
   for entry in packages do
-    let name ← IO.ofExcept (entry.getObjValAs? String "name")
-    let entryType ← IO.ofExcept (entry.getObjValAs? String "type")
-    let rev ← IO.ofExcept (entry.getObjValAs? String "rev")
-    let configFile ← IO.ofExcept (entry.getObjValAs? String "configFile")
-    let manifestFile ← IO.ofExcept (entry.getObjValAs? String "manifestFile")
-    let subDir ← IO.ofExcept (entry.getObjVal? "subDir")
-    rawEntries := (name, entryType, rev, configFile, manifestFile, subDir == Json.null) :: rawEntries
+    let parsed ← IO.ofExcept (parseRawManifestEntry entry)
+    rawEntries := parsed :: rawEntries
   let specs ← IO.ofExcept (validateManifestLayout version rawPkgName packagesDir lakeDir rawEntries.reverse)
   let mut seenNames : Array Name := #[]
   let mut deps : Array LockedDep := #[]
@@ -578,21 +694,35 @@ public def admitManifest (requireClean : Bool := true)
     unless !decoded.isAnonymous && dirName == spec.dirName && !seenNames.contains decoded do
       throw (IO.userError s!"duplicate or unsupported locked dependency: {spec.rawName}")
     seenNames := seenNames.push decoded
-    let depDir : System.FilePath := ".lake/packages" / dirName
-    ensureRegularDir depDir
-    let realDep ← IO.FS.realPath depDir
-    unless realDep == realPkgs / dirName do
-      throw (IO.userError s!"dependency checkout {depDir} resolves outside .lake/packages")
-    let trackedFiles ←
-      if let some gm ← symlinkMetadata? (depDir / ".git") then
-        unless gm.type == .dir || gm.type == .file do
-          throw (IO.userError s!"non-regular .git in dependency checkout: {depDir}")
-        some <$> verifyLockedDepGit depDir realDep spec.rev spec.configFile spec.manifestFile
-      else
-        pure none
-    discard (ensureNoSymlinkChain depDir [spec.configFile] false)
-    discard (ensureNoSymlinkChain depDir [spec.manifestFile] false)
-    deps := deps.push { name := decoded, dirName, pkgDir := depDir, rev := spec.rev, trackedFiles }
+    match spec.source with
+    | .git rev =>
+      let depDir : System.FilePath := ".lake/packages" / dirName
+      ensureRegularDir depDir
+      let realDep ← IO.FS.realPath depDir
+      unless realDep == realPkgs / dirName do
+        throw (IO.userError s!"dependency checkout {depDir} resolves outside .lake/packages")
+      let trackedFiles ←
+        if let some gm ← symlinkMetadata? (depDir / ".git") then
+          unless gm.type == .dir || gm.type == .file do
+            throw (IO.userError s!"non-regular .git in dependency checkout: {depDir}")
+          some <$> verifyLockedDepGit depDir realDep rev spec.configFile spec.manifestFile
+        else
+          pure none
+      discard (ensureNoSymlinkChain depDir [spec.configFile] false)
+      discard (ensureNoSymlinkChain depDir [spec.manifestFile] false)
+      deps := deps.push { name := decoded, dirName, pkgDir := depDir, source := .git rev, trackedFiles }
+    | .localPath relDir =>
+      let some wp := AcornModuleInventory.localWorkspacePackageByDir? dirName
+        | throw (IO.userError s!"unlisted local workspace dependency: {dirName}")
+      unless relDir == wp.relFromLean do
+        throw (IO.userError
+          s!"local workspace dependency {dirName} path {relDir} differs from expected {wp.relFromLean}")
+      let (realDep, tracked) ←
+        verifyLocalWorkspaceDep realRepoRoot wp spec.configFile spec.manifestFile requireClean
+      deps := deps.push {
+        name := decoded, dirName, pkgDir := realDep,
+        source := .localPath relDir, trackedFiles := some tracked
+      }
   return { pkgName, rawPkgName, deps }
 
 public def newGuardContext (allModules : Array Name) (requireClean : Bool := true)
@@ -823,11 +953,16 @@ private def verifyDepFiles (deps : Array LockedDep) (mod : Name) (text : String)
   unless hasSuffixParts relSrcParts leanParts do
     throw (IO.userError s!"module {text}: dependency source {sourcePath} disagrees with module suffix \
       {String.intercalate "/" leanParts}")
-  if let some tracked := dep.trackedFiles then
+  match dep.trackedFiles with
+  | some tracked =>
     let relSrc := String.intercalate "/" relSrcParts
     unless tracked.contains relSrc do
       throw (IO.userError s!"module {text}: dependency source {sourcePath} is not a stage-0 tracked \
         file of {dep.pkgDir}")
+  | none =>
+    if dep.isLocalWorkspace then
+      throw (IO.userError
+        s!"module {text}: local workspace package {dep.pkgDir} lacks tracked file inventory")
   let realAnswered ← try
     ensureContainedLibArtifact dep.pkgDir parts "olean" answeredPath
   catch error =>
@@ -905,6 +1040,9 @@ public def verifyClosure (ctx : GuardContext) (module : Name) : IO (NameMap Veri
       pure (System.FilePath.mk ".", none, found, realAns)
     else
       let (dep, found, realAns) ← verifyDepFiles ctx.deps module text rootSource rootOLeanAns
+      if dep.isLocalWorkspace && !rootIsModule then
+        throw (IO.userError
+          s!"module {text}: local workspace package {dep.dirName} module must use Lean 4 module header")
       pure (dep.pkgDir, some dep.name, found, realAns)
 
   let mut verified : NameMap VerifiedMod := {}
@@ -947,6 +1085,9 @@ public def verifyClosure (ctx : GuardContext) (module : Name) : IO (NameMap Veri
       pure (System.FilePath.mk ".", none, found, realAns)
     else
       let (dep, found, realAns) ← verifyDepFiles ctx.deps imp impText impLean impOLean
+      if dep.isLocalWorkspace && !impIsModule then
+        throw (IO.userError
+          s!"module {impText}: local workspace package {dep.dirName} module must use Lean 4 module header")
       pure (dep.pkgDir, some dep.name, found, realAns)
     if impIsModule then
       needCompanions := needCompanions.push
@@ -1100,8 +1241,17 @@ public def admitCoreModules (ctx : GuardContext) (verified : NameMap VerifiedMod
     throw (IO.userError s!"no admitted core toolchain modules found under {ctx.sysrootLib}")
   return out
 
+private def trackedContainsModule (tracked : Std.HashSet String) (mod : Name) : Bool :=
+  match moduleComponents? mod >>= fun parts => moduleFileParts? parts "lean" with
+  | none => false
+  | some leanParts =>
+    let rel := String.intercalate "/" leanParts
+    tracked.contains rel ||
+      tracked.fold (init := false) fun acc p => acc || p.endsWith ("/" ++ rel)
+
 private partial def walkPkgLibDir (pkgDir : System.FilePath) (pkgName? : Option Name)
     (allRootModules : Array Name) (requireModule : Name → Bool)
+    (trackedSourceSet? : Option (Std.HashSet String))
     (dir realDir : System.FilePath) (prefixMod : Name) (acc : NameMap VerifiedMod) :
     IO (NameMap VerifiedMod) := do
   let entries ← dir.readDir
@@ -1130,6 +1280,10 @@ private partial def walkPkgLibDir (pkgDir : System.FilePath) (pkgName? : Option 
           throw (IO.userError s!"dependency {depName} module {mod} collides with root module")
         if out.contains mod then
           throw (IO.userError s!"duplicate module {mod} across locked dependencies ({depName})")
+        if let some tracked := trackedSourceSet? then
+          unless trackedContainsModule tracked mod do
+            throw (IO.userError
+              s!"untracked local workspace build artifact: {mod} in {depName}")
       let art ← admitArtifactInDir true dir realDir regFiles mod stem (requireModule mod)
       out := out.insert mod { pkgDir, pkgName?, artifacts := art }
   for subName in subDirs do
@@ -1140,11 +1294,13 @@ private partial def walkPkgLibDir (pkgDir : System.FilePath) (pkgName? : Option 
     let realSub ← IO.FS.realPath subDir
     unless realSub == realDir / subName do
       throw (IO.userError s!"build library directory {subDir} resolves outside {realDir}")
-    out ← walkPkgLibDir pkgDir pkgName? allRootModules requireModule subDir realSub subMod out
+    out ← walkPkgLibDir pkgDir pkgName? allRootModules requireModule trackedSourceSet?
+      subDir realSub subMod out
   return out
 
 private def admitPkgLibTree (pkgDir : System.FilePath) (pkgName? : Option Name)
     (allRootModules : Array Name) (requireModule : Name → Bool) (allowMissingDir : Bool)
+    (trackedSourceSet? : Option (Std.HashSet String))
     (acc : NameMap VerifiedMod) : IO (NameMap VerifiedMod) := do
   let libDir := pkgDir / ".lake" / "build" / "lib" / "lean"
   match ← symlinkMetadata? libDir with
@@ -1157,7 +1313,8 @@ private def admitPkgLibTree (pkgDir : System.FilePath) (pkgName? : Option Name)
     let realLib ← IO.FS.realPath checkedLib
     unless realLib == realPkg / ".lake" / "build" / "lib" / "lean" do
       throw (IO.userError s!"build library {checkedLib} resolves outside {pkgDir}")
-    walkPkgLibDir pkgDir pkgName? allRootModules requireModule checkedLib realLib .anonymous acc
+    walkPkgLibDir pkgDir pkgName? allRootModules requireModule trackedSourceSet?
+      checkedLib realLib .anonymous acc
 
 public def admitBuildClosure (ctx : GuardContext) (requiredRoots : Array Name)
     (requireModule : Name → Bool := fun _ => false)
@@ -1166,11 +1323,18 @@ public def admitBuildClosure (ctx : GuardContext) (requiredRoots : Array Name)
   if (← symlinkMetadata? ".lake/build/lib/lean").isSome || !requiredRoots.isEmpty then
     let allowMissingRoot := requiredRoots.isEmpty ||
       requiredRoots.all (fun m => isToolchainPrefix m || !ctx.allModules.contains m)
-    verified ← admitPkgLibTree "." none ctx.allModules requireModule allowMissingRoot verified
+    verified ← admitPkgLibTree "." none ctx.allModules requireModule allowMissingRoot none verified
   if includeDeps then
     for dep in ctx.deps do
+      let depRequireModule : Name → Bool :=
+        if dep.isLocalWorkspace then (fun _ => true) else (fun _ => false)
+      let depTracked? : Option (Std.HashSet String) :=
+        if dep.isLocalWorkspace then dep.trackedFiles else none
+      if dep.isLocalWorkspace && depTracked?.isNone then
+        throw (IO.userError
+          s!"local workspace package {dep.dirName} lacks tracked file inventory")
       verified ← admitPkgLibTree dep.pkgDir (some dep.name) ctx.allModules
-        (fun _ => false) true verified
+        depRequireModule true depTracked? verified
   let coreArtifacts ← admitCoreModules ctx verified
   for root in requiredRoots do
     unless verified.contains root || coreArtifacts.contains root do
@@ -1383,22 +1547,78 @@ private theorem selfCheck_parseManifestPkgName :
   ⟨by decide, by decide, rfl, rfl⟩
 
 private theorem selfCheck_validateManifestLayout :
+    let validSha := "0123456789abcdef0123456789abcdef01234567"
+    let gitEntry (name : String) (rev : String := validSha) (subDirIsNull : Bool := true) :
+        RawManifestEntry :=
+      { rawName := name, entryType := "git", rev? := some rev,
+        configFile := "lakefile.toml", manifestFile := "lake-manifest.json", subDirIsNull }
+    let pathEntry (name dir : String) (copy? : Option Bool := some false)
+        (subDirIsNull : Bool := true) (rev? : Option String := none) : RawManifestEntry :=
+      { rawName := name, entryType := "path", rev?, dir? := some dir, copy?,
+        configFile := "lakefile.toml", manifestFile := "lake-manifest.json", subDirIsNull }
     (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake" []).isOk = false ∧
     (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
-      [("dep", "path", "0123456789abcdef0123456789abcdef01234567", "lakefile.lean", "lake-manifest.json", true)]).isOk = false ∧
+      [pathEntry "dep" "../packages/dep"]).isOk = false ∧
     (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
-      [("dep", "git", "not-a-sha", "lakefile.lean", "lake-manifest.json", true)]).isOk = false ∧
+      [gitEntry "dep" "not-a-sha"]).isOk = false ∧
     (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
-      [("dep", "git", "0123456789abcdef0123456789abcdef01234567", "lakefile.lean", "lake-manifest.json", false)]).isOk = false ∧
+      [gitEntry "dep" validSha false]).isOk = false ∧
     (validateManifestLayout "1.3.0" "acorn" "custom/packages" ".lake"
-      [("dep", "git", "0123456789abcdef0123456789abcdef01234567", "lakefile.lean", "lake-manifest.json", true)]).isOk = false ∧
+      [gitEntry "dep"]).isOk = false ∧
     (validateManifestLayout "1.3.0" "acorn" ".lake/packages" "custom-lake"
-      [("dep", "git", "0123456789abcdef0123456789abcdef01234567", "lakefile.lean", "lake-manifest.json", true)]).isOk = false ∧
+      [gitEntry "dep"]).isOk = false ∧
     (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
-      [("dep", "git", "0123456789abcdef0123456789abcdef01234567", "lakefile.lean", "lake-manifest.json", true),
-       ("«dep»", "git", "0123456789abcdef0123456789abcdef01234567", "lakefile.lean", "lake-manifest.json", true)]).isOk = false ∧
+      [gitEntry "dep", gitEntry "«dep»"]).isOk = false ∧
     (validateManifestLayout "1.3.0" "other-pkg" ".lake/packages" ".lake"
-      [("«lean-intent»", "git", "0123456789abcdef0123456789abcdef01234567", "lakefile.toml", "lake-manifest.json", true)]).isOk = true := by
+      [gitEntry "«lean-intent»"]).isOk = true ∧
+    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake" [
+      gitEntry "«lean-intent»",
+      pathEntry "«acorn-contracts-exec»" "../packages/acorn-contracts-exec" (some false),
+      pathEntry "«acorn-contracts-verif»" "../packages/acorn-contracts-verif" none,
+      pathEntry "«acorn-worlds»" "../packages/acorn-worlds" (some false),
+      pathEntry "«acorn-primitives»" "../packages/acorn-primitives" (some false)]).isOk = true ∧
+    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
+      [pathEntry "«acorn-contracts-exec»" "../outside/acorn-contracts-exec"]).isOk = false ∧
+    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
+      [pathEntry "«acorn-contracts-exec»" "/tmp/packages/acorn-contracts-exec"]).isOk = false ∧
+    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
+      [pathEntry "«acorn-contracts-exec»" "../../packages/acorn-contracts-exec"]).isOk = false ∧
+    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
+      [pathEntry "«acorn-contracts-exec»" "../packages/../packages/acorn-contracts-exec"]).isOk = false ∧
+    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
+      [pathEntry "«acorn-contracts-exec»" "../packages/./acorn-contracts-exec"]).isOk = false ∧
+    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
+      [pathEntry "«acorn-contracts-exec»" "../packages/acorn-contracts-exec/"]).isOk = false ∧
+    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
+      [pathEntry "«acorn-contracts-exec»" "../packages/acorn-worlds"]).isOk = false ∧
+    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
+      [pathEntry "«acorn-contracts-exec»" "../packages/acorn-contracts-exec" (some true)]).isOk = false ∧
+    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
+      [pathEntry "«acorn-contracts-exec»" "../packages/acorn-contracts-exec" (some false) false]).isOk = false ∧
+    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
+      [pathEntry "«acorn-contracts-exec»" "../packages/acorn-contracts-exec" (some false) true (some validSha)]).isOk = false ∧
+    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
+      [{ rawName := "«acorn-contracts-exec»", entryType := "path", dir? := none,
+         configFile := "lakefile.toml", manifestFile := "lake-manifest.json", subDirIsNull := true }]).isOk = false ∧
+    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
+      [{ rawName := "«acorn-contracts-exec»", entryType := "path",
+         dir? := some "../packages/acorn-contracts-exec", copy? := some false,
+         configFile := "other.lean", manifestFile := "lake-manifest.json", subDirIsNull := true }]).isOk = false ∧
+    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
+      [{ rawName := "«acorn-contracts-exec»", entryType := "path",
+         dir? := some "../packages/acorn-contracts-exec", copy? := some false,
+         configFile := "lakefile.lean", manifestFile := "lake-manifest.json", subDirIsNull := true }]).isOk = false ∧
+    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
+      [{ rawName := "«acorn-contracts-exec»", entryType := "path",
+         dir? := some "../packages/acorn-contracts-exec", copy? := some false,
+         configFile := "lakefile.toml", manifestFile := "other-manifest.json", subDirIsNull := true }]).isOk = false ∧
+    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
+      [gitEntry "«acorn-contracts-exec»",
+       pathEntry "acorn-contracts-exec" "../packages/acorn-contracts-exec"]).isOk = false ∧
+    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
+      [pathEntry "mathlib" "../packages/mathlib"]).isOk = false ∧
+    (DepSource.git validSha).isLocalWorkspace = false ∧
+    (DepSource.localPath "../packages/acorn-contracts-exec").isLocalWorkspace = true := by
   decide
 
 private theorem selfCheck_proofOnly_packages_and_modules :

@@ -4,6 +4,7 @@ public import Lean
 import AcornDocument
 import Acorn.Digits
 import Acorn.Host.Telemetry.CoreTelemetry
+import AcornTools.Artifacts
 import AcornTools.ModuleInventory
 import AcornTools.Ownership
 import AcornTools.TrackedFiles
@@ -155,7 +156,7 @@ def spans (text : String) : List String := Id.run do
   return result.reverse
 
 private def pathPrefixes : List String := ["src/", "scripts/", "viewer/src/", "viewer/static/",
-  "lean/", "site/", "gates/", "studies/", "evidence/"]
+  "lean/", "packages/", "site/", "gates/", "studies/", "evidence/"]
 
 private def braceExpand (path : String) : Except String (List String) := do
   match path.splitOn "{" with
@@ -669,6 +670,11 @@ def symbolsFrom (env : Environment) (selection : Array Name)
     preludeRootTypes, preludeOps
   }
 
+private def manifestLibSearchPathStr (spec : AcornArtifacts.LockedPackageSpec) : String :=
+  match spec.source with
+  | .git _ => s!"lean/.lake/packages/{spec.dirName}/.lake/build/lib/lean"
+  | .localPath _ => s!"packages/{spec.dirName}/.lake/build/lib/lean"
+
 unsafe def symbols (selection : Array Name) (extraTokens : List String := [])
     (allowDeferredHostApps : Bool := false) : IO SymbolInventory := do
   let package : System.FilePath := "lean"
@@ -678,18 +684,31 @@ unsafe def symbols (selection : Array Name) (extraTokens : List String := [])
   unless setup.exitCode == 0 do throw (IO.userError setup.stderr)
   let sysroot : System.FilePath := setup.stdout.trimAscii.toString
   AcornTrackedFiles.ensureTrackedRegular "." "" "lean/lake-manifest.json"
+  if (← AcornArtifacts.symlinkMetadata? (package / ".lake/package-overrides.json")).isSome then
+    throw (IO.userError "unbound lean/.lake/package-overrides.json; remove the ambient override")
   let lock ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile (package / "lake-manifest.json")))
+  let version ← IO.ofExcept (lock.getObjValAs? String "version")
+  let rawPkgName ← IO.ofExcept (lock.getObjValAs? String "name")
+  let packagesDir ← IO.ofExcept (lock.getObjValAs? String "packagesDir")
+  let lakeDir ← IO.ofExcept (lock.getObjValAs? String "lakeDir")
   let dependencies ← IO.ofExcept (lock.getObjValAs? (Array Lean.Json) "packages")
-  let mut paths := [package / ".lake/build/lib/lean"]
-  let mut seenDeps : Std.HashSet String := {}
+  let mut rawEntries : List AcornArtifacts.RawManifestEntry := []
   for dependency in dependencies do
-    let name := (← IO.ofExcept (dependency.getObjValAs? String "name")).toName.toString
-      (escape := false)
-    if name.isEmpty || name == "." || name == ".." || seenDeps.contains name ||
-        !name.toList.all (fun c => c.isAlphanum || c == '-' || c == '_' || c == '.') then
-      throw (IO.userError s!"duplicate or unsupported locked dependency directory: {name}")
-    seenDeps := seenDeps.insert name
-    paths := paths ++ [package / ".lake/packages" / name / ".lake/build/lib/lean"]
+    let parsed ← IO.ofExcept (AcornArtifacts.parseRawManifestEntry dependency)
+    rawEntries := parsed :: rawEntries
+  let specs ← IO.ofExcept
+    (AcornArtifacts.validateManifestLayout version rawPkgName packagesDir lakeDir rawEntries.reverse)
+  let mut paths := [package / ".lake/build/lib/lean"]
+  for spec in specs do
+    match spec.source with
+    | .git _ => pure ()
+    | .localPath _ =>
+      let pkgRel := s!"packages/{spec.dirName}"
+      AcornTrackedFiles.ensureRegularDir "." pkgRel
+      if (← AcornArtifacts.symlinkMetadata? (System.FilePath.mk pkgRel / ".lake/package-overrides.json")).isSome then
+        throw (IO.userError
+          s!"unbound {pkgRel}/.lake/package-overrides.json; remove the ambient override")
+    paths := paths ++ [System.FilePath.mk (manifestLibSearchPathStr spec)]
   searchPathRef.set (paths ++ [← getLibDir sysroot])
   enableInitializersExecution
   let owners := selection.filter fun owner =>
@@ -903,5 +922,24 @@ unsafe def check (documents : Array (String × String)) (selection : Array Name)
         IO.eprintln s!"{path}: `{span}`: {error}"
         failures := failures + 1
   unless failures == 0 do throw (IO.userError s!"{failures} document reference failures")
+
+private theorem selfCheck_manifestLibSearchPath :
+    pathPrefixes.contains "packages/" = true ∧
+    manifestLibSearchPathStr {
+      rawName := "mathlib", dirName := "mathlib",
+      source := .git "0123456789abcdef0123456789abcdef01234567",
+      configFile := "lakefile.lean", manifestFile := "lake-manifest.json"
+    } = "lean/.lake/packages/mathlib/.lake/build/lib/lean" ∧
+    manifestLibSearchPathStr {
+      rawName := "«acorn-contracts-exec»", dirName := "acorn-contracts-exec",
+      source := .localPath "../packages/acorn-contracts-exec",
+      configFile := "lakefile.toml", manifestFile := "lake-manifest.json"
+    } = "packages/acorn-contracts-exec/.lake/build/lib/lean" ∧
+    manifestLibSearchPathStr {
+      rawName := "«acorn-contracts-verif»", dirName := "acorn-contracts-verif",
+      source := .localPath "../packages/acorn-contracts-verif",
+      configFile := "lakefile.toml", manifestFile := "lake-manifest.json"
+    } = "packages/acorn-contracts-verif/.lake/build/lib/lean" := by
+  decide
 
 end AcornDocument

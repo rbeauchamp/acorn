@@ -2,6 +2,12 @@
 set -euo pipefail
 
 cleanup_paths=()
+LOCAL_WORKSPACE_PACKAGES=(
+  acorn-contracts-exec
+  acorn-contracts-verif
+  acorn-worlds
+  acorn-primitives
+)
 # Invoked by the EXIT trap; older ShellCheck does not trace trap callbacks.
 # shellcheck disable=SC2317,SC2329
 cleanup_temps() {
@@ -224,12 +230,52 @@ admit_pkg_lake_containment() {
   fi
 }
 
+packages_root_present() {
+  local root="$1" real_root real_pkgs entry entry_name allowed found
+  if [[ ! -e "$root/packages" && ! -L "$root/packages" ]]; then
+    return 1
+  fi
+  [[ ! -L "$root/packages" && -d "$root/packages" ]] ||
+    fail "packages is not a real directory"
+  real_root=$(cd "$root" && pwd -P) || fail "failed to resolve repository root: $root"
+  real_pkgs=$(cd "$root/packages" && pwd -P) || fail "failed to resolve packages directory"
+  [[ "$real_pkgs" == "$real_root/packages" ]] ||
+    fail "packages resolves outside workspace: $real_pkgs"
+  while IFS= read -r -d '' entry; do
+    entry_name="${entry##*/}"
+    found=0
+    for allowed in "${LOCAL_WORKSPACE_PACKAGES[@]}"; do
+      if [[ "$entry_name" == "$allowed" ]]; then
+        found=1
+        break
+      fi
+    done
+    (( found == 1 )) || fail "unadmitted entry in packages/: $entry_name"
+  done < <(
+    shopt -s nullglob dotglob
+    for entry in "$real_pkgs"/*; do
+      printf '%s\0' "$entry"
+    done
+  )
+  return 0
+}
+
 admit_lake_dirs() {
-  local root="$1" require_clean="$2" workspace="$3"
+  local root="$1" require_clean="$2" workspace="$3" pkg
   verify_repo_root "$root" "$require_clean"
   case "$workspace" in
     lean)
-      admit_pkg_lake_containment "$root" lean 1 ;;
+      admit_pkg_lake_containment "$root" lean 1 1
+      if packages_root_present "$root"; then
+        for pkg in "${LOCAL_WORKSPACE_PACKAGES[@]}"; do
+          if [[ -e "$root/packages/$pkg" || -L "$root/packages/$pkg" ]]; then
+            admit_pkg_lake_containment "$root" "packages/$pkg" 1 1
+          fi
+        done
+      fi ;;
+    packages/acorn-contracts-exec|packages/acorn-contracts-verif|packages/acorn-worlds|packages/acorn-primitives)
+      packages_root_present "$root" || fail "missing local workspace root packages/ for $workspace"
+      admit_pkg_lake_containment "$root" "$workspace" 1 1 ;;
     *)
       fail "unsupported workspace selector: $workspace" ;;
   esac
@@ -279,8 +325,16 @@ validate_tracked_subtree() {
 }
 
 clean_acorn_config_cache() {
-  local root="$1" pkg="$2" real_root config_dir sub idx trace olean work status=0 line
+  local root="$1" pkg="$2" real_root config_dir sub idx trace olean work status=0 line expected_name=''
   local -a candidates
+  case "$pkg" in
+    lean)
+      expected_name='acorn' ;;
+    packages/acorn-contracts-exec|packages/acorn-contracts-verif|packages/acorn-worlds|packages/acorn-primitives)
+      expected_name="${pkg#packages/}" ;;
+    *)
+      fail "unsupported package selector for config cache cleanup: $pkg" ;;
+  esac
   real_root=$(cd "$root" && pwd -P) || fail "failed to resolve repository root: $root"
   config_dir="$real_root/$pkg/.lake/config"
   [[ -d "$config_dir" && ! -L "$config_dir" ]] || return 0
@@ -307,27 +361,31 @@ import Lean.Data.Json.FromToJson.Basic
 
 open Lean
 
-def checkPair (idxStr : String) (tracePath : System.FilePath) : IO Bool := do
+def checkPair (expectedName idxStr : String) (tracePath : System.FilePath) : IO Bool := do
   let some idx := idxStr.toNat? | return false
   let content ← try IO.FS.readFile tracePath catch _ => return false
   let .ok json := Json.parse content | return false
   let some traceIdx := (json.getObjValAs? Nat "idx").toOption | return false
   let some traceName := (json.getObjValAs? String "name").toOption | return false
   if traceIdx != idx then return false
-  return idx == 0 && (traceName == "[anonymous]" || traceName == "acorn")
+  return idx == 0 &&
+    (traceName == "[anonymous]" || traceName == expectedName || traceName == s!"«{expectedName}»")
 
-def checkAll : List String → IO Unit
+def checkAll (expectedName : String) : List String → IO Unit
   | idxStr :: path :: tail => do
-    if ← checkPair idxStr path then
+    if ← checkPair expectedName idxStr path then
       IO.println idxStr
-    checkAll tail
+    checkAll expectedName tail
   | _ => pure ()
 
 def main (args : List String) : IO UInt32 := do
-  checkAll args
-  return 0
+  match args with
+  | expectedName :: rest =>
+    checkAll expectedName rest
+    return 0
+  | [] => return 2
 EOF
-  (cd "$real_root/lean" && lean -DwarningAsError=true -DautoImplicit=false --run "$work/check_traces.lean" "${candidates[@]}") > "$work/matches.txt" || status=$?
+  (cd "$real_root/lean" && lean -DwarningAsError=true -DautoImplicit=false --run "$work/check_traces.lean" "$expected_name" "${candidates[@]}") > "$work/matches.txt" || status=$?
   if [[ "$status" == 0 ]]; then
     while IFS= read -r line; do
       [[ "$line" =~ ^[0-9]+$ ]] || continue
@@ -342,6 +400,7 @@ EOF
 
 sync_config() {
   local root="$1" require_clean="$2" for_regula="$3" admit_manifest="${4:-0}" real_root tracked_tmp stage_tmp stamp
+  local pkg pkg_rel pkg_stamp pkg_tracked_tmp pkg_stage_tmp
   verify_repo_root "$root" "$require_clean"
   real_root=$(cd "$root" && pwd -P) || fail "failed to resolve repository root: $root"
   admit_one_file "$real_root" lean/lakefile.lean
@@ -366,6 +425,41 @@ sync_config() {
     mv -f "$stage_tmp" "$stamp"
   fi
   rm -f "$tracked_tmp"
+  if packages_root_present "$real_root"; then
+    for pkg in "${LOCAL_WORKSPACE_PACKAGES[@]}"; do
+      pkg_rel="packages/$pkg"
+      if [[ -e "$real_root/$pkg_rel" || -L "$real_root/$pkg_rel" ]]; then
+        [[ ! -L "$real_root/$pkg_rel" && -d "$real_root/$pkg_rel" ]] ||
+          fail "$pkg_rel is not a real directory"
+        [[ ! -e "$real_root/$pkg_rel/.git" && ! -L "$real_root/$pkg_rel/.git" ]] ||
+          fail "$pkg_rel must not contain a nested .git entry"
+        admit_one_file "$real_root" "$pkg_rel/lakefile.toml"
+        admit_one_file "$real_root" "$pkg_rel/lake-manifest.json"
+        admit_one_file "$real_root" "$pkg_rel/lean-toolchain"
+        cmp -s "$real_root/lean/lean-toolchain" "$real_root/$pkg_rel/lean-toolchain" ||
+          fail "$pkg_rel/lean-toolchain differs from lean/lean-toolchain"
+        if [[ "$for_regula" == 1 ]]; then
+          [[ ! -e "$real_root/$pkg_rel/lakefile.lean" && ! -L "$real_root/$pkg_rel/lakefile.lean" ]] ||
+            fail "unexpected $pkg_rel/lakefile.lean shadowing $pkg_rel/lakefile.toml"
+        fi
+        admit_pkg_lake_containment "$real_root" "$pkg_rel" 1 1
+        mkdir -p "$real_root/$pkg_rel/.lake"
+        admit_pkg_lake_containment "$real_root" "$pkg_rel" 1 1
+        pkg_stamp="$real_root/$pkg_rel/.lake/acorn-tracked-modules.z"
+        pkg_tracked_tmp=$(mktemp "${TMPDIR:-/tmp}/acorn-pkg-tracked-modules.z.XXXXXX")
+        cleanup_paths+=("$pkg_tracked_tmp")
+        validate_tracked_subtree "$real_root/$pkg_rel" "$pkg_rel" "$pkg_tracked_tmp" 1 0
+        if [[ ! -f "$pkg_stamp" ]] || ! cmp -s "$pkg_tracked_tmp" "$pkg_stamp"; then
+          clean_acorn_config_cache "$real_root" "$pkg_rel"
+          pkg_stage_tmp=$(mktemp "$real_root/$pkg_rel/.lake/acorn-tracked-modules.z.XXXXXX")
+          cleanup_paths+=("$pkg_stage_tmp")
+          cp -f "$pkg_tracked_tmp" "$pkg_stage_tmp"
+          mv -f "$pkg_stage_tmp" "$pkg_stamp"
+        fi
+        rm -f "$pkg_tracked_tmp"
+      fi
+    done
+  fi
   if [[ "$admit_manifest" == 1 ]]; then
     admit_lean_manifest "$real_root"
   fi
@@ -377,6 +471,8 @@ admit_lean_manifest() {
   cleanup_paths+=("$work")
   work=$(cd "$work" && pwd -P)
   cat > "$work/admit_manifest.lean" <<'EOF'
+import Lean.Data.Json.Parser
+import Lean.Data.Json.FromToJson.Basic
 import Lake.CLI.Main
 import Lake.Load.Manifest
 
@@ -389,9 +485,78 @@ def safeComponent (value : String) : Bool :=
 def isHex40 (value : String) : Bool :=
   value.length == 40 && value.toList.all (fun c => c.isDigit || ('a' ≤ c && c ≤ 'f'))
 
+def unescapePkgName (raw : String) : String :=
+  match raw.toList with
+  | '«' :: rest =>
+    match rest.reverse with
+    | '»' :: innerRev => String.ofList innerRev.reverse
+    | _ => raw
+  | _ => raw
+
+def allowedLocalWorkspacePackages : List String :=
+  ["acorn-contracts-exec", "acorn-contracts-verif", "acorn-worlds", "acorn-primitives"]
+
 def symlinkMetadata? (path : System.FilePath) : IO (Option IO.FS.Metadata) :=
   try some <$> path.symlinkMetadata catch error =>
     if error matches .noFileOrDirectory .. then pure none else throw error
+
+def checkRawManifestJson (leanManifestPath : System.FilePath) : IO Unit := do
+  let lock ← IO.ofExcept (Json.parse (← IO.FS.readFile leanManifestPath))
+  let version ← IO.ofExcept (lock.getObjValAs? String "version")
+  let pkgName ← IO.ofExcept (lock.getObjValAs? String "name")
+  let packagesDir ← IO.ofExcept (lock.getObjValAs? String "packagesDir")
+  let lakeDir ← IO.ofExcept (lock.getObjValAs? String "lakeDir")
+  unless version == "1.3.0" && pkgName == "acorn" &&
+      packagesDir == ".lake/packages" && lakeDir == ".lake" do
+    throw (IO.userError "unsupported raw lean/lake-manifest.json header")
+  let packages ← IO.ofExcept (lock.getObjValAs? (Array Json) "packages")
+  if packages.isEmpty then
+    throw (IO.userError "empty raw manifest package inventory")
+  let mut seenDirs : Std.HashSet String := {}
+  for entry in packages do
+    let obj ← IO.ofExcept entry.getObj?
+    let rawName ← IO.ofExcept (entry.getObjValAs? String "name")
+    let dirName := unescapePkgName rawName
+    unless safeComponent dirName && !seenDirs.contains dirName do
+      throw (IO.userError s!"duplicate or unsafe raw manifest package directory: {rawName}")
+    seenDirs := seenDirs.insert dirName
+    let entryType ← IO.ofExcept (entry.getObjValAs? String "type")
+    let cfgStr ← IO.ofExcept (entry.getObjValAs? String "configFile")
+    let manStr ← IO.ofExcept (entry.getObjValAs? String "manifestFile")
+    unless safeComponent cfgStr && safeComponent manStr do
+      throw (IO.userError s!"unsafe configFile or manifestFile for {rawName}")
+    match entryType with
+    | "git" =>
+      unless (obj.get? "dir").isNone && (obj.get? "copy").isNone do
+        throw (IO.userError s!"unexpected path field for git dependency {rawName}")
+      let rev ← IO.ofExcept (entry.getObjValAs? String "rev")
+      unless isHex40 rev do
+        throw (IO.userError s!"invalid git revision for {rawName}")
+      let subDir ← IO.ofExcept (entry.getObjVal? "subDir")
+      unless subDir == Json.null do
+        throw (IO.userError s!"unsupported subDir for git dependency {rawName}")
+    | "path" =>
+      unless (obj.get? "rev").isNone && (obj.get? "url").isNone do
+        throw (IO.userError s!"unexpected git field for local workspace dependency {rawName}")
+      unless cfgStr == "lakefile.toml" do
+        throw (IO.userError s!"local workspace dependency {rawName} configFile {cfgStr} must be lakefile.toml")
+      unless manStr == "lake-manifest.json" do
+        throw (IO.userError s!"local workspace dependency {rawName} manifestFile {manStr} must be lake-manifest.json")
+      if let some subDir := obj.get? "subDir" then
+        unless subDir == Json.null do
+          throw (IO.userError s!"unsupported subDir for local workspace dependency {rawName}")
+      if let some copyJson := obj.get? "copy" then
+        let copy ← IO.ofExcept (fromJson? copyJson : Except String Bool)
+        if copy then
+          throw (IO.userError s!"copy=true is forbidden for local workspace dependency {rawName}")
+      unless allowedLocalWorkspacePackages.contains dirName do
+        throw (IO.userError s!"unlisted local workspace dependency: {rawName}")
+      let dir ← IO.ofExcept (entry.getObjValAs? String "dir")
+      let expected := s!"../packages/{dirName}"
+      unless dir == expected do
+        throw (IO.userError s!"local workspace dependency {rawName} path {dir} differs from expected {expected}")
+    | _ =>
+      throw (IO.userError s!"unsupported manifest entry type for {rawName}: {entryType}")
 
 def checkManifestEntries (manifest : Manifest) :
     IO (Std.HashMap Name PackageEntry) := do
@@ -421,14 +586,24 @@ def checkManifestEntries (manifest : Manifest) :
         throw (IO.userError s!"invalid git revision for {entry.name}")
       unless subDir?.isNone do
         throw (IO.userError s!"unsupported subDir for git dependency {entry.name}")
-    | .path .. =>
-      throw (IO.userError s!"unsupported path package entry: {entry.name}")
+    | .path dir copy =>
+      unless allowedLocalWorkspacePackages.contains dirName do
+        throw (IO.userError s!"unlisted local workspace dependency: {entry.name}")
+      unless cfgStr == "lakefile.toml" do
+        throw (IO.userError s!"local workspace dependency {entry.name} configFile {cfgStr} must be lakefile.toml")
+      unless manStr == "lake-manifest.json" do
+        throw (IO.userError s!"local workspace dependency {entry.name} manifestFile {manStr} must be lake-manifest.json")
+      if copy then
+        throw (IO.userError s!"copy=true is forbidden for local workspace dependency {entry.name}")
+      let expected := s!"../packages/{dirName}"
+      unless dir.toString == expected do
+        throw (IO.userError
+          s!"local workspace dependency {entry.name} path {dir} differs from expected {expected}")
   return byName
 
-def checkDepCheckouts (lakeDir pkgsRoot : System.FilePath) (manifest : Manifest) : IO Unit := do
-  match ← symlinkMetadata? pkgsRoot with
-  | none => return
-  | some m =>
+def checkDepCheckouts (repoRoot lakeDir pkgsRoot : System.FilePath) (manifest : Manifest) :
+    IO Unit := do
+  if let some m ← symlinkMetadata? pkgsRoot then
     unless m.type == .dir do
       throw (IO.userError s!"non-directory packages path: {pkgsRoot}")
     let realLake ← IO.FS.realPath lakeDir
@@ -462,23 +637,57 @@ def checkDepCheckouts (lakeDir pkgsRoot : System.FilePath) (manifest : Manifest)
             if let some mm ← symlinkMetadata? (depDir / mf) then
               unless mm.type == .file do
                 throw (IO.userError s!"non-regular package manifestFile: {depDir / mf}")
+  let realRepoRoot ← IO.FS.realPath repoRoot
+  for entry in manifest.packages do
+    match entry.src with
+    | .git .. => pure ()
+    | .path dir _ =>
+      let dirName := entry.dirName
+      let packagesRoot : System.FilePath := "../packages"
+      let pkgRootMeta ← packagesRoot.symlinkMetadata
+      unless pkgRootMeta.type == .dir do
+        throw (IO.userError s!"non-directory local workspace root: {packagesRoot}")
+      let realPackages ← IO.FS.realPath packagesRoot
+      unless realPackages == realRepoRoot / "packages" do
+        throw (IO.userError s!"local workspace root resolves outside repository: {packagesRoot}")
+      let depMeta ← dir.symlinkMetadata
+      unless depMeta.type == .dir do
+        throw (IO.userError s!"non-directory local workspace package: {dir}")
+      let realDep ← IO.FS.realPath dir
+      unless realDep == realPackages / dirName do
+        throw (IO.userError s!"local workspace package resolves outside repository: {dir}")
+      if (← symlinkMetadata? (dir / ".git")).isSome then
+        throw (IO.userError s!"local workspace package must not contain nested .git: {dir}")
+      if (← symlinkMetadata? (dir / ".lake" / "package-overrides.json")).isSome then
+        throw (IO.userError s!"unbound {dir}/.lake/package-overrides.json; remove the ambient override")
+      let cfgPath := dir / entry.configFile
+      let cfgMeta ← cfgPath.symlinkMetadata
+      unless cfgMeta.type == .file && (← IO.FS.realPath cfgPath) == realDep / entry.configFile do
+        throw (IO.userError s!"invalid local workspace configFile: {cfgPath}")
+      let some mf := entry.manifestFile?
+        | throw (IO.userError s!"missing manifestFile for local workspace package: {entry.name}")
+      let manPath := dir / mf
+      let manMeta ← manPath.symlinkMetadata
+      unless manMeta.type == .file && (← IO.FS.realPath manPath) == realDep / mf do
+        throw (IO.userError s!"invalid local workspace manifestFile: {manPath}")
 
-def checkLeanManifest (leanManifestPath lakeDir pkgsRoot : System.FilePath) :
+def checkLeanManifest (repoRoot leanManifestPath lakeDir pkgsRoot : System.FilePath) :
     IO (Std.HashMap Name PackageEntry) := do
+  checkRawManifestJson leanManifestPath
   let leanManifest ← Manifest.load leanManifestPath
   unless leanManifest.name == `acorn &&
       leanManifest.packagesDir? == some ".lake/packages" &&
       leanManifest.lakeDir == ".lake" do
     throw (IO.userError "unsupported parsed lean/lake-manifest.json header")
   let leanPkgs ← checkManifestEntries leanManifest
-  checkDepCheckouts lakeDir pkgsRoot leanManifest
+  checkDepCheckouts repoRoot lakeDir pkgsRoot leanManifest
   return leanPkgs
 
 unsafe def main (args : List String) : IO UInt32 := do
   try
     match args with
-    | ["lean", leanManifestPath, lakeDir, pkgsRoot] =>
-      discard (checkLeanManifest leanManifestPath lakeDir pkgsRoot)
+    | ["lean", repoRoot, leanManifestPath, lakeDir, pkgsRoot] =>
+      discard (checkLeanManifest repoRoot leanManifestPath lakeDir pkgsRoot)
     | _ => return 2
     return 0
   catch error =>
@@ -495,7 +704,7 @@ EOF
       exit 1
     }
     lean -DwarningAsError=true -DautoImplicit=false --load-dynlib="$lib" --run "$work/admit_manifest.lean" \
-      lean lake-manifest.json .lake .lake/packages
+      lean "$root" lake-manifest.json .lake .lake/packages
   ) || status=$?
   rm -rf "$work"
   return "$status"
@@ -627,12 +836,21 @@ def checkLakeArgs (wsDir : String) (expectedCfg : String) (lakeArgs : Array Stri
   unless sawCfg && sawOffline && sawNoCache do
     throw s!"{wsDir}.lakeArgs must specify -f {expectedCfg}, --offline, and --no-cache"
 
-def validateConfig (text : String) : Except String (String × Array String) := do
+def allowedLocalWorkspaceDirs : Array String := #[
+  "packages/acorn-contracts-exec",
+  "packages/acorn-contracts-verif",
+  "packages/acorn-worlds",
+  "packages/acorn-primitives"
+]
+
+def validateConfig (text : String) : Except String (String × Array String × Array String) := do
   let json ← Json.parse text
   let obj ← json.getObj?
   checkAllowedKeys "config" obj #["workspaces", "exclude", "ratchet"]
   let wsArr ← (← getRequiredField "config" obj "workspaces").getArr?
   let mut seenLean := false
+  let mut seenDirs : Array String := #[]
+  let mut localWorkspaces : Array String := #[]
   for h : idx in [:wsArr.size] do
     let ctx := s!"workspaces[{idx}]"
     let wsObj ← wsArr[idx].getObj?
@@ -654,10 +872,15 @@ def validateConfig (text : String) : Except String (String × Array String) := d
     let lakeArgs ← match wsObj.get? "lakeArgs" with
       | some v => parseStringArray s!"{ctx}.lakeArgs" v
       | none => pure #[]
+    if seenDirs.contains dir then
+      throw s!"duplicate workspace '{dir}'"
+    seenDirs := seenDirs.push dir
     if dir == "lean" then
-      if seenLean then throw "duplicate workspace 'lean'"
       seenLean := true
       checkLakeArgs "lean" "lakefile.lean" lakeArgs
+    else if allowedLocalWorkspaceDirs.contains dir then
+      checkLakeArgs dir "lakefile.toml" lakeArgs
+      localWorkspaces := localWorkspaces.push dir
     else
       throw s!"unadmitted workspace dir '{dir}' in .no-comments.json"
   unless seenLean do
@@ -693,14 +916,16 @@ def validateConfig (text : String) : Except String (String × Array String) := d
       excludes := excludes.push pfx
   let ratchet ← normalizeRelFile "config.ratchet"
     (← (← getRequiredField "config" obj "ratchet").getStr?)
-  return (ratchet, excludes)
+  return (ratchet, excludes, localWorkspaces)
 
 def main (args : List String) : IO UInt32 := do
   let [cfgPath, outPath] := args | return 2
   try
     let text ← IO.FS.readFile cfgPath
-    let (ratchet, excludes) ← IO.ofExcept (validateConfig text)
+    let (ratchet, excludes, localWorkspaces) ← IO.ofExcept (validateConfig text)
     let mut lines := s!"RATCHET\t{ratchet}\n"
+    for ws in localWorkspaces do
+      lines := lines ++ s!"WORKSPACE\t{ws}\n"
     for pfx in excludes do
       lines := lines ++ s!"EXCLUDE\t{pfx}\n"
     IO.FS.writeFile outPath lines
@@ -714,6 +939,7 @@ EOF
     rm -rf "$work"
     return "$status"
   fi
+  local configured_local_ws=$'\n' pkg pkg_rel
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
     kind="${line%%$'\t'*}"
@@ -722,6 +948,12 @@ EOF
       RATCHET)
         ratchet_count=$((ratchet_count + 1))
         admit_one_file "$real_root" "$value" ;;
+      WORKSPACE)
+        configured_local_ws="${configured_local_ws}${value}"$'\n'
+        admit_one_file "$real_root" "$value/lakefile.toml"
+        admit_one_file "$real_root" "$value/lake-manifest.json"
+        admit_one_file "$real_root" "$value/lean-toolchain"
+        admit_pkg_lake_containment "$real_root" "$value" 1 1 ;;
       EXCLUDE)
         if [[ "$value" == */ ]]; then
           dir="${value%/}"
@@ -736,10 +968,21 @@ EOF
   done < "$out_file"
   rm -rf "$work"
   (( ratchet_count == 1 )) || fail "missing ratchet path from .no-comments.json"
+  if packages_root_present "$real_root"; then
+    for pkg in "${LOCAL_WORKSPACE_PACKAGES[@]}"; do
+      pkg_rel="packages/$pkg"
+      if [[ -e "$real_root/$pkg_rel" || -L "$real_root/$pkg_rel" ]]; then
+        case "$configured_local_ws" in
+          *$'\n'"$pkg_rel"$'\n'*) ;;
+          *) fail "local workspace $pkg_rel exists on disk but is missing from .no-comments.json" ;;
+        esac
+      fi
+    done
+  fi
 }
 
-resolve_tree_blob() {
-  local root="$1" rev="$2" rel="$3" out_var="$4" tmp rec='' line meta path mode obj_type oid extra count=0
+try_resolve_tree_blob() {
+  local root="$1" rev="$2" rel="$3" found_var="$4" out_var="$5" tmp rec='' line meta path mode obj_type oid extra count=0
   tmp=$(mktemp "${TMPDIR:-/tmp}/acorn-lstree.XXXXXX")
   cleanup_paths+=("$tmp")
   git --no-optional-locks --literal-pathspecs -C "$root" -c core.quotePath=false ls-tree -z "$rev" -- "$rel" > "$tmp" ||
@@ -749,7 +992,12 @@ resolve_tree_blob() {
     count=$((count + 1))
   done < "$tmp"
   rm -f "$tmp"
-  (( count == 1 )) || fail "owners-log: $rel is missing at commit $rev"
+  if (( count == 0 )); then
+    printf -v "$found_var" '%s' '0'
+    printf -v "$out_var" '%s' ''
+    return 0
+  fi
+  (( count == 1 )) || fail "owners-log: ambiguous git ls-tree entries for $rel at commit $rev"
   meta="${rec%%$'\t'*}"
   path="${rec#*$'\t'}"
   [[ "$meta" != "$rec" && "$path" == "$rel" ]] || fail "owners-log: malformed git ls-tree record for $rel at $rev"
@@ -757,16 +1005,38 @@ resolve_tree_blob() {
   [[ -z "${extra:-}" && "$obj_type" == "blob" && ( "$mode" == "100644" || "$mode" == "100755" ) &&
     "$oid" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] ||
     fail "owners-log: $rel is not a regular file blob at commit $rev (mode=${mode:-unknown}, type=${obj_type:-unknown})"
+  printf -v "$found_var" '%s' '1'
   printf -v "$out_var" '%s' "$oid"
 }
 
+resolve_owners_log_blob() {
+  local root="$1" rev="$2" rel_var="$3" oid_var="$4"
+  local old_rel='lean/AcornVerif/Intent/OwnersLog.lean'
+  local new_rel='packages/acorn-contracts-verif/AcornVerif/Intent/OwnersLog.lean'
+  local old_found=0 new_found=0 old_oid='' new_oid=''
+  try_resolve_tree_blob "$root" "$rev" "$old_rel" old_found old_oid
+  try_resolve_tree_blob "$root" "$rev" "$new_rel" new_found new_oid
+  if [[ "$old_found" == 1 && "$new_found" == 1 ]]; then
+    fail "owners-log: duplicate OwnersLog.lean present at both $old_rel and $new_rel at commit $rev"
+  elif [[ "$old_found" == 1 ]]; then
+    printf -v "$rel_var" '%s' "$old_rel"
+    printf -v "$oid_var" '%s' "$old_oid"
+  elif [[ "$new_found" == 1 ]]; then
+    printf -v "$rel_var" '%s' "$new_rel"
+    printf -v "$oid_var" '%s' "$new_oid"
+  else
+    fail "owners-log: OwnersLog.lean is missing at both $old_rel and $new_rel at commit $rev"
+  fi
+}
+
 check_owners_log() {
-  local root="$1" require_clean="$2" base_ref="${3:-}" real_root base_commit='' merge_base='' base_oid='' head_oid=''
-  local rel='lean/AcornVerif/Intent/OwnersLog.lean' work status=0 base_short=''
+  local root="$1" require_clean="$2" base_ref="${3:-}" real_root base_commit='' merge_base=''
+  local base_rel='' head_rel='' other_rel='' base_oid='' head_oid='' work status=0 base_short=''
+  local old_rel='lean/AcornVerif/Intent/OwnersLog.lean'
+  local new_rel='packages/acorn-contracts-verif/AcornVerif/Intent/OwnersLog.lean'
   verify_repo_root "$root" "$require_clean"
   real_root=$(cd "$root" && pwd -P) || fail "failed to resolve repository root: $root"
   admit_one_file "$real_root" lean/lean-toolchain
-  admit_one_file "$real_root" "$rel"
   if [[ -n "$base_ref" ]]; then
     [[ "$base_ref" != -* && "$base_ref" != *$'\n'* && "$base_ref" != *$'\r'* ]] ||
       fail "owners-log: unsupported base ref syntax: $base_ref"
@@ -786,18 +1056,27 @@ check_owners_log() {
       [[ ! "$merge_base" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]]; then
     fail "owners-log: failed to compute merge-base between $base_ref ($base_commit) and HEAD"
   fi
-  resolve_tree_blob "$real_root" "$merge_base" "$rel" base_oid
-  resolve_tree_blob "$real_root" HEAD "$rel" head_oid
+  resolve_owners_log_blob "$real_root" "$merge_base" base_rel base_oid
+  resolve_owners_log_blob "$real_root" HEAD head_rel head_oid
+  admit_one_file "$real_root" "$head_rel"
+  if [[ "$head_rel" == "$old_rel" ]]; then
+    other_rel="$new_rel"
+  else
+    other_rel="$old_rel"
+  fi
+  if [[ -e "$real_root/$other_rel" || -L "$real_root/$other_rel" ]]; then
+    fail "owners-log: unexpected duplicate path on disk alongside $head_rel: $other_rel"
+  fi
   base_short="${merge_base:0:8}"
 
   work=$(mktemp -d "${TMPDIR:-/tmp}/acorn-owners-log.XXXXXX")
   cleanup_paths+=("$work")
   work=$(cd "$work" && pwd -P)
   git --no-optional-locks -C "$real_root" cat-file blob "$head_oid" > "$work/head.lean" ||
-    fail "owners-log: failed to read HEAD blob for $rel"
+    fail "owners-log: failed to read HEAD blob for $head_rel"
   if [[ "$base_oid" != "$head_oid" ]]; then
     git --no-optional-locks -C "$real_root" cat-file blob "$base_oid" > "$work/base.lean" ||
-      fail "owners-log: failed to read base blob for $rel at $merge_base"
+      fail "owners-log: failed to read base blob for $base_rel at $merge_base"
   fi
 
   cat > "$work/check_owners_log.lean" <<'EOF'
@@ -1049,27 +1328,33 @@ unsafe def main (args : List String) : IO UInt32 := do
     enableInitializersExecution
     let env ← importModules #[{ module := `Init }] {} (loadExts := true)
     match args with
-    | ["same", headPath, baseShort] =>
+    | ["same", headPath, baseShort, baseRel, headRel] =>
       let headText ← IO.FS.readFile headPath
-      let headStmts ← parseOwnersLog env "HEAD:lean/AcornVerif/Intent/OwnersLog.lean" headText false
-      IO.println s!"owners-log: ok (base {baseShort} and HEAD identical; {headStmts.size} statements admitted)"
+      let headStmts ← parseOwnersLog env s!"HEAD:{headRel}" headText false
+      if baseRel == headRel then
+        IO.println s!"owners-log: ok (base {baseShort} and HEAD identical; {headStmts.size} statements admitted)"
+      else
+        IO.println s!"owners-log: ok (base {baseShort} {baseRel} moved identically to HEAD {headRel}; {headStmts.size} statements admitted)"
       return 0
-    | ["compare", basePath, headPath, baseShort] =>
+    | ["compare", basePath, headPath, baseShort, baseRel, headRel] =>
       let baseText ← IO.FS.readFile basePath
       let headText ← IO.FS.readFile headPath
-      let baseStmts ← parseOwnersLog env s!"{baseShort}:lean/AcornVerif/Intent/OwnersLog.lean" baseText true
-      let headStmts ← parseOwnersLog env "HEAD:lean/AcornVerif/Intent/OwnersLog.lean" headText false
+      let baseStmts ← parseOwnersLog env s!"{baseShort}:{baseRel}" baseText true
+      let headStmts ← parseOwnersLog env s!"HEAD:{headRel}" headText false
       if headStmts.size < baseStmts.size then
         throw (IO.userError
-          s!"owners-log: statement count shrank from {baseStmts.size} at base {baseShort} to {headStmts.size} at HEAD (deletions are forbidden)")
+          s!"owners-log: statement count shrank from {baseStmts.size} at base {baseShort} ({baseRel}) to {headStmts.size} at HEAD ({headRel}) (deletions are forbidden)")
       for h : idx in [:baseStmts.size] do
         let b := baseStmts[idx]
         let hd := headStmts[idx]!
         if b != hd then
           throw (IO.userError
-            s!"owners-log: statement {idx} changed between base {baseShort} (id={statementId b}) and HEAD (id={statementId hd}); existing statements are append-only and may not be edited, reordered, or deleted")
+            s!"owners-log: statement {idx} changed between base {baseShort} ({baseRel}, id={statementId b}) and HEAD ({headRel}, id={statementId hd}); existing statements are append-only and may not be edited, reordered, or deleted")
       let appended := headStmts.size - baseStmts.size
-      IO.println s!"owners-log: ok ({baseStmts.size} base statements from {baseShort} preserved as exact prefix of {headStmts.size} HEAD statements; +{appended} appended)"
+      if baseRel == headRel then
+        IO.println s!"owners-log: ok ({baseStmts.size} base statements from {baseShort} preserved as exact prefix of {headStmts.size} HEAD statements; +{appended} appended)"
+      else
+        IO.println s!"owners-log: ok ({baseStmts.size} base statements from {baseShort} {baseRel} preserved as exact prefix of {headStmts.size} HEAD {headRel} statements; +{appended} appended)"
       return 0
     | _ => return 2
   catch err =>
@@ -1078,9 +1363,9 @@ unsafe def main (args : List String) : IO UInt32 := do
 EOF
 
   if [[ "$base_oid" == "$head_oid" ]]; then
-    (cd "$real_root/lean" && lean -DwarningAsError=true -DautoImplicit=false --run "$work/check_owners_log.lean" same "$work/head.lean" "$base_short") || status=$?
+    (cd "$real_root/lean" && lean -DwarningAsError=true -DautoImplicit=false --run "$work/check_owners_log.lean" same "$work/head.lean" "$base_short" "$base_rel" "$head_rel") || status=$?
   else
-    (cd "$real_root/lean" && lean -DwarningAsError=true -DautoImplicit=false --run "$work/check_owners_log.lean" compare "$work/base.lean" "$work/head.lean" "$base_short") || status=$?
+    (cd "$real_root/lean" && lean -DwarningAsError=true -DautoImplicit=false --run "$work/check_owners_log.lean" compare "$work/base.lean" "$work/head.lean" "$base_short" "$base_rel" "$head_rel") || status=$?
   fi
   rm -rf "$work"
   return "$status"

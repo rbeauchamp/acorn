@@ -32,7 +32,86 @@ private def inductiveOwnerOf (env : Environment) (name : Name) : Option Name :=
     (env.getModuleIdxFor? name).bind fun idx => (env.header.modules[idx.toNat]?).map (·.module)
   | _ => none
 
-def check (env : Environment) (maintained : Array Name) : IO Unit := do
+@[expose] def isQuarantineModule (mod : Name) : Bool :=
+  AcornArtifacts.nameIsPrefixOf `Acorn.Handcrafted mod
+
+@[expose] def mergeMaintainedPackages (rootMods : List Name)
+    (pkgGroups : List (String × List Name)) : Except String (List Name) := do
+  let mut acc : List Name := []
+  for mod in rootMods do
+    if AcornArtifacts.nameIn acc mod then
+      throw s!"duplicate maintained module in root package: {mod}"
+    acc := mod :: acc
+  for (pkgName, mods) in pkgGroups do
+    for mod in mods do
+      if AcornArtifacts.nameIn acc mod then
+        throw s!"duplicate or colliding maintained module {mod} in {pkgName}"
+      acc := mod :: acc
+  return acc.reverse
+
+@[expose] def checkLocalPackagesCovered (localExecMods maintained : List Name) :
+    Except String Unit := do
+  for mod in localExecMods do
+    if !AcornModuleInventory.isDecisionRegistry mod &&
+        !AcornModuleInventory.isDeferredHostAppModule mod then
+      unless AcornArtifacts.nameIn maintained mod do
+        throw s!"local executing workspace module {mod} is absent from maintained departure scope"
+
+@[expose] def checkQuarantineInventory (maintained blessedOwners candidateOwners : List Name) :
+    Except String (List Name) := do
+  let owners := maintained.filter isQuarantineModule
+  let allowedOwners := blessedOwners ++ candidateOwners
+  if Candidates.hasDupNames owners then
+    throw "duplicate quarantine module in maintained inventory"
+  if Candidates.hasDupNames blessedOwners then
+    throw "duplicate module in blessed departure inventory"
+  if Candidates.hasDupNames candidateOwners then
+    throw "duplicate module in candidate departure inventory"
+  if candidateOwners.any (AcornArtifacts.nameIn blessedOwners) then
+    throw "candidate departure module collides with blessed departure inventory"
+  unless blessedOwners.all (AcornArtifacts.nameIn owners) &&
+      candidateOwners.all (AcornArtifacts.nameIn owners) &&
+      owners.length == allowedOwners.length &&
+      owners.all (AcornArtifacts.nameIn allowedOwners) do
+    throw "quarantine module inventory differs"
+  return owners
+
+def localExecutingWorkspaceGroups (requireClean : Bool := true) :
+    IO (List (String × List Name)) := do
+  let manifest ← AcornArtifacts.admitManifest requireClean (some "acorn")
+  let declaredLocalDirs := (manifest.deps.filter (·.isLocalWorkspace)).toList.map (·.dirName)
+  if let some pkgsMeta ← AcornArtifacts.symlinkMetadata? "../packages" then
+    unless pkgsMeta.type == .dir do
+      throw (IO.userError "departure ownership: non-directory local workspace root ../packages")
+    let realRoot ← IO.FS.realPath ".."
+    let realPackages ← IO.FS.realPath "../packages"
+    unless realPackages == realRoot / "packages" do
+      throw (IO.userError "departure ownership: ../packages resolves outside repository")
+    for wp in AcornModuleInventory.localExecutingPackages do
+      let wpDir : System.FilePath := wp.relFromLean
+      if let some wpMeta ← AcornArtifacts.symlinkMetadata? wpDir then
+        unless wpMeta.type == .dir do
+          throw (IO.userError s!"departure ownership: non-directory local package {wpDir}")
+        let realWp ← IO.FS.realPath wpDir
+        unless realWp == realPackages / wp.dirName do
+          throw (IO.userError s!"departure ownership: local package {wpDir} resolves outside {realPackages}")
+        if (← AcornArtifacts.symlinkMetadata? (wpDir / ".git")).isSome then
+          throw (IO.userError s!"departure ownership: local package {wpDir} must not contain nested .git")
+        unless declaredLocalDirs.contains wp.dirName do
+          throw (IO.userError
+            s!"departure ownership: local executing package packages/{wp.dirName} is absent from lake-manifest.json")
+  let mut groups : List (String × List Name) := []
+  for dep in manifest.deps do
+    if dep.isLocalWorkspace then
+      let some wp := AcornModuleInventory.localWorkspacePackageByDir? dep.dirName
+        | throw (IO.userError s!"departure ownership: unlisted local workspace package {dep.dirName}")
+      if wp.tier.isExecuting then
+        let pkgMods ← AcornModuleInventory.localPackageModules wp requireClean
+        let execMods := (pkgMods.filter (!AcornModuleInventory.isDecisionRegistry ·)).toList
+        groups := (dep.dirName, execMods) :: groups
+  return groups.reverse
+
+def check (env : Environment) (rootMaintained maintained : Array Name) : IO Unit := do
   AcornModuleInventory.checkShardsCovered `AcornTools.Boundary.Departures registeredShards
   IO.ofExcept (Candidates.validateCandidates Candidates.manifests (inductiveOwnerOf env))
   let departures := Blessed.allDepartures
@@ -41,16 +120,22 @@ def check (env : Environment) (maintained : Array Name) : IO Unit := do
   require (declaration.ctors.length == departures.length &&
     (departures.map Blessed.key).eraseDups.length == departures.length)
     "closed departure domain differs"
-  let owners := maintained.toList.filter (`Acorn.Handcrafted).isPrefixOf
+  let localGroups ← localExecutingWorkspaceGroups true
+  let merged ← IO.ofExcept ((mergeMaintainedPackages rootMaintained.toList localGroups).mapError
+    fun msg => s!"departure ownership: {msg}")
+  let localExecMods := localGroups.flatMap Prod.snd
+  IO.ofExcept ((checkLocalPackagesCovered localExecMods maintained.toList).mapError
+    fun msg => s!"departure ownership: {msg}")
+  require (maintained.all (AcornArtifacts.nameIn merged))
+    "maintained departure scope contains module outside merged root and local packages"
   let blessedOwners := Blessed.modules.map Prod.fst
   let candidateOwners := Candidates.candidateModules Candidates.manifests
   let allowedOwners := blessedOwners ++ candidateOwners
-  require (!Candidates.hasDupNames blessedOwners &&
-    blessedOwners.all (AcornArtifacts.nameIn owners) &&
-    candidateOwners.all (AcornArtifacts.nameIn owners) &&
-    owners.length == allowedOwners.length &&
-    owners.all (AcornArtifacts.nameIn allowedOwners))
-    "quarantine module inventory differs"
+  discard (IO.ofExcept ((checkQuarantineInventory merged blessedOwners candidateOwners).mapError
+    fun msg => s!"departure ownership: {msg}"))
+  for owner in allowedOwners do
+    require (env.getModuleIdx? owner).isSome
+      s!"quarantine module {owner} is absent from compiled environment"
   let mut actualBlessed : List Name := []
   let mut actualCandidate : List (Name × Name) := []
   for (name, info) in env.constants do
@@ -109,6 +194,36 @@ private theorem selfCheck_shards_and_blessed :
     Blessed.allDepartures.length = 8 ∧
     Blessed.modules.length = 14 ∧
     Blessed.types.length = 17 := by
+  decide
+
+private theorem selfCheck_multiPackage_departures :
+    let worldAdapters :=
+      [`Acorn.Handcrafted.Signals, `Acorn.Handcrafted.Observation, `Acorn.Handcrafted.Cumulants,
+       `Acorn.Handcrafted.GridWorld, `Acorn.Handcrafted.Microduck]
+    let baselineHandcrafted :=
+      [`Acorn.Handcrafted.FeatureProfile, `Acorn.Handcrafted.TemporalProfile,
+       `Acorn.Handcrafted.PredictionControl, `Acorn.Handcrafted.TemporalControl,
+       `Acorn.Handcrafted.AgentAlignment, `Acorn.Handcrafted.AgentEpisodes,
+       `Acorn.Handcrafted.DrawFirst, `Acorn.Handcrafted.Agent, `Acorn.Handcrafted.StepParts]
+    let blessed := Blessed.modules.map Prod.fst
+    let merged := mergeMaintainedPackages
+      (`Acorn.Host.Runner :: baselineHandcrafted)
+      [("acorn-contracts-exec", [`Acorn.Interface]),
+       ("acorn-worlds", `Acorn.Host.WorldState :: worldAdapters),
+       ("acorn-primitives", [`Acorn.SwiftTd])]
+    (merged.bind fun all => checkQuarantineInventory all blessed []).isOk = true ∧
+    (merged.bind fun all =>
+      checkLocalPackagesCovered (`Acorn.Interface :: `Acorn.SwiftTd :: worldAdapters) all).isOk = true ∧
+    (checkLocalPackagesCovered worldAdapters baselineHandcrafted).isOk = false ∧
+    (checkQuarantineInventory baselineHandcrafted blessed []).isOk = false ∧
+    (checkQuarantineInventory (worldAdapters ++ baselineHandcrafted ++ [`Acorn.Handcrafted.Rogue])
+      blessed []).isOk = false ∧
+    (checkQuarantineInventory (worldAdapters ++ baselineHandcrafted ++ [`Acorn.Handcrafted.Candidate])
+      blessed [`Acorn.Handcrafted.Candidate]).isOk = true ∧
+    (checkQuarantineInventory (worldAdapters ++ baselineHandcrafted)
+      blessed [`Acorn.Handcrafted.Agent]).isOk = false ∧
+    (mergeMaintainedPackages [`Acorn.Interface]
+      [("acorn-contracts-exec", [`Acorn.Interface])]).isOk = false := by
   decide
 
 end AcornDepartureAudit
