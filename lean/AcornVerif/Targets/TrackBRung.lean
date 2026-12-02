@@ -46,6 +46,7 @@ structure TrackBRungSpec (Seed : Type) [Nonempty Seed] (iface : PolyInterface) w
   maxWorkPerStep : Nat
   cutoff : ℕ
   freezeWindow : ℕ
+  cutoffPos : 0 < cutoff
   beforeHorizon : cutoff < task.horizon
   requirePerceiving : Bool
   publicSolvers : PolyPublicSolverClass iface
@@ -296,6 +297,15 @@ theorem TrackBRungStatement.refuses_naiveWiring {Seed : Type} [Nonempty Seed]
     (seed : Seed) (p : spec.naiveWiring.Params) (hadm : spec.naiveWiring.Admissible p)
     (hEq : candidate.seeded.agent seed = spec.naiveWiring.wired p) : False :=
   holds.frame2.refuses_naiveWiring hScope seed p hadm hEq
+
+theorem TrackBRungStatement.refuses_uncoupledRouter {Seed : Type} [Nonempty Seed]
+    {iface : PolyInterface} {spec : TrackBRungSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBRungStatement spec candidate) (hScope : spec.scope = .compositional)
+    (seed : Seed)
+    (hRouter : IsPolyConstituentUncoupledRouter spec.constituents (candidate.seeded.agent seed)) :
+    False :=
+  holds.frame2.refuses_uncoupledRouter hScope seed hRouter
 
 theorem TrackBRungStatement.refuses_parallelProduct {Seed : Type} [Nonempty Seed]
     {iface : PolyInterface} {spec : TrackBRungSpec Seed iface}
@@ -905,6 +915,7 @@ theorem inhabited_draft :
       maxWorkPerStep := 1
       cutoff := 2
       freezeWindow := 1
+      cutoffPos := by decide
       beforeHorizon := by decide
       requirePerceiving := false
       publicSolvers := publicSolvers
@@ -941,7 +952,8 @@ theorem inhabited_draft :
     exact hId
   refine ⟨spec, candidate,
     { frame2 :=
-        { beforeHorizon := spec.beforeHorizon
+        { cutoffPos := spec.cutoffPos
+          beforeHorizon := spec.beforeHorizon
           candidateMeets := hMeets
           candidateWithin := fun _ => hLearnerWithin
           beatsExperienceFree := fun rival free =>
@@ -970,7 +982,7 @@ theorem inhabited_draft :
           naiveWiringCovers := fun h => Frame2Scope.noConfusion h
           constituentsFail := fun h => Frame2Scope.noConfusion h
           naiveWiringFails := fun h => Frame2Scope.noConfusion h
-          beatsParallelProduct := fun h => Frame2Scope.noConfusion h
+          beatsUncoupledRouter := fun h => Frame2Scope.noConfusion h
           nonDecomposable := fun h => Frame2Scope.noConfusion h
           nonFactorized := fun h => Frame2Scope.noConfusion h }
       jointRelabelInvariant := fun secret π σ _ =>
@@ -1611,6 +1623,7 @@ private def delayedPerceivingSpec : TrackBRungSpec Unit perceivingPolyInterface 
   maxWorkPerStep := 2
   cutoff := 1
   freezeWindow := 1
+  cutoffPos := by decide
   beforeHorizon := by decide
   requirePerceiving := true
   publicSolvers :=
@@ -1710,7 +1723,8 @@ private theorem delayedPerceiving_statement :
       exact hAct
   exact
     { frame2 :=
-        { beforeHorizon := delayedPerceivingSpec.beforeHorizon
+        { cutoffPos := delayedPerceivingSpec.cutoffPos
+          beforeHorizon := delayedPerceivingSpec.beforeHorizon
           candidateMeets := hMeets
           candidateWithin := fun _ => hLearnerWithin
           beatsExperienceFree := fun rival free =>
@@ -1806,9 +1820,10 @@ private theorem delayedPerceiving_statement :
               ((polyPairToggleWiring_experienceFree (perceivingConstituents_experienceFree false)
                 (perceivingConstituents_experienceFree true)).freezesWithWindowOnClass
                 polyDelayedCueMatchClass 1 0)
-          beatsParallelProduct := fun _ rival hProd =>
+          beatsUncoupledRouter := fun _ rival hRouter =>
             polyDelayedCueMatchTask_freezesWindow_fails rival (w := 0) (by decide)
-              ((hProd.experienceFree perceivingConstituents_experienceFree).freezesWithWindowOnClass
+              ((hRouter.experienceFree
+                perceivingConstituents_experienceFree).freezesWithWindowOnClass
                 polyDelayedCueMatchClass 1 0)
           nonDecomposable := fun _ ⟨cover, hCover⟩ =>
             perceivingConstituents_delayed_fail_trueTrue (cover (true, true)) (hCover (true, true))
@@ -1869,6 +1884,7 @@ structure TrackBExpectedRegretSpec (Seed : Type) (iface : PolyInterface) where
   maxWorkPerStep : Nat
   cutoff : ℕ
   freezeWindow : ℕ
+  cutoffPos : 0 < cutoff
   beforeHorizon : cutoff < maxHorizon
   horizonActive : spec.minHorizon ≤ maxHorizon
   requirePerceiving : Bool
@@ -2009,6 +2025,15 @@ theorem TrackBExpectedRegretStatement.refuses_naiveWiring {Seed : Type}
     False :=
   holds.frame2.refuses_naiveWiring hScope hWire
 
+theorem TrackBExpectedRegretStatement.refuses_uncoupledRouter {Seed : Type}
+    {iface : PolyInterface} {rspec : TrackBExpectedRegretSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBExpectedRegretStatement rspec candidate)
+    (hScope : rspec.scope = .compositional)
+    (hRouter : IsPolyUncoupledRouterMixture rspec.constituents rspec.spec.dist candidate.seeded) :
+    False :=
+  holds.frame2.refuses_uncoupledRouter hScope hRouter
+
 theorem TrackBExpectedRegretStatement.refuses_parallelProduct {Seed : Type}
     {iface : PolyInterface} {rspec : TrackBExpectedRegretSpec Seed iface}
     {candidate : TrackBCandidate Seed iface}
@@ -2048,6 +2073,7 @@ structure TrackBHighProbSpec (Seed : Type) (iface : PolyInterface) where
   maxWorkPerStep : Nat
   cutoff : ℕ
   freezeWindow : ℕ
+  cutoffPos : 0 < cutoff
   beforeHorizon : cutoff < spec.horizon
   requirePerceiving : Bool
   publicSolvers : PolyPublicSolverClass iface
@@ -2174,6 +2200,15 @@ theorem TrackBHighProbStatement.refuses_naiveWiring {Seed : Type}
     False :=
   holds.frame2.refuses_naiveWiring hScope hWire
 
+theorem TrackBHighProbStatement.refuses_uncoupledRouter {Seed : Type}
+    {iface : PolyInterface} {hspec : TrackBHighProbSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBHighProbStatement hspec candidate)
+    (hScope : hspec.scope = .compositional)
+    (hRouter : IsPolyUncoupledRouterMixture hspec.constituents hspec.spec.dist candidate.seeded) :
+    False :=
+  holds.frame2.refuses_uncoupledRouter hScope hRouter
+
 theorem TrackBHighProbStatement.refuses_parallelProduct {Seed : Type}
     {iface : PolyInterface} {hspec : TrackBHighProbSpec Seed iface}
     {candidate : TrackBCandidate Seed iface}
@@ -2218,14 +2253,14 @@ private theorem delayedTwoPhase_activeRival_detFail
     (hNaive : scope = .compositional → ∀ p, naiveWiring.Admissible p →
       PolyDeterministicFails
         (polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept) (naiveWiring.wired p))
-    (hPar : scope = .compositional → ∀ r, IsPolyConstituentParallelProduct constituents r →
+    (hRouter : scope = .compositional → ∀ r, IsPolyConstituentUncoupledRouter constituents r →
       PolyDeterministicFails
         (polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept) r) :
     PolyDeterministicFails
       (polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept) rival := by
   rcases hRiv with hFree | hReact | ⟨hFalse, _⟩ |
       ⟨base, _, t, ht, w, hw, postPolicy, postPolicyLegal, rfl⟩ |
-      ⟨p, hAdm, rfl⟩ | ⟨hScope, c, rfl⟩ | ⟨hScope, p, hAdm, rfl⟩ | ⟨hScope, hProd⟩
+      ⟨p, hAdm, rfl⟩ | ⟨hScope, c, rfl⟩ | ⟨hScope, p, hAdm, rfl⟩ | ⟨hScope, hR⟩
   · exact polyDelayedTwoPhaseHitTask_freezesWindow_fails draftQuietPercept draftHitPercept rival
       (w := 0) (by decide)
       (hFree.freezesWithWindowOnClass
@@ -2243,7 +2278,7 @@ private theorem delayedTwoPhase_activeRival_detFail
   · exact hPub p hAdm
   · exact hConst hScope c
   · exact hNaive hScope p hAdm
-  · exact hPar hScope rival hProd
+  · exact hRouter hScope rival hR
 
 private def draftStochasticCandidate : TrackBCandidate Bool draftPolyInterface where
   seeded := ⟨fun b => if b then draftConstPolyAgent else draftLearner⟩
@@ -2484,6 +2519,7 @@ theorem inhabited_expectedRegret_draft :
       maxWorkPerStep := 1
       cutoff := 2
       freezeWindow := 1
+      cutoffPos := show 0 < 2 from by decide
       beforeHorizon := show 2 < 6 from by decide
       horizonActive := le_rfl
       requirePerceiving := false
@@ -2500,7 +2536,8 @@ theorem inhabited_expectedRegret_draft :
   obtain ⟨secret, hSecretFail⟩ := hConstDetFail
   exact ⟨rspec, draftStochasticCandidate,
     { frame2 :=
-        { beforeHorizon := rspec.beforeHorizon
+        { cutoffPos := rspec.cutoffPos
+          beforeHorizon := rspec.beforeHorizon
           horizonActive := rspec.horizonActive
           candidateMeets := draftStochastic_joint_expectedRegret.toMeets
           candidateWithin := fun b => by
@@ -2571,6 +2608,7 @@ theorem inhabited_highProb_draft :
       maxWorkPerStep := 1
       cutoff := 2
       freezeWindow := 1
+      cutoffPos := show 0 < 2 from by decide
       beforeHorizon := show 2 < 6 from by decide
       requirePerceiving := false
       publicSolvers := publicSolvers
@@ -2640,7 +2678,8 @@ theorem inhabited_highProb_draft :
         (polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept) 2 0)
   refine ⟨hspec, draftStochasticCandidate,
     { frame2 :=
-        { beforeHorizon := hspec.beforeHorizon
+        { cutoffPos := hspec.cutoffPos
+          beforeHorizon := hspec.beforeHorizon
           candidateMeets := hJoint.toMeets
           candidateWithin := fun b => by
             cases b
@@ -3019,6 +3058,7 @@ structure TrackBPacHighProbSpec (iface : PolyInterface) where
   maxWorkPerStep : ℚ → Nat
   cutoff : ℚ → ℕ
   freezeWindow : ℚ → ℕ
+  cutoffPos : ∀ δ, 0 < δ → δ ≤ maxFailBound → 0 < cutoff δ
   beforeHorizon : ∀ δ, 0 < δ → δ ≤ maxFailBound → cutoff δ < horizon δ
   requirePerceiving : Bool
   publicSolvers : (δ : ℚ) → PolyPublicSolverClass iface
@@ -3060,6 +3100,7 @@ def TrackBPacHighProbSpec.atDelta {iface : PolyInterface}
   maxWorkPerStep := pspec.maxWorkPerStep δ
   cutoff := pspec.cutoff δ
   freezeWindow := pspec.freezeWindow δ
+  cutoffPos := pspec.cutoffPos δ hPos hLe
   beforeHorizon := pspec.beforeHorizon δ hPos hLe
   requirePerceiving := pspec.requirePerceiving
   publicSolvers := pspec.publicSolvers δ
@@ -3104,6 +3145,7 @@ theorem TrackBPacHighProbStatement.ofAtDelta {iface : PolyInterface}
   frame2 :=
     { maxFailBoundPos := pspec.maxFailBoundPos
       maxFailBoundLtOne := pspec.maxFailBoundLtOne
+      cutoffPos := pspec.cutoffPos
       atDelta := fun δ hPos hLe => (hAll δ hPos hLe).frame2 }
   jointRelabelInvariant := fun δ hPos hLe => (hAll δ hPos hLe).jointRelabelInvariant
   codecWithin := fun δ hPos hLe => (hAll δ hPos hLe).codecWithin
@@ -3186,6 +3228,16 @@ theorem TrackBPacHighProbStatement.refuses_naiveWiring {iface : PolyInterface}
       (candidate δ).seeded) : False :=
   (holds.atDelta δ hPos hLe).refuses_naiveWiring hScope hWire
 
+theorem TrackBPacHighProbStatement.refuses_uncoupledRouter {iface : PolyInterface}
+    {pspec : TrackBPacHighProbSpec iface}
+    {candidate : ∀ δ, TrackBCandidate (pspec.Seed δ) iface}
+    (holds : TrackBPacHighProbStatement pspec candidate)
+    (hScope : pspec.scope = .compositional)
+    (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ pspec.maxFailBound)
+    (hRouter : IsPolyUncoupledRouterMixture pspec.constituents (pspec.dist δ hPos hLe)
+      (candidate δ).seeded) : False :=
+  (holds.atDelta δ hPos hLe).refuses_uncoupledRouter hScope hRouter
+
 theorem TrackBPacHighProbStatement.refuses_parallelProduct {iface : PolyInterface}
     {pspec : TrackBPacHighProbSpec iface}
     {candidate : ∀ δ, TrackBCandidate (pspec.Seed δ) iface}
@@ -3234,181 +3286,856 @@ theorem TrackBPacHighProbStatement.fixedGoal_finite_collapses_to_det {iface : Po
   have hMet := (holds.frame2.atDelta δ hPos hLe).candidateMeets index
   simpa [hConstGoal δ] using hMet
 
+private def trackBPacTrapLen (δ : ℚ) : ℕ :=
+  Nat.log 2 δ.den + 1
+
+private theorem trackBPacTrapLen_pos (δ : ℚ) : 0 < trackBPacTrapLen δ :=
+  Nat.succ_pos _
+
+private theorem inv_two_pow_trackBPacTrapLen_le {δ : ℚ} (hPos : 0 < δ) :
+    (1 : ℚ) / ((2 ^ trackBPacTrapLen δ : ℕ) : ℚ) ≤ δ := by
+  have hDenLt : δ.den < 2 ^ trackBPacTrapLen δ :=
+    Nat.lt_pow_succ_log_self (by decide : 1 < 2) δ.den
+  have hDenPosQ : (0 : ℚ) < (δ.den : ℚ) := Nat.cast_pos.mpr δ.den_pos
+  have hDenLeQ : (δ.den : ℚ) ≤ ((2 ^ trackBPacTrapLen δ : ℕ) : ℚ) :=
+    Nat.cast_le.mpr (Nat.le_of_lt hDenLt)
+  have hPowPosQ : (0 : ℚ) < ((2 ^ trackBPacTrapLen δ : ℕ) : ℚ) :=
+    Nat.cast_pos.mpr (Nat.two_pow_pos _)
+  have hNumPos : (0 : ℤ) < δ.num := Rat.num_pos.mpr hPos
+  have hOneLeNum : (1 : ℚ) ≤ (δ.num : ℚ) := by
+    have h1 : (1 : ℤ) ≤ δ.num := by omega
+    exact_mod_cast h1
+  have hStep1 : (1 : ℚ) / ((2 ^ trackBPacTrapLen δ : ℕ) : ℚ) ≤ (1 : ℚ) / (δ.den : ℚ) := by
+    rw [div_le_div_iff₀ hPowPosQ hDenPosQ]
+    simpa using hDenLeQ
+  calc (1 : ℚ) / ((2 ^ trackBPacTrapLen δ : ℕ) : ℚ)
+      ≤ (1 : ℚ) / (δ.den : ℚ) := hStep1
+    _ ≤ (δ.num : ℚ) / (δ.den : ℚ) := div_le_div_of_nonneg_right hOneLeNum (le_of_lt hDenPosQ)
+    _ = δ := Rat.num_div_den δ
+
+private theorem trackBTestBit_xor_iff_eq {k a b : ℕ} (ha : a < 2 ^ k) (flip : Bool) :
+    (∀ j < k, (if flip then !(a.testBit j) else a.testBit j) = b.testBit j) ↔
+      a = if flip then (b % 2 ^ k) ^^^ (2 ^ k - 1) else b % 2 ^ k := by
+  have hModLt : b % 2 ^ k < 2 ^ k := Nat.mod_lt b (Nat.two_pow_pos k)
+  have hMaskLt : 2 ^ k - 1 < 2 ^ k := Nat.sub_lt (Nat.two_pow_pos k) Nat.zero_lt_one
+  have hXorLt : (b % 2 ^ k) ^^^ (2 ^ k - 1) < 2 ^ k := Nat.xor_lt_two_pow hModLt hMaskLt
+  cases flip
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    constructor
+    · intro hBits
+      refine Nat.eq_of_testBit_eq fun j => ?_
+      by_cases hj : j < k
+      · rw [hBits j hj, Nat.testBit_mod_two_pow, decide_eq_true hj, Bool.true_and]
+      · have hGe : 2 ^ k ≤ 2 ^ j := Nat.pow_le_pow_right (by decide) (Nat.not_lt.mp hj)
+        rw [Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le ha hGe),
+          Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le hModLt hGe)]
+    · intro hEq j hj
+      rw [hEq, Nat.testBit_mod_two_pow, decide_eq_true hj, Bool.true_and]
+  · simp only [↓reduceIte]
+    constructor
+    · intro hBits
+      refine Nat.eq_of_testBit_eq fun j => ?_
+      by_cases hj : j < k
+      · rw [Nat.testBit_xor, Nat.testBit_mod_two_pow, Nat.testBit_two_pow_sub_one,
+          decide_eq_true hj, Bool.true_and, Bool.xor_true]
+        have hJ := hBits j hj
+        rw [← hJ]
+        cases a.testBit j <;> rfl
+      · have hGe : 2 ^ k ≤ 2 ^ j := Nat.pow_le_pow_right (by decide) (Nat.not_lt.mp hj)
+        rw [Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le ha hGe),
+          Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le hXorLt hGe)]
+    · intro hEq j hj
+      rw [hEq, Nat.testBit_xor, Nat.testBit_mod_two_pow, Nat.testBit_two_pow_sub_one,
+        decide_eq_true hj, Bool.true_and, Bool.xor_true, Bool.not_not]
+
+private def trackBPacQuiet : PolyPercept perceivingPolyInterface :=
+  mkTokenPercept perceivingHasTok perceivingTok0 .zero
+
+private def trackBPacHit : PolyPercept perceivingPolyInterface :=
+  mkTokenPercept perceivingHasTok perceivingTok1 .zero
+
+private def trackBPacTrapWorld (idx : Option ℕ × ℕ) : PolyWorld perceivingPolyInterface where
+  State := ℕ × Bool
+  step s a := (s.1 + 1, s.2 && decide ((a.val == 1) = idx.2.testBit s.1))
+  percept s := if idx.1 = some s.1 then trackBPacHit else trackBPacQuiet
+
+private def trackBPacTrapClass : PolyWorldClass perceivingPolyInterface where
+  Index := Option ℕ × ℕ
+  world idx := trackBPacTrapWorld idx
+  start _ := (0, true)
+
+private theorem trackBPacTrapWorld_state_fst (idx : Option ℕ × ℕ)
+    (π : ActionPerm perceivingPolyInterface.maxActions.word.toNat)
+    (σ : PolyObsRelabel perceivingPolyInterface)
+    (agent : PolyAgent perceivingPolyInterface) : ∀ t : ℕ,
+    (PolyKernel.stateAt
+      (permutePolyWorld π (relabelPolyWorld σ (trackBPacTrapWorld idx)))
+      agent (0, true) t).1 = t
+  | 0 => rfl
+  | t + 1 => by
+    change (PolyKernel.stateAt
+      (permutePolyWorld π (relabelPolyWorld σ (trackBPacTrapWorld idx)))
+      agent (0, true) t).1 + 1 = t + 1
+    rw [trackBPacTrapWorld_state_fst idx π σ agent t]
+
+private theorem trackBPacTrapWorld_percept_eq (idx : Option ℕ × ℕ)
+    (π : ActionPerm perceivingPolyInterface.maxActions.word.toNat)
+    (σ : PolyObsRelabel perceivingPolyInterface)
+    (agent : PolyAgent perceivingPolyInterface) (t : ℕ) :
+    PolyKernel.perceptAt
+      (permutePolyWorld π (relabelPolyWorld σ (trackBPacTrapWorld idx)))
+      agent (0, true) t =
+      permutePolyPercept π (relabelPolyPercept σ
+        (if idx.1 = some t then trackBPacHit else trackBPacQuiet)) := by
+  change permutePolyPercept π (relabelPolyPercept σ
+    (if idx.1 = some (PolyKernel.stateAt
+        (permutePolyWorld π (relabelPolyWorld σ (trackBPacTrapWorld idx)))
+        agent (0, true) t).1
+      then trackBPacHit else trackBPacQuiet)) = _
+  rw [trackBPacTrapWorld_state_fst idx π σ agent t]
+
+private def trackBPacTrapLearner (k : ℕ) (seed : Fin (2 ^ k)) :
+    PolyAgent perceivingPolyInterface where
+  Memory := Fin (k + 4) × Bool × Option Features.SensorWord
+  initial := (⟨0, Nat.zero_lt_succ _⟩, false, none)
+  act m percept :=
+    let step := m.1
+    let flag := m.2.1
+    let prevTok := m.2.2
+    let nextStep : Fin (k + 4) :=
+      if h : step.val + 1 < k + 4 then ⟨step.val + 1, h⟩ else step
+    let tok := percept.obs.tokens.head?
+    let nextFlag : Bool :=
+      if step.val = k + 1 then tok != prevTok
+      else if step.val = k + 2 then flag && (tok != prevTok)
+      else flag
+    let nextTok : Option Features.SensorWord :=
+      if step.val = k ∨ step.val = k + 1 then tok else prevTok
+    let chosen : PolyAction perceivingPolyInterface :=
+      if step.val < k then
+        ⟨if seed.val.testBit step.val then 1 else 0,
+          by cases seed.val.testBit step.val <;> decide⟩
+      else if step.val = k + 3 then
+        ⟨if flag then 1 else 0, by cases flag <;> decide⟩
+      else ⟨0, by decide⟩
+    (chooseLegal percept.available chosen, (nextStep, nextFlag, nextTok))
+  legal _ percept := chooseLegal_allowed percept.available _
+
+private def trackBPacTrapCodec (k : ℕ) :
+    ExactCodec (Fin (k + 4) × Bool × Option Features.SensorWord) Unit where
+  format := (Format.fin (k + 4) (k + 4)).pair (Format.bool.pair sensorWordFormat.option)
+  exact := Format.pair_exact
+    (Format.fin_exact (k + 4) (k + 4)
+      (Nat.le_of_lt (Nat.lt_of_lt_of_le Nat.lt_two_pow_self
+        (Nat.pow_le_pow_left (by decide : 2 ≤ 256) (k + 4)))))
+    (Format.pair_exact Format.bool_exact (Format.option_exact sensorWordFormat_exact))
+  budget :=
+    { maxBytes := k + 22
+      encodeWorkBound := 3
+      decodeWorkBound := 3
+      memoryBoundBytes := k + 22 }
+  encodedBounded mem := by
+    rcases mem with ⟨step, flag, tok⟩
+    have hFinLen : ((Format.fin (k + 4) (k + 4)).encode step).length = k + 4 := by
+      simp [Format.fin, Format.filterMap, Codec.format, wordCodec, encodeNat_length]
+    have hBoolLen : (Format.bool.encode flag).length = 1 := by
+      cases flag <;> rfl
+    have hOptLen : (sensorWordFormat.option.encode tok).length ≤ 17 := by
+      cases tok with
+      | none => decide
+      | some w => simp [Format.option, sensorWordFormat_length]
+    simp only [Format.pair, List.length_append, hFinLen, hBoolLen]
+    omega
+  encodeCosted mem :=
+    CostedWith.charge () (CostedWith.charge ()
+      (CostedWith.op ()
+        (((Format.fin (k + 4) (k + 4)).pair
+          (Format.bool.pair sensorWordFormat.option)).encode mem)))
+  decodeCosted bytes :=
+    CostedWith.charge () (CostedWith.charge ()
+      (CostedWith.op ()
+        (((Format.fin (k + 4) (k + 4)).pair
+          (Format.bool.pair sensorWordFormat.option)).decode bytes)))
+  encodeMatches _ :=
+    (CostedWith.charge_val () _).trans ((CostedWith.charge_val () _).trans (CostedWith.op_val () _))
+  decodeMatches _ :=
+    (CostedWith.charge_val () _).trans ((CostedWith.charge_val () _).trans (CostedWith.op_val () _))
+  encodeWork κ := κ () + (κ () + κ ())
+  decodeWork κ := κ () + (κ () + κ ())
+  encodeWithin κ _ :=
+    CostedWith.charge_within (CostedWith.charge_within (CostedWith.op_within () _ κ))
+  decodeWithin κ _ :=
+    CostedWith.charge_within (CostedWith.charge_within (CostedWith.op_within () _ κ))
+  encodeUnitBound := le_rfl
+  decodeUnitBound := le_rfl
+
+private theorem trackBPacTrapLearner_act_fst (k : ℕ) (seed : Fin (2 ^ k))
+    (m : (trackBPacTrapLearner k seed).Memory)
+    (percept : PolyPercept perceivingPolyInterface) :
+    ((trackBPacTrapLearner k seed).act m percept).1 =
+      chooseLegal percept.available
+        (if m.1.val < k then
+          ⟨if seed.val.testBit m.1.val then 1 else 0,
+            by cases seed.val.testBit m.1.val <;> decide⟩
+        else if m.1.val = k + 3 then
+          ⟨if m.2.1 then 1 else 0, by cases m.2.1 <;> decide⟩
+        else ⟨0, by decide⟩) :=
+  rfl
+
+private theorem trackBPacTrapLearner_act_step (k : ℕ) (seed : Fin (2 ^ k))
+    (m : (trackBPacTrapLearner k seed).Memory)
+    (percept : PolyPercept perceivingPolyInterface) :
+    ((trackBPacTrapLearner k seed).act m percept).2.1 =
+      if h : m.1.val + 1 < k + 4 then ⟨m.1.val + 1, h⟩ else m.1 :=
+  rfl
+
+private theorem trackBPacTrapLearner_act_flag (k : ℕ) (seed : Fin (2 ^ k))
+    (m : (trackBPacTrapLearner k seed).Memory)
+    (percept : PolyPercept perceivingPolyInterface) :
+    ((trackBPacTrapLearner k seed).act m percept).2.2.1 =
+      if m.1.val = k + 1 then percept.obs.tokens.head? != m.2.2
+      else if m.1.val = k + 2 then m.2.1 && (percept.obs.tokens.head? != m.2.2)
+      else m.2.1 :=
+  rfl
+
+private theorem trackBPacTrapLearner_act_tok (k : ℕ) (seed : Fin (2 ^ k))
+    (m : (trackBPacTrapLearner k seed).Memory)
+    (percept : PolyPercept perceivingPolyInterface) :
+    ((trackBPacTrapLearner k seed).act m percept).2.2.2 =
+      if m.1.val = k ∨ m.1.val = k + 1 then percept.obs.tokens.head? else m.2.2 :=
+  rfl
+
+private theorem trackBPacTrapLearner_step (k : ℕ) (seed : Fin (2 ^ k)) (idx : Option ℕ × ℕ)
+    (π : ActionPerm perceivingPolyInterface.maxActions.word.toNat)
+    (σ : PolyObsRelabel perceivingPolyInterface) : ∀ (t : ℕ) (_ht : t ≤ k + 3),
+    (PolyKernel.memoryAt
+      (permutePolyWorld π (relabelPolyWorld σ (trackBPacTrapWorld idx)))
+      (trackBPacTrapLearner k seed) (0, true) t).1 = ⟨t, by omega⟩
+  | 0, _ => rfl
+  | t + 1, ht => by
+    let w := permutePolyWorld π (relabelPolyWorld σ (trackBPacTrapWorld idx))
+    let s0 : w.State := (0, true)
+    have ih : (PolyKernel.memoryAt w (trackBPacTrapLearner k seed) s0 t).1 = ⟨t, by omega⟩ :=
+      trackBPacTrapLearner_step k seed idx π σ t (by omega)
+    refine Eq.trans (trackBPacTrapLearner_act_step k seed
+      (PolyKernel.memoryAt w (trackBPacTrapLearner k seed) s0 t)
+      (PolyKernel.perceptAt w (trackBPacTrapLearner k seed) s0 t)) ?_
+    rw [ih]
+    have hLt : t + 1 < k + 4 := by omega
+    simp [hLt]
+
+private theorem trackBPacTrapLearner_flag_at_horizon (k : ℕ) (seed : Fin (2 ^ k))
+    (idx : Option ℕ × ℕ)
+    (π : ActionPerm perceivingPolyInterface.maxActions.word.toNat)
+    (σ : PolyObsRelabel perceivingPolyInterface) :
+    (PolyKernel.memoryAt
+      (permutePolyWorld π (relabelPolyWorld σ (trackBPacTrapWorld idx)))
+      (trackBPacTrapLearner k seed) (0, true) (k + 3)).2.1 =
+      decide (idx.1 = some (k + 1)) := by
+  let w := permutePolyWorld π (relabelPolyWorld σ (trackBPacTrapWorld idx))
+  let s0 : w.State := (0, true)
+  let a := trackBPacTrapLearner k seed
+  let tokOf : ℕ → Option Features.SensorWord := fun t =>
+    some (relabelSensorWord σ (if idx.1 = some t then perceivingTok1 else perceivingTok0))
+  have hHeadAt : ∀ t, (PolyKernel.perceptAt w a s0 t).obs.tokens.head? = tokOf t := by
+    intro t
+    change (PolyKernel.perceptAt w a (0, true) t).obs.tokens.head? = tokOf t
+    rw [trackBPacTrapWorld_percept_eq]
+    by_cases hC : idx.1 = some t
+    · simp [hC, tokOf, trackBPacHit, permutePolyPercept, relabelPolyPercept,
+        relabelStructuredObs, relabelTokens_singleton, mkTokenPercept]
+    · simp [hC, tokOf, trackBPacQuiet, permutePolyPercept, relabelPolyPercept,
+        relabelStructuredObs, relabelTokens_singleton, mkTokenPercept]
+  have hS0 : (PolyKernel.memoryAt w a s0 k).1 = ⟨k, by omega⟩ :=
+    trackBPacTrapLearner_step k seed idx π σ k (by omega)
+  have hS1 : (PolyKernel.memoryAt w a s0 (k + 1)).1 = ⟨k + 1, by omega⟩ :=
+    trackBPacTrapLearner_step k seed idx π σ (k + 1) (by omega)
+  have hS2 : (PolyKernel.memoryAt w a s0 (k + 2)).1 = ⟨k + 2, by omega⟩ :=
+    trackBPacTrapLearner_step k seed idx π σ (k + 2) (by omega)
+  have hTokK1 : (PolyKernel.memoryAt w a s0 (k + 1)).2.2 = tokOf k := by
+    refine Eq.trans (trackBPacTrapLearner_act_tok k seed
+      (PolyKernel.memoryAt w a s0 k) (PolyKernel.perceptAt w a s0 k)) ?_
+    rw [hS0, hHeadAt k]
+    simp
+  have hFlagK2 : (PolyKernel.memoryAt w a s0 (k + 2)).2.1 = (tokOf (k + 1) != tokOf k) := by
+    refine Eq.trans (trackBPacTrapLearner_act_flag k seed
+      (PolyKernel.memoryAt w a s0 (k + 1)) (PolyKernel.perceptAt w a s0 (k + 1))) ?_
+    rw [hS1, hTokK1, hHeadAt (k + 1)]
+    simp
+  have hTokK2 : (PolyKernel.memoryAt w a s0 (k + 2)).2.2 = tokOf (k + 1) := by
+    refine Eq.trans (trackBPacTrapLearner_act_tok k seed
+      (PolyKernel.memoryAt w a s0 (k + 1)) (PolyKernel.perceptAt w a s0 (k + 1))) ?_
+    rw [hS1, hHeadAt (k + 1)]
+    simp
+  have hFlagK3 : (PolyKernel.memoryAt w a s0 (k + 3)).2.1 =
+      ((tokOf (k + 1) != tokOf k) && (tokOf (k + 2) != tokOf (k + 1))) := by
+    refine Eq.trans (trackBPacTrapLearner_act_flag k seed
+      (PolyKernel.memoryAt w a s0 (k + 2)) (PolyKernel.perceptAt w a s0 (k + 2))) ?_
+    rw [hS2, hFlagK2, hTokK2, hHeadAt (k + 2)]
+    simp
+  change (PolyKernel.memoryAt w a s0 (k + 3)).2.1 = decide (idx.1 = some (k + 1))
+  rw [hFlagK3]
+  have hRelNe : relabelSensorWord σ perceivingTok1 ≠ relabelSensorWord σ perceivingTok0 :=
+    fun hEq => perceivingToks_ne (relabelSensorWord_injective σ hEq).symm
+  have hNe10 : (some (relabelSensorWord σ perceivingTok1) !=
+      some (relabelSensorWord σ perceivingTok0)) = true := by
+    simp [bne, hRelNe]
+  have hNe01 : (some (relabelSensorWord σ perceivingTok0) !=
+      some (relabelSensorWord σ perceivingTok1)) = true := by
+    simp [bne, Ne.symm hRelNe]
+  by_cases h1 : idx.1 = some (k + 1)
+  · simp [tokOf, h1, hNe10, hNe01]
+  · by_cases h0 : idx.1 = some k
+    · have h2 : idx.1 ≠ some (k + 2) := by
+        intro hEq
+        have := Option.some.inj (h0.symm.trans hEq)
+        omega
+      simp [tokOf, h1, h2]
+    · simp [tokOf, h1, h0]
+
+private theorem trackBPacTrapLearner_action_eq (k : ℕ) (seed : Fin (2 ^ k)) (idx : Option ℕ × ℕ)
+    (π : ActionPerm perceivingPolyInterface.maxActions.word.toNat)
+    (σ : PolyObsRelabel perceivingPolyInterface) :
+    (∀ t < k,
+      PolyKernel.actionAt
+        (permutePolyWorld π (relabelPolyWorld σ (trackBPacTrapWorld idx)))
+        (trackBPacTrapLearner k seed) (0, true) t =
+        ⟨if seed.val.testBit t then 1 else 0, by cases seed.val.testBit t <;> decide⟩) ∧
+    PolyKernel.actionAt
+      (permutePolyWorld π (relabelPolyWorld σ (trackBPacTrapWorld idx)))
+      (trackBPacTrapLearner k seed) (0, true) k = ⟨0, by decide⟩ ∧
+    PolyKernel.actionAt
+      (permutePolyWorld π (relabelPolyWorld σ (trackBPacTrapWorld idx)))
+      (trackBPacTrapLearner k seed) (0, true) (k + 3) =
+      ⟨if decide (idx.1 = some (k + 1)) then 1 else 0,
+        by cases decide (idx.1 = some (k + 1)) <;> decide⟩ := by
+  let w := permutePolyWorld π (relabelPolyWorld σ (trackBPacTrapWorld idx))
+  let s0 : w.State := (0, true)
+  let a := trackBPacTrapLearner k seed
+  have hAvail : ∀ t, (PolyKernel.perceptAt w a s0 t).available =
+      ActionMask.all perceivingPolyInterface.maxActions := by
+    intro t
+    change (PolyKernel.perceptAt w a (0, true) t).available = _
+    rw [trackBPacTrapWorld_percept_eq]
+    by_cases hC : idx.1 = some t
+    · simp [hC, trackBPacHit, permutePolyPercept, relabelPolyPercept, mkTokenPercept,
+        permuteActionMask_all]
+    · simp [hC, trackBPacQuiet, permutePolyPercept, relabelPolyPercept, mkTokenPercept,
+        permuteActionMask_all]
+  refine ⟨fun t ht => ?_, ?_, ?_⟩
+  · have hSt : (PolyKernel.memoryAt w a s0 t).1 = ⟨t, by omega⟩ :=
+      trackBPacTrapLearner_step k seed idx π σ t (by omega)
+    refine Eq.trans (trackBPacTrapLearner_act_fst k seed
+      (PolyKernel.memoryAt w a s0 t) (PolyKernel.perceptAt w a s0 t)) ?_
+    rw [hSt, hAvail t, chooseLegal_all]
+    simp [ht]
+  · have hSt : (PolyKernel.memoryAt w a s0 k).1 = ⟨k, by omega⟩ :=
+      trackBPacTrapLearner_step k seed idx π σ k (by omega)
+    refine Eq.trans (trackBPacTrapLearner_act_fst k seed
+      (PolyKernel.memoryAt w a s0 k) (PolyKernel.perceptAt w a s0 k)) ?_
+    rw [hSt, hAvail k, chooseLegal_all]
+    simp
+  · have hSt : (PolyKernel.memoryAt w a s0 (k + 3)).1 = ⟨k + 3, by omega⟩ :=
+      trackBPacTrapLearner_step k seed idx π σ (k + 3) le_rfl
+    have hFl : (PolyKernel.memoryAt w a s0 (k + 3)).2.1 = decide (idx.1 = some (k + 1)) :=
+      trackBPacTrapLearner_flag_at_horizon k seed idx π σ
+    refine Eq.trans (trackBPacTrapLearner_act_fst k seed
+      (PolyKernel.memoryAt w a s0 (k + 3)) (PolyKernel.perceptAt w a s0 (k + 3))) ?_
+    rw [hSt, hFl, hAvail (k + 3), chooseLegal_all]
+    have hNotLt : ¬ k + 3 < k := by omega
+    simp [hNotLt]
+
+private theorem trackBPacTrapLearner_trapState (k : ℕ) (seed : Fin (2 ^ k)) (idx : Option ℕ × ℕ)
+    (π : ActionPerm perceivingPolyInterface.maxActions.word.toNat)
+    (σ : PolyObsRelabel perceivingPolyInterface) (flip : Bool)
+    (hFlip0 : (π.invFun ⟨0, by decide⟩).val = if flip then 1 else 0)
+    (hFlip1 : (π.invFun ⟨1, by decide⟩).val = if flip then 0 else 1) :
+    ∀ (t : ℕ) (_ht : t ≤ k),
+      (PolyKernel.stateAt
+        (permutePolyWorld π (relabelPolyWorld σ (trackBPacTrapWorld idx)))
+        (trackBPacTrapLearner k seed) (0, true) t).2 = true ↔
+      ∀ j < t, (if flip then !(seed.val.testBit j) else seed.val.testBit j) = idx.2.testBit j
+  | 0, _ => by
+    constructor
+    · intro _ j hj
+      exact False.elim (Nat.not_lt_zero j hj)
+    · intro _
+      rfl
+  | t + 1, ht => by
+    let w := permutePolyWorld π (relabelPolyWorld σ (trackBPacTrapWorld idx))
+    let a := trackBPacTrapLearner k seed
+    have ih := trackBPacTrapLearner_trapState k seed idx π σ flip hFlip0 hFlip1 t (by omega)
+    have hFst := trackBPacTrapWorld_state_fst idx π σ a t
+    have hAct := (trackBPacTrapLearner_action_eq k seed idx π σ).1 t (by omega)
+    change ((PolyKernel.stateAt w a (0, true) t).2 &&
+      decide (((π.invFun (PolyKernel.actionAt w a (0, true) t)).val == 1) =
+        idx.2.testBit (PolyKernel.stateAt w a (0, true) t).1)) = true ↔ _
+    rw [hAct, hFst, Bool.and_eq_true, ih, decide_eq_true_eq]
+    have hBitVal :
+        ((π.invFun ⟨if seed.val.testBit t then 1 else 0,
+            by cases seed.val.testBit t <;> decide⟩).val == 1) =
+          if flip then !(seed.val.testBit t) else seed.val.testBit t := by
+      cases hb : seed.val.testBit t <;> cases flip <;> simp [hFlip0, hFlip1]
+    rw [hBitVal]
+    constructor
+    · rintro ⟨hPrev, hCurr⟩ j hj
+      by_cases hEq : j = t
+      · rw [hEq]
+        exact hCurr
+      · exact hPrev j (by omega)
+    · intro hAll
+      exact ⟨fun j hj => hAll j (by omega), hAll t (Nat.lt_succ_self t)⟩
+
 theorem inhabited_pacHighProb_draft :
-    ∃ (pspec : TrackBPacHighProbSpec draftPolyInterface)
-      (candidate : ∀ δ, TrackBCandidate (pspec.Seed δ) draftPolyInterface),
+    ∃ (pspec : TrackBPacHighProbSpec perceivingPolyInterface)
+      (candidate : ∀ δ, TrackBCandidate (pspec.Seed δ) perceivingPolyInterface),
+      pspec.requirePerceiving = true ∧
       TrackBPacHighProbStatement pspec candidate ∧
       (∀ N : ℕ, ∃ δ : ℚ, 0 < δ ∧ δ ≤ pspec.maxFailBound ∧ N ≤ pspec.horizon δ) ∧
-      ∀ (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ pspec.maxFailBound),
+      (∀ (δ : ℚ), 0 < δ → δ ≤ pspec.maxFailBound → ∀ (s : pspec.Seed δ),
         ∃ i : pspec.family.Index,
-          0 < (pspec.dist δ hPos hLe).failProb (fun s =>
-            ¬ pspec.Goal δ i
-              (polyTraceOf (pspec.family.world i) ((candidate δ).seeded.agent s)
-                (pspec.family.start i))) ∧
-          (pspec.dist δ hPos hLe).failProb (fun s =>
-            ¬ pspec.Goal δ i
-              (polyTraceOf (pspec.family.world i) ((candidate δ).seeded.agent s)
-                (pspec.family.start i))) = δ := by
-  let Within : PolyAgent draftPolyInterface → Prop :=
-    fun agent => PolyCodecWithin agent 2 2 2 2
-  have hConstWithin : Within draftConstPolyAgent :=
-    ⟨Unit, unitExactCodec, Nat.zero_le 2, Nat.le_succ 1, Nat.le_succ 1, Nat.zero_le 2, le_rfl⟩
-  have hLearnerWithin : Within draftLearner :=
-    ⟨Unit, boolPairExactCodec, le_rfl, le_rfl, le_rfl, le_rfl, le_rfl⟩
-  let publicSolvers : PolyPublicSolverClass draftPolyInterface Within :=
-    { Params := Unit
-      Admissible := fun _ => True
-      nonempty := ⟨(), trivial⟩
-      solver := fun _ => draftConstPolyAgent
-      within := fun _ _ => hConstWithin }
-  let constituents : PolyUncomposedConstituents draftPolyInterface :=
+          ¬ pspec.Goal δ i
+            (polyTraceOf (pspec.family.world i) ((candidate δ).seeded.agent s)
+              (pspec.family.start i))) := by
+  let horizon : ℚ → ℕ := fun δ => trackBPacTrapLen δ + 3
+  let cutoff : ℚ → ℕ := trackBPacTrapLen
+  let freezeWindow : ℚ → ℕ := fun _ => 0
+  let Seed : ℚ → Type := fun δ => Fin (2 ^ trackBPacTrapLen δ)
+  let dist : ∀ δ, 0 < δ → δ ≤ (1 : ℚ) / 4 → SeedDist (Seed δ) :=
+    fun δ _ _ => uniformFinDist (2 ^ trackBPacTrapLen δ) (Nat.two_pow_pos (trackBPacTrapLen δ))
+  let Goal : (δ : ℚ) → (index : trackBPacTrapClass.Index) →
+      (ℕ → (trackBPacTrapClass.world index).State × PolyAction perceivingPolyInterface) → Prop :=
+    fun δ idx tr =>
+      (tr (trackBPacTrapLen δ)).1.2 = false ∧
+      ((tr (trackBPacTrapLen δ + 3)).2 = (tr (trackBPacTrapLen δ)).2 ↔
+        idx.1 ≠ some (trackBPacTrapLen δ + 1))
+  have hWorldInj : ∀ {i₁ i₂ : Option ℕ × ℕ},
+      trackBPacTrapWorld i₁ = trackBPacTrapWorld i₂ → i₁ = i₂ := by
+    intro ⟨c1, tr1⟩ ⟨c2, tr2⟩ hw
+    have hStep := eq_of_heq (PolyWorld.mk.inj hw).2.1
+    have hPercept := eq_of_heq (PolyWorld.mk.inj hw).2.2
+    have hTrEq : tr1 = tr2 := by
+      refine Nat.eq_of_testBit_eq fun t => ?_
+      have hEv := congrArg Prod.snd (congrFun (congrFun hStep (t, true)) ⟨1, by decide⟩)
+      cases hb1 : tr1.testBit t <;> cases hb2 : tr2.testBit t
+      · rfl
+      · exfalso
+        simp [hb1, hb2] at hEv
+      · exfalso
+        simp [hb1, hb2] at hEv
+      · rfl
+    have hCEq : c1 = c2 := by
+      have hTokEq : ∀ t, (if c1 = some t then perceivingTok1 else perceivingTok0) =
+          (if c2 = some t then perceivingTok1 else perceivingTok0) := by
+        intro t
+        have hP := congrArg (fun p : PolyPercept perceivingPolyInterface => p.obs.tokens)
+          (congrFun hPercept (t, true))
+        by_cases h1 : c1 = some t <;> by_cases h2 : c2 = some t
+        · simp [h1, h2]
+        · have hList : [perceivingTok1] = [perceivingTok0] := by
+            simpa [h1, h2, trackBPacHit, trackBPacQuiet, mkTokenPercept] using hP
+          simpa [h1, h2] using (List.cons.inj hList).1
+        · have hList : [perceivingTok0] = [perceivingTok1] := by
+            simpa [h1, h2, trackBPacHit, trackBPacQuiet, mkTokenPercept] using hP
+          simpa [h1, h2] using (List.cons.inj hList).1
+        · simp [h1, h2]
+      cases c1 with
+      | none =>
+        cases c2 with
+        | none => rfl
+        | some b =>
+          have hEv : perceivingTok0 = perceivingTok1 := by simpa using hTokEq b
+          exact False.elim (perceivingToks_ne hEv)
+      | some a =>
+        cases c2 with
+        | none =>
+          have hEv : perceivingTok1 = perceivingTok0 := by simpa using hTokEq a
+          exact False.elim (perceivingToks_ne hEv.symm)
+        | some b =>
+          by_cases hab : a = b
+          · rw [hab]
+          · have hba : b ≠ a := Ne.symm hab
+            have hEv : perceivingTok1 = perceivingTok0 := by simpa [hba] using hTokEq a
+            exact False.elim (perceivingToks_ne hEv.symm)
+    exact Prod.ext hCEq hTrEq
+  let Within : ℚ → PolyAgent perceivingPolyInterface → Prop := fun δ a =>
+    PolyCodecWithin a (trackBPacTrapLen δ + 22) 3 3 (trackBPacTrapLen δ + 22)
+  have hConstWithin : ∀ δ, Within δ perceivingConstAgent0 := fun δ =>
+    ⟨Unit, unitExactCodec, Nat.zero_le _, by decide, by decide, Nat.zero_le _, le_rfl⟩
+  let publicSolvers : (δ : ℚ) → PolyPublicSolverClass perceivingPolyInterface (Within δ) :=
+    fun δ =>
+      { Params := Unit
+        Admissible := fun _ => True
+        nonempty := ⟨(), trivial⟩
+        solver := fun _ => perceivingConstAgent0
+        within := fun _ _ => hConstWithin δ }
+  let constituents : PolyUncomposedConstituents perceivingPolyInterface :=
     { ConstituentId := Empty
       agent := fun e => nomatch e }
-  let naiveWiring : PolySoundNaiveWiring draftPolyInterface Within constituents :=
+  let naiveWiring :
+      (δ : ℚ) → PolySoundNaiveWiring perceivingPolyInterface (Within δ) constituents := fun δ =>
     { Params := Unit
       Admissible := fun _ => True
       nonempty := ⟨(), trivial⟩
       members := fun _ => []
-      wire := fun _ _ => draftConstPolyAgent
-      within := fun _ _ => hConstWithin }
-  let task := polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept
-  let horizon : ℚ → ℕ := fun δ => 6 + δ.den
-  let pspec : TrackBPacHighProbSpec draftPolyInterface :=
+      wire := fun _ _ => perceivingConstAgent0
+      within := fun _ _ => hConstWithin δ }
+  let pspec : TrackBPacHighProbSpec perceivingPolyInterface :=
     { scope := .monolithicTrackB
-      family := polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept
+      family := trackBPacTrapClass
       horizon := horizon
-      Goal := fun _ => task.Goal
-      withinHorizon := fun δ idx tr₁ tr₂ hEq hG =>
-        task.withinHorizon idx tr₁ tr₂
-          (fun t ht => hEq t (Nat.le_trans ht (Nat.le_add_right 6 δ.den))) hG
-      sameWorld := fun _ => task.sameWorld
+      Goal := Goal
+      withinHorizon := fun δ _ tr₁ tr₂ hEq hG => by
+        dsimp only [Goal, horizon] at hEq hG ⊢
+        rw [← hEq (trackBPacTrapLen δ) (by omega), ← hEq (trackBPacTrapLen δ + 3) le_rfl]
+        exact hG
+      sameWorld := fun δ first second hw _ _ hG => by
+        have hEq := hWorldInj hw
+        subst hEq
+        exact hG
       maxFailBound := (1 : ℚ) / 4
       maxFailBoundPos := quarter_bounds.1
       maxFailBoundLtOne := quarter_bounds.2.2
-      Seed := fun _ => Bool
-      dist := fun δ hPos hLe => skewedBoolDist δ hPos (lt_of_le_of_lt hLe quarter_bounds.2.2)
-      maxBytes := fun _ => 2
-      maxEncodeWork := fun _ => 2
-      maxDecodeWork := fun _ => 2
-      maxMemoryBytes := fun _ => 2
+      Seed := Seed
+      dist := dist
+      maxBytes := fun δ => trackBPacTrapLen δ + 22
+      maxEncodeWork := fun _ => 3
+      maxDecodeWork := fun _ => 3
+      maxMemoryBytes := fun δ => trackBPacTrapLen δ + 22
       maxWorkPerStep := fun _ => 1
-      cutoff := fun _ => 2
-      freezeWindow := fun _ => 1
-      beforeHorizon := fun δ _ _ =>
-        Nat.lt_of_lt_of_le (by decide : 2 < 6) (Nat.le_add_right 6 δ.den)
-      requirePerceiving := false
-      publicSolvers := fun _ => publicSolvers
+      cutoff := cutoff
+      freezeWindow := freezeWindow
+      cutoffPos := fun δ _ _ => trackBPacTrapLen_pos δ
+      beforeHorizon := fun δ _ _ => by change trackBPacTrapLen δ < trackBPacTrapLen δ + 3; omega
+      requirePerceiving := true
+      publicSolvers := publicSolvers
       constituents := constituents
-      naiveWiring := fun _ => naiveWiring }
-  have hConstFree : PolyExperienceFree draftConstPolyAgent := ⟨id, fun _ _ => rfl⟩
-  have hConstDetFail : PolyDeterministicFails task draftConstPolyAgent :=
-    polyDelayedTwoPhaseHitTask_freezesWindow_fails draftQuietPercept draftHitPercept
-      draftConstPolyAgent (w := 0) (Nat.zero_le 1)
-      (hConstFree.freezesWithWindowOnClass
-        (polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept) 2 0)
+      naiveWiring := naiveWiring }
+  let candidate : ∀ δ, TrackBCandidate (Seed δ) perceivingPolyInterface := fun δ =>
+    { seeded := ⟨fun s => trackBPacTrapLearner (trackBPacTrapLen δ) s⟩
+      costSite := Unit
+      codec := fun _ => trackBPacTrapCodec (trackBPacTrapLen δ)
+      actCosted := fun s mem percept =>
+        CostedWith.op () ((trackBPacTrapLearner (trackBPacTrapLen δ) s).act mem percept)
+      actMatches := fun s mem percept =>
+        CostedWith.op_val () ((trackBPacTrapLearner (trackBPacTrapLen δ) s).act mem percept)
+      stepWork := fun _ κ => κ ()
+      stepWithin := fun s κ mem percept =>
+        CostedWith.op_within ()
+          ((trackBPacTrapLearner (trackBPacTrapLen δ) s).act mem percept) κ }
+  have hConstFree : PolyExperienceFree perceivingConstAgent0 := ⟨id, fun _ _ => rfl⟩
+  have hJointFailIff : ∀ (δ : ℚ)
+      (π : ActionPerm perceivingPolyInterface.maxActions.word.toNat)
+      (σ : PolyObsRelabel perceivingPolyInterface) (idx : Option ℕ × ℕ) (flip : Bool),
+      (π.invFun ⟨0, by decide⟩).val = (if flip then 1 else 0) →
+      (π.invFun ⟨1, by decide⟩).val = (if flip then 0 else 1) →
+      ∀ (s : Seed δ),
+        ¬ Goal δ idx (fun t =>
+          (PolyKernel.stateAt
+              (permutePolyWorld π (relabelPolyWorld σ (trackBPacTrapWorld idx)))
+              ((candidate δ).seeded.agent s) (0, true) t,
+           π.invFun (PolyKernel.actionAt
+              (permutePolyWorld π (relabelPolyWorld σ (trackBPacTrapWorld idx)))
+              ((candidate δ).seeded.agent s) (0, true) t))) ↔
+        s = ⟨if flip then (idx.2 % 2 ^ trackBPacTrapLen δ) ^^^ (2 ^ trackBPacTrapLen δ - 1)
+              else idx.2 % 2 ^ trackBPacTrapLen δ,
+            by
+              cases flip
+              · exact Nat.mod_lt _ (Nat.two_pow_pos _)
+              · exact Nat.xor_lt_two_pow (Nat.mod_lt _ (Nat.two_pow_pos _))
+                  (Nat.sub_lt (Nat.two_pow_pos _) Nat.zero_lt_one)⟩ := by
+    intro δ π σ idx flip hF0 hF1 s
+    let k := trackBPacTrapLen δ
+    have hActs := trackBPacTrapLearner_action_eq k s idx π σ
+    have hReadIff :
+        (π.invFun (PolyKernel.actionAt
+            (permutePolyWorld π (relabelPolyWorld σ (trackBPacTrapWorld idx)))
+            (trackBPacTrapLearner k s) (0, true) (k + 3)) =
+          π.invFun (PolyKernel.actionAt
+            (permutePolyWorld π (relabelPolyWorld σ (trackBPacTrapWorld idx)))
+            (trackBPacTrapLearner k s) (0, true) k)) ↔
+        idx.1 ≠ some (k + 1) := by
+      rw [hActs.2.1, hActs.2.2]
+      have hInj : ∀ x y, π.invFun x = π.invFun y ↔ x = y := fun x y =>
+        ⟨fun h => by
+          have h2 := congrArg π.toFun h
+          rwa [π.right_inv x, π.right_inv y] at h2,
+         fun h => congrArg π.invFun h⟩
+      rw [hInj]
+      by_cases hC : idx.1 = some (k + 1)
+      · simp [hC]
+      · simp [hC]
+    have hTrap := trackBPacTrapLearner_trapState k s idx π σ flip hF0 hF1 k le_rfl
+    have hXor := trackBTestBit_xor_iff_eq (k := k) (b := idx.2) s.isLt flip
+    constructor
+    · intro hFail
+      have hNotF : (PolyKernel.stateAt
+          (permutePolyWorld π (relabelPolyWorld σ (trackBPacTrapWorld idx)))
+          (trackBPacTrapLearner k s) (0, true) k).2 ≠ false :=
+        fun hF => hFail ⟨hF, hReadIff⟩
+      have hTrue : (PolyKernel.stateAt
+          (permutePolyWorld π (relabelPolyWorld σ (trackBPacTrapWorld idx)))
+          (trackBPacTrapLearner k s) (0, true) k).2 = true := by
+        cases hB : (PolyKernel.stateAt
+            (permutePolyWorld π (relabelPolyWorld σ (trackBPacTrapWorld idx)))
+            (trackBPacTrapLearner k s) (0, true) k).2
+        · exact False.elim (hNotF hB)
+        · rfl
+      exact Fin.ext (hXor.mp (hTrap.mp hTrue))
+    · intro hEq hMet
+      have hTrue : (PolyKernel.stateAt
+          (permutePolyWorld π (relabelPolyWorld σ (trackBPacTrapWorld idx)))
+          (trackBPacTrapLearner k s) (0, true) k).2 = true :=
+        hTrap.mpr (hXor.mpr (congrArg Fin.val hEq))
+      have hFalse : (PolyKernel.stateAt
+          (permutePolyWorld π (relabelPolyWorld σ (trackBPacTrapWorld idx)))
+          (trackBPacTrapLearner k s) (0, true) k).2 = false := hMet.1
+      rw [hTrue] at hFalse
+      exact Bool.noConfusion hFalse
+  have hRivalFailsPair : ∀ (δ : ℚ) (rival : PolyAgent perceivingPolyInterface),
+      IsPolyActiveRival .monolithicTrackB trackBPacTrapClass (Within δ) (cutoff δ)
+        (freezeWindow δ) true (publicSolvers δ) constituents (naiveWiring δ) rival →
+      ¬ Goal δ (none, 0) (polyTraceOf (trackBPacTrapWorld (none, 0)) rival (0, true)) ∨
+      ¬ Goal δ (some (trackBPacTrapLen δ + 1), 0)
+          (polyTraceOf (trackBPacTrapWorld (some (trackBPacTrapLen δ + 1), 0)) rival (0, true)) :=
+    by
+      intro δ rival hRiv
+      let k := trackBPacTrapLen δ
+      let w0 := trackBPacTrapWorld (none, 0)
+      let w1 := trackBPacTrapWorld (some (k + 1), 0)
+      have hStateFst : ∀ (idx : Option ℕ × ℕ) (a : PolyAgent perceivingPolyInterface) (t : ℕ),
+          (PolyKernel.stateAt (trackBPacTrapWorld idx) a (0, true) t).1 = t := by
+        intro idx a t
+        induction t with
+        | zero => rfl
+        | succ t ih =>
+          change (PolyKernel.stateAt (trackBPacTrapWorld idx) a (0, true) t).1 + 1 = t + 1
+          rw [ih]
+      have hPerAt : ∀ (idx : Option ℕ × ℕ) (a : PolyAgent perceivingPolyInterface) (t : ℕ),
+          PolyKernel.perceptAt (trackBPacTrapWorld idx) a (0, true) t =
+            if idx.1 = some t then trackBPacHit else trackBPacQuiet := by
+        intro idx a t
+        change (if idx.1 = some (PolyKernel.stateAt (trackBPacTrapWorld idx) a (0, true) t).1
+          then trackBPacHit else trackBPacQuiet) = _
+        rw [hStateFst idx a t]
+      have hPer0 : ∀ t, PolyKernel.perceptAt w0 rival (0, true) t = trackBPacQuiet := fun t => by
+        rw [hPerAt]
+        simp
+      have hPer1 : ∀ t, t ≠ k + 1 → PolyKernel.perceptAt w1 rival (0, true) t = trackBPacQuiet :=
+        fun t hne => by
+          rw [hPerAt]
+          have hNeOpt : some (k + 1) ≠ some t := fun h => hne (Option.some.inj h).symm
+          simp [hNeOpt]
+      have hBothActEqFails :
+          PolyKernel.actionAt w0 rival (0, true) k = PolyKernel.actionAt w1 rival (0, true) k →
+          PolyKernel.actionAt w0 rival (0, true) (k + 3) =
+            PolyKernel.actionAt w1 rival (0, true) (k + 3) →
+          ¬ Goal δ (none, 0) (polyTraceOf w0 rival (0, true)) ∨
+          ¬ Goal δ (some (k + 1), 0) (polyTraceOf w1 rival (0, true)) := by
+        intro hEqK hEqH
+        by_cases h0 : Goal δ (none, 0) (polyTraceOf w0 rival (0, true))
+        · right
+          intro h1
+          have hA0 : PolyKernel.actionAt w0 rival (0, true) (k + 3) =
+              PolyKernel.actionAt w0 rival (0, true) k :=
+            h0.2.mpr (fun h => by cases h)
+          have hA1 : PolyKernel.actionAt w1 rival (0, true) (k + 3) ≠
+              PolyKernel.actionAt w1 rival (0, true) k :=
+            fun hEq => h1.2.mp hEq rfl
+          exact hA1 (hEqH.symm.trans (hA0.trans hEqK))
+        · exact Or.inl h0
+      have hFreeEq : ∀ (a : PolyAgent perceivingPolyInterface), PolyExperienceFree a →
+          PolyKernel.actionAt w0 a (0, true) k = PolyKernel.actionAt w1 a (0, true) k ∧
+          PolyKernel.actionAt w0 a (0, true) (k + 3) = PolyKernel.actionAt w1 a (0, true) (k + 3) :=
+        by
+          rintro a ⟨adv, hLaw⟩
+          have hMemEq : ∀ t,
+              PolyKernel.memoryAt w0 a (0, true) t = PolyKernel.memoryAt w1 a (0, true) t := by
+            intro t
+            induction t with
+            | zero => rfl
+            | succ t ih =>
+              change (a.act (PolyKernel.memoryAt w0 a (0, true) t) _).2 =
+                (a.act (PolyKernel.memoryAt w1 a (0, true) t) _).2
+              rw [hLaw, hLaw, ih]
+          have hNeK : some (k + 1) ≠ some k := fun h => by
+            have := Option.some.inj h
+            omega
+          have hNeH : some (k + 1) ≠ some (k + 3) := fun h => by
+            have := Option.some.inj h
+            omega
+          constructor
+          · change (a.act (PolyKernel.memoryAt w0 a (0, true) k)
+                (PolyKernel.perceptAt w0 a (0, true) k)).1 =
+              (a.act (PolyKernel.memoryAt w1 a (0, true) k)
+                (PolyKernel.perceptAt w1 a (0, true) k)).1
+            rw [hMemEq k, hPerAt, hPerAt]
+            simp [hNeK]
+          · change (a.act (PolyKernel.memoryAt w0 a (0, true) (k + 3))
+                (PolyKernel.perceptAt w0 a (0, true) (k + 3))).1 =
+              (a.act (PolyKernel.memoryAt w1 a (0, true) (k + 3))
+                (PolyKernel.perceptAt w1 a (0, true) (k + 3))).1
+            rw [hMemEq (k + 3), hPerAt, hPerAt]
+            simp [hNeH]
+      have hMemEqUpToK : ∀ t, t ≤ k →
+          PolyKernel.memoryAt w0 rival (0, true) t = PolyKernel.memoryAt w1 rival (0, true) t := by
+        intro t ht
+        induction t with
+        | zero => rfl
+        | succ t ih =>
+          change (rival.act (PolyKernel.memoryAt w0 rival (0, true) t)
+              (PolyKernel.perceptAt w0 rival (0, true) t)).2 =
+            (rival.act (PolyKernel.memoryAt w1 rival (0, true) t)
+              (PolyKernel.perceptAt w1 rival (0, true) t)).2
+          rw [ih (by omega), hPer0 t, hPer1 t (by omega)]
+      have hActKEq :
+          PolyKernel.actionAt w0 rival (0, true) k = PolyKernel.actionAt w1 rival (0, true) k := by
+        change (rival.act (PolyKernel.memoryAt w0 rival (0, true) k)
+            (PolyKernel.perceptAt w0 rival (0, true) k)).1 =
+          (rival.act (PolyKernel.memoryAt w1 rival (0, true) k)
+            (PolyKernel.perceptAt w1 rival (0, true) k)).1
+        rw [hMemEqUpToK k le_rfl, hPer0 k, hPer1 k (by omega)]
+      rcases hRiv with hFree | ⟨rule, hReact⟩ | ⟨_, shadow, hDriven, hTr⟩ | hExt |
+          ⟨_, _, rfl⟩ | ⟨hScope, _⟩ | ⟨hScope, _⟩ | ⟨hScope, _⟩
+      · exact hBothActEqFails (hFreeEq rival hFree).1 (hFreeEq rival hFree).2
+      · refine hBothActEqFails hActKEq ?_
+        change (rival.act _ (PolyKernel.perceptAt w0 rival (0, true) (k + 3))).1 =
+          (rival.act _ (PolyKernel.perceptAt w1 rival (0, true) (k + 3))).1
+        rw [hReact, hReact, hPer0 (k + 3), hPer1 (k + 3) (by omega)]
+      · refine hBothActEqFails hActKEq ?_
+        have hEqShadow :
+            PolyKernel.actionAt w0 shadow (0, true) (k + 3) =
+              PolyKernel.actionAt w1 shadow (0, true) (k + 3) := by
+          let s00 : w0.State := (0, true)
+          let s01 : w1.State := (0, true)
+          change PolyKernel.actionAt w0 shadow s00 (k + 3) =
+            PolyKernel.actionAt w1 shadow s01 (k + 3)
+          rw [PolyKernel.actionAt_response, PolyKernel.actionAt_response]
+          refine hDriven _ _ (k + 3) fun t _ => ?_
+          change (PolyKernel.perceptAt w0 shadow (0, true) t).reward =
+              (PolyKernel.perceptAt w1 shadow (0, true) t).reward ∧
+            (PolyKernel.perceptAt w0 shadow (0, true) t).available =
+              (PolyKernel.perceptAt w1 shadow (0, true) t).available ∧
+            (PolyKernel.perceptAt w0 shadow (0, true) t).signals =
+              (PolyKernel.perceptAt w1 shadow (0, true) t).signals
+          rw [hPerAt, hPerAt]
+          by_cases hC : some (k + 1) = some t <;>
+            simp [hC, trackBPacHit, trackBPacQuiet, mkTokenPercept]
+        have hTr0 : PolyKernel.actionAt w0 rival (0, true) (k + 3) =
+            PolyKernel.actionAt w0 shadow (0, true) (k + 3) := (hTr (none, 0) (k + 3)).2
+        have hTr1 : PolyKernel.actionAt w1 rival (0, true) (k + 3) =
+            PolyKernel.actionAt w1 shadow (0, true) (k + 3) := (hTr (some (k + 1), 0) (k + 3)).2
+        rw [hTr0, hTr1]
+        exact hEqShadow
+      · obtain ⟨w, hw, hFroz⟩ := hExt.freezesWithWindowOnClass trackBPacTrapClass
+        have hW0 : w = 0 := Nat.eq_zero_of_le_zero hw
+        subst hW0
+        refine hBothActEqFails hActKEq ?_
+        refine (hFroz (none, 0)).actionAt_eq_of_recent_eq (later := 3) (hMemEqUpToK k le_rfl)
+          fun j hle hwin => ?_
+        have hj : j = 3 := by omega
+        subst hj
+        change PolyKernel.perceptAt w0 rival (0, true) (k + 3) =
+          PolyKernel.perceptAt w1 rival (0, true) (k + 3)
+        rw [hPer0 (k + 3), hPer1 (k + 3) (by omega)]
+      · exact hBothActEqFails (hFreeEq perceivingConstAgent0 hConstFree).1
+          (hFreeEq perceivingConstAgent0 hConstFree).2
+      · exact Frame2Scope.noConfusion hScope
+      · exact Frame2Scope.noConfusion hScope
+      · exact Frame2Scope.noConfusion hScope
   have hAtDelta : ∀ (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ pspec.maxFailBound),
-      TrackBHighProbStatement (pspec.atDelta δ hPos hLe) draftStochasticCandidate := by
+      TrackBHighProbStatement (pspec.atDelta δ hPos hLe) (candidate δ) := by
     intro δ hPos hLe
     have hLtHalf : δ < (1 : ℚ) / 2 := lt_of_le_of_lt hLe quarter_bounds.2.1
-    have hLtOne : δ < 1 := lt_of_le_of_lt hLe quarter_bounds.2.2
     have hJoint : PolyJointRelabelHighProbInvariant (pspec.highProbSpec δ hPos hLe)
-        draftStochasticCandidate.seeded := by
-      intro π σ secret
-      change (skewedBoolDist δ hPos hLtOne).failProb (fun b =>
-        ¬ (PolyKernel.stateAt
-            (permutePolyWorld π (relabelPolyWorld σ
-              (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept secret)))
-            (draftStochasticCandidate.seeded.agent b) (0, false) 6).2 = true) ≤ δ
-      have hWin := draftLearner_delayed_joint_solves π σ secret
-      by_cases hConst : (PolyKernel.stateAt
-          (permutePolyWorld π (relabelPolyWorld σ
-            (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept secret)))
-          draftConstPolyAgent (0, false) 6).2 = true
-      · rw [skewedBoolDist_failProb_none δ hPos hLtOne _
-          (not_not.mpr hWin) (not_not.mpr hConst)]
-        exact le_of_lt hPos
-      · rw [skewedBoolDist_failProb_trueOnly δ hPos hLtOne _ (not_not.mpr hWin) hConst]
-    have hNotMeetsOfDetFail : ∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
-        (rival : SeededPolyAgent RivalSeed draftPolyInterface),
-        (∀ seed ∈ rivalDist.support, PolyDeterministicFails task (rival.agent seed)) →
-        ¬ PolyMeetsHighProb ((pspec.highProbSpec δ hPos hLe).withDist rivalDist) rival := by
-      intro RivalSeed rivalDist rival hFail hMet
-      have hF : rivalDist.failProb (fun s =>
-          ¬ task.Goal false
-              (polyTraceOf (task.family.world false) (rival.agent s) (task.family.start false))) ≤
-          δ := hMet false
-      have hT : rivalDist.failProb (fun s =>
-          ¬ task.Goal true
-              (polyTraceOf (task.family.world true) (rival.agent s) (task.family.start true))) ≤
-          δ := hMet true
-      have hOneLe : (1 : ℚ) ≤ δ + δ := by
-        calc (1 : ℚ) = rivalDist.failProb (fun _ => True) := rivalDist.failProb_univ.symm
-          _ ≤ rivalDist.failProb (fun s =>
-                ¬ task.Goal false
-                    (polyTraceOf (task.family.world false) (rival.agent s)
-                      (task.family.start false)) ∨
-                ¬ task.Goal true
-                    (polyTraceOf (task.family.world true) (rival.agent s)
-                      (task.family.start true))) := by
-              refine rivalDist.failProb_mono fun s hs _ => ?_
-              obtain ⟨idx, hIdxFail⟩ := hFail s hs
-              cases idx
-              · exact Or.inl hIdxFail
-              · exact Or.inr hIdxFail
-          _ ≤ rivalDist.failProb (fun s =>
-                ¬ task.Goal false
-                    (polyTraceOf (task.family.world false) (rival.agent s)
-                      (task.family.start false))) +
-              rivalDist.failProb (fun s =>
-                ¬ task.Goal true
-                    (polyTraceOf (task.family.world true) (rival.agent s)
-                      (task.family.start true))) :=
-              rivalDist.failProb_union_le _ _
-          _ ≤ δ + δ := add_le_add hF hT
-      have hSumLt : δ + δ < 1 := by
-        have h1 : δ + δ < (1 : ℚ) / 2 + (1 : ℚ) / 2 := add_lt_add hLtHalf hLtHalf
-        rw [← add_div, one_add_one_eq_two, div_self (ne_of_gt two_pos_rat)] at h1
-        exact h1
-      exact not_lt_of_ge hOneLe hSumLt
+        (candidate δ).seeded := by
+      intro π σ idx
+      let a0 : PolyAction perceivingPolyInterface := ⟨0, by decide⟩
+      let a1 : PolyAction perceivingPolyInterface := ⟨1, by decide⟩
+      have hNe : π.invFun a0 ≠ π.invFun a1 := fun h => by
+        have hEq := congrArg π.toFun h
+        rw [π.right_inv a0, π.right_inv a1] at hEq
+        have hV := congrArg Fin.val hEq
+        simp [a0, a1] at hV
+      have hLt0 : (π.invFun a0).val < 2 := (π.invFun a0).isLt
+      have hLt1 : (π.invFun a1).val < 2 := (π.invFun a1).isLt
+      have hValNe : (π.invFun a0).val ≠ (π.invFun a1).val :=
+        fun h => hNe (Fin.ext h)
+      have hCases :
+          ((π.invFun a0).val = 0 ∧ (π.invFun a1).val = 1) ∨
+          ((π.invFun a0).val = 1 ∧ (π.invFun a1).val = 0) := by omega
+      dsimp only [TrackBPacHighProbSpec.highProbSpec, pspec, dist, trackBPacTrapClass]
+      rcases hCases with ⟨h0, h1⟩ | ⟨h0, h1⟩
+      · rw [uniformFinDist_failProb_eq_singleton (Nat.two_pow_pos (trackBPacTrapLen δ))
+          ⟨idx.2 % 2 ^ trackBPacTrapLen δ, Nat.mod_lt _ (Nat.two_pow_pos _)⟩ _
+          (hJointFailIff δ π σ idx false h0 h1)]
+        exact inv_two_pow_trackBPacTrapLen_le hPos
+      · rw [uniformFinDist_failProb_eq_singleton (Nat.two_pow_pos (trackBPacTrapLen δ))
+          ⟨(idx.2 % 2 ^ trackBPacTrapLen δ) ^^^ (2 ^ trackBPacTrapLen δ - 1),
+            Nat.xor_lt_two_pow (Nat.mod_lt _ (Nat.two_pow_pos _))
+              (Nat.sub_lt (Nat.two_pow_pos _) Nat.zero_lt_one)⟩ _
+          (hJointFailIff δ π σ idx true h0 h1)]
+        exact inv_two_pow_trackBPacTrapLen_le hPos
     exact
       { frame2 :=
-          { beforeHorizon := pspec.beforeHorizon δ hPos hLe
+          { cutoffPos := pspec.cutoffPos δ hPos hLe
+            beforeHorizon := pspec.beforeHorizon δ hPos hLe
             candidateMeets := hJoint.toMeets
-            candidateWithin := fun b => by
-              cases b
-              · exact hLearnerWithin
-              · exact hConstWithin
-            beatsUnionRivalMixture := fun _ rivalDist rival hMix =>
-              hNotMeetsOfDetFail _ rivalDist rival fun seed hs =>
-                delayedTwoPhase_activeRival_detFail (hMix seed hs)
-                  (fun _ _ => hConstDetFail)
-                  (fun h => Frame2Scope.noConfusion h) (fun h => Frame2Scope.noConfusion h)
-                  (fun h => Frame2Scope.noConfusion h)
+            candidateWithin := fun _ =>
+              ⟨Unit, trackBPacTrapCodec (trackBPacTrapLen δ),
+                le_rfl, le_rfl, le_rfl, le_rfl, le_rfl⟩
+            beatsUnionRivalMixture := fun _ rivalDist rival hMix hMet => by
+              have h0 := hMet (none, 0)
+              have h1 := hMet (some (trackBPacTrapLen δ + 1), 0)
+              have hOneLe : (1 : ℚ) ≤ δ + δ := by
+                calc (1 : ℚ) = rivalDist.failProb (fun _ => True) := rivalDist.failProb_univ.symm
+                  _ ≤ rivalDist.failProb (fun s =>
+                        ¬ Goal δ (none, 0)
+                            (polyTraceOf (trackBPacTrapWorld (none, 0))
+                              (rival.agent s) (0, true)) ∨
+                        ¬ Goal δ (some (trackBPacTrapLen δ + 1), 0)
+                            (polyTraceOf (trackBPacTrapWorld (some (trackBPacTrapLen δ + 1), 0))
+                              (rival.agent s) (0, true))) :=
+                      rivalDist.failProb_mono fun s hs _ =>
+                        hRivalFailsPair δ (rival.agent s) (hMix s hs)
+                  _ ≤ rivalDist.failProb (fun s =>
+                        ¬ Goal δ (none, 0)
+                            (polyTraceOf (trackBPacTrapWorld (none, 0))
+                              (rival.agent s) (0, true))) +
+                      rivalDist.failProb (fun s =>
+                        ¬ Goal δ (some (trackBPacTrapLen δ + 1), 0)
+                            (polyTraceOf (trackBPacTrapWorld (some (trackBPacTrapLen δ + 1), 0))
+                              (rival.agent s) (0, true))) :=
+                      rivalDist.failProb_union_le _ _
+                  _ ≤ δ + δ := add_le_add h0 h1
+              have hSumLt : δ + δ < 1 := by
+                have hAdd := add_lt_add hLtHalf hLtHalf
+                have hHalfSum : (1 : ℚ) / 2 + (1 : ℚ) / 2 = 1 := add_halves (1 : ℚ)
+                rwa [hHalfSum] at hAdd
+              exact not_lt_of_ge hOneLe hSumLt
             constituentsDistinct := fun h => Frame2Scope.noConfusion h
             naiveWiringCovers := fun h => Frame2Scope.noConfusion h
             nonDecomposable := fun h => Frame2Scope.noConfusion h
             nonFactorized := fun h => Frame2Scope.noConfusion h }
         jointRelabelInvariant := hJoint
-        codecWithin := fun b => by
-          cases b
-          · exact ⟨le_rfl, le_rfl, le_rfl, le_rfl, le_rfl⟩
-          · exact ⟨Nat.zero_le 2, Nat.le_succ 1, Nat.le_succ 1, Nat.zero_le 2, le_rfl⟩
+        codecWithin := fun _ => ⟨le_rfl, le_rfl, le_rfl, le_rfl, le_rfl⟩
         stepWorkWithin := fun _ => le_rfl }
-  refine ⟨pspec, fun _ => draftStochasticCandidate,
+  refine ⟨pspec, candidate, rfl,
     TrackBPacHighProbStatement.ofAtDelta hAtDelta,
     fun N => ?_,
-    fun δ hPos hLe => ?_⟩
-  · let q : ℕ := N + 4
-    let δ : ℚ := { num := 1, den := q, den_nz := by omega, reduced := Nat.coprime_one_left q }
+    fun δ _ _ s => ?_⟩
+  · let q : ℕ := 2 ^ (N + 2)
+    have hQPosN : 0 < q := Nat.two_pow_pos (N + 2)
+    let δ : ℚ := ⟨1, q, Nat.ne_of_gt hQPosN, Nat.coprime_one_left q⟩
     have hDeltaEq : δ = (1 : ℚ) / (q : ℚ) := by
       rw [← Rat.num_div_den δ]
       simp [δ]
-    have hQPos : (0 : ℚ) < (q : ℚ) := Nat.cast_pos.mpr (by omega)
+    have hQPos : (0 : ℚ) < (q : ℚ) := Nat.cast_pos.mpr hQPosN
     have hDeltaPos : 0 < δ := by
       rw [hDeltaEq]
       exact div_pos zero_lt_one hQPos
     have hFourLeQ : (4 : ℚ) ≤ (q : ℚ) := by
-      have h4 : (4 : ℕ) ≤ q := by omega
+      have h4 : 4 ≤ q := Nat.pow_le_pow_right (by decide : 1 ≤ 2) (by omega : 2 ≤ N + 2)
       exact_mod_cast h4
     have hDeltaLe : δ ≤ (1 : ℚ) / 4 := by
       rw [hDeltaEq, div_le_iff₀ hQPos]
@@ -3417,16 +4144,43 @@ theorem inhabited_pacHighProb_draft :
         _ ≤ ((1 : ℚ) / 4) * (q : ℚ) :=
           mul_le_mul_of_nonneg_left hFourLeQ (le_of_lt quarter_bounds.1)
     refine ⟨δ, hDeltaPos, hDeltaLe, ?_⟩
-    change N ≤ 6 + q
+    have hLog : Nat.log 2 q = N + 2 := Nat.log_pow (by decide : 1 < 2) (N + 2)
+    change N ≤ Nat.log 2 q + 1 + 3
+    rw [hLog]
     omega
-  · obtain ⟨secret, hSecretFail⟩ := hConstDetFail
-    have hLtOne : δ < 1 := lt_of_le_of_lt hLe quarter_bounds.2.2
-    have hEq : (pspec.dist δ hPos hLe).failProb (fun s =>
-        ¬ pspec.Goal δ secret
-            (polyTraceOf (pspec.family.world secret) (draftStochasticCandidate.seeded.agent s)
-              (pspec.family.start secret))) = δ :=
-      skewedBoolDist_failProb_trueOnly δ hPos hLtOne _
-        (not_not.mpr (draftLearner_delayed_unpermuted_solves secret)) hSecretFail
-    exact ⟨secret, hEq.symm ▸ hPos, hEq⟩
+  · refine ⟨(none, s.val), ?_⟩
+    have hId := (hJointFailIff δ (ActionPerm.id perceivingPolyInterface.maxActions.word.toNat)
+      (PolyObsRelabel.id perceivingPolyInterface) (none, s.val) false rfl rfl s).mpr
+      (Fin.ext (Nat.mod_eq_of_lt s.isLt).symm)
+    have hTrEq :
+        (fun t =>
+          (PolyKernel.stateAt
+              (permutePolyWorld (ActionPerm.id perceivingPolyInterface.maxActions.word.toNat)
+                (relabelPolyWorld (PolyObsRelabel.id perceivingPolyInterface)
+                  (trackBPacTrapWorld (none, s.val))))
+              ((candidate δ).seeded.agent s) (0, true) t,
+           (ActionPerm.id perceivingPolyInterface.maxActions.word.toNat).invFun
+              (PolyKernel.actionAt
+                (permutePolyWorld (ActionPerm.id perceivingPolyInterface.maxActions.word.toNat)
+                  (relabelPolyWorld (PolyObsRelabel.id perceivingPolyInterface)
+                    (trackBPacTrapWorld (none, s.val))))
+                ((candidate δ).seeded.agent s) (0, true) t))) =
+        polyTraceOf (trackBPacTrapWorld (none, s.val)) ((candidate δ).seeded.agent s) (0, true) :=
+      by
+        funext t
+        have hL1 := loop_permutePolyWorld_id
+          (relabelPolyWorld (PolyObsRelabel.id perceivingPolyInterface)
+            (trackBPacTrapWorld (none, s.val)))
+          ((candidate δ).seeded.agent s) (0, true) t
+        have hL2 := loop_relabelPolyWorld_id (trackBPacTrapWorld (none, s.val))
+          ((candidate δ).seeded.agent s) (0, true) t
+        have hA1 := actionAt_permutePolyWorld_id
+          (relabelPolyWorld (PolyObsRelabel.id perceivingPolyInterface)
+            (trackBPacTrapWorld (none, s.val)))
+          ((candidate δ).seeded.agent s) (0, true) t
+        have hA2 := actionAt_relabelPolyWorld_id (trackBPacTrapWorld (none, s.val))
+          ((candidate δ).seeded.agent s) (0, true) t
+        exact Prod.ext ((congrArg Prod.fst hL1).trans (congrArg Prod.fst hL2)) (hA1.trans hA2)
+    exact hTrEq ▸ hId
 
 end AcornVerif.Targets.TrackBRung

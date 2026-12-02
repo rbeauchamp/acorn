@@ -194,7 +194,8 @@ theorem inhabited_monolithic {iface : Interface} (two : 2 ≤ iface.actions.word
   let candidate : SeededAgent Unit iface :=
     { agent := fun _ => twoBitSwitchLearner two isHit }
   refine ⟨publicSolvers, constituents, naiveWiring, candidate,
-    { beforeHorizon := by change 2 < 6; decide
+    { cutoffPos := by decide
+      beforeHorizon := by change 2 < 6; decide
       candidateMeets := fun _ secret => by
         cases secret <;>
           simp [twoPhaseHitTask, traceOf, Kernel.stateAt, Kernel.loop, Kernel.interact,
@@ -220,7 +221,7 @@ theorem inhabited_monolithic {iface : Interface} (two : 2 ≤ iface.actions.word
       naiveWiringCovers := fun h => Frame2Scope.noConfusion h
       constituentsFail := fun h => Frame2Scope.noConfusion h
       naiveWiringFails := fun h => Frame2Scope.noConfusion h
-      beatsParallelProduct := fun h => Frame2Scope.noConfusion h
+      beatsUncoupledRouter := fun h => Frame2Scope.noConfusion h
       nonDecomposable := fun h => Frame2Scope.noConfusion h
       nonFactorized := fun h => Frame2Scope.noConfusion h }⟩
 
@@ -435,11 +436,11 @@ private theorem twoPhase_activeRival_detFail {iface : Interface} (quiet hit : Pe
       DeterministicFails (twoPhaseHitTask quiet hit) (constituents.agent c))
     (hNaive : scope = .compositional → ∀ p, naiveWiring.Admissible p →
       DeterministicFails (twoPhaseHitTask quiet hit) (naiveWiring.wired p))
-    (hProd : scope = .compositional → ∀ r, IsConstituentParallelProduct constituents r →
+    (hRouter : scope = .compositional → ∀ r, IsConstituentUncoupledRouter constituents r →
       DeterministicFails (twoPhaseHitTask quiet hit) r) :
     DeterministicFails (twoPhaseHitTask quiet hit) rival := by
   rcases hRiv with hFree | hReact | ⟨hFalse, _⟩ | hExt |
-      ⟨p, hAdm, rfl⟩ | ⟨hScope, c, rfl⟩ | ⟨hScope, p, hAdm, rfl⟩ | ⟨hScope, hP⟩
+      ⟨p, hAdm, rfl⟩ | ⟨hScope, c, rfl⟩ | ⟨hScope, p, hAdm, rfl⟩ | ⟨hScope, hR⟩
   · exact twoPhaseHitTask_freezes_fails quiet hit rival
       (hFree.freezesOnClass (twoPhaseSwitchClass quiet hit) 2)
   · exact twoPhaseHitTask_reactive_fails quiet hit rival hReact
@@ -449,7 +450,7 @@ private theorem twoPhase_activeRival_detFail {iface : Interface} (quiet hit : Pe
   · exact hPub p hAdm
   · exact hConst hScope c
   · exact hNaive hScope p hAdm
-  · exact hProd hScope rival hP
+  · exact hRouter hScope rival hR
 
 theorem inhabited_compositional {iface : Interface} (two : 2 ≤ iface.actions.word.toNat)
     (quiet hit : Percept iface) (isHit : Percept iface → Bool)
@@ -479,7 +480,8 @@ theorem inhabited_compositional {iface : Interface} (two : 2 ≤ iface.actions.w
   let candidate : SeededAgent Unit iface :=
     { agent := fun _ => twoBitSwitchLearner two isHit }
   refine ⟨publicSolvers, constituents, naiveWiring, candidate, false, true,
-    { beforeHorizon := by change 2 < 6; decide
+    { cutoffPos := by decide
+      beforeHorizon := by change 2 < 6; decide
       candidateMeets := fun _ secret => by
         cases secret <;>
           simp [twoPhaseHitTask, traceOf, Kernel.stateAt, Kernel.loop, Kernel.interact,
@@ -507,9 +509,9 @@ theorem inhabited_compositional {iface : Interface} (two : 2 ≤ iface.actions.w
       naiveWiringFails := fun _ p _ =>
         twoPhaseHitTask_freezes_fails quiet hit (naiveWiring.wired p)
           ((compNaiveWiring_experienceFree two p).freezesOnClass (twoPhaseSwitchClass quiet hit) 2)
-      beatsParallelProduct := fun _ rival hProd =>
+      beatsUncoupledRouter := fun _ rival hRouter =>
         twoPhaseHitTask_freezes_fails quiet hit rival
-          ((hProd.experienceFree (compConstituents_experienceFree two)).freezesOnClass
+          ((hRouter.experienceFree (compConstituents_experienceFree two)).freezesOnClass
             (twoPhaseSwitchClass quiet hit) 2)
       nonDecomposable := fun _ ⟨cover, hCover⟩ =>
         compConstituents_fail_true two quiet hit (cover true) (hCover true)
@@ -656,7 +658,8 @@ theorem inhabited_highProb {iface : Interface} (two : 2 ≤ iface.actions.word.t
     HighProbSpec.ofTask (twoPhaseHitTask quiet hit) unitSeedDist ((1 : ℚ) / 4)
       quarter_bounds.1 quarter_bounds.2.2
   refine ⟨spec, publicSolvers, constituents, naiveWiring, candidate,
-    { beforeHorizon := hRes.beforeHorizon
+    { cutoffPos := hRes.cutoffPos
+      beforeHorizon := hRes.beforeHorizon
       candidateMeets := deterministic_implies_highProb (twoPhaseHitTask quiet hit)
         unitSeedDist ((1 : ℚ) / 4) quarter_bounds.1 quarter_bounds.2.2 candidate hRes.candidateMeets
       candidateWithin := hRes.candidateWithin
@@ -707,7 +710,8 @@ theorem inhabited_highProb_compositional {iface : Interface} (two : 2 ≤ iface.
         twoPhaseSwitchClass, twoPhaseSwitchWorld, candidate, twoBitSwitchLearner,
         bitAct, quietFalse, hitTrue]
   refine ⟨spec, publicSolvers, constituents, naiveWiring, candidate, false, true,
-    { beforeHorizon := by change 2 < 6; decide
+    { cutoffPos := by decide
+      beforeHorizon := by change 2 < 6; decide
       candidateMeets := deterministic_implies_highProb (twoPhaseHitTask quiet hit)
         unitSeedDist ((1 : ℚ) / 4) quarter_bounds.1 quarter_bounds.2.2 candidate hDetMeets
       candidateWithin := fun _ => twoBitSwitchLearner_memory two isHit
@@ -763,7 +767,8 @@ theorem inhabited_expectedRegret {iface : Interface} (two : 2 ≤ iface.actions.
   let spec : ExpectedRegretSpec Unit iface (twoPhaseSwitchClass quiet hit) :=
     twoPhaseRegretSpec quiet hit unitSeedDist (fun _ => 0)
   refine ⟨spec, publicSolvers, constituents, naiveWiring, candidate,
-    { beforeHorizon := hRes.beforeHorizon
+    { cutoffPos := hRes.cutoffPos
+      beforeHorizon := hRes.beforeHorizon
       horizonActive := le_rfl
       candidateMeets := fun secret _ _ => by
         have hMet : (Kernel.stateAt (twoPhaseSwitchWorld quiet hit secret)
@@ -811,7 +816,8 @@ theorem inhabited_expectedRegret_compositional {iface : Interface}
   let spec : ExpectedRegretSpec Unit iface (twoPhaseSwitchClass quiet hit) :=
     twoPhaseRegretSpec quiet hit unitSeedDist (fun _ => 0)
   refine ⟨spec, publicSolvers, constituents, naiveWiring, candidate, false, true,
-    { beforeHorizon := by decide
+    { cutoffPos := by decide
+      beforeHorizon := by decide
       horizonActive := le_rfl
       candidateMeets := fun secret _ _ => by
         have hMet : (Kernel.stateAt (twoPhaseSwitchWorld quiet hit secret)
@@ -1844,11 +1850,13 @@ theorem inhabited_pacHighProb_nondet {iface : Interface}
   refine ⟨fun _ => publicSolvers, constituents, fun _ => naiveWiring, fun _ => cand,
     { maxFailBoundPos := quarter_bounds.1
       maxFailBoundLtOne := quarter_bounds.2.2
+      cutoffPos := fun _ _ _ => by decide
       atDelta := fun δ hPos hLe => by
         have hLtHalf : δ < (1 : ℚ) / 2 := lt_of_le_of_lt hLe quarter_bounds.2.1
         have hLtOne : δ < 1 := lt_of_le_of_lt hLe quarter_bounds.2.2
         exact
-          { beforeHorizon := by change 2 < 6; decide
+          { cutoffPos := by decide
+            beforeHorizon := by change 2 < 6; decide
             candidateMeets := fun secret => by
               cases secret
               · rw [skewedBoolDist_failProb_none δ hPos hLtOne _
@@ -2466,25 +2474,36 @@ theorem parallelProduct_reactive_mix_refuted {iface : Interface}
       exact rivalDist.expect_mono fun s hs =>
         hIndepSumGe2 (split.parallelProduct.agent s) (hParPerceptIndep split.memberMix s hs)
     exact three_le_half_sum_impossible hSumGe h0 h1 h2
-  have hCoinIsUnion : ∀ (Within : Kernel.Agent iface → Prop) (cutoff freezeWindow : ℕ)
+  have hCoinTraceEq : ∀ (Within : Kernel.Agent iface → Prop) (cutoff freezeWindow : ℕ)
       (requirePerceiving : Bool) (publicSolvers : PublicSolverClass iface Within)
       (naiveWiring : SoundNaiveWiring iface Within constituents),
-      IsUnionRivalMixture .compositional family Within cutoff freezeWindow requirePerceiving
-        publicSolvers constituents naiveWiring uniformBoolDist coinFlip := by
+      ∀ b ∈ uniformBoolDist.support, ∃ r : Kernel.Agent iface,
+        IsActiveRival .compositional family Within cutoff freezeWindow requirePerceiving
+          publicSolvers constituents naiveWiring r ∧
+        ∀ idx, traceOf (family.world idx) r (family.start idx) =
+          traceOf (family.world idx) (coinFlip.agent b) (family.start idx) := by
     intro Within cutoff freezeWindow requirePerceiving publicSolvers naiveWiring b _
     cases b
-    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
-        ⟨rfl, 2, id, fun _ => Bool, jointChanActProj, jointChanCombine four, rfl⟩))))))
-    · exact Or.inr (Or.inl ⟨fun p => ⟨(readCue p).val, by have := (readCue p).isLt; omega⟩,
-        fun _ _ => rfl⟩)
+    · have hProd : IsConstituentParallelProduct constituents (coinFlip.agent false) :=
+        ⟨2, id, fun _ => Bool, jointChanActProj, jointChanCombine four, rfl⟩
+      obtain ⟨router, hRouter, hTr⟩ := hProd.exists_traceEq_uncoupledRouter
+      exact ⟨router,
+        Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨rfl, hRouter⟩)))))),
+        fun idx => hTr (family.world idx) (family.start idx)⟩
+    · exact ⟨coinFlip.agent true,
+        Or.inr (Or.inl ⟨fun p => ⟨(readCue p).val, by have := (readCue p).isLt; omega⟩,
+          fun _ _ => rfl⟩),
+        fun _ => rfl⟩
   exact ⟨family, hpSpec, erSpec, constituents, coinFlip, hMeetsHp, hMeetsEr,
     hNonDecompHp, hNonFactHp, hNonDecompEr, hNonFactEr,
     fun Within cutoff freezeWindow requirePerceiving publicSolvers naiveWiring res =>
-      res.refuses_unionRivalMixture
-        (hCoinIsUnion Within cutoff freezeWindow requirePerceiving publicSolvers naiveWiring),
+      res.beatsUnionRivalMixture_traceEq Bool uniformBoolDist coinFlip
+        (hCoinTraceEq Within cutoff freezeWindow requirePerceiving publicSolvers naiveWiring)
+        res.candidateMeets,
     fun Within cutoff freezeWindow requirePerceiving publicSolvers naiveWiring res =>
-      res.refuses_unionRivalMixture
-        (hCoinIsUnion Within cutoff freezeWindow requirePerceiving publicSolvers naiveWiring)⟩
+      res.beatsUnionRivalMixture_traceEq Bool uniformBoolDist coinFlip
+        (hCoinTraceEq Within cutoff freezeWindow requirePerceiving publicSolvers naiveWiring)
+        (res.candidateMeets.upTo 1)⟩
 
 theorem naiveWiring_bypasses_refuted {iface : Interface} (two : 2 ≤ iface.actions.word.toNat)
     (quiet hit : Percept iface) :
@@ -2663,77 +2682,976 @@ theorem naiveWiring_bypasses_refuted {iface : Interface} (two : 2 ≤ iface.acti
     fun _ _ res => hNoSniffer (res.naiveWiringCovers rfl),
     fun _ _ res => hNoDup (res.naiveWiringCovers rfl)⟩
 
+private theorem natStepWorld_parallelProduct_loop {iface : Interface} {k : ℕ}
+    (percept : ℕ → Percept iface)
+    (agents : (j : Fin k) → Kernel.Agent iface)
+    (ActChan : Fin k → Type)
+    (actProj : (j : Fin k) → Kernel.Act iface → ActChan j)
+    (combine : ((j : Fin k) → ActChan j) → Kernel.Act iface) : ∀ t : ℕ,
+    Kernel.loop { State := ℕ, step := fun n _ => n + 1, percept := percept }
+      (parallelProductAgentK agents ActChan actProj combine) 0 t =
+      (t, fun j => Kernel.memoryAt
+        { State := ℕ, step := fun n _ => n + 1, percept := percept } (agents j) 0 t)
+  | 0 => rfl
+  | t + 1 => by
+    have ih := natStepWorld_parallelProduct_loop percept agents ActChan actProj combine t
+    have hAgentState : ∀ (a : Kernel.Agent iface) (n : ℕ),
+        Kernel.stateAt { State := ℕ, step := fun m _ => m + 1, percept := percept } a 0 n = n := by
+      intro a n
+      induction n with
+      | zero => rfl
+      | succ n ihn =>
+        change (Kernel.stateAt { State := ℕ, step := fun m _ => m + 1, percept := percept }
+          a 0 n) + 1 = n + 1
+        rw [ihn]
+    change Kernel.interact { State := ℕ, step := fun n _ => n + 1, percept := percept }
+        (parallelProductAgentK agents ActChan actProj combine)
+        (Kernel.loop { State := ℕ, step := fun n _ => n + 1, percept := percept }
+          (parallelProductAgentK agents ActChan actProj combine) 0 t) = _
+    rw [ih]
+    refine Prod.ext rfl (funext fun j => ?_)
+    change ((agents j).act
+        (Kernel.memoryAt { State := ℕ, step := fun n _ => n + 1, percept := percept }
+          (agents j) 0 t)
+        (percept t)).2 =
+      ((agents j).act
+        (Kernel.memoryAt { State := ℕ, step := fun n _ => n + 1, percept := percept }
+          (agents j) 0 t)
+        (percept (Kernel.stateAt { State := ℕ, step := fun n _ => n + 1, percept := percept }
+          (agents j) 0 t))).2
+    rw [hAgentState (agents j) t]
+
+theorem uncoupledRouter_clocked_and_perceptMux_refuted {iface : Interface}
+    (two : 2 ≤ iface.actions.word.toNat) (quiet hit : Percept iface)
+    (isHit : Percept iface → Bool)
+    (quietFalse : isHit quiet = false) (hitTrue : isHit hit = true) :
+    ∃ (constituents : UncomposedConstituents iface)
+      (clockedTask muxTask : Task iface)
+      (clockedWiring clockedRouter perceptMux : Kernel.Agent iface),
+      DeterministicMeets clockedTask ⟨fun _ : Unit => clockedWiring⟩ ∧
+      DeterministicMeets clockedTask ⟨fun _ : Unit => clockedRouter⟩ ∧
+      IsConstituentUncoupledRouter constituents clockedRouter ∧
+      (∀ idx, traceOf (clockedTask.family.world idx) clockedRouter (clockedTask.family.start idx) =
+        traceOf (clockedTask.family.world idx) clockedWiring (clockedTask.family.start idx)) ∧
+      NonDecomposableOver clockedTask constituents ∧
+      (∀ r, IsConstituentParallelProduct constituents r → DeterministicFails clockedTask r) ∧
+      DeterministicMeets muxTask ⟨fun _ : Unit => perceptMux⟩ ∧
+      IsConstituentUncoupledRouter constituents perceptMux ∧
+      NonDecomposableOver muxTask constituents ∧
+      (∀ r, IsConstituentParallelProduct constituents r → DeterministicFails muxTask r) ∧
+      (∀ (Within : Kernel.Agent iface → Prop) (cutoff freezeWindow : ℕ)
+          (requirePerceiving : Bool) (publicSolvers : PublicSolverClass iface Within)
+          (naiveWiring : SoundNaiveWiring iface Within constituents)
+          (candidate : SeededAgent Unit iface),
+        ¬ Result .compositional clockedTask Within cutoff freezeWindow requirePerceiving
+          publicSolvers constituents naiveWiring candidate) ∧
+      (∀ (Within : Kernel.Agent iface → Prop) (cutoff freezeWindow : ℕ)
+          (requirePerceiving : Bool) (publicSolvers : PublicSolverClass iface Within)
+          (naiveWiring : SoundNaiveWiring iface Within constituents)
+          (candidate : SeededAgent Unit iface),
+        ¬ Result .compositional muxTask Within cutoff freezeWindow requirePerceiving
+          publicSolvers constituents naiveWiring candidate) := by
+  let evenLearner : Kernel.Agent iface :=
+    { Memory := ℕ × Bool
+      initial := (0, false)
+      act m p :=
+        (if 4 ≤ m.1 then bitAct two m.2 else bitAct two false,
+          (m.1 + 1, if m.1 = 2 then isHit p else m.2)) }
+  let oddLearner : Kernel.Agent iface :=
+    { Memory := ℕ × Bool
+      initial := (0, false)
+      act m p :=
+        (if 4 ≤ m.1 then bitAct two m.2 else bitAct two false,
+          (m.1 + 1, if m.1 = 3 then isHit p else m.2)) }
+  let constituents : UncomposedConstituents iface :=
+    { ConstituentId := Bool
+      agent := fun b => if b then oddLearner else evenLearner }
+  let clockedPercept : Bool × Bool → ℕ → Percept iface := fun ab t =>
+    if t = 2 then (if ab.1 then hit else quiet)
+    else if t = 3 then (if ab.2 then hit else quiet)
+    else quiet
+  let muxPercept : Bool × Bool → ℕ → Percept iface := fun ab t =>
+    if t = 2 then (if ab.1 then hit else quiet)
+    else if t = 3 then (if ab.2 then hit else quiet)
+    else if t = 5 then hit
+    else quiet
+  let clockedWorld : Bool × Bool → Kernel.World iface := fun ab =>
+    { State := ℕ
+      step t _ := t + 1
+      percept := clockedPercept ab }
+  let muxWorld : Bool × Bool → Kernel.World iface := fun ab =>
+    { State := ℕ
+      step t _ := t + 1
+      percept := muxPercept ab }
+  have hClockedWorldEq : ∀ {ab₁ ab₂ : Bool × Bool},
+      clockedWorld ab₁ = clockedWorld ab₂ → ab₁ = ab₂ := by
+    intro ab₁ ab₂ hw
+    have hP := eq_of_heq (Kernel.World.mk.inj hw).2.2
+    have h2 := congrArg isHit (congrFun hP 2)
+    have h3 := congrArg isHit (congrFun hP 3)
+    rcases ab₁ with ⟨a1, b1⟩
+    rcases ab₂ with ⟨a2, b2⟩
+    cases a1 <;> cases a2 <;> cases b1 <;> cases b2 <;>
+      simp [clockedPercept, quietFalse, hitTrue] at h2 h3 ⊢
+  have hMuxWorldEq : ∀ {ab₁ ab₂ : Bool × Bool}, muxWorld ab₁ = muxWorld ab₂ → ab₁ = ab₂ := by
+    intro ab₁ ab₂ hw
+    have hP := eq_of_heq (Kernel.World.mk.inj hw).2.2
+    have h2 := congrArg isHit (congrFun hP 2)
+    have h3 := congrArg isHit (congrFun hP 3)
+    rcases ab₁ with ⟨a1, b1⟩
+    rcases ab₂ with ⟨a2, b2⟩
+    cases a1 <;> cases a2 <;> cases b1 <;> cases b2 <;>
+      simp [muxPercept, quietFalse, hitTrue] at h2 h3 ⊢
+  let clockedTask : Task iface :=
+    { family := ⟨Bool × Bool, clockedWorld, fun _ => 0⟩
+      horizon := 6
+      Goal ab tr := (tr 4).2 = bitAct two ab.1 ∧ (tr 5).2 = bitAct two ab.2
+      withinHorizon _ tr₁ tr₂ hEq h := by
+        rw [← hEq 4 (by decide), ← hEq 5 (by decide)]
+        exact h
+      sameWorld first second hw _ _ h := by
+        have hEq := hClockedWorldEq hw
+        subst hEq
+        exact h }
+  let muxTask : Task iface :=
+    { family := ⟨Bool × Bool, muxWorld, fun _ => 0⟩
+      horizon := 6
+      Goal ab tr := (tr 4).2 = bitAct two ab.1 ∧ (tr 5).2 = bitAct two ab.2
+      withinHorizon _ tr₁ tr₂ hEq h := by
+        rw [← hEq 4 (by decide), ← hEq 5 (by decide)]
+        exact h
+      sameWorld first second hw _ _ h := by
+        have hEq := hMuxWorldEq hw
+        subst hEq
+        exact h }
+  let member2 : Fin 2 → constituents.ConstituentId := fun j => decide (j.val = 1)
+  let clockedWiring : Kernel.Agent iface := pairToggleWiring evenLearner oddLearner
+  let clockedRouter : Kernel.Agent iface :=
+    uncoupledConstituentRouterK (fun j => constituents.agent (member2 j))
+      (fun _ => Kernel.Act iface) (fun _ a => a) (fun _ _ => true)
+      (fun step _ acts => if step % 2 = 0 then acts 0 else acts 1)
+  let perceptMux : Kernel.Agent iface :=
+    uncoupledConstituentRouterK (fun j => constituents.agent (member2 j))
+      (fun _ => Kernel.Act iface) (fun _ a => a) (fun _ _ => true)
+      (fun _ p acts => if isHit p then acts 1 else acts 0)
+  have hClockedRouterLoop : ∀ (ab : Bool × Bool) (t : ℕ),
+      Kernel.loop (clockedWorld ab) clockedRouter 0 t =
+        (t, (t, fun j : Fin 2 =>
+          match j with
+          | ⟨0, _⟩ => (Kernel.loop (clockedWorld ab) clockedWiring 0 t).2.2.1
+          | ⟨1, _⟩ => (Kernel.loop (clockedWorld ab) clockedWiring 0 t).2.2.2)) ∧
+      (Kernel.loop (clockedWorld ab) clockedWiring 0 t).1 = t ∧
+      (Kernel.loop (clockedWorld ab) clockedWiring 0 t).2.1 = decide (t % 2 = 1) := by
+    intro ab t
+    induction t with
+    | zero =>
+      refine ⟨Prod.ext rfl (Prod.ext rfl (funext fun j => ?_)), rfl, rfl⟩
+      rcases j with ⟨j, hj⟩
+      match j, hj with
+      | 0, _ => rfl
+      | 1, _ => rfl
+    | succ t ih =>
+      rcases ih with ⟨hRLoop, hWSt, hWTog⟩
+      refine ⟨?_, ?_, ?_⟩
+      · change Kernel.interact (clockedWorld ab) clockedRouter
+            (Kernel.loop (clockedWorld ab) clockedRouter 0 t) = _
+        rw [hRLoop]
+        refine Prod.ext rfl (Prod.ext rfl (funext fun j => ?_))
+        rcases j with ⟨j, hj⟩
+        match j, hj with
+        | 0, _ =>
+          change (evenLearner.act
+              (Kernel.loop (clockedWorld ab) clockedWiring 0 t).2.2.1 (clockedPercept ab t)).2 =
+            (evenLearner.act
+              (Kernel.loop (clockedWorld ab) clockedWiring 0 t).2.2.1
+              (clockedPercept ab (Kernel.loop (clockedWorld ab) clockedWiring 0 t).1)).2
+          rw [hWSt]
+        | 1, _ =>
+          change (oddLearner.act
+              (Kernel.loop (clockedWorld ab) clockedWiring 0 t).2.2.2 (clockedPercept ab t)).2 =
+            (oddLearner.act
+              (Kernel.loop (clockedWorld ab) clockedWiring 0 t).2.2.2
+              (clockedPercept ab (Kernel.loop (clockedWorld ab) clockedWiring 0 t).1)).2
+          rw [hWSt]
+      · change (Kernel.loop (clockedWorld ab) clockedWiring 0 t).1 + 1 = t + 1
+        rw [hWSt]
+      · change (!(Kernel.loop (clockedWorld ab) clockedWiring 0 t).2.1) = decide ((t + 1) % 2 = 1)
+        rw [hWTog]
+        by_cases hOdd : t % 2 = 1
+        · have hEven : (t + 1) % 2 ≠ 1 := by omega
+          simp [hOdd, hEven]
+        · have hOdd' : (t + 1) % 2 = 1 := by omega
+          simp [hOdd, hOdd']
+  have hClockedTraceEq : ∀ ab,
+      traceOf (clockedWorld ab) clockedRouter 0 = traceOf (clockedWorld ab) clockedWiring 0 := by
+    intro ab
+    funext t
+    rcases hClockedRouterLoop ab t with ⟨hRLoop, hWSt, hWTog⟩
+    dsimp only [traceOf, Kernel.stateAt, Kernel.actionAt, Kernel.memoryAt, Kernel.perceptAt]
+    rw [hRLoop, hWSt]
+    refine Prod.ext rfl ?_
+    change (if t % 2 = 0 then
+        (evenLearner.act (Kernel.loop (clockedWorld ab) clockedWiring 0 t).2.2.1
+          (clockedPercept ab t)).1
+      else
+        (oddLearner.act (Kernel.loop (clockedWorld ab) clockedWiring 0 t).2.2.2
+          (clockedPercept ab t)).1) =
+      (if (Kernel.loop (clockedWorld ab) clockedWiring 0 t).2.1 then
+        (oddLearner.act (Kernel.loop (clockedWorld ab) clockedWiring 0 t).2.2.2
+          (clockedPercept ab t)).1
+      else
+        (evenLearner.act (Kernel.loop (clockedWorld ab) clockedWiring 0 t).2.2.1
+          (clockedPercept ab t)).1)
+    rw [hWTog]
+    by_cases hEven : t % 2 = 0
+    · simp [hEven]
+    · have hOdd : t % 2 = 1 := by omega
+      simp [hOdd]
+  have hBitNe : bitAct two false ≠ bitAct two true := by
+    intro hEq
+    have hVal := congrArg Fin.val hEq
+    simp [bitAct] at hVal
+  have hClockedMeets : DeterministicMeets clockedTask ⟨fun _ : Unit => clockedRouter⟩ := by
+    intro _ ab
+    rcases ab with ⟨a, b⟩
+    have hLoop : ∀ t, Kernel.loop (clockedWorld (a, b)) clockedRouter 0 t =
+        (t, (t, fun j : Fin 2 =>
+          Kernel.memoryAt (clockedWorld (a, b)) (constituents.agent (member2 j)) 0 t)) := by
+      intro t
+      induction t with
+      | zero => rfl
+      | succ t ih =>
+        have hSt : ∀ (ag : Kernel.Agent iface) (n : ℕ),
+            Kernel.stateAt (clockedWorld (a, b)) ag 0 n = n := by
+          intro ag n
+          induction n with
+          | zero => rfl
+          | succ n ihn =>
+            change Kernel.stateAt (clockedWorld (a, b)) ag 0 n + 1 = n + 1
+            rw [ihn]
+        change Kernel.interact (clockedWorld (a, b)) clockedRouter
+            (Kernel.loop (clockedWorld (a, b)) clockedRouter 0 t) = _
+        rw [ih]
+        refine Prod.ext rfl (Prod.ext rfl (funext fun j => ?_))
+        change ((constituents.agent (member2 j)).act
+            (Kernel.memoryAt (clockedWorld (a, b)) (constituents.agent (member2 j)) 0 t)
+            (clockedPercept (a, b) t)).2 =
+          ((constituents.agent (member2 j)).act
+            (Kernel.memoryAt (clockedWorld (a, b)) (constituents.agent (member2 j)) 0 t)
+            (clockedPercept (a, b)
+              (Kernel.stateAt (clockedWorld (a, b)) (constituents.agent (member2 j)) 0 t))).2
+        rw [hSt (constituents.agent (member2 j)) t]
+    dsimp only [clockedTask, traceOf, Kernel.actionAt, Kernel.memoryAt, Kernel.perceptAt,
+      Kernel.stateAt]
+    constructor
+    · change (clockedRouter.act (Kernel.loop (clockedWorld (a, b)) clockedRouter 0 4).2
+          (clockedPercept (a, b) (Kernel.loop (clockedWorld (a, b)) clockedRouter 0 4).1)).1 =
+        bitAct two a
+      rw [hLoop 4]
+      cases a <;>
+        simp [clockedRouter, uncoupledConstituentRouterK, constituents, member2, evenLearner,
+          Kernel.memoryAt, Kernel.loop, Kernel.interact, clockedWorld, clockedPercept,
+          quietFalse, hitTrue]
+    · change (clockedRouter.act (Kernel.loop (clockedWorld (a, b)) clockedRouter 0 5).2
+          (clockedPercept (a, b) (Kernel.loop (clockedWorld (a, b)) clockedRouter 0 5).1)).1 =
+        bitAct two b
+      rw [hLoop 5]
+      cases b <;>
+        simp [clockedRouter, uncoupledConstituentRouterK, constituents, member2, oddLearner,
+          Kernel.memoryAt, Kernel.loop, Kernel.interact, clockedWorld, clockedPercept,
+          quietFalse, hitTrue]
+  have hWiringMeets : DeterministicMeets clockedTask ⟨fun _ : Unit => clockedWiring⟩ :=
+    fun _ ab => hClockedTraceEq ab ▸ hClockedMeets () ab
+  have hMuxMeets : DeterministicMeets muxTask ⟨fun _ : Unit => perceptMux⟩ := by
+    intro _ ab
+    rcases ab with ⟨a, b⟩
+    have hLoop : ∀ t, Kernel.loop (muxWorld (a, b)) perceptMux 0 t =
+        (t, (t, fun j : Fin 2 =>
+          Kernel.memoryAt (muxWorld (a, b)) (constituents.agent (member2 j)) 0 t)) := by
+      intro t
+      induction t with
+      | zero => rfl
+      | succ t ih =>
+        have hSt : ∀ (ag : Kernel.Agent iface) (n : ℕ),
+            Kernel.stateAt (muxWorld (a, b)) ag 0 n = n := by
+          intro ag n
+          induction n with
+          | zero => rfl
+          | succ n ihn =>
+            change Kernel.stateAt (muxWorld (a, b)) ag 0 n + 1 = n + 1
+            rw [ihn]
+        change Kernel.interact (muxWorld (a, b)) perceptMux
+            (Kernel.loop (muxWorld (a, b)) perceptMux 0 t) = _
+        rw [ih]
+        refine Prod.ext rfl (Prod.ext rfl (funext fun j => ?_))
+        change ((constituents.agent (member2 j)).act
+            (Kernel.memoryAt (muxWorld (a, b)) (constituents.agent (member2 j)) 0 t)
+            (muxPercept (a, b) t)).2 =
+          ((constituents.agent (member2 j)).act
+            (Kernel.memoryAt (muxWorld (a, b)) (constituents.agent (member2 j)) 0 t)
+            (muxPercept (a, b)
+              (Kernel.stateAt (muxWorld (a, b)) (constituents.agent (member2 j)) 0 t))).2
+        rw [hSt (constituents.agent (member2 j)) t]
+    dsimp only [muxTask, traceOf, Kernel.actionAt, Kernel.memoryAt, Kernel.perceptAt,
+      Kernel.stateAt]
+    constructor
+    · change (perceptMux.act (Kernel.loop (muxWorld (a, b)) perceptMux 0 4).2
+          (muxPercept (a, b) (Kernel.loop (muxWorld (a, b)) perceptMux 0 4).1)).1 =
+        bitAct two a
+      rw [hLoop 4]
+      cases a <;>
+        simp [perceptMux, uncoupledConstituentRouterK, constituents, member2, evenLearner,
+          Kernel.memoryAt, Kernel.loop, Kernel.interact, muxWorld, muxPercept,
+          quietFalse, hitTrue]
+    · change (perceptMux.act (Kernel.loop (muxWorld (a, b)) perceptMux 0 5).2
+          (muxPercept (a, b) (Kernel.loop (muxWorld (a, b)) perceptMux 0 5).1)).1 =
+        bitAct two b
+      rw [hLoop 5]
+      cases b <;>
+        simp [perceptMux, uncoupledConstituentRouterK, constituents, member2, oddLearner,
+          Kernel.memoryAt, Kernel.loop, Kernel.interact, muxWorld, muxPercept,
+          quietFalse, hitTrue]
+  have hClockedNonDecomp : NonDecomposableOver clockedTask constituents := by
+    rintro ⟨cover, hCover⟩
+    have hTF := hCover (true, false)
+    cases hC : cover (true, false)
+    · rw [hC] at hTF
+      have h5 : (traceOf (clockedWorld (true, false)) evenLearner 0 5).2 = bitAct two false := hTF.2
+      have hVal : (traceOf (clockedWorld (true, false)) evenLearner 0 5).2 = bitAct two true := by
+        simp [traceOf, Kernel.actionAt, Kernel.memoryAt, Kernel.stateAt, Kernel.loop,
+          Kernel.interact, clockedWorld, clockedPercept, evenLearner, hitTrue]
+      exact hBitNe (h5.symm.trans hVal)
+    · rw [hC] at hTF
+      have h4 : (traceOf (clockedWorld (true, false)) oddLearner 0 4).2 = bitAct two true := hTF.1
+      have hVal : (traceOf (clockedWorld (true, false)) oddLearner 0 4).2 = bitAct two false := by
+        simp [traceOf, Kernel.actionAt, Kernel.memoryAt, Kernel.stateAt, Kernel.loop,
+          Kernel.interact, clockedWorld, clockedPercept, oddLearner, quietFalse]
+      exact hBitNe (hVal.symm.trans h4)
+  have hMuxNonDecomp : NonDecomposableOver muxTask constituents := by
+    rintro ⟨cover, hCover⟩
+    have hTF := hCover (true, false)
+    cases hC : cover (true, false)
+    · rw [hC] at hTF
+      have h5 : (traceOf (muxWorld (true, false)) evenLearner 0 5).2 = bitAct two false := hTF.2
+      have hVal : (traceOf (muxWorld (true, false)) evenLearner 0 5).2 = bitAct two true := by
+        simp [traceOf, Kernel.actionAt, Kernel.memoryAt, Kernel.stateAt, Kernel.loop,
+          Kernel.interact, muxWorld, muxPercept, evenLearner, hitTrue]
+      exact hBitNe (h5.symm.trans hVal)
+    · rw [hC] at hTF
+      have h4 : (traceOf (muxWorld (true, false)) oddLearner 0 4).2 = bitAct two true := hTF.1
+      have hVal : (traceOf (muxWorld (true, false)) oddLearner 0 4).2 = bitAct two false := by
+        simp [traceOf, Kernel.actionAt, Kernel.memoryAt, Kernel.stateAt, Kernel.loop,
+          Kernel.interact, muxWorld, muxPercept, oddLearner, quietFalse]
+      exact hBitNe (hVal.symm.trans h4)
+  have hClockedParFail :
+      ∀ r, IsConstituentParallelProduct constituents r → DeterministicFails clockedTask r := by
+    rintro _ ⟨k, member, ActChan, actProj, combine, rfl⟩
+    refine ⟨(true, false), fun hMet => ?_⟩
+    have h4 := hMet.1
+    have h5 := hMet.2
+    have hLoop4 := natStepWorld_parallelProduct_loop (clockedPercept (true, false))
+      (fun j => constituents.agent (member j)) ActChan actProj combine 4
+    have hLoop5 := natStepWorld_parallelProduct_loop (clockedPercept (true, false))
+      (fun j => constituents.agent (member j)) ActChan actProj combine 5
+    have hEqAct :
+        Kernel.actionAt (clockedWorld (true, false))
+          (parallelProductAgentK (fun j => constituents.agent (member j)) ActChan actProj combine)
+          0 4 =
+        Kernel.actionAt (clockedWorld (true, false))
+          (parallelProductAgentK (fun j => constituents.agent (member j)) ActChan actProj combine)
+          0 5 := by
+      dsimp only [Kernel.actionAt, Kernel.memoryAt, Kernel.perceptAt, Kernel.stateAt]
+      change ((parallelProductAgentK (fun j => constituents.agent (member j))
+          ActChan actProj combine).act
+          (Kernel.loop (clockedWorld (true, false))
+            (parallelProductAgentK (fun j => constituents.agent (member j))
+              ActChan actProj combine) 0 4).2
+          (clockedPercept (true, false)
+            (Kernel.loop (clockedWorld (true, false))
+              (parallelProductAgentK (fun j => constituents.agent (member j))
+                ActChan actProj combine) 0 4).1)).1 =
+        ((parallelProductAgentK (fun j => constituents.agent (member j))
+          ActChan actProj combine).act
+          (Kernel.loop (clockedWorld (true, false))
+            (parallelProductAgentK (fun j => constituents.agent (member j))
+              ActChan actProj combine) 0 5).2
+          (clockedPercept (true, false)
+            (Kernel.loop (clockedWorld (true, false))
+              (parallelProductAgentK (fun j => constituents.agent (member j))
+                ActChan actProj combine) 0 5).1)).1
+      rw [hLoop4, hLoop5]
+      dsimp only [parallelProductAgentK]
+      congr 1
+      funext j
+      cases member j
+      · simp [constituents, evenLearner, Kernel.memoryAt, Kernel.loop, Kernel.interact,
+          clockedPercept, hitTrue]
+      · simp [constituents, oddLearner, Kernel.memoryAt, Kernel.loop, Kernel.interact,
+          clockedPercept, quietFalse]
+    exact hBitNe (h5.symm.trans (hEqAct.symm.trans h4))
+  have hMuxParFail :
+      ∀ r, IsConstituentParallelProduct constituents r → DeterministicFails muxTask r := by
+    rintro _ ⟨k, member, ActChan, actProj, combine, rfl⟩
+    refine ⟨(true, false), fun hMet => ?_⟩
+    have h4 := hMet.1
+    have h5 := hMet.2
+    have hLoop4 := natStepWorld_parallelProduct_loop (muxPercept (true, false))
+      (fun j => constituents.agent (member j)) ActChan actProj combine 4
+    have hLoop5 := natStepWorld_parallelProduct_loop (muxPercept (true, false))
+      (fun j => constituents.agent (member j)) ActChan actProj combine 5
+    have hEqAct :
+        Kernel.actionAt (muxWorld (true, false))
+          (parallelProductAgentK (fun j => constituents.agent (member j)) ActChan actProj combine)
+          0 4 =
+        Kernel.actionAt (muxWorld (true, false))
+          (parallelProductAgentK (fun j => constituents.agent (member j)) ActChan actProj combine)
+          0 5 := by
+      dsimp only [Kernel.actionAt, Kernel.memoryAt, Kernel.perceptAt, Kernel.stateAt]
+      change ((parallelProductAgentK (fun j => constituents.agent (member j))
+          ActChan actProj combine).act
+          (Kernel.loop (muxWorld (true, false))
+            (parallelProductAgentK (fun j => constituents.agent (member j))
+              ActChan actProj combine) 0 4).2
+          (muxPercept (true, false)
+            (Kernel.loop (muxWorld (true, false))
+              (parallelProductAgentK (fun j => constituents.agent (member j))
+                ActChan actProj combine) 0 4).1)).1 =
+        ((parallelProductAgentK (fun j => constituents.agent (member j))
+          ActChan actProj combine).act
+          (Kernel.loop (muxWorld (true, false))
+            (parallelProductAgentK (fun j => constituents.agent (member j))
+              ActChan actProj combine) 0 5).2
+          (muxPercept (true, false)
+            (Kernel.loop (muxWorld (true, false))
+              (parallelProductAgentK (fun j => constituents.agent (member j))
+                ActChan actProj combine) 0 5).1)).1
+      rw [hLoop4, hLoop5]
+      dsimp only [parallelProductAgentK]
+      congr 1
+      funext j
+      cases member j
+      · simp [constituents, evenLearner, Kernel.memoryAt, Kernel.loop, Kernel.interact,
+          muxPercept, hitTrue]
+      · simp [constituents, oddLearner, Kernel.memoryAt, Kernel.loop, Kernel.interact,
+          muxPercept, quietFalse]
+    exact hBitNe (h5.symm.trans (hEqAct.symm.trans h4))
+  have hClockedIsRouter : IsConstituentUncoupledRouter constituents clockedRouter :=
+    ⟨2, member2, fun _ => Kernel.Act iface, fun _ a => a, fun _ _ => true,
+      fun step _ acts => if step % 2 = 0 then acts 0 else acts 1, rfl⟩
+  have hMuxIsRouter : IsConstituentUncoupledRouter constituents perceptMux :=
+    ⟨2, member2, fun _ => Kernel.Act iface, fun _ a => a, fun _ _ => true,
+      fun _ p acts => if isHit p then acts 1 else acts 0, rfl⟩
+  exact ⟨constituents, clockedTask, muxTask, clockedWiring, clockedRouter, perceptMux,
+    hWiringMeets, hClockedMeets, hClockedIsRouter, hClockedTraceEq, hClockedNonDecomp,
+    hClockedParFail, hMuxMeets, hMuxIsRouter, hMuxNonDecomp, hMuxParFail,
+    fun _ _ _ _ _ _ _ res => by
+      obtain ⟨idx, hFail⟩ := res.beatsUncoupledRouter rfl clockedRouter hClockedIsRouter
+      exact hFail (hClockedMeets () idx),
+    fun _ _ _ _ _ _ _ res => by
+      obtain ⟨idx, hFail⟩ := res.beatsUncoupledRouter rfl perceptMux hMuxIsRouter
+      exact hFail (hMuxMeets () idx)⟩
+
+private def pacTrapLen (δ : ℚ) : ℕ :=
+  Nat.log 2 δ.den + 1
+
+private theorem pacTrapLen_pos (δ : ℚ) : 0 < pacTrapLen δ :=
+  Nat.succ_pos _
+
+private theorem inv_two_pow_pacTrapLen_le {δ : ℚ} (hPos : 0 < δ) :
+    (1 : ℚ) / ((2 ^ pacTrapLen δ : ℕ) : ℚ) ≤ δ := by
+  have hDenLt : δ.den < 2 ^ pacTrapLen δ :=
+    Nat.lt_pow_succ_log_self (by decide : 1 < 2) δ.den
+  have hDenPosQ : (0 : ℚ) < (δ.den : ℚ) := Nat.cast_pos.mpr δ.den_pos
+  have hDenLeQ : (δ.den : ℚ) ≤ ((2 ^ pacTrapLen δ : ℕ) : ℚ) :=
+    Nat.cast_le.mpr (Nat.le_of_lt hDenLt)
+  have hNumPos : (0 : ℤ) < δ.num := Rat.num_pos.mpr hPos
+  have hOneLeNum : (1 : ℚ) ≤ (δ.num : ℚ) := by
+    have h1 : (1 : ℤ) ≤ δ.num := by omega
+    exact_mod_cast h1
+  have hPowPosQ : (0 : ℚ) < ((2 ^ pacTrapLen δ : ℕ) : ℚ) :=
+    Nat.cast_pos.mpr (Nat.two_pow_pos _)
+  have hStep1 : (1 : ℚ) / ((2 ^ pacTrapLen δ : ℕ) : ℚ) ≤ (1 : ℚ) / (δ.den : ℚ) := by
+    rw [div_le_div_iff₀ hPowPosQ hDenPosQ]
+    simpa using hDenLeQ
+  calc (1 : ℚ) / ((2 ^ pacTrapLen δ : ℕ) : ℚ)
+      ≤ (1 : ℚ) / (δ.den : ℚ) := hStep1
+    _ ≤ (δ.num : ℚ) / (δ.den : ℚ) := div_le_div_of_nonneg_right hOneLeNum (le_of_lt hDenPosQ)
+    _ = δ := Rat.num_div_den δ
+
+private theorem testBit_eq_iff_eq_mod_two_pow {k a b : ℕ} (ha : a < 2 ^ k) :
+    (∀ j < k, a.testBit j = b.testBit j) ↔ a = b % 2 ^ k := by
+  constructor
+  · intro hBits
+    refine Nat.eq_of_testBit_eq fun j => ?_
+    by_cases hj : j < k
+    · rw [hBits j hj, Nat.testBit_mod_two_pow, decide_eq_true hj, Bool.true_and]
+    · have hLt : b % 2 ^ k < 2 ^ k := Nat.mod_lt b (Nat.two_pow_pos k)
+      have hGe : 2 ^ k ≤ 2 ^ j := Nat.pow_le_pow_right (by decide) (Nat.not_lt.mp hj)
+      rw [Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le ha hGe),
+        Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le hLt hGe)]
+  · intro hEq j hj
+    rw [hEq, Nat.testBit_mod_two_pow, decide_eq_true hj, Bool.true_and]
+
+private def pacTrapWorld {iface : Interface} (two : 2 ≤ iface.actions.word.toNat)
+    (quiet hit : Percept iface) (idx : Option ℕ × ℕ) : Kernel.World iface where
+  State := ℕ × Bool
+  step s a := (s.1 + 1, s.2 && decide (a = bitAct two (idx.2.testBit s.1)))
+  percept s := if idx.1 = some s.1 then hit else quiet
+
+private def pacTrapClass {iface : Interface} (two : 2 ≤ iface.actions.word.toNat)
+    (quiet hit : Percept iface) : WorldClass iface where
+  Index := Option ℕ × ℕ
+  world idx := pacTrapWorld two quiet hit idx
+  start _ := (0, true)
+
+private theorem pacTrapWorld_state_fst {iface : Interface} (two : 2 ≤ iface.actions.word.toNat)
+    (quiet hit : Percept iface) (idx : Option ℕ × ℕ) (agent : Kernel.Agent iface) : ∀ t : ℕ,
+    (Kernel.stateAt (pacTrapWorld two quiet hit idx) agent (0, true) t).1 = t
+  | 0 => rfl
+  | t + 1 => by
+    change (Kernel.stateAt (pacTrapWorld two quiet hit idx) agent (0, true) t).1 + 1 = t + 1
+    rw [pacTrapWorld_state_fst two quiet hit idx agent t]
+
+private theorem pacTrapWorld_percept_eq {iface : Interface} (two : 2 ≤ iface.actions.word.toNat)
+    (quiet hit : Percept iface) (idx : Option ℕ × ℕ) (agent : Kernel.Agent iface) (t : ℕ) :
+    Kernel.perceptAt (pacTrapWorld two quiet hit idx) agent (0, true) t =
+      if idx.1 = some t then hit else quiet := by
+  change (if idx.1 = some (Kernel.stateAt (pacTrapWorld two quiet hit idx) agent (0, true) t).1
+    then hit else quiet) = _
+  rw [pacTrapWorld_state_fst two quiet hit idx agent t]
+
+private def pacTrapLearner {iface : Interface} (two : 2 ≤ iface.actions.word.toNat)
+    (isHit : Percept iface → Bool) (k : ℕ) (seed : Fin (2 ^ k)) : Kernel.Agent iface where
+  Memory := Fin (k + 4) × Bool
+  initial := (⟨0, Nat.zero_lt_succ _⟩, false)
+  act m p :=
+    let nextT : Fin (k + 4) :=
+      if h : m.1.val + 1 < k + 4 then ⟨m.1.val + 1, h⟩ else m.1
+    let nextSeen : Bool := if m.1.val = k + 1 then isHit p else m.2
+    let a : Kernel.Act iface :=
+      if m.1.val < k then bitAct two (seed.val.testBit m.1.val)
+      else if m.1.val = k + 3 then bitAct two m.2
+      else bitAct two false
+    (a, (nextT, nextSeen))
+
+private theorem pacTrapLearner_memory {iface : Interface} (two : 2 ≤ iface.actions.word.toNat)
+    (isHit : Percept iface → Bool) (k : ℕ) (seed : Fin (2 ^ k)) :
+    MemoryWithin (pacTrapLearner two isHit k seed) (k + 4) := by
+  have hBound : 2 * (k + 4) ≤ 2 ^ (k + 4) := by
+    have hLt : k + 3 < 2 ^ (k + 3) := Nat.lt_two_pow_self
+    have hPow : 2 ^ (k + 4) = 2 * 2 ^ (k + 3) := by
+      rw [Nat.pow_succ, Nat.mul_comm]
+    omega
+  refine ⟨⟨fun m => ⟨2 * m.1.val + (if m.2 then 1 else 0), by
+      have hLt := m.1.isLt
+      cases m.2 <;> simp <;> omega⟩, ?_⟩⟩
+  rintro ⟨t1, b1⟩ ⟨t2, b2⟩ hEq
+  have hVal := congrArg Fin.val hEq
+  cases b1 <;> cases b2 <;> simp at hVal
+  · exact Prod.ext (Fin.ext (by omega)) rfl
+  · omega
+  · omega
+  · exact Prod.ext (Fin.ext (by omega)) rfl
+
+private theorem pacTrapLearner_mem {iface : Interface} (two : 2 ≤ iface.actions.word.toNat)
+    (quiet hit : Percept iface) (isHit : Percept iface → Bool)
+    (quietFalse : isHit quiet = false) (hitTrue : isHit hit = true)
+    (k : ℕ) (seed : Fin (2 ^ k)) (idx : Option ℕ × ℕ) : ∀ (t : ℕ) (ht : t ≤ k + 3),
+    Kernel.memoryAt (pacTrapWorld two quiet hit idx) (pacTrapLearner two isHit k seed) (0, true) t =
+      (⟨t, by omega⟩, if k + 1 < t then decide (idx.1 = some (k + 1)) else false)
+  | 0, _ => rfl
+  | t + 1, ht => by
+    have ih := pacTrapLearner_mem two quiet hit isHit quietFalse hitTrue k seed idx t (by omega)
+    change ((pacTrapLearner two isHit k seed).act
+      (Kernel.memoryAt (pacTrapWorld two quiet hit idx)
+        (pacTrapLearner two isHit k seed) (0, true) t)
+      (Kernel.perceptAt (pacTrapWorld two quiet hit idx)
+        (pacTrapLearner two isHit k seed) (0, true) t)).2 = _
+    rw [ih, pacTrapWorld_percept_eq]
+    have hLt : t + 1 < k + 4 := by omega
+    refine Prod.ext (by simp [pacTrapLearner, hLt]) ?_
+    dsimp only [pacTrapLearner]
+    by_cases hEqK1 : t = k + 1
+    · subst hEqK1
+      have hGt : k + 1 < k + 1 + 1 := by omega
+      simp only [↓reduceIte, hGt]
+      by_cases hCue : idx.1 = some (k + 1)
+      · simp [hCue, hitTrue]
+      · simp [hCue, quietFalse]
+    · simp only [hEqK1, ↓reduceIte]
+      by_cases hGt : k + 1 < t
+      · have hGt' : k + 1 < t + 1 := by omega
+        simp [hGt, hGt']
+      · have hNotGt' : ¬ k + 1 < t + 1 := by omega
+        simp [hGt, hNotGt']
+
+private theorem pacTrapLearner_trapState {iface : Interface} (two : 2 ≤ iface.actions.word.toNat)
+    (quiet hit : Percept iface) (isHit : Percept iface → Bool)
+    (quietFalse : isHit quiet = false) (hitTrue : isHit hit = true)
+    (k : ℕ) (seed : Fin (2 ^ k)) (idx : Option ℕ × ℕ) : ∀ (t : ℕ) (_ht : t ≤ k),
+    (Kernel.stateAt (pacTrapWorld two quiet hit idx)
+        (pacTrapLearner two isHit k seed) (0, true) t).2 = true ↔
+      ∀ j < t, seed.val.testBit j = idx.2.testBit j
+  | 0, _ => by
+    constructor
+    · intro _ j hj
+      exact False.elim (Nat.not_lt_zero j hj)
+    · intro _
+      rfl
+  | t + 1, ht => by
+    have ih :=
+      pacTrapLearner_trapState two quiet hit isHit quietFalse hitTrue k seed idx t (by omega)
+    have hMem :=
+      pacTrapLearner_mem two quiet hit isHit quietFalse hitTrue k seed idx t (by omega)
+    have hFst := pacTrapWorld_state_fst two quiet hit idx (pacTrapLearner two isHit k seed) t
+    have hAct : Kernel.actionAt (pacTrapWorld two quiet hit idx)
+        (pacTrapLearner two isHit k seed) (0, true) t =
+        bitAct two (seed.val.testBit t) := by
+      change ((pacTrapLearner two isHit k seed).act
+        (Kernel.memoryAt (pacTrapWorld two quiet hit idx)
+          (pacTrapLearner two isHit k seed) (0, true) t) _).1 = _
+      rw [hMem]
+      have hLtK : t < k := by omega
+      simp [pacTrapLearner, hLtK]
+    change ((Kernel.stateAt (pacTrapWorld two quiet hit idx)
+          (pacTrapLearner two isHit k seed) (0, true) t).2 &&
+        decide (Kernel.actionAt (pacTrapWorld two quiet hit idx)
+          (pacTrapLearner two isHit k seed) (0, true) t =
+          bitAct two (idx.2.testBit
+            (Kernel.stateAt (pacTrapWorld two quiet hit idx)
+              (pacTrapLearner two isHit k seed) (0, true) t).1))) = true ↔ _
+    rw [hAct, hFst, Bool.and_eq_true, ih, decide_eq_true_eq]
+    have hBitInj : ∀ {b1 b2 : Bool}, bitAct two b1 = bitAct two b2 ↔ b1 = b2 := by
+      intro b1 b2
+      constructor
+      · intro hEq
+        have hVal := congrArg Fin.val hEq
+        cases b1 <;> cases b2 <;> simp [bitAct] at hVal ⊢
+      · intro hEq
+        rw [hEq]
+    rw [hBitInj]
+    constructor
+    · rintro ⟨hPrev, hCurr⟩ j hj
+      by_cases hEq : j = t
+      · rw [hEq]
+        exact hCurr
+      · exact hPrev j (by omega)
+    · intro hAll
+      exact ⟨fun j hj => hAll j (by omega), hAll t (Nat.lt_succ_self t)⟩
+
 theorem inhabited_pacHighProb_growingHorizon {iface : Interface}
     (two : 2 ≤ iface.actions.word.toNat) (quiet hit : Percept iface)
     (isHit : Percept iface → Bool)
     (quietFalse : isHit quiet = false) (hitTrue : isHit hit = true) :
-    ∃ (horizon : ℚ → ℕ)
-      (Goal : (δ : ℚ) → (index : (twoPhaseSwitchClass quiet hit).Index) →
-        (ℕ → ((twoPhaseSwitchClass quiet hit).world index).State × Kernel.Act iface) → Prop)
-      (withinHorizon : ∀ (δ : ℚ) (index : (twoPhaseSwitchClass quiet hit).Index)
-        (tr₁ tr₂ : ℕ → ((twoPhaseSwitchClass quiet hit).world index).State × Kernel.Act iface),
+    ∃ (family : WorldClass iface)
+      (horizon : ℚ → ℕ)
+      (Goal : (δ : ℚ) → (index : family.Index) →
+        (ℕ → (family.world index).State × Kernel.Act iface) → Prop)
+      (withinHorizon : ∀ (δ : ℚ) (index : family.Index)
+        (tr₁ tr₂ : ℕ → (family.world index).State × Kernel.Act iface),
         (∀ t, t ≤ horizon δ → tr₁ t = tr₂ t) → Goal δ index tr₁ → Goal δ index tr₂)
-      (sameWorld : ∀ (δ : ℚ) (first second : (twoPhaseSwitchClass quiet hit).Index)
-        (hw : (twoPhaseSwitchClass quiet hit).world first =
-          (twoPhaseSwitchClass quiet hit).world second),
-        hw ▸ (twoPhaseSwitchClass quiet hit).start first =
-          (twoPhaseSwitchClass quiet hit).start second →
-        ∀ trace : ℕ → ((twoPhaseSwitchClass quiet hit).world first).State × Kernel.Act iface,
+      (sameWorld : ∀ (δ : ℚ) (first second : family.Index)
+        (hw : family.world first = family.world second),
+        hw ▸ family.start first = family.start second →
+        ∀ trace : ℕ → (family.world first).State × Kernel.Act iface,
           Goal δ first trace → Goal δ second (hw ▸ trace))
-      (publicSolvers : ∀ _ : ℚ, PublicSolverClass iface (fun a => MemoryWithin a 2))
+      (maxFailBound : ℚ)
+      (Seed : ℚ → Type)
+      (dist : ∀ δ, 0 < δ → δ ≤ maxFailBound → SeedDist (Seed δ))
+      (Within : ℚ → Kernel.Agent iface → Prop)
+      (cutoff freezeWindow : ℚ → ℕ)
+      (publicSolvers : (δ : ℚ) → PublicSolverClass iface (Within δ))
       (constituents : UncomposedConstituents iface)
-      (naiveWiring : ∀ _ : ℚ, SoundNaiveWiring iface (fun a => MemoryWithin a 2) constituents)
-      (candidate : ∀ _ : ℚ, SeededAgent Bool iface),
-      PacHighProbResult .monolithicTrackB (twoPhaseSwitchClass quiet hit) horizon
-        Goal withinHorizon sameWorld ((1 : ℚ) / 4) (fun _ => Bool)
-        (fun δ hPos hLe => skewedBoolDist δ hPos (lt_of_le_of_lt hLe quarter_bounds.2.2))
-        (fun _ a => MemoryWithin a 2) (fun _ => 2) (fun _ => 0) false
+      (naiveWiring : (δ : ℚ) → SoundNaiveWiring iface (Within δ) constituents)
+      (candidate : ∀ δ, SeededAgent (Seed δ) iface),
+      PacHighProbResult .monolithicTrackB family horizon Goal withinHorizon sameWorld
+        maxFailBound Seed dist Within cutoff freezeWindow false
         publicSolvers constituents naiveWiring candidate ∧
-      (∀ N : ℕ, ∃ δ : ℚ, 0 < δ ∧ δ ≤ (1 : ℚ) / 4 ∧ N ≤ horizon δ) ∧
-      ∀ (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ (1 : ℚ) / 4),
-        let d := skewedBoolDist δ hPos (lt_of_le_of_lt hLe quarter_bounds.2.2)
-        0 < d.failProb (fun s => ¬ Goal δ true
-          (traceOf (twoPhaseSwitchWorld quiet hit true) ((candidate δ).agent s) (0, false))) ∧
-        d.failProb (fun s => ¬ Goal δ true
-          (traceOf (twoPhaseSwitchWorld quiet hit true) ((candidate δ).agent s) (0, false))) =
-            δ := by
-  obtain ⟨publicSolvers, constituents, naiveWiring, candidate, hPac, hStrict⟩ :=
-    inhabited_pacHighProb_nondet two quiet hit isHit quietFalse hitTrue
-  let horizon : ℚ → ℕ := fun δ => 6 + δ.den
-  refine ⟨horizon,
-    fun _ => (twoPhaseHitTask quiet hit).Goal,
-    fun δ idx tr₁ tr₂ hEq hG =>
-      (twoPhaseHitTask quiet hit).withinHorizon idx tr₁ tr₂
-        (fun t ht => hEq t (Nat.le_trans ht (Nat.le_add_right 6 δ.den))) hG,
-    fun _ => (twoPhaseHitTask quiet hit).sameWorld,
+      (∀ N : ℕ, ∃ δ : ℚ, 0 < δ ∧ δ ≤ maxFailBound ∧ N ≤ horizon δ) ∧
+      (∀ (δ : ℚ), 0 < δ → δ ≤ maxFailBound → ∀ (s : Seed δ),
+        ∃ i : family.Index,
+          ¬ Goal δ i (traceOf (family.world i) ((candidate δ).agent s) (family.start i))) := by
+  let family := pacTrapClass two quiet hit
+  let horizon : ℚ → ℕ := fun δ => pacTrapLen δ + 3
+  let cutoff : ℚ → ℕ := pacTrapLen
+  let freezeWindow : ℚ → ℕ := fun _ => 0
+  let Within : ℚ → Kernel.Agent iface → Prop := fun δ a => MemoryWithin a (pacTrapLen δ + 4)
+  let Seed : ℚ → Type := fun δ => Fin (2 ^ pacTrapLen δ)
+  let dist : ∀ δ, 0 < δ → δ ≤ (1 : ℚ) / 4 → SeedDist (Seed δ) :=
+    fun δ _ _ => uniformFinDist (2 ^ pacTrapLen δ) (Nat.two_pow_pos (pacTrapLen δ))
+  let Goal : (δ : ℚ) → (index : family.Index) →
+      (ℕ → (family.world index).State × Kernel.Act iface) → Prop :=
+    fun δ idx tr =>
+      (tr (pacTrapLen δ)).1.2 = false ∧
+      (tr (pacTrapLen δ + 3)).2 = bitAct two (decide (idx.1 = some (pacTrapLen δ + 1)))
+  have hBitNe : bitAct two false ≠ bitAct two true := by
+    intro hEq
+    have hVal := congrArg Fin.val hEq
+    simp [bitAct] at hVal
+  have hWorldInj : ∀ {i₁ i₂ : Option ℕ × ℕ},
+      pacTrapWorld two quiet hit i₁ = pacTrapWorld two quiet hit i₂ → i₁ = i₂ := by
+    intro ⟨c1, tr1⟩ ⟨c2, tr2⟩ hw
+    have hStep := eq_of_heq (Kernel.World.mk.inj hw).2.1
+    have hPercept := eq_of_heq (Kernel.World.mk.inj hw).2.2
+    have hTrEq : tr1 = tr2 := by
+      refine Nat.eq_of_testBit_eq fun t => ?_
+      have hEv := congrArg Prod.snd (congrFun (congrFun hStep (t, true)) (bitAct two true))
+      cases hb1 : tr1.testBit t <;> cases hb2 : tr2.testBit t
+      · rfl
+      · exfalso
+        have hEq : decide (bitAct two true = bitAct two false) = true := by
+          simpa [hb1, hb2] using hEv
+        exact hBitNe (of_decide_eq_true hEq).symm
+      · exfalso
+        have hEq : decide (bitAct two true = bitAct two false) = true := by
+          simpa [hb1, hb2] using hEv.symm
+        exact hBitNe (of_decide_eq_true hEq).symm
+      · rfl
+    have hCEq : c1 = c2 := by
+      cases c1 with
+      | none =>
+        cases c2 with
+        | none => rfl
+        | some b =>
+          have hEv := congrArg isHit (congrFun hPercept (b, true))
+          simp [quietFalse, hitTrue] at hEv
+      | some a =>
+        cases c2 with
+        | none =>
+          have hEv := congrArg isHit (congrFun hPercept (a, true))
+          simp [quietFalse, hitTrue] at hEv
+        | some b =>
+          by_cases hab : a = b
+          · rw [hab]
+          · have hEv := congrArg isHit (congrFun hPercept (a, true))
+            have hba : b ≠ a := Ne.symm hab
+            simp [hba, quietFalse, hitTrue] at hEv
+    exact Prod.ext hCEq hTrEq
+  let solver0 : Kernel.Agent iface := constActionAgent two false
+  have hSolverWithin : ∀ δ, Within δ solver0 := fun δ =>
+    ⟨⟨fun _ => ⟨0, Nat.two_pow_pos _⟩, fun _ _ _ => rfl⟩⟩
+  have hSolverFree : IsExperienceFree solver0 := ⟨id, fun _ _ => rfl⟩
+  let publicSolvers : (δ : ℚ) → PublicSolverClass iface (Within δ) := fun δ =>
+    { Params := Unit
+      Admissible := fun _ => True
+      nonempty := ⟨(), trivial⟩
+      solver := fun _ => solver0
+      within := fun _ _ => hSolverWithin δ }
+  let constituents : UncomposedConstituents iface :=
+    { ConstituentId := Empty
+      agent := fun e => nomatch e }
+  let naiveWiring : (δ : ℚ) → SoundNaiveWiring iface (Within δ) constituents := fun δ =>
+    { Params := Unit
+      Admissible := fun _ => True
+      nonempty := ⟨(), trivial⟩
+      members := fun _ => []
+      wire := fun _ _ => solver0
+      within := fun _ _ => hSolverWithin δ }
+  let candidate : ∀ δ, SeededAgent (Seed δ) iface := fun δ =>
+    ⟨fun s => pacTrapLearner two isHit (pacTrapLen δ) s⟩
+  have hCandReadout : ∀ (δ : ℚ) (s : Seed δ) (idx : Option ℕ × ℕ),
+      (traceOf (pacTrapWorld two quiet hit idx) ((candidate δ).agent s) (0, true)
+        (pacTrapLen δ + 3)).2 = bitAct two (decide (idx.1 = some (pacTrapLen δ + 1))) := by
+    intro δ s idx
+    have hMem := pacTrapLearner_mem two quiet hit isHit quietFalse hitTrue
+      (pacTrapLen δ) s idx (pacTrapLen δ + 3) le_rfl
+    change ((pacTrapLearner two isHit (pacTrapLen δ) s).act
+      (Kernel.memoryAt (pacTrapWorld two quiet hit idx)
+        (pacTrapLearner two isHit (pacTrapLen δ) s) (0, true) (pacTrapLen δ + 3))
+      (Kernel.perceptAt (pacTrapWorld two quiet hit idx)
+        (pacTrapLearner two isHit (pacTrapLen δ) s) (0, true) (pacTrapLen δ + 3))).1 = _
+    rw [hMem]
+    have hNotLt : ¬ pacTrapLen δ + 3 < pacTrapLen δ := by omega
+    have hGt : pacTrapLen δ + 1 < pacTrapLen δ + 3 := by omega
+    simp [pacTrapLearner, hNotLt, hGt]
+  have hCandFailIff : ∀ (δ : ℚ) (idx : Option ℕ × ℕ) (s : Seed δ),
+      ¬ Goal δ idx (traceOf (pacTrapWorld two quiet hit idx) ((candidate δ).agent s) (0, true)) ↔
+        s = ⟨idx.2 % 2 ^ pacTrapLen δ, Nat.mod_lt _ (Nat.two_pow_pos _)⟩ := by
+    intro δ idx s
+    have hRead := hCandReadout δ s idx
+    have hTrap := pacTrapLearner_trapState two quiet hit isHit quietFalse hitTrue
+      (pacTrapLen δ) s idx (pacTrapLen δ) le_rfl
+    have hMod := testBit_eq_iff_eq_mod_two_pow (k := pacTrapLen δ) (b := idx.2) s.isLt
+    constructor
+    · intro hFail
+      have hNotF : (traceOf (pacTrapWorld two quiet hit idx)
+          ((candidate δ).agent s) (0, true) (pacTrapLen δ)).1.2 ≠ false :=
+        fun hF => hFail ⟨hF, hRead⟩
+      have hTrue : (Kernel.stateAt (pacTrapWorld two quiet hit idx)
+          (pacTrapLearner two isHit (pacTrapLen δ) s) (0, true) (pacTrapLen δ)).2 = true := by
+        cases hB : (Kernel.stateAt (pacTrapWorld two quiet hit idx)
+            (pacTrapLearner two isHit (pacTrapLen δ) s) (0, true) (pacTrapLen δ)).2
+        · exact False.elim (hNotF hB)
+        · rfl
+      exact Fin.ext (hMod.mp (hTrap.mp hTrue))
+    · intro hEq hMet
+      have hTrue : (Kernel.stateAt (pacTrapWorld two quiet hit idx)
+          (pacTrapLearner two isHit (pacTrapLen δ) s) (0, true) (pacTrapLen δ)).2 = true :=
+        hTrap.mpr (hMod.mpr (congrArg Fin.val hEq))
+      have hFalse : (Kernel.stateAt (pacTrapWorld two quiet hit idx)
+          (pacTrapLearner two isHit (pacTrapLen δ) s) (0, true) (pacTrapLen δ)).2 = false :=
+        hMet.1
+      rw [hTrue] at hFalse
+      exact Bool.noConfusion hFalse
+  have hRivalFailsPair : ∀ (δ : ℚ) (rival : Kernel.Agent iface),
+      IsActiveRival .monolithicTrackB family (Within δ) (cutoff δ) (freezeWindow δ) false
+        (publicSolvers δ) constituents (naiveWiring δ) rival →
+      ¬ Goal δ (none, 0) (traceOf (pacTrapWorld two quiet hit (none, 0)) rival (0, true)) ∨
+      ¬ Goal δ (some (pacTrapLen δ + 1), 0)
+          (traceOf (pacTrapWorld two quiet hit (some (pacTrapLen δ + 1), 0)) rival (0, true)) := by
+    intro δ rival hRiv
+    let k := pacTrapLen δ
+    let w0 := pacTrapWorld two quiet hit (none, 0)
+    let w1 := pacTrapWorld two quiet hit (some (k + 1), 0)
+    have hPer0 : ∀ t, Kernel.perceptAt w0 rival (0, true) t = quiet := fun t => by
+      rw [pacTrapWorld_percept_eq]
+      simp
+    have hPer1 : ∀ t, t ≠ k + 1 → Kernel.perceptAt w1 rival (0, true) t = quiet := fun t hne => by
+      rw [pacTrapWorld_percept_eq]
+      have hNeOpt : some (k + 1) ≠ some t := fun h => hne (Option.some.inj h).symm
+      simp [hNeOpt]
+    have hActEqFails :
+        Kernel.actionAt w0 rival (0, true) (k + 3) = Kernel.actionAt w1 rival (0, true) (k + 3) →
+        ¬ Goal δ (none, 0) (traceOf w0 rival (0, true)) ∨
+        ¬ Goal δ (some (k + 1), 0) (traceOf w1 rival (0, true)) := by
+      intro hEq
+      by_cases h0 : Goal δ (none, 0) (traceOf w0 rival (0, true))
+      · right
+        intro h1
+        have hA0 : Kernel.actionAt w0 rival (0, true) (k + 3) = bitAct two false := by
+          simpa [Goal, k, traceOf] using h0.2
+        have hA1 : Kernel.actionAt w1 rival (0, true) (k + 3) = bitAct two true := by
+          simpa [Goal, k, traceOf] using h1.2
+        exact hBitNe (hA0.symm.trans (hEq.trans hA1))
+      · exact Or.inl h0
+    have hFreeFails : ∀ (a : Kernel.Agent iface), IsExperienceFree a →
+        Kernel.actionAt w0 a (0, true) (k + 3) = Kernel.actionAt w1 a (0, true) (k + 3) := by
+      rintro a ⟨adv, hLaw⟩
+      have hMemEq : ∀ t, Kernel.memoryAt w0 a (0, true) t = Kernel.memoryAt w1 a (0, true) t := by
+        intro t
+        induction t with
+        | zero => rfl
+        | succ t ih =>
+          change (a.act (Kernel.memoryAt w0 a (0, true) t) _).2 =
+            (a.act (Kernel.memoryAt w1 a (0, true) t) _).2
+          rw [hLaw, hLaw, ih]
+      change (a.act (Kernel.memoryAt w0 a (0, true) (k + 3))
+          (Kernel.perceptAt w0 a (0, true) (k + 3))).1 =
+        (a.act (Kernel.memoryAt w1 a (0, true) (k + 3))
+          (Kernel.perceptAt w1 a (0, true) (k + 3))).1
+      rw [hMemEq (k + 3), pacTrapWorld_percept_eq, pacTrapWorld_percept_eq]
+      have hNeOpt : some (k + 1) ≠ some (k + 3) := fun h => by
+        have := Option.some.inj h
+        omega
+      simp [hNeOpt]
+    rcases hRiv with hFree | ⟨rule, hReact⟩ | ⟨hFalse, _⟩ | hExt |
+        ⟨_, _, rfl⟩ | ⟨hScope, _⟩ | ⟨hScope, _⟩ | ⟨hScope, _⟩
+    · exact hActEqFails (hFreeFails rival hFree)
+    · refine hActEqFails ?_
+      change (rival.act _ (Kernel.perceptAt w0 rival (0, true) (k + 3))).1 =
+        (rival.act _ (Kernel.perceptAt w1 rival (0, true) (k + 3))).1
+      rw [hReact, hReact, hPer0 (k + 3), hPer1 (k + 3) (by omega)]
+    · exact Bool.noConfusion hFalse
+    · obtain ⟨w, hw, hFroz⟩ := hExt.freezesWithRecentWindowOnClass family
+      have hW0 : w = 0 := Nat.eq_zero_of_le_zero hw
+      subst hW0
+      refine hActEqFails ?_
+      have hMemEq : ∀ t, t ≤ k →
+          Kernel.memoryAt w0 rival (0, true) t = Kernel.memoryAt w1 rival (0, true) t := by
+        intro t ht
+        induction t with
+        | zero => rfl
+        | succ t ih =>
+          change (rival.act (Kernel.memoryAt w0 rival (0, true) t)
+              (Kernel.perceptAt w0 rival (0, true) t)).2 =
+            (rival.act (Kernel.memoryAt w1 rival (0, true) t)
+              (Kernel.perceptAt w1 rival (0, true) t)).2
+          rw [ih (by omega), hPer0 t, hPer1 t (by omega)]
+      refine (hFroz (none, 0)).actionAt_eq_of_recent_eq (later := 3) (hMemEq k le_rfl)
+        fun j hle hwin => ?_
+      have hj : j = 3 := by omega
+      subst hj
+      change Kernel.perceptAt w0 rival (0, true) (k + 3) =
+        Kernel.perceptAt w1 rival (0, true) (k + 3)
+      rw [hPer0 (k + 3), hPer1 (k + 3) (by omega)]
+    · exact hActEqFails (hFreeFails solver0 hSolverFree)
+    · exact Frame2Scope.noConfusion hScope
+    · exact Frame2Scope.noConfusion hScope
+    · exact Frame2Scope.noConfusion hScope
+  refine ⟨family, horizon, Goal,
+    fun δ _ tr₁ tr₂ hEq hG => by
+      dsimp only [Goal, horizon] at hEq hG ⊢
+      rw [← hEq (pacTrapLen δ) (by omega), ← hEq (pacTrapLen δ + 3) le_rfl]
+      exact hG,
+    fun δ first second hw _ _ hG => by
+      have hEq := hWorldInj hw
+      subst hEq
+      exact hG,
+    (1 : ℚ) / 4, Seed, dist, Within, cutoff, freezeWindow,
     publicSolvers, constituents, naiveWiring, candidate,
-    { maxFailBoundPos := hPac.maxFailBoundPos
-      maxFailBoundLtOne := hPac.maxFailBoundLtOne
+    { maxFailBoundPos := quarter_bounds.1
+      maxFailBoundLtOne := quarter_bounds.2.2
+      cutoffPos := fun δ _ _ => pacTrapLen_pos δ
       atDelta := fun δ hPos hLe => by
-        have hRes := hPac.atDelta δ hPos hLe
+        have hLtHalf : δ < (1 : ℚ) / 2 := lt_of_le_of_lt hLe quarter_bounds.2.1
         exact
-          { beforeHorizon := Nat.lt_of_lt_of_le hRes.beforeHorizon (Nat.le_add_right 6 δ.den)
-            candidateMeets := hRes.candidateMeets
-            candidateWithin := hRes.candidateWithin
-            beatsUnionRivalMixture := fun RivalSeed rivalDist rival hMix =>
-              hRes.beatsUnionRivalMixture RivalSeed rivalDist rival hMix
+          { cutoffPos := pacTrapLen_pos δ
+            beforeHorizon := by change pacTrapLen δ < pacTrapLen δ + 3; omega
+            candidateMeets := fun idx => by
+              dsimp only [dist, family, pacTrapClass]
+              rw [uniformFinDist_failProb_eq_singleton (Nat.two_pow_pos (pacTrapLen δ))
+                ⟨idx.2 % 2 ^ pacTrapLen δ, Nat.mod_lt _ (Nat.two_pow_pos _)⟩ _
+                (hCandFailIff δ idx)]
+              exact inv_two_pow_pacTrapLen_le hPos
+            candidateWithin := fun s => pacTrapLearner_memory two isHit (pacTrapLen δ) s
+            beatsUnionRivalMixture := fun _ rivalDist rival hMix hMet => by
+              have h0 := hMet (none, 0)
+              have h1 := hMet (some (pacTrapLen δ + 1), 0)
+              have hOneLe : (1 : ℚ) ≤ δ + δ := by
+                calc (1 : ℚ) = rivalDist.failProb (fun _ => True) := rivalDist.failProb_univ.symm
+                  _ ≤ rivalDist.failProb (fun s =>
+                        ¬ Goal δ (none, 0)
+                            (traceOf (pacTrapWorld two quiet hit (none, 0))
+                              (rival.agent s) (0, true)) ∨
+                        ¬ Goal δ (some (pacTrapLen δ + 1), 0)
+                            (traceOf (pacTrapWorld two quiet hit (some (pacTrapLen δ + 1), 0))
+                              (rival.agent s) (0, true))) :=
+                      rivalDist.failProb_mono fun s hs _ =>
+                        hRivalFailsPair δ (rival.agent s) (hMix s hs)
+                  _ ≤ rivalDist.failProb (fun s =>
+                        ¬ Goal δ (none, 0)
+                            (traceOf (pacTrapWorld two quiet hit (none, 0))
+                              (rival.agent s) (0, true))) +
+                      rivalDist.failProb (fun s =>
+                        ¬ Goal δ (some (pacTrapLen δ + 1), 0)
+                            (traceOf (pacTrapWorld two quiet hit (some (pacTrapLen δ + 1), 0))
+                              (rival.agent s) (0, true))) :=
+                      rivalDist.failProb_union_le _ _
+                  _ ≤ δ + δ := add_le_add h0 h1
+              have hSumLt : δ + δ < 1 := by
+                have hAdd := add_lt_add hLtHalf hLtHalf
+                have hHalfSum : (1 : ℚ) / 2 + (1 : ℚ) / 2 = 1 := add_halves (1 : ℚ)
+                rwa [hHalfSum] at hAdd
+              exact not_lt_of_ge hOneLe hSumLt
             constituentsDistinct := fun h => Frame2Scope.noConfusion h
             naiveWiringCovers := fun h => Frame2Scope.noConfusion h
             nonDecomposable := fun h => Frame2Scope.noConfusion h
             nonFactorized := fun h => Frame2Scope.noConfusion h } },
     fun N => ?_,
-    hStrict⟩
-  let q : ℕ := N + 4
-  let δ : ℚ := { num := 1, den := q, den_nz := by omega, reduced := Nat.coprime_one_left q }
+    fun δ _ _ s => ⟨(none, s.val), (hCandFailIff δ (none, s.val) s).mpr
+      (Fin.ext (Nat.mod_eq_of_lt s.isLt).symm)⟩⟩
+  let q : ℕ := 2 ^ (N + 2)
+  have hQPosN : 0 < q := Nat.two_pow_pos (N + 2)
+  let δ : ℚ := ⟨1, q, Nat.ne_of_gt hQPosN, Nat.coprime_one_left q⟩
   have hDeltaEq : δ = (1 : ℚ) / (q : ℚ) := by
     rw [← Rat.num_div_den δ]
     simp [δ]
-  have hQPos : (0 : ℚ) < (q : ℚ) := Nat.cast_pos.mpr (by omega)
+  have hQPos : (0 : ℚ) < (q : ℚ) := Nat.cast_pos.mpr hQPosN
   have hDeltaPos : 0 < δ := by
     rw [hDeltaEq]
     exact div_pos zero_lt_one hQPos
   have hFourLeQ : (4 : ℚ) ≤ (q : ℚ) := by
-    have h4 : (4 : ℕ) ≤ q := by omega
+    have h4 : 4 ≤ q := Nat.pow_le_pow_right (by decide : 1 ≤ 2) (by omega : 2 ≤ N + 2)
     exact_mod_cast h4
   have hDeltaLe : δ ≤ (1 : ℚ) / 4 := by
     rw [hDeltaEq, div_le_iff₀ hQPos]
@@ -2742,7 +3660,9 @@ theorem inhabited_pacHighProb_growingHorizon {iface : Interface}
       _ ≤ ((1 : ℚ) / 4) * (q : ℚ) :=
         mul_le_mul_of_nonneg_left hFourLeQ (le_of_lt quarter_bounds.1)
   refine ⟨δ, hDeltaPos, hDeltaLe, ?_⟩
-  change N ≤ 6 + q
+  have hLog : Nat.log 2 q = N + 2 := Nat.log_pow (by decide : 1 < 2) (N + 2)
+  change N ≤ Nat.log 2 q + 1 + 3
+  rw [hLog]
   omega
 
 end AcornVerif.Frame2

@@ -536,6 +536,24 @@ theorem SeedDist.failProb_finExists_le {Seed : Type} {k : ℕ} (d : SeedDist See
     have hTail := ih fun j => A j.succ
     exact le_trans hSplit (le_trans hUnion (add_le_add le_rfl hTail))
 
+def uniformFinDist (n : ℕ) (hn : 0 < n) : SeedDist (Fin n) where
+  support := Finset.univ
+  weight _ := (1 : ℚ) / (n : ℚ)
+  nonneg _ _ := div_nonneg zero_le_one (Nat.cast_nonneg n)
+  sum_one := by
+    rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+    exact mul_one_div_cancel (Nat.cast_ne_zero.mpr (Nat.ne_of_gt hn))
+
+theorem uniformFinDist_failProb_eq_singleton {n : ℕ} (hn : 0 < n)
+    (bad : Fin n) (P : Fin n → Prop) (hIff : ∀ s, P s ↔ s = bad) :
+    (uniformFinDist n hn).failProb P = (1 : ℚ) / (n : ℚ) := by
+  unfold SeedDist.failProb uniformFinDist
+  let := Classical.propDecidable
+  have hFilt : Finset.univ.filter P = {bad} := by
+    ext s
+    simp [hIff]
+  rw [hFilt, Finset.sum_singleton]
+
 theorem SeedDist.failProb_eq_expect_indicator {Seed : Type} (d : SeedDist Seed)
     (Bad : Seed → Prop) :
     d.failProb Bad = d.expect (fun s => letI := Classical.propDecidable; if Bad s then 1 else 0) :=
@@ -832,6 +850,131 @@ theorem IsConstituentParallelProduct.reactive {iface : Interface}
   rcases hProd with ⟨k, member, ActChan, actProj, combine, rfl⟩
   exact parallelProductAgentK_reactive (fun j => constituents.agent (member j))
     ActChan actProj combine fun j => allReact (member j)
+
+def uncoupledConstituentRouterK {iface : Interface} {k : ℕ}
+    (agents : (j : Fin k) → Kernel.Agent iface)
+    (ActChan : Fin k → Type)
+    (actProj : (j : Fin k) → Kernel.Act iface → ActChan j)
+    (stepGate : Fin k → ℕ → Bool)
+    (combine : ℕ → Percept iface → ((j : Fin k) → ActChan j) → Kernel.Act iface) :
+    Kernel.Agent iface where
+  Memory := ℕ × ((j : Fin k) → (agents j).Memory)
+  initial := (0, fun j => (agents j).initial)
+  act mem percept :=
+    (combine mem.1 percept (fun j => actProj j ((agents j).act (mem.2 j) percept).1),
+      (mem.1 + 1,
+        fun j =>
+          if stepGate j mem.1 then ((agents j).act (mem.2 j) percept).2
+          else mem.2 j))
+
+theorem uncoupledConstituentRouterK_experienceFree {iface : Interface} {k : ℕ}
+    (agents : (j : Fin k) → Kernel.Agent iface)
+    (ActChan : Fin k → Type)
+    (actProj : (j : Fin k) → Kernel.Act iface → ActChan j)
+    (stepGate : Fin k → ℕ → Bool)
+    (combine : ℕ → Percept iface → ((j : Fin k) → ActChan j) → Kernel.Act iface)
+    (allFree : ∀ j : Fin k, IsExperienceFree (agents j)) :
+    IsExperienceFree (uncoupledConstituentRouterK agents ActChan actProj stepGate combine) := by
+  let adv : (j : Fin k) → (agents j).Memory → (agents j).Memory :=
+    fun j => Classical.choose (allFree j)
+  refine ⟨fun mem => (mem.1 + 1, fun j => if stepGate j mem.1 then adv j (mem.2 j) else mem.2 j),
+    fun mem percept => ?_⟩
+  refine Prod.ext rfl (funext fun j => ?_)
+  dsimp only [uncoupledConstituentRouterK]
+  cases hG : stepGate j mem.1
+  · rfl
+  · exact Classical.choose_spec (allFree j) (mem.2 j) percept
+
+theorem uncoupledConstituentRouterK_alwaysOn_loop {iface : Interface} {k : ℕ}
+    (agents : (j : Fin k) → Kernel.Agent iface)
+    (ActChan : Fin k → Type)
+    (actProj : (j : Fin k) → Kernel.Act iface → ActChan j)
+    (combine : ((j : Fin k) → ActChan j) → Kernel.Act iface)
+    (world : Kernel.World iface) (start : world.State) : ∀ t : ℕ,
+    Kernel.loop world
+      (uncoupledConstituentRouterK agents ActChan actProj (fun _ _ => true)
+        (fun _ _ acts => combine acts))
+      start t =
+      ((Kernel.loop world (parallelProductAgentK agents ActChan actProj combine) start t).1,
+       (t, (Kernel.loop world (parallelProductAgentK agents ActChan actProj combine) start t).2))
+  | 0 => rfl
+  | t + 1 => by
+    have ih :=
+      uncoupledConstituentRouterK_alwaysOn_loop agents ActChan actProj combine world start t
+    change Kernel.interact world
+        (uncoupledConstituentRouterK agents ActChan actProj (fun _ _ => true)
+          (fun _ _ acts => combine acts))
+        (Kernel.loop world
+          (uncoupledConstituentRouterK agents ActChan actProj (fun _ _ => true)
+            (fun _ _ acts => combine acts))
+          start t) = _
+    rw [ih]
+    rfl
+
+theorem uncoupledConstituentRouterK_alwaysOn_trace_eq {iface : Interface} {k : ℕ}
+    (agents : (j : Fin k) → Kernel.Agent iface)
+    (ActChan : Fin k → Type)
+    (actProj : (j : Fin k) → Kernel.Act iface → ActChan j)
+    (combine : ((j : Fin k) → ActChan j) → Kernel.Act iface)
+    (world : Kernel.World iface) (start : world.State) :
+    traceOf world
+      (uncoupledConstituentRouterK agents ActChan actProj (fun _ _ => true)
+        (fun _ _ acts => combine acts))
+      start =
+      traceOf world (parallelProductAgentK agents ActChan actProj combine) start := by
+  funext t
+  have hLoop :=
+    uncoupledConstituentRouterK_alwaysOn_loop agents ActChan actProj combine world start t
+  dsimp only [traceOf, Kernel.stateAt]
+  refine Prod.ext ?_ ?_
+  · have hSt := congrArg Prod.fst hLoop
+    exact hSt
+  · change ((uncoupledConstituentRouterK agents ActChan actProj (fun _ _ => true)
+        (fun _ _ acts => combine acts)).act
+      (Kernel.loop world
+        (uncoupledConstituentRouterK agents ActChan actProj (fun _ _ => true)
+          (fun _ _ acts => combine acts))
+        start t).2
+      (world.percept (Kernel.loop world
+        (uncoupledConstituentRouterK agents ActChan actProj (fun _ _ => true)
+          (fun _ _ acts => combine acts))
+        start t).1)).1 = _
+    rw [hLoop]
+    rfl
+
+def IsConstituentUncoupledRouter {iface : Interface}
+    (constituents : UncomposedConstituents iface) (agent : Kernel.Agent iface) : Prop :=
+  ∃ (k : ℕ) (member : Fin k → constituents.ConstituentId)
+    (ActChan : Fin k → Type)
+    (actProj : (j : Fin k) → Kernel.Act iface → ActChan j)
+    (stepGate : Fin k → ℕ → Bool)
+    (combine : ℕ → Percept iface → ((j : Fin k) → ActChan j) → Kernel.Act iface),
+    agent = uncoupledConstituentRouterK (fun j => constituents.agent (member j))
+      ActChan actProj stepGate combine
+
+theorem IsConstituentUncoupledRouter.experienceFree {iface : Interface}
+    {constituents : UncomposedConstituents iface} {agent : Kernel.Agent iface}
+    (hRouter : IsConstituentUncoupledRouter constituents agent)
+    (allFree : ∀ c : constituents.ConstituentId, IsExperienceFree (constituents.agent c)) :
+    IsExperienceFree agent := by
+  rcases hRouter with ⟨k, member, ActChan, actProj, stepGate, combine, rfl⟩
+  exact uncoupledConstituentRouterK_experienceFree (fun j => constituents.agent (member j))
+    ActChan actProj stepGate combine fun j => allFree (member j)
+
+theorem IsConstituentParallelProduct.exists_traceEq_uncoupledRouter {iface : Interface}
+    {constituents : UncomposedConstituents iface} {agent : Kernel.Agent iface}
+    (hProd : IsConstituentParallelProduct constituents agent) :
+    ∃ router : Kernel.Agent iface,
+      IsConstituentUncoupledRouter constituents router ∧
+      ∀ (world : Kernel.World iface) (start : world.State),
+        traceOf world router start = traceOf world agent start := by
+  rcases hProd with ⟨k, member, ActChan, actProj, combine, rfl⟩
+  refine ⟨uncoupledConstituentRouterK (fun j => constituents.agent (member j))
+      ActChan actProj (fun _ _ => true) (fun _ _ acts => combine acts),
+    ⟨k, member, ActChan, actProj, fun _ _ => true, fun _ _ acts => combine acts, rfl⟩,
+    fun world start =>
+      uncoupledConstituentRouterK_alwaysOn_trace_eq (fun j => constituents.agent (member j))
+        ActChan actProj combine world start⟩
 
 theorem parallelProductAgentK_chanTrace_eq_within {iface : Interface} {k : ℕ}
     (agents : (j : Fin k) → Kernel.Agent iface)
@@ -1599,6 +1742,7 @@ structure Result {Seed : Type} [Nonempty Seed] {iface : Interface}
     (constituents : UncomposedConstituents iface)
     (naiveWiring : SoundNaiveWiring iface Within constituents)
     (candidate : SeededAgent Seed iface) : Prop where
+  cutoffPos : 0 < cutoff
   beforeHorizon : cutoff < task.horizon
   candidateMeets : DeterministicMeets task candidate
   candidateWithin : ∀ seed, Within (candidate.agent seed)
@@ -1621,10 +1765,27 @@ structure Result {Seed : Type} [Nonempty Seed] {iface : Interface}
     ∀ c, DeterministicFails task (constituents.agent c)
   naiveWiringFails : scope = .compositional →
     ∀ p, naiveWiring.Admissible p → DeterministicFails task (naiveWiring.wired p)
-  beatsParallelProduct : scope = .compositional →
-    ∀ rival, IsConstituentParallelProduct constituents rival → DeterministicFails task rival
+  beatsUncoupledRouter : scope = .compositional →
+    ∀ rival, IsConstituentUncoupledRouter constituents rival → DeterministicFails task rival
   nonDecomposable : scope = .compositional → NonDecomposableOver task constituents
   nonFactorized : scope = .compositional → NonFactorizedOver task constituents
+
+theorem Result.beatsParallelProduct {Seed : Type} [Nonempty Seed] {iface : Interface}
+    {scope : Frame2Scope} {task : Task iface} {Within : Kernel.Agent iface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : Result scope task Within cutoff freezeWindow requirePerceiving
+      publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional) (rival : Kernel.Agent iface)
+    (hProd : IsConstituentParallelProduct constituents rival) :
+    DeterministicFails task rival := by
+  obtain ⟨router, hRouter, hTr⟩ := hProd.exists_traceEq_uncoupledRouter
+  obtain ⟨index, hFail⟩ := res.beatsUncoupledRouter hScope router hRouter
+  refine ⟨index, ?_⟩
+  rwa [← hTr (task.family.world index) (task.family.start index)]
 
 theorem Result.beatsFreezeAt_le {Seed : Type} [Nonempty Seed] {iface : Interface}
     {scope : Frame2Scope} {task : Task iface} {Within : Kernel.Agent iface → Prop}
@@ -1852,6 +2013,20 @@ theorem Result.refuses_disjointUnion {Seed : Type} [Nonempty Seed] {iface : Inte
     (hDecomp : DisjointUnionDecomposable task constituents) : False :=
   res.nonDecomposable hScope hDecomp
 
+theorem Result.refuses_uncoupledRouter {Seed : Type} [Nonempty Seed] {iface : Interface}
+    {scope : Frame2Scope} {task : Task iface} {Within : Kernel.Agent iface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : Result scope task Within cutoff freezeWindow requirePerceiving
+      publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional) (seed : Seed)
+    (hRouter : IsConstituentUncoupledRouter constituents (candidate.agent seed)) : False := by
+  obtain ⟨index, hFail⟩ := res.beatsUncoupledRouter hScope (candidate.agent seed) hRouter
+  exact hFail (res.candidateMeets seed index)
+
 theorem Result.refuses_parallelProduct {Seed : Type} [Nonempty Seed] {iface : Interface}
     {scope : Frame2Scope} {task : Task iface} {Within : Kernel.Agent iface → Prop}
     {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
@@ -1900,6 +2075,11 @@ def IsParallelProductMixture {Seed : Type} {iface : Interface}
     (rival : SeededAgent Seed iface) : Prop :=
   ∀ seed ∈ dist.support, IsConstituentParallelProduct constituents (rival.agent seed)
 
+def IsUncoupledRouterMixture {Seed : Type} {iface : Interface}
+    (constituents : UncomposedConstituents iface) (dist : SeedDist Seed)
+    (rival : SeededAgent Seed iface) : Prop :=
+  ∀ seed ∈ dist.support, IsConstituentUncoupledRouter constituents (rival.agent seed)
+
 def IsActiveRival {iface : Interface} (scope : Frame2Scope) (family : WorldClass iface)
     (Within : Kernel.Agent iface → Prop) (cutoff freezeWindow : ℕ)
     (requirePerceiving : Bool) (publicSolvers : PublicSolverClass iface Within)
@@ -1913,7 +2093,7 @@ def IsActiveRival {iface : Interface} (scope : Frame2Scope) (family : WorldClass
   (∃ p, publicSolvers.Admissible p ∧ agent = publicSolvers.solver p) ∨
   (scope = .compositional ∧ ∃ c : constituents.ConstituentId, agent = constituents.agent c) ∨
   (scope = .compositional ∧ ∃ p, naiveWiring.Admissible p ∧ agent = naiveWiring.wired p) ∨
-  (scope = .compositional ∧ IsConstituentParallelProduct constituents agent)
+  (scope = .compositional ∧ IsConstituentUncoupledRouter constituents agent)
 
 def IsUnionRivalMixture {Seed : Type} {iface : Interface} (scope : Frame2Scope)
     (family : WorldClass iface) (Within : Kernel.Agent iface → Prop)
@@ -2179,6 +2359,7 @@ structure StochasticExpectedRegretResult {Seed : Type} {iface : Interface}
     (constituents : UncomposedConstituents iface)
     (naiveWiring : SoundNaiveWiring iface Within constituents)
     (candidate : SeededAgent Seed iface) : Prop where
+  cutoffPos : 0 < cutoff
   beforeHorizon : cutoff < horizon
   horizonActive : spec.minHorizon ≤ horizon
   candidateMeets : MeetsExpectedRegret spec candidate
@@ -2196,6 +2377,46 @@ structure StochasticExpectedRegretResult {Seed : Type} {iface : Interface}
     ExpectedRegretNonDecomposableOver (spec.upTo horizon) constituents
   nonFactorized : scope = .compositional →
     ExpectedRegretNonFactorizedOver spec horizon constituents
+
+theorem StochasticExpectedRegretResult.beatsUnionRivalMixture_traceEq {Seed : Type}
+    {iface : Interface} {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : ExpectedRegretSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff horizon freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface)
+    (hMix : ∀ seed ∈ rivalDist.support, ∃ r : Kernel.Agent iface,
+      IsActiveRival scope family Within cutoff freezeWindow requirePerceiving
+        publicSolvers constituents naiveWiring r ∧
+      ∀ index, traceOf (family.world index) r (family.start index) =
+        traceOf (family.world index) (rival.agent seed) (family.start index)) :
+    ¬ MeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival := by
+  let := Classical.propDecidable
+  let wrapped : SeededAgent RivalSeed iface :=
+    ⟨fun s =>
+      if hs : s ∈ rivalDist.support then Classical.choose (hMix s hs) else rival.agent s⟩
+  intro hMet
+  refine res.beatsUnionRivalMixture RivalSeed rivalDist wrapped (fun s hs => ?_) ?_
+  · simp only [wrapped, hs, ↓reduceDIte]
+    exact (Classical.choose_spec (hMix s hs)).1
+  · rw [meetsExpectedRegret_upTo_iff] at hMet ⊢
+    intro index h hMin hLe
+    have hEq : rivalDist.expect (fun s =>
+        spec.regret index h
+          (traceOf (family.world index) (wrapped.agent s) (family.start index))) =
+      rivalDist.expect (fun s =>
+        spec.regret index h
+          (traceOf (family.world index) (rival.agent s) (family.start index))) := by
+      refine rivalDist.expect_congr fun s hs => ?_
+      simp only [wrapped, hs, ↓reduceDIte]
+      rw [(Classical.choose_spec (hMix s hs)).2 index]
+    dsimp only [ExpectedRegretSpec.withDist]
+    rw [hEq]
+    exact hMet index h hMin hLe
 
 theorem StochasticExpectedRegretResult.beatsExperienceFree {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
@@ -2393,6 +2614,23 @@ theorem StochasticExpectedRegretResult.naiveWiringFails {Seed : Type} {iface : I
   res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
     Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨hScope, hNaive s hs⟩))))))
 
+theorem StochasticExpectedRegretResult.beatsUncoupledRouter {Seed : Type} {iface : Interface}
+    {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : ExpectedRegretSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff horizon freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface)
+    (hRouter : IsUncoupledRouterMixture constituents rivalDist rival) :
+    ¬ MeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival :=
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨hScope, hRouter s hs⟩))))))
+
 theorem StochasticExpectedRegretResult.beatsParallelProduct {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
     {spec : ExpectedRegretSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
@@ -2407,8 +2645,11 @@ theorem StochasticExpectedRegretResult.beatsParallelProduct {Seed : Type} {iface
     (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface)
     (hProd : IsParallelProductMixture constituents rivalDist rival) :
     ¬ MeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival :=
-  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
-    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨hScope, hProd s hs⟩))))))
+  res.beatsUnionRivalMixture_traceEq RivalSeed rivalDist rival fun s hs => by
+    obtain ⟨router, hRouter, hTr⟩ := (hProd s hs).exists_traceEq_uncoupledRouter
+    exact ⟨router,
+      Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨hScope, hRouter⟩)))))),
+      fun index => hTr (family.world index) (family.start index)⟩
 
 theorem StochasticExpectedRegretResult.constituentsNonempty {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
@@ -2593,6 +2834,20 @@ theorem StochasticExpectedRegretResult.refuses_naiveWiring {Seed : Type} {iface 
     (hScope : scope = .compositional)
     (hNaive : IsNaiveWiringMixture naiveWiring spec.dist candidate) : False :=
   res.naiveWiringFails hScope Seed spec.dist candidate hNaive (res.candidateMeets.upTo horizon)
+
+theorem StochasticExpectedRegretResult.refuses_uncoupledRouter {Seed : Type} {iface : Interface}
+    {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : ExpectedRegretSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff horizon freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional)
+    (hRouter : IsUncoupledRouterMixture constituents spec.dist candidate) : False :=
+  res.beatsUncoupledRouter hScope Seed spec.dist candidate hRouter (res.candidateMeets.upTo horizon)
 
 theorem StochasticExpectedRegretResult.refuses_parallelProduct {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
@@ -2874,6 +3129,7 @@ structure StochasticHighProbResult {Seed : Type} {iface : Interface}
     (constituents : UncomposedConstituents iface)
     (naiveWiring : SoundNaiveWiring iface Within constituents)
     (candidate : SeededAgent Seed iface) : Prop where
+  cutoffPos : 0 < cutoff
   beforeHorizon : cutoff < spec.horizon
   candidateMeets : MeetsHighProb spec candidate
   candidateWithin : ∀ seed, Within (candidate.agent seed)
@@ -2888,6 +3144,36 @@ structure StochasticHighProbResult {Seed : Type} {iface : Interface}
     NaiveWiringCoversDistinct family spec.horizon naiveWiring
   nonDecomposable : scope = .compositional → HighProbNonDecomposableOver spec constituents
   nonFactorized : scope = .compositional → HighProbNonFactorizedOver spec constituents
+
+theorem StochasticHighProbResult.beatsUnionRivalMixture_traceEq {Seed : Type} {iface : Interface}
+    {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : HighProbSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticHighProbResult scope family spec Within cutoff freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface)
+    (hMix : ∀ seed ∈ rivalDist.support, ∃ r : Kernel.Agent iface,
+      IsActiveRival scope family Within cutoff freezeWindow requirePerceiving
+        publicSolvers constituents naiveWiring r ∧
+      ∀ index, traceOf (family.world index) r (family.start index) =
+        traceOf (family.world index) (rival.agent seed) (family.start index)) :
+    ¬ MeetsHighProb (spec.withDist rivalDist) rival := by
+  let := Classical.propDecidable
+  let wrapped : SeededAgent RivalSeed iface :=
+    ⟨fun s =>
+      if hs : s ∈ rivalDist.support then Classical.choose (hMix s hs) else rival.agent s⟩
+  intro hMet
+  refine res.beatsUnionRivalMixture RivalSeed rivalDist wrapped (fun s hs => ?_) ?_
+  · simp only [wrapped, hs, ↓reduceDIte]
+    exact (Classical.choose_spec (hMix s hs)).1
+  · intro index
+    refine le_trans (rivalDist.failProb_mono fun s hs hNot => ?_) (hMet index)
+    simp only [wrapped, hs, ↓reduceDIte] at hNot
+    rwa [(Classical.choose_spec (hMix s hs)).2 index] at hNot
 
 theorem StochasticHighProbResult.beatsExperienceFree {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
@@ -3068,6 +3354,23 @@ theorem StochasticHighProbResult.naiveWiringFails {Seed : Type} {iface : Interfa
   res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
     Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨hScope, hNaive s hs⟩))))))
 
+theorem StochasticHighProbResult.beatsUncoupledRouter {Seed : Type} {iface : Interface}
+    {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : HighProbSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticHighProbResult scope family spec Within cutoff freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface)
+    (hRouter : IsUncoupledRouterMixture constituents rivalDist rival) :
+    ¬ MeetsHighProb (spec.withDist rivalDist) rival :=
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨hScope, hRouter s hs⟩))))))
+
 theorem StochasticHighProbResult.beatsParallelProduct {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
     {spec : HighProbSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
@@ -3082,8 +3385,11 @@ theorem StochasticHighProbResult.beatsParallelProduct {Seed : Type} {iface : Int
     (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface)
     (hProd : IsParallelProductMixture constituents rivalDist rival) :
     ¬ MeetsHighProb (spec.withDist rivalDist) rival :=
-  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
-    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨hScope, hProd s hs⟩))))))
+  res.beatsUnionRivalMixture_traceEq RivalSeed rivalDist rival fun s hs => by
+    obtain ⟨router, hRouter, hTr⟩ := (hProd s hs).exists_traceEq_uncoupledRouter
+    exact ⟨router,
+      Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨hScope, hRouter⟩)))))),
+      fun index => hTr (family.world index) (family.start index)⟩
 
 theorem StochasticHighProbResult.constituentsNonempty {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
@@ -3269,6 +3575,20 @@ theorem StochasticHighProbResult.refuses_naiveWiring {Seed : Type} {iface : Inte
     (hNaive : IsNaiveWiringMixture naiveWiring spec.dist candidate) : False :=
   res.naiveWiringFails hScope Seed spec.dist candidate hNaive res.candidateMeets
 
+theorem StochasticHighProbResult.refuses_uncoupledRouter {Seed : Type} {iface : Interface}
+    {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : HighProbSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticHighProbResult scope family spec Within cutoff freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional)
+    (hRouter : IsUncoupledRouterMixture constituents spec.dist candidate) : False :=
+  res.beatsUncoupledRouter hScope Seed spec.dist candidate hRouter res.candidateMeets
+
 theorem StochasticHighProbResult.refuses_parallelProduct {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
     {spec : HighProbSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
@@ -3351,6 +3671,7 @@ structure PacHighProbResult {iface : Interface}
     (candidate : ∀ δ, SeededAgent (Seed δ) iface) : Prop where
   maxFailBoundPos : 0 < maxFailBound
   maxFailBoundLtOne : maxFailBound < 1
+  cutoffPos : ∀ (δ : ℚ), 0 < δ → δ ≤ maxFailBound → 0 < cutoff δ
   atDelta : ∀ (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ maxFailBound),
     StochasticHighProbResult scope family
       ⟨dist δ hPos hLe, horizon δ, δ, hPos, lt_of_le_of_lt hLe maxFailBoundLtOne, Goal δ,
@@ -3556,6 +3877,157 @@ theorem IsPolyConstituentParallelProduct.reactive {piface : PolyInterface}
   rcases hProd with ⟨k, member, ActChan, actProj, combine, combineLegal, rfl⟩
   exact parallelProductPolyAgentK_reactive (fun j => constituents.agent (member j))
     ActChan actProj combine combineLegal fun j => allReact (member j)
+
+def uncoupledConstituentRouterPolyK {piface : PolyInterface} {k : ℕ}
+    (agents : (j : Fin k) → PolyAgent piface)
+    (ActChan : Fin k → Type)
+    (actProj : (j : Fin k) → PolyAction piface → ActChan j)
+    (stepGate : Fin k → ℕ → Bool)
+    (combine : ℕ → PolyPercept piface → ((j : Fin k) → ActChan j) → PolyAction piface)
+    (combineLegal : ∀ (step : ℕ) (percept : PolyPercept piface) (acts : (j : Fin k) → ActChan j),
+      PolyAction.Legal percept.available (combine step percept acts)) :
+    PolyAgent piface where
+  Memory := ℕ × ((j : Fin k) → (agents j).Memory)
+  initial := (0, fun j => (agents j).initial)
+  act mem percept :=
+    (combine mem.1 percept (fun j => actProj j ((agents j).act (mem.2 j) percept).1),
+      (mem.1 + 1,
+        fun j =>
+          if stepGate j mem.1 then ((agents j).act (mem.2 j) percept).2
+          else mem.2 j))
+  legal mem percept := combineLegal mem.1 percept _
+
+theorem uncoupledConstituentRouterPolyK_experienceFree {piface : PolyInterface} {k : ℕ}
+    (agents : (j : Fin k) → PolyAgent piface)
+    (ActChan : Fin k → Type)
+    (actProj : (j : Fin k) → PolyAction piface → ActChan j)
+    (stepGate : Fin k → ℕ → Bool)
+    (combine : ℕ → PolyPercept piface → ((j : Fin k) → ActChan j) → PolyAction piface)
+    (combineLegal : ∀ (step : ℕ) (percept : PolyPercept piface) (acts : (j : Fin k) → ActChan j),
+      PolyAction.Legal percept.available (combine step percept acts))
+    (allFree : ∀ j : Fin k, PolyExperienceFree (agents j)) :
+    PolyExperienceFree
+      (uncoupledConstituentRouterPolyK agents ActChan actProj stepGate combine combineLegal) := by
+  let adv : (j : Fin k) → (agents j).Memory → (agents j).Memory :=
+    fun j => Classical.choose (allFree j)
+  refine ⟨fun mem => (mem.1 + 1, fun j => if stepGate j mem.1 then adv j (mem.2 j) else mem.2 j),
+    fun mem percept => ?_⟩
+  refine Prod.ext rfl (funext fun j => ?_)
+  dsimp only [uncoupledConstituentRouterPolyK]
+  cases hG : stepGate j mem.1
+  · rfl
+  · exact Classical.choose_spec (allFree j) (mem.2 j) percept
+
+theorem uncoupledConstituentRouterPolyK_alwaysOn_loop {piface : PolyInterface} {k : ℕ}
+    (agents : (j : Fin k) → PolyAgent piface)
+    (ActChan : Fin k → Type)
+    (actProj : (j : Fin k) → PolyAction piface → ActChan j)
+    (combine : ActionMask piface.maxActions → ((j : Fin k) → ActChan j) → PolyAction piface)
+    (combineLegal : ∀ (mask : ActionMask piface.maxActions) (acts : (j : Fin k) → ActChan j),
+      PolyAction.Legal mask (combine mask acts))
+    (world : PolyWorld piface) (start : world.State) : ∀ t : ℕ,
+    PolyKernel.loop world
+      (uncoupledConstituentRouterPolyK agents ActChan actProj (fun _ _ => true)
+        (fun _ percept acts => combine percept.available acts)
+        (fun _ percept acts => combineLegal percept.available acts))
+      start t =
+      ((PolyKernel.loop world
+          (parallelProductPolyAgentK agents ActChan actProj combine combineLegal) start t).1,
+       (t, (PolyKernel.loop world
+          (parallelProductPolyAgentK agents ActChan actProj combine combineLegal) start t).2))
+  | 0 => rfl
+  | t + 1 => by
+    have ih := uncoupledConstituentRouterPolyK_alwaysOn_loop agents ActChan actProj combine
+      combineLegal world start t
+    change PolyKernel.interact world
+        (uncoupledConstituentRouterPolyK agents ActChan actProj (fun _ _ => true)
+          (fun _ percept acts => combine percept.available acts)
+          (fun _ percept acts => combineLegal percept.available acts))
+        (PolyKernel.loop world
+          (uncoupledConstituentRouterPolyK agents ActChan actProj (fun _ _ => true)
+            (fun _ percept acts => combine percept.available acts)
+            (fun _ percept acts => combineLegal percept.available acts))
+          start t) = _
+    rw [ih]
+    rfl
+
+theorem uncoupledConstituentRouterPolyK_alwaysOn_trace_eq {piface : PolyInterface} {k : ℕ}
+    (agents : (j : Fin k) → PolyAgent piface)
+    (ActChan : Fin k → Type)
+    (actProj : (j : Fin k) → PolyAction piface → ActChan j)
+    (combine : ActionMask piface.maxActions → ((j : Fin k) → ActChan j) → PolyAction piface)
+    (combineLegal : ∀ (mask : ActionMask piface.maxActions) (acts : (j : Fin k) → ActChan j),
+      PolyAction.Legal mask (combine mask acts))
+    (world : PolyWorld piface) (start : world.State) :
+    polyTraceOf world
+      (uncoupledConstituentRouterPolyK agents ActChan actProj (fun _ _ => true)
+        (fun _ percept acts => combine percept.available acts)
+        (fun _ percept acts => combineLegal percept.available acts))
+      start =
+      polyTraceOf world
+        (parallelProductPolyAgentK agents ActChan actProj combine combineLegal) start := by
+  funext t
+  have hLoop := uncoupledConstituentRouterPolyK_alwaysOn_loop agents ActChan actProj combine
+    combineLegal world start t
+  dsimp only [polyTraceOf, PolyKernel.stateAt]
+  refine Prod.ext ?_ ?_
+  · have hSt := congrArg Prod.fst hLoop
+    exact hSt
+  · change ((uncoupledConstituentRouterPolyK agents ActChan actProj (fun _ _ => true)
+        (fun _ percept acts => combine percept.available acts)
+        (fun _ percept acts => combineLegal percept.available acts)).act
+      (PolyKernel.loop world
+        (uncoupledConstituentRouterPolyK agents ActChan actProj (fun _ _ => true)
+          (fun _ percept acts => combine percept.available acts)
+          (fun _ percept acts => combineLegal percept.available acts))
+        start t).2
+      (world.percept (PolyKernel.loop world
+        (uncoupledConstituentRouterPolyK agents ActChan actProj (fun _ _ => true)
+          (fun _ percept acts => combine percept.available acts)
+          (fun _ percept acts => combineLegal percept.available acts))
+        start t).1)).1 = _
+    rw [hLoop]
+    rfl
+
+def IsPolyConstituentUncoupledRouter {piface : PolyInterface}
+    (constituents : PolyUncomposedConstituents piface) (agent : PolyAgent piface) : Prop :=
+  ∃ (k : ℕ) (member : Fin k → constituents.ConstituentId)
+    (ActChan : Fin k → Type)
+    (actProj : (j : Fin k) → PolyAction piface → ActChan j)
+    (stepGate : Fin k → ℕ → Bool)
+    (combine : ℕ → PolyPercept piface → ((j : Fin k) → ActChan j) → PolyAction piface)
+    (combineLegal : ∀ (step : ℕ) (percept : PolyPercept piface) (acts : (j : Fin k) → ActChan j),
+      PolyAction.Legal percept.available (combine step percept acts)),
+    agent = uncoupledConstituentRouterPolyK (fun j => constituents.agent (member j))
+      ActChan actProj stepGate combine combineLegal
+
+theorem IsPolyConstituentUncoupledRouter.experienceFree {piface : PolyInterface}
+    {constituents : PolyUncomposedConstituents piface} {agent : PolyAgent piface}
+    (hRouter : IsPolyConstituentUncoupledRouter constituents agent)
+    (allFree : ∀ c : constituents.ConstituentId, PolyExperienceFree (constituents.agent c)) :
+    PolyExperienceFree agent := by
+  rcases hRouter with ⟨k, member, ActChan, actProj, stepGate, combine, combineLegal, rfl⟩
+  exact uncoupledConstituentRouterPolyK_experienceFree (fun j => constituents.agent (member j))
+    ActChan actProj stepGate combine combineLegal fun j => allFree (member j)
+
+theorem IsPolyConstituentParallelProduct.exists_traceEq_uncoupledRouter {piface : PolyInterface}
+    {constituents : PolyUncomposedConstituents piface} {agent : PolyAgent piface}
+    (hProd : IsPolyConstituentParallelProduct constituents agent) :
+    ∃ router : PolyAgent piface,
+      IsPolyConstituentUncoupledRouter constituents router ∧
+      ∀ (world : PolyWorld piface) (start : world.State),
+        polyTraceOf world router start = polyTraceOf world agent start := by
+  rcases hProd with ⟨k, member, ActChan, actProj, combine, combineLegal, rfl⟩
+  refine ⟨uncoupledConstituentRouterPolyK (fun j => constituents.agent (member j))
+      ActChan actProj (fun _ _ => true)
+      (fun _ percept acts => combine percept.available acts)
+      (fun _ percept acts => combineLegal percept.available acts),
+    ⟨k, member, ActChan, actProj, fun _ _ => true,
+      fun _ percept acts => combine percept.available acts,
+      fun _ percept acts => combineLegal percept.available acts, rfl⟩,
+    fun world start =>
+      uncoupledConstituentRouterPolyK_alwaysOn_trace_eq (fun j => constituents.agent (member j))
+        ActChan actProj combine combineLegal world start⟩
 
 theorem parallelProductPolyAgentK_chanTrace_eq_within {piface : PolyInterface} {k : ℕ}
     (agents : (j : Fin k) → PolyAgent piface)
@@ -4437,6 +4909,7 @@ structure PolyResult {Seed : Type} [Nonempty Seed] {piface : PolyInterface}
     (constituents : PolyUncomposedConstituents piface)
     (naiveWiring : PolySoundNaiveWiring piface Within constituents)
     (candidate : SeededPolyAgent Seed piface) : Prop where
+  cutoffPos : 0 < cutoff
   beforeHorizon : cutoff < task.horizon
   candidateMeets : PolyDeterministicMeets task candidate
   candidateWithin : ∀ seed, Within (candidate.agent seed)
@@ -4461,10 +4934,28 @@ structure PolyResult {Seed : Type} [Nonempty Seed] {piface : PolyInterface}
     ∀ c, PolyDeterministicFails task (constituents.agent c)
   naiveWiringFails : scope = .compositional →
     ∀ p, naiveWiring.Admissible p → PolyDeterministicFails task (naiveWiring.wired p)
-  beatsParallelProduct : scope = .compositional →
-    ∀ rival, IsPolyConstituentParallelProduct constituents rival → PolyDeterministicFails task rival
+  beatsUncoupledRouter : scope = .compositional →
+    ∀ rival, IsPolyConstituentUncoupledRouter constituents rival →
+      PolyDeterministicFails task rival
   nonDecomposable : scope = .compositional → PolyNonDecomposableOver task constituents
   nonFactorized : scope = .compositional → PolyNonFactorizedOver task constituents
+
+theorem PolyResult.beatsParallelProduct {Seed : Type} [Nonempty Seed] {piface : PolyInterface}
+    {scope : Frame2Scope} {task : PolyTask piface} {Within : PolyAgent piface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyResult scope task Within cutoff freezeWindow requirePerceiving
+      publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional) (rival : PolyAgent piface)
+    (hProd : IsPolyConstituentParallelProduct constituents rival) :
+    PolyDeterministicFails task rival := by
+  obtain ⟨router, hRouter, hTr⟩ := hProd.exists_traceEq_uncoupledRouter
+  obtain ⟨index, hFail⟩ := res.beatsUncoupledRouter hScope router hRouter
+  refine ⟨index, ?_⟩
+  rwa [← hTr (task.family.world index) (task.family.start index)]
 
 theorem PolyResult.beatsFreezeAt_le {Seed : Type} [Nonempty Seed] {piface : PolyInterface}
     {scope : Frame2Scope} {task : PolyTask piface} {Within : PolyAgent piface → Prop}
@@ -4692,6 +5183,20 @@ theorem PolyResult.refuses_disjointUnion {Seed : Type} [Nonempty Seed]
     (hDecomp : PolyDisjointUnionDecomposable task constituents) : False :=
   res.nonDecomposable hScope hDecomp
 
+theorem PolyResult.refuses_uncoupledRouter {Seed : Type} [Nonempty Seed]
+    {piface : PolyInterface} {scope : Frame2Scope} {task : PolyTask piface}
+    {Within : PolyAgent piface → Prop} {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyResult scope task Within cutoff freezeWindow requirePerceiving
+      publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional) (seed : Seed)
+    (hRouter : IsPolyConstituentUncoupledRouter constituents (candidate.agent seed)) : False := by
+  obtain ⟨index, hFail⟩ := res.beatsUncoupledRouter hScope (candidate.agent seed) hRouter
+  exact hFail (res.candidateMeets seed index)
+
 theorem PolyResult.refuses_parallelProduct {Seed : Type} [Nonempty Seed]
     {piface : PolyInterface} {scope : Frame2Scope} {task : PolyTask piface}
     {Within : PolyAgent piface → Prop} {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
@@ -4742,6 +5247,11 @@ def IsPolyParallelProductMixture {Seed : Type} {piface : PolyInterface}
     (rival : SeededPolyAgent Seed piface) : Prop :=
   ∀ seed ∈ dist.support, IsPolyConstituentParallelProduct constituents (rival.agent seed)
 
+def IsPolyUncoupledRouterMixture {Seed : Type} {piface : PolyInterface}
+    (constituents : PolyUncomposedConstituents piface) (dist : SeedDist Seed)
+    (rival : SeededPolyAgent Seed piface) : Prop :=
+  ∀ seed ∈ dist.support, IsPolyConstituentUncoupledRouter constituents (rival.agent seed)
+
 def IsPolyActiveRival {piface : PolyInterface} (scope : Frame2Scope)
     (family : PolyWorldClass piface) (Within : PolyAgent piface → Prop)
     (cutoff freezeWindow : ℕ) (requirePerceiving : Bool)
@@ -4756,7 +5266,7 @@ def IsPolyActiveRival {piface : PolyInterface} (scope : Frame2Scope)
   (∃ p, publicSolvers.Admissible p ∧ agent = publicSolvers.solver p) ∨
   (scope = .compositional ∧ ∃ c : constituents.ConstituentId, agent = constituents.agent c) ∨
   (scope = .compositional ∧ ∃ p, naiveWiring.Admissible p ∧ agent = naiveWiring.wired p) ∨
-  (scope = .compositional ∧ IsPolyConstituentParallelProduct constituents agent)
+  (scope = .compositional ∧ IsPolyConstituentUncoupledRouter constituents agent)
 
 def IsPolyUnionRivalMixture {Seed : Type} {piface : PolyInterface} (scope : Frame2Scope)
     (family : PolyWorldClass piface) (Within : PolyAgent piface → Prop)
@@ -5170,6 +5680,7 @@ structure PolyExpectedRegretResult {Seed : Type} {piface : PolyInterface}
     (constituents : PolyUncomposedConstituents piface)
     (naiveWiring : PolySoundNaiveWiring piface Within constituents)
     (candidate : SeededPolyAgent Seed piface) : Prop where
+  cutoffPos : 0 < cutoff
   beforeHorizon : cutoff < horizon
   horizonActive : spec.minHorizon ≤ horizon
   candidateMeets : PolyMeetsExpectedRegret spec candidate
@@ -5187,6 +5698,47 @@ structure PolyExpectedRegretResult {Seed : Type} {piface : PolyInterface}
     PolyExpectedRegretNonDecomposableOver (spec.upTo horizon) constituents
   nonFactorized : scope = .compositional →
     PolyExpectedRegretNonFactorizedOver spec horizon constituents
+
+theorem PolyExpectedRegretResult.beatsUnionRivalMixture_traceEq {Seed : Type}
+    {piface : PolyInterface} {scope : Frame2Scope} {family : PolyWorldClass piface}
+    {spec : PolyExpectedRegretSpec Seed piface family} {Within : PolyAgent piface → Prop}
+    {cutoff horizon freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
+    (rival : SeededPolyAgent RivalSeed piface)
+    (hMix : ∀ seed ∈ rivalDist.support, ∃ r : PolyAgent piface,
+      IsPolyActiveRival scope family Within cutoff freezeWindow requirePerceiving
+        publicSolvers constituents naiveWiring r ∧
+      ∀ index, polyTraceOf (family.world index) r (family.start index) =
+        polyTraceOf (family.world index) (rival.agent seed) (family.start index)) :
+    ¬ PolyMeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival := by
+  let := Classical.propDecidable
+  let wrapped : SeededPolyAgent RivalSeed piface :=
+    ⟨fun s =>
+      if hs : s ∈ rivalDist.support then Classical.choose (hMix s hs) else rival.agent s⟩
+  intro hMet
+  refine res.beatsUnionRivalMixture RivalSeed rivalDist wrapped (fun s hs => ?_) ?_
+  · simp only [wrapped, hs, ↓reduceDIte]
+    exact (Classical.choose_spec (hMix s hs)).1
+  · rw [polyMeetsExpectedRegret_upTo_iff] at hMet ⊢
+    intro index h hMin hLe
+    have hEq : rivalDist.expect (fun s =>
+        spec.regret index h
+          (polyTraceOf (family.world index) (wrapped.agent s) (family.start index))) =
+      rivalDist.expect (fun s =>
+        spec.regret index h
+          (polyTraceOf (family.world index) (rival.agent s) (family.start index))) := by
+      refine rivalDist.expect_congr fun s hs => ?_
+      simp only [wrapped, hs, ↓reduceDIte]
+      rw [(Classical.choose_spec (hMix s hs)).2 index]
+    dsimp only [PolyExpectedRegretSpec.withDist]
+    rw [hEq]
+    exact hMet index h hMin hLe
 
 theorem PolyExpectedRegretResult.beatsExperienceFree {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
@@ -5399,6 +5951,24 @@ theorem PolyExpectedRegretResult.naiveWiringFails {Seed : Type} {piface : PolyIn
   res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
     Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨hScope, hNaive s hs⟩))))))
 
+theorem PolyExpectedRegretResult.beatsUncoupledRouter {Seed : Type} {piface : PolyInterface}
+    {scope : Frame2Scope} {family : PolyWorldClass piface}
+    {spec : PolyExpectedRegretSpec Seed piface family} {Within : PolyAgent piface → Prop}
+    {cutoff horizon freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
+    (rival : SeededPolyAgent RivalSeed piface)
+    (hRouter : IsPolyUncoupledRouterMixture constituents rivalDist rival) :
+    ¬ PolyMeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival :=
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨hScope, hRouter s hs⟩))))))
+
 theorem PolyExpectedRegretResult.beatsParallelProduct {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
     {spec : PolyExpectedRegretSpec Seed piface family} {Within : PolyAgent piface → Prop}
@@ -5414,8 +5984,11 @@ theorem PolyExpectedRegretResult.beatsParallelProduct {Seed : Type} {piface : Po
     (rival : SeededPolyAgent RivalSeed piface)
     (hProd : IsPolyParallelProductMixture constituents rivalDist rival) :
     ¬ PolyMeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival :=
-  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
-    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨hScope, hProd s hs⟩))))))
+  res.beatsUnionRivalMixture_traceEq RivalSeed rivalDist rival fun s hs => by
+    obtain ⟨router, hRouter, hTr⟩ := (hProd s hs).exists_traceEq_uncoupledRouter
+    exact ⟨router,
+      Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨hScope, hRouter⟩)))))),
+      fun index => hTr (family.world index) (family.start index)⟩
 
 theorem PolyExpectedRegretResult.constituentsNonempty {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
@@ -5602,6 +6175,20 @@ theorem PolyExpectedRegretResult.refuses_naiveWiring {Seed : Type} {piface : Pol
     (hScope : scope = .compositional)
     (hNaive : IsPolyNaiveWiringMixture naiveWiring spec.dist candidate) : False :=
   res.naiveWiringFails hScope Seed spec.dist candidate hNaive (res.candidateMeets.upTo horizon)
+
+theorem PolyExpectedRegretResult.refuses_uncoupledRouter {Seed : Type} {piface : PolyInterface}
+    {scope : Frame2Scope} {family : PolyWorldClass piface}
+    {spec : PolyExpectedRegretSpec Seed piface family} {Within : PolyAgent piface → Prop}
+    {cutoff horizon freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional)
+    (hRouter : IsPolyUncoupledRouterMixture constituents spec.dist candidate) : False :=
+  res.beatsUncoupledRouter hScope Seed spec.dist candidate hRouter (res.candidateMeets.upTo horizon)
 
 theorem PolyExpectedRegretResult.refuses_parallelProduct {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
@@ -5970,6 +6557,7 @@ structure PolyHighProbResult {Seed : Type} {piface : PolyInterface}
     (constituents : PolyUncomposedConstituents piface)
     (naiveWiring : PolySoundNaiveWiring piface Within constituents)
     (candidate : SeededPolyAgent Seed piface) : Prop where
+  cutoffPos : 0 < cutoff
   beforeHorizon : cutoff < spec.horizon
   candidateMeets : PolyMeetsHighProb spec candidate
   candidateWithin : ∀ seed, Within (candidate.agent seed)
@@ -5984,6 +6572,37 @@ structure PolyHighProbResult {Seed : Type} {piface : PolyInterface}
     PolyNaiveWiringCoversDistinct family spec.horizon naiveWiring
   nonDecomposable : scope = .compositional → PolyHighProbNonDecomposableOver spec constituents
   nonFactorized : scope = .compositional → PolyHighProbNonFactorizedOver spec constituents
+
+theorem PolyHighProbResult.beatsUnionRivalMixture_traceEq {Seed : Type} {piface : PolyInterface}
+    {scope : Frame2Scope} {family : PolyWorldClass piface}
+    {spec : PolyHighProbSpec Seed piface family} {Within : PolyAgent piface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyHighProbResult scope family spec Within cutoff freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
+    (rival : SeededPolyAgent RivalSeed piface)
+    (hMix : ∀ seed ∈ rivalDist.support, ∃ r : PolyAgent piface,
+      IsPolyActiveRival scope family Within cutoff freezeWindow requirePerceiving
+        publicSolvers constituents naiveWiring r ∧
+      ∀ index, polyTraceOf (family.world index) r (family.start index) =
+        polyTraceOf (family.world index) (rival.agent seed) (family.start index)) :
+    ¬ PolyMeetsHighProb (spec.withDist rivalDist) rival := by
+  let := Classical.propDecidable
+  let wrapped : SeededPolyAgent RivalSeed piface :=
+    ⟨fun s =>
+      if hs : s ∈ rivalDist.support then Classical.choose (hMix s hs) else rival.agent s⟩
+  intro hMet
+  refine res.beatsUnionRivalMixture RivalSeed rivalDist wrapped (fun s hs => ?_) ?_
+  · simp only [wrapped, hs, ↓reduceDIte]
+    exact (Classical.choose_spec (hMix s hs)).1
+  · intro index
+    refine le_trans (rivalDist.failProb_mono fun s hs hNot => ?_) (hMet index)
+    simp only [wrapped, hs, ↓reduceDIte] at hNot
+    rwa [(Classical.choose_spec (hMix s hs)).2 index] at hNot
 
 theorem PolyHighProbResult.beatsExperienceFree {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
@@ -6179,6 +6798,24 @@ theorem PolyHighProbResult.naiveWiringFails {Seed : Type} {piface : PolyInterfac
   res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
     Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨hScope, hNaive s hs⟩))))))
 
+theorem PolyHighProbResult.beatsUncoupledRouter {Seed : Type} {piface : PolyInterface}
+    {scope : Frame2Scope} {family : PolyWorldClass piface}
+    {spec : PolyHighProbSpec Seed piface family} {Within : PolyAgent piface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyHighProbResult scope family spec Within cutoff freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
+    (rival : SeededPolyAgent RivalSeed piface)
+    (hRouter : IsPolyUncoupledRouterMixture constituents rivalDist rival) :
+    ¬ PolyMeetsHighProb (spec.withDist rivalDist) rival :=
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨hScope, hRouter s hs⟩))))))
+
 theorem PolyHighProbResult.beatsParallelProduct {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
     {spec : PolyHighProbSpec Seed piface family} {Within : PolyAgent piface → Prop}
@@ -6194,8 +6831,11 @@ theorem PolyHighProbResult.beatsParallelProduct {Seed : Type} {piface : PolyInte
     (rival : SeededPolyAgent RivalSeed piface)
     (hProd : IsPolyParallelProductMixture constituents rivalDist rival) :
     ¬ PolyMeetsHighProb (spec.withDist rivalDist) rival :=
-  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
-    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨hScope, hProd s hs⟩))))))
+  res.beatsUnionRivalMixture_traceEq RivalSeed rivalDist rival fun s hs => by
+    obtain ⟨router, hRouter, hTr⟩ := (hProd s hs).exists_traceEq_uncoupledRouter
+    exact ⟨router,
+      Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨hScope, hRouter⟩)))))),
+      fun index => hTr (family.world index) (family.start index)⟩
 
 theorem PolyHighProbResult.constituentsNonempty {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
@@ -6383,6 +7023,20 @@ theorem PolyHighProbResult.refuses_naiveWiring {Seed : Type} {piface : PolyInter
     (hNaive : IsPolyNaiveWiringMixture naiveWiring spec.dist candidate) : False :=
   res.naiveWiringFails hScope Seed spec.dist candidate hNaive res.candidateMeets
 
+theorem PolyHighProbResult.refuses_uncoupledRouter {Seed : Type} {piface : PolyInterface}
+    {scope : Frame2Scope} {family : PolyWorldClass piface}
+    {spec : PolyHighProbSpec Seed piface family} {Within : PolyAgent piface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyHighProbResult scope family spec Within cutoff freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional)
+    (hRouter : IsPolyUncoupledRouterMixture constituents spec.dist candidate) : False :=
+  res.beatsUncoupledRouter hScope Seed spec.dist candidate hRouter res.candidateMeets
+
 theorem PolyHighProbResult.refuses_parallelProduct {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
     {spec : PolyHighProbSpec Seed piface family} {Within : PolyAgent piface → Prop}
@@ -6465,6 +7119,7 @@ structure PolyPacHighProbResult {piface : PolyInterface}
     (candidate : ∀ δ, SeededPolyAgent (Seed δ) piface) : Prop where
   maxFailBoundPos : 0 < maxFailBound
   maxFailBoundLtOne : maxFailBound < 1
+  cutoffPos : ∀ (δ : ℚ), 0 < δ → δ ≤ maxFailBound → 0 < cutoff δ
   atDelta : ∀ (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ maxFailBound),
     PolyHighProbResult scope family
       ⟨dist δ hPos hLe, horizon δ, δ, hPos, lt_of_le_of_lt hLe maxFailBoundLtOne, Goal δ,
