@@ -350,13 +350,34 @@ unsafe def runModulesWorker : IO Unit := do
   let env ← AcornArtifacts.importAdmitted admitted
     (modules.map ({ module := ·, importAll := true })) {}
     (leakEnv := true) (loadExts := true) (checkLakeOutputs := true)
-  let (deliverables, _) ← inEnvironment env
-    (LeanIntent.Confirmation.Read.declaredIn modules ``LeanIntent.Deliverable)
-  let (confirmed, confirming) ← inEnvironment env (LeanIntent.Confirmation.Read.check modules)
-  let (implemented, implementing) ←
-    inEnvironment env (LeanIntent.Implementation.Read.check modules)
-  let (required, requiring) ← inEnvironment env (LeanIntent.Required.Read.check modules)
-  let (claims, claiming) ← inEnvironment env (LeanIntent.Execution.Read.claims modules)
+  let implTask ← IO.asTask (prio := .dedicated)
+    (inEnvironment env (LeanIntent.Implementation.Read.check modules))
+  let reqTask ← IO.asTask (prio := .dedicated)
+    (inEnvironment env (LeanIntent.Required.Read.check modules))
+  let claimsTask ← IO.asTask (prio := .dedicated)
+    (inEnvironment env (LeanIntent.Execution.Read.claims modules))
+  let ((deliverables, _), (confirmed, confirming)) ← try
+    let d ← inEnvironment env
+      (LeanIntent.Confirmation.Read.declaredIn modules ``LeanIntent.Deliverable)
+    let c ← inEnvironment env (LeanIntent.Confirmation.Read.check modules)
+    pure (d, c)
+  catch error =>
+    let _ := implTask.get
+    let _ := reqTask.get
+    let _ := claimsTask.get
+    throw error
+  let (implemented, implementing) ← try
+    IO.ofExcept implTask.get
+  catch error =>
+    let _ := reqTask.get
+    let _ := claimsTask.get
+    throw error
+  let (required, requiring) ← try
+    IO.ofExcept reqTask.get
+  catch error =>
+    let _ := claimsTask.get
+    throw error
+  let (claims, claiming) ← IO.ofExcept claimsTask.get
   let summaryLines : Array String := #[
     s!"intent: all four checks read the same {modules.size} modules, those Lake lists for \
       the default libraries {libraries.toList}",
@@ -430,10 +451,11 @@ unsafe def runExecutablesWorker : IO Unit := do
   initSearchPath ctx.sysroot
   let admitted ← AcornArtifacts.admitBuildClosure ctx (reqs.map (·.root))
     (requireModule := fun _ => true) (includeDeps := true)
+  let verifiedCache ← IO.mkRef ({} : NameSet)
   let mut outputs : Array String := #[]
   for req in reqs do
     let exe ← AcornArtifacts.withAdmittedImportModules admitted #[{ module := req.root }] {}
-      (checkLakeOutputs := true)
+      (checkLakeOutputs := true) (verifiedCache? := some verifiedCache)
       fun env =>
         IO.ofExcept (LeanIntent.Execution.Read.executableIn
           (storedOfEnv env) req.name req.root req.targets)
@@ -442,8 +464,13 @@ unsafe def runExecutablesWorker : IO Unit := do
 
 public def run (allExecutables : Bool := false) : IO Bool := do
   AcornTrackedFiles.verifyGitRoot ".." "" true
-  let (libraries, modules) ← projectModules
-  let executables ← projectExecutables allExecutables
+  let execTask ← IO.asTask (prio := .dedicated) (projectExecutables allExecutables)
+  let (libraries, modules) ← try
+    projectModules
+  catch error =>
+    let _ := execTask.get
+    throw error
+  let executables ← IO.ofExcept execTask.get
   let exempt := exemptExecutables allExecutables
   let phase1Json ← runWorkerJson "--worker-modules" <| Json.mkObj [
     ("libraries", toJson libraries),

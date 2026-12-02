@@ -190,55 +190,143 @@ public def relativePartsUnder (ownerDir realOwner candidate : System.FilePath) :
       pure (stripPrefixParts ownerParts candParts)
     else
       let candParts ← IO.ofExcept (cleanSegments candidate.toString true)
-      let logicalOwner := (← IO.currentDir) / ownerDir
-      let logicalParts? ←
+      match stripPrefixParts realOwnerParts candParts with
+      | some rest => pure (some rest)
+      | none =>
+        let logicalOwner := (← IO.currentDir) / ownerDir
         if (← IO.FS.realPath logicalOwner) == realOwner then
-          pure (some (← IO.ofExcept (cleanSegments logicalOwner.toString true)))
+          let lp ← IO.ofExcept (cleanSegments logicalOwner.toString true)
+          pure (stripPrefixParts lp candParts)
         else
           pure none
-      pure (stripPrefixParts realOwnerParts candParts <|>
-        (logicalParts?.bind fun lp => stripPrefixParts lp candParts))
   let some relParts := relParts?
     | throw (IO.userError s!"path {candidate} is lexically outside {ownerDir}")
   if relParts.isEmpty then
     throw (IO.userError s!"path {candidate} names directory {ownerDir} itself")
   return relParts
 
-public def ensureContainedRegular (ownerDir candidate : System.FilePath)
-    (expectedRel? : Option (List String) := none) : IO (List String × System.FilePath) := do
+private structure PathCache where
+  realOwners : Std.HashMap String System.FilePath := {}
+  verifiedDirs : Std.HashMap String System.FilePath := {}
+  dirEntries : Std.HashMap String (Std.HashSet String) := {}
+
+private def cachedDirHasEntry (cacheRef : IO.Ref PathCache) (realParent : System.FilePath)
+    (leaf : String) : IO Bool := do
+  let key := realParent.toString
+  if let some entries := (← cacheRef.get).dirEntries.get? key then
+    return entries.contains leaf
+  let items ← realParent.readDir
+  let entries := items.foldl (fun acc item => acc.insert item.fileName) ({} : Std.HashSet String)
+  cacheRef.modify fun c => { c with dirEntries := c.dirEntries.insert key entries }
+  return entries.contains leaf
+
+private def cachedRealOwner (cacheRef? : Option (IO.Ref PathCache)) (ownerDir : System.FilePath) :
+    IO System.FilePath := do
+  let key := ownerDir.toString
+  if let some ref := cacheRef? then
+    if let some hit := (← ref.get).realOwners.get? key then
+      return hit
+  ensureRegularDir ownerDir
   let realOwner ← IO.FS.realPath ownerDir
+  if let some ref := cacheRef? then
+    ref.modify fun c => { c with realOwners := c.realOwners.insert key realOwner }
+  return realOwner
+
+private def ensureNoSymlinkDirChainCached (cacheRef? : Option (IO.Ref PathCache))
+    (ownerDir realOwner : System.FilePath) (dirParts : List String) :
+    IO (System.FilePath × System.FilePath) := do
+  let mut cur := ownerDir
+  let mut curReal := realOwner
+  let mut relAcc := ""
+  for part in dirParts do
+    if part.isEmpty || part == "." || part == ".." then
+      throw (IO.userError s!"unsupported path component in {ownerDir}/{part}")
+    relAcc := if relAcc.isEmpty then part else relAcc ++ "/" ++ part
+    cur := cur / part
+    curReal := curReal / part
+    let key := cur.toString
+    let hit ← match cacheRef? with
+      | some ref => pure ((← ref.get).verifiedDirs.get? key)
+      | none => pure none
+    match hit with
+    | some cachedReal =>
+      unless cachedReal == curReal do
+        throw (IO.userError s!"canonical path {cachedReal} disagrees with {ownerDir}/{relAcc}")
+    | none =>
+      ensureRegularDir cur
+      let actualReal ← IO.FS.realPath cur
+      unless actualReal == curReal do
+        throw (IO.userError s!"canonical path {actualReal} disagrees with {ownerDir}/{relAcc}")
+      if let some ref := cacheRef? then
+        ref.modify fun c => { c with verifiedDirs := c.verifiedDirs.insert key actualReal }
+  return (cur, curReal)
+
+private def ensureContainedRegularCached (cacheRef? : Option (IO.Ref PathCache))
+    (ownerDir candidate : System.FilePath)
+    (expectedRel? : Option (List String) := none) : IO (List String × System.FilePath) := do
+  let realOwner ← cachedRealOwner cacheRef? ownerDir
   let relParts ← relativePartsUnder ownerDir realOwner candidate
   if let some expectedRel := expectedRel? then
     unless relParts == expectedRel do
       throw (IO.userError s!"path {candidate} has relative path {String.intercalate "/" relParts}, \
         expected {String.intercalate "/" expectedRel}")
-  let verified ← ensureNoSymlinkChain ownerDir relParts false
+  let some leaf := relParts.getLast?
+    | throw (IO.userError s!"empty relative path under {ownerDir}")
+  if leaf.isEmpty || leaf == "." || leaf == ".." then
+    throw (IO.userError s!"unsupported path component in {ownerDir}/{leaf}")
+  let (parentDir, realParent) ←
+    ensureNoSymlinkDirChainCached cacheRef? ownerDir realOwner relParts.dropLast
+  let verified := parentDir / leaf
+  let leafMeta ← verified.symlinkMetadata
+  unless leafMeta.type == .file do
+    throw (IO.userError s!"non-regular path: {verified}")
   let relStr := String.intercalate "/" relParts
-  let realVerified ← IO.FS.realPath verified
+  let realVerified ← match cacheRef? with
+    | some ref =>
+      unless ← cachedDirHasEntry ref realParent leaf do
+        throw (IO.userError s!"canonical path {realParent / leaf} disagrees with {ownerDir}/{relStr}")
+      pure (realParent / leaf)
+    | none => IO.FS.realPath verified
   unless realVerified == realOwner / relStr do
     throw (IO.userError s!"canonical path {realVerified} disagrees with {ownerDir}/{relStr}")
-  let realCand ← IO.FS.realPath candidate
-  unless realCand == realVerified do
-    throw (IO.userError s!"path mismatch for {candidate}: expected {verified}")
+  if candidate != verified && candidate != realVerified &&
+      !(ownerDir == "." && candidate.toString == relStr) then
+    let realCand ← IO.FS.realPath candidate
+    unless realCand == realVerified do
+      throw (IO.userError s!"path mismatch for {candidate}: expected {verified}")
   return (relParts, realVerified)
+
+public def ensureContainedRegular (ownerDir candidate : System.FilePath)
+    (expectedRel? : Option (List String) := none) : IO (List String × System.FilePath) :=
+  ensureContainedRegularCached none ownerDir candidate expectedRel?
 
 public def moduleFileParts? (parts : List String) (ext : String) : Option (List String) := do
   let leaf ← parts.getLast?
   return parts.dropLast ++ [s!"{leaf}.{ext}"]
 
-public def ensureContainedLibArtifact (pkgDir : System.FilePath) (parts : List String)
+private def ensureContainedLibArtifactCached (cacheRef? : Option (IO.Ref PathCache))
+    (pkgDir : System.FilePath) (parts : List String)
     (ext : String) (candidate : System.FilePath) : IO System.FilePath := do
   let some fileParts := moduleFileParts? parts ext
     | throw (IO.userError s!"empty module path under {pkgDir}")
-  return (← ensureContainedRegular pkgDir candidate
+  return (← ensureContainedRegularCached cacheRef? pkgDir candidate
     (some ([".lake", "build", "lib", "lean"] ++ fileParts))).2
 
-public def ensureContainedIrArtifact (pkgDir : System.FilePath) (parts : List String)
+private def ensureContainedIrArtifactCached (cacheRef? : Option (IO.Ref PathCache))
+    (pkgDir : System.FilePath) (parts : List String)
     (ext : String) (candidate : System.FilePath) : IO System.FilePath := do
   let some fileParts := moduleFileParts? parts ext
     | throw (IO.userError s!"empty module path under {pkgDir}")
-  return (← ensureContainedRegular pkgDir candidate
+  return (← ensureContainedRegularCached cacheRef? pkgDir candidate
     (some ([".lake", "build", "ir"] ++ fileParts))).2
+
+public def ensureContainedLibArtifact (pkgDir : System.FilePath) (parts : List String)
+    (ext : String) (candidate : System.FilePath) : IO System.FilePath :=
+  ensureContainedLibArtifactCached none pkgDir parts ext candidate
+
+public def ensureContainedIrArtifact (pkgDir : System.FilePath) (parts : List String)
+    (ext : String) (candidate : System.FilePath) : IO System.FilePath :=
+  ensureContainedIrArtifactCached none pkgDir parts ext candidate
 
 public inductive CompanionKind where
   | oleanServer
@@ -340,6 +428,7 @@ public structure LockedDep where
   name : Name
   dirName : String
   pkgDir : System.FilePath
+  realPkgDir : System.FilePath
   source : DepSource
   trackedFiles : Option (Std.HashSet String)
 
@@ -687,42 +776,66 @@ public def admitManifest (requireClean : Bool := true)
     rawEntries := parsed :: rawEntries
   let specs ← IO.ofExcept (validateManifestLayout version rawPkgName packagesDir lakeDir rawEntries.reverse)
   let mut seenNames : Array Name := #[]
-  let mut deps : Array LockedDep := #[]
+  let mut checkedSpecs : Array (Name × String × LockedPackageSpec) := #[]
   for spec in specs do
     let decoded := spec.rawName.toName
     let dirName := decoded.toString (escape := false)
     unless !decoded.isAnonymous && dirName == spec.dirName && !seenNames.contains decoded do
       throw (IO.userError s!"duplicate or unsupported locked dependency: {spec.rawName}")
     seenNames := seenNames.push decoded
-    match spec.source with
-    | .git rev =>
-      let depDir : System.FilePath := ".lake/packages" / dirName
-      ensureRegularDir depDir
-      let realDep ← IO.FS.realPath depDir
-      unless realDep == realPkgs / dirName do
-        throw (IO.userError s!"dependency checkout {depDir} resolves outside .lake/packages")
-      let trackedFiles ←
-        if let some gm ← symlinkMetadata? (depDir / ".git") then
-          unless gm.type == .dir || gm.type == .file do
-            throw (IO.userError s!"non-regular .git in dependency checkout: {depDir}")
-          some <$> verifyLockedDepGit depDir realDep rev spec.configFile spec.manifestFile
-        else
-          pure none
-      discard (ensureNoSymlinkChain depDir [spec.configFile] false)
-      discard (ensureNoSymlinkChain depDir [spec.manifestFile] false)
-      deps := deps.push { name := decoded, dirName, pkgDir := depDir, source := .git rev, trackedFiles }
-    | .localPath relDir =>
-      let some wp := AcornModuleInventory.localWorkspacePackageByDir? dirName
-        | throw (IO.userError s!"unlisted local workspace dependency: {dirName}")
-      unless relDir == wp.relFromLean do
-        throw (IO.userError
-          s!"local workspace dependency {dirName} path {relDir} differs from expected {wp.relFromLean}")
-      let (realDep, tracked) ←
-        verifyLocalWorkspaceDep realRepoRoot wp spec.configFile spec.manifestFile requireClean
-      deps := deps.push {
-        name := decoded, dirName, pkgDir := realDep,
-        source := .localPath relDir, trackedFiles := some tracked
-      }
+    checkedSpecs := checkedSpecs.push (decoded, dirName, spec)
+  let depTasks ← checkedSpecs.mapM fun (decoded, dirName, spec) =>
+    IO.asTask (prio := .dedicated) (show IO LockedDep from do
+      match spec.source with
+      | .git rev =>
+        let depDir : System.FilePath := ".lake/packages" / dirName
+        ensureRegularDir depDir
+        let realDep ← IO.FS.realPath depDir
+        unless realDep == realPkgs / dirName do
+          throw (IO.userError s!"dependency checkout {depDir} resolves outside .lake/packages")
+        let trackedFiles ←
+          if let some gm ← symlinkMetadata? (depDir / ".git") then
+            unless gm.type == .dir || gm.type == .file do
+              throw (IO.userError s!"non-regular .git in dependency checkout: {depDir}")
+            some <$> verifyLockedDepGit depDir realDep rev spec.configFile spec.manifestFile
+          else
+            pure none
+        discard (ensureNoSymlinkChain depDir [spec.configFile] false)
+        discard (ensureNoSymlinkChain depDir [spec.manifestFile] false)
+        return {
+          name := decoded
+          dirName := dirName
+          pkgDir := depDir
+          realPkgDir := realDep
+          source := .git rev
+          trackedFiles := trackedFiles
+        }
+      | .localPath relDir =>
+        let some wp := AcornModuleInventory.localWorkspacePackageByDir? dirName
+          | throw (IO.userError s!"unlisted local workspace dependency: {dirName}")
+        unless relDir == wp.relFromLean do
+          throw (IO.userError
+            s!"local workspace dependency {dirName} path {relDir} differs from expected {wp.relFromLean}")
+        let (realDep, tracked) ←
+          verifyLocalWorkspaceDep realRepoRoot wp spec.configFile spec.manifestFile requireClean
+        return {
+          name := decoded
+          dirName := dirName
+          pkgDir := realDep
+          realPkgDir := realDep
+          source := .localPath relDir
+          trackedFiles := some tracked
+        })
+  let mut deps : Array LockedDep := #[]
+  let mut firstError? : Option IO.Error := none
+  for task in depTasks do
+    match task.get with
+    | .ok dep => deps := deps.push dep
+    | .error err =>
+      if firstError?.isNone then
+        firstError? := some err
+  if let some err := firstError? then
+    throw err
   return { pkgName, rawPkgName, deps }
 
 public def newGuardContext (allModules : Array Name) (requireClean : Bool := true)
@@ -736,29 +849,30 @@ public def toolchainPrefixes : Array Name := #[`Init, `Std, `Lean, `Lake]
 public def isToolchainPrefix (mod : Name) : Bool :=
   toolchainPrefixes.any (·.isPrefixOf mod)
 
-public def verifyLakeOutputs (pkgDir : System.FilePath) (mod : Name) (parts : List String)
+private def verifyLakeOutputsCached (cacheRef? : Option (IO.Ref PathCache))
+    (pkgDir : System.FilePath) (mod : Name) (parts : List String)
     (requireObj : Bool := false) : IO LakeOutputs := do
   let ileanCand := moduleRelPath (pkgDir / ".lake" / "build" / "lib" / "lean") parts "ilean"
   let ilean ← try
-    ensureContainedLibArtifact pkgDir parts "ilean" ileanCand
+    ensureContainedLibArtifactCached cacheRef? pkgDir parts "ilean" ileanCand
   catch error =>
     throw (IO.userError s!"module {mod}: Lake .ilean artifact {ileanCand} is invalid: {error}")
   let cCand := moduleRelPath (pkgDir / ".lake" / "build" / "ir") parts "c"
   let c ← try
-    ensureContainedIrArtifact pkgDir parts "c" cCand
+    ensureContainedIrArtifactCached cacheRef? pkgDir parts "c" cCand
   catch error =>
     throw (IO.userError s!"module {mod}: Lake .c artifact {cCand} is invalid: {error}")
   let bcCand := moduleRelPath (pkgDir / ".lake" / "build" / "ir") parts "bc"
   let bc? ←
     if Lean.Internal.hasLLVMBackend () then
       let realBc ← try
-        ensureContainedIrArtifact pkgDir parts "bc" bcCand
+        ensureContainedIrArtifactCached cacheRef? pkgDir parts "bc" bcCand
       catch error =>
         throw (IO.userError s!"module {mod}: Lake .bc artifact {bcCand} is invalid: {error}")
       pure (some realBc)
     else if (← symlinkMetadata? bcCand).isSome then
       let realBc ← try
-        ensureContainedIrArtifact pkgDir parts "bc" bcCand
+        ensureContainedIrArtifactCached cacheRef? pkgDir parts "bc" bcCand
       catch error =>
         throw (IO.userError s!"module {mod}: Lake .bc artifact {bcCand} is invalid: {error}")
       pure (some realBc)
@@ -769,19 +883,23 @@ public def verifyLakeOutputs (pkgDir : System.FilePath) (mod : Name) (parts : Li
   let obj? ←
     if requireObj then
       let realObj ← try
-        ensureContainedIrArtifact pkgDir parts objExt objCand
+        ensureContainedIrArtifactCached cacheRef? pkgDir parts objExt objCand
       catch error =>
         throw (IO.userError s!"module {mod}: Lake .{objExt} artifact {objCand} is invalid: {error}")
       pure (some realObj)
     else if (← symlinkMetadata? objCand).isSome then
       let realObj ← try
-        ensureContainedIrArtifact pkgDir parts objExt objCand
+        ensureContainedIrArtifactCached cacheRef? pkgDir parts objExt objCand
       catch error =>
         throw (IO.userError s!"module {mod}: Lake .{objExt} artifact {objCand} is invalid: {error}")
       pure (some realObj)
     else
       pure none
   return { ilean, c, bc?, obj? }
+
+public def verifyLakeOutputs (pkgDir : System.FilePath) (mod : Name) (parts : List String)
+    (requireObj : Bool := false) : IO LakeOutputs :=
+  verifyLakeOutputsCached none pkgDir mod parts requireObj
 
 public def verifyOriginAllArtifacts (root : System.FilePath) (mod : Name) :
     IO AdmittedArtifacts := do
@@ -886,14 +1004,14 @@ public def parseTransImports (label : String) (json : Json) : IO (Array (Name ×
     mods := mods.push (mod, s)
   return mods
 
-private def verifyRootFiles (mod : Name) (text : String)
+private def verifyRootFiles (cacheRef? : Option (IO.Ref PathCache)) (mod : Name) (text : String)
     (sourcePath answeredPath : System.FilePath) : IO (System.FilePath × System.FilePath) := do
   let some parts := moduleComponents? mod
     | throw (IO.userError s!"module {text}: invalid module path components")
   let some leanParts := moduleFileParts? parts "lean"
     | throw (IO.userError s!"module {text}: empty module path components")
   try
-    discard (ensureContainedRegular "." sourcePath (some leanParts))
+    discard (ensureContainedRegularCached cacheRef? "." sourcePath (some leanParts))
   catch error =>
     throw (IO.userError s!"module {text}: not read, since Lake reads its source at {sourcePath}, \
       which does not match tree file {moduleRelPath "." parts "lean"} ({error})")
@@ -901,11 +1019,11 @@ private def verifyRootFiles (mod : Name) (text : String)
     throw (IO.userError s!"module {text}: not read, since Lean finds no compiled file for it: \
       {error}")
   let realAnswered ← try
-    ensureContainedLibArtifact "." parts "olean" answeredPath
+    ensureContainedLibArtifactCached cacheRef? "." parts "olean" answeredPath
   catch error =>
     throw (IO.userError s!"module {text}: compiled file {answeredPath} is invalid: {error}")
   let realFound ← try
-    ensureContainedLibArtifact "." parts "olean" found
+    ensureContainedLibArtifactCached cacheRef? "." parts "olean" found
   catch error =>
     throw (IO.userError s!"module {text}: Lean resolved compiled file {found} is invalid: {error}")
   unless realFound == realAnswered do
@@ -917,15 +1035,15 @@ public def findOwningDep (deps : Array LockedDep) (sourcePath : System.FilePath)
     IO (Option LockedDep) := do
   for dep in deps do
     let matchesOwner ← try
-      discard (relativePartsUnder dep.pkgDir (← IO.FS.realPath dep.pkgDir) sourcePath)
+      discard (relativePartsUnder dep.pkgDir dep.realPkgDir sourcePath)
       pure true
     catch _ => pure false
     if matchesOwner then
       return some dep
   return none
 
-private def verifyDepFiles (deps : Array LockedDep) (mod : Name) (text : String)
-    (sourcePath answeredPath : System.FilePath) :
+private def verifyDepFiles (cacheRef? : Option (IO.Ref PathCache)) (deps : Array LockedDep)
+    (mod : Name) (text : String) (sourcePath answeredPath : System.FilePath) :
     IO (LockedDep × System.FilePath × System.FilePath) := do
   let some parts := moduleComponents? mod
     | throw (IO.userError s!"module {text}: invalid dependency module path components")
@@ -947,7 +1065,7 @@ private def verifyDepFiles (deps : Array LockedDep) (mod : Name) (text : String)
     | throw (IO.userError s!"module {text}: not read, since Lake resolved source {sourcePath} \
         outside the locked dependency checkouts")
   let (relSrcParts, _) ← try
-    ensureContainedRegular dep.pkgDir sourcePath
+    ensureContainedRegularCached cacheRef? dep.pkgDir sourcePath
   catch error =>
     throw (IO.userError s!"module {text}: dependency source {sourcePath} is invalid: {error}")
   unless hasSuffixParts relSrcParts leanParts do
@@ -964,11 +1082,11 @@ private def verifyDepFiles (deps : Array LockedDep) (mod : Name) (text : String)
       throw (IO.userError
         s!"module {text}: local workspace package {dep.pkgDir} lacks tracked file inventory")
   let realAnswered ← try
-    ensureContainedLibArtifact dep.pkgDir parts "olean" answeredPath
+    ensureContainedLibArtifactCached cacheRef? dep.pkgDir parts "olean" answeredPath
   catch error =>
     throw (IO.userError s!"module {text}: dependency compiled file {answeredPath} is invalid: {error}")
   let realFound ← try
-    ensureContainedLibArtifact dep.pkgDir parts "olean" found
+    ensureContainedLibArtifactCached cacheRef? dep.pkgDir parts "olean" found
   catch error =>
     throw (IO.userError s!"module {text}: Lean resolved compiled file {found} is invalid: {error}")
   unless realFound == realAnswered do
@@ -976,7 +1094,8 @@ private def verifyDepFiles (deps : Array LockedDep) (mod : Name) (text : String)
       {found} and Lake answered for {answeredPath}, which is not that file")
   return (dep, found, realAnswered)
 
-private def verifyCompanionArtifacts (pkgDir : System.FilePath) (mod : Name) (text : String)
+private def verifyCompanionArtifacts (cacheRef? : Option (IO.Ref PathCache))
+    (pkgDir : System.FilePath) (mod : Name) (text : String)
     (found : System.FilePath) (answers : Array (CompanionKind × System.FilePath)) :
     IO CompanionArtifacts := do
   let some parts := moduleComponents? mod
@@ -987,12 +1106,12 @@ private def verifyCompanionArtifacts (pkgDir : System.FilePath) (mod : Name) (te
   for (kind, answered) in answers do
     let ext := kind.ext
     let realAnswered ← try
-      ensureContainedLibArtifact pkgDir parts ext answered
+      ensureContainedLibArtifactCached cacheRef? pkgDir parts ext answered
     catch error =>
       throw (IO.userError s!"module {text}: companion artifact {answered} is invalid: {error}")
     let sibling := found.withExtension ext
     let realSibling ← try
-      ensureContainedLibArtifact pkgDir parts ext sibling
+      ensureContainedLibArtifactCached cacheRef? pkgDir parts ext sibling
     catch error =>
       throw (IO.userError s!"module {text}: companion artifact {sibling} is invalid: {error}")
     unless realSibling == realAnswered do
@@ -1000,7 +1119,8 @@ private def verifyCompanionArtifacts (pkgDir : System.FilePath) (mod : Name) (te
     verified := verified.push (kind, realAnswered)
   CompanionArtifacts.ofPairs text verified
 
-private def verifyNonModuleIR (pkgDir : System.FilePath) (mod : Name) (parts : List String)
+private def verifyNonModuleIR (cacheRef? : Option (IO.Ref PathCache))
+    (pkgDir : System.FilePath) (mod : Name) (parts : List String)
     (found : System.FilePath) : IO (Option (System.FilePath × System.FilePath)) := do
   let serverSib := found.withExtension CompanionKind.oleanServer.ext
   let privSib := found.withExtension CompanionKind.oleanPrivate.ext
@@ -1013,12 +1133,14 @@ private def verifyNonModuleIR (pkgDir : System.FilePath) (mod : Name) (parts : L
   if hasSig != hasIr then
     throw (IO.userError s!"module {mod}: partial IR companion artifacts next to {found}")
   if hasSig then
-    let realSig ← ensureContainedLibArtifact pkgDir parts CompanionKind.irSig.ext sigSib
-    let realIr ← ensureContainedLibArtifact pkgDir parts CompanionKind.ir.ext irSib
+    let realSig ← ensureContainedLibArtifactCached cacheRef? pkgDir parts CompanionKind.irSig.ext sigSib
+    let realIr ← ensureContainedLibArtifactCached cacheRef? pkgDir parts CompanionKind.ir.ext irSib
     return some (realSig, realIr)
   return none
 
 public def verifyClosure (ctx : GuardContext) (module : Name) : IO (NameMap VerifiedMod) := do
+  let cacheRef ← IO.mkRef ({} : PathCache)
+  let cacheRef? := some cacheRef
   let some text := requestText module
     | throw (IO.userError s!"module {module}: not read, since Lake cannot be asked about this \
         name (it is empty, holds a colon or a slash, or does not read back from its printed \
@@ -1036,10 +1158,10 @@ public def verifyClosure (ctx : GuardContext) (module : Name) : IO (NameMap Veri
   let transImports ← parseTransImports s!"module {text}" transJson
   let (rootPkgDir, rootPkgName?, rootFound, realRootOLean) ←
     if rootIsLocal then
-      let (found, realAns) ← verifyRootFiles module text rootSource rootOLeanAns
+      let (found, realAns) ← verifyRootFiles cacheRef? module text rootSource rootOLeanAns
       pure (System.FilePath.mk ".", none, found, realAns)
     else
-      let (dep, found, realAns) ← verifyDepFiles ctx.deps module text rootSource rootOLeanAns
+      let (dep, found, realAns) ← verifyDepFiles cacheRef? ctx.deps module text rootSource rootOLeanAns
       if dep.isLocalWorkspace && !rootIsModule then
         throw (IO.userError
           s!"module {text}: local workspace package {dep.dirName} module must use Lean 4 module header")
@@ -1054,7 +1176,7 @@ public def verifyClosure (ctx : GuardContext) (module : Name) : IO (NameMap Veri
   else
     let some parts := moduleComponents? module
       | throw (IO.userError s!"module {text}: invalid module path components")
-    let irPair? ← verifyNonModuleIR rootPkgDir module parts rootFound
+    let irPair? ← verifyNonModuleIR cacheRef? rootPkgDir module parts rootFound
     verified := verified.insert module
       { pkgDir := rootPkgDir, pkgName? := rootPkgName?,
         artifacts := { oleanPath := realRootOLean, companions? := none, irPair? } }
@@ -1081,10 +1203,10 @@ public def verifyClosure (ctx : GuardContext) (module : Name) : IO (NameMap Veri
     let impOLean ← requireLakeString s!"module {impText}" depAnswers[idx + 1]!
     let impIsModule ← requireHeaderIsModule s!"module {impText}" depAnswers[idx + 2]!
     let (impPkgDir, impPkgName?, impFound, realImpOLean) ← if isRoot then
-      let (found, realAns) ← verifyRootFiles imp impText impLean impOLean
+      let (found, realAns) ← verifyRootFiles cacheRef? imp impText impLean impOLean
       pure (System.FilePath.mk ".", none, found, realAns)
     else
-      let (dep, found, realAns) ← verifyDepFiles ctx.deps imp impText impLean impOLean
+      let (dep, found, realAns) ← verifyDepFiles cacheRef? ctx.deps imp impText impLean impOLean
       if dep.isLocalWorkspace && !impIsModule then
         throw (IO.userError
           s!"module {impText}: local workspace package {dep.dirName} module must use Lean 4 module header")
@@ -1095,7 +1217,7 @@ public def verifyClosure (ctx : GuardContext) (module : Name) : IO (NameMap Veri
     else
       let some parts := moduleComponents? imp
         | throw (IO.userError s!"module {impText}: invalid module path components")
-      let irPair? ← verifyNonModuleIR impPkgDir imp parts impFound
+      let irPair? ← verifyNonModuleIR cacheRef? impPkgDir imp parts impFound
       verified := verified.insert imp
         { pkgDir := impPkgDir, pkgName? := impPkgName?,
           artifacts := { oleanPath := realImpOLean, companions? := none, irPair? } }
@@ -1115,7 +1237,7 @@ public def verifyClosure (ctx : GuardContext) (module : Name) : IO (NameMap Veri
       for hj : j in [:companionKinds.size] do
         let ans ← requireLakeString s!"module {mText}" artAnswers[base + j]!
         answers := answers.push (companionKinds[j], ans)
-      let companions ← verifyCompanionArtifacts impPkgDir mod mText modFound answers
+      let companions ← verifyCompanionArtifacts cacheRef? impPkgDir mod mText modFound answers
       verified := verified.insert mod {
         pkgDir := impPkgDir
         pkgName? := impPkgName?
@@ -1341,10 +1463,15 @@ public def admitBuildClosure (ctx : GuardContext) (requiredRoots : Array Name)
       throw (IO.userError s!"required module {root} is absent from admitted build artifacts")
   return { ctx, verified, coreArtifacts }
 
+private def heapModuleName (parts : List String) : Name :=
+  parts.foldl (fun acc seg => Name.str acc (String.ofList seg.toList)) .anonymous
+
 public def verifyLoadedEnvAll (admitted : AdmittedClosure) (roots : Array Name)
     (env : Environment) (checkLakeOutputs : Bool := true)
     (requireObj : Name → Bool := fun _ => false)
     (verifiedCache? : Option (IO.Ref NameSet) := none) : IO Unit := do
+  let cacheRef ← IO.mkRef ({} : PathCache)
+  let cacheRef? := some cacheRef
   unless env.header.modules.size == env.header.moduleData.size do
     throw (IO.userError "loaded environment: module inventory and metadata differ")
   for root in roots do
@@ -1365,7 +1492,7 @@ public def verifyLoadedEnvAll (admitted : AdmittedClosure) (roots : Array Name)
         let found ← try findOLean mod catch error =>
           throw (IO.userError s!"module {mod}: Lean finds no compiled file after import: {error}")
         let realLoaded ← try
-          ensureContainedLibArtifact info.pkgDir parts "olean" found
+          ensureContainedLibArtifactCached cacheRef? info.pkgDir parts "olean" found
         catch error =>
           throw (IO.userError s!"module {mod}: loaded artifact {found} is invalid ({error})")
         unless realLoaded == info.artifacts.oleanPath do
@@ -1374,7 +1501,7 @@ public def verifyLoadedEnvAll (admitted : AdmittedClosure) (roots : Array Name)
           for kind in companionKinds do
             let sib := found.withExtension kind.ext
             let realSib ← try
-              ensureContainedLibArtifact info.pkgDir parts kind.ext sib
+              ensureContainedLibArtifactCached cacheRef? info.pkgDir parts kind.ext sib
             catch error =>
               throw (IO.userError s!"module {mod}: companion artifact {sib} is invalid ({error})")
             unless realSib == comp.path kind do
@@ -1382,14 +1509,14 @@ public def verifyLoadedEnvAll (admitted : AdmittedClosure) (roots : Array Name)
         else if let some (expSig, expIr) := info.artifacts.irPair? then
           let sigSib := found.withExtension CompanionKind.irSig.ext
           let irSib := found.withExtension CompanionKind.ir.ext
-          let realSig ← ensureContainedLibArtifact info.pkgDir parts CompanionKind.irSig.ext sigSib
-          let realIr ← ensureContainedLibArtifact info.pkgDir parts CompanionKind.ir.ext irSib
+          let realSig ← ensureContainedLibArtifactCached cacheRef? info.pkgDir parts CompanionKind.irSig.ext sigSib
+          let realIr ← ensureContainedLibArtifactCached cacheRef? info.pkgDir parts CompanionKind.ir.ext irSib
           unless realSig == expSig && realIr == expIr do
             throw (IO.userError s!"module {mod}: IR companion artifact differs from verified paths")
         if checkLakeOutputs then
-          discard (verifyLakeOutputs info.pkgDir mod parts (requireObj mod))
+          discard (verifyLakeOutputsCached cacheRef? info.pkgDir mod parts (requireObj mod))
         if let some cache := verifiedCache? then
-          cache.modify (·.insert mod)
+          cache.modify (·.insert (heapModuleName parts))
     else
       unless isToolchainPrefix mod && !admitted.ctx.allModules.contains mod do
         throw (IO.userError s!"loaded environment: loaded unverified module {mod}")
@@ -1403,7 +1530,7 @@ public def verifyLoadedEnvAll (admitted : AdmittedClosure) (roots : Array Name)
         let found ← try findOLean mod catch error =>
           throw (IO.userError s!"module {mod}: Lean finds no toolchain compiled file: {error}")
         let (_, realLoaded) ← try
-          ensureContainedRegular admitted.ctx.sysrootLib found (some oleanParts)
+          ensureContainedRegularCached cacheRef? admitted.ctx.sysrootLib found (some oleanParts)
         catch error =>
           throw (IO.userError s!"module {mod}: toolchain artifact {found} is invalid ({error})")
         unless realLoaded == coreArt.oleanPath do
@@ -1414,13 +1541,13 @@ public def verifyLoadedEnvAll (admitted : AdmittedClosure) (roots : Array Name)
               | throw (IO.userError s!"module {mod}: invalid toolchain companion path")
             let sib := found.withExtension kind.ext
             let (_, realSib) ← try
-              ensureContainedRegular admitted.ctx.sysrootLib sib (some sibParts)
+              ensureContainedRegularCached cacheRef? admitted.ctx.sysrootLib sib (some sibParts)
             catch error =>
               throw (IO.userError s!"module {mod}: toolchain companion artifact {sib} is invalid ({error})")
             unless realSib == comp.path kind do
               throw (IO.userError s!"module {mod}: toolchain companion artifact {sib} differs from admitted {comp.path kind}")
         if let some cache := verifiedCache? then
-          cache.modify (·.insert mod)
+          cache.modify (·.insert (heapModuleName parts))
 
 public def verifyLoadedEnv (admitted : AdmittedClosure) (root : Name) (env : Environment)
     (checkLakeOutputs : Bool := true) (requireObj : Name → Bool := fun _ => false)
@@ -1460,7 +1587,8 @@ public def importAdmitted (admitted : AdmittedClosure) (imports : Array Import)
 
 public unsafe def withAdmittedImportModules {α : Type} (admitted : AdmittedClosure)
     (imports : Array Import) (opts : Options) (action : Environment → IO α)
-    (checkLakeOutputs : Bool := true) (requireObj : Name → Bool := fun _ => false) : IO α := do
+    (checkLakeOutputs : Bool := true) (requireObj : Name → Bool := fun _ => false)
+    (verifiedCache? : Option (IO.Ref NameSet) := none) : IO α := do
   let arts := admitted.importArtifactsMap
   let origSearchPath ← searchPathRef.get
   let env ← try
@@ -1469,7 +1597,7 @@ public unsafe def withAdmittedImportModules {α : Type} (admitted : AdmittedClos
   finally
     searchPathRef.set origSearchPath
   try
-    verifyLoadedEnvAll admitted (imports.map (·.module)) env checkLakeOutputs requireObj
+    verifyLoadedEnvAll admitted (imports.map (·.module)) env checkLakeOutputs requireObj verifiedCache?
     action env
   finally
     flushOLeanCache admitted.ctx.sysrootLib

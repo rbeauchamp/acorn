@@ -188,7 +188,8 @@ private def trackedIndex (tracked : Array String) : TrackedIndex := Id.run do
 private def allowedBuildDir (path : String) : Bool :=
   ["lean/.lake", "lean/.lake/packages"].contains path
 
-private def pathClaim (tracked : TrackedIndex) (span : String) : IO Unit := do
+private def pathClaim (repoRoot : System.FilePath) (tracked : TrackedIndex) (span : String) :
+    IO Unit := do
   let (path, revision, lines) ← match span.splitOn "@" with
     | [plain] => match plain.splitOn ":" with
       | [path] => pure (path, none, none)
@@ -218,7 +219,7 @@ private def pathClaim (tracked : TrackedIndex) (span : String) : IO Unit := do
       let dir := String.intercalate "/" (((path.splitOn "*").headD "").splitOn "/").dropLast
       unless tracked.dirs.contains dir || allowedBuildDir dir do
         throw (IO.userError s!"path is not tracked: {dir}")
-      AcornTrackedFiles.ensureRegularDir "." dir
+      AcornTrackedFiles.ensureRegularDir repoRoot dir
     else
       let hasTrailingSlash := path.endsWith "/"
       let normalized := if hasTrailingSlash then (path.dropEndWhile (· == '/')).toString else path
@@ -227,17 +228,17 @@ private def pathClaim (tracked : TrackedIndex) (span : String) : IO Unit := do
         unless lines.isNone do throw (IO.userError "line anchor on directory")
         unless tracked.dirs.contains normalized || allowedBuildDir normalized do
           throw (IO.userError s!"directory is not tracked: {normalized}")
-        AcornTrackedFiles.ensureRegularDir "." normalized
+        AcornTrackedFiles.ensureRegularDir repoRoot normalized
       else if let some count := lines then
         unless tracked.files.contains normalized do
           throw (IO.userError s!"file is not tracked: {normalized}")
-        AcornTrackedFiles.ensureRegular "." normalized
-        unless count ≤ ((← IO.FS.readFile normalized).splitOn "\n").length do
+        AcornTrackedFiles.ensureRegular repoRoot normalized
+        unless count ≤ ((← IO.FS.readFile (repoRoot / normalized)).splitOn "\n").length do
           throw (IO.userError "line anchor exceeds file")
       else if tracked.files.contains normalized then
-        AcornTrackedFiles.ensureRegular "." normalized
+        AcornTrackedFiles.ensureRegular repoRoot normalized
       else if tracked.dirs.contains normalized || allowedBuildDir normalized then
-        AcornTrackedFiles.ensureRegularDir "." normalized
+        AcornTrackedFiles.ensureRegularDir repoRoot normalized
       else
         throw (IO.userError s!"path is not tracked: {normalized}")
 
@@ -859,19 +860,20 @@ private def archiveSourceSymbols (source : String) (acorn acornFields : Std.Hash
       acorn := insertQualifiedParts acorn (owner.str fieldName)
   return (acorn, acornFields)
 
-private def addArchiveInventory (tracked : Array String) (inventory : SymbolInventory) :
+private def addArchiveInventory (tracked : Array String) (inventory : SymbolInventory)
+    (repoRoot : System.FilePath := ".") :
     IO SymbolInventory := do
   let mut acorn := inventory.acorn
   let mut acornFields := inventory.acornFields
   for path in tracked do
     if path.startsWith "lean/AcornRung1Archive/" && path.endsWith ".lean" then
-      AcornTrackedFiles.ensureRegular "." path
+      AcornTrackedFiles.ensureRegular repoRoot path
       acorn := acorn.insert "AcornRung1Archive"
       let rel := ((path.drop 5).dropEnd 5).toString
       let parts := rel.splitOn "/"
       for start in [:parts.length] do
         acorn := acorn.insert (String.intercalate "." (parts.drop start))
-      let source ← IO.FS.readFile path
+      let source ← IO.FS.readFile (repoRoot / path)
       let (nextAcorn, nextFields) := archiveSourceSymbols source acorn acornFields
       acorn := nextAcorn
       acornFields := nextFields
@@ -901,19 +903,19 @@ private theorem selfCheck_archiveSourceDecls :
 unsafe def check (documents : Array (String × String)) (selection : Array Name)
     (tracked : Array String) (env? : Option Environment := none)
     (extraTokens : List String := []) (allowDeferredHostApps : Bool := false)
-    (skipDocs : List String := []) : IO Unit := do
+    (skipDocs : List String := []) (repoRoot : System.FilePath := ".") : IO Unit := do
   let index := trackedIndex tracked
   let baseInventory ← match env? with
-    | some env => symbolsFrom env selection extraTokens allowDeferredHostApps
+    | some env => symbolsFrom env selection extraTokens allowDeferredHostApps (repoRoot / "lean")
     | none => symbols selection extraTokens allowDeferredHostApps
-  let inventory ← addArchiveInventory tracked baseInventory
+  let inventory ← addArchiveInventory tracked baseInventory repoRoot
   let mut failures := 0
   for (path, text) in documents do
     if skipDocs.contains path then continue
     for span in (spans text).eraseDups do
       try
         if pathPrefixes.any (fun lead => span.startsWith lead) && !pathPrefixes.contains span then
-          pathClaim index span
+          pathClaim repoRoot index span
         else if span.startsWith "study:" then
           throw (IO.userError "unresolved study citation")
         else if let some name := symbol span then

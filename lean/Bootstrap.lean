@@ -374,19 +374,45 @@ private def findExeTargetAux : Nat → List String → Option (String × List St
 private def findExeTarget (args : List String) : Option (String × List String) :=
   findExeTargetAux (optionFuel args) args
 
+private def findEnvCommandAux : Nat → List String → Option (String × List String)
+  | 0, _ => none
+  | _ + 1, [] => none
+  | fuel + 1, arg :: rest =>
+    if arg == "--" then
+      match rest with
+      | cmd :: remaining => some (cmd, remaining)
+      | [] => none
+    else
+      match stepLakeOption arg rest with
+      | .stop | .disallowed _ => none
+      | .next remaining => findEnvCommandAux fuel remaining
+      | .positional cmd remaining => some (cmd, remaining)
+
+private def requiresCleanTool (tool : String) (toolArgs : List String) : Bool :=
+  match tool, toolArgs with
+  | "acorn-gates", ["diagnostics"] => false
+  | "acorn-gates", _ => true
+  | "frame-check", "print" :: _ => false
+  | "frame-check", _ => true
+  | "lean-boundary-audit", _ | "native-audit", _
+  | "ownership-audit", _ | "corpus-audit", _
+  | "viewer-audit", _ | "regula-host-apps", _
+  | "theorem-count", _ | "intent-check", _ => true
+  | _, _ => false
+
 private def requiresCleanHead (args : List String) : Bool :=
   match args with
   | "exe" :: rest =>
     match findExeTarget rest with
-    | some ("acorn-gates", ["diagnostics"]) => false
-    | some ("acorn-gates", _) => true
-    | some ("frame-check", "print" :: _) => false
-    | some ("frame-check", _) => true
-    | some ("lean-boundary-audit", _) | some ("native-audit", _)
-    | some ("ownership-audit", _) | some ("corpus-audit", _)
-    | some ("viewer-audit", _) | some ("regula-host-apps", _)
-    | some ("theorem-count", _) | some ("intent-check", _) => true
-    | _ => false
+    | some (tool, toolArgs) => requiresCleanTool tool toolArgs
+    | none => false
+  | "env" :: rest =>
+    match findEnvCommandAux (optionFuel rest) rest with
+    | some (cmd, toolArgs) =>
+      match (System.FilePath.mk cmd).fileName with
+      | some tool => requiresCleanTool tool toolArgs
+      | none => false
+    | none => false
   | _ => false
 
 private def admitTrackedHelper (requireClean : Bool) : IO System.FilePath := do
@@ -499,10 +525,16 @@ private def writeFileAtomicExclusive (path : System.FilePath) (text : String) : 
   throw (IO.userError s!"unable to allocate exclusive temporary file for {path}")
 
 def run (args : List String) : IO UInt32 := do
-  silentElaboration
   validateCallerArgs args
-  syncTrackedConfigTrace (requiresCleanHead args)
-  let (contents, available) ← overrides
+  let cleanHead := requiresCleanHead args
+  let elabTask ← IO.asTask (prio := .dedicated) silentElaboration
+  let (contents, available) ← try
+    syncTrackedConfigTrace cleanHead
+    overrides
+  catch error =>
+    let _ := elabTask.get
+    throw error
+  IO.ofExcept elabTask.get
   let path : System.FilePath := ".lake/acorn-path-packages.json"
   if available then
     let text := contents.compress ++ "\n"
