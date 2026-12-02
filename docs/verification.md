@@ -888,11 +888,15 @@ working-tree comparison bytes under the `git diff HEAD` clean check. GitHub runs
 the same checks through the three-phase
 [verification workflow](../.github/workflows/verify.yml) at each event that
 gives a pull request its head, within the limits described after the frame check
-below. The gate provisions the pinned dependencies, then runs the command twice,
+below. The gate provisions the pinned dependencies, then—in local
+`./scripts/gate.sh` and on GitHub cold builds, `DIRTY=ALL`, or dirty cones
+exceeding 60 excluded modules—runs the command twice,
 each run under its own 360-second deadline (building from cold project outputs
 in local pipeline runs and on cold fallback, or reusing trace-valid non-dirty
 outputs when GitHub Actions restores `acorn-main-base` in Phase 1 before
-ordinary verification). The first, `./scripts/verify.sh build-executing`, admits the
+ordinary verification; warm GitHub Phase 1 runs with at most 60 excluded
+modules run the complete command directly in one 360-second deadline, as
+detailed below). The first, `./scripts/verify.sh build-executing`, admits the
 tracked sources as the complete command does (including ownership, module-header
 and parse-time zero-comment admission of frozen `AcornRung1Archive` and the 63
 deferred host-app files), then selects every active (non-archive), non-deferred
@@ -1566,8 +1570,8 @@ CI-package filters (including `lean/ci-packages.pin` and
 no secrets, no Actions cache, pinned actions/checkout with credentials disabled,
 and a 35-minute job ceiling. It checks out the exact head commit with full
 history, admits the runner image's system packages (including jq and zstd),
-provisions the SHA-256-pinned elan release, and runs the same overlapped
-read-only provisioning and artifact restoration as Phase 1 above (admitting the
+provisions the SHA-256-pinned elan release, and then runs overlapped
+read-only provisioning and artifact restoration (admitting the
 pin and provisioning scripts and `lean/.lake` containment, overlapping
 `elan toolchain install`, `./scripts/ci-packages.sh restore-ci-deps` with cold
 fallback, `./scripts/ci-packages.sh restore-main-base` under a 300-second hard
@@ -2555,8 +2559,9 @@ reviewer reads against the change.
 
 This guide and the other documents under `docs/` are maintained directly as
 plain Markdown and checked inside `./scripts/verify.sh` (via
-`ownership-audit complete`) by `AcornCorpus.check`
-(`lean/AcornTools/Corpus/Audit.lean`), while `docs/viewer-ux.md` (including its
+`ownership-audit complete`) by `AcornCorpus.prepare` and
+`AcornCorpus.verifyPrepared` (`lean/AcornTools/Corpus/Audit.lean`, wrapped by
+`AcornCorpus.check` for standalone `corpus-audit`), while `docs/viewer-ux.md` (including its
 Appendix A constants table via `AcornBrowserAudit.check`) and full compiled
 host-app symbol admission are checked by `viewer-audit`
 (`lean/AcornTools/ViewerAudit.lean`) in `./scripts/verify-host-apps.sh`. To run
