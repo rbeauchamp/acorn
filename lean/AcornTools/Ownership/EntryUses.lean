@@ -48,7 +48,7 @@ def entryUses : Array (Name × Array Name) := #[
   (`AcornTools.Native.Audit, #[`AcornNativeAudit.audit]),
   (`AcornTools.OwnershipAudit, #[`AcornOwnershipAudit.compiled]),
   (`AcornTools.Corpus.Main, #[`AcornCorpus.check]),
-  (`AcornTools.Gate, #[`AcornGate.verify]),
+  (`AcornTools.Gate, #[`AcornGate.verify, `AcornCollisionAudit.run, `AcornArtifactCache.run]),
   (`AcornTools.Intent, #[`AcornIntentCheck.run]),
   (`AcornTools.Frame, #[`AcornFrameCheck.run]),
   (`AcornTools.ViewerAudit, #[`AcornViewerAudit.run]),

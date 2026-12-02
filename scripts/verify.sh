@@ -77,11 +77,11 @@ acorn_verify_checks() {
     admit_args+=(--clean)
   fi
   ./scripts/tracked-files.sh "${admit_args[@]}" . \
-    scripts/tracked-files.sh scripts/verify.sh scripts/lean.sh scripts/start.sh scripts/gate.sh scripts/regula.sh scripts/shellcheck.sh scripts/ci-packages.sh scripts/verify-candidate.sh "$sc_pin" "$ci_pkg_pin"
+    scripts/tracked-files.sh scripts/verify.sh scripts/lean.sh scripts/start.sh scripts/gate.sh scripts/regula.sh scripts/shellcheck.sh scripts/ci-packages.sh scripts/verify-candidate.sh scripts/artifact-cache.sh "$sc_pin" "$ci_pkg_pin"
   git diff --check
   git diff --cached --check
   ./scripts/shellcheck.sh check \
-    scripts/tracked-files.sh scripts/verify.sh scripts/lean.sh scripts/start.sh scripts/gate.sh scripts/regula.sh scripts/shellcheck.sh scripts/ci-packages.sh scripts/verify-candidate.sh
+    scripts/tracked-files.sh scripts/verify.sh scripts/lean.sh scripts/start.sh scripts/gate.sh scripts/regula.sh scripts/shellcheck.sh scripts/ci-packages.sh scripts/verify-candidate.sh scripts/artifact-cache.sh
   shift 2
   ./scripts/lean.sh exe acorn-gates "$@"
 }
