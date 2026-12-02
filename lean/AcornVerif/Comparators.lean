@@ -23,15 +23,68 @@ abbrev IsReactive (agent : Kernel.Agent iface) : Prop :=
   Kernel.Reactive agent
 
 def IsRewardDriven (agent : Kernel.Agent iface) : Prop :=
-  Kernel.FeedbackDriven (fun p : Percept iface => p.reward) agent
+  Kernel.FeedbackDriven
+    (fun p : Percept iface => (p.reward, p.frame.signals, p.frame.potentials, p.frame.achieved))
+    agent
 
 def IsRewardOnly (family : WorldClass iface) (agent : Kernel.Agent iface) : Prop :=
-  Kernel.RunsAsDriven (fun p : Percept iface => p.reward)
-    (fun idx => ⟨family.world idx, family.start idx⟩) agent
+  ∃ shadow : Kernel.Agent iface, IsRewardDriven shadow ∧
+    ∀ index time,
+      Kernel.stateAt (family.world index) agent (family.start index) time =
+        Kernel.stateAt (family.world index) shadow (family.start index) time ∧
+      Kernel.actionAt (family.world index) agent (family.start index) time =
+        Kernel.actionAt (family.world index) shadow (family.start index) time
 
 theorem IsRewardDriven.isRewardOnly {family : WorldClass iface} {agent : Kernel.Agent iface}
     (driven : IsRewardDriven agent) : IsRewardOnly family agent :=
-  driven.runsAsDriven _
+  ⟨agent, driven, fun _ _ => ⟨rfl, rfl⟩⟩
+
+theorem signalOnly_rewardDriven {agent : Kernel.Agent iface}
+    (obsIndep : ∀ memory (p₁ p₂ : Percept iface),
+      p₁.reward = p₂.reward → p₁.frame.signals = p₂.frame.signals →
+      p₁.frame.potentials = p₂.frame.potentials → p₁.frame.achieved = p₂.frame.achieved →
+      agent.act memory p₁ = agent.act memory p₂) :
+    IsRewardDriven agent := by
+  intro first second time hAgree
+  have hMem : ∀ t, t ≤ time →
+      Kernel.driven agent first t = Kernel.driven agent second t := by
+    intro t ht
+    induction t with
+    | zero => rfl
+    | succ t ih =>
+      have hPrev := ih (Nat.le_of_succ_le ht)
+      have hStep := hAgree t (Nat.le_of_succ_le ht)
+      have hR : (first t).reward = (second t).reward := congrArg Prod.fst hStep
+      have hS : (first t).frame.signals = (second t).frame.signals :=
+        congrArg (fun x => x.2.1) hStep
+      have hP : (first t).frame.potentials = (second t).frame.potentials :=
+        congrArg (fun x => x.2.2.1) hStep
+      have hA : (first t).frame.achieved = (second t).frame.achieved :=
+        congrArg (fun x => x.2.2.2) hStep
+      change (agent.act (Kernel.driven agent first t) (first t)).2 =
+        (agent.act (Kernel.driven agent second t) (second t)).2
+      rw [hPrev]
+      exact congrArg Prod.snd (obsIndep _ (first t) (second t) hR hS hP hA)
+  have hT := hAgree time le_rfl
+  have hR : (first time).reward = (second time).reward := congrArg Prod.fst hT
+  have hS : (first time).frame.signals = (second time).frame.signals :=
+    congrArg (fun x => x.2.1) hT
+  have hP : (first time).frame.potentials = (second time).frame.potentials :=
+    congrArg (fun x => x.2.2.1) hT
+  have hA : (first time).frame.achieved = (second time).frame.achieved :=
+    congrArg (fun x => x.2.2.2) hT
+  change (agent.act (Kernel.driven agent first time) (first time)).1 =
+    (agent.act (Kernel.driven agent second time) (second time)).1
+  rw [hMem time le_rfl]
+  exact congrArg Prod.fst (obsIndep _ (first time) (second time) hR hS hP hA)
+
+theorem signalOnly_isRewardOnly {family : WorldClass iface} {agent : Kernel.Agent iface}
+    (obsIndep : ∀ memory (p₁ p₂ : Percept iface),
+      p₁.reward = p₂.reward → p₁.frame.signals = p₂.frame.signals →
+      p₁.frame.potentials = p₂.frame.potentials → p₁.frame.achieved = p₂.frame.achieved →
+      agent.act memory p₁ = agent.act memory p₂) :
+    IsRewardOnly family agent :=
+  (signalOnly_rewardDriven obsIndep).isRewardOnly
 
 def StatePartition.toKeepsOnly {agent : Kernel.Agent iface}
     (part : StatePartition agent.Memory)
@@ -69,6 +122,220 @@ theorem CounterfactuallyFrozenOnClass.stopsOnClass {family : WorldClass iface}
     (frozen : CounterfactuallyFrozenOnClass family keeps cutoff) :
     ∀ index, StopsLearningAt keeps (family.world index) (family.start index) cutoff :=
   fun index => (frozen index).stopsLearningAt
+
+theorem perceptAt_add (world : Kernel.World iface) (agent : Kernel.Agent iface)
+    (start : world.State) (first second : ℕ) :
+    Kernel.perceptAt world agent start (first + second) =
+      Kernel.perceptAt world (agent.resume (Kernel.memoryAt world agent start first))
+        (Kernel.stateAt world agent start first) second :=
+  congrArg world.percept (Kernel.stateAt_add world agent start first second)
+
+theorem actionAt_add (world : Kernel.World iface) (agent : Kernel.Agent iface)
+    (start : world.State) (first second : ℕ) :
+    Kernel.actionAt world agent start (first + second) =
+      Kernel.actionAt world (agent.resume (Kernel.memoryAt world agent start first))
+        (Kernel.stateAt world agent start first) second := by
+  unfold Kernel.actionAt
+  rw [Kernel.memoryAt_add, perceptAt_add]
+  rfl
+
+theorem response_spliced (agent : Kernel.Agent iface) (pre suf : ℕ → Percept iface)
+    (step later : ℕ) :
+    Kernel.response agent (Kernel.spliced pre step suf) (step + later) =
+      Kernel.response (agent.resume (Kernel.driven agent pre step)) suf later := by
+  have hNotLt : ¬ step + later < step := by omega
+  change (agent.act (Kernel.driven agent (Kernel.spliced pre step suf) (step + later))
+    (Kernel.spliced pre step suf (step + later))).1 =
+    (agent.act (Kernel.driven (agent.resume (Kernel.driven agent pre step)) suf later)
+      (suf later)).1
+  rw [Kernel.driven_spliced, Kernel.spliced, ite_eq_right hNotLt, Nat.add_sub_cancel_left]
+
+def recentPerceptWindow (percepts : ℕ → Percept iface) (w later : ℕ) :
+    Fin w → Option (Percept iface) :=
+  fun i => if i.val + 1 ≤ later then some (percepts (later - (i.val + 1))) else none
+
+def canonicalPercepts (w later : ℕ) (win : Fin w → Option (Percept iface))
+    (curr : Percept iface) (k : ℕ) : Percept iface :=
+  if k = later then curr
+  else if h : k < later ∧ later - k - 1 < w then (win ⟨later - k - 1, h.2⟩).getD curr
+  else curr
+
+def FreezesWithRecentWindowFrom (agent : Kernel.Agent iface) (frozen : agent.Memory) (w : ℕ) :
+    Prop :=
+  ∃ policy : ℕ → (Fin w → Option (Percept iface)) → Percept iface → Kernel.Act iface,
+    ∀ (percepts : ℕ → Percept iface) (later : ℕ),
+      Kernel.response (agent.resume frozen) percepts later =
+        policy later (recentPerceptWindow percepts w later) (percepts later)
+
+def FreezesWithRecentWindowAt (agent : Kernel.Agent iface) (world : Kernel.World iface)
+    (start : world.State) (time w : ℕ) : Prop :=
+  FreezesWithRecentWindowFrom agent (Kernel.memoryAt world agent start time) w
+
+def FreezesWithRecentWindowOnClass (family : WorldClass iface) (agent : Kernel.Agent iface)
+    (time w : ℕ) : Prop :=
+  ∀ index, FreezesWithRecentWindowAt agent (family.world index) (family.start index) time w
+
+theorem freezesWithRecentWindowFrom_iff_recentAgree {agent : Kernel.Agent iface}
+    {frozen : agent.Memory} {w : ℕ} :
+    FreezesWithRecentWindowFrom agent frozen w ↔
+      ∀ (first second : ℕ → Percept iface) (later : ℕ),
+        (∀ k, k ≤ later → later ≤ k + w → first k = second k) →
+        Kernel.response (agent.resume frozen) first later =
+          Kernel.response (agent.resume frozen) second later := by
+  constructor
+  · rintro ⟨policy, hPol⟩ first second later hAgree
+    rw [hPol first later, hPol second later]
+    have hCur : first later = second later := hAgree later le_rfl (Nat.le_add_right later w)
+    have hWin : recentPerceptWindow first w later = recentPerceptWindow second w later := by
+      funext i
+      unfold recentPerceptWindow
+      split
+      · rename_i hle
+        exact congrArg some (hAgree (later - (i.val + 1)) (Nat.sub_le _ _) (by omega))
+      · rfl
+    rw [hWin, hCur]
+  · intro hAgree
+    refine ⟨fun later win curr =>
+      Kernel.response (agent.resume frozen) (canonicalPercepts w later win curr) later,
+      fun percepts later => ?_⟩
+    refine hAgree percepts
+      (canonicalPercepts w later (recentPerceptWindow percepts w later) (percepts later))
+      later fun k hle hwin => ?_
+    unfold canonicalPercepts
+    by_cases hEq : k = later
+    · rw [ite_eq_left hEq, hEq]
+    · rw [ite_eq_right hEq]
+      have hCond : k < later ∧ later - k - 1 < w := by omega
+      rw [dite_eq_left hCond]
+      unfold recentPerceptWindow
+      have hIn : (later - k - 1) + 1 ≤ later := by omega
+      rw [ite_eq_left hIn]
+      have hSub : later - ((later - k - 1) + 1) = k := by omega
+      rw [hSub]
+      rfl
+
+theorem FreezesFrom.freezesWithRecentWindow_zero {agent : Kernel.Agent iface}
+    {frozen : agent.Memory} (freezes : FreezesFrom agent frozen) :
+    FreezesWithRecentWindowFrom agent frozen 0 := by
+  obtain ⟨advance, law⟩ := freezes
+  refine ⟨fun later _ curr => (agent.act (Kernel.advanced advance frozen later) curr).1,
+    fun percepts later => ?_⟩
+  change (agent.act (Kernel.driven (agent.resume frozen) percepts later)
+    (percepts later)).1 = _
+  rw [FreezesFrom.driven_eq law percepts later]
+
+theorem FreezesAt.freezesWithRecentWindow_zero {agent : Kernel.Agent iface}
+    {world : Kernel.World iface} {start : world.State} {time : ℕ}
+    (freezes : FreezesAt agent world start time) :
+    FreezesWithRecentWindowAt agent world start time 0 :=
+  FreezesFrom.freezesWithRecentWindow_zero freezes
+
+theorem FreezesOnClass.freezesWithRecentWindow_zero {family : WorldClass iface}
+    {agent : Kernel.Agent iface} {time : ℕ} (freezes : FreezesOnClass family agent time) :
+    FreezesWithRecentWindowOnClass family agent time 0 :=
+  fun index => FreezesAt.freezesWithRecentWindow_zero (freezes index)
+
+theorem FreezesWithRecentWindowFrom.mono_window {agent : Kernel.Agent iface}
+    {frozen : agent.Memory} {w₁ w₂ : ℕ}
+    (freezes : FreezesWithRecentWindowFrom agent frozen w₁) (hw : w₁ ≤ w₂) :
+    FreezesWithRecentWindowFrom agent frozen w₂ := by
+  rw [freezesWithRecentWindowFrom_iff_recentAgree] at freezes ⊢
+  intro first second later hAgree
+  exact freezes first second later fun k hle hwin => hAgree k hle (by omega)
+
+theorem FreezesWithRecentWindowAt.mono_window {agent : Kernel.Agent iface}
+    {world : Kernel.World iface} {start : world.State} {time w₁ w₂ : ℕ}
+    (freezes : FreezesWithRecentWindowAt agent world start time w₁) (hw : w₁ ≤ w₂) :
+    FreezesWithRecentWindowAt agent world start time w₂ :=
+  FreezesWithRecentWindowFrom.mono_window freezes hw
+
+theorem FreezesWithRecentWindowOnClass.mono_window {family : WorldClass iface}
+    {agent : Kernel.Agent iface} {time w₁ w₂ : ℕ}
+    (freezes : FreezesWithRecentWindowOnClass family agent time w₁) (hw : w₁ ≤ w₂) :
+    FreezesWithRecentWindowOnClass family agent time w₂ :=
+  fun index => (freezes index).mono_window hw
+
+theorem FreezesWithRecentWindowFrom.later {agent : Kernel.Agent iface} {frozen : agent.Memory}
+    {w : ℕ} (freezes : FreezesWithRecentWindowFrom agent frozen w)
+    (percepts : ℕ → Percept iface) (step : ℕ) :
+    FreezesWithRecentWindowFrom agent (Kernel.driven (agent.resume frozen) percepts step) w := by
+  have hFreezes := freezesWithRecentWindowFrom_iff_recentAgree.mp freezes
+  refine (freezesWithRecentWindowFrom_iff_recentAgree (agent := agent)
+    (frozen := Kernel.driven (agent.resume frozen) percepts step) (w := w)).mpr ?_
+  intro first second later hAgree
+  have hL := response_spliced (agent.resume frozen) percepts first step later
+  have hR := response_spliced (agent.resume frozen) percepts second step later
+  have hEq :
+      Kernel.response (agent.resume frozen) (Kernel.spliced percepts step first) (step + later) =
+        Kernel.response (agent.resume frozen) (Kernel.spliced percepts step second)
+          (step + later) := by
+    refine hFreezes _ _ (step + later) fun j hle hwin => ?_
+    unfold Kernel.spliced
+    by_cases hj : j < step
+    · rw [ite_eq_left hj, ite_eq_left hj]
+    · rw [ite_eq_right hj, ite_eq_right hj]
+      exact hAgree (j - step) (by omega) (by omega)
+  change Kernel.response ((agent.resume frozen).resume
+      (Kernel.driven (agent.resume frozen) percepts step)) first later =
+    Kernel.response ((agent.resume frozen).resume
+      (Kernel.driven (agent.resume frozen) percepts step)) second later
+  rw [← hL, ← hR]
+  exact hEq
+
+theorem FreezesWithRecentWindowAt.mono_time {agent : Kernel.Agent iface}
+    {world : Kernel.World iface} {start : world.State} {first second w : ℕ}
+    (freezes : FreezesWithRecentWindowAt agent world start first w) (order : first ≤ second) :
+    FreezesWithRecentWindowAt agent world start second w := by
+  have split : second = first + (second - first) := (Nat.add_sub_of_le order).symm
+  rw [FreezesWithRecentWindowAt, split, Kernel.memoryAt_add, Kernel.memoryAt_driven]
+  exact freezes.later _ (second - first)
+
+theorem FreezesWithRecentWindowOnClass.mono_time {family : WorldClass iface}
+    {agent : Kernel.Agent iface} {first second w : ℕ}
+    (freezes : FreezesWithRecentWindowOnClass family agent first w) (order : first ≤ second) :
+    FreezesWithRecentWindowOnClass family agent second w :=
+  fun index => (freezes index).mono_time order
+
+theorem FreezesWithRecentWindowOnClass.mono {family : WorldClass iface}
+    {agent : Kernel.Agent iface} {t₁ t₂ w₁ w₂ : ℕ}
+    (freezes : FreezesWithRecentWindowOnClass family agent t₁ w₁) (ht : t₁ ≤ t₂) (hw : w₁ ≤ w₂) :
+    FreezesWithRecentWindowOnClass family agent t₂ w₂ :=
+  (freezes.mono_time ht).mono_window hw
+
+theorem IsExperienceFree.freezesWithRecentWindowOnClass {agent : Kernel.Agent iface}
+    (free : IsExperienceFree agent) (family : WorldClass iface) (time w : ℕ) :
+    FreezesWithRecentWindowOnClass family agent time w :=
+  (FreezesOnClass.freezesWithRecentWindow_zero (free.freezesOnClass family time)).mono_window
+    (Nat.zero_le w)
+
+theorem IsReactive.freezesWithRecentWindowOnClass {agent : Kernel.Agent iface}
+    (react : IsReactive agent) (family : WorldClass iface) (time w : ℕ) :
+    FreezesWithRecentWindowOnClass family agent time w := by
+  obtain ⟨rule, hRule⟩ := react
+  intro index
+  refine ⟨fun _ _ curr => rule curr, fun percepts later => ?_⟩
+  exact hRule (Kernel.driven (agent.resume
+    (Kernel.memoryAt (family.world index) agent (family.start index) time)) percepts later)
+    (percepts later)
+
+theorem FreezesWithRecentWindowAt.actionAt_eq_of_recent_eq
+    {agent : Kernel.Agent iface} {w₁ w₂ : Kernel.World iface}
+    {s₁ : w₁.State} {s₂ : w₂.State} {cutoff w later : ℕ}
+    (frozen : FreezesWithRecentWindowAt agent w₁ s₁ cutoff w)
+    (hMem : Kernel.memoryAt w₁ agent s₁ cutoff = Kernel.memoryAt w₂ agent s₂ cutoff)
+    (hAgree : ∀ k, k ≤ later → later ≤ k + w →
+      Kernel.perceptAt w₁ agent s₁ (cutoff + k) =
+        Kernel.perceptAt w₂ agent s₂ (cutoff + k)) :
+    Kernel.actionAt w₁ agent s₁ (cutoff + later) =
+      Kernel.actionAt w₂ agent s₂ (cutoff + later) := by
+  rw [actionAt_add w₁ agent s₁ cutoff later, actionAt_add w₂ agent s₂ cutoff later,
+    Kernel.actionAt_response, Kernel.actionAt_response, ← hMem]
+  refine (freezesWithRecentWindowFrom_iff_recentAgree.mp frozen) _ _ later fun k hle hwin => ?_
+  have h1 := (perceptAt_add w₁ agent s₁ cutoff k).symm
+  have h2 := (perceptAt_add w₂ agent s₂ cutoff k).symm
+  rw [← hMem] at h2
+  rw [h1, h2]
+  exact hAgree k hle hwin
 
 structure PublicSolverClass (iface : Interface) (Within : Kernel.Agent iface → Prop) where
   Params : Type
@@ -119,12 +386,14 @@ def PolyRunsAsRewardOnly (family : PolyWorldClass piface) (agent : PolyAgent pif
   ∃ shadow : PolyAgent piface, PolyRewardDriven shadow ∧
     ∀ index time,
       PolyKernel.stateAt (family.world index) agent (family.start index) time =
-        PolyKernel.stateAt (family.world index) shadow (family.start index) time
+        PolyKernel.stateAt (family.world index) shadow (family.start index) time ∧
+      PolyKernel.actionAt (family.world index) agent (family.start index) time =
+        PolyKernel.actionAt (family.world index) shadow (family.start index) time
 
 theorem PolyRewardDriven.runsAsRewardOnly {family : PolyWorldClass piface}
     {agent : PolyAgent piface} (driven : PolyRewardDriven agent) :
     PolyRunsAsRewardOnly family agent :=
-  ⟨agent, driven, fun _ _ => rfl⟩
+  ⟨agent, driven, fun _ _ => ⟨rfl, rfl⟩⟩
 
 theorem polySignalOnly_rewardDriven {agent : PolyAgent piface}
     (obsIndep : ∀ memory (p₁ p₂ : PolyPercept piface),
@@ -622,27 +891,29 @@ def cuedBitScore (two : 2 ≤ iface.actions.word.toNat) (cue : Bool → Percept 
     | _ => 0)
 
 theorem cuedBit_rewardOnly_le_one (two : 2 ≤ iface.actions.word.toNat)
-    (cue : Bool → Percept iface) (sameReward : (cue false).reward = (cue true).reward)
+    (cue : Bool → Percept iface)
+    (sameReward : (cue false).reward = (cue true).reward)
+    (sameSignals : (cue false).frame.signals = (cue true).frame.signals)
+    (samePotentials : (cue false).frame.potentials = (cue true).frame.potentials)
+    (sameAchieved : (cue false).frame.achieved = (cue true).frame.achieved)
     (rival : Kernel.Agent iface) (blind : IsRewardOnly (cuedBitClass two cue) rival) :
     cuedBitScore two cue rival ≤ 1 := by
-  obtain ⟨shadow, hDriven, hStates⟩ := blind
+  obtain ⟨shadow, hDriven, hTrace⟩ := blind
   have hActEq : Kernel.actionAt (cuedBitWorld two cue false) shadow none 0 =
       Kernel.actionAt (cuedBitWorld two cue true) shadow none 0 := by
     change Kernel.response shadow (Kernel.perceptAt (cuedBitWorld two cue false) shadow none) 0 =
       Kernel.response shadow (Kernel.perceptAt (cuedBitWorld two cue true) shadow none) 0
     refine hDriven _ _ 0 fun earlier hle => ?_
     cases Nat.le_zero.mp hle
-    exact sameReward
+    exact Prod.ext sameReward (Prod.ext sameSignals (Prod.ext samePotentials sameAchieved))
   have hS0 : Kernel.stateAt (cuedBitWorld two cue false) rival none 1 =
       some (decide (Kernel.actionAt (cuedBitWorld two cue false) shadow none 0 =
-        bitAct two false)) := by
-    have hEq := hStates false 1
-    exact hEq
+        bitAct two false)) :=
+    (hTrace false 1).1
   have hS1 : Kernel.stateAt (cuedBitWorld two cue true) rival none 1 =
       some (decide (Kernel.actionAt (cuedBitWorld two cue true) shadow none 0 =
-        bitAct two true)) := by
-    have hEq := hStates true 1
-    exact hEq
+        bitAct two true)) :=
+    (hTrace true 1).1
   unfold cuedBitScore
   rw [hS0, hS1, ← hActEq]
   have hNe : bitAct two false ≠ bitAct two true := by
@@ -658,13 +929,17 @@ theorem cuedBit_rewardOnly_le_one (two : 2 ≤ iface.actions.word.toNat)
 theorem cuedBit_rewardOnly_separated (two : 2 ≤ iface.actions.word.toNat)
     (cue : Bool → Percept iface) (readCue : Percept iface → Bool)
     (reads : ∀ b, readCue (cue b) = b)
-    (sameReward : (cue false).reward = (cue true).reward) :
+    (sameReward : (cue false).reward = (cue true).reward)
+    (sameSignals : (cue false).frame.signals = (cue true).frame.signals)
+    (samePotentials : (cue false).frame.potentials = (cue true).frame.potentials)
+    (sameAchieved : (cue false).frame.achieved = (cue true).frame.achieved) :
     ∃ learner : Kernel.Agent iface,
       ∀ rival : Kernel.Agent iface,
         IsRewardOnly (cuedBitClass two cue) rival →
           cuedBitScore two cue rival < cuedBitScore two cue learner := by
   refine ⟨zeroMutableTableAgent two readCue, fun rival blind => ?_⟩
-  have hRival := cuedBit_rewardOnly_le_one two cue sameReward rival blind
+  have hRival :=
+    cuedBit_rewardOnly_le_one two cue sameReward sameSignals samePotentials sameAchieved rival blind
   have hLearner : cuedBitScore two cue (zeroMutableTableAgent two readCue) = 2 := by
     simp [cuedBitScore, Kernel.stateAt, Kernel.loop, Kernel.interact, cuedBitWorld,
       zeroMutableTableAgent, reads]
@@ -831,5 +1106,73 @@ theorem poly_twoPhaseSwitch_separated (two : 2 ≤ piface.maxActions.word.toNat)
       polyTwoPhaseWorld, polyTwoBitLearner, polyBitAct, quietAll, hitAll, ActionMask.all,
       quietFalse, hitTrue]
   omega
+
+theorem actionGraded_unitState_not_polyRunsAsRewardOnly
+    (two : 2 ≤ piface.maxActions.word.toNat)
+    (cue : Bool → PolyPercept piface)
+    (allAllowed : ∀ b, (cue b).available = ActionMask.all piface.maxActions)
+    (sameReward : (cue false).reward = (cue true).reward)
+    (sameSignals : (cue false).signals = (cue true).signals)
+    (readCue : PolyPercept piface → Bool)
+    (reads : ∀ b, readCue (cue b) = b) :
+    let family : PolyWorldClass piface :=
+      { Index := Bool
+        world b := { State := Unit, step _ _ := (), percept _ := cue b }
+        start _ := () }
+    let perceiver : PolyAgent piface :=
+      { Memory := Unit
+        initial := ()
+        act _ p :=
+          let desired := polyBitAct two (readCue p)
+          (if p.available.allowed[desired] = true then desired else p.available.firstLegal, ())
+        legal _ p := by
+          dsimp only [PolyAction.Legal]
+          split
+          · rename_i h
+            exact h
+          · exact p.available.firstLegal_allowed }
+    ¬ PolyRunsAsRewardOnly family perceiver := by
+  dsimp only
+  rintro ⟨shadow, hDriven, hTrace⟩
+  have hActShadow :
+      PolyKernel.actionAt { State := Unit, step := fun _ _ => (), percept := fun _ => cue false }
+          shadow () 0 =
+        PolyKernel.actionAt { State := Unit, step := fun _ _ => (), percept := fun _ => cue true }
+          shadow () 0 := by
+    rw [PolyKernel.actionAt_response, PolyKernel.actionAt_response]
+    refine hDriven _ _ 0 fun k hk => ?_
+    cases Nat.le_zero.mp hk
+    exact ⟨sameReward, (allAllowed false).trans (allAllowed true).symm, sameSignals⟩
+  have hEq0 := (hTrace false 0).2
+  have hEq1 := (hTrace true 0).2
+  have hPerceiverEq :
+      PolyKernel.actionAt { State := Unit, step := fun _ _ => (), percept := fun _ => cue false }
+          { Memory := Unit
+            initial := ()
+            act := fun _ p =>
+              let desired := polyBitAct two (readCue p)
+              (if p.available.allowed[desired] = true then desired else p.available.firstLegal, ())
+            legal := fun _ p => by
+              dsimp only [PolyAction.Legal]
+              split
+              · rename_i h
+                exact h
+              · exact p.available.firstLegal_allowed } () 0 =
+        PolyKernel.actionAt { State := Unit, step := fun _ _ => (), percept := fun _ => cue true }
+          { Memory := Unit
+            initial := ()
+            act := fun _ p =>
+              let desired := polyBitAct two (readCue p)
+              (if p.available.allowed[desired] = true then desired else p.available.firstLegal, ())
+            legal := fun _ p => by
+              dsimp only [PolyAction.Legal]
+              split
+              · rename_i h
+                exact h
+              · exact p.available.firstLegal_allowed } () 0 :=
+    hEq0.trans (hActShadow.trans hEq1.symm)
+  have hVal := congrArg Fin.val hPerceiverEq
+  simp [PolyKernel.actionAt, PolyKernel.perceptAt, polyBitAct, reads, allAllowed,
+    ActionMask.all] at hVal
 
 end AcornVerif.Comparators
