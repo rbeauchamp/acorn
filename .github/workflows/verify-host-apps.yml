@@ -10,6 +10,7 @@ on:
       - 'lean/lakefile.lean'
       - 'lean/lean-toolchain'
       - 'lean/lake-manifest.json'
+      - 'lean/ci-packages.pin'
       - 'lean/no-comments.pin'
       - 'comment-ratchet.json'
       - 'lean/Bootstrap.lean'
@@ -34,6 +35,7 @@ on:
       - 'lean/Acorn/Handcrafted/Microduck/**'
       - 'lean/AcornTools/**'
       - 'docs/viewer-ux.md'
+      - 'scripts/ci-packages.sh'
       - 'scripts/gate.sh'
       - 'scripts/shellcheck.sh'
       - 'scripts/shellcheck.pin'
@@ -84,7 +86,7 @@ jobs:
       - name: Admit the runner image's system packages
         run: |
           status=0
-          for package in libc6-dev gcc g++ make dpkg-dev curl git libgmp-dev openssl coreutils; do
+          for package in libc6-dev gcc g++ make dpkg-dev curl git libgmp-dev openssl coreutils jq zstd; do
             if [[ $(dpkg-query -W -f='${Status}' "$package" 2>/dev/null || true) == 'install ok installed' ]]; then
               dpkg-query -W -f='${Package} ${Version}\n' "$package"
             else
@@ -111,9 +113,93 @@ jobs:
             echo "::error::elan is not the pinned release $ELAN_VERSION."
             exit 1
           fi
-      - name: Provision pinned dependencies
+      - name: Provision pinned dependencies and restore verified main-base artifacts
         timeout-minutes: 12
-        run: exec ./scripts/gate.sh provision
+        env:
+          ACORN_BASE_BRANCH: ${{ github.base_ref }}
+          ACORN_MAIN_BASE_TOKEN: ${{ github.token }}
+        run: |
+          prov_dir=$(mktemp -d)
+          trap 'rm -rf "$prov_dir"' EXIT
+          mb_token="${ACORN_MAIN_BASE_TOKEN:-}"
+          unset ACORN_MAIN_BASE_TOKEN
+          ./scripts/tracked-files.sh admit-file --clean . \
+            lean/lean-toolchain scripts/ci-packages.sh lean/ci-packages.pin \
+            lean/no-comments.pin scripts/shellcheck.sh scripts/shellcheck.pin
+          ./scripts/tracked-files.sh admit-lake-dirs --clean --workspace lean .
+          toolchain=$(tr -d ' \t\r\n' < lean/lean-toolchain)
+          if [[ -z "$toolchain" ]]; then
+            echo '::error::lean/lean-toolchain is empty.'
+            exit 1
+          fi
+          mkdir -p lean/.lake/packages lean/.lake/build
+          (
+            mb_rc=0
+            GH_TOKEN="$mb_token" timeout --signal=KILL 300s \
+              ./scripts/ci-packages.sh restore-main-base "refs/remotes/origin/${ACORN_BASE_BRANCH}" \
+              > "$prov_dir/main-base.log" 2>&1 || mb_rc=$?
+            exit "$mb_rc"
+          ) &
+          mb_pid=$!
+          unset mb_token
+          (
+            rc=1
+            for attempt in 1 2 3; do
+              rc=0
+              elan toolchain install "$toolchain" || rc=$?
+              if [[ "$rc" == 0 ]]; then
+                break
+              fi
+              if (( attempt < 3 )); then
+                echo "host-apps: elan toolchain install failed (attempt ${attempt}/3, exit ${rc}); retrying" >&2
+                sleep $((attempt * 2))
+              fi
+            done
+            exit "$rc"
+          ) &
+          elan_pid=$!
+          ./scripts/ci-packages.sh restore-ci-deps > "$prov_dir/restore.log" 2>&1 &
+          restore_pid=$!
+          ./scripts/ci-packages.sh provision-no-comments > "$prov_dir/nc.out" 2> "$prov_dir/nc.log" &
+          nc_pid=$!
+          ./scripts/shellcheck.sh provision > "$prov_dir/sc.log" 2>&1 &
+          sc_pid=$!
+          elan_rc=0
+          wait "$elan_pid" || elan_rc=$?
+          restore_rc=0
+          wait "$restore_pid" || restore_rc=$?
+          mb_rc=0
+          wait "$mb_pid" || mb_rc=$?
+          nc_rc=0
+          wait "$nc_pid" || nc_rc=$?
+          sc_rc=0
+          wait "$sc_pid" || sc_rc=$?
+          for lf in restore.log main-base.log nc.log sc.log; do
+            if [[ -s "$prov_dir/$lf" ]]; then
+              cat "$prov_dir/$lf"
+            fi
+          done
+          if [[ "$elan_rc" != 0 ]]; then
+            exit "$elan_rc"
+          fi
+          if [[ "$mb_rc" != 0 ]]; then
+            echo "::error::restore-main-base failed (exit $mb_rc)."
+            exit "$mb_rc"
+          fi
+          if [[ "$nc_rc" != 0 ]]; then
+            echo "::error::provision-no-comments failed (exit $nc_rc)."
+            exit "$nc_rc"
+          fi
+          if [[ "$sc_rc" != 0 ]]; then
+            echo "::error::shellcheck.sh provision failed (exit $sc_rc)."
+            exit "$sc_rc"
+          fi
+          if [[ "$restore_rc" != 0 ]]; then
+            echo "host-apps: restore-ci-deps exited $restore_rc; falling back to cold provision"
+          fi
+          rm -rf "$prov_dir"
+          trap - EXIT
+          exec ./scripts/gate.sh provision
       - name: Verify host applications and Regula proof verdict
         timeout-minutes: 22
         env:
