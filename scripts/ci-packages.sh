@@ -13,6 +13,8 @@
 #   provision-no-comments
 #   pack-phase1-build <output_tar_zst> <expected_commit_sha>
 #   unpack-phase1-build <input_tar_zst> <expected_sha256>
+#   pack-phase1-tools <output_tar_zst> <expected_commit_sha>
+#   unpack-phase1-tools <input_tar_zst> <expected_sha256>
 #   write-regula-shard-meta <out_meta> <receipt> <sha> <run_id> <s> <K> <dur_s> <verdict_line>
 #   verify-regula-shards <verify_shards_bin> <profile> <K> <sha> <run_id> <receipt_dir> [--summary-out <file>]
 #   write-no-comments-receipt <out_json> <sha> <base_ref> <merge_base> <run_id> <s> <K> <nc_ver> <dur_s> <stdout_file>
@@ -39,6 +41,8 @@ usage: ./scripts/ci-packages.sh <command> [args...]
   provision-no-comments
   pack-phase1-build <output_tar_zst> <expected_commit_sha>
   unpack-phase1-build <input_tar_zst> <expected_sha256>
+  pack-phase1-tools <output_tar_zst> <expected_commit_sha>
+  unpack-phase1-tools <input_tar_zst> <expected_sha256>
   write-regula-shard-meta <out_meta> <receipt> <sha> <run_id> <s> <K> <dur_s> <verdict_line>
   verify-regula-shards <verify_shards_bin> <profile> <K> <sha> <run_id> <receipt_dir> [--summary-out <file>]
   write-no-comments-receipt <out_json> <sha> <base_ref> <merge_base> <run_id> <s> <K> <nc_ver> <dur_s> <stdout_file>
@@ -954,6 +958,11 @@ audit_tar_zst() {
           failed = 1
           exit 1
         }
+        if (mode == "phase1-tools" && t == "d" && $0 ~ /[ \t]lean\/\.lake\/build\/bin\/(intent-check|frame-check)(\.trace)?\/?$/) {
+          print "ci-packages: refusing directory at phase1-tools binary path: " $0 > "/dev/stderr"
+          failed = 1
+          exit 1
+        }
       }
       END {
         if (failed) exit 1
@@ -1009,6 +1018,22 @@ audit_tar_zst() {
           failed = 1
           exit 1
         }
+      } else if (mode == "phase1-tools") {
+        if (p !~ /^lean\/\.lake\/build\/bin\/(intent-check|frame-check)(\.trace)?$/ &&
+            p != "lean/.lake/build" &&
+            p != "lean/.lake/build/" &&
+            p != "lean/.lake/build/bin" &&
+            p != "lean/.lake/build/bin/") {
+          print "ci-packages: refusing out-of-scope phase1-tools tar path: " p > "/dev/stderr"
+          failed = 1
+          exit 1
+        }
+        if (p == "lean/.lake/build/bin/intent-check") {
+          has_intent = 1
+        }
+        if (p == "lean/.lake/build/bin/frame-check") {
+          has_frame = 1
+        }
       } else if (mode == "mathlib-cone") {
         if (p !~ /^lean\/\.lake\/packages\/(mathlib|batteries|aesop|Qq|plausible|proofwidgets|importGraph|LeanSearchClient|Cli)(\/.*)?$/) {
           print "ci-packages: refusing out-of-scope mathlib-cone tar path: " p > "/dev/stderr"
@@ -1038,6 +1063,16 @@ audit_tar_zst() {
       if (count == 0) {
         print "ci-packages: refusing empty tar listing" > "/dev/stderr"
         exit 1
+      }
+      if (mode == "phase1-tools") {
+        if (!has_intent) {
+          print "ci-packages: phase1-tools archive is missing required lean/.lake/build/bin/intent-check" > "/dev/stderr"
+          exit 1
+        }
+        if (!has_frame) {
+          print "ci-packages: phase1-tools archive is missing required lean/.lake/build/bin/frame-check" > "/dev/stderr"
+          exit 1
+        }
       }
       if (mode == "mathlib-cone") {
         if (!("mathlib" in has_license)) {
@@ -3365,6 +3400,126 @@ cmd_unpack_phase1_build() {
   echo "ci-packages: unpacked verified phase1-build (${expected_digest})" >&2
 }
 
+cmd_pack_phase1_tools() {
+  if (( $# != 2 )); then
+    usage
+    exit 2
+  fi
+  require_tools git sort tar zstd openssl awk tee || exit 1
+  local out_archive expected_sha head_sha
+  out_archive=$(resolve_caller_path "$1")
+  expected_sha="$2"
+  [[ "$expected_sha" =~ ^[0-9a-f]{40}$ ]] || {
+    echo "ci-packages: invalid expected commit SHA: $expected_sha" >&2
+    exit 2
+  }
+  head_sha=$(git --no-optional-locks rev-parse --verify 'HEAD^{commit}') || exit 1
+  if [[ "$head_sha" != "$expected_sha" ]]; then
+    echo "ci-packages: HEAD ($head_sha) disagrees with expected commit ($expected_sha)" >&2
+    exit 1
+  fi
+  check_workspace_dir_containment 'lean/.lake/build/bin' require-present || exit 1
+
+  local req_bin
+  for req_bin in \
+    lean/.lake/build/bin/intent-check \
+    lean/.lake/build/bin/frame-check; do
+    if [[ -L "$req_bin" || ! -f "$req_bin" || ! -s "$req_bin" || ! -x "$req_bin" ]]; then
+      echo "ci-packages: required Phase 1 tool binary missing, non-regular, or non-executable: $req_bin" >&2
+      exit 1
+    fi
+  done
+
+  ensure_scratch
+  local file_list="$scratch_dir/pack.phase1-tools.files"
+  : > "$file_list"
+  local item
+  for item in \
+    lean/.lake/build/bin/intent-check \
+    lean/.lake/build/bin/intent-check.trace \
+    lean/.lake/build/bin/frame-check \
+    lean/.lake/build/bin/frame-check.trace; do
+    if [[ -f "$item" && ! -L "$item" ]]; then
+      printf '%s\n' "$item" >> "$file_list"
+    fi
+  done
+  LC_ALL=C sort -u -o "$file_list" "$file_list"
+  if [[ ! -s "$file_list" ]]; then
+    echo 'ci-packages: no regular files discovered to pack for phase1-tools' >&2
+    exit 1
+  fi
+
+  local out_dir
+  out_dir=$(dirname -- "$out_archive")
+  mkdir -p -- "$out_dir"
+  COPYFILE_DISABLE=1 tar -cf - -T "$file_list" | zstd -3 -T0 -q -f -o "$out_archive"
+  audit_tar_zst phase1-tools "$out_archive" || {
+    rm -f -- "$out_archive"
+    exit 1
+  }
+  local archive_sha archive_bytes file_count
+  archive_sha=$(sha256_file "$out_archive") || exit 1
+  archive_bytes=$(file_size_bytes "$out_archive") || exit 1
+  file_count=$(wc -l < "$file_list" | awk '{print $1}')
+  echo "ci-packages: packed phase1-tools (${file_count} files, ${archive_bytes} bytes, sha256:${archive_sha})" >&2
+  printf 'sha256:%s\n' "$archive_sha"
+}
+
+cmd_unpack_phase1_tools() {
+  if (( $# != 2 )); then
+    usage
+    exit 2
+  fi
+  require_tools find tar zstd openssl awk tee || exit 1
+  local in_archive expected_digest expected_hex actual_hex
+  in_archive=$(resolve_caller_path "$1")
+  expected_digest="$2"
+  if [[ ! "$expected_digest" =~ ^sha256:([0-9a-f]{64})$ ]]; then
+    echo "ci-packages: invalid expected phase1-tools digest: $expected_digest" >&2
+    exit 2
+  fi
+  expected_hex="${BASH_REMATCH[1]}"
+  if [[ -L "$in_archive" || ! -f "$in_archive" ]]; then
+    echo "ci-packages: phase1-tools archive missing or non-regular: $in_archive" >&2
+    exit 1
+  fi
+  actual_hex=$(sha256_file "$in_archive") || exit 1
+  if [[ "$actual_hex" != "$expected_hex" ]]; then
+    echo "ci-packages: phase1-tools archive SHA-256 mismatch (got sha256:${actual_hex}, expected ${expected_digest})" >&2
+    exit 1
+  fi
+  audit_tar_zst phase1-tools "$in_archive" || exit 1
+
+  ensure_scratch
+  local stage_dir="$scratch_dir/stage-phase1-tools"
+  mkdir -p "$stage_dir"
+  zstd -dc -- "$in_archive" | tar --no-same-owner -xmf - -C "$stage_dir"
+  verify_staged_tree_regular_only "$stage_dir" || exit 1
+
+  local staged_bin="$stage_dir/lean/.lake/build/bin"
+  local req_name
+  for req_name in intent-check frame-check; do
+    if [[ -L "${staged_bin}/${req_name}" || ! -f "${staged_bin}/${req_name}" || ! -s "${staged_bin}/${req_name}" ]]; then
+      echo "ci-packages: staged phase1-tools missing required binary: ${req_name}" >&2
+      exit 1
+    fi
+  done
+
+  ensure_workspace_dir 'lean/.lake/build/bin' || exit 1
+  local base_name
+  for base_name in intent-check intent-check.trace frame-check frame-check.trace; do
+    if [[ -f "${staged_bin}/${base_name}" && ! -L "${staged_bin}/${base_name}" ]]; then
+      if [[ -L "lean/.lake/build/bin/${base_name}" || ( -e "lean/.lake/build/bin/${base_name}" && ! -f "lean/.lake/build/bin/${base_name}" ) ]]; then
+        echo "ci-packages: refusing non-regular bin destination: lean/.lake/build/bin/${base_name}" >&2
+        exit 1
+      fi
+      mv -f -- "${staged_bin}/${base_name}" "lean/.lake/build/bin/${base_name}"
+    fi
+  done
+  chmod 755 'lean/.lake/build/bin/intent-check' 'lean/.lake/build/bin/frame-check'
+  echo "ci-packages: unpacked verified phase1-tools (${expected_digest})" >&2
+}
+
 cmd_write_regula_shard_meta() {
   if (( $# != 8 )); then
     usage
@@ -3866,6 +4021,8 @@ case "$cmd" in
   provision-no-comments) cmd_provision_no_comments "$@" ;;
   pack-phase1-build) cmd_pack_phase1_build "$@" ;;
   unpack-phase1-build) cmd_unpack_phase1_build "$@" ;;
+  pack-phase1-tools) cmd_pack_phase1_tools "$@" ;;
+  unpack-phase1-tools) cmd_unpack_phase1_tools "$@" ;;
   write-regula-shard-meta) cmd_write_regula_shard_meta "$@" ;;
   verify-regula-shards) cmd_verify_regula_shards "$@" ;;
   write-no-comments-receipt) cmd_write_no_comments_receipt "$@" ;;

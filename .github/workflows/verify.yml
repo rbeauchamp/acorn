@@ -4,41 +4,49 @@ name: Verify
 # or in a fork, and at no other time.
 #
 # Phase 1 (`build`):
-#   Admits the exact pull request head commit and runner packages, overlaps elan toolchain
-#   installation with anonymous read-only restoration of SHA-256-pinned GHCR dependency packages
-#   (`acorn-mathlib-cone`, `regula-build`, `lean-intent-build` from `lean/ci-packages.pin`),
-#   Sigstore-verified read-only restoration of `acorn-main-base` for the merge-base commit
-#   (excluding dirty_cone(PR) and NativeApp.Build's reverse-import closure, falling back cleanly
-#   to a cold build on any miss or DIRTY=ALL), and SHA-256-verified `no-comments` and ShellCheck
-#   provisioning, then runs `./scripts/gate.sh provision`,
-#   runs both stages of `./scripts/verify.sh` (each keeping its unloosened 360-second process-group
-#   SIGKILL deadline), then runs `intent-check` (180s), `frame-check` (120s), `check-owners-log`
-#   (60s), and packs `lean/.lake/build/{lib/lean,ir}` + Phase 1 provenance outputs into a
-#   run-scoped zstd artifact bound by SHA-256 to this exact `github.run_id` and `head.sha`.
+#   Admits the exact pull request head commit and runner packages, overlaps pinned elan
+#   installation + toolchain download with anonymous read-only restoration of SHA-256-pinned
+#   GHCR dependency packages (`acorn-mathlib-cone`, `regula-build`, `lean-intent-build` from
+#   `lean/ci-packages.pin`), Sigstore-verified read-only restoration of `acorn-main-base` for
+#   the merge-base commit (excluding dirty_cone(PR) and NativeApp.Build's reverse-import closure,
+#   falling back cleanly to a cold build on any miss or DIRTY=ALL), and SHA-256-verified
+#   `no-comments` and ShellCheck provisioning, then runs `./scripts/gate.sh provision`.
+#   On warm builds with <= 60 excluded modules it runs complete `./scripts/verify.sh` in a single
+#   unloosened 360-second process-group SIGKILL window (a strict superset of `build-executing`);
+#   on cold builds, `DIRTY=ALL`, or > 60 excluded modules it runs both stages (360 s each).
+#   It then packs `acorn-phase1-build` (`lean/.lake/build/{lib/lean,ir}` + provenance) and
+#   `acorn-phase1-tools` (`intent-check`, `frame-check`) concurrently into run-scoped zstd
+#   artifacts bound by SHA-256 to this exact `github.run_id` and `head.sha`.
 #
-# Phase 2 (`6x regula-shard || 8x no-comments-shard`, 14 concurrent free 4-vCPU jobs):
-#   - `regula-shard` (shards 0/6..5/6): overlaps elan toolchain install, pinned dependency restore,
-#     and SHA-256-verified Phase 1 build artifact unpack across disjoint workspace paths, runs
-#     `REGULA_SHARD=s/6 REGULA_RECEIPT_OUT=... ./scripts/regula.sh` (600s hard deadline; full rules
-#     RG1001-RG1013 + full inductive/Quot spine + s/6 kernel replay),
+# Phase 2 (`checks || 6x regula-shard || 8x no-comments-shard`, 15 concurrent free 4-vCPU jobs):
+#   - `checks`: downloads `acorn-phase1-build` and `acorn-phase1-tools`, overlaps pinned elan
+#     + toolchain install, pinned dependency restore, and SHA-256-verified artifact unpacks,
+#     warms `.lake/lakefile.olean` once via `./scripts/lean.sh env true`, then runs
+#     `intent-check` (180 s), `frame-check` (120 s), and `check-owners-log --clean` (60 s)
+#     concurrently with isolated `TMPDIR`s and clean-head admission.
+#   - `regula-shard` (shards 0/6..5/6): overlaps pinned elan + toolchain install, pinned
+#     dependency restore, and SHA-256-verified Phase 1 build artifact unpack across disjoint
+#     workspace paths, runs `REGULA_SHARD=s/6 REGULA_RECEIPT_OUT=... ./scripts/regula.sh` (600 s
+#     hard deadline; full rules RG1001-RG1013 + full inductive/Quot spine + s/6 kernel replay),
 #     confirms Regula v0.17.2's distinct shard pass line (`incomplete without verify_shards`),
 #     and uploads the shard receipt + commit/run binding metadata.
-#   - `no-comments-shard` (shards 0/8..7/8): overlaps elan toolchain install, pinned dependency
-#     restore, pinned `no-comments` v0.5.0 provisioning (verified SHA-256), and SHA-256-verified
-#     Phase 1 build artifact unpack across disjoint workspace paths, runs `admit-no-comments`
-#     (60s), runs `no-comments check --shard s/8 --jobs 4 --base-ref ...` (300s), validates the
-#     distinct `ok: shard s/8: ...` stdout line and 0-comment invariant, and uploads the receipt.
+#   - `no-comments-shard` (shards 0/8..7/8): overlaps pinned elan + toolchain install, pinned
+#     dependency restore, pinned `no-comments` v0.5.0 provisioning (verified SHA-256), and
+#     SHA-256-verified Phase 1 build artifact unpack across disjoint workspace paths, runs
+#     `admit-no-comments` (60 s), runs `no-comments check --shard s/8 --jobs 4 --base-ref ...`
+#     (300 s), validates the distinct `ok: shard s/8: ...` stdout line and 0-comment invariant,
+#     and uploads the receipt.
 #
 # Phase 3 (`gate` — exact required status check context in ruleset 23495172):
-#   Runs with `if: always()` and fails closed unless `build`, all 6 `regula-shard` jobs, and all
-#   8 `no-comments-shard` jobs succeeded on the exact head commit; verifies all 6 Regula receipts
-#   with Regula v0.17.2's standalone `verify_shards standard-logical 6 ...` (confirming
-#   `regula: sharded proof verdict: pass (6/6 shards, env ...)` and exact commit/run binding);
-#   verifies all 8 `no-comments` receipts fail-closed (`sum(shard_checked) == total_checked`,
-#   zero duplicates, identical `total_checked`/`excluded`/`merge_base`/`commit_sha`, 0 comments);
-#   enforces the fail-closed wall-clock bloat budget cap (<= 360 s warm when both
-#   `acorn-mathlib-cone` and `acorn-main-base` hit with `DIRTY != ALL`, <= 900 s cold/`DIRTY=ALL`);
-#   and emits a complete phase timing table to `$GITHUB_STEP_SUMMARY`.
+#   Runs with `if: always()` and fails closed unless `build`, `checks`, all 6 `regula-shard`
+#   jobs, and all 8 `no-comments-shard` jobs succeeded on the exact head commit; verifies all 6
+#   Regula receipts with Regula v0.17.2's standalone `verify_shards standard-logical 6 ...`
+#   (confirming `regula: sharded proof verdict: pass (6/6 shards, env ...)` and exact commit/run
+#   binding); verifies all 8 `no-comments` receipts fail-closed (`sum(shard_checked) ==
+#   total_checked`, zero duplicates, identical `total_checked`/`excluded`/`merge_base`/
+#   `commit_sha`, 0 comments); enforces the fail-closed wall-clock bloat budget cap (<= 360 s
+#   warm when both `acorn-mathlib-cone` and `acorn-main-base` hit with `DIRTY != ALL`, <= 900 s
+#   cold/`DIRTY=ALL`); and emits a complete phase timing table to `$GITHUB_STEP_SUMMARY`.
 #
 # Security invariants:
 #   - `pull_request` trigger only (never `pull_request_target`, never `workflow_dispatch`).
@@ -64,15 +72,13 @@ jobs:
       commit_sha: ${{ steps.commit.outputs.sha }}
       build_started_at: ${{ steps.commit.outputs.build_started_at }}
       warm_build: ${{ steps.provision.outputs.warm_build }}
-      build_archive_sha256: ${{ steps.post_build.outputs.archive_sha256 }}
+      build_archive_sha256: ${{ steps.pack_build.outputs.archive_sha256 }}
+      tools_archive_sha256: ${{ steps.pack_build.outputs.tools_archive_sha256 }}
       provision_seconds: ${{ steps.provision.outputs.seconds }}
       main_base_seconds: ${{ steps.provision.outputs.main_base_seconds }}
       stage1_seconds: ${{ steps.verify.outputs.stage1_seconds }}
       stage2_seconds: ${{ steps.verify.outputs.stage2_seconds }}
-      intent_seconds: ${{ steps.post_build.outputs.intent_seconds }}
-      frame_seconds: ${{ steps.post_build.outputs.frame_seconds }}
-      owners_log_seconds: ${{ steps.post_build.outputs.owners_log_seconds }}
-      pack_seconds: ${{ steps.post_build.outputs.pack_seconds }}
+      pack_seconds: ${{ steps.pack_build.outputs.pack_seconds }}
       done_epoch: ${{ steps.build_done.outputs.done_epoch }}
     steps:
       - name: Identify the commit to verify
@@ -123,24 +129,7 @@ jobs:
           done
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
           exit "$status"
-      - name: Provision pinned elan
-        timeout-minutes: 2
-        run: |
-          archive="$RUNNER_TEMP/elan.tar.gz"
-          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
-            --connect-timeout 10 --max-time 30 --retry 4 --retry-all-errors --retry-delay 2 --retry-max-time 60 \
-            --output "$archive" \
-            "https://github.com/leanprover/elan/releases/download/v$ELAN_VERSION/elan-x86_64-unknown-linux-gnu.tar.gz"
-          sha256sum --check --strict <<< "$ELAN_SHA256  $archive"
-          tar -xzf "$archive" -C "$RUNNER_TEMP" elan-init
-          "$RUNNER_TEMP/elan-init" -y --no-modify-path --default-toolchain none
-          version="$(elan --version)"
-          echo "$version"
-          if [[ $version != "elan $ELAN_VERSION "* ]]; then
-            echo "::error::elan is not the pinned release $ELAN_VERSION."
-            exit 1
-          fi
-      - name: Provision the pinned dependencies and restore verified main-base artifacts
+      - name: Provision pinned elan, dependencies, and verified main-base artifacts
         id: provision
         timeout-minutes: 12
         env:
@@ -195,7 +184,7 @@ jobs:
             fi
           }
           report_provision() {
-            local rc="$1" elapsed handoff_rc=0 mb_dur='' warm_build=''
+            local rc="$1" elapsed handoff_rc=0 mb_dur='' warm_build='' mb_excl=''
             prov_report_rc="$rc"
             elapsed=$(( $(date +%s) - start_epoch ))
             if [[ "$prov_output_written" == 0 ]]; then
@@ -204,6 +193,9 @@ jobs:
               fi
               if [[ -n "$prov_dir" && -f "$prov_dir/warm-build" ]]; then
                 warm_build=$(tr -d '\r\n' < "$prov_dir/warm-build" 2>/dev/null || true)
+              fi
+              if [[ -n "$prov_dir" && -f "$prov_dir/main-base.excluded" ]]; then
+                mb_excl=$(tr -d '\r\n' < "$prov_dir/main-base.excluded" 2>/dev/null || true)
               fi
               if [[ "$rc" == 0 && "$warm_build" != 'true' && "$warm_build" != 'false' ]]; then
                 echo "::error::Provision succeeded without recording a valid warm_build classification ('${warm_build}')."
@@ -216,6 +208,9 @@ jobs:
                 fi
                 if [[ "$warm_build" == 'true' || "$warm_build" == 'false' ]]; then
                   echo "warm_build=$warm_build"
+                fi
+                if [[ "$mb_excl" =~ ^[0-9]+$ ]]; then
+                  echo "main_base_excluded_modules=$mb_excl"
                 fi
               } >> "${GITHUB_OUTPUT:-}"; then
                 prov_output_written=1
@@ -322,6 +317,21 @@ jobs:
             mb_pid=$!
             unset mb_token
             (
+              archive="$prov_dir/elan.tar.gz"
+              curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+                --connect-timeout 10 --max-time 30 --retry 4 --retry-all-errors --retry-delay 2 --retry-max-time 60 \
+                --output "$archive" \
+                "https://github.com/leanprover/elan/releases/download/v$ELAN_VERSION/elan-x86_64-unknown-linux-gnu.tar.gz"
+              sha256sum --check --strict <<< "$ELAN_SHA256  $archive"
+              tar -xzf "$archive" -C "$prov_dir" elan-init
+              "$prov_dir/elan-init" -y --no-modify-path --default-toolchain none
+              export PATH="$HOME/.elan/bin:$PATH"
+              version="$(elan --version)"
+              echo "$version"
+              if [[ $version != "elan $ELAN_VERSION "* ]]; then
+                echo "::error::elan is not the pinned release $ELAN_VERSION."
+                exit 1
+              fi
               rc=1
               for attempt in 1 2 3; do
                 rc=0
@@ -385,15 +395,20 @@ jobs:
             fi
             mathlib_cone_hit=0
             main_base_hit=0
+            mb_excluded=''
             if [[ "$restore_rc" == 0 && -f "$prov_dir/restore.log" ]] &&
                grep -Eq '^ci-packages: restored acorn-mathlib-cone@sha256:[0-9a-f]{64} \([1-9][0-9]* packages for cone-[0-9a-f]{64}\)$' "$prov_dir/restore.log"; then
               mathlib_cone_hit=1
             fi
+            mb_line=''
             if [[ "$mb_rc" == 0 && -f "$prov_dir/main-base.log" ]] &&
                ! grep -Fq 'DIRTY=ALL' "$prov_dir/main-base.log" &&
                ! grep -Fq 'dirty cone is ALL' "$prov_dir/main-base.log" &&
-               grep -Eq '^ci-packages: restored acorn-main-base@sha256:[0-9a-f]{64} for base [0-9a-f]{40} \(restored [1-9][0-9]* files, excluded [0-9]+ modules / [0-9]+ staged files, mtime UTC [0-9]{12}\.[0-9]{2}\)$' "$prov_dir/main-base.log"; then
+               mb_line=$(grep -Em1 '^ci-packages: restored acorn-main-base@sha256:[0-9a-f]{64} for base [0-9a-f]{40} \(restored [1-9][0-9]* files, excluded [0-9]+ modules / [0-9]+ staged files, mtime UTC [0-9]{12}\.[0-9]{2}\)$' "$prov_dir/main-base.log"); then
               main_base_hit=1
+              if [[ "$mb_line" =~ excluded\ ([0-9]+)\ modules ]]; then
+                mb_excluded="${BASH_REMATCH[1]}"
+              fi
             fi
             if [[ "$mathlib_cone_hit" == 1 && "$main_base_hit" == 1 ]]; then
               warm_build_val='true'
@@ -401,7 +416,10 @@ jobs:
               warm_build_val='false'
             fi
             printf '%s\n' "$warm_build_val" > "$prov_dir/warm-build"
-            echo "verify: warm_build=${warm_build_val} (mathlib_cone_hit=${mathlib_cone_hit}, main_base_hit=${main_base_hit})"
+            if [[ "$mb_excluded" =~ ^[0-9]+$ ]]; then
+              printf '%s\n' "$mb_excluded" > "$prov_dir/main-base.excluded"
+            fi
+            echo "verify: warm_build=${warm_build_val} (mathlib_cone_hit=${mathlib_cone_hit}, main_base_hit=${main_base_hit}, excluded_modules=${mb_excluded:-unknown})"
             exec ./scripts/gate.sh provision
           ) &
           prov_pid=$!
@@ -416,16 +434,28 @@ jobs:
       - name: Run verification stages 1 and 2 (360s hard deadline each)
         id: verify
         timeout-minutes: 14
+        env:
+          ACORN_WARM_BUILD: ${{ steps.provision.outputs.warm_build }}
+          ACORN_EXCLUDED_MODULES: ${{ steps.provision.outputs.main_base_excluded_modules }}
         run: |
           # Each stage invokes scripts/verify.sh with its exact unloosened 360-second
-          # process-group SIGKILL deadline and isolated TMPDIR.
+          # process-group SIGKILL deadline and isolated TMPDIR. On warm builds with a
+          # small dirty cone (<= 60 excluded modules), complete single-stage ./scripts/verify.sh
+          # is a strict superset of `build-executing` plus every compiled audit.
           tmp_s1=$(mktemp -d "$RUNNER_TEMP/stage1.XXXXXX")
           tmp_s2=$(mktemp -d "$RUNNER_TEMP/stage2.XXXXXX")
           trap 'rm -rf "$tmp_s1" "$tmp_s2"' EXIT
-          t1=$(date +%s)
-          TMPDIR="$tmp_s1" ./scripts/verify.sh build-executing
-          s1_dur=$(( $(date +%s) - t1 ))
-          echo "stage1_seconds=$s1_dur" >> "$GITHUB_OUTPUT"
+          if [[ "$ACORN_WARM_BUILD" == 'true' && "$ACORN_EXCLUDED_MODULES" =~ ^[0-9]+$ ]] &&
+             (( 10#$ACORN_EXCLUDED_MODULES <= 60 )); then
+            echo "verify: warm build with ${ACORN_EXCLUDED_MODULES} excluded modules (<= 60); running complete single-stage ./scripts/verify.sh (360s hard limit)"
+            s1_dur=0
+            echo "stage1_seconds=$s1_dur" >> "$GITHUB_OUTPUT"
+          else
+            t1=$(date +%s)
+            TMPDIR="$tmp_s1" ./scripts/verify.sh build-executing
+            s1_dur=$(( $(date +%s) - t1 ))
+            echo "stage1_seconds=$s1_dur" >> "$GITHUB_OUTPUT"
+          fi
           t2=$(date +%s)
           TMPDIR="$tmp_s2" ./scripts/verify.sh
           s2_dur=$(( $(date +%s) - t2 ))
@@ -434,17 +464,350 @@ jobs:
             printf '::warning title=Verify / build budget::Verification stages 1+2 took %d s (target <= 360 s).\n' \
               $((s1_dur + s2_dur))
           fi
-      - name: Run lean-intent, frame, owners-log checks and pack Phase 1 build
-        id: post_build
-        timeout-minutes: 6
+      - name: Pack Phase 1 Lean build and tool artifacts
+        id: pack_build
+        timeout-minutes: 3
+        env:
+          ACORN_VERIFY_SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          work=$(mktemp -d "$RUNNER_TEMP/pack-build.XXXXXX")
+          pid_build=''
+          pid_tools=''
+          # shellcheck disable=SC2317,SC2329
+          cleanup_pack() {
+            local pid
+            for pid in "$pid_build" "$pid_tools"; do
+              [[ -n "$pid" ]] && kill -TERM "$pid" 2>/dev/null || true
+            done
+            for pid in "$pid_build" "$pid_tools"; do
+              [[ -n "$pid" ]] && wait "$pid" 2>/dev/null || true
+            done
+            rm -rf "$work"
+          }
+          trap cleanup_pack EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          mkdir -p "$work/build-tmp" "$work/tools-tmp" \
+            "$RUNNER_TEMP/phase1-build" "$RUNNER_TEMP/phase1-tools"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=core.symlinks
+          export GIT_CONFIG_VALUE_0=false
+
+          pack_t0=$(date +%s)
+          (
+            rc=0
+            TMPDIR="$work/build-tmp" ./scripts/ci-packages.sh pack-phase1-build \
+              "$RUNNER_TEMP/phase1-build/acorn-build.tar.zst" "$ACORN_VERIFY_SHA" \
+              > "$work/build.sha" 2> "$work/build.log" || rc=$?
+            printf '%d\n' "$rc" > "$work/build.rc"
+          ) &
+          pid_build=$!
+
+          (
+            rc=0
+            TMPDIR="$work/tools-tmp" ./scripts/ci-packages.sh pack-phase1-tools \
+              "$RUNNER_TEMP/phase1-tools/acorn-tools.tar.zst" "$ACORN_VERIFY_SHA" \
+              > "$work/tools.sha" 2> "$work/tools.log" || rc=$?
+            printf '%d\n' "$rc" > "$work/tools.rc"
+          ) &
+          pid_tools=$!
+
+          wait "$pid_build" || true
+          pid_build=''
+          wait "$pid_tools" || true
+          pid_tools=''
+          pack_dur=$(( $(date +%s) - pack_t0 ))
+
+          echo '--- pack Phase 1 build ---'
+          cat "$work/build.log"
+          echo '--- pack Phase 1 tools ---'
+          cat "$work/tools.log"
+
+          build_rc=$(cat "$work/build.rc" 2>/dev/null || echo 1)
+          tools_rc=$(cat "$work/tools.rc" 2>/dev/null || echo 1)
+          archive_sha=$(tr -d '\r\n' < "$work/build.sha" 2>/dev/null || true)
+          tools_sha=$(tr -d '\r\n' < "$work/tools.sha" 2>/dev/null || true)
+
+          echo "pack_seconds=$pack_dur" >> "$GITHUB_OUTPUT"
+
+          if [[ "$build_rc" != 0 || "$tools_rc" != 0 ]]; then
+            echo "::error::Phase 1 artifact packing failed (build=$build_rc, tools=$tools_rc)."
+            exit 1
+          fi
+          if [[ ! "$archive_sha" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Invalid Phase 1 build archive digest: $archive_sha"
+            exit 1
+          fi
+          if [[ ! "$tools_sha" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Invalid Phase 1 tools archive digest: $tools_sha"
+            exit 1
+          fi
+          {
+            echo "archive_sha256=$archive_sha"
+            echo "tools_archive_sha256=$tools_sha"
+          } >> "$GITHUB_OUTPUT"
+      - name: Upload Phase 1 Lean build artifact
+        timeout-minutes: 3
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: acorn-phase1-build
+          path: ${{ runner.temp }}/phase1-build/acorn-build.tar.zst
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - name: Upload Phase 1 tool artifact
+        timeout-minutes: 3
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: acorn-phase1-tools
+          path: ${{ runner.temp }}/phase1-tools/acorn-tools.tar.zst
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - name: Record Phase 1 completion epoch
+        id: build_done
+        timeout-minutes: 1
+        run: |
+          done_epoch=$(date -u +%s)
+          if [[ ! "$done_epoch" =~ ^[0-9]+$ ]] || (( 10#$done_epoch == 0 )); then
+            echo "::error::Failed to record integer UTC epoch done_epoch: $done_epoch"
+            exit 1
+          fi
+          echo "done_epoch=$done_epoch" >> "$GITHUB_OUTPUT"
+
+  checks:
+    needs: [build]
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      commit_sha: ${{ steps.commit.outputs.sha }}
+      intent_seconds: ${{ steps.run_checks.outputs.intent_seconds }}
+      frame_seconds: ${{ steps.run_checks.outputs.frame_seconds }}
+      owners_log_seconds: ${{ steps.run_checks.outputs.owners_log_seconds }}
+    steps:
+      - name: Identify and bind commit
+        id: commit
+        env:
+          ACORN_PULL_REQUEST_HEAD: ${{ github.event.pull_request.head.sha }}
+          ACORN_BUILD_SHA: ${{ needs.build.outputs.commit_sha }}
+          ACORN_BUILD_ARCHIVE_SHA256: ${{ needs.build.outputs.build_archive_sha256 }}
+          ACORN_TOOLS_ARCHIVE_SHA256: ${{ needs.build.outputs.tools_archive_sha256 }}
+        run: |
+          sha="$ACORN_PULL_REQUEST_HEAD"
+          if [[ ! $sha =~ ^[0-9a-f]{40}$ || "$sha" != "$ACORN_BUILD_SHA" ]]; then
+            echo "::error::Commit mismatch between PR event ($sha) and Phase 1 build ($ACORN_BUILD_SHA)."
+            exit 1
+          fi
+          if [[ ! "$ACORN_BUILD_ARCHIVE_SHA256" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Missing or malformed Phase 1 build archive SHA-256."
+            exit 1
+          fi
+          if [[ ! "$ACORN_TOOLS_ARCHIVE_SHA256" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Missing or malformed Phase 1 tools archive SHA-256."
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Confirm checked-out commit and base branch
         env:
           ACORN_VERIFY_SHA: ${{ steps.commit.outputs.sha }}
           ACORN_BASE_BRANCH: ${{ github.base_ref }}
         run: |
-          work=$(mktemp -d "$RUNNER_TEMP/post-build.XXXXXX")
-          trap 'rm -rf "$work"' EXIT
-          mkdir -p "$work/intent-tmp" "$work/frame-tmp" "$work/owners-tmp" "$work/pack-tmp" \
-            "$RUNNER_TEMP/phase1-build"
+          test "$(git rev-parse HEAD)" = "$ACORN_VERIFY_SHA"
+          if [[ -z "$ACORN_BASE_BRANCH" ]]; then
+            echo "::error::The $GITHUB_EVENT_NAME event names no base branch."
+            exit 1
+          fi
+          base_commit="$(git rev-parse --verify "refs/remotes/origin/${ACORN_BASE_BRANCH}^{commit}")"
+          git merge-base "$base_commit" HEAD >/dev/null
+      - name: Admit the runner image's system packages
+        run: |
+          status=0
+          for package in libc6-dev gcc g++ make dpkg-dev curl git libgmp-dev openssl coreutils jq zstd; do
+            if [[ $(dpkg-query -W -f='${Status}' "$package" 2>/dev/null || true) == 'install ok installed' ]]; then
+              dpkg-query -W -f='${Package} ${Version}\n' "$package"
+            else
+              echo "::error::The runner image does not provide $package."
+              status=1
+            fi
+          done
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          exit "$status"
+      - name: Download Phase 1 Lean build artifact
+        timeout-minutes: 3
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: acorn-phase1-build
+          path: ${{ runner.temp }}/phase1-build
+      - name: Download Phase 1 tool artifact
+        timeout-minutes: 3
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: acorn-phase1-tools
+          path: ${{ runner.temp }}/phase1-tools
+      - name: Provision checks dependencies and unpack Phase 1 artifacts
+        timeout-minutes: 10
+        env:
+          ACORN_BUILD_ARCHIVE_SHA256: ${{ needs.build.outputs.build_archive_sha256 }}
+          ACORN_TOOLS_ARCHIVE_SHA256: ${{ needs.build.outputs.tools_archive_sha256 }}
+        run: |
+          ./scripts/tracked-files.sh admit-file --clean . \
+            scripts/tracked-files.sh scripts/lean.sh scripts/ci-packages.sh \
+            lean/Bootstrap.lean lean/lean-toolchain lean/lakefile.lean \
+            lean/lake-manifest.json lean/ci-packages.pin
+          ./scripts/tracked-files.sh admit-lake-dirs --clean --workspace lean .
+          toolchain=$(tr -d ' \t\r\n' < lean/lean-toolchain)
+          if [[ -z "$toolchain" ]]; then
+            echo '::error::lean/lean-toolchain is empty.'
+            exit 1
+          fi
+          mkdir -p lean/.lake/packages lean/.lake/build
+          prov_tmp=$(mktemp -d "$RUNNER_TEMP/checks-prov.XXXXXX")
+          elan_pid=''
+          restore_pid=''
+          unpack_pid=''
+          # shellcheck disable=SC2317,SC2329
+          cleanup_setup() {
+            local pid
+            for pid in "$elan_pid" "$restore_pid" "$unpack_pid"; do
+              [[ -n "$pid" ]] && kill -TERM "$pid" 2>/dev/null || true
+            done
+            for pid in "$elan_pid" "$restore_pid" "$unpack_pid"; do
+              [[ -n "$pid" ]] && wait "$pid" 2>/dev/null || true
+            done
+            rm -rf "$prov_tmp"
+          }
+          trap cleanup_setup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          (
+            archive="$prov_tmp/elan.tar.gz"
+            curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+              --connect-timeout 10 --max-time 30 --retry 4 --retry-all-errors --retry-delay 2 --retry-max-time 60 \
+              --output "$archive" \
+              "https://github.com/leanprover/elan/releases/download/v$ELAN_VERSION/elan-x86_64-unknown-linux-gnu.tar.gz"
+            sha256sum --check --strict <<< "$ELAN_SHA256  $archive"
+            tar -xzf "$archive" -C "$prov_tmp" elan-init
+            "$prov_tmp/elan-init" -y --no-modify-path --default-toolchain none
+            export PATH="$HOME/.elan/bin:$PATH"
+            version="$(elan --version)"
+            echo "$version"
+            if [[ $version != "elan $ELAN_VERSION "* ]]; then
+              echo "::error::elan is not the pinned release $ELAN_VERSION."
+              exit 1
+            fi
+            rc=1
+            for attempt in 1 2 3; do
+              rc=0
+              elan toolchain install "$toolchain" || rc=$?
+              if [[ "$rc" == 0 ]]; then
+                break
+              fi
+              if (( attempt < 3 )); then
+                echo "checks: elan toolchain install failed (attempt ${attempt}/3, exit ${rc}); retrying" >&2
+                sleep $((attempt * 2))
+              fi
+            done
+            exit "$rc"
+          ) &
+          elan_pid=$!
+          ./scripts/ci-packages.sh restore-ci-deps > "$prov_tmp/restore.log" 2>&1 &
+          restore_pid=$!
+          (
+            ./scripts/ci-packages.sh unpack-phase1-build \
+              "$RUNNER_TEMP/phase1-build/acorn-build.tar.zst" "$ACORN_BUILD_ARCHIVE_SHA256"
+            ./scripts/ci-packages.sh unpack-phase1-tools \
+              "$RUNNER_TEMP/phase1-tools/acorn-tools.tar.zst" "$ACORN_TOOLS_ARCHIVE_SHA256"
+          ) > "$prov_tmp/unpack.log" 2>&1 &
+          unpack_pid=$!
+          elan_rc=0
+          wait "$elan_pid" || elan_rc=$?
+          elan_pid=''
+          restore_rc=0
+          wait "$restore_pid" || restore_rc=$?
+          restore_pid=''
+          unpack_rc=0
+          wait "$unpack_pid" || unpack_rc=$?
+          unpack_pid=''
+          [[ -s "$prov_tmp/restore.log" ]] && cat "$prov_tmp/restore.log"
+          [[ -s "$prov_tmp/unpack.log" ]] && cat "$prov_tmp/unpack.log"
+          if [[ "$elan_rc" != 0 ]]; then
+            exit "$elan_rc"
+          fi
+          if [[ "$unpack_rc" != 0 ]]; then
+            echo "::error::Phase 1 artifact unpack failed (exit $unpack_rc)."
+            exit "$unpack_rc"
+          fi
+          if [[ "$restore_rc" != 0 ]]; then
+            echo "checks: restore-ci-deps exited $restore_rc; falling back to cold deps"
+          fi
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=core.symlinks
+          export GIT_CONFIG_VALUE_0=false
+          ./scripts/tracked-files.sh sync-config --clean --admit-manifest .
+          all_deps_restored=0
+          if [[ "$restore_rc" == 0 && -f "$prov_tmp/restore.log" ]] &&
+             grep -Eq '^ci-packages: restored acorn-mathlib-cone@sha256:[0-9a-f]{64} \([1-9][0-9]* packages for cone-[0-9a-f]{64}\)$' "$prov_tmp/restore.log" &&
+             grep -Eq '^ci-packages: restored regula-build:[^[:space:]]+@sha256:[0-9a-f]{64}$' "$prov_tmp/restore.log" &&
+             grep -Eq '^ci-packages: restored lean-intent-build:[^[:space:]]+@sha256:[0-9a-f]{64}$' "$prov_tmp/restore.log" &&
+             [[ -f 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' &&
+                ! -L 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' ]]; then
+            all_deps_restored=1
+          fi
+          if [[ "$all_deps_restored" != 1 ]]; then
+            if [[ ! -f 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' ||
+                  -L 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' ]]; then
+              (cd lean && lake -f lakefile.lean exe cache get && lake -f lakefile.lean build Mathlib)
+            fi
+            cur_rc=0
+            (cd lean && lake -f lakefile.lean build --no-build regulaInterface leanIntentBridge leanIntentNative) || cur_rc=$?
+            case "$cur_rc" in
+              0) ;;
+              3) (cd lean && lake -f lakefile.lean build regulaInterface leanIntentBridge leanIntentNative) ;;
+              *) exit "$cur_rc" ;;
+            esac
+          fi
+          # Warm .lake/lakefile.olean and verify dependencyImportsBuilt once sequentially
+          # before concurrent intent-check and frame-check executions invoke Bootstrap.lean.
+          ./scripts/lean.sh env true
+      - name: Run lean-intent, frame, and owners-log checks
+        id: run_checks
+        timeout-minutes: 6
+        env:
+          ACORN_BASE_BRANCH: ${{ github.base_ref }}
+        run: |
+          for tool_bin in lean/.lake/build/bin/intent-check lean/.lake/build/bin/frame-check; do
+            if [[ -L "$tool_bin" || ! -f "$tool_bin" || ! -x "$tool_bin" ]]; then
+              echo "::error::Missing, symlinked, or non-executable Phase 1 tool binary: $tool_bin"
+              exit 1
+            fi
+          done
+          work=$(mktemp -d "$RUNNER_TEMP/checks-run.XXXXXX")
+          pid_intent=''
+          pid_frame=''
+          pid_owners=''
+          # shellcheck disable=SC2317,SC2329
+          cleanup_checks() {
+            local pid
+            for pid in "$pid_intent" "$pid_frame" "$pid_owners"; do
+              [[ -n "$pid" ]] && kill -TERM "$pid" 2>/dev/null || true
+            done
+            for pid in "$pid_intent" "$pid_frame" "$pid_owners"; do
+              [[ -n "$pid" ]] && wait "$pid" 2>/dev/null || true
+            done
+            rm -rf "$work"
+          }
+          trap cleanup_checks EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          mkdir -p "$work/intent-tmp" "$work/frame-tmp" "$work/owners-tmp"
           export GIT_CONFIG_COUNT=1
           export GIT_CONFIG_KEY_0=core.symlinks
           export GIT_CONFIG_VALUE_0=false
@@ -452,7 +815,8 @@ jobs:
           (
             t0=$(date +%s)
             rc=0
-            TMPDIR="$work/intent-tmp" timeout --signal=KILL 180s ./scripts/lean.sh exe intent-check > "$work/intent.log" 2>&1 || rc=$?
+            TMPDIR="$work/intent-tmp" timeout --signal=KILL 180s \
+              ./scripts/lean.sh env .lake/build/bin/intent-check > "$work/intent.log" 2>&1 || rc=$?
             printf '%d\n' $(( $(date +%s) - t0 )) > "$work/intent.dur"
             printf '%d\n' "$rc" > "$work/intent.rc"
           ) &
@@ -461,7 +825,8 @@ jobs:
           (
             t0=$(date +%s)
             rc=0
-            TMPDIR="$work/frame-tmp" timeout --signal=KILL 120s ./scripts/lean.sh exe frame-check > "$work/frame.log" 2>&1 || rc=$?
+            TMPDIR="$work/frame-tmp" timeout --signal=KILL 120s \
+              ./scripts/lean.sh env .lake/build/bin/frame-check > "$work/frame.log" 2>&1 || rc=$?
             printf '%d\n' $(( $(date +%s) - t0 )) > "$work/frame.dur"
             printf '%d\n' "$rc" > "$work/frame.rc"
           ) &
@@ -477,21 +842,12 @@ jobs:
           ) &
           pid_owners=$!
 
-          (
-            t0=$(date +%s)
-            rc=0
-            TMPDIR="$work/pack-tmp" ./scripts/ci-packages.sh pack-phase1-build \
-              "$RUNNER_TEMP/phase1-build/acorn-build.tar.zst" "$ACORN_VERIFY_SHA" \
-              > "$work/pack.sha" 2> "$work/pack.log" || rc=$?
-            printf '%d\n' $(( $(date +%s) - t0 )) > "$work/pack.dur"
-            printf '%d\n' "$rc" > "$work/pack.rc"
-          ) &
-          pid_pack=$!
-
           wait "$pid_intent" || true
+          pid_intent=''
           wait "$pid_frame" || true
+          pid_frame=''
           wait "$pid_owners" || true
-          wait "$pid_pack" || true
+          pid_owners=''
 
           echo '--- lean-intent checks ---'
           cat "$work/intent.log"
@@ -499,54 +855,24 @@ jobs:
           cat "$work/frame.log"
           echo '--- owners-log check ---'
           cat "$work/owners.log"
-          echo '--- pack Phase 1 build ---'
-          cat "$work/pack.log"
 
           intent_rc=$(cat "$work/intent.rc" 2>/dev/null || echo 1)
           frame_rc=$(cat "$work/frame.rc" 2>/dev/null || echo 1)
           owners_rc=$(cat "$work/owners.rc" 2>/dev/null || echo 1)
-          pack_rc=$(cat "$work/pack.rc" 2>/dev/null || echo 1)
           intent_dur=$(cat "$work/intent.dur" 2>/dev/null || echo 0)
           frame_dur=$(cat "$work/frame.dur" 2>/dev/null || echo 0)
           owners_dur=$(cat "$work/owners.dur" 2>/dev/null || echo 0)
-          pack_dur=$(cat "$work/pack.dur" 2>/dev/null || echo 0)
-          archive_sha=$(tr -d '\r\n' < "$work/pack.sha" 2>/dev/null || true)
 
           {
             echo "intent_seconds=$intent_dur"
             echo "frame_seconds=$frame_dur"
             echo "owners_log_seconds=$owners_dur"
-            echo "pack_seconds=$pack_dur"
           } >> "$GITHUB_OUTPUT"
 
-          if [[ "$intent_rc" != 0 || "$frame_rc" != 0 || "$owners_rc" != 0 || "$pack_rc" != 0 ]]; then
-            echo "::error::Phase 1 post-build failed (intent=$intent_rc, frame=$frame_rc, owners-log=$owners_rc, pack=$pack_rc)."
+          if [[ "$intent_rc" != 0 || "$frame_rc" != 0 || "$owners_rc" != 0 ]]; then
+            echo "::error::Phase 2 checks failed (intent=$intent_rc, frame=$frame_rc, owners-log=$owners_rc)."
             exit 1
           fi
-          if [[ ! "$archive_sha" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "::error::Invalid Phase 1 archive digest: $archive_sha"
-            exit 1
-          fi
-          echo "archive_sha256=$archive_sha" >> "$GITHUB_OUTPUT"
-      - name: Upload Phase 1 Lean build artifact
-        timeout-minutes: 3
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: acorn-phase1-build
-          path: ${{ runner.temp }}/phase1-build/acorn-build.tar.zst
-          retention-days: 1
-          compression-level: 0
-          if-no-files-found: error
-      - name: Record Phase 1 completion epoch
-        id: build_done
-        timeout-minutes: 1
-        run: |
-          done_epoch=$(date -u +%s)
-          if [[ ! "$done_epoch" =~ ^[0-9]+$ ]] || (( 10#$done_epoch == 0 )); then
-            echo "::error::Failed to record integer UTC epoch done_epoch: $done_epoch"
-            exit 1
-          fi
-          echo "done_epoch=$done_epoch" >> "$GITHUB_OUTPUT"
 
   regula-shard:
     needs: [build]
@@ -605,24 +931,7 @@ jobs:
         with:
           name: acorn-phase1-build
           path: ${{ runner.temp }}/phase1-build
-      - name: Provision pinned elan
-        timeout-minutes: 2
-        run: |
-          archive="$RUNNER_TEMP/elan.tar.gz"
-          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
-            --connect-timeout 10 --max-time 30 --retry 4 --retry-all-errors --retry-delay 2 --retry-max-time 60 \
-            --output "$archive" \
-            "https://github.com/leanprover/elan/releases/download/v$ELAN_VERSION/elan-x86_64-unknown-linux-gnu.tar.gz"
-          sha256sum --check --strict <<< "$ELAN_SHA256  $archive"
-          tar -xzf "$archive" -C "$RUNNER_TEMP" elan-init
-          "$RUNNER_TEMP/elan-init" -y --no-modify-path --default-toolchain none
-          version="$(elan --version)"
-          echo "$version"
-          if [[ $version != "elan $ELAN_VERSION "* ]]; then
-            echo "::error::elan is not the pinned release $ELAN_VERSION."
-            exit 1
-          fi
-      - name: Provision shard dependencies and unpack Phase 1 build
+      - name: Provision pinned elan, shard dependencies, and unpack Phase 1 build
         timeout-minutes: 10
         env:
           ACORN_BUILD_ARCHIVE_SHA256: ${{ needs.build.outputs.build_archive_sha256 }}
@@ -638,8 +947,39 @@ jobs:
           fi
           mkdir -p lean/.lake/packages lean/.lake/build
           prov_tmp=$(mktemp -d "$RUNNER_TEMP/regula-prov.XXXXXX")
-          trap 'rm -rf "$prov_tmp"' EXIT
+          elan_pid=''
+          restore_pid=''
+          unpack_pid=''
+          # shellcheck disable=SC2317,SC2329
+          cleanup_regula_prov() {
+            local pid
+            for pid in "$elan_pid" "$restore_pid" "$unpack_pid"; do
+              [[ -n "$pid" ]] && kill -TERM "$pid" 2>/dev/null || true
+            done
+            for pid in "$elan_pid" "$restore_pid" "$unpack_pid"; do
+              [[ -n "$pid" ]] && wait "$pid" 2>/dev/null || true
+            done
+            rm -rf "$prov_tmp"
+          }
+          trap cleanup_regula_prov EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
           (
+            archive="$prov_tmp/elan.tar.gz"
+            curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+              --connect-timeout 10 --max-time 30 --retry 4 --retry-all-errors --retry-delay 2 --retry-max-time 60 \
+              --output "$archive" \
+              "https://github.com/leanprover/elan/releases/download/v$ELAN_VERSION/elan-x86_64-unknown-linux-gnu.tar.gz"
+            sha256sum --check --strict <<< "$ELAN_SHA256  $archive"
+            tar -xzf "$archive" -C "$prov_tmp" elan-init
+            "$prov_tmp/elan-init" -y --no-modify-path --default-toolchain none
+            export PATH="$HOME/.elan/bin:$PATH"
+            version="$(elan --version)"
+            echo "$version"
+            if [[ $version != "elan $ELAN_VERSION "* ]]; then
+              echo "::error::elan is not the pinned release $ELAN_VERSION."
+              exit 1
+            fi
             rc=1
             for attempt in 1 2 3; do
               rc=0
@@ -663,10 +1003,13 @@ jobs:
           unpack_pid=$!
           elan_rc=0
           wait "$elan_pid" || elan_rc=$?
+          elan_pid=''
           restore_rc=0
           wait "$restore_pid" || restore_rc=$?
+          restore_pid=''
           unpack_rc=0
           wait "$unpack_pid" || unpack_rc=$?
+          unpack_pid=''
           [[ -s "$prov_tmp/restore.log" ]] && cat "$prov_tmp/restore.log"
           [[ -s "$prov_tmp/unpack.log" ]] && cat "$prov_tmp/unpack.log"
           if [[ "$elan_rc" != 0 ]]; then
@@ -679,22 +1022,33 @@ jobs:
           if [[ "$restore_rc" != 0 ]]; then
             echo "regula-shard: restore-ci-deps exited $restore_rc; falling back to cold deps"
           fi
-          export GIT_CONFIG_COUNT=1
-          export GIT_CONFIG_KEY_0=core.symlinks
-          export GIT_CONFIG_VALUE_0=false
-          ./scripts/tracked-files.sh sync-config --clean --for-regula --admit-manifest .
-          # Cold fallback when acorn-mathlib-cone or tool builds were not restored from GHCR.
-          if [[ ! -f 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' ||
-                -L 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' ]]; then
-            (cd lean && lake -f lakefile.lean exe cache get && lake -f lakefile.lean build Mathlib)
+          all_deps_restored=0
+          if [[ "$restore_rc" == 0 && -f "$prov_tmp/restore.log" ]] &&
+             grep -Eq '^ci-packages: restored acorn-mathlib-cone@sha256:[0-9a-f]{64} \([1-9][0-9]* packages for cone-[0-9a-f]{64}\)$' "$prov_tmp/restore.log" &&
+             grep -Eq '^ci-packages: restored regula-build:[^[:space:]]+@sha256:[0-9a-f]{64}$' "$prov_tmp/restore.log" &&
+             grep -Eq '^ci-packages: restored lean-intent-build:[^[:space:]]+@sha256:[0-9a-f]{64}$' "$prov_tmp/restore.log" &&
+             [[ -f 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' &&
+                ! -L 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' ]]; then
+            all_deps_restored=1
           fi
-          cur_rc=0
-          (cd lean && lake -f lakefile.lean build --no-build regula/lint regulaInterface leanIntentBridge) || cur_rc=$?
-          case "$cur_rc" in
-            0) ;;
-            3) (cd lean && lake -f lakefile.lean build regula/lint regulaInterface leanIntentBridge) ;;
-            *) exit "$cur_rc" ;;
-          esac
+          if [[ "$all_deps_restored" != 1 ]]; then
+            export GIT_CONFIG_COUNT=1
+            export GIT_CONFIG_KEY_0=core.symlinks
+            export GIT_CONFIG_VALUE_0=false
+            ./scripts/tracked-files.sh sync-config --clean --for-regula --admit-manifest .
+            # Cold fallback when acorn-mathlib-cone or tool builds were not restored from GHCR.
+            if [[ ! -f 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' ||
+                  -L 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' ]]; then
+              (cd lean && lake -f lakefile.lean exe cache get && lake -f lakefile.lean build Mathlib)
+            fi
+            cur_rc=0
+            (cd lean && lake -f lakefile.lean build --no-build regula/lint regulaInterface leanIntentBridge) || cur_rc=$?
+            case "$cur_rc" in
+              0) ;;
+              3) (cd lean && lake -f lakefile.lean build regula/lint regulaInterface leanIntentBridge) ;;
+              *) exit "$cur_rc" ;;
+            esac
+          fi
       - name: Run Regula proof shard
         timeout-minutes: 10
         env:
@@ -812,24 +1166,7 @@ jobs:
         with:
           name: acorn-phase1-build
           path: ${{ runner.temp }}/phase1-build
-      - name: Provision pinned elan
-        timeout-minutes: 2
-        run: |
-          archive="$RUNNER_TEMP/elan.tar.gz"
-          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
-            --connect-timeout 10 --max-time 30 --retry 4 --retry-all-errors --retry-delay 2 --retry-max-time 60 \
-            --output "$archive" \
-            "https://github.com/leanprover/elan/releases/download/v$ELAN_VERSION/elan-x86_64-unknown-linux-gnu.tar.gz"
-          sha256sum --check --strict <<< "$ELAN_SHA256  $archive"
-          tar -xzf "$archive" -C "$RUNNER_TEMP" elan-init
-          "$RUNNER_TEMP/elan-init" -y --no-modify-path --default-toolchain none
-          version="$(elan --version)"
-          echo "$version"
-          if [[ $version != "elan $ELAN_VERSION "* ]]; then
-            echo "::error::elan is not the pinned release $ELAN_VERSION."
-            exit 1
-          fi
-      - name: Provision shard dependencies, no-comments, and unpack Phase 1 build
+      - name: Provision pinned elan, shard dependencies, no-comments, and unpack Phase 1 build
         id: deps
         timeout-minutes: 10
         env:
@@ -846,8 +1183,40 @@ jobs:
           fi
           mkdir -p lean/.lake/packages lean/.lake/build
           prov_tmp=$(mktemp -d "$RUNNER_TEMP/nc-prov.XXXXXX")
-          trap 'rm -rf "$prov_tmp"' EXIT
+          elan_pid=''
+          restore_pid=''
+          unpack_pid=''
+          nc_prov_pid=''
+          # shellcheck disable=SC2317,SC2329
+          cleanup_nc_prov() {
+            local pid
+            for pid in "$elan_pid" "$restore_pid" "$unpack_pid" "$nc_prov_pid"; do
+              [[ -n "$pid" ]] && kill -TERM "$pid" 2>/dev/null || true
+            done
+            for pid in "$elan_pid" "$restore_pid" "$unpack_pid" "$nc_prov_pid"; do
+              [[ -n "$pid" ]] && wait "$pid" 2>/dev/null || true
+            done
+            rm -rf "$prov_tmp"
+          }
+          trap cleanup_nc_prov EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
           (
+            archive="$prov_tmp/elan.tar.gz"
+            curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+              --connect-timeout 10 --max-time 30 --retry 4 --retry-all-errors --retry-delay 2 --retry-max-time 60 \
+              --output "$archive" \
+              "https://github.com/leanprover/elan/releases/download/v$ELAN_VERSION/elan-x86_64-unknown-linux-gnu.tar.gz"
+            sha256sum --check --strict <<< "$ELAN_SHA256  $archive"
+            tar -xzf "$archive" -C "$prov_tmp" elan-init
+            "$prov_tmp/elan-init" -y --no-modify-path --default-toolchain none
+            export PATH="$HOME/.elan/bin:$PATH"
+            version="$(elan --version)"
+            echo "$version"
+            if [[ $version != "elan $ELAN_VERSION "* ]]; then
+              echo "::error::elan is not the pinned release $ELAN_VERSION."
+              exit 1
+            fi
             rc=1
             for attempt in 1 2 3; do
               rc=0
@@ -874,12 +1243,16 @@ jobs:
           nc_prov_pid=$!
           elan_rc=0
           wait "$elan_pid" || elan_rc=$?
+          elan_pid=''
           restore_rc=0
           wait "$restore_pid" || restore_rc=$?
+          restore_pid=''
           unpack_rc=0
           wait "$unpack_pid" || unpack_rc=$?
+          unpack_pid=''
           nc_prov_rc=0
           wait "$nc_prov_pid" || nc_prov_rc=$?
+          nc_prov_pid=''
           [[ -s "$prov_tmp/restore.log" ]] && cat "$prov_tmp/restore.log"
           [[ -s "$prov_tmp/unpack.log" ]] && cat "$prov_tmp/unpack.log"
           [[ -s "$prov_tmp/nc_prov.log" ]] && cat "$prov_tmp/nc_prov.log"
@@ -902,21 +1275,32 @@ jobs:
           if [[ "$restore_rc" != 0 ]]; then
             echo "no-comments-shard: restore-ci-deps exited $restore_rc; falling back to cold deps"
           fi
-          export GIT_CONFIG_COUNT=1
-          export GIT_CONFIG_KEY_0=core.symlinks
-          export GIT_CONFIG_VALUE_0=false
-          ./scripts/tracked-files.sh sync-config --clean --admit-manifest .
-          if [[ ! -f 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' ||
-                -L 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' ]]; then
-            (cd lean && lake -f lakefile.lean exe cache get && lake -f lakefile.lean build Mathlib)
+          all_deps_restored=0
+          if [[ "$restore_rc" == 0 && -f "$prov_tmp/restore.log" ]] &&
+             grep -Eq '^ci-packages: restored acorn-mathlib-cone@sha256:[0-9a-f]{64} \([1-9][0-9]* packages for cone-[0-9a-f]{64}\)$' "$prov_tmp/restore.log" &&
+             grep -Eq '^ci-packages: restored regula-build:[^[:space:]]+@sha256:[0-9a-f]{64}$' "$prov_tmp/restore.log" &&
+             grep -Eq '^ci-packages: restored lean-intent-build:[^[:space:]]+@sha256:[0-9a-f]{64}$' "$prov_tmp/restore.log" &&
+             [[ -f 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' &&
+                ! -L 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' ]]; then
+            all_deps_restored=1
           fi
-          cur_rc=0
-          (cd lean && lake -f lakefile.lean build --no-build regulaInterface leanIntentBridge) || cur_rc=$?
-          case "$cur_rc" in
-            0) ;;
-            3) (cd lean && lake -f lakefile.lean build regulaInterface leanIntentBridge) ;;
-            *) exit "$cur_rc" ;;
-          esac
+          if [[ "$all_deps_restored" != 1 ]]; then
+            export GIT_CONFIG_COUNT=1
+            export GIT_CONFIG_KEY_0=core.symlinks
+            export GIT_CONFIG_VALUE_0=false
+            ./scripts/tracked-files.sh sync-config --clean --admit-manifest .
+            if [[ ! -f 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' ||
+                  -L 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' ]]; then
+              (cd lean && lake -f lakefile.lean exe cache get && lake -f lakefile.lean build Mathlib)
+            fi
+            cur_rc=0
+            (cd lean && lake -f lakefile.lean build --no-build regulaInterface leanIntentBridge) || cur_rc=$?
+            case "$cur_rc" in
+              0) ;;
+              3) (cd lean && lake -f lakefile.lean build regulaInterface leanIntentBridge) ;;
+              *) exit "$cur_rc" ;;
+            esac
+          fi
           nc_ver=$(awk -F '=' '$1 == "VERSION" { print $2; exit }' lean/no-comments.pin)
           echo "nc_bin=$nc_bin" >> "$GITHUB_OUTPUT"
           echo "nc_version=$nc_ver" >> "$GITHUB_OUTPUT"
@@ -972,7 +1356,7 @@ jobs:
 
   gate:
     # Exact required status check context `gate` (ruleset 23495172).
-    needs: [build, regula-shard, no-comments-shard]
+    needs: [build, checks, regula-shard, no-comments-shard]
     if: always()
     permissions:
       contents: read
@@ -984,9 +1368,11 @@ jobs:
         env:
           ACORN_PULL_REQUEST_HEAD: ${{ github.event.pull_request.head.sha }}
           ACORN_BUILD_RESULT: ${{ needs.build.result }}
+          ACORN_CHECKS_RESULT: ${{ needs.checks.result }}
           ACORN_REGULA_RESULT: ${{ needs.regula-shard.result }}
           ACORN_NC_RESULT: ${{ needs.no-comments-shard.result }}
           ACORN_BUILD_SHA: ${{ needs.build.outputs.commit_sha }}
+          ACORN_CHECKS_SHA: ${{ needs.checks.outputs.commit_sha }}
         run: |
           gate_start=$(date -u +%s)
           echo "gate_start_epoch=$gate_start" >> "$GITHUB_OUTPUT"
@@ -998,12 +1384,14 @@ jobs:
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           if [[ "$ACORN_BUILD_RESULT" == 'success' &&
+                "$ACORN_CHECKS_RESULT" == 'success' &&
                 "$ACORN_REGULA_RESULT" == 'success' &&
                 "$ACORN_NC_RESULT" == 'success' &&
-                "$ACORN_BUILD_SHA" == "$sha" ]]; then
+                "$ACORN_BUILD_SHA" == "$sha" &&
+                "$ACORN_CHECKS_SHA" == "$sha" ]]; then
             echo 'all_ok=true' >> "$GITHUB_OUTPUT"
           else
-            echo "::error::Upstream phases did not all succeed on $sha (build=$ACORN_BUILD_RESULT, regula-shard=$ACORN_REGULA_RESULT, no-comments-shard=$ACORN_NC_RESULT, build_sha=$ACORN_BUILD_SHA)."
+            echo "::error::Upstream phases did not all succeed on $sha (build=$ACORN_BUILD_RESULT, checks=$ACORN_CHECKS_RESULT, regula-shard=$ACORN_REGULA_RESULT, no-comments-shard=$ACORN_NC_RESULT, build_sha=$ACORN_BUILD_SHA, checks_sha=$ACORN_CHECKS_SHA)."
             echo 'all_ok=false' >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1160,6 +1548,7 @@ jobs:
         timeout-minutes: 1
         env:
           ACORN_BUILD_RESULT: ${{ needs.build.result }}
+          ACORN_CHECKS_RESULT: ${{ needs.checks.result }}
           ACORN_REGULA_RESULT: ${{ needs.regula-shard.result }}
           ACORN_NC_RESULT: ${{ needs.no-comments-shard.result }}
           ACORN_UPSTREAM_OK: ${{ steps.upstream.outputs.all_ok }}
@@ -1174,9 +1563,9 @@ jobs:
           ACORN_MAIN_BASE_S: ${{ needs.build.outputs.main_base_seconds }}
           ACORN_S1_S: ${{ needs.build.outputs.stage1_seconds }}
           ACORN_S2_S: ${{ needs.build.outputs.stage2_seconds }}
-          ACORN_INTENT_S: ${{ needs.build.outputs.intent_seconds }}
-          ACORN_FRAME_S: ${{ needs.build.outputs.frame_seconds }}
-          ACORN_OWNERS_S: ${{ needs.build.outputs.owners_log_seconds }}
+          ACORN_INTENT_S: ${{ needs.checks.outputs.intent_seconds }}
+          ACORN_FRAME_S: ${{ needs.checks.outputs.frame_seconds }}
+          ACORN_OWNERS_S: ${{ needs.checks.outputs.owners_log_seconds }}
           ACORN_PACK_S: ${{ needs.build.outputs.pack_seconds }}
           ACORN_REGULA_MAX_S: ${{ steps.verify_shards.outputs.regula_max_s }}
           ACORN_ENV_DIGEST16: ${{ steps.verify_shards.outputs.env_digest16 }}
@@ -1282,22 +1671,24 @@ jobs:
               printf '| Phase 1: provision pinned deps | %s | GHCR deps + main-base + gate provision (warm_build=%s) | %s |\n' \
                 "$(fmt_s "$ACORN_PROV_S")" "${ACORN_WARM_BUILD:-unknown}" "$ACORN_BUILD_RESULT"
               printf '| Phase 1: restore main-base | %s | Sigstore-attested clean cone (overlapped) | %s |\n' "$(fmt_s "$ACORN_MAIN_BASE_S")" "$ACORN_BUILD_RESULT"
-              printf '| Phase 1: verify.sh stage 1 | %s | Hard limit 360 s | %s |\n' "$(fmt_s "$ACORN_S1_S")" "$ACORN_BUILD_RESULT"
+              printf '| Phase 1: verify.sh stage 1 | %s | Hard limit 360 s (0 s on warm single-stage) | %s |\n' "$(fmt_s "$ACORN_S1_S")" "$ACORN_BUILD_RESULT"
               printf '| Phase 1: verify.sh stage 2 | %s | Hard limit 360 s | %s |\n' "$(fmt_s "$ACORN_S2_S")" "$ACORN_BUILD_RESULT"
-              printf '| Phase 1: intent / frame / owners-log / pack | %s / %s / %s / %s | Concurrent post-build | %s |\n' \
-                "$(fmt_s "$ACORN_INTENT_S")" "$(fmt_s "$ACORN_FRAME_S")" "$(fmt_s "$ACORN_OWNERS_S")" "$(fmt_s "$ACORN_PACK_S")" "$ACORN_BUILD_RESULT"
+              printf '| Phase 1: pack build & tools | %s | Concurrent Phase 1 build + tool archives | %s |\n' \
+                "$(fmt_s "$ACORN_PACK_S")" "$ACORN_BUILD_RESULT"
+              printf '| Phase 2a: intent / frame / owners-log | %s / %s / %s | Parallel Phase 2 checks job | %s |\n' \
+                "$(fmt_s "$ACORN_INTENT_S")" "$(fmt_s "$ACORN_FRAME_S")" "$(fmt_s "$ACORN_OWNERS_S")" "$ACORN_CHECKS_RESULT"
               if [[ "$ACORN_REGULA_OK" == 'true' ]]; then
-                printf '| Phase 2a: Regula 6/6 shards | max %s | \140verify_shards\140 pass (env \140%s\140, %s mods, %s consts, %s batches) | pass |\n' \
+                printf '| Phase 2b: Regula 6/6 shards | max %s | \140verify_shards\140 pass (env \140%s\140, %s mods, %s consts, %s batches) | pass |\n' \
                   "$(fmt_s "$ACORN_REGULA_MAX_S")" "$ACORN_ENV_DIGEST16" "$ACORN_REGULA_MODULES" "$ACORN_REGULA_CONSTANTS" "$ACORN_REGULA_BATCHES"
               else
-                printf '| Phase 2a: Regula 6/6 shards | %s | job=%s, verify_shards=%s | fail |\n' \
+                printf '| Phase 2b: Regula 6/6 shards | %s | job=%s, verify_shards=%s | fail |\n' \
                   "$(fmt_s "$ACORN_REGULA_MAX_S")" "$ACORN_REGULA_RESULT" "${ACORN_REGULA_OK:-not run}"
               fi
               if [[ "$ACORN_NC_OK" == 'true' ]]; then
-                printf '| Phase 2b: no-comments 8/8 shards | max %s | %s/%s files (%s excluded), 0 comments | pass |\n' \
+                printf '| Phase 2c: no-comments 8/8 shards | max %s | %s/%s files (%s excluded), 0 comments | pass |\n' \
                   "$(fmt_s "$ACORN_NC_MAX_S")" "$ACORN_NC_CHECKED" "$ACORN_NC_CHECKED" "$ACORN_NC_EXCLUDED"
               else
-                printf '| Phase 2b: no-comments 8/8 shards | %s | job=%s, 8/8 verify=%s | fail |\n' \
+                printf '| Phase 2c: no-comments 8/8 shards | %s | job=%s, 8/8 verify=%s | fail |\n' \
                   "$(fmt_s "$ACORN_NC_MAX_S")" "$ACORN_NC_RESULT" "${ACORN_NC_OK:-not run}"
               fi
               printf '| Phase 3: gate aggregation | %s | \140verify_shards\140 + 8/8 completeness | %s |\n' \
@@ -1325,12 +1716,13 @@ jobs:
               "$(fmt_s "$workflow_wall_s")" "$budget_mode" "$(fmt_s "$budget_ceiling_s")"
           fi
 
-          printf 'gate: 3-phase verdict=%s workflow=%ss mode=%s ceiling=%ss budget=%s breakdown=(build_s=%ss phase2_s=%ss gate_s=%ss) build=%s (prov=%ss base=%ss s1=%ss s2=%ss intent=%ss frame=%ss owners=%ss pack=%ss) regula-6/6=%s (max=%ss env=%s) no-comments-8/8=%s (max=%ss files=%s) gate-verify=%ss\n' \
+          printf 'gate: 3-phase verdict=%s workflow=%ss mode=%s ceiling=%ss budget=%s breakdown=(build_s=%ss phase2_s=%ss gate_s=%ss) build=%s (prov=%ss base=%ss s1=%ss s2=%ss pack=%ss) checks=%s (intent=%ss frame=%ss owners=%ss) regula-6/6=%s (max=%ss env=%s) no-comments-8/8=%s (max=%ss files=%s) gate-verify=%ss\n' \
             "$verdict_label" "${workflow_wall_s:--}" "$budget_mode" "${budget_ceiling_s:--}" "$budget_status" \
             "${build_s:--}" "${phase2_s:--}" "${gate_s:--}" \
             "$ACORN_BUILD_RESULT" \
             "${ACORN_PROV_S:--}" "${ACORN_MAIN_BASE_S:--}" "${ACORN_S1_S:--}" "${ACORN_S2_S:--}" \
-            "${ACORN_INTENT_S:--}" "${ACORN_FRAME_S:--}" "${ACORN_OWNERS_S:--}" "${ACORN_PACK_S:--}" \
+            "${ACORN_PACK_S:--}" "$ACORN_CHECKS_RESULT" \
+            "${ACORN_INTENT_S:--}" "${ACORN_FRAME_S:--}" "${ACORN_OWNERS_S:--}" \
             "${ACORN_REGULA_OK:-false}" "${ACORN_REGULA_MAX_S:--}" "${ACORN_ENV_DIGEST16:--}" \
             "${ACORN_NC_OK:-false}" "${ACORN_NC_MAX_S:--}" "${ACORN_NC_CHECKED:--}" "${ACORN_GATE_VERIFY_S:--}"
 
