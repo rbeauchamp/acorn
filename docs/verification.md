@@ -1538,6 +1538,23 @@ Neither the absence of a run nor a failed run is by itself the result of a
 check. Each attempt of a run is read by its own logs, and a head with no run at
 all has no verdict of any check.
 
+The path-filtered [host-apps workflow](../.github/workflows/verify-host-apps.yml)
+runs on pull requests whose changed paths match its host-app, tooling, or
+CI-package filters (including `lean/ci-packages.pin` and
+`scripts/ci-packages.sh`) on `ubuntu-24.04` with read access to contents only,
+no secrets, no Actions cache, pinned actions/checkout with credentials disabled,
+and a 35-minute job ceiling. It checks out the exact head commit with full
+history, admits the runner image's system packages (including jq and zstd),
+provisions the SHA-256-pinned elan release, and runs the same overlapped
+read-only provisioning and artifact restoration as Phase 1 above (admitting the
+pin and provisioning scripts and `lean/.lake` containment, overlapping
+`elan toolchain install`, `./scripts/ci-packages.sh restore-ci-deps` with cold
+fallback, `./scripts/ci-packages.sh restore-main-base` under a 300-second hard
+limit, `./scripts/ci-packages.sh provision-no-comments`, and
+`./scripts/shellcheck.sh provision`, then running `./scripts/gate.sh provision`
+within a 12-minute step ceiling) before running `./scripts/verify-host-apps.sh`
+within a 22-minute step ceiling.
+
 In a local `./scripts/gate.sh` run (including the no-mistakes pipeline's Test
 step), what the run says about the checks is read in the `gate:` lines that the
 head's own script prints. Each of these lines ends with the time of day and the
