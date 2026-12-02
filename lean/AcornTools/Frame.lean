@@ -175,6 +175,9 @@ def Pin.text (pin : Pin) : String :=
       pin.free.toList.map (s!"free {·}") ++ pin.stop.toList.map (s!"stop {·}") ++
       sorted.toList.map (fun entry => s!"pin {entry.2} {entry.1}")) ++ "\n"
 
+def isSha256Hex (value : String) : Bool :=
+  value.length == 64 && value.toList.all (fun c => c.isDigit || ('a' ≤ c && c ≤ 'f'))
+
 def Pin.parse (text : String) : Except String Pin := do
   let mut target : Option Name := none
   let mut home : Option Name := none
@@ -183,13 +186,23 @@ def Pin.parse (text : String) : Except String Pin := do
     match line.splitOn " " with
     | ["target", name] =>
       if target.isSome then throw "two target lines"
+      if name.isEmpty then throw "empty target name"
       target := some name.toName
     | ["module", name] =>
       if home.isSome then throw "two module lines"
+      if name.isEmpty then throw "empty module name"
       home := some name.toName
-    | ["free", name] => pin := { pin with free := pin.free.push name.toName }
-    | ["stop", name] => pin := { pin with stop := pin.stop.push name.toName }
-    | ["pin", digest, name] => pin := { pin with pins := pin.pins.push (name.toName, digest) }
+    | ["free", name] =>
+      if name.isEmpty then throw "empty free name"
+      pin := { pin with free := pin.free.push name.toName }
+    | ["stop", name] =>
+      if name.isEmpty then throw "empty stop name"
+      pin := { pin with stop := pin.stop.push name.toName }
+    | ["pin", digest, name] =>
+      unless isSha256Hex digest do
+        throw s!"malformed pin digest: {digest}"
+      if name.isEmpty then throw "empty pinned declaration name"
+      pin := { pin with pins := pin.pins.push (name.toName, digest) }
     | _ => throw s!"a line that is none of the five statements: {line}"
   match target, home with
   | some found, some declaring => return { pin with target := found, home := declaring }
@@ -225,6 +238,8 @@ def verify (file : System.FilePath) : IO Bool := do
   let mut same := true
   let mut pinned : NameSet := {}
   for (name, digest) in pin.pins do
+    if pinned.contains name then
+      throw (IO.userError s!"{file}: duplicate pin for {name}")
     pinned := pinned.insert name
     match now[name]? with
     | none =>
@@ -243,23 +258,109 @@ def verify (file : System.FilePath) : IO Bool := do
     {now.size} in the frame, {verdict}"
   return same
 
-def pinFiles : IO (Array System.FilePath) := do
-  let prefixPath := "AcornVerif/Targets/"
-  let tracked ← AcornTrackedFiles.listTracked "." "lean/"
+private def hasPrefix (s pfx : String) : Bool :=
+  pfx.toList.isPrefixOf s.toList
+
+private def hasSuffix (s sfx : String) : Bool :=
+  sfx.toList.isSuffixOf s.toList
+
+private def dropPrefixChars (s pfx : String) : String :=
+  String.ofList (s.toList.drop pfx.toList.length)
+
+def classifyTargetEntries (prefixPath : String) (tracked : List String) :
+    Except String (Bool × List String) := do
   let mut sawTarget := false
-  let mut files : Array System.FilePath := #[]
+  let mut frames : List String := []
   for rel in tracked do
-    if rel.startsWith prefixPath then
+    if hasPrefix rel prefixPath then
       sawTarget := true
-      let name := (rel.drop prefixPath.length).toString
-      if name.isEmpty || name.contains '/' then
-        throw (IO.userError s!"AcornVerif/Targets/{name} is neither a regular file ending in .lean \
-          nor a regular file ending in .frame")
-      if name.endsWith ".frame" then
-        files := files.push ("AcornVerif" / "Targets" / name)
-      else unless name.endsWith ".lean" do
-        throw (IO.userError s!"AcornVerif/Targets/{name} is neither a regular file ending in .lean \
-          nor a regular file ending in .frame")
+      let name := dropPrefixChars rel prefixPath
+      if name.isEmpty || name.toList.contains '/' then
+        throw s!"{prefixPath}{name} is neither a regular file ending in .lean \
+          nor a regular file ending in .frame"
+      if hasSuffix name ".frame" then
+        frames := name :: frames
+      else unless hasSuffix name ".lean" do
+        throw s!"{prefixPath}{name} is neither a regular file ending in .lean \
+          nor a regular file ending in .frame"
+  return (sawTarget, frames.reverse)
+
+def checkTargetDirEntries (prefixPath : String) (trackedEntries diskEntries : List String) :
+    Except String Unit := do
+  for name in diskEntries do
+    if name.isEmpty || name.toList.contains '/' || name == "." || name == ".." then
+      throw s!"{prefixPath}{name} is neither a regular file ending in .lean \
+        nor a regular file ending in .frame"
+    unless hasSuffix name ".lean" || hasSuffix name ".frame" do
+      throw s!"{prefixPath}{name} is neither a regular file ending in .lean \
+        nor a regular file ending in .frame"
+    unless trackedEntries.contains (prefixPath ++ name) do
+      throw s!"{prefixPath}{name} is an untracked file under {prefixPath}"
+
+private def stripNewline (text : String) : String :=
+  (text.dropEndWhile fun c => c == '\n' || c == '\r').toString
+
+private def verifiedRepoRoot : IO System.FilePath := do
+  let topOut ← IO.Process.output {
+    cmd := "git", args := #["--no-optional-locks", "-C", ".", "rev-parse", "--show-toplevel"],
+    stdin := .null }
+  unless topOut.exitCode == 0 do
+    throw (IO.userError s!"git rev-parse --show-toplevel failed in lean directory: {topOut.stderr}")
+  let realRoot ← IO.FS.realPath (stripNewline topOut.stdout)
+  let realLean ← IO.FS.realPath "."
+  unless realLean == realRoot / "lean" do
+    throw (IO.userError "git root mismatch in lean directory")
+  return realRoot
+
+private def scanPackagePinFiles (pkgDir : System.FilePath) (expectedPrefix : String)
+    (pinDirBase : System.FilePath) : IO (Bool × Array System.FilePath) := do
+  let prefixPath := "AcornVerif/Targets/"
+  let tracked ← AcornTrackedFiles.listTracked pkgDir expectedPrefix
+  let (sawTarget, frameNames) ← IO.ofExcept (classifyTargetEntries prefixPath tracked.toList)
+  let targetsDir := pkgDir / "AcornVerif" / "Targets"
+  if (← AcornArtifacts.symlinkMetadata? targetsDir).isSome then
+    let checkedDir ← AcornArtifacts.ensureNoSymlinkChain pkgDir ["AcornVerif", "Targets"] true
+    let entries ← checkedDir.readDir
+    let mut diskNames : List String := []
+    for entry in entries do
+      let entryName := entry.fileName
+      let entryMeta ← (checkedDir / entryName).symlinkMetadata
+      unless entryMeta.type == .file do
+        throw (IO.userError
+          s!"{targetsDir / entryName} is neither a regular file ending in .lean \
+            nor a regular file ending in .frame")
+      diskNames := entryName :: diskNames
+    IO.ofExcept (checkTargetDirEntries prefixPath tracked.toList diskNames.reverse)
+  let mut files : Array System.FilePath := #[]
+  for name in frameNames do
+    files := files.push (pinDirBase / name)
+  return (sawTarget, files)
+
+def pinFiles : IO (Array System.FilePath) := do
+  let (rootSaw, rootFiles) ← scanPackagePinFiles "." "lean/" ("AcornVerif" / "Targets")
+  let mut sawTarget := rootSaw
+  let mut files := rootFiles
+  if let some pkgsMeta ← AcornArtifacts.symlinkMetadata? "../packages" then
+    unless pkgsMeta.type == .dir do
+      throw (IO.userError "non-directory local workspace root: ../packages")
+    let realRoot ← verifiedRepoRoot
+    let realPackages ← IO.FS.realPath "../packages"
+    unless realPackages == realRoot / "packages" do
+      throw (IO.userError "../packages resolves outside repository")
+    for wp in AcornModuleInventory.localVerificationPackages do
+      let wpDir : System.FilePath := wp.relFromLean
+      if let some wpMeta ← AcornArtifacts.symlinkMetadata? wpDir then
+        unless wpMeta.type == .dir do
+          throw (IO.userError s!"non-directory local verification package: {wpDir}")
+        let realWp ← IO.FS.realPath wpDir
+        unless realWp == realPackages / wp.dirName do
+          throw (IO.userError s!"local verification package {wpDir} resolves outside {realPackages}")
+        if (← AcornArtifacts.symlinkMetadata? (wpDir / ".git")).isSome then
+          throw (IO.userError s!"local verification package {wpDir} must not contain nested .git")
+        let (wpSaw, wpFiles) ←
+          scanPackagePinFiles wpDir wp.repoPrefix (wpDir / "AcornVerif" / "Targets")
+        if wpSaw then sawTarget := true
+        files := files ++ wpFiles
   unless sawTarget do
     throw (IO.userError "no tracked files under AcornVerif/Targets")
   return files.qsort (·.toString < ·.toString)
@@ -313,12 +414,38 @@ def run (args : List String) : IO UInt32 := do
 private theorem selfCheck_isOwnedPackage :
     isOwnedPackage none none = true ∧
     isOwnedPackage (some `«acorn-contracts») none = true ∧
+    isOwnedPackage (some `«acorn-contracts-exec») none = true ∧
+    isOwnedPackage (some `«acorn-contracts-verif») none = true ∧
+    isOwnedPackage (some `«acorn-worlds») none = true ∧
     isOwnedPackage (some `«acorn-primitives») none = true ∧
     isOwnedPackage (some `mathlib) none = false ∧
     isOwnedPackage (some `«lean-intent») none = false ∧
     isOwnedPackage (some `regula) none = false ∧
     isOwnedPackage (some `mathlib) (some `mathlib) = true :=
-  ⟨rfl, by decide, by decide, by decide, by decide, by decide, by decide⟩
+  ⟨rfl, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
+
+private theorem selfCheck_targetPinDiscovery :
+    let pfx := "AcornVerif/Targets/"
+    let digest := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    (classifyTargetEntries pfx
+      ["AcornVerif/Targets/LearnedStateAcorn.lean",
+       "AcornVerif/Targets/LearnedStateAcorn.frame",
+       "AcornVerif/Kernel.lean"]).toOption = some (true, ["LearnedStateAcorn.frame"]) ∧
+    (classifyTargetEntries pfx ["AcornVerif/Targets/Sub/Bad.frame"]).isOk = false ∧
+    (classifyTargetEntries pfx ["AcornVerif/Targets/Bad.txt"]).isOk = false ∧
+    (checkTargetDirEntries pfx
+      ["AcornVerif/Targets/LearnedStateAcorn.lean", "AcornVerif/Targets/LearnedStateAcorn.frame"]
+      ["LearnedStateAcorn.lean", "LearnedStateAcorn.frame"]).isOk = true ∧
+    (checkTargetDirEntries pfx
+      ["AcornVerif/Targets/LearnedStateAcorn.lean"]
+      ["LearnedStateAcorn.lean", "Untracked.frame"]).isOk = false ∧
+    (checkTargetDirEntries pfx
+      ["AcornVerif/Targets/LearnedStateAcorn.lean"]
+      ["LearnedStateAcorn.lean", "Extra.txt"]).isOk = false ∧
+    isSha256Hex digest = true ∧
+    isSha256Hex "0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef" = false ∧
+    isSha256Hex "short" = false := by
+  decide
 
 end AcornFrameCheck
 

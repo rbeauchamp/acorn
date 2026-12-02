@@ -237,10 +237,66 @@ private def moduleFromRelC (relParts : List String) : Except String Name := do
     throw s!"empty module segment in {String.intercalate "/" relParts}"
   return modParts.foldl Name.str .anonymous
 
+public def localDepTraceAllowed (isLocalExec isStrictAudited : Bool) (modName : Name)
+    (hostApps : Bool) : Except String Bool := do
+  if isStrictAudited then
+    return true
+  if isLocalExec && AcornModuleInventory.nativeModule modName &&
+      (hostApps || !AcornModuleInventory.isDeferredHostAppModule modName) then
+    throw s!"local executing module {formatName modName} bypassed strict native audit"
+  return false
+
+private def isLocalExecutingDep (dep : AcornArtifacts.LockedDep) : Bool :=
+  dep.isLocalWorkspace &&
+    (AcornModuleInventory.localWorkspacePackageByDir? dep.dirName).any (·.tier.isExecuting)
+
+private def discoverLocalExecutingNativeModules (ctx : AcornArtifacts.GuardContext)
+    (allRootModules : Array Name) (hostApps : Bool) : IO (Array Name × NameMap Name) := do
+  let declaredLocalDirs := (ctx.deps.filter (·.isLocalWorkspace)).toList.map (·.dirName)
+  if let some pkgsMeta ← AcornArtifacts.symlinkMetadata? "../packages" then
+    unless pkgsMeta.type == .dir do
+      throw (IO.userError "native boundary: non-directory local workspace root ../packages")
+    let realRoot ← IO.FS.realPath ".."
+    let realPackages ← IO.FS.realPath "../packages"
+    unless realPackages == realRoot / "packages" do
+      throw (IO.userError "native boundary: ../packages resolves outside repository")
+    for wp in AcornModuleInventory.localExecutingPackages do
+      let wpDir : System.FilePath := wp.relFromLean
+      if let some wpMeta ← AcornArtifacts.symlinkMetadata? wpDir then
+        unless wpMeta.type == .dir do
+          throw (IO.userError s!"native boundary: non-directory local package {wpDir}")
+        let realWp ← IO.FS.realPath wpDir
+        unless realWp == realPackages / wp.dirName do
+          throw (IO.userError s!"native boundary: local package {wpDir} resolves outside {realPackages}")
+        if (← AcornArtifacts.symlinkMetadata? (wpDir / ".git")).isSome then
+          throw (IO.userError s!"native boundary: local package {wpDir} must not contain nested .git")
+        unless declaredLocalDirs.contains wp.dirName do
+          throw (IO.userError
+            s!"native boundary: local executing package packages/{wp.dirName} is absent from lake-manifest.json")
+  let mut seeded : Array Name := #[]
+  let mut seededOwners : NameMap Name := {}
+  for dep in ctx.deps do
+    if dep.isLocalWorkspace then
+      let some wp := AcornModuleInventory.localWorkspacePackageByDir? dep.dirName
+        | throw (IO.userError s!"native boundary: unlisted local workspace package {dep.dirName}")
+      if wp.tier.isExecuting then
+        let pkgMods ← AcornModuleInventory.localPackageModules wp true
+        for mod in pkgMods do
+          if allRootModules.contains mod then
+            throw (IO.userError s!"native boundary: local executing module {mod} collides with root module")
+          if AcornModuleInventory.nativeModule mod &&
+              (hostApps || !AcornModuleInventory.isDeferredHostAppModule mod) then
+            if seededOwners.contains mod then
+              throw (IO.userError s!"native boundary: duplicate local executing module {mod}")
+            seededOwners := seededOwners.insert mod dep.name
+            seeded := seeded.push mod
+  return (seeded, seededOwners)
+
 private def auditLockedPackages (deps : Array AcornArtifacts.LockedDep)
-    (strictAuditedTraces : Std.HashSet String) : IO Nat := do
+    (strictAuditedTraces : Std.HashSet String) (hostApps : Bool) : IO Nat := do
   let mut auditedUpstream := 0
   for dep in deps do
+    let isLocalExec := isLocalExecutingDep dep
     let depIrDir := dep.pkgDir / ".lake" / "build" / "ir"
     let some irMeta ← AcornArtifacts.symlinkMetadata? depIrDir | continue
     unless irMeta.type == .dir do
@@ -278,12 +334,16 @@ private def auditLockedPackages (deps : Array AcornArtifacts.LockedDep)
           throw (IO.userError s!"native boundary: compile trace lacks object file in {dep.dirName}: {rel}")
         unless regularByRel.contains cRel do
           throw (IO.userError s!"native boundary: compile trace lacks C source in {dep.dirName}: {rel}")
-        if strictAuditedTraces.contains realPath.toString then
-          continue
         let cParts := cRel.splitOn "/"
         let modName ← IO.ofExcept (moduleFromRelC cParts)
+        let alreadyStrict ← IO.ofExcept
+          ((localDepTraceAllowed isLocalExec (strictAuditedTraces.contains realPath.toString)
+              modName hostApps).mapError
+            fun msg => s!"native boundary: {msg} in {dep.dirName}")
+        if alreadyStrict then
+          continue
         let cReal := realIr / cRel
-        compileFlags (← read realPath) (requireNoFastMath := false)
+        compileFlags (← read realPath) (requireNoFastMath := isLocalExec)
           (expectedCSuffix? := some ("/" ++ cRel)) (expectedOSuffix? := some ("/" ++ objRel))
         primitives modName (← read cReal)
         auditedUpstream := auditedUpstream + 1
@@ -291,7 +351,7 @@ private def auditLockedPackages (deps : Array AcornArtifacts.LockedDep)
 
 public unsafe def audit (hostApps : Bool := false) : IO Unit := do
   let allRootModules ← AcornModuleInventory.allTrackedModules
-  let ctx ← AcornArtifacts.newGuardContext allRootModules true
+  let ctx ← AcornArtifacts.newGuardContext allRootModules true (some "acorn")
   Lean.initSearchPath ctx.sysroot
   let modules ← AcornModuleInventory.projectModules
   let nativeModules := modules.filter fun mod =>
@@ -311,7 +371,7 @@ public unsafe def audit (hostApps : Bool := false) : IO Unit := do
   let mut irCPaths : NameMap System.FilePath := {}
   let mut strictAuditedTraces : Std.HashSet String := {}
   let mut externalSeen : NameSet := {}
-  let mut externalNativeMods : Array Name := #[]
+  let mut pendingExternal : Array Name := #[]
   for h : i in [:nativeModules.size] do
     let owner := nativeModules[i]
     let base := 3 * i
@@ -331,23 +391,37 @@ public unsafe def audit (hostApps : Bool := false) : IO Unit := do
           s!"native module {owner} transitively imports non-native root module {imp}"
       else if !externalSeen.contains imp then
         externalSeen := externalSeen.insert imp
-        externalNativeMods := externalNativeMods.push imp
+        pendingExternal := pendingExternal.push imp
+  let (seededLocalMods, seededDepOwners) ←
+    discoverLocalExecutingNativeModules ctx allRootModules hostApps
+  for mod in seededLocalMods do
+    if !externalSeen.contains mod then
+      externalSeen := externalSeen.insert mod
+      pendingExternal := pendingExternal.push mod
+  let mut externalNativeMods : Array Name := #[]
   let mut externalDepOwners : NameMap Name := {}
-  if !externalNativeMods.isEmpty then
+  while !pendingExternal.isEmpty do
+    let batch := pendingExternal
+    pendingExternal := #[]
     let mut extSpecs : Array String := #[]
-    for imp in externalNativeMods do
+    for imp in batch do
       let some text := AcornArtifacts.requestText imp
         | throw (IO.userError s!"native boundary: unsupported transitive module name {imp}")
+      extSpecs := extSpecs.push s!"+{text}:transImports"
       extSpecs := extSpecs.push s!"+{text}:c"
       extSpecs := extSpecs.push s!"+{text}:c.o.export"
     let extAnswers ← AcornArtifacts.queryLakeBatch "native boundary: transitive native dependencies" extSpecs
-    for h : i in [:externalNativeMods.size] do
-      let imp := externalNativeMods[i]
-      let base := 2 * i
-      let cAns ← AcornArtifacts.requireLakeString s!"{imp}:c" extAnswers[base]!
-      let objAns ← AcornArtifacts.requireLakeString s!"{imp}:c.o.export" extAnswers[base + 1]!
+    for h : i in [:batch.size] do
+      let imp := batch[i]
+      let base := 3 * i
+      let trans ← AcornArtifacts.parseTransImports imp.toString extAnswers[base]!
+      let cAns ← AcornArtifacts.requireLakeString s!"{imp}:c" extAnswers[base + 1]!
+      let objAns ← AcornArtifacts.requireLakeString s!"{imp}:c.o.export" extAnswers[base + 2]!
       let some dep ← AcornArtifacts.findOwningDep ctx.deps cAns
         | throw (IO.userError s!"native boundary: transitive native module {imp} resolves outside manifest-locked packages")
+      if let some expectedDep := seededDepOwners.find? imp then
+        require (dep.name == expectedDep)
+          s!"local executing module {imp} resolved to {dep.name}, expected {expectedDep}"
       require (AcornArtifacts.execPackageImportAllowed (some dep.name) imp)
         s!"native closure leaks forbidden proof/tooling package {dep.dirName} or module {imp}"
       let (realC, _, realTrace, cSuffix, objSuffix) ←
@@ -355,10 +429,18 @@ public unsafe def audit (hostApps : Bool := false) : IO Unit := do
       irCPaths := irCPaths.insert imp realC
       externalDepOwners := externalDepOwners.insert imp dep.name
       strictAuditedTraces := strictAuditedTraces.insert realTrace.toString
+      externalNativeMods := externalNativeMods.push imp
       primitives imp (← read realC)
       compileFlags (← read realTrace) (requireNoFastMath := true)
         (expectedCSuffix? := some cSuffix) (expectedOSuffix? := some objSuffix)
-  let auditedUpstream ← auditLockedPackages ctx.deps strictAuditedTraces
+      for (tImp, _) in trans do
+        if allRootModules.contains tImp then
+          require (nativeModules.contains tImp)
+            s!"external native module {imp} transitively imports non-native root module {tImp}"
+        else if !externalSeen.contains tImp then
+          externalSeen := externalSeen.insert tImp
+          pendingExternal := pendingExternal.push tImp
+  let auditedUpstream ← auditLockedPackages ctx.deps strictAuditedTraces hostApps
   require (auditedUpstream + externalNativeMods.size > 0)
     "empty upstream locked package native audit scope"
   let closureModules := nativeModules ++ externalNativeMods
@@ -529,6 +611,16 @@ private theorem execPackageImportAllowed_blocks_proof_pkgs_and_prefixes :
     AcornArtifacts.execPackageImportAllowed (some `«acorn-primitives») `AcornContractsVerif.Kernel = false ∧
     AcornArtifacts.execPackageImportAllowed (some `«acorn-primitives») `AcornPrimitives.SwiftTd = true ∧
     AcornArtifacts.execPackageImportAllowed (some `«acorn-contracts-exec») `AcornContracts.Kernel = true := by
+  decide
+
+private theorem selfCheck_localDepTraceAllowed :
+    (localDepTraceAllowed true true `Acorn.Wire.Conformance false).toOption = some true ∧
+    (localDepTraceAllowed true false `Acorn.Wire.Conformance false).isOk = false ∧
+    (localDepTraceAllowed true false `Acorn.SwiftTd false).isOk = false ∧
+    (localDepTraceAllowed true false `Acorn.Host.WorldState true).isOk = false ∧
+    (localDepTraceAllowed true false `Acorn.Host.Certificate.Decisions false).toOption = some false ∧
+    (localDepTraceAllowed false false `Batteries.Data.List.Basic false).toOption = some false ∧
+    (localDepTraceAllowed false true `Batteries.Data.List.Basic false).toOption = some true := by
   decide
 
 end AcornNativeAudit

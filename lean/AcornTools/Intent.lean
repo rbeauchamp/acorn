@@ -5,6 +5,7 @@ import LeanIntent.Implementation.Read
 import LeanIntent.Required.Read
 import LeanIntent.Execution.Read
 import AcornVerif.Intent.Awaiting
+import AcornTools.Artifacts
 import AcornTools.ModuleInventory
 import AcornTools.Ownership
 import AcornTools.TrackedFiles
@@ -61,6 +62,72 @@ private theorem selfCheck_exemptExecutables :
     allTargets.all (fun x => memName x claimed || memName x all) = true := by
   decide
 
+def selectLocalVerificationPackages (declaredLocalDirs : List String) :
+    Except String (List AcornModuleInventory.WorkspacePackage) := do
+  let mut seen : List String := []
+  let mut verif : List AcornModuleInventory.WorkspacePackage := []
+  for dirName in declaredLocalDirs do
+    if seen.contains dirName then
+      throw s!"duplicate local workspace dependency: {dirName}"
+    let some wp := AcornModuleInventory.localWorkspacePackageByDir? dirName
+      | throw s!"unlisted local workspace dependency: {dirName}"
+    seen := dirName :: seen
+    if wp.tier.isVerification then
+      verif := wp :: verif
+  return verif.reverse
+
+def checkDeclaredLocalVerificationDirs (onDiskDirs declaredLocalDirs : List String) :
+    Except String Unit := do
+  for dirName in onDiskDirs do
+    unless declaredLocalDirs.contains dirName do
+      throw s!"local verification package packages/{dirName} exists on disk but is absent from lake-manifest.json"
+
+def mergeIntentPackageModules (groups : List (String × List Name)) :
+    Except String (List String × List Name) := do
+  if groups.isEmpty then
+    throw "Lake lists no default library"
+  let mut labels : List String := []
+  let mut modules : List Name := []
+  for (label, mods) in groups do
+    if label.isEmpty then
+      throw "empty intent library or package label"
+    if labels.contains label then
+      throw s!"duplicate intent library or package: {label}"
+    if mods.isEmpty then
+      throw s!"Lake lists no module of {label}"
+    labels := label :: labels
+    for mod in mods do
+      if memName mod modules then
+        throw s!"duplicate intent module across libraries/packages: {mod}"
+      modules := mod :: modules
+  return (labels.reverse, modules.reverse)
+
+private theorem selfCheck_localVerificationAggregation :
+    ((selectLocalVerificationPackages
+      ["acorn-contracts-exec", "acorn-contracts-verif", "acorn-worlds", "acorn-primitives"]).map
+        (fun pkgs => pkgs.map (·.dirName))).toOption = some ["acorn-contracts-verif"] ∧
+    ((selectLocalVerificationPackages []).map (fun pkgs => pkgs.map (·.dirName))).toOption =
+      some ([] : List String) ∧
+    (selectLocalVerificationPackages ["acorn-unknown"]).isOk = false ∧
+    (selectLocalVerificationPackages ["acorn-contracts-verif", "acorn-contracts-verif"]).isOk = false ∧
+    (checkDeclaredLocalVerificationDirs [] []).isOk = true ∧
+    (checkDeclaredLocalVerificationDirs ["acorn-contracts-verif"]
+      ["acorn-contracts-exec", "acorn-contracts-verif"]).isOk = true ∧
+    (checkDeclaredLocalVerificationDirs ["acorn-contracts-verif"]
+      ["acorn-contracts-exec"]).isOk = false ∧
+    (mergeIntentPackageModules []).isOk = false ∧
+    (mergeIntentPackageModules [("AcornVerif", [])]).isOk = false ∧
+    (mergeIntentPackageModules [("AcornVerif", [`AcornVerif.Kernel]),
+      ("AcornVerif", [`AcornVerif.Oak])]).isOk = false ∧
+    (mergeIntentPackageModules [("AcornVerif", [`AcornVerif.Kernel]),
+      ("acorn-contracts-verif", [`AcornVerif.Kernel])]).isOk = false ∧
+    ((mergeIntentPackageModules [("AcornVerif", [`AcornVerif.Kernel]),
+      ("acorn-contracts-verif", [`AcornVerif.Intent.OwnersLog])]).map
+        (fun p => (p.1, p.2.length, memName `AcornVerif.Kernel p.2,
+          memName `AcornVerif.Intent.OwnersLog p.2))).toOption =
+        some (["AcornVerif", "acorn-contracts-verif"], 2, true, true) := by
+  decide
+
 def bootstrap (args : Array String) : IO String := do
   let output ← IO.Process.output (← AcornTrackedFiles.bootstrapProcess args)
   unless output.exitCode == 0 do
@@ -70,21 +137,57 @@ def bootstrap (args : Array String) : IO String := do
 def strings (text : String) : IO (Array String) := do
   IO.ofExcept (fromJson? (← IO.ofExcept (Json.parse text)) : Except String (Array String))
 
+def localVerificationPackageModules (ctx : AcornArtifacts.GuardContext) :
+    IO (List (String × List Name)) := do
+  let declaredLocalDirs := (ctx.deps.filter (·.isLocalWorkspace)).toList.map (·.dirName)
+  let verifPkgs ← IO.ofExcept (selectLocalVerificationPackages declaredLocalDirs)
+  if let some pkgsMeta ← AcornArtifacts.symlinkMetadata? "../packages" then
+    unless pkgsMeta.type == .dir do
+      throw (IO.userError "non-directory local workspace root: ../packages")
+    let realRoot ← IO.FS.realPath ".."
+    let realPackages ← IO.FS.realPath "../packages"
+    unless realPackages == realRoot / "packages" do
+      throw (IO.userError "../packages resolves outside repository")
+    let mut onDiskDirs : List String := []
+    for wp in AcornModuleInventory.localVerificationPackages do
+      let wpDir : System.FilePath := wp.relFromLean
+      if let some wpMeta ← AcornArtifacts.symlinkMetadata? wpDir then
+        unless wpMeta.type == .dir do
+          throw (IO.userError s!"non-directory local verification package: {wpDir}")
+        let realWp ← IO.FS.realPath wpDir
+        unless realWp == realPackages / wp.dirName do
+          throw (IO.userError s!"local verification package {wpDir} resolves outside {realPackages}")
+        if (← AcornArtifacts.symlinkMetadata? (wpDir / ".git")).isSome then
+          throw (IO.userError s!"local verification package {wpDir} must not contain nested .git")
+        onDiskDirs := wp.dirName :: onDiskDirs
+    IO.ofExcept (checkDeclaredLocalVerificationDirs onDiskDirs.reverse declaredLocalDirs)
+  let mut groups : List (String × List Name) := []
+  for wp in verifPkgs do
+    let pkgMods ← AcornModuleInventory.localPackageModules wp true
+    for mod in pkgMods do
+      if AcornModuleInventory.isArchiveModule mod || AcornModuleInventory.isToolingModule mod then
+        throw (IO.userError s!"unsupported archive or tooling module {mod} in {wp.dirName}")
+    groups := (wp.dirName, pkgMods.toList) :: groups
+  return groups.reverse
+
 def projectModules : IO (Array String × Array Name) := do
+  let allTracked ← AcornModuleInventory.allTrackedModules
+  let ctx ← AcornArtifacts.newGuardContext allTracked true (some "acorn")
   let libraries ← strings (← bootstrap #["script", "run", "intentLibraries"])
   if libraries.isEmpty then throw (IO.userError "Lake lists no default library")
   let output ← bootstrap (#["query", "--json"] ++ libraries.map (· ++ ":modules"))
   let lines := (output.splitOn "\n").filter (!·.isEmpty)
   unless lines.length == libraries.size do
     throw (IO.userError s!"Lake answered {lines.length} module lists for {libraries.size} libraries")
-  let mut modules : Array Name := #[]
+  let mut groups : List (String × List Name) := []
   for (library, line) in libraries.toList.zip lines do
     let names ← strings line
     if names.isEmpty then throw (IO.userError s!"Lake lists no module of {library}")
-    modules := modules ++ names.map String.toName
-  unless modules.toList.eraseDups.length == modules.size do
-    throw (IO.userError "Lake lists a module twice")
-  return (libraries, modules)
+    groups := (library, (names.map String.toName).toList) :: groups
+  let localGroups ← localVerificationPackageModules ctx
+  let (mergedLabels, mergedModules) ←
+    IO.ofExcept (mergeIntentPackageModules (groups.reverse ++ localGroups))
+  return (mergedLabels.toArray, mergedModules.toArray)
 
 def projectExecutables (allExecutables : Bool := false) : IO (Array (Name × Name)) := do
   let output ← bootstrap #["script", "run", "acornTargets"]
@@ -222,15 +325,31 @@ def runWorkerJson (flag : String) (payload : Json) : IO Json := do
   let stdout ← runWorkerText flag payload.compress
   IO.ofExcept (Json.parse stdout)
 
+def storedOfEnv (env : Environment) : LeanIntent.Imported.Stored := {
+  contains := fun n => env.contains n
+  moduleOf := fun n => (env.getModuleIdxFor? n).bind fun i =>
+    env.header.modules[i.toNat]?.map (·.module)
+  modules := env.header.modules.mapIdx fun i mod =>
+    (mod.module, ((env.header.moduleData[i]?.map (·.imports)).getD #[]).map (·.module))
+  irDecl? := fun n => IR.findEnvDecl env n
+  constCount := env.const2ModIdx.size
+}
+
 unsafe def runModulesWorker : IO Unit := do
   let input ← (← IO.getStdin).readToEnd
   let payload ← IO.ofExcept (Json.parse input)
   let libraries ← IO.ofExcept (payload.getObjValAs? (Array String) "libraries")
   let modulesRaw ← IO.ofExcept (payload.getObjValAs? String "modules")
   let modules := (← IO.ofExcept (LeanIntent.Execution.decodeModules modulesRaw)).toArray
-  initSearchPath (← findSysroot)
+  let allTracked ← AcornModuleInventory.allTrackedModules
+  let ctx ← AcornArtifacts.newGuardContext allTracked true (some "acorn")
+  initSearchPath ctx.sysroot
+  let admitted ← AcornArtifacts.admitBuildClosure ctx modules
+    (requireModule := fun _ => true) (includeDeps := true)
   enableInitializersExecution
-  let env ← importModules (modules.map ({ module := ·, importAll := true })) {} (loadExts := true)
+  let env ← AcornArtifacts.importAdmitted admitted
+    (modules.map ({ module := ·, importAll := true })) {}
+    (leakEnv := true) (loadExts := true) (checkLakeOutputs := true)
   let (deliverables, _) ← inEnvironment env
     (LeanIntent.Confirmation.Read.declaredIn modules ``LeanIntent.Deliverable)
   let (confirmed, confirming) ← inEnvironment env (LeanIntent.Confirmation.Read.check modules)
@@ -299,9 +418,27 @@ unsafe def runModulesWorker : IO Unit := do
   }
   IO.println (modulesResultToJson result).compress
 
-def runExecutableWorker : IO Unit := do
-  initSearchPath (← findSysroot)
-  LeanIntent.Execution.Read.runExecutableWorker {}
+unsafe def runExecutablesWorker : IO Unit := do
+  let input ← (← IO.getStdin).readToEnd
+  let payload ← IO.ofExcept (Json.parse input)
+  let rawReqs ← IO.ofExcept (fromJson? payload : Except String (Array String))
+  let mut reqs : Array LeanIntent.Execution.Request := #[]
+  for raw in rawReqs do
+    reqs := reqs.push (← IO.ofExcept (LeanIntent.Execution.decodeRequest raw))
+  let allTracked ← AcornModuleInventory.allTrackedModules
+  let ctx ← AcornArtifacts.newGuardContext allTracked true (some "acorn")
+  initSearchPath ctx.sysroot
+  let admitted ← AcornArtifacts.admitBuildClosure ctx (reqs.map (·.root))
+    (requireModule := fun _ => true) (includeDeps := true)
+  let mut outputs : Array String := #[]
+  for req in reqs do
+    let exe ← AcornArtifacts.withAdmittedImportModules admitted #[{ module := req.root }] {}
+      (checkLakeOutputs := true)
+      fun env =>
+        IO.ofExcept (LeanIntent.Execution.Read.executableIn
+          (storedOfEnv env) req.name req.root req.targets)
+    outputs := outputs.push (LeanIntent.Execution.encodeExecutable exe)
+  IO.println (toJson outputs).compress
 
 public def run (allExecutables : Bool := false) : IO Bool := do
   AcornTrackedFiles.verifyGitRoot ".." "" true
@@ -312,8 +449,22 @@ public def run (allExecutables : Bool := false) : IO Bool := do
     ("libraries", toJson libraries),
     ("modules", toJson (LeanIntent.Execution.encodeModules modules.toList))]
   let phase1 ← IO.ofExcept (modulesResultFromJson phase1Json)
+  let encodedReqs := executables.map fun (name, root) =>
+    LeanIntent.Execution.encodeRequest (LeanIntent.Execution.requestFor phase1.inputs name root)
+  let exeJson ← runWorkerJson "--worker-executables" (toJson encodedReqs)
+  let encodedExes ← IO.ofExcept (fromJson? exeJson : Except String (Array String))
+  unless encodedExes.size == encodedReqs.size do
+    throw (IO.userError
+      s!"executable worker answered {encodedExes.size} results for {encodedReqs.size} requests")
+  let mut byReq : Std.HashMap String String := {}
+  for h : i in [:encodedReqs.size] do
+    byReq := byReq.insert encodedReqs[i] encodedExes[i]!
+  let lookup (reqText : String) : IO String := do
+    match byReq[reqText]? with
+    | some ans => return ans
+    | none => throw (IO.userError "missing executable inspection response")
   let executed ← LeanIntent.Execution.Read.checkStrictInputsWith phase1.inputs executables
-    (LeanIntent.Execution.Read.inspectVia (runWorkerText "--worker-executable"))
+    (LeanIntent.Execution.Read.inspectVia lookup)
     (exempt := exempt)
   for line in phase1.summaryLines do
     IO.println line
@@ -371,9 +522,9 @@ unsafe def main (args : List String) : IO UInt32 := do
     catch error =>
       IO.eprintln s!"{error}"
       return 1
-  | ["--worker-executable"] =>
+  | ["--worker-executables"] =>
     try
-      AcornIntentCheck.runExecutableWorker
+      AcornIntentCheck.runExecutablesWorker
       return 0
     catch error =>
       IO.eprintln s!"{error}"
