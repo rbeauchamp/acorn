@@ -1182,34 +1182,46 @@ theorem Result.refuses_factorizedProductGoal {Seed : Type} [Nonempty Seed] {ifac
   res.nonFactorized hScope ⟨split⟩
 
 def IsPublicSolverMixture {Seed : Type} {iface : Interface} {Within : Kernel.Agent iface → Prop}
-    (publicSolvers : PublicSolverClass iface Within) (rival : SeededAgent Seed iface) : Prop :=
-  ∀ seed, ∃ p, publicSolvers.Admissible p ∧ rival.agent seed = publicSolvers.solver p
+    (publicSolvers : PublicSolverClass iface Within) (dist : SeedDist Seed)
+    (rival : SeededAgent Seed iface) : Prop :=
+  ∀ seed ∈ dist.support, ∃ p, publicSolvers.Admissible p ∧ rival.agent seed = publicSolvers.solver p
 
 def IsConstituentMixture {Seed : Type} {iface : Interface}
-    (constituents : UncomposedConstituents iface) (rival : SeededAgent Seed iface) : Prop :=
-  ∀ seed, ∃ c : constituents.ConstituentId, rival.agent seed = constituents.agent c
+    (constituents : UncomposedConstituents iface) (dist : SeedDist Seed)
+    (rival : SeededAgent Seed iface) : Prop :=
+  ∀ seed ∈ dist.support, ∃ c : constituents.ConstituentId, rival.agent seed = constituents.agent c
 
 def IsNaiveWiringMixture {Seed : Type} {iface : Interface} {Within : Kernel.Agent iface → Prop}
     {constituents : UncomposedConstituents iface}
-    (naiveWiring : SoundNaiveWiring iface Within constituents)
+    (naiveWiring : SoundNaiveWiring iface Within constituents) (dist : SeedDist Seed)
     (rival : SeededAgent Seed iface) : Prop :=
-  ∀ seed, ∃ p, naiveWiring.Admissible p ∧ rival.agent seed = naiveWiring.wired p
+  ∀ seed ∈ dist.support, ∃ p, naiveWiring.Admissible p ∧ rival.agent seed = naiveWiring.wired p
 
-def IsActiveRival {iface : Interface} (family : WorldClass iface)
+def IsActiveRival {iface : Interface} (scope : Frame2Scope) (family : WorldClass iface)
     (Within : Kernel.Agent iface → Prop) (cutoff freezeWindow : ℕ)
-    (requirePerceiving : Bool) (agent : Kernel.Agent iface) : Prop :=
+    (requirePerceiving : Bool) (publicSolvers : PublicSolverClass iface Within)
+    (constituents : UncomposedConstituents iface)
+    (naiveWiring : SoundNaiveWiring iface Within constituents)
+    (agent : Kernel.Agent iface) : Prop :=
   IsExperienceFree agent ∨
   IsReactive agent ∨
   (requirePerceiving = true ∧ IsRewardOnly family agent) ∨
   (Within agent ∧ ∃ w, w ≤ freezeWindow ∧
-    FreezesWithRecentWindowOnClass family agent cutoff w)
+    FreezesWithRecentWindowOnClass family agent cutoff w) ∨
+  (∃ p, publicSolvers.Admissible p ∧ agent = publicSolvers.solver p) ∨
+  (scope = .compositional ∧ ∃ c : constituents.ConstituentId, agent = constituents.agent c) ∨
+  (scope = .compositional ∧ ∃ p, naiveWiring.Admissible p ∧ agent = naiveWiring.wired p)
 
-def IsUnionRivalMixture {Seed : Type} {iface : Interface} (family : WorldClass iface)
-    (Within : Kernel.Agent iface → Prop) (cutoff freezeWindow : ℕ)
-    (requirePerceiving : Bool) (dist : SeedDist Seed)
-    (rival : SeededAgent Seed iface) : Prop :=
+def IsUnionRivalMixture {Seed : Type} {iface : Interface} (scope : Frame2Scope)
+    (family : WorldClass iface) (Within : Kernel.Agent iface → Prop)
+    (cutoff freezeWindow : ℕ) (requirePerceiving : Bool)
+    (publicSolvers : PublicSolverClass iface Within)
+    (constituents : UncomposedConstituents iface)
+    (naiveWiring : SoundNaiveWiring iface Within constituents)
+    (dist : SeedDist Seed) (rival : SeededAgent Seed iface) : Prop :=
   ∀ seed ∈ dist.support,
-    IsActiveRival family Within cutoff freezeWindow requirePerceiving (rival.agent seed)
+    IsActiveRival scope family Within cutoff freezeWindow requirePerceiving
+      publicSolvers constituents naiveWiring (rival.agent seed)
 
 def ExpectedRegretDisjointUnionDecomposable {Seed : Type} {iface : Interface}
     {family : WorldClass iface} (spec : ExpectedRegretSpec Seed iface family)
@@ -1217,7 +1229,7 @@ def ExpectedRegretDisjointUnionDecomposable {Seed : Type} {iface : Interface}
   ∀ i : family.Index,
     ∃ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
       (cover : SeededAgent RivalSeed iface),
-      IsConstituentMixture constituents cover ∧
+      IsConstituentMixture constituents rivalDist cover ∧
       (∀ horizon, spec.minHorizon ≤ horizon →
         rivalDist.expect (fun s => spec.regret i horizon
           (traceOf (family.world i) (cover.agent s) (family.start i))) ≤
@@ -1249,7 +1261,7 @@ structure ExpectedRegretParallelChannelFactorization {Seed : Type} {iface : Inte
   splitHorizon : ℕ
   includeTerminalAct : Bool
   member : Fin k → SeededAgent Seed iface
-  memberMix : ∀ j : Fin k, IsConstituentMixture constituents (member j)
+  memberMix : ∀ j : Fin k, IsConstituentMixture constituents spec.dist (member j)
   ActChan : Fin k → Type
   actProj : (j : Fin k) → Kernel.Act iface → ActChan j
   combine : ((j : Fin k) → ActChan j) → Kernel.Act iface
@@ -1369,12 +1381,13 @@ theorem ExpectedRegretParallelChannelFactorization.parallelProduct_experienceFre
     {maxHorizon : ℕ} {constituents : UncomposedConstituents iface}
     (split : ExpectedRegretParallelChannelFactorization spec maxHorizon constituents)
     (allFree : ∀ c : constituents.ConstituentId, IsExperienceFree (constituents.agent c)) :
-    ∀ seed, IsExperienceFree (split.parallelProduct.agent seed) := fun seed =>
-  parallelProductAgentK_experienceFree (fun j => (split.member j).agent seed)
-    split.ActChan split.actProj split.combine fun j => by
-      obtain ⟨c, hEq⟩ := split.memberMix j seed
-      rw [hEq]
-      exact allFree c
+    ∀ seed ∈ spec.dist.support, IsExperienceFree (split.parallelProduct.agent seed) :=
+  fun seed hs =>
+    parallelProductAgentK_experienceFree (fun j => (split.member j).agent seed)
+      split.ActChan split.actProj split.combine fun j => by
+        obtain ⟨c, hEq⟩ := split.memberMix j seed hs
+        rw [hEq]
+        exact allFree c
 
 def ExpectedRegretParallelChannelFactorization.restrict {Seed : Type} {iface : Interface}
     {family : WorldClass iface} {spec : ExpectedRegretSpec Seed iface family}
@@ -1422,23 +1435,12 @@ structure StochasticExpectedRegretResult {Seed : Type} {iface : Interface}
   candidateWithin : ∀ seed, Within (candidate.agent seed)
   beatsUnionRivalMixture : ∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
     (rival : SeededAgent RivalSeed iface),
-    IsUnionRivalMixture family Within cutoff freezeWindow requirePerceiving rivalDist rival →
-      ¬ MeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival
-  beatsPublicSolver : ∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
-    (rival : SeededAgent RivalSeed iface),
-    IsPublicSolverMixture publicSolvers rival →
+    IsUnionRivalMixture scope family Within cutoff freezeWindow requirePerceiving
+      publicSolvers constituents naiveWiring rivalDist rival →
       ¬ MeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival
   constituentsDistinct : scope = .compositional →
     HasDistinctConstituents family horizon constituents
   naiveWiringCovers : scope = .compositional → NaiveWiringCoversDistinct naiveWiring
-  constituentsFail : scope = .compositional →
-    ∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface),
-    IsConstituentMixture constituents rival →
-      ¬ MeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival
-  naiveWiringFails : scope = .compositional →
-    ∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface),
-    IsNaiveWiringMixture naiveWiring rival →
-      ¬ MeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival
   nonDecomposable : scope = .compositional →
     ExpectedRegretNonDecomposableOver (spec.upTo horizon) constituents
   nonFactorized : scope = .compositional →
@@ -1455,9 +1457,9 @@ theorem StochasticExpectedRegretResult.beatsExperienceFree {Seed : Type} {iface 
     (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface)
-    (free : ∀ seed, IsExperienceFree (rival.agent seed)) :
+    (free : ∀ seed ∈ rivalDist.support, IsExperienceFree (rival.agent seed)) :
     ¬ MeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival :=
-  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s _ => Or.inl (free s)
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs => Or.inl (free s hs)
 
 theorem StochasticExpectedRegretResult.beatsReactive {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
@@ -1470,9 +1472,9 @@ theorem StochasticExpectedRegretResult.beatsReactive {Seed : Type} {iface : Inte
     (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface)
-    (react : ∀ seed, IsReactive (rival.agent seed)) :
+    (react : ∀ seed ∈ rivalDist.support, IsReactive (rival.agent seed)) :
     ¬ MeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival :=
-  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s _ => Or.inr (Or.inl (react s))
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs => Or.inr (Or.inl (react s hs))
 
 theorem StochasticExpectedRegretResult.beatsRewardOnly {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
@@ -1486,10 +1488,10 @@ theorem StochasticExpectedRegretResult.beatsRewardOnly {Seed : Type} {iface : In
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     (hPerc : requirePerceiving = true)
     (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface)
-    (blind : ∀ seed, IsRewardOnly family (rival.agent seed)) :
+    (blind : ∀ seed ∈ rivalDist.support, IsRewardOnly family (rival.agent seed)) :
     ¬ MeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival :=
-  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s _ =>
-    Or.inr (Or.inr (Or.inl ⟨hPerc, blind s⟩))
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inl ⟨hPerc, blind s hs⟩))
 
 theorem StochasticExpectedRegretResult.beatsStopsLearning {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
@@ -1502,11 +1504,62 @@ theorem StochasticExpectedRegretResult.beatsStopsLearning {Seed : Type} {iface :
     (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface)
-    (fits : ∀ seed, Within (rival.agent seed)) (w : ℕ) (hw : w ≤ freezeWindow)
-    (frozen : ∀ seed, FreezesWithRecentWindowOnClass family (rival.agent seed) cutoff w) :
+    (fits : ∀ seed ∈ rivalDist.support, Within (rival.agent seed)) (w : ℕ) (hw : w ≤ freezeWindow)
+    (frozen : ∀ seed ∈ rivalDist.support,
+      FreezesWithRecentWindowOnClass family (rival.agent seed) cutoff w) :
     ¬ MeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival :=
-  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s _ =>
-    Or.inr (Or.inr (Or.inr ⟨fits s, w, hw, frozen s⟩))
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inl ⟨fits s hs, w, hw, frozen s hs⟩)))
+
+theorem StochasticExpectedRegretResult.beatsPublicSolver {Seed : Type} {iface : Interface}
+    {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : ExpectedRegretSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff horizon freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface)
+    (hPub : IsPublicSolverMixture publicSolvers rivalDist rival) :
+    ¬ MeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival :=
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (hPub s hs)))))
+
+theorem StochasticExpectedRegretResult.constituentsFail {Seed : Type} {iface : Interface}
+    {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : ExpectedRegretSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff horizon freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface)
+    (hMix : IsConstituentMixture constituents rivalDist rival) :
+    ¬ MeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival :=
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨hScope, hMix s hs⟩)))))
+
+theorem StochasticExpectedRegretResult.naiveWiringFails {Seed : Type} {iface : Interface}
+    {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : ExpectedRegretSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff horizon freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface)
+    (hNaive : IsNaiveWiringMixture naiveWiring rivalDist rival) :
+    ¬ MeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival :=
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨hScope, hNaive s hs⟩)))))
 
 theorem StochasticExpectedRegretResult.constituentsNonempty {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
@@ -1546,8 +1599,8 @@ theorem StochasticExpectedRegretResult.refuses_unionRivalMixture {Seed : Type} {
     {candidate : SeededAgent Seed iface}
     (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
-    (hMix : IsUnionRivalMixture family Within cutoff freezeWindow requirePerceiving
-      spec.dist candidate) : False :=
+    (hMix : IsUnionRivalMixture scope family Within cutoff freezeWindow requirePerceiving
+      publicSolvers constituents naiveWiring spec.dist candidate) : False :=
   res.beatsUnionRivalMixture Seed spec.dist candidate hMix (res.candidateMeets.upTo horizon)
 
 theorem StochasticExpectedRegretResult.refuses_experienceFree {Seed : Type} {iface : Interface}
@@ -1560,7 +1613,7 @@ theorem StochasticExpectedRegretResult.refuses_experienceFree {Seed : Type} {ifa
     {candidate : SeededAgent Seed iface}
     (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
-    (free : ∀ seed, IsExperienceFree (candidate.agent seed)) : False :=
+    (free : ∀ seed ∈ spec.dist.support, IsExperienceFree (candidate.agent seed)) : False :=
   res.beatsExperienceFree Seed spec.dist candidate free (res.candidateMeets.upTo horizon)
 
 theorem StochasticExpectedRegretResult.refuses_reactive {Seed : Type} {iface : Interface}
@@ -1573,7 +1626,7 @@ theorem StochasticExpectedRegretResult.refuses_reactive {Seed : Type} {iface : I
     {candidate : SeededAgent Seed iface}
     (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
-    (react : ∀ seed, IsReactive (candidate.agent seed)) : False :=
+    (react : ∀ seed ∈ spec.dist.support, IsReactive (candidate.agent seed)) : False :=
   res.beatsReactive Seed spec.dist candidate react (res.candidateMeets.upTo horizon)
 
 theorem StochasticExpectedRegretResult.refuses_frozenWithWindow {Seed : Type} {iface : Interface}
@@ -1587,9 +1640,10 @@ theorem StochasticExpectedRegretResult.refuses_frozenWithWindow {Seed : Type} {i
     (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     {w : ℕ} (hw : w ≤ freezeWindow)
-    (frozen : ∀ seed, FreezesWithRecentWindowOnClass family (candidate.agent seed) cutoff w) :
+    (frozen : ∀ seed ∈ spec.dist.support,
+      FreezesWithRecentWindowOnClass family (candidate.agent seed) cutoff w) :
     False :=
-  res.beatsStopsLearning Seed spec.dist candidate res.candidateWithin w hw frozen
+  res.beatsStopsLearning Seed spec.dist candidate (fun s _ => res.candidateWithin s) w hw frozen
     (res.candidateMeets.upTo horizon)
 
 theorem StochasticExpectedRegretResult.refuses_frozenWithWindow_le {Seed : Type} {iface : Interface}
@@ -1603,8 +1657,9 @@ theorem StochasticExpectedRegretResult.refuses_frozenWithWindow_le {Seed : Type}
     (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     {t w : ℕ} (ht : t ≤ cutoff) (hw : w ≤ freezeWindow)
-    (frozen : ∀ seed, FreezesWithRecentWindowOnClass family (candidate.agent seed) t w) : False :=
-  res.refuses_frozenWithWindow hw fun seed => (frozen seed).mono_time ht
+    (frozen : ∀ seed ∈ spec.dist.support,
+      FreezesWithRecentWindowOnClass family (candidate.agent seed) t w) : False :=
+  res.refuses_frozenWithWindow hw fun seed hs => (frozen seed hs).mono_time ht
 
 theorem StochasticExpectedRegretResult.refuses_frozen {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
@@ -1616,9 +1671,10 @@ theorem StochasticExpectedRegretResult.refuses_frozen {Seed : Type} {iface : Int
     {candidate : SeededAgent Seed iface}
     (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
-    (frozen : ∀ seed, FreezesOnClass family (candidate.agent seed) cutoff) : False :=
-  res.refuses_frozenWithWindow (Nat.zero_le freezeWindow) fun seed =>
-    FreezesOnClass.freezesWithRecentWindow_zero (frozen seed)
+    (frozen : ∀ seed ∈ spec.dist.support, FreezesOnClass family (candidate.agent seed) cutoff) :
+    False :=
+  res.refuses_frozenWithWindow (Nat.zero_le freezeWindow) fun seed hs =>
+    FreezesOnClass.freezesWithRecentWindow_zero (frozen seed hs)
 
 theorem StochasticExpectedRegretResult.refuses_frozen_le {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
@@ -1631,8 +1687,8 @@ theorem StochasticExpectedRegretResult.refuses_frozen_le {Seed : Type} {iface : 
     (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     {t : ℕ} (hle : t ≤ cutoff)
-    (frozen : ∀ seed, FreezesOnClass family (candidate.agent seed) t) : False :=
-  res.refuses_frozen fun seed => (frozen seed).mono hle
+    (frozen : ∀ seed ∈ spec.dist.support, FreezesOnClass family (candidate.agent seed) t) : False :=
+  res.refuses_frozen fun seed hs => (frozen seed hs).mono hle
 
 theorem StochasticExpectedRegretResult.refuses_rewardOnly {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
@@ -1645,7 +1701,7 @@ theorem StochasticExpectedRegretResult.refuses_rewardOnly {Seed : Type} {iface :
     (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     (hPerc : requirePerceiving = true)
-    (blind : ∀ seed, IsRewardOnly family (candidate.agent seed)) : False :=
+    (blind : ∀ seed ∈ spec.dist.support, IsRewardOnly family (candidate.agent seed)) : False :=
   res.beatsRewardOnly hPerc Seed spec.dist candidate blind (res.candidateMeets.upTo horizon)
 
 theorem StochasticExpectedRegretResult.refuses_constituent {Seed : Type} {iface : Interface}
@@ -1659,7 +1715,7 @@ theorem StochasticExpectedRegretResult.refuses_constituent {Seed : Type} {iface 
     (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     (hScope : scope = .compositional)
-    (hMix : IsConstituentMixture constituents candidate) : False :=
+    (hMix : IsConstituentMixture constituents spec.dist candidate) : False :=
   res.constituentsFail hScope Seed spec.dist candidate hMix (res.candidateMeets.upTo horizon)
 
 theorem StochasticExpectedRegretResult.refuses_publicSolver {Seed : Type} {iface : Interface}
@@ -1672,7 +1728,7 @@ theorem StochasticExpectedRegretResult.refuses_publicSolver {Seed : Type} {iface
     {candidate : SeededAgent Seed iface}
     (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
-    (hPub : IsPublicSolverMixture publicSolvers candidate) : False :=
+    (hPub : IsPublicSolverMixture publicSolvers spec.dist candidate) : False :=
   res.beatsPublicSolver Seed spec.dist candidate hPub (res.candidateMeets.upTo horizon)
 
 theorem StochasticExpectedRegretResult.refuses_naiveWiring {Seed : Type} {iface : Interface}
@@ -1686,7 +1742,7 @@ theorem StochasticExpectedRegretResult.refuses_naiveWiring {Seed : Type} {iface 
     (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     (hScope : scope = .compositional)
-    (hNaive : IsNaiveWiringMixture naiveWiring candidate) : False :=
+    (hNaive : IsNaiveWiringMixture naiveWiring spec.dist candidate) : False :=
   res.naiveWiringFails hScope Seed spec.dist candidate hNaive (res.candidateMeets.upTo horizon)
 
 theorem StochasticExpectedRegretResult.refuses_disjointUnion {Seed : Type} {iface : Interface}
@@ -1748,7 +1804,7 @@ theorem StochasticExpectedRegretResult.impossible_of_vacuous_upTo {Seed : Type}
   intro res
   let stub : Kernel.Agent iface :=
     ⟨Unit, (), fun _ _ => (⟨0, iface.actions.positive⟩, ())⟩
-  have hFree : ∀ _ : Seed, IsExperienceFree stub := fun _ => ⟨id, fun _ _ => rfl⟩
+  have hFree : ∀ _ ∈ spec.dist.support, IsExperienceFree stub := fun _ _ => ⟨id, fun _ _ => rfl⟩
   refine res.beatsExperienceFree Seed spec.dist ⟨fun _ => stub⟩ hFree ?_
   rw [meetsExpectedRegret_upTo_iff]
   intro index h hMin hLe
@@ -1764,7 +1820,7 @@ def HighProbDisjointUnionDecomposable {Seed : Type} {iface : Interface}
   ∀ i : family.Index,
     ∃ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
       (cover : SeededAgent RivalSeed iface),
-      IsConstituentMixture constituents cover ∧
+      IsConstituentMixture constituents rivalDist cover ∧
       rivalDist.failProb (fun s =>
         ¬ spec.Goal i (traceOf (family.world i) (cover.agent s) (family.start i))) ≤
           spec.failBound
@@ -1781,7 +1837,7 @@ structure HighProbParallelChannelFactorization {Seed : Type} {iface : Interface}
   splitHorizon : ℕ
   includeTerminalAct : Bool
   member : Fin k → SeededAgent Seed iface
-  memberMix : ∀ j : Fin k, IsConstituentMixture constituents (member j)
+  memberMix : ∀ j : Fin k, IsConstituentMixture constituents spec.dist (member j)
   ActChan : Fin k → Type
   actProj : (j : Fin k) → Kernel.Act iface → ActChan j
   combine : ((j : Fin k) → ActChan j) → Kernel.Act iface
@@ -1887,12 +1943,13 @@ theorem HighProbParallelChannelFactorization.parallelProduct_experienceFree {See
     {constituents : UncomposedConstituents iface}
     (split : HighProbParallelChannelFactorization spec constituents)
     (allFree : ∀ c : constituents.ConstituentId, IsExperienceFree (constituents.agent c)) :
-    ∀ seed, IsExperienceFree (split.parallelProduct.agent seed) := fun seed =>
-  parallelProductAgentK_experienceFree (fun j => (split.member j).agent seed)
-    split.ActChan split.actProj split.combine fun j => by
-      obtain ⟨c, hEq⟩ := split.memberMix j seed
-      rw [hEq]
-      exact allFree c
+    ∀ seed ∈ spec.dist.support, IsExperienceFree (split.parallelProduct.agent seed) :=
+  fun seed hs =>
+    parallelProductAgentK_experienceFree (fun j => (split.member j).agent seed)
+      split.ActChan split.actProj split.combine fun j => by
+        obtain ⟨c, hEq⟩ := split.memberMix j seed hs
+        rw [hEq]
+        exact allFree c
 
 def HighProbNonFactorizedOver {Seed : Type} {iface : Interface}
     {family : WorldClass iface} (spec : HighProbSpec Seed iface family)
@@ -1913,23 +1970,12 @@ structure StochasticHighProbResult {Seed : Type} {iface : Interface}
   candidateWithin : ∀ seed, Within (candidate.agent seed)
   beatsUnionRivalMixture : ∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
     (rival : SeededAgent RivalSeed iface),
-    IsUnionRivalMixture family Within cutoff freezeWindow requirePerceiving rivalDist rival →
-      ¬ MeetsHighProb (spec.withDist rivalDist) rival
-  beatsPublicSolver : ∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
-    (rival : SeededAgent RivalSeed iface),
-    IsPublicSolverMixture publicSolvers rival →
+    IsUnionRivalMixture scope family Within cutoff freezeWindow requirePerceiving
+      publicSolvers constituents naiveWiring rivalDist rival →
       ¬ MeetsHighProb (spec.withDist rivalDist) rival
   constituentsDistinct : scope = .compositional →
     HasDistinctConstituents family spec.horizon constituents
   naiveWiringCovers : scope = .compositional → NaiveWiringCoversDistinct naiveWiring
-  constituentsFail : scope = .compositional →
-    ∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface),
-    IsConstituentMixture constituents rival →
-      ¬ MeetsHighProb (spec.withDist rivalDist) rival
-  naiveWiringFails : scope = .compositional →
-    ∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface),
-    IsNaiveWiringMixture naiveWiring rival →
-      ¬ MeetsHighProb (spec.withDist rivalDist) rival
   nonDecomposable : scope = .compositional → HighProbNonDecomposableOver spec constituents
   nonFactorized : scope = .compositional → HighProbNonFactorizedOver spec constituents
 
@@ -1944,9 +1990,9 @@ theorem StochasticHighProbResult.beatsExperienceFree {Seed : Type} {iface : Inte
     (res : StochasticHighProbResult scope family spec Within cutoff freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface)
-    (free : ∀ seed, IsExperienceFree (rival.agent seed)) :
+    (free : ∀ seed ∈ rivalDist.support, IsExperienceFree (rival.agent seed)) :
     ¬ MeetsHighProb (spec.withDist rivalDist) rival :=
-  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s _ => Or.inl (free s)
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs => Or.inl (free s hs)
 
 theorem StochasticHighProbResult.beatsReactive {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
@@ -1959,9 +2005,9 @@ theorem StochasticHighProbResult.beatsReactive {Seed : Type} {iface : Interface}
     (res : StochasticHighProbResult scope family spec Within cutoff freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface)
-    (react : ∀ seed, IsReactive (rival.agent seed)) :
+    (react : ∀ seed ∈ rivalDist.support, IsReactive (rival.agent seed)) :
     ¬ MeetsHighProb (spec.withDist rivalDist) rival :=
-  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s _ => Or.inr (Or.inl (react s))
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs => Or.inr (Or.inl (react s hs))
 
 theorem StochasticHighProbResult.beatsRewardOnly {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
@@ -1975,10 +2021,10 @@ theorem StochasticHighProbResult.beatsRewardOnly {Seed : Type} {iface : Interfac
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     (hPerc : requirePerceiving = true)
     (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface)
-    (blind : ∀ seed, IsRewardOnly family (rival.agent seed)) :
+    (blind : ∀ seed ∈ rivalDist.support, IsRewardOnly family (rival.agent seed)) :
     ¬ MeetsHighProb (spec.withDist rivalDist) rival :=
-  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s _ =>
-    Or.inr (Or.inr (Or.inl ⟨hPerc, blind s⟩))
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inl ⟨hPerc, blind s hs⟩))
 
 theorem StochasticHighProbResult.beatsStopsLearning {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
@@ -1991,11 +2037,62 @@ theorem StochasticHighProbResult.beatsStopsLearning {Seed : Type} {iface : Inter
     (res : StochasticHighProbResult scope family spec Within cutoff freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface)
-    (fits : ∀ seed, Within (rival.agent seed)) (w : ℕ) (hw : w ≤ freezeWindow)
-    (frozen : ∀ seed, FreezesWithRecentWindowOnClass family (rival.agent seed) cutoff w) :
+    (fits : ∀ seed ∈ rivalDist.support, Within (rival.agent seed)) (w : ℕ) (hw : w ≤ freezeWindow)
+    (frozen : ∀ seed ∈ rivalDist.support,
+      FreezesWithRecentWindowOnClass family (rival.agent seed) cutoff w) :
     ¬ MeetsHighProb (spec.withDist rivalDist) rival :=
-  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s _ =>
-    Or.inr (Or.inr (Or.inr ⟨fits s, w, hw, frozen s⟩))
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inl ⟨fits s hs, w, hw, frozen s hs⟩)))
+
+theorem StochasticHighProbResult.beatsPublicSolver {Seed : Type} {iface : Interface}
+    {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : HighProbSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticHighProbResult scope family spec Within cutoff freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface)
+    (hPub : IsPublicSolverMixture publicSolvers rivalDist rival) :
+    ¬ MeetsHighProb (spec.withDist rivalDist) rival :=
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (hPub s hs)))))
+
+theorem StochasticHighProbResult.constituentsFail {Seed : Type} {iface : Interface}
+    {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : HighProbSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticHighProbResult scope family spec Within cutoff freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface)
+    (hMix : IsConstituentMixture constituents rivalDist rival) :
+    ¬ MeetsHighProb (spec.withDist rivalDist) rival :=
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨hScope, hMix s hs⟩)))))
+
+theorem StochasticHighProbResult.naiveWiringFails {Seed : Type} {iface : Interface}
+    {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : HighProbSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticHighProbResult scope family spec Within cutoff freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface)
+    (hNaive : IsNaiveWiringMixture naiveWiring rivalDist rival) :
+    ¬ MeetsHighProb (spec.withDist rivalDist) rival :=
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨hScope, hNaive s hs⟩)))))
 
 theorem StochasticHighProbResult.constituentsNonempty {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
@@ -2035,8 +2132,8 @@ theorem StochasticHighProbResult.refuses_unionRivalMixture {Seed : Type} {iface 
     {candidate : SeededAgent Seed iface}
     (res : StochasticHighProbResult scope family spec Within cutoff freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
-    (hMix : IsUnionRivalMixture family Within cutoff freezeWindow requirePerceiving
-      spec.dist candidate) : False :=
+    (hMix : IsUnionRivalMixture scope family Within cutoff freezeWindow requirePerceiving
+      publicSolvers constituents naiveWiring spec.dist candidate) : False :=
   res.beatsUnionRivalMixture Seed spec.dist candidate hMix res.candidateMeets
 
 theorem StochasticHighProbResult.refuses_experienceFree {Seed : Type} {iface : Interface}
@@ -2049,7 +2146,7 @@ theorem StochasticHighProbResult.refuses_experienceFree {Seed : Type} {iface : I
     {candidate : SeededAgent Seed iface}
     (res : StochasticHighProbResult scope family spec Within cutoff freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
-    (free : ∀ seed, IsExperienceFree (candidate.agent seed)) : False :=
+    (free : ∀ seed ∈ spec.dist.support, IsExperienceFree (candidate.agent seed)) : False :=
   res.beatsExperienceFree Seed spec.dist candidate free res.candidateMeets
 
 theorem StochasticHighProbResult.refuses_reactive {Seed : Type} {iface : Interface}
@@ -2062,7 +2159,7 @@ theorem StochasticHighProbResult.refuses_reactive {Seed : Type} {iface : Interfa
     {candidate : SeededAgent Seed iface}
     (res : StochasticHighProbResult scope family spec Within cutoff freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
-    (react : ∀ seed, IsReactive (candidate.agent seed)) : False :=
+    (react : ∀ seed ∈ spec.dist.support, IsReactive (candidate.agent seed)) : False :=
   res.beatsReactive Seed spec.dist candidate react res.candidateMeets
 
 theorem StochasticHighProbResult.refuses_frozenWithWindow {Seed : Type} {iface : Interface}
@@ -2076,9 +2173,11 @@ theorem StochasticHighProbResult.refuses_frozenWithWindow {Seed : Type} {iface :
     (res : StochasticHighProbResult scope family spec Within cutoff freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     {w : ℕ} (hw : w ≤ freezeWindow)
-    (frozen : ∀ seed, FreezesWithRecentWindowOnClass family (candidate.agent seed) cutoff w) :
+    (frozen : ∀ seed ∈ spec.dist.support,
+      FreezesWithRecentWindowOnClass family (candidate.agent seed) cutoff w) :
     False :=
-  res.beatsStopsLearning Seed spec.dist candidate res.candidateWithin w hw frozen res.candidateMeets
+  res.beatsStopsLearning Seed spec.dist candidate (fun s _ => res.candidateWithin s) w hw frozen
+    res.candidateMeets
 
 theorem StochasticHighProbResult.refuses_frozenWithWindow_le {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
@@ -2091,8 +2190,9 @@ theorem StochasticHighProbResult.refuses_frozenWithWindow_le {Seed : Type} {ifac
     (res : StochasticHighProbResult scope family spec Within cutoff freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     {t w : ℕ} (ht : t ≤ cutoff) (hw : w ≤ freezeWindow)
-    (frozen : ∀ seed, FreezesWithRecentWindowOnClass family (candidate.agent seed) t w) : False :=
-  res.refuses_frozenWithWindow hw fun seed => (frozen seed).mono_time ht
+    (frozen : ∀ seed ∈ spec.dist.support,
+      FreezesWithRecentWindowOnClass family (candidate.agent seed) t w) : False :=
+  res.refuses_frozenWithWindow hw fun seed hs => (frozen seed hs).mono_time ht
 
 theorem StochasticHighProbResult.refuses_frozen {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
@@ -2104,9 +2204,10 @@ theorem StochasticHighProbResult.refuses_frozen {Seed : Type} {iface : Interface
     {candidate : SeededAgent Seed iface}
     (res : StochasticHighProbResult scope family spec Within cutoff freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
-    (frozen : ∀ seed, FreezesOnClass family (candidate.agent seed) cutoff) : False :=
-  res.refuses_frozenWithWindow (Nat.zero_le freezeWindow) fun seed =>
-    FreezesOnClass.freezesWithRecentWindow_zero (frozen seed)
+    (frozen : ∀ seed ∈ spec.dist.support, FreezesOnClass family (candidate.agent seed) cutoff) :
+    False :=
+  res.refuses_frozenWithWindow (Nat.zero_le freezeWindow) fun seed hs =>
+    FreezesOnClass.freezesWithRecentWindow_zero (frozen seed hs)
 
 theorem StochasticHighProbResult.refuses_frozen_le {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
@@ -2119,8 +2220,8 @@ theorem StochasticHighProbResult.refuses_frozen_le {Seed : Type} {iface : Interf
     (res : StochasticHighProbResult scope family spec Within cutoff freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     {t : ℕ} (hle : t ≤ cutoff)
-    (frozen : ∀ seed, FreezesOnClass family (candidate.agent seed) t) : False :=
-  res.refuses_frozen fun seed => (frozen seed).mono hle
+    (frozen : ∀ seed ∈ spec.dist.support, FreezesOnClass family (candidate.agent seed) t) : False :=
+  res.refuses_frozen fun seed hs => (frozen seed hs).mono hle
 
 theorem StochasticHighProbResult.refuses_rewardOnly {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
@@ -2133,7 +2234,7 @@ theorem StochasticHighProbResult.refuses_rewardOnly {Seed : Type} {iface : Inter
     (res : StochasticHighProbResult scope family spec Within cutoff freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     (hPerc : requirePerceiving = true)
-    (blind : ∀ seed, IsRewardOnly family (candidate.agent seed)) : False :=
+    (blind : ∀ seed ∈ spec.dist.support, IsRewardOnly family (candidate.agent seed)) : False :=
   res.beatsRewardOnly hPerc Seed spec.dist candidate blind res.candidateMeets
 
 theorem StochasticHighProbResult.refuses_constituent {Seed : Type} {iface : Interface}
@@ -2147,7 +2248,7 @@ theorem StochasticHighProbResult.refuses_constituent {Seed : Type} {iface : Inte
     (res : StochasticHighProbResult scope family spec Within cutoff freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     (hScope : scope = .compositional)
-    (hMix : IsConstituentMixture constituents candidate) : False :=
+    (hMix : IsConstituentMixture constituents spec.dist candidate) : False :=
   res.constituentsFail hScope Seed spec.dist candidate hMix res.candidateMeets
 
 theorem StochasticHighProbResult.refuses_publicSolver {Seed : Type} {iface : Interface}
@@ -2160,7 +2261,7 @@ theorem StochasticHighProbResult.refuses_publicSolver {Seed : Type} {iface : Int
     {candidate : SeededAgent Seed iface}
     (res : StochasticHighProbResult scope family spec Within cutoff freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
-    (hPub : IsPublicSolverMixture publicSolvers candidate) : False :=
+    (hPub : IsPublicSolverMixture publicSolvers spec.dist candidate) : False :=
   res.beatsPublicSolver Seed spec.dist candidate hPub res.candidateMeets
 
 theorem StochasticHighProbResult.refuses_naiveWiring {Seed : Type} {iface : Interface}
@@ -2174,7 +2275,7 @@ theorem StochasticHighProbResult.refuses_naiveWiring {Seed : Type} {iface : Inte
     (res : StochasticHighProbResult scope family spec Within cutoff freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     (hScope : scope = .compositional)
-    (hNaive : IsNaiveWiringMixture naiveWiring candidate) : False :=
+    (hNaive : IsNaiveWiringMixture naiveWiring spec.dist candidate) : False :=
   res.naiveWiringFails hScope Seed spec.dist candidate hNaive res.candidateMeets
 
 theorem StochasticHighProbResult.refuses_disjointUnion {Seed : Type} {iface : Interface}
@@ -2830,37 +2931,48 @@ theorem PolyResult.refuses_factorizedProductGoal {Seed : Type} [Nonempty Seed]
 
 def IsPolyPublicSolverMixture {Seed : Type} {piface : PolyInterface}
     {Within : PolyAgent piface → Prop}
-    (publicSolvers : PolyPublicSolverClass piface Within)
+    (publicSolvers : PolyPublicSolverClass piface Within) (dist : SeedDist Seed)
     (rival : SeededPolyAgent Seed piface) : Prop :=
-  ∀ seed, ∃ p, publicSolvers.Admissible p ∧ rival.agent seed = publicSolvers.solver p
+  ∀ seed ∈ dist.support, ∃ p, publicSolvers.Admissible p ∧ rival.agent seed = publicSolvers.solver p
 
 def IsPolyConstituentMixture {Seed : Type} {piface : PolyInterface}
-    (constituents : PolyUncomposedConstituents piface)
+    (constituents : PolyUncomposedConstituents piface) (dist : SeedDist Seed)
     (rival : SeededPolyAgent Seed piface) : Prop :=
-  ∀ seed, ∃ c : constituents.ConstituentId, rival.agent seed = constituents.agent c
+  ∀ seed ∈ dist.support, ∃ c : constituents.ConstituentId, rival.agent seed = constituents.agent c
 
 def IsPolyNaiveWiringMixture {Seed : Type} {piface : PolyInterface}
     {Within : PolyAgent piface → Prop}
     {constituents : PolyUncomposedConstituents piface}
-    (naiveWiring : PolySoundNaiveWiring piface Within constituents)
+    (naiveWiring : PolySoundNaiveWiring piface Within constituents) (dist : SeedDist Seed)
     (rival : SeededPolyAgent Seed piface) : Prop :=
-  ∀ seed, ∃ p, naiveWiring.Admissible p ∧ rival.agent seed = naiveWiring.wired p
+  ∀ seed ∈ dist.support, ∃ p, naiveWiring.Admissible p ∧ rival.agent seed = naiveWiring.wired p
 
-def IsPolyActiveRival {piface : PolyInterface} (family : PolyWorldClass piface)
-    (Within : PolyAgent piface → Prop) (cutoff freezeWindow : ℕ)
-    (requirePerceiving : Bool) (agent : PolyAgent piface) : Prop :=
+def IsPolyActiveRival {piface : PolyInterface} (scope : Frame2Scope)
+    (family : PolyWorldClass piface) (Within : PolyAgent piface → Prop)
+    (cutoff freezeWindow : ℕ) (requirePerceiving : Bool)
+    (publicSolvers : PolyPublicSolverClass piface Within)
+    (constituents : PolyUncomposedConstituents piface)
+    (naiveWiring : PolySoundNaiveWiring piface Within constituents)
+    (agent : PolyAgent piface) : Prop :=
   PolyExperienceFree agent ∨
   PolyReactive agent ∨
   (requirePerceiving = true ∧ PolyRunsAsRewardOnly family agent) ∨
   (Within agent ∧ ∃ w, w ≤ freezeWindow ∧
-    PolyFreezesWithWindowOnClass family agent cutoff w)
+    PolyFreezesWithWindowOnClass family agent cutoff w) ∨
+  (∃ p, publicSolvers.Admissible p ∧ agent = publicSolvers.solver p) ∨
+  (scope = .compositional ∧ ∃ c : constituents.ConstituentId, agent = constituents.agent c) ∨
+  (scope = .compositional ∧ ∃ p, naiveWiring.Admissible p ∧ agent = naiveWiring.wired p)
 
-def IsPolyUnionRivalMixture {Seed : Type} {piface : PolyInterface}
+def IsPolyUnionRivalMixture {Seed : Type} {piface : PolyInterface} (scope : Frame2Scope)
     (family : PolyWorldClass piface) (Within : PolyAgent piface → Prop)
     (cutoff freezeWindow : ℕ) (requirePerceiving : Bool)
+    (publicSolvers : PolyPublicSolverClass piface Within)
+    (constituents : PolyUncomposedConstituents piface)
+    (naiveWiring : PolySoundNaiveWiring piface Within constituents)
     (dist : SeedDist Seed) (rival : SeededPolyAgent Seed piface) : Prop :=
   ∀ seed ∈ dist.support,
-    IsPolyActiveRival family Within cutoff freezeWindow requirePerceiving (rival.agent seed)
+    IsPolyActiveRival scope family Within cutoff freezeWindow requirePerceiving
+      publicSolvers constituents naiveWiring (rival.agent seed)
 
 def seededParallelProductPolyK {Seed : Type} {piface : PolyInterface} {k : ℕ}
     (agents : (j : Fin k) → SeededPolyAgent Seed piface)
@@ -3010,7 +3122,7 @@ def PolyExpectedRegretDisjointUnionDecomposable {Seed : Type} {piface : PolyInte
   ∀ i : family.Index,
     ∃ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
       (cover : SeededPolyAgent RivalSeed piface),
-      IsPolyConstituentMixture constituents cover ∧
+      IsPolyConstituentMixture constituents rivalDist cover ∧
       (∀ horizon, spec.minHorizon ≤ horizon →
         rivalDist.expect (fun s => spec.regret i horizon
           (polyTraceOf (family.world i) (cover.agent s) (family.start i))) ≤
@@ -3042,7 +3154,7 @@ structure PolyExpectedRegretParallelChannelFactorization {Seed : Type} {piface :
   splitHorizon : ℕ
   includeTerminalAct : Bool
   member : Fin k → SeededPolyAgent Seed piface
-  memberMix : ∀ j : Fin k, IsPolyConstituentMixture constituents (member j)
+  memberMix : ∀ j : Fin k, IsPolyConstituentMixture constituents spec.dist (member j)
   ActChan : Fin k → Type
   actProj : (j : Fin k) → PolyAction piface → ActChan j
   combine : ActionMask piface.maxActions → ((j : Fin k) → ActChan j) → PolyAction piface
@@ -3167,12 +3279,13 @@ theorem PolyExpectedRegretParallelChannelFactorization.parallelProduct_experienc
     {constituents : PolyUncomposedConstituents piface}
     (split : PolyExpectedRegretParallelChannelFactorization spec maxHorizon constituents)
     (allFree : ∀ c : constituents.ConstituentId, PolyExperienceFree (constituents.agent c)) :
-    ∀ seed, PolyExperienceFree (split.parallelProduct.agent seed) := fun seed =>
-  parallelProductPolyAgentK_experienceFree (fun j => (split.member j).agent seed)
-    split.ActChan split.actProj split.combine split.combineLegal fun j => by
-      obtain ⟨c, hEq⟩ := split.memberMix j seed
-      rw [hEq]
-      exact allFree c
+    ∀ seed ∈ spec.dist.support, PolyExperienceFree (split.parallelProduct.agent seed) :=
+  fun seed hs =>
+    parallelProductPolyAgentK_experienceFree (fun j => (split.member j).agent seed)
+      split.ActChan split.actProj split.combine split.combineLegal fun j => by
+        obtain ⟨c, hEq⟩ := split.memberMix j seed hs
+        rw [hEq]
+        exact allFree c
 
 def PolyExpectedRegretParallelChannelFactorization.restrict {Seed : Type} {piface : PolyInterface}
     {family : PolyWorldClass piface} {spec : PolyExpectedRegretSpec Seed piface family}
@@ -3222,25 +3335,12 @@ structure PolyExpectedRegretResult {Seed : Type} {piface : PolyInterface}
   candidateWithin : ∀ seed, Within (candidate.agent seed)
   beatsUnionRivalMixture : ∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
     (rival : SeededPolyAgent RivalSeed piface),
-    IsPolyUnionRivalMixture family Within cutoff freezeWindow requirePerceiving rivalDist rival →
-      ¬ PolyMeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival
-  beatsPublicSolver : ∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
-    (rival : SeededPolyAgent RivalSeed piface),
-    IsPolyPublicSolverMixture publicSolvers rival →
+    IsPolyUnionRivalMixture scope family Within cutoff freezeWindow requirePerceiving
+      publicSolvers constituents naiveWiring rivalDist rival →
       ¬ PolyMeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival
   constituentsDistinct : scope = .compositional →
     PolyHasDistinctConstituents family horizon constituents
   naiveWiringCovers : scope = .compositional → PolyNaiveWiringCoversDistinct naiveWiring
-  constituentsFail : scope = .compositional →
-    ∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
-      (rival : SeededPolyAgent RivalSeed piface),
-    IsPolyConstituentMixture constituents rival →
-      ¬ PolyMeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival
-  naiveWiringFails : scope = .compositional →
-    ∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
-      (rival : SeededPolyAgent RivalSeed piface),
-    IsPolyNaiveWiringMixture naiveWiring rival →
-      ¬ PolyMeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival
   nonDecomposable : scope = .compositional →
     PolyExpectedRegretNonDecomposableOver (spec.upTo horizon) constituents
   nonFactorized : scope = .compositional →
@@ -3258,9 +3358,9 @@ theorem PolyExpectedRegretResult.beatsExperienceFree {Seed : Type} {piface : Pol
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
     (rival : SeededPolyAgent RivalSeed piface)
-    (free : ∀ seed, PolyExperienceFree (rival.agent seed)) :
+    (free : ∀ seed ∈ rivalDist.support, PolyExperienceFree (rival.agent seed)) :
     ¬ PolyMeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival :=
-  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s _ => Or.inl (free s)
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs => Or.inl (free s hs)
 
 theorem PolyExpectedRegretResult.beatsReactive {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
@@ -3274,9 +3374,9 @@ theorem PolyExpectedRegretResult.beatsReactive {Seed : Type} {piface : PolyInter
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
     (rival : SeededPolyAgent RivalSeed piface)
-    (react : ∀ seed, PolyReactive (rival.agent seed)) :
+    (react : ∀ seed ∈ rivalDist.support, PolyReactive (rival.agent seed)) :
     ¬ PolyMeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival :=
-  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s _ => Or.inr (Or.inl (react s))
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs => Or.inr (Or.inl (react s hs))
 
 theorem PolyExpectedRegretResult.beatsRewardOnly {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
@@ -3291,10 +3391,10 @@ theorem PolyExpectedRegretResult.beatsRewardOnly {Seed : Type} {piface : PolyInt
     (hPerc : requirePerceiving = true)
     (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
     (rival : SeededPolyAgent RivalSeed piface)
-    (blind : ∀ seed, PolyRunsAsRewardOnly family (rival.agent seed)) :
+    (blind : ∀ seed ∈ rivalDist.support, PolyRunsAsRewardOnly family (rival.agent seed)) :
     ¬ PolyMeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival :=
-  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s _ =>
-    Or.inr (Or.inr (Or.inl ⟨hPerc, blind s⟩))
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inl ⟨hPerc, blind s hs⟩))
 
 theorem PolyExpectedRegretResult.beatsStopsLearning {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
@@ -3308,11 +3408,65 @@ theorem PolyExpectedRegretResult.beatsStopsLearning {Seed : Type} {piface : Poly
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
     (rival : SeededPolyAgent RivalSeed piface)
-    (fits : ∀ seed, Within (rival.agent seed)) (w : ℕ) (hw : w ≤ freezeWindow)
-    (frozen : ∀ seed, PolyFreezesWithWindowOnClass family (rival.agent seed) cutoff w) :
+    (fits : ∀ seed ∈ rivalDist.support, Within (rival.agent seed)) (w : ℕ) (hw : w ≤ freezeWindow)
+    (frozen : ∀ seed ∈ rivalDist.support,
+      PolyFreezesWithWindowOnClass family (rival.agent seed) cutoff w) :
     ¬ PolyMeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival :=
-  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s _ =>
-    Or.inr (Or.inr (Or.inr ⟨fits s, w, hw, frozen s⟩))
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inl ⟨fits s hs, w, hw, frozen s hs⟩)))
+
+theorem PolyExpectedRegretResult.beatsPublicSolver {Seed : Type} {piface : PolyInterface}
+    {scope : Frame2Scope} {family : PolyWorldClass piface}
+    {spec : PolyExpectedRegretSpec Seed piface family} {Within : PolyAgent piface → Prop}
+    {cutoff horizon freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
+    (rival : SeededPolyAgent RivalSeed piface)
+    (hPub : IsPolyPublicSolverMixture publicSolvers rivalDist rival) :
+    ¬ PolyMeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival :=
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (hPub s hs)))))
+
+theorem PolyExpectedRegretResult.constituentsFail {Seed : Type} {piface : PolyInterface}
+    {scope : Frame2Scope} {family : PolyWorldClass piface}
+    {spec : PolyExpectedRegretSpec Seed piface family} {Within : PolyAgent piface → Prop}
+    {cutoff horizon freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
+    (rival : SeededPolyAgent RivalSeed piface)
+    (hMix : IsPolyConstituentMixture constituents rivalDist rival) :
+    ¬ PolyMeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival :=
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨hScope, hMix s hs⟩)))))
+
+theorem PolyExpectedRegretResult.naiveWiringFails {Seed : Type} {piface : PolyInterface}
+    {scope : Frame2Scope} {family : PolyWorldClass piface}
+    {spec : PolyExpectedRegretSpec Seed piface family} {Within : PolyAgent piface → Prop}
+    {cutoff horizon freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
+    (rival : SeededPolyAgent RivalSeed piface)
+    (hNaive : IsPolyNaiveWiringMixture naiveWiring rivalDist rival) :
+    ¬ PolyMeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival :=
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨hScope, hNaive s hs⟩)))))
 
 theorem PolyExpectedRegretResult.constituentsNonempty {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
@@ -3352,8 +3506,8 @@ theorem PolyExpectedRegretResult.refuses_unionRivalMixture {Seed : Type} {piface
     {candidate : SeededPolyAgent Seed piface}
     (res : PolyExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
-    (hMix : IsPolyUnionRivalMixture family Within cutoff freezeWindow requirePerceiving
-      spec.dist candidate) : False :=
+    (hMix : IsPolyUnionRivalMixture scope family Within cutoff freezeWindow requirePerceiving
+      publicSolvers constituents naiveWiring spec.dist candidate) : False :=
   res.beatsUnionRivalMixture Seed spec.dist candidate hMix (res.candidateMeets.upTo horizon)
 
 theorem PolyExpectedRegretResult.refuses_experienceFree {Seed : Type} {piface : PolyInterface}
@@ -3366,7 +3520,7 @@ theorem PolyExpectedRegretResult.refuses_experienceFree {Seed : Type} {piface : 
     {candidate : SeededPolyAgent Seed piface}
     (res : PolyExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
-    (free : ∀ seed, PolyExperienceFree (candidate.agent seed)) : False :=
+    (free : ∀ seed ∈ spec.dist.support, PolyExperienceFree (candidate.agent seed)) : False :=
   res.beatsExperienceFree Seed spec.dist candidate free (res.candidateMeets.upTo horizon)
 
 theorem PolyExpectedRegretResult.refuses_reactive {Seed : Type} {piface : PolyInterface}
@@ -3379,7 +3533,7 @@ theorem PolyExpectedRegretResult.refuses_reactive {Seed : Type} {piface : PolyIn
     {candidate : SeededPolyAgent Seed piface}
     (res : PolyExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
-    (react : ∀ seed, PolyReactive (candidate.agent seed)) : False :=
+    (react : ∀ seed ∈ spec.dist.support, PolyReactive (candidate.agent seed)) : False :=
   res.beatsReactive Seed spec.dist candidate react (res.candidateMeets.upTo horizon)
 
 theorem PolyExpectedRegretResult.refuses_frozenWithWindow {Seed : Type} {piface : PolyInterface}
@@ -3393,9 +3547,10 @@ theorem PolyExpectedRegretResult.refuses_frozenWithWindow {Seed : Type} {piface 
     (res : PolyExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     {w : ℕ} (hw : w ≤ freezeWindow)
-    (frozen : ∀ seed, PolyFreezesWithWindowOnClass family (candidate.agent seed) cutoff w) :
+    (frozen : ∀ seed ∈ spec.dist.support,
+      PolyFreezesWithWindowOnClass family (candidate.agent seed) cutoff w) :
     False :=
-  res.beatsStopsLearning Seed spec.dist candidate res.candidateWithin w hw frozen
+  res.beatsStopsLearning Seed spec.dist candidate (fun s _ => res.candidateWithin s) w hw frozen
     (res.candidateMeets.upTo horizon)
 
 theorem PolyExpectedRegretResult.refuses_frozenWithWindow_le {Seed : Type} {piface : PolyInterface}
@@ -3409,8 +3564,9 @@ theorem PolyExpectedRegretResult.refuses_frozenWithWindow_le {Seed : Type} {pifa
     (res : PolyExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     {t w : ℕ} (ht : t ≤ cutoff) (hw : w ≤ freezeWindow)
-    (frozen : ∀ seed, PolyFreezesWithWindowOnClass family (candidate.agent seed) t w) : False :=
-  res.refuses_frozenWithWindow hw fun seed => (frozen seed).mono_time ht
+    (frozen : ∀ seed ∈ spec.dist.support,
+      PolyFreezesWithWindowOnClass family (candidate.agent seed) t w) : False :=
+  res.refuses_frozenWithWindow hw fun seed hs => (frozen seed hs).mono_time ht
 
 theorem PolyExpectedRegretResult.refuses_frozen {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
@@ -3422,9 +3578,10 @@ theorem PolyExpectedRegretResult.refuses_frozen {Seed : Type} {piface : PolyInte
     {candidate : SeededPolyAgent Seed piface}
     (res : PolyExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
-    (frozen : ∀ seed, PolyFreezesOnClass family (candidate.agent seed) cutoff) : False :=
-  res.refuses_frozenWithWindow (Nat.zero_le freezeWindow) fun seed =>
-    (frozen seed).freezesWithWindow_zero
+    (frozen : ∀ seed ∈ spec.dist.support, PolyFreezesOnClass family (candidate.agent seed) cutoff) :
+    False :=
+  res.refuses_frozenWithWindow (Nat.zero_le freezeWindow) fun seed hs =>
+    (frozen seed hs).freezesWithWindow_zero
 
 theorem PolyExpectedRegretResult.refuses_frozen_le {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
@@ -3437,8 +3594,9 @@ theorem PolyExpectedRegretResult.refuses_frozen_le {Seed : Type} {piface : PolyI
     (res : PolyExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     {t : ℕ} (hle : t ≤ cutoff)
-    (frozen : ∀ seed, PolyFreezesOnClass family (candidate.agent seed) t) : False :=
-  res.refuses_frozen fun seed => (frozen seed).mono hle
+    (frozen : ∀ seed ∈ spec.dist.support, PolyFreezesOnClass family (candidate.agent seed) t) :
+    False :=
+  res.refuses_frozen fun seed hs => (frozen seed hs).mono hle
 
 theorem PolyExpectedRegretResult.refuses_rewardOnly {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
@@ -3451,7 +3609,8 @@ theorem PolyExpectedRegretResult.refuses_rewardOnly {Seed : Type} {piface : Poly
     (res : PolyExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     (hPerc : requirePerceiving = true)
-    (blind : ∀ seed, PolyRunsAsRewardOnly family (candidate.agent seed)) : False :=
+    (blind : ∀ seed ∈ spec.dist.support, PolyRunsAsRewardOnly family (candidate.agent seed)) :
+    False :=
   res.beatsRewardOnly hPerc Seed spec.dist candidate blind (res.candidateMeets.upTo horizon)
 
 theorem PolyExpectedRegretResult.refuses_constituent {Seed : Type} {piface : PolyInterface}
@@ -3465,7 +3624,7 @@ theorem PolyExpectedRegretResult.refuses_constituent {Seed : Type} {piface : Pol
     (res : PolyExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     (hScope : scope = .compositional)
-    (hMix : IsPolyConstituentMixture constituents candidate) : False :=
+    (hMix : IsPolyConstituentMixture constituents spec.dist candidate) : False :=
   res.constituentsFail hScope Seed spec.dist candidate hMix (res.candidateMeets.upTo horizon)
 
 theorem PolyExpectedRegretResult.refuses_publicSolver {Seed : Type} {piface : PolyInterface}
@@ -3478,7 +3637,7 @@ theorem PolyExpectedRegretResult.refuses_publicSolver {Seed : Type} {piface : Po
     {candidate : SeededPolyAgent Seed piface}
     (res : PolyExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
-    (hPub : IsPolyPublicSolverMixture publicSolvers candidate) : False :=
+    (hPub : IsPolyPublicSolverMixture publicSolvers spec.dist candidate) : False :=
   res.beatsPublicSolver Seed spec.dist candidate hPub (res.candidateMeets.upTo horizon)
 
 theorem PolyExpectedRegretResult.refuses_naiveWiring {Seed : Type} {piface : PolyInterface}
@@ -3492,7 +3651,7 @@ theorem PolyExpectedRegretResult.refuses_naiveWiring {Seed : Type} {piface : Pol
     (res : PolyExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     (hScope : scope = .compositional)
-    (hNaive : IsPolyNaiveWiringMixture naiveWiring candidate) : False :=
+    (hNaive : IsPolyNaiveWiringMixture naiveWiring spec.dist candidate) : False :=
   res.naiveWiringFails hScope Seed spec.dist candidate hNaive (res.candidateMeets.upTo horizon)
 
 theorem PolyExpectedRegretResult.refuses_disjointUnion {Seed : Type} {piface : PolyInterface}
@@ -3557,7 +3716,7 @@ theorem PolyExpectedRegretResult.impossible_of_vacuous_upTo {Seed : Type}
       initial := ()
       act _ percept := (percept.available.firstLegal, ())
       legal _ percept := percept.available.firstLegal_allowed }
-  have hFree : ∀ _ : Seed, PolyExperienceFree stub := fun _ => ⟨id, fun _ _ => rfl⟩
+  have hFree : ∀ _ ∈ spec.dist.support, PolyExperienceFree stub := fun _ _ => ⟨id, fun _ _ => rfl⟩
   refine res.beatsExperienceFree Seed spec.dist ⟨fun _ => stub⟩ hFree ?_
   rw [polyMeetsExpectedRegret_upTo_iff]
   intro index h hMin hLe
@@ -3653,7 +3812,7 @@ def PolyHighProbDisjointUnionDecomposable {Seed : Type} {piface : PolyInterface}
   ∀ i : family.Index,
     ∃ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
       (cover : SeededPolyAgent RivalSeed piface),
-      IsPolyConstituentMixture constituents cover ∧
+      IsPolyConstituentMixture constituents rivalDist cover ∧
       rivalDist.failProb (fun s =>
         ¬ spec.Goal i (polyTraceOf (family.world i) (cover.agent s) (family.start i))) ≤
           spec.failBound
@@ -3670,7 +3829,7 @@ structure PolyHighProbParallelChannelFactorization {Seed : Type} {piface : PolyI
   splitHorizon : ℕ
   includeTerminalAct : Bool
   member : Fin k → SeededPolyAgent Seed piface
-  memberMix : ∀ j : Fin k, IsPolyConstituentMixture constituents (member j)
+  memberMix : ∀ j : Fin k, IsPolyConstituentMixture constituents spec.dist (member j)
   ActChan : Fin k → Type
   actProj : (j : Fin k) → PolyAction piface → ActChan j
   combine : ActionMask piface.maxActions → ((j : Fin k) → ActChan j) → PolyAction piface
@@ -3780,12 +3939,13 @@ theorem PolyHighProbParallelChannelFactorization.parallelProduct_experienceFree 
     {constituents : PolyUncomposedConstituents piface}
     (split : PolyHighProbParallelChannelFactorization spec constituents)
     (allFree : ∀ c : constituents.ConstituentId, PolyExperienceFree (constituents.agent c)) :
-    ∀ seed, PolyExperienceFree (split.parallelProduct.agent seed) := fun seed =>
-  parallelProductPolyAgentK_experienceFree (fun j => (split.member j).agent seed)
-    split.ActChan split.actProj split.combine split.combineLegal fun j => by
-      obtain ⟨c, hEq⟩ := split.memberMix j seed
-      rw [hEq]
-      exact allFree c
+    ∀ seed ∈ spec.dist.support, PolyExperienceFree (split.parallelProduct.agent seed) :=
+  fun seed hs =>
+    parallelProductPolyAgentK_experienceFree (fun j => (split.member j).agent seed)
+      split.ActChan split.actProj split.combine split.combineLegal fun j => by
+        obtain ⟨c, hEq⟩ := split.memberMix j seed hs
+        rw [hEq]
+        exact allFree c
 
 def PolyHighProbNonFactorizedOver {Seed : Type} {piface : PolyInterface}
     {family : PolyWorldClass piface} (spec : PolyHighProbSpec Seed piface family)
@@ -3806,25 +3966,12 @@ structure PolyHighProbResult {Seed : Type} {piface : PolyInterface}
   candidateWithin : ∀ seed, Within (candidate.agent seed)
   beatsUnionRivalMixture : ∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
     (rival : SeededPolyAgent RivalSeed piface),
-    IsPolyUnionRivalMixture family Within cutoff freezeWindow requirePerceiving rivalDist rival →
-      ¬ PolyMeetsHighProb (spec.withDist rivalDist) rival
-  beatsPublicSolver : ∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
-    (rival : SeededPolyAgent RivalSeed piface),
-    IsPolyPublicSolverMixture publicSolvers rival →
+    IsPolyUnionRivalMixture scope family Within cutoff freezeWindow requirePerceiving
+      publicSolvers constituents naiveWiring rivalDist rival →
       ¬ PolyMeetsHighProb (spec.withDist rivalDist) rival
   constituentsDistinct : scope = .compositional →
     PolyHasDistinctConstituents family spec.horizon constituents
   naiveWiringCovers : scope = .compositional → PolyNaiveWiringCoversDistinct naiveWiring
-  constituentsFail : scope = .compositional →
-    ∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
-      (rival : SeededPolyAgent RivalSeed piface),
-    IsPolyConstituentMixture constituents rival →
-      ¬ PolyMeetsHighProb (spec.withDist rivalDist) rival
-  naiveWiringFails : scope = .compositional →
-    ∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
-      (rival : SeededPolyAgent RivalSeed piface),
-    IsPolyNaiveWiringMixture naiveWiring rival →
-      ¬ PolyMeetsHighProb (spec.withDist rivalDist) rival
   nonDecomposable : scope = .compositional → PolyHighProbNonDecomposableOver spec constituents
   nonFactorized : scope = .compositional → PolyHighProbNonFactorizedOver spec constituents
 
@@ -3840,9 +3987,9 @@ theorem PolyHighProbResult.beatsExperienceFree {Seed : Type} {piface : PolyInter
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
     (rival : SeededPolyAgent RivalSeed piface)
-    (free : ∀ seed, PolyExperienceFree (rival.agent seed)) :
+    (free : ∀ seed ∈ rivalDist.support, PolyExperienceFree (rival.agent seed)) :
     ¬ PolyMeetsHighProb (spec.withDist rivalDist) rival :=
-  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s _ => Or.inl (free s)
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs => Or.inl (free s hs)
 
 theorem PolyHighProbResult.beatsReactive {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
@@ -3856,9 +4003,9 @@ theorem PolyHighProbResult.beatsReactive {Seed : Type} {piface : PolyInterface}
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
     (rival : SeededPolyAgent RivalSeed piface)
-    (react : ∀ seed, PolyReactive (rival.agent seed)) :
+    (react : ∀ seed ∈ rivalDist.support, PolyReactive (rival.agent seed)) :
     ¬ PolyMeetsHighProb (spec.withDist rivalDist) rival :=
-  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s _ => Or.inr (Or.inl (react s))
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs => Or.inr (Or.inl (react s hs))
 
 theorem PolyHighProbResult.beatsRewardOnly {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
@@ -3873,10 +4020,10 @@ theorem PolyHighProbResult.beatsRewardOnly {Seed : Type} {piface : PolyInterface
     (hPerc : requirePerceiving = true)
     (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
     (rival : SeededPolyAgent RivalSeed piface)
-    (blind : ∀ seed, PolyRunsAsRewardOnly family (rival.agent seed)) :
+    (blind : ∀ seed ∈ rivalDist.support, PolyRunsAsRewardOnly family (rival.agent seed)) :
     ¬ PolyMeetsHighProb (spec.withDist rivalDist) rival :=
-  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s _ =>
-    Or.inr (Or.inr (Or.inl ⟨hPerc, blind s⟩))
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inl ⟨hPerc, blind s hs⟩))
 
 theorem PolyHighProbResult.beatsStopsLearning {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
@@ -3890,11 +4037,65 @@ theorem PolyHighProbResult.beatsStopsLearning {Seed : Type} {piface : PolyInterf
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
     (rival : SeededPolyAgent RivalSeed piface)
-    (fits : ∀ seed, Within (rival.agent seed)) (w : ℕ) (hw : w ≤ freezeWindow)
-    (frozen : ∀ seed, PolyFreezesWithWindowOnClass family (rival.agent seed) cutoff w) :
+    (fits : ∀ seed ∈ rivalDist.support, Within (rival.agent seed)) (w : ℕ) (hw : w ≤ freezeWindow)
+    (frozen : ∀ seed ∈ rivalDist.support,
+      PolyFreezesWithWindowOnClass family (rival.agent seed) cutoff w) :
     ¬ PolyMeetsHighProb (spec.withDist rivalDist) rival :=
-  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s _ =>
-    Or.inr (Or.inr (Or.inr ⟨fits s, w, hw, frozen s⟩))
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inl ⟨fits s hs, w, hw, frozen s hs⟩)))
+
+theorem PolyHighProbResult.beatsPublicSolver {Seed : Type} {piface : PolyInterface}
+    {scope : Frame2Scope} {family : PolyWorldClass piface}
+    {spec : PolyHighProbSpec Seed piface family} {Within : PolyAgent piface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyHighProbResult scope family spec Within cutoff freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
+    (rival : SeededPolyAgent RivalSeed piface)
+    (hPub : IsPolyPublicSolverMixture publicSolvers rivalDist rival) :
+    ¬ PolyMeetsHighProb (spec.withDist rivalDist) rival :=
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (hPub s hs)))))
+
+theorem PolyHighProbResult.constituentsFail {Seed : Type} {piface : PolyInterface}
+    {scope : Frame2Scope} {family : PolyWorldClass piface}
+    {spec : PolyHighProbSpec Seed piface family} {Within : PolyAgent piface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyHighProbResult scope family spec Within cutoff freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
+    (rival : SeededPolyAgent RivalSeed piface)
+    (hMix : IsPolyConstituentMixture constituents rivalDist rival) :
+    ¬ PolyMeetsHighProb (spec.withDist rivalDist) rival :=
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨hScope, hMix s hs⟩)))))
+
+theorem PolyHighProbResult.naiveWiringFails {Seed : Type} {piface : PolyInterface}
+    {scope : Frame2Scope} {family : PolyWorldClass piface}
+    {spec : PolyHighProbSpec Seed piface family} {Within : PolyAgent piface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyHighProbResult scope family spec Within cutoff freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
+    (rival : SeededPolyAgent RivalSeed piface)
+    (hNaive : IsPolyNaiveWiringMixture naiveWiring rivalDist rival) :
+    ¬ PolyMeetsHighProb (spec.withDist rivalDist) rival :=
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨hScope, hNaive s hs⟩)))))
 
 theorem PolyHighProbResult.constituentsNonempty {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
@@ -3934,8 +4135,8 @@ theorem PolyHighProbResult.refuses_unionRivalMixture {Seed : Type} {piface : Pol
     {candidate : SeededPolyAgent Seed piface}
     (res : PolyHighProbResult scope family spec Within cutoff freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
-    (hMix : IsPolyUnionRivalMixture family Within cutoff freezeWindow requirePerceiving
-      spec.dist candidate) : False :=
+    (hMix : IsPolyUnionRivalMixture scope family Within cutoff freezeWindow requirePerceiving
+      publicSolvers constituents naiveWiring spec.dist candidate) : False :=
   res.beatsUnionRivalMixture Seed spec.dist candidate hMix res.candidateMeets
 
 theorem PolyHighProbResult.refuses_experienceFree {Seed : Type} {piface : PolyInterface}
@@ -3948,7 +4149,7 @@ theorem PolyHighProbResult.refuses_experienceFree {Seed : Type} {piface : PolyIn
     {candidate : SeededPolyAgent Seed piface}
     (res : PolyHighProbResult scope family spec Within cutoff freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
-    (free : ∀ seed, PolyExperienceFree (candidate.agent seed)) : False :=
+    (free : ∀ seed ∈ spec.dist.support, PolyExperienceFree (candidate.agent seed)) : False :=
   res.beatsExperienceFree Seed spec.dist candidate free res.candidateMeets
 
 theorem PolyHighProbResult.refuses_reactive {Seed : Type} {piface : PolyInterface}
@@ -3961,7 +4162,7 @@ theorem PolyHighProbResult.refuses_reactive {Seed : Type} {piface : PolyInterfac
     {candidate : SeededPolyAgent Seed piface}
     (res : PolyHighProbResult scope family spec Within cutoff freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
-    (react : ∀ seed, PolyReactive (candidate.agent seed)) : False :=
+    (react : ∀ seed ∈ spec.dist.support, PolyReactive (candidate.agent seed)) : False :=
   res.beatsReactive Seed spec.dist candidate react res.candidateMeets
 
 theorem PolyHighProbResult.refuses_frozenWithWindow {Seed : Type} {piface : PolyInterface}
@@ -3975,9 +4176,11 @@ theorem PolyHighProbResult.refuses_frozenWithWindow {Seed : Type} {piface : Poly
     (res : PolyHighProbResult scope family spec Within cutoff freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     {w : ℕ} (hw : w ≤ freezeWindow)
-    (frozen : ∀ seed, PolyFreezesWithWindowOnClass family (candidate.agent seed) cutoff w) :
+    (frozen : ∀ seed ∈ spec.dist.support,
+      PolyFreezesWithWindowOnClass family (candidate.agent seed) cutoff w) :
     False :=
-  res.beatsStopsLearning Seed spec.dist candidate res.candidateWithin w hw frozen res.candidateMeets
+  res.beatsStopsLearning Seed spec.dist candidate (fun s _ => res.candidateWithin s) w hw frozen
+    res.candidateMeets
 
 theorem PolyHighProbResult.refuses_frozenWithWindow_le {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
@@ -3990,8 +4193,9 @@ theorem PolyHighProbResult.refuses_frozenWithWindow_le {Seed : Type} {piface : P
     (res : PolyHighProbResult scope family spec Within cutoff freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     {t w : ℕ} (ht : t ≤ cutoff) (hw : w ≤ freezeWindow)
-    (frozen : ∀ seed, PolyFreezesWithWindowOnClass family (candidate.agent seed) t w) : False :=
-  res.refuses_frozenWithWindow hw fun seed => (frozen seed).mono_time ht
+    (frozen : ∀ seed ∈ spec.dist.support,
+      PolyFreezesWithWindowOnClass family (candidate.agent seed) t w) : False :=
+  res.refuses_frozenWithWindow hw fun seed hs => (frozen seed hs).mono_time ht
 
 theorem PolyHighProbResult.refuses_frozen {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
@@ -4003,9 +4207,10 @@ theorem PolyHighProbResult.refuses_frozen {Seed : Type} {piface : PolyInterface}
     {candidate : SeededPolyAgent Seed piface}
     (res : PolyHighProbResult scope family spec Within cutoff freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
-    (frozen : ∀ seed, PolyFreezesOnClass family (candidate.agent seed) cutoff) : False :=
-  res.refuses_frozenWithWindow (Nat.zero_le freezeWindow) fun seed =>
-    (frozen seed).freezesWithWindow_zero
+    (frozen : ∀ seed ∈ spec.dist.support, PolyFreezesOnClass family (candidate.agent seed) cutoff) :
+    False :=
+  res.refuses_frozenWithWindow (Nat.zero_le freezeWindow) fun seed hs =>
+    (frozen seed hs).freezesWithWindow_zero
 
 theorem PolyHighProbResult.refuses_frozen_le {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
@@ -4018,8 +4223,9 @@ theorem PolyHighProbResult.refuses_frozen_le {Seed : Type} {piface : PolyInterfa
     (res : PolyHighProbResult scope family spec Within cutoff freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     {t : ℕ} (hle : t ≤ cutoff)
-    (frozen : ∀ seed, PolyFreezesOnClass family (candidate.agent seed) t) : False :=
-  res.refuses_frozen fun seed => (frozen seed).mono hle
+    (frozen : ∀ seed ∈ spec.dist.support, PolyFreezesOnClass family (candidate.agent seed) t) :
+    False :=
+  res.refuses_frozen fun seed hs => (frozen seed hs).mono hle
 
 theorem PolyHighProbResult.refuses_rewardOnly {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
@@ -4032,7 +4238,8 @@ theorem PolyHighProbResult.refuses_rewardOnly {Seed : Type} {piface : PolyInterf
     (res : PolyHighProbResult scope family spec Within cutoff freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     (hPerc : requirePerceiving = true)
-    (blind : ∀ seed, PolyRunsAsRewardOnly family (candidate.agent seed)) : False :=
+    (blind : ∀ seed ∈ spec.dist.support, PolyRunsAsRewardOnly family (candidate.agent seed)) :
+    False :=
   res.beatsRewardOnly hPerc Seed spec.dist candidate blind res.candidateMeets
 
 theorem PolyHighProbResult.refuses_constituent {Seed : Type} {piface : PolyInterface}
@@ -4046,7 +4253,7 @@ theorem PolyHighProbResult.refuses_constituent {Seed : Type} {piface : PolyInter
     (res : PolyHighProbResult scope family spec Within cutoff freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     (hScope : scope = .compositional)
-    (hMix : IsPolyConstituentMixture constituents candidate) : False :=
+    (hMix : IsPolyConstituentMixture constituents spec.dist candidate) : False :=
   res.constituentsFail hScope Seed spec.dist candidate hMix res.candidateMeets
 
 theorem PolyHighProbResult.refuses_publicSolver {Seed : Type} {piface : PolyInterface}
@@ -4059,7 +4266,7 @@ theorem PolyHighProbResult.refuses_publicSolver {Seed : Type} {piface : PolyInte
     {candidate : SeededPolyAgent Seed piface}
     (res : PolyHighProbResult scope family spec Within cutoff freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
-    (hPub : IsPolyPublicSolverMixture publicSolvers candidate) : False :=
+    (hPub : IsPolyPublicSolverMixture publicSolvers spec.dist candidate) : False :=
   res.beatsPublicSolver Seed spec.dist candidate hPub res.candidateMeets
 
 theorem PolyHighProbResult.refuses_naiveWiring {Seed : Type} {piface : PolyInterface}
@@ -4073,7 +4280,7 @@ theorem PolyHighProbResult.refuses_naiveWiring {Seed : Type} {piface : PolyInter
     (res : PolyHighProbResult scope family spec Within cutoff freezeWindow
       requirePerceiving publicSolvers constituents naiveWiring candidate)
     (hScope : scope = .compositional)
-    (hNaive : IsPolyNaiveWiringMixture naiveWiring candidate) : False :=
+    (hNaive : IsPolyNaiveWiringMixture naiveWiring spec.dist candidate) : False :=
   res.naiveWiringFails hScope Seed spec.dist candidate hNaive res.candidateMeets
 
 theorem PolyHighProbResult.refuses_disjointUnion {Seed : Type} {piface : PolyInterface}
@@ -4467,15 +4674,30 @@ private theorem compNaiveWiring_experienceFree {iface : Interface}
     (compConstituents_experienceFree two true)
 
 private theorem twoPhase_activeRival_detFail {iface : Interface} (quiet hit : Percept iface)
-    {Within : Kernel.Agent iface → Prop} {rival : Kernel.Agent iface}
-    (hRiv : IsActiveRival (twoPhaseSwitchClass quiet hit) Within 2 0 false rival) :
+    {scope : Frame2Scope} {Within : Kernel.Agent iface → Prop}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {rival : Kernel.Agent iface}
+    (hRiv : IsActiveRival scope (twoPhaseSwitchClass quiet hit) Within 2 0 false
+      publicSolvers constituents naiveWiring rival)
+    (hPub : ∀ p, publicSolvers.Admissible p →
+      DeterministicFails (twoPhaseHitTask quiet hit) (publicSolvers.solver p))
+    (hConst : scope = .compositional → ∀ c : constituents.ConstituentId,
+      DeterministicFails (twoPhaseHitTask quiet hit) (constituents.agent c))
+    (hNaive : scope = .compositional → ∀ p, naiveWiring.Admissible p →
+      DeterministicFails (twoPhaseHitTask quiet hit) (naiveWiring.wired p)) :
     DeterministicFails (twoPhaseHitTask quiet hit) rival := by
-  rcases hRiv with hFree | hReact | ⟨hFalse, _⟩ | ⟨_, w, hw, hFroz⟩
+  rcases hRiv with hFree | hReact | ⟨hFalse, _⟩ | ⟨_, w, hw, hFroz⟩ |
+      ⟨p, hAdm, rfl⟩ | ⟨hScope, c, rfl⟩ | ⟨hScope, p, hAdm, rfl⟩
   · exact twoPhaseHitTask_freezes_fails quiet hit rival
       (hFree.freezesOnClass (twoPhaseSwitchClass quiet hit) 2)
   · exact twoPhaseHitTask_reactive_fails quiet hit rival hReact
   · exact Bool.noConfusion hFalse
   · exact twoPhaseHitTask_freezesWindow0_fails quiet hit rival (Nat.eq_zero_of_le_zero hw ▸ hFroz)
+  · exact hPub p hAdm
+  · exact hConst hScope c
+  · exact hNaive hScope p hAdm
 
 theorem inhabited_compositional {iface : Interface} (two : 2 ≤ iface.actions.word.toNat)
     (quiet hit : Percept iface) (isHit : Percept iface → Bool)
@@ -4817,16 +5039,10 @@ theorem inhabited_highProb {iface : Interface} (two : 2 ≤ iface.actions.word.t
       beatsUnionRivalMixture := fun _ rivalDist rival hMix =>
         twoPhase_highProb_not_meets_of_detFail quiet hit rivalDist ((1 : ℚ) / 4)
           quarter_bounds.1 quarter_bounds.2.1 rival fun seed hs =>
-            twoPhase_activeRival_detFail quiet hit (hMix seed hs)
-      beatsPublicSolver := fun _ rivalDist rival hPub =>
-        twoPhase_highProb_not_meets_of_detFail quiet hit rivalDist ((1 : ℚ) / 4)
-          quarter_bounds.1 quarter_bounds.2.1 rival fun seed _ => by
-            obtain ⟨p, adm, hEq⟩ := hPub seed
-            exact hEq ▸ hRes.beatsPublicSolver p adm
+            twoPhase_activeRival_detFail quiet hit (hMix seed hs) hRes.beatsPublicSolver
+              (fun h => Frame2Scope.noConfusion h) (fun h => Frame2Scope.noConfusion h)
       constituentsDistinct := fun h => Frame2Scope.noConfusion h
       naiveWiringCovers := fun h => Frame2Scope.noConfusion h
-      constituentsFail := fun h => Frame2Scope.noConfusion h
-      naiveWiringFails := fun h => Frame2Scope.noConfusion h
       nonDecomposable := fun h => Frame2Scope.noConfusion h
       nonFactorized := fun h => Frame2Scope.noConfusion h }⟩
 
@@ -4874,25 +5090,13 @@ theorem inhabited_highProb_compositional {iface : Interface} (two : 2 ≤ iface.
         twoPhase_highProb_not_meets_of_detFail quiet hit rivalDist ((1 : ℚ) / 4)
           quarter_bounds.1 quarter_bounds.2.1 rival fun seed hs =>
             twoPhase_activeRival_detFail quiet hit (hMix seed hs)
-      beatsPublicSolver := fun _ rivalDist rival hPub =>
-        twoPhase_highProb_not_meets_of_detFail quiet hit rivalDist ((1 : ℚ) / 4)
-          quarter_bounds.1 quarter_bounds.2.1 rival fun seed _ => by
-            obtain ⟨_, _, hEq⟩ := hPub seed
-            exact hEq ▸ ⟨true, compConstituents_fail_true two quiet hit false⟩
+              (fun _ _ => ⟨true, compConstituents_fail_true two quiet hit false⟩)
+              (fun _ c => ⟨true, compConstituents_fail_true two quiet hit c⟩)
+              (fun _ p _ => twoPhaseHitTask_freezes_fails quiet hit (naiveWiring.wired p)
+                ((compNaiveWiring_experienceFree two p).freezesOnClass
+                  (twoPhaseSwitchClass quiet hit) 2))
       constituentsDistinct := fun _ => compConstituents_distinct two quiet hit 6
       naiveWiringCovers := fun _ => compNaiveWiring_covers two
-      constituentsFail := fun _ _ rivalDist rival hMix =>
-        twoPhase_highProb_not_meets_of_detFail quiet hit rivalDist ((1 : ℚ) / 4)
-          quarter_bounds.1 quarter_bounds.2.1 rival fun seed _ => by
-            obtain ⟨c, hEq⟩ := hMix seed
-            exact hEq ▸ ⟨true, compConstituents_fail_true two quiet hit c⟩
-      naiveWiringFails := fun _ _ rivalDist rival hMix =>
-        twoPhase_highProb_not_meets_of_detFail quiet hit rivalDist ((1 : ℚ) / 4)
-          quarter_bounds.1 quarter_bounds.2.1 rival fun seed _ => by
-            obtain ⟨p, _, hEq⟩ := hMix seed
-            exact hEq ▸ twoPhaseHitTask_freezes_fails quiet hit (naiveWiring.wired p)
-              ((compNaiveWiring_experienceFree two p).freezesOnClass
-                (twoPhaseSwitchClass quiet hit) 2)
       nonDecomposable := fun _ hDecomp => by
         obtain ⟨_, rivalDist, cover, hMix, hFailProb⟩ := hDecomp true
         have hOneLe : (1 : ℚ) ≤ (1 : ℚ) / 4 := by
@@ -4900,8 +5104,8 @@ theorem inhabited_highProb_compositional {iface : Interface} (two : 2 ≤ iface.
             _ ≤ rivalDist.failProb (fun s =>
                   ¬ spec.Goal true
                     (traceOf (twoPhaseSwitchWorld quiet hit true) (cover.agent s) (0, false))) := by
-                refine rivalDist.failProb_mono fun s _ _ => ?_
-                obtain ⟨c, hEq⟩ := hMix s
+                refine rivalDist.failProb_mono fun s hs _ => ?_
+                obtain ⟨c, hEq⟩ := hMix s hs
                 rw [hEq]
                 exact compConstituents_fail_true two quiet hit c
             _ ≤ (1 : ℚ) / 4 := hFailProb
@@ -4910,8 +5114,8 @@ theorem inhabited_highProb_compositional {iface : Interface} (two : 2 ≤ iface.
         have hFree := split.parallelProduct_experienceFree (compConstituents_experienceFree two)
         exact twoPhase_highProb_not_meets_of_detFail quiet hit rivalDist ((1 : ℚ) / 4)
           quarter_bounds.1 quarter_bounds.2.1 split.parallelProduct
-          (fun seed _ => twoPhaseHitTask_freezes_fails quiet hit (split.parallelProduct.agent seed)
-            ((hFree seed).freezesOnClass (twoPhaseSwitchClass quiet hit) 2))
+          (fun seed hs => twoPhaseHitTask_freezes_fails quiet hit (split.parallelProduct.agent seed)
+            ((hFree seed hs).freezesOnClass (twoPhaseSwitchClass quiet hit) 2))
           split.parallelProduct_meets },
     compConstituents_traces_ne two quiet hit⟩
 
@@ -4940,15 +5144,10 @@ theorem inhabited_expectedRegret {iface : Interface} (two : 2 ≤ iface.actions.
       candidateWithin := hRes.candidateWithin
       beatsUnionRivalMixture := fun _ rivalDist rival hMix =>
         twoPhase_expectedRegret_not_meets_zero_of_detFail quiet hit rivalDist rival fun seed hs =>
-          twoPhase_activeRival_detFail quiet hit (hMix seed hs)
-      beatsPublicSolver := fun _ rivalDist rival hPub =>
-        twoPhase_expectedRegret_not_meets_zero_of_detFail quiet hit rivalDist rival fun seed _ => by
-          obtain ⟨p, adm, hEq⟩ := hPub seed
-          exact hEq ▸ hRes.beatsPublicSolver p adm
+          twoPhase_activeRival_detFail quiet hit (hMix seed hs) hRes.beatsPublicSolver
+            (fun h => Frame2Scope.noConfusion h) (fun h => Frame2Scope.noConfusion h)
       constituentsDistinct := fun h => Frame2Scope.noConfusion h
       naiveWiringCovers := fun h => Frame2Scope.noConfusion h
-      constituentsFail := fun h => Frame2Scope.noConfusion h
-      naiveWiringFails := fun h => Frame2Scope.noConfusion h
       nonDecomposable := fun h => Frame2Scope.noConfusion h
       nonFactorized := fun h => Frame2Scope.noConfusion h }⟩
 
@@ -4996,22 +5195,13 @@ theorem inhabited_expectedRegret_compositional {iface : Interface}
       beatsUnionRivalMixture := fun _ rivalDist rival hMix =>
         twoPhase_expectedRegret_not_meets_zero_of_detFail quiet hit rivalDist rival fun seed hs =>
           twoPhase_activeRival_detFail quiet hit (hMix seed hs)
-      beatsPublicSolver := fun _ rivalDist rival hPub =>
-        twoPhase_expectedRegret_not_meets_zero_of_detFail quiet hit rivalDist rival fun seed _ => by
-          obtain ⟨_, _, hEq⟩ := hPub seed
-          exact hEq ▸ ⟨true, compConstituents_fail_true two quiet hit false⟩
+            (fun _ _ => ⟨true, compConstituents_fail_true two quiet hit false⟩)
+            (fun _ c => ⟨true, compConstituents_fail_true two quiet hit c⟩)
+            (fun _ p _ => twoPhaseHitTask_freezes_fails quiet hit (naiveWiring.wired p)
+              ((compNaiveWiring_experienceFree two p).freezesOnClass
+                (twoPhaseSwitchClass quiet hit) 2))
       constituentsDistinct := fun _ => compConstituents_distinct two quiet hit 6
       naiveWiringCovers := fun _ => compNaiveWiring_covers two
-      constituentsFail := fun _ _ rivalDist rival hMix =>
-        twoPhase_expectedRegret_not_meets_zero_of_detFail quiet hit rivalDist rival fun seed _ => by
-          obtain ⟨c, hEq⟩ := hMix seed
-          exact hEq ▸ ⟨true, compConstituents_fail_true two quiet hit c⟩
-      naiveWiringFails := fun _ _ rivalDist rival hMix =>
-        twoPhase_expectedRegret_not_meets_zero_of_detFail quiet hit rivalDist rival fun seed _ => by
-          obtain ⟨p, _, hEq⟩ := hMix seed
-          exact hEq ▸ twoPhaseHitTask_freezes_fails quiet hit (naiveWiring.wired p)
-            ((compNaiveWiring_experienceFree two p).freezesOnClass
-              (twoPhaseSwitchClass quiet hit) 2)
       nonDecomposable := fun _ hDecomp => by
         obtain ⟨_, rivalDist, cover, hMix, hLe⟩ := hDecomp true
         have hBound := hLe 6 le_rfl
@@ -5019,8 +5209,8 @@ theorem inhabited_expectedRegret_compositional {iface : Interface}
           calc (1 : ℚ) = rivalDist.expect (fun _ => 1) := (rivalDist.expect_const 1).symm
             _ ≤ rivalDist.expect (fun s => (spec.upTo 6).regret true 6
                   (traceOf (twoPhaseSwitchWorld quiet hit true) (cover.agent s) (0, false))) := by
-                refine rivalDist.expect_mono fun s _ => ?_
-                obtain ⟨c, hEq⟩ := hMix s
+                refine rivalDist.expect_mono fun s hs => ?_
+                obtain ⟨c, hEq⟩ := hMix s hs
                 have hFail := compConstituents_fail_true two quiet hit c
                 have hFalse : (Kernel.stateAt (twoPhaseSwitchWorld quiet hit true)
                     (cover.agent s) (0, false) 5).2 = false := by
@@ -5036,8 +5226,8 @@ theorem inhabited_expectedRegret_compositional {iface : Interface}
         have hFree := split.parallelProduct_experienceFree (compConstituents_experienceFree two)
         exact twoPhase_expectedRegret_not_meets_zero_of_detFail quiet hit rivalDist
           split.parallelProduct
-          (fun seed _ => twoPhaseHitTask_freezes_fails quiet hit (split.parallelProduct.agent seed)
-            ((hFree seed).freezesOnClass (twoPhaseSwitchClass quiet hit) 2))
+          (fun seed hs => twoPhaseHitTask_freezes_fails quiet hit (split.parallelProduct.agent seed)
+            ((hFree seed hs).freezesOnClass (twoPhaseSwitchClass quiet hit) 2))
           split.parallelProduct_meets },
     compConstituents_traces_ne two quiet hit⟩
 
@@ -5095,7 +5285,8 @@ theorem twoPhase_unitSeed_threeQuarters_impossible {iface : Interface}
       publicSolvers constituents naiveWiring candidate := by
   intro res
   obtain ⟨hFree, _, hMeets⟩ := twoPhase_fairCoin_meets_threeQuarters two quiet hit horizon
-  exact res.beatsExperienceFree Bool uniformBoolDist ⟨fun b => constActionAgent two b⟩ hFree hMeets
+  exact res.beatsExperienceFree Bool uniformBoolDist ⟨fun b => constActionAgent two b⟩
+    (fun b _ => hFree b) hMeets
 
 theorem twoPhase_unitSeed_highProb_halfGate_impossible {iface : Interface}
     (two : 2 ≤ iface.actions.word.toNat) (quiet hit : Percept iface)
@@ -5122,7 +5313,7 @@ theorem twoPhase_unitSeed_highProb_halfGate_impossible {iface : Interface}
     cases secret <;> cases b <;>
       simp [Kernel.stateAt, Kernel.loop, Kernel.interact, twoPhaseSwitchWorld,
         constActionAgent, bitAct]
-  refine res.beatsExperienceFree Bool uniformBoolDist fairCoin hFree ?_
+  refine res.beatsExperienceFree Bool uniformBoolDist fairCoin (fun b _ => hFree b) ?_
   intro secret
   let Bad : Bool → Prop := fun s =>
     ¬ (twoPhaseHitTask quiet hit).Goal secret
@@ -5504,10 +5695,22 @@ def polyTwoPhaseRegretSpec {Seed : Type} {piface : PolyInterface}
     rfl
 
 private theorem polyTwoPhase_activeRival_detFail {piface : PolyInterface}
-    (quiet hit : PolyPercept piface) {Within : PolyAgent piface → Prop} {rival : PolyAgent piface}
-    (hRiv : IsPolyActiveRival (polyTwoPhaseClass quiet hit) Within 2 0 false rival) :
+    (quiet hit : PolyPercept piface) {scope : Frame2Scope} {Within : PolyAgent piface → Prop}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {rival : PolyAgent piface}
+    (hRiv : IsPolyActiveRival scope (polyTwoPhaseClass quiet hit) Within 2 0 false
+      publicSolvers constituents naiveWiring rival)
+    (hPub : ∀ p, publicSolvers.Admissible p →
+      PolyDeterministicFails (polyTwoPhaseTaskF2 quiet hit) (publicSolvers.solver p))
+    (hConst : scope = .compositional → ∀ c : constituents.ConstituentId,
+      PolyDeterministicFails (polyTwoPhaseTaskF2 quiet hit) (constituents.agent c))
+    (hNaive : scope = .compositional → ∀ p, naiveWiring.Admissible p →
+      PolyDeterministicFails (polyTwoPhaseTaskF2 quiet hit) (naiveWiring.wired p)) :
     PolyDeterministicFails (polyTwoPhaseTaskF2 quiet hit) rival := by
-  rcases hRiv with hFree | hReact | ⟨hFalse, _⟩ | ⟨_, w, hw, hFroz⟩
+  rcases hRiv with hFree | hReact | ⟨hFalse, _⟩ | ⟨_, w, hw, hFroz⟩ |
+      ⟨p, hAdm, rfl⟩ | ⟨hScope, c, rfl⟩ | ⟨hScope, p, hAdm, rfl⟩
   · exact polyTwoPhaseTaskF2_freezesWindow0_fails quiet hit rival
       (hFree.freezesWithWindowOnClass (polyTwoPhaseClass quiet hit) 2 0)
   · exact polyTwoPhaseTaskF2_freezesWindow0_fails quiet hit rival
@@ -5515,6 +5718,9 @@ private theorem polyTwoPhase_activeRival_detFail {piface : PolyInterface}
   · exact Bool.noConfusion hFalse
   · exact polyTwoPhaseTaskF2_freezesWindow0_fails quiet hit rival
       (Nat.eq_zero_of_le_zero hw ▸ hFroz)
+  · exact hPub p hAdm
+  · exact hConst hScope c
+  · exact hNaive hScope p hAdm
 
 private theorem polyTwoPhase_highProb_not_meets_of_detFail {piface : PolyInterface}
     (quiet hit : PolyPercept piface) {RivalSeed : Type} (rivalDist : SeedDist RivalSeed)
@@ -5665,16 +5871,11 @@ theorem inhabited_polyHighProb {piface : PolyInterface}
         polyTwoPhase_highProb_not_meets_of_detFail quiet hit rivalDist ((1 : ℚ) / 4)
           quarter_bounds.1 quarter_bounds.2.1 rival fun seed hs =>
             polyTwoPhase_activeRival_detFail quiet hit (hMix seed hs)
-      beatsPublicSolver := fun _ rivalDist rival hPub =>
-        polyTwoPhase_highProb_not_meets_of_detFail quiet hit rivalDist ((1 : ℚ) / 4)
-          quarter_bounds.1 quarter_bounds.2.1 rival fun seed _ => by
-            obtain ⟨_, _, hEq⟩ := hPub seed
-            exact hEq ▸ polyTwoPhaseTaskF2_freezesWindow0_fails quiet hit
-              polyConstZeroAgentF2 (hConstFree.freezesWithWindowOnClass _ 2 0)
+              (fun _ _ => polyTwoPhaseTaskF2_freezesWindow0_fails quiet hit
+                polyConstZeroAgentF2 (hConstFree.freezesWithWindowOnClass _ 2 0))
+              (fun h => Frame2Scope.noConfusion h) (fun h => Frame2Scope.noConfusion h)
       constituentsDistinct := fun h => Frame2Scope.noConfusion h
       naiveWiringCovers := fun h => Frame2Scope.noConfusion h
-      constituentsFail := fun h => Frame2Scope.noConfusion h
-      naiveWiringFails := fun h => Frame2Scope.noConfusion h
       nonDecomposable := fun h => Frame2Scope.noConfusion h
       nonFactorized := fun h => Frame2Scope.noConfusion h }⟩
 
@@ -5726,17 +5927,13 @@ theorem inhabited_polyExpectedRegret {piface : PolyInterface}
       candidateWithin := fun _ => trivial
       beatsUnionRivalMixture := fun _ rivalDist rival hMix =>
         polyTwoPhase_expectedRegret_not_meets_zero_of_detFail quiet hit rivalDist rival
-          fun seed hs => polyTwoPhase_activeRival_detFail quiet hit (hMix seed hs)
-      beatsPublicSolver := fun _ rivalDist rival hPub =>
-        polyTwoPhase_expectedRegret_not_meets_zero_of_detFail quiet hit rivalDist rival
-          fun seed _ => by
-            obtain ⟨_, _, hEq⟩ := hPub seed
-            exact hEq ▸ polyTwoPhaseTaskF2_freezesWindow0_fails quiet hit
-              polyConstZeroAgentF2 (hConstFree.freezesWithWindowOnClass _ 2 0)
+          fun seed hs =>
+            polyTwoPhase_activeRival_detFail quiet hit (hMix seed hs)
+              (fun _ _ => polyTwoPhaseTaskF2_freezesWindow0_fails quiet hit
+                polyConstZeroAgentF2 (hConstFree.freezesWithWindowOnClass _ 2 0))
+              (fun h => Frame2Scope.noConfusion h) (fun h => Frame2Scope.noConfusion h)
       constituentsDistinct := fun h => Frame2Scope.noConfusion h
       naiveWiringCovers := fun h => Frame2Scope.noConfusion h
-      constituentsFail := fun h => Frame2Scope.noConfusion h
-      naiveWiringFails := fun h => Frame2Scope.noConfusion h
       nonDecomposable := fun h => Frame2Scope.noConfusion h
       nonFactorized := fun h => Frame2Scope.noConfusion h }⟩
 
@@ -5784,7 +5981,7 @@ theorem polyTwoPhase_unitSeed_threeQuarters_impossible {piface : PolyInterface}
       rfl
     rw [hStep, hAct]
     cases secret <;> cases b <;> simp [polyBitAct]
-  refine res.beatsExperienceFree Bool uniformBoolDist fairCoin hFree ?_
+  refine res.beatsExperienceFree Bool uniformBoolDist fairCoin (fun b _ => hFree b) ?_
   rw [polyMeetsExpectedRegret_upTo_iff]
   intro secret h _ _
   have hExp : uniformBoolDist.expect (fun b =>
@@ -6462,7 +6659,7 @@ theorem polyExpectedRegretParallelChannelFactorization_immune_to_postHorizon_cou
       splitHorizon := 1
       includeTerminalAct := false
       member := fun j => ⟨fun _ => postHorizonConstituents.agent j⟩
-      memberMix := fun j _ => ⟨j, rfl⟩
+      memberMix := fun j _ _ => ⟨j, rfl⟩
       ActChan := fun _ => Bool
       actProj := postHorizonActProj
       combine := postHorizonCombine
@@ -6860,7 +7057,7 @@ theorem unionRivalMix_refuted_by_expectedRegret {iface : Interface}
         (publicSolvers : PublicSolverClass iface Within)
         (constituents : UncomposedConstituents iface)
         (naiveWiring : SoundNaiveWiring iface Within constituents),
-        ¬ StochasticExpectedRegretResult scope family spec Within 4 0 0 true
+        ¬ StochasticExpectedRegretResult scope family spec Within 0 4 0 true
           publicSolvers constituents naiveWiring coinFlip := by
   let family := unionMixClass quiet hit cues
   let spec : ExpectedRegretSpec Bool iface family :=
@@ -7367,7 +7564,7 @@ theorem polyUnionRivalMix_refuted_by_expectedRegret :
         (publicSolvers : PolyPublicSolverClass piface Within)
         (constituents : PolyUncomposedConstituents piface)
         (naiveWiring : PolySoundNaiveWiring piface Within constituents),
-        ¬ PolyExpectedRegretResult scope family spec Within 4 0 0 true
+        ¬ PolyExpectedRegretResult scope family spec Within 0 4 0 true
           publicSolvers constituents naiveWiring coinFlip := by
   let spec : PolyExpectedRegretSpec Bool polyUnionPiface polyUnionClass :=
     { dist := uniformBoolDist
@@ -7672,7 +7869,7 @@ theorem expectedRegret_max_factorized_not_additive {iface : Interface}
       includeTerminalAct := false
       member := fun j =>
         ⟨fun p => (jointChanConstituents four).agent (j, if j.val = 0 then p.1 else p.2)⟩
-      memberMix := fun j p => ⟨(j, if j.val = 0 then p.1 else p.2), rfl⟩
+      memberMix := fun j p _ => ⟨(j, if j.val = 0 then p.1 else p.2), rfl⟩
       ActChan := fun _ => Bool
       actProj := jointChanActProj
       combine := jointChanCombine four
@@ -7735,7 +7932,7 @@ theorem highProb_disjunctive_factorized_not_conjunctive {iface : Interface}
       includeTerminalAct := false
       member := fun j =>
         ⟨fun p => (jointChanConstituents four).agent (j, if j.val = 0 then p.1 else p.2)⟩
-      memberMix := fun j p => ⟨(j, if j.val = 0 then p.1 else p.2), rfl⟩
+      memberMix := fun j p _ => ⟨(j, if j.val = 0 then p.1 else p.2), rfl⟩
       ActChan := fun _ => Bool
       actProj := jointChanActProj
       combine := jointChanCombine four
@@ -7889,7 +8086,7 @@ theorem polyExpectedRegret_max_factorized_not_additive :
       includeTerminalAct := false
       member := fun j =>
         ⟨fun p => polyJointChanConstituents.agent (j, if j.val = 0 then p.1 else p.2)⟩
-      memberMix := fun j p => ⟨(j, if j.val = 0 then p.1 else p.2), rfl⟩
+      memberMix := fun j p _ => ⟨(j, if j.val = 0 then p.1 else p.2), rfl⟩
       ActChan := fun _ => Bool
       actProj := polyJointChanActProj
       combine := polyJointChanCombine
@@ -7958,7 +8155,7 @@ theorem polyHighProb_disjunctive_factorized_not_conjunctive :
       includeTerminalAct := false
       member := fun j =>
         ⟨fun p => polyJointChanConstituents.agent (j, if j.val = 0 then p.1 else p.2)⟩
-      memberMix := fun j p => ⟨(j, if j.val = 0 then p.1 else p.2), rfl⟩
+      memberMix := fun j p _ => ⟨(j, if j.val = 0 then p.1 else p.2), rfl⟩
       ActChan := fun _ => Bool
       actProj := polyJointChanActProj
       combine := polyJointChanCombine
@@ -8120,18 +8317,13 @@ theorem inhabited_pacHighProb_nondet {iface : Interface}
               · exact hSolverMem
             beatsUnionRivalMixture := fun _ rivalDist rival hMix =>
               twoPhase_highProb_not_meets_of_detFail quiet hit rivalDist δ hPos hLtHalf rival
-                fun seed hs => twoPhase_activeRival_detFail quiet hit (hMix seed hs)
-            beatsPublicSolver := fun _ rivalDist rival hMix =>
-              twoPhase_highProb_not_meets_of_detFail quiet hit rivalDist δ hPos hLtHalf rival
-                fun seed _ => by
-                  obtain ⟨p, _, hEq⟩ := hMix seed
-                  rw [hEq]
-                  exact twoPhaseHitTask_freezes_fails quiet hit solver0
-                    (hSolverFree.freezesOnClass (twoPhaseSwitchClass quiet hit) 2)
+                fun seed hs =>
+                  twoPhase_activeRival_detFail quiet hit (hMix seed hs)
+                    (fun _ _ => twoPhaseHitTask_freezes_fails quiet hit solver0
+                      (hSolverFree.freezesOnClass (twoPhaseSwitchClass quiet hit) 2))
+                    (fun h => Frame2Scope.noConfusion h) (fun h => Frame2Scope.noConfusion h)
             constituentsDistinct := fun h => Frame2Scope.noConfusion h
             naiveWiringCovers := fun h => Frame2Scope.noConfusion h
-            constituentsFail := fun h => Frame2Scope.noConfusion h
-            naiveWiringFails := fun h => Frame2Scope.noConfusion h
             nonDecomposable := fun h => Frame2Scope.noConfusion h
             nonFactorized := fun h => Frame2Scope.noConfusion h } },
     fun δ hPos hLe => by
@@ -8258,18 +8450,13 @@ theorem inhabited_polyPacHighProb_nondet {piface : PolyInterface}
             candidateWithin := fun _ => trivial
             beatsUnionRivalMixture := fun _ rivalDist rival hMix =>
               polyTwoPhase_highProb_not_meets_of_detFail quiet hit rivalDist δ hPos hLtHalf rival
-                fun seed hs => polyTwoPhase_activeRival_detFail quiet hit (hMix seed hs)
-            beatsPublicSolver := fun _ rivalDist rival hMix =>
-              polyTwoPhase_highProb_not_meets_of_detFail quiet hit rivalDist δ hPos hLtHalf rival
-                fun seed _ => by
-                  obtain ⟨p, _, hEq⟩ := hMix seed
-                  rw [hEq]
-                  exact polyTwoPhaseTaskF2_freezesWindow0_fails quiet hit solver0
-                    (hSolverFree.freezesWithWindowOnClass (polyTwoPhaseClass quiet hit) 2 0)
+                fun seed hs =>
+                  polyTwoPhase_activeRival_detFail quiet hit (hMix seed hs)
+                    (fun _ _ => polyTwoPhaseTaskF2_freezesWindow0_fails quiet hit solver0
+                      (hSolverFree.freezesWithWindowOnClass (polyTwoPhaseClass quiet hit) 2 0))
+                    (fun h => Frame2Scope.noConfusion h) (fun h => Frame2Scope.noConfusion h)
             constituentsDistinct := fun h => Frame2Scope.noConfusion h
             naiveWiringCovers := fun h => Frame2Scope.noConfusion h
-            constituentsFail := fun h => Frame2Scope.noConfusion h
-            naiveWiringFails := fun h => Frame2Scope.noConfusion h
             nonDecomposable := fun h => Frame2Scope.noConfusion h
             nonFactorized := fun h => Frame2Scope.noConfusion h } },
     fun δ hPos hLe => by

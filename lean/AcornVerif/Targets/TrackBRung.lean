@@ -1750,7 +1750,7 @@ structure TrackBExpectedRegretStatement {Seed : Type} {iface : PolyInterface}
     rspec.cutoff rspec.maxHorizon rspec.freezeWindow rspec.requirePerceiving
     rspec.publicSolvers rspec.constituents rspec.naiveWiring candidate.seeded
   jointRelabelInvariant :
-    PolyJointRelabelExpectedRegretInvariant rspec.spec rspec.maxHorizon candidate.seeded
+    PolyJointRelabelExpectedRegretInvariant rspec.spec candidate.seeded
   codecWithin : ∀ seed : Seed,
     (candidate.codec seed).budget.maxBytes ≤ rspec.maxBytes ∧
     (candidate.codec seed).budget.encodeWorkBound ≤ rspec.maxEncodeWork ∧
@@ -1764,8 +1764,9 @@ theorem TrackBExpectedRegretStatement.refuses_unionRivalMixture {Seed : Type}
     {iface : PolyInterface} {rspec : TrackBExpectedRegretSpec Seed iface}
     {candidate : TrackBCandidate Seed iface}
     (holds : TrackBExpectedRegretStatement rspec candidate)
-    (hMix : IsPolyUnionRivalMixture rspec.family rspec.Within rspec.cutoff rspec.freezeWindow
-      rspec.requirePerceiving rspec.spec.dist candidate.seeded) : False :=
+    (hMix : IsPolyUnionRivalMixture rspec.scope rspec.family rspec.Within rspec.cutoff
+      rspec.freezeWindow rspec.requirePerceiving rspec.publicSolvers rspec.constituents
+      rspec.naiveWiring rspec.spec.dist candidate.seeded) : False :=
   holds.frame2.refuses_unionRivalMixture hMix
 
 theorem TrackBExpectedRegretStatement.refuses_experienceFree {Seed : Type}
@@ -1803,14 +1804,24 @@ theorem TrackBExpectedRegretStatement.refuses_frozenWithWindow_le {Seed : Type}
         PolyFreezesWithWindowOnClass rspec.family (candidate.seeded.agent seed) t w) : False :=
   holds.frame2.refuses_unionRivalMixture fun seed hs => by
     obtain ⟨t, ht, w, hw, hF⟩ := hFroz seed hs
-    exact Or.inr (Or.inr (Or.inr ⟨holds.frame2.candidateWithin seed, w, hw, hF.mono_time ht⟩))
+    exact Or.inr (Or.inr (Or.inr (Or.inl ⟨holds.frame2.candidateWithin seed, w, hw,
+      hF.mono_time ht⟩)))
+
+theorem TrackBExpectedRegretStatement.refuses_publicSolver {Seed : Type}
+    {iface : PolyInterface} {rspec : TrackBExpectedRegretSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBExpectedRegretStatement rspec candidate)
+    (hPub : IsPolyPublicSolverMixture rspec.publicSolvers rspec.spec.dist candidate.seeded) :
+    False :=
+  holds.frame2.refuses_publicSolver hPub
 
 theorem TrackBExpectedRegretStatement.refuses_constituent {Seed : Type}
     {iface : PolyInterface} {rspec : TrackBExpectedRegretSpec Seed iface}
     {candidate : TrackBCandidate Seed iface}
     (holds : TrackBExpectedRegretStatement rspec candidate)
     (hScope : rspec.scope = .compositional)
-    (hConst : IsPolyConstituentMixture rspec.constituents candidate.seeded) : False :=
+    (hConst : IsPolyConstituentMixture rspec.constituents rspec.spec.dist candidate.seeded) :
+    False :=
   holds.frame2.refuses_constituent hScope hConst
 
 theorem TrackBExpectedRegretStatement.refuses_naiveWiring {Seed : Type}
@@ -1818,7 +1829,8 @@ theorem TrackBExpectedRegretStatement.refuses_naiveWiring {Seed : Type}
     {candidate : TrackBCandidate Seed iface}
     (holds : TrackBExpectedRegretStatement rspec candidate)
     (hScope : rspec.scope = .compositional)
-    (hWire : IsPolyNaiveWiringMixture rspec.naiveWiring candidate.seeded) : False :=
+    (hWire : IsPolyNaiveWiringMixture rspec.naiveWiring rspec.spec.dist candidate.seeded) :
+    False :=
   holds.frame2.refuses_naiveWiring hScope hWire
 
 theorem TrackBExpectedRegretStatement.refuses_disjointUnion {Seed : Type}
@@ -1883,8 +1895,9 @@ theorem TrackBHighProbStatement.refuses_unionRivalMixture {Seed : Type}
     {iface : PolyInterface} {hspec : TrackBHighProbSpec Seed iface}
     {candidate : TrackBCandidate Seed iface}
     (holds : TrackBHighProbStatement hspec candidate)
-    (hMix : IsPolyUnionRivalMixture hspec.family hspec.Within hspec.cutoff hspec.freezeWindow
-      hspec.requirePerceiving hspec.spec.dist candidate.seeded) : False :=
+    (hMix : IsPolyUnionRivalMixture hspec.scope hspec.family hspec.Within hspec.cutoff
+      hspec.freezeWindow hspec.requirePerceiving hspec.publicSolvers hspec.constituents
+      hspec.naiveWiring hspec.spec.dist candidate.seeded) : False :=
   holds.frame2.refuses_unionRivalMixture hMix
 
 theorem TrackBHighProbStatement.refuses_experienceFree {Seed : Type}
@@ -1922,14 +1935,24 @@ theorem TrackBHighProbStatement.refuses_frozenWithWindow_le {Seed : Type}
         PolyFreezesWithWindowOnClass hspec.family (candidate.seeded.agent seed) t w) : False :=
   holds.frame2.refuses_unionRivalMixture fun seed hs => by
     obtain ⟨t, ht, w, hw, hF⟩ := hFroz seed hs
-    exact Or.inr (Or.inr (Or.inr ⟨holds.frame2.candidateWithin seed, w, hw, hF.mono_time ht⟩))
+    exact Or.inr (Or.inr (Or.inr (Or.inl ⟨holds.frame2.candidateWithin seed, w, hw,
+      hF.mono_time ht⟩)))
+
+theorem TrackBHighProbStatement.refuses_publicSolver {Seed : Type}
+    {iface : PolyInterface} {hspec : TrackBHighProbSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBHighProbStatement hspec candidate)
+    (hPub : IsPolyPublicSolverMixture hspec.publicSolvers hspec.spec.dist candidate.seeded) :
+    False :=
+  holds.frame2.refuses_publicSolver hPub
 
 theorem TrackBHighProbStatement.refuses_constituent {Seed : Type}
     {iface : PolyInterface} {hspec : TrackBHighProbSpec Seed iface}
     {candidate : TrackBCandidate Seed iface}
     (holds : TrackBHighProbStatement hspec candidate)
     (hScope : hspec.scope = .compositional)
-    (hConst : IsPolyConstituentMixture hspec.constituents candidate.seeded) : False :=
+    (hConst : IsPolyConstituentMixture hspec.constituents hspec.spec.dist candidate.seeded) :
+    False :=
   holds.frame2.refuses_constituent hScope hConst
 
 theorem TrackBHighProbStatement.refuses_naiveWiring {Seed : Type}
@@ -1937,7 +1960,8 @@ theorem TrackBHighProbStatement.refuses_naiveWiring {Seed : Type}
     {candidate : TrackBCandidate Seed iface}
     (holds : TrackBHighProbStatement hspec candidate)
     (hScope : hspec.scope = .compositional)
-    (hWire : IsPolyNaiveWiringMixture hspec.naiveWiring candidate.seeded) : False :=
+    (hWire : IsPolyNaiveWiringMixture hspec.naiveWiring hspec.spec.dist candidate.seeded) :
+    False :=
   holds.frame2.refuses_naiveWiring hScope hWire
 
 theorem TrackBHighProbStatement.refuses_disjointUnion {Seed : Type}
@@ -1959,12 +1983,26 @@ theorem TrackBHighProbStatement.refuses_factorized {Seed : Type}
   holds.frame2.refuses_factorizedProductGoal_anyDist hScope rivalDist split
 
 private theorem delayedTwoPhase_activeRival_detFail
-    {Within : PolyAgent draftPolyInterface → Prop} {rival : PolyAgent draftPolyInterface}
-    (hRiv : IsPolyActiveRival (polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept)
-      Within 2 1 false rival) :
+    {scope : Frame2Scope} {Within : PolyAgent draftPolyInterface → Prop}
+    {publicSolvers : PolyPublicSolverClass draftPolyInterface Within}
+    {constituents : PolyUncomposedConstituents draftPolyInterface}
+    {naiveWiring : PolySoundNaiveWiring draftPolyInterface Within constituents}
+    {rival : PolyAgent draftPolyInterface}
+    (hRiv : IsPolyActiveRival scope (polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept)
+      Within 2 1 false publicSolvers constituents naiveWiring rival)
+    (hPub : ∀ p, publicSolvers.Admissible p →
+      PolyDeterministicFails
+        (polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept) (publicSolvers.solver p))
+    (hConst : scope = .compositional → ∀ c : constituents.ConstituentId,
+      PolyDeterministicFails
+        (polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept) (constituents.agent c))
+    (hNaive : scope = .compositional → ∀ p, naiveWiring.Admissible p →
+      PolyDeterministicFails
+        (polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept) (naiveWiring.wired p)) :
     PolyDeterministicFails
       (polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept) rival := by
-  rcases hRiv with hFree | hReact | ⟨hFalse, _⟩ | ⟨_, w, hw, hFroz⟩
+  rcases hRiv with hFree | hReact | ⟨hFalse, _⟩ | ⟨_, w, hw, hFroz⟩ |
+      ⟨p, hAdm, rfl⟩ | ⟨hScope, c, rfl⟩ | ⟨hScope, p, hAdm, rfl⟩
   · exact polyDelayedTwoPhaseHitTask_freezesWindow_fails draftQuietPercept draftHitPercept rival
       (w := 0) (by decide)
       (hFree.freezesWithWindowOnClass
@@ -1976,6 +2014,9 @@ private theorem delayedTwoPhase_activeRival_detFail
   · exact Bool.noConfusion hFalse
   · exact polyDelayedTwoPhaseHitTask_freezesWindow_fails draftQuietPercept draftHitPercept rival
       hw hFroz
+  · exact hPub p hAdm
+  · exact hConst hScope c
+  · exact hNaive hScope p hAdm
 
 private def draftStochasticCandidate : TrackBCandidate Bool draftPolyInterface where
   seeded := ⟨fun b => if b then draftConstPolyAgent else draftLearner⟩
@@ -2051,9 +2092,9 @@ private def draftDelayedRegretSpec :
     · rfl
 
 private theorem draftStochastic_joint_expectedRegret :
-    PolyJointRelabelExpectedRegretInvariant draftDelayedRegretSpec 6
+    PolyJointRelabelExpectedRegretInvariant draftDelayedRegretSpec
       draftStochasticCandidate.seeded := by
-  intro π σ secret h hMin hLe
+  intro π σ secret h hMin
   dsimp only [draftDelayedRegretSpec, polyDelayedTwoPhaseClass, polyTraceOf]
   rw [skewedBoolDist_expect]
   have hWin := draftLearner_delayed_joint_solves π σ secret
@@ -2143,23 +2184,6 @@ private theorem draftDelayedRegret_notMeets_of_detFail
       _ ≤ (1 : ℚ) / 4 + (1 : ℚ) / 4 := add_le_add hF hT
   rw [quarter_add_quarter] at hOneLe
   exact not_lt_of_ge hOneLe half_bounds.2
-
-private theorem draftStochastic_meets_expectedRegret :
-    PolyMeetsExpectedRegret draftDelayedRegretSpec draftStochasticCandidate.seeded := by
-  intro secret _ _
-  dsimp only [draftDelayedRegretSpec, polyDelayedTwoPhaseClass, polyTraceOf]
-  rw [skewedBoolDist_expect]
-  have hWin := draftLearner_delayed_unpermuted_solves secret
-  change (1 - (1 : ℚ) / 4) *
-      (if (PolyKernel.stateAt
-          (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept secret)
-          draftLearner (0, false) 6).2 then (0 : ℚ) else 1) +
-      (1 : ℚ) / 4 *
-      (if (PolyKernel.stateAt
-          (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept secret)
-          draftConstPolyAgent (0, false) 6).2 then (0 : ℚ) else 1) ≤ (1 : ℚ) / 4
-  rw [hWin]
-  exact quarter_mul_bool_le_quarter _
 
 private theorem draftStochastic_pos_expectedRegret (secret : Bool)
     (hSecretFail : ¬ (polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept).Goal secret
@@ -2251,7 +2275,7 @@ theorem inhabited_expectedRegret_draft :
     { frame2 :=
         { beforeHorizon := rspec.beforeHorizon
           horizonActive := rspec.horizonActive
-          candidateMeets := draftStochastic_meets_expectedRegret
+          candidateMeets := draftStochastic_joint_expectedRegret.toMeets
           candidateWithin := fun b => by
             cases b
             · exact hLearnerWithin
@@ -2259,15 +2283,10 @@ theorem inhabited_expectedRegret_draft :
           beatsUnionRivalMixture := fun _ rivalDist rival hMix =>
             draftDelayedRegret_notMeets_of_detFail _ rivalDist rival fun seed hs =>
               delayedTwoPhase_activeRival_detFail (hMix seed hs)
-          beatsPublicSolver := fun _ rivalDist rival hMix =>
-            draftDelayedRegret_notMeets_of_detFail _ rivalDist rival fun seed _ => by
-              obtain ⟨p, _, hEq⟩ := hMix seed
-              rw [hEq]
-              exact ⟨secret, hSecretFail⟩
+                (fun _ _ => ⟨secret, hSecretFail⟩)
+                (fun h => Frame2Scope.noConfusion h) (fun h => Frame2Scope.noConfusion h)
           constituentsDistinct := fun h => Frame2Scope.noConfusion h
           naiveWiringCovers := fun h => Frame2Scope.noConfusion h
-          constituentsFail := fun h => Frame2Scope.noConfusion h
-          naiveWiringFails := fun h => Frame2Scope.noConfusion h
           nonDecomposable := fun h => Frame2Scope.noConfusion h
           nonFactorized := fun h => Frame2Scope.noConfusion h }
       jointRelabelInvariant := draftStochastic_joint_expectedRegret
@@ -2402,15 +2421,10 @@ theorem inhabited_highProb_draft :
           beatsUnionRivalMixture := fun _ rivalDist rival hMix =>
             hNotMeetsOfDetFail _ rivalDist rival fun seed hs =>
               delayedTwoPhase_activeRival_detFail (hMix seed hs)
-          beatsPublicSolver := fun _ rivalDist rival hMix =>
-            hNotMeetsOfDetFail _ rivalDist rival fun seed _ => by
-              obtain ⟨p, _, hEq⟩ := hMix seed
-              rw [hEq]
-              exact hConstDetFail
+                (fun _ _ => hConstDetFail)
+                (fun h => Frame2Scope.noConfusion h) (fun h => Frame2Scope.noConfusion h)
           constituentsDistinct := fun h => Frame2Scope.noConfusion h
           naiveWiringCovers := fun h => Frame2Scope.noConfusion h
-          constituentsFail := fun h => Frame2Scope.noConfusion h
-          naiveWiringFails := fun h => Frame2Scope.noConfusion h
           nonDecomposable := fun h => Frame2Scope.noConfusion h
           nonFactorized := fun h => Frame2Scope.noConfusion h }
       jointRelabelInvariant := hJoint

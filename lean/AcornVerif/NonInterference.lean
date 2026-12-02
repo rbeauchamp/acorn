@@ -2186,10 +2186,10 @@ theorem polySkewedFin2_equiToggle_fails_seedDistEquivariant {iface : PolyInterfa
 
 def PolyJointRelabelExpectedRegretInvariant {Seed : Type} {iface : PolyInterface}
     {family : PolyWorldClass iface} (spec : PolyExpectedRegretSpec Seed iface family)
-    (maxHorizon : ℕ) (candidate : SeededPolyAgent Seed iface) : Prop :=
+    (candidate : SeededPolyAgent Seed iface) : Prop :=
   ∀ (π : ActionPerm iface.maxActions.word.toNat) (σ : PolyObsRelabel iface)
     (index : family.Index) (horizon : ℕ),
-    spec.minHorizon ≤ horizon → horizon ≤ maxHorizon →
+    spec.minHorizon ≤ horizon →
     spec.dist.expect (fun seed =>
       spec.regret index horizon (fun t =>
         (PolyKernel.stateAt
@@ -2217,13 +2217,12 @@ def PolyJointRelabelHighProbInvariant {Seed : Type} {iface : PolyInterface}
 
 theorem PolyJointRelabelExpectedRegretInvariant.toMeets {Seed : Type} {iface : PolyInterface}
     {family : PolyWorldClass iface} {spec : PolyExpectedRegretSpec Seed iface family}
-    {maxHorizon : ℕ} {candidate : SeededPolyAgent Seed iface}
-    (hJoint : PolyJointRelabelExpectedRegretInvariant spec maxHorizon candidate) :
-    PolyMeetsExpectedRegret (spec.upTo maxHorizon) candidate := by
-  rw [polyMeetsExpectedRegret_upTo_iff]
-  intro index horizon hMin hLe
+    {candidate : SeededPolyAgent Seed iface}
+    (hJoint : PolyJointRelabelExpectedRegretInvariant spec candidate) :
+    PolyMeetsExpectedRegret spec candidate := by
+  intro index horizon hMin
   have h := hJoint (ActionPerm.id iface.maxActions.word.toNat) (PolyObsRelabel.id iface)
-    index horizon hMin hLe
+    index horizon hMin
   have hEq :
       (fun seed =>
         spec.regret index horizon (fun t =>
@@ -2293,21 +2292,20 @@ theorem PolyJointRelabelHighProbInvariant.toMeets {Seed : Type} {iface : PolyInt
 
 theorem PolySeedDistActionEquivariant.toJointRelabelExpectedRegret {Seed : Type}
     {iface : PolyInterface} {family : PolyWorldClass iface}
-    {spec : PolyExpectedRegretSpec Seed iface family} {maxHorizon : ℕ}
+    {spec : PolyExpectedRegretSpec Seed iface family}
     {candidate : SeededPolyAgent Seed iface}
     (equiv : PolySeedDistActionEquivariant spec.dist candidate.agent)
     (hObs : ∀ (σ : PolyObsRelabel iface) (index : family.Index) (horizon : ℕ),
-      spec.minHorizon ≤ horizon → horizon ≤ maxHorizon →
+      spec.minHorizon ≤ horizon →
       spec.dist.expect (fun seed =>
         spec.regret index horizon
           (polyTraceOf (relabelPolyWorld σ (family.world index))
             (candidate.agent seed) (family.start index))) ≤
         spec.bound horizon) :
-    PolyJointRelabelExpectedRegretInvariant spec maxHorizon candidate := fun π σ index horizon
-    hMin hLe =>
+    PolyJointRelabelExpectedRegretInvariant spec candidate := fun π σ index horizon hMin =>
   (equiv.preserves_trace_expect (relabelPolyWorld σ (family.world index))
     (family.start index) (spec.regret index horizon) π).trans_le
-    (hObs σ index horizon hMin hLe)
+    (hObs σ index horizon hMin)
 
 theorem PolySeedDistActionEquivariant.toJointRelabelHighProb {Seed : Type}
     {iface : PolyInterface} {family : PolyWorldClass iface}
