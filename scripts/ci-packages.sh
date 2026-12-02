@@ -261,7 +261,10 @@ ensure_workspace_dir() {
   for part in "${parts[@]}"; do
     cur="${cur:+$cur/}$part"
     if [[ ! -e "$cur" ]]; then
-      mkdir "$cur" || return 1
+      mkdir "$cur" 2>/dev/null || [[ -d "$cur" && ! -L "$cur" ]] || {
+        echo "ci-packages: failed to create workspace directory: $cur" >&2
+        return 1
+      }
     fi
     if [[ -L "$cur" || ! -d "$cur" ]]; then
       echo "ci-packages: refusing non-directory or symlinked path: $cur" >&2
@@ -495,6 +498,10 @@ is_dirty_all_path() {
     lean/lakefile.lean|lean/lakefile.toml|lean/lake-manifest.json|\
     lean/lean-toolchain|lean/Bootstrap.lean|lean/no-comments.pin|lean/ci-packages.pin)
       return 0 ;;
+    scripts/verify-candidate.sh)
+      # Standalone candidate verifier; checked by verify.sh (admit-file + ShellCheck)
+      # without affecting compiled Lean artifacts in lean/.lake/build.
+      return 1 ;;
     scripts/*|.github/workflows/*)
       return 0 ;;
     lean/*.lean)
@@ -913,37 +920,53 @@ audit_tar_zst() {
     return 1
   }
 
-  zstd -dc -- "$tar_zst" | tar -tvf - | awk -v mode="$mode" '
-    BEGIN { count = 0; failed = 0 }
-    {
-      count++
-      t = substr($0, 1, 1)
-      if (t != "-" && t != "d") {
-        print "ci-packages: refusing non-regular/non-dir tar entry: " $0 > "/dev/stderr"
-        failed = 1
-        exit 1
-      }
-      if (index($0, " -> ") > 0 || index($0, " link to ") > 0) {
-        print "ci-packages: refusing symlink or hardlink tar entry: " $0 > "/dev/stderr"
-        failed = 1
-        exit 1
-      }
-      if (mode == "mathlib-cone" && t == "d" && $0 ~ /[ \t]lean\/\.lake\/packages\/[^\/]+\/LICENSE\/?$/) {
-        print "ci-packages: refusing directory at LICENSE path: " $0 > "/dev/stderr"
-        failed = 1
-        exit 1
-      }
-    }
-    END {
-      if (failed) exit 1
-      if (count == 0) {
-        print "ci-packages: refusing empty tar archive" > "/dev/stderr"
-        exit 1
-      }
-    }
-  ' || return 1
+  ensure_scratch
+  local audit_dir tv_fifo tv_pid='' tv_rc=0 tf_rc=0
+  audit_dir=$(mktemp -d "$scratch_dir/audit.XXXXXX") || return 1
+  tv_fifo="$audit_dir/tv.fifo"
+  if ! mkfifo "$tv_fifo"; then
+    rm -rf -- "$audit_dir"
+    return 1
+  fi
 
-  zstd -dc -- "$tar_zst" | tar -tf - | awk -v mode="$mode" '
+  # Stream one zstd decompression into both tar -tvf (type/link check) and
+  # tar -tf (exact path/allowlist/LICENSE check) concurrently.
+  (
+    set -euo pipefail
+    trap - EXIT INT TERM
+    { tar -tvf - && cat >/dev/null; } < "$tv_fifo" | awk -v mode="$mode" '
+      BEGIN { count = 0; failed = 0 }
+      {
+        count++
+        t = substr($0, 1, 1)
+        if (t != "-" && t != "d") {
+          print "ci-packages: refusing non-regular/non-dir tar entry: " $0 > "/dev/stderr"
+          failed = 1
+          exit 1
+        }
+        if (index($0, " -> ") > 0 || index($0, " link to ") > 0) {
+          print "ci-packages: refusing symlink or hardlink tar entry: " $0 > "/dev/stderr"
+          failed = 1
+          exit 1
+        }
+        if (mode == "mathlib-cone" && t == "d" && $0 ~ /[ \t]lean\/\.lake\/packages\/[^\/]+\/LICENSE\/?$/) {
+          print "ci-packages: refusing directory at LICENSE path: " $0 > "/dev/stderr"
+          failed = 1
+          exit 1
+        }
+      }
+      END {
+        if (failed) exit 1
+        if (count == 0) {
+          print "ci-packages: refusing empty tar archive" > "/dev/stderr"
+          exit 1
+        }
+      }
+    '
+  ) &
+  tv_pid=$!
+
+  zstd -dc -- "$tar_zst" | tee "$tv_fifo" | { tar -tf - && cat >/dev/null; } | awk -v mode="$mode" '
     BEGIN {
       count = 0
       failed = 0
@@ -1029,25 +1052,22 @@ audit_tar_zst() {
         }
       }
     }
-  ' || return 1
+  ' || tf_rc=$?
+  wait "$tv_pid" || tv_rc=$?
+  rm -rf -- "$audit_dir"
+  if [[ "$tf_rc" != 0 || "$tv_rc" != 0 ]]; then
+    return 1
+  fi
 }
 
 verify_staged_tree_regular_only() {
   local stage_dir="$1" bad=''
-  if ! bad=$(find "$stage_dir" \( -type l -o \( ! -type f ! -type d \) \) -print | head -n 1); then
+  if ! bad=$(find "$stage_dir" \( -type l -o \( ! -type f ! -type d \) -o \( -type f -links +1 \) \) -print -quit); then
     echo "ci-packages: failed to audit staged entries under $stage_dir" >&2
     return 1
   fi
   if [[ -n "$bad" ]]; then
-    echo "ci-packages: refusing staged non-regular entry: $bad" >&2
-    return 1
-  fi
-  if ! bad=$(find "$stage_dir" -type f -links +1 -print | head -n 1); then
-    echo "ci-packages: failed to audit staged hardlinks under $stage_dir" >&2
-    return 1
-  fi
-  if [[ -n "$bad" ]]; then
-    echo "ci-packages: refusing staged hardlinked file: $bad" >&2
+    echo "ci-packages: refusing staged non-regular or hardlinked entry: $bad" >&2
     return 1
   fi
 }
@@ -1448,7 +1468,7 @@ fetch_and_stage_mathlib_cone() {
   fi
 
   mkdir -p "$stage_dir"
-  if ! zstd -dc -- "$blob_file" | tar -xf - -C "$stage_dir"; then
+  if ! zstd -dc -- "$blob_file" | tar --no-same-owner -xf - -C "$stage_dir"; then
     echo 'ci-packages: failed to unpack acorn-mathlib-cone into staging dir; falling back to cold provision'
     return 1
   fi
@@ -1526,7 +1546,7 @@ cmd_restore_mathlib_cone() {
     echo "ci-packages: $PIN_FILE not present; falling back to cold provision"
     return 0
   fi
-  if ! require_tools git awk sort openssl curl jq tar zstd find; then
+  if ! require_tools git awk sort openssl curl jq tar zstd find tee; then
     echo 'ci-packages: missing restore prerequisites; falling back to cold provision'
     return 0
   fi
@@ -1576,32 +1596,46 @@ audit_tool_build_tar_zst() {
     return 1
   }
 
-  zstd -dc -- "$tar_zst" | tar -tvf - | awk '
-    BEGIN { count = 0; failed = 0 }
-    {
-      count++
-      t = substr($0, 1, 1)
-      if (t != "-" && t != "d") {
-        print "ci-packages: refusing non-regular/non-dir tool tar entry: " $0 > "/dev/stderr"
-        failed = 1
-        exit 1
-      }
-      if (index($0, " -> ") > 0 || index($0, " link to ") > 0) {
-        print "ci-packages: refusing symlink or hardlink tool tar entry: " $0 > "/dev/stderr"
-        failed = 1
-        exit 1
-      }
-    }
-    END {
-      if (failed) exit 1
-      if (count == 0) {
-        print "ci-packages: refusing empty tool tar archive" > "/dev/stderr"
-        exit 1
-      }
-    }
-  ' || return 1
+  ensure_scratch
+  local audit_dir tv_fifo tv_pid='' tv_rc=0 tf_rc=0
+  audit_dir=$(mktemp -d "$scratch_dir/tool-audit.XXXXXX") || return 1
+  tv_fifo="$audit_dir/tv.fifo"
+  if ! mkfifo "$tv_fifo"; then
+    rm -rf -- "$audit_dir"
+    return 1
+  fi
 
-  zstd -dc -- "$tar_zst" | tar -tf - | awk '
+  (
+    set -euo pipefail
+    trap - EXIT INT TERM
+    { tar -tvf - && cat >/dev/null; } < "$tv_fifo" | awk '
+      BEGIN { count = 0; failed = 0 }
+      {
+        count++
+        t = substr($0, 1, 1)
+        if (t != "-" && t != "d") {
+          print "ci-packages: refusing non-regular/non-dir tool tar entry: " $0 > "/dev/stderr"
+          failed = 1
+          exit 1
+        }
+        if (index($0, " -> ") > 0 || index($0, " link to ") > 0) {
+          print "ci-packages: refusing symlink or hardlink tool tar entry: " $0 > "/dev/stderr"
+          failed = 1
+          exit 1
+        }
+      }
+      END {
+        if (failed) exit 1
+        if (count == 0) {
+          print "ci-packages: refusing empty tool tar archive" > "/dev/stderr"
+          exit 1
+        }
+      }
+    '
+  ) &
+  tv_pid=$!
+
+  zstd -dc -- "$tar_zst" | tee "$tv_fifo" | { tar -tf - && cat >/dev/null; } | awk '
     BEGIN { count = 0; failed = 0 }
     {
       count++
@@ -1629,7 +1663,12 @@ audit_tool_build_tar_zst() {
         exit 1
       }
     }
-  ' || return 1
+  ' || tf_rc=$?
+  wait "$tv_pid" || tv_rc=$?
+  rm -rf -- "$audit_dir"
+  if [[ "$tf_rc" != 0 || "$tv_rc" != 0 ]]; then
+    return 1
+  fi
 }
 
 verify_tool_build_sha256_manifest() {
@@ -1872,7 +1911,7 @@ fetch_and_stage_tool_build() {
   fi
 
   mkdir -p "$stage_dir"
-  if ! zstd -dc -- "$tar_file" | tar -xf - -C "$stage_dir"; then
+  if ! zstd -dc -- "$tar_file" | tar --no-same-owner -xf - -C "$stage_dir"; then
     echo "ci-packages: failed to unpack ${pkg} into staging dir" >&2
     return 1
   fi
@@ -1927,7 +1966,7 @@ cmd_restore_tool_builds() {
     echo "ci-packages: $PIN_FILE not present; falling back to cold tool builds"
     return 0
   fi
-  if ! require_tools git awk sort openssl curl jq tar zstd find; then
+  if ! require_tools git awk sort openssl curl jq tar zstd find tee; then
     echo 'ci-packages: missing restore prerequisites; falling back to cold tool builds'
     return 0
   fi
@@ -1937,20 +1976,36 @@ cmd_restore_tool_builds() {
   fi
 
   ensure_scratch
-  local reg_stage="$scratch_dir/stage-regula"
-  local li_stage="$scratch_dir/stage-lean-intent"
+  local parent_scratch="$scratch_dir"
+  local reg_sub="$parent_scratch/sub-regula"
+  local li_sub="$parent_scratch/sub-lean-intent"
+  local reg_stage="$parent_scratch/stage-regula"
+  local li_stage="$parent_scratch/stage-lean-intent"
+  local reg_log="$parent_scratch/regula.log"
+  local li_log="$parent_scratch/lean-intent.log"
+  mkdir -p "$reg_sub" "$li_sub"
 
-  if fetch_and_stage_tool_build "$PKG_REGULA_BUILD" 'regula' "$REGULA_SOURCE_REPO" \
-      "$PIN_REGULA_BUILD_VERSION" "$PIN_REGULA_BUILD_REV" "$PIN_REGULA_BUILD_DIGEST" "$reg_stage" &&
-      install_staged_tool_build 'regula' "$reg_stage"; then
+  local reg_pid='' li_pid='' reg_rc=0 li_rc=0
+  ( run_in_subscratch "$reg_sub" fetch_and_stage_tool_build "$PKG_REGULA_BUILD" 'regula' "$REGULA_SOURCE_REPO" \
+      "$PIN_REGULA_BUILD_VERSION" "$PIN_REGULA_BUILD_REV" "$PIN_REGULA_BUILD_DIGEST" "$reg_stage" ) > "$reg_log" 2>&1 &
+  reg_pid=$!
+
+  ( run_in_subscratch "$li_sub" fetch_and_stage_tool_build "$PKG_LEAN_INTENT_BUILD" 'lean-intent' "$LEAN_INTENT_SOURCE_REPO" \
+      "$PIN_LEAN_INTENT_BUILD_VERSION" "$PIN_LEAN_INTENT_BUILD_REV" "$PIN_LEAN_INTENT_BUILD_DIGEST" "$li_stage" ) > "$li_log" 2>&1 &
+  li_pid=$!
+
+  wait "$reg_pid" || reg_rc=$?
+  wait "$li_pid" || li_rc=$?
+  [[ -s "$reg_log" ]] && cat "$reg_log"
+  [[ -s "$li_log" ]] && cat "$li_log"
+
+  if [[ "$reg_rc" == 0 ]] && install_staged_tool_build 'regula' "$reg_stage"; then
     echo "ci-packages: restored ${PKG_REGULA_BUILD}:${PIN_REGULA_BUILD_VERSION}@${PIN_REGULA_BUILD_DIGEST}"
   else
     echo "ci-packages: skipped ${PKG_REGULA_BUILD} restore; cold build will supply regula"
   fi
 
-  if fetch_and_stage_tool_build "$PKG_LEAN_INTENT_BUILD" 'lean-intent' "$LEAN_INTENT_SOURCE_REPO" \
-      "$PIN_LEAN_INTENT_BUILD_VERSION" "$PIN_LEAN_INTENT_BUILD_REV" "$PIN_LEAN_INTENT_BUILD_DIGEST" "$li_stage" &&
-      install_staged_tool_build 'lean-intent' "$li_stage"; then
+  if [[ "$li_rc" == 0 ]] && install_staged_tool_build 'lean-intent' "$li_stage"; then
     echo "ci-packages: restored ${PKG_LEAN_INTENT_BUILD}:${PIN_LEAN_INTENT_BUILD_VERSION}@${PIN_LEAN_INTENT_BUILD_DIGEST}"
   else
     echo "ci-packages: skipped ${PKG_LEAN_INTENT_BUILD} restore; cold build will supply lean-intent"
@@ -1981,7 +2036,7 @@ cmd_restore_ci_deps() {
     echo "ci-packages: $PIN_FILE not present; falling back to cold provision"
     return 0
   fi
-  if ! require_tools git awk sort openssl curl jq tar zstd find; then
+  if ! require_tools git awk sort openssl curl jq tar zstd find tee; then
     echo 'ci-packages: missing restore prerequisites; falling back to cold provision'
     return 0
   fi
@@ -2202,7 +2257,7 @@ cmd_restore_main_base() {
     return 0
   fi
   local base_ref="${1:-origin/main}"
-  if ! require_tools git awk sort openssl curl jq tar zstd gh; then
+  if ! require_tools git awk sort openssl curl jq tar zstd gh tee; then
     echo 'ci-packages: missing restore prerequisites; falling back to cold build'
     return 0
   fi
@@ -2292,7 +2347,7 @@ cmd_restore_main_base() {
   fi
 
   mkdir -p "$stage_dir"
-  if ! zstd -dc -- "$blob_file" | tar -xf - -C "$stage_dir"; then
+  if ! zstd -dc -- "$blob_file" | tar --no-same-owner -xf - -C "$stage_dir"; then
     echo 'ci-packages: failed to unpack acorn-main-base into staging dir; falling back to cold build'
     return 0
   fi
@@ -2443,7 +2498,7 @@ cmd_pack_mathlib_cone() {
     usage
     exit 2
   fi
-  require_tools git awk sort find tar zstd openssl jq || exit 1
+  require_tools git awk sort find tar zstd openssl jq tee || exit 1
   local out_archive="$1"
   check_workspace_dir_containment 'lean/.lake/packages/mathlib' require-present || exit 1
   if [[ ! -f 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' ||
@@ -2587,7 +2642,7 @@ cmd_pack_main_base() {
     usage
     exit 2
   fi
-  require_tools find sort tar zstd openssl || exit 1
+  require_tools find sort tar zstd openssl tee || exit 1
   local out_archive="$1"
   check_workspace_dir_containment 'lean/.lake/build/lib/lean' require-present || exit 1
   check_workspace_dir_containment 'lean/.lake/build/ir' require-present || exit 1
@@ -3010,7 +3065,7 @@ cmd_restore_verify_shards() {
     echo "ci-packages: $PIN_FILE missing or non-regular; cannot restore verify_shards" >&2
     return 1
   fi
-  require_tools git awk sort openssl curl jq tar zstd find || return 1
+  require_tools git awk sort openssl curl jq tar zstd find tee || return 1
   parse_ci_packages_pin "$PIN_FILE" || return 1
 
   ensure_scratch
@@ -3139,7 +3194,7 @@ cmd_pack_phase1_build() {
     usage
     exit 2
   fi
-  require_tools git find sort tar zstd openssl awk || exit 1
+  require_tools git find sort tar zstd openssl awk tee || exit 1
   local out_archive expected_sha head_sha
   out_archive=$(resolve_caller_path "$1")
   expected_sha="$2"
@@ -3217,7 +3272,7 @@ cmd_unpack_phase1_build() {
     usage
     exit 2
   fi
-  require_tools find tar zstd openssl awk || exit 1
+  require_tools find tar zstd openssl awk tee || exit 1
   local in_archive expected_digest expected_hex actual_hex
   in_archive=$(resolve_caller_path "$1")
   expected_digest="$2"
@@ -3242,7 +3297,7 @@ cmd_unpack_phase1_build() {
   mkdir -p "$stage_dir"
   # Touch unpacked mtimes to current wall clock (>= checkout mtime) so Lake
   # verifies traces without redundant source re-hashing on matching checkouts.
-  zstd -dc -- "$in_archive" | tar -xmf - -C "$stage_dir"
+  zstd -dc -- "$in_archive" | tar --no-same-owner -xmf - -C "$stage_dir"
   verify_staged_tree_regular_only "$stage_dir" || exit 1
 
   local staged_build="$stage_dir/lean/.lake/build"
