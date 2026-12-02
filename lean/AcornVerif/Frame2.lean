@@ -122,6 +122,40 @@ theorem ValidTraceWithin.reachableWithin {iface : Interface} {world : Kernel.Wor
     hValid.2 t (Nat.lt_of_succ_le hLe) ▸
       ReachableWithin.next (hValid.reachableWithin (Nat.le_of_succ_le hLe)) (tr t).2
 
+inductive ExactReachableAct {iface : Interface} (world : Kernel.World iface)
+    (start : world.State) (Allow : ℕ → world.State → Kernel.Act iface → Prop) :
+    ℕ → world.State → Prop where
+  | zero : ExactReachableAct world start Allow 0 start
+  | succ {t : ℕ} {state : world.State}
+      (earlier : ExactReachableAct world start Allow t state)
+      (action : Kernel.Act iface)
+      (allowed : Allow t state action) :
+      ExactReachableAct world start Allow (t + 1) (world.step state action)
+
+theorem ExactReachableAct.toReachableWithin {iface : Interface} {world : Kernel.World iface}
+    {start : world.State} {Allow : ℕ → world.State → Kernel.Act iface → Prop}
+    {t : ℕ} {state : world.State}
+    (hReach : ExactReachableAct world start Allow t state) :
+    ReachableWithin world start t state := by
+  induction hReach with
+  | zero => exact .here
+  | succ _ action _ ih => exact .next ih action
+
+def ValidTraceWithinAct {iface : Interface} (world : Kernel.World iface)
+    (start : world.State) (Allow : ℕ → world.State → Kernel.Act iface → Prop)
+    (horizon : ℕ) (includeTerminalAct : Bool)
+    (tr : ℕ → world.State × Kernel.Act iface) : Prop :=
+  (tr 0).1 = start ∧
+  (∀ t, t < actSteps horizon includeTerminalAct → Allow t (tr t).1 (tr t).2) ∧
+  (∀ t, t < horizon → (tr (t + 1)).1 = world.step (tr t).1 (tr t).2)
+
+theorem ValidTraceWithinAct.toValidTraceWithin {iface : Interface} {world : Kernel.World iface}
+    {start : world.State} {Allow : ℕ → world.State → Kernel.Act iface → Prop}
+    {horizon : ℕ} {includeTerminalAct : Bool} {tr : ℕ → world.State × Kernel.Act iface}
+    (hValid : ValidTraceWithinAct world start Allow horizon includeTerminalAct tr) :
+    ValidTraceWithin world start horizon tr :=
+  ⟨hValid.1, hValid.2.2⟩
+
 def polyTraceOf {piface : PolyInterface} (world : PolyWorld piface) (agent : PolyAgent piface)
     (start : world.State) (time : ℕ) : world.State × PolyAction piface :=
   (PolyKernel.stateAt world agent start time, PolyKernel.actionAt world agent start time)
@@ -228,6 +262,44 @@ theorem PolyValidTraceWithin.reachableWithin {piface : PolyInterface} {world : P
     hValid.2.2 t (Nat.lt_of_succ_le hLe) ▸
       PolyReachableWithin.next (hValid.reachableWithin (Nat.le_of_succ_le hLe))
         (tr t).2 (hValid.2.1 t (Nat.le_of_succ_le hLe))
+
+inductive PolyExactReachableAct {piface : PolyInterface} (world : PolyWorld piface)
+    (start : world.State) (Allow : ℕ → world.State → PolyAction piface → Prop) :
+    ℕ → world.State → Prop where
+  | zero : PolyExactReachableAct world start Allow 0 start
+  | succ {t : ℕ} {state : world.State}
+      (earlier : PolyExactReachableAct world start Allow t state)
+      (action : PolyAction piface)
+      (legal : PolyAction.Legal (world.percept state).available action)
+      (allowed : Allow t state action) :
+      PolyExactReachableAct world start Allow (t + 1) (world.step state action)
+
+theorem PolyExactReachableAct.toPolyReachableWithin {piface : PolyInterface}
+    {world : PolyWorld piface} {start : world.State}
+    {Allow : ℕ → world.State → PolyAction piface → Prop}
+    {t : ℕ} {state : world.State}
+    (hReach : PolyExactReachableAct world start Allow t state) :
+    PolyReachableWithin world start t state := by
+  induction hReach with
+  | zero => exact .here
+  | succ _ action legal _ ih => exact .next ih action legal
+
+def PolyValidTraceWithinAct {piface : PolyInterface} (world : PolyWorld piface)
+    (start : world.State) (Allow : ℕ → world.State → PolyAction piface → Prop)
+    (horizon : ℕ) (includeTerminalAct : Bool)
+    (tr : ℕ → world.State × PolyAction piface) : Prop :=
+  (tr 0).1 = start ∧
+  (∀ t, t ≤ horizon → PolyAction.Legal (world.percept (tr t).1).available (tr t).2) ∧
+  (∀ t, t < actSteps horizon includeTerminalAct → Allow t (tr t).1 (tr t).2) ∧
+  (∀ t, t < horizon → (tr (t + 1)).1 = world.step (tr t).1 (tr t).2)
+
+theorem PolyValidTraceWithinAct.toPolyValidTraceWithin {piface : PolyInterface}
+    {world : PolyWorld piface} {start : world.State}
+    {Allow : ℕ → world.State → PolyAction piface → Prop}
+    {horizon : ℕ} {includeTerminalAct : Bool} {tr : ℕ → world.State × PolyAction piface}
+    (hValid : PolyValidTraceWithinAct world start Allow horizon includeTerminalAct tr) :
+    PolyValidTraceWithin world start horizon tr :=
+  ⟨hValid.1, hValid.2.1, hValid.2.2.2⟩
 
 structure Task (iface : Interface) where
   family : WorldClass iface
@@ -719,102 +791,209 @@ theorem parallelProductAgentK_experienceFree {iface : Interface} {k : ℕ}
   funext j
   exact Classical.choose_spec (allFree j) (mem j) percept
 
+theorem parallelProductAgentK_reactive {iface : Interface} {k : ℕ}
+    (agents : (j : Fin k) → Kernel.Agent iface)
+    (ActChan : Fin k → Type)
+    (actProj : (j : Fin k) → Kernel.Act iface → ActChan j)
+    (combine : ((j : Fin k) → ActChan j) → Kernel.Act iface)
+    (allReact : ∀ j : Fin k, IsReactive (agents j)) :
+    IsReactive (parallelProductAgentK agents ActChan actProj combine) := by
+  let rule : (j : Fin k) → Percept iface → Kernel.Act iface :=
+    fun j => Classical.choose (allReact j)
+  refine ⟨fun percept => combine (fun j => actProj j (rule j percept)), fun mem percept => ?_⟩
+  change combine (fun j => actProj j ((agents j).act (mem j) percept).1) =
+    combine (fun j => actProj j (rule j percept))
+  congr 1
+  funext j
+  exact congrArg (actProj j) (Classical.choose_spec (allReact j) (mem j) percept)
+
+def IsConstituentParallelProduct {iface : Interface}
+    (constituents : UncomposedConstituents iface) (agent : Kernel.Agent iface) : Prop :=
+  ∃ (k : ℕ) (member : Fin k → constituents.ConstituentId)
+    (ActChan : Fin k → Type)
+    (actProj : (j : Fin k) → Kernel.Act iface → ActChan j)
+    (combine : ((j : Fin k) → ActChan j) → Kernel.Act iface),
+    agent = parallelProductAgentK (fun j => constituents.agent (member j)) ActChan actProj combine
+
+theorem IsConstituentParallelProduct.experienceFree {iface : Interface}
+    {constituents : UncomposedConstituents iface} {agent : Kernel.Agent iface}
+    (hProd : IsConstituentParallelProduct constituents agent)
+    (allFree : ∀ c : constituents.ConstituentId, IsExperienceFree (constituents.agent c)) :
+    IsExperienceFree agent := by
+  rcases hProd with ⟨k, member, ActChan, actProj, combine, rfl⟩
+  exact parallelProductAgentK_experienceFree (fun j => constituents.agent (member j))
+    ActChan actProj combine fun j => allFree (member j)
+
+theorem IsConstituentParallelProduct.reactive {iface : Interface}
+    {constituents : UncomposedConstituents iface} {agent : Kernel.Agent iface}
+    (hProd : IsConstituentParallelProduct constituents agent)
+    (allReact : ∀ c : constituents.ConstituentId, IsReactive (constituents.agent c)) :
+    IsReactive agent := by
+  rcases hProd with ⟨k, member, ActChan, actProj, combine, rfl⟩
+  exact parallelProductAgentK_reactive (fun j => constituents.agent (member j))
+    ActChan actProj combine fun j => allReact (member j)
+
 theorem parallelProductAgentK_chanTrace_eq_within {iface : Interface} {k : ℕ}
     (agents : (j : Fin k) → Kernel.Agent iface)
     (ActChan : Fin k → Type)
     (actProj : (j : Fin k) → Kernel.Act iface → ActChan j)
     (combine : ((j : Fin k) → ActChan j) → Kernel.Act iface)
-    (actProj_combine : ∀ (j : Fin k) (acts : (j : Fin k) → ActChan j),
-      actProj j (combine acts) = acts j)
     (world : Kernel.World iface) (start : world.State)
     (splitHorizon : ℕ) (includeTerminalAct : Bool)
-    (j : Fin k)
-    (StateChan : Type)
-    (stateProj : world.State → StateChan)
-    (stepChan : StateChan → ActChan j → StateChan)
-    (nonInterfering : ∀ t, t < splitHorizon → ∀ s, ReachableWithin world start t s → ∀ a,
-      stateProj (world.step s a) = stepChan (stateProj s) (actProj j a))
-    (MemEquiv : ℕ → (agents j).Memory → (agents j).Memory → Prop)
-    (memEquiv_init : MemEquiv 0 (agents j).initial (agents j).initial)
-    (channelLocal : ∀ t, t < actSteps splitHorizon includeTerminalAct → ∀ m₁ m₂ s₁ s₂,
-      ReachableWithin world start t s₁ → ReachableWithin world start t s₂ →
-      MemEquiv t m₁ m₂ → stateProj s₁ = stateProj s₂ →
+    (Allow : ℕ → world.State → Kernel.Act iface → Prop)
+    (StateChan : Fin k → Type)
+    (stateProj : (j : Fin k) → world.State → StateChan j)
+    (stepChan : (j : Fin k) → StateChan j → ActChan j → StateChan j)
+    (constituentAllow : ∀ (j : Fin k) (t : ℕ), t < splitHorizon →
+      Allow t (Kernel.stateAt world (agents j) start t) (Kernel.actionAt world (agents j) start t))
+    (jointRealizable : ∀ (t : ℕ), t < actSteps splitHorizon includeTerminalAct →
+      ∀ (s : world.State), ExactReachableAct world start Allow t s →
+      (∀ j, stateProj j s = stateProj j (Kernel.stateAt world (agents j) start t)) →
+      ∃ a : Kernel.Act iface, Allow t s a ∧
+        ∀ j, actProj j a = actProj j (Kernel.actionAt world (agents j) start t))
+    (combineAllow : ∀ (t : ℕ), t < actSteps splitHorizon includeTerminalAct →
+      ∀ (s : world.State), ExactReachableAct world start Allow t s →
+      ∀ (acts : (j : Fin k) → ActChan j),
+      (∃ a : Kernel.Act iface, Allow t s a ∧ ∀ j', actProj j' a = acts j') →
+      Allow t s (combine acts))
+    (actProj_combine : ∀ (t : ℕ), t < actSteps splitHorizon includeTerminalAct →
+      ∀ (s : world.State), ExactReachableAct world start Allow t s →
+      ∀ (acts : (j : Fin k) → ActChan j),
+      (∃ a : Kernel.Act iface, Allow t s a ∧ ∀ j', actProj j' a = acts j') →
+      ∀ (j : Fin k), actProj j (combine acts) = acts j)
+    (nonInterfering : ∀ (j : Fin k) (t : ℕ), t < splitHorizon →
+      ∀ (s : world.State), ExactReachableAct world start Allow t s →
+      ∀ (a : Kernel.Act iface), Allow t s a →
+      stateProj j (world.step s a) = stepChan j (stateProj j s) (actProj j a))
+    (MemEquiv : (j : Fin k) → ℕ → (agents j).Memory → (agents j).Memory → Prop)
+    (memEquiv_init : ∀ j, MemEquiv j 0 (agents j).initial (agents j).initial)
+    (channelLocal : ∀ (j : Fin k) (t : ℕ), t < actSteps splitHorizon includeTerminalAct →
+      ∀ m₁ m₂ s₁ s₂,
+      ExactReachableAct world start Allow t s₁ → ExactReachableAct world start Allow t s₂ →
+      MemEquiv j t m₁ m₂ → stateProj j s₁ = stateProj j s₂ →
       actProj j ((agents j).act m₁ (world.percept s₁)).1 =
         actProj j ((agents j).act m₂ (world.percept s₂)).1 ∧
       (t + 1 < actSteps splitHorizon includeTerminalAct →
-        MemEquiv (t + 1) ((agents j).act m₁ (world.percept s₁)).2
+        MemEquiv j (t + 1) ((agents j).act m₁ (world.percept s₁)).2
           ((agents j).act m₂ (world.percept s₂)).2)) :
-    (fun t : Fin (splitHorizon + 1) =>
-        stateProj (traceOf world (parallelProductAgentK agents ActChan actProj combine)
-          start t.val).1,
-     fun t : Fin (actSteps splitHorizon includeTerminalAct) =>
-        actProj j (traceOf world (parallelProductAgentK agents ActChan actProj combine)
-          start t.val).2)
-    =
-    (fun t : Fin (splitHorizon + 1) =>
-        stateProj (traceOf world (agents j) start t.val).1,
-     fun t : Fin (actSteps splitHorizon includeTerminalAct) =>
-        actProj j (traceOf world (agents j) start t.val).2) := by
+    ValidTraceWithinAct world start Allow splitHorizon includeTerminalAct
+      (traceOf world (parallelProductAgentK agents ActChan actProj combine) start) ∧
+    ∀ j : Fin k,
+      (fun t : Fin (splitHorizon + 1) =>
+          stateProj j (traceOf world (parallelProductAgentK agents ActChan actProj combine)
+            start t.val).1,
+       fun t : Fin (actSteps splitHorizon includeTerminalAct) =>
+          actProj j (traceOf world (parallelProductAgentK agents ActChan actProj combine)
+            start t.val).2)
+      =
+      (fun t : Fin (splitHorizon + 1) =>
+          stateProj j (traceOf world (agents j) start t.val).1,
+       fun t : Fin (actSteps splitHorizon includeTerminalAct) =>
+          actProj j (traceOf world (agents j) start t.val).2) := by
   let prod := parallelProductAgentK agents ActChan actProj combine
+  have hReachJ : ∀ (j : Fin k) (t : ℕ), t ≤ splitHorizon →
+      ExactReachableAct world start Allow t (Kernel.stateAt world (agents j) start t) := by
+    intro j t
+    induction t with
+    | zero => intro _; exact .zero
+    | succ t ih =>
+      intro hLe
+      have htLt : t < splitHorizon := Nat.lt_of_succ_le hLe
+      exact .succ (ih (Nat.le_of_lt htLt)) (Kernel.actionAt world (agents j) start t)
+        (constituentAllow j t htLt)
   have hInv : ∀ t, t ≤ splitHorizon →
-      stateProj (Kernel.stateAt world prod start t) =
-        stateProj (Kernel.stateAt world (agents j) start t) ∧
+      ExactReachableAct world start Allow t (Kernel.stateAt world prod start t) ∧
+      (∀ j, stateProj j (Kernel.stateAt world prod start t) =
+        stateProj j (Kernel.stateAt world (agents j) start t)) ∧
       (t < actSteps splitHorizon includeTerminalAct →
-        MemEquiv t (Kernel.memoryAt world prod start t j)
+        ∀ j, MemEquiv j t (Kernel.memoryAt world prod start t j)
           (Kernel.memoryAt world (agents j) start t)) := by
     intro t
     induction t with
-    | zero => intro _; exact ⟨rfl, fun _ => memEquiv_init⟩
+    | zero => intro _; exact ⟨.zero, fun _ => rfl, fun _ j => memEquiv_init j⟩
     | succ t ih =>
       intro hSucc
       have htLt : t < splitHorizon := Nat.lt_of_succ_le hSucc
       have htLe : t ≤ splitHorizon := Nat.le_of_lt htLt
       have htAct : t < actSteps splitHorizon includeTerminalAct :=
         Nat.lt_of_lt_of_le htLt (splitHorizon_le_actSteps splitHorizon includeTerminalAct)
-      rcases ih htLe with ⟨hS, hMfn⟩
+      rcases ih htLe with ⟨hReachProd, hS, hMfn⟩
       have hM := hMfn htAct
-      have hReachProd : ReachableWithin world start t (Kernel.stateAt world prod start t) :=
-        stateAt_reachableWithin world prod start (Nat.le_refl t)
-      have hReachJ : ReachableWithin world start t (Kernel.stateAt world (agents j) start t) :=
-        stateAt_reachableWithin world (agents j) start (Nat.le_refl t)
-      have hLoc := channelLocal t htAct
+      have hLoc : ∀ j,
+          actProj j ((agents j).act (Kernel.memoryAt world prod start t j)
+            (world.percept (Kernel.stateAt world prod start t))).1 =
+          actProj j (Kernel.actionAt world (agents j) start t) ∧
+          (t + 1 < actSteps splitHorizon includeTerminalAct →
+            MemEquiv j (t + 1)
+              ((agents j).act (Kernel.memoryAt world prod start t j)
+                (world.percept (Kernel.stateAt world prod start t))).2
+              (Kernel.memoryAt world (agents j) start (t + 1))) := fun j =>
+        channelLocal j t htAct
+          (Kernel.memoryAt world prod start t j)
+          (Kernel.memoryAt world (agents j) start t)
+          (Kernel.stateAt world prod start t)
+          (Kernel.stateAt world (agents j) start t)
+          hReachProd (hReachJ j t htLe) (hM j) (hS j)
+      obtain ⟨aReal, hAllowReal, hProjReal⟩ :=
+        jointRealizable t htAct (Kernel.stateAt world prod start t) hReachProd hS
+      have hRealActs :
+          ∃ a : Kernel.Act iface, Allow t (Kernel.stateAt world prod start t) a ∧
+            ∀ j', actProj j' a =
+              actProj j' ((agents j').act (Kernel.memoryAt world prod start t j')
+                (world.percept (Kernel.stateAt world prod start t))).1 :=
+        ⟨aReal, hAllowReal, fun j' => (hProjReal j').trans (hLoc j').1.symm⟩
+      have hAllowProd : Allow t (Kernel.stateAt world prod start t)
+          (Kernel.actionAt world prod start t) :=
+        combineAllow t htAct (Kernel.stateAt world prod start t) hReachProd _ hRealActs
+      have hAct : ∀ j, actProj j (Kernel.actionAt world prod start t) =
+          actProj j (Kernel.actionAt world (agents j) start t) := fun j =>
+        (actProj_combine t htAct (Kernel.stateAt world prod start t) hReachProd _ hRealActs j).trans
+          (hLoc j).1
+      refine ⟨.succ hReachProd (Kernel.actionAt world prod start t) hAllowProd, fun j => ?_,
+        fun hNext j => (hLoc j).2 hNext⟩
+      change stateProj j (world.step (Kernel.stateAt world prod start t)
+          (Kernel.actionAt world prod start t)) =
+        stateProj j (world.step (Kernel.stateAt world (agents j) start t)
+          (Kernel.actionAt world (agents j) start t))
+      rw [nonInterfering j t htLt _ hReachProd _ hAllowProd,
+        nonInterfering j t htLt _ (hReachJ j t htLe) _ (constituentAllow j t htLt),
+        hS j, hAct j]
+  have hStepAct : ∀ t, t < actSteps splitHorizon includeTerminalAct →
+      Allow t (Kernel.stateAt world prod start t) (Kernel.actionAt world prod start t) ∧
+      ∀ j, actProj j (Kernel.actionAt world prod start t) =
+        actProj j (Kernel.actionAt world (agents j) start t) := by
+    intro t htAct
+    have htLe : t ≤ splitHorizon :=
+      Nat.le_of_lt_succ
+        (Nat.lt_of_lt_of_le htAct (actSteps_le_succ splitHorizon includeTerminalAct))
+    rcases hInv t htLe with ⟨hReachProd, hS, hMfn⟩
+    have hM := hMfn htAct
+    have hLoc : ∀ j,
+        actProj j ((agents j).act (Kernel.memoryAt world prod start t j)
+          (world.percept (Kernel.stateAt world prod start t))).1 =
+        actProj j (Kernel.actionAt world (agents j) start t) := fun j =>
+      (channelLocal j t htAct
         (Kernel.memoryAt world prod start t j)
         (Kernel.memoryAt world (agents j) start t)
         (Kernel.stateAt world prod start t)
-        (Kernel.stateAt world (agents j) start t) hReachProd hReachJ hM hS
-      have hAct : actProj j (Kernel.actionAt world prod start t) =
-          actProj j (Kernel.actionAt world (agents j) start t) := by
-        change actProj j (combine (fun j' =>
-          actProj j' ((agents j').act (Kernel.memoryAt world prod start t j')
-            (world.percept (Kernel.stateAt world prod start t))).1)) = _
-        rw [actProj_combine j]
-        exact hLoc.1
-      constructor
-      · change stateProj (world.step (Kernel.stateAt world prod start t)
-            (Kernel.actionAt world prod start t)) =
-          stateProj (world.step (Kernel.stateAt world (agents j) start t)
-            (Kernel.actionAt world (agents j) start t))
-        rw [nonInterfering t htLt _ hReachProd, nonInterfering t htLt _ hReachJ, hS, hAct]
-      · exact hLoc.2
-  refine Prod.ext (funext fun t => (hInv t.val (Nat.le_of_lt_succ t.isLt)).1) (funext fun t => ?_)
-  have htLe : t.val ≤ splitHorizon :=
-    Nat.le_of_lt_succ (Nat.lt_of_lt_of_le t.isLt (actSteps_le_succ splitHorizon includeTerminalAct))
-  rcases hInv t.val htLe with ⟨hS, hMfn⟩
-  have hM := hMfn t.isLt
-  have hReachProd : ReachableWithin world start t.val (Kernel.stateAt world prod start t.val) :=
-    stateAt_reachableWithin world prod start (Nat.le_refl t.val)
-  have hReachJ : ReachableWithin world start t.val (Kernel.stateAt world (agents j) start t.val) :=
-    stateAt_reachableWithin world (agents j) start (Nat.le_refl t.val)
-  have hLoc := channelLocal t.val t.isLt
-    (Kernel.memoryAt world prod start t.val j)
-    (Kernel.memoryAt world (agents j) start t.val)
-    (Kernel.stateAt world prod start t.val)
-    (Kernel.stateAt world (agents j) start t.val) hReachProd hReachJ hM hS
-  change actProj j (combine (fun j' =>
-    actProj j' ((agents j').act (Kernel.memoryAt world prod start t.val j')
-      (world.percept (Kernel.stateAt world prod start t.val))).1)) = _
-  rw [actProj_combine j]
-  exact hLoc.1
+        (Kernel.stateAt world (agents j) start t)
+        hReachProd (hReachJ j t htLe) (hM j) (hS j)).1
+    obtain ⟨aReal, hAllowReal, hProjReal⟩ :=
+      jointRealizable t htAct (Kernel.stateAt world prod start t) hReachProd hS
+    have hRealActs :
+        ∃ a : Kernel.Act iface, Allow t (Kernel.stateAt world prod start t) a ∧
+          ∀ j', actProj j' a =
+            actProj j' ((agents j').act (Kernel.memoryAt world prod start t j')
+              (world.percept (Kernel.stateAt world prod start t))).1 :=
+      ⟨aReal, hAllowReal, fun j' => (hProjReal j').trans (hLoc j').symm⟩
+    exact ⟨combineAllow t htAct (Kernel.stateAt world prod start t) hReachProd _ hRealActs,
+      fun j =>
+        (actProj_combine t htAct (Kernel.stateAt world prod start t) hReachProd _ hRealActs j).trans
+          (hLoc j)⟩
+  refine ⟨⟨rfl, fun t htAct => (hStepAct t htAct).1, fun _ _ => rfl⟩, fun j => ?_⟩
+  exact Prod.ext
+    (funext fun t => (hInv t.val (Nat.le_of_lt_succ t.isLt)).2.1 j)
+    (funext fun t => (hStepAct t.val t.isLt).2 j)
 
 structure ParallelChannelFactorization {iface : Interface} (task : Task iface)
     (constituents : UncomposedConstituents iface) : Type 1 where
@@ -822,20 +1001,50 @@ structure ParallelChannelFactorization {iface : Interface} (task : Task iface)
   splitHorizon : ℕ
   includeTerminalAct : Bool
   member : Fin k → constituents.ConstituentId
+  AdmissibleAct : (i : task.family.Index) → ℕ → (task.family.world i).State →
+    Kernel.Act iface → Prop
   ActChan : Fin k → Type
   actProj : (j : Fin k) → Kernel.Act iface → ActChan j
   combine : ((j : Fin k) → ActChan j) → Kernel.Act iface
-  actProj_combine : ∀ (j : Fin k) (acts : (j : Fin k) → ActChan j),
-    actProj j (combine acts) = acts j
   StateChan : Fin k → task.family.Index → Type
   stateProj : (j : Fin k) → (i : task.family.Index) →
     (task.family.world i).State → StateChan j i
   stepChan : (j : Fin k) → (i : task.family.Index) →
     StateChan j i → ActChan j → StateChan j i
+  constituentAdmissible : ∀ (j : Fin k) (i : task.family.Index) (t : ℕ), t < splitHorizon →
+    AdmissibleAct i t
+      (Kernel.stateAt (task.family.world i) (constituents.agent (member j)) (task.family.start i) t)
+      (Kernel.actionAt (task.family.world i) (constituents.agent (member j))
+        (task.family.start i) t)
+  jointRealizable : ∀ (i : task.family.Index) (t : ℕ),
+    t < actSteps splitHorizon includeTerminalAct →
+    ∀ (s : (task.family.world i).State),
+    ExactReachableAct (task.family.world i) (task.family.start i) (AdmissibleAct i) t s →
+    (∀ j, stateProj j i s = stateProj j i
+      (Kernel.stateAt (task.family.world i) (constituents.agent (member j))
+        (task.family.start i) t)) →
+    ∃ a : Kernel.Act iface, AdmissibleAct i t s a ∧
+      ∀ j, actProj j a = actProj j
+        (Kernel.actionAt (task.family.world i) (constituents.agent (member j))
+          (task.family.start i) t)
+  combineAdmissible : ∀ (i : task.family.Index) (t : ℕ),
+    t < actSteps splitHorizon includeTerminalAct →
+    ∀ (s : (task.family.world i).State),
+    ExactReachableAct (task.family.world i) (task.family.start i) (AdmissibleAct i) t s →
+    ∀ (acts : (j : Fin k) → ActChan j),
+    (∃ a : Kernel.Act iface, AdmissibleAct i t s a ∧ ∀ j', actProj j' a = acts j') →
+    AdmissibleAct i t s (combine acts)
+  actProj_combine : ∀ (i : task.family.Index) (t : ℕ),
+    t < actSteps splitHorizon includeTerminalAct →
+    ∀ (s : (task.family.world i).State),
+    ExactReachableAct (task.family.world i) (task.family.start i) (AdmissibleAct i) t s →
+    ∀ (acts : (j : Fin k) → ActChan j),
+    (∃ a : Kernel.Act iface, AdmissibleAct i t s a ∧ ∀ j', actProj j' a = acts j') →
+    ∀ (j : Fin k), actProj j (combine acts) = acts j
   nonInterfering : ∀ (j : Fin k) (i : task.family.Index) (t : ℕ), t < splitHorizon →
     ∀ (s : (task.family.world i).State),
-    ReachableWithin (task.family.world i) (task.family.start i) t s →
-    ∀ (a : Kernel.Act iface),
+    ExactReachableAct (task.family.world i) (task.family.start i) (AdmissibleAct i) t s →
+    ∀ (a : Kernel.Act iface), AdmissibleAct i t s a →
       stateProj j i ((task.family.world i).step s a) =
         stepChan j i (stateProj j i s) (actProj j a)
   MemEquiv : (j : Fin k) → (i : task.family.Index) → (t : ℕ) →
@@ -848,8 +1057,8 @@ structure ParallelChannelFactorization {iface : Interface} (task : Task iface)
     t < actSteps splitHorizon includeTerminalAct →
     ∀ (m₁ m₂ : (constituents.agent (member j)).Memory)
       (s₁ s₂ : (task.family.world i).State),
-    ReachableWithin (task.family.world i) (task.family.start i) t s₁ →
-    ReachableWithin (task.family.world i) (task.family.start i) t s₂ →
+    ExactReachableAct (task.family.world i) (task.family.start i) (AdmissibleAct i) t s₁ →
+    ExactReachableAct (task.family.world i) (task.family.start i) (AdmissibleAct i) t s₂ →
     MemEquiv j i t m₁ m₂ →
     stateProj j i s₁ = stateProj j i s₂ →
     actProj j ((constituents.agent (member j)).act m₁
@@ -867,7 +1076,8 @@ structure ParallelChannelFactorization {iface : Interface} (task : Task iface)
       (Fin (actSteps splitHorizon includeTerminalAct) → ActChan j)) → Prop
   goalOfChannels : ∀ (i : task.family.Index)
     (tr : ℕ → (task.family.world i).State × Kernel.Act iface),
-    ValidTraceWithin (task.family.world i) (task.family.start i) splitHorizon tr →
+    ValidTraceWithinAct (task.family.world i) (task.family.start i) (AdmissibleAct i)
+      splitHorizon includeTerminalAct tr →
     JointGoal i (fun j =>
       (fun t => stateProj j i (tr t.val).1,
        fun t => actProj j (tr t.val).2)) →
@@ -894,12 +1104,27 @@ def ParallelChannelFactorization.parallelProduct {iface : Interface} {task : Tas
   parallelProductAgentK (fun j => constituents.agent (split.member j))
     split.ActChan split.actProj split.combine
 
+theorem ParallelChannelFactorization.isConstituentParallelProduct {iface : Interface}
+    {task : Task iface} {constituents : UncomposedConstituents iface}
+    (split : ParallelChannelFactorization task constituents) :
+    IsConstituentParallelProduct constituents split.parallelProduct :=
+  ⟨split.k, split.member, split.ActChan, split.actProj, split.combine, rfl⟩
+
 theorem ParallelChannelFactorization.parallelProduct_meets {iface : Interface} {task : Task iface}
     {constituents : UncomposedConstituents iface}
     (split : ParallelChannelFactorization task constituents) :
     MeetsSingle task split.parallelProduct := by
   intro i
-  refine split.goalOfChannels i _ (traceOf_validTraceWithin _ _ _ split.splitHorizon) ?_
+  obtain ⟨hValid, hChans⟩ := parallelProductAgentK_chanTrace_eq_within
+    (fun j => constituents.agent (split.member j)) split.ActChan split.actProj split.combine
+    (task.family.world i) (task.family.start i) split.splitHorizon split.includeTerminalAct
+    (split.AdmissibleAct i) (fun j => split.StateChan j i) (fun j => split.stateProj j i)
+    (fun j => split.stepChan j i)
+    (fun j => split.constituentAdmissible j i) (split.jointRealizable i)
+    (split.combineAdmissible i) (split.actProj_combine i)
+    (fun j => split.nonInterfering j i) (fun j => split.MemEquiv j i)
+    (fun j => split.memEquiv_init j i) (fun j => split.channelLocal j i)
+  refine split.goalOfChannels i _ hValid ?_
   have hTr :
       (fun j : Fin split.k =>
         (fun t : Fin (split.splitHorizon + 1) =>
@@ -915,14 +1140,8 @@ theorem ParallelChannelFactorization.parallelProduct_meets {iface : Interface} {
             (constituents.agent (split.member j)) (task.family.start i) t.val).1,
          fun t : Fin (actSteps split.splitHorizon split.includeTerminalAct) =>
           split.actProj j (traceOf (task.family.world i)
-            (constituents.agent (split.member j)) (task.family.start i) t.val).2)) := by
-    funext j
-    exact parallelProductAgentK_chanTrace_eq_within
-      (fun j' => constituents.agent (split.member j')) split.ActChan split.actProj split.combine
-      split.actProj_combine (task.family.world i) (task.family.start i) split.splitHorizon
-      split.includeTerminalAct j (split.StateChan j i) (split.stateProj j i) (split.stepChan j i)
-      (split.nonInterfering j i) (split.MemEquiv j i) (split.memEquiv_init j i)
-      (split.channelLocal j i)
+            (constituents.agent (split.member j)) (task.family.start i) t.val).2)) :=
+    funext hChans
   exact hTr.symm ▸ split.constituentsSolve i
 
 theorem ParallelChannelFactorization.parallelProduct_experienceFree {iface : Interface}
@@ -937,14 +1156,364 @@ def NonFactorizedOver {iface : Interface} (task : Task iface)
     (constituents : UncomposedConstituents iface) : Prop :=
   ¬ Nonempty (ParallelChannelFactorization task constituents)
 
+def freezeAt {iface : Interface} (cutoff : ℕ) (rival : Kernel.Agent iface) :
+    Kernel.Agent iface where
+  Memory := ℕ × rival.Memory
+  initial := (0, rival.initial)
+  act state percept :=
+    let out := rival.act state.2 percept
+    if state.1 < cutoff then
+      (out.1, (state.1 + 1, out.2))
+    else
+      (out.1, (state.1 + 1, state.2))
+
+def freezeWindowAt {iface : Interface} (cutoff w : ℕ) (rival : Kernel.Agent iface)
+    (postPolicy : rival.Memory → ℕ → (Fin w → Option (Percept iface)) →
+      Percept iface → Kernel.Act iface) :
+    Kernel.Agent iface where
+  Memory := ℕ × rival.Memory × (Fin w → Option (Percept iface))
+  initial := (0, rival.initial, fun _ => none)
+  act state percept :=
+    if state.1 < cutoff then
+      let out := rival.act state.2.1 percept
+      (out.1, (state.1 + 1, out.2, state.2.2))
+    else
+      let action := postPolicy state.2.1 (state.1 - cutoff) state.2.2 percept
+      let nextWin : Fin w → Option (Percept iface) := fun i =>
+        match i.val with
+        | 0 => some percept
+        | k + 1 => if h : k < w then state.2.2 ⟨k, h⟩ else none
+      (action, (state.1 + 1, state.2.1, nextWin))
+
+theorem freezeWindowAt_loop_le {iface : Interface} (world : Kernel.World iface)
+    (start : world.State) (cutoff w : ℕ) (rival : Kernel.Agent iface)
+    (postPolicy : rival.Memory → ℕ → (Fin w → Option (Percept iface)) →
+      Percept iface → Kernel.Act iface) :
+    ∀ {t : ℕ}, t ≤ cutoff →
+      Kernel.loop world (freezeWindowAt cutoff w rival postPolicy) start t =
+        (Kernel.stateAt world rival start t,
+         (t, Kernel.memoryAt world rival start t, fun _ => none))
+  | 0, _ => rfl
+  | t + 1, hLe => by
+    have htLt : t < cutoff := Nat.lt_of_succ_le hLe
+    have ih := freezeWindowAt_loop_le world start cutoff w rival postPolicy (Nat.le_of_lt htLt)
+    change Kernel.interact world (freezeWindowAt cutoff w rival postPolicy)
+      (Kernel.loop world (freezeWindowAt cutoff w rival postPolicy) start t) = _
+    rw [ih]
+    simp [Kernel.interact, freezeWindowAt, htLt, Kernel.stateAt, Kernel.memoryAt, Kernel.loop]
+
+theorem freezeWindowAt_driven_from_cutoff {iface : Interface} (cutoff w : ℕ)
+    (rival : Kernel.Agent iface)
+    (postPolicy : rival.Memory → ℕ → (Fin w → Option (Percept iface)) →
+      Percept iface → Kernel.Act iface)
+    (frozen : rival.Memory) (percepts : ℕ → Percept iface) :
+    ∀ later : ℕ,
+      Kernel.driven ((freezeWindowAt cutoff w rival postPolicy).resume
+        (cutoff, frozen, fun _ => none)) percepts later =
+        (cutoff + later, frozen, recentPerceptWindow percepts w later)
+  | 0 => by
+    change (cutoff, frozen, fun _ => none) =
+      (cutoff + 0, frozen, recentPerceptWindow percepts w 0)
+    refine Prod.ext rfl (Prod.ext rfl (funext fun i => ?_))
+    unfold recentPerceptWindow
+    have hNot : ¬ i.val + 1 ≤ 0 := by omega
+    simp [hNot]
+  | later + 1 => by
+    have ih := freezeWindowAt_driven_from_cutoff cutoff w rival postPolicy frozen percepts later
+    have hNotLt : ¬ cutoff + later < cutoff := by omega
+    change ((freezeWindowAt cutoff w rival postPolicy).act
+      (Kernel.driven ((freezeWindowAt cutoff w rival postPolicy).resume
+        (cutoff, frozen, fun _ => none)) percepts later) (percepts later)).2 = _
+    rw [ih]
+    simp only [freezeWindowAt, hNotLt, ↓reduceIte]
+    refine Prod.ext (by omega) (Prod.ext rfl (funext fun i => ?_))
+    rcases i with ⟨iv, hi⟩
+    cases iv with
+    | zero =>
+      simp [recentPerceptWindow]
+    | succ k =>
+      have hk : k < w := Nat.lt_of_succ_lt hi
+      simp only [hk, ↓reduceDIte, recentPerceptWindow]
+      by_cases hle : k + 1 ≤ later
+      · have hle' : k + 1 + 1 ≤ later + 1 := by omega
+        have hSub : later + 1 - (k + 1 + 1) = later - (k + 1) := by omega
+        simp [hle, hle', hSub]
+      · have hle' : ¬ k + 1 + 1 ≤ later + 1 := by omega
+        simp [hle, hle']
+
+theorem freezeWindowAt_response_from_cutoff {iface : Interface} (cutoff w : ℕ)
+    (rival : Kernel.Agent iface)
+    (postPolicy : rival.Memory → ℕ → (Fin w → Option (Percept iface)) →
+      Percept iface → Kernel.Act iface)
+    (frozen : rival.Memory) (percepts : ℕ → Percept iface) (later : ℕ) :
+    Kernel.response ((freezeWindowAt cutoff w rival postPolicy).resume
+      (cutoff, frozen, fun _ => none)) percepts later =
+      postPolicy frozen later (recentPerceptWindow percepts w later) (percepts later) := by
+  have hNotLt : ¬ cutoff + later < cutoff := by omega
+  change ((freezeWindowAt cutoff w rival postPolicy).act
+    (Kernel.driven ((freezeWindowAt cutoff w rival postPolicy).resume
+      (cutoff, frozen, fun _ => none)) percepts later) (percepts later)).1 = _
+  rw [freezeWindowAt_driven_from_cutoff cutoff w rival postPolicy frozen percepts later]
+  simp [freezeWindowAt, hNotLt]
+
+theorem freezeWindowAt_freezesWithRecentWindowOnClass {iface : Interface}
+    (family : WorldClass iface) (cutoff w : ℕ) (rival : Kernel.Agent iface)
+    (postPolicy : rival.Memory → ℕ → (Fin w → Option (Percept iface)) →
+      Percept iface → Kernel.Act iface) :
+    FreezesWithRecentWindowOnClass family (freezeWindowAt cutoff w rival postPolicy) cutoff w := by
+  intro index
+  have hMem : Kernel.memoryAt (family.world index) (freezeWindowAt cutoff w rival postPolicy)
+      (family.start index) cutoff =
+      (cutoff, Kernel.memoryAt (family.world index) rival (family.start index) cutoff,
+        fun _ => none) :=
+    congrArg Prod.snd (freezeWindowAt_loop_le (family.world index) (family.start index)
+      cutoff w rival postPolicy le_rfl)
+  rw [FreezesWithRecentWindowAt, hMem]
+  exact ⟨postPolicy (Kernel.memoryAt (family.world index) rival (family.start index) cutoff),
+    fun percepts later => freezeWindowAt_response_from_cutoff cutoff w rival postPolicy _
+      percepts later⟩
+
+theorem freezeAt_trace_eq_freezeWindowAt {iface : Interface} (world : Kernel.World iface)
+    (start : world.State) (cutoff : ℕ) (rival : Kernel.Agent iface) :
+    traceOf world (freezeAt cutoff rival) start =
+      traceOf world (freezeWindowAt cutoff 0 rival (fun mem _ _ curr => (rival.act mem curr).1))
+        start := by
+  let w0 := freezeWindowAt cutoff 0 rival (fun mem _ _ curr => (rival.act mem curr).1)
+  have hStepEq : ∀ (m1 : ℕ × rival.Memory)
+      (m2 : ℕ × rival.Memory × (Fin 0 → Option (Percept iface))) (p : Percept iface),
+      m1.1 = m2.1 → m1.2 = m2.2.1 →
+      ((freezeAt cutoff rival).act m1 p).1 = (w0.act m2 p).1 ∧
+      ((freezeAt cutoff rival).act m1 p).2.1 = (w0.act m2 p).2.1 ∧
+      ((freezeAt cutoff rival).act m1 p).2.2 = (w0.act m2 p).2.2.1 := by
+    rintro ⟨n1, r1⟩ ⟨n2, r2, win2⟩ p rfl rfl
+    by_cases hLt : n1 < cutoff <;> simp [freezeAt, w0, freezeWindowAt, hLt]
+  have hLoop : ∀ t : ℕ,
+      Kernel.stateAt world (freezeAt cutoff rival) start t = Kernel.stateAt world w0 start t ∧
+      (Kernel.memoryAt world (freezeAt cutoff rival) start t).1 =
+        (Kernel.memoryAt world w0 start t).1 ∧
+      (Kernel.memoryAt world (freezeAt cutoff rival) start t).2 =
+        (Kernel.memoryAt world w0 start t).2.1 := by
+    intro t
+    induction t with
+    | zero => exact ⟨rfl, rfl, rfl⟩
+    | succ t ih =>
+      rcases ih with ⟨hS, hT, hM⟩
+      have hEq := hStepEq
+        (Kernel.memoryAt world (freezeAt cutoff rival) start t)
+        (Kernel.memoryAt world w0 start t)
+        (world.percept (Kernel.stateAt world w0 start t)) hT hM
+      refine ⟨?_, ?_, ?_⟩
+      · change world.step (Kernel.stateAt world (freezeAt cutoff rival) start t)
+            ((freezeAt cutoff rival).act (Kernel.memoryAt world (freezeAt cutoff rival) start t)
+              (world.percept (Kernel.stateAt world (freezeAt cutoff rival) start t))).1 =
+          world.step (Kernel.stateAt world w0 start t)
+            (w0.act (Kernel.memoryAt world w0 start t)
+              (world.percept (Kernel.stateAt world w0 start t))).1
+        rw [hS, hEq.1]
+      · change ((freezeAt cutoff rival).act (Kernel.memoryAt world (freezeAt cutoff rival) start t)
+            (world.percept (Kernel.stateAt world (freezeAt cutoff rival) start t))).2.1 =
+          (w0.act (Kernel.memoryAt world w0 start t)
+            (world.percept (Kernel.stateAt world w0 start t))).2.1
+        rw [hS]
+        exact hEq.2.1
+      · change ((freezeAt cutoff rival).act (Kernel.memoryAt world (freezeAt cutoff rival) start t)
+            (world.percept (Kernel.stateAt world (freezeAt cutoff rival) start t))).2.2 =
+          (w0.act (Kernel.memoryAt world w0 start t)
+            (world.percept (Kernel.stateAt world w0 start t))).2.2.1
+        rw [hS]
+        exact hEq.2.2
+  funext t
+  rcases hLoop t with ⟨hS, hT, hM⟩
+  refine Prod.ext hS ?_
+  change ((freezeAt cutoff rival).act (Kernel.memoryAt world (freezeAt cutoff rival) start t)
+      (world.percept (Kernel.stateAt world (freezeAt cutoff rival) start t))).1 =
+    (w0.act (Kernel.memoryAt world w0 start t)
+      (world.percept (Kernel.stateAt world w0 start t))).1
+  rw [hS]
+  exact (hStepEq _ _ _ hT hM).1
+
+theorem freezeAt_freezesOnClass {iface : Interface} (family : WorldClass iface) (cutoff : ℕ)
+    (rival : Kernel.Agent iface) :
+    FreezesOnClass family (freezeAt cutoff rival) cutoff := by
+  intro index
+  have hActFst : ∀ (m : ℕ × rival.Memory) (p : Percept iface),
+      ((freezeAt cutoff rival).act m p).2.1 = m.1 + 1 := by
+    rintro ⟨n, r⟩ p
+    by_cases hLt : n < cutoff <;> simp [freezeAt, hLt]
+  have hActGe : ∀ (m : ℕ × rival.Memory) (p : Percept iface), ¬ m.1 < cutoff →
+      ((freezeAt cutoff rival).act m p).2 = (m.1 + 1, m.2) := by
+    rintro ⟨n, r⟩ p hGe
+    simp [freezeAt, hGe]
+  have hLoop : ∀ t,
+      (Kernel.memoryAt (family.world index) (freezeAt cutoff rival) (family.start index) t).1 = t :=
+    by
+      intro t
+      induction t with
+      | zero => rfl
+      | succ t ih =>
+        exact (hActFst
+          (Kernel.memoryAt (family.world index) (freezeAt cutoff rival) (family.start index) t)
+          _).trans (congrArg (· + 1) ih)
+  refine ⟨fun p => (p.1 + 1, p.2), fun later percept => ?_⟩
+  have hAdv : ∀ n,
+      (Kernel.advanced (fun p : ℕ × rival.Memory => (p.1 + 1, p.2))
+        (Kernel.memoryAt (family.world index) (freezeAt cutoff rival) (family.start index) cutoff)
+        n).1 = cutoff + n := by
+    intro n
+    induction n with
+    | zero => exact hLoop cutoff
+    | succ n ih =>
+      change (Kernel.advanced (fun p : ℕ × rival.Memory => (p.1 + 1, p.2)) _ n).1 + 1 =
+        cutoff + (n + 1)
+      omega
+  have hNotLt : ¬ (Kernel.advanced (fun p : ℕ × rival.Memory => (p.1 + 1, p.2))
+      (Kernel.memoryAt (family.world index) (freezeAt cutoff rival) (family.start index) cutoff)
+      later).1 < cutoff := by
+    rw [hAdv later]
+    omega
+  exact hActGe _ percept hNotLt
+
+noncomputable def freezeWindowPostPolicy {iface : Interface} (agent : Kernel.Agent iface)
+    (w : ℕ) :
+    agent.Memory → ℕ → (Fin w → Option (Percept iface)) → Percept iface → Kernel.Act iface :=
+  fun mem =>
+    letI := Classical.propDecidable
+    if h : FreezesWithRecentWindowFrom agent mem w then Classical.choose h
+    else fun _ _ curr => (agent.act mem curr).1
+
+theorem freezeWindowAt_trace_eq_of_freezes {iface : Interface} {family : WorldClass iface}
+    {agent : Kernel.Agent iface} {cutoff w : ℕ}
+    (hFroz : FreezesWithRecentWindowOnClass family agent cutoff w) (index : family.Index) :
+    traceOf (family.world index)
+      (freezeWindowAt cutoff w agent (freezeWindowPostPolicy agent w)) (family.start index) =
+      traceOf (family.world index) agent (family.start index) := by
+  let world := family.world index
+  let start := family.start index
+  let policy := freezeWindowPostPolicy agent w
+  let wrapped := freezeWindowAt cutoff w agent policy
+  have hPreState : ∀ t, t ≤ cutoff →
+      Kernel.stateAt world wrapped start t = Kernel.stateAt world agent start t := fun t ht =>
+    congrArg Prod.fst (freezeWindowAt_loop_le world start cutoff w agent policy ht)
+  have hPreMem : ∀ t, t ≤ cutoff →
+      Kernel.memoryAt world wrapped start t =
+        (t, Kernel.memoryAt world agent start t, fun _ => none) := fun t ht =>
+    congrArg Prod.snd (freezeWindowAt_loop_le world start cutoff w agent policy ht)
+  have hPreAct : ∀ t, t < cutoff →
+      Kernel.actionAt world wrapped start t = Kernel.actionAt world agent start t := by
+    intro t ht
+    unfold Kernel.actionAt Kernel.perceptAt
+    rw [hPreState t (Nat.le_of_lt ht), hPreMem t (Nat.le_of_lt ht)]
+    simp [wrapped, freezeWindowAt, ht]
+  have hPostAction : ∀ later,
+      (∀ k, k ≤ later →
+        Kernel.stateAt world wrapped start (cutoff + k) =
+          Kernel.stateAt world agent start (cutoff + k)) →
+      Kernel.actionAt world wrapped start (cutoff + later) =
+        Kernel.actionAt world agent start (cutoff + later) := by
+    intro later hAgreeState
+    rw [actionAt_add world wrapped start cutoff later,
+      actionAt_add world agent start cutoff later,
+      Kernel.actionAt_response, Kernel.actionAt_response, hPreMem cutoff le_rfl]
+    rw [freezeWindowAt_response_from_cutoff]
+    have hF : FreezesWithRecentWindowFrom agent (Kernel.memoryAt world agent start cutoff) w :=
+      hFroz index
+    have hPol : policy (Kernel.memoryAt world agent start cutoff) = Classical.choose hF := by
+      unfold policy freezeWindowPostPolicy
+      let := Classical.propDecidable
+      exact dite_eq_left hF
+    rw [hPol]
+    have hPerceptEq : ∀ k, k ≤ later →
+        Kernel.perceptAt world (wrapped.resume (Kernel.memoryAt world wrapped start cutoff))
+          (Kernel.stateAt world wrapped start cutoff) k =
+        Kernel.perceptAt world (agent.resume (Kernel.memoryAt world agent start cutoff))
+          (Kernel.stateAt world agent start cutoff) k := by
+      intro k hk
+      rw [← perceptAt_add world wrapped start cutoff k,
+        ← perceptAt_add world agent start cutoff k]
+      exact congrArg world.percept (hAgreeState k hk)
+    have hWinEq :
+        recentPerceptWindow
+          (fun k => Kernel.perceptAt world
+            (wrapped.resume (cutoff, Kernel.memoryAt world agent start cutoff, fun _ => none))
+            (Kernel.stateAt world wrapped start cutoff) k) w later =
+        recentPerceptWindow
+          (fun k => Kernel.perceptAt world
+            (agent.resume (Kernel.memoryAt world agent start cutoff))
+            (Kernel.stateAt world agent start cutoff) k) w later := by
+      funext i
+      unfold recentPerceptWindow
+      split
+      · rename_i hle
+        rw [← hPreMem cutoff le_rfl]
+        exact congrArg some (hPerceptEq (later - (i.val + 1)) (Nat.sub_le _ _))
+      · rfl
+    have hCurrEq :
+        Kernel.perceptAt world
+          (wrapped.resume (cutoff, Kernel.memoryAt world agent start cutoff, fun _ => none))
+          (Kernel.stateAt world wrapped start cutoff) later =
+        Kernel.perceptAt world
+          (agent.resume (Kernel.memoryAt world agent start cutoff))
+          (Kernel.stateAt world agent start cutoff) later := by
+      rw [← hPreMem cutoff le_rfl]
+      exact hPerceptEq later le_rfl
+    rw [hWinEq, hCurrEq]
+    exact (Classical.choose_spec hF _ later).symm
+  have hPostState : ∀ later k, k ≤ later →
+      Kernel.stateAt world wrapped start (cutoff + k) =
+        Kernel.stateAt world agent start (cutoff + k) := by
+    intro later
+    induction later with
+    | zero =>
+      intro k hk
+      have hk0 : k = 0 := Nat.eq_zero_of_le_zero hk
+      rw [hk0, Nat.add_zero]
+      exact hPreState cutoff le_rfl
+    | succ later ih =>
+      intro k hk
+      rcases Nat.eq_or_lt_of_le hk with rfl | hLt
+      · change world.step (Kernel.stateAt world wrapped start (cutoff + later))
+            (Kernel.actionAt world wrapped start (cutoff + later)) =
+          world.step (Kernel.stateAt world agent start (cutoff + later))
+            (Kernel.actionAt world agent start (cutoff + later))
+        rw [ih later le_rfl, hPostAction later ih]
+      · exact ih k (Nat.le_of_lt_succ hLt)
+  funext t
+  by_cases hLt : t < cutoff
+  · exact Prod.ext (hPreState t (Nat.le_of_lt hLt)) (hPreAct t hLt)
+  · have hEqT : t = cutoff + (t - cutoff) := by omega
+    rw [hEqT]
+    exact Prod.ext (hPostState (t - cutoff) (t - cutoff) le_rfl)
+      (hPostAction (t - cutoff) (hPostState (t - cutoff)))
+
+def IsExternallyFrozenRival {iface : Interface} (Within : Kernel.Agent iface → Prop)
+    (cutoff freezeWindow : ℕ) (agent : Kernel.Agent iface) : Prop :=
+  ∃ (rival : Kernel.Agent iface) (_ : Within rival) (t : ℕ) (_ : t ≤ cutoff)
+    (w : ℕ) (_ : w ≤ freezeWindow)
+    (postPolicy : rival.Memory → ℕ → (Fin w → Option (Percept iface)) →
+      Percept iface → Kernel.Act iface),
+    agent = freezeWindowAt t w rival postPolicy
+
+theorem IsExternallyFrozenRival.freezesWithRecentWindowOnClass {iface : Interface}
+    {Within : Kernel.Agent iface → Prop} {cutoff freezeWindow : ℕ}
+    {agent : Kernel.Agent iface} (family : WorldClass iface)
+    (hExt : IsExternallyFrozenRival Within cutoff freezeWindow agent) :
+    ∃ w, w ≤ freezeWindow ∧ FreezesWithRecentWindowOnClass family agent cutoff w := by
+  rcases hExt with ⟨rival, _, t, ht, w, hw, postPolicy, rfl⟩
+  exact ⟨w, hw,
+    (freezeWindowAt_freezesWithRecentWindowOnClass family t w rival postPolicy).mono_time ht⟩
+
+def AgentsDifferWithin {iface : Interface} (family : WorldClass iface) (horizon : ℕ)
+    (a₁ a₂ : Kernel.Agent iface) : Prop :=
+  ∃ (i : family.Index) (t : ℕ), t ≤ horizon ∧
+    (Kernel.stateAt (family.world i) a₁ (family.start i) t ≠
+       Kernel.stateAt (family.world i) a₂ (family.start i) t ∨
+     Kernel.actionAt (family.world i) a₁ (family.start i) t ≠
+       Kernel.actionAt (family.world i) a₂ (family.start i) t)
+
 def HasDistinctConstituents {iface : Interface} (family : WorldClass iface)
     (horizon : ℕ) (constituents : UncomposedConstituents iface) : Prop :=
   ∃ c₁ c₂ : constituents.ConstituentId, c₁ ≠ c₂ ∧
-    ∃ (i : family.Index) (t : ℕ), t ≤ horizon ∧
-      (Kernel.stateAt (family.world i) (constituents.agent c₁) (family.start i) t ≠
-         Kernel.stateAt (family.world i) (constituents.agent c₂) (family.start i) t ∨
-       Kernel.actionAt (family.world i) (constituents.agent c₁) (family.start i) t ≠
-         Kernel.actionAt (family.world i) (constituents.agent c₂) (family.start i) t)
+    AgentsDifferWithin family horizon (constituents.agent c₁) (constituents.agent c₂)
 
 theorem HasDistinctConstituents.nonempty {iface : Interface} {family : WorldClass iface}
     {horizon : ℕ} {constituents : UncomposedConstituents iface}
@@ -953,11 +1522,75 @@ theorem HasDistinctConstituents.nonempty {iface : Interface} {family : WorldClas
   let ⟨c₁, _⟩ := hDist
   ⟨c₁⟩
 
+noncomputable def substConstituent {iface : Interface}
+    {constituents : UncomposedConstituents iface}
+    (members : List constituents.ConstituentId)
+    (target : constituents.ConstituentId) (alt : Kernel.Agent iface) :
+    (c : constituents.ConstituentId) → c ∈ members → Kernel.Agent iface :=
+  fun c _ =>
+    letI := Classical.decEq constituents.ConstituentId
+    if c = target then alt else constituents.agent c
+
+theorem substConstituent_self {iface : Interface}
+    {constituents : UncomposedConstituents iface}
+    (members : List constituents.ConstituentId)
+    (target : constituents.ConstituentId) (alt : Kernel.Agent iface) (hMem : target ∈ members) :
+    substConstituent members target alt target hMem = alt := by
+  unfold substConstituent
+  let := Classical.decEq constituents.ConstituentId
+  exact ite_eq_left rfl
+
+theorem substConstituent_ne {iface : Interface}
+    {constituents : UncomposedConstituents iface}
+    (members : List constituents.ConstituentId)
+    {c target : constituents.ConstituentId} (hNe : c ≠ target)
+    (alt : Kernel.Agent iface) (hMem : c ∈ members) :
+    substConstituent members target alt c hMem = constituents.agent c := by
+  unfold substConstituent
+  let := Classical.decEq constituents.ConstituentId
+  exact ite_eq_right hNe
+
+def AgentsResponseEquiv {iface : Interface} (a₁ a₂ : Kernel.Agent iface) : Prop :=
+  ∀ (ps : ℕ → Percept iface) (t : ℕ), Kernel.response a₁ ps t = Kernel.response a₂ ps t
+
+def NaiveWiringExtensional {iface : Interface} {Within : Kernel.Agent iface → Prop}
+    {constituents : UncomposedConstituents iface}
+    (naiveWiring : SoundNaiveWiring iface Within constituents)
+    (p : naiveWiring.Params) : Prop :=
+  ∀ (f g : (c : constituents.ConstituentId) → c ∈ naiveWiring.members p → Kernel.Agent iface),
+    (∀ c (hc : c ∈ naiveWiring.members p), AgentsResponseEquiv (f c hc) (g c hc)) →
+    AgentsResponseEquiv (naiveWiring.wire p f) (naiveWiring.wire p g)
+
+def NaiveWiringDependsOn {iface : Interface} {Within : Kernel.Agent iface → Prop}
+    {constituents : UncomposedConstituents iface}
+    (family : WorldClass iface) (horizon : ℕ)
+    (naiveWiring : SoundNaiveWiring iface Within constituents)
+    (p : naiveWiring.Params) (c : constituents.ConstituentId) : Prop :=
+  ∃ alt : Kernel.Agent iface, Within alt ∧
+    AgentsDifferWithin family horizon
+      (naiveWiring.wired p)
+      (naiveWiring.wire p (substConstituent (naiveWiring.members p) c alt))
+
 def NaiveWiringCoversDistinct {iface : Interface} {Within : Kernel.Agent iface → Prop}
     {constituents : UncomposedConstituents iface}
+    (family : WorldClass iface) (horizon : ℕ)
     (naiveWiring : SoundNaiveWiring iface Within constituents) : Prop :=
   ∃ p, naiveWiring.Admissible p ∧
-    ∃ c₁ ∈ naiveWiring.members p, ∃ c₂ ∈ naiveWiring.members p, c₁ ≠ c₂
+    NaiveWiringExtensional naiveWiring p ∧
+    ∃ c₁ ∈ naiveWiring.members p, ∃ c₂ ∈ naiveWiring.members p,
+      c₁ ≠ c₂ ∧
+      AgentsDifferWithin family horizon (constituents.agent c₁) (constituents.agent c₂) ∧
+      NaiveWiringDependsOn family horizon naiveWiring p c₁ ∧
+      NaiveWiringDependsOn family horizon naiveWiring p c₂
+
+theorem NaiveWiringCoversDistinct.hasDistinctConstituents {iface : Interface}
+    {Within : Kernel.Agent iface → Prop} {constituents : UncomposedConstituents iface}
+    {family : WorldClass iface} {horizon : ℕ}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    (hCov : NaiveWiringCoversDistinct family horizon naiveWiring) :
+    HasDistinctConstituents family horizon constituents := by
+  rcases hCov with ⟨_, _, _, c₁, _, c₂, _, hNe, hDiff, _, _⟩
+  exact ⟨c₁, c₂, hNe, hDiff⟩
 
 structure Result {Seed : Type} [Nonempty Seed] {iface : Interface}
     (scope : Frame2Scope) (task : Task iface) (Within : Kernel.Agent iface → Prop)
@@ -973,20 +1606,71 @@ structure Result {Seed : Type} [Nonempty Seed] {iface : Interface}
   beatsReactive : ∀ rival, IsReactive rival → DeterministicFails task rival
   beatsRewardOnly : requirePerceiving = true →
     ∀ rival, IsRewardOnly task.family rival → DeterministicFails task rival
-  beatsStopsLearning : ∀ rival, Within rival →
-    ∀ w, w ≤ freezeWindow → FreezesWithRecentWindowOnClass task.family rival cutoff w →
-    DeterministicFails task rival
+  beatsStopsLearning : ∀ (rival : Kernel.Agent iface), Within rival →
+    ∀ t, t ≤ cutoff → ∀ w, w ≤ freezeWindow →
+    ∀ (postPolicy : rival.Memory → ℕ → (Fin w → Option (Percept iface)) →
+        Percept iface → Kernel.Act iface),
+      DeterministicFails task (freezeWindowAt t w rival postPolicy)
   beatsPublicSolver : ∀ p, publicSolvers.Admissible p →
     DeterministicFails task (publicSolvers.solver p)
   constituentsDistinct : scope = .compositional →
     HasDistinctConstituents task.family task.horizon constituents
-  naiveWiringCovers : scope = .compositional → NaiveWiringCoversDistinct naiveWiring
+  naiveWiringCovers : scope = .compositional →
+    NaiveWiringCoversDistinct task.family task.horizon naiveWiring
   constituentsFail : scope = .compositional →
     ∀ c, DeterministicFails task (constituents.agent c)
   naiveWiringFails : scope = .compositional →
     ∀ p, naiveWiring.Admissible p → DeterministicFails task (naiveWiring.wired p)
+  beatsParallelProduct : scope = .compositional →
+    ∀ rival, IsConstituentParallelProduct constituents rival → DeterministicFails task rival
   nonDecomposable : scope = .compositional → NonDecomposableOver task constituents
   nonFactorized : scope = .compositional → NonFactorizedOver task constituents
+
+theorem Result.beatsFreezeAt_le {Seed : Type} [Nonempty Seed] {iface : Interface}
+    {scope : Frame2Scope} {task : Task iface} {Within : Kernel.Agent iface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : Result scope task Within cutoff freezeWindow requirePerceiving
+      publicSolvers constituents naiveWiring candidate)
+    {t : ℕ} (ht : t ≤ cutoff) (rival : Kernel.Agent iface) (hWithin : Within rival) :
+    DeterministicFails task (freezeAt t rival) := by
+  obtain ⟨index, hFail⟩ := res.beatsStopsLearning rival hWithin t ht 0 (Nat.zero_le freezeWindow)
+    (fun mem _ _ curr => (rival.act mem curr).1)
+  refine ⟨index, ?_⟩
+  rwa [freezeAt_trace_eq_freezeWindowAt]
+
+theorem Result.beatsFreezeAt {Seed : Type} [Nonempty Seed] {iface : Interface}
+    {scope : Frame2Scope} {task : Task iface} {Within : Kernel.Agent iface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : Result scope task Within cutoff freezeWindow requirePerceiving
+      publicSolvers constituents naiveWiring candidate)
+    (rival : Kernel.Agent iface) (hWithin : Within rival) :
+    DeterministicFails task (freezeAt cutoff rival) :=
+  res.beatsFreezeAt_le le_rfl rival hWithin
+
+theorem Result.beatsInternalFrozen {Seed : Type} [Nonempty Seed] {iface : Interface}
+    {scope : Frame2Scope} {task : Task iface} {Within : Kernel.Agent iface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : Result scope task Within cutoff freezeWindow requirePerceiving
+      publicSolvers constituents naiveWiring candidate)
+    (rival : Kernel.Agent iface) (hWithin : Within rival) {w : ℕ} (hw : w ≤ freezeWindow)
+    (frozen : FreezesWithRecentWindowOnClass task.family rival cutoff w) :
+    DeterministicFails task rival := by
+  obtain ⟨index, hFail⟩ := res.beatsStopsLearning rival hWithin cutoff le_rfl w hw
+    (freezeWindowPostPolicy rival w)
+  refine ⟨index, ?_⟩
+  rwa [freezeWindowAt_trace_eq_of_freezes frozen index] at hFail
 
 theorem Result.constituentsNonempty {Seed : Type} [Nonempty Seed] {iface : Interface}
     {scope : Frame2Scope} {task : Task iface} {Within : Kernel.Agent iface → Prop}
@@ -1053,7 +1737,7 @@ theorem Result.refuses_frozenWithWindow {Seed : Type} [Nonempty Seed] {iface : I
     (frozen : FreezesWithRecentWindowOnClass task.family (candidate.agent seed) cutoff w) :
     False := by
   obtain ⟨index, hFail⟩ :=
-    res.beatsStopsLearning (candidate.agent seed) (res.candidateWithin seed) w hw frozen
+    res.beatsInternalFrozen (candidate.agent seed) (res.candidateWithin seed) hw frozen
   exact hFail (res.candidateMeets seed index)
 
 theorem Result.refuses_frozenWithWindow_le {Seed : Type} [Nonempty Seed] {iface : Interface}
@@ -1168,6 +1852,20 @@ theorem Result.refuses_disjointUnion {Seed : Type} [Nonempty Seed] {iface : Inte
     (hDecomp : DisjointUnionDecomposable task constituents) : False :=
   res.nonDecomposable hScope hDecomp
 
+theorem Result.refuses_parallelProduct {Seed : Type} [Nonempty Seed] {iface : Interface}
+    {scope : Frame2Scope} {task : Task iface} {Within : Kernel.Agent iface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : Result scope task Within cutoff freezeWindow requirePerceiving
+      publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional) (seed : Seed)
+    (hProd : IsConstituentParallelProduct constituents (candidate.agent seed)) : False := by
+  obtain ⟨index, hFail⟩ := res.beatsParallelProduct hScope (candidate.agent seed) hProd
+  exact hFail (res.candidateMeets seed index)
+
 theorem Result.refuses_factorizedProductGoal {Seed : Type} [Nonempty Seed] {iface : Interface}
     {scope : Frame2Scope} {task : Task iface} {Within : Kernel.Agent iface → Prop}
     {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
@@ -1197,6 +1895,11 @@ def IsNaiveWiringMixture {Seed : Type} {iface : Interface} {Within : Kernel.Agen
     (rival : SeededAgent Seed iface) : Prop :=
   ∀ seed ∈ dist.support, ∃ p, naiveWiring.Admissible p ∧ rival.agent seed = naiveWiring.wired p
 
+def IsParallelProductMixture {Seed : Type} {iface : Interface}
+    (constituents : UncomposedConstituents iface) (dist : SeedDist Seed)
+    (rival : SeededAgent Seed iface) : Prop :=
+  ∀ seed ∈ dist.support, IsConstituentParallelProduct constituents (rival.agent seed)
+
 def IsActiveRival {iface : Interface} (scope : Frame2Scope) (family : WorldClass iface)
     (Within : Kernel.Agent iface → Prop) (cutoff freezeWindow : ℕ)
     (requirePerceiving : Bool) (publicSolvers : PublicSolverClass iface Within)
@@ -1206,11 +1909,11 @@ def IsActiveRival {iface : Interface} (scope : Frame2Scope) (family : WorldClass
   IsExperienceFree agent ∨
   IsReactive agent ∨
   (requirePerceiving = true ∧ IsRewardOnly family agent) ∨
-  (Within agent ∧ ∃ w, w ≤ freezeWindow ∧
-    FreezesWithRecentWindowOnClass family agent cutoff w) ∨
+  IsExternallyFrozenRival Within cutoff freezeWindow agent ∨
   (∃ p, publicSolvers.Admissible p ∧ agent = publicSolvers.solver p) ∨
   (scope = .compositional ∧ ∃ c : constituents.ConstituentId, agent = constituents.agent c) ∨
-  (scope = .compositional ∧ ∃ p, naiveWiring.Admissible p ∧ agent = naiveWiring.wired p)
+  (scope = .compositional ∧ ∃ p, naiveWiring.Admissible p ∧ agent = naiveWiring.wired p) ∨
+  (scope = .compositional ∧ IsConstituentParallelProduct constituents agent)
 
 def IsUnionRivalMixture {Seed : Type} {iface : Interface} (scope : Frame2Scope)
     (family : WorldClass iface) (Within : Kernel.Agent iface → Prop)
@@ -1262,29 +1965,56 @@ structure ExpectedRegretParallelChannelFactorization {Seed : Type} {iface : Inte
   includeTerminalAct : Bool
   member : Fin k → SeededAgent Seed iface
   memberMix : ∀ j : Fin k, IsConstituentMixture constituents spec.dist (member j)
+  AdmissibleAct : (i : family.Index) → ℕ → (family.world i).State → Kernel.Act iface → Prop
   ActChan : Fin k → Type
   actProj : (j : Fin k) → Kernel.Act iface → ActChan j
   combine : ((j : Fin k) → ActChan j) → Kernel.Act iface
-  actProj_combine : ∀ (j : Fin k) (acts : (j : Fin k) → ActChan j),
-    actProj j (combine acts) = acts j
   StateChan : Fin k → family.Index → Type
   stateProj : (j : Fin k) → (i : family.Index) → (family.world i).State → StateChan j i
   stepChan : (j : Fin k) → (i : family.Index) → StateChan j i → ActChan j → StateChan j i
+  constituentAdmissible : ∀ (j : Fin k) (seed : Seed), seed ∈ spec.dist.support →
+    ∀ (i : family.Index) (t : ℕ), t < splitHorizon →
+    AdmissibleAct i t
+      (Kernel.stateAt (family.world i) ((member j).agent seed) (family.start i) t)
+      (Kernel.actionAt (family.world i) ((member j).agent seed) (family.start i) t)
+  jointRealizable : ∀ (seed : Seed), seed ∈ spec.dist.support →
+    ∀ (i : family.Index) (t : ℕ), t < actSteps splitHorizon includeTerminalAct →
+    ∀ (s : (family.world i).State),
+    ExactReachableAct (family.world i) (family.start i) (AdmissibleAct i) t s →
+    (∀ j, stateProj j i s = stateProj j i
+      (Kernel.stateAt (family.world i) ((member j).agent seed) (family.start i) t)) →
+    ∃ a : Kernel.Act iface, AdmissibleAct i t s a ∧
+      ∀ j, actProj j a = actProj j
+        (Kernel.actionAt (family.world i) ((member j).agent seed) (family.start i) t)
+  combineAdmissible : ∀ (i : family.Index) (t : ℕ),
+    t < actSteps splitHorizon includeTerminalAct →
+    ∀ (s : (family.world i).State),
+    ExactReachableAct (family.world i) (family.start i) (AdmissibleAct i) t s →
+    ∀ (acts : (j : Fin k) → ActChan j),
+    (∃ a : Kernel.Act iface, AdmissibleAct i t s a ∧ ∀ j', actProj j' a = acts j') →
+    AdmissibleAct i t s (combine acts)
+  actProj_combine : ∀ (i : family.Index) (t : ℕ),
+    t < actSteps splitHorizon includeTerminalAct →
+    ∀ (s : (family.world i).State),
+    ExactReachableAct (family.world i) (family.start i) (AdmissibleAct i) t s →
+    ∀ (acts : (j : Fin k) → ActChan j),
+    (∃ a : Kernel.Act iface, AdmissibleAct i t s a ∧ ∀ j', actProj j' a = acts j') →
+    ∀ (j : Fin k), actProj j (combine acts) = acts j
   nonInterfering : ∀ (j : Fin k) (i : family.Index) (t : ℕ), t < splitHorizon →
     ∀ (s : (family.world i).State),
-    ReachableWithin (family.world i) (family.start i) t s →
-    ∀ (a : Kernel.Act iface),
+    ExactReachableAct (family.world i) (family.start i) (AdmissibleAct i) t s →
+    ∀ (a : Kernel.Act iface), AdmissibleAct i t s a →
       stateProj j i ((family.world i).step s a) =
         stepChan j i (stateProj j i s) (actProj j a)
   MemEquiv : (j : Fin k) → (seed : Seed) → (i : family.Index) → (t : ℕ) →
     ((member j).agent seed).Memory → ((member j).agent seed).Memory → Prop
   memEquiv_init : ∀ (j : Fin k) (seed : Seed) (i : family.Index),
     MemEquiv j seed i 0 ((member j).agent seed).initial ((member j).agent seed).initial
-  channelLocal : ∀ (j : Fin k) (seed : Seed) (i : family.Index) (t : ℕ),
-    t < actSteps splitHorizon includeTerminalAct →
+  channelLocal : ∀ (j : Fin k) (seed : Seed), seed ∈ spec.dist.support →
+    ∀ (i : family.Index) (t : ℕ), t < actSteps splitHorizon includeTerminalAct →
     ∀ (m₁ m₂ : ((member j).agent seed).Memory) (s₁ s₂ : (family.world i).State),
-    ReachableWithin (family.world i) (family.start i) t s₁ →
-    ReachableWithin (family.world i) (family.start i) t s₂ →
+    ExactReachableAct (family.world i) (family.start i) (AdmissibleAct i) t s₁ →
+    ExactReachableAct (family.world i) (family.start i) (AdmissibleAct i) t s₂ →
     MemEquiv j seed i t m₁ m₂ →
     stateProj j i s₁ = stateProj j i s₂ →
     actProj j (((member j).agent seed).act m₁ ((family.world i).percept s₁)).1 =
@@ -1298,7 +2028,8 @@ structure ExpectedRegretParallelChannelFactorization {Seed : Type} {iface : Inte
       (Fin (actSteps splitHorizon includeTerminalAct) → ActChan j)) → ℚ
   regretLeJoint : ∀ (i : family.Index) (h : ℕ), spec.minHorizon ≤ h → h ≤ maxHorizon →
     ∀ (tr : ℕ → (family.world i).State × Kernel.Act iface),
-    ValidTraceWithin (family.world i) (family.start i) splitHorizon tr →
+    ValidTraceWithinAct (family.world i) (family.start i) (AdmissibleAct i)
+      splitHorizon includeTerminalAct tr →
     spec.regret i h tr ≤
       jointRegret i h (fun j =>
         (fun t => stateProj j i (tr t.val).1,
@@ -1328,6 +2059,21 @@ def ExpectedRegretParallelChannelFactorization.parallelProduct {Seed : Type} {if
     SeededAgent Seed iface :=
   seededParallelProductK split.member split.ActChan split.actProj split.combine
 
+theorem ExpectedRegretParallelChannelFactorization.isParallelProductMixture {Seed : Type}
+    {iface : Interface} {family : WorldClass iface} {spec : ExpectedRegretSpec Seed iface family}
+    {maxHorizon : ℕ} {constituents : UncomposedConstituents iface}
+    (split : ExpectedRegretParallelChannelFactorization spec maxHorizon constituents) :
+    IsParallelProductMixture constituents spec.dist split.parallelProduct := by
+  intro seed hs
+  let mem : Fin split.k → constituents.ConstituentId :=
+    fun j => Classical.choose (split.memberMix j seed hs)
+  have hFun : (fun j => (split.member j).agent seed) = fun j => constituents.agent (mem j) :=
+    funext fun j => Classical.choose_spec (split.memberMix j seed hs)
+  refine ⟨split.k, mem, split.ActChan, split.actProj, split.combine, ?_⟩
+  change parallelProductAgentK (fun j => (split.member j).agent seed)
+    split.ActChan split.actProj split.combine = _
+  rw [hFun]
+
 theorem ExpectedRegretParallelChannelFactorization.parallelProduct_meets {Seed : Type}
     {iface : Interface} {family : WorldClass iface} {spec : ExpectedRegretSpec Seed iface family}
     {maxHorizon : ℕ} {constituents : UncomposedConstituents iface}
@@ -1335,7 +2081,7 @@ theorem ExpectedRegretParallelChannelFactorization.parallelProduct_meets {Seed :
     MeetsExpectedRegret (spec.upTo maxHorizon) split.parallelProduct := by
   rw [meetsExpectedRegret_upTo_iff]
   intro i h hMin hLe
-  have hPoint : ∀ seed,
+  have hPoint : ∀ seed ∈ spec.dist.support,
       spec.regret i h
           (traceOf (family.world i) (split.parallelProduct.agent seed) (family.start i)) ≤
         split.jointRegret i h (fun j =>
@@ -1345,11 +2091,18 @@ theorem ExpectedRegretParallelChannelFactorization.parallelProduct_meets {Seed :
            fun t : Fin (actSteps split.splitHorizon split.includeTerminalAct) =>
             split.actProj j (traceOf (family.world i) ((split.member j).agent seed)
               (family.start i) t.val).2)) := by
-    intro seed
+    intro seed hs
+    obtain ⟨hValid, hChans⟩ := parallelProductAgentK_chanTrace_eq_within
+      (fun j => (split.member j).agent seed) split.ActChan split.actProj split.combine
+      (family.world i) (family.start i) split.splitHorizon split.includeTerminalAct
+      (split.AdmissibleAct i) (fun j => split.StateChan j i) (fun j => split.stateProj j i)
+      (fun j => split.stepChan j i)
+      (fun j => split.constituentAdmissible j seed hs i) (split.jointRealizable seed hs i)
+      (split.combineAdmissible i) (split.actProj_combine i)
+      (fun j => split.nonInterfering j i) (fun j => split.MemEquiv j seed i)
+      (fun j => split.memEquiv_init j seed i) (fun j => split.channelLocal j seed hs i)
     have hLeJoint := split.regretLeJoint i h hMin hLe
-      (traceOf (family.world i) (split.parallelProduct.agent seed) (family.start i))
-      (traceOf_validTraceWithin (family.world i) (split.parallelProduct.agent seed)
-        (family.start i) split.splitHorizon)
+      (traceOf (family.world i) (split.parallelProduct.agent seed) (family.start i)) hValid
     have hEq :
         (fun j : Fin split.k =>
           (fun t : Fin (split.splitHorizon + 1) =>
@@ -1364,17 +2117,10 @@ theorem ExpectedRegretParallelChannelFactorization.parallelProduct_meets {Seed :
               (family.start i) t.val).1,
            fun t : Fin (actSteps split.splitHorizon split.includeTerminalAct) =>
             split.actProj j (traceOf (family.world i) ((split.member j).agent seed)
-              (family.start i) t.val).2)) := by
-      funext j
-      exact parallelProductAgentK_chanTrace_eq_within
-        (fun j' => (split.member j').agent seed) split.ActChan split.actProj split.combine
-        split.actProj_combine (family.world i) (family.start i) split.splitHorizon
-        split.includeTerminalAct j (split.StateChan j i) (split.stateProj j i) (split.stepChan j i)
-        (split.nonInterfering j i) (split.MemEquiv j seed i) (split.memEquiv_init j seed i)
-        (split.channelLocal j seed i)
+              (family.start i) t.val).2)) :=
+      funext hChans
     rwa [hEq] at hLeJoint
-  exact le_trans (spec.dist.expect_mono fun s _ => hPoint s)
-    (split.jointExpectBound i h hMin hLe)
+  exact le_trans (spec.dist.expect_mono hPoint) (split.jointExpectBound i h hMin hLe)
 
 theorem ExpectedRegretParallelChannelFactorization.parallelProduct_experienceFree {Seed : Type}
     {iface : Interface} {family : WorldClass iface} {spec : ExpectedRegretSpec Seed iface family}
@@ -1399,13 +2145,17 @@ def ExpectedRegretParallelChannelFactorization.restrict {Seed : Type} {iface : I
   includeTerminalAct := split.includeTerminalAct
   member := split.member
   memberMix := split.memberMix
+  AdmissibleAct := split.AdmissibleAct
   ActChan := split.ActChan
   actProj := split.actProj
   combine := split.combine
-  actProj_combine := split.actProj_combine
   StateChan := split.StateChan
   stateProj := split.stateProj
   stepChan := split.stepChan
+  constituentAdmissible := split.constituentAdmissible
+  jointRealizable := split.jointRealizable
+  combineAdmissible := split.combineAdmissible
+  actProj_combine := split.actProj_combine
   nonInterfering := split.nonInterfering
   MemEquiv := split.MemEquiv
   memEquiv_init := split.memEquiv_init
@@ -1440,7 +2190,8 @@ structure StochasticExpectedRegretResult {Seed : Type} {iface : Interface}
       ¬ MeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival
   constituentsDistinct : scope = .compositional →
     HasDistinctConstituents family horizon constituents
-  naiveWiringCovers : scope = .compositional → NaiveWiringCoversDistinct naiveWiring
+  naiveWiringCovers : scope = .compositional →
+    NaiveWiringCoversDistinct family horizon naiveWiring
   nonDecomposable : scope = .compositional →
     ExpectedRegretNonDecomposableOver (spec.upTo horizon) constituents
   nonFactorized : scope = .compositional →
@@ -1493,6 +2244,73 @@ theorem StochasticExpectedRegretResult.beatsRewardOnly {Seed : Type} {iface : In
   res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
     Or.inr (Or.inr (Or.inl ⟨hPerc, blind s hs⟩))
 
+theorem StochasticExpectedRegretResult.beatsExternallyFrozen {Seed : Type} {iface : Interface}
+    {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : ExpectedRegretSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff horizon freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface)
+    (frozen : ∀ seed ∈ rivalDist.support,
+      IsExternallyFrozenRival Within cutoff freezeWindow (rival.agent seed)) :
+    ¬ MeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival :=
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inl (frozen s hs))))
+
+theorem StochasticExpectedRegretResult.beatsFreezeAt_le {Seed : Type} {iface : Interface}
+    {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : ExpectedRegretSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff horizon freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    {t : ℕ} (ht : t ≤ cutoff) (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
+    (rival : SeededAgent RivalSeed iface)
+    (fits : ∀ seed ∈ rivalDist.support, Within (rival.agent seed)) :
+    ¬ MeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon)
+      ⟨fun s => freezeAt t (rival.agent s)⟩ := by
+  intro hMet
+  let wrapped : SeededAgent RivalSeed iface :=
+    ⟨fun s => freezeWindowAt t 0 (rival.agent s)
+      (fun mem _ _ curr => ((rival.agent s).act mem curr).1)⟩
+  refine res.beatsExternallyFrozen RivalSeed rivalDist wrapped
+    (fun s hs => ⟨rival.agent s, fits s hs, t, ht, 0, Nat.zero_le freezeWindow,
+      fun mem _ _ curr => ((rival.agent s).act mem curr).1, rfl⟩) ?_
+  intro index h hMin
+  have hEq : rivalDist.expect (fun s => ((spec.withDist rivalDist).upTo horizon).regret index h
+      (traceOf (family.world index) (wrapped.agent s) (family.start index))) =
+    rivalDist.expect (fun s => ((spec.withDist rivalDist).upTo horizon).regret index h
+      (traceOf (family.world index) (freezeAt t (rival.agent s)) (family.start index))) :=
+    rivalDist.expect_congr fun s _ =>
+      congrArg _ (freezeAt_trace_eq_freezeWindowAt (family.world index) (family.start index)
+        t (rival.agent s)).symm
+  change rivalDist.expect _ ≤ _
+  rw [hEq]
+  exact hMet index h hMin
+
+theorem StochasticExpectedRegretResult.beatsFreezeAt {Seed : Type} {iface : Interface}
+    {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : ExpectedRegretSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff horizon freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface)
+    (fits : ∀ seed ∈ rivalDist.support, Within (rival.agent seed)) :
+    ¬ MeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon)
+      ⟨fun s => freezeAt cutoff (rival.agent s)⟩ :=
+  res.beatsFreezeAt_le le_rfl RivalSeed rivalDist rival fits
+
 theorem StochasticExpectedRegretResult.beatsStopsLearning {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
     {spec : ExpectedRegretSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
@@ -1507,9 +2325,23 @@ theorem StochasticExpectedRegretResult.beatsStopsLearning {Seed : Type} {iface :
     (fits : ∀ seed ∈ rivalDist.support, Within (rival.agent seed)) (w : ℕ) (hw : w ≤ freezeWindow)
     (frozen : ∀ seed ∈ rivalDist.support,
       FreezesWithRecentWindowOnClass family (rival.agent seed) cutoff w) :
-    ¬ MeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival :=
-  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
-    Or.inr (Or.inr (Or.inr (Or.inl ⟨fits s hs, w, hw, frozen s hs⟩)))
+    ¬ MeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival := by
+  intro hMet
+  let wrapped : SeededAgent RivalSeed iface :=
+    ⟨fun s => freezeWindowAt cutoff w (rival.agent s) (freezeWindowPostPolicy (rival.agent s) w)⟩
+  refine res.beatsExternallyFrozen RivalSeed rivalDist wrapped
+    (fun s hs => ⟨rival.agent s, fits s hs, cutoff, le_rfl, w, hw,
+      freezeWindowPostPolicy (rival.agent s) w, rfl⟩) ?_
+  intro index h hMin
+  have hEq : rivalDist.expect (fun s => ((spec.withDist rivalDist).upTo horizon).regret index h
+      (traceOf (family.world index) (wrapped.agent s) (family.start index))) =
+    rivalDist.expect (fun s => ((spec.withDist rivalDist).upTo horizon).regret index h
+      (traceOf (family.world index) (rival.agent s) (family.start index))) :=
+    rivalDist.expect_congr fun s hs =>
+      congrArg _ (freezeWindowAt_trace_eq_of_freezes (frozen s hs) index)
+  change rivalDist.expect _ ≤ _
+  rw [hEq]
+  exact hMet index h hMin
 
 theorem StochasticExpectedRegretResult.beatsPublicSolver {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
@@ -1559,7 +2391,24 @@ theorem StochasticExpectedRegretResult.naiveWiringFails {Seed : Type} {iface : I
     (hNaive : IsNaiveWiringMixture naiveWiring rivalDist rival) :
     ¬ MeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival :=
   res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
-    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨hScope, hNaive s hs⟩)))))
+    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨hScope, hNaive s hs⟩))))))
+
+theorem StochasticExpectedRegretResult.beatsParallelProduct {Seed : Type} {iface : Interface}
+    {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : ExpectedRegretSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff horizon freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface)
+    (hProd : IsParallelProductMixture constituents rivalDist rival) :
+    ¬ MeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival :=
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨hScope, hProd s hs⟩))))))
 
 theorem StochasticExpectedRegretResult.constituentsNonempty {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
@@ -1745,6 +2594,20 @@ theorem StochasticExpectedRegretResult.refuses_naiveWiring {Seed : Type} {iface 
     (hNaive : IsNaiveWiringMixture naiveWiring spec.dist candidate) : False :=
   res.naiveWiringFails hScope Seed spec.dist candidate hNaive (res.candidateMeets.upTo horizon)
 
+theorem StochasticExpectedRegretResult.refuses_parallelProduct {Seed : Type} {iface : Interface}
+    {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : ExpectedRegretSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff horizon freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional)
+    (hProd : IsParallelProductMixture constituents spec.dist candidate) : False :=
+  res.beatsParallelProduct hScope Seed spec.dist candidate hProd (res.candidateMeets.upTo horizon)
+
 theorem StochasticExpectedRegretResult.refuses_disjointUnion {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
     {spec : ExpectedRegretSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
@@ -1838,29 +2701,56 @@ structure HighProbParallelChannelFactorization {Seed : Type} {iface : Interface}
   includeTerminalAct : Bool
   member : Fin k → SeededAgent Seed iface
   memberMix : ∀ j : Fin k, IsConstituentMixture constituents spec.dist (member j)
+  AdmissibleAct : (i : family.Index) → ℕ → (family.world i).State → Kernel.Act iface → Prop
   ActChan : Fin k → Type
   actProj : (j : Fin k) → Kernel.Act iface → ActChan j
   combine : ((j : Fin k) → ActChan j) → Kernel.Act iface
-  actProj_combine : ∀ (j : Fin k) (acts : (j : Fin k) → ActChan j),
-    actProj j (combine acts) = acts j
   StateChan : Fin k → family.Index → Type
   stateProj : (j : Fin k) → (i : family.Index) → (family.world i).State → StateChan j i
   stepChan : (j : Fin k) → (i : family.Index) → StateChan j i → ActChan j → StateChan j i
+  constituentAdmissible : ∀ (j : Fin k) (seed : Seed), seed ∈ spec.dist.support →
+    ∀ (i : family.Index) (t : ℕ), t < splitHorizon →
+    AdmissibleAct i t
+      (Kernel.stateAt (family.world i) ((member j).agent seed) (family.start i) t)
+      (Kernel.actionAt (family.world i) ((member j).agent seed) (family.start i) t)
+  jointRealizable : ∀ (seed : Seed), seed ∈ spec.dist.support →
+    ∀ (i : family.Index) (t : ℕ), t < actSteps splitHorizon includeTerminalAct →
+    ∀ (s : (family.world i).State),
+    ExactReachableAct (family.world i) (family.start i) (AdmissibleAct i) t s →
+    (∀ j, stateProj j i s = stateProj j i
+      (Kernel.stateAt (family.world i) ((member j).agent seed) (family.start i) t)) →
+    ∃ a : Kernel.Act iface, AdmissibleAct i t s a ∧
+      ∀ j, actProj j a = actProj j
+        (Kernel.actionAt (family.world i) ((member j).agent seed) (family.start i) t)
+  combineAdmissible : ∀ (i : family.Index) (t : ℕ),
+    t < actSteps splitHorizon includeTerminalAct →
+    ∀ (s : (family.world i).State),
+    ExactReachableAct (family.world i) (family.start i) (AdmissibleAct i) t s →
+    ∀ (acts : (j : Fin k) → ActChan j),
+    (∃ a : Kernel.Act iface, AdmissibleAct i t s a ∧ ∀ j', actProj j' a = acts j') →
+    AdmissibleAct i t s (combine acts)
+  actProj_combine : ∀ (i : family.Index) (t : ℕ),
+    t < actSteps splitHorizon includeTerminalAct →
+    ∀ (s : (family.world i).State),
+    ExactReachableAct (family.world i) (family.start i) (AdmissibleAct i) t s →
+    ∀ (acts : (j : Fin k) → ActChan j),
+    (∃ a : Kernel.Act iface, AdmissibleAct i t s a ∧ ∀ j', actProj j' a = acts j') →
+    ∀ (j : Fin k), actProj j (combine acts) = acts j
   nonInterfering : ∀ (j : Fin k) (i : family.Index) (t : ℕ), t < splitHorizon →
     ∀ (s : (family.world i).State),
-    ReachableWithin (family.world i) (family.start i) t s →
-    ∀ (a : Kernel.Act iface),
+    ExactReachableAct (family.world i) (family.start i) (AdmissibleAct i) t s →
+    ∀ (a : Kernel.Act iface), AdmissibleAct i t s a →
       stateProj j i ((family.world i).step s a) =
         stepChan j i (stateProj j i s) (actProj j a)
   MemEquiv : (j : Fin k) → (seed : Seed) → (i : family.Index) → (t : ℕ) →
     ((member j).agent seed).Memory → ((member j).agent seed).Memory → Prop
   memEquiv_init : ∀ (j : Fin k) (seed : Seed) (i : family.Index),
     MemEquiv j seed i 0 ((member j).agent seed).initial ((member j).agent seed).initial
-  channelLocal : ∀ (j : Fin k) (seed : Seed) (i : family.Index) (t : ℕ),
-    t < actSteps splitHorizon includeTerminalAct →
+  channelLocal : ∀ (j : Fin k) (seed : Seed), seed ∈ spec.dist.support →
+    ∀ (i : family.Index) (t : ℕ), t < actSteps splitHorizon includeTerminalAct →
     ∀ (m₁ m₂ : ((member j).agent seed).Memory) (s₁ s₂ : (family.world i).State),
-    ReachableWithin (family.world i) (family.start i) t s₁ →
-    ReachableWithin (family.world i) (family.start i) t s₂ →
+    ExactReachableAct (family.world i) (family.start i) (AdmissibleAct i) t s₁ →
+    ExactReachableAct (family.world i) (family.start i) (AdmissibleAct i) t s₂ →
     MemEquiv j seed i t m₁ m₂ →
     stateProj j i s₁ = stateProj j i s₂ →
     actProj j (((member j).agent seed).act m₁ ((family.world i).percept s₁)).1 =
@@ -1874,7 +2764,8 @@ structure HighProbParallelChannelFactorization {Seed : Type} {iface : Interface}
       (Fin (actSteps splitHorizon includeTerminalAct) → ActChan j)) → Prop
   goalOfChannels : ∀ (i : family.Index)
     (tr : ℕ → (family.world i).State × Kernel.Act iface),
-    ValidTraceWithin (family.world i) (family.start i) splitHorizon tr →
+    ValidTraceWithinAct (family.world i) (family.start i) (AdmissibleAct i)
+      splitHorizon includeTerminalAct tr →
     JointGoal i (fun j =>
       (fun t => stateProj j i (tr t.val).1,
        fun t => actProj j (tr t.val).2)) →
@@ -1904,16 +2795,40 @@ def HighProbParallelChannelFactorization.parallelProduct {Seed : Type} {iface : 
     SeededAgent Seed iface :=
   seededParallelProductK split.member split.ActChan split.actProj split.combine
 
+theorem HighProbParallelChannelFactorization.isParallelProductMixture {Seed : Type}
+    {iface : Interface} {family : WorldClass iface} {spec : HighProbSpec Seed iface family}
+    {constituents : UncomposedConstituents iface}
+    (split : HighProbParallelChannelFactorization spec constituents) :
+    IsParallelProductMixture constituents spec.dist split.parallelProduct := by
+  intro seed hs
+  let mem : Fin split.k → constituents.ConstituentId :=
+    fun j => Classical.choose (split.memberMix j seed hs)
+  have hFun : (fun j => (split.member j).agent seed) = fun j => constituents.agent (mem j) :=
+    funext fun j => Classical.choose_spec (split.memberMix j seed hs)
+  refine ⟨split.k, mem, split.ActChan, split.actProj, split.combine, ?_⟩
+  change parallelProductAgentK (fun j => (split.member j).agent seed)
+    split.ActChan split.actProj split.combine = _
+  rw [hFun]
+
 theorem HighProbParallelChannelFactorization.parallelProduct_meets {Seed : Type}
     {iface : Interface} {family : WorldClass iface} {spec : HighProbSpec Seed iface family}
     {constituents : UncomposedConstituents iface}
     (split : HighProbParallelChannelFactorization spec constituents) :
     MeetsHighProb spec split.parallelProduct := by
   intro i
-  refine le_trans (spec.dist.failProb_mono fun seed _ hNotGoal => ?_) (split.jointSmallFailure i)
+  refine le_trans (spec.dist.failProb_mono fun seed hs hNotGoal => ?_) (split.jointSmallFailure i)
   intro hJoint
   apply hNotGoal
-  refine split.goalOfChannels i _ (traceOf_validTraceWithin _ _ _ split.splitHorizon) ?_
+  obtain ⟨hValid, hChans⟩ := parallelProductAgentK_chanTrace_eq_within
+    (fun j => (split.member j).agent seed) split.ActChan split.actProj split.combine
+    (family.world i) (family.start i) split.splitHorizon split.includeTerminalAct
+    (split.AdmissibleAct i) (fun j => split.StateChan j i) (fun j => split.stateProj j i)
+    (fun j => split.stepChan j i)
+    (fun j => split.constituentAdmissible j seed hs i) (split.jointRealizable seed hs i)
+    (split.combineAdmissible i) (split.actProj_combine i)
+    (fun j => split.nonInterfering j i) (fun j => split.MemEquiv j seed i)
+    (fun j => split.memEquiv_init j seed i) (fun j => split.channelLocal j seed hs i)
+  refine split.goalOfChannels i _ hValid ?_
   have hTr :
       (fun j : Fin split.k =>
         (fun t : Fin (split.splitHorizon + 1) =>
@@ -1928,14 +2843,8 @@ theorem HighProbParallelChannelFactorization.parallelProduct_meets {Seed : Type}
             (family.start i) t.val).1,
          fun t : Fin (actSteps split.splitHorizon split.includeTerminalAct) =>
           split.actProj j (traceOf (family.world i) ((split.member j).agent seed)
-            (family.start i) t.val).2)) := by
-    funext j
-    exact parallelProductAgentK_chanTrace_eq_within
-      (fun j' => (split.member j').agent seed) split.ActChan split.actProj split.combine
-      split.actProj_combine (family.world i) (family.start i) split.splitHorizon
-      split.includeTerminalAct j (split.StateChan j i) (split.stateProj j i) (split.stepChan j i)
-      (split.nonInterfering j i) (split.MemEquiv j seed i) (split.memEquiv_init j seed i)
-      (split.channelLocal j seed i)
+            (family.start i) t.val).2)) :=
+    funext hChans
   exact hTr.symm ▸ hJoint
 
 theorem HighProbParallelChannelFactorization.parallelProduct_experienceFree {Seed : Type}
@@ -1975,7 +2884,8 @@ structure StochasticHighProbResult {Seed : Type} {iface : Interface}
       ¬ MeetsHighProb (spec.withDist rivalDist) rival
   constituentsDistinct : scope = .compositional →
     HasDistinctConstituents family spec.horizon constituents
-  naiveWiringCovers : scope = .compositional → NaiveWiringCoversDistinct naiveWiring
+  naiveWiringCovers : scope = .compositional →
+    NaiveWiringCoversDistinct family spec.horizon naiveWiring
   nonDecomposable : scope = .compositional → HighProbNonDecomposableOver spec constituents
   nonFactorized : scope = .compositional → HighProbNonFactorizedOver spec constituents
 
@@ -2026,6 +2936,63 @@ theorem StochasticHighProbResult.beatsRewardOnly {Seed : Type} {iface : Interfac
   res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
     Or.inr (Or.inr (Or.inl ⟨hPerc, blind s hs⟩))
 
+theorem StochasticHighProbResult.beatsExternallyFrozen {Seed : Type} {iface : Interface}
+    {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : HighProbSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticHighProbResult scope family spec Within cutoff freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface)
+    (frozen : ∀ seed ∈ rivalDist.support,
+      IsExternallyFrozenRival Within cutoff freezeWindow (rival.agent seed)) :
+    ¬ MeetsHighProb (spec.withDist rivalDist) rival :=
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inl (frozen s hs))))
+
+theorem StochasticHighProbResult.beatsFreezeAt_le {Seed : Type} {iface : Interface}
+    {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : HighProbSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticHighProbResult scope family spec Within cutoff freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    {t : ℕ} (ht : t ≤ cutoff) (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
+    (rival : SeededAgent RivalSeed iface)
+    (fits : ∀ seed ∈ rivalDist.support, Within (rival.agent seed)) :
+    ¬ MeetsHighProb (spec.withDist rivalDist) ⟨fun s => freezeAt t (rival.agent s)⟩ := by
+  intro hMet
+  let wrapped : SeededAgent RivalSeed iface :=
+    ⟨fun s => freezeWindowAt t 0 (rival.agent s)
+      (fun mem _ _ curr => ((rival.agent s).act mem curr).1)⟩
+  refine res.beatsExternallyFrozen RivalSeed rivalDist wrapped
+    (fun s hs => ⟨rival.agent s, fits s hs, t, ht, 0, Nat.zero_le freezeWindow,
+      fun mem _ _ curr => ((rival.agent s).act mem curr).1, rfl⟩) ?_
+  intro index
+  refine le_trans (rivalDist.failProb_mono fun s _ hNot => ?_) (hMet index)
+  rwa [freezeAt_trace_eq_freezeWindowAt]
+
+theorem StochasticHighProbResult.beatsFreezeAt {Seed : Type} {iface : Interface}
+    {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : HighProbSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticHighProbResult scope family spec Within cutoff freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface)
+    (fits : ∀ seed ∈ rivalDist.support, Within (rival.agent seed)) :
+    ¬ MeetsHighProb (spec.withDist rivalDist) ⟨fun s => freezeAt cutoff (rival.agent s)⟩ :=
+  res.beatsFreezeAt_le le_rfl RivalSeed rivalDist rival fits
+
 theorem StochasticHighProbResult.beatsStopsLearning {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
     {spec : HighProbSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
@@ -2040,9 +3007,16 @@ theorem StochasticHighProbResult.beatsStopsLearning {Seed : Type} {iface : Inter
     (fits : ∀ seed ∈ rivalDist.support, Within (rival.agent seed)) (w : ℕ) (hw : w ≤ freezeWindow)
     (frozen : ∀ seed ∈ rivalDist.support,
       FreezesWithRecentWindowOnClass family (rival.agent seed) cutoff w) :
-    ¬ MeetsHighProb (spec.withDist rivalDist) rival :=
-  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
-    Or.inr (Or.inr (Or.inr (Or.inl ⟨fits s hs, w, hw, frozen s hs⟩)))
+    ¬ MeetsHighProb (spec.withDist rivalDist) rival := by
+  intro hMet
+  let wrapped : SeededAgent RivalSeed iface :=
+    ⟨fun s => freezeWindowAt cutoff w (rival.agent s) (freezeWindowPostPolicy (rival.agent s) w)⟩
+  refine res.beatsExternallyFrozen RivalSeed rivalDist wrapped
+    (fun s hs => ⟨rival.agent s, fits s hs, cutoff, le_rfl, w, hw,
+      freezeWindowPostPolicy (rival.agent s) w, rfl⟩) ?_
+  intro index
+  refine le_trans (rivalDist.failProb_mono fun s hs hNot => ?_) (hMet index)
+  rwa [freezeWindowAt_trace_eq_of_freezes (frozen s hs) index] at hNot
 
 theorem StochasticHighProbResult.beatsPublicSolver {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
@@ -2092,7 +3066,24 @@ theorem StochasticHighProbResult.naiveWiringFails {Seed : Type} {iface : Interfa
     (hNaive : IsNaiveWiringMixture naiveWiring rivalDist rival) :
     ¬ MeetsHighProb (spec.withDist rivalDist) rival :=
   res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
-    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨hScope, hNaive s hs⟩)))))
+    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨hScope, hNaive s hs⟩))))))
+
+theorem StochasticHighProbResult.beatsParallelProduct {Seed : Type} {iface : Interface}
+    {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : HighProbSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticHighProbResult scope family spec Within cutoff freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed) (rival : SeededAgent RivalSeed iface)
+    (hProd : IsParallelProductMixture constituents rivalDist rival) :
+    ¬ MeetsHighProb (spec.withDist rivalDist) rival :=
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨hScope, hProd s hs⟩))))))
 
 theorem StochasticHighProbResult.constituentsNonempty {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
@@ -2278,6 +3269,20 @@ theorem StochasticHighProbResult.refuses_naiveWiring {Seed : Type} {iface : Inte
     (hNaive : IsNaiveWiringMixture naiveWiring spec.dist candidate) : False :=
   res.naiveWiringFails hScope Seed spec.dist candidate hNaive res.candidateMeets
 
+theorem StochasticHighProbResult.refuses_parallelProduct {Seed : Type} {iface : Interface}
+    {scope : Frame2Scope} {family : WorldClass iface}
+    {spec : HighProbSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PublicSolverClass iface Within}
+    {constituents : UncomposedConstituents iface}
+    {naiveWiring : SoundNaiveWiring iface Within constituents}
+    {candidate : SeededAgent Seed iface}
+    (res : StochasticHighProbResult scope family spec Within cutoff freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional)
+    (hProd : IsParallelProductMixture constituents spec.dist candidate) : False :=
+  res.beatsParallelProduct hScope Seed spec.dist candidate hProd res.candidateMeets
+
 theorem StochasticHighProbResult.refuses_disjointUnion {Seed : Type} {iface : Interface}
     {scope : Frame2Scope} {family : WorldClass iface}
     {spec : HighProbSpec Seed iface family} {Within : Kernel.Agent iface → Prop}
@@ -2323,34 +3328,111 @@ theorem StochasticHighProbResult.refuses_factorizedProductGoal_anyDist {Seed : T
   res.nonFactorized hScope RivalSeed rivalDist ⟨split⟩
 
 structure PacHighProbResult {iface : Interface}
-    (scope : Frame2Scope) (family : WorldClass iface) (horizon : ℕ)
-    (Goal : (index : family.Index) →
+    (scope : Frame2Scope) (family : WorldClass iface)
+    (horizon : ℚ → ℕ)
+    (Goal : (δ : ℚ) → (index : family.Index) →
       (ℕ → (family.world index).State × Kernel.Act iface) → Prop)
-    (withinHorizon : ∀ (index : family.Index)
+    (withinHorizon : ∀ (δ : ℚ) (index : family.Index)
       (tr₁ tr₂ : ℕ → (family.world index).State × Kernel.Act iface),
-      (∀ t, t ≤ horizon → tr₁ t = tr₂ t) → Goal index tr₁ → Goal index tr₂)
-    (sameWorld : ∀ (first second : family.Index)
+      (∀ t, t ≤ horizon δ → tr₁ t = tr₂ t) → Goal δ index tr₁ → Goal δ index tr₂)
+    (sameWorld : ∀ (δ : ℚ) (first second : family.Index)
       (hw : family.world first = family.world second),
       hw ▸ family.start first = family.start second →
       ∀ trace : ℕ → (family.world first).State × Kernel.Act iface,
-        Goal first trace → Goal second (hw ▸ trace))
+        Goal δ first trace → Goal δ second (hw ▸ trace))
     (maxFailBound : ℚ)
     (Seed : ℚ → Type)
     (dist : ∀ δ, 0 < δ → δ ≤ maxFailBound → SeedDist (Seed δ))
-    (Within : Kernel.Agent iface → Prop)
-    (cutoff freezeWindow : ℕ) (requirePerceiving : Bool)
-    (publicSolvers : PublicSolverClass iface Within)
+    (Within : ℚ → Kernel.Agent iface → Prop)
+    (cutoff freezeWindow : ℚ → ℕ) (requirePerceiving : Bool)
+    (publicSolvers : (δ : ℚ) → PublicSolverClass iface (Within δ))
     (constituents : UncomposedConstituents iface)
-    (naiveWiring : SoundNaiveWiring iface Within constituents)
+    (naiveWiring : (δ : ℚ) → SoundNaiveWiring iface (Within δ) constituents)
     (candidate : ∀ δ, SeededAgent (Seed δ) iface) : Prop where
   maxFailBoundPos : 0 < maxFailBound
   maxFailBoundLtOne : maxFailBound < 1
   atDelta : ∀ (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ maxFailBound),
     StochasticHighProbResult scope family
-      ⟨dist δ hPos hLe, horizon, δ, hPos, lt_of_le_of_lt hLe maxFailBoundLtOne, Goal,
-        withinHorizon, sameWorld⟩
-      Within cutoff freezeWindow requirePerceiving
-      publicSolvers constituents naiveWiring (candidate δ)
+      ⟨dist δ hPos hLe, horizon δ, δ, hPos, lt_of_le_of_lt hLe maxFailBoundLtOne, Goal δ,
+        withinHorizon δ, sameWorld δ⟩
+      (Within δ) (cutoff δ) (freezeWindow δ) requirePerceiving
+      (publicSolvers δ) constituents (naiveWiring δ) (candidate δ)
+
+private theorem finSum_le_mul_const {k : ℕ} {f : Fin k → ℚ} {c : ℚ}
+    (hf : ∀ j, f j ≤ c) : finSum f ≤ (k : ℚ) * c := by
+  induction k with
+  | zero =>
+    simp [finSum]
+  | succ k ih =>
+    change f 0 + finSum (fun j : Fin k => f j.succ) ≤ ((k + 1 : ℕ) : ℚ) * c
+    rw [Nat.cast_succ, add_mul, one_mul, add_comm ((k : ℚ) * c) c]
+    exact add_le_add (hf 0) (ih fun j => hf j.succ)
+
+theorem fixedHorizon_pac_finite_collapses_to_det {iface : Interface}
+    {family : WorldClass iface} {M : ℕ} (enum : Fin M → family.Index)
+    (surj : Function.Surjective enum)
+    {Goal : (index : family.Index) →
+      (ℕ → (family.world index).State × Kernel.Act iface) → Prop}
+    {maxFailBound : ℚ} (hMaxPos : 0 < maxFailBound)
+    {Seed : ℚ → Type}
+    {dist : ∀ δ, 0 < δ → δ ≤ maxFailBound → SeedDist (Seed δ)}
+    {candidate : ∀ δ, SeededAgent (Seed δ) iface}
+    (hPac : ∀ (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ maxFailBound) (index : family.Index),
+      (dist δ hPos hLe).failProb (fun s =>
+        ¬ Goal index (traceOf (family.world index) ((candidate δ).agent s)
+          (family.start index))) ≤ δ) :
+    ∃ (δ : ℚ) (s : Seed δ), ∀ index : family.Index,
+      Goal index (traceOf (family.world index) ((candidate δ).agent s)
+        (family.start index)) := by
+  have hM1Pos : (0 : ℚ) < (M : ℚ) + 1 := by
+    have hNonneg : (0 : ℚ) ≤ (M : ℚ) := Nat.cast_nonneg M
+    exact add_pos_of_nonneg_of_pos hNonneg zero_lt_one
+  let invM1 : ℚ := (1 : ℚ) / ((M : ℚ) + 1)
+  have hInvPos : 0 < invM1 := div_pos zero_lt_one hM1Pos
+  let δ : ℚ := min maxFailBound invM1
+  have hDeltaPos : 0 < δ := lt_min hMaxPos hInvPos
+  have hDeltaLeMax : δ ≤ maxFailBound := min_le_left _ _
+  have hDeltaLeInv : δ ≤ invM1 := min_le_right _ _
+  let d := dist δ hDeltaPos hDeltaLeMax
+  have hUnion :
+      d.failProb (fun s => ∃ j : Fin M,
+        ¬ Goal (enum j) (traceOf (family.world (enum j)) ((candidate δ).agent s)
+          (family.start (enum j)))) ≤ (M : ℚ) * δ := by
+    refine le_trans (d.failProb_finExists_le _) ?_
+    exact finSum_le_mul_const fun j => hPac δ hDeltaPos hDeltaLeMax (enum j)
+  have hMulLtOne : (M : ℚ) * δ < 1 := by
+    have hLe : (M : ℚ) * δ ≤ (M : ℚ) * invM1 :=
+      mul_le_mul_of_nonneg_left hDeltaLeInv (Nat.cast_nonneg M)
+    have hStep : (M : ℚ) * invM1 < 1 := by
+      have hLt : (M : ℚ) < (M : ℚ) + 1 := lt_add_one (M : ℚ)
+      have hDiv : (M : ℚ) / ((M : ℚ) + 1) < ((M : ℚ) + 1) / ((M : ℚ) + 1) :=
+        div_lt_div_of_pos_right hLt hM1Pos
+      rw [div_self (ne_of_gt hM1Pos)] at hDiv
+      dsimp only [invM1]
+      rwa [mul_one_div]
+    exact lt_of_le_of_lt hLe hStep
+  have hNotAllFail : ¬ (∀ s ∈ d.support, ∃ j : Fin M,
+      ¬ Goal (enum j) (traceOf (family.world (enum j)) ((candidate δ).agent s)
+        (family.start (enum j)))) := by
+    intro hAll
+    have hOneLe : (1 : ℚ) ≤ (M : ℚ) * δ := by
+      rw [← d.failProb_univ]
+      exact le_trans (d.failProb_mono fun s hs _ => hAll s hs) hUnion
+    exact not_lt_of_ge hOneLe hMulLtOne
+  have hExists : ∃ s ∈ d.support, ∀ j : Fin M,
+      Goal (enum j) (traceOf (family.world (enum j)) ((candidate δ).agent s)
+        (family.start (enum j))) := by
+    apply Classical.byContradiction
+    intro hNone
+    apply hNotAllFail
+    intro s hs
+    apply Classical.byContradiction
+    intro hNoJ
+    exact hNone ⟨s, hs, fun j => Classical.byContradiction fun hFail => hNoJ ⟨j, hFail⟩⟩
+  obtain ⟨s, _, hGood⟩ := hExists
+  refine ⟨δ, s, fun index => ?_⟩
+  obtain ⟨j, rfl⟩ := surj index
+  exact hGood j
 
 structure PolyTask (piface : PolyInterface) where
   family : PolyWorldClass piface
@@ -2403,7 +3485,6 @@ def parallelProductPolyAgentK {piface : PolyInterface} {k : ℕ}
     (actProj : (j : Fin k) → PolyAction piface → ActChan j)
     (combine : ActionMask piface.maxActions → ((j : Fin k) → ActChan j) → PolyAction piface)
     (combineLegal : ∀ (mask : ActionMask piface.maxActions) (acts : (j : Fin k) → ActChan j),
-      (∀ j, ∃ a : PolyAction piface, PolyAction.Legal mask a ∧ actProj j a = acts j) →
       PolyAction.Legal mask (combine mask acts)) :
     PolyAgent piface where
   Memory := (j : Fin k) → (agents j).Memory
@@ -2411,9 +3492,7 @@ def parallelProductPolyAgentK {piface : PolyInterface} {k : ℕ}
   act mem percept :=
     (combine percept.available (fun j => actProj j ((agents j).act (mem j) percept).1),
       fun j => ((agents j).act (mem j) percept).2)
-  legal mem percept :=
-    combineLegal percept.available _ fun j =>
-      ⟨((agents j).act (mem j) percept).1, (agents j).legal (mem j) percept, rfl⟩
+  legal _ percept := combineLegal percept.available _
 
 theorem parallelProductPolyAgentK_experienceFree {piface : PolyInterface} {k : ℕ}
     (agents : (j : Fin k) → PolyAgent piface)
@@ -2421,7 +3500,6 @@ theorem parallelProductPolyAgentK_experienceFree {piface : PolyInterface} {k : �
     (actProj : (j : Fin k) → PolyAction piface → ActChan j)
     (combine : ActionMask piface.maxActions → ((j : Fin k) → ActChan j) → PolyAction piface)
     (combineLegal : ∀ (mask : ActionMask piface.maxActions) (acts : (j : Fin k) → ActChan j),
-      (∀ j, ∃ a : PolyAction piface, PolyAction.Legal mask a ∧ actProj j a = acts j) →
       PolyAction.Legal mask (combine mask acts))
     (allFree : ∀ j : Fin k, PolyExperienceFree (agents j)) :
     PolyExperienceFree (parallelProductPolyAgentK agents ActChan actProj combine combineLegal) := by
@@ -2431,126 +3509,236 @@ theorem parallelProductPolyAgentK_experienceFree {piface : PolyInterface} {k : �
   funext j
   exact Classical.choose_spec (allFree j) (mem j) percept
 
+theorem parallelProductPolyAgentK_reactive {piface : PolyInterface} {k : ℕ}
+    (agents : (j : Fin k) → PolyAgent piface)
+    (ActChan : Fin k → Type)
+    (actProj : (j : Fin k) → PolyAction piface → ActChan j)
+    (combine : ActionMask piface.maxActions → ((j : Fin k) → ActChan j) → PolyAction piface)
+    (combineLegal : ∀ (mask : ActionMask piface.maxActions) (acts : (j : Fin k) → ActChan j),
+      PolyAction.Legal mask (combine mask acts))
+    (allReact : ∀ j : Fin k, PolyReactive (agents j)) :
+    PolyReactive (parallelProductPolyAgentK agents ActChan actProj combine combineLegal) := by
+  let rule : (j : Fin k) → PolyPercept piface → PolyAction piface :=
+    fun j => Classical.choose (allReact j)
+  refine ⟨fun percept => combine percept.available (fun j => actProj j (rule j percept)),
+    fun mem percept => ?_⟩
+  change combine percept.available (fun j => actProj j ((agents j).act (mem j) percept).1) =
+    combine percept.available (fun j => actProj j (rule j percept))
+  congr 1
+  funext j
+  exact congrArg (actProj j) (Classical.choose_spec (allReact j) (mem j) percept)
+
+def IsPolyConstituentParallelProduct {piface : PolyInterface}
+    (constituents : PolyUncomposedConstituents piface) (agent : PolyAgent piface) : Prop :=
+  ∃ (k : ℕ) (member : Fin k → constituents.ConstituentId)
+    (ActChan : Fin k → Type)
+    (actProj : (j : Fin k) → PolyAction piface → ActChan j)
+    (combine : ActionMask piface.maxActions → ((j : Fin k) → ActChan j) → PolyAction piface)
+    (combineLegal : ∀ (mask : ActionMask piface.maxActions) (acts : (j : Fin k) → ActChan j),
+      PolyAction.Legal mask (combine mask acts)),
+    agent = parallelProductPolyAgentK (fun j => constituents.agent (member j))
+      ActChan actProj combine combineLegal
+
+theorem IsPolyConstituentParallelProduct.experienceFree {piface : PolyInterface}
+    {constituents : PolyUncomposedConstituents piface} {agent : PolyAgent piface}
+    (hProd : IsPolyConstituentParallelProduct constituents agent)
+    (allFree : ∀ c : constituents.ConstituentId, PolyExperienceFree (constituents.agent c)) :
+    PolyExperienceFree agent := by
+  rcases hProd with ⟨k, member, ActChan, actProj, combine, combineLegal, rfl⟩
+  exact parallelProductPolyAgentK_experienceFree (fun j => constituents.agent (member j))
+    ActChan actProj combine combineLegal fun j => allFree (member j)
+
+theorem IsPolyConstituentParallelProduct.reactive {piface : PolyInterface}
+    {constituents : PolyUncomposedConstituents piface} {agent : PolyAgent piface}
+    (hProd : IsPolyConstituentParallelProduct constituents agent)
+    (allReact : ∀ c : constituents.ConstituentId, PolyReactive (constituents.agent c)) :
+    PolyReactive agent := by
+  rcases hProd with ⟨k, member, ActChan, actProj, combine, combineLegal, rfl⟩
+  exact parallelProductPolyAgentK_reactive (fun j => constituents.agent (member j))
+    ActChan actProj combine combineLegal fun j => allReact (member j)
+
 theorem parallelProductPolyAgentK_chanTrace_eq_within {piface : PolyInterface} {k : ℕ}
     (agents : (j : Fin k) → PolyAgent piface)
     (ActChan : Fin k → Type)
     (actProj : (j : Fin k) → PolyAction piface → ActChan j)
     (combine : ActionMask piface.maxActions → ((j : Fin k) → ActChan j) → PolyAction piface)
     (combineLegal : ∀ (mask : ActionMask piface.maxActions) (acts : (j : Fin k) → ActChan j),
-      (∀ j, ∃ a : PolyAction piface, PolyAction.Legal mask a ∧ actProj j a = acts j) →
       PolyAction.Legal mask (combine mask acts))
     (world : PolyWorld piface) (start : world.State)
     (splitHorizon : ℕ) (includeTerminalAct : Bool)
+    (Allow : ℕ → world.State → PolyAction piface → Prop)
+    (StateChan : Fin k → Type)
+    (stateProj : (j : Fin k) → world.State → StateChan j)
+    (stepChan : (j : Fin k) → StateChan j → ActChan j → StateChan j)
+    (constituentAllow : ∀ (j : Fin k) (t : ℕ), t < splitHorizon →
+      Allow t (PolyKernel.stateAt world (agents j) start t)
+        (PolyKernel.actionAt world (agents j) start t))
+    (jointRealizable : ∀ (t : ℕ), t < actSteps splitHorizon includeTerminalAct →
+      ∀ (s : world.State), PolyExactReachableAct world start Allow t s →
+      (∀ j, stateProj j s = stateProj j (PolyKernel.stateAt world (agents j) start t)) →
+      ∃ a : PolyAction piface,
+        PolyAction.Legal (world.percept s).available a ∧ Allow t s a ∧
+        ∀ j, actProj j a = actProj j (PolyKernel.actionAt world (agents j) start t))
+    (combineAllow : ∀ (t : ℕ), t < actSteps splitHorizon includeTerminalAct →
+      ∀ (s : world.State), PolyExactReachableAct world start Allow t s →
+      ∀ (acts : (j : Fin k) → ActChan j),
+      (∃ a : PolyAction piface,
+        PolyAction.Legal (world.percept s).available a ∧ Allow t s a ∧
+        ∀ j', actProj j' a = acts j') →
+      Allow t s (combine (world.percept s).available acts))
     (actProj_combine : ∀ (t : ℕ), t < actSteps splitHorizon includeTerminalAct →
-      ∀ (s : world.State), PolyReachableWithin world start t s →
-      ∀ (j : Fin k) (acts : (j : Fin k) → ActChan j),
-      (∀ j', ∃ a : PolyAction piface,
-        PolyAction.Legal (world.percept s).available a ∧ actProj j' a = acts j') →
-      actProj j (combine (world.percept s).available acts) = acts j)
-    (j : Fin k)
-    (StateChan : Type)
-    (stateProj : world.State → StateChan)
-    (stepChan : StateChan → ActChan j → StateChan)
-    (nonInterfering : ∀ t, t < splitHorizon → ∀ s, PolyReachableWithin world start t s →
-      ∀ a, PolyAction.Legal (world.percept s).available a →
-      stateProj (world.step s a) = stepChan (stateProj s) (actProj j a))
-    (MemEquiv : ℕ → (agents j).Memory → (agents j).Memory → Prop)
-    (memEquiv_init : MemEquiv 0 (agents j).initial (agents j).initial)
-    (channelLocal : ∀ t, t < actSteps splitHorizon includeTerminalAct → ∀ m₁ m₂ s₁ s₂,
-      PolyReachableWithin world start t s₁ → PolyReachableWithin world start t s₂ →
-      MemEquiv t m₁ m₂ → stateProj s₁ = stateProj s₂ →
+      ∀ (s : world.State), PolyExactReachableAct world start Allow t s →
+      ∀ (acts : (j : Fin k) → ActChan j),
+      (∃ a : PolyAction piface,
+        PolyAction.Legal (world.percept s).available a ∧ Allow t s a ∧
+        ∀ j', actProj j' a = acts j') →
+      ∀ (j : Fin k), actProj j (combine (world.percept s).available acts) = acts j)
+    (nonInterfering : ∀ (j : Fin k) (t : ℕ), t < splitHorizon →
+      ∀ (s : world.State), PolyExactReachableAct world start Allow t s →
+      ∀ (a : PolyAction piface),
+        PolyAction.Legal (world.percept s).available a → Allow t s a →
+        stateProj j (world.step s a) = stepChan j (stateProj j s) (actProj j a))
+    (MemEquiv : (j : Fin k) → ℕ → (agents j).Memory → (agents j).Memory → Prop)
+    (memEquiv_init : ∀ j, MemEquiv j 0 (agents j).initial (agents j).initial)
+    (channelLocal : ∀ (j : Fin k) (t : ℕ), t < actSteps splitHorizon includeTerminalAct →
+      ∀ m₁ m₂ s₁ s₂,
+      PolyExactReachableAct world start Allow t s₁ →
+      PolyExactReachableAct world start Allow t s₂ →
+      MemEquiv j t m₁ m₂ → stateProj j s₁ = stateProj j s₂ →
       actProj j ((agents j).act m₁ (world.percept s₁)).1 =
         actProj j ((agents j).act m₂ (world.percept s₂)).1 ∧
       (t + 1 < actSteps splitHorizon includeTerminalAct →
-        MemEquiv (t + 1) ((agents j).act m₁ (world.percept s₁)).2
+        MemEquiv j (t + 1) ((agents j).act m₁ (world.percept s₁)).2
           ((agents j).act m₂ (world.percept s₂)).2)) :
-    (fun t : Fin (splitHorizon + 1) =>
-        stateProj (polyTraceOf world
-          (parallelProductPolyAgentK agents ActChan actProj combine combineLegal)
-          start t.val).1,
-     fun t : Fin (actSteps splitHorizon includeTerminalAct) =>
-        actProj j (polyTraceOf world
-          (parallelProductPolyAgentK agents ActChan actProj combine combineLegal)
-          start t.val).2)
-    =
-    (fun t : Fin (splitHorizon + 1) =>
-        stateProj (polyTraceOf world (agents j) start t.val).1,
-     fun t : Fin (actSteps splitHorizon includeTerminalAct) =>
-        actProj j (polyTraceOf world (agents j) start t.val).2) := by
+    PolyValidTraceWithinAct world start Allow splitHorizon includeTerminalAct
+      (polyTraceOf world
+        (parallelProductPolyAgentK agents ActChan actProj combine combineLegal) start) ∧
+    ∀ j : Fin k,
+      (fun t : Fin (splitHorizon + 1) =>
+          stateProj j (polyTraceOf world
+            (parallelProductPolyAgentK agents ActChan actProj combine combineLegal)
+            start t.val).1,
+       fun t : Fin (actSteps splitHorizon includeTerminalAct) =>
+          actProj j (polyTraceOf world
+            (parallelProductPolyAgentK agents ActChan actProj combine combineLegal)
+            start t.val).2)
+      =
+      (fun t : Fin (splitHorizon + 1) =>
+          stateProj j (polyTraceOf world (agents j) start t.val).1,
+       fun t : Fin (actSteps splitHorizon includeTerminalAct) =>
+          actProj j (polyTraceOf world (agents j) start t.val).2) := by
   let prod := parallelProductPolyAgentK agents ActChan actProj combine combineLegal
+  have hReachJ : ∀ (j : Fin k) (t : ℕ), t ≤ splitHorizon →
+      PolyExactReachableAct world start Allow t (PolyKernel.stateAt world (agents j) start t) := by
+    intro j t
+    induction t with
+    | zero => intro _; exact .zero
+    | succ t ih =>
+      intro hLe
+      have htLt : t < splitHorizon := Nat.lt_of_succ_le hLe
+      exact .succ (ih (Nat.le_of_lt htLt)) (PolyKernel.actionAt world (agents j) start t)
+        (PolyKernel.actionAt_legal world (agents j) start t) (constituentAllow j t htLt)
   have hInv : ∀ t, t ≤ splitHorizon →
-      stateProj (PolyKernel.stateAt world prod start t) =
-        stateProj (PolyKernel.stateAt world (agents j) start t) ∧
+      PolyExactReachableAct world start Allow t (PolyKernel.stateAt world prod start t) ∧
+      (∀ j, stateProj j (PolyKernel.stateAt world prod start t) =
+        stateProj j (PolyKernel.stateAt world (agents j) start t)) ∧
       (t < actSteps splitHorizon includeTerminalAct →
-        MemEquiv t (PolyKernel.memoryAt world prod start t j)
+        ∀ j, MemEquiv j t (PolyKernel.memoryAt world prod start t j)
           (PolyKernel.memoryAt world (agents j) start t)) := by
     intro t
     induction t with
-    | zero => intro _; exact ⟨rfl, fun _ => memEquiv_init⟩
+    | zero => intro _; exact ⟨.zero, fun _ => rfl, fun _ j => memEquiv_init j⟩
     | succ t ih =>
       intro hSucc
       have htLt : t < splitHorizon := Nat.lt_of_succ_le hSucc
       have htLe : t ≤ splitHorizon := Nat.le_of_lt htLt
       have htAct : t < actSteps splitHorizon includeTerminalAct :=
         Nat.lt_of_lt_of_le htLt (splitHorizon_le_actSteps splitHorizon includeTerminalAct)
-      rcases ih htLe with ⟨hS, hMfn⟩
+      rcases ih htLe with ⟨hReachProd, hS, hMfn⟩
       have hM := hMfn htAct
-      have hReachProd : PolyReachableWithin world start t
-          (PolyKernel.stateAt world prod start t) :=
-        polyStateAt_reachableWithin world prod start (Nat.le_refl t)
-      have hReachJ : PolyReachableWithin world start t
-          (PolyKernel.stateAt world (agents j) start t) :=
-        polyStateAt_reachableWithin world (agents j) start (Nat.le_refl t)
-      have hLoc := channelLocal t htAct
+      have hLoc : ∀ j,
+          actProj j ((agents j).act (PolyKernel.memoryAt world prod start t j)
+            (world.percept (PolyKernel.stateAt world prod start t))).1 =
+          actProj j (PolyKernel.actionAt world (agents j) start t) ∧
+          (t + 1 < actSteps splitHorizon includeTerminalAct →
+            MemEquiv j (t + 1)
+              ((agents j).act (PolyKernel.memoryAt world prod start t j)
+                (world.percept (PolyKernel.stateAt world prod start t))).2
+              (PolyKernel.memoryAt world (agents j) start (t + 1))) := fun j =>
+        channelLocal j t htAct
+          (PolyKernel.memoryAt world prod start t j)
+          (PolyKernel.memoryAt world (agents j) start t)
+          (PolyKernel.stateAt world prod start t)
+          (PolyKernel.stateAt world (agents j) start t)
+          hReachProd (hReachJ j t htLe) (hM j) (hS j)
+      obtain ⟨aReal, hLegReal, hAllowReal, hProjReal⟩ :=
+        jointRealizable t htAct (PolyKernel.stateAt world prod start t) hReachProd hS
+      have hRealActs :
+          ∃ a : PolyAction piface,
+            PolyAction.Legal (world.percept (PolyKernel.stateAt world prod start t)).available a ∧
+            Allow t (PolyKernel.stateAt world prod start t) a ∧
+            ∀ j', actProj j' a =
+              actProj j' ((agents j').act (PolyKernel.memoryAt world prod start t j')
+                (world.percept (PolyKernel.stateAt world prod start t))).1 :=
+        ⟨aReal, hLegReal, hAllowReal, fun j' => (hProjReal j').trans (hLoc j').1.symm⟩
+      have hAllowProd : Allow t (PolyKernel.stateAt world prod start t)
+          (PolyKernel.actionAt world prod start t) :=
+        combineAllow t htAct (PolyKernel.stateAt world prod start t) hReachProd _ hRealActs
+      have hAct : ∀ j, actProj j (PolyKernel.actionAt world prod start t) =
+          actProj j (PolyKernel.actionAt world (agents j) start t) := fun j =>
+        (actProj_combine t htAct (PolyKernel.stateAt world prod start t) hReachProd _
+          hRealActs j).trans (hLoc j).1
+      refine ⟨.succ hReachProd (PolyKernel.actionAt world prod start t)
+          (PolyKernel.actionAt_legal world prod start t) hAllowProd,
+        fun j => ?_, fun hNext j => (hLoc j).2 hNext⟩
+      change stateProj j (world.step (PolyKernel.stateAt world prod start t)
+          (PolyKernel.actionAt world prod start t)) =
+        stateProj j (world.step (PolyKernel.stateAt world (agents j) start t)
+          (PolyKernel.actionAt world (agents j) start t))
+      rw [nonInterfering j t htLt _ hReachProd _ (PolyKernel.actionAt_legal world prod start t)
+            hAllowProd,
+        nonInterfering j t htLt _ (hReachJ j t htLe) _
+            (PolyKernel.actionAt_legal world (agents j) start t) (constituentAllow j t htLt),
+        hS j, hAct j]
+  have hStepAct : ∀ t, t < actSteps splitHorizon includeTerminalAct →
+      Allow t (PolyKernel.stateAt world prod start t) (PolyKernel.actionAt world prod start t) ∧
+      ∀ j, actProj j (PolyKernel.actionAt world prod start t) =
+        actProj j (PolyKernel.actionAt world (agents j) start t) := by
+    intro t htAct
+    have htLe : t ≤ splitHorizon :=
+      Nat.le_of_lt_succ
+        (Nat.lt_of_lt_of_le htAct (actSteps_le_succ splitHorizon includeTerminalAct))
+    rcases hInv t htLe with ⟨hReachProd, hS, hMfn⟩
+    have hM := hMfn htAct
+    have hLoc : ∀ j,
+        actProj j ((agents j).act (PolyKernel.memoryAt world prod start t j)
+          (world.percept (PolyKernel.stateAt world prod start t))).1 =
+        actProj j (PolyKernel.actionAt world (agents j) start t) := fun j =>
+      (channelLocal j t htAct
         (PolyKernel.memoryAt world prod start t j)
         (PolyKernel.memoryAt world (agents j) start t)
         (PolyKernel.stateAt world prod start t)
-        (PolyKernel.stateAt world (agents j) start t) hReachProd hReachJ hM hS
-      have hAct : actProj j (PolyKernel.actionAt world prod start t) =
-          actProj j (PolyKernel.actionAt world (agents j) start t) := by
-        change actProj j (combine (world.percept (PolyKernel.stateAt world prod start t)).available
-          (fun j' => actProj j' ((agents j').act (PolyKernel.memoryAt world prod start t j')
-            (world.percept (PolyKernel.stateAt world prod start t))).1)) = _
-        rw [actProj_combine t htAct (PolyKernel.stateAt world prod start t) hReachProd j _
-          fun j' =>
-            ⟨((agents j').act (PolyKernel.memoryAt world prod start t j')
-              (world.percept (PolyKernel.stateAt world prod start t))).1,
-              (agents j').legal _ _, rfl⟩]
-        exact hLoc.1
-      constructor
-      · change stateProj (world.step (PolyKernel.stateAt world prod start t)
-            (PolyKernel.actionAt world prod start t)) =
-          stateProj (world.step (PolyKernel.stateAt world (agents j) start t)
-            (PolyKernel.actionAt world (agents j) start t))
-        rw [nonInterfering t htLt _ hReachProd _ (PolyKernel.actionAt_legal world prod start t),
-          nonInterfering t htLt _ hReachJ _ (PolyKernel.actionAt_legal world (agents j) start t),
-          hS, hAct]
-      · exact hLoc.2
-  refine Prod.ext (funext fun t => (hInv t.val (Nat.le_of_lt_succ t.isLt)).1) (funext fun t => ?_)
-  have htLe : t.val ≤ splitHorizon :=
-    Nat.le_of_lt_succ (Nat.lt_of_lt_of_le t.isLt (actSteps_le_succ splitHorizon includeTerminalAct))
-  rcases hInv t.val htLe with ⟨hS, hMfn⟩
-  have hM := hMfn t.isLt
-  have hReachProd : PolyReachableWithin world start t.val
-      (PolyKernel.stateAt world prod start t.val) :=
-    polyStateAt_reachableWithin world prod start (Nat.le_refl t.val)
-  have hReachJ : PolyReachableWithin world start t.val
-      (PolyKernel.stateAt world (agents j) start t.val) :=
-    polyStateAt_reachableWithin world (agents j) start (Nat.le_refl t.val)
-  have hLoc := channelLocal t.val t.isLt
-    (PolyKernel.memoryAt world prod start t.val j)
-    (PolyKernel.memoryAt world (agents j) start t.val)
-    (PolyKernel.stateAt world prod start t.val)
-    (PolyKernel.stateAt world (agents j) start t.val) hReachProd hReachJ hM hS
-  change actProj j (combine (world.percept (PolyKernel.stateAt world prod start t.val)).available
-    (fun j' => actProj j' ((agents j').act (PolyKernel.memoryAt world prod start t.val j')
-      (world.percept (PolyKernel.stateAt world prod start t.val))).1)) = _
-  rw [actProj_combine t.val t.isLt (PolyKernel.stateAt world prod start t.val) hReachProd j _
-    fun j' =>
-      ⟨((agents j').act (PolyKernel.memoryAt world prod start t.val j')
-        (world.percept (PolyKernel.stateAt world prod start t.val))).1,
-        (agents j').legal _ _, rfl⟩]
-  exact hLoc.1
+        (PolyKernel.stateAt world (agents j) start t)
+        hReachProd (hReachJ j t htLe) (hM j) (hS j)).1
+    obtain ⟨aReal, hLegReal, hAllowReal, hProjReal⟩ :=
+      jointRealizable t htAct (PolyKernel.stateAt world prod start t) hReachProd hS
+    have hRealActs :
+        ∃ a : PolyAction piface,
+          PolyAction.Legal (world.percept (PolyKernel.stateAt world prod start t)).available a ∧
+          Allow t (PolyKernel.stateAt world prod start t) a ∧
+          ∀ j', actProj j' a =
+            actProj j' ((agents j').act (PolyKernel.memoryAt world prod start t j')
+              (world.percept (PolyKernel.stateAt world prod start t))).1 :=
+      ⟨aReal, hLegReal, hAllowReal, fun j' => (hProjReal j').trans (hLoc j').symm⟩
+    exact ⟨combineAllow t htAct (PolyKernel.stateAt world prod start t) hReachProd _ hRealActs,
+      fun j =>
+        (actProj_combine t htAct (PolyKernel.stateAt world prod start t) hReachProd _
+          hRealActs j).trans (hLoc j)⟩
+  refine ⟨⟨rfl, fun t _ => PolyKernel.actionAt_legal world prod start t,
+      fun t htAct => (hStepAct t htAct).1, fun _ _ => rfl⟩, fun j => ?_⟩
+  exact Prod.ext
+    (funext fun t => (hInv t.val (Nat.le_of_lt_succ t.isLt)).2.1 j)
+    (funext fun t => (hStepAct t.val t.isLt).2 j)
 
 structure PolyParallelChannelFactorization {piface : PolyInterface} (task : PolyTask piface)
     (constituents : PolyUncomposedConstituents piface) : Type 1 where
@@ -2558,31 +3746,61 @@ structure PolyParallelChannelFactorization {piface : PolyInterface} (task : Poly
   splitHorizon : ℕ
   includeTerminalAct : Bool
   member : Fin k → constituents.ConstituentId
+  AdmissibleAct : (i : task.family.Index) → ℕ → (task.family.world i).State →
+    PolyAction piface → Prop
   ActChan : Fin k → Type
   actProj : (j : Fin k) → PolyAction piface → ActChan j
   combine : ActionMask piface.maxActions → ((j : Fin k) → ActChan j) → PolyAction piface
   combineLegal : ∀ (mask : ActionMask piface.maxActions) (acts : (j : Fin k) → ActChan j),
-    (∀ j, ∃ a : PolyAction piface, PolyAction.Legal mask a ∧ actProj j a = acts j) →
     PolyAction.Legal mask (combine mask acts)
-  actProj_combine : ∀ (i : task.family.Index) (t : ℕ),
-    t < actSteps splitHorizon includeTerminalAct →
-    ∀ (s : (task.family.world i).State),
-    PolyReachableWithin (task.family.world i) (task.family.start i) t s →
-    ∀ (j : Fin k) (acts : (j : Fin k) → ActChan j),
-    (∀ j', ∃ a : PolyAction piface,
-      PolyAction.Legal ((task.family.world i).percept s).available a ∧
-        actProj j' a = acts j') →
-    actProj j (combine ((task.family.world i).percept s).available acts) = acts j
   StateChan : Fin k → task.family.Index → Type
   stateProj : (j : Fin k) → (i : task.family.Index) →
     (task.family.world i).State → StateChan j i
   stepChan : (j : Fin k) → (i : task.family.Index) →
     StateChan j i → ActChan j → StateChan j i
+  constituentAdmissible : ∀ (j : Fin k) (i : task.family.Index) (t : ℕ), t < splitHorizon →
+    AdmissibleAct i t
+      (PolyKernel.stateAt (task.family.world i) (constituents.agent (member j))
+        (task.family.start i) t)
+      (PolyKernel.actionAt (task.family.world i) (constituents.agent (member j))
+        (task.family.start i) t)
+  jointRealizable : ∀ (i : task.family.Index) (t : ℕ),
+    t < actSteps splitHorizon includeTerminalAct →
+    ∀ (s : (task.family.world i).State),
+    PolyExactReachableAct (task.family.world i) (task.family.start i) (AdmissibleAct i) t s →
+    (∀ j, stateProj j i s = stateProj j i
+      (PolyKernel.stateAt (task.family.world i) (constituents.agent (member j))
+        (task.family.start i) t)) →
+    ∃ a : PolyAction piface,
+      PolyAction.Legal ((task.family.world i).percept s).available a ∧
+      AdmissibleAct i t s a ∧
+      ∀ j, actProj j a = actProj j
+        (PolyKernel.actionAt (task.family.world i) (constituents.agent (member j))
+          (task.family.start i) t)
+  combineAdmissible : ∀ (i : task.family.Index) (t : ℕ),
+    t < actSteps splitHorizon includeTerminalAct →
+    ∀ (s : (task.family.world i).State),
+    PolyExactReachableAct (task.family.world i) (task.family.start i) (AdmissibleAct i) t s →
+    ∀ (acts : (j : Fin k) → ActChan j),
+    (∃ a : PolyAction piface,
+      PolyAction.Legal ((task.family.world i).percept s).available a ∧
+      AdmissibleAct i t s a ∧ ∀ j', actProj j' a = acts j') →
+    AdmissibleAct i t s (combine ((task.family.world i).percept s).available acts)
+  actProj_combine : ∀ (i : task.family.Index) (t : ℕ),
+    t < actSteps splitHorizon includeTerminalAct →
+    ∀ (s : (task.family.world i).State),
+    PolyExactReachableAct (task.family.world i) (task.family.start i) (AdmissibleAct i) t s →
+    ∀ (acts : (j : Fin k) → ActChan j),
+    (∃ a : PolyAction piface,
+      PolyAction.Legal ((task.family.world i).percept s).available a ∧
+      AdmissibleAct i t s a ∧ ∀ j', actProj j' a = acts j') →
+    ∀ (j : Fin k), actProj j (combine ((task.family.world i).percept s).available acts) = acts j
   nonInterfering : ∀ (j : Fin k) (i : task.family.Index) (t : ℕ), t < splitHorizon →
     ∀ (s : (task.family.world i).State),
-    PolyReachableWithin (task.family.world i) (task.family.start i) t s →
+    PolyExactReachableAct (task.family.world i) (task.family.start i) (AdmissibleAct i) t s →
     ∀ (a : PolyAction piface),
       PolyAction.Legal ((task.family.world i).percept s).available a →
+      AdmissibleAct i t s a →
       stateProj j i ((task.family.world i).step s a) =
         stepChan j i (stateProj j i s) (actProj j a)
   MemEquiv : (j : Fin k) → (i : task.family.Index) → (t : ℕ) →
@@ -2595,8 +3813,8 @@ structure PolyParallelChannelFactorization {piface : PolyInterface} (task : Poly
     t < actSteps splitHorizon includeTerminalAct →
     ∀ (m₁ m₂ : (constituents.agent (member j)).Memory)
       (s₁ s₂ : (task.family.world i).State),
-    PolyReachableWithin (task.family.world i) (task.family.start i) t s₁ →
-    PolyReachableWithin (task.family.world i) (task.family.start i) t s₂ →
+    PolyExactReachableAct (task.family.world i) (task.family.start i) (AdmissibleAct i) t s₁ →
+    PolyExactReachableAct (task.family.world i) (task.family.start i) (AdmissibleAct i) t s₂ →
     MemEquiv j i t m₁ m₂ →
     stateProj j i s₁ = stateProj j i s₂ →
     actProj j ((constituents.agent (member j)).act m₁
@@ -2614,7 +3832,8 @@ structure PolyParallelChannelFactorization {piface : PolyInterface} (task : Poly
       (Fin (actSteps splitHorizon includeTerminalAct) → ActChan j)) → Prop
   goalOfChannels : ∀ (i : task.family.Index)
     (tr : ℕ → (task.family.world i).State × PolyAction piface),
-    PolyValidTraceWithin (task.family.world i) (task.family.start i) splitHorizon tr →
+    PolyValidTraceWithinAct (task.family.world i) (task.family.start i) (AdmissibleAct i)
+      splitHorizon includeTerminalAct tr →
     JointGoal i (fun j =>
       (fun t => stateProj j i (tr t.val).1,
        fun t => actProj j (tr t.val).2)) →
@@ -2641,12 +3860,27 @@ def PolyParallelChannelFactorization.parallelProduct {piface : PolyInterface}
   parallelProductPolyAgentK (fun j => constituents.agent (split.member j))
     split.ActChan split.actProj split.combine split.combineLegal
 
+theorem PolyParallelChannelFactorization.isPolyConstituentParallelProduct {piface : PolyInterface}
+    {task : PolyTask piface} {constituents : PolyUncomposedConstituents piface}
+    (split : PolyParallelChannelFactorization task constituents) :
+    IsPolyConstituentParallelProduct constituents split.parallelProduct :=
+  ⟨split.k, split.member, split.ActChan, split.actProj, split.combine, split.combineLegal, rfl⟩
+
 theorem PolyParallelChannelFactorization.parallelProduct_meets {piface : PolyInterface}
     {task : PolyTask piface} {constituents : PolyUncomposedConstituents piface}
     (split : PolyParallelChannelFactorization task constituents) :
     PolyMeetsSingle task split.parallelProduct := by
   intro i
-  refine split.goalOfChannels i _ (polyTraceOf_validTraceWithin _ _ _ split.splitHorizon) ?_
+  obtain ⟨hValid, hChans⟩ := parallelProductPolyAgentK_chanTrace_eq_within
+    (fun j => constituents.agent (split.member j)) split.ActChan split.actProj split.combine
+    split.combineLegal (task.family.world i) (task.family.start i) split.splitHorizon
+    split.includeTerminalAct (split.AdmissibleAct i) (fun j => split.StateChan j i)
+    (fun j => split.stateProj j i) (fun j => split.stepChan j i)
+    (fun j => split.constituentAdmissible j i) (split.jointRealizable i)
+    (split.combineAdmissible i) (split.actProj_combine i)
+    (fun j => split.nonInterfering j i) (fun j => split.MemEquiv j i)
+    (fun j => split.memEquiv_init j i) (fun j => split.channelLocal j i)
+  refine split.goalOfChannels i _ hValid ?_
   have hTr :
       (fun j : Fin split.k =>
         (fun t : Fin (split.splitHorizon + 1) =>
@@ -2661,15 +3895,8 @@ theorem PolyParallelChannelFactorization.parallelProduct_meets {piface : PolyInt
             (constituents.agent (split.member j)) (task.family.start i) t.val).1,
          fun t : Fin (actSteps split.splitHorizon split.includeTerminalAct) =>
           split.actProj j (polyTraceOf (task.family.world i)
-            (constituents.agent (split.member j)) (task.family.start i) t.val).2)) := by
-    funext j
-    exact parallelProductPolyAgentK_chanTrace_eq_within
-      (fun j' => constituents.agent (split.member j')) split.ActChan split.actProj split.combine
-      split.combineLegal (task.family.world i) (task.family.start i) split.splitHorizon
-      split.includeTerminalAct (split.actProj_combine i) j
-      (split.StateChan j i) (split.stateProj j i) (split.stepChan j i)
-      (split.nonInterfering j i) (split.MemEquiv j i) (split.memEquiv_init j i)
-      (split.channelLocal j i)
+            (constituents.agent (split.member j)) (task.family.start i) t.val).2)) :=
+    funext hChans
   exact hTr.symm ▸ split.constituentsSolve i
 
 theorem PolyParallelChannelFactorization.parallelProduct_experienceFree {piface : PolyInterface}
@@ -2684,14 +3911,446 @@ def PolyNonFactorizedOver {piface : PolyInterface} (task : PolyTask piface)
     (constituents : PolyUncomposedConstituents piface) : Prop :=
   ¬ Nonempty (PolyParallelChannelFactorization task constituents)
 
+def polyFreezeAt {piface : PolyInterface} (cutoff : ℕ) (rival : PolyAgent piface) :
+    PolyAgent piface where
+  Memory := ℕ × rival.Memory
+  initial := (0, rival.initial)
+  act state percept :=
+    let out := rival.act state.2 percept
+    if state.1 < cutoff then
+      (out.1, (state.1 + 1, out.2))
+    else
+      (out.1, (state.1 + 1, state.2))
+  legal state percept := by
+    dsimp only
+    split
+    · exact rival.legal state.2 percept
+    · exact rival.legal state.2 percept
+
+def polyFreezeWindowAt {piface : PolyInterface} (cutoff w : ℕ) (rival : PolyAgent piface)
+    (postPolicy : rival.Memory → ℕ → (Fin w → Option (PolyPercept piface)) →
+      PolyPercept piface → PolyAction piface)
+    (postPolicyLegal : ∀ mem later win curr,
+      PolyAction.Legal curr.available (postPolicy mem later win curr)) :
+    PolyAgent piface where
+  Memory := ℕ × rival.Memory × (Fin w → Option (PolyPercept piface))
+  initial := (0, rival.initial, fun _ => none)
+  act state percept :=
+    if state.1 < cutoff then
+      let out := rival.act state.2.1 percept
+      (out.1, (state.1 + 1, out.2, state.2.2))
+    else
+      let action := postPolicy state.2.1 (state.1 - cutoff) state.2.2 percept
+      let nextWin : Fin w → Option (PolyPercept piface) := fun i =>
+        match i.val with
+        | 0 => some percept
+        | k + 1 => if h : k < w then state.2.2 ⟨k, h⟩ else none
+      (action, (state.1 + 1, state.2.1, nextWin))
+  legal state percept := by
+    dsimp only
+    split
+    · exact rival.legal state.2.1 percept
+    · exact postPolicyLegal state.2.1 (state.1 - cutoff) state.2.2 percept
+
+theorem polyFreezeWindowAt_loop_le {piface : PolyInterface} (world : PolyWorld piface)
+    (start : world.State) (cutoff w : ℕ) (rival : PolyAgent piface)
+    (postPolicy : rival.Memory → ℕ → (Fin w → Option (PolyPercept piface)) →
+      PolyPercept piface → PolyAction piface)
+    (postPolicyLegal : ∀ mem later win curr,
+      PolyAction.Legal curr.available (postPolicy mem later win curr)) :
+    ∀ {t : ℕ}, t ≤ cutoff →
+      PolyKernel.loop world (polyFreezeWindowAt cutoff w rival postPolicy postPolicyLegal)
+          start t =
+        (PolyKernel.stateAt world rival start t,
+         (t, PolyKernel.memoryAt world rival start t, fun _ => none))
+  | 0, _ => rfl
+  | t + 1, hLe => by
+    have htLt : t < cutoff := Nat.lt_of_succ_le hLe
+    have ih := polyFreezeWindowAt_loop_le world start cutoff w rival postPolicy postPolicyLegal
+      (Nat.le_of_lt htLt)
+    change PolyKernel.interact world (polyFreezeWindowAt cutoff w rival postPolicy postPolicyLegal)
+      (PolyKernel.loop world (polyFreezeWindowAt cutoff w rival postPolicy postPolicyLegal)
+        start t) = _
+    rw [ih]
+    simp [PolyKernel.interact, polyFreezeWindowAt, htLt, PolyKernel.stateAt, PolyKernel.memoryAt,
+      PolyKernel.loop]
+
+theorem polyFreezeWindowAt_driven_from_cutoff {piface : PolyInterface} (cutoff w : ℕ)
+    (rival : PolyAgent piface)
+    (postPolicy : rival.Memory → ℕ → (Fin w → Option (PolyPercept piface)) →
+      PolyPercept piface → PolyAction piface)
+    (postPolicyLegal : ∀ mem later win curr,
+      PolyAction.Legal curr.available (postPolicy mem later win curr))
+    (frozen : rival.Memory) (percepts : ℕ → PolyPercept piface) :
+    ∀ later : ℕ,
+      PolyKernel.driven ((polyFreezeWindowAt cutoff w rival postPolicy postPolicyLegal).resume
+        (cutoff, frozen, fun _ => none)) percepts later =
+        (cutoff + later, frozen, recentPolyWindow percepts w later)
+  | 0 => by
+    change (cutoff, frozen, fun _ => none) =
+      (cutoff + 0, frozen, recentPolyWindow percepts w 0)
+    refine Prod.ext rfl (Prod.ext rfl (funext fun i => ?_))
+    unfold recentPolyWindow
+    have hNot : ¬ i.val + 1 ≤ 0 := by omega
+    simp [hNot]
+  | later + 1 => by
+    have ih := polyFreezeWindowAt_driven_from_cutoff cutoff w rival postPolicy postPolicyLegal
+      frozen percepts later
+    have hNotLt : ¬ cutoff + later < cutoff := by omega
+    change ((polyFreezeWindowAt cutoff w rival postPolicy postPolicyLegal).act
+      (PolyKernel.driven ((polyFreezeWindowAt cutoff w rival postPolicy postPolicyLegal).resume
+        (cutoff, frozen, fun _ => none)) percepts later) (percepts later)).2 = _
+    rw [ih]
+    simp only [polyFreezeWindowAt, hNotLt, ↓reduceIte]
+    refine Prod.ext (by omega) (Prod.ext rfl (funext fun i => ?_))
+    rcases i with ⟨iv, hi⟩
+    cases iv with
+    | zero =>
+      simp [recentPolyWindow]
+    | succ k =>
+      have hk : k < w := Nat.lt_of_succ_lt hi
+      simp only [hk, ↓reduceDIte, recentPolyWindow]
+      by_cases hle : k + 1 ≤ later
+      · have hle' : k + 1 + 1 ≤ later + 1 := by omega
+        have hSub : later + 1 - (k + 1 + 1) = later - (k + 1) := by omega
+        simp [hle, hle', hSub]
+      · have hle' : ¬ k + 1 + 1 ≤ later + 1 := by omega
+        simp [hle, hle']
+
+theorem polyFreezeWindowAt_response_from_cutoff {piface : PolyInterface} (cutoff w : ℕ)
+    (rival : PolyAgent piface)
+    (postPolicy : rival.Memory → ℕ → (Fin w → Option (PolyPercept piface)) →
+      PolyPercept piface → PolyAction piface)
+    (postPolicyLegal : ∀ mem later win curr,
+      PolyAction.Legal curr.available (postPolicy mem later win curr))
+    (frozen : rival.Memory) (percepts : ℕ → PolyPercept piface) (later : ℕ) :
+    PolyKernel.response ((polyFreezeWindowAt cutoff w rival postPolicy postPolicyLegal).resume
+      (cutoff, frozen, fun _ => none)) percepts later =
+      postPolicy frozen later (recentPolyWindow percepts w later) (percepts later) := by
+  have hNotLt : ¬ cutoff + later < cutoff := by omega
+  change ((polyFreezeWindowAt cutoff w rival postPolicy postPolicyLegal).act
+    (PolyKernel.driven ((polyFreezeWindowAt cutoff w rival postPolicy postPolicyLegal).resume
+      (cutoff, frozen, fun _ => none)) percepts later) (percepts later)).1 = _
+  rw [polyFreezeWindowAt_driven_from_cutoff cutoff w rival postPolicy postPolicyLegal frozen
+    percepts later]
+  simp [polyFreezeWindowAt, hNotLt]
+
+theorem polyFreezeWindowAt_freezesWithWindowOnClass {piface : PolyInterface}
+    (family : PolyWorldClass piface) (cutoff w : ℕ) (rival : PolyAgent piface)
+    (postPolicy : rival.Memory → ℕ → (Fin w → Option (PolyPercept piface)) →
+      PolyPercept piface → PolyAction piface)
+    (postPolicyLegal : ∀ mem later win curr,
+      PolyAction.Legal curr.available (postPolicy mem later win curr)) :
+    PolyFreezesWithWindowOnClass family
+      (polyFreezeWindowAt cutoff w rival postPolicy postPolicyLegal) cutoff w := by
+  intro index
+  have hMem : PolyKernel.memoryAt (family.world index)
+      (polyFreezeWindowAt cutoff w rival postPolicy postPolicyLegal)
+      (family.start index) cutoff =
+      (cutoff, PolyKernel.memoryAt (family.world index) rival (family.start index) cutoff,
+        fun _ => none) :=
+    congrArg Prod.snd (polyFreezeWindowAt_loop_le (family.world index) (family.start index)
+      cutoff w rival postPolicy postPolicyLegal le_rfl)
+  rw [PolyFreezesWithWindowAt, hMem]
+  exact ⟨postPolicy (PolyKernel.memoryAt (family.world index) rival (family.start index) cutoff),
+    fun percepts later => polyFreezeWindowAt_response_from_cutoff cutoff w rival postPolicy
+      postPolicyLegal _ percepts later⟩
+
+theorem polyFreezeAt_trace_eq_polyFreezeWindowAt {piface : PolyInterface}
+    (world : PolyWorld piface) (start : world.State) (cutoff : ℕ) (rival : PolyAgent piface) :
+    polyTraceOf world (polyFreezeAt cutoff rival) start =
+      polyTraceOf world
+        (polyFreezeWindowAt cutoff 0 rival (fun mem _ _ curr => (rival.act mem curr).1)
+          (fun mem _ _ curr => rival.legal mem curr)) start := by
+  let w0 := polyFreezeWindowAt cutoff 0 rival (fun mem _ _ curr => (rival.act mem curr).1)
+    (fun mem _ _ curr => rival.legal mem curr)
+  have hStepEq : ∀ (m1 : ℕ × rival.Memory)
+      (m2 : ℕ × rival.Memory × (Fin 0 → Option (PolyPercept piface))) (p : PolyPercept piface),
+      m1.1 = m2.1 → m1.2 = m2.2.1 →
+      ((polyFreezeAt cutoff rival).act m1 p).1 = (w0.act m2 p).1 ∧
+      ((polyFreezeAt cutoff rival).act m1 p).2.1 = (w0.act m2 p).2.1 ∧
+      ((polyFreezeAt cutoff rival).act m1 p).2.2 = (w0.act m2 p).2.2.1 := by
+    rintro ⟨n1, r1⟩ ⟨n2, r2, win2⟩ p rfl rfl
+    by_cases hLt : n1 < cutoff <;> simp [polyFreezeAt, w0, polyFreezeWindowAt, hLt]
+  have hLoop : ∀ t : ℕ,
+      PolyKernel.stateAt world (polyFreezeAt cutoff rival) start t =
+        PolyKernel.stateAt world w0 start t ∧
+      (PolyKernel.memoryAt world (polyFreezeAt cutoff rival) start t).1 =
+        (PolyKernel.memoryAt world w0 start t).1 ∧
+      (PolyKernel.memoryAt world (polyFreezeAt cutoff rival) start t).2 =
+        (PolyKernel.memoryAt world w0 start t).2.1 := by
+    intro t
+    induction t with
+    | zero => exact ⟨rfl, rfl, rfl⟩
+    | succ t ih =>
+      rcases ih with ⟨hS, hT, hM⟩
+      have hEq := hStepEq
+        (PolyKernel.memoryAt world (polyFreezeAt cutoff rival) start t)
+        (PolyKernel.memoryAt world w0 start t)
+        (world.percept (PolyKernel.stateAt world w0 start t)) hT hM
+      refine ⟨?_, ?_, ?_⟩
+      · change world.step (PolyKernel.stateAt world (polyFreezeAt cutoff rival) start t)
+            ((polyFreezeAt cutoff rival).act
+              (PolyKernel.memoryAt world (polyFreezeAt cutoff rival) start t)
+              (world.percept (PolyKernel.stateAt world (polyFreezeAt cutoff rival) start t))).1 =
+          world.step (PolyKernel.stateAt world w0 start t)
+            (w0.act (PolyKernel.memoryAt world w0 start t)
+              (world.percept (PolyKernel.stateAt world w0 start t))).1
+        rw [hS, hEq.1]
+      · change ((polyFreezeAt cutoff rival).act
+            (PolyKernel.memoryAt world (polyFreezeAt cutoff rival) start t)
+            (world.percept (PolyKernel.stateAt world (polyFreezeAt cutoff rival) start t))).2.1 =
+          (w0.act (PolyKernel.memoryAt world w0 start t)
+            (world.percept (PolyKernel.stateAt world w0 start t))).2.1
+        rw [hS]
+        exact hEq.2.1
+      · change ((polyFreezeAt cutoff rival).act
+            (PolyKernel.memoryAt world (polyFreezeAt cutoff rival) start t)
+            (world.percept (PolyKernel.stateAt world (polyFreezeAt cutoff rival) start t))).2.2 =
+          (w0.act (PolyKernel.memoryAt world w0 start t)
+            (world.percept (PolyKernel.stateAt world w0 start t))).2.2.1
+        rw [hS]
+        exact hEq.2.2
+  funext t
+  rcases hLoop t with ⟨hS, hT, hM⟩
+  refine Prod.ext hS ?_
+  change ((polyFreezeAt cutoff rival).act
+      (PolyKernel.memoryAt world (polyFreezeAt cutoff rival) start t)
+      (world.percept (PolyKernel.stateAt world (polyFreezeAt cutoff rival) start t))).1 =
+    (w0.act (PolyKernel.memoryAt world w0 start t)
+      (world.percept (PolyKernel.stateAt world w0 start t))).1
+  rw [hS]
+  exact (hStepEq _ _ _ hT hM).1
+
+theorem polyFreezeAt_freezesOnClass {piface : PolyInterface} (family : PolyWorldClass piface)
+    (cutoff : ℕ) (rival : PolyAgent piface) :
+    PolyFreezesOnClass family (polyFreezeAt cutoff rival) cutoff := by
+  intro index
+  have hActFst : ∀ (m : ℕ × rival.Memory) (p : PolyPercept piface),
+      ((polyFreezeAt cutoff rival).act m p).2.1 = m.1 + 1 := by
+    rintro ⟨n, r⟩ p
+    by_cases hLt : n < cutoff <;> simp [polyFreezeAt, hLt]
+  have hActGe : ∀ (m : ℕ × rival.Memory) (p : PolyPercept piface), ¬ m.1 < cutoff →
+      ((polyFreezeAt cutoff rival).act m p).2 = (m.1 + 1, m.2) := by
+    rintro ⟨n, r⟩ p hGe
+    simp [polyFreezeAt, hGe]
+  have hLoop : ∀ t,
+      (PolyKernel.memoryAt (family.world index) (polyFreezeAt cutoff rival)
+        (family.start index) t).1 = t := by
+    intro t
+    induction t with
+    | zero => rfl
+    | succ t ih =>
+      exact (hActFst
+        (PolyKernel.memoryAt (family.world index) (polyFreezeAt cutoff rival)
+          (family.start index) t) _).trans (congrArg (· + 1) ih)
+  refine ⟨fun p => (p.1 + 1, p.2), fun later percept => ?_⟩
+  have hAdv : ∀ n,
+      (Kernel.advanced (fun p : ℕ × rival.Memory => (p.1 + 1, p.2))
+        (PolyKernel.memoryAt (family.world index) (polyFreezeAt cutoff rival)
+          (family.start index) cutoff) n).1 = cutoff + n := by
+    intro n
+    induction n with
+    | zero => exact hLoop cutoff
+    | succ n ih =>
+      change (Kernel.advanced (fun p : ℕ × rival.Memory => (p.1 + 1, p.2)) _ n).1 + 1 =
+        cutoff + (n + 1)
+      omega
+  have hNotLt : ¬ (Kernel.advanced (fun p : ℕ × rival.Memory => (p.1 + 1, p.2))
+      (PolyKernel.memoryAt (family.world index) (polyFreezeAt cutoff rival)
+        (family.start index) cutoff) later).1 < cutoff := by
+    rw [hAdv later]
+    omega
+  exact hActGe _ percept hNotLt
+
+noncomputable def polyFreezeWindowPostPolicy {piface : PolyInterface} (agent : PolyAgent piface)
+    (w : ℕ) :
+    agent.Memory → ℕ → (Fin w → Option (PolyPercept piface)) →
+      PolyPercept piface → PolyAction piface :=
+  fun mem later win curr =>
+    letI := Classical.propDecidable
+    if h : PolyFreezesWithWindowFrom agent mem w then
+      let raw := Classical.choose h later win curr
+      if PolyAction.Legal curr.available raw then raw else curr.available.firstLegal
+    else (agent.act mem curr).1
+
+theorem polyFreezeWindowPostPolicy_legal {piface : PolyInterface} (agent : PolyAgent piface)
+    (w : ℕ) (mem : agent.Memory) (later : ℕ) (win : Fin w → Option (PolyPercept piface))
+    (curr : PolyPercept piface) :
+    PolyAction.Legal curr.available (polyFreezeWindowPostPolicy agent w mem later win curr) := by
+  unfold polyFreezeWindowPostPolicy
+  let := Classical.propDecidable
+  split
+  · dsimp only
+    split
+    · rename_i h
+      exact h
+    · exact curr.available.firstLegal_allowed
+  · exact agent.legal mem curr
+
+theorem polyFreezeWindowAt_trace_eq_of_freezes {piface : PolyInterface}
+    {family : PolyWorldClass piface} {agent : PolyAgent piface} {cutoff w : ℕ}
+    (hFroz : PolyFreezesWithWindowOnClass family agent cutoff w) (index : family.Index) :
+    polyTraceOf (family.world index)
+      (polyFreezeWindowAt cutoff w agent (polyFreezeWindowPostPolicy agent w)
+        (polyFreezeWindowPostPolicy_legal agent w)) (family.start index) =
+      polyTraceOf (family.world index) agent (family.start index) := by
+  let world := family.world index
+  let start := family.start index
+  let policy := polyFreezeWindowPostPolicy agent w
+  let policyLeg := polyFreezeWindowPostPolicy_legal agent w
+  let wrapped := polyFreezeWindowAt cutoff w agent policy policyLeg
+  have hPreState : ∀ t, t ≤ cutoff →
+      PolyKernel.stateAt world wrapped start t = PolyKernel.stateAt world agent start t :=
+    fun t ht =>
+      congrArg Prod.fst (polyFreezeWindowAt_loop_le world start cutoff w agent policy policyLeg ht)
+  have hPreMem : ∀ t, t ≤ cutoff →
+      PolyKernel.memoryAt world wrapped start t =
+        (t, PolyKernel.memoryAt world agent start t, fun _ => none) := fun t ht =>
+    congrArg Prod.snd (polyFreezeWindowAt_loop_le world start cutoff w agent policy policyLeg ht)
+  have hPreAct : ∀ t, t < cutoff →
+      PolyKernel.actionAt world wrapped start t = PolyKernel.actionAt world agent start t := by
+    intro t ht
+    unfold PolyKernel.actionAt PolyKernel.perceptAt
+    rw [hPreState t (Nat.le_of_lt ht), hPreMem t (Nat.le_of_lt ht)]
+    simp [wrapped, polyFreezeWindowAt, ht]
+  have hPostAction : ∀ later,
+      (∀ k, k ≤ later →
+        PolyKernel.stateAt world wrapped start (cutoff + k) =
+          PolyKernel.stateAt world agent start (cutoff + k)) →
+      PolyKernel.actionAt world wrapped start (cutoff + later) =
+        PolyKernel.actionAt world agent start (cutoff + later) := by
+    intro later hAgreeState
+    rw [polyActionAt_add world wrapped start cutoff later,
+      polyActionAt_add world agent start cutoff later,
+      PolyKernel.actionAt_response, PolyKernel.actionAt_response, hPreMem cutoff le_rfl]
+    rw [polyFreezeWindowAt_response_from_cutoff]
+    have hF : PolyFreezesWithWindowFrom agent (PolyKernel.memoryAt world agent start cutoff) w :=
+      hFroz index
+    have hPerceptEq : ∀ k, k ≤ later →
+        PolyKernel.perceptAt world (wrapped.resume (PolyKernel.memoryAt world wrapped start cutoff))
+          (PolyKernel.stateAt world wrapped start cutoff) k =
+        PolyKernel.perceptAt world (agent.resume (PolyKernel.memoryAt world agent start cutoff))
+          (PolyKernel.stateAt world agent start cutoff) k := by
+      intro k hk
+      rw [← polyPerceptAt_add world wrapped start cutoff k,
+        ← polyPerceptAt_add world agent start cutoff k]
+      exact congrArg world.percept (hAgreeState k hk)
+    have hWinEq :
+        recentPolyWindow
+          (fun k => PolyKernel.perceptAt world
+            (wrapped.resume (cutoff, PolyKernel.memoryAt world agent start cutoff, fun _ => none))
+            (PolyKernel.stateAt world wrapped start cutoff) k) w later =
+        recentPolyWindow
+          (fun k => PolyKernel.perceptAt world
+            (agent.resume (PolyKernel.memoryAt world agent start cutoff))
+            (PolyKernel.stateAt world agent start cutoff) k) w later := by
+      funext i
+      unfold recentPolyWindow
+      split
+      · rename_i hle
+        rw [← hPreMem cutoff le_rfl]
+        exact congrArg some (hPerceptEq (later - (i.val + 1)) (Nat.sub_le _ _))
+      · rfl
+    have hCurrEq :
+        PolyKernel.perceptAt world
+          (wrapped.resume (cutoff, PolyKernel.memoryAt world agent start cutoff, fun _ => none))
+          (PolyKernel.stateAt world wrapped start cutoff) later =
+        PolyKernel.perceptAt world
+          (agent.resume (PolyKernel.memoryAt world agent start cutoff))
+          (PolyKernel.stateAt world agent start cutoff) later := by
+      rw [← hPreMem cutoff le_rfl]
+      exact hPerceptEq later le_rfl
+    rw [hWinEq, hCurrEq]
+    have hRespEq :
+        Classical.choose hF later
+          (recentPolyWindow
+            (fun k => PolyKernel.perceptAt world
+              (agent.resume (PolyKernel.memoryAt world agent start cutoff))
+              (PolyKernel.stateAt world agent start cutoff) k) w later)
+          (PolyKernel.perceptAt world
+            (agent.resume (PolyKernel.memoryAt world agent start cutoff))
+            (PolyKernel.stateAt world agent start cutoff) later) =
+        PolyKernel.response (agent.resume (PolyKernel.memoryAt world agent start cutoff))
+          (fun k => PolyKernel.perceptAt world
+            (agent.resume (PolyKernel.memoryAt world agent start cutoff))
+            (PolyKernel.stateAt world agent start cutoff) k) later :=
+      (Classical.choose_spec hF _ later).symm
+    have hLeg :
+        PolyAction.Legal
+          (PolyKernel.perceptAt world
+            (agent.resume (PolyKernel.memoryAt world agent start cutoff))
+            (PolyKernel.stateAt world agent start cutoff) later).available
+          (PolyKernel.response (agent.resume (PolyKernel.memoryAt world agent start cutoff))
+            (fun k => PolyKernel.perceptAt world
+              (agent.resume (PolyKernel.memoryAt world agent start cutoff))
+              (PolyKernel.stateAt world agent start cutoff) k) later) := by
+      rw [← PolyKernel.actionAt_response]
+      exact PolyKernel.actionAt_legal world _ _ later
+    unfold policy polyFreezeWindowPostPolicy
+    let := Classical.propDecidable
+    rw [dite_eq_left hF]
+    dsimp only
+    rw [hRespEq, ite_eq_left hLeg]
+  have hPostState : ∀ later k, k ≤ later →
+      PolyKernel.stateAt world wrapped start (cutoff + k) =
+        PolyKernel.stateAt world agent start (cutoff + k) := by
+    intro later
+    induction later with
+    | zero =>
+      intro k hk
+      have hk0 : k = 0 := Nat.eq_zero_of_le_zero hk
+      rw [hk0, Nat.add_zero]
+      exact hPreState cutoff le_rfl
+    | succ later ih =>
+      intro k hk
+      rcases Nat.eq_or_lt_of_le hk with rfl | hLt
+      · change world.step (PolyKernel.stateAt world wrapped start (cutoff + later))
+            (PolyKernel.actionAt world wrapped start (cutoff + later)) =
+          world.step (PolyKernel.stateAt world agent start (cutoff + later))
+            (PolyKernel.actionAt world agent start (cutoff + later))
+        rw [ih later le_rfl, hPostAction later ih]
+      · exact ih k (Nat.le_of_lt_succ hLt)
+  funext t
+  by_cases hLt : t < cutoff
+  · exact Prod.ext (hPreState t (Nat.le_of_lt hLt)) (hPreAct t hLt)
+  · have hEqT : t = cutoff + (t - cutoff) := by omega
+    rw [hEqT]
+    exact Prod.ext (hPostState (t - cutoff) (t - cutoff) le_rfl)
+      (hPostAction (t - cutoff) (hPostState (t - cutoff)))
+
+def IsPolyExternallyFrozenRival {piface : PolyInterface} (Within : PolyAgent piface → Prop)
+    (cutoff freezeWindow : ℕ) (agent : PolyAgent piface) : Prop :=
+  ∃ (rival : PolyAgent piface) (_ : Within rival) (t : ℕ) (_ : t ≤ cutoff)
+    (w : ℕ) (_ : w ≤ freezeWindow)
+    (postPolicy : rival.Memory → ℕ → (Fin w → Option (PolyPercept piface)) →
+      PolyPercept piface → PolyAction piface)
+    (postPolicyLegal : ∀ mem later win curr,
+      PolyAction.Legal curr.available (postPolicy mem later win curr)),
+    agent = polyFreezeWindowAt t w rival postPolicy postPolicyLegal
+
+theorem IsPolyExternallyFrozenRival.freezesWithWindowOnClass {piface : PolyInterface}
+    {Within : PolyAgent piface → Prop} {cutoff freezeWindow : ℕ}
+    {agent : PolyAgent piface} (family : PolyWorldClass piface)
+    (hExt : IsPolyExternallyFrozenRival Within cutoff freezeWindow agent) :
+    ∃ w, w ≤ freezeWindow ∧ PolyFreezesWithWindowOnClass family agent cutoff w := by
+  rcases hExt with ⟨rival, _, t, ht, w, hw, postPolicy, postPolicyLegal, rfl⟩
+  exact ⟨w, hw,
+    (polyFreezeWindowAt_freezesWithWindowOnClass family t w rival postPolicy
+      postPolicyLegal).mono_time ht⟩
+
+def PolyAgentsDifferWithin {piface : PolyInterface} (family : PolyWorldClass piface) (horizon : ℕ)
+    (a₁ a₂ : PolyAgent piface) : Prop :=
+  ∃ (i : family.Index) (t : ℕ), t ≤ horizon ∧
+    (PolyKernel.stateAt (family.world i) a₁ (family.start i) t ≠
+       PolyKernel.stateAt (family.world i) a₂ (family.start i) t ∨
+     PolyKernel.actionAt (family.world i) a₁ (family.start i) t ≠
+       PolyKernel.actionAt (family.world i) a₂ (family.start i) t)
+
 def PolyHasDistinctConstituents {piface : PolyInterface} (family : PolyWorldClass piface)
     (horizon : ℕ) (constituents : PolyUncomposedConstituents piface) : Prop :=
   ∃ c₁ c₂ : constituents.ConstituentId, c₁ ≠ c₂ ∧
-    ∃ (i : family.Index) (t : ℕ), t ≤ horizon ∧
-      (PolyKernel.stateAt (family.world i) (constituents.agent c₁) (family.start i) t ≠
-         PolyKernel.stateAt (family.world i) (constituents.agent c₂) (family.start i) t ∨
-       PolyKernel.actionAt (family.world i) (constituents.agent c₁) (family.start i) t ≠
-         PolyKernel.actionAt (family.world i) (constituents.agent c₂) (family.start i) t)
+    PolyAgentsDifferWithin family horizon (constituents.agent c₁) (constituents.agent c₂)
 
 theorem PolyHasDistinctConstituents.nonempty {piface : PolyInterface}
     {family : PolyWorldClass piface} {horizon : ℕ}
@@ -2701,11 +4360,75 @@ theorem PolyHasDistinctConstituents.nonempty {piface : PolyInterface}
   let ⟨c₁, _⟩ := hDist
   ⟨c₁⟩
 
+noncomputable def polySubstConstituent {piface : PolyInterface}
+    {constituents : PolyUncomposedConstituents piface}
+    (members : List constituents.ConstituentId)
+    (target : constituents.ConstituentId) (alt : PolyAgent piface) :
+    (c : constituents.ConstituentId) → c ∈ members → PolyAgent piface :=
+  fun c _ =>
+    letI := Classical.decEq constituents.ConstituentId
+    if c = target then alt else constituents.agent c
+
+theorem polySubstConstituent_self {piface : PolyInterface}
+    {constituents : PolyUncomposedConstituents piface}
+    (members : List constituents.ConstituentId)
+    (target : constituents.ConstituentId) (alt : PolyAgent piface) (hMem : target ∈ members) :
+    polySubstConstituent members target alt target hMem = alt := by
+  unfold polySubstConstituent
+  let := Classical.decEq constituents.ConstituentId
+  exact ite_eq_left rfl
+
+theorem polySubstConstituent_ne {piface : PolyInterface}
+    {constituents : PolyUncomposedConstituents piface}
+    (members : List constituents.ConstituentId)
+    {c target : constituents.ConstituentId} (hNe : c ≠ target)
+    (alt : PolyAgent piface) (hMem : c ∈ members) :
+    polySubstConstituent members target alt c hMem = constituents.agent c := by
+  unfold polySubstConstituent
+  let := Classical.decEq constituents.ConstituentId
+  exact ite_eq_right hNe
+
+def PolyAgentsResponseEquiv {piface : PolyInterface} (a₁ a₂ : PolyAgent piface) : Prop :=
+  ∀ (ps : ℕ → PolyPercept piface) (t : ℕ), PolyKernel.response a₁ ps t = PolyKernel.response a₂ ps t
+
+def PolyNaiveWiringExtensional {piface : PolyInterface} {Within : PolyAgent piface → Prop}
+    {constituents : PolyUncomposedConstituents piface}
+    (naiveWiring : PolySoundNaiveWiring piface Within constituents)
+    (p : naiveWiring.Params) : Prop :=
+  ∀ (f g : (c : constituents.ConstituentId) → c ∈ naiveWiring.members p → PolyAgent piface),
+    (∀ c (hc : c ∈ naiveWiring.members p), PolyAgentsResponseEquiv (f c hc) (g c hc)) →
+    PolyAgentsResponseEquiv (naiveWiring.wire p f) (naiveWiring.wire p g)
+
+def PolyNaiveWiringDependsOn {piface : PolyInterface} {Within : PolyAgent piface → Prop}
+    {constituents : PolyUncomposedConstituents piface}
+    (family : PolyWorldClass piface) (horizon : ℕ)
+    (naiveWiring : PolySoundNaiveWiring piface Within constituents)
+    (p : naiveWiring.Params) (c : constituents.ConstituentId) : Prop :=
+  ∃ alt : PolyAgent piface, Within alt ∧
+    PolyAgentsDifferWithin family horizon
+      (naiveWiring.wired p)
+      (naiveWiring.wire p (polySubstConstituent (naiveWiring.members p) c alt))
+
 def PolyNaiveWiringCoversDistinct {piface : PolyInterface} {Within : PolyAgent piface → Prop}
     {constituents : PolyUncomposedConstituents piface}
+    (family : PolyWorldClass piface) (horizon : ℕ)
     (naiveWiring : PolySoundNaiveWiring piface Within constituents) : Prop :=
   ∃ p, naiveWiring.Admissible p ∧
-    ∃ c₁ ∈ naiveWiring.members p, ∃ c₂ ∈ naiveWiring.members p, c₁ ≠ c₂
+    PolyNaiveWiringExtensional naiveWiring p ∧
+    ∃ c₁ ∈ naiveWiring.members p, ∃ c₂ ∈ naiveWiring.members p,
+      c₁ ≠ c₂ ∧
+      PolyAgentsDifferWithin family horizon (constituents.agent c₁) (constituents.agent c₂) ∧
+      PolyNaiveWiringDependsOn family horizon naiveWiring p c₁ ∧
+      PolyNaiveWiringDependsOn family horizon naiveWiring p c₂
+
+theorem PolyNaiveWiringCoversDistinct.hasDistinctConstituents {piface : PolyInterface}
+    {Within : PolyAgent piface → Prop} {constituents : PolyUncomposedConstituents piface}
+    {family : PolyWorldClass piface} {horizon : ℕ}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    (hCov : PolyNaiveWiringCoversDistinct family horizon naiveWiring) :
+    PolyHasDistinctConstituents family horizon constituents := by
+  rcases hCov with ⟨_, _, _, c₁, _, c₂, _, hNe, hDiff, _, _⟩
+  exact ⟨c₁, c₂, hNe, hDiff⟩
 
 structure PolyResult {Seed : Type} [Nonempty Seed] {piface : PolyInterface}
     (scope : Frame2Scope) (task : PolyTask piface) (Within : PolyAgent piface → Prop)
@@ -2721,20 +4444,73 @@ structure PolyResult {Seed : Type} [Nonempty Seed] {piface : PolyInterface}
   beatsReactive : ∀ rival, PolyReactive rival → PolyDeterministicFails task rival
   beatsRewardOnly : requirePerceiving = true →
     ∀ rival, PolyRunsAsRewardOnly task.family rival → PolyDeterministicFails task rival
-  beatsStopsLearning : ∀ rival, Within rival →
-    ∀ w, w ≤ freezeWindow → PolyFreezesWithWindowOnClass task.family rival cutoff w →
-    PolyDeterministicFails task rival
+  beatsStopsLearning : ∀ (rival : PolyAgent piface), Within rival →
+    ∀ t, t ≤ cutoff → ∀ w, w ≤ freezeWindow →
+    ∀ (postPolicy : rival.Memory → ℕ → (Fin w → Option (PolyPercept piface)) →
+        PolyPercept piface → PolyAction piface)
+      (postPolicyLegal : ∀ mem later win curr,
+        PolyAction.Legal curr.available (postPolicy mem later win curr)),
+      PolyDeterministicFails task (polyFreezeWindowAt t w rival postPolicy postPolicyLegal)
   beatsPublicSolver : ∀ p, publicSolvers.Admissible p →
     PolyDeterministicFails task (publicSolvers.solver p)
   constituentsDistinct : scope = .compositional →
     PolyHasDistinctConstituents task.family task.horizon constituents
-  naiveWiringCovers : scope = .compositional → PolyNaiveWiringCoversDistinct naiveWiring
+  naiveWiringCovers : scope = .compositional →
+    PolyNaiveWiringCoversDistinct task.family task.horizon naiveWiring
   constituentsFail : scope = .compositional →
     ∀ c, PolyDeterministicFails task (constituents.agent c)
   naiveWiringFails : scope = .compositional →
     ∀ p, naiveWiring.Admissible p → PolyDeterministicFails task (naiveWiring.wired p)
+  beatsParallelProduct : scope = .compositional →
+    ∀ rival, IsPolyConstituentParallelProduct constituents rival → PolyDeterministicFails task rival
   nonDecomposable : scope = .compositional → PolyNonDecomposableOver task constituents
   nonFactorized : scope = .compositional → PolyNonFactorizedOver task constituents
+
+theorem PolyResult.beatsFreezeAt_le {Seed : Type} [Nonempty Seed] {piface : PolyInterface}
+    {scope : Frame2Scope} {task : PolyTask piface} {Within : PolyAgent piface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyResult scope task Within cutoff freezeWindow requirePerceiving
+      publicSolvers constituents naiveWiring candidate)
+    {t : ℕ} (ht : t ≤ cutoff) (rival : PolyAgent piface) (hWithin : Within rival) :
+    PolyDeterministicFails task (polyFreezeAt t rival) := by
+  obtain ⟨index, hFail⟩ := res.beatsStopsLearning rival hWithin t ht 0 (Nat.zero_le freezeWindow)
+    (fun mem _ _ curr => (rival.act mem curr).1) (fun mem _ _ curr => rival.legal mem curr)
+  refine ⟨index, ?_⟩
+  rwa [polyFreezeAt_trace_eq_polyFreezeWindowAt]
+
+theorem PolyResult.beatsFreezeAt {Seed : Type} [Nonempty Seed] {piface : PolyInterface}
+    {scope : Frame2Scope} {task : PolyTask piface} {Within : PolyAgent piface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyResult scope task Within cutoff freezeWindow requirePerceiving
+      publicSolvers constituents naiveWiring candidate)
+    (rival : PolyAgent piface) (hWithin : Within rival) :
+    PolyDeterministicFails task (polyFreezeAt cutoff rival) :=
+  res.beatsFreezeAt_le le_rfl rival hWithin
+
+theorem PolyResult.beatsInternalFrozen {Seed : Type} [Nonempty Seed] {piface : PolyInterface}
+    {scope : Frame2Scope} {task : PolyTask piface} {Within : PolyAgent piface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyResult scope task Within cutoff freezeWindow requirePerceiving
+      publicSolvers constituents naiveWiring candidate)
+    (rival : PolyAgent piface) (hWithin : Within rival) {w : ℕ} (hw : w ≤ freezeWindow)
+    (frozen : PolyFreezesWithWindowOnClass task.family rival cutoff w) :
+    PolyDeterministicFails task rival := by
+  obtain ⟨index, hFail⟩ := res.beatsStopsLearning rival hWithin cutoff le_rfl w hw
+    (polyFreezeWindowPostPolicy rival w) (polyFreezeWindowPostPolicy_legal rival w)
+  refine ⟨index, ?_⟩
+  rwa [polyFreezeWindowAt_trace_eq_of_freezes frozen index] at hFail
 
 theorem PolyResult.constituentsNonempty {Seed : Type} [Nonempty Seed] {piface : PolyInterface}
     {scope : Frame2Scope} {task : PolyTask piface} {Within : PolyAgent piface → Prop}
@@ -2801,7 +4577,7 @@ theorem PolyResult.refuses_frozenWithWindow {Seed : Type} [Nonempty Seed]
     (frozen : PolyFreezesWithWindowOnClass task.family (candidate.agent seed) cutoff w) :
     False := by
   obtain ⟨index, hFail⟩ :=
-    res.beatsStopsLearning (candidate.agent seed) (res.candidateWithin seed) w hw frozen
+    res.beatsInternalFrozen (candidate.agent seed) (res.candidateWithin seed) hw frozen
   exact hFail (res.candidateMeets seed index)
 
 theorem PolyResult.refuses_frozenWithWindow_le {Seed : Type} [Nonempty Seed]
@@ -2916,6 +4692,20 @@ theorem PolyResult.refuses_disjointUnion {Seed : Type} [Nonempty Seed]
     (hDecomp : PolyDisjointUnionDecomposable task constituents) : False :=
   res.nonDecomposable hScope hDecomp
 
+theorem PolyResult.refuses_parallelProduct {Seed : Type} [Nonempty Seed]
+    {piface : PolyInterface} {scope : Frame2Scope} {task : PolyTask piface}
+    {Within : PolyAgent piface → Prop} {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyResult scope task Within cutoff freezeWindow requirePerceiving
+      publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional) (seed : Seed)
+    (hProd : IsPolyConstituentParallelProduct constituents (candidate.agent seed)) : False := by
+  obtain ⟨index, hFail⟩ := res.beatsParallelProduct hScope (candidate.agent seed) hProd
+  exact hFail (res.candidateMeets seed index)
+
 theorem PolyResult.refuses_factorizedProductGoal {Seed : Type} [Nonempty Seed]
     {piface : PolyInterface} {scope : Frame2Scope} {task : PolyTask piface}
     {Within : PolyAgent piface → Prop} {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
@@ -2947,6 +4737,11 @@ def IsPolyNaiveWiringMixture {Seed : Type} {piface : PolyInterface}
     (rival : SeededPolyAgent Seed piface) : Prop :=
   ∀ seed ∈ dist.support, ∃ p, naiveWiring.Admissible p ∧ rival.agent seed = naiveWiring.wired p
 
+def IsPolyParallelProductMixture {Seed : Type} {piface : PolyInterface}
+    (constituents : PolyUncomposedConstituents piface) (dist : SeedDist Seed)
+    (rival : SeededPolyAgent Seed piface) : Prop :=
+  ∀ seed ∈ dist.support, IsPolyConstituentParallelProduct constituents (rival.agent seed)
+
 def IsPolyActiveRival {piface : PolyInterface} (scope : Frame2Scope)
     (family : PolyWorldClass piface) (Within : PolyAgent piface → Prop)
     (cutoff freezeWindow : ℕ) (requirePerceiving : Bool)
@@ -2957,11 +4752,11 @@ def IsPolyActiveRival {piface : PolyInterface} (scope : Frame2Scope)
   PolyExperienceFree agent ∨
   PolyReactive agent ∨
   (requirePerceiving = true ∧ PolyRunsAsRewardOnly family agent) ∨
-  (Within agent ∧ ∃ w, w ≤ freezeWindow ∧
-    PolyFreezesWithWindowOnClass family agent cutoff w) ∨
+  IsPolyExternallyFrozenRival Within cutoff freezeWindow agent ∨
   (∃ p, publicSolvers.Admissible p ∧ agent = publicSolvers.solver p) ∨
   (scope = .compositional ∧ ∃ c : constituents.ConstituentId, agent = constituents.agent c) ∨
-  (scope = .compositional ∧ ∃ p, naiveWiring.Admissible p ∧ agent = naiveWiring.wired p)
+  (scope = .compositional ∧ ∃ p, naiveWiring.Admissible p ∧ agent = naiveWiring.wired p) ∨
+  (scope = .compositional ∧ IsPolyConstituentParallelProduct constituents agent)
 
 def IsPolyUnionRivalMixture {Seed : Type} {piface : PolyInterface} (scope : Frame2Scope)
     (family : PolyWorldClass piface) (Within : PolyAgent piface → Prop)
@@ -2980,7 +4775,6 @@ def seededParallelProductPolyK {Seed : Type} {piface : PolyInterface} {k : ℕ}
     (actProj : (j : Fin k) → PolyAction piface → ActChan j)
     (combine : ActionMask piface.maxActions → ((j : Fin k) → ActChan j) → PolyAction piface)
     (combineLegal : ∀ (mask : ActionMask piface.maxActions) (acts : (j : Fin k) → ActChan j),
-      (∀ j, ∃ a : PolyAction piface, PolyAction.Legal mask a ∧ actProj j a = acts j) →
       PolyAction.Legal mask (combine mask acts)) :
     SeededPolyAgent Seed piface where
   agent seed :=
@@ -3155,39 +4949,66 @@ structure PolyExpectedRegretParallelChannelFactorization {Seed : Type} {piface :
   includeTerminalAct : Bool
   member : Fin k → SeededPolyAgent Seed piface
   memberMix : ∀ j : Fin k, IsPolyConstituentMixture constituents spec.dist (member j)
+  AdmissibleAct : (i : family.Index) → ℕ → (family.world i).State → PolyAction piface → Prop
   ActChan : Fin k → Type
   actProj : (j : Fin k) → PolyAction piface → ActChan j
   combine : ActionMask piface.maxActions → ((j : Fin k) → ActChan j) → PolyAction piface
   combineLegal : ∀ (mask : ActionMask piface.maxActions) (acts : (j : Fin k) → ActChan j),
-    (∀ j, ∃ a : PolyAction piface, PolyAction.Legal mask a ∧ actProj j a = acts j) →
     PolyAction.Legal mask (combine mask acts)
-  actProj_combine : ∀ (i : family.Index) (t : ℕ),
-    t < actSteps splitHorizon includeTerminalAct →
-    ∀ (s : (family.world i).State),
-    PolyReachableWithin (family.world i) (family.start i) t s →
-    ∀ (j : Fin k) (acts : (j : Fin k) → ActChan j),
-    (∀ j', ∃ a : PolyAction piface,
-      PolyAction.Legal ((family.world i).percept s).available a ∧ actProj j' a = acts j') →
-    actProj j (combine ((family.world i).percept s).available acts) = acts j
   StateChan : Fin k → family.Index → Type
   stateProj : (j : Fin k) → (i : family.Index) → (family.world i).State → StateChan j i
   stepChan : (j : Fin k) → (i : family.Index) → StateChan j i → ActChan j → StateChan j i
+  constituentAdmissible : ∀ (j : Fin k) (seed : Seed), seed ∈ spec.dist.support →
+    ∀ (i : family.Index) (t : ℕ), t < splitHorizon →
+    AdmissibleAct i t
+      (PolyKernel.stateAt (family.world i) ((member j).agent seed) (family.start i) t)
+      (PolyKernel.actionAt (family.world i) ((member j).agent seed) (family.start i) t)
+  jointRealizable : ∀ (seed : Seed), seed ∈ spec.dist.support →
+    ∀ (i : family.Index) (t : ℕ), t < actSteps splitHorizon includeTerminalAct →
+    ∀ (s : (family.world i).State),
+    PolyExactReachableAct (family.world i) (family.start i) (AdmissibleAct i) t s →
+    (∀ j, stateProj j i s = stateProj j i
+      (PolyKernel.stateAt (family.world i) ((member j).agent seed) (family.start i) t)) →
+    ∃ a : PolyAction piface,
+      PolyAction.Legal ((family.world i).percept s).available a ∧
+      AdmissibleAct i t s a ∧
+      ∀ j, actProj j a = actProj j
+        (PolyKernel.actionAt (family.world i) ((member j).agent seed) (family.start i) t)
+  combineAdmissible : ∀ (i : family.Index) (t : ℕ),
+    t < actSteps splitHorizon includeTerminalAct →
+    ∀ (s : (family.world i).State),
+    PolyExactReachableAct (family.world i) (family.start i) (AdmissibleAct i) t s →
+    ∀ (acts : (j : Fin k) → ActChan j),
+    (∃ a : PolyAction piface,
+      PolyAction.Legal ((family.world i).percept s).available a ∧
+      AdmissibleAct i t s a ∧ ∀ j', actProj j' a = acts j') →
+    AdmissibleAct i t s (combine ((family.world i).percept s).available acts)
+  actProj_combine : ∀ (i : family.Index) (t : ℕ),
+    t < actSteps splitHorizon includeTerminalAct →
+    ∀ (s : (family.world i).State),
+    PolyExactReachableAct (family.world i) (family.start i) (AdmissibleAct i) t s →
+    ∀ (acts : (j : Fin k) → ActChan j),
+    (∃ a : PolyAction piface,
+      PolyAction.Legal ((family.world i).percept s).available a ∧
+      AdmissibleAct i t s a ∧ ∀ j', actProj j' a = acts j') →
+    ∀ (j : Fin k), actProj j (combine ((family.world i).percept s).available acts) = acts j
   nonInterfering : ∀ (j : Fin k) (i : family.Index) (t : ℕ), t < splitHorizon →
     ∀ (s : (family.world i).State),
-    PolyReachableWithin (family.world i) (family.start i) t s →
+    PolyExactReachableAct (family.world i) (family.start i) (AdmissibleAct i) t s →
     ∀ (a : PolyAction piface),
       PolyAction.Legal ((family.world i).percept s).available a →
+      AdmissibleAct i t s a →
       stateProj j i ((family.world i).step s a) =
         stepChan j i (stateProj j i s) (actProj j a)
   MemEquiv : (j : Fin k) → (seed : Seed) → (i : family.Index) → (t : ℕ) →
     ((member j).agent seed).Memory → ((member j).agent seed).Memory → Prop
   memEquiv_init : ∀ (j : Fin k) (seed : Seed) (i : family.Index),
     MemEquiv j seed i 0 ((member j).agent seed).initial ((member j).agent seed).initial
-  channelLocal : ∀ (j : Fin k) (seed : Seed) (i : family.Index) (t : ℕ),
-    t < actSteps splitHorizon includeTerminalAct →
+  channelLocal : ∀ (j : Fin k) (seed : Seed), seed ∈ spec.dist.support →
+    ∀ (i : family.Index) (t : ℕ), t < actSteps splitHorizon includeTerminalAct →
     ∀ (m₁ m₂ : ((member j).agent seed).Memory) (s₁ s₂ : (family.world i).State),
-    PolyReachableWithin (family.world i) (family.start i) t s₁ →
-    PolyReachableWithin (family.world i) (family.start i) t s₂ →
+    PolyExactReachableAct (family.world i) (family.start i) (AdmissibleAct i) t s₁ →
+    PolyExactReachableAct (family.world i) (family.start i) (AdmissibleAct i) t s₂ →
     MemEquiv j seed i t m₁ m₂ →
     stateProj j i s₁ = stateProj j i s₂ →
     actProj j (((member j).agent seed).act m₁ ((family.world i).percept s₁)).1 =
@@ -3201,7 +5022,8 @@ structure PolyExpectedRegretParallelChannelFactorization {Seed : Type} {piface :
       (Fin (actSteps splitHorizon includeTerminalAct) → ActChan j)) → ℚ
   regretLeJoint : ∀ (i : family.Index) (h : ℕ), spec.minHorizon ≤ h → h ≤ maxHorizon →
     ∀ (tr : ℕ → (family.world i).State × PolyAction piface),
-    PolyValidTraceWithin (family.world i) (family.start i) splitHorizon tr →
+    PolyValidTraceWithinAct (family.world i) (family.start i) (AdmissibleAct i)
+      splitHorizon includeTerminalAct tr →
     spec.regret i h tr ≤
       jointRegret i h (fun j =>
         (fun t => stateProj j i (tr t.val).1,
@@ -3223,6 +5045,22 @@ def PolyExpectedRegretParallelChannelFactorization.parallelProduct {Seed : Type}
   seededParallelProductPolyK split.member split.ActChan split.actProj split.combine
     split.combineLegal
 
+theorem PolyExpectedRegretParallelChannelFactorization.isPolyParallelProductMixture {Seed : Type}
+    {piface : PolyInterface} {family : PolyWorldClass piface}
+    {spec : PolyExpectedRegretSpec Seed piface family} {maxHorizon : ℕ}
+    {constituents : PolyUncomposedConstituents piface}
+    (split : PolyExpectedRegretParallelChannelFactorization spec maxHorizon constituents) :
+    IsPolyParallelProductMixture constituents spec.dist split.parallelProduct := by
+  intro seed hs
+  let mem : Fin split.k → constituents.ConstituentId :=
+    fun j => Classical.choose (split.memberMix j seed hs)
+  have hFun : (fun j => (split.member j).agent seed) = fun j => constituents.agent (mem j) :=
+    funext fun j => Classical.choose_spec (split.memberMix j seed hs)
+  refine ⟨split.k, mem, split.ActChan, split.actProj, split.combine, split.combineLegal, ?_⟩
+  change parallelProductPolyAgentK (fun j => (split.member j).agent seed)
+    split.ActChan split.actProj split.combine split.combineLegal = _
+  rw [hFun]
+
 theorem PolyExpectedRegretParallelChannelFactorization.parallelProduct_meets {Seed : Type}
     {piface : PolyInterface} {family : PolyWorldClass piface}
     {spec : PolyExpectedRegretSpec Seed piface family} {maxHorizon : ℕ}
@@ -3231,7 +5069,7 @@ theorem PolyExpectedRegretParallelChannelFactorization.parallelProduct_meets {Se
     PolyMeetsExpectedRegret (spec.upTo maxHorizon) split.parallelProduct := by
   rw [polyMeetsExpectedRegret_upTo_iff]
   intro i h hMin hLe
-  have hPoint : ∀ seed,
+  have hPoint : ∀ seed ∈ spec.dist.support,
       spec.regret i h
           (polyTraceOf (family.world i) (split.parallelProduct.agent seed) (family.start i)) ≤
         split.jointRegret i h (fun j =>
@@ -3241,11 +5079,18 @@ theorem PolyExpectedRegretParallelChannelFactorization.parallelProduct_meets {Se
            fun t : Fin (actSteps split.splitHorizon split.includeTerminalAct) =>
             split.actProj j (polyTraceOf (family.world i) ((split.member j).agent seed)
               (family.start i) t.val).2)) := by
-    intro seed
+    intro seed hs
+    obtain ⟨hValid, hChans⟩ := parallelProductPolyAgentK_chanTrace_eq_within
+      (fun j => (split.member j).agent seed) split.ActChan split.actProj split.combine
+      split.combineLegal (family.world i) (family.start i) split.splitHorizon
+      split.includeTerminalAct (split.AdmissibleAct i) (fun j => split.StateChan j i)
+      (fun j => split.stateProj j i) (fun j => split.stepChan j i)
+      (fun j => split.constituentAdmissible j seed hs i) (split.jointRealizable seed hs i)
+      (split.combineAdmissible i) (split.actProj_combine i)
+      (fun j => split.nonInterfering j i) (fun j => split.MemEquiv j seed i)
+      (fun j => split.memEquiv_init j seed i) (fun j => split.channelLocal j seed hs i)
     have hLeJoint := split.regretLeJoint i h hMin hLe
-      (polyTraceOf (family.world i) (split.parallelProduct.agent seed) (family.start i))
-      (polyTraceOf_validTraceWithin (family.world i) (split.parallelProduct.agent seed)
-        (family.start i) split.splitHorizon)
+      (polyTraceOf (family.world i) (split.parallelProduct.agent seed) (family.start i)) hValid
     have hEq :
         (fun j : Fin split.k =>
           (fun t : Fin (split.splitHorizon + 1) =>
@@ -3260,18 +5105,10 @@ theorem PolyExpectedRegretParallelChannelFactorization.parallelProduct_meets {Se
               (family.start i) t.val).1,
            fun t : Fin (actSteps split.splitHorizon split.includeTerminalAct) =>
             split.actProj j (polyTraceOf (family.world i) ((split.member j).agent seed)
-              (family.start i) t.val).2)) := by
-      funext j
-      exact parallelProductPolyAgentK_chanTrace_eq_within
-        (fun j' => (split.member j').agent seed) split.ActChan split.actProj split.combine
-        split.combineLegal (family.world i) (family.start i) split.splitHorizon
-        split.includeTerminalAct (split.actProj_combine i) j
-        (split.StateChan j i) (split.stateProj j i) (split.stepChan j i)
-        (split.nonInterfering j i) (split.MemEquiv j seed i) (split.memEquiv_init j seed i)
-        (split.channelLocal j seed i)
+              (family.start i) t.val).2)) :=
+      funext hChans
     rwa [hEq] at hLeJoint
-  exact le_trans (spec.dist.expect_mono fun s _ => hPoint s)
-    (split.jointExpectBound i h hMin hLe)
+  exact le_trans (spec.dist.expect_mono hPoint) (split.jointExpectBound i h hMin hLe)
 
 theorem PolyExpectedRegretParallelChannelFactorization.parallelProduct_experienceFree {Seed : Type}
     {piface : PolyInterface} {family : PolyWorldClass piface}
@@ -3297,14 +5134,18 @@ def PolyExpectedRegretParallelChannelFactorization.restrict {Seed : Type} {pifac
   includeTerminalAct := split.includeTerminalAct
   member := split.member
   memberMix := split.memberMix
+  AdmissibleAct := split.AdmissibleAct
   ActChan := split.ActChan
   actProj := split.actProj
   combine := split.combine
   combineLegal := split.combineLegal
-  actProj_combine := split.actProj_combine
   StateChan := split.StateChan
   stateProj := split.stateProj
   stepChan := split.stepChan
+  constituentAdmissible := split.constituentAdmissible
+  jointRealizable := split.jointRealizable
+  combineAdmissible := split.combineAdmissible
+  actProj_combine := split.actProj_combine
   nonInterfering := split.nonInterfering
   MemEquiv := split.MemEquiv
   memEquiv_init := split.memEquiv_init
@@ -3340,7 +5181,8 @@ structure PolyExpectedRegretResult {Seed : Type} {piface : PolyInterface}
       ¬ PolyMeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival
   constituentsDistinct : scope = .compositional →
     PolyHasDistinctConstituents family horizon constituents
-  naiveWiringCovers : scope = .compositional → PolyNaiveWiringCoversDistinct naiveWiring
+  naiveWiringCovers : scope = .compositional →
+    PolyNaiveWiringCoversDistinct family horizon naiveWiring
   nonDecomposable : scope = .compositional →
     PolyExpectedRegretNonDecomposableOver (spec.upTo horizon) constituents
   nonFactorized : scope = .compositional →
@@ -3396,6 +5238,78 @@ theorem PolyExpectedRegretResult.beatsRewardOnly {Seed : Type} {piface : PolyInt
   res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
     Or.inr (Or.inr (Or.inl ⟨hPerc, blind s hs⟩))
 
+theorem PolyExpectedRegretResult.beatsExternallyFrozen {Seed : Type} {piface : PolyInterface}
+    {scope : Frame2Scope} {family : PolyWorldClass piface}
+    {spec : PolyExpectedRegretSpec Seed piface family} {Within : PolyAgent piface → Prop}
+    {cutoff horizon freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
+    (rival : SeededPolyAgent RivalSeed piface)
+    (frozen : ∀ seed ∈ rivalDist.support,
+      IsPolyExternallyFrozenRival Within cutoff freezeWindow (rival.agent seed)) :
+    ¬ PolyMeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival :=
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inl (frozen s hs))))
+
+theorem PolyExpectedRegretResult.beatsFreezeAt_le {Seed : Type} {piface : PolyInterface}
+    {scope : Frame2Scope} {family : PolyWorldClass piface}
+    {spec : PolyExpectedRegretSpec Seed piface family} {Within : PolyAgent piface → Prop}
+    {cutoff horizon freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    {t : ℕ} (ht : t ≤ cutoff) (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
+    (rival : SeededPolyAgent RivalSeed piface)
+    (fits : ∀ seed ∈ rivalDist.support, Within (rival.agent seed)) :
+    ¬ PolyMeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon)
+      ⟨fun s => polyFreezeAt t (rival.agent s)⟩ := by
+  intro hMet
+  let wrapped : SeededPolyAgent RivalSeed piface :=
+    ⟨fun s => polyFreezeWindowAt t 0 (rival.agent s)
+      (fun mem _ _ curr => ((rival.agent s).act mem curr).1)
+      (fun mem _ _ curr => (rival.agent s).legal mem curr)⟩
+  refine res.beatsExternallyFrozen RivalSeed rivalDist wrapped
+    (fun s hs => ⟨rival.agent s, fits s hs, t, ht, 0, Nat.zero_le freezeWindow,
+      fun mem _ _ curr => ((rival.agent s).act mem curr).1,
+      fun mem _ _ curr => (rival.agent s).legal mem curr, rfl⟩) ?_
+  intro index h hMin
+  have hEq : rivalDist.expect (fun s => ((spec.withDist rivalDist).upTo horizon).regret index h
+      (polyTraceOf (family.world index) (wrapped.agent s) (family.start index))) =
+    rivalDist.expect (fun s => ((spec.withDist rivalDist).upTo horizon).regret index h
+      (polyTraceOf (family.world index) (polyFreezeAt t (rival.agent s))
+        (family.start index))) :=
+    rivalDist.expect_congr fun s _ =>
+      congrArg _ (polyFreezeAt_trace_eq_polyFreezeWindowAt (family.world index) (family.start index)
+        t (rival.agent s)).symm
+  change rivalDist.expect _ ≤ _
+  rw [hEq]
+  exact hMet index h hMin
+
+theorem PolyExpectedRegretResult.beatsFreezeAt {Seed : Type} {piface : PolyInterface}
+    {scope : Frame2Scope} {family : PolyWorldClass piface}
+    {spec : PolyExpectedRegretSpec Seed piface family} {Within : PolyAgent piface → Prop}
+    {cutoff horizon freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
+    (rival : SeededPolyAgent RivalSeed piface)
+    (fits : ∀ seed ∈ rivalDist.support, Within (rival.agent seed)) :
+    ¬ PolyMeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon)
+      ⟨fun s => polyFreezeAt cutoff (rival.agent s)⟩ :=
+  res.beatsFreezeAt_le le_rfl RivalSeed rivalDist rival fits
+
 theorem PolyExpectedRegretResult.beatsStopsLearning {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
     {spec : PolyExpectedRegretSpec Seed piface family} {Within : PolyAgent piface → Prop}
@@ -3411,9 +5325,26 @@ theorem PolyExpectedRegretResult.beatsStopsLearning {Seed : Type} {piface : Poly
     (fits : ∀ seed ∈ rivalDist.support, Within (rival.agent seed)) (w : ℕ) (hw : w ≤ freezeWindow)
     (frozen : ∀ seed ∈ rivalDist.support,
       PolyFreezesWithWindowOnClass family (rival.agent seed) cutoff w) :
-    ¬ PolyMeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival :=
-  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
-    Or.inr (Or.inr (Or.inr (Or.inl ⟨fits s hs, w, hw, frozen s hs⟩)))
+    ¬ PolyMeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival := by
+  intro hMet
+  let wrapped : SeededPolyAgent RivalSeed piface :=
+    ⟨fun s => polyFreezeWindowAt cutoff w (rival.agent s)
+      (polyFreezeWindowPostPolicy (rival.agent s) w)
+      (polyFreezeWindowPostPolicy_legal (rival.agent s) w)⟩
+  refine res.beatsExternallyFrozen RivalSeed rivalDist wrapped
+    (fun s hs => ⟨rival.agent s, fits s hs, cutoff, le_rfl, w, hw,
+      polyFreezeWindowPostPolicy (rival.agent s) w,
+      polyFreezeWindowPostPolicy_legal (rival.agent s) w, rfl⟩) ?_
+  intro index h hMin
+  have hEq : rivalDist.expect (fun s => ((spec.withDist rivalDist).upTo horizon).regret index h
+      (polyTraceOf (family.world index) (wrapped.agent s) (family.start index))) =
+    rivalDist.expect (fun s => ((spec.withDist rivalDist).upTo horizon).regret index h
+      (polyTraceOf (family.world index) (rival.agent s) (family.start index))) :=
+    rivalDist.expect_congr fun s hs =>
+      congrArg _ (polyFreezeWindowAt_trace_eq_of_freezes (frozen s hs) index)
+  change rivalDist.expect _ ≤ _
+  rw [hEq]
+  exact hMet index h hMin
 
 theorem PolyExpectedRegretResult.beatsPublicSolver {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
@@ -3466,7 +5397,25 @@ theorem PolyExpectedRegretResult.naiveWiringFails {Seed : Type} {piface : PolyIn
     (hNaive : IsPolyNaiveWiringMixture naiveWiring rivalDist rival) :
     ¬ PolyMeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival :=
   res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
-    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨hScope, hNaive s hs⟩)))))
+    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨hScope, hNaive s hs⟩))))))
+
+theorem PolyExpectedRegretResult.beatsParallelProduct {Seed : Type} {piface : PolyInterface}
+    {scope : Frame2Scope} {family : PolyWorldClass piface}
+    {spec : PolyExpectedRegretSpec Seed piface family} {Within : PolyAgent piface → Prop}
+    {cutoff horizon freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
+    (rival : SeededPolyAgent RivalSeed piface)
+    (hProd : IsPolyParallelProductMixture constituents rivalDist rival) :
+    ¬ PolyMeetsExpectedRegret ((spec.withDist rivalDist).upTo horizon) rival :=
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨hScope, hProd s hs⟩))))))
 
 theorem PolyExpectedRegretResult.constituentsNonempty {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
@@ -3654,6 +5603,20 @@ theorem PolyExpectedRegretResult.refuses_naiveWiring {Seed : Type} {piface : Pol
     (hNaive : IsPolyNaiveWiringMixture naiveWiring spec.dist candidate) : False :=
   res.naiveWiringFails hScope Seed spec.dist candidate hNaive (res.candidateMeets.upTo horizon)
 
+theorem PolyExpectedRegretResult.refuses_parallelProduct {Seed : Type} {piface : PolyInterface}
+    {scope : Frame2Scope} {family : PolyWorldClass piface}
+    {spec : PolyExpectedRegretSpec Seed piface family} {Within : PolyAgent piface → Prop}
+    {cutoff horizon freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyExpectedRegretResult scope family spec Within cutoff horizon freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional)
+    (hProd : IsPolyParallelProductMixture constituents spec.dist candidate) : False :=
+  res.beatsParallelProduct hScope Seed spec.dist candidate hProd (res.candidateMeets.upTo horizon)
+
 theorem PolyExpectedRegretResult.refuses_disjointUnion {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
     {spec : PolyExpectedRegretSpec Seed piface family} {Within : PolyAgent piface → Prop}
@@ -3830,39 +5793,66 @@ structure PolyHighProbParallelChannelFactorization {Seed : Type} {piface : PolyI
   includeTerminalAct : Bool
   member : Fin k → SeededPolyAgent Seed piface
   memberMix : ∀ j : Fin k, IsPolyConstituentMixture constituents spec.dist (member j)
+  AdmissibleAct : (i : family.Index) → ℕ → (family.world i).State → PolyAction piface → Prop
   ActChan : Fin k → Type
   actProj : (j : Fin k) → PolyAction piface → ActChan j
   combine : ActionMask piface.maxActions → ((j : Fin k) → ActChan j) → PolyAction piface
   combineLegal : ∀ (mask : ActionMask piface.maxActions) (acts : (j : Fin k) → ActChan j),
-    (∀ j, ∃ a : PolyAction piface, PolyAction.Legal mask a ∧ actProj j a = acts j) →
     PolyAction.Legal mask (combine mask acts)
-  actProj_combine : ∀ (i : family.Index) (t : ℕ),
-    t < actSteps splitHorizon includeTerminalAct →
-    ∀ (s : (family.world i).State),
-    PolyReachableWithin (family.world i) (family.start i) t s →
-    ∀ (j : Fin k) (acts : (j : Fin k) → ActChan j),
-    (∀ j', ∃ a : PolyAction piface,
-      PolyAction.Legal ((family.world i).percept s).available a ∧ actProj j' a = acts j') →
-    actProj j (combine ((family.world i).percept s).available acts) = acts j
   StateChan : Fin k → family.Index → Type
   stateProj : (j : Fin k) → (i : family.Index) → (family.world i).State → StateChan j i
   stepChan : (j : Fin k) → (i : family.Index) → StateChan j i → ActChan j → StateChan j i
+  constituentAdmissible : ∀ (j : Fin k) (seed : Seed), seed ∈ spec.dist.support →
+    ∀ (i : family.Index) (t : ℕ), t < splitHorizon →
+    AdmissibleAct i t
+      (PolyKernel.stateAt (family.world i) ((member j).agent seed) (family.start i) t)
+      (PolyKernel.actionAt (family.world i) ((member j).agent seed) (family.start i) t)
+  jointRealizable : ∀ (seed : Seed), seed ∈ spec.dist.support →
+    ∀ (i : family.Index) (t : ℕ), t < actSteps splitHorizon includeTerminalAct →
+    ∀ (s : (family.world i).State),
+    PolyExactReachableAct (family.world i) (family.start i) (AdmissibleAct i) t s →
+    (∀ j, stateProj j i s = stateProj j i
+      (PolyKernel.stateAt (family.world i) ((member j).agent seed) (family.start i) t)) →
+    ∃ a : PolyAction piface,
+      PolyAction.Legal ((family.world i).percept s).available a ∧
+      AdmissibleAct i t s a ∧
+      ∀ j, actProj j a = actProj j
+        (PolyKernel.actionAt (family.world i) ((member j).agent seed) (family.start i) t)
+  combineAdmissible : ∀ (i : family.Index) (t : ℕ),
+    t < actSteps splitHorizon includeTerminalAct →
+    ∀ (s : (family.world i).State),
+    PolyExactReachableAct (family.world i) (family.start i) (AdmissibleAct i) t s →
+    ∀ (acts : (j : Fin k) → ActChan j),
+    (∃ a : PolyAction piface,
+      PolyAction.Legal ((family.world i).percept s).available a ∧
+      AdmissibleAct i t s a ∧ ∀ j', actProj j' a = acts j') →
+    AdmissibleAct i t s (combine ((family.world i).percept s).available acts)
+  actProj_combine : ∀ (i : family.Index) (t : ℕ),
+    t < actSteps splitHorizon includeTerminalAct →
+    ∀ (s : (family.world i).State),
+    PolyExactReachableAct (family.world i) (family.start i) (AdmissibleAct i) t s →
+    ∀ (acts : (j : Fin k) → ActChan j),
+    (∃ a : PolyAction piface,
+      PolyAction.Legal ((family.world i).percept s).available a ∧
+      AdmissibleAct i t s a ∧ ∀ j', actProj j' a = acts j') →
+    ∀ (j : Fin k), actProj j (combine ((family.world i).percept s).available acts) = acts j
   nonInterfering : ∀ (j : Fin k) (i : family.Index) (t : ℕ), t < splitHorizon →
     ∀ (s : (family.world i).State),
-    PolyReachableWithin (family.world i) (family.start i) t s →
+    PolyExactReachableAct (family.world i) (family.start i) (AdmissibleAct i) t s →
     ∀ (a : PolyAction piface),
       PolyAction.Legal ((family.world i).percept s).available a →
+      AdmissibleAct i t s a →
       stateProj j i ((family.world i).step s a) =
         stepChan j i (stateProj j i s) (actProj j a)
   MemEquiv : (j : Fin k) → (seed : Seed) → (i : family.Index) → (t : ℕ) →
     ((member j).agent seed).Memory → ((member j).agent seed).Memory → Prop
   memEquiv_init : ∀ (j : Fin k) (seed : Seed) (i : family.Index),
     MemEquiv j seed i 0 ((member j).agent seed).initial ((member j).agent seed).initial
-  channelLocal : ∀ (j : Fin k) (seed : Seed) (i : family.Index) (t : ℕ),
-    t < actSteps splitHorizon includeTerminalAct →
+  channelLocal : ∀ (j : Fin k) (seed : Seed), seed ∈ spec.dist.support →
+    ∀ (i : family.Index) (t : ℕ), t < actSteps splitHorizon includeTerminalAct →
     ∀ (m₁ m₂ : ((member j).agent seed).Memory) (s₁ s₂ : (family.world i).State),
-    PolyReachableWithin (family.world i) (family.start i) t s₁ →
-    PolyReachableWithin (family.world i) (family.start i) t s₂ →
+    PolyExactReachableAct (family.world i) (family.start i) (AdmissibleAct i) t s₁ →
+    PolyExactReachableAct (family.world i) (family.start i) (AdmissibleAct i) t s₂ →
     MemEquiv j seed i t m₁ m₂ →
     stateProj j i s₁ = stateProj j i s₂ →
     actProj j (((member j).agent seed).act m₁ ((family.world i).percept s₁)).1 =
@@ -3876,7 +5866,8 @@ structure PolyHighProbParallelChannelFactorization {Seed : Type} {piface : PolyI
       (Fin (actSteps splitHorizon includeTerminalAct) → ActChan j)) → Prop
   goalOfChannels : ∀ (i : family.Index)
     (tr : ℕ → (family.world i).State × PolyAction piface),
-    PolyValidTraceWithin (family.world i) (family.start i) splitHorizon tr →
+    PolyValidTraceWithinAct (family.world i) (family.start i) (AdmissibleAct i)
+      splitHorizon includeTerminalAct tr →
     JointGoal i (fun j =>
       (fun t => stateProj j i (tr t.val).1,
        fun t => actProj j (tr t.val).2)) →
@@ -3897,6 +5888,22 @@ def PolyHighProbParallelChannelFactorization.parallelProduct {Seed : Type} {pifa
   seededParallelProductPolyK split.member split.ActChan split.actProj split.combine
     split.combineLegal
 
+theorem PolyHighProbParallelChannelFactorization.isPolyParallelProductMixture {Seed : Type}
+    {piface : PolyInterface} {family : PolyWorldClass piface}
+    {spec : PolyHighProbSpec Seed piface family}
+    {constituents : PolyUncomposedConstituents piface}
+    (split : PolyHighProbParallelChannelFactorization spec constituents) :
+    IsPolyParallelProductMixture constituents spec.dist split.parallelProduct := by
+  intro seed hs
+  let mem : Fin split.k → constituents.ConstituentId :=
+    fun j => Classical.choose (split.memberMix j seed hs)
+  have hFun : (fun j => (split.member j).agent seed) = fun j => constituents.agent (mem j) :=
+    funext fun j => Classical.choose_spec (split.memberMix j seed hs)
+  refine ⟨split.k, mem, split.ActChan, split.actProj, split.combine, split.combineLegal, ?_⟩
+  change parallelProductPolyAgentK (fun j => (split.member j).agent seed)
+    split.ActChan split.actProj split.combine split.combineLegal = _
+  rw [hFun]
+
 theorem PolyHighProbParallelChannelFactorization.parallelProduct_meets {Seed : Type}
     {piface : PolyInterface} {family : PolyWorldClass piface}
     {spec : PolyHighProbSpec Seed piface family}
@@ -3904,10 +5911,19 @@ theorem PolyHighProbParallelChannelFactorization.parallelProduct_meets {Seed : T
     (split : PolyHighProbParallelChannelFactorization spec constituents) :
     PolyMeetsHighProb spec split.parallelProduct := by
   intro i
-  refine le_trans (spec.dist.failProb_mono fun seed _ hNotGoal => ?_) (split.jointSmallFailure i)
+  refine le_trans (spec.dist.failProb_mono fun seed hs hNotGoal => ?_) (split.jointSmallFailure i)
   intro hJoint
   apply hNotGoal
-  refine split.goalOfChannels i _ (polyTraceOf_validTraceWithin _ _ _ split.splitHorizon) ?_
+  obtain ⟨hValid, hChans⟩ := parallelProductPolyAgentK_chanTrace_eq_within
+    (fun j => (split.member j).agent seed) split.ActChan split.actProj split.combine
+    split.combineLegal (family.world i) (family.start i) split.splitHorizon
+    split.includeTerminalAct (split.AdmissibleAct i) (fun j => split.StateChan j i)
+    (fun j => split.stateProj j i) (fun j => split.stepChan j i)
+    (fun j => split.constituentAdmissible j seed hs i) (split.jointRealizable seed hs i)
+    (split.combineAdmissible i) (split.actProj_combine i)
+    (fun j => split.nonInterfering j i) (fun j => split.MemEquiv j seed i)
+    (fun j => split.memEquiv_init j seed i) (fun j => split.channelLocal j seed hs i)
+  refine split.goalOfChannels i _ hValid ?_
   have hTr :
       (fun j : Fin split.k =>
         (fun t : Fin (split.splitHorizon + 1) =>
@@ -3922,15 +5938,8 @@ theorem PolyHighProbParallelChannelFactorization.parallelProduct_meets {Seed : T
             (family.start i) t.val).1,
          fun t : Fin (actSteps split.splitHorizon split.includeTerminalAct) =>
           split.actProj j (polyTraceOf (family.world i) ((split.member j).agent seed)
-            (family.start i) t.val).2)) := by
-    funext j
-    exact parallelProductPolyAgentK_chanTrace_eq_within
-      (fun j' => (split.member j').agent seed) split.ActChan split.actProj split.combine
-      split.combineLegal (family.world i) (family.start i) split.splitHorizon
-      split.includeTerminalAct (split.actProj_combine i) j
-      (split.StateChan j i) (split.stateProj j i) (split.stepChan j i)
-      (split.nonInterfering j i) (split.MemEquiv j seed i) (split.memEquiv_init j seed i)
-      (split.channelLocal j seed i)
+            (family.start i) t.val).2)) :=
+    funext hChans
   exact hTr.symm ▸ hJoint
 
 theorem PolyHighProbParallelChannelFactorization.parallelProduct_experienceFree {Seed : Type}
@@ -3971,7 +5980,8 @@ structure PolyHighProbResult {Seed : Type} {piface : PolyInterface}
       ¬ PolyMeetsHighProb (spec.withDist rivalDist) rival
   constituentsDistinct : scope = .compositional →
     PolyHasDistinctConstituents family spec.horizon constituents
-  naiveWiringCovers : scope = .compositional → PolyNaiveWiringCoversDistinct naiveWiring
+  naiveWiringCovers : scope = .compositional →
+    PolyNaiveWiringCoversDistinct family spec.horizon naiveWiring
   nonDecomposable : scope = .compositional → PolyHighProbNonDecomposableOver spec constituents
   nonFactorized : scope = .compositional → PolyHighProbNonFactorizedOver spec constituents
 
@@ -4025,6 +6035,68 @@ theorem PolyHighProbResult.beatsRewardOnly {Seed : Type} {piface : PolyInterface
   res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
     Or.inr (Or.inr (Or.inl ⟨hPerc, blind s hs⟩))
 
+theorem PolyHighProbResult.beatsExternallyFrozen {Seed : Type} {piface : PolyInterface}
+    {scope : Frame2Scope} {family : PolyWorldClass piface}
+    {spec : PolyHighProbSpec Seed piface family} {Within : PolyAgent piface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyHighProbResult scope family spec Within cutoff freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
+    (rival : SeededPolyAgent RivalSeed piface)
+    (frozen : ∀ seed ∈ rivalDist.support,
+      IsPolyExternallyFrozenRival Within cutoff freezeWindow (rival.agent seed)) :
+    ¬ PolyMeetsHighProb (spec.withDist rivalDist) rival :=
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inl (frozen s hs))))
+
+theorem PolyHighProbResult.beatsFreezeAt_le {Seed : Type} {piface : PolyInterface}
+    {scope : Frame2Scope} {family : PolyWorldClass piface}
+    {spec : PolyHighProbSpec Seed piface family} {Within : PolyAgent piface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyHighProbResult scope family spec Within cutoff freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    {t : ℕ} (ht : t ≤ cutoff) (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
+    (rival : SeededPolyAgent RivalSeed piface)
+    (fits : ∀ seed ∈ rivalDist.support, Within (rival.agent seed)) :
+    ¬ PolyMeetsHighProb (spec.withDist rivalDist) ⟨fun s => polyFreezeAt t (rival.agent s)⟩ :=
+  by
+    intro hMet
+    let wrapped : SeededPolyAgent RivalSeed piface :=
+      ⟨fun s => polyFreezeWindowAt t 0 (rival.agent s)
+        (fun mem _ _ curr => ((rival.agent s).act mem curr).1)
+        (fun mem _ _ curr => (rival.agent s).legal mem curr)⟩
+    refine res.beatsExternallyFrozen RivalSeed rivalDist wrapped
+      (fun s hs => ⟨rival.agent s, fits s hs, t, ht, 0, Nat.zero_le freezeWindow,
+        fun mem _ _ curr => ((rival.agent s).act mem curr).1,
+        fun mem _ _ curr => (rival.agent s).legal mem curr, rfl⟩) ?_
+    intro index
+    refine le_trans (rivalDist.failProb_mono fun s _ hNot => ?_) (hMet index)
+    rwa [polyFreezeAt_trace_eq_polyFreezeWindowAt]
+
+theorem PolyHighProbResult.beatsFreezeAt {Seed : Type} {piface : PolyInterface}
+    {scope : Frame2Scope} {family : PolyWorldClass piface}
+    {spec : PolyHighProbSpec Seed piface family} {Within : PolyAgent piface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyHighProbResult scope family spec Within cutoff freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
+    (rival : SeededPolyAgent RivalSeed piface)
+    (fits : ∀ seed ∈ rivalDist.support, Within (rival.agent seed)) :
+    ¬ PolyMeetsHighProb (spec.withDist rivalDist) ⟨fun s => polyFreezeAt cutoff (rival.agent s)⟩ :=
+  res.beatsFreezeAt_le le_rfl RivalSeed rivalDist rival fits
+
 theorem PolyHighProbResult.beatsStopsLearning {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
     {spec : PolyHighProbSpec Seed piface family} {Within : PolyAgent piface → Prop}
@@ -4040,9 +6112,19 @@ theorem PolyHighProbResult.beatsStopsLearning {Seed : Type} {piface : PolyInterf
     (fits : ∀ seed ∈ rivalDist.support, Within (rival.agent seed)) (w : ℕ) (hw : w ≤ freezeWindow)
     (frozen : ∀ seed ∈ rivalDist.support,
       PolyFreezesWithWindowOnClass family (rival.agent seed) cutoff w) :
-    ¬ PolyMeetsHighProb (spec.withDist rivalDist) rival :=
-  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
-    Or.inr (Or.inr (Or.inr (Or.inl ⟨fits s hs, w, hw, frozen s hs⟩)))
+    ¬ PolyMeetsHighProb (spec.withDist rivalDist) rival := by
+  intro hMet
+  let wrapped : SeededPolyAgent RivalSeed piface :=
+    ⟨fun s => polyFreezeWindowAt cutoff w (rival.agent s)
+      (polyFreezeWindowPostPolicy (rival.agent s) w)
+      (polyFreezeWindowPostPolicy_legal (rival.agent s) w)⟩
+  refine res.beatsExternallyFrozen RivalSeed rivalDist wrapped
+    (fun s hs => ⟨rival.agent s, fits s hs, cutoff, le_rfl, w, hw,
+      polyFreezeWindowPostPolicy (rival.agent s) w,
+      polyFreezeWindowPostPolicy_legal (rival.agent s) w, rfl⟩) ?_
+  intro index
+  refine le_trans (rivalDist.failProb_mono fun s hs hNot => ?_) (hMet index)
+  rwa [polyFreezeWindowAt_trace_eq_of_freezes (frozen s hs) index] at hNot
 
 theorem PolyHighProbResult.beatsPublicSolver {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
@@ -4095,7 +6177,25 @@ theorem PolyHighProbResult.naiveWiringFails {Seed : Type} {piface : PolyInterfac
     (hNaive : IsPolyNaiveWiringMixture naiveWiring rivalDist rival) :
     ¬ PolyMeetsHighProb (spec.withDist rivalDist) rival :=
   res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
-    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨hScope, hNaive s hs⟩)))))
+    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨hScope, hNaive s hs⟩))))))
+
+theorem PolyHighProbResult.beatsParallelProduct {Seed : Type} {piface : PolyInterface}
+    {scope : Frame2Scope} {family : PolyWorldClass piface}
+    {spec : PolyHighProbSpec Seed piface family} {Within : PolyAgent piface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyHighProbResult scope family spec Within cutoff freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional)
+    (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
+    (rival : SeededPolyAgent RivalSeed piface)
+    (hProd : IsPolyParallelProductMixture constituents rivalDist rival) :
+    ¬ PolyMeetsHighProb (spec.withDist rivalDist) rival :=
+  res.beatsUnionRivalMixture RivalSeed rivalDist rival fun s hs =>
+    Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨hScope, hProd s hs⟩))))))
 
 theorem PolyHighProbResult.constituentsNonempty {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
@@ -4283,6 +6383,20 @@ theorem PolyHighProbResult.refuses_naiveWiring {Seed : Type} {piface : PolyInter
     (hNaive : IsPolyNaiveWiringMixture naiveWiring spec.dist candidate) : False :=
   res.naiveWiringFails hScope Seed spec.dist candidate hNaive res.candidateMeets
 
+theorem PolyHighProbResult.refuses_parallelProduct {Seed : Type} {piface : PolyInterface}
+    {scope : Frame2Scope} {family : PolyWorldClass piface}
+    {spec : PolyHighProbSpec Seed piface family} {Within : PolyAgent piface → Prop}
+    {cutoff freezeWindow : ℕ} {requirePerceiving : Bool}
+    {publicSolvers : PolyPublicSolverClass piface Within}
+    {constituents : PolyUncomposedConstituents piface}
+    {naiveWiring : PolySoundNaiveWiring piface Within constituents}
+    {candidate : SeededPolyAgent Seed piface}
+    (res : PolyHighProbResult scope family spec Within cutoff freezeWindow
+      requirePerceiving publicSolvers constituents naiveWiring candidate)
+    (hScope : scope = .compositional)
+    (hProd : IsPolyParallelProductMixture constituents spec.dist candidate) : False :=
+  res.beatsParallelProduct hScope Seed spec.dist candidate hProd res.candidateMeets
+
 theorem PolyHighProbResult.refuses_disjointUnion {Seed : Type} {piface : PolyInterface}
     {scope : Frame2Scope} {family : PolyWorldClass piface}
     {spec : PolyHighProbSpec Seed piface family} {Within : PolyAgent piface → Prop}
@@ -4328,34 +6442,101 @@ theorem PolyHighProbResult.refuses_factorizedProductGoal_anyDist {Seed : Type}
   res.nonFactorized hScope RivalSeed rivalDist ⟨split⟩
 
 structure PolyPacHighProbResult {piface : PolyInterface}
-    (scope : Frame2Scope) (family : PolyWorldClass piface) (horizon : ℕ)
-    (Goal : (index : family.Index) →
+    (scope : Frame2Scope) (family : PolyWorldClass piface)
+    (horizon : ℚ → ℕ)
+    (Goal : (δ : ℚ) → (index : family.Index) →
       (ℕ → (family.world index).State × PolyAction piface) → Prop)
-    (withinHorizon : ∀ (index : family.Index)
+    (withinHorizon : ∀ (δ : ℚ) (index : family.Index)
       (tr₁ tr₂ : ℕ → (family.world index).State × PolyAction piface),
-      (∀ t, t ≤ horizon → tr₁ t = tr₂ t) → Goal index tr₁ → Goal index tr₂)
-    (sameWorld : ∀ (first second : family.Index)
+      (∀ t, t ≤ horizon δ → tr₁ t = tr₂ t) → Goal δ index tr₁ → Goal δ index tr₂)
+    (sameWorld : ∀ (δ : ℚ) (first second : family.Index)
       (hw : family.world first = family.world second),
       hw ▸ family.start first = family.start second →
       ∀ trace : ℕ → (family.world first).State × PolyAction piface,
-        Goal first trace → Goal second (hw ▸ trace))
+        Goal δ first trace → Goal δ second (hw ▸ trace))
     (maxFailBound : ℚ)
     (Seed : ℚ → Type)
     (dist : ∀ δ, 0 < δ → δ ≤ maxFailBound → SeedDist (Seed δ))
-    (Within : PolyAgent piface → Prop)
-    (cutoff freezeWindow : ℕ) (requirePerceiving : Bool)
-    (publicSolvers : PolyPublicSolverClass piface Within)
+    (Within : ℚ → PolyAgent piface → Prop)
+    (cutoff freezeWindow : ℚ → ℕ) (requirePerceiving : Bool)
+    (publicSolvers : (δ : ℚ) → PolyPublicSolverClass piface (Within δ))
     (constituents : PolyUncomposedConstituents piface)
-    (naiveWiring : PolySoundNaiveWiring piface Within constituents)
+    (naiveWiring : (δ : ℚ) → PolySoundNaiveWiring piface (Within δ) constituents)
     (candidate : ∀ δ, SeededPolyAgent (Seed δ) piface) : Prop where
   maxFailBoundPos : 0 < maxFailBound
   maxFailBoundLtOne : maxFailBound < 1
   atDelta : ∀ (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ maxFailBound),
     PolyHighProbResult scope family
-      ⟨dist δ hPos hLe, horizon, δ, hPos, lt_of_le_of_lt hLe maxFailBoundLtOne, Goal,
-        withinHorizon, sameWorld⟩
-      Within cutoff freezeWindow requirePerceiving
-      publicSolvers constituents naiveWiring (candidate δ)
+      ⟨dist δ hPos hLe, horizon δ, δ, hPos, lt_of_le_of_lt hLe maxFailBoundLtOne, Goal δ,
+        withinHorizon δ, sameWorld δ⟩
+      (Within δ) (cutoff δ) (freezeWindow δ) requirePerceiving
+      (publicSolvers δ) constituents (naiveWiring δ) (candidate δ)
+
+theorem polyFixedHorizon_pac_finite_collapses_to_det {piface : PolyInterface}
+    {family : PolyWorldClass piface} {M : ℕ} (enum : Fin M → family.Index)
+    (surj : Function.Surjective enum)
+    {Goal : (index : family.Index) →
+      (ℕ → (family.world index).State × PolyAction piface) → Prop}
+    {maxFailBound : ℚ} (hMaxPos : 0 < maxFailBound)
+    {Seed : ℚ → Type}
+    {dist : ∀ δ, 0 < δ → δ ≤ maxFailBound → SeedDist (Seed δ)}
+    {candidate : ∀ δ, SeededPolyAgent (Seed δ) piface}
+    (hPac : ∀ (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ maxFailBound) (index : family.Index),
+      (dist δ hPos hLe).failProb (fun s =>
+        ¬ Goal index (polyTraceOf (family.world index) ((candidate δ).agent s)
+          (family.start index))) ≤ δ) :
+    ∃ (δ : ℚ) (s : Seed δ), ∀ index : family.Index,
+      Goal index (polyTraceOf (family.world index) ((candidate δ).agent s)
+        (family.start index)) := by
+  have hM1Pos : (0 : ℚ) < (M : ℚ) + 1 := by
+    have hNonneg : (0 : ℚ) ≤ (M : ℚ) := Nat.cast_nonneg M
+    exact add_pos_of_nonneg_of_pos hNonneg zero_lt_one
+  let invM1 : ℚ := (1 : ℚ) / ((M : ℚ) + 1)
+  have hInvPos : 0 < invM1 := div_pos zero_lt_one hM1Pos
+  let δ : ℚ := min maxFailBound invM1
+  have hDeltaPos : 0 < δ := lt_min hMaxPos hInvPos
+  have hDeltaLeMax : δ ≤ maxFailBound := min_le_left _ _
+  have hDeltaLeInv : δ ≤ invM1 := min_le_right _ _
+  let d := dist δ hDeltaPos hDeltaLeMax
+  have hUnion :
+      d.failProb (fun s => ∃ j : Fin M,
+        ¬ Goal (enum j) (polyTraceOf (family.world (enum j)) ((candidate δ).agent s)
+          (family.start (enum j)))) ≤ (M : ℚ) * δ := by
+    refine le_trans (d.failProb_finExists_le _) ?_
+    exact finSum_le_mul_const fun j => hPac δ hDeltaPos hDeltaLeMax (enum j)
+  have hMulLtOne : (M : ℚ) * δ < 1 := by
+    have hLe : (M : ℚ) * δ ≤ (M : ℚ) * invM1 :=
+      mul_le_mul_of_nonneg_left hDeltaLeInv (Nat.cast_nonneg M)
+    have hStep : (M : ℚ) * invM1 < 1 := by
+      have hLt : (M : ℚ) < (M : ℚ) + 1 := lt_add_one (M : ℚ)
+      have hDiv : (M : ℚ) / ((M : ℚ) + 1) < ((M : ℚ) + 1) / ((M : ℚ) + 1) :=
+        div_lt_div_of_pos_right hLt hM1Pos
+      rw [div_self (ne_of_gt hM1Pos)] at hDiv
+      dsimp only [invM1]
+      rwa [mul_one_div]
+    exact lt_of_le_of_lt hLe hStep
+  have hNotAllFail : ¬ (∀ s ∈ d.support, ∃ j : Fin M,
+      ¬ Goal (enum j) (polyTraceOf (family.world (enum j)) ((candidate δ).agent s)
+        (family.start (enum j)))) := by
+    intro hAll
+    have hOneLe : (1 : ℚ) ≤ (M : ℚ) * δ := by
+      rw [← d.failProb_univ]
+      exact le_trans (d.failProb_mono fun s hs _ => hAll s hs) hUnion
+    exact not_lt_of_ge hOneLe hMulLtOne
+  have hExists : ∃ s ∈ d.support, ∀ j : Fin M,
+      Goal (enum j) (polyTraceOf (family.world (enum j)) ((candidate δ).agent s)
+        (family.start (enum j))) := by
+    apply Classical.byContradiction
+    intro hNone
+    apply hNotAllFail
+    intro s hs
+    apply Classical.byContradiction
+    intro hNoJ
+    exact hNone ⟨s, hs, fun j => Classical.byContradiction fun hFail => hNoJ ⟨j, hFail⟩⟩
+  obtain ⟨s, _, hGood⟩ := hExists
+  refine ⟨δ, s, fun index => ?_⟩
+  obtain ⟨j, rfl⟩ := surj index
+  exact hGood j
 
 def unitSeedDist : SeedDist Unit where
   support := {()}

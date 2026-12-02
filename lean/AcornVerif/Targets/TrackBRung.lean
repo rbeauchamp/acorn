@@ -258,7 +258,19 @@ theorem TrackBRungStatement.impossible_of_bounded_frozen_solver {Seed : Type} [N
     ¬ TrackBRungStatement spec candidate := by
   intro holds
   obtain ⟨index, hFail⟩ :=
-    holds.frame2.beatsStopsLearning rival fits w hw (frozen.mono_time ht)
+    holds.frame2.beatsInternalFrozen rival fits hw (frozen.mono_time ht)
+  exact hFail (solves index)
+
+theorem TrackBRungStatement.impossible_of_bounded_freezeAt_solver {Seed : Type} [Nonempty Seed]
+    {iface : PolyInterface} {spec : TrackBRungSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (rival : PolyAgent iface)
+    (fits : PolyCodecWithin rival spec.maxBytes spec.maxEncodeWork spec.maxDecodeWork
+      spec.maxMemoryBytes)
+    (solves : PolyMeetsSingle spec.task (polyFreezeAt spec.cutoff rival)) :
+    ¬ TrackBRungStatement spec candidate := by
+  intro holds
+  obtain ⟨index, hFail⟩ := holds.frame2.beatsFreezeAt rival fits
   exact hFail (solves index)
 
 theorem TrackBRungStatement.refuses_publicSolver {Seed : Type} [Nonempty Seed]
@@ -284,6 +296,15 @@ theorem TrackBRungStatement.refuses_naiveWiring {Seed : Type} [Nonempty Seed]
     (seed : Seed) (p : spec.naiveWiring.Params) (hadm : spec.naiveWiring.Admissible p)
     (hEq : candidate.seeded.agent seed = spec.naiveWiring.wired p) : False :=
   holds.frame2.refuses_naiveWiring hScope seed p hadm hEq
+
+theorem TrackBRungStatement.refuses_parallelProduct {Seed : Type} [Nonempty Seed]
+    {iface : PolyInterface} {spec : TrackBRungSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBRungStatement spec candidate) (hScope : spec.scope = .compositional)
+    (seed : Seed)
+    (hProd : IsPolyConstituentParallelProduct spec.constituents (candidate.seeded.agent seed)) :
+    False :=
+  holds.frame2.refuses_parallelProduct hScope seed hProd
 
 theorem TrackBRungStatement.refuses_disjointUnion {Seed : Type} [Nonempty Seed]
     {iface : PolyInterface} {spec : TrackBRungSpec Seed iface}
@@ -934,9 +955,12 @@ theorem inhabited_draft :
               (react.freezesWithWindowOnClass
                 (polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept) 2 0)
           beatsRewardOnly := fun hFalse => Bool.noConfusion hFalse
-          beatsStopsLearning := fun rival _ _ hw frozen =>
-            polyDelayedTwoPhaseHitTask_freezesWindow_fails draftQuietPercept draftHitPercept rival
-              hw frozen
+          beatsStopsLearning := fun rival _ t ht w hw postPolicy postPolicyLegal =>
+            polyDelayedTwoPhaseHitTask_freezesWindow_fails draftQuietPercept draftHitPercept
+              (polyFreezeWindowAt t w rival postPolicy postPolicyLegal) hw
+              ((polyFreezeWindowAt_freezesWithWindowOnClass
+                (polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept) t w rival
+                postPolicy postPolicyLegal).mono_time ht)
           beatsPublicSolver := fun _ _ =>
             polyDelayedTwoPhaseHitTask_freezesWindow_fails draftQuietPercept draftHitPercept
               draftConstPolyAgent (w := 0) (by decide)
@@ -946,6 +970,7 @@ theorem inhabited_draft :
           naiveWiringCovers := fun h => Frame2Scope.noConfusion h
           constituentsFail := fun h => Frame2Scope.noConfusion h
           naiveWiringFails := fun h => Frame2Scope.noConfusion h
+          beatsParallelProduct := fun h => Frame2Scope.noConfusion h
           nonDecomposable := fun h => Frame2Scope.noConfusion h
           nonFactorized := fun h => Frame2Scope.noConfusion h }
       jointRelabelInvariant := fun secret π σ _ =>
@@ -1500,6 +1525,41 @@ private def polyPairToggleWiring {iface : PolyInterface} (a0 a1 : PolyAgent ifac
     · exact a0.legal mem.2.1 percept
     · exact a1.legal mem.2.2 percept
 
+private theorem polyPairToggleWiring_driven {iface : PolyInterface} (a0 a1 : PolyAgent iface)
+    (ps : ℕ → PolyPercept iface) : ∀ t : ℕ,
+    PolyKernel.driven (polyPairToggleWiring a0 a1) ps t =
+      (decide (t % 2 = 1), PolyKernel.driven a0 ps t, PolyKernel.driven a1 ps t)
+  | 0 => rfl
+  | t + 1 => by
+    have ih := polyPairToggleWiring_driven a0 a1 ps t
+    change
+      ((polyPairToggleWiring a0 a1).act (PolyKernel.driven (polyPairToggleWiring a0 a1) ps t)
+        (ps t)).2 = _
+    rw [ih]
+    refine Prod.ext ?_ (Prod.ext rfl rfl)
+    change (!decide (t % 2 = 1)) = decide ((t + 1) % 2 = 1)
+    by_cases h : t % 2 = 1
+    · have h' : (t + 1) % 2 ≠ 1 := by omega
+      simp [h, h']
+    · have h' : (t + 1) % 2 = 1 := by omega
+      simp [h, h']
+
+private theorem polyPairToggleWiring_response_congr {iface : PolyInterface}
+    {a0 a1 b0 b1 : PolyAgent iface}
+    (h0 : PolyAgentsResponseEquiv a0 b0) (h1 : PolyAgentsResponseEquiv a1 b1) :
+    PolyAgentsResponseEquiv (polyPairToggleWiring a0 a1) (polyPairToggleWiring b0 b1) := by
+  intro ps t
+  change
+    ((polyPairToggleWiring a0 a1).act (PolyKernel.driven (polyPairToggleWiring a0 a1) ps t)
+      (ps t)).1 =
+    ((polyPairToggleWiring b0 b1).act (PolyKernel.driven (polyPairToggleWiring b0 b1) ps t)
+      (ps t)).1
+  rw [polyPairToggleWiring_driven a0 a1 ps t, polyPairToggleWiring_driven b0 b1 ps t]
+  dsimp only [polyPairToggleWiring]
+  cases decide (t % 2 = 1)
+  · exact h0 ps t
+  · exact h1 ps t
+
 private theorem polyPairToggleWiring_experienceFree {iface : PolyInterface}
     {a0 a1 : PolyAgent iface} (h0 : PolyExperienceFree a0) (h1 : PolyExperienceFree a1) :
     PolyExperienceFree (polyPairToggleWiring a0 a1) := by
@@ -1586,11 +1646,19 @@ private def delayedPerceivingCandidate : TrackBCandidate Unit perceivingPolyInte
     CostedWith.charge_within
       (CostedWith.op_within () ((polyCueMatchLearner perceivingTwo).act mem percept) κ)
 
+private def perceivingConstAgent1 : PolyAgent perceivingPolyInterface where
+  Memory := Unit
+  initial := ()
+  act _ percept := (chooseLegal percept.available ⟨1, by decide⟩, ())
+  legal _ percept := chooseLegal_allowed percept.available _
+
 private theorem delayedPerceiving_statement :
     TrackBRungStatement delayedPerceivingSpec delayedPerceivingCandidate := by
   let learner := polyCueMatchLearner perceivingTwo
   have hLearnerWithin : delayedPerceivingSpec.Within learner :=
     ⟨Unit, cueMatchMemExactCodec, le_rfl, le_rfl, le_rfl, le_rfl, le_rfl⟩
+  have hAlt1Within : delayedPerceivingSpec.Within perceivingConstAgent1 :=
+    ⟨Unit, unitExactCodec, by decide, by decide, by decide, by decide, le_rfl⟩
   have hJoint : ∀ index : delayedPerceivingSpec.task.family.Index,
       PolyJointRelabelTraceInvariant (delayedPerceivingSpec.task.family.world index)
         (delayedPerceivingSpec.task.family.start index) (delayedPerceivingSpec.task.Goal index)
@@ -1653,22 +1721,94 @@ private theorem delayedPerceiving_statement :
               (react.freezesWithWindowOnClass polyDelayedCueMatchClass 1 0)
           beatsRewardOnly := fun _ rival blind =>
             polyDelayedCueMatchTask_rewardOnly_fails rival blind
-          beatsStopsLearning := fun rival _ _ hw frozen =>
-            polyDelayedCueMatchTask_freezesWindow_fails rival hw frozen
+          beatsStopsLearning := fun rival _ t ht w hw postPolicy postPolicyLegal =>
+            polyDelayedCueMatchTask_freezesWindow_fails
+              (polyFreezeWindowAt t w rival postPolicy postPolicyLegal) hw
+              ((polyFreezeWindowAt_freezesWithWindowOnClass polyDelayedCueMatchClass t w rival
+                postPolicy postPolicyLegal).mono_time ht)
           beatsPublicSolver := fun _ _ =>
             ⟨(true, true), perceivingConstituents_delayed_fail_trueTrue false⟩
           constituentsDistinct := fun _ =>
             ⟨false, true, Bool.noConfusion, (true, true), 0, Nat.zero_le 4,
               Or.inr perceivingConstituents_delayed_action0_ne⟩
-          naiveWiringCovers := fun _ =>
-            ⟨(), trivial, false, List.Mem.head _, true,
-              List.Mem.tail _ (List.Mem.head _), Bool.noConfusion⟩
+          naiveWiringCovers := fun _ => by
+            refine ⟨(), trivial,
+              fun f g hEq => polyPairToggleWiring_response_congr (hEq false (List.Mem.head _))
+                (hEq true (List.Mem.tail _ (List.Mem.head _))),
+              false, List.Mem.head _, true,
+              List.Mem.tail _ (List.Mem.head _), Bool.noConfusion,
+              ⟨(true, true), 0, Nat.zero_le 4, Or.inr perceivingConstituents_delayed_action0_ne⟩,
+              ?_, ?_⟩
+            · refine ⟨perceivingConstAgent1, hAlt1Within, (true, true), 0, Nat.zero_le 4, Or.inr ?_⟩
+              intro hEq
+              have hSubF :
+                  polySubstConstituent (constituents := perceivingConstituents) [false, true]
+                    false perceivingConstAgent1 false (List.Mem.head _) = perceivingConstAgent1 :=
+                polySubstConstituent_self (constituents := perceivingConstituents) [false, true]
+                  false perceivingConstAgent1 (List.Mem.head _)
+              have hSubT :
+                  polySubstConstituent (constituents := perceivingConstituents) [false, true]
+                    false perceivingConstAgent1 true (List.Mem.tail _ (List.Mem.head _)) =
+                      perceivingConstituents.agent true :=
+                polySubstConstituent_ne (constituents := perceivingConstituents) [false, true]
+                  Bool.noConfusion perceivingConstAgent1 (List.Mem.tail _ (List.Mem.head _))
+              change PolyKernel.actionAt (polyDelayedCueMatchClass.world (true, true))
+                  (polyPairToggleWiring (perceivingConstituents.agent false)
+                    (perceivingConstituents.agent true)) (0, false) 0 =
+                PolyKernel.actionAt (polyDelayedCueMatchClass.world (true, true))
+                  (polyPairToggleWiring
+                    (polySubstConstituent (constituents := perceivingConstituents) [false, true]
+                      false perceivingConstAgent1 false (List.Mem.head _))
+                    (polySubstConstituent (constituents := perceivingConstituents) [false, true]
+                      false perceivingConstAgent1 true (List.Mem.tail _ (List.Mem.head _))))
+                  (0, false) 0 at hEq
+              rw [hSubF, hSubT] at hEq
+              have hVal := congrArg Fin.val hEq
+              simp [polyPairToggleWiring, perceivingConstituents, perceivingConstAgent0,
+                perceivingConstAgent1, polyDelayedCueMatchClass, polyDelayedCueMatchWorld,
+                mkTokenPercept, PolyKernel.actionAt, PolyKernel.memoryAt, PolyKernel.perceptAt,
+                PolyKernel.stateAt, PolyKernel.loop, chooseLegal_all] at hVal
+            · refine ⟨perceivingConstAgent1, hAlt1Within, (true, true), 1, by decide, Or.inr ?_⟩
+              intro hEq
+              have hSubF :
+                  polySubstConstituent (constituents := perceivingConstituents) [false, true]
+                    true perceivingConstAgent1 false (List.Mem.head _) =
+                      perceivingConstituents.agent false :=
+                polySubstConstituent_ne (constituents := perceivingConstituents) [false, true]
+                  Bool.noConfusion perceivingConstAgent1 (List.Mem.head _)
+              have hSubT :
+                  polySubstConstituent (constituents := perceivingConstituents) [false, true]
+                    true perceivingConstAgent1 true (List.Mem.tail _ (List.Mem.head _)) =
+                      perceivingConstAgent1 :=
+                polySubstConstituent_self (constituents := perceivingConstituents) [false, true]
+                  true perceivingConstAgent1 (List.Mem.tail _ (List.Mem.head _))
+              change PolyKernel.actionAt (polyDelayedCueMatchClass.world (true, true))
+                  (polyPairToggleWiring (perceivingConstituents.agent false)
+                    (perceivingConstituents.agent true)) (0, false) 1 =
+                PolyKernel.actionAt (polyDelayedCueMatchClass.world (true, true))
+                  (polyPairToggleWiring
+                    (polySubstConstituent (constituents := perceivingConstituents) [false, true]
+                      true perceivingConstAgent1 false (List.Mem.head _))
+                    (polySubstConstituent (constituents := perceivingConstituents) [false, true]
+                      true perceivingConstAgent1 true (List.Mem.tail _ (List.Mem.head _))))
+                  (0, false) 1 at hEq
+              rw [hSubF, hSubT] at hEq
+              have hVal := congrArg Fin.val hEq
+              simp [polyPairToggleWiring, perceivingConstituents, perceivingConstAgent0,
+                perceivingConstAgent1, perceivingOneShotFlipAgent, polyDelayedCueMatchClass,
+                polyDelayedCueMatchWorld, mkTokenPercept, PolyKernel.actionAt, PolyKernel.memoryAt,
+                PolyKernel.perceptAt, PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact,
+                chooseLegal_all] at hVal
           constituentsFail := fun _ c =>
             ⟨(true, true), perceivingConstituents_delayed_fail_trueTrue c⟩
           naiveWiringFails := fun _ _ _ =>
             polyDelayedCueMatchTask_freezesWindow_fails _ (w := 0) (by decide)
               ((polyPairToggleWiring_experienceFree (perceivingConstituents_experienceFree false)
                 (perceivingConstituents_experienceFree true)).freezesWithWindowOnClass
+                polyDelayedCueMatchClass 1 0)
+          beatsParallelProduct := fun _ rival hProd =>
+            polyDelayedCueMatchTask_freezesWindow_fails rival (w := 0) (by decide)
+              ((hProd.experienceFree perceivingConstituents_experienceFree).freezesWithWindowOnClass
                 polyDelayedCueMatchClass 1 0)
           nonDecomposable := fun _ ⟨cover, hCover⟩ =>
             perceivingConstituents_delayed_fail_trueTrue (cover (true, true)) (hCover (true, true))
@@ -1801,11 +1941,47 @@ theorem TrackBExpectedRegretStatement.refuses_frozenWithWindow_le {Seed : Type}
     (holds : TrackBExpectedRegretStatement rspec candidate)
     (hFroz : ∀ seed ∈ rspec.spec.dist.support,
       ∃ t ≤ rspec.cutoff, ∃ w ≤ rspec.freezeWindow,
-        PolyFreezesWithWindowOnClass rspec.family (candidate.seeded.agent seed) t w) : False :=
-  holds.frame2.refuses_unionRivalMixture fun seed hs => by
-    obtain ⟨t, ht, w, hw, hF⟩ := hFroz seed hs
-    exact Or.inr (Or.inr (Or.inr (Or.inl ⟨holds.frame2.candidateWithin seed, w, hw,
-      hF.mono_time ht⟩)))
+        PolyFreezesWithWindowOnClass rspec.family (candidate.seeded.agent seed) t w) : False := by
+  let := Classical.propDecidable
+  let wrapped : SeededPolyAgent Seed iface :=
+    ⟨fun seed =>
+      if hs : seed ∈ rspec.spec.dist.support then
+        let w := Classical.choose (Classical.choose_spec (hFroz seed hs)).2
+        polyFreezeWindowAt rspec.cutoff w (candidate.seeded.agent seed)
+          (polyFreezeWindowPostPolicy (candidate.seeded.agent seed) w)
+          (polyFreezeWindowPostPolicy_legal (candidate.seeded.agent seed) w)
+      else candidate.seeded.agent seed⟩
+  refine holds.frame2.beatsExternallyFrozen Seed rspec.spec.dist wrapped (fun seed hs => ?_) ?_
+  · have hw := (Classical.choose_spec (Classical.choose_spec (hFroz seed hs)).2).1
+    refine ⟨candidate.seeded.agent seed, holds.frame2.candidateWithin seed,
+      rspec.cutoff, le_rfl,
+      Classical.choose (Classical.choose_spec (hFroz seed hs)).2, hw,
+      polyFreezeWindowPostPolicy (candidate.seeded.agent seed) _,
+      polyFreezeWindowPostPolicy_legal (candidate.seeded.agent seed) _, ?_⟩
+    simp [wrapped, hs]
+  · rw [polyMeetsExpectedRegret_upTo_iff]
+    intro index h hMin _
+    have hEq : rspec.spec.dist.expect (fun s =>
+        rspec.spec.regret index h
+          (polyTraceOf (rspec.family.world index) (wrapped.agent s)
+            (rspec.family.start index))) =
+      rspec.spec.dist.expect (fun s =>
+        rspec.spec.regret index h
+          (polyTraceOf (rspec.family.world index) (candidate.seeded.agent s)
+            (rspec.family.start index))) := by
+      refine rspec.spec.dist.expect_congr fun s hs => ?_
+      have ht := (Classical.choose_spec (hFroz s hs)).1
+      have hF := (Classical.choose_spec (Classical.choose_spec (hFroz s hs)).2).2
+      have hTr : polyTraceOf (rspec.family.world index) (wrapped.agent s)
+            (rspec.family.start index) =
+          polyTraceOf (rspec.family.world index) (candidate.seeded.agent s)
+            (rspec.family.start index) := by
+        simp only [wrapped, hs, ↓reduceDIte]
+        exact polyFreezeWindowAt_trace_eq_of_freezes (hF.mono_time ht) index
+      rw [hTr]
+    dsimp only [PolyExpectedRegretSpec.withDist]
+    rw [hEq]
+    exact holds.frame2.candidateMeets index h hMin
 
 theorem TrackBExpectedRegretStatement.refuses_publicSolver {Seed : Type}
     {iface : PolyInterface} {rspec : TrackBExpectedRegretSpec Seed iface}
@@ -1832,6 +2008,15 @@ theorem TrackBExpectedRegretStatement.refuses_naiveWiring {Seed : Type}
     (hWire : IsPolyNaiveWiringMixture rspec.naiveWiring rspec.spec.dist candidate.seeded) :
     False :=
   holds.frame2.refuses_naiveWiring hScope hWire
+
+theorem TrackBExpectedRegretStatement.refuses_parallelProduct {Seed : Type}
+    {iface : PolyInterface} {rspec : TrackBExpectedRegretSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBExpectedRegretStatement rspec candidate)
+    (hScope : rspec.scope = .compositional)
+    (hProd : IsPolyParallelProductMixture rspec.constituents rspec.spec.dist candidate.seeded) :
+    False :=
+  holds.frame2.refuses_parallelProduct hScope hProd
 
 theorem TrackBExpectedRegretStatement.refuses_disjointUnion {Seed : Type}
     {iface : PolyInterface} {rspec : TrackBExpectedRegretSpec Seed iface}
@@ -1932,11 +2117,36 @@ theorem TrackBHighProbStatement.refuses_frozenWithWindow_le {Seed : Type}
     (holds : TrackBHighProbStatement hspec candidate)
     (hFroz : ∀ seed ∈ hspec.spec.dist.support,
       ∃ t ≤ hspec.cutoff, ∃ w ≤ hspec.freezeWindow,
-        PolyFreezesWithWindowOnClass hspec.family (candidate.seeded.agent seed) t w) : False :=
-  holds.frame2.refuses_unionRivalMixture fun seed hs => by
-    obtain ⟨t, ht, w, hw, hF⟩ := hFroz seed hs
-    exact Or.inr (Or.inr (Or.inr (Or.inl ⟨holds.frame2.candidateWithin seed, w, hw,
-      hF.mono_time ht⟩)))
+        PolyFreezesWithWindowOnClass hspec.family (candidate.seeded.agent seed) t w) : False := by
+  let := Classical.propDecidable
+  let wrapped : SeededPolyAgent Seed iface :=
+    ⟨fun seed =>
+      if hs : seed ∈ hspec.spec.dist.support then
+        let w := Classical.choose (Classical.choose_spec (hFroz seed hs)).2
+        polyFreezeWindowAt hspec.cutoff w (candidate.seeded.agent seed)
+          (polyFreezeWindowPostPolicy (candidate.seeded.agent seed) w)
+          (polyFreezeWindowPostPolicy_legal (candidate.seeded.agent seed) w)
+      else candidate.seeded.agent seed⟩
+  refine holds.frame2.beatsExternallyFrozen Seed hspec.spec.dist wrapped (fun seed hs => ?_) ?_
+  · have hw := (Classical.choose_spec (Classical.choose_spec (hFroz seed hs)).2).1
+    refine ⟨candidate.seeded.agent seed, holds.frame2.candidateWithin seed,
+      hspec.cutoff, le_rfl,
+      Classical.choose (Classical.choose_spec (hFroz seed hs)).2, hw,
+      polyFreezeWindowPostPolicy (candidate.seeded.agent seed) _,
+      polyFreezeWindowPostPolicy_legal (candidate.seeded.agent seed) _, ?_⟩
+    simp [wrapped, hs]
+  · intro index
+    refine le_trans (hspec.spec.dist.failProb_mono fun s hs hNot => ?_)
+      (holds.frame2.candidateMeets index)
+    have ht := (Classical.choose_spec (hFroz s hs)).1
+    have hF := (Classical.choose_spec (Classical.choose_spec (hFroz s hs)).2).2
+    have hTr : polyTraceOf (hspec.family.world index) (wrapped.agent s)
+          (hspec.family.start index) =
+        polyTraceOf (hspec.family.world index) (candidate.seeded.agent s)
+          (hspec.family.start index) := by
+      simp only [wrapped, hs, ↓reduceDIte]
+      exact polyFreezeWindowAt_trace_eq_of_freezes (hF.mono_time ht) index
+    rwa [hTr] at hNot
 
 theorem TrackBHighProbStatement.refuses_publicSolver {Seed : Type}
     {iface : PolyInterface} {hspec : TrackBHighProbSpec Seed iface}
@@ -1963,6 +2173,15 @@ theorem TrackBHighProbStatement.refuses_naiveWiring {Seed : Type}
     (hWire : IsPolyNaiveWiringMixture hspec.naiveWiring hspec.spec.dist candidate.seeded) :
     False :=
   holds.frame2.refuses_naiveWiring hScope hWire
+
+theorem TrackBHighProbStatement.refuses_parallelProduct {Seed : Type}
+    {iface : PolyInterface} {hspec : TrackBHighProbSpec Seed iface}
+    {candidate : TrackBCandidate Seed iface}
+    (holds : TrackBHighProbStatement hspec candidate)
+    (hScope : hspec.scope = .compositional)
+    (hProd : IsPolyParallelProductMixture hspec.constituents hspec.spec.dist candidate.seeded) :
+    False :=
+  holds.frame2.refuses_parallelProduct hScope hProd
 
 theorem TrackBHighProbStatement.refuses_disjointUnion {Seed : Type}
     {iface : PolyInterface} {hspec : TrackBHighProbSpec Seed iface}
@@ -1998,11 +2217,15 @@ private theorem delayedTwoPhase_activeRival_detFail
         (polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept) (constituents.agent c))
     (hNaive : scope = .compositional → ∀ p, naiveWiring.Admissible p →
       PolyDeterministicFails
-        (polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept) (naiveWiring.wired p)) :
+        (polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept) (naiveWiring.wired p))
+    (hPar : scope = .compositional → ∀ r, IsPolyConstituentParallelProduct constituents r →
+      PolyDeterministicFails
+        (polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept) r) :
     PolyDeterministicFails
       (polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept) rival := by
-  rcases hRiv with hFree | hReact | ⟨hFalse, _⟩ | ⟨_, w, hw, hFroz⟩ |
-      ⟨p, hAdm, rfl⟩ | ⟨hScope, c, rfl⟩ | ⟨hScope, p, hAdm, rfl⟩
+  rcases hRiv with hFree | hReact | ⟨hFalse, _⟩ |
+      ⟨base, _, t, ht, w, hw, postPolicy, postPolicyLegal, rfl⟩ |
+      ⟨p, hAdm, rfl⟩ | ⟨hScope, c, rfl⟩ | ⟨hScope, p, hAdm, rfl⟩ | ⟨hScope, hProd⟩
   · exact polyDelayedTwoPhaseHitTask_freezesWindow_fails draftQuietPercept draftHitPercept rival
       (w := 0) (by decide)
       (hFree.freezesWithWindowOnClass
@@ -2012,11 +2235,15 @@ private theorem delayedTwoPhase_activeRival_detFail
       (hReact.freezesWithWindowOnClass
         (polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept) 2 0)
   · exact Bool.noConfusion hFalse
-  · exact polyDelayedTwoPhaseHitTask_freezesWindow_fails draftQuietPercept draftHitPercept rival
-      hw hFroz
+  · exact polyDelayedTwoPhaseHitTask_freezesWindow_fails draftQuietPercept draftHitPercept
+      (polyFreezeWindowAt t w base postPolicy postPolicyLegal) hw
+      ((polyFreezeWindowAt_freezesWithWindowOnClass
+        (polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept) t w base
+        postPolicy postPolicyLegal).mono_time ht)
   · exact hPub p hAdm
   · exact hConst hScope c
   · exact hNaive hScope p hAdm
+  · exact hPar hScope rival hProd
 
 private def draftStochasticCandidate : TrackBCandidate Bool draftPolyInterface where
   seeded := ⟨fun b => if b then draftConstPolyAgent else draftLearner⟩
@@ -2285,6 +2512,7 @@ theorem inhabited_expectedRegret_draft :
               delayedTwoPhase_activeRival_detFail (hMix seed hs)
                 (fun _ _ => ⟨secret, hSecretFail⟩)
                 (fun h => Frame2Scope.noConfusion h) (fun h => Frame2Scope.noConfusion h)
+                (fun h => Frame2Scope.noConfusion h)
           constituentsDistinct := fun h => Frame2Scope.noConfusion h
           naiveWiringCovers := fun h => Frame2Scope.noConfusion h
           nonDecomposable := fun h => Frame2Scope.noConfusion h
@@ -2423,6 +2651,7 @@ theorem inhabited_highProb_draft :
               delayedTwoPhase_activeRival_detFail (hMix seed hs)
                 (fun _ _ => hConstDetFail)
                 (fun h => Frame2Scope.noConfusion h) (fun h => Frame2Scope.noConfusion h)
+                (fun h => Frame2Scope.noConfusion h)
           constituentsDistinct := fun h => Frame2Scope.noConfusion h
           naiveWiringCovers := fun h => Frame2Scope.noConfusion h
           nonDecomposable := fun h => Frame2Scope.noConfusion h
@@ -2442,5 +2671,762 @@ theorem inhabited_highProb_draft :
   rw [skewedBoolDist_failProb_trueOnly ((1 : ℚ) / 4) quarter_bounds.1 quarter_bounds.2.2 _
     (not_not.mpr (draftLearner_delayed_unpermuted_solves secret)) hSecretFail]
   exact quarter_bounds.1
+
+theorem polyCodecWithin_zero_subsingleton {iface : PolyInterface} {agent : PolyAgent iface}
+    {maxEnc maxDec maxMem : Nat}
+    (hZero : PolyCodecWithin agent 0 maxEnc maxDec maxMem) :
+    Subsingleton agent.Memory := by
+  rcases hZero with ⟨_, codec, hBytes, _, _, _, _⟩
+  have hRt : ∀ (a : agent.Memory) (suffix : List UInt8),
+      codec.format.decode (codec.format.encode a ++ suffix) = some (a, suffix) := by
+    intro a suffix
+    have h := ExactCodec.roundtrip_exact codec a suffix
+    rwa [codec.encodeMatches, codec.decodeMatches] at h
+  refine ⟨fun x y => ?_⟩
+  have hx0 : (codec.format.encode x).length = 0 :=
+    Nat.eq_zero_of_le_zero (Nat.le_trans (codec.encodedBounded x) hBytes)
+  have hy0 : (codec.format.encode y).length = 0 :=
+    Nat.eq_zero_of_le_zero (Nat.le_trans (codec.encodedBounded y) hBytes)
+  have hEncEq : codec.format.encode x = codec.format.encode y := by
+    rw [List.eq_nil_of_length_eq_zero hx0, List.eq_nil_of_length_eq_zero hy0]
+  have hRx := hRt x []
+  have hRy := hRt y []
+  rw [hEncEq] at hRx
+  have hSome := hRx.symm.trans hRy
+  exact congrArg Prod.fst (Option.some.inj hSome)
+
+theorem polyCodecWithin_zero_experienceFree_and_reactive {iface : PolyInterface}
+    {agent : PolyAgent iface} {maxEnc maxDec maxMem : Nat}
+    (hZero : PolyCodecWithin agent 0 maxEnc maxDec maxMem) :
+    PolyExperienceFree agent ∧ PolyReactive agent := by
+  have : Subsingleton agent.Memory := polyCodecWithin_zero_subsingleton hZero
+  exact ⟨⟨id, fun _ _ => Subsingleton.elim _ _⟩,
+    ⟨fun p => (agent.act agent.initial p).1, fun m p => by rw [Subsingleton.elim m agent.initial]⟩⟩
+
+private theorem polyCodecWithin_oneByte_embed_fin256 {iface : PolyInterface}
+    {agent : PolyAgent iface} {maxEnc maxDec maxMem : Nat}
+    (hOne : PolyCodecWithin agent 1 maxEnc maxDec maxMem) :
+    Nonempty (agent.Memory ↪ Fin 256) := by
+  rcases hOne with ⟨_, codec, hBytes, _, _, _, _⟩
+  have hRt : ∀ (a : agent.Memory) (suffix : List UInt8),
+      codec.format.decode (codec.format.encode a ++ suffix) = some (a, suffix) := by
+    intro a suffix
+    have h := ExactCodec.roundtrip_exact codec a suffix
+    rwa [codec.encodeMatches, codec.decodeMatches] at h
+  by_cases hEmpty : ∃ x : agent.Memory, codec.format.encode x = []
+  · obtain ⟨x0, hx0⟩ := hEmpty
+    have hSub : ∀ x y : agent.Memory, x = y := fun x y => by
+      have hRx := hRt x0 (codec.format.encode x)
+      have hRy := hRt x []
+      rw [hx0, List.nil_append] at hRx
+      rw [List.append_nil] at hRy
+      have hxEq : x0 = x := congrArg Prod.fst (Option.some.inj (hRx.symm.trans hRy))
+      have hRx2 := hRt x0 (codec.format.encode y)
+      have hRy2 := hRt y []
+      rw [hx0, List.nil_append] at hRx2
+      rw [List.append_nil] at hRy2
+      have hyEq : x0 = y := congrArg Prod.fst (Option.some.inj (hRx2.symm.trans hRy2))
+      exact hxEq.symm.trans hyEq
+    exact ⟨⟨fun _ => ⟨0, by decide⟩, fun x y _ => hSub x y⟩⟩
+  · have hLen1 : ∀ x : agent.Memory, ∃ b : UInt8, codec.format.encode x = [b] := fun x => by
+      have hLe : (codec.format.encode x).length ≤ 1 := Nat.le_trans (codec.encodedBounded x) hBytes
+      cases hList : codec.format.encode x with
+      | nil => exact False.elim (hEmpty ⟨x, hList⟩)
+      | cons b rest =>
+        cases rest with
+        | nil => exact ⟨b, rfl⟩
+        | cons _ _ =>
+          rw [hList] at hLe
+          simp at hLe
+    let enc : agent.Memory → Fin 256 := fun x =>
+      let b := Classical.choose (hLen1 x)
+      ⟨b.toNat, b.toBitVec.isLt⟩
+    refine ⟨⟨enc, fun x y hEq => ?_⟩⟩
+    have hNatEq : (Classical.choose (hLen1 x)).toNat = (Classical.choose (hLen1 y)).toNat :=
+      congrArg Fin.val hEq
+    have hByteEq : Classical.choose (hLen1 x) = Classical.choose (hLen1 y) :=
+      UInt8.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq hNatEq)
+    have hEncEq : codec.format.encode x = codec.format.encode y := by
+      rw [Classical.choose_spec (hLen1 x), Classical.choose_spec (hLen1 y), hByteEq]
+    have hRx := hRt x []
+    have hRy := hRt y []
+    rw [hEncEq] at hRx
+    exact congrArg Prod.fst (Option.some.inj (hRx.symm.trans hRy))
+
+private theorem fin_surjective_of_injective {n : ℕ} {f : Fin n → Fin n}
+    (hInj : Function.Injective f) : Function.Surjective f := by
+  intro y
+  let g : ℕ → ℕ := fun k => if h : k < n then (f ⟨k, h⟩).val else 0
+  let S : Finset ℕ := (Finset.range n).image g
+  have hSub : S ⊆ Finset.range n := by
+    intro v hv
+    rcases Finset.mem_image.mp hv with ⟨k, hk, rfl⟩
+    have hkLt : k < n := Finset.mem_range.mp hk
+    exact Finset.mem_range.mpr (by simp only [g, hkLt, ↓reduceDIte]; exact (f ⟨k, hkLt⟩).isLt)
+  have hInjOn : Set.InjOn g (Finset.range n) := by
+    intro k1 hk1 k2 hk2 hEq
+    have h1 : k1 < n := Finset.mem_range.mp hk1
+    have h2 : k2 < n := Finset.mem_range.mp hk2
+    simp only [g, h1, h2, ↓reduceDIte] at hEq
+    exact congrArg Fin.val (hInj (Fin.ext hEq))
+  have hCard : (Finset.range n).card ≤ S.card := by
+    rw [Finset.card_image_of_injOn hInjOn]
+  have hEqSet : S = Finset.range n := Finset.eq_of_subset_of_card_le hSub hCard
+  have hyMem : y.val ∈ S := hEqSet.symm ▸ Finset.mem_range.mpr y.isLt
+  rcases Finset.mem_image.mp hyMem with ⟨k, hk, hgk⟩
+  have hkLt : k < n := Finset.mem_range.mp hk
+  simp only [g, hkLt, ↓reduceDIte] at hgk
+  exact ⟨⟨k, hkLt⟩, Fin.ext hgk⟩
+
+def oneBytePiface : PolyInterface where
+  maxActions := ⟨256, by decide⟩
+  maxTokens := 1
+  maxScalars := 0
+  signalCount := 0
+
+private def oneByteFin256Codec : ExactCodec (Fin 256) Unit where
+  format := Format.fin 1 256
+  exact := Format.fin_exact 1 256 (by decide)
+  budget :=
+    { maxBytes := 1
+      encodeWorkBound := 1
+      decodeWorkBound := 1
+      memoryBoundBytes := 1 }
+  encodedBounded x := by
+    have hLen : ((Format.fin 1 256).encode x).length = 1 := by
+      simp [Format.fin, Format.filterMap, Codec.format, wordCodec, encodeNat_length]
+    exact le_of_eq hLen
+  encodeCosted x := CostedWith.op () ((Format.fin 1 256).encode x)
+  decodeCosted bytes := CostedWith.op () ((Format.fin 1 256).decode bytes)
+  encodeMatches x := CostedWith.op_val () ((Format.fin 1 256).encode x)
+  decodeMatches bytes := CostedWith.op_val () ((Format.fin 1 256).decode bytes)
+  encodeWork κ := κ ()
+  decodeWork κ := κ ()
+  encodeWithin κ x := CostedWith.op_within () ((Format.fin 1 256).encode x) κ
+  decodeWithin κ bytes := CostedWith.op_within () ((Format.fin 1 256).decode bytes) κ
+  encodeUnitBound := le_rfl
+  decodeUnitBound := le_rfl
+
+theorem trackB_oneByte_zeroPostCutoff_refuted_by_polyFreezeAt :
+    ∃ (task : PolyTask oneBytePiface) (learner : PolyAgent oneBytePiface),
+      PolyCodecWithin learner 1 1 1 1 ∧
+      PolyDeterministicMeets task ⟨fun _ : Unit => learner⟩ ∧
+      (∀ rival, PolyExperienceFree rival → PolyDeterministicFails task rival) ∧
+      (∀ rival, PolyReactive rival → PolyDeterministicFails task rival) ∧
+      (∀ (rival : PolyAgent oneBytePiface) (maxEnc maxDec maxMem : Nat),
+        PolyCodecWithin rival 1 maxEnc maxDec maxMem →
+        PolyFreezesWithWindowOnClass task.family rival 2 0 →
+        PolyDeterministicFails task rival) ∧
+      PolyMeetsSingle task (polyFreezeAt 2 learner) ∧
+      ∀ (spec : TrackBRungSpec Unit oneBytePiface)
+        (candidate : TrackBCandidate Unit oneBytePiface),
+        spec.task = task →
+        spec.cutoff = 2 →
+        1 ≤ spec.maxBytes →
+        1 ≤ spec.maxEncodeWork →
+        1 ≤ spec.maxDecodeWork →
+        1 ≤ spec.maxMemoryBytes →
+        ¬ TrackBRungStatement spec candidate := by
+  let cuePercept : Fin 256 → PolyPercept oneBytePiface := fun i =>
+    { obs := ⟨[⟨0, i.val.toUInt64⟩], le_rfl, #v[], #v[]⟩
+      available := ActionMask.all oneBytePiface.maxActions
+      reward := .zero
+      signals := #v[] }
+  let quietPercept : PolyPercept oneBytePiface :=
+    { obs := ⟨[⟨1, 0⟩], le_rfl, #v[], #v[]⟩
+      available := ActionMask.all oneBytePiface.maxActions
+      reward := .zero
+      signals := #v[] }
+  let world : Fin 256 → PolyWorld oneBytePiface := fun i =>
+    { State := ℕ
+      step t _ := t + 1
+      percept t := if t = 0 then cuePercept i else quietPercept }
+  have hUInt64Val : ∀ i : Fin 256, i.val.toUInt64.toNat = i.val := fun i => by
+    have hLt : i.val < UInt64.size := Nat.lt_trans i.isLt (by decide)
+    exact Nat.mod_eq_of_lt hLt
+  have hWorldIdxEq : ∀ {a b : Fin 256}, world a = world b → a = b := by
+    intro a b hw
+    have hP := congrFun (eq_of_heq (PolyWorld.mk.inj hw).2.2) 0
+    have hTok := congrArg (fun p : PolyPercept oneBytePiface => p.obs.tokens) hP
+    dsimp only [world, cuePercept] at hTok
+    have hHead : (⟨0, a.val.toUInt64⟩ : Features.SensorWord) = ⟨0, b.val.toUInt64⟩ :=
+      (List.cons.inj hTok).1
+    have hVal : a.val.toUInt64 = b.val.toUInt64 := congrArg Features.SensorWord.value hHead
+    have hNat : a.val = b.val := by
+      rw [← hUInt64Val a, ← hUInt64Val b, hVal]
+    exact Fin.ext hNat
+  let task : PolyTask oneBytePiface :=
+    { family := ⟨Fin 256, world, fun _ => 0⟩
+      horizon := 3
+      Goal i tr := (tr 2).2 = i
+      withinHorizon _ tr₁ tr₂ hEq h := by rw [← hEq 2 (by decide)]; exact h
+      sameWorld first second hw _ _ h := by
+        have hEq := hWorldIdxEq hw
+        subst hEq
+        exact h }
+  let learner : PolyAgent oneBytePiface :=
+    { Memory := Fin 256
+      initial := ⟨0, by decide⟩
+      act mem p :=
+        let nextMem : Fin 256 :=
+          match p.obs.tokens with
+          | w :: _ =>
+            if w.channel == 0 then
+              if h : w.value.toNat < 256 then ⟨w.value.toNat, h⟩ else mem
+            else mem
+          | [] => mem
+        (chooseLegal p.available mem, nextMem)
+      legal _ p := chooseLegal_allowed p.available _ }
+  have hLearnerWithin : PolyCodecWithin learner 1 1 1 1 :=
+    ⟨Unit, oneByteFin256Codec, le_rfl, le_rfl, le_rfl, le_rfl, le_rfl⟩
+  have hWorldState : ∀ (i : Fin 256) (ag : PolyAgent oneBytePiface) (t : ℕ),
+      PolyKernel.stateAt (world i) ag 0 t = t := by
+    intro i ag t
+    induction t with
+    | zero => rfl
+    | succ t ih =>
+      change PolyKernel.stateAt (world i) ag 0 t + 1 = t + 1
+      rw [ih]
+  have hLearnerStep0 : ∀ i : Fin 256,
+      PolyKernel.loop (world i) learner 0 1 = (1, i) := fun i => by
+    have hVal : i.val.toUInt64.toNat = i.val := hUInt64Val i
+    have hLt : i.val.toUInt64.toNat < 256 := hVal.symm ▸ i.isLt
+    change (1, if h : i.val.toUInt64.toNat < 256 then ⟨i.val.toUInt64.toNat, h⟩ else ⟨0, by decide⟩)
+      = (1, i)
+    simp only [hLt, ↓reduceDIte]
+    exact Prod.ext rfl (Fin.ext hVal)
+  have hLearnerStep1 : ∀ i : Fin 256,
+      PolyKernel.loop (world i) learner 0 2 = (2, i) := fun i => by
+    change PolyKernel.interact (world i) learner (PolyKernel.loop (world i) learner 0 1) = (2, i)
+    rw [hLearnerStep0 i]
+    rfl
+  have hLearnerMeets : PolyMeetsSingle task learner := fun i => by
+    change PolyKernel.actionAt (world i) learner 0 2 = i
+    unfold PolyKernel.actionAt PolyKernel.memoryAt PolyKernel.perceptAt PolyKernel.stateAt
+    rw [hLearnerStep1 i]
+    exact chooseLegal_all (iface := oneBytePiface) i
+  have hFreezeMeets : PolyMeetsSingle task (polyFreezeAt 2 learner) := fun i => by
+    have hEq := polyFreezeAt_trace_eq_polyFreezeWindowAt (world i) 0 2 learner
+    change (polyTraceOf (world i) (polyFreezeAt 2 learner) 0 2).2 = i
+    rw [hEq]
+    have hLoop2 := polyFreezeWindowAt_loop_le (world i) 0 2 0 learner
+      (fun mem _ _ curr => (learner.act mem curr).1)
+      (fun mem _ _ curr => learner.legal mem curr) le_rfl
+    change (PolyKernel.actionAt (world i)
+      (polyFreezeWindowAt 2 0 learner (fun mem _ _ curr => (learner.act mem curr).1)
+        (fun mem _ _ curr => learner.legal mem curr)) 0 2) = i
+    unfold PolyKernel.actionAt PolyKernel.memoryAt PolyKernel.perceptAt PolyKernel.stateAt
+    rw [hLoop2]
+    change (learner.act (PolyKernel.memoryAt (world i) learner 0 2)
+      ((world i).percept (PolyKernel.stateAt (world i) learner 0 2))).1 = i
+    exact hLearnerMeets i
+  have hFrozen0Fail : ∀ rival,
+      PolyFreezesWithWindowFrom rival rival.initial 0 →
+      PolyDeterministicFails task rival := by
+    intro rival hFroz
+    apply Classical.byContradiction
+    intro hNoFail
+    have h0 : PolyKernel.actionAt (world ⟨0, by decide⟩) rival 0 2 = ⟨0, by decide⟩ :=
+      Classical.byContradiction fun h => hNoFail ⟨⟨0, by decide⟩, h⟩
+    have h1 : PolyKernel.actionAt (world ⟨1, by decide⟩) rival 0 2 = ⟨1, by decide⟩ :=
+      Classical.byContradiction fun h => hNoFail ⟨⟨1, by decide⟩, h⟩
+    have hRespEq :
+        PolyKernel.response (rival.resume rival.initial)
+          (PolyKernel.perceptAt (world ⟨0, by decide⟩) rival 0) 2 =
+        PolyKernel.response (rival.resume rival.initial)
+          (PolyKernel.perceptAt (world ⟨1, by decide⟩) rival 0) 2 := by
+      refine (polyFreezesWithWindowFrom_iff_recentAgree.mp hFroz) _ _ 2 fun k hle hwin => ?_
+      have hk2 : k = 2 := by omega
+      subst hk2
+      unfold PolyKernel.perceptAt
+      rw [hWorldState ⟨0, by decide⟩ rival 2, hWorldState ⟨1, by decide⟩ rival 2]
+      rfl
+    have hActEq : PolyKernel.actionAt (world ⟨0, by decide⟩) rival 0 2 =
+        PolyKernel.actionAt (world ⟨1, by decide⟩) rival 0 2 := by
+      rw [PolyKernel.actionAt_response, PolyKernel.actionAt_response]
+      exact hRespEq
+    rw [h0, h1] at hActEq
+    exact absurd (congrArg Fin.val hActEq) (by decide)
+  have hOneByteInternalFail : ∀ (rival : PolyAgent oneBytePiface) (maxEnc maxDec maxMem : Nat),
+      PolyCodecWithin rival 1 maxEnc maxDec maxMem →
+      PolyFreezesWithWindowOnClass task.family rival 2 0 →
+      PolyDeterministicFails task rival := by
+    intro rival maxEnc maxDec maxMem hCod hFroz
+    apply Classical.byContradiction
+    intro hNoFail
+    have hAll : ∀ i : Fin 256, PolyKernel.actionAt (world i) rival 0 2 = i := fun i =>
+      Classical.byContradiction fun h => hNoFail ⟨i, h⟩
+    have hMemInj :
+        Function.Injective (fun i : Fin 256 => PolyKernel.memoryAt (world i) rival 0 2) := by
+        intro i1 i2 hEq
+        dsimp only at hEq
+        have hActEq : PolyKernel.actionAt (world i1) rival 0 2 =
+            PolyKernel.actionAt (world i2) rival 0 2 := by
+          unfold PolyKernel.actionAt PolyKernel.perceptAt
+          rw [hEq, hWorldState i1 rival 2, hWorldState i2 rival 2]
+          rfl
+        rw [hAll i1, hAll i2] at hActEq
+        exact hActEq
+    obtain ⟨⟨enc, hEncInj⟩⟩ := polyCodecWithin_oneByte_embed_fin256 hCod
+    have hCompInj :
+        Function.Injective (fun i : Fin 256 => enc (PolyKernel.memoryAt (world i) rival 0 2)) :=
+      fun _ _ h => hMemInj (hEncInj h)
+    obtain ⟨i0, hi0⟩ := fin_surjective_of_injective hCompInj (enc rival.initial)
+    have hInitEq : PolyKernel.memoryAt (world i0) rival 0 2 = rival.initial := hEncInj hi0
+    have hFrozInit : PolyFreezesWithWindowFrom rival rival.initial 0 := by
+      rw [← hInitEq]
+      exact hFroz i0
+    obtain ⟨idx, hIdxFail⟩ := hFrozen0Fail rival hFrozInit
+    exact hNoFail ⟨idx, hIdxFail⟩
+  refine ⟨task, learner, hLearnerWithin, fun _ => hLearnerMeets,
+    fun rival hFree =>
+      hFrozen0Fail rival (hFree.freezesWithWindowOnClass task.family 0 0 ⟨0, by decide⟩),
+    fun rival hReact =>
+      hFrozen0Fail rival (hReact.freezesWithWindowOnClass task.family 0 0 ⟨0, by decide⟩),
+    hOneByteInternalFail, hFreezeMeets, ?_⟩
+  intro spec candidate hTask hCut hB hE hD hM holds
+  have hFits : PolyCodecWithin learner spec.maxBytes spec.maxEncodeWork
+      spec.maxDecodeWork spec.maxMemoryBytes :=
+    ⟨Unit, oneByteFin256Codec, hB, hE, hD, hM, le_rfl⟩
+  have hSolves : PolyMeetsSingle spec.task (polyFreezeAt spec.cutoff learner) := by
+    rw [hTask, hCut]
+    exact hFreezeMeets
+  exact TrackBRungStatement.impossible_of_bounded_freezeAt_solver learner hFits hSolves holds
+
+structure TrackBPacHighProbSpec (iface : PolyInterface) where
+  scope : Frame2Scope
+  family : PolyWorldClass iface
+  horizon : ℚ → ℕ
+  Goal : (δ : ℚ) → (index : family.Index) →
+    (ℕ → (family.world index).State × PolyAction iface) → Prop
+  withinHorizon : ∀ (δ : ℚ) (index : family.Index)
+    (tr₁ tr₂ : ℕ → (family.world index).State × PolyAction iface),
+    (∀ t, t ≤ horizon δ → tr₁ t = tr₂ t) → Goal δ index tr₁ → Goal δ index tr₂
+  sameWorld : ∀ (δ : ℚ) (first second : family.Index)
+    (hw : family.world first = family.world second),
+    hw ▸ family.start first = family.start second →
+    ∀ trace : ℕ → (family.world first).State × PolyAction iface,
+      Goal δ first trace → Goal δ second (hw ▸ trace)
+  maxFailBound : ℚ
+  maxFailBoundPos : 0 < maxFailBound
+  maxFailBoundLtOne : maxFailBound < 1
+  Seed : ℚ → Type
+  dist : ∀ δ, 0 < δ → δ ≤ maxFailBound → SeedDist (Seed δ)
+  maxBytes : ℚ → Nat
+  maxEncodeWork : ℚ → Nat
+  maxDecodeWork : ℚ → Nat
+  maxMemoryBytes : ℚ → Nat
+  maxWorkPerStep : ℚ → Nat
+  cutoff : ℚ → ℕ
+  freezeWindow : ℚ → ℕ
+  beforeHorizon : ∀ δ, 0 < δ → δ ≤ maxFailBound → cutoff δ < horizon δ
+  requirePerceiving : Bool
+  publicSolvers : (δ : ℚ) → PolyPublicSolverClass iface
+    (fun agent => PolyCodecWithin agent (maxBytes δ) (maxEncodeWork δ)
+      (maxDecodeWork δ) (maxMemoryBytes δ))
+  constituents : PolyUncomposedConstituents iface
+  naiveWiring : (δ : ℚ) → PolySoundNaiveWiring iface
+    (fun agent => PolyCodecWithin agent (maxBytes δ) (maxEncodeWork δ)
+      (maxDecodeWork δ) (maxMemoryBytes δ))
+    constituents
+
+abbrev TrackBPacHighProbSpec.Within {iface : PolyInterface}
+    (pspec : TrackBPacHighProbSpec iface) (δ : ℚ) (agent : PolyAgent iface) : Prop :=
+  PolyCodecWithin agent (pspec.maxBytes δ) (pspec.maxEncodeWork δ)
+    (pspec.maxDecodeWork δ) (pspec.maxMemoryBytes δ)
+
+def TrackBPacHighProbSpec.highProbSpec {iface : PolyInterface}
+    (pspec : TrackBPacHighProbSpec iface) (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ pspec.maxFailBound) :
+    PolyHighProbSpec (pspec.Seed δ) iface pspec.family where
+  dist := pspec.dist δ hPos hLe
+  horizon := pspec.horizon δ
+  failBound := δ
+  failBoundPos := hPos
+  failBoundLtOne := lt_of_le_of_lt hLe pspec.maxFailBoundLtOne
+  Goal := pspec.Goal δ
+  withinHorizon := pspec.withinHorizon δ
+  sameWorld := pspec.sameWorld δ
+
+def TrackBPacHighProbSpec.atDelta {iface : PolyInterface}
+    (pspec : TrackBPacHighProbSpec iface) (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ pspec.maxFailBound) :
+    TrackBHighProbSpec (pspec.Seed δ) iface where
+  scope := pspec.scope
+  family := pspec.family
+  spec := pspec.highProbSpec δ hPos hLe
+  maxBytes := pspec.maxBytes δ
+  maxEncodeWork := pspec.maxEncodeWork δ
+  maxDecodeWork := pspec.maxDecodeWork δ
+  maxMemoryBytes := pspec.maxMemoryBytes δ
+  maxWorkPerStep := pspec.maxWorkPerStep δ
+  cutoff := pspec.cutoff δ
+  freezeWindow := pspec.freezeWindow δ
+  beforeHorizon := pspec.beforeHorizon δ hPos hLe
+  requirePerceiving := pspec.requirePerceiving
+  publicSolvers := pspec.publicSolvers δ
+  constituents := pspec.constituents
+  naiveWiring := pspec.naiveWiring δ
+
+structure TrackBPacHighProbStatement {iface : PolyInterface}
+    (pspec : TrackBPacHighProbSpec iface)
+    (candidate : ∀ δ, TrackBCandidate (pspec.Seed δ) iface) : Prop where
+  frame2 : PolyPacHighProbResult pspec.scope pspec.family pspec.horizon pspec.Goal
+    pspec.withinHorizon pspec.sameWorld pspec.maxFailBound pspec.Seed pspec.dist pspec.Within
+    pspec.cutoff pspec.freezeWindow pspec.requirePerceiving pspec.publicSolvers
+    pspec.constituents pspec.naiveWiring (fun δ => (candidate δ).seeded)
+  jointRelabelInvariant : ∀ (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ pspec.maxFailBound),
+    PolyJointRelabelHighProbInvariant (pspec.highProbSpec δ hPos hLe) (candidate δ).seeded
+  codecWithin : ∀ (δ : ℚ), 0 < δ → δ ≤ pspec.maxFailBound → ∀ seed : pspec.Seed δ,
+    ((candidate δ).codec seed).budget.maxBytes ≤ pspec.maxBytes δ ∧
+    ((candidate δ).codec seed).budget.encodeWorkBound ≤ pspec.maxEncodeWork δ ∧
+    ((candidate δ).codec seed).budget.decodeWorkBound ≤ pspec.maxDecodeWork δ ∧
+    ((candidate δ).codec seed).budget.memoryBoundBytes ≤ pspec.maxMemoryBytes δ ∧
+    ((candidate δ).codec seed).budget.maxBytes ≤ ((candidate δ).codec seed).budget.memoryBoundBytes
+  stepWorkWithin : ∀ (δ : ℚ), 0 < δ → δ ≤ pspec.maxFailBound → ∀ seed : pspec.Seed δ,
+    (candidate δ).stepWork seed (fun _ => 1) ≤ pspec.maxWorkPerStep δ
+
+theorem TrackBPacHighProbStatement.atDelta {iface : PolyInterface}
+    {pspec : TrackBPacHighProbSpec iface}
+    {candidate : ∀ δ, TrackBCandidate (pspec.Seed δ) iface}
+    (holds : TrackBPacHighProbStatement pspec candidate)
+    (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ pspec.maxFailBound) :
+    TrackBHighProbStatement (pspec.atDelta δ hPos hLe) (candidate δ) where
+  frame2 := holds.frame2.atDelta δ hPos hLe
+  jointRelabelInvariant := holds.jointRelabelInvariant δ hPos hLe
+  codecWithin := holds.codecWithin δ hPos hLe
+  stepWorkWithin := holds.stepWorkWithin δ hPos hLe
+
+theorem TrackBPacHighProbStatement.ofAtDelta {iface : PolyInterface}
+    {pspec : TrackBPacHighProbSpec iface}
+    {candidate : ∀ δ, TrackBCandidate (pspec.Seed δ) iface}
+    (hAll : ∀ (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ pspec.maxFailBound),
+      TrackBHighProbStatement (pspec.atDelta δ hPos hLe) (candidate δ)) :
+    TrackBPacHighProbStatement pspec candidate where
+  frame2 :=
+    { maxFailBoundPos := pspec.maxFailBoundPos
+      maxFailBoundLtOne := pspec.maxFailBoundLtOne
+      atDelta := fun δ hPos hLe => (hAll δ hPos hLe).frame2 }
+  jointRelabelInvariant := fun δ hPos hLe => (hAll δ hPos hLe).jointRelabelInvariant
+  codecWithin := fun δ hPos hLe => (hAll δ hPos hLe).codecWithin
+  stepWorkWithin := fun δ hPos hLe => (hAll δ hPos hLe).stepWorkWithin
+
+theorem TrackBPacHighProbStatement.refuses_unionRivalMixture {iface : PolyInterface}
+    {pspec : TrackBPacHighProbSpec iface}
+    {candidate : ∀ δ, TrackBCandidate (pspec.Seed δ) iface}
+    (holds : TrackBPacHighProbStatement pspec candidate)
+    (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ pspec.maxFailBound)
+    (hMix : IsPolyUnionRivalMixture pspec.scope pspec.family (pspec.Within δ) (pspec.cutoff δ)
+      (pspec.freezeWindow δ) pspec.requirePerceiving (pspec.publicSolvers δ) pspec.constituents
+      (pspec.naiveWiring δ) (pspec.dist δ hPos hLe) (candidate δ).seeded) : False :=
+  (holds.atDelta δ hPos hLe).refuses_unionRivalMixture hMix
+
+theorem TrackBPacHighProbStatement.refuses_experienceFree {iface : PolyInterface}
+    {pspec : TrackBPacHighProbSpec iface}
+    {candidate : ∀ δ, TrackBCandidate (pspec.Seed δ) iface}
+    (holds : TrackBPacHighProbStatement pspec candidate)
+    (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ pspec.maxFailBound)
+    (hFree : ∀ seed ∈ (pspec.dist δ hPos hLe).support,
+      PolyExperienceFree ((candidate δ).seeded.agent seed)) : False :=
+  (holds.atDelta δ hPos hLe).refuses_experienceFree hFree
+
+theorem TrackBPacHighProbStatement.refuses_reactive {iface : PolyInterface}
+    {pspec : TrackBPacHighProbSpec iface}
+    {candidate : ∀ δ, TrackBCandidate (pspec.Seed δ) iface}
+    (holds : TrackBPacHighProbStatement pspec candidate)
+    (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ pspec.maxFailBound)
+    (hReact : ∀ seed ∈ (pspec.dist δ hPos hLe).support,
+      PolyReactive ((candidate δ).seeded.agent seed)) : False :=
+  (holds.atDelta δ hPos hLe).refuses_reactive hReact
+
+theorem TrackBPacHighProbStatement.refuses_rewardOnly {iface : PolyInterface}
+    {pspec : TrackBPacHighProbSpec iface}
+    {candidate : ∀ δ, TrackBCandidate (pspec.Seed δ) iface}
+    (holds : TrackBPacHighProbStatement pspec candidate)
+    (hPerc : pspec.requirePerceiving = true)
+    (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ pspec.maxFailBound)
+    (hBlind : ∀ seed ∈ (pspec.dist δ hPos hLe).support,
+      PolyRunsAsRewardOnly pspec.family ((candidate δ).seeded.agent seed)) : False :=
+  (holds.atDelta δ hPos hLe).refuses_rewardOnly hPerc hBlind
+
+theorem TrackBPacHighProbStatement.refuses_frozenWithWindow_le {iface : PolyInterface}
+    {pspec : TrackBPacHighProbSpec iface}
+    {candidate : ∀ δ, TrackBCandidate (pspec.Seed δ) iface}
+    (holds : TrackBPacHighProbStatement pspec candidate)
+    (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ pspec.maxFailBound)
+    (hFroz : ∀ seed ∈ (pspec.dist δ hPos hLe).support,
+      ∃ t ≤ pspec.cutoff δ, ∃ w ≤ pspec.freezeWindow δ,
+        PolyFreezesWithWindowOnClass pspec.family ((candidate δ).seeded.agent seed) t w) : False :=
+  (holds.atDelta δ hPos hLe).refuses_frozenWithWindow_le hFroz
+
+theorem TrackBPacHighProbStatement.refuses_publicSolver {iface : PolyInterface}
+    {pspec : TrackBPacHighProbSpec iface}
+    {candidate : ∀ δ, TrackBCandidate (pspec.Seed δ) iface}
+    (holds : TrackBPacHighProbStatement pspec candidate)
+    (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ pspec.maxFailBound)
+    (hPub : IsPolyPublicSolverMixture (pspec.publicSolvers δ) (pspec.dist δ hPos hLe)
+      (candidate δ).seeded) : False :=
+  (holds.atDelta δ hPos hLe).refuses_publicSolver hPub
+
+theorem TrackBPacHighProbStatement.refuses_constituent {iface : PolyInterface}
+    {pspec : TrackBPacHighProbSpec iface}
+    {candidate : ∀ δ, TrackBCandidate (pspec.Seed δ) iface}
+    (holds : TrackBPacHighProbStatement pspec candidate)
+    (hScope : pspec.scope = .compositional)
+    (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ pspec.maxFailBound)
+    (hConst : IsPolyConstituentMixture pspec.constituents (pspec.dist δ hPos hLe)
+      (candidate δ).seeded) : False :=
+  (holds.atDelta δ hPos hLe).refuses_constituent hScope hConst
+
+theorem TrackBPacHighProbStatement.refuses_naiveWiring {iface : PolyInterface}
+    {pspec : TrackBPacHighProbSpec iface}
+    {candidate : ∀ δ, TrackBCandidate (pspec.Seed δ) iface}
+    (holds : TrackBPacHighProbStatement pspec candidate)
+    (hScope : pspec.scope = .compositional)
+    (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ pspec.maxFailBound)
+    (hWire : IsPolyNaiveWiringMixture (pspec.naiveWiring δ) (pspec.dist δ hPos hLe)
+      (candidate δ).seeded) : False :=
+  (holds.atDelta δ hPos hLe).refuses_naiveWiring hScope hWire
+
+theorem TrackBPacHighProbStatement.refuses_parallelProduct {iface : PolyInterface}
+    {pspec : TrackBPacHighProbSpec iface}
+    {candidate : ∀ δ, TrackBCandidate (pspec.Seed δ) iface}
+    (holds : TrackBPacHighProbStatement pspec candidate)
+    (hScope : pspec.scope = .compositional)
+    (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ pspec.maxFailBound)
+    (hProd : IsPolyParallelProductMixture pspec.constituents (pspec.dist δ hPos hLe)
+      (candidate δ).seeded) : False :=
+  (holds.atDelta δ hPos hLe).refuses_parallelProduct hScope hProd
+
+theorem TrackBPacHighProbStatement.refuses_disjointUnion {iface : PolyInterface}
+    {pspec : TrackBPacHighProbSpec iface}
+    {candidate : ∀ δ, TrackBCandidate (pspec.Seed δ) iface}
+    (holds : TrackBPacHighProbStatement pspec candidate)
+    (hScope : pspec.scope = .compositional)
+    (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ pspec.maxFailBound)
+    (hDecomp : PolyHighProbDisjointUnionDecomposable (pspec.highProbSpec δ hPos hLe)
+      pspec.constituents) : False :=
+  (holds.atDelta δ hPos hLe).refuses_disjointUnion hScope hDecomp
+
+theorem TrackBPacHighProbStatement.refuses_factorized {iface : PolyInterface}
+    {pspec : TrackBPacHighProbSpec iface}
+    {candidate : ∀ δ, TrackBCandidate (pspec.Seed δ) iface}
+    (holds : TrackBPacHighProbStatement pspec candidate)
+    (hScope : pspec.scope = .compositional)
+    (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ pspec.maxFailBound)
+    {RivalSeed : Type} (rivalDist : SeedDist RivalSeed)
+    (split : PolyHighProbParallelChannelFactorization
+      ((pspec.highProbSpec δ hPos hLe).withDist rivalDist) pspec.constituents) : False :=
+  (holds.atDelta δ hPos hLe).refuses_factorized hScope rivalDist split
+
+theorem TrackBPacHighProbStatement.fixedGoal_finite_collapses_to_det {iface : PolyInterface}
+    {pspec : TrackBPacHighProbSpec iface}
+    {candidate : ∀ δ, TrackBCandidate (pspec.Seed δ) iface}
+    (holds : TrackBPacHighProbStatement pspec candidate)
+    {M : ℕ} (enum : Fin M → pspec.family.Index) (surj : Function.Surjective enum)
+    {Goal0 : (index : pspec.family.Index) →
+      (ℕ → (pspec.family.world index).State × PolyAction iface) → Prop}
+    (hConstGoal : ∀ δ, pspec.Goal δ = Goal0) :
+    ∃ (δ : ℚ) (s : pspec.Seed δ), ∀ index : pspec.family.Index,
+      Goal0 index (polyTraceOf (pspec.family.world index) ((candidate δ).seeded.agent s)
+        (pspec.family.start index)) := by
+  refine polyFixedHorizon_pac_finite_collapses_to_det enum surj pspec.maxFailBoundPos
+    (dist := pspec.dist) (candidate := fun δ => (candidate δ).seeded)
+    fun δ hPos hLe index => ?_
+  have hMet := (holds.frame2.atDelta δ hPos hLe).candidateMeets index
+  simpa [hConstGoal δ] using hMet
+
+theorem inhabited_pacHighProb_draft :
+    ∃ (pspec : TrackBPacHighProbSpec draftPolyInterface)
+      (candidate : ∀ δ, TrackBCandidate (pspec.Seed δ) draftPolyInterface),
+      TrackBPacHighProbStatement pspec candidate ∧
+      (∀ N : ℕ, ∃ δ : ℚ, 0 < δ ∧ δ ≤ pspec.maxFailBound ∧ N ≤ pspec.horizon δ) ∧
+      ∀ (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ pspec.maxFailBound),
+        ∃ i : pspec.family.Index,
+          0 < (pspec.dist δ hPos hLe).failProb (fun s =>
+            ¬ pspec.Goal δ i
+              (polyTraceOf (pspec.family.world i) ((candidate δ).seeded.agent s)
+                (pspec.family.start i))) ∧
+          (pspec.dist δ hPos hLe).failProb (fun s =>
+            ¬ pspec.Goal δ i
+              (polyTraceOf (pspec.family.world i) ((candidate δ).seeded.agent s)
+                (pspec.family.start i))) = δ := by
+  let Within : PolyAgent draftPolyInterface → Prop :=
+    fun agent => PolyCodecWithin agent 2 2 2 2
+  have hConstWithin : Within draftConstPolyAgent :=
+    ⟨Unit, unitExactCodec, Nat.zero_le 2, Nat.le_succ 1, Nat.le_succ 1, Nat.zero_le 2, le_rfl⟩
+  have hLearnerWithin : Within draftLearner :=
+    ⟨Unit, boolPairExactCodec, le_rfl, le_rfl, le_rfl, le_rfl, le_rfl⟩
+  let publicSolvers : PolyPublicSolverClass draftPolyInterface Within :=
+    { Params := Unit
+      Admissible := fun _ => True
+      nonempty := ⟨(), trivial⟩
+      solver := fun _ => draftConstPolyAgent
+      within := fun _ _ => hConstWithin }
+  let constituents : PolyUncomposedConstituents draftPolyInterface :=
+    { ConstituentId := Empty
+      agent := fun e => nomatch e }
+  let naiveWiring : PolySoundNaiveWiring draftPolyInterface Within constituents :=
+    { Params := Unit
+      Admissible := fun _ => True
+      nonempty := ⟨(), trivial⟩
+      members := fun _ => []
+      wire := fun _ _ => draftConstPolyAgent
+      within := fun _ _ => hConstWithin }
+  let task := polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept
+  let horizon : ℚ → ℕ := fun δ => 6 + δ.den
+  let pspec : TrackBPacHighProbSpec draftPolyInterface :=
+    { scope := .monolithicTrackB
+      family := polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept
+      horizon := horizon
+      Goal := fun _ => task.Goal
+      withinHorizon := fun δ idx tr₁ tr₂ hEq hG =>
+        task.withinHorizon idx tr₁ tr₂
+          (fun t ht => hEq t (Nat.le_trans ht (Nat.le_add_right 6 δ.den))) hG
+      sameWorld := fun _ => task.sameWorld
+      maxFailBound := (1 : ℚ) / 4
+      maxFailBoundPos := quarter_bounds.1
+      maxFailBoundLtOne := quarter_bounds.2.2
+      Seed := fun _ => Bool
+      dist := fun δ hPos hLe => skewedBoolDist δ hPos (lt_of_le_of_lt hLe quarter_bounds.2.2)
+      maxBytes := fun _ => 2
+      maxEncodeWork := fun _ => 2
+      maxDecodeWork := fun _ => 2
+      maxMemoryBytes := fun _ => 2
+      maxWorkPerStep := fun _ => 1
+      cutoff := fun _ => 2
+      freezeWindow := fun _ => 1
+      beforeHorizon := fun δ _ _ =>
+        Nat.lt_of_lt_of_le (by decide : 2 < 6) (Nat.le_add_right 6 δ.den)
+      requirePerceiving := false
+      publicSolvers := fun _ => publicSolvers
+      constituents := constituents
+      naiveWiring := fun _ => naiveWiring }
+  have hConstFree : PolyExperienceFree draftConstPolyAgent := ⟨id, fun _ _ => rfl⟩
+  have hConstDetFail : PolyDeterministicFails task draftConstPolyAgent :=
+    polyDelayedTwoPhaseHitTask_freezesWindow_fails draftQuietPercept draftHitPercept
+      draftConstPolyAgent (w := 0) (Nat.zero_le 1)
+      (hConstFree.freezesWithWindowOnClass
+        (polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept) 2 0)
+  have hAtDelta : ∀ (δ : ℚ) (hPos : 0 < δ) (hLe : δ ≤ pspec.maxFailBound),
+      TrackBHighProbStatement (pspec.atDelta δ hPos hLe) draftStochasticCandidate := by
+    intro δ hPos hLe
+    have hLtHalf : δ < (1 : ℚ) / 2 := lt_of_le_of_lt hLe quarter_bounds.2.1
+    have hLtOne : δ < 1 := lt_of_le_of_lt hLe quarter_bounds.2.2
+    have hJoint : PolyJointRelabelHighProbInvariant (pspec.highProbSpec δ hPos hLe)
+        draftStochasticCandidate.seeded := by
+      intro π σ secret
+      change (skewedBoolDist δ hPos hLtOne).failProb (fun b =>
+        ¬ (PolyKernel.stateAt
+            (permutePolyWorld π (relabelPolyWorld σ
+              (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept secret)))
+            (draftStochasticCandidate.seeded.agent b) (0, false) 6).2 = true) ≤ δ
+      have hWin := draftLearner_delayed_joint_solves π σ secret
+      by_cases hConst : (PolyKernel.stateAt
+          (permutePolyWorld π (relabelPolyWorld σ
+            (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept secret)))
+          draftConstPolyAgent (0, false) 6).2 = true
+      · rw [skewedBoolDist_failProb_none δ hPos hLtOne _
+          (not_not.mpr hWin) (not_not.mpr hConst)]
+        exact le_of_lt hPos
+      · rw [skewedBoolDist_failProb_trueOnly δ hPos hLtOne _ (not_not.mpr hWin) hConst]
+    have hNotMeetsOfDetFail : ∀ (RivalSeed : Type) (rivalDist : SeedDist RivalSeed)
+        (rival : SeededPolyAgent RivalSeed draftPolyInterface),
+        (∀ seed ∈ rivalDist.support, PolyDeterministicFails task (rival.agent seed)) →
+        ¬ PolyMeetsHighProb ((pspec.highProbSpec δ hPos hLe).withDist rivalDist) rival := by
+      intro RivalSeed rivalDist rival hFail hMet
+      have hF : rivalDist.failProb (fun s =>
+          ¬ task.Goal false
+              (polyTraceOf (task.family.world false) (rival.agent s) (task.family.start false))) ≤
+          δ := hMet false
+      have hT : rivalDist.failProb (fun s =>
+          ¬ task.Goal true
+              (polyTraceOf (task.family.world true) (rival.agent s) (task.family.start true))) ≤
+          δ := hMet true
+      have hOneLe : (1 : ℚ) ≤ δ + δ := by
+        calc (1 : ℚ) = rivalDist.failProb (fun _ => True) := rivalDist.failProb_univ.symm
+          _ ≤ rivalDist.failProb (fun s =>
+                ¬ task.Goal false
+                    (polyTraceOf (task.family.world false) (rival.agent s)
+                      (task.family.start false)) ∨
+                ¬ task.Goal true
+                    (polyTraceOf (task.family.world true) (rival.agent s)
+                      (task.family.start true))) := by
+              refine rivalDist.failProb_mono fun s hs _ => ?_
+              obtain ⟨idx, hIdxFail⟩ := hFail s hs
+              cases idx
+              · exact Or.inl hIdxFail
+              · exact Or.inr hIdxFail
+          _ ≤ rivalDist.failProb (fun s =>
+                ¬ task.Goal false
+                    (polyTraceOf (task.family.world false) (rival.agent s)
+                      (task.family.start false))) +
+              rivalDist.failProb (fun s =>
+                ¬ task.Goal true
+                    (polyTraceOf (task.family.world true) (rival.agent s)
+                      (task.family.start true))) :=
+              rivalDist.failProb_union_le _ _
+          _ ≤ δ + δ := add_le_add hF hT
+      have hSumLt : δ + δ < 1 := by
+        have h1 : δ + δ < (1 : ℚ) / 2 + (1 : ℚ) / 2 := add_lt_add hLtHalf hLtHalf
+        rw [← add_div, one_add_one_eq_two, div_self (ne_of_gt two_pos_rat)] at h1
+        exact h1
+      exact not_lt_of_ge hOneLe hSumLt
+    exact
+      { frame2 :=
+          { beforeHorizon := pspec.beforeHorizon δ hPos hLe
+            candidateMeets := hJoint.toMeets
+            candidateWithin := fun b => by
+              cases b
+              · exact hLearnerWithin
+              · exact hConstWithin
+            beatsUnionRivalMixture := fun _ rivalDist rival hMix =>
+              hNotMeetsOfDetFail _ rivalDist rival fun seed hs =>
+                delayedTwoPhase_activeRival_detFail (hMix seed hs)
+                  (fun _ _ => hConstDetFail)
+                  (fun h => Frame2Scope.noConfusion h) (fun h => Frame2Scope.noConfusion h)
+                  (fun h => Frame2Scope.noConfusion h)
+            constituentsDistinct := fun h => Frame2Scope.noConfusion h
+            naiveWiringCovers := fun h => Frame2Scope.noConfusion h
+            nonDecomposable := fun h => Frame2Scope.noConfusion h
+            nonFactorized := fun h => Frame2Scope.noConfusion h }
+        jointRelabelInvariant := hJoint
+        codecWithin := fun b => by
+          cases b
+          · exact ⟨le_rfl, le_rfl, le_rfl, le_rfl, le_rfl⟩
+          · exact ⟨Nat.zero_le 2, Nat.le_succ 1, Nat.le_succ 1, Nat.zero_le 2, le_rfl⟩
+        stepWorkWithin := fun _ => le_rfl }
+  refine ⟨pspec, fun _ => draftStochasticCandidate,
+    TrackBPacHighProbStatement.ofAtDelta hAtDelta,
+    fun N => ?_,
+    fun δ hPos hLe => ?_⟩
+  · let q : ℕ := N + 4
+    let δ : ℚ := { num := 1, den := q, den_nz := by omega, reduced := Nat.coprime_one_left q }
+    have hDeltaEq : δ = (1 : ℚ) / (q : ℚ) := by
+      rw [← Rat.num_div_den δ]
+      simp [δ]
+    have hQPos : (0 : ℚ) < (q : ℚ) := Nat.cast_pos.mpr (by omega)
+    have hDeltaPos : 0 < δ := by
+      rw [hDeltaEq]
+      exact div_pos zero_lt_one hQPos
+    have hFourLeQ : (4 : ℚ) ≤ (q : ℚ) := by
+      have h4 : (4 : ℕ) ≤ q := by omega
+      exact_mod_cast h4
+    have hDeltaLe : δ ≤ (1 : ℚ) / 4 := by
+      rw [hDeltaEq, div_le_iff₀ hQPos]
+      have h4Pos : (0 : ℚ) < 4 := by exact_mod_cast (by decide : (0 : ℕ) < 4)
+      calc (1 : ℚ) = ((1 : ℚ) / 4) * 4 := (div_mul_cancel₀ (1 : ℚ) (ne_of_gt h4Pos)).symm
+        _ ≤ ((1 : ℚ) / 4) * (q : ℚ) :=
+          mul_le_mul_of_nonneg_left hFourLeQ (le_of_lt quarter_bounds.1)
+    refine ⟨δ, hDeltaPos, hDeltaLe, ?_⟩
+    change N ≤ 6 + q
+    omega
+  · obtain ⟨secret, hSecretFail⟩ := hConstDetFail
+    have hLtOne : δ < 1 := lt_of_le_of_lt hLe quarter_bounds.2.2
+    have hEq : (pspec.dist δ hPos hLe).failProb (fun s =>
+        ¬ pspec.Goal δ secret
+            (polyTraceOf (pspec.family.world secret) (draftStochasticCandidate.seeded.agent s)
+              (pspec.family.start secret))) = δ :=
+      skewedBoolDist_failProb_trueOnly δ hPos hLtOne _
+        (not_not.mpr (draftLearner_delayed_unpermuted_solves secret)) hSecretFail
+    exact ⟨secret, hEq.symm ▸ hPos, hEq⟩
 
 end AcornVerif.Targets.TrackBRung
