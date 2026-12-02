@@ -191,13 +191,13 @@ changed set of Regula or lean-intent modules that the intent bridge, decision
 registries or checkers import keeps the same locked dependencies and Lake
 builds only the added ones. On GitHub the verification workflow stores nothing
 between runs and uses no Actions cache, running a three-phase multi-job DAG
-(Phase 1 build, Phase 2 parallel Regula and `no-comments` shard fan-out, and
-Phase 3 gate aggregation) on free 4-vCPU `ubuntu-24.04` runners
+on free 4-vCPU `ubuntu-24.04` runners
 that restores SHA-256-pinned GHCR dependency builds and Sigstore-attested
-`acorn-main-base` clean-module outputs read-only with automatic cold fallback
+`acorn-main-base` clean-module outputs read-only with automatic cold fallback,
 as detailed in [verification](verification.md#build-and-source-inventory). One run of
 `./scripts/verify.sh` bounds the cold build and every check with one fixed
-deadline. The gate runs the command twice, each run under its own
+deadline. Local `./scripts/gate.sh` (and cold or large-cone hosted runs) runs
+the command twice, each run under its own
 deadline: `./scripts/verify.sh build-executing` selects every active
 (non-archive), non-deferred module outside `AcornVerif` except the
 `AcornTools.AxiomPins` modules (`lean/AcornTools/AxiomPins/*.lean`), and every

@@ -49,8 +49,8 @@ private def pythonToken (text : String) : Bool :=
   (text.splitOn " ").any fun word =>
     ["python", "python2", "python3", "pypy", "pypy3"].contains word || word.startsWith "python3."
 
-private def zeroJs (path : String) : IO String := do
-  let bytes ← IO.FS.readBinFile path
+private def zeroJs (repoRoot : System.FilePath) (path : String) : IO String := do
+  let bytes ← IO.FS.readBinFile (repoRoot / path)
   match Acorn.Host.Viewer.Html.admitZeroJsFile path bytes with
   | .ok text => return text
   | .error .forbiddenExtension =>
@@ -62,8 +62,8 @@ private def zeroJs (path : String) : IO String := do
   | .error .scriptTag =>
     throw (IO.userError s!"{path}: script tag is forbidden")
 
-private def language (path : String) : IO Unit := do
-  let text ← zeroJs path
+private def language (repoRoot : System.FilePath) (path : String) : IO Unit := do
+  let text ← zeroJs repoRoot path
   let ext := ((System.FilePath.mk path).extension.getD "").toLower
   require (!["rs", "py", "pyw", "pyi", "pyc", "pyo", "ipynb", "pyz", "tar", "zip", "gz", "tgz", "xz", "bz2", "7z",
     "rb", "pl", "pm", "lua", "go", "java", "cpp", "cc", "cxx", "h", "hpp", "swift", "jl", "r", "php", "bash", "zsh", "fish"].contains ext)
@@ -209,29 +209,51 @@ private def selectionModules : IO (Array Lean.Name) := do
   finally
     IO.Process.setCurrentDir cwd
 
-unsafe def check (documentsOnly : Bool := false)
-    (env? : Option Lean.Environment := none) : IO Unit := do
-  let tracked ← AcornTrackedFiles.listTracked "." ""
+structure PreparedCorpus where
+  tracked : Array String
+  documents : Array (String × String)
+
+def prepare (documentsOnly : Bool := false) (repoRoot : System.FilePath := ".") :
+    IO PreparedCorpus := do
+  let tracked ← AcornTrackedFiles.listTracked repoRoot ""
   let paths ← corpusFilesFrom tracked
   unless documentsOnly do
     for path in tracked do
       if isExcluded path then
-        discard (zeroJs path)
+        discard (zeroJs repoRoot path)
       else
-        language path
+        language repoRoot path
   for fixed in #["docs/prior-art-review.md", "docs/design.md", "docs/frontier.md"] do
     unless tracked.contains fixed do
       throw (IO.userError s!"missing tracked corpus file: {fixed}")
-  priorArtTexts (← IO.FS.readFile "docs/prior-art-review.md")
-    (← IO.FS.readFile "docs/design.md") (← IO.FS.readFile "docs/frontier.md")
+  priorArtTexts (← IO.FS.readFile (repoRoot / "docs/prior-art-review.md"))
+    (← IO.FS.readFile (repoRoot / "docs/design.md"))
+    (← IO.FS.readFile (repoRoot / "docs/frontier.md"))
   let documents ← (paths.filter prose).mapM fun (path : String) => do
-    pure (path, ← IO.FS.readFile path)
-  AcornPinAudit.check documents
-  let selection ← selectionModules
-  AcornDocument.check documents selection tracked
+    pure (path, ← IO.FS.readFile (repoRoot / path))
+  AcornPinAudit.check documents repoRoot
+  return { tracked, documents }
+
+unsafe def verifyPrepared (prepared : PreparedCorpus) (selection : Array Lean.Name)
+    (env? : Option Lean.Environment := none)
+    (repoRoot : System.FilePath := ".") : IO Unit := do
+  AcornTrackedFiles.ensureRegularDir repoRoot "lean"
+  AcornDocument.check prepared.documents selection prepared.tracked
     (env? := env?) (allowDeferredHostApps := true) (skipDocs := ["docs/viewer-ux.md"])
+    (repoRoot := repoRoot)
+
+unsafe def finish (prepared : PreparedCorpus) (selection : Array Lean.Name)
+    (documentsOnly : Bool := false) (env? : Option Lean.Environment := none)
+    (repoRoot : System.FilePath := ".") : IO Unit := do
+  verifyPrepared prepared selection env? repoRoot
   IO.println (if documentsOnly then "corpus: document references and prior-art qualifications admitted"
     else "corpus: language, document references and prior-art qualifications admitted")
+
+unsafe def check (documentsOnly : Bool := false)
+    (env? : Option Lean.Environment := none) : IO Unit := do
+  let prepared ← prepare documentsOnly "."
+  let selection ← selectionModules
+  finish prepared selection documentsOnly env? "."
 
 private theorem selfCheck_isExcludedPrefix :
     isExcludedPrefix ".git/config" = true ∧

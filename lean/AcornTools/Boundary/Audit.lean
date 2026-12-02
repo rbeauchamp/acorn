@@ -860,8 +860,10 @@ unsafe def compiledWith (ctx : AcornArtifacts.GuardContext) (owners : Array Audi
     inspectDeclarationsWith pkgOf env selected wireClosure
   let rootOwnerNames := (owners.filter (·.pkgName?.isNone)).map (·.name)
   let shared := ownerNames.filter fun owner => !AcornOwnership.executables.any (·.2 == owner)
+  let verifiedCache ← IO.mkRef ({} : NameSet)
   let included ← AcornArtifacts.withAdmittedImportModules admitted
     (shared.map fun owner => { module := owner, importAll := true }) {}
+    (verifiedCache? := some verifiedCache)
     fun common => do
       let included := ownerNames.filter fun owner => (common.getModuleIdx? owner).isSome
       inspect common included
@@ -870,6 +872,7 @@ unsafe def compiledWith (ctx : AcornArtifacts.GuardContext) (owners : Array Audi
   for owner in ownerNames do
     if included.contains owner then continue
     AcornArtifacts.withAdmittedImportModules admitted #[{ module := owner, importAll := true }] {}
+      (verifiedCache? := some verifiedCache)
       fun env => inspect env #[owner]
 
 unsafe def compiled (owners : Array Name) : IO Unit := do

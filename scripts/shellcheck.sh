@@ -192,7 +192,71 @@ case "$cmd" in
       exit 1
     fi
     verify_shellcheck_version "$sc_bin" "$sc_version"
-    exec env SHELLCHECK_OPTS='' "$sc_bin" --norc "$@"
+    sc_has_flag=0
+    for sc_arg in "$@"; do
+      if [[ "$sc_arg" == -* ]]; then
+        sc_has_flag=1
+        break
+      fi
+    done
+    if (( $# == 1 )) || [[ "$sc_has_flag" == 1 ]]; then
+      exec env SHELLCHECK_OPTS='' "$sc_bin" --norc "$@"
+    fi
+    sc_check_tmp=$(mktemp -d)
+    sc_check_pids=()
+    # shellcheck disable=SC2317,SC2329
+    cleanup_check() {
+      local pid
+      if (( ${#sc_check_pids[@]} > 0 )); then
+        for pid in "${sc_check_pids[@]}"; do
+          [[ -n "$pid" ]] && kill -TERM "$pid" 2>/dev/null || true
+        done
+        for pid in "${sc_check_pids[@]}"; do
+          [[ -n "$pid" ]] && wait "$pid" 2>/dev/null || true
+        done
+        sc_check_pids=()
+      fi
+      rm -rf -- "$sc_check_tmp"
+    }
+    trap cleanup_check EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    sc_files=("$@")
+    sc_total=${#sc_files[@]}
+    sc_batch_size=16
+    sc_overall_rc=0
+    sc_offset=0
+    while (( sc_offset < sc_total )); do
+      sc_check_pids=()
+      sc_end=$((sc_offset + sc_batch_size))
+      if (( sc_end > sc_total )); then
+        sc_end="$sc_total"
+      fi
+      for (( sc_i = sc_offset; sc_i < sc_end; sc_i++ )); do
+        env SHELLCHECK_OPTS='' "$sc_bin" --norc "${sc_files[$sc_i]}" \
+          > "$sc_check_tmp/${sc_i}.out" 2> "$sc_check_tmp/${sc_i}.err" &
+        sc_check_pids+=("$!")
+      done
+      for (( sc_i = sc_offset; sc_i < sc_end; sc_i++ )); do
+        sc_slot=$((sc_i - sc_offset))
+        sc_pid="${sc_check_pids[$sc_slot]}"
+        sc_file_rc=0
+        wait "$sc_pid" || sc_file_rc=$?
+        sc_check_pids[sc_slot]=''
+        if [[ -s "$sc_check_tmp/${sc_i}.out" ]]; then
+          cat "$sc_check_tmp/${sc_i}.out"
+        fi
+        if [[ -s "$sc_check_tmp/${sc_i}.err" ]]; then
+          cat "$sc_check_tmp/${sc_i}.err" >&2
+        fi
+        if [[ "$sc_file_rc" != 0 && "$sc_overall_rc" == 0 ]]; then
+          sc_overall_rc="$sc_file_rc"
+        fi
+      done
+      sc_check_pids=()
+      sc_offset="$sc_end"
+    done
+    exit "$sc_overall_rc"
     ;;
   provision)
     if (( $# != 0 )); then

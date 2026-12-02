@@ -58,10 +58,10 @@ def checkTexts (documents : Array (String × String)) (verification readiness : 
           s!"{path}:{index+1}: audit lacks its paired checksum within eight lines"
   require (expectations > 0) "no concrete audit expectation with checksum is published"
 
-def check (documents : Array (String × String)) : IO Unit := do
-  AcornTrackedFiles.ensureTrackedRegular "." "" "docs/verification.md"
-  AcornTrackedFiles.ensureTrackedRegular "." "" "docs/frontier.md"
-  checkTexts documents (← IO.FS.readFile "docs/verification.md")
-    (← IO.FS.readFile "docs/frontier.md")
+def check (documents : Array (String × String)) (repoRoot : System.FilePath := ".") : IO Unit := do
+  AcornTrackedFiles.ensureTrackedRegular repoRoot "" "docs/verification.md"
+  AcornTrackedFiles.ensureTrackedRegular repoRoot "" "docs/frontier.md"
+  checkTexts documents (← IO.FS.readFile (repoRoot / "docs/verification.md"))
+    (← IO.FS.readFile (repoRoot / "docs/frontier.md"))
 
 end AcornPinAudit

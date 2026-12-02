@@ -233,24 +233,38 @@ unsafe def compiled (complete : Bool := false) (hostApps : Bool := false) : IO U
   let allModules ← sources
   IO.ofExcept (AcornModuleInventory.checkShardsCoveredPure `AcornTools.Ownership
     allModules.toList AcornOwnership.registeredShards)
-  let allEntries ← targets allModules
-  let (sysroot, _) ← AcornArtifacts.admitSysroot true
-  initSearchPath sysroot
-  let allTracked ← AcornModuleInventory.allTrackedModules
-  let ctx ← AcornArtifacts.newGuardContext allTracked true (some "acorn")
-  let localGroups ← discoverLocalWorkspaceGroups ctx
-  let allTrackedTagged ← IO.ofExcept
-    ((mergeWorkspaceModules allTracked.toList localGroups).mapError
-      fun msg => s!"ownership: {msg}")
-  let allTagged : Array (Name × Option Name) :=
-    (allTrackedTagged.filter fun (m, _) => !AcornModuleInventory.isArchiveModule m).toArray
-  let allWorkspaceModules := allTagged.map Prod.fst
-  for (proofOwner, _, _) in AcornOwnership.anchors do
-    require (allWorkspaceModules.contains proofOwner) s!"stale proof owner {proofOwner}"
-  for (owner, _) in AcornOwnership.entryUses do
-    require (allEntries.any (·.2 == owner)) s!"stale entry contract {owner}"
-  let activeTagged := if hostApps then allTagged
-    else allTagged.filter fun (m, _) => !AcornModuleInventory.isDeferredHostAppModule m
+  let targetsTask ← IO.asTask (prio := .dedicated) (targets allModules)
+  let corpusPrepTask? ← if complete then
+    some <$> IO.asTask (prio := .dedicated) (AcornCorpus.prepare false "..")
+  else
+    pure none
+  let joinPrep : IO Unit := do
+    if let some t := corpusPrepTask? then
+      let _ := t.get
+  let (allEntries, allWorkspaceModules, activeTagged, ctx) ← try
+    let (sysroot, _) ← AcornArtifacts.admitSysroot true
+    initSearchPath sysroot
+    let allTracked ← AcornModuleInventory.allTrackedModules
+    let ctx ← AcornArtifacts.newGuardContext allTracked true (some "acorn")
+    let localGroups ← discoverLocalWorkspaceGroups ctx
+    let allTrackedTagged ← IO.ofExcept
+      ((mergeWorkspaceModules allTracked.toList localGroups).mapError
+        fun msg => s!"ownership: {msg}")
+    let allTagged : Array (Name × Option Name) :=
+      (allTrackedTagged.filter fun (m, _) => !AcornModuleInventory.isArchiveModule m).toArray
+    let allWorkspaceModules := allTagged.map Prod.fst
+    for (proofOwner, _, _) in AcornOwnership.anchors do
+      require (allWorkspaceModules.contains proofOwner) s!"stale proof owner {proofOwner}"
+    let allEntries ← IO.ofExcept targetsTask.get
+    for (owner, _) in AcornOwnership.entryUses do
+      require (allEntries.any (·.2 == owner)) s!"stale entry contract {owner}"
+    let activeTagged := if hostApps then allTagged
+      else allTagged.filter fun (m, _) => !AcornModuleInventory.isDeferredHostAppModule m
+    pure (allEntries, allWorkspaceModules, activeTagged, ctx)
+  catch error =>
+    let _ := targetsTask.get
+    joinPrep
+    throw error
   let modules := activeTagged.map Prod.fst
   let maintainedExecuting :=
     (activeTagged.filter fun (m, pkg?) => isExecutingMaintained pkg? m).map Prod.fst
@@ -259,86 +273,124 @@ unsafe def compiled (complete : Bool := false) (hostApps : Bool := false) : IO U
   let activeAnchors := if hostApps then AcornOwnership.anchors
     else AcornOwnership.anchors.filter fun entry =>
       !AcornModuleInventory.isDeferredHostAppModule entry.1
-  let admitted ← AcornArtifacts.admitBuildClosure ctx modules (fun _ => true) true
+  let (admitted, dependencies) ← try
+    let admitted ← AcornArtifacts.admitBuildClosure ctx modules (fun _ => true) true
+    let mut dependencies : Array Import := #[]
+    for (_, owner) in entries do
+      let entryImports ← AcornArtifacts.readVerifiedImports admitted owner
+      dependencies := dependencies ++ entryImports.map fun imp =>
+        { imp with importAll := true, isMeta := true }
+    pure (admitted, dependencies)
+  catch error =>
+    joinPrep
+    throw error
   let arts := admitted.importArtifactsMap
-  let mut dependencies : Array Import := #[]
-  for (_, owner) in entries do
-    let entryImports ← AcornArtifacts.readVerifiedImports admitted owner
-    dependencies := dependencies ++ entryImports.map fun imp =>
-      { imp with importAll := true, isMeta := true }
   let origSearchPath ← searchPathRef.get
   let countTheorems := complete || hostApps
   let requireObj := if countTheorems then AcornModuleInventory.nativeModule else fun _ => false
   let verifiedCache ← IO.mkRef ({} : NameSet)
   withImporting do
-    let (_, base) ← try
-      searchPathRef.set []
-      (importModulesCore dependencies (arts := arts)).run
-    finally
-      searchPathRef.set origSearchPath
-    let shared := modules.filter fun owner => !entries.any (·.2 == owner)
-    let commonImports := shared.map fun owner =>
-      { module := owner, importAll := true, isMeta := true : Import }
-    let (_, commonState) ← try
-      searchPathRef.set []
-      (importModulesCore commonImports (arts := arts)).run base
-    finally
-      searchPathRef.set origSearchPath
-    if countTheorems then enableInitializersExecution
-    let common ← finalizeImport commonState commonImports {} (leakEnv := true)
-      (loadExts := countTheorems)
-    AcornArtifacts.verifyLoadedEnvAll admitted shared common true requireObj (some verifiedCache)
+    let (base, common) ← try
+      let (_, base) ← try
+        searchPathRef.set []
+        (importModulesCore dependencies (arts := arts)).run
+      finally
+        searchPathRef.set origSearchPath
+      let shared := modules.filter fun owner => !entries.any (·.2 == owner)
+      let commonImports := shared.map fun owner =>
+        { module := owner, importAll := true, isMeta := true : Import }
+      let (_, commonState) ← try
+        searchPathRef.set []
+        (importModulesCore commonImports (arts := arts)).run base
+      finally
+        searchPathRef.set origSearchPath
+      if countTheorems then enableInitializersExecution
+      let common ← finalizeImport commonState commonImports {} (leakEnv := true)
+        (loadExts := countTheorems)
+      AcornArtifacts.verifyLoadedEnvAll admitted shared common true requireObj (some verifiedCache)
+      pure (base, common)
+    catch error =>
+      joinPrep
+      throw error
+    let regTask ← IO.asTask (prio := .dedicated)
+      (registrations common maintainedExecuting modules)
+    let corpusDocTask? ← match corpusPrepTask? with
+      | some prepTask =>
+        some <$> IO.asTask (prio := .dedicated) do
+          let prepared ← IO.ofExcept prepTask.get
+          AcornCorpus.verifyPrepared prepared allWorkspaceModules (some common) ".."
+      | none => pure none
+    let joinBackground : IO Unit := do
+      let _ := regTask.get
+      if let some t := corpusDocTask? then
+        let _ := t.get
     let projects := modules.filter (!AcornModuleInventory.isToolingModule ·)
     let included := projects.filter fun owner => (common.getModuleIdx? owner).isSome
-    let mut counts : AcornTheoremCount.Counts := {}
-    if countTheorems then counts ← AcornTheoremCount.countEnvironment common included
-    let mut counted := included
-    for owner in modules do
-      let isEntry := entries.any (·.2 == owner)
-      let inspect (env : Environment) : IO Unit := do
-        require ((env.getModuleIdx? owner).isSome) s!"{owner}: module absent from compiled environment"
-        let ownsMain ← match env.find? `main with
-          | some _ => do pure ((← ownerOf env `main) == owner)
-          | none => pure false
-        require (ownsMain == (isEntry || owner == `Bootstrap))
-          s!"{owner}: compiled main and executable inventory disagree"
+    let (counts, counted) ← try
+      let mut entryCounts : AcornTheoremCount.Counts := {}
+      let mut counted := included
+      for owner in modules do
+        let isEntry := entries.any (·.2 == owner)
+        let inspect (env : Environment) : IO Unit := do
+          require ((env.getModuleIdx? owner).isSome) s!"{owner}: module absent from compiled environment"
+          let ownsMain ← match env.find? `main with
+            | some _ => do pure ((← ownerOf env `main) == owner)
+            | none => pure false
+          require (ownsMain == (isEntry || owner == `Bootstrap))
+            s!"{owner}: compiled main and executable inventory disagree"
+          if isEntry then
+            let entryMaintained :=
+              if AcornModuleInventory.isToolingModule owner then modules else maintainedExecuting
+            entryContract env entryMaintained owner (← importClosure env owner)
+          for (proofOwner, theoremName, implementation) in activeAnchors do
+            if proofOwner == owner then
+              anchor env maintainedExecuting proofOwner theoremName implementation
         if isEntry then
-          let entryMaintained :=
-            if AcornModuleInventory.isToolingModule owner then modules else maintainedExecuting
-          entryContract env entryMaintained owner (← importClosure env owner)
-        for (proofOwner, theoremName, implementation) in activeAnchors do
-          if proofOwner == owner then
-            anchor env maintainedExecuting proofOwner theoremName implementation
-      if isEntry then
-        let imports := #[{ module := owner, importAll := true, isMeta := true : Import }]
-        let (_, state) ← try
-          searchPathRef.set []
-          (importModulesCore imports (arts := arts)).run base
-        finally
-          searchPathRef.set origSearchPath
-        let env ← finalizeImport state imports {} (leakEnv := false) (loadExts := false)
-        AcornArtifacts.verifyLoadedEnv admitted owner env true requireObj (some verifiedCache)
-        inspect env
-        if countTheorems && projects.contains owner && !counted.contains owner then
-          let extra ← AcornTheoremCount.countEnvironment env #[owner]
-          counts := counts.add extra
-          counted := counted.push owner
-      else
-        inspect common
-    let registered ← registrations common maintainedExecuting modules
+          let imports := #[{ module := owner, importAll := true, isMeta := true : Import }]
+          let (_, state) ← try
+            searchPathRef.set []
+            (importModulesCore imports (arts := arts)).run base
+          finally
+            searchPathRef.set origSearchPath
+          let env ← finalizeImport state imports {} (leakEnv := false) (loadExts := false)
+          AcornArtifacts.verifyLoadedEnv admitted owner env true requireObj (some verifiedCache)
+          inspect env
+          if countTheorems && projects.contains owner && !counted.contains owner then
+            let extra ← AcornTheoremCount.countEnvironment env #[owner]
+            entryCounts := entryCounts.add extra
+            counted := counted.push owner
+        else
+          inspect common
+      let counts ← if countTheorems then do
+          let commonCounts ← AcornTheoremCount.countEnvironment common included
+          pure (commonCounts.add entryCounts)
+        else
+          pure entryCounts
+      pure (counts, counted)
+    catch error =>
+      joinBackground
+      throw error
+    let registered ← try
+      IO.ofExcept regTask.get
+    catch error =>
+      if let some t := corpusDocTask? then
+        let _ := t.get
+      throw error
     IO.println (s!"ownership: {modules.size} maintained modules, {entries.size} native entries, " ++
       s!"{activeAnchors.size} required execution/proof links, " ++
       s!"{registered} registered decisions")
     if countTheorems then
-      require (projects.all counted.contains && counted.size == projects.size)
-        "incomplete or duplicate theorem-owner admission"
-      counts.report
-    if complete then
-      let cwd ← IO.Process.getCurrentDir
       try
-        IO.Process.setCurrentDir ".."
-        AcornCorpus.check (env? := some common)
-      finally IO.Process.setCurrentDir cwd
+        require (projects.all counted.contains && counted.size == projects.size)
+          "incomplete or duplicate theorem-owner admission"
+      catch error =>
+        if let some t := corpusDocTask? then
+          let _ := t.get
+        throw error
+      counts.report
+    if let some docTask := corpusDocTask? then
+      IO.ofExcept docTask.get
+      IO.println "corpus: language, document references and prior-art qualifications admitted"
 
 private theorem selfCheck_ownership_shards :
     (AcornModuleInventory.checkShardsCoveredPure `AcornTools.Ownership

@@ -40,6 +40,27 @@ admit_tracked_helper() {
   fi
 }
 
+requires_clean_tool() {
+  local target="$1"
+  shift
+  case "$target" in
+    acorn-gates)
+      if [[ "$#" == 1 && "$1" == "diagnostics" ]]; then
+        return 1
+      fi
+      return 0 ;;
+    frame-check)
+      if [[ "$#" -ge 1 && "$1" == "print" ]]; then
+        return 1
+      fi
+      return 0 ;;
+    lean-boundary-audit|native-audit|ownership-audit|corpus-audit|viewer-audit|regula-host-apps|theorem-count|intent-check)
+      return 0 ;;
+    *)
+      return 1 ;;
+  esac
+}
+
 requires_clean_exe() {
   [[ "$#" -ge 2 && "$1" == "exe" ]] || return 1
   shift
@@ -116,26 +137,79 @@ requires_clean_exe() {
     target="${target#«}"
     target="${target%»}"
   fi
-  case "$target" in
-    acorn-gates)
-      if [[ "$#" == 1 && "$1" == "diagnostics" ]]; then
-        return 1
+  requires_clean_tool "$target" "$@"
+}
+
+requires_clean_env() {
+  [[ "$#" -ge 2 && "$1" == "env" ]] || return 1
+  shift
+  local arg opt cmd='' lhs rhs c2
+  while (( $# > 0 )); do
+    arg="$1"
+    shift
+    if [[ -z "$arg" ]]; then
+      continue
+    elif [[ "$arg" == "--" ]]; then
+      (( $# > 0 )) || return 1
+      cmd="$1"
+      shift
+      break
+    elif [[ "${#arg}" -gt 1 && "$arg" == -* ]]; then
+      if [[ "$arg" == --* ]]; then
+        if [[ "$arg" == *=* ]]; then
+          lhs="${arg%%=*}"
+          rhs="${arg#*=}"
+          set -- "$rhs" "$@"
+          arg="$lhs"
+        fi
+        if [[ "$arg" == *" "* ]]; then
+          lhs="${arg%% *}"
+          rhs="${arg#* }"
+          set -- "$rhs" "$@"
+          arg="$lhs"
+        fi
+        case "$arg" in
+          --package|--service|--scope|--repo|--platform|--toolchain|--rev|\
+          --max-revs|--log-level|--fail-level|--linters|--lint-only|--checks|\
+          --only|--add-downstream|--add-public-downstream|--config|\
+          --from-export|--challenge-from-export|--solution-from-export|\
+          --file|--dir|--packages)
+            (( $# > 0 )) && shift ;;
+        esac
+      else
+        opt="${arg:1:1}"
+        if (( ${#arg} > 2 )); then
+          c2="${arg:2:1}"
+          if [[ "$c2" == "=" ]]; then
+            set -- "${arg:3}" "$@"
+          elif [[ "$c2" == " " ]]; then
+            rhs="${arg:2}"
+            rhs="${rhs#"${rhs%%[![:space:]]*}"}"
+            set -- "$rhs" "$@"
+          else
+            set -- "${arg:2}" "$@"
+          fi
+        fi
+        if [[ "$opt" == "K" || "$opt" == "o" || "$opt" == "f" || "$opt" == "d" ]]; then
+          (( $# > 0 )) && shift
+        fi
       fi
-      return 0 ;;
-    frame-check)
-      if [[ "$#" -ge 1 && "$1" == "print" ]]; then
-        return 1
-      fi
-      return 0 ;;
-    lean-boundary-audit|native-audit|ownership-audit|corpus-audit|viewer-audit|regula-host-apps|theorem-count|intent-check)
-      return 0 ;;
-    *)
-      return 1 ;;
-  esac
+    else
+      cmd="$arg"
+      break
+    fi
+  done
+  [[ -n "$cmd" ]] || return 1
+  while [[ "$cmd" == */ ]]; do
+    cmd="${cmd%/}"
+  done
+  cmd="${cmd##*/}"
+  [[ -n "$cmd" ]] || return 1
+  requires_clean_tool "$cmd" "$@"
 }
 
 admit_clean=0
-if requires_clean_exe "$@"; then
+if requires_clean_exe "$@" || requires_clean_env "$@"; then
   admit_clean=1
 fi
 admit_tracked_helper "$repo_root" "$admit_clean" || {
