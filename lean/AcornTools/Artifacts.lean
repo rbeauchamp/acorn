@@ -336,14 +336,6 @@ public inductive DepSource where
   | .git _ => false
   | .localPath _ => true
 
-@[expose] public def DepSource.rev? : DepSource → Option String
-  | .git rev => some rev
-  | .localPath _ => none
-
-@[expose] public def DepSource.localRelDir? : DepSource → Option String
-  | .git _ => none
-  | .localPath relDir => some relDir
-
 public structure LockedDep where
   name : Name
   dirName : String
@@ -353,12 +345,6 @@ public structure LockedDep where
 
 @[expose] public def LockedDep.isLocalWorkspace (dep : LockedDep) : Bool :=
   dep.source.isLocalWorkspace
-
-@[expose] public def LockedDep.repoPrefix? (dep : LockedDep) : Option String :=
-  match dep.source with
-  | .git _ => none
-  | .localPath _ =>
-    (AcornModuleInventory.localWorkspacePackageByDir? dep.dirName).map (·.repoPrefix)
 
 public structure ManifestInfo where
   pkgName : Name
@@ -652,6 +638,10 @@ public def validateManifestLayout (version rawPkgName packagesDir lakeDir : Stri
       | "path" =>
         unless entry.rev?.isNone do
           throw s!"unexpected revision field for local workspace dependency {entry.rawName}"
+        unless entry.configFile == "lakefile.toml" do
+          throw s!"local workspace dependency {entry.rawName} configFile {entry.configFile} must be lakefile.toml"
+        unless entry.manifestFile == "lake-manifest.json" do
+          throw s!"local workspace dependency {entry.rawName} manifestFile {entry.manifestFile} must be lake-manifest.json"
         if entry.copy? == some true then
           throw s!"copy=true is forbidden for local workspace dependency {entry.rawName}"
         let some relDir := entry.dir?
@@ -1610,6 +1600,18 @@ private theorem selfCheck_validateManifestLayout :
     (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
       [{ rawName := "«acorn-contracts-exec»", entryType := "path", dir? := none,
          configFile := "lakefile.toml", manifestFile := "lake-manifest.json", subDirIsNull := true }]).isOk = false ∧
+    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
+      [{ rawName := "«acorn-contracts-exec»", entryType := "path",
+         dir? := some "../packages/acorn-contracts-exec", copy? := some false,
+         configFile := "other.lean", manifestFile := "lake-manifest.json", subDirIsNull := true }]).isOk = false ∧
+    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
+      [{ rawName := "«acorn-contracts-exec»", entryType := "path",
+         dir? := some "../packages/acorn-contracts-exec", copy? := some false,
+         configFile := "lakefile.lean", manifestFile := "lake-manifest.json", subDirIsNull := true }]).isOk = false ∧
+    (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
+      [{ rawName := "«acorn-contracts-exec»", entryType := "path",
+         dir? := some "../packages/acorn-contracts-exec", copy? := some false,
+         configFile := "lakefile.toml", manifestFile := "other-manifest.json", subDirIsNull := true }]).isOk = false ∧
     (validateManifestLayout "1.3.0" "acorn" ".lake/packages" ".lake"
       [gitEntry "«acorn-contracts-exec»",
        pathEntry "acorn-contracts-exec" "../packages/acorn-contracts-exec"]).isOk = false ∧

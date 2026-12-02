@@ -538,6 +538,10 @@ def checkRawManifestJson (leanManifestPath : System.FilePath) : IO Unit := do
     | "path" =>
       unless (obj.get? "rev").isNone && (obj.get? "url").isNone do
         throw (IO.userError s!"unexpected git field for local workspace dependency {rawName}")
+      unless cfgStr == "lakefile.toml" do
+        throw (IO.userError s!"local workspace dependency {rawName} configFile {cfgStr} must be lakefile.toml")
+      unless manStr == "lake-manifest.json" do
+        throw (IO.userError s!"local workspace dependency {rawName} manifestFile {manStr} must be lake-manifest.json")
       if let some subDir := obj.get? "subDir" then
         unless subDir == Json.null do
           throw (IO.userError s!"unsupported subDir for local workspace dependency {rawName}")
@@ -585,6 +589,10 @@ def checkManifestEntries (manifest : Manifest) :
     | .path dir copy =>
       unless allowedLocalWorkspacePackages.contains dirName do
         throw (IO.userError s!"unlisted local workspace dependency: {entry.name}")
+      unless cfgStr == "lakefile.toml" do
+        throw (IO.userError s!"local workspace dependency {entry.name} configFile {cfgStr} must be lakefile.toml")
+      unless manStr == "lake-manifest.json" do
+        throw (IO.userError s!"local workspace dependency {entry.name} manifestFile {manStr} must be lake-manifest.json")
       if copy then
         throw (IO.userError s!"copy=true is forbidden for local workspace dependency {entry.name}")
       let expected := s!"../packages/{dirName}"

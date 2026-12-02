@@ -76,7 +76,8 @@ private def inductiveOwnerOf (env : Environment) (name : Name) : Option Name :=
     throw "quarantine module inventory differs"
   return owners
 
-def localExecutingWorkspaceModules (requireClean : Bool := true) : IO (Array Name) := do
+def localExecutingWorkspaceGroups (requireClean : Bool := true) :
+    IO (List (String × List Name)) := do
   let manifest ← AcornArtifacts.admitManifest requireClean (some "acorn")
   let declaredLocalDirs := (manifest.deps.filter (·.isLocalWorkspace)).toList.map (·.dirName)
   if let some pkgsMeta ← AcornArtifacts.symlinkMetadata? "../packages" then
@@ -99,23 +100,18 @@ def localExecutingWorkspaceModules (requireClean : Bool := true) : IO (Array Nam
         unless declaredLocalDirs.contains wp.dirName do
           throw (IO.userError
             s!"departure ownership: local executing package packages/{wp.dirName} is absent from lake-manifest.json")
-  let mut out : Array Name := #[]
-  let mut seen : NameSet := {}
+  let mut groups : List (String × List Name) := []
   for dep in manifest.deps do
     if dep.isLocalWorkspace then
       let some wp := AcornModuleInventory.localWorkspacePackageByDir? dep.dirName
         | throw (IO.userError s!"departure ownership: unlisted local workspace package {dep.dirName}")
       if wp.tier.isExecuting then
         let pkgMods ← AcornModuleInventory.localPackageModules wp requireClean
-        for mod in pkgMods do
-          if !AcornModuleInventory.isDecisionRegistry mod then
-            if seen.contains mod then
-              throw (IO.userError s!"departure ownership: duplicate local executing module {mod}")
-            seen := seen.insert mod
-            out := out.push mod
-  return out
+        let execMods := (pkgMods.filter (!AcornModuleInventory.isDecisionRegistry ·)).toList
+        groups := (dep.dirName, execMods) :: groups
+  return groups.reverse
 
-def check (env : Environment) (maintained : Array Name) : IO Unit := do
+def check (env : Environment) (rootMaintained maintained : Array Name) : IO Unit := do
   AcornModuleInventory.checkShardsCovered `AcornTools.Boundary.Departures registeredShards
   IO.ofExcept (Candidates.validateCandidates Candidates.manifests (inductiveOwnerOf env))
   let departures := Blessed.allDepartures
@@ -124,13 +120,18 @@ def check (env : Environment) (maintained : Array Name) : IO Unit := do
   require (declaration.ctors.length == departures.length &&
     (departures.map Blessed.key).eraseDups.length == departures.length)
     "closed departure domain differs"
-  let localExecMods ← localExecutingWorkspaceModules true
-  IO.ofExcept ((checkLocalPackagesCovered localExecMods.toList maintained.toList).mapError
+  let localGroups ← localExecutingWorkspaceGroups true
+  let merged ← IO.ofExcept ((mergeMaintainedPackages rootMaintained.toList localGroups).mapError
     fun msg => s!"departure ownership: {msg}")
+  let localExecMods := localGroups.flatMap Prod.snd
+  IO.ofExcept ((checkLocalPackagesCovered localExecMods maintained.toList).mapError
+    fun msg => s!"departure ownership: {msg}")
+  require (maintained.all (AcornArtifacts.nameIn merged))
+    "maintained departure scope contains module outside merged root and local packages"
   let blessedOwners := Blessed.modules.map Prod.fst
   let candidateOwners := Candidates.candidateModules Candidates.manifests
   let allowedOwners := blessedOwners ++ candidateOwners
-  discard (IO.ofExcept ((checkQuarantineInventory maintained.toList blessedOwners candidateOwners).mapError
+  discard (IO.ofExcept ((checkQuarantineInventory merged blessedOwners candidateOwners).mapError
     fun msg => s!"departure ownership: {msg}"))
   for owner in allowedOwners do
     require (env.getModuleIdx? owner).isSome

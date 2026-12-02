@@ -45,10 +45,14 @@ private def stripNewline (text : String) : String :=
 def allowedLocalWorkspacePackages : List String :=
   ["acorn-contracts-exec", "acorn-contracts-verif", "acorn-worlds", "acorn-primitives"]
 
-def validateLocalWorkspacePath (directory dir : String) (copy? : Option Bool)
-    (subDirIsNull : Bool) : Except String String := do
+def validateLocalWorkspacePath (directory dir configFile manifestFile : String)
+    (copy? : Option Bool) (subDirIsNull : Bool) : Except String String := do
   unless allowedLocalWorkspacePackages.contains directory do
     throw s!"unlisted local workspace dependency: {directory}"
+  unless configFile == "lakefile.toml" do
+    throw s!"local workspace dependency {directory} configFile {configFile} must be lakefile.toml"
+  unless manifestFile == "lake-manifest.json" do
+    throw s!"local workspace dependency {directory} manifestFile {manifestFile} must be lake-manifest.json"
   unless subDirIsNull do
     throw s!"unsupported subDir for local workspace dependency {directory}"
   if copy? == some true then
@@ -149,7 +153,7 @@ def overrides : IO (Json × Bool) := do
         | none => true
         | some j => j == Json.null
       let dir ← checked (entry.getObjValAs? String "dir")
-      let checkedRel ← checked (validateLocalWorkspacePath directory dir copy? subDirIsNull)
+      let checkedRel ← checked (validateLocalWorkspacePath directory dir config manifest copy? subDirIsNull)
       let realRoot ← match repoRoot? with
         | some r => pure r
         | none => do
@@ -199,19 +203,38 @@ def overrides : IO (Json × Bool) := do
     available && mathlibAvailable)
 
 private theorem selfCheck_validateLocalWorkspacePath :
-    (validateLocalWorkspacePath "acorn-contracts-exec" "../packages/acorn-contracts-exec" (some false) true).isOk = true ∧
-    (validateLocalWorkspacePath "acorn-contracts-verif" "../packages/acorn-contracts-verif" none true).isOk = true ∧
-    (validateLocalWorkspacePath "acorn-worlds" "../packages/acorn-worlds" (some false) true).isOk = true ∧
-    (validateLocalWorkspacePath "acorn-primitives" "../packages/acorn-primitives" (some false) true).isOk = true ∧
-    (validateLocalWorkspacePath "acorn-contracts-exec" "../packages/acorn-contracts-exec" (some true) true).isOk = false ∧
-    (validateLocalWorkspacePath "acorn-contracts-exec" "../packages/acorn-contracts-exec" (some false) false).isOk = false ∧
-    (validateLocalWorkspacePath "acorn-contracts-exec" "../outside/acorn-contracts-exec" (some false) true).isOk = false ∧
-    (validateLocalWorkspacePath "acorn-contracts-exec" "../../packages/acorn-contracts-exec" (some false) true).isOk = false ∧
-    (validateLocalWorkspacePath "acorn-contracts-exec" "/tmp/packages/acorn-contracts-exec" (some false) true).isOk = false ∧
-    (validateLocalWorkspacePath "acorn-contracts-exec" "../packages/acorn-contracts-exec/" (some false) true).isOk = false ∧
-    (validateLocalWorkspacePath "acorn-contracts-exec" "../packages/acorn-worlds" (some false) true).isOk = false ∧
-    (validateLocalWorkspacePath "evil" "../packages/evil" (some false) true).isOk = false ∧
-    (validateLocalWorkspacePath "mathlib" "../packages/mathlib" (some false) true).isOk = false := by
+    (validateLocalWorkspacePath "acorn-contracts-exec" "../packages/acorn-contracts-exec"
+      "lakefile.toml" "lake-manifest.json" (some false) true).isOk = true ∧
+    (validateLocalWorkspacePath "acorn-contracts-verif" "../packages/acorn-contracts-verif"
+      "lakefile.toml" "lake-manifest.json" none true).isOk = true ∧
+    (validateLocalWorkspacePath "acorn-worlds" "../packages/acorn-worlds"
+      "lakefile.toml" "lake-manifest.json" (some false) true).isOk = true ∧
+    (validateLocalWorkspacePath "acorn-primitives" "../packages/acorn-primitives"
+      "lakefile.toml" "lake-manifest.json" (some false) true).isOk = true ∧
+    (validateLocalWorkspacePath "acorn-contracts-exec" "../packages/acorn-contracts-exec"
+      "lakefile.lean" "lake-manifest.json" (some false) true).isOk = false ∧
+    (validateLocalWorkspacePath "acorn-contracts-exec" "../packages/acorn-contracts-exec"
+      "other.lean" "lake-manifest.json" (some false) true).isOk = false ∧
+    (validateLocalWorkspacePath "acorn-contracts-exec" "../packages/acorn-contracts-exec"
+      "lakefile.toml" "other-manifest.json" (some false) true).isOk = false ∧
+    (validateLocalWorkspacePath "acorn-contracts-exec" "../packages/acorn-contracts-exec"
+      "lakefile.toml" "lake-manifest.json" (some true) true).isOk = false ∧
+    (validateLocalWorkspacePath "acorn-contracts-exec" "../packages/acorn-contracts-exec"
+      "lakefile.toml" "lake-manifest.json" (some false) false).isOk = false ∧
+    (validateLocalWorkspacePath "acorn-contracts-exec" "../outside/acorn-contracts-exec"
+      "lakefile.toml" "lake-manifest.json" (some false) true).isOk = false ∧
+    (validateLocalWorkspacePath "acorn-contracts-exec" "../../packages/acorn-contracts-exec"
+      "lakefile.toml" "lake-manifest.json" (some false) true).isOk = false ∧
+    (validateLocalWorkspacePath "acorn-contracts-exec" "/tmp/packages/acorn-contracts-exec"
+      "lakefile.toml" "lake-manifest.json" (some false) true).isOk = false ∧
+    (validateLocalWorkspacePath "acorn-contracts-exec" "../packages/acorn-contracts-exec/"
+      "lakefile.toml" "lake-manifest.json" (some false) true).isOk = false ∧
+    (validateLocalWorkspacePath "acorn-contracts-exec" "../packages/acorn-worlds"
+      "lakefile.toml" "lake-manifest.json" (some false) true).isOk = false ∧
+    (validateLocalWorkspacePath "evil" "../packages/evil"
+      "lakefile.toml" "lake-manifest.json" (some false) true).isOk = false ∧
+    (validateLocalWorkspacePath "mathlib" "../packages/mathlib"
+      "lakefile.toml" "lake-manifest.json" (some false) true).isOk = false := by
   decide
 
 def silentElaboration : IO Unit := do

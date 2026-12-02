@@ -43,7 +43,7 @@ def governed (name : Name) : Bool :=
     AcornArtifacts.nameIsPrefixOf `NativeApp name || entry name) && !registry name
 
 def proofOwner (name : Name) : Bool :=
-  hasPrefixIn [`AcornVerif, `AcornContractsVerif, `AcornWorldsVerif, `AcornPrimitivesVerif] name
+  hasPrefixIn [`AcornVerif, `AcornContractsVerif] name
 
 def archiveOwner (name : Name) : Bool := AcornModuleInventory.isArchiveModule name
 
@@ -88,16 +88,6 @@ def tierImportAllowed :
   | .baselineExec, _ => false
   | .contractsVerif, .contractsExec | .contractsVerif, .contractsVerif => true
   | .contractsVerif, _ => false
-  | .primitivesVerif, .contractsExec
-  | .primitivesVerif, .primitivesExec
-  | .primitivesVerif, .contractsVerif
-  | .primitivesVerif, .primitivesVerif => true
-  | .primitivesVerif, _ => false
-  | .worldsVerif, .contractsExec
-  | .worldsVerif, .worldsExec
-  | .worldsVerif, .contractsVerif
-  | .worldsVerif, .worldsVerif => true
-  | .worldsVerif, _ => false
   | .baselineVerif, .tooling => false
   | .baselineVerif, _ => true
   | .tooling, _ => true
@@ -868,13 +858,14 @@ unsafe def compiledWith (ctx : AcornArtifacts.GuardContext) (owners : Array Audi
           if !AcornArtifacts.nameIsPrefixOf `Init mod then
             wireClosure := wireClosure.insert mod
     inspectDeclarationsWith pkgOf env selected wireClosure
+  let rootOwnerNames := (owners.filter (·.pkgName?.isNone)).map (·.name)
   let shared := ownerNames.filter fun owner => !AcornOwnership.executables.any (·.2 == owner)
   let included ← AcornArtifacts.withAdmittedImportModules admitted
     (shared.map fun owner => { module := owner, importAll := true }) {}
     fun common => do
       let included := ownerNames.filter fun owner => (common.getModuleIdx? owner).isSome
       inspect common included
-      AcornDepartureAudit.check common ownerNames
+      AcornDepartureAudit.check common rootOwnerNames ownerNames
       pure included
   for owner in ownerNames do
     if included.contains owner then continue
@@ -1545,9 +1536,7 @@ private theorem importAllowed_wireTransport_closed (owner imported : Name)
   have hNotPrf : proofOwner owner = false := by
     have h1 := nameIsPrefixOf_disjoint `Acorn.Host.Wire `AcornVerif (by decide) (by decide) owner hTr
     have h2 := nameIsPrefixOf_disjoint `Acorn.Host.Wire `AcornContractsVerif (by decide) (by decide) owner hTr
-    have h3 := nameIsPrefixOf_disjoint `Acorn.Host.Wire `AcornWorldsVerif (by decide) (by decide) owner hTr
-    have h4 := nameIsPrefixOf_disjoint `Acorn.Host.Wire `AcornPrimitivesVerif (by decide) (by decide) owner hTr
-    simp [proofOwner, hasPrefixIn, AcornArtifacts.hasPrefixIn, h1, h2, h3, h4]
+    simp [proofOwner, hasPrefixIn, AcornArtifacts.hasPrefixIn, h1, h2]
   have hNotArc : archiveOwner owner = false :=
     nameIsPrefixOf_disjoint `Acorn.Host.Wire `AcornRung1Archive (by decide) (by decide) owner hTr
   have hNotWA : AcornArtifacts.nameEq owner `Entry.WireAgent = false := by

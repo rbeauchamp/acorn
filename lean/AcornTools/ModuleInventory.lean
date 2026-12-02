@@ -32,7 +32,7 @@ open Lean
 
 @[expose] def isProofDecisionRegistry : Name → Bool
   | .str parent "Decisions" =>
-    (["AcornVerif", "AcornContractsVerif", "AcornWorldsVerif", "AcornPrimitivesVerif"].any
+    (["AcornVerif", "AcornContractsVerif"].any
       (hasDecisionParent · parent)) && !nameIsPrefixOf `AcornVerif.Intent parent
   | _ => false
 
@@ -68,9 +68,7 @@ inductive WorkspacePackageTier where
   | contractsExec
   | contractsVerif
   | worldsExec
-  | worldsVerif
   | primitivesExec
-  | primitivesVerif
   | candidateExec
   | baselineExec
   | baselineVerif
@@ -79,10 +77,10 @@ inductive WorkspacePackageTier where
 
 @[expose] def WorkspacePackageTier.isExecuting : WorkspacePackageTier → Bool
   | .contractsExec | .worldsExec | .primitivesExec | .candidateExec | .baselineExec => true
-  | .contractsVerif | .worldsVerif | .primitivesVerif | .baselineVerif | .tooling => false
+  | .contractsVerif | .baselineVerif | .tooling => false
 
 @[expose] def WorkspacePackageTier.isVerification : WorkspacePackageTier → Bool
-  | .contractsVerif | .worldsVerif | .primitivesVerif | .baselineVerif => true
+  | .contractsVerif | .baselineVerif => true
   | .contractsExec | .worldsExec | .primitivesExec | .candidateExec | .baselineExec | .tooling => false
 
 @[expose] def WorkspacePackageTier.isTooling : WorkspacePackageTier → Bool
@@ -123,15 +121,6 @@ structure WorkspacePackage where
 @[expose] def localWorkspacePackageByDir? (dirName : String) : Option WorkspacePackage :=
   localWorkspacePackages.find? fun pkg => pkg.dirName == dirName
 
-@[expose] def localWorkspacePackageByName? (pkg : Name) : Option WorkspacePackage :=
-  localWorkspacePackages.find? fun entry => nameEq entry.name pkg
-
-@[expose] def isLocalWorkspacePackageDir (dirName : String) : Bool :=
-  (localWorkspacePackageByDir? dirName).isSome
-
-@[expose] def isLocalWorkspacePackageName (pkg : Name) : Bool :=
-  (localWorkspacePackageByName? pkg).isSome
-
 @[expose] def localExecutingPackages : List WorkspacePackage :=
   localWorkspacePackages.filter (·.tier.isExecuting)
 
@@ -142,20 +131,14 @@ structure WorkspacePackage where
   if nameEq pkg `«acorn-contracts-exec» then some .contractsExec
   else if nameEq pkg `«acorn-contracts-verif» then some .contractsVerif
   else if nameEq pkg `«acorn-worlds» then some .worldsExec
-  else if nameEq pkg `«acorn-worlds-verif» then some .worldsVerif
   else if nameEq pkg `«acorn-primitives» then some .primitivesExec
-  else if nameEq pkg `«acorn-primitives-verif» then some .primitivesVerif
   else if nameEq pkg `«acorn-candidate» then some .candidateExec
   else if nameEq pkg `«acorn-baseline» || nameEq pkg `acorn then some .baselineExec
-  else if nameEq pkg `«acorn-baseline-verif» then some .baselineVerif
-  else if nameEq pkg `«acorn-tools» then some .tooling
   else none
 
 @[expose] def rootModuleTier? (mod : Name) : Option WorkspacePackageTier :=
   if isToolingModule mod then some .tooling
   else if nameIsPrefixOf `AcornContractsVerif mod then some .contractsVerif
-  else if nameIsPrefixOf `AcornWorldsVerif mod then some .worldsVerif
-  else if nameIsPrefixOf `AcornPrimitivesVerif mod then some .primitivesVerif
   else if nameIsPrefixOf `AcornContracts mod then some .contractsExec
   else if nameIsPrefixOf `AcornWorlds mod then some .worldsExec
   else if nameIsPrefixOf `AcornPrimitives mod then some .primitivesExec
@@ -267,27 +250,22 @@ private theorem selfCheck_localWorkspacePackages :
       some "../packages/acorn-contracts-exec" ∧
     (localWorkspacePackageByDir? "acorn-contracts-verif").map (·.repoPrefix) =
       some "packages/acorn-contracts-verif/" ∧
-    isLocalWorkspacePackageDir "acorn-unknown" = false ∧
-    isLocalWorkspacePackageDir "../packages/acorn-contracts-exec" = false ∧
-    isLocalWorkspacePackageDir "mathlib" = false ∧
-    isLocalWorkspacePackageName `«acorn-contracts-exec» = true ∧
-    isLocalWorkspacePackageName `«acorn-contracts-verif» = true ∧
-    isLocalWorkspacePackageName `«acorn-worlds» = true ∧
-    isLocalWorkspacePackageName `«acorn-primitives» = true ∧
-    isLocalWorkspacePackageName `mathlib = false := by
+    (localWorkspacePackageByDir? "acorn-unknown").isNone = true ∧
+    (localWorkspacePackageByDir? "../packages/acorn-contracts-exec").isNone = true ∧
+    (localWorkspacePackageByDir? "mathlib").isNone = true := by
   decide
 
 private theorem selfCheck_workspaceTiers_and_modules :
     workspacePackageTier? `«acorn-contracts-exec» = some .contractsExec ∧
     workspacePackageTier? `«acorn-contracts-verif» = some .contractsVerif ∧
     workspacePackageTier? `«acorn-worlds» = some .worldsExec ∧
-    workspacePackageTier? `«acorn-worlds-verif» = some .worldsVerif ∧
+    workspacePackageTier? `«acorn-worlds-verif» = none ∧
     workspacePackageTier? `«acorn-primitives» = some .primitivesExec ∧
-    workspacePackageTier? `«acorn-primitives-verif» = some .primitivesVerif ∧
+    workspacePackageTier? `«acorn-primitives-verif» = none ∧
     workspacePackageTier? `«acorn-candidate» = some .candidateExec ∧
     workspacePackageTier? `«acorn-baseline» = some .baselineExec ∧
-    workspacePackageTier? `«acorn-baseline-verif» = some .baselineVerif ∧
-    workspacePackageTier? `«acorn-tools» = some .tooling ∧
+    workspacePackageTier? `«acorn-baseline-verif» = none ∧
+    workspacePackageTier? `«acorn-tools» = none ∧
     workspacePackageTier? `mathlib = none ∧
     moduleTier? none `Acorn.State = some .baselineExec ∧
     moduleTier? none `NativeApp.Core = some .baselineExec ∧
@@ -300,9 +278,9 @@ private theorem selfCheck_workspaceTiers_and_modules :
     moduleTier? none `AcornContracts.Wire = some .contractsExec ∧
     moduleTier? none `AcornContractsVerif.Frame2 = some .contractsVerif ∧
     moduleTier? none `AcornWorlds.Grid = some .worldsExec ∧
-    moduleTier? none `AcornWorldsVerif.CurrentWorld = some .worldsVerif ∧
+    moduleTier? none `AcornWorldsVerif.CurrentWorld = none ∧
     moduleTier? none `AcornPrimitives.SwiftTd = some .primitivesExec ∧
-    moduleTier? none `AcornPrimitivesVerif.SwiftTd = some .primitivesVerif ∧
+    moduleTier? none `AcornPrimitivesVerif.SwiftTd = none ∧
     moduleTier? none `AcornCandidate.V2 = some .candidateExec ∧
     moduleTier? none `Acorn.Candidate.V2 = some .candidateExec ∧
     moduleTier? (some `«acorn-contracts-exec») `Acorn.Interface = some .contractsExec ∧
@@ -321,7 +299,9 @@ private theorem selfCheck_workspaceTiers_and_modules :
     nativeModule `AcornContracts.Decisions = false ∧
     nativeModule `AcornContractsVerif.Frame2 = false ∧
     isDecisionRegistry `AcornContracts.Decisions = true ∧
-    isProofDecisionRegistry `AcornContractsVerif.Decisions = true := by
+    isProofDecisionRegistry `AcornContractsVerif.Decisions = true ∧
+    isProofDecisionRegistry `AcornWorldsVerif.Decisions = false ∧
+    isProofDecisionRegistry `AcornPrimitivesVerif.Decisions = false := by
   decide
 
 end AcornModuleInventory

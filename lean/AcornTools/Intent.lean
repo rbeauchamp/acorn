@@ -418,21 +418,6 @@ unsafe def runModulesWorker : IO Unit := do
   }
   IO.println (modulesResultToJson result).compress
 
-unsafe def runExecutableWorker : IO Unit := do
-  let input ← (← IO.getStdin).readToEnd
-  let req ← IO.ofExcept (LeanIntent.Execution.decodeRequest input)
-  let allTracked ← AcornModuleInventory.allTrackedModules
-  let ctx ← AcornArtifacts.newGuardContext allTracked true (some "acorn")
-  initSearchPath ctx.sysroot
-  let admitted ← AcornArtifacts.admitBuildClosure ctx #[req.root]
-    (requireModule := fun _ => true) (includeDeps := true)
-  let exe ← AcornArtifacts.withAdmittedImportModules admitted #[{ module := req.root }] {}
-    (checkLakeOutputs := true)
-    fun env =>
-      IO.ofExcept (LeanIntent.Execution.Read.executableIn
-        (storedOfEnv env) req.name req.root req.targets)
-  IO.print (LeanIntent.Execution.encodeExecutable exe)
-
 unsafe def runExecutablesWorker : IO Unit := do
   let input ← (← IO.getStdin).readToEnd
   let payload ← IO.ofExcept (Json.parse input)
@@ -533,13 +518,6 @@ unsafe def main (args : List String) : IO UInt32 := do
   | ["--worker-modules"] =>
     try
       AcornIntentCheck.runModulesWorker
-      return 0
-    catch error =>
-      IO.eprintln s!"{error}"
-      return 1
-  | ["--worker-executable"] =>
-    try
-      AcornIntentCheck.runExecutableWorker
       return 0
     catch error =>
       IO.eprintln s!"{error}"

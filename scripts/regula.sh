@@ -233,7 +233,7 @@ audit_proof_package() {
   echo "Regula audit: Regula's proof verdict passes on $pkg_real"
 }
 
-if [[ "$shard_mode" == 0 ]] && { [[ -e "$repo_root/packages" || -L "$repo_root/packages" ]]; }; then
+if [[ "$shard_mode" == 0 || ( "$shard_mode" == 1 && "$shard_idx" == 0 ) ]] && { [[ -e "$repo_root/packages" || -L "$repo_root/packages" ]]; }; then
   [[ ! -L "$repo_root/packages" && -d "$repo_root/packages" ]] || {
     echo "Regula audit: packages root is not a real directory: $repo_root/packages" >&2
     exit 1

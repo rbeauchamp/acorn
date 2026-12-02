@@ -2,6 +2,7 @@ module
 
 import Acorn.Host.AuditPins
 import Acorn.Host.ZeroJs
+import AcornTools.Artifacts
 import AcornTools.ModuleInventory
 import AcornTools.TrackedFiles
 public import AcornTools.Corpus.Documents
@@ -28,7 +29,7 @@ private def hasPrefixChars (s pfx : String) : Bool :=
 private def isPackageBuildArtifact (path : String) : Bool :=
   match splitSlashChars path.toList [] with
   | "packages" :: pkg :: ".lake" :: _ =>
-    !pkg.isEmpty && pkg != "." && pkg != ".."
+    (AcornModuleInventory.localWorkspacePackageByDir? pkg).isSome
   | _ => false
 
 private def isExcludedPrefix (path : String) : Bool :=
@@ -161,6 +162,53 @@ def priorArtTexts (reviewText design frontier : String) : IO Unit := do
   refutations (← visible frontier)
     (fun line => line.startsWith "## RQ" && (line.drop 5).toString.toList.head?.any Char.isDigit)
 
+private def selectionModules : IO (Array Lean.Name) := do
+  AcornTrackedFiles.ensureRegularDir "." "lean"
+  let cwd ← IO.Process.getCurrentDir
+  try
+    IO.Process.setCurrentDir "lean"
+    let allTracked ← AcornModuleInventory.allTrackedModules
+    let rootMods := allTracked.filter (!AcornModuleInventory.isArchiveModule ·)
+    let manifest ← AcornArtifacts.admitManifest true (some "acorn")
+    let declaredLocalDirs := (manifest.deps.filter (·.isLocalWorkspace)).toList.map (·.dirName)
+    if let some pkgsMeta ← AcornArtifacts.symlinkMetadata? "../packages" then
+      unless pkgsMeta.type == .dir do
+        throw (IO.userError "corpus: non-directory local workspace root ../packages")
+      let realRoot ← IO.FS.realPath ".."
+      let realPackages ← IO.FS.realPath "../packages"
+      unless realPackages == realRoot / "packages" do
+        throw (IO.userError "corpus: ../packages resolves outside repository")
+      for wp in AcornModuleInventory.localWorkspacePackages do
+        let wpDir : System.FilePath := wp.relFromLean
+        if let some wpMeta ← AcornArtifacts.symlinkMetadata? wpDir then
+          unless wpMeta.type == .dir do
+            throw (IO.userError s!"corpus: non-directory local package {wpDir}")
+          let realWp ← IO.FS.realPath wpDir
+          unless realWp == realPackages / wp.dirName do
+            throw (IO.userError s!"corpus: local package {wpDir} resolves outside {realPackages}")
+          if (← AcornArtifacts.symlinkMetadata? (wpDir / ".git")).isSome then
+            throw (IO.userError s!"corpus: local package {wpDir} must not contain nested .git")
+          unless declaredLocalDirs.contains wp.dirName do
+            throw (IO.userError
+              s!"corpus: local package packages/{wp.dirName} is absent from lake-manifest.json")
+    let mut localMods : Array Lean.Name := #[]
+    let mut seen : Lean.NameSet := {}
+    for dep in manifest.deps do
+      if dep.isLocalWorkspace then
+        let some wp := AcornModuleInventory.localWorkspacePackageByDir? dep.dirName
+          | throw (IO.userError s!"corpus: unlisted local workspace package {dep.dirName}")
+        let pkgMods ← AcornModuleInventory.localPackageModules wp true
+        for mod in pkgMods do
+          if allTracked.contains mod || seen.contains mod then
+            throw (IO.userError s!"corpus: local workspace module {mod} collides across packages ({dep.dirName})")
+          if AcornModuleInventory.isToolingModule mod || AcornModuleInventory.isArchiveModule mod then
+            throw (IO.userError s!"corpus: unsupported tooling or archive module {mod} in {dep.dirName}")
+          seen := seen.insert mod
+          localMods := localMods.push mod
+    pure (rootMods ++ localMods)
+  finally
+    IO.Process.setCurrentDir cwd
+
 unsafe def check (documentsOnly : Bool := false)
     (env? : Option Lean.Environment := none) : IO Unit := do
   let tracked ← AcornTrackedFiles.listTracked "." ""
@@ -179,7 +227,8 @@ unsafe def check (documentsOnly : Bool := false)
   let documents ← (paths.filter prose).mapM fun (path : String) => do
     pure (path, ← IO.FS.readFile path)
   AcornPinAudit.check documents
-  AcornDocument.check documents (← AcornModuleInventory.allModules "lean") tracked
+  let selection ← selectionModules
+  AcornDocument.check documents selection tracked
     (env? := env?) (allowDeferredHostApps := true) (skipDocs := ["docs/viewer-ux.md"])
   IO.println (if documentsOnly then "corpus: document references and prior-art qualifications admitted"
     else "corpus: language, document references and prior-art qualifications admitted")
@@ -190,7 +239,11 @@ private theorem selfCheck_isExcludedPrefix :
     isExcludedPrefix "lean/lake-packages/foo" = true ∧
     isExcludedPrefix "packages/acorn-contracts-exec/.lake" = true ∧
     isExcludedPrefix "packages/acorn-contracts-exec/.lake/build/lib/lean/Acorn/Interface.olean" = true ∧
+    isExcludedPrefix "packages/acorn-contracts-verif/.lake/build/lib/lean/AcornVerif/Kernel.olean" = true ∧
+    isExcludedPrefix "packages/acorn-worlds/.lake/build/lib/lean/Acorn/Host/WorldState.olean" = true ∧
     isExcludedPrefix "packages/acorn-primitives/.lake/build/ir/Acorn/SwiftTd.c" = true ∧
+    isExcludedPrefix "packages/evil/.lake/foo" = false ∧
+    isExcludedPrefix "packages/mathlib/.lake/foo" = false ∧
     isExcludedPrefix "packages/acorn-contracts-exec/lakefile.toml" = false ∧
     isExcludedPrefix "packages/acorn-contracts-exec/Acorn/Interface.lean" = false ∧
     isExcludedPrefix "packages/.lake/foo" = false ∧

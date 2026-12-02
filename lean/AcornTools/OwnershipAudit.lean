@@ -179,8 +179,8 @@ def registrations (env : Environment) (maintainedExecuting : Array Name)
         s!"{function}: registered with no contract that applies a decision kind to it")
   return registered.size
 
-def discoverLocalWorkspaceModules (ctx : AcornArtifacts.GuardContext) (rootTracked : Array Name) :
-    IO (Array (Name × Option Name)) := do
+def discoverLocalWorkspaceGroups (ctx : AcornArtifacts.GuardContext) :
+    IO (List (Name × List Name)) := do
   let declaredLocalDirs := (ctx.deps.filter (·.isLocalWorkspace)).toList.map (·.dirName)
   if let some pkgsMeta ← AcornArtifacts.symlinkMetadata? "../packages" then
     unless pkgsMeta.type == .dir do
@@ -202,21 +202,17 @@ def discoverLocalWorkspaceModules (ctx : AcornArtifacts.GuardContext) (rootTrack
         unless declaredLocalDirs.contains wp.dirName do
           throw (IO.userError
             s!"ownership: local package packages/{wp.dirName} is absent from lake-manifest.json")
-  let mut out : Array (Name × Option Name) := #[]
-  let mut seen : NameSet := {}
+  let mut groups : List (Name × List Name) := []
   for dep in ctx.deps do
     if dep.isLocalWorkspace then
       let some wp := AcornModuleInventory.localWorkspacePackageByDir? dep.dirName
         | throw (IO.userError s!"ownership: unlisted local workspace package {dep.dirName}")
       let pkgMods ← AcornModuleInventory.localPackageModules wp true
       for mod in pkgMods do
-        if rootTracked.contains mod || seen.contains mod then
-          throw (IO.userError s!"ownership: local workspace module {mod} collides across packages ({dep.dirName})")
         if AcornModuleInventory.isToolingModule mod || AcornModuleInventory.isArchiveModule mod then
           throw (IO.userError s!"ownership: unsupported tooling or archive module {mod} in {dep.dirName}")
-        seen := seen.insert mod
-        out := out.push (mod, some dep.name)
-  return out
+      groups := (dep.name, pkgMods.toList) :: groups
+  return groups.reverse
 
 def importClosure (env : Environment) (root : Name) : IO NameSet := do
   let mut seen : NameSet := {}
@@ -242,8 +238,12 @@ unsafe def compiled (complete : Bool := false) (hostApps : Bool := false) : IO U
   initSearchPath sysroot
   let allTracked ← AcornModuleInventory.allTrackedModules
   let ctx ← AcornArtifacts.newGuardContext allTracked true (some "acorn")
-  let localTagged ← discoverLocalWorkspaceModules ctx allTracked
-  let allTagged : Array (Name × Option Name) := allModules.map (·, none) ++ localTagged
+  let localGroups ← discoverLocalWorkspaceGroups ctx
+  let allTrackedTagged ← IO.ofExcept
+    ((mergeWorkspaceModules allTracked.toList localGroups).mapError
+      fun msg => s!"ownership: {msg}")
+  let allTagged : Array (Name × Option Name) :=
+    (allTrackedTagged.filter fun (m, _) => !AcornModuleInventory.isArchiveModule m).toArray
   let allWorkspaceModules := allTagged.map Prod.fst
   for (proofOwner, _, _) in AcornOwnership.anchors do
     require (allWorkspaceModules.contains proofOwner) s!"stale proof owner {proofOwner}"
