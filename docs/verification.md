@@ -56,7 +56,7 @@ The [verification workflow](../.github/workflows/verify.yml) runs the
 `no-comments` fan-out, and Phase 3 gate aggregation) when a pull request is
 opened or reopened and at every push to it, and at no other time, on GitHub's
 standard free 4-vCPU `ubuntu-24.04` x64 image. It installs no
-system package: it admits by name the packages that image provides (including jq and zstd), overlaps pinned elan installation (verified by archive SHA-256 with bounded retry resilience) and `elan toolchain install` with anonymous read-only restoration of immutable SHA-256-pinned GHCR dependency packages (`acorn-mathlib-cone`, `regula-build:v0.17.2`, and `lean-intent-build:v0.5.0`, pinned in `lean/ci-packages.pin` and restored by `scripts/ci-packages.sh` `restore-ci-deps` onto materialized locked Git checkouts), read-only restoration of Sigstore-attested `acorn-main-base` build artifacts for the merge-base commit (`scripts/ci-packages.sh` `restore-main-base`, excluding the pull request's dirty cone and `NativeApp.Build`'s reverse-import closure and falling back automatically to a cold build on any miss, attestation failure, or `DIRTY=ALL`), and SHA-256-verified `no-comments` and ShellCheck (`0.11.0`, `scripts/shellcheck.pin`) provisioning into `lean/.lake/packages`, then runs `./scripts/gate.sh provision` to verify the workspace and tool targets. Every workflow step
+system package: it admits by name the packages that image provides (including jq and zstd), overlaps pinned elan installation (verified by archive SHA-256 with bounded retry resilience) and `elan toolchain install` with anonymous read-only restoration of immutable SHA-256-pinned GHCR dependency packages (`acorn-mathlib-cone`, `regula-build:v0.17.3`, and `lean-intent-build:v0.5.0`, pinned in `lean/ci-packages.pin` and restored by `scripts/ci-packages.sh` `restore-ci-deps` onto materialized locked Git checkouts), read-only restoration of Sigstore-attested `acorn-main-base` build artifacts for the merge-base commit (`scripts/ci-packages.sh` `restore-main-base`, excluding the pull request's dirty cone and `NativeApp.Build`'s reverse-import closure and falling back automatically to a cold build on any miss, attestation failure, or `DIRTY=ALL`), and SHA-256-verified `no-comments` and ShellCheck (`0.11.0`, `scripts/shellcheck.pin`) provisioning into `lean/.lake/packages`, then runs `./scripts/gate.sh provision` to verify the workspace and tool targets. Every workflow step
 that reaches the network, every check step, and every job each carry an explicit time limit, so a stalled download or a
 duration regression fails promptly. The workflow uses no GitHub Actions cache and writes nothing to any registry: pull requests remain strictly read-only, run-scoped build artifacts and shard receipts pass between phases via SHA-256-verified workflow artifacts bound to the run and exact head commit, and every external restore fails closed to cold provisioning and cold compilation. Automatic local setup supports macOS and
 Ubuntu/Debian Linux and delegates pinned ShellCheck (`0.11.0`, `scripts/shellcheck.pin`) provisioning to `scripts/shellcheck.sh`, installing into `lean/.lake/packages` without modifying existing user or system ShellCheck binaries.
@@ -1408,7 +1408,7 @@ named gate:
    deadline with `REGULA_SHARD=s/6` and `REGULA_RECEIPT_OUT=PATH` (with shard
    `0/6` also auditing any present local workspace packages under `packages/`
    before `lean/`, as [Regula audit](#regula-audit) describes), checks
-   Regula v0.17.2's exact shard pass line (incomplete without verify_shards),
+   Regula v0.17.3's exact shard pass line (incomplete without verify_shards),
    writes commit/run binding metadata via `write-regula-shard-meta`, and
    uploads its shard receipt artifact. Each `no-comments-shard` job (`0/8`
    through `7/8`) runs `admit-no-comments` (60 seconds), re-verifies the
@@ -1425,7 +1425,7 @@ named gate:
    `regula/verify_shards` binary from pinned `regula-build` via
    `./scripts/ci-packages.sh restore-verify-shards` (falling back to a cold
    build of `regula/verify_shards` from the locked revision on any miss), runs
-   `./scripts/ci-packages.sh verify-regula-shards` (invoking Regula v0.17.2's
+   `./scripts/ci-packages.sh verify-regula-shards` (invoking Regula v0.17.3's
    verify_shards over all 6 receipts under standard-logical, confirming the
    exact `regula: sharded proof verdict: pass (6/6 shards, ...)` line and
    commit/run binding), runs `./scripts/ci-packages.sh verify-no-comments-shards`
@@ -1822,7 +1822,7 @@ through `acorn-gates` (`lean/AcornTools/Gate.lean`, anchored in
 ## Regula audit
 
 [Regula](https://github.com/rbeauchamp/regula) is an audit of Lean builds. Acorn
-requires its release v0.17.2, pinned in `lean/lakefile.lean` and locked in
+requires its release v0.17.3, pinned in `lean/lakefile.lean` and locked in
 `lean/lake-manifest.json` at the commit that the release's tag names, and the
 merge gate requires the Regula audit:
 
@@ -1907,9 +1907,9 @@ system, no code of the project runs while it builds. Acorn cannot get it: only a
 project with no dependency in its Lake configuration and no Mathlib in its
 imports can, and Acorn requires Mathlib, Regula and lean-intent.
 Regula's
-[README](https://github.com/rbeauchamp/regula/tree/v0.17.2#what-a-pass-means)
+[README](https://github.com/rbeauchamp/regula/tree/v0.17.3#what-a-pass-means)
 and
-[specification](https://github.com/rbeauchamp/regula/blob/v0.17.2/specification/README.md#a-project-aimed-at-the-checker)
+[specification](https://github.com/rbeauchamp/regula/blob/v0.17.3/specification/README.md#a-project-aimed-at-the-checker)
 state both verdicts and what each rests on (including Assumption.shardTransport
 for sharded proof verdicts verified through verify_shards).
 
@@ -1929,7 +1929,7 @@ The non-default host-app libraries AcornViewer and AcornMicroduck live outside
 the hot default targets and hold the viewer and deferred Microduck theorems
 (the five deferred Microduck modules Session, Loop, Transport, Driver and
 Decisions); `regula-host-apps` in `./scripts/verify-host-apps.sh` claims them
-through Regula v0.17.2 under the same standard-logical profile after enforcing
+through Regula v0.17.3 under the same standard-logical profile after enforcing
 clean-HEAD admission, shadow-config refusal and manifest admission, and
 `acorn-gates` passes only when `regula-host-apps` exits 0 with Regula's exact
 final proof-verdict line on the real path of `lean/`. A theorem can mention
@@ -2344,7 +2344,7 @@ as internal and that nothing mentions: Regula v0.12.0's three commands passed
 it, and v0.13.0 onward gives an incomplete verdict, RG2001, with the kernel's
 refusal. The tools make no such check.
 
-**Native replacements: the tools refuse more.** Regula v0.17.2's RG1011 refuses
+**Native replacements: the tools refuse more.** Regula v0.17.3's RG1011 refuses
 any claimed declaration carrying an unexempted replacement attribute
 (implemented\_by) or `extern` attribute, any claimed definition with an
 initializer attribute (init or builtin\_init), and any exported (global or
@@ -2362,7 +2362,7 @@ and whatever is proved about it, except that same verified compiler-generated
 constructor-index replacement that Lean v4.36.0 emits for every safe, non-Prop,
 non-builtin inductive type whose constructor count is not one
 (`AcornTheoremCount.isCompilerCtorIdx`, matching Lean v4.36.0's
-Lean/Meta/Constructions/CtorIdx.lean, lines 40 to 141, and Regula v0.17.2's
+Lean/Meta/Constructions/CtorIdx.lean, lines 40 to 141, and Regula v0.17.3's
 structural check Regula.Load.ctorIdxFormOf and Regula.Closed.Tables.ctorIdxPair
 on the pair and its toolchain constructor-tag helper). Because Entry lies
 outside the Regula claim, the theorem inventory refuses more than RG1011 by

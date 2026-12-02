@@ -28,7 +28,7 @@ name: Verify
 #     dependency restore, and SHA-256-verified Phase 1 build artifact unpack across disjoint
 #     workspace paths, runs `REGULA_SHARD=s/6 REGULA_RECEIPT_OUT=... ./scripts/regula.sh` (600 s
 #     hard deadline; full rules RG1001-RG1013 + full inductive/Quot spine + s/6 kernel replay),
-#     confirms Regula v0.17.2's distinct shard pass line (`incomplete without verify_shards`),
+#     confirms Regula v0.17.3's distinct shard pass line (`incomplete without verify_shards`),
 #     and uploads the shard receipt + commit/run binding metadata.
 #   - `no-comments-shard` (shards 0/8..7/8): overlaps pinned elan + toolchain install, pinned
 #     dependency restore, pinned `no-comments` v0.5.0 provisioning (verified SHA-256), and
@@ -40,7 +40,7 @@ name: Verify
 # Phase 3 (`gate` — exact required status check context in ruleset 23495172):
 #   Runs with `if: always()` and fails closed unless `build`, `checks`, all 6 `regula-shard`
 #   jobs, and all 8 `no-comments-shard` jobs succeeded on the exact head commit; verifies all 6
-#   Regula receipts with Regula v0.17.2's standalone `verify_shards standard-logical 6 ...`
+#   Regula receipts with Regula v0.17.3's standalone `verify_shards standard-logical 6 ...`
 #   (confirming `regula: sharded proof verdict: pass (6/6 shards, env ...)` and exact commit/run
 #   binding); verifies all 8 `no-comments` receipts fail-closed (`sum(shard_checked) ==
 #   total_checked`, zero duplicates, identical `total_checked`/`excluded`/`merge_base`/

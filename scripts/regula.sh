@@ -1,5 +1,5 @@
 #!/bin/bash
-# The Regula audit: Regula v0.17.2's proof verdict (single-process or sharded via REGULA_SHARD
+# The Regula audit: Regula v0.17.3's proof verdict (single-process or sharded via REGULA_SHARD
 # and REGULA_RECEIPT_OUT) on the package in lean/, by the route that the release publishes
 # (its README and specification/README.md at the tag, "What a pass means", "Sharded proof
 # verdict", and "The named configurations"). Its two commands run in order on one build, each
