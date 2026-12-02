@@ -1,7 +1,7 @@
 module
 
 public import Acorn.Handcrafted.Cumulants
-public import Acorn.Host.Terrain
+public import AcornWorlds.Terrain
 
 @[expose] public section
 

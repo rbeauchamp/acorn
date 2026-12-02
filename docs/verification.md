@@ -1118,7 +1118,7 @@ committed blind records in both directions, while the two earlier pilot records
 use concrete-case comparisons because the pilot predated committed blind records.
 Under strict execution mode (`strict := true`),
 `AcornVerif.Intent.Implementations.dayImplementation` records executing
-`Acorn.Host.World.dayPhase` of `Acorn.Host.WorldState` through lean-intent's
+`Acorn.Host.World.dayPhase` of `AcornWorlds.WorldState` through lean-intent's
 projection witness (`AcornVerif.Intent.Implementations.dayView`, with refutation
 and non-constancy theorems `AcornVerif.Intent.Implementations.dayView_refutes_const`,
 `AcornVerif.Intent.Implementations.dayView_no_const_impl`, and
@@ -2150,9 +2150,9 @@ Stage-2 external blind head-to-head evaluation interacts with signed Stage-1
 releases exclusively over Acorn's public binary wire protocol:
 
 - **Pure Layer 0 wire protocol, canonical codec, and session state machine:**
-  `Acorn.Wire.Protocol` (`lean/Acorn/Wire/Protocol.lean`), `Acorn.Wire.Codec`
-  (`lean/Acorn/Wire/Codec.lean`), and `Acorn.Wire.Session`
-  (`lean/Acorn/Wire/Session.lean`) are 100% pure, deterministic Layer 0 modules
+  `AcornContracts.Wire.Protocol` (`packages/acorn-contracts-exec/AcornContracts/Wire/Protocol.lean`), `AcornContracts.Wire.Codec`
+  (`packages/acorn-contracts-exec/AcornContracts/Wire/Codec.lean`), and `AcornContracts.Wire.Session`
+  (`packages/acorn-contracts-exec/AcornContracts/Wire/Session.lean`) are 100% pure, deterministic Layer 0 modules
   with zero Mathlib, zero `IO`, and zero floating-point arithmetic
   (`Binary32` values are transmitted as raw `UInt32` bit words, keeping
   `AcornTools.Native.Resources` startup initializers unchanged). The protocol
@@ -2186,7 +2186,7 @@ releases exclusively over Acorn's public binary wire protocol:
   `Acorn.Wire.SessionClose`
   (`AcornVerif.WireCodec.session_refuses_after_close`).
 - **Formal Tier-0 wire-conformance contract:** `Acorn.Wire.Conformance`
-  (`lean/Acorn/Wire/Conformance.lean`) states the formal Prop Tier-0 protocol
+  (`packages/acorn-contracts-exec/AcornContracts/Wire/Conformance.lean`) states the formal Prop Tier-0 protocol
   conformance contracts (`Acorn.Wire.Conformance.WireCodecConforms`,
   `Acorn.Wire.Conformance.WireSessionConforms`, and
   `Acorn.Wire.Conformance.Tier0Conformance`) universally over arbitrary wire
@@ -3241,7 +3241,7 @@ supervisor no running intent; its second argument records that a stray checkpoin
 layout was adopted into the run. The version a state file names
 (`Acorn.Host.Viewer.stateVersion`) is nothing when the member is absent or is not a number
 spelled in decimal digits alone, which `Acorn.Digits.read` reads. `Acorn.Digits`
-(`lean/Acorn/Digits.lean`) separates `Acorn.Digits.natural` (unsigned CLI flags and native
+(`packages/acorn-contracts-exec/AcornContracts/Digits.lean`) separates `Acorn.Digits.natural` (unsigned CLI flags and native
 driver arguments), `Acorn.Digits.read` (viewer request lengths, ps RSS,
 `Acorn.Json.Value.natural`, and corpus-audit line numbers), and `Acorn.Digits.integer`
 (arbitrary signed integer digits mapping `-0` to `0` with no bit-width bound—for example,
@@ -3323,7 +3323,7 @@ digest of a file's content (`Acorn.Host.Viewer.fileDigest`) is 64-bit FNV-1a ove
 byte, in order, a function of the bytes alone: Landon Curt Noll, Kiem-Phong Vo, Donald Eastlake
 3rd and Tony Hansen, The FNV Non-Cryptographic Hash Algorithm, RFC 9923 (2026), sections 2,
 5, and 8.2.2 (`https://www.rfc-editor.org/rfc/rfc9923.html`); the step and the offset basis are
-those of `lean/Acorn/Rng.lean` (with `Acorn.Rng.fnv_byte` separating two byte strings differing in a
+those of `packages/acorn-contracts-exec/AcornContracts/Rng.lean` (with `Acorn.Rng.fnv_byte` separating two byte strings differing in a
 single byte). It tells two files apart against accident and not against forgery.
 `Acorn.Rng` also implements seeded word streams after Sebastiano Vigna's SplitMix64
 reference (`https://prng.di.unimi.it/splitmix64.c`, 2015, next) and David Blackman and Sebastiano

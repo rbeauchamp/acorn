@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Rng
+public import AcornContracts.Rng
 public import AcornVerif.Rng
 
 @[expose] public section

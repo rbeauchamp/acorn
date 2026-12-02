@@ -2,7 +2,7 @@ module
 
 public import Regula.Contract
 import all Regula.Contract
-public import Acorn.Host.Attempt
+public import AcornWorlds.Attempt
 public import AcornVerif.CurrentActions
 public import AcornVerif.CurrentCertificates
 public import AcornVerif.CurrentRunner

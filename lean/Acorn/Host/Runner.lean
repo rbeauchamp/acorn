@@ -1,10 +1,10 @@
 module
 
-public import Acorn.Host.Curriculum
+public import AcornWorlds.Curriculum
 public import Acorn.Host.Control
 public import Acorn.Host.CheckpointDiagnostic
 public import Acorn.FeatureConsumers
-public import Acorn.Timing
+public import AcornContracts.Timing
 public import Acorn.Host.Forever
 import all Init.System.ST
 import all Init.System.IO

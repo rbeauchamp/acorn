@@ -2,7 +2,7 @@ module
 
 public import Acorn.Handcrafted.Agent
 public import Acorn.Handcrafted.DrawFirst
-public import Acorn.Timing
+public import AcornContracts.Timing
 
 @[expose] public section
 

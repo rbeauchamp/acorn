@@ -1,7 +1,7 @@
 module
 
-public import Acorn.Rng
-public import Acorn.Conversion
+public import AcornContracts.Rng
+public import AcornContracts.Conversion
 
 @[expose] public section
 

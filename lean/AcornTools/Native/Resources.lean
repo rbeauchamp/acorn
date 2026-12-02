@@ -455,14 +455,14 @@ private theorem splitEagerInitializerLine_multiple_eq_rejected :
       "lp_acorn_A = _init_lp_acorn_A = _init_lp_acorn_A();").isOk = false := by decide
 
 private theorem isReviewedNonNumericalInitializer_closed :
-    isReviewedNonNumericalInitializer `Acorn.Host.Geometry `Acorn.Host.RawWorldConfig.maxSide = true ∧
+    isReviewedNonNumericalInitializer `AcornWorlds.Geometry `Acorn.Host.RawWorldConfig.maxSide = true ∧
     isReviewedNonNumericalInitializer `Acorn.SwiftTd `Acorn.SwiftTd.ExploreRate.never = true ∧
     isReviewedNonNumericalInitializer `Acorn.SwiftTd `Acorn.NumericState.firstLoopElement._redArg._boxed_const_1 = true ∧
     isReviewedNonNumericalInitializer `Acorn.SwiftTd `Acorn.NumericState.checksumMultiplier = true ∧
     isReviewedNonNumericalInitializer `Acorn.SwiftTd `Acorn.Binary32.one = false ∧
-    isReviewedNonNumericalInitializer `Acorn.Encoding `Acorn.Host.RawWorldConfig.maxSide = false ∧
-    isReviewedNonNumericalInitializer `Acorn.Host.Geometry `Acorn.Host.coordinateFloat = false ∧
-    isReviewedNonNumericalInitializer `Acorn.Portable `Acorn.Portable.expCoefficients = false := by
+    isReviewedNonNumericalInitializer `AcornContracts.Encoding `Acorn.Host.RawWorldConfig.maxSide = false ∧
+    isReviewedNonNumericalInitializer `AcornWorlds.Geometry `Acorn.Host.coordinateFloat = false ∧
+    isReviewedNonNumericalInitializer `AcornContracts.Portable `Acorn.Portable.expCoefficients = false := by
   decide
 
 end AcornNativeResourceAudit

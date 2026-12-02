@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Host.Metrics
+public import AcornWorlds.Metrics
 
 @[expose] public section
 

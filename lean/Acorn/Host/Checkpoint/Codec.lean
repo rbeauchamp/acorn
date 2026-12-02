@@ -1,3 +1,3 @@
 module
 
-public import Acorn.Codec
+public import AcornContracts.Codec

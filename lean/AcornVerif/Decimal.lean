@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Host.Microduck.Wire
+public import AcornWorlds.Microduck.Wire
 public import Mathlib.Algebra.Order.Field.Basic
 public import Mathlib.Algebra.Order.Field.Power
 public import Mathlib.Algebra.Order.Field.Rat

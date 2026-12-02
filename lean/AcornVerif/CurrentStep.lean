@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Host.WorldDynamics
+public import AcornWorlds.WorldDynamics
 
 @[expose] public section
 

@@ -1,8 +1,8 @@
 module
 
 public import Acorn.Handcrafted.Signals
-public import Acorn.Host.Observation
-public import Acorn.Rng
+public import AcornWorlds.Observation
+public import AcornContracts.Rng
 
 @[expose] public section
 

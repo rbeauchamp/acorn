@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Poly
+public import AcornContracts.Poly
 public import AcornVerif.Kernel
 public import AcornVerif.WorldClass
 public import Mathlib.Data.Nat.Notation

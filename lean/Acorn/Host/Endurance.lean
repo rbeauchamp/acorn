@@ -1,7 +1,7 @@
 module
 
 public import Acorn.Handcrafted.Observation
-public import Acorn.Host.Task
+public import AcornWorlds.Task
 public import Std.Data.TreeMap.Lemmas
 
 @[expose] public section

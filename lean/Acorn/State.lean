@@ -1,9 +1,9 @@
 module
 
-public import Acorn.Arithmetic
-public import Acorn.Constants
-public import Acorn.Discount
-public import Acorn.Portable
+public import AcornContracts.Arithmetic
+public import AcornContracts.Constants
+public import AcornContracts.Discount
+public import AcornContracts.Portable
 
 @[expose] public section
 

@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Host.Certificate
+public import AcornWorlds.Certificate
 public import AcornVerif.CurrentGoals
 
 @[expose] public section

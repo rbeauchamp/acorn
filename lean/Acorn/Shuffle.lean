@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Rng
+public import AcornContracts.Rng
 public import Init.Data.Vector.Perm
 
 @[expose] public section

@@ -108,7 +108,7 @@ def isProofContracts (name : Name) : Bool :=
 def leanIntentBridge : Name := `AcornVerif.LeanIntentBridge
 
 def generatorOnly (name : Name) : Bool :=
-  nameIn [`Acorn.Host.Certificate, `Acorn.Host.CertificateSearch, `Acorn.Host.CertificateDriver] name
+  nameIn [`AcornWorlds.Certificate, `AcornWorlds.CertificateSearch, `AcornWorlds.CertificateDriver] name
 
 def generatorExcluded (imported : Name) : Bool :=
   AcornArtifacts.nameIsPrefixOf `Acorn.Handcrafted imported ||
@@ -258,9 +258,12 @@ def importAllowed (owner imported : Name) : Bool :=
       wireTransportOwner imported ||
       learned imported ||
       worldIndependent imported
-  else if AcornArtifacts.nameEq owner `Acorn.Constants then false
+  else if AcornArtifacts.nameEq owner `Acorn.Constants ||
+      AcornArtifacts.nameEq owner `AcornContracts.Constants then false
   else if AcornArtifacts.nameIsPrefixOf `Std imported then
-    AcornArtifacts.nameIsPrefixOf `Acorn.Host owner || nameIn compositionRoots.toList owner
+    AcornArtifacts.nameIsPrefixOf `Acorn.Host owner ||
+      AcornArtifacts.nameIsPrefixOf `AcornWorlds owner ||
+      nameIn compositionRoots.toList owner
   else if !executingPrefix imported then false
   else if isCandidateModule owner then
     isCandidateModule imported || learned imported ||

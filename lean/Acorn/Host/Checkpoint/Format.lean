@@ -1,3 +1,3 @@
 module
 
-public import Acorn.Format
+public import AcornContracts.Format

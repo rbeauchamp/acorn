@@ -5,7 +5,6 @@ import Acorn.Host.Viewer.BrowserStore
 import AcornTools.Corpus.Audit
 import AcornTools.Corpus.Browser
 import AcornTools.Corpus.Documents
-import AcornTools.ModuleInventory
 import AcornTools.TrackedFiles
 
 public section
@@ -30,7 +29,7 @@ private unsafe def checkInRepoRoot : IO Unit := do
   let documents ← (tracked.filter AcornCorpus.prose).mapM fun (path : String) => do
     pure (path, ← IO.FS.readFile path)
   AcornBrowserAudit.check
-  AcornDocument.check documents (← AcornModuleInventory.allModules "lean") tracked
+  AcornDocument.check documents (← AcornCorpus.selectionModules) tracked
     (extraTokens := viewerExtraTokens) (allowDeferredHostApps := false)
   IO.println ("viewer-audit: browser constants and all document references " ++
     "admitted against compiled host apps")

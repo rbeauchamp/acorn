@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Digits
+public import AcornContracts.Digits
 public import Acorn.Handcrafted.TemporalControl
 
 @[expose] public section

@@ -1,7 +1,7 @@
 module
 
 public import AcornVerif.Intent.Hash
-public import Acorn.Rng
+public import AcornContracts.Rng
 
 @[expose] public section
 

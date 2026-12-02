@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Host.WorldGeneration
+public import AcornWorlds.WorldGeneration
 
 @[expose] public section
 

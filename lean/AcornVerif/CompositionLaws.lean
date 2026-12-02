@@ -1,7 +1,7 @@
 module
 
-public import Acorn.Composition
-public import Acorn.Poly
+public import AcornContracts.Composition
+public import AcornContracts.Poly
 public import Mathlib.Data.Nat.Notation
 
 @[expose] public section

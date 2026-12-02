@@ -119,6 +119,13 @@ admit_tracked_helper "$repo_root" 1 ||
 "$repo_root/scripts/tracked-files.sh" admit-file --clean "$repo_root" \
   scripts/tracked-files.sh scripts/verify-candidate.sh scripts/regula.sh \
   lean/lakefile.lean lean/lake-manifest.json lean/lean-toolchain
+local_workspace_pkgs=(acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives)
+for pkg in "${local_workspace_pkgs[@]}"; do
+  if [[ -d "$repo_root/packages/$pkg" && ! -L "$repo_root/packages/$pkg" ]]; then
+    "$repo_root/scripts/tracked-files.sh" admit-file --clean "$repo_root" \
+      "packages/$pkg/lakefile.toml" "packages/$pkg/lake-manifest.json" "packages/$pkg/lean-toolchain"
+  fi
+done
 "$repo_root/scripts/tracked-files.sh" sync-config --clean --for-regula --admit-manifest "$repo_root"
 
 [[ -d "$repo_root/lean/.lake/packages" && ! -L "$repo_root/lean/.lake/packages" ]] ||
@@ -167,6 +174,12 @@ while IFS= read -r -d '' tracked; do
   mkdir -p "$work/$(dirname "$tracked")"
   cp -p "$repo_root/$tracked" "$work/$tracked"
 done < <(git --no-optional-locks -C "$repo_root" -c core.quotePath=false ls-files -z -- lean)
+if [[ -d "$repo_root/packages" && ! -L "$repo_root/packages" ]]; then
+  while IFS= read -r -d '' tracked; do
+    mkdir -p "$work/$(dirname "$tracked")"
+    cp -p "$repo_root/$tracked" "$work/$tracked"
+  done < <(git --no-optional-locks -C "$repo_root" -c core.quotePath=false ls-files -z -- packages)
+fi
 
 staged_candidate_files=()
 for rel in "${candidate_files[@]}"; do
@@ -207,6 +220,14 @@ def acornCompositionRoots : List Name :=
 def importAllowed (mod : Name) : Bool :=
   if nameIsPrefixOf `Init mod then true
   else if nameIsPrefixOf `AcornCandidate mod then true
+  else if nameIsPrefixOf `AcornContracts mod then
+    !nameEq `AcornContracts mod && !hasDecisionsSegment mod
+  else if nameIsPrefixOf `AcornWorlds mod then
+    !nameEq `AcornWorlds mod && !hasDecisionsSegment mod
+  else if nameIsPrefixOf `AcornPrimitives mod then
+    !nameEq `AcornPrimitives mod && !hasDecisionsSegment mod
+  else if nameIsPrefixOf `AcornContractsVerif mod then
+    !nameEq `AcornContractsVerif mod && !hasDecisionsSegment mod
   else if nameIsPrefixOf `Acorn mod then
     !acornCompositionRoots.any (nameEq · mod) &&
       !nameIsPrefixOf `Acorn.Host mod &&
@@ -497,7 +518,11 @@ rm -f "$work/check_candidate.lean"
 } >> "$work_lean/lakefile.lean"
 
 git -C "$work" init -q
-git -C "$work" add scripts/tracked-files.sh lean
+if [[ -d "$work/packages" ]]; then
+  git -C "$work" add scripts/tracked-files.sh lean packages
+else
+  git -C "$work" add scripts/tracked-files.sh lean
+fi
 git -C "$work" -c commit.gpgsign=false -c user.name=acorn-verifier -c user.email=verifier@local \
   commit -q -m "chore: stage isolated candidate verification workspace"
 
@@ -518,6 +543,19 @@ if [[ -d "$repo_root/lean/.lake/build" && ! -L "$repo_root/lean/.lake/build" ]];
     cp -Rp "$repo_root/lean/.lake/build" "$work_lean/.lake/build"
   fi
 fi
+
+for pkg in "${local_workspace_pkgs[@]}"; do
+  if [[ -d "$repo_root/packages/$pkg/.lake/build" && ! -L "$repo_root/packages/$pkg/.lake/build" && -d "$work/packages/$pkg" ]]; then
+    mkdir -p "$work/packages/$pkg/.lake"
+    if cp -Rc "$repo_root/packages/$pkg/.lake/build" "$work/packages/$pkg/.lake/build" 2>/dev/null; then
+      :
+    elif cp -a --reflink=auto "$repo_root/packages/$pkg/.lake/build" "$work/packages/$pkg/.lake/build" 2>/dev/null; then
+      :
+    else
+      cp -Rp "$repo_root/packages/$pkg/.lake/build" "$work/packages/$pkg/.lake/build"
+    fi
+  fi
+done
 
 cd -- "$work_lean"
 unset REGULA_FULL REGULA_PROOF REGULA_SHARD REGULA_RECEIPT_OUT

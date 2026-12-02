@@ -1,8 +1,8 @@
 module
 
 public import Acorn.Handcrafted.Agent
-public import Acorn.Rng
-public import Acorn.Word
+public import AcornContracts.Rng
+public import AcornContracts.Word
 public import AcornVerif.CurrentExplorer
 public import AcornVerif.CurrentTemporal
 public import AcornVerif.Resource.ControlWork

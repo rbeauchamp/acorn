@@ -1,8 +1,8 @@
 module
 
 public import AcornVerif.Intent.DayCycle
-public import Acorn.Host.WorldDynamics
-public import Acorn.Host.WorldObservation
+public import AcornWorlds.WorldDynamics
+public import AcornWorlds.WorldObservation
 
 @[expose] public section
 

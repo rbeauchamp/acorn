@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Host.Terrain
+public import AcornWorlds.Terrain
 public import Mathlib.Tactic.NormNum
 public import Mathlib.Tactic.Ring
 public import Mathlib.Tactic.Linarith
