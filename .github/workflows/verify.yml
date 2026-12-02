@@ -36,6 +36,8 @@ name: Verify
 #   `regula: sharded proof verdict: pass (6/6 shards, env ...)` and exact commit/run binding);
 #   verifies all 8 `no-comments` receipts fail-closed (`sum(shard_checked) == total_checked`,
 #   zero duplicates, identical `total_checked`/`excluded`/`merge_base`/`commit_sha`, 0 comments);
+#   enforces the fail-closed wall-clock bloat budget cap (<= 360 s warm when both
+#   `acorn-mathlib-cone` and `acorn-main-base` hit with `DIRTY != ALL`, <= 900 s cold/`DIRTY=ALL`);
 #   and emits a complete phase timing table to `$GITHUB_STEP_SUMMARY`.
 #
 # Security invariants:
@@ -57,10 +59,11 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     outputs:
       commit_sha: ${{ steps.commit.outputs.sha }}
-      start_epoch: ${{ steps.commit.outputs.start_epoch }}
+      build_started_at: ${{ steps.commit.outputs.build_started_at }}
+      warm_build: ${{ steps.provision.outputs.warm_build }}
       build_archive_sha256: ${{ steps.post_build.outputs.archive_sha256 }}
       provision_seconds: ${{ steps.provision.outputs.seconds }}
       main_base_seconds: ${{ steps.provision.outputs.main_base_seconds }}
@@ -70,7 +73,7 @@ jobs:
       frame_seconds: ${{ steps.post_build.outputs.frame_seconds }}
       owners_log_seconds: ${{ steps.post_build.outputs.owners_log_seconds }}
       pack_seconds: ${{ steps.post_build.outputs.pack_seconds }}
-      done_epoch: ${{ steps.post_build.outputs.done_epoch }}
+      done_epoch: ${{ steps.build_done.outputs.done_epoch }}
     steps:
       - name: Identify the commit to verify
         id: commit
@@ -82,8 +85,13 @@ jobs:
             echo "::error::The $GITHUB_EVENT_NAME event names no commit to verify."
             exit 1
           fi
+          build_started_at=$(date -u +%s)
+          if [[ ! "$build_started_at" =~ ^[0-9]+$ ]] || (( 10#$build_started_at == 0 )); then
+            echo "::error::Failed to record integer UTC epoch build_started_at: $build_started_at"
+            exit 1
+          fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          echo "start_epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
+          echo "build_started_at=$build_started_at" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 2
         with:
@@ -187,17 +195,27 @@ jobs:
             fi
           }
           report_provision() {
-            local rc="$1" elapsed handoff_rc=0 mb_dur=''
+            local rc="$1" elapsed handoff_rc=0 mb_dur='' warm_build=''
             prov_report_rc="$rc"
             elapsed=$(( $(date +%s) - start_epoch ))
             if [[ "$prov_output_written" == 0 ]]; then
               if [[ -n "$prov_dir" && -f "$prov_dir/main-base.dur" ]]; then
                 mb_dur=$(tr -d '\r\n' < "$prov_dir/main-base.dur" 2>/dev/null || true)
               fi
+              if [[ -n "$prov_dir" && -f "$prov_dir/warm-build" ]]; then
+                warm_build=$(tr -d '\r\n' < "$prov_dir/warm-build" 2>/dev/null || true)
+              fi
+              if [[ "$rc" == 0 && "$warm_build" != 'true' && "$warm_build" != 'false' ]]; then
+                echo "::error::Provision succeeded without recording a valid warm_build classification ('${warm_build}')."
+                prov_report_rc=1
+              fi
               if {
                 echo "seconds=$elapsed"
                 if [[ "$mb_dur" =~ ^[0-9]+$ ]]; then
                   echo "main_base_seconds=$mb_dur"
+                fi
+                if [[ "$warm_build" == 'true' || "$warm_build" == 'false' ]]; then
+                  echo "warm_build=$warm_build"
                 fi
               } >> "${GITHUB_OUTPUT:-}"; then
                 prov_output_written=1
@@ -365,6 +383,25 @@ jobs:
             if [[ "$restore_rc" != 0 ]]; then
               echo "verify: restore-ci-deps exited $restore_rc; falling back to cold provision"
             fi
+            mathlib_cone_hit=0
+            main_base_hit=0
+            if [[ "$restore_rc" == 0 && -f "$prov_dir/restore.log" ]] &&
+               grep -Eq '^ci-packages: restored acorn-mathlib-cone@sha256:[0-9a-f]{64} \([1-9][0-9]* packages for cone-[0-9a-f]{64}\)$' "$prov_dir/restore.log"; then
+              mathlib_cone_hit=1
+            fi
+            if [[ "$mb_rc" == 0 && -f "$prov_dir/main-base.log" ]] &&
+               ! grep -Fq 'DIRTY=ALL' "$prov_dir/main-base.log" &&
+               ! grep -Fq 'dirty cone is ALL' "$prov_dir/main-base.log" &&
+               grep -Eq '^ci-packages: restored acorn-main-base@sha256:[0-9a-f]{64} for base [0-9a-f]{40} \(restored [1-9][0-9]* files, excluded [0-9]+ modules / [0-9]+ staged files, mtime UTC [0-9]{12}\.[0-9]{2}\)$' "$prov_dir/main-base.log"; then
+              main_base_hit=1
+            fi
+            if [[ "$mathlib_cone_hit" == 1 && "$main_base_hit" == 1 ]]; then
+              warm_build_val='true'
+            else
+              warm_build_val='false'
+            fi
+            printf '%s\n' "$warm_build_val" > "$prov_dir/warm-build"
+            echo "verify: warm_build=${warm_build_val} (mathlib_cone_hit=${mathlib_cone_hit}, main_base_hit=${main_base_hit})"
             exec ./scripts/gate.sh provision
           ) &
           prov_pid=$!
@@ -480,7 +517,6 @@ jobs:
             echo "frame_seconds=$frame_dur"
             echo "owners_log_seconds=$owners_dur"
             echo "pack_seconds=$pack_dur"
-            echo "done_epoch=$(date +%s)"
           } >> "$GITHUB_OUTPUT"
 
           if [[ "$intent_rc" != 0 || "$frame_rc" != 0 || "$owners_rc" != 0 || "$pack_rc" != 0 ]]; then
@@ -501,13 +537,23 @@ jobs:
           retention-days: 1
           compression-level: 0
           if-no-files-found: error
+      - name: Record Phase 1 completion epoch
+        id: build_done
+        timeout-minutes: 1
+        run: |
+          done_epoch=$(date -u +%s)
+          if [[ ! "$done_epoch" =~ ^[0-9]+$ ]] || (( 10#$done_epoch == 0 )); then
+            echo "::error::Failed to record integer UTC epoch done_epoch: $done_epoch"
+            exit 1
+          fi
+          echo "done_epoch=$done_epoch" >> "$GITHUB_OUTPUT"
 
   regula-shard:
     needs: [build]
     permissions:
       contents: read
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -650,7 +696,7 @@ jobs:
             *) exit "$cur_rc" ;;
           esac
       - name: Run Regula proof shard
-        timeout-minutes: 11
+        timeout-minutes: 10
         env:
           ACORN_SHARD: ${{ matrix.shard }}
           ACORN_VERIFY_SHA: ${{ steps.commit.outputs.sha }}
@@ -700,7 +746,7 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -931,7 +977,7 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - name: Identify commit and check upstream phases
         id: upstream
@@ -942,7 +988,7 @@ jobs:
           ACORN_NC_RESULT: ${{ needs.no-comments-shard.result }}
           ACORN_BUILD_SHA: ${{ needs.build.outputs.commit_sha }}
         run: |
-          gate_start=$(date +%s)
+          gate_start=$(date -u +%s)
           echo "gate_start_epoch=$gate_start" >> "$GITHUB_OUTPUT"
           sha="$ACORN_PULL_REQUEST_HEAD"
           if [[ ! $sha =~ ^[0-9a-f]{40}$ ]]; then
@@ -1020,7 +1066,7 @@ jobs:
       - name: Verify 6/6 Regula shards and 8/8 no-comments shards
         id: verify_shards
         if: steps.upstream.outputs.all_ok == 'true'
-        timeout-minutes: 6
+        timeout-minutes: 4
         env:
           ACORN_VERIFY_SHA: ${{ steps.upstream.outputs.sha }}
           ACORN_MERGE_BASE: ${{ steps.env_check.outputs.merge_base }}
@@ -1120,7 +1166,10 @@ jobs:
           ACORN_VERIFY_OUTCOME: ${{ steps.verify_shards.outcome }}
           ACORN_REGULA_OK: ${{ steps.verify_shards.outputs.regula_ok }}
           ACORN_NC_OK: ${{ steps.verify_shards.outputs.nc_ok }}
-          ACORN_START_EPOCH: ${{ needs.build.outputs.start_epoch }}
+          ACORN_BUILD_STARTED_AT: ${{ needs.build.outputs.build_started_at }}
+          ACORN_BUILD_DONE_EPOCH: ${{ needs.build.outputs.done_epoch }}
+          ACORN_GATE_START_EPOCH: ${{ steps.upstream.outputs.gate_start_epoch }}
+          ACORN_WARM_BUILD: ${{ needs.build.outputs.warm_build }}
           ACORN_PROV_S: ${{ needs.build.outputs.provision_seconds }}
           ACORN_MAIN_BASE_S: ${{ needs.build.outputs.main_base_seconds }}
           ACORN_S1_S: ${{ needs.build.outputs.stage1_seconds }}
@@ -1139,24 +1188,85 @@ jobs:
           ACORN_NC_EXCLUDED: ${{ steps.verify_shards.outputs.nc_excluded }}
           ACORN_GATE_VERIFY_S: ${{ steps.verify_shards.outputs.gate_verify_seconds }}
         run: |
-          now_epoch=$(date +%s)
-          workflow_s=''
-          if [[ "$ACORN_START_EPOCH" =~ ^[0-9]+$ ]] && (( now_epoch >= ACORN_START_EPOCH )); then
-            workflow_s=$((now_epoch - ACORN_START_EPOCH))
+          now_utc=$(date -u +%s)
+          workflow_wall_s=''
+          wall_clock_error=''
+          if [[ ! "$now_utc" =~ ^[0-9]+$ ]] || (( 10#$now_utc == 0 )); then
+            wall_clock_error="invalid runner UTC clock ('${now_utc}')"
+          elif [[ ! "$ACORN_BUILD_STARTED_AT" =~ ^[0-9]+$ ]]; then
+            wall_clock_error="missing or non-integer build_started_at ('${ACORN_BUILD_STARTED_AT}')"
+          elif (( 10#$ACORN_BUILD_STARTED_AT == 0 )); then
+            wall_clock_error="zero build_started_at ('${ACORN_BUILD_STARTED_AT}')"
+          elif (( 10#$now_utc < 10#$ACORN_BUILD_STARTED_AT )); then
+            wall_clock_error="negative workflow_wall_s (now_utc=${now_utc} < build_started_at=${ACORN_BUILD_STARTED_AT})"
+          else
+            workflow_wall_s=$(( 10#$now_utc - 10#$ACORN_BUILD_STARTED_AT ))
+          fi
+          build_s=''
+          phase2_s=''
+          gate_s=''
+          if [[ "$ACORN_BUILD_STARTED_AT" =~ ^[0-9]+$ && "$ACORN_BUILD_DONE_EPOCH" =~ ^[0-9]+$ ]] &&
+             (( 10#$ACORN_BUILD_DONE_EPOCH >= 10#$ACORN_BUILD_STARTED_AT )); then
+            build_s=$(( 10#$ACORN_BUILD_DONE_EPOCH - 10#$ACORN_BUILD_STARTED_AT ))
+          fi
+          if [[ "$ACORN_BUILD_DONE_EPOCH" =~ ^[0-9]+$ && "$ACORN_GATE_START_EPOCH" =~ ^[0-9]+$ ]] &&
+             (( 10#$ACORN_GATE_START_EPOCH >= 10#$ACORN_BUILD_DONE_EPOCH )); then
+            phase2_s=$(( 10#$ACORN_GATE_START_EPOCH - 10#$ACORN_BUILD_DONE_EPOCH ))
+          fi
+          if [[ "$ACORN_GATE_START_EPOCH" =~ ^[0-9]+$ && "$now_utc" =~ ^[0-9]+$ ]] &&
+             (( 10#$now_utc >= 10#$ACORN_GATE_START_EPOCH )); then
+            gate_s=$(( 10#$now_utc - 10#$ACORN_GATE_START_EPOCH ))
           fi
           fmt_s() {
             if [[ "$1" =~ ^[0-9]+$ ]]; then
-              printf '%dm %02ds (%d s)' $(($1 / 60)) $(($1 % 60)) "$1"
+              local v=$((10#$1))
+              printf '%dm %02ds (%d s)' $((v / 60)) $((v % 60)) "$v"
             else
               printf '%s' '-'
             fi
           }
-          gate_passed=0
-          verdict_label='FAILED'
+          fmt_opt_s() {
+            if [[ "$1" =~ ^[0-9]+$ ]]; then
+              printf '%ds' "$((10#$1))"
+            else
+              printf '%s' '-'
+            fi
+          }
+          checks_passed=0
+          checks_label='FAILED'
           if [[ "$ACORN_UPSTREAM_OK" == 'true' &&
                 "$ACORN_VERIFY_OUTCOME" == 'success' &&
                 "$ACORN_REGULA_OK" == 'true' &&
                 "$ACORN_NC_OK" == 'true' ]]; then
+            checks_passed=1
+            checks_label='PASS'
+          fi
+          budget_mode='unknown'
+          budget_ceiling_s=''
+          case "$ACORN_WARM_BUILD" in
+            true)
+              budget_mode='warm'
+              budget_ceiling_s=360 ;;
+            false)
+              budget_mode='cold/DIRTY=ALL'
+              budget_ceiling_s=900 ;;
+          esac
+          budget_ok=0
+          budget_status='FAILED'
+          budget_error=''
+          if [[ -n "$wall_clock_error" ]]; then
+            budget_error="Fail-closed CI wall-clock budget check: ${wall_clock_error} [mode=${budget_mode}, build_s=$(fmt_opt_s "$build_s"), phase2_s=$(fmt_opt_s "$phase2_s"), gate_s=$(fmt_opt_s "$gate_s")]."
+          elif [[ -z "$budget_ceiling_s" ]]; then
+            budget_error="Fail-closed CI wall-clock budget check: missing or invalid warm_build ('${ACORN_WARM_BUILD}') [elapsed=$(fmt_opt_s "$workflow_wall_s"), build_s=$(fmt_opt_s "$build_s"), phase2_s=$(fmt_opt_s "$phase2_s"), gate_s=$(fmt_opt_s "$gate_s")]."
+          elif (( workflow_wall_s > budget_ceiling_s )); then
+            budget_error="CI wall-clock bloat budget exceeded: elapsed=$(fmt_s "$workflow_wall_s") > ceiling=$(fmt_s "$budget_ceiling_s") [mode=${budget_mode}, build_s=$(fmt_opt_s "$build_s"), phase2_s=$(fmt_opt_s "$phase2_s"), gate_s=$(fmt_opt_s "$gate_s")]."
+          else
+            budget_ok=1
+            budget_status='PASS'
+          fi
+          gate_passed=0
+          verdict_label='FAILED'
+          if [[ "$checks_passed" == 1 && "$budget_ok" == 1 ]]; then
             gate_passed=1
             verdict_label='PASS'
           fi
@@ -1169,7 +1279,8 @@ jobs:
               printf '## Verify / gate 3-phase timings\n\n'
               printf '| Phase / Check | Duration | Details | Status |\n'
               printf '|---|---:|---|---|\n'
-              printf '| Phase 1: provision pinned deps | %s | GHCR deps + main-base + gate provision | %s |\n' "$(fmt_s "$ACORN_PROV_S")" "$ACORN_BUILD_RESULT"
+              printf '| Phase 1: provision pinned deps | %s | GHCR deps + main-base + gate provision (warm_build=%s) | %s |\n' \
+                "$(fmt_s "$ACORN_PROV_S")" "${ACORN_WARM_BUILD:-unknown}" "$ACORN_BUILD_RESULT"
               printf '| Phase 1: restore main-base | %s | Sigstore-attested clean cone (overlapped) | %s |\n' "$(fmt_s "$ACORN_MAIN_BASE_S")" "$ACORN_BUILD_RESULT"
               printf '| Phase 1: verify.sh stage 1 | %s | Hard limit 360 s | %s |\n' "$(fmt_s "$ACORN_S1_S")" "$ACORN_BUILD_RESULT"
               printf '| Phase 1: verify.sh stage 2 | %s | Hard limit 360 s | %s |\n' "$(fmt_s "$ACORN_S2_S")" "$ACORN_BUILD_RESULT"
@@ -1190,21 +1301,34 @@ jobs:
                   "$(fmt_s "$ACORN_NC_MAX_S")" "$ACORN_NC_RESULT" "${ACORN_NC_OK:-not run}"
               fi
               printf '| Phase 3: gate aggregation | %s | \140verify_shards\140 + 8/8 completeness | %s |\n' \
-                "$(fmt_s "$ACORN_GATE_VERIFY_S")" "$verdict_label"
-              printf '| **Total workflow elapsed (Phase 1 start -> gate)** | **%s** | **Free 4-vCPU target <= 110 s scoped** | **%s** |\n\n' \
-                "$(fmt_s "$workflow_s")" "$verdict_label"
+                "$(fmt_s "$ACORN_GATE_VERIFY_S")" "$checks_label"
+              printf '| **Total workflow elapsed (Phase 1 start -> gate)** | **%s** | **Hard cap <= %s (mode=%s; build_s=%s, phase2_s=%s, gate_s=%s)** | **%s** |\n\n' \
+                "$(fmt_s "$workflow_wall_s")" "$(fmt_s "$budget_ceiling_s")" "$budget_mode" \
+                "$(fmt_opt_s "$build_s")" "$(fmt_opt_s "$phase2_s")" "$(fmt_opt_s "$gate_s")" "$verdict_label"
+              if [[ "$budget_ok" == 0 && -n "$budget_error" ]]; then
+                printf '**Budget verdict:** %s\n\n' "$budget_error"
+              fi
             } >> "$GITHUB_STEP_SUMMARY"; then
               echo "::error::Failed to write phase summary to $GITHUB_STEP_SUMMARY"
               summary_fail=1
             fi
           fi
 
-          if [[ -n "$workflow_s" ]] && (( workflow_s > 180 )); then
-            printf '::warning title=Verify / gate budget::3-phase workflow elapsed %s (scoped target <= 110 s).\n' "$(fmt_s "$workflow_s")"
+          if [[ "$budget_ok" == 0 ]]; then
+            if [[ "$checks_passed" == 1 ]]; then
+              echo "::error title=Verify / gate bloat budget::${budget_error}"
+            elif [[ -n "$workflow_wall_s" && -n "$budget_ceiling_s" ]] && (( workflow_wall_s > budget_ceiling_s )); then
+              echo "::error title=Verify / gate bloat budget::${budget_error}"
+            fi
+          elif [[ -n "$workflow_wall_s" ]] && (( workflow_wall_s > 180 )); then
+            printf '::warning title=Verify / gate budget::3-phase workflow elapsed %s (mode=%s, hard cap <= %s, scoped target <= 110 s).\n' \
+              "$(fmt_s "$workflow_wall_s")" "$budget_mode" "$(fmt_s "$budget_ceiling_s")"
           fi
 
-          printf 'gate: 3-phase verdict=%s workflow=%ss build=%s (prov=%ss base=%ss s1=%ss s2=%ss intent=%ss frame=%ss owners=%ss pack=%ss) regula-6/6=%s (max=%ss env=%s) no-comments-8/8=%s (max=%ss files=%s) gate-verify=%ss\n' \
-            "$verdict_label" "${workflow_s:--}" "$ACORN_BUILD_RESULT" \
+          printf 'gate: 3-phase verdict=%s workflow=%ss mode=%s ceiling=%ss budget=%s breakdown=(build_s=%ss phase2_s=%ss gate_s=%ss) build=%s (prov=%ss base=%ss s1=%ss s2=%ss intent=%ss frame=%ss owners=%ss pack=%ss) regula-6/6=%s (max=%ss env=%s) no-comments-8/8=%s (max=%ss files=%s) gate-verify=%ss\n' \
+            "$verdict_label" "${workflow_wall_s:--}" "$budget_mode" "${budget_ceiling_s:--}" "$budget_status" \
+            "${build_s:--}" "${phase2_s:--}" "${gate_s:--}" \
+            "$ACORN_BUILD_RESULT" \
             "${ACORN_PROV_S:--}" "${ACORN_MAIN_BASE_S:--}" "${ACORN_S1_S:--}" "${ACORN_S2_S:--}" \
             "${ACORN_INTENT_S:--}" "${ACORN_FRAME_S:--}" "${ACORN_OWNERS_S:--}" "${ACORN_PACK_S:--}" \
             "${ACORN_REGULA_OK:-false}" "${ACORN_REGULA_MAX_S:--}" "${ACORN_ENV_DIGEST16:--}" \

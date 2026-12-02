@@ -1403,11 +1403,13 @@ named gate:
    commit/run binding), runs `./scripts/ci-packages.sh verify-no-comments-shards`
    (checking 8/8 shard completeness, exact modular partition sum equal to the
    total checked file count, identical merge-base/commit/run/version bindings,
-   and 0 comments), and writes the workflow phase timing summary table to
+   and 0 comments), enforces the fail-closed wall-clock bloat budget ceiling,
+   and writes the workflow phase timing summary table to
    `$GITHUB_STEP_SUMMARY`.
 
-A failing check or missing shard fails the gate job, and the gate job's result
-is shown on the pull request. The workflow runs for a pull request to any base
+A failing check, missing shard, or wall-clock bloat budget failure fails the
+gate job, and the gate job's result is shown on the pull request. The workflow
+runs for a pull request to any base
 branch, so that one later retargeted to main keeps the run made on its head,
 and nothing runs after a merge. Because `no-comments` compares against
 `refs/remotes/origin/` and the pull request's base branch when the workflow
@@ -1443,16 +1445,27 @@ gate. Each of verification's two stages keeps its 360-second deadline, every
 per-check timeout matches `scripts/gate.sh` (`no-comments` admission 60 seconds,
 Regula shard 600 seconds, lean-intent 180 seconds, frame check 120 seconds,
 owners' log check 60 seconds, `no-comments` shard 300 seconds), and each job
-carries an explicit `timeout-minutes` ceiling (30 minutes for Phase 1, 15
-minutes for each Phase 2 shard job, and 10 minutes for Phase 3). Phase 1 emits
-GitHub Actions `::warning::` budget annotations when provisioning exceeds 8
-minutes or verification stages 1 and 2 combined exceed 6 minutes; on every run,
-the Phase 3 gate job prints a consolidated timing line, writes a 3-phase timing
-table to `$GITHUB_STEP_SUMMARY` when set to a non-symlink regular file path
-(failing a passing gate if writing that summary fails), and emits a
-`::warning::` budget annotation when total 3-phase workflow elapsed time exceeds
-3 minutes. Warnings surface creeping duration regressions without loosening any
-check; hitting a per-check, step or job hard limit fails the check or job. This
+carries an explicit `timeout-minutes` ceiling (20 minutes for Phase 1, 10
+minutes for each Phase 2 shard job, and 5 minutes for Phase 3). Phase 1 records
+its UTC start epoch (build_started_at), completion epoch (done_epoch), and
+warm-cache classification (warm_build, true only when both
+`acorn-mathlib-cone` and `acorn-main-base` restore with `DIRTY != ALL`, and
+false on any cold, lockfile, or `DIRTY=ALL` build), and emits GitHub Actions
+`::warning::` budget annotations when provisioning exceeds 8 minutes or
+verification stages 1 and 2 combined exceed 6 minutes. On every run, the Phase 3
+gate job prints a consolidated timing line, writes a 3-phase timing table to
+`$GITHUB_STEP_SUMMARY` when set to a non-symlink regular file path (failing a
+passing gate if writing that summary fails), enforces a fail-closed PR-blocking
+wall-clock bloat budget (`<= 360` seconds / 6 minutes for warm runs and
+`<= 900` seconds / 15 minutes for cold or `DIRTY=ALL` runs, failing closed with
+a phase breakdown on any breach, missing, non-integer, or zero epoch, negative
+elapsed time, or invalid warm_build output), emits an `::error::` annotation on
+a bloat-budget ceiling breach (or a budget-check failure when all checks
+passed), and emits a `::warning::` budget annotation when a within-budget run's
+total 3-phase workflow elapsed time exceeds 3 minutes. Warnings surface
+creeping duration regressions without loosening any
+check; breaching the wall-clock bloat ceiling or hitting a per-check, step, or
+job hard limit fails the check or job. This
 three-phase, read-only GHCR-restored shape with automatic cold fallback
 preserves full write isolation and identical check semantics on free 4-vCPU
 `ubuntu-24.04` runners.
@@ -1576,8 +1589,9 @@ receipts in "Verify 6/6 Regula shards and 8/8 no-comments shards" (printing
 "Write workflow timing summary and enforce final gate verdict" with
 `if: always()`, printing `gate: 3-phase verdict=PASS ...` (or `verdict=FAILED ...`)
 and exiting 0 only when Phase 1 and all 14 Phase 2 shard jobs succeeded on the
-exact head commit, both shard verifications passed, and writing
-`$GITHUB_STEP_SUMMARY` succeeded. An attempt gives no verdict for any check
+exact head commit, both shard verifications passed, the fail-closed wall-clock
+bloat budget check passed (`budget=PASS`), and writing `$GITHUB_STEP_SUMMARY`
+succeeded. An attempt gives no verdict for any check
 whose job or step never ran or ended before finishing—such as when GitHub marked
 the run failed before a runner started (as when an approval was never given), an
 upstream checkout or provisioning step failed, or a job was cancelled at its
