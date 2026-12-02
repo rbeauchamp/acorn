@@ -1403,7 +1403,8 @@ named gate:
    commit/run binding), runs `./scripts/ci-packages.sh verify-no-comments-shards`
    (checking 8/8 shard completeness, exact modular partition sum equal to the
    total checked file count, identical merge-base/commit/run/version bindings,
-   and 0 comments), and writes the workflow phase timing summary table to
+   and 0 comments), enforces the fail-closed wall-clock bloat budget ceiling,
+   and writes the workflow phase timing summary table to
    `$GITHUB_STEP_SUMMARY`.
 
 A failing check or missing shard fails the gate job, and the gate job's result
@@ -1443,16 +1444,25 @@ gate. Each of verification's two stages keeps its 360-second deadline, every
 per-check timeout matches `scripts/gate.sh` (`no-comments` admission 60 seconds,
 Regula shard 600 seconds, lean-intent 180 seconds, frame check 120 seconds,
 owners' log check 60 seconds, `no-comments` shard 300 seconds), and each job
-carries an explicit `timeout-minutes` ceiling (30 minutes for Phase 1, 15
-minutes for each Phase 2 shard job, and 10 minutes for Phase 3). Phase 1 emits
-GitHub Actions `::warning::` budget annotations when provisioning exceeds 8
-minutes or verification stages 1 and 2 combined exceed 6 minutes; on every run,
-the Phase 3 gate job prints a consolidated timing line, writes a 3-phase timing
-table to `$GITHUB_STEP_SUMMARY` when set to a non-symlink regular file path
-(failing a passing gate if writing that summary fails), and emits a
-`::warning::` budget annotation when total 3-phase workflow elapsed time exceeds
-3 minutes. Warnings surface creeping duration regressions without loosening any
-check; hitting a per-check, step or job hard limit fails the check or job. This
+carries an explicit `timeout-minutes` ceiling (20 minutes for Phase 1, 10
+minutes for each Phase 2 shard job, and 5 minutes for Phase 3). Phase 1 records
+its UTC start epoch (build_started_at), completion epoch (done_epoch), and
+warm-cache classification (warm_build, true only when both
+`acorn-mathlib-cone` and `acorn-main-base` restore with `DIRTY != ALL`, and
+false on any cold, lockfile, or `DIRTY=ALL` build), and emits GitHub Actions
+`::warning::` budget annotations when provisioning exceeds 8 minutes or
+verification stages 1 and 2 combined exceed 6 minutes. On every run, the Phase 3
+gate job prints a consolidated timing line, writes a 3-phase timing table to
+`$GITHUB_STEP_SUMMARY` when set to a non-symlink regular file path (failing a
+passing gate if writing that summary fails), enforces a fail-closed PR-blocking
+wall-clock bloat budget (`<= 360` seconds / 6 minutes for warm runs and
+`<= 900` seconds / 15 minutes for cold or `DIRTY=ALL` runs, failing closed with
+a phase breakdown on any breach or missing, non-integer, zero, or negative
+epoch or invalid warm_build output), and emits a `::warning::` budget
+annotation when a passing run's total 3-phase workflow elapsed time exceeds 3
+minutes. Warnings surface creeping duration regressions without loosening any
+check; breaching the wall-clock bloat ceiling or hitting a per-check, step, or
+job hard limit fails the check or job. This
 three-phase, read-only GHCR-restored shape with automatic cold fallback
 preserves full write isolation and identical check semantics on free 4-vCPU
 `ubuntu-24.04` runners.
