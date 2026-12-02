@@ -15,6 +15,7 @@ import AcornVerif.Replay
 import AcornVerif.Resource.WordKernel
 import AcornVerif.StepParts
 import AcornVerif.Targets.TrackBRung
+import AcornVerif.Targets.TrackBRungWitnesses
 import AcornVerif.Visits
 import AcornVerif.WireCodec
 import AcornVerif.WorldClass

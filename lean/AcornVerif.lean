@@ -103,4 +103,5 @@ public import AcornVerif.Frame2PolyWitnesses
 public import AcornVerif.NonInterference
 public import AcornVerif.CompositionLaws
 public import AcornVerif.Targets.TrackBRung
+public import AcornVerif.Targets.TrackBRungWitnesses
 public import AcornVerif.WireCodec
