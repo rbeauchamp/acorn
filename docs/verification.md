@@ -1407,8 +1407,9 @@ named gate:
    and writes the workflow phase timing summary table to
    `$GITHUB_STEP_SUMMARY`.
 
-A failing check or missing shard fails the gate job, and the gate job's result
-is shown on the pull request. The workflow runs for a pull request to any base
+A failing check, missing shard, or wall-clock bloat budget failure fails the
+gate job, and the gate job's result is shown on the pull request. The workflow
+runs for a pull request to any base
 branch, so that one later retargeted to main keeps the run made on its head,
 and nothing runs after a merge. Because `no-comments` compares against
 `refs/remotes/origin/` and the pull request's base branch when the workflow
@@ -1457,10 +1458,12 @@ gate job prints a consolidated timing line, writes a 3-phase timing table to
 passing gate if writing that summary fails), enforces a fail-closed PR-blocking
 wall-clock bloat budget (`<= 360` seconds / 6 minutes for warm runs and
 `<= 900` seconds / 15 minutes for cold or `DIRTY=ALL` runs, failing closed with
-a phase breakdown on any breach or missing, non-integer, zero, or negative
-epoch or invalid warm_build output), and emits a `::warning::` budget
-annotation when a passing run's total 3-phase workflow elapsed time exceeds 3
-minutes. Warnings surface creeping duration regressions without loosening any
+a phase breakdown on any breach, missing, non-integer, or zero epoch, negative
+elapsed time, or invalid warm_build output), emits an `::error::` annotation on
+a bloat-budget ceiling breach (or a budget-check failure when all checks
+passed), and emits a `::warning::` budget annotation when a within-budget run's
+total 3-phase workflow elapsed time exceeds 3 minutes. Warnings surface
+creeping duration regressions without loosening any
 check; breaching the wall-clock bloat ceiling or hitting a per-check, step, or
 job hard limit fails the check or job. This
 three-phase, read-only GHCR-restored shape with automatic cold fallback
@@ -1586,8 +1589,9 @@ receipts in "Verify 6/6 Regula shards and 8/8 no-comments shards" (printing
 "Write workflow timing summary and enforce final gate verdict" with
 `if: always()`, printing `gate: 3-phase verdict=PASS ...` (or `verdict=FAILED ...`)
 and exiting 0 only when Phase 1 and all 14 Phase 2 shard jobs succeeded on the
-exact head commit, both shard verifications passed, and writing
-`$GITHUB_STEP_SUMMARY` succeeded. An attempt gives no verdict for any check
+exact head commit, both shard verifications passed, the fail-closed wall-clock
+bloat budget check passed (`budget=PASS`), and writing `$GITHUB_STEP_SUMMARY`
+succeeded. An attempt gives no verdict for any check
 whose job or step never ran or ended before finishing—such as when GitHub marked
 the run failed before a runner started (as when an approval was never given), an
 upstream checkout or provisioning step failed, or a job was cancelled at its
