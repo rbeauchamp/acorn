@@ -7,6 +7,8 @@ import AcornVerif.Concealment
 import AcornVerif.Coverage
 import AcornVerif.DrawFirst
 import AcornVerif.Frame2
+import AcornVerif.Frame2Witnesses
+import AcornVerif.Frame2PolyWitnesses
 import AcornVerif.NonInterference
 import AcornVerif.PolyKernel
 import AcornVerif.Replay
