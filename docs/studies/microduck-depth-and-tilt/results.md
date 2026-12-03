@@ -78,11 +78,11 @@ carries 3c9afd7c. The protocol as that squash commit
 records as run (fb00446c71d8a353999c6810507feba332a4c07180cf02ef726a6b8903653619), so its bytes
 are those of revision 1; a hash establishes integrity, not the time of registration, so the
 published history alone cannot show that the protocol preceded the run, and nothing independent
-attests the time of the commit. The commit 3c9afd7c is kept in the repository under the tag
-microduck-depth-and-tilt-r1-registered. The protocol on the main branch is now revision 2, an
-editorial revision that changes none of revision 1's commitments
+attests the time of the commit. The pre-squash commit 3c9afd7c is no longer kept under a repository tag (non-release tags were
+removed when repository tags were narrowed to release tags). The protocol on the main branch is
+now revision 3, an editorial revision that changes none of revision 1's commitments
 ([revisions](protocol.md#revisions)), so its bytes no longer have that SHA-256; revision 1's
-bytes are those of the squash commit and of the tagged commit.
+bytes are those of the squash commit c9384fddb2f1153137a0c1988792ee6349957261.
 
 ## Addendum, 2026-10-09, after the second reading of the change
 
