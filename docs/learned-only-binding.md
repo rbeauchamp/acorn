@@ -52,7 +52,7 @@ needs its declared departure and the owner's admission.
 
 Source and compiled gates enforce quarantine and composition roots. Every
 constructor, restore and update must retain the indexed state predicate.
-Acorn.Provenance declares signal origins; Acorn.Departure is the closed register.
+AcornContracts.Provenance declares signal origins; Acorn.Departure is the closed register.
 Evaluation must separate training exposure, held-out populations and prior access.
 The viewer reports outcomes for the selected run; evaluations specify their
 comparison and target population.

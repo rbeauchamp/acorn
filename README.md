@@ -290,6 +290,13 @@ and build/verification tools in `AcornTools/`. Native runtime modules live in
 points live in `Entry/`, and `Bootstrap.lean` is the directly invoked build
 bootstrap. The pure zero-JS Lean web viewer lives under `lean/Acorn/Host/Viewer/`
 (served by `acorn-viewer` with `Content-Security-Policy` `script-src 'none'`).
+Two isolated local Lake packages required by `lean/lakefile.lean` live under
+`packages/`: `packages/acorn-contracts-exec/` (*AcornContracts* modules under
+`packages/acorn-contracts-exec/AcornContracts/` for pure Init-only Layer-0A
+executable contracts, codecs, and wire definitions) and `packages/acorn-worlds/`
+(*AcornWorlds* modules under `packages/acorn-worlds/AcornWorlds/` for pure
+Layer-0C grid-world, curriculum, certificate, and Microduck protocol
+definitions).
 
 Research criticism, proof/implementation review, and contributions are welcome,
 including from outside contributors and their AI agents through

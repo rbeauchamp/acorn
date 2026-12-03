@@ -710,7 +710,7 @@ Retired. [Horde](http://www.incompleteideas.net/papers/horde-aamas-11.pdf); [GTD
 
 ### PAR-19 · Planning after the action
 
-[Source](https://www.frontiersin.org/journals/robotics-and-ai/articles/10.3389/frobt.2018.00079/full): J. B. Travnik, K. W. Mathewson, R. S. Sutton and P. M. Pilarski, *Reactive Reinforcement Learning in Asynchronous Environments*, Frontiers in Robotics and AI 5:79 (2018). Execution owners: `Acorn.Timing` (the order and the citation), `Acorn.Handcrafted.StepParts`, `Acorn.Host.Attempt`, `Acorn.Host.Runner`. Proof owner: `AcornVerif.StepParts`.
+[Source](https://www.frontiersin.org/journals/robotics-and-ai/articles/10.3389/frobt.2018.00079/full): J. B. Travnik, K. W. Mathewson, R. S. Sutton and P. M. Pilarski, *Reactive Reinforcement Learning in Asynchronous Environments*, Frontiers in Robotics and AI 5:79 (2018). Execution owners: `AcornContracts.Timing` (the order and the citation), `Acorn.Handcrafted.StepParts`, `AcornWorlds.Attempt`, `Acorn.Host.Runner`. Proof owner: `AcornVerif.StepParts`.
 
 A step is two functions, and a declared step order is part of the agent's construction. Under the default order, `learn-then-act`, both parts run before the world receives the action, and the step is the step of every recorded result. Under `plan-after-act` the host releases the action between the parts, and the planning of a free boundary (PAR-14) runs after the action instead of before the meta draw. No learning or planning function changes; the order in which selection, credit and planning compose does.
 
@@ -743,7 +743,7 @@ A checkpoint records the order as a header word of format 21, and header admissi
 
 ### PAR-20 · Acting before learning
 
-[Source](https://www.frontiersin.org/journals/robotics-and-ai/articles/10.3389/frobt.2018.00079/full): J. B. Travnik, K. W. Mathewson, R. S. Sutton and P. M. Pilarski, *Reactive Reinforcement Learning in Asynchronous Environments*, Frontiers in Robotics and AI 5:79 (2018), Algorithm 1 (§2) and Algorithm 2 with the proposal it implements (§3) (opened 2026-10-07). Execution owners: `Acorn.Timing` (the order), `Acorn.Options` and `Acorn.Temporal` (the credit of a drawn decision), `Acorn.Handcrafted.DrawFirst`, `Acorn.Handcrafted.StepParts`, `Acorn.Host.Runner`. Proof owner: `AcornVerif.DrawFirst`.
+[Source](https://www.frontiersin.org/journals/robotics-and-ai/articles/10.3389/frobt.2018.00079/full): J. B. Travnik, K. W. Mathewson, R. S. Sutton and P. M. Pilarski, *Reactive Reinforcement Learning in Asynchronous Environments*, Frontiers in Robotics and AI 5:79 (2018), Algorithm 1 (§2) and Algorithm 2 with the proposal it implements (§3) (opened 2026-10-07). Execution owners: `AcornContracts.Timing` (the order), `Acorn.Options` and `Acorn.Temporal` (the credit of a drawn decision), `Acorn.Handcrafted.DrawFirst`, `Acorn.Handcrafted.StepParts`, `Acorn.Host.Runner`. Proof owner: `AcornVerif.DrawFirst`.
 
 Under the step order `act-then-learn` the first part of a step makes every draw and takes no reward, the host releases the action, and the second part makes every write that reads the reward of the percept, then the planning of a free boundary (PAR-19), then the updates that follow selection in every order. It completes PAR-19, under which an option that starts still draws its first action after the terminal credit and the settlement that the same percept causes.
 
