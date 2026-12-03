@@ -9,6 +9,7 @@ import Acorn.Host.Checkpoint.Format
 import Acorn.Host.Checkpoint.Frame
 import Acorn.Host.Checkpoint.Load
 import Acorn.Host.Cli
+import AcornWorlds.GridAdapter
 import Acorn.Host.Runner
 import AcornWorlds.Terrain
 import Acorn.Host.Telemetry.GoalAchievement
@@ -151,6 +152,28 @@ private def pins02 : Array (Lean.Name × Array Lean.Name) := #[
   (`Acorn.Host.Cli.value_missing,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`Acorn.Host.Cli.stepOrder_refused,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Host.gridAction_roundtrip,
+    #[`propext]),
+  (`Acorn.Host.gridAction_poly_roundtrip,
+    #[`propext, `Quot.sound]),
+  (`Acorn.Host.dispWord_injective,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Host.gridStructuredObs_injective,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Host.gridAdapter_injective,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Host.gridAdapterWithReward_injective,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Host.gridAdapter_distinguishes_tile_food,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Host.gridAdapter_distinguishes_tile_deer,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Host.gridAdapter_distinguishes_energy,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Host.gridAdapter_distinguishes_day,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Host.gridAdapter_distinguishes_inventory,
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 

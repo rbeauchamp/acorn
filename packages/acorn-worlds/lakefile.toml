@@ -35,6 +35,7 @@ globs = [
   "AcornWorlds.CertificateSearch",
   "AcornWorlds.Curriculum",
   "AcornWorlds.Geometry",
+  "AcornWorlds.GridAdapter",
   "AcornWorlds.Metrics",
   "AcornWorlds.Microduck.Action",
   "AcornWorlds.Microduck.Bridge",

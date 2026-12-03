@@ -593,9 +593,11 @@ and `exp_admitted_reduction`), `AcornVerif.CurrentExponential`, `AcornVerif.Curr
 (`ln_total_contract` returning exact exceptional words `0x7fc00000`, `0xff800000`, and `0x7f800000`),
 `AcornVerif.CurrentPrediction`, and `AcornVerif.CurrentState` establish machine-domain range,
 monotonicity, and exception contracts rather than ideal transcendental approximation accuracy
-(ideal-function ULP error bounds for finite `Portable.exp` and positive finite `Portable.ln` are
+(ideal-function ULP error bounds for finite `Portable.exp`, positive finite `Portable.ln`,
+nonnegative finite `Portable.sqrt`, and finite `Portable.sigmoid` and `Portable.tanh` are
 proved separately over Lean core's floating-point model in `AcornVerif.PortableErrorBase`,
-`AcornVerif.PortableExpError`, and `AcornVerif.PortableLnError`; see
+`AcornVerif.PortableExpError`, `AcornVerif.PortableLnError`, and
+`AcornVerif.PortableActivationError`; see
 [PAR-16](prior-art-review.md#par-16--floatlib-rounding-theory), with cross-platform NaN payload
 equivalence and native primitive/compiler correspondence remaining outside),
 and `AcornVerif.CurrentState`'s projected-state contracts give no bound on raw transient
@@ -2315,6 +2317,47 @@ releases exclusively over Acorn's public binary wire protocol:
   codec and session implementations (containing zero fixtures, zero tests, and
   zero agent runs), proved satisfied by Acorn's executed codec and session in
   `AcornContractsVerif.WireCodec` (`AcornVerif.WireCodec.acorn_tier0Conformance`).
+- **Layer 0A/0C certified activations, tagged checkpoint envelope, and non-blind grid adapter:**
+  `AcornContracts.Portable` (`packages/acorn-contracts-exec/AcornContracts/Portable.lean`)
+  provides pure bit-deterministic IEEE-754 `{+, -, *, /}` implementations of
+  `Acorn.Portable.sqrt`, `Acorn.Portable.sigmoid`, and `Acorn.Portable.tanh`
+  (zero libm calls, zero new startup initializers), with Mathlib accuracy,
+  finiteness, monotonicity, oddness, and range certificates in
+  `AcornVerif.PortableActivationError`
+  (`lean/AcornVerif/PortableActivationError.lean`: `sqrt_exact_rounded`,
+  `sqrt_error`, `sqrt_mono`, `sigmoid_error`, `sigmoid_bounds`,
+  `sigmoid_strict_bounds`, `tanh_error`, `tanh_bounds`, `tanh_odd`).
+  `AcornContracts.Envelope`
+  (`packages/acorn-contracts-exec/AcornContracts/Envelope.lean`) defines the
+  self-describing tagged binary checkpoint envelope (`Acorn.Checkpoint.envelopeHeaderFormat`,
+  `Acorn.Checkpoint.admittedEnvelopeHeaderFormat`,
+  `Acorn.Checkpoint.envelopeFormat`, `Acorn.Checkpoint.taggedFormat`,
+  `Acorn.Checkpoint.encodeEnvelope`, `Acorn.Checkpoint.decodeEnvelopeExact`)
+  with `Format.filterMap` admission-by-construction, proved
+  `Format.BoundedExact` (`envelopeFormat_boundedExact`,
+  `taggedFormat_boundedExact`), exact roundtrip/canonicality
+  (`decodeEnvelopeExact_roundtrip`, `decodeEnvelopeExact_canonical`), and
+  fail-closed negative refusal theorems (`decodeEnvelopeExact_rejects_badMagic`,
+  `decodeEnvelopeExact_rejects_badVersion`,
+  `decodeEnvelopeExact_rejects_badSchemaTag`,
+  `decodeEnvelopeExact_rejects_oversizedPayload`,
+  `decodeEnvelopeExact_rejects_truncatedPayload`,
+  `decodeEnvelopeExact_rejects_trailingBytes`).
+  `AcornWorlds.GridAdapter`
+  (`packages/acorn-worlds/AcornWorlds/GridAdapter.lean`) maps the complete
+  `Acorn.Host.Observation` (all `11 × 11` local patch tiles including `kind`,
+  `food`, and `deer`, `energy`, `day`, all six `Inventory` fields, and the full
+  `TaskObservation` including 65-bit `Displacement`) into Layer 0A
+  `Acorn.Poly.StructuredObs` / `Acorn.Poly.PolyPercept`
+  (`Acorn.Host.gridStructuredObs`, `Acorn.Host.gridAdapter`,
+  `Acorn.Host.gridAdapterWithReward`, `Acorn.Host.gridPolyInterface`,
+  `Acorn.Host.gridWireInterface`), proved globally injective
+  (`Acorn.Host.gridStructuredObs_injective`, `Acorn.Host.gridAdapter_injective`,
+  `Acorn.Host.gridAdapterWithReward_injective`) and bundled with the certified
+  activations and envelope codec in
+  `AcornVerif.Targets.Layer0Certificates`
+  (`Layer0V2SubstrateCertified`, `layer0_v2Substrate_certified`,
+  `envelope_tagged_certified`).
 - **Compile-time capability-locked binary pipe transport and entry point:**
   `Acorn.Host.Wire.Transport` (`lean/Acorn/Host/Wire/Transport.lean`) and
   `Entry.WireAgent` (`lean/Entry/WireAgent.lean`, executable `wire-agent`)

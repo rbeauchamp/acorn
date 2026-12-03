@@ -20,6 +20,16 @@ def routes : Array RouteSpec := #[
   { owner := `AcornContracts.Format,
     subject := .logical `Acorn.Checkpoint.Format.decodeNaturalBounded,
     calls := #[.decl `Acorn.Checkpoint.Format.decodeNaturalBoundedInto] },
+  { owner := `AcornContracts.Envelope,
+    subject := .logical `Acorn.Checkpoint.decodeEnvelopeBytes,
+    calls := #[
+      .decl `Acorn.Checkpoint.decodeEnvelopeHeader,
+      .decl `Acorn.Checkpoint.Format.decodeInto] },
+  { owner := `AcornContracts.Envelope,
+    subject := .logical `Acorn.Checkpoint.decodeEnvelopeExact,
+    calls := #[
+      .decl `Acorn.Checkpoint.decodeEnvelopeBytes,
+      .decl `Acorn.Checkpoint.decodeEnvelopePayloadExact] },
   { owner := `AcornContracts.Poly,
     subject := .logical `Acorn.Poly.findLegal,
     calls := #[.decl `Acorn.Poly.findLegalFrom] },
