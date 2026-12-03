@@ -33,6 +33,7 @@ globs = [
   "AcornPrimitives.CompactTrunk",
   "AcornPrimitives.Control",
   "AcornPrimitives.Demon",
+  "AcornPrimitives.DiagonalRtu",
   "AcornPrimitives.Exploration",
   "AcornPrimitives.FeatureConsumers",
   "AcornPrimitives.FeatureHistory",
