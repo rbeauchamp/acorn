@@ -84,7 +84,7 @@ structure UnitDynamics where
   dgDThetaLog : Binary64
   dphiDThetaLog : Binary64
   dgammaDNuLog : Binary64
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
 @[expose] def UnitDynamics.compute (nuLog : NuLogParam) (thetaLog : ThetaLogParam) :
     UnitDynamics :=
