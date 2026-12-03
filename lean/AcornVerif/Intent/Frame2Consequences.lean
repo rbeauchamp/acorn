@@ -2265,113 +2265,113 @@ def frame2Explained : Explanation frame2 where
       rulesOut := "Agents that couple constituent memories or do not factor as uncoupledRouterK."
       allows := "Any clocked and percept-routed uncoupled combination of constituents."
       freedom := "The number of channels, gating schedule, projections, and legal combiner." }]
-  restatement := .unconfirmed
+  restatement := .confirmed (.of "owner")
   consequences := [
     ⟨runIsOuterClosedLoop, runIsOuterClosedLoop_holds,
       { requires := "Every agent evaluated by the harness follows the exact outer closed-loop run \
           and trace at every step."
         rulesOut := "Any deviation between harness execution and outer closed-loop execution."
         allows := "Nothing more."
-        freedom := "Nothing of its own." }, .unsettled⟩,
+        freedom := "Nothing of its own." }, .derived⟩,
     ⟨worldClassHasAtLeastTwoWorlds, worldClassHasAtLeastTwoWorlds_holds,
       { requires := "Every evaluation meeting the record has at least two distinct worlds in its \
           world class."
         rulesOut := "Empty or single-world classes, which a clocked experience-free replay can \
           always match."
         allows := "Any world class with two or more distinct worlds."
-        freedom := "How many worlds beyond two the class contains." }, .unsettled⟩,
+        freedom := "How many worlds beyond two the class contains." }, .derived⟩,
     ⟨envelopeRequiresPositiveBytes, envelopeRequiresPositiveBytes_holds,
       { requires := "Every active regime slice has a strictly positive maxBytes envelope."
         rulesOut := "Zero-byte memory envelopes, which force subsingleton memory and make every \
           candidate experience-free and reactive."
         allows := "Any positive byte budget."
-        freedom := "How many positive bytes the envelope permits." }, .unsettled⟩,
+        freedom := "How many positive bytes the envelope permits." }, .derived⟩,
     ⟨candidateNotActiveRival, candidateNotActiveRival_holds,
       { requires := "No candidate meeting the record can belong to any active external rival class \
           or have all in-support seeds belong to active external rival classes."
         rulesOut := "Experience-free, reactive, reward-only (when requirePerceiving is true), \
           externally frozen, public-solver, or compositional-baseline candidates."
         allows := "Any candidate genuinely outside the active rival classes."
-        freedom := "Nothing of its own." }, .unsettled⟩,
+        freedom := "Nothing of its own." }, .derived⟩,
     ⟨compositionalRequiresDistinctConstituents, compositionalRequiresDistinctConstituents_holds,
       { requires := "Every compositional evaluation provides at least two distinct constituent \
           identifiers."
         rulesOut := "Compositional evaluations with zero or one constituent."
         allows := "Monolithic Track-B evaluations with any constituent type."
-        freedom := "How many constituents beyond two are supplied." }, .unsettled⟩,
+        freedom := "How many constituents beyond two are supplied." }, .derived⟩,
     ⟨rulesOutStoreOverwriteHook, rulesOutStoreOverwriteHook_holds,
       { requires := "The evaluation hookOverwritesMemory, which resets memory in harnessStep, does \
           not meet the record."
         rulesOut := "That evaluation; base, which runs closedLoopStep directly, meets the record \
           (base_meets)."
         allows := "Nothing more."
-        freedom := "Everything except being that evaluation." }, .unsettled⟩,
+        freedom := "Everything except being that evaluation." }, .derived⟩,
     ⟨rulesOutZeroCutoff, rulesOutZeroCutoff_holds,
       { requires := "The evaluation zeroCutoff, whose freeze cutoff is 0, does not meet the \
           record."
         rulesOut := "That evaluation; base with cutoff 1 meets the record (base_meets)."
         allows := "Nothing more."
-        freedom := "Everything except being that evaluation." }, .unsettled⟩,
+        freedom := "Everything except being that evaluation." }, .derived⟩,
     ⟨rulesOutOverWorkBudget, rulesOutOverWorkBudget_holds,
       { requires := "The evaluation overWorkBudget, whose stepWork exceeds maxWorkPerStep, does \
           not meet the record."
         rulesOut := "That evaluation; base with stepWork 4 ≤ 4 meets the record (base_meets)."
         allows := "Nothing more."
-        freedom := "Everything except being that evaluation." }, .unsettled⟩,
+        freedom := "Everything except being that evaluation." }, .derived⟩,
     ⟨rulesOutDisjointUnionCover, rulesOutDisjointUnionCover_holds,
       { requires := "The compositional evaluation disjointUnionEval, whose task is solved per \
           world by constituents, does not meet the record."
         rulesOut := "That evaluation; base meets the record (base_meets)."
         allows := "Nothing more."
-        freedom := "Everything except being that evaluation." }, .unsettled⟩,
+        freedom := "Everything except being that evaluation." }, .derived⟩,
     ⟨rulesOutFactorizedTask, rulesOutFactorizedTask_holds,
       { requires := "The compositional evaluation singleChannelEval, whose task factors into a \
           parallel channel over constituents, does not meet the record."
         rulesOut := "That evaluation; base meets the record (base_meets)."
         allows := "Nothing more."
-        freedom := "Everything except being that evaluation." }, .unsettled⟩,
+        freedom := "Everything except being that evaluation." }, .derived⟩,
     ⟨rulesOutObsBiasedLearner, rulesOutObsBiasedLearner_holds,
       { requires := "The evaluation obsBiasedEval, whose learner meets the unpermuted task and \
           all external rivals yet fails under observation relabeling, does not meet the record."
         rulesOut := "That evaluation; base with equivariant cueLearner meets the record \
           (base_meets)."
         allows := "Nothing more."
-        freedom := "Everything except being that evaluation." }, .unsettled⟩,
+        freedom := "Everything except being that evaluation." }, .derived⟩,
     ⟨monolithicScopeAllowed, monolithicScopeAllowed_holds,
       { requires := "Some evaluation with scope = monolithicTrackB meets the record \
           (monolithicBase_meets)."
         rulesOut := "Nothing."
         allows := "Monolithic Track-B evaluations alongside compositional ones."
-        freedom := "Which scope an evaluation declares." }, .unsettled⟩,
+        freedom := "Which scope an evaluation declares." }, .derived⟩,
     ⟨highProbRegimeAllowed, highProbRegimeAllowed_holds,
       { requires := "Some fixed-tolerance high-probability evaluation meets the record \
           (highProbBase_meets)."
         rulesOut := "Nothing."
         allows := "Fixed-tolerance high-probability evaluations."
-        freedom := "Which of the four regimes an evaluation declares." }, .unsettled⟩,
+        freedom := "Which of the four regimes an evaluation declares." }, .derived⟩,
     ⟨pacRegimeAllowed, pacRegimeAllowed_holds,
       { requires := "Some delta-indexed PAC high-probability evaluation meets the record \
           (pacBase_meets)."
         rulesOut := "Nothing."
         allows := "Delta-indexed PAC evaluations."
-        freedom := "Which of the four regimes an evaluation declares." }, .unsettled⟩,
+        freedom := "Which of the four regimes an evaluation declares." }, .derived⟩,
     ⟨expectedRegretRegimeAllowed, expectedRegretRegimeAllowed_holds,
       { requires := "Some finite-time expected-regret evaluation meets the record \
           (regretBase_meets)."
         rulesOut := "Nothing."
         allows := "Finite-time expected-regret evaluations."
-        freedom := "Which of the four regimes an evaluation declares." }, .unsettled⟩,
+        freedom := "Which of the four regimes an evaluation declares." }, .derived⟩,
     ⟨nonPerceivingModeAllowed, nonPerceivingModeAllowed_holds,
       { requires := "Some evaluation with requirePerceiving = false meets the record \
           (nonPerceivingBase_meets)."
         rulesOut := "Nothing."
         allows := "Tasks that do not activate the reward/signal-only rival class."
-        freedom := "Whether requirePerceiving is enabled." }, .unsettled⟩,
+        freedom := "Whether requirePerceiving is enabled." }, .derived⟩,
     ⟨zeroFreezeWindowAllowed, zeroFreezeWindowAllowed_holds,
       { requires := "Some evaluation with freezeWindow = 0 meets the record \
           (zeroFreezeBase_meets)."
         rulesOut := "Nothing."
         allows := "Zero-window external freezing alongside positive windows."
-        freedom := "The freeze window length." }, .unsettled⟩]
+        freedom := "The freeze window length." }, .derived⟩]
 
 end AcornVerif.Intent.Frame2

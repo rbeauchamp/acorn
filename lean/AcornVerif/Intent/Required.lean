@@ -151,4 +151,16 @@ theorem blind_separates_frame2 :
       ¬ Frame2.frame2.Meets Frame2.Compare.case16ZeroMemBound :=
   ⟨Frame2.Compare.case16ZeroMemBound_theirs, Frame2.Compare.case16ZeroMemBound_not_mine⟩
 
+noncomputable def frame2Required : LeanIntent.Required frame2Deliverable where
+  o2 := frame2_o2_ready
+  o2Run := .proved frame2_o2Run_ready
+  o3 := frame2_o3_ready
+  o4 := frame2_o4_ready
+  freedom := .widest
+  o5 := frame2_o5_ready
+  comparison := .records Frame2.BlindReading.frame2Blind
+    (.separates Frame2.Compare.regretMinEqCutoff frame2_separates_blind)
+    (.separates Frame2.Compare.case16ZeroMemBound blind_separates_frame2)
+  additional := [⟨frame2_not_o5_eq_ready⟩, ⟨Frame2.frame2_pairs⟩]
+
 end AcornVerif.Intent.Required
