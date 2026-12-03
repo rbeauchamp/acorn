@@ -533,8 +533,9 @@ tracked in [issue 163](https://github.com/rbeauchamp/acorn/issues/163)), and non
 daemon sends or accepts.
 
 Acorn's executable definitions and their state invariants live under `lean/Acorn/`,
-`packages/acorn-contracts-exec/AcornContracts/`, and
-`packages/acorn-worlds/AcornWorlds/`.
+`packages/acorn-contracts-exec/AcornContracts/`,
+`packages/acorn-worlds/AcornWorlds/`, and
+`packages/acorn-primitives/AcornPrimitives/`.
 AcornVerif (`lean/AcornVerif/` and
 `packages/acorn-contracts-verif/AcornContractsVerif/`) contains contracts
 importing those definitions and supporting mathematics with explicit
@@ -889,7 +890,7 @@ AcornViewer compiles and contributes its trace to `NativeApp.Build`. provenanceJ
 `lean/Acorn/Host/AuditPins.lean` as a Git-tracked regular file, collects tracked
 regular entries under `lean/` and under present local executing workspace
 packages (`packages/acorn-contracts-exec/`, `packages/acorn-worlds/`, and
-`acorn-primitives` when present) via nativeSources (every `.lean` and `.c` file,
+`packages/acorn-primitives/`) via nativeSources (every `.lean` and `.c` file,
 including `lean/Acorn/Host/AuditPins.lean`, `lean/Acorn/Host/Viewer/Html.lean`,
 `lean/Acorn/Host/Viewer/ServerView.lean`, and `lean/os/checkpoint-sync.c`, plus
 `lean/lean-toolchain`, `lean/lake-manifest.json`, and each present local package's
@@ -1076,14 +1077,14 @@ When executed in the hot merge gate, `no-comments` checks all active
 time by `AcornBoundaryAudit.inspectArchiveNoComments` during
 `lean-boundary-audit proof-source`, and the 63 deferred host-app `lean/` files
 covered by the 14 closed exclude prefixes in `.no-comments.json`),
-`packages/acorn-contracts-exec/`, `packages/acorn-contracts-verif/`, and
-`packages/acorn-worlds/`, while hot
+`packages/acorn-contracts-exec/`, `packages/acorn-contracts-verif/`,
+`packages/acorn-worlds/`, and `packages/acorn-primitives/`, while hot
 `lean-boundary-audit` enforces zero comments at parse time across all 63
 deferred host-app files and `./scripts/verify-host-apps.sh` runs pinned
 `no-comments` across all active and host-app `lean/` files (excluding only
 `lean/AcornRung1Archive/`), `packages/acorn-contracts-exec/`,
-`packages/acorn-contracts-verif/`, and
-`packages/acorn-worlds/`, using the explicit `-f lakefile.lean` (for `lean/`)
+`packages/acorn-contracts-verif/`, `packages/acorn-worlds/`, and
+`packages/acorn-primitives/`, using the explicit `-f lakefile.lean` (for `lean/`)
 and `-f lakefile.toml` (for each local workspace package) configuration flags in
 `.no-comments.json`, against `comment-ratchet.json` for exact head sync, plus
 unconditional monotonic non-growth against the merge-base ratchet alongside
@@ -1653,8 +1654,8 @@ all has no verdict of any check.
 
 The path-filtered [host-apps workflow](../.github/workflows/verify-host-apps.yml)
 runs on pull requests whose changed paths match its host-app, local-package
-(`packages/acorn-contracts-exec/**`, `packages/acorn-contracts-verif/**`, and
-`packages/acorn-worlds/**`), tooling, or
+(`packages/acorn-contracts-exec/**`, `packages/acorn-contracts-verif/**`,
+`packages/acorn-worlds/**`, and `packages/acorn-primitives/**`), tooling, or
 CI-package filters (including `lean/ci-packages.pin` and
 `scripts/ci-packages.sh`) on `ubuntu-24.04` with read access to contents only,
 no secrets, no Actions cache, pinned actions/checkout with credentials disabled,
@@ -2017,13 +2018,19 @@ and AcornDocument. Together with the extracted local packages under `packages/`
 comparator, composition, wire-codec, and IEEE-754 rounding modules in
 `packages/acorn-contracts-verif/AcornContractsVerif/` are verified by
 `packages/acorn-contracts-verif/`'s own `lake lint` proof verdict and reached
-transitively in `lean/`'s claim cone, and `packages/acorn-worlds/`, whose 21
-pure world and Microduck protocol modules
+transitively in `lean/`'s claim cone, `packages/acorn-worlds/`, whose 21 pure
+world and Microduck protocol modules
 in `packages/acorn-worlds/AcornWorlds/` — including the five pure Microduck
 modules Action, Bridge, Decimal, Sensing, and Wire under
 `packages/acorn-worlds/AcornWorlds/Microduck/` — are verified by
 `packages/acorn-worlds/`'s own `lake lint` proof verdict and reached transitively
-in `lean/`'s claim cone), they hold every active (non-archive), non-deferred
+in `lean/`'s claim cone, and `packages/acorn-primitives/`, whose 24 module-opaque
+continual-learning primitive modules in
+`packages/acorn-primitives/AcornPrimitives/` — depending only on Init and
+`packages/acorn-contracts-exec/` with strict `-ffp-contract=off` and
+`-fno-fast-math`, an empty root module, explicit Lake globs, and a 1,500-line
+per-module cap — are verified by `packages/acorn-primitives/`'s own `lake lint`
+proof verdict and reached transitively in `lean/`'s claim cone), they hold every active (non-archive), non-deferred
 Acorn theorem: the non-deferred executing definitions with the theorems stated
 beside them (together with the hot decision registries
 `lean/Acorn/Handcrafted/Microduck/Decisions.lean` and
@@ -2372,7 +2379,11 @@ capability lockdown (`acorn-contracts-exec`, `acorn-primitives`, and
 `acorn-candidate`), and fail-closed baseline-vs-candidate isolation across
 packages (`AcornModuleInventory.WorkspacePackageTier`,
 `AcornBoundaryAudit.importAllowedFor`, and
-`AcornBoundaryAudit.capabilityAllowedFor`), and refuses a proof hole through
+`AcornBoundaryAudit.capabilityAllowedFor`), enforces `acorn-primitives`
+empty-root module naming (`AcornBoundaryAudit.admitPrimitivesModuleName`),
+1,500-line module sizing (`AcornBoundaryAudit.admitPrimitivesModuleLines` /
+`AcornBoundaryAudit.maxPrimitivesModuleLines`), and refusal of blanket
+`@[expose]` sections (`AcornBoundaryAudit.admitPrimitivesSection`), and refuses a proof hole through
 the build, where a warning is an error.
 
 **Project axioms.** RG1001 refuses an axiom declared in a claimed module. The tools
