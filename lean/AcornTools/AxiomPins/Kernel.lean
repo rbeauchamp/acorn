@@ -1,24 +1,24 @@
 module
 
 import AcornTools.AxiomPins.Core
-import AcornVerif.Comparators
-import AcornVerif.CompositionLaws
-import AcornVerif.Concealment
+import AcornContractsVerif.Comparators
+import AcornContractsVerif.CompositionLaws
+import AcornContractsVerif.Concealment
 import AcornVerif.Coverage
 import AcornVerif.DrawFirst
-import AcornVerif.Frame2
-import AcornVerif.Frame2Witnesses
-import AcornVerif.Frame2PolyWitnesses
-import AcornVerif.NonInterference
-import AcornVerif.PolyKernel
-import AcornVerif.Replay
+import AcornContractsVerif.Frame2
+import AcornContractsVerif.Frame2Witnesses
+import AcornContractsVerif.Frame2PolyWitnesses
+import AcornContractsVerif.NonInterference
+import AcornContractsVerif.PolyKernel
+import AcornContractsVerif.Replay
 import AcornVerif.Resource.WordKernel
 import AcornVerif.StepParts
-import AcornVerif.Targets.TrackBRung
-import AcornVerif.Targets.TrackBRungWitnesses
-import AcornVerif.Visits
-import AcornVerif.WireCodec
-import AcornVerif.WorldClass
+import AcornContractsVerif.Targets.TrackBRung
+import AcornContractsVerif.Targets.TrackBRungWitnesses
+import AcornContractsVerif.Visits
+import AcornContractsVerif.WireCodec
+import AcornContractsVerif.WorldClass
 
 public meta section
 

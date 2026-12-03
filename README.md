@@ -165,6 +165,10 @@ You can read the design, contracts, and research reviews without installing Lean
 - `packages/acorn-contracts-exec/` (`packages/acorn-contracts-exec/AcornContracts/`)
   — local Init-only Layer-0A package for executable contracts, codecs, and wire
   definitions.
+- `packages/acorn-contracts-verif/`
+  (`packages/acorn-contracts-verif/AcornContractsVerif/`) — local Layer-0B
+  package for Mathlib-backed kernel, Frame-2, comparator, composition,
+  wire-codec, and IEEE-754 rounding proof contracts.
 - `packages/acorn-worlds/` (`packages/acorn-worlds/AcornWorlds/`) — local Layer-0C
   package for grid-world, curriculum, certificate, and Microduck protocol
   definitions.

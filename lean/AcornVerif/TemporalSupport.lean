@@ -2,7 +2,7 @@ module
 
 public import AcornVerif.CurrentTemporal
 public import AcornVerif.CurrentConstants
-public import AcornVerif.CurrentOrder
+public import AcornContractsVerif.CurrentOrder
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 @[expose] public section

@@ -595,7 +595,8 @@ is_dirty_all_path() {
     packages/acorn-contracts-exec/*.lean|packages/acorn-contracts-verif/*.lean|\
     packages/acorn-worlds/*.lean|packages/acorn-primitives/*.lean)
       return 1 ;;
-    lean/AcornVerif/Intent/*.md|lean/AcornVerif/Targets/*.frame)
+    lean/AcornVerif/Intent/*.md|lean/AcornVerif/Targets/*.frame|\
+    packages/acorn-contracts-verif/AcornContractsVerif/Targets/*.frame)
       return 1 ;;
     lean/*|packages/*)
       return 0 ;;

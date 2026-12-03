@@ -1,21 +1,21 @@
 module
 
 import AcornTools.AxiomPins.Core
-import AcornVerif.CurrentArithmetic
+import AcornContractsVerif.CurrentArithmetic
 import AcornVerif.CurrentConstants
-import AcornVerif.CurrentDivision
+import AcornContractsVerif.CurrentDivision
 import AcornVerif.CurrentExponential
-import AcornVerif.CurrentFloat
+import AcornContractsVerif.CurrentFloat
 import AcornVerif.CurrentIntervals
 import AcornVerif.CurrentLogarithm
-import AcornVerif.CurrentOperations
-import AcornVerif.CurrentOrder
+import AcornContractsVerif.CurrentOperations
+import AcornContractsVerif.CurrentOrder
 import AcornVerif.CurrentPortable
-import AcornVerif.CurrentPower
+import AcornContractsVerif.CurrentPower
 import AcornVerif.CurrentReduction
 import AcornVerif.CurrentRng
 import AcornVerif.CurrentCoordinateRounding
-import AcornVerif.CurrentRounding
+import AcornContractsVerif.CurrentRounding
 import AcornVerif.CurrentSeries
 import AcornVerif.PortableErrorBase
 import AcornVerif.PortableExpError

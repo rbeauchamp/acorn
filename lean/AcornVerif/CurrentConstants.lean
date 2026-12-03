@@ -1,7 +1,7 @@
 module
 
 public import AcornVerif.ModelConstants
-public import AcornVerif.CurrentArithmetic
+public import AcornContractsVerif.CurrentArithmetic
 public import Acorn.Average
 public import AcornContracts.FeatureConstants
 public import Acorn.Handcrafted.TemporalProfile

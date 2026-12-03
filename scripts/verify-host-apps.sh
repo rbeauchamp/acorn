@@ -108,6 +108,10 @@ verify_host_apps_no_comments() {
       "lakeArgs": ["-f", "lakefile.toml", "--offline", "--no-cache"]
     },
     {
+      "dir": "packages/acorn-contracts-verif",
+      "lakeArgs": ["-f", "lakefile.toml", "--offline", "--no-cache"]
+    },
+    {
       "dir": "packages/acorn-worlds",
       "lakeArgs": ["-f", "lakefile.toml", "--offline", "--no-cache"]
     }

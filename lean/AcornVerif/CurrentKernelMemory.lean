@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.Campaign
+public import AcornContractsVerif.Campaign
 public import AcornVerif.CurrentGridWorld
 public import AcornVerif.CurrentRunningMemory
 public import AcornVerif.MissionVisits

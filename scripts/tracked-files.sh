@@ -1012,7 +1012,7 @@ try_resolve_tree_blob() {
 resolve_owners_log_blob() {
   local root="$1" rev="$2" rel_var="$3" oid_var="$4"
   local old_rel='lean/AcornVerif/Intent/OwnersLog.lean'
-  local new_rel='packages/acorn-contracts-verif/AcornVerif/Intent/OwnersLog.lean'
+  local new_rel='packages/acorn-contracts-verif/AcornContractsVerif/Intent/OwnersLog.lean'
   local old_found=0 new_found=0 old_oid='' new_oid=''
   try_resolve_tree_blob "$root" "$rev" "$old_rel" old_found old_oid
   try_resolve_tree_blob "$root" "$rev" "$new_rel" new_found new_oid
@@ -1033,7 +1033,7 @@ check_owners_log() {
   local root="$1" require_clean="$2" base_ref="${3:-}" real_root base_commit='' merge_base=''
   local base_rel='' head_rel='' other_rel='' base_oid='' head_oid='' work status=0 base_short=''
   local old_rel='lean/AcornVerif/Intent/OwnersLog.lean'
-  local new_rel='packages/acorn-contracts-verif/AcornVerif/Intent/OwnersLog.lean'
+  local new_rel='packages/acorn-contracts-verif/AcornContractsVerif/Intent/OwnersLog.lean'
   verify_repo_root "$root" "$require_clean"
   real_root=$(cd "$root" && pwd -P) || fail "failed to resolve repository root: $root"
   admit_one_file "$real_root" lean/lean-toolchain
@@ -1227,8 +1227,8 @@ def parseOwnersLog (env : Environment) (label : String) (text : String) (allowDo
     if imp.isMeta || imp.importAll then
       throw (IO.userError s!"{label}: meta/import-all import is disallowed: {imp.module}")
   if !allowDoc then
-    unless imps.size == 1 && imps[0]!.module == `AcornVerif.LeanIntentBridge do
-      throw (IO.userError s!"{label}: HEAD OwnersLog.lean must import only `AcornVerif.LeanIntentBridge` (got {imps.map (·.module)})")
+    unless imps.size == 1 && imps[0]!.module == `AcornContractsVerif.LeanIntentBridge do
+      throw (IO.userError s!"{label}: HEAD OwnersLog.lean must import only `AcornContractsVerif.LeanIntentBridge` (got {imps.map (·.module)})")
   let pmctx : ParserModuleContext := { env, options := {} }
   let mut st := pstate
   let mut msgs := messages

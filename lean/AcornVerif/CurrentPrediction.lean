@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.CurrentOrder
+public import AcornContractsVerif.CurrentOrder
 public import Acorn.State
 
 @[expose] public section

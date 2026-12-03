@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.CurrentArithmetic
+public import AcornContractsVerif.CurrentArithmetic
 public import AcornRung1Archive.CurrentConcealedTarget
 public import AcornVerif.CurrentKernelMemory
 public import AcornVerif.MissionVisits

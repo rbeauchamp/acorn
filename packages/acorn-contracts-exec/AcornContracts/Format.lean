@@ -557,6 +557,357 @@ theorem natural_canonical : ∀ (bytes : List UInt8) (value : Nat) (rest : List 
 
 theorem natural_exact : natural.Exact := ⟨natural_lawful, natural_canonical⟩
 
+structure BoundedExact (format : Format α) where
+  exact : format.Exact
+  bounds : CodecResourceBounds
+  encodedBounded : ∀ value, (format.encode value).length ≤ bounds.maxBytes
+
+namespace BoundedExact
+
+theorem decoded_consumed_eq {format : Format α} (be : format.BoundedExact)
+    {bytes rest : List UInt8} {value : α} (decoded : format.decode bytes = some (value, rest)) :
+    bytes.length = (format.encode value).length + rest.length := by
+  rw [be.exact.canonical bytes value rest decoded, List.length_append]
+
+theorem decoded_consumed_le {format : Format α} (be : format.BoundedExact)
+    {bytes rest : List UInt8} {value : α} (decoded : format.decode bytes = some (value, rest)) :
+    bytes.length - rest.length ≤ be.bounds.maxBytes := by
+  have hEq := be.decoded_consumed_eq decoded
+  have hEnc := be.encodedBounded value
+  omega
+
+theorem encoded_le_heap {format : Format α} (be : format.BoundedExact) (value : α) :
+    (format.encode value).length ≤ be.bounds.maxHeapBytes :=
+  Nat.le_trans (be.encodedBounded value) be.bounds.bytesLeHeap
+
+theorem encoded_le_encodeSteps {format : Format α} (be : format.BoundedExact) (value : α) :
+    (format.encode value).length ≤ be.bounds.maxEncodeSteps :=
+  Nat.le_trans (be.encodedBounded value) be.bounds.encodeNonTrivial
+
+theorem decoded_consumed_le_decodeSteps {format : Format α} (be : format.BoundedExact)
+    {bytes rest : List UInt8} {value : α} (decoded : format.decode bytes = some (value, rest)) :
+    bytes.length - rest.length ≤ be.bounds.maxDecodeSteps :=
+  Nat.le_trans (be.decoded_consumed_le decoded) be.bounds.decodeNonTrivial
+
+end BoundedExact
+
+def ofCodecBounded {codec : Codec α} (bc : codec.BoundedCanonical) : codec.format.BoundedExact where
+  exact := Codec.format_exact bc.canonical
+  bounds := bc.bounds
+  encodedBounded := bc.encodedBounded
+
+def pair_boundedExact {left : Format α} {right : Format β}
+    (first : left.BoundedExact) (second : right.BoundedExact) :
+    (left.pair right).BoundedExact where
+  exact := pair_exact first.exact second.exact
+  bounds := CodecResourceBounds.pair first.bounds second.bounds
+  encodedBounded value := by
+    simp only [pair, List.length_append, CodecResourceBounds.pair]
+    exact Nat.add_le_add (first.encodedBounded value.1) (second.encodedBounded value.2)
+
+def filterMap_boundedExact_of {format : Format α} {pack : α → Option β} {unpack : β → α}
+    (lawful : ∀ value suffix,
+      format.decode (format.encode (unpack value) ++ suffix) = some (unpack value, suffix))
+    (canonical : format.Canonical) (inverse : ∀ value, pack (unpack value) = some value)
+    (packed : ∀ raw value, pack raw = some value → unpack value = raw)
+    (bounds : CodecResourceBounds)
+    (encodedBounded : ∀ value, (format.encode (unpack value)).length ≤ bounds.maxBytes) :
+    (format.filterMap pack unpack).BoundedExact where
+  exact := filterMap_exact_of lawful canonical inverse packed
+  bounds := CodecResourceBounds.wrap bounds 1 1 16
+  encodedBounded := encodedBounded
+
+def filterMap_boundedExact {format : Format α} {pack : α → Option β} {unpack : β → α}
+    (be : format.BoundedExact) (inverse : ∀ value, pack (unpack value) = some value)
+    (packed : ∀ raw value, pack raw = some value → unpack value = raw) :
+    (format.filterMap pack unpack).BoundedExact where
+  exact := filterMap_exact be.exact inverse packed
+  bounds := CodecResourceBounds.wrap be.bounds 1 1 16
+  encodedBounded value := be.encodedBounded (unpack value)
+
+def map_boundedExact {format : Format α} {pack : α → β} {unpack : β → α}
+    (be : format.BoundedExact) (inverse : ∀ value, pack (unpack value) = value)
+    (packed : ∀ raw, unpack (pack raw) = raw) :
+    (format.map pack unpack).BoundedExact where
+  exact := map_exact be.exact inverse packed
+  bounds := CodecResourceBounds.wrap be.bounds 1 1 16
+  encodedBounded value := be.encodedBounded (unpack value)
+
+def unit_boundedExact : unit.BoundedExact :=
+  ofCodecBounded unitCodec_boundedCanonical
+
+def byte_boundedExact : byte.BoundedExact :=
+  ofCodecBounded byteCodec_boundedCanonical
+
+def bool_boundedExact : bool.BoundedExact where
+  exact := bool_exact
+  bounds := CodecResourceBounds.wrap (CodecResourceBounds.fixedBytes 1) 1 1 16
+  encodedBounded flag := by cases flag <;> decide
+
+def enum_boundedExact (values : List α) (position : α → Nat)
+    (listed : ∀ value, values[position value]? = some value)
+    (positions : ∀ (index : Nat) (inside : index < values.length), position values[index] = index)
+    (fits : values.length ≤ 256) : (enum values position).BoundedExact where
+  exact := enum_exact values position listed positions fits
+  bounds := CodecResourceBounds.wrap (CodecResourceBounds.fixedBytes 1) 1 1 16
+  encodedBounded _ := Nat.le_refl 1
+
+def fin_boundedExact (width count : Nat) (fits : count ≤ 256 ^ width) :
+    (fin width count).BoundedExact where
+  exact := fin_exact width count fits
+  bounds := CodecResourceBounds.wrap (CodecResourceBounds.fixedBytes width) 1 1 16
+  encodedBounded _ := Nat.le_of_eq (Codec.wordCodec_length width _)
+
+def option_boundedExact {format : Format α} (be : format.BoundedExact) :
+    format.option.BoundedExact where
+  exact := option_exact be.exact
+  bounds := CodecResourceBounds.taggedOption be.bounds
+  encodedBounded value := by
+    cases value with
+    | none =>
+      simp only [option, List.length_singleton, CodecResourceBounds.taggedOption]
+      omega
+    | some v =>
+      have h := be.encodedBounded v
+      simp only [option, List.length_cons, CodecResourceBounds.taggedOption]
+      omega
+
+def sum_boundedExact {left : Format α} {right : Format β}
+    (first : left.BoundedExact) (second : right.BoundedExact) :
+    (left.sum right).BoundedExact where
+  exact := sum_exact first.exact second.exact
+  bounds := CodecResourceBounds.taggedSum first.bounds second.bounds
+  encodedBounded value := by
+    cases value with
+    | inl v =>
+      have h := first.encodedBounded v
+      simp only [sum, List.length_cons, CodecResourceBounds.taggedSum]
+      omega
+    | inr v =>
+      have h := second.encodedBounded v
+      simp only [sum, List.length_cons, CodecResourceBounds.taggedSum]
+      omega
+
+def vector_boundedExact {format : Format α} (be : format.BoundedExact) (count : Nat) :
+    (format.vector count).BoundedExact where
+  exact := vector_exact be.exact count
+  bounds := CodecResourceBounds.repeatCount count be.bounds
+  encodedBounded values := by
+    have h := Codec.list_flatMap_length_le format.encode be.bounds.maxBytes be.encodedBounded
+      values.toList
+    simpa [vector, CodecResourceBounds.repeatCount] using h
+
+def boundedList (format : Format α) (bound : Nat) : Format { xs : List α // xs.length ≤ bound } :=
+  (format.list bound).filterMap
+    (fun xs => if h : xs.length ≤ bound then some ⟨xs, h⟩ else none)
+    Subtype.val
+
+def boundedList_boundedExact {format : Format α} (be : format.BoundedExact)
+    (bound : Nat) (fits : bound < 2 ^ 64) :
+    (format.boundedList bound).BoundedExact where
+  exact := filterMap_exact_of
+    (fun value suffix => list_lawful be.exact.lawful bound fits value.val value.property suffix)
+    (list_canonical be.exact.canonical bound)
+    (fun value => by simp [value.property])
+    (fun raw value built => by
+      split at built
+      · cases built
+        rfl
+      · contradiction)
+  bounds := CodecResourceBounds.wrap
+    (CodecResourceBounds.lengthPrefixed 8 bound be.bounds) 1 1 16
+  encodedBounded value := by
+    have hFlat := Codec.list_flatMap_length_le format.encode be.bounds.maxBytes be.encodedBounded
+      value.val
+    have hMul : value.val.length * be.bounds.maxBytes ≤ bound * be.bounds.maxBytes :=
+      Nat.mul_le_mul_right be.bounds.maxBytes value.property
+    simp only [boundedList, filterMap, list, List.length_append, Codec.u64Codec_length,
+      CodecResourceBounds.wrap, CodecResourceBounds.lengthPrefixed, CodecResourceBounds.pair,
+      CodecResourceBounds.fixedBytes, CodecResourceBounds.repeatCount]
+    omega
+
+def decodeNaturalBoundedInto : Nat → List UInt8 → List Nat → Option (Nat × List UInt8)
+  | 0, _, _ => none
+  | _ + 1, [], _ => none
+  | fuel + 1, digit :: rest, lower =>
+    if digit.toNat < 128 then
+      match lower with
+      | [] => some (digit.toNat, rest)
+      | lower =>
+        if digit.toNat = 0 then none
+        else some (lower.foldl (fun value next => value * 128 + next) digit.toNat, rest)
+    else decodeNaturalBoundedInto fuel rest ((digit.toNat - 128) :: lower)
+
+def decodeNaturalBounded (maxDigits : Nat) (bytes : List UInt8) : Option (Nat × List UInt8) :=
+  decodeNaturalBoundedInto maxDigits bytes []
+
+theorem encodeNatural_length_le :
+    ∀ (extraDigits value : Nat), value < 128 ^ (extraDigits + 1) →
+      (encodeNatural value).length ≤ extraDigits + 1
+  | 0, value, hVal => by
+    have hSmall : value < 128 := by simpa using hVal
+    rw [encodeNatural_eq]
+    simp [hSmall]
+  | extraDigits + 1, value, hVal => by
+    rw [encodeNatural_eq]
+    by_cases hSmall : value < 128
+    · simp only [hSmall, ↓reduceIte, List.length_singleton]
+      omega
+    · simp only [hSmall, ↓reduceIte, List.length_cons]
+      have hDiv : value / 128 < 128 ^ (extraDigits + 1) := by
+        rw [Nat.div_lt_iff_lt_mul (by decide)]
+        simpa [Nat.pow_succ] using hVal
+      have ih := encodeNatural_length_le extraDigits (value / 128) hDiv
+      omega
+
+private theorem foldl_base128_lt :
+    ∀ (digits : List Nat) (k acc : Nat), acc < 128 ^ k →
+      (∀ d ∈ digits, d < 128) →
+      digits.foldl (fun value next => value * 128 + next) acc < 128 ^ (k + digits.length)
+  | [], k, acc, hAcc, _ => by simpa using hAcc
+  | d :: ds, k, acc, hAcc, hDigits => by
+    have hd : d < 128 := hDigits d (List.mem_cons_self ..)
+    have hStep : acc * 128 + d < 128 ^ (k + 1) := by
+      have hMul : (acc + 1) * 128 ≤ 128 ^ k * 128 := Nat.mul_le_mul_right 128 hAcc
+      rw [Nat.pow_succ]
+      omega
+    have ih := foldl_base128_lt ds (k + 1) (acc * 128 + d) hStep
+      (fun x hx => hDigits x (List.mem_cons_of_mem _ hx))
+    simpa [List.foldl_cons, List.length_cons, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using ih
+
+theorem decodeNaturalBoundedInto_bound :
+    ∀ (fuel : Nat) (bytes : List UInt8) (lower : List Nat) (value : Nat) (rest : List UInt8),
+      (∀ d ∈ lower, d < 128) →
+      decodeNaturalBoundedInto fuel bytes lower = some (value, rest) →
+      value < 128 ^ (fuel + lower.length) ∧ decodeNaturalInto bytes lower = some (value, rest)
+  | 0, _, _, _, _, _, hDec => by simp [decodeNaturalBoundedInto] at hDec
+  | _ + 1, [], _, _, _, _, hDec => by simp [decodeNaturalBoundedInto] at hDec
+  | fuel + 1, digit :: tail, lower, value, rest, hLower, hDec => by
+    by_cases hSmall : digit.toNat < 128
+    · simp only [decodeNaturalBoundedInto, hSmall, ↓reduceIte] at hDec
+      have hUnbounded : decodeNaturalInto (digit :: tail) lower = some (value, rest) := by
+        simpa [decodeNaturalInto, hSmall] using hDec
+      refine ⟨?_, hUnbounded⟩
+      cases lower with
+      | nil =>
+        simp only [Option.some.injEq, Prod.mk.injEq] at hDec
+        obtain ⟨rfl, rfl⟩ := hDec
+        have hPow : 128 ≤ 128 ^ (fuel + 1) := by
+          simpa using Nat.pow_le_pow_right (by decide : 0 < 128) (show 1 ≤ fuel + 1 by omega)
+        simp only [List.length_nil, Nat.add_zero]
+        omega
+      | cons d ds =>
+        dsimp only at hDec
+        by_cases hZero : digit.toNat = 0
+        · simp [hZero] at hDec
+        · simp only [hZero, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hDec
+          obtain ⟨rfl, rfl⟩ := hDec
+          have hFold := foldl_base128_lt (d :: ds) 1 digit.toNat (by simpa using hSmall) hLower
+          have hPow : 128 ^ (1 + (d :: ds).length) ≤ 128 ^ (fuel + 1 + (d :: ds).length) :=
+            Nat.pow_le_pow_right (by decide : 0 < 128) (by omega)
+          exact Nat.lt_of_lt_of_le hFold hPow
+    · simp only [decodeNaturalBoundedInto, hSmall, ↓reduceIte] at hDec
+      have hDigitLt : digit.toNat - 128 < 128 := by
+        have h := digit.toNat_lt
+        omega
+      have hLower' : ∀ d ∈ (digit.toNat - 128) :: lower, d < 128 := by
+        intro d hd
+        match List.mem_cons.mp hd with
+        | Or.inl hEq => exact hEq ▸ hDigitLt
+        | Or.inr hMem => exact hLower d hMem
+      obtain ⟨hLt, hUnb⟩ := decodeNaturalBoundedInto_bound fuel tail ((digit.toNat - 128) :: lower)
+        value rest hLower' hDec
+      refine ⟨?_, by simpa [decodeNaturalInto, hSmall] using hUnb⟩
+      simpa [List.length_cons, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using hLt
+
+private theorem decodeNaturalInto_tail_lt :
+    ∀ (bytes : List UInt8) (lower : List Nat) (value : Nat) (rest : List UInt8),
+      decodeNaturalInto bytes lower = some (value, rest) → rest.length < bytes.length
+  | [], _, _, _, hDec => by simp [decodeNaturalInto] at hDec
+  | digit :: tail, lower, value, rest, hDec => by
+    by_cases hSmall : digit.toNat < 128
+    · simp only [decodeNaturalInto, hSmall, ↓reduceIte] at hDec
+      cases lower with
+      | nil =>
+        simp only [Option.some.injEq, Prod.mk.injEq] at hDec
+        obtain ⟨_, rfl⟩ := hDec
+        simp
+      | cons _ _ =>
+        dsimp only at hDec
+        by_cases hZero : digit.toNat = 0
+        · simp [hZero] at hDec
+        · simp only [hZero, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hDec
+          obtain ⟨_, rfl⟩ := hDec
+          simp
+    · simp only [decodeNaturalInto, hSmall, ↓reduceIte] at hDec
+      have ih := decodeNaturalInto_tail_lt tail ((digit.toNat - 128) :: lower) value rest hDec
+      simp only [List.length_cons]
+      omega
+
+theorem decodeNaturalBoundedInto_of_decodeNaturalInto :
+    ∀ (fuel : Nat) (bytes : List UInt8) (lower : List Nat) (value : Nat) (rest : List UInt8),
+      decodeNaturalInto bytes lower = some (value, rest) →
+      bytes.length - rest.length ≤ fuel →
+      decodeNaturalBoundedInto fuel bytes lower = some (value, rest)
+  | 0, bytes, lower, value, rest, hDec, hFuel => by
+    have hLt := decodeNaturalInto_tail_lt bytes lower value rest hDec
+    omega
+  | fuel + 1, [], _, _, _, hDec, _ => by simp [decodeNaturalInto] at hDec
+  | fuel + 1, digit :: tail, lower, value, rest, hDec, hFuel => by
+    by_cases hSmall : digit.toNat < 128
+    · simpa [decodeNaturalBoundedInto, decodeNaturalInto, hSmall] using hDec
+    · simp only [decodeNaturalInto, hSmall, ↓reduceIte] at hDec
+      have hTailLt := decodeNaturalInto_tail_lt tail ((digit.toNat - 128) :: lower) value rest hDec
+      simp only [List.length_cons] at hFuel
+      simp only [decodeNaturalBoundedInto, hSmall, ↓reduceIte]
+      exact decodeNaturalBoundedInto_of_decodeNaturalInto fuel tail
+        ((digit.toNat - 128) :: lower) value rest hDec (by omega)
+
+def naturalBounded (extraDigits : Nat) : Format (Fin (128 ^ (extraDigits + 1))) where
+  encode value := encodeNatural value.val
+  decode bytes :=
+    match h : decodeNaturalBounded (extraDigits + 1) bytes with
+    | none => none
+    | some (value, rest) =>
+      some (⟨value, (decodeNaturalBoundedInto_bound (extraDigits + 1) bytes [] value rest
+        (by intro _ hm; cases hm) h).1⟩, rest)
+
+theorem naturalBounded_exact (extraDigits : Nat) : (naturalBounded extraDigits).Exact := by
+  constructor
+  · intro value suffix
+    have hUnb := natural_lawful value.val suffix
+    have hLen := encodeNatural_length_le extraDigits value.val value.isLt
+    have hFits : (encodeNatural value.val ++ suffix).length - suffix.length ≤ extraDigits + 1 := by
+      simp only [List.length_append]
+      omega
+    have hBnd : decodeNaturalBounded (extraDigits + 1) (encodeNatural value.val ++ suffix) =
+        some (value.val, suffix) :=
+      decodeNaturalBoundedInto_of_decodeNaturalInto (extraDigits + 1)
+        (encodeNatural value.val ++ suffix) [] value.val suffix hUnb hFits
+    simp only [naturalBounded]
+    split <;> rename_i res
+    · rw [hBnd] at res
+      contradiction
+    · rw [hBnd] at res
+      cases res
+      rfl
+  · intro bytes value rest hDec
+    simp only [naturalBounded] at hDec
+    split at hDec
+    · contradiction
+    · rename_i raw tail hBnd
+      simp only [Option.some.injEq, Prod.mk.injEq] at hDec
+      obtain ⟨rfl, rfl⟩ := hDec
+      have hUnb := (decodeNaturalBoundedInto_bound (extraDigits + 1) bytes [] raw tail
+        (by intro _ hm; cases hm) hBnd).2
+      exact natural_canonical bytes raw tail hUnb
+
+def naturalBounded_boundedExact (extraDigits : Nat) :
+    (naturalBounded extraDigits).BoundedExact where
+  exact := naturalBounded_exact extraDigits
+  bounds := CodecResourceBounds.boundedVariable (extraDigits + 1)
+  encodedBounded value := encodeNatural_length_le extraDigits value.val value.isLt
+
 end Format
 
 end Acorn.Checkpoint

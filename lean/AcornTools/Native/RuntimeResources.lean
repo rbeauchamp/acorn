@@ -1,0 +1,1807 @@
+module
+
+public import Lean.Environment
+public import Lean.Compiler.IR.Basic
+public import Lean.Data.NameMap.Basic
+public import AcornTools.Native.IRCheck
+import Lean.Compiler.IR.CompilerM
+import Lean.Compiler.NameMangling
+import Std.Data.HashSet.Basic
+import Std.Data.TreeMap.Basic
+import AcornTools.Artifacts
+import AcornTools.ModuleInventory
+
+namespace AcornNativeRuntimeResources
+open Lean Lean.IR AcornNativeIRCheck
+
+public structure IRMetrics where
+  irOps : Nat := 0
+  directCalls : Nat := 0
+  indirectCalls : Nat := 0
+  closureAllocs : Nat := 0
+  ctorAllocs : Nat := 0
+  reuseAllocs : Nat := 0
+  boxAllocs : Nat := 0
+  taggedBoxes : Nat := 0
+  heapObjects : Nat := 0
+  heapBytes : Nat := 0
+  rcOps : Nat := 0
+  branches : Nat := 0
+  selfTailCalls : Nat := 0
+  selfNonTailCalls : Nat := 0
+  deriving BEq, DecidableEq, Repr
+
+public def IRMetrics.zero : IRMetrics := {}
+
+public def IRMetrics.seq (a b : IRMetrics) : IRMetrics where
+  irOps := a.irOps + b.irOps
+  directCalls := a.directCalls + b.directCalls
+  indirectCalls := a.indirectCalls + b.indirectCalls
+  closureAllocs := a.closureAllocs + b.closureAllocs
+  ctorAllocs := a.ctorAllocs + b.ctorAllocs
+  reuseAllocs := a.reuseAllocs + b.reuseAllocs
+  boxAllocs := a.boxAllocs + b.boxAllocs
+  taggedBoxes := a.taggedBoxes + b.taggedBoxes
+  heapObjects := a.heapObjects + b.heapObjects
+  heapBytes := a.heapBytes + b.heapBytes
+  rcOps := a.rcOps + b.rcOps
+  branches := a.branches + b.branches
+  selfTailCalls := a.selfTailCalls + b.selfTailCalls
+  selfNonTailCalls := a.selfNonTailCalls + b.selfNonTailCalls
+
+public def IRMetrics.altMax (a b : IRMetrics) : IRMetrics where
+  irOps := max a.irOps b.irOps
+  directCalls := max a.directCalls b.directCalls
+  indirectCalls := max a.indirectCalls b.indirectCalls
+  closureAllocs := max a.closureAllocs b.closureAllocs
+  ctorAllocs := max a.ctorAllocs b.ctorAllocs
+  reuseAllocs := max a.reuseAllocs b.reuseAllocs
+  boxAllocs := max a.boxAllocs b.boxAllocs
+  taggedBoxes := max a.taggedBoxes b.taggedBoxes
+  heapObjects := max a.heapObjects b.heapObjects
+  heapBytes := max a.heapBytes b.heapBytes
+  rcOps := max a.rcOps b.rcOps
+  branches := max a.branches b.branches
+  selfTailCalls := max a.selfTailCalls b.selfTailCalls
+  selfNonTailCalls := max a.selfNonTailCalls b.selfNonTailCalls
+
+public def isScalarCtor (info : CtorInfo) : Bool :=
+  info.size == 0 && info.usize == 0 && info.ssize == 0
+
+public def ctorHeapBytes (info : CtorInfo) : Nat :=
+  if isScalarCtor info then 0
+  else 8 + 8 * info.size + 8 * info.usize + info.ssize
+
+public def closureHeapBytes (numFixed : Nat) : Nat :=
+  24 + 8 * numFixed
+
+public def boxHeapBytes : IRType → Nat
+  | .uint8 | .uint16 | .uint32 => 0
+  | .float32 => 12
+  | .uint64 | .usize | .float => 16
+  | _ => 16
+
+public def boxAllocatesHeap : IRType → Bool
+  | .uint8 | .uint16 | .uint32 => false
+  | _ => true
+
+public def exprMetrics (e : IR.Expr) : IRMetrics :=
+  match e with
+  | .ctor info _ =>
+    if isScalarCtor info then { irOps := 1 }
+    else { irOps := 1, ctorAllocs := 1, heapObjects := 1, heapBytes := ctorHeapBytes info }
+  | .reset _ _ => { irOps := 1 }
+  | .reuse _ info _ _ =>
+    if isScalarCtor info then { irOps := 1 }
+    else { irOps := 1, reuseAllocs := 1, heapObjects := 1, heapBytes := ctorHeapBytes info }
+  | .proj _ _ => { irOps := 1 }
+  | .uproj _ _ => { irOps := 1 }
+  | .sproj _ _ _ => { irOps := 1 }
+  | .fap _ _ => { irOps := 1, directCalls := 1 }
+  | .pap _ ys =>
+    { irOps := 1, closureAllocs := 1, heapObjects := 1, heapBytes := closureHeapBytes ys.size }
+  | .ap _ _ => { irOps := 1, indirectCalls := 1 }
+  | .box ty _ =>
+    if boxAllocatesHeap ty then
+      { irOps := 1, boxAllocs := 1, heapObjects := 1, heapBytes := boxHeapBytes ty }
+    else
+      { irOps := 1, taggedBoxes := 1 }
+  | .unbox _ => { irOps := 1 }
+  | .lit _ => { irOps := 1 }
+  | .isShared _ => { irOps := 1 }
+
+private abbrev JoinMetrics := List (JoinPointId × Nat × IRMetrics)
+
+private def lookupJoin (joins : JoinMetrics) (j : JoinPointId) : Option (Nat × IRMetrics) :=
+  (joins.find? fun entry => entry.1 == j).map fun entry => (entry.2.1, entry.2.2)
+
+private def formatNatDigits : Nat → Nat → List Char
+  | 0, _ => []
+  | fuel + 1, n =>
+    let d := Char.ofNat ('0'.toNat + n % 10)
+    if n < 10 then [d] else formatNatDigits fuel (n / 10) ++ [d]
+
+private def formatNat (n : Nat) : String :=
+  String.ofList (formatNatDigits (n + 1) n)
+
+private def formatName : Name → String
+  | .anonymous => ""
+  | .str .anonymous seg => seg
+  | .str parent seg => formatName parent ++ "." ++ seg
+  | .num .anonymous n => formatNat n
+  | .num parent n => formatName parent ++ "." ++ formatNat n
+
+private def extractFnMetricsAux (owner : Name) (joins : JoinMetrics) :
+    Nat → FnBody → Except String IRMetrics
+  | 0, _ => .error (formatName owner ++ ": IR resource extraction depth exceeded")
+  | fuel + 1, body =>
+    match body with
+    | .vdecl x _ e rest => do
+      let selfStep : Option IRMetrics := match e with
+        | .fap fn _ =>
+          if AcornArtifacts.nameEq fn owner then
+            match rest with
+            | .ret (.var y) =>
+              if x.idx == y.idx then some { irOps := 2, directCalls := 1, selfTailCalls := 1 }
+              else some { irOps := 1, directCalls := 1, selfNonTailCalls := 1 }
+            | _ => some { irOps := 1, directCalls := 1, selfNonTailCalls := 1 }
+          else none
+        | _ => none
+      match selfStep with
+      | some m =>
+        if m.selfTailCalls > 0 then
+          return m
+        else
+          let tail ← extractFnMetricsAux owner joins fuel rest
+          return IRMetrics.seq m tail
+      | none =>
+        let here := exprMetrics e
+        let tail ← extractFnMetricsAux owner joins fuel rest
+        return IRMetrics.seq here tail
+    | .jdecl j params val rest => do
+      if joins.any (fun entry => entry.1 == j) then
+        throw (formatName owner ++ ": duplicate join point id")
+      let valMetrics ← extractFnMetricsAux owner joins fuel val
+      extractFnMetricsAux owner ((j, params.size, valMetrics) :: joins) fuel rest
+    | .jmp j args => do
+      let some (arity, targetMetrics) := lookupJoin joins j
+        | throw (formatName owner ++ ": jump to undeclared or cyclic join point")
+      unless args.size == arity do
+        throw (formatName owner ++ ": join point arity mismatch")
+      return IRMetrics.seq { irOps := 1 } targetMetrics
+    | .set _ _ _ rest => do
+      return IRMetrics.seq { irOps := 1 } (← extractFnMetricsAux owner joins fuel rest)
+    | .setTag _ _ rest => do
+      return IRMetrics.seq { irOps := 1 } (← extractFnMetricsAux owner joins fuel rest)
+    | .uset _ _ _ rest => do
+      return IRMetrics.seq { irOps := 1 } (← extractFnMetricsAux owner joins fuel rest)
+    | .sset _ _ _ _ _ rest => do
+      return IRMetrics.seq { irOps := 1 } (← extractFnMetricsAux owner joins fuel rest)
+    | .inc _ _ _ _ rest => do
+      return IRMetrics.seq { irOps := 1, rcOps := 1 } (← extractFnMetricsAux owner joins fuel rest)
+    | .dec _ _ _ _ rest => do
+      return IRMetrics.seq { irOps := 1, rcOps := 1 } (← extractFnMetricsAux owner joins fuel rest)
+    | .del _ rest => do
+      return IRMetrics.seq { irOps := 1, rcOps := 1 } (← extractFnMetricsAux owner joins fuel rest)
+    | .case _ _ _ alts => do
+      let mut best : IRMetrics := IRMetrics.zero
+      let mut first := true
+      for alt in alts do
+        let branchBody := match alt with
+          | .ctor _ b => b
+          | .default b => b
+        let m ← extractFnMetricsAux owner joins fuel branchBody
+        if first then
+          best := m
+          first := false
+        else
+          best := IRMetrics.altMax best m
+      return IRMetrics.seq { irOps := 1, branches := 1 } best
+    | .ret _ => return { irOps := 1 }
+    | .unreachable => return { irOps := 1 }
+
+public def extractFnMetrics (owner : Name) (body : FnBody) : Except String IRMetrics :=
+  extractFnMetricsAux owner [] 8192 body
+
+public structure StaticEmitCounts where
+  ctorAllocs : Nat := 0
+  reuseAllocs : Nat := 0
+  closureAllocs : Nat := 0
+  indirectCalls : Nat := 0
+  heapBoxAllocs : Nat := 0
+  deriving BEq, DecidableEq, Repr
+
+public def StaticEmitCounts.add (a b : StaticEmitCounts) : StaticEmitCounts where
+  ctorAllocs := a.ctorAllocs + b.ctorAllocs
+  reuseAllocs := a.reuseAllocs + b.reuseAllocs
+  closureAllocs := a.closureAllocs + b.closureAllocs
+  indirectCalls := a.indirectCalls + b.indirectCalls
+  heapBoxAllocs := a.heapBoxAllocs + b.heapBoxAllocs
+
+private def exprStaticCounts : IR.Expr → StaticEmitCounts
+  | .ctor info _ => if isScalarCtor info then {} else { ctorAllocs := 1 }
+  | .reuse _ info _ _ => if isScalarCtor info then {} else { reuseAllocs := 1 }
+  | .pap _ _ => { closureAllocs := 1 }
+  | .ap _ _ => { indirectCalls := 1 }
+  | .box ty _ => if boxAllocatesHeap ty then { heapBoxAllocs := 1 } else {}
+  | .reset _ _ | .proj _ _ | .uproj _ _ | .sproj _ _ _ | .fap _ _ | .unbox _ | .lit _
+  | .isShared _ => {}
+
+mutual
+private def bodyStaticCounts : FnBody → StaticEmitCounts
+  | .vdecl _ _ e rest => StaticEmitCounts.add (exprStaticCounts e) (bodyStaticCounts rest)
+  | .jdecl _ _ val rest => StaticEmitCounts.add (bodyStaticCounts val) (bodyStaticCounts rest)
+  | .set _ _ _ rest | .setTag _ _ rest | .uset _ _ _ rest | .sset _ _ _ _ _ rest
+  | .inc _ _ _ _ rest | .dec _ _ _ _ rest | .del _ rest => bodyStaticCounts rest
+  | .case _ _ _ alts => altsStaticCounts alts.toList
+  | .ret _ | .jmp _ _ | .unreachable => {}
+
+private def altsStaticCounts : List Alt → StaticEmitCounts
+  | [] => {}
+  | .ctor _ b :: rest => StaticEmitCounts.add (bodyStaticCounts b) (altsStaticCounts rest)
+  | .default b :: rest => StaticEmitCounts.add (bodyStaticCounts b) (altsStaticCounts rest)
+end
+
+public def extractStaticCounts (body : FnBody) : StaticEmitCounts :=
+  bodyStaticCounts body
+
+public structure CEmitCounts where
+  allocCtor : Nat := 0
+  allocClosure : Nat := 0
+  indirectApply : Nat := 0
+  heapBox : Nat := 0
+  deriving BEq, DecidableEq, Repr
+
+private def hasPrefix (s pfx : String) : Bool :=
+  pfx.toList.isPrefixOf s.toList
+
+private def isIdentChar (c : Char) : Bool :=
+  c.isAlphanum || c == '_'
+
+private def isApplyToken (tok : String) : Bool :=
+  if tok == "lean_apply_m" then true
+  else if hasPrefix tok "lean_apply_" then
+    let suffix := tok.toList.drop 11
+    !suffix.isEmpty && suffix.all Char.isDigit
+  else false
+
+private def isHeapBoxToken (tok : String) : Bool :=
+  ["lean_box_uint64", "lean_box_usize", "lean_box_float", "lean_box_float32"].contains tok
+
+private def scanCallTokensAux : List Char → List Char → List String → List String
+  | [], _, acc => acc.reverse
+  | c :: rest, cur, acc =>
+    if isIdentChar c then
+      scanCallTokensAux rest (c :: cur) acc
+    else if c == '(' && !cur.isEmpty then
+      let tok := String.ofList cur.reverse
+      scanCallTokensAux rest [] (tok :: acc)
+    else
+      scanCallTokensAux rest [] acc
+
+public def scanCallTokens (source : String) : List String :=
+  scanCallTokensAux source.toList [] []
+
+public def countCEmit (cBody : String) : CEmitCounts :=
+  (scanCallTokens cBody).foldl (fun acc tok =>
+    if tok == "lean_alloc_ctor" then { acc with allocCtor := acc.allocCtor + 1 }
+    else if tok == "lean_alloc_closure" then { acc with allocClosure := acc.allocClosure + 1 }
+    else if isApplyToken tok then { acc with indirectApply := acc.indirectApply + 1 }
+    else if isHeapBoxToken tok then { acc with heapBox := acc.heapBox + 1 }
+    else acc) {}
+
+public def checkCEmitCorrespondence (symbol : String) (ir : StaticEmitCounts)
+    (c : CEmitCounts) : Except String Unit := do
+  unless c.allocCtor == ir.ctorAllocs + ir.reuseAllocs do
+    throw (symbol ++ ": emitted C lean_alloc_ctor count (" ++ formatNat c.allocCtor ++
+      ") disagrees with IR ctor+reuse count (" ++ formatNat (ir.ctorAllocs + ir.reuseAllocs) ++ ")")
+  unless c.allocClosure == ir.closureAllocs do
+    throw (symbol ++ ": emitted C lean_alloc_closure count (" ++ formatNat c.allocClosure ++
+      ") disagrees with IR pap count (" ++ formatNat ir.closureAllocs ++ ")")
+  unless c.indirectApply == ir.indirectCalls do
+    throw (symbol ++ ": emitted C lean_apply_* count (" ++ formatNat c.indirectApply ++
+      ") disagrees with IR ap count (" ++ formatNat ir.indirectCalls ++ ")")
+  unless c.heapBox == ir.heapBoxAllocs do
+    throw (symbol ++ ": emitted C heap-box count (" ++ formatNat c.heapBox ++
+      ") disagrees with IR heap-box count (" ++ formatNat ir.heapBoxAllocs ++ ")")
+
+public structure StaticConstCounts where
+  ctorObjs : Nat := 0
+  closureObjs : Nat := 0
+  duplicate : Bool := false
+  deriving BEq, DecidableEq, Repr
+
+private def staticCtorPrefixBytes : ByteArray := "static const lean_ctor_object ".toByteArray
+private def staticClosurePrefixBytes : ByteArray := "static const lean_closure_object ".toByteArray
+private def immortalRcBytes : ByteArray := ".m_rc = 0".toByteArray
+
+private def findNewlineByteAux (bs : ByteArray) : Nat → Nat → Nat
+  | 0, i => i
+  | fuel + 1, i =>
+    if h : i < bs.size then
+      if bs[i] == '\n'.toUInt8 then i else findNewlineByteAux bs fuel (i + 1)
+    else i
+
+private def findNewlineByte (bs : ByteArray) (start : Nat) : Nat :=
+  findNewlineByteAux bs (bs.size - start + 1) start
+
+private def bytesMatchAtAux (bs pat : ByteArray) (pos : Nat) : Nat → Nat → Bool
+  | 0, _ => true
+  | fuel + 1, k =>
+    if hk : k < pat.size then
+      if hp : pos + k < bs.size then
+        if bs[pos + k] == pat[k] then bytesMatchAtAux bs pat pos fuel (k + 1) else false
+      else false
+    else true
+
+private def bytesMatchAt (bs pat : ByteArray) (pos : Nat) : Bool :=
+  pos + pat.size ≤ bs.size && bytesMatchAtAux bs pat pos pat.size 0
+
+private def sliceContainsBytesAux (bs pat : ByteArray) (stop : Nat) : Nat → Nat → Bool
+  | 0, _ => false
+  | fuel + 1, i =>
+    if i + pat.size ≤ stop then
+      if bytesMatchAt bs pat i then true else sliceContainsBytesAux bs pat stop fuel (i + 1)
+    else false
+
+private def sliceContainsBytes (bs pat : ByteArray) (start stop : Nat) : Bool :=
+  sliceContainsBytesAux bs pat stop (stop - start + 1) start
+
+private def isIdentByte (b : UInt8) : Bool :=
+  ('a'.toUInt8 ≤ b && b ≤ 'z'.toUInt8) ||
+  ('A'.toUInt8 ≤ b && b ≤ 'Z'.toUInt8) ||
+  ('0'.toUInt8 ≤ b && b ≤ '9'.toUInt8) ||
+  b == '_'.toUInt8
+
+private def scanIdentEndAux (bs : ByteArray) (stop : Nat) : Nat → Nat → Nat
+  | 0, i => i
+  | fuel + 1, i =>
+    if h : i < stop then
+      if hi : i < bs.size then
+        if isIdentByte bs[i] then scanIdentEndAux bs stop fuel (i + 1) else i
+      else i
+    else i
+
+private def dropTrailingDigitsRev : List Char → Option (List Char)
+  | [] => none
+  | c :: rest =>
+    if c.isDigit then
+      match dropTrailingDigitsRev rest with
+      | some after => some after
+      | none => some rest
+    else none
+
+private def stripStaticValueSuffix (ident : String) : Option String :=
+  let rev := ident.toList.reverse
+  let valRev := "_value".toList.reverse
+  let auxRev := "_value_aux_".toList.reverse
+  if valRev.isPrefixOf rev then
+    let stemChars := (rev.drop valRev.length).reverse
+    if stemChars.isEmpty then none else some (String.ofList stemChars)
+  else
+    match dropTrailingDigitsRev rev with
+    | some afterDigits =>
+      if auxRev.isPrefixOf afterDigits then
+        let stemChars := (afterDigits.drop auxRev.length).reverse
+        if stemChars.isEmpty then none else some (String.ofList stemChars)
+      else none
+    | none => none
+
+private def recordStaticConst (isCtor : Bool) (ident stem : String)
+    (seen : Std.TreeMap String Unit compare)
+    (counts : Std.TreeMap String StaticConstCounts compare) :
+    Std.TreeMap String Unit compare × Std.TreeMap String StaticConstCounts compare :=
+  let dup := seen.contains ident
+  let seen' := seen.insert ident ()
+  let cur := (counts.get? stem).getD {}
+  let next : StaticConstCounts :=
+    if isCtor then
+      { cur with ctorObjs := cur.ctorObjs + 1, duplicate := cur.duplicate || dup }
+    else
+      { cur with closureObjs := cur.closureObjs + 1, duplicate := cur.duplicate || dup }
+  (seen', counts.insert stem next)
+
+private def indexCStaticConstsAux (s : String) (bs : ByteArray) :
+    Nat → Nat →
+    Std.TreeMap String Unit compare →
+    Std.TreeMap String StaticConstCounts compare →
+    Std.TreeMap String StaticConstCounts compare
+  | 0, _, _, counts => counts
+  | fuel + 1, pos, seen, counts =>
+    if hPos : pos < bs.size then
+      let lineEnd := findNewlineByte bs pos
+      let (seen', counts') :=
+        if bs[pos] == 's'.toUInt8 then
+          let kind? : Option (Bool × Nat) :=
+            if bytesMatchAt bs staticCtorPrefixBytes pos then
+              some (true, pos + staticCtorPrefixBytes.size)
+            else if bytesMatchAt bs staticClosurePrefixBytes pos then
+              some (false, pos + staticClosurePrefixBytes.size)
+            else none
+          match kind? with
+          | some (isCtor, identStart) =>
+            let identEnd := scanIdentEndAux bs lineEnd (lineEnd - identStart + 1) identStart
+            if identStart < identEnd &&
+                bytesMatchAt bs " = ".toByteArray identEnd &&
+                sliceContainsBytes bs immortalRcBytes identEnd lineEnd then
+              let ident := String.Pos.Raw.extract s ⟨identStart⟩ ⟨identEnd⟩
+              match stripStaticValueSuffix ident with
+              | some stem => recordStaticConst isCtor ident stem seen counts
+              | none => (seen, counts)
+            else (seen, counts)
+          | none => (seen, counts)
+        else (seen, counts)
+      if lineEnd < bs.size then
+        indexCStaticConstsAux s bs fuel (lineEnd + 1) seen' counts'
+      else counts'
+    else counts
+
+public def indexCStaticConsts (cSource : String) : Std.TreeMap String StaticConstCounts compare :=
+  let bs := cSource.toByteArray
+  indexCStaticConstsAux cSource bs (bs.size + 1) 0 {} {}
+
+public def hasDuplicateCFn (cIndex : CFunctionIndex) (cSym : String) : Bool :=
+  match cIndex.exported.get? cSym, cIndex.staticFns.get? cSym with
+  | some .duplicate, _ => true
+  | _, some .duplicate => true
+  | some (.unique _), some (.unique _) => true
+  | _, _ => false
+
+public def checkMissingCFunctionEmit (symbol stem : String) (paramsEmpty : Bool)
+    (ir : StaticEmitCounts) (hasDupFn : Bool)
+    (staticConsts : Std.TreeMap String StaticConstCounts compare) : Except String Bool := do
+  if hasDupFn then
+    throw ("duplicate emitted C function definition " ++ symbol)
+  unless paramsEmpty do
+    throw ("emitted C lacks " ++ symbol)
+  if ir.reuseAllocs > 0 || ir.indirectCalls > 0 then
+    throw ("emitted C lacks " ++ symbol ++ " for 0-param IR with reuse/indirect calls")
+  let expectedCtor := ir.ctorAllocs + ir.heapBoxAllocs
+  let expectedClosure := ir.closureAllocs
+  if expectedCtor == 0 && expectedClosure == 0 then
+    return false
+  let some sc := staticConsts.get? stem
+    | throw ("emitted C lacks " ++ symbol ++ " and matching static const object for " ++ stem)
+  if sc.duplicate then
+    throw ("duplicate static const C object for " ++ stem)
+  unless sc.ctorObjs == expectedCtor do
+    throw ("static const lean_ctor_object count (" ++ formatNat sc.ctorObjs ++
+      ") disagrees with IR ctor+box count (" ++ formatNat expectedCtor ++ ") for " ++ stem)
+  unless sc.closureObjs == expectedClosure do
+    throw ("static const lean_closure_object count (" ++ formatNat sc.closureObjs ++
+      ") disagrees with IR pap count (" ++ formatNat expectedClosure ++ ") for " ++ stem)
+  return true
+
+public inductive ExecPackageBucket where
+  | contractsExec
+  | worldsExec
+  | primitivesExec
+  | candidateExec
+  | baselineExec
+  deriving BEq, DecidableEq, Repr
+
+public def ExecPackageBucket.label : ExecPackageBucket → String
+  | .contractsExec => "acorn-contracts-exec"
+  | .worldsExec => "acorn-worlds"
+  | .primitivesExec => "acorn-primitives"
+  | .candidateExec => "acorn-candidate"
+  | .baselineExec => "acorn"
+
+public def classifyBucket (isRoot : Bool) (pkgOwner? : Option Name) (mod : Name) :
+    Except String ExecPackageBucket := do
+  let tier? ←
+    if isRoot then
+      if let some pkg := pkgOwner? then
+        throw ("root executing module " ++ formatName mod ++
+          " has unexpected external package owner: " ++ formatName pkg)
+      pure (AcornModuleInventory.moduleTier? (some `acorn) mod)
+    else
+      match pkgOwner? with
+      | some pkg =>
+        if AcornArtifacts.nameEq pkg `acorn then
+          throw ("external executing module " ++ formatName mod ++
+            " cannot claim root package owner acorn")
+        pure (AcornModuleInventory.moduleTier? (some pkg) mod)
+      | none =>
+        throw ("external executing module " ++ formatName mod ++ " lacks manifest package owner")
+  match tier? with
+  | some .contractsExec => .ok .contractsExec
+  | some .worldsExec => .ok .worldsExec
+  | some .primitivesExec => .ok .primitivesExec
+  | some .candidateExec => .ok .candidateExec
+  | some .baselineExec => .ok .baselineExec
+  | some _ =>
+    throw ("non-executing module tier for " ++ formatName mod)
+  | none =>
+    throw ("unrecognized executing package or module tier for " ++ formatName mod)
+
+public def globallyForbiddenCPrimitives : List String := [
+  "lean_panic_fn",
+  "lean_internal_panic",
+  "lean_internal_panic_out_of_memory",
+  "lean_internal_panic_unreachable",
+  "lean_internal_panic_rc_overflow",
+  "lean_dbg_trace",
+  "lean_dbg_sleep",
+  "lean_dbg_stack_trace",
+  "lean_dbg_trace_if_shared",
+  "lean_sharecommon",
+  "lean_sharecommon_eq",
+  "lean_ptr_addr",
+  "lean_ptr_addr_unsafe"
+]
+
+public def concurrencyCPrimitives : List String := [
+  "lean_task_spawn",
+  "lean_io_as_task",
+  "lean_task_pure",
+  "lean_task_map",
+  "lean_task_bind"
+]
+
+public def reviewedConcurrencyOwners : List Name := [
+  `Acorn.Host.Control,
+  `Acorn.Host.Microduck.Loop,
+  `Acorn.Host.Microduck.Transport,
+  `Acorn.Host.Viewer.HttpServer,
+  `Acorn.Host.Viewer.LogPump,
+  `Acorn.Host.Viewer.PipePump,
+  `NativeApp.Viewer
+]
+
+public def pureCRuntimeAllowed (tok : String) : Bool :=
+  if isApplyToken tok then true
+  else
+    [
+      "lean_alloc_ctor", "lean_alloc_closure", "lean_closure_set",
+      "lean_ctor_get", "lean_ctor_get_uint8", "lean_ctor_get_uint16",
+      "lean_ctor_get_uint32", "lean_ctor_get_uint64", "lean_ctor_get_usize",
+      "lean_ctor_get_float", "lean_ctor_get_float32",
+      "lean_ctor_set", "lean_ctor_set_tag", "lean_ctor_set_uint8",
+      "lean_ctor_set_uint16", "lean_ctor_set_uint32", "lean_ctor_set_uint64",
+      "lean_ctor_set_usize", "lean_ctor_set_float", "lean_ctor_set_float32",
+      "lean_obj_tag", "lean_obj_tag_nat",
+      "lean_is_exclusive", "lean_inc", "lean_inc_n", "lean_inc_ref", "lean_inc_ref_n",
+      "lean_dec", "lean_dec_ref", "lean_dec_ref_known", "lean_del_object",
+      "lean_mark_persistent",
+      "lean_box", "lean_unbox", "lean_box_uint32", "lean_unbox_uint32",
+      "lean_box_uint64", "lean_unbox_uint64", "lean_box_usize", "lean_unbox_usize",
+      "lean_box_float", "lean_unbox_float", "lean_box_float32", "lean_unbox_float32",
+      "lean_obj_once", "lean_uint8_once", "lean_uint16_once", "lean_uint32_once",
+      "lean_uint64_once", "lean_usize_once", "lean_float_once", "lean_float32_once",
+      "lean_initialize_runtime_module", "lean_io_result_is_error", "lean_io_result_mk_ok",
+      "lean_mk_array", "lean_mk_empty_array_with_capacity", "lean_array_mk",
+      "lean_array_size", "lean_array_get_size", "lean_array_push", "lean_array_pop",
+      "lean_array_fget", "lean_array_fget_borrowed", "lean_array_fset",
+      "lean_array_fswap", "lean_array_uget", "lean_array_uget_borrowed",
+      "lean_array_uset", "lean_array_to_list", "lean_array_data",
+      "lean_mk_empty_byte_array", "lean_byte_array_mk", "lean_byte_array_data",
+      "lean_byte_array_size", "lean_byte_array_push", "lean_byte_array_uget",
+      "lean_byte_array_uset", "lean_byte_array_copy_slice", "lean_sarray_size",
+      "lean_string_mk", "lean_string_data", "lean_string_length", "lean_string_utf8_byte_size",
+      "lean_string_append", "lean_string_push", "lean_string_dec_eq", "lean_string_dec_lt",
+      "lean_string_to_utf8", "lean_string_from_utf8_unchecked", "lean_cstr_to_nat",
+      "lean_unsigned_to_nat", "lean_nat_add", "lean_nat_sub", "lean_nat_mul",
+      "lean_nat_div", "lean_nat_mod", "lean_nat_pow", "lean_nat_gcd",
+      "lean_nat_log2", "lean_nat_shiftl", "lean_nat_shiftr", "lean_nat_land",
+      "lean_nat_lor", "lean_nat_lxor", "lean_nat_dec_eq", "lean_nat_dec_lt",
+      "lean_nat_dec_le", "lean_nat_abs", "lean_nat_to_int",
+      "lean_int_add", "lean_int_sub", "lean_int_mul", "lean_int_div",
+      "lean_int_mod", "lean_int_ediv", "lean_int_emod", "lean_int_neg",
+      "lean_int_dec_eq", "lean_int_dec_lt", "lean_int_dec_le", "lean_int_to_nat",
+      "lean_int8_of_int", "lean_int8_to_int", "lean_int16_of_int", "lean_int16_to_int",
+      "lean_int32_of_int", "lean_int32_to_int", "lean_int32_neg", "lean_int32_sub",
+      "lean_int32_add", "lean_int32_to_int64",
+      "lean_int64_of_int", "lean_int64_to_int", "lean_int64_to_int_sint",
+      "lean_int64_neg", "lean_int64_add", "lean_int64_sub",
+      "lean_uint8_of_nat", "lean_uint8_to_nat", "lean_uint8_add", "lean_uint8_sub",
+      "lean_uint8_mul", "lean_uint8_div", "lean_uint8_mod", "lean_uint8_land",
+      "lean_uint8_lor", "lean_uint8_xor", "lean_uint8_shift_left", "lean_uint8_shift_right",
+      "lean_uint8_dec_eq", "lean_uint8_dec_lt", "lean_uint8_dec_le",
+      "lean_uint8_to_uint16", "lean_uint8_to_uint32", "lean_uint8_to_uint64",
+      "lean_uint16_of_nat", "lean_uint16_to_nat", "lean_uint16_add", "lean_uint16_sub",
+      "lean_uint16_dec_eq", "lean_uint16_dec_lt", "lean_uint16_dec_le",
+      "lean_uint16_to_uint8", "lean_uint16_to_uint32", "lean_uint16_to_uint64",
+      "lean_uint32_of_nat", "lean_uint32_to_nat", "lean_uint32_add", "lean_uint32_sub",
+      "lean_uint32_mul", "lean_uint32_div", "lean_uint32_mod", "lean_uint32_land",
+      "lean_uint32_lor", "lean_uint32_xor", "lean_uint32_shift_left", "lean_uint32_shift_right",
+      "lean_uint32_dec_eq", "lean_uint32_dec_lt", "lean_uint32_dec_le",
+      "lean_uint32_to_uint8", "lean_uint32_to_uint16", "lean_uint32_to_uint64",
+      "lean_uint64_of_nat", "lean_uint64_of_nat_mk", "lean_uint64_to_nat",
+      "lean_uint64_add", "lean_uint64_sub", "lean_uint64_mul", "lean_uint64_div",
+      "lean_uint64_mod", "lean_uint64_neg", "lean_uint64_land", "lean_uint64_lor",
+      "lean_uint64_xor", "lean_uint64_log2", "lean_uint64_shift_left", "lean_uint64_shift_right",
+      "lean_uint64_dec_eq", "lean_uint64_dec_lt", "lean_uint64_dec_le",
+      "lean_uint64_to_uint8", "lean_uint64_to_uint16", "lean_uint64_to_uint32",
+      "lean_uint64_to_float", "lean_uint64_to_float32",
+      "lean_usize_of_nat", "lean_usize_to_nat", "lean_usize_add", "lean_usize_sub",
+      "lean_usize_dec_eq", "lean_usize_dec_lt", "lean_usize_dec_le",
+      "lean_float_of_bits", "lean_float_to_bits", "lean_float_add", "lean_float_sub",
+      "lean_float_mul", "lean_float_div", "lean_float_to_float32",
+      "lean_float32_of_bits", "lean_float32_to_bits", "lean_float32_add", "lean_float32_sub",
+      "lean_float32_mul", "lean_float32_div", "lean_float32_to_float", "lean_float32_to_uint8"
+    ].contains tok
+
+public def isPureCRuntimeModule (bucket : ExecPackageBucket) (mod : Name) : Bool :=
+  match bucket with
+  | .contractsExec | .primitivesExec | .candidateExec => true
+  | .worldsExec => !AcornArtifacts.nameEq mod `AcornWorlds.CertificateDriver
+  | .baselineExec => false
+
+public def checkModuleCRuntime (bucket : ExecPackageBucket) (mod : Name)
+    (cSource : String) : Except String Unit := do
+  let pureOnly := isPureCRuntimeModule bucket mod
+  let allowConcurrency := reviewedConcurrencyOwners.any (AcornArtifacts.nameEq · mod)
+  for tok in scanCallTokens cSource do
+    if hasPrefix tok "lean_" then
+      if globallyForbiddenCPrimitives.contains tok then
+        throw (formatName mod ++ ": forbidden C runtime primitive " ++ tok)
+      if concurrencyCPrimitives.contains tok && !allowConcurrency then
+        throw (formatName mod ++ ": unreviewed concurrency C primitive " ++ tok)
+      if pureOnly && !pureCRuntimeAllowed tok then
+        throw (formatName mod ++ " (" ++ bucket.label ++
+          "): non-pure or unreviewed C runtime primitive " ++ tok)
+
+mutual
+private def collectDirectCallsBody : FnBody → List Name → List Name
+  | .vdecl _ _ (.fap fn _) rest, acc => collectDirectCallsBody rest (fn :: acc)
+  | .vdecl _ _ _ rest, acc => collectDirectCallsBody rest acc
+  | .jdecl _ _ val rest, acc => collectDirectCallsBody rest (collectDirectCallsBody val acc)
+  | .set _ _ _ rest, acc | .setTag _ _ rest, acc | .uset _ _ _ rest, acc
+  | .sset _ _ _ _ _ rest, acc | .inc _ _ _ _ rest, acc | .dec _ _ _ _ rest, acc
+  | .del _ rest, acc => collectDirectCallsBody rest acc
+  | .case _ _ _ alts, acc => collectDirectCallsAlts alts.toList acc
+  | .ret _, acc | .jmp _ _, acc | .unreachable, acc => acc
+
+private def collectDirectCallsAlts : List Alt → List Name → List Name
+  | [], acc => acc
+  | .ctor _ b :: rest, acc => collectDirectCallsAlts rest (collectDirectCallsBody b acc)
+  | .default b :: rest, acc => collectDirectCallsAlts rest (collectDirectCallsBody b acc)
+end
+
+public def collectDirectCalls (body : FnBody) : List Name :=
+  (collectDirectCallsBody body []).eraseDups
+
+private def countIdxEdges (adj : Array (List Nat)) : Nat :=
+  adj.foldl (fun acc nbrs => acc + nbrs.length) 0
+
+private def addReverseEdges (n u : Nat) (nbrs : List Nat) (rev : Array (List Nat)) :
+    Array (List Nat) :=
+  nbrs.foldl (fun acc v => if v < n then acc.setIfInBounds v (u :: acc.getD v []) else acc) rev
+
+private def reverseIdxGraphAux (n : Nat) (adj : Array (List Nat)) :
+    Nat → Array (List Nat) → Array (List Nat)
+  | 0, rev => rev
+  | rem + 1, rev =>
+    let u := n - (rem + 1)
+    reverseIdxGraphAux n adj rem (addReverseEdges n u (adj.getD u []) rev)
+
+private def reverseIdxGraph (n : Nat) (adj : Array (List Nat)) : Array (List Nat) :=
+  reverseIdxGraphAux n adj n (Array.replicate n [])
+
+private def pushUnvisitedFrames (n : Nat) (visited : Array Bool) (nbrs : List Nat)
+    (stack : List (Nat × Bool)) : List (Nat × Bool) :=
+  nbrs.foldl (fun st v => if v < n && !visited.getD v true then (v, false) :: st else st) stack
+
+private def kosarajuDfs1 (n : Nat) (adj : Array (List Nat)) :
+    Nat → List (Nat × Bool) → Array Bool → List Nat → Array Bool × List Nat
+  | 0, _, visited, order => (visited, order)
+  | _, [], visited, order => (visited, order)
+  | fuel + 1, (u, true) :: rest, visited, order =>
+    kosarajuDfs1 n adj fuel rest visited (u :: order)
+  | fuel + 1, (u, false) :: rest, visited, order =>
+    if visited.getD u true then
+      kosarajuDfs1 n adj fuel rest visited order
+    else
+      let visited' := visited.setIfInBounds u true
+      let stack' := pushUnvisitedFrames n visited' (adj.getD u []) ((u, true) :: rest)
+      kosarajuDfs1 n adj fuel stack' visited' order
+
+private def kosarajuOrderAux (n fuel : Nat) (adj : Array (List Nat)) :
+    Nat → Array Bool → List Nat → List Nat
+  | 0, _, order => order
+  | rem + 1, visited, order =>
+    let start := n - (rem + 1)
+    if visited.getD start true then
+      kosarajuOrderAux n fuel adj rem visited order
+    else
+      let (visited', order') := kosarajuDfs1 n adj fuel [(start, false)] visited order
+      kosarajuOrderAux n fuel adj rem visited' order'
+
+private def pushUnvisitedNodes (n : Nat) (nbrs : List Nat)
+    (visited : Array Bool) (stack : List Nat) : Array Bool × List Nat :=
+  nbrs.foldl (fun (vis, st) v =>
+    if v < n && !vis.getD v true then
+      (vis.setIfInBounds v true, v :: st)
+    else (vis, st)) (visited, stack)
+
+private def kosarajuDfs2 (n : Nat) (rev : Array (List Nat)) :
+    Nat → List Nat → Array Bool → List Nat → Array Bool × List Nat
+  | 0, _, visited, comp => (visited, comp)
+  | _, [], visited, comp => (visited, comp)
+  | fuel + 1, u :: rest, visited, comp =>
+    let (visited', stack') := pushUnvisitedNodes n (rev.getD u []) visited rest
+    kosarajuDfs2 n rev fuel stack' visited' (u :: comp)
+
+private def kosarajuCollect (n fuel : Nat) (rev : Array (List Nat)) :
+    List Nat → Array Bool → List (Array Nat) → List (Array Nat)
+  | [], _, acc => acc.reverse
+  | root :: rest, visited, acc =>
+    if visited.getD root true then
+      kosarajuCollect n fuel rev rest visited acc
+    else
+      let visited0 := visited.setIfInBounds root true
+      let (visited', comp) := kosarajuDfs2 n rev fuel [root] visited0 []
+      let acc' := if comp.length ≥ 2 then comp.reverse.toArray :: acc else acc
+      kosarajuCollect n fuel rev rest visited' acc'
+
+public def findMutualRecursionSCCsIdx (n : Nat) (adj : Array (List Nat)) :
+    Array (Array Nat) :=
+  let fuel := 2 * n + countIdxEdges adj + 2
+  let revFinishOrder := kosarajuOrderAux n fuel adj n (Array.replicate n false) []
+  let rev := reverseIdxGraph n adj
+  (kosarajuCollect n fuel rev revFinishOrder (Array.replicate n false) []).toArray
+
+public def findMutualRecursionSCCs (nodes : Array Name) (adj : NameMap (List Name)) :
+    Array (Array Name) := Id.run do
+  let mut indexOf : NameMap Nat := {}
+  for i in [:nodes.size] do
+    if let some u := nodes[i]? then
+      indexOf := indexOf.insert u i
+  let mut idxAdj : Array (List Nat) := Array.replicate nodes.size []
+  for i in [:nodes.size] do
+    if let some u := nodes[i]? then
+      let nbrs := ((adj.find? u).getD []).filterMap indexOf.find?
+      idxAdj := idxAdj.setIfInBounds i nbrs
+  let sccs := findMutualRecursionSCCsIdx nodes.size idxAdj
+  return sccs.map fun comp => comp.filterMap fun i => nodes[i]?
+
+private def appendNameLocal (base : Name) : Name → Name
+  | .anonymous => base
+  | .str parent seg => .str (appendNameLocal base parent) seg
+  | .num parent n => .num (appendNameLocal base parent) n
+
+public def mkPrivName (owner logical : Name) : Name :=
+  appendNameLocal (.num (appendNameLocal `_private owner) 0) logical
+
+public def reviewedMutualRecursionSCCs : ExecPackageBucket → List (List Name)
+  | .contractsExec => [
+      [
+        mkPrivName `AcornContracts.Json `Acorn.Json.value,
+        mkPrivName `AcornContracts.Json `Acorn.Json.fields,
+        mkPrivName `AcornContracts.Json `Acorn.Json.elements
+      ]
+    ]
+  | .baselineExec => [
+      [
+        `Acorn.Host.Viewer.TelemetryShape.emit,
+        `List.mapTR.loop._at_.Acorn.Host.Viewer.TelemetryShape.emit.spec_0
+      ],
+      [
+        `Acorn.Host.Viewer.Html.Node.renderChars,
+        `Acorn.Host.Viewer.Html.renderNodesChars
+      ]
+    ]
+  | _ => []
+
+public def sameNameSet (a b : List Name) : Bool :=
+  a.length == b.length &&
+    a.all (fun x => b.any (AcornArtifacts.nameEq x ·)) &&
+    b.all (fun y => a.any (AcornArtifacts.nameEq y ·))
+
+public def isReviewedMutualSCC (bucket : ExecPackageBucket) (scc : Array Name) : Bool :=
+  let members := scc.toList
+  (reviewedMutualRecursionSCCs bucket).any (sameNameSet members ·)
+
+public structure PackageBudget where
+  maxFnIrOps : Nat
+  maxFnHeapObjects : Nat
+  maxFnHeapBytes : Nat
+  maxFnClosureAllocs : Nat
+  maxFnIndirectCalls : Nat
+  maxFnBoxAllocs : Nat
+  maxTotalIrOps : Nat
+  maxTotalHeapObjects : Nat
+  maxTotalHeapBytes : Nat
+  deriving BEq, Repr
+
+public def packageBudgetFor (bucket : ExecPackageBucket) (hostApps : Bool) : PackageBudget :=
+  match bucket with
+  | .contractsExec =>
+    { maxFnIrOps := 256
+      maxFnHeapObjects := 32
+      maxFnHeapBytes := 1024
+      maxFnClosureAllocs := 8
+      maxFnIndirectCalls := 8
+      maxFnBoxAllocs := 8
+      maxTotalIrOps := 24000
+      maxTotalHeapObjects := 1400
+      maxTotalHeapBytes := 32768 }
+  | .worldsExec =>
+    { maxFnIrOps := 400
+      maxFnHeapObjects := 24
+      maxFnHeapBytes := 1024
+      maxFnClosureAllocs := 8
+      maxFnIndirectCalls := 8
+      maxFnBoxAllocs := 8
+      maxTotalIrOps := 24000
+      maxTotalHeapObjects := 1200
+      maxTotalHeapBytes := 28672 }
+  | .primitivesExec =>
+    { maxFnIrOps := 1024
+      maxFnHeapObjects := 64
+      maxFnHeapBytes := 2048
+      maxFnClosureAllocs := 8
+      maxFnIndirectCalls := 12
+      maxFnBoxAllocs := 16
+      maxTotalIrOps := 48000
+      maxTotalHeapObjects := 2400
+      maxTotalHeapBytes := 65536 }
+  | .candidateExec =>
+    { maxFnIrOps := 1024
+      maxFnHeapObjects := 64
+      maxFnHeapBytes := 2048
+      maxFnClosureAllocs := 8
+      maxFnIndirectCalls := 12
+      maxFnBoxAllocs := 16
+      maxTotalIrOps := 48000
+      maxTotalHeapObjects := 2400
+      maxTotalHeapBytes := 65536 }
+  | .baselineExec =>
+    if hostApps then
+      { maxFnIrOps := 8192
+        maxFnHeapObjects := 2048
+        maxFnHeapBytes := 65536
+        maxFnClosureAllocs := 64
+        maxFnIndirectCalls := 64
+        maxFnBoxAllocs := 64
+        maxTotalIrOps := 250000
+        maxTotalHeapObjects := 16000
+        maxTotalHeapBytes := 524288 }
+    else
+      { maxFnIrOps := 600
+        maxFnHeapObjects := 128
+        maxFnHeapBytes := 4096
+        maxFnClosureAllocs := 16
+        maxFnIndirectCalls := 12
+        maxFnBoxAllocs := 16
+        maxTotalIrOps := 90000
+        maxTotalHeapObjects := 4800
+        maxTotalHeapBytes := 131072 }
+
+public inductive CodecRootKind where
+  | transitive
+  | boundedLoop (requireTailCall : Bool)
+  | boundaryEntry
+  deriving BEq, Repr
+
+public structure CodecBudgetSpec where
+  maxIrOps : Nat
+  maxHeapObjects : Nat
+  maxHeapBytes : Nat
+  maxClosureAllocs : Nat
+  maxIndirectCalls : Nat
+  maxBoxAllocs : Nat
+  deriving BEq, Repr
+
+public structure CodecRootSpec where
+  owner : Name
+  subject : SubjectRef
+  kind : CodecRootKind
+  budget : CodecBudgetSpec
+  deriving BEq, Repr
+
+public def codecRoots : Array CodecRootSpec := #[
+  ⟨`AcornContracts.Codec, .logical `Acorn.Checkpoint.encodeNat, .boundedLoop false,
+    ⟨32, 2, 64, 0, 0, 0⟩⟩,
+  ⟨`AcornContracts.Codec, .logical `Acorn.Checkpoint.decodeNat, .boundedLoop false,
+    ⟨64, 4, 96, 0, 1, 0⟩⟩,
+  ⟨`AcornContracts.Codec, .logical `Acorn.Checkpoint.decodeListInto, .boundedLoop true,
+    ⟨64, 5, 160, 0, 1, 0⟩⟩,
+  ⟨`AcornContracts.Codec, .logical `Acorn.Checkpoint.decodeList, .transitive,
+    ⟨16, 1, 32, 0, 0, 0⟩⟩,
+  ⟨`AcornContracts.Codec, .logical `Acorn.Checkpoint.Codec.pair, .transitive,
+    ⟨24, 4, 144, 2, 0, 0⟩⟩,
+  ⟨`AcornContracts.Codec, .logical `Acorn.Checkpoint.Codec.iso, .transitive,
+    ⟨24, 4, 144, 2, 0, 0⟩⟩,
+  ⟨`AcornContracts.Codec, .logical `Acorn.Checkpoint.Codec.refine, .transitive,
+    ⟨24, 4, 144, 2, 0, 0⟩⟩,
+  ⟨`AcornContracts.Codec, .logical `Acorn.Checkpoint.wordCodec, .transitive,
+    ⟨24, 4, 144, 2, 0, 0⟩⟩,
+  ⟨`AcornContracts.Codec, .logical `Acorn.Checkpoint.vectorCodec, .transitive,
+    ⟨24, 4, 144, 2, 0, 0⟩⟩,
+  ⟨`AcornContracts.Format, .logical `Acorn.Checkpoint.Format.decodeInto, .boundedLoop true,
+    ⟨64, 5, 160, 0, 1, 0⟩⟩,
+  ⟨`AcornContracts.Format, .logical `Acorn.Checkpoint.Format.encodeNaturalInto, .boundedLoop true,
+    ⟨48, 3, 96, 0, 0, 0⟩⟩,
+  ⟨`AcornContracts.Format, .logical `Acorn.Checkpoint.Format.encodeNatural, .transitive,
+    ⟨16, 1, 32, 0, 0, 0⟩⟩,
+  ⟨`AcornContracts.Format, .logical `Acorn.Checkpoint.Format.decodeNaturalInto, .boundedLoop true,
+    ⟨64, 4, 128, 0, 0, 0⟩⟩,
+  ⟨`AcornContracts.Format, .logical `Acorn.Checkpoint.Format.decodeNatural, .transitive,
+    ⟨16, 1, 32, 0, 0, 0⟩⟩,
+  ⟨`AcornContracts.Format, .logical `Acorn.Checkpoint.Format.decodeNaturalBoundedInto,
+    .boundedLoop true, ⟨80, 4, 128, 0, 0, 0⟩⟩,
+  ⟨`AcornContracts.Format, .logical `Acorn.Checkpoint.Format.decodeNaturalBounded, .transitive,
+    ⟨16, 1, 32, 0, 0, 0⟩⟩,
+  ⟨`AcornContracts.Format, .logical `Acorn.Checkpoint.Format.naturalBounded, .transitive,
+    ⟨32, 4, 144, 2, 0, 0⟩⟩,
+  ⟨`AcornContracts.Format, .logical `Acorn.Checkpoint.Format.pair, .transitive,
+    ⟨24, 4, 144, 2, 0, 0⟩⟩,
+  ⟨`AcornContracts.Format, .logical `Acorn.Checkpoint.Format.filterMap, .transitive,
+    ⟨24, 4, 144, 2, 0, 0⟩⟩,
+  ⟨`AcornContracts.Format, .logical `Acorn.Checkpoint.Format.option, .transitive,
+    ⟨24, 4, 144, 2, 0, 0⟩⟩,
+  ⟨`AcornContracts.Format, .logical `Acorn.Checkpoint.Format.sum, .transitive,
+    ⟨24, 4, 144, 2, 0, 0⟩⟩,
+  ⟨`AcornContracts.Format, .logical `Acorn.Checkpoint.Format.vector, .transitive,
+    ⟨24, 4, 144, 2, 0, 0⟩⟩,
+  ⟨`AcornContracts.Format, .logical `Acorn.Checkpoint.Format.list, .transitive,
+    ⟨24, 4, 144, 2, 0, 0⟩⟩,
+  ⟨`AcornContracts.Format, .logical `Acorn.Checkpoint.Format.boundedList, .transitive,
+    ⟨32, 10, 320, 6, 0, 0⟩⟩,
+  ⟨`AcornContracts.Poly, .logical `Acorn.Poly.findLegalFrom, .boundedLoop true,
+    ⟨48, 2, 64, 0, 0, 0⟩⟩,
+  ⟨`AcornContracts.Poly, .logical `Acorn.Poly.ActionMask.admit, .transitive,
+    ⟨40, 3, 96, 0, 0, 0⟩⟩,
+  ⟨`AcornContracts.Poly, .logical `Acorn.Poly.ActionMask.firstLegal, .transitive,
+    ⟨40, 2, 64, 0, 0, 0⟩⟩,
+  ⟨`AcornContracts.Wire.Codec, .exact `List.beq._at_.Acorn.Wire.decodeFrameHeader.spec_0,
+    .boundedLoop true, ⟨32, 0, 0, 0, 0, 0⟩⟩,
+  ⟨`AcornContracts.Wire.Codec, .logical `Acorn.Wire.encodeFrameBytes, .transitive,
+    ⟨80, 14, 384, 6, 2, 0⟩⟩,
+  ⟨`AcornContracts.Wire.Codec, .logical `Acorn.Wire.decodeFrameHeader, .transitive,
+    ⟨160, 16, 512, 8, 2, 0⟩⟩,
+  ⟨`AcornContracts.Wire.Codec, .logical `Acorn.Wire.decodeFrameBytes, .transitive,
+    ⟨240, 24, 768, 12, 3, 0⟩⟩,
+  ⟨`AcornContracts.Wire.Codec, .logical `Acorn.Wire.decodePayloadExact, .transitive,
+    ⟨64, 4, 128, 0, 1, 0⟩⟩,
+  ⟨`AcornContracts.Wire.Codec, .logical `Acorn.Wire.decodeFramedExact, .transitive,
+    ⟨320, 32, 1024, 16, 4, 0⟩⟩,
+  ⟨`AcornContracts.Wire.Codec, .logical `Acorn.Wire.encodeFramedHostMessage, .transitive,
+    ⟨240, 32, 1024, 24, 4, 0⟩⟩,
+  ⟨`AcornContracts.Wire.Codec, .logical `Acorn.Wire.decodeFramedHostMessage, .transitive,
+    ⟨400, 48, 1536, 24, 6, 0⟩⟩,
+  ⟨`AcornContracts.Wire.Codec, .logical `Acorn.Wire.encodeFramedAgentMessage, .transitive,
+    ⟨240, 32, 1024, 24, 4, 0⟩⟩,
+  ⟨`AcornContracts.Wire.Codec, .logical `Acorn.Wire.decodeFramedAgentMessage, .transitive,
+    ⟨400, 48, 1536, 24, 6, 0⟩⟩,
+  ⟨`AcornContracts.Wire.Codec, .logical `Acorn.Wire.sessionClosePayload, .transitive,
+    ⟨200, 40, 1152, 24, 2, 1⟩⟩,
+  ⟨`AcornContracts.Wire.Session, .logical `Acorn.Wire.Session.step, .boundaryEntry,
+    ⟨200, 16, 512, 0, 3, 2⟩⟩,
+  ⟨`AcornContracts.Wire.Session, .logical `Acorn.Wire.Session.handlePayload, .boundaryEntry,
+    ⟨160, 12, 384, 4, 4, 0⟩⟩,
+  ⟨`AcornContracts.Wire.Session, .logical `Acorn.Wire.Session.openPayload, .boundaryEntry,
+    ⟨240, 16, 512, 4, 4, 0⟩⟩,
+  ⟨`Acorn.Host.Checkpoint.Frame, .logical `Acorn.Checkpoint.encode, .boundaryEntry,
+    ⟨80, 6, 192, 0, 2, 1⟩⟩,
+  ⟨`Acorn.Host.Checkpoint.Frame, .logical `Acorn.Checkpoint.decode, .boundaryEntry,
+    ⟨160, 10, 320, 0, 3, 1⟩⟩,
+  ⟨`Acorn.Host.Wire.Transport, .logical `Acorn.Host.Wire.Transport.baselineInit, .boundaryEntry,
+    ⟨80, 6, 192, 0, 0, 1⟩⟩,
+  ⟨`Acorn.Host.Wire.Transport, .logical `Acorn.Host.Wire.Transport.baselineStep, .boundaryEntry,
+    ⟨120, 8, 256, 0, 0, 1⟩⟩,
+  ⟨`Acorn.Host.Wire.Transport, .logical `Acorn.Host.Wire.Transport.runWithStreams, .boundaryEntry,
+    ⟨320, 24, 768, 4, 6, 2⟩⟩
+]
+
+private def isTrackedLoopDecl (fn : Name) : Bool :=
+  let base := stripTrailingStr "_redArg" fn
+  [
+    `Acorn.Checkpoint.encodeNat,
+    `Acorn.Checkpoint.decodeNat,
+    `Acorn.Checkpoint.decodeListInto,
+    `Acorn.Checkpoint.Format.decodeInto,
+    `Acorn.Checkpoint.Format.encodeNaturalInto,
+    `Acorn.Checkpoint.Format.decodeNaturalInto,
+    `Acorn.Checkpoint.Format.decodeNaturalBoundedInto,
+    `Acorn.Poly.findLegalFrom,
+    `List.beq._at_.Acorn.Wire.decodeFrameHeader.spec_0
+  ].any (AcornArtifacts.nameEq · base)
+
+private def isIntraCodecExpandable (env : Environment) (admittedSet : NameSet) (fn : Name) : Bool :=
+  if isTrackedLoopDecl fn then false
+  else
+    match env.getModuleIdxFor? fn with
+    | none => false
+    | some idx =>
+      match env.header.moduleNames[idx.toNat]? with
+      | none => false
+      | some mod =>
+        admittedSet.contains mod &&
+          (AcornArtifacts.nameIsPrefixOf `AcornContracts mod)
+
+private def extractTransitiveCodecAux (env : Environment) (admittedSet : NameSet) :
+    Nat → List Name → Name → Except String IRMetrics
+  | 0, _, fn => .error (formatName fn ++ ": transitive codec IR extraction depth exceeded")
+  | fuel + 1, stack, fn => do
+    if stack.any (AcornArtifacts.nameEq · fn) then
+      throw (formatName fn ++ ": unexpected recursion cycle inside transitive codec root")
+    let some decl := Lean.IR.findEnvDecl env fn
+      | throw (formatName fn ++ ": missing compiler IR declaration")
+    let .fdecl name _ _ body _ := decl
+      | throw (formatName fn ++ ": extern declaration inside transitive codec root")
+    let localM ← extractFnMetrics name body
+    if localM.selfTailCalls > 0 || localM.selfNonTailCalls > 0 then
+      throw (formatName name ++ ": unreviewed self-recursion inside acyclic codec root")
+    let callees := collectDirectCalls body
+    let mut total := localM
+    for callee in callees do
+      if isIntraCodecExpandable env admittedSet callee then
+        if (Lean.IR.findEnvDecl env callee).isSome then
+          let sub ← extractTransitiveCodecAux env admittedSet fuel (name :: stack) callee
+          total := IRMetrics.seq total sub
+    return total
+
+public def checkBudget (label : String) (m : IRMetrics) (b : CodecBudgetSpec) :
+    Except String Unit := do
+  let actual := "(ops=" ++ formatNat m.irOps ++ ", objs=" ++ formatNat m.heapObjects ++
+    ", bytes=" ++ formatNat m.heapBytes ++ ", closures=" ++ formatNat m.closureAllocs ++
+    ", apply=" ++ formatNat m.indirectCalls ++ ", box=" ++ formatNat m.boxAllocs ++ ")"
+  unless m.irOps ≤ b.maxIrOps do
+    throw (label ++ ": IR ops " ++ formatNat m.irOps ++ " exceeds budget " ++
+      formatNat b.maxIrOps ++ " " ++ actual)
+  unless m.heapObjects ≤ b.maxHeapObjects do
+    throw (label ++ ": IR heap objects " ++ formatNat m.heapObjects ++
+      " exceeds budget " ++ formatNat b.maxHeapObjects ++ " " ++ actual)
+  unless m.heapBytes ≤ b.maxHeapBytes do
+    throw (label ++ ": IR heap bytes " ++ formatNat m.heapBytes ++
+      " exceeds budget " ++ formatNat b.maxHeapBytes ++ " " ++ actual)
+  unless m.closureAllocs ≤ b.maxClosureAllocs do
+    throw (label ++ ": IR closure allocations " ++ formatNat m.closureAllocs ++
+      " exceeds budget " ++ formatNat b.maxClosureAllocs ++ " " ++ actual)
+  unless m.indirectCalls ≤ b.maxIndirectCalls do
+    throw (label ++ ": IR indirect calls " ++ formatNat m.indirectCalls ++
+      " exceeds budget " ++ formatNat b.maxIndirectCalls ++ " " ++ actual)
+  unless m.boxAllocs ≤ b.maxBoxAllocs do
+    throw (label ++ ": IR heap box allocations " ++ formatNat m.boxAllocs ++
+      " exceeds budget " ++ formatNat b.maxBoxAllocs ++ " " ++ actual)
+
+private def userNameOf : Name → Name
+  | .str (.num _ _) s => .str .anonymous s
+  | .str p s =>
+    match userNameOf p with
+    | .anonymous => .str .anonymous s
+    | p' => .str p' s
+  | _ => .anonymous
+
+private def matchesLogicalName (c target : Name) : Bool :=
+  AcornArtifacts.nameEq c target || AcornArtifacts.nameEq (userNameOf c) target
+
+public def isCostedTypeName (c : Name) : Bool :=
+  matchesLogicalName c `Acorn.CostedWith || matchesLogicalName c `Acorn.Costed
+
+public def isCostedMkName (c : Name) : Bool :=
+  matchesLogicalName c `Acorn.CostedWith.mk || matchesLogicalName c `Acorn.Costed.mk
+
+public def isCostedPureName (c : Name) : Bool :=
+  matchesLogicalName c `Acorn.CostedWith.pure || matchesLogicalName c `Acorn.Costed.pure
+
+public def isCostedInstPureName (c : Name) : Bool :=
+  matchesLogicalName c `Acorn.CostedWith.instPure
+
+public def safeNonCostedBaseFunctorArities : List (Name × Nat) := [
+  (`Option, 0), (`Id, 0), (`IO, 0), (`List, 0), (`Array, 0), (`Task, 0), (`BaseIO, 0),
+  (`Std.Internal.IO.Async.Async, 0),
+  (`Except, 1), (`EIO, 1), (`StateM, 1), (`Std.Internal.IO.Async.EAsync, 1),
+  (`EST, 2), (`EStateM, 2)
+]
+
+public def safeNonCostedBaseFunctors : List Name :=
+  safeNonCostedBaseFunctorArities.map Prod.fst
+
+public def safeNonCostedTransformerFunctors : List Name := [
+  `ExceptT, `StateT, `ReaderT
+]
+
+private def safeNonCostedBaseFunctorArity? (c : Name) : Option Nat :=
+  (safeNonCostedBaseFunctorArities.find? fun (n, _) => AcornArtifacts.nameEq n c).map Prod.snd
+
+private def appHeadAndArgsAux : Lean.Expr → List Lean.Expr → Lean.Expr × List Lean.Expr
+  | .mdata _ inner, acc => appHeadAndArgsAux inner acc
+  | .app fn arg, acc => appHeadAndArgsAux fn (arg :: acc)
+  | head, acc => (head, acc)
+
+private def appHeadAndArgs (e : Lean.Expr) : Lean.Expr × List Lean.Expr :=
+  appHeadAndArgsAux e []
+
+private def stripMData : Lean.Expr → Lean.Expr
+  | .mdata _ inner => stripMData inner
+  | e => e
+
+private def exprHasLooseBVar (idx : Nat) : Lean.Expr → Bool
+  | .bvar i => i == idx
+  | .mdata _ inner => exprHasLooseBVar idx inner
+  | .proj _ _ s => exprHasLooseBVar idx s
+  | .app fn arg => exprHasLooseBVar idx fn || exprHasLooseBVar idx arg
+  | .lam _ ty body _ => exprHasLooseBVar idx ty || exprHasLooseBVar (idx + 1) body
+  | .forallE _ ty body _ => exprHasLooseBVar idx ty || exprHasLooseBVar (idx + 1) body
+  | .letE _ ty val body _ =>
+    exprHasLooseBVar idx ty || exprHasLooseBVar idx val || exprHasLooseBVar (idx + 1) body
+  | _ => false
+
+private def peelEtaFunctor? (e : Lean.Expr) : Option Lean.Expr :=
+  match stripMData e with
+  | .lam _ _ body _ =>
+    match stripMData body with
+    | .app fn arg =>
+      match stripMData arg with
+      | .bvar 0 => if exprHasLooseBVar 0 fn then none else some fn
+      | _ => none
+    | _ => none
+  | other => some other
+
+private def exprMentionsCostedConst (lookupDef? : Name → Option Lean.Expr) :
+    Nat → List Name → Lean.Expr → Bool
+  | 0, _, _ => true
+  | fuel + 1, visited, e =>
+    match e with
+    | .mdata _ inner => exprMentionsCostedConst lookupDef? fuel visited inner
+    | .const c _ =>
+      if isCostedTypeName c || isCostedMkName c || isCostedPureName c || isCostedInstPureName c then
+        true
+      else if visited.any (AcornArtifacts.nameEq · c) then false
+      else
+        match lookupDef? c with
+        | some body => exprMentionsCostedConst lookupDef? fuel (c :: visited) body
+        | none => false
+    | .app fn arg =>
+      exprMentionsCostedConst lookupDef? fuel visited fn ||
+      exprMentionsCostedConst lookupDef? fuel visited arg
+    | .lam _ ty body _ =>
+      exprMentionsCostedConst lookupDef? fuel visited ty ||
+      exprMentionsCostedConst lookupDef? fuel visited body
+    | .forallE _ ty body _ =>
+      exprMentionsCostedConst lookupDef? fuel visited ty ||
+      exprMentionsCostedConst lookupDef? fuel visited body
+    | .letE _ ty val body _ =>
+      exprMentionsCostedConst lookupDef? fuel visited ty ||
+      exprMentionsCostedConst lookupDef? fuel visited val ||
+      exprMentionsCostedConst lookupDef? fuel visited body
+    | .proj _ _ s => exprMentionsCostedConst lookupDef? fuel visited s
+    | _ => false
+
+private def functorIsSafeNonCostedAux (lookupDef? : Name → Option Lean.Expr) :
+    Nat → List Name → Lean.Expr → Bool
+  | 0, _, _ => false
+  | fuel + 1, visited, e =>
+    if exprMentionsCostedConst lookupDef? 32 [] e then false
+    else
+      match peelEtaFunctor? e with
+      | none => false
+      | some core =>
+        let (head, args) := appHeadAndArgs core
+        match head with
+        | .const c _ =>
+          match safeNonCostedBaseFunctorArity? c with
+          | some expectedArity => args.length == expectedArity
+          | none =>
+            if safeNonCostedTransformerFunctors.any (AcornArtifacts.nameEq · c) then
+              match args with
+              | [_, innerM] => functorIsSafeNonCostedAux lookupDef? fuel visited innerM
+              | _ => false
+            else if !args.isEmpty || visited.any (AcornArtifacts.nameEq · c) then false
+            else
+              match lookupDef? c with
+              | some body => functorIsSafeNonCostedAux lookupDef? fuel (c :: visited) body
+              | none => false
+        | _ => false
+
+public def functorIsSafeNonCosted (lookupDef? : Name → Option Lean.Expr) (e : Lean.Expr) : Bool :=
+  functorIsSafeNonCostedAux lookupDef? 32 [] e
+
+private def checkCostedExprAux (lookupDef? : Name → Option Lean.Expr)
+    (bucket : ExecPackageBucket) (declName : Name)
+    (allowBarePureHead allowDirectInstPure : Bool) : Lean.Expr → Except String Unit
+  | .bvar _ | .fvar _ | .mvar _ | .sort _ | .lit _ => .ok ()
+  | .mdata _ inner =>
+    checkCostedExprAux lookupDef? bucket declName allowBarePureHead allowDirectInstPure inner
+  | .proj _ _ s =>
+    checkCostedExprAux lookupDef? bucket declName false false s
+  | .lam _ ty body _ => do
+    checkCostedExprAux lookupDef? bucket declName false false ty
+    checkCostedExprAux lookupDef? bucket declName false false body
+  | .forallE _ ty body _ => do
+    checkCostedExprAux lookupDef? bucket declName false false ty
+    checkCostedExprAux lookupDef? bucket declName false false body
+  | .letE _ ty val body _ => do
+    checkCostedExprAux lookupDef? bucket declName false false ty
+    checkCostedExprAux lookupDef? bucket declName false false val
+    checkCostedExprAux lookupDef? bucket declName false false body
+  | .const c _ => do
+    if isCostedMkName c then
+      throw (formatName declName ++ ": forbidden direct CostedWith.mk/Costed.mk constructor reference")
+    if AcornArtifacts.nameEq c `Pure.mk && !allowBarePureHead then
+      throw (formatName declName ++ ": forbidden bare Pure.mk reference outside allowlisted functor")
+    if isCostedInstPureName c then
+      if bucket == .candidateExec || !allowDirectInstPure then
+        throw (formatName declName ++ ": forbidden Acorn.CostedWith.instPure escape")
+    if bucket == .candidateExec then
+      if isCostedPureName c then
+        throw (formatName declName ++ ": forbidden CostedWith.pure/Costed.pure in candidate module")
+      if AcornArtifacts.nameEq c `Pure.pure && !allowBarePureHead then
+        throw (formatName declName ++ ": forbidden bare Pure.pure in candidate module")
+  | .app fn arg => do
+    let (head, args) := appHeadAndArgs (.app fn arg)
+    match head with
+    | .const c _ =>
+      if AcornArtifacts.nameEq c `Pure.mk then
+        match args with
+        | f :: _ =>
+          unless functorIsSafeNonCosted lookupDef? f do
+            throw (formatName declName ++
+              ": forbidden Pure.mk targeting CostedWith or non-allowlisted functor")
+        | [] =>
+          throw (formatName declName ++ ": forbidden bare Pure.mk")
+      else if AcornArtifacts.nameEq c `Pure.pure && bucket == .candidateExec then
+        match args with
+        | f :: _ =>
+          unless functorIsSafeNonCosted lookupDef? f do
+            throw (formatName declName ++
+              ": forbidden Pure.pure targeting CostedWith or non-allowlisted functor in candidate module")
+        | [] =>
+          throw (formatName declName ++ ": forbidden bare Pure.pure in candidate module")
+    | _ => pure ()
+    let headIsPureOrMk := match head with
+      | .const c _ => AcornArtifacts.nameEq c `Pure.mk || AcornArtifacts.nameEq c `Pure.pure
+      | _ => false
+    let argIsDirectInstPure :=
+      bucket != .candidateExec &&
+      (match head with | .const c _ => AcornArtifacts.nameEq c `Pure.pure | _ => false) &&
+      args.length == 2
+    let fnAllowInst := allowDirectInstPure &&
+      (match head with | .const c _ => isCostedInstPureName c | _ => false)
+    checkCostedExprAux lookupDef? bucket declName headIsPureOrMk fnAllowInst fn
+    checkCostedExprAux lookupDef? bucket declName false argIsDirectInstPure arg
+
+public def checkCostedExprClosedSubset (lookupDef? : Name → Option Lean.Expr)
+    (bucket : ExecPackageBucket) (declName : Name) (e : Lean.Expr) : Except String Unit :=
+  checkCostedExprAux lookupDef? bucket declName false false e
+
+private def auditCostedClosedSubset (env : Environment)
+    (loadedModuleBuckets : Array (Name × ExecPackageBucket)) : IO Nat := do
+  let lookupDef? : Name → Option Lean.Expr := fun n =>
+    match env.find? n with
+    | some (.defnInfo di) => some di.value
+    | _ => none
+  let mut auditedDecls := 0
+  for (mod, bucket) in loadedModuleBuckets do
+    if AcornArtifacts.nameEq mod `AcornContracts.Cost then continue
+    let some modIdx := env.getModuleIdx? mod
+      | throw (IO.userError s!"runtime resource: missing module index for {mod}")
+    let some mdata := env.header.moduleData[modIdx.toNat]?
+      | throw (IO.userError s!"runtime resource: missing module data for {mod}")
+    for info in mdata.constants do
+      match info with
+      | .defnInfo dinfo =>
+        auditedDecls := auditedDecls + 1
+        IO.ofExcept (checkCostedExprClosedSubset lookupDef? bucket dinfo.name dinfo.value)
+      | .opaqueInfo oinfo =>
+        auditedDecls := auditedDecls + 1
+        IO.ofExcept (checkCostedExprClosedSubset lookupDef? bucket oinfo.name oinfo.value)
+      | _ => continue
+  return auditedDecls
+
+private def readVerifiedC (irCPaths : NameMap System.FilePath) (mod : Name) : IO String := do
+  let some path := irCPaths.find? mod
+    | throw (IO.userError s!"runtime resource: missing verified C artifact for {mod}")
+  let entryMeta ← path.symlinkMetadata
+  unless entryMeta.type == .file do
+    throw (IO.userError s!"runtime resource: non-regular C artifact for {mod}: {path}")
+  IO.FS.readFile path
+
+public structure BucketStats where
+  modules : Nat := 0
+  decls : Nat := 0
+  maxFnIrOps : Nat := 0
+  maxFnHeapObjects : Nat := 0
+  maxFnHeapBytes : Nat := 0
+  maxFnClosureAllocs : Nat := 0
+  maxFnIndirectCalls : Nat := 0
+  maxFnBoxAllocs : Nat := 0
+  totalIrOps : Nat := 0
+  totalHeapObjects : Nat := 0
+  totalHeapBytes : Nat := 0
+  selfLoops : Nat := 0
+  nodes : Array Name := #[]
+  adj : NameMap (List Name) := {}
+
+private def updateBucketStats (st : BucketStats) (name : Name) (m : IRMetrics)
+    (callees : List Name) (trackGraph : Bool := true) : BucketStats where
+  modules := st.modules
+  decls := st.decls + 1
+  maxFnIrOps := max st.maxFnIrOps m.irOps
+  maxFnHeapObjects := max st.maxFnHeapObjects m.heapObjects
+  maxFnHeapBytes := max st.maxFnHeapBytes m.heapBytes
+  maxFnClosureAllocs := max st.maxFnClosureAllocs m.closureAllocs
+  maxFnIndirectCalls := max st.maxFnIndirectCalls m.indirectCalls
+  maxFnBoxAllocs := max st.maxFnBoxAllocs m.boxAllocs
+  totalIrOps := st.totalIrOps + m.irOps
+  totalHeapObjects := st.totalHeapObjects + m.heapObjects
+  totalHeapBytes := st.totalHeapBytes + m.heapBytes
+  selfLoops := st.selfLoops + (if m.selfTailCalls + m.selfNonTailCalls > 0 then 1 else 0)
+  nodes := if trackGraph then st.nodes.push name else st.nodes
+  adj := if trackGraph then st.adj.insert name callees else st.adj
+
+private def checkBucketBudget (bucket : ExecPackageBucket) (st : BucketStats)
+    (b : PackageBudget) : Except String Unit := do
+  let lbl := bucket.label
+  unless st.maxFnIrOps ≤ b.maxFnIrOps do
+    throw (lbl ++ ": max function IR ops " ++ formatNat st.maxFnIrOps ++
+      " exceeds budget " ++ formatNat b.maxFnIrOps)
+  unless st.maxFnHeapObjects ≤ b.maxFnHeapObjects do
+    throw (lbl ++ ": max function heap objects " ++ formatNat st.maxFnHeapObjects ++
+      " exceeds budget " ++ formatNat b.maxFnHeapObjects)
+  unless st.maxFnHeapBytes ≤ b.maxFnHeapBytes do
+    throw (lbl ++ ": max function heap bytes " ++ formatNat st.maxFnHeapBytes ++
+      " exceeds budget " ++ formatNat b.maxFnHeapBytes)
+  unless st.maxFnClosureAllocs ≤ b.maxFnClosureAllocs do
+    throw (lbl ++ ": max function closure allocations " ++ formatNat st.maxFnClosureAllocs ++
+      " exceeds budget " ++ formatNat b.maxFnClosureAllocs)
+  unless st.maxFnIndirectCalls ≤ b.maxFnIndirectCalls do
+    throw (lbl ++ ": max function indirect calls " ++ formatNat st.maxFnIndirectCalls ++
+      " exceeds budget " ++ formatNat b.maxFnIndirectCalls)
+  unless st.maxFnBoxAllocs ≤ b.maxFnBoxAllocs do
+    throw (lbl ++ ": max function heap-box allocations " ++ formatNat st.maxFnBoxAllocs ++
+      " exceeds budget " ++ formatNat b.maxFnBoxAllocs)
+  unless st.totalIrOps ≤ b.maxTotalIrOps do
+    throw (lbl ++ ": total package IR ops " ++ formatNat st.totalIrOps ++
+      " exceeds budget " ++ formatNat b.maxTotalIrOps)
+  unless st.totalHeapObjects ≤ b.maxTotalHeapObjects do
+    throw (lbl ++ ": total package heap objects " ++ formatNat st.totalHeapObjects ++
+      " exceeds budget " ++ formatNat b.maxTotalHeapObjects)
+  unless st.totalHeapBytes ≤ b.maxTotalHeapBytes do
+    throw (lbl ++ ": total package heap bytes " ++ formatNat st.totalHeapBytes ++
+      " exceeds budget " ++ formatNat b.maxTotalHeapBytes)
+
+private def checkMutualSCCs (bucket : ExecPackageBucket) (nodes : Array Name)
+    (adj : NameMap (List Name)) : IO Nat := do
+  let nodeSet : NameSet := nodes.foldl (fun s n => s.insert n) {}
+  let mut filteredAdj : NameMap (List Name) := {}
+  for u in nodes do
+    let inPkg := ((adj.find? u).getD []).filter nodeSet.contains
+    filteredAdj := filteredAdj.insert u inPkg
+  let mutualSCCs := findMutualRecursionSCCs nodes filteredAdj
+  let unreviewedSCCs := mutualSCCs.filter fun scc => !isReviewedMutualSCC bucket scc
+  unless unreviewedSCCs.isEmpty do
+    let rendered := unreviewedSCCs.toList.map fun scc =>
+      "[" ++ String.intercalate ", " (scc.toList.map formatName) ++ "]"
+    let msg := s!"runtime resource: unreviewed mutual recursion cycle(s) in {bucket.label}: " ++
+      String.intercalate "; " rendered
+    throw (IO.userError msg)
+  return mutualSCCs.size
+
+public structure AuditState where
+  auditedModules : NameSet := {}
+  entryModulesAudited : Nat := 0
+  cSources : NameMap String := {}
+  cIndexes : NameMap CFunctionIndex := {}
+  contractsStats : BucketStats := {}
+  worldsStats : BucketStats := {}
+  primitivesStats : BucketStats := {}
+  candidateStats : BucketStats := {}
+  baselineStats : BucketStats := {}
+  cVerifiedDecls : Nat := 0
+  cStaticVerifiedDecls : Nat := 0
+  cVerifyErrors : Array String := #[]
+  costedChecked : Nat := 0
+
+private def bumpBucketModule (st : AuditState) (bucket : ExecPackageBucket) : AuditState :=
+  let bump (bs : BucketStats) : BucketStats := { bs with modules := bs.modules + 1 }
+  match bucket with
+  | .contractsExec => { st with contractsStats := bump st.contractsStats }
+  | .worldsExec => { st with worldsStats := bump st.worldsStats }
+  | .primitivesExec => { st with primitivesStats := bump st.primitivesStats }
+  | .candidateExec => { st with candidateStats := bump st.candidateStats }
+  | .baselineExec => { st with baselineStats := bump st.baselineStats }
+
+private def recordBucketDecl (st : AuditState) (bucket : ExecPackageBucket)
+    (name : Name) (m : IRMetrics) (callees : List Name) (trackGraph : Bool) : AuditState :=
+  match bucket with
+  | .contractsExec =>
+    { st with contractsStats := updateBucketStats st.contractsStats name m callees trackGraph }
+  | .worldsExec =>
+    { st with worldsStats := updateBucketStats st.worldsStats name m callees trackGraph }
+  | .primitivesExec =>
+    { st with primitivesStats := updateBucketStats st.primitivesStats name m callees trackGraph }
+  | .candidateExec =>
+    { st with candidateStats := updateBucketStats st.candidateStats name m callees trackGraph }
+  | .baselineExec =>
+    { st with baselineStats := updateBucketStats st.baselineStats name m callees trackGraph }
+
+private def runtimeCDefinitionSymbol (env : Environment) (modIdx : ModuleIdx)
+    (decl : Decl) : Except String String := do
+  let sym ← cDefinitionSymbol env modIdx decl
+  if AcornArtifacts.nameEq decl.name `main && !decl.params.isEmpty then
+    return "_lean_main"
+  else
+    return sym
+
+private def auditOneModuleInEnv (env : Environment) (mod : Name) (isRoot : Bool)
+    (pkgOwner? : Option Name) (irCPaths : NameMap System.FilePath)
+    (isolatedEntry : Bool) (st0 : AuditState) : IO (AuditState × ExecPackageBucket) := do
+  if st0.auditedModules.contains mod then
+    throw (IO.userError s!"runtime resource: duplicate audit of executing module {mod}")
+  unless (env.getModuleIdx? mod).isSome do
+    throw (IO.userError s!"runtime resource: executing module {mod} did not enter IR environment")
+  let bucket ← IO.ofExcept (classifyBucket isRoot pkgOwner? mod)
+  let cSource ← readVerifiedC irCPaths mod
+  IO.ofExcept (checkModuleCRuntime bucket mod cSource)
+  let cIndex := indexCFunctions cSource
+  let staticConsts := indexCStaticConsts cSource
+  let (modIdx, decls) ← IO.ofExcept (moduleIRDecls env mod)
+  let mut st := bumpBucketModule st0 bucket
+  st := {
+    st with
+    auditedModules := st.auditedModules.insert mod
+    cSources := st.cSources.insert mod cSource
+    cIndexes := st.cIndexes.insert mod cIndex
+  }
+  let mut entryNodes : Array Name := #[]
+  let mut entryAdj : NameMap (List Name) := {}
+  for decl in decls do
+    match decl with
+    | .extern name .. =>
+      throw (IO.userError s!"runtime resource: unreviewed extern declaration {name} in {mod}")
+    | .fdecl name params _ body _ =>
+      let m ← IO.ofExcept (extractFnMetrics name body)
+      let callees := collectDirectCalls body
+      let irStatic := extractStaticCounts body
+      let cSym ← IO.ofExcept (runtimeCDefinitionSymbol env modIdx decl)
+      let stem := Lean.getSymbolStem env name
+      match lookupCFunctionBody cIndex cSym with
+      | some cBody =>
+        st := { st with cVerifiedDecls := st.cVerifiedDecls + 1 }
+        if let .error msg := checkCEmitCorrespondence cSym irStatic (countCEmit cBody) then
+          if st.cVerifyErrors.size < 20 then
+            st := { st with cVerifyErrors := st.cVerifyErrors.push (formatName mod ++ ": " ++ msg) }
+      | none =>
+        let dupFn := hasDuplicateCFn cIndex cSym
+        match checkMissingCFunctionEmit cSym stem params.isEmpty irStatic dupFn staticConsts with
+        | .ok true =>
+          st := { st with cStaticVerifiedDecls := st.cStaticVerifiedDecls + 1 }
+        | .ok false => pure ()
+        | .error msg =>
+          if st.cVerifyErrors.size < 20 then
+            let errLine := formatName mod ++ " (" ++ formatName name ++ "): " ++ msg
+            st := { st with cVerifyErrors := st.cVerifyErrors.push errLine }
+      st := recordBucketDecl st bucket name m callees (!isolatedEntry)
+      if isolatedEntry then
+        entryNodes := entryNodes.push name
+        entryAdj := entryAdj.insert name callees
+  if isolatedEntry then
+    let _ ← checkMutualSCCs bucket entryNodes entryAdj
+    let checked ← auditCostedClosedSubset env #[(mod, bucket)]
+    st := {
+      st with
+      entryModulesAudited := st.entryModulesAudited + 1
+      costedChecked := st.costedChecked + checked
+    }
+  return (st, bucket)
+
+public def auditLoaded (env : Environment) (loadModules entryModules : Array Name)
+    (nativeModules externalNativeMods : Array Name)
+    (externalDepOwners : NameMap Name) (irCPaths : NameMap System.FilePath)
+    (withEntryEnv : Name → (Environment → IO AuditState) → IO AuditState)
+    (hostApps : Bool := false) : IO Unit := do
+  let closureModules := nativeModules ++ externalNativeMods
+  let mut admittedSet : NameSet := {}
+  for mod in closureModules do
+    admittedSet := admittedSet.insert mod
+  let mut st : AuditState := {}
+  let mut sharedModuleBuckets : Array (Name × ExecPackageBucket) := #[]
+  for mod in loadModules do
+    let isRoot := nativeModules.contains mod
+    let (st', bucket) ← auditOneModuleInEnv env mod isRoot (externalDepOwners.find? mod)
+      irCPaths false st
+    st := st'
+    sharedModuleBuckets := sharedModuleBuckets.push (mod, bucket)
+  let sharedCosted ← auditCostedClosedSubset env sharedModuleBuckets
+  st := { st with costedChecked := st.costedChecked + sharedCosted }
+  if codecRoots.isEmpty then
+    throw (IO.userError "runtime resource: empty Layer 0A codec audit inventory")
+  let mut codecErrors : Array String := #[]
+  for spec in codecRoots do
+    let res : Except String Unit ← do
+      try
+        unless admittedSet.contains spec.owner do
+          throw (IO.userError s!"{spec.owner}: codec owner is not admitted")
+        let (modIdx, decl) ← IO.ofExcept (resolveSubjectDecl env spec.owner spec.subject)
+        let .fdecl name _ _ body _ := decl
+          | throw (IO.userError s!"{decl.name}: codec is extern, not fdecl")
+        let cIndex ← match st.cIndexes.find? spec.owner with
+          | some idx => pure idx
+          | none =>
+            let some src := st.cSources.find? spec.owner
+              | throw (IO.userError s!"{spec.owner}: missing C source")
+            let idx := indexCFunctions src
+            st := { st with cIndexes := st.cIndexes.insert spec.owner idx }
+            pure idx
+        let cSym ← IO.ofExcept (cDefinitionSymbol env modIdx decl)
+        let some cBody := lookupCFunctionBody cIndex cSym
+          | throw (IO.userError s!"{name}: emitted C lacks {cSym}")
+        let irStatic := extractStaticCounts body
+        let cCounts := countCEmit cBody
+        IO.ofExcept (checkCEmitCorrespondence cSym irStatic cCounts)
+        let metrics ← match spec.kind with
+          | .transitive =>
+            IO.ofExcept (extractTransitiveCodecAux env admittedSet 128 [] name)
+          | .boundedLoop requireTailCall => do
+            let m ← IO.ofExcept (extractFnMetrics name body)
+            unless m.selfTailCalls + m.selfNonTailCalls > 0 do
+              throw (IO.userError s!"{name}: bounded loop lacks self-recursion")
+            if requireTailCall then
+              IO.ofExcept (checkSelfTailJumpIR name body)
+              IO.ofExcept (checkSelfTailJumpBody cSym cBody)
+            pure m
+          | .boundaryEntry =>
+            IO.ofExcept (extractFnMetrics name body)
+        IO.ofExcept (checkBudget (formatName name) metrics spec.budget)
+        pure (.ok ())
+      catch err =>
+        pure (.error err.toString)
+    if let .error msg := res then
+      codecErrors := codecErrors.push msg
+  unless codecErrors.isEmpty do
+    throw (IO.userError
+      ("runtime resource: codec audit failures:\n  " ++
+        String.intercalate "\n  " codecErrors.toList))
+  for entryMod in entryModules do
+    let isRoot := nativeModules.contains entryMod
+    st ← withEntryEnv entryMod fun entryEnv => do
+      let (st', _) ← auditOneModuleInEnv entryEnv entryMod isRoot
+        (externalDepOwners.find? entryMod) irCPaths true st
+      return st'
+  for mod in closureModules do
+    unless st.auditedModules.contains mod do
+      throw (IO.userError s!"runtime resource: executing module {mod} was never audited")
+  unless st.auditedModules.size == closureModules.size do
+    let msg := s!"runtime resource: audited module count ({st.auditedModules.size}) " ++
+      s!"disagrees with executing closure ({closureModules.size})"
+    throw (IO.userError msg)
+  unless st.cVerifyErrors.isEmpty do
+    throw (IO.userError
+      ("runtime resource: universal IR-to-C emission mismatches:\n  " ++
+        String.intercalate "\n  " st.cVerifyErrors.toList))
+  unless st.contractsStats.modules > 0 do
+    throw (IO.userError "runtime resource: missing acorn-contracts-exec executing package")
+  unless st.worldsStats.modules > 0 do
+    throw (IO.userError "runtime resource: missing acorn-worlds executing package")
+  unless st.baselineStats.modules > 0 do
+    throw (IO.userError "runtime resource: missing root acorn executing package")
+  let allBuckets : List (ExecPackageBucket × BucketStats) := [
+    (.contractsExec, st.contractsStats),
+    (.worldsExec, st.worldsStats),
+    (.primitivesExec, st.primitivesStats),
+    (.candidateExec, st.candidateStats),
+    (.baselineExec, st.baselineStats)
+  ]
+  for (bucket, bst) in allBuckets do
+    if bst.modules == 0 then continue
+    let reviewedCount ← checkMutualSCCs bucket bst.nodes bst.adj
+    IO.println (s!"runtime resource ({bucket.label}): {bst.modules} modules, " ++
+      s!"{bst.decls} IR decls, maxFn(ops={bst.maxFnIrOps}, objs={bst.maxFnHeapObjects}, " ++
+      s!"bytes={bst.maxFnHeapBytes}, closures={bst.maxFnClosureAllocs}, " ++
+      s!"apply={bst.maxFnIndirectCalls}, box={bst.maxFnBoxAllocs}), " ++
+      s!"total(ops={bst.totalIrOps}, objs={bst.totalHeapObjects}, bytes={bst.totalHeapBytes}), " ++
+      s!"selfLoops={bst.selfLoops}, reviewedMutualCycles={reviewedCount}")
+    IO.ofExcept (checkBucketBudget bucket bst (packageBudgetFor bucket hostApps))
+  unless st.costedChecked > 0 do
+    throw (IO.userError "runtime resource: zero executing declarations audited under CostedWith policy")
+  IO.println (s!"runtime resource: {st.auditedModules.size} executing modules " ++
+    s!"({st.entryModulesAudited} entries individually loaded), " ++
+    s!"{st.cVerifiedDecls} IR-to-C fns + {st.cStaticVerifiedDecls} static consts verified, " ++
+    s!"{codecRoots.size} codec/wire IR+C roots admitted, " ++
+    s!"{st.costedChecked} executing decls audited under closed-subset CostedWith policy")
+
+private def syntheticBranchHeapBody : FnBody :=
+  .case `Bool ⟨0⟩ .uint8 #[
+    .ctor ⟨`Bool.false, 0, 0, 0, 0⟩
+      (.vdecl ⟨1⟩ .object (.ctor ⟨`List.cons, 1, 2, 0, 0⟩ #[.var ⟨0⟩, .var ⟨0⟩]) (.ret (.var ⟨1⟩))),
+    .ctor ⟨`Bool.true, 1, 0, 0, 0⟩
+      (.vdecl ⟨2⟩ .object (.pap `Acorn.cb #[.var ⟨0⟩, .var ⟨0⟩])
+        (.vdecl ⟨3⟩ .object (.ap ⟨2⟩ #[.var ⟨0⟩]) (.ret (.var ⟨3⟩))))
+  ]
+
+private def syntheticCyclicJoinBody : FnBody :=
+  .jmp ⟨0⟩ #[]
+
+private theorem selfCheck_heap_sizing_and_metrics :
+    ctorHeapBytes ⟨`Bool.true, 1, 0, 0, 0⟩ = 0 ∧
+    ctorHeapBytes ⟨`List.cons, 1, 2, 0, 0⟩ = 24 ∧
+    closureHeapBytes 2 = 40 ∧
+    boxHeapBytes .uint8 = 0 ∧
+    boxHeapBytes .uint32 = 0 ∧
+    boxHeapBytes .float32 = 12 ∧
+    boxHeapBytes .uint64 = 16 ∧
+    boxHeapBytes .float = 16 ∧
+    (extractFnMetrics `Test.branch syntheticBranchHeapBody).toOption =
+      some ⟨4, 0, 1, 1, 1, 0, 0, 0, 1, 40, 0, 1, 0, 0⟩ ∧
+    (extractFnMetrics `Test.badJoin syntheticCyclicJoinBody).isOk = false := by
+  decide
+
+private theorem selfCheck_c_correspondence_and_runtime_policy :
+    let irStatic := extractStaticCounts syntheticBranchHeapBody
+    let cGood := "lean_alloc_ctor(1, 2, 0); lean_alloc_closure((void*)f, 3, 2); lean_apply_1(x, y);"
+    let cExtraCtor := cGood ++ " lean_alloc_ctor(0, 1, 0);"
+    let cExtraBox := cGood ++ " lean_box_uint64(x);"
+    (checkCEmitCorrespondence "f" irStatic (countCEmit cGood)).isOk = true ∧
+    (checkCEmitCorrespondence "f" irStatic (countCEmit cExtraCtor)).isOk = false ∧
+    (checkCEmitCorrespondence "f" irStatic (countCEmit cExtraBox)).isOk = false ∧
+    (checkModuleCRuntime .contractsExec `AcornContracts.Codec
+      "lean_alloc_ctor(0, 2, 0); lean_uint32_of_nat(x);").isOk = true ∧
+    (checkModuleCRuntime .contractsExec `AcornContracts.Codec
+      "lean_get_stdout();").isOk = false ∧
+    (checkModuleCRuntime .contractsExec `AcornContracts.Codec
+      "lean_panic_fn(a, b);").isOk = false ∧
+    (checkModuleCRuntime .baselineExec `Acorn.SwiftTd
+      "lean_dbg_trace(a, b);").isOk = false ∧
+    (checkModuleCRuntime .baselineExec `Acorn.SwiftTd
+      "lean_io_as_task(a, b);").isOk = false ∧
+    (checkModuleCRuntime .baselineExec `Acorn.Host.Control
+      "lean_io_as_task(a, b);").isOk = true ∧
+    (checkModuleCRuntime .candidateExec `AcornCandidate.Sneaky
+      "lean_task_spawn(a, b);").isOk = false ∧
+    (checkModuleCRuntime .candidateExec `Entry.Candidate.V2
+      "lean_get_stdout();").isOk = false ∧
+    (checkModuleCRuntime .candidateExec `Entry.Candidate.V2
+      "lean_run_main(a, b);").isOk = false := by
+  decide
+
+private theorem selfCheck_static_const_c_correspondence :
+    let scCtor := indexCStaticConsts
+      "static const lean_ctor_object f_value = {.m_rc = 0};\n"
+    let scClos := indexCStaticConsts
+      "static const lean_closure_object g_value = {.m_rc = 0};\n"
+    let scNested := indexCStaticConsts
+      ("static const lean_ctor_object n_value_aux_0 = {.m_rc = 0};\n" ++
+        "static const lean_ctor_object n_value = {.m_rc = 0};\n")
+    (checkMissingCFunctionEmit "_init_f" "f" true { ctorAllocs := 1 } false scCtor).toOption =
+      some true ∧
+    (checkMissingCFunctionEmit "_init_f" "f" true { heapBoxAllocs := 1 } false scCtor).toOption =
+      some true ∧
+    (checkMissingCFunctionEmit "_init_g" "g" true { closureAllocs := 1 } false scClos).toOption =
+      some true ∧
+    (checkMissingCFunctionEmit "_init_n" "n" true { ctorAllocs := 2 } false scNested).toOption =
+      some true ∧
+    (checkMissingCFunctionEmit "_init_n" "n" true { ctorAllocs := 1 } false scNested).isOk =
+      false ∧
+    (checkMissingCFunctionEmit "_init_m" "m" true { ctorAllocs := 1 } false scCtor).isOk =
+      false ∧
+    (checkMissingCFunctionEmit "_init_m" "m" true { closureAllocs := 1 } false scCtor).isOk =
+      false ∧
+    (checkMissingCFunctionEmit "_init_m" "m" true { heapBoxAllocs := 1 } false scCtor).isOk =
+      false ∧
+    (checkMissingCFunctionEmit "_init_f" "f" true { reuseAllocs := 1 } false scCtor).isOk =
+      false ∧
+    (checkMissingCFunctionEmit "_init_f" "f" true { indirectCalls := 1 } false scCtor).isOk =
+      false ∧
+    (checkMissingCFunctionEmit "f" "f" false { ctorAllocs := 1 } false scCtor).isOk = false ∧
+    (checkMissingCFunctionEmit "_init_f" "f" true { ctorAllocs := 1 } true scCtor).isOk =
+      false := by
+  decide
+
+private def syntheticCostedLookup (n : Name) : Option Lean.Expr :=
+  let type0 := Lean.Expr.sort (.succ .zero)
+  let typeArrow := Lean.Expr.forallE `α type0 type0 .default
+  if AcornArtifacts.nameEq n `Test.MyCosted then some (.const `Acorn.Costed [])
+  else if AcornArtifacts.nameEq n `Test.MyOpt then some (.const `Option [])
+  else if AcornArtifacts.nameEq n `Test.Cycle then some (.const `Test.Cycle [])
+  else if AcornArtifacts.nameEq n `Test.Wrap then
+    some (.lam `f typeArrow
+      (.lam `α type0 (.app (.const `Id []) (.app (.bvar 1) (.bvar 0))) .default) .default)
+  else if AcornArtifacts.nameEq n `Test.WrapOpt then
+    some (.lam `f typeArrow
+      (.lam `α type0 (.app (.const `Option []) (.app (.bvar 1) (.bvar 0))) .default) .default)
+  else none
+
+private theorem selfCheck_costedPure_and_scc_refusal :
+    let type0 := Lean.Expr.sort (.succ .zero)
+    let eMk := Lean.Expr.const `Acorn.CostedWith.mk []
+    let ePrivMk := Lean.Expr.const (mkPrivName `AcornContracts.Cost `Acorn.CostedWith.mk) []
+    let ePureMkCosted := Lean.Expr.app (.app (.const `Pure.mk []) (.const `Acorn.Costed [])) (.bvar 0)
+    let ePureMkAlias := Lean.Expr.app (.app (.const `Pure.mk []) (.const `Test.MyCosted [])) (.bvar 0)
+    let ePureMkPoly := Lean.Expr.app (.app (.const `Pure.mk []) (.bvar 0)) (.bvar 1)
+    let ePureMkTrans := Lean.Expr.app (.app (.const `Pure.mk [])
+      (.app (.app (.const `StateT []) (.const `Nat [])) (.const `Test.MyCosted []))) (.bvar 0)
+    let ePureMkOpt := Lean.Expr.app (.app (.const `Pure.mk []) (.const `Option [])) (.bvar 0)
+    let eInstEscape := Lean.Expr.app (.const `Test.polyHelper [])
+      (.app (.const `Acorn.CostedWith.instPure []) (.const `Acorn.Site []))
+    let eDirectPureInst := Lean.Expr.app (.app (.app (.app (.const `Pure.pure [])
+      (.app (.const `Acorn.CostedWith []) (.const `Acorn.Site [])))
+      (.app (.const `Acorn.CostedWith.instPure []) (.const `Acorn.Site [])))
+      (.const `Nat [])) (.bvar 0)
+    let eCandPure := Lean.Expr.app (.const `Acorn.CostedWith.pure []) (.bvar 0)
+    let eCandPureAlias := Lean.Expr.app (.app (.app (.const `Pure.pure [])
+      (.const `Test.MyCosted [])) (.bvar 0)) (.bvar 1)
+    let eCandPurePoly := Lean.Expr.app (.app (.app (.const `Pure.pure [])
+      (.bvar 2)) (.bvar 1)) (.bvar 0)
+    let eCandPureOpt := Lean.Expr.app (.app (.app (.const `Pure.pure [])
+      (.const `Test.MyOpt [])) (.bvar 1)) (.bvar 0)
+    let ePureMkCycle := Lean.Expr.app (.app (.const `Pure.mk []) (.const `Test.Cycle [])) (.bvar 0)
+    let fWrapCosted := Lean.Expr.app (.const `Test.Wrap []) (.const `Acorn.Costed [])
+    let fWrapOptCosted := Lean.Expr.app (.const `Test.WrapOpt []) (.const `Acorn.Costed [])
+    let fWrapCustom := Lean.Expr.app (.const `Test.Wrap []) (.const `Test.Custom [])
+    let fEtaIdCustom := Lean.Expr.lam `α type0
+      (.app (.const `Id []) (.app (.const `Test.Custom []) (.bvar 0))) .default
+    let fEtaStateCustom := Lean.Expr.lam `α type0
+      (.app (.app (.app (.const `StateT []) (.const `Nat [])) (.const `Option []))
+        (.app (.const `Test.Custom []) (.bvar 0))) .default
+    let fEtaLooseBVar := Lean.Expr.lam `α type0
+      (.app (.app (.const `Except []) (.bvar 0)) (.bvar 0)) .default
+    let fNestedLam := Lean.Expr.lam `α type0
+      (.lam `β type0 (.app (.const `Option []) (.bvar 0)) .default) .default
+    let fEtaExcept := Lean.Expr.lam `α type0
+      (.app (.app (.const `Except []) (.const `String [])) (.bvar 0)) .default
+    let ePureMkWrapCosted := Lean.Expr.app (.app (.const `Pure.mk []) fWrapCosted) (.bvar 0)
+    let eCandPureWrapCosted := Lean.Expr.app (.app (.app (.const `Pure.pure [])
+      fWrapCosted) (.bvar 1)) (.bvar 0)
+    let ePureMkWrapOptCosted := Lean.Expr.app (.app (.const `Pure.mk []) fWrapOptCosted) (.bvar 0)
+    let ePureMkWrapCustom := Lean.Expr.app (.app (.const `Pure.mk []) fWrapCustom) (.bvar 0)
+    let ePureMkEtaIdCustom := Lean.Expr.app (.app (.const `Pure.mk []) fEtaIdCustom) (.bvar 0)
+    let eCandPureEtaIdCustom := Lean.Expr.app (.app (.app (.const `Pure.pure [])
+      fEtaIdCustom) (.bvar 1)) (.bvar 0)
+    let ePureMkEtaStateCustom := Lean.Expr.app (.app (.const `Pure.mk []) fEtaStateCustom) (.bvar 0)
+    let ePureMkEtaLooseBVar := Lean.Expr.app (.app (.const `Pure.mk []) fEtaLooseBVar) (.bvar 0)
+    let ePureMkNestedLam := Lean.Expr.app (.app (.const `Pure.mk []) fNestedLam) (.bvar 0)
+    let ePureMkEtaExcept := Lean.Expr.app (.app (.const `Pure.mk []) fEtaExcept) (.bvar 0)
+    let eCandPureEtaExcept := Lean.Expr.app (.app (.app (.const `Pure.pure [])
+      fEtaExcept) (.bvar 1)) (.bvar 0)
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.a eMk).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.b ePrivMk).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.c ePureMkCosted).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.d ePureMkAlias).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.e ePureMkPoly).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.f ePureMkTrans).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.g ePureMkCycle).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.h ePureMkOpt).isOk = true ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.i eInstEscape).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.j eDirectPureInst).isOk = true ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.k eCandPure).isOk = true ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .candidateExec `Test.l eDirectPureInst).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .candidateExec `Test.m eCandPure).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .candidateExec `Test.n eCandPureAlias).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .candidateExec `Test.o eCandPurePoly).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .candidateExec `Test.p eCandPureOpt).isOk = true ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.q ePureMkWrapCosted).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .candidateExec `Test.r eCandPureWrapCosted).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.s ePureMkWrapOptCosted).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.t ePureMkWrapCustom).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.u ePureMkEtaIdCustom).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .candidateExec `Test.v eCandPureEtaIdCustom).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.w ePureMkEtaStateCustom).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.x ePureMkEtaLooseBVar).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.y ePureMkNestedLam).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.z ePureMkEtaExcept).isOk = true ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .candidateExec `Test.aa eCandPureEtaExcept).isOk = true ∧
+    (findMutualRecursionSCCsIdx 2 #[[1], [0]]).size = 1 ∧
+    (findMutualRecursionSCCsIdx 2 #[[1], []]).size = 0 ∧
+    isReviewedMutualSCC .contractsExec #[
+      mkPrivName `AcornContracts.Json `Acorn.Json.fields,
+      mkPrivName `AcornContracts.Json `Acorn.Json.value,
+      mkPrivName `AcornContracts.Json `Acorn.Json.elements] = true ∧
+    isReviewedMutualSCC .contractsExec #[
+      mkPrivName `AcornContracts.Json `Acorn.Json.fields,
+      mkPrivName `AcornContracts.Json `Acorn.Json.value] = false ∧
+    isReviewedMutualSCC .candidateExec #[
+      mkPrivName `AcornContracts.Json `Acorn.Json.fields,
+      mkPrivName `AcornContracts.Json `Acorn.Json.value,
+      mkPrivName `AcornContracts.Json `Acorn.Json.elements] = false ∧
+    (classifyBucket true none `AcornCandidate.V2).toOption = some .candidateExec ∧
+    (classifyBucket true none `Acorn.Candidate.V2).toOption = some .candidateExec ∧
+    (classifyBucket true none `Entry.Candidate.V2).toOption = some .candidateExec ∧
+    isPureCRuntimeModule .candidateExec `Entry.Candidate.V2 = true ∧
+    (classifyBucket true none `Entry.WireAgent).toOption = some .baselineExec ∧
+    (classifyBucket true none `AcornContracts.Codec).toOption = some .contractsExec ∧
+    (classifyBucket true none `Acorn.SwiftTd).toOption = some .baselineExec ∧
+    (classifyBucket true none `AcornVerif.Kernel).isOk = false ∧
+    (classifyBucket true (some `«acorn-worlds») `AcornWorlds.Action).isOk = false ∧
+    (classifyBucket false (some `«acorn-contracts-exec») `AcornContracts.Codec).toOption =
+      some .contractsExec ∧
+    (classifyBucket false (some `acorn) `Acorn.SwiftTd).isOk = false ∧
+    (classifyBucket false (some `«unknown-pkg») `Foo).isOk = false ∧
+    (classifyBucket false none `Acorn.State).isOk = false := by
+  decide
+
+end AcornNativeRuntimeResources

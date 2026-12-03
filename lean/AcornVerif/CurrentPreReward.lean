@@ -1,7 +1,7 @@
 module
 
 public import AcornVerif.CurrentAccounting
-public import AcornVerif.CurrentArithmetic
+public import AcornContractsVerif.CurrentArithmetic
 
 @[expose] public section
 

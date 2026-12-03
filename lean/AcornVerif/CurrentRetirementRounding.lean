@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.CurrentArithmetic
+public import AcornContractsVerif.CurrentArithmetic
 
 @[expose] public section
 

@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.LeanIntentBridge
+public import AcornContractsVerif.LeanIntentBridge
 
 @[expose] public section
 

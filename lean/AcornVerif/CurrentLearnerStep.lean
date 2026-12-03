@@ -1,10 +1,10 @@
 module
 
 public import Acorn.SwiftTd
-public import AcornVerif.CurrentArithmetic
+public import AcornContractsVerif.CurrentArithmetic
 public import AcornVerif.CurrentBackupBounds
 public import AcornVerif.CurrentCreditHorizon
-public import AcornVerif.CurrentDivision
+public import AcornContractsVerif.CurrentDivision
 public import AcornVerif.CurrentLearner
 public import AcornVerif.CurrentLearnerArithmetic
 public import AcornVerif.CurrentPrediction
