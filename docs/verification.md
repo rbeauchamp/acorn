@@ -577,10 +577,10 @@ with a nonzero divisor and exact quotient magnitude `|left / right| ≤ 2^16` in
 bound proved separately in `AcornVerif.CurrentRounding.binary64_div_half_unit_error`),
 establishing a finite result and subtraction error `≤ 2^-37` on finite operands with
 `|diff| ≤ 2^16`, truncation toward zero on finite inputs, and inactive 32-bit clamping for finite
-`|x| ≤ 2^16` in `AcornVerif.CurrentOperations`
+`|x| ≤ 2^16` in `AcornContractsVerif.CurrentOperations`
 (`binary64_sub_finite_error`, `numerical64_trunc_toward_zero`, `numerical64_toI32_trunc`),
 quantifying unit-interval power and negative-zero parity over every natural and 32-bit unsigned exponent
-in `AcornVerif.CurrentPower` (`powLoop_unit`, `pow_unit`, `pow_negative_zero`), and handling full
+in `AcornContractsVerif.CurrentPower` (`powLoop_unit`, `pow_unit`, `pow_negative_zero`), and handling full
 64-bit unsigned lifetime counts beyond exact `2^53` integer conversion in
 `AcornVerif.CurrentLifetimeArithmetic` (`count_model`, `count_relative`, `mul_positive_relative`,
 `add_nonnegative`). For portable functions and state rails, `AcornVerif.CurrentReduction`
@@ -2306,7 +2306,7 @@ releases exclusively over Acorn's public binary wire protocol:
   `Acorn.Wire.Conformance.Tier0Conformance`) universally over arbitrary wire
   codec and session implementations (containing zero fixtures, zero tests, and
   zero agent runs), proved satisfied by Acorn's executed codec and session in
-  `AcornVerif.WireCodec` (`AcornVerif.WireCodec.acorn_tier0Conformance`).
+  `AcornContractsVerif.WireCodec` (`AcornVerif.WireCodec.acorn_tier0Conformance`).
 - **Compile-time capability-locked binary pipe transport and entry point:**
   `Acorn.Host.Wire.Transport` (`lean/Acorn/Host/Wire/Transport.lean`) and
   `Entry.WireAgent` (`lean/Entry/WireAgent.lean`, executable `wire-agent`)
