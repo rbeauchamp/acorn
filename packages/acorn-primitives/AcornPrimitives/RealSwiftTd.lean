@@ -670,22 +670,6 @@ theorem RealSwiftTdState.firstLoop_slot {cfg : RealSwiftTdConfig} {dim : Nat}
     RealSwiftTdState cfg dim :=
   (state.beginTrajectoryCosted features).val
 
-@[expose] def RealSwiftTdState.stepWithBootstrapCosted {cfg : RealSwiftTdConfig} {dim : Nat}
-    (state : RealSwiftTdState cfg dim) (features : Vector Binary32 dim)
-    (reward gamma bootstrapValue targetProb behaviorProb : Binary32) (mode : TraceMode) :
-    CostedWith RealTdSite (RealSwiftTdState cfg dim × RealTdStep) := do
-  let v ← state.predictCosted features
-  let delta ← CostedWith.op .scalarOp (tdError reward gamma bootstrapValue state.vOld.value)
-  let coeff ← CostedWith.op .traceCoeff (traceCoeff mode cfg.lambda.value targetProb behaviorProb)
-  let decay ← CostedWith.op .scalarOp ((Acorn.Poly.unitInterval.saturate gamma).mul coeff)
-  let afterFirst ← state.firstLoopCosted delta state.vDelta.value decay
-  let afterSecondPair ← afterFirst.secondLoopCosted features
-  let nextState : RealSwiftTdState cfg dim :=
-    { afterSecondPair.1 with
-      vOld := Bounded32.projectSymmetric cfg.valueBound v
-      vDelta := Bounded32.projectSymmetric cfg.valueBound afterSecondPair.2 }
-  CostedWith.op .scalarOp (nextState, ⟨v, delta, coeff⟩)
-
 @[expose] def RealSwiftTdState.stepCosted {cfg : RealSwiftTdConfig} {dim : Nat}
     (state : RealSwiftTdState cfg dim) (features : Vector Binary32 dim)
     (reward gamma targetProb behaviorProb : Binary32) (mode : TraceMode) :

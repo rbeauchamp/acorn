@@ -47,6 +47,7 @@ abbrev PlannerCosted (α : Type) := CostedWith PlannerSite α
 structure PlannerConfig where
   model : ModelConfig
   planBudget : Nat
+  planBudgetPos : 0 < planBudget
   planBudgetBound : planBudget ≤ maxPlanBudget
   queryCapacity : Nat
   queryCapacityPos : 0 < queryCapacity
@@ -593,11 +594,11 @@ theorem learnAndPlan_model_eq {cfg : PlannerConfig} (state : PlannerState cfg)
   rw [learnAndPlan_eq_runBackups]
   exact (runBackups_invariants cfg.planBudget (afterLearnState state input)).2.2.2
 
-theorem plansEveryStep {cfg : PlannerConfig} (hPos : 0 < cfg.planBudget)
+theorem plansEveryStep {cfg : PlannerConfig}
     (state : PlannerState cfg) (input : ModelTransitionInput cfg.model) :
     PlannerUpdateKind.planBackup ∈ (learnAndPlan state input).2.updates := by
   rw [learnAndPlan_updates]
-  exact List.mem_cons_of_mem _ (List.mem_replicate.mpr ⟨Nat.ne_of_gt hPos, rfl⟩)
+  exact List.mem_cons_of_mem _ (List.mem_replicate.mpr ⟨Nat.ne_of_gt cfg.planBudgetPos, rfl⟩)
 
 def latentQueryFormat (d actionCount : Nat) : Checkpoint.Format (LatentQuery d actionCount) :=
   ((latentScalarFormat.vector d).pair (Checkpoint.Format.fin 4 actionCount)).map

@@ -491,12 +491,11 @@ theorem amortizedPlanner_plansEveryStep_exact {cfg : PlannerConfig}
       (learnAndPlan state input).1.queries.readCursor.val =
         (state.queries.readCursor.val + cfg.planBudget) % cfg.queryCapacity ∧
       (learnAndPlan state input).1.totalBackups = state.totalBackups + cfg.planBudget.toUInt64 ∧
-      (0 < cfg.planBudget →
-        PlannerUpdateKind.planBackup ∈ (learnAndPlan state input).2.updates) :=
+      PlannerUpdateKind.planBackup ∈ (learnAndPlan state input).2.updates :=
   ⟨learnAndPlan_backupsExecuted state input,
    learnAndPlan_readCursor_advances state input,
    learnAndPlan_totalBackups state input,
-   fun hPos => AmortizedPlanner.plansEveryStep hPos state input⟩
+   AmortizedPlanner.plansEveryStep state input⟩
 
 @[expose] def toOneStreamUpdate : PlannerUpdateKind → OneStream.Update
   | .learnCurrent => .learn (.stream 0)
@@ -532,13 +531,13 @@ theorem plannerUpdates_learns_every_step {cfg : PlannerConfig}
   rw [learnAndPlan_updates]
   exact List.mem_cons_self
 
-theorem plannerUpdates_plans_every_step {cfg : PlannerConfig} (hPos : 0 < cfg.planBudget)
+theorem plannerUpdates_plans_every_step {cfg : PlannerConfig}
     (state : PlannerState cfg) (input : ModelTransitionInput cfg.model) :
     OneStream.Update.plan ∈ ((learnAndPlan state input).2.updates.map toOneStreamUpdate) := by
   rw [learnAndPlan_updates]
   simp only [List.map_cons, List.map_replicate, toOneStreamUpdate, List.mem_cons,
     List.mem_replicate]
-  exact Or.inr ⟨Nat.ne_of_gt hPos, trivial⟩
+  exact Or.inr ⟨Nat.ne_of_gt cfg.planBudgetPos, trivial⟩
 
 theorem plannerUpdates_length {cfg : PlannerConfig}
     (state : PlannerState cfg) (input : ModelTransitionInput cfg.model) :
@@ -611,23 +610,8 @@ theorem coupledPlanner_oneStream_clauses (W : WorldInterface.World) (cfg : Plann
     exact le_trans (le_of_eq hLen) (le_max_right _ _)
   · intro _ _ _ _ m _
     exact ⟨.stream 0, plannerUpdates_learns_every_step m _⟩
-  · intro hExists _ _ _ m _
-    by_cases hPos : 0 < cfg.planBudget
-    · exact plannerUpdates_plans_every_step hPos m _
-    · exfalso
-      have hZero : cfg.planBudget = 0 := by omega
-      obtain ⟨ins0, t0, s0, m0, _, hMem⟩ := hExists
-      have hUpd : (learnAndPlan (cfg := cfg) m0
-          (mkInput m0 ((coupledPlannerLearner W cfg mkInput decodeAct).given s0 m0
-            (ins0 t0)))).2.updates =
-          .learnCurrent :: List.replicate cfg.planBudget .planBackup :=
-        learnAndPlan_updates m0 _
-      have hMem' : OneStream.Update.plan ∈
-          ((learnAndPlan (cfg := cfg) m0
-            (mkInput m0 ((coupledPlannerLearner W cfg mkInput decodeAct).given s0 m0
-              (ins0 t0)))).2.updates.map toOneStreamUpdate) := hMem
-      rw [hUpd, hZero] at hMem'
-      simp [toOneStreamUpdate] at hMem'
+  · intro _ _ _ _ m _
+    exact plannerUpdates_plans_every_step m _
   · intro _ _ _ m _
     exact plannerUpdates_no_reset m _
   · intro _ _ _ _ _
@@ -745,12 +729,12 @@ theorem plannerStateFormat_certified (cfg : PlannerConfig) :
   ⟨be.exact, be.exact.lawful, be.exact.canonical, be.encodedBounded⟩
 
 theorem amortizedPlanner_plans_while_option_active {cfg : PlannerConfig}
-    (hPos : 0 < cfg.planBudget) (state : PlannerState cfg)
+    (state : PlannerState cfg)
     (input : ModelTransitionInput cfg.model) (opt : Nat)
     (_hActive : state.model.track = .executing opt ∨ state.model.track = .following opt) :
     (learnAndPlan state input).2.backupsExecuted = cfg.planBudget ∧
       OneStream.Update.plan ∈ ((learnAndPlan state input).2.updates.map toOneStreamUpdate) :=
-  ⟨learnAndPlan_backupsExecuted state input, plannerUpdates_plans_every_step hPos state input⟩
+  ⟨learnAndPlan_backupsExecuted state input, plannerUpdates_plans_every_step state input⟩
 
 theorem latentModelState_encode_injective (cfg : ModelConfig) :
     Function.Injective (latentModelStateFormat cfg).encode := by

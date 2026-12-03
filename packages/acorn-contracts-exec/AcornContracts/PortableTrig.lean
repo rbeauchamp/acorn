@@ -130,14 +130,6 @@ def trigRemainder (wide : Binary64) (quadrant : Int32) : Binary64 :=
   let scaled := Conversion.ofI32Word quadrant
   (wide.sub (scaled.mul piHalfHi)).sub (scaled.mul piHalfLo)
 
-def trigReduceWord (wide : Binary64) : Int32 × Binary64 :=
-  let quadrant := trigQuadrant wide
-  (quadrant, trigRemainder wide quadrant)
-
-def trigReduce (wide : Binary64) : Int × Binary64 :=
-  let reduced := trigReduceWord wide
-  (reduced.1.toInt, reduced.2)
-
 def cosPolyCoeffs : List Binary64 :=
   [⟨0x3d2ae7f3e733b81f⟩, ⟨0xbda93974a8c07c9d⟩, ⟨0x3e21eed8eff8d898⟩,
    ⟨0xbe927e4fb7789f5c⟩, ⟨0x3efa01a01a01a01a⟩, ⟨0xbf56c16c16c16c17⟩,

@@ -2469,8 +2469,10 @@ releases exclusively over Acorn's public binary wire protocol:
   [PAR-23](prior-art-review.md#par-23--diagonal-real-time-recurrent-units)),
   `AcornPrimitives.LatentActionModel` (exclusive `OptionTrack` state machine, streaming
   *Retrace(λ)*/*TreeBackup(λ)* trace weights, and acyclic compositional GVF DAGs), and
-  `AcornPrimitives.AmortizedPlanner` (unconditional fixed-budget Dyna planning backups
-  satisfying all seven `OneStream` clauses;
+  `AcornPrimitives.AmortizedPlanner` (unconditional positive-budget Dyna planning backups
+  whose Layer-1 planning harness `AcornVerif.V2.ModelPlanWorlds.coupledPlannerAgent`
+  satisfies seven of the eight `OneStream` clauses, leaving `OneStream.boundedMemory` open
+  for Layer-2 assembly;
   [PAR-24](prior-art-review.md#par-24--latent-models-gvf-dags-and-amortized-planning)) —
   are proved in `AcornVerif.V2.RealSwiftTd`, `AcornVerif.V2.CompactTrunk`,
   `AcornVerif.V2.DiagonalRtu`, and `AcornVerif.V2.ModelPlanWorlds`, bundled into the live
