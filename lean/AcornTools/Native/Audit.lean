@@ -10,6 +10,7 @@ import AcornTools.ModuleInventory
 import AcornTools.Native.IRCheck
 import AcornTools.Native.Routes
 import AcornTools.Native.Resources
+import AcornTools.Native.RuntimeResources
 
 namespace AcornNativeAudit
 open Lean
@@ -491,6 +492,8 @@ public unsafe def audit (hostApps : Bool := false) : IO Unit := do
       AcornNativeIRCheck.auditSpecs env closureModules irCPaths
         AcornNativeRoutes.routes AcornNativeRoutes.closures AcornNativeRoutes.selfTailJumps
       AcornNativeResourceAudit.auditLoaded env closureModules irCPaths
+      AcornNativeRuntimeResources.auditLoaded env nativeModules externalNativeMods
+        externalDepOwners irCPaths hostApps
   IO.println s!"native boundary: {nativeModules.size} root modules, {externalNativeMods.size} transitive native deps, {auditedUpstream} locked upstream objects, {AcornNativeRoutes.routes.size} reviewed call routes; flags and primitives admitted"
 
 private theorem forbiddenFloatArgument_rejects_fp_contract_fast :

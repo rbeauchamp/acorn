@@ -8,6 +8,7 @@ import AcornTools.Native.Routes.Temporal
 import AcornTools.Native.Routes.Host
 import AcornTools.Native.Routes.Viewer
 import AcornTools.Native.Routes.Entry
+import AcornTools.Native.Routes.Codecs
 
 public section
 
@@ -21,7 +22,8 @@ def registeredShards : Array Name := #[
   `AcornTools.Native.Routes.Temporal,
   `AcornTools.Native.Routes.Host,
   `AcornTools.Native.Routes.Viewer,
-  `AcornTools.Native.Routes.Entry
+  `AcornTools.Native.Routes.Entry,
+  `AcornTools.Native.Routes.Codecs
 ]
 
 def routes : Array RouteSpec :=
@@ -31,7 +33,8 @@ def routes : Array RouteSpec :=
   Temporal.routes ++
   Host.routes ++
   Viewer.routes ++
-  Entry.routes
+  Entry.routes ++
+  Codecs.routes
 
 def closures : Array ClosureSpec :=
   Numerics.closures ++
@@ -40,7 +43,8 @@ def closures : Array ClosureSpec :=
   Temporal.closures ++
   Host.closures ++
   Viewer.closures ++
-  Entry.closures
+  Entry.closures ++
+  Codecs.closures
 
 def selfTailJumps : Array SelfTailJumpSpec :=
   Numerics.selfTailJumps ++
@@ -49,6 +53,7 @@ def selfTailJumps : Array SelfTailJumpSpec :=
   Temporal.selfTailJumps ++
   Host.selfTailJumps ++
   Viewer.selfTailJumps ++
-  Entry.selfTailJumps
+  Entry.selfTailJumps ++
+  Codecs.selfTailJumps
 
 end AcornNativeRoutes
