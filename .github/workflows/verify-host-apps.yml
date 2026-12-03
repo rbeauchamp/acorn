@@ -50,6 +50,7 @@ permissions: {}
 env:
   ELAN_VERSION: 4.2.4
   ELAN_SHA256: 42b94d4244e8353142c456ec0e4ca6528fd898a6c604d4059f494e706e431f63
+  ELAN_INSTALL_TIMEOUT_SECONDS: 90
 jobs:
   host-apps:
     permissions:
@@ -157,22 +158,33 @@ jobs:
           mb_pid=$!
           unset mb_token
           (
+            elan_cmd_pid=''
+            trap '[[ -n "$elan_cmd_pid" ]] && kill -TERM "$elan_cmd_pid" 2>/dev/null || true' TERM INT
             rc=1
             for attempt in 1 2 3; do
               rc=0
-              elan toolchain install "$toolchain" || rc=$?
+              timeout --kill-after=10s "${ELAN_INSTALL_TIMEOUT_SECONDS}s" elan toolchain install "$toolchain" &
+              elan_cmd_pid=$!
+              wait "$elan_cmd_pid" || rc=$?
+              elan_cmd_pid=''
               if [[ "$rc" == 0 ]]; then
                 break
               fi
               if (( attempt < 3 )); then
-                echo "host-apps: elan toolchain install failed (attempt ${attempt}/3, exit ${rc}); retrying" >&2
+                if [[ "$rc" == 124 || "$rc" == 137 ]]; then
+                  echo "host-apps: elan toolchain install timed out after ${ELAN_INSTALL_TIMEOUT_SECONDS}s (attempt ${attempt}/3, exit ${rc}); cleaning partial state and retrying" >&2
+                else
+                  echo "host-apps: elan toolchain install failed (attempt ${attempt}/3, exit ${rc}); cleaning partial state and retrying" >&2
+                fi
+                elan toolchain uninstall "$toolchain" >/dev/null 2>&1 || true
+                rm -rf -- "$HOME/.elan/tmp"
                 sleep $((attempt * 2))
               fi
             done
             exit "$rc"
           ) &
           elan_pid=$!
-          ./scripts/ci-packages.sh restore-ci-deps > "$prov_dir/restore.log" 2>&1 &
+          ./scripts/ci-packages.sh restore-ci-deps --role build > "$prov_dir/restore.log" 2>&1 &
           restore_pid=$!
           ./scripts/ci-packages.sh provision-no-comments > "$prov_dir/nc.out" 2> "$prov_dir/nc.log" &
           nc_pid=$!

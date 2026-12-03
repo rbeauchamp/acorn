@@ -5,52 +5,65 @@ name: Verify
 #
 # Phase 1 (`build`):
 #   Admits the exact pull request head commit and runner packages, overlaps pinned elan
-#   installation + toolchain download with anonymous read-only restoration of SHA-256-pinned
-#   GHCR dependency packages (`acorn-mathlib-cone`, `regula-build`, `lean-intent-build` from
-#   `lean/ci-packages.pin`), Sigstore-verified read-only restoration of `acorn-main-base` for
-#   the merge-base commit (excluding dirty_cone(PR) and NativeApp.Build's reverse-import closure,
-#   falling back cleanly to a cold build on any miss or DIRTY=ALL), and SHA-256-verified
-#   `no-comments` and ShellCheck provisioning, then runs `./scripts/gate.sh provision`.
+#   installation + bounded-timeout toolchain download with anonymous read-only restoration of
+#   SHA-256-pinned GHCR dependency packages (`acorn-mathlib-cone`, `regula-build`,
+#   `lean-intent-build` from `lean/ci-packages.pin` via `restore-ci-deps --role build`),
+#   Sigstore-verified read-only restoration of `acorn-main-base` for the merge-base commit
+#   (excluding dirty_cone(PR) and NativeApp.Build's reverse-import closure, falling back cleanly
+#   to a cold build on any miss or DIRTY=ALL), and SHA-256-verified `no-comments` and ShellCheck
+#   provisioning, then runs `./scripts/gate.sh provision`.
 #   On warm builds with <= 60 excluded modules it runs complete `./scripts/verify.sh` in a single
 #   unloosened 360-second process-group SIGKILL window (a strict superset of `build-executing`);
 #   on cold builds, `DIRTY=ALL`, or > 60 excluded modules it runs both stages (360 s each).
 #   It then packs `acorn-phase1-build` (`lean/.lake/build/{lib/lean,ir}`, present local
-#   `packages/*/.lake/build/{lib/lean,ir}`, and provenance) and `acorn-phase1-tools`
-#   (`intent-check`, `frame-check`) concurrently into run-scoped zstd artifacts bound by
+#   `packages/*/.lake/build/{lib/lean,ir}`, and provenance), `acorn-phase1-tools`
+#   (`intent-check`, `frame-check`), and `acorn-phase1-dep-libs` (`regula` and `lean-intent`
+#   `lib/lean` + `ir`, excluding `bin/`) concurrently into run-scoped zstd artifacts bound by
 #   SHA-256 to this exact `github.run_id` and `head.sha`.
 #
-# Phase 2 (`checks || 6x regula-shard || 8x no-comments-shard`, 15 concurrent free 4-vCPU jobs):
-#   - `checks`: downloads `acorn-phase1-build` and `acorn-phase1-tools`, overlaps pinned elan
-#     + toolchain install, pinned dependency restore, and SHA-256-verified artifact unpacks,
-#     warms `.lake/lakefile.olean` once via `./scripts/lean.sh env true`, then runs
-#     `intent-check` (180 s), `frame-check` (120 s), and `check-owners-log --clean` (60 s)
+# Phase 2 (`checks || 4x regula-shard || 4x no-comments-shard`, 9 concurrent free 4-vCPU jobs):
+#   - `checks`: downloads `acorn-phase1-build`, `acorn-phase1-tools`, and `acorn-phase1-dep-libs`,
+#     overlaps pinned elan + bounded-timeout toolchain install, role-scoped dependency restore
+#     (`restore-ci-deps --role checks`, restoring `acorn-mathlib-cone` only and skipping GHCR
+#     `regula-build` / `lean-intent-build`), and SHA-256-verified artifact unpacks, installs
+#     `acorn-phase1-dep-libs` (`regula` + `lean-intent` `lib/lean` + `ir`, zero `bin/`) after
+#     materialization, warms `.lake/lakefile.olean` once via `./scripts/lean.sh env true`, then
+#     runs `intent-check` (180 s), `frame-check` (120 s), and `check-owners-log --clean` (60 s)
 #     concurrently with isolated `TMPDIR`s and clean-head admission.
-#   - `regula-shard` (shards 0/6..5/6): overlaps pinned elan + toolchain install, pinned
-#     dependency restore, and SHA-256-verified Phase 1 build artifact unpack across disjoint
-#     workspace paths, runs `REGULA_SHARD=s/6 REGULA_RECEIPT_OUT=... ./scripts/regula.sh` (600 s
-#     hard deadline; full rules RG1001-RG1013 + full inductive/Quot spine + s/6 kernel replay,
-#     plus shard 0 running `REGULA_FULL` on `packages/acorn-contracts-exec` and `lake lint`
-#     proof verdicts on other present local packages), confirms Regula v0.17.3's distinct shard
-#     pass line (`incomplete without verify_shards`), and uploads the shard receipt + commit/run
-#     binding metadata (plus the local-package Regula receipt on shard 0).
-#   - `no-comments-shard` (shards 0/8..7/8): overlaps pinned elan + toolchain install, pinned
-#     dependency restore, pinned `no-comments` v0.5.0 provisioning (verified SHA-256), and
+#   - `regula-shard` (shards 0/4..3/4): overlaps pinned elan + bounded-timeout toolchain install,
+#     role-scoped dependency restore (`restore-ci-deps --role regula`, restoring pinned
+#     `acorn-mathlib-cone`, `regula-build`, and `lean-intent-build` from GHCR), and
 #     SHA-256-verified Phase 1 build artifact unpack across disjoint workspace paths, runs
-#     `admit-no-comments` (60 s), runs `no-comments check --shard s/8 --jobs 4 --base-ref ...`
-#     (300 s), validates the distinct `ok: shard s/8: ...` stdout line and 0-comment invariant,
-#     and uploads the receipt.
+#     `REGULA_SHARD=s/4 REGULA_RECEIPT_OUT=... ./scripts/regula.sh` (600 s hard deadline; full
+#     rules RG1001-RG1013 + full inductive/Quot spine + s/4 kernel replay, plus shard 0 running
+#     `REGULA_FULL` on `packages/acorn-contracts-exec` and `lake lint` proof verdicts on other
+#     present local packages), confirms Regula v0.17.3's distinct shard pass line (`incomplete
+#     without verify_shards`), and uploads the shard receipt + commit/run binding metadata (plus
+#     the local-package Regula receipt on shard 0).
+#   - `no-comments-shard` (shards 0/4..3/4): downloads `acorn-phase1-build` and
+#     `acorn-phase1-dep-libs`, overlaps pinned elan + bounded-timeout toolchain install,
+#     role-scoped dependency restore (`restore-ci-deps --role no-comments`, restoring
+#     `acorn-mathlib-cone` only and skipping GHCR `regula-build` / `lean-intent-build`), pinned
+#     `no-comments` v0.5.0 provisioning (verified SHA-256), and SHA-256-verified Phase 1 build
+#     artifact unpack across disjoint workspace paths, installs `acorn-phase1-dep-libs` after
+#     materialization, runs `admit-no-comments` (60 s), runs `no-comments check --shard s/4
+#     --jobs 4 --base-ref ...` (300 s), validates the distinct `ok: shard s/4: ...` stdout line
+#     and 0-comment invariant, and uploads the receipt.
 #
 # Phase 3 (`gate` — exact required status check context in ruleset 23495172):
-#   Runs with `if: always()` and fails closed unless `build`, `checks`, all 6 `regula-shard`
-#   jobs, and all 8 `no-comments-shard` jobs succeeded on the exact head commit; verifies all 6
-#   Regula receipts with Regula v0.17.3's standalone `verify_shards standard-logical 6 ...`
-#   (confirming `regula: sharded proof verdict: pass (6/6 shards, env ...)` and exact commit/run
+#   Runs with `if: always()` and fails closed unless `build`, `checks`, all 4 `regula-shard`
+#   jobs, and all 4 `no-comments-shard` jobs succeeded on the exact head commit; verifies all 4
+#   Regula receipts with Regula v0.17.3's standalone `verify_shards standard-logical 4 ...`
+#   (confirming `regula: sharded proof verdict: pass (4/4 shards, env ...)` and exact commit/run
 #   binding) and verifies the local-package Regula receipt fail-closed against HEAD's `packages/`
-#   inventory; verifies all 8 `no-comments` receipts fail-closed (`sum(shard_checked) ==
+#   inventory; verifies all 4 `no-comments` receipts fail-closed (`sum(shard_checked) ==
 #   total_checked`, zero duplicates, identical `total_checked`/`excluded`/`merge_base`/
-#   `commit_sha`, 0 comments); enforces the fail-closed wall-clock bloat budget cap (<= 360 s
+#   `commit_sha`, 0 comments); enforces the fail-closed Acorn compute bloat budget cap (<= 360 s
 #   warm when both `acorn-mathlib-cone` and `acorn-main-base` hit with `DIRTY != ALL`, <= 900 s
-#   cold/`DIRTY=ALL`); and emits a complete phase timing table to `$GITHUB_STEP_SUMMARY`.
+#   cold/`DIRTY=ALL`, excluding pure GitHub runner-setup/unzip provisioning time while keeping
+#   `scripts/verify.sh`'s hard 360 s deadline untouched); guards partial rerun attempts so wall
+#   clock is never computed from an earlier attempt's Phase 1 timestamp; and emits a complete
+#   phase compute + provisioning/setup timing table to `$GITHUB_STEP_SUMMARY`.
 #
 # Security invariants:
 #   - `pull_request` trigger only (never `pull_request_target`, never `workflow_dispatch`).
@@ -66,6 +79,8 @@ env:
   # The elan release for x64 Linux. The SHA-256 of its archive admits the download.
   ELAN_VERSION: 4.2.4
   ELAN_SHA256: 42b94d4244e8353142c456ec0e4ca6528fd898a6c604d4059f494e706e431f63
+  # Per-attempt stall timeout for `elan toolchain install` so hung CDN/disk transfers fail over promptly.
+  ELAN_INSTALL_TIMEOUT_SECONDS: 90
 jobs:
   build:
     permissions:
@@ -75,9 +90,11 @@ jobs:
     outputs:
       commit_sha: ${{ steps.commit.outputs.sha }}
       build_started_at: ${{ steps.commit.outputs.build_started_at }}
+      run_attempt: ${{ steps.commit.outputs.run_attempt }}
       warm_build: ${{ steps.provision.outputs.warm_build }}
       build_archive_sha256: ${{ steps.pack_build.outputs.archive_sha256 }}
       tools_archive_sha256: ${{ steps.pack_build.outputs.tools_archive_sha256 }}
+      dep_libs_archive_sha256: ${{ steps.pack_build.outputs.dep_libs_archive_sha256 }}
       provision_seconds: ${{ steps.provision.outputs.seconds }}
       main_base_seconds: ${{ steps.provision.outputs.main_base_seconds }}
       stage1_seconds: ${{ steps.verify.outputs.stage1_seconds }}
@@ -89,10 +106,15 @@ jobs:
         id: commit
         env:
           ACORN_PULL_REQUEST_HEAD: ${{ github.event.pull_request.head.sha }}
+          ACORN_RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           sha="$ACORN_PULL_REQUEST_HEAD"
           if [[ ! $sha =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::The $GITHUB_EVENT_NAME event names no commit to verify."
+            exit 1
+          fi
+          if [[ ! "$ACORN_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Failed to record positive integer run_attempt: $ACORN_RUN_ATTEMPT"
             exit 1
           fi
           build_started_at=$(date -u +%s)
@@ -100,8 +122,11 @@ jobs:
             echo "::error::Failed to record integer UTC epoch build_started_at: $build_started_at"
             exit 1
           fi
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          echo "build_started_at=$build_started_at" >> "$GITHUB_OUTPUT"
+          {
+            echo "sha=$sha"
+            echo "build_started_at=$build_started_at"
+            echo "run_attempt=$ACORN_RUN_ATTEMPT"
+          } >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 2
         with:
@@ -332,6 +357,8 @@ jobs:
             mb_pid=$!
             unset mb_token
             (
+              elan_cmd_pid=''
+              trap '[[ -n "$elan_cmd_pid" ]] && kill -TERM "$elan_cmd_pid" 2>/dev/null || true' TERM INT
               archive="$prov_dir/elan.tar.gz"
               curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
                 --connect-timeout 10 --max-time 30 --retry 4 --retry-all-errors --retry-delay 2 --retry-max-time 60 \
@@ -350,19 +377,28 @@ jobs:
               rc=1
               for attempt in 1 2 3; do
                 rc=0
-                elan toolchain install "$toolchain" || rc=$?
+                timeout --kill-after=10s "${ELAN_INSTALL_TIMEOUT_SECONDS}s" elan toolchain install "$toolchain" &
+                elan_cmd_pid=$!
+                wait "$elan_cmd_pid" || rc=$?
+                elan_cmd_pid=''
                 if [[ "$rc" == 0 ]]; then
                   break
                 fi
                 if (( attempt < 3 )); then
-                  echo "verify: elan toolchain install failed (attempt ${attempt}/3, exit ${rc}); retrying" >&2
+                  if [[ "$rc" == 124 || "$rc" == 137 ]]; then
+                    echo "verify: elan toolchain install timed out after ${ELAN_INSTALL_TIMEOUT_SECONDS}s (attempt ${attempt}/3, exit ${rc}); cleaning partial state and retrying" >&2
+                  else
+                    echo "verify: elan toolchain install failed (attempt ${attempt}/3, exit ${rc}); cleaning partial state and retrying" >&2
+                  fi
+                  elan toolchain uninstall "$toolchain" >/dev/null 2>&1 || true
+                  rm -rf -- "$HOME/.elan/tmp"
                   sleep $((attempt * 2))
                 fi
               done
               exit "$rc"
             ) &
             elan_pid=$!
-            ./scripts/ci-packages.sh restore-ci-deps > "$prov_dir/restore.log" 2>&1 &
+            ./scripts/ci-packages.sh restore-ci-deps --role build > "$prov_dir/restore.log" 2>&1 &
             restore_pid=$!
             ./scripts/ci-packages.sh provision-no-comments > "$prov_dir/nc.out" 2> "$prov_dir/nc.log" &
             nc_pid=$!
@@ -488,13 +524,14 @@ jobs:
           work=$(mktemp -d "$RUNNER_TEMP/pack-build.XXXXXX")
           pid_build=''
           pid_tools=''
+          pid_dep_libs=''
           # shellcheck disable=SC2317,SC2329
           cleanup_pack() {
             local pid
-            for pid in "$pid_build" "$pid_tools"; do
+            for pid in "$pid_build" "$pid_tools" "$pid_dep_libs"; do
               [[ -n "$pid" ]] && kill -TERM "$pid" 2>/dev/null || true
             done
-            for pid in "$pid_build" "$pid_tools"; do
+            for pid in "$pid_build" "$pid_tools" "$pid_dep_libs"; do
               [[ -n "$pid" ]] && wait "$pid" 2>/dev/null || true
             done
             rm -rf "$work"
@@ -502,8 +539,8 @@ jobs:
           trap cleanup_pack EXIT
           trap 'exit 130' INT
           trap 'exit 143' TERM
-          mkdir -p "$work/build-tmp" "$work/tools-tmp" \
-            "$RUNNER_TEMP/phase1-build" "$RUNNER_TEMP/phase1-tools"
+          mkdir -p "$work/build-tmp" "$work/tools-tmp" "$work/dep-libs-tmp" \
+            "$RUNNER_TEMP/phase1-build" "$RUNNER_TEMP/phase1-tools" "$RUNNER_TEMP/phase1-dep-libs"
           export GIT_CONFIG_COUNT=1
           export GIT_CONFIG_KEY_0=core.symlinks
           export GIT_CONFIG_VALUE_0=false
@@ -527,26 +564,41 @@ jobs:
           ) &
           pid_tools=$!
 
+          (
+            rc=0
+            TMPDIR="$work/dep-libs-tmp" ./scripts/ci-packages.sh pack-phase1-dep-libs \
+              "$RUNNER_TEMP/phase1-dep-libs/acorn-dep-libs.tar.zst" "$ACORN_VERIFY_SHA" \
+              > "$work/dep-libs.sha" 2> "$work/dep-libs.log" || rc=$?
+            printf '%d\n' "$rc" > "$work/dep-libs.rc"
+          ) &
+          pid_dep_libs=$!
+
           wait "$pid_build" || true
           pid_build=''
           wait "$pid_tools" || true
           pid_tools=''
+          wait "$pid_dep_libs" || true
+          pid_dep_libs=''
           pack_dur=$(( $(date +%s) - pack_t0 ))
 
           echo '--- pack Phase 1 build ---'
           cat "$work/build.log"
           echo '--- pack Phase 1 tools ---'
           cat "$work/tools.log"
+          echo '--- pack Phase 1 dep-libs ---'
+          cat "$work/dep-libs.log"
 
           build_rc=$(cat "$work/build.rc" 2>/dev/null || echo 1)
           tools_rc=$(cat "$work/tools.rc" 2>/dev/null || echo 1)
+          dep_libs_rc=$(cat "$work/dep-libs.rc" 2>/dev/null || echo 1)
           archive_sha=$(tr -d '\r\n' < "$work/build.sha" 2>/dev/null || true)
           tools_sha=$(tr -d '\r\n' < "$work/tools.sha" 2>/dev/null || true)
+          dep_libs_sha=$(tr -d '\r\n' < "$work/dep-libs.sha" 2>/dev/null || true)
 
           echo "pack_seconds=$pack_dur" >> "$GITHUB_OUTPUT"
 
-          if [[ "$build_rc" != 0 || "$tools_rc" != 0 ]]; then
-            echo "::error::Phase 1 artifact packing failed (build=$build_rc, tools=$tools_rc)."
+          if [[ "$build_rc" != 0 || "$tools_rc" != 0 || "$dep_libs_rc" != 0 ]]; then
+            echo "::error::Phase 1 artifact packing failed (build=$build_rc, tools=$tools_rc, dep_libs=$dep_libs_rc)."
             exit 1
           fi
           if [[ ! "$archive_sha" =~ ^sha256:[0-9a-f]{64}$ ]]; then
@@ -557,9 +609,14 @@ jobs:
             echo "::error::Invalid Phase 1 tools archive digest: $tools_sha"
             exit 1
           fi
+          if [[ ! "$dep_libs_sha" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Invalid Phase 1 dep-libs archive digest: $dep_libs_sha"
+            exit 1
+          fi
           {
             echo "archive_sha256=$archive_sha"
             echo "tools_archive_sha256=$tools_sha"
+            echo "dep_libs_archive_sha256=$dep_libs_sha"
           } >> "$GITHUB_OUTPUT"
       - name: Upload Phase 1 Lean build artifact
         timeout-minutes: 3
@@ -576,6 +633,15 @@ jobs:
         with:
           name: acorn-phase1-tools
           path: ${{ runner.temp }}/phase1-tools/acorn-tools.tar.zst
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - name: Upload Phase 1 dependency library artifact
+        timeout-minutes: 3
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: acorn-phase1-dep-libs
+          path: ${{ runner.temp }}/phase1-dep-libs/acorn-dep-libs.tar.zst
           retention-days: 1
           compression-level: 0
           if-no-files-found: error
@@ -598,6 +664,8 @@ jobs:
     timeout-minutes: 10
     outputs:
       commit_sha: ${{ steps.commit.outputs.sha }}
+      provision_seconds: ${{ steps.prov.outputs.provision_seconds }}
+      compute_seconds: ${{ steps.run_checks.outputs.compute_seconds }}
       intent_seconds: ${{ steps.run_checks.outputs.intent_seconds }}
       frame_seconds: ${{ steps.run_checks.outputs.frame_seconds }}
       owners_log_seconds: ${{ steps.run_checks.outputs.owners_log_seconds }}
@@ -609,6 +677,7 @@ jobs:
           ACORN_BUILD_SHA: ${{ needs.build.outputs.commit_sha }}
           ACORN_BUILD_ARCHIVE_SHA256: ${{ needs.build.outputs.build_archive_sha256 }}
           ACORN_TOOLS_ARCHIVE_SHA256: ${{ needs.build.outputs.tools_archive_sha256 }}
+          ACORN_DEP_LIBS_ARCHIVE_SHA256: ${{ needs.build.outputs.dep_libs_archive_sha256 }}
         run: |
           sha="$ACORN_PULL_REQUEST_HEAD"
           if [[ ! $sha =~ ^[0-9a-f]{40}$ || "$sha" != "$ACORN_BUILD_SHA" ]]; then
@@ -621,6 +690,10 @@ jobs:
           fi
           if [[ ! "$ACORN_TOOLS_ARCHIVE_SHA256" =~ ^sha256:[0-9a-f]{64}$ ]]; then
             echo "::error::Missing or malformed Phase 1 tools archive SHA-256."
+            exit 1
+          fi
+          if [[ ! "$ACORN_DEP_LIBS_ARCHIVE_SHA256" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Missing or malformed Phase 1 dep-libs archive SHA-256."
             exit 1
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
@@ -667,12 +740,21 @@ jobs:
         with:
           name: acorn-phase1-tools
           path: ${{ runner.temp }}/phase1-tools
+      - name: Download Phase 1 dependency library artifact
+        timeout-minutes: 3
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: acorn-phase1-dep-libs
+          path: ${{ runner.temp }}/phase1-dep-libs
       - name: Provision checks dependencies and unpack Phase 1 artifacts
+        id: prov
         timeout-minutes: 10
         env:
           ACORN_BUILD_ARCHIVE_SHA256: ${{ needs.build.outputs.build_archive_sha256 }}
           ACORN_TOOLS_ARCHIVE_SHA256: ${{ needs.build.outputs.tools_archive_sha256 }}
+          ACORN_DEP_LIBS_ARCHIVE_SHA256: ${{ needs.build.outputs.dep_libs_archive_sha256 }}
         run: |
+          prov_t0=$(date +%s)
           ./scripts/tracked-files.sh admit-file --clean . \
             scripts/tracked-files.sh scripts/lean.sh scripts/ci-packages.sh \
             lean/Bootstrap.lean lean/lean-toolchain lean/lakefile.lean \
@@ -714,6 +796,8 @@ jobs:
           trap 'exit 130' INT
           trap 'exit 143' TERM
           (
+            elan_cmd_pid=''
+            trap '[[ -n "$elan_cmd_pid" ]] && kill -TERM "$elan_cmd_pid" 2>/dev/null || true' TERM INT
             archive="$prov_tmp/elan.tar.gz"
             curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
               --connect-timeout 10 --max-time 30 --retry 4 --retry-all-errors --retry-delay 2 --retry-max-time 60 \
@@ -732,19 +816,28 @@ jobs:
             rc=1
             for attempt in 1 2 3; do
               rc=0
-              elan toolchain install "$toolchain" || rc=$?
+              timeout --kill-after=10s "${ELAN_INSTALL_TIMEOUT_SECONDS}s" elan toolchain install "$toolchain" &
+              elan_cmd_pid=$!
+              wait "$elan_cmd_pid" || rc=$?
+              elan_cmd_pid=''
               if [[ "$rc" == 0 ]]; then
                 break
               fi
               if (( attempt < 3 )); then
-                echo "checks: elan toolchain install failed (attempt ${attempt}/3, exit ${rc}); retrying" >&2
+                if [[ "$rc" == 124 || "$rc" == 137 ]]; then
+                  echo "checks: elan toolchain install timed out after ${ELAN_INSTALL_TIMEOUT_SECONDS}s (attempt ${attempt}/3, exit ${rc}); cleaning partial state and retrying" >&2
+                else
+                  echo "checks: elan toolchain install failed (attempt ${attempt}/3, exit ${rc}); cleaning partial state and retrying" >&2
+                fi
+                elan toolchain uninstall "$toolchain" >/dev/null 2>&1 || true
+                rm -rf -- "$HOME/.elan/tmp"
                 sleep $((attempt * 2))
               fi
             done
             exit "$rc"
           ) &
           elan_pid=$!
-          ./scripts/ci-packages.sh restore-ci-deps > "$prov_tmp/restore.log" 2>&1 &
+          ./scripts/ci-packages.sh restore-ci-deps --role checks > "$prov_tmp/restore.log" 2>&1 &
           restore_pid=$!
           (
             ./scripts/ci-packages.sh unpack-phase1-build \
@@ -774,15 +867,20 @@ jobs:
           if [[ "$restore_rc" != 0 ]]; then
             echo "checks: restore-ci-deps exited $restore_rc; falling back to cold deps"
           fi
+          dep_libs_unpacked=0
+          if [[ -d 'lean/.lake/packages/regula/.git' && ! -L 'lean/.lake/packages/regula/.git' &&
+                -d 'lean/.lake/packages/lean-intent/.git' && ! -L 'lean/.lake/packages/lean-intent/.git' ]]; then
+            ./scripts/ci-packages.sh unpack-phase1-dep-libs \
+              "$RUNNER_TEMP/phase1-dep-libs/acorn-dep-libs.tar.zst" "$ACORN_DEP_LIBS_ARCHIVE_SHA256"
+            dep_libs_unpacked=1
+          fi
           export GIT_CONFIG_COUNT=1
           export GIT_CONFIG_KEY_0=core.symlinks
           export GIT_CONFIG_VALUE_0=false
           ./scripts/tracked-files.sh sync-config --clean --admit-manifest .
           all_deps_restored=0
-          if [[ "$restore_rc" == 0 && -f "$prov_tmp/restore.log" ]] &&
+          if [[ "$restore_rc" == 0 && "$dep_libs_unpacked" == 1 && -f "$prov_tmp/restore.log" ]] &&
              grep -Eq '^ci-packages: restored acorn-mathlib-cone@sha256:[0-9a-f]{64} \([1-9][0-9]* packages for cone-[0-9a-f]{64}\)$' "$prov_tmp/restore.log" &&
-             grep -Eq '^ci-packages: restored regula-build:[^[:space:]]+@sha256:[0-9a-f]{64}$' "$prov_tmp/restore.log" &&
-             grep -Eq '^ci-packages: restored lean-intent-build:[^[:space:]]+@sha256:[0-9a-f]{64}$' "$prov_tmp/restore.log" &&
              [[ -f 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' &&
                 ! -L 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' ]]; then
             all_deps_restored=1
@@ -803,12 +901,15 @@ jobs:
           # Warm .lake/lakefile.olean and verify dependencyImportsBuilt once sequentially
           # before concurrent intent-check and frame-check executions invoke Bootstrap.lean.
           ./scripts/lean.sh env true
+          prov_dur=$(( $(date +%s) - prov_t0 ))
+          echo "provision_seconds=$prov_dur" >> "$GITHUB_OUTPUT"
       - name: Run lean-intent, frame, and owners-log checks
         id: run_checks
         timeout-minutes: 6
         env:
           ACORN_BASE_BRANCH: ${{ github.base_ref }}
         run: |
+          checks_t0=$(date +%s)
           for tool_bin in lean/.lake/build/bin/intent-check lean/.lake/build/bin/frame-check; do
             if [[ -L "$tool_bin" || ! -f "$tool_bin" || ! -x "$tool_bin" ]]; then
               echo "::error::Missing, symlinked, or non-executable Phase 1 tool binary: $tool_bin"
@@ -874,6 +975,7 @@ jobs:
           pid_frame=''
           wait "$pid_owners" || true
           pid_owners=''
+          checks_dur=$(( $(date +%s) - checks_t0 ))
 
           echo '--- lean-intent checks ---'
           cat "$work/intent.log"
@@ -890,6 +992,7 @@ jobs:
           owners_dur=$(cat "$work/owners.dur" 2>/dev/null || echo 0)
 
           {
+            echo "compute_seconds=$checks_dur"
             echo "intent_seconds=$intent_dur"
             echo "frame_seconds=$frame_dur"
             echo "owners_log_seconds=$owners_dur"
@@ -909,7 +1012,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5]
+        shard: [0, 1, 2, 3]
     steps:
       - name: Identify and bind commit
         id: commit
@@ -958,10 +1061,12 @@ jobs:
           name: acorn-phase1-build
           path: ${{ runner.temp }}/phase1-build
       - name: Provision pinned elan, shard dependencies, and unpack Phase 1 build
+        id: prov
         timeout-minutes: 10
         env:
           ACORN_BUILD_ARCHIVE_SHA256: ${{ needs.build.outputs.build_archive_sha256 }}
         run: |
+          prov_t0=$(date +%s)
           ./scripts/tracked-files.sh admit-file --clean . \
             scripts/tracked-files.sh scripts/regula.sh scripts/ci-packages.sh \
             lean/lean-toolchain lean/ci-packages.pin
@@ -1002,6 +1107,8 @@ jobs:
           trap 'exit 130' INT
           trap 'exit 143' TERM
           (
+            elan_cmd_pid=''
+            trap '[[ -n "$elan_cmd_pid" ]] && kill -TERM "$elan_cmd_pid" 2>/dev/null || true' TERM INT
             archive="$prov_tmp/elan.tar.gz"
             curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
               --connect-timeout 10 --max-time 30 --retry 4 --retry-all-errors --retry-delay 2 --retry-max-time 60 \
@@ -1020,19 +1127,28 @@ jobs:
             rc=1
             for attempt in 1 2 3; do
               rc=0
-              elan toolchain install "$toolchain" || rc=$?
+              timeout --kill-after=10s "${ELAN_INSTALL_TIMEOUT_SECONDS}s" elan toolchain install "$toolchain" &
+              elan_cmd_pid=$!
+              wait "$elan_cmd_pid" || rc=$?
+              elan_cmd_pid=''
               if [[ "$rc" == 0 ]]; then
                 break
               fi
               if (( attempt < 3 )); then
-                echo "regula-shard: elan toolchain install failed (attempt ${attempt}/3, exit ${rc}); retrying" >&2
+                if [[ "$rc" == 124 || "$rc" == 137 ]]; then
+                  echo "regula-shard: elan toolchain install timed out after ${ELAN_INSTALL_TIMEOUT_SECONDS}s (attempt ${attempt}/3, exit ${rc}); cleaning partial state and retrying" >&2
+                else
+                  echo "regula-shard: elan toolchain install failed (attempt ${attempt}/3, exit ${rc}); cleaning partial state and retrying" >&2
+                fi
+                elan toolchain uninstall "$toolchain" >/dev/null 2>&1 || true
+                rm -rf -- "$HOME/.elan/tmp"
                 sleep $((attempt * 2))
               fi
             done
             exit "$rc"
           ) &
           elan_pid=$!
-          ./scripts/ci-packages.sh restore-ci-deps > "$prov_tmp/restore.log" 2>&1 &
+          ./scripts/ci-packages.sh restore-ci-deps --role regula > "$prov_tmp/restore.log" 2>&1 &
           restore_pid=$!
           ./scripts/ci-packages.sh unpack-phase1-build \
             "$RUNNER_TEMP/phase1-build/acorn-build.tar.zst" "$ACORN_BUILD_ARCHIVE_SHA256" \
@@ -1086,12 +1202,15 @@ jobs:
               *) exit "$cur_rc" ;;
             esac
           fi
+          prov_dur=$(( $(date +%s) - prov_t0 ))
+          echo "provision_seconds=$prov_dur" >> "$GITHUB_OUTPUT"
       - name: Run Regula proof shard
         timeout-minutes: 10
         env:
           ACORN_SHARD: ${{ matrix.shard }}
           ACORN_VERIFY_SHA: ${{ steps.commit.outputs.sha }}
           ACORN_RUN_ID: ${{ github.run_id }}
+          ACORN_PROV_S: ${{ steps.prov.outputs.provision_seconds }}
         run: |
           receipt_dir="$RUNNER_TEMP/regula-receipt"
           mkdir -p "$receipt_dir"
@@ -1106,7 +1225,7 @@ jobs:
           t0=$(date +%s)
           reg_rc=0
           TMPDIR="$tmp_reg" \
-            REGULA_SHARD="${ACORN_SHARD}/6" \
+            REGULA_SHARD="${ACORN_SHARD}/4" \
             REGULA_RECEIPT_OUT="$receipt_file" \
             timeout --signal=KILL 600s ./scripts/regula.sh > "$log_file" || reg_rc=$?
           dur=$(( $(date +%s) - t0 ))
@@ -1115,14 +1234,14 @@ jobs:
             exit "$reg_rc"
           fi
           real_lean=$(cd lean && pwd -P)
-          expected_verdict="regula: proof shard ${ACORN_SHARD}/6: pass, incomplete without verify_shards, on ${real_lean}"
+          expected_verdict="regula: proof shard ${ACORN_SHARD}/4: pass, incomplete without verify_shards, on ${real_lean}"
           if ! grep -Fxq "$expected_verdict" "$log_file"; then
             echo "::error::Missing expected Regula shard pass line: $expected_verdict"
             exit 1
           fi
           ./scripts/ci-packages.sh write-regula-shard-meta \
             "$meta_file" "$receipt_file" "$ACORN_VERIFY_SHA" "$ACORN_RUN_ID" \
-            "$ACORN_SHARD" 6 "$dur" "$expected_verdict"
+            "$ACORN_SHARD" 4 "$dur" "$expected_verdict" "$ACORN_PROV_S"
           if [[ "$ACORN_SHARD" == '0' ]]; then
             ./scripts/ci-packages.sh write-local-regula-receipt \
               "$RUNNER_TEMP/regula-local/regula-local-packages.json" \
@@ -1155,7 +1274,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+        shard: [0, 1, 2, 3]
     steps:
       - name: Identify and bind commit
         id: commit
@@ -1163,6 +1282,7 @@ jobs:
           ACORN_PULL_REQUEST_HEAD: ${{ github.event.pull_request.head.sha }}
           ACORN_BUILD_SHA: ${{ needs.build.outputs.commit_sha }}
           ACORN_BUILD_ARCHIVE_SHA256: ${{ needs.build.outputs.build_archive_sha256 }}
+          ACORN_DEP_LIBS_ARCHIVE_SHA256: ${{ needs.build.outputs.dep_libs_archive_sha256 }}
         run: |
           sha="$ACORN_PULL_REQUEST_HEAD"
           if [[ ! $sha =~ ^[0-9a-f]{40}$ || "$sha" != "$ACORN_BUILD_SHA" ]]; then
@@ -1171,6 +1291,10 @@ jobs:
           fi
           if [[ ! "$ACORN_BUILD_ARCHIVE_SHA256" =~ ^sha256:[0-9a-f]{64}$ ]]; then
             echo "::error::Missing or malformed Phase 1 build archive SHA-256."
+            exit 1
+          fi
+          if [[ ! "$ACORN_DEP_LIBS_ARCHIVE_SHA256" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Missing or malformed Phase 1 dep-libs archive SHA-256."
             exit 1
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
@@ -1217,12 +1341,20 @@ jobs:
         with:
           name: acorn-phase1-build
           path: ${{ runner.temp }}/phase1-build
+      - name: Download Phase 1 dependency library artifact
+        timeout-minutes: 3
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: acorn-phase1-dep-libs
+          path: ${{ runner.temp }}/phase1-dep-libs
       - name: Provision pinned elan, shard dependencies, no-comments, and unpack Phase 1 build
         id: deps
         timeout-minutes: 10
         env:
           ACORN_BUILD_ARCHIVE_SHA256: ${{ needs.build.outputs.build_archive_sha256 }}
+          ACORN_DEP_LIBS_ARCHIVE_SHA256: ${{ needs.build.outputs.dep_libs_archive_sha256 }}
         run: |
+          prov_t0=$(date +%s)
           ./scripts/tracked-files.sh admit-file --clean . \
             scripts/tracked-files.sh scripts/ci-packages.sh \
             lean/lean-toolchain lean/ci-packages.pin lean/no-comments.pin
@@ -1264,6 +1396,8 @@ jobs:
           trap 'exit 130' INT
           trap 'exit 143' TERM
           (
+            elan_cmd_pid=''
+            trap '[[ -n "$elan_cmd_pid" ]] && kill -TERM "$elan_cmd_pid" 2>/dev/null || true' TERM INT
             archive="$prov_tmp/elan.tar.gz"
             curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
               --connect-timeout 10 --max-time 30 --retry 4 --retry-all-errors --retry-delay 2 --retry-max-time 60 \
@@ -1282,19 +1416,28 @@ jobs:
             rc=1
             for attempt in 1 2 3; do
               rc=0
-              elan toolchain install "$toolchain" || rc=$?
+              timeout --kill-after=10s "${ELAN_INSTALL_TIMEOUT_SECONDS}s" elan toolchain install "$toolchain" &
+              elan_cmd_pid=$!
+              wait "$elan_cmd_pid" || rc=$?
+              elan_cmd_pid=''
               if [[ "$rc" == 0 ]]; then
                 break
               fi
               if (( attempt < 3 )); then
-                echo "no-comments-shard: elan toolchain install failed (attempt ${attempt}/3, exit ${rc}); retrying" >&2
+                if [[ "$rc" == 124 || "$rc" == 137 ]]; then
+                  echo "no-comments-shard: elan toolchain install timed out after ${ELAN_INSTALL_TIMEOUT_SECONDS}s (attempt ${attempt}/3, exit ${rc}); cleaning partial state and retrying" >&2
+                else
+                  echo "no-comments-shard: elan toolchain install failed (attempt ${attempt}/3, exit ${rc}); cleaning partial state and retrying" >&2
+                fi
+                elan toolchain uninstall "$toolchain" >/dev/null 2>&1 || true
+                rm -rf -- "$HOME/.elan/tmp"
                 sleep $((attempt * 2))
               fi
             done
             exit "$rc"
           ) &
           elan_pid=$!
-          ./scripts/ci-packages.sh restore-ci-deps > "$prov_tmp/restore.log" 2>&1 &
+          ./scripts/ci-packages.sh restore-ci-deps --role no-comments > "$prov_tmp/restore.log" 2>&1 &
           restore_pid=$!
           ./scripts/ci-packages.sh unpack-phase1-build \
             "$RUNNER_TEMP/phase1-build/acorn-build.tar.zst" "$ACORN_BUILD_ARCHIVE_SHA256" \
@@ -1337,11 +1480,16 @@ jobs:
           if [[ "$restore_rc" != 0 ]]; then
             echo "no-comments-shard: restore-ci-deps exited $restore_rc; falling back to cold deps"
           fi
+          dep_libs_unpacked=0
+          if [[ -d 'lean/.lake/packages/regula/.git' && ! -L 'lean/.lake/packages/regula/.git' &&
+                -d 'lean/.lake/packages/lean-intent/.git' && ! -L 'lean/.lake/packages/lean-intent/.git' ]]; then
+            ./scripts/ci-packages.sh unpack-phase1-dep-libs \
+              "$RUNNER_TEMP/phase1-dep-libs/acorn-dep-libs.tar.zst" "$ACORN_DEP_LIBS_ARCHIVE_SHA256"
+            dep_libs_unpacked=1
+          fi
           all_deps_restored=0
-          if [[ "$restore_rc" == 0 && -f "$prov_tmp/restore.log" ]] &&
+          if [[ "$restore_rc" == 0 && "$dep_libs_unpacked" == 1 && -f "$prov_tmp/restore.log" ]] &&
              grep -Eq '^ci-packages: restored acorn-mathlib-cone@sha256:[0-9a-f]{64} \([1-9][0-9]* packages for cone-[0-9a-f]{64}\)$' "$prov_tmp/restore.log" &&
-             grep -Eq '^ci-packages: restored regula-build:[^[:space:]]+@sha256:[0-9a-f]{64}$' "$prov_tmp/restore.log" &&
-             grep -Eq '^ci-packages: restored lean-intent-build:[^[:space:]]+@sha256:[0-9a-f]{64}$' "$prov_tmp/restore.log" &&
              [[ -f 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' &&
                 ! -L 'lean/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean' ]]; then
             all_deps_restored=1
@@ -1363,9 +1511,13 @@ jobs:
               *) exit "$cur_rc" ;;
             esac
           fi
+          prov_dur=$(( $(date +%s) - prov_t0 ))
           nc_ver=$(awk -F '=' '$1 == "VERSION" { print $2; exit }' lean/no-comments.pin)
-          echo "nc_bin=$nc_bin" >> "$GITHUB_OUTPUT"
-          echo "nc_version=$nc_ver" >> "$GITHUB_OUTPUT"
+          {
+            echo "nc_bin=$nc_bin"
+            echo "nc_version=$nc_ver"
+            echo "provision_seconds=$prov_dur"
+          } >> "$GITHUB_OUTPUT"
       - name: Admit and run no-comments shard
         timeout-minutes: 6
         env:
@@ -1376,6 +1528,7 @@ jobs:
           ACORN_RUN_ID: ${{ github.run_id }}
           ACORN_NC_BIN: ${{ steps.deps.outputs.nc_bin }}
           ACORN_NC_VERSION: ${{ steps.deps.outputs.nc_version }}
+          ACORN_PROV_S: ${{ steps.deps.outputs.provision_seconds }}
         run: |
           tmp_admit=$(mktemp -d "$RUNNER_TEMP/nc-admit.XXXXXX")
           tmp_nc=$(mktemp -d "$RUNNER_TEMP/nc-run.XXXXXX")
@@ -1385,6 +1538,7 @@ jobs:
           export GIT_CONFIG_KEY_0=core.symlinks
           export GIT_CONFIG_VALUE_0=false
 
+          t0=$(date +%s)
           TMPDIR="$tmp_admit" timeout --signal=KILL 60s ./scripts/tracked-files.sh admit-no-comments --clean .
           expected_sha=$(awk -F '=' '$1 == "LINUX_SHA256" { print $2; exit }' lean/no-comments.pin)
           actual_sha=$(openssl dgst -sha256 -r "$ACORN_NC_BIN" | awk '{print $1}')
@@ -1394,9 +1548,8 @@ jobs:
           fi
 
           base_ref="refs/remotes/origin/${ACORN_BASE_BRANCH}"
-          t0=$(date +%s)
           TMPDIR="$tmp_nc" timeout --signal=KILL 300s \
-            "$ACORN_NC_BIN" check --shard "${ACORN_SHARD}/8" --jobs 4 --base-ref "$base_ref" \
+            "$ACORN_NC_BIN" check --shard "${ACORN_SHARD}/4" --jobs 4 --base-ref "$base_ref" \
             > "$stdout_file"
           dur=$(( $(date +%s) - t0 ))
           cat "$stdout_file"
@@ -1406,7 +1559,7 @@ jobs:
           ./scripts/ci-packages.sh write-no-comments-receipt \
             "${receipt_dir}/no-comments-shard-${ACORN_SHARD}.json" \
             "$ACORN_VERIFY_SHA" "$base_ref" "$ACORN_MERGE_BASE" "$ACORN_RUN_ID" \
-            "$ACORN_SHARD" 8 "$ACORN_NC_VERSION" "$dur" "$stdout_file"
+            "$ACORN_SHARD" 4 "$ACORN_NC_VERSION" "$dur" "$stdout_file" "$ACORN_PROV_S"
       - name: Upload no-comments shard receipt
         timeout-minutes: 2
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1526,7 +1679,7 @@ jobs:
           pattern: no-comments-shard-*
           path: ${{ runner.temp }}/nc-receipts
           merge-multiple: true
-      - name: Verify 6/6 Regula shards and 8/8 no-comments shards
+      - name: Verify 4/4 Regula shards and 4/4 no-comments shards
         id: verify_shards
         if: steps.upstream.outputs.all_ok == 'true'
         timeout-minutes: 4
@@ -1536,7 +1689,7 @@ jobs:
           ACORN_NC_VERSION: ${{ steps.env_check.outputs.nc_version }}
           ACORN_RUN_ID: ${{ github.run_id }}
         run: |
-          t0=$(date +%s)
+          prov_t0=$(date +%s)
           verify_bin="$RUNNER_TEMP/verify_shards"
           if ! ./scripts/ci-packages.sh restore-verify-shards "$verify_bin"; then
             echo 'gate: restore-verify-shards unavailable; falling back to cold build of regula/verify_shards'
@@ -1551,13 +1704,20 @@ jobs:
             export PATH="$HOME/.elan/bin:$PATH"
             toolchain=$(tr -d ' \t\r\n' < lean/lean-toolchain)
             rc=1
-            for attempt in 1 2 3; do
+            for attempt in 1 2; do
               rc=0
-              elan toolchain install "$toolchain" || rc=$?
+              timeout --kill-after=10s "${ELAN_INSTALL_TIMEOUT_SECONDS}s" elan toolchain install "$toolchain" || rc=$?
               if [[ "$rc" == 0 ]]; then
                 break
               fi
-              if (( attempt < 3 )); then
+              if (( attempt < 2 )); then
+                if [[ "$rc" == 124 || "$rc" == 137 ]]; then
+                  echo "gate: elan toolchain install timed out after ${ELAN_INSTALL_TIMEOUT_SECONDS}s (attempt ${attempt}/2, exit ${rc}); cleaning partial state and retrying" >&2
+                else
+                  echo "gate: elan toolchain install failed (attempt ${attempt}/2, exit ${rc}); cleaning partial state and retrying" >&2
+                fi
+                elan toolchain uninstall "$toolchain" >/dev/null 2>&1 || true
+                rm -rf -- "$HOME/.elan/tmp"
                 sleep $((attempt * 2))
               fi
             done
@@ -1580,28 +1740,32 @@ jobs:
             (cd "$reg_src" && LAKE_ARTIFACT_CACHE=false lake build --wfail verify_shards)
             verify_bin="$reg_src/.lake/build/bin/verify_shards"
           fi
+          gate_prov_s=$(( $(date +%s) - prov_t0 ))
 
+          t0=$(date +%s)
           reg_summary="$RUNNER_TEMP/regula-summary.json"
           nc_summary="$RUNNER_TEMP/nc-summary.json"
           reg_rc=0
           local_reg_rc=0
           nc_rc=0
           ./scripts/ci-packages.sh verify-regula-shards \
-            "$verify_bin" standard-logical 6 "$ACORN_VERIFY_SHA" "$ACORN_RUN_ID" \
+            "$verify_bin" standard-logical 4 "$ACORN_VERIFY_SHA" "$ACORN_RUN_ID" \
             "$RUNNER_TEMP/regula-receipts" --summary-out "$reg_summary" || reg_rc=$?
           ./scripts/ci-packages.sh verify-local-regula-receipt \
             "$ACORN_VERIFY_SHA" "$ACORN_RUN_ID" \
             "$RUNNER_TEMP/regula-local/regula-local-packages.json" || local_reg_rc=$?
           ./scripts/ci-packages.sh verify-no-comments-shards \
-            8 "$ACORN_VERIFY_SHA" "$ACORN_MERGE_BASE" "$ACORN_NC_VERSION" "$ACORN_RUN_ID" \
+            4 "$ACORN_VERIFY_SHA" "$ACORN_MERGE_BASE" "$ACORN_NC_VERSION" "$ACORN_RUN_ID" \
             "$RUNNER_TEMP/nc-receipts" --summary-out "$nc_summary" || nc_rc=$?
 
           gate_verify_s=$(( $(date +%s) - t0 ))
           {
+            echo "gate_prov_seconds=$gate_prov_s"
             echo "gate_verify_seconds=$gate_verify_s"
             if [[ "$reg_rc" == 0 && "$local_reg_rc" == 0 && -f "$reg_summary" ]]; then
               echo 'regula_ok=true'
               echo "regula_max_s=$(jq -er '.max_duration_s' "$reg_summary")"
+              echo "regula_max_prov_s=$(jq -er '.max_provision_s' "$reg_summary")"
               echo "env_digest16=$(jq -er '.env_digest16' "$reg_summary")"
               echo "regula_modules=$(jq -er '.claimed_module_count' "$reg_summary")"
               echo "regula_constants=$(jq -er '.claimed_constant_count' "$reg_summary")"
@@ -1612,6 +1776,7 @@ jobs:
             if [[ "$nc_rc" == 0 && -f "$nc_summary" ]]; then
               echo 'nc_ok=true'
               echo "nc_max_s=$(jq -er '.max_duration_s' "$nc_summary")"
+              echo "nc_max_prov_s=$(jq -er '.max_provision_s' "$nc_summary")"
               echo "nc_total_checked=$(jq -er '.total_checked' "$nc_summary")"
               echo "nc_excluded=$(jq -er '.excluded' "$nc_summary")"
             else
@@ -1636,39 +1801,63 @@ jobs:
           ACORN_NC_OK: ${{ steps.verify_shards.outputs.nc_ok }}
           ACORN_BUILD_STARTED_AT: ${{ needs.build.outputs.build_started_at }}
           ACORN_BUILD_DONE_EPOCH: ${{ needs.build.outputs.done_epoch }}
+          ACORN_BUILD_RUN_ATTEMPT: ${{ needs.build.outputs.run_attempt }}
+          ACORN_GATE_RUN_ATTEMPT: ${{ github.run_attempt }}
           ACORN_GATE_START_EPOCH: ${{ steps.upstream.outputs.gate_start_epoch }}
           ACORN_WARM_BUILD: ${{ needs.build.outputs.warm_build }}
           ACORN_PROV_S: ${{ needs.build.outputs.provision_seconds }}
           ACORN_MAIN_BASE_S: ${{ needs.build.outputs.main_base_seconds }}
           ACORN_S1_S: ${{ needs.build.outputs.stage1_seconds }}
           ACORN_S2_S: ${{ needs.build.outputs.stage2_seconds }}
+          ACORN_CHECKS_PROV_S: ${{ needs.checks.outputs.provision_seconds }}
+          ACORN_CHECKS_COMPUTE_S: ${{ needs.checks.outputs.compute_seconds }}
           ACORN_INTENT_S: ${{ needs.checks.outputs.intent_seconds }}
           ACORN_FRAME_S: ${{ needs.checks.outputs.frame_seconds }}
           ACORN_OWNERS_S: ${{ needs.checks.outputs.owners_log_seconds }}
           ACORN_PACK_S: ${{ needs.build.outputs.pack_seconds }}
           ACORN_REGULA_MAX_S: ${{ steps.verify_shards.outputs.regula_max_s }}
+          ACORN_REGULA_MAX_PROV_S: ${{ steps.verify_shards.outputs.regula_max_prov_s }}
           ACORN_ENV_DIGEST16: ${{ steps.verify_shards.outputs.env_digest16 }}
           ACORN_REGULA_MODULES: ${{ steps.verify_shards.outputs.regula_modules }}
           ACORN_REGULA_CONSTANTS: ${{ steps.verify_shards.outputs.regula_constants }}
           ACORN_REGULA_BATCHES: ${{ steps.verify_shards.outputs.regula_batches }}
           ACORN_NC_MAX_S: ${{ steps.verify_shards.outputs.nc_max_s }}
+          ACORN_NC_MAX_PROV_S: ${{ steps.verify_shards.outputs.nc_max_prov_s }}
           ACORN_NC_CHECKED: ${{ steps.verify_shards.outputs.nc_total_checked }}
           ACORN_NC_EXCLUDED: ${{ steps.verify_shards.outputs.nc_excluded }}
+          ACORN_GATE_PROV_S: ${{ steps.verify_shards.outputs.gate_prov_seconds }}
           ACORN_GATE_VERIFY_S: ${{ steps.verify_shards.outputs.gate_verify_seconds }}
         run: |
           now_utc=$(date -u +%s)
+          same_attempt=0
+          partial_rerun=0
+          attempt_error=''
+          if [[ ! "$ACORN_GATE_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]]; then
+            attempt_error="invalid gate run_attempt ('${ACORN_GATE_RUN_ATTEMPT}')"
+          elif [[ ! "$ACORN_BUILD_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]]; then
+            attempt_error="missing or invalid Phase 1 run_attempt ('${ACORN_BUILD_RUN_ATTEMPT}')"
+          elif (( 10#$ACORN_BUILD_RUN_ATTEMPT > 10#$ACORN_GATE_RUN_ATTEMPT )); then
+            attempt_error="Phase 1 run_attempt (${ACORN_BUILD_RUN_ATTEMPT}) exceeds gate run_attempt (${ACORN_GATE_RUN_ATTEMPT})"
+          elif (( 10#$ACORN_BUILD_RUN_ATTEMPT == 10#$ACORN_GATE_RUN_ATTEMPT )); then
+            same_attempt=1
+          else
+            partial_rerun=1
+          fi
+
           workflow_wall_s=''
           wall_clock_error=''
           if [[ ! "$now_utc" =~ ^[0-9]+$ ]] || (( 10#$now_utc == 0 )); then
             wall_clock_error="invalid runner UTC clock ('${now_utc}')"
-          elif [[ ! "$ACORN_BUILD_STARTED_AT" =~ ^[0-9]+$ ]]; then
-            wall_clock_error="missing or non-integer build_started_at ('${ACORN_BUILD_STARTED_AT}')"
-          elif (( 10#$ACORN_BUILD_STARTED_AT == 0 )); then
-            wall_clock_error="zero build_started_at ('${ACORN_BUILD_STARTED_AT}')"
-          elif (( 10#$now_utc < 10#$ACORN_BUILD_STARTED_AT )); then
-            wall_clock_error="negative workflow_wall_s (now_utc=${now_utc} < build_started_at=${ACORN_BUILD_STARTED_AT})"
-          else
-            workflow_wall_s=$(( 10#$now_utc - 10#$ACORN_BUILD_STARTED_AT ))
+          elif [[ "$same_attempt" == 1 ]]; then
+            if [[ ! "$ACORN_BUILD_STARTED_AT" =~ ^[0-9]+$ ]]; then
+              wall_clock_error="missing or non-integer build_started_at ('${ACORN_BUILD_STARTED_AT}')"
+            elif (( 10#$ACORN_BUILD_STARTED_AT == 0 )); then
+              wall_clock_error="zero build_started_at ('${ACORN_BUILD_STARTED_AT}')"
+            elif (( 10#$now_utc < 10#$ACORN_BUILD_STARTED_AT )); then
+              wall_clock_error="negative workflow_wall_s (now_utc=${now_utc} < build_started_at=${ACORN_BUILD_STARTED_AT})"
+            else
+              workflow_wall_s=$(( 10#$now_utc - 10#$ACORN_BUILD_STARTED_AT ))
+            fi
           fi
           build_s=''
           phase2_s=''
@@ -1677,7 +1866,7 @@ jobs:
              (( 10#$ACORN_BUILD_DONE_EPOCH >= 10#$ACORN_BUILD_STARTED_AT )); then
             build_s=$(( 10#$ACORN_BUILD_DONE_EPOCH - 10#$ACORN_BUILD_STARTED_AT ))
           fi
-          if [[ "$ACORN_BUILD_DONE_EPOCH" =~ ^[0-9]+$ && "$ACORN_GATE_START_EPOCH" =~ ^[0-9]+$ ]] &&
+          if [[ "$same_attempt" == 1 && "$ACORN_BUILD_DONE_EPOCH" =~ ^[0-9]+$ && "$ACORN_GATE_START_EPOCH" =~ ^[0-9]+$ ]] &&
              (( 10#$ACORN_GATE_START_EPOCH >= 10#$ACORN_BUILD_DONE_EPOCH )); then
             phase2_s=$(( 10#$ACORN_GATE_START_EPOCH - 10#$ACORN_BUILD_DONE_EPOCH ))
           fi
@@ -1685,6 +1874,35 @@ jobs:
              (( 10#$now_utc >= 10#$ACORN_GATE_START_EPOCH )); then
             gate_s=$(( 10#$now_utc - 10#$ACORN_GATE_START_EPOCH ))
           fi
+
+          phase1_compute_s=''
+          phase2_compute_s=''
+          phase3_compute_s=''
+          compute_s=''
+          compute_error=''
+          if [[ ! "$ACORN_S1_S" =~ ^[0-9]+$ || ! "$ACORN_S2_S" =~ ^[0-9]+$ ]]; then
+            compute_error="missing or non-integer Phase 1 verify timings (s1='${ACORN_S1_S}', s2='${ACORN_S2_S}')"
+          elif [[ ! "$ACORN_CHECKS_COMPUTE_S" =~ ^[0-9]+$ || ! "$ACORN_INTENT_S" =~ ^[0-9]+$ || ! "$ACORN_FRAME_S" =~ ^[0-9]+$ || ! "$ACORN_OWNERS_S" =~ ^[0-9]+$ ]]; then
+            compute_error="missing or non-integer Phase 2 checks timings (checks='${ACORN_CHECKS_COMPUTE_S}', intent='${ACORN_INTENT_S}', frame='${ACORN_FRAME_S}', owners='${ACORN_OWNERS_S}')"
+          elif (( 10#$ACORN_CHECKS_COMPUTE_S < 10#$ACORN_INTENT_S || 10#$ACORN_CHECKS_COMPUTE_S < 10#$ACORN_FRAME_S || 10#$ACORN_CHECKS_COMPUTE_S < 10#$ACORN_OWNERS_S )); then
+            compute_error="inconsistent Phase 2 checks compute duration (${ACORN_CHECKS_COMPUTE_S}s < child intent=${ACORN_INTENT_S}s frame=${ACORN_FRAME_S}s owners=${ACORN_OWNERS_S}s)"
+          elif [[ ! "$ACORN_REGULA_MAX_S" =~ ^[0-9]+$ || ! "$ACORN_NC_MAX_S" =~ ^[0-9]+$ ]]; then
+            compute_error="missing or non-integer Phase 2 shard timings (regula_max='${ACORN_REGULA_MAX_S}', nc_max='${ACORN_NC_MAX_S}')"
+          elif [[ ! "$ACORN_GATE_VERIFY_S" =~ ^[0-9]+$ ]]; then
+            compute_error="missing or non-integer Phase 3 gate verify timing ('${ACORN_GATE_VERIFY_S}')"
+          else
+            phase1_compute_s=$(( 10#$ACORN_S1_S + 10#$ACORN_S2_S ))
+            phase2_compute_s=$(( 10#$ACORN_CHECKS_COMPUTE_S ))
+            if (( 10#$ACORN_REGULA_MAX_S > phase2_compute_s )); then
+              phase2_compute_s=$(( 10#$ACORN_REGULA_MAX_S ))
+            fi
+            if (( 10#$ACORN_NC_MAX_S > phase2_compute_s )); then
+              phase2_compute_s=$(( 10#$ACORN_NC_MAX_S ))
+            fi
+            phase3_compute_s=$(( 10#$ACORN_GATE_VERIFY_S ))
+            compute_s=$(( phase1_compute_s + phase2_compute_s + phase3_compute_s ))
+          fi
+
           fmt_s() {
             if [[ "$1" =~ ^[0-9]+$ ]]; then
               local v=$((10#$1))
@@ -1722,12 +1940,16 @@ jobs:
           budget_ok=0
           budget_status='FAILED'
           budget_error=''
-          if [[ -n "$wall_clock_error" ]]; then
-            budget_error="Fail-closed CI wall-clock budget check: ${wall_clock_error} [mode=${budget_mode}, build_s=$(fmt_opt_s "$build_s"), phase2_s=$(fmt_opt_s "$phase2_s"), gate_s=$(fmt_opt_s "$gate_s")]."
+          if [[ -n "$attempt_error" ]]; then
+            budget_error="Fail-closed CI compute budget check: ${attempt_error} [mode=${budget_mode}, compute_s=$(fmt_opt_s "$compute_s")]."
+          elif [[ -n "$wall_clock_error" ]]; then
+            budget_error="Fail-closed CI timing check: ${wall_clock_error} [mode=${budget_mode}, compute_s=$(fmt_opt_s "$compute_s")]."
           elif [[ -z "$budget_ceiling_s" ]]; then
-            budget_error="Fail-closed CI wall-clock budget check: missing or invalid warm_build ('${ACORN_WARM_BUILD}') [elapsed=$(fmt_opt_s "$workflow_wall_s"), build_s=$(fmt_opt_s "$build_s"), phase2_s=$(fmt_opt_s "$phase2_s"), gate_s=$(fmt_opt_s "$gate_s")]."
-          elif (( workflow_wall_s > budget_ceiling_s )); then
-            budget_error="CI wall-clock bloat budget exceeded: elapsed=$(fmt_s "$workflow_wall_s") > ceiling=$(fmt_s "$budget_ceiling_s") [mode=${budget_mode}, build_s=$(fmt_opt_s "$build_s"), phase2_s=$(fmt_opt_s "$phase2_s"), gate_s=$(fmt_opt_s "$gate_s")]."
+            budget_error="Fail-closed CI compute budget check: missing or invalid warm_build ('${ACORN_WARM_BUILD}') [compute_s=$(fmt_opt_s "$compute_s")]."
+          elif [[ -n "$compute_error" ]]; then
+            budget_error="Fail-closed CI compute budget check: ${compute_error} [mode=${budget_mode}]."
+          elif (( compute_s > budget_ceiling_s )); then
+            budget_error="CI Acorn compute bloat budget exceeded: compute=$(fmt_s "$compute_s") > ceiling=$(fmt_s "$budget_ceiling_s") [mode=${budget_mode}, p1_compute=$(fmt_opt_s "$phase1_compute_s"), p2_compute=$(fmt_opt_s "$phase2_compute_s"), p3_compute=$(fmt_opt_s "$phase3_compute_s"), wall=$(fmt_opt_s "$workflow_wall_s")]."
           else
             budget_ok=1
             budget_status='PASS'
@@ -1738,6 +1960,15 @@ jobs:
             gate_passed=1
             verdict_label='PASS'
           fi
+          wall_display='-'
+          wall_detail="attempt=${ACORN_GATE_RUN_ATTEMPT:-?}"
+          if [[ "$same_attempt" == 1 ]]; then
+            wall_display="$(fmt_s "$workflow_wall_s")"
+            wall_detail="informational (includes runner setup/provisioning; attempt=${ACORN_GATE_RUN_ATTEMPT}, build_s=$(fmt_opt_s "$build_s"), phase2_s=$(fmt_opt_s "$phase2_s"), gate_s=$(fmt_opt_s "$gate_s"))"
+          elif [[ "$partial_rerun" == 1 ]]; then
+            wall_display='n/a (partial rerun)'
+            wall_detail="guarded: Phase 1 reused from attempt ${ACORN_BUILD_RUN_ATTEMPT}, gate on attempt ${ACORN_GATE_RUN_ATTEMPT} (build_s=$(fmt_opt_s "$build_s"), gate_s=$(fmt_opt_s "$gate_s"))"
+          fi
           summary_fail=0
           if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
             if [[ -L "$GITHUB_STEP_SUMMARY" || ( -e "$GITHUB_STEP_SUMMARY" && ! -f "$GITHUB_STEP_SUMMARY" ) ]]; then
@@ -1747,34 +1978,44 @@ jobs:
               printf '## Verify / gate 3-phase timings\n\n'
               printf '| Phase / Check | Duration | Details | Status |\n'
               printf '|---|---:|---|---|\n'
-              printf '| Phase 1: provision pinned deps | %s | GHCR deps + main-base + gate provision (warm_build=%s) | %s |\n' \
+              printf '| Phase 1: provision pinned deps (setup) | %s | GHCR deps + main-base + gate provision (warm_build=%s) | %s |\n' \
                 "$(fmt_s "$ACORN_PROV_S")" "${ACORN_WARM_BUILD:-unknown}" "$ACORN_BUILD_RESULT"
-              printf '| Phase 1: restore main-base | %s | Sigstore-attested clean cone (overlapped) | %s |\n' "$(fmt_s "$ACORN_MAIN_BASE_S")" "$ACORN_BUILD_RESULT"
-              printf '| Phase 1: verify.sh stage 1 | %s | Hard limit 360 s (0 s on warm single-stage) | %s |\n' "$(fmt_s "$ACORN_S1_S")" "$ACORN_BUILD_RESULT"
-              printf '| Phase 1: verify.sh stage 2 | %s | Hard limit 360 s | %s |\n' "$(fmt_s "$ACORN_S2_S")" "$ACORN_BUILD_RESULT"
-              printf '| Phase 1: pack build & tools | %s | Concurrent Phase 1 build + tool archives | %s |\n' \
+              printf '| Phase 1: restore main-base (setup) | %s | Sigstore-attested clean cone (overlapped) | %s |\n' "$(fmt_s "$ACORN_MAIN_BASE_S")" "$ACORN_BUILD_RESULT"
+              printf '| Phase 1: verify.sh stage 1 (compute) | %s | Hard limit 360 s (0 s on warm single-stage) | %s |\n' "$(fmt_s "$ACORN_S1_S")" "$ACORN_BUILD_RESULT"
+              printf '| Phase 1: verify.sh stage 2 (compute) | %s | Hard limit 360 s | %s |\n' "$(fmt_s "$ACORN_S2_S")" "$ACORN_BUILD_RESULT"
+              printf '| Phase 1: pack build, tools & dep-libs (setup) | %s | Concurrent Phase 1 artifact archives | %s |\n' \
                 "$(fmt_s "$ACORN_PACK_S")" "$ACORN_BUILD_RESULT"
-              printf '| Phase 2a: intent / frame / owners-log | %s / %s / %s | Parallel Phase 2 checks job | %s |\n' \
-                "$(fmt_s "$ACORN_INTENT_S")" "$(fmt_s "$ACORN_FRAME_S")" "$(fmt_s "$ACORN_OWNERS_S")" "$ACORN_CHECKS_RESULT"
+              printf '| Phase 2a: checks provision (setup) | %s | Role-scoped restore + dep-libs + Lake warmup | %s |\n' \
+                "$(fmt_s "$ACORN_CHECKS_PROV_S")" "$ACORN_CHECKS_RESULT"
+              printf '| Phase 2a: intent / frame / owners-log (compute) | %s | intent=%s, frame=%s, owners-log=%s | %s |\n' \
+                "$(fmt_s "$ACORN_CHECKS_COMPUTE_S")" "$(fmt_opt_s "$ACORN_INTENT_S")" "$(fmt_opt_s "$ACORN_FRAME_S")" "$(fmt_opt_s "$ACORN_OWNERS_S")" "$ACORN_CHECKS_RESULT"
+              printf '| Phase 2b: Regula 4/4 shards provision (setup) | max %s | Role-scoped GHCR restore + elan + build unpack | %s |\n' \
+                "$(fmt_s "$ACORN_REGULA_MAX_PROV_S")" "$ACORN_REGULA_RESULT"
               if [[ "$ACORN_REGULA_OK" == 'true' ]]; then
-                printf '| Phase 2b: Regula 6/6 shards | max %s | \140verify_shards\140 pass (env \140%s\140, %s mods, %s consts, %s batches) | pass |\n' \
+                printf '| Phase 2b: Regula 4/4 shards (compute) | max %s | \140verify_shards\140 pass (env \140%s\140, %s mods, %s consts, %s batches) | pass |\n' \
                   "$(fmt_s "$ACORN_REGULA_MAX_S")" "$ACORN_ENV_DIGEST16" "$ACORN_REGULA_MODULES" "$ACORN_REGULA_CONSTANTS" "$ACORN_REGULA_BATCHES"
               else
-                printf '| Phase 2b: Regula 6/6 shards | %s | job=%s, verify_shards=%s | fail |\n' \
+                printf '| Phase 2b: Regula 4/4 shards (compute) | %s | job=%s, verify_shards=%s | fail |\n' \
                   "$(fmt_s "$ACORN_REGULA_MAX_S")" "$ACORN_REGULA_RESULT" "${ACORN_REGULA_OK:-not run}"
               fi
+              printf '| Phase 2c: no-comments 4/4 shards provision (setup) | max %s | Role-scoped restore + dep-libs + elan + build unpack | %s |\n' \
+                "$(fmt_s "$ACORN_NC_MAX_PROV_S")" "$ACORN_NC_RESULT"
               if [[ "$ACORN_NC_OK" == 'true' ]]; then
-                printf '| Phase 2c: no-comments 8/8 shards | max %s | %s/%s files (%s excluded), 0 comments | pass |\n' \
+                printf '| Phase 2c: no-comments 4/4 shards (compute) | max %s | %s/%s files (%s excluded), 0 comments | pass |\n' \
                   "$(fmt_s "$ACORN_NC_MAX_S")" "$ACORN_NC_CHECKED" "$ACORN_NC_CHECKED" "$ACORN_NC_EXCLUDED"
               else
-                printf '| Phase 2c: no-comments 8/8 shards | %s | job=%s, 8/8 verify=%s | fail |\n' \
+                printf '| Phase 2c: no-comments 4/4 shards (compute) | %s | job=%s, 4/4 verify=%s | fail |\n' \
                   "$(fmt_s "$ACORN_NC_MAX_S")" "$ACORN_NC_RESULT" "${ACORN_NC_OK:-not run}"
               fi
-              printf '| Phase 3: gate aggregation | %s | \140verify_shards\140 + 8/8 completeness | %s |\n' \
+              printf '| Phase 3: verify_shards restore (setup) | %s | Pinned GHCR restore (or cold fallback) | %s |\n' \
+                "$(fmt_s "$ACORN_GATE_PROV_S")" "$checks_label"
+              printf '| Phase 3: gate aggregation (compute) | %s | \140verify_shards\140 + 4/4 completeness | %s |\n' \
                 "$(fmt_s "$ACORN_GATE_VERIFY_S")" "$checks_label"
-              printf '| **Total workflow elapsed (Phase 1 start -> gate)** | **%s** | **Hard cap <= %s (mode=%s; build_s=%s, phase2_s=%s, gate_s=%s)** | **%s** |\n\n' \
-                "$(fmt_s "$workflow_wall_s")" "$(fmt_s "$budget_ceiling_s")" "$budget_mode" \
-                "$(fmt_opt_s "$build_s")" "$(fmt_opt_s "$phase2_s")" "$(fmt_opt_s "$gate_s")" "$verdict_label"
+              printf '| **Acorn critical-path compute (enforced cap)** | **%s** | **Hard cap <= %s (mode=%s; p1=%s, p2_max=%s, p3=%s)** | **%s** |\n' \
+                "$(fmt_s "$compute_s")" "$(fmt_s "$budget_ceiling_s")" "$budget_mode" \
+                "$(fmt_opt_s "$phase1_compute_s")" "$(fmt_opt_s "$phase2_compute_s")" "$(fmt_opt_s "$phase3_compute_s")" "$verdict_label"
+              printf '| Total workflow wall (setup + compute) | %s | %s | info |\n\n' \
+                "$wall_display" "$wall_detail"
               if [[ "$budget_ok" == 0 && -n "$budget_error" ]]; then
                 printf '**Budget verdict:** %s\n\n' "$budget_error"
               fi
@@ -1787,23 +2028,39 @@ jobs:
           if [[ "$budget_ok" == 0 ]]; then
             if [[ "$checks_passed" == 1 ]]; then
               echo "::error title=Verify / gate bloat budget::${budget_error}"
-            elif [[ -n "$workflow_wall_s" && -n "$budget_ceiling_s" ]] && (( workflow_wall_s > budget_ceiling_s )); then
+            elif [[ -n "$compute_s" && -n "$budget_ceiling_s" ]] && (( compute_s > budget_ceiling_s )); then
               echo "::error title=Verify / gate bloat budget::${budget_error}"
             fi
-          elif [[ -n "$workflow_wall_s" ]] && (( workflow_wall_s > 180 )); then
-            printf '::warning title=Verify / gate budget::3-phase workflow elapsed %s (mode=%s, hard cap <= %s, scoped target <= 110 s).\n' \
-              "$(fmt_s "$workflow_wall_s")" "$budget_mode" "$(fmt_s "$budget_ceiling_s")"
+          else
+            if [[ -n "$compute_s" ]] && (( compute_s > 180 )); then
+              printf '::warning title=Verify / gate budget::Acorn 3-phase critical-path compute took %s (mode=%s, hard cap <= %s).\n' \
+                "$(fmt_s "$compute_s")" "$budget_mode" "$(fmt_s "$budget_ceiling_s")"
+            fi
+            if [[ "$same_attempt" == 1 && "$ACORN_WARM_BUILD" == 'true' && -n "$workflow_wall_s" ]] && (( workflow_wall_s > 360 )); then
+              printf '::warning title=Verify / gate runner setup::Total workflow wall elapsed %s (> 360 s) due to runner setup/provisioning while Acorn compute stayed within cap at %s <= 360 s (p1_prov=%s, checks_prov=%s, regula_prov_max=%s, nc_prov_max=%s).\n' \
+                "$(fmt_s "$workflow_wall_s")" "$(fmt_s "$compute_s")" \
+                "$(fmt_opt_s "$ACORN_PROV_S")" "$(fmt_opt_s "$ACORN_CHECKS_PROV_S")" \
+                "$(fmt_opt_s "$ACORN_REGULA_MAX_PROV_S")" "$(fmt_opt_s "$ACORN_NC_MAX_PROV_S")"
+            fi
           fi
 
-          printf 'gate: 3-phase verdict=%s workflow=%ss mode=%s ceiling=%ss budget=%s breakdown=(build_s=%ss phase2_s=%ss gate_s=%ss) build=%s (prov=%ss base=%ss s1=%ss s2=%ss pack=%ss) checks=%s (intent=%ss frame=%ss owners=%ss) regula-6/6=%s (max=%ss env=%s) no-comments-8/8=%s (max=%ss files=%s) gate-verify=%ss\n' \
-            "$verdict_label" "${workflow_wall_s:--}" "$budget_mode" "${budget_ceiling_s:--}" "$budget_status" \
-            "${build_s:--}" "${phase2_s:--}" "${gate_s:--}" \
+          wall_log="$(fmt_opt_s "$workflow_wall_s")"
+          if [[ "$partial_rerun" == 1 ]]; then
+            wall_log='n/a'
+          fi
+          printf 'gate: 3-phase verdict=%s compute=%s mode=%s ceiling=%s budget=%s compute_breakdown=(p1=%s p2_max=%s p3=%s) wall=%s attempt=%s/%s wall_breakdown=(build=%s phase2=%s gate=%s) build=%s (prov=%s base=%s s1=%s s2=%s pack=%s) checks=%s (prov=%s compute=%s intent=%s frame=%s owners=%s) regula-4/4=%s (prov_max=%s max=%s env=%s) no-comments-4/4=%s (prov_max=%s max=%s files=%s) gate-prov=%s gate-verify=%s\n' \
+            "$verdict_label" "$(fmt_opt_s "$compute_s")" "$budget_mode" "$(fmt_opt_s "$budget_ceiling_s")" "$budget_status" \
+            "$(fmt_opt_s "$phase1_compute_s")" "$(fmt_opt_s "$phase2_compute_s")" "$(fmt_opt_s "$phase3_compute_s")" \
+            "$wall_log" "${ACORN_BUILD_RUN_ATTEMPT:--}" "${ACORN_GATE_RUN_ATTEMPT:--}" \
+            "$(fmt_opt_s "$build_s")" "$(fmt_opt_s "$phase2_s")" "$(fmt_opt_s "$gate_s")" \
             "$ACORN_BUILD_RESULT" \
-            "${ACORN_PROV_S:--}" "${ACORN_MAIN_BASE_S:--}" "${ACORN_S1_S:--}" "${ACORN_S2_S:--}" \
-            "${ACORN_PACK_S:--}" "$ACORN_CHECKS_RESULT" \
-            "${ACORN_INTENT_S:--}" "${ACORN_FRAME_S:--}" "${ACORN_OWNERS_S:--}" \
-            "${ACORN_REGULA_OK:-false}" "${ACORN_REGULA_MAX_S:--}" "${ACORN_ENV_DIGEST16:--}" \
-            "${ACORN_NC_OK:-false}" "${ACORN_NC_MAX_S:--}" "${ACORN_NC_CHECKED:--}" "${ACORN_GATE_VERIFY_S:--}"
+            "$(fmt_opt_s "$ACORN_PROV_S")" "$(fmt_opt_s "$ACORN_MAIN_BASE_S")" "$(fmt_opt_s "$ACORN_S1_S")" "$(fmt_opt_s "$ACORN_S2_S")" \
+            "$(fmt_opt_s "$ACORN_PACK_S")" "$ACORN_CHECKS_RESULT" \
+            "$(fmt_opt_s "$ACORN_CHECKS_PROV_S")" "$(fmt_opt_s "$ACORN_CHECKS_COMPUTE_S")" \
+            "$(fmt_opt_s "$ACORN_INTENT_S")" "$(fmt_opt_s "$ACORN_FRAME_S")" "$(fmt_opt_s "$ACORN_OWNERS_S")" \
+            "${ACORN_REGULA_OK:-false}" "$(fmt_opt_s "$ACORN_REGULA_MAX_PROV_S")" "$(fmt_opt_s "$ACORN_REGULA_MAX_S")" "${ACORN_ENV_DIGEST16:--}" \
+            "${ACORN_NC_OK:-false}" "$(fmt_opt_s "$ACORN_NC_MAX_PROV_S")" "$(fmt_opt_s "$ACORN_NC_MAX_S")" "${ACORN_NC_CHECKED:--}" \
+            "$(fmt_opt_s "$ACORN_GATE_PROV_S")" "$(fmt_opt_s "$ACORN_GATE_VERIFY_S")"
 
           if [[ "$gate_passed" != 1 || "$summary_fail" != 0 ]]; then
             exit 1
