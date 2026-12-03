@@ -2,6 +2,7 @@ module
 
 public import AcornVerif.Intent.BeforeFixes
 public import AcornVerif.Intent.Decisions
+public import AcornVerif.Intent.Frame2BlindCompare
 public import AcornVerif.Intent.Implementations
 public import AcornVerif.Intent.OneStreamBlindCompare
 public import AcornVerif.Intent.WorldInterfaceBlindReading
@@ -121,5 +122,33 @@ def oneStreamRequired : LeanIntent.Required oneStreamDeliverable where
     (.separates OneStream.Compare.resumesOtherUnstopped oneStream_separates_blind)
     (.separates OneStream.counting blind_separates_oneStream)
   additional := [⟨oneStream_not_o5_eq⟩, ⟨oneStream_pairs⟩]
+
+theorem frame2_o2_ready : O2 Frame2.frame2 :=
+  Frame2.frame2_o2
+
+theorem frame2_o2Run_ready : O2Run Frame2.frame2 :=
+  Frame2.frame2_o2Run
+
+theorem frame2_o3_ready : O3 Frame2.frame2 :=
+  Frame2.frame2_o3
+
+theorem frame2_o4_ready : O4 Frame2.frame2 :=
+  Frame2.frame2_o4
+
+theorem frame2_o5_ready : O5 Frame2.frame2 .widest :=
+  Frame2.frame2_o5_widest
+
+theorem frame2_not_o5_eq_ready : ¬ O5 Frame2.frame2 .eq :=
+  Frame2.frame2_not_o5_eq
+
+theorem frame2_separates_blind :
+    Frame2.frame2.Meets Frame2.Compare.regretMinEqCutoff ∧
+      ¬ Frame2.BlindReading.frame2Blind.Meets Frame2.Compare.regretMinEqCutoff :=
+  ⟨Frame2.Compare.regretMinEqCutoff_mine, Frame2.Compare.regretMinEqCutoff_not_theirs⟩
+
+theorem blind_separates_frame2 :
+    Frame2.BlindReading.frame2Blind.Meets Frame2.Compare.case16ZeroMemBound ∧
+      ¬ Frame2.frame2.Meets Frame2.Compare.case16ZeroMemBound :=
+  ⟨Frame2.Compare.case16ZeroMemBound_theirs, Frame2.Compare.case16ZeroMemBound_not_mine⟩
 
 end AcornVerif.Intent.Required

@@ -127,7 +127,19 @@ def anchors : Array (Name × Name × Name) := #[
     `Acorn.Checkpoint.CodecResourceBounds.maxEncodeSteps),
   (`AcornVerif.Targets.Layer0Certificates,
     `AcornVerif.Targets.Layer0Certificates.polyGridComparator_budget_certified,
-    `Acorn.Checkpoint.CodecResourceBounds.maxDecodeSteps)
+    `Acorn.Checkpoint.CodecResourceBounds.maxDecodeSteps),
+  (`AcornVerif.Intent.Frame2Linkage,
+    `AcornVerif.Intent.Frame2.Linkage.trackBRung_meets_frame2,
+    `Acorn.Poly.PolyInterface),
+  (`AcornVerif.Intent.Frame2Linkage,
+    `AcornVerif.Intent.Frame2.Linkage.trackBHighProb_meets_frame2,
+    `Acorn.Poly.PolyInterface),
+  (`AcornVerif.Intent.Frame2Linkage,
+    `AcornVerif.Intent.Frame2.Linkage.trackBPacHighProb_meets_frame2,
+    `Acorn.Poly.PolyInterface),
+  (`AcornVerif.Intent.Frame2Linkage,
+    `AcornVerif.Intent.Frame2.Linkage.trackBExpectedRegret_meets_frame2,
+    `Acorn.Poly.PolyInterface)
 ]
 
 end AcornOwnership.Verif
