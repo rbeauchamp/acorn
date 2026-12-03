@@ -88,7 +88,7 @@ theorem abs_le_two_pow_24_mul_ulp32 (y : ℝ) :
     |y| ≤ (2 : ℝ) ^ (24 : Nat) * ulp Format.binary32 y :=
   abs_le_two_pow_mantissaBits_mul_ulp Format.binary32 y
 
-private theorem roundNearestEven_just_above_zpow (spec : Format) (m : Int) (w : ℝ)
+theorem roundNearestEven_just_above_zpow (spec : Format) (m : Int) (w : ℝ)
     (hm : spec.minExponent + (spec.mantissaBits : Int) ≤ m)
     (hlo : (2 : ℝ) ^ m ≤ w) (hhi : w < (2 : ℝ) ^ m + (2 : ℝ) ^ (m - spec.mantissaBits)) :
     roundNearestEven spec w = (2 : ℝ) ^ m := by
@@ -145,7 +145,7 @@ private theorem roundNearestEven_just_above_zpow (spec : Format) (m : Int) (w : 
     ← zpow_add₀ (by norm_num : (2 : ℝ) ≠ 0),
     show ((spec.mantissaBits - 1 : Nat) : Int) + e = m by dsimp [e]; omega]
 
-private theorem roundNearestEven_just_below_zpow (spec : Format) (k : Int) (w : ℝ)
+theorem roundNearestEven_just_below_zpow (spec : Format) (k : Int) (w : ℝ)
     (hk : spec.minExponent + (spec.mantissaBits : Int) ≤ k)
     (hlo : (2 : ℝ) ^ k - (2 : ℝ) ^ (k - spec.mantissaBits) / 2 < w)
     (hhi : w < (2 : ℝ) ^ k) :

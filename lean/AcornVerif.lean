@@ -23,6 +23,7 @@ public import AcornVerif.CurrentLogarithm
 public import AcornVerif.PortableErrorBase
 public import AcornVerif.PortableExpError
 public import AcornVerif.PortableLnError
+public import AcornVerif.PortableActivationError
 public import AcornVerif.CurrentPrediction
 public import AcornVerif.CurrentState
 public import AcornVerif.CurrentLearnerArithmetic
@@ -104,5 +105,7 @@ public import AcornContractsVerif.NonInterference
 public import AcornContractsVerif.CompositionLaws
 public import AcornContractsVerif.Targets.TrackBRung
 public import AcornContractsVerif.Targets.TrackBRungWitnesses
+public import AcornContracts.Envelope
 public import AcornContractsVerif.WireCodec
+public import AcornWorlds.GridAdapter
 public import AcornVerif.Targets.Layer0Certificates

@@ -20,6 +20,7 @@ import AcornVerif.CurrentSeries
 import AcornVerif.PortableErrorBase
 import AcornVerif.PortableExpError
 import AcornVerif.PortableLnError
+import AcornVerif.PortableActivationError
 
 public meta section
 
@@ -686,9 +687,48 @@ private def pins07 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 
+private def pins08 : Array (Lean.Name × Array Lean.Name) := #[
+  (`AcornVerif.PortableActivationError.sqrt_zero,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableActivationError.sqrt_neg_nan,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableActivationError.sqrt_exact_rounded,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableActivationError.sqrt_finite,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableActivationError.sqrt_nonneg,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableActivationError.sqrt_mono,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableActivationError.sqrt_error,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableActivationError.sigmoid_error,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableActivationError.sigmoid_finite,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableActivationError.sigmoid_bounds,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableActivationError.sigmoid_strict_bounds,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableActivationError.sigmoid_error_one_ulp,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableActivationError.tanh_zero,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableActivationError.tanh_error,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableActivationError.tanh_finite,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableActivationError.tanh_bounds,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableActivationError.tanh_odd,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.PortableActivationError.tanh_error_one_ulp,
+    #[`propext, `Classical.choice, `Quot.sound])
+]
+
 def pins : Array (Lean.Name × Array Lean.Name) := #[
   pins01, pins02, pins03, pins04, pins05, pins06,
-  pins07
+  pins07, pins08
 ].flatten
 
 run_cmd AcornTools.AxiomPins.verifyPins pins

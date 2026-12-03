@@ -18,7 +18,7 @@ open AcornVerif.CurrentPortable AcornVerif.PortableErrorBase
 
 namespace AcornVerif.PortableExpError
 
-private theorem log2_bounds :
+theorem log2_bounds :
     (6931471805 : ℝ) / 10000000000 < Real.log 2 ∧
       Real.log 2 < (6931471806 : ℝ) / 10000000000 := by
   have herr := ln2_constants_error
@@ -26,7 +26,7 @@ private theorem log2_bounds :
   push_cast at herr
   constructor <;> linarith [herr.1, herr.2, (show (2 : ℝ) ^ (-85 : Int) < 1 / 10 ^ 24 by norm_num)]
 
-private theorem exp_zpow_log2 (k : Int) : Real.exp ((k : ℝ) * Real.log 2) = (2 : ℝ) ^ k := by
+theorem exp_zpow_log2 (k : Int) : Real.exp ((k : ℝ) * Real.log 2) = (2 : ℝ) ^ k := by
   cases k with
   | ofNat n =>
     simp only [Int.ofNat_eq_natCast, Int.cast_natCast, zpow_natCast]
@@ -387,7 +387,7 @@ theorem expScale_wide_exact (polynomial : Binary64) (exponent : Int)
   simp only [unpackedValue, signCoefficient, one_mul, zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
   ring
 
-private theorem exp_admitted_wide_rel_error (value : Binary32)
+theorem exp_admitted_wide_rel_error (value : Binary32)
     (admitted : Portable.expSaturation value = none) :
     let reduced := Portable.expReduce (Conversion.widen value)
     let wideResult := (Portable.expSeries reduced.2).mul (Portable.powerOfTwo reduced.1)

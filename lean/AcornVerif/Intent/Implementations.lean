@@ -50,4 +50,8 @@ def oneStreamAwaiting : AwaitingImplementation oneStreamDeliverable where
   reason := "rbeauchamp/acorn#215"
   stated := by decide
 
+def frame2Awaiting : AwaitingImplementation frame2Deliverable where
+  reason := "rbeauchamp/acorn#327"
+  stated := by decide
+
 end AcornVerif.Intent.Implementations

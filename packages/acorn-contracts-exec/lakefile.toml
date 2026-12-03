@@ -22,6 +22,7 @@ globs = [
   "AcornContracts.Digits",
   "AcornContracts.Discount",
   "AcornContracts.Encoding",
+  "AcornContracts.Envelope",
   "AcornContracts.FeatureConstants",
   "AcornContracts.Format",
   "AcornContracts.Interface",
