@@ -1,5 +1,6 @@
 module
 
+public import AcornVerif.Targets.RLComparators
 public import AcornContractsVerif.Targets.TrackBRung
 public import AcornContractsVerif.Targets.TrackBRungWitnesses
 
@@ -8,7 +9,7 @@ public import AcornContractsVerif.Targets.TrackBRungWitnesses
 namespace AcornVerif.Targets.TrackBPacTargets
 open Acorn Acorn.Features Acorn.Poly Acorn.Composition Acorn.Checkpoint
 open AcornVerif.PolyKernel AcornVerif.Comparators AcornVerif.Frame2 AcornVerif.NonInterference
-open AcornVerif.Targets.TrackBRung
+open AcornVerif.Targets.TrackBRung AcornVerif.Targets.RLComparators
 
 def pacTrapLen (δ : ℚ) : ℕ :=
   Nat.log 2 δ.den + 1
@@ -162,9 +163,39 @@ def pacTrapGoal (δ : ℚ) (idx : Option ℕ × ℕ)
   (tr (pacTrapLen δ)).1.2 = false ∧
   ((tr (pacTrapLen δ + 3)).2 = (tr (pacTrapLen δ)).2 ↔ idx.1 ≠ some (pacTrapLen δ + 1))
 
+def pacTrapFormat (k : ℕ) : Format (Fin (k + 4) × Bool × Option SensorWord) :=
+  (Format.fin (k + 4) (k + 4)).pair (Format.bool.pair sensorWordFormat.option)
+
+def pacTrapFormat_boundedExact (k : ℕ) : (pacTrapFormat k).BoundedExact :=
+  Format.pair_boundedExact
+    (Format.fin_boundedExact (k + 4) (k + 4)
+      (Nat.le_of_lt (Nat.lt_of_lt_of_le Nat.lt_two_pow_self
+        (Nat.pow_le_pow_left (by decide : 2 ≤ 256) (k + 4)))))
+    (Format.pair_boundedExact Format.bool_boundedExact
+      (Format.option_boundedExact sensorWordFormat_boundedExact))
+
+def pacTrapBounds (k : ℕ) : CodecResourceBounds :=
+  (pacTrapFormat_boundedExact k).bounds
+
+theorem pacTrapBounds_maxBytes (k : ℕ) : (pacTrapBounds k).maxBytes = k + 22 := by
+  simp only [pacTrapBounds, pacTrapFormat_boundedExact, Format.pair_boundedExact,
+    Format.fin_boundedExact, Format.bool_boundedExact, Format.option_boundedExact,
+    sensorWordFormat_boundedExact, Format.map_boundedExact, Format.ofCodecBounded,
+    u64Codec_boundedCanonical, CodecResourceBounds.pair, CodecResourceBounds.wrap,
+    CodecResourceBounds.fixedBytes, CodecResourceBounds.taggedOption]
+
 theorem pacConstWithin (δ : ℚ) :
-    PolyCodecWithin perceivingConstAgent0 (pacTrapLen δ + 22) 3 3 (pacTrapLen δ + 22) :=
-  ⟨Unit, unitExactCodec, Nat.zero_le _, by decide, by decide, Nat.zero_le _, le_rfl⟩
+    PolyCodecWithin perceivingConstAgent0
+      (pacTrapBounds (pacTrapLen δ)).maxBytes
+      (pacTrapBounds (pacTrapLen δ)).maxEncodeSteps
+      (pacTrapBounds (pacTrapLen δ)).maxDecodeSteps
+      (pacTrapBounds (pacTrapLen δ)).maxHeapBytes := by
+  have hBytes := pacTrapBounds_maxBytes (pacTrapLen δ)
+  have hEnc := (pacTrapBounds (pacTrapLen δ)).encodeNonTrivial
+  have hDec := (pacTrapBounds (pacTrapLen δ)).decodeNonTrivial
+  have hU1 : unitExactCodec.budget.encodeWorkBound = 1 := rfl
+  have hU2 : unitExactCodec.budget.decodeWorkBound = 1 := rfl
+  exact ⟨Unit, unitExactCodec, Nat.zero_le _, by omega, by omega, Nat.zero_le _, le_rfl⟩
 
 def trackBPacHighProbSpec : TrackBPacHighProbSpec perceivingPolyInterface where
   scope := .monolithicTrackB
@@ -184,11 +215,11 @@ def trackBPacHighProbSpec : TrackBPacHighProbSpec perceivingPolyInterface where
   maxFailBoundLtOne := quarter_bounds.2.2
   Seed := fun δ => Fin (2 ^ pacTrapLen δ)
   dist := fun δ _ _ => uniformFinDist (2 ^ pacTrapLen δ) (Nat.two_pow_pos (pacTrapLen δ))
-  maxBytes := fun δ => pacTrapLen δ + 22
-  maxEncodeWork := fun _ => 3
-  maxDecodeWork := fun _ => 3
-  maxMemoryBytes := fun δ => pacTrapLen δ + 22
-  maxWorkPerStep := fun _ => 1
+  maxBytes := fun δ => (pacTrapBounds (pacTrapLen δ)).maxBytes
+  maxEncodeWork := fun δ => (pacTrapBounds (pacTrapLen δ)).maxEncodeSteps
+  maxDecodeWork := fun δ => (pacTrapBounds (pacTrapLen δ)).maxDecodeSteps
+  maxMemoryBytes := fun δ => (pacTrapBounds (pacTrapLen δ)).maxHeapBytes
+  maxWorkPerStep := fun δ => pacTrapLen δ + 16
   cutoff := pacTrapLen
   freezeWindow := fun _ => 0
   cutoffPos := fun δ _ _ => pacTrapLen_pos δ
@@ -211,7 +242,7 @@ def trackBPacHighProbSpec : TrackBPacHighProbSpec perceivingPolyInterface where
       wire := fun _ _ => perceivingConstAgent0
       within := fun _ _ => pacConstWithin δ }
 
-def trackB_pacHighProb : Prop :=
+def trackB_pacHighProb_witness : Prop :=
   ∃ candidate : ∀ δ, TrackBCandidate (trackBPacHighProbSpec.Seed δ) perceivingPolyInterface,
     TrackBPacHighProbStatement trackBPacHighProbSpec candidate
 
@@ -241,51 +272,8 @@ def pacTrapLearner (k : ℕ) (seed : Fin (2 ^ k)) : PolyAgent perceivingPolyInte
     (chooseLegal percept.available chosen, (nextStep, nextFlag, nextTok))
   legal _ percept := chooseLegal_allowed percept.available _
 
-def pacTrapCodec (k : ℕ) : ExactCodec (Fin (k + 4) × Bool × Option SensorWord) Unit where
-  format := (Format.fin (k + 4) (k + 4)).pair (Format.bool.pair sensorWordFormat.option)
-  exact := Format.pair_exact
-    (Format.fin_exact (k + 4) (k + 4)
-      (Nat.le_of_lt (Nat.lt_of_lt_of_le Nat.lt_two_pow_self
-        (Nat.pow_le_pow_left (by decide : 2 ≤ 256) (k + 4)))))
-    (Format.pair_exact Format.bool_exact (Format.option_exact sensorWordFormat_exact))
-  budget :=
-    { maxBytes := k + 22
-      encodeWorkBound := 3
-      decodeWorkBound := 3
-      memoryBoundBytes := k + 22 }
-  encodedBounded mem := by
-    rcases mem with ⟨step, flag, tok⟩
-    have hFinLen : ((Format.fin (k + 4) (k + 4)).encode step).length = k + 4 := by
-      simp [Format.fin, Format.filterMap, Codec.format, wordCodec, encodeNat_length]
-    have hBoolLen : (Format.bool.encode flag).length = 1 := by cases flag <;> rfl
-    have hOptLen : (sensorWordFormat.option.encode tok).length ≤ 17 := by
-      cases tok with
-      | none => decide
-      | some w => simp [Format.option, sensorWordFormat_length]
-    simp only [Format.pair, List.length_append, hFinLen, hBoolLen]
-    omega
-  encodeCosted mem :=
-    CostedWith.charge () (CostedWith.charge ()
-      (CostedWith.op ()
-        (((Format.fin (k + 4) (k + 4)).pair
-          (Format.bool.pair sensorWordFormat.option)).encode mem)))
-  decodeCosted bytes :=
-    CostedWith.charge () (CostedWith.charge ()
-      (CostedWith.op ()
-        (((Format.fin (k + 4) (k + 4)).pair
-          (Format.bool.pair sensorWordFormat.option)).decode bytes)))
-  encodeMatches _ :=
-    (CostedWith.charge_val () _).trans ((CostedWith.charge_val () _).trans (CostedWith.op_val () _))
-  decodeMatches _ :=
-    (CostedWith.charge_val () _).trans ((CostedWith.charge_val () _).trans (CostedWith.op_val () _))
-  encodeWork κ := κ () + (κ () + κ ())
-  decodeWork κ := κ () + (κ () + κ ())
-  encodeWithin κ _ :=
-    CostedWith.charge_within (CostedWith.charge_within (CostedWith.op_within () _ κ))
-  decodeWithin κ _ :=
-    CostedWith.charge_within (CostedWith.charge_within (CostedWith.op_within () _ κ))
-  encodeUnitBound := le_rfl
-  decodeUnitBound := le_rfl
+def pacTrapCodec (k : ℕ) : ExactCodec (Fin (k + 4) × Bool × Option SensorWord) Unit :=
+  exactCodecOfBounded (pacTrapFormat_boundedExact k)
 
 private theorem pacTrapWorld_state_fst (idx : Option ℕ × ℕ)
     (π : ActionPerm perceivingPolyInterface.maxActions.word.toNat)
@@ -489,14 +477,15 @@ def trackBPacCandidate :
     costSite := Unit
     codec := fun _ => pacTrapCodec (pacTrapLen δ)
     actCosted := fun s mem percept =>
-      CostedWith.op () ((pacTrapLearner (pacTrapLen δ) s).act mem percept)
+      chargeWork (pacTrapLen δ + 8) ((pacTrapLearner (pacTrapLen δ) s).act mem percept)
     actMatches := fun s mem percept =>
-      CostedWith.op_val () ((pacTrapLearner (pacTrapLen δ) s).act mem percept)
-    stepWork := fun _ κ => κ ()
+      chargeWork_val (pacTrapLen δ + 8) ((pacTrapLearner (pacTrapLen δ) s).act mem percept)
+    stepWork := fun _ κ => (pacTrapLen δ + 8) * κ ()
     stepWithin := fun s κ mem percept =>
-      CostedWith.op_within () ((pacTrapLearner (pacTrapLen δ) s).act mem percept) κ }
+      chargeWork_within (pacTrapLen δ + 8)
+        ((pacTrapLearner (pacTrapLen δ) s).act mem percept) κ }
 
-theorem trackB_pacHighProb_inhabited : trackB_pacHighProb := by
+theorem trackB_pacHighProb_witness_inhabited : trackB_pacHighProb_witness := by
   have hConstFree : PolyExperienceFree perceivingConstAgent0 := ⟨id, fun _ _ => rfl⟩
   have hJointFailIff : ∀ (δ : ℚ)
       (π : ActionPerm perceivingPolyInterface.maxActions.word.toNat)
@@ -731,7 +720,8 @@ theorem trackB_pacHighProb_inhabited : trackB_pacHighProb := by
           beforeHorizon := trackBPacHighProbSpec.beforeHorizon δ hPos hLe
           candidateMeets := hJoint.toMeets
           candidateWithin := fun _ =>
-            ⟨Unit, pacTrapCodec (pacTrapLen δ), le_rfl, le_rfl, le_rfl, le_rfl, le_rfl⟩
+            ⟨Unit, pacTrapCodec (pacTrapLen δ), le_rfl, le_rfl, le_rfl, le_rfl,
+              (pacTrapBounds (pacTrapLen δ)).bytesLeHeap⟩
           beatsUnionRivalMixture := fun _ rivalDist rival hMix hMet => by
             have h0 := hMet (none, 0)
             have h1 := hMet (some (pacTrapLen δ + 1), 0)
@@ -764,8 +754,11 @@ theorem trackB_pacHighProb_inhabited : trackB_pacHighProb := by
           nonDecomposable := fun h => Frame2Scope.noConfusion h
           nonFactorized := fun h => Frame2Scope.noConfusion h }
       jointRelabelInvariant := hJoint
-      codecWithin := fun _ => ⟨le_rfl, le_rfl, le_rfl, le_rfl, le_rfl⟩
-      stepWorkWithin := fun _ => le_rfl }
+      codecWithin := fun _ =>
+        ⟨le_rfl, le_rfl, le_rfl, le_rfl, (pacTrapBounds (pacTrapLen δ)).bytesLeHeap⟩
+      stepWorkWithin := fun _ => by
+        change (pacTrapLen δ + 8) * 1 ≤ pacTrapLen δ + 16
+        omega }
 
 theorem trackB_pacHighProb_nonCollapsing :
     (∀ N : ℕ, ∃ δ : ℚ, 0 < δ ∧ δ ≤ trackBPacHighProbSpec.maxFailBound ∧
@@ -857,5 +850,31 @@ theorem trackB_pacHighProb_nonCollapsing :
       hMet.1
     rw [hTrue] at hFalse
     exact Bool.noConfusion hFalse
+
+def trackB_pacHighProb_certified : Prop :=
+  trackB_pacHighProb_witness ∧
+  (∀ N : ℕ, ∃ δ : ℚ, 0 < δ ∧ δ ≤ trackBPacHighProbSpec.maxFailBound ∧
+    N ≤ trackBPacHighProbSpec.horizon δ) ∧
+  (∀ (δ : ℚ), 0 < δ → δ ≤ trackBPacHighProbSpec.maxFailBound →
+    ∀ det : PolyAgent perceivingPolyInterface,
+      ∃ i : pacTrapClass.Index,
+        ¬ pacTrapGoal δ i (polyTraceOf (pacTrapWorld i) det (0, true))) ∧
+  (∀ δ : ℚ,
+    trackBPacHighProbSpec.maxBytes δ = pacTrapLen δ + 22 ∧
+    trackBPacHighProbSpec.maxBytes δ ≤ trackBPacHighProbSpec.maxEncodeWork δ ∧
+    trackBPacHighProbSpec.maxBytes δ ≤ trackBPacHighProbSpec.maxDecodeWork δ ∧
+    trackBPacHighProbSpec.maxBytes δ ≤ trackBPacHighProbSpec.maxMemoryBytes δ ∧
+    pacTrapLen δ + 16 ≤ trackBPacHighProbSpec.maxWorkPerStep δ)
+
+theorem trackB_pacHighProb_certified_holds : trackB_pacHighProb_certified :=
+  ⟨trackB_pacHighProb_witness_inhabited,
+    trackB_pacHighProb_nonCollapsing.1,
+    trackB_pacHighProb_nonCollapsing.2,
+    fun δ =>
+      ⟨pacTrapBounds_maxBytes (pacTrapLen δ),
+        (pacTrapBounds (pacTrapLen δ)).encodeNonTrivial,
+        (pacTrapBounds (pacTrapLen δ)).decodeNonTrivial,
+        (pacTrapBounds (pacTrapLen δ)).bytesLeHeap,
+        le_rfl⟩⟩
 
 end AcornVerif.Targets.TrackBPacTargets

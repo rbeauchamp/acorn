@@ -109,7 +109,25 @@ def anchors : Array (Name × Name × Name) := #[
   (`AcornContractsVerif.WireCodec, `AcornVerif.WireCodec.acorn_tier0Conformance,
     `Acorn.Wire.Session.handlePayload),
   (`AcornContractsVerif.WireCodec, `AcornVerif.WireCodec.acorn_tier0Conformance,
-    `Acorn.Wire.Session.openPayload)
+    `Acorn.Wire.Session.openPayload),
+  (`AcornVerif.Targets.Layer0Certificates,
+    `AcornVerif.Targets.Layer0Certificates.executedAgent_act_preserves_keepsOnly,
+    `Acorn.Handcrafted.Agent.actOrdered),
+  (`AcornVerif.Targets.Layer0Certificates,
+    `AcornVerif.Targets.Layer0Certificates.executedPrimitiveClock_weight_certified,
+    `Acorn.Handcrafted.Agent.initial),
+  (`AcornVerif.Targets.Layer0Certificates,
+    `AcornVerif.Targets.Layer0Certificates.executedPrimitiveClock_weight_certified,
+    `Acorn.Handcrafted.Grid.interface),
+  (`AcornVerif.Targets.Layer0Certificates,
+    `AcornVerif.Targets.Layer0Certificates.polyGridComparator_budget_certified,
+    `Acorn.Checkpoint.CodecResourceBounds.maxBytes),
+  (`AcornVerif.Targets.Layer0Certificates,
+    `AcornVerif.Targets.Layer0Certificates.polyGridComparator_budget_certified,
+    `Acorn.Checkpoint.CodecResourceBounds.maxEncodeSteps),
+  (`AcornVerif.Targets.Layer0Certificates,
+    `AcornVerif.Targets.Layer0Certificates.polyGridComparator_budget_certified,
+    `Acorn.Checkpoint.CodecResourceBounds.maxDecodeSteps)
 ]
 
 end AcornOwnership.Verif

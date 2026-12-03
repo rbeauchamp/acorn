@@ -8,10 +8,10 @@ public import AcornContractsVerif.KernelPersistence
 @[expose] public section
 
 namespace AcornVerif.Targets.ExecutedKeepsOnly
-open Acorn Acorn.Features Acorn.Handcrafted Acorn.Composition
+open Acorn Acorn.Features Acorn.Handcrafted Acorn.Composition Acorn.SwiftTd
 open AcornVerif.Kernel AcornVerif.Comparators
 open AcornVerif.CurrentGridWorld AcornVerif.CurrentAccounting AcornVerif.CurrentHostLoop
-open AcornVerif.CurrentFirstCredit
+open AcornVerif.CurrentFirstCredit AcornVerif.CurrentCreditHorizon
 
 variable {interface : Interface} {profile : FeatureProfile} {config : Features.Config}
   {criterion : Criterion} {dimension : Dimension} {planning : PlanningSelection}
@@ -378,6 +378,23 @@ theorem admitProgressWithClock_self (progress : Progress config) :
   unfold admitProgressWithClock progressWithoutClockOf
   rw [dite_eq_left ⟨progress.born, progress.recent⟩]
 
+def referencesWithoutDecision {discounts : List Discount} {activation exploration decision : Type}
+    (refs : TemporalReferences dimension discounts activation exploration decision) :
+    TemporalReferences dimension discounts activation exploration Unit :=
+  { refs with lastDecision := () }
+
+def restoreDecision {discounts : List Discount} {activation exploration decision : Type}
+    (refs : TemporalReferences dimension discounts activation exploration Unit)
+    (last : decision) :
+    TemporalReferences dimension discounts activation exploration decision :=
+  { refs with lastDecision := last }
+
+theorem restoreDecision_without {discounts : List Discount} {activation exploration decision : Type}
+    (refs : TemporalReferences dimension discounts activation exploration decision) :
+    restoreDecision (referencesWithoutDecision refs) refs.lastDecision = refs := by
+  cases refs
+  rfl
+
 structure PrimitiveClockLearned (interface : Interface) (profile : FeatureProfile)
     (config : Features.Config) (criterion : Criterion) (dimension : Dimension) where
   progressCore : ProgressWithoutClock config
@@ -385,7 +402,7 @@ structure PrimitiveClockLearned (interface : Interface) (profile : FeatureProfil
   references : TemporalReferences dimension interface.layout
     (OptionActivation (profile.mode != .frozen))
     (CommittedRun interface.actions (profile.mode != .frozen))
-    (Option (TemporalDecision interface.actions))
+    Unit
   credit : PrimitiveCredit
   creditMatches : creditKind credit = profile.credit
   average : AverageRewardTracker
@@ -396,24 +413,25 @@ def primitiveClockLearnedOf
     PrimitiveClockLearned interface profile config criterion dimension where
   progressCore := progressWithoutClockOf state.control.runtime.lifecycle.representation.progress
   consumers := state.control.runtime.lifecycle.consumers
-  references := state.control.runtime.references
+  references := referencesWithoutDecision state.control.runtime.references
   credit := state.control.credit
   creditMatches := state.control.creditMatches
   average := state.control.average
   rate := state.control.rate
 
 def rebuildExecutedLearned (clock : UInt64)
+    (lastDecision : Option (TemporalDecision interface.actions))
     (learned : PrimitiveClockLearned interface profile config criterion dimension) :
     Option (ExecutedLearned interface profile config criterion dimension) :=
   (admitProgressWithClock clock learned.progressCore).map fun progress =>
     ⟨⟨⟨Representation.restore interface.symbols progress, learned.consumers⟩,
-        learned.references⟩,
+        restoreDecision learned.references lastDecision⟩,
       learned.credit, learned.creditMatches, learned.average, learned.rate⟩
 
 theorem rebuildExecutedLearned_self
     (state : Agent interface profile config criterion dimension planning) :
-    rebuildExecutedLearned state.clock (primitiveClockLearnedOf state) =
-      some (executedLearnedOf state) := by
+    rebuildExecutedLearned state.clock state.control.runtime.references.lastDecision
+      (primitiveClockLearnedOf state) = some (executedLearnedOf state) := by
   cases state with
   | mk control aligned episodes =>
     cases control with
@@ -427,50 +445,79 @@ theorem rebuildExecutedLearned_self
             subst identity
             unfold rebuildExecutedLearned primitiveClockLearnedOf Agent.clock
             rw [admitProgressWithClock_self]
+            simp only [Option.map_some, restoreDecision_without]
             rfl
 
+abbrev PrimitiveClockAux (interface : Interface) : Type :=
+  UInt64 × Option (TemporalDecision interface.actions) × Lifetime.Stats interface.layout
+
+def primitiveClockAuxOf (state : Agent interface profile config criterion dimension planning) :
+    PrimitiveClockAux interface :=
+  (state.clock, state.control.runtime.references.lastDecision, state.control.lifetime)
+
 def primitiveClockAuxLaw (planning : PlanningSelection)
-    (named : UInt64 × Lifetime.Stats interface.layout)
+    (named : PrimitiveClockAux interface)
     (learned : PrimitiveClockLearned interface profile config criterion dimension)
     (percept : Percept interface) :
-    UInt64 × Lifetime.Stats interface.layout :=
+    PrimitiveClockAux interface :=
   (advanceClock named.1,
-    match rebuildExecutedLearned named.1 learned with
-    | some full => orderedLifetimeLaw .learnThenAct planning named.2 full percept
-    | none => named.2)
+    match rebuildExecutedLearned named.1 named.2.1 learned with
+    | some full =>
+      match stepControlOrdered .learnThenAct planning
+          (executedControlOf full named.2.2) percept with
+      | some next => next.runtime.references.lastDecision
+      | none => named.2.1
+    | none => named.2.1,
+    match rebuildExecutedLearned named.1 named.2.1 learned with
+    | some full => orderedLifetimeLaw .learnThenAct planning named.2.2 full percept
+    | none => named.2.2)
 
 theorem primitiveClockAuxLaw_clock_autonomous (planning : PlanningSelection)
-    (named : UInt64 × Lifetime.Stats interface.layout)
+    (named : PrimitiveClockAux interface)
     (learned : PrimitiveClockLearned interface profile config criterion dimension)
     (percept : Percept interface) :
     (primitiveClockAuxLaw planning named learned percept).1 = advanceClock named.1 := rfl
 
 theorem primitiveClock_sealed
     {left right : Agent interface profile config criterion dimension planning}
-    (same : (primitiveClockLearnedOf left, (left.clock, left.control.lifetime)) =
-      (primitiveClockLearnedOf right, (right.clock, right.control.lifetime))) :
+    (same : (primitiveClockLearnedOf left, primitiveClockAuxOf left) =
+      (primitiveClockLearnedOf right, primitiveClockAuxOf right)) :
     left = right := by
   have hL : primitiveClockLearnedOf left = primitiveClockLearnedOf right := congrArg Prod.fst same
-  have hPair : (left.clock, left.control.lifetime) = (right.clock, right.control.lifetime) :=
-    congrArg Prod.snd same
-  have hClock : left.clock = right.clock := congrArg Prod.fst hPair
-  have hLt : left.control.lifetime = right.control.lifetime := congrArg Prod.snd hPair
+  have hAux : primitiveClockAuxOf left = primitiveClockAuxOf right := congrArg Prod.snd same
+  have hClock : left.clock = right.clock := congrArg Prod.fst hAux
+  have hDec : left.control.runtime.references.lastDecision =
+      right.control.runtime.references.lastDecision :=
+    congrArg (fun a => a.2.1) hAux
+  have hLt : left.control.lifetime = right.control.lifetime :=
+    congrArg (fun a => a.2.2) hAux
   have hFull : executedLearnedOf left = executedLearnedOf right := by
     have hRebuild :
         some (executedLearnedOf left) = some (executedLearnedOf right) := by
-      rw [← rebuildExecutedLearned_self left, ← rebuildExecutedLearned_self right, hClock, hL]
+      rw [← rebuildExecutedLearned_self left, ← rebuildExecutedLearned_self right,
+        hClock, hDec, hL]
     exact Option.some.inj hRebuild
   exact executedLearned_sealed (Prod.ext hFull hLt)
+
+theorem retire_lastDecision
+    (state : Agent interface profile config criterion dimension planning)
+    (active : Vector Bool config.units.count) :
+    (state.retire active).control.runtime.references.lastDecision =
+      state.control.runtime.references.lastDecision := by
+  unfold Agent.retire
+  split
+  · rfl
+  · exact congrArg (·.lastDecision) (state.control.runtime.retire_references active)
 
 def executedPrimitiveClock_keepsOnly
     (state : Agent interface profile config criterion dimension planning)
     (primitive : profile.usesHierarchy = false) :
     KeepsOnly (executedAgent state)
       (PrimitiveClockLearned interface profile config criterion dimension)
-      (UInt64 × Lifetime.Stats interface.layout)
+      (PrimitiveClockAux interface)
       (primitiveClockAuxLaw planning) where
   learned := primitiveClockLearnedOf
-  named := fun memory => (memory.clock, memory.control.lifetime)
+  named := primitiveClockAuxOf
   isSealed := fun _ _ same => primitiveClock_sealed same
   lawful := fun memory percept => by
     let m : Agent interface profile config criterion dimension planning := memory
@@ -478,13 +525,27 @@ def executedPrimitiveClock_keepsOnly
     · change (m.act percept).1.clock = advanceClock m.clock
       rw [Agent.act_parts]
       exact (step_clock m primitive percept).2
-    · change (m.act percept).1.control.lifetime =
-        (primitiveClockAuxLaw planning (m.clock, m.control.lifetime)
-          (primitiveClockLearnedOf m) percept).2
-      unfold primitiveClockAuxLaw
-      dsimp only
-      rw [rebuildExecutedLearned_self m]
-      exact (executedAgent_keepsOnly state).lawful m percept
+    · apply Prod.ext
+      · change (m.act percept).1.control.runtime.references.lastDecision =
+          (primitiveClockAuxLaw planning (primitiveClockAuxOf m)
+            (primitiveClockLearnedOf m) percept).2.1
+        unfold primitiveClockAuxLaw primitiveClockAuxOf
+        dsimp only
+        rw [rebuildExecutedLearned_self m]
+        dsimp only
+        rw [executedControlOf_self m,
+          stepControlOrdered_eq_chosen m .learnThenAct percept, Agent.act_parts]
+        dsimp only
+        change ((m.choose .learnThenAct percept).learn).control.runtime.references.lastDecision = _
+        unfold Chosen.learn
+        exact retire_lastDecision (m.choose .learnThenAct percept).learned _
+      · change (m.act percept).1.control.lifetime =
+          (primitiveClockAuxLaw planning (primitiveClockAuxOf m)
+            (primitiveClockLearnedOf m) percept).2.2
+        unfold primitiveClockAuxLaw primitiveClockAuxOf
+        dsimp only
+        rw [rebuildExecutedLearned_self m]
+        exact (executedAgent_keepsOnly state).lawful m percept
 
 theorem executedPrimitiveClock_clock_at
     (state : Agent interface profile config criterion dimension planning)
@@ -510,56 +571,182 @@ theorem executedAgent_declaresNothing_vacuous
     CounterfactuallyFrozen (declaresNothing (executedAgent state)) state :=
   fun _ _ => rfl
 
-theorem retire_lastDecision
-    (state : Agent interface profile config criterion dimension planning)
-    (active : Vector Bool config.units.count) :
-    (state.retire active).control.runtime.references.lastDecision =
-      state.control.runtime.references.lastDecision := by
-  unfold Agent.retire
-  split
-  · rfl
-  · exact congrArg (·.lastDecision) (state.control.runtime.retire_references active)
-
-theorem learn_lastDecision
-    (selected : TemporalControl interface profile config criterion dimension)
-    (features : SwiftTd.ActiveSet dimension) (obs : Frame interface) (reward : Binary32)
-    (goal : Bool) (decision : TemporalDecision interface.actions) :
-    (selected.learn features obs reward goal decision).runtime.references.lastDecision =
-      some decision := by
-  unfold TemporalControl.learn
-  dsimp only
-  rw [TemporalControl.finish_eq]
-
-theorem executedPrimitiveClock_initial_not_counterfactuallyFrozen
-    (primitive : profile.usesHierarchy = false) (percept : Percept interface) :
-    let init := Agent.initial interface profile config criterion dimension planning
-    ¬ CounterfactuallyFrozen (executedPrimitiveClock_keepsOnly init primitive) init := by
-  intro init hFrozen
-  have hStep1 :
-      primitiveClockLearnedOf (init.act percept).1 = primitiveClockLearnedOf init :=
-    hFrozen (fun _ => percept) 1
-  have hRef :
-      ((init.act percept).1).control.runtime.references.lastDecision =
-        init.control.runtime.references.lastDecision :=
-    congrArg (fun l : PrimitiveClockLearned interface profile config criterion dimension =>
-      l.references.lastDecision) hStep1
-  rw [Agent.act_parts] at hRef
-  change ((init.choose .learnThenAct percept).learn).control.runtime.references.lastDecision = none
-    at hRef
-  unfold Chosen.learn Chosen.learned at hRef
-  rw [retire_lastDecision, learn_lastDecision] at hRef
-  cases hRef
-
 def gridBlankPercept : Percept Grid.interface :=
   Grid.percept .complete CurrentGridWorld.blank .zero false
 
-theorem executedGrid_primitive_not_counterfactuallyFrozen
-    (profile : FeatureProfile) (config : Features.Config) (criterion : Criterion)
+def gridCreditWord : SensorWord := ⟨0, 0⟩
+
+def gridCreditFrame : Frame Grid.interface where
+  words := [gridCreditWord]
+  bounded := show 1 ≤ Grid.interface.words by decide
+  clear := fun w hw => by
+    simp only [List.mem_singleton] at hw
+    subst hw
+    decide
+  symbols := gridBlankPercept.frame.symbols
+  signals := gridBlankPercept.frame.signals
+  potentials := gridBlankPercept.frame.potentials
+  achieved := false
+
+def gridSilentCreditPercept : Percept Grid.interface :=
+  ⟨gridCreditFrame, .zero⟩
+
+def gridPaidCreditPercept : Percept Grid.interface :=
+  ⟨gridCreditFrame, .one⟩
+
+abbrev gridCreditWorld : Kernel.World Grid.interface where
+  State := ℕ
+  step s _ := s + 1
+  percept s := if s = 0 then gridSilentCreditPercept else gridPaidCreditPercept
+
+private theorem gridCreditWorld_stateAt (agent : Kernel.Agent Grid.interface) :
+    ∀ t : ℕ, Kernel.stateAt gridCreditWorld agent 0 t = t
+  | 0 => rfl
+  | t + 1 => by
+    change Kernel.stateAt gridCreditWorld agent 0 t + 1 = t + 1
+    rw [gridCreditWorld_stateAt agent t]
+
+private theorem driven_perceptAt_eq {iface : Interface} (world : Kernel.World iface)
+    (agent : Kernel.Agent iface) (start : world.State) :
+    ∀ t : ℕ, Kernel.driven agent (Kernel.perceptAt world agent start) t =
+      Kernel.memoryAt world agent start t
+  | 0 => rfl
+  | t + 1 => by
+    change (agent.act (Kernel.driven agent (Kernel.perceptAt world agent start) t)
+      (Kernel.perceptAt world agent start t)).2 =
+      (agent.act (Kernel.memoryAt world agent start t)
+        (Kernel.perceptAt world agent start t)).2
+    rw [driven_perceptAt_eq world agent start t]
+
+private theorem initial_control_weight_zero (profile : FeatureProfile) (config : Features.Config)
     (dimension : Dimension) (planning : PlanningSelection)
-    (primitive : profile.usesHierarchy = false) :
-    let init := Agent.initial Grid.interface profile config criterion dimension planning
-    ¬ CounterfactuallyFrozen (executedPrimitiveClock_keepsOnly init primitive) init :=
-  executedPrimitiveClock_initial_not_counterfactuallyFrozen primitive gridBlankPercept
+    (row : Action Grid.interface.actions.word.toNat) (slot : FeatIdx dimension) :
+    (((controlOf (Agent.initial Grid.interface profile config .discounted dimension
+      planning)).learners.get row).state.weights.get slot).value = Binary32.zero := by
+  change (((Controller.initial (Criterion.discounted.config .control) dimension
+    Grid.interface.actions.word.toNat).learners.get row).state.weights.get slot).value =
+      Binary32.zero
+  have hRow : (Controller.initial (Criterion.discounted.config .control) dimension
+      Grid.interface.actions.word.toNat).learners.get row =
+      Managed.initial (Criterion.discounted.config .control) dimension := by
+    change (Vector.ofFn fun _ => Managed.initial _ dimension).get row = _
+    rw [CurrentLearner.vector_get, Vector.getElem_ofFn]
+  rw [hRow]
+  change ((Vector.replicate dimension.capacity (⟨⟨Binary32.zero, by decide⟩⟩ : Weight _)).get
+    slot).value = Binary32.zero
+  rw [CurrentLearner.vector_get, Vector.getElem_replicate]
+  rfl
+
+theorem executedGrid_primitive_weight_moves
+    (profile : FeatureProfile) (config : Features.Config) (dimension : Dimension)
+    (planning : PlanningSelection) (primitive : profile.usesHierarchy = false)
+    (perStep : profile.credit = .perStep) (mature : 2 ≤ config.tester.maturity)
+    (smallDim : dimension.capacity ≤ 1900) :
+    let init := Agent.initial Grid.interface profile config .discounted dimension planning
+    let mem2 := Kernel.memoryAt gridCreditWorld (executedAgent init) 0 2
+    let row := (laidAt init gridCreditWorld 0 0).row
+    let slot := FeatIdx.fromHash dimension
+      (Rng.hash3 (config.seed ^^^ (0 : Nat).toUInt64)
+        gridCreditWord.channel gridCreditWord.value)
+    0 < CurrentArithmetic.numerical32 (((controlOf mem2).learners.get row).state.weights.get
+      slot).value ∧
+      (primitiveClockLearnedOf mem2).consumers.control ≠
+        (primitiveClockLearnedOf init).consumers.control := by
+  intro init mem2 row slot
+  have hSlotMem : slot ∈ (laidAt init gridCreditWorld 0 0).features.indices := by
+    have hPer0 : Kernel.perceptAt gridCreditWorld (executedAgent init) 0 0 =
+        gridSilentCreditPercept := rfl
+    have hFeatEq : (laidAt init gridCreditWorld 0 0).features =
+        encode dimension init.advanceClock.control.runtime.lifecycle.representation.bank
+          (gridSilentCreditPercept.frame.words ++
+            feedbackWords Grid.interface.feedback Grid.interface.layout
+              init.advanceClock.control.runtime.references.demonPredictions.words 0)
+          gridSilentCreditPercept.frame.symbols := by
+      unfold laidAt
+      rw [hPer0]
+      change (init.choose .learnThenAct gridSilentCreditPercept).features = _
+      have hChosen :=
+        (init.choose_selected .learnThenAct (by decide) gridSilentCreditPercept).2.2.2.1
+      rw [hChosen, (init.advanceClock.frame gridSilentCreditPercept.frame).fresh,
+        init.advanceClock.words_def gridSilentCreditPercept.frame]
+    rw [hFeatEq, encode_membership, rawEncode, rawEncodeWith_def, tiledFeatures_def,
+      List.mem_append]
+    left
+    refine List.mem_flatMap.mpr ⟨0, List.mem_range.mpr config.tilingsPositive, ?_⟩
+    refine List.mem_map.mpr ⟨gridCreditWord,
+      List.mem_append_left _ (List.mem_singleton.mpr rfl), rfl⟩
+  have hSilent : ∀ time, time ≤ 0 + 0 →
+      (Kernel.perceptAt gridCreditWorld (executedAgent init) 0 time).reward = .zero := by
+    intro time ht
+    have hZ : time = 0 := by omega
+    subst hZ
+    rfl
+  have hPays :
+      (Kernel.perceptAt gridCreditWorld (executedAgent init) 0 (0 + 1 + 0)).reward = .one := by
+    change (gridCreditWorld.percept
+      (Kernel.stateAt gridCreditWorld (executedAgent init) 0 1)).reward = .one
+    rw [gridCreditWorld_stateAt (executedAgent init) 1]
+    rfl
+  have hFits : ∀ time, time ≤ 0 + 0 →
+      (laidAt init gridCreditWorld 0 time).features.indices.length ≤ 1999 := fun time _ =>
+    Nat.le_trans (CurrentLearner.active_cardinality _) (by omega)
+  have hFits0 : (laidAt init gridCreditWorld 0 0).features.indices.length ≤ 1900 :=
+    Nat.le_trans (CurrentLearner.active_cardinality _) smallDim
+  have hWeight := loop_first_credit primitive perStep planning gridCreditWorld 0 0 0 (by decide)
+    mature hSilent hPays hFits hFits0 slot hSlotMem
+  have hPos : 0 < CurrentArithmetic.numerical32
+      (((controlOf mem2).learners.get row).state.weights.get slot).value :=
+    lt_of_lt_of_le (CurrentCreditHorizon.lowChain_positive .discounted 0 (by decide)) hWeight
+  refine ⟨hPos, fun hEq => ?_⟩
+  have hW0 : (((controlOf init).learners.get row).state.weights.get slot).value = Binary32.zero :=
+    initial_control_weight_zero profile config dimension planning row slot
+  have hCtrlEq : controlOf mem2 = controlOf init := hEq
+  rw [hCtrlEq, hW0, CurrentCreditHorizon.zero_value] at hPos
+  exact lt_irrefl 0 hPos
+
+theorem executedGrid_primitive_not_counterfactuallyFrozen
+    (profile : FeatureProfile) (config : Features.Config) (dimension : Dimension)
+    (planning : PlanningSelection) (primitive : profile.usesHierarchy = false)
+    (perStep : profile.credit = .perStep) (mature : 2 ≤ config.tester.maturity)
+    (smallDim : dimension.capacity ≤ 1900) :
+    let init := Agent.initial Grid.interface profile config .discounted dimension planning
+    ¬ CounterfactuallyFrozen (executedPrimitiveClock_keepsOnly init primitive) init := by
+  intro init hFrozen
+  have hMove := executedGrid_primitive_weight_moves profile config dimension planning primitive
+    perStep mature smallDim
+  have hEq : primitiveClockLearnedOf
+      (Kernel.driven (executedAgent init)
+        (Kernel.perceptAt gridCreditWorld (executedAgent init) 0) 2) =
+      primitiveClockLearnedOf init :=
+    hFrozen (Kernel.perceptAt gridCreditWorld (executedAgent init) 0) 2
+  rw [driven_perceptAt_eq gridCreditWorld (executedAgent init) 0 2] at hEq
+  exact hMove.2 (congrArg (fun l => l.consumers.control) hEq)
+
+def gridPrimitiveProfile : FeatureProfile where
+  mode := .primitiveOnly
+  credit := .perStep
+  rate := .declared
+  subtasks := .learned
+
+def gridCreditConfig : Features.Config :=
+  ⟨1, 1, by decide, ⟨1, by decide, by decide⟩, ⟨1, by decide, by decide, 2, .zero, .zero⟩⟩
+
+def gridCreditDimension : Dimension :=
+  ⟨64, by decide, ⟨6, rfl⟩, by decide⟩
+
+theorem gridPrimitiveProfile_primitive : gridPrimitiveProfile.usesHierarchy = false := rfl
+
+theorem executedGrid_primitive_witness :
+    let init := Agent.initial Grid.interface gridPrimitiveProfile gridCreditConfig .discounted
+      gridCreditDimension .none
+    gridPrimitiveProfile.usesHierarchy = false ∧
+      gridPrimitiveProfile.mode ≠ .frozen ∧
+      ¬ CounterfactuallyFrozen
+        (executedPrimitiveClock_keepsOnly init gridPrimitiveProfile_primitive) init :=
+  ⟨gridPrimitiveProfile_primitive, by decide,
+    executedGrid_primitive_not_counterfactuallyFrozen gridPrimitiveProfile
+      gridCreditConfig gridCreditDimension .none gridPrimitiveProfile_primitive rfl
+      (by decide) (by decide)⟩
 
 def executed_keepsOnly_sealed : Prop :=
   (∀ {interface : Interface} {profile : FeatureProfile} {config : Features.Config}
@@ -578,15 +765,24 @@ def executed_keepsOnly_sealed : Prop :=
           Kernel.actionAt world (executedAgent second) start time) ∧
   (∀ (profile : FeatureProfile) (config : Features.Config) (criterion : Criterion)
       (dimension : Dimension) (planning : PlanningSelection)
-      (primitive : profile.usesHierarchy = false),
+      (_primitive : profile.usesHierarchy = false),
       let init := Agent.initial Grid.interface profile config criterion dimension planning
-      (∀ (named : UInt64 × Lifetime.Stats Grid.interface.layout)
+      (∀ (named : PrimitiveClockAux Grid.interface)
           (learned : PrimitiveClockLearned Grid.interface profile config criterion dimension)
           (percept : Percept Grid.interface),
           (primitiveClockAuxLaw planning named learned percept).1 = advanceClock named.1) ∧
       (∀ (world : Kernel.World Grid.interface) (start : world.State) (time : ℕ),
           (Kernel.memoryAt world (executedAgent init) start time).clock =
-            Kernel.advanced advanceClock init.clock time) ∧
+            Kernel.advanced advanceClock init.clock time)) ∧
+  (∀ (profile : FeatureProfile) (config : Features.Config) (dimension : Dimension)
+      (planning : PlanningSelection) (primitive : profile.usesHierarchy = false),
+      profile.credit = .perStep → 2 ≤ config.tester.maturity → dimension.capacity ≤ 1900 →
+      let init := Agent.initial Grid.interface profile config .discounted dimension planning
+      ¬ CounterfactuallyFrozen (executedPrimitiveClock_keepsOnly init primitive) init) ∧
+  (∃ (profile : FeatureProfile) (config : Features.Config) (dimension : Dimension)
+      (planning : PlanningSelection) (primitive : profile.usesHierarchy = false),
+      profile.mode ≠ .frozen ∧
+      let init := Agent.initial Grid.interface profile config .discounted dimension planning
       ¬ CounterfactuallyFrozen (executedPrimitiveClock_keepsOnly init primitive) init)
 
 theorem executed_keepsOnly_sealed_holds : executed_keepsOnly_sealed :=
@@ -596,7 +792,12 @@ theorem executed_keepsOnly_sealed_holds : executed_keepsOnly_sealed :=
     fun _ _ _ _ _ primitive =>
       ⟨fun named learned percept =>
           primitiveClockAuxLaw_clock_autonomous _ named learned percept,
-        fun world start time => executedPrimitiveClock_clock_at _ primitive world start time,
-        executedGrid_primitive_not_counterfactuallyFrozen _ _ _ _ _ primitive⟩⟩
+        fun world start time => executedPrimitiveClock_clock_at _ primitive world start time⟩,
+    fun profile config dimension planning primitive perStep mature smallDim =>
+      executedGrid_primitive_not_counterfactuallyFrozen profile config dimension planning
+        primitive perStep mature smallDim,
+    ⟨gridPrimitiveProfile, gridCreditConfig, gridCreditDimension, .none,
+      gridPrimitiveProfile_primitive,
+      executedGrid_primitive_witness.2.1, executedGrid_primitive_witness.2.2⟩⟩
 
 end AcornVerif.Targets.ExecutedKeepsOnly

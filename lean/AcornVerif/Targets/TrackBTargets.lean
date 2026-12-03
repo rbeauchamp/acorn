@@ -11,11 +11,6 @@ open Acorn Acorn.Features Acorn.Poly Acorn.Composition Acorn.Checkpoint
 open AcornVerif.PolyKernel AcornVerif.Comparators AcornVerif.Frame2 AcornVerif.NonInterference
 open AcornVerif.Targets.TrackBRung AcornVerif.Targets.RLComparators
 
-private theorem polyWorld_step_heq_t {iface : PolyInterface} {w₁ w₂ : PolyWorld iface}
-    (h : w₁ = w₂) : HEq w₁.step w₂.step := by
-  cases h
-  rfl
-
 def banditTok0 : SensorWord := ⟨0, 0⟩
 
 def banditTok1 : SensorWord := ⟨0, 1⟩
@@ -37,7 +32,7 @@ def banditQuiet1 : PolyPercept polyGridInterface :=
 def banditHit0 : PolyPercept polyGridInterface :=
   banditPercept banditTok0 .one
 
-def gridRLBanditWorld (idx : Fin 9 × Bool) : PolyWorld polyGridInterface where
+def polyBanditWorld (idx : Fin 9 × Bool) : PolyWorld polyGridInterface where
   State := ℕ × Bool
   step s a := (s.1 + 1, decide (a.val = idx.1.val))
   percept s :=
@@ -45,13 +40,13 @@ def gridRLBanditWorld (idx : Fin 9 × Bool) : PolyWorld polyGridInterface where
     else if s.1 = 10 then (if idx.2 then banditQuiet1 else banditQuiet0)
     else banditQuiet0
 
-abbrev gridRLBanditClass : PolyWorldClass polyGridInterface where
+abbrev polyBanditClass : PolyWorldClass polyGridInterface where
   Index := Fin 9 × Bool
-  world idx := gridRLBanditWorld idx
+  world idx := polyBanditWorld idx
   start _ := (0, false)
 
-theorem gridRLBanditWorld_inj {i₁ i₂ : Fin 9 × Bool}
-    (hw : gridRLBanditWorld i₁ = gridRLBanditWorld i₂) : i₁ = i₂ := by
+theorem polyBanditWorld_inj {i₁ i₂ : Fin 9 × Bool}
+    (hw : polyBanditWorld i₁ = polyBanditWorld i₂) : i₁ = i₂ := by
   rcases i₁ with ⟨a1, b1⟩
   rcases i₂ with ⟨a2, b2⟩
   have hStep := eq_of_heq (PolyWorld.mk.inj hw).2.1
@@ -82,44 +77,44 @@ theorem gridRLBanditWorld_inj {i₁ i₂ : Fin 9 × Bool}
   subst hB
   rfl
 
-def gridRLBanditTask : PolyTask polyGridInterface where
-  family := gridRLBanditClass
+def polyBanditTask : PolyTask polyGridInterface where
+  family := polyBanditClass
   horizon := 12
   Goal idx tr := (tr 11).2.val = idx.1.val ∧ ((tr 12).2.val = idx.1.val ↔ idx.2 = false)
   withinHorizon _ tr₁ tr₂ hEq holds := by
     rw [← hEq 11 (by decide), ← hEq 12 le_rfl]
     exact holds
   sameWorld first second hw _ _ holds := by
-    have hEq := gridRLBanditWorld_inj hw
+    have hEq := polyBanditWorld_inj hw
     subst hEq
     exact holds
 
-theorem gridRLBanditWorld_state_fst (idx : Fin 9 × Bool)
+theorem polyBanditWorld_state_fst (idx : Fin 9 × Bool)
     (π : ActionPerm polyGridInterface.maxActions.word.toNat)
     (σ : PolyObsRelabel polyGridInterface) (agent : PolyAgent polyGridInterface) : ∀ t : ℕ,
     (PolyKernel.stateAt
-      (permutePolyWorld π (relabelPolyWorld σ (gridRLBanditWorld idx)))
+      (permutePolyWorld π (relabelPolyWorld σ (polyBanditWorld idx)))
       agent (0, false) t).1 = t
   | 0 => rfl
   | t + 1 => by
     change (PolyKernel.stateAt
-      (permutePolyWorld π (relabelPolyWorld σ (gridRLBanditWorld idx)))
+      (permutePolyWorld π (relabelPolyWorld σ (polyBanditWorld idx)))
       agent (0, false) t).1 + 1 = t + 1
-    rw [gridRLBanditWorld_state_fst idx π σ agent t]
+    rw [polyBanditWorld_state_fst idx π σ agent t]
 
-theorem gridRLBanditWorld_raw_state_fst (idx : Fin 9 × Bool)
+theorem polyBanditWorld_raw_state_fst (idx : Fin 9 × Bool)
     (agent : PolyAgent polyGridInterface) : ∀ t : ℕ,
-    (PolyKernel.stateAt (gridRLBanditWorld idx) agent (0, false) t).1 = t
+    (PolyKernel.stateAt (polyBanditWorld idx) agent (0, false) t).1 = t
   | 0 => rfl
   | t + 1 => by
-    change (PolyKernel.stateAt (gridRLBanditWorld idx) agent (0, false) t).1 + 1 = t + 1
-    rw [gridRLBanditWorld_raw_state_fst idx agent t]
+    change (PolyKernel.stateAt (polyBanditWorld idx) agent (0, false) t).1 + 1 = t + 1
+    rw [polyBanditWorld_raw_state_fst idx agent t]
 
-theorem gridRLBanditTask_freezesWindow_fails (rival : PolyAgent polyGridInterface) {w : ℕ}
-    (hw : w ≤ 1) (frozen : PolyFreezesWithWindowOnClass gridRLBanditClass rival 1 w) :
-    PolyDeterministicFails gridRLBanditTask rival := by
+theorem polyBanditTask_freezesWindow_fails (rival : PolyAgent polyGridInterface) {w : ℕ}
+    (hw : w ≤ 1) (frozen : PolyFreezesWithWindowOnClass polyBanditClass rival 1 w) :
+    PolyDeterministicFails polyBanditTask rival := by
   by_contra hAll
-  let a0 := PolyKernel.actionAt (gridRLBanditWorld (⟨0, by decide⟩, false)) rival (0, false) 0
+  let a0 := PolyKernel.actionAt (polyBanditWorld (⟨0, by decide⟩, false)) rival (0, false) 0
   have ha0Lt : a0.val < 9 :=
     Nat.lt_of_lt_of_eq a0.isLt polyGridInterface_actions
   let arm1 : Fin 9 := ⟨(a0.val + 1) % 9, Nat.mod_lt _ (by decide)⟩
@@ -127,43 +122,43 @@ theorem gridRLBanditTask_freezesWindow_fails (rival : PolyAgent polyGridInterfac
   have hArmNe : arm1.val ≠ arm2.val := by
     change (a0.val + 1) % 9 ≠ (a0.val + 2) % 9
     omega
-  have hMet1 : (polyTraceOf (gridRLBanditWorld (arm1, false)) rival (0, false) 11).2.val =
+  have hMet1 : (polyTraceOf (polyBanditWorld (arm1, false)) rival (0, false) 11).2.val =
       arm1.val :=
     (Classical.byContradiction fun hNot => hAll ⟨(arm1, false), hNot⟩).1
-  have hMet2 : (polyTraceOf (gridRLBanditWorld (arm2, false)) rival (0, false) 11).2.val =
+  have hMet2 : (polyTraceOf (polyBanditWorld (arm2, false)) rival (0, false) 11).2.val =
       arm2.val :=
     (Classical.byContradiction fun hNot => hAll ⟨(arm2, false), hNot⟩).1
   have hMem1 :
-      PolyKernel.memoryAt (gridRLBanditWorld (arm1, false)) rival (0, false) 1 =
-        PolyKernel.memoryAt (gridRLBanditWorld (arm2, false)) rival (0, false) 1 := rfl
+      PolyKernel.memoryAt (polyBanditWorld (arm1, false)) rival (0, false) 1 =
+        PolyKernel.memoryAt (polyBanditWorld (arm2, false)) rival (0, false) 1 := rfl
   have hPerQuiet : ∀ (arm : Fin 9) (t : ℕ), 10 ≤ t →
-      PolyKernel.perceptAt (gridRLBanditWorld (arm, false)) rival (0, false) t = banditQuiet0 := by
+      PolyKernel.perceptAt (polyBanditWorld (arm, false)) rival (0, false) t = banditQuiet0 := by
     intro arm t ht
-    have hFst := gridRLBanditWorld_raw_state_fst (arm, false) rival t
+    have hFst := polyBanditWorld_raw_state_fst (arm, false) rival t
     have hNot9 : ¬ t ≤ 9 := by omega
-    change (if (PolyKernel.stateAt (gridRLBanditWorld (arm, false)) rival (0, false) t).1 ≤ 9 then
-        (if (PolyKernel.stateAt (gridRLBanditWorld (arm, false)) rival (0, false) t).2 then
+    change (if (PolyKernel.stateAt (polyBanditWorld (arm, false)) rival (0, false) t).1 ≤ 9 then
+        (if (PolyKernel.stateAt (polyBanditWorld (arm, false)) rival (0, false) t).2 then
           banditHit0 else banditQuiet0)
-      else if (PolyKernel.stateAt (gridRLBanditWorld (arm, false)) rival (0, false) t).1 = 10 then
+      else if (PolyKernel.stateAt (polyBanditWorld (arm, false)) rival (0, false) t).1 = 10 then
         banditQuiet0 else banditQuiet0) = banditQuiet0
     rw [hFst]
     simp [hNot9]
   have hActEq :
-      PolyKernel.actionAt (gridRLBanditWorld (arm1, false)) rival (0, false) 11 =
-        PolyKernel.actionAt (gridRLBanditWorld (arm2, false)) rival (0, false) 11 := by
+      PolyKernel.actionAt (polyBanditWorld (arm1, false)) rival (0, false) 11 =
+        PolyKernel.actionAt (polyBanditWorld (arm2, false)) rival (0, false) 11 := by
     refine (frozen (arm1, false)).actionAt_eq_of_recent_eq (later := 10) hMem1
       fun k hle hwin => ?_
     rw [hPerQuiet arm1 (1 + k) (by omega), hPerQuiet arm2 (1 + k) (by omega)]
   exact hArmNe (hMet1.symm.trans ((congrArg Fin.val hActEq).trans hMet2))
 
-theorem gridRLBanditTask_rewardOnly_fails (rival : PolyAgent polyGridInterface)
-    (blind : PolyRunsAsRewardOnly gridRLBanditClass rival) :
-    PolyDeterministicFails gridRLBanditTask rival := by
+theorem polyBanditTask_rewardOnly_fails (rival : PolyAgent polyGridInterface)
+    (blind : PolyRunsAsRewardOnly polyBanditClass rival) :
+    PolyDeterministicFails polyBanditTask rival := by
   by_contra hAll
   obtain ⟨shadow, hDriven, hTrace⟩ := blind
   let arm0 : Fin 9 := ⟨0, by decide⟩
-  let wF := gridRLBanditWorld (arm0, false)
-  let wT := gridRLBanditWorld (arm0, true)
+  let wF := polyBanditWorld (arm0, false)
+  let wT := polyBanditWorld (arm0, true)
   let s0F : wF.State := (0, false)
   let s0T : wT.State := (0, false)
   have hPerSignals : ∀ st : ℕ × Bool,
@@ -172,12 +167,12 @@ theorem gridRLBanditTask_rewardOnly_fails (rival : PolyAgent polyGridInterface)
       (wF.percept st).signals = (wT.percept st).signals := by
     intro st
     by_cases h9 : st.1 ≤ 9
-    · simp only [wF, wT, gridRLBanditWorld, h9, ↓reduceIte, and_self]
+    · simp only [wF, wT, polyBanditWorld, h9, ↓reduceIte, and_self]
     · by_cases h10 : st.1 = 10
       · have hNot10 : ¬ 10 ≤ 9 := by decide
-        simp only [wF, wT, gridRLBanditWorld, h10, hNot10, ↓reduceIte, Bool.false_eq_true,
+        simp only [wF, wT, polyBanditWorld, h10, hNot10, ↓reduceIte, Bool.false_eq_true,
           banditQuiet0, banditQuiet1, banditPercept, and_self]
-      · simp only [wF, wT, gridRLBanditWorld, h9, h10, ↓reduceIte, and_self]
+      · simp only [wF, wT, polyBanditWorld, h9, h10, ↓reduceIte, and_self]
   have hSameUpTo : ∀ t : ℕ,
       (∀ k ≤ t, PolyKernel.stateAt wF shadow s0F k = PolyKernel.stateAt wT shadow s0T k) ∧
       (∀ k ≤ t, PolyKernel.actionAt wF shadow s0F k = PolyKernel.actionAt wT shadow s0T k) := by
@@ -238,10 +233,10 @@ theorem gridRLBanditTask_rewardOnly_fails (rival : PolyAgent polyGridInterface)
     Bool.noConfusion (hMetT.mp h)
   exact hNe0 ((congrArg Fin.val hAct12Rival).symm.trans hEq0)
 
-def gridRLBanditAction (idx : Fin 9) : PolyAction polyGridInterface :=
+def polyBanditAction (idx : Fin 9) : PolyAction polyGridInterface :=
   ⟨idx.val, by rw [polyGridInterface_actions]; exact idx.isLt⟩
 
-def gridRLBanditLearner : PolyAgent polyGridInterface where
+def polyBanditLearner : PolyAgent polyGridInterface where
   Memory := Fin 13 × Fin 9 × Bool × Option SensorWord
   initial := (⟨0, by decide⟩, ⟨0, by decide⟩, false, none)
   act mem percept :=
@@ -263,60 +258,24 @@ def gridRLBanditLearner : PolyAgent polyGridInterface where
       else if step.val = 12 ∧ shiftFlag then
         ⟨(bestArm.val + 1) % 9, Nat.mod_lt _ (by decide)⟩
       else bestArm
-    (chooseLegal percept.available (gridRLBanditAction chosenIdx),
+    (chooseLegal percept.available (polyBanditAction chosenIdx),
       (nextStep, nextBest, nextShift, nextRef))
   legal _ percept := chooseLegal_allowed percept.available _
 
-def gridRLBanditCodec : ExactCodec (Fin 13 × Fin 9 × Bool × Option SensorWord) Unit where
-  format :=
-    (Format.fin 1 13).pair ((Format.fin 1 9).pair (Format.bool.pair sensorWordFormat.option))
-  exact := Format.pair_exact (Format.fin_exact 1 13 (by decide))
-    (Format.pair_exact (Format.fin_exact 1 9 (by decide))
-      (Format.pair_exact Format.bool_exact (Format.option_exact sensorWordFormat_exact)))
-  budget :=
-    { maxBytes := 20
-      encodeWorkBound := 4
-      decodeWorkBound := 4
-      memoryBoundBytes := 20 }
-  encodedBounded mem := by
-    rcases mem with ⟨step, best, flag, tok⟩
-    have h1 : ((Format.fin 1 13).encode step).length = 1 := by
-      simp [Format.fin, Format.filterMap, Codec.format, wordCodec, encodeNat_length]
-    have h2 : ((Format.fin 1 9).encode best).length = 1 := by
-      simp [Format.fin, Format.filterMap, Codec.format, wordCodec, encodeNat_length]
-    have h3 : (Format.bool.encode flag).length = 1 := by cases flag <;> rfl
-    have h4 : (sensorWordFormat.option.encode tok).length ≤ 17 := by
-      cases tok with
-      | none => decide
-      | some w => simp [Format.option, sensorWordFormat_length]
-    simp only [Format.pair, List.length_append, h1, h2, h3]
-    omega
-  encodeCosted mem :=
-    CostedWith.charge () (CostedWith.charge () (CostedWith.charge ()
-      (CostedWith.op ()
-        (((Format.fin 1 13).pair
-          ((Format.fin 1 9).pair (Format.bool.pair sensorWordFormat.option))).encode mem))))
-  decodeCosted bytes :=
-    CostedWith.charge () (CostedWith.charge () (CostedWith.charge ()
-      (CostedWith.op ()
-        (((Format.fin 1 13).pair
-          ((Format.fin 1 9).pair (Format.bool.pair sensorWordFormat.option))).decode bytes))))
-  encodeMatches _ :=
-    (CostedWith.charge_val () _).trans ((CostedWith.charge_val () _).trans
-      ((CostedWith.charge_val () _).trans (CostedWith.op_val () _)))
-  decodeMatches _ :=
-    (CostedWith.charge_val () _).trans ((CostedWith.charge_val () _).trans
-      ((CostedWith.charge_val () _).trans (CostedWith.op_val () _)))
-  encodeWork κ := κ () + (κ () + (κ () + κ ()))
-  decodeWork κ := κ () + (κ () + (κ () + κ ()))
-  encodeWithin κ _ :=
-    CostedWith.charge_within (CostedWith.charge_within (CostedWith.charge_within
-      (CostedWith.op_within () _ κ)))
-  decodeWithin κ _ :=
-    CostedWith.charge_within (CostedWith.charge_within (CostedWith.charge_within
-      (CostedWith.op_within () _ κ)))
-  encodeUnitBound := le_rfl
-  decodeUnitBound := le_rfl
+def polyBanditFormat : Format (Fin 13 × Fin 9 × Bool × Option SensorWord) :=
+  (Format.fin 1 13).pair ((Format.fin 1 9).pair (Format.bool.pair sensorWordFormat.option))
+
+def polyBanditFormat_boundedExact : polyBanditFormat.BoundedExact :=
+  Format.pair_boundedExact (Format.fin_boundedExact 1 13 (by decide))
+    (Format.pair_boundedExact (Format.fin_boundedExact 1 9 (by decide))
+      (Format.pair_boundedExact Format.bool_boundedExact
+        (Format.option_boundedExact sensorWordFormat_boundedExact)))
+
+def polyBanditBounds : CodecResourceBounds :=
+  polyBanditFormat_boundedExact.bounds
+
+def polyBanditCodec : ExactCodec (Fin 13 × Fin 9 × Bool × Option SensorWord) Unit :=
+  exactCodecOfBounded polyBanditFormat_boundedExact
 
 private theorem memoryAt_succ_eq {iface : PolyInterface} (w : PolyWorld iface)
     (a : PolyAgent iface) (s0 : w.State) (t : ℕ) :
@@ -327,74 +286,74 @@ private theorem perceptAt_eq {iface : PolyInterface} (w : PolyWorld iface)
     (a : PolyAgent iface) (s0 : w.State) (t : ℕ) :
     PolyKernel.perceptAt w a s0 t = w.percept (PolyKernel.stateAt w a s0 t) := rfl
 
-private theorem gridRLBanditLearner_act_fst (mem : gridRLBanditLearner.Memory)
+private theorem polyBanditLearner_act_fst (mem : polyBanditLearner.Memory)
     (percept : PolyPercept polyGridInterface) :
-    (gridRLBanditLearner.act mem percept).1 =
+    (polyBanditLearner.act mem percept).1 =
       chooseLegal percept.available
-        (gridRLBanditAction
+        (polyBanditAction
           (if h : mem.1.val < 9 then ⟨mem.1.val, h⟩
            else if mem.1.val = 12 ∧ mem.2.2.1 then
              ⟨(mem.2.1.val + 1) % 9, Nat.mod_lt _ (by decide)⟩
            else mem.2.1)) := rfl
 
-private theorem gridRLBanditLearner_act_best (mem : gridRLBanditLearner.Memory)
+private theorem polyBanditLearner_act_best (mem : polyBanditLearner.Memory)
     (percept : PolyPercept polyGridInterface) :
-    (gridRLBanditLearner.act mem percept).2.2.1 =
+    (polyBanditLearner.act mem percept).2.2.1 =
       if h : 1 ≤ mem.1.val ∧ mem.1.val ≤ 9 ∧ percept.reward == .one then
         ⟨mem.1.val - 1, by omega⟩
       else mem.2.1 := rfl
 
-private theorem gridRLBanditLearner_act_shift (mem : gridRLBanditLearner.Memory)
+private theorem polyBanditLearner_act_shift (mem : polyBanditLearner.Memory)
     (percept : PolyPercept polyGridInterface) :
-    (gridRLBanditLearner.act mem percept).2.2.2.1 =
+    (polyBanditLearner.act mem percept).2.2.2.1 =
       if mem.1.val = 10 then percept.obs.tokens.head? != mem.2.2.2 else mem.2.2.1 := rfl
 
-private theorem gridRLBanditLearner_act_ref (mem : gridRLBanditLearner.Memory)
+private theorem polyBanditLearner_act_ref (mem : polyBanditLearner.Memory)
     (percept : PolyPercept polyGridInterface) :
-    (gridRLBanditLearner.act mem percept).2.2.2.2 =
+    (polyBanditLearner.act mem percept).2.2.2.2 =
       if mem.1.val = 9 then percept.obs.tokens.head? else mem.2.2.2 := rfl
 
-private theorem gridRLBanditLearner_step (idx : Fin 9 × Bool)
+private theorem polyBanditLearner_step (idx : Fin 9 × Bool)
     (π : ActionPerm polyGridInterface.maxActions.word.toNat)
     (σ : PolyObsRelabel polyGridInterface) : ∀ (t : ℕ) (_ht : t ≤ 12),
     (PolyKernel.memoryAt
-      (permutePolyWorld π (relabelPolyWorld σ (gridRLBanditWorld idx)))
-      gridRLBanditLearner (0, false) t).1 = ⟨t, by omega⟩
+      (permutePolyWorld π (relabelPolyWorld σ (polyBanditWorld idx)))
+      polyBanditLearner (0, false) t).1 = ⟨t, by omega⟩
   | 0, _ => rfl
   | t + 1, ht => by
-    let w := permutePolyWorld π (relabelPolyWorld σ (gridRLBanditWorld idx))
-    have ih : (PolyKernel.memoryAt w gridRLBanditLearner (0, false) t).1 = ⟨t, by omega⟩ :=
-      gridRLBanditLearner_step idx π σ t (by omega)
-    change (if h : (PolyKernel.memoryAt w gridRLBanditLearner (0, false) t).1.val + 1 < 13 then
-        ⟨(PolyKernel.memoryAt w gridRLBanditLearner (0, false) t).1.val + 1, h⟩
-      else (PolyKernel.memoryAt w gridRLBanditLearner (0, false) t).1) = ⟨t + 1, by omega⟩
+    let w := permutePolyWorld π (relabelPolyWorld σ (polyBanditWorld idx))
+    have ih : (PolyKernel.memoryAt w polyBanditLearner (0, false) t).1 = ⟨t, by omega⟩ :=
+      polyBanditLearner_step idx π σ t (by omega)
+    change (if h : (PolyKernel.memoryAt w polyBanditLearner (0, false) t).1.val + 1 < 13 then
+        ⟨(PolyKernel.memoryAt w polyBanditLearner (0, false) t).1.val + 1, h⟩
+      else (PolyKernel.memoryAt w polyBanditLearner (0, false) t).1) = ⟨t + 1, by omega⟩
     rw [ih]
     simp [show t + 1 < 13 by omega]
 
-theorem gridRLBanditLearner_joint_solves (idx : Fin 9 × Bool)
+theorem polyBanditLearner_joint_solves (idx : Fin 9 × Bool)
     (π : ActionPerm polyGridInterface.maxActions.word.toNat)
     (σ : PolyObsRelabel polyGridInterface) :
-    let w := permutePolyWorld π (relabelPolyWorld σ (gridRLBanditWorld idx))
-    (π.invFun (PolyKernel.actionAt w gridRLBanditLearner (0, false) 11)).val = idx.1.val ∧
-      ((π.invFun (PolyKernel.actionAt w gridRLBanditLearner (0, false) 12)).val = idx.1.val ↔
+    let w := permutePolyWorld π (relabelPolyWorld σ (polyBanditWorld idx))
+    (π.invFun (PolyKernel.actionAt w polyBanditLearner (0, false) 11)).val = idx.1.val ∧
+      ((π.invFun (PolyKernel.actionAt w polyBanditLearner (0, false) 12)).val = idx.1.val ↔
         idx.2 = false) := by
-  let w := permutePolyWorld π (relabelPolyWorld σ (gridRLBanditWorld idx))
+  let w := permutePolyWorld π (relabelPolyWorld σ (polyBanditWorld idx))
   let s0 : w.State := (0, false)
-  let idxAct : PolyAction polyGridInterface := gridRLBanditAction idx.1
+  let idxAct : PolyAction polyGridInterface := polyBanditAction idx.1
   let targetAct : PolyAction polyGridInterface := π.toFun idxAct
   have hTargetLt : targetAct.val < 9 :=
     Nat.lt_of_lt_of_eq targetAct.isLt polyGridInterface_actions
   let target : Fin 9 := ⟨targetAct.val, hTargetLt⟩
-  have hTargetActEq : gridRLBanditAction target = targetAct := Fin.ext rfl
+  have hTargetActEq : polyBanditAction target = targetAct := Fin.ext rfl
   have hMask : permuteActionMask π (ActionMask.all polyGridInterface.maxActions) =
       ActionMask.all polyGridInterface.maxActions := permuteActionMask_all π
-  have hAvail : ∀ t, (PolyKernel.perceptAt w gridRLBanditLearner s0 t).available =
+  have hAvail : ∀ t, (PolyKernel.perceptAt w polyBanditLearner s0 t).available =
       ActionMask.all polyGridInterface.maxActions := by
     intro t
     change (permutePolyPercept π (relabelPolyPercept σ
-      ((gridRLBanditWorld idx).percept
-        (PolyKernel.stateAt w gridRLBanditLearner s0 t)))).available = _
-    unfold gridRLBanditWorld
+      ((polyBanditWorld idx).percept
+        (PolyKernel.stateAt w polyBanditLearner s0 t)))).available = _
+    unfold polyBanditWorld
     dsimp only
     split
     · split <;> simp [banditHit0, banditQuiet0, banditPercept, permutePolyPercept,
@@ -404,53 +363,53 @@ theorem gridRLBanditLearner_joint_solves (idx : Fin 9 × Bool)
           relabelPolyPercept, hMask]
       · simp [banditQuiet0, banditPercept, permutePolyPercept, relabelPolyPercept, hMask]
   have hSweepAct : ∀ (t : ℕ) (ht : t < 9),
-      PolyKernel.actionAt w gridRLBanditLearner s0 t = gridRLBanditAction ⟨t, ht⟩ := by
+      PolyKernel.actionAt w polyBanditLearner s0 t = polyBanditAction ⟨t, ht⟩ := by
     intro t ht
-    have hSt := gridRLBanditLearner_step idx π σ t (by omega)
-    refine Eq.trans (gridRLBanditLearner_act_fst
-      (PolyKernel.memoryAt w gridRLBanditLearner s0 t)
-      (PolyKernel.perceptAt w gridRLBanditLearner s0 t)) ?_
+    have hSt := polyBanditLearner_step idx π σ t (by omega)
+    refine Eq.trans (polyBanditLearner_act_fst
+      (PolyKernel.memoryAt w polyBanditLearner s0 t)
+      (PolyKernel.perceptAt w polyBanditLearner s0 t)) ?_
     rw [hAvail t, chooseLegal_all, hSt]
     simp [ht]
   have hHitAt : ∀ (t : ℕ) (ht : t < 9),
-      (PolyKernel.stateAt w gridRLBanditLearner s0 (t + 1)).2 =
+      (PolyKernel.stateAt w polyBanditLearner s0 (t + 1)).2 =
         decide (t = target.val) := by
     intro t ht
-    change decide ((π.invFun (PolyKernel.actionAt w gridRLBanditLearner s0 t)).val = idx.1.val) = _
+    change decide ((π.invFun (PolyKernel.actionAt w polyBanditLearner s0 t)).val = idx.1.val) = _
     rw [hSweepAct t ht]
     have hIff :
-        (π.invFun (gridRLBanditAction ⟨t, ht⟩)).val = idx.1.val ↔ t = target.val := by
+        (π.invFun (polyBanditAction ⟨t, ht⟩)).val = idx.1.val ↔ t = target.val := by
       constructor
       · intro hVal
-        have hFin : π.invFun (gridRLBanditAction ⟨t, ht⟩) = idxAct := Fin.ext hVal
+        have hFin : π.invFun (polyBanditAction ⟨t, ht⟩) = idxAct := Fin.ext hVal
         have hTo := congrArg π.toFun hFin
         rw [π.right_inv] at hTo
         exact congrArg Fin.val hTo
       · intro hEq
-        have hActEq : gridRLBanditAction ⟨t, ht⟩ = targetAct := Fin.ext hEq
+        have hActEq : polyBanditAction ⟨t, ht⟩ = targetAct := Fin.ext hEq
         rw [hActEq]
         exact congrArg Fin.val (π.left_inv idxAct)
     by_cases h : t = target.val
     · rw [decide_eq_true (hIff.mpr h), decide_eq_true h]
     · rw [decide_eq_false (fun hv => h (hIff.mp hv)), decide_eq_false h]
   have hRewAt : ∀ (t : ℕ), 1 ≤ t → t ≤ 9 →
-      ((PolyKernel.perceptAt w gridRLBanditLearner s0 t).reward == .one) =
+      ((PolyKernel.perceptAt w polyBanditLearner s0 t).reward == .one) =
         decide (t - 1 = target.val) := by
     intro t h1 h9
-    have hFst : (PolyKernel.stateAt w gridRLBanditLearner s0 t).1 = t :=
-      gridRLBanditWorld_state_fst idx π σ gridRLBanditLearner t
+    have hFst : (PolyKernel.stateAt w polyBanditLearner s0 t).1 = t :=
+      polyBanditWorld_state_fst idx π σ polyBanditLearner t
     have hPrevLt : t - 1 < 9 := by omega
-    have hSnd : (PolyKernel.stateAt w gridRLBanditLearner s0 t).2 =
+    have hSnd : (PolyKernel.stateAt w polyBanditLearner s0 t).2 =
         decide (t - 1 = target.val) := by
       have hHit := hHitAt (t - 1) hPrevLt
       have hEqT : t - 1 + 1 = t := by omega
       rwa [hEqT] at hHit
     have hPerEq :
-        (PolyKernel.perceptAt w gridRLBanditLearner s0 t).reward =
+        (PolyKernel.perceptAt w polyBanditLearner s0 t).reward =
           (if decide (t - 1 = target.val) then banditHit0 else banditQuiet0).reward := by
       change (permutePolyPercept π (relabelPolyPercept σ
-        (if (PolyKernel.stateAt w gridRLBanditLearner s0 t).1 ≤ 9 then
-          if (PolyKernel.stateAt w gridRLBanditLearner s0 t).2 then banditHit0 else banditQuiet0
+        (if (PolyKernel.stateAt w polyBanditLearner s0 t).1 ≤ 9 then
+          if (PolyKernel.stateAt w polyBanditLearner s0 t).2 then banditHit0 else banditQuiet0
         else _))).reward = _
       rw [hFst, hSnd, ite_eq_left h9]
       cases decide (t - 1 = target.val) <;> rfl
@@ -459,16 +418,16 @@ theorem gridRLBanditLearner_joint_solves (idx : Fin 9 × Bool)
     · decide
     · decide
   have hBestAfter : ∀ (t : ℕ) (_ht1 : target.val + 2 ≤ t) (_ht2 : t ≤ 12),
-      (PolyKernel.memoryAt w gridRLBanditLearner s0 t).2.1 = target := by
+      (PolyKernel.memoryAt w polyBanditLearner s0 t).2.1 = target := by
     intro t
     induction t with
     | zero => intro h; omega
     | succ t ih =>
       intro h1 h2
-      have hStepT : (PolyKernel.memoryAt w gridRLBanditLearner s0 t).1 = ⟨t, by omega⟩ :=
-        gridRLBanditLearner_step idx π σ t (by omega)
-      rw [memoryAt_succ_eq w gridRLBanditLearner s0 t, gridRLBanditLearner_act_best]
-      have hValT : (PolyKernel.memoryAt w gridRLBanditLearner s0 t).1.val = t :=
+      have hStepT : (PolyKernel.memoryAt w polyBanditLearner s0 t).1 = ⟨t, by omega⟩ :=
+        polyBanditLearner_step idx π σ t (by omega)
+      rw [memoryAt_succ_eq w polyBanditLearner s0 t, polyBanditLearner_act_best]
+      have hValT : (PolyKernel.memoryAt w polyBanditLearner s0 t).1.val = t :=
         congrArg Fin.val hStepT
       by_cases hHit : t = target.val + 1
       · have hLow : 1 ≤ t := by omega
@@ -476,9 +435,9 @@ theorem gridRLBanditLearner_joint_solves (idx : Fin 9 × Bool)
         have hRew := hRewAt t hLow hHigh
         have hSub : t - 1 = target.val := by omega
         rw [hSub, decide_eq_true rfl] at hRew
-        have hCond : 1 ≤ (PolyKernel.memoryAt w gridRLBanditLearner s0 t).1.val ∧
-            (PolyKernel.memoryAt w gridRLBanditLearner s0 t).1.val ≤ 9 ∧
-            ((PolyKernel.perceptAt w gridRLBanditLearner s0 t).reward == .one) = true := by
+        have hCond : 1 ≤ (PolyKernel.memoryAt w polyBanditLearner s0 t).1.val ∧
+            (PolyKernel.memoryAt w polyBanditLearner s0 t).1.val ≤ 9 ∧
+            ((PolyKernel.perceptAt w polyBanditLearner s0 t).reward == .one) = true := by
           rw [hValT]
           exact ⟨hLow, hHigh, hRew⟩
         rw [dite_eq_left hCond]
@@ -487,9 +446,9 @@ theorem gridRLBanditLearner_joint_solves (idx : Fin 9 × Bool)
         rw [hValT]
         exact hSub
       · have hPrev := ih (by omega) (by omega)
-        have hNotCond : ¬ (1 ≤ (PolyKernel.memoryAt w gridRLBanditLearner s0 t).1.val ∧
-            (PolyKernel.memoryAt w gridRLBanditLearner s0 t).1.val ≤ 9 ∧
-            ((PolyKernel.perceptAt w gridRLBanditLearner s0 t).reward == .one) = true) := by
+        have hNotCond : ¬ (1 ≤ (PolyKernel.memoryAt w polyBanditLearner s0 t).1.val ∧
+            (PolyKernel.memoryAt w polyBanditLearner s0 t).1.val ≤ 9 ∧
+            ((PolyKernel.perceptAt w polyBanditLearner s0 t).reward == .one) = true) := by
           rw [hValT]
           intro hCond
           have hRew := hRewAt t hCond.1 hCond.2.1
@@ -498,29 +457,29 @@ theorem gridRLBanditLearner_joint_solves (idx : Fin 9 × Bool)
           omega
         rw [dite_eq_right hNotCond]
         exact hPrev
-  have hBest11 : (PolyKernel.memoryAt w gridRLBanditLearner s0 11).2.1 = target :=
+  have hBest11 : (PolyKernel.memoryAt w polyBanditLearner s0 11).2.1 = target :=
     hBestAfter 11 (by have := target.isLt; omega) (by decide)
-  have hBest12 : (PolyKernel.memoryAt w gridRLBanditLearner s0 12).2.1 = target :=
+  have hBest12 : (PolyKernel.memoryAt w polyBanditLearner s0 12).2.1 = target :=
     hBestAfter 12 (by have := target.isLt; omega) le_rfl
   have hwPer : ∀ st : w.State,
       w.percept st = permutePolyPercept π (relabelPolyPercept σ
         (if st.1 ≤ 9 then (if st.2 then banditHit0 else banditQuiet0)
          else if st.1 = 10 then (if idx.2 then banditQuiet1 else banditQuiet0)
          else banditQuiet0)) := fun _ => rfl
-  have hTok9 : (PolyKernel.perceptAt w gridRLBanditLearner s0 9).obs.tokens.head? =
+  have hTok9 : (PolyKernel.perceptAt w polyBanditLearner s0 9).obs.tokens.head? =
       some (relabelSensorWord σ banditTok0) := by
-    have hFst : (PolyKernel.stateAt w gridRLBanditLearner s0 9).1 = 9 :=
-      gridRLBanditWorld_state_fst idx π σ gridRLBanditLearner 9
+    have hFst : (PolyKernel.stateAt w polyBanditLearner s0 9).1 = 9 :=
+      polyBanditWorld_state_fst idx π σ polyBanditLearner 9
     rw [perceptAt_eq, hwPer, hFst, ite_eq_left (by decide : 9 ≤ 9)]
-    cases (PolyKernel.stateAt w gridRLBanditLearner s0 9).2
+    cases (PolyKernel.stateAt w polyBanditLearner s0 9).2
     · change (relabelTokens σ [banditTok0]).head? = _
       rw [relabelTokens_singleton]; rfl
     · change (relabelTokens σ [banditTok0]).head? = _
       rw [relabelTokens_singleton]; rfl
-  have hTok10 : (PolyKernel.perceptAt w gridRLBanditLearner s0 10).obs.tokens.head? =
+  have hTok10 : (PolyKernel.perceptAt w polyBanditLearner s0 10).obs.tokens.head? =
       some (relabelSensorWord σ (if idx.2 then banditTok1 else banditTok0)) := by
-    have hFst : (PolyKernel.stateAt w gridRLBanditLearner s0 10).1 = 10 :=
-      gridRLBanditWorld_state_fst idx π σ gridRLBanditLearner 10
+    have hFst : (PolyKernel.stateAt w polyBanditLearner s0 10).1 = 10 :=
+      polyBanditWorld_state_fst idx π σ polyBanditLearner 10
     rw [perceptAt_eq, hwPer, hFst,
       ite_eq_right (by decide : ¬ 10 ≤ 9), ite_eq_left rfl]
     cases idx.2
@@ -528,49 +487,49 @@ theorem gridRLBanditLearner_joint_solves (idx : Fin 9 × Bool)
       rw [relabelTokens_singleton]; rfl
     · change (relabelTokens σ [banditTok1]).head? = _
       rw [relabelTokens_singleton]; rfl
-  have hRef10 : (PolyKernel.memoryAt w gridRLBanditLearner s0 10).2.2.2 =
+  have hRef10 : (PolyKernel.memoryAt w polyBanditLearner s0 10).2.2.2 =
       some (relabelSensorWord σ banditTok0) := by
-    have hS9 := gridRLBanditLearner_step idx π σ 9 (by decide)
-    rw [memoryAt_succ_eq w gridRLBanditLearner s0 9, gridRLBanditLearner_act_ref,
+    have hS9 := polyBanditLearner_step idx π σ 9 (by decide)
+    rw [memoryAt_succ_eq w polyBanditLearner s0 9, polyBanditLearner_act_ref,
       congrArg Fin.val hS9, ite_eq_left rfl]
     exact hTok9
-  have hShift11 : (PolyKernel.memoryAt w gridRLBanditLearner s0 11).2.2.1 = idx.2 := by
-    have hS10 := gridRLBanditLearner_step idx π σ 10 (by decide)
-    rw [memoryAt_succ_eq w gridRLBanditLearner s0 10, gridRLBanditLearner_act_shift,
+  have hShift11 : (PolyKernel.memoryAt w polyBanditLearner s0 11).2.2.1 = idx.2 := by
+    have hS10 := polyBanditLearner_step idx π σ 10 (by decide)
+    rw [memoryAt_succ_eq w polyBanditLearner s0 10, polyBanditLearner_act_shift,
       congrArg Fin.val hS10, ite_eq_left rfl, hTok10, hRef10]
     have hRelNe : relabelSensorWord σ banditTok1 ≠ relabelSensorWord σ banditTok0 :=
       fun hEq => banditToks_ne (relabelSensorWord_injective σ hEq).symm
     cases idx.2
     · simp
     · simp [bne, hRelNe]
-  have hShift12 : (PolyKernel.memoryAt w gridRLBanditLearner s0 12).2.2.1 = idx.2 := by
-    have hS11 := gridRLBanditLearner_step idx π σ 11 (by decide)
-    rw [memoryAt_succ_eq w gridRLBanditLearner s0 11, gridRLBanditLearner_act_shift,
+  have hShift12 : (PolyKernel.memoryAt w polyBanditLearner s0 12).2.2.1 = idx.2 := by
+    have hS11 := polyBanditLearner_step idx π σ 11 (by decide)
+    rw [memoryAt_succ_eq w polyBanditLearner s0 11, polyBanditLearner_act_shift,
       congrArg Fin.val hS11, ite_eq_right (by decide : 11 ≠ 10)]
     exact hShift11
-  have hAct11 : PolyKernel.actionAt w gridRLBanditLearner s0 11 = targetAct := by
-    have hS11 := gridRLBanditLearner_step idx π σ 11 (by decide)
-    refine Eq.trans (gridRLBanditLearner_act_fst
-      (PolyKernel.memoryAt w gridRLBanditLearner s0 11)
-      (PolyKernel.perceptAt w gridRLBanditLearner s0 11)) ?_
+  have hAct11 : PolyKernel.actionAt w polyBanditLearner s0 11 = targetAct := by
+    have hS11 := polyBanditLearner_step idx π σ 11 (by decide)
+    refine Eq.trans (polyBanditLearner_act_fst
+      (PolyKernel.memoryAt w polyBanditLearner s0 11)
+      (PolyKernel.perceptAt w polyBanditLearner s0 11)) ?_
     rw [hAvail 11, chooseLegal_all, hS11, hBest11]
     exact hTargetActEq
-  have hAct12 : PolyKernel.actionAt w gridRLBanditLearner s0 12 =
-      if idx.2 then gridRLBanditAction ⟨(target.val + 1) % 9, Nat.mod_lt _ (by decide)⟩
+  have hAct12 : PolyKernel.actionAt w polyBanditLearner s0 12 =
+      if idx.2 then polyBanditAction ⟨(target.val + 1) % 9, Nat.mod_lt _ (by decide)⟩
       else targetAct := by
-    have hS12 := gridRLBanditLearner_step idx π σ 12 le_rfl
-    refine Eq.trans (gridRLBanditLearner_act_fst
-      (PolyKernel.memoryAt w gridRLBanditLearner s0 12)
-      (PolyKernel.perceptAt w gridRLBanditLearner s0 12)) ?_
+    have hS12 := polyBanditLearner_step idx π σ 12 le_rfl
+    refine Eq.trans (polyBanditLearner_act_fst
+      (PolyKernel.memoryAt w polyBanditLearner s0 12)
+      (PolyKernel.perceptAt w polyBanditLearner s0 12)) ?_
     rw [hAvail 12, chooseLegal_all, hS12, hBest12, hShift12]
     cases idx.2
     · exact hTargetActEq
     · rfl
   constructor
-  · change (π.invFun (PolyKernel.actionAt w gridRLBanditLearner s0 11)).val = idx.1.val
+  · change (π.invFun (PolyKernel.actionAt w polyBanditLearner s0 11)).val = idx.1.val
     rw [hAct11]
     exact congrArg Fin.val (π.left_inv idxAct)
-  · change (π.invFun (PolyKernel.actionAt w gridRLBanditLearner s0 12)).val = idx.1.val ↔
+  · change (π.invFun (PolyKernel.actionAt w polyBanditLearner s0 12)).val = idx.1.val ↔
       idx.2 = false
     rw [hAct12]
     cases idx.2
@@ -578,7 +537,7 @@ theorem gridRLBanditLearner_joint_solves (idx : Fin 9 × Bool)
       exact congrArg Fin.val (π.left_inv idxAct)
     · simp only [↓reduceIte, Bool.true_eq_false, iff_false]
       intro hVal
-      have hFin : π.invFun (gridRLBanditAction ⟨(target.val + 1) % 9, Nat.mod_lt _ (by decide)⟩) =
+      have hFin : π.invFun (polyBanditAction ⟨(target.val + 1) % 9, Nat.mod_lt _ (by decide)⟩) =
           idxAct := Fin.ext hVal
       have hBack := congrArg π.toFun hFin
       rw [π.right_inv] at hBack
@@ -587,14 +546,14 @@ theorem gridRLBanditLearner_joint_solves (idx : Fin 9 × Bool)
       change (target.val + 1) % 9 = target.val at hv
       omega
 
-def trackBGridRLBanditSpec : TrackBRungSpec Unit polyGridInterface where
+def trackBPolyBanditSpec : TrackBRungSpec Unit polyGridInterface where
   scope := .monolithicTrackB
-  task := gridRLBanditTask
-  maxBytes := 32
-  maxEncodeWork := 4
-  maxDecodeWork := 4
-  maxMemoryBytes := 32
-  maxWorkPerStep := 1
+  task := polyBanditTask
+  maxBytes := max xoshiro256Bounds.maxBytes polyBanditBounds.maxBytes
+  maxEncodeWork := max xoshiro256Bounds.maxEncodeSteps polyBanditBounds.maxEncodeSteps
+  maxDecodeWork := max xoshiro256Bounds.maxDecodeSteps polyBanditBounds.maxDecodeSteps
+  maxMemoryBytes := max xoshiro256Bounds.maxHeapBytes polyBanditBounds.maxHeapBytes
+  maxWorkPerStep := 16
   cutoff := 1
   freezeWindow := 1
   cutoffPos := by decide
@@ -605,7 +564,9 @@ def trackBGridRLBanditSpec : TrackBRungSpec Unit polyGridInterface where
       Admissible := fun _ => True
       nonempty := ⟨Rng.Xoshiro256.seed 0, trivial⟩
       solver := polyGridComparator
-      within := fun s _ => polyGridComparator_codecWithin s }
+      within := fun _ _ =>
+        ⟨Unit, xoshiro256ExactCodec, Nat.le_max_left _ _, Nat.le_max_left _ _,
+          Nat.le_max_left _ _, Nat.le_max_left _ _, xoshiro256Bounds.bytesLeHeap⟩ }
   constituents :=
     { ConstituentId := Empty
       agent := fun e => nomatch e }
@@ -615,75 +576,77 @@ def trackBGridRLBanditSpec : TrackBRungSpec Unit polyGridInterface where
       nonempty := ⟨(), trivial⟩
       members := fun _ => []
       wire := fun _ _ => polyGridComparator (Rng.Xoshiro256.seed 0)
-      within := fun _ _ => polyGridComparator_codecWithin _ }
+      within := fun _ _ =>
+        ⟨Unit, xoshiro256ExactCodec, Nat.le_max_left _ _, Nat.le_max_left _ _,
+          Nat.le_max_left _ _, Nat.le_max_left _ _, xoshiro256Bounds.bytesLeHeap⟩ }
 
-def trackBGridRLBanditCandidate : TrackBCandidate Unit polyGridInterface where
-  seeded := ⟨fun _ => gridRLBanditLearner⟩
+def trackBPolyBanditCandidate : TrackBCandidate Unit polyGridInterface where
+  seeded := ⟨fun _ => polyBanditLearner⟩
   costSite := Unit
-  codec := fun _ => gridRLBanditCodec
-  actCosted := fun _ mem percept => CostedWith.op () (gridRLBanditLearner.act mem percept)
-  actMatches := fun _ mem percept => CostedWith.op_val () (gridRLBanditLearner.act mem percept)
-  stepWork := fun _ κ => κ ()
+  codec := fun _ => polyBanditCodec
+  actCosted := fun _ mem percept => chargeWork 8 (polyBanditLearner.act mem percept)
+  actMatches := fun _ mem percept => chargeWork_val 8 (polyBanditLearner.act mem percept)
+  stepWork := fun _ κ => 8 * κ ()
   stepWithin := fun _ κ mem percept =>
-    CostedWith.op_within () (gridRLBanditLearner.act mem percept) κ
+    chargeWork_within 8 (polyBanditLearner.act mem percept) κ
 
-def trackB_gridRL_bandit : Prop :=
+def trackB_polyBandit_witness : Prop :=
   ∃ candidate : TrackBCandidate Unit polyGridInterface,
-    TrackBRungStatement trackBGridRLBanditSpec candidate
+    TrackBRungStatement trackBPolyBanditSpec candidate
 
-theorem trackB_gridRL_bandit_inhabited : trackB_gridRL_bandit := by
-  refine ⟨trackBGridRLBanditCandidate, ?_⟩
+theorem trackB_polyBandit_witness_inhabited : trackB_polyBandit_witness := by
+  refine ⟨trackBPolyBanditCandidate, ?_⟩
   have hJoint : ∀ idx : Fin 9 × Bool,
-      PolyJointRelabelTraceInvariant (gridRLBanditWorld idx) (0, false)
-        (gridRLBanditTask.Goal idx) trackBGridRLBanditCandidate.seeded.agent :=
-    fun idx π σ _ => gridRLBanditLearner_joint_solves idx π σ
-  have hMeets : PolyDeterministicMeets gridRLBanditTask trackBGridRLBanditCandidate.seeded := by
+      PolyJointRelabelTraceInvariant (polyBanditWorld idx) (0, false)
+        (polyBanditTask.Goal idx) trackBPolyBanditCandidate.seeded.agent :=
+    fun idx π σ _ => polyBanditLearner_joint_solves idx π σ
+  have hMeets : PolyDeterministicMeets polyBanditTask trackBPolyBanditCandidate.seeded := by
     intro _ idx
-    have hId := gridRLBanditLearner_joint_solves idx
+    have hId := polyBanditLearner_joint_solves idx
       (ActionPerm.id polyGridInterface.maxActions.word.toNat)
       (PolyObsRelabel.id polyGridInterface)
     have hA11 := (actionAt_permutePolyWorld_id
-      (relabelPolyWorld (PolyObsRelabel.id polyGridInterface) (gridRLBanditWorld idx))
-      gridRLBanditLearner (0, false) 11).trans
-      (actionAt_relabelPolyWorld_id (gridRLBanditWorld idx) gridRLBanditLearner (0, false) 11)
+      (relabelPolyWorld (PolyObsRelabel.id polyGridInterface) (polyBanditWorld idx))
+      polyBanditLearner (0, false) 11).trans
+      (actionAt_relabelPolyWorld_id (polyBanditWorld idx) polyBanditLearner (0, false) 11)
     have hA12 := (actionAt_permutePolyWorld_id
-      (relabelPolyWorld (PolyObsRelabel.id polyGridInterface) (gridRLBanditWorld idx))
-      gridRLBanditLearner (0, false) 12).trans
-      (actionAt_relabelPolyWorld_id (gridRLBanditWorld idx) gridRLBanditLearner (0, false) 12)
+      (relabelPolyWorld (PolyObsRelabel.id polyGridInterface) (polyBanditWorld idx))
+      polyBanditLearner (0, false) 12).trans
+      (actionAt_relabelPolyWorld_id (polyBanditWorld idx) polyBanditLearner (0, false) 12)
     have hIdInv : ∀ x : PolyAction polyGridInterface,
         (ActionPerm.id polyGridInterface.maxActions.word.toNat).invFun x = x := fun _ => rfl
     have hTrAct : ∀ t : ℕ,
-        (polyTraceOf (gridRLBanditWorld idx) gridRLBanditLearner (0, false) t).2 =
-          PolyKernel.actionAt (gridRLBanditWorld idx) gridRLBanditLearner (0, false) t :=
+        (polyTraceOf (polyBanditWorld idx) polyBanditLearner (0, false) t).2 =
+          PolyKernel.actionAt (polyBanditWorld idx) polyBanditLearner (0, false) t :=
       fun _ => rfl
     dsimp only at hId
     rw [hIdInv, hIdInv, hA11, hA12] at hId
-    dsimp only [gridRLBanditTask, gridRLBanditClass, trackBGridRLBanditCandidate]
+    dsimp only [polyBanditTask, polyBanditClass, trackBPolyBanditCandidate]
     rw [hTrAct 11, hTrAct 12]
     exact hId
   exact
     { frame2 :=
-        { cutoffPos := trackBGridRLBanditSpec.cutoffPos
-          beforeHorizon := trackBGridRLBanditSpec.beforeHorizon
+        { cutoffPos := trackBPolyBanditSpec.cutoffPos
+          beforeHorizon := trackBPolyBanditSpec.beforeHorizon
           candidateMeets := hMeets
           candidateWithin := fun _ =>
-            ⟨Unit, gridRLBanditCodec, show 20 ≤ 32 by decide, le_rfl, le_rfl,
-              show 20 ≤ 32 by decide, le_rfl⟩
+            ⟨Unit, polyBanditCodec, Nat.le_max_right _ _, Nat.le_max_right _ _,
+              Nat.le_max_right _ _, Nat.le_max_right _ _, polyBanditBounds.bytesLeHeap⟩
           beatsExperienceFree := fun rival free =>
-            gridRLBanditTask_freezesWindow_fails rival (w := 0) (by decide)
-              (free.freezesWithWindowOnClass gridRLBanditClass 1 0)
+            polyBanditTask_freezesWindow_fails rival (w := 0) (by decide)
+              (free.freezesWithWindowOnClass polyBanditClass 1 0)
           beatsReactive := fun rival react =>
-            gridRLBanditTask_freezesWindow_fails rival (w := 0) (by decide)
-              (react.freezesWithWindowOnClass gridRLBanditClass 1 0)
-          beatsRewardOnly := fun _ rival blind => gridRLBanditTask_rewardOnly_fails rival blind
+            polyBanditTask_freezesWindow_fails rival (w := 0) (by decide)
+              (react.freezesWithWindowOnClass polyBanditClass 1 0)
+          beatsRewardOnly := fun _ rival blind => polyBanditTask_rewardOnly_fails rival blind
           beatsStopsLearning := fun rival _ t ht w hw postPolicy postPolicyLegal =>
-            gridRLBanditTask_freezesWindow_fails
+            polyBanditTask_freezesWindow_fails
               (polyFreezeWindowAt t w rival postPolicy postPolicyLegal) hw
-              ((polyFreezeWindowAt_freezesWithWindowOnClass gridRLBanditClass t w rival
+              ((polyFreezeWindowAt_freezesWithWindowOnClass polyBanditClass t w rival
                 postPolicy postPolicyLegal).mono_time ht)
           beatsPublicSolver := fun stream _ =>
-            gridRLBanditTask_freezesWindow_fails (polyGridComparator stream) (w := 0) (by decide)
-              (polyGridComparator_freezesWithWindowOnClass gridRLBanditClass stream 1 0)
+            polyBanditTask_freezesWindow_fails (polyGridComparator stream) (w := 0) (by decide)
+              (polyGridComparator_freezesWithWindowOnClass polyBanditClass stream 1 0)
           constituentsDistinct := fun h => Frame2Scope.noConfusion h
           naiveWiringCovers := fun h => Frame2Scope.noConfusion h
           constituentsFail := fun h => Frame2Scope.noConfusion h
@@ -693,8 +656,9 @@ theorem trackB_gridRL_bandit_inhabited : trackB_gridRL_bandit := by
           nonFactorized := fun h => Frame2Scope.noConfusion h }
       jointRelabelInvariant := hJoint
       codecWithin := fun _ =>
-        ⟨show 20 ≤ 32 by decide, le_rfl, le_rfl, show 20 ≤ 32 by decide, le_rfl⟩
-      stepWorkWithin := fun _ => le_rfl }
+        ⟨Nat.le_max_right _ _, Nat.le_max_right _ _, Nat.le_max_right _ _,
+          Nat.le_max_right _ _, polyBanditBounds.bytesLeHeap⟩
+      stepWorkWithin := fun _ => show 8 * 1 ≤ 16 by decide }
 
 def pairToggleWiring {iface : PolyInterface} (a0 a1 : PolyAgent iface) : PolyAgent iface where
   Memory := Bool × a0.Memory × a1.Memory
@@ -751,45 +715,44 @@ private theorem pairToggleWiring_experienceFree {iface : PolyInterface}
   change (!mem.1, (a0.act mem.2.1 percept).2, (a1.act mem.2.2 percept).2) = _
   rw [law0 mem.2.1 percept, law1 mem.2.2 percept]
 
-def boolUnitBoolCodec : ExactCodec (Bool × Unit × Bool) Unit where
-  format := Format.bool.pair (Format.unit.pair Format.bool)
-  exact :=
-    Format.pair_exact Format.bool_exact (Format.pair_exact Format.unit_exact Format.bool_exact)
-  budget :=
-    { maxBytes := 2
-      encodeWorkBound := 3
-      decodeWorkBound := 3
-      memoryBoundBytes := 2 }
-  encodedBounded mem := by
-    rcases mem with ⟨b1, ⟨⟩, b2⟩
-    cases b1 <;> cases b2 <;> decide
-  encodeCosted mem :=
-    CostedWith.charge () (CostedWith.charge ()
-      (CostedWith.op () ((Format.bool.pair (Format.unit.pair Format.bool)).encode mem)))
-  decodeCosted bytes :=
-    CostedWith.charge () (CostedWith.charge ()
-      (CostedWith.op () ((Format.bool.pair (Format.unit.pair Format.bool)).decode bytes)))
-  encodeMatches _ :=
-    (CostedWith.charge_val () _).trans ((CostedWith.charge_val () _).trans (CostedWith.op_val () _))
-  decodeMatches _ :=
-    (CostedWith.charge_val () _).trans ((CostedWith.charge_val () _).trans (CostedWith.op_val () _))
-  encodeWork κ := κ () + (κ () + κ ())
-  decodeWork κ := κ () + (κ () + κ ())
-  encodeWithin κ _ :=
-    CostedWith.charge_within (CostedWith.charge_within (CostedWith.op_within () _ κ))
-  decodeWithin κ _ :=
-    CostedWith.charge_within (CostedWith.charge_within (CostedWith.op_within () _ κ))
-  encodeUnitBound := by decide
-  decodeUnitBound := by decide
+def boolUnitBoolFormat : Format (Bool × Unit × Bool) :=
+  Format.bool.pair (Format.unit.pair Format.bool)
+
+def boolUnitBoolFormat_boundedExact : boolUnitBoolFormat.BoundedExact :=
+  Format.pair_boundedExact Format.bool_boundedExact
+    (Format.pair_boundedExact Format.unit_boundedExact Format.bool_boundedExact)
+
+def boolUnitBoolCodec : ExactCodec (Bool × Unit × Bool) Unit :=
+  exactCodecOfBounded boolUnitBoolFormat_boundedExact
+
+def cueMatchFormat : Format (Fin 3 × Bool × Option SensorWord) :=
+  (Format.fin 1 3).pair (Format.bool.pair sensorWordFormat.option)
+
+def cueMatchFormat_boundedExact : cueMatchFormat.BoundedExact :=
+  Format.pair_boundedExact (Format.fin_boundedExact 1 3 (by decide))
+    (Format.pair_boundedExact Format.bool_boundedExact
+      (Format.option_boundedExact sensorWordFormat_boundedExact))
+
+def cueMatchBounds : CodecResourceBounds :=
+  cueMatchFormat_boundedExact.bounds
+
+def cueMatchBoundedCodec : ExactCodec (Fin 3 × Bool × Option SensorWord) Unit :=
+  exactCodecOfBounded cueMatchFormat_boundedExact
+
+theorem perceivingConstWithinCue :
+    PolyCodecWithin perceivingConstAgent0
+      cueMatchBounds.maxBytes cueMatchBounds.maxEncodeSteps
+      cueMatchBounds.maxDecodeSteps cueMatchBounds.maxHeapBytes :=
+  ⟨Unit, unitExactCodec, by decide, by decide, by decide, by decide, le_rfl⟩
 
 def trackBCompositionalPerceivingSpec : TrackBRungSpec Unit perceivingPolyInterface where
   scope := .compositional
   task := polyDelayedCueMatchTask
-  maxBytes := 19
-  maxEncodeWork := 3
-  maxDecodeWork := 3
-  maxMemoryBytes := 19
-  maxWorkPerStep := 2
+  maxBytes := cueMatchBounds.maxBytes
+  maxEncodeWork := cueMatchBounds.maxEncodeSteps
+  maxDecodeWork := cueMatchBounds.maxDecodeSteps
+  maxMemoryBytes := cueMatchBounds.maxHeapBytes
+  maxWorkPerStep := 16
   cutoff := 1
   freezeWindow := 1
   cutoffPos := by decide
@@ -800,8 +763,7 @@ def trackBCompositionalPerceivingSpec : TrackBRungSpec Unit perceivingPolyInterf
       Admissible := fun _ => True
       nonempty := ⟨(), trivial⟩
       solver := fun _ => perceivingConstAgent0
-      within := fun _ _ =>
-        ⟨Unit, unitExactCodec, by decide, by decide, by decide, by decide, le_rfl⟩ }
+      within := fun _ _ => perceivingConstWithinCue }
   constituents := perceivingConstituents
   naiveWiring :=
     { Params := Unit
@@ -812,9 +774,10 @@ def trackBCompositionalPerceivingSpec : TrackBRungSpec Unit perceivingPolyInterf
         pairToggleWiring (f false (List.Mem.head _))
           (f true (List.Mem.tail _ (List.Mem.head _)))
       within := fun _ _ =>
-        ⟨Unit, boolUnitBoolCodec, by decide, by decide, by decide, by decide, le_rfl⟩ }
+        ⟨Unit, boolUnitBoolCodec, by decide, by decide, by decide, by decide,
+          boolUnitBoolFormat_boundedExact.bounds.bytesLeHeap⟩ }
 
-def trackB_compositional_perceiving : Prop :=
+def trackB_compositional_perceiving_witness : Prop :=
   ∃ candidate : TrackBCandidate Unit perceivingPolyInterface,
     TrackBRungStatement trackBCompositionalPerceivingSpec candidate
 
@@ -824,19 +787,17 @@ private def altConstAgent1 : PolyAgent perceivingPolyInterface where
   act _ percept := (chooseLegal percept.available ⟨1, by decide⟩, ())
   legal _ percept := chooseLegal_allowed percept.available _
 
-theorem trackB_compositional_perceiving_inhabited : trackB_compositional_perceiving := by
+theorem trackB_compositional_perceiving_witness_inhabited :
+    trackB_compositional_perceiving_witness := by
   let learner := polyCueMatchLearner perceivingTwo
   let cand : TrackBCandidate Unit perceivingPolyInterface :=
     { seeded := ⟨fun _ => learner⟩
       costSite := Unit
-      codec := fun _ => cueMatchMemExactCodec
-      actCosted := fun _ mem percept =>
-        CostedWith.charge () (CostedWith.op () (learner.act mem percept))
-      actMatches := fun _ mem percept =>
-        (CostedWith.charge_val () _).trans (CostedWith.op_val () (learner.act mem percept))
-      stepWork := fun _ κ => κ () + κ ()
-      stepWithin := fun _ κ mem percept =>
-        CostedWith.charge_within (CostedWith.op_within () (learner.act mem percept) κ) }
+      codec := fun _ => cueMatchBoundedCodec
+      actCosted := fun _ mem percept => chargeWork 8 (learner.act mem percept)
+      actMatches := fun _ mem percept => chargeWork_val 8 (learner.act mem percept)
+      stepWork := fun _ κ => 8 * κ ()
+      stepWithin := fun _ κ mem percept => chargeWork_within 8 (learner.act mem percept) κ }
   have hConstFree : ∀ c : perceivingConstituents.ConstituentId,
       PolyExperienceFree (perceivingConstituents.agent c) := by
     intro c
@@ -911,7 +872,8 @@ theorem trackB_compositional_perceiving_inhabited : trackB_compositional_perceiv
           beforeHorizon := trackBCompositionalPerceivingSpec.beforeHorizon
           candidateMeets := hMeets
           candidateWithin := fun _ =>
-            ⟨Unit, cueMatchMemExactCodec, le_rfl, le_rfl, le_rfl, le_rfl, le_rfl⟩
+            ⟨Unit, cueMatchBoundedCodec, le_rfl, le_rfl, le_rfl, le_rfl,
+              cueMatchBounds.bytesLeHeap⟩
           beatsExperienceFree := fun rival free =>
             polyDelayedCueMatchTask_freezesWindow_fails rival (w := 0) (by decide)
               (free.freezesWithWindowOnClass polyDelayedCueMatchClass 1 0)
@@ -983,60 +945,112 @@ theorem trackB_compositional_perceiving_inhabited : trackB_compositional_perceiv
               (hFree.freezesWithWindowOnClass polyDelayedCueMatchClass 1 0)
             exact hFail (split.parallelProduct_meets idx) }
       jointRelabelInvariant := hJoint
-      codecWithin := fun _ => ⟨le_rfl, le_rfl, le_rfl, le_rfl, le_rfl⟩
-      stepWorkWithin := fun _ => le_rfl }
+      codecWithin := fun _ => ⟨le_rfl, le_rfl, le_rfl, le_rfl, cueMatchBounds.bytesLeHeap⟩
+      stepWorkWithin := fun _ => show 8 * 1 ≤ 16 by decide }
 
-def trackBDelayedRegretSpec :
-    PolyExpectedRegretSpec Bool draftPolyInterface
-      (polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept) where
-  dist := skewedBoolDist ((1 : ℚ) / 4) quarter_bounds.1 quarter_bounds.2.2
-  regret := fun _ _ tr => if (tr 6).1.2 then 0 else 1
-  regretNonneg := fun _ _ tr => by cases (tr 6).1.2 <;> [exact zero_le_one; exact le_rfl]
-  minHorizon := 6
-  withinHorizon := fun _ _ hMin _ _ hEq => by rw [hEq 6 hMin]
-  bound := fun _ => (1 : ℚ) / 4
-  sameWorld := fun first second hw _ _ _ => by
-    cases first <;> cases second
+theorem eighth_bounds :
+    (0 : ℚ) < (1 : ℚ) / 8 ∧ (1 : ℚ) / 8 < (1 : ℚ) / 2 ∧ (1 : ℚ) / 8 < 1 := by
+  norm_num
+
+private theorem four_eighths_eq_half :
+    ((1 : ℚ) / 8 + (1 : ℚ) / 8) + ((1 : ℚ) / 8 + (1 : ℚ) / 8) = (1 : ℚ) / 2 := by
+  norm_num
+
+def delayedCueMatchMet (idx : Bool × Bool)
+    (tr : ℕ → (polyDelayedCueMatchClass.world idx).State × PolyAction perceivingPolyInterface) :
+    Bool :=
+  (tr 4).1.2 &&
+    ((tr 3).2.val == if (if idx.2 then idx.1 else !idx.1) then 1 else 0)
+
+private theorem delayedCueMatchMet_eq_true_iff (idx : Bool × Bool)
+    (tr : ℕ → (polyDelayedCueMatchClass.world idx).State × PolyAction perceivingPolyInterface) :
+    delayedCueMatchMet idx tr = true ↔ polyDelayedCueMatchTask.Goal idx tr := by
+  simp [delayedCueMatchMet, polyDelayedCueMatchTask]
+
+private theorem polyWorld_step_heq_local {iface : PolyInterface} {w₁ w₂ : PolyWorld iface}
+    (h : w₁ = w₂) : HEq w₁.step w₂.step := by
+  cases h
+  exact HEq.rfl
+
+private theorem polyDelayedCueMatchClass_world_inj {first second : Bool × Bool}
+    (hw : polyDelayedCueMatchClass.world first = polyDelayedCueMatchClass.world second) :
+    first = second := by
+  rcases first with ⟨s1, q1⟩
+  rcases second with ⟨s2, q2⟩
+  have hStep :
+      (polyDelayedCueMatchWorld perceivingHasTok perceivingTok0 perceivingTok1 s1 q1).step =
+        (polyDelayedCueMatchWorld perceivingHasTok perceivingTok0 perceivingTok1 s2 q2).step :=
+    eq_of_heq (polyWorld_step_heq_local hw)
+  cases s1 <;> cases s2
+  · cases q1 <;> cases q2
     · rfl
     · exfalso
-      have hStep : (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept false).step =
-          (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept true).step :=
-        eq_of_heq (polyWorld_step_heq_t hw)
-      have hEval := congrFun (congrFun hStep (2, false)) ⟨0, by decide⟩
-      simp [polyDelayedTwoPhaseWorld] at hEval
+      have h := congrFun (congrFun hStep (3, false)) ⟨0, by decide⟩
+      simp [polyDelayedCueMatchWorld] at h
     · exfalso
-      have hStep : (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept true).step =
-          (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept false).step :=
-        eq_of_heq (polyWorld_step_heq_t hw)
-      have hEval := congrFun (congrFun hStep (2, false)) ⟨0, by decide⟩
-      simp [polyDelayedTwoPhaseWorld] at hEval
+      have h := congrFun (congrFun hStep (3, false)) ⟨0, by decide⟩
+      simp [polyDelayedCueMatchWorld] at h
+    · rfl
+  · exfalso
+    have h := congrFun (congrFun hStep (0, false)) ⟨0, by decide⟩
+    simp [polyDelayedCueMatchWorld] at h
+  · exfalso
+    have h := congrFun (congrFun hStep (0, false)) ⟨0, by decide⟩
+    simp [polyDelayedCueMatchWorld] at h
+  · cases q1 <;> cases q2
+    · rfl
+    · exfalso
+      have h := congrFun (congrFun hStep (3, false)) ⟨0, by decide⟩
+      simp [polyDelayedCueMatchWorld] at h
+    · exfalso
+      have h := congrFun (congrFun hStep (3, false)) ⟨0, by decide⟩
+      simp [polyDelayedCueMatchWorld] at h
     · rfl
 
-theorem draftConstWithin2 : PolyCodecWithin draftConstPolyAgent 2 2 2 2 :=
-  ⟨Unit, unitExactCodec, Nat.zero_le 2, Nat.le_succ 1, Nat.le_succ 1, Nat.zero_le 2, le_rfl⟩
+def trackBDelayedLossSpec :
+    PolyExpectedRegretSpec Bool perceivingPolyInterface polyDelayedCueMatchClass where
+  dist := skewedBoolDist ((1 : ℚ) / 8) eighth_bounds.1 eighth_bounds.2.2
+  regret idx _ tr := if delayedCueMatchMet idx tr then 0 else 1
+  regretNonneg idx _ tr := by
+    cases delayedCueMatchMet idx tr
+    · exact zero_le_one
+    · exact le_rfl
+  minHorizon := 4
+  withinHorizon idx _ hMin tr₁ tr₂ hEq := by
+    have h4 := congrArg (fun p => p.1.2) (hEq 4 (le_trans le_rfl hMin))
+    have h3 := congrArg (fun p => p.2.val) (hEq 3 (le_trans (by decide : 3 ≤ 4) hMin))
+    have hMet : delayedCueMatchMet idx tr₁ = delayedCueMatchMet idx tr₂ := by
+      dsimp only [delayedCueMatchMet]
+      rw [h4, h3]
+    exact congrArg (fun b : Bool => if b then (0 : ℚ) else 1) hMet
+  bound := fun _ => (1 : ℚ) / 8
+  sameWorld first second hw _ _ _ := by
+    have hEq := polyDelayedCueMatchClass_world_inj hw
+    subst hEq
+    rfl
 
-def trackBExpectedRegretSpec : TrackBExpectedRegretSpec Bool draftPolyInterface where
+def trackBExpectedLossSpec : TrackBExpectedRegretSpec Bool perceivingPolyInterface where
   scope := .monolithicTrackB
-  family := polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept
-  spec := trackBDelayedRegretSpec
-  maxHorizon := 6
-  maxBytes := 2
-  maxEncodeWork := 2
-  maxDecodeWork := 2
-  maxMemoryBytes := 2
-  maxWorkPerStep := 1
-  cutoff := 2
+  family := polyDelayedCueMatchClass
+  spec := trackBDelayedLossSpec
+  maxHorizon := 4
+  maxBytes := cueMatchBounds.maxBytes
+  maxEncodeWork := cueMatchBounds.maxEncodeSteps
+  maxDecodeWork := cueMatchBounds.maxDecodeSteps
+  maxMemoryBytes := cueMatchBounds.maxHeapBytes
+  maxWorkPerStep := 16
+  cutoff := 1
   freezeWindow := 1
   cutoffPos := by decide
   beforeHorizon := by decide
   horizonActive := le_rfl
-  requirePerceiving := false
+  requirePerceiving := true
   publicSolvers :=
     { Params := Unit
       Admissible := fun _ => True
       nonempty := ⟨(), trivial⟩
-      solver := fun _ => draftConstPolyAgent
-      within := fun _ _ => draftConstWithin2 }
+      solver := fun _ => perceivingConstAgent0
+      within := fun _ _ => perceivingConstWithinCue }
   constituents :=
     { ConstituentId := Empty
       agent := fun e => nomatch e }
@@ -1045,32 +1059,31 @@ def trackBExpectedRegretSpec : TrackBExpectedRegretSpec Bool draftPolyInterface 
       Admissible := fun _ => True
       nonempty := ⟨(), trivial⟩
       members := fun _ => []
-      wire := fun _ _ => draftConstPolyAgent
-      within := fun _ _ => draftConstWithin2 }
+      wire := fun _ _ => perceivingConstAgent0
+      within := fun _ _ => perceivingConstWithinCue }
 
-def trackBHighProbSpec : TrackBHighProbSpec Bool draftPolyInterface where
+def trackBHighProbSpec : TrackBHighProbSpec Bool perceivingPolyInterface where
   scope := .monolithicTrackB
-  family := polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept
-  spec := PolyHighProbSpec.ofPolyTask
-    (polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept)
-    (skewedBoolDist ((1 : ℚ) / 4) quarter_bounds.1 quarter_bounds.2.2)
-    ((1 : ℚ) / 4) quarter_bounds.1 quarter_bounds.2.2
-  maxBytes := 2
-  maxEncodeWork := 2
-  maxDecodeWork := 2
-  maxMemoryBytes := 2
-  maxWorkPerStep := 1
-  cutoff := 2
+  family := polyDelayedCueMatchClass
+  spec := PolyHighProbSpec.ofPolyTask polyDelayedCueMatchTask
+    (skewedBoolDist ((1 : ℚ) / 8) eighth_bounds.1 eighth_bounds.2.2)
+    ((1 : ℚ) / 8) eighth_bounds.1 eighth_bounds.2.2
+  maxBytes := cueMatchBounds.maxBytes
+  maxEncodeWork := cueMatchBounds.maxEncodeSteps
+  maxDecodeWork := cueMatchBounds.maxDecodeSteps
+  maxMemoryBytes := cueMatchBounds.maxHeapBytes
+  maxWorkPerStep := 16
+  cutoff := 1
   freezeWindow := 1
   cutoffPos := by decide
   beforeHorizon := by decide
-  requirePerceiving := false
+  requirePerceiving := true
   publicSolvers :=
     { Params := Unit
       Admissible := fun _ => True
       nonempty := ⟨(), trivial⟩
-      solver := fun _ => draftConstPolyAgent
-      within := fun _ _ => draftConstWithin2 }
+      solver := fun _ => perceivingConstAgent0
+      within := fun _ _ => perceivingConstWithinCue }
   constituents :=
     { ConstituentId := Empty
       agent := fun e => nomatch e }
@@ -1079,197 +1092,226 @@ def trackBHighProbSpec : TrackBHighProbSpec Bool draftPolyInterface where
       Admissible := fun _ => True
       nonempty := ⟨(), trivial⟩
       members := fun _ => []
-      wire := fun _ _ => draftConstPolyAgent
-      within := fun _ _ => draftConstWithin2 }
+      wire := fun _ _ => perceivingConstAgent0
+      within := fun _ _ => perceivingConstWithinCue }
 
-def trackB_expectedRegret : Prop :=
-  ∃ candidate : TrackBCandidate Bool draftPolyInterface,
-    TrackBExpectedRegretStatement trackBExpectedRegretSpec candidate
+def trackB_expectedLoss_witness : Prop :=
+  ∃ candidate : TrackBCandidate Bool perceivingPolyInterface,
+    TrackBExpectedRegretStatement trackBExpectedLossSpec candidate
 
-def trackB_highProb : Prop :=
-  ∃ candidate : TrackBCandidate Bool draftPolyInterface,
+def trackB_highProb_witness : Prop :=
+  ∃ candidate : TrackBCandidate Bool perceivingPolyInterface,
     TrackBHighProbStatement trackBHighProbSpec candidate
 
-private def stochasticDraftCandidate : TrackBCandidate Bool draftPolyInterface where
-  seeded := ⟨fun b => if b then draftConstPolyAgent else draftLearner⟩
+private def stochasticPerceivingCandidate : TrackBCandidate Bool perceivingPolyInterface where
+  seeded := ⟨fun b => if b then perceivingConstAgent0 else polyCueMatchLearner perceivingTwo⟩
   costSite := Unit
   codec b :=
     match b with
-    | false => boolPairExactCodec
+    | false => cueMatchBoundedCodec
     | true => unitExactCodec
   actCosted b mem percept :=
     match b with
-    | false => CostedWith.op () (draftLearner.act mem percept)
-    | true => CostedWith.op () (draftConstPolyAgent.act mem percept)
+    | false => chargeWork 8 ((polyCueMatchLearner perceivingTwo).act mem percept)
+    | true => chargeWork 8 (perceivingConstAgent0.act mem percept)
   actMatches b mem percept := by
     cases b
-    · exact CostedWith.op_val () (draftLearner.act mem percept)
-    · exact CostedWith.op_val () (draftConstPolyAgent.act mem percept)
-  stepWork _ κ := κ ()
+    · exact chargeWork_val 8 ((polyCueMatchLearner perceivingTwo).act mem percept)
+    · exact chargeWork_val 8 (perceivingConstAgent0.act mem percept)
+  stepWork _ κ := 8 * κ ()
   stepWithin b κ mem percept := by
     cases b
-    · exact CostedWith.op_within () (draftLearner.act mem percept) κ
-    · exact CostedWith.op_within () (draftConstPolyAgent.act mem percept) κ
+    · exact chargeWork_within 8 ((polyCueMatchLearner perceivingTwo).act mem percept) κ
+    · exact chargeWork_within 8 (perceivingConstAgent0.act mem percept) κ
 
-private theorem delayedTwoPhase_rival_fails
-    {rival : PolyAgent draftPolyInterface}
-    (hRiv : IsPolyActiveRival .monolithicTrackB
-      (polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept)
-      (fun a => PolyCodecWithin a 2 2 2 2) 2 1 false
-      trackBExpectedRegretSpec.publicSolvers trackBExpectedRegretSpec.constituents
-      trackBExpectedRegretSpec.naiveWiring rival) :
-    PolyDeterministicFails
-      (polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept) rival := by
-  have hConstFree : PolyExperienceFree draftConstPolyAgent := ⟨id, fun _ _ => rfl⟩
-  rcases hRiv with hFree | hReact | ⟨hFalse, _⟩ |
+private theorem delayedCueMatch_rival_fails
+    {Within : PolyAgent perceivingPolyInterface → Prop}
+    {publicSolvers : PolyPublicSolverClass perceivingPolyInterface Within}
+    {constituents : PolyUncomposedConstituents perceivingPolyInterface}
+    {naiveWiring : PolySoundNaiveWiring perceivingPolyInterface Within constituents}
+    (hPub : ∀ p, publicSolvers.Admissible p → PolyExperienceFree (publicSolvers.solver p))
+    {rival : PolyAgent perceivingPolyInterface}
+    (hRiv : IsPolyActiveRival .monolithicTrackB polyDelayedCueMatchClass
+      Within 1 1 true publicSolvers constituents naiveWiring rival) :
+    PolyDeterministicFails polyDelayedCueMatchTask rival := by
+  rcases hRiv with hFree | hReact | ⟨_, hReward⟩ |
       ⟨base, _, t, ht, w, hw, postPolicy, postPolicyLegal, rfl⟩ |
-      ⟨_, _, rfl⟩ | ⟨hScope, _⟩ | ⟨hScope, _⟩ | ⟨hScope, _⟩
-  · exact polyDelayedTwoPhaseHitTask_freezesWindow_fails draftQuietPercept draftHitPercept rival
-      (w := 0) (by decide)
-      (hFree.freezesWithWindowOnClass
-        (polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept) 2 0)
-  · exact polyDelayedTwoPhaseHitTask_freezesWindow_fails draftQuietPercept draftHitPercept rival
-      (w := 0) (by decide)
-      (hReact.freezesWithWindowOnClass
-        (polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept) 2 0)
-  · exact Bool.noConfusion hFalse
-  · exact polyDelayedTwoPhaseHitTask_freezesWindow_fails draftQuietPercept draftHitPercept
+      ⟨p, hp, rfl⟩ | ⟨hScope, _⟩ | ⟨hScope, _⟩ | ⟨hScope, _⟩
+  · exact polyDelayedCueMatchTask_freezesWindow_fails rival (w := 0) (by decide)
+      (hFree.freezesWithWindowOnClass polyDelayedCueMatchClass 1 0)
+  · exact polyDelayedCueMatchTask_freezesWindow_fails rival (w := 0) (by decide)
+      (hReact.freezesWithWindowOnClass polyDelayedCueMatchClass 1 0)
+  · exact polyDelayedCueMatchTask_rewardOnly_fails rival hReward
+  · exact polyDelayedCueMatchTask_freezesWindow_fails
       (polyFreezeWindowAt t w base postPolicy postPolicyLegal) hw
-      ((polyFreezeWindowAt_freezesWithWindowOnClass
-        (polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept) t w base
+      ((polyFreezeWindowAt_freezesWithWindowOnClass polyDelayedCueMatchClass t w base
         postPolicy postPolicyLegal).mono_time ht)
-  · exact polyDelayedTwoPhaseHitTask_freezesWindow_fails draftQuietPercept draftHitPercept
-      draftConstPolyAgent (w := 0) (by decide)
-      (hConstFree.freezesWithWindowOnClass
-        (polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept) 2 0)
+  · exact polyDelayedCueMatchTask_freezesWindow_fails (publicSolvers.solver p) (w := 0) (by decide)
+      ((hPub p hp).freezesWithWindowOnClass polyDelayedCueMatchClass 1 0)
   · exact Frame2Scope.noConfusion hScope
   · exact Frame2Scope.noConfusion hScope
   · exact Frame2Scope.noConfusion hScope
 
-private theorem quarter_mul_bool_le (b : Bool) :
-    (1 - (1 : ℚ) / 4) * 0 + (1 : ℚ) / 4 * (if b then (0 : ℚ) else 1) ≤ (1 : ℚ) / 4 := by
+private theorem eighth_mul_bool_le (b : Bool) :
+    (1 - (1 : ℚ) / 8) * 0 + (1 : ℚ) / 8 * (if b then (0 : ℚ) else 1) ≤ (1 : ℚ) / 8 := by
   cases b <;> simp
 
-private theorem trackBExpectedRegret_joint :
-    PolyJointRelabelExpectedRegretInvariant trackBDelayedRegretSpec
-      stochasticDraftCandidate.seeded := by
-  intro π σ secret h hMin
-  dsimp only [trackBDelayedRegretSpec, polyDelayedTwoPhaseClass]
-  rw [skewedBoolDist_expect]
-  dsimp only [stochasticDraftCandidate]
+private theorem trackBExpectedLoss_joint :
+    PolyJointRelabelExpectedRegretInvariant trackBDelayedLossSpec
+      stochasticPerceivingCandidate.seeded := by
+  intro π σ idx h hMin
+  refine le_trans (le_of_eq (skewedBoolDist_expect ((1 : ℚ) / 8)
+    eighth_bounds.1 eighth_bounds.2.2 _)) ?_
+  dsimp only [trackBDelayedLossSpec, stochasticPerceivingCandidate]
   simp only [Bool.false_eq_true, ↓reduceIte]
-  rw [draftLearner_delayed_joint_solves π σ secret]
-  exact quarter_mul_bool_le _
+  let b0 := delayedCueMatchMet idx
+    (fun t =>
+      (PolyKernel.stateAt
+        (permutePolyWorld π (relabelPolyWorld σ (polyDelayedCueMatchClass.world idx)))
+        (polyCueMatchLearner perceivingTwo) (polyDelayedCueMatchClass.start idx) t,
+       π.invFun (PolyKernel.actionAt
+        (permutePolyWorld π (relabelPolyWorld σ (polyDelayedCueMatchClass.world idx)))
+        (polyCueMatchLearner perceivingTwo) (polyDelayedCueMatchClass.start idx) t)))
+  let b1 := delayedCueMatchMet idx
+    (fun t =>
+      (PolyKernel.stateAt
+        (permutePolyWorld π (relabelPolyWorld σ (polyDelayedCueMatchClass.world idx)))
+        perceivingConstAgent0 (polyDelayedCueMatchClass.start idx) t,
+       π.invFun (PolyKernel.actionAt
+        (permutePolyWorld π (relabelPolyWorld σ (polyDelayedCueMatchClass.world idx)))
+        perceivingConstAgent0 (polyDelayedCueMatchClass.start idx) t)))
+  have hMet : b0 = true :=
+    (delayedCueMatchMet_eq_true_iff idx _).mpr
+      (polyCueMatchLearner_delayed_joint_solves idx.1 idx.2 π σ)
+  have hAux : ∀ x y : Bool, x = true →
+      (1 - (1 : ℚ) / 8) * (if x then (0 : ℚ) else 1) +
+        (1 : ℚ) / 8 * (if y then (0 : ℚ) else 1) ≤ (1 : ℚ) / 8 := by
+    intro x y hx
+    subst hx
+    exact eighth_mul_bool_le y
+  exact hAux b0 b1 hMet
 
-private theorem trackBExpectedRegret_beatsMix {S : Type} (rivalDist : SeedDist S)
-    (rival : SeededPolyAgent S draftPolyInterface)
+private theorem trackBExpectedLoss_beatsMix {S : Type} (rivalDist : SeedDist S)
+    (rival : SeededPolyAgent S perceivingPolyInterface)
     (hMix : ∀ s ∈ rivalDist.support,
-      IsPolyActiveRival .monolithicTrackB
-        (polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept)
-        (fun a => PolyCodecWithin a 2 2 2 2) 2 1 false
-        trackBExpectedRegretSpec.publicSolvers trackBExpectedRegretSpec.constituents
-        trackBExpectedRegretSpec.naiveWiring (rival.agent s)) :
-    ¬ PolyMeetsExpectedRegret ((trackBDelayedRegretSpec.withDist rivalDist).upTo 6) rival := by
+      IsPolyActiveRival .monolithicTrackB polyDelayedCueMatchClass
+        trackBExpectedLossSpec.Within
+        1 1 true trackBExpectedLossSpec.publicSolvers trackBExpectedLossSpec.constituents
+        trackBExpectedLossSpec.naiveWiring (rival.agent s)) :
+    ¬ PolyMeetsExpectedRegret ((trackBDelayedLossSpec.withDist rivalDist).upTo 4) rival := by
   intro hMet
   rw [polyMeetsExpectedRegret_upTo_iff] at hMet
-  have hF := hMet false 6 le_rfl le_rfl
-  have hT := hMet true 6 le_rfl le_rfl
-  let rF : S → ℚ := fun s =>
-    (trackBDelayedRegretSpec.withDist rivalDist).regret false 6
-      (polyTraceOf ((polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept).world false)
-        (rival.agent s)
-        ((polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept).start false))
-  let rT : S → ℚ := fun s =>
-    (trackBDelayedRegretSpec.withDist rivalDist).regret true 6
-      (polyTraceOf ((polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept).world true)
-        (rival.agent s)
-        ((polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept).start true))
-  have hPointwise : ∀ s ∈ rivalDist.support, (1 : ℚ) ≤ rF s + rT s := by
+  have hFF := hMet (false, false) 4 le_rfl le_rfl
+  have hFT := hMet (false, true) 4 le_rfl le_rfl
+  have hTF := hMet (true, false) 4 le_rfl le_rfl
+  have hTT := hMet (true, true) 4 le_rfl le_rfl
+  let rAt : Bool × Bool → S → ℚ := fun idx s =>
+    (trackBDelayedLossSpec.withDist rivalDist).regret idx 4
+      (polyTraceOf (polyDelayedCueMatchClass.world idx) (rival.agent s)
+        (polyDelayedCueMatchClass.start idx))
+  have hPointwise : ∀ s ∈ rivalDist.support,
+      (1 : ℚ) ≤ (rAt (false, false) s + rAt (false, true) s) +
+        (rAt (true, false) s + rAt (true, true) s) := by
     intro s hs
-    obtain ⟨idx, hIdxFail⟩ := delayedTwoPhase_rival_fails (hMix s hs)
-    dsimp only [rF, rT, PolyExpectedRegretSpec.withDist, trackBDelayedRegretSpec]
-    dsimp only [polyDelayedTwoPhaseHitTask] at hIdxFail
-    cases idx
-    · have hN : (polyTraceOf
-          ((polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept).world false)
-          (rival.agent s)
-          ((polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept).start false) 6).1.2 =
-          false := Bool.eq_false_iff.mpr hIdxFail
-      rw [hN]
-      cases (polyTraceOf
-          ((polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept).world true)
-          (rival.agent s)
-          ((polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept).start true) 6).1.2 <;>
-        simp [zero_le_one]
-    · have hN : (polyTraceOf
-          ((polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept).world true)
-          (rival.agent s)
-          ((polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept).start true) 6).1.2 =
-          false := Bool.eq_false_iff.mpr hIdxFail
-      rw [hN]
-      cases (polyTraceOf
-          ((polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept).world false)
-          (rival.agent s)
-          ((polyDelayedTwoPhaseClass draftQuietPercept draftHitPercept).start false) 6).1.2 <;>
-        simp [zero_le_one]
-  have hOneLe : (1 : ℚ) ≤ (1 : ℚ) / 4 + (1 : ℚ) / 4 := by
+    obtain ⟨⟨a, b⟩, hIdxFail⟩ :=
+      delayedCueMatch_rival_fails (fun _ _ => ⟨id, fun _ _ => rfl⟩) (hMix s hs)
+    have hNonneg : ∀ j, (0 : ℚ) ≤ rAt j s := fun j =>
+      trackBDelayedLossSpec.regretNonneg j 4
+        (polyTraceOf (polyDelayedCueMatchClass.world j) (rival.agent s)
+          (polyDelayedCueMatchClass.start j))
+    have hNotMet :
+        delayedCueMatchMet (a, b)
+          (polyTraceOf (polyDelayedCueMatchClass.world (a, b)) (rival.agent s)
+            (polyDelayedCueMatchClass.start (a, b))) = false :=
+      Bool.eq_false_iff.mpr fun hT =>
+        hIdxFail ((delayedCueMatchMet_eq_true_iff (a, b) _).mp hT)
+    have hAtOne : rAt (a, b) s = 1 := by
+      dsimp only [rAt, PolyExpectedRegretSpec.withDist, trackBDelayedLossSpec]
+      rw [hNotMet]
+      rfl
+    have h0 := hNonneg (false, false)
+    have h1 := hNonneg (false, true)
+    have h2 := hNonneg (true, false)
+    have h3 := hNonneg (true, true)
+    cases a <;> cases b <;> linarith
+  have hOneLe : (1 : ℚ) ≤
+      ((1 : ℚ) / 8 + (1 : ℚ) / 8) + ((1 : ℚ) / 8 + (1 : ℚ) / 8) := by
     calc (1 : ℚ) = rivalDist.expect (fun _ => 1) := (rivalDist.expect_const 1).symm
-      _ ≤ rivalDist.expect (fun s => rF s + rT s) := rivalDist.expect_mono hPointwise
-      _ = rivalDist.expect rF + rivalDist.expect rT := rivalDist.expect_add rF rT
-      _ ≤ (1 : ℚ) / 4 + (1 : ℚ) / 4 := add_le_add hF hT
-  rw [quarter_add_quarter] at hOneLe
+      _ ≤ rivalDist.expect (fun s =>
+            (rAt (false, false) s + rAt (false, true) s) +
+            (rAt (true, false) s + rAt (true, true) s)) := rivalDist.expect_mono hPointwise
+      _ = rivalDist.expect (fun s => rAt (false, false) s + rAt (false, true) s) +
+          rivalDist.expect (fun s => rAt (true, false) s + rAt (true, true) s) :=
+            rivalDist.expect_add _ _
+      _ = (rivalDist.expect (rAt (false, false)) + rivalDist.expect (rAt (false, true))) +
+          (rivalDist.expect (rAt (true, false)) + rivalDist.expect (rAt (true, true))) := by
+            rw [rivalDist.expect_add, rivalDist.expect_add]
+      _ ≤ ((1 : ℚ) / 8 + (1 : ℚ) / 8) + ((1 : ℚ) / 8 + (1 : ℚ) / 8) :=
+            add_le_add (add_le_add hFF hFT) (add_le_add hTF hTT)
+  rw [four_eighths_eq_half] at hOneLe
   exact not_lt_of_ge hOneLe half_bounds.2
 
-theorem trackB_expectedRegret_inhabited : trackB_expectedRegret := by
-  refine ⟨stochasticDraftCandidate, ?_⟩
+theorem trackB_expectedLoss_witness_inhabited : trackB_expectedLoss_witness := by
+  refine ⟨stochasticPerceivingCandidate, ?_⟩
   exact
     { frame2 :=
-        { cutoffPos := trackBExpectedRegretSpec.cutoffPos
-          beforeHorizon := trackBExpectedRegretSpec.beforeHorizon
-          horizonActive := trackBExpectedRegretSpec.horizonActive
-          candidateMeets := trackBExpectedRegret_joint.toMeets
+        { cutoffPos := trackBExpectedLossSpec.cutoffPos
+          beforeHorizon := trackBExpectedLossSpec.beforeHorizon
+          horizonActive := trackBExpectedLossSpec.horizonActive
+          candidateMeets := trackBExpectedLoss_joint.toMeets
           candidateWithin := fun b => by
             cases b
-            · exact ⟨Unit, boolPairExactCodec, le_rfl, le_rfl, le_rfl, le_rfl, le_rfl⟩
-            · exact draftConstWithin2
+            · exact ⟨Unit, cueMatchBoundedCodec, le_rfl, le_rfl, le_rfl, le_rfl,
+                cueMatchBounds.bytesLeHeap⟩
+            · exact perceivingConstWithinCue
           beatsUnionRivalMixture := fun _ rivalDist rival hMix =>
-            trackBExpectedRegret_beatsMix rivalDist rival hMix
+            trackBExpectedLoss_beatsMix rivalDist rival hMix
           constituentsDistinct := fun h => Frame2Scope.noConfusion h
           naiveWiringCovers := fun h => Frame2Scope.noConfusion h
           nonDecomposable := fun h => Frame2Scope.noConfusion h
           nonFactorized := fun h => Frame2Scope.noConfusion h }
-      jointRelabelInvariant := trackBExpectedRegret_joint
+      jointRelabelInvariant := trackBExpectedLoss_joint
       codecWithin := fun b => by
         cases b
-        · exact ⟨le_rfl, le_rfl, le_rfl, le_rfl, le_rfl⟩
-        · exact ⟨Nat.zero_le 2, Nat.le_succ 1, Nat.le_succ 1, Nat.zero_le 2, le_rfl⟩
-      stepWorkWithin := fun _ => le_rfl }
+        · exact ⟨le_rfl, le_rfl, le_rfl, le_rfl, cueMatchBounds.bytesLeHeap⟩
+        · exact ⟨Nat.zero_le _, show 1 ≤ cueMatchBounds.maxEncodeSteps by decide,
+            show 1 ≤ cueMatchBounds.maxDecodeSteps by decide, Nat.zero_le _, le_rfl⟩
+      stepWorkWithin := fun _ => show 8 * 1 ≤ 16 by decide }
 
 private theorem trackBHighProb_joint :
     PolyJointRelabelHighProbInvariant trackBHighProbSpec.spec
-      stochasticDraftCandidate.seeded := by
-  intro π σ secret
-  let w := permutePolyWorld π (relabelPolyWorld σ
-    (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept secret))
-  have hState : ∀ a : PolyAgent draftPolyInterface,
-      (polyTraceOf w a (0, false) 6).1 = PolyKernel.stateAt w a (0, false) 6 := fun _ => rfl
-  dsimp only [trackBHighProbSpec, PolyHighProbSpec.ofPolyTask, polyDelayedTwoPhaseHitTask,
-    polyDelayedTwoPhaseClass]
-  have hWin : (polyTraceOf w (stochasticDraftCandidate.seeded.agent false) (0, false) 6).1.2 =
-      true := by
-    change (polyTraceOf w draftLearner (0, false) 6).1.2 = true
-    rw [hState draftLearner]
-    exact draftLearner_delayed_joint_solves π σ secret
-  by_cases hConst :
-      (polyTraceOf w (stochasticDraftCandidate.seeded.agent true) (0, false) 6).1.2 = true
-  · rw [skewedBoolDist_failProb_none ((1 : ℚ) / 4) quarter_bounds.1 quarter_bounds.2.2 _
+      stochasticPerceivingCandidate.seeded := by
+  intro π σ idx
+  dsimp only [trackBHighProbSpec, PolyHighProbSpec.ofPolyTask, polyDelayedCueMatchClass]
+  have hWin : polyDelayedCueMatchTask.Goal idx
+      (fun t =>
+        (PolyKernel.stateAt
+          (permutePolyWorld π (relabelPolyWorld σ
+            (polyDelayedCueMatchWorld perceivingHasTok perceivingTok0 perceivingTok1 idx.1 idx.2)))
+          (stochasticPerceivingCandidate.seeded.agent false) (0, false) t,
+         π.invFun (PolyKernel.actionAt
+          (permutePolyWorld π (relabelPolyWorld σ
+            (polyDelayedCueMatchWorld perceivingHasTok perceivingTok0 perceivingTok1 idx.1 idx.2)))
+          (stochasticPerceivingCandidate.seeded.agent false) (0, false) t))) :=
+    polyCueMatchLearner_delayed_joint_solves idx.1 idx.2 π σ
+  by_cases hConst : polyDelayedCueMatchTask.Goal idx
+      (fun t =>
+        (PolyKernel.stateAt
+          (permutePolyWorld π (relabelPolyWorld σ
+            (polyDelayedCueMatchWorld perceivingHasTok perceivingTok0 perceivingTok1 idx.1 idx.2)))
+          (stochasticPerceivingCandidate.seeded.agent true) (0, false) t,
+         π.invFun (PolyKernel.actionAt
+          (permutePolyWorld π (relabelPolyWorld σ
+            (polyDelayedCueMatchWorld perceivingHasTok perceivingTok0 perceivingTok1 idx.1 idx.2)))
+          (stochasticPerceivingCandidate.seeded.agent true) (0, false) t)))
+  · rw [skewedBoolDist_failProb_none ((1 : ℚ) / 8) eighth_bounds.1 eighth_bounds.2.2 _
       (not_not.mpr hWin) (not_not.mpr hConst)]
-    exact le_of_lt quarter_bounds.1
-  · rw [skewedBoolDist_failProb_trueOnly ((1 : ℚ) / 4) quarter_bounds.1 quarter_bounds.2.2 _
+    exact le_of_lt eighth_bounds.1
+  · rw [skewedBoolDist_failProb_trueOnly ((1 : ℚ) / 8) eighth_bounds.1 eighth_bounds.2.2 _
       (not_not.mpr hWin) hConst]
 
-theorem trackB_highProb_inhabited : trackB_highProb := by
-  refine ⟨stochasticDraftCandidate, ?_⟩
+theorem trackB_highProb_witness_inhabited : trackB_highProb_witness := by
+  refine ⟨stochasticPerceivingCandidate, ?_⟩
   exact
     { frame2 :=
         { cutoffPos := trackBHighProbSpec.cutoffPos
@@ -1277,40 +1319,43 @@ theorem trackB_highProb_inhabited : trackB_highProb := by
           candidateMeets := trackBHighProb_joint.toMeets
           candidateWithin := fun b => by
             cases b
-            · exact ⟨Unit, boolPairExactCodec, le_rfl, le_rfl, le_rfl, le_rfl, le_rfl⟩
-            · exact draftConstWithin2
+            · exact ⟨Unit, cueMatchBoundedCodec, le_rfl, le_rfl, le_rfl, le_rfl,
+                cueMatchBounds.bytesLeHeap⟩
+            · exact perceivingConstWithinCue
           beatsUnionRivalMixture := fun _ rivalDist rival hMix hMet => by
-            have hF := hMet false
-            have hT := hMet true
-            have hOneLe : (1 : ℚ) ≤ (1 : ℚ) / 4 + (1 : ℚ) / 4 := by
+            have hFF := hMet (false, false)
+            have hFT := hMet (false, true)
+            have hTF := hMet (true, false)
+            have hTT := hMet (true, true)
+            let failAt : Bool × Bool → _ → Prop := fun idx s =>
+              ¬ polyDelayedCueMatchTask.Goal idx
+                  (polyTraceOf (polyDelayedCueMatchClass.world idx) (rival.agent s)
+                    (polyDelayedCueMatchClass.start idx))
+            have hOneLe : (1 : ℚ) ≤
+                ((1 : ℚ) / 8 + (1 : ℚ) / 8) + ((1 : ℚ) / 8 + (1 : ℚ) / 8) := by
               calc (1 : ℚ) = rivalDist.failProb (fun _ => True) := rivalDist.failProb_univ.symm
                 _ ≤ rivalDist.failProb (fun s =>
-                      ¬ (polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept).Goal false
-                          (polyTraceOf
-                            (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept false)
-                            (rival.agent s) (0, false)) ∨
-                      ¬ (polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept).Goal true
-                          (polyTraceOf
-                            (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept true)
-                            (rival.agent s) (0, false))) := by
+                      (failAt (false, false) s ∨ failAt (false, true) s) ∨
+                      (failAt (true, false) s ∨ failAt (true, true) s)) := by
                       refine rivalDist.failProb_mono fun s hs _ => ?_
-                      obtain ⟨idx, hIdxFail⟩ := delayedTwoPhase_rival_fails (hMix s hs)
-                      cases idx
-                      · exact Or.inl hIdxFail
-                      · exact Or.inr hIdxFail
-                _ ≤ rivalDist.failProb (fun s =>
-                      ¬ (polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept).Goal false
-                          (polyTraceOf
-                            (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept false)
-                            (rival.agent s) (0, false))) +
-                    rivalDist.failProb (fun s =>
-                      ¬ (polyDelayedTwoPhaseHitTask draftQuietPercept draftHitPercept).Goal true
-                          (polyTraceOf
-                            (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept true)
-                            (rival.agent s) (0, false))) :=
+                      obtain ⟨⟨a, b⟩, hIdxFail⟩ :=
+                        delayedCueMatch_rival_fails (fun _ _ => ⟨id, fun _ _ => rfl⟩) (hMix s hs)
+                      cases a <;> cases b
+                      · exact Or.inl (Or.inl hIdxFail)
+                      · exact Or.inl (Or.inr hIdxFail)
+                      · exact Or.inr (Or.inl hIdxFail)
+                      · exact Or.inr (Or.inr hIdxFail)
+                _ ≤ rivalDist.failProb (fun s => failAt (false, false) s ∨ failAt (false, true) s) +
+                    rivalDist.failProb (fun s => failAt (true, false) s ∨ failAt (true, true) s) :=
                       rivalDist.failProb_union_le _ _
-                _ ≤ (1 : ℚ) / 4 + (1 : ℚ) / 4 := add_le_add hF hT
-            rw [quarter_add_quarter] at hOneLe
+                _ ≤ (rivalDist.failProb (failAt (false, false)) +
+                      rivalDist.failProb (failAt (false, true))) +
+                    (rivalDist.failProb (failAt (true, false)) +
+                      rivalDist.failProb (failAt (true, true))) :=
+                      add_le_add (rivalDist.failProb_union_le _ _) (rivalDist.failProb_union_le _ _)
+                _ ≤ ((1 : ℚ) / 8 + (1 : ℚ) / 8) + ((1 : ℚ) / 8 + (1 : ℚ) / 8) :=
+                      add_le_add (add_le_add hFF hFT) (add_le_add hTF hTT)
+            rw [four_eighths_eq_half] at hOneLe
             exact not_lt_of_ge hOneLe half_bounds.2
           constituentsDistinct := fun h => Frame2Scope.noConfusion h
           naiveWiringCovers := fun h => Frame2Scope.noConfusion h
@@ -1319,8 +1364,9 @@ theorem trackB_highProb_inhabited : trackB_highProb := by
       jointRelabelInvariant := trackBHighProb_joint
       codecWithin := fun b => by
         cases b
-        · exact ⟨le_rfl, le_rfl, le_rfl, le_rfl, le_rfl⟩
-        · exact ⟨Nat.zero_le 2, Nat.le_succ 1, Nat.le_succ 1, Nat.zero_le 2, le_rfl⟩
-      stepWorkWithin := fun _ => le_rfl }
+        · exact ⟨le_rfl, le_rfl, le_rfl, le_rfl, cueMatchBounds.bytesLeHeap⟩
+        · exact ⟨Nat.zero_le _, show 1 ≤ cueMatchBounds.maxEncodeSteps by decide,
+            show 1 ≤ cueMatchBounds.maxDecodeSteps by decide, Nat.zero_le _, le_rfl⟩
+      stepWorkWithin := fun _ => show 8 * 1 ≤ 16 by decide }
 
 end AcornVerif.Targets.TrackBTargets
