@@ -2451,11 +2451,12 @@ releases exclusively over Acorn's public binary wire protocol:
   scalar `WordTree` roots in `lean/AcornTools/Native/Resources/AcornCore.lean`).
   `AcornWorlds.MicroduckAdapter` (`packages/acorn-worlds/AcornWorlds/MicroduckAdapter.lean`)
   maps the full Microduck sensor reading (15 joint positions, optional 15 joint speeds,
-  3-axis gravity and gyro, height, policy, fallen/limp/gain/limit flags, optional 64-cell
-  depth grid, and timestamps) into `Acorn.Poly.StructuredObs` / `Acorn.Poly.PolyPercept`
+  3-axis gravity and gyro, height, policy, fallen/limp/limit flags, optional gain, optional
+  64-cell depth grid, and timestamps) into `Acorn.Poly.StructuredObs` / `Acorn.Poly.PolyPercept`
   with exact action bijection (`Acorn.Host.microduckAction_roundtrip`,
-  `Acorn.Host.microduckAction_poly_roundtrip`) and non-blind injectivity
-  (`Acorn.Host.microduckAdapter_injective`, `Acorn.Host.microduckBoundedAdapter_injective`,
+  `Acorn.Host.microduckAction_poly_roundtrip`) and non-blind injectivity over 64-bit
+  timestamps (`Acorn.Host.Microduck.Reading.StampsFit` / `Acorn.Host.BoundedMicroduckReading`:
+  `Acorn.Host.microduckAdapter_injective`, `Acorn.Host.microduckBoundedAdapter_injective`,
   `Acorn.Host.microduckAdapterWithReward_injective`). Five standalone Layer-1 V2 primitive
   modules in `packages/acorn-primitives/AcornPrimitives/` — `AcornPrimitives.RealSwiftTd`
   (real-valued SwiftTD and masked Swift-Sarsa with streaming *Retrace(λ)* and *TreeBackup(λ)*;
