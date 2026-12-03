@@ -32,10 +32,6 @@ theorem Criterion.modelContinuation_discounted (raw : Binary32) :
     Criterion.discounted.modelContinuation raw = (Prediction.project .g99 raw).value := by
   rfl
 
-theorem Criterion.modelContinuation_differential (raw : Binary32) :
-    Criterion.differential.modelContinuation raw = raw := by
-  rfl
-
 variable {dimension : Dimension} {criterion : Criterion}
 
 @[expose] def ValueFunction.rankedValuesCosted (value : ValueFunction criterion dimension)
