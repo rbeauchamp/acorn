@@ -862,12 +862,15 @@ and non-allowlisted `Pure.pure` in `.candidateExec` modules (leaving frozen
 baseline `Costed.pure` uses such as `RateState.skillCosted` untouched). Paired
 Layer 0A codec contracts in
 `packages/acorn-contracts-exec/AcornContracts/Codec.lean`,
-`packages/acorn-contracts-exec/AcornContracts/Format.lean`, and
-`packages/acorn-contracts-exec/AcornContracts/Wire/Codec.lean` add
+`packages/acorn-contracts-exec/AcornContracts/Format.lean`,
+`packages/acorn-contracts-exec/AcornContracts/Wire/Codec.lean`, and
+`packages/acorn-contracts-exec/AcornContracts/Envelope.lean` add
 `CodecResourceBounds` (`maxBytes ≤ maxHeapBytes`, `maxBytes ≤ maxEncodeSteps`,
 `maxBytes ≤ maxDecodeSteps`, with combinators sizing heap via `listByteHeapBytes`),
 `Codec.BoundedCanonical`, `Format.BoundedExact`, `Format.boundedList`,
-fuel-capped `Format.naturalBounded`, and wire/framed `BoundedExact` proofs.
+fuel-capped `Format.naturalBounded`, and wire/framed and tagged binary
+checkpoint envelope `BoundedExact` proofs (`envelopeFormat_boundedExact`,
+`taggedFormat_boundedExact`).
 As explicit TCB boundaries, `IRMetrics` bounds static per-invocation IR
 operations and 64-bit *lean.h* object/byte allocations rather than physical
 hardware wall-clock or RSS, compiled work/heap bounds for `CostedWith.op` value
