@@ -3,6 +3,7 @@ module
 import AcornTools.AxiomPins.Core
 import AcornVerif.V2.RealSwiftTd
 import AcornVerif.V2.CompactTrunk
+import AcornVerif.V2.DiagonalRtu
 import AcornVerif.V2.ModelPlanWorlds
 import AcornVerif.Targets.Layer1V2Certificates
 
@@ -84,6 +85,52 @@ private def pins01 : Array (Lean.Name × Array Lean.Name) := #[
   (`AcornVerif.Targets.Layer1V2Certificates.compactTrunk_layer1_linked,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.Targets.Layer1V2Certificates.modelPlanWorlds_layer1_linked,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.DiagonalRtu.expWide64_rel_error,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.DiagonalRtu.expm1NegWide_error,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.DiagonalRtu.sqrtWide_normal_error,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.DiagonalRtu.sincosWide_error_and_unit_circle,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.DiagonalRtu.cos_sin_32_error,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.DiagonalRtu.linear_cauchy_riemann_trace_equivalence,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.DiagonalRtu.linear_cauchy_riemann_grad_equivalence,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.DiagonalRtu.linear_wx_rtrl_exact_hasDerivAt,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.DiagonalRtu.nonLinear_eq33_corrected_hasDerivAt,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.DiagonalRtu.nonLinear_eq33_printed_erratum_gap,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.DiagonalRtu.nonlinear_step_l2_contraction,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.DiagonalRtu.rtu_trajectory_l2_bounded,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.DiagonalRtu.unitDynamics_finite_and_contractive,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.DiagonalRtu.linearCheckpoint_roundtrip_and_canonical,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.DiagonalRtu.nonLinearCheckpoint_roundtrip_and_canonical,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.DiagonalRtu.nuLogParam_decode_refuses_illegal,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.DiagonalRtu.thetaLogParam_decode_refuses_illegal,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.DiagonalRtu.linearStep_work_linear,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.DiagonalRtu.nonLinearStep_work_linear,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.DiagonalRtu.spatialTemporalBoundary_enforced,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Targets.Layer1V2Certificates.diagonalRtu_slice3_certified,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Targets.Layer1V2Certificates.diagonalRtu_layer1_linked,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Targets.Layer1V2Certificates.layer1_v2Primitives_certified,
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 

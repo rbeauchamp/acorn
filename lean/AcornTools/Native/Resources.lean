@@ -419,7 +419,7 @@ public def auditLoaded (env : Environment) (admitted : Array Name)
       ((startupEager ++ reachedCaches).map (·, [])) [] with
     | .ok cells => pure cells
     | .error reason => throw (IO.userError s!"native resource: {reason}")
-  unless cells.length ≤ 68 && initCredit (fun _ => 1) cells ≤ 575 do
+  unless cells.length ≤ 96 && initCredit (fun _ => 1) cells ≤ 750 do
     throw (IO.userError s!"numerical initializer count ({cells.length}) or startup budget ({initCredit (fun _ => 1) cells}) exceeded")
   IO.println s!"native resource: {cells.length} distinct numerical cached initializers; startup/first-use bound {initCredit (fun _ => 1) cells} abstract units"
 

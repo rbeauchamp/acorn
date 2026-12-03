@@ -1,13 +1,16 @@
 module
 
 public import AcornContracts.Envelope
+public import AcornContracts.PortableTrig
 public import AcornPrimitives.RealSwiftTd
 public import AcornPrimitives.CompactTrunk
+public import AcornPrimitives.DiagonalRtu
 public import AcornPrimitives.LatentActionModel
 public import AcornPrimitives.AmortizedPlanner
 public import AcornWorlds.MicroduckAdapter
 public import AcornVerif.V2.RealSwiftTd
 public import AcornVerif.V2.CompactTrunk
+public import AcornVerif.V2.DiagonalRtu
 public import AcornVerif.V2.ModelPlanWorlds
 
 @[expose] public section
@@ -158,5 +161,106 @@ theorem modelPlanWorlds_layer1_linked {cfg : Acorn.V2.AmortizedPlanner.PlannerCo
       r1 = r2 :=
   ⟨(AcornVerif.V2.ModelPlanWorlds.amortizedPlanner_plansEveryStep_exact state input).1,
    AcornVerif.V2.ModelPlanWorlds.microduckAdapter_injective_certified r1 r2 hFit1 hFit2 hEq⟩
+
+def DiagonalRtuSlice3Certified : Prop :=
+  (∀ (x : Binary32), x.Finite → |(numerical32 x : ℝ)| ≤ 32768 →
+      (Acorn.PortableTrig.cos x).Finite ∧
+        |(numerical32 (Acorn.PortableTrig.cos x) : ℝ) - Real.cos (numerical32 x : ℝ)| ≤
+          1 / 1000000 ∧
+        (Acorn.PortableTrig.sin x).Finite ∧
+        |(numerical32 (Acorn.PortableTrig.sin x) : ℝ) - Real.sin (numerical32 x : ℝ)| ≤
+          1 / 1000000) ∧
+  (∀ (x : Binary64), x.Finite → |(numerical64 x : ℝ)| ≤ 32768 →
+      let sc := Acorn.PortableTrig.sincosWide x
+      sc.1.Finite ∧ sc.2.Finite ∧
+        |(numerical64 sc.1 : ℝ) - Real.cos (numerical64 x : ℝ)| ≤ 1 / 1000000000 ∧
+        |(numerical64 sc.2 : ℝ) - Real.sin (numerical64 x : ℝ)| ≤ 1 / 1000000000 ∧
+        |(numerical64 sc.1 : ℝ) ^ 2 + (numerical64 sc.2 : ℝ) ^ 2 - 1| ≤ 5 / 1000000000) ∧
+  (∀ (nuLog : Acorn.DiagonalRtu.NuLogParam) (thetaLog : Acorn.DiagonalRtu.ThetaLogParam),
+      let dyn := Acorn.DiagonalRtu.UnitDynamics.compute nuLog thetaLog
+      dyn.r.Finite ∧ dyn.g.Finite ∧ dyn.phi.Finite ∧ dyn.gamma.Finite ∧
+        0 < numerical64 dyn.r ∧ numerical64 dyn.r ≤ 1 - 1 / 10000 ∧
+        (numerical64 dyn.g : ℝ) ^ 2 + (numerical64 dyn.phi : ℝ) ^ 2 ≤
+          (1 - 1 / 10000 : ℝ) ^ 2 ∧
+        0 < numerical64 dyn.gamma ∧ 0 ≤ numerical64 dyn.dgammaDNuLog) ∧
+  (∀ (g phi gamma : ℝ) (xs : ℕ → ℝ) (t : ℕ),
+      let full := AcornVerif.V2.DiagonalRtu.linearFullWxTrace g phi gamma xs t
+      let half := AcornVerif.V2.DiagonalRtu.linearHalfWxTrace g phi gamma xs t
+      full.1 = half.1 ∧ full.2.1 = half.2 ∧ full.2.2.1 = -half.2 ∧ full.2.2.2 = half.1) ∧
+  (∀ (units inputDim : Nat),
+      (Acorn.DiagonalRtu.linearCheckpointFormat units inputDim).Exact ∧
+        (Acorn.DiagonalRtu.nonLinearCheckpointFormat units inputDim).Exact) ∧
+  (∀ (act : Acorn.DiagonalRtu.PostActivation) (units inputDim : Nat)
+      (params : Acorn.DiagonalRtu.Params units inputDim)
+      (state : Acorn.DiagonalRtu.LinearState units inputDim)
+      (x : Vector Binary32 inputDim),
+      (Acorn.DiagonalRtu.linearStepCosted act params state x).Within (fun _ => 1)
+        (11 + 30 * units + 10 * (units * inputDim))) ∧
+  (∀ (act : Acorn.DiagonalRtu.RecurrentActivation) (units inputDim : Nat)
+      (params : Acorn.DiagonalRtu.Params units inputDim)
+      (state : Acorn.DiagonalRtu.NonLinearState units inputDim)
+      (x : Vector Binary32 inputDim),
+      (Acorn.DiagonalRtu.nonLinearStepCosted act params state x).Within (fun _ => 1)
+        (13 + 36 * units + 14 * (units * inputDim))) ∧
+  (∀ (units inputDim : Nat) (act : Acorn.DiagonalRtu.PostActivation)
+      (params : Acorn.DiagonalRtu.Params units inputDim)
+      (state : Acorn.DiagonalRtu.LinearState units inputDim)
+      (dy1 dy2 : Vector Binary32 units),
+      let boundary := (Acorn.DiagonalRtu.linearBackward act params state dy1 dy2).2
+      boundary.stopGradientOnPrevState = true ∧ boundary.temporalCreditToInput = false)
+
+theorem diagonalRtu_slice3_certified : DiagonalRtuSlice3Certified :=
+  ⟨AcornVerif.V2.DiagonalRtu.cos_sin_32_error,
+   AcornVerif.V2.DiagonalRtu.sincosWide_error_and_unit_circle,
+   fun nuLog thetaLog =>
+     let h := AcornVerif.V2.DiagonalRtu.unitDynamics_finite_and_contractive nuLog thetaLog
+     ⟨h.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.1,
+      h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+      h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+      h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2⟩,
+   AcornVerif.V2.DiagonalRtu.linear_cauchy_riemann_trace_equivalence,
+   fun units inputDim =>
+     ⟨(AcornVerif.V2.DiagonalRtu.linearCheckpoint_roundtrip_and_canonical units inputDim).1,
+      (AcornVerif.V2.DiagonalRtu.nonLinearCheckpoint_roundtrip_and_canonical units inputDim).1⟩,
+   fun act _ _ params state x =>
+     AcornVerif.V2.DiagonalRtu.linearStep_work_linear act params state x,
+   fun act _ _ params state x =>
+     AcornVerif.V2.DiagonalRtu.nonLinearStep_work_linear act params state x,
+   fun _ _ act params state dy1 dy2 =>
+     AcornVerif.V2.DiagonalRtu.spatialTemporalBoundary_enforced act params state dy1 dy2⟩
+
+theorem diagonalRtu_layer1_linked (x32 : Binary32) (hxFin : x32.Finite)
+    (hxBd : |(numerical32 x32 : ℝ)| ≤ 32768)
+    (nuLog : Acorn.DiagonalRtu.NuLogParam) (thetaLog : Acorn.DiagonalRtu.ThetaLogParam)
+    {units inputDim : Nat} (actL : Acorn.DiagonalRtu.PostActivation)
+    (actN : Acorn.DiagonalRtu.RecurrentActivation)
+    (params : Acorn.DiagonalRtu.Params units inputDim)
+    (stL : Acorn.DiagonalRtu.LinearState units inputDim)
+    (stN : Acorn.DiagonalRtu.NonLinearState units inputDim)
+    (x : Vector Binary32 inputDim) :
+    (Acorn.PortableTrig.cos x32).Finite ∧
+      (Acorn.PortableTrig.sin x32).Finite ∧
+      numerical64 (Acorn.DiagonalRtu.UnitDynamics.compute nuLog thetaLog).r ≤ 1 - 1 / 10000 ∧
+      (Acorn.DiagonalRtu.linearStepCosted actL params stL x).Within (fun _ => 1)
+        (11 + 30 * units + 10 * (units * inputDim)) ∧
+      (Acorn.DiagonalRtu.nonLinearStepCosted actN params stN x).Within (fun _ => 1)
+        (13 + 36 * units + 14 * (units * inputDim)) :=
+  let hTrig := AcornVerif.V2.DiagonalRtu.cos_sin_32_error x32 hxFin hxBd
+  let hDyn := AcornVerif.V2.DiagonalRtu.unitDynamics_finite_and_contractive nuLog thetaLog
+  ⟨hTrig.1, hTrig.2.2.1, hDyn.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+   AcornVerif.V2.DiagonalRtu.linearStep_work_linear actL params stL x,
+   AcornVerif.V2.DiagonalRtu.nonLinearStep_work_linear actN params stN x⟩
+
+def Layer1V2PrimitivesCertified : Prop :=
+  RealSwiftTdSlice1Certified ∧
+  CompactTrunkSlice2Certified ∧
+  DiagonalRtuSlice3Certified ∧
+  ModelPlanWorldsSlice4Certified
+
+theorem layer1_v2Primitives_certified : Layer1V2PrimitivesCertified :=
+  ⟨realSwiftTd_slice1_certified,
+   compactTrunk_slice2_certified,
+   diagonalRtu_slice3_certified,
+   modelPlanWorlds_slice4_certified⟩
 
 end AcornVerif.Targets.Layer1V2Certificates

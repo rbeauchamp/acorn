@@ -18,6 +18,7 @@ import Acorn.Handcrafted.StepParts
 import AcornPrimitives.Options
 import AcornContracts.Poly
 import AcornContracts.Portable
+import AcornContracts.PortableTrig
 import AcornContracts.Rng
 import AcornContracts.Rounding
 import AcornPrimitives.Shuffle
@@ -465,7 +466,15 @@ private def pins05 : Array (Lean.Name × Array Lean.Name) := #[
   (`Acorn.Checkpoint.decodeEnvelopeExact_rejects_truncatedPayload,
     #[`propext, `Quot.sound]),
   (`Acorn.Checkpoint.decodeEnvelopeExact_rejects_trailingBytes,
-    #[`propext, `Quot.sound])
+    #[`propext, `Quot.sound]),
+  (`Acorn.PortableTrig.expWide64_in_range,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.PortableTrig.cosTailSeries_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.PortableTrig.sinTailSeries_eq,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.PortableTrig.quadrantMod4_exact,
+    #[`propext, `Classical.choice, `Quot.sound])
 ]
 
 def pins : Array (Lean.Name × Array Lean.Name) := #[

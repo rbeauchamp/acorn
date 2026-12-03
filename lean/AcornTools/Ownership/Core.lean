@@ -48,6 +48,14 @@ def anchors : Array (Name × Name × Name) := #[
   (`AcornContracts.Wire.Protocol, `Acorn.Wire.WireInterface.admit_self, `Acorn.Wire.WireInterface.admit),
   (`AcornContracts.Wire.Protocol, `Acorn.Wire.hostMessageMaxPayloadBytes_le,
     `Acorn.Wire.hostMessageMaxPayloadBytes),
+  (`AcornContracts.PortableTrig, `Acorn.PortableTrig.expWide64_in_range,
+    `Acorn.PortableTrig.expWide64),
+  (`AcornContracts.PortableTrig, `Acorn.PortableTrig.cosTailSeries_eq,
+    `Acorn.PortableTrig.cosTailSeries),
+  (`AcornContracts.PortableTrig, `Acorn.PortableTrig.sinTailSeries_eq,
+    `Acorn.PortableTrig.sinTailSeries),
+  (`AcornContracts.PortableTrig, `Acorn.PortableTrig.quadrantMod4_exact,
+    `Acorn.PortableTrig.quadrantMod4),
   (`AcornDocument, `AcornDocument.external_listed, `AcornDocument.external)
 ]
 

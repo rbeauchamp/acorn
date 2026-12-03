@@ -581,7 +581,19 @@ def routes : Array RouteSpec := #[
     calls := #[.decl `Acorn.V2.AmortizedPlanner.chooseCosted] },
   { owner := `AcornPrimitives.AmortizedPlanner,
     subject := .logical `Acorn.V2.AmortizedPlanner.learnAndPlan,
-    calls := #[.decl `Acorn.V2.AmortizedPlanner.learnAndPlanCosted] }
+    calls := #[.decl `Acorn.V2.AmortizedPlanner.learnAndPlanCosted] },
+  { owner := `AcornPrimitives.DiagonalRtu,
+    subject := .logical `Acorn.DiagonalRtu.linearStep,
+    calls := #[.decl `Acorn.DiagonalRtu.linearStepCosted] },
+  { owner := `AcornPrimitives.DiagonalRtu,
+    subject := .logical `Acorn.DiagonalRtu.nonLinearStep,
+    calls := #[.decl `Acorn.DiagonalRtu.nonLinearStepCosted] },
+  { owner := `AcornPrimitives.DiagonalRtu,
+    subject := .logical `Acorn.DiagonalRtu.linearBackward,
+    calls := #[.decl `Acorn.DiagonalRtu.linearBackwardCosted] },
+  { owner := `AcornPrimitives.DiagonalRtu,
+    subject := .logical `Acorn.DiagonalRtu.nonLinearBackward,
+    calls := #[.decl `Acorn.DiagonalRtu.nonLinearBackwardCosted] }
 ]
 
 def closures : Array ClosureSpec := #[
