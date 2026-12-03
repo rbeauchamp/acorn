@@ -156,6 +156,20 @@ theorem reservoir_natural {actions : ℕ} (pending : List (Action actions)) (see
     rw [zero, Rng.nextBelow_transition, ih _ _ _ (by omega), next]
     simp only [naturalReservoir, decide_eq_true_eq]
 
+def evalDurationRemaining (uniform : Binary64) : Fin explorationCap :=
+  let one := Binary64.ofUInt64 1
+  let reciprocal := one.div (one.sub uniform)
+  let duration := if !(reciprocal.less (Binary64.ofUInt64 explorationCap.toUInt64)) then
+    explorationCap else (Conversion.trunc64 reciprocal).toNat
+  ⟨min (duration - 1) (explorationCap - 1), by
+    have := Nat.min_le_right (duration - 1) (explorationCap - 1)
+    simp only [explorationCap, Acorn.FeatureConstants.explorationMaxDuration] at *
+    omega⟩
+
+private theorem evalDurationRemaining_eq (uniform : Binary64) :
+    durationRemaining uniform = evalDurationRemaining uniform :=
+  Fin.ext (durationRemaining_val uniform)
+
 def Explorer.byWord (explorer : Explorer count) : Action count.word.toNat × Explorer count :=
   match explorer.run.bind ExploratoryRun.serve with
   | some served => (served.1, ⟨some served.2, explorer.rng⟩)
@@ -163,7 +177,7 @@ def Explorer.byWord (explorer : Explorer count) : Action count.word.toNat × Exp
     if (explorer.rng.next.1 >>> 11).toNat < 10737418 * 2 ^ 23 then
       let duration := explorer.rng.next.2.nextF64
       let action := uniformAction count duration.2
-      (action.1, ⟨leftToServe (some ⟨action.1, durationRemaining duration.1⟩), action.2⟩)
+      (action.1, ⟨leftToServe (some ⟨action.1, evalDurationRemaining duration.1⟩), action.2⟩)
     else
       let greedy := naturalReservoir (List.finRange count.word.toNat) 0 (firstAction count)
         explorer.rng.next.2
@@ -184,7 +198,8 @@ theorem Explorer.step_eq (explorer : Explorer count) : explorer.step = explorer.
     dsimp only
     rw [TemporalSupport.declared_branch, Rng.nextF64_transition]
     by_cases below : (explorer.rng.next.1 >>> 11).toNat < 10737418 * 2 ^ 23
-    · simp only [below, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    · simp only [below, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+        evalDurationRemaining_eq]
     · have full : ∀ action, action ∈ (restingPolicy count).candidates := fun action => by
         rw [restingPolicy_candidates]
         exact List.mem_finRange action

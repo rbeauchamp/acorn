@@ -45,7 +45,7 @@ def durationRemainingSpec (uniform : Binary64) : Fin explorationCap :=
     simp only [explorationCap, Acorn.FeatureConstants.explorationMaxDuration] at *
     omega⟩
 
-@[expose] def durationCountWord (uniform : Binary64) : UInt32 :=
+def durationCountWord (uniform : Binary64) : UInt32 :=
   let one := Binary64.ofUInt64 1
   let reciprocal := one.div (one.sub uniform)
   if !(reciprocal.less (Binary64.ofUInt64 explorationCap.toUInt64)) then 128
@@ -59,7 +59,7 @@ theorem durationCountWord_bound (uniform : Binary64) :
   · rw [Conversion.cappedTrunc128_exact]
     exact Nat.min_le_right _ _
 
-@[expose] def durationWord (uniform : Binary64) : UInt32 :=
+def durationWord (uniform : Binary64) : UInt32 :=
   let count := durationCountWord uniform
   if count = 0 then 0 else count - 1
 
@@ -95,6 +95,16 @@ theorem durationRemaining_eq_spec (uniform : Binary64) :
   · rw [Conversion.cappedTrunc128_exact]
     simp only [explorationCap, Acorn.FeatureConstants.explorationMaxDuration]
     omega
+
+theorem durationRemaining_val (uniform : Binary64) :
+    (durationRemaining uniform).val =
+      let one := Binary64.ofUInt64 1
+      let reciprocal := one.div (one.sub uniform)
+      let duration := if !(reciprocal.less (Binary64.ofUInt64 explorationCap.toUInt64)) then
+        explorationCap else (Conversion.trunc64 reciprocal).toNat
+      min (duration - 1) (explorationCap - 1) := by
+  rw [durationRemaining_eq_spec]
+  rfl
 
 @[expose] def beginExploration (count : Word.Count) (rate : SwiftTd.ExploreRate) (rng : Rng.Xoshiro256) :
     Option (ExploratoryRun count) × Rng.Xoshiro256 :=

@@ -623,9 +623,11 @@ private theorem initial_control_weight_zero (profile : FeatureProfile) (config :
     (row : Action Grid.interface.actions.word.toNat) (slot : FeatIdx dimension) :
     (((controlOf (Agent.initial Grid.interface profile config .discounted dimension
       planning)).learners.get row).state.weights.get slot).value = Binary32.zero := by
-  change (((Controller.initial (Criterion.discounted.config .control) dimension
-    Grid.interface.actions.word.toNat).learners.get row).state.weights.get slot).value =
-      Binary32.zero
+  have hCtrl : controlOf (Handcrafted.Agent.initial Grid.interface profile config .discounted
+      dimension planning) = Controller.initial (Criterion.discounted.config .control) dimension
+        Grid.interface.actions.word.toNat := by
+    simp only [controlOf, Handcrafted.Agent.initial, TemporalControl.initial, Ensemble.initial_def]
+  rw [hCtrl]
   have hRow : (Controller.initial (Criterion.discounted.config .control) dimension
       Grid.interface.actions.word.toNat).learners.get row =
       Managed.initial (Criterion.discounted.config .control) dimension := by

@@ -523,7 +523,7 @@ def outgoing {dimension : Dimension} (readers : List (PackedLearner dimension))
     (feature : FeatIdx dimension) : Binary32 :=
   Binary32.sumMap .zero readers (fun learner => (learner.2.state.weights.get feature).value.abs)
 
-@[expose] def Ensemble.initial (config : Config) (criterion : Criterion) (dimension : Dimension)
+def Ensemble.initial (config : Config) (criterion : Criterion) (dimension : Dimension)
     (discounts : List Discount) (interests : Vector (Interest config) Acorn.FeatureConstants.skillCount) :
     Ensemble actions config criterion dimension discounts :=
   ⟨Controller.initial _ _ _, Controller.initial _ _ _,

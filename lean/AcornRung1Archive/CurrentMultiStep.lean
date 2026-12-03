@@ -1329,6 +1329,22 @@ theorem ctrlQuietTight_initial {dim : Dimension} {actions : Nat} :
       Vector.getElem_replicate]
     exact le_rfl
 
+private theorem initCtrlQuiet {interface : Interface} {profile : FeatureProfile}
+    {config : Features.Config} {dimension : Dimension} {planning : PlanningSelection} :
+    CtrlQuiet .discounted
+      (controlOf (Handcrafted.Agent.initial interface profile config .discounted dimension
+        planning)) [] := by
+  simp only [controlOf, Handcrafted.Agent.initial, TemporalControl.initial, Ensemble.initial_def]
+  exact ctrlQuiet_initial
+
+private theorem initCtrlTight {interface : Interface} {profile : FeatureProfile}
+    {config : Features.Config} {dimension : Dimension} {planning : PlanningSelection} :
+    CtrlQuietTight
+      (controlOf (Handcrafted.Agent.initial interface profile config .discounted dimension
+        planning)) := by
+  simp only [controlOf, Handcrafted.Agent.initial, TemporalControl.initial, Ensemble.initial_def]
+  exact ctrlQuietTight_initial
+
 theorem ctrlQuietTight_step {dim : Dimension} {actions : Nat}
     {history : List (Laid dim actions)}
     {controller : Features.Controller ctrlCfg dim actions}
@@ -3820,7 +3836,7 @@ private theorem cold_step0_exact {interface : Interface} {profile : FeatureProfi
           idx ∉ (c1.learners.get row).state.transient.eligible) := by
   dsimp only
   set c0 := controlOf (Agent.initial interface profile config .discounted dimension planning)
-  have hQ0 : CtrlQuiet .discounted c0 [] := ctrlQuiet_initial
+  have hQ0 : CtrlQuiet .discounted c0 [] := initCtrlQuiet
   have hDorm0 : ∀ row idx,
       idx ∉ (c0.learners.get row).state.transient.eligible ∧
         ((c0.learners.get row).state.weights.get idx).value.isZero = true := fun row idx =>
@@ -4368,8 +4384,8 @@ theorem unpopulated_grid_postReward_env {worldCfg : Host.WorldConfig}
     rw [hBare1712] at hF
     exact hF
   have hColdClock : agent.clock.toNat = 0 := rfl
-  exact agent_postReward_env primitive perStep agent [] Quiet.initial ctrlQuiet_initial
-    ctrlQuietTight_initial (gridWorld worldCfg mode) start paid BetaBand.grid 1712 rs
+  exact agent_postReward_env primitive perStep agent [] Quiet.initial initCtrlQuiet
+    initCtrlTight (gridWorld worldCfg mode) start paid BetaBand.grid 1712 rs
     (by rw [hColdClock]; omega) silent
     (fun earlier _ => le_trans (hFitsAll earlier) (by omega))
     hAdm
@@ -4465,11 +4481,11 @@ theorem unpopulated_grid_postReward_second_decision {worldCfg : Host.WorldConfig
           rw [postSilent2]
           exact ⟨by decide, by rw [zero_value]; norm_num⟩)
     exact hRun.1
-  obtain ⟨_, hQ1⟩ := loop_quiet primitive perStep agent [] Quiet.initial ctrlQuiet_initial
+  obtain ⟨_, hQ1⟩ := loop_quiet primitive perStep agent [] Quiet.initial initCtrlQuiet
     (gridWorld worldCfg mode) start 1 (by rw [hColdClock]; omega) hSilentBefore1
     (fun e _ => le_trans (hFitsAll e) (by omega))
-  have hT1 := loop_quietTight primitive perStep agent [] Quiet.initial ctrlQuiet_initial
-    ctrlQuietTight_initial (gridWorld worldCfg mode) start 1 (by rw [hColdClock]; omega)
+  have hT1 := loop_quietTight primitive perStep agent [] Quiet.initial initCtrlQuiet
+    initCtrlTight (gridWorld worldCfg mode) start 1 (by rw [hColdClock]; omega)
     hSilentBefore1 (fun e _ => le_trans (hFitsAll e) (by omega))
   have hEnv1 := ctrlInEnv_of_ctrlQuiet BetaBand.grid hQ1 hT1
   have hCtrl1 : controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent)
@@ -4512,7 +4528,7 @@ theorem unpopulated_grid_postReward_second_decision {worldCfg : Host.WorldConfig
         start 2)).learners.get row).state.weights.get idx).value =
       numerical32 (((controlOf (Kernel.memoryAt (gridWorld worldCfg mode) (executedAgent agent)
         start 1)).learners.get row).state.transient.z.get idx).value := fun row idx =>
-    first_reward_weights primitive perStep agent [] Quiet.initial ctrlQuiet_initial
+    first_reward_weights primitive perStep agent [] Quiet.initial initCtrlQuiet
       (gridWorld worldCfg mode) start 1 (by rw [hColdClock]; omega) hSilentBefore1 pays1
       (fun e _ => le_trans (hFitsAll e) (by omega)) row idx
   have hW2NN : ∀ row idx,
@@ -5246,17 +5262,17 @@ private theorem cold_postReward1_step2_choice {interface : Interface} {profile :
     (laidAt agent world start 0).features (laidAt agent world start 0).row
     (le_trans hFit0 (by omega))
   have hRow0 : (laidAt agent world start 0).row = winner := laidAt_row agent world start 0
-  obtain ⟨_, hQ1⟩ := loop_quiet primitive perStep agent [] Quiet.initial ctrlQuiet_initial
+  obtain ⟨_, hQ1⟩ := loop_quiet primitive perStep agent [] Quiet.initial initCtrlQuiet
     world start 1 (by rw [hColdClock]; omega) hSilentBefore1 hFitsBefore1
-  have hT1 := loop_quietTight primitive perStep agent [] Quiet.initial ctrlQuiet_initial
-    ctrlQuietTight_initial world start 1 (by rw [hColdClock]; omega) hSilentBefore1 hFitsBefore1
+  have hT1 := loop_quietTight primitive perStep agent [] Quiet.initial initCtrlQuiet
+    initCtrlTight world start 1 (by rw [hColdClock]; omega) hSilentBefore1 hFitsBefore1
   have hEnv1 := ctrlInEnv_of_ctrlQuiet BetaBand.grid hQ1 hT1
   have hW2Eq : ∀ row idx,
       numerical32 (((controlOf (Kernel.memoryAt world (executedAgent agent) start 2)).learners.get
         row).state.weights.get idx).value =
       numerical32 (((controlOf (Kernel.memoryAt world (executedAgent agent) start 1)).learners.get
         row).state.transient.z.get idx).value := fun row idx =>
-    first_reward_weights primitive perStep agent [] Quiet.initial ctrlQuiet_initial world start 1
+    first_reward_weights primitive perStep agent [] Quiet.initial initCtrlQuiet world start 1
       (by rw [hColdClock]; omega) hSilentBefore1 pays1 hFitsBefore1 row idx
   have hW2NN : ∀ idx,
       0 ≤ numerical32 (((controlOf (Kernel.memoryAt world (executedAgent agent) start
@@ -5995,10 +6011,10 @@ private theorem door_visits_0_to_3 {interface : Interface} {profile : FeaturePro
     intro e he
     obtain rfl : e = 0 := by omega
     exact le_trans (fits 0 (by omega)) (by omega)
-  obtain ⟨_, hQ1⟩ := loop_quiet primitive perStep agent [] Quiet.initial ctrlQuiet_initial
+  obtain ⟨_, hQ1⟩ := loop_quiet primitive perStep agent [] Quiet.initial initCtrlQuiet
     (door key shown paid) Door.start 1 (by rw [hColdClock]; omega) hSilent0 hFitsBefore1
-  have hT1 := loop_quietTight primitive perStep agent [] Quiet.initial ctrlQuiet_initial
-    ctrlQuietTight_initial (door key shown paid) Door.start 1 (by rw [hColdClock]; omega)
+  have hT1 := loop_quietTight primitive perStep agent [] Quiet.initial initCtrlQuiet
+    initCtrlTight (door key shown paid) Door.start 1 (by rw [hColdClock]; omega)
     hSilent0 hFitsBefore1
   have hEnv0 := ctrlInEnv_of_ctrlQuiet BetaBand.grid hQ1 hT1
   obtain ⟨hAdm0, hAdm1, _, _, _⟩ := postReward_admissible_door_100
@@ -6037,7 +6053,7 @@ private theorem door_visits_0_to_3 {interface : Interface} {profile : FeaturePro
         Door.start 2)).learners.get row).state.weights.get idx).value =
       numerical32 (((controlOf (Kernel.memoryAt (door key shown paid) (executedAgent agent)
         Door.start 1)).learners.get row).state.transient.z.get idx).value := fun row idx =>
-    first_reward_weights primitive perStep agent [] Quiet.initial ctrlQuiet_initial
+    first_reward_weights primitive perStep agent [] Quiet.initial initCtrlQuiet
       (door key shown paid) Door.start 1 (by rw [hColdClock]; omega) hSilent0
       (by rw [hP1]; exact pays) hFitsBefore1 row idx
   have hW2NN : ∀ row idx,

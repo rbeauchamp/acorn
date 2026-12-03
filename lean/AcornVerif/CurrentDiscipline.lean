@@ -3647,7 +3647,7 @@ private theorem refutation_seed_meta_prim :
 private theorem refutation_seed_prim_exploring :
     (refutationMidRng.next.1 >>> 11).toNat < 10737418 * 2 ^ 23 ∧
       0 < (durationRemaining refutationMidRng.next.2.nextF64.1).val := by
-  simp only [refutationMidRng, uniformAction_def]
+  simp only [refutationMidRng, uniformAction_def, durationRemaining_val]
   decide
 
 private theorem drawMeta_refutation_prim

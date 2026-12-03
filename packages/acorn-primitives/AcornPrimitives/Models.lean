@@ -23,10 +23,18 @@ structure ModelPrediction (criterion : Criterion) where
 def ModelPrediction.cache {criterion : Criterion} (prediction : ModelPrediction criterion) : ModelCache :=
   ⟨prediction.reward.value, prediction.continuation, prediction.duration.value⟩
 
-@[expose] def Criterion.modelContinuation (criterion : Criterion) (raw : Binary32) : Binary32 :=
+def Criterion.modelContinuation (criterion : Criterion) (raw : Binary32) : Binary32 :=
   match criterion with
   | .discounted => (Prediction.project .g99 raw).value
   | .differential => raw
+
+theorem Criterion.modelContinuation_discounted (raw : Binary32) :
+    Criterion.discounted.modelContinuation raw = (Prediction.project .g99 raw).value := by
+  rfl
+
+theorem Criterion.modelContinuation_differential (raw : Binary32) :
+    Criterion.differential.modelContinuation raw = raw := by
+  rfl
 
 variable {dimension : Dimension} {criterion : Criterion}
 

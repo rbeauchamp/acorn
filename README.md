@@ -173,8 +173,8 @@ You can read the design, contracts, and research reviews without installing Lean
   package for grid-world, curriculum, certificate, and Microduck protocol
   definitions.
 - `packages/acorn-primitives/` (`packages/acorn-primitives/AcornPrimitives/`) —
-  local Layer-1 module-opaque package for reusable continual-learning
-  primitives (`Init` and `acorn-contracts-exec` only).
+  local Layer-1 package for reusable continual-learning primitives (`Init` and
+  `acorn-contracts-exec` only).
 
 ## Explore, discuss, and contribute
 

@@ -2024,13 +2024,14 @@ in `packages/acorn-worlds/AcornWorlds/` — including the five pure Microduck
 modules Action, Bridge, Decimal, Sensing, and Wire under
 `packages/acorn-worlds/AcornWorlds/Microduck/` — are verified by
 `packages/acorn-worlds/`'s own `lake lint` proof verdict and reached transitively
-in `lean/`'s claim cone, and `packages/acorn-primitives/`, whose 24 module-opaque
-continual-learning primitive modules in
-`packages/acorn-primitives/AcornPrimitives/` — depending only on Init and
-`packages/acorn-contracts-exec/` with strict `-ffp-contract=off` and
-`-fno-fast-math`, an empty root module, explicit Lake globs, and a 1,500-line
-per-module cap — are verified by `packages/acorn-primitives/`'s own `lake lint`
-proof verdict and reached transitively in `lean/`'s claim cone), they hold every active (non-archive), non-deferred
+in `lean/`'s claim cone, and `packages/acorn-primitives/`, whose 24 continual-learning
+primitive modules in `packages/acorn-primitives/AcornPrimitives/` — depending only on
+Init and `packages/acorn-contracts-exec/` with strict `-ffp-contract=off` and
+`-fno-fast-math`, an empty root module, explicit Lake globs, a 1,500-line per-module
+cap, and blanket `@[expose]` sections refused fail-closed (`330` of `645` public
+`def`/`abbrev` declarations unexposed and `315` retaining transitional per-declaration
+`@[expose]` for existing `AcornVerif` proofs) — are verified by `packages/acorn-primitives/`'s
+own `lake lint` proof verdict and reached transitively in `lean/`'s claim cone), they hold every active (non-archive), non-deferred
 Acorn theorem: the non-deferred executing definitions with the theorems stated
 beside them (together with the hot decision registries
 `lean/Acorn/Handcrafted/Microduck/Decisions.lean` and

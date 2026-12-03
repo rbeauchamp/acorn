@@ -291,9 +291,12 @@ def importAllowedFor (ownerPkg? : Option Name) (owner : Name)
   else if AcornModuleInventory.isDecisionRegistry owner then
     match AcornModuleInventory.moduleTier? ownerPkg? owner,
         AcornModuleInventory.moduleTier? importedPkg? imported with
-    | some ownerTier, some importedTier => tierImportAllowed ownerTier importedTier
+    | some ownerTier, some importedTier =>
+      if (ownerTier == .contractsExec || ownerTier == .primitivesExec) &&
+          nameIn [`Regula.Contract, `Regula.Decision] imported then false
+      else tierImportAllowed ownerTier importedTier
     | some ownerTier, none =>
-      ownerTier != .contractsExec &&
+      ownerTier != .contractsExec && ownerTier != .primitivesExec &&
         nameIn [`Regula.Contract, `Regula.Decision] imported
     | none, _ => false
   else
@@ -773,6 +776,10 @@ def discoverLocalWorkspaceModules (ctx : AcornArtifacts.GuardContext) (rootTrack
         let entry : AuditedModule := { name := mod, pkgName? := some dep.name, pkgDir := dep.pkgDir }
         localAll := localAll.push entry
         if wp.tier.isExecuting then
+          if wp.tier == .primitivesExec then
+            match admitPrimitivesModuleName mod with
+            | .ok () => pure ()
+            | .error reason => reject mod reason
           if registry mod then
             localRegistry := localRegistry.push entry
           else
@@ -781,10 +788,6 @@ def discoverLocalWorkspaceModules (ctx : AcornArtifacts.GuardContext) (rootTrack
             if (wp.tier == .contractsExec || wp.tier == .primitivesExec) &&
                 (quarantined mod || nativeBootstrap mod) then
               reject mod s!"quarantined or bootstrap module forbidden in pure package {dep.dirName}"
-            if wp.tier == .primitivesExec then
-              match admitPrimitivesModuleName mod with
-              | .ok () => pure ()
-              | .error reason => reject mod reason
             localExec := localExec.push entry
         else if wp.tier.isVerification then
           unless proofOwner mod do
@@ -2234,9 +2237,9 @@ private theorem admitPrimitivesSection_section_ok_iff (info : SourceInfo) (args 
 
 private theorem admitPrimitivesSection_wellFormed_ok_iff
     (info headerInfo : SourceInfo)
-    (exposeOpt pubOpt noncompOpt attrsOpt kw nameOpt : Syntax) :
+    (exposeOpt pubOpt noncompOpt metaOpt kw nameOpt : Syntax) :
     (admitPrimitivesSection (.node info ``Parser.Command.section #[
-      .node headerInfo ``Parser.Command.sectionHeader #[exposeOpt, pubOpt, noncompOpt, attrsOpt],
+      .node headerInfo ``Parser.Command.sectionHeader #[exposeOpt, pubOpt, noncompOpt, metaOpt],
       kw, nameOpt])).isOk = true ↔
       isEmptyOptNode exposeOpt = true := by
   rw [admitPrimitivesSection_section_ok_iff]
@@ -2246,23 +2249,23 @@ private theorem admitPrimitivesSection_wellFormed_ok_iff
     cases hHA
     exact hEmpty
   · intro hEmpty
-    exact ⟨headerInfo, #[exposeOpt, pubOpt, noncompOpt, attrsOpt], kw, nameOpt,
-      exposeOpt, pubOpt, noncompOpt, attrsOpt, rfl, rfl, hEmpty⟩
+    exact ⟨headerInfo, #[exposeOpt, pubOpt, noncompOpt, metaOpt], kw, nameOpt,
+      exposeOpt, pubOpt, noncompOpt, metaOpt, rfl, rfl, hEmpty⟩
 
 private theorem admitPrimitivesSection_rejects_nonempty_expose
     (info headerInfo : SourceInfo)
-    (exposeOpt pubOpt noncompOpt attrsOpt kw nameOpt : Syntax)
+    (exposeOpt pubOpt noncompOpt metaOpt kw nameOpt : Syntax)
     (hNonEmpty : isEmptyOptNode exposeOpt = false) :
     (admitPrimitivesSection (.node info ``Parser.Command.section #[
-      .node headerInfo ``Parser.Command.sectionHeader #[exposeOpt, pubOpt, noncompOpt, attrsOpt],
+      .node headerInfo ``Parser.Command.sectionHeader #[exposeOpt, pubOpt, noncompOpt, metaOpt],
       kw, nameOpt])).isOk = false := by
   cases hOk : (admitPrimitivesSection (.node info ``Parser.Command.section #[
-      .node headerInfo ``Parser.Command.sectionHeader #[exposeOpt, pubOpt, noncompOpt, attrsOpt],
+      .node headerInfo ``Parser.Command.sectionHeader #[exposeOpt, pubOpt, noncompOpt, metaOpt],
       kw, nameOpt])).isOk with
   | false => rfl
   | true =>
     have hE := (admitPrimitivesSection_wellFormed_ok_iff info headerInfo
-      exposeOpt pubOpt noncompOpt attrsOpt kw nameOpt).mp hOk
+      exposeOpt pubOpt noncompOpt metaOpt kw nameOpt).mp hOk
     rw [hNonEmpty] at hE
     contradiction
 
@@ -2682,18 +2685,94 @@ private theorem importAllowedFor_primitives_iff
             simp [isCandidateOwner, hTierImp, hNotQuarOwner, hNotBootOwner, hNotQuarImp,
               hNotBootImp, hNotStdImp, hNotProofImp, hNotCandImp, tierImportAllowed, hDRImp, hNs]
 
+private theorem importAllowedFor_primitives_decision_iff
+    (owner : Name) (importedPkg? : Option Name) (imported : Name)
+    (hOwner : AcornArtifacts.nameIsPrefixOf `AcornPrimitives owner = true)
+    (hDec : AcornModuleInventory.isDecisionRegistry owner = true) :
+    importAllowedFor (some `«acorn-primitives») owner importedPkg? imported = true ↔
+      AcornArtifacts.nameIsPrefixOf `Init imported = true ∨
+        (AcornModuleInventory.isDecisionRegistry imported = false ∧
+          AcornModuleInventory.isProofDecisionRegistry imported = false ∧
+          executingPrefix imported = true ∧
+          (AcornModuleInventory.moduleTier? importedPkg? imported = some .contractsExec ∨
+            AcornModuleInventory.moduleTier? importedPkg? imported = some .primitivesExec)) := by
+  have hOwnerTier := moduleTier?_primitives_owner owner hOwner
+  cases hInit : AcornArtifacts.nameIsPrefixOf `Init imported with
+  | true =>
+    have hImp : importAllowed owner imported = true := by
+      unfold importAllowed
+      simp [hInit]
+    unfold importAllowedFor
+    simp [hImp, hInit]
+  | false =>
+    cases hDR : AcornModuleInventory.isDecisionRegistry imported with
+    | true =>
+      have hImp : importAllowed owner imported = false := by
+        unfold importAllowed
+        simp [hInit, hDR]
+      unfold importAllowedFor
+      simp [hImp]
+    | false =>
+      cases hPDR : AcornModuleInventory.isProofDecisionRegistry imported with
+      | true =>
+        have hImp : importAllowed owner imported = false := by
+          unfold importAllowed
+          simp [hInit, hDR, hPDR]
+        unfold importAllowedFor
+        simp [hImp]
+      | false =>
+        have hImpEq : importAllowed owner imported =
+            (executingPrefix imported || nameIn [`Regula.Contract, `Regula.Decision] imported) := by
+          unfold importAllowed
+          simp [hInit, hDR, hPDR, hDec]
+        cases hExec : executingPrefix imported with
+        | false =>
+          cases hReg : nameIn [`Regula.Contract, `Regula.Decision] imported with
+          | false =>
+            have hImp : importAllowed owner imported = false := by
+              rw [hImpEq, hExec, hReg]; rfl
+            unfold importAllowedFor
+            simp [hImp]
+          | true =>
+            have hImp : importAllowed owner imported = true := by
+              rw [hImpEq, hExec, hReg]; rfl
+            unfold importAllowedFor
+            rw [hImp, hInit, hDec, hOwnerTier]
+            cases AcornModuleInventory.moduleTier? importedPkg? imported <;>
+              simp [hReg]
+        | true =>
+          have hImp : importAllowed owner imported = true := by
+            rw [hImpEq, hExec]; rfl
+          have hNotReg : nameIn [`Regula.Contract, `Regula.Decision] imported = false := by
+            cases hR : nameIn [`Regula.Contract, `Regula.Decision] imported with
+            | false => rfl
+            | true =>
+              have hMem := (nameIn_iff _ imported).mp hR
+              simp only [List.mem_cons, List.not_mem_nil, or_false] at hMem
+              rcases hMem with rfl | rfl <;> exact absurd hExec (by decide)
+          unfold importAllowedFor
+          rw [hImp, hInit, hDec, hOwnerTier]
+          cases AcornModuleInventory.moduleTier? importedPkg? imported with
+          | none => simp
+          | some t =>
+            cases t <;> simp [tierImportAllowed, hNotReg]
+
 private theorem importAllowedFor_primitives_admits_init
     (owner : Name) (importedPkg? : Option Name) (imported : Name)
     (hOwner : AcornArtifacts.nameIsPrefixOf `AcornPrimitives owner = true)
-    (hNotDec : AcornModuleInventory.isDecisionRegistry owner = false)
     (hInit : AcornArtifacts.nameIsPrefixOf `Init imported = true) :
-    importAllowedFor (some `«acorn-primitives») owner importedPkg? imported = true :=
-  (importAllowedFor_primitives_iff owner importedPkg? imported hOwner hNotDec).mpr (Or.inl hInit)
+    importAllowedFor (some `«acorn-primitives») owner importedPkg? imported = true := by
+  cases hDec : AcornModuleInventory.isDecisionRegistry owner with
+  | false =>
+    exact (importAllowedFor_primitives_iff owner importedPkg? imported hOwner hDec).mpr
+      (Or.inl hInit)
+  | true =>
+    exact (importAllowedFor_primitives_decision_iff owner importedPkg? imported hOwner hDec).mpr
+      (Or.inl hInit)
 
 private theorem importAllowedFor_primitives_admits_contracts
     (owner imported : Name)
     (hOwner : AcornArtifacts.nameIsPrefixOf `AcornPrimitives owner = true)
-    (hNotDec : AcornModuleInventory.isDecisionRegistry owner = false)
     (hImp : AcornArtifacts.nameIsPrefixOf `AcornContracts imported = true)
     (hImpNotDec : AcornModuleInventory.isDecisionRegistry imported = false) :
     importAllowedFor (some `«acorn-primitives») owner
@@ -2709,25 +2788,118 @@ private theorem importAllowedFor_primitives_admits_contracts
       some .contractsExec := by
     simp [AcornModuleInventory.moduleTier?, hNotTooling,
       AcornModuleInventory.workspacePackageTier?, AcornModuleInventory.nameEq]
-  exact (importAllowedFor_primitives_iff owner (some `«acorn-contracts-exec») imported
-    hOwner hNotDec).mpr (Or.inr ⟨hImpNotDec, Or.inl hImp, Or.inl hTier⟩)
+  cases hDec : AcornModuleInventory.isDecisionRegistry owner with
+  | false =>
+    exact (importAllowedFor_primitives_iff owner (some `«acorn-contracts-exec») imported
+      hOwner hDec).mpr (Or.inr ⟨hImpNotDec, Or.inl hImp, Or.inl hTier⟩)
+  | true =>
+    have hPDR : AcornModuleInventory.isProofDecisionRegistry imported = false := by
+      cases hP : AcornModuleInventory.isProofDecisionRegistry imported with
+      | false => rfl
+      | true =>
+        rcases isProofDecisionRegistry_prefix imported hP with hV | hCV
+        · have hNo := nameIsPrefixOf_disjoint `AcornContracts `AcornVerif
+            (by decide) (by decide) imported hImp
+          rw [hNo] at hV; contradiction
+        · have hNo := nameIsPrefixOf_disjoint `AcornContracts `AcornContractsVerif
+            (by decide) (by decide) imported hImp
+          rw [hNo] at hCV; contradiction
+    have hExec : executingPrefix imported = true := by
+      unfold executingPrefix
+      exact (hasPrefixIn_iff _ imported).mpr ⟨`AcornContracts, by simp, hImp⟩
+    exact (importAllowedFor_primitives_decision_iff owner (some `«acorn-contracts-exec») imported
+      hOwner hDec).mpr (Or.inr ⟨hImpNotDec, hPDR, hExec, Or.inl hTier⟩)
 
 private theorem importAllowedFor_primitives_admits_self
     (owner imported : Name)
     (hOwner : AcornArtifacts.nameIsPrefixOf `AcornPrimitives owner = true)
-    (hNotDec : AcornModuleInventory.isDecisionRegistry owner = false)
     (hImp : AcornArtifacts.nameIsPrefixOf `AcornPrimitives imported = true)
     (hImpNotDec : AcornModuleInventory.isDecisionRegistry imported = false) :
     importAllowedFor (some `«acorn-primitives») owner
-      (some `«acorn-primitives») imported = true :=
-  (importAllowedFor_primitives_iff owner (some `«acorn-primitives») imported hOwner hNotDec).mpr
-    (Or.inr ⟨hImpNotDec, Or.inr hImp, Or.inr (moduleTier?_primitives_owner imported hImp)⟩)
+      (some `«acorn-primitives») imported = true := by
+  cases hDec : AcornModuleInventory.isDecisionRegistry owner with
+  | false =>
+    exact (importAllowedFor_primitives_iff owner (some `«acorn-primitives») imported hOwner hDec).mpr
+      (Or.inr ⟨hImpNotDec, Or.inr hImp, Or.inr (moduleTier?_primitives_owner imported hImp)⟩)
+  | true =>
+    have hPDR : AcornModuleInventory.isProofDecisionRegistry imported = false := by
+      cases hP : AcornModuleInventory.isProofDecisionRegistry imported with
+      | false => rfl
+      | true =>
+        rcases isProofDecisionRegistry_prefix imported hP with hV | hCV
+        · have hNo := nameIsPrefixOf_disjoint `AcornPrimitives `AcornVerif
+            (by decide) (by decide) imported hImp
+          rw [hNo] at hV; contradiction
+        · have hNo := nameIsPrefixOf_disjoint `AcornPrimitives `AcornContractsVerif
+            (by decide) (by decide) imported hImp
+          rw [hNo] at hCV; contradiction
+    have hExec : executingPrefix imported = true := by
+      unfold executingPrefix
+      exact (hasPrefixIn_iff _ imported).mpr ⟨`AcornPrimitives, by simp, hImp⟩
+    exact (importAllowedFor_primitives_decision_iff owner (some `«acorn-primitives») imported
+      hOwner hDec).mpr
+      (Or.inr ⟨hImpNotDec, hPDR, hExec, Or.inr (moduleTier?_primitives_owner imported hImp)⟩)
+
+private theorem importAllowedFor_primitives_tier_or_init
+    (owner : Name) (importedPkg? : Option Name) (imported : Name)
+    (hOwner : AcornArtifacts.nameIsPrefixOf `AcornPrimitives owner = true)
+    (hAllow : importAllowedFor (some `«acorn-primitives») owner importedPkg? imported = true) :
+    AcornArtifacts.nameIsPrefixOf `Init imported = true ∨
+      AcornModuleInventory.moduleTier? importedPkg? imported = some .contractsExec ∨
+      AcornModuleInventory.moduleTier? importedPkg? imported = some .primitivesExec := by
+  cases hDec : AcornModuleInventory.isDecisionRegistry owner with
+  | false =>
+    rcases (importAllowedFor_primitives_iff owner importedPkg? imported hOwner hDec).mp hAllow with
+      hInit | ⟨_, _, hT⟩
+    · exact Or.inl hInit
+    · exact Or.inr hT
+  | true =>
+    rcases (importAllowedFor_primitives_decision_iff owner importedPkg? imported hOwner hDec).mp
+        hAllow with hInit | ⟨_, _, _, hT⟩
+    · exact Or.inl hInit
+    · exact Or.inr hT
+
+private theorem importAllowedFor_primitives_rejects_none_tier
+    (owner : Name) (importedPkg? : Option Name) (imported : Name)
+    (hOwner : AcornArtifacts.nameIsPrefixOf `AcornPrimitives owner = true)
+    (hNotInit : AcornArtifacts.nameIsPrefixOf `Init imported = false)
+    (hTier : AcornModuleInventory.moduleTier? importedPkg? imported = none) :
+    importAllowedFor (some `«acorn-primitives») owner importedPkg? imported = false := by
+  cases hAllow : importAllowedFor (some `«acorn-primitives») owner importedPkg? imported with
+  | false => rfl
+  | true =>
+    rcases importAllowedFor_primitives_tier_or_init owner importedPkg? imported hOwner hAllow with
+      hInit | hC | hP
+    · rw [hNotInit] at hInit; contradiction
+    · rw [hTier] at hC; cases hC
+    · rw [hTier] at hP; cases hP
+
+private theorem importAllowedFor_primitives_rejects_regula
+    (owner : Name) (importedPkg? : Option Name) (imported : Name)
+    (hOwner : AcornArtifacts.nameIsPrefixOf `AcornPrimitives owner = true)
+    (hReg : imported = `Regula.Contract ∨ imported = `Regula.Decision) :
+    importAllowedFor (some `«acorn-primitives») owner importedPkg? imported = false := by
+  cases hAllow : importAllowedFor (some `«acorn-primitives») owner importedPkg? imported with
+  | false => rfl
+  | true =>
+    cases hDec : AcornModuleInventory.isDecisionRegistry owner with
+    | false =>
+      rcases (importAllowedFor_primitives_iff owner importedPkg? imported hOwner hDec).mp hAllow with
+        hInit | ⟨_, hNs, _⟩
+      · rcases hReg with rfl | rfl <;> exact absurd hInit (by decide)
+      · rcases hNs with hC | hP
+        · rcases hReg with rfl | rfl <;> exact absurd hC (by decide)
+        · rcases hReg with rfl | rfl <;> exact absurd hP (by decide)
+    | true =>
+      rcases (importAllowedFor_primitives_decision_iff owner importedPkg? imported hOwner hDec).mp
+          hAllow with hInit | ⟨_, _, hExec, _⟩
+      · rcases hReg with rfl | rfl <;> exact absurd hInit (by decide)
+      · rcases hReg with rfl | rfl <;> exact absurd hExec (by decide)
 
 private theorem importAllowedFor_primitives_rejects_other_tiers
     (owner : Name) (importedPkg? : Option Name) (imported : Name)
     (tier : AcornModuleInventory.WorkspacePackageTier)
     (hOwner : AcornArtifacts.nameIsPrefixOf `AcornPrimitives owner = true)
-    (hNotDec : AcornModuleInventory.isDecisionRegistry owner = false)
     (hNotInit : AcornArtifacts.nameIsPrefixOf `Init imported = false)
     (hTier : AcornModuleInventory.moduleTier? importedPkg? imported = some tier)
     (hNotContracts : tier ≠ .contractsExec)
@@ -2736,21 +2908,19 @@ private theorem importAllowedFor_primitives_rejects_other_tiers
   cases hAllow : importAllowedFor (some `«acorn-primitives») owner importedPkg? imported with
   | false => rfl
   | true =>
-    have hRhs := (importAllowedFor_primitives_iff owner importedPkg? imported hOwner hNotDec).mp hAllow
-    rcases hRhs with hInit | ⟨_, _, hT⟩
+    rcases importAllowedFor_primitives_tier_or_init owner importedPkg? imported hOwner hAllow with
+      hInit | hC | hP
     · rw [hNotInit] at hInit; contradiction
-    · rcases hT with hC | hP
-      · rw [hTier] at hC
-        cases hC
-        exact absurd rfl hNotContracts
-      · rw [hTier] at hP
-        cases hP
-        exact absurd rfl hNotPrims
+    · rw [hTier] at hC
+      cases hC
+      exact absurd rfl hNotContracts
+    · rw [hTier] at hP
+      cases hP
+      exact absurd rfl hNotPrims
 
 private theorem importAllowedFor_primitives_rejects_other_packages
     (owner pkg imported : Name)
     (hOwner : AcornArtifacts.nameIsPrefixOf `AcornPrimitives owner = true)
-    (hNotDec : AcornModuleInventory.isDecisionRegistry owner = false)
     (hNotInit : AcornArtifacts.nameIsPrefixOf `Init imported = false)
     (hNotContractsPkg : pkg ≠ `«acorn-contracts-exec»)
     (hNotPrimsPkg : pkg ≠ `«acorn-primitives»)
@@ -2759,8 +2929,8 @@ private theorem importAllowedFor_primitives_rejects_other_packages
   cases hAllow : importAllowedFor (some `«acorn-primitives») owner (some pkg) imported with
   | false => rfl
   | true =>
-    have hRhs := (importAllowedFor_primitives_iff owner (some pkg) imported hOwner hNotDec).mp hAllow
-    rcases hRhs with hInit | ⟨_, _, hT⟩
+    have hRhs := importAllowedFor_primitives_tier_or_init owner (some pkg) imported hOwner hAllow
+    rcases hRhs with hInit | hT
     · rw [hNotInit] at hInit; contradiction
     · have hNeAcorn : AcornModuleInventory.nameEq pkg `acorn = false := by
         cases h : AcornModuleInventory.nameEq pkg `acorn with

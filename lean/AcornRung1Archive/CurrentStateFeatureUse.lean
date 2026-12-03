@@ -326,6 +326,22 @@ theorem exactZeroDemons_initial (dimension : Dimension) :
     exact ⟨by rw [Managed.initial_state]; exact exactZeroCalm_initial,
       exactZeroDemons_initial dimension rest⟩
 
+private theorem agent_initial_exactZeroDemons {interface : Interface} {profile : FeatureProfile}
+    {config : Features.Config} {criterion : Criterion} {dimension : Dimension}
+    {planning : PlanningSelection} :
+    ExactZeroDemons (Handcrafted.Agent.initial interface profile config criterion dimension
+      planning).control.runtime.lifecycle.consumers.demons := by
+  simp only [Handcrafted.Agent.initial, TemporalControl.initial, Ensemble.initial_def]
+  exact exactZeroDemons_initial dimension interface.layout
+
+private theorem initCtrlQuiet {interface : Interface} {profile : FeatureProfile}
+    {config : Features.Config} {dimension : Dimension} {planning : PlanningSelection} :
+    CtrlQuiet .discounted
+      (controlOf (Handcrafted.Agent.initial interface profile config .discounted dimension
+        planning)) [] := by
+  simp only [controlOf, Handcrafted.Agent.initial, TemporalControl.initial, Ensemble.initial_def]
+  exact ctrlQuiet_initial
+
 theorem exactZeroDemons_step_predictions {dimension : Dimension}
     (features : ActiveSet dimension) :
     ∀ {discounts : List Discount} (bank : DemonBank dimension discounts)
@@ -1821,7 +1837,7 @@ theorem single_slot_obstruction (primitive : profile.usesHierarchy = false)
   have hBaseFrames : ∀ t ≤ last + 2,
       augBaseFrameAt init coldM extra world start t = (laidAt init world start t).features :=
     aug_same_base_frames primitive declared init coldM extra Quiet.initial
-      (exactZeroDemons_initial dimension interface.layout) rfl world start (last + 1)
+      agent_initial_exactZeroDemons rfl world start (last + 1)
       (by rw [hClock0]; omega) silent
   have hFitsAug : ∀ t ≤ last + 2,
       (augActiveAt init coldM extra world start t).indices.length ≤ 1999 := fun t ht => by
@@ -1845,7 +1861,7 @@ theorem single_slot_obstruction (primitive : profile.usesHierarchy = false)
   have hBaseCand : (tracePolicy (controlOf (Kernel.memoryAt world base start (last + 1)))
       (laidAt init world start (last + 2)).features declaredRate).candidates =
         [(Explorer.cold interface.actions config.seed).actionAt last] := by
-    have hRec := (recent_candidate primitive perStep init Quiet.initial ctrlQuiet_initial world
+    have hRec := (recent_candidate primitive perStep init Quiet.initial initCtrlQuiet world
       start last near (by rw [hClock0]; omega) hSilentRew
       (fun e he => hFitsBase1999 e (by omega)) hBaseDistinct
       (laidAt init world start (last + 2)).features (hFitsBase1999 (last + 2) le_rfl)
@@ -1866,7 +1882,7 @@ theorem single_slot_obstruction (primitive : profile.usesHierarchy = false)
       (augActiveAt init coldM extra world start (last + 2)) declaredRate).candidates =
         [(Explorer.cold interface.actions config.seed).actionAt last] := by
     have hLead := (aug_leading_candidate primitive perStep declared init coldM extra Quiet.initial
-      ctrlQuiet_initial world start last near (by rw [hClock0]; omega) hSilentRew
+      initCtrlQuiet world start last near (by rw [hClock0]; omega) hSilentRew
       (fun e he => hFitsAug e (by omega)) (by rw [hExp0]; exact distinct)
       (augActiveAt init coldM extra world start (last + 2)) (hFitsAug (last + 2) le_rfl)
       last le_rfl
@@ -1898,7 +1914,7 @@ theorem single_slot_obstruction (primitive : profile.usesHierarchy = false)
   have hBaseSnap : ((controlOf (Kernel.memoryAt world base start (last + 2))).snapshot
       (laidAt init world start (last + 2)).features declaredRate).candidates =
         [(Explorer.cold interface.actions config.seed).actionAt last] := by
-    have hPaid := paid_candidates primitive perStep init Quiet.initial ctrlQuiet_initial world
+    have hPaid := paid_candidates primitive perStep init Quiet.initial initCtrlQuiet world
       start (last + 1) (by rw [hClock0]; omega) hSilentRew pays
       (fun e he => hFitsBase1999 e (by omega))
       (laidAt init world start (last + 2)).features (hFitsBase1999 (last + 2) le_rfl) declaredRate
@@ -1907,7 +1923,7 @@ theorem single_slot_obstruction (primitive : profile.usesHierarchy = false)
       (augActiveAt init coldM extra world start (last + 2)) declaredRate).candidates =
         [(Explorer.cold interface.actions config.seed).actionAt last] := by
     have hCtrl := aug_loop_quiet primitive perStep declared init coldM extra Quiet.initial
-      ctrlQuiet_initial world start (last + 1) (by rw [hClock0]; omega) hSilentRew
+      initCtrlQuiet world start (last + 1) (by rw [hClock0]; omega) hSilentRew
       (fun e he => hFitsAug e (by omega))
     have hCand := reward_candidates hCtrl (augActiveAt init coldM extra world start (last + 1))
       (Kernel.actionAt world aug start (last + 1))
@@ -1926,10 +1942,10 @@ theorem single_slot_obstruction (primitive : profile.usesHierarchy = false)
       (fun e he => by rw [hSilentRew e (by omega)]; decide)
     exact hAugAct.trans hBaseAct.symm
   · have hAugChoice := aug_first_choice primitive perStep declared init coldM extra Quiet.initial
-      ctrlQuiet_initial world start (last + 1) (by rw [hClock0]; omega) hSilentRew pays
+      initCtrlQuiet world start (last + 1) (by rw [hClock0]; omega) hSilentRew pays
       (fun e he => hFitsAug e (by omega)) (hFitsAug (last + 2) le_rfl)
     have hBaseChoice := first_choice primitive perStep declared init [] Quiet.initial
-      ctrlQuiet_initial world start (last + 1) (by rw [hClock0]; omega) hSilentRew pays
+      initCtrlQuiet world start (last + 1) (by rw [hClock0]; omega) hSilentRew pays
       (fun e he => hFitsBase1999 e (by omega)) (hFitsBase1999 (last + 2) le_rfl)
     rw [hAugChoice, hBaseChoice]
     exact congrArg Prod.fst (Explorer.stepOver_congr _ _ _ rfl (hAugCand.trans hBaseCand.symm))
@@ -2047,7 +2063,7 @@ theorem varying_slot_obstruction_nested (primitive : profile.usesHierarchy = fal
   have hBaseFrames : ∀ t ≤ last + 2,
       augBaseFrameAt init coldM extra world start t = (laidAt init world start t).features :=
     aug_same_base_frames primitive declared init coldM extra Quiet.initial
-      (exactZeroDemons_initial dimension interface.layout) rfl world start (last + 1)
+      agent_initial_exactZeroDemons rfl world start (last + 1)
       (by rw [hClock0]; omega) silent
   have hFitsAug : ∀ t ≤ last + 2,
       (augActiveAt init coldM extra world start t).indices.length ≤ 1999 := fun t ht => by
@@ -2071,7 +2087,7 @@ theorem varying_slot_obstruction_nested (primitive : profile.usesHierarchy = fal
   have hBaseCand : (tracePolicy (controlOf (Kernel.memoryAt world base start (last + 1)))
       (laidAt init world start (last + 2)).features declaredRate).candidates =
         [(Explorer.cold interface.actions config.seed).actionAt last] := by
-    have hRec := (recent_candidate primitive perStep init Quiet.initial ctrlQuiet_initial world
+    have hRec := (recent_candidate primitive perStep init Quiet.initial initCtrlQuiet world
       start last near (by rw [hClock0]; omega) hSilentRew
       (fun e he => hFitsBase1999 e (by omega)) hBaseDistinct
       (laidAt init world start (last + 2)).features (hFitsBase1999 (last + 2) le_rfl)
@@ -2092,7 +2108,7 @@ theorem varying_slot_obstruction_nested (primitive : profile.usesHierarchy = fal
       (augActiveAt init coldM extra world start (last + 2)) declaredRate).candidates =
         [(Explorer.cold interface.actions config.seed).actionAt last] := by
     have hLead := (aug_leading_candidate primitive perStep declared init coldM extra Quiet.initial
-      ctrlQuiet_initial world start last near (by rw [hClock0]; omega) hSilentRew
+      initCtrlQuiet world start last near (by rw [hClock0]; omega) hSilentRew
       (fun e he => hFitsAug e (by omega)) (by rw [hExp0]; exact distinct)
       (augActiveAt init coldM extra world start (last + 2)) (hFitsAug (last + 2) le_rfl)
       last le_rfl
@@ -2124,7 +2140,7 @@ theorem varying_slot_obstruction_nested (primitive : profile.usesHierarchy = fal
       (augActiveAt init coldM extra world start (last + 2)) declaredRate).candidates =
         [(Explorer.cold interface.actions config.seed).actionAt last] := by
     have hCtrl := aug_loop_quiet primitive perStep declared init coldM extra Quiet.initial
-      ctrlQuiet_initial world start (last + 1) (by rw [hClock0]; omega) hSilentRew
+      initCtrlQuiet world start (last + 1) (by rw [hClock0]; omega) hSilentRew
       (fun e he => hFitsAug e (by omega))
     have hCand := reward_candidates hCtrl (augActiveAt init coldM extra world start (last + 1))
       (Kernel.actionAt world aug start (last + 1))
@@ -2143,10 +2159,10 @@ theorem varying_slot_obstruction_nested (primitive : profile.usesHierarchy = fal
       (fun e he => by rw [hSilentRew e (by omega)]; decide)
     exact hAugAct.trans hBaseAct.symm
   · have hAugChoice := aug_first_choice primitive perStep declared init coldM extra Quiet.initial
-      ctrlQuiet_initial world start (last + 1) (by rw [hClock0]; omega) hSilentRew pays
+      initCtrlQuiet world start (last + 1) (by rw [hClock0]; omega) hSilentRew pays
       (fun e he => hFitsAug e (by omega)) (hFitsAug (last + 2) le_rfl)
     have hBaseChoice := first_choice primitive perStep declared init [] Quiet.initial
-      ctrlQuiet_initial world start (last + 1) (by rw [hClock0]; omega) hSilentRew pays
+      initCtrlQuiet world start (last + 1) (by rw [hClock0]; omega) hSilentRew pays
       (fun e he => hFitsBase1999 e (by omega)) (hFitsBase1999 (last + 2) le_rfl)
     rw [hAugChoice, hBaseChoice]
     exact congrArg Prod.fst (Explorer.stepOver_congr _ _ _ rfl (hAugCand.trans hBaseCand.symm))
@@ -2335,7 +2351,7 @@ theorem single_word_obstruction_nested (primitive : profile.usesHierarchy = fals
         init.control.runtime.lifecycle.representation.bank := by
     have hNone := fun t (ht : t ≤ last + 1) =>
       aug_zero_demons_prefix primitive declared init () (fun _ _ _ => (none, ())) Quiet.initial
-        (exactZeroDemons_initial dimension Grid.interface.layout) rfl world start t
+        agent_initial_exactZeroDemons rfl world start t
         (by rw [hClock0]; omega) (fun e he => silent e (by omega))
     intro t ht
     rw [← (augmentedAgent_none_loop init world start t).2.1]
@@ -2378,13 +2394,13 @@ theorem single_word_obstruction_nested (primitive : profile.usesHierarchy = fals
       · have hP := word_quiet_prefix primitive declared init coldM extraWord Quiet.initial world
           start t (fun e he => by rw [hSilentRew e (by omega)]; decide)
         have hD := word_zero_demons_prefix primitive declared init coldM extraWord Quiet.initial
-          (exactZeroDemons_initial dimension Grid.interface.layout) rfl world start t
+          agent_initial_exactZeroDemons rfl world start t
           (by rw [hClock0]; omega) (fun e he => silent e (by omega))
         exact ⟨hP.1, hD.2.1, hD.2.2⟩
       · have hP := word_quiet_prefix primitive declared init coldM extraWord Quiet.initial world
           start (last + 1) (fun e he => by rw [hSilentRew e (by omega)]; decide)
         have hD := word_zero_demons_prefix primitive declared init coldM extraWord Quiet.initial
-          (exactZeroDemons_initial dimension Grid.interface.layout) rfl world start (last + 1)
+          agent_initial_exactZeroDemons rfl world start (last + 1)
           (by rw [hClock0]; omega) (fun e he => silent e (by omega))
         have hBaseAct := (quiet_actions primitive declared init Quiet.initial world start (last + 1)
           (fun e he => by rw [hSilentRew e (by omega)]; decide)).2.2
@@ -2485,7 +2501,7 @@ theorem single_word_obstruction_nested (primitive : profile.usesHierarchy = fals
   have hBaseCand : (tracePolicy (controlOf (Kernel.memoryAt world base start (last + 1)))
       (laidAt init world start (last + 2)).features declaredRate).candidates =
         [(Explorer.cold Grid.interface.actions config.seed).actionAt last] := by
-    have hRec := (recent_candidate primitive perStep init Quiet.initial ctrlQuiet_initial world
+    have hRec := (recent_candidate primitive perStep init Quiet.initial initCtrlQuiet world
       start last near (by rw [hClock0]; omega) hSilentRew
       (fun e he => hFitsBase1999 e (by omega)) hBaseDistinct
       (laidAt init world start (last + 2)).features (hFitsBase1999 (last + 2) le_rfl)
@@ -2505,7 +2521,7 @@ theorem single_word_obstruction_nested (primitive : profile.usesHierarchy = fals
       (wordActiveAt init coldM extraWord world start (last + 2)) declaredRate).candidates =
         [(Explorer.cold Grid.interface.actions config.seed).actionAt last] := by
     have hLead := (word_leading_candidate primitive perStep declared init coldM extraWord
-      Quiet.initial ctrlQuiet_initial world start last near (by rw [hClock0]; omega) hSilentRew
+      Quiet.initial initCtrlQuiet world start last near (by rw [hClock0]; omega) hSilentRew
       (fun e he => (hWordRel e (by omega)).2.2) (by rw [hExp0]; exact distinct)
       (wordActiveAt init coldM extraWord world start (last + 2)) (hWordRel (last + 2) le_rfl).2.2
       last le_rfl
@@ -2527,7 +2543,7 @@ theorem single_word_obstruction_nested (primitive : profile.usesHierarchy = fals
       (wordActiveAt init coldM extraWord world start (last + 2)) declaredRate).candidates =
         [(Explorer.cold Grid.interface.actions config.seed).actionAt last] := by
     have hCtrl := word_loop_quiet primitive perStep declared init coldM extraWord Quiet.initial
-      ctrlQuiet_initial world start (last + 1) (by rw [hClock0]; omega) hSilentRew
+      initCtrlQuiet world start (last + 1) (by rw [hClock0]; omega) hSilentRew
       (fun e he => (hWordRel e (by omega)).2.2)
     have hCand := reward_candidates hCtrl (wordActiveAt init coldM extraWord world start (last + 1))
       (Kernel.actionAt world aug start (last + 1))
@@ -2546,10 +2562,10 @@ theorem single_word_obstruction_nested (primitive : profile.usesHierarchy = fals
       (fun e he => by rw [hSilentRew e (by omega)]; decide)
     exact hWAct.trans hBaseAct.symm
   · have hWChoice := word_first_choice primitive perStep declared init coldM extraWord Quiet.initial
-      ctrlQuiet_initial world start (last + 1) (by rw [hClock0]; omega) hSilentRew pays
+      initCtrlQuiet world start (last + 1) (by rw [hClock0]; omega) hSilentRew pays
       (fun e he => (hWordRel e (by omega)).2.2) (hWordRel (last + 2) le_rfl).2.2
     have hBaseChoice := first_choice primitive perStep declared init [] Quiet.initial
-      ctrlQuiet_initial world start (last + 1) (by rw [hClock0]; omega) hSilentRew pays
+      initCtrlQuiet world start (last + 1) (by rw [hClock0]; omega) hSilentRew pays
       (fun e he => hFitsBase1999 e (by omega)) (hFitsBase1999 (last + 2) le_rfl)
     exact action_eq_of_tracePolicy _ _ _ _ _ _ hWChoice hBaseChoice
       (hWordCand.trans hBaseCand.symm)
@@ -3208,7 +3224,7 @@ theorem rung_lock_single_slot_obstruction (planning : PlanningSelection)
       (config := (rungConstruction planning).config)
       (dimension := (rungConstruction planning).dimension) rfl rfl init ()
       (fun _ _ _ => (none, ())) Quiet.initial
-      (exactZeroDemons_initial _ Grid.interface.layout) rfl world Lock.start 2
+      agent_initial_exactZeroDemons rfl world Lock.start 2
       (by change 0 + 2 ≤ 1000; decide) hSil
     have hClock := aug_loop_clock (profile := (rungConstruction planning).profile)
       (config := (rungConstruction planning).config)
@@ -3283,7 +3299,7 @@ theorem rung_lock_single_slot_obstruction (planning : PlanningSelection)
     have hLast := first_choice_last (profile := (rungConstruction planning).profile)
       (config := (rungConstruction planning).config)
       (dimension := (rungConstruction planning).dimension) rfl rfl rfl init Quiet.initial
-      ctrlQuiet_initial world Lock.start 1 (by omega) (by change 0 + (1 + 1) < 1000; decide)
+      initCtrlQuiet world Lock.start 1 (by omega) (by change 0 + (1 + 1) < 1000; decide)
       (fun e he => (hSil e he).1) (by rw [paidAt]; exact pays)
       (fun e _ => Nat.le_trans (hSmall e) (by omega)) (Nat.le_trans (hSmall 3) (by omega))
       (fun o1 o2 h1 h2 hne => by
@@ -3398,7 +3414,7 @@ theorem rung_lock_single_word_obstruction (planning : PlanningSelection)
       (config := (rungConstruction planning).config)
       (dimension := (rungConstruction planning).dimension) rfl rfl init ()
       (fun _ _ _ => (none, ())) Quiet.initial
-      (exactZeroDemons_initial _ Grid.interface.layout) rfl world Lock.start 2
+      agent_initial_exactZeroDemons rfl world Lock.start 2
       (by change 0 + 2 ≤ 1000; decide) hSil
     have hClock := aug_loop_clock (profile := (rungConstruction planning).profile)
       (config := (rungConstruction planning).config)
@@ -3473,7 +3489,7 @@ theorem rung_lock_single_word_obstruction (planning : PlanningSelection)
     have hLast := first_choice_last (profile := (rungConstruction planning).profile)
       (config := (rungConstruction planning).config)
       (dimension := (rungConstruction planning).dimension) rfl rfl rfl init Quiet.initial
-      ctrlQuiet_initial world Lock.start 1 (by omega) (by change 0 + (1 + 1) < 1000; decide)
+      initCtrlQuiet world Lock.start 1 (by omega) (by change 0 + (1 + 1) < 1000; decide)
       (fun e he => (hSil e he).1) (by rw [paidAt]; exact pays)
       (fun e _ => Nat.le_trans (hSmall e) (by omega)) (Nat.le_trans (hSmall 3) (by omega))
       (fun o1 o2 h1 h2 hne => by
@@ -4143,7 +4159,7 @@ theorem single_slot_refutation (planning : PlanningSelection) (symbols : Patch H
       (config := (rungConstruction planning).config)
       (dimension := (rungConstruction planning).dimension) rfl rfl init true
       (rewardPulseSlot extraSlot) Quiet.initial
-      (exactZeroDemons_initial _ Grid.interface.layout) rfl world Lock.start 2
+      agent_initial_exactZeroDemons rfl world Lock.start 2
       (by change 0 + 2 < 1000; decide) hSil
   have hBaseDem : ∀ t ≤ 3,
       (Kernel.memoryAt world base Lock.start t).control.runtime.references.demonPredictions =
@@ -4155,7 +4171,7 @@ theorem single_slot_refutation (planning : PlanningSelection) (symbols : Patch H
         (config := (rungConstruction planning).config)
         (dimension := (rungConstruction planning).dimension) rfl rfl init ()
         (fun _ _ _ => (none, ())) Quiet.initial
-        (exactZeroDemons_initial _ Grid.interface.layout) rfl world Lock.start t
+        agent_initial_exactZeroDemons rfl world Lock.start t
         (by change 0 + t ≤ 1000; omega) (fun e he => hSil e (by omega))
     intro t ht
     rw [← (augmentedAgent_none_loop init world Lock.start t).2.1]
@@ -4306,7 +4322,7 @@ theorem single_slot_refutation (planning : PlanningSelection) (symbols : Patch H
     have hCh := first_choice_leading (profile := (rungConstruction planning).profile)
       (config := (rungConstruction planning).config)
       (dimension := (rungConstruction planning).dimension) rfl rfl rfl init Quiet.initial
-      ctrlQuiet_initial world Lock.start 1 (by omega) (by change 0 + 2 < 1000; decide)
+      initCtrlQuiet world Lock.start 1 (by omega) (by change 0 + 2 < 1000; decide)
       (fun e he => (hSil e he).1) (by rw [paidAt]; rfl)
       (fun e he => Nat.le_trans (hFitsBase e (by omega)) (by omega))
       (Nat.le_trans (hFitsBase 3 le_rfl) (by omega)) hBaseDistinct 1 le_rfl
@@ -4327,7 +4343,7 @@ theorem single_slot_refutation (planning : PlanningSelection) (symbols : Patch H
     have hLead := (aug_leading_candidate (profile := (rungConstruction planning).profile)
       (config := (rungConstruction planning).config)
       (dimension := (rungConstruction planning).dimension) rfl rfl rfl init true
-      (rewardPulseSlot extraSlot) Quiet.initial ctrlQuiet_initial world Lock.start 1 (by omega)
+      (rewardPulseSlot extraSlot) Quiet.initial initCtrlQuiet world Lock.start 1 (by omega)
       (by change 0 + 2 ≤ 1000; decide) (fun e he => (hSil e he).1)
       (fun e he => hFitsAug e (by omega))
       (by rw [rung_explorer_initial planning]; exact hDistinct)
@@ -4351,7 +4367,7 @@ theorem single_slot_refutation (planning : PlanningSelection) (symbols : Patch H
     have hCh := aug_first_choice (profile := (rungConstruction planning).profile)
       (config := (rungConstruction planning).config)
       (dimension := (rungConstruction planning).dimension) rfl rfl rfl init true
-      (rewardPulseSlot extraSlot) Quiet.initial ctrlQuiet_initial world Lock.start 2
+      (rewardPulseSlot extraSlot) Quiet.initial initCtrlQuiet world Lock.start 2
       (by change 0 + 2 < 1000; decide) (fun e he => (hSil e he).1) (by rw [paidAt]; rfl)
       (fun e he => hFitsAug e (by omega)) (hFitsAug 3 le_rfl)
     rw [rung_explorer_initial planning, hAugActEq.2.2] at hCh
@@ -4369,13 +4385,13 @@ theorem single_slot_refutation (planning : PlanningSelection) (symbols : Patch H
   have hCtrl2 := aug_loop_quiet (profile := (rungConstruction planning).profile)
     (config := (rungConstruction planning).config)
     (dimension := (rungConstruction planning).dimension) rfl rfl rfl init true
-    (rewardPulseSlot extraSlot) Quiet.initial ctrlQuiet_initial world Lock.start 2
+    (rewardPulseSlot extraSlot) Quiet.initial initCtrlQuiet world Lock.start 2
     (by change 0 + 2 ≤ 1000; decide) (fun e he => (hSil e he).1)
     (fun e he => hFitsAug e (by omega))
   have hFresh0 := aug_loop_fresh (profile := (rungConstruction planning).profile)
     (config := (rungConstruction planning).config)
     (dimension := (rungConstruction planning).dimension) rfl rfl rfl init true
-    (rewardPulseSlot extraSlot) Quiet.initial ctrlQuiet_initial world Lock.start 0 1 (by omega)
+    (rewardPulseSlot extraSlot) Quiet.initial initCtrlQuiet world Lock.start 0 1 (by omega)
     (by change 0 + 2 ≤ 1000; decide) (fun e he => (hSil e he).1)
     (fun e he => hFitsAug e (by omega))
     (fun o ho hne _ => by
@@ -4385,7 +4401,7 @@ theorem single_slot_refutation (planning : PlanningSelection) (symbols : Patch H
   have hFresh1 := aug_loop_fresh (profile := (rungConstruction planning).profile)
     (config := (rungConstruction planning).config)
     (dimension := (rungConstruction planning).dimension) rfl rfl rfl init true
-    (rewardPulseSlot extraSlot) Quiet.initial ctrlQuiet_initial world Lock.start 1 0 (by omega)
+    (rewardPulseSlot extraSlot) Quiet.initial initCtrlQuiet world Lock.start 1 0 (by omega)
     (by change 0 + 2 ≤ 1000; decide) (fun e he => (hSil e he).1)
     (fun e he => hFitsAug e (by omega))
     (fun o ho hne _ => by
@@ -4398,7 +4414,7 @@ theorem single_slot_refutation (planning : PlanningSelection) (symbols : Patch H
     have hW := aug_first_reward_weights (profile := (rungConstruction planning).profile)
       (config := (rungConstruction planning).config)
       (dimension := (rungConstruction planning).dimension) rfl rfl rfl init true
-      (rewardPulseSlot extraSlot) Quiet.initial ctrlQuiet_initial world Lock.start 2
+      (rewardPulseSlot extraSlot) Quiet.initial initCtrlQuiet world Lock.start 2
       (by change 0 + 2 < 1000; decide) (fun e he => (hSil e he).1) (by rw [paidAt]; rfl)
       (fun e he => hFitsAug e (by omega)) (rungExplorer.actionAt 0) extraSlot
     have hMem0 : extraSlot ∈ (augActiveAt init true (rewardPulseSlot extraSlot) world Lock.start
@@ -4420,7 +4436,7 @@ theorem single_slot_refutation (planning : PlanningSelection) (symbols : Patch H
     have hW := aug_first_reward_weights (profile := (rungConstruction planning).profile)
       (config := (rungConstruction planning).config)
       (dimension := (rungConstruction planning).dimension) rfl rfl rfl init true
-      (rewardPulseSlot extraSlot) Quiet.initial ctrlQuiet_initial world Lock.start 2
+      (rewardPulseSlot extraSlot) Quiet.initial initCtrlQuiet world Lock.start 2
       (by change 0 + 2 < 1000; decide) (fun e he => (hSil e he).1) (by rw [paidAt]; rfl)
       (fun e he => hFitsAug e (by omega)) row extraSlot
     have hNotElig : extraSlot ∉ ((controlOf (augAgentAt init true (rewardPulseSlot extraSlot)
@@ -4474,7 +4490,7 @@ theorem single_slot_refutation (planning : PlanningSelection) (symbols : Patch H
     have hLead := (aug_leading_candidate (profile := (rungConstruction planning).profile)
       (config := (rungConstruction planning).config)
       (dimension := (rungConstruction planning).dimension) rfl rfl rfl init true
-      (rewardPulseSlot extraSlot) Quiet.initial ctrlQuiet_initial world Lock.start 1 (by omega)
+      (rewardPulseSlot extraSlot) Quiet.initial initCtrlQuiet world Lock.start 1 (by omega)
       (by change 0 + 2 ≤ 1000; decide) (fun e he => (hSil e he).1)
       (fun e he => hFitsAug e (by omega))
       (by rw [rung_explorer_initial planning]; exact hDistinct) encQ
@@ -4743,7 +4759,7 @@ theorem single_word_refutation (planning : PlanningSelection) (symbols : Patch H
         (config := (rungConstruction planning).config)
         (dimension := (rungConstruction planning).dimension) rfl rfl init true
         (rewardPulseWord rungExtraWord) Quiet.initial
-        (exactZeroDemons_initial _ Grid.interface.layout) rfl world Lock.start t
+        agent_initial_exactZeroDemons rfl world Lock.start t
         (by change 0 + t ≤ 1000; omega) (fun e he => hSil e (by omega))
     intro t ht
     rcases Nat.lt_or_eq_of_le ht with hlt | rfl
@@ -4774,7 +4790,7 @@ theorem single_word_refutation (planning : PlanningSelection) (symbols : Patch H
         (config := (rungConstruction planning).config)
         (dimension := (rungConstruction planning).dimension) rfl rfl init ()
         (fun _ _ _ => (none, ())) Quiet.initial
-        (exactZeroDemons_initial _ Grid.interface.layout) rfl world Lock.start t
+        agent_initial_exactZeroDemons rfl world Lock.start t
         (by change 0 + t ≤ 1000; omega) (fun e he => hSil e (by omega))
     intro t ht
     rw [← (augmentedAgent_none_loop init world Lock.start t).2.1]
@@ -5002,7 +5018,7 @@ theorem single_word_refutation (planning : PlanningSelection) (symbols : Patch H
     have hCh := first_choice_leading (profile := (rungConstruction planning).profile)
       (config := (rungConstruction planning).config)
       (dimension := (rungConstruction planning).dimension) rfl rfl rfl init Quiet.initial
-      ctrlQuiet_initial world Lock.start 1 (by omega) (by change 0 + 2 < 1000; decide)
+      initCtrlQuiet world Lock.start 1 (by omega) (by change 0 + 2 < 1000; decide)
       (fun e he => (hSil e he).1) (by rw [paidAt]; rfl) (fun e he => hFitsBase e (by omega))
       (hFitsBase 3 le_rfl) hBaseDistinct 1 le_rfl
       (by
@@ -5022,7 +5038,7 @@ theorem single_word_refutation (planning : PlanningSelection) (symbols : Patch H
     have hLead := (word_leading_candidate (profile := (rungConstruction planning).profile)
       (config := (rungConstruction planning).config)
       (dimension := (rungConstruction planning).dimension) rfl rfl rfl init true
-      (rewardPulseWord rungExtraWord) Quiet.initial ctrlQuiet_initial world Lock.start 1 (by omega)
+      (rewardPulseWord rungExtraWord) Quiet.initial initCtrlQuiet world Lock.start 1 (by omega)
       (by change 0 + 2 ≤ 1000; decide) (fun e he => (hSil e he).1)
       (fun e he => hFitsWord e (by omega))
       (by rw [rung_explorer_initial planning]; exact hDistinct) encQExt
@@ -5042,7 +5058,7 @@ theorem single_word_refutation (planning : PlanningSelection) (symbols : Patch H
     have hCh := word_first_choice (profile := (rungConstruction planning).profile)
       (config := (rungConstruction planning).config)
       (dimension := (rungConstruction planning).dimension) rfl rfl rfl init true
-      (rewardPulseWord rungExtraWord) Quiet.initial ctrlQuiet_initial world Lock.start 2
+      (rewardPulseWord rungExtraWord) Quiet.initial initCtrlQuiet world Lock.start 2
       (by change 0 + 2 < 1000; decide) (fun e he => (hSil e he).1) (by rw [paidAt]; rfl)
       (fun e he => hFitsWord e (by omega)) (hFitsWord 3 le_rfl)
     rw [rung_explorer_initial planning, hWordActEq.2.2.2] at hCh
@@ -5060,13 +5076,13 @@ theorem single_word_refutation (planning : PlanningSelection) (symbols : Patch H
   have hCtrl2 := word_loop_quiet (profile := (rungConstruction planning).profile)
     (config := (rungConstruction planning).config)
     (dimension := (rungConstruction planning).dimension) rfl rfl rfl init true
-    (rewardPulseWord rungExtraWord) Quiet.initial ctrlQuiet_initial world Lock.start 2
+    (rewardPulseWord rungExtraWord) Quiet.initial initCtrlQuiet world Lock.start 2
     (by change 0 + 2 ≤ 1000; decide) (fun e he => (hSil e he).1)
     (fun e he => hFitsWord e (by omega))
   have hFresh0 := word_loop_fresh (profile := (rungConstruction planning).profile)
     (config := (rungConstruction planning).config)
     (dimension := (rungConstruction planning).dimension) rfl rfl rfl init true
-    (rewardPulseWord rungExtraWord) Quiet.initial ctrlQuiet_initial world Lock.start 0 1 (by omega)
+    (rewardPulseWord rungExtraWord) Quiet.initial initCtrlQuiet world Lock.start 0 1 (by omega)
     (by change 0 + 2 ≤ 1000; decide) (fun e he => (hSil e he).1)
     (fun e he => hFitsWord e (by omega))
     (fun o ho hne _ => by
@@ -5076,7 +5092,7 @@ theorem single_word_refutation (planning : PlanningSelection) (symbols : Patch H
   have hFresh1 := word_loop_fresh (profile := (rungConstruction planning).profile)
     (config := (rungConstruction planning).config)
     (dimension := (rungConstruction planning).dimension) rfl rfl rfl init true
-    (rewardPulseWord rungExtraWord) Quiet.initial ctrlQuiet_initial world Lock.start 1 0 (by omega)
+    (rewardPulseWord rungExtraWord) Quiet.initial initCtrlQuiet world Lock.start 1 0 (by omega)
     (by change 0 + 2 ≤ 1000; decide) (fun e he => (hSil e he).1)
     (fun e he => hFitsWord e (by omega))
     (fun o ho hne _ => by
@@ -5168,7 +5184,7 @@ theorem single_word_refutation (planning : PlanningSelection) (symbols : Patch H
     have hLead := (word_leading_candidate (profile := (rungConstruction planning).profile)
       (config := (rungConstruction planning).config)
       (dimension := (rungConstruction planning).dimension) rfl rfl rfl init true
-      (rewardPulseWord rungExtraWord) Quiet.initial ctrlQuiet_initial world Lock.start 1 (by omega)
+      (rewardPulseWord rungExtraWord) Quiet.initial initCtrlQuiet world Lock.start 1 (by omega)
       (by change 0 + 2 ≤ 1000; decide) (fun e he => (hSil e he).1)
       (fun e he => hFitsWord e (by omega))
       (by rw [rung_explorer_initial planning]; exact hDistinct) encQ

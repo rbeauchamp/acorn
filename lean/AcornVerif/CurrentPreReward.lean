@@ -1247,6 +1247,7 @@ theorem ModelCalm.target {model : Model dimension criterion} (calm : ModelCalm m
   cases model with
   | discounted r c t =>
     dsimp only
+    rw [Criterion.modelContinuation_discounted]
     have rewardZero := (Inert32.ofZero (calm.1.predict_zero (modelInput .discounted base
       age))).saturate
       Criterion.discounted.modelRewardRange rfl (by decide)

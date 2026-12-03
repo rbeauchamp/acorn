@@ -1819,10 +1819,14 @@ theorem rung_lock_keeps (planning : PlanningSelection) (shown later paid : Perce
     Nat.le_trans (shared_le _ _) fits4
   dsimp only [world] at hS30 hS31 hS41 hS40 hS42
   have calm3 := rung_calm 3 (by omega) (by omega)
+  have hCtrlQuiet : CtrlQuiet .discounted (controlOf init) [] := by
+    simp only [init, controlOf, Handcrafted.Agent.initial, TemporalControl.initial,
+      Ensemble.initial_def]
+    exact ctrlQuiet_initial
   have kept := lock_keeps (profile := (rungConstruction planning).profile)
     (config := (rungConstruction planning).config)
     (dimension := (rungConstruction planning).dimension) rfl rfl rfl
-    init Quiet.initial ctrlQuiet_initial (rungExplorer.actionAt 0) (rungExplorer.actionAt 1)
+    init Quiet.initial hCtrlQuiet (rungExplorer.actionAt 0) (rungExplorer.actionAt 1)
     shown later paid apart opens turns thirdFirst thirdSecond
     (by change 0 + 4 ≤ 1000; omega) silent still pays fits0 fits1 fits2 fits3 fits4
     (by omega) (by omega) (by omega) (by omega) (by omega) calm3.1 calm3.2 lock_calm4
