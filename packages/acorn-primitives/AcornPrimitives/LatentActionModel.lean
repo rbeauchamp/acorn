@@ -227,6 +227,21 @@ inductive OffPolicyTraceMode where
   let next64 := (decay64.mul (Conversion.widen prevTrace.value)).add (Conversion.widen feature.value)
   Bounded32.project traceRange (Conversion.narrow next64)
 
+@[expose] def cutTraceOnTermination (contTarget : UnitProb) (activeTrace : ModelTrace) :
+    ModelTrace :=
+  if Binary32.zero.less contTarget.value then
+    let next64 := (Conversion.widen contTarget.value).mul (Conversion.widen activeTrace.value)
+    Bounded32.project traceRange (Conversion.narrow next64)
+  else
+    zeroTrace
+
+theorem cutTraceOnTermination_zero (activeTrace : ModelTrace) :
+    cutTraceOnTermination zeroUnit activeTrace = zeroTrace := by
+  have hNotLess : Binary32.zero.less zeroUnit.value = false := by decide
+  unfold cutTraceOnTermination
+  rw [hNotLess]
+  rfl
+
 @[expose] def scaleCumulant (gamma : StrictDiscount) (rawCumulant : LatentScalar) :
     LatentScalar :=
   let oneMinusGamma64 := binary64One.sub (Conversion.widen gamma.value)
@@ -560,37 +575,43 @@ def OptionModelSlice.updateCosted {d : Nat} (slice : OptionModelSlice d)
     ModelCosted (OptionModelSlice d) := do
   let predPrev ← slice.predictCosted prevLatent
   let predNext ← slice.predictCosted nextLatent
-  let newTrace ← CostedWith.ofFn fun idx : Fin d =>
+  let effGamma64 := (Conversion.widen gamma.value).mul (Conversion.widen contTarget.value)
+  let oneMinusEffGamma64 := binary64One.sub effGamma64
+  let activeTrace ← CostedWith.ofFn fun idx : Fin d =>
     CostedWith.op .traceUpdate
       (updateTraceEntry gamma traceCoeff (slice.trace.get idx) (prevLatent.get idx))
   let targetRew64 := (Conversion.widen reward.value).add
-    ((Conversion.widen contTarget.value).mul (Conversion.widen predNext.reward.value))
+    (effGamma64.mul (Conversion.widen predNext.reward.value))
   let deltaRew64 := targetRew64.sub (Conversion.widen predPrev.reward.value)
   let deltaCont64 := (Conversion.widen contTarget.value).sub
     (Conversion.widen predPrev.continuation.value)
   let newRewWeights ← CostedWith.ofFn fun idx : Fin d =>
     CostedWith.op .weightUpdate
-      (updateWeight64 stepSize deltaRew64 (slice.rewardWeights.get idx) (newTrace.get idx).value)
+      (updateWeight64 stepSize deltaRew64 (slice.rewardWeights.get idx) (activeTrace.get idx).value)
   let newRewBias ← CostedWith.op .weightUpdate
     (updateBias64 stepSize deltaRew64 slice.rewardBias)
   let newContWeights ← CostedWith.ofFn fun idx : Fin d =>
     CostedWith.op .weightUpdate
-      (updateWeight64 stepSize deltaCont64 (slice.contWeights.get idx) (newTrace.get idx).value)
+      (updateWeight64 stepSize deltaCont64 (slice.contWeights.get idx) (prevLatent.get idx).value)
   let newContBias ← CostedWith.op .weightUpdate
     (updateBias64 stepSize deltaCont64 slice.contBias)
   let newOutcomeDiag ← CostedWith.ofFn fun idx : Fin d =>
-    let latErr64 := (Conversion.widen (nextLatent.get idx).value).sub
-      (Conversion.widen (predPrev.nextLatent.get idx).value)
+    let targetLat64 := (oneMinusEffGamma64.mul (Conversion.widen (nextLatent.get idx).value)).add
+      (effGamma64.mul (Conversion.widen (predNext.nextLatent.get idx).value))
+    let latErr64 := targetLat64.sub (Conversion.widen (predPrev.nextLatent.get idx).value)
     CostedWith.op .weightUpdate
-      (updateWeight64 stepSize latErr64 (slice.outcomeDiag.get idx) (newTrace.get idx).value)
+      (updateWeight64 stepSize latErr64 (slice.outcomeDiag.get idx) (activeTrace.get idx).value)
   let newOutcomeBias ← CostedWith.ofFn fun idx : Fin d =>
-    let latErr64 := (Conversion.widen (nextLatent.get idx).value).sub
-      (Conversion.widen (predPrev.nextLatent.get idx).value)
+    let targetLat64 := (oneMinusEffGamma64.mul (Conversion.widen (nextLatent.get idx).value)).add
+      (effGamma64.mul (Conversion.widen (predNext.nextLatent.get idx).value))
+    let latErr64 := targetLat64.sub (Conversion.widen (predPrev.nextLatent.get idx).value)
     CostedWith.op .weightUpdate
       (updateBias64 stepSize latErr64 (slice.outcomeBias.get idx))
+  let storedTrace ← CostedWith.ofFn fun idx : Fin d =>
+    CostedWith.op .traceUpdate (cutTraceOnTermination contTarget (activeTrace.get idx))
   CostedWith.op .optionStep
     ⟨newRewWeights, newRewBias, newContWeights, newContBias,
-      newOutcomeDiag, newOutcomeBias, newTrace⟩
+      newOutcomeDiag, newOutcomeBias, storedTrace⟩
 
 @[expose] def optionSliceUpdateWork (d : Nat) (κ : CostsOf ModelSite) : Nat :=
   optionPredictWork d κ +
@@ -601,7 +622,8 @@ def OptionModelSlice.updateCosted {d : Nat} (slice : OptionModelSlice d)
             (Library.ofFn.work (κ .visit) d (κ .weightUpdate) +
               (κ .weightUpdate +
                 (Library.ofFn.work (κ .visit) d (κ .weightUpdate) +
-                  (Library.ofFn.work (κ .visit) d (κ .weightUpdate) + κ .optionStep))))))))
+                  (Library.ofFn.work (κ .visit) d (κ .weightUpdate) +
+                    (Library.ofFn.work (κ .visit) d (κ .traceUpdate) + κ .optionStep)))))))))
 
 theorem OptionModelSlice.updateCosted_within {d : Nat} (slice : OptionModelSlice d)
     (gamma : StrictDiscount) (stepSize : UnitProb) (traceCoeff : UnitProb)
@@ -622,8 +644,10 @@ theorem OptionModelSlice.updateCosted_within {d : Nat} (slice : OptionModelSlice
   refine CostedWith.bind_within_all (CostedWith.op_within .weightUpdate _ κ) fun _ => ?_
   refine CostedWith.bind_within_all
     (CostedWith.ofFn_within (fun _ => CostedWith.op_within .weightUpdate _ κ)) fun _ => ?_
+  refine CostedWith.bind_within_all
+    (CostedWith.ofFn_within (fun _ => CostedWith.op_within .weightUpdate _ κ)) fun _ => ?_
   exact CostedWith.bind_within_all
-    (CostedWith.ofFn_within (fun _ => CostedWith.op_within .weightUpdate _ κ)) fun _ =>
+    (CostedWith.ofFn_within (fun _ => CostedWith.op_within .traceUpdate _ κ)) fun _ =>
     CostedWith.op_within .optionStep _ κ
 
 structure OptionModel (d actionCount : Nat) where
@@ -922,6 +946,40 @@ theorem step_gvf_prediction_eq {cfg : ModelConfig} (state : LatentModelState cfg
   simp [step, stepCosted, CostedWith.bind_val, CostedWith.mapFinIdx_val, CostedWith.mapVector_val,
     CostedWith.op_val, GvfHeadState.updateCosted, GvfHeadState.predict, Vector.get]
   rfl
+
+private theorem optionModelSlice_update_trace_zero {d : Nat} (slice : OptionModelSlice d)
+    (gamma : StrictDiscount) (stepSize traceCoeff : UnitProb)
+    (prevLatent nextLatent : LatentVec d) (reward : ModelReward) (coord : Fin d) :
+    ((slice.updateCosted gamma stepSize traceCoeff prevLatent nextLatent reward zeroUnit).val.trace.get
+      coord) = zeroTrace := by
+  simp [OptionModelSlice.updateCosted, CostedWith.bind_val, CostedWith.ofFn_val, CostedWith.op_val,
+    Vector.get, cutTraceOnTermination_zero]
+
+theorem step_option_terminal_cuts_trace {cfg : ModelConfig} (state : LatentModelState cfg)
+    (input : ModelTransitionInput cfg) (opt : Fin cfg.optionCount)
+    (hTerm : input.optionContinuations.get opt = zeroUnit) (coord : Fin cfg.latentDim) :
+    ((((step state input).options.get opt).slices.get input.action).trace.get coord) = zeroTrace := by
+  have hOpt : (step state input).options.get opt =
+      ((state.options.get opt).updateCosted cfg.traceMode cfg.lambda cfg.stepSize
+        (input.optionTargetProbs.get opt) input.behaviorProb
+        (input.optionContinuations.get opt)
+        input.prevLatent input.nextLatent input.action input.reward).val := by
+    simp [step, stepCosted, CostedWith.bind_val, CostedWith.mapFinIdx_val, CostedWith.op_val,
+      Vector.get]
+    rfl
+  rw [hOpt, hTerm]
+  have hSlice : (((state.options.get opt).updateCosted cfg.traceMode cfg.lambda cfg.stepSize
+        (input.optionTargetProbs.get opt) input.behaviorProb zeroUnit
+        input.prevLatent input.nextLatent input.action input.reward).val.slices.get input.action) =
+      (((state.options.get opt).slices.get input.action).updateCosted
+        (state.options.get opt).gamma cfg.stepSize
+        (offPolicyTraceWeight cfg.traceMode cfg.lambda
+          (input.optionTargetProbs.get opt) input.behaviorProb)
+        input.prevLatent input.nextLatent input.reward zeroUnit).val := by
+    simp [OptionModel.updateCosted, CostedWith.bind_val, CostedWith.op_val, Vector.get]
+    exact Array.getElem_set_self _
+  rw [hSlice]
+  exact optionModelSlice_update_trace_zero _ _ _ _ _ _ _ coord
 
 def bounded32Format (range : Interval32) : Checkpoint.Format (Bounded32 range) :=
   Checkpoint.binary32Codec.format.filterMap (Bounded32.admit range) Bounded32.value

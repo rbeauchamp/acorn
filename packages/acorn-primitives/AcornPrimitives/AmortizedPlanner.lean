@@ -167,31 +167,71 @@ def PlannerState.initial (cfg : PlannerConfig) : PlannerState cfg where
   actionValues := Vector.replicate cfg.model.actionCount (LinearHead.initial cfg.model.latentDim)
   totalBackups := 0
 
-def firstLegalAction {n : Nat} (allowed : Vector Bool n)
-    (hNonempty : ∃ a : Fin n, allowed[a] = true) : { a : Fin n // allowed[a] = true } :=
-  match h : Acorn.Poly.findLegal allowed with
-  | some a => ⟨a, Acorn.Poly.findLegal_allowed h⟩
-  | none => False.elim (Acorn.Poly.findLegal_none_refutes h hNonempty)
+private def chooseFoldStep {cfg : PlannerConfig} (state : PlannerState cfg)
+    (z : LatentVec cfg.model.latentDim) (allowed : Vector Bool cfg.model.actionCount)
+    (acc : Option ({ a : Fin cfg.model.actionCount // allowed[a] = true } × ValueScalar))
+    (cand : Fin cfg.model.actionCount) :
+    PlannerCosted
+      (Option ({ a : Fin cfg.model.actionCount // allowed[a] = true } × ValueScalar)) :=
+  CostedWith.dite (allowed[cand] = true)
+    (fun hLegal => do
+      let candVal ← (state.actionValues.get cand).evalCosted z
+      CostedWith.op .chooseStep
+        (match acc with
+         | none => some (⟨cand, hLegal⟩, candVal)
+         | some prev =>
+           if prev.2.value.less candVal.value then some (⟨cand, hLegal⟩, candVal)
+           else some prev))
+    (fun _ => CostedWith.op .chooseStep acc)
+
+private theorem chooseFold_isSome {cfg : PlannerConfig} (state : PlannerState cfg)
+    (z : LatentVec cfg.model.latentDim) (allowed : Vector Bool cfg.model.actionCount) :
+    ∀ (items : List (Fin cfg.model.actionCount))
+      (acc : Option ({ a : Fin cfg.model.actionCount // allowed[a] = true } × ValueScalar)),
+      (acc.isSome = true ∨ ∃ a ∈ items, allowed[a] = true) →
+      (items.foldl (fun a c => (chooseFoldStep state z allowed a c).val) acc).isSome = true
+  | [], acc, h => by
+    rcases h with hSome | ⟨_, hMem, _⟩
+    · exact hSome
+    · exact nomatch hMem
+  | head :: tail, acc, h => by
+    apply chooseFold_isSome state z allowed tail
+    by_cases hHead : allowed[head] = true
+    · left
+      dsimp only
+      unfold chooseFoldStep
+      rw [CostedWith.dite_val, dite_eq_left hHead, CostedWith.bind_val, CostedWith.op_val]
+      cases acc with
+      | none => rfl
+      | some prev => dsimp only; split <;> rfl
+    · rcases h with hSome | ⟨a, hMem, hLegal⟩
+      · left
+        dsimp only
+        unfold chooseFoldStep
+        rw [CostedWith.dite_val, dite_eq_right hHead, CostedWith.op_val]
+        exact hSome
+      · rcases List.mem_cons.mp hMem with rfl | hTail
+        · exact absurd hLegal hHead
+        · exact Or.inr ⟨a, hTail, hLegal⟩
 
 def chooseCosted {cfg : PlannerConfig} (state : PlannerState cfg)
     (z : LatentVec cfg.model.latentDim)
     (allowed : Vector Bool cfg.model.actionCount)
     (hNonempty : ∃ a : Fin cfg.model.actionCount, allowed[a] = true) :
     PlannerCosted { a : Fin cfg.model.actionCount // allowed[a] = true } := do
-  let first := firstLegalAction allowed hNonempty
-  let firstVal ← (state.actionValues.get first.val).evalCosted z
-  let idxs ← CostedWith.finRange cfg.model.actionCount
-  let best ← CostedWith.foldl
-    (fun (acc : { a : Fin cfg.model.actionCount // allowed[a] = true } × ValueScalar)
-         (cand : Fin cfg.model.actionCount) =>
-      CostedWith.dite (allowed[cand] = true)
-        (fun hLegal => do
-          let candVal ← (state.actionValues.get cand).evalCosted z
-          CostedWith.op .chooseStep
-            (if acc.2.value.less candVal.value then (⟨cand, hLegal⟩, candVal) else acc))
-        (fun _ => CostedWith.op .chooseStep acc))
-    (first, firstVal) idxs
-  CostedWith.pure best.1
+  let idxs ← CostedWith.attach (CostedWith.finRange cfg.model.actionCount)
+  let best ← CostedWith.attach (CostedWith.foldl (chooseFoldStep state z allowed) none idxs.val)
+  match hBest : best.val with
+  | some pair => CostedWith.pure pair.1
+  | none =>
+    False.elim (by
+      have hIsSome := chooseFold_isSome state z allowed (List.finRange cfg.model.actionCount) none
+        (Or.inr (let ⟨a, ha⟩ := hNonempty; ⟨a, List.mem_finRange a, ha⟩))
+      have hEq : best.val = (List.finRange cfg.model.actionCount).foldl
+          (fun a c => (chooseFoldStep state z allowed a c).val) none := by
+        rw [best.property, CostedWith.foldl_val, idxs.property, CostedWith.finRange_val]
+      rw [← hEq, hBest] at hIsSome
+      exact Bool.noConfusion hIsSome)
 
 def choose {cfg : PlannerConfig} (state : PlannerState cfg)
     (z : LatentVec cfg.model.latentDim)
@@ -230,10 +270,9 @@ theorem chooseFromMask_legal {cfg : PlannerConfig} {maxActions : Word.Count}
   simpa [chooseFromMask, allowed] using hLegal
 
 @[expose] def chooseWorkBound (cfg : PlannerConfig) (κ : CostsOf PlannerSite) : Nat :=
-  linearEvalWork cfg.model.latentDim κ +
-    (Library.finRange.control (κ .visit) cfg.model.actionCount +
-      (Library.foldl.work (κ .visit) cfg.model.actionCount
-        (linearEvalWork cfg.model.latentDim κ + κ .chooseStep) + 0))
+  Library.finRange.control (κ .visit) cfg.model.actionCount +
+    (Library.foldl.work (κ .visit) cfg.model.actionCount
+      (linearEvalWork cfg.model.latentDim κ + κ .chooseStep) + 0)
 
 theorem chooseCosted_within {cfg : PlannerConfig} (state : PlannerState cfg)
     (z : LatentVec cfg.model.latentDim)
@@ -242,27 +281,31 @@ theorem chooseCosted_within {cfg : PlannerConfig} (state : PlannerState cfg)
     (κ : CostsOf PlannerSite) :
     (chooseCosted state z allowed hNonempty).Within κ (chooseWorkBound cfg κ) := by
   unfold chooseCosted chooseWorkBound
-  let first := firstLegalAction allowed hNonempty
-  refine CostedWith.bind_within_all ((state.actionValues.get first.val).evalCosted_within z κ)
-    fun firstVal => ?_
-  refine CostedWith.bind_within (CostedWith.finRange_within cfg.model.actionCount κ) ?_
-  rw [CostedWith.finRange_val]
-  refine CostedWith.bind_within_all ?_ (fun _ => CostedWith.pure_within _ κ)
+  refine CostedWith.bind_within
+    (CostedWith.attach_within (CostedWith.finRange_within cfg.model.actionCount κ)) ?_
+  refine CostedWith.bind_within_all ?_ (fun best => by
+    split
+    · exact CostedWith.pure_within _ κ
+    · rename_i hNone
+      exfalso
+      have hIsSome := chooseFold_isSome state z allowed (List.finRange cfg.model.actionCount) none
+        (Or.inr (let ⟨a, ha⟩ := hNonempty; ⟨a, List.mem_finRange a, ha⟩))
+      have hEq : best.val = (List.finRange cfg.model.actionCount).foldl
+          (fun a c => (chooseFoldStep state z allowed a c).val) none := by
+        rw [best.property, CostedWith.foldl_val, CostedWith.attach_val, CostedWith.finRange_val]
+      rw [← hEq, hNone] at hIsSome
+      exact Bool.noConfusion hIsSome)
+  apply CostedWith.attach_within
+  rw [CostedWith.attach_val, CostedWith.finRange_val]
   have hFold := CostedWith.foldl_within
-    (step := fun (acc : { a : Fin cfg.model.actionCount // allowed[a] = true } × ValueScalar)
-                 (cand : Fin cfg.model.actionCount) =>
-      CostedWith.dite (allowed[cand] = true)
-        (fun hLegal => do
-          let candVal ← (state.actionValues.get cand).evalCosted z
-          CostedWith.op .chooseStep
-            (if acc.2.value.less candVal.value then (⟨cand, hLegal⟩, candVal) else acc))
-        (fun _ => CostedWith.op .chooseStep acc))
-    (init := (first, firstVal))
+    (step := chooseFoldStep state z allowed)
+    (init := none)
     (items := List.finRange cfg.model.actionCount)
     (κ := κ)
     (bound := linearEvalWork cfg.model.latentDim κ + κ .chooseStep)
-    (fun acc cand _ =>
-      CostedWith.dite_within
+    (fun acc cand _ => by
+      unfold chooseFoldStep
+      exact CostedWith.dite_within
         (fun _ =>
           CostedWith.bind_within_all ((state.actionValues.get cand).evalCosted_within z κ)
             fun _ => CostedWith.op_within .chooseStep _ κ)

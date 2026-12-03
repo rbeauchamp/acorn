@@ -390,7 +390,7 @@ private theorem unitSigned_abs_le_one (x : LatentScalar) :
   exact abs_le.mpr ⟨hLeLo, hLeHi⟩
 
 private theorem strictDiscount_bounds_rat (g : StrictDiscount) :
-    0 ≤ numerical32 g.value ∧ numerical32 g.value ≤ 1 := by
+    0 ≤ numerical32 g.value ∧ numerical32 g.value ≤ 1023 / 1024 := by
   have hFin := g.legal.1
   have hLeLo := (numerical32_order strictDiscountRange.lower g.value
     strictDiscountRange.lowerFinite hFin).mpr g.legal.2.1
@@ -400,7 +400,49 @@ private theorem strictDiscount_bounds_rat (g : StrictDiscount) :
   change numerical32 g.value ≤ numerical32 ⟨0x3f7fc000⟩ at hLeHi
   rw [zero32_val] at hLeLo
   rw [maxGamma32_val.2] at hLeHi
-  exact ⟨hLeLo, le_trans hLeHi (by norm_num)⟩
+  exact ⟨hLeLo, hLeHi⟩
+
+private theorem unitProb_bounds_rat (p : UnitProb) :
+    0 ≤ numerical32 p.value ∧ numerical32 p.value ≤ 1 := by
+  have hFin := p.legal.1
+  have hLeLo := (numerical32_order Acorn.Poly.unitInterval.lower p.value
+    Acorn.Poly.unitInterval.lowerFinite hFin).mpr p.legal.2.1
+  have hLeHi := (numerical32_order p.value Acorn.Poly.unitInterval.upper
+    hFin Acorn.Poly.unitInterval.upperFinite).mpr p.legal.2.2
+  change numerical32 .zero ≤ numerical32 p.value at hLeLo
+  change numerical32 p.value ≤ numerical32 ⟨0x3f800000⟩ at hLeHi
+  rw [zero32_val] at hLeLo
+  rw [one32_val.2] at hLeHi
+  exact ⟨hLeLo, hLeHi⟩
+
+theorem optionEffectiveDiscount_strict_contraction (gamma : StrictDiscount) (cont : UnitProb) :
+    let eff := numerical32 gamma.value * numerical32 cont.value
+    0 ≤ eff ∧ eff ≤ numerical32 gamma.value ∧ eff ≤ 1023 / 1024 ∧ eff < 1 := by
+  have hG := strictDiscount_bounds_rat gamma
+  have hC := unitProb_bounds_rat cont
+  have hEffLeG : numerical32 gamma.value * numerical32 cont.value ≤ numerical32 gamma.value := by
+    calc
+      numerical32 gamma.value * numerical32 cont.value
+          ≤ numerical32 gamma.value * 1 := mul_le_mul_of_nonneg_left hC.2 hG.1
+      _ = numerical32 gamma.value := mul_one _
+  have hEffLeMax : numerical32 gamma.value * numerical32 cont.value ≤ 1023 / 1024 :=
+    le_trans hEffLeG hG.2
+  exact ⟨mul_nonneg hG.1 hC.1, hEffLeG, hEffLeMax, lt_of_le_of_lt hEffLeMax (by norm_num)⟩
+
+theorem optionOutcomeTarget_preserves_scale (gamma : StrictDiscount) (cont : UnitProb)
+    {zNext zPred : ℚ} (hNext : |zNext| ≤ 1) (hPred : |zPred| ≤ 1) :
+    |normalizedBellmanStepRat (numerical32 gamma.value * numerical32 cont.value)
+      zNext zPred| ≤ 1 := by
+  have hEff := optionEffectiveDiscount_strict_contraction gamma cont
+  exact normalizedBellmanStepRat_preserves_scale hEff.1 (le_of_lt hEff.2.2.2) hNext hPred
+
+theorem latentModel_step_terminal_cuts_option_trace {cfg : ModelConfig}
+    (state : LatentModelState cfg) (input : ModelTransitionInput cfg)
+    (opt : Fin cfg.optionCount) (hTerm : input.optionContinuations.get opt = zeroUnit)
+    (coord : Fin cfg.latentDim) :
+    ((((LatentActionModel.step state input).options.get opt).slices.get input.action).trace.get
+      coord) = zeroTrace :=
+  step_option_terminal_cuts_trace state input opt hTerm coord
 
 theorem compositionalDag_scale_preserved {n : Nat} (dag : GvfDag n)
     (zLat : Nat → ℚ) (cExt vPrev : Fin n → ℚ)
@@ -409,7 +451,7 @@ theorem compositionalDag_scale_preserved {n : Nat} (dag : GvfDag n)
     |evalDagStepRat dag zLat cExt vPrev idx| ≤ 1 := by
   unfold evalDagStepRat
   have hG := strictDiscount_bounds_rat (dag.get idx).gamma
-  refine normalizedBellmanStepRat_preserves_scale hG.1 hG.2 ?_ (hPrev idx)
+  refine normalizedBellmanStepRat_preserves_scale hG.1 (le_trans hG.2 (by norm_num)) ?_ (hPrev idx)
   cases hSrc : (dag.get idx).source with
   | external channel =>
     dsimp only [resolveCumulantRat]
@@ -515,13 +557,30 @@ theorem plannerUpdates_length {cfg : PlannerConfig}
     let res := learnAndPlan state inp
     (decodeAct inp.action, res.1)
 
-@[expose] def coupledPlannerLearner (W : WorldInterface.World) (cfg : PlannerConfig)
+@[expose] noncomputable def learnAndPlanActualWork {cfg : PlannerConfig}
+    (κ : CostsOf PlannerSite) (state : PlannerState cfg)
+    (input : ModelTransitionInput cfg.model) : Nat :=
+  Classical.choose ((learnAndPlanCosted state input).single κ)
+
+theorem learnAndPlanActualWork_spec {cfg : PlannerConfig}
+    (κ : CostsOf PlannerSite) (state : PlannerState cfg)
+    (input : ModelTransitionInput cfg.model) :
+    (learnAndPlanCosted state input).work κ (learnAndPlanActualWork κ state input) :=
+  (Classical.choose_spec ((learnAndPlanCosted state input).single κ)).1
+
+theorem learnAndPlanActualWork_le_bound {cfg : PlannerConfig}
+    (κ : CostsOf PlannerSite) (state : PlannerState cfg)
+    (input : ModelTransitionInput cfg.model) :
+    learnAndPlanActualWork κ state input ≤ learnAndPlanWorkBound cfg κ :=
+  learnAndPlanCosted_within state input κ _ (learnAndPlanActualWork_spec κ state input)
+
+@[expose] noncomputable def coupledPlannerLearner (W : WorldInterface.World) (cfg : PlannerConfig)
     (mkInput : PlannerState cfg → W.Obs × Rat → ModelTransitionInput cfg.model)
     (decodeAct : Fin cfg.model.actionCount → W.Act) :
     OneStream.Learner :=
   OneStream.learner W (coupledPlannerAgent W cfg mkInput decodeAct)
     (fun state pair => ((learnAndPlan state (mkInput state pair)).2.updates.map toOneStreamUpdate))
-    (fun _ _ => learnAndPlanWorkBound cfg (fun _ => 1))
+    (fun state pair => learnAndPlanActualWork (fun _ => 1) state (mkInput state pair))
     id
 
 theorem coupledPlanner_oneStream_clauses (W : WorldInterface.World) (cfg : PlannerConfig)
@@ -540,11 +599,15 @@ theorem coupledPlanner_oneStream_clauses (W : WorldInterface.World) (cfg : Plann
     exact plannerUpdates_learns_on_arrival m _ d hMem
   · refine ⟨max (learnAndPlanWorkBound cfg (fun _ => 1)) (cfg.planBudget + 1), ?_⟩
     intro ins t s m _
+    have hWork : learnAndPlanActualWork (fun _ => 1) (cfg := cfg) m
+        (mkInput m ((coupledPlannerLearner W cfg mkInput decodeAct).given s m (ins t))) ≤
+        learnAndPlanWorkBound cfg (fun _ => 1) :=
+      learnAndPlanActualWork_le_bound (fun _ => 1) m _
     have hLen : ((learnAndPlan (cfg := cfg) m
         (mkInput m ((coupledPlannerLearner W cfg mkInput decodeAct).given s m
           (ins t)))).2.updates.map toOneStreamUpdate).length = cfg.planBudget + 1 :=
       plannerUpdates_length m _
-    refine ⟨le_max_left _ _, ?_⟩
+    refine ⟨le_trans hWork (le_max_left _ _), ?_⟩
     exact le_trans (le_of_eq hLen) (le_max_right _ _)
   · intro _ _ _ _ m _
     exact ⟨.stream 0, plannerUpdates_learns_every_step m _⟩
