@@ -17,6 +17,8 @@
 #   unpack-phase1-tools <input_tar_zst> <expected_sha256>
 #   write-regula-shard-meta <out_meta> <receipt> <sha> <run_id> <s> <K> <dur_s> <verdict_line>
 #   verify-regula-shards <verify_shards_bin> <profile> <K> <sha> <run_id> <receipt_dir> [--summary-out <file>]
+#   write-local-regula-receipt <out_json> <sha> <run_id> <log_file>
+#   verify-local-regula-receipt <sha> <run_id> <receipt_json>
 #   write-no-comments-receipt <out_json> <sha> <base_ref> <merge_base> <run_id> <s> <K> <nc_ver> <dur_s> <stdout_file>
 #   verify-no-comments-shards <K> <sha> <merge_base> <nc_ver> <run_id> <receipt_dir> [--summary-out <file>]
 #   check-tag <package_name> <tag>
@@ -45,6 +47,8 @@ usage: ./scripts/ci-packages.sh <command> [args...]
   unpack-phase1-tools <input_tar_zst> <expected_sha256>
   write-regula-shard-meta <out_meta> <receipt> <sha> <run_id> <s> <K> <dur_s> <verdict_line>
   verify-regula-shards <verify_shards_bin> <profile> <K> <sha> <run_id> <receipt_dir> [--summary-out <file>]
+  write-local-regula-receipt <out_json> <sha> <run_id> <log_file>
+  verify-local-regula-receipt <sha> <run_id> <receipt_json>
   write-no-comments-receipt <out_json> <sha> <base_ref> <merge_base> <run_id> <s> <K> <nc_ver> <dur_s> <stdout_file>
   verify-no-comments-shards <K> <sha> <merge_base> <nc_ver> <run_id> <receipt_dir> [--summary-out <file>]
   check-tag <acorn-mathlib-cone|acorn-main-base> <tag>
@@ -77,6 +81,51 @@ CHUNK_BYTES=67108864
 CHUNK_MIB=64
 
 MATHLIB_EXTRA_PKGS=(batteries aesop Qq plausible proofwidgets importGraph LeanSearchClient Cli)
+LOCAL_WORKSPACE_PACKAGES=(acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives)
+
+list_present_local_packages() {
+  local entry entry_name allowed found pkg
+  if [[ -L 'packages' ]]; then
+    echo 'ci-packages: refusing symlinked packages/ root' >&2
+    return 1
+  fi
+  if [[ -e 'packages' ]]; then
+    [[ -d 'packages' ]] || {
+      echo 'ci-packages: packages/ is not a real directory' >&2
+      return 1
+    }
+    check_workspace_dir_containment 'packages' require-present || return 1
+    while IFS= read -r -d '' entry; do
+      entry_name="${entry##*/}"
+      found=0
+      for allowed in "${LOCAL_WORKSPACE_PACKAGES[@]}"; do
+        if [[ "$entry_name" == "$allowed" ]]; then
+          found=1
+          break
+        fi
+      done
+      if (( found == 0 )); then
+        echo "ci-packages: unadmitted entry under packages/: $entry_name" >&2
+        return 1
+      fi
+    done < <(
+      shopt -s nullglob dotglob
+      for entry in packages/*; do
+        printf '%s\0' "$entry"
+      done
+    )
+    for pkg in "${LOCAL_WORKSPACE_PACKAGES[@]}"; do
+      if [[ -e "packages/$pkg" || -L "packages/$pkg" ]]; then
+        check_workspace_dir_containment "packages/$pkg" require-present || return 1
+        if [[ -e "packages/$pkg/.git" || -L "packages/$pkg/.git" ]]; then
+          echo "ci-packages: local workspace package must not contain nested .git: packages/$pkg" >&2
+          return 1
+        fi
+        printf '%s\n' "$pkg"
+      fi
+    done
+  fi
+}
 
 caller_pwd=$(pwd -P) || {
   echo 'ci-packages: failed to resolve caller directory' >&2
@@ -466,9 +515,10 @@ bfs_closure() {
 }
 
 # Build "<module_name>\t<fs_path>" for all tracked Lean source modules under lean/
-# (excluding lean/lakefile.lean and lean/Bootstrap.lean).
+# (excluding lean/lakefile.lean and lean/Bootstrap.lean) and present local packages/.
 build_acorn_module_list() {
-  local out_list="$1" ls_file path rel mod
+  local out_list="$1" ls_file path rel mod pkg pkg_pfx
+  local -a local_pkgs=()
   ensure_scratch
   ls_file="$scratch_dir/acorn.ls-files.nul"
   : > "$out_list"
@@ -490,8 +540,38 @@ build_acorn_module_list() {
         printf '%s\t%s\n' "$mod" "$path" >> "$out_list" ;;
     esac
   done < "$ls_file"
+  local pkg_list_file="$scratch_dir/acorn.local-pkgs"
+  list_present_local_packages > "$pkg_list_file" || return 1
+  while IFS= read -r pkg; do
+    [[ -n "$pkg" ]] || continue
+    local_pkgs+=("$pkg")
+  done < "$pkg_list_file"
+  for pkg in "${local_pkgs[@]}"; do
+    pkg_pfx="packages/${pkg}/"
+    if ! git --no-optional-locks --literal-pathspecs -c core.quotePath=false ls-files -z -- "packages/${pkg}" > "$ls_file"; then
+      echo "ci-packages: failed to list tracked Lean files under packages/${pkg}/" >&2
+      return 1
+    fi
+    while IFS= read -r -d '' path; do
+      case "$path" in
+        "${pkg_pfx}lakefile.lean") continue ;;
+        "${pkg_pfx}"*.lean)
+          [[ -f "$path" && ! -L "$path" ]] || {
+            echo "ci-packages: missing or non-regular tracked Lean file: $path" >&2
+            return 1
+          }
+          rel="${path#"${pkg_pfx}"}"
+          rel="${rel%.lean}"
+          mod="${rel//\//.}"
+          printf '%s\t%s\n' "$mod" "$path" >> "$out_list" ;;
+      esac
+    done < "$ls_file"
+  done
   if [[ ! -s "$out_list" ]]; then
-    echo 'ci-packages: no tracked Lean modules discovered under lean/' >&2
+    echo 'ci-packages: no tracked Lean modules discovered under lean/ or packages/' >&2
+    return 1
+  fi
+  if ! awk -F '\t' '{ if ($1 in seen) { print "ci-packages: duplicate Lean module across packages: " $1 > "/dev/stderr"; exit 1 } seen[$1] = 1 }' "$out_list"; then
     return 1
   fi
 }
@@ -502,6 +582,8 @@ is_dirty_all_path() {
     lean/lakefile.lean|lean/lakefile.toml|lean/lake-manifest.json|\
     lean/lean-toolchain|lean/Bootstrap.lean|lean/no-comments.pin|lean/ci-packages.pin)
       return 0 ;;
+    packages/*/lakefile.toml|packages/*/lakefile.lean|packages/*/lake-manifest.json|packages/*/lean-toolchain)
+      return 0 ;;
     scripts/verify-candidate.sh)
       # Standalone candidate verifier; checked by verify.sh (admit-file + ShellCheck)
       # without affecting compiled Lean artifacts in lean/.lake/build.
@@ -510,9 +592,12 @@ is_dirty_all_path() {
       return 0 ;;
     lean/*.lean)
       return 1 ;;
+    packages/acorn-contracts-exec/*.lean|packages/acorn-contracts-verif/*.lean|\
+    packages/acorn-worlds/*.lean|packages/acorn-primitives/*.lean)
+      return 1 ;;
     lean/AcornVerif/Intent/*.md|lean/AcornVerif/Targets/*.frame)
       return 1 ;;
-    lean/*)
+    lean/*|packages/*)
       return 0 ;;
     *)
       return 1 ;;
@@ -558,6 +643,12 @@ cmd_compute_dirty_cone() {
     case "$path" in
       lean/*.lean)
         rel="${path#lean/}"
+        rel="${rel%.lean}"
+        mod="${rel//\//.}"
+        printf '%s\n' "$mod" >> "$seeds_file" ;;
+      packages/acorn-contracts-exec/*.lean|packages/acorn-contracts-verif/*.lean|\
+      packages/acorn-worlds/*.lean|packages/acorn-primitives/*.lean)
+        rel="${path#packages/*/}"
         rel="${rel%.lean}"
         mod="${rel//\//.}"
         printf '%s\n' "$mod" >> "$seeds_file" ;;
@@ -620,12 +711,28 @@ compute_mathlib_cone_metadata() {
   fi
 
   # Key acorn-mathlib-cone strictly on the closed Mathlib-cone package subset of
-  # lean/lake-manifest.json (excluding independently packaged regula and lean-intent,
-  # while failing closed if any unknown package enters lean/lake-manifest.json).
+  # lean/lake-manifest.json (excluding independently packaged regula, lean-intent,
+  # and local workspace path packages, while failing closed if any unknown package
+  # enters lean/lake-manifest.json).
   if ! jq -Sce '
     def norm_name: (.name | gsub("^«|»$"; ""));
     def mathlib_set: ["mathlib", "batteries", "aesop", "Qq", "plausible", "proofwidgets", "importGraph", "LeanSearchClient", "Cli"];
     def tool_set: ["regula", "lean-intent"];
+    def local_set: ["acorn-contracts-exec", "acorn-contracts-verif", "acorn-worlds", "acorn-primitives"];
+    def valid_pkg:
+      (norm_name as $n |
+        if ((mathlib_set | index($n)) != null) or ((tool_set | index($n)) != null) then
+          .type == "git"
+        elif (local_set | index($n)) != null then
+          .type == "path" and
+          .dir == ("../packages/" + $n) and
+          ((.copy // false) == false) and
+          ((.subDir // null) == null) and
+          .configFile == "lakefile.toml" and
+          .manifestFile == "lake-manifest.json"
+        else
+          false
+        end);
     select(
       type == "object" and
       .version == "1.3.0" and
@@ -633,7 +740,7 @@ compute_mathlib_cone_metadata() {
       .packagesDir == ".lake/packages" and
       .lakeDir == ".lake" and
       (.packages | type == "array" and length > 0) and
-      ([.packages[] | norm_name] | all(. as $n | (mathlib_set | index($n)) != null or (tool_set | index($n)) != null)) and
+      ([.packages[] | valid_pkg] | all) and
       ([.packages[] | norm_name] | index("mathlib") != null)
     ) |
     {
@@ -991,7 +1098,8 @@ audit_tar_zst() {
         exit 1
       }
       if (mode == "main-base") {
-        if (p !~ /^lean\/\.lake\/build\/(lib\/lean|ir)(\/.*)?$/) {
+        if (p !~ /^lean\/\.lake\/build\/(lib\/lean|ir)(\/.*)?$/ &&
+            p !~ /^packages\/(acorn-contracts-exec|acorn-contracts-verif|acorn-worlds|acorn-primitives)\/\.lake\/build\/(lib\/lean|ir)(\/.*)?$/) {
           print "ci-packages: refusing out-of-scope main-base tar path: " p > "/dev/stderr"
           failed = 1
           exit 1
@@ -1003,6 +1111,7 @@ audit_tar_zst() {
         }
       } else if (mode == "phase1-build") {
         if (p !~ /^lean\/\.lake\/build\/(lib\/lean|ir)(\/.*)?$/ &&
+            p !~ /^packages\/(acorn-contracts-exec|acorn-contracts-verif|acorn-worlds|acorn-primitives)\/\.lake\/build(\/(lib\/lean|ir)(\/.*)?)?$/ &&
             p !~ /^lean\/\.lake\/build\/native-(provenance|source-inventory|build-identity)\.txt(\.(hash|trace))?$/ &&
             p !~ /^lean\/\.lake\/build\/bin\/checkpoint-sync(\.trace)?$/ &&
             p != "lean/.lake/build" &&
@@ -1331,6 +1440,7 @@ cmd_materialize_deps() {
 
   ensure_scratch
   local deps_tsv="$scratch_dir/manifest.deps.tsv"
+  local local_tsv="$scratch_dir/manifest.local.tsv"
   if ! jq -er '
     select(
       type == "object" and
@@ -1354,14 +1464,54 @@ cmd_materialize_deps() {
     echo 'ci-packages: lean/lake-manifest.json failed strict git dependency validation' >&2
     return 1
   fi
-
-  local manifest_count parsed_count
-  manifest_count=$(jq -er '.packages | length' lean/lake-manifest.json) || return 1
-  parsed_count=$(wc -l < "$deps_tsv" | awk '{print $1}')
-  if [[ "$parsed_count" != "$manifest_count" || "$parsed_count" == 0 ]]; then
-    echo "ci-packages: unsupported or non-git entry in lean/lake-manifest.json (${parsed_count}/${manifest_count} validated)" >&2
+  if ! jq -r '
+    def local_set: ["acorn-contracts-exec", "acorn-contracts-verif", "acorn-worlds", "acorn-primitives"];
+    select(
+      type == "object" and
+      .version == "1.3.0" and
+      .name == "acorn" and
+      .packagesDir == ".lake/packages" and
+      .lakeDir == ".lake" and
+      (.packages | type == "array" and length > 0)
+    ) |
+    .packages[] |
+    select(.type == "path") |
+    (.name | gsub("^«|»$"; "")) as $n |
+    select(
+      (local_set | index($n)) != null and
+      .dir == ("../packages/" + $n) and
+      ((.copy // false) == false) and
+      ((.subDir // null) == null) and
+      .configFile == "lakefile.toml" and
+      .manifestFile == "lake-manifest.json"
+    ) |
+    [$n, .dir] | @tsv
+  ' lean/lake-manifest.json > "$local_tsv"; then
+    echo 'ci-packages: lean/lake-manifest.json failed strict local workspace dependency validation' >&2
     return 1
   fi
+
+  local manifest_count parsed_count local_count total_validated local_dir local_rel
+  manifest_count=$(jq -er '.packages | length' lean/lake-manifest.json) || return 1
+  parsed_count=$(wc -l < "$deps_tsv" | awk '{print $1}')
+  local_count=$(wc -l < "$local_tsv" | awk '{print $1}')
+  total_validated=$((parsed_count + local_count))
+  if [[ "$total_validated" != "$manifest_count" || "$parsed_count" == 0 ]]; then
+    echo "ci-packages: unsupported entry in lean/lake-manifest.json (${total_validated}/${manifest_count} validated)" >&2
+    return 1
+  fi
+  while IFS=$'\t' read -r local_dir local_rel; do
+    [[ -n "$local_dir" ]] || continue
+    check_workspace_dir_containment "packages/${local_dir}" require-present || return 1
+    if [[ -e "packages/${local_dir}/.git" || -L "packages/${local_dir}/.git" ]]; then
+      echo "ci-packages: local workspace package must not contain nested .git: packages/${local_dir}" >&2
+      return 1
+    fi
+    if [[ ! -f "packages/${local_dir}/lakefile.toml" || -L "packages/${local_dir}/lakefile.toml" ]]; then
+      echo "ci-packages: missing or non-regular packages/${local_dir}/lakefile.toml (${local_rel})" >&2
+      return 1
+    fi
+  done < "$local_tsv"
 
   local ordered_tsv="$scratch_dir/manifest.deps.ordered.tsv"
   if ! awk -F '\t' '
@@ -2395,10 +2545,14 @@ cmd_restore_main_base() {
   # file (dirty_cone(PR) plus NativeApp.Build's reverse-import closure, falling
   # back to all tracked Lean sources if none exist on disk) so Lake cold-compiles
   # 100% of excluded modules.
-  local min_epoch='' src_epoch='' mod src_path target_epoch='' touch_stamp=''
-  while IFS= read -r mod; do
-    [[ -n "$mod" ]] || continue
-    src_path="lean/${mod//.//}.lean"
+  local min_epoch='' src_epoch='' src_path target_epoch='' touch_stamp=''
+  local exclude_paths="$scratch_dir/main-base.exclude.paths"
+  awk -F '\t' '
+    NR == FNR { ex[$1] = 1; next }
+    ($1 in ex) { print $2 }
+  ' "$exclude_mods" "$mod_list" > "$exclude_paths"
+  while IFS= read -r src_path; do
+    [[ -n "$src_path" ]] || continue
     if [[ -f "$src_path" && ! -L "$src_path" ]]; then
       if src_epoch=$(file_mtime_epoch "$src_path"); then
         if [[ -z "$min_epoch" || "$src_epoch" -lt "$min_epoch" ]]; then
@@ -2406,7 +2560,7 @@ cmd_restore_main_base() {
         fi
       fi
     fi
-  done < "$exclude_mods"
+  done < "$exclude_paths"
 
   if [[ -z "$min_epoch" ]]; then
     while IFS=$'\t' read -r _ src_path; do
@@ -2431,73 +2585,91 @@ cmd_restore_main_base() {
     return 0
   fi
 
-  if ! ensure_workspace_dir 'lean/.lake/build'; then
-    echo 'ci-packages: workspace lean/.lake/build failed containment check; falling back to cold build'
+  local -a build_roots=('lean/.lake/build')
+  local pkg_list_file="$scratch_dir/main-base.local-pkgs"
+  local pkg build_root existing_symlink=''
+  if ! list_present_local_packages > "$pkg_list_file"; then
+    echo 'ci-packages: local workspace package inspection failed; falling back to cold build'
     return 0
   fi
-  local existing_symlink=''
-  if ! existing_symlink=$(find lean/.lake/build -type l -print | head -n 1) || [[ -n "$existing_symlink" ]]; then
-    echo 'ci-packages: refusing existing symlink or unreadable entry inside lean/.lake/build; falling back to cold build'
-    return 0
-  fi
+  while IFS= read -r pkg; do
+    [[ -n "$pkg" ]] || continue
+    build_roots+=("packages/${pkg}/.lake/build")
+  done < "$pkg_list_file"
+
+  for build_root in "${build_roots[@]}"; do
+    if ! ensure_workspace_dir "$build_root"; then
+      echo "ci-packages: workspace ${build_root} failed containment check; falling back to cold build"
+      return 0
+    fi
+    existing_symlink=''
+    if ! existing_symlink=$(find "$build_root" -type l -print | head -n 1) || [[ -n "$existing_symlink" ]]; then
+      echo "ci-packages: refusing existing symlink or unreadable entry inside ${build_root}; falling back to cold build"
+      return 0
+    fi
+  done
 
   # Unconditionally strip provenance outputs and any pre-existing artifacts for
-  # excluded modules before installing verified clean files into lean/.lake/build.
+  # excluded modules before installing verified clean files into build roots.
   strip_native_provenance_files
   local sub ex_list="$scratch_dir/ex.nul" kp_list="$scratch_dir/kp.nul"
-  for sub in lib/lean ir; do
-    if [[ -d "lean/.lake/build/$sub" && ! -L "lean/.lake/build/$sub" ]]; then
-      partition_build_files_by_module "lean/.lake/build/$sub" "$exclude_mods" "$ex_list" "$kp_list"
-      if [[ -s "$ex_list" ]]; then
-        xargs -0 rm -f -- < "$ex_list"
+  for build_root in "${build_roots[@]}"; do
+    for sub in lib/lean ir; do
+      if [[ -d "${build_root}/${sub}" && ! -L "${build_root}/${sub}" ]]; then
+        partition_build_files_by_module "${build_root}/${sub}" "$exclude_mods" "$ex_list" "$kp_list"
+        if [[ -s "$ex_list" ]]; then
+          xargs -0 rm -f -- < "$ex_list"
+        fi
       fi
-    fi
+    done
   done
 
   # Filter staged tree in one awk pass per subtree, backdate all clean files
   # strictly older than dirty sources, validate unique destination directories,
-  # and install strictly non-dirty files into lean/.lake/build.
+  # and install strictly non-dirty files into build roots.
   local staged_root staged_file rel_dest dst_dir
   local restored_files=0 skipped_files=0 excluded_count=0
   local dirs_file="$scratch_dir/dest.dirs"
   excluded_count=$(wc -l < "$exclude_mods" | awk '{print $1}')
 
-  for sub in lib/lean ir; do
-    staged_root="$stage_dir/lean/.lake/build/$sub"
-    if [[ ! -d "$staged_root" ]]; then
-      continue
-    fi
-    partition_build_files_by_module "$staged_root" "$exclude_mods" "$ex_list" "$kp_list"
-    if [[ -s "$ex_list" ]]; then
-      skipped_files=$((skipped_files + $(tr -cd '\000' < "$ex_list" | wc -c | awk '{print $1}')))
-      xargs -0 rm -f -- < "$ex_list"
-    fi
-    if [[ ! -s "$kp_list" ]]; then
-      continue
-    fi
-    xargs -0 env TZ=UTC touch -t "$touch_stamp" -- < "$kp_list"
-
-    tr '\000' '\n' < "$kp_list" | awk -v pfx="${stage_dir}/" '
-      {
-        rel = substr($0, length(pfx) + 1)
-        sub(/\/[^\/]+$/, "", rel)
-        print rel
-      }
-    ' | LC_ALL=C sort -u > "$dirs_file"
-
-    while IFS= read -r dst_dir; do
-      [[ -n "$dst_dir" ]] || continue
-      if ! ensure_workspace_dir "$dst_dir"; then
-        echo "ci-packages: destination containment check failed for $dst_dir; aborting restore"
-        return 0
+  for build_root in "${build_roots[@]}"; do
+    for sub in lib/lean ir; do
+      staged_root="${stage_dir}/${build_root}/${sub}"
+      if [[ ! -d "$staged_root" ]]; then
+        continue
       fi
-    done < "$dirs_file"
+      partition_build_files_by_module "$staged_root" "$exclude_mods" "$ex_list" "$kp_list"
+      if [[ -s "$ex_list" ]]; then
+        skipped_files=$((skipped_files + $(tr -cd '\000' < "$ex_list" | wc -c | awk '{print $1}')))
+        xargs -0 rm -f -- < "$ex_list"
+      fi
+      if [[ ! -s "$kp_list" ]]; then
+        continue
+      fi
+      xargs -0 env TZ=UTC touch -t "$touch_stamp" -- < "$kp_list"
 
-    while IFS= read -r -d '' staged_file; do
-      rel_dest="${staged_file#"${stage_dir}/"}"
-      mv -f -- "$staged_file" "$rel_dest"
-      restored_files=$((restored_files + 1))
-    done < "$kp_list"
+      tr '\000' '\n' < "$kp_list" | awk -v pfx="${stage_dir}/" '
+        {
+          rel = substr($0, length(pfx) + 1)
+          sub(/\/[^\/]+$/, "", rel)
+          print rel
+        }
+      ' | LC_ALL=C sort -u > "$dirs_file"
+
+      while IFS= read -r dst_dir; do
+        [[ -n "$dst_dir" ]] || continue
+        if ! ensure_workspace_dir "$dst_dir"; then
+          echo "ci-packages: destination containment check failed for $dst_dir; aborting restore"
+          return 0
+        fi
+      done < "$dirs_file"
+
+      while IFS= read -r -d '' staged_file; do
+        rel_dest="${staged_file#"${stage_dir}/"}"
+        mv -f -- "$staged_file" "$rel_dest"
+        restored_files=$((restored_files + 1))
+      done < "$kp_list"
+    done
   done
 
   # Final belt-and-suspenders strip after restore.
@@ -2678,20 +2850,30 @@ cmd_pack_main_base() {
     exit 2
   fi
   require_tools find sort tar zstd openssl tee || exit 1
-  local out_archive="$1"
+  local out_archive="$1" pkg
+  local -a pack_dirs=('lean/.lake/build/lib/lean' 'lean/.lake/build/ir')
   check_workspace_dir_containment 'lean/.lake/build/lib/lean' require-present || exit 1
   check_workspace_dir_containment 'lean/.lake/build/ir' require-present || exit 1
 
   ensure_scratch
+  local pkg_list_file="$scratch_dir/pack.main-base.local-pkgs"
+  list_present_local_packages > "$pkg_list_file" || exit 1
+  while IFS= read -r pkg; do
+    [[ -n "$pkg" ]] || continue
+    check_workspace_dir_containment "packages/${pkg}/.lake/build/lib/lean" require-present || exit 1
+    check_workspace_dir_containment "packages/${pkg}/.lake/build/ir" require-present || exit 1
+    pack_dirs+=("packages/${pkg}/.lake/build/lib/lean" "packages/${pkg}/.lake/build/ir")
+  done < "$pkg_list_file"
+
   local file_list="$scratch_dir/pack.main-base.files"
-  find lean/.lake/build/lib/lean lean/.lake/build/ir \
+  find "${pack_dirs[@]}" \
     -type f ! -name '*.rsp' \
     ! -name 'native-provenance*' \
     ! -name 'native-build-identity*' \
     ! -name 'native-source-inventory*' \
     -print | LC_ALL=C sort -u > "$file_list"
   if [[ ! -s "$file_list" ]]; then
-    echo 'ci-packages: lean/.lake/build/{lib/lean,ir} has no regular files to pack' >&2
+    echo 'ci-packages: build/{lib/lean,ir} has no regular files to pack' >&2
     exit 1
   fi
 
@@ -3257,12 +3439,29 @@ cmd_pack_phase1_build() {
   done
 
   ensure_scratch
+  local pkg_list_file="$scratch_dir/pack.phase1.local-pkgs"
+  local pkg
+  local -a local_pkgs=()
+  list_present_local_packages > "$pkg_list_file" || exit 1
+  while IFS= read -r pkg; do
+    [[ -n "$pkg" ]] || continue
+    check_workspace_dir_containment "packages/${pkg}/.lake/build/lib/lean" require-present || exit 1
+    check_workspace_dir_containment "packages/${pkg}/.lake/build/ir" require-present || exit 1
+    local_pkgs+=("$pkg")
+  done < "$pkg_list_file"
+
   local file_list="$scratch_dir/pack.phase1.files"
   : > "$file_list"
   find lean/.lake/build/lib/lean -type f ! -name '*.rsp' -print >> "$file_list"
   find lean/.lake/build/ir -type f \
     ! -name '*.rsp' ! -name '*.c.o' ! -name '*.c.o.*' ! -name '*.bc' ! -name '*.bc.*' \
     -print >> "$file_list"
+  for pkg in "${local_pkgs[@]}"; do
+    find "packages/${pkg}/.lake/build/lib/lean" -type f ! -name '*.rsp' -print >> "$file_list"
+    find "packages/${pkg}/.lake/build/ir" -type f \
+      ! -name '*.rsp' ! -name '*.c.o' ! -name '*.c.o.*' ! -name '*.bc' ! -name '*.bc.*' \
+      -print >> "$file_list"
+  done
   local extra
   for extra in \
     lean/.lake/build/native-provenance.txt \
@@ -3397,6 +3596,55 @@ cmd_unpack_phase1_build() {
       chmod 755 'lean/.lake/build/bin/checkpoint-sync'
     fi
   fi
+
+  local pkg_list_file="$scratch_dir/unpack.phase1.local-pkgs"
+  local pkg pkg_staged pkg_dest pkg_symlink='' staged_entry staged_name found allowed_pkg
+  local -a local_pkgs=()
+  list_present_local_packages > "$pkg_list_file" || exit 1
+  while IFS= read -r pkg; do
+    [[ -n "$pkg" ]] || continue
+    local_pkgs+=("$pkg")
+  done < "$pkg_list_file"
+  if [[ -d "$stage_dir/packages" ]]; then
+    while IFS= read -r -d '' staged_entry; do
+      staged_name="${staged_entry##*/}"
+      found=0
+      for allowed_pkg in "${local_pkgs[@]}"; do
+        if [[ "$staged_name" == "$allowed_pkg" ]]; then
+          found=1
+          break
+        fi
+      done
+      if (( found == 0 )); then
+        echo "ci-packages: phase1-build contains build output for absent/unadmitted local package: $staged_name" >&2
+        exit 1
+      fi
+    done < <(
+      shopt -s nullglob dotglob
+      for staged_entry in "$stage_dir/packages"/*; do
+        printf '%s\0' "$staged_entry"
+      done
+    )
+  fi
+  for pkg in "${local_pkgs[@]}"; do
+    pkg_staged="${stage_dir}/packages/${pkg}/.lake/build"
+    pkg_dest="packages/${pkg}/.lake/build"
+    if [[ ! -d "${pkg_staged}/lib/lean" || ! -d "${pkg_staged}/ir" ]]; then
+      echo "ci-packages: staged phase1-build missing lib/lean or ir for local package packages/${pkg}" >&2
+      exit 1
+    fi
+    ensure_workspace_dir "$pkg_dest" || exit 1
+    pkg_symlink=''
+    if ! pkg_symlink=$(find "$pkg_dest" -type l -print | head -n 1) || [[ -n "$pkg_symlink" ]]; then
+      echo "ci-packages: refusing existing symlink or unreadable entry inside ${pkg_dest}" >&2
+      exit 1
+    fi
+    for sub in lib/lean ir; do
+      ensure_workspace_dir "${pkg_dest}/${sub}" || exit 1
+      rm -rf -- "${pkg_dest:?}/${sub:?}"
+      mv -- "${pkg_staged}/${sub}" "${pkg_dest}/${sub}"
+    done
+  done
   echo "ci-packages: unpacked verified phase1-build (${expected_digest})" >&2
 }
 
@@ -3729,6 +3977,187 @@ cmd_verify_regula_shards() {
   fi
 }
 
+read_pinned_lean_version() {
+  local out_var="$1" raw
+  if [[ -L 'lean/lean-toolchain' || ! -f 'lean/lean-toolchain' ]]; then
+    echo 'ci-packages: missing or non-regular lean/lean-toolchain' >&2
+    return 1
+  fi
+  raw=$(<lean/lean-toolchain)
+  raw="${raw%$'\r'}"
+  if [[ ! "$raw" =~ ^leanprover/lean4:v([0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?)$ ]]; then
+    echo "ci-packages: unsupported lean/lean-toolchain: $raw" >&2
+    return 1
+  fi
+  printf -v "$out_var" '%s' "${BASH_REMATCH[1]}"
+}
+
+cmd_write_local_regula_receipt() {
+  if (( $# != 4 )); then
+    usage
+    exit 2
+  fi
+  require_tools jq grep || exit 1
+  local out_json commit_sha run_id log_file lean_version='' pkg pkg_real mode expected
+  out_json=$(resolve_caller_path "$1")
+  commit_sha="$2"
+  run_id="$3"
+  log_file=$(resolve_caller_path "$4")
+
+  [[ "$commit_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "ci-packages: invalid commit_sha: $commit_sha" >&2; exit 1; }
+  [[ -n "$run_id" && "$run_id" != *[$'\r\n']* ]] || { echo "ci-packages: invalid run_id" >&2; exit 1; }
+  if [[ -L "$log_file" || ! -f "$log_file" ]]; then
+    echo "ci-packages: missing or non-regular Regula log file: $log_file" >&2
+    exit 1
+  fi
+  if [[ -L "$out_json" || ( -e "$out_json" && ! -f "$out_json" ) ]]; then
+    echo "ci-packages: refusing non-regular local Regula receipt destination: $out_json" >&2
+    exit 1
+  fi
+  read_pinned_lean_version lean_version || exit 1
+
+  ensure_scratch
+  local pkg_list_file="$scratch_dir/local-regula.pkgs"
+  local entries_ndjson="$scratch_dir/local-regula.entries.ndjson"
+  : > "$entries_ndjson"
+  list_present_local_packages > "$pkg_list_file" || exit 1
+
+  while IFS= read -r pkg; do
+    [[ -n "$pkg" ]] || continue
+    pkg_real=$(cd "packages/${pkg}" && pwd -P) || exit 1
+    if [[ "$pkg" == 'acorn-contracts-exec' ]]; then
+      mode='full'
+      expected="regula: full verdict: pass, under the hypotheses H1 to H5 and the trusted base of its specification, at Lean ${lean_version}, on ${pkg_real}"
+    else
+      mode='proof'
+      expected="regula: proof verdict: pass, which says nothing about what ran during the build, on ${pkg_real}"
+    fi
+    if ! grep -Fxq "$expected" "$log_file"; then
+      echo "ci-packages: missing expected local-package Regula verdict for packages/${pkg} (${mode}): ${expected}" >&2
+      exit 1
+    fi
+    jq -cn \
+      --arg pkg "$pkg" \
+      --arg mode "$mode" \
+      --arg verdict_line "$expected" \
+      '{ package: $pkg, mode: $mode, verdict_line: $verdict_line }' >> "$entries_ndjson"
+  done < "$pkg_list_file"
+
+  local out_dir
+  out_dir=$(dirname -- "$out_json")
+  mkdir -p -- "$out_dir"
+  jq -s \
+    --arg commit_sha "$commit_sha" \
+    --arg run_id "$run_id" \
+    --arg lean_version "$lean_version" \
+    '{
+      schema_version: 1,
+      commit_sha: $commit_sha,
+      run_id: $run_id,
+      lean_version: $lean_version,
+      packages: .
+    }' "$entries_ndjson" > "$out_json"
+}
+
+cmd_verify_local_regula_receipt() {
+  if (( $# != 3 )); then
+    usage
+    exit 2
+  fi
+  require_tools jq || exit 1
+  local expected_sha expected_run_id receipt_json lean_version='' pkg mode expected_prefix expected_suffix
+  expected_sha="$1"
+  expected_run_id="$2"
+  receipt_json=$(resolve_caller_path "$3")
+
+  [[ "$expected_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "ci-packages: invalid expected_commit_sha: $expected_sha" >&2; exit 1; }
+  [[ -n "$expected_run_id" && "$expected_run_id" != *[$'\r\n']* ]] || { echo "ci-packages: invalid expected_run_id" >&2; exit 1; }
+  if [[ -L "$receipt_json" || ! -f "$receipt_json" || ! -s "$receipt_json" ]]; then
+    echo "ci-packages: missing, empty, or non-regular local Regula receipt: $receipt_json" >&2
+    exit 1
+  fi
+  read_pinned_lean_version lean_version || exit 1
+
+  ensure_scratch
+  local pkg_list_file="$scratch_dir/verify-local-regula.pkgs"
+  local expected_ndjson="$scratch_dir/verify-local-regula.expected.ndjson"
+  local expected_json="$scratch_dir/verify-local-regula.expected.json"
+  : > "$expected_ndjson"
+  list_present_local_packages > "$pkg_list_file" || exit 1
+
+  local summary_items='' pkg_count=0
+  while IFS= read -r pkg; do
+    [[ -n "$pkg" ]] || continue
+    pkg_count=$((pkg_count + 1))
+    if [[ "$pkg" == 'acorn-contracts-exec' ]]; then
+      mode='full'
+      expected_prefix="regula: full verdict: pass, under the hypotheses H1 to H5 and the trusted base of its specification, at Lean ${lean_version}, on /"
+    else
+      mode='proof'
+      expected_prefix='regula: proof verdict: pass, which says nothing about what ran during the build, on /'
+    fi
+    expected_suffix="/packages/${pkg}"
+    jq -cn \
+      --arg pkg "$pkg" \
+      --arg mode "$mode" \
+      --arg pfx "$expected_prefix" \
+      --arg sfx "$expected_suffix" \
+      '{ package: $pkg, mode: $mode, prefix: $pfx, suffix: $sfx }' >> "$expected_ndjson"
+    summary_items="${summary_items:+${summary_items}, }${pkg}=${mode}"
+  done < "$pkg_list_file"
+  jq -s '.' "$expected_ndjson" > "$expected_json"
+
+  if ! jq -se --argjson expected_pkgs "$pkg_count" --stream '
+    [ .[] | select(length == 2) ] as $all_leaves |
+    [ $all_leaves[] | select((.[0] | length) == 1) | .[0][0] ] as $top_scalars |
+    [ $all_leaves[] | select((.[0] | length) == 3 and .[0][0] == "packages") | [.[0][1], .[0][2]] ] as $pkg_fields |
+    if $expected_pkgs == 0 then
+      ($all_leaves | length) == 5 and
+      ($top_scalars | length) == 5 and
+      (($top_scalars | unique) | length) == 5
+    else
+      ($all_leaves | length) == (4 + ($expected_pkgs * 3)) and
+      ($top_scalars | length) == 4 and
+      (($top_scalars | unique) | length) == 4 and
+      ($pkg_fields | length) == ($expected_pkgs * 3) and
+      (($pkg_fields | unique) | length) == ($expected_pkgs * 3)
+    end
+  ' "$receipt_json" >/dev/null; then
+    echo 'ci-packages: local Regula receipt has duplicate or unexpected JSON key structure' >&2
+    exit 1
+  fi
+
+  if ! jq -e \
+    --arg commit_sha "$expected_sha" \
+    --arg run_id "$expected_run_id" \
+    --arg lean_version "$lean_version" \
+    --slurpfile expected_wrap "$expected_json" '
+      . as $root |
+      ($expected_wrap[0]) as $expected |
+      ($root | type) == "object" and
+      ($root | keys | sort) == ["commit_sha", "lean_version", "packages", "run_id", "schema_version"] and
+      $root.schema_version == 1 and
+      $root.commit_sha == $commit_sha and
+      $root.run_id == $run_id and
+      $root.lean_version == $lean_version and
+      ($root.packages | type == "array" and length == ($expected | length)) and
+      ([range(0; ($expected | length))] | all(. as $i |
+        ($root.packages[$i] | type == "object" and (keys | sort) == ["mode", "package", "verdict_line"]) and
+        $root.packages[$i].package == $expected[$i].package and
+        $root.packages[$i].mode == $expected[$i].mode and
+        ($root.packages[$i].verdict_line | type == "string" and
+          (test("[\\r\\n]") | not) and
+          startswith($expected[$i].prefix) and
+          endswith($expected[$i].suffix) and
+          (length > (($expected[$i].prefix | length) + ($expected[$i].suffix | length))))
+      ))
+    ' "$receipt_json" >/dev/null; then
+    echo 'ci-packages: local-package Regula receipt failed fail-closed inventory or commit/run binding verification' >&2
+    exit 1
+  fi
+  echo "regula: local packages verdict: pass (${pkg_count} package(s): ${summary_items:-none})"
+}
+
 cmd_write_no_comments_receipt() {
   if (( $# != 10 )); then
     usage
@@ -4025,6 +4454,8 @@ case "$cmd" in
   unpack-phase1-tools) cmd_unpack_phase1_tools "$@" ;;
   write-regula-shard-meta) cmd_write_regula_shard_meta "$@" ;;
   verify-regula-shards) cmd_verify_regula_shards "$@" ;;
+  write-local-regula-receipt) cmd_write_local_regula_receipt "$@" ;;
+  verify-local-regula-receipt) cmd_verify_local_regula_receipt "$@" ;;
   write-no-comments-receipt) cmd_write_no_comments_receipt "$@" ;;
   verify-no-comments-shards) cmd_verify_no_comments_shards "$@" ;;
   check-tag) cmd_check_tag "$@" ;;

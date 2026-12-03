@@ -1,0 +1,43 @@
+name = "acorn-contracts-exec"
+version = "0.1.0"
+defaultTargets = ["AcornContractsExec"]
+moreLeancArgs = ["-ffp-contract=off", "-fno-fast-math"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+warningAsError = true
+
+[[lean_lib]]
+name = "AcornContractsExec"
+roots = []
+globs = [
+  "AcornContracts.Admission",
+  "AcornContracts.Arithmetic",
+  "AcornContracts.Codec",
+  "AcornContracts.Composition",
+  "AcornContracts.Constants",
+  "AcornContracts.Conversion",
+  "AcornContracts.Cost",
+  "AcornContracts.Digits",
+  "AcornContracts.Discount",
+  "AcornContracts.Encoding",
+  "AcornContracts.FeatureConstants",
+  "AcornContracts.Format",
+  "AcornContracts.Interface",
+  "AcornContracts.InterfaceTypes",
+  "AcornContracts.Json",
+  "AcornContracts.Poly",
+  "AcornContracts.Portable",
+  "AcornContracts.Provenance",
+  "AcornContracts.Rng",
+  "AcornContracts.Rounding",
+  "AcornContracts.SignalValues",
+  "AcornContracts.Timing",
+  "AcornContracts.Wire.Codec",
+  "AcornContracts.Wire.Conformance",
+  "AcornContracts.Wire.Protocol",
+  "AcornContracts.Wire.Session",
+  "AcornContracts.Word",
+]
+moreLeancArgs = ["-ffp-contract=off", "-fno-fast-math"]

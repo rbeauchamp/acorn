@@ -191,8 +191,8 @@ Use ux-review for viewer behavior or [viewer specification](docs/viewer-ux.md) c
 rendered-state inspection. The skills under .agents/skills are maintained
 contributor interfaces.
 
-Scoped Lean source files across `lean/` (including `lean/lakefile.lean`)
-are governed by the `no-comments` ban
+Scoped Lean source files across `lean/` (including `lean/lakefile.lean`) and
+local packages under `packages/` are governed by the `no-comments` ban
 (`.no-comments.json`, `comment-ratchet.json` empty at `[]`, pinned in
 `lean/no-comments.pin`): do not add `--`, `/- -/`, `/-- -/`, or `/-! -/`
 comments to scoped `.lean` files. Record semantics, decision records, and rationale in `docs/`
@@ -250,8 +250,9 @@ protections. Record actual results and material limits in one concise PR.
 Proof/module counts describe scope, not correctness. Successful raw logs need
 no permanent receipt. Optional diagnostics are not ordinary acceptance substitutes.
 
-- Every maintained source belongs to a library of `lean/lakefile.lean` or to one
-  explicit ownership inventory.
+- Every maintained source belongs to a library of `lean/lakefile.lean` or of a
+  declared local workspace package under `packages/`, or to one explicit
+  ownership inventory.
 - Shared specification and analysis definitions remain where proofs use them.
 - A missing file fails verification; it never selects a smaller suite.
 - No release, repository creation, visibility change, external submission or

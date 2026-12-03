@@ -1,7 +1,7 @@
 module
 
 public import Acorn.Handcrafted.Microduck
-public import Acorn.Host.Microduck.Wire
+public import AcornWorlds.Microduck.Wire
 
 @[expose] public section
 

@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Host.WorldState
+public import AcornWorlds.WorldState
 public import AcornVerif.ConversionWiden
 public import AcornVerif.CurrentFloor
 

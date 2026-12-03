@@ -1,7 +1,7 @@
 module
 
 public import Lean
-public import Acorn.Provenance
+public import AcornContracts.Provenance
 public import AcornTools.Artifacts
 public import AcornTools.Boundary.Departures.Blessed
 public import AcornTools.Boundary.Departures.Candidates

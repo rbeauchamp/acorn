@@ -7,7 +7,7 @@ public import Acorn.Host.AgentArguments
 public import Acorn.Host.AgentPrefix
 public import Acorn.Host.Ansi
 public import Acorn.Host.Baseline
-public import Acorn.Host.Campaign
+public import AcornWorlds.Campaign
 public import Acorn.Host.Cli
 public import Acorn.Host.Endurance
 

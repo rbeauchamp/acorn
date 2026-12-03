@@ -3,14 +3,14 @@ module
 import AcornTools.AxiomPins.Core
 import Acorn.Host.AgentAdmission
 import Acorn.Host.AgentInterface
-import Acorn.Host.Attempt
+import AcornWorlds.Attempt
 import Acorn.Host.Checkpoint.Admission
 import Acorn.Host.Checkpoint.Format
 import Acorn.Host.Checkpoint.Frame
 import Acorn.Host.Checkpoint.Load
 import Acorn.Host.Cli
 import Acorn.Host.Runner
-import Acorn.Host.Terrain
+import AcornWorlds.Terrain
 import Acorn.Host.Telemetry.GoalAchievement
 import AcornVerif.AgreementInterpretation
 import AcornVerif.AgreementLifecycle

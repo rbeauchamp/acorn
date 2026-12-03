@@ -3,7 +3,7 @@ module
 public import Acorn.Host.Telemetry.Identity
 public import Acorn.Host.Viewer.RunDirectory
 public import Acorn.Host.Viewer.Wire
-public import Acorn.Rng
+public import AcornContracts.Rng
 
 @[expose] public section
 

@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Digits
+public import AcornContracts.Digits
 public import Acorn.Host.Viewer.Broadcast
 public import Acorn.Host.Viewer.ControlRequest
 public import Acorn.Host.Viewer.RunDirectory

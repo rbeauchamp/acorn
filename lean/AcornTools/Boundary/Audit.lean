@@ -108,7 +108,12 @@ def isProofContracts (name : Name) : Bool :=
 def leanIntentBridge : Name := `AcornVerif.LeanIntentBridge
 
 def generatorOnly (name : Name) : Bool :=
-  nameIn [`Acorn.Host.Certificate, `Acorn.Host.CertificateSearch, `Acorn.Host.CertificateDriver] name
+  nameIn [`AcornWorlds.Certificate, `AcornWorlds.CertificateSearch, `AcornWorlds.CertificateDriver] name
+
+def candidateWorld (name : Name) : Bool :=
+  AcornArtifacts.nameIsPrefixOf `AcornWorlds name &&
+    !AcornArtifacts.nameEq name `AcornWorlds &&
+    !AcornArtifacts.nameIsPrefixOf `AcornWorlds.CertificateDriver name
 
 def generatorExcluded (imported : Name) : Bool :=
   AcornArtifacts.nameIsPrefixOf `Acorn.Handcrafted imported ||
@@ -246,7 +251,7 @@ def importAllowed (owner imported : Name) : Bool :=
       isCandidateModule imported ||
       learned imported ||
       nameIn worldOwners.toList imported ||
-      AcornArtifacts.nameIsPrefixOf `AcornWorlds imported
+      candidateWorld imported
   else if nativeBootstrap owner then
     !isCandidateModule imported &&
       (AcornArtifacts.nameIsPrefixOf `NativeApp imported ||
@@ -258,14 +263,17 @@ def importAllowed (owner imported : Name) : Bool :=
       wireTransportOwner imported ||
       learned imported ||
       worldIndependent imported
-  else if AcornArtifacts.nameEq owner `Acorn.Constants then false
+  else if AcornArtifacts.nameEq owner `Acorn.Constants ||
+      AcornArtifacts.nameEq owner `AcornContracts.Constants then false
   else if AcornArtifacts.nameIsPrefixOf `Std imported then
-    AcornArtifacts.nameIsPrefixOf `Acorn.Host owner || nameIn compositionRoots.toList owner
+    AcornArtifacts.nameIsPrefixOf `Acorn.Host owner ||
+      AcornArtifacts.nameIsPrefixOf `AcornWorlds owner ||
+      nameIn compositionRoots.toList owner
   else if !executingPrefix imported then false
   else if isCandidateModule owner then
     isCandidateModule imported || learned imported ||
       nameIn worldOwners.toList imported ||
-      AcornArtifacts.nameIsPrefixOf `AcornWorlds imported
+      candidateWorld imported
   else if isCandidateModule imported then false
   else if AcornArtifacts.nameIsPrefixOf `AcornContracts owner then
     AcornArtifacts.nameIsPrefixOf `AcornContracts imported && !quarantined imported
@@ -1663,6 +1671,232 @@ private theorem importAllowedFor_baseline_forbids_candidate
   | false => simp
   | true =>
     simp [hNotInit, hNotDec, hBase, hCand, hNotCandEntry]
+
+private theorem isCandidateModule_prefix (owner : Name)
+    (hCand : isCandidateModule owner = true) :
+    AcornArtifacts.nameIsPrefixOf `AcornCandidate owner = true ∨
+      AcornArtifacts.nameIsPrefixOf `Acorn.Candidate owner = true := by
+  unfold isCandidateModule AcornModuleInventory.rootModuleTier? at hCand
+  split at hCand
+  · simp at hCand
+  · split at hCand
+    · simp at hCand
+    · split at hCand
+      · simp at hCand
+      · split at hCand
+        · simp at hCand
+        · split at hCand
+          · simp at hCand
+          · split at hCand
+            · rename_i hOr
+              simpa [AcornArtifacts.nameIsPrefixOf, Bool.or_eq_true] using hOr
+            · split at hCand
+              · simp at hCand
+              · split at hCand <;> simp at hCand
+
+private theorem candidateWorld_forbids_certificateDriver (imported : Name)
+    (hDriver : AcornArtifacts.nameIsPrefixOf `AcornWorlds.CertificateDriver imported = true) :
+    candidateWorld imported = false := by
+  simp [candidateWorld, hDriver]
+
+private theorem importAllowed_candidate_forbids_certificateDriver (owner imported : Name)
+    (hCand : isCandidateModule owner = true ∨ isCandidateEntry owner = true)
+    (hNotDec : AcornModuleInventory.isDecisionRegistry owner = false)
+    (hDriver : AcornArtifacts.nameIsPrefixOf `AcornWorlds.CertificateDriver imported = true) :
+    importAllowed owner imported = false := by
+  have hNotInit : AcornArtifacts.nameIsPrefixOf `Init imported = false :=
+    nameIsPrefixOf_disjoint `AcornWorlds.CertificateDriver `Init (by decide) (by decide) imported hDriver
+  have hNotEFImp : AcornArtifacts.nameEq imported `Entry.Forever = false := by
+    cases hEq : AcornArtifacts.nameEq imported `Entry.Forever with
+    | false => rfl
+    | true =>
+      have h := (nameEq_iff imported `Entry.Forever).mp hEq
+      subst h
+      cases (by decide : AcornArtifacts.nameIsPrefixOf `AcornWorlds.CertificateDriver `Entry.Forever = false).symm.trans hDriver
+  have hNotHFImp : AcornArtifacts.nameEq imported `Acorn.Host.Forever = false := by
+    cases hEq : AcornArtifacts.nameEq imported `Acorn.Host.Forever with
+    | false => rfl
+    | true =>
+      have h := (nameEq_iff imported `Acorn.Host.Forever).mp hEq
+      subst h
+      cases (by decide : AcornArtifacts.nameIsPrefixOf `AcornWorlds.CertificateDriver `Acorn.Host.Forever = false).symm.trans hDriver
+  have hNotCandImp : isCandidateModule imported = false := by
+    cases hC : isCandidateModule imported with
+    | false => rfl
+    | true =>
+      rcases isCandidateModule_prefix imported hC with h1 | h2
+      · have hNo := nameIsPrefixOf_disjoint `AcornWorlds.CertificateDriver `AcornCandidate
+          (by decide) (by decide) imported hDriver
+        rw [hNo] at h1
+        contradiction
+      · have hNo := nameIsPrefixOf_disjoint `AcornWorlds.CertificateDriver `Acorn.Candidate
+          (by decide) (by decide) imported hDriver
+        rw [hNo] at h2
+        contradiction
+  have hNotLearnedImp : learned imported = false := by
+    have h1 := nameIsPrefixOf_disjoint `AcornWorlds.CertificateDriver `Acorn (by decide) (by decide) imported hDriver
+    have h2 := nameIsPrefixOf_disjoint `AcornWorlds.CertificateDriver `AcornContracts (by decide) (by decide) imported hDriver
+    have h3 := nameIsPrefixOf_disjoint `AcornWorlds.CertificateDriver `AcornPrimitives (by decide) (by decide) imported hDriver
+    simp [learned, h1, h2, h3]
+  have hNotWorldOwnerImp : nameIn worldOwners.toList imported = false := by
+    cases hMem : nameIn worldOwners.toList imported with
+    | false => rfl
+    | true =>
+      have hIn := (nameIn_iff worldOwners.toList imported).mp hMem
+      simp only [worldOwners, gridOwners, microduckOwners, Array.toList_append, List.mem_append,
+        List.mem_cons, List.not_mem_nil, or_false] at hIn
+      rcases hIn with (rfl | rfl | rfl) | rfl <;>
+        cases (by decide : AcornArtifacts.nameIsPrefixOf `AcornWorlds.CertificateDriver _ = false).symm.trans hDriver
+  have hNotCandWorldImp : candidateWorld imported = false :=
+    candidateWorld_forbids_certificateDriver imported hDriver
+  have hNotStdImp : AcornArtifacts.nameIsPrefixOf `Std imported = false :=
+    nameIsPrefixOf_disjoint `AcornWorlds.CertificateDriver `Std (by decide) (by decide) imported hDriver
+  have hPrefix :
+      AcornArtifacts.nameIsPrefixOf `AcornCandidate owner = true ∨
+        AcornArtifacts.nameIsPrefixOf `Acorn.Candidate owner = true ∨
+        AcornArtifacts.nameIsPrefixOf `Entry.Candidate owner = true := by
+    rcases hCand with hMod | hEntry
+    · rcases isCandidateModule_prefix owner hMod with h1 | h2
+      · exact Or.inl h1
+      · exact Or.inr (Or.inl h2)
+    · exact Or.inr (Or.inr hEntry)
+  have hNotPrf : proofOwner owner = false := by
+    rcases hPrefix with h1 | h2 | h3
+    · have a := nameIsPrefixOf_disjoint `AcornCandidate `AcornVerif (by decide) (by decide) owner h1
+      have b := nameIsPrefixOf_disjoint `AcornCandidate `AcornContractsVerif (by decide) (by decide) owner h1
+      simp [proofOwner, hasPrefixIn, AcornArtifacts.hasPrefixIn, a, b]
+    · have a := nameIsPrefixOf_disjoint `Acorn.Candidate `AcornVerif (by decide) (by decide) owner h2
+      have b := nameIsPrefixOf_disjoint `Acorn.Candidate `AcornContractsVerif (by decide) (by decide) owner h2
+      simp [proofOwner, hasPrefixIn, AcornArtifacts.hasPrefixIn, a, b]
+    · have a := nameIsPrefixOf_disjoint `Entry.Candidate `AcornVerif (by decide) (by decide) owner h3
+      have b := nameIsPrefixOf_disjoint `Entry.Candidate `AcornContractsVerif (by decide) (by decide) owner h3
+      simp [proofOwner, hasPrefixIn, AcornArtifacts.hasPrefixIn, a, b]
+  have hNotArc : archiveOwner owner = false := by
+    rcases hPrefix with h1 | h2 | h3
+    · exact nameIsPrefixOf_disjoint `AcornCandidate `AcornRung1Archive (by decide) (by decide) owner h1
+    · exact nameIsPrefixOf_disjoint `Acorn.Candidate `AcornRung1Archive (by decide) (by decide) owner h2
+    · exact nameIsPrefixOf_disjoint `Entry.Candidate `AcornRung1Archive (by decide) (by decide) owner h3
+  have hNotWA : AcornArtifacts.nameEq owner `Entry.WireAgent = false := by
+    cases hEq : AcornArtifacts.nameEq owner `Entry.WireAgent with
+    | false => rfl
+    | true =>
+      have h := (nameEq_iff owner `Entry.WireAgent).mp hEq
+      subst h
+      rcases hPrefix with h1 | h2 | h3
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `AcornCandidate `Entry.WireAgent = false).symm.trans h1
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `Acorn.Candidate `Entry.WireAgent = false).symm.trans h2
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `Entry.Candidate `Entry.WireAgent = false).symm.trans h3
+  have hNotEF : AcornArtifacts.nameEq owner `Entry.Forever = false := by
+    cases hEq : AcornArtifacts.nameEq owner `Entry.Forever with
+    | false => rfl
+    | true =>
+      have h := (nameEq_iff owner `Entry.Forever).mp hEq
+      subst h
+      rcases hPrefix with h1 | h2 | h3
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `AcornCandidate `Entry.Forever = false).symm.trans h1
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `Acorn.Candidate `Entry.Forever = false).symm.trans h2
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `Entry.Candidate `Entry.Forever = false).symm.trans h3
+  have hNotHF : AcornArtifacts.nameEq owner `Acorn.Host.Forever = false := by
+    cases hEq : AcornArtifacts.nameEq owner `Acorn.Host.Forever with
+    | false => rfl
+    | true =>
+      have h := (nameEq_iff owner `Acorn.Host.Forever).mp hEq
+      subst h
+      rcases hPrefix with h1 | h2 | h3
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `AcornCandidate `Acorn.Host.Forever = false).symm.trans h1
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `Acorn.Candidate `Acorn.Host.Forever = false).symm.trans h2
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `Entry.Candidate `Acorn.Host.Forever = false).symm.trans h3
+  have hNotGen : generatorOnly owner = false := by
+    cases hGen : generatorOnly owner with
+    | false => rfl
+    | true =>
+      have hIn := (nameIn_iff _ owner).mp hGen
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hIn
+      rcases hIn with rfl | rfl | rfl <;>
+        rcases hPrefix with h1 | h2 | h3
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `AcornCandidate `AcornWorlds.Certificate = false).symm.trans h1
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `Acorn.Candidate `AcornWorlds.Certificate = false).symm.trans h2
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `Entry.Candidate `AcornWorlds.Certificate = false).symm.trans h3
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `AcornCandidate `AcornWorlds.CertificateSearch = false).symm.trans h1
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `Acorn.Candidate `AcornWorlds.CertificateSearch = false).symm.trans h2
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `Entry.Candidate `AcornWorlds.CertificateSearch = false).symm.trans h3
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `AcornCandidate `AcornWorlds.CertificateDriver = false).symm.trans h1
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `Acorn.Candidate `AcornWorlds.CertificateDriver = false).symm.trans h2
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `Entry.Candidate `AcornWorlds.CertificateDriver = false).symm.trans h3
+  cases hDR : AcornModuleInventory.isDecisionRegistry imported with
+  | true =>
+    unfold importAllowed
+    rw [hNotInit, hDR]
+    rfl
+  | false =>
+    cases hPDR : AcornModuleInventory.isProofDecisionRegistry imported with
+    | true =>
+      unfold importAllowed
+      rw [hNotInit, hDR, hPDR]
+      rfl
+    | false =>
+      cases hEntry : isCandidateEntry owner with
+      | true =>
+        unfold importAllowed
+        rw [hNotInit, hDR, hPDR, hNotDec, hNotGen, hNotPrf, hNotArc, hNotWA, hNotEF, hNotHF, hEntry]
+        simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, hNotEFImp, hNotHFImp, hNotCandImp,
+          hNotLearnedImp, hNotWorldOwnerImp, hNotCandWorldImp, Bool.or_self]
+      | false =>
+        have hMod : isCandidateModule owner = true := by
+          rcases hCand with hM | hE
+          · exact hM
+          · rw [hEntry] at hE
+            contradiction
+        have hModPrefix := isCandidateModule_prefix owner hMod
+        have hNotBoot : nativeBootstrap owner = false := by
+          rcases hModPrefix with h1 | h2
+          · have a := nameIsPrefixOf_disjoint `AcornCandidate `NativeApp (by decide) (by decide) owner h1
+            have b := nameIsPrefixOf_disjoint `AcornCandidate `Entry (by decide) (by decide) owner h1
+            simp [nativeBootstrap, entry, a, b]
+          · have a := nameIsPrefixOf_disjoint `Acorn.Candidate `NativeApp (by decide) (by decide) owner h2
+            have b := nameIsPrefixOf_disjoint `Acorn.Candidate `Entry (by decide) (by decide) owner h2
+            simp [nativeBootstrap, entry, a, b]
+        have hNotTr : wireTransportOwner owner = false := by
+          rcases hModPrefix with h1 | h2
+          · exact nameIsPrefixOf_disjoint `AcornCandidate `Acorn.Host.Wire (by decide) (by decide) owner h1
+          · exact nameIsPrefixOf_disjoint `Acorn.Candidate `Acorn.Host.Wire (by decide) (by decide) owner h2
+        have hNotC1 : AcornArtifacts.nameEq owner `Acorn.Constants = false := by
+          cases hEq : AcornArtifacts.nameEq owner `Acorn.Constants with
+          | false => rfl
+          | true =>
+            have h := (nameEq_iff owner `Acorn.Constants).mp hEq
+            subst h
+            rcases hModPrefix with h1 | h2
+            · cases (by decide : AcornArtifacts.nameIsPrefixOf `AcornCandidate `Acorn.Constants = false).symm.trans h1
+            · cases (by decide : AcornArtifacts.nameIsPrefixOf `Acorn.Candidate `Acorn.Constants = false).symm.trans h2
+        have hNotC2 : AcornArtifacts.nameEq owner `AcornContracts.Constants = false := by
+          cases hEq : AcornArtifacts.nameEq owner `AcornContracts.Constants with
+          | false => rfl
+          | true =>
+            have h := (nameEq_iff owner `AcornContracts.Constants).mp hEq
+            subst h
+            rcases hModPrefix with h1 | h2
+            · cases (by decide : AcornArtifacts.nameIsPrefixOf `AcornCandidate `AcornContracts.Constants = false).symm.trans h1
+            · cases (by decide : AcornArtifacts.nameIsPrefixOf `Acorn.Candidate `AcornContracts.Constants = false).symm.trans h2
+        have hExecImp : executingPrefix imported = true := by
+          have hW := nameIsPrefixOf_trans `AcornWorlds `AcornWorlds.CertificateDriver imported (by decide) hDriver
+          simp [executingPrefix, hasPrefixIn, AcornArtifacts.hasPrefixIn, hW]
+        unfold importAllowed
+        rw [hNotInit, hDR, hPDR, hNotDec, hNotGen, hNotPrf, hNotArc, hNotWA, hNotEF, hNotHF, hEntry,
+          hNotBoot, hNotTr, hNotC1, hNotC2, hNotStdImp, hExecImp, hMod]
+        simp only [Bool.false_and, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+          hNotCandImp, hNotLearnedImp, hNotWorldOwnerImp, hNotCandWorldImp, Bool.or_self]
+
+private theorem importAllowedFor_candidate_forbids_certificateDriver
+    (ownerPkg? : Option Name) (owner : Name)
+    (importedPkg? : Option Name) (imported : Name)
+    (hCand : isCandidateModule owner = true ∨ isCandidateEntry owner = true)
+    (hNotDec : AcornModuleInventory.isDecisionRegistry owner = false)
+    (hDriver : AcornArtifacts.nameIsPrefixOf `AcornWorlds.CertificateDriver imported = true) :
+    importAllowedFor ownerPkg? owner importedPkg? imported = false := by
+  unfold importAllowedFor
+  rw [importAllowed_candidate_forbids_certificateDriver owner imported hCand hNotDec hDriver]
+  rfl
 
 private theorem selfCheck_package_tier_isolation_and_c4_baseline_isolation :
     capabilityAllowedFor (some `«acorn-contracts-exec») `Acorn.Interface `Init.System.IO `IO = false ∧

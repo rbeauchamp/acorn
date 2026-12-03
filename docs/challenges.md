@@ -118,7 +118,7 @@ Read [AGENTS](../AGENTS.md), the repository's rules for proofs and code, and [Co
 
 Change only the files the contract names. Establish the statement as written, with Lean checking the proof.
 
-To prove a registered target, write a theorem whose statement is the registered target, in a file the contract names. When the proof file may import the registered target's module, import it and use the definitions the contract introduces there rather than defining them again. The theorem's statement can be written in two ways. The first writes the registered target's statement out, as an ordinary theorem (required when the proof file cannot import the target's module, as in `lean/Acorn/Json.lean` for challenge #163):
+To prove a registered target, write a theorem whose statement is the registered target, in a file the contract names. When the proof file may import the registered target's module, import it and use the definitions the contract introduces there rather than defining them again. The theorem's statement can be written in two ways. The first writes the registered target's statement out, as an ordinary theorem (required when the proof file cannot import the target's module, as in `packages/acorn-contracts-exec/AcornContracts/Json.lean` for challenge #163):
 
 ```lean
 namespace Acorn.Json
@@ -136,7 +136,7 @@ theorem <name> : Targets.<Module>.<name> := by
   -- the proof
 ```
 
-A theorem stated the second way is not read as an equation by Lean's rewriting and simplifying tactics until its statement is unfolded, so write out a theorem that later proofs will rewrite with. A theorem must be written out where its file cannot import the registered target's module: `lean/Acorn/Json.lean`, where challenge #163's theorem belongs, is itself imported by `lean/AcornVerif/Targets/Json.lean`.
+A theorem stated the second way is not read as an equation by Lean's rewriting and simplifying tactics until its statement is unfolded, so write out a theorem that later proofs will rewrite with. A theorem must be written out where its file cannot import the registered target's module: `packages/acorn-contracts-exec/AcornContracts/Json.lean`, where challenge #163's theorem belongs, is itself imported by `lean/AcornVerif/Targets/Json.lean`.
 
 Then record each registered target you proved in [the record of proved targets](../lean/AcornVerif/Landings.lean), which a challenge with registered targets may always change. Add a `public import` of your module there and add one entry for each registered target to its list: the registered target's name, your theorem's name, and your theorem written with `@`.
 

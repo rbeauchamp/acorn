@@ -1,7 +1,7 @@
 module
 
 public import Acorn.Host.Checkpoint.Schema
-public import Acorn.Rng
+public import AcornContracts.Rng
 
 @[expose] public section
 

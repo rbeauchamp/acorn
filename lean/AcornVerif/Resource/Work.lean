@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Cost
+public import AcornContracts.Cost
 
 @[expose] public section
 

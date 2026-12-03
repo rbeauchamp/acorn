@@ -1,8 +1,8 @@
 module
 
 public import Acorn.Handcrafted.Signals
-public import Acorn.Host.Microduck.Bridge
-public import Acorn.Host.Microduck.Sensing
+public import AcornWorlds.Microduck.Bridge
+public import AcornWorlds.Microduck.Sensing
 
 @[expose] public section
 

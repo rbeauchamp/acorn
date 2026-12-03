@@ -532,7 +532,9 @@ every text of the grammar (and grammar-value uniqueness follows from the complet
 tracked in [issue 163](https://github.com/rbeauchamp/acorn/issues/163)), and none is about what a
 daemon sends or accepts.
 
-Acorn's executable definitions and their state invariants are under lean/Acorn.
+Acorn's executable definitions and their state invariants live under `lean/Acorn/`,
+`packages/acorn-contracts-exec/AcornContracts/`, and
+`packages/acorn-worlds/AcornWorlds/`.
 AcornVerif contains contracts importing those definitions and supporting
 mathematics with explicit hypotheses. `Acorn.Constants` owns the shared machine
 words; `AcornVerif.CurrentConstants` checks the stated correspondence with rational and
@@ -818,10 +820,13 @@ the `NativeApp` and AcornViewer libraries and the `acorn-core` and
 checkpointSync) in extraDepTargets, so provenanceJob runs before `NativeApp` or
 AcornViewer compiles and contributes its trace to `NativeApp.Build`. provenanceJob admits
 `lean/Acorn/Host/AuditPins.lean` as a Git-tracked regular file, collects tracked
-regular entries under `lean/` via nativeSources (every `.lean` and `.c` file,
+regular entries under `lean/` and under present local executing workspace
+packages (`packages/acorn-contracts-exec/`, `packages/acorn-worlds/`, and
+`acorn-primitives` when present) via nativeSources (every `.lean` and `.c` file,
 including `lean/Acorn/Host/AuditPins.lean`, `lean/Acorn/Host/Viewer/Html.lean`,
 `lean/Acorn/Host/Viewer/ServerView.lean`, and `lean/os/checkpoint-sync.c`, plus
-`lean/lean-toolchain` and `lean/lake-manifest.json`), resolves real paths, and
+`lean/lean-toolchain`, `lean/lake-manifest.json`, and each present local package's
+`lakefile.toml`, `lean-toolchain`, and `lake-manifest.json`), resolves real paths, and
 sorts them. nativeDigests (shared by singleton hashing in
 nativeDigest) rejects paths containing newlines, hashes the list in one
 `openssl dgst -sha256 -r` invocation, and requires one lowercase
@@ -1002,12 +1007,14 @@ When executed in the hot merge gate, `no-comments` checks all active
 `lean/AcornRung1Archive/`, whose zero-comment invariant is enforced at parse
 time by `AcornBoundaryAudit.inspectArchiveNoComments` during
 `lean-boundary-audit proof-source`, and the 63 deferred host-app `lean/` files
-covered by the 14 closed exclude prefixes in `.no-comments.json`), while hot
+covered by the 14 closed exclude prefixes in `.no-comments.json`),
+`packages/acorn-contracts-exec/`, and `packages/acorn-worlds/`, while hot
 `lean-boundary-audit` enforces zero comments at parse time across all 63
 deferred host-app files and `./scripts/verify-host-apps.sh` runs pinned
 `no-comments` across all active and host-app `lean/` files (excluding only
-`lean/AcornRung1Archive/`), using the explicit `-f lakefile.lean` workspace
-configuration flag in
+`lean/AcornRung1Archive/`), `packages/acorn-contracts-exec/`, and
+`packages/acorn-worlds/`, using the explicit `-f lakefile.lean` (for `lean/`)
+and `-f lakefile.toml` (for each local workspace package) configuration flags in
 `.no-comments.json`, against `comment-ratchet.json` for exact head sync, plus
 unconditional monotonic non-growth against the merge-base ratchet alongside
 rejecting newly excluded files that still hold comments at the merge base
@@ -1118,7 +1125,7 @@ committed blind records in both directions, while the two earlier pilot records
 use concrete-case comparisons because the pilot predated committed blind records.
 Under strict execution mode (`strict := true`),
 `AcornVerif.Intent.Implementations.dayImplementation` records executing
-`Acorn.Host.World.dayPhase` of `Acorn.Host.WorldState` through lean-intent's
+`Acorn.Host.World.dayPhase` of `AcornWorlds.WorldState` through lean-intent's
 projection witness (`AcornVerif.Intent.Implementations.dayView`, with refutation
 and non-constancy theorems `AcornVerif.Intent.Implementations.dayView_refutes_const`,
 `AcornVerif.Intent.Implementations.dayView_no_const_impl`, and
@@ -1343,8 +1350,10 @@ named gate:
    holds the pull request base branch, verified with `git merge-base`), and
    never falls back to the merge of the head with its base. From that checkout
    it admits `lean/lean-toolchain`, `scripts/ci-packages.sh`,
-   `lean/ci-packages.pin`, `lean/no-comments.pin`, `scripts/shellcheck.sh`, and
-   `scripts/shellcheck.pin`, admits `lean/.lake` containment, and overlaps
+   `lean/ci-packages.pin`, `lean/no-comments.pin`, `scripts/shellcheck.sh`,
+   `scripts/shellcheck.pin`, and `lakefile.toml`, `lake-manifest.json`, and
+   `lean-toolchain` for each present allowlisted local package under `packages/`,
+   admits `lean/.lake` containment, and overlaps
    pinned elan installation plus `elan toolchain install`,
    `./scripts/ci-packages.sh restore-ci-deps`
    (materializing locked Git checkouts in `lean/.lake/packages` and anonymously
@@ -1380,7 +1389,8 @@ named gate:
    `./scripts/ci-packages.sh pack-phase1-build` and
    `./scripts/ci-packages.sh pack-phase1-tools` concurrently, and uploads the
    run-scoped `acorn-phase1-build` zstd archive (compiled library and IR
-   outputs, Phase 1 native provenance outputs, and `checkpoint-sync` under
+   outputs under `lean/.lake` and present `packages/*/.lake/build/{lib/lean,ir}`,
+   Phase 1 native provenance outputs, and `checkpoint-sync` under
    `lean/.lake`) and `acorn-phase1-tools` zstd archive (`intent-check` and
    `frame-check` binaries under `lean/.lake`) along with their exact SHA-256
    digests and verified commit SHA in job outputs.
@@ -1410,7 +1420,9 @@ named gate:
    before `lean/`, as [Regula audit](#regula-audit) describes), checks
    Regula v0.17.3's exact shard pass line (incomplete without verify_shards),
    writes commit/run binding metadata via `write-regula-shard-meta`, and
-   uploads its shard receipt artifact. Each `no-comments-shard` job (`0/8`
+   uploads its shard receipt artifact (with shard `0/6` also recording and
+   uploading the `regula-local-packages` receipt `regula-local-packages.json`
+   via `write-local-regula-receipt`). Each `no-comments-shard` job (`0/8`
    through `7/8`) runs `admit-no-comments` (60 seconds), re-verifies the
    provisioned `no-comments` v0.5.0 binary's SHA-256 offline, runs
    `no-comments check --shard s/8 --jobs 4`
@@ -1421,14 +1433,18 @@ named gate:
    and fails closed unless Phase 1, the Phase 2 checks job, all 6
    `regula-shard` jobs, and all 8
    `no-comments-shard` jobs succeeded on the exact head commit. It downloads all
-   6 Regula receipts and all 8 `no-comments` receipts, restores the standalone
+   6 Regula receipts, the `regula-local-packages` receipt, and all 8
+   `no-comments` receipts, restores the standalone
    `regula/verify_shards` binary from pinned `regula-build` via
    `./scripts/ci-packages.sh restore-verify-shards` (falling back to a cold
    build of `regula/verify_shards` from the locked revision on any miss), runs
    `./scripts/ci-packages.sh verify-regula-shards` (invoking Regula v0.17.3's
    verify_shards over all 6 receipts under standard-logical, confirming the
    exact `regula: sharded proof verdict: pass (6/6 shards, ...)` line and
-   commit/run binding), runs `./scripts/ci-packages.sh verify-no-comments-shards`
+   commit/run binding), runs `./scripts/ci-packages.sh verify-local-regula-receipt`
+   fail-closed against HEAD's `packages/` inventory (confirming exact commit,
+   run, Lean-version, and verdict-line bindings for every present local package),
+   runs `./scripts/ci-packages.sh verify-no-comments-shards`
    (checking 8/8 shard completeness, exact modular partition sum equal to the
    total checked file count, identical merge-base/commit/run/version bindings,
    and 0 comments), enforces the fail-closed wall-clock bloat budget ceiling,
@@ -1564,7 +1580,8 @@ check. Each attempt of a run is read by its own logs, and a head with no run at
 all has no verdict of any check.
 
 The path-filtered [host-apps workflow](../.github/workflows/verify-host-apps.yml)
-runs on pull requests whose changed paths match its host-app, tooling, or
+runs on pull requests whose changed paths match its host-app, local-package
+(`packages/acorn-contracts-exec/**` and `packages/acorn-worlds/**`), tooling, or
 CI-package filters (including `lean/ci-packages.pin` and
 `scripts/ci-packages.sh`) on `ubuntu-24.04` with read access to contents only,
 no secrets, no Actions cache, pinned actions/checkout with credentials disabled,
@@ -1572,7 +1589,8 @@ and a 35-minute job ceiling. It checks out the exact head commit with full
 history, admits the runner image's system packages (including jq and zstd),
 provisions the SHA-256-pinned elan release, and then runs overlapped
 read-only provisioning and artifact restoration (admitting the
-pin and provisioning scripts and `lean/.lake` containment, overlapping
+pin and provisioning scripts, present local package configs under `packages/`,
+and `lean/.lake` containment, overlapping
 `elan toolchain install`, `./scripts/ci-packages.sh restore-ci-deps` with cold
 fallback, `./scripts/ci-packages.sh restore-main-base` under a 300-second hard
 limit, `./scripts/ci-packages.sh provision-no-comments`, and
@@ -1634,7 +1652,8 @@ inside the checks job, each `regula-shard` (`0/6` through `5/6`, requiring
 requiring `admit-no-comments` and `ok: shard s/8: ...` with 0 comments) in
 "Admit and run no-comments shard"; and Phase 3 (the gate job) verifies all
 receipts in "Verify 6/6 Regula shards and 8/8 no-comments shards" (printing
-`regula: sharded proof verdict: pass (6/6 shards, ...)` and
+`regula: sharded proof verdict: pass (6/6 shards, ...)`,
+`regula: local packages verdict: pass (...)`, and
 `no-comments: sharded check verdict: pass (8/8 shards, ...)`) and then runs
 "Write workflow timing summary and enforce final gate verdict" with
 `if: always()`, printing `gate: 3-phase verdict=PASS ...` (or `verdict=FAILED ...`)
@@ -1903,9 +1922,11 @@ Regula's full verdict needs no assumption about the project. It starts the
 checker from a checkout of Regula built apart from the project, and before
 anything is compiled it refuses each construct outside a closed set, so that,
 under five hypotheses that Regula states about Lean, Lake and the operating
-system, no code of the project runs while it builds. Acorn cannot get it: only a
-project with no dependency in its Lake configuration and no Mathlib in its
-imports can, and Acorn requires Mathlib, Regula and lean-intent.
+system, no code of the project runs while it builds. The root `lean/` package cannot get
+it (whereas the zero-dependency `packages/acorn-contracts-exec/` package does):
+only a project with no dependency in its Lake configuration and no Mathlib in
+its imports can, and `lean/` requires Mathlib, Regula, lean-intent, and local
+workspace packages.
 Regula's
 [README](https://github.com/rbeauchamp/regula/tree/v0.17.3#what-a-pass-means)
 and
@@ -1913,15 +1934,22 @@ and
 state both verdicts and what each rests on (including Assumption.shardTransport
 for sharded proof verdicts verified through verify_shards).
 
-The hot claim is the modules of the default targets of the Lake configuration
-and every module of the package that their imports reach. The default targets
-are the libraries Acorn, AcornVerif, NativeApp, Bootstrap and AcornDocument.
-They hold every active (non-archive), non-deferred Acorn theorem: the
-non-deferred executing definitions with the theorems stated beside them (including
-the five non-deferred Microduck modules under `lean/Acorn/Host/Microduck/` —
-Action, Bridge, Decimal, Sensing and Wire — together with the hot decision
-registries `lean/Acorn/Handcrafted/Microduck/Decisions.lean` and
-`lean/Acorn/Host/Telemetry/Decisions.lean`, all belonging directly to Acorn in
+The hot claim of `lean/` is the modules of the default targets of
+`lean/lakefile.lean` and every module of the package that their imports reach.
+The default targets are the libraries Acorn, AcornVerif, NativeApp, Bootstrap
+and AcornDocument. Together with the extracted local packages under `packages/`
+(`packages/acorn-contracts-exec/`, whose 27 Init-only modules in
+`packages/acorn-contracts-exec/AcornContracts/` are verified by `REGULA_FULL`,
+and `packages/acorn-worlds/`, whose 21 pure world and Microduck protocol modules
+in `packages/acorn-worlds/AcornWorlds/` — including the five pure Microduck
+modules Action, Bridge, Decimal, Sensing, and Wire under
+`packages/acorn-worlds/AcornWorlds/Microduck/` — are verified by
+`packages/acorn-worlds/`'s own `lake lint` proof verdict and reached transitively
+in `lean/`'s claim cone), they hold every active (non-archive), non-deferred
+Acorn theorem: the non-deferred executing definitions with the theorems stated
+beside them (together with the hot decision registries
+`lean/Acorn/Handcrafted/Microduck/Decisions.lean` and
+`lean/Acorn/Host/Telemetry/Decisions.lean`, belonging directly to Acorn in
 `lean/lakefile.lean`), the active proof library, the non-viewer native
 application, the build launcher, and the names that the document audit admits
 from outside the project with the theorem that states what an admitted name is.
@@ -2134,9 +2162,15 @@ After pre-build admission passes, the script appends an isolated
 the temporary workspace, copies `lean/.lake/packages` (and compiled `lean/`
 build outputs when present), unsets `REGULA_FULL`, `REGULA_PROOF`,
 *REGULA_SHARD*, and *REGULA_RECEIPT_OUT*, sets
-`LAKE_ARTIFACT_CACHE=false`, and runs `lake build --offline --no-cache --wfail`
-followed by `lake lint`, passing only when `lake lint` exits `0` with Regula's
-exact proof-verdict pass line on the temporary workspace's `lean/` directory.
+`LAKE_ARTIFACT_CACHE=false`, and runs `lake build --offline --no-cache --wfail`,
+a post-build compiled-environment capability and disallowed-owner check over the
+compiled candidate modules (rejecting restricted `IO`, task, runtime,
+mutable-state, random, meta, and `panic` capabilities as well as disallowed
+dependency owners including `AcornWorlds.CertificateDriver`,
+`AcornVerif.ChallengeBoard`, composition roots, and `*.Decisions`, walking
+transitively through `Acorn.Host` dependencies), and `lake lint`, passing only
+when `lake lint` exits `0` with Regula's exact proof-verdict pass line on the
+temporary workspace's `lean/` directory.
 Regula's published project-trust assumption above stays explicitly in the
 trusted base: pre-build parser admission narrows the source surface before Lake
 runs, while full host isolation against hostile elaborator code still requires
@@ -2150,9 +2184,9 @@ Stage-2 external blind head-to-head evaluation interacts with signed Stage-1
 releases exclusively over Acorn's public binary wire protocol:
 
 - **Pure Layer 0 wire protocol, canonical codec, and session state machine:**
-  `Acorn.Wire.Protocol` (`lean/Acorn/Wire/Protocol.lean`), `Acorn.Wire.Codec`
-  (`lean/Acorn/Wire/Codec.lean`), and `Acorn.Wire.Session`
-  (`lean/Acorn/Wire/Session.lean`) are 100% pure, deterministic Layer 0 modules
+  `AcornContracts.Wire.Protocol` (`packages/acorn-contracts-exec/AcornContracts/Wire/Protocol.lean`), `AcornContracts.Wire.Codec`
+  (`packages/acorn-contracts-exec/AcornContracts/Wire/Codec.lean`), and `AcornContracts.Wire.Session`
+  (`packages/acorn-contracts-exec/AcornContracts/Wire/Session.lean`) are 100% pure, deterministic Layer 0 modules
   with zero Mathlib, zero `IO`, and zero floating-point arithmetic
   (`Binary32` values are transmitted as raw `UInt32` bit words, keeping
   `AcornTools.Native.Resources` startup initializers unchanged). The protocol
@@ -2185,8 +2219,8 @@ releases exclusively over Acorn's public binary wire protocol:
   (`AcornVerif.WireCodec.session_enforces_legalAction`), and refusal after
   `Acorn.Wire.SessionClose`
   (`AcornVerif.WireCodec.session_refuses_after_close`).
-- **Formal Tier-0 wire-conformance contract:** `Acorn.Wire.Conformance`
-  (`lean/Acorn/Wire/Conformance.lean`) states the formal Prop Tier-0 protocol
+- **Formal Tier-0 wire-conformance contract:** `AcornContracts.Wire.Conformance`
+  (`packages/acorn-contracts-exec/AcornContracts/Wire/Conformance.lean`) states the formal Prop Tier-0 protocol
   conformance contracts (`Acorn.Wire.Conformance.WireCodecConforms`,
   `Acorn.Wire.Conformance.WireSessionConforms`, and
   `Acorn.Wire.Conformance.Tier0Conformance`) universally over arbitrary wire
@@ -3241,7 +3275,7 @@ supervisor no running intent; its second argument records that a stray checkpoin
 layout was adopted into the run. The version a state file names
 (`Acorn.Host.Viewer.stateVersion`) is nothing when the member is absent or is not a number
 spelled in decimal digits alone, which `Acorn.Digits.read` reads. `Acorn.Digits`
-(`lean/Acorn/Digits.lean`) separates `Acorn.Digits.natural` (unsigned CLI flags and native
+(`packages/acorn-contracts-exec/AcornContracts/Digits.lean`) separates `Acorn.Digits.natural` (unsigned CLI flags and native
 driver arguments), `Acorn.Digits.read` (viewer request lengths, ps RSS,
 `Acorn.Json.Value.natural`, and corpus-audit line numbers), and `Acorn.Digits.integer`
 (arbitrary signed integer digits mapping `-0` to `0` with no bit-width bound—for example,
@@ -3323,7 +3357,7 @@ digest of a file's content (`Acorn.Host.Viewer.fileDigest`) is 64-bit FNV-1a ove
 byte, in order, a function of the bytes alone: Landon Curt Noll, Kiem-Phong Vo, Donald Eastlake
 3rd and Tony Hansen, The FNV Non-Cryptographic Hash Algorithm, RFC 9923 (2026), sections 2,
 5, and 8.2.2 (`https://www.rfc-editor.org/rfc/rfc9923.html`); the step and the offset basis are
-those of `lean/Acorn/Rng.lean` (with `Acorn.Rng.fnv_byte` separating two byte strings differing in a
+those of `packages/acorn-contracts-exec/AcornContracts/Rng.lean` (with `Acorn.Rng.fnv_byte` separating two byte strings differing in a
 single byte). It tells two files apart against accident and not against forgery.
 `Acorn.Rng` also implements seeded word streams after Sebastiano Vigna's SplitMix64
 reference (`https://prng.di.unimi.it/splitmix64.c`, 2015, next) and David Blackman and Sebastiano

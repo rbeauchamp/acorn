@@ -9,7 +9,7 @@ public import Acorn.Handcrafted.Agent
 public import Acorn.Handcrafted.DrawFirst
 public import Acorn.Host.GridBridge
 public import Acorn.Handcrafted.StepParts
-public import Acorn.Json
+public import AcornContracts.Json
 
 @[expose] public section
 

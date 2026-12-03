@@ -1,7 +1,7 @@
 module
 
 public import Acorn.Handcrafted.Observation
-public import Acorn.Host.Terrain
+public import AcornWorlds.Terrain
 
 @[expose] public section
 

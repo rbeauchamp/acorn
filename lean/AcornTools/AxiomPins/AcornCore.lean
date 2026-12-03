@@ -1,12 +1,12 @@
 module
 
 import AcornTools.AxiomPins.Core
-import Acorn.Admission
-import Acorn.Arithmetic
+import AcornContracts.Admission
+import AcornContracts.Arithmetic
 import Acorn.Average
-import Acorn.Conversion
+import AcornContracts.Conversion
 import AcornVerif.ConversionWiden
-import Acorn.Encoding
+import AcornContracts.Encoding
 import Acorn.FeatureLifecycle
 import Acorn.FeatureReferences
 import Acorn.Handcrafted.Agent
@@ -15,16 +15,16 @@ import Acorn.Handcrafted.AgentEpisodes
 import Acorn.Handcrafted.DrawFirst
 import Acorn.Handcrafted.StepParts
 import Acorn.Options
-import Acorn.Poly
-import Acorn.Portable
-import Acorn.Rng
-import Acorn.Rounding
+import AcornContracts.Poly
+import AcornContracts.Portable
+import AcornContracts.Rng
+import AcornContracts.Rounding
 import Acorn.Shuffle
 import Acorn.State
 import Acorn.Temporal
-import Acorn.Timing
-import Acorn.Wire.Protocol
-import Acorn.Word
+import AcornContracts.Timing
+import AcornContracts.Wire.Protocol
+import AcornContracts.Word
 
 public meta section
 

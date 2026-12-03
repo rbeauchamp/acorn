@@ -3,8 +3,8 @@ module
 public import Regula.Contract
 public import Regula.Decision
 import all Regula.Contract
-public import Acorn.Host.Certificate
-public import Acorn.Host.WorldObservation
+public import AcornWorlds.Certificate
+public import AcornWorlds.WorldObservation
 
 @[expose] public section
 

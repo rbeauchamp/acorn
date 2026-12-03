@@ -18,7 +18,8 @@ name: Publish CI Packages
 #   2. ghcr.io/rbeauchamp/acorn-main-base:sha-<40hex>
 #      Built and pushed only when sha-<40hex> is absent from GHCR, after
 #      two-stage verify.sh passes on main. Contains strictly
-#      lean/.lake/build/{lib/lean,ir} compressed with zstd -3 (no bin/, no
+#      lean/.lake/build/{lib/lean,ir} and present packages/*/.lake/build/{lib/lean,ir}
+#      compressed with zstd -3 (no bin/, no
 #      *.rsp, no native-provenance.txt, no native-build-identity.txt, no
 #      native-source-inventory.txt) and attested with SLSA Provenance v1.
 #      Attestations keep the default GitHub Attestations API storage record

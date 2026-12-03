@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Encoding
+public import AcornContracts.Encoding
 
 @[expose] public section
 

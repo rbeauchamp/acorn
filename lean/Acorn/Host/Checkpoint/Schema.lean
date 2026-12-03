@@ -1,7 +1,7 @@
 module
 
 public import Acorn.Host.Checkpoint.Codec
-public import Acorn.FeatureConstants
+public import AcornContracts.FeatureConstants
 
 @[expose] public section
 

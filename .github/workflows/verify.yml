@@ -14,9 +14,10 @@ name: Verify
 #   On warm builds with <= 60 excluded modules it runs complete `./scripts/verify.sh` in a single
 #   unloosened 360-second process-group SIGKILL window (a strict superset of `build-executing`);
 #   on cold builds, `DIRTY=ALL`, or > 60 excluded modules it runs both stages (360 s each).
-#   It then packs `acorn-phase1-build` (`lean/.lake/build/{lib/lean,ir}` + provenance) and
-#   `acorn-phase1-tools` (`intent-check`, `frame-check`) concurrently into run-scoped zstd
-#   artifacts bound by SHA-256 to this exact `github.run_id` and `head.sha`.
+#   It then packs `acorn-phase1-build` (`lean/.lake/build/{lib/lean,ir}`, present local
+#   `packages/*/.lake/build/{lib/lean,ir}`, and provenance) and `acorn-phase1-tools`
+#   (`intent-check`, `frame-check`) concurrently into run-scoped zstd artifacts bound by
+#   SHA-256 to this exact `github.run_id` and `head.sha`.
 #
 # Phase 2 (`checks || 6x regula-shard || 8x no-comments-shard`, 15 concurrent free 4-vCPU jobs):
 #   - `checks`: downloads `acorn-phase1-build` and `acorn-phase1-tools`, overlaps pinned elan
@@ -27,9 +28,11 @@ name: Verify
 #   - `regula-shard` (shards 0/6..5/6): overlaps pinned elan + toolchain install, pinned
 #     dependency restore, and SHA-256-verified Phase 1 build artifact unpack across disjoint
 #     workspace paths, runs `REGULA_SHARD=s/6 REGULA_RECEIPT_OUT=... ./scripts/regula.sh` (600 s
-#     hard deadline; full rules RG1001-RG1013 + full inductive/Quot spine + s/6 kernel replay),
-#     confirms Regula v0.17.3's distinct shard pass line (`incomplete without verify_shards`),
-#     and uploads the shard receipt + commit/run binding metadata.
+#     hard deadline; full rules RG1001-RG1013 + full inductive/Quot spine + s/6 kernel replay,
+#     plus shard 0 running `REGULA_FULL` on `packages/acorn-contracts-exec` and `lake lint`
+#     proof verdicts on other present local packages), confirms Regula v0.17.3's distinct shard
+#     pass line (`incomplete without verify_shards`), and uploads the shard receipt + commit/run
+#     binding metadata (plus the local-package Regula receipt on shard 0).
 #   - `no-comments-shard` (shards 0/8..7/8): overlaps pinned elan + toolchain install, pinned
 #     dependency restore, pinned `no-comments` v0.5.0 provisioning (verified SHA-256), and
 #     SHA-256-verified Phase 1 build artifact unpack across disjoint workspace paths, runs
@@ -42,7 +45,8 @@ name: Verify
 #   jobs, and all 8 `no-comments-shard` jobs succeeded on the exact head commit; verifies all 6
 #   Regula receipts with Regula v0.17.3's standalone `verify_shards standard-logical 6 ...`
 #   (confirming `regula: sharded proof verdict: pass (6/6 shards, env ...)` and exact commit/run
-#   binding); verifies all 8 `no-comments` receipts fail-closed (`sum(shard_checked) ==
+#   binding) and verifies the local-package Regula receipt fail-closed against HEAD's `packages/`
+#   inventory; verifies all 8 `no-comments` receipts fail-closed (`sum(shard_checked) ==
 #   total_checked`, zero duplicates, identical `total_checked`/`excluded`/`merge_base`/
 #   `commit_sha`, 0 comments); enforces the fail-closed wall-clock bloat budget cap (<= 360 s
 #   warm when both `acorn-mathlib-cone` and `acorn-main-base` hit with `DIRTY != ALL`, <= 900 s
@@ -294,6 +298,12 @@ jobs:
             ./scripts/tracked-files.sh admit-file --clean . \
               lean/lean-toolchain scripts/ci-packages.sh lean/ci-packages.pin \
               lean/no-comments.pin scripts/shellcheck.sh scripts/shellcheck.pin
+            for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives; do
+              if [[ -d "packages/$pkg" && ! -L "packages/$pkg" ]]; then
+                ./scripts/tracked-files.sh admit-file --clean . \
+                  "packages/$pkg/lakefile.toml" "packages/$pkg/lake-manifest.json" "packages/$pkg/lean-toolchain"
+              fi
+            done
             ./scripts/tracked-files.sh admit-lake-dirs --clean --workspace lean .
             toolchain=$(tr -d ' \t\r\n' < lean/lean-toolchain)
             if [[ -z "$toolchain" ]]; then
@@ -301,6 +311,11 @@ jobs:
               exit 1
             fi
             mkdir -p lean/.lake/packages lean/.lake/build
+            for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives; do
+              if [[ -d "packages/$pkg" && ! -L "packages/$pkg" ]]; then
+                mkdir -p "packages/$pkg/.lake/build"
+              fi
+            done
             (
               mb_t0=$(date +%s)
               mb_rc=0
@@ -662,6 +677,12 @@ jobs:
             scripts/tracked-files.sh scripts/lean.sh scripts/ci-packages.sh \
             lean/Bootstrap.lean lean/lean-toolchain lean/lakefile.lean \
             lean/lake-manifest.json lean/ci-packages.pin
+          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives; do
+            if [[ -d "packages/$pkg" && ! -L "packages/$pkg" ]]; then
+              ./scripts/tracked-files.sh admit-file --clean . \
+                "packages/$pkg/lakefile.toml" "packages/$pkg/lake-manifest.json" "packages/$pkg/lean-toolchain"
+            fi
+          done
           ./scripts/tracked-files.sh admit-lake-dirs --clean --workspace lean .
           toolchain=$(tr -d ' \t\r\n' < lean/lean-toolchain)
           if [[ -z "$toolchain" ]]; then
@@ -669,6 +690,11 @@ jobs:
             exit 1
           fi
           mkdir -p lean/.lake/packages lean/.lake/build
+          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives; do
+            if [[ -d "packages/$pkg" && ! -L "packages/$pkg" ]]; then
+              mkdir -p "packages/$pkg/.lake/build"
+            fi
+          done
           prov_tmp=$(mktemp -d "$RUNNER_TEMP/checks-prov.XXXXXX")
           elan_pid=''
           restore_pid=''
@@ -939,6 +965,12 @@ jobs:
           ./scripts/tracked-files.sh admit-file --clean . \
             scripts/tracked-files.sh scripts/regula.sh scripts/ci-packages.sh \
             lean/lean-toolchain lean/ci-packages.pin
+          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives; do
+            if [[ -d "packages/$pkg" && ! -L "packages/$pkg" ]]; then
+              ./scripts/tracked-files.sh admit-file --clean . \
+                "packages/$pkg/lakefile.toml" "packages/$pkg/lake-manifest.json" "packages/$pkg/lean-toolchain"
+            fi
+          done
           ./scripts/tracked-files.sh admit-lake-dirs --clean --workspace lean .
           toolchain=$(tr -d ' \t\r\n' < lean/lean-toolchain)
           if [[ -z "$toolchain" ]]; then
@@ -946,6 +978,11 @@ jobs:
             exit 1
           fi
           mkdir -p lean/.lake/packages lean/.lake/build
+          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives; do
+            if [[ -d "packages/$pkg" && ! -L "packages/$pkg" ]]; then
+              mkdir -p "packages/$pkg/.lake/build"
+            fi
+          done
           prov_tmp=$(mktemp -d "$RUNNER_TEMP/regula-prov.XXXXXX")
           elan_pid=''
           restore_pid=''
@@ -1086,12 +1123,26 @@ jobs:
           ./scripts/ci-packages.sh write-regula-shard-meta \
             "$meta_file" "$receipt_file" "$ACORN_VERIFY_SHA" "$ACORN_RUN_ID" \
             "$ACORN_SHARD" 6 "$dur" "$expected_verdict"
+          if [[ "$ACORN_SHARD" == '0' ]]; then
+            ./scripts/ci-packages.sh write-local-regula-receipt \
+              "$RUNNER_TEMP/regula-local/regula-local-packages.json" \
+              "$ACORN_VERIFY_SHA" "$ACORN_RUN_ID" "$log_file"
+          fi
       - name: Upload Regula shard receipt
         timeout-minutes: 2
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: regula-shard-${{ matrix.shard }}
           path: ${{ runner.temp }}/regula-receipt/
+          retention-days: 1
+          if-no-files-found: error
+      - name: Upload local-package Regula receipt
+        if: matrix.shard == 0
+        timeout-minutes: 2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: regula-local-packages
+          path: ${{ runner.temp }}/regula-local/regula-local-packages.json
           retention-days: 1
           if-no-files-found: error
 
@@ -1175,6 +1226,12 @@ jobs:
           ./scripts/tracked-files.sh admit-file --clean . \
             scripts/tracked-files.sh scripts/ci-packages.sh \
             lean/lean-toolchain lean/ci-packages.pin lean/no-comments.pin
+          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives; do
+            if [[ -d "packages/$pkg" && ! -L "packages/$pkg" ]]; then
+              ./scripts/tracked-files.sh admit-file --clean . \
+                "packages/$pkg/lakefile.toml" "packages/$pkg/lake-manifest.json" "packages/$pkg/lean-toolchain"
+            fi
+          done
           ./scripts/tracked-files.sh admit-lake-dirs --clean --workspace lean .
           toolchain=$(tr -d ' \t\r\n' < lean/lean-toolchain)
           if [[ -z "$toolchain" ]]; then
@@ -1182,6 +1239,11 @@ jobs:
             exit 1
           fi
           mkdir -p lean/.lake/packages lean/.lake/build
+          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives; do
+            if [[ -d "packages/$pkg" && ! -L "packages/$pkg" ]]; then
+              mkdir -p "packages/$pkg/.lake/build"
+            fi
+          done
           prov_tmp=$(mktemp -d "$RUNNER_TEMP/nc-prov.XXXXXX")
           elan_pid=''
           restore_pid=''
@@ -1432,6 +1494,12 @@ jobs:
           ./scripts/tracked-files.sh admit-file --clean . \
             scripts/tracked-files.sh scripts/ci-packages.sh \
             lean/ci-packages.pin lean/no-comments.pin lean/lake-manifest.json lean/lean-toolchain
+          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives; do
+            if [[ -d "packages/$pkg" && ! -L "packages/$pkg" ]]; then
+              ./scripts/tracked-files.sh admit-file --clean . \
+                "packages/$pkg/lakefile.toml" "packages/$pkg/lake-manifest.json" "packages/$pkg/lean-toolchain"
+            fi
+          done
           nc_ver=$(awk -F '=' '$1 == "VERSION" { print $2; exit }' lean/no-comments.pin)
           echo "merge_base=$merge_base" >> "$GITHUB_OUTPUT"
           echo "nc_version=$nc_ver" >> "$GITHUB_OUTPUT"
@@ -1443,6 +1511,13 @@ jobs:
           pattern: regula-shard-*
           path: ${{ runner.temp }}/regula-receipts
           merge-multiple: true
+      - name: Download local-package Regula receipt
+        if: steps.upstream.outputs.all_ok == 'true'
+        timeout-minutes: 2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: regula-local-packages
+          path: ${{ runner.temp }}/regula-local
       - name: Download no-comments shard receipts
         if: steps.upstream.outputs.all_ok == 'true'
         timeout-minutes: 2
@@ -1509,10 +1584,14 @@ jobs:
           reg_summary="$RUNNER_TEMP/regula-summary.json"
           nc_summary="$RUNNER_TEMP/nc-summary.json"
           reg_rc=0
+          local_reg_rc=0
           nc_rc=0
           ./scripts/ci-packages.sh verify-regula-shards \
             "$verify_bin" standard-logical 6 "$ACORN_VERIFY_SHA" "$ACORN_RUN_ID" \
             "$RUNNER_TEMP/regula-receipts" --summary-out "$reg_summary" || reg_rc=$?
+          ./scripts/ci-packages.sh verify-local-regula-receipt \
+            "$ACORN_VERIFY_SHA" "$ACORN_RUN_ID" \
+            "$RUNNER_TEMP/regula-local/regula-local-packages.json" || local_reg_rc=$?
           ./scripts/ci-packages.sh verify-no-comments-shards \
             8 "$ACORN_VERIFY_SHA" "$ACORN_MERGE_BASE" "$ACORN_NC_VERSION" "$ACORN_RUN_ID" \
             "$RUNNER_TEMP/nc-receipts" --summary-out "$nc_summary" || nc_rc=$?
@@ -1520,7 +1599,7 @@ jobs:
           gate_verify_s=$(( $(date +%s) - t0 ))
           {
             echo "gate_verify_seconds=$gate_verify_s"
-            if [[ "$reg_rc" == 0 && -f "$reg_summary" ]]; then
+            if [[ "$reg_rc" == 0 && "$local_reg_rc" == 0 && -f "$reg_summary" ]]; then
               echo 'regula_ok=true'
               echo "regula_max_s=$(jq -er '.max_duration_s' "$reg_summary")"
               echo "env_digest16=$(jq -er '.env_digest16' "$reg_summary")"
@@ -1539,8 +1618,8 @@ jobs:
               echo 'nc_ok=false'
             fi
           } >> "$GITHUB_OUTPUT"
-          if [[ "$reg_rc" != 0 || "$nc_rc" != 0 ]]; then
-            echo "::error::Shard aggregation failed (verify-regula-shards=$reg_rc, verify-no-comments-shards=$nc_rc)."
+          if [[ "$reg_rc" != 0 || "$local_reg_rc" != 0 || "$nc_rc" != 0 ]]; then
+            echo "::error::Shard aggregation failed (verify-regula-shards=$reg_rc, verify-local-regula-receipt=$local_reg_rc, verify-no-comments-shards=$nc_rc)."
             exit 1
           fi
       - name: Write workflow timing summary and enforce final gate verdict
