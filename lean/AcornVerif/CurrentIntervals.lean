@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.CurrentDivision
+public import AcornContractsVerif.CurrentDivision
 
 @[expose] public section
 

@@ -4,7 +4,7 @@ public import Acorn.Host.AgentAdmission
 public import Acorn.Host.Runner
 public import AcornVerif.CurrentAccounting
 public import AcornVerif.CurrentGridWorld
-public import AcornVerif.Visits
+public import AcornContractsVerif.Visits
 
 @[expose] public section
 

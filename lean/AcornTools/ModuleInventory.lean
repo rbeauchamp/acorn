@@ -142,7 +142,8 @@ structure WorkspacePackage where
   else if nameIsPrefixOf `AcornContracts mod then some .contractsExec
   else if nameIsPrefixOf `AcornWorlds mod then some .worldsExec
   else if nameIsPrefixOf `AcornPrimitives mod then some .primitivesExec
-  else if nameIsPrefixOf `AcornCandidate mod || nameIsPrefixOf `Acorn.Candidate mod then
+  else if nameIsPrefixOf `AcornCandidate mod || nameIsPrefixOf `Acorn.Candidate mod ||
+      nameIsPrefixOf `Entry.Candidate mod then
     some .candidateExec
   else if nameIsPrefixOf `AcornVerif mod || isArchiveModule mod then some .baselineVerif
   else if nameIsPrefixOf `Acorn mod || nameIsPrefixOf `NativeApp mod ||
@@ -270,6 +271,9 @@ private theorem selfCheck_workspaceTiers_and_modules :
     moduleTier? none `Acorn.State = some .baselineExec ∧
     moduleTier? none `NativeApp.Core = some .baselineExec ∧
     moduleTier? none `Entry.AcornCore = some .baselineExec ∧
+    moduleTier? none `Entry.WireAgent = some .baselineExec ∧
+    moduleTier? none `Entry.Candidate.V2 = some .candidateExec ∧
+    moduleTier? (some `acorn) `Entry.Candidate.V2 = some .candidateExec ∧
     moduleTier? none `AcornDocument = some .baselineExec ∧
     moduleTier? none `AcornVerif.Kernel = some .baselineVerif ∧
     moduleTier? none `AcornRung1Archive.CurrentMultiStep = some .baselineVerif ∧
@@ -296,6 +300,7 @@ private theorem selfCheck_workspaceTiers_and_modules :
     nativeModule `AcornWorlds.Grid = true ∧
     nativeModule `AcornPrimitives.SwiftTd = true ∧
     nativeModule `AcornCandidate.V2 = true ∧
+    nativeModule `Entry.Candidate.V2 = true ∧
     nativeModule `AcornContracts.Decisions = false ∧
     nativeModule `AcornContractsVerif.Frame2 = false ∧
     isDecisionRegistry `AcornContracts.Decisions = true ∧

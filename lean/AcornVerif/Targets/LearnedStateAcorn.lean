@@ -1,7 +1,7 @@
 module
 
 public import Acorn.Host.AgentAdmission
-public import AcornVerif.Kernel
+public import AcornContractsVerif.Kernel
 public import AcornVerif.Targets.LearnedState
 
 @[expose] public section

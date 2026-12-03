@@ -2,7 +2,7 @@ module
 
 public import AcornVerif.CurrentBackupBounds
 public import AcornVerif.CurrentIntervals
-public import AcornVerif.CurrentRounding
+public import AcornContractsVerif.CurrentRounding
 
 @[expose] public section
 

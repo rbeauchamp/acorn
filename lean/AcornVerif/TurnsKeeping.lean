@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.Turns
+public import AcornContractsVerif.Turns
 
 @[expose] public section
 

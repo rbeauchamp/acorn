@@ -328,4 +328,294 @@ theorem vectorCodec_canonical {α : Type} {codec : Codec α} (canonical : codec.
     subst valuesRead
     simpa [vectorCodec] using bytesRead
 
+def listByteHeapBytes (n : Nat) : Nat := 24 * n
+
+structure CodecResourceBounds where
+  maxBytes : Nat
+  maxEncodeSteps : Nat
+  maxDecodeSteps : Nat
+  maxHeapBytes : Nat
+  bytesLeHeap : maxBytes ≤ maxHeapBytes
+  encodeNonTrivial : maxBytes ≤ maxEncodeSteps
+  decodeNonTrivial : maxBytes ≤ maxDecodeSteps
+
+namespace CodecResourceBounds
+
+def unit : CodecResourceBounds where
+  maxBytes := 0
+  maxEncodeSteps := 1
+  maxDecodeSteps := 1
+  maxHeapBytes := 0
+  bytesLeHeap := Nat.le_refl 0
+  encodeNonTrivial := Nat.zero_le 1
+  decodeNonTrivial := Nat.zero_le 1
+
+def fixedBytes (width : Nat) : CodecResourceBounds where
+  maxBytes := width
+  maxEncodeSteps := width + 1
+  maxDecodeSteps := width + 1
+  maxHeapBytes := listByteHeapBytes width + 32
+  bytesLeHeap := by unfold listByteHeapBytes; omega
+  encodeNonTrivial := by omega
+  decodeNonTrivial := by omega
+
+def pair (left right : CodecResourceBounds) : CodecResourceBounds where
+  maxBytes := left.maxBytes + right.maxBytes
+  maxEncodeSteps := left.maxEncodeSteps + right.maxEncodeSteps + left.maxBytes + 1
+  maxDecodeSteps := left.maxDecodeSteps + right.maxDecodeSteps + 1
+  maxHeapBytes := left.maxHeapBytes + right.maxHeapBytes + listByteHeapBytes left.maxBytes + 48
+  bytesLeHeap := by
+    have h1 := left.bytesLeHeap
+    have h2 := right.bytesLeHeap
+    unfold listByteHeapBytes
+    omega
+  encodeNonTrivial := by
+    have h1 := left.encodeNonTrivial
+    have h2 := right.encodeNonTrivial
+    omega
+  decodeNonTrivial := by
+    have h1 := left.decodeNonTrivial
+    have h2 := right.decodeNonTrivial
+    omega
+
+def wrap (inner : CodecResourceBounds)
+    (extraEncodeSteps extraDecodeSteps extraHeapBytes : Nat) : CodecResourceBounds where
+  maxBytes := inner.maxBytes
+  maxEncodeSteps := inner.maxEncodeSteps + extraEncodeSteps
+  maxDecodeSteps := inner.maxDecodeSteps + extraDecodeSteps
+  maxHeapBytes := inner.maxHeapBytes + extraHeapBytes
+  bytesLeHeap := Nat.le_trans inner.bytesLeHeap (Nat.le_add_right _ _)
+  encodeNonTrivial := Nat.le_trans inner.encodeNonTrivial (Nat.le_add_right _ _)
+  decodeNonTrivial := Nat.le_trans inner.decodeNonTrivial (Nat.le_add_right _ _)
+
+def taggedOption (inner : CodecResourceBounds) : CodecResourceBounds where
+  maxBytes := 1 + inner.maxBytes
+  maxEncodeSteps := 1 + inner.maxEncodeSteps
+  maxDecodeSteps := 1 + inner.maxDecodeSteps
+  maxHeapBytes := 48 + inner.maxHeapBytes
+  bytesLeHeap := by
+    have h := inner.bytesLeHeap
+    omega
+  encodeNonTrivial := by
+    have h := inner.encodeNonTrivial
+    omega
+  decodeNonTrivial := by
+    have h := inner.decodeNonTrivial
+    omega
+
+def taggedSum (left right : CodecResourceBounds) : CodecResourceBounds where
+  maxBytes := 1 + max left.maxBytes right.maxBytes
+  maxEncodeSteps := 1 + max left.maxEncodeSteps right.maxEncodeSteps
+  maxDecodeSteps := 1 + max left.maxDecodeSteps right.maxDecodeSteps
+  maxHeapBytes := 48 + max left.maxHeapBytes right.maxHeapBytes
+  bytesLeHeap := by
+    have h1 := left.bytesLeHeap
+    have h2 := right.bytesLeHeap
+    omega
+  encodeNonTrivial := by
+    have h1 := left.encodeNonTrivial
+    have h2 := right.encodeNonTrivial
+    omega
+  decodeNonTrivial := by
+    have h1 := left.decodeNonTrivial
+    have h2 := right.decodeNonTrivial
+    omega
+
+def tagged3 (a b c : CodecResourceBounds) : CodecResourceBounds where
+  maxBytes := 1 + max (max a.maxBytes b.maxBytes) c.maxBytes
+  maxEncodeSteps := 1 + max (max a.maxEncodeSteps b.maxEncodeSteps) c.maxEncodeSteps
+  maxDecodeSteps := 1 + max (max a.maxDecodeSteps b.maxDecodeSteps) c.maxDecodeSteps
+  maxHeapBytes := 48 + max (max a.maxHeapBytes b.maxHeapBytes) c.maxHeapBytes
+  bytesLeHeap := by
+    have ha := a.bytesLeHeap
+    have hb := b.bytesLeHeap
+    have hc := c.bytesLeHeap
+    omega
+  encodeNonTrivial := by
+    have ha := a.encodeNonTrivial
+    have hb := b.encodeNonTrivial
+    have hc := c.encodeNonTrivial
+    omega
+  decodeNonTrivial := by
+    have ha := a.decodeNonTrivial
+    have hb := b.decodeNonTrivial
+    have hc := c.decodeNonTrivial
+    omega
+
+def repeatCount (count : Nat) (elem : CodecResourceBounds) : CodecResourceBounds where
+  maxBytes := count * elem.maxBytes
+  maxEncodeSteps := count * elem.maxEncodeSteps + count * elem.maxBytes + count + 1
+  maxDecodeSteps := count * elem.maxDecodeSteps + 2 * count + 1
+  maxHeapBytes := count * elem.maxHeapBytes + listByteHeapBytes (count * elem.maxBytes) +
+    48 * count + 32
+  bytesLeHeap := by
+    have h := Nat.mul_le_mul_left count elem.bytesLeHeap
+    unfold listByteHeapBytes
+    omega
+  encodeNonTrivial := by
+    have h := Nat.mul_le_mul_left count elem.encodeNonTrivial
+    omega
+  decodeNonTrivial := by
+    have h := Nat.mul_le_mul_left count elem.decodeNonTrivial
+    omega
+
+def lengthPrefixed (headerWidth count : Nat) (elem : CodecResourceBounds) : CodecResourceBounds :=
+  pair (fixedBytes headerWidth) (repeatCount count elem)
+
+def boundedVariable (cap : Nat) : CodecResourceBounds where
+  maxBytes := cap
+  maxEncodeSteps := 2 * cap + 1
+  maxDecodeSteps := 2 * cap + 1
+  maxHeapBytes := listByteHeapBytes cap + 24 * cap + 32
+  bytesLeHeap := by unfold listByteHeapBytes; omega
+  encodeNonTrivial := by omega
+  decodeNonTrivial := by omega
+
+def framed (headerWidth : Nat) (inner : CodecResourceBounds) : CodecResourceBounds :=
+  pair (fixedBytes headerWidth) (wrap inner 2 4 (listByteHeapBytes inner.maxBytes + 64))
+
+end CodecResourceBounds
+
+theorem Codec.encodeNat_length (width value : Nat) : (encodeNat width value).length = width := by
+  induction width generalizing value with
+  | zero => rfl
+  | succ width ih => simp [encodeNat, ih]
+
+theorem Codec.unitCodec_length (value : Unit) : (unitCodec.encode value).length = 0 := rfl
+
+theorem Codec.byteCodec_length (value : UInt8) : (byteCodec.encode value).length = 1 := rfl
+
+theorem Codec.wordCodec_length (width : Nat) (value : Fin (256 ^ width)) :
+    ((wordCodec width).encode value).length = width :=
+  Codec.encodeNat_length width value.val
+
+theorem Codec.u16Codec_length (value : UInt16) : (u16Codec.encode value).length = 2 :=
+  Codec.encodeNat_length 2 value.toNat
+
+theorem Codec.u32Codec_length (value : UInt32) : (u32Codec.encode value).length = 4 :=
+  Codec.encodeNat_length 4 value.toNat
+
+theorem Codec.u64Codec_length (value : UInt64) : (u64Codec.encode value).length = 8 :=
+  Codec.encodeNat_length 8 value.toNat
+
+theorem Codec.binary32Codec_length (value : Binary32) : (binary32Codec.encode value).length = 4 :=
+  Codec.u32Codec_length value.bits
+
+theorem Codec.binary64Codec_length (value : Binary64) : (binary64Codec.encode value).length = 8 :=
+  Codec.u64Codec_length value.bits
+
+theorem Codec.list_flatMap_length_le {α β : Type} (f : α → List β) (k : Nat)
+    (each : ∀ x, (f x).length ≤ k) :
+    ∀ items : List α, (items.flatMap f).length ≤ items.length * k
+  | [] => by simp
+  | head :: tail => by
+    have hHead := each head
+    have hTail := Codec.list_flatMap_length_le f k each tail
+    simp only [List.flatMap_cons, List.length_append, List.length_cons, Nat.succ_mul]
+    omega
+
+theorem Codec.Canonical.consumed_length {α : Type} {codec : Codec α}
+    (canonical : codec.Canonical) {bytes rest : List UInt8} {value : α}
+    (decoded : codec.decode bytes = some (value, rest)) :
+    bytes.length = (codec.encode value).length + rest.length := by
+  have hWritten := canonical bytes value rest decoded
+  rw [hWritten, List.length_append]
+
+structure Codec.BoundedCanonical {α : Type} (codec : Codec α) where
+  canonical : codec.Canonical
+  bounds : CodecResourceBounds
+  encodedBounded : ∀ value, (codec.encode value).length ≤ bounds.maxBytes
+
+namespace Codec.BoundedCanonical
+
+theorem decoded_consumed_le {α : Type} {codec : Codec α} (bc : codec.BoundedCanonical)
+    {bytes rest : List UInt8} {value : α} (decoded : codec.decode bytes = some (value, rest)) :
+    bytes.length - rest.length ≤ bc.bounds.maxBytes := by
+  have hLen := bc.canonical.consumed_length decoded
+  have hEnc := bc.encodedBounded value
+  omega
+
+theorem encoded_le_heap {α : Type} {codec : Codec α} (bc : codec.BoundedCanonical) (value : α) :
+    (codec.encode value).length ≤ bc.bounds.maxHeapBytes :=
+  Nat.le_trans (bc.encodedBounded value) bc.bounds.bytesLeHeap
+
+theorem encoded_le_encodeSteps {α : Type} {codec : Codec α} (bc : codec.BoundedCanonical)
+    (value : α) : (codec.encode value).length ≤ bc.bounds.maxEncodeSteps :=
+  Nat.le_trans (bc.encodedBounded value) bc.bounds.encodeNonTrivial
+
+theorem decoded_consumed_le_decodeSteps {α : Type} {codec : Codec α}
+    (bc : codec.BoundedCanonical) {bytes rest : List UInt8} {value : α}
+    (decoded : codec.decode bytes = some (value, rest)) :
+    bytes.length - rest.length ≤ bc.bounds.maxDecodeSteps :=
+  Nat.le_trans (bc.decoded_consumed_le decoded) bc.bounds.decodeNonTrivial
+
+end Codec.BoundedCanonical
+
+def unitCodec_boundedCanonical : unitCodec.BoundedCanonical where
+  canonical := unitCodec_canonical
+  bounds := CodecResourceBounds.unit
+  encodedBounded _ := Nat.le_refl 0
+
+def byteCodec_boundedCanonical : byteCodec.BoundedCanonical where
+  canonical := byteCodec_canonical
+  bounds := CodecResourceBounds.fixedBytes 1
+  encodedBounded _ := Nat.le_refl 1
+
+def wordCodec_boundedCanonical (width : Nat) : (wordCodec width).BoundedCanonical where
+  canonical := wordCodec_canonical width
+  bounds := CodecResourceBounds.fixedBytes width
+  encodedBounded value := Nat.le_of_eq (Codec.wordCodec_length width value)
+
+def u16Codec_boundedCanonical : u16Codec.BoundedCanonical where
+  canonical := u16Codec_canonical
+  bounds := CodecResourceBounds.fixedBytes 2
+  encodedBounded value := Nat.le_of_eq (Codec.u16Codec_length value)
+
+def u32Codec_boundedCanonical : u32Codec.BoundedCanonical where
+  canonical := u32Codec_canonical
+  bounds := CodecResourceBounds.fixedBytes 4
+  encodedBounded value := Nat.le_of_eq (Codec.u32Codec_length value)
+
+def u64Codec_boundedCanonical : u64Codec.BoundedCanonical where
+  canonical := u64Codec_canonical
+  bounds := CodecResourceBounds.fixedBytes 8
+  encodedBounded value := Nat.le_of_eq (Codec.u64Codec_length value)
+
+def binary32Codec_boundedCanonical : binary32Codec.BoundedCanonical where
+  canonical := binary32Codec_canonical
+  bounds := CodecResourceBounds.fixedBytes 4
+  encodedBounded value := Nat.le_of_eq (Codec.binary32Codec_length value)
+
+def binary64Codec_boundedCanonical : binary64Codec.BoundedCanonical where
+  canonical := binary64Codec_canonical
+  bounds := CodecResourceBounds.fixedBytes 8
+  encodedBounded value := Nat.le_of_eq (Codec.binary64Codec_length value)
+
+def Codec.pair_boundedCanonical {α β : Type} {left : Codec α} {right : Codec β}
+    (first : left.BoundedCanonical) (second : right.BoundedCanonical) :
+    (left.pair right).BoundedCanonical where
+  canonical := Codec.pair_canonical first.canonical second.canonical
+  bounds := CodecResourceBounds.pair first.bounds second.bounds
+  encodedBounded value := by
+    simp only [Codec.pair, List.length_append, CodecResourceBounds.pair]
+    exact Nat.add_le_add (first.encodedBounded value.1) (second.encodedBounded value.2)
+
+def Codec.iso_boundedCanonical {α β : Type} {codec : Codec α} {pack : α → β} {unpack : β → α}
+    {inverse : ∀ value, pack (unpack value) = value} (bc : codec.BoundedCanonical)
+    (packed : ∀ value, unpack (pack value) = value) :
+    (codec.iso pack unpack inverse).BoundedCanonical where
+  canonical := Codec.iso_canonical bc.canonical packed
+  bounds := CodecResourceBounds.wrap bc.bounds 1 1 16
+  encodedBounded value := bc.encodedBounded (unpack value)
+
+def vectorCodec_boundedCanonical {α : Type} {codec : Codec α}
+    (bc : codec.BoundedCanonical) (count : Nat) :
+    (vectorCodec codec count).BoundedCanonical where
+  canonical := vectorCodec_canonical bc.canonical count
+  bounds := CodecResourceBounds.repeatCount count bc.bounds
+  encodedBounded values := by
+    have h := Codec.list_flatMap_length_le codec.encode bc.bounds.maxBytes bc.encodedBounded
+      values.toList
+    simpa [vectorCodec, CodecResourceBounds.repeatCount] using h
+
 end Acorn.Checkpoint

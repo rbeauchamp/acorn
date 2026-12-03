@@ -1,7 +1,7 @@
 module
 
 public import Acorn.Agreement
-public import AcornVerif.CurrentOrder
+public import AcornContractsVerif.CurrentOrder
 public import Mathlib.Data.Nat.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Analysis.Real.Sqrt

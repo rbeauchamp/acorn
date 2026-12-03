@@ -1,0 +1,76 @@
+name = "acorn-contracts-verif"
+version = "0.1.0"
+packagesDir = "../../lean/.lake/packages"
+defaultTargets = ["AcornContractsVerif"]
+lintDriver = "regula/lint"
+lintDriverArgs = ["standard-logical"]
+weakLeanArgs = ["-j2"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+warningAsError = true
+linter.unusedVariables = true
+linter.unnecessarySimpa = true
+linter.deprecated = true
+weak.linter.mathlibStandardSet = true
+weak.linter.style.header = false
+weak.linter.style.longFile = 0
+
+[[require]]
+name = "acorn-contracts-exec"
+path = "../acorn-contracts-exec"
+
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "v4.36.0"
+
+[[require]]
+name = "regula"
+git = "https://github.com/rbeauchamp/regula"
+rev = "v0.17.3"
+
+[[require]]
+name = "lean-intent"
+git = "https://github.com/rbeauchamp/lean-intent"
+rev = "v0.5.0"
+
+[[lean_lib]]
+name = "AcornContractsVerif"
+roots = []
+globs = [
+  "AcornContractsVerif.Blindness",
+  "AcornContractsVerif.Campaign",
+  "AcornContractsVerif.Capacity",
+  "AcornContractsVerif.Comparators",
+  "AcornContractsVerif.CompositionLaws",
+  "AcornContractsVerif.Concealment",
+  "AcornContractsVerif.ConversionWiden",
+  "AcornContractsVerif.CurrentArithmetic",
+  "AcornContractsVerif.CurrentDivision",
+  "AcornContractsVerif.CurrentFloat",
+  "AcornContractsVerif.CurrentOperations",
+  "AcornContractsVerif.CurrentOrder",
+  "AcornContractsVerif.CurrentPower",
+  "AcornContractsVerif.CurrentRounding",
+  "AcornContractsVerif.Frame2",
+  "AcornContractsVerif.Frame2PolyWitnesses",
+  "AcornContractsVerif.Frame2Witnesses",
+  "AcornContractsVerif.Kernel",
+  "AcornContractsVerif.KernelPersistence",
+  "AcornContractsVerif.LeanIntentBridge",
+  "AcornContractsVerif.NonInterference",
+  "AcornContractsVerif.Oak",
+  "AcornContractsVerif.Perceiving",
+  "AcornContractsVerif.PolyKernel",
+  "AcornContractsVerif.Replay",
+  "AcornContractsVerif.Resource.Work",
+  "AcornContractsVerif.Separation",
+  "AcornContractsVerif.Targets.TrackBRung",
+  "AcornContractsVerif.Targets.TrackBRungWitnesses",
+  "AcornContractsVerif.Turns",
+  "AcornContractsVerif.Visits",
+  "AcornContractsVerif.WireCodec",
+  "AcornContractsVerif.WorldClass",
+]

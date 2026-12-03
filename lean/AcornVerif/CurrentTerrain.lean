@@ -1,7 +1,7 @@
 module
 
 public import AcornWorlds.WorldState
-public import AcornVerif.ConversionWiden
+public import AcornContractsVerif.ConversionWiden
 public import AcornVerif.CurrentFloor
 
 @[expose] public section

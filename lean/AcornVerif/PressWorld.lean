@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.Capacity
+public import AcornContractsVerif.Capacity
 public import AcornVerif.MuteDoors
 public import Mathlib.Data.Fintype.Pigeonhole
 

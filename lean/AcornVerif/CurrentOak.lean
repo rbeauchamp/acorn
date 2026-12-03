@@ -1,7 +1,7 @@
 module
 
 public import Acorn.Host.AgentPrefix
-public import AcornVerif.Oak
+public import AcornContractsVerif.Oak
 
 @[expose] public section
 

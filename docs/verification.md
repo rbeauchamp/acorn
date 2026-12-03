@@ -535,8 +535,10 @@ daemon sends or accepts.
 Acorn's executable definitions and their state invariants live under `lean/Acorn/`,
 `packages/acorn-contracts-exec/AcornContracts/`, and
 `packages/acorn-worlds/AcornWorlds/`.
-AcornVerif contains contracts importing those definitions and supporting
-mathematics with explicit hypotheses. `Acorn.Constants` owns the shared machine
+AcornVerif (`lean/AcornVerif/` and
+`packages/acorn-contracts-verif/AcornContractsVerif/`) contains contracts
+importing those definitions and supporting mathematics with explicit
+hypotheses. `Acorn.Constants` owns the shared machine
 words; `AcornVerif.CurrentConstants` checks the stated correspondence with rational and
 dimensional inputs used by the mathematical proofs. For example,
 `AcornVerif.CurrentConstants.explore_rate_value` states that the binary32 word of the
@@ -552,10 +554,13 @@ Each theorem's actual type owns its domain, hypotheses and guarantee. Binary32
 and Binary64 proofs concern admitted finite words or explicitly stated conversion
 semantics; real/rational identities do not automatically establish machine
 rounding equivalence. Across the executing floating-point proof modules,
-`AcornVerif.CurrentArithmetic`, `AcornVerif.CurrentOrder`, `AcornVerif.CurrentFloat`,
-`AcornVerif.CurrentOperations`, `AcornVerif.CurrentDivision`, `AcornVerif.CurrentRounding`, `AcornVerif.CurrentCoordinateRounding`, `AcornVerif.CurrentPower`,
+`AcornContractsVerif.CurrentArithmetic`, `AcornContractsVerif.CurrentOrder`,
+`AcornContractsVerif.CurrentFloat`, `AcornContractsVerif.CurrentOperations`,
+`AcornContractsVerif.CurrentDivision`, `AcornContractsVerif.CurrentRounding`,
+`AcornVerif.CurrentCoordinateRounding`, `AcornContractsVerif.CurrentPower`,
 `AcornVerif.CurrentBackupBounds`, `AcornVerif.CurrentModelArithmetic`,
 `AcornVerif.CurrentRetirementRounding`, and `AcornVerif.CurrentLifetimeArithmetic`
+(preserving their AcornVerif namespaces across the extracted Layer-0B modules)
 unfold Lean v4.36.0's logical floating-point model
 (`Init/Data/Float/Model/{Float,Unpacked/Round,Unpacked/Pack/Basic}.lean` and
 `Unpacked/Operations/{OfNat,Add,Sub,Mul,Div}.lean`) directly against Acorn's wrappers,
@@ -572,10 +577,10 @@ with a nonzero divisor and exact quotient magnitude `|left / right| ≤ 2^16` in
 bound proved separately in `AcornVerif.CurrentRounding.binary64_div_half_unit_error`),
 establishing a finite result and subtraction error `≤ 2^-37` on finite operands with
 `|diff| ≤ 2^16`, truncation toward zero on finite inputs, and inactive 32-bit clamping for finite
-`|x| ≤ 2^16` in `AcornVerif.CurrentOperations`
+`|x| ≤ 2^16` in `AcornContractsVerif.CurrentOperations`
 (`binary64_sub_finite_error`, `numerical64_trunc_toward_zero`, `numerical64_toI32_trunc`),
 quantifying unit-interval power and negative-zero parity over every natural and 32-bit unsigned exponent
-in `AcornVerif.CurrentPower` (`powLoop_unit`, `pow_unit`, `pow_negative_zero`), and handling full
+in `AcornContractsVerif.CurrentPower` (`powLoop_unit`, `pow_unit`, `pow_negative_zero`), and handling full
 64-bit unsigned lifetime counts beyond exact `2^53` integer conversion in
 `AcornVerif.CurrentLifetimeArithmetic` (`count_model`, `count_relative`, `mul_positive_relative`,
 `add_nonnegative`). For portable functions and state rails, `AcornVerif.CurrentReduction`
@@ -758,7 +763,9 @@ manifest-lock, 5-artifact `module` closure, and proof/tooling package isolation
 (`AcornArtifacts.execPackageImportAllowed`). In `lean/AcornTools/Native/Audit.lean`,
 semantic route, closure, and self tail-jump admission runs through
 `lean/AcornTools/Native/IRCheck.lean` (`AcornNativeIRCheck`) over typed domain
-shards in `lean/AcornTools/Native/Routes/*.lean` (aggregated by
+shards in `lean/AcornTools/Native/Routes/*.lean` (including
+`lean/AcornTools/Native/Routes/Codecs.lean`, adding 19 ordered IR+C codec/wire
+routes and 7 bounded codec/wire self tail-jump checks, aggregated by
 `lean/AcornTools/Native/Routes.lean` and verified fail-closed for shard
 completeness via `AcornModuleInventory.checkShardsCoveredPure`): walking
 `Lean.IR.FnBody` in emission order to enforce ordered subsequence presence and
@@ -811,6 +818,66 @@ corresponding `static` scalar or object declaration, or an eager initializer
 assignment with matching IR) and re-check scalar types
 against IR; the `4096` extraction fuel bounds the extractor only and never serves
 as a claimed program execution bound. Primitive IEEE interpretation remains a native assumption.
+
+Alongside `AcornNativeResourceAudit.auditLoaded`, `lean/AcornTools/Native/Audit.lean`
+invokes `AcornNativeRuntimeResources.auditLoaded`
+(`lean/AcornTools/Native/RuntimeResources.lean`) over the admitted IR closure
+and verified emitted `.c` files across every executing package (both default
+and `host-apps` modes), auditing non-entry modules plus `Entry.Forever` in the
+shared admitted environment and loading every remaining *Entry* executable
+module individually over the same admitted build closure (failing closed if any
+executing closure module is omitted from auditing).
+`AcornTools.Native.RuntimeResources` extracts exhaustive static `IRMetrics`
+across all `Lean.IR.Expr` and `Lean.IR.FnBody` constructors with memoized
+join-point resolution and 64-bit *lean.h* object sizing, enforces universal
+per-*fdecl* IR-vs-emitted-C correspondence (`checkCEmitCorrespondence` for
+emitted C functions plus `checkMissingCFunctionEmit` failing closed on missing
+parameterized definitions, duplicate C definitions, missing 0-parameter
+IR reuse or indirect-call bodies, or any 0-parameter declaration with nonzero
+constructor/closure/box counts lacking exact `.m_rc = 0` compile-time
+`static const` object correspondence), classifies every executing module into a
+closed package bucket (`ExecPackageBucket`, delegating to
+`AcornModuleInventory.moduleTier?`, explicitly routing *AcornCandidate*,
+*Acorn.Candidate*, and *Entry.Candidate* namespaces to `.candidateExec`, and
+failing closed on unknown or missing package owners) with per-package CPU and
+heap ceilings (`PackageBudget`), enforces zero `.extern` in executing modules,
+closed pure-C runtime (including `pureOnly = true` on all `.candidateExec`
+modules and *Entry.Candidate* entries, aligned with the pure-tier capability
+rule in `lean/AcornTools/Boundary/Audit.lean`) and concurrency-owner
+allowlists, a global ban on panic/debug/sharecommon/ptr-addr C primitives, and
+total direct-call Kosaraju mutual-recursion SCC detection (both across shared
+package graphs and inside each individually loaded *Entry* module) against a
+closed exact-set allowlist, audits a 46-entry Layer 0A codec, wire, checkpoint,
+and transport IR+C root inventory (`codecRoots`), and runs
+`auditCostedClosedSubset` across every executing declaration (including every
+individually loaded *Entry* and *Entry.Candidate* module, excluding only
+`AcornContracts.Cost`): globally banning `CostedWith.mk`/`Costed.mk`,
+`Pure.mk` targeting `CostedWith`/`Costed` or any non-allowlisted functor, and
+escaping `Acorn.CostedWith.instPure` references outside direct `Pure.pure`, and
+outright banning `CostedWith.pure`/`Costed.pure`/`Acorn.CostedWith.instPure`
+and non-allowlisted `Pure.pure` in `.candidateExec` modules (leaving frozen
+baseline `Costed.pure` uses such as `RateState.skillCosted` untouched). Paired
+Layer 0A codec contracts in
+`packages/acorn-contracts-exec/AcornContracts/Codec.lean`,
+`packages/acorn-contracts-exec/AcornContracts/Format.lean`, and
+`packages/acorn-contracts-exec/AcornContracts/Wire/Codec.lean` add
+`CodecResourceBounds` (`maxBytes ≤ maxHeapBytes`, `maxBytes ≤ maxEncodeSteps`,
+`maxBytes ≤ maxDecodeSteps`, with combinators sizing heap via `listByteHeapBytes`),
+`Codec.BoundedCanonical`, `Format.BoundedExact`, `Format.boundedList`,
+fuel-capped `Format.naturalBounded`, and wire/framed `BoundedExact` proofs.
+As explicit TCB boundaries, `IRMetrics` bounds static per-invocation IR
+operations and 64-bit *lean.h* object/byte allocations rather than physical
+hardware wall-clock or RSS, compiled work/heap bounds for `CostedWith.op` value
+arguments and executing declarations rest on the universal per-package IR/C
+`PackageBudget`, `codecRoots`, and direct-call acyclic SCC checks alongside
+independent referee review, dynamic `List`/`Array` allocations inside `Init`
+helpers remain proportional to proved `Format.BoundedExact` bounds specifically
+for the bounded Layer 0A codecs rather than being separately instrumented
+inside the `Init` C runtime, and arbitrary `.candidateExec` or general
+executing self-loops and `Init` primitive calls are governed by static
+per-invocation `PackageBudget`, `selfLoops` accounting, acyclic SCC checks,
+pure-C allowlisting, and independent referee review rather than dynamic
+runtime `Init` allocation instrumentation.
 
 Native build provenance embeds source, toolchain, and audit identifiers into
 `NativeApp` (`lean/NativeApp/Build.lean`), which is a build/OS bootstrap
@@ -876,7 +943,8 @@ files so untracked working-copy entries do not enter checks or change the
 verdict, apart from the deliberate fail-closed refusals of ambient
 `package-overrides.json` in an active workspace or local workspace package,
 non-regular or symlinked entries in checked `.lake` destinations, untracked or
-non-regular entries inside `AcornVerif/Targets/` during `frame-check`,
+non-regular entries inside scanned targets directories (`lean/AcornVerif/Targets/`
+or `packages/acorn-contracts-verif/AcornContractsVerif/Targets/`) during `frame-check`,
 an untracked `lakefile.toml` inside `lean/` during `scripts/regula.sh` or
 `regula-host-apps`, an untracked nested `.git` directory inside `lean/` or a
 local workspace package (which redirects subtree index lookup so verdict routes
@@ -1008,11 +1076,13 @@ When executed in the hot merge gate, `no-comments` checks all active
 time by `AcornBoundaryAudit.inspectArchiveNoComments` during
 `lean-boundary-audit proof-source`, and the 63 deferred host-app `lean/` files
 covered by the 14 closed exclude prefixes in `.no-comments.json`),
-`packages/acorn-contracts-exec/`, and `packages/acorn-worlds/`, while hot
+`packages/acorn-contracts-exec/`, `packages/acorn-contracts-verif/`, and
+`packages/acorn-worlds/`, while hot
 `lean-boundary-audit` enforces zero comments at parse time across all 63
 deferred host-app files and `./scripts/verify-host-apps.sh` runs pinned
 `no-comments` across all active and host-app `lean/` files (excluding only
-`lean/AcornRung1Archive/`), `packages/acorn-contracts-exec/`, and
+`lean/AcornRung1Archive/`), `packages/acorn-contracts-exec/`,
+`packages/acorn-contracts-verif/`, and
 `packages/acorn-worlds/`, using the explicit `-f lakefile.lean` (for `lean/`)
 and `-f lakefile.toml` (for each local workspace package) configuration flags in
 `.no-comments.json`, against `comment-ratchet.json` for exact head sync, plus
@@ -1158,11 +1228,11 @@ environment extensions when importing compiled modules. Alongside `intent-check`
 and `scripts/gate.sh` runs `scripts/tracked-files.sh` `check-owners-log` (60-second
 deadline) resolving `OwnersLog.lean` across either
 `lean/AcornVerif/Intent/OwnersLog.lean` or `acorn-contracts-verif`'s
-`AcornVerif/Intent/OwnersLog.lean` at both merge-base (resolved from
+`AcornContractsVerif/Intent/OwnersLog.lean` at both merge-base (resolved from
 `ACORN_BASE_REF`, required in GitHub Actions CI, or `origin/main` / `main`
 locally) and HEAD (failing closed if present at both locations, missing at both,
 or accompanied by the other path on disk), comparing them in a
-closed Lean grammar: HEAD may import only `AcornVerif.LeanIntentBridge` without
+closed Lean grammar: HEAD may import only `AcornContractsVerif.LeanIntentBridge` without
 `meta` or `import all`, declare only `AcornVerif.Intent.Decisions.ownersLog` as a
 non-empty literal string list (refusing constructor-shadowing aliases), and must
 preserve every merge-base statement as an exact prefix so recorded statements
@@ -1170,9 +1240,9 @@ cannot be edited, reordered, or deleted.
 
 The frame check runs from `lean/AcornTools/Frame.lean`. A target's file freezes
 the target's text. A pin file beside it, a regular file ending in `.frame` in
-`lean/AcornVerif/Targets/` (or in `AcornVerif/Targets/` inside any present
-allowlisted local verification package under `packages/`, currently
-`acorn-contracts-verif`), freezes what that text reads: it names the target, the
+`lean/AcornVerif/Targets/` (or in `AcornContractsVerif/Targets/` inside `acorn-contracts-verif`
+and `AcornVerif/Targets/` inside any other present allowlisted local verification package
+under `packages/`), freezes what that text reads: it names the target, the
 names a submission may change, the names kept and not followed, and, for every
 other declaration of the project that the target reaches through types and
 definitions, the SHA-256 digest (required to be 64 lowercase hexadecimal
@@ -1193,14 +1263,15 @@ SHA256ShortMsg.rsp, Len = 0), "abc", which pads to one 64-byte block, and a
 one-block and two-block message samples); passing those three digests is a
 startup self-check rather than a proof of FIPS 180-4 equivalence. The check
 enumerates Git-tracked regular files under `lean/AcornVerif/Targets/` and under
-`AcornVerif/Targets/` of any present allowlisted local verification package
-(verifying real repo containment and absence of nested `.git`, and refusing an
-empty targets set), checks all on-disk entries in each present targets directory
+each present allowlisted local verification package's targets directory
+(`AcornContractsVerif/Targets/` for `acorn-contracts-verif`, verifying real
+repo containment and absence of nested `.git`, and refusing an empty targets
+set), checks all on-disk entries in each present targets directory
 directly against the tracked set, admits only tracked regular files ending in
 `.lean` and tracked regular files ending in `.frame`, and requires at least one
 `.frame` file across those directories; any untracked file, non-regular entry,
-subdirectory, symbolic link, or other file under any scanned
-`AcornVerif/Targets/` directory fails it and is named. The check
+subdirectory, symbolic link, or other file under any scanned targets directory
+fails it and is named. The check
 reads declarations
 from compiled modules, never from sources, and running it builds the checking
 program and no module that program reads. So before AcornFrameCheck.imported
@@ -1210,7 +1281,8 @@ shared `lean/AcornTools/Artifacts.lean`, which also backs
 `lean/AcornTools/Boundary/Audit.lean`, `lean/AcornTools/OwnershipAudit.lean`,
 `lean/AcornTools/CollisionAudit.lean`, `lean/AcornTools/ArtifactCache.lean`,
 `lean/AcornTools/Native/Audit.lean` — whose shared admitted IR environment
-feeds `lean/AcornTools/Native/IRCheck.lean` and `lean/AcornTools/Native/Resources.lean` —
+feeds `lean/AcornTools/Native/IRCheck.lean`, `lean/AcornTools/Native/Resources.lean`,
+and `lean/AcornTools/Native/RuntimeResources.lean` —
 `lean/AcornTools/Intent.lean`, and `lean/AcornTools/Theorems.lean`)
 and consumes the admission that call returns.
 AcornFrameCheck.current first admits the Lean sysroot by resolving the expected
@@ -1581,7 +1653,8 @@ all has no verdict of any check.
 
 The path-filtered [host-apps workflow](../.github/workflows/verify-host-apps.yml)
 runs on pull requests whose changed paths match its host-app, local-package
-(`packages/acorn-contracts-exec/**` and `packages/acorn-worlds/**`), tooling, or
+(`packages/acorn-contracts-exec/**`, `packages/acorn-contracts-verif/**`, and
+`packages/acorn-worlds/**`), tooling, or
 CI-package filters (including `lean/ci-packages.pin` and
 `scripts/ci-packages.sh`) on `ubuntu-24.04` with read access to contents only,
 no secrets, no Actions cache, pinned actions/checkout with credentials disabled,
@@ -1940,7 +2013,12 @@ The default targets are the libraries Acorn, AcornVerif, NativeApp, Bootstrap
 and AcornDocument. Together with the extracted local packages under `packages/`
 (`packages/acorn-contracts-exec/`, whose 27 Init-only modules in
 `packages/acorn-contracts-exec/AcornContracts/` are verified by `REGULA_FULL`,
-and `packages/acorn-worlds/`, whose 21 pure world and Microduck protocol modules
+`packages/acorn-contracts-verif/`, whose 33 Layer-0B proof, bridge, Frame-2,
+comparator, composition, wire-codec, and IEEE-754 rounding modules in
+`packages/acorn-contracts-verif/AcornContractsVerif/` are verified by
+`packages/acorn-contracts-verif/`'s own `lake lint` proof verdict and reached
+transitively in `lean/`'s claim cone, and `packages/acorn-worlds/`, whose 21
+pure world and Microduck protocol modules
 in `packages/acorn-worlds/AcornWorlds/` — including the five pure Microduck
 modules Action, Bridge, Decimal, Sensing, and Wire under
 `packages/acorn-worlds/AcornWorlds/Microduck/` — are verified by
@@ -1993,8 +2071,10 @@ isolated from Acorn, NativeApp, Entry and AcornVerif imports by
 The profile is standard-logical: propext, Quot.sound and Classical.choice, and no
 other axiom, for the whole claim. No stricter profile is attainable, because
 Lean's core definitions of binary32 and binary64 arithmetic depend on
-Classical.choice, as does the Mathlib analysis in AcornVerif. One bridge module in
-AcornVerif is the only module the boundary audit admits that imports lean-intent,
+Classical.choice, as does the Mathlib analysis in AcornVerif and
+`packages/acorn-contracts-verif/`. One bridge module in
+`packages/acorn-contracts-verif/` (`AcornContractsVerif.LeanIntentBridge`) is
+the only module the boundary audit admits that imports lean-intent,
 the proof dependency in which the intent records under `AcornVerif.Intent` are
 stated; it depends on nothing beyond Lean's own libraries, and the audit refuses
 a lean-intent import by any other module it admits. Of the tool modules, which it does not admit, only the merge
@@ -2197,7 +2277,7 @@ releases exclusively over Acorn's public binary wire protocol:
   and `Acorn.Wire.SessionClose` over length-prefixed framing with magic
   `Acorn.Wire.wireMagic`.
 - **Proved `Format.Exact` framing, fail-closed rejection, and session invariants:**
-  `AcornVerif.WireCodec` (`lean/AcornVerif/WireCodec.lean`) proves
+  `AcornContractsVerif.WireCodec` (`packages/acorn-contracts-verif/AcornContractsVerif/WireCodec.lean`, namespace `AcornVerif.WireCodec`) proves
   `Acorn.Checkpoint.Format.Exact` (both lawful round-trip and canonical
   uniqueness) and static `Acorn.Wire.maxWireFrameBytes` upper bounds for all
   framed host, agent, and opening message formats
@@ -2226,7 +2306,7 @@ releases exclusively over Acorn's public binary wire protocol:
   `Acorn.Wire.Conformance.Tier0Conformance`) universally over arbitrary wire
   codec and session implementations (containing zero fixtures, zero tests, and
   zero agent runs), proved satisfied by Acorn's executed codec and session in
-  `AcornVerif.WireCodec` (`AcornVerif.WireCodec.acorn_tier0Conformance`).
+  `AcornContractsVerif.WireCodec` (`AcornVerif.WireCodec.acorn_tier0Conformance`).
 - **Compile-time capability-locked binary pipe transport and entry point:**
   `Acorn.Host.Wire.Transport` (`lean/Acorn/Host/Wire/Transport.lean`) and
   `Entry.WireAgent` (`lean/Entry/WireAgent.lean`, executable `wire-agent`)

@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.Perceiving
+public import AcornContractsVerif.Perceiving
 public import AcornVerif.SituatedClass
 
 @[expose] public section

@@ -2,7 +2,7 @@ module
 
 public import AcornVerif.CurrentGridWorld
 public import AcornVerif.CurrentTerrain
-public import AcornVerif.Replay
+public import AcornContractsVerif.Replay
 
 @[expose] public section
 

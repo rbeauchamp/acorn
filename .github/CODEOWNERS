@@ -6,6 +6,7 @@
 /lean/lean-toolchain @rbeauchamp
 /lean/lake-manifest.json @rbeauchamp
 /packages/acorn-contracts-exec/ @rbeauchamp
+/packages/acorn-contracts-verif/ @rbeauchamp
 /packages/acorn-worlds/ @rbeauchamp
 /lean/AcornTools/ @rbeauchamp
 /lean/AcornTools.lean @rbeauchamp
