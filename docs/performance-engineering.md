@@ -99,13 +99,13 @@ guidance. Inspect the generated behavior for the workload being optimized.
   Native arithmetic does not authorize reassociation, fast math, altered NaN
   semantics or replacing a specified numerical recipe with another function.
   [Floating-point numbers](https://lean-lang.org/doc/reference/latest/Basic-Types/Floating-Point-Numbers/).
-  In `lean/Acorn/Encoding.lean`, raw `Binary32` and `Binary64` values stay as
+  In `packages/acorn-contracts-exec/AcornContracts/Encoding.lean`, raw `Binary32` and `Binary64` values stay as
   raw machine words without passing through Lean core's Float32.ofBits or
   Float.ofBits (whose logical models canonicalize NaNs), `Binary32.key` assigns
   both `±0` encodings key `0`, and `Binary32.Finite` and `Binary64.Finite`
   `Decidable` instances apply *UInt32.decLt* and *UInt64.decLt* directly rather
   than *inferInstanceAs* (which Lean v4.36.0 unfolds into `Nat` comparisons).
-  In `lean/Acorn/Arithmetic.lean` and `lean/Acorn/Conversion.lean`, native
+  In `packages/acorn-contracts-exec/AcornContracts/Arithmetic.lean` and `packages/acorn-contracts-exec/AcornContracts/Conversion.lean`, native
   hardware operations may choose NaN sign and payload unlike Lean's
   canonicalizing float model, no FMA or custom native override is used,
   `Conversion.ofInt` converts the integer's magnitude through `UInt64`
@@ -119,7 +119,7 @@ guidance. Inspect the generated behavior for the workload being optimized.
   exponent offset, `897` smallest normal biased exponent, `925`/`926` subnormal
   shifts, `1075` binary64 integer bias, and `1150` normal overflow bound), and
   `Rounding.nearestEven` / `Rounding.wordShift64` isolate nearest-even integer
-  quotient rounding. In `lean/Acorn/Portable.lean`, `Portable.exp` classifies
+  quotient rounding. In `packages/acorn-contracts-exec/AcornContracts/Portable.lean`, `Portable.exp` classifies
   saturation directly and keeps Int32 range reduction scalar by calling
   `Portable.expExponent`, `Portable.expRemainder`, and `Portable.expScaleWord`
   directly—avoiding `Int`, modulo, `Option`, and pair allocations—while the
@@ -129,7 +129,7 @@ guidance. Inspect the generated behavior for the workload being optimized.
   `Portable.ln` maps NaN and negative inputs to positive quiet NaN
   `0x7fc00000`, and `Portable.powLoop` / `Portable.powLoopWord` multiply the
   accumulator before squaring (`Portable.powLoop_zero` returns without reading
-  the base). `Word.multiplyHigh` (`lean/Acorn/Word.lean`) computes the unsigned
+  the base). `Word.multiplyHigh` (`packages/acorn-contracts-exec/AcornContracts/Word.lean`) computes the unsigned
   128-bit high word from four 32-bit `UInt64` limb products (`Word.multiplyHigh_eq_spec`
   against `Word.multiplyHighSpec`).
 - **Storage:** inspect element layout and boxing in large containers. A scalar's
@@ -166,10 +166,10 @@ Shorter elapsed time or lower RSS is not an energy proof.
 
 The current implementation uses optimized native execution and consuming runner
 ownership, but shared arithmetic still crosses word/float representations and
-many numeric fields use generic arrays. See [Arithmetic](../lean/Acorn/Arithmetic.lean),
-[Conversion](../lean/Acorn/Conversion.lean),
+many numeric fields use generic arrays. See [Arithmetic](../packages/acorn-contracts-exec/AcornContracts/Arithmetic.lean),
+[Conversion](../packages/acorn-contracts-exec/AcornContracts/Conversion.lean),
 [State](../lean/Acorn/State.lean) and
-[Attempt](../lean/Acorn/Host/Attempt.lean).
+[Attempt](../packages/acorn-worlds/AcornWorlds/Attempt.lean).
 
 Use workload-specific observations to identify infrastructure worth examining.
 State the measured scope, unresolved costs and relevant implementation contracts.

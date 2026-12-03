@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Interface
+public import AcornContracts.Interface
 public import Acorn.Options
 public import Acorn.Handcrafted.FeatureProfile
 

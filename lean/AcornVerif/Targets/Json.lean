@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Json
+public import AcornContracts.Json
 
 @[expose] public section
 

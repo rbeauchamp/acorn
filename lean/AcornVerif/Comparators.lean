@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Composition
+public import AcornContracts.Composition
 public import AcornVerif.Capacity
 public import AcornVerif.KernelPersistence
 public import AcornVerif.Perceiving

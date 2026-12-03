@@ -26,7 +26,8 @@ on:
       - 'lean/Acorn/Host/Cli.lean'
       - 'lean/Acorn/Host/AgentAdmission.lean'
       - 'lean/Acorn/Host/CheckpointDiagnostic.lean'
-      - 'lean/Acorn/Host/WorldState.lean'
+      - 'packages/acorn-contracts-exec/**'
+      - 'packages/acorn-worlds/**'
       - 'lean/Acorn/Host/Viewer/**'
       - 'lean/Acorn/Host/Microduck/**'
       - 'lean/Acorn/Host/Telemetry/**'
@@ -126,6 +127,12 @@ jobs:
           ./scripts/tracked-files.sh admit-file --clean . \
             lean/lean-toolchain scripts/ci-packages.sh lean/ci-packages.pin \
             lean/no-comments.pin scripts/shellcheck.sh scripts/shellcheck.pin
+          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives; do
+            if [[ -d "packages/$pkg" && ! -L "packages/$pkg" ]]; then
+              ./scripts/tracked-files.sh admit-file --clean . \
+                "packages/$pkg/lakefile.toml" "packages/$pkg/lake-manifest.json" "packages/$pkg/lean-toolchain"
+            fi
+          done
           ./scripts/tracked-files.sh admit-lake-dirs --clean --workspace lean .
           toolchain=$(tr -d ' \t\r\n' < lean/lean-toolchain)
           if [[ -z "$toolchain" ]]; then
@@ -133,6 +140,11 @@ jobs:
             exit 1
           fi
           mkdir -p lean/.lake/packages lean/.lake/build
+          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives; do
+            if [[ -d "packages/$pkg" && ! -L "packages/$pkg" ]]; then
+              mkdir -p "packages/$pkg/.lake/build"
+            fi
+          done
           (
             mb_rc=0
             GH_TOKEN="$mb_token" timeout --signal=KILL 300s \

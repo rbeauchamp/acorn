@@ -1,6 +1,6 @@
 module
 
-public import Acorn.FeatureConstants
+public import AcornContracts.FeatureConstants
 public import Acorn.SwiftTd
 public import AcornVerif.CurrentCreditHorizon
 public import AcornVerif.CurrentLearnerStep

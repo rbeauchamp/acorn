@@ -162,7 +162,7 @@ def priorArtTexts (reviewText design frontier : String) : IO Unit := do
   refutations (← visible frontier)
     (fun line => line.startsWith "## RQ" && (line.drop 5).toString.toList.head?.any Char.isDigit)
 
-private def selectionModules : IO (Array Lean.Name) := do
+def selectionModules : IO (Array Lean.Name) := do
   AcornTrackedFiles.ensureRegularDir "." "lean"
   let cwd ← IO.Process.getCurrentDir
   try

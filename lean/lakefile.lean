@@ -123,6 +123,9 @@ def nativeFloatFlags : Array String := #["-ffp-contract=off", "-fno-fast-math"]
 def checkpointFlags : Array String := #["-std=c11", "-D_POSIX_C_SOURCE=200809L", "-D_DARWIN_C_SOURCE",
   "-Wall", "-Wextra", "-Werror", "-pedantic", "-O2"]
 
+def localExecutingPackageDirs : Array String :=
+  #["acorn-contracts-exec", "acorn-worlds", "acorn-primitives"]
+
 def nativeSources (root : System.FilePath) : IO (Array System.FilePath) := do
   let mut files := #[]
   for rel in ← trackedEntriesIn root "lean/" do
@@ -130,6 +133,16 @@ def nativeSources (root : System.FilePath) : IO (Array System.FilePath) := do
     if path.extension == some "lean" || path.extension == some "c" ||
         rel == "lean-toolchain" || rel == "lake-manifest.json" then
       files := files.push path
+  let repoRoot := root / ".."
+  for pkgDir in localExecutingPackageDirs do
+    let pkgPath := repoRoot / "packages" / pkgDir
+    if ← pkgPath.isDir then
+      let prefixStr := s!"packages/{pkgDir}/"
+      for rel in ← trackedEntriesIn pkgPath prefixStr do
+        let path := pkgPath / rel
+        if path.extension == some "lean" || path.extension == some "c" ||
+            rel == "lakefile.toml" || rel == "lean-toolchain" || rel == "lake-manifest.json" then
+          files := files.push path
   return files.qsort (fun left right => left.toString < right.toString)
 
 def nativeDigests (paths : Array System.FilePath) : IO (Array (System.FilePath × String)) := do
@@ -415,6 +428,10 @@ script intentLibraries do
     return 1
   IO.println (Lean.toJson (libraries.map (·.toString false))).compress
   return 0
+
+require «acorn-contracts-exec» from "../packages/acorn-contracts-exec"
+
+require «acorn-worlds» from "../packages/acorn-worlds"
 
 require mathlib from git
   "https://github.com/leanprover-community/mathlib4" @ "v4.36.0"

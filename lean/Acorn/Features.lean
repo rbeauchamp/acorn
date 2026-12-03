@@ -1,6 +1,6 @@
 module
 
-public import Acorn.InterfaceTypes
+public import AcornContracts.InterfaceTypes
 public import Acorn.SwiftTd
 
 @[expose] public section

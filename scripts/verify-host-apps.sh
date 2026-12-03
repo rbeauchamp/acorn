@@ -102,6 +102,14 @@ verify_host_apps_no_comments() {
     {
       "dir": "lean",
       "lakeArgs": ["-f", "lakefile.lean", "--offline", "--no-cache"]
+    },
+    {
+      "dir": "packages/acorn-contracts-exec",
+      "lakeArgs": ["-f", "lakefile.toml", "--offline", "--no-cache"]
+    },
+    {
+      "dir": "packages/acorn-worlds",
+      "lakeArgs": ["-f", "lakefile.toml", "--offline", "--no-cache"]
     }
   ],
   "exclude": [

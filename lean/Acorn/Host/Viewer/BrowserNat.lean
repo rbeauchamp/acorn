@@ -1,7 +1,7 @@
 module
 
 public import Acorn.Lifetime
-public import Acorn.Host.WorldState
+public import AcornWorlds.WorldState
 
 @[expose] public section
 

@@ -61,8 +61,8 @@ assumed and UNKNOWN. The theorems named here are in
 [the runner proofs](../../../lean/AcornVerif/CurrentRunner.lean) unless another
 owner is named, and concern the executed definitions of
 [the comparator](../../../lean/Acorn/Host/Baseline.lean),
-[the attempt](../../../lean/Acorn/Host/Attempt.lean) and
-[the campaign](../../../lean/Acorn/Host/Campaign.lean).
+[the attempt](../../../packages/acorn-worlds/AcornWorlds/Attempt.lean) and
+[the campaign](../../../packages/acorn-worlds/AcornWorlds/Campaign.lean).
 
 1. **The comparator's action law.** *Machine-checked, under one assumption.*
    The comparator's action is `baselineAction`, a function of its stream and of

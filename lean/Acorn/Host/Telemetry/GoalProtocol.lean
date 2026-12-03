@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Host.Task
+public import AcornWorlds.Task
 
 @[expose] public section
 

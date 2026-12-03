@@ -2,7 +2,7 @@ module
 
 public import Lean
 import AcornDocument
-import Acorn.Digits
+import AcornContracts.Digits
 import Acorn.Host.Telemetry.CoreTelemetry
 import AcornTools.Artifacts
 import AcornTools.ModuleInventory

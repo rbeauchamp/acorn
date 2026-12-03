@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Digits
+public import AcornContracts.Digits
 public import Acorn.FeatureReferences
 public import Acorn.Host.GridBridge
 

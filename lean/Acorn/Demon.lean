@@ -1,7 +1,7 @@
 module
 
 public import Acorn.FeatureReferences
-public import Acorn.SignalValues
+public import AcornContracts.SignalValues
 
 @[expose] public section
 

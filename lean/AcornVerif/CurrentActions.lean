@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Host.WorldDynamics
+public import AcornWorlds.WorldDynamics
 public import AcornVerif.CurrentTerrain
 
 @[expose] public section

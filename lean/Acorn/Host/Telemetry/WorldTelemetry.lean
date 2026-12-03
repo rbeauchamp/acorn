@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Host.Attempt
+public import AcornWorlds.Attempt
 public import Acorn.Host.Telemetry.TelemetryValue
 
 @[expose] public section

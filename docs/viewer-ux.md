@@ -642,7 +642,7 @@ What each panel must show. How it draws it is the code's.
   `gx, gy` so a human can place the marker, while the agent receives only the
   declared task relation (displacement and distance) and neither absolute target
   coordinates nor its own position (the
-  [`Observation` interface](../lean/Acorn/Host/Observation.lean)). Night dims the
+  [`Observation` interface](../packages/acorn-worlds/AcornWorlds/Observation.lean)). Night dims the
   view with a translucent blue tint, deeper at midnight. Night is the world's:
   both `ServerView` and `StageBmp` evaluate the integer program
   `BrowserNat.dayPhase` directly in Lean, whose integer semantics is proved equal

@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Host.WorldObservation
+public import AcornWorlds.WorldObservation
 public import AcornVerif.CurrentTerrain
 public import AcornVerif.CurrentActions
 public import AcornVerif.CurrentCoordinateRounding

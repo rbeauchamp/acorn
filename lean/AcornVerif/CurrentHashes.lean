@@ -2,8 +2,8 @@ module
 
 public import Acorn.Features
 public import Acorn.Host.AgentConstruction
-public import Acorn.Host.Task
-public import Acorn.Host.Terrain
+public import AcornWorlds.Task
+public import AcornWorlds.Terrain
 
 @[expose] public section
 

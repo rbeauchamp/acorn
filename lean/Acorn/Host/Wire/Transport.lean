@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Wire.Session
+public import AcornContracts.Wire.Session
 public import Acorn.Host.Forever
 public import Acorn.Handcrafted.Agent
 

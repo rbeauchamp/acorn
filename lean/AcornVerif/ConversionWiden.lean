@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Conversion
+public import AcornContracts.Conversion
 import all Init.Data.UInt.Log2
 import all Init.Data.Fin.Log2
 

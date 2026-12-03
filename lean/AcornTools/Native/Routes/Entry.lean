@@ -58,7 +58,7 @@ def routes : Array RouteSpec := #[
       .decl `Acorn.Host.World.initial,
       .decl `Acorn.Host.World.advanceActions,
       .decl `Acorn.Host.World.observe] },
-  { owner := `Acorn.Host.CertificateDriver,
+  { owner := `AcornWorlds.CertificateDriver,
     subject := .logical `Acorn.Host.CertificateDriver.execute,
     calls := #[
       .decl `Acorn.Host.WorldConfig.standard,
@@ -66,13 +66,13 @@ def routes : Array RouteSpec := #[
       .decl `Acorn.Host.standardCurriculum,
       .decl `Acorn.Host.CertificateDriver.certifyReach,
       .decl `Acorn.Host.CertificateDriver.certifyItem] },
-  { owner := `Acorn.Host.CertificateDriver,
+  { owner := `AcornWorlds.CertificateDriver,
     subject := .logical `Acorn.Host.CertificateDriver.certifyReach,
     calls := #[
       .decl `Acorn.Host.ReplayCertificate.check,
       .decl `Acorn.Host.BlockedCertificate.check,
       .decl `Acorn.Host.BlockedCertificate.check] },
-  { owner := `Acorn.Host.CertificateDriver,
+  { owner := `AcornWorlds.CertificateDriver,
     subject := .logical `Acorn.Host.CertificateDriver.certifyItem,
     calls := #[
       .decl `Acorn.Host.StanceCertificate.check,

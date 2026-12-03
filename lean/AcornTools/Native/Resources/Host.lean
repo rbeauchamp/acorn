@@ -14,7 +14,7 @@ open Lean
 ]
 
 @[expose] public def reviewedNonNumericalInitializers : List (Name × Name) := [
-  (`Acorn.Host.Geometry, `Acorn.Host.RawWorldConfig.maxSide)
+  (`AcornWorlds.Geometry, `Acorn.Host.RawWorldConfig.maxSide)
 ]
 
 end AcornNativeResourceAudit.Host

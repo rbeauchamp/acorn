@@ -2,7 +2,7 @@ module
 
 public import Acorn.Host.Viewer.Line
 public import Acorn.Host.Viewer.Admission
-public import Acorn.Json
+public import AcornContracts.Json
 
 @[expose] public section
 

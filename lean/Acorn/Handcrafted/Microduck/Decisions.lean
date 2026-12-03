@@ -4,8 +4,8 @@ public import Regula.Contract
 public import Regula.Decision
 import all Regula.Contract
 public import Acorn.Handcrafted.Microduck
-public import Acorn.Host.Microduck.Bridge
-public import Acorn.Host.Microduck.Wire
+public import AcornWorlds.Microduck.Bridge
+public import AcornWorlds.Microduck.Wire
 
 @[expose] public section
 
