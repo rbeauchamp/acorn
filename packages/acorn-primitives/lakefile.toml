@@ -28,6 +28,7 @@ name = "AcornPrimitives"
 roots = []
 globs = [
   "AcornPrimitives.Agreement",
+  "AcornPrimitives.AmortizedPlanner",
   "AcornPrimitives.Average",
   "AcornPrimitives.CompactTrunk",
   "AcornPrimitives.Control",
@@ -41,6 +42,7 @@ globs = [
   "AcornPrimitives.FeatureReferences",
   "AcornPrimitives.FeatureRefresh",
   "AcornPrimitives.Features",
+  "AcornPrimitives.LatentActionModel",
   "AcornPrimitives.Lifetime",
   "AcornPrimitives.Models",
   "AcornPrimitives.Options",
