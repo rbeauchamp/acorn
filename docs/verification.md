@@ -758,7 +758,9 @@ manifest-lock, 5-artifact `module` closure, and proof/tooling package isolation
 (`AcornArtifacts.execPackageImportAllowed`). In `lean/AcornTools/Native/Audit.lean`,
 semantic route, closure, and self tail-jump admission runs through
 `lean/AcornTools/Native/IRCheck.lean` (`AcornNativeIRCheck`) over typed domain
-shards in `lean/AcornTools/Native/Routes/*.lean` (aggregated by
+shards in `lean/AcornTools/Native/Routes/*.lean` (including
+`lean/AcornTools/Native/Routes/Codecs.lean`, adding 19 ordered IR+C codec/wire
+routes and 7 bounded codec/wire self tail-jump checks, aggregated by
 `lean/AcornTools/Native/Routes.lean` and verified fail-closed for shard
 completeness via `AcornModuleInventory.checkShardsCoveredPure`): walking
 `Lean.IR.FnBody` in emission order to enforce ordered subsequence presence and
@@ -811,6 +813,38 @@ corresponding `static` scalar or object declaration, or an eager initializer
 assignment with matching IR) and re-check scalar types
 against IR; the `4096` extraction fuel bounds the extractor only and never serves
 as a claimed program execution bound. Primitive IEEE interpretation remains a native assumption.
+
+Alongside `AcornNativeResourceAudit.auditLoaded`, `lean/AcornTools/Native/Audit.lean`
+invokes `AcornNativeRuntimeResources.auditLoaded`
+(`lean/AcornTools/Native/RuntimeResources.lean`) over the same admitted IR
+environment and verified emitted `.c` files across all executing packages
+(both default and `host-apps` modes). `AcornTools.Native.RuntimeResources`
+extracts exhaustive static `IRMetrics` across all `Lean.IR.Expr` and
+`Lean.IR.FnBody` constructors with memoized join-point resolution and 64-bit
+*lean.h* object sizing, enforces universal per-*fdecl* IR-vs-emitted-C
+correspondence (`checkCEmitCorrespondence`), classifies every executing module
+into a closed package bucket (`ExecPackageBucket`, failing closed on unknown or
+missing package owners) with per-package CPU and heap ceilings (`PackageBudget`),
+enforces zero `.extern` in executing modules, closed pure-C runtime and
+concurrency-owner allowlists, a global ban on panic/debug/sharecommon/ptr-addr C
+primitives, and total Kosaraju mutual-recursion SCC detection against a closed
+exact-set allowlist, audits a 46-entry Layer 0A codec, wire, checkpoint, and
+transport IR+C root inventory (`codecRoots`), and runs `auditCostedPureWrappers`
+over executing `CostedWith`/`Costed`/`ExactCodec`/`StatefulContract`
+declarations to refuse zero-cost `CostedWith.pure`/`CostedWith.mk` wrappers
+hiding non-trivial compiled IR. Paired Layer 0A codec contracts in
+`packages/acorn-contracts-exec/AcornContracts/Codec.lean`,
+`packages/acorn-contracts-exec/AcornContracts/Format.lean`, and
+`packages/acorn-contracts-exec/AcornContracts/Wire/Codec.lean` add
+`CodecResourceBounds` (`maxBytes ≤ maxHeapBytes`, `maxBytes ≤ maxEncodeSteps`,
+`maxBytes ≤ maxDecodeSteps`, with combinators sizing heap via `listByteHeapBytes`),
+`Codec.BoundedCanonical`, `Format.BoundedExact`, `Format.boundedList`,
+fuel-capped `Format.naturalBounded`, and wire/framed `BoundedExact` proofs.
+As an explicit TCB boundary, `IRMetrics` bounds static per-invocation IR
+operations and 64-bit *lean.h* object/byte allocations rather than physical
+hardware wall-clock or RSS, and dynamic `List`/`Array` allocations inside `Init`
+helpers remain proportional to proved `Format.BoundedExact` bounds rather than
+separately instrumented inside the `Init` C runtime.
 
 Native build provenance embeds source, toolchain, and audit identifiers into
 `NativeApp` (`lean/NativeApp/Build.lean`), which is a build/OS bootstrap
@@ -1211,7 +1245,8 @@ shared `lean/AcornTools/Artifacts.lean`, which also backs
 `lean/AcornTools/Boundary/Audit.lean`, `lean/AcornTools/OwnershipAudit.lean`,
 `lean/AcornTools/CollisionAudit.lean`, `lean/AcornTools/ArtifactCache.lean`,
 `lean/AcornTools/Native/Audit.lean` — whose shared admitted IR environment
-feeds `lean/AcornTools/Native/IRCheck.lean` and `lean/AcornTools/Native/Resources.lean` —
+feeds `lean/AcornTools/Native/IRCheck.lean`, `lean/AcornTools/Native/Resources.lean`,
+and `lean/AcornTools/Native/RuntimeResources.lean` —
 `lean/AcornTools/Intent.lean`, and `lean/AcornTools/Theorems.lean`)
 and consumes the admission that call returns.
 AcornFrameCheck.current first admits the Lean sysroot by resolving the expected
