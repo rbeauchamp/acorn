@@ -20,7 +20,6 @@ open AcornVerif.CurrentPortable AcornVerif.PortableErrorBase
 open AcornVerif.PortableExpError AcornVerif.PortableActivationError
 
 namespace AcornVerif.V2.DiagonalRtu
-local notation "R64" x:arg => (numerical64 x : ℝ)
 noncomputable def realNu (nuLog : ℝ) : ℝ := Real.exp nuLog
 noncomputable def realTheta (thetaLog : ℝ) : ℝ := Real.exp thetaLog
 noncomputable def realR (nuLog : ℝ) : ℝ := Real.exp (-realNu nuLog)
@@ -380,35 +379,42 @@ private theorem abs_tri {x y z a b : ℝ} (h1 : |x - y| ≤ a) (h2 : |y - z| ≤
 private theorem sqrt_le_two {m : ℝ} (h : m ≤ 4) : Real.sqrt m ≤ 2 := by
   rw [← Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 2)]; exact Real.sqrt_le_sqrt (by linarith)
 private theorem b64_add_err (a b : Binary64) (ha : a.Finite) (hb : b.Finite) (va vb ea eb : ℝ)
-    (hea : |(R64 a) - va| ≤ ea) (heb : |(R64 b) - vb| ≤ eb)
-    (hdom : |(R64 a) + (R64 b)| ≤ 65536) :
-    (a.add b).Finite ∧ |(R64 (a.add b)) - (va + vb)| ≤ ea + eb + 1 / 137438953472 := by
+    (hea : |((numerical64 a : ℝ)) - va| ≤ ea) (heb : |((numerical64 b : ℝ)) - vb| ≤ eb)
+    (hdom : |((numerical64 a : ℝ)) + ((numerical64 b : ℝ))| ≤ 65536) :
+    (a.add b).Finite ∧ |((numerical64 (a.add b) : ℝ)) - (va + vb)| ≤ ea + eb + 1 / 137438953472 :=
+      by
   have hp := binary64_add_finite_error a b ha hb
     (real_abs_le_rat (by simpa [Rat.cast_add] using hdom))
-  have hr : |(R64 (a.add b)) - ((R64 a) + (R64 b))| ≤ 1 / 137438953472 := by
+  have hr : |((numerical64 (a.add b) : ℝ)) - (((numerical64 a : ℝ)) + ((numerical64 b : ℝ)))| ≤
+    1 / 137438953472 := by
     have := rat_abs_le hp.2; simpa [Rat.cast_sub, Rat.cast_add] using this
   refine ⟨hp.1, ?_⟩; rw [abs_le] at hea heb hr ⊢; constructor <;> linarith
 private theorem b64_sub_err (a b : Binary64) (ha : a.Finite) (hb : b.Finite) (va vb ea eb : ℝ)
-    (hea : |(R64 a) - va| ≤ ea) (heb : |(R64 b) - vb| ≤ eb)
-    (hdom : |(R64 a) - (R64 b)| ≤ 65536) :
-    (a.sub b).Finite ∧ |(R64 (a.sub b)) - (va - vb)| ≤ ea + eb + 1 / 137438953472 := by
+    (hea : |((numerical64 a : ℝ)) - va| ≤ ea) (heb : |((numerical64 b : ℝ)) - vb| ≤ eb)
+    (hdom : |((numerical64 a : ℝ)) - ((numerical64 b : ℝ))| ≤ 65536) :
+    (a.sub b).Finite ∧ |((numerical64 (a.sub b) : ℝ)) - (va - vb)| ≤ ea + eb + 1 / 137438953472 :=
+      by
   have hp := binary64_sub_finite_error a b ha hb
     (real_abs_le_rat (by simpa [Rat.cast_sub] using hdom))
-  have hr : |(R64 (a.sub b)) - ((R64 a) - (R64 b))| ≤ 1 / 137438953472 := by
+  have hr : |((numerical64 (a.sub b) : ℝ)) - (((numerical64 a : ℝ)) - ((numerical64 b : ℝ)))| ≤
+    1 / 137438953472 := by
     have := rat_abs_le hp.2; simpa [Rat.cast_sub] using this
   refine ⟨hp.1, ?_⟩; rw [abs_le] at hea heb hr ⊢; constructor <;> linarith
 private theorem b64_mul_err (a b : Binary64) (ha : a.Finite) (hb : b.Finite) (va vb ea eb : ℝ)
-    (hea : |(R64 a) - va| ≤ ea) (heb : |(R64 b) - vb| ≤ eb)
-    (hdom : |(R64 a) * (R64 b)| ≤ 65536) :
-    (a.mul b).Finite ∧ |(R64 (a.mul b)) - va * vb| ≤
+    (hea : |((numerical64 a : ℝ)) - va| ≤ ea) (heb : |((numerical64 b : ℝ)) - vb| ≤ eb)
+    (hdom : |((numerical64 a : ℝ)) * ((numerical64 b : ℝ))| ≤ 65536) :
+    (a.mul b).Finite ∧ |((numerical64 (a.mul b) : ℝ)) - va * vb| ≤
       |va| * eb + |vb| * ea + ea * eb + 1 / 137438953472 := by
   have hp := binary64_mul_finite_error a b ha hb
     (real_abs_le_rat (by simpa [Rat.cast_mul] using hdom))
-  have hr : |(R64 (a.mul b)) - (R64 a) * (R64 b)| ≤ 1 / 137438953472 := by
+  have hr : |((numerical64 (a.mul b) : ℝ)) - ((numerical64 a : ℝ)) * ((numerical64 b : ℝ))| ≤
+    1 / 137438953472 := by
     have := rat_abs_le hp.2; simpa [Rat.cast_sub, Rat.cast_mul] using this
-  have h1 : |(R64 a) * (R64 b) - va * vb| ≤ |va| * eb + |vb| * ea + ea * eb := by
-    set da := (R64 a) - va; set db := (R64 b) - vb
-    rw [show (R64 a) * (R64 b) - va * vb = va * db + vb * da + da * db by dsimp [da, db]; ring]
+  have h1 : |((numerical64 a : ℝ)) * ((numerical64 b : ℝ)) - va * vb| ≤
+    |va| * eb + |vb| * ea + ea * eb := by
+    set da := ((numerical64 a : ℝ)) - va; set db := ((numerical64 b : ℝ)) - vb
+    rw [show ((numerical64 a : ℝ)) * ((numerical64 b : ℝ)) - va * vb =
+      va * db + vb * da + da * db by dsimp [da, db]; ring]
     have t1 := abs_add_le (va * db + vb * da) (da * db); have t2 := abs_add_le (va * db) (vb * da)
     rw [abs_mul] at t1; rw [abs_mul, abs_mul] at t2
     linarith [mul_le_mul_of_nonneg_left heb (abs_nonneg va),
@@ -416,33 +422,44 @@ private theorem b64_mul_err (a b : Binary64) (ha : a.Finite) (hb : b.Finite) (va
       mul_le_mul hea heb (abs_nonneg db) (le_trans (abs_nonneg da) hea)]
   exact ⟨hp.1, by linarith [abs_tri hr h1]⟩
 private theorem b64_mul_self (a b : Binary64) (ha : a.Finite) (hb : b.Finite)
-    (hdom : |(R64 a) * (R64 b)| ≤ 65536) :
-    (a.mul b).Finite ∧ |(R64 (a.mul b)) - (R64 a) * (R64 b)| ≤ 1 / 137438953472 := by
-  have h := b64_mul_err a b ha hb (R64 a) (R64 b) 0 0 (by simp) (by simp) hdom
+    (hdom : |((numerical64 a : ℝ)) * ((numerical64 b : ℝ))| ≤ 65536) :
+    (a.mul b).Finite ∧
+      |((numerical64 (a.mul b) : ℝ)) - ((numerical64 a : ℝ)) * ((numerical64 b : ℝ))| ≤
+      1 / 137438953472 := by
+  have h :=
+    b64_mul_err a b ha hb ((numerical64 a : ℝ)) ((numerical64 b : ℝ)) 0 0 (by simp) (by simp) hdom
   exact ⟨h.1, by simpa using h.2⟩
 private theorem cody_waite_sub_err (x cHi cLo : Binary64) (k : Int)
     (hxF : x.Finite) (hHiF : cHi.Finite) (hLoF : cLo.Finite) (hkAbs : k.natAbs < 2 ^ 53)
-    (hB1 : |(k : ℝ) * (R64 cHi)| ≤ 65536) (hB2 : |(R64 x) - (k : ℝ) * (R64 cHi)| ≤ 65530)
-    (hB3 : |(k : ℝ) * (R64 cLo)| ≤ 1) :
+    (hB1 : |(k : ℝ) * ((numerical64 cHi : ℝ))| ≤
+      65536) (hB2 : |((numerical64 x : ℝ)) - (k : ℝ) * ((numerical64 cHi : ℝ))| ≤ 65530)
+    (hB3 : |(k : ℝ) * ((numerical64 cLo : ℝ))| ≤ 1) :
     let sc := Conversion.ofInt k
     ((x.sub (sc.mul cHi)).sub (sc.mul cLo)).Finite ∧
-      |(R64 ((x.sub (sc.mul cHi)).sub (sc.mul cLo))) -
-        ((R64 x) - (k : ℝ) * ((R64 cHi) + (R64 cLo)))| ≤ 4 / 137438953472 := by
+      |((numerical64 ((x.sub (sc.mul cHi)).sub (sc.mul cLo)) : ℝ)) -
+        (((numerical64 x : ℝ)) - (k : ℝ) * (((numerical64 cHi : ℝ)) + ((numerical64 cLo : ℝ))))| ≤
+          4 / 137438953472 := by
   set sc := Conversion.ofInt k; have hscF := ofInt_finite k hkAbs
-  have hscV : (R64 sc) = (k : ℝ) := by rw [numerical64_ofInt k hkAbs]; push_cast; rfl
+  have hscV : ((numerical64 sc : ℝ)) = (k : ℝ) := by rw [numerical64_ofInt k hkAbs]; push_cast; rfl
   have hHiM := b64_mul_self sc cHi hscF hHiF (by rw [hscV]; exact hB1); rw [hscV] at hHiM
-  have hMid := b64_sub_err x (sc.mul cHi) hxF hHiM.1 (R64 x) ((k : ℝ) * (R64 cHi)) 0
+  have hMid :=
+    b64_sub_err x (sc.mul cHi) hxF hHiM.1 ((numerical64 x : ℝ)) ((k : ℝ) *
+    ((numerical64 cHi : ℝ))) 0
     (1 / 137438953472) (by simp) hHiM.2
     (by have := abs_le.mp hHiM.2; have := abs_le.mp hB2; rw [abs_le]; constructor <;> linarith)
   have hLoM := b64_mul_self sc cLo hscF hLoF (by rw [hscV]; linarith); rw [hscV] at hLoM
   have hRem := b64_sub_err (x.sub (sc.mul cHi)) (sc.mul cLo) hMid.1 hLoM.1
-    ((R64 x) - (k : ℝ) * (R64 cHi)) ((k : ℝ) * (R64 cLo)) (2 / 137438953472) (1 / 137438953472)
+    (((numerical64 x : ℝ)) -
+      (k : ℝ) * ((numerical64 cHi : ℝ))) ((k : ℝ) *
+      ((numerical64 cLo : ℝ))) (2 / 137438953472) (1 / 137438953472)
     (le_trans hMid.2 (by norm_num)) hLoM.2
     (by have := abs_le.mp hMid.2; have := abs_le.mp hLoM.2; have := abs_le.mp hB2
         have := abs_le.mp hB3; rw [abs_le]; constructor <;> linarith)
   refine ⟨hRem.1, ?_⟩; have h1 := hRem.2
-  rw [show (R64 x) - (k : ℝ) * (R64 cHi) - (k : ℝ) * (R64 cLo) =
-    (R64 x) - (k : ℝ) * ((R64 cHi) + (R64 cLo)) by ring] at h1; linarith
+  rw [show ((numerical64 x : ℝ)) - (k : ℝ) * ((numerical64 cHi : ℝ)) -
+    (k : ℝ) * ((numerical64 cLo : ℝ)) =
+    ((numerical64 x : ℝ)) - (k : ℝ) * (((numerical64 cHi : ℝ)) +
+      ((numerical64 cLo : ℝ))) by ring] at h1; linarith
 private theorem b64q (x : Binary64) {q : ℚ} (s m : ℚ) (e : Int)
     (h1 : numerical64 x = s * m * (2 : ℚ) ^ e) (h2 : s * m * (2 : ℚ) ^ e = q) :
     numerical64 x = q := h1.trans h2
@@ -463,8 +480,9 @@ private theorem piHalfLo_val :
     numerical64 piHalfLo = 4701928774853425 * (2 : ℚ) ^ (-86 : Int) :=
   b64q _ 1 4701928774853425 (-86) rfl (by ring)
 private theorem piHalf_constants_error :
-    |(R64 piHalfHi) + (R64 piHalfLo) - Real.pi / 2| ≤ (2 : ℝ) ^ (-66 : Int) ∧
-    |(R64 twoOverPi) - 2 / Real.pi| ≤ (2 : ℝ) ^ (-53 : Int) := by
+    |((numerical64 piHalfHi : ℝ)) + ((numerical64 piHalfLo : ℝ)) - Real.pi / 2| ≤
+      (2 : ℝ) ^ (-66 : Int) ∧
+    |((numerical64 twoOverPi : ℝ)) - 2 / Real.pi| ≤ (2 : ℝ) ^ (-53 : Int) := by
   have hpiLo := Real.pi_gt_d20; have hpiHi := Real.pi_lt_d20
   rw [piHalfHi_val, piHalfLo_val, twoOverPi_val]; push_cast
   refine ⟨by rw [abs_le]; constructor <;> linarith, ?_⟩
@@ -513,8 +531,8 @@ private theorem scale_unit_exact (y : Binary64) (exponent : Int)
 theorem expWide64_rel_error (wide : Binary64) (hfin : wide.Finite)
     (hlo : -104 ≤ numerical64 wide) (hhi : numerical64 wide ≤ 89) :
     (expWide64 wide).Finite ∧ 0 < numerical64 (expWide64 wide) ∧
-      |(R64 (expWide64 wide)) - Real.exp (R64 wide)| ≤
-        (1 / 1000000000 : ℝ) * Real.exp (R64 wide) := by
+      |((numerical64 (expWide64 wide) : ℝ)) - Real.exp ((numerical64 wide : ℝ))| ≤
+        (1 / 1000000000 : ℝ) * Real.exp ((numerical64 wide : ℝ)) := by
   rw [expWide64_in_range wide (binary64_finite_not_nan wide hfin)
     (by rw [numerical64_less _ _ hfin (by decide),
           b64q expWideMax64 1 6157265115545600 (-43) rfl (by norm_num : _ = (700 : ℚ)),
@@ -524,7 +542,7 @@ theorem expWide64_rel_error (wide : Binary64) (hfin : wide.Finite)
           decide_eq_true_eq]; linarith)]
   have hred := expReduce_contract wide hfin hlo hhi
   set k : Int := (Portable.expReduce wide).1; set r : Binary64 := (Portable.expReduce wide).2
-  have hrBdR : |(R64 r)| ≤ 349 / 1000 := by
+  have hrBdR : |((numerical64 r : ℝ))| ≤ 349 / 1000 := by
     have := rat_abs_le hred.2.2.2.1; norm_num at this; exact this
   have hrDef : r = (wide.sub ((Conversion.ofInt k).mul Portable.ln2Hi)).sub
       ((Conversion.ofInt k).mul Portable.ln2Lo) := by
@@ -532,11 +550,13 @@ theorem expWide64_rel_error (wide : Binary64) (hfin : wide.Finite)
       Conversion.ofI32Word_eq]
   have hkR : |(k : ℝ)| ≤ 151 := by
     rw [abs_le]; exact ⟨by exact_mod_cast hred.1, by exact_mod_cast (by omega : k ≤ 151)⟩
-  have hWideR : |(R64 wide)| ≤ 104 := by
+  have hWideR : |((numerical64 wide : ℝ))| ≤ 104 := by
     have h1 := rat_le_real hlo; have h2 := rat_le_real hhi; norm_num at h1 h2
     rw [abs_le]; constructor <;> linarith
-  have hHiR : (R64 Portable.ln2Hi) = 2977044471 / 4294967296 := by rw [ln2Hi_value]; push_cast; rfl
-  have hLoR : (R64 Portable.ln2Lo) = 7382048951581815 / 38685626227668133590597632 := by
+  have hHiR : ((numerical64 Portable.ln2Hi : ℝ)) = 2977044471 / 4294967296 := by
+    rw [ln2Hi_value]; push_cast; rfl
+  have hLoR : ((numerical64 Portable.ln2Lo : ℝ)) = 7382048951581815 / 38685626227668133590597632 :=
+    by
     rw [ln2Lo_value]; push_cast; rfl
   have hCW := cody_waite_sub_err wide Portable.ln2Hi Portable.ln2Lo k hfin (by decide) (by decide)
     (by omega)
@@ -544,10 +564,11 @@ theorem expWide64_rel_error (wide : Binary64) (hfin : wide.Finite)
     (by rw [hHiR]; have := abs_le.mp hWideR; have := abs_le.mp hkR
         rw [abs_le]; constructor <;> nlinarith)
     (by rw [hLoR, abs_mul]; norm_num; linarith [hkR])
-  set r0 : ℝ := (R64 wide) - (k : ℝ) * Real.log 2
-  have hrErr : |(R64 r) - r0| ≤ 1 / 10000000000 := by
+  set r0 : ℝ := ((numerical64 wide : ℝ)) - (k : ℝ) * Real.log 2
+  have hrErr : |((numerical64 r : ℝ)) - r0| ≤ 1 / 10000000000 := by
     rw [hrDef]; dsimp only at hCW
-    have hLn : |(k : ℝ) * ((R64 Portable.ln2Hi) + (R64 Portable.ln2Lo)) - (k : ℝ) * Real.log 2| ≤
+    have hLn : |(k : ℝ) * (((numerical64 Portable.ln2Hi : ℝ)) +
+      ((numerical64 Portable.ln2Lo : ℝ))) - (k : ℝ) * Real.log 2| ≤
         1 / 1000000000000 := by
       rw [← mul_sub, abs_mul]
       exact le_trans (mul_le_mul hkR ln2_constants_error (abs_nonneg _) (by norm_num)) (by norm_num)
@@ -558,7 +579,7 @@ theorem expWide64_rel_error (wide : Binary64) (hfin : wide.Finite)
   have hScale := expScale_wide_exact (Portable.expSeries r) k hWords.1 hWords.2.1 hred.1 hred.2.1
   refine ⟨hScale.1, by rw [hScale.2]
                        exact mul_pos (by linarith [hSerC.2.1]) (zpow_pos (by norm_num) _), ?_⟩
-  set δ : ℝ := (R64 r) - r0
+  set δ : ℝ := ((numerical64 r : ℝ)) - r0
   have hDelta : |Real.exp δ - 1| ≤ 2 / 10000000000 := by
     have hbd := Real.exp_bound (le_trans hrErr (by norm_num : (1 / 10000000000 : ℝ) ≤ 1))
       (by decide : 0 < 1)
@@ -569,13 +590,14 @@ theorem expWide64_rel_error (wide : Binary64) (hfin : wide.Finite)
     have hb : -(35 / 100 : ℝ) ≤ r0 := by rw [abs_le] at hrBdR hrErr; linarith
     linarith [Real.exp_le_exp.mpr hb, Real.add_one_le_exp (-(35 / 100 : ℝ))]
   have h2k : (0 : ℝ) < (2 : ℝ) ^ k := zpow_pos (by norm_num) k
-  rw [show (R64 ((Portable.expSeries r).mul (Portable.powerOfTwo k))) =
-        (R64 (Portable.expSeries r)) * (2 : ℝ) ^ k by rw [hScale.2]; push_cast; rfl,
-    show Real.exp (R64 wide) = Real.exp r0 * (2 : ℝ) ^ k by
+  rw [show ((numerical64 ((Portable.expSeries r).mul (Portable.powerOfTwo k)) : ℝ)) =
+        ((numerical64 (Portable.expSeries r) : ℝ)) * (2 : ℝ) ^ k by rw [hScale.2]; push_cast; rfl,
+    show Real.exp ((numerical64 wide : ℝ)) = Real.exp r0 * (2 : ℝ) ^ k by
         rw [← exp_zpow_log2 k, ← Real.exp_add]; congr 1; dsimp [r0]; ring,
     ← sub_mul, abs_mul, abs_of_pos h2k]
-  have hE2 : |Real.exp (R64 r) - Real.exp r0| ≤ (2 / 10000000000 : ℝ) * Real.exp r0 := by
-    rw [show Real.exp (R64 r) - Real.exp r0 = Real.exp r0 * (Real.exp δ - 1) by
+  have hE2 : |Real.exp ((numerical64 r : ℝ)) - Real.exp r0| ≤
+    (2 / 10000000000 : ℝ) * Real.exp r0 := by
+    rw [show Real.exp ((numerical64 r : ℝ)) - Real.exp r0 = Real.exp r0 * (Real.exp δ - 1) by
           rw [mul_sub, mul_one, ← Real.exp_add]; congr 2; dsimp [δ, r0]; ring,
       abs_mul, abs_of_pos (Real.exp_pos _)]
     nlinarith [Real.exp_pos r0]
@@ -585,8 +607,9 @@ private theorem hex_coeff_ok {c : Binary64} {q C : ℝ} (s m : ℚ) (e : Int)
     (hv : numerical64 c = s * m * (2 : ℚ) ^ e) (hfin : c.Finite)
     (h1 : |(s : ℝ) * (m : ℝ) * (2 : ℝ) ^ e| ≤ C)
     (h2 : |(s : ℝ) * (m : ℝ) * (2 : ℝ) ^ e - q| ≤ (2 : ℝ) ^ (-53 : Int)) :
-    c.Finite ∧ |(R64 c)| ≤ C ∧ |(R64 c) - q| ≤ (2 : ℝ) ^ (-53 : Int) := by
-  have hvr : (R64 c) = (s : ℝ) * (m : ℝ) * (2 : ℝ) ^ e := by
+    c.Finite ∧ |((numerical64 c : ℝ))| ≤ C ∧ |((numerical64 c : ℝ)) - q| ≤ (2 : ℝ) ^ (-53 : Int) :=
+      by
+  have hvr : ((numerical64 c : ℝ)) = (s : ℝ) * (m : ℝ) * (2 : ℝ) ^ e := by
     rw [hv]; simp only [Rat.cast_mul, Rat.cast_zpow, Rat.cast_ofNat]
   rw [hvr]; exact ⟨hfin, h1, h2⟩
 private def expm1HexList : List Binary64 :=
@@ -597,7 +620,7 @@ private noncomputable def expm1ExactR : List ℝ :=
   [1 / 3628800, 1 / 362880, 1 / 40320, 1 / 5040, 1 / 720, 1 / 120, 1 / 24, 1 / 6, 1 / 2, 1]
 private theorem expm1_forall₂ :
     List.Forall₂ (fun (c : Binary64) (r : ℝ) =>
-      c.Finite ∧ |(R64 c)| ≤ 1 ∧ |(R64 c) - r| ≤ (2 : ℝ) ^ (-53 : Int))
+      c.Finite ∧ |((numerical64 c : ℝ))| ≤ 1 ∧ |((numerical64 c : ℝ)) - r| ≤ (2 : ℝ) ^ (-53 : Int))
       expm1HexList expm1ExactR := by
   unfold expm1HexList expm1ExactR; repeat' apply List.Forall₂.cons
   · apply hex_coeff_ok 1 5205430426443612 (-74) <;> first | rfl | decide | norm_num
@@ -614,7 +637,8 @@ private theorem expm1_forall₂ :
 theorem expm1NegWide_error (x : Binary64) (hfin : x.Finite) (hnn : 0 ≤ numerical64 x) :
     (expm1NegWide x).Finite ∧ 0 ≤ numerical64 (expm1NegWide x) ∧
       numerical64 (expm1NegWide x) ≤ 1 + 1 / 100000000 ∧
-      |(R64 (expm1NegWide x)) - (1 - Real.exp (-(R64 x)))| ≤ 1 / 100000000 := by
+      |((numerical64 (expm1NegWide x) : ℝ)) - (1 - Real.exp (-((numerical64 x : ℝ))))| ≤
+        1 / 100000000 := by
   have hNotNeg : x.less zero64 = false := by
     rw [numerical64_less _ _ hfin (by decide), zero64_val, decide_eq_false_iff_not]; linarith
   unfold expm1NegWide
@@ -634,10 +658,11 @@ theorem expm1NegWide_error (x : Binary64) (hfin : x.Finite) (hnn : 0 ≤ numeric
     · simp only [show x.less quarter64 = true by rw [hltQ, decide_eq_true_eq]; exact hSmall,
         ↓reduceIte]
       have hNegF := negate64_finite x hfin; have hNegV := numerical64_negate x hfin
-      have hxR0 : (0 : ℝ) ≤ (R64 x) := by simpa using rat_le_real hnn
-      have hxR1 : (R64 x) ≤ 1 / 4 := by
+      have hxR0 : (0 : ℝ) ≤ ((numerical64 x : ℝ)) := by simpa using rat_le_real hnn
+      have hxR1 : ((numerical64 x : ℝ)) ≤ 1 / 4 := by
         have := rat_le_real (le_of_lt hSmall); norm_num at this; exact this
-      set u : ℝ := -(R64 x); have huEq : (R64 x.negate) = u := by rw [hNegV]; push_cast; rfl
+      set u : ℝ := -((numerical64 x : ℝ)); have huEq : ((numerical64 x.negate : ℝ)) = u := by
+        rw [hNegV]; push_cast; rfl
       have huBd : |u| ≤ 1 / 4 := by rw [abs_le]; constructor <;> linarith
       have hH := hornerFrom_error x.negate u expm1HexList expm1ExactR (1 / 4) (3 / 2) 1 0
         ((2 : ℝ) ^ (-53 : Int)) 0 1 hNegF (by norm_num) (by norm_num) (by positivity)
@@ -657,18 +682,19 @@ theorem expm1NegWide_error (x : Binary64) (hfin : x.Finite) (hnn : 0 ≤ numeric
         rw [show ((Nat.succ 11 : ℕ) : ℝ) / (((Nat.factorial 11 : ℕ) : ℝ) * ((11 : ℕ) : ℝ)) =
           12 / (39916800 * 11) by rw [show Nat.factorial 11 = 39916800 by decide]; norm_num]
         nlinarith
-      have hMul := b64_mul_err x (Portable.expm1Series x.negate) hfin hH.1 (R64 x)
+      have hMul := b64_mul_err x (Portable.expm1Series x.negate) hfin hH.1 ((numerical64 x : ℝ))
         (evalHorner u 0 expm1ExactR) 0 (1 / 1000000000000000) (by simp)
         (le_trans hH.2.2 (by norm_num)) (by rw [abs_mul, abs_of_nonneg hxR0]; nlinarith [hH.2.1])
-      have hMain : |(R64 (x.mul (Portable.expm1Series x.negate))) - (1 - Real.exp u)| ≤
+      have hMain : |((numerical64 (x.mul (Portable.expm1Series x.negate)) : ℝ)) - (1 -
+        Real.exp u)| ≤
           1 / 10000000000 := by
         have h1 := hMul.2
-        rw [show (R64 x) * evalHorner u 0 expm1ExactR =
+        rw [show ((numerical64 x : ℝ)) * evalHorner u 0 expm1ExactR =
           1 - ∑ m ∈ Finset.range 11, u ^ m / (m.factorial : ℝ) by
-            rw [show (R64 x) = -u by dsimp [u]; ring, neg_mul, hEval]; ring,
+            rw [show ((numerical64 x : ℝ)) = -u by dsimp [u]; ring, neg_mul, hEval]; ring,
           abs_of_nonneg hxR0] at h1
         have := abs_le.mp h1; have := abs_le.mp hTruncNum; rw [abs_le]; constructor <;> linarith
-      have hSerPos : (0 : ℝ) ≤ (R64 (Portable.expm1Series x.negate)) := by
+      have hSerPos : (0 : ℝ) ≤ ((numerical64 (Portable.expm1Series x.negate) : ℝ)) := by
         have hE : (4 / 5 : ℝ) ≤ evalHorner u 0 expm1ExactR := by
           simp only [evalHorner, expm1ExactR, List.foldl_cons, List.foldl_nil]
           have h2 : u ^ 2 ≤ 1 / 16 := by nlinarith
@@ -693,28 +719,30 @@ theorem expm1NegWide_error (x : Binary64) (hfin : x.Finite) (hnn : 0 ≤ numeric
         have hNegV := numerical64_negate x hfin
         have hExp := expWide64_rel_error x.negate (negate64_finite x hfin)
           (by rw [hNegV]; linarith) (by rw [hNegV]; linarith)
-        have hExpLe : Real.exp (-(R64 x)) ≤ 4 / 5 := by
-          have : (1 / 4 : ℝ) ≤ (R64 x) := by
+        have hExpLe : Real.exp (-((numerical64 x : ℝ))) ≤ 4 / 5 := by
+          have : (1 / 4 : ℝ) ≤ ((numerical64 x : ℝ)) := by
             have := rat_le_real (not_lt.mp hSmall); norm_num at this; exact this
-          linarith [Real.exp_le_exp.mpr (by linarith : -(R64 x) ≤ -(1 / 4 : ℝ)),
+          linarith [Real.exp_le_exp.mpr (by linarith : -((numerical64 x : ℝ)) ≤ -(1 / 4 : ℝ)),
             real_exp_neg_le (1 / 4) (by norm_num)]
-        have hExpE : |(R64 (expWide64 x.negate)) - Real.exp (-(R64 x))| ≤ 1 / 1000000000 := by
+        have hExpE : |((numerical64 (expWide64 x.negate) : ℝ)) -
+          Real.exp (-((numerical64 x : ℝ)))| ≤ 1 / 1000000000 := by
           have hE := hExp.2.2; rw [hNegV] at hE; push_cast at hE
-          exact le_trans hE (by nlinarith [Real.exp_pos (-(R64 x))])
+          exact le_trans hE (by nlinarith [Real.exp_pos (-((numerical64 x : ℝ)))])
         have hSub := b64_sub_err one64 (expWide64 x.negate) (by decide) hExp.1 1
-          (Real.exp (-(R64 x))) 0 (1 / 1000000000) (by rw [one64_val]; simp) hExpE
+          (Real.exp (-((numerical64 x : ℝ)))) 0 (1 / 1000000000) (by rw [one64_val]; simp) hExpE
           (by rw [one64_val]; push_cast; have := abs_le.mp hExpE
-              rw [abs_le]; constructor <;> linarith [Real.exp_pos (-(R64 x))])
+              rw [abs_le]; constructor <;> linarith [Real.exp_pos (-((numerical64 x : ℝ)))])
         have := abs_le.mp hSub.2
         exact ⟨hSub.1, real_le_rat (by rw [Rat.cast_zero]; linarith),
-          real_le_rat (by push_cast; linarith [Real.exp_pos (-(R64 x))]),
+          real_le_rat (by push_cast; linarith [Real.exp_pos (-((numerical64 x : ℝ)))]),
           le_trans hSub.2 (by norm_num)⟩
       · simp only [show x.less forty64 = false by
           rw [hlt40, decide_eq_false_iff_not]; exact hMid40, Bool.false_eq_true, ↓reduceIte]
         rw [one64_val]; refine ⟨by decide, by norm_num, by norm_num, ?_⟩; push_cast
-        rw [show (1 : ℝ) - (1 - Real.exp (-(R64 x))) = Real.exp (-(R64 x)) by ring,
+        rw [show (1 : ℝ) - (1 - Real.exp (-((numerical64 x : ℝ)))) =
+          Real.exp (-((numerical64 x : ℝ))) by ring,
           abs_of_pos (Real.exp_pos _)]
-        have : (40 : ℝ) ≤ (R64 x) := by
+        have : (40 : ℝ) ≤ ((numerical64 x : ℝ)) := by
           have := rat_le_real (not_lt.mp hMid40); norm_num at this; exact this
         have hp := pow_le_pow_left₀ (by norm_num : (0 : ℝ) ≤ 2)
           (show (2 : ℝ) ≤ Real.exp 1 by linarith [Real.add_one_le_exp (1 : ℝ)]) 40
@@ -722,60 +750,66 @@ theorem expm1NegWide_error (x : Binary64) (hfin : x.Finite) (hnn : 0 ≤ numeric
         have hinv : (Real.exp 40)⁻¹ ≤ 1 / 100000000 := by
           rw [one_div]
           exact (inv_le_inv₀ (Real.exp_pos _) (by norm_num)).mpr (le_trans (by norm_num) hp)
-        linarith [Real.exp_le_exp.mpr (by linarith : -(R64 x) ≤ -40), Real.exp_neg 40]
+        linarith [Real.exp_le_exp.mpr (by linarith : -((numerical64 x : ℝ)) ≤ -40), Real.exp_neg 40]
 private theorem sqrtStep_contract' (mantissa guess : Binary64) (m s ε : ℝ)
-    (hmFin : mantissa.Finite) (hgFin : guess.Finite) (hmEq : (R64 mantissa) = m)
+    (hmFin : mantissa.Finite) (hgFin : guess.Finite) (hmEq : ((numerical64 mantissa : ℝ)) = m)
     (hsEq : s = Real.sqrt m) (hmLo : 1 ≤ m) (hmHi : m ≤ 4) (hεHi : ε ≤ 1 / 2)
-    (hgErr : |(R64 guess) - s| ≤ ε) :
+    (hgErr : |((numerical64 guess : ℝ)) - s| ≤ ε) :
     (Portable.sqrtStep mantissa guess).Finite ∧
-      |(R64 (Portable.sqrtStep mantissa guess)) - s| ≤ ε ^ 2 + (2 : ℝ) ^ (-35 : Int) := by
+      |((numerical64 (Portable.sqrtStep mantissa guess) : ℝ)) - s| ≤
+        ε ^ 2 + (2 : ℝ) ^ (-35 : Int) := by
   unfold Portable.sqrtStep
   have hsLo : 1 ≤ s := by rw [hsEq, ← Real.sqrt_one]; exact Real.sqrt_le_sqrt hmLo
   have hsHi : s ≤ 2 := hsEq ▸ sqrt_le_two hmHi; have hgB := abs_le.mp hgErr
   have hgNeQ : numerical64 guess ≠ 0 := fun hz => by
-    have : (R64 guess) = 0 := by rw [hz]; simp
+    have : ((numerical64 guess : ℝ)) = 0 := by rw [hz]; simp
     linarith
   have hDiv := binary64_div_finite_error mantissa guess hmFin hgFin hgNeQ (real_abs_le_rat (by
     rw [Rat.cast_div, hmEq, abs_div, abs_of_pos (by linarith), abs_of_pos (by linarith),
       div_le_iff₀ (by linarith)]; norm_num; linarith))
-  have hDivR : |(R64 (mantissa.div guess)) - m / (R64 guess)| ≤ 1 / 34359738368 := by
+  have hDivR : |((numerical64 (mantissa.div guess) : ℝ)) - m / ((numerical64 guess : ℝ))| ≤
+    1 / 34359738368 := by
     have := rat_abs_le hDiv.2; simpa [Rat.cast_sub, Rat.cast_div, hmEq] using this
-  have hmq : 0 ≤ m / (R64 guess) ∧ m / (R64 guess) ≤ 8 :=
+  have hmq : 0 ≤ m / ((numerical64 guess : ℝ)) ∧ m / ((numerical64 guess : ℝ)) ≤ 8 :=
     ⟨div_nonneg (by linarith) (by linarith), by rw [div_le_iff₀ (by linarith)]; linarith⟩
-  have hAdd := b64_add_err guess (mantissa.div guess) hgFin hDiv.1 (R64 guess) (m / (R64 guess))
+  have hAdd :=
+    b64_add_err guess (mantissa.div guess) hgFin hDiv.1 ((numerical64 guess : ℝ)) (m /
+    ((numerical64 guess : ℝ)))
     0 (1 / 34359738368) (by simp) hDivR
     (by have := abs_le.mp hDivR; rw [abs_le]; constructor <;> linarith)
-  have hHalfR : (R64 (⟨0x3fe0000000000000⟩ : Binary64)) = 1 / 2 := by
-    change (R64 half64) = 1 / 2; rw [half64_val]; push_cast; rfl
+  have hHalfR : ((numerical64 (⟨0x3fe0000000000000⟩ : Binary64) : ℝ)) = 1 / 2 := by
+    change ((numerical64 half64 : ℝ)) = 1 / 2; rw [half64_val]; push_cast; rfl
   have hMul := b64_mul_err (guess.add (mantissa.div guess)) ⟨0x3fe0000000000000⟩ hAdd.1 (by decide)
-    ((R64 guess) + m / (R64 guess)) (1 / 2) (1 / 34359738368 + 1 / 137438953472) 0
+    (((numerical64 guess : ℝ)) + m / ((numerical64 guess : ℝ))) (1 / 2) (1 / 34359738368 +
+      1 / 137438953472) 0
     (le_trans hAdd.2 (by norm_num)) (by rw [hHalfR]; simp)
     (by rw [hHalfR]; have := abs_le.mp hAdd.2; rw [abs_le]; constructor <;> linarith)
-  have hQuad : |((R64 guess) + m / (R64 guess)) * (1 / 2) - s| ≤ ε ^ 2 := by
-    rw [show ((R64 guess) + m / (R64 guess)) * (1 / 2) - s =
-        ((R64 guess) - s) ^ 2 / (2 * (R64 guess)) by
+  have hQuad : |(((numerical64 guess : ℝ)) + m / ((numerical64 guess : ℝ))) * (1 / 2) - s| ≤
+    ε ^ 2 := by
+    rw [show (((numerical64 guess : ℝ)) + m / ((numerical64 guess : ℝ))) * (1 / 2) - s =
+        (((numerical64 guess : ℝ)) - s) ^ 2 / (2 * ((numerical64 guess : ℝ))) by
       rw [show m = s ^ 2 by rw [hsEq, Real.sq_sqrt (by linarith)]]
-      field_simp [show (R64 guess) ≠ 0 by linarith]; ring,
+      field_simp [show ((numerical64 guess : ℝ)) ≠ 0 by linarith]; ring,
       abs_div, abs_of_nonneg (sq_nonneg _), abs_of_pos (by linarith : (0 : ℝ) < 2 * _),
       div_le_iff₀ (by linarith)]; nlinarith [sq_nonneg ε]
   refine ⟨hMul.1, ?_⟩
   have h1 := hMul.2; simp only [mul_zero, add_zero, zero_add] at h1
   linarith [abs_tri (le_trans h1 (by norm_num : _ ≤ (2 : ℝ) ^ (-35 : Int))) hQuad]
 private theorem heron6_error (mantissa : Binary64) (m : ℝ) (hmFin : mantissa.Finite)
-    (hmEq : (R64 mantissa) = m) (hmLo : 1 ≤ m) (hmHi : m ≤ 4) :
+    (hmEq : ((numerical64 mantissa : ℝ)) = m) (hmLo : 1 ≤ m) (hmHi : m ≤ 4) :
     let y0 : Binary64 := ⟨0x3ff8000000000000⟩
     let y6 := Portable.sqrtStep mantissa (Portable.sqrtStep mantissa (Portable.sqrtStep mantissa
       (Portable.sqrtStep mantissa (Portable.sqrtStep mantissa (Portable.sqrtStep mantissa y0)))))
-    y6.Finite ∧ |(R64 y6) - Real.sqrt m| ≤ (2 : ℝ) ^ (-33 : Int) := by
+    y6.Finite ∧ |((numerical64 y6 : ℝ)) - Real.sqrt m| ≤ (2 : ℝ) ^ (-33 : Int) := by
   have hy0V : numerical64 ⟨0x3ff8000000000000⟩ = 3 / 2 :=
     b64q _ 1 6755399441055744 (-52) rfl (by norm_num)
   have hsLo : 1 ≤ Real.sqrt m := by rw [← Real.sqrt_one]; exact Real.sqrt_le_sqrt hmLo
   have hsHi : Real.sqrt m ≤ 2 := sqrt_le_two hmHi
   have step := fun {g : Binary64} {ε : ℝ} (hg : g.Finite) (hε : ε ≤ 1 / 2)
-    (h : |(R64 g) - Real.sqrt m| ≤ ε) =>
+    (h : |((numerical64 g : ℝ)) - Real.sqrt m| ≤ ε) =>
     sqrtStep_contract' mantissa g m (Real.sqrt m) ε hmFin hg hmEq rfl hmLo hmHi hε h
   have h1 := step (by decide) (by norm_num)
-    (show |(R64 (⟨0x3ff8000000000000⟩ : Binary64)) - Real.sqrt m| ≤ 1 / 2 by
+    (show |((numerical64 (⟨0x3ff8000000000000⟩ : Binary64) : ℝ)) - Real.sqrt m| ≤ 1 / 2 by
       rw [hy0V]; push_cast; rw [abs_le]; constructor <;> linarith)
   have h2 := step h1.1 (by norm_num : (26 / 100 : ℝ) ≤ 1 / 2) (le_trans h1.2 (by norm_num))
   have h3 := step h2.1 (by norm_num : (7 / 100 : ℝ) ≤ 1 / 2) (le_trans h2.2 (by norm_num))
@@ -784,9 +818,11 @@ private theorem heron6_error (mantissa : Binary64) (m : ℝ) (hmFin : mantissa.F
   have h6 := step h5.1 (by norm_num : (1 / 1000000000 : ℝ) ≤ 1 / 2) (le_trans h5.2 (by norm_num))
   exact ⟨h6.1, le_trans h6.2 (by norm_num)⟩
 theorem sqrtWide_normal_error (x : Binary64) (hfin : x.Finite)
-    (hlo : (2 : ℝ) ^ (-200 : Int) ≤ (R64 x)) (hhi : (R64 x) ≤ (2 : ℝ) ^ (200 : Int)) :
+    (hlo : (2 : ℝ) ^ (-200 : Int) ≤ ((numerical64 x : ℝ))) (hhi : ((numerical64 x : ℝ)) ≤
+      (2 : ℝ) ^ (200 : Int)) :
     (sqrtWide x).Finite ∧ 0 < numerical64 (sqrtWide x) ∧
-      |(R64 (sqrtWide x)) - Real.sqrt (R64 x)| ≤ (2 : ℝ) ^ (-33 : Int) * Real.sqrt (R64 x) := by
+      |((numerical64 (sqrtWide x) : ℝ)) - Real.sqrt ((numerical64 x : ℝ))| ≤
+        (2 : ℝ) ^ (-33 : Int) * Real.sqrt ((numerical64 x : ℝ)) := by
   have hxPosQ : 0 < numerical64 x :=
     (Rat.cast_pos (K := ℝ)).mp (lt_of_lt_of_le (zpow_pos (by norm_num) _) hlo)
   have hloV : numerical64 ⟨0x3370000000000000⟩ = (2 : ℚ) ^ (-200 : Int) :=
@@ -842,7 +878,7 @@ theorem sqrtWide_normal_error (x : Binary64) (hfin : x.Finite)
     exact Nat.lt_of_le_of_lt Nat.and_le_left (by rw [hmBits]; omega)
   have hNumOf : ∀ (z : Binary64) (ev : Nat), z.Finite → 1 ≤ ev → ev < 2047 →
       z.bits.toNat = ev * 2 ^ 52 + frac64 →
-      (R64 z) = ((2 ^ 52 + frac64 : Nat) : ℝ) * (2 : ℝ) ^ ((ev : Int) - 1075) := by
+      ((numerical64 z : ℝ)) = ((2 ^ 52 + frac64 : Nat) : ℝ) * (2 : ℝ) ^ ((ev : Int) - 1075) := by
     intro z ev hzF he1 he2 hzb
     have hzs : unpackSign (spec := Format.binary64) z.bits.toBitVec = 0#1 := by
       apply BitVec.eq_of_toNat_eq; change (z.bits.toNat >>> 63) % 2 = 0
@@ -860,22 +896,22 @@ theorem sqrtWide_normal_error (x : Binary64) (hfin : x.Finite)
     congr 2; omega
   have hmNumR := hNumOf mantissa mantissaExp.toNat hmFin (by omega) (by omega) hmBits
   have hxNumR := hNumOf x expBiased.toNat hfin (by omega) (by omega) hdecomp
-  have hmLo : (1 : ℝ) ≤ (R64 mantissa) := by
+  have hmLo : (1 : ℝ) ≤ ((numerical64 mantissa : ℝ)) := by
     rw [hmNumR, show (1 : ℝ) = (2 : ℝ) ^ (52 : Nat) * (2 : ℝ) ^ (-52 : Int) by norm_num]
     exact mul_le_mul (by exact_mod_cast Nat.le_add_right (2 ^ 52) frac64)
       (zpow_le_zpow_right₀ (by norm_num) (by omega)) (by positivity) (by positivity)
-  have hmHi : (R64 mantissa) ≤ 4 := by
+  have hmHi : ((numerical64 mantissa : ℝ)) ≤ 4 := by
     rw [hmNumR, show (4 : ℝ) = (2 : ℝ) ^ (53 : Nat) * (2 : ℝ) ^ (-51 : Int) by norm_num]
     exact mul_le_mul (by exact_mod_cast (by omega : 2 ^ 52 + frac64 ≤ 2 ^ 53))
       (zpow_le_zpow_right₀ (by norm_num) (by omega)) (by positivity) (by positivity)
-  have hxFactor : (R64 x) = (R64 mantissa) * ((2 : ℝ) ^ qExp) ^ 2 := by
+  have hxFactor : ((numerical64 x : ℝ)) = ((numerical64 mantissa : ℝ)) * ((2 : ℝ) ^ qExp) ^ 2 := by
     rw [hxNumR, hmNumR, mul_assoc, sq, ← zpow_add₀ (by norm_num : (2 : ℝ) ≠ 0),
       ← zpow_add₀ (by norm_num : (2 : ℝ) ≠ 0)]
     congr 2; rw [hmExpVal]; cases ho : oddExp
     · have : expBiased.toNat % 2 ≠ 0 := fun he => by have := hoddIff.mpr he; simp [ho] at this
       simp; omega
     · have := hoddIff.mp ho; simp; omega
-  have hHeron := heron6_error mantissa (R64 mantissa) hmFin rfl hmLo hmHi
+  have hHeron := heron6_error mantissa ((numerical64 mantissa : ℝ)) hmFin rfl hmLo hmHi
   set y6 : Binary64 := Portable.sqrtStep mantissa (Portable.sqrtStep mantissa
     (Portable.sqrtStep mantissa (Portable.sqrtStep mantissa (Portable.sqrtStep mantissa
       (Portable.sqrtStep mantissa ⟨0x3ff8000000000000⟩)))))
@@ -889,12 +925,14 @@ theorem sqrtWide_normal_error (x : Binary64) (hfin : x.Finite)
       rw [Nat.mod_eq_of_lt (by omega), Nat.shiftRight_eq_div_pow]
     rw [h1, show (qExp + 1023).toNat = (expBiased.toNat + 1023) / 2 by omega,
       Nat.mod_eq_of_lt (by omega)]
-  have hsLo : 1 ≤ Real.sqrt (R64 mantissa) := by rw [← Real.sqrt_one]; exact Real.sqrt_le_sqrt hmLo
-  have hsHi : Real.sqrt (R64 mantissa) ≤ 2 := sqrt_le_two hmHi; dsimp only at hHeron
-  have hHeronN : |(R64 y6) - Real.sqrt (R64 mantissa)| ≤ 1 / 1000 := le_trans hHeron.2 (by norm_num)
+  have hsLo : 1 ≤ Real.sqrt ((numerical64 mantissa : ℝ)) := by
+    rw [← Real.sqrt_one]; exact Real.sqrt_le_sqrt hmLo
+  have hsHi : Real.sqrt ((numerical64 mantissa : ℝ)) ≤ 2 := sqrt_le_two hmHi; dsimp only at hHeron
+  have hHeronN : |((numerical64 y6 : ℝ)) - Real.sqrt ((numerical64 mantissa : ℝ))| ≤ 1 / 1000 :=
+    le_trans hHeron.2 (by norm_num)
   have hyB := bits_in_range y6 ⟨0x3fe0000000000000⟩ ⟨0x4008000000000000⟩ hHeron.1 (by decide)
     (by decide) (by decide)
-    (real_le_rat (by change (R64 half64) ≤ _; rw [half64_val]; push_cast
+    (real_le_rat (by change ((numerical64 half64 : ℝ)) ≤ _; rw [half64_val]; push_cast
                      have := abs_le.mp hHeronN; linarith))
     (real_le_rat (by rw [b64q ⟨0x4008000000000000⟩ 1 6755399441055744 (-51) rfl
       (by norm_num : _ = (3 : ℚ))]; push_cast; have := abs_le.mp hHeronN; linarith))
@@ -905,9 +943,11 @@ theorem sqrtWide_normal_error (x : Binary64) (hfin : x.Finite)
   refine ⟨hSc.1, by rw [hSc.2]; exact mul_pos ((Rat.cast_pos (K := ℝ)).mp (by
     have := abs_le.mp hHeronN; linarith)) (zpow_pos (by norm_num) _), ?_⟩
   have h2p : (0 : ℝ) < (2 : ℝ) ^ qExp := zpow_pos (by norm_num) qExp
-  rw [show (R64 (y6.mul (Portable.powerOfTwo qExp))) = (R64 y6) * (2 : ℝ) ^ qExp by
+  rw [show ((numerical64 (y6.mul (Portable.powerOfTwo qExp)) : ℝ)) =
+    ((numerical64 y6 : ℝ)) * (2 : ℝ) ^ qExp by
       rw [hSc.2]; push_cast; rfl,
-    show Real.sqrt (R64 x) = Real.sqrt (R64 mantissa) * (2 : ℝ) ^ qExp by
+    show Real.sqrt ((numerical64 x : ℝ)) =
+      Real.sqrt ((numerical64 mantissa : ℝ)) * (2 : ℝ) ^ qExp by
       rw [hxFactor, Real.sqrt_mul (by linarith), Real.sqrt_sq (le_of_lt h2p)],
     ← sub_mul, abs_mul, abs_of_pos h2p, ← mul_assoc]
   exact mul_le_mul_of_nonneg_right (le_trans hHeron.2 (by
@@ -921,8 +961,8 @@ private noncomputable def sinExactR : List ℝ :=
    -(1 / 5040), 1 / 120, -(1 / 6)]
 private theorem cos_forall₂ :
     List.Forall₂ (fun (c : Binary64) (r : ℝ) =>
-      c.Finite ∧ |(R64 c)| ≤ (1 / 2 : ℝ) ∧
-        |(R64 c) - r| ≤ (2 : ℝ) ^ (-53 : Int))
+      c.Finite ∧ |((numerical64 c : ℝ))| ≤ (1 / 2 : ℝ) ∧
+        |((numerical64 c : ℝ)) - r| ≤ (2 : ℝ) ^ (-53 : Int))
       cosPolyCoeffs cosExactR := by
   unfold cosPolyCoeffs cosExactR; repeat' apply List.Forall₂.cons
   · apply hex_coeff_ok 1 7573384136472607 (-97) <;> first | rfl | decide | norm_num
@@ -936,7 +976,8 @@ private theorem cos_forall₂ :
   · exact List.Forall₂.nil
 private theorem sin_forall₂ :
     List.Forall₂ (fun (c : Binary64) (r : ℝ) =>
-      c.Finite ∧ |(R64 c)| ≤ (1 / 2 : ℝ) ∧ |(R64 c) - r| ≤ (2 : ℝ) ^ (-53 : Int))
+      c.Finite ∧ |((numerical64 c : ℝ))| ≤ (1 / 2 : ℝ) ∧
+        |((numerical64 c : ℝ)) - r| ≤ (2 : ℝ) ^ (-53 : Int))
       sinPolyCoeffs sinExactR := by
   unfold sinPolyCoeffs sinExactR; repeat' apply List.Forall₂.cons
   · apply hex_coeff_ok (-1) 7573384136472607 (-93) <;> first | rfl | decide | norm_num
@@ -981,24 +1022,27 @@ private theorem trig_taylor_bounds (r : ℝ) (hr : |r| ≤ 79 / 100) :
       simp only [hEuler, Complex.sub_im, Complex.add_im, Complex.mul_im, Complex.ofReal_re,
         Complex.ofReal_im, Complex.I_re, Complex.I_im]; ring]
     exact le_trans (Complex.abs_im_le_norm _) hNormBd⟩
-private theorem trigReduced_error (r : Binary64) (hrFin : r.Finite) (hrBd : |(R64 r)| ≤ 79 / 100) :
+private theorem trigReduced_error (r : Binary64) (hrFin : r.Finite) (hrBd : |((numerical64 r : ℝ))|
+  ≤ 79 / 100) :
     (cosReduced r).Finite ∧ (sinReduced r).Finite ∧
-      |(R64 (cosReduced r)) - Real.cos (R64 r)| ≤ 1 / 10000000000 ∧
-      |(R64 (sinReduced r)) - Real.sin (R64 r)| ≤ 1 / 10000000000 := by
+      |((numerical64 (cosReduced r) : ℝ)) - Real.cos ((numerical64 r : ℝ))| ≤ 1 / 10000000000 ∧
+      |((numerical64 (sinReduced r) : ℝ)) - Real.sin ((numerical64 r : ℝ))| ≤ 1 / 10000000000 := by
   unfold cosReduced sinReduced cosTailSeries sinTailSeries; dsimp only
-  set rr : ℝ := (R64 r)
+  set rr : ℝ := ((numerical64 r : ℝ))
   have hr2Bd : |rr ^ 2| ≤ 63 / 100 := by
     rw [abs_of_nonneg (sq_nonneg rr)]; have := abs_le.mp hrBd; nlinarith
   have huMul := b64_mul_self r r hrFin hrFin (by rw [abs_mul]; nlinarith [abs_nonneg rr, hrBd])
   set u : Binary64 := r.mul r
-  have huBd : |(R64 u)| ≤ 63 / 100 := by
+  have huBd : |((numerical64 u : ℝ))| ≤ 63 / 100 := by
     have := abs_le.mp huMul.2; have := abs_le.mp hrBd; rw [abs_le]; constructor <;> nlinarith
   have hTail : ∀ (cs : List Binary64) (es : List ℝ),
       List.Forall₂ (fun (c : Binary64) (v : ℝ) =>
-        c.Finite ∧ |(R64 c)| ≤ (1 / 2 : ℝ) ∧ |(R64 c) - v| ≤ (2 : ℝ) ^ (-53 : Int)) cs es →
+        c.Finite ∧ |((numerical64 c : ℝ))| ≤ (1 / 2 : ℝ) ∧
+          |((numerical64 c : ℝ)) - v| ≤ (2 : ℝ) ^ (-53 : Int)) cs es →
       let p := u.mul (Binary64.hornerFrom u ⟨0⟩ cs)
       p.Finite ∧ |rr ^ 2 * evalHorner (rr ^ 2) 0 es| ≤ 2 ∧
-        |(R64 p) - rr ^ 2 * evalHorner (rr ^ 2) 0 es| ≤ 9 / 100000000000 := fun cs es hF => by
+        |((numerical64 p : ℝ)) - rr ^ 2 * evalHorner (rr ^ 2) 0 es| ≤ 9 / 100000000000 :=
+          fun cs es hF => by
     have hH := hornerFrom_error u (rr ^ 2) cs es (63 / 100) 2 (1 / 2) (1 / 137438953472)
       ((2 : ℝ) ^ (-53 : Int)) 1 1 huMul.1 (by norm_num) (by norm_num) (by positivity) huBd hr2Bd
       (by simpa [sq] using huMul.2) (by omega) (by omega) (by omega) (by omega)
@@ -1006,7 +1050,7 @@ private theorem trigReduced_error (r : Binary64) (hrFin : r.Finite) (hrBd : |(R6
     have hP := b64_mul_err u (Binary64.hornerFrom u ⟨0⟩ cs) huMul.1 hH.1 (rr ^ 2)
       (evalHorner (rr ^ 2) 0 es) (1 / 137438953472) (1 / 10000000000)
       (by simpa [sq] using huMul.2) (le_trans hH.2.2 (by norm_num))
-      (by rw [abs_mul]; nlinarith [huBd, hH.2.1, abs_nonneg (R64 u)])
+      (by rw [abs_mul]; nlinarith [huBd, hH.2.1, abs_nonneg ((numerical64 u : ℝ))])
     have hEV : |evalHorner (rr ^ 2) 0 es| ≤ 21 / 10 := by
       have := abs_le.mp hH.2.1
       have := abs_le.mp (le_trans hH.2.2 (by norm_num : _ ≤ (1 / 10 : ℝ)))
@@ -1022,10 +1066,10 @@ private theorem trigReduced_error (r : Binary64) (hrFin : r.Finite) (hrBd : |(R6
   have hSinP2 := b64_mul_err r (u.mul (Binary64.hornerFrom u ⟨0⟩ sinPolyCoeffs)) hrFin hSinP1.1 rr
     (rr ^ 2 * evalHorner (rr ^ 2) 0 sinExactR) 0 (9 / 100000000000) (by simp [rr]) hSinP1.2.2
     (by have := abs_le.mp hSinP1.2.2; have := abs_le.mp hSinP1.2.1
-        have : |(R64 (u.mul (Binary64.hornerFrom u ⟨0⟩ sinPolyCoeffs)))| ≤ 3 := by
+        have : |((numerical64 (u.mul (Binary64.hornerFrom u ⟨0⟩ sinPolyCoeffs)) : ℝ))| ≤ 3 := by
           rw [abs_le]; constructor <;> linarith
         rw [abs_mul]; nlinarith [abs_nonneg rr])
-  have hSinP2E : |(R64 (r.mul (u.mul (Binary64.hornerFrom u ⟨0⟩ sinPolyCoeffs)))) -
+  have hSinP2E : |((numerical64 (r.mul (u.mul (Binary64.hornerFrom u ⟨0⟩ sinPolyCoeffs))) : ℝ)) -
       rr * (rr ^ 2 * evalHorner (rr ^ 2) 0 sinExactR)| ≤ 9 / 100000000000 :=
     le_trans hSinP2.2 (by nlinarith)
   have hSinA := b64_add_err r (r.mul (u.mul (Binary64.hornerFrom u ⟨0⟩ sinPolyCoeffs))) hrFin
@@ -1039,10 +1083,12 @@ private theorem trigReduced_error (r : Binary64) (hrFin : r.Finite) (hrBd : |(R6
   have hTay := trig_taylor_bounds rr hrBd
   exact ⟨hCosA.1, hSinA.1, le_trans (abs_tri hCosA.2 hTay.1) (by norm_num),
     le_trans (abs_tri hSinA.2 hTay.2) (by norm_num)⟩
-private theorem trigReduce_error (x : Binary64) (hxFin : x.Finite) (hxBd : |(R64 x)| ≤ 32768) :
+private theorem trigReduce_error (x : Binary64) (hxFin : x.Finite) (hxBd : |((numerical64 x : ℝ))|
+  ≤ 32768) :
     let q := trigQuadrant x; let r := trigRemainder x q
-    r.Finite ∧ |(R64 r)| ≤ 79 / 100 ∧
-      |(R64 r) - ((R64 x) - (q.toInt : ℝ) * (Real.pi / 2))| ≤ 1 / 10000000000 := by
+    r.Finite ∧ |((numerical64 r : ℝ))| ≤ 79 / 100 ∧
+      |((numerical64 r : ℝ)) - (((numerical64 x : ℝ)) - (q.toInt : ℝ) * (Real.pi / 2))| ≤
+        1 / 10000000000 := by
   have hxQ : |numerical64 x| ≤ 32768 := real_abs_le_rat (by simpa using hxBd)
   have hProd := binary64_mul_finite_error x twoOverPi hxFin (by decide)
     (by rw [twoOverPi_val, abs_mul]; norm_num; linarith [hxQ])
@@ -1087,20 +1133,23 @@ private theorem trigReduce_error (x : Binary64) (hxFin : x.Finite) (hxBd : |(R64
       (by norm_num) (by simpa [hiff] using hNear) htb
   have hqR : |(q.toInt : ℝ)| ≤ 20900 := by have := rat_abs_le hqAbs; simpa using this
   have hPiC := piHalf_constants_error
-  have hExactBd : |(R64 x) - (q.toInt : ℝ) * (Real.pi / 2)| ≤ 786 / 1000 := by
-    have hBandR : |(q.toInt : ℝ) - (R64 x) * (R64 twoOverPi)| ≤ 1 / 2 + 1 / 1000000000 := by
+  have hExactBd : |((numerical64 x : ℝ)) - (q.toInt : ℝ) * (Real.pi / 2)| ≤ 786 / 1000 := by
+    have hBandR : |(q.toInt : ℝ) - ((numerical64 x : ℝ)) * ((numerical64 twoOverPi : ℝ))| ≤
+      1 / 2 + 1 / 1000000000 := by
       have := rat_abs_le hBand; simpa [Rat.cast_sub, Rat.cast_mul] using this
-    have h2pi : |(R64 x) * ((R64 twoOverPi) - 2 / Real.pi)| ≤ 32768 * (2 : ℝ) ^ (-53 : Int) := by
+    have h2pi : |((numerical64 x : ℝ)) * (((numerical64 twoOverPi : ℝ)) - 2 / Real.pi)| ≤
+      32768 * (2 : ℝ) ^ (-53 : Int) := by
       rw [abs_mul]; exact mul_le_mul hxBd hPiC.2 (abs_nonneg _) (by norm_num)
-    have hQd : |(q.toInt : ℝ) - (R64 x) * (2 / Real.pi)| ≤ 500001 / 1000000 := by
+    have hQd : |(q.toInt : ℝ) - ((numerical64 x : ℝ)) * (2 / Real.pi)| ≤ 500001 / 1000000 := by
       have := abs_le.mp hBandR; have := abs_le.mp h2pi; rw [abs_le]; constructor <;> linarith
-    rw [show (R64 x) - (q.toInt : ℝ) * (Real.pi / 2) =
-        -((q.toInt : ℝ) - (R64 x) * (2 / Real.pi)) * (Real.pi / 2) by
+    rw [show ((numerical64 x : ℝ)) - (q.toInt : ℝ) * (Real.pi / 2) =
+        -((q.toInt : ℝ) - ((numerical64 x : ℝ)) * (2 / Real.pi)) * (Real.pi / 2) by
       field_simp [ne_of_gt Real.pi_pos]; ring, abs_mul, abs_neg, abs_of_pos (half_pos Real.pi_pos)]
-    nlinarith [Real.pi_lt_d4, abs_nonneg ((q.toInt : ℝ) - (R64 x) * (2 / Real.pi))]
-  have hLoP : |(q.toInt : ℝ) * (R64 piHalfLo)| ≤ 1 / 1000 := by
+    nlinarith [Real.pi_lt_d4, abs_nonneg ((q.toInt : ℝ) - ((numerical64 x : ℝ)) * (2 / Real.pi))]
+  have hLoP : |(q.toInt : ℝ) * ((numerical64 piHalfLo : ℝ))| ≤ 1 / 1000 := by
     rw [piHalfLo_val, abs_mul]; push_cast; norm_num; linarith [hqR]
-  have hPi1 : |(q.toInt : ℝ) * ((R64 piHalfHi) + (R64 piHalfLo) - Real.pi / 2)| ≤
+  have hPi1 : |(q.toInt : ℝ) * (((numerical64 piHalfHi : ℝ)) +
+    ((numerical64 piHalfLo : ℝ)) - Real.pi / 2)| ≤
       20900 * (2 : ℝ) ^ (-66 : Int) := by
     rw [abs_mul]; exact mul_le_mul hqR hPiC.1 (abs_nonneg _) (by norm_num)
   have hCW := cody_waite_sub_err x piHalfHi piHalfLo q.toInt hxFin (by decide) (by decide) hqNat
@@ -1112,7 +1161,8 @@ private theorem trigReduce_error (x : Binary64) (hxFin : x.Finite) (hxBd : |(R64
   set rem := (x.sub ((Conversion.ofInt q.toInt).mul piHalfHi)).sub
     ((Conversion.ofInt q.toInt).mul piHalfLo)
   rw [show trigRemainder x q = rem by unfold trigRemainder; rw [Conversion.ofI32Word_eq]]
-  have hErr : |(R64 rem) - ((R64 x) - (q.toInt : ℝ) * (Real.pi / 2))| ≤ 1 / 10000000000 := by
+  have hErr : |((numerical64 rem : ℝ)) - (((numerical64 x : ℝ)) - (q.toInt : ℝ) * (Real.pi / 2))| ≤
+    1 / 10000000000 := by
     have := abs_le.mp hCW.2; have := abs_le.mp hPi1; rw [abs_le]; constructor <;> linarith
   exact ⟨hCW.1, by have := abs_le.mp hErr; have := abs_le.mp hExactBd
                    rw [abs_le]; constructor <;> linarith, hErr⟩
@@ -1145,42 +1195,43 @@ private theorem trig_quadrant_identity (k : Int) (r : ℝ) :
         Real.cos_add_pi_div_two, Real.sin_add_pi_div_two, Real.sin_add_pi, Real.cos_add_pi,
         neg_neg] at h⟩
 private theorem unit_circle_from_err (x : ℝ) (a b : Binary64)
-    (ha : |(R64 a) - Real.cos x| ≤ 1 / 1000000000)
-    (hb : |(R64 b) - Real.sin x| ≤ 1 / 1000000000) :
-    |(R64 a) ^ 2 + (R64 b) ^ 2 - 1| ≤ 5 / 1000000000 := by
+    (ha : |((numerical64 a : ℝ)) - Real.cos x| ≤ 1 / 1000000000)
+    (hb : |((numerical64 b : ℝ)) - Real.sin x| ≤ 1 / 1000000000) :
+    |((numerical64 a : ℝ)) ^ 2 + ((numerical64 b : ℝ)) ^ 2 - 1| ≤ 5 / 1000000000 := by
   have := Real.sin_sq_add_cos_sq x; have := abs_le.mp (Real.abs_cos_le_one x)
   have := abs_le.mp (Real.abs_sin_le_one x); have := abs_le.mp ha; have := abs_le.mp hb
-  set da := (R64 a) - Real.cos x; set db := (R64 b) - Real.sin x
-  rw [show (R64 a) ^ 2 + (R64 b) ^ 2 - 1 =
+  set da := ((numerical64 a : ℝ)) - Real.cos x; set db := ((numerical64 b : ℝ)) - Real.sin x
+  rw [show ((numerical64 a : ℝ)) ^ 2 + ((numerical64 b : ℝ)) ^ 2 - 1 =
     2 * Real.cos x * da + da ^ 2 + 2 * Real.sin x * db + db ^ 2 by dsimp [da, db]; nlinarith]
   rw [abs_le]; constructor <;> nlinarith
 theorem sincosWide_error_and_unit_circle (x : Binary64) (hxFin : x.Finite)
-    (hxBd : |(R64 x)| ≤ 32768) :
+    (hxBd : |((numerical64 x : ℝ))| ≤ 32768) :
     let sc := sincosWide x
     sc.1.Finite ∧ sc.2.Finite ∧
-      |(R64 sc.1) - Real.cos (R64 x)| ≤ 1 / 1000000000 ∧
-      |(R64 sc.2) - Real.sin (R64 x)| ≤ 1 / 1000000000 ∧
-      |(R64 sc.1) ^ 2 + (R64 sc.2) ^ 2 - 1| ≤ 5 / 1000000000 := by
+      |((numerical64 sc.1 : ℝ)) - Real.cos ((numerical64 x : ℝ))| ≤ 1 / 1000000000 ∧
+      |((numerical64 sc.2 : ℝ)) - Real.sin ((numerical64 x : ℝ))| ≤ 1 / 1000000000 ∧
+      |((numerical64 sc.1 : ℝ)) ^ 2 + ((numerical64 sc.2 : ℝ)) ^ 2 - 1| ≤ 5 / 1000000000 := by
   have hDomF : trigDomainBound64.less (abs64 x) = false := by
     rw [numerical64_less _ _ (by decide) (abs64_finite x hxFin),
       b64q trigDomainBound64 1 4503599627370496 (-37) rfl (by norm_num : _ = (32768 : ℚ)),
       numerical64_abs64 x hxFin, decide_eq_false_iff_not]
-    have := real_abs_le_rat (by simpa using hxBd : |(R64 x)| ≤ ((32768 : ℚ) : ℝ)); linarith
+    have :=
+      real_abs_le_rat (by simpa using hxBd : |((numerical64 x : ℝ))| ≤ ((32768 : ℚ) : ℝ)); linarith
   have hRed := trigReduce_error x hxFin hxBd
   set q := trigQuadrant x; set r := trigRemainder x q
   have hTrig := trigReduced_error r hRed.1 hRed.2.1
   set c := cosReduced r; set s := sinReduced r
-  set rE : ℝ := (R64 x) - (q.toInt : ℝ) * (Real.pi / 2)
-  have hcE : |(R64 c) - Real.cos rE| ≤ 1 / 1000000000 :=
+  set rE : ℝ := ((numerical64 x : ℝ)) - (q.toInt : ℝ) * (Real.pi / 2)
+  have hcE : |((numerical64 c : ℝ)) - Real.cos rE| ≤ 1 / 1000000000 :=
     le_trans (abs_tri hTrig.2.2.1 (le_trans (Real.abs_cos_sub_cos_le _ _) hRed.2.2)) (by norm_num)
-  have hsE : |(R64 s) - Real.sin rE| ≤ 1 / 1000000000 :=
+  have hsE : |((numerical64 s : ℝ)) - Real.sin rE| ≤ 1 / 1000000000 :=
     le_trans (abs_tri hTrig.2.2.2 (le_trans (Real.abs_sin_sub_sin_le _ _) hRed.2.2)) (by norm_num)
-  have hNegE : ∀ (y : Binary64) (v : ℝ), y.Finite → |(R64 y) - v| ≤ 1 / 1000000000 →
-      |(R64 y.negate) - (-v)| ≤ 1 / 1000000000 := fun y v hy he => by
+  have hNegE : ∀ (y : Binary64) (v : ℝ), y.Finite → |((numerical64 y : ℝ)) - v| ≤ 1 / 1000000000 →
+      |((numerical64 y.negate : ℝ)) - (-v)| ≤ 1 / 1000000000 := fun y v hy he => by
     rw [numerical64_negate y hy]; push_cast
-    rw [show -(R64 y) - -v = -((R64 y) - v) by ring, abs_neg]; exact he
+    rw [show -((numerical64 y : ℝ)) - -v = -(((numerical64 y : ℝ)) - v) by ring, abs_neg]; exact he
   have hId := trig_quadrant_identity q.toInt rE
-  rw [show rE + (q.toInt : ℝ) * (Real.pi / 2) = (R64 x) by dsimp [rE]; ring] at hId
+  rw [show rE + (q.toInt : ℝ) * (Real.pi / 2) = ((numerical64 x : ℝ)) by dsimp [rE]; ring] at hId
   have hUnfold : sincosWide x =
       if quadrantMod4 q == 0 then (c, s)
       else if quadrantMod4 q == 1 then (s.negate, c)
@@ -1194,8 +1245,8 @@ theorem sincosWide_error_and_unit_circle (x : Binary64) (hxFin : x.Finite)
                 simp only [beq_iff_eq, decide_eq_true_eq]
                 exact ⟨fun h => by rw [h], fun h => UInt32.toNat.inj h⟩
   have hDone := fun {a b : Binary64} (ha : a.Finite) (hb : b.Finite)
-    (heA : |(R64 a) - Real.cos (R64 x)| ≤ 1 / 1000000000)
-    (heB : |(R64 b) - Real.sin (R64 x)| ≤ 1 / 1000000000) =>
+    (heA : |((numerical64 a : ℝ)) - Real.cos ((numerical64 x : ℝ))| ≤ 1 / 1000000000)
+    (heB : |((numerical64 b : ℝ)) - Real.sin ((numerical64 x : ℝ))| ≤ 1 / 1000000000) =>
     (⟨ha, hb, heA, heB, unit_circle_from_err _ a b heA heB⟩ : a.Finite ∧ b.Finite ∧ _ ∧ _ ∧ _)
   have hMR : 0 ≤ q.toInt % 4 ∧ q.toInt % 4 < 4 :=
     ⟨Int.emod_nonneg _ (by decide), Int.emod_lt_of_pos _ (by decide)⟩
@@ -1211,17 +1262,19 @@ theorem sincosWide_error_and_unit_circle (x : Binary64) (hxFin : x.Finite)
   · simp only [hBeq, h3]; obtain ⟨hC, hS⟩ := hId.2.2.2 h3
     exact hDone hTrig.2.1 (negate64_finite c hTrig.1) (hC ▸ hsE) (hS ▸ hNegE c _ hTrig.1 hcE)
 private theorem narrow_trig_error (y : Binary64) (exactVal : ℝ) (hyFin : y.Finite)
-    (hexBd : |exactVal| ≤ 1) (herr : |(R64 y) - exactVal| ≤ 1 / 1000000000) :
+    (hexBd : |exactVal| ≤ 1) (herr : |((numerical64 y : ℝ)) - exactVal| ≤ 1 / 1000000000) :
     (Conversion.narrow y).Finite ∧
       |(numerical32 (Conversion.narrow y) : ℝ) - exactVal| ≤ 1 / 1000000 := by
-  have hyBd : |(R64 y)| ≤ 2 := by rw [abs_le] at hexBd herr ⊢; constructor <;> linarith
+  have hyBd : |((numerical64 y : ℝ))| ≤ 2 := by
+    rw [abs_le] at hexBd herr ⊢; constructor <;> linarith
   have hnFin := narrow_finite_of_abs_lt y hyFin (lt_of_le_of_lt hyBd (by norm_num))
-  have hUlpBd : ulp Format.binary32 (R64 y) ≤ (2 : ℝ) ^ (-22 : Int) := by
+  have hUlpBd : ulp Format.binary32 ((numerical64 y : ℝ)) ≤ (2 : ℝ) ^ (-22 : Int) := by
     rw [← ulp_abs]
     have hz := ulp_zpow Format.binary32 1; rw [zpow_one] at hz
     exact le_trans (ulp_mono Format.binary32 (abs_nonneg _) hyBd) (le_of_eq hz)
   refine ⟨hnFin, ?_⟩; rw [narrow_roundNearestEven y hyFin hnFin]
-  exact le_trans (abs_tri (le_trans (roundNearestEven_half_ulp Format.binary32 (R64 y))
+  exact le_trans (abs_tri (le_trans (roundNearestEven_half_ulp Format.binary32 ((numerical64 y :
+    ℝ)))
     (le_trans (div_le_div_of_nonneg_right hUlpBd (by norm_num))
       (by norm_num : (2 : ℝ) ^ (-22 : Int) / 2 ≤ 1 / 8000000))) herr) (by norm_num)
 theorem cos_sin_32_error (x : Binary32) (hxFin : x.Finite)
@@ -1230,7 +1283,7 @@ theorem cos_sin_32_error (x : Binary32) (hxFin : x.Finite)
       |(numerical32 (cos x) : ℝ) - Real.cos (numerical32 x : ℝ)| ≤ 1 / 1000000 ∧
       (sin x).Finite ∧
       |(numerical32 (sin x) : ℝ) - Real.sin (numerical32 x : ℝ)| ≤ 1 / 1000000 := by
-  have hwVal : (R64 (Conversion.widen x)) = (numerical32 x : ℝ) := by
+  have hwVal : ((numerical64 (Conversion.widen x) : ℝ)) = (numerical32 x : ℝ) := by
     rw [numerical_widen_exact x hxFin]
   have hsc := sincosWide_error_and_unit_circle (Conversion.widen x)
     (Conversion.widen_finite x hxFin) (by rw [hwVal]; exact hxBd)
@@ -1283,7 +1336,7 @@ private theorem exp_clamp_numbers :
 private theorem expWide_of_clamped32 (v : Binary32) (hFin : v.Finite)
     (hLo : -104 < numerical32 v) (hHi : numerical32 v < 89) :
     (Portable.expWide v).Finite ∧
-      |(R64 (Portable.expWide v)) - Real.exp (numerical32 v : ℝ)| ≤
+      |((numerical64 (Portable.expWide v) : ℝ)) - Real.exp (numerical32 v : ℝ)| ≤
         (2 : ℝ) ^ (-41 : Int) * Real.exp (numerical32 v : ℝ) := by
   have hsat : Portable.expSaturation v = none := by
     unfold Portable.expSaturation
@@ -1298,9 +1351,11 @@ private theorem expWide_of_clamped32 (v : Binary32) (hFin : v.Finite)
     simp [Binary32.finite_not_nan v hFin, hovf, hund]
   have h := exp_admitted_wide_rel_error v hsat; rw [Portable.expWide_eq_spec]; exact ⟨h.1, h.2.2⟩
 private theorem b64_mul_nonneg (a b : Binary64) (ha : a.Finite) (hb : b.Finite)
-    (ha0 : 0 ≤ (R64 a)) (hb0 : 0 ≤ (R64 b)) (hdom : (R64 a) * (R64 b) ≤ 65536) :
-    (a.mul b).Finite ∧ 0 ≤ (R64 (a.mul b)) ∧
-      |(R64 (a.mul b)) - (R64 a) * (R64 b)| ≤ 1 / 137438953472 := by
+    (ha0 : 0 ≤ ((numerical64 a : ℝ))) (hb0 : 0 ≤
+      ((numerical64 b : ℝ))) (hdom : ((numerical64 a : ℝ)) * ((numerical64 b : ℝ)) ≤ 65536) :
+    (a.mul b).Finite ∧ 0 ≤ ((numerical64 (a.mul b) : ℝ)) ∧
+      |((numerical64 (a.mul b) : ℝ)) - ((numerical64 a : ℝ)) * ((numerical64 b : ℝ))| ≤
+        1 / 137438953472 := by
   have hm := b64_mul_self a b ha hb (by rw [abs_of_nonneg (mul_nonneg ha0 hb0)]; exact hdom)
   refine ⟨hm.1, ?_, hm.2⟩
   rw [binary64_mul_roundNearestEven a b ha hb hm.1]
@@ -1313,7 +1368,7 @@ theorem unitDynamics_finite_and_contractive (nuLog : NuLogParam) (thetaLog : The
       dyn.gamma.Finite ∧ dyn.dgDNuLog.Finite ∧ dyn.dphiDNuLog.Finite ∧
       dyn.dgDThetaLog.Finite ∧ dyn.dphiDThetaLog.Finite ∧ dyn.dgammaDNuLog.Finite ∧
       0 < numerical64 dyn.r ∧ numerical64 dyn.r ≤ 1 - 1 / 10000 ∧
-      (R64 dyn.g) ^ 2 + (R64 dyn.phi) ^ 2 ≤ (1 - 1 / 10000 : ℝ) ^ 2 ∧
+      ((numerical64 dyn.g : ℝ)) ^ 2 + ((numerical64 dyn.phi : ℝ)) ^ 2 ≤ (1 - 1 / 10000 : ℝ) ^ 2 ∧
       0 < numerical64 dyn.gamma ∧ 0 ≤ numerical64 dyn.dgammaDNuLog := by
   unfold UnitDynamics.compute; dsimp only
   obtain ⟨hNuF32, hNuLo32, hNuHi32⟩ := nuLogParam_bounds nuLog
@@ -1327,16 +1382,16 @@ theorem unitDynamics_finite_and_contractive (nuLog : NuLogParam) (thetaLog : The
     (mul_le_mul_of_nonneg_right h2_41 (le_of_lt (Real.exp_pos _))))
   have hThErr := abs_le.mp (le_trans hThExp.2
     (mul_le_mul_of_nonneg_right h2_41 (le_of_lt (Real.exp_pos _))))
-  have hNuLo : (1 / 8105 : ℝ) < (R64 nu) := by
+  have hNuLo : (1 / 8105 : ℝ) < ((numerical64 nu : ℝ)) := by
     linarith only [hNuErr.1, lt_of_lt_of_le hExpN9
       (Real.exp_le_exp.mpr (by simpa using rat_le_real hNuLo32))]
-  have hNuHi : (R64 nu) < 56 := by
+  have hNuHi : ((numerical64 nu : ℝ)) < 56 := by
     linarith only [hNuErr.2, lt_of_le_of_lt
       (Real.exp_le_exp.mpr (by simpa using rat_le_real hNuHi32)) hExp4]
-  have hThPos : (0 : ℝ) < (R64 theta) := by
+  have hThPos : (0 : ℝ) < ((numerical64 theta : ℝ)) := by
     linarith only [hThErr.1, lt_of_lt_of_le hExpN12
       (Real.exp_le_exp.mpr (by simpa using rat_le_real hThLo32))]
-  have hThHi : (R64 theta) < 56 := by
+  have hThHi : ((numerical64 theta : ℝ)) < 56 := by
     linarith only [hThErr.2, lt_of_le_of_lt
       (Real.exp_le_exp.mpr (by simpa using rat_le_real hThHi32)) hExp4]
   have hNegNuV := numerical64_negate nu hNuExp.1
@@ -1344,68 +1399,85 @@ theorem unitDynamics_finite_and_contractive (nuLog : NuLogParam) (thetaLog : The
     (real_le_rat (by rw [hNegNuV]; push_cast; linarith only [hNuHi]))
     (real_le_rat (by rw [hNegNuV]; push_cast; linarith only [hNuLo]))
   set r := expWide64 nu.negate
-  have hExpNNu : Real.exp (-(R64 nu)) ≤ 1 - 1 / 8200 := by
-    linarith only [Real.exp_le_exp.mpr (by linarith only [hNuLo] : -(R64 nu) ≤ -(1 / 8105 : ℝ)),
+  have hExpNNu : Real.exp (-((numerical64 nu : ℝ))) ≤ 1 - 1 / 8200 := by
+    linarith only [Real.exp_le_exp.mpr (by linarith only [hNuLo] : -((numerical64 nu : ℝ)) ≤
+      -(1 / 8105 : ℝ)),
       real_exp_neg_le (1 / 8105) (by norm_num)]
-  have hrLeR : (R64 r) ≤ 1 - 1 / 8300 := by
+  have hrLeR : ((numerical64 r : ℝ)) ≤ 1 - 1 / 8300 := by
     have h1 := hrP.2.2; rw [hNegNuV] at h1; push_cast at h1
-    linarith only [(abs_le.mp h1).2, hExpNNu, Real.exp_pos (-(R64 nu))]
-  have hrPosR : (0 : ℝ) < (R64 r) := by simpa using (Rat.cast_lt (K := ℝ)).mpr hrP.2.1
+    linarith only [(abs_le.mp h1).2, hExpNNu, Real.exp_pos (-((numerical64 nu : ℝ)))]
+  have hrPosR : (0 : ℝ) < ((numerical64 r : ℝ)) := by simpa using (Rat.cast_lt (K := ℝ)).mpr hrP.2.1
   have hsc := sincosWide_error_and_unit_circle theta hThExp.1
     (by rw [abs_of_pos hThPos]; linarith only [hThHi])
   set sc := sincosWide theta
-  have hScMul : ∀ (v : Binary64) (t : ℝ), v.Finite → |t| ≤ 1 → |(R64 v) - t| ≤ 1 / 1000000000 →
-      (r.mul v).Finite ∧ |(R64 (r.mul v)) - (R64 r) * (R64 v)| ≤ 1 / 137438953472 ∧
-        |(R64 (r.mul v))| ≤ 1 := fun v t hv ht he => by
-    have hvB : |(R64 v)| ≤ 1 + 1 / 1000000000 := by
+  have hScMul : ∀ (v : Binary64) (t : ℝ), v.Finite → |t| ≤ 1 →
+    |((numerical64 v : ℝ)) - t| ≤ 1 / 1000000000 →
+      (r.mul v).Finite ∧
+        |((numerical64 (r.mul v) : ℝ)) - ((numerical64 r : ℝ)) * ((numerical64 v : ℝ))| ≤
+        1 / 137438953472 ∧
+        |((numerical64 (r.mul v) : ℝ))| ≤ 1 := fun v t hv ht he => by
+    have hvB : |((numerical64 v : ℝ))| ≤ 1 + 1 / 1000000000 := by
       have h1 := abs_le.mp he; have h2 := abs_le.mp ht
       rw [abs_le]; constructor <;> linarith only [h1.1, h1.2, h2.1, h2.2]
-    have hrv : |(R64 r) * (R64 v)| ≤ (1 - 1 / 8300) * (1 + 1 / 1000000000) := by
-      rw [abs_mul, abs_of_pos hrPosR]; nlinarith only [hrPosR, hrLeR, hvB, abs_nonneg (R64 v)]
+    have hrv : |((numerical64 r : ℝ)) * ((numerical64 v : ℝ))| ≤
+      (1 - 1 / 8300) * (1 + 1 / 1000000000) := by
+      rw [abs_mul, abs_of_pos hrPosR]; nlinarith only [hrPosR, hrLeR, hvB,
+        abs_nonneg ((numerical64 v : ℝ))]
     have hm := b64_mul_self r v hrP.1 hv (le_trans hrv (by norm_num))
     have h1 := abs_le.mp hm.2; have h2 := abs_le.mp hrv
     exact ⟨hm.1, hm.2, by rw [abs_le]; constructor <;> linarith only [h1.1, h1.2, h2.1, h2.2]⟩
-  have hgP := hScMul sc.1 (Real.cos (R64 theta)) hsc.1 (Real.abs_cos_le_one _) hsc.2.2.1
-  have hphiP := hScMul sc.2 (Real.sin (R64 theta)) hsc.2.1 (Real.abs_sin_le_one _) hsc.2.2.2.1
+  have hgP :=
+    hScMul sc.1 (Real.cos ((numerical64 theta : ℝ))) hsc.1 (Real.abs_cos_le_one _) hsc.2.2.1
+  have hphiP :=
+    hScMul sc.2 (Real.sin ((numerical64 theta : ℝ))) hsc.2.1 (Real.abs_sin_le_one _) hsc.2.2.2.1
   set g := r.mul sc.1; set phi := r.mul sc.2
-  have hSpec : (R64 g) ^ 2 + (R64 phi) ^ 2 ≤ (1 - 1 / 10000 : ℝ) ^ 2 := by
+  have hSpec : ((numerical64 g : ℝ)) ^ 2 + ((numerical64 phi : ℝ)) ^ 2 ≤ (1 - 1 / 10000 : ℝ) ^ 2 :=
+    by
     have hcs1 := abs_le.mp hsc.2.2.2.2
-    have hsum : ((R64 r) * (R64 sc.1)) ^ 2 + ((R64 r) * (R64 sc.2)) ^ 2 ≤
+    have hsum : (((numerical64 r : ℝ)) * ((numerical64 sc.1 : ℝ))) ^ 2 +
+      (((numerical64 r : ℝ)) * ((numerical64 sc.2 : ℝ))) ^ 2 ≤
         (1 - 1 / 8300 : ℝ) ^ 2 * (1 + 5 / 1000000000) := by
-      rw [show ((R64 r) * (R64 sc.1)) ^ 2 + ((R64 r) * (R64 sc.2)) ^ 2 =
-        (R64 r) ^ 2 * ((R64 sc.1) ^ 2 + (R64 sc.2) ^ 2) by ring]
-      have hr2 : (R64 r) ^ 2 ≤ (1 - 1 / 8300 : ℝ) ^ 2 := by nlinarith only [hrPosR, hrLeR]
-      nlinarith only [hr2, hcs1.2, sq_nonneg (R64 r), sq_nonneg (R64 sc.1), sq_nonneg (R64 sc.2)]
+      rw [show (((numerical64 r : ℝ)) * ((numerical64 sc.1 : ℝ))) ^ 2 +
+        (((numerical64 r : ℝ)) * ((numerical64 sc.2 : ℝ))) ^ 2 =
+        ((numerical64 r : ℝ)) ^ 2 * (((numerical64 sc.1 : ℝ)) ^ 2 +
+          ((numerical64 sc.2 : ℝ)) ^ 2) by ring]
+      have hr2 : ((numerical64 r : ℝ)) ^ 2 ≤ (1 - 1 / 8300 : ℝ) ^ 2 := by
+        nlinarith only [hrPosR, hrLeR]
+      nlinarith only [hr2, hcs1.2, sq_nonneg ((numerical64 r : ℝ)),
+        sq_nonneg ((numerical64 sc.1 : ℝ)), sq_nonneg ((numerical64 sc.2 : ℝ))]
     have hge := abs_le.mp hgP.2.1; have hpe := abs_le.mp hphiP.2.1
     have h1 := abs_le.mp hgP.2.2; have h2 := abs_le.mp hphiP.2.2
     nlinarith only [hge.1, hge.2, hpe.1, hpe.2, h1.1, h1.2, h2.1, h2.2, hsum]
   have hTwoNu := b64_mul_nonneg two64 nu (by decide) hNuExp.1
     (by rw [two64_val]; norm_num) (by linarith) (by rw [two64_val]; push_cast; linarith)
-  have hTwoNuLo : (2 / 8110 : ℝ) ≤ (R64 (two64.mul nu)) := by
+  have hTwoNuLo : (2 / 8110 : ℝ) ≤ ((numerical64 (two64.mul nu) : ℝ)) := by
     have := abs_le.mp hTwoNu.2.2; rw [two64_val] at this; push_cast at this; linarith
   have hsP := expm1NegWide_error (two64.mul nu) hTwoNu.1
     (real_le_rat (by rw [Rat.cast_zero]; linarith))
   set s := expm1NegWide (two64.mul nu)
-  have hsLo : (1 / 5000 : ℝ) ≤ (R64 s) := by
+  have hsLo : (1 / 5000 : ℝ) ≤ ((numerical64 s : ℝ)) := by
     have := abs_le.mp hsP.2.2.2
-    have := Real.exp_le_exp.mpr (by linarith : -(R64 (two64.mul nu)) ≤ -(2 / 8110 : ℝ))
+    have :=
+      Real.exp_le_exp.mpr (by linarith : -((numerical64 (two64.mul nu) : ℝ)) ≤ -(2 / 8110 : ℝ))
     linarith [real_exp_neg_le (2 / 8110) (by norm_num)]
   have hGamP := sqrtWide_normal_error s hsP.1 (le_trans (by norm_num) hsLo)
     (le_trans (by have := rat_le_real hsP.2.2.1; norm_num at this; exact this) (by norm_num))
   set gamma := sqrtWide s
-  have hGamLo : (1 / 100 : ℝ) ≤ (R64 gamma) := by
+  have hGamLo : (1 / 100 : ℝ) ≤ ((numerical64 gamma : ℝ)) := by
     have h1 := abs_le.mp (le_trans hGamP.2.2
       (mul_le_mul_of_nonneg_right (by norm_num : (2 : ℝ) ^ (-33 : Int) ≤ 1 / 1000)
         (Real.sqrt_nonneg _)))
-    have hSq : (1 / 80 : ℝ) ≤ Real.sqrt (R64 s) := by
+    have hSq : (1 / 80 : ℝ) ≤ Real.sqrt ((numerical64 s : ℝ)) := by
       rw [← Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 1 / 80)]
       exact Real.sqrt_le_sqrt (by linarith only [hsLo])
     linarith only [h1.1, hSq]
-  have hMulF : ∀ (a b : Binary64), a.Finite → b.Finite → |(R64 a)| ≤ 1 → |(R64 b)| ≤ 56 →
+  have hMulF : ∀ (a b : Binary64), a.Finite → b.Finite → |((numerical64 a : ℝ))| ≤ 1 →
+    |((numerical64 b : ℝ))| ≤ 56 →
       (a.mul b).Finite := fun a b ha hb haB hbB => (b64_mul_self a b ha hb (by
-    rw [abs_mul]; nlinarith only [haB, hbB, abs_nonneg (R64 a), abs_nonneg (R64 b)])).1
-  have hNegF : ∀ (a b : Binary64), a.Finite → b.Finite → |(R64 a)| ≤ 1 →
-      0 < (R64 b) → (R64 b) < 56 → (a.negate.mul b).Finite :=
+    rw [abs_mul]; nlinarith only [haB, hbB, abs_nonneg ((numerical64 a : ℝ)),
+      abs_nonneg ((numerical64 b : ℝ))])).1
+  have hNegF : ∀ (a b : Binary64), a.Finite → b.Finite → |((numerical64 a : ℝ))| ≤ 1 →
+      0 < ((numerical64 b : ℝ)) → ((numerical64 b : ℝ)) < 56 → (a.negate.mul b).Finite :=
     fun a b ha hb haB hb0 hb1 => hMulF a.negate b (negate64_finite a ha) hb
       (by rw [numerical64_negate a ha]; push_cast; rw [abs_neg]; exact haB)
       (by rw [abs_of_pos hb0]; linarith only [hb1])
@@ -1429,11 +1501,11 @@ theorem unitDynamics_finite_and_contractive (nuLog : NuLogParam) (thetaLog : The
       ↓reduceIte]
     have hr2 := b64_mul_nonneg r r hrP.1 hrP.1 (le_of_lt hrPosR) (le_of_lt hrPosR)
       (by nlinarith only [hrPosR, hrLeR])
-    have hr2Le : (R64 (r.mul r)) ≤ 2 := by
+    have hr2Le : ((numerical64 (r.mul r) : ℝ)) ≤ 2 := by
       have := abs_le.mp hr2.2.2; nlinarith only [this.2, hrPosR, hrLeR]
     have hNum := b64_mul_nonneg (r.mul r) nu hr2.1 hNuExp.1 hr2.2.1 (by linarith only [hNuLo])
       (by nlinarith only [hr2.2.1, hr2Le, hNuLo, hNuHi])
-    have hNumLe : (R64 ((r.mul r).mul nu)) ≤ 120 := by
+    have hNumLe : ((numerical64 ((r.mul r).mul nu) : ℝ)) ≤ 120 := by
       have := abs_le.mp hNum.2.2; nlinarith only [this.2, hr2.2.1, hr2Le, hNuLo, hNuHi]
     have hDiv := binary64_div_finite_error ((r.mul r).mul nu) gamma hNum.1 hGamP.1
       (ne_of_gt hGamP.2.1) (real_abs_le_rat (by
@@ -1443,7 +1515,7 @@ theorem unitDynamics_finite_and_contractive (nuLog : NuLogParam) (thetaLog : The
       rw [Rat.cast_zero, binary64_div_roundNearestEven ((r.mul r).mul nu) gamma hNum.1 hGamP.1
         (ne_of_gt hGamP.2.1) hDiv.1]
       have h0 := roundNearestEven_mono Format.binary64
-        (div_nonneg hNum.2.1 (by linarith only [hGamLo] : (0 : ℝ) ≤ (R64 gamma)))
+        (div_nonneg hNum.2.1 (by linarith only [hGamLo] : (0 : ℝ) ≤ ((numerical64 gamma : ℝ))))
       rw [roundNearestEven_zero] at h0; exact h0)⟩
   exact ⟨hNuExp.1, hThExp.1, hrP.1, hsc.1, hsc.2.1, hgP.1, hphiP.1, hsP.1, hGamP.1,
     hNegF g nu hgP.1 hNuExp.1 hgP.2.2 (by linarith only [hNuLo]) hNuHi,
