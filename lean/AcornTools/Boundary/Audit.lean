@@ -28,11 +28,11 @@ def entry (name : Name) : Bool := AcornArtifacts.nameIsPrefixOf `Entry name
 def executingPrefix (name : Name) : Bool :=
   hasPrefixIn [`Acorn, `AcornContracts, `AcornWorlds, `AcornPrimitives, `AcornCandidate] name
 
-def isCandidateModule (name : Name) : Bool :=
-  AcornModuleInventory.rootModuleTier? name == some .candidateExec
-
 def isCandidateEntry (name : Name) : Bool :=
   AcornArtifacts.nameIsPrefixOf `Entry.Candidate name
+
+def isCandidateModule (name : Name) : Bool :=
+  AcornModuleInventory.rootModuleTier? name == some .candidateExec && !isCandidateEntry name
 
 def isCandidateOwner (pkg? : Option Name) (name : Name) : Bool :=
   AcornModuleInventory.moduleTier? pkg? name == some .candidateExec ||
@@ -314,11 +314,15 @@ def importAllowedFor (ownerPkg? : Option Name) (owner : Name)
         match AcornModuleInventory.moduleTier? importedPkg? imported with
         | some importedTier =>
           if importedTier == .candidateExec then
-            isCandidateEntry owner || ownerTier == .candidateExec ||
-              ownerTier == .baselineVerif || ownerTier == .tooling
+            !isCandidateEntry imported &&
+              (isCandidateEntry owner || ownerTier == .candidateExec ||
+                ownerTier == .baselineVerif || ownerTier == .tooling)
           else if ownerTier == .candidateExec && importedTier == .baselineExec &&
               isRootPkg? importedPkg? then
-            learned imported || nameIn worldOwners.toList imported
+            learned imported || nameIn worldOwners.toList imported ||
+              (isCandidateEntry owner &&
+                (AcornArtifacts.nameEq imported `Entry.Forever ||
+                  AcornArtifacts.nameEq imported `Acorn.Host.Forever))
           else
             tierImportAllowed ownerTier importedTier
         | none =>
@@ -1677,23 +1681,32 @@ private theorem isCandidateModule_prefix (owner : Name)
     (hCand : isCandidateModule owner = true) :
     AcornArtifacts.nameIsPrefixOf `AcornCandidate owner = true ∨
       AcornArtifacts.nameIsPrefixOf `Acorn.Candidate owner = true := by
-  unfold isCandidateModule AcornModuleInventory.rootModuleTier? at hCand
-  split at hCand
-  · simp at hCand
-  · split at hCand
-    · simp at hCand
-    · split at hCand
-      · simp at hCand
-      · split at hCand
-        · simp at hCand
-        · split at hCand
-          · simp at hCand
-          · split at hCand
+  unfold isCandidateModule at hCand
+  rw [Bool.and_eq_true, Bool.not_eq_true'] at hCand
+  obtain ⟨hTier, hNotEntry⟩ := hCand
+  unfold AcornModuleInventory.rootModuleTier? at hTier
+  split at hTier
+  · simp at hTier
+  · split at hTier
+    · simp at hTier
+    · split at hTier
+      · simp at hTier
+      · split at hTier
+        · simp at hTier
+        · split at hTier
+          · simp at hTier
+          · split at hTier
             · rename_i hOr
-              simpa [AcornArtifacts.nameIsPrefixOf, Bool.or_eq_true] using hOr
-            · split at hCand
-              · simp at hCand
-              · split at hCand <;> simp at hCand
+              simp only [isCandidateEntry, AcornArtifacts.nameIsPrefixOf] at hNotEntry
+              simp only [Bool.or_eq_true] at hOr
+              rcases hOr with (h1 | h2) | h3
+              · exact Or.inl h1
+              · exact Or.inr h2
+              · rw [hNotEntry] at h3
+                contradiction
+            · split at hTier
+              · simp at hTier
+              · split at hTier <;> simp at hTier
 
 private theorem candidateWorld_forbids_certificateDriver (imported : Name)
     (hDriver : AcornArtifacts.nameIsPrefixOf `AcornWorlds.CertificateDriver imported = true) :
@@ -1909,6 +1922,8 @@ private theorem selfCheck_package_tier_isolation_and_c4_baseline_isolation :
     capabilityAllowedFor (some `«acorn-primitives») `Acorn.SwiftTd `Init.System.IO `EIO = false ∧
     capabilityAllowedFor (some `«acorn-candidate») `AcornCandidate.V2 `Init.System.IO `IO = false ∧
     capabilityAllowedFor none `Acorn.Candidate.V2 `Init.System.IO `IO = false ∧
+    capabilityAllowedFor none `Entry.Candidate.V2 `Init.System.IO `IO = false ∧
+    capabilityAllowedFor none `Entry.Candidate.V2 `Init.System.IO `IO.Process.output = false ∧
     capabilityAllowedFor none `Acorn.Host.Wire.Transport `Init.System.IO `IO.getStdin = true ∧
     capabilityAllowedFor none `Acorn.Host.Wire.Transport `Init.System.IO `IO.Process.output = false ∧
     forbiddenAtomFor (some `«acorn-contracts-exec») `Acorn.Interface "noncomputable" = true ∧
@@ -1956,7 +1971,12 @@ private theorem selfCheck_package_tier_isolation_and_c4_baseline_isolation :
     importAllowedFor none `Acorn.Candidate.V2 none `Acorn.Handcrafted.Agent = false ∧
     importAllowedFor (some `«acorn-candidate») `AcornCandidate.V2 (some `«acorn-baseline») `Acorn.Handcrafted.Agent = false ∧
     importAllowedFor none `Entry.Candidate.V2 none `Acorn.Candidate.V2 = true ∧
-    importAllowedFor none `Entry.Candidate.V2 (some `«acorn-candidate») `AcornCandidate.V2 = true := by
+    importAllowedFor none `Entry.Candidate.V2 (some `«acorn-candidate») `AcornCandidate.V2 = true ∧
+    importAllowedFor none `Entry.Candidate.V2 none `Entry.Forever = true ∧
+    importAllowedFor none `Entry.Candidate.V2 none `Acorn.Host.Forever = true ∧
+    importAllowedFor none `Entry.Candidate.V2 none `Acorn.Handcrafted.Agent = false ∧
+    importAllowedFor none `Acorn.Candidate.V2 none `Entry.Candidate.V2 = false ∧
+    importAllowedFor none `Acorn.Handcrafted.Agent none `Entry.Candidate.V2 = false := by
   decide
 
 end AcornBoundaryAudit

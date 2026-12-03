@@ -467,33 +467,55 @@ public unsafe def audit (hostApps : Bool := false) : IO Unit := do
   require (!AcornNativeRoutes.selfTailJumps.isEmpty) "empty reviewed self tail-jump inventory"
   let loadModules := closureModules.filter fun mod =>
     !(`Entry).isPrefixOf mod || AcornArtifacts.nameEq mod `Entry.Forever
+  let entryModules := closureModules.filter fun mod =>
+    (`Entry).isPrefixOf mod && !AcornArtifacts.nameEq mod `Entry.Forever
   require (!loadModules.isEmpty) "empty admitted IR environment module set"
   require (loadModules.contains `Entry.Forever) "Entry.Forever absent from admitted IR modules"
+  let checkEnvAdmitted (label : String) (required : Array Name) (env : Environment) : IO Unit := do
+    for mod in required do
+      unless (env.getModuleIdx? mod).isSome do
+        let msg := s!"native boundary: admitted {label} module {mod} did not enter environment"
+        throw (IO.userError msg)
+    for entry in env.header.modules do
+      let mod := entry.module
+      if (`Init).isPrefixOf mod || (`Std).isPrefixOf mod then
+        unless admitted.coreArtifacts.contains mod do
+          let msg := s!"native boundary: standard module {mod} is absent from admitted sysroot"
+          throw (IO.userError msg)
+      else
+        unless closureModules.contains mod do
+          let msg := s!"native boundary: unadmitted module {mod} entered compiled environment"
+          throw (IO.userError msg)
+        let some info := admitted.verified.find? mod
+          | throw (IO.userError
+              s!"native boundary: module {mod} is absent from admitted build closure")
+        unless AcornArtifacts.execPackageImportAllowed info.pkgName? mod do
+          let msg := s!"native boundary: proof/tooling module {mod} entered compiled environment"
+          throw (IO.userError msg)
+  let verifiedCache ← IO.mkRef ({} : NameSet)
   let imports := loadModules.map fun mod => { module := mod, importAll := true : Import }
   AcornArtifacts.withAdmittedImportModules admitted imports {}
     (checkLakeOutputs := true)
     (requireObj := fun mod => closureModules.contains mod)
+    (verifiedCache? := some verifiedCache)
     fun env => do
-      for mod in loadModules do
-        unless (env.getModuleIdx? mod).isSome do
-          throw (IO.userError s!"native boundary: admitted module {mod} did not enter environment")
-      for entry in env.header.modules do
-        let mod := entry.module
-        if (`Init).isPrefixOf mod || (`Std).isPrefixOf mod then
-          unless admitted.coreArtifacts.contains mod do
-            throw (IO.userError s!"native boundary: standard module {mod} is absent from admitted sysroot")
-        else
-          unless closureModules.contains mod do
-            throw (IO.userError s!"native boundary: unadmitted module {mod} entered compiled environment")
-          let some info := admitted.verified.find? mod
-            | throw (IO.userError s!"native boundary: module {mod} is absent from admitted build closure")
-          unless AcornArtifacts.execPackageImportAllowed info.pkgName? mod do
-            throw (IO.userError s!"native boundary: proof/tooling module {mod} entered compiled environment")
+      checkEnvAdmitted "shared" loadModules env
       AcornNativeIRCheck.auditSpecs env closureModules irCPaths
         AcornNativeRoutes.routes AcornNativeRoutes.closures AcornNativeRoutes.selfTailJumps
       AcornNativeResourceAudit.auditLoaded env closureModules irCPaths
-      AcornNativeRuntimeResources.auditLoaded env nativeModules externalNativeMods
-        externalDepOwners irCPaths hostApps
+      let withEntryEnv (entryMod : Name)
+          (k : Environment → IO AcornNativeRuntimeResources.AuditState) :
+          IO AcornNativeRuntimeResources.AuditState :=
+        AcornArtifacts.withAdmittedImportModules admitted
+          #[{ module := entryMod, importAll := true : Import }] {}
+          (checkLakeOutputs := true)
+          (requireObj := fun mod => closureModules.contains mod)
+          (verifiedCache? := some verifiedCache)
+          fun entryEnv => do
+            checkEnvAdmitted "entry" #[entryMod] entryEnv
+            k entryEnv
+      AcornNativeRuntimeResources.auditLoaded env loadModules entryModules
+        nativeModules externalNativeMods externalDepOwners irCPaths withEntryEnv hostApps
   IO.println s!"native boundary: {nativeModules.size} root modules, {externalNativeMods.size} transitive native deps, {auditedUpstream} locked upstream objects, {AcornNativeRoutes.routes.size} reviewed call routes; flags and primitives admitted"
 
 private theorem forbiddenFloatArgument_rejects_fp_contract_fast :

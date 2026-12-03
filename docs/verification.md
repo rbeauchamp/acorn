@@ -821,21 +821,36 @@ as a claimed program execution bound. Primitive IEEE interpretation remains a na
 
 Alongside `AcornNativeResourceAudit.auditLoaded`, `lean/AcornTools/Native/Audit.lean`
 invokes `AcornNativeRuntimeResources.auditLoaded`
-(`lean/AcornTools/Native/RuntimeResources.lean`) over the same admitted IR
-environment and verified emitted `.c` files across all executing packages
-(both default and `host-apps` modes). `AcornTools.Native.RuntimeResources`
-extracts exhaustive static `IRMetrics` across all `Lean.IR.Expr` and
-`Lean.IR.FnBody` constructors with memoized join-point resolution and 64-bit
-*lean.h* object sizing, enforces universal per-*fdecl* IR-vs-emitted-C
-correspondence (`checkCEmitCorrespondence`), classifies every executing module
-into a closed package bucket (`ExecPackageBucket`, failing closed on unknown or
-missing package owners) with per-package CPU and heap ceilings (`PackageBudget`),
-enforces zero `.extern` in executing modules, closed pure-C runtime and
-concurrency-owner allowlists, a global ban on panic/debug/sharecommon/ptr-addr C
-primitives, and total direct-call Kosaraju mutual-recursion SCC detection
-against a closed exact-set allowlist, audits a 46-entry Layer 0A codec, wire,
-checkpoint, and transport IR+C root inventory (`codecRoots`), and runs
-`auditCostedClosedSubset` across every executing declaration (outside
+(`lean/AcornTools/Native/RuntimeResources.lean`) over the admitted IR closure
+and verified emitted `.c` files across every executing package (both default
+and `host-apps` modes), auditing non-entry modules plus `Entry.Forever` in the
+shared admitted environment and loading every remaining *Entry* executable
+module individually over the same admitted build closure (failing closed if any
+executing closure module is omitted from auditing).
+`AcornTools.Native.RuntimeResources` extracts exhaustive static `IRMetrics`
+across all `Lean.IR.Expr` and `Lean.IR.FnBody` constructors with memoized
+join-point resolution and 64-bit *lean.h* object sizing, enforces universal
+per-*fdecl* IR-vs-emitted-C correspondence (`checkCEmitCorrespondence` for
+emitted C functions plus `checkMissingCFunctionEmit` failing closed on missing
+parameterized definitions, duplicate C definitions, missing 0-parameter
+IR reuse or indirect-call bodies, or any 0-parameter declaration with nonzero
+constructor/closure/box counts lacking exact `.m_rc = 0` compile-time
+`static const` object correspondence), classifies every executing module into a
+closed package bucket (`ExecPackageBucket`, delegating to
+`AcornModuleInventory.moduleTier?`, explicitly routing *AcornCandidate*,
+*Acorn.Candidate*, and *Entry.Candidate* namespaces to `.candidateExec`, and
+failing closed on unknown or missing package owners) with per-package CPU and
+heap ceilings (`PackageBudget`), enforces zero `.extern` in executing modules,
+closed pure-C runtime (including `pureOnly = true` on all `.candidateExec`
+modules and *Entry.Candidate* entries, aligned with the pure-tier capability
+rule in `lean/AcornTools/Boundary/Audit.lean`) and concurrency-owner
+allowlists, a global ban on panic/debug/sharecommon/ptr-addr C primitives, and
+total direct-call Kosaraju mutual-recursion SCC detection (both across shared
+package graphs and inside each individually loaded *Entry* module) against a
+closed exact-set allowlist, audits a 46-entry Layer 0A codec, wire, checkpoint,
+and transport IR+C root inventory (`codecRoots`), and runs
+`auditCostedClosedSubset` across every executing declaration (including every
+individually loaded *Entry* and *Entry.Candidate* module, excluding only
 `AcornContracts.Cost`): globally banning `CostedWith.mk`/`Costed.mk`,
 `Pure.mk` targeting `CostedWith`/`Costed` or any non-allowlisted functor, and
 escaping `Acorn.CostedWith.instPure` references outside direct `Pure.pure`, and
@@ -855,9 +870,14 @@ operations and 64-bit *lean.h* object/byte allocations rather than physical
 hardware wall-clock or RSS, compiled work/heap bounds for `CostedWith.op` value
 arguments and executing declarations rest on the universal per-package IR/C
 `PackageBudget`, `codecRoots`, and direct-call acyclic SCC checks alongside
-independent referee review, and dynamic `List`/`Array` allocations inside `Init`
-helpers remain proportional to proved `Format.BoundedExact` bounds rather than
-separately instrumented inside the `Init` C runtime.
+independent referee review, dynamic `List`/`Array` allocations inside `Init`
+helpers remain proportional to proved `Format.BoundedExact` bounds specifically
+for the bounded Layer 0A codecs rather than being separately instrumented
+inside the `Init` C runtime, and arbitrary `.candidateExec` or general
+executing self-loops and `Init` primitive calls are governed by static
+per-invocation `PackageBudget`, `selfLoops` accounting, acyclic SCC checks,
+pure-C allowlisting, and independent referee review rather than dynamic
+runtime `Init` allocation instrumentation.
 
 Native build provenance embeds source, toolchain, and audit identifiers into
 `NativeApp` (`lean/NativeApp/Build.lean`), which is a build/OS bootstrap

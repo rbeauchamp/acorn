@@ -305,6 +305,173 @@ public def checkCEmitCorrespondence (symbol : String) (ir : StaticEmitCounts)
     throw (symbol ++ ": emitted C heap-box count (" ++ formatNat c.heapBox ++
       ") disagrees with IR heap-box count (" ++ formatNat ir.heapBoxAllocs ++ ")")
 
+public structure StaticConstCounts where
+  ctorObjs : Nat := 0
+  closureObjs : Nat := 0
+  duplicate : Bool := false
+  deriving BEq, DecidableEq, Repr
+
+private def staticCtorPrefixBytes : ByteArray := "static const lean_ctor_object ".toByteArray
+private def staticClosurePrefixBytes : ByteArray := "static const lean_closure_object ".toByteArray
+private def immortalRcBytes : ByteArray := ".m_rc = 0".toByteArray
+
+private def findNewlineByteAux (bs : ByteArray) : Nat → Nat → Nat
+  | 0, i => i
+  | fuel + 1, i =>
+    if h : i < bs.size then
+      if bs[i] == '\n'.toUInt8 then i else findNewlineByteAux bs fuel (i + 1)
+    else i
+
+private def findNewlineByte (bs : ByteArray) (start : Nat) : Nat :=
+  findNewlineByteAux bs (bs.size - start + 1) start
+
+private def bytesMatchAtAux (bs pat : ByteArray) (pos : Nat) : Nat → Nat → Bool
+  | 0, _ => true
+  | fuel + 1, k =>
+    if hk : k < pat.size then
+      if hp : pos + k < bs.size then
+        if bs[pos + k] == pat[k] then bytesMatchAtAux bs pat pos fuel (k + 1) else false
+      else false
+    else true
+
+private def bytesMatchAt (bs pat : ByteArray) (pos : Nat) : Bool :=
+  pos + pat.size ≤ bs.size && bytesMatchAtAux bs pat pos pat.size 0
+
+private def sliceContainsBytesAux (bs pat : ByteArray) (stop : Nat) : Nat → Nat → Bool
+  | 0, _ => false
+  | fuel + 1, i =>
+    if i + pat.size ≤ stop then
+      if bytesMatchAt bs pat i then true else sliceContainsBytesAux bs pat stop fuel (i + 1)
+    else false
+
+private def sliceContainsBytes (bs pat : ByteArray) (start stop : Nat) : Bool :=
+  sliceContainsBytesAux bs pat stop (stop - start + 1) start
+
+private def isIdentByte (b : UInt8) : Bool :=
+  ('a'.toUInt8 ≤ b && b ≤ 'z'.toUInt8) ||
+  ('A'.toUInt8 ≤ b && b ≤ 'Z'.toUInt8) ||
+  ('0'.toUInt8 ≤ b && b ≤ '9'.toUInt8) ||
+  b == '_'.toUInt8
+
+private def scanIdentEndAux (bs : ByteArray) (stop : Nat) : Nat → Nat → Nat
+  | 0, i => i
+  | fuel + 1, i =>
+    if h : i < stop then
+      if hi : i < bs.size then
+        if isIdentByte bs[i] then scanIdentEndAux bs stop fuel (i + 1) else i
+      else i
+    else i
+
+private def dropTrailingDigitsRev : List Char → Option (List Char)
+  | [] => none
+  | c :: rest =>
+    if c.isDigit then
+      match dropTrailingDigitsRev rest with
+      | some after => some after
+      | none => some rest
+    else none
+
+private def stripStaticValueSuffix (ident : String) : Option String :=
+  let rev := ident.toList.reverse
+  let valRev := "_value".toList.reverse
+  let auxRev := "_value_aux_".toList.reverse
+  if valRev.isPrefixOf rev then
+    let stemChars := (rev.drop valRev.length).reverse
+    if stemChars.isEmpty then none else some (String.ofList stemChars)
+  else
+    match dropTrailingDigitsRev rev with
+    | some afterDigits =>
+      if auxRev.isPrefixOf afterDigits then
+        let stemChars := (afterDigits.drop auxRev.length).reverse
+        if stemChars.isEmpty then none else some (String.ofList stemChars)
+      else none
+    | none => none
+
+private def recordStaticConst (isCtor : Bool) (ident stem : String)
+    (seen : Std.TreeMap String Unit compare)
+    (counts : Std.TreeMap String StaticConstCounts compare) :
+    Std.TreeMap String Unit compare × Std.TreeMap String StaticConstCounts compare :=
+  let dup := seen.contains ident
+  let seen' := seen.insert ident ()
+  let cur := (counts.get? stem).getD {}
+  let next : StaticConstCounts :=
+    if isCtor then
+      { cur with ctorObjs := cur.ctorObjs + 1, duplicate := cur.duplicate || dup }
+    else
+      { cur with closureObjs := cur.closureObjs + 1, duplicate := cur.duplicate || dup }
+  (seen', counts.insert stem next)
+
+private def indexCStaticConstsAux (s : String) (bs : ByteArray) :
+    Nat → Nat →
+    Std.TreeMap String Unit compare →
+    Std.TreeMap String StaticConstCounts compare →
+    Std.TreeMap String StaticConstCounts compare
+  | 0, _, _, counts => counts
+  | fuel + 1, pos, seen, counts =>
+    if hPos : pos < bs.size then
+      let lineEnd := findNewlineByte bs pos
+      let (seen', counts') :=
+        if bs[pos] == 's'.toUInt8 then
+          let kind? : Option (Bool × Nat) :=
+            if bytesMatchAt bs staticCtorPrefixBytes pos then
+              some (true, pos + staticCtorPrefixBytes.size)
+            else if bytesMatchAt bs staticClosurePrefixBytes pos then
+              some (false, pos + staticClosurePrefixBytes.size)
+            else none
+          match kind? with
+          | some (isCtor, identStart) =>
+            let identEnd := scanIdentEndAux bs lineEnd (lineEnd - identStart + 1) identStart
+            if identStart < identEnd &&
+                bytesMatchAt bs " = ".toByteArray identEnd &&
+                sliceContainsBytes bs immortalRcBytes identEnd lineEnd then
+              let ident := String.Pos.Raw.extract s ⟨identStart⟩ ⟨identEnd⟩
+              match stripStaticValueSuffix ident with
+              | some stem => recordStaticConst isCtor ident stem seen counts
+              | none => (seen, counts)
+            else (seen, counts)
+          | none => (seen, counts)
+        else (seen, counts)
+      if lineEnd < bs.size then
+        indexCStaticConstsAux s bs fuel (lineEnd + 1) seen' counts'
+      else counts'
+    else counts
+
+public def indexCStaticConsts (cSource : String) : Std.TreeMap String StaticConstCounts compare :=
+  let bs := cSource.toByteArray
+  indexCStaticConstsAux cSource bs (bs.size + 1) 0 {} {}
+
+public def hasDuplicateCFn (cIndex : CFunctionIndex) (cSym : String) : Bool :=
+  match cIndex.exported.get? cSym, cIndex.staticFns.get? cSym with
+  | some .duplicate, _ => true
+  | _, some .duplicate => true
+  | some (.unique _), some (.unique _) => true
+  | _, _ => false
+
+public def checkMissingCFunctionEmit (symbol stem : String) (paramsEmpty : Bool)
+    (ir : StaticEmitCounts) (hasDupFn : Bool)
+    (staticConsts : Std.TreeMap String StaticConstCounts compare) : Except String Bool := do
+  if hasDupFn then
+    throw ("duplicate emitted C function definition " ++ symbol)
+  unless paramsEmpty do
+    throw ("emitted C lacks " ++ symbol)
+  if ir.reuseAllocs > 0 || ir.indirectCalls > 0 then
+    throw ("emitted C lacks " ++ symbol ++ " for 0-param IR with reuse/indirect calls")
+  let expectedCtor := ir.ctorAllocs + ir.heapBoxAllocs
+  let expectedClosure := ir.closureAllocs
+  if expectedCtor == 0 && expectedClosure == 0 then
+    return false
+  let some sc := staticConsts.get? stem
+    | throw ("emitted C lacks " ++ symbol ++ " and matching static const object for " ++ stem)
+  if sc.duplicate then
+    throw ("duplicate static const C object for " ++ stem)
+  unless sc.ctorObjs == expectedCtor do
+    throw ("static const lean_ctor_object count (" ++ formatNat sc.ctorObjs ++
+      ") disagrees with IR ctor+box count (" ++ formatNat expectedCtor ++ ") for " ++ stem)
+  unless sc.closureObjs == expectedClosure do
+    throw ("static const lean_closure_object count (" ++ formatNat sc.closureObjs ++
+      ") disagrees with IR pap count (" ++ formatNat expectedClosure ++ ") for " ++ stem)
+  return true
+
 public inductive ExecPackageBucket where
   | contractsExec
   | worldsExec
@@ -1124,7 +1291,7 @@ private def readVerifiedC (irCPaths : NameMap System.FilePath) (mod : Name) : IO
     throw (IO.userError s!"runtime resource: non-regular C artifact for {mod}: {path}")
   IO.FS.readFile path
 
-private structure BucketStats where
+public structure BucketStats where
   modules : Nat := 0
   decls : Nat := 0
   maxFnIrOps : Nat := 0
@@ -1141,7 +1308,7 @@ private structure BucketStats where
   adj : NameMap (List Name) := {}
 
 private def updateBucketStats (st : BucketStats) (name : Name) (m : IRMetrics)
-    (callees : List Name) : BucketStats where
+    (callees : List Name) (trackGraph : Bool := true) : BucketStats where
   modules := st.modules
   decls := st.decls + 1
   maxFnIrOps := max st.maxFnIrOps m.irOps
@@ -1154,8 +1321,8 @@ private def updateBucketStats (st : BucketStats) (name : Name) (m : IRMetrics)
   totalHeapObjects := st.totalHeapObjects + m.heapObjects
   totalHeapBytes := st.totalHeapBytes + m.heapBytes
   selfLoops := st.selfLoops + (if m.selfTailCalls + m.selfNonTailCalls > 0 then 1 else 0)
-  nodes := st.nodes.push name
-  adj := st.adj.insert name callees
+  nodes := if trackGraph then st.nodes.push name else st.nodes
+  adj := if trackGraph then st.adj.insert name callees else st.adj
 
 private def checkBucketBudget (bucket : ExecPackageBucket) (st : BucketStats)
     (b : PackageBudget) : Except String Unit := do
@@ -1188,107 +1355,150 @@ private def checkBucketBudget (bucket : ExecPackageBucket) (st : BucketStats)
     throw (lbl ++ ": total package heap bytes " ++ formatNat st.totalHeapBytes ++
       " exceeds budget " ++ formatNat b.maxTotalHeapBytes)
 
-public def auditLoaded (env : Environment) (nativeModules externalNativeMods : Array Name)
+private def checkMutualSCCs (bucket : ExecPackageBucket) (nodes : Array Name)
+    (adj : NameMap (List Name)) : IO Nat := do
+  let nodeSet : NameSet := nodes.foldl (fun s n => s.insert n) {}
+  let mut filteredAdj : NameMap (List Name) := {}
+  for u in nodes do
+    let inPkg := ((adj.find? u).getD []).filter nodeSet.contains
+    filteredAdj := filteredAdj.insert u inPkg
+  let mutualSCCs := findMutualRecursionSCCs nodes filteredAdj
+  let unreviewedSCCs := mutualSCCs.filter fun scc => !isReviewedMutualSCC bucket scc
+  unless unreviewedSCCs.isEmpty do
+    let rendered := unreviewedSCCs.toList.map fun scc =>
+      "[" ++ String.intercalate ", " (scc.toList.map formatName) ++ "]"
+    let msg := s!"runtime resource: unreviewed mutual recursion cycle(s) in {bucket.label}: " ++
+      String.intercalate "; " rendered
+    throw (IO.userError msg)
+  return mutualSCCs.size
+
+public structure AuditState where
+  auditedModules : NameSet := {}
+  entryModulesAudited : Nat := 0
+  cSources : NameMap String := {}
+  cIndexes : NameMap CFunctionIndex := {}
+  contractsStats : BucketStats := {}
+  worldsStats : BucketStats := {}
+  primitivesStats : BucketStats := {}
+  candidateStats : BucketStats := {}
+  baselineStats : BucketStats := {}
+  cVerifiedDecls : Nat := 0
+  cStaticVerifiedDecls : Nat := 0
+  cVerifyErrors : Array String := #[]
+  costedChecked : Nat := 0
+
+private def bumpBucketModule (st : AuditState) (bucket : ExecPackageBucket) : AuditState :=
+  let bump (bs : BucketStats) : BucketStats := { bs with modules := bs.modules + 1 }
+  match bucket with
+  | .contractsExec => { st with contractsStats := bump st.contractsStats }
+  | .worldsExec => { st with worldsStats := bump st.worldsStats }
+  | .primitivesExec => { st with primitivesStats := bump st.primitivesStats }
+  | .candidateExec => { st with candidateStats := bump st.candidateStats }
+  | .baselineExec => { st with baselineStats := bump st.baselineStats }
+
+private def recordBucketDecl (st : AuditState) (bucket : ExecPackageBucket)
+    (name : Name) (m : IRMetrics) (callees : List Name) (trackGraph : Bool) : AuditState :=
+  match bucket with
+  | .contractsExec =>
+    { st with contractsStats := updateBucketStats st.contractsStats name m callees trackGraph }
+  | .worldsExec =>
+    { st with worldsStats := updateBucketStats st.worldsStats name m callees trackGraph }
+  | .primitivesExec =>
+    { st with primitivesStats := updateBucketStats st.primitivesStats name m callees trackGraph }
+  | .candidateExec =>
+    { st with candidateStats := updateBucketStats st.candidateStats name m callees trackGraph }
+  | .baselineExec =>
+    { st with baselineStats := updateBucketStats st.baselineStats name m callees trackGraph }
+
+private def runtimeCDefinitionSymbol (env : Environment) (modIdx : ModuleIdx)
+    (decl : Decl) : Except String String := do
+  let sym ← cDefinitionSymbol env modIdx decl
+  if AcornArtifacts.nameEq decl.name `main && !decl.params.isEmpty then
+    return "_lean_main"
+  else
+    return sym
+
+private def auditOneModuleInEnv (env : Environment) (mod : Name) (isRoot : Bool)
+    (pkgOwner? : Option Name) (irCPaths : NameMap System.FilePath)
+    (isolatedEntry : Bool) (st0 : AuditState) : IO (AuditState × ExecPackageBucket) := do
+  if st0.auditedModules.contains mod then
+    throw (IO.userError s!"runtime resource: duplicate audit of executing module {mod}")
+  unless (env.getModuleIdx? mod).isSome do
+    throw (IO.userError s!"runtime resource: executing module {mod} did not enter IR environment")
+  let bucket ← IO.ofExcept (classifyBucket isRoot pkgOwner? mod)
+  let cSource ← readVerifiedC irCPaths mod
+  IO.ofExcept (checkModuleCRuntime bucket mod cSource)
+  let cIndex := indexCFunctions cSource
+  let staticConsts := indexCStaticConsts cSource
+  let (modIdx, decls) ← IO.ofExcept (moduleIRDecls env mod)
+  let mut st := bumpBucketModule st0 bucket
+  st := {
+    st with
+    auditedModules := st.auditedModules.insert mod
+    cSources := st.cSources.insert mod cSource
+    cIndexes := st.cIndexes.insert mod cIndex
+  }
+  let mut entryNodes : Array Name := #[]
+  let mut entryAdj : NameMap (List Name) := {}
+  for decl in decls do
+    match decl with
+    | .extern name .. =>
+      throw (IO.userError s!"runtime resource: unreviewed extern declaration {name} in {mod}")
+    | .fdecl name params _ body _ =>
+      let m ← IO.ofExcept (extractFnMetrics name body)
+      let callees := collectDirectCalls body
+      let irStatic := extractStaticCounts body
+      let cSym ← IO.ofExcept (runtimeCDefinitionSymbol env modIdx decl)
+      let stem := Lean.getSymbolStem env name
+      match lookupCFunctionBody cIndex cSym with
+      | some cBody =>
+        st := { st with cVerifiedDecls := st.cVerifiedDecls + 1 }
+        if let .error msg := checkCEmitCorrespondence cSym irStatic (countCEmit cBody) then
+          if st.cVerifyErrors.size < 20 then
+            st := { st with cVerifyErrors := st.cVerifyErrors.push (formatName mod ++ ": " ++ msg) }
+      | none =>
+        let dupFn := hasDuplicateCFn cIndex cSym
+        match checkMissingCFunctionEmit cSym stem params.isEmpty irStatic dupFn staticConsts with
+        | .ok true =>
+          st := { st with cStaticVerifiedDecls := st.cStaticVerifiedDecls + 1 }
+        | .ok false => pure ()
+        | .error msg =>
+          if st.cVerifyErrors.size < 20 then
+            let errLine := formatName mod ++ " (" ++ formatName name ++ "): " ++ msg
+            st := { st with cVerifyErrors := st.cVerifyErrors.push errLine }
+      st := recordBucketDecl st bucket name m callees (!isolatedEntry)
+      if isolatedEntry then
+        entryNodes := entryNodes.push name
+        entryAdj := entryAdj.insert name callees
+  if isolatedEntry then
+    let _ ← checkMutualSCCs bucket entryNodes entryAdj
+    let checked ← auditCostedClosedSubset env #[(mod, bucket)]
+    st := {
+      st with
+      entryModulesAudited := st.entryModulesAudited + 1
+      costedChecked := st.costedChecked + checked
+    }
+  return (st, bucket)
+
+public def auditLoaded (env : Environment) (loadModules entryModules : Array Name)
+    (nativeModules externalNativeMods : Array Name)
     (externalDepOwners : NameMap Name) (irCPaths : NameMap System.FilePath)
+    (withEntryEnv : Name → (Environment → IO AuditState) → IO AuditState)
     (hostApps : Bool := false) : IO Unit := do
   let closureModules := nativeModules ++ externalNativeMods
   let mut admittedSet : NameSet := {}
   for mod in closureModules do
     admittedSet := admittedSet.insert mod
-  let mut cSources : NameMap String := {}
-  let mut cIndexes : NameMap CFunctionIndex := {}
-  let mut contractsStats : BucketStats := {}
-  let mut worldsStats : BucketStats := {}
-  let mut primitivesStats : BucketStats := {}
-  let mut candidateStats : BucketStats := {}
-  let mut baselineStats : BucketStats := {}
-  let mut loadedModuleBuckets : Array (Name × ExecPackageBucket) := #[]
-  let mut cVerifiedDecls : Nat := 0
-  let mut cVerifyErrors : Array String := #[]
-  for mod in closureModules do
+  let mut st : AuditState := {}
+  let mut sharedModuleBuckets : Array (Name × ExecPackageBucket) := #[]
+  for mod in loadModules do
     let isRoot := nativeModules.contains mod
-    let bucket ← IO.ofExcept (classifyBucket isRoot (externalDepOwners.find? mod) mod)
-    let cSource ← readVerifiedC irCPaths mod
-    cSources := cSources.insert mod cSource
-    IO.ofExcept (checkModuleCRuntime bucket mod cSource)
-    let bumpMod (st : BucketStats) : BucketStats := { st with modules := st.modules + 1 }
-    match bucket with
-    | .contractsExec => contractsStats := bumpMod contractsStats
-    | .worldsExec => worldsStats := bumpMod worldsStats
-    | .primitivesExec => primitivesStats := bumpMod primitivesStats
-    | .candidateExec => candidateStats := bumpMod candidateStats
-    | .baselineExec => baselineStats := bumpMod baselineStats
-    if (env.getModuleIdx? mod).isSome then
-      loadedModuleBuckets := loadedModuleBuckets.push (mod, bucket)
-      let cIndex := indexCFunctions cSource
-      cIndexes := cIndexes.insert mod cIndex
-      let (modIdx, decls) ← IO.ofExcept (moduleIRDecls env mod)
-      for decl in decls do
-        match decl with
-        | .extern name .. =>
-          throw (IO.userError s!"runtime resource: unreviewed extern declaration {name} in {mod}")
-        | .fdecl name params _ body _ =>
-          let m ← IO.ofExcept (extractFnMetrics name body)
-          let callees := collectDirectCalls body
-          let irStatic := extractStaticCounts body
-          let cSym ← IO.ofExcept (cDefinitionSymbol env modIdx decl)
-          match lookupCFunctionBody cIndex cSym with
-          | some cBody =>
-            cVerifiedDecls := cVerifiedDecls + 1
-            if let .error msg := checkCEmitCorrespondence cSym irStatic (countCEmit cBody) then
-              if cVerifyErrors.size < 20 then
-                cVerifyErrors := cVerifyErrors.push (formatName mod ++ ": " ++ msg)
-          | none =>
-            if !params.isEmpty || irStatic.indirectCalls > 0 then
-              if cVerifyErrors.size < 20 then
-                cVerifyErrors := cVerifyErrors.push
-                  (formatName mod ++ ": emitted C lacks " ++ cSym ++ " for " ++ formatName name)
-          match bucket with
-          | .contractsExec => contractsStats := updateBucketStats contractsStats name m callees
-          | .worldsExec => worldsStats := updateBucketStats worldsStats name m callees
-          | .primitivesExec => primitivesStats := updateBucketStats primitivesStats name m callees
-          | .candidateExec => candidateStats := updateBucketStats candidateStats name m callees
-          | .baselineExec => baselineStats := updateBucketStats baselineStats name m callees
-  unless cVerifyErrors.isEmpty do
-    throw (IO.userError
-      ("runtime resource: universal IR-to-C emission mismatches:\n  " ++
-        String.intercalate "\n  " cVerifyErrors.toList))
-  unless contractsStats.modules > 0 do
-    throw (IO.userError "runtime resource: missing acorn-contracts-exec executing package")
-  unless worldsStats.modules > 0 do
-    throw (IO.userError "runtime resource: missing acorn-worlds executing package")
-  unless baselineStats.modules > 0 do
-    throw (IO.userError "runtime resource: missing root acorn executing package")
-  let allBuckets : List (ExecPackageBucket × BucketStats) := [
-    (.contractsExec, contractsStats),
-    (.worldsExec, worldsStats),
-    (.primitivesExec, primitivesStats),
-    (.candidateExec, candidateStats),
-    (.baselineExec, baselineStats)
-  ]
-  for (bucket, st) in allBuckets do
-    if st.modules == 0 then continue
-    let nodeSet : NameSet := st.nodes.foldl (fun s n => s.insert n) {}
-    let mut filteredAdj : NameMap (List Name) := {}
-    for u in st.nodes do
-      let inPkg := ((st.adj.find? u).getD []).filter nodeSet.contains
-      filteredAdj := filteredAdj.insert u inPkg
-    let mutualSCCs := findMutualRecursionSCCs st.nodes filteredAdj
-    let unreviewedSCCs := mutualSCCs.filter fun scc => !isReviewedMutualSCC bucket scc
-    unless unreviewedSCCs.isEmpty do
-      let rendered := unreviewedSCCs.toList.map fun scc =>
-        "[" ++ String.intercalate ", " (scc.toList.map formatName) ++ "]"
-      let msg := s!"runtime resource: unreviewed mutual recursion cycle(s) in {bucket.label}: " ++
-        String.intercalate "; " rendered
-      throw (IO.userError msg)
-    let reviewedCount := mutualSCCs.size
-    IO.println (s!"runtime resource ({bucket.label}): {st.modules} modules, " ++
-      s!"{st.decls} IR decls, maxFn(ops={st.maxFnIrOps}, objs={st.maxFnHeapObjects}, " ++
-      s!"bytes={st.maxFnHeapBytes}, closures={st.maxFnClosureAllocs}, " ++
-      s!"apply={st.maxFnIndirectCalls}, box={st.maxFnBoxAllocs}), " ++
-      s!"total(ops={st.totalIrOps}, objs={st.totalHeapObjects}, bytes={st.totalHeapBytes}), " ++
-      s!"selfLoops={st.selfLoops}, reviewedMutualCycles={reviewedCount}")
-    IO.ofExcept (checkBucketBudget bucket st (packageBudgetFor bucket hostApps))
+    let (st', bucket) ← auditOneModuleInEnv env mod isRoot (externalDepOwners.find? mod)
+      irCPaths false st
+    st := st'
+    sharedModuleBuckets := sharedModuleBuckets.push (mod, bucket)
+  let sharedCosted ← auditCostedClosedSubset env sharedModuleBuckets
+  st := { st with costedChecked := st.costedChecked + sharedCosted }
   if codecRoots.isEmpty then
     throw (IO.userError "runtime resource: empty Layer 0A codec audit inventory")
   let mut codecErrors : Array String := #[]
@@ -1300,13 +1510,13 @@ public def auditLoaded (env : Environment) (nativeModules externalNativeMods : A
         let (modIdx, decl) ← IO.ofExcept (resolveSubjectDecl env spec.owner spec.subject)
         let .fdecl name _ _ body _ := decl
           | throw (IO.userError s!"{decl.name}: codec is extern, not fdecl")
-        let cIndex ← match cIndexes.find? spec.owner with
+        let cIndex ← match st.cIndexes.find? spec.owner with
           | some idx => pure idx
           | none =>
-            let some src := cSources.find? spec.owner
+            let some src := st.cSources.find? spec.owner
               | throw (IO.userError s!"{spec.owner}: missing C source")
             let idx := indexCFunctions src
-            cIndexes := cIndexes.insert spec.owner idx
+            st := { st with cIndexes := st.cIndexes.insert spec.owner idx }
             pure idx
         let cSym ← IO.ofExcept (cDefinitionSymbol env modIdx decl)
         let some cBody := lookupCFunctionBody cIndex cSym
@@ -1337,12 +1547,53 @@ public def auditLoaded (env : Environment) (nativeModules externalNativeMods : A
     throw (IO.userError
       ("runtime resource: codec audit failures:\n  " ++
         String.intercalate "\n  " codecErrors.toList))
-  let costedChecked ← auditCostedClosedSubset env loadedModuleBuckets
-  unless costedChecked > 0 do
+  for entryMod in entryModules do
+    let isRoot := nativeModules.contains entryMod
+    st ← withEntryEnv entryMod fun entryEnv => do
+      let (st', _) ← auditOneModuleInEnv entryEnv entryMod isRoot
+        (externalDepOwners.find? entryMod) irCPaths true st
+      return st'
+  for mod in closureModules do
+    unless st.auditedModules.contains mod do
+      throw (IO.userError s!"runtime resource: executing module {mod} was never audited")
+  unless st.auditedModules.size == closureModules.size do
+    let msg := s!"runtime resource: audited module count ({st.auditedModules.size}) " ++
+      s!"disagrees with executing closure ({closureModules.size})"
+    throw (IO.userError msg)
+  unless st.cVerifyErrors.isEmpty do
+    throw (IO.userError
+      ("runtime resource: universal IR-to-C emission mismatches:\n  " ++
+        String.intercalate "\n  " st.cVerifyErrors.toList))
+  unless st.contractsStats.modules > 0 do
+    throw (IO.userError "runtime resource: missing acorn-contracts-exec executing package")
+  unless st.worldsStats.modules > 0 do
+    throw (IO.userError "runtime resource: missing acorn-worlds executing package")
+  unless st.baselineStats.modules > 0 do
+    throw (IO.userError "runtime resource: missing root acorn executing package")
+  let allBuckets : List (ExecPackageBucket × BucketStats) := [
+    (.contractsExec, st.contractsStats),
+    (.worldsExec, st.worldsStats),
+    (.primitivesExec, st.primitivesStats),
+    (.candidateExec, st.candidateStats),
+    (.baselineExec, st.baselineStats)
+  ]
+  for (bucket, bst) in allBuckets do
+    if bst.modules == 0 then continue
+    let reviewedCount ← checkMutualSCCs bucket bst.nodes bst.adj
+    IO.println (s!"runtime resource ({bucket.label}): {bst.modules} modules, " ++
+      s!"{bst.decls} IR decls, maxFn(ops={bst.maxFnIrOps}, objs={bst.maxFnHeapObjects}, " ++
+      s!"bytes={bst.maxFnHeapBytes}, closures={bst.maxFnClosureAllocs}, " ++
+      s!"apply={bst.maxFnIndirectCalls}, box={bst.maxFnBoxAllocs}), " ++
+      s!"total(ops={bst.totalIrOps}, objs={bst.totalHeapObjects}, bytes={bst.totalHeapBytes}), " ++
+      s!"selfLoops={bst.selfLoops}, reviewedMutualCycles={reviewedCount}")
+    IO.ofExcept (checkBucketBudget bucket bst (packageBudgetFor bucket hostApps))
+  unless st.costedChecked > 0 do
     throw (IO.userError "runtime resource: zero executing declarations audited under CostedWith policy")
-  IO.println (s!"runtime resource: {cVerifiedDecls} IR-to-C declarations verified, " ++
+  IO.println (s!"runtime resource: {st.auditedModules.size} executing modules " ++
+    s!"({st.entryModulesAudited} entries individually loaded), " ++
+    s!"{st.cVerifiedDecls} IR-to-C fns + {st.cStaticVerifiedDecls} static consts verified, " ++
     s!"{codecRoots.size} codec/wire IR+C roots admitted, " ++
-    s!"{costedChecked} executing decls audited under closed-subset CostedWith policy")
+    s!"{st.costedChecked} executing decls audited under closed-subset CostedWith policy")
 
 private def syntheticBranchHeapBody : FnBody :=
   .case `Bool ⟨0⟩ .uint8 #[
@@ -1391,7 +1642,44 @@ private theorem selfCheck_c_correspondence_and_runtime_policy :
     (checkModuleCRuntime .baselineExec `Acorn.Host.Control
       "lean_io_as_task(a, b);").isOk = true ∧
     (checkModuleCRuntime .candidateExec `AcornCandidate.Sneaky
-      "lean_task_spawn(a, b);").isOk = false := by
+      "lean_task_spawn(a, b);").isOk = false ∧
+    (checkModuleCRuntime .candidateExec `Entry.Candidate.V2
+      "lean_get_stdout();").isOk = false ∧
+    (checkModuleCRuntime .candidateExec `Entry.Candidate.V2
+      "lean_run_main(a, b);").isOk = false := by
+  decide
+
+private theorem selfCheck_static_const_c_correspondence :
+    let scCtor := indexCStaticConsts
+      "static const lean_ctor_object f_value = {.m_rc = 0};\n"
+    let scClos := indexCStaticConsts
+      "static const lean_closure_object g_value = {.m_rc = 0};\n"
+    let scNested := indexCStaticConsts
+      ("static const lean_ctor_object n_value_aux_0 = {.m_rc = 0};\n" ++
+        "static const lean_ctor_object n_value = {.m_rc = 0};\n")
+    (checkMissingCFunctionEmit "_init_f" "f" true { ctorAllocs := 1 } false scCtor).toOption =
+      some true ∧
+    (checkMissingCFunctionEmit "_init_f" "f" true { heapBoxAllocs := 1 } false scCtor).toOption =
+      some true ∧
+    (checkMissingCFunctionEmit "_init_g" "g" true { closureAllocs := 1 } false scClos).toOption =
+      some true ∧
+    (checkMissingCFunctionEmit "_init_n" "n" true { ctorAllocs := 2 } false scNested).toOption =
+      some true ∧
+    (checkMissingCFunctionEmit "_init_n" "n" true { ctorAllocs := 1 } false scNested).isOk =
+      false ∧
+    (checkMissingCFunctionEmit "_init_m" "m" true { ctorAllocs := 1 } false scCtor).isOk =
+      false ∧
+    (checkMissingCFunctionEmit "_init_m" "m" true { closureAllocs := 1 } false scCtor).isOk =
+      false ∧
+    (checkMissingCFunctionEmit "_init_m" "m" true { heapBoxAllocs := 1 } false scCtor).isOk =
+      false ∧
+    (checkMissingCFunctionEmit "_init_f" "f" true { reuseAllocs := 1 } false scCtor).isOk =
+      false ∧
+    (checkMissingCFunctionEmit "_init_f" "f" true { indirectCalls := 1 } false scCtor).isOk =
+      false ∧
+    (checkMissingCFunctionEmit "f" "f" false { ctorAllocs := 1 } false scCtor).isOk = false ∧
+    (checkMissingCFunctionEmit "_init_f" "f" true { ctorAllocs := 1 } true scCtor).isOk =
+      false := by
   decide
 
 private def syntheticCostedLookup (n : Name) : Option Lean.Expr :=
@@ -1502,6 +1790,9 @@ private theorem selfCheck_costedPure_and_scc_refusal :
       mkPrivName `AcornContracts.Json `Acorn.Json.elements] = false ∧
     (classifyBucket true none `AcornCandidate.V2).toOption = some .candidateExec ∧
     (classifyBucket true none `Acorn.Candidate.V2).toOption = some .candidateExec ∧
+    (classifyBucket true none `Entry.Candidate.V2).toOption = some .candidateExec ∧
+    isPureCRuntimeModule .candidateExec `Entry.Candidate.V2 = true ∧
+    (classifyBucket true none `Entry.WireAgent).toOption = some .baselineExec ∧
     (classifyBucket true none `AcornContracts.Codec).toOption = some .contractsExec ∧
     (classifyBucket true none `Acorn.SwiftTd).toOption = some .baselineExec ∧
     (classifyBucket true none `AcornVerif.Kernel).isOk = false ∧
