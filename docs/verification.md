@@ -827,12 +827,17 @@ into a closed package bucket (`ExecPackageBucket`, failing closed on unknown or
 missing package owners) with per-package CPU and heap ceilings (`PackageBudget`),
 enforces zero `.extern` in executing modules, closed pure-C runtime and
 concurrency-owner allowlists, a global ban on panic/debug/sharecommon/ptr-addr C
-primitives, and total Kosaraju mutual-recursion SCC detection against a closed
-exact-set allowlist, audits a 46-entry Layer 0A codec, wire, checkpoint, and
-transport IR+C root inventory (`codecRoots`), and runs `auditCostedPureWrappers`
-over executing `CostedWith`/`Costed`/`ExactCodec`/`StatefulContract`
-declarations to refuse zero-cost `CostedWith.pure`/`CostedWith.mk` wrappers
-hiding non-trivial compiled IR. Paired Layer 0A codec contracts in
+primitives, and total direct-call Kosaraju mutual-recursion SCC detection
+against a closed exact-set allowlist, audits a 46-entry Layer 0A codec, wire,
+checkpoint, and transport IR+C root inventory (`codecRoots`), and runs
+`auditCostedClosedSubset` across every executing declaration (outside
+`AcornContracts.Cost`): globally banning `CostedWith.mk`/`Costed.mk`,
+`Pure.mk` targeting `CostedWith`/`Costed` or any non-allowlisted functor, and
+escaping `Acorn.CostedWith.instPure` references outside direct `Pure.pure`, and
+outright banning `CostedWith.pure`/`Costed.pure`/`Acorn.CostedWith.instPure`
+and non-allowlisted `Pure.pure` in `.candidateExec` modules (leaving frozen
+baseline `Costed.pure` uses such as `RateState.skillCosted` untouched). Paired
+Layer 0A codec contracts in
 `packages/acorn-contracts-exec/AcornContracts/Codec.lean`,
 `packages/acorn-contracts-exec/AcornContracts/Format.lean`, and
 `packages/acorn-contracts-exec/AcornContracts/Wire/Codec.lean` add
@@ -840,9 +845,12 @@ hiding non-trivial compiled IR. Paired Layer 0A codec contracts in
 `maxBytes ≤ maxDecodeSteps`, with combinators sizing heap via `listByteHeapBytes`),
 `Codec.BoundedCanonical`, `Format.BoundedExact`, `Format.boundedList`,
 fuel-capped `Format.naturalBounded`, and wire/framed `BoundedExact` proofs.
-As an explicit TCB boundary, `IRMetrics` bounds static per-invocation IR
+As explicit TCB boundaries, `IRMetrics` bounds static per-invocation IR
 operations and 64-bit *lean.h* object/byte allocations rather than physical
-hardware wall-clock or RSS, and dynamic `List`/`Array` allocations inside `Init`
+hardware wall-clock or RSS, compiled work/heap bounds for `CostedWith.op` value
+arguments and executing declarations rest on the universal per-package IR/C
+`PackageBudget`, `codecRoots`, and direct-call acyclic SCC checks alongside
+independent referee review, and dynamic `List`/`Array` allocations inside `Init`
 helpers remain proportional to proved `Format.BoundedExact` bounds rather than
 separately instrumented inside the `Init` C runtime.
 

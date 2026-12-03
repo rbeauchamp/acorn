@@ -320,18 +320,33 @@ public def ExecPackageBucket.label : ExecPackageBucket → String
   | .candidateExec => "acorn-candidate"
   | .baselineExec => "acorn"
 
-public def classifyBucket (isRoot : Bool) (pkgOwner? : Option Name) :
-    Except String ExecPackageBucket :=
-  if isRoot then .ok .baselineExec
-  else
-    match pkgOwner? with
-    | some pkg =>
-      if AcornArtifacts.nameEq pkg `«acorn-contracts-exec» then .ok .contractsExec
-      else if AcornArtifacts.nameEq pkg `«acorn-worlds» then .ok .worldsExec
-      else if AcornArtifacts.nameEq pkg `«acorn-primitives» then .ok .primitivesExec
-      else if AcornArtifacts.nameEq pkg `«acorn-candidate» then .ok .candidateExec
-      else .error ("unrecognized executing package owner: " ++ formatName pkg)
-    | none => .error "external executing module lacks manifest package owner"
+public def classifyBucket (isRoot : Bool) (pkgOwner? : Option Name) (mod : Name) :
+    Except String ExecPackageBucket := do
+  let tier? ←
+    if isRoot then
+      if let some pkg := pkgOwner? then
+        throw ("root executing module " ++ formatName mod ++
+          " has unexpected external package owner: " ++ formatName pkg)
+      pure (AcornModuleInventory.moduleTier? (some `acorn) mod)
+    else
+      match pkgOwner? with
+      | some pkg =>
+        if AcornArtifacts.nameEq pkg `acorn then
+          throw ("external executing module " ++ formatName mod ++
+            " cannot claim root package owner acorn")
+        pure (AcornModuleInventory.moduleTier? (some pkg) mod)
+      | none =>
+        throw ("external executing module " ++ formatName mod ++ " lacks manifest package owner")
+  match tier? with
+  | some .contractsExec => .ok .contractsExec
+  | some .worldsExec => .ok .worldsExec
+  | some .primitivesExec => .ok .primitivesExec
+  | some .candidateExec => .ok .candidateExec
+  | some .baselineExec => .ok .baselineExec
+  | some _ =>
+    throw ("non-executing module tier for " ++ formatName mod)
+  | none =>
+    throw ("unrecognized executing package or module tier for " ++ formatName mod)
 
 public def globallyForbiddenCPrimitives : List String := [
   "lean_panic_fn",
@@ -876,110 +891,199 @@ public def checkBudget (label : String) (m : IRMetrics) (b : CodecBudgetSpec) :
     throw (label ++ ": IR heap box allocations " ++ formatNat m.boxAllocs ++
       " exceeds budget " ++ formatNat b.maxBoxAllocs ++ " " ++ actual)
 
-private def resultTypeHead : Lean.Expr → Name
-  | .mdata _ ty => resultTypeHead ty
-  | .forallE _ _ body _ => resultTypeHead body
-  | ty => ty.getAppFn.constName
+private def userNameOf : Name → Name
+  | .str (.num _ _) s => .str .anonymous s
+  | .str p s =>
+    match userNameOf p with
+    | .anonymous => .str .anonymous s
+    | p' => .str p' s
+  | _ => .anonymous
 
-public def returnsCostedType (ty : Lean.Expr) : Bool :=
-  let head := resultTypeHead ty
-  AcornArtifacts.nameEq head `Acorn.CostedWith || AcornArtifacts.nameEq head `Acorn.Costed
+private def matchesLogicalName (c target : Name) : Bool :=
+  AcornArtifacts.nameEq c target || AcornArtifacts.nameEq (userNameOf c) target
 
-public def returnsExactCodecType (ty : Lean.Expr) : Bool :=
-  AcornArtifacts.nameEq (resultTypeHead ty) `Acorn.Composition.ExactCodec
+public def isCostedTypeName (c : Name) : Bool :=
+  matchesLogicalName c `Acorn.CostedWith || matchesLogicalName c `Acorn.Costed
 
-public def returnsStatefulContractType (ty : Lean.Expr) : Bool :=
-  AcornArtifacts.nameEq (resultTypeHead ty) `Acorn.Composition.StatefulContract
+public def isCostedMkName (c : Name) : Bool :=
+  matchesLogicalName c `Acorn.CostedWith.mk || matchesLogicalName c `Acorn.Costed.mk
 
-public def mentionsCostedType (ty : Lean.Expr) : Bool :=
-  let used := ty.getUsedConstantsAsSet
-  used.contains `Acorn.CostedWith || used.contains `Acorn.Costed
+public def isCostedPureName (c : Name) : Bool :=
+  matchesLogicalName c `Acorn.CostedWith.pure || matchesLogicalName c `Acorn.Costed.pure
 
-public def costPureNames : List Name := [
-  `Acorn.CostedWith.pure,
-  `Acorn.CostedWith.mk,
-  `Acorn.Costed.pure,
-  `Acorn.Costed.mk,
-  `Pure.pure
+public def isCostedInstPureName (c : Name) : Bool :=
+  matchesLogicalName c `Acorn.CostedWith.instPure
+
+public def safeNonCostedBaseFunctors : List Name := [
+  `Option, `Id, `Except, `EST, `EIO, `IO, `StateM, `List, `Array, `Task, `BaseIO, `EStateM,
+  `Std.Internal.IO.Async.Async, `Std.Internal.IO.Async.EAsync
 ]
 
-public def costChargingNames : List Name := [
-  `Acorn.CostedWith.op, `Acorn.CostedWith.charge, `Acorn.CostedWith.bind,
-  `Acorn.CostedWith.foldl, `Acorn.CostedWith.foldlArray, `Acorn.CostedWith.map,
-  `Acorn.CostedWith.mapVector, `Acorn.CostedWith.mapFinIdx, `Acorn.CostedWith.ofFn,
-  `Acorn.CostedWith.filter, `Acorn.CostedWith.filterMap, `Acorn.CostedWith.flatMap,
-  `Acorn.CostedWith.replicate, `Acorn.CostedWith.findIdx?, `Acorn.CostedWith.toList,
-  `Acorn.CostedWith.arrayToList, `Acorn.CostedWith.mapSite, `Acorn.CostedWith.attach,
-  `Acorn.CostedWith.length, `Acorn.CostedWith.contains, `Acorn.CostedWith.range,
-  `Acorn.CostedWith.finRange, `Acorn.CostedWith.toArray, `Acorn.CostedWith.reverse,
-  `Acorn.CostedWith.vectorEq, `Acorn.CostedWith.append, `Acorn.CostedWith.vectorAppend,
-  `Acorn.CostedWith.drop, `Acorn.CostedWith.dropLast, `Acorn.CostedWith.zipIdx,
-  `Acorn.CostedWith.sum, `Acorn.CostedWith.fillVacant,
-  `Acorn.Costed.op, `Acorn.Costed.charge, `Acorn.Costed.bind,
-  `Acorn.Costed.foldl, `Acorn.Costed.foldlArray, `Acorn.Costed.map,
-  `Acorn.Costed.mapVector, `Acorn.Costed.mapFinIdx, `Acorn.Costed.ofFn,
-  `Acorn.Costed.filter, `Acorn.Costed.filterMap, `Acorn.Costed.flatMap,
-  `Acorn.Costed.replicate, `Acorn.Costed.findIdx?, `Acorn.Costed.toList,
-  `Acorn.Costed.arrayToList, `Acorn.Costed.attach, `Acorn.Costed.length,
-  `Acorn.Costed.contains, `Acorn.Costed.range, `Acorn.Costed.finRange,
-  `Acorn.Costed.toArray, `Acorn.Costed.reverse, `Acorn.Costed.vectorEq,
-  `Acorn.Costed.append, `Acorn.Costed.vectorAppend, `Acorn.Costed.drop,
-  `Acorn.Costed.dropLast, `Acorn.Costed.zipIdx, `Acorn.Costed.sum,
-  `Acorn.Costed.fillVacant,
-  `Bind.bind
+public def safeNonCostedTransformerFunctors : List Name := [
+  `ExceptT, `StateT, `ReaderT
 ]
 
-public def checkPureWrapperMetrics (declName : Name) (m : IRMetrics) : Except String Unit := do
-  unless m.directCalls == 0 && m.indirectCalls == 0 &&
-      m.selfTailCalls == 0 && m.selfNonTailCalls == 0 &&
-      m.heapObjects ≤ 1 && m.irOps ≤ 12 do
-    throw (formatName declName ++
-      ": CostedWith.pure zero-cost wrapper hides non-trivial compiled IR " ++
-      "(irOps=" ++ formatNat m.irOps ++ ", directCalls=" ++ formatNat m.directCalls ++
-      ", indirectCalls=" ++ formatNat m.indirectCalls ++
-      ", heapObjects=" ++ formatNat m.heapObjects ++
-      ", selfLoops=" ++ formatNat (m.selfTailCalls + m.selfNonTailCalls) ++ ")")
+private def appHeadAndArgsAux : Lean.Expr → List Lean.Expr → Lean.Expr × List Lean.Expr
+  | .mdata _ inner, acc => appHeadAndArgsAux inner acc
+  | .app fn arg, acc => appHeadAndArgsAux fn (arg :: acc)
+  | head, acc => (head, acc)
 
-private def isPureOnlyCostedWrapper (env : Environment) (declName : Name)
-    (val : Lean.Expr) : Bool :=
-  let used := val.getUsedConstantsAsSet
-  let usesPure := costPureNames.any used.contains
-  let usesCharge := costChargingNames.any used.contains
-  if !usesPure || usesCharge then false
-  else
-    let callsOtherCosted := used.toList.any fun dep =>
-      !AcornArtifacts.nameEq dep declName &&
-        match env.find? dep with
-        | some info => returnsCostedType info.type
+private def appHeadAndArgs (e : Lean.Expr) : Lean.Expr × List Lean.Expr :=
+  appHeadAndArgsAux e []
+
+private def stripMDataAndLams : Lean.Expr → Lean.Expr
+  | .mdata _ inner => stripMDataAndLams inner
+  | .lam _ _ body _ => stripMDataAndLams body
+  | e => e
+
+private def exprMentionsCostedConst (lookupDef? : Name → Option Lean.Expr) :
+    Nat → List Name → Lean.Expr → Bool
+  | 0, _, _ => true
+  | fuel + 1, visited, e =>
+    match e with
+    | .mdata _ inner => exprMentionsCostedConst lookupDef? fuel visited inner
+    | .const c _ =>
+      if isCostedTypeName c || isCostedMkName c || isCostedPureName c || isCostedInstPureName c then
+        true
+      else if visited.any (AcornArtifacts.nameEq · c) then false
+      else
+        match lookupDef? c with
+        | some body => exprMentionsCostedConst lookupDef? fuel (c :: visited) body
         | none => false
-    !callsOtherCosted
+    | .app fn arg =>
+      exprMentionsCostedConst lookupDef? fuel visited fn ||
+      exprMentionsCostedConst lookupDef? fuel visited arg
+    | .lam _ ty body _ =>
+      exprMentionsCostedConst lookupDef? fuel visited ty ||
+      exprMentionsCostedConst lookupDef? fuel visited body
+    | .forallE _ ty body _ =>
+      exprMentionsCostedConst lookupDef? fuel visited ty ||
+      exprMentionsCostedConst lookupDef? fuel visited body
+    | .letE _ ty val body _ =>
+      exprMentionsCostedConst lookupDef? fuel visited ty ||
+      exprMentionsCostedConst lookupDef? fuel visited val ||
+      exprMentionsCostedConst lookupDef? fuel visited body
+    | .proj _ _ s => exprMentionsCostedConst lookupDef? fuel visited s
+    | _ => false
 
-private def auditCostedPureWrappers (env : Environment) (loadedModules : Array Name) : IO Nat := do
-  let mut auditedCosted := 0
-  for mod in loadedModules do
+private def functorIsSafeNonCostedAux (lookupDef? : Name → Option Lean.Expr) :
+    Nat → List Name → Lean.Expr → Bool
+  | 0, _, _ => false
+  | fuel + 1, visited, e =>
+    let core := stripMDataAndLams e
+    let (head, args) := appHeadAndArgs core
+    match head with
+    | .const c _ =>
+      if isCostedTypeName c then false
+      else if safeNonCostedBaseFunctors.any (AcornArtifacts.nameEq · c) then
+        !exprMentionsCostedConst lookupDef? 32 [] e
+      else if safeNonCostedTransformerFunctors.any (AcornArtifacts.nameEq · c) then
+        match args with
+        | _ :: innerM :: _ =>
+          !exprMentionsCostedConst lookupDef? 32 [] e &&
+          functorIsSafeNonCostedAux lookupDef? fuel visited innerM
+        | _ => false
+      else if visited.any (AcornArtifacts.nameEq · c) then false
+      else
+        match lookupDef? c with
+        | some body => functorIsSafeNonCostedAux lookupDef? fuel (c :: visited) body
+        | none => false
+    | _ => false
+
+public def functorIsSafeNonCosted (lookupDef? : Name → Option Lean.Expr) (e : Lean.Expr) : Bool :=
+  functorIsSafeNonCostedAux lookupDef? 32 [] e
+
+private def checkCostedExprAux (lookupDef? : Name → Option Lean.Expr)
+    (bucket : ExecPackageBucket) (declName : Name)
+    (allowBarePureHead allowDirectInstPure : Bool) : Lean.Expr → Except String Unit
+  | .bvar _ | .fvar _ | .mvar _ | .sort _ | .lit _ => .ok ()
+  | .mdata _ inner =>
+    checkCostedExprAux lookupDef? bucket declName allowBarePureHead allowDirectInstPure inner
+  | .proj _ _ s =>
+    checkCostedExprAux lookupDef? bucket declName false false s
+  | .lam _ ty body _ => do
+    checkCostedExprAux lookupDef? bucket declName false false ty
+    checkCostedExprAux lookupDef? bucket declName false false body
+  | .forallE _ ty body _ => do
+    checkCostedExprAux lookupDef? bucket declName false false ty
+    checkCostedExprAux lookupDef? bucket declName false false body
+  | .letE _ ty val body _ => do
+    checkCostedExprAux lookupDef? bucket declName false false ty
+    checkCostedExprAux lookupDef? bucket declName false false val
+    checkCostedExprAux lookupDef? bucket declName false false body
+  | .const c _ => do
+    if isCostedMkName c then
+      throw (formatName declName ++ ": forbidden direct CostedWith.mk/Costed.mk constructor reference")
+    if AcornArtifacts.nameEq c `Pure.mk && !allowBarePureHead then
+      throw (formatName declName ++ ": forbidden bare Pure.mk reference outside allowlisted functor")
+    if isCostedInstPureName c then
+      if bucket == .candidateExec || !allowDirectInstPure then
+        throw (formatName declName ++ ": forbidden Acorn.CostedWith.instPure escape")
+    if bucket == .candidateExec then
+      if isCostedPureName c then
+        throw (formatName declName ++ ": forbidden CostedWith.pure/Costed.pure in candidate module")
+      if AcornArtifacts.nameEq c `Pure.pure && !allowBarePureHead then
+        throw (formatName declName ++ ": forbidden bare Pure.pure in candidate module")
+  | .app fn arg => do
+    let (head, args) := appHeadAndArgs (.app fn arg)
+    match head with
+    | .const c _ =>
+      if AcornArtifacts.nameEq c `Pure.mk then
+        match args with
+        | f :: _ =>
+          unless functorIsSafeNonCosted lookupDef? f do
+            throw (formatName declName ++
+              ": forbidden Pure.mk targeting CostedWith or non-allowlisted functor")
+        | [] =>
+          throw (formatName declName ++ ": forbidden bare Pure.mk")
+      else if AcornArtifacts.nameEq c `Pure.pure && bucket == .candidateExec then
+        match args with
+        | f :: _ =>
+          unless functorIsSafeNonCosted lookupDef? f do
+            throw (formatName declName ++
+              ": forbidden Pure.pure targeting CostedWith or non-allowlisted functor in candidate module")
+        | [] =>
+          throw (formatName declName ++ ": forbidden bare Pure.pure in candidate module")
+    | _ => pure ()
+    let headIsPureOrMk := match head with
+      | .const c _ => AcornArtifacts.nameEq c `Pure.mk || AcornArtifacts.nameEq c `Pure.pure
+      | _ => false
+    let argIsDirectInstPure :=
+      bucket != .candidateExec &&
+      (match head with | .const c _ => AcornArtifacts.nameEq c `Pure.pure | _ => false) &&
+      args.length == 2
+    let fnAllowInst := allowDirectInstPure &&
+      (match head with | .const c _ => isCostedInstPureName c | _ => false)
+    checkCostedExprAux lookupDef? bucket declName headIsPureOrMk fnAllowInst fn
+    checkCostedExprAux lookupDef? bucket declName false argIsDirectInstPure arg
+
+public def checkCostedExprClosedSubset (lookupDef? : Name → Option Lean.Expr)
+    (bucket : ExecPackageBucket) (declName : Name) (e : Lean.Expr) : Except String Unit :=
+  checkCostedExprAux lookupDef? bucket declName false false e
+
+private def auditCostedClosedSubset (env : Environment)
+    (loadedModuleBuckets : Array (Name × ExecPackageBucket)) : IO Nat := do
+  let lookupDef? : Name → Option Lean.Expr := fun n =>
+    match env.find? n with
+    | some (.defnInfo di) => some di.value
+    | _ => none
+  let mut auditedDecls := 0
+  for (mod, bucket) in loadedModuleBuckets do
     if AcornArtifacts.nameEq mod `AcornContracts.Cost then continue
-    let some modIdx := env.getModuleIdx? mod | continue
+    let some modIdx := env.getModuleIdx? mod
+      | throw (IO.userError s!"runtime resource: missing module index for {mod}")
     let some mdata := env.header.moduleData[modIdx.toNat]?
       | throw (IO.userError s!"runtime resource: missing module data for {mod}")
     for info in mdata.constants do
-      let .defnInfo dinfo := info | continue
-      if returnsCostedType dinfo.type || mentionsCostedType dinfo.type then
-        auditedCosted := auditedCosted + 1
-        if isPureOnlyCostedWrapper env dinfo.name dinfo.value then
-          let irDecl? :=
-            (Lean.IR.findEnvDecl env (.str dinfo.name "_redArg")) <|>
-              (Lean.IR.findEnvDecl env dinfo.name)
-          if let some (.fdecl irName _ _ body _) := irDecl? then
-            let metrics ← IO.ofExcept (extractFnMetrics irName body)
-            IO.ofExcept (checkPureWrapperMetrics dinfo.name metrics)
-      else if returnsExactCodecType dinfo.type || returnsStatefulContractType dinfo.type then
-        auditedCosted := auditedCosted + 1
-        let used := dinfo.value.getUsedConstantsAsSet
-        if costPureNames.any used.contains && !(costChargingNames.any used.contains) then
-          let msg := s!"runtime resource: contract/codec {dinfo.name} " ++
-            "uses CostedWith.pure/mk without charging work"
-          throw (IO.userError msg)
-  return auditedCosted
+      match info with
+      | .defnInfo dinfo =>
+        auditedDecls := auditedDecls + 1
+        IO.ofExcept (checkCostedExprClosedSubset lookupDef? bucket dinfo.name dinfo.value)
+      | .opaqueInfo oinfo =>
+        auditedDecls := auditedDecls + 1
+        IO.ofExcept (checkCostedExprClosedSubset lookupDef? bucket oinfo.name oinfo.value)
+      | _ => continue
+  return auditedDecls
 
 private def readVerifiedC (irCPaths : NameMap System.FilePath) (mod : Name) : IO String := do
   let some path := irCPaths.find? mod
@@ -1067,12 +1171,12 @@ public def auditLoaded (env : Environment) (nativeModules externalNativeMods : A
   let mut primitivesStats : BucketStats := {}
   let mut candidateStats : BucketStats := {}
   let mut baselineStats : BucketStats := {}
-  let mut loadedModules : Array Name := #[]
+  let mut loadedModuleBuckets : Array (Name × ExecPackageBucket) := #[]
   let mut cVerifiedDecls : Nat := 0
   let mut cVerifyErrors : Array String := #[]
   for mod in closureModules do
     let isRoot := nativeModules.contains mod
-    let bucket ← IO.ofExcept (classifyBucket isRoot (externalDepOwners.find? mod))
+    let bucket ← IO.ofExcept (classifyBucket isRoot (externalDepOwners.find? mod) mod)
     let cSource ← readVerifiedC irCPaths mod
     cSources := cSources.insert mod cSource
     IO.ofExcept (checkModuleCRuntime bucket mod cSource)
@@ -1084,7 +1188,7 @@ public def auditLoaded (env : Environment) (nativeModules externalNativeMods : A
     | .candidateExec => candidateStats := bumpMod candidateStats
     | .baselineExec => baselineStats := bumpMod baselineStats
     if (env.getModuleIdx? mod).isSome then
-      loadedModules := loadedModules.push mod
+      loadedModuleBuckets := loadedModuleBuckets.push (mod, bucket)
       let cIndex := indexCFunctions cSource
       cIndexes := cIndexes.insert mod cIndex
       let (modIdx, decls) ← IO.ofExcept (moduleIRDecls env mod)
@@ -1202,18 +1306,12 @@ public def auditLoaded (env : Environment) (nativeModules externalNativeMods : A
     throw (IO.userError
       ("runtime resource: codec audit failures:\n  " ++
         String.intercalate "\n  " codecErrors.toList))
-  let costedChecked ← auditCostedPureWrappers env loadedModules
+  let costedChecked ← auditCostedClosedSubset env loadedModuleBuckets
   unless costedChecked > 0 do
-    throw (IO.userError "runtime resource: zero CostedWith declarations audited")
+    throw (IO.userError "runtime resource: zero executing declarations audited under CostedWith policy")
   IO.println (s!"runtime resource: {cVerifiedDecls} IR-to-C declarations verified, " ++
     s!"{codecRoots.size} codec/wire IR+C roots admitted, " ++
-    s!"{costedChecked} CostedWith/ExactCodec decls audited against CostedWith.pure/mk bypass")
-
-private def syntheticPureBadCall : FnBody :=
-  .vdecl ⟨1⟩ .object (.fap `Acorn.hiddenWork #[.var ⟨0⟩]) (.ret (.var ⟨1⟩))
-
-private def syntheticPureGoodCtor : FnBody :=
-  .vdecl ⟨1⟩ .object (.ctor ⟨`Prod.mk, 0, 2, 0, 0⟩ #[.var ⟨0⟩, .var ⟨0⟩]) (.ret (.var ⟨1⟩))
+    s!"{costedChecked} executing decls audited under closed-subset CostedWith policy")
 
 private def syntheticBranchHeapBody : FnBody :=
   .case `Bool ⟨0⟩ .uint8 #[
@@ -1265,11 +1363,51 @@ private theorem selfCheck_c_correspondence_and_runtime_policy :
       "lean_task_spawn(a, b);").isOk = false := by
   decide
 
+private def syntheticCostedLookup (n : Name) : Option Lean.Expr :=
+  if AcornArtifacts.nameEq n `Test.MyCosted then some (.const `Acorn.Costed [])
+  else if AcornArtifacts.nameEq n `Test.MyOpt then some (.const `Option [])
+  else if AcornArtifacts.nameEq n `Test.Cycle then some (.const `Test.Cycle [])
+  else none
+
 private theorem selfCheck_costedPure_and_scc_refusal :
-    let badM := (extractFnMetrics `Test.sneaky syntheticPureBadCall).toOption.getD {}
-    let okM := (extractFnMetrics `Test.trivial syntheticPureGoodCtor).toOption.getD {}
-    (checkPureWrapperMetrics `Test.sneaky badM).isOk = false ∧
-    (checkPureWrapperMetrics `Test.trivial okM).isOk = true ∧
+    let eMk := Lean.Expr.const `Acorn.CostedWith.mk []
+    let ePrivMk := Lean.Expr.const (mkPrivName `AcornContracts.Cost `Acorn.CostedWith.mk) []
+    let ePureMkCosted := Lean.Expr.app (.app (.const `Pure.mk []) (.const `Acorn.Costed [])) (.bvar 0)
+    let ePureMkAlias := Lean.Expr.app (.app (.const `Pure.mk []) (.const `Test.MyCosted [])) (.bvar 0)
+    let ePureMkPoly := Lean.Expr.app (.app (.const `Pure.mk []) (.bvar 0)) (.bvar 1)
+    let ePureMkTrans := Lean.Expr.app (.app (.const `Pure.mk [])
+      (.app (.app (.const `StateT []) (.const `Nat [])) (.const `Test.MyCosted []))) (.bvar 0)
+    let ePureMkOpt := Lean.Expr.app (.app (.const `Pure.mk []) (.const `Option [])) (.bvar 0)
+    let eInstEscape := Lean.Expr.app (.const `Test.polyHelper [])
+      (.app (.const `Acorn.CostedWith.instPure []) (.const `Acorn.Site []))
+    let eDirectPureInst := Lean.Expr.app (.app (.app (.app (.const `Pure.pure [])
+      (.app (.const `Acorn.CostedWith []) (.const `Acorn.Site [])))
+      (.app (.const `Acorn.CostedWith.instPure []) (.const `Acorn.Site [])))
+      (.const `Nat [])) (.bvar 0)
+    let eCandPure := Lean.Expr.app (.const `Acorn.CostedWith.pure []) (.bvar 0)
+    let eCandPureAlias := Lean.Expr.app (.app (.app (.const `Pure.pure [])
+      (.const `Test.MyCosted [])) (.bvar 0)) (.bvar 1)
+    let eCandPurePoly := Lean.Expr.app (.app (.app (.const `Pure.pure [])
+      (.bvar 2)) (.bvar 1)) (.bvar 0)
+    let eCandPureOpt := Lean.Expr.app (.app (.app (.const `Pure.pure [])
+      (.const `Test.MyOpt [])) (.bvar 1)) (.bvar 0)
+    let ePureMkCycle := Lean.Expr.app (.app (.const `Pure.mk []) (.const `Test.Cycle [])) (.bvar 0)
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.a eMk).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.b ePrivMk).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.c ePureMkCosted).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.d ePureMkAlias).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.e ePureMkPoly).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.f ePureMkTrans).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.g ePureMkCycle).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.h ePureMkOpt).isOk = true ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.i eInstEscape).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.j eDirectPureInst).isOk = true ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.k eCandPure).isOk = true ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .candidateExec `Test.l eDirectPureInst).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .candidateExec `Test.m eCandPure).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .candidateExec `Test.n eCandPureAlias).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .candidateExec `Test.o eCandPurePoly).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .candidateExec `Test.p eCandPureOpt).isOk = true ∧
     (findMutualRecursionSCCsIdx 2 #[[1], [0]]).size = 1 ∧
     (findMutualRecursionSCCsIdx 2 #[[1], []]).size = 0 ∧
     isReviewedMutualSCC .contractsExec #[
@@ -1283,9 +1421,17 @@ private theorem selfCheck_costedPure_and_scc_refusal :
       mkPrivName `AcornContracts.Json `Acorn.Json.fields,
       mkPrivName `AcornContracts.Json `Acorn.Json.value,
       mkPrivName `AcornContracts.Json `Acorn.Json.elements] = false ∧
-    (classifyBucket false (some `«acorn-contracts-exec»)).toOption = some .contractsExec ∧
-    (classifyBucket false (some `«unknown-pkg»)).isOk = false ∧
-    (classifyBucket false none).isOk = false := by
+    (classifyBucket true none `AcornCandidate.V2).toOption = some .candidateExec ∧
+    (classifyBucket true none `Acorn.Candidate.V2).toOption = some .candidateExec ∧
+    (classifyBucket true none `AcornContracts.Codec).toOption = some .contractsExec ∧
+    (classifyBucket true none `Acorn.SwiftTd).toOption = some .baselineExec ∧
+    (classifyBucket true none `AcornVerif.Kernel).isOk = false ∧
+    (classifyBucket true (some `«acorn-worlds») `AcornWorlds.Action).isOk = false ∧
+    (classifyBucket false (some `«acorn-contracts-exec») `AcornContracts.Codec).toOption =
+      some .contractsExec ∧
+    (classifyBucket false (some `acorn) `Acorn.SwiftTd).isOk = false ∧
+    (classifyBucket false (some `«unknown-pkg») `Foo).isOk = false ∧
+    (classifyBucket false none `Acorn.State).isOk = false := by
   decide
 
 end AcornNativeRuntimeResources
