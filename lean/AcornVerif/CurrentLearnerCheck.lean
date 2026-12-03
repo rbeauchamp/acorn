@@ -1,7 +1,7 @@
 module
 
 public import AcornVerif.CurrentLearner
-public import Acorn.FeatureConsumers
+public import AcornPrimitives.FeatureConsumers
 
 @[expose] public section
 

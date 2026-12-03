@@ -3,7 +3,7 @@ module
 public import AcornContracts.Rng
 public import Init.Data.Vector.Perm
 
-@[expose] public section
+public section
 
 namespace Acorn.Rng
 

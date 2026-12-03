@@ -23,40 +23,21 @@ theorem _root_.Acorn.Features.FreeDispatch.install_closing_slot
     {shape : PatchShape} {discounts : List Discount} {payload : Type}
     (state : FreeDispatch shape actions config criterion dimension discounts payload)
     (slot : Fin Acorn.FeatureConstants.skillCount) (target : Assignment config) :
-    (state.install slot target).closing.map (·.slot) = state.closing.map (·.slot) := by
-  unfold FreeDispatch.install
-  dsimp only
-  split
-  · rfl
-  · simp only [Option.map_map]
-    congr 1
-    funext closing
-    dsimp only [Function.comp_apply]
-    split <;> rfl
+    (state.install slot target).closing.map (·.slot) = state.closing.map (·.slot) :=
+  state.install_closing_slot_eq slot target
 
 theorem _root_.Acorn.Features.FreeDispatch.refresh_closing_slot
     {shape : PatchShape} {discounts : List Discount} {payload : Type}
     (state : FreeDispatch shape actions config criterion dimension discounts payload) :
-    state.refreshRanked.closing.map (·.slot) = state.closing.map (·.slot) := by
-  simp only [FreeDispatch.refreshRanked]
-  generalize rankAssignments dimension config state.lifecycle.consumers.demons.rankingWeights
-    (state.lifecycle.consumers.skills.map (·.interest.held)) = targets
-  have fold (slots : List (Fin Acorn.FeatureConstants.skillCount))
-      (current : FreeDispatch shape actions config criterion dimension discounts payload) :
-      (slots.foldl (fun next slot => next.install slot targets[slot.val]) current).closing.map (·.slot) =
-        current.closing.map (·.slot) := by
-    induction slots generalizing current with
-    | nil => rfl
-    | cons slot tail ih =>
-      exact (ih (current.install slot targets[slot.val])).trans (current.install_closing_slot slot _)
-  exact fold _ _
+    state.refreshRanked.closing.map (·.slot) = state.closing.map (·.slot) :=
+  state.refresh_closing_slot_eq
 
 theorem _root_.Acorn.Features.FreeDispatch.refreshModels_closing_slot
     {shape : PatchShape} {discounts : List Discount} {payload : Type}
     (state : FreeDispatch shape actions config criterion dimension discounts payload) (assign : Bool) :
     (state.refreshModels assign).closing.map (·.slot) = state.closing.map (·.slot) := by
   cases assign with
-  | false => rfl
+  | false => rw [FreeDispatch.refreshModels_keep, state.rerankModels_preserves.2.1]
   | true =>
     rw [FreeDispatch.refreshModels_assign, state.refreshRanked.rerankModels_preserves.2.1]
     exact state.refresh_closing_slot
@@ -417,19 +398,8 @@ theorem _root_.Acorn.Features.FreeDispatch.install_preserves_unlinked
     (unlinked : ∀ index : Fin Acorn.FeatureConstants.skillCount,
       (state.lifecycle.consumers.skills.get index).following = none) :
     ∀ index : Fin Acorn.FeatureConstants.skillCount,
-      ((state.install slot target).lifecycle.consumers.skills.get index).following = none := by
-  intro index
-  unfold FreeDispatch.install
-  dsimp only
-  split
-  · simp only [vec_get, Vector.getElem_set]
-    split
-    · simpa [vec_get] using unlinked slot
-    · exact unlinked index
-  · simp only [vec_get, Vector.getElem_set]
-    split
-    · rfl
-    · exact unlinked index
+      ((state.install slot target).lifecycle.consumers.skills.get index).following = none :=
+  state.install_following_preserved slot target unlinked
 
 theorem _root_.Acorn.Features.FreeDispatch.refresh_unlinked
     {shape : PatchShape} {discounts : List Discount} {payload : Type}
@@ -437,21 +407,8 @@ theorem _root_.Acorn.Features.FreeDispatch.refresh_unlinked
     (unlinked : ∀ index : Fin Acorn.FeatureConstants.skillCount,
       (state.lifecycle.consumers.skills.get index).following = none) :
     ∀ index : Fin Acorn.FeatureConstants.skillCount,
-      (state.refreshRanked.lifecycle.consumers.skills.get index).following = none := by
-  simp only [FreeDispatch.refreshRanked]
-  generalize rankAssignments dimension config state.lifecycle.consumers.demons.rankingWeights
-    (state.lifecycle.consumers.skills.map (·.interest.held)) = targets
-  have fold (slots : List (Fin Acorn.FeatureConstants.skillCount))
-      (current : FreeDispatch shape actions config criterion dimension discounts payload)
-      (valid : ∀ index : Fin Acorn.FeatureConstants.skillCount,
-        (current.lifecycle.consumers.skills.get index).following = none) :
-      ∀ index : Fin Acorn.FeatureConstants.skillCount,
-        ((slots.foldl (fun next slot => next.install slot targets[slot.val])
-          current).lifecycle.consumers.skills.get index).following = none := by
-    induction slots generalizing current with
-    | nil => exact valid
-    | cons slot tail ih => exact ih _ (current.install_preserves_unlinked slot _ valid)
-  exact fold _ _ unlinked
+      (state.refreshRanked.lifecycle.consumers.skills.get index).following = none :=
+  state.refresh_following_preserved unlinked
 
 theorem _root_.Acorn.Features.FreeDispatch.refreshModels_unlinked
     {shape : PatchShape} {discounts : List Discount} {payload : Type}
@@ -739,7 +696,7 @@ theorem TemporalControl.initial_executingUnlinked (interface : Interface) (profi
   refine ⟨fun slot active => ?_, fun _ slot => ?_⟩
   · simp [TemporalControl.initial, TemporalControl.activeSlot, TemporalReferences.cold,
       Occupancy.executing] at active
-  · simp [TemporalControl.initial, Ensemble.initial, vec_get, Skill.initial]
+  · simp [TemporalControl.initial, Ensemble.initial_skills, vec_get, Skill.initial_following]
 
 theorem TemporalControl.initial_episodes (interface : Interface) (profile : FeatureProfile)
     (config : Features.Config) (criterion : Criterion) (dimension : Dimension) :

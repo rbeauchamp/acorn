@@ -639,13 +639,14 @@ theorem Still.resting {controller : Controller config dimension actions} (still 
 def Settled {count : Word.Count} (snapshot : PolicySnapshot count) : Prop :=
   ∀ action : Action count.word.toNat, (snapshot.values.get action).isZero = true
 
-theorem Still.initial : Still (Controller.initial config dimension actions) where
-  rows row := by
-    change Calm ((Vector.ofFn fun _ => Managed.initial config dimension).get row).state
-    rw [vec_get, Vector.getElem_ofFn]
-    exact Calm.initial
-  vOld := Inert32.zero
-  vDelta := Inert32.zero
+theorem Still.initial : Still (Controller.initial config dimension actions) := by
+  rw [Controller.initial_def]
+  exact
+    { rows := fun row => by
+        rw [vec_get, Vector.getElem_ofFn, Managed.initial_state]
+        exact Calm.initial
+      vOld := Inert32.zero
+      vDelta := Inert32.zero }
 
 theorem Still.predictAll {controller : Controller config dimension actions} (still : Still
     controller)
@@ -792,16 +793,17 @@ theorem Still.retire {controller : Controller config dimension actions} (still :
 
 theorem Still.resetAction {controller : Controller config dimension actions} (still : Still
     controller)
-    (action : Fin actions) : Still (controller.resetAction action) where
-  rows row := by
-    change Calm ((controller.learners.set action.val (Managed.initial config dimension)
-      action.isLt).get row).state
-    rw [get_set_vec]
-    split
-    · exact Calm.initial
-    · exact still.rows row
-  vOld := still.vOld
-  vDelta := still.vDelta
+    (action : Fin actions) : Still (controller.resetAction action) := by
+  rw [Controller.resetAction_def]
+  exact
+    { rows := fun row => by
+        rw [get_set_vec]
+        split
+        · rw [Managed.initial_state]
+          exact Calm.initial
+        · exact still.rows row
+      vOld := still.vOld
+      vDelta := still.vDelta }
 
 theorem Still.policyStep {count : Word.Count} {controller : Controller config dimension
     count.word.toNat}
@@ -996,9 +998,9 @@ theorem Deviations.updateRows {transition : Transition dimension criterion}
 
 theorem Deviations.initial : Deviations (Transition.initial dimension criterion) := by
   intro action
-  change AcornVerif.CurrentPreReward.Calm
-    ((Vector.replicate _ (Managed.initial _ _)).get action).state
-  rw [get_replicate_vec]
+  rw [Transition.initial_def]
+  dsimp only
+  rw [get_replicate_vec, Managed.initial_state]
   exact AcornVerif.CurrentPreReward.Calm.initial
 
 theorem Calm.retireAll {config : Acorn.Config} {rank : Dimension} (positions : List (FeatIdx rank))
@@ -1130,18 +1132,24 @@ theorem outcome_quiet (transition : Transition dimension criterion)
 
 theorem ModelCalm.initial : ModelCalm (Model.initial dimension criterion) := by
   cases criterion
-  · exact ⟨Calm.initial, Calm.initial, Deviations.initial⟩
-  · exact ⟨Calm.initial, Calm.initial, Deviations.initial⟩
+  · rw [Model.initial_discounted]
+    exact ⟨by rw [Managed.initial_state]; exact Calm.initial,
+      by rw [Managed.initial_state]; exact Calm.initial, Deviations.initial⟩
+  · rw [Model.initial_differential]
+    exact ⟨by rw [Managed.initial_state]; exact Calm.initial,
+      by rw [Managed.initial_state]; exact Calm.initial, Deviations.initial⟩
 
 theorem ModelCalm.retire {model : Model dimension criterion} (calm : ModelCalm model)
     (feature : FeatIdx dimension) : ModelCalm (model.retire feature) := by
   cases model with
   | discounted r c t =>
+    rw [Model.retire_discounted]
     obtain ⟨hr, hc, ht⟩ := calm
     refine ⟨?_, ?_, ht.retire feature⟩
     · rw [Managed.retire_def]; exact hr.managed _ trivial trivial
     · rw [Managed.retire_def]; exact hc.managed _ trivial trivial
   | differential r c d t =>
+    rw [Model.retire_differential]
     obtain ⟨hr, hc, ht⟩ := calm
     refine ⟨?_, ?_, ht.retire feature⟩
     · rw [Managed.retire_def]; exact hr.managed _ trivial trivial
@@ -1151,8 +1159,12 @@ theorem ModelCalm.rerank {model : Model dimension criterion} (calm : ModelCalm m
     (order : List (FeatIdx dimension)) (fresh : order.Nodup) :
     ModelCalm (model.rerank order fresh) := by
   cases model with
-  | discounted r c t => exact ⟨calm.1, calm.2.1, calm.2.2.rerank order fresh⟩
-  | differential r c d t => exact ⟨calm.1, calm.2.1, calm.2.2.rerank order fresh⟩
+  | discounted r c t =>
+    rw [Model.rerank_discounted]
+    exact ⟨calm.1, calm.2.1, calm.2.2.rerank order fresh⟩
+  | differential r c d t =>
+    rw [Model.rerank_differential]
+    exact ⟨calm.1, calm.2.1, calm.2.2.rerank order fresh⟩
 
 theorem ModelCalm.begin {model : Model dimension criterion} (calm : ModelCalm model)
     (base : ActiveSet dimension) : ModelCalm (model.begin base) := by
@@ -1235,6 +1247,7 @@ theorem ModelCalm.target {model : Model dimension criterion} (calm : ModelCalm m
   cases model with
   | discounted r c t =>
     dsimp only
+    rw [Criterion.modelContinuation_discounted]
     have rewardZero := (Inert32.ofZero (calm.1.predict_zero (modelInput .discounted base
       age))).saturate
       Criterion.discounted.modelRewardRange rfl (by decide)
@@ -1276,18 +1289,28 @@ structure OpsQuiet (models : OptionModelOps criterion dimension) : Prop where
     ValueStill value → Inert32 reward → ModelCalm (models.stop model value features reward).val
 
 theorem modelOperations_quiet : OpsQuiet (modelOperations criterion dimension) where
-  begin _ features calm := calm.begin features
-  step _ features age _ calm hr := calm.step features age hr
-  terminal _ _ features _ calm still hr := calm.terminal still features hr
-  restart _ features age calm := calm.restart features age
-  stop _ _ features _ calm still hr := calm.stop still features hr
+  begin _ features calm := by
+    rw [modelOperations, Model.beginCosted_val]
+    exact calm.begin features
+  step _ features age _ calm hr := by
+    rw [modelOperations, Model.stepCosted_val]
+    exact calm.step features age hr
+  terminal _ _ features _ calm still hr := by
+    rw [modelOperations, Model.terminalCosted_val]
+    exact calm.terminal still features hr
+  restart _ features age calm := by
+    rw [modelOperations, Model.restartCosted_val]
+    exact calm.restart features age
+  stop _ _ features _ calm still hr := by
+    rw [modelOperations, Model.stopCosted_val]
+    exact calm.stop still features hr
 
 theorem center_inert {reward : Binary32} (hr : Inert32 reward) (duration : UInt32) {rate :
     RewardRate}
     (hg : Inert32 rate.value) : Inert32 (criterion.center reward duration rate) := by
   cases criterion
-  · exact hr
-  · exact hr.sub (Inert32.mulRight _ hg)
+  · rw [Criterion.center_discounted]; exact hr
+  · rw [Criterion.center_differential]; exact hr.sub (Inert32.mulRight _ hg)
 
 theorem shaped_inert {reward : Binary32} (hr : Inert32 reward) (gamma : Binary32) :
     Inert32 (shapedCumulant reward gamma false false) :=
@@ -1310,8 +1333,7 @@ theorem neutral_potential (features : ActiveSet dimension) (declared : DeclaredP
     (Interest.learned (.neutral : Assignment config)).potential features declared = some false := by
   rw [Interest.potential_def]
   dsimp only
-  rw [Assignment.potential_def]
-  rfl
+  rw [Assignment.potential_def, Assignment.feature_neutral]
 
 structure SkillCalm (learned : Bool)
     (skill : Skill actions config criterion dimension discounts) : Prop where
@@ -1330,28 +1352,34 @@ def ContinuationQuiet (learned : Bool) {activation : OptionActivation mode}
 
 theorem SkillCalm.initial (learned : Bool) :
     SkillCalm learned (Skill.initial (actions := actions) (discounts := discounts) config criterion
-      dimension (.learned .neutral)) where
-  model := ModelCalm.initial
-  policy _ := Still.initial
-  interest _ := rfl
-  following _ following held := by cases held
+      dimension (.learned .neutral)) := by
+  rw [Skill.initial_def]
+  exact
+    { model := ModelCalm.initial
+      policy := fun _ => Still.initial
+      interest := fun _ => rfl
+      following := fun _ following held => by cases held }
 
 theorem SkillCalm.initialDeclared (interest : Interest config) :
     SkillCalm false (Skill.initial (actions := actions) (discounts := discounts) config criterion
-      dimension interest) where
-  model := ModelCalm.initial
-  policy := by intro h; cases h
-  interest := by intro h; cases h
-  following := by intro h; cases h
+      dimension interest) := by
+  rw [Skill.initial_def]
+  exact
+    { model := ModelCalm.initial
+      policy := by intro h; cases h
+      interest := by intro h; cases h
+      following := by intro h; cases h }
 
 theorem SkillCalm.retire {learned : Bool} {skill : Skill actions config criterion dimension
     discounts}
     (calm : SkillCalm learned skill) (feature : FeatIdx dimension) :
-    SkillCalm learned (skill.retire feature) where
-  model := calm.model.retire feature
-  policy held := (calm.policy held).retire feature
-  interest := calm.interest
-  following := calm.following
+    SkillCalm learned (skill.retire feature) := by
+  rw [Skill.retire_def]
+  exact
+    { model := calm.model.retire feature
+      policy := fun held => (calm.policy held).retire feature
+      interest := calm.interest
+      following := calm.following }
 
 section Operations
 
@@ -1684,40 +1712,58 @@ theorem Quiet.value {state : TemporalControl interface profile config criterion 
   exact quiet.metaController
 
 theorem DemonRest.initial (rest : List Discount) :
-    DemonRest (DemonBank.initial dimension (.g99 :: rest)) := Calm.initial
+    DemonRest (DemonBank.initial dimension (.g99 :: rest)) := by
+  rw [DemonBank.initial_cons]
+  change Calm (Managed.initial _ _).state
+  rw [Managed.initial_state]
+  exact Calm.initial
 
 theorem Quiet.initial :
-    Quiet (TemporalControl.initial interface profile config criterion dimension) where
-  control := Still.initial
-  metaController := Still.initial
-  skills slot := by
-    change SkillCalm profile.ranksSubtasks (((profile.interests config).map
-      (Skill.initial config criterion dimension)).get slot)
-    rw [get_map_vec]
-    cases learned : profile.subtasks
-    · have ranks : profile.ranksSubtasks = true := by
-        simp [FeatureProfile.ranksSubtasks, learned]
-      rw [ranks]
-      have interest : (profile.interests config).get slot = .learned .neutral := by
-        simp only [FeatureProfile.interests, vec_get, Vector.getElem_ofFn, learned]
-      rw [interest]
-      exact SkillCalm.initial true
-    · have ranks : profile.ranksSubtasks = false := by
-        simp [FeatureProfile.ranksSubtasks, learned]
-      rw [ranks]
-      exact SkillCalm.initialDeclared _
-  demon _ := DemonRest.initial interface.signals
-  gap := Inert32.zero
-  credit := by
-    change CreditQuiet profile.credit.initial
-    cases profile.credit
-    · trivial
-    · exact Inert32.zero
-    · trivial
-  rate := by
-    change Inert32 (RewardRate.project .zero).value
-    exact Inert32.ofZero (by decide)
-  phase := trivial
+    Quiet (TemporalControl.initial interface profile config criterion dimension) := by
+  refine
+    { control := by
+        change Still (Ensemble.initial _ _ _ _ _).control
+        rw [Ensemble.initial_def]
+        exact Still.initial
+      metaController := by
+        change Still (Ensemble.initial _ _ _ _ _).metaController
+        rw [Ensemble.initial_def]
+        exact Still.initial
+      skills := fun slot => by
+        change SkillCalm profile.ranksSubtasks ((Ensemble.initial _ _ _ _ _).skills.get slot)
+        rw [Ensemble.initial_def]
+        dsimp only
+        rw [get_map_vec]
+        cases learned : profile.subtasks
+        · have ranks : profile.ranksSubtasks = true := by
+            simp [FeatureProfile.ranksSubtasks, learned]
+          rw [ranks]
+          have interest : (profile.interests config).get slot = .learned .neutral := by
+            simp only [FeatureProfile.interests, vec_get, Vector.getElem_ofFn, learned]
+          rw [interest]
+          exact SkillCalm.initial true
+        · have ranks : profile.ranksSubtasks = false := by
+            simp [FeatureProfile.ranksSubtasks, learned]
+          rw [ranks]
+          exact SkillCalm.initialDeclared _
+      demon := fun _ => by
+        change DemonRest (Ensemble.initial _ _ _ _ _).demons
+        rw [Ensemble.initial_def]
+        exact DemonRest.initial interface.signals
+      gap := Inert32.zero
+      credit := by
+        change CreditQuiet profile.credit.initial
+        cases profile.credit
+        · trivial
+        · change Inert32 CreditGap.closed.reward
+          rw [CreditGap.closed_reward]
+          exact Inert32.zero
+        · trivial
+      rate := by
+        change Inert32 AverageRewardTracker.initial.rate.value
+        rw [AverageRewardTracker.initial_rate]
+        exact Inert32.ofZero (by decide)
+      phase := trivial }
 
 end State
 
@@ -1770,7 +1816,7 @@ theorem Quiet.withGap (quiet : Quiet state) {gap : CreditGap} (inert : Inert32 g
 theorem Quiet.skipMeta (quiet : Quiet state) : Quiet state.skipMeta := by
   unfold TemporalControl.skipMeta
   split
-  · exact quiet.withGap quiet.gap
+  · exact quiet.withGap (by rw [CreditGap.skip_reward]; exact quiet.gap)
   · exact quiet
 
 theorem Quiet.withRng (quiet : Quiet state) (rng : Rng.Xoshiro256) :
@@ -1927,9 +1973,12 @@ theorem Quiet.learnMeta (quiet : Quiet state) (features : ActiveSet dimension)
   rw [TemporalControl.learnMeta_eq]
   split
   · exact quiet
-  · have closed := quiet.withGap (gap := .closed) Inert32.zero
+  · have closed := quiet.withGap (gap := .closed)
+      (by rw [CreditGap.closed_reward]; exact Inert32.zero)
     refine ⟨closed.control, ?_, closed.skills, closed.demon, closed.gap, closed.credit,
       closed.rate, closed.phase⟩
+    dsimp only
+    rw [CreditGap.close_fst]
     exact quiet.metaController.policyStep features decision settled
       (center_inert quiet.gap _ quiet.rate) _
 
@@ -1959,33 +2008,21 @@ theorem rankedCandidates_rest (weights : WeightArray (.discounted .g99) dimensio
     rankedCandidates dimension config weights = [] := by
   apply List.eq_nil_iff_forall_not_mem.mpr
   intro candidate member
+  rw [rankedCandidates_def] at member
   have source := ranked_subset _ _ candidate member
   obtain ⟨unit, _, found⟩ := List.mem_filterMap.mp source
-  unfold candidateOfWeight at found
-  dsimp only at found
-  split at found
-  · rename_i positive
-    have key := Binary32.isZero_eq_key (weights.get (unitFeature dimension config unit)).value
-    rw [zero (unitFeature dimension config unit)] at key
-    have same := of_decide_eq_true key.symm
-    omega
-  · contradiction
+  have positive := candidateOfWeight_pos config weights unit candidate found
+  have key := Binary32.isZero_eq_key (weights.get (unitFeature dimension config unit)).value
+  rw [zero (unitFeature dimension config unit)] at key
+  have same := of_decide_eq_true key.symm
+  omega
 
 theorem rankAssignments_rest (weights : WeightArray (.discounted .g99) dimension)
     (zero : ∀ idx, (weights.get idx).value.isZero = true)
     (held : Vector (Assignment config) Acorn.FeatureConstants.skillCount)
     (slot : Fin Acorn.FeatureConstants.skillCount) :
-    (rankAssignments dimension config weights held)[slot.val] = .neutral := by
-  unfold rankAssignments
-  rw [rankedCandidates_rest weights zero]
-  simp only [Vector.getElem_ofFn]
-  have none : kept held [] slot = none := by
-    unfold kept
-    split
-    · rfl
-    · cases held[slot.val] <;> rfl
-  rw [none]
-  simp [entrants]
+    (rankAssignments dimension config weights held)[slot.val] = .neutral :=
+  rankAssignments_empty dimension config weights held slot (rankedCandidates_rest weights zero)
 
 end Ranking
 
@@ -2012,7 +2049,7 @@ theorem FreeQuiet.install {learned : Bool}
     {target : Assignment config} (neutral : learned = true → target = .neutral) :
     FreeQuiet learned (free.install slot target) ∧
       closingPayload (free.install slot target) = closingPayload free := by
-  unfold FreeDispatch.install
+  rw [FreeDispatch.install_def]
   dsimp only
   split
   · refine ⟨⟨quiet.control, quiet.metaController, fun other => ?_, quiet.demon⟩, rfl⟩
@@ -2068,18 +2105,24 @@ theorem FreeQuiet.installAll {learned : Bool}
 theorem DemonRest.weights {rest : List Discount} {bank : DemonBank dimension (.g99 :: rest)}
     (calm : DemonRest bank) : ∀ idx, (bank.rankingWeights.get idx).value.isZero = true := by
   cases bank with
-  | cons learner tail => exact Calm.weights (show Calm learner.state from calm)
+  | cons learner tail =>
+    rw [DemonBank.rankingWeights_cons]
+    exact Calm.weights (show Calm learner.state from calm)
 
 theorem FreeQuiet.rerankModels {learned : Bool}
     {free : FreeDispatch shape actions config criterion dimension discounts payload}
     (quiet : FreeQuiet learned free) :
-    FreeQuiet learned free.rerankModels ∧ closingPayload free.rerankModels = closingPayload free :=
-      by
-  refine ⟨⟨quiet.control, quiet.metaController, fun slot => ?_, quiet.demon⟩, rfl⟩
-  change SkillCalm learned ((free.lifecycle.consumers.skills.map _).get slot)
-  rw [get_map_vec]
-  have calm := quiet.skills slot
-  exact ⟨calm.model.rerank _ _, calm.policy, calm.interest, calm.following⟩
+    FreeQuiet learned free.rerankModels ∧
+      closingPayload free.rerankModels = closingPayload free := by
+  have hp := free.rerankModels_preserves
+  refine ⟨⟨hp.2.2.2.2.1.symm ▸ quiet.control, hp.2.2.2.1.symm ▸ quiet.metaController,
+    fun slot => ?_, hp.2.2.2.2.2.symm ▸ quiet.demon⟩, ?_⟩
+  · rw [vec_get, free.rerankModels_skill slot]
+    have calm := quiet.skills slot
+    rw [vec_get] at calm
+    exact ⟨calm.model.rerank _ _, calm.policy, calm.interest, calm.following⟩
+  · unfold closingPayload
+    rw [hp.2.1]
 
 theorem FreeQuiet.refreshModels {learned : Bool}
     {free : FreeDispatch shape actions config criterion dimension discounts payload}
@@ -2091,8 +2134,7 @@ theorem FreeQuiet.refreshModels {learned : Bool}
     rw [FreeDispatch.refreshModels_keep]
     exact quiet.rerankModels
   | true =>
-    rw [FreeDispatch.refreshModels_assign]
-    unfold FreeDispatch.refreshRanked
+    rw [FreeDispatch.refreshModels_assign, FreeDispatch.refreshRanked_def]
     have targets := fun (_ : true = true) (slot : Fin Acorn.FeatureConstants.skillCount) =>
       rankAssignments_rest free.lifecycle.consumers.demons.rankingWeights
         (DemonRest.weights (quiet.demon rfl))
@@ -2239,7 +2281,8 @@ theorem Quiet.prepareSelection (quiet : Quiet state) (models : OptionModelOps cr
             criterion.rule.gamma)
       else { state with rate := state.rate.advance }) := by
     split
-    · exact advanced.withGap (quiet.gap.add (hr.mulLeft _))
+    · exact advanced.withGap
+        (by rw [CreditGap.accumulate_reward]; exact quiet.gap.add (hr.mulLeft _))
     · exact advanced
   generalize (if profile.usesHierarchy && profile.mode != .frozen then
       ({ state with rate := state.rate.advance } : TemporalControl interface profile config
@@ -2357,6 +2400,7 @@ theorem Quiet.atBoundary (quiet : Quiet state) {models : OptionModelOps criterio
     exact drawnQuiet.1.dispatchMeta ops features declared hr goal drawnQuiet.2 ended executed
   | some owner =>
     intro quietOwner executed
+    rw [PolicyDecision.continuation_selected] at executed
     have closed := drawnQuiet.1.closeOption ops features (quietOwner owner rfl) hr
       (Inert32.ofZero (drawnQuiet.2 drawn.2.action))
     exact closed.dispatchMeta ops features declared hr goal drawnQuiet.2 _ executed
@@ -2476,10 +2520,14 @@ theorem Quiet.closeSpan (quiet : Quiet state) {continuation : Option Binary32}
   | none => exact quiet
   | some value =>
     rw [TemporalControl.closeSpan_eq]
-    have closed := quiet.withGap (gap := .closed) Inert32.zero
-    exact ⟨closed.control, quiet.metaController.closeStep (center_inert quiet.gap _ quiet.rate)
-      (inert value rfl) _, closed.skills, closed.demon, closed.gap, closed.credit, closed.rate,
-      closed.phase⟩
+    have closed := quiet.withGap (gap := .closed)
+      (by rw [CreditGap.closed_reward]; exact Inert32.zero)
+    refine ⟨closed.control, ?_, closed.skills, closed.demon, closed.gap, closed.credit,
+      closed.rate, closed.phase⟩
+    dsimp only
+    rw [CreditGap.close_fst]
+    exact quiet.metaController.closeStep (center_inert quiet.gap _ quiet.rate)
+      (inert value rfl) _
 
 theorem Quiet.followOptions (quiet : Quiet state) (features : ActiveSet dimension)
     (declared : DeclaredPotentials) {reward : Binary32} (hr : Inert32 reward) (goal : Bool)
@@ -2534,9 +2582,9 @@ theorem DemonRest.step {rest : List Discount} {bank : DemonBank dimension (.g99 
 theorem observe_inert (tracker : AverageRewardTracker) (pending learning : Bool)
     {reward : Binary32} (hr : Inert32 reward) (hg : Inert32 tracker.rate.value) :
     Inert32 (criterion.observe tracker pending learning reward).rate.value := by
-  unfold Criterion.observe
+  rw [Criterion.observe_def]
   split
-  · unfold AverageRewardTracker.observe
+  · rw [AverageRewardTracker.observe_rate]
     dsimp only
     have projected : (RewardRate.project reward).value.isZero = true :=
       hr.saturate rewardRange rfl (by decide)
@@ -2552,7 +2600,7 @@ theorem PrimitiveControl.creditQuiet {actions : Nat} {control : PrimitiveControl
     (action : Action actions) (own : Bool) {reward : Binary32} (hr : Inert32 reward) :
     Still (control.creditStep features action own reward).controller ∧
       CreditQuiet (control.creditStep features action own reward).credit := by
-  unfold PrimitiveControl.creditStep
+  rw [PrimitiveControl.creditStep_def]
   split
   · exact ⟨still.step features action (center_inert hr 1 hg), credit⟩
   · split
@@ -2560,12 +2608,21 @@ theorem PrimitiveControl.creditQuiet {actions : Nat} {control : PrimitiveControl
     · exact ⟨still, credit⟩
   · rename_i gap same
     rw [same] at credit
-    have accumulated : Inert32 (gap.accumulate reward criterion.rule.gamma).reward :=
-      (show Inert32 gap.reward from credit).add (hr.mulLeft _)
+    have accumulated : Inert32 (gap.accumulate reward criterion.rule.gamma).reward := by
+      rw [CreditGap.accumulate_reward]
+      exact (show Inert32 gap.reward from credit).add (hr.mulLeft _)
     dsimp only
     split
-    · exact ⟨still.smdpStep features action (center_inert accumulated _ hg) _, Inert32.zero⟩
-    · exact ⟨still, accumulated⟩
+    · refine ⟨?_, ?_⟩
+      · rw [CreditGap.close_fst]
+        exact still.smdpStep features action (center_inert accumulated _ hg) _
+      · change Inert32 CreditGap.closed.reward
+        rw [CreditGap.closed_reward]
+        exact Inert32.zero
+    · refine ⟨still, ?_⟩
+      change Inert32 (gap.accumulate reward criterion.rule.gamma).skip.reward
+      rw [CreditGap.skip_reward]
+      exact accumulated
 
 theorem Quiet.finish (quiet : Quiet state) (features : ActiveSet dimension) (obs : Frame interface)
     {reward : Binary32} (hr : Inert32 reward) (decision : TemporalDecision interface.actions) :
@@ -2640,7 +2697,7 @@ theorem Quiet.oweReward (quiet : Quiet state) {reward : Binary32} (hr : Inert32 
     Quiet (state.oweReward reward) := by
   unfold TemporalControl.oweReward
   split
-  · exact quiet.withGap (quiet.gap.add (hr.mulLeft _))
+  · exact quiet.withGap (by rw [CreditGap.accumulate_reward]; exact quiet.gap.add (hr.mulLeft _))
   · exact quiet
 
 theorem Quiet.serveDraw (quiet : Quiet state) (features : ActiveSet dimension)
@@ -2683,7 +2740,8 @@ theorem terminalValue_inert {decision : PolicyDecision metaCount} (settled : Set
   unfold terminalValue
   cases criterion
   · exact he
-  · exact Inert32.ofZero (settled decision.action)
+  · rw [PolicyDecision.continuation_selected]
+    exact Inert32.ofZero (settled decision.action)
 
 theorem Quiet.drawBoundary (quiet : Quiet state) (selection : PlanningSelection)
     (features : ActiveSet dimension) (declared : DeclaredPotentials)
@@ -2896,6 +2954,7 @@ theorem DemonRest.retire {bank : DemonBank dimension (.g99 :: rest)} (calm : Dem
     (feature : FeatIdx dimension) : DemonRest (bank.retire feature) := by
   cases bank with
   | cons learner others =>
+    rw [DemonBank.retire_cons]
     change Calm (learner.retire feature).state
     rw [Managed.retire_def]
     exact Calm.managed (show Calm learner.state from calm) _ trivial trivial
@@ -2903,55 +2962,60 @@ theorem DemonRest.retire {bank : DemonBank dimension (.g99 :: rest)} (calm : Dem
 theorem EnsembleQuiet.retire {learned : Bool}
     {ensemble : Ensemble actions config criterion dimension (.g99 :: rest)}
     (quiet : EnsembleQuiet learned ensemble) (feature : FeatIdx dimension) :
-    EnsembleQuiet learned (ensemble.retire feature) where
-  control := quiet.control.retire feature
-  metaController := quiet.metaController.retire feature
-  skills slot := by
-    change SkillCalm learned ((ensemble.skills.map (·.retire feature)).get slot)
-    rw [get_map_vec]
-    exact (quiet.skills slot).retire feature
-  demon held := (quiet.demon held).retire feature
+    EnsembleQuiet learned (ensemble.retire feature) := by
+  rw [Ensemble.retire_def]
+  exact
+    { control := quiet.control.retire feature
+      metaController := quiet.metaController.retire feature
+      skills := fun slot => by
+        rw [get_map_vec]
+        exact (quiet.skills slot).retire feature
+      demon := fun held => (quiet.demon held).retire feature }
 
 theorem EnsembleQuiet.release {learned : Bool}
     {ensemble : Ensemble actions config criterion dimension (.g99 :: rest)}
     (quiet : EnsembleQuiet learned ensemble) (unit : Fin config.units.count) :
-    EnsembleQuiet learned (ensemble.release unit) where
-  control := quiet.control
-  metaController := by
-    unfold Ensemble.release
-    have folded : ∀ (slots : List (Fin Acorn.FeatureConstants.skillCount))
-        (controller : Controller (criterion.config .control) dimension
-          Acorn.FeatureConstants.metaActionCount), Still controller →
-        Still (slots.foldl (fun controller slot =>
-          if ensemble.skills[slot.val].interest.held.holds unit then
-            controller.resetAction (metaOfSkill slot)
-          else controller) controller) := by
-      intro slots
-      induction slots with
-      | nil => intro controller still; exact still
-      | cons slot others ih =>
-        intro controller still
-        rw [List.foldl_cons]
-        apply ih
+    EnsembleQuiet learned (ensemble.release unit) := by
+  rw [Ensemble.release_def]
+  refine
+    { control := quiet.control
+      metaController := ?_
+      skills := fun slot => by
+        rw [get_map_vec]
         split
-        · exact still.resetAction _
-        · exact still
-    exact folded _ _ quiet.metaController
-  skills slot := by
-    change SkillCalm learned ((ensemble.skills.map _).get slot)
-    rw [get_map_vec]
-    split
-    · exact SkillCalm.initial learned
-    · exact quiet.skills slot
-  demon := quiet.demon
+        · exact SkillCalm.initial learned
+        · exact quiet.skills slot
+      demon := quiet.demon }
+  have folded : ∀ (slots : List (Fin Acorn.FeatureConstants.skillCount))
+      (controller : Controller (criterion.config .control) dimension
+        Acorn.FeatureConstants.metaActionCount), Still controller →
+      Still (slots.foldl (fun controller slot =>
+        if ensemble.skills[slot.val].interest.held.holds unit then
+          controller.resetAction (metaOfSkill slot)
+        else controller) controller) := by
+    intro slots
+    induction slots with
+    | nil => intro controller still; exact still
+    | cons slot others ih =>
+      intro controller still
+      rw [List.foldl_cons]
+      apply ih
+      split
+      · exact still.resetAction _
+      · exact still
+  exact folded _ _ quiet.metaController
 
 theorem EnsembleQuiet.releaseAll {learned : Bool} (units : List (Fin config.units.count)) :
     ∀ ensemble : Ensemble actions config criterion dimension (.g99 :: rest),
       EnsembleQuiet learned ensemble → EnsembleQuiet learned (ensemble.releaseAll units) := by
   induction units with
-  | nil => intro ensemble quiet; exact quiet
+  | nil =>
+    intro ensemble quiet
+    rw [Ensemble.releaseAll_nil]
+    exact quiet
   | cons unit others ih =>
     intro ensemble quiet
+    rw [Ensemble.releaseAll_cons]
     exact ih _ (quiet.release unit)
 
 end Tester
@@ -2976,13 +3040,32 @@ theorem Quiet.retire {agent : Agent interface profile config criterion dimension
     have released := EnsembleQuiet.releaseAll
       (agent.control.runtime.lifecycle.test agent.control.runtime.references.phase.free active).2 _
       tested
-    exact ⟨released.control, released.metaController, released.skills, released.demon, quiet.gap,
-      quiet.credit, quiet.rate, quiet.phase⟩
+    have hCons : (agent.control.runtime.retire active).lifecycle.consumers =
+        (agent.control.runtime.lifecycle.test agent.control.runtime.references.phase.free
+          active).1.consumers.releaseAll
+          (agent.control.runtime.lifecycle.test agent.control.runtime.references.phase.free
+            active).2 :=
+      FeatureRuntime.retire_consumers _ _
+    have hRef : (agent.control.runtime.retire active).references.gapReward =
+        agent.control.runtime.references.gapReward := by
+      rw [FeatureRuntime.retire_references]
+    exact ⟨hCons.symm ▸ released.control, hCons.symm ▸ released.metaController,
+      fun slot => hCons.symm ▸ released.skills slot, fun held => hCons.symm ▸ released.demon held,
+      hRef.symm ▸ quiet.gap, quiet.credit, quiet.rate,
+      by
+        change PhaseQuiet profile.ranksSubtasks
+          (agent.control.runtime.retire active).references.phase
+        rw [FeatureRuntime.retire_references]
+        exact quiet.phase⟩
 
 theorem Quiet.advanceClock {agent : Agent interface profile config criterion dimension planning}
-    (quiet : Quiet agent.control) : Quiet agent.advanceClock.control :=
-  ⟨quiet.control, quiet.metaController, quiet.skills, quiet.demon, quiet.gap, quiet.credit,
-    quiet.rate, quiet.phase⟩
+    (quiet : Quiet agent.control) : Quiet agent.advanceClock.control := by
+  have hCons : agent.advanceClock.control.runtime.lifecycle.consumers =
+      agent.control.runtime.lifecycle.consumers :=
+    Lifecycle.advance_consumers _
+  exact ⟨hCons.symm ▸ quiet.control, hCons.symm ▸ quiet.metaController,
+    fun slot => hCons.symm ▸ quiet.skills slot, fun held => hCons.symm ▸ quiet.demon held,
+    quiet.gap, quiet.credit, quiet.rate, quiet.phase⟩
 
 theorem Quiet.choose {agent : Agent interface profile config criterion dimension planning}
     (quiet : Quiet agent.control) (order : StepOrder) (percept : Percept interface)

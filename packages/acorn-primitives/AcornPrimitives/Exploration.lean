@@ -1,15 +1,15 @@
 module
 
-public import Acorn.Policy
+public import AcornPrimitives.Policy
 public import AcornContracts.FeatureConstants
 
-@[expose] public section
+public section
 
 namespace Acorn.Features
 
-def metaCount : Word.Count := ⟨Acorn.FeatureConstants.metaActionCount.toUInt64, by decide⟩
+@[expose] def metaCount : Word.Count := ⟨Acorn.FeatureConstants.metaActionCount.toUInt64, by decide⟩
 
-def explorationCap : Nat := Acorn.FeatureConstants.explorationMaxDuration
+@[expose] def explorationCap : Nat := Acorn.FeatureConstants.explorationMaxDuration
 
 structure ExploratoryRun (count : Word.Count) where
   action : Action count.word.toNat
@@ -17,7 +17,7 @@ structure ExploratoryRun (count : Word.Count) where
 
 instance (count : Word.Count) : Provenance (ExploratoryRun count) := ⟨some .explorationDuration⟩
 
-def ExploratoryRun.serve {count : Word.Count} (run : ExploratoryRun count) :
+@[expose] def ExploratoryRun.serve {count : Word.Count} (run : ExploratoryRun count) :
     Option (Action count.word.toNat × ExploratoryRun count) :=
   if h : 0 < run.remaining.val then
     some (run.action, ⟨run.action, ⟨run.remaining.val - 1, by have := run.remaining.isLt; omega⟩⟩)
@@ -79,7 +79,7 @@ theorem durationWord_exact (uniform : Binary64) :
       change 1 ≤ _
       omega
 
-def durationRemaining (uniform : Binary64) : Fin explorationCap :=
+@[expose] def durationRemaining (uniform : Binary64) : Fin explorationCap :=
   ⟨(durationWord uniform).toNat, by
     rw [durationWord_exact]
     have := durationCountWord_bound uniform
@@ -96,7 +96,17 @@ theorem durationRemaining_eq_spec (uniform : Binary64) :
     simp only [explorationCap, Acorn.FeatureConstants.explorationMaxDuration]
     omega
 
-def beginExploration (count : Word.Count) (rate : SwiftTd.ExploreRate) (rng : Rng.Xoshiro256) :
+theorem durationRemaining_val (uniform : Binary64) :
+    (durationRemaining uniform).val =
+      let one := Binary64.ofUInt64 1
+      let reciprocal := one.div (one.sub uniform)
+      let duration := if !(reciprocal.less (Binary64.ofUInt64 explorationCap.toUInt64)) then
+        explorationCap else (Conversion.trunc64 reciprocal).toNat
+      min (duration - 1) (explorationCap - 1) := by
+  rw [durationRemaining_eq_spec]
+  rfl
+
+@[expose] def beginExploration (count : Word.Count) (rate : SwiftTd.ExploreRate) (rng : Rng.Xoshiro256) :
     Option (ExploratoryRun count) × Rng.Xoshiro256 :=
   let branch := rng.nextF64
   if !(branch.1.less (Conversion.widen rate.value)) then (none, branch.2) else
@@ -110,7 +120,7 @@ structure PersistentDecision (count : Word.Count) where
   run : Option (ExploratoryRun count)
   probabilities : Vector Binary32 count.word.toNat
 
-def PolicySnapshot.drawPersistentCosted {count : Word.Count} (snapshot : PolicySnapshot count)
+@[expose] def PolicySnapshot.drawPersistentCosted {count : Word.Count} (snapshot : PolicySnapshot count)
     (rng : Rng.Xoshiro256) : Costed (PersistentDecision count × Rng.Xoshiro256) :=
   let draw := beginExploration count snapshot.epsilon rng
   Costed.charge .explorationBegin <|
@@ -129,6 +139,11 @@ def PolicySnapshot.drawPersistent {count : Word.Count} (snapshot : PolicySnapsho
     (rng : Rng.Xoshiro256) : PersistentDecision count × Rng.Xoshiro256 :=
   (snapshot.drawPersistentCosted rng).val
 
+theorem PolicySnapshot.drawPersistentCosted_val {count : Word.Count}
+    (snapshot : PolicySnapshot count) (rng : Rng.Xoshiro256) :
+    (snapshot.drawPersistentCosted rng).val = snapshot.drawPersistent rng := by
+  rfl
+
 theorem PolicySnapshot.drawPersistent_def {count : Word.Count} (snapshot : PolicySnapshot count)
     (rng : Rng.Xoshiro256) :
     snapshot.drawPersistent rng =
@@ -142,7 +157,8 @@ theorem PolicySnapshot.drawPersistent_def {count : Word.Count} (snapshot : Polic
   rw [Costed.charge_val]
   dsimp only
   cases (beginExploration count snapshot.epsilon rng).1 <;>
-    simp only [Costed.bind_val, Costed.pure_val, PolicySnapshot.probabilities, PolicySnapshot.greedy]
+    simp only [Costed.bind_val, Costed.pure_val, PolicySnapshot.probabilitiesCosted_val,
+      PolicySnapshot.greedyCosted_val]
 
 theorem PolicySnapshot.drawPersistent_rng {count : Word.Count} (snapshot : PolicySnapshot count)
     (rng : Rng.Xoshiro256) :
@@ -198,7 +214,7 @@ theorem PolicySnapshot.drawPersistent_full {count : Word.Count} (snapshot : Poli
   dsimp only
   rw [PolicySnapshot.greedy_full snapshot full]
 
-def Controller.persistentStepCosted {count : Word.Count} {config : Acorn.Config}
+@[expose] def Controller.persistentStepCosted {count : Word.Count} {config : Acorn.Config}
     {dimension : Dimension} (controller : Controller config dimension count.word.toNat)
     (features : SwiftTd.ActiveSet dimension) (snapshot : PolicySnapshot count)
     (drawn : PersistentDecision count) (reward : Binary32) (duration : UInt32) :
@@ -214,6 +230,14 @@ def Controller.persistentStep {count : Word.Count} {config : Acorn.Config} {dime
     Controller config dimension count.word.toNat :=
   (controller.persistentStepCosted features snapshot drawn reward duration).val
 
+theorem Controller.persistentStepCosted_val {count : Word.Count} {config : Acorn.Config}
+    {dimension : Dimension} (controller : Controller config dimension count.word.toNat)
+    (features : SwiftTd.ActiveSet dimension) (snapshot : PolicySnapshot count)
+    (drawn : PersistentDecision count) (reward : Binary32) (duration : UInt32) :
+    (controller.persistentStepCosted features snapshot drawn reward duration).val =
+      controller.persistentStep features snapshot drawn reward duration := by
+  rfl
+
 theorem Controller.persistentStep_def {count : Word.Count} {config : Acorn.Config}
     {dimension : Dimension} (controller : Controller config dimension count.word.toNat)
     (features : SwiftTd.ActiveSet dimension) (snapshot : PolicySnapshot count)
@@ -222,7 +246,7 @@ theorem Controller.persistentStep_def {count : Word.Count} {config : Acorn.Confi
       controller.valuesStep features snapshot.values drawn.action reward
         (Portable.pow config.rule.gamma duration) (Portable.pow controller.traceDecay duration) := by
   simp only [Controller.persistentStep, Controller.persistentStepCosted, Costed.charge_val,
-    Controller.valuesStep]
+    Controller.valuesStepCosted_val]
 
 theorem Controller.persistentStep_policy {count : Word.Count} {config : Acorn.Config}
     {dimension : Dimension} (controller : Controller config dimension count.word.toNat)
@@ -233,7 +257,7 @@ theorem Controller.persistentStep_policy {count : Word.Count} {config : Acorn.Co
       controller.persistentStep features decision.snapshot drawn reward duration := by
   simp only [Controller.persistentStep_def, Controller.policyStep_def, same]
 
-def servedProbabilitiesCosted {count : Word.Count} (action : Action count.word.toNat) :
+@[expose] def servedProbabilitiesCosted {count : Word.Count} (action : Action count.word.toNat) :
     Costed (Vector Binary32 count.word.toNat) :=
   Costed.ofFn fun query => Costed.op .read (if query = action then .one else .zero)
 

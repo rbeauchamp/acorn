@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Planning
+public import AcornPrimitives.Planning
 public import AcornVerif.CurrentFeatureConsumers
 public import AcornVerif.Options
 public import AcornVerif.CurrentModelArithmetic
@@ -293,7 +293,7 @@ theorem continuing_model_owner {mode : Bool}
       rng).1.model =
       skill.model.step next.features activation.age reward := by
   simp [Skill.stepTemporal_eq, Skill.optionStep_def, learning, continuing, modelOperations,
-    Model.step]
+    Model.stepCosted_val]
 
 theorem model_assignment {mode : Bool} (skill : Skill actions config criterion dimension discounts)
     (activation : OptionActivation mode) (next : OptionContinuation actions dimension activation)
@@ -311,7 +311,7 @@ theorem changed_assignment_model {shape : PatchShape} {discounts : List Discount
       false) :
     ((state.install slot target).lifecycle.consumers.skills[slot.val]).model =
       Model.initial dimension criterion := by
-  simp [FreeDispatch.install, changed, Skill.initial]
+  exact state.install_model slot target changed
 
 theorem model_retirement (model : Model dimension criterion) (feature : FeatIdx dimension)
     (reader : PackedLearner dimension) (member : reader ∈ (model.retire feature).readers) :

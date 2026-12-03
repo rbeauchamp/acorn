@@ -87,8 +87,11 @@ theorem controlCode_injective (construction : AgentConstruction)
 
 theorem initial_records_zero : ∀ discounts : List Discount,
     ∀ value ∈ CurrentCheckpointSize.recordsNaturals (DemonRecords.initial discounts), value = 0
-  | [], _, member => nomatch member
+  | [], _, member => by
+    rw [DemonRecords.initial_nil] at member
+    exact nomatch member
   | _ :: rest, value, member => by
+    rw [DemonRecords.initial_cons] at member
     rcases List.mem_cons.mp member with zero | later
     · exact zero
     · exact initial_records_zero rest value later

@@ -727,7 +727,8 @@ theorem endTemporal_reason (skill : Skill actions config criterion dimension dis
         gain =
       skill.endTemporal models value features ⟨activation, potential, second⟩ reward terminal
         gain :=
-  rfl
+  skill.endTemporal_reason_irrel models value features activation potential first second reward
+    terminal gain
 
 theorem closeOption_reason
     (state : TemporalControl interface profile config criterion dimension)
@@ -742,7 +743,8 @@ theorem closeOption_reason
       (state.closeOption models features ⟨slot, ⟨activation, potential, second⟩, owner⟩ reward
         terminal).1 := by
   rw [TemporalControl.closeOption_eq, TemporalControl.closeOption_eq]
-  rfl
+  dsimp only
+  rw [Skill.endTemporal_reason_irrel _ _ _ _ activation potential first second]
 
 theorem step_event_primitive
     (state : TemporalControl interface profile config criterion dimension)

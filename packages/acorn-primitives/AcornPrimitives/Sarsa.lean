@@ -1,15 +1,15 @@
 module
 
-public import Acorn.FeatureConsumers
-public import Acorn.Average
+public import AcornPrimitives.FeatureConsumers
+public import AcornPrimitives.Average
 
-@[expose] public section
+public section
 
 namespace Acorn.Features
 
 variable {config : Acorn.Config} {dimension : Dimension} {actions : Nat}
 
-def Controller.predictAllCosted (controller : Controller config dimension actions)
+@[expose] def Controller.predictAllCosted (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) : Costed (Vector Binary32 actions) :=
   Costed.mapVector (fun learner => learner.state.linearPredictionCosted features)
     controller.learners
@@ -18,17 +18,26 @@ def Controller.predictAll (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) : Vector Binary32 actions :=
   (controller.predictAllCosted features).val
 
+theorem Controller.predictAllCosted_val (controller : Controller config dimension actions)
+    (features : SwiftTd.ActiveSet dimension) :
+    (controller.predictAllCosted features).val = controller.predictAll features := by
+  rfl
+
 theorem Controller.predictAll_def (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) :
     controller.predictAll features =
       controller.learners.map (fun learner => learner.state.linearPrediction features) := by
   simp only [Controller.predictAll, Controller.predictAllCosted, Costed.mapVector_val,
-    NumericState.linearPrediction]
+    NumericState.linearPredictionCosted_val]
 
 def Controller.traceDecay (_controller : Controller config dimension actions) : Binary32 :=
   config.rule.gamma.mul config.lambda
 
-def Controller.clearCosted (controller : Controller config dimension actions) :
+theorem Controller.traceDecay_def (controller : Controller config dimension actions) :
+    controller.traceDecay = config.rule.gamma.mul config.lambda := by
+  rfl
+
+@[expose] def Controller.clearCosted (controller : Controller config dimension actions) :
     Costed (Controller config dimension actions) := do
   let learners ← Costed.mapVector (fun learner => learner.applyCosted .clear trivial)
     controller.learners
@@ -38,24 +47,28 @@ def Controller.clear (controller : Controller config dimension actions) :
     Controller config dimension actions :=
   controller.clearCosted.val
 
+theorem Controller.clearCosted_val (controller : Controller config dimension actions) :
+    controller.clearCosted.val = controller.clear := by
+  rfl
+
 theorem Controller.clear_def (controller : Controller config dimension actions) :
     controller.clear =
       ⟨controller.learners.map (fun learner => learner.apply .clear trivial), .zero, .zero,
         false⟩ := by
   simp only [Controller.clear, Controller.clearCosted, Costed.bind_val, Costed.mapVector_val,
-    Costed.op_val, Managed.apply]
+    Costed.op_val, Managed.applyCosted_val]
 
-def Managed.creditCosted (learner : Managed config dimension) (delta vd decay : Binary32)
+@[expose] def Managed.creditCosted (learner : Managed config dimension) (delta vd decay : Binary32)
     (restart : Bool) : Costed { result : Managed config dimension // result.phase = true } :=
   Costed.bind (Costed.attach (learner.applyCosted (.first delta vd decay) trivial)) fun credited =>
     Costed.charge .creditRestart <|
       if restart then
         Costed.bind (Costed.attach (credited.val.applyCosted .clear trivial)) fun cleared =>
           Costed.pure ⟨cleared.val, by
-            rw [cleared.property]
+            rw [cleared.property, Managed.applyCosted_val]
             exact Managed.apply_phase credited.val .clear trivial⟩
       else Costed.pure ⟨credited.val, by
-        rw [credited.property]
+        rw [credited.property, Managed.applyCosted_val]
         exact Managed.apply_phase learner (.first delta vd decay) trivial⟩
 
 def Managed.credit (learner : Managed config dimension) (delta vd decay : Binary32)
@@ -71,11 +84,12 @@ theorem Managed.credit_def (learner : Managed config dimension) (delta vd decay 
   unfold Managed.credit Managed.creditCosted
   rw [← Costed.bind_eq, Costed.bind_val, Costed.charge_val]
   cases restart
-  · simp only [Bool.false_eq_true, ↓reduceIte, Costed.pure_val, Costed.attach_val, Managed.apply]
+  · simp only [Bool.false_eq_true, ↓reduceIte, Costed.pure_val, Costed.attach_val,
+      Managed.applyCosted_val]
   · simp only [↓reduceIte, ← Costed.bind_eq, Costed.bind_val, Costed.pure_val, Costed.attach_val,
-      Managed.apply]
+      Managed.applyCosted_val]
 
-def Controller.creditStepCosted (controller : Controller config dimension actions)
+@[expose] def Controller.creditStepCosted (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) (action : Action actions)
     (lag delta decay : Binary32) : Costed (Controller config dimension actions) :=
   let ⟨learners, _, vDelta, restart⟩ := controller
@@ -83,7 +97,7 @@ def Controller.creditStepCosted (controller : Controller config dimension action
       Costed.bind (Costed.attach (learner.creditCosted delta vDelta decay restart)) fun chosen =>
         Costed.bind (Costed.attach (chosen.val.val.state.learnSecondLoopCosted config features .zero))
           fun second => Costed.pure (⟨second.val.1, false, by
-            rw [second.property]
+            rw [second.property, NumericState.learnSecondLoopCosted_val]
             exact Eq.mp (congrArg (fun st => ManagedAdmission config dimension st false)
               (SwiftTd.Entry.apply_def (.second features .zero) chosen.val.val.state))
               (.transition (.second features .zero) chosen.val.property chosen.val.val.admitted)⟩,
@@ -99,6 +113,13 @@ def Controller.creditStep (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) (action : Action actions)
     (lag delta decay : Binary32) : Controller config dimension actions :=
   (controller.creditStepCosted features action lag delta decay).val
+
+theorem Controller.creditStepCosted_val (controller : Controller config dimension actions)
+    (features : SwiftTd.ActiveSet dimension) (action : Action actions)
+    (lag delta decay : Binary32) :
+    (controller.creditStepCosted features action lag delta decay).val =
+      controller.creditStep features action lag delta decay := by
+  rfl
 
 theorem Controller.creditStep_def (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) (action : Action actions)
@@ -116,10 +137,10 @@ theorem Controller.creditStep_def (controller : Controller config dimension acti
           if index = action.val then learner else (learner.credit delta vDelta decay restart).val,
         lag, taken.2, false⟩ := by
   cases controller
-  simp only [Controller.creditStep, Controller.creditStepCosted, detachedUpdateCosted,
-    detachedUpdate, ← Costed.bind_eq, Costed.bind_val, Costed.op_val, Costed.mapFinIdx_val,
+  simp only [Controller.creditStep, Controller.creditStepCosted, detachedUpdateCosted_val,
+    ← Costed.bind_eq, Costed.bind_val, Costed.op_val, Costed.mapFinIdx_val,
     Costed.ite_val, Costed.pure_val, Costed.attach_val, Managed.credit,
-    NumericState.learnSecondLoop]
+    NumericState.learnSecondLoopCosted_val]
 
 theorem Controller.creditStep_eq (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) (action : Action actions)
@@ -151,7 +172,7 @@ theorem Controller.creditStep_eq (controller : Controller config dimension actio
       simp only [Vector.getElem_mapFinIdx, Vector.getElem_map,
         Vector.getElem_set_ne action.isLt inside here, there, ite_false]
 
-def Controller.valuesStepCosted (controller : Controller config dimension actions)
+@[expose] def Controller.valuesStepCosted (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) (values : Vector Binary32 actions)
     (action : Action actions) (reward bootstrap decay : Binary32) :
     Costed (Controller config dimension actions) :=
@@ -164,6 +185,13 @@ def Controller.valuesStep (controller : Controller config dimension actions)
     Controller config dimension actions :=
   (controller.valuesStepCosted features values action reward bootstrap decay).val
 
+theorem Controller.valuesStepCosted_val (controller : Controller config dimension actions)
+    (features : SwiftTd.ActiveSet dimension) (values : Vector Binary32 actions)
+    (action : Action actions) (reward bootstrap decay : Binary32) :
+    (controller.valuesStepCosted features values action reward bootstrap decay).val =
+      controller.valuesStep features values action reward bootstrap decay := by
+  rfl
+
 theorem Controller.valuesStep_def (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) (values : Vector Binary32 actions)
     (action : Action actions) (reward bootstrap decay : Binary32) :
@@ -173,7 +201,7 @@ theorem Controller.valuesStep_def (controller : Controller config dimension acti
   simp only [Controller.valuesStep, Controller.valuesStepCosted, Costed.charge_val,
     Controller.creditStep]
 
-def Controller.releaseCosted (controller : Controller config dimension actions) :
+@[expose] def Controller.releaseCosted (controller : Controller config dimension actions) :
     Costed (Controller config dimension actions) := do
   let learners ← Costed.mapVector (fun learner => learner.applyCosted .release trivial)
     controller.learners
@@ -189,9 +217,9 @@ theorem Controller.release_def (controller : Controller config dimension actions
         learners := controller.learners.map (fun learner => learner.apply .release trivial)
         vDelta := .zero } := by
   simp only [Controller.release, Controller.releaseCosted, Costed.bind_val, Costed.mapVector_val,
-    Costed.op_val, Managed.apply]
+    Costed.op_val, Managed.applyCosted_val]
 
-def Controller.startStepCosted (controller : Controller config dimension actions)
+@[expose] def Controller.startStepCosted (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) (action : Action actions) (lag : Binary32) :
     Costed (Controller config dimension actions) := do
   let released ← controller.releaseCosted
@@ -202,6 +230,12 @@ def Controller.startStep (controller : Controller config dimension actions)
     Controller config dimension actions :=
   (controller.startStepCosted features action lag).val
 
+theorem Controller.startStepCosted_val (controller : Controller config dimension actions)
+    (features : SwiftTd.ActiveSet dimension) (action : Action actions) (lag : Binary32) :
+    (controller.startStepCosted features action lag).val =
+      controller.startStep features action lag := by
+  rfl
+
 theorem Controller.startStep_def (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) (action : Action actions) (lag : Binary32) :
     controller.startStep features action lag =
@@ -209,7 +243,7 @@ theorem Controller.startStep_def (controller : Controller config dimension actio
   simp only [Controller.startStep, Controller.startStepCosted, Costed.bind_val, Controller.release,
     Controller.creditStep]
 
-def Controller.stopStepCosted (controller : Controller config dimension actions)
+@[expose] def Controller.stopStepCosted (controller : Controller config dimension actions)
     (delta : Binary32) : Costed (Controller config dimension actions) :=
   let ⟨learners, _, vDelta, restart⟩ := controller
   Costed.bind (Costed.mapVector (fun learner =>
@@ -221,6 +255,11 @@ def Controller.stopStep (controller : Controller config dimension actions) (delt
     Controller config dimension actions :=
   (controller.stopStepCosted delta).val
 
+theorem Controller.stopStepCosted_val (controller : Controller config dimension actions)
+    (delta : Binary32) :
+    (controller.stopStepCosted delta).val = controller.stopStep delta := by
+  rfl
+
 theorem Controller.stopStep_def (controller : Controller config dimension actions)
     (delta : Binary32) :
     controller.stopStep delta =
@@ -230,7 +269,7 @@ theorem Controller.stopStep_def (controller : Controller config dimension action
         false⟩ := by
   cases controller
   simp only [Controller.stopStep, Controller.stopStepCosted, ← Costed.bind_eq, Costed.bind_val,
-    Costed.mapVector_val, Costed.op_val, Managed.credit, Managed.apply]
+    Costed.mapVector_val, Costed.op_val, Managed.credit, Managed.applyCosted_val]
 
 theorem Controller.stopStep_eq (controller : Controller config dimension actions)
     (delta : Binary32) :
@@ -240,7 +279,7 @@ theorem Controller.stopStep_eq (controller : Controller config dimension actions
           .release trivial), .zero, .zero, false⟩ :=
   Controller.stopStep_def controller delta
 
-def Controller.stepCosted (controller : Controller config dimension actions)
+@[expose] def Controller.stepCosted (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) (action : Action actions) (reward : Binary32) :
     Costed (Controller config dimension actions × Vector Binary32 actions) := do
   let values ← controller.predictAllCosted features
@@ -262,7 +301,7 @@ theorem Controller.step_def (controller : Controller config dimension actions)
   simp only [Controller.step, Controller.stepCosted, Costed.bind_val, Costed.pure_val,
     Controller.predictAll, Controller.valuesStep]
 
-def Controller.smdpStepCosted (controller : Controller config dimension actions)
+@[expose] def Controller.smdpStepCosted (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) (action : Action actions)
     (reward : Binary32) (duration : UInt32) :
     Costed (Controller config dimension actions × Vector Binary32 actions) := do
@@ -288,7 +327,7 @@ theorem Controller.smdpStep_def (controller : Controller config dimension action
   simp only [Controller.smdpStep, Controller.smdpStepCosted, Costed.bind_val, Costed.charge_val,
     Costed.pure_val, Controller.predictAll, Controller.valuesStep]
 
-def Controller.closeStepCosted (controller : Controller config dimension actions)
+@[expose] def Controller.closeStepCosted (controller : Controller config dimension actions)
     (reward continuation : Binary32) (duration : UInt32) :
     Costed (Controller config dimension actions) := do
   let discount ← Costed.op .policyOpen (Portable.pow config.rule.gamma duration)
@@ -309,7 +348,7 @@ theorem Controller.closeStep_def (controller : Controller config dimension actio
   simp only [Controller.closeStep, Controller.closeStepCosted, Costed.bind_val, Costed.op_val,
     Costed.charge_val, Controller.stopStep]
 
-def Controller.terminalCosted (controller : Controller config dimension actions)
+@[expose] def Controller.terminalCosted (controller : Controller config dimension actions)
     (reward : Binary32) : Costed (Controller config dimension actions) :=
   let decay := controller.traceDecay
   let ⟨learners, vOld, vDelta, restart⟩ := controller
@@ -322,6 +361,11 @@ def Controller.terminal (controller : Controller config dimension actions) (rewa
     Controller config dimension actions :=
   (controller.terminalCosted reward).val
 
+theorem Controller.terminalCosted_val (controller : Controller config dimension actions)
+    (reward : Binary32) :
+    (controller.terminalCosted reward).val = controller.terminal reward := by
+  rfl
+
 theorem Controller.terminal_def (controller : Controller config dimension actions)
     (reward : Binary32) :
     controller.terminal reward =
@@ -333,7 +377,7 @@ theorem Controller.terminal_def (controller : Controller config dimension action
       (Controller.mk credited vOld vDelta restart).clear := by
   cases controller
   simp only [Controller.terminal, Controller.terminalCosted, Costed.charge_val, ← Costed.bind_eq,
-    Costed.bind_val, Costed.mapVector_val, Managed.apply, Controller.clear]
+    Costed.bind_val, Costed.mapVector_val, Managed.applyCosted_val, Controller.clear]
 
 theorem Controller.terminal_eq (controller : Controller config dimension actions)
     (reward : Binary32) :
@@ -348,6 +392,12 @@ def Controller.stepRaw (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) (raw : Nat) (reward : Binary32) :
     Option (Controller config dimension actions × Vector Binary32 actions) :=
   (Action.admit actions raw).map (fun action => controller.step features action reward)
+
+theorem Controller.stepRaw_def (controller : Controller config dimension actions)
+    (features : SwiftTd.ActiveSet dimension) (raw : Nat) (reward : Binary32) :
+    controller.stepRaw features raw reward =
+      (Action.admit actions raw).map (fun action => controller.step features action reward) := by
+  rfl
 
 theorem Controller.stepRaw_refuses (controller : Controller config dimension actions)
     (features : SwiftTd.ActiveSet dimension) (raw : Nat) (reward : Binary32)
@@ -393,9 +443,25 @@ def Criterion.center (criterion : Criterion) (reward : Binary32) (duration : UIn
   | .discounted => reward
   | .differential => reward.sub ((Binary32.ofUInt64 duration.toUInt64).mul rate.value)
 
+theorem Criterion.center_discounted (reward : Binary32) (duration : UInt32) (rate : RewardRate) :
+    Criterion.discounted.center reward duration rate = reward := by
+  rfl
+
+theorem Criterion.center_differential (reward : Binary32) (duration : UInt32) (rate : RewardRate) :
+    Criterion.differential.center reward duration rate =
+      reward.sub ((Binary32.ofUInt64 duration.toUInt64).mul rate.value) := by
+  rfl
+
 def Criterion.observe (criterion : Criterion) (tracker : AverageRewardTracker)
     (pending learning : Bool) (reward : Binary32) : AverageRewardTracker :=
   if pending && learning && criterion == .differential then tracker.observe reward else tracker
+
+theorem Criterion.observe_def (criterion : Criterion) (tracker : AverageRewardTracker)
+    (pending learning : Bool) (reward : Binary32) :
+    criterion.observe tracker pending learning reward =
+      if pending && learning && criterion == .differential then tracker.observe reward
+      else tracker := by
+  rfl
 
 theorem Criterion.observe_initial (criterion : Criterion) (tracker : AverageRewardTracker)
     (learning : Bool) (reward : Binary32) : criterion.observe tracker false learning reward = tracker := by

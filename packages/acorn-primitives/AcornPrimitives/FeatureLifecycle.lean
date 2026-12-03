@@ -1,9 +1,9 @@
 module
 
-public import Acorn.FeatureConsumers
-public import Acorn.FeatureHistory
+public import AcornPrimitives.FeatureConsumers
+public import AcornPrimitives.FeatureHistory
 
-@[expose] public section
+public section
 
 namespace Acorn.Features
 
@@ -19,11 +19,17 @@ def Ensemble.holds {config : Config} {criterion : Criterion} {dimension : Dimens
     (unit : Fin config.units.count) : Bool :=
   ensemble.skills.toList.any (·.interest.held.holds unit)
 
+theorem Ensemble.holds_def {config : Config} {criterion : Criterion} {dimension : Dimension}
+    {discounts : List Discount} (ensemble : Ensemble actions config criterion dimension discounts)
+    (unit : Fin config.units.count) :
+    ensemble.holds unit = ensemble.skills.toList.any (·.interest.held.holds unit) := by
+  rfl
+
 theorem Ensemble.retire_holds {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount} (ensemble : Ensemble actions config criterion dimension discounts)
     (feature : FeatIdx dimension) (unit : Fin config.units.count) :
     (ensemble.retire feature).holds unit = ensemble.holds unit := by
-  simp [Ensemble.holds, Ensemble.retire, Skill.retire]
+  simp [Ensemble.holds, Ensemble.retire_skills, Vector.toList_map, Skill.retire_interest]
 
 variable {shape : PatchShape} {config : Config} {criterion : Criterion} {dimension : Dimension}
   {discounts : List Discount}
@@ -37,13 +43,30 @@ def Lifecycle.mature (state : Lifecycle shape actions config criterion dimension
   decide (state.progress.units[unit.val].birth.toNat + config.tester.maturity <
     state.progress.clock.toNat)
 
+theorem Lifecycle.mature_def (state : Lifecycle shape actions config criterion dimension discounts)
+    (unit : Fin config.units.count) :
+    state.mature unit =
+      decide (state.progress.units[unit.val].birth.toNat + config.tester.maturity <
+        state.progress.clock.toNat) := by
+  rfl
+
 def Lifecycle.eligible (state : Lifecycle shape actions config criterion dimension discounts)
     (free : Bool) (unit : Fin config.units.count) : Bool :=
   state.mature unit && (free || !state.consumers.holds unit)
 
+theorem Lifecycle.eligible_def (state : Lifecycle shape actions config criterion dimension discounts)
+    (free : Bool) (unit : Fin config.units.count) :
+    state.eligible free unit = (state.mature unit && (free || !state.consumers.holds unit)) := by
+  rfl
+
 def Lifecycle.eligibleCount (state : Lifecycle shape actions config criterion dimension discounts)
     (free : Bool) : Nat :=
   (List.finRange config.units.count).countP (state.eligible free)
+
+theorem Lifecycle.eligibleCount_def
+    (state : Lifecycle shape actions config criterion dimension discounts) (free : Bool) :
+    state.eligibleCount free = (List.finRange config.units.count).countP (state.eligible free) := by
+  rfl
 
 def Lifecycle.lessUseful (state : Lifecycle shape actions config criterion dimension discounts)
     (unit other : Fin config.units.count) : Bool :=
@@ -57,6 +80,16 @@ def Lifecycle.prefer (state : Lifecycle shape actions config criterion dimension
     | none => some unit
     | some prior => if state.lessUseful unit prior then some unit else some prior
   else best
+
+theorem Lifecycle.prefer_def (state : Lifecycle shape actions config criterion dimension discounts)
+    (free : Bool) (best : Option (Fin config.units.count)) (unit : Fin config.units.count) :
+    state.prefer free best unit =
+      if state.eligible free unit then
+        match best with
+        | none => some unit
+        | some prior => if state.lessUseful unit prior then some unit else some prior
+      else best := by
+  rfl
 
 def Lifecycle.candidate (state : Lifecycle shape actions config criterion dimension discounts)
     (free : Bool) : Option (Fin config.units.count) :=
@@ -218,6 +251,20 @@ def Lifecycle.replace (state : Lifecycle shape actions config criterion dimensio
     (unit : Fin config.units.count) : Lifecycle shape actions config criterion dimension discounts :=
   ⟨state.representation.replace unit, state.consumers.retire (unitFeature dimension config unit)⟩
 
+theorem Lifecycle.replace_def
+    (state : Lifecycle shape actions config criterion dimension discounts)
+    (unit : Fin config.units.count) :
+    state.replace unit =
+      ⟨state.representation.replace unit,
+        state.consumers.retire (unitFeature dimension config unit)⟩ := by
+  rfl
+
+theorem Lifecycle.replace_progress
+    (state : Lifecycle shape actions config criterion dimension discounts)
+    (unit : Fin config.units.count) :
+    (state.replace unit).progress = state.progress.replace unit := by
+  simp only [Lifecycle.replace, Lifecycle.progress, Representation.replace_progress]
+
 theorem Lifecycle.replace_readers (state : Lifecycle shape actions config criterion dimension discounts)
     (unit : Fin config.units.count) :
     (state.replace unit).consumers.readers =
@@ -236,7 +283,7 @@ theorem Lifecycle.replace_self (state : Lifecycle shape actions config criterion
   have birth := Progress.replace_birth state.representation.progress unit
   have clock := (Progress.replace_counters state.representation.progress unit).1
   simp only [Lifecycle.eligible, Lifecycle.mature, Lifecycle.progress, Lifecycle.replace,
-    Representation.replace, birth, clock]
+    Representation.replace_progress, birth, clock]
   have late : ¬ (state.representation.progress.clock.toNat + config.tester.maturity <
       state.representation.progress.clock.toNat) := by omega
   simp [late]
@@ -248,7 +295,7 @@ theorem Lifecycle.replace_other (state : Lifecycle shape actions config criterio
   have kept := Progress.replace_other state.representation.progress unit other distinct
   have clock := (Progress.replace_counters state.representation.progress unit).1
   simp only [Lifecycle.eligible, Lifecycle.mature, Lifecycle.progress, Lifecycle.replace,
-    Representation.replace, kept, clock, Ensemble.retire_holds]
+    Representation.replace_progress, kept, clock, Ensemble.retire_holds]
 
 theorem countP_drop_one {α : Type} (p q : α → Bool) (target : α) :
     ∀ (items : List α), items.Nodup → target ∈ items → p target = true → q target = false →
@@ -291,6 +338,21 @@ def Lifecycle.replaceDue (free : Bool) :
     | some unit =>
       let rest := Lifecycle.replaceDue free due (state.replace unit)
       (rest.1, unit :: rest.2)
+
+theorem Lifecycle.replaceDue_zero (free : Bool)
+    (state : Lifecycle shape actions config criterion dimension discounts) :
+    Lifecycle.replaceDue free 0 state = (state, []) := by
+  rfl
+
+theorem Lifecycle.replaceDue_succ (free : Bool) (due : Nat)
+    (state : Lifecycle shape actions config criterion dimension discounts) :
+    Lifecycle.replaceDue free (due + 1) state =
+      match state.candidate free with
+      | none => (state, [])
+      | some unit =>
+        let rest := Lifecycle.replaceDue free due (state.replace unit)
+        (rest.1, unit :: rest.2) := by
+  rfl
 
 theorem Lifecycle.replaceDue_length (free : Bool) :
     ∀ (due : Nat) (state : Lifecycle shape actions config criterion dimension discounts),
@@ -348,7 +410,7 @@ theorem Lifecycle.replaceDue_counters (free : Bool) :
       have rest := Lifecycle.replaceDue_counters free due (state.replace unit)
       have kept := Progress.replace_counters state.representation.progress unit
       rw [Lifecycle.replaceDue.eq_2, selected]
-      simp only [Lifecycle.progress, Lifecycle.replace, Representation.replace, kept.1, kept.2]
+      simp only [Lifecycle.progress, Lifecycle.replace, Representation.replace_progress, kept.1, kept.2]
         at rest ⊢
       exact rest
 
@@ -367,8 +429,8 @@ theorem Lifecycle.score_eligible (state : Lifecycle shape actions config criteri
   constructor
   · funext unit
     simp only [Lifecycle.eligible, Lifecycle.mature, Lifecycle.progress, Lifecycle.score,
-      Representation.rescore, Progress.rescore_birth, (Progress.rescore_counters _ _).1]
-  · simp only [Lifecycle.progress, Lifecycle.score, Representation.rescore,
+      Representation.rescore_progress, Progress.rescore_birth, (Progress.rescore_counters _ _).1]
+  · simp only [Lifecycle.progress, Lifecycle.score, Representation.rescore_progress,
       (Progress.rescore_counters _ _).2]
 
 def Lifecycle.withCredit (state : Lifecycle shape actions config criterion dimension discounts)
@@ -383,19 +445,45 @@ theorem Lifecycle.withCredit_eligible (state : Lifecycle shape actions config cr
   constructor
   · funext unit
     simp only [Lifecycle.eligible, Lifecycle.mature, Lifecycle.progress, Lifecycle.withCredit,
-      Representation.withCredit, fields.1, fields.2.1]
-  · simp only [Lifecycle.progress, Lifecycle.withCredit, Representation.withCredit, fields.2.2]
+      Representation.withCredit_progress, fields.1, fields.2.1]
+  · simp only [Lifecycle.progress, Lifecycle.withCredit, Representation.withCredit_progress,
+      fields.2.2]
 
 theorem Lifecycle.score_birth (state : Lifecycle shape actions config criterion dimension discounts)
     (active : Vector Bool config.units.count) (unit : Fin config.units.count) :
     (state.score active).progress.units[unit.val].birth = state.progress.units[unit.val].birth := by
-  simp only [Lifecycle.progress, Lifecycle.score, Representation.rescore, Progress.rescore_birth]
+  simp only [Lifecycle.progress, Lifecycle.score, Representation.rescore_progress,
+    Progress.rescore_birth]
 
 theorem Lifecycle.withCredit_units (state : Lifecycle shape actions config criterion dimension discounts)
     (credit : Fin config.tester.period) :
     (state.withCredit credit).progress.units = state.progress.units := by
-  simp only [Lifecycle.progress, Lifecycle.withCredit, Representation.withCredit,
+  simp only [Lifecycle.progress, Lifecycle.withCredit, Representation.withCredit_progress,
     (Progress.withCredit_fields _ _).1]
+
+theorem Lifecycle.score_consumers
+    (state : Lifecycle shape actions config criterion dimension discounts)
+    (active : Vector Bool config.units.count) :
+    (state.score active).consumers = state.consumers := by
+  rfl
+
+theorem Lifecycle.withCredit_consumers
+    (state : Lifecycle shape actions config criterion dimension discounts)
+    (credit : Fin config.tester.period) :
+    (state.withCredit credit).consumers = state.consumers := by
+  rfl
+
+theorem Lifecycle.score_bank
+    (state : Lifecycle shape actions config criterion dimension discounts)
+    (active : Vector Bool config.units.count) :
+    (state.score active).representation.bank = state.representation.bank := by
+  exact Representation.rescore_bank _ _
+
+theorem Lifecycle.withCredit_bank
+    (state : Lifecycle shape actions config criterion dimension discounts)
+    (credit : Fin config.tester.period) :
+    (state.withCredit credit).representation.bank = state.representation.bank := by
+  exact Representation.withCredit_bank _ _
 
 def Lifecycle.accrued (state : Lifecycle shape actions config criterion dimension discounts)
     (free : Bool) : Nat :=
@@ -413,6 +501,15 @@ def Lifecycle.test (state : Lifecycle shape actions config criterion dimension d
   let accrued := scored.accrued free
   Lifecycle.replaceDue free (config.tester.due accrued)
     (scored.withCredit (config.tester.remainder accrued))
+
+theorem Lifecycle.test_def (state : Lifecycle shape actions config criterion dimension discounts)
+    (free : Bool) (active : Vector Bool config.units.count) :
+    state.test free active =
+      let scored := state.score active
+      let accrued := scored.accrued free
+      Lifecycle.replaceDue free (config.tester.due accrued)
+        (scored.withCredit (config.tester.remainder accrued)) := by
+  rfl
 
 theorem due_le (period credit eligible : Nat) (below : credit < period) :
     (credit + eligible) / period ≤ eligible := by
@@ -492,11 +589,62 @@ theorem Lifecycle.test_holds (state : Lifecycle shape actions config criterion d
 
 theorem Lifecycle.test_clock (state : Lifecycle shape actions config criterion dimension discounts)
     (free : Bool) (active : Vector Bool config.units.count) :
-    (state.test free active).1.progress.clock = state.progress.clock :=
-  (Lifecycle.replaceDue_counters free _ _).2
+    (state.test free active).1.progress.clock = state.progress.clock := by
+  simpa only [Lifecycle.test, Lifecycle.progress, Lifecycle.withCredit, Lifecycle.score,
+    Representation.withCredit_progress, Representation.rescore_progress,
+    (Progress.withCredit_fields _ _).2.1, (Progress.rescore_counters _ _).1] using
+    (Lifecycle.replaceDue_counters free (config.tester.due ((state.score active).accrued free))
+      ((state.score active).withCredit
+        (config.tester.remainder ((state.score active).accrued free)))).2
 
 def Lifecycle.advance (state : Lifecycle shape actions config criterion dimension discounts) :
     Lifecycle shape actions config criterion dimension discounts :=
   { state with representation := state.representation.advance }
+
+theorem Lifecycle.test_idle (state : Lifecycle shape actions config criterion dimension discounts)
+    (free : Bool) (active : Vector Bool config.units.count)
+    (none : state.eligibleCount free = 0) :
+    (state.test free active).2 = [] ∧
+      (state.test free active).1.consumers = state.consumers ∧
+      (state.test free active).1.representation.bank = state.representation.bank := by
+  have scored := state.score_eligible active free
+  have credited := (state.score active).withCredit_eligible
+    (config.tester.remainder ((state.score active).accrued free)) free
+  have idle : ((state.score active).withCredit
+      (config.tester.remainder ((state.score active).accrued free))).candidate free =
+        Option.none := by
+    rw [Lifecycle.candidate_none_iff]
+    simp only [Lifecycle.eligibleCount, credited.1, scored.1]
+    exact none
+  unfold Lifecycle.test
+  dsimp only
+  cases config.tester.due ((state.score active).accrued free) with
+  | zero =>
+    exact ⟨rfl, rfl,
+      (Representation.withCredit_bank _ _).trans (Representation.rescore_bank _ _)⟩
+  | succ rest =>
+    have unchanged : Lifecycle.replaceDue free (rest + 1) ((state.score active).withCredit
+        (config.tester.remainder ((state.score active).accrued free))) =
+          ((state.score active).withCredit
+            (config.tester.remainder ((state.score active).accrued free)), []) := by
+      simp only [Lifecycle.replaceDue, idle]
+    rw [unchanged]
+    exact ⟨rfl, rfl,
+      (Representation.withCredit_bank _ _).trans (Representation.rescore_bank _ _)⟩
+
+theorem Lifecycle.advance_progress
+    (state : Lifecycle shape actions config criterion dimension discounts) :
+    state.advance.progress = state.progress.advance := by
+  simp only [Lifecycle.advance, Lifecycle.progress, Representation.advance_progress]
+
+theorem Lifecycle.advance_bank
+    (state : Lifecycle shape actions config criterion dimension discounts) :
+    state.advance.representation.bank = state.representation.bank := by
+  simp only [Lifecycle.advance, Representation.advance_bank]
+
+theorem Lifecycle.advance_consumers
+    (state : Lifecycle shape actions config criterion dimension discounts) :
+    state.advance.consumers = state.consumers := by
+  rfl
 
 end Acorn.Features

@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Features
+public import AcornPrimitives.Features
 public import Acorn.Host.AgentConstruction
 public import AcornWorlds.Task
 public import AcornWorlds.Terrain

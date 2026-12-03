@@ -1,10 +1,10 @@
 module
 
 public import AcornContracts.FeatureConstants
-public import Acorn.Features
+public import AcornPrimitives.Features
 public import AcornContracts.Provenance
 
-@[expose] public section
+public section
 
 namespace Acorn.Features
 
@@ -12,16 +12,16 @@ structure Bonus where
   weight : Prediction .g99
   positive : 0 < weight.value.key
 
-def Bonus.value (bonus : Bonus) : Binary32 := bonus.weight.value
+@[expose] def Bonus.value (bonus : Bonus) : Binary32 := bonus.weight.value
 
 theorem Bonus.finite_positive (bonus : Bonus) : bonus.value.Finite ∧ 0 < bonus.value.key :=
   ⟨bonus.weight.legal.1, bonus.positive⟩
 
-def Bonus.ofWeight (weight : Prediction .g99) : Option Bonus :=
+@[expose] def Bonus.ofWeight (weight : Prediction .g99) : Option Bonus :=
   letI := Binary32.positiveDecidable weight.value
   if positive : 0 < weight.value.key then some ⟨weight, positive⟩ else none
 
-def Bonus.max (held current : Bonus) : Bonus :=
+@[expose] def Bonus.max (held current : Bonus) : Bonus :=
   if held.value.bits.toNat < current.value.bits.toNat then current else held
 
 theorem Bonus.le_max (held current : Bonus) :
@@ -30,12 +30,13 @@ theorem Bonus.le_max (held current : Bonus) :
   unfold Bonus.max
   split <;> omega
 
-def Bonus.admit (raw : Binary32) : Option Bonus :=
+@[expose] def Bonus.admit (raw : Binary32) : Option Bonus :=
   (Prediction.admit .g99 raw).bind Bonus.ofWeight
 
 theorem Bonus.admit_self (bonus : Bonus) : Bonus.admit bonus.value = some bonus := by
-  have admitted : Prediction.admit .g99 bonus.value = some bonus.weight :=
-    Bounded32.admit_self bonus.weight
+  have admitted : Prediction.admit .g99 bonus.value = some bonus.weight := by
+    rw [Prediction.admit_def]
+    exact Bounded32.admit_self bonus.weight
   have positive : Bonus.ofWeight bonus.weight = some bonus := dite_eq_left bonus.positive
   rw [Bonus.admit, admitted, Option.bind_some, positive]
 
@@ -52,6 +53,7 @@ theorem Bonus.admit_value {raw : Binary32} {bonus : Bonus}
     by_cases positive : 0 < held.value.key
     · rw [show Bonus.ofWeight held = some ⟨held, positive⟩ from dite_eq_left positive] at admitted
       cases admitted
+      rw [Prediction.admit_def] at weight
       exact (Bounded32.admit_exact _ _ _ weight).1
     · rw [show Bonus.ofWeight held = none from dite_eq_right positive] at admitted
       contradiction
@@ -62,14 +64,23 @@ inductive Assignment (config : Config) where
 
 instance (config : Config) : Provenance (Assignment config) := ⟨none⟩
 
-def Assignment.identity {config : Config} : Assignment config → Option (Fin config.units.count)
+@[expose] def Assignment.identity {config : Config} : Assignment config → Option (Fin config.units.count)
   | .neutral => none
   | .selected unit _ => some unit
 
-def Assignment.same {config : Config} : Assignment config → Assignment config → Bool
+theorem Assignment.identity_neutral {config : Config} :
+    (Assignment.neutral : Assignment config).identity = none := by
+  rfl
+
+@[expose] def Assignment.same {config : Config} : Assignment config → Assignment config → Bool
   | .neutral, .neutral => true
   | .selected unit _, .selected other _ => unit == other
   | _, _ => false
+
+theorem Assignment.same_selected {config : Config} (unit : Fin config.units.count)
+    (left right : Bonus) :
+    (Assignment.selected unit left).same (Assignment.selected unit right) = true := by
+  simp [Assignment.same]
 
 theorem Assignment.same_iff {config : Config} (left right : Assignment config) :
     left.same right = true ↔ left.identity = right.identity := by
@@ -78,12 +89,16 @@ theorem Assignment.same_iff {config : Config} (left right : Assignment config) :
 theorem Assignment.same_refl {config : Config} (assignment : Assignment config) :
     assignment.same assignment = true := (Assignment.same_iff _ _).mpr rfl
 
-def Assignment.feature (dimension : Dimension) {config : Config} : Assignment config →
+@[expose] def Assignment.feature (dimension : Dimension) {config : Config} : Assignment config →
     Option (FeatIdx dimension)
   | .neutral => none
   | .selected unit _ => some (unitFeature dimension config unit)
 
-def Assignment.potentialCosted {dimension : Dimension} {config : Config}
+theorem Assignment.feature_neutral (dimension : Dimension) {config : Config} :
+    Assignment.feature dimension (.neutral : Assignment config) = none := by
+  rfl
+
+@[expose] def Assignment.potentialCosted {dimension : Dimension} {config : Config}
     (assignment : Assignment config) (active : SwiftTd.ActiveSet dimension) : Costed Bool :=
   Costed.charge .assignmentPotential
     (match assignment.feature dimension with
@@ -93,6 +108,11 @@ def Assignment.potentialCosted {dimension : Dimension} {config : Config}
 def Assignment.potential {dimension : Dimension} {config : Config}
     (assignment : Assignment config) (active : SwiftTd.ActiveSet dimension) : Bool :=
   (assignment.potentialCosted active).val
+
+theorem Assignment.potentialCosted_val {dimension : Dimension} {config : Config}
+    (assignment : Assignment config) (active : SwiftTd.ActiveSet dimension) :
+    (assignment.potentialCosted active).val = assignment.potential active := by
+  rfl
 
 theorem Assignment.potential_def {dimension : Dimension} {config : Config}
     (assignment : Assignment config) (active : SwiftTd.ActiveSet dimension) :
@@ -104,11 +124,11 @@ theorem Assignment.potential_def {dimension : Dimension} {config : Config}
   rw [Costed.charge_val]
   cases assignment.feature dimension <;> simp only [Costed.pure_val, Costed.mem_val]
 
-def Assignment.bonus {config : Config} : Assignment config → Binary32
+@[expose] def Assignment.bonus {config : Config} : Assignment config → Binary32
   | .neutral => .zero
   | .selected _ bonus => bonus.value
 
-def Assignment.stoppingValue {config : Config} (assignment : Assignment config)
+@[expose] def Assignment.stoppingValue {config : Config} (assignment : Assignment config)
     (estimate : Binary32) (attained : Bool) : Binary32 :=
   if attained then estimate.add assignment.bonus else estimate
 
@@ -138,6 +158,11 @@ def Assignment.admitUsing (dimension : Dimension) (config : Config)
       else none
     else none
   else none
+
+theorem Assignment.admitUsing_bad_tag (dimension : Dimension) (config : Config)
+    (slot : Fin config.units.count → FeatIdx dimension) (unit feature bonus : UInt32) :
+    Assignment.admitUsing dimension config slot ⟨2, unit, feature, bonus⟩ = none := by
+  rfl
 
 theorem Assignment.wordsUsing_roundtrip (dimension : Dimension) {config : Config}
     (slot : Fin config.units.count → FeatIdx dimension) (assignment : Assignment config) :
@@ -215,6 +240,11 @@ def Assignment.words (dimension : Dimension) {config : Config} : Assignment conf
 def Assignment.admit (dimension : Dimension) (config : Config) : AssignmentWords → Option (Assignment config) :=
   Assignment.admitUsing dimension config (unitFeature dimension config)
 
+theorem Assignment.admit_bad_tag (dimension : Dimension) (config : Config)
+    (unit feature bonus : UInt32) :
+    Assignment.admit dimension config ⟨2, unit, feature, bonus⟩ = none :=
+  Assignment.admitUsing_bad_tag dimension config (unitFeature dimension config) unit feature bonus
+
 theorem Assignment.words_roundtrip (dimension : Dimension) {config : Config}
     (assignment : Assignment config) :
     Assignment.admit dimension config (assignment.words dimension) = some assignment :=
@@ -228,19 +258,15 @@ theorem Assignment.admit_words (dimension : Dimension) {config : Config} (raw : 
 
 theorem weight_bonus_legal (weight : Weight (.discounted .g99)) (positive : 0 < weight.value.key) :
     Discount.g99.predictionRange.Contains weight.value := by
-  have legal := weight_legal weight
-  change weight.value.Finite ∧
-    -(Discount.g99.horizon.magnitude : Int) ≤ weight.value.key ∧
-    weight.value.key ≤ (Discount.g99.horizon.magnitude : Int) at legal
-  change weight.value.Finite ∧ 0 ≤ weight.value.key ∧
-    weight.value.key ≤ (Discount.g99.horizon.magnitude : Int)
-  exact ⟨legal.1, Int.le_of_lt positive, legal.2.2⟩
+  have legal := (ValueRule.discounted_domain_contains_iff .g99 weight.value).mp (weight_legal weight)
+  exact (Discount.predictionRange_contains_iff .g99 weight.value).mpr
+    ⟨legal.1, Int.le_of_lt positive, legal.2.2⟩
 
 structure Candidate (config : Config) where
   unit : Fin config.units.count
   score : Bonus
 
-def candidateOfWeight {dimension : Dimension} (config : Config)
+@[expose] def candidateOfWeight {dimension : Dimension} (config : Config)
     (weights : WeightArray (.discounted .g99) dimension) (unit : Fin config.units.count) :
     Option (Candidate config) :=
   let weight := weights.get (unitFeature dimension config unit)
@@ -252,7 +278,28 @@ def candidateOfWeight {dimension : Dimension} (config : Config)
 def Candidate.key {config : Config} (candidate : Candidate config) : Nat :=
   candidate.score.value.bits.toNat
 
-def Candidate.Dominates {config : Config} (left right : Candidate config) : Prop :=
+theorem candidateOfWeight_pos {dimension : Dimension} (config : Config)
+    (weights : WeightArray (.discounted .g99) dimension) (unit : Fin config.units.count)
+    (candidate : Candidate config) (found : candidateOfWeight config weights unit = some candidate) :
+    0 < (weights.get (unitFeature dimension config unit)).value.key := by
+  unfold candidateOfWeight at found
+  dsimp only at found
+  split at found
+  · assumption
+  · contradiction
+
+theorem candidateOfWeight_key_eq {dimension : Dimension} (config : Config)
+    (weights : WeightArray (.discounted .g99) dimension) (unit : Fin config.units.count)
+    (candidate : Candidate config) (found : candidateOfWeight config weights unit = some candidate) :
+    candidate.key = (weights.get (unitFeature dimension config candidate.unit)).value.bits.toNat := by
+  unfold candidateOfWeight at found
+  dsimp only at found
+  split at found
+  · cases found
+    rfl
+  · contradiction
+
+@[expose] def Candidate.Dominates {config : Config} (left right : Candidate config) : Prop :=
   right.key ≤ left.key ∧ (right.key = left.key → left.unit.val ≤ right.unit.val)
 
 instance {config : Config} (left right : Candidate config) : Decidable (left.Dominates right) :=
@@ -290,7 +337,7 @@ theorem Candidate.pick_dominates {config : Config} (left right : Candidate confi
         · exact False.elim (h ⟨by omega, fun equality => False.elim (same equality)⟩)
       exact ⟨by omega, fun equality => by omega⟩
 
-def best {config : Config} : List (Candidate config) → Option (Candidate config)
+@[expose] def best {config : Config} : List (Candidate config) → Option (Candidate config)
   | [] => none
   | head :: tail => some (tail.foldl Candidate.pick head)
 
@@ -344,11 +391,26 @@ theorem best_spec {config : Config} (items : List (Candidate config)) (winner : 
 def withoutBlock {config : Config} (items : List (Candidate config)) (chosen : Candidate config) :
     List (Candidate config) := items.filter (fun candidate => candidate.key != chosen.key)
 
+theorem withoutBlock_length_le {config : Config} (items : List (Candidate config))
+    (chosen : Candidate config) :
+    (withoutBlock items chosen).length ≤ items.length := by
+  exact List.length_filter_le _ _
+
 def ranked {config : Config} : Nat → List (Candidate config) → List (Candidate config)
   | 0, _ => []
   | count + 1, items => match best items with
     | none => []
     | some chosen => chosen :: ranked count (withoutBlock items chosen)
+
+theorem ranked_zero {config : Config} (items : List (Candidate config)) :
+    ranked 0 items = [] := by
+  rfl
+
+theorem ranked_succ {config : Config} (count : Nat) (items : List (Candidate config)) :
+    ranked (count + 1) items = match best items with
+      | none => []
+      | some chosen => chosen :: ranked count (withoutBlock items chosen) := by
+  rfl
 
 theorem ranked_subset {config : Config} (count : Nat) (items : List (Candidate config))
     (candidate : Candidate config) (member : candidate ∈ ranked count items) : candidate ∈ items := by
@@ -398,7 +460,14 @@ def rankedCandidates (dimension : Dimension) (config : Config)
   ranked Acorn.FeatureConstants.skillCount
     ((List.finRange config.units.count).filterMap (candidateOfWeight config weights))
 
-def Assignment.Distinct {config : Config}
+theorem rankedCandidates_def (dimension : Dimension) (config : Config)
+    (weights : WeightArray (.discounted .g99) dimension) :
+    rankedCandidates dimension config weights =
+      ranked Acorn.FeatureConstants.skillCount
+        ((List.finRange config.units.count).filterMap (candidateOfWeight config weights)) := by
+  rfl
+
+@[expose] def Assignment.Distinct {config : Config}
     (table : Vector (Assignment config) Acorn.FeatureConstants.skillCount) : Prop :=
   ∀ left right : Fin Acorn.FeatureConstants.skillCount, ∀ unit : Fin config.units.count,
     table[left.val].identity = some unit → table[right.val].identity = some unit → left = right
@@ -440,18 +509,27 @@ theorem Assignment.distinct_iff {config : Config}
           simp [distinct left right unit leftNamed rightNamed]
         · simp [same]
 
-def Assignment.holds {config : Config} (unit : Fin config.units.count) :
+@[expose] def Assignment.holds {config : Config} (unit : Fin config.units.count) :
     Assignment config → Bool
   | .neutral => false
   | .selected held _ => held == unit
 
-def Assignment.retain {config : Config} (chosen : List (Candidate config)) :
+theorem Assignment.holds_neutral {config : Config} (unit : Fin config.units.count) :
+    (Assignment.neutral : Assignment config).holds unit = false := by
+  rfl
+
+theorem Assignment.holds_selected {config : Config} (held unit : Fin config.units.count)
+    (bonus : Bonus) :
+    (Assignment.selected held bonus).holds unit = (held == unit) := by
+  rfl
+
+@[expose] def Assignment.retain {config : Config} (chosen : List (Candidate config)) :
     Assignment config → Option (Assignment config)
   | .neutral => none
   | .selected unit bonus => (chosen.find? (·.unit == unit)).map fun candidate =>
       .selected unit (bonus.max candidate.score)
 
-def kept {config : Config}
+@[expose] def kept {config : Config}
     (held : Vector (Assignment config) Acorn.FeatureConstants.skillCount)
     (chosen : List (Candidate config)) (slot : Fin Acorn.FeatureConstants.skillCount) :
     Option (Assignment config) :=
@@ -484,6 +562,23 @@ def rankAssignments (dimension : Dimension) (config : Config)
     | none => match arriving[openBefore held chosen slot]? with
       | none => .neutral
       | some candidate => .selected candidate.unit candidate.score
+
+theorem rankAssignments_empty (dimension : Dimension) (config : Config)
+    (weights : WeightArray (.discounted .g99) dimension)
+    (held : Vector (Assignment config) Acorn.FeatureConstants.skillCount)
+    (slot : Fin Acorn.FeatureConstants.skillCount)
+    (empty : rankedCandidates dimension config weights = []) :
+    (rankAssignments dimension config weights held)[slot.val] = .neutral := by
+  unfold rankAssignments
+  rw [empty]
+  simp only [Vector.getElem_ofFn]
+  have none : kept held [] slot = none := by
+    unfold kept
+    split
+    · rfl
+    · cases held[slot.val] <;> rfl
+  rw [none]
+  simp [entrants]
 
 theorem rankAssignments_retained (dimension : Dimension) (config : Config)
     (weights : WeightArray (.discounted .g99) dimension)

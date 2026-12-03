@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Lifetime
+public import AcornPrimitives.Lifetime
 public import AcornWorlds.WorldState
 
 @[expose] public section
@@ -43,8 +43,8 @@ def cycleBucket : Expr 1 :=
 theorem cycleBucket_execution (cycle : UInt64) :
     cycleBucket.eval (fun _ => cycle.toNat) = (Lifetime.cycleBin cycle).val := by
   by_cases h : cycle.toNat < FeatureConstants.exactCycles
-  · simp only [cycleBucket, Expr.eval, Lifetime.cycleBin, h, ↓reduceDIte, ↓reduceIte]
-  · simp only [cycleBucket, Expr.eval, Lifetime.cycleBin, h, ↓reduceDIte, ↓reduceIte]
+  · simp only [cycleBucket, Expr.eval, Lifetime.cycleBin_val, h, ↓reduceIte]
+  · simp only [cycleBucket, Expr.eval, Lifetime.cycleBin_val, h, ↓reduceIte]
 
 def historyStart : Expr 1 :=
   .ifLess (.input 0) (.constant 1) (.constant 0) (.powerTwo (.input 0))

@@ -1,9 +1,9 @@
 module
 
-public import Acorn.FeatureReferences
+public import AcornPrimitives.FeatureReferences
 public import AcornContracts.SignalValues
 
-@[expose] public section
+public section
 
 namespace Acorn.Features
 
@@ -42,7 +42,7 @@ structure DemonBankOutput (dimension : Dimension) (discounts : List Discount) wh
   errors : Vector Binary32 discounts.length
   cumulants : Vector Binary32 discounts.length
 
-def DemonBank.stepCosted {dimension : Dimension} {discounts : List Discount}
+@[expose] def DemonBank.stepCosted {dimension : Dimension} {discounts : List Discount}
     (bank : DemonBank dimension discounts) (features : SwiftTd.ActiveSet dimension)
     (rewards : Cumulants discounts) : Costed (DemonBankOutput dimension discounts) :=
   match bank, rewards with
@@ -51,7 +51,7 @@ def DemonBank.stepCosted {dimension : Dimension} {discounts : List Discount}
     let result ← Costed.attach (learner.state.stepCosted _ features reward)
     let next ← rest.stepCosted features rewards
     let bank := DemonBank.cons ⟨result.val.1, false, by
-      rw [result.property]
+      rw [result.property, NumericState.stepCosted_val]
       exact Eq.mp (congrArg (fun st => ManagedAdmission _ dimension st false)
         (SwiftTd.Entry.apply_def (.step features reward) learner.state))
         (.transition (.step features reward) trivial learner.admitted)⟩ next.bank
@@ -88,7 +88,7 @@ theorem DemonBank.step_def {dimension : Dimension} {discounts : List Discount}
   cases bank <;> cases rewards
   · simp only [DemonBank.step, DemonBank.stepCosted, Costed.op_val]
   · simp only [DemonBank.step, DemonBank.stepCosted, Costed.op_val, Costed.charge_val,
-      Costed.bind_val, Costed.attach_val, Costed.prepend_val, NumericState.step]
+      Costed.bind_val, Costed.attach_val, Costed.prepend_val, NumericState.stepCosted_val]
 
 theorem DemonBank.step_cons_predictions {dimension : Dimension} {discount : Discount}
     {rest : List Discount}
@@ -99,7 +99,7 @@ theorem DemonBank.step_cons_predictions {dimension : Dimension} {discount : Disc
       .cons (Prediction.project discount (learner.state.step _ features reward).2.value)
         (tail.step features rewards).predictions := by
   simp only [DemonBank.step, DemonBank.stepCosted, Costed.op_val, Costed.charge_val,
-    Costed.bind_val, Costed.attach_val, Costed.prepend_val, NumericState.step]
+    Costed.bind_val, Costed.attach_val, Costed.prepend_val, NumericState.stepCosted_val]
 
 theorem Demon.step_prediction_legal {S Obs Res : Type} [Signal S Obs Res]
     {signal : S} {dimension : Dimension} (demon : Demon (Obs := Obs) (Res := Res) signal dimension)

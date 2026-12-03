@@ -5,16 +5,16 @@ public import AcornContracts.Constants
 public import AcornContracts.Discount
 public import AcornContracts.Portable
 
-@[expose] public section
+public section
 
 namespace Acorn
 
-def Discount.gamma : Discount → Binary32
+@[expose] def Discount.gamma : Discount → Binary32
   | .g90 => ⟨Acorn.Constants.gamma90Bits⟩
   | .g95 => ⟨Acorn.Constants.gamma95Bits⟩
   | .g99 => ⟨Acorn.Constants.gamma99Bits⟩
 
-def Discount.horizon (discount : Discount) : Binary32 :=
+@[expose] def Discount.horizon (discount : Discount) : Binary32 :=
   let one : Binary32 := ⟨0x3f800000⟩
   one.div (one.sub discount.gamma)
 
@@ -23,15 +23,15 @@ inductive ValueRule where
   | differential
   deriving DecidableEq
 
-def ValueRule.bound : ValueRule → Binary32
+@[expose] def ValueRule.bound : ValueRule → Binary32
   | .discounted discount => discount.horizon
   | .differential => Discount.g99.horizon
 
-def ValueRule.gamma : ValueRule → Binary32
+@[expose] def ValueRule.gamma : ValueRule → Binary32
   | .discounted discount => discount.gamma
   | .differential => ⟨0x3f800000⟩
 
-def Discount.domain (discount : Discount) : Symmetric32 where
+@[expose] def Discount.domain (discount : Discount) : Symmetric32 where
   range := {
     lower := discount.horizon.negate
     upper := discount.horizon
@@ -42,14 +42,25 @@ def Discount.domain (discount : Discount) : Symmetric32 where
   symmetric := rfl
   zeroLegal := by cases discount <;> decide
 
-def ValueRule.domain : ValueRule → Symmetric32
+@[expose] def ValueRule.domain : ValueRule → Symmetric32
   | .discounted discount => discount.domain
   | .differential => Discount.g99.domain
+
+theorem ValueRule.discounted_domain_contains_iff (discount : Discount) (value : Binary32) :
+    (ValueRule.discounted discount).domain.range.Contains value ↔
+      value.Finite ∧ -(discount.horizon.magnitude : Int) ≤ value.key ∧
+        value.key ≤ (discount.horizon.magnitude : Int) := by
+  have hneg : discount.horizon.negate.key = -(discount.horizon.magnitude : Int) := by
+    cases discount <;> decide
+  have hpos : discount.horizon.key = (discount.horizon.magnitude : Int) := by
+    cases discount <;> decide
+  change value.Finite ∧ discount.horizon.negate.key ≤ value.key ∧ value.key ≤ discount.horizon.key ↔ _
+  rw [hneg, hpos]
 
 structure Weight (rule : ValueRule) where
   bounded : Bounded32 rule.domain.range
 
-def Weight.value {rule : ValueRule} (weight : Weight rule) : Binary32 := weight.bounded.value
+@[expose] def Weight.value {rule : ValueRule} (weight : Weight rule) : Binary32 := weight.bounded.value
 
 theorem weight_legal {rule : ValueRule} (weight : Weight rule) :
     rule.domain.range.Contains weight.value := weight.bounded.legal
@@ -94,20 +105,33 @@ theorem weight_admit_refuses (rule : ValueRule) (raw : Binary32) :
 
 abbrev DifferentialValue := Weight .differential
 
-def Discount.predictionRange (discount : Discount) : Interval32 where
+@[expose] def Discount.predictionRange (discount : Discount) : Interval32 where
   lower := .zero
   upper := discount.horizon
   lowerFinite := by decide
   upperFinite := discount.domain.range.upperFinite
   ordered := discount.domain.zeroLegal.2.2
 
+theorem Discount.predictionRange_contains_iff (discount : Discount) (value : Binary32) :
+    discount.predictionRange.Contains value ↔
+      value.Finite ∧ 0 ≤ value.key ∧ value.key ≤ (discount.horizon.magnitude : Int) := by
+  have hzero : Binary32.zero.key = 0 := by decide
+  have hpos : discount.horizon.key = (discount.horizon.magnitude : Int) := by
+    cases discount <;> decide
+  change value.Finite ∧ Binary32.zero.key ≤ value.key ∧ value.key ≤ discount.horizon.key ↔ _
+  rw [hzero, hpos]
+
 abbrev Prediction (discount : Discount) := Bounded32 discount.predictionRange
 
-def Prediction.project (discount : Discount) (raw : Binary32) : Prediction discount :=
+@[expose] def Prediction.project (discount : Discount) (raw : Binary32) : Prediction discount :=
   Bounded32.project discount.predictionRange raw
 
 def Prediction.admit (discount : Discount) (raw : Binary32) : Option (Prediction discount) :=
   Bounded32.admit discount.predictionRange raw
+
+theorem Prediction.admit_def (discount : Discount) (raw : Binary32) :
+    Prediction.admit discount raw = Bounded32.admit discount.predictionRange raw := by
+  rfl
 
 inductive Role where
   | demon
@@ -120,28 +144,28 @@ structure Config where
   rule : ValueRule
   deriving DecidableEq
 
-def Config.lambda (config : Config) : Binary32 :=
+@[expose] def Config.lambda (config : Config) : Binary32 :=
   match config.role with
   | .demon => ⟨Acorn.Constants.gamma95Bits⟩
   | .control | .optionSkill => ⟨Acorn.Constants.gamma90Bits⟩
 
-def Config.alphaInitial (config : Config) : Binary32 :=
+@[expose] def Config.alphaInitial (config : Config) : Binary32 :=
   match config.role with
   | .demon | .control => ⟨Acorn.Constants.alphaInit5e5Bits⟩
   | .optionSkill => ⟨Acorn.Constants.alphaInit1e4Bits⟩
 
-def Config.eta (config : Config) : Binary32 :=
+@[expose] def Config.eta (config : Config) : Binary32 :=
   match config.role with
   | .demon | .control => ⟨Acorn.Constants.eta01Bits⟩
   | .optionSkill => ⟨Acorn.Constants.eta025Bits⟩
 
-def Config.etaMin (_config : Config) : Binary32 := ⟨Acorn.Constants.etaMin1e10Bits⟩
+@[expose] def Config.etaMin (_config : Config) : Binary32 := ⟨Acorn.Constants.etaMin1e10Bits⟩
 
-def Config.epsilon (_config : Config) : Binary32 := ⟨Acorn.Constants.epsilon1e5Bits⟩
+@[expose] def Config.epsilon (_config : Config) : Binary32 := ⟨Acorn.Constants.epsilon1e5Bits⟩
 
-def Config.decay (_config : Config) : Binary32 := ⟨Acorn.Constants.decay0999Bits⟩
+@[expose] def Config.decay (_config : Config) : Binary32 := ⟨Acorn.Constants.decay0999Bits⟩
 
-def Config.metaStep (config : Config) : Binary32 :=
+@[expose] def Config.metaStep (config : Config) : Binary32 :=
   match config.role with
   | .demon | .control => ⟨Acorn.Constants.meta1e3Bits⟩
   | .optionSkill => ⟨Acorn.Constants.meta3e2Bits⟩
@@ -162,6 +186,13 @@ def StepSizeRails.ofConfig (config : Config) : StepSizeRails config where
   }
   lowerIdentity := rfl
   upperIdentity := rfl
+
+theorem StepSizeRails.ofConfig_unique {config : Config} (rails : StepSizeRails config) :
+    rails = StepSizeRails.ofConfig config := by
+  obtain ⟨⟨lower, upper, lowerFinite, upperFinite, ordered⟩, lowerIdentity, upperIdentity⟩ := rails
+  simp only at lowerIdentity upperIdentity
+  subst lowerIdentity upperIdentity
+  rfl
 
 def StepSizeRails.admit (config : Config) : Option (StepSizeRails config) :=
   match h : Interval32.admit (Portable.ln config.etaMin) (Portable.ln config.eta) with
@@ -188,13 +219,17 @@ abbrev LogStepSize {config : Config} (rails : StepSizeRails config) := Bounded32
 def LogStepSize.project {config : Config} (rails : StepSizeRails config) (raw : Binary32) :
     LogStepSize rails := Bounded32.project rails.range raw
 
+theorem LogStepSize.project_value {config : Config} (rails : StepSizeRails config)
+    (raw : Binary32) : (LogStepSize.project rails raw).value = rails.range.saturate raw := by
+  rfl
+
 def LogStepSize.admit {config : Config} (rails : StepSizeRails config) (raw : Binary32) :
     Option (LogStepSize rails) := Bounded32.admit rails.range raw
 
-def LogStepSize.alpha {config : Config} {rails : StepSizeRails config}
+@[expose] def LogStepSize.alpha {config : Config} {rails : StepSizeRails config}
     (stored : LogStepSize rails) : Binary32 := Portable.exp stored.value
 
-def LogStepSize.alphaAfter {config : Config} {rails : StepSizeRails config}
+@[expose] def LogStepSize.alphaAfter {config : Config} {rails : StepSizeRails config}
     (previous : LogStepSize rails) (stored : Binary32) (next : LogStepSize rails) : Binary32 :=
   if next.value = previous.value then stored else next.alpha
 
@@ -212,7 +247,7 @@ theorem LogStepSize.alphaAfter_self {config : Config} {rails : StepSizeRails con
     (previous next : LogStepSize rails) : previous.alphaAfter previous.alpha next = next.alpha :=
   previous.alphaAfter_eq previous.alpha next rfl
 
-def LogStepSize.Evaluated {config : Config} {rails : StepSizeRails config} {capacity : Nat}
+@[expose] def LogStepSize.Evaluated {config : Config} {rails : StepSizeRails config} {capacity : Nat}
     (beta : Vector (LogStepSize rails) capacity) (alpha : Vector Binary32 capacity) : Prop :=
   ∀ (index : Nat) (inside : index < capacity), alpha[index] = beta[index].alpha
 
@@ -247,6 +282,10 @@ theorem LogStepSize.Evaluated.map {config : Config} {rails : StepSizeRails confi
 def StepSizeRails.initial {config : Config} (rails : StepSizeRails config) :
     LogStepSize rails := LogStepSize.project rails (Portable.ln config.alphaInitial)
 
+theorem StepSizeRails.initial_value {config : Config} (rails : StepSizeRails config) :
+    rails.initial.value = rails.range.saturate (Portable.ln config.alphaInitial) := by
+  rfl
+
 def StepSizeRails.decay {config : Config} (_rails : StepSizeRails config) : Binary32 :=
   Portable.ln config.decay
 
@@ -274,7 +313,7 @@ theorem feature_index_admit_refuses (dimension : Dimension) (word : UInt32) :
   unfold FeatIdx.admit
   split <;> simp_all
 
-def FeatIdx.fromHash (dimension : Dimension) (word : UInt64) : FeatIdx dimension :=
+@[expose] def FeatIdx.fromHash (dimension : Dimension) (word : UInt64) : FeatIdx dimension :=
   let masked := word.toUInt32 &&& (dimension.capacity - 1).toUInt32
   ⟨masked.toNat, by
     have hsize : dimension.capacity - 1 < 2 ^ 32 := by
@@ -295,7 +334,7 @@ theorem feature_index_word_exact (dimension : Dimension) (index : FeatIdx dimens
 abbrev WeightArray (rule : ValueRule) (dimension : Dimension) :=
   Vector (Weight rule) dimension.capacity
 
-def rewardRange : Interval32 where
+@[expose] def rewardRange : Interval32 where
   lower := .zero
   upper := ⟨0x3f800000⟩
   lowerFinite := by decide
@@ -304,9 +343,9 @@ def rewardRange : Interval32 where
 
 abbrev RewardRate := Bounded32 rewardRange
 
-def RewardRate.admit (raw : Binary32) : Option RewardRate := Bounded32.admit rewardRange raw
+@[expose] def RewardRate.admit (raw : Binary32) : Option RewardRate := Bounded32.admit rewardRange raw
 
-def RewardRate.project (raw : Binary32) : RewardRate := Bounded32.project rewardRange raw
+@[expose] def RewardRate.project (raw : Binary32) : RewardRate := Bounded32.project rewardRange raw
 
 structure TraceRegister where
   value : Binary32
@@ -328,7 +367,7 @@ structure TransientState (dimension : Dimension) where
   vDelta : Binary32
   vOld : Binary32
 
-def TransientState.zeroCosted (dimension : Dimension) : Costed (TransientState dimension) := do
+@[expose] def TransientState.zeroCosted (dimension : Dimension) : Costed (TransientState dimension) := do
   let trace ← Costed.replicate dimension.capacity (⟨.zero⟩ : TraceRegister)
   let gradient ← Costed.replicate dimension.capacity (⟨.zero⟩ : MetaRegister)
   Costed.op .zeroTransient
@@ -336,8 +375,12 @@ def TransientState.zeroCosted (dimension : Dimension) : Costed (TransientState d
       h := gradient, hOld := gradient, hTemp := gradient, p := gradient, eligible := #[],
       vDelta := .zero, vOld := .zero }
 
-def TransientState.zero (dimension : Dimension) : TransientState dimension :=
+@[expose] def TransientState.zero (dimension : Dimension) : TransientState dimension :=
   (TransientState.zeroCosted dimension).val
+
+theorem TransientState.zeroCosted_val (dimension : Dimension) :
+    (TransientState.zeroCosted dimension).val = TransientState.zero dimension := by
+  rfl
 
 theorem TransientState.zero_def (dimension : Dimension) :
     TransientState.zero dimension =
@@ -364,7 +407,7 @@ structure NumericState (config : Config) (dimension : Dimension) where
   evaluated : LogStepSize.Evaluated beta alpha
   transient : TransientState dimension
 
-def NumericState.initial (config : Config) (dimension : Dimension) : NumericState config dimension :=
+@[expose] def NumericState.initial (config : Config) (dimension : Dimension) : NumericState config dimension :=
   let rails := StepSizeRails.ofConfig config
   ⟨rails, Vector.replicate _ (Weight.project config.rule .zero),
     Vector.replicate _ rails.initial, Vector.replicate _ rails.initial.alpha,
@@ -379,12 +422,12 @@ theorem NumericState.stepSize_eq {config : Config} {dimension : Dimension}
     state.stepSize index = (state.beta.get index).alpha :=
   state.evaluated index.val index.isLt
 
-def NumericState.writeWeight {config : Config} {dimension : Dimension}
+@[expose] def NumericState.writeWeight {config : Config} {dimension : Dimension}
     (state : NumericState config dimension) (index : FeatIdx dimension) (raw : Binary32) :
     NumericState config dimension :=
   { state with weights := state.weights.set index.val (Weight.project config.rule raw) index.isLt }
 
-def NumericState.writeBetaValue {config : Config} {dimension : Dimension}
+@[expose] def NumericState.writeBetaValue {config : Config} {dimension : Dimension}
     (state : NumericState config dimension) (index : FeatIdx dimension)
     (value : LogStepSize state.rails) : NumericState config dimension :=
   { state with

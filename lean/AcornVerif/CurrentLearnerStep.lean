@@ -1,6 +1,6 @@
 module
 
-public import Acorn.SwiftTd
+public import AcornPrimitives.SwiftTd
 public import AcornContractsVerif.CurrentArithmetic
 public import AcornVerif.CurrentBackupBounds
 public import AcornVerif.CurrentCreditHorizon
@@ -1680,8 +1680,7 @@ theorem ControllerOrderEquiv.step {cfg : Acorn.Config} {dim : Dimension} {action
         (c1.step features action reward).1 (c2.step features action reward).1 ∧
       (c1.step features action reward).2 = (c2.step features action reward).2 := by
   have hPred := h.predictAll_eq features
-  rw [Features.Controller.step_def, Features.Controller.step_def]
-  dsimp only
+  simp only [Features.Controller.step_def, Features.Controller.traceDecay_def]
   rw [hPred]
   exact ⟨h.valuesStep features (c2.predictAll features) action reward cfg.rule.gamma
     (cfg.rule.gamma.mul cfg.lambda), rfl⟩

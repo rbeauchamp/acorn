@@ -1,13 +1,13 @@
 module
 
 public import AcornContracts.FeatureConstants
-public import Acorn.Features
+public import AcornPrimitives.Features
 
-@[expose] public section
+public section
 
 namespace Acorn.Features
 
-def rankExponentFrom (capacity : Nat) : Nat → Nat → Nat
+@[expose] def rankExponentFrom (capacity : Nat) : Nat → Nat → Nat
   | 0, exponent => exponent
   | fuel + 1, exponent =>
     if Acorn.FeatureConstants.skillCount *
@@ -26,9 +26,9 @@ theorem rankExponentFrom_le (capacity : Nat) (fuel exponent : Nat) :
       omega
     · omega
 
-def rankExponent (dimension : Dimension) : Nat := rankExponentFrom dimension.capacity 15 0
+@[expose] def rankExponent (dimension : Dimension) : Nat := rankExponentFrom dimension.capacity 15 0
 
-def rankWidth (dimension : Dimension) : Nat := 1 <<< rankExponent dimension
+@[expose] def rankWidth (dimension : Dimension) : Nat := 1 <<< rankExponent dimension
 
 theorem rankWidth_eq (dimension : Dimension) :
     rankWidth dimension = 2 ^ rankExponent dimension := Nat.one_shiftLeft _
@@ -107,6 +107,13 @@ def tabulate {dimension : Dimension}
   (List.finRange (rankDimension dimension).capacity).foldl (tabulateStep slots)
     (Vector.replicate dimension.capacity 0)
 
+theorem tabulate_def {dimension : Dimension}
+    (slots : Vector (Option (FeatIdx dimension)) (rankDimension dimension).capacity) :
+    tabulate slots =
+      (List.finRange (rankDimension dimension).capacity).foldl (tabulateStep slots)
+        (Vector.replicate dimension.capacity 0) := by
+  rfl
+
 def Tabulated {dimension : Dimension}
     (slots : Vector (Option (FeatIdx dimension)) (rankDimension dimension).capacity)
     (table : Vector Nat dimension.capacity) (feature : FeatIdx dimension) : Prop :=
@@ -160,7 +167,7 @@ theorem tabulate_fold {dimension : Dimension}
         exact Or.inl (tabulateStep_enters slots table position feature held)
       · exact Or.inr ⟨position, later, held⟩
 
-def SlotsDistinct {α : Type} (first second : Option α) : Prop :=
+@[expose] def SlotsDistinct {α : Type} (first second : Option α) : Prop :=
   ∀ slot, first = some slot → second ≠ some slot
 
 theorem distinct_index {α : Type} {size : Nat} (slots : Vector (Option α) size)
@@ -206,11 +213,23 @@ def RankedFeatures.ofSlots
     (distinct : slots.toList.Pairwise SlotsDistinct) :
     RankedFeatures dimension := ⟨slots, tabulate slots, rfl, reserved, distinct⟩
 
+theorem RankedFeatures.ofSlots_def
+    (slots : Vector (Option (FeatIdx dimension)) (rankDimension dimension).capacity)
+    (reserved : slots[(rankDimension dimension).capacity - 1]'(Nat.sub_lt
+      (rankDimension dimension).positive (by decide)) = none)
+    (distinct : slots.toList.Pairwise SlotsDistinct) :
+    RankedFeatures.ofSlots slots reserved distinct = ⟨slots, tabulate slots, rfl, reserved, distinct⟩ := by
+  rfl
+
 def RankedFeatures.empty (dimension : Dimension) : RankedFeatures dimension :=
   .ofSlots (Vector.replicate _ none) (by simp) (by
     apply index_distinct
     intro first second slot left
     simp at left)
+
+theorem RankedFeatures.empty_slots (dimension : Dimension) :
+    (RankedFeatures.empty dimension).slots = Vector.replicate _ none := by
+  rfl
 
 theorem RankedFeatures.slot_unique (ranked : RankedFeatures dimension)
     (first second : RankIdx dimension) (feature : FeatIdx dimension)
@@ -269,7 +288,7 @@ theorem RankedFeatures.position_complete (ranked : RankedFeatures dimension)
   · rename_i outside
     exact absurd inside outside
 
-def RankedFeatures.activeCosted (ranked : RankedFeatures dimension)
+@[expose] def RankedFeatures.activeCosted (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) :
     Costed (SwiftTd.ActiveSet (rankDimension dimension)) := do
   let found ← Costed.attach (Costed.filterMap
@@ -285,7 +304,7 @@ def RankedFeatures.activeCosted (ranked : RankedFeatures dimension)
     rw [same, ranked.position_slot second right foundRight] at held
     exact (Option.some.inj held).symm⟩
 
-def RankedFeatures.active (ranked : RankedFeatures dimension)
+@[expose] def RankedFeatures.active (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) : SwiftTd.ActiveSet (rankDimension dimension) :=
   (ranked.activeCosted features).val
 
@@ -319,14 +338,14 @@ theorem RankedFeatures.active_length (ranked : RankedFeatures dimension)
   rw [RankedFeatures.active_def]
   exact List.length_filterMap_le _ _
 
-def RankedFeatures.bias (dimension : Dimension) : RankIdx dimension :=
+@[expose] def RankedFeatures.bias (dimension : Dimension) : RankIdx dimension :=
   ⟨(rankDimension dimension).capacity - 1,
     Nat.sub_lt (rankDimension dimension).positive (by decide)⟩
 
 theorem RankedFeatures.bias_vacant (ranked : RankedFeatures dimension) :
     ranked.slots[(RankedFeatures.bias dimension).val] = none := ranked.reserved
 
-def RankedFeatures.inputCosted (ranked : RankedFeatures dimension)
+@[expose] def RankedFeatures.inputCosted (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) :
     Costed (SwiftTd.ActiveSet (rankDimension dimension)) :=
   let ranks := rankDimension dimension
@@ -335,15 +354,20 @@ def RankedFeatures.inputCosted (ranked : RankedFeatures dimension)
     let bias ← Costed.op .rankWidth (RankedFeatures.bias dimension)
     insertCosted (dimension := ranks) active bias
 
-def RankedFeatures.input (ranked : RankedFeatures dimension)
+@[expose] def RankedFeatures.input (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) : SwiftTd.ActiveSet (rankDimension dimension) :=
   (ranked.inputCosted features).val
+
+theorem RankedFeatures.inputCosted_val (ranked : RankedFeatures dimension)
+    (features : SwiftTd.ActiveSet dimension) :
+    (ranked.inputCosted features).val = ranked.input features := by
+  rfl
 
 theorem RankedFeatures.input_def (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) :
     ranked.input features = insert (ranked.active features) (RankedFeatures.bias dimension) := by
   simp only [RankedFeatures.input, RankedFeatures.inputCosted, Costed.charge_val, Costed.bind_val,
-    Costed.op_val, RankedFeatures.active, insert]
+    Costed.op_val, RankedFeatures.active, insertCosted_val]
 
 theorem RankedFeatures.input_membership (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) (position : RankIdx dimension) :
@@ -358,7 +382,7 @@ theorem RankedFeatures.input_length (ranked : RankedFeatures dimension)
   rw [RankedFeatures.input_def]
   exact Nat.le_trans (insert_length _ _) (Nat.add_le_add_right (ranked.active_length features) 1)
 
-def expectationRange : Interval32 where
+@[expose] def expectationRange : Interval32 where
   lower := .zero
   upper := Binary32.one
   lowerFinite := by decide
@@ -367,11 +391,11 @@ def expectationRange : Interval32 where
 
 abbrev Expectation := Bounded32 expectationRange
 
-def Expectation.absent : Expectation := Bounded32.project expectationRange .zero
+@[expose] def Expectation.absent : Expectation := Bounded32.project expectationRange .zero
 
-def Expectation.present : Expectation := Bounded32.project expectationRange Binary32.one
+@[expose] def Expectation.present : Expectation := Bounded32.project expectationRange Binary32.one
 
-def RankedFeatures.indicatorCosted (ranked : RankedFeatures dimension)
+@[expose] def RankedFeatures.indicatorCosted (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) :
     Costed (Vector Expectation (rankDimension dimension).capacity) := do
   let absent ← Costed.charge .rankWidth
@@ -385,6 +409,11 @@ def RankedFeatures.indicator (ranked : RankedFeatures dimension)
     Vector Expectation (rankDimension dimension).capacity :=
   (ranked.indicatorCosted features).val
 
+theorem RankedFeatures.indicatorCosted_val (ranked : RankedFeatures dimension)
+    (features : SwiftTd.ActiveSet dimension) :
+    (ranked.indicatorCosted features).val = ranked.indicator features := by
+  rfl
+
 theorem RankedFeatures.indicator_def (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) :
     ranked.indicator features = (ranked.active features).indices.foldl
@@ -394,15 +423,19 @@ theorem RankedFeatures.indicator_def (ranked : RankedFeatures dimension)
     Costed.charge_val, Costed.replicate_val, Costed.foldl_val, Costed.op_val,
     RankedFeatures.active]
 
-def RankedFeatures.occupiedCosted (ranked : RankedFeatures dimension) :
+@[expose] def RankedFeatures.occupiedCosted (ranked : RankedFeatures dimension) :
     Costed (List (RankIdx dimension × FeatIdx dimension)) := do
   let positions ← Costed.charge .rankWidth (Costed.finRange (rankDimension dimension).capacity)
   Costed.filterMap (fun position => Costed.op .read
     ((ranked.slots[position.val]).map fun feature => (position, feature))) positions
 
-def RankedFeatures.occupied (ranked : RankedFeatures dimension) :
+@[expose] def RankedFeatures.occupied (ranked : RankedFeatures dimension) :
     List (RankIdx dimension × FeatIdx dimension) :=
   ranked.occupiedCosted.val
+
+theorem RankedFeatures.occupiedCosted_val (ranked : RankedFeatures dimension) :
+    ranked.occupiedCosted.val = ranked.occupied := by
+  rfl
 
 theorem RankedFeatures.occupied_def (ranked : RankedFeatures dimension) :
     ranked.occupied = (List.finRange (rankDimension dimension).capacity).filterMap
@@ -418,7 +451,7 @@ theorem RankedFeatures.occupied_length (ranked : RankedFeatures dimension) :
     (List.finRange (rankDimension dimension).capacity)
   simpa [RankedFeatures.occupied_def] using bound
 
-def fillVacant {α : Type} : List (Option α) → List α → List (Option α)
+@[expose] def fillVacant {α : Type} : List (Option α) → List α → List (Option α)
   | [], _ => []
   | some held :: rest, entrants => some held :: fillVacant rest entrants
   | none :: rest, [] => none :: fillVacant rest []
@@ -518,7 +551,7 @@ theorem kept_source {α : Type} (keep : α → Bool) (entry : Option α) (slot :
     · exact kept
     · cases kept
 
-def mergeSlots {α : Type} [BEq α] (held : List (Option α)) (order : List α) : List (Option α) :=
+@[expose] def mergeSlots {α : Type} [BEq α] (held : List (Option α)) (order : List α) : List (Option α) :=
   fillVacant (held.map fun slot => slot.filter fun feature => order.contains feature)
     (order.filter fun feature => !held.contains (some feature))
 
@@ -541,7 +574,7 @@ theorem mergeSlots_distinct {α : Type} [BEq α] [LawfulBEq α] (held : List (Op
     rw [kept_source _ original entrant kept] at isHeld
     simp [isHeld] at absent
 
-def RankedFeatures.merged (ranked : RankedFeatures dimension) (order : List (FeatIdx dimension)) :
+@[expose] def RankedFeatures.merged (ranked : RankedFeatures dimension) (order : List (FeatIdx dimension)) :
     Vector (Option (FeatIdx dimension)) (rankDimension dimension).capacity :=
   ⟨(mergeSlots ranked.slots.toList.dropLast order ++ [none]).toArray, by
     simpa [mergeSlots_length] using Nat.sub_add_cancel (rankDimension dimension).positive⟩
@@ -583,7 +616,7 @@ theorem RankedFeatures.rerank_slots (ranked : RankedFeatures dimension)
     exact same.symm
   · rfl
 
-def RankedFeatures.holding (ranked : RankedFeatures dimension) (feature : FeatIdx dimension) :
+@[expose] def RankedFeatures.holding (ranked : RankedFeatures dimension) (feature : FeatIdx dimension) :
     List (RankIdx dimension) :=
   (List.finRange (rankDimension dimension).capacity).filter fun position =>
     ranked.slots[position.val] == some feature
@@ -647,7 +680,7 @@ theorem RankedFeatures.vacate_holding (ranked : RankedFeatures dimension)
     intro held
     exact absent (List.mem_filter.mpr ⟨List.mem_finRange position, by simp [held]⟩)
 
-def RankedFeatures.changed (before after : RankedFeatures dimension) : List (RankIdx dimension) :=
+@[expose] def RankedFeatures.changed (before after : RankedFeatures dimension) : List (RankIdx dimension) :=
   (List.finRange (rankDimension dimension).capacity).filter fun position =>
     after.slots[position.val] != before.slots[position.val]
 

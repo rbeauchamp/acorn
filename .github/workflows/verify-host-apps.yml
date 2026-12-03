@@ -29,6 +29,7 @@ on:
       - 'packages/acorn-contracts-exec/**'
       - 'packages/acorn-contracts-verif/**'
       - 'packages/acorn-worlds/**'
+      - 'packages/acorn-primitives/**'
       - 'lean/Acorn/Host/Viewer/**'
       - 'lean/Acorn/Host/Microduck/**'
       - 'lean/Acorn/Host/Telemetry/**'

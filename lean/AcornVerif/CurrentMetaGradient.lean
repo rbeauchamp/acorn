@@ -1,7 +1,7 @@
 module
 
 public import AcornContracts.FeatureConstants
-public import Acorn.SwiftTd
+public import AcornPrimitives.SwiftTd
 public import AcornVerif.CurrentCreditHorizon
 public import AcornVerif.CurrentLearnerStep
 public import Mathlib.Tactic.FieldSimp
@@ -138,7 +138,7 @@ theorem logStep_project_le_of_neg_delta {config : Config} {rails : StepSizeRails
   have hProjFin : (LogStepSize.project rails (stored.value.add metaDelta)).value.Finite :=
     (LogStepSize.project rails (stored.value.add metaDelta)).legal.1
   apply (numerical32_order _ _ hProjFin stored.legal.1).mpr
-  change (rails.range.saturate (stored.value.add metaDelta)).key ≤ stored.value.key
+  rw [LogStepSize.project_value]
   unfold Interval32.saturate
   rw [Binary32.saturate_eq_less]
   have hNotNaN : (stored.value.add metaDelta).isNaN = false :=
@@ -175,7 +175,7 @@ theorem logStep_project_lt_of_neg_delta {config : Config} {rails : StepSizeRails
   have hProjFin : (LogStepSize.project rails (stored.value.add metaDelta)).value.Finite :=
     (LogStepSize.project rails (stored.value.add metaDelta)).legal.1
   apply (numerical32_strict_order _ _ hProjFin stored.legal.1).mpr
-  change (rails.range.saturate (stored.value.add metaDelta)).key < stored.value.key
+  rw [LogStepSize.project_value]
   unfold Interval32.saturate
   rw [Binary32.saturate_eq_less]
   have hNotNaN : (stored.value.add metaDelta).isNaN = false :=

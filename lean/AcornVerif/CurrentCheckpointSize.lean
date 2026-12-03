@@ -252,8 +252,8 @@ theorem tester_size (tester : TesterWords) :
 theorem representationFormat_within (shape : PatchShape) (config : Features.Config) :
     Within (representationFormat shape config) (46 + 20 * config.units.count) := by
   intro representation
-  have units : (testerWords representation.progress).units.val.length = config.units.count := by
-    simp [testerWords, Progress.words]
+  have units : (testerWords representation.progress).units.val.length = config.units.count :=
+    representation.progress.words_units_length
   change (u64Codec.encode representation.progress.clock ++
     testerCodec.encode (testerWords representation.progress)).length ≤ _
   rw [List.length_append, u64_size, tester_size, units]

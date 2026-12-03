@@ -1,6 +1,6 @@
 module
 
-public import Acorn.SwiftTd
+public import AcornPrimitives.SwiftTd
 public import AcornVerif.CurrentPrediction
 public import AcornVerif.CurrentState
 public import AcornVerif.CurrentLearnerArithmetic
@@ -92,8 +92,7 @@ theorem step_observation (state : NumericState config dimension) (features : Act
       ⟨state.predict features,
         (reward.add (config.rule.gamma.mul (state.predict features))).sub
           state.transient.vOld⟩ := by
-  rw [NumericState.step_def]
-  rfl
+  rw [NumericState.step_def, NumericState.predict_def]
 
 theorem terminal_transient (state : NumericState config dimension) (target : Binary32) :
     (state.terminalStep config target).1.transient = TransientState.zero dimension := by
@@ -1219,9 +1218,10 @@ theorem normalized_count (state : NumericState config dimension) :
 theorem clear_observers (state : NumericState config dimension) :
     state.clearTransient.activeAlpha = Binary32.zero ∧
     state.clearTransient.normalizedStepSizeSum = (Binary32.zero, 0) := by
-  simp only [NumericState.activeAlpha, NumericState.normalizedStepSizeSum_def,
-    NumericState.clearTransient_def, TransientState.zero_def]
-  exact ⟨rfl, rfl⟩
+  refine ⟨NumericState.activeAlpha_empty _ ?_, ?_⟩
+  · simp [NumericState.clearTransient_def, TransientState.zero_def]
+  · simp [NumericState.normalizedStepSizeSum_def, NumericState.clearTransient_def,
+      TransientState.zero_def]
 
 theorem exploration_legal (raw : Binary32) :
     exploreRange.Contains (ExploreRate.project raw).value :=

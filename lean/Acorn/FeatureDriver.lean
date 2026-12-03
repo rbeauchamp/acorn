@@ -1,7 +1,7 @@
 module
 
 public import AcornContracts.Digits
-public import Acorn.FeatureReferences
+public import AcornPrimitives.FeatureReferences
 public import Acorn.Host.GridBridge
 
 @[expose] public section

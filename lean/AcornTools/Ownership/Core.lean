@@ -8,16 +8,16 @@ namespace AcornOwnership.Core
 open Lean
 
 def anchors : Array (Name × Name × Name) := #[
-  (`Acorn.Options, `Acorn.Features.Skill.optionStep_credit, `Acorn.Features.Skill.optionStep),
-  (`Acorn.Options, `Acorn.Features.Skill.optionStep_credit, `Acorn.Features.Skill.optionCredit),
-  (`Acorn.Temporal, `Acorn.Features.Skill.stepTemporal_credit, `Acorn.Features.Skill.stepTemporal),
-  (`Acorn.Temporal, `Acorn.Features.Skill.stepTemporal_credit,
+  (`AcornPrimitives.Options, `Acorn.Features.Skill.optionStep_credit, `Acorn.Features.Skill.optionStep),
+  (`AcornPrimitives.Options, `Acorn.Features.Skill.optionStep_credit, `Acorn.Features.Skill.optionCredit),
+  (`AcornPrimitives.Temporal, `Acorn.Features.Skill.stepTemporal_credit, `Acorn.Features.Skill.stepTemporal),
+  (`AcornPrimitives.Temporal, `Acorn.Features.Skill.stepTemporal_credit,
     `Acorn.Features.Skill.creditTemporal),
-  (`Acorn.Temporal, `Acorn.Features.Skill.startTemporal_step, `Acorn.Features.Skill.startTemporal),
+  (`AcornPrimitives.Temporal, `Acorn.Features.Skill.startTemporal_step, `Acorn.Features.Skill.startTemporal),
   (`AcornContracts.Timing, `Acorn.StepOrder.parse_spelled, `Acorn.StepOrder.parse),
   (`AcornContracts.Timing, `Acorn.StepOrder.tag_stored, `Acorn.StepOrder.tag),
-  (`Acorn.Options, `Acorn.Features.Skill.optionCredit_frozen, `Acorn.Features.Skill.optionCredit),
-  (`Acorn.Options, `Acorn.Features.Skill.decide_frozen, `Acorn.Features.Skill.frozenPolicy),
+  (`AcornPrimitives.Options, `Acorn.Features.Skill.optionCredit_frozen, `Acorn.Features.Skill.optionCredit),
+  (`AcornPrimitives.Options, `Acorn.Features.Skill.decide_frozen, `Acorn.Features.Skill.frozenPolicy),
   (`AcornContracts.Timing, `Acorn.Pace.meets_index, `Acorn.Pace.index),
   (`AcornContracts.Timing, `Acorn.Pace.outcome_fault, `Acorn.Pace.outcome),
   (`AcornContracts.Timing, `Acorn.Pace.step_fault, `Acorn.Pace.outcome),
