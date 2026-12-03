@@ -279,8 +279,7 @@ def importAllowed (owner imported : Name) : Bool :=
     AcornArtifacts.nameIsPrefixOf `AcornContracts imported && !quarantined imported
   else if AcornArtifacts.nameIsPrefixOf `AcornPrimitives owner then
     (AcornArtifacts.nameIsPrefixOf `AcornContracts imported ||
-      AcornArtifacts.nameIsPrefixOf `AcornPrimitives imported ||
-      learned imported) && !quarantined imported
+      AcornArtifacts.nameIsPrefixOf `AcornPrimitives imported) && !quarantined imported
   else if learned owner then learned imported
   else if worldIndependent owner then learned imported || worldIndependent imported
   else true
@@ -475,6 +474,55 @@ def admitModuleHeader (owner : Name) (isModule : Bool)
     if imported.importAll && !importAllAllowed owner imported.module then
       throw s!"import all is forbidden: {imported.module}"
 
+def maxPrimitivesModuleLines : Nat := 1500
+
+def countLinesChars (acc : Nat) (hasTail : Bool) : List Char → Nat
+  | [] => if hasTail then acc + 1 else acc
+  | '\n' :: rest => countLinesChars (acc + 1) false rest
+  | _ :: rest => countLinesChars acc true rest
+
+def sourceLineCount (source : String) : Nat :=
+  countLinesChars 0 false source.toList
+
+def admitPrimitivesModuleLines (source : String) : Except String Unit :=
+  let count := sourceLineCount source
+  if count ≤ maxPrimitivesModuleLines then
+    .ok ()
+  else
+    .error s!"primitives module exceeds {maxPrimitivesModuleLines}-line cap ({count} lines)"
+
+def admitPrimitivesModuleName (mod : Name) : Except String Unit :=
+  if AcornArtifacts.nameEq mod `AcornPrimitives then
+    .error "root module AcornPrimitives is forbidden in primitives package"
+  else if AcornArtifacts.nameIsPrefixOf `AcornPrimitives mod then
+    .ok ()
+  else
+    .error s!"primitives package module must live under AcornPrimitives.*: {mod}"
+
+def admitPrimitivesSection (command : Syntax) : Except String Unit :=
+  match command with
+  | .node _ kind args =>
+    if !AcornArtifacts.nameEq kind ``Parser.Command.section then
+      .ok ()
+    else
+      match args.toList with
+      | [header, _, _] =>
+        match header with
+        | .node _ headerKind headerArgs =>
+          if !AcornArtifacts.nameEq headerKind ``Parser.Command.sectionHeader then
+            .error s!"unexpected section header syntax {headerKind}"
+          else
+            match headerArgs.toList with
+            | [exposeOpt, _, _, _] =>
+              if isEmptyOptNode exposeOpt then
+                .ok ()
+              else
+                .error "blanket @[expose] section is forbidden in primitives package"
+            | _ => .error "malformed section header syntax"
+        | _ => .error "malformed section header syntax"
+      | _ => .error "malformed section syntax"
+  | _ => .ok ()
+
 structure AuditedModule where
   name : Name
   pkgName? : Option Name
@@ -529,6 +577,10 @@ partial def inspectCommandFor (ownerPkg? : Option Name) (owner : Name) (command 
   else if #[``Parser.Command.declaration, ``Parser.Command.namespace, ``Parser.Command.end,
       ``Parser.Command.section, ``Parser.Command.open, ``Parser.Command.variable,
       ``Parser.Command.moduleDoc, ``Parser.Command.eoi].contains kind then
+    if AcornModuleInventory.moduleTier? ownerPkg? owner == some .primitivesExec then
+      match admitPrimitivesSection command with
+      | .ok () => pure ()
+      | .error reason => reject owner reason
     inspectSyntaxFor ownerPkg? owner command
   else reject owner s!"unreviewed command {kind}"
 
@@ -625,6 +677,13 @@ def inspectSourceAt (parserEnv : Environment) (admitted : AcornArtifacts.Admitte
   let deferred := AcornModuleInventory.isDeferredHostAppModule owner
   let path : System.FilePath := mod.pkgDir / (owner.toString.replace "." "/" ++ ".lean")
   let source ← IO.FS.readFile path
+  if AcornModuleInventory.moduleTier? ownerPkg? owner == some .primitivesExec then
+    match admitPrimitivesModuleName owner with
+    | .ok () => pure ()
+    | .error reason => reject owner reason
+    match admitPrimitivesModuleLines source with
+    | .ok () => pure ()
+    | .error reason => reject owner reason
   let context := Parser.mkInputContext source path.toString
   let (header, initial, initialMessages) ← Parser.parseHeader context
   if initialMessages.hasErrors then reject owner "header parse failed"
@@ -722,6 +781,10 @@ def discoverLocalWorkspaceModules (ctx : AcornArtifacts.GuardContext) (rootTrack
             if (wp.tier == .contractsExec || wp.tier == .primitivesExec) &&
                 (quarantined mod || nativeBootstrap mod) then
               reject mod s!"quarantined or bootstrap module forbidden in pure package {dep.dirName}"
+            if wp.tier == .primitivesExec then
+              match admitPrimitivesModuleName mod with
+              | .ok () => pure ()
+              | .error reason => reject mod reason
             localExec := localExec.push entry
         else if wp.tier.isVerification then
           unless proofOwner mod do
@@ -1977,6 +2040,79 @@ private theorem selfCheck_package_tier_isolation_and_c4_baseline_isolation :
     importAllowedFor none `Entry.Candidate.V2 none `Acorn.Handcrafted.Agent = false ∧
     importAllowedFor none `Acorn.Candidate.V2 none `Entry.Candidate.V2 = false ∧
     importAllowedFor none `Acorn.Handcrafted.Agent none `Entry.Candidate.V2 = false := by
+  decide
+
+private theorem admitPrimitivesModuleLines_ok_iff (source : String) :
+    (admitPrimitivesModuleLines source).isOk = true ↔
+      sourceLineCount source ≤ maxPrimitivesModuleLines := by
+  unfold admitPrimitivesModuleLines
+  dsimp only
+  split <;> simp [Except.isOk, Except.toBool, *]
+
+private theorem selfCheck_primitives_boundaries :
+    importAllowedFor (some `«acorn-primitives») `AcornPrimitives.SwiftTd
+      (some `«acorn-contracts-exec») `AcornContracts.Encoding = true ∧
+    importAllowedFor (some `«acorn-primitives») `AcornPrimitives.SwiftTd
+      (some `«acorn-primitives») `AcornPrimitives.State = true ∧
+    importAllowedFor (some `«acorn-primitives») `AcornPrimitives.SwiftTd
+      none `Acorn.State = false ∧
+    importAllowedFor (some `«acorn-primitives») `AcornPrimitives.SwiftTd
+      (some `«acorn-worlds») `AcornWorlds.GridWorld = false ∧
+    importAllowedFor (some `«acorn-primitives») `AcornPrimitives.SwiftTd
+      none `Acorn.Handcrafted.Agent = false ∧
+    importAllowedFor (some `«acorn-primitives») `AcornPrimitives.SwiftTd
+      none `Std.Data.TreeMap.Lemmas = false ∧
+    importAllowedFor (some `«acorn-primitives») `AcornPrimitives.SwiftTd
+      (some `«acorn-contracts-verif») `AcornVerif.Kernel = false ∧
+    importAllowedFor (some `«acorn-primitives») `AcornPrimitives.SwiftTd
+      (some `mathlib) `Mathlib.Data.Nat.Basic = false ∧
+    (admitPrimitivesModuleName `AcornPrimitives).isOk = false ∧
+    (admitPrimitivesModuleName `Acorn.SwiftTd).isOk = false ∧
+    (admitPrimitivesModuleName `AcornPrimitives.SwiftTd).isOk = true ∧
+    sourceLineCount "" = 0 ∧
+    sourceLineCount "a\n" = 1 ∧
+    sourceLineCount "a\nb" = 2 ∧
+    sourceLineCount "a\nb\n" = 2 ∧
+    (admitPrimitivesSection (.node .none ``Parser.Command.section #[
+      .node .none ``Parser.Command.sectionHeader #[
+        .node .none nullKind #[.atom .none "@[", .atom .none "expose", .atom .none "]"],
+        .node .none nullKind #[.atom .none "public"],
+        .node .none nullKind #[],
+        .node .none nullKind #[]],
+      .atom .none "section",
+      .node .none nullKind #[]])).isOk = false ∧
+    (admitPrimitivesSection (.node .none ``Parser.Command.section #[
+      .node .none ``Parser.Command.sectionHeader #[
+        .node .none nullKind #[.atom .none "@[", .atom .none "expose", .atom .none "]"],
+        .node .none nullKind #[],
+        .node .none nullKind #[],
+        .node .none nullKind #[]],
+      .atom .none "section",
+      .node .none nullKind #[]])).isOk = false ∧
+    (admitPrimitivesSection (.node .none ``Parser.Command.section #[
+      .node .none ``Parser.Command.sectionHeader #[
+        .node .none nullKind #[],
+        .node .none nullKind #[.atom .none "public"],
+        .node .none nullKind #[],
+        .node .none nullKind #[]],
+      .atom .none "section",
+      .node .none nullKind #[]])).isOk = true ∧
+    (admitPrimitivesSection (.node .none ``Parser.Command.section #[
+      .node .none ``Parser.Command.sectionHeader #[
+        .node .none nullKind #[],
+        .node .none nullKind #[],
+        .node .none nullKind #[],
+        .node .none nullKind #[]],
+      .atom .none "section",
+      .node .none nullKind #[]])).isOk = true ∧
+    (admitPrimitivesSection (.node .none ``Parser.Command.section #[
+      .node .none ``Parser.Command.sectionHeader #[
+        .node .none nullKind #[],
+        .node .none nullKind #[.atom .none "public"],
+        .node .none nullKind #[],
+        .node .none nullKind #[]],
+      .atom .none "section",
+      .node .none nullKind #[.ident .none "".toRawSubstring `expose []]])).isOk = true := by
   decide
 
 end AcornBoundaryAudit

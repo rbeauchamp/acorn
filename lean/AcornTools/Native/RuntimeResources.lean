@@ -828,15 +828,15 @@ public def packageBudgetFor (bucket : ExecPackageBucket) (hostApps : Bool) : Pac
       maxTotalHeapObjects := 1200
       maxTotalHeapBytes := 28672 }
   | .primitivesExec =>
-    { maxFnIrOps := 1024
-      maxFnHeapObjects := 64
-      maxFnHeapBytes := 2048
+    { maxFnIrOps := 288
+      maxFnHeapObjects := 16
+      maxFnHeapBytes := 768
       maxFnClosureAllocs := 8
-      maxFnIndirectCalls := 12
-      maxFnBoxAllocs := 16
-      maxTotalIrOps := 48000
-      maxTotalHeapObjects := 2400
-      maxTotalHeapBytes := 65536 }
+      maxFnIndirectCalls := 8
+      maxFnBoxAllocs := 8
+      maxTotalIrOps := 32000
+      maxTotalHeapObjects := 1200
+      maxTotalHeapBytes := 32768 }
   | .candidateExec =>
     { maxFnIrOps := 1024
       maxFnHeapObjects := 64
@@ -865,9 +865,9 @@ public def packageBudgetFor (bucket : ExecPackageBucket) (hostApps : Bool) : Pac
         maxFnClosureAllocs := 16
         maxFnIndirectCalls := 12
         maxFnBoxAllocs := 16
-        maxTotalIrOps := 90000
-        maxTotalHeapObjects := 4800
-        maxTotalHeapBytes := 131072 }
+        maxTotalIrOps := 72000
+        maxTotalHeapObjects := 4096
+        maxTotalHeapBytes := 114688 }
 
 public inductive CodecRootKind where
   | transitive
@@ -1568,6 +1568,8 @@ public def auditLoaded (env : Environment) (loadModules entryModules : Array Nam
     throw (IO.userError "runtime resource: missing acorn-contracts-exec executing package")
   unless st.worldsStats.modules > 0 do
     throw (IO.userError "runtime resource: missing acorn-worlds executing package")
+  unless st.primitivesStats.modules > 0 do
+    throw (IO.userError "runtime resource: missing acorn-primitives executing package")
   unless st.baselineStats.modules > 0 do
     throw (IO.userError "runtime resource: missing root acorn executing package")
   let allBuckets : List (ExecPackageBucket × BucketStats) := [
@@ -1641,6 +1643,12 @@ private theorem selfCheck_c_correspondence_and_runtime_policy :
       "lean_io_as_task(a, b);").isOk = false ∧
     (checkModuleCRuntime .baselineExec `Acorn.Host.Control
       "lean_io_as_task(a, b);").isOk = true ∧
+    (checkModuleCRuntime .primitivesExec `AcornPrimitives.SwiftTd
+      "lean_alloc_ctor(0, 2, 0);").isOk = true ∧
+    (checkModuleCRuntime .primitivesExec `AcornPrimitives.SwiftTd
+      "lean_get_stdout();").isOk = false ∧
+    (checkModuleCRuntime .primitivesExec `AcornPrimitives.SwiftTd
+      "lean_task_spawn(a, b);").isOk = false ∧
     (checkModuleCRuntime .candidateExec `AcornCandidate.Sneaky
       "lean_task_spawn(a, b);").isOk = false ∧
     (checkModuleCRuntime .candidateExec `Entry.Candidate.V2
@@ -1799,6 +1807,10 @@ private theorem selfCheck_costedPure_and_scc_refusal :
     (classifyBucket true (some `«acorn-worlds») `AcornWorlds.Action).isOk = false ∧
     (classifyBucket false (some `«acorn-contracts-exec») `AcornContracts.Codec).toOption =
       some .contractsExec ∧
+    (classifyBucket false (some `«acorn-primitives») `AcornPrimitives.SwiftTd).toOption =
+      some .primitivesExec ∧
+    (classifyBucket true (some `«acorn-primitives») `AcornPrimitives.SwiftTd).isOk = false ∧
+    isPureCRuntimeModule .primitivesExec `AcornPrimitives.SwiftTd = true ∧
     (classifyBucket false (some `acorn) `Acorn.SwiftTd).isOk = false ∧
     (classifyBucket false (some `«unknown-pkg») `Foo).isOk = false ∧
     (classifyBucket false none `Acorn.State).isOk = false := by
