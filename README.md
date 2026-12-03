@@ -10,11 +10,11 @@ stated classes of big worlds ([mission contract](docs/mission-contract.md)),
 guided by the [Alberta Plan](https://arxiv.org/abs/2208.11173v3) and Rich Sutton's
 Options and Knowledge (OaK) architecture.
 
-- **Explore live today:** Run `./scripts/start.sh` to watch Acorn learn
-  continuously in a 1024 × 1024 tile world across a 13-goal curriculum using the
-  `ranked` *research profile* (a named bundle of agent mechanisms—pairing
-  hierarchical *options*, or temporally extended actions, with ranked learned
-  features, discounted rewards, and checkpointing).
+- **Explore live today:** Run `./scripts/start.sh` to watch an agent explore a
+  1024 × 1024 tile world across a 13-goal curriculum using the `ranked`
+  *research profile* (a named bundle of agent mechanisms—pairing hierarchical
+  *options*, or temporally extended actions, with ranked learned features,
+  discounted rewards, and checkpointing).
 - **Target worlds:** [ARC-AGI-3](https://docs.arcprize.org/) interactive games
   ([#71](https://github.com/rbeauchamp/acorn/issues/71)) and
   [Microduck](https://github.com/pollen-robotics/microduck) simulated biped scenes
@@ -67,7 +67,7 @@ after manual setup ([platform setup](docs/verification.md#platform-setup)).
 - **Stop / Start** in the browser pauses after the current attempt and resumes with
   compatible saved learner state. (A direct `acorn-viewer` launch starts stopped
   unless given `--start`—as `./scripts/start.sh` does—a Start request, or a saved
-  running state for the same child.)
+  running state for the same agent program.)
 - **Ctrl-C** in the launcher terminal finishes the current attempt and exits
   cleanly; run `./scripts/start.sh` again to reopen and resume.
 - **Clear** archives the run and prepares a fresh agent.
@@ -89,7 +89,7 @@ concealed-target grid-world class, worlds beyond the agent's capacity,
 [Microduck](https://github.com/pollen-robotics/microduck) simulated biped scenes
 ([Pollen Robotics](https://pollen-robotics.com/microduck/)), and continuing worlds
 with no restarts. The tile world in the viewer is the initial development
-environment rather than a target world. The later rung order and initial
+environment rather than a target world. The order after capacity and initial
 restricted-capacity configuration are working choices Acorn's owner can overrule
 ([the rungs after the first](docs/roadmap.md#the-rungs-after-the-first)); the
 [mission contract](docs/mission-contract.md) states the four formal contracts
