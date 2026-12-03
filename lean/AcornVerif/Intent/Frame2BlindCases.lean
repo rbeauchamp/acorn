@@ -300,6 +300,13 @@ private theorem freezeWindowAt_frozen_mem {I : Interface} (W : World I) (s₀ : 
     · have hkeq : k + 1 = tf := by omega
       rw [hkeq]
 
+private theorem isExternallyFrozen_mono {I : Interface} {env : ResourceEnvelope}
+    {cutoff fw₁ fw₂ : Nat} {A : Agent I} (hfw : fw₁ ≤ fw₂)
+    (h : IsExternallyFrozen env cutoff fw₁ A) :
+    IsExternallyFrozen env cutoff fw₂ A := by
+  obtain ⟨rival, hW, t, ht, wlen, hwlen, postPol, postLeg, hEq⟩ := h
+  exact ⟨rival, hW, t, ht, wlen, Nat.le_trans hwlen hfw, postPol, postLeg, hEq⟩
+
 private theorem mono_rival_same_action_at {I : Interface}
     (W₁ W₂ : World I) (s₁ : W₁.State) (s₂ : W₂.State)
     (tEval cutoff : Nat) (env : ResourceEnvelope) (R : Agent I)
@@ -1240,7 +1247,7 @@ def case2Task : RegretTask sigIface sigClass (trivialConstituents sigIface sigAg
   minHorizon := 7
   maxHorizon := 7
   cutoff := 2
-  freezeWindow := 1
+  freezeWindow := 0
   regret := sigRegret
   bound := fun _ => oneQuarter
   envelope := echoEnvelope
@@ -1377,7 +1384,7 @@ theorem c2 : frame2.Meets case2 := by
           (by rw [hstT 5, hstF 5]; rfl) (by rw [hstT 6, hstF 6]; rfl))
       · exact Bool.noConfusion hp
       · exact hsame (mono_rival_same_action_at (sigWorld false true) (sigWorld false false) 0 0 6 2
-          echoEnvelope (rival s) (by decide) (.inr (.inr hFr)) hpre
+          echoEnvelope (rival s) (by decide) (.inr (.inr (isExternallyFrozen_mono (by decide) hFr))) hpre
           (by rw [hstT 5, hstF 5]; rfl) (by rw [hstT 6, hstF 6]; rfl))
       · rw [heq]
         right
@@ -2004,6 +2011,241 @@ def case15PublicSolvers : PublicSolvers fin3Iface where
   Admissible _ := True
   solver _ := alwaysHedge15
 
+def otherFin3 (a b : Fin 3) : Fin 3 :=
+  ⟨(6 - a.val - b.val) % 3, Nat.mod_lt _ (by decide)⟩
+
+private theorem otherFin3_bij (π : Bijection (Fin 3)) :
+    otherFin3 (π.toFun ⟨0, by decide⟩) (π.toFun ⟨1, by decide⟩) = π.toFun ⟨2, by decide⟩ := by
+  have h01 : π.toFun ⟨0, by decide⟩ ≠ π.toFun ⟨1, by decide⟩ :=
+    fun h => Nat.noConfusion (congrArg Fin.val ((bij_eq_iff π _ _).mp h))
+  have h02 : π.toFun ⟨0, by decide⟩ ≠ π.toFun ⟨2, by decide⟩ :=
+    fun h => Nat.noConfusion (congrArg Fin.val ((bij_eq_iff π _ _).mp h))
+  have h12 : π.toFun ⟨1, by decide⟩ ≠ π.toFun ⟨2, by decide⟩ :=
+    fun h => absurd (congrArg Fin.val ((bij_eq_iff π _ _).mp h)) (by decide)
+  generalize π.toFun ⟨0, by decide⟩ = x0 at h01 h02 ⊢
+  generalize π.toFun ⟨1, by decide⟩ = x1 at h01 h12 ⊢
+  generalize π.toFun ⟨2, by decide⟩ = x2 at h02 h12 ⊢
+  rcases x0 with ⟨v0, hv0⟩
+  rcases x1 with ⟨v1, hv1⟩
+  rcases x2 with ⟨v2, hv2⟩
+  have hv0' : v0 = 0 ∨ v0 = 1 ∨ v0 = 2 := by omega
+  have hv1' : v1 = 0 ∨ v1 = 1 ∨ v1 = 2 := by omega
+  have hv2' : v2 = 0 ∨ v2 = 1 ∨ v2 = 2 := by omega
+  rcases hv0' with rfl | rfl | rfl <;>
+    rcases hv1' with rfl | rfl | rfl <;>
+    rcases hv2' with rfl | rfl | rfl <;>
+    first | exact absurd rfl h01 | exact absurd rfl h02 | exact absurd rfl h12 | exact Fin.ext (by unfold otherFin3; dsimp only)
+
+private theorem pickFin3_permute_singleton (π : Bijection (Fin 3)) (a : Fin 3) :
+    pickFin3 (NonemptyMask.permute π (singletonMask a)) = π.toFun a := by
+  unfold pickFin3
+  have hfun : (NonemptyMask.permute π (singletonMask a)).allow = fun x => x == π.toFun a := by
+    funext x
+    exact permute_singletonMask_allow π a x
+  rw [hfun]
+  apply pickFrom_singleton
+  rcases π.toFun a with ⟨v, hv⟩
+  have : v = 0 ∨ v = 1 ∨ v = 2 := by omega
+  rcases this with rfl | rfl | rfl <;> simp
+
+def case15CandAct (m : Fin 7 × Fin 3 × Fin 3 × Fin 3) (p : Percept fin3Iface) :
+    Fin 3 × (Fin 7 × Fin 3 × Fin 3 × Fin 3) :=
+  let step := m.1.val
+  let oRef := m.2.1
+  let a0 := m.2.2.1
+  let a2 := m.2.2.2
+  let a :=
+    if step = 6 then
+      if p.available.allow a0 then a0 else pickFin3 p.available
+    else pickFin3 p.available
+  let nextStep : Fin 7 := if h : step + 1 < 7 then ⟨step + 1, h⟩ else ⟨6, by decide⟩
+  let nextMem : Fin 7 × Fin 3 × Fin 3 × Fin 3 :=
+    if step = 0 then (nextStep, p.obs, a, ⟨0, by decide⟩)
+    else if step = 1 then (nextStep, oRef, a0, otherFin3 a0 a)
+    else if step = 3 then (nextStep, oRef, if p.obs == oRef then a0 else a2, a2)
+    else (nextStep, oRef, a0, a2)
+  (a, nextMem)
+
+def case15CandAgent : Agent fin3Iface where
+  Memory := Fin 7 × Fin 3 × Fin 3 × Fin 3
+  initial := (⟨0, by decide⟩, ⟨0, by decide⟩, ⟨0, by decide⟩, ⟨0, by decide⟩)
+  act := case15CandAct
+  legal m p := by
+    show p.available.allow (case15CandAct m p).1 = true
+    unfold case15CandAct
+    by_cases h6 : m.1.val = 6
+    · simp only [h6, ↓reduceIte]
+      by_cases ha : p.available.allow m.2.2.1 = true
+      · simp only [ha, ↓reduceIte]
+      · simp only [ha]; exact pickFin3_legal p.available
+    · simp only [h6, ↓reduceIte]; exact pickFin3_legal p.available
+
+def case15MemToNat (m : Fin 7 × Fin 3 × Fin 3 × Fin 3) : Nat :=
+  m.1.val * 27 + m.2.1.val * 9 + m.2.2.1.val * 3 + m.2.2.2.val
+
+def case15MemOfNat (n : Nat) : Option (Fin 7 × Fin 3 × Fin 3 × Fin 3) :=
+  if h : n < 189 then
+    let s := n / 27
+    let r1 := n % 27
+    let o := r1 / 9
+    let r2 := r1 % 9
+    some (⟨s, by omega⟩, ⟨o, by omega⟩, ⟨r2 / 3, by omega⟩, ⟨r2 % 3, by omega⟩)
+  else none
+
+private theorem case15MemToNat_lt (m : Fin 7 × Fin 3 × Fin 3 × Fin 3) :
+    case15MemToNat m < 189 := by
+  rcases m with ⟨⟨s, hs⟩, ⟨o, ho⟩, ⟨a, ha⟩, ⟨b, hb⟩⟩
+  unfold case15MemToNat
+  dsimp only
+  omega
+
+private theorem case15Mem_roundtrip (m : Fin 7 × Fin 3 × Fin 3 × Fin 3) :
+    case15MemOfNat (case15MemToNat m) = some m := by
+  rcases m with ⟨⟨s, hs⟩, ⟨o, ho⟩, ⟨a, ha⟩, ⟨b, hb⟩⟩
+  have hlt := case15MemToNat_lt (⟨s, hs⟩, ⟨o, ho⟩, ⟨a, ha⟩, ⟨b, hb⟩)
+  unfold case15MemOfNat
+  simp only [hlt, ↓reduceDIte, Option.some.injEq]
+  unfold case15MemToNat
+  dsimp only
+  refine Prod.ext (Fin.ext (by dsimp only; omega)) (Prod.ext (Fin.ext (by dsimp only; omega))
+    (Prod.ext (Fin.ext (by dsimp only; omega)) (Fin.ext (by dsimp only; omega))))
+
+private theorem case15Mem_canonical_u8 (b : UInt8) (m : Fin 7 × Fin 3 × Fin 3 × Fin 3)
+    (h : case15MemOfNat b.toNat = some m) : b = UInt8.ofNat (case15MemToNat m) := by
+  unfold case15MemOfNat at h
+  split at h
+  · rename_i hlt
+    simp only [Option.some.injEq] at h
+    subst h
+    have heq : case15MemToNat (⟨b.toNat / 27, by omega⟩, ⟨b.toNat % 27 / 9, by omega⟩,
+        ⟨b.toNat % 27 % 9 / 3, by omega⟩, ⟨b.toNat % 27 % 9 % 3, by omega⟩) = b.toNat := by
+      unfold case15MemToNat
+      dsimp only
+      omega
+    rw [heq]
+    exact UInt8.ofNat_toNat.symm
+  · cases h
+
+def case15Codec : MemoryCodec (Fin 7 × Fin 3 × Fin 3 × Fin 3) where
+  encode m := [UInt8.ofNat (case15MemToNat m)]
+  decode
+    | [] => none
+    | b :: rest => (case15MemOfNat b.toNat).map fun m => (m, rest)
+  maxBytes := 1
+  encodeWork := 1
+  decodeWork := 1
+  memoryBoundBytes := 1
+  roundtrip m rest := by
+    simp only [List.cons_append, List.nil_append]
+    have hlt : case15MemToNat m < 256 := Nat.lt_trans (case15MemToNat_lt m) (by decide)
+    have hto : (UInt8.ofNat (case15MemToNat m)).toNat = case15MemToNat m := by
+      simp [hlt]
+    rw [hto, case15Mem_roundtrip]
+    rfl
+  canonical bytes m rest h := by
+    cases bytes with
+    | nil => cases h
+    | cons b tl =>
+      cases hdec : case15MemOfNat b.toNat with
+      | none => simp [hdec] at h
+      | some m' =>
+        simp [hdec] at h
+        obtain ⟨rfl, rfl⟩ := h
+        rw [case15Mem_canonical_u8 b m' hdec]
+        rfl
+  bounded _ := Nat.le_refl 1
+
+private theorem case15Codec_within : CodecWithin echoEnvelope case15CandAgent :=
+  ⟨case15Codec, by show 1 ≤ 1; decide, by show 1 ≤ 4; decide, by show 1 ≤ 4; decide,
+    by show 1 ≤ 1; decide, by show 1 ≤ 1; decide⟩
+
+private theorem case15CandAct_step_plain (s : Fin 7) (hs0 : s.val ≠ 0) (hs1 : s.val ≠ 1)
+    (hs3 : s.val ≠ 3) (oRef a0 a2 : Fin 3) (p : Percept fin3Iface) :
+    (case15CandAct (s, oRef, a0, a2) p).2 =
+      (if h : s.val + 1 < 7 then ⟨s.val + 1, h⟩ else ⟨6, by decide⟩, oRef, a0, a2) := by
+  unfold case15CandAct
+  simp [hs0, hs1, hs3]
+
+private theorem case15Cand_jointTrace_6 (π : Bijection (Fin 3)) (σ : Bijection (Fin 3))
+    (key : Bool) :
+    (jointTrace π σ (case15World key) case15CandAgent 0 6).2 =
+      if key then ⟨0, by decide⟩ else ⟨2, by decide⟩ := by
+  let W' : World fin3Iface :=
+    { State := Nat
+      percept s := permutePercept π (relabelPercept σ ((case15World key).percept s))
+      step s _ := s + 1 }
+  have hp0 : pickFin3 (W'.percept 0).available = π.toFun ⟨0, by decide⟩ :=
+    pickFin3_permute_singleton π ⟨0, by decide⟩
+  have hp1 : pickFin3 (W'.percept 1).available = π.toFun ⟨1, by decide⟩ :=
+    pickFin3_permute_singleton π ⟨1, by decide⟩
+  have hst : ∀ t, stateAt W' case15CandAgent 0 t = t :=
+    natWorld_stateAt W'.percept case15CandAgent
+  have hm1 : memoryAt W' case15CandAgent 0 1 =
+      (⟨1, by decide⟩, σ.toFun ⟨0, by decide⟩, π.toFun ⟨0, by decide⟩, ⟨0, by decide⟩) := by
+    rw [memoryAt_succ]
+    change (case15CandAct case15CandAgent.initial (W'.percept 0)).2 = _
+    unfold case15CandAct case15CandAgent
+    simp only [↓reduceIte, hp0]
+    rfl
+  have hm2 : memoryAt W' case15CandAgent 0 2 =
+      (⟨2, by decide⟩, σ.toFun ⟨0, by decide⟩, π.toFun ⟨0, by decide⟩, π.toFun ⟨2, by decide⟩) := by
+    rw [memoryAt_succ, hm1, hst 1]
+    change (case15CandAct _ _).2 = _
+    unfold case15CandAct
+    have h10 : ¬ (1 : Nat) = 0 := by decide
+    have h16 : ¬ (1 : Nat) = 6 := by decide
+    simp only [h10, h16, ↓reduceIte, hp1, otherFin3_bij π]
+    rfl
+  have hm3 : memoryAt W' case15CandAgent 0 3 =
+      (⟨3, by decide⟩, σ.toFun ⟨0, by decide⟩, π.toFun ⟨0, by decide⟩, π.toFun ⟨2, by decide⟩) := by
+    rw [memoryAt_succ, hm2]
+    exact case15CandAct_step_plain ⟨2, by decide⟩ (by decide) (by decide) (by decide) _ _ _ _
+  have hobs3 : (W'.percept 3).obs =
+      σ.toFun (if key then ⟨0, by decide⟩ else ⟨2, by decide⟩) := rfl
+  have hbeq : ((W'.percept 3).obs == σ.toFun ⟨0, by decide⟩) = key := by
+    rw [hobs3, bij_beq]; cases key <;> decide
+  have hm4 : memoryAt W' case15CandAgent 0 4 =
+      (⟨4, by decide⟩, σ.toFun ⟨0, by decide⟩,
+        if key then π.toFun ⟨0, by decide⟩ else π.toFun ⟨2, by decide⟩,
+        π.toFun ⟨2, by decide⟩) := by
+    rw [memoryAt_succ, hm3, hst 3]
+    change (case15CandAct _ _).2 = _
+    unfold case15CandAct
+    have h30 : ¬ (3 : Nat) = 0 := by decide
+    have h31 : ¬ (3 : Nat) = 1 := by decide
+    simp only [h30, h31, ↓reduceIte, hbeq]
+    rfl
+  have hm5 : memoryAt W' case15CandAgent 0 5 =
+      (⟨5, by decide⟩, σ.toFun ⟨0, by decide⟩,
+        if key then π.toFun ⟨0, by decide⟩ else π.toFun ⟨2, by decide⟩,
+        π.toFun ⟨2, by decide⟩) := by
+    rw [memoryAt_succ, hm4]
+    exact case15CandAct_step_plain ⟨4, by decide⟩ (by decide) (by decide) (by decide) _ _ _ _
+  have hm6 : memoryAt W' case15CandAgent 0 6 =
+      (⟨6, by decide⟩, σ.toFun ⟨0, by decide⟩,
+        if key then π.toFun ⟨0, by decide⟩ else π.toFun ⟨2, by decide⟩,
+        π.toFun ⟨2, by decide⟩) := by
+    rw [memoryAt_succ, hm5]
+    exact case15CandAct_step_plain ⟨5, by decide⟩ (by decide) (by decide) (by decide) _ _ _ _
+  show π.invFun (actionAt W' case15CandAgent 0 6) = _
+  rw [actionAt_eq, hm6, hst 6]
+  have hall : ∀ x, (W'.percept 6).available.allow x = true := fun _ => rfl
+  change π.invFun (case15CandAct _ _).1 = _
+  unfold case15CandAct
+  dsimp only
+  simp only [↓reduceIte, hall]
+  cases key <;> simp only [Bool.false_eq_true, ↓reduceIte, π.leftInv]
+
+private theorem case15Regret_cand_zero (π : Bijection (Fin 3)) (σ : Bijection (Fin 3))
+    (key : Bool) (h : Nat) :
+    case15Regret key h (jointTrace π σ (case15World key) case15CandAgent 0) = 0 := by
+  unfold case15Regret
+  by_cases hlt : h < 7
+  · simp only [hlt, ↓reduceIte]
+  · simp only [hlt, ↓reduceIte]
+    rw [case15Cand_jointTrace_6 π σ key]
+    cases key <;> decide
+
 def case15Task : RegretTask fin3Iface case15Class (trivialConstituents fin3Iface alwaysHedge15) where
   Seed := Bool
   dist := boolUniformDist
@@ -2016,7 +2258,7 @@ def case15Task : RegretTask fin3Iface case15Class (trivialConstituents fin3Iface
   envelope := echoEnvelope
   publicSolvers := case15PublicSolvers
   naiveWiring := emptyWiring fin3Iface (trivialConstituents fin3Iface alwaysHedge15)
-  candidate := ⟨fun _ => alwaysHedge15, fun _ _ _ => 2⟩
+  candidate := ⟨fun _ => case15CandAgent, fun _ _ _ => 2⟩
 
 def case15 : Evaluation where
   iface := fin3Iface
@@ -2026,6 +2268,77 @@ def case15 : Evaluation where
   constituents := trivialConstituents fin3Iface alwaysHedge15
   harnessStep i A s m := closedLoopStep (case15Class.world i) A s m
   regime := .expectedRegret case15Task
+
+theorem c15_candidate_regret_zero (key : Bool) (h : Nat) :
+    boolUniformDist.expect (fun _ =>
+      case15Regret key h (traceOf (case15World key) case15CandAgent 0)) = 0 := by
+  refine expect_zero_of_all_zero boolUniformDist _ fun _ _ => ?_
+  have hz := case15Regret_cand_zero (Bijection.id (Fin 3)) (Bijection.id (Fin 3)) key h
+  rwa [jointTrace_id] at hz
+
+theorem c15_other_clauses :
+    outerClosedLoop.holds case15 ∧
+    cutoffBeforeHorizon.holds case15 ∧
+    regimeWellFormed.holds case15 ∧
+    candidateWithinEnvelope.holds case15 ∧
+    candidateMeetsTask.holds case15 ∧
+    compositionalBaselinesDistinct.holds case15 ∧
+    compositionalNonDecomposable.holds case15 ∧
+    compositionalNonFactorized.holds case15 ∧
+    jointNonInterference.holds case15 := by
+  refine ⟨fun _ _ _ _ => rfl, ⟨by decide, by decide, by decide⟩, ⟨?_, ?_, ?_⟩,
+    fun _ => ⟨case15Codec_within, fun _ _ => by show 2 ≤ 4; decide⟩, ?_,
+    fun h => Scope.noConfusion h, fun h => Scope.noConfusion h, fun h => Scope.noConfusion h, ?_⟩
+  · intro key h tr
+    dsimp only [case15, case15Task]
+    unfold case15Regret
+    split
+    · exact Rat.le_refl
+    · dsimp only
+      split
+      · decide
+      · split <;> decide
+  · intro key h hh tr₁ tr₂ heq
+    dsimp only [case15, case15Task] at hh ⊢
+    unfold case15Regret
+    rw [heq 6 (by omega)]
+  · intro first second hw _ h tr
+    have hEq : first = second := by
+      have hno2 : ¬ ∃ s : (case15World true).State,
+          ((case15World true).percept s).obs = ⟨2, by decide⟩ := by
+        rintro ⟨s, hs⟩
+        dsimp only [case15World] at hs
+        split at hs
+        · exact absurd (congrArg Fin.val hs) (by decide)
+        · split at hs
+          · exact absurd (congrArg Fin.val hs) (by decide)
+          · split at hs
+            · exact absurd (congrArg Fin.val hs) (by decide)
+            · split at hs <;> exact absurd (congrArg Fin.val hs) (by decide)
+      cases first <;> cases second
+      · rfl
+      · exact False.elim (hno2 (probe_world_eq
+          (fun (W : World fin3Iface) => ∃ s : W.State, (W.percept s).obs = ⟨2, by decide⟩)
+          hw ⟨(3 : Nat), rfl⟩))
+      · exact False.elim (hno2 (probe_world_eq
+          (fun (W : World fin3Iface) => ∃ s : W.State, (W.percept s).obs = ⟨2, by decide⟩)
+          hw.symm ⟨(3 : Nat), rfl⟩))
+      · rfl
+    subst hEq
+    rfl
+  · intro key h _
+    show boolUniformDist.expect (fun _ =>
+      case15Regret key h (traceOf (case15World key) case15CandAgent 0)) ≤ oneHalf
+    rw [c15_candidate_regret_zero key h]
+    decide
+  · intro π σ key h _
+    have h0 : boolUniformDist.expect (fun _ =>
+        case15Regret key h (jointTrace π σ (case15World key) case15CandAgent 0)) = 0 :=
+      expect_zero_of_all_zero boolUniformDist _ fun _ _ => case15Regret_cand_zero π σ key h
+    show boolUniformDist.expect (fun _ =>
+        case15Regret key h (jointTrace π σ (case15World key) case15CandAgent 0)) ≤ oneHalf
+    rw [h0]
+    decide
 
 theorem c15 : ¬ frame2.Meets case15 := by
   intro hm

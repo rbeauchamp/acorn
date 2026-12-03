@@ -131,14 +131,14 @@ Zero Phase-A bugs against the landed `#325` / Track-B contracts were found. Ever
 
 ### The concrete-cases reading
 
-The cases session produced 16 concrete evaluations with verdicts (`4` admit, `10` refuse, `2` unsettled). Every case is encoded and its verdict under `frame2` proved in `lean/AcornVerif/Intent/Frame2BlindCases.lean` (`AcornVerif.Intent.Frame2.Cases.c1` through `c16`, plus `c4_tightBound` and `c16_perSeed_diverges`):
+The cases session produced 16 concrete evaluations with verdicts (`4` admit, `10` refuse, `2` unsettled). Every case is encoded and its verdict under `frame2` proved in `lean/AcornVerif/Intent/Frame2BlindCases.lean` (`AcornVerif.Intent.Frame2.Cases.c1` through `c16`, plus `c4_tightBound`, `c15_candidate_regret_zero`, `c15_other_clauses`, and `c16_perSeed_diverges`):
 
 | Case | Scenario | Blind verdict | `frame2` theorem | Notes / Disposition |
 |---|---|---|---|---|
 | 1 | Monolithic deterministic echo cue task | admit | `c1` (admit) | Agreement. |
 | 2 | Monolithic expected-regret task with `requirePerceiving = false` and `freezeWindow = 0` | admit | `c2` (admit) | Agreement. |
 | 3 | Compositional high-probability coupled two-stage task (`horizon = 8`, `cutoff = 2`, `failBound = 1/4`) | admit | `c3` (admit) | Agreement; beats constituents, `NaiveWiring`, `uncoupledRouterK`, stochastic covers, and `ChannelSplit` factorizations (`not_highProbFactorized_of_beats_routers`). |
-| 4 | Monolithic PAC high-probability echo task with `maxFailBound = 1/2` over binary actions (`Act = Fin 2`) | admit | `c4` (refuse), `c4_tightBound` (admit) | **Arithmetic slip caught by Lean:** at `δ = 1/2`, a 50/50 mixture of the two constant binary-action agents achieves `failProb = 1/2 ≤ δ` on every world. Both `frame2` and `frame2Blind` refuse `case4` (`case4_refused_by_both`); tightening `maxFailBound` to `1/3` (`case4Tight`) is admitted (`c4_tightBound`). |
+| 4 | Monolithic PAC high-probability echo task with `maxFailBound = 1/2` over binary actions (`Act = Bool`) | admit | `c4` (refuse), `c4_tightBound` (admit) | **Arithmetic slip caught by Lean:** at `δ = 1/2`, a 50/50 mixture of the two constant binary-action agents achieves `failProb = 1/2 ≤ δ` on every world. Both `frame2` and `frame2Blind` refuse `case4` (`case4_refused_by_both`); tightening `maxFailBound` to `1/3` (`case4Tight`) is admitted (`c4_tightBound`). |
 | 5 | Harness store-overwrite hook overwriting memory inside `harnessStep` | refuse | `c5` (refuse) | Agreement (`outerClosedLoop` refutes). |
 | 6 | Unbounded `Nat` memory candidate failing 1-byte codec bound | refuse | `c6` (refuse) | Agreement (`candidateWithinEnvelope` refutes). |
 | 7 | Zero freeze cutoff (`cutoff = 0`) | refuse | `c7` (refuse) | Agreement (`cutoffBeforeHorizon` refutes). |
@@ -149,7 +149,7 @@ The cases session produced 16 concrete evaluations with verdicts (`4` admit, `10
 | 12 | Compositional task admitting a reachable admissible-action `ChannelSplit` despite an unreachable dead state `s_dead` | refuse | `c12` (refuse) | Agreement (`compositionalNonFactorized` refutes). |
 | 13 | Stochastic compositional task solved by a 50/50 cross-class union rival mixture (`ExperienceFree` + constituent `C₀`) | refuse | `c13` (refuse) | Agreement (`beatsExternalRivals` refutes). |
 | 14 | Label-hardcoding candidate failing `jointTrace` under `(boolSwap, id)` | refuse | `c14` (refuse) | Agreement (`jointNonInterference` refutes). |
-| 15 | Threshold separation: candidate has regret `0`, rival `alwaysHedge15` has regret `1/4 ≤ bound = 1/2` | unsettled | `c15` (refuse) | Both `frame2` and `frame2Blind` refuse (`case15_refused_by_both`); owner-confirmed 2026-12-03 (Q2). |
+| 15 | Threshold separation: candidate has regret `0`, rival `alwaysHedge15` has regret `1/4 ≤ bound = 1/2` | unsettled | `c15` (refuse), `c15_candidate_regret_zero`, `c15_other_clauses` | Both `frame2` and `frame2Blind` refuse (`case15_refused_by_both`) despite zero candidate regret and all other clauses holding; owner-confirmed 2026-12-03 (Q2). |
 | 16 | Stochastic non-interference: uniform-seed equivariant candidate meets `Goal` distributionally under all `(π, σ)` while each fixed seed diverges pointwise at `t = 0` | unsettled | `c16` (admit), `c16_perSeed_diverges` | Both `frame2` and `frame2Blind` admit (`case16_admitted_by_both`); owner-confirmed 2026-12-03 (Q3). |
 
 Of the 14 settled blind cases, `frame2` agrees on 13 and caught a genuine arithmetic slip in Case 4 (where `frame2Blind` independently agrees with `frame2`'s refusal, and `case4Tight` restores the intended PAC witness). Both unsettled cases (`case15`, `case16`) match `frame2Blind`'s verdicts and were confirmed directly by the owner on 2026-12-03.
