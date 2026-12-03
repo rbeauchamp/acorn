@@ -1102,11 +1102,10 @@ private theorem obgdEffectiveStep64_core (alpha : UnitRate32) (kappa : ObGDKappa
 
 section ObGD
 variable (alpha : UnitRate32) (kappa : ObGDKappa32) (delta : Binary32) (traceL1 : Binary64)
-variable (hTraceFin : traceL1.Finite) (hTrace0 : 0 ≤ numerical64 traceL1)
-variable (hTraceHi : numerical64 traceL1 ≤ (2 : ℚ) ^ (164 : Int))
-include hTraceFin hTrace0 hTraceHi
 
-theorem obgdEffectiveStep64_finite_and_bounds :
+theorem obgdEffectiveStep64_finite_and_bounds
+    (hTraceFin : traceL1.Finite) (hTrace0 : 0 ≤ numerical64 traceL1)
+    (hTraceHi : numerical64 traceL1 ≤ (2 : ℚ) ^ (164 : Int)) :
     let step64 := obgdEffectiveStep64 alpha.value kappa.value delta traceL1
     step64.Finite ∧ 0 ≤ numerical64 step64 ∧
       numerical64 step64 ≤ numerical32 alpha.value := by
@@ -1118,7 +1117,9 @@ theorem obgdEffectiveStep64_finite_and_bounds :
     exact ⟨zero64_finite, by rw [zero64_numerical],
       by rw [zero64_numerical]; exact (unitRate32_bounds alpha).1⟩
 
-theorem obgdEffectiveStep_finite_and_bounds :
+theorem obgdEffectiveStep_finite_and_bounds
+    (hTraceFin : traceL1.Finite) (hTrace0 : 0 ≤ numerical64 traceL1)
+    (hTraceHi : numerical64 traceL1 ≤ (2 : ℚ) ^ (164 : Int)) :
     let step32 := obgdEffectiveStep alpha kappa delta traceL1
     step32.Finite ∧ 0 ≤ numerical32 step32 ∧
       numerical32 step32 ≤ numerical32 alpha.value := by
@@ -1138,14 +1139,18 @@ theorem obgdEffectiveStep_finite_and_bounds :
     conv_rhs => rw [← roundNearestEven_binary32_self alpha.value alpha.legal.1]
     exact roundNearestEven_mono Format.binary32 (Rat.cast_le.mpr h64.2.2)
 
-theorem obgdEffectiveStep64_overshoot_plus_one (hDeltaFin : delta.Finite) :
+theorem obgdEffectiveStep64_overshoot_plus_one
+    (hTraceFin : traceL1.Finite) (hTrace0 : 0 ≤ numerical64 traceL1)
+    (hTraceHi : numerical64 traceL1 ≤ (2 : ℚ) ^ (164 : Int)) (hDeltaFin : delta.Finite) :
     ((numerical64 (obgdEffectiveStep64 alpha.value kappa.value delta traceL1) : ℚ) : ℝ) *
       ((numerical32 kappa.value : ℝ) * |(numerical32 delta : ℝ)| *
         ((numerical64 traceL1 : ℝ) + 1)) ≤
       (1 + (2 : ℝ) ^ (-49 : Int)) * (numerical32 alpha.value : ℝ) :=
   (obgdEffectiveStep64_core alpha kappa delta traceL1 hDeltaFin hTraceFin hTrace0 hTraceHi).2.2.2
 
-theorem obgdEffectiveStep64_overshoot (hDeltaFin : delta.Finite) :
+theorem obgdEffectiveStep64_overshoot
+    (hTraceFin : traceL1.Finite) (hTrace0 : 0 ≤ numerical64 traceL1)
+    (hTraceHi : numerical64 traceL1 ≤ (2 : ℚ) ^ (164 : Int)) (hDeltaFin : delta.Finite) :
     ((numerical64 (obgdEffectiveStep64 alpha.value kappa.value delta traceL1) : ℚ) : ℝ) *
       ((numerical32 kappa.value : ℝ) * |(numerical32 delta : ℝ)| *
         (numerical64 traceL1 : ℝ)) ≤
@@ -1160,7 +1165,10 @@ theorem obgdEffectiveStep64_overshoot (hDeltaFin : delta.Finite) :
         ((numerical64 traceL1 : ℝ) + 1) := by
     nlinarith [mul_nonneg hK0 (abs_nonneg (numerical32 delta : ℝ))]
   exact le_trans (mul_le_mul_of_nonneg_left hLe (Rat.cast_nonneg.mpr h.2.1)) h.2.2.2
-private theorem obgd_scale_overshoot (factor : ℝ) (hDeltaFin : delta.Finite) (hF0 : 0 ≤ factor)
+private theorem obgd_scale_overshoot
+    (hTraceFin : traceL1.Finite) (hTrace0 : 0 ≤ numerical64 traceL1)
+    (hTraceHi : numerical64 traceL1 ≤ (2 : ℚ) ^ (164 : Int))
+    (factor : ℝ) (hDeltaFin : delta.Finite) (hF0 : 0 ≤ factor)
     (hLe : (numerical32 (obgdEffectiveStep alpha kappa delta traceL1) : ℝ) ≤
       factor * (numerical64 (obgdEffectiveStep64 alpha.value kappa.value delta traceL1) : ℝ)) :
     ((numerical32 (obgdEffectiveStep alpha kappa delta traceL1) : ℚ) : ℝ) *
@@ -1179,7 +1187,9 @@ private theorem obgd_scale_overshoot (factor : ℝ) (hDeltaFin : delta.Finite) (
   have h2 := mul_le_mul_of_nonneg_left hOver hF0
   linarith
 
-theorem obgdEffectiveStep_overshoot_unconditional (hDeltaFin : delta.Finite) :
+theorem obgdEffectiveStep_overshoot_unconditional
+    (hTraceFin : traceL1.Finite) (hTrace0 : 0 ≤ numerical64 traceL1)
+    (hTraceHi : numerical64 traceL1 ≤ (2 : ℚ) ^ (164 : Int)) (hDeltaFin : delta.Finite) :
     ((numerical32 (obgdEffectiveStep alpha kappa delta traceL1) : ℚ) : ℝ) *
       ((numerical32 kappa.value : ℝ) * |(numerical32 delta : ℝ)| *
         (numerical64 traceL1 : ℝ)) ≤
@@ -1193,7 +1203,9 @@ theorem obgdEffectiveStep_overshoot_unconditional (hDeltaFin : delta.Finite) :
   rw [obgdEffectiveStep, narrow_roundNearestEven _ h64.1 h32.1]
   exact roundNearestEven32_le_two_mul _ (Rat.cast_nonneg.mpr h64.2.1)
 
-theorem obgdEffectiveStep_overshoot_normal (hDeltaFin : delta.Finite)
+theorem obgdEffectiveStep_overshoot_normal
+    (hTraceFin : traceL1.Finite) (hTrace0 : 0 ≤ numerical64 traceL1)
+    (hTraceHi : numerical64 traceL1 ≤ (2 : ℚ) ^ (164 : Int)) (hDeltaFin : delta.Finite)
     (hNormal : (2 : ℝ) ^ (-126 : Int) ≤
       (numerical64 (obgdEffectiveStep64 alpha.value kappa.value delta traceL1) : ℝ)) :
     ((numerical32 (obgdEffectiveStep alpha kappa delta traceL1) : ℚ) : ℝ) *
@@ -1223,7 +1235,9 @@ theorem obgdEffectiveStep_overshoot_normal (hDeltaFin : delta.Finite)
   exact le_trans hScaled
     (mul_le_mul_of_nonneg_right hFactor (Rat.cast_nonneg.mpr (unitRate32_bounds alpha).1))
 
-theorem obgdSignedScale64_finite :
+theorem obgdSignedScale64_finite
+    (hTraceFin : traceL1.Finite) (hTrace0 : 0 ≤ numerical64 traceL1)
+    (hTraceHi : numerical64 traceL1 ≤ (2 : ℚ) ^ (164 : Int)) :
     (obgdSignedScale64 alpha kappa delta traceL1).Finite := by
   unfold obgdSignedScale64
   by_cases hDF : delta.Finite
