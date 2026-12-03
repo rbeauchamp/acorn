@@ -767,7 +767,7 @@ manifest-lock, 5-artifact `module` closure, and proof/tooling package isolation
 semantic route, closure, and self tail-jump admission runs through
 `lean/AcornTools/Native/IRCheck.lean` (`AcornNativeIRCheck`) over typed domain
 shards in `lean/AcornTools/Native/Routes/*.lean` (including
-`lean/AcornTools/Native/Routes/Codecs.lean`, adding 19 ordered IR+C codec/wire
+`lean/AcornTools/Native/Routes/Codecs.lean`, adding 21 ordered IR+C codec/wire
 routes and 7 bounded codec/wire self tail-jump checks, aggregated by
 `lean/AcornTools/Native/Routes.lean` and verified fail-closed for shard
 completeness via `AcornModuleInventory.checkShardsCoveredPure`): walking
@@ -850,7 +850,7 @@ rule in `lean/AcornTools/Boundary/Audit.lean`) and concurrency-owner
 allowlists, a global ban on panic/debug/sharecommon/ptr-addr C primitives, and
 total direct-call Kosaraju mutual-recursion SCC detection (both across shared
 package graphs and inside each individually loaded *Entry* module) against a
-closed exact-set allowlist, audits a 46-entry Layer 0A codec, wire, checkpoint,
+closed exact-set allowlist, audits a 51-entry Layer 0A codec, wire, checkpoint,
 and transport IR+C root inventory (`codecRoots`), and runs
 `auditCostedClosedSubset` across every executing declaration (including every
 individually loaded *Entry* and *Entry.Candidate* module, excluding only
@@ -1176,7 +1176,7 @@ deliverables. Any other finding, an unreviewed awaiting-implementation declarati
 or altered reason, a listed awaiting name that is no declared deliverable or lacks
 its awaiting declaration, and a listed deliverable that gains an implementation
 each fail it, and the checks refuse a project that declares no
-deliverable. The awaiting list matches the three declared awaiting records in
+deliverable. The awaiting list matches the four declared awaiting records in
 `lean/AcornVerif/Intent/Implementations.lean`:
 `AcornVerif.Intent.Implementations.hashAwaiting` for the hash record's
 deliverable, whose implementation proof for `Rng.hash2` and `Rng.hash3`
@@ -1186,13 +1186,17 @@ before running via the synthetic witness `AcornVerif.Intent.Hash.o2Model` in
 model and is not `Rng.hash2` or `Rng.hash3`),
 `AcornVerif.Intent.Implementations.worldInterfaceAwaiting` for the deliverable of
 the intent record of contract 1 of the mission contract, the interface every world
-meets, whose proof rbeauchamp/acorn#213 tracks, and
+meets, whose proof rbeauchamp/acorn#213 tracks,
 `AcornVerif.Intent.Implementations.oneStreamAwaiting` for the deliverable of the
 intent record of contract 3, the invariants of learning from one stream, whose
-proof rbeauchamp/acorn#215 tracks; it was decided on the owner's
-behalf by the agent supervising Acorn's research on 2026-11-03, since the intent-first method
+proof rbeauchamp/acorn#215 tracks, and
+`AcornVerif.Intent.Implementations.frame2Awaiting` for the deliverable of the
+owner-confirmed Layer-0 Frame-2 evaluation record (`AcornVerif.Intent.Decisions.frame2Deliverable`,
+checked by `AcornVerif.Intent.Required.frame2Required`), whose executing
+Milestone-4 candidate proof rbeauchamp/acorn#327 tracks; it was decided on the owner's
+behalf by the agent supervising Acorn's research on 2026-11-03 (and extended on 2026-12-03 upon owner confirmation of Frame 2), since the intent-first method
 confirms a record before its implementation exists, and remains closed and
-reviewed in `lean/AcornTools/Intent.lean` until each proof lands. Contracts 1 and 3 compare against their
+reviewed in `lean/AcornTools/Intent.lean` until each proof lands. Contracts 1, 3, and Frame 2 compare against their
 committed blind records in both directions, while the two earlier pilot records
 (`AcornVerif.Intent.Required.dayRequired` and `AcornVerif.Intent.Required.hashRequired`)
 use concrete-case comparisons because the pilot predated committed blind records.
@@ -1207,7 +1211,7 @@ theorems `AcornVerif.Intent.DayCycle.payAndAct_spends` and
 `AcornVerif.Intent.DayCycle.observe_day` checked by
 `AcornVerif.Intent.Required.dayRequired`), keeping `AcornVerif` model records out
 of executing modules and leaving `lean/AcornVerif/Intent/OwnersLog.lean` untouched.
-`lean/AcornVerif/Intent/Executions.lean` binds `acorn-core` to all four deliverables
+`lean/AcornVerif/Intent/Executions.lean` binds `acorn-core` to all five deliverables
 and `world-native` to `dayDeliverable` and `hashDeliverable`, so the strict
 execution check verifies compiled-IR reachability of `Acorn.Host.World.dayPhase`
 from `main` in both `acorn-core` and `world-native`, while the remaining selected
@@ -1220,7 +1224,7 @@ and `microduck-host`)—are explicitly listed in the closed exemption allowlist 
 `lean/AcornTools/Intent.lean`. That the modules and executables Lake lists are all
 those of the package, and that `AcornVerif.Intent.Implementations.dayView` and the
 compiler faithfully reflect executing behaviour, are trusted; implementation
-correspondence and compiled-IR reachability for the three awaiting deliverables
+correspondence and compiled-IR reachability for the four awaiting deliverables
 remain unchecked until their proofs land. Each check runs under a
 `2,000,000` heartbeat budget in Lean's unit
 of a thousand (ten times Lean's `200,000` per-declaration default) because
@@ -2014,13 +2018,13 @@ The hot claim of `lean/` is the modules of the default targets of
 `lean/lakefile.lean` and every module of the package that their imports reach.
 The default targets are the libraries Acorn, AcornVerif, NativeApp, Bootstrap
 and AcornDocument. Together with the extracted local packages under `packages/`
-(`packages/acorn-contracts-exec/`, whose 27 Init-only modules in
+(`packages/acorn-contracts-exec/`, whose 28 Init-only modules in
 `packages/acorn-contracts-exec/AcornContracts/` are verified by `REGULA_FULL`,
 `packages/acorn-contracts-verif/`, whose 33 Layer-0B proof, bridge, Frame-2,
 comparator, composition, wire-codec, and IEEE-754 rounding modules in
 `packages/acorn-contracts-verif/AcornContractsVerif/` are verified by
 `packages/acorn-contracts-verif/`'s own `lake lint` proof verdict and reached
-transitively in `lean/`'s claim cone, `packages/acorn-worlds/`, whose 21 pure
+transitively in `lean/`'s claim cone, `packages/acorn-worlds/`, whose 22 pure
 world and Microduck protocol modules
 in `packages/acorn-worlds/AcornWorlds/` — including the five pure Microduck
 modules Action, Bridge, Decimal, Sensing, and Wire under
@@ -2266,7 +2270,7 @@ trusted base: pre-build parser admission narrows the source surface before Lake
 runs, while full host isolation against hostile elaborator code still requires
 an OS sandbox for untrusted submissions, and hosted multi-package inversion
 (checking `AcornVerif.Targets` type equality and transitive C-flag/float audits
-across separate packages) remains planned under `#325`.
+across separate packages) remains planned for Layer-2 candidate triage (`#328` and `#329`).
 
 ### Public binary wire protocol and capability lockdown
 
