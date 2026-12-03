@@ -242,12 +242,13 @@ process-global mutable state within a batch remains an explicit upstream trust
 assumption documented in
 [verification](verification.md#build-and-source-inventory). Enforce explicit
 hard ceilings on every check, step, and job in `scripts/gate.sh` and
-`.github/workflows/verify.yml`, plus the hosted workflow's fail-closed
-wall-clock bloat budget ceiling
+`.github/workflows/verify.yml`, plus the hosted workflow's fail-closed Acorn
+critical-path compute bloat budget ceiling
 ([verification](verification.md#build-and-source-inventory)), and emit
-`$GITHUB_STEP_SUMMARY` phase timings alongside `::warning::` budget alerts so
-CI duration regressions surface and fail closed immediately without skipping,
-narrowing, or weakening the checked properties.
+`$GITHUB_STEP_SUMMARY` provisioning/setup, compute, and informational total wall
+timings alongside `::warning::` budget and runner-setup alerts so CI duration
+and runner-provisioning regressions surface and compute bloat fails closed
+immediately without skipping, narrowing, or weakening the checked properties.
 
 Apply the [proof-first policy](../AGENTS.md#correct-by-construction) to correctness
 and resource claims. Pure analysis definitions state contracts over explicit

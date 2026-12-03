@@ -1,8 +1,16 @@
 # Verification
 
-This guide describes Acorn's compiler, proof and execution checks. Each theorem
-states the property and assumptions it checks. For installation and a first run,
-start with the [README](../README.md#start-with-the-live-viewer).
+Before any change enters Acorn, an automated proof-and-build inspector checks
+every piece of code and mathematics from scratch—like a flight-readiness
+checklist that verifies both the aircraft's blueprints and every bolt before
+takeoff. That strictness is what lets Acorn pursue continual learning and
+planning under [MISSION.md](../MISSION.md) (building toward Rich Sutton's
+Alberta Plan and Options and Knowledge, or OaK, architecture) without silently
+drifting away from proved guarantees or letting build and proof times bloat.
+This guide explains those compiler, proof, and execution checks in plain terms
+first and then in full technical detail; each theorem states the exact property
+and assumptions it checks. For installation and a first run, start with the
+[README](../README.md#start-with-the-live-viewer).
 
 Run `./scripts/verify.sh` in the actual Git checkout after provisioning the pinned
 Lean, Mathlib, Regula and lean-intent dependencies, ShellCheck `0.11.0`,
@@ -52,14 +60,38 @@ and does not change the global Xcode selection or Lean default toolchain.
 
 The [verification workflow](../.github/workflows/verify.yml) runs the
 [merge gate](#build-and-source-inventory) as a three-phase multi-job DAG
-(Phase 1 build, Phase 2 parallel checks job plus 6-shard Regula and 8-shard
-`no-comments` fan-out, and Phase 3 gate aggregation) when a pull request is
-opened or reopened and at every push to it, and at no other time, on GitHub's
-standard free 4-vCPU `ubuntu-24.04` x64 image. It installs no
-system package: it admits by name the packages that image provides (including jq and zstd), overlaps pinned elan installation (verified by archive SHA-256 with bounded retry resilience) and `elan toolchain install` with anonymous read-only restoration of immutable SHA-256-pinned GHCR dependency packages (`acorn-mathlib-cone`, `regula-build:v0.17.3`, and `lean-intent-build:v0.5.0`, pinned in `lean/ci-packages.pin` and restored by `scripts/ci-packages.sh` `restore-ci-deps` onto materialized locked Git checkouts), read-only restoration of Sigstore-attested `acorn-main-base` build artifacts for the merge-base commit (`scripts/ci-packages.sh` `restore-main-base`, excluding the pull request's dirty cone and `NativeApp.Build`'s reverse-import closure and falling back automatically to a cold build on any miss, attestation failure, or `DIRTY=ALL`), and SHA-256-verified `no-comments` and ShellCheck (`0.11.0`, `scripts/shellcheck.pin`) provisioning into `lean/.lake/packages`, then runs `./scripts/gate.sh provision` to verify the workspace and tool targets. Every workflow step
-that reaches the network, every check step, and every job each carry an explicit time limit, so a stalled download or a
-duration regression fails promptly. The workflow uses no GitHub Actions cache and writes nothing to any registry: pull requests remain strictly read-only, run-scoped build artifacts and shard receipts pass between phases via SHA-256-verified workflow artifacts bound to the run and exact head commit, and every external restore fails closed to cold provisioning and cold compilation. Automatic local setup supports macOS and
-Ubuntu/Debian Linux and delegates pinned ShellCheck (`0.11.0`, `scripts/shellcheck.pin`) provisioning to `scripts/shellcheck.sh`, installing into `lean/.lake/packages` without modifying existing user or system ShellCheck binaries.
+(Phase 1 build, Phase 2 parallel checks job plus 4-shard Regula and 4-shard
+`no-comments` fan-out—9 Phase 2 runners in total—and Phase 3 gate aggregation)
+when a pull request is opened or reopened and at every push to it, and at no
+other time, on GitHub's standard free 4-vCPU `ubuntu-24.04` x64 image. It
+installs no system package: it admits by name the packages that image provides
+(including jq and zstd), overlaps pinned elan installation (verified by archive
+SHA-256 with bounded retry resilience) and `elan toolchain install` (bounded by
+a 90-second per-attempt stall timeout with partial-state cleanup on retry) with
+anonymous read-only restoration of immutable SHA-256-pinned GHCR dependency
+packages (`acorn-mathlib-cone`, `regula-build:v0.17.3`, and
+`lean-intent-build:v0.5.0`, pinned in `lean/ci-packages.pin` and restored by
+`scripts/ci-packages.sh` `restore-ci-deps --role ...` onto materialized locked
+Git checkouts, skipping redundant tool-binary pulls on roles that receive
+Phase 1 library artifacts), read-only restoration of Sigstore-attested
+`acorn-main-base` build artifacts for the merge-base commit
+(`scripts/ci-packages.sh` `restore-main-base`, excluding the pull request's
+dirty cone and `NativeApp.Build`'s reverse-import closure and falling back
+automatically to a cold build on any miss, attestation failure, or
+`DIRTY=ALL`), and SHA-256-verified `no-comments` and ShellCheck (`0.11.0`,
+`scripts/shellcheck.pin`) provisioning into `lean/.lake/packages`, then runs
+`./scripts/gate.sh provision` to verify the workspace and tool targets. Every
+workflow step that reaches the network, every check step, and every job each
+carry an explicit time limit, so a stalled download or a duration regression
+fails promptly. The workflow uses no GitHub Actions cache and writes nothing to
+any registry: pull requests remain strictly read-only, run-scoped build
+artifacts and shard receipts pass between phases via SHA-256-verified workflow
+artifacts bound to the run and exact head commit, and every external restore
+fails closed to cold provisioning and cold compilation. Automatic local setup
+supports macOS and Ubuntu/Debian Linux and delegates pinned ShellCheck
+(`0.11.0`, `scripts/shellcheck.pin`) provisioning to `scripts/shellcheck.sh`,
+installing into `lean/.lake/packages` without modifying existing user or system
+ShellCheck binaries.
 
 For manual setup, which changes the machine's package manager state and so is
 done by an agent only where the person it works for has agreed to it, install
@@ -1100,8 +1132,8 @@ debug.skipKernelTC, `.olean` transparency bucketing, a fail-closed
 syntax-inert fast path (falling back to unmodified full imports and full
 elaboration on any parse error, shadowed or unverified open, unknown option,
 matched custom macro/elaborator hook, or non-inert command), deterministic
-modular sharding via `--shard s/K` (used across 8 concurrent jobs in the
-three-phase verification workflow, where Phase 3 checks exact 8/8 completeness),
+modular sharding via `--shard s/K` (used across 4 concurrent jobs in the
+three-phase verification workflow, where Phase 3 checks exact 4/4 completeness),
 and prefix-cached persistent worker processes reused across files sharing a
 matching runtime environment; while governed executing/proof modules are
 barred from defining unsafe or native-plugin initializers by
@@ -1415,45 +1447,57 @@ GitHub runs the gate through the
 [verification workflow](../.github/workflows/verify.yml): when a pull request is
 opened or reopened and at every push to its branch, whether that branch is in
 the repository or in a fork, on the pull request's head commit, within the
-limits given below. Nothing else starts the workflow, and it cannot be started
-by hand. A run started by hand on main would be in main's own context, where
-what a run stores is restored by later runs on main, and GitHub's code scanning
-reports a workflow that can run there and executes the script of a commit taken
-from a pull request as a route to poisoning what main's runs restore (CodeQL's
-query `actions/cache-poisoning/poisonable-step`). With no such trigger, no run
-of the workflow is in that context. A pull request's workflow is run again from
-the pull request, on the same commit (GitHub's documentation, Re-running
-workflows and jobs). The workflow runs three phases across free 4-vCPU
-`ubuntu-24.04` runners, with Phase 3 exposing the required status check context
-named gate:
+limits given below. In plain terms, think of the cloud gate like a relay race
+across three stages: one runner builds the code and runs the fast core audits,
+nine runners check the proofs, intent records, and zero-comment rules in
+parallel, and a final referee verifies every receipt and checks the stopwatch.
+Acorn's own 6-minute (`360`-second) hard deadline inside `scripts/verify.sh`
+stays completely untouched so code and proofs never quietly slow down, while the
+outer gate's 6-minute warm budget measures Acorn's actual build and check
+compute rather than failing a clean pull request because a cloud VM took extra
+minutes unzipping toolchains before Acorn started—yet every setup and
+provisioning duration stays printed in the run summary so cloud runner
+regressions remain easy to spot. Nothing else starts the workflow, and it
+cannot be started by hand. A run started by hand on main would be in main's own
+context, where what a run stores is restored by later runs on main, and
+GitHub's code scanning reports a workflow that can run there and executes the
+script of a commit taken from a pull request as a route to poisoning what
+main's runs restore (CodeQL's query `actions/cache-poisoning/poisonable-step`).
+With no such trigger, no run of the workflow is in that context. A pull
+request's workflow is run again from the pull request, on the same commit
+(GitHub's documentation, Re-running workflows and jobs). The workflow runs
+three phases across free 4-vCPU `ubuntu-24.04` runners, with Phase 3 exposing
+the required status check context named gate:
 
-1. **Phase 1 (build job):** takes the head commit from the event, fails before
-   any check when the event names none, checks out full history (so `origin`
-   holds the pull request base branch, verified with `git merge-base`), and
-   never falls back to the merge of the head with its base. From that checkout
-   it admits `lean/lean-toolchain`, `scripts/ci-packages.sh`,
-   `lean/ci-packages.pin`, `lean/no-comments.pin`, `scripts/shellcheck.sh`,
-   `scripts/shellcheck.pin`, and `lakefile.toml`, `lake-manifest.json`, and
-   `lean-toolchain` for each present allowlisted local package under `packages/`,
-   admits `lean/.lake` containment, and overlaps
-   pinned elan installation plus `elan toolchain install`,
-   `./scripts/ci-packages.sh restore-ci-deps`
-   (materializing locked Git checkouts in `lean/.lake/packages` and anonymously
-   restoring immutable SHA-256-pinned `Linux-x86_64` GHCR artifacts:
-   `acorn-mathlib-cone` keyed on the Mathlib-cone subset of
-   `lean/lake-manifest.json` so tool-only bumps to Regula or lean-intent never
-   bust the Mathlib cone, after OCI manifest, blob size/SHA-256, single-pass
-   tar-safety, regular-file, and `LICENSE` verification, plus `regula-build`
-   and `lean-intent-build` after manifest-revision, OCI manifest, OCI config
-   blob, layer size/SHA-256, single-pass tar-safety, regular-file, and per-file
-   SHA-256 verification), read-only restoration of Sigstore-attested
-   `acorn-main-base` build artifacts for the merge-base commit via
-   `./scripts/ci-packages.sh restore-main-base` under a 300-second hard limit
-   (verified with `gh attestation verify` against SLSA Provenance v1 signed by
-   `.github/workflows/publish-ci-packages.yml` on `refs/heads/main`, strictly
-   excluding the pull request's reverse-import dirty cone and `NativeApp.Build`'s
-   reverse-import closure and stripping native provenance files, or skipping on
-   `DIRTY=ALL`), `./scripts/ci-packages.sh provision-no-comments`, and
+1. **Phase 1 (build job):** takes the head commit from the event, records its
+   UTC start epoch and workflow run attempt number, fails before any check when
+   the event names none, checks
+   out full history (so `origin` holds the pull request base branch, verified
+   with `git merge-base`), and never falls back to the merge of the head with
+   its base. From that checkout it admits `lean/lean-toolchain`,
+   `scripts/ci-packages.sh`, `lean/ci-packages.pin`, `lean/no-comments.pin`,
+   `scripts/shellcheck.sh`, `scripts/shellcheck.pin`, and `lakefile.toml`,
+   `lake-manifest.json`, and `lean-toolchain` for each present allowlisted
+   local package under `packages/`, admits `lean/.lake` containment, and
+   overlaps pinned elan installation plus `elan toolchain install` (bounded by
+   a 90-second per-attempt stall timeout with partial-state cleanup on retry),
+   `./scripts/ci-packages.sh restore-ci-deps --role build` (materializing
+   locked Git checkouts in `lean/.lake/packages` and anonymously restoring
+   immutable SHA-256-pinned `Linux-x86_64` GHCR artifacts: `acorn-mathlib-cone`
+   keyed on the Mathlib-cone subset of `lean/lake-manifest.json` so tool-only
+   bumps to Regula or lean-intent never bust the Mathlib cone, after OCI
+   manifest, blob size/SHA-256, single-pass tar-safety, regular-file, and
+   `LICENSE` verification, plus `regula-build` and `lean-intent-build` after
+   manifest-revision, OCI manifest, OCI config blob, layer size/SHA-256,
+   single-pass tar-safety, regular-file, and per-file SHA-256 verification),
+   read-only restoration of Sigstore-attested `acorn-main-base` build artifacts
+   for the merge-base commit via `./scripts/ci-packages.sh restore-main-base`
+   under a 300-second hard limit (verified with `gh attestation verify` against
+   SLSA Provenance v1 signed by `.github/workflows/publish-ci-packages.yml` on
+   `refs/heads/main`, strictly excluding the pull request's reverse-import
+   dirty cone and `NativeApp.Build`'s reverse-import closure and stripping
+   native provenance files, or skipping on `DIRTY=ALL`),
+   `./scripts/ci-packages.sh provision-no-comments`, and
    `./scripts/shellcheck.sh provision` across disjoint workspace paths. It then
    runs `./scripts/gate.sh provision` to verify or build any remaining pinned
    dependencies (using a cone-aware check of the five tool targets including
@@ -1468,72 +1512,85 @@ named gate:
    audit); on cold builds, `DIRTY=ALL`, or larger dirty cones it runs both
    stages of `./scripts/verify.sh` (each keeping its unloosened 360-second
    process-group SIGKILL deadline). It then runs
-   `./scripts/ci-packages.sh pack-phase1-build` and
-   `./scripts/ci-packages.sh pack-phase1-tools` concurrently, and uploads the
-   run-scoped `acorn-phase1-build` zstd archive (compiled library and IR
+   `./scripts/ci-packages.sh pack-phase1-build`,
+   `./scripts/ci-packages.sh pack-phase1-tools`, and
+   `./scripts/ci-packages.sh pack-phase1-dep-libs` concurrently, and uploads
+   the run-scoped `acorn-phase1-build` zstd archive (compiled library and IR
    outputs under `lean/.lake` and present `packages/*/.lake/build/{lib/lean,ir}`,
-   Phase 1 native provenance outputs, and `checkpoint-sync` under
-   `lean/.lake`) and `acorn-phase1-tools` zstd archive (`intent-check` and
-   `frame-check` binaries under `lean/.lake`) along with their exact SHA-256
+   Phase 1 native provenance outputs, and `checkpoint-sync` under `lean/.lake`),
+   `acorn-phase1-tools` zstd archive (`intent-check` and `frame-check` binaries
+   under `lean/.lake`), and `acorn-phase1-dep-libs` zstd archive (compiled
+   `lib/lean` and `ir` outputs of Regula and `lean-intent` under
+   `lean/.lake/packages`, excluding `bin/`) along with their exact SHA-256
    digests and verified commit SHA in job outputs.
-2. **Phase 2 (the checks job, `regula-shard` 6-way matrix, and
-   `no-comments-shard` 8-way matrix, 15 concurrent jobs):** each job verifies
+2. **Phase 2 (the checks job, `regula-shard` 4-way matrix, and
+   `no-comments-shard` 4-way matrix, 9 concurrent jobs):** each job verifies
    that the event head commit matches Phase 1's output commit SHA, admits
    `lean/.lake` containment, and overlaps pinned elan installation plus
-   `elan toolchain install`, pinned dependency restoration (`restore-ci-deps`,
+   bounded-timeout `elan toolchain install`, role-scoped dependency restoration
+   (`restore-ci-deps --role checks`, `--role regula`, or `--role no-comments`,
    with cold fallback), and SHA-256-verified `acorn-phase1-build` unpacking
    through `./scripts/ci-packages.sh unpack-phase1-build` (plus
    `unpack-phase1-tools` in the checks job, or `provision-no-comments` in
-   `no-comments-shard`) across disjoint workspace paths. When all three pinned
-   GHCR dependency packages restore cleanly, `regula-shard` and
-   `no-comments-shard` proceed directly to their own admission and tool steps
-   while preserving the exact cold fallback whenever any dependency misses. The
-   checks job warms `.lake/lakefile.olean` once via `./scripts/lean.sh env true`
-   and then runs `intent-check` (180 seconds, via
+   `no-comments-shard`) across disjoint workspace paths. In the checks job and
+   `no-comments-shard` (which need `Regula` and `LeanIntent` `.olean`/`.ir`
+   libraries for Lean/Lake loading and `Bootstrap.lean` checks but never
+   execute `regula/lint` or `regula/verify_shards`), `restore-ci-deps` pulls
+   only `acorn-mathlib-cone` from GHCR and skips `regula-build` and
+   `lean-intent-build`; after materialization completes, each job installs
+   Phase 1's SHA-256-verified `acorn-phase1-dep-libs` via
+   `unpack-phase1-dep-libs` (preserving the exact cold fallback whenever any
+   dependency misses). Each `regula-shard` job continues restoring all three
+   pinned GHCR packages (`acorn-mathlib-cone`, `regula-build`, and
+   `lean-intent-build`) directly from GHCR with full OCI manifest and per-file
+   SHA-256 verification. The checks job warms `.lake/lakefile.olean` once via
+   `./scripts/lean.sh env true` and then runs `intent-check` (180 seconds, via
    `./scripts/lean.sh env .lake/build/bin/intent-check` with clean-head
    admission), `frame-check` (120 seconds, via
    `./scripts/lean.sh env .lake/build/bin/frame-check` with clean-head
    admission), and `check-owners-log` against `refs/remotes/origin/` plus the
-   base branch (60 seconds) concurrently with isolated temporary directories.
-   Each `regula-shard` job
-   (`0/6` through `5/6`) runs `./scripts/regula.sh` under a 600-second hard
-   deadline with `REGULA_SHARD=s/6` and `REGULA_RECEIPT_OUT=PATH` (with shard
-   `0/6` also auditing any present local workspace packages under `packages/`
-   before `lean/`, as [Regula audit](#regula-audit) describes), checks
-   Regula v0.17.3's exact shard pass line (incomplete without verify_shards),
-   writes commit/run binding metadata via `write-regula-shard-meta`, and
-   uploads its shard receipt artifact (with shard `0/6` also recording and
-   uploading the `regula-local-packages` receipt `regula-local-packages.json`
-   via `write-local-regula-receipt`). Each `no-comments-shard` job (`0/8`
-   through `7/8`) runs `admit-no-comments` (60 seconds), re-verifies the
-   provisioned `no-comments` v0.5.0 binary's SHA-256 offline, runs
-   `no-comments check --shard s/8 --jobs 4`
-   against `refs/remotes/origin/` plus the base branch (300 seconds), validates
-   the distinct `ok: shard s/8: ...` stdout line and zero-comment invariant via
-   `write-no-comments-receipt`, and uploads its shard receipt artifact.
+   base branch (60 seconds) concurrently with isolated temporary directories,
+   exporting both its provisioning duration and its compute duration. Each
+   `regula-shard` job (`0/4` through `3/4`) runs `./scripts/regula.sh` under a
+   600-second hard deadline with `REGULA_SHARD=s/4` and
+   `REGULA_RECEIPT_OUT=PATH` (with shard `0/4` also auditing any present local
+   workspace packages under `packages/` before `lean/`, as
+   [Regula audit](#regula-audit) describes), checks Regula v0.17.3's exact
+   shard pass line (incomplete without verify_shards), writes commit/run
+   binding and timing metadata via `write-regula-shard-meta`, and uploads its
+   shard receipt artifact (with shard `0/4` also recording and uploading the
+   `regula-local-packages` receipt `regula-local-packages.json` via
+   `write-local-regula-receipt`). Each `no-comments-shard` job (`0/4` through
+   `3/4`) runs `admit-no-comments` (60 seconds), re-verifies the provisioned
+   `no-comments` v0.5.0 binary's SHA-256 offline, runs
+   `no-comments check --shard s/4 --jobs 4` against `refs/remotes/origin/` plus
+   the base branch (300 seconds), validates the distinct `ok: shard s/4: ...`
+   stdout line and zero-comment invariant via `write-no-comments-receipt`
+   (including provisioning and compute durations), and uploads its shard receipt
+   artifact.
 3. **Phase 3 (gate job, required status check context):** runs with `if: always()`
-   and fails closed unless Phase 1, the Phase 2 checks job, all 6
-   `regula-shard` jobs, and all 8
-   `no-comments-shard` jobs succeeded on the exact head commit. It downloads all
-   6 Regula receipts, the `regula-local-packages` receipt, and all 8
-   `no-comments` receipts, restores the standalone
-   `regula/verify_shards` binary from pinned `regula-build` via
+   and fails closed unless Phase 1, the Phase 2 checks job, all 4
+   `regula-shard` jobs, and all 4 `no-comments-shard` jobs succeeded on the
+   exact head commit. It downloads all 4 Regula receipts, the
+   `regula-local-packages` receipt, and all 4 `no-comments` receipts, restores
+   the standalone `regula/verify_shards` binary from pinned `regula-build` via
    `./scripts/ci-packages.sh restore-verify-shards` (falling back to a cold
-   build of `regula/verify_shards` from the locked revision on any miss), runs
+   build of `regula/verify_shards` from the locked revision on any miss, with
+   bounded 90-second per-attempt elan stall timeouts), runs
    `./scripts/ci-packages.sh verify-regula-shards` (invoking Regula v0.17.3's
-   verify_shards over all 6 receipts under standard-logical, confirming the
-   exact `regula: sharded proof verdict: pass (6/6 shards, ...)` line and
+   verify_shards over all 4 receipts under standard-logical, confirming the
+   exact `regula: sharded proof verdict: pass (4/4 shards, ...)` line and
    commit/run binding), runs `./scripts/ci-packages.sh verify-local-regula-receipt`
    fail-closed against HEAD's `packages/` inventory (confirming exact commit,
-   run, Lean-version, and verdict-line bindings for every present local package),
-   runs `./scripts/ci-packages.sh verify-no-comments-shards`
-   (checking 8/8 shard completeness, exact modular partition sum equal to the
+   run, Lean-version, and verdict-line bindings for every present local
+   package), runs `./scripts/ci-packages.sh verify-no-comments-shards`
+   (checking 4/4 shard completeness, exact modular partition sum equal to the
    total checked file count, identical merge-base/commit/run/version bindings,
-   and 0 comments), enforces the fail-closed wall-clock bloat budget ceiling,
-   and writes the workflow phase timing summary table to
-   `$GITHUB_STEP_SUMMARY`.
+   and 0 comments), enforces the fail-closed Acorn compute bloat budget ceiling
+   and partial-rerun attempt guard, and writes the complete provisioning,
+   compute, and wall timing table to `$GITHUB_STEP_SUMMARY`.
 
-A failing check, missing shard, or wall-clock bloat budget failure fails the
+A failing check, missing shard, or Acorn compute bloat budget failure fails the
 gate job, and the gate job's result is shown on the pull request. The workflow
 runs for a pull request to any base
 branch, so that one later retargeted to main keeps the run made on its head,
@@ -1554,47 +1611,57 @@ parallel Phase 2 checks job, distributes Regula and `no-comments` across Phase 2
 shards, and aggregates all Phase 2 results fail-closed in Phase 3 (adding
 Regula's documented Assumption.shardTransport on the run-scoped workflow
 artifact transport between Phase 2 and Phase 3). Every job that needs Lean downloads
-elan's pinned release (with bounded retry on transient HTTP failures) and
-installs it only after its archive's SHA-256 matches. Nothing is stored between
-pull-request runs and no GitHub Actions cache is read or written:
-`acorn-mathlib-cone` and `acorn-main-base` are published write-once strictly
-from protected main by
+elan's pinned release (with bounded retry on transient HTTP failures and a
+90-second per-attempt stall timeout on `elan toolchain install` with
+partial-state cleanup before retry) and installs it only after its archive's
+SHA-256 matches. Nothing is stored between pull-request runs and no GitHub
+Actions cache is read or written: `acorn-mathlib-cone` and `acorn-main-base`
+are published write-once strictly from protected main by
 [the CI package publisher](../.github/workflows/publish-ci-packages.yml), while
 `regula-build` and `lean-intent-build` are pinned by immutable OCI manifest
 SHA-256 in owner-protected `lean/ci-packages.pin`, so no pull request can
 write, overwrite, or poison any restored package. Zero soundness trust is placed
 in restored `.olean` artifacts: Lake validates input traces against the
-checked-out sources and toolchain, Phase 1 runs every source, boundary, native, ownership, and corpus check
-unchanged on the exact head commit, Phase 2 runs `intent-check`, `frame-check`,
-and `check-owners-log` in the checks job alongside every `no-comments` shard and
-replays every claimed declaration from scratch in Lean's kernel into an empty
-environment across the 6/6 Regula shards, and Phase 3 verifies complete 6/6
-Regula receipt coverage (via verify_shards) and 8/8 `no-comments` coverage
-before passing the gate. Each of verification's stages keeps its 360-second
-deadline, every per-check timeout matches `scripts/gate.sh` (`no-comments`
-admission 60 seconds, Regula shard 600 seconds, lean-intent 180 seconds, frame
-check 120 seconds, owners' log check 60 seconds, `no-comments` shard 300
-seconds), and each job carries an explicit `timeout-minutes` ceiling (20 minutes
-for Phase 1, 10 minutes for each Phase 2 job, and 5 minutes for Phase 3). Phase 1 records
-its UTC start epoch (build_started_at), completion epoch (done_epoch), and
-warm-cache classification (warm_build, true only when both
-`acorn-mathlib-cone` and `acorn-main-base` restore with `DIRTY != ALL`, and
-false on any cold, lockfile, or `DIRTY=ALL` build), and emits GitHub Actions
-`::warning::` budget annotations when provisioning exceeds 8 minutes or
-verification stages 1 and 2 combined exceed 6 minutes. On every run, the Phase 3
-gate job prints a consolidated timing line, writes a 3-phase timing table to
-`$GITHUB_STEP_SUMMARY` when set to a non-symlink regular file path (failing a
-passing gate if writing that summary fails), enforces a fail-closed PR-blocking
-wall-clock bloat budget (`<= 360` seconds / 6 minutes for warm runs and
-`<= 900` seconds / 15 minutes for cold or `DIRTY=ALL` runs, failing closed with
-a phase breakdown on any breach, missing, non-integer, or zero epoch, negative
-elapsed time, or invalid warm_build output), emits an `::error::` annotation on
-a bloat-budget ceiling breach (or a budget-check failure when all checks
-passed), and emits a `::warning::` budget annotation when a within-budget run's
-total 3-phase workflow elapsed time exceeds 3 minutes. Warnings surface
-creeping duration regressions without loosening any
-check; breaching the wall-clock bloat ceiling or hitting a per-check, step, or
-job hard limit fails the check or job. This
+checked-out sources and toolchain, Phase 1 runs every source, boundary, native,
+ownership, and corpus check unchanged on the exact head commit, Phase 2 runs
+`intent-check`, `frame-check`, and `check-owners-log` in the checks job
+alongside every `no-comments` shard and replays every claimed declaration from
+scratch in Lean's kernel into an empty environment across the 4/4 Regula shards,
+and Phase 3 verifies complete 4/4 Regula receipt coverage (via verify_shards)
+and 4/4 `no-comments` coverage before passing the gate. Each of verification's
+stages keeps its untouched 360-second process-group SIGKILL deadline, every
+per-check timeout matches `scripts/gate.sh` (`no-comments` admission 60 seconds,
+Regula shard 600 seconds, lean-intent 180 seconds, frame check 120 seconds,
+owners' log check 60 seconds, `no-comments` shard 300 seconds), and each job
+carries an explicit `timeout-minutes` ceiling (20 minutes for Phase 1, 10
+minutes for each Phase 2 job, and 5 minutes for Phase 3). Phase 1 records its
+UTC start epoch, completion epoch, attempt number, and warm-cache
+classification (true only
+when both `acorn-mathlib-cone` and `acorn-main-base` restore with
+`DIRTY != ALL`, and false on any cold, lockfile, or `DIRTY=ALL` build), and
+emits GitHub Actions `::warning::` budget annotations when provisioning exceeds
+8 minutes or verification stages 1 and 2 combined exceed 6 minutes. On every
+run, the Phase 3 gate job prints a consolidated timing line, writes a 3-phase
+compute and provisioning/setup timing table to `$GITHUB_STEP_SUMMARY` when set
+to a non-symlink regular file path (failing a passing gate if writing that
+summary fails), enforces a fail-closed PR-blocking Acorn compute bloat budget
+(`<= 360` seconds / 6 minutes for warm runs and `<= 900` seconds / 15 minutes
+for cold or `DIRTY=ALL` runs, summed over Phase 1 `verify.sh` stages 1+2,
+Phase 2 `max(checks, regula-4/4, no-comments-4/4)` compute, and Phase 3 shard
+aggregation—excluding pure GitHub runner-setup/unzip provisioning time while
+still failing closed on any breach, missing or inconsistent compute timing,
+invalid warm-cache classification, or invalid attempt metadata), guards partial rerun
+attempts (`build.run_attempt < github.run_attempt`, such as GitHub's "Re-run
+failed jobs") so workflow wall time is never computed from an earlier attempt's
+Phase 1 timestamp (while keeping the Acorn compute cap fully enforced), emits
+an `::error::` annotation on a bloat-budget ceiling breach (or a budget-check
+failure when all checks passed), emits a `::warning::` budget annotation when a
+within-budget run's Acorn critical-path compute exceeds 3 minutes, and emits a
+non-failing `::warning::` runner-setup annotation when a same-attempt warm run's
+total wall clock exceeds 6 minutes due to provisioning/setup delays while Acorn
+compute stays within budget. Warnings surface creeping duration and runner-setup
+regressions without loosening any check; breaching the Acorn compute ceiling or
+hitting a per-check, step, or job hard limit fails the check or job. This
 three-phase, read-only GHCR-restored shape with automatic cold fallback
 preserves full write isolation and identical check semantics on free 4-vCPU
 `ubuntu-24.04` runners.
@@ -1674,7 +1741,8 @@ provisions the SHA-256-pinned elan release, and then runs overlapped
 read-only provisioning and artifact restoration (admitting the
 pin and provisioning scripts, present local package configs under `packages/`,
 and `lean/.lake` containment, overlapping
-`elan toolchain install`, `./scripts/ci-packages.sh restore-ci-deps` with cold
+`elan toolchain install` (with a 90-second per-attempt stall timeout and
+partial-state cleanup on retry), `./scripts/ci-packages.sh restore-ci-deps --role build` with cold
 fallback, `./scripts/ci-packages.sh restore-main-base` under a 300-second hard
 limit, `./scripts/ci-packages.sh provision-no-comments`, and
 `./scripts/shellcheck.sh provision`, then running `./scripts/gate.sh provision`
@@ -1726,24 +1794,25 @@ In a GitHub Verify three-phase workflow run of this revision, each check's
 result is read from its owning phase's job log: Phase 1 (the build job) runs
 `./scripts/verify.sh` in "Run verification stages 1 and 2 (360s hard deadline each)"
 (complete single-stage on warm builds with at most 60 excluded modules, or both
-stages otherwise) and packs `acorn-phase1-build` and `acorn-phase1-tools` in
-"Pack Phase 1 Lean build and tool artifacts"; Phase 2 reports `intent-check`,
-`frame-check`, and `check-owners-log` in "Run lean-intent, frame, and owners-log checks"
-inside the checks job, each `regula-shard` (`0/6` through `5/6`, requiring
-`regula: proof shard s/6: pass, incomplete without verify_shards, on ...`) in
-"Run Regula proof shard", and each `no-comments-shard` (`0/8` through `7/8`,
-requiring `admit-no-comments` and `ok: shard s/8: ...` with 0 comments) in
+stages otherwise) and packs `acorn-phase1-build`, `acorn-phase1-tools`, and
+`acorn-phase1-dep-libs` in "Pack Phase 1 Lean build and tool artifacts";
+Phase 2 reports `intent-check`, `frame-check`, and `check-owners-log` in
+"Run lean-intent, frame, and owners-log checks" inside the checks job, each
+`regula-shard` (`0/4` through `3/4`, requiring
+`regula: proof shard s/4: pass, incomplete without verify_shards, on ...`) in
+"Run Regula proof shard", and each `no-comments-shard` (`0/4` through `3/4`,
+requiring `admit-no-comments` and `ok: shard s/4: ...` with 0 comments) in
 "Admit and run no-comments shard"; and Phase 3 (the gate job) verifies all
-receipts in "Verify 6/6 Regula shards and 8/8 no-comments shards" (printing
-`regula: sharded proof verdict: pass (6/6 shards, ...)`,
+receipts in "Verify 4/4 Regula shards and 4/4 no-comments shards" (printing
+`regula: sharded proof verdict: pass (4/4 shards, ...)`,
 `regula: local packages verdict: pass (...)`, and
-`no-comments: sharded check verdict: pass (8/8 shards, ...)`) and then runs
+`no-comments: sharded check verdict: pass (4/4 shards, ...)`) and then runs
 "Write workflow timing summary and enforce final gate verdict" with
 `if: always()`, printing `gate: 3-phase verdict=PASS ...` (or `verdict=FAILED ...`)
-and exiting 0 only when Phase 1 and all 15 Phase 2 jobs succeeded on the
-exact head commit, both shard verifications passed, the fail-closed wall-clock
-bloat budget check passed (`budget=PASS`), and writing `$GITHUB_STEP_SUMMARY`
-succeeded. An attempt gives no verdict for any check
+and exiting 0 only when Phase 1 and all 9 Phase 2 jobs succeeded on the
+exact head commit, both shard verifications passed, the fail-closed Acorn
+compute bloat budget check passed (`budget=PASS`), and writing
+`$GITHUB_STEP_SUMMARY` succeeded. An attempt gives no verdict for any check
 whose job or step never ran or ended before finishing—such as when GitHub marked
 the run failed before a runner started (as when an approval was never given), an
 upstream checkout or provisioning step failed, or a job was cancelled at its
