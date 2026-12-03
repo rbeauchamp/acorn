@@ -1,12 +1,12 @@
 module
 
-public import Acorn.Sarsa
+public import AcornPrimitives.Sarsa
 
-@[expose] public section
+public section
 
 namespace Acorn.Features
 
-def tieWindow : Binary32 := ⟨Acorn.Constants.tie1e6Bits⟩
+@[expose] def tieWindow : Binary32 := ⟨Acorn.Constants.tie1e6Bits⟩
 
 structure PolicySnapshot (count : Word.Count) where
   values : Vector Binary32 count.word.toNat
@@ -14,9 +14,9 @@ structure PolicySnapshot (count : Word.Count) where
 
 variable {count : Word.Count}
 
-def firstAction (count : Word.Count) : Action count.word.toNat := ⟨0, count.positive⟩
+@[expose] def firstAction (count : Word.Count) : Action count.word.toNat := ⟨0, count.positive⟩
 
-def PolicySnapshot.bestCosted (snapshot : PolicySnapshot count) : Costed Binary32 := do
+@[expose] def PolicySnapshot.bestCosted (snapshot : PolicySnapshot count) : Costed Binary32 := do
   let first ← Costed.op .read (snapshot.values.get (firstAction count))
   let skip := 1
   let values ← Costed.toList snapshot.values
@@ -24,8 +24,12 @@ def PolicySnapshot.bestCosted (snapshot : PolicySnapshot count) : Costed Binary3
   Costed.foldl (fun best value => Costed.op .compare (if best.Less value then value else best))
     first rest
 
-def PolicySnapshot.best (snapshot : PolicySnapshot count) : Binary32 :=
+@[expose] def PolicySnapshot.best (snapshot : PolicySnapshot count) : Binary32 :=
   snapshot.bestCosted.val
+
+theorem PolicySnapshot.bestCosted_val (snapshot : PolicySnapshot count) :
+    snapshot.bestCosted.val = snapshot.best := by
+  rfl
 
 theorem PolicySnapshot.best_def (snapshot : PolicySnapshot count) :
     snapshot.best = (snapshot.values.toList.drop 1).foldl
@@ -34,7 +38,7 @@ theorem PolicySnapshot.best_def (snapshot : PolicySnapshot count) :
   simp only [PolicySnapshot.best, PolicySnapshot.bestCosted, Costed.bind_val, Costed.op_val,
     Costed.toList_val, Costed.drop_val, Costed.foldl_val]
 
-def PolicySnapshot.candidatesCosted (snapshot : PolicySnapshot count) :
+@[expose] def PolicySnapshot.candidatesCosted (snapshot : PolicySnapshot count) :
     Costed (List (Action count.word.toNat)) := do
   let top ← snapshot.bestCosted
   let threshold ← Costed.op .tieThreshold (top.sub tieWindow)
@@ -42,7 +46,7 @@ def PolicySnapshot.candidatesCosted (snapshot : PolicySnapshot count) :
   Costed.filter (fun action => Costed.op .candidate
     (decide (threshold.LessOrEqual (snapshot.values.get action)))) range
 
-def PolicySnapshot.candidates (snapshot : PolicySnapshot count) : List (Action count.word.toNat) :=
+@[expose] def PolicySnapshot.candidates (snapshot : PolicySnapshot count) : List (Action count.word.toNat) :=
   snapshot.candidatesCosted.val
 
 theorem PolicySnapshot.candidates_def (snapshot : PolicySnapshot count) :
@@ -54,7 +58,7 @@ theorem PolicySnapshot.candidates_def (snapshot : PolicySnapshot count) :
     Costed.op_val, Costed.finRange_val, Costed.filter_val, PolicySnapshot.best]
   rfl
 
-def reservoirCosted {actions : Nat} : List (Action actions) → UInt64 → Action actions →
+@[expose] def reservoirCosted {actions : Nat} : List (Action actions) → UInt64 → Action actions →
     Rng.Xoshiro256 → Costed (Action actions × Rng.Xoshiro256)
   | [], _, pick, rng => Costed.op .visit (pick, rng)
   | action :: rest, seen, pick, rng =>
@@ -146,7 +150,7 @@ theorem PolicySnapshot.candidates_length (snapshot : PolicySnapshot count) :
     (List.finRange count.word.toNat)
   simpa only [PolicySnapshot.candidates_def, List.length_finRange] using filtered
 
-def PolicySnapshot.greedyCosted (snapshot : PolicySnapshot count) (rng : Rng.Xoshiro256) :
+@[expose] def PolicySnapshot.greedyCosted (snapshot : PolicySnapshot count) (rng : Rng.Xoshiro256) :
     Costed (Action count.word.toNat × Rng.Xoshiro256) := do
   let pending ← snapshot.candidatesCosted
   let chosen ← reservoirCosted pending 0 (firstAction count) rng
@@ -158,6 +162,10 @@ def PolicySnapshot.greedyCosted (snapshot : PolicySnapshot count) (rng : Rng.Xos
 def PolicySnapshot.greedy (snapshot : PolicySnapshot count) (rng : Rng.Xoshiro256) :
     Action count.word.toNat × Rng.Xoshiro256 :=
   (snapshot.greedyCosted rng).val
+
+theorem PolicySnapshot.greedyCosted_val (snapshot : PolicySnapshot count) (rng : Rng.Xoshiro256) :
+    (snapshot.greedyCosted rng).val = snapshot.greedy rng := by
+  rfl
 
 theorem PolicySnapshot.greedy_def (snapshot : PolicySnapshot count) (rng : Rng.Xoshiro256) :
     snapshot.greedy rng =
@@ -201,12 +209,18 @@ theorem PolicySnapshot.greedy_full (snapshot : PolicySnapshot count)
     Nat.sub_self]
   rfl
 
-def uniformAction (count : Word.Count) (rng : Rng.Xoshiro256) :
+@[expose] def uniformAction (count : Word.Count) (rng : Rng.Xoshiro256) :
     Action count.word.toNat × Rng.Xoshiro256 :=
   let result := rng.nextBelow count
   (⟨result.1.val.toNat, result.1.property⟩, result.2)
 
-def PolicySnapshot.probabilitiesCosted (snapshot : PolicySnapshot count) :
+theorem uniformAction_def (count : Word.Count) (rng : Rng.Xoshiro256) :
+    uniformAction count rng =
+      let result := rng.nextBelow count
+      (⟨result.1.val.toNat, result.1.property⟩, result.2) := by
+  rfl
+
+@[expose] def PolicySnapshot.probabilitiesCosted (snapshot : PolicySnapshot count) :
     Costed (Vector Binary32 count.word.toNat) := do
   let explore := snapshot.epsilon.value.div (Binary32.ofUInt64 count.word)
   let complement := Binary32.one.sub snapshot.epsilon.value
@@ -220,6 +234,10 @@ def PolicySnapshot.probabilitiesCosted (snapshot : PolicySnapshot count) :
 
 def PolicySnapshot.probabilities (snapshot : PolicySnapshot count) : Vector Binary32 count.word.toNat :=
   snapshot.probabilitiesCosted.val
+
+theorem PolicySnapshot.probabilitiesCosted_val (snapshot : PolicySnapshot count) :
+    snapshot.probabilitiesCosted.val = snapshot.probabilities := by
+  rfl
 
 theorem PolicySnapshot.probabilities_def (snapshot : PolicySnapshot count) :
     snapshot.probabilities =
@@ -246,7 +264,7 @@ structure PolicyDecision (count : Word.Count) where
   action : Action count.word.toNat
   explored : Bool
 
-@[no_expose] def PolicyDecision.stored (snapshot : PolicySnapshot count) (action : Action count.word.toNat)
+def PolicyDecision.stored (snapshot : PolicySnapshot count) (action : Action count.word.toNat)
     (explored : Bool) : PolicyDecision count := ⟨snapshot, action, explored⟩
 
 theorem PolicyDecision.stored_snapshot (snapshot : PolicySnapshot count) (action : Action count.word.toNat)
@@ -264,7 +282,7 @@ theorem PolicyDecision.stored_explored (snapshot : PolicySnapshot count) (action
 theorem PolicyDecision.stored_eta (decision : PolicyDecision count) :
     PolicyDecision.stored decision.snapshot decision.action decision.explored = decision := by rfl
 
-@[no_expose] def PolicySnapshot.drawCosted (snapshot : PolicySnapshot count) (rng : Rng.Xoshiro256) :
+def PolicySnapshot.drawCosted (snapshot : PolicySnapshot count) (rng : Rng.Xoshiro256) :
     Costed (PolicyDecision count × Rng.Xoshiro256) :=
   let branch := rng.nextF64
   let explored := branch.1.less (Conversion.widen snapshot.epsilon.value)
@@ -310,7 +328,8 @@ def PolicyDecision.probabilities (decision : PolicyDecision count) : Vector Bina
   decision.snapshot.probabilities
 
 theorem PolicyDecision.continuation_selected (decision : PolicyDecision count) :
-    decision.continuation = decision.snapshot.values.get decision.action := rfl
+    decision.continuation = decision.snapshot.values.get decision.action := by
+  rfl
 
 theorem PolicySnapshot.draw_snapshot (snapshot : PolicySnapshot count) (rng : Rng.Xoshiro256) :
     (snapshot.draw rng).1.snapshot = snapshot := by
@@ -366,7 +385,7 @@ theorem PolicySnapshot.draw_full (snapshot : PolicySnapshot count)
   dsimp only
   rw [PolicySnapshot.greedy_full snapshot full]
 
-def Controller.policyStepCosted {config : Acorn.Config} {dimension : Dimension}
+@[expose] def Controller.policyStepCosted {config : Acorn.Config} {dimension : Dimension}
     (controller : Controller config dimension count.word.toNat)
     (features : SwiftTd.ActiveSet dimension) (decision : PolicyDecision count)
     (reward : Binary32) (duration : UInt32) :
@@ -389,9 +408,9 @@ theorem Controller.policyStep_def {config : Acorn.Config} {dimension : Dimension
       controller.valuesStep features decision.snapshot.values decision.action reward
         (Portable.pow config.rule.gamma duration) (Portable.pow controller.traceDecay duration) := by
   simp only [Controller.policyStep, Controller.policyStepCosted, Costed.charge_val,
-    Controller.valuesStep]
+    Controller.valuesStepCosted_val]
 
-def Controller.snapshotCosted {config : Acorn.Config} {dimension : Dimension}
+@[expose] def Controller.snapshotCosted {config : Acorn.Config} {dimension : Dimension}
     (controller : Controller config dimension count.word.toNat)
     (features : SwiftTd.ActiveSet dimension) (epsilon : SwiftTd.ExploreRate) :
     Costed (PolicySnapshot count) := do
@@ -403,14 +422,20 @@ def Controller.snapshot {config : Acorn.Config} {dimension : Dimension}
     (features : SwiftTd.ActiveSet dimension) (epsilon : SwiftTd.ExploreRate) : PolicySnapshot count :=
   (controller.snapshotCosted features epsilon).val
 
+theorem Controller.snapshotCosted_val {config : Acorn.Config} {dimension : Dimension}
+    (controller : Controller config dimension count.word.toNat)
+    (features : SwiftTd.ActiveSet dimension) (epsilon : SwiftTd.ExploreRate) :
+    (controller.snapshotCosted features epsilon).val = controller.snapshot features epsilon := by
+  rfl
+
 theorem Controller.snapshot_def {config : Acorn.Config} {dimension : Dimension}
     (controller : Controller config dimension count.word.toNat)
     (features : SwiftTd.ActiveSet dimension) (epsilon : SwiftTd.ExploreRate) :
     controller.snapshot features epsilon = ⟨controller.predictAll features, epsilon⟩ := by
   simp only [Controller.snapshot, Controller.snapshotCosted, Costed.bind_val, Costed.op_val,
-    Controller.predictAll]
+    Controller.predictAllCosted_val]
 
-def Controller.exploreRateCosted {config : Acorn.Config} {dimension : Dimension}
+@[expose] def Controller.exploreRateCosted {config : Acorn.Config} {dimension : Dimension}
     (controller : Controller config dimension count.word.toNat) : Costed SwiftTd.ExploreRate := do
   let initial := (Binary32.zero, 0)
   let rows ← Costed.toList controller.learners
@@ -425,6 +450,11 @@ def Controller.exploreRate {config : Acorn.Config} {dimension : Dimension}
     (controller : Controller config dimension count.word.toNat) : SwiftTd.ExploreRate :=
   controller.exploreRateCosted.val
 
+theorem Controller.exploreRateCosted_val {config : Acorn.Config} {dimension : Dimension}
+    (controller : Controller config dimension count.word.toNat) :
+    controller.exploreRateCosted.val = controller.exploreRate := by
+  rfl
+
 theorem Controller.exploreRate_def {config : Acorn.Config} {dimension : Dimension}
     (controller : Controller config dimension count.word.toNat) :
     controller.exploreRate =
@@ -435,10 +465,9 @@ theorem Controller.exploreRate_def {config : Acorn.Config} {dimension : Dimensio
         (controller.learners.get (firstAction count)).state.initialNormalizedStepSize config
       else totals.1.div (Binary32.ofUInt64 totals.2.toUInt64) := by
   simp only [Controller.exploreRate, Controller.exploreRateCosted, Costed.bind_val,
-    Costed.toList_val, Costed.foldl_val, Costed.op_val, NumericState.normalizedStepSizeSum]
-  rfl
+    Costed.toList_val, Costed.foldl_val, Costed.op_val, NumericState.normalizedStepSizeSumCosted_val]
 
-def PolicySnapshot.expectedCosted (snapshot : PolicySnapshot count) : Costed Binary32 := do
+@[expose] def PolicySnapshot.expectedCosted (snapshot : PolicySnapshot count) : Costed Binary32 := do
   let first ← Costed.op .read (snapshot.values.get (firstAction count))
   let values ← Costed.toList snapshot.values
   let lower ← Costed.foldl (fun lo v => Costed.op .compare (if v.less lo then v else lo))
@@ -456,8 +485,12 @@ def PolicySnapshot.expectedCosted (snapshot : PolicySnapshot count) : Costed Bin
   let value := value.add (eps.mul (totals.1.div (Binary64.ofUInt64 count.word)))
   Costed.op .expectedClose ((Conversion.narrow value).saturate lower upper)
 
-def PolicySnapshot.expected (snapshot : PolicySnapshot count) : Binary32 :=
+@[expose] def PolicySnapshot.expected (snapshot : PolicySnapshot count) : Binary32 :=
   snapshot.expectedCosted.val
+
+theorem PolicySnapshot.expectedCosted_val (snapshot : PolicySnapshot count) :
+    snapshot.expectedCosted.val = snapshot.expected := by
+  rfl
 
 theorem PolicySnapshot.expected_def (snapshot : PolicySnapshot count) :
     snapshot.expected =
@@ -479,7 +512,7 @@ theorem PolicySnapshot.expected_def (snapshot : PolicySnapshot count) :
     Costed.op_val, Costed.toList_val, Costed.foldl_val, PolicySnapshot.best]
   rfl
 
-def PolicySnapshot.consistentCosted (snapshot : PolicySnapshot count)
+@[expose] def PolicySnapshot.consistentCosted (snapshot : PolicySnapshot count)
     (behaviour : Vector Binary32 count.word.toNat) : Costed Bool := do
   let masses ← snapshot.probabilitiesCosted
   Costed.vectorEq masses behaviour
@@ -487,6 +520,11 @@ def PolicySnapshot.consistentCosted (snapshot : PolicySnapshot count)
 def PolicySnapshot.consistent (snapshot : PolicySnapshot count)
     (behaviour : Vector Binary32 count.word.toNat) : Bool :=
   (snapshot.consistentCosted behaviour).val
+
+theorem PolicySnapshot.consistentCosted_val (snapshot : PolicySnapshot count)
+    (behaviour : Vector Binary32 count.word.toNat) :
+    (snapshot.consistentCosted behaviour).val = snapshot.consistent behaviour := by
+  rfl
 
 theorem PolicySnapshot.consistent_def (snapshot : PolicySnapshot count)
     (behaviour : Vector Binary32 count.word.toNat) :
@@ -510,7 +548,7 @@ theorem PolicyDecision.consistent_own (decision : PolicyDecision count) :
     decision.snapshot.consistent decision.probabilities = true :=
   (decision.snapshot.consistent_iff _).mpr rfl
 
-def PolicySnapshot.massCosted (snapshot : PolicySnapshot count)
+@[expose] def PolicySnapshot.massCosted (snapshot : PolicySnapshot count)
     (action : Action count.word.toNat) : Costed SwiftTd.ExploreRate := do
   let masses ← snapshot.probabilitiesCosted
   Costed.op .probability (SwiftTd.ExploreRate.project (masses.get action))
@@ -525,7 +563,7 @@ theorem PolicySnapshot.mass_def (snapshot : PolicySnapshot count)
   simp only [PolicySnapshot.mass, PolicySnapshot.massCosted, Costed.bind_val, Costed.op_val,
     PolicySnapshot.probabilities]
 
-def Controller.backupErrorCosted {config : Acorn.Config} {dimension : Dimension}
+@[expose] def Controller.backupErrorCosted {config : Acorn.Config} {dimension : Dimension}
     (controller : Controller config dimension count.word.toNat) (snapshot : PolicySnapshot count)
     (reward : Binary32) : Costed Binary32 := do
   let gamma := config.rule.gamma
@@ -537,6 +575,13 @@ def Controller.backupError {config : Acorn.Config} {dimension : Dimension}
     (reward : Binary32) : Binary32 :=
   (controller.backupErrorCosted snapshot reward).val
 
+theorem Controller.backupErrorCosted_val {config : Acorn.Config} {dimension : Dimension}
+    (controller : Controller config dimension count.word.toNat) (snapshot : PolicySnapshot count)
+    (reward : Binary32) :
+    (controller.backupErrorCosted snapshot reward).val =
+      controller.backupError snapshot reward := by
+  rfl
+
 theorem Controller.backupError_def {config : Acorn.Config} {dimension : Dimension}
     (controller : Controller config dimension count.word.toNat) (snapshot : PolicySnapshot count)
     (reward : Binary32) :
@@ -545,7 +590,7 @@ theorem Controller.backupError_def {config : Acorn.Config} {dimension : Dimensio
   simp only [Controller.backupError, Controller.backupErrorCosted, Costed.bind_val, Costed.op_val,
     PolicySnapshot.expected]
 
-def Controller.backupStepCosted {config : Acorn.Config} {dimension : Dimension}
+@[expose] def Controller.backupStepCosted {config : Acorn.Config} {dimension : Dimension}
     (controller : Controller config dimension count.word.toNat)
     (features : SwiftTd.ActiveSet dimension) (snapshot : PolicySnapshot count)
     (action : Action count.word.toNat) (reward : Binary32) :
@@ -563,6 +608,14 @@ def Controller.backupStep {config : Acorn.Config} {dimension : Dimension}
     Controller config dimension count.word.toNat :=
   (controller.backupStepCosted features snapshot action reward).val
 
+theorem Controller.backupStepCosted_val {config : Acorn.Config} {dimension : Dimension}
+    (controller : Controller config dimension count.word.toNat)
+    (features : SwiftTd.ActiveSet dimension) (snapshot : PolicySnapshot count)
+    (action : Action count.word.toNat) (reward : Binary32) :
+    (controller.backupStepCosted features snapshot action reward).val =
+      controller.backupStep features snapshot action reward := by
+  rfl
+
 theorem Controller.backupStep_def {config : Acorn.Config} {dimension : Dimension}
     (controller : Controller config dimension count.word.toNat)
     (features : SwiftTd.ActiveSet dimension) (snapshot : PolicySnapshot count)
@@ -572,7 +625,7 @@ theorem Controller.backupStep_def {config : Acorn.Config} {dimension : Dimension
         (controller.backupError snapshot reward)
         (controller.traceDecay.mul (snapshot.mass action).value) := by
   simp only [Controller.backupStep, Controller.backupStepCosted, Costed.bind_val,
-    Controller.creditStep, Controller.backupError, PolicySnapshot.mass]
+    Controller.creditStepCosted_val, Controller.backupError, PolicySnapshot.mass]
 
 theorem PolicySnapshot.mass_bounded (snapshot : PolicySnapshot count)
     (action : Action count.word.toNat) :

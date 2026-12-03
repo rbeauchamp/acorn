@@ -38,13 +38,18 @@ theorem loop_frame_kept (primitive : profile.usesHierarchy = false)
       (laidAt (Agent.initial interface profile config criterion dimension planning) world start
         early).features := by
   subst first second
+  have coldClock : (Agent.initial interface profile config criterion dimension
+      planning).clock.toNat = 0 := by
+    simp only [Agent.clock, Agent.initial, TemporalControl.initial,
+      Representation.initial_progress, Progress.initial_clock]
+    rfl
   have features := choose_features_congr
     (((Agent.initial interface profile config criterion dimension planning).choose .learnThenAct
       (Kernel.perceptAt world (executedAgent (Agent.initial interface profile config criterion
         dimension planning)) start 0)).learn)
     (Agent.initial interface profile config criterion dimension planning) .learnThenAct
     .learnThenAct _ _ words symbols
-    (young_bank primitive _ _ young)
+    (young_bank primitive _ _ (by rw [coldClock]; exact young))
     (cold_step_predictions (primitive_learns primitive) .learnThenAct _)
   exact (congrArg (fun memory : Agent interface profile config criterion dimension planning =>
     (memory.choose .learnThenAct (Kernel.perceptAt world (executedAgent (Agent.initial interface

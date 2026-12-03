@@ -123,9 +123,8 @@ theorem word_slot (state : Agent interface profile features criterion dimension 
     (held : word ∈ percept.frame.words) (tiling : ℕ) (within : tiling < features.tilings.toNat) :
     FeatIdx.fromHash dimension (Rng.hash3 (features.seed ^^^ tiling.toUInt64) word.channel
       word.value) ∈ (state.choose order percept).features.indices := by
-  rw [choose_frame, (state.advanceClock.frame percept.frame).fresh, encode_membership]
-  change _ ∈ rawEncodeWith dimension features _ _
-  rw [rawEncodeWith_def, tiledFeatures_def]
+  rw [choose_frame, (state.advanceClock.frame percept.frame).fresh, encode_membership,
+    rawEncode_def, rawEncodeWith_def, tiledFeatures_def]
   refine List.mem_append_left _ (List.mem_flatMap.mpr ⟨tiling, List.mem_range.mpr within,
     List.mem_map.mpr ⟨word, ?_, rfl⟩⟩)
   rw [Agent.words_def]
@@ -152,12 +151,7 @@ theorem choose_features_congr
     (first.choose order one).features = (second.choose other two).features := by
   rw [choose_frame, choose_frame, (first.advanceClock.frame one.frame).fresh,
     (second.advanceClock.frame two.frame).fresh, Agent.words_def, Agent.words_def]
-  change encode dimension first.control.runtime.lifecycle.representation.bank
-      (one.frame.words ++ feedbackWords interface.feedback interface.layout
-        first.control.runtime.references.demonPredictions.words 0) one.frame.symbols =
-    encode dimension second.control.runtime.lifecycle.representation.bank
-      (two.frame.words ++ feedbackWords interface.feedback interface.layout
-        second.control.runtime.references.demonPredictions.words 0) two.frame.symbols
+  simp only [Agent.advanceClock, Lifecycle.advance_bank]
   rw [words, symbols, bank, stored]
 
 end Slots

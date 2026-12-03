@@ -1,8 +1,8 @@
 module
 
-public import Acorn.Models
+public import AcornPrimitives.Models
 
-@[expose] public section
+public section
 
 namespace Acorn.Features
 
@@ -13,11 +13,11 @@ inductive PlanningSelection where
   | expectation
   deriving DecidableEq
 
-def PlanningSelection.name : PlanningSelection → String
+@[expose] def PlanningSelection.name : PlanningSelection → String
   | .none => "none"
   | .expectation => "expectation"
 
-def PlanningSelection.parse (text : String) : Option PlanningSelection :=
+@[expose] def PlanningSelection.parse (text : String) : Option PlanningSelection :=
   if text = "none" then some .none
   else if text = "expectation" then some .expectation
   else Option.none
@@ -28,11 +28,11 @@ theorem PlanningSelection.parse_accepted (text : String) (selection : PlanningSe
   cases selection <;> by_cases hn : text = "none" <;> by_cases hs : text = "expectation" <;>
     simp_all [PlanningSelection.parse, PlanningSelection.name]
 
-def planningSlots : List (Fin Acorn.FeatureConstants.skillCount) := List.ofFn id
+@[expose] def planningSlots : List (Fin Acorn.FeatureConstants.skillCount) := List.ofFn id
 
-def planningFrames : Nat := 2
+@[expose] def planningFrames : Nat := 2
 
-def Controller.planCosted {config : Acorn.Config} {dimension : Dimension} {actions : Nat}
+@[expose] def Controller.planCosted {config : Acorn.Config} {dimension : Dimension} {actions : Nat}
     (controller : Controller config dimension actions) (action : Action actions)
     (features : SwiftTd.ActiveSet dimension) (target : Binary32) :
     Costed (Controller config dimension actions × Binary32) :=
@@ -40,7 +40,7 @@ def Controller.planCosted {config : Acorn.Config} {dimension : Dimension} {actio
   Costed.bind (Costed.attach (learner.state.planStepCosted config features target)) fun result =>
     let updated : Managed config dimension :=
       ⟨result.val.1, learner.phase, by
-        rw [result.property]
+        rw [result.property, NumericState.planStepCosted_val]
         exact SwiftTd.Entry.apply_plan features target learner.state ▸
           .transition (.plan features target) trivial learner.admitted⟩
     Costed.op .planClose
@@ -65,9 +65,9 @@ theorem Controller.plan_def {config : Acorn.Config} {dimension : Dimension} {act
       ({ controller with learners := controller.learners.set action.val updated action.isLt },
         result.2) := by
   simp only [Controller.plan, Controller.planCosted, ← Costed.bind_eq, Costed.bind_val,
-    Costed.attach_val, Costed.op_val, NumericState.planStep]
+    Costed.attach_val, Costed.op_val, NumericState.planStepCosted_val]
 
-def PlanningResult.lookAhead {config : Config} {criterion : Criterion} {dimension : Dimension}
+@[expose] def PlanningResult.lookAhead {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (state : PlanningResult criterion dimension)
     (skills : Vector (Skill actions config criterion dimension discounts) Acorn.FeatureConstants.skillCount)
@@ -79,7 +79,7 @@ def PlanningResult.lookAhead {config : Config} {criterion : Criterion} {dimensio
   let result := state.controller.plan (metaOfSkill slot) features (prediction.target gain)
   ({ state with controller := result.1 }, prediction.cache, result.2)
 
-def PlanningResult.backup {config : Config} {criterion : Criterion} {dimension : Dimension}
+@[expose] def PlanningResult.backup {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (state : PlanningResult criterion dimension)
     (skills : Vector (Skill actions config criterion dimension discounts) Acorn.FeatureConstants.skillCount)
@@ -90,7 +90,7 @@ def PlanningResult.backup {config : Config} {criterion : Criterion} {dimension :
     predictions := result.1.predictions.set slot.val result.2.1 slot.isLt
     errors := result.1.errors.set slot.val result.2.2 slot.isLt }
 
-def PlanningResult.sweep {config : Config} {criterion : Criterion} {dimension : Dimension}
+@[expose] def PlanningResult.sweep {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (state : PlanningResult criterion dimension)
     (skills : Vector (Skill actions config criterion dimension discounts) Acorn.FeatureConstants.skillCount)
@@ -98,7 +98,7 @@ def PlanningResult.sweep {config : Config} {criterion : Criterion} {dimension : 
     (slot : Fin Acorn.FeatureConstants.skillCount) : PlanningResult criterion dimension :=
   (state.lookAhead skills features gain rate slot).1
 
-def PlanningResult.backupAll {config : Config} {criterion : Criterion} {dimension : Dimension}
+@[expose] def PlanningResult.backupAll {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (state : PlanningResult criterion dimension)
     (skills : Vector (Skill actions config criterion dimension discounts) Acorn.FeatureConstants.skillCount)
@@ -106,7 +106,7 @@ def PlanningResult.backupAll {config : Config} {criterion : Criterion} {dimensio
     PlanningResult criterion dimension :=
   planningSlots.foldl (fun state slot => state.backup skills features gain rate slot) state
 
-def PlanningResult.sweepAll {config : Config} {criterion : Criterion} {dimension : Dimension}
+@[expose] def PlanningResult.sweepAll {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (state : PlanningResult criterion dimension)
     (skills : Vector (Skill actions config criterion dimension discounts) Acorn.FeatureConstants.skillCount)
@@ -114,10 +114,10 @@ def PlanningResult.sweepAll {config : Config} {criterion : Criterion} {dimension
     PlanningResult criterion dimension :=
   planningSlots.foldl (fun state slot => state.sweep skills features gain rate slot) state
 
-def planningClock (clock : UInt64) : UInt64 :=
+@[expose] def planningClock (clock : UInt64) : UInt64 :=
   UInt64.ofNat (min (clock.toNat + planningFrames * planningSlots.length) (2^64 - 1))
 
-def planningBoundary {config : Config} {criterion : Criterion} {dimension : Dimension}
+@[expose] def planningBoundary {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount} (selection : PlanningSelection) :
     PlanBoundary actions config criterion dimension discounts :=
   fun state skills features gain rate =>
@@ -142,7 +142,7 @@ theorem planning_expectation {config : Config} {criterion : Criterion} {dimensio
         ((state.backupAll skills features gain rate).sweepAll skills
           (state.backupAll skills features gain rate).recent.selected gain rate).errors,
         ((state.backupAll skills features gain rate).sweepAll skills
-          (state.backupAll skills features gain rate).recent.selected gain rate).recent.advance⟩ :=
+          (state.backupAll skills features gain rate).recent.selected gain rate).recent.advance⟩ := by
   rfl
 
 theorem planning_work : planningSlots.length = Acorn.FeatureConstants.skillCount := by simp [planningSlots]
@@ -154,7 +154,7 @@ theorem no_planning {config : Config} {criterion : Criterion} {dimension : Dimen
     (features : SwiftTd.ActiveSet dimension) (gain : RewardRate) (rate : SwiftTd.ExploreRate) :
     (planningBoundary .none state skills features gain rate).controller = state.controller ∧
     (planningBoundary .none state skills features gain rate).steps = state.steps ∧
-    (planningBoundary .none state skills features gain rate).recent = state.recent :=
-  ⟨rfl, rfl, rfl⟩
+    (planningBoundary .none state skills features gain rate).recent = state.recent := by
+  exact ⟨rfl, rfl, rfl⟩
 
 end Acorn.Features

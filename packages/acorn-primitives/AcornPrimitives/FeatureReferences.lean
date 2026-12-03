@@ -1,9 +1,9 @@
 module
 
 public import AcornContracts.FeatureConstants
-public import Acorn.FeatureRefresh
+public import AcornPrimitives.FeatureRefresh
 
-@[expose] public section
+public section
 
 namespace Acorn.Features
 
@@ -48,7 +48,7 @@ def RecentFeatures.after (position : Fin Acorn.FeatureConstants.optionMaxDuratio
     Fin Acorn.FeatureConstants.optionMaxDuration :=
   ⟨(position.val + 1) % Acorn.FeatureConstants.optionMaxDuration, Nat.mod_lt _ (by decide)⟩
 
-def RecentFeatures.before (position : Fin Acorn.FeatureConstants.optionMaxDuration) :
+@[expose] def RecentFeatures.before (position : Fin Acorn.FeatureConstants.optionMaxDuration) :
     Fin Acorn.FeatureConstants.optionMaxDuration :=
   ⟨(position.val + (Acorn.FeatureConstants.optionMaxDuration - 1)) %
     Acorn.FeatureConstants.optionMaxDuration, Nat.mod_lt _ (by decide)⟩
@@ -70,15 +70,33 @@ def RecentFeatures.record {dimension : Dimension} (store : RecentFeatures dimens
     frames := store.frames.set store.next.val features store.next.isLt
     next := RecentFeatures.after store.next }
 
+theorem RecentFeatures.record_cursor {dimension : Dimension} (store : RecentFeatures dimension)
+    (features : SwiftTd.ActiveSet dimension) :
+    (store.record features).cursor = store.cursor := by
+  rfl
+
 def RecentFeatures.selected {dimension : Dimension} (store : RecentFeatures dimension) :
     SwiftTd.ActiveSet dimension := store.frames[store.cursor.val]
 
 def RecentFeatures.advance {dimension : Dimension} (store : RecentFeatures dimension) :
     RecentFeatures dimension := { store with cursor := RecentFeatures.before store.cursor }
 
+theorem RecentFeatures.advance_frames {dimension : Dimension} (store : RecentFeatures dimension) :
+    store.advance.frames = store.frames := by
+  rfl
+
+theorem RecentFeatures.advance_cursor {dimension : Dimension} (store : RecentFeatures dimension) :
+    store.advance.cursor = RecentFeatures.before store.cursor := by
+  rfl
+
 def RecentFeatures.retire {dimension : Dimension} (store : RecentFeatures dimension)
     (feature : FeatIdx dimension) : RecentFeatures dimension :=
   { store with frames := store.frames.map (eraseFeature · feature) }
+
+theorem RecentFeatures.retire_cursor {dimension : Dimension} (store : RecentFeatures dimension)
+    (feature : FeatIdx dimension) :
+    (store.retire feature).cursor = store.cursor := by
+  rfl
 
 theorem RecentFeatures.retire_absent {dimension : Dimension} (store : RecentFeatures dimension)
     (feature : FeatIdx dimension) (position : Fin Acorn.FeatureConstants.optionMaxDuration) :
@@ -95,7 +113,15 @@ def PredictionCache.initial : (discounts : List Discount) → PredictionCache di
   | [] => .nil
   | discount :: rest => .cons (Prediction.project discount .zero) (PredictionCache.initial rest)
 
-def PredictionCache.wordsCosted {discounts : List Discount} :
+theorem PredictionCache.initial_nil : PredictionCache.initial [] = .nil := by
+  rfl
+
+theorem PredictionCache.initial_cons (discount : Discount) (rest : List Discount) :
+    PredictionCache.initial (discount :: rest) =
+      .cons (Prediction.project discount .zero) (PredictionCache.initial rest) := by
+  rfl
+
+@[expose] def PredictionCache.wordsCosted {discounts : List Discount} :
     PredictionCache discounts → Costed (List Binary32)
   | .nil => Costed.op .visit []
   | .cons value rest => Costed.charge .visit do
@@ -104,6 +130,11 @@ def PredictionCache.wordsCosted {discounts : List Discount} :
 
 def PredictionCache.words {discounts : List Discount} (cache : PredictionCache discounts) : List Binary32 :=
   cache.wordsCosted.val
+
+theorem PredictionCache.wordsCosted_val {discounts : List Discount}
+    (cache : PredictionCache discounts) :
+    cache.wordsCosted.val = cache.words := by
+  rfl
 
 theorem PredictionCache.words_nil : (PredictionCache.nil).words = [] := by
   simp only [PredictionCache.words, PredictionCache.wordsCosted, Costed.op_val]
@@ -125,7 +156,7 @@ inductive Occupancy (activation exploration : Type) where
   | exploring (run : exploration)
   | option (slot : Fin Acorn.FeatureConstants.skillCount) (state : activation)
 
-def Occupancy.free {activation exploration : Type} : Occupancy activation exploration → Bool
+@[expose] def Occupancy.free {activation exploration : Type} : Occupancy activation exploration → Bool
   | .idle => true
   | .exploring _ | .option _ _ => false
 
@@ -144,7 +175,7 @@ structure TemporalReferences (dimension : Dimension) (discounts : List Discount)
   lastDecision : decision
   recent : RecentFeatures dimension
 
-def TemporalReferences.cold {dimension : Dimension} (config : Config) (discounts : List Discount)
+@[expose] def TemporalReferences.cold {dimension : Dimension} (config : Config) (discounts : List Discount)
     {activation exploration decision : Type} (emptyDecision : decision) :
     TemporalReferences dimension discounts activation exploration decision :=
   ⟨PredictionCache.initial discounts, Vector.replicate _ .zero,
@@ -162,14 +193,25 @@ def Ensemble.releaseAll {config : Config} {criterion : Criterion} {dimension : D
     (units : List (Fin config.units.count)) : Ensemble actions config criterion dimension discounts :=
   units.foldl Ensemble.release ensemble
 
+theorem Ensemble.releaseAll_nil {config : Config} {criterion : Criterion} {dimension : Dimension}
+    {discounts : List Discount} (ensemble : Ensemble actions config criterion dimension discounts) :
+    ensemble.releaseAll [] = ensemble := by
+  rfl
+
+theorem Ensemble.releaseAll_cons {config : Config} {criterion : Criterion} {dimension : Dimension}
+    {discounts : List Discount} (ensemble : Ensemble actions config criterion dimension discounts)
+    (head : Fin config.units.count) (rest : List (Fin config.units.count)) :
+    ensemble.releaseAll (head :: rest) = (ensemble.release head).releaseAll rest := by
+  rfl
+
 theorem Ensemble.release_keeps {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount} (ensemble : Ensemble actions config criterion dimension discounts)
     (released unit : Fin config.units.count) (slot : Fin Acorn.FeatureConstants.skillCount)
     (absent : ensemble.skills[slot.val].interest.held.holds unit = false) :
     (ensemble.release released).skills[slot.val].interest.held.holds unit = false := by
-  simp only [Ensemble.release, Vector.getElem_map]
+  rw [Ensemble.release_skill]
   split
-  · simp [Skill.initial, Interest.held, Assignment.holds]
+  · rw [Skill.initial_interest, Interest.held_learned, Assignment.holds_neutral]
   · exact absent
 
 theorem Ensemble.releaseAll_holds {config : Config} {criterion : Criterion} {dimension : Dimension}
@@ -213,6 +255,20 @@ def RecentFeatures.retireAll {config : Config} {dimension : Dimension}
     (store : RecentFeatures dimension) (units : List (Fin config.units.count)) :
     RecentFeatures dimension :=
   units.foldl (fun current unit => current.retire (unitFeature dimension config unit)) store
+
+theorem RecentFeatures.retireAll_nil {config : Config} {dimension : Dimension}
+    (store : RecentFeatures dimension) :
+    store.retireAll (config := config) [] = store := by
+  rfl
+
+theorem RecentFeatures.retireAll_cursor {config : Config} {dimension : Dimension}
+    (units : List (Fin config.units.count)) (store : RecentFeatures dimension) :
+    (store.retireAll units).cursor = store.cursor := by
+  induction units generalizing store with
+  | nil => rfl
+  | cons unit rest ih =>
+    simpa only [RecentFeatures.retireAll, List.foldl_cons, RecentFeatures.retire_cursor] using
+      ih (store.retire (unitFeature dimension config unit))
 
 theorem RecentFeatures.retireAll_absent {config : Config} {dimension : Dimension}
     (units : List (Fin config.units.count)) :
@@ -258,7 +314,27 @@ theorem FeatureRuntime.retire_references {shape : PatchShape} {config : Config} 
     (active : Vector Bool config.units.count) :
     (state.retire active).references =
         { state.references with recent := (state.references.recent.retireAll
-          (state.lifecycle.test state.references.phase.free active).2) } := rfl
+          (state.lifecycle.test state.references.phase.free active).2) } := by
+  rfl
+
+theorem FeatureRuntime.retire_consumers {shape : PatchShape} {config : Config} {criterion : Criterion}
+    {dimension : Dimension} {discounts : List Discount} {activation exploration decision : Type}
+    (state : FeatureRuntime shape actions config criterion dimension discounts activation exploration decision)
+    (active : Vector Bool config.units.count) :
+    (state.retire active).lifecycle.consumers =
+      (state.lifecycle.test state.references.phase.free active).1.consumers.releaseAll
+        (state.lifecycle.test state.references.phase.free active).2 := by
+  rfl
+
+theorem FeatureRuntime.retire_representation {shape : PatchShape} {config : Config}
+    {criterion : Criterion} {dimension : Dimension} {discounts : List Discount}
+    {activation exploration decision : Type}
+    (state : FeatureRuntime shape actions config criterion dimension discounts
+      activation exploration decision)
+    (active : Vector Bool config.units.count) :
+    (state.retire active).lifecycle.representation =
+      (state.lifecycle.test state.references.phase.free active).1.representation := by
+  rfl
 
 theorem FeatureRuntime.retire_recent {shape : PatchShape} {config : Config} {criterion : Criterion}
     {dimension : Dimension} {discounts : List Discount} {activation exploration decision : Type}
@@ -267,8 +343,8 @@ theorem FeatureRuntime.retire_recent {shape : PatchShape} {config : Config} {cri
     (replaced : unit ∈ (state.lifecycle.test state.references.phase.free active).2)
     (position : Fin Acorn.FeatureConstants.optionMaxDuration) :
     unitFeature dimension config unit ∉
-      ((state.retire active).references.recent.frames[position.val]).indices :=
-  RecentFeatures.retireAll_absent _ _ unit replaced position
+      ((state.retire active).references.recent.frames[position.val]).indices := by
+  exact RecentFeatures.retireAll_absent _ _ unit replaced position
 
 theorem FeatureRuntime.retire_releases {shape : PatchShape} {config : Config} {criterion : Criterion}
     {dimension : Dimension} {discounts : List Discount} {activation exploration decision : Type}
@@ -276,8 +352,9 @@ theorem FeatureRuntime.retire_releases {shape : PatchShape} {config : Config} {c
     (active : Vector Bool config.units.count) :
     ∀ unit ∈ (state.lifecycle.test state.references.phase.free active).2,
       ∀ slot : Fin Acorn.FeatureConstants.skillCount,
-        (state.retire active).lifecycle.consumers.skills[slot.val].interest.held.holds unit = false :=
-  fun unit member slot => Ensemble.releaseAll_holds
+        (state.retire active).lifecycle.consumers.skills[slot.val].interest.held.holds unit = false := by
+  intro unit member slot
+  exact Ensemble.releaseAll_holds
     (state.lifecycle.test state.references.phase.free active).2
     (state.lifecycle.test state.references.phase.free active).1.consumers unit member slot
 
@@ -299,7 +376,7 @@ theorem FeatureRuntime.retire_occupied {shape : PatchShape} {config : Config} {c
   unfold FeatureRuntime.retire
   simp only [occupied, Ensemble.releaseAll_unheld _ _ kept] <;> rfl
 
-def FeatureRuntime.encodeCurrentCosted {shape : PatchShape} {config : Config}
+@[expose] def FeatureRuntime.encodeCurrentCosted {shape : PatchShape} {config : Config}
     {criterion : Criterion} {dimension : Dimension} {discounts : List Discount}
     {activation exploration decision : Type}
     (state : FeatureRuntime shape actions config criterion dimension discounts activation exploration decision)
@@ -314,13 +391,23 @@ def FeatureRuntime.encodeCurrent {shape : PatchShape} {config : Config} {criteri
     EncodingFrame dimension state.lifecycle.representation.bank words patch :=
   (state.encodeCurrentCosted words patch).val
 
+theorem FeatureRuntime.encodeCurrentCosted_val {shape : PatchShape} {config : Config}
+    {criterion : Criterion} {dimension : Dimension} {discounts : List Discount}
+    {activation exploration decision : Type}
+    (state : FeatureRuntime shape actions config criterion dimension discounts activation exploration decision)
+    (words : List SensorWord) (patch : Patch shape) :
+    (state.encodeCurrentCosted words patch).val = state.encodeCurrent words patch := by
+  rfl
+
 theorem FeatureRuntime.encodeCurrent_def {shape : PatchShape} {config : Config}
     {criterion : Criterion} {dimension : Dimension} {discounts : List Discount}
     {activation exploration decision : Type}
     (state : FeatureRuntime shape actions config criterion dimension discounts activation exploration decision)
     (words : List SensorWord) (patch : Patch shape) :
     state.encodeCurrent words patch =
-      EncodingFrame.compute dimension state.lifecycle.representation.bank words patch := rfl
+      EncodingFrame.compute dimension state.lifecycle.representation.bank words patch := by
+  simp only [FeatureRuntime.encodeCurrent, FeatureRuntime.encodeCurrentCosted,
+    EncodingFrame.computeCosted_val]
 
 def FeatureRuntime.refreshAtFree {shape : PatchShape} {config : Config} {criterion : Criterion}
     {dimension : Dimension} {discounts : List Discount} {activation exploration decision : Type}
@@ -353,7 +440,6 @@ theorem FeatureRuntime.encodeCurrent_fresh {shape : PatchShape} {config : Config
     (state : FeatureRuntime shape actions config criterion dimension discounts activation exploration decision)
     (words : List SensorWord) (patch : Patch shape) :
     (state.encodeCurrent words patch).active = encode dimension state.lifecycle.representation.bank words patch := by
-  rw [FeatureRuntime.encodeCurrent_def, EncodingFrame.compute_def]
-  rfl
+  exact (state.encodeCurrent words patch).fresh
 
 end Acorn.Features

@@ -1,9 +1,9 @@
 module
 
 public import AcornContracts.FeatureConstants
-public import Acorn.FeatureLifecycle
+public import AcornPrimitives.FeatureLifecycle
 
-@[expose] public section
+public section
 
 namespace Acorn.Features
 
@@ -29,7 +29,7 @@ structure FreeDispatch (shape : PatchShape) (actions : Word.Count) (config : Con
   predictions : Vector ModelCache Acorn.FeatureConstants.skillCount
   closing : Option (Closing actions config criterion dimension (.g99 :: discounts) payload)
 
-def metaOfSkill (slot : Fin Acorn.FeatureConstants.skillCount) :
+@[expose] def metaOfSkill (slot : Fin Acorn.FeatureConstants.skillCount) :
     Fin Acorn.FeatureConstants.metaActionCount :=
   ⟨slot.val + 1, by have := slot.isLt; simp [Acorn.FeatureConstants.skillCount,
     Acorn.FeatureConstants.metaActionCount] at *; omega⟩
@@ -67,6 +67,30 @@ def FreeDispatch.install {shape : PatchShape} {config : Config} {criterion : Cri
         if ending.slot == slot then
           { ending with oldOwner := some (ending.oldOwner.getD previous) } else ending }
 
+theorem FreeDispatch.install_def {shape : PatchShape} {config : Config} {criterion : Criterion}
+    {dimension : Dimension} {discounts : List Discount} {payload : Type}
+    (state : FreeDispatch shape actions config criterion dimension discounts payload)
+    (slot : Fin Acorn.FeatureConstants.skillCount) (target : Assignment config) :
+    state.install slot target =
+      let previous := state.lifecycle.consumers.skills[slot.val]
+      if previous.interest.sameAssignment target then
+        { state with
+          lifecycle := { state.lifecycle with consumers := { state.lifecycle.consumers with
+            skills := state.lifecycle.consumers.skills.set slot.val
+              { previous with interest := .learned target } slot.isLt } } }
+      else
+        { state with
+          lifecycle := { state.lifecycle with consumers := { state.lifecycle.consumers with
+            skills := state.lifecycle.consumers.skills.set slot.val
+              (Skill.initial config criterion dimension (.learned target)) slot.isLt
+            metaController :=
+              state.lifecycle.consumers.metaController.resetAction (metaOfSkill slot) } }
+          predictions := state.predictions.set slot.val ModelCache.initial slot.isLt
+          closing := state.closing.map fun ending =>
+            if ending.slot == slot then
+              { ending with oldOwner := some (ending.oldOwner.getD previous) } else ending } := by
+  rfl
+
 def Ensemble.release {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount} (ensemble : Ensemble actions config criterion dimension discounts)
     (unit : Fin config.units.count) : Ensemble actions config criterion dimension discounts :=
@@ -79,13 +103,38 @@ def Ensemble.release {config : Config} {criterion : Criterion} {dimension : Dime
         controller.resetAction (metaOfSkill slot)
       else controller) ensemble.metaController }
 
+theorem Ensemble.release_def {config : Config} {criterion : Criterion} {dimension : Dimension}
+    {discounts : List Discount} (ensemble : Ensemble actions config criterion dimension discounts)
+    (unit : Fin config.units.count) :
+    ensemble.release unit =
+      { ensemble with
+        skills := ensemble.skills.map fun skill =>
+          if skill.interest.held.holds unit then
+            Skill.initial config criterion dimension (.learned .neutral)
+          else skill
+        metaController :=
+          (List.finRange Acorn.FeatureConstants.skillCount).foldl (fun controller slot =>
+            if ensemble.skills[slot.val].interest.held.holds unit then
+              controller.resetAction (metaOfSkill slot)
+            else controller) ensemble.metaController } := by
+  rfl
+
+theorem Ensemble.release_skill {config : Config} {criterion : Criterion} {dimension : Dimension}
+    {discounts : List Discount} (ensemble : Ensemble actions config criterion dimension discounts)
+    (unit : Fin config.units.count) (slot : Fin Acorn.FeatureConstants.skillCount) :
+    (ensemble.release unit).skills[slot.val] =
+      if ensemble.skills[slot.val].interest.held.holds unit then
+        Skill.initial config criterion dimension (.learned .neutral)
+      else ensemble.skills[slot.val] := by
+  simp only [Ensemble.release, Vector.getElem_map]
+
 theorem Ensemble.release_holds {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount} (ensemble : Ensemble actions config criterion dimension discounts)
     (unit : Fin config.units.count) (slot : Fin Acorn.FeatureConstants.skillCount) :
     (ensemble.release unit).skills[slot.val].interest.held.holds unit = false := by
   simp only [Ensemble.release, Vector.getElem_map]
   split
-  · rfl
+  · rw [Skill.initial_interest, Interest.held_learned, Assignment.holds_neutral]
   · simp_all
 
 theorem Ensemble.release_unheld {config : Config} {criterion : Criterion} {dimension : Dimension}
@@ -94,6 +143,7 @@ theorem Ensemble.release_unheld {config : Config} {criterion : Criterion} {dimen
     ensemble.release unit = ensemble := by
   have fresh (slot : Fin Acorn.FeatureConstants.skillCount) :
       ensemble.skills[slot.val].interest.held.holds unit = false := by
+    rw [Ensemble.holds_def] at unheld
     have absent := List.any_eq_false.mp unheld ensemble.skills[slot.val] (by simp)
     simpa using absent
   have skills : ensemble.skills.map (fun skill =>
@@ -113,7 +163,7 @@ theorem Ensemble.release_unheld {config : Config} {criterion : Criterion} {dimen
       exact ih
   simp only [Ensemble.release, skills, rows]
 
-def Ensemble.Distinct {config : Config} {criterion : Criterion} {dimension : Dimension}
+@[expose] def Ensemble.Distinct {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount} (ensemble : Ensemble actions config criterion dimension discounts) : Prop :=
   Assignment.Distinct (ensemble.skills.map (·.interest.held))
 
@@ -122,7 +172,7 @@ theorem Ensemble.retire_distinct {config : Config} {criterion : Criterion} {dime
     (feature : FeatIdx dimension) (distinct : ensemble.Distinct) : (ensemble.retire feature).Distinct := by
   apply Assignment.Distinct.mono distinct
   intro slot unit named
-  simpa [Ensemble.retire, Skill.retire] using named
+  simpa [Ensemble.retire_skills, Skill.retire_interest] using named
 
 theorem Ensemble.release_distinct {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount} (ensemble : Ensemble actions config criterion dimension discounts)
@@ -131,12 +181,18 @@ theorem Ensemble.release_distinct {config : Config} {criterion : Criterion} {dim
   intro slot named held
   simp only [Ensemble.release, Vector.getElem_map] at held ⊢
   split at held
-  · simp [Skill.initial, Interest.held, Assignment.identity] at held
+  · simp [Skill.initial_interest, Interest.held_learned, Assignment.identity_neutral] at held
   · exact held
 
 def DemonBank.rankingWeights {dimension : Dimension} {discounts : List Discount}
     (bank : DemonBank dimension (.g99 :: discounts)) : WeightArray (.discounted .g99) dimension :=
   match bank with | .cons learner _ => learner.state.weights
+
+theorem DemonBank.rankingWeights_cons {dimension : Dimension} {discounts : List Discount}
+    (learner : Managed ⟨.demon, .discounted .g99⟩ dimension)
+    (tail : DemonBank dimension discounts) :
+    (DemonBank.cons learner tail).rankingWeights = learner.state.weights := by
+  rfl
 
 def FreeDispatch.refreshRanked {shape : PatchShape} {config : Config} {criterion : Criterion}
     {dimension : Dimension} {discounts : List Discount} {payload : Type}
@@ -147,22 +203,35 @@ def FreeDispatch.refreshRanked {shape : PatchShape} {config : Config} {criterion
   (List.finRange Acorn.FeatureConstants.skillCount).foldl
     (fun current slot => current.install slot targets[slot.val]) state
 
+theorem FreeDispatch.refreshRanked_def {shape : PatchShape} {config : Config} {criterion : Criterion}
+    {dimension : Dimension} {discounts : List Discount} {payload : Type}
+    (state : FreeDispatch shape actions config criterion dimension discounts payload) :
+    state.refreshRanked =
+      let targets := rankAssignments dimension config state.lifecycle.consumers.demons.rankingWeights
+        (state.lifecycle.consumers.skills.map (·.interest.held))
+      (List.finRange Acorn.FeatureConstants.skillCount).foldl
+        (fun current slot => current.install slot targets[slot.val]) state := by
+  rfl
+
 def rankedSlots (dimension : Dimension) (config : Config)
     (weights : WeightArray (.discounted .g99) dimension) : List (FeatIdx dimension) :=
   (ranked ((rankDimension dimension).capacity - 1)
     ((List.finRange config.units.count).filterMap (candidateOfWeight config weights))).map
     fun candidate => unitFeature dimension config candidate.unit
 
+theorem rankedSlots_def (dimension : Dimension) (config : Config)
+    (weights : WeightArray (.discounted .g99) dimension) :
+    rankedSlots dimension config weights =
+      (ranked ((rankDimension dimension).capacity - 1)
+        ((List.finRange config.units.count).filterMap (candidateOfWeight config weights))).map
+        fun candidate => unitFeature dimension config candidate.unit := by
+  rfl
+
 theorem candidateOfWeight_key (dimension : Dimension) (config : Config)
     (weights : WeightArray (.discounted .g99) dimension) (unit : Fin config.units.count)
     (candidate : Candidate config) (found : candidateOfWeight config weights unit = some candidate) :
-    candidate.key = (weights.get (unitFeature dimension config candidate.unit)).value.bits.toNat := by
-  unfold candidateOfWeight at found
-  dsimp only at found
-  split at found
-  · cases found
-    rfl
-  · contradiction
+    candidate.key = (weights.get (unitFeature dimension config candidate.unit)).value.bits.toNat :=
+  candidateOfWeight_key_eq config weights unit candidate found
 
 theorem rankedSlots_nodup (dimension : Dimension) (config : Config)
     (weights : WeightArray (.discounted .g99) dimension) :
@@ -202,12 +271,14 @@ def FreeDispatch.refreshModels {shape : PatchShape} {config : Config} {criterion
 theorem FreeDispatch.refreshModels_assign {shape : PatchShape} {config : Config}
     {criterion : Criterion} {dimension : Dimension} {discounts : List Discount} {payload : Type}
     (state : FreeDispatch shape actions config criterion dimension discounts payload) :
-    state.refreshModels true = state.refreshRanked.rerankModels := rfl
+    state.refreshModels true = state.refreshRanked.rerankModels := by
+  rfl
 
 theorem FreeDispatch.refreshModels_keep {shape : PatchShape} {config : Config}
     {criterion : Criterion} {dimension : Dimension} {discounts : List Discount} {payload : Type}
     (state : FreeDispatch shape actions config criterion dimension discounts payload) :
-    state.refreshModels false = state.rerankModels := rfl
+    state.refreshModels false = state.rerankModels := by
+  rfl
 
 theorem FreeDispatch.rerankModels_preserves {shape : PatchShape} {config : Config}
     {criterion : Criterion} {dimension : Dimension} {discounts : List Discount} {payload : Type}
@@ -218,8 +289,8 @@ theorem FreeDispatch.rerankModels_preserves {shape : PatchShape} {config : Confi
       state.rerankModels.lifecycle.consumers.metaController =
         state.lifecycle.consumers.metaController ∧
       state.rerankModels.lifecycle.consumers.control = state.lifecycle.consumers.control ∧
-      state.rerankModels.lifecycle.consumers.demons = state.lifecycle.consumers.demons :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+      state.rerankModels.lifecycle.consumers.demons = state.lifecycle.consumers.demons := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem FreeDispatch.rerankModels_skill {shape : PatchShape} {config : Config}
     {criterion : Criterion} {dimension : Dimension} {discounts : List Discount} {payload : Type}
@@ -269,14 +340,23 @@ theorem FreeDispatch.install_unlinked {shape : PatchShape} {config : Config} {cr
     (slot : Fin Acorn.FeatureConstants.skillCount) (target : Assignment config)
     (changed : state.lifecycle.consumers.skills[slot.val].interest.sameAssignment target = false) :
     (state.install slot target).lifecycle.consumers.skills[slot.val].following = none := by
-  simp [FreeDispatch.install, changed, Skill.initial]
+  simp [FreeDispatch.install, changed, Skill.initial_following]
+
+theorem FreeDispatch.install_model {shape : PatchShape} {config : Config} {criterion : Criterion}
+    {dimension : Dimension} {discounts : List Discount} {payload : Type}
+    (state : FreeDispatch shape actions config criterion dimension discounts payload)
+    (slot : Fin Acorn.FeatureConstants.skillCount) (target : Assignment config)
+    (changed : state.lifecycle.consumers.skills[slot.val].interest.sameAssignment target = false) :
+    (state.install slot target).lifecycle.consumers.skills[slot.val].model =
+      Model.initial dimension criterion := by
+  simp [FreeDispatch.install, changed, Skill.initial_model]
 
 theorem Ensemble.release_unlinked {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount} (ensemble : Ensemble actions config criterion dimension discounts)
     (unit : Fin config.units.count) (slot : Fin Acorn.FeatureConstants.skillCount)
     (held : ensemble.skills[slot.val].interest.held.holds unit = true) :
     (ensemble.release unit).skills[slot.val].following = none := by
-  simp [Ensemble.release, held, Skill.initial]
+  simp [Ensemble.release, held, Skill.initial_following]
 
 theorem FreeDispatch.install_target {shape : PatchShape} {config : Config} {criterion : Criterion}
     {dimension : Dimension} {discounts : List Discount} {payload : Type}
@@ -284,7 +364,7 @@ theorem FreeDispatch.install_target {shape : PatchShape} {config : Config} {crit
     (slot : Fin Acorn.FeatureConstants.skillCount) (target : Assignment config) :
     (state.install slot target).lifecycle.consumers.skills[slot.val].interest = .learned target := by
   cases same : state.lifecycle.consumers.skills[slot.val].interest.sameAssignment target with
-  | false => simp [FreeDispatch.install, same, Skill.initial]
+  | false => simp [FreeDispatch.install, same, Skill.initial_interest]
   | true => simp [FreeDispatch.install, same]
 
 theorem FreeDispatch.install_closing_owner {shape : PatchShape} {config : Config} {criterion : Criterion}
@@ -404,7 +484,7 @@ theorem FreeDispatch.install_meta_other {shape : PatchShape} {config : Config}
   simp only [FreeDispatch.install]
   split
   · rfl
-  · simp [Controller.resetAction, values]
+  · simp [Controller.resetAction_learners, values]
 
 theorem FreeDispatch.fold_retains {shape : PatchShape} {config : Config}
     {criterion : Criterion} {dimension : Dimension} {discounts : List Discount} {payload : Type}
@@ -463,8 +543,7 @@ theorem FreeDispatch.refresh_distinct {shape : PatchShape} {config : Config}
     state.refreshRanked.lifecycle.consumers.Distinct := by
   intro left right unit leftHolds rightHolds
   simp only [Vector.getElem_map] at leftHolds rightHolds
-  rw [state.refresh_targets left] at leftHolds
-  rw [state.refresh_targets right] at rightHolds
+  simp only [FreeDispatch.refresh_targets, Interest.held_learned] at leftHolds rightHolds
   exact rankAssignments_distinct dimension config _ _ left right unit leftHolds rightHolds
 
 theorem FreeDispatch.refresh_covers {shape : PatchShape} {config : Config}
@@ -479,7 +558,7 @@ theorem FreeDispatch.refresh_covers {shape : PatchShape} {config : Config}
   obtain ⟨slot, named⟩ := rankAssignments_covers dimension config
     state.lifecycle.consumers.demons.rankingWeights
     (state.lifecycle.consumers.skills.map (·.interest.held)) candidate member
-  exact ⟨slot, by rw [state.refresh_targets slot]; exact named⟩
+  exact ⟨slot, by rw [state.refresh_targets slot, Interest.held_learned]; exact named⟩
 
 theorem FreeDispatch.refresh_ranked {shape : PatchShape} {config : Config}
     {criterion : Criterion} {dimension : Dimension} {discounts : List Discount} {payload : Type}
@@ -489,7 +568,7 @@ theorem FreeDispatch.refresh_ranked {shape : PatchShape} {config : Config}
       some unit) :
     unit ∈ (rankedCandidates dimension config
       state.lifecycle.consumers.demons.rankingWeights).map (·.unit) := by
-  rw [state.refresh_targets slot] at named
+  rw [state.refresh_targets slot, Interest.held_learned] at named
   exact rankAssignments_ranked dimension config _ _ slot unit named
 
 theorem FreeDispatch.refresh_full {shape : PatchShape} {config : Config}
@@ -516,8 +595,7 @@ theorem FreeDispatch.refresh_occupancy {shape : PatchShape} {config : Config}
     (state.lifecycle.consumers.skills.map (·.interest.held))]
   refine congrArg List.length (List.filter_congr ?_)
   intro slot _
-  rw [state.refresh_targets slot]
-  rfl
+  rw [state.refresh_targets slot, Interest.held_learned]
 
 theorem FreeDispatch.refresh_keeps {shape : PatchShape} {config : Config} {criterion : Criterion}
     {dimension : Dimension} {discounts : List Discount} {payload : Type}
@@ -538,13 +616,13 @@ theorem FreeDispatch.refresh_keeps {shape : PatchShape} {config : Config} {crite
           (state.lifecycle.consumers.skills.map (·.interest.held)))[slot.val] = true := by
   have held : (state.lifecycle.consumers.skills.map
       (fun skill : Skill actions config criterion dimension (.g99 :: discounts) => skill.interest.held))[slot.val] =
-        .selected unit bonus := by simp [holds, Interest.held]
+        .selected unit bonus := by simp [holds, Interest.held_learned]
   obtain ⟨raised, target, raises⟩ := rankAssignments_retained dimension config
     state.lifecycle.consumers.demons.rankingWeights _ slot unit bonus held ranked
     (fun other before => by simpa using first other before)
   refine ⟨raised, target, raises, ?_⟩
   rw [holds, target]
-  simp [Interest.sameAssignment, Assignment.same]
+  simp [Interest.sameAssignment, Assignment.same_selected]
 
 theorem FreeDispatch.refresh_retains {shape : PatchShape} {config : Config} {criterion : Criterion}
     {dimension : Dimension} {discounts : List Discount} {payload : Type}
@@ -658,5 +736,87 @@ theorem FreeDispatch.refreshModels_model {shape : PatchShape} {config : Config}
     have kept := (state.refresh_retains slot unit bonus holds ranked first).2.1
     rw [FreeDispatch.refreshModels_assign, state.refreshRanked.rerankModels_skill slot,
       state.refresh_demons, kept]
+
+theorem FreeDispatch.install_closing_slot_eq
+    {shape : PatchShape} {config : Config} {criterion : Criterion}
+    {dimension : Dimension} {discounts : List Discount} {payload : Type}
+    (state : FreeDispatch shape actions config criterion dimension discounts payload)
+    (slot : Fin Acorn.FeatureConstants.skillCount) (target : Assignment config) :
+    (state.install slot target).closing.map (·.slot) = state.closing.map (·.slot) := by
+  unfold FreeDispatch.install
+  dsimp only
+  split
+  · rfl
+  · simp only [Option.map_map]
+    congr 1
+    funext closing
+    dsimp only [Function.comp_apply]
+    split <;> rfl
+
+theorem FreeDispatch.refresh_closing_slot_eq
+    {shape : PatchShape} {config : Config} {criterion : Criterion}
+    {dimension : Dimension} {discounts : List Discount} {payload : Type}
+    (state : FreeDispatch shape actions config criterion dimension discounts payload) :
+    state.refreshRanked.closing.map (·.slot) = state.closing.map (·.slot) := by
+  simp only [FreeDispatch.refreshRanked]
+  generalize rankAssignments dimension config state.lifecycle.consumers.demons.rankingWeights
+    (state.lifecycle.consumers.skills.map (·.interest.held)) = targets
+  have fold (slots : List (Fin Acorn.FeatureConstants.skillCount))
+      (current : FreeDispatch shape actions config criterion dimension discounts payload) :
+      (slots.foldl (fun next slot => next.install slot targets[slot.val]) current).closing.map (·.slot) =
+        current.closing.map (·.slot) := by
+    induction slots generalizing current with
+    | nil => rfl
+    | cons slot tail ih =>
+      exact (ih (current.install slot targets[slot.val])).trans
+        (current.install_closing_slot_eq slot _)
+  exact fold _ _
+
+theorem FreeDispatch.install_following_preserved
+    {shape : PatchShape} {config : Config} {criterion : Criterion}
+    {dimension : Dimension} {discounts : List Discount} {payload : Type}
+    (state : FreeDispatch shape actions config criterion dimension discounts payload)
+    (slot : Fin Acorn.FeatureConstants.skillCount) (target : Assignment config)
+    (unlinked : ∀ index : Fin Acorn.FeatureConstants.skillCount,
+      (state.lifecycle.consumers.skills.get index).following = none) :
+    ∀ index : Fin Acorn.FeatureConstants.skillCount,
+      ((state.install slot target).lifecycle.consumers.skills.get index).following = none := by
+  intro index
+  unfold FreeDispatch.install
+  dsimp only
+  split
+  · change ((state.lifecycle.consumers.skills.set slot.val _ slot.isLt)[index.val]).following = none
+    simp only [Vector.getElem_set]
+    split
+    · exact unlinked slot
+    · exact unlinked index
+  · change ((state.lifecycle.consumers.skills.set slot.val _ slot.isLt)[index.val]).following = none
+    simp only [Vector.getElem_set]
+    split
+    · exact Skill.initial_following ..
+    · exact unlinked index
+
+theorem FreeDispatch.refresh_following_preserved
+    {shape : PatchShape} {config : Config} {criterion : Criterion}
+    {dimension : Dimension} {discounts : List Discount} {payload : Type}
+    (state : FreeDispatch shape actions config criterion dimension discounts payload)
+    (unlinked : ∀ index : Fin Acorn.FeatureConstants.skillCount,
+      (state.lifecycle.consumers.skills.get index).following = none) :
+    ∀ index : Fin Acorn.FeatureConstants.skillCount,
+      (state.refreshRanked.lifecycle.consumers.skills.get index).following = none := by
+  simp only [FreeDispatch.refreshRanked]
+  generalize rankAssignments dimension config state.lifecycle.consumers.demons.rankingWeights
+    (state.lifecycle.consumers.skills.map (·.interest.held)) = targets
+  have fold (slots : List (Fin Acorn.FeatureConstants.skillCount))
+      (current : FreeDispatch shape actions config criterion dimension discounts payload)
+      (valid : ∀ index : Fin Acorn.FeatureConstants.skillCount,
+        (current.lifecycle.consumers.skills.get index).following = none) :
+      ∀ index : Fin Acorn.FeatureConstants.skillCount,
+        ((slots.foldl (fun next slot => next.install slot targets[slot.val])
+          current).lifecycle.consumers.skills.get index).following = none := by
+    induction slots generalizing current with
+    | nil => exact valid
+    | cons slot tail ih => exact ih _ (current.install_following_preserved slot _ valid)
+  exact fold _ _ unlinked
 
 end Acorn.Features

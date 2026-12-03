@@ -1,8 +1,8 @@
 module
 
-public import Acorn.Demon
-public import Acorn.Exploration
-public import Acorn.Planning
+public import AcornPrimitives.Demon
+public import AcornPrimitives.Exploration
+public import AcornPrimitives.Planning
 public import AcornVerif.CurrentFeatureConsumers
 public import AcornVerif.Resource.LearnerWork
 

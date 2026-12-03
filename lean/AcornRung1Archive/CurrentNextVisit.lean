@@ -1236,8 +1236,7 @@ theorem lock_keeps (primitive : profile.usesHierarchy = false)
     have centred : Criterion.center .discounted (Kernel.perceptAt world exec Lock.start 3).reward 1
         (finishInput ((Kernel.memoryAt world exec Lock.start 3).choose .learnThenAct
           (Kernel.perceptAt world exec Lock.start 3))).average.rate = .zero := by
-      change (Kernel.perceptAt world exec Lock.start 3).reward = .zero
-      rw [shows3]
+      rw [Criterion.center_discounted, shows3]
       exact silent
     rw [centred] at ys
     have row3 : ((Kernel.memoryAt world exec Lock.start 3).choose .learnThenAct
@@ -1462,8 +1461,7 @@ private theorem mem_choose_of_tiled {profile : FeatureProfile} {config : Feature
     (held : slot ∈ tiledFeatures dimension config percept.frame.words) :
     slot ∈ (state.choose .learnThenAct percept).features.indices := by
   rw [choose_frame, (state.advanceClock.frame percept.frame).fresh, encode_membership]
-  change slot ∈ rawEncodeWith dimension config _ _
-  rw [rawEncodeWith_def, tiledFeatures_def, Agent.words_def]
+  rw [rawEncode_def, rawEncodeWith_def, tiledFeatures_def, Agent.words_def]
   rw [tiledFeatures_def] at held
   obtain ⟨tiling, inRange, mapped⟩ := List.mem_flatMap.mp held
   obtain ⟨word, inWords, same⟩ := List.mem_map.mp mapped
@@ -1483,8 +1481,8 @@ private theorem mem_choose_cases {profile : FeatureProfile} {config : Features.C
         (state.control.runtime.lifecycle.representation.bank.activations
           percept.frame.symbols) := by
   rw [choose_frame, (state.advanceClock.frame percept.frame).fresh, encode_membership] at held
-  change slot ∈ rawEncodeWith dimension config _ _ at held
-  rw [rawEncodeWith_def, tiledFeatures_def, Agent.words_def] at held
+  rw [rawEncode_def, rawEncodeWith_def, tiledFeatures_def, Agent.words_def,
+    Agent.advanceClock, Lifecycle.advance_bank] at held
   rcases List.mem_append.mp held with tiled | imprinted
   · obtain ⟨tiling, inRange, mapped⟩ := List.mem_flatMap.mp tiled
     obtain ⟨word, inWords, same⟩ := List.mem_map.mp mapped

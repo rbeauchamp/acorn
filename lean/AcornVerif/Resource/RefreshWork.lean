@@ -1,6 +1,6 @@
 module
 
-public import Acorn.FeatureRefresh
+public import AcornPrimitives.FeatureRefresh
 public import AcornVerif.Resource.OptionWork
 
 @[expose] public section
@@ -45,7 +45,9 @@ def controllerInitial (κ : Costs) (learnerConfig : Acorn.Config) (space : Dimen
 theorem controllerInitial_val (κ : Costs) (learnerConfig : Acorn.Config) (space : Dimension)
     (rows : Nat) :
     (controllerInitial κ learnerConfig space rows).val =
-      Controller.initial learnerConfig space rows := rfl
+      Controller.initial learnerConfig space rows := by
+  rw [Controller.initial_def]
+  rfl
 
 abbrev controllerInitialBound (κ : Costs) (rows capacity : Nat) : Nat :=
   Library.ofFn.work (κ .visit) rows (learnerInitialBound κ capacity) + κ .controllerClose
@@ -70,7 +72,9 @@ def tabulate (κ : Costs)
 
 theorem tabulate_val (κ : Costs)
     (slots : Vector (Option (FeatIdx dimension)) (rankDimension dimension).capacity) :
-    (tabulate κ slots).val = Features.tabulate slots := rfl
+    (tabulate κ slots).val = Features.tabulate slots := by
+  rw [tabulate_def]
+  rfl
 
 abbrev tabulateBound (κ : Costs) (capacity positions : Nat) : Nat :=
   κ .rankWidth + Library.finRange.control (κ .visit) positions +
@@ -113,7 +117,9 @@ def transitionInitial (κ : Costs) (dimension : Dimension) (criterion : Criterio
   Costed.pure ⟨empty, rows, deviations⟩
 
 theorem transitionInitial_val (κ : Costs) (dimension : Dimension) (criterion : Criterion) :
-    (transitionInitial κ dimension criterion).val = Transition.initial dimension criterion := rfl
+    (transitionInitial κ dimension criterion).val = Transition.initial dimension criterion := by
+  rw [Transition.initial_def]
+  rfl
 
 abbrev transitionInitialBound (κ : Costs) (capacity positions : Nat) : Nat :=
   rankedEmptyBound κ capacity positions + (learnerInitialBound κ positions +
@@ -142,7 +148,11 @@ def modelInitialRun (κ : Costs) (dimension : Dimension) (criterion : Criterion)
 
 theorem modelInitialRun_val (κ : Costs) (dimension : Dimension) (criterion : Criterion) :
     (modelInitialRun κ dimension criterion).val = Model.initial dimension criterion := by
-  cases criterion <;> rfl
+  cases criterion
+  · rw [Model.initial_discounted]
+    simp only [modelInitialRun, transitionInitial_val, managedInitial, Costed.via, Costed.bind_val]
+  · rw [Model.initial_differential]
+    simp only [modelInitialRun, transitionInitial_val, managedInitial, Costed.via, Costed.bind_val]
 
 def modelInitial (κ : Costs) (dimension : Dimension) (criterion : Criterion) :
     Costed (Model dimension criterion) :=
@@ -171,7 +181,9 @@ def skillInitial (κ : Costs) (config : Features.Config) (criterion : Criterion)
 theorem skillInitial_val (κ : Costs) (config : Features.Config) (criterion : Criterion)
     (dimension : Dimension) (interest : Interest config) :
     (skillInitial (actions := actions) (discounts := discounts) κ config criterion dimension
-      interest).val = Skill.initial config criterion dimension interest := rfl
+      interest).val = Skill.initial config criterion dimension interest := by
+  rw [Skill.initial_def]
+  simp only [skillInitial, controllerInitial_val, modelInitial, Costed.via, Costed.bind_val]
 
 abbrev skillInitialBound (κ : Costs) (rows capacity positions : Nat) : Nat :=
   controllerInitialBound κ rows capacity + (modelInitialBound κ capacity positions + 0)
@@ -196,7 +208,9 @@ def resetAction (κ : Costs) {learnerConfig : Acorn.Config} {rows : Nat}
 
 theorem resetAction_val (κ : Costs) {learnerConfig : Acorn.Config} {rows : Nat}
     (controller : Controller learnerConfig dimension rows) (action : Fin rows) :
-    (resetAction κ controller action).val = controller.resetAction action := rfl
+    (resetAction κ controller action).val = controller.resetAction action := by
+  rw [Controller.resetAction_def]
+  rfl
 
 theorem resetAction_work (κ : Costs) {learnerConfig : Acorn.Config} {rows : Nat}
     (controller : Controller learnerConfig dimension rows) (action : Fin rows) :
@@ -244,9 +258,9 @@ def rankedRun (κ : Costs) : Nat → List (Candidate config) → Costed (List (C
 theorem rankedRun_val (κ : Costs) (count : Nat) (items : List (Candidate config)) :
     (rankedRun κ count items).val = ranked count items := by
   induction count generalizing items with
-  | zero => rfl
+  | zero => exact (ranked_zero items).symm
   | succ count ih =>
-    rw [rankedRun, ranked]
+    rw [rankedRun, ranked_succ]
     cases Features.best items with
     | none => rfl
     | some chosen => simp only [Costed.bind_val, ih]
@@ -269,7 +283,7 @@ theorem rankedRun_work (κ : Costs) (count : Nat) (items : List (Candidate confi
       omega
     | some chosen =>
       have rest := ih (withoutBlock items chosen)
-        (Nat.le_trans (List.length_filter_le _ _) fits)
+        (Nat.le_trans (withoutBlock_length_le items chosen) fits)
       simp only [Costed.bind_work, rankedBound, pass, Nat.succ_mul] at rest ⊢
       omega
 
@@ -285,7 +299,9 @@ def rankedCandidates (κ : Costs) (dimension : Dimension) (config : Features.Con
 theorem rankedCandidates_val (κ : Costs) (dimension : Dimension) (config : Features.Config)
     (weights : WeightArray (.discounted .g99) dimension) :
     (rankedCandidates κ dimension config weights).val =
-      Features.rankedCandidates dimension config weights := rfl
+      Features.rankedCandidates dimension config weights := by
+  rw [Features.rankedCandidates_def]
+  rfl
 
 abbrev rankedCandidatesBound (κ : Costs) (units : Nat) : Nat :=
   candidateListBound κ units + rankedBound κ Acorn.FeatureConstants.skillCount units
@@ -358,7 +374,9 @@ def refreshRanked (κ : Costs)
 
 theorem refreshRanked_val (κ : Costs)
     (state : FreeDispatch shape actions config criterion dimension discounts payload) :
-    (refreshRanked κ state).val = state.refreshRanked := rfl
+    (refreshRanked κ state).val = state.refreshRanked := by
+  rw [FreeDispatch.refreshRanked_def]
+  rfl
 
 abbrev refreshRankedBound (κ : Costs) (rows capacity positions units : Nat) : Nat :=
   Library.vectorMap.work (κ .visit) Acorn.FeatureConstants.skillCount (κ .read) +
@@ -392,7 +410,9 @@ def rankedSlots (κ : Costs) (dimension : Dimension) (config : Features.Config)
 
 theorem rankedSlots_val (κ : Costs) (dimension : Dimension) (config : Features.Config)
     (weights : WeightArray (.discounted .g99) dimension) :
-    (rankedSlots κ dimension config weights).val = Features.rankedSlots dimension config weights :=
+    (rankedSlots κ dimension config weights).val =
+      Features.rankedSlots dimension config weights := by
+  rw [Features.rankedSlots_def]
   rfl
 
 abbrev rankedSlotsBound (κ : Costs) (positions units : Nat) : Nat :=
@@ -551,7 +571,9 @@ def forget (κ : Costs)
 theorem forget_val (κ : Costs)
     (rows : Vector (Managed (criterion.config .demon) (rankDimension dimension))
       (rankDimension dimension).capacity) (positions : List (RankIdx dimension)) :
-    (forget κ rows positions).val = Transition.forget rows positions := rfl
+    (forget κ rows positions).val = Transition.forget rows positions := by
+  simp only [forget, Transition.forget, managedInitial, managedApply, Costed.via,
+    Managed.retire_def]
 
 abbrev forgetBound (κ : Costs) (positions size : Nat) : Nat :=
   κ .rankWidth + Library.mapFinIdx.work (κ .visit) positions
@@ -591,7 +613,8 @@ def forgetColumns (κ : Costs) {count : Nat}
 theorem forgetColumns_val (κ : Costs) {count : Nat}
     (learners : Vector (Managed (criterion.config .demon) (rankDimension dimension)) count)
     (positions : List (RankIdx dimension)) :
-    (forgetColumns κ learners positions).val = Transition.forgetColumns learners positions := rfl
+    (forgetColumns κ learners positions).val = Transition.forgetColumns learners positions := by
+  simp only [forgetColumns, Transition.forgetColumns, managedApply, Managed.retire_def]
 
 theorem forgetColumns_work (κ : Costs) {count : Nat}
     (learners : Vector (Managed (criterion.config .demon) (rankDimension dimension)) count)
@@ -615,7 +638,9 @@ def transitionRerank (κ : Costs) (transition : Transition dimension criterion)
 
 theorem transitionRerank_val (κ : Costs) (transition : Transition dimension criterion)
     (order : List (FeatIdx dimension)) (fresh : order.Nodup) :
-    (transitionRerank κ transition order fresh).val = transition.rerank order fresh := rfl
+    (transitionRerank κ transition order fresh).val = transition.rerank order fresh := by
+  simp only [transitionRerank, Transition.rerank, rankedRerank, Costed.via, Costed.bind_val,
+    changed_val, forget_val, forgetColumns_val]
 
 theorem forgetBound_mono (κ : Costs) (positions : Nat) {size limit : Nat} (fits : size ≤ limit) :
     forgetBound κ positions size ≤ forgetBound κ positions limit := by

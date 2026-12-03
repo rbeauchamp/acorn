@@ -40,54 +40,45 @@ theorem TemporalControl.initial_aligned (interface : Interface) (profile : Featu
   rcases profile with ⟨mode, credit, rate, subtasks⟩
   constructor
   · cases subtasks <;> intro slot <;>
-      simp [TemporalControl.initial, Ensemble.initial, FeatureProfile.interests,
-        Skill.initial, Interest.Aligned]
+      simp [TemporalControl.initial, Ensemble.initial_skills, FeatureProfile.interests,
+        Skill.initial_interest, Interest.Aligned]
   · intro left right unit named _
     cases subtasks <;>
-      simp [TemporalControl.initial, Ensemble.initial, FeatureProfile.interests,
-        Skill.initial, Interest.held, Assignment.identity] at named
+      simp [TemporalControl.initial, Ensemble.initial_skills, FeatureProfile.interests,
+        Skill.initial_interest, Interest.held_learned, Interest.held_declared,
+        Assignment.identity_neutral] at named
 
 theorem _root_.Acorn.Features.Ensemble.retire_aligned (state : Ensemble actions config criterion dimension discounts)
     (aligned : state.Aligned) (feature : FeatIdx dimension) : (state.retire feature).Aligned := by
   intro slot
-  simpa [Ensemble.retire, Skill.retire] using aligned slot
+  simpa [Ensemble.retire_skills, Skill.retire_interest] using aligned slot
 
 theorem _root_.Acorn.Features.Ensemble.release_aligned (state : Ensemble actions config criterion dimension discounts)
     (aligned : state.Aligned) (unit : Fin config.units.count) : (state.release unit).Aligned := by
   intro slot
-  simp only [Ensemble.release, Vector.getElem_map]
+  rw [Ensemble.release_skill]
   split
-  · trivial
+  · rw [Skill.initial_interest]; trivial
   · exact aligned slot
 
 theorem _root_.Acorn.Features.FreeDispatch.install_aligned (state : FreeDispatch shape actions config criterion dimension discounts payload)
     (aligned : state.lifecycle.consumers.Aligned)
     (slot : Fin Acorn.FeatureConstants.skillCount) (target : Assignment config) :
     (state.install slot target).lifecycle.consumers.Aligned := by
-  unfold FreeDispatch.install
-  dsimp only
-  split
-  all_goals
-    intro index
-    simp only [Vector.getElem_set]
-    split
-    · trivial
-    · exact aligned index
+  intro index
+  by_cases h : index = slot
+  · subst h
+    rw [state.install_target index target]
+    trivial
+  · rw [(state.install_other slot index target h).1]
+    exact aligned index
 
 theorem _root_.Acorn.Features.FreeDispatch.refresh_aligned (state : FreeDispatch shape actions config criterion dimension discounts payload)
-    (aligned : state.lifecycle.consumers.Aligned) :
+    (_aligned : state.lifecycle.consumers.Aligned) :
     state.refreshRanked.lifecycle.consumers.Aligned := by
-  simp only [FreeDispatch.refreshRanked]
-  generalize rankAssignments dimension config state.lifecycle.consumers.demons.rankingWeights
-    (state.lifecycle.consumers.skills.map (·.interest.held)) = targets
-  have fold (slots : List (Fin Acorn.FeatureConstants.skillCount))
-      (current : FreeDispatch shape actions config criterion dimension discounts payload)
-      (valid : current.lifecycle.consumers.Aligned) :
-      (slots.foldl (fun next slot => next.install slot targets[slot.val]) current).lifecycle.consumers.Aligned := by
-    induction slots generalizing current with
-    | nil => exact valid
-    | cons slot tail ih => exact ih _ (current.install_aligned valid slot _)
-  exact fold _ _ aligned
+  intro slot
+  rw [state.refresh_targets slot]
+  trivial
 
 theorem _root_.Acorn.Features.FreeDispatch.refreshModels_aligned (state : FreeDispatch shape actions config criterion dimension discounts payload)
     (assign : Bool) (aligned : state.lifecycle.consumers.Aligned) :
@@ -688,7 +679,7 @@ theorem TemporalControl.select_covers (state : TemporalControl interface profile
     (state.runtime.lifecycle.consumers.skills.map (·.interest.held)) candidate member
   exact ⟨slot, by
     rw [state.select_assigns learned models plan features declared reward goal next decision
-      executed drawn slot]
+      executed drawn slot, Interest.held_learned]
     exact named⟩
 
 theorem TemporalControl.select_occupancy (state : TemporalControl interface profile config criterion dimension)
@@ -711,8 +702,7 @@ theorem TemporalControl.select_occupancy (state : TemporalControl interface prof
   apply List.filter_congr
   intro slot _
   rw [state.select_assigns learned models plan features declared reward goal next decision
-    executed drawn slot]
-  rfl
+    executed drawn slot, Interest.held_learned]
 
 theorem TemporalControl.select_full (state : TemporalControl interface profile config criterion dimension)
     (learned : profile.ranksSubtasks = true)

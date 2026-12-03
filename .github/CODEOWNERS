@@ -8,6 +8,9 @@
 /packages/acorn-contracts-exec/ @rbeauchamp
 /packages/acorn-contracts-verif/ @rbeauchamp
 /packages/acorn-worlds/ @rbeauchamp
+/packages/acorn-primitives/lakefile.toml @rbeauchamp
+/packages/acorn-primitives/lean-toolchain @rbeauchamp
+/packages/acorn-primitives/lake-manifest.json @rbeauchamp
 /lean/AcornTools/ @rbeauchamp
 /lean/AcornTools.lean @rbeauchamp
 /lean/Bootstrap.lean @rbeauchamp

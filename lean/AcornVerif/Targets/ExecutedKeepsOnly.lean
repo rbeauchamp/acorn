@@ -445,7 +445,7 @@ theorem rebuildExecutedLearned_self
             subst identity
             unfold rebuildExecutedLearned primitiveClockLearnedOf Agent.clock
             rw [admitProgressWithClock_self]
-            simp only [Option.map_some, restoreDecision_without]
+            simp only [Option.map_some, restoreDecision_without, Representation.restore_def]
             rfl
 
 abbrev PrimitiveClockAux (interface : Interface) : Type :=
@@ -629,13 +629,13 @@ private theorem initial_control_weight_zero (profile : FeatureProfile) (config :
   have hRow : (Controller.initial (Criterion.discounted.config .control) dimension
       Grid.interface.actions.word.toNat).learners.get row =
       Managed.initial (Criterion.discounted.config .control) dimension := by
-    change (Vector.ofFn fun _ => Managed.initial _ dimension).get row = _
-    rw [CurrentLearner.vector_get, Vector.getElem_ofFn]
-  rw [hRow]
-  change ((Vector.replicate dimension.capacity (⟨⟨Binary32.zero, by decide⟩⟩ : Weight _)).get
-    slot).value = Binary32.zero
+    rw [Controller.initial_def, CurrentLearner.vector_get, Vector.getElem_ofFn]
+  rw [hRow, Managed.initial_state]
+  change ((Vector.replicate dimension.capacity
+    (Weight.project (Criterion.discounted.config .control).rule .zero)).get slot).value =
+      Binary32.zero
   rw [CurrentLearner.vector_get, Vector.getElem_replicate]
-  rfl
+  exact Weight.project_zero _
 
 theorem executedGrid_primitive_weight_moves
     (profile : FeatureProfile) (config : Features.Config) (dimension : Dimension)
@@ -669,7 +669,7 @@ theorem executedGrid_primitive_weight_moves
         (init.choose_selected .learnThenAct (by decide) gridSilentCreditPercept).2.2.2.1
       rw [hChosen, (init.advanceClock.frame gridSilentCreditPercept.frame).fresh,
         init.advanceClock.words_def gridSilentCreditPercept.frame]
-    rw [hFeatEq, encode_membership, rawEncode, rawEncodeWith_def, tiledFeatures_def,
+    rw [hFeatEq, encode_membership, rawEncode_def, rawEncodeWith_def, tiledFeatures_def,
       List.mem_append]
     left
     refine List.mem_flatMap.mpr ⟨0, List.mem_range.mpr config.tilingsPositive, ?_⟩

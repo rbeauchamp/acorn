@@ -42,7 +42,8 @@ def traced : NumericState control narrow :=
 private theorem sum_written {quantity : Quantity} {words : SumWords}
     {record : SumCount quantity} (admitted : admitSum quantity words = some record) :
     words = sumWords record := by
-  unfold admitSum SumCount.admit at admitted
+  unfold admitSum at admitted
+  rw [SumCount.admit_def] at admitted
   split at admitted
   · cases admitted
     rfl
@@ -60,8 +61,12 @@ theorem sum_admit : Regula.ExecutableContract admitSum (fun admit =>
         change (admitSum input.1 input.2).isSome = true
         rw [written, CurrentImage.sum_roundtrip]
         rfl⟩)
-    ⟨(.reward, (0, ⟨0⟩)), by decide⟩
-    ⟨(.reward, (1, ⟨0x4000000000000000⟩)), by decide⟩⟩
+    ⟨(.reward, (0, ⟨0⟩)), by
+      simp only [Regula.Dependent.isSome, admitSum, SumCount.admit_def]
+      decide⟩
+    ⟨(.reward, (1, ⟨0x4000000000000000⟩)), by
+      simp only [Regula.Dependent.isSome, admitSum, SumCount.admit_def]
+      decide⟩⟩
 
 theorem sum_admit_value : Regula.ExecutableContract admitSum (fun admit =>
     ∀ (quantity : Quantity) (record : SumCount quantity),

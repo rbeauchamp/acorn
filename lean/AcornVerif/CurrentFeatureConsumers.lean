@@ -1,6 +1,6 @@
 module
 
-public import Acorn.FeatureLifecycle
+public import AcornPrimitives.FeatureLifecycle
 public import AcornVerif.CurrentLearnerCheck
 
 @[expose] public section

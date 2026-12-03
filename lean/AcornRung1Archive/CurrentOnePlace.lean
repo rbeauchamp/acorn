@@ -28,8 +28,10 @@ theorem choose_nested
       second.control.runtime.references.demonPredictions)
     (slot : FeatIdx dimension) (held : slot ∈ (first.choose order one).features.indices) :
     slot ∈ (second.choose other two).features.indices := by
-  rw [choose_frame, (first.advanceClock.frame one.frame).fresh, Agent.words_def] at held
-  rw [choose_frame, (second.advanceClock.frame two.frame).fresh, Agent.words_def]
+  rw [choose_frame, (first.advanceClock.frame one.frame).fresh, Agent.words_def,
+    Agent.advanceClock, Lifecycle.advance_bank] at held
+  rw [choose_frame, (second.advanceClock.frame two.frame).fresh, Agent.words_def,
+    Agent.advanceClock, Lifecycle.advance_bank]
   change slot ∈ (encode dimension first.control.runtime.lifecycle.representation.bank
     (one.frame.words ++ feedbackWords interface.feedback interface.layout
       first.control.runtime.references.demonPredictions.words 0) one.frame.symbols).indices
@@ -39,8 +41,7 @@ theorem choose_nested
       second.control.runtime.references.demonPredictions.words 0) two.frame.symbols).indices
   rw [← bank, ← stored, ← symbols, encode_membership]
   rw [encode_membership] at held
-  unfold rawEncode at held ⊢
-  rw [rawEncodeWith_def, tiledFeatures_def] at held ⊢
+  rw [rawEncode_def, rawEncodeWith_def, tiledFeatures_def] at held ⊢
   rcases List.mem_append.mp held with tiled | imprinted
   · obtain ⟨tiling, inRange, mapped⟩ := List.mem_flatMap.mp tiled
     obtain ⟨word, inWords, same⟩ := List.mem_map.mp mapped

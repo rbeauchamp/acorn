@@ -320,8 +320,11 @@ def ZeroCumulants : ∀ {discounts : List Discount}, Cumulants discounts → Pro
 
 theorem exactZeroDemons_initial (dimension : Dimension) :
     ∀ discounts : List Discount, ExactZeroDemons (DemonBank.initial dimension discounts)
-  | [] => trivial
-  | _ :: rest => ⟨exactZeroCalm_initial, exactZeroDemons_initial dimension rest⟩
+  | [] => by rw [DemonBank.initial_nil]; trivial
+  | _ :: rest => by
+    rw [DemonBank.initial_cons]
+    exact ⟨by rw [Managed.initial_state]; exact exactZeroCalm_initial,
+      exactZeroDemons_initial dimension rest⟩
 
 theorem exactZeroDemons_step_predictions {dimension : Dimension}
     (features : ActiveSet dimension) :
@@ -330,8 +333,7 @@ theorem exactZeroDemons_step_predictions {dimension : Dimension}
       ExactZeroDemons bank →
       (bank.step features rewards).predictions = PredictionCache.initial discounts
   | [], .nil, .nil, _ => by
-    rw [DemonBank.step_def]
-    rfl
+    rw [DemonBank.step_def, PredictionCache.initial_nil]
   | discount :: rest, .cons learner tail, .cons origin value others, hEz => by
     rw [DemonBank.step_cons_predictions, NumericState.step_def]
     have hPred : learner.state.linearPrediction features = .zero := by
@@ -343,8 +345,8 @@ theorem exactZeroDemons_step_predictions {dimension : Dimension}
     change PredictionCache.cons
       (Prediction.project discount (learner.state.linearPrediction features))
       (tail.step features others).predictions = _
-    rw [hPred, exactZeroDemons_step_predictions features tail others hEz.2]
-    rfl
+    rw [hPred, exactZeroDemons_step_predictions features tail others hEz.2,
+      PredictionCache.initial_cons]
 
 theorem exactZeroDemons_step {dimension : Dimension}
     (features : ActiveSet dimension) :
@@ -438,8 +440,8 @@ private theorem actWithSlotLearned_clock_le
   change (actWithSlotLearned state percept
     extra).control.runtime.lifecycle.representation.progress.clock.toNat ≤ config.tester.maturity
   rw [actWithSlotLearned_rep state primitive percept extra]
-  change (advanceClock state.clock).toNat ≤ config.tester.maturity
-  rw [advanceClock_exact]
+  change state.control.runtime.lifecycle.advance.progress.clock.toNat ≤ config.tester.maturity
+  rw [Lifecycle.advance_progress, (Progress.advance_fields _).2.2, advanceClock_exact]
   exact Nat.le_trans (Nat.min_le_left _ _) young
 
 theorem actWithSlot_draws (state : Agent interface profile config criterion dimension planning)
@@ -458,6 +460,7 @@ theorem actWithSlot_draws (state : Agent interface profile config criterion dime
     percept.frame percept.reward percept.frame.achieved
   have hDraws := select_draws state.advanceClock.control sel.1.1 primitive declared _ _ active
     percept.frame.declared percept.reward percept.frame.achieved sel.1.2 sel.2
+  simp only [Agent.advanceClock, Lifecycle.advance_consumers] at hDraws
   refine ⟨hDraws.1, ?_⟩
   have hPhase : ((actWithSlotLearned state percept extra).retire
       (state.advanceClock.frame percept.frame).units).control.runtime.references.phase =
@@ -516,6 +519,8 @@ theorem actWithSlot_clock (state : Agent interface profile config criterion dime
   change (actWithSlotLearned state percept
     extra).control.runtime.lifecycle.representation.progress.clock = _
   rw [actWithSlotLearned_rep state primitive percept extra]
+  change state.control.runtime.lifecycle.advance.progress.clock = _
+  rw [Lifecycle.advance_progress, (Progress.advance_fields _).2.2]
   rfl
 
 theorem actWithSlot_young_bank (state : Agent interface profile config criterion dimension planning)
@@ -529,8 +534,10 @@ theorem actWithSlot_young_bank (state : Agent interface profile config criterion
   have hClock := actWithSlotLearned_clock_le state primitive percept extra young
   unfold Agent.retire
   split
-  · exact congrArg (·.bank) hRep
-  · exact (idle_test_bank _ _ _ (young_ineligible _ _ hClock)).trans (congrArg (·.bank) hRep)
+  · exact (congrArg (·.bank) hRep).trans (Lifecycle.advance_bank _)
+  · rw [FeatureRuntime.retire_representation]
+    exact (idle_test_bank _ _ _ (young_ineligible _ _ hClock)).trans
+      ((congrArg (·.bank) hRep).trans (Lifecycle.advance_bank _))
 
 theorem actWithSlot_young_control
     (state : Agent interface profile config .discounted dimension planning)
@@ -555,7 +562,8 @@ theorem actWithSlot_young_control
   rw [finish_control perStep, closeSpan_control, followOptions_control]
   have hKeeps := (TemporalControl.select_keeps state.advanceClock.control _ _ _ _ _ _ _ _ sel.2).1
   rw [hKeeps]
-  simp only [hLearn, ↓reduceIte]
+  simp only [hLearn, ↓reduceIte, controlOf, Agent.advanceClock, Lifecycle.advance_consumers,
+    Criterion.center_discounted]
   rfl
 
 private theorem finish_demons (learning : profile.mode ≠ .frozen)
@@ -579,11 +587,7 @@ private theorem young_retire_demons
   · rfl
   · have idle := idle_test agent.control.runtime.lifecycle
       agent.control.runtime.references.phase.free active (young_ineligible _ _ young)
-    change ((agent.control.runtime.lifecycle.test agent.control.runtime.references.phase.free
-      active).1.consumers.releaseAll (agent.control.runtime.lifecycle.test
-        agent.control.runtime.references.phase.free active).2).demons = _
-    rw [idle.1, idle.2]
-    rfl
+    rw [FeatureRuntime.retire_consumers, idle.1, idle.2, Ensemble.releaseAll_nil]
 
 theorem actWithSlot_young_demons
     (state : Agent interface profile config criterion dimension planning)
@@ -612,6 +616,7 @@ theorem actWithSlot_young_demons
     unfold TemporalControl.learn
     dsimp only
     rw [finish_predictions hLearn, closeSpan_demons, followOptions_demons, hKeeps]
+    simp only [Agent.advanceClock, Lifecycle.advance_consumers]
     rfl
   · rw [young_retire_demons (actWithSlotLearned state percept extra) _ hClock]
     change (sel.1.1.learn active percept.frame percept.reward percept.frame.achieved
@@ -619,6 +624,7 @@ theorem actWithSlot_young_demons
     unfold TemporalControl.learn
     dsimp only
     rw [finish_demons hLearn, closeSpan_demons, followOptions_demons, hKeeps]
+    simp only [Agent.advanceClock, Lifecycle.advance_consumers]
     rfl
 
 private theorem laidAt_features_eq
@@ -2173,8 +2179,7 @@ private theorem extend_encode_bounds
           percept.frame.symbols).indices := by
       intro s hs
       rw [encode_membership] at hs ⊢
-      unfold rawEncode at hs ⊢
-      rw [rawEncodeWith_def, tiledFeatures_def] at hs ⊢
+      rw [rawEncode_def, rawEncodeWith_def, tiledFeatures_def] at hs ⊢
       rcases List.mem_append.mp hs with hT | hI
       · obtain ⟨t, ht, hm⟩ := List.mem_flatMap.mp hT
         obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hm
@@ -2194,26 +2199,25 @@ private theorem extend_encode_bounds
           s ∈ tiledFeatures dimension config extraW.toList := by
       intro s hs
       rw [encode_membership] at hs
-      unfold rawEncode at hs
-      rw [rawEncodeWith_def, tiledFeatures_def] at hs
+      rw [rawEncode_def, rawEncodeWith_def, tiledFeatures_def] at hs
       rcases List.mem_append.mp hs with hT | hI
       · obtain ⟨t, ht, hm⟩ := List.mem_flatMap.mp hT
         obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hm
         rcases List.mem_append.mp hw with hw12 | hw3
         · rcases List.mem_append.mp hw12 with hw1 | hw2
           · left
-            rw [encode_membership]; unfold rawEncode; rw [rawEncodeWith_def, tiledFeatures_def]
+            rw [encode_membership, rawEncode_def, rawEncodeWith_def, tiledFeatures_def]
             exact List.mem_append_left _ (List.mem_flatMap.mpr ⟨t, ht,
               List.mem_map.mpr ⟨w, List.mem_append_left _ hw1, rfl⟩⟩)
           · right
             rw [tiledFeatures_def]
             exact List.mem_flatMap.mpr ⟨t, ht, List.mem_map.mpr ⟨w, hw2, rfl⟩⟩
         · left
-          rw [encode_membership]; unfold rawEncode; rw [rawEncodeWith_def, tiledFeatures_def]
+          rw [encode_membership, rawEncode_def, rawEncodeWith_def, tiledFeatures_def]
           exact List.mem_append_left _ (List.mem_flatMap.mpr ⟨t, ht,
             List.mem_map.mpr ⟨w, List.mem_append_right _ hw3, rfl⟩⟩)
       · left
-        rw [encode_membership]; unfold rawEncode; rw [rawEncodeWith_def]
+        rw [encode_membership, rawEncode_def, rawEncodeWith_def]
         exact List.mem_append_right _ hI
     have hLen : (encode dimension bank
         ((percept.frame.words ++ extraW.toList) ++
@@ -2416,6 +2420,7 @@ theorem single_word_obstruction_nested (primitive : profile.usesHierarchy = fals
           (Kernel.perceptAt world base start t).frame.symbols := by
       rw [laidAt_features_eq, ((Kernel.memoryAt world base start t).advanceClock.frame _).fresh,
         Agent.words_def]
+      simp only [Agent.advanceClock, Lifecycle.advance_bank]
       change encode dimension
         (Kernel.memoryAt world base start t).control.runtime.lifecycle.representation.bank
         ((Kernel.perceptAt world base start t).frame.words ++
@@ -2435,6 +2440,7 @@ theorem single_word_obstruction_nested (primitive : profile.usesHierarchy = fals
       unfold wordActiveAt wordPerceptAt
       rw [((wordAgentAt init coldM extraWord world start t).advanceClock.frame _).fresh,
         Agent.words_def]
+      simp only [Agent.advanceClock, Lifecycle.advance_bank]
       change encode dimension
         (wordAgentAt init coldM extraWord world start
           t).control.runtime.lifecycle.representation.bank
@@ -3092,8 +3098,7 @@ theorem rung_feedback_slots_ge_67 (planning : PlanningSelection)
         (fbWord i (buckets i)).channel (fbWord i (buckets i)).value),
       ?_, rung_slot_val planning t (fbWord i (buckets i))⟩
     rw [encode_membership]
-    unfold rawEncode
-    rw [rawEncodeWith_def, tiledFeatures_def]
+    rw [rawEncode_def, rawEncodeWith_def, tiledFeatures_def]
     have hTilings : (rungConstruction planning).config.tilings.toNat = 8 := by
       cases planning <;> rfl
     refine List.mem_append_left _ (List.mem_flatMap.mpr ⟨t, by rw [hTilings]; exact ht,
@@ -3250,6 +3255,7 @@ theorem rung_lock_single_slot_obstruction (planning : PlanningSelection)
       List.countP_eq_length.mpr fun s hs => decide_eq_true (hSub31 s hs)
     rw [hEqLen, hEq30, laidAt_features_eq init world Lock.start 0,
       ((Kernel.memoryAt world base Lock.start 0).advanceClock.frame _).fresh, Agent.words_def]
+    simp only [Agent.advanceClock, Lifecycle.advance_bank]
     change 67 ≤ (encode (rungConstruction planning).dimension
       init.control.runtime.lifecycle.representation.bank
       ((Kernel.perceptAt world base Lock.start 0).frame.words ++
@@ -3439,6 +3445,7 @@ theorem rung_lock_single_word_obstruction (planning : PlanningSelection)
       List.countP_eq_length.mpr fun s hs => decide_eq_true (hSub31 s hs)
     rw [hEqLen, hEq30, laidAt_features_eq init world Lock.start 0,
       ((Kernel.memoryAt world base Lock.start 0).advanceClock.frame _).fresh, Agent.words_def]
+    simp only [Agent.advanceClock, Lifecycle.advance_bank]
     change 67 ≤ (encode (rungConstruction planning).dimension
       init.control.runtime.lifecycle.representation.bank
       ((Kernel.perceptAt world base Lock.start 0).frame.words ++
@@ -3709,8 +3716,7 @@ private theorem encode_take_length (planning : PlanningSelection)
       x.val ∈ allFeedbackSlotNats ∨ x.val ∈ allUnitSlotNats := by
     intro x hx
     rw [encode_membership] at hx
-    unfold rawEncode at hx
-    rw [rawEncodeWith_def, tiledFeatures_def, imprintFeatures_def] at hx
+    rw [rawEncode_def, rawEncodeWith_def, tiledFeatures_def, imprintFeatures_def] at hx
     rcases List.mem_append.mp hx with hT | hI
     · left
       obtain ⟨t, ht, hm⟩ := List.mem_flatMap.mp hT
@@ -3738,8 +3744,7 @@ private theorem encode_take_length (planning : PlanningSelection)
     constructor
     · intro hx
       rw [encode_membership] at hx
-      unfold rawEncode at hx
-      rw [rawEncodeWith_def, tiledFeatures_def] at hx
+      rw [rawEncode_def, rawEncodeWith_def, tiledFeatures_def] at hx
       rcases List.mem_append.mp hx with hT | hI
       · obtain ⟨t, ht, hm⟩ := List.mem_flatMap.mp hT
         obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hm
@@ -3748,21 +3753,20 @@ private theorem encode_take_length (planning : PlanningSelection)
         · left
           exact List.mem_flatMap.mpr ⟨w, hTake, List.mem_map.mpr ⟨t, ht, rfl⟩⟩
         · right
-          rw [encode_membership]; unfold rawEncode; rw [rawEncodeWith_def, tiledFeatures_def]
+          rw [encode_membership, rawEncode_def, rawEncodeWith_def, tiledFeatures_def]
           exact List.mem_append_left _ (List.mem_flatMap.mpr ⟨t, by rw [hTilings]; exact ht,
             List.mem_map.mpr ⟨w, hFb, rfl⟩⟩)
       · right
-        rw [encode_membership]; unfold rawEncode; rw [rawEncodeWith_def]
+        rw [encode_membership, rawEncode_def, rawEncodeWith_def]
         exact List.mem_append_right _ hI
     · rintro (hP | hB)
       · obtain ⟨w, hw, hm⟩ := List.mem_flatMap.mp hP
         obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hm
-        rw [encode_membership]; unfold rawEncode; rw [rawEncodeWith_def, tiledFeatures_def]
+        rw [encode_membership, rawEncode_def, rawEncodeWith_def, tiledFeatures_def]
         exact List.mem_append_left _ (List.mem_flatMap.mpr ⟨t, by rw [hTilings]; exact ht,
           List.mem_map.mpr ⟨w, List.mem_append_left _ hw, rfl⟩⟩)
       · rw [encode_membership] at hB ⊢
-        unfold rawEncode at hB ⊢
-        rw [rawEncodeWith_def, tiledFeatures_def] at hB ⊢
+        rw [rawEncode_def, rawEncodeWith_def, tiledFeatures_def] at hB ⊢
         rcases List.mem_append.mp hB with hT | hI
         · obtain ⟨t, ht, hm⟩ := List.mem_flatMap.mp hT
           obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hm
@@ -3865,8 +3869,7 @@ private theorem extraWord_slots_fresh (planning : PlanningSelection)
     have hNotForb := pool_slots_disjoint_forbidden x.val
       (List.mem_cons_of_mem _ (hFlatSplit ▸ List.mem_append_right _ hxVal))
     rw [encode_membership] at hIn
-    unfold rawEncode at hIn
-    rw [rawEncodeWith_def, tiledFeatures_def, imprintFeatures_def] at hIn
+    rw [rawEncode_def, rawEncodeWith_def, tiledFeatures_def, imprintFeatures_def] at hIn
     rcases List.mem_append.mp hIn with hT | hI
     · obtain ⟨t, ht, hm⟩ := List.mem_flatMap.mp hT
       obtain ⟨w, hw, hEq⟩ := List.mem_map.mp hm
@@ -3894,8 +3897,7 @@ private theorem extraWord_slots_fresh (planning : PlanningSelection)
     constructor
     · intro hx
       rw [encode_membership] at hx
-      unfold rawEncode at hx
-      rw [rawEncodeWith_def, tiledFeatures_def] at hx
+      rw [rawEncode_def, rawEncodeWith_def, tiledFeatures_def] at hx
       rcases List.mem_append.mp hx with hT | hI
       · obtain ⟨t, ht, hm⟩ := List.mem_flatMap.mp hT
         obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hm
@@ -3903,28 +3905,27 @@ private theorem extraWord_slots_fresh (planning : PlanningSelection)
         rcases List.mem_append.mp hw with hw12 | hw3
         · rcases List.mem_append.mp hw12 with hw1 | hw2
           · right
-            rw [encode_membership]; unfold rawEncode; rw [rawEncodeWith_def, tiledFeatures_def]
+            rw [encode_membership, rawEncode_def, rawEncodeWith_def, tiledFeatures_def]
             exact List.mem_append_left _ (List.mem_flatMap.mpr ⟨t, by rw [hTilings]; exact ht,
               List.mem_map.mpr ⟨w, List.mem_append_left _ hw1, rfl⟩⟩)
           · left
             obtain rfl := List.mem_singleton.mp hw2
             exact List.mem_map.mpr ⟨t, ht, rfl⟩
         · right
-          rw [encode_membership]; unfold rawEncode; rw [rawEncodeWith_def, tiledFeatures_def]
+          rw [encode_membership, rawEncode_def, rawEncodeWith_def, tiledFeatures_def]
           exact List.mem_append_left _ (List.mem_flatMap.mpr ⟨t, by rw [hTilings]; exact ht,
             List.mem_map.mpr ⟨w, List.mem_append_right _ hw3, rfl⟩⟩)
       · right
-        rw [encode_membership]; unfold rawEncode; rw [rawEncodeWith_def]
+        rw [encode_membership, rawEncode_def, rawEncodeWith_def]
         exact List.mem_append_right _ hI
     · rintro (hE | hB)
       · obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hE
-        rw [encode_membership]; unfold rawEncode; rw [rawEncodeWith_def, tiledFeatures_def]
+        rw [encode_membership, rawEncode_def, rawEncodeWith_def, tiledFeatures_def]
         exact List.mem_append_left _ (List.mem_flatMap.mpr ⟨t, by rw [hTilings]; exact ht,
           List.mem_map.mpr ⟨rungExtraWord,
             List.mem_append_left _ (List.mem_append_right _ List.mem_cons_self), rfl⟩⟩)
       · rw [encode_membership] at hB ⊢
-        unfold rawEncode at hB ⊢
-        rw [rawEncodeWith_def, tiledFeatures_def] at hB ⊢
+        rw [rawEncode_def, rawEncodeWith_def, tiledFeatures_def] at hB ⊢
         rcases List.mem_append.mp hB with hT | hI
         · obtain ⟨t, ht, hm⟩ := List.mem_flatMap.mp hT
           obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hm
@@ -4201,6 +4202,7 @@ theorem single_slot_refutation (planning : PlanningSelection) (symbols : Patch H
             (Kernel.perceptAt world base Lock.start t).frame.symbols := fun t ht => by
       rw [laidAt_features_eq init world Lock.start t,
         ((Kernel.memoryAt world base Lock.start t).advanceClock.frame _).fresh, Agent.words_def]
+      simp only [Agent.advanceClock, Lifecycle.advance_bank]
       change encode (rungConstruction planning).dimension
         (Kernel.memoryAt world base Lock.start t).control.runtime.lifecycle.representation.bank
         ((Kernel.perceptAt world base Lock.start t).frame.words ++
@@ -4219,8 +4221,7 @@ theorem single_slot_refutation (planning : PlanningSelection) (symbols : Patch H
   have hSubPQ : ∀ s ∈ encP.indices, s ∈ encQ.indices := by
     intro s hs
     rw [encode_membership] at hs ⊢
-    unfold rawEncode at hs ⊢
-    rw [rawEncodeWith_def, tiledFeatures_def] at hs ⊢
+    rw [rawEncode_def, rawEncodeWith_def, tiledFeatures_def] at hs ⊢
     rcases List.mem_append.mp hs with hT | hI
     · obtain ⟨t, ht, hm⟩ := List.mem_flatMap.mp hT
       obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hm
@@ -4822,6 +4823,7 @@ theorem single_word_refutation (planning : PlanningSelection) (symbols : Patch H
             (Kernel.perceptAt world base Lock.start t).frame.symbols := fun t ht => by
       rw [laidAt_features_eq init world Lock.start t,
         ((Kernel.memoryAt world base Lock.start t).advanceClock.frame _).fresh, Agent.words_def]
+      simp only [Agent.advanceClock, Lifecycle.advance_bank]
       change encode (rungConstruction planning).dimension
         (Kernel.memoryAt world base Lock.start t).control.runtime.lifecycle.representation.bank
         ((Kernel.perceptAt world base Lock.start t).frame.words ++
@@ -4853,6 +4855,7 @@ theorem single_word_refutation (planning : PlanningSelection) (symbols : Patch H
         rw [((wordAgentAt init true (rewardPulseWord rungExtraWord) world Lock.start
           t).advanceClock.frame _).fresh,
           Agent.words_def]
+        simp only [Agent.advanceClock, Lifecycle.advance_bank]
         change encode (rungConstruction planning).dimension
           (wordAgentAt init true (rewardPulseWord rungExtraWord) world Lock.start
             t).control.runtime.lifecycle.representation.bank
@@ -4906,8 +4909,7 @@ theorem single_word_refutation (planning : PlanningSelection) (symbols : Patch H
   have hSubPQ : ∀ s ∈ encP.indices, s ∈ encQ.indices := by
     intro s hs
     rw [encode_membership] at hs ⊢
-    unfold rawEncode at hs ⊢
-    rw [rawEncodeWith_def, tiledFeatures_def] at hs ⊢
+    rw [rawEncode_def, rawEncodeWith_def, tiledFeatures_def] at hs ⊢
     rcases List.mem_append.mp hs with hT | hI
     · obtain ⟨t, ht, hm⟩ := List.mem_flatMap.mp hT
       obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hm

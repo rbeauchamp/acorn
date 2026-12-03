@@ -1080,7 +1080,8 @@ theorem skill_startFollowing_preserves_weights {wordActions : Word.Count}
     constructor
     · exact controller_startStep_preserves_weights policy features action _
     · split
-      · exact model_restart_preserves_weights model features ⟨0, by decide⟩
+      · simp only [modelOperations, Model.restartCosted_val]
+        exact model_restart_preserves_weights model features ⟨0, by decide⟩
       · exact SameModelWeights.refl model
 
 theorem skill_begin_then_stepTemporal_preserves_weights {wordActions : Word.Count}
@@ -1122,7 +1123,8 @@ theorem skill_begin_then_stepTemporal_preserves_weights {wordActions : Word.Coun
     simp only [↓reduceIte, OptionActivation.learning, hOpt.1]
     constructor
     · exact controller_clear_persistentStep_preserves_weights skill.policy _ _ _ _ 1
-    · exact model_begin_preserves_weights skill.model features
+    · simp only [modelOperations, Model.beginCosted_val]
+      exact model_begin_preserves_weights skill.model features
 
 theorem skill_begin_then_creditTemporal_preserves_weights {wordActions : Word.Count}
     {fConfig : Features.Config} {criterion : Criterion} {discounts : List Discount}
@@ -1164,7 +1166,8 @@ theorem skill_begin_then_creditTemporal_preserves_weights {wordActions : Word.Co
     simp only [↓reduceIte, OptionActivation.learning, hOpt.1]
     constructor
     · exact controller_clear_persistentStep_preserves_weights skill.policy _ _ _ _ 1
-    · exact model_begin_preserves_weights skill.model features
+    · simp only [modelOperations, Model.beginCosted_val]
+      exact model_begin_preserves_weights skill.model features
 
 theorem following_carries_only_scalars (f : Following) :
     f = ⟨f.age, f.live, f.previous⟩ :=
@@ -1260,7 +1263,8 @@ theorem skill_followTemporal_continuing_unlive_preserves_model_weights {wordActi
     dsimp only
     simp only [unlive, Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.and_true]
     split
-    · exact model_restart_preserves_weights model features following.age
+    · simp only [modelOperations, Model.restartCosted_val]
+      exact model_restart_preserves_weights model features following.age
     · exact SameModelWeights.refl model
 
 def demonSlotState : {discounts : List Discount} →
@@ -1340,7 +1344,7 @@ theorem freeDispatch_install_refresh {shape : PatchShape} {wordActions : Word.Co
         (state.install slot target).lifecycle.consumers.skills[idx.val].following = none)) ∧
     MetaRefreshStep state.lifecycle.consumers.metaController
       (state.install slot target).lifecycle.consumers.metaController := by
-  unfold FreeDispatch.install
+  rw [FreeDispatch.install_def]
   dsimp only
   split
   · refine ⟨fun idx => ?_, .refl _⟩
@@ -1353,7 +1357,7 @@ theorem freeDispatch_install_refresh {shape : PatchShape} {wordActions : Word.Co
     by_cases eq : slot.val = idx.val
     · have hEq : slot = idx := Fin.ext eq
       subst hEq
-      simp [Skill.initial, PolicyRefreshStep]
+      simp [Skill.initial_def, PolicyRefreshStep]
     · simp [Vector.getElem_set_ne slot.isLt idx.isLt eq, PolicyRefreshStep]
 
 theorem MetaRefreshStep.trans {criterion : Criterion}
@@ -1389,7 +1393,7 @@ theorem freeDispatch_refreshModels_structure {shape : PatchShape} {wordActions :
       st.rerankModels.lifecycle.consumers.metaController =
         st.lifecycle.consumers.metaController := by
     intro st
-    refine ⟨fun idx => ?_, rfl⟩
+    refine ⟨fun idx => ?_, st.rerankModels_preserves.2.2.2.1⟩
     rw [FreeDispatch.rerankModels_skill]
     exact ⟨rfl, ⟨_, _, rfl⟩, rfl⟩
   cases assign with
@@ -1441,6 +1445,7 @@ theorem freeDispatch_refreshModels_structure {shape : PatchShape} {wordActions :
     obtain ⟨hRefSkills, hRefMeta⟩ := hFold (List.finRange Acorn.FeatureConstants.skillCount)
       (rankAssignments dimension fConfig state.lifecycle.consumers.demons.rankingWeights
         (state.lifecycle.consumers.skills.map (·.interest.held))) state
+    rw [← FreeDispatch.refreshRanked_def] at hRefSkills hRefMeta
     obtain ⟨hRkSkills, hRkMeta⟩ := hRerank state.refreshRanked
     refine ⟨fun idx => ?_, hRkMeta ▸ hRefMeta⟩
     obtain ⟨hp, hm, hf⟩ := hRefSkills idx
@@ -1574,7 +1579,7 @@ private theorem planningResult_sweepAll_preserves_transient_beta {wordActions : 
 private theorem recentFeatures_advance_frames
     (store : RecentFeatures dimension) :
     store.advance.frames = store.frames :=
-  rfl
+  RecentFeatures.advance_frames store
 
 theorem planningBoundary_preserves_transient_beta {wordActions : Word.Count}
     {fConfig : Features.Config} {criterion : Criterion} {discounts : List Discount}
@@ -3277,9 +3282,12 @@ private theorem refreshFree_closing_structure
       (fd.refreshModels assign).closing = none := by
     intro assign hNone
     cases assign with
-    | false => rw [FreeDispatch.refreshModels_keep]; exact hNone
+    | false =>
+      rw [FreeDispatch.refreshModels_keep, fd.rerankModels_preserves.2.1]
+      exact hNone
     | true =>
-      rw [FreeDispatch.refreshModels_assign]
+      rw [FreeDispatch.refreshModels_assign, fd.refreshRanked.rerankModels_preserves.2.1,
+        FreeDispatch.refreshRanked_def]
       have hFold : ∀ (slots : List (Fin Acorn.FeatureConstants.skillCount))
           (targets : Vector (Assignment config) Acorn.FeatureConstants.skillCount)
           (cur : FreeDispatch interface.symbols interface.actions config criterion dimension
@@ -3293,7 +3301,7 @@ private theorem refreshFree_closing_structure
           intro cur h
           simp only [List.foldl_cons]
           apply ih
-          unfold FreeDispatch.install
+          rw [FreeDispatch.install_def]
           dsimp only
           split <;> simp [h]
       exact hFold _ _ fd hNone
@@ -3306,7 +3314,8 @@ private theorem refreshFree_closing_structure
     cases assign with
     | false =>
       rw [FreeDispatch.refreshModels_keep]
-      exact ⟨cl, hSome, rfl, rfl, fun hOld => by simp [hClNone] at hOld⟩
+      exact ⟨cl, fd.rerankModels_preserves.2.1.trans hSome, rfl, rfl,
+        fun hOld => by simp [hClNone] at hOld⟩
     | true =>
       rw [FreeDispatch.refreshModels_assign]
       have hFold : ∀ (slots : List (Fin Acorn.FeatureConstants.skillCount))
@@ -3329,7 +3338,7 @@ private theorem refreshFree_closing_structure
         | cons sl rest ih =>
           intro cur c0 hC hFol
           simp only [List.foldl_cons]
-          unfold FreeDispatch.install
+          rw [FreeDispatch.install_def]
           dsimp only
           split
           · exact ih _ c0 (by simp [hC]) (fun hOld => by
@@ -3349,7 +3358,7 @@ private theorem refreshFree_closing_structure
                         cur.lifecycle.consumers.skills[c0.slot.val]) }
                   else ending) cur.closing) = some c0' := by
                 simp [c0', hC]
-              exact ih _ c0' hC' (fun _ => by simp [c0', vec_get_eq, Skill.initial])
+              exact ih _ c0' hC' (fun _ => by simp [c0', vec_get_eq, Skill.initial_def])
             · have hNeVal : sl.val ≠ c0.slot.val := fun h => hEq (Fin.ext h.symm)
               have hC' : (Option.map (fun ending =>
                   if ending.slot == sl then
@@ -3360,9 +3369,12 @@ private theorem refreshFree_closing_structure
               exact ih _ c0 hC' (fun hOld => by
                 simpa [vec_get_eq, Vector.getElem_set_ne sl.isLt c0.slot.isLt hNeVal] using
                   hFol hOld)
-      obtain ⟨c1, hC1, hSl, hAct, hFol⟩ := hFold _ _ fd cl hSome
+      obtain ⟨c1, hC1, hSl, hAct, hFol⟩ := hFold (List.finRange Acorn.FeatureConstants.skillCount)
+        (rankAssignments dimension config fd.lifecycle.consumers.demons.rankingWeights
+          (fd.lifecycle.consumers.skills.map (·.interest.held))) fd cl hSome
         (fun hOld => by simp [hClNone] at hOld)
-      refine ⟨c1, hC1, hSl, hAct, fun hOld => ?_⟩
+      rw [← FreeDispatch.refreshRanked_def] at hC1 hFol
+      refine ⟨c1, fd.refreshRanked.rerankModels_preserves.2.1.trans hC1, hSl, hAct, fun hOld => ?_⟩
       simp only [vec_get_eq, FreeDispatch.rerankModels_skill]
       exact hFol hOld
   exact ⟨⟨hCrit.1, hCrit.2, rfl, rfl⟩, rfl, rfl, hStr.2, fun slot => hStr.1 slot,
@@ -3426,13 +3438,13 @@ private theorem settleFollowing_coupled
     have hFrame := sk.decide_frame f.activation features pot goal est rate next hDec
     refine ⟨?_, fun hLive => ?_, fun hUnlive => ?_⟩
     · exact DirectPolicyOp.settleStop sk.policy next.policy pot f.previous
-    · simp only [hLive, ↓reduceIte]
+    · simp only [hLive, ↓reduceIte, modelOperations, Model.stepCosted_val]
       exact DirectModelOp.step sk.model f.age
     · simp only [hUnlive, Bool.false_eq_true, ↓reduceIte]
   | ending reason =>
     rw [Skill.stopFollowing_def]
     refine ⟨DirectPolicyOp.stopFollowing sk.policy _ f.previous, fun hLive => ?_, fun hUnlive => ?_⟩
-    · simp only [hLive, ↓reduceIte]
+    · simp only [hLive, ↓reduceIte, modelOperations, Model.stopCosted_val]
       exact DirectModelOp.stop sk.model value
     · simp only [hUnlive, Bool.false_eq_true, ↓reduceIte]
 
@@ -3503,7 +3515,8 @@ private theorem closeOption_coupled
           · cases hO
           · exact absurd rfl hNe
           · exact absurd hF' hF
-        · exact ⟨trivial, DirectPolicyOp.terminal _ _ _, DirectModelOp.terminal _ _⟩
+        · simp only [modelOperations, Model.terminalCosted_val]
+          exact ⟨trivial, DirectPolicyOp.terminal _ _ _, DirectModelOp.terminal _ _⟩
     · have hNeVal : cl.slot.val ≠ slot.val := fun h => hSl (Fin.ext h)
       have hGet :
           ((s.closeOption (modelOperations criterion dimension) features cl reward
@@ -3592,7 +3605,8 @@ private theorem phase2_skill_coupled
             · rw [Skill.followTemporal_def, ← vec_get_eq, hFol]
               dsimp only
               rw [hDec]
-              simp only [hLive, ↓reduceIte, Bool.not_true, Bool.and_false, Bool.false_eq_true]
+              simp only [hLive, ↓reduceIte, Bool.not_true, Bool.and_false, Bool.false_eq_true,
+                modelOperations, Model.stepCosted_val]
               exact ⟨_, DirectModelOp.step _ f.age, SameModelWeights.refl _⟩
           | ending reason =>
             have hStopW := skill_followTemporal_ending_no_second_weight_update
@@ -3613,7 +3627,7 @@ private theorem phase2_skill_coupled
               exact hUnl ▸ hStopW.2
             · refine ⟨_, ?_, hStopW.2⟩
               rw [Skill.stopFollowing_def]
-              simp only [hLive, ↓reduceIte]
+              simp only [hLive, ↓reduceIte, modelOperations, Model.stopCosted_val]
               exact DirectModelOp.stop _ mid.valueFunction
   · have hCondF : (profile.usesHierarchy && profile.mode != .frozen) = false :=
       Bool.eq_false_iff.mpr hCond
@@ -3814,7 +3828,10 @@ private theorem dispatchMeta_phase1
     obtain ⟨hNext, hDec⟩ := Prod.mk.inj hExec
     refine ⟨by rw [← hNext]; exact hLmCore, by rw [← hNext]; exact hLmRec,
       by rw [← hDec],
-      by rw [← hDec]; dsimp only [TemporalControl.choosePrimitive]; split <;> decide,
+      by
+        rw [← hDec]
+        dsimp only [TemporalControl.choosePrimitive]
+        split <;> (intro h; cases h),
       fun hF => by rw [← hNext]; exact hLmMetaF hF,
       fun hNf => by rw [← hNext]; exact hLmMetaA hNf, fun slot => ?_⟩
     have hSkEq : next.runtime.lifecycle.consumers.skills.get slot =
@@ -4837,8 +4854,7 @@ private theorem select_phase1_coupled
                     simp only [TemporalControl.withPhase, TemporalControl.withSkill, vec_get_eq,
                       Vector.getElem_set_self, Skill.stepTemporal_eq, OptionActivation.learning,
                       hNf, Bool.true_and, hAgePos, ↓reduceIte, Skill.optionStep_def, hFrame.1,
-                      hFreeSkills]
-                    rfl
+                      hFreeSkills, modelOperations, Model.stepCosted_val]
                   rw [hSkStep]
                   exact ⟨_, _, _, .refl _, DirectModelOp.step _ act.age, .refl _,
                     SameModelWeights.refl _⟩
@@ -5250,7 +5266,8 @@ private theorem drawBoundary_settle_phase1
       (ref.2.map closingEvent)
     obtain ⟨hC, hR, _, hMF, hMA, hSk⟩ := hCloseMatch prim.1 hDrawnCore hDrawnRec hDrawnMeta
       hDrawnSkills hDrawnGap
-    refine ⟨hC, hR, rfl, by dsimp only [TemporalControl.choosePrimitive]; split <;> decide,
+    refine ⟨hC, hR, rfl,
+      by dsimp only [TemporalControl.choosePrimitive]; split <;> (intro h; cases h),
       hMF, hMA, fun slot => ?_⟩
     obtain ⟨_, _, hNoCl, hIsCl⟩ := hSk slot
     by_cases hF : profile.mode = .frozen
@@ -6017,8 +6034,8 @@ private theorem drawFirst_phase1_coupled
                     rw [hSkipS, TemporalControl.creditOption_eq]
                     simp only [TemporalControl.withSkill, vec_get_eq, Vector.getElem_set_self,
                       Skill.creditTemporal_def, OptionActivation.learning, hNf, Bool.true_and,
-                      hAgePos, ↓reduceIte, Skill.optionCredit_def, hFrame.1, hOweS]
-                    rfl
+                      hAgePos, ↓reduceIte, Skill.optionCredit_def, hFrame.1, hOweS,
+                      modelOperations, Model.stepCosted_val]
                   rw [hSkMod]
                   exact ⟨_, _, _, .refl _, DirectModelOp.step _ act.age, .refl _,
                     SameModelWeights.refl _⟩
@@ -6113,7 +6130,14 @@ private theorem actOrdered_phase1_spec (order : StepOrder)
   set chosen := state.choose order percept
   let features := (state.advanceClock.frame percept.frame).active
   set mid := postDeferredControl order state percept
-  have hAdvUnlinked : ExecutingUnlinked state.advanceClock.control := state.episodes.2.2
+  have hAdvUnlinked : ExecutingUnlinked state.advanceClock.control :=
+    state.advanceClock.episodes.2.2
+  have hAdvCons :
+      state.advanceClock.control.runtime.lifecycle.consumers =
+        state.control.runtime.lifecycle.consumers :=
+    Lifecycle.advance_consumers state.control.runtime.lifecycle
+  have hAdvCore : KeepsCore state.advanceClock.control state.control :=
+    ⟨congrArg Ensemble.control hAdvCons, congrArg Ensemble.demons hAdvCons, rfl, rfl⟩
   cases order with
   | learnThenAct =>
     obtain ⟨hSel, hOrd, hPerc, hFeat, _, hOwed⟩ :=
@@ -6125,9 +6149,14 @@ private theorem actOrdered_phase1_spec (order : StepOrder)
       chosen.control planning features percept.frame.declared percept.reward
       percept.frame.achieved chosen.decision hAdvUnlinked
       (by simpa [TemporalControl.select, firstPlanning] using hSel)
-    refine ⟨hC, ⟨hNoM, fun hSome => ?_⟩, hSk⟩
-    obtain ⟨hSrc, hH, hMF, hMA⟩ := hYesM hSome
-    exact ⟨hSrc, hMF, fun hNf => ⟨hH, (hMA hNf).1, (hMA hNf).2⟩⟩
+    rw [hAdvCons] at hNoM hYesM
+    refine ⟨hC.trans hAdvCore, ⟨hNoM, fun hSome => ?_⟩, fun slot => ?_⟩
+    · obtain ⟨hSrc, hH, hMF, hMA⟩ := hYesM hSome
+      exact ⟨hSrc, hMF, fun hNf => ⟨hH, (hMA hNf).1, (hMA hNf).2⟩⟩
+    · have hSl := hSk slot
+      unfold Phase1SkillSpec at hSl ⊢
+      rw [hAdvCons] at hSl
+      exact hSl
   | planAfterAct =>
     obtain ⟨hSel, hOrd, hPerc, hFeat, _, hOwed⟩ :=
       state.choose_selected .planAfterAct (by decide) percept
@@ -6138,6 +6167,7 @@ private theorem actOrdered_phase1_spec (order : StepOrder)
       chosen.control .none features percept.frame.declared percept.reward
       percept.frame.achieved chosen.decision hAdvUnlinked
       (by simpa [TemporalControl.select, firstPlanning] using hSel)
+    rw [hAdvCons] at hNoM hYesM
     have hPlanA :
         KeepsCore (chosen.control.planAfter planning features chosen.decision) chosen.control ∧
         (chosen.control.planAfter planning features
@@ -6152,7 +6182,7 @@ private theorem actOrdered_phase1_spec (order : StepOrder)
       · have hP := planFree_structure chosen.control planning features
         exact ⟨hP.1, hP.2.1, hP.2.2.2.1, hP.2.2.1⟩
       · exact ⟨KeepsCore.refl _, rfl, rfl, rfl⟩
-    refine ⟨hPlanA.1.trans hC, ⟨fun hNone => ?_, fun hSome => ?_⟩, fun slot => ?_⟩
+    refine ⟨(hPlanA.1.trans hC).trans hAdvCore, ⟨fun hNone => ?_, fun hSome => ?_⟩, fun slot => ?_⟩
     · unfold TemporalControl.planAfter
       simp only [hNone, Bool.false_eq_true, ↓reduceIte]
       exact hNoM hNone
@@ -6171,7 +6201,8 @@ private theorem actOrdered_phase1_spec (order : StepOrder)
         exact ⟨mRef, chosen.control.runtime.lifecycle.consumers.metaController, hMR, hOp, hStep⟩
     · have hSl := hSk slot
       unfold Phase1SkillSpec at hSl ⊢
-      rw [vec_get_eq, hPlanA.2.1, hPlanA.2.2.1]
+      rw [hPlanA.2.1, hPlanA.2.2.1]
+      rw [hAdvCons] at hSl
       exact hSl
   | actThenLearn =>
     obtain ⟨hDr, hOrd, hPerc, hFeat, _⟩ := state.choose_drawn percept
@@ -6184,6 +6215,7 @@ private theorem actOrdered_phase1_spec (order : StepOrder)
     obtain ⟨hC, hR, hNoM, hYesM, hSk⟩ := drawFirst_phase1_coupled state.advanceClock.control
       chosen.control features percept.frame.declared percept.reward percept.frame.achieved
       chosen.owed chosen.decision hAdvUnlinked hDr
+    rw [hAdvCons] at hNoM hYesM
     have hPlanA :
         KeepsCore (settled.planAfter planning features chosen.decision) settled ∧
         (settled.planAfter planning features chosen.decision).runtime.lifecycle.consumers.skills =
@@ -6196,7 +6228,7 @@ private theorem actOrdered_phase1_spec (order : StepOrder)
       · have hP := planFree_structure settled planning features
         exact ⟨hP.1, hP.2.1, hP.2.2.2.1, hP.2.2.1⟩
       · exact ⟨KeepsCore.refl _, rfl, rfl, rfl⟩
-    refine ⟨hPlanA.1.trans hC, ⟨fun hNone => ?_, fun hSome => ?_⟩, fun slot => ?_⟩
+    refine ⟨(hPlanA.1.trans hC).trans hAdvCore, ⟨fun hNone => ?_, fun hSome => ?_⟩, fun slot => ?_⟩
     · unfold TemporalControl.planAfter
       simp only [hNone, Bool.false_eq_true, ↓reduceIte]
       exact hNoM hNone
@@ -6215,7 +6247,8 @@ private theorem actOrdered_phase1_spec (order : StepOrder)
         exact ⟨mRef, settled.runtime.lifecycle.consumers.metaController, hMR, hOp, hStep⟩
     · have hSl := hSk slot
       unfold Phase1SkillSpec at hSl ⊢
-      rw [vec_get_eq, hPlanA.2.1, hPlanA.2.2.1]
+      rw [hPlanA.2.1, hPlanA.2.2.1]
+      rw [hAdvCons] at hSl
       exact hSl
 
 private theorem boundaryPhase1Split_disjoint
@@ -6410,9 +6443,9 @@ private theorem phase1SkillSplit_disjoint (order : StepOrder)
     let sp := phase1SkillSplit order state percept slot
     sp.1 = (false, false) ∨ sp.2 = (false, false) := by
   cases order with
-  | learnThenAct => exact selectPhase1Split_disjoint _ _ _ _ _ _ _ state.episodes.2.2
-  | planAfterAct => exact selectPhase1Split_disjoint _ _ _ _ _ _ _ state.episodes.2.2
-  | actThenLearn => exact drawPhase1Split_disjoint _ _ _ _ _ _ state.episodes.2.2
+  | learnThenAct => exact selectPhase1Split_disjoint _ _ _ _ _ _ _ state.advanceClock.episodes.2.2
+  | planAfterAct => exact selectPhase1Split_disjoint _ _ _ _ _ _ _ state.advanceClock.episodes.2.2
+  | actThenLearn => exact drawPhase1Split_disjoint _ _ _ _ _ _ state.advanceClock.episodes.2.2
 
 theorem skillPhases_disjoint (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
@@ -6739,17 +6772,17 @@ theorem actOrdered_step_coupled (order : StepOrder)
       | perStep =>
         have hKind : profile.credit = .perStep := by
           rw [← state.control.creditMatches, hCr]; rfl
-        simp [hKind, PrimitiveControl.creditStep, features, chosen]
+        simp [hKind, PrimitiveControl.creditStep_def, features, chosen]
       | noSpan =>
         have hKind : profile.credit = .noSpanCredit := by
           rw [← state.control.creditMatches, hCr]; rfl
         cases hOwn : chosen.decision.own <;>
-          simp [hKind, PrimitiveControl.creditStep, features, chosen]
+          simp [hKind, PrimitiveControl.creditStep_def, features, chosen]
       | catchUp gap =>
         have hKind : profile.credit = .smdpCatchUp := by
           rw [← state.control.creditMatches, hCr]; rfl
         cases hOwn : chosen.decision.own <;>
-          simp [hKind, PrimitiveControl.creditStep, features, chosen]
+          simp [hKind, PrimitiveControl.creditStep_def, features, chosen]
   · unfold DemonStepCoupled
     dsimp only
     intro i
@@ -7365,8 +7398,8 @@ theorem primitiveControl_nonOwn_preserves_controller {actions : Nat}
     (state.creditStep features action false reward).controller = state.controller := by
   cases h : state.credit with
   | perStep => exact absurd h notPerStep
-  | catchUp gap => simp [PrimitiveControl.creditStep, h]
-  | noSpan => simp [PrimitiveControl.creditStep, h]
+  | catchUp gap => simp [PrimitiveControl.creditStep_def, h]
+  | noSpan => simp [PrimitiveControl.creditStep_def, h]
 
 theorem host_step_eq_actOrdered (construction : AgentConstruction) (state : construction.State)
     (observation : Host.Observation) (result : Host.RawStepResult) :

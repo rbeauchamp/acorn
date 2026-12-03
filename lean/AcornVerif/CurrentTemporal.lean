@@ -783,7 +783,7 @@ theorem follow_live_model (skill : Skill actions config criterion dimension disc
   cases skill with
   | mk interest policy model stored =>
     obtain rfl : stored = some following := linked
-    simp [Skill.followTemporal_def, continuing, live, modelOperations, Model.step]
+    simp [Skill.followTemporal_def, continuing, live, modelOperations, Model.stepCosted_val]
 
 theorem follow_live (skill : Skill actions config criterion dimension discounts)
     (models : OptionModelOps criterion dimension)
@@ -1479,7 +1479,7 @@ theorem handoff_model (skill : Skill actions config criterion dimension discount
   rw [follow_live_model skill value features potential goal estimate rate action behaviour reward
     gain activation.following held next' continuing' (decide_eq_true aged)]
   simp [Skill.stepTemporal_eq, Skill.optionStep_def, learning, aged, modelOperations, frame,
-    OptionActivation.following, Model.step]
+    OptionActivation.following, Model.stepCosted_val]
 
 theorem handoff_policy (skill : Skill actions config criterion dimension discounts)
     (models : OptionModelOps criterion dimension)

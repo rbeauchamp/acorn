@@ -3,8 +3,8 @@ module
 public import Regula.Contract
 public import Regula.Decision
 import all Regula.Contract
-public import Acorn.Agreement
-public import Acorn.FeatureRanking
+public import AcornPrimitives.Agreement
+public import AcornPrimitives.FeatureRanking
 public import Acorn.Handcrafted.Agent
 public import Acorn.Handcrafted.DrawFirst
 public import Acorn.Host.GridBridge
@@ -257,7 +257,9 @@ theorem bonus_admit : Regula.ExecutableContract Bonus.admit
   ⟨decides
     (fun raw => by
       show (Bonus.admit raw).isSome = true ↔ _
-      unfold Bonus.admit Prediction.admit Bounded32.admit
+      unfold Bonus.admit
+      rw [Prediction.admit_def]
+      unfold Bounded32.admit
       by_cases legal : Discount.g99.predictionRange.Contains raw
       · by_cases positive : 0 < raw.key <;> simp [legal, positive, Bonus.ofWeight]
       · simp [legal])
@@ -859,8 +861,13 @@ theorem progress_admit : Regula.ExecutableContract Progress.admit (fun admit =>
       · rintro ⟨progress, clock, words⟩
         rw [clock, words, Progress.words_roundtrip]
         rfl)
-    ⟨⟨bank, 0, ⟨0, 0, 0, (0, 0, 0), [(0, 0, .zero)]⟩⟩, by decide⟩
-    ⟨⟨bank, 0, ⟨0, 0, 0, (0, 0, 0), []⟩⟩, by decide⟩⟩
+    ⟨⟨bank, 0, (Progress.initial bank).words⟩,
+      by
+        change (Progress.admit bank 0 (Progress.initial bank).words).isSome = true
+        rw [← Progress.initial_clock bank, Progress.words_roundtrip]
+        rfl⟩
+    ⟨⟨bank, 0, ⟨0, 0, 0, (0, 0, 0), []⟩⟩,
+      by simp [Regula.Dependent.isSome, Progress.admit_empty_units]⟩⟩
 
 theorem Progress_admit_registered : Regula.RegisteredDecision @Progress.admit := ⟨⟩
 
@@ -883,7 +890,10 @@ theorem assignment_admit : Regula.ExecutableContract Assignment.admit (fun admit
   ⟨.of_iff
     (fun input => written (fun _ => Assignment.words_roundtrip input.dimension _)
       (Assignment.admit_words input.dimension) input.raw)
-    ⟨⟨narrow, bank, ⟨0, 0, 0, 0⟩⟩, by decide⟩ ⟨⟨narrow, bank, ⟨2, 0, 0, 0⟩⟩, by decide⟩⟩
+    ⟨⟨narrow, bank, Assignment.words narrow (.neutral : Assignment bank)⟩,
+      by simp [Regula.Dependent.isSome, Assignment.words_roundtrip]⟩
+    ⟨⟨narrow, bank, ⟨2, 0, 0, 0⟩⟩,
+      by simp [Regula.Dependent.isSome, Assignment.admit_bad_tag]⟩⟩
 
 theorem Assignment_admit_registered : Regula.RegisteredDecision @Assignment.admit := ⟨⟩
 
@@ -1036,8 +1046,15 @@ theorem assignment_admit_using : Regula.ExecutableContract Assignment.admitUsing
   ⟨.of_iff
     (fun input => written (fun _ => Assignment.wordsUsing_roundtrip input.dimension input.slot _)
       (Assignment.admitUsing_words input.dimension input.slot) input.raw)
-    ⟨⟨narrow, bank, fun _ => ⟨0, by decide⟩, ⟨0, 0, 0, 0⟩⟩, by decide⟩
-    ⟨⟨narrow, bank, fun _ => ⟨0, by decide⟩, ⟨2, 0, 0, 0⟩⟩, by decide⟩⟩
+    ⟨⟨narrow, bank, fun _ => ⟨0, by decide⟩,
+      Assignment.wordsUsing (fun _ => ⟨0, by decide⟩ : Fin bank.units.count → FeatIdx narrow)
+        (.neutral : Assignment bank)⟩,
+      by
+        change (Assignment.admitUsing narrow bank _ _).isSome = true
+        rw [Assignment.wordsUsing_roundtrip]
+        rfl⟩
+    ⟨⟨narrow, bank, fun _ => ⟨0, by decide⟩, ⟨2, 0, 0, 0⟩⟩,
+      by simp [Regula.Dependent.isSome, Assignment.admitUsing_bad_tag]⟩⟩
 
 theorem Assignment_admitUsing_registered : Regula.RegisteredDecision @Assignment.admitUsing := ⟨⟩
 
@@ -1064,7 +1081,8 @@ theorem controller_step_raw : Regula.ExecutableContract @Controller.stepRaw (fun
           input.raw input.reward)) :=
   ⟨present
     (fun input => by
-      unfold Controller.stepRaw Action.admit
+      rw [Controller.stepRaw_def]
+      unfold Action.admit
       by_cases inside : input.raw < input.actions <;> simp [inside])
     ⟨⟨⟨.control, .differential⟩, narrow, 1, .initial _ _ _, .empty _, 0, .zero⟩, by decide⟩
     ⟨⟨⟨.control, .differential⟩, narrow, 1, .initial _ _ _, .empty _, 1, .zero⟩, by decide⟩⟩
@@ -1169,8 +1187,11 @@ private theorem held_selected {config : Features.Config} (interest : Interest co
     interest.held = .selected unit bonus ↔ interest = .learned (.selected unit bonus) := by
   cases interest with
   | learned assignment =>
+    rw [Interest.held_learned]
     exact ⟨fun same => congrArg Interest.learned same, fun same => Interest.learned.inj same⟩
-  | declared origin tag => exact ⟨fun same => (nomatch same), fun same => (nomatch same)⟩
+  | declared origin tag =>
+    rw [Interest.held_declared]
+    exact ⟨(fun same => nomatch same), (fun same => nomatch same)⟩
 
 def Replaceable {shape : PatchShape} {actions : Word.Count} {config : Features.Config}
     {criterion : Criterion} {dimension : Dimension} {discounts : List Discount}
@@ -1199,7 +1220,7 @@ private theorem eligible_iff {shape : PatchShape} {actions : Word.Count}
         exact absurd same differs
       · intro differs same
         exact differs bonus same rfl
-  simp only [Features.Lifecycle.eligible, Features.Lifecycle.mature, Ensemble.holds,
+  simp only [Features.Lifecycle.eligible_def, Features.Lifecycle.mature_def, Ensemble.holds_def,
     Replaceable, Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true, Bool.not_eq_true',
     List.any_eq_false, held, ne_eq, held_selected]
 
@@ -1215,7 +1236,7 @@ theorem lifecycle_candidate :
                 state.progress.units[other.val].utility.value.key) :=
   ⟨fun state free =>
     ⟨by
-      rw [Features.Lifecycle.candidate_none_iff, Features.Lifecycle.eligibleCount,
+      rw [Features.Lifecycle.candidate_none_iff, Features.Lifecycle.eligibleCount_def,
         List.countP_eq_zero]
       constructor
       · intro none unit replaceable
@@ -1379,11 +1400,15 @@ theorem lifecycle_mature : Regula.ExecutableContract @Features.Lifecycle.mature 
       (fun input : LifecycleMature =>
         @mature input.actions input.shape input.config input.criterion input.dimension
           input.discounts input.state input.unit)) :=
-  ⟨decides (fun _ => decide_eq_true_iff)
-    ⟨⟨_, _, _, _, _, _, lifecycle aged (.replicate _ (.learned .neutral)), ⟨0, by decide⟩⟩,
-      by decide⟩
+  ⟨decides (fun input => by rw [Features.Lifecycle.mature_def]; exact decide_eq_true_iff)
+    ⟨⟨_, _, _, _, _, _, lifecycle aged (.replicate _ (.learned .neutral)), ⟨0, by decide⟩⟩, by
+        simp only [lifecycle, Features.Lifecycle.progress, Representation.restore_def]
+        decide⟩
     ⟨⟨_, _, _, _, _, _, lifecycle (.initial bank) (.replicate _ (.learned .neutral)),
-      ⟨0, by decide⟩⟩, by decide⟩⟩
+      ⟨0, by decide⟩⟩, by
+        simp only [lifecycle, Features.Lifecycle.progress, Representation.restore_def,
+          Progress.initial_clock]
+        decide⟩⟩
 
 theorem Features_Lifecycle_mature_registered :
     Regula.RegisteredDecision @Features.Lifecycle.mature := ⟨⟩
@@ -1408,9 +1433,15 @@ theorem lifecycle_eligible :
             input.discounts input.state input.free input.unit)) :=
   ⟨decides (fun input => eligible_iff input.state input.free input.unit)
     ⟨⟨_, _, _, _, _, _, lifecycle aged (.replicate _ (.learned .neutral)), true,
-      ⟨0, by decide⟩⟩, by decide, .inl rfl⟩
+      ⟨0, by decide⟩⟩, by
+        simp only [lifecycle, Features.Lifecycle.progress, Representation.restore_def]
+        decide, .inl rfl⟩
     ⟨⟨_, _, _, _, _, _, lifecycle (.initial bank) (.replicate _ (.learned .neutral)), true,
-      ⟨0, by decide⟩⟩, fun replaceable => absurd replaceable.1 (by decide)⟩⟩
+      ⟨0, by decide⟩⟩, fun replaceable => by
+        have hlt := replaceable.1
+        simp only [lifecycle, Features.Lifecycle.progress, Representation.restore_def,
+          Progress.initial_clock] at hlt
+        exact absurd hlt (by decide)⟩⟩
 
 theorem Features_Lifecycle_eligible_registered :
     Regula.RegisteredDecision @Features.Lifecycle.eligible := ⟨⟩
@@ -1434,18 +1465,21 @@ theorem ensemble_holds : Regula.ExecutableContract @Ensemble.holds (fun holds =>
   ⟨decides
     (fun input => by
       show input.ensemble.holds input.unit = true ↔ _
-      simp only [Ensemble.holds, List.any_eq_true, holds_selected, held_selected])
+      simp only [Ensemble.holds_def, List.any_eq_true, holds_selected, held_selected])
     ⟨⟨⟨1, by decide⟩, bank, .discounted, narrow, [],
       .initial _ _ _ _ (.replicate _ (.learned chosen)), ⟨0, by decide⟩⟩,
       Skill.initial _ _ _ (.learned chosen),
-      by simp [Ensemble.initial, Acorn.FeatureConstants.skillCount], spark, rfl⟩
+      by
+        rw [Ensemble.initial_skills]
+        simp [Acorn.FeatureConstants.skillCount], spark,
+      Skill.initial_interest _ _ _ _⟩
     ⟨⟨⟨1, by decide⟩, bank, .discounted, narrow, [],
       .initial _ _ _ _ (.replicate _ (.declared .spatialPotentials ⟨0, by decide⟩)),
       ⟨0, by decide⟩⟩,
       fun ⟨skill, member, bonus, learned⟩ => by
-        simp only [Ensemble.initial, Vector.map_replicate, Vector.toList_replicate,
+        simp only [Ensemble.initial_skills, Vector.map_replicate, Vector.toList_replicate,
           List.mem_replicate] at member
-        rw [member.2] at learned
+        rw [member.2, Skill.initial_interest] at learned
         exact nomatch learned⟩⟩
 
 theorem Ensemble_holds_registered : Regula.RegisteredDecision @Ensemble.holds := ⟨⟩
@@ -1466,18 +1500,18 @@ theorem lifecycle_prefer : Regula.ExecutableContract @Features.Lifecycle.prefer 
         have refused : state.eligible free unit = false :=
           Bool.eq_false_iff.mpr fun eligible =>
             fixed ((eligible_iff state free unit).mp eligible)
-        simp [Features.Lifecycle.prefer, refused],
+        simp [Features.Lifecycle.prefer_def, refused],
       fun replaceable => by
         have eligible := (eligible_iff state free unit).mpr replaceable
-        refine ⟨by simp [Features.Lifecycle.prefer, eligible], fun prior => ?_⟩
+        refine ⟨by simp [Features.Lifecycle.prefer_def, eligible], fun prior => ?_⟩
         by_cases less : state.lessUseful unit prior = true
         · have strict := (state.lessUseful_iff unit prior).mp less
-          simp [Features.Lifecycle.prefer, eligible, less, strict]
+          simp [Features.Lifecycle.prefer_def, eligible, less, strict]
         · have refused := Bool.eq_false_iff.mpr less
           have loose : ¬(state.progress.units[unit.val].utility.value.key <
               state.progress.units[prior.val].utility.value.key) := fun strict =>
             less ((state.lessUseful_iff unit prior).mpr strict)
-          simp [Features.Lifecycle.prefer, eligible, refused, loose]⟩⟩
+          simp [Features.Lifecycle.prefer_def, eligible, refused, loose]⟩⟩
 
 structure AssignmentPotential where
   dimension : Dimension
@@ -2135,9 +2169,10 @@ theorem ranked_position : Regula.ExecutableContract @RankedFeatures.position (fu
         obtain ⟨found, located⟩ := RankedFeatures.position_complete _ held _ holds
         rw [located]
         rfl⟩)
-    ⟨⟨sixteen, single, ⟨0, by decide⟩⟩, ⟨0, by decide⟩, by decide⟩
+    ⟨⟨sixteen, single, ⟨0, by decide⟩⟩, ⟨0, by decide⟩, by
+      simp [single, RankedFeatures.ofSlots_def]⟩
     ⟨⟨sixteen, .empty sixteen, ⟨0, by decide⟩⟩, fun ⟨_, holds⟩ => by
-      simp [RankedFeatures.empty, RankedFeatures.ofSlots] at holds⟩⟩
+      simp [RankedFeatures.empty_slots] at holds⟩⟩
 
 theorem RankedFeatures_position_registered :
     Regula.RegisteredDecision @RankedFeatures.position := ⟨⟩
@@ -2602,8 +2637,9 @@ private theorem foreignFree_start_meta_action :
       (foreignFree.refreshFree none).2 = none := by
     have hr : (Handcrafted.SubtaskPolicy.spatial == Handcrafted.SubtaskPolicy.learned) = false := rfl
     refine ⟨?_, ?_, rfl, rfl, ?_⟩
-    · simp [TemporalControl.refreshFree, FeatureProfile.ranksSubtasks, hr,
-        FreeDispatch.refreshModels_keep, FreeDispatch.rerankModels]
+    · simp only [TemporalControl.refreshFree, FeatureProfile.ranksSubtasks, hr,
+        FreeDispatch.refreshModels_keep]
+      exact (FreeDispatch.rerankModels_preserves _).2.2.2.1
     · have hskill := FreeDispatch.rerankModels_skill
         (⟨foreignFree.runtime.lifecycle, foreignFree.runtime.references.modelPredictions,
           (none : Option (Closing Grid.interface.actions bank .discounted narrow
@@ -2617,8 +2653,9 @@ private theorem foreignFree_start_meta_action :
         FreeDispatch _ _ _ _ _ _ _).rerankModels.lifecycle.consumers.skills[2]).interest = _
       rw [hskill]
       simp [foreignFree, TemporalControl.withSkill]
-    · simp [TemporalControl.refreshFree, FeatureProfile.ranksSubtasks, hr,
-        FreeDispatch.refreshModels_keep, FreeDispatch.rerankModels]
+    · simp only [TemporalControl.refreshFree, FeatureProfile.ranksSubtasks, hr,
+        FreeDispatch.refreshModels_keep]
+      exact (FreeDispatch.rerankModels_preserves _).2.1
   have hplan := TemporalControl.planFree_none (foreignFree.refreshFree none).1 (.empty narrow)
   have hsnap :
       (((foreignFree.refreshFree none).1.planFree (planningBoundary .none)
@@ -2638,7 +2675,8 @@ private theorem foreignFree_start_meta_action :
       simp [NumericState.linearPrediction, NumericState.linearPredictionCosted,
         SwiftTd.ActiveSet.empty, Binary32.sumMapCosted, Costed.foldl_val]
     simp only [hpred, TemporalControl.metaRate_def, TemporalControl.primitiveRate_def, foreignFree,
-      TemporalControl.withSkill, TemporalControl.initial, Ensemble.initial, Controller.initial]
+      TemporalControl.withSkill, TemporalControl.initial, Ensemble.initial_def,
+      Controller.initial_def]
     have hv : Vector.map (fun _ : Managed (Criterion.discounted.config .control) narrow => Binary32.zero)
         (Vector.ofFn fun _ : Fin metaCount.word.toNat =>
           Managed.initial (Criterion.discounted.config .control) narrow) =

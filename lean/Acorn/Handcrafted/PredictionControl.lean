@@ -1,7 +1,7 @@
 module
 
-public import Acorn.Control
-public import Acorn.Lifetime
+public import AcornPrimitives.Control
+public import AcornPrimitives.Lifetime
 public import Acorn.Handcrafted.Signals
 public import Acorn.Handcrafted.FeatureProfile
 
@@ -24,8 +24,12 @@ theorem credit_kind_preserved {criterion : Criterion} {dimension : Dimension} {a
     (state : PrimitiveControl criterion dimension actions) (features : SwiftTd.ActiveSet dimension)
     (action : Action actions) (own : Bool) (reward : Binary32) :
     creditKind (state.creditStep features action own reward).credit = creditKind state.credit := by
-  cases h : state.credit <;> cases own <;>
-    simp [PrimitiveControl.creditStep, h, creditKind]
+  cases h : state.credit with
+  | perStep => rw [state.creditStep_perStep features action own reward h]
+  | noSpan => rw [state.creditStep_noSpan features action own reward h]
+  | catchUp gap =>
+    rw [state.creditStep_catchUp features action own reward gap h]
+    cases own <;> rfl
 
 structure PredictionControl (interface : Interface) (profile : FeatureProfile) (criterion : Criterion) (dimension : Dimension) where
   control : PrimitiveControl criterion dimension interface.actions.word.toNat
@@ -39,7 +43,7 @@ def PredictionControl.initial (interface : Interface) (profile : FeatureProfile)
     (dimension : Dimension) :
     PredictionControl interface profile criterion dimension :=
   ⟨PrimitiveControl.initial _ _ _ profile.credit.initial,
-    by cases profile.credit <;> rfl,
+    by rw [PrimitiveControl.initial_credit]; cases profile.credit <;> rfl,
     DemonBank.initial _ _, PredictionCache.initial _, Vector.replicate _ .zero, Lifetime.Stats.initial _⟩
 
 variable {interface : Interface} {profile : FeatureProfile} {criterion : Criterion} {dimension : Dimension}
@@ -49,12 +53,18 @@ def PredictionControl.advanceWith (state : PredictionControl interface profile c
     (reward : Binary32) (action : Action interface.actions.word.toNat) (own : Bool)
     (clock : UInt64 := 0) : PredictionControl interface profile criterion dimension :=
   if profile.mode == .frozen then
-    { state with control := state.control.finish false reward }
+    { state with
+      control := state.control.finish false reward
+      creditMatches := by
+        rw [(state.control.finish_preserves_credit false reward).2]
+        exact state.creditMatches }
   else
     let credited := state.control.creditStep features action own reward
     let outputs := state.demons.step features cumulants
     ⟨credited.finish true reward,
-      (credit_kind_preserved state.control features action own reward).trans state.creditMatches,
+      by
+        rw [(credited.finish_preserves_credit true reward).2]
+        exact (credit_kind_preserved state.control features action own reward).trans state.creditMatches,
       outputs.bank, outputs.predictions, outputs.errors,
       state.lifetime.recordDemons clock cumulants outputs.predictions⟩
 

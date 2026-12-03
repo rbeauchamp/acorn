@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Lifetime
+public import AcornPrimitives.Lifetime
 public import AcornVerif.CurrentLearnerArithmetic
 public import AcornVerif.CurrentConstants
 public import AcornVerif.CurrentAgreement

@@ -1,7 +1,7 @@
 module
 
 public import AcornContracts.Interface
-public import Acorn.Options
+public import AcornPrimitives.Options
 public import Acorn.Handcrafted.FeatureProfile
 
 @[expose] public section

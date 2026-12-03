@@ -41,7 +41,7 @@ theorem _root_.Acorn.Features.FreeDispatch.refreshModels_critics
     rw [FreeDispatch.refreshModels_assign]
     refine ⟨state.refreshRanked.rerankModels_preserves.2.2.2.2.1.trans ?_,
       state.refreshRanked.rerankModels_preserves.2.2.2.2.2.trans state.refresh_demons⟩
-    unfold FreeDispatch.refreshRanked
+    rw [FreeDispatch.refreshRanked_def]
     exact FreeDispatch.fold_control _ _ _
 
 abbrev TemporalControl.Keeps
@@ -1176,24 +1176,30 @@ theorem Agent.choose_decision (state : Agent interface profile config criterion 
 theorem Agent.choose_keeps (state : Agent interface profile config criterion dimension planning)
     (order : StepOrder) (percept : Percept interface) :
     (state.choose order percept).control.Keeps state.control := by
+  have hCons : state.advanceClock.control.runtime.lifecycle.consumers =
+      state.control.runtime.lifecycle.consumers :=
+    Lifecycle.advance_consumers _
   cases order with
   | actThenLearn =>
-    exact TemporalControl.drawFirst_keeps state.advanceClock.control
-      (modelOperations criterion dimension) (planningBoundary .none)
-      (state.advanceClock.frame percept.frame).active percept.frame.declared
-      percept.frame.achieved _ _ _ (state.choose_drawn percept).1
+    simpa only [TemporalControl.Keeps, hCons] using
+      TemporalControl.drawFirst_keeps state.advanceClock.control
+        (modelOperations criterion dimension) (planningBoundary .none)
+        (state.advanceClock.frame percept.frame).active percept.frame.declared
+        percept.frame.achieved _ _ _ (state.choose_drawn percept).1
   | learnThenAct =>
-    exact TemporalControl.select_keeps state.advanceClock.control
-      (modelOperations criterion dimension) (planningBoundary (firstPlanning .learnThenAct planning))
-      (state.advanceClock.frame percept.frame).active
-      percept.frame.declared percept.reward percept.frame.achieved _ _
-      (state.choose_selected .learnThenAct (by decide) percept).1
+    simpa only [TemporalControl.Keeps, hCons] using
+      TemporalControl.select_keeps state.advanceClock.control
+        (modelOperations criterion dimension) (planningBoundary (firstPlanning .learnThenAct planning))
+        (state.advanceClock.frame percept.frame).active
+        percept.frame.declared percept.reward percept.frame.achieved _ _
+        (state.choose_selected .learnThenAct (by decide) percept).1
   | planAfterAct =>
-    exact TemporalControl.select_keeps state.advanceClock.control
-      (modelOperations criterion dimension) (planningBoundary (firstPlanning .planAfterAct planning))
-      (state.advanceClock.frame percept.frame).active
-      percept.frame.declared percept.reward percept.frame.achieved _ _
-      (state.choose_selected .planAfterAct (by decide) percept).1
+    simpa only [TemporalControl.Keeps, hCons] using
+      TemporalControl.select_keeps state.advanceClock.control
+        (modelOperations criterion dimension) (planningBoundary (firstPlanning .planAfterAct planning))
+        (state.advanceClock.frame percept.frame).active
+        percept.frame.declared percept.reward percept.frame.achieved _ _
+        (state.choose_selected .planAfterAct (by decide) percept).1
 
 theorem Agent.choose_reward (state : Agent interface profile config criterion dimension planning)
     (frame : Frame interface) (first second : Binary32) :

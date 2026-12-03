@@ -14,6 +14,22 @@ open AcornVerif.CurrentCreditHorizon AcornVerif.CurrentExplorer AcornVerif.Curre
 open AcornVerif.CurrentFirstCredit AcornVerif.CurrentFrameSlots AcornVerif.CurrentPreReward
 open AcornVerif.CurrentTraceCounts
 
+private theorem initial_clock_zero (planning : PlanningSelection) :
+    (Agent.initial Grid.interface (rungConstruction planning).profile
+      (rungConstruction planning).config .discounted (rungConstruction planning).dimension
+      planning).clock.toNat = 0 := by
+  simp only [Agent.clock, Agent.initial, TemporalControl.initial,
+    Representation.initial_progress, Progress.initial_clock]
+  rfl
+
+private theorem initial_ctrlQuiet (planning : PlanningSelection) :
+    CtrlQuiet .discounted
+      (controlOf (Agent.initial Grid.interface (rungConstruction planning).profile
+        (rungConstruction planning).config .discounted (rungConstruction planning).dimension
+        planning)) [] := by
+  simp only [controlOf, Agent.initial, TemporalControl.initial, Ensemble.initial_def]
+  exact ctrlQuiet_initial
+
 theorem rung_weights (planning : PlanningSelection)
     (index : (feasibleFind witnessConfig (rungConstruction planning).profile.taskMode witnessLive
       7).Index)
@@ -45,9 +61,9 @@ theorem rung_weights (planning : PlanningSelection)
     (dimension := (rungConstruction planning).dimension) rfl rfl
     (Agent.initial Grid.interface (rungConstruction planning).profile
       (rungConstruction planning).config .discounted (rungConstruction planning).dimension
-      planning) [] Quiet.initial ctrlQuiet_initial (rungVisits planning index)
+      planning) [] Quiet.initial (initial_ctrlQuiet planning) (rungVisits planning index)
     (rungOrigin planning index) (visit * 8 + step)
-    (by change 0 + (visit * 8 + step) < 1000; omega) silent pays
+    (by rw [initial_clock_zero]; change 0 + (visit * 8 + step) < 1000; omega) silent pays
     (fun time _ => Nat.le_trans (hLaid time) (by decide)) row slot
 
 theorem rung_start_value (planning : PlanningSelection)
@@ -88,9 +104,9 @@ theorem rung_start_value (planning : PlanningSelection)
     (dimension := (rungConstruction planning).dimension) rfl rfl
     (Agent.initial Grid.interface (rungConstruction planning).profile
       (rungConstruction planning).config .discounted (rungConstruction planning).dimension
-      planning) [] Quiet.initial ctrlQuiet_initial (rungVisits planning index)
+      planning) [] Quiet.initial (initial_ctrlQuiet planning) (rungVisits planning index)
     (rungOrigin planning index) (visit * 8 + step)
-    (by change 0 + (visit * 8 + step) < 1000; omega) silent pays
+    (by rw [initial_clock_zero]; change 0 + (visit * 8 + step) < 1000; omega) silent pays
     (fun time _ => Nat.le_trans (hLaid time) (by decide)) (visit * 8)
     (by omega) (by omega) (Nat.le_trans (hLaid (visit * 8)) (by decide))
     (laidAt (Agent.initial Grid.interface (rungConstruction planning).profile
@@ -132,9 +148,9 @@ theorem rung_choice (planning : PlanningSelection)
     (dimension := (rungConstruction planning).dimension) rfl rfl rfl
     (Agent.initial Grid.interface (rungConstruction planning).profile
       (rungConstruction planning).config .discounted (rungConstruction planning).dimension
-      planning) [] Quiet.initial ctrlQuiet_initial (rungVisits planning index)
+      planning) [] Quiet.initial (initial_ctrlQuiet planning) (rungVisits planning index)
     (rungOrigin planning index) (visit * 8 + step)
-    (by change 0 + (visit * 8 + step) < 1000; omega) silent pays
+    (by rw [initial_clock_zero]; change 0 + (visit * 8 + step) < 1000; omega) silent pays
     (fun time _ => Nat.le_trans (hLaid time) (by decide))
     (Nat.le_trans (hLaid (visit * 8 + step + 1)) (by decide))
 
@@ -231,9 +247,9 @@ theorem rung_next_value (planning : PlanningSelection)
     (dimension := (rungConstruction planning).dimension) rfl rfl
     (Agent.initial Grid.interface (rungConstruction planning).profile
       (rungConstruction planning).config .discounted (rungConstruction planning).dimension
-      planning) [] Quiet.initial ctrlQuiet_initial (rungVisits planning index)
+      planning) [] Quiet.initial (initial_ctrlQuiet planning) (rungVisits planning index)
     (rungOrigin planning index) (visit * 8 + step)
-    (by change 0 + (visit * 8 + step) < 1000; omega) silent pays
+    (by rw [initial_clock_zero]; change 0 + (visit * 8 + step) < 1000; omega) silent pays
     (fun time _ => Nat.le_trans (hLaid time) (by decide)) (visit * 8)
     (by omega) (by omega) (Nat.le_trans (hLaid (visit * 8)) (by decide))
     (laidAt (Agent.initial Grid.interface (rungConstruction planning).profile
@@ -427,9 +443,9 @@ theorem rung_early_repeat (planning : PlanningSelection)
     (dimension := (rungConstruction planning).dimension) rfl rfl rfl
     (Agent.initial Grid.interface (rungConstruction planning).profile
       (rungConstruction planning).config .discounted (rungConstruction planning).dimension
-      planning) Quiet.initial ctrlQuiet_initial (rungVisits planning index)
+      planning) Quiet.initial (initial_ctrlQuiet planning) (rungVisits planning index)
     (rungOrigin planning index) last (by omega)
-    (by change 0 + (last + 1) < 1000; omega) silent pays
+    (by rw [initial_clock_zero]; change 0 + (last + 1) < 1000; omega) silent pays
     (fun time _ => Nat.le_trans (hLaid time) (by decide))
     (Nat.le_trans (hLaid (last + 2)) (by decide))
     (fun one two early1 early2 apart same =>

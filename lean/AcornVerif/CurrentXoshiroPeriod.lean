@@ -2577,7 +2577,8 @@ private theorem beginExploration_rng {count : Word.Count} (rate : SwiftTd.Explor
     match (beginExploration count rate rng).1 with
     | none => (beginExploration count rate rng).2 = Rng.advance 1 rng
     | some _ => (beginExploration count rate rng).2 = Rng.advance 3 rng := by
-  unfold beginExploration uniformAction
+  unfold beginExploration
+  simp only [uniformAction_def]
   by_cases h : (!(rng.nextF64.1.less (Conversion.widen rate.value))) = true
   · simp [h, Rng.nextF64_transition, Rng.advance]
   · simp [h, Rng.nextBelow_transition, Rng.nextF64_transition, Rng.advance]

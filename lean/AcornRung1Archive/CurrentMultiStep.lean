@@ -53,8 +53,8 @@ theorem weight_project_unclipped (rule : ValueRule) (raw : Binary32) (hFin : raw
   rw [hEq]
   have hNotNan : raw.isNaN = false := Binary32.finite_not_nan raw hFin
   have hNumEq : raw.numericallyEqual raw = true := by
-    simp only [Binary32.numericallyEqual, hNotNan, Bool.not_false,
-      Bool.and_self, beq_self_eq_true, Bool.true_or]
+    simp only [Binary32.numericallyEqual_eq_key, hNotNan, Bool.not_false,
+      Bool.and_self, decide_true]
   rw [hNumEq]
   rfl
 
@@ -1073,9 +1073,11 @@ private theorem ctrlCfg_rails_contains (b : Binary32) (hFin : b.Finite)
   have hHiVal : numerical32 hi4 = -4 := by
     dsimp only [hi4]; change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-21 : Int) = -4; norm_num
   have hRLo : numerical32 (StepSizeRails.ofConfig ctrlCfg).range.lower ≤ numerical32 lo12 :=
-    num_le (StepSizeRails.ofConfig ctrlCfg).range.lowerFinite (by decide) (by decide)
+    num_le (StepSizeRails.ofConfig ctrlCfg).range.lowerFinite (by decide)
+      (by rw [(StepSizeRails.ofConfig ctrlCfg).lowerIdentity]; decide)
   have hRHi : numerical32 hi4 ≤ numerical32 (StepSizeRails.ofConfig ctrlCfg).range.upper :=
-    num_le (by decide) (StepSizeRails.ofConfig ctrlCfg).range.upperFinite (by decide)
+    num_le (by decide) (StepSizeRails.ofConfig ctrlCfg).range.upperFinite
+      (by rw [(StepSizeRails.ofConfig ctrlCfg).upperIdentity]; decide)
   rw [hLoVal] at hRLo
   rw [hHiVal] at hRHi
   exact ⟨hFin,
@@ -1318,11 +1320,13 @@ theorem ctrlQuietTight_initial {dim : Dimension} {actions : Nat} :
     CtrlQuietTight (Features.Controller.initial ctrlCfg dim actions) where
   zDelta row idx := by
     left
-    simp only [slotOf_zDelta, Features.Controller.initial, vector_get, Vector.getElem_ofFn,
-      Managed.initial, NumericState.initial, TransientState.zero_def, Vector.getElem_replicate]
+    simp only [slotOf_zDelta, Features.Controller.initial_def, vector_get, Vector.getElem_ofFn,
+      Managed.initial_state, NumericState.initial, TransientState.zero_def,
+      Vector.getElem_replicate]
   zBarLeZ row idx := by
-    simp only [slotOf_zBar, slotOf_z, Features.Controller.initial, vector_get, Vector.getElem_ofFn,
-      Managed.initial, NumericState.initial, TransientState.zero_def, Vector.getElem_replicate]
+    simp only [slotOf_zBar, slotOf_z, Features.Controller.initial_def, vector_get,
+      Vector.getElem_ofFn, Managed.initial_state, NumericState.initial, TransientState.zero_def,
+      Vector.getElem_replicate]
     exact le_rfl
 
 theorem ctrlQuietTight_step {dim : Dimension} {actions : Nat}
@@ -1899,6 +1903,7 @@ private theorem ctrlInEnv_firstLoop_elem {dim : Dimension}
         (LogStepSize.project r x).value = x := by
       intro r x hr hc
       subst hr
+      rw [LogStepSize.project_value]
       exact Interval32.saturate_identity _ _ hc
     exact hAux st.rails _ hRails hSteppedRails
   have hDec := ctrlCfg_decay_bounds
@@ -3441,6 +3446,7 @@ theorem agent_young_step {interface : Interface} {profile : FeatureProfile}
   have hStepped := young_step primitive perStep
     (Kernel.memoryAt world (executedAgent agent) start time)
     (Kernel.perceptAt world (executedAgent agent) start time) (by omega)
+  rw [Criterion.center_discounted] at hStepped
   exact (congrArg (fun memory : Agent interface profile config .discounted dimension planning =>
     controlOf memory) (loop_step agent world start time)).trans hStepped
 

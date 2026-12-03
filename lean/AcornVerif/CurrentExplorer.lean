@@ -393,6 +393,7 @@ theorem act_draws (agent : Agent interface profile config criterion dimension pl
   unfold TemporalControl.select at selected
   have drawn := select_draws agent.advanceClock.control _ primitive declared _ _ _ _ _ _ _
     selected
+  simp only [Agent.advanceClock, Lifecycle.advance_consumers] at drawn
   rw [encoded]
   exact ⟨drawn.1, (learn_explorer (agent.choose .learnThenAct percept) ordered).trans drawn.2⟩
 

@@ -435,6 +435,8 @@ require «acorn-contracts-verif» from "../packages/acorn-contracts-verif"
 
 require «acorn-worlds» from "../packages/acorn-worlds"
 
+require «acorn-primitives» from "../packages/acorn-primitives"
+
 require mathlib from git
   "https://github.com/leanprover-community/mathlib4" @ "v4.36.0"
 
