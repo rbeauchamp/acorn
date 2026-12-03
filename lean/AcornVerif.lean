@@ -108,4 +108,13 @@ public import AcornContractsVerif.Targets.TrackBRungWitnesses
 public import AcornContracts.Envelope
 public import AcornContractsVerif.WireCodec
 public import AcornWorlds.GridAdapter
+public import AcornWorlds.MicroduckAdapter
+public import AcornPrimitives.RealSwiftTd
+public import AcornPrimitives.CompactTrunk
+public import AcornPrimitives.LatentActionModel
+public import AcornPrimitives.AmortizedPlanner
 public import AcornVerif.Targets.Layer0Certificates
+public import AcornVerif.V2.RealSwiftTd
+public import AcornVerif.V2.CompactTrunk
+public import AcornVerif.V2.ModelPlanWorlds
+public import AcornVerif.Targets.Layer1V2Certificates

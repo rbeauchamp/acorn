@@ -555,7 +555,33 @@ def routes : Array RouteSpec := #[
     calls := #[.decl `Acorn.Features.Managed.applyCosted] },
   { owner := `AcornPrimitives.Models,
     subject := .lambda `Acorn.Features.Transition.restartCosted 0,
-    calls := #[.decl `Acorn.Features.Managed.restartTrajectoryCosted] }
+    calls := #[.decl `Acorn.Features.Managed.restartTrajectoryCosted] },
+  { owner := `AcornPrimitives.RealSwiftTd,
+    subject := .logical `Acorn.RealSwiftTd.RealSwiftTdState.step,
+    calls := #[.decl `Acorn.RealSwiftTd.RealSwiftTdState.stepCosted] },
+  { owner := `AcornPrimitives.RealSwiftTd,
+    subject := .logical `Acorn.RealSwiftTd.RealSwiftSarsaState.selectAction,
+    calls := #[.decl `Acorn.RealSwiftTd.RealSwiftSarsaState.selectActionCosted] },
+  { owner := `AcornPrimitives.RealSwiftTd,
+    subject := .logical `Acorn.RealSwiftTd.RealSwiftSarsaState.step,
+    calls := #[.decl `Acorn.RealSwiftTd.RealSwiftSarsaState.stepCosted] },
+  { owner := `AcornPrimitives.CompactTrunk,
+    subject := .logical `Acorn.CompactTrunk.obgdEffectiveStep,
+    calls := #[
+      .decl `Acorn.CompactTrunk.obgdEffectiveStep64,
+      .decl `Acorn.Conversion.narrow] },
+  { owner := `AcornPrimitives.CompactTrunk,
+    subject := .logical `Acorn.CompactTrunk.step,
+    calls := #[.decl `Acorn.CompactTrunk.stepCosted] },
+  { owner := `AcornPrimitives.LatentActionModel,
+    subject := .logical `Acorn.V2.LatentActionModel.step,
+    calls := #[.decl `Acorn.V2.LatentActionModel.stepCosted] },
+  { owner := `AcornPrimitives.AmortizedPlanner,
+    subject := .logical `Acorn.V2.AmortizedPlanner.choose,
+    calls := #[.decl `Acorn.V2.AmortizedPlanner.chooseCosted] },
+  { owner := `AcornPrimitives.AmortizedPlanner,
+    subject := .logical `Acorn.V2.AmortizedPlanner.learnAndPlan,
+    calls := #[.decl `Acorn.V2.AmortizedPlanner.learnAndPlanCosted] }
 ]
 
 def closures : Array ClosureSpec := #[
