@@ -914,14 +914,22 @@ public def isCostedPureName (c : Name) : Bool :=
 public def isCostedInstPureName (c : Name) : Bool :=
   matchesLogicalName c `Acorn.CostedWith.instPure
 
-public def safeNonCostedBaseFunctors : List Name := [
-  `Option, `Id, `Except, `EST, `EIO, `IO, `StateM, `List, `Array, `Task, `BaseIO, `EStateM,
-  `Std.Internal.IO.Async.Async, `Std.Internal.IO.Async.EAsync
+public def safeNonCostedBaseFunctorArities : List (Name × Nat) := [
+  (`Option, 0), (`Id, 0), (`IO, 0), (`List, 0), (`Array, 0), (`Task, 0), (`BaseIO, 0),
+  (`Std.Internal.IO.Async.Async, 0),
+  (`Except, 1), (`EIO, 1), (`StateM, 1), (`Std.Internal.IO.Async.EAsync, 1),
+  (`EST, 2), (`EStateM, 2)
 ]
+
+public def safeNonCostedBaseFunctors : List Name :=
+  safeNonCostedBaseFunctorArities.map Prod.fst
 
 public def safeNonCostedTransformerFunctors : List Name := [
   `ExceptT, `StateT, `ReaderT
 ]
+
+private def safeNonCostedBaseFunctorArity? (c : Name) : Option Nat :=
+  (safeNonCostedBaseFunctorArities.find? fun (n, _) => AcornArtifacts.nameEq n c).map Prod.snd
 
 private def appHeadAndArgsAux : Lean.Expr → List Lean.Expr → Lean.Expr × List Lean.Expr
   | .mdata _ inner, acc => appHeadAndArgsAux inner acc
@@ -931,10 +939,31 @@ private def appHeadAndArgsAux : Lean.Expr → List Lean.Expr → Lean.Expr × Li
 private def appHeadAndArgs (e : Lean.Expr) : Lean.Expr × List Lean.Expr :=
   appHeadAndArgsAux e []
 
-private def stripMDataAndLams : Lean.Expr → Lean.Expr
-  | .mdata _ inner => stripMDataAndLams inner
-  | .lam _ _ body _ => stripMDataAndLams body
+private def stripMData : Lean.Expr → Lean.Expr
+  | .mdata _ inner => stripMData inner
   | e => e
+
+private def exprHasLooseBVar (idx : Nat) : Lean.Expr → Bool
+  | .bvar i => i == idx
+  | .mdata _ inner => exprHasLooseBVar idx inner
+  | .proj _ _ s => exprHasLooseBVar idx s
+  | .app fn arg => exprHasLooseBVar idx fn || exprHasLooseBVar idx arg
+  | .lam _ ty body _ => exprHasLooseBVar idx ty || exprHasLooseBVar (idx + 1) body
+  | .forallE _ ty body _ => exprHasLooseBVar idx ty || exprHasLooseBVar (idx + 1) body
+  | .letE _ ty val body _ =>
+    exprHasLooseBVar idx ty || exprHasLooseBVar idx val || exprHasLooseBVar (idx + 1) body
+  | _ => false
+
+private def peelEtaFunctor? (e : Lean.Expr) : Option Lean.Expr :=
+  match stripMData e with
+  | .lam _ _ body _ =>
+    match stripMData body with
+    | .app fn arg =>
+      match stripMData arg with
+      | .bvar 0 => if exprHasLooseBVar 0 fn then none else some fn
+      | _ => none
+    | _ => none
+  | other => some other
 
 private def exprMentionsCostedConst (lookupDef? : Name → Option Lean.Expr) :
     Nat → List Name → Lean.Expr → Bool
@@ -970,25 +999,27 @@ private def functorIsSafeNonCostedAux (lookupDef? : Name → Option Lean.Expr) :
     Nat → List Name → Lean.Expr → Bool
   | 0, _, _ => false
   | fuel + 1, visited, e =>
-    let core := stripMDataAndLams e
-    let (head, args) := appHeadAndArgs core
-    match head with
-    | .const c _ =>
-      if isCostedTypeName c then false
-      else if safeNonCostedBaseFunctors.any (AcornArtifacts.nameEq · c) then
-        !exprMentionsCostedConst lookupDef? 32 [] e
-      else if safeNonCostedTransformerFunctors.any (AcornArtifacts.nameEq · c) then
-        match args with
-        | _ :: innerM :: _ =>
-          !exprMentionsCostedConst lookupDef? 32 [] e &&
-          functorIsSafeNonCostedAux lookupDef? fuel visited innerM
+    if exprMentionsCostedConst lookupDef? 32 [] e then false
+    else
+      match peelEtaFunctor? e with
+      | none => false
+      | some core =>
+        let (head, args) := appHeadAndArgs core
+        match head with
+        | .const c _ =>
+          match safeNonCostedBaseFunctorArity? c with
+          | some expectedArity => args.length == expectedArity
+          | none =>
+            if safeNonCostedTransformerFunctors.any (AcornArtifacts.nameEq · c) then
+              match args with
+              | [_, innerM] => functorIsSafeNonCostedAux lookupDef? fuel visited innerM
+              | _ => false
+            else if !args.isEmpty || visited.any (AcornArtifacts.nameEq · c) then false
+            else
+              match lookupDef? c with
+              | some body => functorIsSafeNonCostedAux lookupDef? fuel (c :: visited) body
+              | none => false
         | _ => false
-      else if visited.any (AcornArtifacts.nameEq · c) then false
-      else
-        match lookupDef? c with
-        | some body => functorIsSafeNonCostedAux lookupDef? fuel (c :: visited) body
-        | none => false
-    | _ => false
 
 public def functorIsSafeNonCosted (lookupDef? : Name → Option Lean.Expr) (e : Lean.Expr) : Bool :=
   functorIsSafeNonCostedAux lookupDef? 32 [] e
@@ -1364,12 +1395,21 @@ private theorem selfCheck_c_correspondence_and_runtime_policy :
   decide
 
 private def syntheticCostedLookup (n : Name) : Option Lean.Expr :=
+  let type0 := Lean.Expr.sort (.succ .zero)
+  let typeArrow := Lean.Expr.forallE `α type0 type0 .default
   if AcornArtifacts.nameEq n `Test.MyCosted then some (.const `Acorn.Costed [])
   else if AcornArtifacts.nameEq n `Test.MyOpt then some (.const `Option [])
   else if AcornArtifacts.nameEq n `Test.Cycle then some (.const `Test.Cycle [])
+  else if AcornArtifacts.nameEq n `Test.Wrap then
+    some (.lam `f typeArrow
+      (.lam `α type0 (.app (.const `Id []) (.app (.bvar 1) (.bvar 0))) .default) .default)
+  else if AcornArtifacts.nameEq n `Test.WrapOpt then
+    some (.lam `f typeArrow
+      (.lam `α type0 (.app (.const `Option []) (.app (.bvar 1) (.bvar 0))) .default) .default)
   else none
 
 private theorem selfCheck_costedPure_and_scc_refusal :
+    let type0 := Lean.Expr.sort (.succ .zero)
     let eMk := Lean.Expr.const `Acorn.CostedWith.mk []
     let ePrivMk := Lean.Expr.const (mkPrivName `AcornContracts.Cost `Acorn.CostedWith.mk) []
     let ePureMkCosted := Lean.Expr.app (.app (.const `Pure.mk []) (.const `Acorn.Costed [])) (.bvar 0)
@@ -1392,6 +1432,34 @@ private theorem selfCheck_costedPure_and_scc_refusal :
     let eCandPureOpt := Lean.Expr.app (.app (.app (.const `Pure.pure [])
       (.const `Test.MyOpt [])) (.bvar 1)) (.bvar 0)
     let ePureMkCycle := Lean.Expr.app (.app (.const `Pure.mk []) (.const `Test.Cycle [])) (.bvar 0)
+    let fWrapCosted := Lean.Expr.app (.const `Test.Wrap []) (.const `Acorn.Costed [])
+    let fWrapOptCosted := Lean.Expr.app (.const `Test.WrapOpt []) (.const `Acorn.Costed [])
+    let fWrapCustom := Lean.Expr.app (.const `Test.Wrap []) (.const `Test.Custom [])
+    let fEtaIdCustom := Lean.Expr.lam `α type0
+      (.app (.const `Id []) (.app (.const `Test.Custom []) (.bvar 0))) .default
+    let fEtaStateCustom := Lean.Expr.lam `α type0
+      (.app (.app (.app (.const `StateT []) (.const `Nat [])) (.const `Option []))
+        (.app (.const `Test.Custom []) (.bvar 0))) .default
+    let fEtaLooseBVar := Lean.Expr.lam `α type0
+      (.app (.app (.const `Except []) (.bvar 0)) (.bvar 0)) .default
+    let fNestedLam := Lean.Expr.lam `α type0
+      (.lam `β type0 (.app (.const `Option []) (.bvar 0)) .default) .default
+    let fEtaExcept := Lean.Expr.lam `α type0
+      (.app (.app (.const `Except []) (.const `String [])) (.bvar 0)) .default
+    let ePureMkWrapCosted := Lean.Expr.app (.app (.const `Pure.mk []) fWrapCosted) (.bvar 0)
+    let eCandPureWrapCosted := Lean.Expr.app (.app (.app (.const `Pure.pure [])
+      fWrapCosted) (.bvar 1)) (.bvar 0)
+    let ePureMkWrapOptCosted := Lean.Expr.app (.app (.const `Pure.mk []) fWrapOptCosted) (.bvar 0)
+    let ePureMkWrapCustom := Lean.Expr.app (.app (.const `Pure.mk []) fWrapCustom) (.bvar 0)
+    let ePureMkEtaIdCustom := Lean.Expr.app (.app (.const `Pure.mk []) fEtaIdCustom) (.bvar 0)
+    let eCandPureEtaIdCustom := Lean.Expr.app (.app (.app (.const `Pure.pure [])
+      fEtaIdCustom) (.bvar 1)) (.bvar 0)
+    let ePureMkEtaStateCustom := Lean.Expr.app (.app (.const `Pure.mk []) fEtaStateCustom) (.bvar 0)
+    let ePureMkEtaLooseBVar := Lean.Expr.app (.app (.const `Pure.mk []) fEtaLooseBVar) (.bvar 0)
+    let ePureMkNestedLam := Lean.Expr.app (.app (.const `Pure.mk []) fNestedLam) (.bvar 0)
+    let ePureMkEtaExcept := Lean.Expr.app (.app (.const `Pure.mk []) fEtaExcept) (.bvar 0)
+    let eCandPureEtaExcept := Lean.Expr.app (.app (.app (.const `Pure.pure [])
+      fEtaExcept) (.bvar 1)) (.bvar 0)
     (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.a eMk).isOk = false ∧
     (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.b ePrivMk).isOk = false ∧
     (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.c ePureMkCosted).isOk = false ∧
@@ -1408,6 +1476,17 @@ private theorem selfCheck_costedPure_and_scc_refusal :
     (checkCostedExprClosedSubset syntheticCostedLookup .candidateExec `Test.n eCandPureAlias).isOk = false ∧
     (checkCostedExprClosedSubset syntheticCostedLookup .candidateExec `Test.o eCandPurePoly).isOk = false ∧
     (checkCostedExprClosedSubset syntheticCostedLookup .candidateExec `Test.p eCandPureOpt).isOk = true ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.q ePureMkWrapCosted).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .candidateExec `Test.r eCandPureWrapCosted).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.s ePureMkWrapOptCosted).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.t ePureMkWrapCustom).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.u ePureMkEtaIdCustom).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .candidateExec `Test.v eCandPureEtaIdCustom).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.w ePureMkEtaStateCustom).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.x ePureMkEtaLooseBVar).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.y ePureMkNestedLam).isOk = false ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .baselineExec `Test.z ePureMkEtaExcept).isOk = true ∧
+    (checkCostedExprClosedSubset syntheticCostedLookup .candidateExec `Test.aa eCandPureEtaExcept).isOk = true ∧
     (findMutualRecursionSCCsIdx 2 #[[1], [0]]).size = 1 ∧
     (findMutualRecursionSCCsIdx 2 #[[1], []]).size = 0 ∧
     isReviewedMutualSCC .contractsExec #[
