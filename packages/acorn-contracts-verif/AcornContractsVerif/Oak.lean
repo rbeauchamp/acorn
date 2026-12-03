@@ -1,7 +1,7 @@
 module
 
 public import AcornContracts.Provenance
-public import AcornVerif.Kernel
+public import AcornContractsVerif.Kernel
 
 @[expose] public section
 

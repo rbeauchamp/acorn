@@ -431,6 +431,8 @@ script intentLibraries do
 
 require «acorn-contracts-exec» from "../packages/acorn-contracts-exec"
 
+require «acorn-contracts-verif» from "../packages/acorn-contracts-verif"
+
 require «acorn-worlds» from "../packages/acorn-worlds"
 
 require mathlib from git
@@ -528,12 +530,22 @@ target regulaInterface pkg : Unit := do
   let native ← importedNativeObjects tools "Regula"
   return arts.mix native
 
+def trackedPackageSourceFiles (pkg : Package) (pkgDirName : String) (rels : Array String) :
+    IO (Array System.FilePath) := do
+  let root := pkg.dir / ".." / "packages" / pkgDirName
+  let prefixStr := s!"packages/{pkgDirName}/"
+  for rel in rels do
+    ensureTrackedRegularIn root prefixStr rel
+  return rels.map (fun rel => root / System.FilePath.mk rel)
+
 target leanIntentBridge pkg : Unit := do
-  importedArtifacts
-    (← trackedSourceFiles pkg #["AcornVerif/LeanIntentBridge.lean", "AcornTools/Intent.lean"])
-    "LeanIntent"
+  let bridge ← trackedPackageSourceFiles pkg "acorn-contracts-verif"
+    #["AcornContractsVerif/LeanIntentBridge.lean"]
+  let tools ← trackedSourceFiles pkg #["AcornTools/Intent.lean"]
+  importedArtifacts (bridge ++ tools) "LeanIntent"
 
 target leanIntentNative pkg : Unit := do
-  importedNativeObjects
-    (← trackedSourceFiles pkg #["AcornVerif/LeanIntentBridge.lean", "AcornTools/Intent.lean"])
-    "LeanIntent"
+  let bridge ← trackedPackageSourceFiles pkg "acorn-contracts-verif"
+    #["AcornContractsVerif/LeanIntentBridge.lean"]
+  let tools ← trackedSourceFiles pkg #["AcornTools/Intent.lean"]
+  importedNativeObjects (bridge ++ tools) "LeanIntent"

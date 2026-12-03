@@ -1158,11 +1158,11 @@ environment extensions when importing compiled modules. Alongside `intent-check`
 and `scripts/gate.sh` runs `scripts/tracked-files.sh` `check-owners-log` (60-second
 deadline) resolving `OwnersLog.lean` across either
 `lean/AcornVerif/Intent/OwnersLog.lean` or `acorn-contracts-verif`'s
-`AcornVerif/Intent/OwnersLog.lean` at both merge-base (resolved from
+`AcornContractsVerif/Intent/OwnersLog.lean` at both merge-base (resolved from
 `ACORN_BASE_REF`, required in GitHub Actions CI, or `origin/main` / `main`
 locally) and HEAD (failing closed if present at both locations, missing at both,
 or accompanied by the other path on disk), comparing them in a
-closed Lean grammar: HEAD may import only `AcornVerif.LeanIntentBridge` without
+closed Lean grammar: HEAD may import only `AcornContractsVerif.LeanIntentBridge` without
 `meta` or `import all`, declare only `AcornVerif.Intent.Decisions.ownersLog` as a
 non-empty literal string list (refusing constructor-shadowing aliases), and must
 preserve every merge-base statement as an exact prefix so recorded statements
@@ -1170,9 +1170,9 @@ cannot be edited, reordered, or deleted.
 
 The frame check runs from `lean/AcornTools/Frame.lean`. A target's file freezes
 the target's text. A pin file beside it, a regular file ending in `.frame` in
-`lean/AcornVerif/Targets/` (or in `AcornVerif/Targets/` inside any present
-allowlisted local verification package under `packages/`, currently
-`acorn-contracts-verif`), freezes what that text reads: it names the target, the
+`lean/AcornVerif/Targets/` (or in `AcornContractsVerif/Targets/` inside `acorn-contracts-verif`
+and `AcornVerif/Targets/` inside any other present allowlisted local verification package
+under `packages/`), freezes what that text reads: it names the target, the
 names a submission may change, the names kept and not followed, and, for every
 other declaration of the project that the target reaches through types and
 definitions, the SHA-256 digest (required to be 64 lowercase hexadecimal
@@ -1193,14 +1193,15 @@ SHA256ShortMsg.rsp, Len = 0), "abc", which pads to one 64-byte block, and a
 one-block and two-block message samples); passing those three digests is a
 startup self-check rather than a proof of FIPS 180-4 equivalence. The check
 enumerates Git-tracked regular files under `lean/AcornVerif/Targets/` and under
-`AcornVerif/Targets/` of any present allowlisted local verification package
-(verifying real repo containment and absence of nested `.git`, and refusing an
-empty targets set), checks all on-disk entries in each present targets directory
+each present allowlisted local verification package's targets directory
+(`AcornContractsVerif/Targets/` for `acorn-contracts-verif`, verifying real
+repo containment and absence of nested `.git`, and refusing an empty targets
+set), checks all on-disk entries in each present targets directory
 directly against the tracked set, admits only tracked regular files ending in
 `.lean` and tracked regular files ending in `.frame`, and requires at least one
 `.frame` file across those directories; any untracked file, non-regular entry,
-subdirectory, symbolic link, or other file under any scanned
-`AcornVerif/Targets/` directory fails it and is named. The check
+subdirectory, symbolic link, or other file under any scanned targets directory
+fails it and is named. The check
 reads declarations
 from compiled modules, never from sources, and running it builds the checking
 program and no module that program reads. So before AcornFrameCheck.imported
@@ -2197,7 +2198,7 @@ releases exclusively over Acorn's public binary wire protocol:
   and `Acorn.Wire.SessionClose` over length-prefixed framing with magic
   `Acorn.Wire.wireMagic`.
 - **Proved `Format.Exact` framing, fail-closed rejection, and session invariants:**
-  `AcornVerif.WireCodec` (`lean/AcornVerif/WireCodec.lean`) proves
+  `AcornVerif.WireCodec` (`packages/acorn-contracts-verif/AcornContractsVerif/WireCodec.lean`) proves
   `Acorn.Checkpoint.Format.Exact` (both lawful round-trip and canonical
   uniqueness) and static `Acorn.Wire.maxWireFrameBytes` upper bounds for all
   framed host, agent, and opening message formats

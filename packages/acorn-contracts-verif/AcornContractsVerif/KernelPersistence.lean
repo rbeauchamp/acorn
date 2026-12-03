@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.Blindness
+public import AcornContractsVerif.Blindness
 public import Mathlib.Data.Fintype.Prod
 
 @[expose] public section

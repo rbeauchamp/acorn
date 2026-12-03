@@ -5,7 +5,7 @@ import AcornContracts.Admission
 import AcornContracts.Arithmetic
 import Acorn.Average
 import AcornContracts.Conversion
-import AcornVerif.ConversionWiden
+import AcornContractsVerif.ConversionWiden
 import AcornContracts.Encoding
 import Acorn.FeatureLifecycle
 import Acorn.FeatureReferences

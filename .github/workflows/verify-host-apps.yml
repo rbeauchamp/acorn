@@ -27,6 +27,7 @@ on:
       - 'lean/Acorn/Host/AgentAdmission.lean'
       - 'lean/Acorn/Host/CheckpointDiagnostic.lean'
       - 'packages/acorn-contracts-exec/**'
+      - 'packages/acorn-contracts-verif/**'
       - 'packages/acorn-worlds/**'
       - 'lean/Acorn/Host/Viewer/**'
       - 'lean/Acorn/Host/Microduck/**'

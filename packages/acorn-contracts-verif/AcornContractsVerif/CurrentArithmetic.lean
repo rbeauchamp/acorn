@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.CurrentPower
+public import AcornContractsVerif.CurrentPower
 public import Mathlib.Algebra.Order.Field.Rat
 public import Mathlib.Algebra.Order.Field.Power
 public import Mathlib.Tactic.NormNum

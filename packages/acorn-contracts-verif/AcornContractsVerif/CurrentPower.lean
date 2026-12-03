@@ -1,7 +1,7 @@
 module
 
-public import AcornVerif.CurrentFloat
-public import AcornVerif.ConversionWiden
+public import AcornContractsVerif.CurrentFloat
+public import AcornContractsVerif.ConversionWiden
 public import AcornContracts.Portable
 
 @[expose] public section

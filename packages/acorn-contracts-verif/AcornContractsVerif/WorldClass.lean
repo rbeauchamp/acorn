@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.Kernel
+public import AcornContractsVerif.Kernel
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.Nat.Log

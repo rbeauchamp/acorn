@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.Visits
+public import AcornContractsVerif.Visits
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 
 @[expose] public section

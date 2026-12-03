@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.Concealment
+public import AcornContractsVerif.Concealment
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Data.Nat.Find
 

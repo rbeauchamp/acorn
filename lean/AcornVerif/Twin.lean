@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.Blindness
+public import AcornContractsVerif.Blindness
 
 @[expose] public section
 

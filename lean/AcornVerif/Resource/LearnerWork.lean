@@ -1,7 +1,7 @@
 module
 
 public import Acorn.SwiftTd
-public import AcornVerif.Resource.Work
+public import AcornContractsVerif.Resource.Work
 
 @[expose] public section
 

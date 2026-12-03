@@ -1,7 +1,7 @@
 module
 
 public import Acorn.FeatureLifecycle
-public import AcornVerif.CurrentArithmetic
+public import AcornContractsVerif.CurrentArithmetic
 public import Acorn.Handcrafted.FeatureProfile
 public import Mathlib.Tactic.NormNum
 

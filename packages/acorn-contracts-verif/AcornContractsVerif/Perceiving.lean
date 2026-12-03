@@ -1,7 +1,7 @@
 module
 
-public import AcornVerif.Replay
-public import AcornVerif.Turns
+public import AcornContractsVerif.Replay
+public import AcornContractsVerif.Turns
 
 @[expose] public section
 

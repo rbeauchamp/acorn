@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.Visits
+public import AcornContractsVerif.Visits
 public import Mathlib.Algebra.Order.Field.Rat
 public import Mathlib.Order.Interval.Finset.Nat
 

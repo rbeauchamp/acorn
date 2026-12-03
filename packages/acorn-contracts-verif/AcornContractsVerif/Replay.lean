@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.Visits
+public import AcornContractsVerif.Visits
 
 @[expose] public section
 

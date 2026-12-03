@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.CurrentPower
+public import AcornContractsVerif.CurrentPower
 
 @[expose] public section
 

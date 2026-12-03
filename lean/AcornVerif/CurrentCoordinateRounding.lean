@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.CurrentRounding
+public import AcornContractsVerif.CurrentRounding
 public import AcornWorlds.Geometry
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Positivity

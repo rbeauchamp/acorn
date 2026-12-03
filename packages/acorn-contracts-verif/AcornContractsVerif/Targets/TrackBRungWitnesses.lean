@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.Targets.TrackBRung
+public import AcornContractsVerif.Targets.TrackBRung
 
 @[expose] public section
 

@@ -105,7 +105,7 @@ def worldIndependent (name : Name) : Bool :=
 def isProofContracts (name : Name) : Bool :=
   AcornModuleInventory.isProofDecisionRegistry name
 
-def leanIntentBridge : Name := `AcornVerif.LeanIntentBridge
+def leanIntentBridge : Name := `AcornContractsVerif.LeanIntentBridge
 
 def generatorOnly (name : Name) : Bool :=
   nameIn [`AcornWorlds.Certificate, `AcornWorlds.CertificateSearch, `AcornWorlds.CertificateDriver] name
@@ -1054,7 +1054,8 @@ private theorem selfCheck_package_and_proof_isolation :
     importAllowed `Acorn.State `LeanIntent.Confirmation = false ∧
     importAllowed `Acorn.State `AcornVerif.Kernel = false ∧
     importAllowed `AcornVerif.Kernel `LeanIntent.Confirmation = false ∧
-    importAllowed `AcornVerif.LeanIntentBridge `LeanIntent.Confirmation = true ∧
+    importAllowed `AcornVerif.LeanIntentBridge `LeanIntent.Confirmation = false ∧
+    importAllowed `AcornContractsVerif.LeanIntentBridge `LeanIntent.Confirmation = true ∧
     importAllowed `Acorn.Decisions `Acorn.Agreement = true ∧
     importAllowed `Acorn.Host.Viewer.Decisions `Acorn.Host.Viewer.Line = true ∧
     importAllowed `Acorn.Host.Viewer.Decisions `Regula.Contract = true ∧

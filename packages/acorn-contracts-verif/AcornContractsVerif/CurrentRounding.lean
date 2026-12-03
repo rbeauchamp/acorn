@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.CurrentDivision
+public import AcornContractsVerif.CurrentDivision
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 public import Mathlib.Algebra.Order.Floor.Ring
 public import Mathlib.Data.Rat.Cast.Order

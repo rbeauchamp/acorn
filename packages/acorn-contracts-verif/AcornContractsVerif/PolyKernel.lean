@@ -1,8 +1,8 @@
 module
 
 public import AcornContracts.Poly
-public import AcornVerif.Kernel
-public import AcornVerif.WorldClass
+public import AcornContractsVerif.Kernel
+public import AcornContractsVerif.WorldClass
 public import Mathlib.Data.Nat.Notation
 
 @[expose] public section

@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.Separation
+public import AcornContractsVerif.Separation
 
 @[expose] public section
 

@@ -312,14 +312,19 @@ private def verifiedRepoRoot : IO System.FilePath := do
     throw (IO.userError "git root mismatch in lean directory")
   return realRoot
 
+def verificationRootSegment (wp : AcornModuleInventory.WorkspacePackage) : String :=
+  match wp.tier with
+  | .contractsVerif => "AcornContractsVerif"
+  | _ => "AcornVerif"
+
 private def scanPackagePinFiles (pkgDir : System.FilePath) (expectedPrefix : String)
-    (pinDirBase : System.FilePath) : IO (Bool × Array System.FilePath) := do
-  let prefixPath := "AcornVerif/Targets/"
+    (rootSeg : String) (pinDirBase : System.FilePath) : IO (Bool × Array System.FilePath) := do
+  let prefixPath := s!"{rootSeg}/Targets/"
   let tracked ← AcornTrackedFiles.listTracked pkgDir expectedPrefix
   let (sawTarget, frameNames) ← IO.ofExcept (classifyTargetEntries prefixPath tracked.toList)
-  let targetsDir := pkgDir / "AcornVerif" / "Targets"
+  let targetsDir := pkgDir / rootSeg / "Targets"
   if (← AcornArtifacts.symlinkMetadata? targetsDir).isSome then
-    let checkedDir ← AcornArtifacts.ensureNoSymlinkChain pkgDir ["AcornVerif", "Targets"] true
+    let checkedDir ← AcornArtifacts.ensureNoSymlinkChain pkgDir [rootSeg, "Targets"] true
     let entries ← checkedDir.readDir
     let mut diskNames : List String := []
     for entry in entries do
@@ -337,7 +342,7 @@ private def scanPackagePinFiles (pkgDir : System.FilePath) (expectedPrefix : Str
   return (sawTarget, files)
 
 def pinFiles : IO (Array System.FilePath) := do
-  let (rootSaw, rootFiles) ← scanPackagePinFiles "." "lean/" ("AcornVerif" / "Targets")
+  let (rootSaw, rootFiles) ← scanPackagePinFiles "." "lean/" "AcornVerif" ("AcornVerif" / "Targets")
   let mut sawTarget := rootSaw
   let mut files := rootFiles
   if let some pkgsMeta ← AcornArtifacts.symlinkMetadata? "../packages" then
@@ -357,8 +362,9 @@ def pinFiles : IO (Array System.FilePath) := do
           throw (IO.userError s!"local verification package {wpDir} resolves outside {realPackages}")
         if (← AcornArtifacts.symlinkMetadata? (wpDir / ".git")).isSome then
           throw (IO.userError s!"local verification package {wpDir} must not contain nested .git")
+        let rootSeg := verificationRootSegment wp
         let (wpSaw, wpFiles) ←
-          scanPackagePinFiles wpDir wp.repoPrefix (wpDir / "AcornVerif" / "Targets")
+          scanPackagePinFiles wpDir wp.repoPrefix rootSeg (wpDir / rootSeg / "Targets")
         if wpSaw then sawTarget := true
         files := files ++ wpFiles
   unless sawTarget do
@@ -442,6 +448,10 @@ private theorem selfCheck_targetPinDiscovery :
     (checkTargetDirEntries pfx
       ["AcornVerif/Targets/LearnedStateAcorn.lean"]
       ["LearnedStateAcorn.lean", "Extra.txt"]).isOk = false ∧
+    (classifyTargetEntries "AcornContractsVerif/Targets/"
+      ["AcornContractsVerif/Targets/TrackBRung.lean",
+       "AcornContractsVerif/Targets/TrackBRung.frame",
+       "AcornContractsVerif/Kernel.lean"]).toOption = some (true, ["TrackBRung.frame"]) ∧
     isSha256Hex digest = true ∧
     isSha256Hex "0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef" = false ∧
     isSha256Hex "short" = false := by

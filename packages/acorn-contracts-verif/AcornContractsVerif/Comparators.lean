@@ -1,10 +1,10 @@
 module
 
 public import AcornContracts.Composition
-public import AcornVerif.Capacity
-public import AcornVerif.KernelPersistence
-public import AcornVerif.Perceiving
-public import AcornVerif.PolyKernel
+public import AcornContractsVerif.Capacity
+public import AcornContractsVerif.KernelPersistence
+public import AcornContractsVerif.Perceiving
+public import AcornContractsVerif.PolyKernel
 
 @[expose] public section
 

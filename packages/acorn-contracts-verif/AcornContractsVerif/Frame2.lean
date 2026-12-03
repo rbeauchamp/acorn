@@ -2,8 +2,8 @@ module
 
 public import AcornContracts.Composition
 public import AcornContracts.Poly
-public import AcornVerif.Comparators
-public import AcornVerif.PolyKernel
+public import AcornContractsVerif.Comparators
+public import AcornContractsVerif.PolyKernel
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.BigOperators.Ring.Finset
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset

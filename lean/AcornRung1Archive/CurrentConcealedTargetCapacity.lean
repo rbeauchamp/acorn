@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.Capacity
+public import AcornContractsVerif.Capacity
 public import AcornRung1Archive.CurrentConcealedTargetMission
 
 @[expose] public section

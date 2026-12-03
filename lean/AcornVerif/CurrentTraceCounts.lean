@@ -1,7 +1,7 @@
 module
 
 public import AcornVerif.CurrentFirstChoice
-public import AcornVerif.CurrentRounding
+public import AcornContractsVerif.CurrentRounding
 
 @[expose] public section
 

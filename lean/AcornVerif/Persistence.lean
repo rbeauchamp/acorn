@@ -2,7 +2,7 @@ module
 
 public import AcornVerif.CurrentAccounting
 public import AcornVerif.CuedDoorsPupil
-public import AcornVerif.KernelPersistence
+public import AcornContractsVerif.KernelPersistence
 
 @[expose] public section
 

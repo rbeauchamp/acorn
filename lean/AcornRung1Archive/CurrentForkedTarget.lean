@@ -1,7 +1,7 @@
 module
 
 public import AcornRung1Archive.CurrentConcealedTargetMission
-public import AcornVerif.Turns
+public import AcornContractsVerif.Turns
 
 @[expose] public section
 

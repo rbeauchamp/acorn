@@ -1,7 +1,7 @@
 module
 
-public import AcornVerif.Frame2
-public import AcornVerif.PolyKernel
+public import AcornContractsVerif.Frame2
+public import AcornContractsVerif.PolyKernel
 public import Mathlib.Algebra.Order.Field.Rat
 public import Mathlib.Data.Fintype.BigOperators
 

@@ -6,7 +6,7 @@ public import AcornVerif.AgreementLifecycle
 public import AcornVerif.AgreementTelemetryPrecision
 public import AcornVerif.CurrentAgreement
 public import AcornVerif.CurrentLifetime
-public import AcornVerif.CurrentRounding
+public import AcornContractsVerif.CurrentRounding
 
 @[expose] public section
 

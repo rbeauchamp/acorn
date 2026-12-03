@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.WorldClass
+public import AcornContractsVerif.WorldClass
 
 @[expose] public section
 

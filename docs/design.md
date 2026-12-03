@@ -593,7 +593,7 @@ The 92 constructors of `Acorn.Site` partition every charged constant stretch in 
 - **Temporal selection, skill lifecycle & top-level step (24):** `Site.decide` (option termination tests: goal, duration, stopping comparison), `Site.beginOption` (started invocation activation and continuation records), `Site.optionStep` (step/credit learning test, shaped cumulant, activation advance, skill record), `Site.terminateOption` (terminal cumulant and stopping value), `Site.stopFollowing` (stopped trajectory stopping error and skill record), `Site.settleFollowing` (settled trajectory shaped cumulant and skill record), `Site.startFollowing` (followed trajectory restart test, link, skill record), `Site.followStep` (followed frame restart test, age advance, link, skill record), `Site.unlinkSlot` (slot executing test and unlinked skill record, or sourceless slot unlinking), `Site.followTable` (followed table learn test and executing slot with state record), `Site.planBoundary` (planning boundary work count, search-control advance, result), `Site.prepare` (rate schedule advance and credit gap discounted reward), `Site.serve` (served step run, interruption, decision record), `Site.choosePrimitive` (primitive draw occupancy and decision record), `Site.refreshFree` (free dispatch records around refresh), `Site.planFree` (free boundary planning state and write-back), `Site.drawMeta` (meta draw generator write), `Site.closeOption` (ending option slot and event record), `Site.learnMeta` (owed meta span and write-back), `Site.dispatchMeta` (meta action mapped to option, value function, records), `Site.stepOption` (stepped option occupancy and decision record), `Site.atBoundary` (free boundary closing record and event), `Site.select` (selection branch tests and phase write), `Site.choose` (agent clock advance and chosen value record).
 
 The other definitions of the first part are not costed yet. Each has a twin that
-carries its work beside its value ([twins](../lean/AcornVerif/Resource/Work.lean)):
+carries its work beside its value ([twins](../packages/acorn-contracts-verif/AcornContractsVerif/Resource/Work.lean)):
 the twin's value is the executed definition's, by definitional unfolding, by
 induction on the same recursion (`rankedRun_val`), or, where the definition builds
 its result through a private constructor and proofs, by reading. A value theorem
@@ -992,13 +992,13 @@ result, and record any such access in the study.
 
 The properties above concern one generated world. A claim that learning is
 needed is a claim about a class of worlds, and three modules state what such a
-claim can rest on. [The interaction kernel](../lean/AcornVerif/Kernel.lean)
+claim can rest on. [The interaction kernel](../packages/acorn-contracts-verif/AcornContractsVerif/Kernel.lean)
 defines a world and an agent over the executing interface: an action is an index
 below the interface's count, a percept is the executed frame with the reward
 word of the preceding transition, a world is a deterministic state machine that
 delivers one percept at each state, and an agent turns its memory and one
 percept into an action and its next memory, the shape of the executed decision.
-[The world-class layer](../lean/AcornVerif/WorldClass.lean) defines an attempt
+[The world-class layer](../packages/acorn-contracts-verif/AcornContractsVerif/WorldClass.lean) defines an attempt
 goal: a predicate on states with a step cap, met when some state at step 1 to
 the cap satisfies it. A goal is feasible from a start state when some action
 sequence meets it within the cap (`Kernel.Feasible`), and an agent achieves it
@@ -1087,7 +1087,7 @@ The counting argument is [the coverage proof](../lean/AcornVerif/Coverage.lean).
 For a covering bound to be a need bound that covers agents which read their percepts, it
 suffices that the class conceals its goals: along every action sequence, each member
 delivers the percept of a reference world at every time before that member's goal is
-first satisfied. [Concealment](../lean/AcornVerif/Concealment.lean)
+first satisfied. [Concealment](../packages/acorn-contracts-verif/AcornContractsVerif/Concealment.lean)
 states this for any class of worlds. A class **conceals** its goals behind a reference
 world when, along every action sequence, each member delivers the reference's percepts
 until that member's goal is first met. Before a member's goal is met an agent perceives
@@ -1102,7 +1102,7 @@ On later visits the bound needs one more property of the world. In a world that 
 between visits, the world's state can hold what an agent's memory does not: the parking
 agent follows a step counter until its percept shows the goal met and from then on takes
 an action that keeps it met, so it keeps every goal it has met although its memory reads
-no percept. [Visits](../lean/AcornVerif/Visits.lean) defines the property that removes
+no percept. [Visits](../packages/acorn-contracts-verif/AcornContractsVerif/Visits.lean) defines the property that removes
 this. A **world in visits** of a length takes that many steps from its start state,
 delivers one more percept at the visit's last state, and returns to the start state
 whatever the action. The agent is not restarted: its memory carries from visit to visit.
@@ -1110,7 +1110,7 @@ Each member's visits then begin in that member's own start state, which does not
 what happened on earlier visits (it may depend on the member), and at the same time in
 every member. So an experience-free agent, whose memory at a time is its initial memory
 advanced that many times, is one agent for the whole class on every visit. [The replaying
-agent](../lean/AcornVerif/Replay.lean), one agent for the whole class, stores the actions
+agent](../packages/acorn-contracts-verif/AcornContractsVerif/Replay.lean), one agent for the whole class, stores the actions
 of the visit on which its percept first shows the goal met and replays them, so it solves
 on every later visit each member it has solved once. Whether it solves more members than
 the covering bound depends on its exploration: under the explicit hypothesis that its
@@ -1229,7 +1229,7 @@ A **rung** is the subject: a class of
 worlds with the agent that learns in it, and what that agent reports of its own steps (its
 internal updates, its work and how it resumes), which is what contract 3's record reads. The
 premises about the agent are stated over the kernel's `SolvesOnVisit` in
-[Separation](../lean/AcornVerif/Separation.lean), and the lemmas that carry concealment and
+[Separation](../packages/acorn-contracts-verif/AcornContractsVerif/Separation.lean), and the lemmas that carry concealment and
 action lists from a world to that world in visits are in
 [VisitsClass](../lean/AcornVerif/VisitsClass.lean).
 
@@ -2082,7 +2082,7 @@ define options and values that solve them and the main problem. Options and
 values define models of options. Planning runs from the models to the options and
 values. Options and values use features, and so do models.
 
-[The signature](../lean/AcornVerif/Oak.lean) states that picture as a type over
+[The signature](../packages/acorn-contracts-verif/AcornContractsVerif/Oak.lean) states that picture as a type over
 the interface (`Oak`). A box is a type, and an edge is a function, called an
 **arrow**, whose arguments are what the picture lets it read. The planning arrow
 takes models, options and values and a feature vector; no frame, reward or host
@@ -2736,7 +2736,7 @@ for fields, rendering, process lifecycle and persistence.
 - [PAR-13](prior-art-review.md#par-13--option-expectation-models): Option expectation models, [Acorn.Models](../lean/Acorn/Models.lean) over [Acorn.RankedFeatures](../lean/Acorn/RankedFeatures.lean).
 - [PAR-14](prior-art-review.md#par-14--background-planning): Background planning, [Acorn.Planning](../lean/Acorn/Planning.lean).
 - [PAR-15](prior-art-review.md#par-15--differential-control): Differential control, [Acorn.Average](../lean/Acorn/Average.lean).
-- [PAR-16](prior-art-review.md#par-16--floatlib-rounding-theory): FloatLib rounding theory, retired; replaced by native Lean core rounding proofs in [AcornVerif.CurrentRounding](../lean/AcornVerif/CurrentRounding.lean) and [AcornVerif.CurrentCoordinateRounding](../lean/AcornVerif/CurrentCoordinateRounding.lean), and ideal-function error proofs for `Portable.exp` and `Portable.ln` in [AcornVerif.PortableErrorBase](../lean/AcornVerif/PortableErrorBase.lean), [AcornVerif.PortableExpError](../lean/AcornVerif/PortableExpError.lean), and [AcornVerif.PortableLnError](../lean/AcornVerif/PortableLnError.lean).
+- [PAR-16](prior-art-review.md#par-16--floatlib-rounding-theory): FloatLib rounding theory, retired; replaced by native Lean core rounding proofs in [AcornVerif.CurrentRounding](../packages/acorn-contracts-verif/AcornContractsVerif/CurrentRounding.lean) and [AcornVerif.CurrentCoordinateRounding](../lean/AcornVerif/CurrentCoordinateRounding.lean), and ideal-function error proofs for `Portable.exp` and `Portable.ln` in [AcornVerif.PortableErrorBase](../lean/AcornVerif/PortableErrorBase.lean), [AcornVerif.PortableExpError](../lean/AcornVerif/PortableExpError.lean), and [AcornVerif.PortableLnError](../lean/AcornVerif/PortableLnError.lean).
 - [PAR-17](prior-art-review.md#par-17--off-policy-option-learning): Off-policy option learning, [Acorn.Temporal](../lean/Acorn/Temporal.lean).
 - [PAR-18](prior-art-review.md#par-18--off-policy-questions): Off-policy questions, retired; no owner.
 - [PAR-19](prior-art-review.md#par-19--planning-after-the-action): Planning after the action, [AcornContracts.Timing](../packages/acorn-contracts-exec/AcornContracts/Timing.lean) and [Acorn.Handcrafted.StepParts](../lean/Acorn/Handcrafted/StepParts.lean).

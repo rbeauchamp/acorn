@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.Frame2
+public import AcornContractsVerif.Frame2
 
 @[expose] public section
 

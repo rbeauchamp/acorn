@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.CurrentRounding
+public import AcornContractsVerif.CurrentRounding
 public import AcornVerif.CurrentReduction
 public import AcornVerif.CurrentSeries
 public import Mathlib.Analysis.SpecialFunctions.Log.Deriv
