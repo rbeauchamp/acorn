@@ -62,7 +62,7 @@ private theorem log2_bounds :
   have hpow : (2 : ℝ) ^ (-85 : Int) < 1 / 10000000 := by norm_num
   constructor <;> linarith
 
-private theorem positive_sign_and_nonzero (value : Binary32) (finite : value.Finite)
+theorem positive_sign_and_nonzero (value : Binary32) (finite : value.Finite)
     (positive : 0 < numerical32 value) :
     value.bits.toNat / 2 ^ 31 = 0 ∧ 0 < value.magnitude := by
   have hmag_ne : value.magnitude ≠ 0 := by
@@ -121,7 +121,7 @@ private theorem ln_positive_body (value : Binary32) (finite : value.Finite)
     Conversion.ofI32Word_eq, Portable.logarithmExponent_exact, hnan, hless, Bool.or_self,
     Bool.false_eq_true, ↓reduceIte, hnz, hinf]
 
-private theorem widen_pos_decomp (value : Binary32) (finite : value.Finite)
+theorem widen_pos_decomp (value : Binary32) (finite : value.Finite)
     (positive : 0 < numerical32 value) :
     let bits := (Conversion.widen value).bits
     let e64 := (((bits >>> 52) &&& 0x7ff) : UInt64).toNat

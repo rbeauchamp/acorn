@@ -593,9 +593,11 @@ and `exp_admitted_reduction`), `AcornVerif.CurrentExponential`, `AcornVerif.Curr
 (`ln_total_contract` returning exact exceptional words `0x7fc00000`, `0xff800000`, and `0x7f800000`),
 `AcornVerif.CurrentPrediction`, and `AcornVerif.CurrentState` establish machine-domain range,
 monotonicity, and exception contracts rather than ideal transcendental approximation accuracy
-(ideal-function ULP error bounds for finite `Portable.exp` and positive finite `Portable.ln` are
+(ideal-function ULP error bounds for finite `Portable.exp`, positive finite `Portable.ln`,
+nonnegative finite `Portable.sqrt`, and finite `Portable.sigmoid` and `Portable.tanh` are
 proved separately over Lean core's floating-point model in `AcornVerif.PortableErrorBase`,
-`AcornVerif.PortableExpError`, and `AcornVerif.PortableLnError`; see
+`AcornVerif.PortableExpError`, `AcornVerif.PortableLnError`, and
+`AcornVerif.PortableActivationError`; see
 [PAR-16](prior-art-review.md#par-16--floatlib-rounding-theory), with cross-platform NaN payload
 equivalence and native primitive/compiler correspondence remaining outside),
 and `AcornVerif.CurrentState`'s projected-state contracts give no bound on raw transient
@@ -765,7 +767,7 @@ manifest-lock, 5-artifact `module` closure, and proof/tooling package isolation
 semantic route, closure, and self tail-jump admission runs through
 `lean/AcornTools/Native/IRCheck.lean` (`AcornNativeIRCheck`) over typed domain
 shards in `lean/AcornTools/Native/Routes/*.lean` (including
-`lean/AcornTools/Native/Routes/Codecs.lean`, adding 19 ordered IR+C codec/wire
+`lean/AcornTools/Native/Routes/Codecs.lean`, adding 21 ordered IR+C codec/wire
 routes and 7 bounded codec/wire self tail-jump checks, aggregated by
 `lean/AcornTools/Native/Routes.lean` and verified fail-closed for shard
 completeness via `AcornModuleInventory.checkShardsCoveredPure`): walking
@@ -848,7 +850,7 @@ rule in `lean/AcornTools/Boundary/Audit.lean`) and concurrency-owner
 allowlists, a global ban on panic/debug/sharecommon/ptr-addr C primitives, and
 total direct-call Kosaraju mutual-recursion SCC detection (both across shared
 package graphs and inside each individually loaded *Entry* module) against a
-closed exact-set allowlist, audits a 46-entry Layer 0A codec, wire, checkpoint,
+closed exact-set allowlist, audits a 51-entry Layer 0A codec, wire, checkpoint,
 and transport IR+C root inventory (`codecRoots`), and runs
 `auditCostedClosedSubset` across every executing declaration (including every
 individually loaded *Entry* and *Entry.Candidate* module, excluding only
@@ -860,12 +862,15 @@ and non-allowlisted `Pure.pure` in `.candidateExec` modules (leaving frozen
 baseline `Costed.pure` uses such as `RateState.skillCosted` untouched). Paired
 Layer 0A codec contracts in
 `packages/acorn-contracts-exec/AcornContracts/Codec.lean`,
-`packages/acorn-contracts-exec/AcornContracts/Format.lean`, and
-`packages/acorn-contracts-exec/AcornContracts/Wire/Codec.lean` add
+`packages/acorn-contracts-exec/AcornContracts/Format.lean`,
+`packages/acorn-contracts-exec/AcornContracts/Wire/Codec.lean`, and
+`packages/acorn-contracts-exec/AcornContracts/Envelope.lean` add
 `CodecResourceBounds` (`maxBytes ≤ maxHeapBytes`, `maxBytes ≤ maxEncodeSteps`,
 `maxBytes ≤ maxDecodeSteps`, with combinators sizing heap via `listByteHeapBytes`),
 `Codec.BoundedCanonical`, `Format.BoundedExact`, `Format.boundedList`,
-fuel-capped `Format.naturalBounded`, and wire/framed `BoundedExact` proofs.
+fuel-capped `Format.naturalBounded`, and wire/framed and tagged binary
+checkpoint envelope `BoundedExact` proofs (`envelopeFormat_boundedExact`,
+`taggedFormat_boundedExact`).
 As explicit TCB boundaries, `IRMetrics` bounds static per-invocation IR
 operations and 64-bit *lean.h* object/byte allocations rather than physical
 hardware wall-clock or RSS, compiled work/heap bounds for `CostedWith.op` value
@@ -1174,7 +1179,7 @@ deliverables. Any other finding, an unreviewed awaiting-implementation declarati
 or altered reason, a listed awaiting name that is no declared deliverable or lacks
 its awaiting declaration, and a listed deliverable that gains an implementation
 each fail it, and the checks refuse a project that declares no
-deliverable. The awaiting list matches the three declared awaiting records in
+deliverable. The awaiting list matches the four declared awaiting records in
 `lean/AcornVerif/Intent/Implementations.lean`:
 `AcornVerif.Intent.Implementations.hashAwaiting` for the hash record's
 deliverable, whose implementation proof for `Rng.hash2` and `Rng.hash3`
@@ -1184,13 +1189,17 @@ before running via the synthetic witness `AcornVerif.Intent.Hash.o2Model` in
 model and is not `Rng.hash2` or `Rng.hash3`),
 `AcornVerif.Intent.Implementations.worldInterfaceAwaiting` for the deliverable of
 the intent record of contract 1 of the mission contract, the interface every world
-meets, whose proof rbeauchamp/acorn#213 tracks, and
+meets, whose proof rbeauchamp/acorn#213 tracks,
 `AcornVerif.Intent.Implementations.oneStreamAwaiting` for the deliverable of the
 intent record of contract 3, the invariants of learning from one stream, whose
-proof rbeauchamp/acorn#215 tracks; it was decided on the owner's
-behalf by the agent supervising Acorn's research on 2026-11-03, since the intent-first method
+proof rbeauchamp/acorn#215 tracks, and
+`AcornVerif.Intent.Implementations.frame2Awaiting` for the deliverable of the
+owner-confirmed Layer-0 Frame-2 evaluation record (`AcornVerif.Intent.Decisions.frame2Deliverable`,
+checked by `AcornVerif.Intent.Required.frame2Required`), whose executing
+Milestone-4 candidate proof rbeauchamp/acorn#327 tracks; it was decided on the owner's
+behalf by the agent supervising Acorn's research on 2026-11-03 (and extended on 2026-12-03 upon owner confirmation of Frame 2), since the intent-first method
 confirms a record before its implementation exists, and remains closed and
-reviewed in `lean/AcornTools/Intent.lean` until each proof lands. Contracts 1 and 3 compare against their
+reviewed in `lean/AcornTools/Intent.lean` until each proof lands. Contracts 1, 3, and Frame 2 compare against their
 committed blind records in both directions, while the two earlier pilot records
 (`AcornVerif.Intent.Required.dayRequired` and `AcornVerif.Intent.Required.hashRequired`)
 use concrete-case comparisons because the pilot predated committed blind records.
@@ -1205,7 +1214,7 @@ theorems `AcornVerif.Intent.DayCycle.payAndAct_spends` and
 `AcornVerif.Intent.DayCycle.observe_day` checked by
 `AcornVerif.Intent.Required.dayRequired`), keeping `AcornVerif` model records out
 of executing modules and leaving `lean/AcornVerif/Intent/OwnersLog.lean` untouched.
-`lean/AcornVerif/Intent/Executions.lean` binds `acorn-core` to all four deliverables
+`lean/AcornVerif/Intent/Executions.lean` binds `acorn-core` to all five deliverables
 and `world-native` to `dayDeliverable` and `hashDeliverable`, so the strict
 execution check verifies compiled-IR reachability of `Acorn.Host.World.dayPhase`
 from `main` in both `acorn-core` and `world-native`, while the remaining selected
@@ -1218,7 +1227,7 @@ and `microduck-host`)—are explicitly listed in the closed exemption allowlist 
 `lean/AcornTools/Intent.lean`. That the modules and executables Lake lists are all
 those of the package, and that `AcornVerif.Intent.Implementations.dayView` and the
 compiler faithfully reflect executing behaviour, are trusted; implementation
-correspondence and compiled-IR reachability for the three awaiting deliverables
+correspondence and compiled-IR reachability for the four awaiting deliverables
 remain unchecked until their proofs land. Each check runs under a
 `2,000,000` heartbeat budget in Lean's unit
 of a thousand (ten times Lean's `200,000` per-declaration default) because
@@ -2012,13 +2021,13 @@ The hot claim of `lean/` is the modules of the default targets of
 `lean/lakefile.lean` and every module of the package that their imports reach.
 The default targets are the libraries Acorn, AcornVerif, NativeApp, Bootstrap
 and AcornDocument. Together with the extracted local packages under `packages/`
-(`packages/acorn-contracts-exec/`, whose 27 Init-only modules in
+(`packages/acorn-contracts-exec/`, whose 28 Init-only modules in
 `packages/acorn-contracts-exec/AcornContracts/` are verified by `REGULA_FULL`,
 `packages/acorn-contracts-verif/`, whose 33 Layer-0B proof, bridge, Frame-2,
 comparator, composition, wire-codec, and IEEE-754 rounding modules in
 `packages/acorn-contracts-verif/AcornContractsVerif/` are verified by
 `packages/acorn-contracts-verif/`'s own `lake lint` proof verdict and reached
-transitively in `lean/`'s claim cone, `packages/acorn-worlds/`, whose 21 pure
+transitively in `lean/`'s claim cone, `packages/acorn-worlds/`, whose 22 pure
 world and Microduck protocol modules
 in `packages/acorn-worlds/AcornWorlds/` — including the five pure Microduck
 modules Action, Bridge, Decimal, Sensing, and Wire under
@@ -2264,7 +2273,7 @@ trusted base: pre-build parser admission narrows the source surface before Lake
 runs, while full host isolation against hostile elaborator code still requires
 an OS sandbox for untrusted submissions, and hosted multi-package inversion
 (checking `AcornVerif.Targets` type equality and transitive C-flag/float audits
-across separate packages) remains planned under `#325`.
+across separate packages) remains planned for Layer-2 candidate triage (`#328` and `#329`).
 
 ### Public binary wire protocol and capability lockdown
 
@@ -2315,6 +2324,47 @@ releases exclusively over Acorn's public binary wire protocol:
   codec and session implementations (containing zero fixtures, zero tests, and
   zero agent runs), proved satisfied by Acorn's executed codec and session in
   `AcornContractsVerif.WireCodec` (`AcornVerif.WireCodec.acorn_tier0Conformance`).
+- **Layer 0A/0C certified activations, tagged checkpoint envelope, and non-blind grid adapter:**
+  `AcornContracts.Portable` (`packages/acorn-contracts-exec/AcornContracts/Portable.lean`)
+  provides pure bit-deterministic IEEE-754 `{+, -, *, /}` implementations of
+  `Acorn.Portable.sqrt`, `Acorn.Portable.sigmoid`, and `Acorn.Portable.tanh`
+  (zero libm calls, zero new startup initializers), with Mathlib accuracy,
+  finiteness, monotonicity, oddness, and range certificates in
+  `AcornVerif.PortableActivationError`
+  (`lean/AcornVerif/PortableActivationError.lean`: `sqrt_exact_rounded`,
+  `sqrt_error`, `sqrt_mono`, `sigmoid_error`, `sigmoid_bounds`,
+  `sigmoid_strict_bounds`, `tanh_error`, `tanh_bounds`, `tanh_odd`).
+  `AcornContracts.Envelope`
+  (`packages/acorn-contracts-exec/AcornContracts/Envelope.lean`) defines the
+  self-describing tagged binary checkpoint envelope (`Acorn.Checkpoint.envelopeHeaderFormat`,
+  `Acorn.Checkpoint.admittedEnvelopeHeaderFormat`,
+  `Acorn.Checkpoint.envelopeFormat`, `Acorn.Checkpoint.taggedFormat`,
+  `Acorn.Checkpoint.encodeEnvelope`, `Acorn.Checkpoint.decodeEnvelopeExact`)
+  with `Format.filterMap` admission-by-construction, proved
+  `Format.BoundedExact` (`envelopeFormat_boundedExact`,
+  `taggedFormat_boundedExact`), exact roundtrip/canonicality
+  (`decodeEnvelopeExact_roundtrip`, `decodeEnvelopeExact_canonical`), and
+  fail-closed negative refusal theorems (`decodeEnvelopeExact_rejects_badMagic`,
+  `decodeEnvelopeExact_rejects_badVersion`,
+  `decodeEnvelopeExact_rejects_badSchemaTag`,
+  `decodeEnvelopeExact_rejects_oversizedPayload`,
+  `decodeEnvelopeExact_rejects_truncatedPayload`,
+  `decodeEnvelopeExact_rejects_trailingBytes`).
+  `AcornWorlds.GridAdapter`
+  (`packages/acorn-worlds/AcornWorlds/GridAdapter.lean`) maps the complete
+  `Acorn.Host.Observation` (all `11 × 11` local patch tiles including `kind`,
+  `food`, and `deer`, `energy`, `day`, all six `Inventory` fields, and the full
+  `TaskObservation` including 65-bit `Displacement`) into Layer 0A
+  `Acorn.Poly.StructuredObs` / `Acorn.Poly.PolyPercept`
+  (`Acorn.Host.gridStructuredObs`, `Acorn.Host.gridAdapter`,
+  `Acorn.Host.gridAdapterWithReward`, `Acorn.Host.gridPolyInterface`,
+  `Acorn.Host.gridWireInterface`), proved globally injective
+  (`Acorn.Host.gridStructuredObs_injective`, `Acorn.Host.gridAdapter_injective`,
+  `Acorn.Host.gridAdapterWithReward_injective`) and bundled with the certified
+  activations and envelope codec in
+  `AcornVerif.Targets.Layer0Certificates`
+  (`Layer0V2SubstrateCertified`, `layer0_v2Substrate_certified`,
+  `envelope_tagged_certified`).
 - **Compile-time capability-locked binary pipe transport and entry point:**
   `Acorn.Host.Wire.Transport` (`lean/Acorn/Host/Wire/Transport.lean`) and
   `Entry.WireAgent` (`lean/Entry/WireAgent.lean`, executable `wire-agent`)

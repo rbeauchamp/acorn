@@ -1,5 +1,8 @@
 module
 
+public import AcornContracts.Envelope
+public import AcornWorlds.GridAdapter
+public import AcornVerif.PortableActivationError
 public import AcornVerif.Targets.ExecutedKeepsOnly
 public import AcornVerif.Targets.RLComparators
 public import AcornVerif.Targets.TrackBPacTargets
@@ -103,5 +106,58 @@ theorem polyGridComparator_budget_certified (stream : Rng.Xoshiro256) :
     RLComparators.xoshiro256Bounds.encodeNonTrivial,
     RLComparators.xoshiro256Bounds.decodeNonTrivial,
     RLComparators.polyGridComparator_codecWithin stream⟩
+
+def Layer0V2SubstrateCertified : Prop :=
+  (∀ v : Binary32, v.Finite → 0 ≤ AcornVerif.CurrentArithmetic.numerical32 v →
+    (Portable.sqrt v).Finite ∧
+      0 ≤ AcornVerif.CurrentArithmetic.numerical32 (Portable.sqrt v) ∧
+      |(AcornVerif.CurrentArithmetic.numerical32 (Portable.sqrt v) : ℝ) -
+        Real.sqrt (AcornVerif.CurrentArithmetic.numerical32 v : ℝ)| ≤
+        AcornVerif.CurrentRounding.ulp Float.Model.Format.binary32
+          (Real.sqrt (AcornVerif.CurrentArithmetic.numerical32 v : ℝ)) / 2) ∧
+  (∀ v : Binary32, v.Finite →
+    (Portable.sigmoid v).Finite ∧
+      0 ≤ AcornVerif.CurrentArithmetic.numerical32 (Portable.sigmoid v) ∧
+      AcornVerif.CurrentArithmetic.numerical32 (Portable.sigmoid v) ≤ 1 ∧
+      |(AcornVerif.CurrentArithmetic.numerical32 (Portable.sigmoid v) : ℝ) -
+        AcornVerif.PortableActivationError.realSigmoid
+          (AcornVerif.CurrentArithmetic.numerical32 v : ℝ)| ≤
+        (1 / 2 + (2 : ℝ) ^ (-15 : Int)) * AcornVerif.CurrentRounding.ulp
+          Float.Model.Format.binary32
+          (AcornVerif.CurrentArithmetic.numerical32 (Portable.sigmoid v) : ℝ)) ∧
+  (∀ v : Binary32, v.Finite →
+    (Portable.tanh v).Finite ∧
+      -1 ≤ AcornVerif.CurrentArithmetic.numerical32 (Portable.tanh v) ∧
+      AcornVerif.CurrentArithmetic.numerical32 (Portable.tanh v) ≤ 1 ∧
+      |(AcornVerif.CurrentArithmetic.numerical32 (Portable.tanh v) : ℝ) -
+        AcornVerif.PortableActivationError.realTanh
+          (AcornVerif.CurrentArithmetic.numerical32 v : ℝ)| ≤
+        (1 / 2 + (2 : ℝ) ^ (-14 : Int)) * AcornVerif.CurrentRounding.ulp
+          Float.Model.Format.binary32
+          (AcornVerif.CurrentArithmetic.numerical32 (Portable.tanh v) : ℝ)) ∧
+  (∀ spec : EnvelopeSpec, (envelopeFormat spec).Exact) ∧
+  (∀ o1 o2 : Acorn.Host.Observation,
+    Acorn.Host.gridAdapter o1 = Acorn.Host.gridAdapter o2 → o1 = o2)
+
+theorem layer0_v2Substrate_certified : Layer0V2SubstrateCertified :=
+  ⟨fun v hf hnn => AcornVerif.PortableActivationError.sqrt_error v hf hnn,
+   fun v hf =>
+     let h := AcornVerif.PortableActivationError.sigmoid_error v hf
+     ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.2.2⟩,
+   fun v hf =>
+     let h := AcornVerif.PortableActivationError.tanh_error v hf
+     ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.2.2⟩,
+   fun spec => envelopeFormat_exact spec,
+   fun o1 o2 h => Acorn.Host.gridAdapter_injective o1 o2 h⟩
+
+theorem envelope_tagged_certified {α : Type} (spec : EnvelopeSpec) {inner : Format α}
+    (be : inner.BoundedExact) (fits : be.bounds.maxBytes ≤ spec.maxPayloadBytes) :
+    (taggedFormat spec inner).Exact ∧
+      (∀ v, decodeEnvelopeExact spec inner (encodeEnvelope spec inner v) = .ok v) ∧
+      (∀ bytes v, decodeEnvelopeExact spec inner bytes = .ok v →
+        bytes = encodeEnvelope spec inner v) :=
+  ⟨taggedFormat_exact spec be fits,
+   fun v => decodeEnvelopeExact_roundtrip spec be fits v,
+   fun bytes v h => decodeEnvelopeExact_canonical spec be fits bytes v h⟩
 
 end AcornVerif.Targets.Layer0Certificates

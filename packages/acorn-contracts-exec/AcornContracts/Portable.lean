@@ -243,4 +243,81 @@ theorem powLoop_step (accumulator squared : Binary64) (remaining : Nat)
   rw [powLoop]
   simp [h]
 
+def sqrtStep (mantissa guess : Binary64) : Binary64 :=
+  (guess.add (mantissa.div guess)).mul ⟨0x3fe0000000000000⟩
+
+def sqrt (value : Binary32) : Binary32 :=
+  if value.isNaN || value.less .zero then ⟨0x7fc00000⟩
+  else if value.magnitudeEq 0 then .zero
+  else if value.magnitudeEq 0x7f800000 then ⟨0x7f800000⟩
+  else
+    let bits := (Conversion.widen value).bits
+    let expBiased := (bits >>> 52) &&& 0x7ff
+    let mantissaExp : UInt64 := if (expBiased &&& 1) == 0 then 1024 else 1023
+    let mantissa : Binary64 :=
+      ⟨(bits &&& (0xfffffffffffff : UInt64)) ||| (mantissaExp <<< 52)⟩
+    let scale : Binary64 := ⟨((expBiased + 1023) >>> 1) <<< 52⟩
+    let y0 : Binary64 := ⟨0x3ff8000000000000⟩
+    let y1 := sqrtStep mantissa y0
+    let y2 := sqrtStep mantissa y1
+    let y3 := sqrtStep mantissa y2
+    let y4 := sqrtStep mantissa y3
+    let y5 := sqrtStep mantissa y4
+    Conversion.narrow (y5.mul scale)
+
+def expWide (value : Binary32) : Binary64 :=
+  let wide := Conversion.widen value
+  let exponent := expExponent wide
+  (expSeries (expRemainder wide exponent)).mul (powerOfTwoWord exponent)
+
+theorem expWide_eq_spec (value : Binary32) :
+    expWide value =
+      let reduced := expReduce (Conversion.widen value)
+      (expSeries reduced.2).mul (powerOfTwo reduced.1) := by
+  simp only [expWide, expReduce, expReduceWord, powerOfTwoWord_eq]
+
+def sigmoid (value : Binary32) : Binary32 :=
+  if value.isNaN then ⟨0x7fc00000⟩
+  else if !value.less ⟨0x41900000⟩ then .one
+  else if !(Binary32.mk Acorn.Constants.expUnderflowBits).less value then .zero
+  else if value.less .zero then
+    let e := expWide value
+    Conversion.narrow (e.div ((Binary64.mk 0x3ff0000000000000).add e))
+  else
+    let e := expWide value.negate
+    Conversion.narrow ((Binary64.mk 0x3ff0000000000000).div
+      ((Binary64.mk 0x3ff0000000000000).add e))
+
+def expm1Series (argument : Binary64) : Binary64 :=
+  let a0 := Binary64.hornerStep argument ⟨0⟩ ⟨0x3e927e4fb7789f5c⟩
+  let a1 := Binary64.hornerStep argument a0 ⟨0x3ec71de3a556c734⟩
+  let a2 := Binary64.hornerStep argument a1 ⟨0x3efa01a01a01a01a⟩
+  let a3 := Binary64.hornerStep argument a2 ⟨0x3f2a01a01a01a01a⟩
+  let a4 := Binary64.hornerStep argument a3 ⟨0x3f56c16c16c16c17⟩
+  let a5 := Binary64.hornerStep argument a4 ⟨0x3f81111111111111⟩
+  let a6 := Binary64.hornerStep argument a5 ⟨0x3fa5555555555555⟩
+  let a7 := Binary64.hornerStep argument a6 ⟨0x3fc5555555555555⟩
+  let a8 := Binary64.hornerStep argument a7 ⟨0x3fe0000000000000⟩
+  let a9 := Binary64.hornerStep argument a8 ⟨0x3ff0000000000000⟩
+  a9
+
+def tanhMagnitude (absValue : Binary32) : Binary32 :=
+  if !absValue.less ⟨0x41200000⟩ then .one
+  else if absValue.less ⟨0x3e000000⟩ then
+    let r := (Conversion.widen absValue).mul ⟨0x4000000000000000⟩
+    let u := r.mul (expm1Series r)
+    Conversion.narrow (u.div ((Binary64.mk 0x4000000000000000).add u))
+  else
+    let twoX := (Binary32.mk 0x40000000).mul absValue
+    let e := expWide twoX.negate
+    Conversion.narrow (((Binary64.mk 0x3ff0000000000000).sub e).div
+      ((Binary64.mk 0x3ff0000000000000).add e))
+
+def tanh (value : Binary32) : Binary32 :=
+  if value.isNaN then ⟨0x7fc00000⟩
+  else if value.magnitudeEq 0 then .zero
+  else
+    let result := tanhMagnitude ⟨value.bits &&& 0x7fffffff⟩
+    if value.negative then result.negate else result
+
 end Acorn.Portable
