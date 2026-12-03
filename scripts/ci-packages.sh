@@ -2251,24 +2251,18 @@ run_in_subscratch() {
 }
 
 cmd_restore_ci_deps() {
+  if (( $# != 0 && $# != 2 )); then
+    usage
+    exit 2
+  fi
   local role='all'
-  while (( $# > 0 )); do
-    case "$1" in
-      --role)
-        if (( $# < 2 )); then
-          usage
-          exit 2
-        fi
-        role="$2"
-        shift 2 ;;
-      --role=*)
-        role="${1#--role=}"
-        shift ;;
-      *)
-        usage
-        exit 2 ;;
-    esac
-  done
+  if (( $# == 2 )); then
+    if [[ "$1" != '--role' ]]; then
+      usage
+      exit 2
+    fi
+    role="$2"
+  fi
 
   local want_regula=0 want_lean_intent=0
   case "$role" in

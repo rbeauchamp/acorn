@@ -159,7 +159,8 @@ jobs:
           unset mb_token
           (
             elan_cmd_pid=''
-            trap '[[ -n "$elan_cmd_pid" ]] && kill -TERM "$elan_cmd_pid" 2>/dev/null || true' TERM INT
+            trap 'trap "" TERM INT; if [[ -n "$elan_cmd_pid" ]]; then kill -TERM "$elan_cmd_pid" 2>/dev/null || true; wait "$elan_cmd_pid" 2>/dev/null || true; fi; exit 143' TERM
+            trap 'trap "" TERM INT; if [[ -n "$elan_cmd_pid" ]]; then kill -TERM "$elan_cmd_pid" 2>/dev/null || true; wait "$elan_cmd_pid" 2>/dev/null || true; fi; exit 130' INT
             rc=1
             for attempt in 1 2 3; do
               rc=0
