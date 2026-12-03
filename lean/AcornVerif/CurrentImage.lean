@@ -370,14 +370,13 @@ theorem rankedFormat_exact (dimension : Dimension) : (rankedFormat dimension).Ex
       subst tabulated
       have fresh := unique_self _ (present_nodup _ distinct)
       unfold rankedPack
-      rw [dite_eq_left reserved, dite_eq_left fresh]
-      rfl)
+      rw [dite_eq_left reserved, dite_eq_left fresh, RankedFeatures.ofSlots_def])
     (fun slots ranked built => by
       unfold rankedPack at built
       split at built
       · split at built
         · obtain rfl := Option.some.inj built
-          rfl
+          rw [RankedFeatures.ofSlots_def]
         · contradiction
       · contradiction)
 
@@ -464,8 +463,8 @@ theorem representationFormat_exact (shape : PatchShape) (config : Features.Confi
     (fun representation => by
       obtain ⟨progress, bank, identity⟩ := representation
       subst identity
-      rfl)
-    (fun _ => rfl)
+      rw [Representation.restore_def])
+    (fun _ => by rw [Representation.restore_def])
 
 theorem lifecycleFormat_exact (shape : PatchShape) (actions : Word.Count) (config : Features.Config)
     (criterion : Criterion) (dimension : Dimension) (discounts : List Discount) :
@@ -607,13 +606,14 @@ theorem rateFormat_exact : ∀ policy : RatePolicy, (rateFormat policy).Exact
 
 theorem sum_roundtrip {quantity : Quantity} (record : SumCount quantity) :
     admitSum quantity (sumWords record) = some record := by
-  simp [admitSum, sumWords, SumCount.admit, CurrentLifetime.stored_sum_legal record]
+  simp [admitSum, sumWords, SumCount.admit_def, CurrentLifetime.stored_sum_legal record]
 
 theorem sumFormat_exact (quantity : Quantity) : (sumFormat quantity).Exact :=
   Format.filterMap_exact (Codec.format_exact sumCodec_canonical) sum_roundtrip
     (fun raw record admitted => by
       obtain ⟨count, sum⟩ := raw
-      unfold admitSum SumCount.admit at admitted
+      unfold admitSum at admitted
+      rw [SumCount.admit_def] at admitted
       split at admitted
       · obtain rfl := Option.some.inj admitted
         rfl

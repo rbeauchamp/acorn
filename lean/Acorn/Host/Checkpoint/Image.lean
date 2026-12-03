@@ -104,11 +104,8 @@ def transientOf {dimension : Dimension} (entries : List (FeatIdx dimension × Ve
       vOld := vOld }
 
 theorem _root_.Acorn.StepSizeRails.unique {config : Acorn.Config} (rails : StepSizeRails config) :
-    rails = StepSizeRails.ofConfig config := by
-  obtain ⟨⟨lower, upper, lowerFinite, upperFinite, ordered⟩, lowerIdentity, upperIdentity⟩ := rails
-  simp only at lowerIdentity upperIdentity
-  subst lowerIdentity upperIdentity
-  rfl
+    rails = StepSizeRails.ofConfig config :=
+  StepSizeRails.ofConfig_unique rails
 
 abbrev ManagedWords (config : Acorn.Config) (dimension : Dimension) :=
   Vector (Weight config.rule) dimension.capacity ×
@@ -319,7 +316,8 @@ def TesterWords.progress (words : TesterWords) : ProgressWords :=
 def testerWords {config : Features.Config} (progress : Progress config) : TesterWords :=
   ⟨progress.words.stream, progress.words.credit, progress.words.replaced, progress.words.last,
     ⟨progress.words.units, by
-      simpa [Progress.words] using config.units.bounded⟩⟩
+      rw [Progress.words_units_length]
+      exact config.units.bounded⟩⟩
 
 theorem lastCodec_canonical : lastCodec.Canonical :=
   Codec.pair_canonical u32Codec_canonical
@@ -568,10 +566,10 @@ def admitGoal (words : GoalWords) : Option GoalTotals :=
 def admitSum (quantity : Quantity) (words : SumWords) : Option (SumCount quantity) :=
   SumCount.admit quantity words.1 words.2
 
-instance (record : OptionEpisodes) (active : Bool) : Decidable (record.Valid active) :=
+instance instDecidableValid (record : OptionEpisodes) (active : Bool) : Decidable (record.Valid active) :=
   inferInstanceAs (Decidable (_ ∧ _ ∧ _))
 
-instance (options : Vector OptionEpisodes Acorn.FeatureConstants.skillCount)
+instance instDecidableOptionsValid (options : Vector OptionEpisodes Acorn.FeatureConstants.skillCount)
     (active : Option (Fin Acorn.FeatureConstants.skillCount)) : Decidable (OptionsValid options active) :=
   inferInstanceAs (Decidable (∀ _slot : Fin Acorn.FeatureConstants.skillCount, _))
 

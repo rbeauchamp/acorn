@@ -342,9 +342,8 @@ theorem starts_differ (planning : PlanningSelection)
     rw [CurrentFrameSize.choose_frame] at laid
     exact laid
   · intro inside
-    rw [(agent.advanceClock.frame _).fresh, encode_membership] at inside
-    change _ ∈ rawEncodeWith _ _ _ _ at inside
-    rw [rawEncodeWith_def, tiledFeatures_def, imprintFeatures_def] at inside
+    rw [(agent.advanceClock.frame _).fresh, encode_membership, rawEncode_def,
+      rawEncodeWith_def, tiledFeatures_def, imprintFeatures_def] at inside
     rcases List.mem_append.mp inside with tiled | imprinted
     · obtain ⟨tiling, inRange, inMap⟩ := List.mem_flatMap.mp tiled
       obtain ⟨word, held, same⟩ := List.mem_map.mp inMap

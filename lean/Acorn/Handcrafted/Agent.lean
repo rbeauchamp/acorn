@@ -45,7 +45,10 @@ def Agent.clock (state : Agent interface profile config criterion dimension plan
 def Agent.advanceClock (state : Agent interface profile config criterion dimension planning) :
     Agent interface profile config criterion dimension planning :=
   ⟨{ state.control with runtime := { state.control.runtime with
-      lifecycle := state.control.runtime.lifecycle.advance } }, state.aligned, state.episodes⟩
+      lifecycle := state.control.runtime.lifecycle.advance } },
+    by simpa only [TemporalControl.Aligned, Lifecycle.advance_consumers] using state.aligned,
+    by simpa only [TemporalControl.Episodes, TemporalControl.ExecutingUnlinked,
+        TemporalControl.activeSlot, Lifecycle.advance_consumers] using state.episodes⟩
 
 def Agent.wordsCosted (state : Agent interface profile config criterion dimension planning)
     (observation : Frame interface) : Costed (List SensorWord) := do
@@ -65,7 +68,7 @@ theorem Agent.words_def (state : Agent interface profile config criterion dimens
         feedbackWords interface.feedback interface.layout
           state.control.runtime.references.demonPredictions.words 0 := by
   simp only [Agent.words, Agent.wordsCosted, Costed.bind_val, Costed.append_val,
-    PredictionCache.words, feedbackWords]
+    PredictionCache.wordsCosted_val, feedbackWords]
 
 theorem Agent.words_disjoint (state : Agent interface profile config criterion dimension planning)
     (observation : Frame interface) :
@@ -102,7 +105,7 @@ theorem Agent.frame_def (state : Agent interface profile config criterion dimens
   rcases read with ⟨words, hwords⟩
   dsimp only at hwords ⊢
   subst hwords
-  rfl
+  exact FeatureRuntime.encodeCurrentCosted_val ..
 
 theorem Agent.words_length (state : Agent interface profile config criterion dimension planning)
     (observation : Frame interface) :
@@ -127,9 +130,13 @@ theorem Ensemble.releaseAll_admitted (units : List (Fin config.units.count)) :
       ensemble.Aligned → ensemble.Distinct →
         (ensemble.releaseAll units).Aligned ∧ (ensemble.releaseAll units).Distinct := by
   induction units with
-  | nil => intro ensemble aligned distinct; exact ⟨aligned, distinct⟩
+  | nil =>
+    intro ensemble aligned distinct
+    rw [Ensemble.releaseAll_nil]
+    exact ⟨aligned, distinct⟩
   | cons head rest ih =>
     intro ensemble aligned distinct
+    rw [Ensemble.releaseAll_cons]
     exact ih _ (Ensemble.release_aligned _ aligned head) (Ensemble.release_distinct _ head distinct)
 
 theorem TemporalControl.retire_aligned (state : TemporalControl interface profile config criterion dimension)
@@ -139,8 +146,9 @@ theorem TemporalControl.retire_aligned (state : TemporalControl interface profil
     (fun ensemble => ensemble.Aligned ∧ ensemble.Distinct)
     (fun ensemble feature held =>
       ⟨ensemble.retire_aligned held.1 feature, Ensemble.retire_distinct _ feature held.2⟩) aligned
-  exact Ensemble.releaseAll_admitted
-    (state.runtime.lifecycle.test state.runtime.references.phase.free active).2 _ tested.1 tested.2
+  simpa only [TemporalControl.Aligned, FeatureRuntime.retire_consumers] using
+    Ensemble.releaseAll_admitted
+      (state.runtime.lifecycle.test state.runtime.references.phase.free active).2 _ tested.1 tested.2
 
 private theorem vec_get {α : Type _} {n : Nat} (v : Vector α n) (i : Fin n) :
     v.get i = v[i.val] := rfl
@@ -149,9 +157,10 @@ theorem Ensemble.release_unlinked (ensemble : Ensemble interface.actions config 
     (unit : Fin config.units.count) (slot : Fin Acorn.FeatureConstants.skillCount)
     (unlinked : (ensemble.skills.get slot).following = none) :
     ((ensemble.release unit).skills.get slot).following = none := by
-  simp only [vec_get, Ensemble.release, Vector.getElem_map] at unlinked ⊢
+  simp only [vec_get] at unlinked ⊢
+  rw [Ensemble.release_skill]
   split
-  · rfl
+  · exact Skill.initial_following ..
   · exact unlinked
 
 theorem Ensemble.releaseAll_unlinked (units : List (Fin config.units.count))
@@ -160,9 +169,13 @@ theorem Ensemble.releaseAll_unlinked (units : List (Fin config.units.count))
       (ensemble.skills.get slot).following = none →
       ((ensemble.releaseAll units).skills.get slot).following = none := by
   induction units with
-  | nil => intro _ unlinked; exact unlinked
+  | nil =>
+    intro ensemble unlinked
+    rw [Ensemble.releaseAll_nil]
+    exact unlinked
   | cons head rest ih =>
     intro ensemble unlinked
+    rw [Ensemble.releaseAll_cons]
     exact ih _ (Ensemble.release_unlinked ensemble head slot unlinked)
 
 theorem TemporalControl.retire_episodes (state : TemporalControl interface profile config criterion dimension)
@@ -173,13 +186,12 @@ theorem TemporalControl.retire_episodes (state : TemporalControl interface profi
       (state.runtime.lifecycle.consumers.skills.get slot).following = none →
       ((state.runtime.retire active).lifecycle.consumers.skills.get slot).following = none := by
     intro slot unlinked
-    unfold FeatureRuntime.retire
-    dsimp only
+    rw [FeatureRuntime.retire_consumers]
     apply Ensemble.releaseAll_unlinked
     exact state.runtime.lifecycle.test_preserves state.runtime.references.phase.free active
       (fun ensemble => (ensemble.skills.get slot).following = none)
       (fun ensemble feature held => by
-        simpa [vec_get, Ensemble.retire, Skill.retire] using held)
+        simpa [vec_get, Ensemble.retire_skills, Skill.retire_following] using held)
       unlinked
   refine ⟨?_, ?_, ?_, ?_⟩
   · unfold TemporalControl.activeSlot
@@ -217,16 +229,28 @@ def Agent.act (state : Agent interface profile config criterion dimension planni
 
 def Agent.recordEnvironment (state : Agent interface profile config criterion dimension planning)
     (family : Fin 4) (reward : Binary32) : Agent interface profile config criterion dimension planning :=
-  ⟨{ state.control with lifetime := state.control.lifetime.recordEnvironment state.clock family reward }, state.aligned, state.episodes⟩
+  ⟨{ state.control with lifetime := state.control.lifetime.recordEnvironment state.clock family reward },
+    state.aligned,
+    by
+      simpa only [TemporalControl.Episodes, TemporalControl.activeSlot,
+        TemporalControl.ExecutingUnlinked, Lifetime.Stats.recordEnvironment_options] using
+        state.episodes⟩
 
 def Agent.censorObservations (state : Agent interface profile config criterion dimension planning) :
     Agent interface profile config criterion dimension planning :=
-  ⟨{ state.control with lifetime := state.control.lifetime.censor }, state.aligned, state.episodes⟩
+  ⟨{ state.control with lifetime := state.control.lifetime.censor }, state.aligned,
+    by
+      simpa only [TemporalControl.Episodes, TemporalControl.activeSlot,
+        TemporalControl.ExecutingUnlinked, Lifetime.Stats.censor_options] using state.episodes⟩
 
 def Agent.recordAttempt (state : Agent interface profile config criterion dimension planning)
     (family : Fin 4) (cycle steps : UInt64) (achieved : Bool) : Agent interface profile config criterion dimension planning :=
   ⟨{ state.control with
-      lifetime := state.control.lifetime.recordAttempt family cycle steps achieved }, state.aligned, state.episodes⟩
+      lifetime := state.control.lifetime.recordAttempt family cycle steps achieved }, state.aligned,
+    by
+      simpa only [TemporalControl.Episodes, TemporalControl.activeSlot,
+        TemporalControl.ExecutingUnlinked, Lifetime.Stats.recordAttempt_options] using
+        state.episodes⟩
 
 def Agent.clear (_state : Agent interface profile config criterion dimension planning) :
     Agent interface profile config criterion dimension planning :=
@@ -236,7 +260,11 @@ def Agent.beginSession (state : Agent interface profile config criterion dimensi
     Agent interface profile config criterion dimension planning :=
   ⟨{ state.control with lifetime := { state.control.lifetime.durable.restore with
       agreementStarted := some state.clock
-      agreementLastClock := some state.clock } }, state.aligned, state.episodes⟩
+      agreementLastClock := some state.clock } }, state.aligned,
+    by
+      simpa only [TemporalControl.Episodes, TemporalControl.activeSlot,
+        TemporalControl.ExecutingUnlinked, Lifetime.Stats.durable_restore_options] using
+        state.episodes⟩
 
 structure AgentImage (interface : Interface) (profile : FeatureProfile) (config : Features.Config)
     (criterion : Criterion) (dimension : Dimension) where

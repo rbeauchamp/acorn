@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Planning
+public import AcornPrimitives.Planning
 public import Acorn.Handcrafted.TemporalProfile
 public import Acorn.Handcrafted.PredictionControl
 
@@ -128,7 +128,8 @@ def TemporalControl.primitiveRate (state : TemporalControl interface profile con
 theorem TemporalControl.primitiveRate_def
     (state : TemporalControl interface profile config criterion dimension) :
     state.primitiveRate =
-      state.runtime.lifecycle.consumers.control.exploreRate (count := interface.actions) := rfl
+      state.runtime.lifecycle.consumers.control.exploreRate (count := interface.actions) := by
+  exact Controller.exploreRateCosted_val _
 
 def TemporalControl.metaRateCosted
     (state : TemporalControl interface profile config criterion dimension) :
@@ -146,8 +147,11 @@ theorem TemporalControl.metaRate_def
     state.metaRate =
       state.rate.controller
         (fun _ => state.runtime.lifecycle.consumers.metaController.exploreRate (count := metaCount))
-        (fun _ => state.primitiveRate) :=
-  RateState.controllerCosted_val _ _ _
+        (fun _ => state.primitiveRate) := by
+  have h := Controller.exploreRateCosted_val (count := metaCount)
+    state.runtime.lifecycle.consumers.metaController
+  simp only [TemporalControl.metaRate, TemporalControl.metaRateCosted, TemporalControl.primitiveRate,
+    RateState.controllerCosted_val, h]
 
 def TemporalControl.controlRate (state : TemporalControl interface profile config criterion dimension) : SwiftTd.ExploreRate :=
   state.rate.controller (fun _ => state.primitiveRate) (fun _ => state.primitiveRate)
@@ -173,7 +177,7 @@ theorem TemporalControl.declared_rates (state : TemporalControl interface profil
     state.metaRate_def.trans (RateState.declared_controller state.rate declared _ _),
     fun own => ?_⟩
   simp only [TemporalControl.skillRate_def, RateState.declared_skill state.rate declared,
-    ConsumerRate.resolve]
+    ConsumerRate.resolve_fixed]
 
 def TemporalControl.valueFunctionCosted
     (state : TemporalControl interface profile config criterion dimension) :
@@ -515,7 +519,11 @@ theorem TemporalControl.dispatchMeta_eq (state : TemporalControl interface profi
         dsimp only
         split
         · rfl
-        · simp only [detachedUpdate_eq]
+        · congr 1
+          funext potential
+          generalize hb : detachedUpdate _ _ _ = begun
+          rw [detachedUpdate_eq] at hb
+          subst hb
           rfl
 
 def TemporalControl.atBoundary (state : TemporalControl interface profile config criterion dimension)
@@ -605,7 +613,7 @@ theorem TemporalControl.stoppingEstimate_def
           (⟨decision.metaValues, state.metaRate⟩ : PolicySnapshot metaCount) := by
   unfold TemporalControl.stoppingEstimate TemporalControl.stoppingEstimateCosted
   cases decision.metaDecision <;>
-    simp only [Costed.bind_val, comparisonValue, TemporalControl.metaRate]
+    simp only [Costed.bind_val, comparisonValueCosted_val, TemporalControl.metaRate]
 
 def followSlotCosted (models : OptionModelOps criterion dimension)
     (value : ValueFunction criterion dimension) (features : SwiftTd.ActiveSet dimension)
@@ -650,9 +658,9 @@ theorem followSlot_def (models : OptionModelOps criterion dimension)
   unfold followSlot followSlotCosted
   rw [Costed.ite_val]
   cases executing
-  · simp only [Bool.false_eq_true, ↓reduceIte, Costed.bind_val, Interest.potential]
-    cases (skill.interest.potentialCosted features declared).val <;>
-      simp only [Costed.op_val, Skill.followTemporal]
+  · simp only [Bool.false_eq_true, ↓reduceIte, Costed.bind_val, Interest.potentialCosted_val]
+    cases skill.interest.potential features declared <;>
+      simp only [Costed.op_val, Skill.followTemporalCosted_val]
   · simp only [↓reduceIte, Costed.op_val]
 
 def TemporalControl.followOptionsCosted

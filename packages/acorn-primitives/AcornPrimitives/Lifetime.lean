@@ -1,9 +1,9 @@
 module
 
-public import Acorn.Demon
-public import Acorn.Agreement
+public import AcornPrimitives.Demon
+public import AcornPrimitives.Agreement
 
-@[expose] public section
+public section
 
 set_option maxRecDepth 4096
 
@@ -28,19 +28,25 @@ def cycleBin (cycle : UInt64) : Fin cycleBins :=
   else ⟨min (exactCycles + (cycle.toNat - exactCycles + 1).log2) (cycleBins - 1), by
     have := Nat.min_le_right (exactCycles + (cycle.toNat - exactCycles + 1).log2) (cycleBins - 1); simp only [cycleBins] at *; omega⟩
 
+theorem cycleBin_val (cycle : UInt64) :
+    (cycleBin cycle).val =
+      if cycle.toNat < exactCycles then cycle.toNat
+      else min (exactCycles + (cycle.toNat - exactCycles + 1).log2) (cycleBins - 1) := by
+  by_cases h : cycle.toNat < exactCycles <;> simp [cycleBin, h]
+
 inductive Quantity where
   | reward
   | squaredError (discount : Discount)
   deriving DecidableEq
 
-def errorBound (discount : Discount) : Binary32 :=
+@[expose] def errorBound (discount : Discount) : Binary32 :=
   Agreement.errorEnvelope discount
 
-def Quantity.bound : Quantity → Binary32
+@[expose] def Quantity.bound : Quantity → Binary32
   | .reward => .one
   | .squaredError discount => (errorBound discount).mul (errorBound discount)
 
-def Quantity.range (quantity : Quantity) : Interval32 :=
+@[expose] def Quantity.range (quantity : Quantity) : Interval32 :=
   ⟨.zero, quantity.bound, by decide,
     by cases quantity with
        | reward => decide
@@ -56,10 +62,10 @@ def errorRange (discount : Discount) : Symmetric32 where
   symmetric := rfl
   zeroLegal := by cases discount <;> decide
 
-def maximumSum (quantity : Quantity) (count : UInt64) : Binary64 :=
+@[expose] def maximumSum (quantity : Quantity) (count : UInt64) : Binary64 :=
   (Binary64.ofUInt64 count).mul (Conversion.widen quantity.bound)
 
-def LegalSum (quantity : Quantity) (count : UInt64) (sum : Binary64) : Prop :=
+@[expose] def LegalSum (quantity : Quantity) (count : UInt64) (sum : Binary64) : Prop :=
   sum.Finite ∧ 0 ≤ sum.key ∧ sum.key ≤ (maximumSum quantity count).key ∧
     (count = 0 → sum.key = 0)
 
@@ -67,7 +73,7 @@ instance (quantity : Quantity) (count : UInt64) (sum : Binary64) :
     Decidable (LegalSum quantity count sum) :=
   inferInstanceAs (Decidable (_ ∧ _ ∧ _ ∧ _))
 
-def sumUpdate (quantity : Quantity) (count : UInt64) (sum : Binary64) (value : Binary32) :
+@[expose] def sumUpdate (quantity : Quantity) (count : UInt64) (sum : Binary64) (value : Binary32) :
     UInt64 × Binary64 :=
   let count := addCount count 1
   let value := quantity.range.saturate value
@@ -96,6 +102,11 @@ def SumCount.admit (quantity : Quantity) (count : UInt64) (sum : Binary64) :
     Option (SumCount quantity) :=
   if h : LegalSum quantity count sum then some ⟨count, sum, .durable count sum h⟩ else none
 
+theorem SumCount.admit_def (quantity : Quantity) (count : UInt64) (sum : Binary64) :
+    SumCount.admit quantity count sum =
+      if h : LegalSum quantity count sum then some ⟨count, sum, .durable count sum h⟩ else none := by
+  rfl
+
 def SumCount.observeAs {quantity : Quantity} (state : SumCount quantity) (written : Quantity)
     (bound : written.bound.key ≤ quantity.bound.key) (value : Binary32) : SumCount quantity :=
   let next := sumUpdate written state.count state.sum value
@@ -106,7 +117,8 @@ def SumCount.observe {quantity : Quantity} (state : SumCount quantity) (value : 
 
 theorem SumCount.observe_exact {quantity : Quantity} (state : SumCount quantity) (value : Binary32) :
     ((state.observe value).count, (state.observe value).sum) =
-      sumUpdate quantity state.count state.sum value := rfl
+      sumUpdate quantity state.count state.sum value := by
+  rfl
 
 structure GoalTotals where
   attempts : UInt64
@@ -137,7 +149,7 @@ structure OptionEpisodes where
   duration : UInt64
   reasons : Vector UInt64 3
 
-def OptionEpisodes.completed (state : OptionEpisodes) : UInt64 :=
+@[expose] def OptionEpisodes.completed (state : OptionEpisodes) : UInt64 :=
   state.reasons.toList.foldl addCount 0
 
 def OptionEpisodes.initial : OptionEpisodes := ⟨0, 0, Vector.replicate _ 0⟩
@@ -151,7 +163,7 @@ def OptionEpisodes.finish (state : OptionEpisodes) (duration : UInt32) (reason :
     duration := addCount state.duration (UInt64.ofNat duration.toNat)
     reasons := state.reasons.set reason.val (addCount state.reasons[reason.val] 1) reason.isLt }
 
-def OptionEpisodes.Valid (state : OptionEpisodes) (active : Bool) : Prop :=
+@[expose] def OptionEpisodes.Valid (state : OptionEpisodes) (active : Bool) : Prop :=
   state.completed.toNat ≤ state.started.toNat ∧
     (state.completed = 0 → state.duration = 0) ∧
     (active = true → state.completed.toNat < state.started.toNat ∨ state.started.toNat = 2^64 - 1)
@@ -175,7 +187,8 @@ theorem OptionEpisodes.completed_exact (state : OptionEpisodes) :
   omega
 
 theorem OptionEpisodes.start_completed (state : OptionEpisodes) :
-    state.start.completed = state.completed := rfl
+    state.start.completed = state.completed := by
+  rfl
 
 theorem OptionEpisodes.finish_completed (state : OptionEpisodes) (duration : UInt32) (reason : Fin 3) :
     (state.finish duration reason).completed.toNat = min (state.completed.toNat + 1) (2^64 - 1) := by
@@ -224,7 +237,7 @@ structure EpisodeEnd where
   duration : UInt32
   reason : Fin 3
 
-def recordOptions (options : Vector OptionEpisodes Acorn.FeatureConstants.skillCount)
+@[expose] def recordOptions (options : Vector OptionEpisodes Acorn.FeatureConstants.skillCount)
     (ended : Option EpisodeEnd) (started : Option (Fin Acorn.FeatureConstants.skillCount)) :
     Vector OptionEpisodes Acorn.FeatureConstants.skillCount :=
   let options := match ended with
@@ -235,7 +248,7 @@ def recordOptions (options : Vector OptionEpisodes Acorn.FeatureConstants.skillC
   | none => options
   | some slot => options.set slot.val options[slot.val].start slot.isLt
 
-def OptionsValid (options : Vector OptionEpisodes Acorn.FeatureConstants.skillCount)
+@[expose] def OptionsValid (options : Vector OptionEpisodes Acorn.FeatureConstants.skillCount)
     (active : Option (Fin Acorn.FeatureConstants.skillCount)) : Prop :=
   ∀ slot : Fin Acorn.FeatureConstants.skillCount, options[slot.val].Valid (active == some slot)
 
@@ -270,7 +283,7 @@ structure PendingPrediction (discount : Discount) where
   discountPower : Binary32
   startedAt : UInt64
 
-def PendingPrediction.initial {discount : Discount} (clock : UInt64)
+@[expose] def PendingPrediction.initial {discount : Discount} (clock : UInt64)
     (prediction : Prediction discount) : PendingPrediction discount :=
   ⟨⟨0, by decide⟩, prediction, .zero, .one, clock⟩
 
@@ -295,16 +308,16 @@ structure DemonStats (discount : Discount) where
   agreement : Agreement.Channel discount
   settleAfter : { value : Fin (maxSettlement + 1) // value = settlementHorizon discount }
 
-def DemonStats.restore {discount : Discount} (durable : DemonDurable discount) : DemonStats discount :=
+@[expose] def DemonStats.restore {discount : Discount} (durable : DemonDurable discount) : DemonStats discount :=
   ⟨durable, Vector.replicate _ none, Agreement.Channel.empty discount, ⟨settlementHorizon discount, rfl⟩⟩
 
-def DemonStats.initial (discount : Discount) : DemonStats discount :=
+@[expose] def DemonStats.initial (discount : Discount) : DemonStats discount :=
   .restore (DemonDurable.initial discount)
 
 def DemonStats.pendingCount {discount : Discount} (state : DemonStats discount) : Nat :=
   state.pending.toList.countP Option.isSome
 
-def DemonStats.censor {discount : Discount} (state : DemonStats discount) : DemonStats discount :=
+@[expose] def DemonStats.censor {discount : Discount} (state : DemonStats discount) : DemonStats discount :=
   { state with
     agreement := state.agreement.censor state.pendingCount
     pending := Vector.replicate _ none }
@@ -313,7 +326,7 @@ structure Settlement where
   squared : Binary32
   bucket : Fin historyBins
 
-def PendingPrediction.advance {discount : Discount} (sample : PendingPrediction discount)
+@[expose] def PendingPrediction.advance {discount : Discount} (sample : PendingPrediction discount)
     (cumulant : Binary32) : PendingPrediction discount :=
   { sample with
     returnSum := sample.returnSum.add (sample.discountPower.mul cumulant)
@@ -321,7 +334,7 @@ def PendingPrediction.advance {discount : Discount} (sample : PendingPrediction 
     age := ⟨min (sample.age.val + 1) maxSettlement, by
       have := Nat.min_le_right (sample.age.val + 1) maxSettlement; omega⟩ }
 
-def DemonStats.advanceSlot {discount : Discount} (state : DemonStats discount)
+@[expose] def DemonStats.advanceSlot {discount : Discount} (state : DemonStats discount)
     (slot : Fin pendingSamples) (cumulant : Binary32) (clock : UInt64) :
     DemonStats discount × Option Settlement := Id.run do
   match state.pending.get slot with
@@ -341,7 +354,7 @@ def DemonStats.advanceSlot {discount : Discount} (state : DemonStats discount)
         some ⟨squared, historyBin sample.startedAt⟩)
     else return ({ state with pending := state.pending.set slot.val (some sample) slot.isLt }, none)
 
-def DemonStats.start {discount : Discount} (state : DemonStats discount)
+@[expose] def DemonStats.start {discount : Discount} (state : DemonStats discount)
     (clock : UInt64) (prediction : Prediction discount) : DemonStats discount :=
   if clock.toNat % settleStride = 0 then
     match (List.finRange pendingSamples).find? (fun slot => (state.pending.get slot).isNone) with
@@ -356,7 +369,7 @@ def observeHistory (state : SumCount (.squaredError .g99)) (discount : Discount)
     (value : Binary32) : SumCount (.squaredError .g99) :=
   state.observeAs (.squaredError discount) (by cases discount <;> decide) value
 
-def DemonStats.visit {discount : Discount}
+@[expose] def DemonStats.visit {discount : Discount}
     (current : DemonStats discount × Vector (SumCount (.squaredError .g99)) historyBins)
     (slot : Fin pendingSamples) (cumulant : Binary32) (clock : UInt64) :
     DemonStats discount × Vector (SumCount (.squaredError .g99)) historyBins :=
@@ -368,13 +381,13 @@ def DemonStats.visit {discount : Discount}
       current.2.set sample.bucket.val bin sample.bucket.isLt
   (next, bins)
 
-@[irreducible] def DemonStats.advanceSlots {discount : Discount} (state : DemonStats discount)
+@[irreducible, expose] def DemonStats.advanceSlots {discount : Discount} (state : DemonStats discount)
     (history : Vector (SumCount (.squaredError .g99)) historyBins)
     (clock : UInt64) (cumulant : Binary32) (slots : List (Fin pendingSamples)) :
     DemonStats discount × Vector (SumCount (.squaredError .g99)) historyBins :=
   slots.foldl (fun current slot => DemonStats.visit current slot cumulant clock) (state, history)
 
-def DemonStats.observe {discount : Discount} (state : DemonStats discount)
+@[expose] def DemonStats.observe {discount : Discount} (state : DemonStats discount)
     (history : Vector (SumCount (.squaredError .g99)) historyBins)
     (clock : UInt64) (cumulant : Binary32) (prediction : Prediction discount) :
     DemonStats discount × Vector (SumCount (.squaredError .g99)) historyBins :=
@@ -421,6 +434,65 @@ def DemonRecords.agreementRatio {discounts : List Discount} (state : DemonRecord
     Option Agreement.Ratio :=
   (Agreement.aggregateAll state.agreementRatios).bind Agreement.Aggregate.ratio
 
+theorem DemonRecords.initial_nil : DemonRecords.initial [] = .nil := by
+  rfl
+
+theorem DemonRecords.initial_cons (discount : Discount) (rest : List Discount) :
+    DemonRecords.initial (discount :: rest) =
+      .cons (DemonStats.initial discount) (DemonRecords.initial rest) := by
+  rfl
+
+theorem DemonRecords.censor_nil : (DemonRecords.nil).censor = .nil := by
+  rfl
+
+theorem DemonRecords.censor_cons {discount : Discount} {rest : List Discount}
+    (head : DemonStats discount) (tail : DemonRecords rest) :
+    (DemonRecords.cons head tail).censor = .cons head.censor tail.censor := by
+  rfl
+
+theorem DemonRecords.fail_nil (fault : Agreement.Fault) :
+    DemonRecords.fail fault .nil = .nil := by
+  rfl
+
+theorem DemonRecords.fail_cons (fault : Agreement.Fault) {discount : Discount}
+    {rest : List Discount} (head : DemonStats discount) (tail : DemonRecords rest) :
+    DemonRecords.fail fault (.cons head tail) =
+      .cons { head with agreement := { head.agreement with fault := head.agreement.fault.or (some fault) } }
+        (tail.fail fault) := by
+  rfl
+
+theorem DemonRecords.observe_nil
+    (history : Vector (SumCount (.squaredError .g99)) historyBins) (clock : UInt64) :
+    DemonRecords.nil.observe history clock .nil .nil = (.nil, history) := by
+  rfl
+
+theorem DemonRecords.observe_cons {discount : Discount} {rest : List Discount}
+    (head : DemonStats discount) (tail : DemonRecords rest)
+    (history : Vector (SumCount (.squaredError .g99)) historyBins) (clock : UInt64)
+    (origin : Option Departure) (cumulant : Binary32) (cumulants : Cumulants rest)
+    (prediction : Prediction discount) (predictions : PredictionCache rest) :
+    (DemonRecords.cons head tail).observe history clock (.cons origin cumulant cumulants)
+        (.cons prediction predictions) =
+      let (head', history') := head.observe history clock cumulant prediction
+      let (tail', history'') := tail.observe history' clock cumulants predictions
+      (.cons head' tail', history'') := by
+  rfl
+
+theorem DemonRecords.agreementRatios_nil : (DemonRecords.nil).agreementRatios = [] := by
+  rfl
+
+theorem DemonRecords.agreementRatios_cons {discount : Discount} {rest : List Discount}
+    (head : DemonStats discount) (tail : DemonRecords rest) :
+    (DemonRecords.cons head tail).agreementRatios =
+      head.agreement.ratio :: tail.agreementRatios := by
+  rfl
+
+theorem DemonRecords.agreementRatio_def {discounts : List Discount}
+    (state : DemonRecords discounts) :
+    state.agreementRatio =
+      (Agreement.aggregateAll state.agreementRatios).bind Agreement.Aggregate.ratio := by
+  rfl
+
 theorem DemonRecords.agreementRatios_length {discounts : List Discount} (state : DemonRecords discounts) :
     state.agreementRatios.length = discounts.length := by
   induction state with
@@ -445,7 +517,7 @@ structure Stats (discounts : List Discount) where
   agreementLastClock : Option UInt64
   agreementStopped : Bool
 
-def Stats.initial (discounts : List Discount) : Stats discounts :=
+@[expose] def Stats.initial (discounts : List Discount) : Stats discounts :=
   ⟨SumCount.initial _, Vector.replicate _ (SumCount.initial _),
     Vector.replicate _ (SumCount.initial _), DemonRecords.initial discounts,
     Vector.replicate _ (SumCount.initial _), Vector.replicate _ OptionEpisodes.initial,
@@ -555,6 +627,10 @@ def Durable.restore {discounts : List Discount} (state : Durable discounts) : St
     state.errorHistory, state.options, state.goals, state.goalCycles,
     none, Vector.replicate _ none, none, false⟩
 
+theorem Durable.restore_agreementStopped {discounts : List Discount} (state : Durable discounts) :
+    state.restore.agreementStopped = false := by
+  rfl
+
 theorem Durable.restore_durable {discounts : List Discount} (state : Durable discounts) :
     state.restore.durable = state := by
   cases state
@@ -568,5 +644,77 @@ theorem Stats.censor_no_observation {discounts : List Discount} (state : Stats d
     (clock : UInt64) (cumulants : Cumulants discounts) (predictions : PredictionCache discounts) :
     state.censor.recordDemons clock cumulants predictions = state.censor := by
   simp [Stats.recordDemons, Stats.censor]
+
+theorem Stats.recordEnvironment_options {discounts : List Discount} (state : Stats discounts)
+    (clock : UInt64) (family : Fin 4) (value : Binary32) :
+    (state.recordEnvironment clock family value).options = state.options := by
+  rfl
+
+theorem Stats.censor_options {discounts : List Discount} (state : Stats discounts) :
+    state.censor.options = state.options := by
+  rfl
+
+theorem Stats.recordAttempt_options {discounts : List Discount} (state : Stats discounts)
+    (family : Fin 4) (cycle steps : UInt64) (achieved : Bool) :
+    (state.recordAttempt family cycle steps achieved).options = state.options := by
+  rfl
+
+theorem DurableDemons.restore_nil : (DurableDemons.nil).restore = .nil := by
+  rfl
+
+theorem DurableDemons.restore_cons {discount : Discount} {rest : List Discount}
+    (head : DemonDurable discount) (tail : DurableDemons rest) :
+    (DurableDemons.cons head tail).restore = .cons (DemonStats.restore head) tail.restore := by
+  rfl
+
+theorem Durable.restore_demons {discounts : List Discount} (state : Durable discounts) :
+    state.restore.demons = state.demons.restore := by
+  rfl
+
+theorem Durable.restore_agreementHistory {discounts : List Discount} (state : Durable discounts) :
+    state.restore.agreementHistory = Vector.replicate _ none := by
+  rfl
+
+theorem Stats.recordEnvironment_demons {discounts : List Discount} (state : Stats discounts)
+    (clock : UInt64) (family : Fin 4) (value : Binary32) :
+    (state.recordEnvironment clock family value).demons = state.demons ∧
+      (state.recordEnvironment clock family value).agreementHistory = state.agreementHistory := by
+  exact ⟨rfl, rfl⟩
+
+theorem Stats.recordAttempt_demons {discounts : List Discount} (state : Stats discounts)
+    (family : Fin 4) (cycle steps : UInt64) (achieved : Bool) :
+    (state.recordAttempt family cycle steps achieved).demons = state.demons ∧
+      (state.recordAttempt family cycle steps achieved).agreementHistory =
+        state.agreementHistory := by
+  exact ⟨rfl, rfl⟩
+
+theorem Stats.censor_demons {discounts : List Discount} (state : Stats discounts) :
+    state.censor.demons = state.demons.censor ∧
+      state.censor.agreementHistory = state.agreementHistory := by
+  exact ⟨rfl, rfl⟩
+
+theorem Stats.recordDemons_live_fields {discounts : List Discount} (state : Stats discounts)
+    (clock : UInt64) (cumulants : Cumulants discounts) (predictions : PredictionCache discounts)
+    (live : state.agreementStopped = false) :
+    let demons := if clock.toNat = Agreement.countLimit then state.demons.censor.fail .saturated
+      else match state.agreementLastClock with
+        | none => state.demons
+        | some last =>
+          if clock.toNat = last.toNat + 1 then state.demons
+          else state.demons.censor.fail .invalid
+    let observed := demons.observe state.errorHistory clock cumulants predictions
+    (state.recordDemons clock cumulants predictions).demons = observed.1 ∧
+      (state.recordDemons clock cumulants predictions).agreementHistory =
+        if clock.toNat % settleStride = 0 then
+          state.agreementHistory.set (historyBin clock).val
+            (observed.1.agreementRatio.map fun ratio => AgreementPoint.mk clock ratio)
+            (historyBin clock).isLt
+        else state.agreementHistory := by
+  simp only [Stats.recordDemons, Id.run, pure, live, Bool.false_eq_true, ↓reduceIte]
+  exact ⟨rfl, rfl⟩
+
+theorem Stats.durable_restore_options {discounts : List Discount} (state : Stats discounts) :
+    state.durable.restore.options = state.options := by
+  rfl
 
 end Acorn.Lifetime

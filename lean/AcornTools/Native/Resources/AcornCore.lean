@@ -53,9 +53,9 @@ open Lean
 ]
 
 @[expose] public def reviewedNonNumericalInitializers : List (Name × Name) := [
-  (`Acorn.SwiftTd, `Acorn.SwiftTd.ExploreRate.never),
-  (`Acorn.SwiftTd, `Acorn.NumericState.firstLoopElement._redArg._boxed_const_1),
-  (`Acorn.SwiftTd, `Acorn.NumericState.checksumMultiplier)
+  (`AcornPrimitives.SwiftTd, `Acorn.SwiftTd.ExploreRate.never),
+  (`AcornPrimitives.SwiftTd, `Acorn.NumericState.firstLoopElement._redArg._boxed_const_1),
+  (`AcornPrimitives.SwiftTd, `Acorn.NumericState.checksumMultiplier)
 ]
 
 end AcornNativeResourceAudit.AcornCore

@@ -67,14 +67,14 @@ guidance. Inspect the generated behavior for the workload being optimized.
   metadata is needed. Sharing is legitimate when required by semantics; inspect
   generated reuse/copy paths before attributing a cost to source syntax.
   [Reference counting](https://lean-lang.org/doc/reference/latest/Run-Time-Code/Reference-Counting/).
-  In `lean/Acorn/FeatureConsumers.lean`, `Acorn.Features.takeOut` reads element
+  In `packages/acorn-primitives/AcornPrimitives/FeatureConsumers.lean`, `Acorn.Features.takeOut` reads element
   `index` and overwrites slot `index` with its stand-in argument, and is marked
   `@[noinline]` so both operations precede caller use of the taken element. Both
   `Acorn.Features.detachedUpdate` (called by option-table updates in
   `Acorn.Handcrafted.TemporalControl` and `Acorn.Handcrafted.DrawFirst`, with
   value equality proved in `Acorn.Features.detachedUpdate_eq`) and
   `Acorn.Features.detachedUpdateCosted` (called by `Controller.creditStepCosted`
-  in `lean/Acorn/Sarsa.lean`, whereas `Controller.stopStepCosted` and
+  in `packages/acorn-primitives/AcornPrimitives/Sarsa.lean`, whereas `Controller.stopStepCosted` and
   `Controller.terminalCosted` map all rows via `Costed.mapVector`) pass the next
   slot's element `(index.val + 1) % size` as the stand-in into slot `index`—for
   example, on `[a, b]` at index `0`, `takeOut` reads `a` and produces `[b, b]`—so
@@ -139,13 +139,13 @@ guidance. Inspect the generated behavior for the workload being optimized.
   correspondence. Packed storage is a candidate with proof and measurement
   costs, not an automatic recommendation to redesign every array.
   [Boxing](https://lean-lang.org/doc/reference/latest/Run-Time-Code/Boxing/).
-  In `lean/Acorn/State.lean`, `ValueRule.domain90`, `ValueRule.domain95`,
+  In `packages/acorn-primitives/AcornPrimitives/State.lean`, `ValueRule.domain90`, `ValueRule.domain95`,
   `ValueRule.domain99`, and `ValueRule.domainDifferential` pre-evaluate interval
   bounds once so `Weight.project` avoids recomputing horizons on every write,
   `LogStepSize.alphaAfter` reuses a memoized step size before falling back to
   `Portable.exp`, `NumericState.stepSize` is marked `@[inline]`, and
   `StepSizeRails.ofConfig` kernel-reduces over the three roles (`maxRecDepth 8192`).
-  In `lean/Acorn/RankedFeatures.lean`, `RankedFeatures.position` reads the array
+  In `packages/acorn-primitives/AcornPrimitives/RankedFeatures.lean`, `RankedFeatures.position` reads the array
   size of `slots` directly instead of re-evaluating `Acorn.Features.rankWidth`.
 - **Work and observation:** preserve required order while avoiding unnecessary
   intermediate collections, repeated invariant work and diagnostics with no
@@ -168,7 +168,7 @@ The current implementation uses optimized native execution and consuming runner
 ownership, but shared arithmetic still crosses word/float representations and
 many numeric fields use generic arrays. See [Arithmetic](../packages/acorn-contracts-exec/AcornContracts/Arithmetic.lean),
 [Conversion](../packages/acorn-contracts-exec/AcornContracts/Conversion.lean),
-[State](../lean/Acorn/State.lean) and
+[State](../packages/acorn-primitives/AcornPrimitives/State.lean) and
 [Attempt](../packages/acorn-worlds/AcornWorlds/Attempt.lean).
 
 Use workload-specific observations to identify infrastructure worth examining.

@@ -1236,8 +1236,7 @@ theorem lock_keeps (primitive : profile.usesHierarchy = false)
     have centred : Criterion.center .discounted (Kernel.perceptAt world exec Lock.start 3).reward 1
         (finishInput ((Kernel.memoryAt world exec Lock.start 3).choose .learnThenAct
           (Kernel.perceptAt world exec Lock.start 3))).average.rate = .zero := by
-      change (Kernel.perceptAt world exec Lock.start 3).reward = .zero
-      rw [shows3]
+      rw [Criterion.center_discounted, shows3]
       exact silent
     rw [centred] at ys
     have row3 : ((Kernel.memoryAt world exec Lock.start 3).choose .learnThenAct
@@ -1462,8 +1461,7 @@ private theorem mem_choose_of_tiled {profile : FeatureProfile} {config : Feature
     (held : slot ∈ tiledFeatures dimension config percept.frame.words) :
     slot ∈ (state.choose .learnThenAct percept).features.indices := by
   rw [choose_frame, (state.advanceClock.frame percept.frame).fresh, encode_membership]
-  change slot ∈ rawEncodeWith dimension config _ _
-  rw [rawEncodeWith_def, tiledFeatures_def, Agent.words_def]
+  rw [rawEncode_def, rawEncodeWith_def, tiledFeatures_def, Agent.words_def]
   rw [tiledFeatures_def] at held
   obtain ⟨tiling, inRange, mapped⟩ := List.mem_flatMap.mp held
   obtain ⟨word, inWords, same⟩ := List.mem_map.mp mapped
@@ -1483,8 +1481,8 @@ private theorem mem_choose_cases {profile : FeatureProfile} {config : Features.C
         (state.control.runtime.lifecycle.representation.bank.activations
           percept.frame.symbols) := by
   rw [choose_frame, (state.advanceClock.frame percept.frame).fresh, encode_membership] at held
-  change slot ∈ rawEncodeWith dimension config _ _ at held
-  rw [rawEncodeWith_def, tiledFeatures_def, Agent.words_def] at held
+  rw [rawEncode_def, rawEncodeWith_def, tiledFeatures_def, Agent.words_def,
+    Agent.advanceClock, Lifecycle.advance_bank] at held
   rcases List.mem_append.mp held with tiled | imprinted
   · obtain ⟨tiling, inRange, mapped⟩ := List.mem_flatMap.mp tiled
     obtain ⟨word, inWords, same⟩ := List.mem_map.mp mapped
@@ -1821,10 +1819,14 @@ theorem rung_lock_keeps (planning : PlanningSelection) (shown later paid : Perce
     Nat.le_trans (shared_le _ _) fits4
   dsimp only [world] at hS30 hS31 hS41 hS40 hS42
   have calm3 := rung_calm 3 (by omega) (by omega)
+  have hCtrlQuiet : CtrlQuiet .discounted (controlOf init) [] := by
+    simp only [init, controlOf, Handcrafted.Agent.initial, TemporalControl.initial,
+      Ensemble.initial_def]
+    exact ctrlQuiet_initial
   have kept := lock_keeps (profile := (rungConstruction planning).profile)
     (config := (rungConstruction planning).config)
     (dimension := (rungConstruction planning).dimension) rfl rfl rfl
-    init Quiet.initial ctrlQuiet_initial (rungExplorer.actionAt 0) (rungExplorer.actionAt 1)
+    init Quiet.initial hCtrlQuiet (rungExplorer.actionAt 0) (rungExplorer.actionAt 1)
     shown later paid apart opens turns thirdFirst thirdSecond
     (by change 0 + 4 ≤ 1000; omega) silent still pays fits0 fits1 fits2 fits3 fits4
     (by omega) (by omega) (by omega) (by omega) (by omega) calm3.1 calm3.2 lock_calm4

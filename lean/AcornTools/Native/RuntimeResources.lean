@@ -828,15 +828,15 @@ public def packageBudgetFor (bucket : ExecPackageBucket) (hostApps : Bool) : Pac
       maxTotalHeapObjects := 1200
       maxTotalHeapBytes := 28672 }
   | .primitivesExec =>
-    { maxFnIrOps := 1024
-      maxFnHeapObjects := 64
-      maxFnHeapBytes := 2048
+    { maxFnIrOps := 288
+      maxFnHeapObjects := 16
+      maxFnHeapBytes := 768
       maxFnClosureAllocs := 8
-      maxFnIndirectCalls := 12
-      maxFnBoxAllocs := 16
-      maxTotalIrOps := 48000
-      maxTotalHeapObjects := 2400
-      maxTotalHeapBytes := 65536 }
+      maxFnIndirectCalls := 8
+      maxFnBoxAllocs := 8
+      maxTotalIrOps := 32000
+      maxTotalHeapObjects := 1200
+      maxTotalHeapBytes := 32768 }
   | .candidateExec =>
     { maxFnIrOps := 1024
       maxFnHeapObjects := 64
@@ -865,9 +865,9 @@ public def packageBudgetFor (bucket : ExecPackageBucket) (hostApps : Bool) : Pac
         maxFnClosureAllocs := 16
         maxFnIndirectCalls := 12
         maxFnBoxAllocs := 16
-        maxTotalIrOps := 90000
-        maxTotalHeapObjects := 4800
-        maxTotalHeapBytes := 131072 }
+        maxTotalIrOps := 72000
+        maxTotalHeapObjects := 4096
+        maxTotalHeapBytes := 114688 }
 
 public inductive CodecRootKind where
   | transitive
@@ -1568,6 +1568,8 @@ public def auditLoaded (env : Environment) (loadModules entryModules : Array Nam
     throw (IO.userError "runtime resource: missing acorn-contracts-exec executing package")
   unless st.worldsStats.modules > 0 do
     throw (IO.userError "runtime resource: missing acorn-worlds executing package")
+  unless st.primitivesStats.modules > 0 do
+    throw (IO.userError "runtime resource: missing acorn-primitives executing package")
   unless st.baselineStats.modules > 0 do
     throw (IO.userError "runtime resource: missing root acorn executing package")
   let allBuckets : List (ExecPackageBucket × BucketStats) := [
@@ -1803,5 +1805,154 @@ private theorem selfCheck_costedPure_and_scc_refusal :
     (classifyBucket false (some `«unknown-pkg») `Foo).isOk = false ∧
     (classifyBucket false none `Acorn.State).isOk = false := by
   decide
+
+private theorem isPureCRuntimeModule_primitives (mod : Name) :
+    isPureCRuntimeModule .primitivesExec mod = true :=
+  rfl
+
+private theorem moduleTier?_primitives_pkg (mod : Name)
+    (hNotTooling : AcornModuleInventory.isToolingModule mod = false) :
+    AcornModuleInventory.moduleTier? (some `«acorn-primitives») mod = some .primitivesExec := by
+  simp [AcornModuleInventory.moduleTier?, hNotTooling,
+    AcornModuleInventory.workspacePackageTier?, AcornModuleInventory.nameEq]
+
+private theorem classifyBucket_external_primitives_tier (pkg mod : Name)
+    (hNotRoot : AcornArtifacts.nameEq pkg `acorn = false)
+    (hTier : AcornModuleInventory.moduleTier? (some pkg) mod = some .primitivesExec) :
+    classifyBucket false (some pkg) mod = .ok .primitivesExec := by
+  simp [classifyBucket, hNotRoot, hTier, pure, Except.pure, bind, Except.bind]
+
+private theorem classifyBucket_primitives_external (mod : Name)
+    (hTier : AcornModuleInventory.moduleTier? (some `«acorn-primitives») mod =
+      some .primitivesExec) :
+    classifyBucket false (some `«acorn-primitives») mod = .ok .primitivesExec :=
+  classifyBucket_external_primitives_tier `«acorn-primitives» mod (by decide) hTier
+
+private theorem classifyBucket_root_rejects_pkg (pkg mod : Name) :
+    (classifyBucket true (some pkg) mod).isOk = false := by
+  simp [classifyBucket, throw, throwThe, MonadExceptOf.throw, bind, Except.bind,
+    Except.isOk, Except.toBool]
+
+private theorem except_bind_pure_ok_iff (x : Except String Unit) :
+    (x >>= fun _ => (pure () : Except String Unit)) = .ok () ↔ x = .ok () := by
+  cases x <;> simp [bind, Except.bind, pure, Except.pure]
+
+private theorem forIn_list_except_unit_ok_iff {α : Type}
+    (xs : List α) (f : α → Except String (ForInStep Unit))
+    (hYield : ∀ x, f x = .ok (.yield ()) ∨ ∃ e, f x = .error e) :
+    forIn (m := Except String) xs () (fun x _ => f x) = .ok () ↔
+      ∀ x ∈ xs, f x = .ok (.yield ()) := by
+  induction xs with
+  | nil =>
+    simp [pure, Except.pure]
+  | cons x rest ih =>
+    rw [List.forIn_cons]
+    simp only [List.mem_cons, forall_eq_or_imp]
+    rcases hYield x with hOk | ⟨e, hErr⟩
+    · simp only [hOk, bind, Except.bind, true_and]
+      exact ih
+    · simp [hErr, bind, Except.bind]
+
+private theorem checkModuleCRuntime_ok_iff (bucket : ExecPackageBucket) (mod : Name)
+    (cSource : String) :
+    checkModuleCRuntime bucket mod cSource = .ok () ↔
+      ∀ tok ∈ scanCallTokens cSource, hasPrefix tok "lean_" = true →
+        globallyForbiddenCPrimitives.contains tok = false ∧
+          (concurrencyCPrimitives.contains tok = false ∨
+            reviewedConcurrencyOwners.any (AcornArtifacts.nameEq · mod) = true) ∧
+          (isPureCRuntimeModule bucket mod = false ∨ pureCRuntimeAllowed tok = true) := by
+  unfold checkModuleCRuntime
+  rw [except_bind_pure_ok_iff]
+  rw [forIn_list_except_unit_ok_iff]
+  · constructor
+    · intro h tok hMem hPfx
+      have hTok := h tok hMem
+      cases hForb : globallyForbiddenCPrimitives.contains tok <;>
+        cases hConc : concurrencyCPrimitives.contains tok <;>
+        cases hAllow : reviewedConcurrencyOwners.any (AcornArtifacts.nameEq · mod) <;>
+        cases hPure : isPureCRuntimeModule bucket mod <;>
+        cases hOkPure : pureCRuntimeAllowed tok <;>
+        (rw [hPfx, hForb, hConc, hAllow, hPure, hOkPure] at hTok;
+         simp [pure, Except.pure, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at hTok ⊢)
+    · intro h tok hMem
+      cases hPfx : hasPrefix tok "lean_" with
+      | false =>
+        simp [pure, Except.pure]
+      | true =>
+        obtain ⟨hForb, hConc, hPure⟩ := h tok hMem hPfx
+        rw [hForb]
+        rcases hConc with hC | hA
+        · rcases hPure with hP | hOkPure
+          · rw [hC, hP]; simp [pure, Except.pure]
+          · rw [hC, hOkPure]; simp [pure, Except.pure]
+        · rcases hPure with hP | hOkPure
+          · rw [hA, hP]; simp [pure, Except.pure]
+          · rw [hA, hOkPure]; simp [pure, Except.pure]
+  · intro tok
+    cases hasPrefix tok "lean_" <;>
+      cases globallyForbiddenCPrimitives.contains tok <;>
+      cases concurrencyCPrimitives.contains tok <;>
+      cases reviewedConcurrencyOwners.any (AcornArtifacts.nameEq · mod) <;>
+      cases isPureCRuntimeModule bucket mod <;>
+      cases pureCRuntimeAllowed tok <;>
+      simp [pure, Except.pure, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+
+private theorem checkModuleCRuntime_primitives (mod : Name) (cSource tok : String)
+    (hOk : checkModuleCRuntime .primitivesExec mod cSource = .ok ())
+    (hMem : tok ∈ scanCallTokens cSource)
+    (hPfx : hasPrefix tok "lean_" = true) :
+    globallyForbiddenCPrimitives.contains tok = false ∧
+      (concurrencyCPrimitives.contains tok = false ∨
+        reviewedConcurrencyOwners.any (AcornArtifacts.nameEq · mod) = true) ∧
+      pureCRuntimeAllowed tok = true := by
+  obtain ⟨hForb, hConc, hPure⟩ :=
+    (checkModuleCRuntime_ok_iff .primitivesExec mod cSource).mp hOk tok hMem hPfx
+  refine ⟨hForb, hConc, ?_⟩
+  rcases hPure with hF | hAllow
+  · rw [isPureCRuntimeModule_primitives] at hF
+    cases hF
+  · exact hAllow
+
+private theorem globallyForbiddenCPrimitives_not_pure (tok : String)
+    (hPure : pureCRuntimeAllowed tok = true) :
+    globallyForbiddenCPrimitives.contains tok = false := by
+  cases hMem : globallyForbiddenCPrimitives.contains tok with
+  | false => rfl
+  | true =>
+    have hIn : tok ∈ globallyForbiddenCPrimitives := List.contains_iff_mem.mp hMem
+    have hAll : globallyForbiddenCPrimitives.all (fun t => !pureCRuntimeAllowed t) = true := by
+      decide
+    have hNo := List.all_eq_true.mp hAll tok hIn
+    simp [hPure] at hNo
+
+private theorem concurrencyCPrimitives_not_pure (tok : String)
+    (hPure : pureCRuntimeAllowed tok = true) :
+    concurrencyCPrimitives.contains tok = false := by
+  cases hMem : concurrencyCPrimitives.contains tok with
+  | false => rfl
+  | true =>
+    have hIn : tok ∈ concurrencyCPrimitives := List.contains_iff_mem.mp hMem
+    have hAll : concurrencyCPrimitives.all (fun t => !pureCRuntimeAllowed t) = true := by
+      decide
+    have hNo := List.all_eq_true.mp hAll tok hIn
+    simp [hPure] at hNo
+
+private theorem checkModuleCRuntime_primitives_ok_iff (mod : Name) (cSource : String) :
+    checkModuleCRuntime .primitivesExec mod cSource = .ok () ↔
+      ∀ tok ∈ scanCallTokens cSource, hasPrefix tok "lean_" = true →
+        pureCRuntimeAllowed tok = true := by
+  rw [checkModuleCRuntime_ok_iff]
+  constructor
+  · intro h tok hMem hPfx
+    have hPure := (h tok hMem hPfx).2.2
+    rcases hPure with hF | hAllow
+    · rw [isPureCRuntimeModule_primitives] at hF
+      cases hF
+    · exact hAllow
+  · intro h tok hMem hPfx
+    have hAllow := h tok hMem hPfx
+    exact ⟨globallyForbiddenCPrimitives_not_pure tok hAllow,
+      Or.inl (concurrencyCPrimitives_not_pure tok hAllow),
+      Or.inr hAllow⟩
 
 end AcornNativeRuntimeResources

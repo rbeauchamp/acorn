@@ -114,6 +114,10 @@ verify_host_apps_no_comments() {
     {
       "dir": "packages/acorn-worlds",
       "lakeArgs": ["-f", "lakefile.toml", "--offline", "--no-cache"]
+    },
+    {
+      "dir": "packages/acorn-primitives",
+      "lakeArgs": ["-f", "lakefile.toml", "--offline", "--no-cache"]
     }
   ],
   "exclude": [

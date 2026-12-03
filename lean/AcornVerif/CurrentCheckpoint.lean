@@ -109,7 +109,9 @@ theorem resume_records (construction : AgentConstruction) (receiver state : cons
     AgentConstruction.State.beginSession_agent state,
     fun clock cumulants predictions =>
       Lifetime.Stats.recordDemons_live _ clock cumulants predictions
-        (by rw [AgentConstruction.State.beginSession_agent]; rfl)⟩
+        (by
+          rw [AgentConstruction.State.beginSession_agent]
+          exact Lifetime.Durable.restore_agreementStopped _)⟩
 
 theorem saved_header (construction : AgentConstruction) (state : construction.State)
     (bytes : List UInt8) (saved : saveBytes construction state = .ok bytes) :

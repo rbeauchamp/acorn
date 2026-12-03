@@ -910,7 +910,7 @@ theorem discounted_backup_close
       age).continuation = _
     rw [Model.predict_def]
     dsimp only
-    rw [Transition.lookahead_def]
+    rw [Transition.lookahead_def, Criterion.modelContinuation_discounted]
     rfl
   have target : numerical32 (prediction.target gain) = clamp (numerical32
       (prediction.reward.value.add (Prediction.project .g99 (PolicySnapshot.best
@@ -1929,6 +1929,8 @@ theorem model_predictions_finite {criterion : Criterion} {dimension : Dimension}
   cases model with
   | discounted reward continuation transition =>
     rw [Model.predict_def]
+    dsimp only
+    rw [Criterion.modelContinuation_discounted]
     exact (Prediction.project .g99 _).legal.1
   | differential reward continuation duration transition =>
     exact (differential_continuation_bound reward continuation duration transition value features

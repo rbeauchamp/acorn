@@ -16,6 +16,11 @@ def advanced (control : TemporalControl interface profile config criterion dimen
   { control with runtime := { control.runtime with
       lifecycle := control.runtime.lifecycle.advance } }
 
+theorem advanced_aligned
+    (control : TemporalControl interface profile config criterion dimension)
+    (aligned : control.Aligned) : (advanced control).Aligned := by
+  simpa only [TemporalControl.Aligned, advanced, Lifecycle.advance_consumers] using aligned
+
 def perceivedWords (control : TemporalControl interface profile config criterion dimension)
     (frame : Frame interface) : List SensorWord :=
   frame.words ++ feedbackWords interface.feedback interface.layout
@@ -29,8 +34,8 @@ def declaredStep (control : TemporalControl interface profile config criterion d
     (aligned : control.Aligned) (planning : PlanningSelection) (percept : Percept interface) :
     TemporalControl interface profile config criterion dimension ×
       TemporalDecision interface.actions :=
-  ((advanced control).alignedStep aligned planning (perceivedActive control percept.frame)
-    percept.frame percept.reward percept.frame.achieved).1
+  ((advanced control).alignedStep (advanced_aligned control aligned) planning
+    (perceivedActive control percept.frame) percept.frame percept.reward percept.frame.achieved).1
 
 abbrev stepOf (agent : Agent interface profile config criterion dimension planning)
     (percept : Percept interface) :
@@ -77,16 +82,17 @@ theorem replaceDue_consumers (free : Bool) :
     ∀ (due : ℕ) (state : Lifecycle shape actions config criterion dimension discounts),
       (Lifecycle.replaceDue free due state).1.consumers =
         retireUnits state.consumers (Lifecycle.replaceDue free due state).2
-  | 0, _ => rfl
+  | 0, _ => by rw [Lifecycle.replaceDue_zero]; rfl
   | due + 1, state => by
     cases selected : state.candidate free with
     | none =>
-      simp only [Lifecycle.replaceDue, selected, retireUnits, List.foldl_nil]
+      simp only [Lifecycle.replaceDue_succ, selected, retireUnits, List.foldl_nil]
     | some unit =>
       have rest := replaceDue_consumers free due (state.replace unit)
       have retired : (state.replace unit).consumers =
-          state.consumers.retire (unitFeature dimension config unit) := rfl
-      simp only [Lifecycle.replaceDue, selected]
+          state.consumers.retire (unitFeature dimension config unit) := by
+        rw [Lifecycle.replace_def]
+      simp only [Lifecycle.replaceDue_succ, selected]
       rw [rest, retired]
       simp only [retireUnits, List.foldl_cons]
 
@@ -95,30 +101,41 @@ theorem replaceDue_projection (free : Bool) :
       (unit : Fin config.units.count), unit ∉ (Lifecycle.replaceDue free due state).2 →
         (Lifecycle.replaceDue free due state).1.representation.bank.projections.get unit =
           state.representation.bank.projections.get unit
-  | 0, _, _, _ => rfl
+  | 0, _, _, _ => by rw [Lifecycle.replaceDue_zero]
   | due + 1, state, unit, absent => by
     cases selected : state.candidate free with
     | none =>
-      simp only [Lifecycle.replaceDue, selected]
+      simp only [Lifecycle.replaceDue_succ, selected]
     | some chosen =>
-      simp only [Lifecycle.replaceDue, selected, List.mem_cons, not_or] at absent ⊢
+      simp only [Lifecycle.replaceDue_succ, selected, List.mem_cons, not_or] at absent ⊢
       have different : unit ≠ chosen := absent.1
       refine (replaceDue_projection free due (state.replace chosen) unit absent.2).trans ?_
+      rw [Lifecycle.replace_def, Representation.replace_bank]
       have kept := state.representation.bank.replace_other chosen unit different
       simp only [Vector.get, Fin.val_cast, Vector.getElem_toArray] at kept ⊢
       exact kept
 
 theorem test_consumers (state : Lifecycle shape actions config criterion dimension discounts)
     (free : Bool) (active : Vector Bool config.units.count) :
-    (state.test free active).1.consumers = retireUnits state.consumers (state.test free active).2 :=
-  replaceDue_consumers free _ _
+    (state.test free active).1.consumers =
+      retireUnits state.consumers (state.test free active).2 := by
+  rw [Lifecycle.test_def]
+  have h := replaceDue_consumers free
+    (config.tester.due ((state.score active).accrued free))
+    ((state.score active).withCredit (config.tester.remainder ((state.score active).accrued free)))
+  rwa [Lifecycle.withCredit_consumers, Lifecycle.score_consumers] at h
 
 theorem test_projection (state : Lifecycle shape actions config criterion dimension discounts)
     (free : Bool) (active : Vector Bool config.units.count) (unit : Fin config.units.count)
     (absent : unit ∉ (state.test free active).2) :
     (state.test free active).1.representation.bank.projections.get unit =
-      state.representation.bank.projections.get unit :=
-  replaceDue_projection free _ _ unit absent
+      state.representation.bank.projections.get unit := by
+  rw [Lifecycle.test_def] at absent ⊢
+  have h := replaceDue_projection free
+    (config.tester.due ((state.score active).accrued free))
+    ((state.score active).withCredit (config.tester.remainder ((state.score active).accrued free)))
+    unit absent
+  rwa [Lifecycle.withCredit_bank, Lifecycle.score_bank] at h
 
 end Tester
 
@@ -134,7 +151,7 @@ theorem declaredStep_parts (agent : Agent interface profile config criterion dim
   have executed : (advanced agent.control).step planning
       (perceivedActive agent.control percept.frame) percept.frame percept.reward
       percept.frame.achieved = some (stepOf agent percept) :=
-    ((advanced agent.control).alignedStep agent.aligned planning
+    ((advanced agent.control).alignedStep (advanced_aligned agent.control agent.aligned) planning
       (perceivedActive agent.control percept.frame) percept.frame percept.reward
       percept.frame.achieved).2.1
   rw [TemporalControl.step_parts] at executed
@@ -175,43 +192,45 @@ theorem act_steps (primitive : profile.usesHierarchy = false) :
     generalize agent.advanceClock.words percept.frame = ws at hW ⊢
     subst hW
     rfl
+  have hAdvAligned : (advanced agent.control).Aligned :=
+    advanced_aligned agent.control agent.aligned
   have stepped : agent.act percept =
       (Agent.retire ⟨(stepOf agent percept).1,
-          ((advanced agent.control).alignedStep agent.aligned planning
+          ((advanced agent.control).alignedStep hAdvAligned planning
             (perceivedActive agent.control percept.frame) percept.frame percept.reward
             percept.frame.achieved).2.2,
           (advanced agent.control).step_episodes _ agent.advanceClock.episodes planning
             (perceivedActive agent.control percept.frame) percept.frame percept.reward
             percept.frame.achieved _
-            ((advanced agent.control).alignedStep agent.aligned planning
+            ((advanced agent.control).alignedStep hAdvAligned planning
               (perceivedActive agent.control percept.frame) percept.frame percept.reward
               percept.frame.achieved).2.1⟩
         (agent.advanceClock.frame percept.frame).units,
       (stepOf agent percept).2) := by
     have hCong : ∀ (a₁ a₂ : SwiftTd.ActiveSet dimension), a₁ = a₂ →
         (Agent.retire (planning := planning)
-            ⟨((advanced agent.control).alignedStep agent.aligned planning a₁
+            ⟨((advanced agent.control).alignedStep hAdvAligned planning a₁
               percept.frame percept.reward percept.frame.achieved).1.1,
-              ((advanced agent.control).alignedStep agent.aligned planning a₁
+              ((advanced agent.control).alignedStep hAdvAligned planning a₁
                 percept.frame percept.reward percept.frame.achieved).2.2,
               (advanced agent.control).step_episodes _ agent.advanceClock.episodes planning a₁
                 percept.frame percept.reward percept.frame.achieved _
-                ((advanced agent.control).alignedStep agent.aligned planning a₁
+                ((advanced agent.control).alignedStep hAdvAligned planning a₁
                   percept.frame percept.reward percept.frame.achieved).2.1⟩
           (agent.advanceClock.frame percept.frame).units,
-          ((advanced agent.control).alignedStep agent.aligned planning a₁
+          ((advanced agent.control).alignedStep hAdvAligned planning a₁
             percept.frame percept.reward percept.frame.achieved).1.2) =
         (Agent.retire (planning := planning)
-            ⟨((advanced agent.control).alignedStep agent.aligned planning a₂
+            ⟨((advanced agent.control).alignedStep hAdvAligned planning a₂
               percept.frame percept.reward percept.frame.achieved).1.1,
-              ((advanced agent.control).alignedStep agent.aligned planning a₂
+              ((advanced agent.control).alignedStep hAdvAligned planning a₂
                 percept.frame percept.reward percept.frame.achieved).2.2,
               (advanced agent.control).step_episodes _ agent.advanceClock.episodes planning a₂
                 percept.frame percept.reward percept.frame.achieved _
-                ((advanced agent.control).alignedStep agent.aligned planning a₂
+                ((advanced agent.control).alignedStep hAdvAligned planning a₂
                   percept.frame percept.reward percept.frame.achieved).2.1⟩
           (agent.advanceClock.frame percept.frame).units,
-          ((advanced agent.control).alignedStep agent.aligned planning a₂
+          ((advanced agent.control).alignedStep hAdvAligned planning a₂
             percept.frame percept.reward percept.frame.achieved).1.2) := by
       intro _ _ h
       subst h
@@ -220,18 +239,24 @@ theorem act_steps (primitive : profile.usesHierarchy = false) :
   rw [stepped]
   unfold Agent.retire
   split
-  · refine ⟨[], rfl, rfl, rfl, rfl, rfl, rfl, fun unit _ => ?_⟩
-    have bank := congrArg (fun held : Representation interface.symbols config =>
-      held.bank.projections.get unit) kept
-    exact bank
-  · refine ⟨((stepOf agent percept).1.runtime.lifecycle.test
-        (stepOf agent percept).1.runtime.references.phase.free
-        (agent.advanceClock.frame percept.frame).units).2, rfl, ?_, rfl, rfl, rfl, rfl,
-      fun unit absent => ?_⟩
-    · exact congrArg (fun held => Ensemble.releaseAll held _)
-        (test_consumers (stepOf agent percept).1.runtime.lifecycle _ _)
+  · refine ⟨[], rfl, ?_, ?_, rfl, rfl, rfl, fun unit _ => ?_⟩
+    · simp only [forgetUnits, retireUnits, List.foldl_nil, Ensemble.releaseAll_nil]
+    · simp only [RecentFeatures.retireAll_nil]
     · have bank := congrArg (fun held : Representation interface.symbols config =>
         held.bank.projections.get unit) kept
+      simpa only [advanced, Lifecycle.advance_bank] using bank
+  · refine ⟨((stepOf agent percept).1.runtime.lifecycle.test
+        (stepOf agent percept).1.runtime.references.phase.free
+        (agent.advanceClock.frame percept.frame).units).2, rfl, ?_, ?_, rfl, rfl, rfl,
+      fun unit absent => ?_⟩
+    · rw [FeatureRuntime.retire_consumers]
+      exact congrArg (fun held => Ensemble.releaseAll held _)
+        (test_consumers (stepOf agent percept).1.runtime.lifecycle _ _)
+    · rw [FeatureRuntime.retire_references]
+    · rw [FeatureRuntime.retire_representation]
+      have bank := congrArg (fun held : Representation interface.symbols config =>
+        held.bank.projections.get unit) kept
+      rw [advanced, Lifecycle.advance_bank] at bank
       exact (test_projection (stepOf agent percept).1.runtime.lifecycle _ _ unit
         absent).trans bank
 
@@ -261,6 +286,7 @@ theorem StepsByRule.draws
   unfold TemporalControl.select at chosen
   have drawn := select_draws (advanced agent.control) selected.1 primitive declared _ _ _ _ _
     _ selected.2 chosen
+  simp only [advanced, Lifecycle.advance_consumers] at drawn
   have kept : explorerOf (stepOf agent percept).1 = explorerOf selected.1 := by
     rw [parts]
     change Explorer.mk _ _ = Explorer.mk _ _
@@ -287,9 +313,11 @@ theorem StepsByRule.quiet
     (unpaid : percept.reward.isZero = true) : Quiet (agent.act percept).1.control := by
   obtain ⟨selected, chosen, parts⟩ := declaredStep_parts agent percept
   unfold TemporalControl.select at chosen
-  have prepared : Quiet (advanced agent.control) :=
-    ⟨rest.control, rest.metaController, rest.skills, rest.demon, rest.gap, rest.credit,
-      rest.rate, rest.phase⟩
+  have prepared : Quiet (advanced agent.control) := by
+    have hCons : (advanced agent.control).runtime.lifecycle.consumers =
+        agent.control.runtime.lifecycle.consumers := Lifecycle.advance_consumers _
+    exact ⟨hCons ▸ rest.control, hCons ▸ rest.metaController, hCons ▸ rest.skills,
+      hCons ▸ rest.demon, rest.gap, rest.credit, rest.rate, rest.phase⟩
   have chose := prepared.selectWithOperations modelOperations_quiet planning
     (perceivedActive agent.control percept.frame) percept.frame.declared
     (Inert32.ofZero unpaid) percept.frame.achieved chosen
@@ -390,9 +418,7 @@ theorem retire_cleared {actions : Word.Count} {discounts : List Discount}
     (retired slot : FeatIdx dimension) (held : retired = slot ∨ ClearedAt ensemble slot) :
     ClearedAt (ensemble.retire retired) slot := by
   intro row
-  change (((ensemble.control.retire retired).learners.get row).state.weights.get slot).value.isZero
-    = true
-  rw [Controller.retire_def]
+  rw [Ensemble.retire_def, Controller.retire_def]
   dsimp only
   rw [get_map_vec, Managed.retire_def, Managed.apply_state, SwiftTd.Entry.apply_def]
   dsimp only
@@ -433,8 +459,10 @@ theorem forgetUnits_cleared {actions : Word.Count} {discounts : List Discount}
       (ensemble.releaseAll others).control = ensemble.control := by
     intro others
     induction others with
-    | nil => intro ensemble; rfl
-    | cons head rest ih => intro ensemble; exact (ih _).trans rfl
+    | nil => intro ensemble; rw [Ensemble.releaseAll_nil]
+    | cons head rest ih =>
+      intro ensemble
+      rw [Ensemble.releaseAll_cons, ih, Ensemble.release_def]
   intro ensemble row
   unfold forgetUnits
   rw [released]

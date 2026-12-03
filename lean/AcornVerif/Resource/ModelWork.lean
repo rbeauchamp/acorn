@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Models
+public import AcornPrimitives.Models
 public import AcornVerif.Resource.ControlWork
 
 @[expose] public section

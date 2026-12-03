@@ -18,64 +18,25 @@ variable {shape : PatchShape} {actions : Word.Count} {config : Features.Config}
 theorem young_ineligible (state : Lifecycle shape actions config criterion dimension discounts)
     (free : Bool) (young : state.progress.clock.toNat ≤ config.tester.maturity) :
     state.eligibleCount free = 0 := by
-  unfold Lifecycle.eligibleCount
-  rw [List.countP_eq_zero]
+  rw [Lifecycle.eligibleCount_def, List.countP_eq_zero]
   intro unit _
-  simp only [Lifecycle.eligible, Lifecycle.mature, Bool.and_eq_true, decide_eq_true_eq, not_and]
+  simp only [Lifecycle.eligible_def, Lifecycle.mature_def, Bool.and_eq_true, decide_eq_true_eq,
+    not_and]
   intro mature
   omega
 
 theorem idle_test (state : Lifecycle shape actions config criterion dimension discounts)
     (free : Bool) (active : Vector Bool config.units.count)
     (none : state.eligibleCount free = 0) :
-    (state.test free active).2 = [] ∧ (state.test free active).1.consumers = state.consumers := by
-  have scored := state.score_eligible active free
-  have credited := (state.score active).withCredit_eligible
-    (config.tester.remainder ((state.score active).accrued free)) free
-  have idle : ((state.score active).withCredit
-      (config.tester.remainder ((state.score active).accrued free))).candidate free =
-        Option.none := by
-    rw [Lifecycle.candidate_none_iff]
-    simp only [Lifecycle.eligibleCount, credited.1, scored.1]
-    exact none
-  unfold Lifecycle.test
-  dsimp only
-  cases config.tester.due ((state.score active).accrued free) with
-  | zero => exact ⟨rfl, rfl⟩
-  | succ rest =>
-    have unchanged : Lifecycle.replaceDue free (rest + 1) ((state.score active).withCredit
-        (config.tester.remainder ((state.score active).accrued free))) =
-          ((state.score active).withCredit
-            (config.tester.remainder ((state.score active).accrued free)), []) := by
-      simp only [Lifecycle.replaceDue, idle]
-    rw [unchanged]
-    exact ⟨rfl, rfl⟩
+    (state.test free active).2 = [] ∧ (state.test free active).1.consumers = state.consumers :=
+  let h := state.test_idle free active none
+  ⟨h.1, h.2.1⟩
 
 theorem idle_test_bank (state : Lifecycle shape actions config criterion dimension discounts)
     (free : Bool) (active : Vector Bool config.units.count)
     (none : state.eligibleCount free = 0) :
-    (state.test free active).1.representation.bank = state.representation.bank := by
-  have scored := state.score_eligible active free
-  have credited := (state.score active).withCredit_eligible
-    (config.tester.remainder ((state.score active).accrued free)) free
-  have idle : ((state.score active).withCredit
-      (config.tester.remainder ((state.score active).accrued free))).candidate free =
-        Option.none := by
-    rw [Lifecycle.candidate_none_iff]
-    simp only [Lifecycle.eligibleCount, credited.1, scored.1]
-    exact none
-  unfold Lifecycle.test
-  dsimp only
-  cases config.tester.due ((state.score active).accrued free) with
-  | zero => rfl
-  | succ rest =>
-    have unchanged : Lifecycle.replaceDue free (rest + 1) ((state.score active).withCredit
-        (config.tester.remainder ((state.score active).accrued free))) =
-          ((state.score active).withCredit
-            (config.tester.remainder ((state.score active).accrued free)), []) := by
-      simp only [Lifecycle.replaceDue, idle]
-    rw [unchanged]
-    rfl
+    (state.test free active).1.representation.bank = state.representation.bank :=
+  (state.test_idle free active none).2.2
 
 end Tester
 
@@ -88,17 +49,11 @@ theorem initial_bank_predictions (features : SwiftTd.ActiveSet dimension) :
       ((DemonBank.initial dimension discounts).step features cumulants).predictions =
         PredictionCache.initial discounts
   | [], .nil => by
-    rw [DemonBank.step_def]
-    rfl
+    rw [DemonBank.initial_nil, DemonBank.step_def, PredictionCache.initial_nil]
   | discount :: rest, .cons origin value tail => by
-    change ((DemonBank.cons (Managed.initial _ dimension)
-      (DemonBank.initial dimension rest)).step features (.cons origin value tail)).predictions = _
-    rw [DemonBank.step_cons_predictions, NumericState.step_def]
-    change PredictionCache.cons (Prediction.project _
-      ((NumericState.initial _ dimension).linearPrediction features))
-        ((DemonBank.initial dimension rest).step features tail).predictions = _
-    rw [initial_prediction, initial_bank_predictions features rest tail]
-    rfl
+    rw [DemonBank.initial_cons, DemonBank.step_cons_predictions, NumericState.step_def,
+      PredictionCache.initial_cons, Managed.initial_state, initial_prediction,
+      initial_bank_predictions features rest tail]
 
 end Demons
 
@@ -116,18 +71,15 @@ theorem young_retire (agent : Agent interface profile config criterion dimension
   · rfl
   · have idle := idle_test agent.control.runtime.lifecycle
       agent.control.runtime.references.phase.free active (young_ineligible _ _ young)
-    change ((agent.control.runtime.lifecycle.test agent.control.runtime.references.phase.free
-      active).1.consumers.releaseAll (agent.control.runtime.lifecycle.test
-        agent.control.runtime.references.phase.free active).2).control = _
-    rw [idle.1, idle.2]
-    rfl
+    simp only [controlOf, FeatureRuntime.retire_consumers, idle.1, idle.2, Ensemble.releaseAll_nil]
 
 theorem retire_clock (agent : Agent interface profile config criterion dimension planning)
     (active : Vector Bool config.units.count) : (agent.retire active).clock = agent.clock := by
   unfold Agent.retire
   split
   · rfl
-  · exact agent.control.runtime.lifecycle.test_clock
+  · simp only [Agent.clock, FeatureRuntime.retire_representation]
+    exact agent.control.runtime.lifecycle.test_clock
       agent.control.runtime.references.phase.free active
 
 theorem interrupt_representation
@@ -245,6 +197,8 @@ theorem step_clock (agent : Agent interface profile config criterion dimension p
     change (agent.choose .learnThenAct percept
       ).control.runtime.lifecycle.representation.progress.clock = _
     rw [chosen]
+    change agent.advanceClock.control.runtime.lifecycle.progress.clock = _
+    rw [Agent.advanceClock, Lifecycle.advance_progress, (Progress.advance_fields _).2.2]
     rfl
   exact ⟨learned, (retire_clock _ _).trans learned⟩
 
@@ -263,7 +217,9 @@ theorem retire_predictions (agent : Agent interface profile config criterion dim
     (agent.retire active).control.runtime.references.demonPredictions =
       agent.control.runtime.references.demonPredictions := by
   unfold Agent.retire
-  split <;> rfl
+  split
+  · rfl
+  · simp only [FeatureRuntime.retire_references]
 
 theorem step_predictions (learning : profile.mode ≠ .frozen)
     (agent : Agent interface profile config criterion dimension planning) (order : StepOrder)
@@ -284,6 +240,7 @@ theorem cold_step_predictions (learning : profile.mode ≠ .frozen) (order : Ste
       (Agent.initial interface profile config criterion dimension
         planning).control.runtime.references.demonPredictions := by
   rw [step_predictions learning]
+  simp only [Agent.initial, TemporalControl.initial, Ensemble.initial_def, TemporalReferences.cold]
   exact initial_bank_predictions _ _ _
 
 theorem young_bank (primitive : profile.usesHierarchy = false)
@@ -324,9 +281,10 @@ theorem young_bank (primitive : profile.usesHierarchy = false)
     unfold Chosen.learn Agent.retire
     split
     · rfl
-    · exact idle_test_bank _ _ _ (young_ineligible _ _ youngLearned)
+    · simp only [FeatureRuntime.retire_representation]
+      exact idle_test_bank _ _ _ (young_ineligible _ _ youngLearned)
   rw [kept, learned]
-  rfl
+  exact Lifecycle.advance_bank _
 
 end Step
 
@@ -378,7 +336,9 @@ theorem young_quiet_step (primitive : profile.usesHierarchy = false)
       (agent.choose .learnThenAct percept).learn.clock.toNat ≤ agent.clock.toNat + 1 := by
   have stepped := young_step primitive perStep agent percept young
   have centred : Criterion.center .discounted percept.reward 1
-      (finishInput (agent.choose .learnThenAct percept)).average.rate = Binary32.zero := silent
+      (finishInput (agent.choose .learnThenAct percept)).average.rate = Binary32.zero := by
+    rw [Criterion.center_discounted]
+    exact silent
   rw [centred] at stepped
   have zero : percept.reward.isZero = true := by
     rw [silent]
@@ -680,7 +640,9 @@ theorem loop_paid (primitive : profile.usesHierarchy = false)
       (Kernel.perceptAt world (executedAgent agent) start paid).reward 1
       (finishInput ((Kernel.memoryAt world (executedAgent agent) start paid).choose
         .learnThenAct (Kernel.perceptAt world (executedAgent agent) start
-          paid))).average.rate = Binary32.one := pays
+          paid))).average.rate = Binary32.one := by
+    rw [Criterion.center_discounted]
+    exact pays
   rw [centred] at stepped
   exact (congrArg (fun memory : Agent interface profile config .discounted dimension planning =>
     controlOf memory) (loop_step agent world start paid)).trans stepped
@@ -711,15 +673,22 @@ theorem loop_first_credit (primitive : profile.usesHierarchy = false)
             start laid).row).state.weights.get slot).value := by
   intro slot held
   have coldClock : (Agent.initial interface profile config .discounted dimension
-      planning).clock.toNat = 0 := rfl
+      planning).clock.toNat = 0 := by
+    simp only [Agent.clock, Agent.initial, TemporalControl.initial,
+      Representation.initial_progress, Progress.initial_clock]
+    rfl
+  have coldCtrl : CtrlQuiet .discounted
+      (controlOf (Agent.initial interface profile config .discounted dimension planning)) [] := by
+    simp only [controlOf, Agent.initial, TemporalControl.initial, Ensemble.initial_def]
+    exact ctrlQuiet_initial
   have recent := loop_recent primitive perStep
     (Agent.initial interface profile config .discounted dimension planning) [] Quiet.initial
-    ctrlQuiet_initial world start laid gap near (by rw [coldClock]; omega)
+    coldCtrl world start laid gap near (by rw [coldClock]; omega)
     (fun earlier before => silent earlier (by omega))
     (fun earlier before => fits earlier (by omega)) fitsLaid slot held
   obtain ⟨-, ctrl⟩ := loop_quiet primitive perStep
     (Agent.initial interface profile config .discounted dimension planning) [] Quiet.initial
-    ctrlQuiet_initial world start (laid + 1 + gap) (by rw [coldClock]; omega)
+    coldCtrl world start (laid + 1 + gap) (by rw [coldClock]; omega)
     (fun earlier before => silent earlier (by omega))
     (fun earlier before => fits earlier (by omega))
   rw [loop_paid primitive perStep

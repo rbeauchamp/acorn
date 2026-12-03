@@ -1,6 +1,6 @@
 module
 
-public import Acorn.SwiftTd
+public import AcornPrimitives.SwiftTd
 public import AcornContractsVerif.Resource.Work
 
 @[expose] public section

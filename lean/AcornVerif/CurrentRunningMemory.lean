@@ -188,47 +188,28 @@ theorem empty_bounded (discount : Discount) :
 
 theorem censor_bounded (channel : Agreement.Channel discount) (count : Nat)
     (held : ChannelBounded channel) : ChannelBounded (channel.censor count) := by
-  unfold Agreement.Channel.censor
-  split <;> exact held
+  intro kept same
+  rw [Agreement.Channel.censor_precision] at same
+  exact held kept same
 
 theorem settle_bounded (channel : Agreement.Channel discount) (forecast outcome power : Binary32)
     (steps : Nat) (started settled : UInt64) (held : ChannelBounded channel) :
     ChannelBounded (channel.settle forecast outcome power steps started settled) := by
-  unfold Agreement.Channel.settle
-  split
-  · exact held
-  · split
-    · exact held
-    · split
-      · exact held
-      · exact held
-      · rename_i sample derived admitted computed
-        split
-        · exact held
-        · intro kept same
-          have fresh := precision_bounded computed
-          cases before : channel.precision with
-          | none =>
-            rw [before] at same
-            cases same
-            exact fresh
-          | some earlier =>
-            rw [before] at same
-            cases same
-            have old := held earlier before
-            change (earlier.tail.maximum derived.tail).denominator < precisionBound ∧
-              (earlier.rounding.maximum derived.rounding).denominator < precisionBound
-            constructor
-            · rcases maximum_cases earlier.tail derived.tail with same | same
-              · rw [same]
-                exact old.1
-              · rw [same]
-                exact fresh.1
-            · rcases maximum_cases earlier.rounding derived.rounding with same | same
-              · rw [same]
-                exact old.2
-              · rw [same]
-                exact fresh.2
+  intro kept same
+  rcases Agreement.Channel.settle_precision channel forecast outcome power steps started settled
+      kept same with unchanged | ⟨derived, computed, ⟨_, rfl⟩ | ⟨earlier, before, rfl⟩⟩
+  · exact held kept unchanged
+  · exact precision_bounded computed
+  · have fresh := precision_bounded computed
+    have old := held earlier before
+    rw [Agreement.Precision.merge_def]
+    constructor
+    · rcases maximum_cases earlier.tail derived.tail with eq | eq
+      · rw [eq]; exact old.1
+      · rw [eq]; exact fresh.1
+    · rcases maximum_cases earlier.rounding derived.rounding with eq | eq
+      · rw [eq]; exact old.2
+      · rw [eq]; exact fresh.2
 
 theorem advanceSlot_bounded (state : DemonStats discount)
     (slot : Fin Acorn.FeatureConstants.pendingSamples) (cumulant : Binary32) (clock : UInt64)
@@ -279,34 +260,43 @@ def RecordsBounded : {discounts : List Discount} → DemonRecords discounts → 
 
 theorem restore_bounded : ∀ {discounts : List Discount} (durable : DurableDemons discounts),
     RecordsBounded durable.restore
-  | _, .nil => trivial
-  | _, .cons _ tail => ⟨empty_bounded _, restore_bounded tail⟩
+  | _, .nil => by rw [DurableDemons.restore_nil]; trivial
+  | _, .cons _ tail => by
+    rw [DurableDemons.restore_cons]
+    exact ⟨empty_bounded _, restore_bounded tail⟩
 
 theorem initial_bounded : ∀ discounts : List Discount,
     RecordsBounded (DemonRecords.initial discounts)
-  | [] => trivial
-  | discount :: rest => ⟨empty_bounded discount, initial_bounded rest⟩
+  | [] => by rw [DemonRecords.initial_nil]; trivial
+  | discount :: rest => by
+    rw [DemonRecords.initial_cons]
+    exact ⟨empty_bounded discount, initial_bounded rest⟩
 
 theorem censorRecords_bounded : ∀ {discounts : List Discount} (state : DemonRecords discounts),
     RecordsBounded state → RecordsBounded state.censor
-  | _, .nil, _ => trivial
-  | _, .cons head tail, held =>
-    ⟨censor_bounded head.agreement head.pendingCount held.1, censorRecords_bounded tail held.2⟩
+  | _, .nil, _ => by rw [DemonRecords.censor_nil]; trivial
+  | _, .cons head tail, held => by
+    rw [DemonRecords.censor_cons]
+    exact ⟨censor_bounded head.agreement head.pendingCount held.1,
+      censorRecords_bounded tail held.2⟩
 
 theorem failRecords_bounded (fault : Agreement.Fault) :
     ∀ {discounts : List Discount} (state : DemonRecords discounts),
       RecordsBounded state → RecordsBounded (state.fail fault)
-  | _, .nil, _ => trivial
-  | _, .cons _ tail, held => ⟨held.1, failRecords_bounded fault tail held.2⟩
+  | _, .nil, _ => by rw [DemonRecords.fail_nil]; trivial
+  | _, .cons _ tail, held => by
+    rw [DemonRecords.fail_cons]
+    exact ⟨held.1, failRecords_bounded fault tail held.2⟩
 
 theorem observeRecords_bounded : ∀ {discounts : List Discount} (state : DemonRecords discounts)
     (history : Vector (SumCount (.squaredError .g99)) Acorn.FeatureConstants.historyBins)
     (clock : UInt64) (cumulants : Cumulants discounts) (predictions : PredictionCache discounts),
     RecordsBounded state → RecordsBounded (state.observe history clock cumulants predictions).1
-  | _, .nil, _, _, .nil, .nil, _ => trivial
+  | _, .nil, _, _, .nil, .nil, _ => by rw [DemonRecords.observe_nil]; trivial
   | _, .cons head tail, history, clock, .cons _ cumulant cumulants,
-      .cons prediction predictions, held =>
-    ⟨observe_bounded head history clock cumulant prediction held.1,
+      .cons prediction predictions, held => by
+    rw [DemonRecords.observe_cons]
+    exact ⟨observe_bounded head history clock cumulant prediction held.1,
       observeRecords_bounded tail (head.observe history clock cumulant prediction).2 clock
         cumulants predictions held.2⟩
 
@@ -318,12 +308,17 @@ theorem agreementRatio_bounded (state : DemonRecords discounts) {ratio : Agreeme
         held.denominator ≤ sumBound := by
     intro discounts state
     induction state with
-    | nil => intro entry member; cases member
+    | nil =>
+      intro entry member
+      rw [DemonRecords.agreementRatios_nil] at member
+      cases member
     | cons head tail ih =>
       intro entry member held same
+      rw [DemonRecords.agreementRatios_cons] at member
       rcases List.mem_cons.mp member with first | later
       · exact channel_ratio_bounded head.agreement (first ▸ same)
       · exact ih entry later held same
+  rw [DemonRecords.agreementRatio_def] at scored
   have bound := aggregate_ratio_bounded state.agreementRatios (each state) scored
   rwa [state.agreementRatios_length] at bound
 
@@ -365,21 +360,25 @@ theorem initial_stats (discounts : List Discount) : StatsBounded (Stats.initial 
 
 theorem restore_stats (durable : Durable discounts) (started last : Option UInt64) :
     StatsBounded { durable.restore with agreementStarted := started, agreementLastClock := last } :=
-  ⟨restore_bounded durable.demons, empty_history _ _⟩
+  ⟨by rw [Durable.restore_demons]; exact restore_bounded durable.demons,
+    by rw [Durable.restore_agreementHistory]; exact empty_history _ _⟩
 
 theorem recordEnvironment_stats (stats : Stats discounts) (clock : UInt64) (family : Fin 4)
     (value : Binary32) (held : StatsBounded stats) :
     StatsBounded (stats.recordEnvironment clock family value) :=
-  held
+  ⟨by rw [(stats.recordEnvironment_demons clock family value).1]; exact held.1,
+    by rw [(stats.recordEnvironment_demons clock family value).2]; exact held.2⟩
 
 theorem recordAttempt_stats (stats : Stats discounts) (family : Fin 4) (cycle steps : UInt64)
     (achieved : Bool) (held : StatsBounded stats) :
     StatsBounded (stats.recordAttempt family cycle steps achieved) :=
-  held
+  ⟨by rw [(stats.recordAttempt_demons family cycle steps achieved).1]; exact held.1,
+    by rw [(stats.recordAttempt_demons family cycle steps achieved).2]; exact held.2⟩
 
 theorem censor_stats (stats : Stats discounts) (held : StatsBounded stats) :
     StatsBounded stats.censor :=
-  ⟨censorRecords_bounded stats.demons held.1, held.2⟩
+  ⟨by rw [stats.censor_demons.1]; exact censorRecords_bounded stats.demons held.1,
+    by rw [stats.censor_demons.2]; exact held.2⟩
 
 theorem observed_stats (stats : Stats discounts) (records : DemonRecords discounts)
     (clock : UInt64) (cumulants : Cumulants discounts) (predictions : PredictionCache discounts)
@@ -423,9 +422,9 @@ theorem recordDemons_stats (stats : Stats discounts) (clock : UInt64)
         · split
           · exact held.1
           · exact failRecords_bounded _ _ (censorRecords_bounded _ held.1)
-    unfold Stats.recordDemons
-    simp only [Id.run, stopped, Bool.false_eq_true, ↓reduceIte]
-    exact observed_stats stats _ clock cumulants predictions held chosen
+    have fields := stats.recordDemons_live_fields clock cumulants predictions stopped
+    exact ⟨fields.1 ▸ (observed_stats stats _ clock cumulants predictions held chosen).1,
+      fields.2 ▸ (observed_stats stats _ clock cumulants predictions held chosen).2⟩
 
 theorem records_small : ∀ {discounts : List Discount} (records : DemonRecords discounts),
     RecordsBounded records →

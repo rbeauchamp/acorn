@@ -2,7 +2,7 @@ module
 
 public import AcornContracts.Digits
 public import Acorn.Host.Runner
-public import Acorn.Planning
+public import AcornPrimitives.Planning
 
 @[expose] public section
 

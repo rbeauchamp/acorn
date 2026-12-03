@@ -1,9 +1,9 @@
 module
 
 public import AcornContracts.Rng
-public import Acorn.State
+public import AcornPrimitives.State
 
-@[expose] public section
+public section
 
 namespace Acorn
 
@@ -24,7 +24,7 @@ theorem numericallyEqual_eq_key (left right : Binary32) :
   simp only [key_eq_negative]
   split <;> split <;> simp_all [magnitude, ← UInt32.toNat_inj] <;> omega
 
-def lessOrEqual (left right : Binary32) : Bool :=
+@[expose] def lessOrEqual (left right : Binary32) : Bool :=
   !left.isNaN && !right.isNaN && !right.less left
 
 theorem lessOrEqual_eq_key (left right : Binary32) :
@@ -41,7 +41,7 @@ theorem lessOrEqual_eq_key (left right : Binary32) :
   · have hy : right.key < left.key := by omega
     simp [lessOrEqual, less_eq_key, hlf, hrf, h, hy]
 
-def LessOrEqual (left right : Binary32) : Prop :=
+@[expose] def LessOrEqual (left right : Binary32) : Prop :=
   ¬left.IsNaN ∧ ¬right.IsNaN ∧ left.key ≤ right.key
 
 theorem lessOrEqual_iff (left right : Binary32) :
@@ -53,7 +53,7 @@ theorem lessOrEqual_iff (left right : Binary32) :
 instance (left right : Binary32) : Decidable (left.LessOrEqual right) :=
   decidable_of_iff _ (lessOrEqual_iff left right)
 
-def isZero (value : Binary32) : Bool := value.bits &&& 0x7fffffff == 0
+@[expose] def isZero (value : Binary32) : Bool := value.bits &&& 0x7fffffff == 0
 
 theorem isZero_eq_key (value : Binary32) : value.isZero = decide (value.key = 0) := by
   apply Bool.eq_iff_iff.mpr
@@ -65,7 +65,7 @@ def abs (value : Binary32) : Binary32 := ⟨value.bits &&& 0x7fffffff⟩
 
 end Binary32
 
-def SwiftTd.swapRemove {α : Type} (items : Array α) (pos : Nat) (inRange : pos < items.size) :
+@[expose] def SwiftTd.swapRemove {α : Type} (items : Array α) (pos : Nat) (inRange : pos < items.size) :
     Array α :=
   (items.set pos items[items.size - 1]).pop
 
@@ -75,11 +75,15 @@ structure SwiftTd.ActiveSet (dimension : Dimension) where
 
 namespace SwiftTd
 
-def ActiveSet.empty (dimension : Dimension) : ActiveSet dimension := ⟨[], List.nodup_nil⟩
+@[expose] def ActiveSet.empty (dimension : Dimension) : ActiveSet dimension := ⟨[], List.nodup_nil⟩
+
+theorem ActiveSet.empty_def (dimension : Dimension) :
+    ActiveSet.empty dimension = ⟨[], List.nodup_nil⟩ := by
+  rfl
 
 variable {config : Config} {dimension : Dimension}
 
-def exploreRange : Interval32 where
+@[expose] def exploreRange : Interval32 where
   lower := .zero
   upper := Binary32.one
   lowerFinite := by decide
@@ -88,7 +92,7 @@ def exploreRange : Interval32 where
 
 abbrev ExploreRate := Bounded32 exploreRange
 
-def ExploreRate.never : ExploreRate := Bounded32.project exploreRange .zero
+@[expose] def ExploreRate.never : ExploreRate := Bounded32.project exploreRange .zero
 
 def ExploreRate.project (raw : Binary32) : ExploreRate := Bounded32.project exploreRange raw
 
@@ -113,47 +117,47 @@ open SwiftTd (ActiveSet swapRemove TdStep)
 
 variable {config : Config} {dimension : Dimension}
 
-def writeZ (state : NumericState config dimension) (idx : FeatIdx dimension) (word : Binary32) :
+@[expose] def writeZ (state : NumericState config dimension) (idx : FeatIdx dimension) (word : Binary32) :
     NumericState config dimension :=
   { state with transient := { state.transient with
       z := state.transient.z.set idx.val ⟨word⟩ idx.isLt } }
 
-def writeZDelta (state : NumericState config dimension) (idx : FeatIdx dimension)
+@[expose] def writeZDelta (state : NumericState config dimension) (idx : FeatIdx dimension)
     (word : Binary32) : NumericState config dimension :=
   { state with transient := { state.transient with
       zDelta := state.transient.zDelta.set idx.val ⟨word⟩ idx.isLt } }
 
-def writeZBar (state : NumericState config dimension) (idx : FeatIdx dimension)
+@[expose] def writeZBar (state : NumericState config dimension) (idx : FeatIdx dimension)
     (word : Binary32) : NumericState config dimension :=
   { state with transient := { state.transient with
       zBar := state.transient.zBar.set idx.val ⟨word⟩ idx.isLt } }
 
-def writeLastAlpha (state : NumericState config dimension) (idx : FeatIdx dimension)
+@[expose] def writeLastAlpha (state : NumericState config dimension) (idx : FeatIdx dimension)
     (word : Binary32) : NumericState config dimension :=
   { state with transient := { state.transient with
       lastAlpha := state.transient.lastAlpha.set idx.val ⟨word⟩ idx.isLt } }
 
-def writeDeltaWeight (state : NumericState config dimension) (idx : FeatIdx dimension)
+@[expose] def writeDeltaWeight (state : NumericState config dimension) (idx : FeatIdx dimension)
     (word : Binary32) : NumericState config dimension :=
   { state with transient := { state.transient with
       deltaWeight := state.transient.deltaWeight.set idx.val ⟨word⟩ idx.isLt } }
 
-def writeH (state : NumericState config dimension) (idx : FeatIdx dimension) (word : Binary32) :
+@[expose] def writeH (state : NumericState config dimension) (idx : FeatIdx dimension) (word : Binary32) :
     NumericState config dimension :=
   { state with transient := { state.transient with
       h := state.transient.h.set idx.val ⟨word⟩ idx.isLt } }
 
-def writeHOld (state : NumericState config dimension) (idx : FeatIdx dimension)
+@[expose] def writeHOld (state : NumericState config dimension) (idx : FeatIdx dimension)
     (word : Binary32) : NumericState config dimension :=
   { state with transient := { state.transient with
       hOld := state.transient.hOld.set idx.val ⟨word⟩ idx.isLt } }
 
-def writeHTemp (state : NumericState config dimension) (idx : FeatIdx dimension)
+@[expose] def writeHTemp (state : NumericState config dimension) (idx : FeatIdx dimension)
     (word : Binary32) : NumericState config dimension :=
   { state with transient := { state.transient with
       hTemp := state.transient.hTemp.set idx.val ⟨word⟩ idx.isLt } }
 
-def writeP (state : NumericState config dimension) (idx : FeatIdx dimension) (word : Binary32) :
+@[expose] def writeP (state : NumericState config dimension) (idx : FeatIdx dimension) (word : Binary32) :
     NumericState config dimension :=
   { state with transient := { state.transient with
       p := state.transient.p.set idx.val ⟨word⟩ idx.isLt } }
@@ -166,7 +170,7 @@ theorem anchor_stepSize (state : NumericState config dimension) (idx : FeatIdx d
   · exact state.stepSize_eq idx
   · rfl
 
-def clearFeatureRegisters (state : NumericState config dimension) (idx : FeatIdx dimension) :
+@[expose] def clearFeatureRegisters (state : NumericState config dimension) (idx : FeatIdx dimension) :
     NumericState config dimension :=
   let state := state.writeZ idx .zero
   let state := state.writeP idx .zero
@@ -178,12 +182,12 @@ def clearFeatureRegisters (state : NumericState config dimension) (idx : FeatIdx
   let state := state.writeHTemp idx .zero
   state.writeLastAlpha idx .zero
 
-def removeEligibleAt (state : NumericState config dimension) (pos : Nat)
+@[expose] def removeEligibleAt (state : NumericState config dimension) (pos : Nat)
     (inRange : pos < state.transient.eligible.size) : NumericState config dimension :=
   { state with transient := { state.transient with
       eligible := swapRemove state.transient.eligible pos inRange } }
 
-def clearTransientCosted (state : NumericState config dimension) :
+@[expose] def clearTransientCosted (state : NumericState config dimension) :
     Costed (NumericState config dimension) := do
   let zero ← TransientState.zeroCosted dimension
   Costed.pure { state with transient := zero }
@@ -194,9 +198,9 @@ def clearTransient (state : NumericState config dimension) : NumericState config
 theorem clearTransient_def (state : NumericState config dimension) :
     state.clearTransient = { state with transient := TransientState.zero dimension } := by
   simp only [clearTransient, clearTransientCosted, Costed.bind_val, Costed.pure_val,
-    TransientState.zero]
+    TransientState.zeroCosted_val]
 
-def releaseEligibleCosted (state : NumericState config dimension) :
+@[expose] def releaseEligibleCosted (state : NumericState config dimension) :
     Costed (NumericState config dimension) := do
   let cleared ← Costed.foldlArray
     (fun next idx => Costed.op .clearRegisters (next.clearFeatureRegisters idx)) state
@@ -220,19 +224,25 @@ theorem releaseEligible_def (state : NumericState config dimension) :
     simp only [Costed.foldlArray_val, Costed.op_val]
   rw [h]
 
-def linearPredictionCosted (state : NumericState config dimension)
+@[expose] def linearPredictionCosted (state : NumericState config dimension)
     (features : ActiveSet dimension) : Costed Binary32 :=
   Binary32.sumMapCosted .sumTerm .zero features.indices fun idx =>
     Costed.pure (state.weights.get idx).value
 
-def linearPrediction (state : NumericState config dimension) (features : ActiveSet dimension) :
+@[expose] def linearPrediction (state : NumericState config dimension) (features : ActiveSet dimension) :
     Binary32 :=
   (state.linearPredictionCosted features).val
+
+theorem linearPredictionCosted_val (state : NumericState config dimension)
+    (features : ActiveSet dimension) :
+    (state.linearPredictionCosted features).val = state.linearPrediction features := by
+  rfl
 
 theorem linearPrediction_def (state : NumericState config dimension)
     (features : ActiveSet dimension) :
     state.linearPrediction features =
-      Binary32.sumMap .zero features.indices (fun idx => (state.weights.get idx).value) := rfl
+      Binary32.sumMap .zero features.indices (fun idx => (state.weights.get idx).value) := by
+  rfl
 
 theorem linearPrediction_eq_sumFrom (state : NumericState config dimension)
     (features : ActiveSet dimension) :
@@ -240,17 +250,23 @@ theorem linearPrediction_eq_sumFrom (state : NumericState config dimension)
       (features.indices.map fun idx => (state.weights.get idx).value) := by
   simp only [linearPrediction_def, Binary32.sumMap_eq]
 
-def predictCosted (state : NumericState config dimension) (features : ActiveSet dimension) :
+@[expose] def predictCosted (state : NumericState config dimension) (features : ActiveSet dimension) :
     Costed Binary32 :=
   state.linearPredictionCosted features
 
-def predict (state : NumericState config dimension) (features : ActiveSet dimension) : Binary32 :=
+@[expose] def predict (state : NumericState config dimension) (features : ActiveSet dimension) : Binary32 :=
   (state.predictCosted features).val
 
-theorem predict_def (state : NumericState config dimension) (features : ActiveSet dimension) :
-    state.predict features = state.linearPrediction features := rfl
+theorem predictCosted_val (state : NumericState config dimension)
+    (features : ActiveSet dimension) :
+    (state.predictCosted features).val = state.predict features := by
+  rfl
 
-def firstLoopElement (state : NumericState config dimension) (idx : FeatIdx dimension)
+theorem predict_def (state : NumericState config dimension) (features : ActiveSet dimension) :
+    state.predict features = state.linearPrediction features := by
+  rfl
+
+@[expose] def firstLoopElement (state : NumericState config dimension) (idx : FeatIdx dimension)
     (delta vDelta traceDecay : Binary32) : NumericState config dimension × Bool :=
   let dw := (delta.mul (state.transient.z.get idx).value).sub
     ((state.transient.zDelta.get idx).value.mul vDelta)
@@ -326,7 +342,7 @@ theorem firstLoopElement_eq (state : NumericState config dimension) (idx : FeatI
         z.lessOrEqual ((state.transient.lastAlpha.get idx).value.mul config.epsilon)) := by
   simp only [firstLoopElement, anchor_stepSize, LogStepSize.alphaAfter_self, writeBetaValue]
 
-def learnFirstLoopGoCosted (config : Config) (delta vDelta traceDecay : Binary32) :
+@[expose] def learnFirstLoopGoCosted (config : Config) (delta vDelta traceDecay : Binary32) :
     NumericState config dimension → Array (FeatIdx dimension) → Nat →
       Costed (NumericState config dimension)
   | state, work, pos =>
@@ -372,7 +388,7 @@ theorem learnFirstLoopGo_def (config : Config) (delta vDelta traceDecay : Binary
     split <;> simp only [Costed.charge_val] <;> rfl
   · simp only [Costed.charge_val, Costed.op_val]
 
-def learnFirstLoopCosted (config : Config) (state : NumericState config dimension)
+@[expose] def learnFirstLoopCosted (config : Config) (state : NumericState config dimension)
     (delta vDelta traceDecay : Binary32) : Costed (NumericState config dimension) :=
   let work := state.transient.eligible
   let state := { state with transient := { state.transient with eligible := #[] } }
@@ -390,7 +406,7 @@ theorem learnFirstLoop_def (config : Config) (state : NumericState config dimens
       learnFirstLoopGo config delta vDelta traceDecay state work 0 := by
   simp only [learnFirstLoop, learnFirstLoopCosted, Costed.charge_val, learnFirstLoopGo]
 
-def secondLoopElementAt (overshoot : Bool) (scale oneSubT alpha : Binary32)
+@[expose] def secondLoopElementAt (overshoot : Bool) (scale oneSubT alpha : Binary32)
     (state : NumericState config dimension) (vDelta : Binary32) (idx : FeatIdx dimension) :
     NumericState config dimension × Binary32 :=
   let eligible := if (state.transient.z.get idx).value.isZero then
@@ -424,7 +440,7 @@ def secondLoopElementAt (overshoot : Bool) (scale oneSubT alpha : Binary32)
         (LogStepSize.project next.rails ((next.beta.get idx).value.add next.rails.decay))
     | false => next, vDelta)
 
-def secondLoopElement (config : Config) (overshoot : Bool) (e t : Binary32)
+@[expose] def secondLoopElement (config : Config) (overshoot : Bool) (e t : Binary32)
     (state : NumericState config dimension) (vDelta : Binary32) (idx : FeatIdx dimension) :
     NumericState config dimension × Binary32 :=
   secondLoopElementAt overshoot (config.eta.div e) (Binary32.one.sub t)
@@ -438,8 +454,6 @@ theorem secondLoopElementAt_alpha (overshoot : Bool) (scale oneSubT alpha : Bina
   have distinct : idx.val ≠ other.val := fun same => different (Fin.ext same)
   have read : ∀ {α : Type} (values : Vector α dimension.capacity),
       values.get other = values[other.val] := fun _ => rfl
-  unfold LogStepSize.alpha
-  congr 1
   cases overshoot
   · rfl
   · simp only [secondLoopElementAt, writeBetaValue, read,
@@ -450,7 +464,7 @@ theorem stepSizes_eq (state : NumericState config dimension)
     indices.map state.stepSize = indices.map fun idx => (state.beta.get idx).alpha :=
   List.map_congr_left fun idx _ => state.stepSize_eq idx
 
-def learnSecondLoopGoCosted (overshoot : Bool) (scale oneSubT : Binary32) :
+@[expose] def learnSecondLoopGoCosted (overshoot : Bool) (scale oneSubT : Binary32) :
     List (FeatIdx dimension) → List Binary32 → NumericState config dimension → Binary32 →
       Costed (NumericState config dimension × Binary32)
   | idx :: indices, alpha :: alphas, state, vDelta =>
@@ -512,7 +526,7 @@ theorem learnSecondLoopGo_eq_foldl (config : Config) (overshoot : Bool) (e t : B
             (fun (state, vDelta) idx => secondLoopElement config overshoot e t state vDelta idx)
             (state, vDelta) := rfl
 
-def learnSecondLoopCosted (config : Config) (state : NumericState config dimension)
+@[expose] def learnSecondLoopCosted (config : Config) (state : NumericState config dimension)
     (features : ActiveSet dimension) (vDelta : Binary32) :
     Costed (NumericState config dimension × Binary32) := do
   let alphas ← Costed.map (fun idx => Costed.op .read (state.stepSize idx)) features.indices
@@ -528,6 +542,12 @@ def learnSecondLoop (config : Config) (state : NumericState config dimension)
     (features : ActiveSet dimension) (vDelta : Binary32) :
     NumericState config dimension × Binary32 :=
   (state.learnSecondLoopCosted config features vDelta).val
+
+theorem learnSecondLoopCosted_val (config : Config) (state : NumericState config dimension)
+    (features : ActiveSet dimension) (vDelta : Binary32) :
+    (state.learnSecondLoopCosted config features vDelta).val =
+      state.learnSecondLoop config features vDelta := by
+  rfl
 
 theorem learnSecondLoop_def (config : Config) (state : NumericState config dimension)
     (features : ActiveSet dimension) (vDelta : Binary32) :
@@ -559,7 +579,7 @@ theorem learnSecondLoop_eq_sumFrom (config : Config) (state : NumericState confi
   simp only [learnSecondLoop_def, Binary32.sumMap_eq, stepSizes_eq]
   exact learnSecondLoopGo_eq_foldl config _ _ _ features.indices features.nodup state vDelta
 
-def stepCosted (config : Config) (state : NumericState config dimension)
+@[expose] def stepCosted (config : Config) (state : NumericState config dimension)
     (features : ActiveSet dimension) (reward : Binary32) :
     Costed (NumericState config dimension × TdStep) := do
   let v ← state.linearPredictionCosted features
@@ -574,6 +594,11 @@ def step (config : Config) (state : NumericState config dimension) (features : A
     (reward : Binary32) : NumericState config dimension × TdStep :=
   (state.stepCosted config features reward).val
 
+theorem stepCosted_val (config : Config) (state : NumericState config dimension)
+    (features : ActiveSet dimension) (reward : Binary32) :
+    (state.stepCosted config features reward).val = state.step config features reward := by
+  rfl
+
 theorem step_def (config : Config) (state : NumericState config dimension)
     (features : ActiveSet dimension) (reward : Binary32) :
     state.step config features reward =
@@ -587,7 +612,7 @@ theorem step_def (config : Config) (state : NumericState config dimension)
   simp only [step, stepCosted, Costed.bind_val, Costed.op_val, linearPrediction, learnFirstLoop,
     learnSecondLoop]
 
-def beginTrajectoryCosted (config : Config) (state : NumericState config dimension)
+@[expose] def beginTrajectoryCosted (config : Config) (state : NumericState config dimension)
     (features : ActiveSet dimension) : Costed (NumericState config dimension) := do
   let state ← state.clearTransientCosted
   let v ← state.predictCosted features
@@ -608,7 +633,7 @@ theorem beginTrajectory_def (config : Config) (state : NumericState config dimen
   simp only [beginTrajectory, beginTrajectoryCosted, Costed.bind_val, Costed.op_val,
     clearTransient, predict, learnSecondLoop]
 
-def terminalStepCosted (config : Config) (state : NumericState config dimension)
+@[expose] def terminalStepCosted (config : Config) (state : NumericState config dimension)
     (target : Binary32) : Costed (NumericState config dimension × Binary32) := do
   let delta := target.sub state.transient.vOld
   let state ← state.learnFirstLoopCosted config delta state.transient.vDelta
@@ -630,7 +655,7 @@ theorem terminalStep_def (config : Config) (state : NumericState config dimensio
   simp only [terminalStep, terminalStepCosted, Costed.bind_val, Costed.op_val, learnFirstLoop,
     clearTransient]
 
-def planWeightsGoCosted (scale delta : Binary32) :
+@[expose] def planWeightsGoCosted (scale delta : Binary32) :
     List (FeatIdx dimension) → List Binary32 → NumericState config dimension →
       Costed (NumericState config dimension)
   | idx :: indices, alpha :: alphas, state =>
@@ -668,7 +693,7 @@ theorem planWeightsGo_eq_foldl (scale delta : Binary32) (indices : List (FeatIdx
     exact ih (state.writeWeight idx
       ((state.weights.get idx).value.add ((scale.mul (state.beta.get idx).alpha).mul delta)))
 
-def planStepCosted (config : Config) (state : NumericState config dimension)
+@[expose] def planStepCosted (config : Config) (state : NumericState config dimension)
     (features : ActiveSet dimension) (target : Binary32) :
     Costed (NumericState config dimension × Binary32) := do
   let v ← state.predictCosted features
@@ -685,6 +710,11 @@ def planStep (config : Config) (state : NumericState config dimension)
     (features : ActiveSet dimension) (target : Binary32) :
     NumericState config dimension × Binary32 :=
   (state.planStepCosted config features target).val
+
+theorem planStepCosted_val (config : Config) (state : NumericState config dimension)
+    (features : ActiveSet dimension) (target : Binary32) :
+    (state.planStepCosted config features target).val = state.planStep config features target := by
+  rfl
 
 theorem planStep_def (config : Config) (state : NumericState config dimension)
     (features : ActiveSet dimension) (target : Binary32) :
@@ -722,7 +752,7 @@ theorem planStep_eq_foldl (config : Config) (state : NumericState config dimensi
         (state, delta) := by
   simp only [planStep_def, stepSizes_eq, planWeightsGo_eq_foldl]
 
-def retireIndexCosted (state : NumericState config dimension) (idx : FeatIdx dimension) :
+@[expose] def retireIndexCosted (state : NumericState config dimension) (idx : FeatIdx dimension) :
     Costed (NumericState config dimension) :=
   Costed.bind (Costed.findIdx? state.transient.eligible
     fun entry => Costed.op .compare (entry == idx)) fun found =>
@@ -759,6 +789,9 @@ theorem retireIndex_def (state : NumericState config dimension) (idx : FeatIdx d
   rcases found with ⟨opt, hopt⟩
   dsimp only at hfind ⊢
   subst hfind
+  apply congrArg (fun s : NumericState config dimension =>
+    ((s.clearFeatureRegisters idx).writeWeight idx .zero).writeBetaValue idx
+      ((s.clearFeatureRegisters idx).writeWeight idx .zero).rails.initial)
   split <;> rfl
 
 def meanAlpha (state : NumericState config dimension) : Binary32 :=
@@ -772,7 +805,12 @@ def activeAlpha (state : NumericState config dimension) : Binary32 :=
       (state.transient.eligible.toList.map fun idx => (state.beta.get idx).alpha)).div
       (Binary32.ofUInt64 state.transient.eligible.size.toUInt64)
 
-def normalizedStepSizeSumCosted (state : NumericState config dimension) :
+theorem activeAlpha_empty (state : NumericState config dimension)
+    (empty : state.transient.eligible = #[]) :
+    state.activeAlpha = .zero := by
+  simp [activeAlpha, empty]
+
+@[expose] def normalizedStepSizeSumCosted (state : NumericState config dimension) :
     Costed (Binary32 × Nat) :=
   if state.transient.eligible.isEmpty then Costed.op .normalizedOpen (.zero, 0)
   else do
@@ -787,6 +825,10 @@ def normalizedStepSizeSumCosted (state : NumericState config dimension) :
 
 def normalizedStepSizeSum (state : NumericState config dimension) : Binary32 × Nat :=
   state.normalizedStepSizeSumCosted.val
+
+theorem normalizedStepSizeSumCosted_val (state : NumericState config dimension) :
+    state.normalizedStepSizeSumCosted.val = state.normalizedStepSizeSum := by
+  rfl
 
 theorem normalizedStepSizeSum_def (state : NumericState config dimension) :
     state.normalizedStepSizeSum =
@@ -807,7 +849,7 @@ def initialNormalizedStepSize (config : Config) (state : NumericState config dim
   let span := state.rails.range.upper.sub lo
   ((Portable.ln config.alphaInitial).sub lo).div span
 
-def eligibleCount (state : NumericState config dimension) : Nat := state.transient.eligible.size
+@[expose] def eligibleCount (state : NumericState config dimension) : Nat := state.transient.eligible.size
 
 def checksumMultiplier : UInt64 := 0x00000100000001b3
 
@@ -835,7 +877,7 @@ inductive Entry (dimension : Dimension) where
   | clear
   | release
 
-def Entry.applyCosted (entry : Entry dimension) (state : NumericState config dimension) :
+@[expose] def Entry.applyCosted (entry : Entry dimension) (state : NumericState config dimension) :
     Costed (NumericState config dimension) :=
   match entry with
   | .first delta vDelta decay => state.learnFirstLoopCosted config delta vDelta decay
@@ -860,6 +902,10 @@ def Entry.apply (entry : Entry dimension) (state : NumericState config dimension
     NumericState config dimension :=
   (entry.applyCosted state).val
 
+theorem Entry.applyCosted_val (entry : Entry dimension) (state : NumericState config dimension) :
+    (entry.applyCosted state).val = entry.apply state := by
+  rfl
+
 theorem Entry.apply_def (entry : Entry dimension) (state : NumericState config dimension) :
     entry.apply state =
       match entry with
@@ -883,13 +929,13 @@ theorem Entry.apply_plan (features : ActiveSet dimension) (target : Binary32)
     (Entry.plan features target).apply state = (state.planStep config features target).1 := by
   simp only [Entry.apply_def]
 
-def nextReady (entry : Entry dimension) (before : Bool) : Bool :=
+@[expose] def nextReady (entry : Entry dimension) (before : Bool) : Bool :=
   match entry with
   | .first .. | .terminal .. | .clear | .release => true
   | .second .. | .step .. | .beginTrajectory .. => false
   | .plan .. | .retire .. => before
 
-@[reducible] def Permitted (entry : Entry dimension) (ready : Bool) : Prop :=
+@[expose, reducible] def Permitted (entry : Entry dimension) (ready : Bool) : Prop :=
   match entry with
   | .second .. => ready = true
   | _ => True

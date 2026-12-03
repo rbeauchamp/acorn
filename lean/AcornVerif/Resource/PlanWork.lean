@@ -1,6 +1,6 @@
 module
 
-public import Acorn.Planning
+public import AcornPrimitives.Planning
 public import AcornVerif.CurrentLearner
 public import AcornVerif.Resource.ModelWork
 

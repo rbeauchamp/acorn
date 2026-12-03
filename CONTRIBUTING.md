@@ -250,6 +250,9 @@ proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
   (`scripts/`, `lean/lakefile.lean`, `lean/lean-toolchain`,
   `lean/lake-manifest.json`, `packages/acorn-contracts-exec/`,
   `packages/acorn-contracts-verif/`, `packages/acorn-worlds/`,
+  `packages/acorn-primitives/lakefile.toml`,
+  `packages/acorn-primitives/lean-toolchain`,
+  `packages/acorn-primitives/lake-manifest.json`,
   `lean/AcornTools/`, `lean/AcornTools.lean`,
   `lean/Bootstrap.lean`, `lean/os/`,
   `.no-mistakes.yaml`, `.no-comments.json`, `comment-ratchet.json`,
@@ -692,7 +695,7 @@ maintainer triage to record clearance before blind referee assignment).
   evidence, acceptance evidence, a source of theorem thresholds or bounds, or a
   substitute for formal proofs or Stage-2 blind certification. Where a
   candidate builds on or compares against an existing Acorn learner (such as
-  `Acorn.SwiftTd`), either obtain explicit owner authorization on the tracking
+  `AcornPrimitives.SwiftTd`), either obtain explicit owner authorization on the tracking
   issue before running that comparator in Phase-0
   ([What counts as a run](#what-counts-as-a-run),
   [Running a program](#running-a-program)) or run the pre-registered comparator

@@ -481,8 +481,7 @@ theorem step_eq (controller : Controller cfg dimension actions) (features : Acti
       controller.creditStep features action ((controller.predictAll features).get action)
         ((reward.add (cfg.rule.gamma.mul ((controller.predictAll features).get action))).sub
           controller.vOld) (cfg.rule.gamma.mul cfg.lambda) := by
-  simp only [Controller.step_def, Controller.valuesStep_def]
-  rfl
+  simp only [Controller.step_def, Controller.valuesStep_def, Controller.traceDecay_def]
 
 theorem retire_row (controller : Controller cfg dimension actions) (feature : FeatIdx dimension)
     (row : Fin actions) :
@@ -630,6 +629,12 @@ def chain (criterion : Criterion) : Nat → Binary32
 set_option maxRecDepth 100000 in
 theorem rails_initial_value (criterion : Criterion) :
     (StepSizeRails.ofConfig (criterion.config .control)).initial.value = logStepWord := by
+  have hval := (StepSizeRails.ofConfig (criterion.config .control)).initial_value
+  have hlo := (StepSizeRails.ofConfig (criterion.config .control)).lowerIdentity
+  have hhi := (StepSizeRails.ofConfig (criterion.config .control)).upperIdentity
+  rw [hval]
+  unfold Interval32.saturate
+  rw [hlo, hhi]
   cases criterion <;> decide
 
 set_option maxRecDepth 100000 in
@@ -1068,8 +1073,7 @@ theorem quiet_beta (rails : StepSizeRails (criterion.config .control))
     (sameRails : rails = StepSizeRails.ofConfig (criterion.config .control))
     {zero : Binary32} (hz : zero.isZero = true) :
     (LogStepSize.project rails (logStepWord.add zero)).value = logStepWord := by
-  rw [logStep_add_zero hz, sameRails]
-  change (StepSizeRails.ofConfig (criterion.config .control)).range.saturate logStepWord = _
+  rw [logStep_add_zero hz, sameRails, LogStepSize.project_value]
   have legal := (StepSizeRails.ofConfig (criterion.config .control)).initial.legal
   rw [rails_initial_value] at legal
   exact Interval32.saturate_identity _ _ legal
@@ -1581,14 +1585,14 @@ structure CtrlQuiet (criterion : Criterion)
 
 theorem ctrlQuiet_initial :
     CtrlQuiet criterion (Controller.initial (criterion.config .control) dimension actions) [] := by
+  rw [Controller.initial_def]
   refine ⟨(by decide : Binary32.zero.isZero = true), (by decide : Binary32.zero.isZero = true), rfl,
     fun row => ?_⟩
-  have state : (Controller.initial (criterion.config .control) dimension actions).learners.get row =
+  have state : (Vector.ofFn (n := actions) fun _ =>
+      Managed.initial (criterion.config .control) dimension).get row =
       Managed.initial (criterion.config .control) dimension := by
-    change (Vector.ofFn fun _ => Managed.initial _ dimension).get row = _
     rw [vec_get, Vector.getElem_ofFn]
-  rw [state, show (Managed.initial (criterion.config .control) dimension).state =
-    NumericState.initial (criterion.config .control) dimension from rfl]
+  rw [state, Managed.initial_state]
   have cleared : ∀ slot, registers (NumericState.initial (criterion.config .control) dimension)
       slot = Vector.replicate 9 .zero := fun slot => (initial_core).1 slot (by
         change slot ∉ (TransientState.zero dimension).eligible
@@ -2416,7 +2420,7 @@ theorem finish_control (perStep : profile.credit = .perStep)
   by_cases frozen : profile.mode = .frozen
   · simp [frozen, PrimitiveControl.finish, TemporalControl.predictionView]
   · simp [frozen, PrimitiveControl.finish, TemporalControl.predictionView,
-      PrimitiveControl.creditStep, credit]
+      PrimitiveControl.creditStep_def, credit]
 
 theorem retire_closed (P : Controller (criterion.config .control) dimension
       interface.actions.word.toNat → Prop)
@@ -2430,19 +2434,18 @@ theorem retire_closed (P : Controller (criterion.config .control) dimension
   · have tested := agent.control.runtime.lifecycle.test_preserves
       agent.control.runtime.references.phase.free active (fun ensemble => P ensemble.control)
       (fun ensemble feature held => by
-        cases ensemble
+        rw [Ensemble.retire_def]
         exact closed _ feature held) holds
-    change P (((agent.control.runtime.lifecycle.test agent.control.runtime.references.phase.free
-      active).1.consumers.releaseAll _).control)
+    simp only [controlOf, FeatureRuntime.retire_consumers]
     have released : ∀ (units : List (Fin config.units.count))
         (ensemble : Ensemble interface.actions config criterion dimension interface.layout),
         (ensemble.releaseAll units).control = ensemble.control := by
       intro units
       induction units with
-      | nil => intro ensemble; rfl
+      | nil => intro ensemble; rw [Ensemble.releaseAll_nil]
       | cons unit rest ih =>
         intro ensemble
-        exact (ih _).trans rfl
+        rw [Ensemble.releaseAll_cons, ih, Ensemble.release_def]
     rw [released]
     exact tested
 
@@ -2504,8 +2507,8 @@ theorem quiet_rate (state : Agent interface profile config criterion dimension p
 theorem center_zero {reward : Binary32} (hr : reward.isZero = true) {rate : RewardRate}
     (hg : rate.value.isZero = true) : (criterion.center reward 1 rate).isZero = true := by
   cases criterion
-  · exact hr
-  · exact zeroWord_sub hr (finite_mul_zero (by decide) hg)
+  · rw [Criterion.center_discounted]; exact hr
+  · rw [Criterion.center_differential]; exact zeroWord_sub hr (finite_mul_zero (by decide) hg)
 
 theorem traced_frozen (frozen : profile.mode = .frozen) (perStep : profile.credit = .perStep)
     (order : StepOrder) :
@@ -2589,7 +2592,9 @@ theorem dormant_weight_rests (interface : Interface) (profile : FeatureProfile)
       (∀ step ∈ window criterion first.2 second.2, ¬step.Lays row slot) →
       (((controlOf second.1).learners.get row).state.weights.get slot).value.isZero = true := by
   intro start first second fits row slot unlaid
-  have cold : CtrlQuiet criterion (controlOf start) [] := ctrlQuiet_initial
+  have cold : CtrlQuiet criterion (controlOf start) [] := by
+    simp only [controlOf, start, Agent.initial, TemporalControl.initial, Ensemble.initial_def]
+    exact ctrlQuiet_initial
   by_cases frozen : profile.mode = .frozen
   · rw [traced_frozen frozen perStep order post first.1,
       traced_frozen frozen perStep order quiet start]

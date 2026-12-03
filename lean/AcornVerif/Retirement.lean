@@ -1,6 +1,6 @@
 module
 
-public import Acorn.FeatureLifecycle
+public import AcornPrimitives.FeatureLifecycle
 public import AcornContractsVerif.CurrentArithmetic
 public import Acorn.Handcrafted.FeatureProfile
 public import Mathlib.Tactic.NormNum
@@ -51,7 +51,7 @@ theorem run_balance : ∀ (inputs : List (Cycle actions config criterion dimensi
     have step := (input.prepare state).test_balance input.free input.active
     have later := run_balance rest ((input.prepare state).test input.free input.active).1
     have credit : (input.prepare state).progress.credit = state.progress.credit := by
-      simp only [Lifecycle.progress, Cycle.prepare, Lifecycle.advance, Representation.advance,
+      simp only [Cycle.prepare, Lifecycle.progress, Lifecycle.advance_progress,
         (Progress.advance_fields _).2.1]
     simp only [run, List.sum_cons, Nat.mul_add]
     rw [credit] at step
@@ -117,12 +117,11 @@ theorem countP_le_add {α : Type} (p q r : α → Bool) :
 theorem holds_count_le (assignment : Acorn.Features.Assignment config) :
     (List.finRange config.units.count).countP (fun unit => assignment.holds unit) ≤ 1 := by
   cases assignment with
-  | neutral => simp [Assignment.holds]
+  | neutral => simp [Assignment.holds_neutral]
   | selected held bonus =>
     have once := List.nodup_iff_count.mp (List.nodup_finRange config.units.count) held
     refine Nat.le_trans (Nat.le_of_eq (List.countP_congr fun unit _ => ?_)) once
-    change (held == unit) = true ↔ (unit == held) = true
-    rw [beq_iff_eq, beq_iff_eq]
+    rw [Assignment.holds_selected, beq_iff_eq, beq_iff_eq]
     exact eq_comm
 
 theorem heldCount_le_slots :
@@ -144,21 +143,25 @@ theorem heldCount_le (state : Lifecycle shape actions config criterion dimension
     heldCount state ≤ Acorn.FeatureConstants.skillCount := by
   have bound := heldCount_le_slots (criterion := criterion) state.consumers.skills.toList
   rw [Vector.length_toList] at bound
-  exact bound
+  have h : state.consumers.holds = fun unit =>
+      state.consumers.skills.toList.any (·.interest.held.holds unit) :=
+    funext fun unit => Ensemble.holds_def state.consumers unit
+  simpa only [heldCount, h] using bound
 
 theorem mature_le (state : Lifecycle shape actions config criterion dimension discounts)
     (free : Bool) :
-    matureCount state ≤ state.eligibleCount free + heldCount state :=
-  countP_le_add _ _ _ _ fun unit _ mature => by
+    matureCount state ≤ state.eligibleCount free + heldCount state := by
+  rw [Lifecycle.eligibleCount_def]
+  exact countP_le_add _ _ _ _ fun unit _ mature => by
     cases held : state.consumers.holds unit
     · left
-      simp [Lifecycle.eligible, mature, held]
+      simp [Lifecycle.eligible_def, mature, held]
     · exact Or.inr rfl
 
 theorem eligibleCount_le (state : Lifecycle shape actions config criterion dimension discounts)
     (free : Bool) : state.eligibleCount free ≤ config.units.count := by
   have := List.countP_le_length (p := state.eligible free) (l := List.finRange config.units.count)
-  simpa [Lifecycle.eligibleCount] using this
+  simpa [Lifecycle.eligibleCount_def] using this
 
 theorem run_counts_le : ∀ (inputs : List (Cycle actions config criterion dimension discounts))
     (state : Lifecycle shape actions config criterion dimension discounts),
@@ -246,20 +249,20 @@ theorem bornAfter_replace (τ : Nat)
   countP_le_succ _ _ unit _ (List.nodup_finRange _) (fun other _ different => by
     have distinct : unit.val ≠ other.val := fun same => different (Fin.ext same.symm)
     have kept := Progress.replace_other state.representation.progress unit other distinct
-    simp only [Lifecycle.progress, Lifecycle.replace, Representation.replace, kept])
+    simp only [Lifecycle.replace_progress, Lifecycle.progress, kept])
 
 theorem bornAfter_replaceDue (τ : Nat) (free : Bool) :
     ∀ (due : Nat) (state : Lifecycle shape actions config criterion dimension discounts),
       bornAfter τ (Lifecycle.replaceDue free due state).1 ≤
         bornAfter τ state + (Lifecycle.replaceDue free due state).2.length
-  | 0, _ => by simp [Lifecycle.replaceDue]
+  | 0, _ => by simp [Lifecycle.replaceDue_zero]
   | due + 1, state => by
     cases selected : state.candidate free with
-    | none => simp [Lifecycle.replaceDue, selected]
+    | none => simp [Lifecycle.replaceDue_succ, selected]
     | some unit =>
       have rest := bornAfter_replaceDue τ free due (state.replace unit)
       have one := bornAfter_replace τ state unit
-      simp only [Lifecycle.replaceDue, selected, List.length_cons]
+      simp only [Lifecycle.replaceDue_succ, selected, List.length_cons]
       omega
 
 theorem bornAfter_test (τ : Nat)
@@ -274,6 +277,7 @@ theorem bornAfter_test (τ : Nat)
   have := bornAfter_replaceDue τ free (config.tester.due accrued)
     ((state.score active).withCredit (config.tester.remainder accrued))
   rw [kept] at this
+  rw [Lifecycle.test_def]
   exact this
 
 theorem run_bornAfter (τ : Nat) : ∀
@@ -283,8 +287,8 @@ theorem run_bornAfter (τ : Nat) : ∀
   | [], _ => by simp [run]
   | input :: rest, state => by
     have prepared : bornAfter τ (input.prepare state) = bornAfter τ state := by
-      simp only [bornAfter, Lifecycle.progress, Cycle.prepare, Lifecycle.advance,
-        Representation.advance, (Progress.advance_fields _).1]
+      simp only [bornAfter, Cycle.prepare, Lifecycle.progress, Lifecycle.advance_progress,
+        (Progress.advance_fields _).1]
     have step := bornAfter_test τ (input.prepare state) input.free input.active
     have later := run_bornAfter τ rest ((input.prepare state).test input.free input.active).1
     simp only [run]
@@ -312,7 +316,7 @@ theorem run_clock : ∀ (inputs : List (Cycle actions config criterion dimension
   | input :: rest, state, room => by
     have advanced :
         (input.prepare state).progress.clock.toNat = state.progress.clock.toNat + 1 := by
-      simp only [Lifecycle.progress, Cycle.prepare, Lifecycle.advance, Representation.advance,
+      simp only [Cycle.prepare, Lifecycle.progress, Lifecycle.advance_progress,
         (Progress.advance_fields _).2.2, advanceClock_exact]
       simp only [List.length_cons, Lifecycle.progress] at room
       rw [Nat.min_eq_left (by omega)]
@@ -335,7 +339,7 @@ theorem run_immature (inputs : List (Cycle actions config criterion dimension di
   apply Nat.le_trans _ (run_young inputs state)
   apply List.countP_mono_left
   intro unit _ immature
-  simp [Lifecycle.mature] at immature
+  simp [Lifecycle.mature_def] at immature
   simp only [decide_eq_true_eq]
   omega
 

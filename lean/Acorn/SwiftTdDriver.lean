@@ -1,7 +1,7 @@
 module
 
 public import AcornContracts.Digits
-public import Acorn.SwiftTd
+public import AcornPrimitives.SwiftTd
 
 @[expose] public section
 

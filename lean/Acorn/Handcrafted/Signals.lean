@@ -3,7 +3,7 @@ module
 public import AcornContracts.FeatureConstants
 public import AcornContracts.Interface
 public import AcornContracts.Provenance
-public import Acorn.State
+public import AcornPrimitives.State
 
 @[expose] public section
 

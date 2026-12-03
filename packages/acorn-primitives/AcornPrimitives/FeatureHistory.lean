@@ -1,8 +1,8 @@
 module
 
-public import Acorn.Features
+public import AcornPrimitives.Features
 
-@[expose] public section
+public section
 
 namespace Acorn.Features
 
@@ -12,6 +12,9 @@ structure Event (config : Config) where
   deriving DecidableEq
 
 def maxClock : Nat := 2 ^ 64 - 1
+
+theorem maxClock_def : maxClock = 2 ^ 64 - 1 := by
+  rfl
 
 def advanceClock (clock : UInt64) : UInt64 := (min (clock.toNat + 1) maxClock).toUInt64
 
@@ -34,7 +37,7 @@ theorem advanceClock_saturated (clock : UInt64) (saturated : clock.toNat = maxCl
   rw [advanceClock_exact, saturated]
   omega
 
-def Event.admit (config : Config) (raw : UInt64 × UInt16) : Option (Event config) :=
+@[expose] def Event.admit (config : Config) (raw : UInt64 × UInt16) : Option (Event config) :=
   if h : raw.2.toNat < config.units.count then some ⟨raw.1, ⟨raw.2.toNat, h⟩⟩ else none
 
 def Event.words {config : Config} (event : Event config) : UInt64 × UInt16 :=
@@ -57,7 +60,7 @@ theorem Event.admit_words {config : Config} (raw : UInt64 × UInt16) (event : Ev
     simp [Event.words]
   · contradiction
 
-def utilityRange : Interval32 where
+@[expose] def utilityRange : Interval32 where
   lower := .zero
   upper := ⟨0x7f7fffff⟩
   lowerFinite := by decide
@@ -66,7 +69,7 @@ def utilityRange : Interval32 where
 
 abbrev Utility := Bounded32 utilityRange
 
-def Utility.zero : Utility := ⟨.zero, by decide⟩
+@[expose] def Utility.zero : Utility := ⟨.zero, by decide⟩
 
 def Utility.update (tester : Tester) (utility : Utility) (contribution : Binary32) : Utility :=
   Bounded32.project utilityRange
@@ -81,7 +84,7 @@ abbrev UnitWords := UInt64 × UInt64 × Binary32
 
 def UnitState.words (unit : UnitState) : UnitWords := (unit.origin, unit.birth, unit.utility.value)
 
-def UnitState.admit (raw : UnitWords) : Option UnitState :=
+@[expose] def UnitState.admit (raw : UnitWords) : Option UnitState :=
   (Bounded32.admit utilityRange raw.2.2).map fun utility => ⟨raw.1, raw.2.1, utility⟩
 
 theorem UnitState.words_roundtrip (unit : UnitState) : UnitState.admit unit.words = some unit := by
@@ -99,7 +102,7 @@ theorem UnitState.admit_words (raw : UnitWords) (unit : UnitState)
     cases admitted
     rw [UnitState.words, (Bounded32.admit_exact _ _ _ legal).1]
 
-def Recent {config : Config} (clock : UInt64) : Option (Event config) → Prop
+@[expose] def Recent {config : Config} (clock : UInt64) : Option (Event config) → Prop
   | none => True
   | some event => event.step.toNat ≤ clock.toNat
 
@@ -123,10 +126,17 @@ structure Progress (config : Config) where
   born : ∀ unit : Fin config.units.count, units[unit.val].birth.toNat ≤ clock.toNat
   recent : Recent clock last
 
-def Progress.initial (config : Config) : Progress config :=
+@[expose] def Progress.initial (config : Config) : Progress config :=
   ⟨0, initialStream config,
     Vector.ofFn fun unit => ⟨(initialOrigins config)[unit.val], 0, Utility.zero⟩,
     ⟨0, config.tester.positive⟩, 0, none, by simp, trivial⟩
+
+theorem Progress.initial_clock (config : Config) : (Progress.initial config).clock = 0 := by
+  rfl
+
+theorem Progress.initial_birth (config : Config) (unit : Fin config.units.count) :
+    (Progress.initial config).units[unit.val].birth = 0 := by
+  simp [Progress.initial]
 
 def Progress.advance {config : Config} (progress : Progress config) : Progress config :=
   { progress with
@@ -224,7 +234,7 @@ def lastWords {config : Config} : Option (Event config) → LastWords
   | none => (0, 0, 0)
   | some event => (1, event.words)
 
-def admitLast (config : Config) (raw : LastWords) : Option (Option (Event config)) :=
+@[expose] def admitLast (config : Config) (raw : LastWords) : Option (Option (Event config)) :=
   if raw = (0, 0, 0) then some none
   else if raw.1 = 1 then (Event.admit config raw.2).map some
   else none
@@ -269,6 +279,10 @@ def Progress.words {config : Config} (progress : Progress config) : ProgressWord
   ⟨progress.stream, progress.credit.val.toUInt32, progress.replaced, lastWords progress.last,
     progress.units.toList.map UnitState.words⟩
 
+theorem Progress.words_units_length {config : Config} (progress : Progress config) :
+    progress.words.units.length = config.units.count := by
+  simp [Progress.words]
+
 def Progress.admit (config : Config) (clock : UInt64) (raw : ProgressWords) :
     Option (Progress config) := do
   let units ← raw.units.mapM UnitState.admit
@@ -281,6 +295,17 @@ def Progress.admit (config : Config) (clock : UInt64) (raw : ProgressWords) :
         legal.1, legal.2⟩
     else none
   else none
+
+theorem Progress.admit_empty_units (config : Config) (clock stream : UInt64) (credit : UInt32)
+    (replaced : UInt64) (last : LastWords) :
+    Progress.admit config clock ⟨stream, credit, replaced, last, []⟩ = none := by
+  unfold Progress.admit
+  simp only [List.mapM_nil, Option.pure_def, bind, Option.bind]
+  cases admitLast config last with
+  | none => rfl
+  | some _ =>
+    have hpos : 0 ≠ config.units.count := Nat.ne_of_lt config.units.positive
+    simp [hpos]
 
 theorem units_words_roundtrip (units : List UnitState) :
     (units.map UnitState.words).mapM UnitState.admit = some units := by
@@ -355,16 +380,36 @@ theorem Progress.initial_origins (config : Config) :
   ext index bound
   simp [Progress.initial, Progress.origins]
 
-def Representation.initial (shape : PatchShape) (config : Config) : Representation shape config :=
+@[expose] def Representation.initial (shape : PatchShape) (config : Config) : Representation shape config :=
   ⟨Progress.initial config, Bank.initial shape config, by
-    rw [Progress.initial_origins] <;> rfl⟩
+    rw [Progress.initial_origins, Bank.initial_def]; rfl⟩
+
+theorem Representation.initial_progress (shape : PatchShape) (config : Config) :
+    (Representation.initial shape config).progress = Progress.initial config := by
+  rfl
 
 def Representation.restore (shape : PatchShape) {config : Config} (progress : Progress config) :
     Representation shape config := ⟨progress, Bank.build shape progress.origins progress.stream, rfl⟩
 
+theorem Representation.restore_def (shape : PatchShape) {config : Config}
+    (progress : Progress config) :
+    Representation.restore shape progress =
+      ⟨progress, Bank.build shape progress.origins progress.stream, rfl⟩ := by
+  rfl
+
 def Representation.advance {shape : PatchShape} {config : Config}
     (representation : Representation shape config) : Representation shape config :=
   ⟨representation.progress.advance, representation.bank, representation.identity⟩
+
+theorem Representation.advance_progress {shape : PatchShape} {config : Config}
+    (representation : Representation shape config) :
+    representation.advance.progress = representation.progress.advance := by
+  rfl
+
+theorem Representation.advance_bank {shape : PatchShape} {config : Config}
+    (representation : Representation shape config) :
+    representation.advance.bank = representation.bank := by
+  rfl
 
 def Representation.rescore {shape : PatchShape} {config : Config}
     (representation : Representation shape config)
@@ -373,16 +418,48 @@ def Representation.rescore {shape : PatchShape} {config : Config}
     rw [Progress.rescore_origins]
     exact representation.identity⟩
 
+theorem Representation.rescore_progress {shape : PatchShape} {config : Config}
+    (representation : Representation shape config)
+    (utility : Fin config.units.count → UnitState → Utility) :
+    (representation.rescore utility).progress = representation.progress.rescore utility := by
+  rfl
+
+theorem Representation.rescore_bank {shape : PatchShape} {config : Config}
+    (representation : Representation shape config)
+    (utility : Fin config.units.count → UnitState → Utility) :
+    (representation.rescore utility).bank = representation.bank := by
+  rfl
+
 def Representation.withCredit {shape : PatchShape} {config : Config}
     (representation : Representation shape config) (credit : Fin config.tester.period) :
     Representation shape config :=
   ⟨representation.progress.withCredit credit, representation.bank, representation.identity⟩
+
+theorem Representation.withCredit_progress {shape : PatchShape} {config : Config}
+    (representation : Representation shape config) (credit : Fin config.tester.period) :
+    (representation.withCredit credit).progress = representation.progress.withCredit credit := by
+  rfl
+
+theorem Representation.withCredit_bank {shape : PatchShape} {config : Config}
+    (representation : Representation shape config) (credit : Fin config.tester.period) :
+    (representation.withCredit credit).bank = representation.bank := by
+  rfl
 
 def Representation.replace {shape : PatchShape} {config : Config}
     (representation : Representation shape config) (unit : Fin config.units.count) :
     Representation shape config :=
   ⟨representation.progress.replace unit, representation.bank.replace unit, by
     rw [representation.identity, Bank.build_replace, Progress.replace_origins] <;> rfl⟩
+
+theorem Representation.replace_progress {shape : PatchShape} {config : Config}
+    (representation : Representation shape config) (unit : Fin config.units.count) :
+    (representation.replace unit).progress = representation.progress.replace unit := by
+  rfl
+
+theorem Representation.replace_bank {shape : PatchShape} {config : Config}
+    (representation : Representation shape config) (unit : Fin config.units.count) :
+    (representation.replace unit).bank = representation.bank.replace unit := by
+  rfl
 
 structure EncodingFrame (dimension : Dimension) {shape : PatchShape} {config : Config}
     (bank : Bank shape config) (words : List SensorWord) (patch : Patch shape) where
@@ -391,26 +468,33 @@ structure EncodingFrame (dimension : Dimension) {shape : PatchShape} {config : C
   active : SwiftTd.ActiveSet dimension
   fresh : active = encode dimension bank words patch
 
-def EncodingFrame.computeCosted (dimension : Dimension) {shape : PatchShape} {config : Config}
+@[expose] def EncodingFrame.computeCosted (dimension : Dimension) {shape : PatchShape} {config : Config}
     (bank : Bank shape config) (words : List SensorWord) (patch : Patch shape) :
     Costed (EncodingFrame dimension bank words patch) := do
   let units ← Costed.attach (bank.activationsCosted patch)
   let active ← Costed.attach (encodeWithCosted dimension config words units.val)
-  Costed.pure ⟨units.val, units.property, active.val, by
-    rw [active.property, units.property]
-    rfl⟩
+  Costed.pure ⟨units.val, units.property.trans (bank.activationsCosted_val patch), active.val, by
+    rw [active.property, units.property, bank.activationsCosted_val, encodeWithCosted_val,
+      encode_eq_encodeWith]⟩
 
 def EncodingFrame.compute (dimension : Dimension) {shape : PatchShape} {config : Config}
     (bank : Bank shape config) (words : List SensorWord) (patch : Patch shape) :
     EncodingFrame dimension bank words patch :=
   (EncodingFrame.computeCosted dimension bank words patch).val
 
+theorem EncodingFrame.computeCosted_val (dimension : Dimension) {shape : PatchShape} {config : Config}
+    (bank : Bank shape config) (words : List SensorWord) (patch : Patch shape) :
+    (EncodingFrame.computeCosted dimension bank words patch).val =
+      EncodingFrame.compute dimension bank words patch := by
+  rfl
+
 theorem EncodingFrame.compute_def (dimension : Dimension) {shape : PatchShape} {config : Config}
     (bank : Bank shape config) (words : List SensorWord) (patch : Patch shape) :
     EncodingFrame.compute dimension bank words patch =
       ⟨bank.activations patch, rfl,
-        encodeWith dimension config words (bank.activations patch), rfl⟩ := by
+        encodeWith dimension config words (bank.activations patch),
+        (encode_eq_encodeWith dimension bank words patch).symm⟩ := by
   simp only [EncodingFrame.compute, EncodingFrame.computeCosted, Costed.bind_val, Costed.pure_val,
-    Costed.attach_val, Bank.activations, encodeWith]
+    Costed.attach_val, Bank.activationsCosted_val, encodeWithCosted_val]
 
 end Acorn.Features

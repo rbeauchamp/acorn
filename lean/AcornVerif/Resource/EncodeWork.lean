@@ -242,7 +242,7 @@ theorem uniqueCosted_within (κ : Costs) (indices : List (FeatIdx dimension)) :
     have bound := fold_length indices (SwiftTd.ActiveSet.empty dimension)
     rw [← unique_order] at bound
     simpa [unique_def, UniqueBuilder.finish_def, SwiftTd.ActiveSet.empty, Acorn.Costed.foldl_val,
-      Acorn.Costed.op_val, UniqueBuilder.empty] using bound
+      Acorn.Costed.op_val, UniqueBuilder.emptyCosted_val, UniqueBuilder.empty_def] using bound
   unfold uniqueCosted
   refine Acorn.Costed.Within.mono
     (Acorn.Costed.bind_within (emptyCosted_within κ dimension)
@@ -291,7 +291,8 @@ theorem rawEncodeWithCosted_within (κ : Costs) (dimension : Dimension)
   refine Acorn.Costed.bind_within (tiledFeaturesCosted_within κ dimension config words) ?_
   refine Acorn.Costed.bind_within (imprintFeaturesCosted_within κ dimension config active) ?_
   exact (Acorn.Costed.append_within _ _ κ).mono
-    (Nat.le_of_eq (congrArg (Library.append.control (κ .visit)) tiledLength))
+    (Nat.le_of_eq (congrArg (Library.append.control (κ .visit))
+      (by rw [tiledFeaturesCosted_val]; exact tiledLength)))
 
 theorem encodeWithCosted_within (κ : Costs) (dimension : Dimension) (config : Features.Config)
     (words : List SensorWord) (active : Vector Bool config.units.count) :
@@ -303,7 +304,9 @@ theorem encodeWithCosted_within (κ : Costs) (dimension : Dimension) (config : F
   unfold encodeWithCosted
   refine Acorn.Costed.Within.mono
     (Acorn.Costed.bind_within (rawEncodeWithCosted_within κ dimension config words active)
-      (uniqueCosted_within κ (rawEncodeWith dimension config words active))) ?_
+      (by
+        rw [rawEncodeWithCosted_val]
+        exact uniqueCosted_within κ (rawEncodeWith dimension config words active))) ?_
   simp only [encodeBound, uniqueBound]
   omega
 

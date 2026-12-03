@@ -1,7 +1,7 @@
 module
 
 public import AcornContracts.FeatureConstants
-public import Acorn.FeatureRefresh
+public import AcornPrimitives.FeatureRefresh
 
 @[expose] public section
 

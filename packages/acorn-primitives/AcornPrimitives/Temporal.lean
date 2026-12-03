@@ -1,10 +1,10 @@
 module
 
-public import Acorn.Options
-public import Acorn.Control
-public import Acorn.FeatureReferences
+public import AcornPrimitives.Options
+public import AcornPrimitives.Control
+public import AcornPrimitives.FeatureReferences
 
-@[expose] public section
+public section
 
 namespace Acorn.Features
 
@@ -17,6 +17,13 @@ structure ValueFunction (criterion : Criterion) (dimension : Dimension) where
 def ValueFunction.nominal {criterion : Criterion} {dimension : Dimension}
     (value : ValueFunction criterion dimension) (features : SwiftTd.ActiveSet dimension) : Binary32 :=
   comparisonValue criterion (value.controller.snapshot (count := metaCount) features value.epsilon)
+
+theorem ValueFunction.nominal_def {criterion : Criterion} {dimension : Dimension}
+    (value : ValueFunction criterion dimension) (features : SwiftTd.ActiveSet dimension) :
+    value.nominal features =
+      comparisonValue criterion
+        (value.controller.snapshot (count := metaCount) features value.epsilon) := by
+  rfl
 
 structure EndEvent where
   slot : Fin Acorn.FeatureConstants.skillCount
@@ -46,10 +53,10 @@ structure CommittedRun (actions : Word.Count) (mode : Bool) where
   origin : Option (Fin Acorn.FeatureConstants.skillCount × OptionActivation mode)
   pending : origin.isSome → 0 < run.remaining.val
 
-def CommittedRun.bare {mode : Bool} (run : ExploratoryRun actions) : CommittedRun actions mode :=
+@[expose] def CommittedRun.bare {mode : Bool} (run : ExploratoryRun actions) : CommittedRun actions mode :=
   ⟨run, none, by simp⟩
 
-def Occupancy.afterOption {mode : Bool} (slot : Fin Acorn.FeatureConstants.skillCount)
+@[expose] def Occupancy.afterOption {mode : Bool} (slot : Fin Acorn.FeatureConstants.skillCount)
     (activation : OptionActivation mode) (run : Option (ExploratoryRun actions)) :
     Occupancy (OptionActivation mode) (CommittedRun actions mode) :=
   match run with
@@ -58,13 +65,13 @@ def Occupancy.afterOption {mode : Bool} (slot : Fin Acorn.FeatureConstants.skill
     else .option slot activation
   | none => .option slot activation
 
-def Occupancy.afterPrimitive {mode : Bool} (run : Option (ExploratoryRun actions)) :
+@[expose] def Occupancy.afterPrimitive {mode : Bool} (run : Option (ExploratoryRun actions)) :
     Occupancy (OptionActivation mode) (CommittedRun actions mode) :=
   match run with
   | some run => if 0 < run.remaining.val then .exploring (.bare run) else .idle
   | none => .idle
 
-def Occupancy.executing {mode : Bool} :
+@[expose] def Occupancy.executing {mode : Bool} :
     Occupancy (OptionActivation mode) (CommittedRun actions mode) →
       Option (Fin Acorn.FeatureConstants.skillCount)
   | .option slot _ => some slot
@@ -82,7 +89,8 @@ theorem Occupancy.afterOption_executing {mode : Bool} (slot : Fin Acorn.FeatureC
 
 theorem CommittedRun.bare_executing {mode : Bool} (run : ExploratoryRun actions) :
     (Occupancy.exploring (CommittedRun.bare (mode := mode) run) :
-      Occupancy (OptionActivation mode) (CommittedRun actions mode)).executing = none := rfl
+      Occupancy (OptionActivation mode) (CommittedRun actions mode)).executing = none := by
+  rfl
 
 theorem Occupancy.afterPrimitive_executing {mode : Bool}
     (run : Option (ExploratoryRun actions)) :
@@ -93,7 +101,7 @@ theorem Occupancy.afterPrimitive_executing {mode : Bool}
     by_cases left : 0 < run.remaining.val <;>
       simp [Occupancy.afterPrimitive, Occupancy.executing, CommittedRun.bare, left]
 
-def TemporalDecision.own (decision : TemporalDecision actions) : Bool :=
+@[expose] def TemporalDecision.own (decision : TemporalDecision actions) : Bool :=
   match decision.source with | .option _ => false | .primitive | .explorationStart | .explorationContinuation => true
 
 structure OptionModelOps (criterion : Criterion) (dimension : Dimension) where
@@ -128,7 +136,7 @@ structure EndingPayload (mode : Bool) where
 
 variable {mode : Bool}
 
-def Skill.beginTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
+@[expose] def Skill.beginTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (skill : Skill actions config criterion dimension discounts) (models : OptionModelOps criterion dimension)
     (features : SwiftTd.ActiveSet dimension) (potential : Potential) (learning : Bool) (rate : ConsumerRate) :
@@ -143,7 +151,7 @@ def Skill.beginTemporalCosted {config : Config} {criterion : Criterion} {dimensi
     fun _ => Costed.pure begun.1
   Costed.pure (skill, begun.2)
 
-def Skill.beginTemporal {config : Config} {criterion : Criterion} {dimension : Dimension}
+@[expose] def Skill.beginTemporal {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (skill : Skill actions config criterion dimension discounts) (models : OptionModelOps criterion dimension)
     (features : SwiftTd.ActiveSet dimension) (potential : Potential) (learning : Bool) (rate : ConsumerRate) :
@@ -159,8 +167,8 @@ theorem Skill.beginTemporal_def {config : Config} {criterion : Criterion} {dimen
       let skill := if learning then { begun.1 with model := (models.begin begun.1.model features).val }
         else begun.1
       (skill, begun.2) := by
-  unfold Skill.beginTemporal Skill.beginTemporalCosted Skill.beginOption
-  rw [Costed.bind_val, Costed.bind_val, Costed.pure_val, Costed.ite_val]
+  unfold Skill.beginTemporal Skill.beginTemporalCosted
+  rw [Costed.bind_val, Costed.bind_val, Costed.pure_val, Costed.ite_val, Skill.beginOptionCosted_val]
   cases learning <;>
     simp only [↓reduceIte, Bool.false_eq_true, ← Costed.bind_eq, Costed.bind_val, Costed.pure_val]
 
@@ -176,7 +184,7 @@ theorem Skill.beginTemporal_policy {config : Config} {criterion : Criterion} {di
   rw [Skill.beginTemporal_def]
   cases learning <;> exact skill.begin_policy features potential _ rate
 
-def Skill.stepTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
+@[expose] def Skill.stepTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (skill : Skill actions config criterion dimension discounts) (models : OptionModelOps criterion dimension)
     (activation : OptionActivation mode) (next : OptionContinuation actions dimension activation)
@@ -211,11 +219,12 @@ theorem Skill.stepTemporal_eq {config : Config} {criterion : Criterion} {dimensi
         { result.1 with model := (models.step result.1.model next.features activation.age reward).val }
         else result.1
       (skill, result.2) := by
-  unfold Skill.stepTemporal Skill.stepTemporalCosted Skill.optionStep
+  unfold Skill.stepTemporal Skill.stepTemporalCosted
   rw [← Costed.bind_eq, Costed.bind_val, Costed.ite_val]
-  split <;> simp only [← Costed.bind_eq, Costed.bind_val, Costed.pure_val]
+  split <;>
+    simp only [← Costed.bind_eq, Costed.bind_val, Costed.pure_val, Skill.optionStepCosted_val]
 
-def Skill.creditTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
+@[expose] def Skill.creditTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (skill : Skill actions config criterion dimension discounts) (models : OptionModelOps criterion dimension)
     (activation : OptionActivation mode) (next : OptionContinuation actions dimension activation)
@@ -247,8 +256,8 @@ theorem Skill.creditTemporal_def {config : Config} {criterion : Criterion} {dime
       if activation.learning && activation.age.val > 0 then
         { credited with model := (models.step credited.model next.features activation.age reward).val }
         else credited := by
-  unfold Skill.creditTemporal Skill.creditTemporalCosted Skill.optionCredit
-  rw [Costed.bind_val, Costed.ite_val]
+  unfold Skill.creditTemporal Skill.creditTemporalCosted
+  rw [Costed.bind_val, Costed.ite_val, Skill.optionCreditCosted_val]
   split <;> simp only [← Costed.bind_eq, Costed.bind_val, Costed.pure_val]
 
 theorem Skill.stepTemporal_credit {config : Config} {criterion : Criterion} {dimension : Dimension}
@@ -261,7 +270,7 @@ theorem Skill.stepTemporal_credit {config : Config} {criterion : Criterion} {dim
         activation.advance next, next.policy.drawPersistent rng) := by
   rw [Skill.stepTemporal_eq, Skill.creditTemporal_def, Skill.optionStep_credit]
 
-def Skill.endTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
+@[expose] def Skill.endTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (skill : Skill actions config criterion dimension discounts) (models : OptionModelOps criterion dimension)
     (value : ValueFunction criterion dimension) (features : SwiftTd.ActiveSet dimension)
@@ -292,11 +301,23 @@ theorem Skill.endTemporal_def {config : Config} {criterion : Criterion} {dimensi
       if ending.activation.learning then
         { result with model := (models.terminal result.model value features reward).val }
         else result := by
-  unfold Skill.endTemporal Skill.endTemporalCosted Skill.terminateOption
-  rw [Costed.bind_val, Costed.ite_val]
+  unfold Skill.endTemporal Skill.endTemporalCosted
+  rw [Costed.bind_val, Costed.ite_val, Skill.terminateOptionCosted_val]
   split <;> simp only [← Costed.bind_eq, Costed.bind_val, Costed.pure_val]
 
-def Skill.startFollowingCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
+theorem Skill.endTemporal_reason_irrel {config : Config} {criterion : Criterion}
+    {dimension : Dimension} {discounts : List Discount}
+    (skill : Skill actions config criterion dimension discounts)
+    (models : OptionModelOps criterion dimension) (value : ValueFunction criterion dimension)
+    (features : SwiftTd.ActiveSet dimension) (activation : OptionActivation mode)
+    (potential : Potential) (first second : OptionEnd) (reward terminal : Binary32)
+    (gain : RewardRate) :
+    skill.endTemporal models value features ⟨activation, potential, first⟩ reward terminal gain =
+      skill.endTemporal models value features ⟨activation, potential, second⟩ reward terminal
+        gain := by
+  rfl
+
+@[expose] def Skill.startFollowingCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (skill : Skill actions config criterion dimension discounts) (models : OptionModelOps criterion dimension)
     (features : SwiftTd.ActiveSet dimension) (potential : Potential) (rate : ConsumerRate)
@@ -341,11 +362,10 @@ theorem Skill.startFollowing_def {config : Config} {criterion : Criterion} {dime
         some ⟨⟨1, by decide⟩, consistent, potential⟩⟩ := by
   unfold Skill.startFollowing Skill.startFollowingCosted
   simp only [Costed.bind_val, ConsumerRate.resolveCosted_val, Costed.ite_val, Costed.pure_val,
-    Costed.op_val, Controller.snapshot, Controller.exploreRate, PolicySnapshot.consistent,
-    Controller.startStep]
-  rfl
+    Costed.op_val, Controller.snapshotCosted_val, Controller.exploreRateCosted_val,
+    PolicySnapshot.consistentCosted_val, Controller.startStepCosted_val]
 
-def Skill.stopFollowingCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
+@[expose] def Skill.stopFollowingCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (skill : Skill actions config criterion dimension discounts) (models : OptionModelOps criterion dimension)
     (value : ValueFunction criterion dimension) (features : SwiftTd.ActiveSet dimension)
@@ -383,9 +403,9 @@ theorem Skill.stopFollowing_def {config : Config} {criterion : Criterion} {dimen
   unfold Skill.stopFollowing Skill.stopFollowingCosted
   rw [Costed.bind_val, Costed.bind_val, Costed.charge_val, Costed.ite_val, Costed.pure_val]
   cases following.live <;>
-    simp only [↓reduceIte, Bool.false_eq_true, Costed.pure_val, Controller.stopStep]
+    simp only [↓reduceIte, Bool.false_eq_true, Costed.pure_val, Controller.stopStepCosted_val]
 
-def Skill.followTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
+@[expose] def Skill.followTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (skill : Skill actions config criterion dimension discounts) (models : OptionModelOps criterion dimension)
     (value : ValueFunction criterion dimension)
@@ -427,6 +447,19 @@ def Skill.followTemporal {config : Config} {criterion : Criterion} {dimension : 
   (skill.followTemporalCosted models value features potential goal estimate rate action behaviour
     reward gain).val
 
+theorem Skill.followTemporalCosted_val {config : Config} {criterion : Criterion}
+    {dimension : Dimension} {discounts : List Discount}
+    (skill : Skill actions config criterion dimension discounts)
+    (models : OptionModelOps criterion dimension) (value : ValueFunction criterion dimension)
+    (features : SwiftTd.ActiveSet dimension) (potential : Potential) (goal : Bool)
+    (estimate : Binary32) (rate : ConsumerRate) (action : Action actions.word.toNat)
+    (behaviour : Vector Binary32 actions.word.toNat) (reward : Binary32) (gain : RewardRate) :
+    (skill.followTemporalCosted models value features potential goal estimate rate action behaviour
+      reward gain).val =
+      skill.followTemporal models value features potential goal estimate rate action behaviour
+        reward gain := by
+  rfl
+
 theorem Skill.followTemporal_def {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (skill : Skill actions config criterion dimension discounts) (models : OptionModelOps criterion dimension)
@@ -461,14 +494,15 @@ theorem Skill.followTemporal_def {config : Config} {criterion : Criterion} {dime
   | none => rfl
   | some following =>
     dsimp only
-    rw [Costed.bind_val, Skill.decideOption]
-    split
-    · simp only [Costed.bind_val, Costed.ite_val, Costed.pure_val, Costed.op_val,
-        PolicySnapshot.consistent, Controller.backupStep]
-      rfl
-    · simp only [Costed.bind_val, Skill.stopFollowing, Skill.startFollowing]
+    rw [Costed.bind_val, Skill.decideOptionCosted_val]
+    cases h : skill.decideOption following.activation features potential goal estimate rate with
+    | continuing next =>
+      simp only [Costed.bind_val, Costed.ite_val, Costed.pure_val, Costed.op_val,
+        PolicySnapshot.consistentCosted_val, Controller.backupStepCosted_val]
+    | ending reason =>
+      simp only [Costed.bind_val, Skill.stopFollowing, Skill.startFollowing]
 
-def Skill.settleFollowingCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
+@[expose] def Skill.settleFollowingCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (skill : Skill actions config criterion dimension discounts) (models : OptionModelOps criterion dimension)
     (value : ValueFunction criterion dimension)
@@ -528,13 +562,14 @@ theorem Skill.settleFollowing_def {config : Config} {criterion : Criterion}
   | none => exact Costed.pure_val _
   | some following =>
     dsimp only
-    rw [Costed.bind_val, Skill.decideOption]
-    split
-    · simp only [Costed.bind_val, Costed.charge_val, Costed.ite_val, Costed.pure_val,
-        Controller.backupError, Controller.stopStep]
-    · rfl
+    rw [Costed.bind_val, Skill.decideOptionCosted_val]
+    cases h : skill.decideOption following.activation features potential goal estimate rate with
+    | continuing next =>
+      simp only [Costed.bind_val, Costed.charge_val, Costed.ite_val, Costed.pure_val,
+        Controller.backupErrorCosted_val, Controller.stopStepCosted_val]
+    | ending reason => rfl
 
-def Skill.settleTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
+@[expose] def Skill.settleTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (skill : Skill actions config criterion dimension discounts) (models : OptionModelOps criterion dimension)
     (value : ValueFunction criterion dimension)
@@ -573,7 +608,7 @@ theorem Skill.settleTemporal_def {config : Config} {criterion : Criterion}
   · simp only [Bool.false_eq_true, ↓reduceIte, Costed.pure_val]
   · simp only [↓reduceIte, Skill.settleFollowing]
 
-def Skill.startTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
+@[expose] def Skill.startTemporalCosted {config : Config} {criterion : Criterion} {dimension : Dimension}
     {discounts : List Discount}
     (skill : Skill actions config criterion dimension discounts) (models : OptionModelOps criterion dimension)
     (value : ValueFunction criterion dimension)

@@ -28,8 +28,10 @@ theorem choose_nested
       second.control.runtime.references.demonPredictions)
     (slot : FeatIdx dimension) (held : slot ∈ (first.choose order one).features.indices) :
     slot ∈ (second.choose other two).features.indices := by
-  rw [choose_frame, (first.advanceClock.frame one.frame).fresh, Agent.words_def] at held
-  rw [choose_frame, (second.advanceClock.frame two.frame).fresh, Agent.words_def]
+  rw [choose_frame, (first.advanceClock.frame one.frame).fresh, Agent.words_def,
+    Agent.advanceClock, Lifecycle.advance_bank] at held
+  rw [choose_frame, (second.advanceClock.frame two.frame).fresh, Agent.words_def,
+    Agent.advanceClock, Lifecycle.advance_bank]
   change slot ∈ (encode dimension first.control.runtime.lifecycle.representation.bank
     (one.frame.words ++ feedbackWords interface.feedback interface.layout
       first.control.runtime.references.demonPredictions.words 0) one.frame.symbols).indices
@@ -39,8 +41,7 @@ theorem choose_nested
       second.control.runtime.references.demonPredictions.words 0) two.frame.symbols).indices
   rw [← bank, ← stored, ← symbols, encode_membership]
   rw [encode_membership] at held
-  unfold rawEncode at held ⊢
-  rw [rawEncodeWith_def, tiledFeatures_def] at held ⊢
+  rw [rawEncode_def, rawEncodeWith_def, tiledFeatures_def] at held ⊢
   rcases List.mem_append.mp held with tiled | imprinted
   · obtain ⟨tiling, inRange, mapped⟩ := List.mem_flatMap.mp tiled
     obtain ⟨word, inWords, same⟩ := List.mem_map.mp mapped
@@ -436,11 +437,15 @@ theorem rung_door (planning : PlanningSelection) (shown paid : Percept Grid.inte
     (Kernel.memoryAt (door (rungExplorer.actionAt 0) shown paid)
       agent Door.start 0) .learnThenAct .learnThenAct _ _ word
     heldNext heldFirst (rungConstruction planning).config.tilingsPositive
+  have hCtrlQuiet : CtrlQuiet .discounted (controlOf init) [] := by
+    simp only [init, controlOf, Handcrafted.Agent.initial, TemporalControl.initial,
+      Ensemble.initial_def]
+    exact ctrlQuiet_initial
   have again := door_again (profile := (rungConstruction planning).profile)
     (config := (rungConstruction planning).config)
     (dimension := (rungConstruction planning).dimension) rfl rfl rfl
     init
-    Quiet.initial ctrlQuiet_initial (rungExplorer.actionAt 0) shown paid opens
+    Quiet.initial hCtrlQuiet (rungExplorer.actionAt 0) shown paid opens
     (by change 0 + (0 + 1) < 1000; omega) silent pays fitsFirst fitsNext shares door_calm.1
     door_calm.2
   refine ⟨?_, again.1, again.2⟩
@@ -573,11 +578,15 @@ theorem rung_lock (planning : PlanningSelection) (shown later paid : Percept Gri
     rw [shows, next]
     exact symbols
   have calm := rung_calm 3 (by omega) (by omega)
+  have hCtrlQuiet : CtrlQuiet .discounted (controlOf init) [] := by
+    simp only [init, controlOf, Handcrafted.Agent.initial, TemporalControl.initial,
+      Ensemble.initial_def]
+    exact ctrlQuiet_initial
   have departs := lock_departs (profile := (rungConstruction planning).profile)
     (config := (rungConstruction planning).config)
     (dimension := (rungConstruction planning).dimension) rfl rfl rfl
     init
-    Quiet.initial ctrlQuiet_initial (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown
+    Quiet.initial hCtrlQuiet (rungExplorer.actionAt 0) (rungExplorer.actionAt 1) shown
     later paid apart opens turns (by change 0 + (1 + 1) < 1000; omega) silent still pays fitsFirst
     fitsSecond fitsNext shares
     (fun slot _ inFirst => choose_nested init

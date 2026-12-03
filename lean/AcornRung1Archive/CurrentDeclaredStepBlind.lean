@@ -144,14 +144,18 @@ theorem declaredStep_blind (primitive : profile.usesHierarchy = false)
   have steppedLeft : (advanced left).step planning (perceivedActive left percept.frame)
       percept.frame percept.reward percept.frame.achieved =
         some (declaredStep left alignedLeft planning percept) :=
-    ((advanced left).alignedStep alignedLeft planning (perceivedActive left percept.frame)
+    ((advanced left).alignedStep (advanced_aligned left alignedLeft) planning
+      (perceivedActive left percept.frame)
       percept.frame percept.reward percept.frame.achieved).2.1
   have steppedRight : (advanced right).step planning (perceivedActive right percept.frame)
       percept.frame percept.reward percept.frame.achieved =
         some (declaredStep right alignedRight planning percept) :=
-    ((advanced right).alignedStep alignedRight planning (perceivedActive right percept.frame)
+    ((advanced right).alignedStep (advanced_aligned right alignedRight) planning
+      (perceivedActive right percept.frame)
       percept.frame percept.reward percept.frame.achieved).2.1
-  have advancedSame : SameLearned (advanced left) (advanced right) := same
+  have advancedSame : SameLearned (advanced left) (advanced right) :=
+    ⟨(Lifecycle.advance_consumers _).trans (same.1.trans (Lifecycle.advance_consumers _).symm),
+      same.2.1, same.2.2.1, same.2.2.2.1, same.2.2.2.2⟩
   rw [← active, regraft_of_same advancedSame, TemporalControl.step_parts,
     select_regraft _ primitive] at steppedRight
   rw [TemporalControl.step_parts] at steppedLeft
