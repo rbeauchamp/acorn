@@ -46,6 +46,7 @@ globs = [
   "AcornPrimitives.Planning",
   "AcornPrimitives.Policy",
   "AcornPrimitives.RankedFeatures",
+  "AcornPrimitives.RealSwiftTd",
   "AcornPrimitives.Sarsa",
   "AcornPrimitives.Shuffle",
   "AcornPrimitives.State",
