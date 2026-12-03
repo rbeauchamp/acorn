@@ -29,6 +29,7 @@ roots = []
 globs = [
   "AcornPrimitives.Agreement",
   "AcornPrimitives.Average",
+  "AcornPrimitives.CompactTrunk",
   "AcornPrimitives.Control",
   "AcornPrimitives.Demon",
   "AcornPrimitives.Exploration",
