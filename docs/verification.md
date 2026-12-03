@@ -535,8 +535,10 @@ daemon sends or accepts.
 Acorn's executable definitions and their state invariants live under `lean/Acorn/`,
 `packages/acorn-contracts-exec/AcornContracts/`, and
 `packages/acorn-worlds/AcornWorlds/`.
-AcornVerif contains contracts importing those definitions and supporting
-mathematics with explicit hypotheses. `Acorn.Constants` owns the shared machine
+AcornVerif (`lean/AcornVerif/` and
+`packages/acorn-contracts-verif/AcornContractsVerif/`) contains contracts
+importing those definitions and supporting mathematics with explicit
+hypotheses. `Acorn.Constants` owns the shared machine
 words; `AcornVerif.CurrentConstants` checks the stated correspondence with rational and
 dimensional inputs used by the mathematical proofs. For example,
 `AcornVerif.CurrentConstants.explore_rate_value` states that the binary32 word of the
@@ -552,10 +554,13 @@ Each theorem's actual type owns its domain, hypotheses and guarantee. Binary32
 and Binary64 proofs concern admitted finite words or explicitly stated conversion
 semantics; real/rational identities do not automatically establish machine
 rounding equivalence. Across the executing floating-point proof modules,
-`AcornVerif.CurrentArithmetic`, `AcornVerif.CurrentOrder`, `AcornVerif.CurrentFloat`,
-`AcornVerif.CurrentOperations`, `AcornVerif.CurrentDivision`, `AcornVerif.CurrentRounding`, `AcornVerif.CurrentCoordinateRounding`, `AcornVerif.CurrentPower`,
+`AcornContractsVerif.CurrentArithmetic`, `AcornContractsVerif.CurrentOrder`,
+`AcornContractsVerif.CurrentFloat`, `AcornContractsVerif.CurrentOperations`,
+`AcornContractsVerif.CurrentDivision`, `AcornContractsVerif.CurrentRounding`,
+`AcornVerif.CurrentCoordinateRounding`, `AcornContractsVerif.CurrentPower`,
 `AcornVerif.CurrentBackupBounds`, `AcornVerif.CurrentModelArithmetic`,
 `AcornVerif.CurrentRetirementRounding`, and `AcornVerif.CurrentLifetimeArithmetic`
+(preserving their AcornVerif namespaces across the extracted Layer-0B modules)
 unfold Lean v4.36.0's logical floating-point model
 (`Init/Data/Float/Model/{Float,Unpacked/Round,Unpacked/Pack/Basic}.lean` and
 `Unpacked/Operations/{OfNat,Add,Sub,Mul,Div}.lean`) directly against Acorn's wrappers,
@@ -918,7 +923,8 @@ files so untracked working-copy entries do not enter checks or change the
 verdict, apart from the deliberate fail-closed refusals of ambient
 `package-overrides.json` in an active workspace or local workspace package,
 non-regular or symlinked entries in checked `.lake` destinations, untracked or
-non-regular entries inside `AcornVerif/Targets/` during `frame-check`,
+non-regular entries inside scanned targets directories (`lean/AcornVerif/Targets/`
+or `packages/acorn-contracts-verif/AcornContractsVerif/Targets/`) during `frame-check`,
 an untracked `lakefile.toml` inside `lean/` during `scripts/regula.sh` or
 `regula-host-apps`, an untracked nested `.git` directory inside `lean/` or a
 local workspace package (which redirects subtree index lookup so verdict routes
@@ -1050,11 +1056,13 @@ When executed in the hot merge gate, `no-comments` checks all active
 time by `AcornBoundaryAudit.inspectArchiveNoComments` during
 `lean-boundary-audit proof-source`, and the 63 deferred host-app `lean/` files
 covered by the 14 closed exclude prefixes in `.no-comments.json`),
-`packages/acorn-contracts-exec/`, and `packages/acorn-worlds/`, while hot
+`packages/acorn-contracts-exec/`, `packages/acorn-contracts-verif/`, and
+`packages/acorn-worlds/`, while hot
 `lean-boundary-audit` enforces zero comments at parse time across all 63
 deferred host-app files and `./scripts/verify-host-apps.sh` runs pinned
 `no-comments` across all active and host-app `lean/` files (excluding only
-`lean/AcornRung1Archive/`), `packages/acorn-contracts-exec/`, and
+`lean/AcornRung1Archive/`), `packages/acorn-contracts-exec/`,
+`packages/acorn-contracts-verif/`, and
 `packages/acorn-worlds/`, using the explicit `-f lakefile.lean` (for `lean/`)
 and `-f lakefile.toml` (for each local workspace package) configuration flags in
 `.no-comments.json`, against `comment-ratchet.json` for exact head sync, plus
@@ -1625,7 +1633,8 @@ all has no verdict of any check.
 
 The path-filtered [host-apps workflow](../.github/workflows/verify-host-apps.yml)
 runs on pull requests whose changed paths match its host-app, local-package
-(`packages/acorn-contracts-exec/**` and `packages/acorn-worlds/**`), tooling, or
+(`packages/acorn-contracts-exec/**`, `packages/acorn-contracts-verif/**`, and
+`packages/acorn-worlds/**`), tooling, or
 CI-package filters (including `lean/ci-packages.pin` and
 `scripts/ci-packages.sh`) on `ubuntu-24.04` with read access to contents only,
 no secrets, no Actions cache, pinned actions/checkout with credentials disabled,
@@ -1984,7 +1993,12 @@ The default targets are the libraries Acorn, AcornVerif, NativeApp, Bootstrap
 and AcornDocument. Together with the extracted local packages under `packages/`
 (`packages/acorn-contracts-exec/`, whose 27 Init-only modules in
 `packages/acorn-contracts-exec/AcornContracts/` are verified by `REGULA_FULL`,
-and `packages/acorn-worlds/`, whose 21 pure world and Microduck protocol modules
+`packages/acorn-contracts-verif/`, whose 33 Layer-0B proof, bridge, Frame-2,
+comparator, composition, wire-codec, and IEEE-754 rounding modules in
+`packages/acorn-contracts-verif/AcornContractsVerif/` are verified by
+`packages/acorn-contracts-verif/`'s own `lake lint` proof verdict and reached
+transitively in `lean/`'s claim cone, and `packages/acorn-worlds/`, whose 21
+pure world and Microduck protocol modules
 in `packages/acorn-worlds/AcornWorlds/` — including the five pure Microduck
 modules Action, Bridge, Decimal, Sensing, and Wire under
 `packages/acorn-worlds/AcornWorlds/Microduck/` — are verified by
@@ -2037,8 +2051,10 @@ isolated from Acorn, NativeApp, Entry and AcornVerif imports by
 The profile is standard-logical: propext, Quot.sound and Classical.choice, and no
 other axiom, for the whole claim. No stricter profile is attainable, because
 Lean's core definitions of binary32 and binary64 arithmetic depend on
-Classical.choice, as does the Mathlib analysis in AcornVerif. One bridge module in
-AcornVerif is the only module the boundary audit admits that imports lean-intent,
+Classical.choice, as does the Mathlib analysis in AcornVerif and
+`packages/acorn-contracts-verif/`. One bridge module in
+`packages/acorn-contracts-verif/` (`AcornContractsVerif.LeanIntentBridge`) is
+the only module the boundary audit admits that imports lean-intent,
 the proof dependency in which the intent records under `AcornVerif.Intent` are
 stated; it depends on nothing beyond Lean's own libraries, and the audit refuses
 a lean-intent import by any other module it admits. Of the tool modules, which it does not admit, only the merge
@@ -2241,7 +2257,7 @@ releases exclusively over Acorn's public binary wire protocol:
   and `Acorn.Wire.SessionClose` over length-prefixed framing with magic
   `Acorn.Wire.wireMagic`.
 - **Proved `Format.Exact` framing, fail-closed rejection, and session invariants:**
-  `AcornVerif.WireCodec` (`packages/acorn-contracts-verif/AcornContractsVerif/WireCodec.lean`) proves
+  `AcornContractsVerif.WireCodec` (`packages/acorn-contracts-verif/AcornContractsVerif/WireCodec.lean`, namespace `AcornVerif.WireCodec`) proves
   `Acorn.Checkpoint.Format.Exact` (both lawful round-trip and canonical
   uniqueness) and static `Acorn.Wire.maxWireFrameBytes` upper bounds for all
   framed host, agent, and opening message formats

@@ -249,7 +249,8 @@ proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
   comments under `.no-comments.json`. Files that make up Acorn's trusted base
   (`scripts/`, `lean/lakefile.lean`, `lean/lean-toolchain`,
   `lean/lake-manifest.json`, `packages/acorn-contracts-exec/`,
-  `packages/acorn-worlds/`, `lean/AcornTools/`, `lean/AcornTools.lean`,
+  `packages/acorn-contracts-verif/`, `packages/acorn-worlds/`,
+  `lean/AcornTools/`, `lean/AcornTools.lean`,
   `lean/Bootstrap.lean`, `lean/os/`,
   `.no-mistakes.yaml`, `.no-comments.json`, `comment-ratchet.json`,
   `lean/no-comments.pin`, `lean/ci-packages.pin` and `.github/`), governance and policy files
