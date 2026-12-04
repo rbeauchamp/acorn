@@ -977,46 +977,55 @@ theorem smdpChooseOptionCosted_within {cfg : PlannerConfig} (state : SmdpPlanner
       fun _ => CostedWith.op_within .smdpChoose _ κ)
   rw [List.length_finRange] at hF; exact hF
 
+abbrev OptionPolicyFn (cfg : ModelConfig) : Type :=
+  Fin cfg.optionCount → LatentVec cfg.latentDim → Vector UnitProb cfg.actionCount
+
 @[expose] def smdpOptionBackupCosted {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
-    (query : LatentQuery cfg.model.latentDim cfg.model.actionCount) :
+    (optionPolicy : OptionPolicyFn cfg.model) (latent : LatentVec cfg.model.latentDim) :
     SmdpCosted (ValueScalar × Vector (LinearHead cfg.model.latentDim) cfg.model.optionCount × Bool) :=
   CostedWith.dite (0 < cfg.model.optionCount)
     (fun hOpt => do
       let opt : Fin cfg.model.optionCount :=
         ⟨state.totalBackups.toNat % cfg.model.optionCount, Nat.mod_lt _ hOpt⟩
-      let pred ← (state.smdpOptions.get opt).predictCosted query.latent query.action
+      let policyProbs ← CostedWith.op .expectedBootstrap (optionPolicy opt latent)
+      let pred ← (state.smdpOptions.get opt).expectedPredictCosted latent policyProbs
       let optTarget ← smdpBellmanTargetCosted state.stateValue pred
       let updatedOptHead ← ((state.optionValues.get opt).updateCosted
-        cfg.planStepSize query.latent optTarget).mapSite SmdpSite.planner
+        cfg.planStepSize latent optTarget).mapSite SmdpSite.planner
       CostedWith.op .smdpBackupStep
         (optTarget, state.optionValues.set opt.val updatedOptHead opt.isLt, true))
     (fun _ => CostedWith.op .smdpBackupStep (zeroValue, state.optionValues, false))
 
-@[expose] def smdpOptionBackupWork (d : Nat) (κ : CostsOf SmdpSite) : Nat :=
-  smdpSlicePredictWork d κ +
-    (smdpBellmanTargetWork d κ +
-      (linearUpdateWork d (fun s => κ (.planner s)) + κ .smdpBackupStep))
+@[expose] def smdpOptionBackupWork (actionCount d : Nat) (κ : CostsOf SmdpSite) : Nat :=
+  κ .expectedBootstrap +
+    (smdpExpectedPredictWork actionCount d κ +
+      (smdpBellmanTargetWork d κ +
+        (linearUpdateWork d (fun s => κ (.planner s)) + κ .smdpBackupStep)))
 
 theorem smdpOptionBackupCosted_within {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
-    (query : LatentQuery cfg.model.latentDim cfg.model.actionCount) (κ : CostsOf SmdpSite) :
-    (smdpOptionBackupCosted state query).Within κ
-      (smdpOptionBackupWork cfg.model.latentDim κ) := by
+    (optionPolicy : OptionPolicyFn cfg.model) (latent : LatentVec cfg.model.latentDim)
+    (κ : CostsOf SmdpSite) :
+    (smdpOptionBackupCosted state optionPolicy latent).Within κ
+      (smdpOptionBackupWork cfg.model.actionCount cfg.model.latentDim κ) := by
   unfold smdpOptionBackupCosted smdpOptionBackupWork
   refine CostedWith.dite_within (fun hOpt => ?_) (fun _ => ?_)
   · let opt : Fin cfg.model.optionCount :=
       ⟨state.totalBackups.toNat % cfg.model.optionCount, Nat.mod_lt _ hOpt⟩
     refine CostedWith.bind_within_all
-      ((state.smdpOptions.get opt).predictCosted_within query.latent query.action κ) fun pred => ?_
+      (CostedWith.op_within .expectedBootstrap (optionPolicy opt latent) κ) fun policyProbs => ?_
+    refine CostedWith.bind_within_all
+      ((state.smdpOptions.get opt).expectedPredictCosted_within latent policyProbs κ) fun pred => ?_
     refine CostedWith.bind_within_all
       (smdpBellmanTargetCosted_within state.stateValue pred κ) fun optTarget => ?_
     exact CostedWith.bind_mapSite_within_all
-      ((state.optionValues.get opt).updateCosted_within cfg.planStepSize query.latent optTarget
+      ((state.optionValues.get opt).updateCosted_within cfg.planStepSize latent optTarget
         (fun s => κ (.planner s)))
       fun _ => CostedWith.op_within .smdpBackupStep _ κ
   · refine (CostedWith.op_within .smdpBackupStep (zeroValue, state.optionValues, false) κ).mono ?_
     omega
 
-@[expose] def smdpDynaBackupStepCosted {cfg : PlannerConfig} (state : SmdpPlannerState cfg) :
+@[expose] def smdpDynaBackupStepCosted {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
+    (optionPolicy : OptionPolicyFn cfg.model) :
     SmdpCosted (SmdpPlannerState cfg) :=
   CostedWith.dite (0 < state.queries.populatedCount)
     (fun hPop => do
@@ -1029,7 +1038,7 @@ theorem smdpOptionBackupCosted_within {cfg : PlannerConfig} (state : SmdpPlanner
       let primTarget := bellmanTarget cfg.gamma primPred.reward vNextPrim
       let updatedQ ← ((state.actionValues.get query.action).updateCosted
         cfg.planStepSize query.latent primTarget).mapSite SmdpSite.planner
-      let optRes ← smdpOptionBackupCosted state query
+      let optRes ← smdpOptionBackupCosted state optionPolicy query.latent
       let jointTarget := if optRes.2.2 then maxValueScalar primTarget optRes.1 else primTarget
       let updatedV ← (state.stateValue.updateCosted
         cfg.planStepSize query.latent jointTarget).mapSite SmdpSite.planner
@@ -1042,21 +1051,22 @@ theorem smdpOptionBackupCosted_within {cfg : PlannerConfig} (state : SmdpPlanner
           totalBackups := state.totalBackups + 1 })
     (fun _ => CostedWith.op .smdpBackupStep state)
 
-@[expose] def smdpDynaBackupStep {cfg : PlannerConfig} (state : SmdpPlannerState cfg) :
-    SmdpPlannerState cfg :=
-  (smdpDynaBackupStepCosted state).val
+@[expose] def smdpDynaBackupStep {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
+    (optionPolicy : OptionPolicyFn cfg.model) : SmdpPlannerState cfg :=
+  (smdpDynaBackupStepCosted state optionPolicy).val
 
-@[expose] def smdpSingleBackupWork (d : Nat) (κ : CostsOf SmdpSite) : Nat :=
+@[expose] def smdpSingleBackupWork (actionCount d : Nat) (κ : CostsOf SmdpSite) : Nat :=
   κ .smdpBackupStep +
     (transitionPredictWork d (fun s => κ (.model s)) +
       (linearEvalWork d (fun s => κ (.planner s)) +
         (linearUpdateWork d (fun s => κ (.planner s)) +
-          (smdpOptionBackupWork d κ +
+          (smdpOptionBackupWork actionCount d κ +
             (linearUpdateWork d (fun s => κ (.planner s)) + κ .smdpBackupStep)))))
 
 theorem smdpDynaBackupStepCosted_within {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
-    (κ : CostsOf SmdpSite) :
-    (smdpDynaBackupStepCosted state).Within κ (smdpSingleBackupWork cfg.model.latentDim κ) := by
+    (optionPolicy : OptionPolicyFn cfg.model) (κ : CostsOf SmdpSite) :
+    (smdpDynaBackupStepCosted state optionPolicy).Within κ
+      (smdpSingleBackupWork cfg.model.actionCount cfg.model.latentDim κ) := by
   unfold smdpDynaBackupStepCosted smdpSingleBackupWork
   refine CostedWith.dite_within (fun hPop => ?_) (fun _ => ?_)
   · refine CostedWith.bind_within_all (CostedWith.op_within .smdpBackupStep _ κ) fun pulled => ?_
@@ -1071,7 +1081,7 @@ theorem smdpDynaBackupStepCosted_within {cfg : PlannerConfig} (state : SmdpPlann
         pulled.2.1.latent (bellmanTarget cfg.gamma primPred.reward vNextPrim)
         (fun s => κ (.planner s))) fun _ => ?_
     refine CostedWith.bind_within_all
-      (smdpOptionBackupCosted_within state pulled.2.1 κ) fun optRes => ?_
+      (smdpOptionBackupCosted_within state optionPolicy pulled.2.1.latent κ) fun optRes => ?_
     exact CostedWith.bind_mapSite_within_all
       (state.stateValue.updateCosted_within cfg.planStepSize pulled.2.1.latent _
         (fun s => κ (.planner s)))
@@ -1080,42 +1090,46 @@ theorem smdpDynaBackupStepCosted_within {cfg : PlannerConfig} (state : SmdpPlann
     omega
 
 @[expose] def runSmdpBackupsCosted {cfg : PlannerConfig} (budget : Nat)
-    (state : SmdpPlannerState cfg) : SmdpCosted (SmdpPlannerState cfg × Nat) := do
+    (state : SmdpPlannerState cfg) (optionPolicy : OptionPolicyFn cfg.model) :
+    SmdpCosted (SmdpPlannerState cfg × Nat) := do
   let steps ← CostedWith.range budget
   CostedWith.foldl
     (fun (acc : SmdpPlannerState cfg × Nat) (_ : Nat) =>
       CostedWith.dite (0 < acc.1.queries.populatedCount)
         (fun _ => do
-          let next ← smdpDynaBackupStepCosted acc.1
+          let next ← smdpDynaBackupStepCosted acc.1 optionPolicy
           CostedWith.pure (next, acc.2 + 1))
         (fun _ => CostedWith.pure acc))
     (state, 0) steps
 
-@[expose] def runSmdpBackups {cfg : PlannerConfig} (budget : Nat) (state : SmdpPlannerState cfg) :
-    SmdpPlannerState cfg × Nat :=
-  (runSmdpBackupsCosted budget state).val
+@[expose] def runSmdpBackups {cfg : PlannerConfig} (budget : Nat) (state : SmdpPlannerState cfg)
+    (optionPolicy : OptionPolicyFn cfg.model) : SmdpPlannerState cfg × Nat :=
+  (runSmdpBackupsCosted budget state optionPolicy).val
 
-@[expose] def smdpPlanBackupsWorkBound (budget d : Nat) (κ : CostsOf SmdpSite) : Nat :=
+@[expose] def smdpPlanBackupsWorkBound (budget actionCount d : Nat) (κ : CostsOf SmdpSite) : Nat :=
   Library.range.control (κ .visit) budget +
-    Library.foldl.work (κ .visit) budget (smdpSingleBackupWork d κ + 0)
+    Library.foldl.work (κ .visit) budget (smdpSingleBackupWork actionCount d κ + 0)
 
 theorem runSmdpBackupsCosted_within {cfg : PlannerConfig} (budget : Nat)
-    (state : SmdpPlannerState cfg) (κ : CostsOf SmdpSite) :
-    (runSmdpBackupsCosted budget state).Within κ
-      (smdpPlanBackupsWorkBound budget cfg.model.latentDim κ) := by
+    (state : SmdpPlannerState cfg) (optionPolicy : OptionPolicyFn cfg.model)
+    (κ : CostsOf SmdpSite) :
+    (runSmdpBackupsCosted budget state optionPolicy).Within κ
+      (smdpPlanBackupsWorkBound budget cfg.model.actionCount cfg.model.latentDim κ) := by
   unfold runSmdpBackupsCosted smdpPlanBackupsWorkBound
   refine CostedWith.bind_within (CostedWith.range_within budget κ) ?_
   rw [CostedWith.range_val]
   have hFold := CostedWith.foldl_within
     (step := fun (acc : SmdpPlannerState cfg × Nat) (_ : Nat) =>
       CostedWith.dite (0 < acc.1.queries.populatedCount)
-        (fun _ => do let next ← smdpDynaBackupStepCosted acc.1; CostedWith.pure (next, acc.2 + 1))
+        (fun _ => do
+          let next ← smdpDynaBackupStepCosted acc.1 optionPolicy
+          CostedWith.pure (next, acc.2 + 1))
         (fun _ => CostedWith.pure acc))
     (init := (state, 0)) (items := List.range budget) (κ := κ)
-    (bound := smdpSingleBackupWork cfg.model.latentDim κ + 0)
+    (bound := smdpSingleBackupWork cfg.model.actionCount cfg.model.latentDim κ + 0)
     (fun acc _ _ => CostedWith.dite_within
-      (fun _ => CostedWith.bind_within_all (smdpDynaBackupStepCosted_within acc.1 κ) fun _ =>
-        CostedWith.pure_within _ κ)
+      (fun _ => CostedWith.bind_within_all
+        (smdpDynaBackupStepCosted_within acc.1 optionPolicy κ) fun _ => CostedWith.pure_within _ κ)
       (fun _ => (CostedWith.pure_within acc κ).mono (Nat.zero_le _)))
   rw [List.length_range] at hFold; exact hFold
 
@@ -1193,7 +1207,7 @@ theorem smdpModelLearnCosted_within {cfg : PlannerConfig} (state : SmdpPlannerSt
     CostedWith.op_within .smdpModelStep _ κ
 
 @[expose] def smdpLearnAndPlanCosted {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
-    (input : SmdpTransitionInput cfg.model) :
+    (optionPolicy : OptionPolicyFn cfg.model) (input : SmdpTransitionInput cfg.model) :
     SmdpCosted (SmdpPlannerState cfg × PlannerStepReceipt) := do
   let learned ← smdpModelLearnCosted state input
   let recordedQueries ← CostedWith.op .smdpBackupStep
@@ -1209,15 +1223,15 @@ theorem smdpModelLearnCosted_within {cfg : PlannerConfig} (state : SmdpPlannerSt
       queries := recordedQueries
       stateValue := updatedV
       actionValues := learned.actionValues.set input.action.val updatedQ input.action.isLt }
-  let planned ← runSmdpBackupsCosted cfg.planBudget afterLearn
+  let planned ← runSmdpBackupsCosted cfg.planBudget afterLearn optionPolicy
   let receipt : PlannerStepReceipt :=
     ⟨planned.2, .learnCurrent :: List.replicate planned.2 .planBackup⟩
   CostedWith.op .smdpClose (planned.1, receipt)
 
 @[expose] def smdpLearnAndPlan {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
-    (input : SmdpTransitionInput cfg.model) :
+    (optionPolicy : OptionPolicyFn cfg.model) (input : SmdpTransitionInput cfg.model) :
     SmdpPlannerState cfg × PlannerStepReceipt :=
-  (smdpLearnAndPlanCosted state input).val
+  (smdpLearnAndPlanCosted state optionPolicy input).val
 
 @[expose] def smdpLearnAndPlanWorkBound (cfg : PlannerConfig) (κ : CostsOf SmdpSite) : Nat :=
   smdpModelLearnWork cfg κ +
@@ -1225,11 +1239,13 @@ theorem smdpModelLearnCosted_within {cfg : PlannerConfig} (state : SmdpPlannerSt
       (linearEvalWork cfg.model.latentDim (fun s => κ (.planner s)) +
         (linearUpdateWork cfg.model.latentDim (fun s => κ (.planner s)) +
           (linearUpdateWork cfg.model.latentDim (fun s => κ (.planner s)) +
-            (smdpPlanBackupsWorkBound cfg.planBudget cfg.model.latentDim κ + κ .smdpClose)))))
+            (smdpPlanBackupsWorkBound cfg.planBudget cfg.model.actionCount cfg.model.latentDim κ +
+              κ .smdpClose)))))
 
 theorem smdpLearnAndPlanCosted_within {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
-    (input : SmdpTransitionInput cfg.model) (κ : CostsOf SmdpSite) :
-    (smdpLearnAndPlanCosted state input).Within κ (smdpLearnAndPlanWorkBound cfg κ) := by
+    (optionPolicy : OptionPolicyFn cfg.model) (input : SmdpTransitionInput cfg.model)
+    (κ : CostsOf SmdpSite) :
+    (smdpLearnAndPlanCosted state optionPolicy input).Within κ (smdpLearnAndPlanWorkBound cfg κ) := by
   unfold smdpLearnAndPlanCosted smdpLearnAndPlanWorkBound
   refine CostedWith.bind_within_all (smdpModelLearnCosted_within state input κ) fun learned => ?_
   refine CostedWith.bind_within_all (CostedWith.op_within .smdpBackupStep _ κ) fun _ => ?_
@@ -1243,7 +1259,8 @@ theorem smdpLearnAndPlanCosted_within {cfg : PlannerConfig} (state : SmdpPlanner
   refine CostedWith.bind_mapSite_within_all
     (learned.stateValue.updateCosted_within cfg.planStepSize input.prevLatent
       (bellmanTarget cfg.gamma input.reward vNextReal) (fun s => κ (.planner s))) fun _ => ?_
-  exact CostedWith.bind_within_all (runSmdpBackupsCosted_within cfg.planBudget _ κ) fun _ =>
+  exact CostedWith.bind_within_all
+    (runSmdpBackupsCosted_within cfg.planBudget _ optionPolicy κ) fun _ =>
     CostedWith.op_within .smdpClose _ κ
 
 @[expose] def smdpParamCount (cfg : PlannerConfig) : Nat :=
@@ -1412,7 +1429,6 @@ def exactGammaFormat_boundedExact (gamma : StrictDiscount) :
       ((alignedSmdpOptionsVecFormat cfg.model.latentDim cfg.model.actionCount
           cfg.model.optionCount cfg.gamma).pair
         ((gvfHeadStateFormat cfg.model.latentDim).vector cfg.model.gvfCount)))
-
 def smdpModelsBundleFormat_boundedExact (cfg : PlannerConfig) :
     (smdpModelsBundleFormat cfg).BoundedExact :=
   pair_boundedExact (exactGammaFormat_boundedExact cfg.gamma)
@@ -1422,7 +1438,6 @@ def smdpModelsBundleFormat_boundedExact (cfg : PlannerConfig) :
         (alignedSmdpOptionsVecFormat_boundedExact cfg.model.latentDim cfg.model.actionCount
           cfg.model.optionCount cfg.gamma)
         (vector_boundedExact (gvfHeadStateFormat_boundedExact cfg.model.latentDim) cfg.model.gvfCount)))
-
 @[expose] def smdpValuesBundleFormat (cfg : PlannerConfig) :
     Format (QuerySet cfg.model.latentDim cfg.model.actionCount cfg.queryCapacity ×
       LinearHead cfg.model.latentDim × Vector (LinearHead cfg.model.latentDim) cfg.model.actionCount ×
@@ -1434,7 +1449,6 @@ def smdpModelsBundleFormat_boundedExact (cfg : PlannerConfig) :
         (((linearHeadFormat cfg.model.latentDim).vector cfg.model.optionCount).pair
           ((validOptionTrackFormat cfg.model.optionCount).pair
             (u64Codec.format.pair u64Codec.format)))))
-
 def smdpValuesBundleFormat_boundedExact (cfg : PlannerConfig) :
     (smdpValuesBundleFormat cfg).BoundedExact :=
   have hActFits : cfg.model.actionCount ≤ 256 ^ 4 := Nat.le_trans cfg.model.actionCountBound (by decide)
@@ -1449,7 +1463,6 @@ def smdpValuesBundleFormat_boundedExact (cfg : PlannerConfig) :
       (pair_boundedExact (vector_boundedExact lh cfg.model.optionCount)
         (pair_boundedExact (validOptionTrackFormat_boundedExact cfg.model.optionCount hOptFits)
           (pair_boundedExact u64b u64b)))))
-
 @[expose] def smdpPlannerStateFormat (cfg : PlannerConfig) : Format (SmdpPlannerState cfg) :=
   ((smdpModelsBundleFormat cfg).pair (smdpValuesBundleFormat cfg)).map
     (fun raw => ⟨raw.1.2.1, raw.1.2.2.1.val, raw.1.2.2.1.property, raw.1.2.2.2,
@@ -1458,14 +1471,12 @@ def smdpValuesBundleFormat_boundedExact (cfg : PlannerConfig) :
     (fun s => (((), (s.transitions, (⟨s.smdpOptions, s.optionsGammaAligned⟩, s.gvfs))),
       (s.queries, (s.stateValue, (s.actionValues, (s.optionValues,
         (⟨s.track, s.trackValid⟩, (s.stepsApplied, s.totalBackups))))))))
-
 def smdpPlannerStateFormat_boundedExact (cfg : PlannerConfig) :
     (smdpPlannerStateFormat cfg).BoundedExact :=
   map_boundedExact
     (pair_boundedExact (smdpModelsBundleFormat_boundedExact cfg) (smdpValuesBundleFormat_boundedExact cfg))
     (fun s => by cases s; rfl)
     (fun raw => by rcases raw with ⟨⟨⟨⟩, _, ⟨_, _⟩, _⟩, _, _, _, _, ⟨_, _⟩, _, _⟩; rfl)
-
 @[expose] def smdpPlannerMaxBytes (cfg : PlannerConfig) : Nat :=
   (smdpPlannerStateFormat_boundedExact cfg).bounds.maxBytes
 @[expose] def smdpPlannerSchemaTag : UInt64 := 0x534d445056323031
@@ -1480,7 +1491,5 @@ def smdpPlannerEnvelopeFormat_boundedExact (cfg : PlannerConfig)
     (smdpPlannerEnvelopeFormat cfg hFits).BoundedExact :=
   taggedFormat_boundedExact (smdpPlannerEnvelopeSpec cfg hFits)
     (smdpPlannerStateFormat_boundedExact cfg) (Nat.le_refl _)
-
 end Codecs
-
 end Acorn.V2.SmdpOptionPlanner

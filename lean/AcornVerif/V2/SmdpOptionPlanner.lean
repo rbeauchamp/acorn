@@ -173,12 +173,12 @@ theorem smdpPlannerState_allFinite {cfg : PlannerConfig} (s : SmdpPlannerState c
       (s.optionValues.get o).bias.legal.1⟩⟩
 
 theorem smdpOutputs_allFinite {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
-    (input : SmdpTransitionInput cfg.model) (z : LatentVec cfg.model.latentDim)
-    (opt : Fin cfg.model.optionCount) (a : Fin cfg.model.actionCount)
-    (policyProbs : Vector UnitProb cfg.model.actionCount) :
+    (optionPolicy : OptionPolicyFn cfg.model) (input : SmdpTransitionInput cfg.model)
+    (z : LatentVec cfg.model.latentDim) (opt : Fin cfg.model.optionCount)
+    (a : Fin cfg.model.actionCount) (policyProbs : Vector UnitProb cfg.model.actionCount) :
     let expPred := ((state.smdpOptions.get opt).expectedPredictCosted z policyProbs).val
-    SmdpPlannerStateAllFinite (smdpLearnAndPlan state input).1 ∧
-      SmdpPlannerStateAllFinite (smdpDynaBackupStep state) ∧
+    SmdpPlannerStateAllFinite (smdpLearnAndPlan state optionPolicy input).1 ∧
+      SmdpPlannerStateAllFinite (smdpDynaBackupStep state optionPolicy) ∧
       ((smdpBellmanTargetCosted state.stateValue
         ((state.smdpOptions.get opt).predictCosted z a).val).val).value.Finite ∧
       expPred.reward.value.Finite ∧ expPred.gammaTau.value.Finite :=
@@ -186,16 +186,12 @@ theorem smdpOutputs_allFinite {cfg : PlannerConfig} (state : SmdpPlannerState cf
    (smdpBellmanTargetCosted state.stateValue _).val.legal.1,
    ((state.smdpOptions.get opt).expectedPredictCosted z policyProbs).val.reward.legal.1,
    ((state.smdpOptions.get opt).expectedPredictCosted z policyProbs).val.gammaTau.legal.1⟩
-
 @[expose] def smdpGammaTauTargetRat (gamma beta nextGammaTau : ℚ) : ℚ :=
   gamma * (1 - beta) * nextGammaTau + gamma * beta
-
 @[expose] def smdpRewardTargetRat (gamma beta r nextR : ℚ) : ℚ :=
   r + gamma * (1 - beta) * nextR
-
 @[expose] def smdpOutcomeCoordTargetRat (gamma beta zNext nextP : ℚ) : ℚ :=
   gamma * beta * zNext + gamma * (1 - beta) * nextP
-
 theorem smdpGammaTauTargetRat_bounds {gamma beta nextGammaTau : ℚ}
     (hG0 : 0 ≤ gamma) (hGMax : gamma ≤ 1023 / 1024)
     (hB0 : 0 ≤ beta) (hB1 : beta ≤ 1) (hN0 : 0 ≤ nextGammaTau) (hN1 : nextGammaTau ≤ 1) :
@@ -208,17 +204,12 @@ theorem smdpGammaTauTargetRat_bounds {gamma beta nextGammaTau : ℚ}
   have hLo : 0 ≤ gamma * (1 - beta) * nextGammaTau + gamma * beta :=
     add_nonneg (mul_nonneg (mul_nonneg hG0 h1B) hN0) (mul_nonneg hG0 hB0)
   have hHi : gamma * (1 - beta) * nextGammaTau + gamma * beta ≤ gamma := by
-    have h1 : gamma * (1 - beta) * nextGammaTau ≤ gamma * (1 - beta) * 1 :=
-      mul_le_mul_of_nonneg_left hN1 (mul_nonneg hG0 h1B)
-    linarith
+    have h1 := mul_le_mul_of_nonneg_left hN1 (mul_nonneg hG0 h1B); linarith
   exact ⟨hLo, hHi, le_trans hHi hGMax, lt_of_le_of_lt (le_trans hHi hGMax) (by norm_num)⟩
-
 theorem smdpGammaTauTargetRat_term_cont (gamma nextGammaTau : ℚ) :
     smdpGammaTauTargetRat gamma 1 nextGammaTau = gamma ∧
       smdpGammaTauTargetRat gamma 0 nextGammaTau = gamma * nextGammaTau := by
-  unfold smdpGammaTauTargetRat
-  constructor <;> ring
-
+  unfold smdpGammaTauTargetRat; constructor <;> ring
 theorem smdpGammaTauTargetRat_contraction {gamma beta e1 e2 : ℚ}
     (hG0 : 0 ≤ gamma) (hB0 : 0 ≤ beta) (hB1 : beta ≤ 1) :
     |smdpGammaTauTargetRat gamma beta e1 - smdpGammaTauTargetRat gamma beta e2| =
@@ -231,17 +222,14 @@ theorem smdpGammaTauTargetRat_contraction {gamma beta e1 e2 : ℚ}
       gamma * (1 - beta) * (e1 - e2) := by ring
   rw [hEq, rat_abs_mul, abs_of_nonneg (mul_nonneg hG0 h1B)]
   exact ⟨rfl, mul_le_mul_of_nonneg_right (by nlinarith) (abs_nonneg _)⟩
-
 @[expose] def smdpGammaTauUnrollRat (gamma : ℚ) : Nat → ℚ
   | 0 => smdpGammaTauTargetRat gamma 1 0
   | k + 1 => smdpGammaTauTargetRat gamma 0 (smdpGammaTauUnrollRat gamma k)
-
 theorem smdpGammaTauUnrollRat_exact (gamma : ℚ) (k : Nat) :
     smdpGammaTauUnrollRat gamma k = gamma ^ (k + 1) := by
   induction k with
   | zero => simp [smdpGammaTauUnrollRat, smdpGammaTauTargetRat]
   | succ k ih => simp only [smdpGammaTauUnrollRat, smdpGammaTauTargetRat, ih, pow_succ']; ring
-
 theorem smdpGammaTauTargetRat_geometric_fixedPoint {gamma beta : ℚ}
     (hG0 : 0 ≤ gamma) (hG1 : gamma < 1) (hB0 : 0 < beta) (hB1 : beta ≤ 1) :
     let eStar := gamma * beta / (1 - gamma * (1 - beta))
@@ -256,11 +244,9 @@ theorem smdpGammaTauTargetRat_geometric_fixedPoint {gamma beta : ℚ}
     have hNonneg : 0 ≤ gamma * (1 - beta) * (1 - gamma) :=
       mul_nonneg (mul_nonneg hG0 (sub_nonneg.mpr hB1)) (sub_nonneg.mpr (le_of_lt hG1))
     linarith
-
 theorem smdpRewardTargetRat_exact {gamma beta r r1 r2 : ℚ}
     (hG0 : 0 ≤ gamma) (hB1 : beta ≤ 1) :
-    smdpRewardTargetRat gamma 1 r r1 = r ∧
-      smdpRewardTargetRat gamma 0 r r1 = r + gamma * r1 ∧
+    smdpRewardTargetRat gamma 1 r r1 = r ∧ smdpRewardTargetRat gamma 0 r r1 = r + gamma * r1 ∧
       |smdpRewardTargetRat gamma beta r r1 - smdpRewardTargetRat gamma beta r r2| =
         gamma * (1 - beta) * |r1 - r2| := by
   unfold smdpRewardTargetRat
@@ -268,7 +254,6 @@ theorem smdpRewardTargetRat_exact {gamma beta r r1 r2 : ℚ}
   have hEq : r + gamma * (1 - beta) * r1 - (r + gamma * (1 - beta) * r2) =
       gamma * (1 - beta) * (r1 - r2) := by ring
   rw [hEq, rat_abs_mul, abs_of_nonneg (mul_nonneg hG0 (sub_nonneg.mpr hB1))]
-
 theorem smdpOutcomeCoordTargetRat_exact {gamma beta zNext nextP nextGammaTau : ℚ}
     (hG0 : 0 ≤ gamma) (hB0 : 0 ≤ beta) (hB1 : beta ≤ 1)
     (hZ : |zNext| ≤ 1) (hP : |nextP| ≤ nextGammaTau) :
@@ -291,13 +276,10 @@ theorem smdpOutcomeCoordTargetRat_exact {gamma beta zNext nextP nextGammaTau : �
       add_le_add (mul_le_mul_of_nonneg_left hZ (mul_nonneg hG0 hB0))
         (mul_le_mul_of_nonneg_left hP (mul_nonneg hG0 h1B))
     _ = gamma * (1 - beta) * nextGammaTau + gamma * beta := by ring
-
 @[expose] def dotSumRat {d : Nat} (w z : Fin d → ℚ) : ℚ :=
   (List.finRange d).foldl (fun acc i => acc + w i * z i) 0
-
 @[expose] def linearValueRat {d : Nat} (w : Fin d → ℚ) (b : ℚ) (z : Fin d → ℚ) : ℚ :=
   dotSumRat w z + b
-
 @[expose] def smdpBellmanTargetRat {d : Nat} (w : Fin d → ℚ) (b rOpt gammaTau : ℚ)
     (pOpt : Fin d → ℚ) : ℚ :=
   rOpt + dotSumRat w pOpt + b * gammaTau
@@ -324,28 +306,21 @@ private theorem dotSumRat_linear {d : Nat} (c1 c2 : ℚ) (w z1 z2 : Fin d → �
   | cons hd tl ih =>
     simp only [List.foldl_cons]
     rw [foldl_sum_shift tl (fun i => w i * (c1 * z1 i + c2 * z2 i)),
-      foldl_sum_shift tl (fun i => w i * z1 i), foldl_sum_shift tl (fun i => w i * z2 i), ih]
-    ring
-
+      foldl_sum_shift tl (fun i => w i * z1 i), foldl_sum_shift tl (fun i => w i * z2 i), ih]; ring
 private theorem dotSumRat_sub_weights {d : Nat} (w1 w2 p : Fin d → ℚ) :
     dotSumRat w1 p - dotSumRat w2 p = dotSumRat (fun i => w1 i - w2 i) p := by
   unfold dotSumRat
   suffices h : ∀ (xs : List (Fin d)),
-      xs.foldl (fun acc i => acc + w1 i * p i) 0 -
-          xs.foldl (fun acc i => acc + w2 i * p i) 0 =
+      xs.foldl (fun acc i => acc + w1 i * p i) 0 - xs.foldl (fun acc i => acc + w2 i * p i) 0 =
         xs.foldl (fun acc i => acc + (w1 i - w2 i) * p i) 0 from h (List.finRange d)
-  intro xs
-  induction xs with
+  intro xs; induction xs with
   | nil => simp
   | cons hd tl ih =>
     simp only [List.foldl_cons]
     rw [foldl_sum_shift tl (fun i => w1 i * p i), foldl_sum_shift tl (fun i => w2 i * p i),
-      foldl_sum_shift tl (fun i => (w1 i - w2 i) * p i), ← ih]
-    ring
-
+      foldl_sum_shift tl (fun i => (w1 i - w2 i) * p i), ← ih]; ring
 @[expose] def l1WeightDiffRat {d : Nat} (w1 w2 : Fin d → ℚ) : ℚ :=
   (List.finRange d).foldl (fun acc i => acc + |w1 i - w2 i|) 0
-
 private theorem dotSumRat_abs_le_gammaTau {d : Nat} (u p : Fin d → ℚ) (gammaTau : ℚ)
     (hP : ∀ i : Fin d, |p i| ≤ gammaTau) :
     |dotSumRat u p| ≤ gammaTau * (List.finRange d).foldl (fun acc i => acc + |u i|) 0 := by
@@ -353,8 +328,7 @@ private theorem dotSumRat_abs_le_gammaTau {d : Nat} (u p : Fin d → ℚ) (gamma
   suffices h : ∀ (xs : List (Fin d)),
       |xs.foldl (fun acc i => acc + u i * p i) 0| ≤
         gammaTau * xs.foldl (fun acc i => acc + |u i|) 0 from h (List.finRange d)
-  intro xs
-  induction xs with
+  intro xs; induction xs with
   | nil => simp
   | cons hd tl ih =>
     simp only [List.foldl_cons]
@@ -367,40 +341,32 @@ private theorem dotSumRat_abs_le_gammaTau {d : Nat} (u p : Fin d → ℚ) (gamma
       _ ≤ |u hd| * gammaTau + gammaTau * tl.foldl (fun acc i => acc + |u i|) 0 :=
             add_le_add (mul_le_mul_of_nonneg_left (hP hd) (abs_nonneg _)) ih
       _ = gammaTau * (0 + |u hd| + tl.foldl (fun acc i => acc + |u i|) 0) := by ring
-
 structure SmdpOutcomeBranch (d : Nat) where
   prob : ℚ
   duration : Nat
   cumReward : ℚ
   termLatent : Fin d → ℚ
-
 @[expose] def expectedOutcomeReward {d : Nat} : List (SmdpOutcomeBranch d) → ℚ
   | [] => 0
   | br :: rest => br.prob * br.cumReward + expectedOutcomeReward rest
-
 @[expose] def expectedOutcomeGammaTau {d : Nat} (gamma : ℚ) : List (SmdpOutcomeBranch d) → ℚ
   | [] => 0
   | br :: rest => br.prob * gamma ^ br.duration + expectedOutcomeGammaTau gamma rest
-
 @[expose] def expectedOutcomeLatent {d : Nat} (gamma : ℚ) :
     List (SmdpOutcomeBranch d) → Fin d → ℚ
   | [], _ => 0
   | br :: rest, i =>
       br.prob * gamma ^ br.duration * br.termLatent i + expectedOutcomeLatent gamma rest i
-
 @[expose] def expectedOutcomeBellman {d : Nat} (gamma : ℚ) (w : Fin d → ℚ) (b : ℚ) :
     List (SmdpOutcomeBranch d) → ℚ
   | [] => 0
   | br :: rest =>
       br.prob * (br.cumReward + gamma ^ br.duration * linearValueRat w b br.termLatent) +
         expectedOutcomeBellman gamma w b rest
-
 theorem smdpBellmanTargetRat_eq_expected_linearValue {d : Nat} (gamma : ℚ)
     (w : Fin d → ℚ) (b : ℚ) (branches : List (SmdpOutcomeBranch d)) :
-    smdpBellmanTargetRat w b
-        (expectedOutcomeReward branches)
-        (expectedOutcomeGammaTau gamma branches)
-        (expectedOutcomeLatent gamma branches) =
+    smdpBellmanTargetRat w b (expectedOutcomeReward branches)
+        (expectedOutcomeGammaTau gamma branches) (expectedOutcomeLatent gamma branches) =
       expectedOutcomeBellman gamma w b branches := by
   induction branches with
   | nil =>
@@ -418,32 +384,24 @@ theorem smdpBellmanTargetRat_eq_expected_linearValue {d : Nat} (gamma : ℚ)
           1 * dotSumRat w (expectedOutcomeLatent gamma rest) :=
       dotSumRat_linear (br.prob * gamma ^ br.duration) 1 w br.termLatent
         (expectedOutcomeLatent gamma rest)
-    simp only [one_mul] at hLat
-    rw [hLat]
-    linarith
-
+    simp only [one_mul] at hLat; rw [hLat]; linarith
 theorem smdpBellmanTargetRat_oneStep_reduction {d : Nat} (gamma r : ℚ)
     (w z' : Fin d → ℚ) (b : ℚ) :
     smdpBellmanTargetRat w b r gamma (fun i => gamma * z' i) =
       r + gamma * linearValueRat w b z' := by
   unfold smdpBellmanTargetRat linearValueRat
   have hS := dotSumRat_linear gamma 0 w z' (fun _ => 0)
-  simp only [zero_mul, add_zero] at hS
-  rw [hS]; ring
-
+  simp only [zero_mul, add_zero] at hS; rw [hS]; ring
 theorem smdpBellmanTargetRat_oneStep_recursion {d : Nat} (gamma beta r rNext gtNext : ℚ)
     (w z' pNext : Fin d → ℚ) (b : ℚ) :
-    smdpBellmanTargetRat w b
-        (smdpRewardTargetRat gamma beta r rNext)
+    smdpBellmanTargetRat w b (smdpRewardTargetRat gamma beta r rNext)
         (smdpGammaTauTargetRat gamma beta gtNext)
         (fun i => smdpOutcomeCoordTargetRat gamma beta (z' i) (pNext i)) =
       r + gamma * beta * linearValueRat w b z' +
         gamma * (1 - beta) * smdpBellmanTargetRat w b rNext gtNext pNext := by
   unfold smdpBellmanTargetRat smdpRewardTargetRat smdpGammaTauTargetRat
     smdpOutcomeCoordTargetRat linearValueRat
-  rw [dotSumRat_linear (gamma * beta) (gamma * (1 - beta)) w z' pNext]
-  ring
-
+  rw [dotSumRat_linear (gamma * beta) (gamma * (1 - beta)) w z' pNext]; ring
 theorem smdpBellmanTargetRat_shift_contraction {d : Nat} (w pOpt : Fin d → ℚ)
     (b c rOpt gammaTau : ℚ) (hGt : 0 ≤ gammaTau) :
     |smdpBellmanTargetRat w (b + c) rOpt gammaTau pOpt -
@@ -452,10 +410,8 @@ theorem smdpBellmanTargetRat_shift_contraction {d : Nat} (w pOpt : Fin d → ℚ
   have hEq : rOpt + dotSumRat w pOpt + (b + c) * gammaTau -
       (rOpt + dotSumRat w pOpt + b * gammaTau) = gammaTau * c := by ring
   rw [hEq, rat_abs_mul, abs_of_nonneg hGt]
-
 theorem smdpBellmanTargetRat_l1_contraction {d : Nat} (w1 w2 pOpt : Fin d → ℚ)
-    (b1 b2 rOpt gammaTau : ℚ) (hGt : 0 ≤ gammaTau)
-    (hP : ∀ i : Fin d, |pOpt i| ≤ gammaTau) :
+    (b1 b2 rOpt gammaTau : ℚ) (hGt : 0 ≤ gammaTau) (hP : ∀ i : Fin d, |pOpt i| ≤ gammaTau) :
     |smdpBellmanTargetRat w1 b1 rOpt gammaTau pOpt -
         smdpBellmanTargetRat w2 b2 rOpt gammaTau pOpt| ≤
       gammaTau * (l1WeightDiffRat w1 w2 + |b1 - b2|) := by
@@ -475,34 +431,26 @@ theorem smdpBellmanTargetRat_l1_contraction {d : Nat} (w1 w2 pOpt : Fin d → �
           |b1 - b2| * gammaTau := add_le_add hDot (le_refl _)
     _ = gammaTau * ((List.finRange d).foldl (fun acc i => acc + |w1 i - w2 i|) 0 + |b1 - b2|) := by
         ring
-
 @[expose] def smdpActiveTraceRat (gamma : ℚ) (beta c phi : Nat → ℚ) : Nat → ℚ
   | 0 => phi 0
   | t + 1 => gamma * (1 - beta t) * c (t + 1) * smdpActiveTraceRat gamma beta c phi t + phi (t + 1)
-
 @[expose] def smdpStoredTraceRat (gamma : ℚ) (beta c phi : Nat → ℚ) (t : Nat) : ℚ :=
   gamma * (1 - beta t) * smdpActiveTraceRat gamma beta c phi t
-
 theorem smdpTraceRat_eq_munosWeightedSum (gamma : ℚ) (beta c phi : Nat → ℚ) (t : Nat) :
     smdpActiveTraceRat gamma beta c phi t =
       munosEq25Sum gamma (fun j => (1 - beta (j - 1)) * c j) phi t := by
   have hRec : ∀ n, smdpActiveTraceRat gamma beta c phi n =
       streamingTraceRat gamma (fun j => (1 - beta (j - 1)) * c j) phi n := by
-    intro n
-    induction n with
+    intro n; induction n with
     | zero => rfl
-    | succ k ih =>
-      simp only [smdpActiveTraceRat, streamingTraceRat, ih, Nat.add_sub_cancel]
-      ring
+    | succ k ih => simp only [smdpActiveTraceRat, streamingTraceRat, ih, Nat.add_sub_cancel]; ring
   rw [hRec t, streamingTraceRat_eq_munosEq25]
-
 theorem smdpTraceRat_termination_and_offPolicy_cut (gamma : ℚ) (beta c phi : Nat → ℚ) (t : Nat) :
     (beta t = 1 → smdpStoredTraceRat gamma beta c phi t = 0 ∧
       smdpActiveTraceRat gamma beta c phi (t + 1) = phi (t + 1)) ∧
-    (c (t + 1) = 0 → smdpActiveTraceRat gamma beta c phi (t + 1) = phi (t + 1)) := by
-  refine ⟨fun hBeta => ?_, fun hC => ?_⟩
-  · simp [smdpStoredTraceRat, smdpActiveTraceRat, hBeta]
-  · simp [smdpActiveTraceRat, hC]
+    (c (t + 1) = 0 → smdpActiveTraceRat gamma beta c phi (t + 1) = phi (t + 1)) :=
+  ⟨fun hBeta => by simp [smdpStoredTraceRat, smdpActiveTraceRat, hBeta],
+   fun hC => by simp [smdpActiveTraceRat, hC]⟩
 
 private theorem binary32_zero_not_less_of_num_zero (x : Binary32)
     (hFin : x.Finite) (hZero : numerical32 x = 0) : Binary32.zero.less x = false := by
@@ -626,19 +574,56 @@ theorem smdpOption_treeBackup_independent_of_behaviorProb {d actionCount : Nat}
       prevLatent nextLatent action reward).val := by
   unfold SmdpOptionModel.updateCosted offPolicyTraceWeight; rfl
 
+theorem smdpOptionBackup_uses_optionPolicy_expectedPredict {cfg : PlannerConfig}
+    (state : SmdpPlannerState cfg) (optionPolicy : OptionPolicyFn cfg.model)
+    (latent : LatentVec cfg.model.latentDim) (hOpt : 0 < cfg.model.optionCount) :
+    let opt : Fin cfg.model.optionCount :=
+      ⟨state.totalBackups.toNat % cfg.model.optionCount, Nat.mod_lt _ hOpt⟩
+    let expPred := ((state.smdpOptions.get opt).expectedPredictCosted
+      latent (optionPolicy opt latent)).val
+    let target := (smdpBellmanTargetCosted state.stateValue expPred).val
+    let res := (smdpOptionBackupCosted state optionPolicy latent).val
+    res.1 = target ∧ res.2.2 = true ∧
+      res.2.1.get opt = ((state.optionValues.get opt).updateCosted
+        cfg.planStepSize latent target).val ∧
+      (∀ o : Fin cfg.model.optionCount, o ≠ opt → res.2.1.get o = state.optionValues.get o) ∧
+      (∀ (hPop : 0 < state.queries.populatedCount),
+        (state.queries.nextPopulatedQuery hPop).2.1.latent = latent →
+        (smdpDynaBackupStep state optionPolicy).optionValues = res.2.1) := by
+  have hRes : (smdpOptionBackupCosted state optionPolicy latent).val =
+      let opt : Fin cfg.model.optionCount :=
+        ⟨state.totalBackups.toNat % cfg.model.optionCount, Nat.mod_lt _ hOpt⟩
+      let target := (smdpBellmanTargetCosted state.stateValue
+        ((state.smdpOptions.get opt).expectedPredictCosted latent
+          (optionPolicy opt latent)).val).val
+      (target, state.optionValues.set opt.val
+        ((state.optionValues.get opt).updateCosted cfg.planStepSize latent target).val opt.isLt,
+        true) := by
+    simp [smdpOptionBackupCosted, CostedWith.dite_val, dite_eq_left hOpt, CostedWith.bind_val,
+      CostedWith.op_val, CostedWith.mapSite_val]
+  refine ⟨by rw [hRes], by rw [hRes], ?_, fun o hNe => ?_, fun hPop hLat => ?_⟩
+  · rw [hRes]; simp [Vector.get, Fin.cast]
+  · have hNeVal : (state.totalBackups.toNat % cfg.model.optionCount) ≠ o.val :=
+      fun h => hNe (Fin.ext h.symm)
+    rw [hRes]; simp [Vector.get, Fin.cast, hNeVal]
+  · simp [smdpDynaBackupStep, smdpDynaBackupStepCosted, CostedWith.dite_val, dite_eq_left hPop,
+      CostedWith.bind_val, CostedWith.op_val, hLat]
+
 theorem smdpDynaBackupStep_unpopulated_noop {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
-    (hEmpty : state.queries.populatedCount = 0) : smdpDynaBackupStep state = state := by
+    (optionPolicy : OptionPolicyFn cfg.model) (hEmpty : state.queries.populatedCount = 0) :
+    smdpDynaBackupStep state optionPolicy = state := by
   have hNotPos : ¬ (0 < state.queries.populatedCount) := by omega
   simp [smdpDynaBackupStep, smdpDynaBackupStepCosted, CostedWith.dite_val,
     dite_eq_right hNotPos, CostedWith.op_val]
-private theorem smdpDynaBackupStep_fields {cfg : PlannerConfig} (state : SmdpPlannerState cfg) :
-    (smdpDynaBackupStep state).queries.populatedCount = state.queries.populatedCount ∧
-      (smdpDynaBackupStep state).track = state.track ∧
-      (smdpDynaBackupStep state).smdpOptions = state.smdpOptions ∧
+private theorem smdpDynaBackupStep_fields {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
+    (optionPolicy : OptionPolicyFn cfg.model) :
+    (smdpDynaBackupStep state optionPolicy).queries.populatedCount = state.queries.populatedCount ∧
+      (smdpDynaBackupStep state optionPolicy).track = state.track ∧
+      (smdpDynaBackupStep state optionPolicy).smdpOptions = state.smdpOptions ∧
       (0 < state.queries.populatedCount →
-        (smdpDynaBackupStep state).queries.readCursor.val =
+        (smdpDynaBackupStep state optionPolicy).queries.readCursor.val =
           (state.queries.readCursor.val + 1) % state.queries.populatedCount ∧
-        (smdpDynaBackupStep state).totalBackups = state.totalBackups + 1) := by
+        (smdpDynaBackupStep state optionPolicy).totalBackups = state.totalBackups + 1) := by
   by_cases hPop : 0 < state.queries.populatedCount
   · simp [smdpDynaBackupStep, smdpDynaBackupStepCosted, CostedWith.dite_val, dite_eq_left hPop,
       CostedWith.bind_val, CostedWith.op_val, QuerySet.nextPopulatedQuery]
@@ -646,22 +631,23 @@ private theorem smdpDynaBackupStep_fields {cfg : PlannerConfig} (state : SmdpPla
       simp [smdpDynaBackupStep, smdpDynaBackupStepCosted, CostedWith.dite_val, dite_eq_right hPop,
         CostedWith.op_val]
 private theorem smdpDynaBackupStep_preserves_populatedSatisfies {cfg : PlannerConfig}
-    (state : SmdpPlannerState cfg)
+    (state : SmdpPlannerState cfg) (optionPolicy : OptionPolicyFn cfg.model)
     (P : LatentQuery cfg.model.latentDim cfg.model.actionCount → Prop)
     (hSat : state.queries.PopulatedSatisfies P) :
-    (smdpDynaBackupStep state).queries.PopulatedSatisfies P := by
+    (smdpDynaBackupStep state optionPolicy).queries.PopulatedSatisfies P := by
   by_cases hPop : 0 < state.queries.populatedCount
-  · have hEq : (smdpDynaBackupStep state).queries =
+  · have hEq : (smdpDynaBackupStep state optionPolicy).queries =
         (state.queries.nextPopulatedQuery hPop).2.2 := by
       simp [smdpDynaBackupStep, smdpDynaBackupStepCosted, CostedWith.dite_val, dite_eq_left hPop,
         CostedWith.bind_val, CostedWith.op_val]
     rw [hEq]; exact (state.queries.nextPopulatedQuery_satisfies hPop P hSat).2
-  · rw [smdpDynaBackupStep_unpopulated_noop state (by omega)]; exact hSat
+  · rw [smdpDynaBackupStep_unpopulated_noop state optionPolicy (by omega)]; exact hSat
 private theorem foldl_smdpBackups_invariants {cfg : PlannerConfig} (items : List Nat)
-    (state : SmdpPlannerState cfg) (count : Nat) (hPop : 0 < state.queries.populatedCount) :
+    (state : SmdpPlannerState cfg) (optionPolicy : OptionPolicyFn cfg.model)
+    (count : Nat) (hPop : 0 < state.queries.populatedCount) :
     let res := items.foldl (fun (acc : SmdpPlannerState cfg × Nat) (_ : Nat) =>
-      if 0 < acc.1.queries.populatedCount then (smdpDynaBackupStep acc.1, acc.2 + 1) else acc)
-      (state, count)
+      if 0 < acc.1.queries.populatedCount then (smdpDynaBackupStep acc.1 optionPolicy, acc.2 + 1)
+      else acc) (state, count)
     res.2 = count + items.length ∧
       res.1.queries.readCursor.val =
         (if items.length = 0 then state.queries.readCursor.val
@@ -673,10 +659,10 @@ private theorem foldl_smdpBackups_invariants {cfg : PlannerConfig} (items : List
   | nil => simp
   | cons _ tail ih =>
     simp only [List.foldl_cons, List.length_cons, hPop, ↓reduceIte]
-    have hF := smdpDynaBackupStep_fields state
-    have hNextPop : 0 < (smdpDynaBackupStep state).queries.populatedCount := by
+    have hF := smdpDynaBackupStep_fields state optionPolicy
+    have hNextPop : 0 < (smdpDynaBackupStep state optionPolicy).queries.populatedCount := by
       rw [hF.1]; exact hPop
-    have hRest := ih (smdpDynaBackupStep state) (count + 1) hNextPop
+    have hRest := ih (smdpDynaBackupStep state optionPolicy) (count + 1) hNextPop
     have hPos := hF.2.2.2 hPop
     refine ⟨by omega, ?_, ?_, by rw [hRest.2.2.2.1, hF.2.1], by rw [hRest.2.2.2.2.1, hF.2.2.1],
       by rw [hRest.2.2.2.2.2, hF.1]⟩
@@ -691,17 +677,17 @@ private theorem foldl_smdpBackups_invariants {cfg : PlannerConfig} (items : List
       simp only [UInt64.toNat_add, Nat.toUInt64, UInt64.toNat_ofNat']
       have h1 : (1 : UInt64).toNat = 1 := rfl; rw [h1]; omega
 private theorem foldl_smdpBackups_preserves_sat {cfg : PlannerConfig} (items : List Nat)
-    (state : SmdpPlannerState cfg) (count : Nat)
+    (state : SmdpPlannerState cfg) (optionPolicy : OptionPolicyFn cfg.model) (count : Nat)
     (P : LatentQuery cfg.model.latentDim cfg.model.actionCount → Prop)
     (hSat : state.queries.PopulatedSatisfies P) :
     (items.foldl (fun (acc : SmdpPlannerState cfg × Nat) (_ : Nat) =>
-      if 0 < acc.1.queries.populatedCount then (smdpDynaBackupStep acc.1, acc.2 + 1) else acc)
-      (state, count)).1.queries.PopulatedSatisfies P := by
+      if 0 < acc.1.queries.populatedCount then (smdpDynaBackupStep acc.1 optionPolicy, acc.2 + 1)
+      else acc) (state, count)).1.queries.PopulatedSatisfies P := by
   induction items generalizing state count with
   | nil => exact hSat
   | cons _ tail ih =>
     simp only [List.foldl_cons]; split
-    · exact ih _ _ (smdpDynaBackupStep_preserves_populatedSatisfies state P hSat)
+    · exact ih _ _ (smdpDynaBackupStep_preserves_populatedSatisfies state optionPolicy P hSat)
     · exact ih state count hSat
 private def afterSmdpLearn {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
     (input : SmdpTransitionInput cfg.model) : SmdpPlannerState cfg :=
@@ -716,17 +702,17 @@ private def afterSmdpLearn {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
         cfg.planStepSize input.prevLatent target).val
       input.action.isLt }
 private theorem runSmdpBackups_eq_foldl {cfg : PlannerConfig} (budget : Nat)
-    (state : SmdpPlannerState cfg) :
-    runSmdpBackups budget state = (List.range budget).foldl
+    (state : SmdpPlannerState cfg) (optionPolicy : OptionPolicyFn cfg.model) :
+    runSmdpBackups budget state optionPolicy = (List.range budget).foldl
       (fun (acc : SmdpPlannerState cfg × Nat) (_ : Nat) =>
-        if 0 < acc.1.queries.populatedCount then (smdpDynaBackupStep acc.1, acc.2 + 1) else acc)
-      (state, 0) := by
+        if 0 < acc.1.queries.populatedCount then (smdpDynaBackupStep acc.1 optionPolicy, acc.2 + 1)
+        else acc) (state, 0) := by
   simp [runSmdpBackups, runSmdpBackupsCosted, CostedWith.bind_val, CostedWith.range_val,
     CostedWith.foldl_val, CostedWith.dite_val, CostedWith.pure_val, smdpDynaBackupStep]
 private theorem smdpLearnAndPlan_eq_run {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
-    (input : SmdpTransitionInput cfg.model) :
-    smdpLearnAndPlan state input =
-      let planned := runSmdpBackups cfg.planBudget (afterSmdpLearn state input)
+    (optionPolicy : OptionPolicyFn cfg.model) (input : SmdpTransitionInput cfg.model) :
+    smdpLearnAndPlan state optionPolicy input =
+      let planned := runSmdpBackups cfg.planBudget (afterSmdpLearn state input) optionPolicy
       (planned.1, ⟨planned.2, .learnCurrent :: List.replicate planned.2 .planBackup⟩) := by
   simp [smdpLearnAndPlan, smdpLearnAndPlanCosted, afterSmdpLearn, runSmdpBackups,
     CostedWith.bind_val, CostedWith.op_val, CostedWith.mapSite_val]
@@ -734,10 +720,9 @@ private theorem afterSmdpLearn_popPos {cfg : PlannerConfig} (state : SmdpPlanner
     (input : SmdpTransitionInput cfg.model) :
     0 < (afterSmdpLearn state input).queries.populatedCount :=
   QuerySet.push_populatedCount_pos _ cfg.queryCapacityPos ⟨input.prevLatent, input.action⟩
-
 private theorem smdpLearnAndPlan_foldl_inv {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
-    (input : SmdpTransitionInput cfg.model) :
-    let res := smdpLearnAndPlan state input
+    (optionPolicy : OptionPolicyFn cfg.model) (input : SmdpTransitionInput cfg.model) :
+    let res := smdpLearnAndPlan state optionPolicy input
     res.2.backupsExecuted = cfg.planBudget ∧
       res.2.updates = .learnCurrent :: List.replicate cfg.planBudget .planBackup ∧
       res.1.queries.readCursor.val =
@@ -749,7 +734,7 @@ private theorem smdpLearnAndPlan_foldl_inv {cfg : PlannerConfig} (state : SmdpPl
       res.1.queries.populatedCount = min (state.queries.populatedCount + 1) cfg.queryCapacity := by
   rw [smdpLearnAndPlan_eq_run]; dsimp only; rw [runSmdpBackups_eq_foldl]
   have hInv := foldl_smdpBackups_invariants (List.range cfg.planBudget)
-    (afterSmdpLearn state input) 0 (afterSmdpLearn_popPos state input)
+    (afterSmdpLearn state input) optionPolicy 0 (afterSmdpLearn_popPos state input)
   have hNe : cfg.planBudget ≠ 0 := Nat.ne_of_gt cfg.planBudgetPos
   simp only [List.length_range, Nat.zero_add, hNe, ↓reduceIte] at hInv
   refine ⟨hInv.1, by rw [hInv.1], ?_, ?_, ?_, hInv.2.2.2.2.1, ?_⟩
@@ -761,29 +746,27 @@ private theorem smdpLearnAndPlan_foldl_inv {cfg : PlannerConfig} (state : SmdpPl
       hInv.2.2.2.1
   · simpa [afterSmdpLearn, smdpModelLearnCosted, CostedWith.bind_val, CostedWith.op_val,
       QuerySet.push] using hInv.2.2.2.2.2
-
 theorem smdpLearnAndPlan_updates {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
-    (input : SmdpTransitionInput cfg.model) :
-    (smdpLearnAndPlan state input).2.updates =
+    (optionPolicy : OptionPolicyFn cfg.model) (input : SmdpTransitionInput cfg.model) :
+    (smdpLearnAndPlan state optionPolicy input).2.updates =
       .learnCurrent :: List.replicate cfg.planBudget .planBackup :=
-  (smdpLearnAndPlan_foldl_inv state input).2.1
-
+  (smdpLearnAndPlan_foldl_inv state optionPolicy input).2.1
 theorem smdpPlanner_plansEveryStep_exact {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
-    (input : SmdpTransitionInput cfg.model) :
-    (smdpLearnAndPlan state input).2.backupsExecuted = cfg.planBudget ∧
-      (smdpLearnAndPlan state input).1.queries.readCursor.val =
+    (optionPolicy : OptionPolicyFn cfg.model) (input : SmdpTransitionInput cfg.model) :
+    (smdpLearnAndPlan state optionPolicy input).2.backupsExecuted = cfg.planBudget ∧
+      (smdpLearnAndPlan state optionPolicy input).1.queries.readCursor.val =
         (state.queries.readCursor.val + cfg.planBudget) %
           min (state.queries.populatedCount + 1) cfg.queryCapacity ∧
-      (smdpLearnAndPlan state input).1.totalBackups = state.totalBackups + cfg.planBudget.toUInt64 ∧
-      PlannerUpdateKind.planBackup ∈ (smdpLearnAndPlan state input).2.updates :=
-  let h := smdpLearnAndPlan_foldl_inv state input
+      (smdpLearnAndPlan state optionPolicy input).1.totalBackups =
+        state.totalBackups + cfg.planBudget.toUInt64 ∧
+      PlannerUpdateKind.planBackup ∈ (smdpLearnAndPlan state optionPolicy input).2.updates :=
+  let h := smdpLearnAndPlan_foldl_inv state optionPolicy input
   ⟨h.1, h.2.2.1, h.2.2.2.1, by
     rw [h.2.1]
     exact List.mem_cons_of_mem _ (List.mem_replicate.mpr ⟨Nat.ne_of_gt cfg.planBudgetPos, rfl⟩)⟩
-
 theorem smdpLearnAndPlan_track_legal {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
-    (input : SmdpTransitionInput cfg.model) :
-    let next := (smdpLearnAndPlan state input).1
+    (optionPolicy : OptionPolicyFn cfg.model) (input : SmdpTransitionInput cfg.model) :
+    let next := (smdpLearnAndPlan state optionPolicy input).1
     next.track = advanceTrack state.track input.optionTermProbs input.trackEvent ∧
       ¬ (next.track.isExecuting = true ∧ next.track.isFollowing = true) ∧
       next.track.Valid cfg.model.optionCount ∧
@@ -792,8 +775,9 @@ theorem smdpLearnAndPlan_track_legal {cfg : PlannerConfig} (state : SmdpPlannerS
       (∀ opt : Fin cfg.model.optionCount,
         (state.track = .executing opt.val ∨ state.track = .following opt.val) →
         numerical32 (input.optionTermProbs.get opt).value = 1 → next.track = .idle) := by
-  have hTrk := (smdpLearnAndPlan_foldl_inv state input).2.2.2.2.1
-  refine ⟨hTrk, optionTrack_exclusive _, (smdpLearnAndPlan state input).1.trackValid, ?_, ?_, ?_⟩
+  have hTrk := (smdpLearnAndPlan_foldl_inv state optionPolicy input).2.2.2.2.1
+  refine ⟨hTrk, optionTrack_exclusive _,
+    (smdpLearnAndPlan state optionPolicy input).1.trackValid, ?_, ?_, ?_⟩
   · intro o1 o2 hEq; rw [hTrk, hEq]; unfold advanceTrack; split
     · exact OptionTrack.noConfusion
     · cases input.trackEvent <;> exact OptionTrack.noConfusion
@@ -804,34 +788,33 @@ theorem smdpLearnAndPlan_track_legal {cfg : PlannerConfig} (state : SmdpPlannerS
     have hNL := binary32_not_less_one_of_num_one _ (input.optionTermProbs.get opt).legal.1 hBeta
     rw [hTrk]
     rcases hCur with h | h <;> simp [h, advanceTrack, optionMustTerminate, opt.isLt, hNL]
-
 theorem smdpLearnAndPlan_option_get {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
-    (input : SmdpTransitionInput cfg.model) (opt : Fin cfg.model.optionCount) :
-    (smdpLearnAndPlan state input).1.smdpOptions.get opt =
+    (optionPolicy : OptionPolicyFn cfg.model) (input : SmdpTransitionInput cfg.model)
+    (opt : Fin cfg.model.optionCount) :
+    (smdpLearnAndPlan state optionPolicy input).1.smdpOptions.get opt =
       ((state.smdpOptions.get opt).updateCosted cfg.model.traceMode cfg.model.lambda
         cfg.model.stepSize (input.optionTargetProbs.get opt) input.behaviorProb
         (input.optionTermProbs.get opt) (input.optionNextPolicies.get opt)
         input.prevLatent input.nextLatent input.action input.reward).val := by
-  rw [(smdpLearnAndPlan_foldl_inv state input).2.2.2.2.2.1]
+  rw [(smdpLearnAndPlan_foldl_inv state optionPolicy input).2.2.2.2.2.1]
   simp [afterSmdpLearn, smdpModelLearnCosted, CostedWith.bind_val, CostedWith.attach_val,
     CostedWith.mapFinIdx_val, CostedWith.op_val, vector_get_mapFinIdx_eq]
-
 theorem smdpDynaBackup_samples_only_populated {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
-    (input : SmdpTransitionInput cfg.model)
+    (optionPolicy : OptionPolicyFn cfg.model) (input : SmdpTransitionInput cfg.model)
     (P : LatentQuery cfg.model.latentDim cfg.model.actionCount → Prop) :
     (∀ hPop : 0 < state.queries.populatedCount,
       (state.queries.nextPopulatedQuery hPop).1.val < state.queries.populatedCount ∧
         (state.queries.PopulatedSatisfies P → P (state.queries.nextPopulatedQuery hPop).2.1)) ∧
-    (state.queries.populatedCount = 0 → smdpDynaBackupStep state = state) ∧
-    (0 < (smdpLearnAndPlan state input).1.queries.populatedCount ∧
-      (smdpLearnAndPlan state input).1.queries.populatedCount =
+    (state.queries.populatedCount = 0 → smdpDynaBackupStep state optionPolicy = state) ∧
+    (0 < (smdpLearnAndPlan state optionPolicy input).1.queries.populatedCount ∧
+      (smdpLearnAndPlan state optionPolicy input).1.queries.populatedCount =
         min (state.queries.populatedCount + 1) cfg.queryCapacity) ∧
     (state.queries.PopulatedSatisfies P → P ⟨input.prevLatent, input.action⟩ →
-      (smdpLearnAndPlan state input).1.queries.PopulatedSatisfies P) := by
-  have hPopEq := (smdpLearnAndPlan_foldl_inv state input).2.2.2.2.2.2
+      (smdpLearnAndPlan state optionPolicy input).1.queries.PopulatedSatisfies P) := by
+  have hPopEq := (smdpLearnAndPlan_foldl_inv state optionPolicy input).2.2.2.2.2.2
   refine ⟨fun hPop => ⟨state.queries.nextPopulatedQuery_slot_lt hPop,
       fun hSat => (state.queries.nextPopulatedQuery_satisfies hPop P hSat).1⟩,
-    smdpDynaBackupStep_unpopulated_noop state,
+    smdpDynaBackupStep_unpopulated_noop state optionPolicy,
     ⟨by rw [hPopEq]; have := cfg.queryCapacityPos; omega, hPopEq⟩, fun hSat hCur => ?_⟩
   rw [smdpLearnAndPlan_eq_run]; dsimp only; rw [runSmdpBackups_eq_foldl]
   apply foldl_smdpBackups_preserves_sat
@@ -1155,7 +1138,6 @@ theorem smdpOptionModelEnvelope_certified (d actionCount : Nat)
   exact ⟨be.exact, (smdpOptionModelEnvelopeFormat_boundedExact d actionCount hFits).exact,
     fun m => decodeEnvelopeExact_roundtrip _ be hLe m,
     fun bytes m h => decodeEnvelopeExact_canonical _ be hLe bytes m h⟩
-
 theorem smdpPlannerStateFormat_certified (cfg : PlannerConfig) :
     (smdpPlannerStateFormat cfg).Exact ∧
       (∀ (state : SmdpPlannerState cfg) (suffix : List UInt8),
@@ -1168,7 +1150,6 @@ theorem smdpPlannerStateFormat_certified (cfg : PlannerConfig) :
         ((smdpPlannerStateFormat cfg).encode state).length ≤ smdpPlannerMaxBytes cfg) :=
   let be := smdpPlannerStateFormat_boundedExact cfg
   ⟨be.exact, be.exact.lawful, be.exact.canonical, be.encodedBounded⟩
-
 theorem smdpPlannerEnvelope_certified (cfg : PlannerConfig)
     (hFits : smdpPlannerMaxBytes cfg < 2 ^ 32) :
     let spec := smdpPlannerEnvelopeSpec cfg hFits
@@ -1183,7 +1164,6 @@ theorem smdpPlannerEnvelope_certified (cfg : PlannerConfig)
   ⟨(smdpPlannerEnvelopeFormat_boundedExact cfg hFits).exact,
    fun s => decodeEnvelopeExact_roundtrip _ be (Nat.le_refl _) s,
    fun bs s h => decodeEnvelopeExact_canonical _ be (Nat.le_refl _) bs s h⟩
-
 theorem smdpPlanner_refuses_badGamma_and_nonfinite (cfg : PlannerConfig) (raw : Binary32)
     (hBad : ¬ raw.Finite ∨ ¬ strictDiscountRange.Contains raw ∨ raw ≠ cfg.gamma.value)
     (tail : List UInt8) :
@@ -1215,7 +1195,6 @@ theorem smdpPlanner_refuses_badGamma_and_nonfinite (cfg : PlannerConfig) (raw : 
   exact ⟨hRaw, fun hFits hLen =>
     envelope_invalidPayload_of_decode_none (smdpPlannerEnvelopeSpec cfg hFits)
       (smdpPlannerStateFormat cfg) _ hLen hRaw⟩
-
 @[expose] def resumeSmdpPlannerState {cfg : PlannerConfig} (state : SmdpPlannerState cfg) :
     SmdpPlannerState cfg :=
   match (smdpPlannerStateFormat cfg).decode ((smdpPlannerStateFormat cfg).encode state) with
@@ -1263,23 +1242,26 @@ theorem smdpPlannerState_finite_enumeration (cfg : PlannerConfig) :
 abbrev SmdpActionMask (cfg : PlannerConfig) : Type :=
   { mask : Vector Bool cfg.model.actionCount // ∃ a : Fin cfg.model.actionCount, mask[a] = true }
 @[expose] def coupledSmdpPlannerAgentMasked (W : WorldInterface.World) (cfg : PlannerConfig)
+    (optionPolicy : OptionPolicyFn cfg.model)
     (mkInput : SmdpPlannerState cfg → W.Obs × Rat → SmdpTransitionInput cfg.model)
     (mkMask : SmdpPlannerState cfg → W.Obs × Rat → SmdpActionMask cfg)
     (decodeAct : Fin cfg.model.actionCount → W.Act) : WorldInterface.Agent W.Obs W.Act where
   Memory := SmdpPlannerState cfg
   initial := SmdpPlannerState.initial cfg
   act state pair :=
-    let inp := mkInput state pair; let res := smdpLearnAndPlan state inp
+    let inp := mkInput state pair; let res := smdpLearnAndPlan state optionPolicy inp
     let mask := mkMask state pair
     (decodeAct (smdpChooseAction res.1 inp.nextLatent mask.val mask.property), res.1)
 @[expose] noncomputable def smdpLearnAndPlanActualWork {cfg : PlannerConfig}
-    (κ : CostsOf SmdpSite) (s : SmdpPlannerState cfg) (i : SmdpTransitionInput cfg.model) : Nat :=
-  Classical.choose ((smdpLearnAndPlanCosted s i).single κ)
+    (κ : CostsOf SmdpSite) (s : SmdpPlannerState cfg) (optPol : OptionPolicyFn cfg.model)
+    (i : SmdpTransitionInput cfg.model) : Nat :=
+  Classical.choose ((smdpLearnAndPlanCosted s optPol i).single κ)
 theorem smdpLearnAndPlanActualWork_le_bound {cfg : PlannerConfig} (κ : CostsOf SmdpSite)
-    (s : SmdpPlannerState cfg) (i : SmdpTransitionInput cfg.model) :
-    smdpLearnAndPlanActualWork κ s i ≤ smdpLearnAndPlanWorkBound cfg κ :=
-  smdpLearnAndPlanCosted_within s i κ _
-    (Classical.choose_spec ((smdpLearnAndPlanCosted s i).single κ)).1
+    (s : SmdpPlannerState cfg) (optPol : OptionPolicyFn cfg.model)
+    (i : SmdpTransitionInput cfg.model) :
+    smdpLearnAndPlanActualWork κ s optPol i ≤ smdpLearnAndPlanWorkBound cfg κ :=
+  smdpLearnAndPlanCosted_within s optPol i κ _
+    (Classical.choose_spec ((smdpLearnAndPlanCosted s optPol i).single κ)).1
 @[expose] noncomputable def smdpChooseActionActualWork {cfg : PlannerConfig}
     (κ : CostsOf SmdpSite) (s : SmdpPlannerState cfg) (z : LatentVec cfg.model.latentDim)
     (allowed : Vector Bool cfg.model.actionCount)
@@ -1292,33 +1274,36 @@ theorem smdpChooseActionActualWork_le_bound {cfg : PlannerConfig} (κ : CostsOf 
     smdpChooseActionActualWork κ s z allowed h ≤ smdpChooseActionWorkBound cfg κ :=
   smdpChooseActionCosted_within s z allowed h κ _
     (Classical.choose_spec ((smdpChooseActionCosted s z allowed h).single κ)).1
-
 @[expose] noncomputable def coupledSmdpPlannerLearnerMasked (W : WorldInterface.World)
-    (cfg : PlannerConfig)
+    (cfg : PlannerConfig) (optionPolicy : OptionPolicyFn cfg.model)
     (mkInput : SmdpPlannerState cfg → W.Obs × Rat → SmdpTransitionInput cfg.model)
     (mkMask : SmdpPlannerState cfg → W.Obs × Rat → SmdpActionMask cfg)
     (decodeAct : Fin cfg.model.actionCount → W.Act) : OneStream.Learner :=
-  OneStream.learner W (coupledSmdpPlannerAgentMasked W cfg mkInput mkMask decodeAct)
-    (fun s pair => (smdpLearnAndPlan s (mkInput s pair)).2.updates.map toOneStreamUpdate)
+  OneStream.learner W (coupledSmdpPlannerAgentMasked W cfg optionPolicy mkInput mkMask decodeAct)
     (fun s pair =>
-      let inp := mkInput s pair; let res := smdpLearnAndPlan s inp; let mask := mkMask s pair
-      smdpLearnAndPlanActualWork (fun _ => 1) s inp +
+      (smdpLearnAndPlan s optionPolicy (mkInput s pair)).2.updates.map toOneStreamUpdate)
+    (fun s pair =>
+      let inp := mkInput s pair; let res := smdpLearnAndPlan s optionPolicy inp
+      let mask := mkMask s pair
+      smdpLearnAndPlanActualWork (fun _ => 1) s optionPolicy inp +
         smdpChooseActionActualWork (fun _ => 1) res.1 inp.nextLatent mask.val mask.property)
     resumeSmdpPlannerState
-
 @[expose] noncomputable def coupledSmdpPlannerLearner (W : WorldInterface.World)
-    (cfg : PlannerConfig)
+    (cfg : PlannerConfig) (optionPolicy : OptionPolicyFn cfg.model)
     (mkInput : SmdpPlannerState cfg → W.Obs × Rat → SmdpTransitionInput cfg.model)
     (decodeAct : Fin cfg.model.actionCount → W.Act) : OneStream.Learner :=
-  coupledSmdpPlannerLearnerMasked W cfg mkInput (fun _ _ => allActionsMask cfg) decodeAct
-
+  coupledSmdpPlannerLearnerMasked W cfg optionPolicy mkInput (fun _ _ => allActionsMask cfg)
+    decodeAct
 theorem coupledSmdpPlannerMasked_meets_oneStream (W : WorldInterface.World) (cfg : PlannerConfig)
+    (optionPolicy : OptionPolicyFn cfg.model)
     (mkInput : SmdpPlannerState cfg → W.Obs × Rat → SmdpTransitionInput cfg.model)
     (mkMask : SmdpPlannerState cfg → W.Obs × Rat → SmdpActionMask cfg)
     (decodeAct : Fin cfg.model.actionCount → W.Act) :
-    OneStream.oneStream.Meets (coupledSmdpPlannerLearnerMasked W cfg mkInput mkMask decodeAct) := by
-  refine OneStream.learner_meets W (coupledSmdpPlannerAgentMasked W cfg mkInput mkMask decodeAct)
-    _ _ resumeSmdpPlannerState ?_ ?_ (smdpPlannerState_finite_enumeration cfg) ?_ ?_ ?_
+    OneStream.oneStream.Meets
+      (coupledSmdpPlannerLearnerMasked W cfg optionPolicy mkInput mkMask decodeAct) := by
+  refine OneStream.learner_meets W
+    (coupledSmdpPlannerAgentMasked W cfg optionPolicy mkInput mkMask decodeAct) _ _
+    resumeSmdpPlannerState ?_ ?_ (smdpPlannerState_finite_enumeration cfg) ?_ ?_ ?_
     resumeSmdpPlannerState_roundtrip
   · intro m o d hMem; change SmdpPlannerState cfg at m; rw [smdpLearnAndPlan_updates] at hMem
     simp only [List.map_cons, List.map_replicate, toOneStreamUpdate, List.mem_cons,
@@ -1329,11 +1314,12 @@ theorem coupledSmdpPlannerMasked_meets_oneStream (W : WorldInterface.World) (cfg
   · refine ⟨max (smdpLearnAndPlanWorkBound cfg (fun _ => 1) +
         smdpChooseActionWorkBound cfg (fun _ => 1)) (cfg.planBudget + 1), fun m o => ?_⟩
     change SmdpPlannerState cfg at m
-    have hL := smdpLearnAndPlanActualWork_le_bound (fun _ => 1) m (mkInput m o)
+    have hL := smdpLearnAndPlanActualWork_le_bound (fun _ => 1) m optionPolicy (mkInput m o)
     have hC := smdpChooseActionActualWork_le_bound (fun _ => 1)
-      (smdpLearnAndPlan m (mkInput m o)).1 (mkInput m o).nextLatent
+      (smdpLearnAndPlan m optionPolicy (mkInput m o)).1 (mkInput m o).nextLatent
       (mkMask m o).val (mkMask m o).property
-    have hLen : ((smdpLearnAndPlan m (mkInput m o)).2.updates.map toOneStreamUpdate).length =
+    have hLen :
+        ((smdpLearnAndPlan m optionPolicy (mkInput m o)).2.updates.map toOneStreamUpdate).length =
         cfg.planBudget + 1 := by rw [smdpLearnAndPlan_updates]; simp
     exact ⟨le_trans (Nat.add_le_add hL hC) (le_max_left _ _),
       le_trans (le_of_eq hLen) (le_max_right _ _)⟩
@@ -1348,48 +1334,51 @@ theorem coupledSmdpPlannerMasked_meets_oneStream (W : WorldInterface.World) (cfg
     simp only [List.map_cons, List.map_replicate, toOneStreamUpdate, List.mem_cons,
       List.mem_replicate] at hMem
     rcases hMem with hEq | ⟨_, hEq⟩ <;> exact OneStream.Update.noConfusion hEq
-
 theorem coupledSmdpPlanner_meets_oneStream (W : WorldInterface.World) (cfg : PlannerConfig)
+    (optionPolicy : OptionPolicyFn cfg.model)
     (mkInput : SmdpPlannerState cfg → W.Obs × Rat → SmdpTransitionInput cfg.model)
     (decodeAct : Fin cfg.model.actionCount → W.Act) :
-    OneStream.oneStream.Meets (coupledSmdpPlannerLearner W cfg mkInput decodeAct) :=
-  coupledSmdpPlannerMasked_meets_oneStream W cfg mkInput (fun _ _ => allActionsMask cfg) decodeAct
-
+    OneStream.oneStream.Meets (coupledSmdpPlannerLearner W cfg optionPolicy mkInput decodeAct) :=
+  coupledSmdpPlannerMasked_meets_oneStream W cfg optionPolicy mkInput
+    (fun _ _ => allActionsMask cfg) decodeAct
 theorem coupledSmdpPlannerMasked_answersAvailable (W : WorldInterface.World) (cfg : PlannerConfig)
+    (optionPolicy : OptionPolicyFn cfg.model)
     (mkInput : SmdpPlannerState cfg → W.Obs × Rat → SmdpTransitionInput cfg.model)
     (mkMask : SmdpPlannerState cfg → W.Obs × Rat → SmdpActionMask cfg)
     (decodeAct : Fin cfg.model.actionCount → W.Act)
     (hAvail : ∀ s m a, (mkMask m (W.observe s, W.reward s)).val[a] = true →
       W.available s (decodeAct a)) :
     WorldInterface.answersAvailable.holds
-      (coupledSmdpPlannerLearnerMasked W cfg mkInput mkMask decodeAct).toSystem :=
+      (coupledSmdpPlannerLearnerMasked W cfg optionPolicy mkInput mkMask decodeAct).toSystem :=
   fun _ _ s m _ => hAvail s m _ (smdpChooseAction_legal _ _ _ _)
-
 theorem coupledSmdpPlannerMasked_meets_worldInterface (W : WorldInterface.World)
-    (cfg : PlannerConfig)
+    (cfg : PlannerConfig) (optionPolicy : OptionPolicyFn cfg.model)
     (mkInput : SmdpPlannerState cfg → W.Obs × Rat → SmdpTransitionInput cfg.model)
     (mkMask : SmdpPlannerState cfg → W.Obs × Rat → SmdpActionMask cfg)
     (decodeAct : Fin cfg.model.actionCount → W.Act)
     (hFixed : ∀ s s' a, W.available s a ↔ W.available s' a)
     (hAvail : ∀ s m o a, (mkMask m o).val[a] = true → W.available s (decodeAct a)) :
     WorldInterface.worldInterface.Meets
-      (coupledSmdpPlannerLearnerMasked W cfg mkInput mkMask decodeAct).toSystem :=
-  WorldInterface.couple_meets W (coupledSmdpPlannerAgentMasked W cfg mkInput mkMask decodeAct)
+      (coupledSmdpPlannerLearnerMasked W cfg optionPolicy mkInput mkMask decodeAct).toSystem :=
+  WorldInterface.couple_meets W
+    (coupledSmdpPlannerAgentMasked W cfg optionPolicy mkInput mkMask decodeAct)
     hFixed fun s m o => hAvail s m o _ (smdpChooseAction_legal _ _ _ _)
-
 theorem smdpPlanner_plans_while_option_active {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
-    (input : SmdpTransitionInput cfg.model) (opt : Nat)
+    (optionPolicy : OptionPolicyFn cfg.model) (input : SmdpTransitionInput cfg.model) (opt : Nat)
     (_hActive : state.track = .executing opt ∨ state.track = .following opt) :
-    (smdpLearnAndPlan state input).2.backupsExecuted = cfg.planBudget ∧
-      OneStream.Update.plan ∈ ((smdpLearnAndPlan state input).2.updates.map toOneStreamUpdate) := by
-  refine ⟨(smdpPlanner_plansEveryStep_exact state input).1, ?_⟩
+    (smdpLearnAndPlan state optionPolicy input).2.backupsExecuted = cfg.planBudget ∧
+      OneStream.Update.plan ∈
+        ((smdpLearnAndPlan state optionPolicy input).2.updates.map toOneStreamUpdate) := by
+  refine ⟨(smdpPlanner_plansEveryStep_exact state optionPolicy input).1, ?_⟩
   rw [smdpLearnAndPlan_updates]
   simp only [List.map_cons, List.map_replicate, toOneStreamUpdate, List.mem_cons,
     List.mem_replicate]
   exact Or.inr ⟨Nat.ne_of_gt cfg.planBudgetPos, trivial⟩
-theorem smdpPlanBackupsWorkBound_linear (budget d : Nat) :
-    smdpPlanBackupsWorkBound budget d (fun _ => 1) = budget * (37 * d + 47) + 2 := by
+theorem smdpPlanBackupsWorkBound_linear (budget actionCount d : Nat) :
+    smdpPlanBackupsWorkBound budget actionCount d (fun _ => 1) =
+      budget * (11 * actionCount * d + 20 * actionCount + 34 * d + 52) + 2 := by
   simp only [smdpPlanBackupsWorkBound, smdpSingleBackupWork, smdpOptionBackupWork,
+    smdpExpectedPredictWork, policySumWork, weightedScalarWork, expectedOutcomeVecWork,
     smdpSlicePredictWork, smdpPredictGammaTauWork, smdpBellmanTargetWork, transitionPredictWork,
     linearEvalWork, linearUpdateWork, affineWideWork, dotProductWideWork, Library.work,
     Library.control, Library.passes]; ring
@@ -1402,10 +1391,12 @@ theorem smdpOptionModelUpdateWork_exact (actionCount d : Nat) :
     dotProductWideWork, Library.work, Library.control, Library.passes]; ring
 theorem smdpStep_work_linear_in_params (cfg : PlannerConfig) :
     smdpLearnAndPlanWorkBound cfg (fun _ => 1) + smdpChooseActionWorkBound cfg (fun _ => 1) ≤
-      512 * smdpParamCount cfg + 3500 := by
+      768 * smdpParamCount cfg + 3500 := by
   have hd := cfg.model.latentDimPos; have hA := cfg.model.actionCountPos
   have hB : cfg.planBudget ≤ 64 := cfg.planBudgetBound
   have hBd := Nat.mul_le_mul_right cfg.model.latentDim hB
+  have hBA := Nat.mul_le_mul_right cfg.model.actionCount hB
+  have hBAd := Nat.mul_le_mul_right (cfg.model.actionCount * cfg.model.latentDim) hB
   have hOA := Nat.le_mul_of_pos_right cfg.model.optionCount hA
   have hOAd := Nat.mul_le_mul_right cfg.model.latentDim hOA
   have hAd := Nat.le_mul_of_pos_left cfg.model.latentDim hA
@@ -1414,7 +1405,7 @@ theorem smdpStep_work_linear_in_params (cfg : PlannerConfig) :
   simp only [transitionUpdateWork, transitionPredictWork, gvfPredictWork, gvfHeadUpdateWork,
     linearEvalWork, linearUpdateWork, affineWideWork, dotProductWideWork, Library.work,
     Library.control, Library.passes]
-  ring_nf at hBd hOA hOAd hAd ⊢; omega
+  ring_nf at hBd hBA hBAd hOA hOAd hAd ⊢; omega
 theorem smdpChooseOption_work_linear_in_params (cfg : PlannerConfig) :
     smdpChooseOptionWorkBound cfg (fun _ => 1) ≤ 6 * smdpParamCount cfg + 12 := by
   have hd := cfg.model.latentDimPos; have hA := cfg.model.actionCountPos
@@ -1464,18 +1455,26 @@ theorem smdpChooseOption_work_linear_in_params (cfg : PlannerConfig) :
     (smdpPlannerEnvelopeFormat cfg hFits).Exact ∧
       (∀ s, decodeEnvelopeExact spec (smdpPlannerStateFormat cfg)
         (encodeEnvelope spec (smdpPlannerStateFormat cfg) s) = .ok s)) ∧
-  (∀ (cfg : PlannerConfig) (s : SmdpPlannerState cfg) (inp : SmdpTransitionInput cfg.model),
-    (smdpLearnAndPlan s inp).2.backupsExecuted = cfg.planBudget ∧
-      ¬ ((smdpLearnAndPlan s inp).1.track.isExecuting = true ∧
-        (smdpLearnAndPlan s inp).1.track.isFollowing = true)) ∧
-  (∀ (W : WorldInterface.World) (cfg : PlannerConfig)
+  (∀ (cfg : PlannerConfig) (s : SmdpPlannerState cfg) (optPol : OptionPolicyFn cfg.model)
+      (inp : SmdpTransitionInput cfg.model),
+    (smdpLearnAndPlan s optPol inp).2.backupsExecuted = cfg.planBudget ∧
+      ¬ ((smdpLearnAndPlan s optPol inp).1.track.isExecuting = true ∧
+        (smdpLearnAndPlan s optPol inp).1.track.isFollowing = true)) ∧
+  (∀ (cfg : PlannerConfig) (s : SmdpPlannerState cfg) (optPol : OptionPolicyFn cfg.model)
+      (z : LatentVec cfg.model.latentDim) (hOpt : 0 < cfg.model.optionCount),
+    let opt : Fin cfg.model.optionCount :=
+      ⟨s.totalBackups.toNat % cfg.model.optionCount, Nat.mod_lt _ hOpt⟩
+    (smdpOptionBackupCosted s optPol z).val.1 =
+      (smdpBellmanTargetCosted s.stateValue
+        ((s.smdpOptions.get opt).expectedPredictCosted z (optPol opt z)).val).val) ∧
+  (∀ (W : WorldInterface.World) (cfg : PlannerConfig) (optPol : OptionPolicyFn cfg.model)
       (mkIn : SmdpPlannerState cfg → W.Obs × Rat → SmdpTransitionInput cfg.model)
       (mkM : SmdpPlannerState cfg → W.Obs × Rat → SmdpActionMask cfg)
       (dec : Fin cfg.model.actionCount → W.Act),
-    OneStream.oneStream.Meets (coupledSmdpPlannerLearnerMasked W cfg mkIn mkM dec)) ∧
+    OneStream.oneStream.Meets (coupledSmdpPlannerLearnerMasked W cfg optPol mkIn mkM dec)) ∧
   (∀ cfg : PlannerConfig,
     smdpLearnAndPlanWorkBound cfg (fun _ => 1) + smdpChooseActionWorkBound cfg (fun _ => 1) ≤
-      512 * smdpParamCount cfg + 3500)
+      768 * smdpParamCount cfg + 3500)
 theorem smdpOptionPlanner_certified : SmdpOptionPlannerCertified :=
   ⟨smdpGammaTauTarget_strict_contraction,
    fun p => let h := smdpOptionPrediction_finite_and_contractive p
@@ -1492,8 +1491,10 @@ theorem smdpOptionPlanner_certified : SmdpOptionPlannerCertified :=
    fun d a hFits => let hE := smdpOptionModelEnvelope_certified d a hFits
      ⟨hE.2.1, hE.2.2.1, fun ws hL hB => (smdpOptionModel_refuses_nonfinite d a ws hL hB).2 hFits⟩,
    fun cfg hFits => let hE := smdpPlannerEnvelope_certified cfg hFits; ⟨hE.1, hE.2.1⟩,
-   fun _ s inp =>
-     ⟨(smdpPlanner_plansEveryStep_exact s inp).1, (smdpLearnAndPlan_track_legal s inp).2.1⟩,
+   fun _ s optPol inp =>
+     ⟨(smdpPlanner_plansEveryStep_exact s optPol inp).1,
+       (smdpLearnAndPlan_track_legal s optPol inp).2.1⟩,
+   fun _ s optPol z hOpt => (smdpOptionBackup_uses_optionPolicy_expectedPredict s optPol z hOpt).1,
    coupledSmdpPlannerMasked_meets_oneStream, smdpStep_work_linear_in_params⟩
 
 end AcornVerif.V2.SmdpOptionPlanner
