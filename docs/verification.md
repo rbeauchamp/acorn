@@ -2514,9 +2514,10 @@ releases exclusively over Acorn's public binary wire protocol:
   unconditionally and `AcornPrimitives.RealSwiftTd` and `AcornPrimitives.DiagonalRtu` certify
   tagged `Acorn.Checkpoint.EnvelopeSpec` checkpoints for dimensions fitting below 2³² bytes,
   whereas `AcornPrimitives.LatentActionModel` and `AcornPrimitives.AmortizedPlanner` certify
-  raw `Format.Exact` checkpoints (and `plannerStateEnvelope_certified` applies generically
-  only where payload size fits within `EnvelopeSpec`, which exceeds 2³² bytes at the maximum
-  legal `ModelConfig`).
+  raw `Format.Exact` checkpoints (with `AcornPrimitives.AmortizedPlanner` also enforcing
+  prefix write-cursor alignment in `QuerySet` and refusing misaligned checkpoints at decode;
+  `plannerStateEnvelope_certified` applies generically only where payload size fits within
+  `EnvelopeSpec`, which exceeds 2³² bytes at the maximum legal `ModelConfig`).
 - **Compile-time capability-locked binary pipe transport and entry point:**
   `Acorn.Host.Wire.Transport` (`lean/Acorn/Host/Wire/Transport.lean`) and
   `Entry.WireAgent` (`lean/Entry/WireAgent.lean`, executable `wire-agent`)
