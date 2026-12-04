@@ -213,19 +213,16 @@ def ModelPlanWorldsSlice4Certified : Prop :=
           min (state.queries.populatedCount + 1) cfg.queryCapacity) ∧
       (state.queries.PopulatedSatisfies P → P ⟨input.prevLatent, input.action⟩ →
         (Acorn.V2.AmortizedPlanner.learnAndPlan state input).1.queries.PopulatedSatisfies P)) ∧
-  (∀ (cfg : Acorn.V2.AmortizedPlanner.PlannerConfig)
-      (state : Acorn.V2.AmortizedPlanner.PlannerState cfg)
-      (hPop : 0 < state.queries.populatedCount)
-      (opt : Nat) (hOpt : opt < cfg.model.optionCount),
-      let query := (state.queries.nextPopulatedQuery hPop).2.1
-      let optPred :=
-        (Acorn.V2.LatentActionModel.predictOptionCosted state.model ⟨opt, hOpt⟩
-          query.latent query.action).val
-      let target := Acorn.V2.AmortizedPlanner.optionBellmanTarget cfg.gamma
-        optPred.continuation optPred.reward (state.stateValue.eval optPred.nextLatent)
-      (state.model.track = .executing opt ∨ state.model.track = .following opt) →
-        (Acorn.V2.AmortizedPlanner.dynaBackupStep state).stateValue =
-          state.stateValue.update cfg.planStepSize query.latent target) ∧
+  (∀ (d : Nat) (head : Acorn.V2.LatentActionModel.GvfHeadState d)
+      (gamma : Acorn.V2.LatentActionModel.StrictDiscount)
+      (stepSize : Acorn.V2.LatentActionModel.UnitProb)
+      (lambda targetProb behaviorProb1 behaviorProb2 : Acorn.V2.LatentActionModel.UnitProb)
+      (prevLatent : Acorn.V2.LatentActionModel.LatentVec d)
+      (rawCumulant nextPred : Acorn.V2.LatentActionModel.LatentScalar),
+      (head.updateCosted gamma stepSize .treeBackup lambda targetProb behaviorProb1
+        prevLatent rawCumulant nextPred).val =
+      (head.updateCosted gamma stepSize .treeBackup lambda targetProb behaviorProb2
+        prevLatent rawCumulant nextPred).val) ∧
   (∀ (r1 r2 : Microduck.Reading),
       r1.StampsFit → r2.StampsFit → microduckAdapter r1 = microduckAdapter r2 → r1 = r2) ∧
   (∀ action : Microduck.Action,
@@ -252,8 +249,9 @@ theorem modelPlanWorlds_slice4_certified : ModelPlanWorldsSlice4Certified :=
        head gamma stepSize mode lambda targetProb behaviorProb hZero prevLatent rawCum nextPred,
    fun _ state input P =>
      AcornVerif.V2.ModelPlanWorlds.dynaBackup_samples_only_populated state input P,
-   fun _ state hPop opt hOpt =>
-     AcornVerif.V2.ModelPlanWorlds.dynaBackup_uses_optionModel_when_active state hPop opt hOpt,
+   fun _ head gamma stepSize lambda targetProb bp1 bp2 prevLatent rawCum nextPred =>
+     AcornVerif.V2.ModelPlanWorlds.gvfHead_treeBackup_independent_of_behaviorProb
+       head gamma stepSize lambda targetProb bp1 bp2 prevLatent rawCum nextPred,
    AcornVerif.V2.ModelPlanWorlds.microduckAdapter_injective_certified,
    AcornVerif.V2.ModelPlanWorlds.microduckAction_bijection_certified.1,
    fun cfg => (AcornVerif.V2.ModelPlanWorlds.latentModelStateFormat_certified cfg).1,

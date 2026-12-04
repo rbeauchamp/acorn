@@ -201,7 +201,7 @@ private def pins02 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.V2.ModelPlanWorlds.dynaBackup_samples_only_populated,
     #[`propext, `Classical.choice, `Quot.sound]),
-  (`AcornVerif.V2.ModelPlanWorlds.dynaBackup_uses_optionModel_when_active,
+  (`AcornVerif.V2.ModelPlanWorlds.gvfHead_treeBackup_independent_of_behaviorProb,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.V2.ModelPlanWorlds.resumePlannerState_roundtrip,
     #[`propext, `Classical.choice, `Quot.sound]),

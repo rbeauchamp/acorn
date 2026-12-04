@@ -414,91 +414,6 @@ theorem chooseCosted_within {cfg : PlannerConfig} (state : PlannerState cfg)
     ((Conversion.widen gamma.value).mul (Conversion.widen vNext.value))
   Bounded32.project valueRange (Conversion.narrow target64)
 
-@[expose] def optionBellmanTarget (gamma : StrictDiscount) (cont : UnitProb)
-    (reward : ModelReward) (vNext : ValueScalar) : ValueScalar :=
-  let effGamma64 := (Conversion.widen gamma.value).mul (Conversion.widen cont.value)
-  let target64 := (Conversion.widen reward.value).add
-    (effGamma64.mul (Conversion.widen vNext.value))
-  Bounded32.project valueRange (Conversion.narrow target64)
-
-@[expose] def backupModelPredictWork (d : Nat) (κ : CostsOf ModelSite) : Nat :=
-  max (transitionPredictWork d κ) (optionPredictWork d κ)
-
-def predictBackupTargetCosted {cfg : PlannerConfig} (state : PlannerState cfg)
-    (query : LatentQuery cfg.model.latentDim cfg.model.actionCount) :
-    PlannerCosted ValueScalar :=
-  match hTrack : state.model.track with
-  | .idle => do
-    let pred ← (predictTransitionCosted state.model query.latent query.action).mapSite
-      PlannerSite.model
-    let vNext ← state.stateValue.evalCosted pred.nextLatent
-    CostedWith.pure (bellmanTarget cfg.gamma pred.reward vNext)
-  | .executing opt => do
-    have hOpt : opt < cfg.model.optionCount := by
-      have hv := state.model.trackValid
-      rw [hTrack] at hv
-      exact hv
-    let optPred ← (predictOptionCosted state.model ⟨opt, hOpt⟩
-      query.latent query.action).mapSite PlannerSite.model
-    let vNext ← state.stateValue.evalCosted optPred.nextLatent
-    CostedWith.pure (optionBellmanTarget cfg.gamma optPred.continuation optPred.reward vNext)
-  | .following opt => do
-    have hOpt : opt < cfg.model.optionCount := by
-      have hv := state.model.trackValid
-      rw [hTrack] at hv
-      exact hv
-    let optPred ← (predictOptionCosted state.model ⟨opt, hOpt⟩
-      query.latent query.action).mapSite PlannerSite.model
-    let vNext ← state.stateValue.evalCosted optPred.nextLatent
-    CostedWith.pure (optionBellmanTarget cfg.gamma optPred.continuation optPred.reward vNext)
-
-@[expose] def backupTargetWork (d : Nat) (κ : CostsOf PlannerSite) : Nat :=
-  backupModelPredictWork d (fun s => κ (.model s)) + (linearEvalWork d κ + 0)
-
-theorem predictBackupTargetCosted_within {cfg : PlannerConfig} (state : PlannerState cfg)
-    (query : LatentQuery cfg.model.latentDim cfg.model.actionCount) (κ : CostsOf PlannerSite) :
-    (predictBackupTargetCosted state query).Within κ
-      (backupTargetWork cfg.model.latentDim κ) := by
-  unfold predictBackupTargetCosted backupTargetWork
-  split
-  · refine CostedWith.bind_mapSite_within_all
-      ((predictTransitionCosted_within state.model query.latent query.action
-        (fun s => κ (.model s))).mono (Nat.le_max_left _ _)) fun pred => ?_
-    exact CostedWith.bind_within_all (state.stateValue.evalCosted_within pred.nextLatent κ)
-      fun _ => CostedWith.pure_within _ κ
-  · refine CostedWith.bind_mapSite_within_all
-      ((predictOptionCosted_within state.model _ query.latent query.action
-        (fun s => κ (.model s))).mono (Nat.le_max_right _ _)) fun optPred => ?_
-    exact CostedWith.bind_within_all (state.stateValue.evalCosted_within optPred.nextLatent κ)
-      fun _ => CostedWith.pure_within _ κ
-  · refine CostedWith.bind_mapSite_within_all
-      ((predictOptionCosted_within state.model _ query.latent query.action
-        (fun s => κ (.model s))).mono (Nat.le_max_right _ _)) fun optPred => ?_
-    exact CostedWith.bind_within_all (state.stateValue.evalCosted_within optPred.nextLatent κ)
-      fun _ => CostedWith.pure_within _ κ
-
-theorem predictBackupTarget_executing_eq {cfg : PlannerConfig} (state : PlannerState cfg)
-    (query : LatentQuery cfg.model.latentDim cfg.model.actionCount) (opt : Nat)
-    (hTrack : state.model.track = .executing opt) (hOpt : opt < cfg.model.optionCount) :
-    (predictBackupTargetCosted state query).val =
-      let optPred := (predictOptionCosted state.model ⟨opt, hOpt⟩ query.latent query.action).val
-      let vNext := state.stateValue.eval optPred.nextLatent
-      optionBellmanTarget cfg.gamma optPred.continuation optPred.reward vNext := by
-  unfold predictBackupTargetCosted
-  split <;> simp_all [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.pure_val,
-    LinearHead.eval]
-
-theorem predictBackupTarget_following_eq {cfg : PlannerConfig} (state : PlannerState cfg)
-    (query : LatentQuery cfg.model.latentDim cfg.model.actionCount) (opt : Nat)
-    (hTrack : state.model.track = .following opt) (hOpt : opt < cfg.model.optionCount) :
-    (predictBackupTargetCosted state query).val =
-      let optPred := (predictOptionCosted state.model ⟨opt, hOpt⟩ query.latent query.action).val
-      let vNext := state.stateValue.eval optPred.nextLatent
-      optionBellmanTarget cfg.gamma optPred.continuation optPred.reward vNext := by
-  unfold predictBackupTargetCosted
-  split <;> simp_all [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.pure_val,
-    LinearHead.eval]
-
 def dynaBackupStepCosted {cfg : PlannerConfig} (state : PlannerState cfg) :
     PlannerCosted (PlannerState cfg) :=
   CostedWith.dite (0 < state.queries.populatedCount)
@@ -506,7 +421,10 @@ def dynaBackupStepCosted {cfg : PlannerConfig} (state : PlannerState cfg) :
       let pulled ← CostedWith.op .queryOp (state.queries.nextPopulatedQuery hPop)
       let query := pulled.2.1
       let nextQueries := pulled.2.2
-      let target ← predictBackupTargetCosted state query
+      let pred ← (predictTransitionCosted state.model query.latent query.action).mapSite
+        PlannerSite.model
+      let vNext ← state.stateValue.evalCosted pred.nextLatent
+      let target := bellmanTarget cfg.gamma pred.reward vNext
       let updatedQ ← (state.actionValues.get query.action).updateCosted
         cfg.planStepSize query.latent target
       let updatedV ← state.stateValue.updateCosted cfg.planStepSize query.latent target
@@ -523,9 +441,10 @@ def dynaBackupStep {cfg : PlannerConfig} (state : PlannerState cfg) : PlannerSta
 
 @[expose] def singleBackupWork (d : Nat) (κ : CostsOf PlannerSite) : Nat :=
   κ .queryOp +
-    (backupTargetWork d κ +
-      (linearUpdateWork d κ +
-        (linearUpdateWork d κ + κ .backupStep)))
+    (transitionPredictWork d (fun s => κ (.model s)) +
+      (linearEvalWork d κ +
+        (linearUpdateWork d κ +
+          (linearUpdateWork d κ + κ .backupStep))))
 
 theorem dynaBackupStepCosted_within {cfg : PlannerConfig} (state : PlannerState cfg)
     (κ : CostsOf PlannerSite) :
@@ -533,8 +452,12 @@ theorem dynaBackupStepCosted_within {cfg : PlannerConfig} (state : PlannerState 
   unfold dynaBackupStepCosted singleBackupWork
   refine CostedWith.dite_within (fun hPop => ?_) (fun _ => ?_)
   · refine CostedWith.bind_within_all (CostedWith.op_within .queryOp _ κ) fun pulled => ?_
+    refine CostedWith.bind_mapSite_within_all
+      (predictTransitionCosted_within state.model pulled.2.1.latent pulled.2.1.action
+        (fun s => κ (.model s))) fun pred => ?_
     refine CostedWith.bind_within_all
-      (predictBackupTargetCosted_within state pulled.2.1 κ) fun target => ?_
+      (state.stateValue.evalCosted_within pred.nextLatent κ) fun vNext => ?_
+    let target := bellmanTarget cfg.gamma pred.reward vNext
     refine CostedWith.bind_within_all
       ((state.actionValues.get pulled.2.1.action).updateCosted_within
         cfg.planStepSize pulled.2.1.latent target κ) fun _ => ?_
@@ -596,32 +519,6 @@ theorem dynaBackupStep_preserves_populatedSatisfies {cfg : PlannerConfig}
       dynaBackupStep_unpopulated_noop state (by omega)
     rw [hEq]
     exact hSat
-
-theorem dynaBackupStep_optionTarget_executing {cfg : PlannerConfig} (state : PlannerState cfg)
-    (hPop : 0 < state.queries.populatedCount) (opt : Nat)
-    (hTrack : state.model.track = .executing opt) (hOpt : opt < cfg.model.optionCount) :
-    let query := (state.queries.nextPopulatedQuery hPop).2.1
-    let optPred := (predictOptionCosted state.model ⟨opt, hOpt⟩ query.latent query.action).val
-    let target := optionBellmanTarget cfg.gamma optPred.continuation optPred.reward
-      (state.stateValue.eval optPred.nextLatent)
-    (dynaBackupStep state).stateValue =
-      state.stateValue.update cfg.planStepSize query.latent target := by
-  simp only [dynaBackupStep, dynaBackupStepCosted, CostedWith.dite_val, dite_eq_left hPop,
-    CostedWith.bind_val, CostedWith.op_val, LinearHead.update]
-  rw [predictBackupTarget_executing_eq state _ opt hTrack hOpt]
-
-theorem dynaBackupStep_optionTarget_following {cfg : PlannerConfig} (state : PlannerState cfg)
-    (hPop : 0 < state.queries.populatedCount) (opt : Nat)
-    (hTrack : state.model.track = .following opt) (hOpt : opt < cfg.model.optionCount) :
-    let query := (state.queries.nextPopulatedQuery hPop).2.1
-    let optPred := (predictOptionCosted state.model ⟨opt, hOpt⟩ query.latent query.action).val
-    let target := optionBellmanTarget cfg.gamma optPred.continuation optPred.reward
-      (state.stateValue.eval optPred.nextLatent)
-    (dynaBackupStep state).stateValue =
-      state.stateValue.update cfg.planStepSize query.latent target := by
-  simp only [dynaBackupStep, dynaBackupStepCosted, CostedWith.dite_val, dite_eq_left hPop,
-    CostedWith.bind_val, CostedWith.op_val, LinearHead.update]
-  rw [predictBackupTarget_following_eq state _ opt hTrack hOpt]
 
 def runBackupsCosted {cfg : PlannerConfig} (budget : Nat) (state : PlannerState cfg) :
     PlannerCosted (PlannerState cfg × Nat) := do

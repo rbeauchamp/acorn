@@ -2487,10 +2487,11 @@ releases exclusively over Acorn's public binary wire protocol:
   initialization, universal cross-action option trace decay and termination cutting, off-policy
   weighted state-value GVF updates, streaming *Retrace(λ)*/*TreeBackup(λ)* trace weights, and
   acyclic compositional GVF DAGs), and
-  `AcornPrimitives.AmortizedPlanner` (unconditional positive-budget Dyna planning backups over
-  populated `QuerySet` slots only, routing active/followed option tracks through
-  `Acorn.V2.LatentActionModel.predictOptionCosted`, whose Layer-1 planning harnesses
-  `AcornVerif.V2.ModelPlanWorlds.coupledPlannerLearner` and
+  `AcornPrimitives.AmortizedPlanner` (unconditional positive-budget primitive Dyna planning
+  backups over populated `QuerySet` slots only using
+  `Acorn.V2.LatentActionModel.predictTransitionCosted` — deferring SMDP expected-termination-discount
+  *E[γ^τ]* option-model planning and separate option-value heads to `#327` — whose Layer-1
+  planning harnesses `AcornVerif.V2.ModelPlanWorlds.coupledPlannerLearner` and
   `AcornVerif.V2.ModelPlanWorlds.coupledPlannerLearnerMasked` satisfy all **8 of 8**
   `OneStream` clauses (`OneStream.oneStream`, proved in `coupledPlanner_meets_oneStream` and
   `coupledPlannerMasked_meets_oneStream`) with exact codec `resumePlannerState` roundtrip,

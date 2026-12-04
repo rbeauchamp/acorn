@@ -222,15 +222,32 @@ theorem retraceWeight_zero_target (lambda muProb : UnitProb) :
   retraceWeight_not_pos_target lambda zeroUnit muProb (by decide)
 
 @[expose] def treeBackupWeight (lambda piProb : UnitProb) : UnitProb :=
-  let raw := Conversion.narrow
-    ((Conversion.widen lambda.value).mul (Conversion.widen piProb.value))
-  Bounded32.project Acorn.Poly.unitInterval raw
+  if !(Binary32.zero.less lambda.value) || !(Binary32.zero.less piProb.value) then
+    zeroUnit
+  else
+    let raw := Conversion.narrow
+      ((Conversion.widen lambda.value).mul (Conversion.widen piProb.value))
+    Bounded32.project Acorn.Poly.unitInterval raw
+
+theorem treeBackupWeight_not_pos_target (lambda piProb : UnitProb)
+    (hZero : Binary32.zero.less piProb.value = false) :
+    treeBackupWeight lambda piProb = zeroUnit := by
+  unfold treeBackupWeight
+  rw [hZero]
+  simp
 
 @[expose] def offPolicyTraceWeight (mode : OffPolicyTraceMode)
     (lambda piProb muProb : UnitProb) : UnitProb :=
   match mode with
   | .retrace => retraceWeight lambda piProb muProb
   | .treeBackup => treeBackupWeight lambda piProb
+
+theorem offPolicyTraceWeight_not_pos_target (mode : OffPolicyTraceMode)
+    (lambda piProb muProb : UnitProb) (hZero : Binary32.zero.less piProb.value = false) :
+    offPolicyTraceWeight mode lambda piProb muProb = zeroUnit := by
+  cases mode with
+  | retrace => exact retraceWeight_not_pos_target lambda piProb muProb hZero
+  | treeBackup => exact treeBackupWeight_not_pos_target lambda piProb hZero
 
 @[expose] def updateTraceEntry (gamma : StrictDiscount) (traceCoeff : UnitProb)
     (prevTrace : ModelTrace) (feature : LatentScalar) : ModelTrace :=
@@ -851,7 +868,7 @@ def GvfHeadState.updateCosted {d : Nat} (head : GvfHeadState d)
   let prevPred ← head.predictCosted prevLatent
   let target := normalizedGvfTarget gamma rawCumulant nextPred
   let delta64 := (Conversion.widen target.value).sub (Conversion.widen prevPred.value)
-  let rho := retraceWeight oneUnit targetProb behaviorProb
+  let rho := offPolicyTraceWeight mode oneUnit targetProb behaviorProb
   let traceCoeff := offPolicyTraceWeight mode lambda targetProb behaviorProb
   let active := Binary32.zero.less rho.value
   let newTrace ← CostedWith.ofFn fun idx : Fin d =>
@@ -902,8 +919,8 @@ theorem GvfHeadState.updateCosted_notPosTarget_noWeightUpdate {d : Nat} (head : 
       updated.bias = head.bias ∧
       updated.trace = Vector.replicate d zeroTrace ∧
       updated.prediction = nextPred := by
-  have hRho : retraceWeight oneUnit targetProb behaviorProb = zeroUnit :=
-    retraceWeight_not_pos_target oneUnit targetProb behaviorProb hZeroTarget
+  have hRho : offPolicyTraceWeight mode oneUnit targetProb behaviorProb = zeroUnit :=
+    offPolicyTraceWeight_not_pos_target mode oneUnit targetProb behaviorProb hZeroTarget
   have hNotLess : Binary32.zero.less zeroUnit.value = false := by decide
   refine ⟨?_, ?_, ?_, ?_⟩
   · ext i hi
@@ -915,6 +932,17 @@ theorem GvfHeadState.updateCosted_notPosTarget_noWeightUpdate {d : Nat} (head : 
     simp [GvfHeadState.updateCosted, CostedWith.bind_val, CostedWith.ofFn_val, CostedWith.op_val,
       updateStateTraceEntry, hRho, hNotLess]
   · simp [GvfHeadState.updateCosted, CostedWith.bind_val, CostedWith.ofFn_val, CostedWith.op_val]
+
+theorem GvfHeadState.updateCosted_treeBackup_independent_of_behaviorProb {d : Nat}
+    (head : GvfHeadState d) (gamma : StrictDiscount) (stepSize : UnitProb)
+    (lambda targetProb behaviorProb1 behaviorProb2 : UnitProb)
+    (prevLatent : LatentVec d) (rawCumulant nextPred : LatentScalar) :
+    (head.updateCosted gamma stepSize .treeBackup lambda targetProb behaviorProb1
+      prevLatent rawCumulant nextPred).val =
+    (head.updateCosted gamma stepSize .treeBackup lambda targetProb behaviorProb2
+      prevLatent rawCumulant nextPred).val := by
+  unfold GvfHeadState.updateCosted offPolicyTraceWeight
+  rfl
 
 structure LatentModelState (cfg : ModelConfig) where
   transitions : Vector (TransitionSlice cfg.latentDim) cfg.actionCount

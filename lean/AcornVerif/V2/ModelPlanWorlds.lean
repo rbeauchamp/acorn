@@ -576,6 +576,17 @@ theorem latentModel_step_gvf_zeroTargetProb_noWeightUpdate {cfg : ModelConfig}
     (binary32_zero_not_less_of_numerical_zero (input.gvfTargetProbs.get idx).value
       (input.gvfTargetProbs.get idx).legal.1 hZeroTarget)
 
+theorem gvfHead_treeBackup_independent_of_behaviorProb {d : Nat} (head : GvfHeadState d)
+    (gamma : StrictDiscount) (stepSize : UnitProb)
+    (lambda targetProb behaviorProb1 behaviorProb2 : UnitProb)
+    (prevLatent : LatentVec d) (rawCumulant nextPred : LatentScalar) :
+    (head.updateCosted gamma stepSize .treeBackup lambda targetProb behaviorProb1
+      prevLatent rawCumulant nextPred).val =
+    (head.updateCosted gamma stepSize .treeBackup lambda targetProb behaviorProb2
+      prevLatent rawCumulant nextPred).val :=
+  head.updateCosted_treeBackup_independent_of_behaviorProb gamma stepSize lambda targetProb
+    behaviorProb1 behaviorProb2 prevLatent rawCumulant nextPred
+
 theorem compositionalDag_scale_preserved {n : Nat} (dag : GvfDag n)
     (zLat : Nat → ℚ) (cExt vPrev : Fin n → ℚ)
     (hZ : ∀ k, |zLat k| ≤ 1) (hExt : ∀ i, |cExt i| ≤ 1) (hPrev : ∀ i, |vPrev i| ≤ 1)
@@ -648,22 +659,6 @@ theorem dynaBackup_samples_only_populated {cfg : PlannerConfig}
    fun hEmpty => dynaBackupStep_unpopulated_noop state hEmpty,
    ⟨learnAndPlan_populatedCount_pos state input, learnAndPlan_populatedCount state input⟩,
    fun hSat hCur => learnAndPlan_preserves_populatedSatisfies state input P hSat hCur⟩
-
-theorem dynaBackup_uses_optionModel_when_active {cfg : PlannerConfig}
-    (state : PlannerState cfg) (hPop : 0 < state.queries.populatedCount)
-    (opt : Nat) (hOpt : opt < cfg.model.optionCount) :
-    let query := (state.queries.nextPopulatedQuery hPop).2.1
-    let optPred := (predictOptionCosted state.model ⟨opt, hOpt⟩ query.latent query.action).val
-    let target := optionBellmanTarget cfg.gamma optPred.continuation optPred.reward
-      (state.stateValue.eval optPred.nextLatent)
-    (state.model.track = .executing opt ∨ state.model.track = .following opt) →
-      (dynaBackupStep state).stateValue =
-        state.stateValue.update cfg.planStepSize query.latent target := by
-  dsimp only
-  intro hTrack
-  rcases hTrack with hExec | hFollow
-  · exact dynaBackupStep_optionTarget_executing state hPop opt hExec hOpt
-  · exact dynaBackupStep_optionTarget_following state hPop opt hFollow hOpt
 
 @[expose] def toOneStreamUpdate : PlannerUpdateKind → OneStream.Update
   | .learnCurrent => .learn (.stream 0)
@@ -967,21 +962,15 @@ theorem coupledPlanner_oneStream_clauses (W : WorldInterface.World) (cfg : Plann
 
 theorem planBackupsWorkBound_linear (budget d : Nat) :
     planBackupsWorkBound budget d (fun _ => 1) =
-      budget * (21 * d + 29) + 2 := by
-  have hMax : backupModelPredictWork d (fun _ => 1) = optionPredictWork d (fun _ => 1) := by
-    unfold backupModelPredictWork
-    apply Nat.max_eq_right
-    simp only [transitionPredictWork, optionPredictWork, affineWideWork, dotProductWideWork,
-      Library.work, Library.control, Library.passes]
-    omega
-  simp only [planBackupsWorkBound, singleBackupWork, backupTargetWork, hMax, optionPredictWork,
+      budget * (21 * d + 27) + 2 := by
+  simp only [planBackupsWorkBound, singleBackupWork, transitionPredictWork,
     linearEvalWork, linearUpdateWork, affineWideWork, dotProductWideWork, Library.work,
     Library.control, Library.passes]
   ring
 
 theorem planBackupsWork_within_linear {cfg : PlannerConfig} (state : PlannerState cfg) :
     (runBackupsCosted cfg.planBudget state).Within (fun _ => 1)
-      (cfg.planBudget * (21 * cfg.model.latentDim + 29) + 2) := by
+      (cfg.planBudget * (21 * cfg.model.latentDim + 27) + 2) := by
   rw [← planBackupsWorkBound_linear cfg.planBudget cfg.model.latentDim]
   exact runBackupsCosted_within cfg.planBudget state (fun _ => 1)
 
