@@ -30,6 +30,7 @@ globs = [
   "AcornContracts.Json",
   "AcornContracts.Poly",
   "AcornContracts.Portable",
+  "AcornContracts.PortableTrig",
   "AcornContracts.Provenance",
   "AcornContracts.Rng",
   "AcornContracts.Rounding",

@@ -10,6 +10,7 @@ import Acorn.Host.Checkpoint.Frame
 import Acorn.Host.Checkpoint.Load
 import Acorn.Host.Cli
 import AcornWorlds.GridAdapter
+import AcornWorlds.MicroduckAdapter
 import Acorn.Host.Runner
 import AcornWorlds.Terrain
 import Acorn.Host.Telemetry.GoalAchievement
@@ -174,6 +175,24 @@ private def pins02 : Array (Lean.Name × Array Lean.Name) := #[
   (`Acorn.Host.gridAdapter_distinguishes_day,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`Acorn.Host.gridAdapter_distinguishes_inventory,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Host.microduckAction_roundtrip,
+    #[`propext]),
+  (`Acorn.Host.microduckAction_poly_roundtrip,
+    #[`propext]),
+  (`Acorn.Host.microduckStructuredObs_injective,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Host.microduckAdapter_injective,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Host.microduckBoundedAdapter_injective,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Host.microduckAdapterWithReward_injective,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Host.microduckAdapter_distinguishes_joint,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Host.microduckAdapter_distinguishes_depth_distance,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`Acorn.Host.microduckAdapter_distinguishes_depth_status,
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 
