@@ -241,7 +241,7 @@ if [[ "$shard_mode" == 0 || ( "$shard_mode" == 1 && "$shard_idx" == 0 ) ]] && { 
   if [[ -e "$repo_root/packages/acorn-contracts-exec" || -L "$repo_root/packages/acorn-contracts-exec" ]]; then
     audit_full_package acorn-contracts-exec
   fi
-  for pkg in acorn-contracts-verif acorn-worlds acorn-primitives; do
+  for pkg in acorn-contracts-verif acorn-worlds acorn-primitives acorn-agent-v2; do
     if [[ -e "$repo_root/packages/$pkg" || -L "$repo_root/packages/$pkg" ]]; then
       audit_proof_package "$pkg"
     fi

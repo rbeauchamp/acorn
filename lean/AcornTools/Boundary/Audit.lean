@@ -26,7 +26,11 @@ def registry (name : Name) : Bool :=
 def entry (name : Name) : Bool := AcornArtifacts.nameIsPrefixOf `Entry name
 
 def executingPrefix (name : Name) : Bool :=
-  hasPrefixIn [`Acorn, `AcornContracts, `AcornWorlds, `AcornPrimitives, `AcornCandidate] name
+  hasPrefixIn [`Acorn, `AcornContracts, `AcornWorlds, `AcornPrimitives, `AcornCandidate,
+    `AcornAgentV2] name
+
+def isAgentV2Module (name : Name) : Bool :=
+  AcornArtifacts.nameIsPrefixOf `AcornAgentV2 name
 
 def isCandidateEntry (name : Name) : Bool :=
   AcornArtifacts.nameIsPrefixOf `Entry.Candidate name
@@ -240,7 +244,8 @@ def importAllowed (owner imported : Name) : Bool :=
       AcornArtifacts.nameEq imported `Acorn.Host.Forever ||
       wireTransportOwner imported ||
       learned imported ||
-      worldIndependent imported
+      worldIndependent imported ||
+      isAgentV2Module imported
   else if AcornArtifacts.nameEq owner `Entry.Forever then
     AcornArtifacts.nameEq imported `Acorn.Host.Forever
   else if AcornArtifacts.nameEq owner `Acorn.Host.Forever then
@@ -318,7 +323,8 @@ def importAllowedFor (ownerPkg? : Option Name) (owner : Name)
           if importedTier == .candidateExec then
             !isCandidateEntry imported &&
               (isCandidateEntry owner || ownerTier == .candidateExec ||
-                ownerTier == .baselineVerif || ownerTier == .tooling)
+                ownerTier == .baselineVerif || ownerTier == .tooling ||
+                (AcornArtifacts.nameEq owner `Entry.WireAgent && isAgentV2Module imported))
           else if ownerTier == .candidateExec && importedTier == .baselineExec &&
               isRootPkg? importedPkg? then
             learned imported || nameIn worldOwners.toList imported ||
@@ -1568,7 +1574,8 @@ private theorem importAllowed_wireAgent_closed (imported : Name)
       wireSandboxOwner imported = true ∨
       wireForeverOwner imported = true ∨
       learned imported = true ∨
-      worldIndependent imported = true := by
+      worldIndependent imported = true ∨
+      isAgentV2Module imported = true := by
   cases hInit : AcornArtifacts.nameIsPrefixOf `Init imported with
   | true => exact Or.inl rfl
   | false =>
@@ -1592,12 +1599,13 @@ private theorem importAllowed_wireAgent_closed (imported : Name)
         unfold importAllowed at hAllow
         rw [hInit, hDR, hPDR, hDec, hGen, hPrf, hArc, hSelf] at hAllow
         simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, Bool.or_eq_true] at hAllow
-        rcases hAllow with (((hEF | hHF) | hTr) | hL) | hW
+        rcases hAllow with ((((hEF | hHF) | hTr) | hL) | hW) | hV2
         · exact Or.inr (Or.inr (Or.inl (by simp [wireForeverOwner, hEF])))
         · exact Or.inr (Or.inr (Or.inl (by simp [wireForeverOwner, hHF])))
         · exact Or.inr (Or.inl (by simp [wireSandboxOwner, hTr]))
         · exact Or.inr (Or.inr (Or.inr (Or.inl hL)))
-        · exact Or.inr (Or.inr (Or.inr (Or.inr hW)))
+        · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hW))))
+        · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr hV2))))
 
 private theorem importAllowed_wireTransport_closed (owner imported : Name)
     (hTr : wireTransportOwner owner = true)
@@ -1733,6 +1741,7 @@ private theorem importAllowedFor_baseline_forbids_candidate
     (candPkg? : Option Name) (cand : Name)
     (hBase : AcornModuleInventory.moduleTier? ownerPkg? owner = some .baselineExec)
     (hNotCandEntry : isCandidateEntry owner = false)
+    (hNotWireAgent : AcornArtifacts.nameEq owner `Entry.WireAgent = false)
     (hNotDec : AcornModuleInventory.isDecisionRegistry owner = false)
     (hCand : AcornModuleInventory.moduleTier? candPkg? cand = some .candidateExec)
     (hNotInit : AcornArtifacts.nameIsPrefixOf `Init cand = false) :
@@ -1741,12 +1750,13 @@ private theorem importAllowedFor_baseline_forbids_candidate
   cases hImp : importAllowed owner cand with
   | false => simp
   | true =>
-    simp [hNotInit, hNotDec, hBase, hCand, hNotCandEntry]
+    simp [hNotInit, hNotDec, hBase, hCand, hNotCandEntry, hNotWireAgent]
 
 private theorem isCandidateModule_prefix (owner : Name)
     (hCand : isCandidateModule owner = true) :
     AcornArtifacts.nameIsPrefixOf `AcornCandidate owner = true ∨
-      AcornArtifacts.nameIsPrefixOf `Acorn.Candidate owner = true := by
+      AcornArtifacts.nameIsPrefixOf `Acorn.Candidate owner = true ∨
+      AcornArtifacts.nameIsPrefixOf `AcornAgentV2 owner = true := by
   unfold isCandidateModule at hCand
   rw [Bool.and_eq_true, Bool.not_eq_true'] at hCand
   obtain ⟨hTier, hNotEntry⟩ := hCand
@@ -1765,11 +1775,12 @@ private theorem isCandidateModule_prefix (owner : Name)
             · rename_i hOr
               simp only [isCandidateEntry, AcornArtifacts.nameIsPrefixOf] at hNotEntry
               simp only [Bool.or_eq_true] at hOr
-              rcases hOr with (h1 | h2) | h3
+              rcases hOr with ((h1 | h2) | h3) | h4
               · exact Or.inl h1
-              · exact Or.inr h2
+              · exact Or.inr (Or.inl h2)
               · rw [hNotEntry] at h3
                 contradiction
+              · exact Or.inr (Or.inr h4)
             · split at hTier
               · simp at hTier
               · split at hTier <;> simp at hTier
@@ -1804,7 +1815,7 @@ private theorem importAllowed_candidate_forbids_certificateDriver (owner importe
     cases hC : isCandidateModule imported with
     | false => rfl
     | true =>
-      rcases isCandidateModule_prefix imported hC with h1 | h2
+      rcases isCandidateModule_prefix imported hC with h1 | h2 | h3
       · have hNo := nameIsPrefixOf_disjoint `AcornWorlds.CertificateDriver `AcornCandidate
           (by decide) (by decide) imported hDriver
         rw [hNo] at h1
@@ -1812,6 +1823,10 @@ private theorem importAllowed_candidate_forbids_certificateDriver (owner importe
       · have hNo := nameIsPrefixOf_disjoint `AcornWorlds.CertificateDriver `Acorn.Candidate
           (by decide) (by decide) imported hDriver
         rw [hNo] at h2
+        contradiction
+      · have hNo := nameIsPrefixOf_disjoint `AcornWorlds.CertificateDriver `AcornAgentV2
+          (by decide) (by decide) imported hDriver
+        rw [hNo] at h3
         contradiction
   have hNotLearnedImp : learned imported = false := by
     have h1 := nameIsPrefixOf_disjoint `AcornWorlds.CertificateDriver `Acorn (by decide) (by decide) imported hDriver
@@ -1834,58 +1849,67 @@ private theorem importAllowed_candidate_forbids_certificateDriver (owner importe
   have hPrefix :
       AcornArtifacts.nameIsPrefixOf `AcornCandidate owner = true ∨
         AcornArtifacts.nameIsPrefixOf `Acorn.Candidate owner = true ∨
+        AcornArtifacts.nameIsPrefixOf `AcornAgentV2 owner = true ∨
         AcornArtifacts.nameIsPrefixOf `Entry.Candidate owner = true := by
     rcases hCand with hMod | hEntry
-    · rcases isCandidateModule_prefix owner hMod with h1 | h2
+    · rcases isCandidateModule_prefix owner hMod with h1 | h2 | h3
       · exact Or.inl h1
       · exact Or.inr (Or.inl h2)
-    · exact Or.inr (Or.inr hEntry)
+      · exact Or.inr (Or.inr (Or.inl h3))
+    · exact Or.inr (Or.inr (Or.inr hEntry))
   have hNotPrf : proofOwner owner = false := by
-    rcases hPrefix with h1 | h2 | h3
+    rcases hPrefix with h1 | h2 | h3 | h4
     · have a := nameIsPrefixOf_disjoint `AcornCandidate `AcornVerif (by decide) (by decide) owner h1
       have b := nameIsPrefixOf_disjoint `AcornCandidate `AcornContractsVerif (by decide) (by decide) owner h1
       simp [proofOwner, hasPrefixIn, AcornArtifacts.hasPrefixIn, a, b]
     · have a := nameIsPrefixOf_disjoint `Acorn.Candidate `AcornVerif (by decide) (by decide) owner h2
       have b := nameIsPrefixOf_disjoint `Acorn.Candidate `AcornContractsVerif (by decide) (by decide) owner h2
       simp [proofOwner, hasPrefixIn, AcornArtifacts.hasPrefixIn, a, b]
-    · have a := nameIsPrefixOf_disjoint `Entry.Candidate `AcornVerif (by decide) (by decide) owner h3
-      have b := nameIsPrefixOf_disjoint `Entry.Candidate `AcornContractsVerif (by decide) (by decide) owner h3
+    · have a := nameIsPrefixOf_disjoint `AcornAgentV2 `AcornVerif (by decide) (by decide) owner h3
+      have b := nameIsPrefixOf_disjoint `AcornAgentV2 `AcornContractsVerif (by decide) (by decide) owner h3
+      simp [proofOwner, hasPrefixIn, AcornArtifacts.hasPrefixIn, a, b]
+    · have a := nameIsPrefixOf_disjoint `Entry.Candidate `AcornVerif (by decide) (by decide) owner h4
+      have b := nameIsPrefixOf_disjoint `Entry.Candidate `AcornContractsVerif (by decide) (by decide) owner h4
       simp [proofOwner, hasPrefixIn, AcornArtifacts.hasPrefixIn, a, b]
   have hNotArc : archiveOwner owner = false := by
-    rcases hPrefix with h1 | h2 | h3
+    rcases hPrefix with h1 | h2 | h3 | h4
     · exact nameIsPrefixOf_disjoint `AcornCandidate `AcornRung1Archive (by decide) (by decide) owner h1
     · exact nameIsPrefixOf_disjoint `Acorn.Candidate `AcornRung1Archive (by decide) (by decide) owner h2
-    · exact nameIsPrefixOf_disjoint `Entry.Candidate `AcornRung1Archive (by decide) (by decide) owner h3
+    · exact nameIsPrefixOf_disjoint `AcornAgentV2 `AcornRung1Archive (by decide) (by decide) owner h3
+    · exact nameIsPrefixOf_disjoint `Entry.Candidate `AcornRung1Archive (by decide) (by decide) owner h4
   have hNotWA : AcornArtifacts.nameEq owner `Entry.WireAgent = false := by
     cases hEq : AcornArtifacts.nameEq owner `Entry.WireAgent with
     | false => rfl
     | true =>
       have h := (nameEq_iff owner `Entry.WireAgent).mp hEq
       subst h
-      rcases hPrefix with h1 | h2 | h3
+      rcases hPrefix with h1 | h2 | h3 | h4
       · cases (by decide : AcornArtifacts.nameIsPrefixOf `AcornCandidate `Entry.WireAgent = false).symm.trans h1
       · cases (by decide : AcornArtifacts.nameIsPrefixOf `Acorn.Candidate `Entry.WireAgent = false).symm.trans h2
-      · cases (by decide : AcornArtifacts.nameIsPrefixOf `Entry.Candidate `Entry.WireAgent = false).symm.trans h3
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `AcornAgentV2 `Entry.WireAgent = false).symm.trans h3
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `Entry.Candidate `Entry.WireAgent = false).symm.trans h4
   have hNotEF : AcornArtifacts.nameEq owner `Entry.Forever = false := by
     cases hEq : AcornArtifacts.nameEq owner `Entry.Forever with
     | false => rfl
     | true =>
       have h := (nameEq_iff owner `Entry.Forever).mp hEq
       subst h
-      rcases hPrefix with h1 | h2 | h3
+      rcases hPrefix with h1 | h2 | h3 | h4
       · cases (by decide : AcornArtifacts.nameIsPrefixOf `AcornCandidate `Entry.Forever = false).symm.trans h1
       · cases (by decide : AcornArtifacts.nameIsPrefixOf `Acorn.Candidate `Entry.Forever = false).symm.trans h2
-      · cases (by decide : AcornArtifacts.nameIsPrefixOf `Entry.Candidate `Entry.Forever = false).symm.trans h3
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `AcornAgentV2 `Entry.Forever = false).symm.trans h3
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `Entry.Candidate `Entry.Forever = false).symm.trans h4
   have hNotHF : AcornArtifacts.nameEq owner `Acorn.Host.Forever = false := by
     cases hEq : AcornArtifacts.nameEq owner `Acorn.Host.Forever with
     | false => rfl
     | true =>
       have h := (nameEq_iff owner `Acorn.Host.Forever).mp hEq
       subst h
-      rcases hPrefix with h1 | h2 | h3
+      rcases hPrefix with h1 | h2 | h3 | h4
       · cases (by decide : AcornArtifacts.nameIsPrefixOf `AcornCandidate `Acorn.Host.Forever = false).symm.trans h1
       · cases (by decide : AcornArtifacts.nameIsPrefixOf `Acorn.Candidate `Acorn.Host.Forever = false).symm.trans h2
-      · cases (by decide : AcornArtifacts.nameIsPrefixOf `Entry.Candidate `Acorn.Host.Forever = false).symm.trans h3
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `AcornAgentV2 `Acorn.Host.Forever = false).symm.trans h3
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `Entry.Candidate `Acorn.Host.Forever = false).symm.trans h4
   have hNotGen : generatorOnly owner = false := by
     cases hGen : generatorOnly owner with
     | false => rfl
@@ -1893,16 +1917,19 @@ private theorem importAllowed_candidate_forbids_certificateDriver (owner importe
       have hIn := (nameIn_iff _ owner).mp hGen
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hIn
       rcases hIn with rfl | rfl | rfl <;>
-        rcases hPrefix with h1 | h2 | h3
+        rcases hPrefix with h1 | h2 | h3 | h4
       · cases (by decide : AcornArtifacts.nameIsPrefixOf `AcornCandidate `AcornWorlds.Certificate = false).symm.trans h1
       · cases (by decide : AcornArtifacts.nameIsPrefixOf `Acorn.Candidate `AcornWorlds.Certificate = false).symm.trans h2
-      · cases (by decide : AcornArtifacts.nameIsPrefixOf `Entry.Candidate `AcornWorlds.Certificate = false).symm.trans h3
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `AcornAgentV2 `AcornWorlds.Certificate = false).symm.trans h3
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `Entry.Candidate `AcornWorlds.Certificate = false).symm.trans h4
       · cases (by decide : AcornArtifacts.nameIsPrefixOf `AcornCandidate `AcornWorlds.CertificateSearch = false).symm.trans h1
       · cases (by decide : AcornArtifacts.nameIsPrefixOf `Acorn.Candidate `AcornWorlds.CertificateSearch = false).symm.trans h2
-      · cases (by decide : AcornArtifacts.nameIsPrefixOf `Entry.Candidate `AcornWorlds.CertificateSearch = false).symm.trans h3
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `AcornAgentV2 `AcornWorlds.CertificateSearch = false).symm.trans h3
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `Entry.Candidate `AcornWorlds.CertificateSearch = false).symm.trans h4
       · cases (by decide : AcornArtifacts.nameIsPrefixOf `AcornCandidate `AcornWorlds.CertificateDriver = false).symm.trans h1
       · cases (by decide : AcornArtifacts.nameIsPrefixOf `Acorn.Candidate `AcornWorlds.CertificateDriver = false).symm.trans h2
-      · cases (by decide : AcornArtifacts.nameIsPrefixOf `Entry.Candidate `AcornWorlds.CertificateDriver = false).symm.trans h3
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `AcornAgentV2 `AcornWorlds.CertificateDriver = false).symm.trans h3
+      · cases (by decide : AcornArtifacts.nameIsPrefixOf `Entry.Candidate `AcornWorlds.CertificateDriver = false).symm.trans h4
   cases hDR : AcornModuleInventory.isDecisionRegistry imported with
   | true =>
     unfold importAllowed
@@ -1929,35 +1956,41 @@ private theorem importAllowed_candidate_forbids_certificateDriver (owner importe
             contradiction
         have hModPrefix := isCandidateModule_prefix owner hMod
         have hNotBoot : nativeBootstrap owner = false := by
-          rcases hModPrefix with h1 | h2
+          rcases hModPrefix with h1 | h2 | h3
           · have a := nameIsPrefixOf_disjoint `AcornCandidate `NativeApp (by decide) (by decide) owner h1
             have b := nameIsPrefixOf_disjoint `AcornCandidate `Entry (by decide) (by decide) owner h1
             simp [nativeBootstrap, entry, a, b]
           · have a := nameIsPrefixOf_disjoint `Acorn.Candidate `NativeApp (by decide) (by decide) owner h2
             have b := nameIsPrefixOf_disjoint `Acorn.Candidate `Entry (by decide) (by decide) owner h2
             simp [nativeBootstrap, entry, a, b]
+          · have a := nameIsPrefixOf_disjoint `AcornAgentV2 `NativeApp (by decide) (by decide) owner h3
+            have b := nameIsPrefixOf_disjoint `AcornAgentV2 `Entry (by decide) (by decide) owner h3
+            simp [nativeBootstrap, entry, a, b]
         have hNotTr : wireTransportOwner owner = false := by
-          rcases hModPrefix with h1 | h2
+          rcases hModPrefix with h1 | h2 | h3
           · exact nameIsPrefixOf_disjoint `AcornCandidate `Acorn.Host.Wire (by decide) (by decide) owner h1
           · exact nameIsPrefixOf_disjoint `Acorn.Candidate `Acorn.Host.Wire (by decide) (by decide) owner h2
+          · exact nameIsPrefixOf_disjoint `AcornAgentV2 `Acorn.Host.Wire (by decide) (by decide) owner h3
         have hNotC1 : AcornArtifacts.nameEq owner `Acorn.Constants = false := by
           cases hEq : AcornArtifacts.nameEq owner `Acorn.Constants with
           | false => rfl
           | true =>
             have h := (nameEq_iff owner `Acorn.Constants).mp hEq
             subst h
-            rcases hModPrefix with h1 | h2
+            rcases hModPrefix with h1 | h2 | h3
             · cases (by decide : AcornArtifacts.nameIsPrefixOf `AcornCandidate `Acorn.Constants = false).symm.trans h1
             · cases (by decide : AcornArtifacts.nameIsPrefixOf `Acorn.Candidate `Acorn.Constants = false).symm.trans h2
+            · cases (by decide : AcornArtifacts.nameIsPrefixOf `AcornAgentV2 `Acorn.Constants = false).symm.trans h3
         have hNotC2 : AcornArtifacts.nameEq owner `AcornContracts.Constants = false := by
           cases hEq : AcornArtifacts.nameEq owner `AcornContracts.Constants with
           | false => rfl
           | true =>
             have h := (nameEq_iff owner `AcornContracts.Constants).mp hEq
             subst h
-            rcases hModPrefix with h1 | h2
+            rcases hModPrefix with h1 | h2 | h3
             · cases (by decide : AcornArtifacts.nameIsPrefixOf `AcornCandidate `AcornContracts.Constants = false).symm.trans h1
             · cases (by decide : AcornArtifacts.nameIsPrefixOf `Acorn.Candidate `AcornContracts.Constants = false).symm.trans h2
+            · cases (by decide : AcornArtifacts.nameIsPrefixOf `AcornAgentV2 `AcornContracts.Constants = false).symm.trans h3
         have hExecImp : executingPrefix imported = true := by
           have hW := nameIsPrefixOf_trans `AcornWorlds `AcornWorlds.CertificateDriver imported (by decide) hDriver
           simp [executingPrefix, hasPrefixIn, AcornArtifacts.hasPrefixIn, hW]
@@ -2043,6 +2076,18 @@ private theorem selfCheck_package_tier_isolation_and_c4_baseline_isolation :
     importAllowedFor none `Entry.Candidate.V2 none `Acorn.Handcrafted.Agent = false ∧
     importAllowedFor none `Acorn.Candidate.V2 none `Entry.Candidate.V2 = false ∧
     importAllowedFor none `Acorn.Handcrafted.Agent none `Entry.Candidate.V2 = false := by
+  decide
+
+private theorem selfCheck_agentV2_boundary :
+    capabilityAllowedFor (some `«acorn-agent-v2») `AcornAgentV2.Step `Init.System.IO `IO = false ∧
+    importAllowed `Acorn.Host.Wire.Transport `AcornAgentV2.Step = false ∧
+    importAllowed `Entry.WireAgent `AcornAgentV2.Step = true ∧
+    importAllowedFor none `Entry.WireAgent (some `«acorn-agent-v2») `AcornAgentV2.Step = true ∧
+    importAllowedFor none `Acorn.Host.Wire.Transport (some `«acorn-agent-v2») `AcornAgentV2.Step = false ∧
+    importAllowed `Acorn.Handcrafted.Agent `AcornAgentV2.Step = false ∧
+    importAllowed `Entry.AcornCore `AcornAgentV2.Step = false ∧
+    importAllowedFor (some `«acorn-agent-v2») `AcornAgentV2.Step (some `«acorn-primitives») `AcornPrimitives.DiagonalRtu = true ∧
+    importAllowedFor (some `«acorn-agent-v2») `AcornAgentV2.Step none `Acorn.Handcrafted.Agent = false := by
   decide
 
 private theorem admitPrimitivesModuleLines_ok_iff (source : String) :
@@ -2439,13 +2484,16 @@ private theorem importAllowed_primitives_iff (owner imported : Name)
     cases hC : isCandidateModule owner with
     | false => rfl
     | true =>
-      rcases isCandidateModule_prefix owner hC with h1 | h2
+      rcases isCandidateModule_prefix owner hC with h1 | h2 | h3
       · have hNo := nameIsPrefixOf_disjoint `AcornPrimitives `AcornCandidate
           (by decide) (by decide) owner hOwner
         rw [hNo] at h1; contradiction
       · have hNo := nameIsPrefixOf_disjoint `AcornPrimitives `Acorn.Candidate
           (by decide) (by decide) owner hOwner
         rw [hNo] at h2; contradiction
+      · have hNo := nameIsPrefixOf_disjoint `AcornPrimitives `AcornAgentV2
+          (by decide) (by decide) owner hOwner
+        rw [hNo] at h3; contradiction
   have hNotContracts : AcornArtifacts.nameIsPrefixOf `AcornContracts owner = false :=
     nameIsPrefixOf_disjoint `AcornPrimitives `AcornContracts (by decide) (by decide) owner hOwner
   cases hInit : AcornArtifacts.nameIsPrefixOf `Init imported with
@@ -2519,7 +2567,7 @@ private theorem importAllowed_primitives_iff (owner imported : Name)
                 hNotCandEntry, hNotBoot, hNotTr, hNotC1, hNotC2, hStd, hExec, hNotCandMod, hCandImp]
               simp only [Bool.false_and, Bool.or_self, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
                 false_or, true_and, false_iff, not_or]
-              rcases isCandidateModule_prefix imported hCandImp with h1 | h2
+              rcases isCandidateModule_prefix imported hCandImp with h1 | h2 | h3
               · exact ⟨by
                   intro hC
                   have hNo := nameIsPrefixOf_disjoint `AcornCandidate `AcornContracts
@@ -2539,6 +2587,16 @@ private theorem importAllowed_primitives_iff (owner imported : Name)
                   intro hP
                   have hNo := nameIsPrefixOf_disjoint `Acorn.Candidate `AcornPrimitives
                     (by decide) (by decide) imported h2
+                  rw [hNo] at hP; contradiction⟩
+              · exact ⟨by
+                  intro hC
+                  have hNo := nameIsPrefixOf_disjoint `AcornAgentV2 `AcornContracts
+                    (by decide) (by decide) imported h3
+                  rw [hNo] at hC; contradiction,
+                by
+                  intro hP
+                  have hNo := nameIsPrefixOf_disjoint `AcornAgentV2 `AcornPrimitives
+                    (by decide) (by decide) imported h3
                   rw [hNo] at hP; contradiction⟩
             | false =>
               unfold importAllowed
@@ -2658,7 +2716,7 @@ private theorem importAllowedFor_primitives_iff
           cases hC : isCandidateModule imported with
           | false => rfl
           | true =>
-            rcases isCandidateModule_prefix imported hC with h1 | h2
+            rcases isCandidateModule_prefix imported hC with h1 | h2 | h3
             · rcases hNs with hCon | hPr
               · have hNo := nameIsPrefixOf_disjoint `AcornContracts `AcornCandidate
                   (by decide) (by decide) imported hCon
@@ -2673,6 +2731,13 @@ private theorem importAllowedFor_primitives_iff
               · have hNo := nameIsPrefixOf_disjoint `AcornPrimitives `Acorn.Candidate
                   (by decide) (by decide) imported hPr
                 rw [hNo] at h2; contradiction
+            · rcases hNs with hCon | hPr
+              · have hNo := nameIsPrefixOf_disjoint `AcornContracts `AcornAgentV2
+                  (by decide) (by decide) imported hCon
+                rw [hNo] at h3; contradiction
+              · have hNo := nameIsPrefixOf_disjoint `AcornPrimitives `AcornAgentV2
+                  (by decide) (by decide) imported hPr
+                rw [hNo] at h3; contradiction
         unfold importAllowedFor
         rw [hImp, hInit, hNotDec, hOwnerTier]
         cases hTierImp : AcornModuleInventory.moduleTier? importedPkg? imported with
@@ -2954,6 +3019,7 @@ private theorem importAllowedFor_primitives_rejects_other_packages
           simp only [hNeCon, hNePr, Bool.false_eq_true, ↓reduceIte]
           cases AcornModuleInventory.nameEq pkg `«acorn-contracts-verif» <;>
             cases AcornModuleInventory.nameEq pkg `«acorn-worlds» <;>
+            cases AcornModuleInventory.nameEq pkg `«acorn-agent-v2» <;>
             cases AcornModuleInventory.nameEq pkg `«acorn-candidate» <;>
             cases AcornModuleInventory.nameEq pkg `«acorn-baseline» <;>
             simp [hNeAcorn]

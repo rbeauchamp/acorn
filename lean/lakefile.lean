@@ -124,7 +124,7 @@ def checkpointFlags : Array String := #["-std=c11", "-D_POSIX_C_SOURCE=200809L",
   "-Wall", "-Wextra", "-Werror", "-pedantic", "-O2"]
 
 def localExecutingPackageDirs : Array String :=
-  #["acorn-contracts-exec", "acorn-worlds", "acorn-primitives"]
+  #["acorn-contracts-exec", "acorn-worlds", "acorn-primitives", "acorn-agent-v2"]
 
 def nativeSources (root : System.FilePath) : IO (Array System.FilePath) := do
   let mut files := #[]
@@ -436,6 +436,8 @@ require «acorn-contracts-verif» from "../packages/acorn-contracts-verif"
 require «acorn-worlds» from "../packages/acorn-worlds"
 
 require «acorn-primitives» from "../packages/acorn-primitives"
+
+require «acorn-agent-v2» from "../packages/acorn-agent-v2"
 
 require mathlib from git
   "https://github.com/leanprover-community/mathlib4" @ "v4.36.0"

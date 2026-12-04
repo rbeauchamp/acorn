@@ -26,8 +26,8 @@ open Lean
 
 @[expose] def isDecisionRegistry : Name → Bool
   | .str parent "Decisions" =>
-    ["Acorn", "AcornContracts", "AcornWorlds", "AcornPrimitives", "AcornCandidate"].any
-      (hasDecisionParent · parent)
+    ["Acorn", "AcornContracts", "AcornWorlds", "AcornPrimitives", "AcornCandidate",
+      "AcornAgentV2"].any (hasDecisionParent · parent)
   | _ => false
 
 @[expose] def isProofDecisionRegistry : Name → Bool
@@ -115,7 +115,12 @@ structure WorkspacePackage where
     dirName := "acorn-primitives",
     relFromLean := "../packages/acorn-primitives",
     repoPrefix := "packages/acorn-primitives/",
-    tier := .primitivesExec }
+    tier := .primitivesExec },
+  { name := `«acorn-agent-v2»,
+    dirName := "acorn-agent-v2",
+    relFromLean := "../packages/acorn-agent-v2",
+    repoPrefix := "packages/acorn-agent-v2/",
+    tier := .candidateExec }
 ]
 
 @[expose] def localWorkspacePackageByDir? (dirName : String) : Option WorkspacePackage :=
@@ -132,6 +137,7 @@ structure WorkspacePackage where
   else if nameEq pkg `«acorn-contracts-verif» then some .contractsVerif
   else if nameEq pkg `«acorn-worlds» then some .worldsExec
   else if nameEq pkg `«acorn-primitives» then some .primitivesExec
+  else if nameEq pkg `«acorn-agent-v2» then some .candidateExec
   else if nameEq pkg `«acorn-candidate» then some .candidateExec
   else if nameEq pkg `«acorn-baseline» || nameEq pkg `acorn then some .baselineExec
   else none
@@ -143,7 +149,7 @@ structure WorkspacePackage where
   else if nameIsPrefixOf `AcornWorlds mod then some .worldsExec
   else if nameIsPrefixOf `AcornPrimitives mod then some .primitivesExec
   else if nameIsPrefixOf `AcornCandidate mod || nameIsPrefixOf `Acorn.Candidate mod ||
-      nameIsPrefixOf `Entry.Candidate mod then
+      nameIsPrefixOf `Entry.Candidate mod || nameIsPrefixOf `AcornAgentV2 mod then
     some .candidateExec
   else if nameIsPrefixOf `AcornVerif mod || isArchiveModule mod then some .baselineVerif
   else if nameIsPrefixOf `Acorn mod || nameIsPrefixOf `NativeApp mod ||
@@ -203,7 +209,7 @@ def projectModules : IO (Array Name) := do
 
 @[expose] def nativeModule (owner : Name) : Bool :=
   !isDecisionRegistry owner &&
-    [`Acorn, `AcornContracts, `AcornWorlds, `AcornPrimitives, `AcornCandidate,
+    [`Acorn, `AcornContracts, `AcornWorlds, `AcornPrimitives, `AcornCandidate, `AcornAgentV2,
       `NativeApp, `Entry].any (fun p => nameIsPrefixOf p owner)
 
 @[expose] def isShardUnder (ns mod : Name) : Bool :=
@@ -240,15 +246,18 @@ private theorem workspacePackageTier_partition (t : WorkspacePackageTier) :
   cases t <;> rfl
 
 private theorem selfCheck_localWorkspacePackages :
-    localWorkspacePackages.length = 4 ∧
-    localExecutingPackages.length = 3 ∧
+    localWorkspacePackages.length = 5 ∧
+    localExecutingPackages.length = 4 ∧
     localVerificationPackages.length = 1 ∧
     (localWorkspacePackageByDir? "acorn-contracts-exec").map (·.tier) = some .contractsExec ∧
     (localWorkspacePackageByDir? "acorn-contracts-verif").map (·.tier) = some .contractsVerif ∧
     (localWorkspacePackageByDir? "acorn-worlds").map (·.tier) = some .worldsExec ∧
     (localWorkspacePackageByDir? "acorn-primitives").map (·.tier) = some .primitivesExec ∧
+    (localWorkspacePackageByDir? "acorn-agent-v2").map (·.tier) = some .candidateExec ∧
     (localWorkspacePackageByDir? "acorn-contracts-exec").map (·.relFromLean) =
       some "../packages/acorn-contracts-exec" ∧
+    (localWorkspacePackageByDir? "acorn-agent-v2").map (·.relFromLean) =
+      some "../packages/acorn-agent-v2" ∧
     (localWorkspacePackageByDir? "acorn-contracts-verif").map (·.repoPrefix) =
       some "packages/acorn-contracts-verif/" ∧
     (localWorkspacePackageByDir? "acorn-unknown").isNone = true ∧
@@ -307,6 +316,15 @@ private theorem selfCheck_workspaceTiers_and_modules :
     isProofDecisionRegistry `AcornContractsVerif.Decisions = true ∧
     isProofDecisionRegistry `AcornWorldsVerif.Decisions = false ∧
     isProofDecisionRegistry `AcornPrimitivesVerif.Decisions = false := by
+  decide
+
+private theorem selfCheck_agentV2_tier_and_native :
+    workspacePackageTier? `«acorn-agent-v2» = some .candidateExec ∧
+    moduleTier? none `AcornAgentV2.Step = some .candidateExec ∧
+    moduleTier? (some `«acorn-agent-v2») `AcornAgentV2.Step = some .candidateExec ∧
+    nativeModule `AcornAgentV2.Step = true ∧
+    isDecisionRegistry `AcornAgentV2.Decisions = true ∧
+    nativeModule `AcornAgentV2.Decisions = false := by
   decide
 
 end AcornModuleInventory
