@@ -220,7 +220,22 @@ def anchors : Array (Name × Name × Name) := #[
     `Acorn.DiagonalRtu.linearStepCosted),
   (`AcornVerif.Targets.Layer1V2Certificates,
     `AcornVerif.Targets.Layer1V2Certificates.diagonalRtu_layer1_linked,
-    `Acorn.DiagonalRtu.nonLinearStepCosted)
+    `Acorn.DiagonalRtu.nonLinearStepCosted),
+  (`AcornVerif.V2.SmdpOptionPlanner,
+    `AcornVerif.V2.SmdpOptionPlanner.smdpOptionPlanner_certified,
+    `Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlan),
+  (`AcornVerif.V2.SmdpOptionPlanner,
+    `AcornVerif.V2.SmdpOptionPlanner.smdpOptionBackup_uses_optionPolicy_expectedPredict,
+    `Acorn.V2.SmdpOptionPlanner.smdpOptionBackupCosted),
+  (`AcornVerif.V2.SmdpOptionPlanner,
+    `AcornVerif.V2.SmdpOptionPlanner.smdpPlannerStateFormat_certified,
+    `Acorn.V2.SmdpOptionPlanner.smdpPlannerStateFormat),
+  (`AcornVerif.Targets.Layer1V2Certificates,
+    `AcornVerif.Targets.Layer1V2Certificates.smdpOptionPlanner_layer1_linked,
+    `Acorn.V2.SmdpOptionPlanner.smdpChooseAction),
+  (`AcornVerif.Targets.Layer1V2Certificates,
+    `AcornVerif.Targets.Layer1V2Certificates.smdpOptionPlanner_layer1_linked,
+    `Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlan)
 ]
 
 end AcornOwnership.Verif

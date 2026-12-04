@@ -119,7 +119,7 @@ admit_tracked_helper "$repo_root" 1 ||
 "$repo_root/scripts/tracked-files.sh" admit-file --clean "$repo_root" \
   scripts/tracked-files.sh scripts/verify-candidate.sh scripts/regula.sh \
   lean/lakefile.lean lean/lake-manifest.json lean/lean-toolchain
-local_workspace_pkgs=(acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives)
+local_workspace_pkgs=(acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives acorn-agent-v2)
 for pkg in "${local_workspace_pkgs[@]}"; do
   if [[ -d "$repo_root/packages/$pkg" && ! -L "$repo_root/packages/$pkg" ]]; then
     "$repo_root/scripts/tracked-files.sh" admit-file --clean "$repo_root" \

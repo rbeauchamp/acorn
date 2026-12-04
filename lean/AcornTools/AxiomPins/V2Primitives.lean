@@ -5,6 +5,7 @@ import AcornVerif.V2.RealSwiftTd
 import AcornVerif.V2.CompactTrunk
 import AcornVerif.V2.DiagonalRtu
 import AcornVerif.V2.ModelPlanWorlds
+import AcornVerif.V2.SmdpOptionPlanner
 import AcornVerif.Targets.Layer1V2Certificates
 
 public meta section
@@ -220,6 +221,24 @@ private def pins02 : Array (Lean.Name × Array Lean.Name) := #[
   (`AcornVerif.V2.ModelPlanWorlds.coupledPlannerMasked_meets_worldInterface,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.V2.ModelPlanWorlds.coupledPlanner_answersAvailable,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.SmdpOptionPlanner.smdpGammaTauTarget_strict_contraction,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.SmdpOptionPlanner.smdpOptionPrediction_finite_and_contractive,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.SmdpOptionPlanner.smdpBellmanTargetRat_eq_expected_linearValue,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.SmdpOptionPlanner.smdpOptionBackup_uses_optionPolicy_expectedPredict,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.SmdpOptionPlanner.coupledSmdpPlannerMasked_meets_oneStream,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.SmdpOptionPlanner.smdpStep_work_linear_in_params,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.SmdpOptionPlanner.smdpOptionPlanner_certified,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Targets.Layer1V2Certificates.smdpOptionPlanner_slice5_certified,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Targets.Layer1V2Certificates.smdpOptionPlanner_layer1_linked,
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 

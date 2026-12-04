@@ -115,9 +115,11 @@ public import AcornPrimitives.CompactTrunk
 public import AcornPrimitives.DiagonalRtu
 public import AcornPrimitives.LatentActionModel
 public import AcornPrimitives.AmortizedPlanner
+public import AcornPrimitives.SmdpOptionPlanner
 public import AcornVerif.Targets.Layer0Certificates
 public import AcornVerif.V2.RealSwiftTd
 public import AcornVerif.V2.CompactTrunk
 public import AcornVerif.V2.DiagonalRtu
 public import AcornVerif.V2.ModelPlanWorlds
+public import AcornVerif.V2.SmdpOptionPlanner
 public import AcornVerif.Targets.Layer1V2Certificates

@@ -338,7 +338,7 @@ jobs:
             ./scripts/tracked-files.sh admit-file --clean . \
               lean/lean-toolchain scripts/ci-packages.sh lean/ci-packages.pin \
               lean/no-comments.pin scripts/shellcheck.sh scripts/shellcheck.pin
-            for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives; do
+            for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives acorn-agent-v2; do
               if [[ -d "packages/$pkg" && ! -L "packages/$pkg" ]]; then
                 ./scripts/tracked-files.sh admit-file --clean . \
                   "packages/$pkg/lakefile.toml" "packages/$pkg/lake-manifest.json" "packages/$pkg/lean-toolchain"
@@ -351,7 +351,7 @@ jobs:
               exit 1
             fi
             mkdir -p lean/.lake/packages lean/.lake/build
-            for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives; do
+            for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives acorn-agent-v2; do
               if [[ -d "packages/$pkg" && ! -L "packages/$pkg" ]]; then
                 mkdir -p "packages/$pkg/.lake/build"
               fi
@@ -825,7 +825,7 @@ jobs:
             scripts/tracked-files.sh scripts/lean.sh scripts/ci-packages.sh \
             lean/Bootstrap.lean lean/lean-toolchain lean/lakefile.lean \
             lean/lake-manifest.json lean/ci-packages.pin
-          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives; do
+          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives acorn-agent-v2; do
             if [[ -d "packages/$pkg" && ! -L "packages/$pkg" ]]; then
               ./scripts/tracked-files.sh admit-file --clean . \
                 "packages/$pkg/lakefile.toml" "packages/$pkg/lake-manifest.json" "packages/$pkg/lean-toolchain"
@@ -838,7 +838,7 @@ jobs:
             exit 1
           fi
           mkdir -p lean/.lake/packages lean/.lake/build
-          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives; do
+          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives acorn-agent-v2; do
             if [[ -d "packages/$pkg" && ! -L "packages/$pkg" ]]; then
               mkdir -p "packages/$pkg/.lake/build"
             fi
@@ -1137,7 +1137,7 @@ jobs:
           ./scripts/tracked-files.sh admit-file --clean . \
             scripts/tracked-files.sh scripts/regula.sh scripts/ci-packages.sh \
             lean/lean-toolchain lean/ci-packages.pin
-          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives; do
+          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives acorn-agent-v2; do
             if [[ -d "packages/$pkg" && ! -L "packages/$pkg" ]]; then
               ./scripts/tracked-files.sh admit-file --clean . \
                 "packages/$pkg/lakefile.toml" "packages/$pkg/lake-manifest.json" "packages/$pkg/lean-toolchain"
@@ -1150,7 +1150,7 @@ jobs:
             exit 1
           fi
           mkdir -p lean/.lake/packages lean/.lake/build
-          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives; do
+          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives acorn-agent-v2; do
             if [[ -d "packages/$pkg" && ! -L "packages/$pkg" ]]; then
               mkdir -p "packages/$pkg/.lake/build"
             fi
@@ -1426,7 +1426,7 @@ jobs:
           ./scripts/tracked-files.sh admit-file --clean . \
             scripts/tracked-files.sh scripts/ci-packages.sh \
             lean/lean-toolchain lean/ci-packages.pin lean/no-comments.pin
-          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives; do
+          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives acorn-agent-v2; do
             if [[ -d "packages/$pkg" && ! -L "packages/$pkg" ]]; then
               ./scripts/tracked-files.sh admit-file --clean . \
                 "packages/$pkg/lakefile.toml" "packages/$pkg/lake-manifest.json" "packages/$pkg/lean-toolchain"
@@ -1439,7 +1439,7 @@ jobs:
             exit 1
           fi
           mkdir -p lean/.lake/packages lean/.lake/build
-          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives; do
+          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives acorn-agent-v2; do
             if [[ -d "packages/$pkg" && ! -L "packages/$pkg" ]]; then
               mkdir -p "packages/$pkg/.lake/build"
             fi
@@ -1716,7 +1716,7 @@ jobs:
           ./scripts/tracked-files.sh admit-file --clean . \
             scripts/tracked-files.sh scripts/ci-packages.sh \
             lean/ci-packages.pin lean/no-comments.pin lean/lake-manifest.json lean/lean-toolchain
-          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives; do
+          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives acorn-agent-v2; do
             if [[ -d "packages/$pkg" && ! -L "packages/$pkg" ]]; then
               ./scripts/tracked-files.sh admit-file --clean . \
                 "packages/$pkg/lakefile.toml" "packages/$pkg/lake-manifest.json" "packages/$pkg/lean-toolchain"
