@@ -222,7 +222,7 @@ def anchors : Array (Name × Name × Name) := #[
     `AcornVerif.Targets.Layer1V2Certificates.diagonalRtu_layer1_linked,
     `Acorn.DiagonalRtu.nonLinearStepCosted),
   (`AcornVerif.V2.SmdpOptionPlanner,
-    `AcornVerif.V2.SmdpOptionPlanner.smdpOptionPlanner_certified,
+    `AcornVerif.V2.SmdpOptionPlanner.smdpPlanner_plansEveryStep_exact,
     `Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlan),
   (`AcornVerif.V2.SmdpOptionPlanner,
     `AcornVerif.V2.SmdpOptionPlanner.smdpOptionBackup_uses_optionPolicy_expectedPredict,
