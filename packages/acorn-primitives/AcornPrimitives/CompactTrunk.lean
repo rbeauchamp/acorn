@@ -189,7 +189,7 @@ structure Config where
   initScale : InitScale32
   deriving DecidableEq
 
-def Config.default : Config where
+@[expose] def Config.default : Config where
   activation := .tanh
   rmsEps := defaultRmsEps
   stepSize := defaultStepSize
@@ -954,61 +954,61 @@ private theorem cbpStep_preserves_zeroOut {shape : Shape} (config : Config)
   · simp only [CostedWith.pure_val]; exact ⟨hW, hB, hE, hEB⟩
 
 theorem step_preserves_zeroOut_of {shape : Shape} (config : Config) (state : TrunkState shape)
-    (x : Vector Binary32 shape.inputDim) (tdError : Binary32) (hZero : ZeroOut state)
-    (hTraceBias : updateTraceWord (Conversion.widen config.traceDecay.value) zeroWeight
-      (Conversion.widen Binary32.zero) = zeroWeight)
-    (hTraceOut : ∀ i : Fin shape.hiddenDim, updateTraceWord (Conversion.widen config.traceDecay.value)
-      zeroWeight ((Conversion.widen Binary32.zero).mul
-        (Conversion.widen (forwardWithCache config state x).hidden[i])) = zeroWeight)
-    (hWeightZero : ∀ tL1 : Binary64, updateWeightWord
-      (obgdSignedScale64 config.stepSize config.obgdKappa tdError tL1)
-      zeroWeight zeroWeight = zeroWeight) :
-    ZeroOut (step config state x (Vector.replicate shape.outputDim Binary32.zero) tdError).2 := by
+    (x : Vector Binary32 shape.inputDim) (outputGrad : Vector Binary32 shape.outputDim)
+    (tdError : Binary32) (hZero : ZeroOut state)
+    (hTraceBias : ∀ k : Fin shape.outputDim, updateTraceWord (Conversion.widen config.traceDecay.value)
+      zeroWeight (Conversion.widen outputGrad[k]) = zeroWeight)
+    (hTraceOut : ∀ (k : Fin shape.outputDim) (i : Fin shape.hiddenDim),
+      updateTraceWord (Conversion.widen config.traceDecay.value) zeroWeight
+        ((Conversion.widen outputGrad[k]).mul
+          (Conversion.widen (forwardWithCache config state x).hidden[i])) = zeroWeight)
+    (hWeightZero : ∀ (eIn : Vector (Vector Weight32 shape.inputDim) shape.hiddenDim) (eB : Vector Weight32 shape.hiddenDim)
+      (eOut : Vector (Vector Weight32 shape.hiddenDim) shape.outputDim) (eOB : Vector Weight32 shape.outputDim),
+      updateWeightWord (obgdSignedScale64 config.stepSize config.obgdKappa tdError (tracesL1 eIn eB eOut eOB))
+        zeroWeight zeroWeight = zeroWeight) :
+    ZeroOut (step config state x outputGrad tdError).2 := by
   rcases hZero with ⟨hWOut, hBOut, hEOut, hEOutBias⟩
-  let z0 := Vector.replicate shape.outputDim Binary32.zero
   let zv := Vector.replicate shape.outputDim zeroWeight
   let zm := Vector.replicate shape.outputDim (Vector.replicate shape.hiddenDim zeroWeight)
-  have hEx : ∃ (s : TrunkState shape) (tL1 : Binary64),
-      (step config state x z0 tdError).2 =
-        (cbpStepCosted config s (forwardWithCacheCosted config state x).val.hidden).val.1 ∧
+  have hEx : ∃ (s : TrunkState shape) (eIn : Vector (Vector Weight32 shape.inputDim) shape.hiddenDim) (eB : Vector Weight32 shape.hiddenDim)
+      (eOut : Vector (Vector Weight32 shape.hiddenDim) shape.outputDim) (eOB : Vector Weight32 shape.outputDim),
+      (step config state x outputGrad tdError).2 = (cbpStepCosted config s (forwardWithCacheCosted config state x).val.hidden).val.1 ∧
       s.eOutBias = (CostedWith.ofFn fun k : Fin shape.outputDim => CostedWith.op TrunkSite.traceTerm
-        (updateTraceWord (Conversion.widen config.traceDecay.value) state.eOutBias[k]
-          (Conversion.widen z0[k]))).val ∧
+        (updateTraceWord (Conversion.widen config.traceDecay.value) state.eOutBias[k] (Conversion.widen outputGrad[k]))).val ∧
       s.eOut = (CostedWith.ofFn fun k : Fin shape.outputDim =>
         CostedWith.ofFn fun i : Fin shape.hiddenDim => CostedWith.op TrunkSite.traceTerm
           (updateTraceWord (Conversion.widen config.traceDecay.value) state.eOut[k][i]
-            ((Conversion.widen z0[k]).mul
-              (Conversion.widen (forwardWithCacheCosted config state x).val.hidden[i])))).val ∧
+            ((Conversion.widen outputGrad[k]).mul (Conversion.widen (forwardWithCacheCosted config state x).val.hidden[i])))).val ∧
       s.wOut = (CostedWith.ofFn fun k : Fin shape.outputDim =>
         CostedWith.ofFn fun i : Fin shape.hiddenDim => CostedWith.op TrunkSite.weightUpdate
-          (updateWeightWord (obgdSignedScale64 config.stepSize config.obgdKappa tdError tL1)
+          (updateWeightWord (obgdSignedScale64 config.stepSize config.obgdKappa tdError (tracesL1Costed eIn eB eOut eOB).val)
             state.wOut[k][i] s.eOut[k][i])).val ∧
       s.bOut = (CostedWith.ofFn fun k : Fin shape.outputDim => CostedWith.op TrunkSite.weightUpdate
-        (updateWeightWord (obgdSignedScale64 config.stepSize config.obgdKappa tdError tL1)
+        (updateWeightWord (obgdSignedScale64 config.stepSize config.obgdKappa tdError (tracesL1Costed eIn eB eOut eOB).val)
           state.bOut[k] s.eOutBias[k])).val := by
     unfold step stepCosted; simp only [← CostedWith.bind_eq, CostedWith.bind_val, CostedWith.op_val]
-    exact ⟨_, _, rfl, rfl, rfl, rfl, rfl⟩
-  rcases hEx with ⟨s, tL1, hEq, hEOBEq, hEOEq, hWOEq, hBOEq⟩
+    exact ⟨_, _, _, _, _, rfl, rfl, rfl, rfl, rfl⟩
+  rcases hEx with ⟨s, eIn, eB, eOut, eOB, hEq, hEOBEq, hEOEq, hWOEq, hBOEq⟩
   have hEOB : s.eOutBias = zv := by
     rw [hEOBEq]; ext k hk; rw [CostedWith.ofFn_val, Vector.getElem_ofFn, CostedWith.op_val,
       Vector.getElem_replicate hk, hEOutBias]
-    change updateTraceWord _ zv[k] (Conversion.widen z0[k]) = zeroWeight
-    rw [Vector.getElem_replicate hk, Vector.getElem_replicate hk]; exact hTraceBias
+    change updateTraceWord _ zv[k] (Conversion.widen outputGrad[k]) = zeroWeight
+    rw [Vector.getElem_replicate hk]; exact hTraceBias ⟨k, hk⟩
   have hEO : s.eOut = zm := by
     rw [hEOEq]; ext k hk i hi; rw [CostedWith.ofFn_val, Vector.getElem_ofFn, CostedWith.ofFn_val,
       Vector.getElem_ofFn, CostedWith.op_val, forwardWithCacheCosted_val, Vector.getElem_replicate hk,
       Vector.getElem_replicate hi, hEOut]
-    change updateTraceWord _ (zm[k])[i] ((Conversion.widen z0[k]).mul _) = zeroWeight
-    rw [Vector.getElem_replicate hk, Vector.getElem_replicate hi, Vector.getElem_replicate hk]; exact hTraceOut ⟨i, hi⟩
+    change updateTraceWord _ (zm[k])[i] ((Conversion.widen outputGrad[k]).mul _) = zeroWeight
+    rw [Vector.getElem_replicate hk, Vector.getElem_replicate hi]; exact hTraceOut ⟨k, hk⟩ ⟨i, hi⟩
   have hWO : s.wOut = zm := by
     rw [hWOEq, hEO]; ext k hk i hi; rw [CostedWith.ofFn_val, Vector.getElem_ofFn, CostedWith.ofFn_val,
       Vector.getElem_ofFn, CostedWith.op_val, Vector.getElem_replicate hk, Vector.getElem_replicate hi, hWOut]
     change updateWeightWord _ (zm[k])[i] (zm[k])[i] = zeroWeight
-    rw [Vector.getElem_replicate hk, Vector.getElem_replicate hi]; exact hWeightZero tL1
+    rw [Vector.getElem_replicate hk, Vector.getElem_replicate hi, tracesL1Costed_val]; exact hWeightZero eIn eB eOut eOB
   have hBO : s.bOut = zv := by
     rw [hBOEq, hEOB]; ext k hk; rw [CostedWith.ofFn_val, Vector.getElem_ofFn, CostedWith.op_val,
       Vector.getElem_replicate hk, hBOut]; change updateWeightWord _ zv[k] zv[k] = zeroWeight
-    rw [Vector.getElem_replicate hk]; exact hWeightZero tL1
+    rw [Vector.getElem_replicate hk, tracesL1Costed_val]; exact hWeightZero eIn eB eOut eOB
   rw [hEq]; exact cbpStep_preserves_zeroOut config s _ ⟨hWO, hBO, hEO, hEOB⟩
 
 @[expose] def rmsSumSqWork (d : Nat) (κ : CostsOf TrunkSite) : Nat :=

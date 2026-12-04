@@ -445,6 +445,15 @@ def updateWeight64 (stepSize : UnitProb) (err64 : Binary64) (weight : ModelWeigh
   let next64 := (Conversion.widen weight.value).add delta64
   Bounded32.project weightRange (Conversion.narrow next64)
 
+theorem updateWeight64_eq (stepSize : UnitProb) (err64 : Binary64) (weight : ModelWeight)
+    (dir : Binary32) :
+    updateWeight64 stepSize err64 weight dir =
+      Bounded32.project weightRange (Conversion.narrow
+        ((Conversion.widen weight.value).add
+          (((Conversion.widen stepSize.value).mul err64).mul (Conversion.widen dir)))) := by
+  unfold updateWeight64
+  rfl
+
 def updateBias64 (stepSize : UnitProb) (err64 : Binary64) (bias : ModelWeight) : ModelWeight :=
   let delta64 := (Conversion.widen stepSize.value).mul err64
   let next64 := (Conversion.widen bias.value).add delta64

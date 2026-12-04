@@ -227,6 +227,13 @@ def step {maxTokens maxScalars signalCount : Nat} (cfg : AgentConfig) (state : S
     Fin cfg.maxActions.word.toNat × State cfg × StepReceipt :=
   (stepCosted cfg state obs reward mask signals).val
 
+theorem step_eq_stepCosted_val {maxTokens maxScalars signalCount : Nat} (cfg : AgentConfig)
+    (state : State cfg) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
+    (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
+    (signals : Vector Binary32 signalCount) :
+    step cfg state obs reward mask signals =
+      (stepCosted cfg state obs reward mask signals).val := by rfl
+
 def stepPolyCosted {iface : Acorn.Poly.PolyInterface} (cfg : AgentConfig)
     (hAct : iface.maxActions = cfg.maxActions) (state : State cfg)
     (percept : Acorn.Poly.PolyPercept iface) :

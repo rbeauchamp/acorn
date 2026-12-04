@@ -290,6 +290,27 @@ theorem prevControlOutputGrad_zero_of (cfg : AgentConfig)
   rw [hWk, hZk]
   decide
 
+theorem prevControlOutputGrad_zero_or_negZero (cfg : AgentConfig)
+    (control : Acorn.RealSwiftTd.RealSwiftSarsaState cfg.sarsaCfg cfg.controlDim cfg.maxActions)
+    (prev : PrevStep cfg)
+    (hW : ∀ k : Fin cfg.latentDim,
+      let w := ((control.heads.get prev.action).slots.get
+        ⟨k.val, by unfold AgentConfig.controlDim; omega⟩).weight.value
+      w = Binary32.zero ∨ w = Binary32.zero.negate)
+    (hZ : prev.latent = Vector.replicate cfg.latentDim Acorn.V2.LatentActionModel.zeroLatent)
+    (k : Fin cfg.latentDim) :
+    (prevControlOutputGradCosted cfg control prev).val[k] = Binary32.zero ∨
+      (prevControlOutputGradCosted cfg control prev).val[k] = Binary32.zero.negate := by
+  unfold prevControlOutputGradCosted
+  simp only [CostedWith.ofFn_val, Fin.getElem_fin, Vector.getElem_ofFn, CostedWith.op_val]
+  have hZk : prev.latent.get k = Acorn.V2.LatentActionModel.zeroLatent := by
+    rw [hZ]
+    change (Vector.replicate cfg.latentDim Acorn.V2.LatentActionModel.zeroLatent)[k.val]'k.isLt = _
+    exact Vector.getElem_replicate k.isLt
+  rcases hW k with h0 | h0
+  · rw [h0, hZk]; left; decide
+  · rw [h0, hZk]; right; decide
+
 theorem updateTrunkAndRtu_trunk_eq (cfg : AgentConfig) (state : State cfg)
     (prev : PrevStep cfg) (tdError : Binary32) :
     (updateTrunkAndRtuCosted cfg state prev tdError).val.2 =

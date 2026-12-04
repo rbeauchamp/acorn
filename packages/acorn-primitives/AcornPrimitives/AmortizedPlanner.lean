@@ -238,7 +238,7 @@ def LinearHead.updateCosted {d : Nat} (head : LinearHead d) (stepSize : UnitProb
   let newBias ← CostedWith.op .valueUpdate (updateBias64 stepSize err64 head.bias)
   CostedWith.pure ⟨newWeights, newBias⟩
 
-def LinearHead.update {d : Nat} (head : LinearHead d) (stepSize : UnitProb)
+@[expose] def LinearHead.update {d : Nat} (head : LinearHead d) (stepSize : UnitProb)
     (z : LatentVec d) (target : ValueScalar) : LinearHead d :=
   (head.updateCosted stepSize z target).val
 
