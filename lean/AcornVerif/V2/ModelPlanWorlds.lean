@@ -282,6 +282,63 @@ private theorem one32_val :
   change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-23 : Int) = 1
   norm_num
 
+private theorem posSixteenth32_val :
+    (⟨0x3d800000⟩ : Binary32).Finite ∧ numerical32 ⟨0x3d800000⟩ = 1 / 16 := by
+  refine ⟨by decide, ?_⟩
+  change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-27 : Int) = 1 / 16
+  norm_num
+
+private theorem negSixteenth32_val :
+    (⟨0xbd800000⟩ : Binary32).Finite ∧ numerical32 ⟨0xbd800000⟩ = -(1 / 16) := by
+  refine ⟨by decide, ?_⟩
+  change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-27 : Int) = -(1 / 16)
+  norm_num
+
+private theorem binary32_zero_not_less_of_numerical_zero (x : Binary32)
+    (hFin : x.Finite) (hZero : numerical32 x = 0) :
+    Binary32.zero.less x = false := by
+  have hZeroFin : Binary32.zero.Finite := by decide
+  rw [numerical32_less Binary32.zero x hZeroFin hFin, zero32_val, hZero]
+  decide
+
+theorem transitionSlice_initial_rankIn_entries (d : Nat) (i : Fin d) :
+    ((TransitionSlice.initial d).rankIn.get i).value.Finite ∧
+      |numerical32 ((TransitionSlice.initial d).rankIn.get i).value| = 1 / 16 ∧
+      numerical32 ((TransitionSlice.initial d).rankIn.get i).value ≠ 0 ∧
+      (TransitionSlice.initial d).rankOut.get i = zeroWeight := by
+  rw [TransitionSlice.initial_rankIn_get, TransitionSlice.initial_rankOut_get]
+  unfold initRankInWeight
+  split
+  · refine ⟨posSixteenth32_val.1, ?_, ?_, rfl⟩
+    · change |numerical32 ⟨0x3d800000⟩| = 1 / 16
+      rw [posSixteenth32_val.2]
+      norm_num
+    · change numerical32 ⟨0x3d800000⟩ ≠ 0
+      rw [posSixteenth32_val.2]
+      norm_num
+  · refine ⟨negSixteenth32_val.1, ?_, ?_, rfl⟩
+    · change |numerical32 ⟨0xbd800000⟩| = 1 / 16
+      rw [negSixteenth32_val.2]
+      norm_num
+    · change numerical32 ⟨0xbd800000⟩ ≠ 0
+      rw [negSixteenth32_val.2]
+      norm_num
+
+theorem transitionSlice_initial_nonZero_rankIn {d : Nat} (hd : 0 < d) :
+    ∃ i : Fin d,
+      numerical32 ((TransitionSlice.initial d).rankIn.get i).value ≠ 0 ∧
+        (TransitionSlice.initial d).rankOut.get i = zeroWeight :=
+  let i0 : Fin d := ⟨0, hd⟩
+  let h := transitionSlice_initial_rankIn_entries d i0
+  ⟨i0, h.2.2.1, h.2.2.2⟩
+
+theorem latentModelState_initial_nonZero_rankIn (cfg : ModelConfig) (a : Fin cfg.actionCount) :
+    ∃ i : Fin cfg.latentDim,
+      numerical32 (((LatentModelState.initial cfg).transitions.get a).rankIn.get i).value ≠ 0 ∧
+        ((LatentModelState.initial cfg).transitions.get a).rankOut.get i = zeroWeight := by
+  rw [LatentModelState.initial_transition_get]
+  exact transitionSlice_initial_nonZero_rankIn cfg.latentDimPos
+
 private theorem geometricGamma_key_ge_half (idx : Nat) :
     (⟨0x3f000000⟩ : Binary32).key ≤ (geometricGamma idx).value.key := by
   match idx with
@@ -444,6 +501,81 @@ theorem latentModel_step_terminal_cuts_option_trace {cfg : ModelConfig}
       coord) = zeroTrace :=
   step_option_terminal_cuts_trace state input opt hTerm coord
 
+theorem step_option_terminal_cuts_all_action_traces {cfg : ModelConfig}
+    (state : LatentModelState cfg) (input : ModelTransitionInput cfg)
+    (opt : Fin cfg.optionCount) (hTerm : input.optionContinuations.get opt = zeroUnit) :
+    ∀ (a : Fin cfg.actionCount) (coord : Fin cfg.latentDim),
+      ((((LatentActionModel.step state input).options.get opt).slices.get a).trace.get coord) =
+        zeroTrace :=
+  fun a coord =>
+    LatentActionModel.step_option_terminal_cuts_all_action_traces state input opt hTerm a coord
+
+theorem step_option_effGamma_zero_cuts_all_action_traces_rat {cfg : ModelConfig}
+    (state : LatentModelState cfg) (input : ModelTransitionInput cfg)
+    (opt : Fin cfg.optionCount)
+    (hEffZero :
+      numerical32 (state.options.get opt).gamma.value *
+        numerical32 (input.optionContinuations.get opt).value = 0) :
+    ∀ (a : Fin cfg.actionCount) (coord : Fin cfg.latentDim),
+      ((((LatentActionModel.step state input).options.get opt).slices.get a).trace.get coord) =
+        zeroTrace := by
+  intro a coord
+  apply LatentActionModel.step_option_effGamma_zero_cuts_all_action_traces state input opt _ a coord
+  rcases mul_eq_zero.mp hEffZero with hGammaZero | hContZero
+  · have hNotLess := binary32_zero_not_less_of_numerical_zero
+      (state.options.get opt).gamma.value (state.options.get opt).gamma.legal.1 hGammaZero
+    rw [hNotLess, Bool.false_and]
+  · have hNotLess := binary32_zero_not_less_of_numerical_zero
+      (input.optionContinuations.get opt).value
+      (input.optionContinuations.get opt).legal.1 hContZero
+    rw [hNotLess, Bool.and_false]
+
+theorem step_option_nontaken_decays_all_other_actions {cfg : ModelConfig}
+    (state : LatentModelState cfg) (input : ModelTransitionInput cfg)
+    (opt : Fin cfg.optionCount) (a : Fin cfg.actionCount) (hNe : a ≠ input.action) :
+    let prevSlice := (state.options.get opt).slices.get a
+    let nextSlice := ((LatentActionModel.step state input).options.get opt).slices.get a
+    let traceCoeff := offPolicyTraceWeight cfg.traceMode cfg.lambda
+      (input.optionTargetProbs.get opt) input.behaviorProb
+    nextSlice.rewardWeights = prevSlice.rewardWeights ∧
+      nextSlice.rewardBias = prevSlice.rewardBias ∧
+      nextSlice.contWeights = prevSlice.contWeights ∧
+      nextSlice.contBias = prevSlice.contBias ∧
+      nextSlice.outcomeDiag = prevSlice.outcomeDiag ∧
+      nextSlice.outcomeBias = prevSlice.outcomeBias ∧
+      (∀ coord : Fin cfg.latentDim,
+        nextSlice.trace.get coord =
+          cutTraceOnEffGamma (state.options.get opt).gamma (input.optionContinuations.get opt)
+            (decayTraceEntry (state.options.get opt).gamma traceCoeff
+              (prevSlice.trace.get coord))) :=
+  LatentActionModel.step_option_nontaken_slice_decays_trace state input opt a hNe
+
+theorem gvfHead_zeroTargetProb_noWeightUpdate {d : Nat} (head : GvfHeadState d)
+    (gamma : StrictDiscount) (stepSize : UnitProb) (mode : OffPolicyTraceMode)
+    (lambda targetProb behaviorProb : UnitProb)
+    (hZeroTarget : numerical32 targetProb.value = 0)
+    (prevLatent : LatentVec d) (rawCumulant nextPred : LatentScalar) :
+    let updated := (head.updateCosted gamma stepSize mode lambda targetProb behaviorProb
+      prevLatent rawCumulant nextPred).val
+    updated.weights = head.weights ∧
+      updated.bias = head.bias ∧
+      updated.trace = Vector.replicate d zeroTrace ∧
+      updated.prediction = nextPred :=
+  head.updateCosted_notPosTarget_noWeightUpdate gamma stepSize mode lambda targetProb behaviorProb
+    (binary32_zero_not_less_of_numerical_zero targetProb.value targetProb.legal.1 hZeroTarget)
+    prevLatent rawCumulant nextPred
+
+theorem latentModel_step_gvf_zeroTargetProb_noWeightUpdate {cfg : ModelConfig}
+    (state : LatentModelState cfg) (input : ModelTransitionInput cfg) (idx : Fin cfg.gvfCount)
+    (hZeroTarget : numerical32 (input.gvfTargetProbs.get idx).value = 0) :
+    let updated := (LatentActionModel.step state input).gvfs.get idx
+    updated.weights = (state.gvfs.get idx).weights ∧
+      updated.bias = (state.gvfs.get idx).bias ∧
+      updated.trace = Vector.replicate cfg.latentDim zeroTrace :=
+  LatentActionModel.step_gvf_notPosTarget_noWeightUpdate state input idx
+    (binary32_zero_not_less_of_numerical_zero (input.gvfTargetProbs.get idx).value
+      (input.gvfTargetProbs.get idx).legal.1 hZeroTarget)
+
 theorem compositionalDag_scale_preserved {n : Nat} (dag : GvfDag n)
     (zLat : Nat → ℚ) (cExt vPrev : Fin n → ℚ)
     (hZ : ∀ k, |zLat k| ≤ 1) (hExt : ∀ i, |cExt i| ≤ 1) (hPrev : ∀ i, |vPrev i| ≤ 1)
@@ -489,13 +621,49 @@ theorem amortizedPlanner_plansEveryStep_exact {cfg : PlannerConfig}
     (state : PlannerState cfg) (input : ModelTransitionInput cfg.model) :
     (learnAndPlan state input).2.backupsExecuted = cfg.planBudget ∧
       (learnAndPlan state input).1.queries.readCursor.val =
-        (state.queries.readCursor.val + cfg.planBudget) % cfg.queryCapacity ∧
+        (state.queries.readCursor.val + cfg.planBudget) %
+          min (state.queries.populatedCount + 1) cfg.queryCapacity ∧
       (learnAndPlan state input).1.totalBackups = state.totalBackups + cfg.planBudget.toUInt64 ∧
       PlannerUpdateKind.planBackup ∈ (learnAndPlan state input).2.updates :=
   ⟨learnAndPlan_backupsExecuted state input,
    learnAndPlan_readCursor_advances state input,
    learnAndPlan_totalBackups state input,
    AmortizedPlanner.plansEveryStep state input⟩
+
+theorem dynaBackup_samples_only_populated {cfg : PlannerConfig}
+    (state : PlannerState cfg) (input : ModelTransitionInput cfg.model)
+    (P : LatentQuery cfg.model.latentDim cfg.model.actionCount → Prop) :
+    (∀ hPop : 0 < state.queries.populatedCount,
+      (state.queries.nextPopulatedQuery hPop).1.val < state.queries.populatedCount ∧
+        (state.queries.PopulatedSatisfies P → P (state.queries.nextPopulatedQuery hPop).2.1)) ∧
+    (state.queries.populatedCount = 0 → dynaBackupStep state = state) ∧
+    (0 < (learnAndPlan state input).1.queries.populatedCount ∧
+      (learnAndPlan state input).1.queries.populatedCount =
+        min (state.queries.populatedCount + 1) cfg.queryCapacity) ∧
+    (state.queries.PopulatedSatisfies P → P ⟨input.prevLatent, input.action⟩ →
+      (learnAndPlan state input).1.queries.PopulatedSatisfies P) :=
+  ⟨fun hPop =>
+     ⟨state.queries.nextPopulatedQuery_slot_lt hPop,
+      fun hSat => (state.queries.nextPopulatedQuery_satisfies hPop P hSat).1⟩,
+   fun hEmpty => dynaBackupStep_unpopulated_noop state hEmpty,
+   ⟨learnAndPlan_populatedCount_pos state input, learnAndPlan_populatedCount state input⟩,
+   fun hSat hCur => learnAndPlan_preserves_populatedSatisfies state input P hSat hCur⟩
+
+theorem dynaBackup_uses_optionModel_when_active {cfg : PlannerConfig}
+    (state : PlannerState cfg) (hPop : 0 < state.queries.populatedCount)
+    (opt : Nat) (hOpt : opt < cfg.model.optionCount) :
+    let query := (state.queries.nextPopulatedQuery hPop).2.1
+    let optPred := (predictOptionCosted state.model ⟨opt, hOpt⟩ query.latent query.action).val
+    let target := optionBellmanTarget cfg.gamma optPred.continuation optPred.reward
+      (state.stateValue.eval optPred.nextLatent)
+    (state.model.track = .executing opt ∨ state.model.track = .following opt) →
+      (dynaBackupStep state).stateValue =
+        state.stateValue.update cfg.planStepSize query.latent target := by
+  dsimp only
+  intro hTrack
+  rcases hTrack with hExec | hFollow
+  · exact dynaBackupStep_optionTarget_executing state hPop opt hExec hOpt
+  · exact dynaBackupStep_optionTarget_following state hPop opt hFollow hOpt
 
 @[expose] def toOneStreamUpdate : PlannerUpdateKind → OneStream.Update
   | .learnCurrent => .learn (.stream 0)
@@ -545,8 +713,92 @@ theorem plannerUpdates_length {cfg : PlannerConfig}
   rw [learnAndPlan_updates]
   simp
 
-@[expose] def coupledPlannerAgent (W : WorldInterface.World) (cfg : PlannerConfig)
+@[expose] def plannerStateMaxBytes (cfg : PlannerConfig) : Nat :=
+  (plannerStateFormat_boundedExact cfg).bounds.maxBytes
+
+@[expose] def resumePlannerState {cfg : PlannerConfig} (state : PlannerState cfg) :
+    PlannerState cfg :=
+  match (plannerStateFormat cfg).decode ((plannerStateFormat cfg).encode state) with
+  | some (restored, []) => restored
+  | _ => PlannerState.initial cfg
+
+theorem resumePlannerState_roundtrip {cfg : PlannerConfig} (state : PlannerState cfg) :
+    resumePlannerState state = state := by
+  have hRt := (plannerStateFormat_boundedExact cfg).exact.lawful state []
+  rw [List.append_nil] at hRt
+  simp [resumePlannerState, hRt]
+
+private def allBytes : List UInt8 :=
+  (List.range 256).map UInt8.ofNat
+
+private theorem mem_allBytes (b : UInt8) : b ∈ allBytes := by
+  unfold allBytes
+  refine List.mem_map.mpr ⟨b.toNat, List.mem_range.mpr b.toNat_lt, ?_⟩
+  exact UInt8.ofNat_toNat
+
+private def byteListsOfLength : Nat → List (List UInt8)
+  | 0 => [[]]
+  | n + 1 =>
+    allBytes.flatMap fun b =>
+      (byteListsOfLength n).map fun rest => b :: rest
+
+private theorem mem_byteListsOfLength : ∀ (xs : List UInt8), xs ∈ byteListsOfLength xs.length
+  | [] => List.mem_cons_self
+  | b :: rest => by
+    simp only [List.length_cons, byteListsOfLength, List.mem_flatMap, List.mem_map]
+    exact ⟨b, mem_allBytes b, rest, mem_byteListsOfLength rest, rfl⟩
+
+private def byteListsUpTo : Nat → List (List UInt8)
+  | 0 => byteListsOfLength 0
+  | n + 1 => byteListsUpTo n ++ byteListsOfLength (n + 1)
+
+private theorem mem_byteListsUpTo :
+    ∀ (n : Nat) (xs : List UInt8), xs.length ≤ n → xs ∈ byteListsUpTo n
+  | 0, xs, h => by
+    cases xs with
+    | nil => exact List.mem_cons_self
+    | cons _ _ => simp at h
+  | n + 1, xs, h => by
+    unfold byteListsUpTo
+    rw [List.mem_append]
+    by_cases hEq : xs.length = n + 1
+    · right
+      rw [← hEq]
+      exact mem_byteListsOfLength xs
+    · left
+      exact mem_byteListsUpTo n xs (by omega)
+
+private def allPlannerStates (cfg : PlannerConfig) : List (PlannerState cfg) :=
+  (byteListsUpTo (plannerStateMaxBytes cfg)).filterMap fun bs =>
+    match (plannerStateFormat cfg).decode bs with
+    | some (s, []) => some s
+    | _ => none
+
+private theorem mem_allPlannerStates (cfg : PlannerConfig) (state : PlannerState cfg) :
+    state ∈ allPlannerStates cfg := by
+  unfold allPlannerStates
+  refine List.mem_filterMap.mpr ⟨(plannerStateFormat cfg).encode state, ?_, ?_⟩
+  · exact mem_byteListsUpTo (plannerStateMaxBytes cfg) _
+      ((plannerStateFormat_boundedExact cfg).encodedBounded state)
+  · have hDec := (plannerStateFormat_boundedExact cfg).exact.lawful state []
+    rw [List.append_nil] at hDec
+    rw [hDec]
+
+theorem plannerState_finite_enumeration (cfg : PlannerConfig) :
+    ∃ L : List (PlannerState cfg), ∀ s : PlannerState cfg, s ∈ L :=
+  ⟨allPlannerStates cfg, mem_allPlannerStates cfg⟩
+
+@[expose] def allActionsMask (cfg : PlannerConfig) :
+    { mask : Vector Bool cfg.model.actionCount //
+      ∃ a : Fin cfg.model.actionCount, mask[a] = true } :=
+  ⟨Vector.replicate cfg.model.actionCount true,
+    ⟨⟨0, cfg.model.actionCountPos⟩, by simp⟩⟩
+
+@[expose] def coupledPlannerAgentMasked (W : WorldInterface.World) (cfg : PlannerConfig)
     (mkInput : PlannerState cfg → W.Obs × Rat → ModelTransitionInput cfg.model)
+    (mkMask : PlannerState cfg → W.Obs × Rat →
+      { mask : Vector Bool cfg.model.actionCount //
+        ∃ a : Fin cfg.model.actionCount, mask[a] = true })
     (decodeAct : Fin cfg.model.actionCount → W.Act) :
     WorldInterface.Agent W.Obs W.Act where
   Memory := PlannerState cfg
@@ -554,7 +806,15 @@ theorem plannerUpdates_length {cfg : PlannerConfig}
   act state pair :=
     let inp := mkInput state pair
     let res := learnAndPlan state inp
-    (decodeAct inp.action, res.1)
+    let mask := mkMask state pair
+    let chosen := AmortizedPlanner.choose res.1 inp.nextLatent mask.val mask.property
+    (decodeAct chosen, res.1)
+
+@[expose] def coupledPlannerAgent (W : WorldInterface.World) (cfg : PlannerConfig)
+    (mkInput : PlannerState cfg → W.Obs × Rat → ModelTransitionInput cfg.model)
+    (decodeAct : Fin cfg.model.actionCount → W.Act) :
+    WorldInterface.Agent W.Obs W.Act :=
+  coupledPlannerAgentMasked W cfg mkInput (fun _ _ => allActionsMask cfg) decodeAct
 
 @[expose] noncomputable def learnAndPlanActualWork {cfg : PlannerConfig}
     (κ : CostsOf PlannerSite) (state : PlannerState cfg)
@@ -573,14 +833,122 @@ theorem learnAndPlanActualWork_le_bound {cfg : PlannerConfig}
     learnAndPlanActualWork κ state input ≤ learnAndPlanWorkBound cfg κ :=
   learnAndPlanCosted_within state input κ _ (learnAndPlanActualWork_spec κ state input)
 
+@[expose] noncomputable def chooseActualWork {cfg : PlannerConfig}
+    (κ : CostsOf PlannerSite) (state : PlannerState cfg)
+    (z : LatentVec cfg.model.latentDim)
+    (allowed : Vector Bool cfg.model.actionCount)
+    (hNonempty : ∃ a : Fin cfg.model.actionCount, allowed[a] = true) : Nat :=
+  Classical.choose ((chooseCosted state z allowed hNonempty).single κ)
+
+theorem chooseActualWork_spec {cfg : PlannerConfig}
+    (κ : CostsOf PlannerSite) (state : PlannerState cfg)
+    (z : LatentVec cfg.model.latentDim)
+    (allowed : Vector Bool cfg.model.actionCount)
+    (hNonempty : ∃ a : Fin cfg.model.actionCount, allowed[a] = true) :
+    (chooseCosted state z allowed hNonempty).work κ
+      (chooseActualWork κ state z allowed hNonempty) :=
+  (Classical.choose_spec ((chooseCosted state z allowed hNonempty).single κ)).1
+
+theorem chooseActualWork_le_bound {cfg : PlannerConfig}
+    (κ : CostsOf PlannerSite) (state : PlannerState cfg)
+    (z : LatentVec cfg.model.latentDim)
+    (allowed : Vector Bool cfg.model.actionCount)
+    (hNonempty : ∃ a : Fin cfg.model.actionCount, allowed[a] = true) :
+    chooseActualWork κ state z allowed hNonempty ≤ chooseWorkBound cfg κ :=
+  chooseCosted_within state z allowed hNonempty κ _
+    (chooseActualWork_spec κ state z allowed hNonempty)
+
+@[expose] noncomputable def coupledPlannerLearnerMasked (W : WorldInterface.World)
+    (cfg : PlannerConfig)
+    (mkInput : PlannerState cfg → W.Obs × Rat → ModelTransitionInput cfg.model)
+    (mkMask : PlannerState cfg → W.Obs × Rat →
+      { mask : Vector Bool cfg.model.actionCount //
+        ∃ a : Fin cfg.model.actionCount, mask[a] = true })
+    (decodeAct : Fin cfg.model.actionCount → W.Act) :
+    OneStream.Learner :=
+  OneStream.learner W (coupledPlannerAgentMasked W cfg mkInput mkMask decodeAct)
+    (fun state pair => ((learnAndPlan state (mkInput state pair)).2.updates.map toOneStreamUpdate))
+    (fun state pair =>
+      let inp := mkInput state pair
+      let res := learnAndPlan state inp
+      let mask := mkMask state pair
+      learnAndPlanActualWork (fun _ => 1) state inp +
+        chooseActualWork (fun _ => 1) res.1 inp.nextLatent mask.val mask.property)
+    resumePlannerState
+
 @[expose] noncomputable def coupledPlannerLearner (W : WorldInterface.World) (cfg : PlannerConfig)
     (mkInput : PlannerState cfg → W.Obs × Rat → ModelTransitionInput cfg.model)
     (decodeAct : Fin cfg.model.actionCount → W.Act) :
     OneStream.Learner :=
-  OneStream.learner W (coupledPlannerAgent W cfg mkInput decodeAct)
-    (fun state pair => ((learnAndPlan state (mkInput state pair)).2.updates.map toOneStreamUpdate))
-    (fun state pair => learnAndPlanActualWork (fun _ => 1) state (mkInput state pair))
-    id
+  coupledPlannerLearnerMasked W cfg mkInput (fun _ _ => allActionsMask cfg) decodeAct
+
+theorem coupledPlannerMasked_meets_oneStream (W : WorldInterface.World) (cfg : PlannerConfig)
+    (mkInput : PlannerState cfg → W.Obs × Rat → ModelTransitionInput cfg.model)
+    (mkMask : PlannerState cfg → W.Obs × Rat →
+      { mask : Vector Bool cfg.model.actionCount //
+        ∃ a : Fin cfg.model.actionCount, mask[a] = true })
+    (decodeAct : Fin cfg.model.actionCount → W.Act) :
+    OneStream.oneStream.Meets
+      (coupledPlannerLearnerMasked W cfg mkInput mkMask decodeAct) := by
+  refine OneStream.learner_meets W (coupledPlannerAgentMasked W cfg mkInput mkMask decodeAct)
+    _ _ resumePlannerState ?_ ?_ (plannerState_finite_enumeration cfg) ?_ ?_ ?_
+    resumePlannerState_roundtrip
+  · intro m o d hMem
+    exact plannerUpdates_learns_on_arrival m _ d hMem
+  · refine ⟨max (learnAndPlanWorkBound cfg (fun _ => 1) + chooseWorkBound cfg (fun _ => 1))
+        (cfg.planBudget + 1), ?_⟩
+    intro m o
+    have hLearn := learnAndPlanActualWork_le_bound (fun _ => 1) m (mkInput m o)
+    have hChoose := chooseActualWork_le_bound (fun _ => 1) (learnAndPlan m (mkInput m o)).1
+      (mkInput m o).nextLatent (mkMask m o).val (mkMask m o).property
+    have hLen := plannerUpdates_length m (mkInput m o)
+    exact ⟨le_trans (Nat.add_le_add hLearn hChoose) (le_max_left _ _),
+      le_trans (le_of_eq hLen) (le_max_right _ _)⟩
+  · exact Or.inl fun m o => ⟨.stream 0, plannerUpdates_learns_every_step m (mkInput m o)⟩
+  · exact Or.inl fun m o => plannerUpdates_plans_every_step m (mkInput m o)
+  · intro m o
+    exact plannerUpdates_no_reset m (mkInput m o)
+
+theorem coupledPlanner_meets_oneStream (W : WorldInterface.World) (cfg : PlannerConfig)
+    (mkInput : PlannerState cfg → W.Obs × Rat → ModelTransitionInput cfg.model)
+    (decodeAct : Fin cfg.model.actionCount → W.Act) :
+    OneStream.oneStream.Meets (coupledPlannerLearner W cfg mkInput decodeAct) :=
+  coupledPlannerMasked_meets_oneStream W cfg mkInput (fun _ _ => allActionsMask cfg) decodeAct
+
+theorem coupledPlannerMasked_answersAvailable (W : WorldInterface.World) (cfg : PlannerConfig)
+    (mkInput : PlannerState cfg → W.Obs × Rat → ModelTransitionInput cfg.model)
+    (mkMask : PlannerState cfg → W.Obs × Rat →
+      { mask : Vector Bool cfg.model.actionCount //
+        ∃ a : Fin cfg.model.actionCount, mask[a] = true })
+    (decodeAct : Fin cfg.model.actionCount → W.Act)
+    (hAvail : ∀ s m a, (mkMask m (W.observe s, W.reward s)).val[a] = true →
+      W.available s (decodeAct a)) :
+    WorldInterface.answersAvailable.holds
+      (coupledPlannerLearnerMasked W cfg mkInput mkMask decodeAct).toSystem := by
+  intro _ _ s m _
+  exact hAvail s m _ (choose_legal _ _ _ _)
+
+theorem coupledPlannerMasked_meets_worldInterface (W : WorldInterface.World) (cfg : PlannerConfig)
+    (mkInput : PlannerState cfg → W.Obs × Rat → ModelTransitionInput cfg.model)
+    (mkMask : PlannerState cfg → W.Obs × Rat →
+      { mask : Vector Bool cfg.model.actionCount //
+        ∃ a : Fin cfg.model.actionCount, mask[a] = true })
+    (decodeAct : Fin cfg.model.actionCount → W.Act)
+    (hFixed : ∀ s s' a, W.available s a ↔ W.available s' a)
+    (hAvail : ∀ s m o a, (mkMask m o).val[a] = true → W.available s (decodeAct a)) :
+    WorldInterface.worldInterface.Meets
+      (coupledPlannerLearnerMasked W cfg mkInput mkMask decodeAct).toSystem :=
+  WorldInterface.couple_meets W (coupledPlannerAgentMasked W cfg mkInput mkMask decodeAct)
+    hFixed fun s m o => hAvail s m o _ (choose_legal _ _ _ _)
+
+theorem coupledPlanner_answersAvailable (W : WorldInterface.World) (cfg : PlannerConfig)
+    (mkInput : PlannerState cfg → W.Obs × Rat → ModelTransitionInput cfg.model)
+    (decodeAct : Fin cfg.model.actionCount → W.Act)
+    (hAvail : ∀ s a, W.available s (decodeAct a)) :
+    WorldInterface.answersAvailable.holds
+      (coupledPlannerLearner W cfg mkInput decodeAct).toSystem :=
+  coupledPlannerMasked_answersAvailable W cfg mkInput (fun _ _ => allActionsMask cfg) decodeAct
+    fun s _ a _ => hAvail s a
 
 theorem coupledPlanner_oneStream_clauses (W : WorldInterface.World) (cfg : PlannerConfig)
     (mkInput : PlannerState cfg → W.Obs × Rat → ModelTransitionInput cfg.model)
@@ -593,43 +961,27 @@ theorem coupledPlanner_oneStream_clauses (W : WorldInterface.World) (cfg : Plann
       OneStream.neverResetsItself.holds L ∧
       OneStream.keepsItsMemory.holds L ∧
       OneStream.resumesWhereStopped.holds L := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro _ _ _ m _ d hMem
-    exact plannerUpdates_learns_on_arrival m _ d hMem
-  · refine ⟨max (learnAndPlanWorkBound cfg (fun _ => 1)) (cfg.planBudget + 1), ?_⟩
-    intro ins t s m _
-    have hWork : learnAndPlanActualWork (fun _ => 1) (cfg := cfg) m
-        (mkInput m ((coupledPlannerLearner W cfg mkInput decodeAct).given s m (ins t))) ≤
-        learnAndPlanWorkBound cfg (fun _ => 1) :=
-      learnAndPlanActualWork_le_bound (fun _ => 1) m _
-    have hLen : ((learnAndPlan (cfg := cfg) m
-        (mkInput m ((coupledPlannerLearner W cfg mkInput decodeAct).given s m
-          (ins t)))).2.updates.map toOneStreamUpdate).length = cfg.planBudget + 1 :=
-      plannerUpdates_length m _
-    refine ⟨le_trans hWork (le_max_left _ _), ?_⟩
-    exact le_trans (le_of_eq hLen) (le_max_right _ _)
-  · intro _ _ _ _ m _
-    exact ⟨.stream 0, plannerUpdates_learns_every_step m _⟩
-  · intro _ _ _ _ m _
-    exact plannerUpdates_plans_every_step m _
-  · intro _ _ _ m _
-    exact plannerUpdates_no_reset m _
-  · intro _ _ _ _ _
-    rfl
-  · intro _ _ _ _ _
-    rfl
+  have h := OneStream.oneStream_meets.mp
+    (coupledPlanner_meets_oneStream W cfg mkInput decodeAct)
+  exact ⟨h.1, h.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2⟩
 
 theorem planBackupsWorkBound_linear (budget d : Nat) :
     planBackupsWorkBound budget d (fun _ => 1) =
-      budget * (21 * d + 27) + 2 := by
-  simp only [planBackupsWorkBound, singleBackupWork, transitionPredictWork, linearEvalWork,
-    linearUpdateWork, affineWideWork, dotProductWideWork, Library.work, Library.control,
-    Library.passes]
+      budget * (21 * d + 29) + 2 := by
+  have hMax : backupModelPredictWork d (fun _ => 1) = optionPredictWork d (fun _ => 1) := by
+    unfold backupModelPredictWork
+    apply Nat.max_eq_right
+    simp only [transitionPredictWork, optionPredictWork, affineWideWork, dotProductWideWork,
+      Library.work, Library.control, Library.passes]
+    omega
+  simp only [planBackupsWorkBound, singleBackupWork, backupTargetWork, hMax, optionPredictWork,
+    linearEvalWork, linearUpdateWork, affineWideWork, dotProductWideWork, Library.work,
+    Library.control, Library.passes]
   ring
 
 theorem planBackupsWork_within_linear {cfg : PlannerConfig} (state : PlannerState cfg) :
     (runBackupsCosted cfg.planBudget state).Within (fun _ => 1)
-      (cfg.planBudget * (21 * cfg.model.latentDim + 27) + 2) := by
+      (cfg.planBudget * (21 * cfg.model.latentDim + 29) + 2) := by
   rw [← planBackupsWorkBound_linear cfg.planBudget cfg.model.latentDim]
   exact runBackupsCosted_within cfg.planBudget state (fun _ => 1)
 

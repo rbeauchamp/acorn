@@ -69,32 +69,125 @@ structure QuerySet (d actionCount cap : Nat) where
   entries : Vector (LatentQuery d actionCount) cap
   writeCursor : Fin cap
   readCursor : Fin cap
-  deriving DecidableEq
+  populatedCount : Nat
+  populatedLe : populatedCount ≤ cap
+
+instance {d actionCount cap : Nat} : DecidableEq (QuerySet d actionCount cap) :=
+  fun left right =>
+    match decEq left.entries right.entries, decEq left.writeCursor right.writeCursor,
+      decEq left.readCursor right.readCursor, decEq left.populatedCount right.populatedCount with
+    | isTrue he, isTrue hw, isTrue hr, isTrue hp =>
+      isTrue (by cases left; cases right; cases he; cases hw; cases hr; cases hp; rfl)
+    | isFalse he, _, _, _ => isFalse (fun h => he (congrArg QuerySet.entries h))
+    | _, isFalse hw, _, _ => isFalse (fun h => hw (congrArg QuerySet.writeCursor h))
+    | _, _, isFalse hr, _ => isFalse (fun h => hr (congrArg QuerySet.readCursor h))
+    | _, _, _, isFalse hp => isFalse (fun h => hp (congrArg QuerySet.populatedCount h))
 
 def QuerySet.initial (d actionCount cap : Nat) (hAct : 0 < actionCount) (hCap : 0 < cap) :
     QuerySet d actionCount cap where
   entries := Vector.replicate cap (LatentQuery.initial d actionCount hAct)
   writeCursor := ⟨0, hCap⟩
   readCursor := ⟨0, hCap⟩
+  populatedCount := 0
+  populatedLe := Nat.zero_le cap
 
-@[expose] def QuerySet.record {d actionCount cap : Nat} (qs : QuerySet d actionCount cap)
+@[expose] def QuerySet.push {d actionCount cap : Nat} (qs : QuerySet d actionCount cap)
     (hCap : 0 < cap) (q : LatentQuery d actionCount) : QuerySet d actionCount cap where
   entries := qs.entries.set qs.writeCursor.val q qs.writeCursor.isLt
   writeCursor := ⟨(qs.writeCursor.val + 1) % cap, Nat.mod_lt _ hCap⟩
   readCursor := qs.readCursor
+  populatedCount := min (qs.populatedCount + 1) cap
+  populatedLe := Nat.min_le_right _ _
 
-@[expose] def QuerySet.nextQuery {d actionCount cap : Nat} (qs : QuerySet d actionCount cap)
-    (hCap : 0 < cap) : LatentQuery d actionCount × QuerySet d actionCount cap :=
-  (qs.entries.get qs.readCursor,
-    { qs with readCursor := ⟨(qs.readCursor.val + 1) % cap, Nat.mod_lt _ hCap⟩ })
+@[expose] def QuerySet.nextPopulatedQuery {d actionCount cap : Nat}
+    (qs : QuerySet d actionCount cap) (hPop : 0 < qs.populatedCount) :
+    Fin cap × LatentQuery d actionCount × QuerySet d actionCount cap :=
+  let slot : Nat := qs.readCursor.val % qs.populatedCount
+  have hSlotPop : slot < qs.populatedCount := Nat.mod_lt _ hPop
+  let entryIdx : Fin cap := ⟨slot, Nat.lt_of_lt_of_le hSlotPop qs.populatedLe⟩
+  let nextRead : Fin cap :=
+    ⟨(qs.readCursor.val + 1) % qs.populatedCount,
+      Nat.lt_of_lt_of_le (Nat.mod_lt _ hPop) qs.populatedLe⟩
+  (entryIdx, qs.entries.get entryIdx, { qs with readCursor := nextRead })
 
-theorem QuerySet.record_readCursor {d actionCount cap : Nat} (qs : QuerySet d actionCount cap)
+@[expose] def QuerySet.PopulatedSatisfies {d actionCount cap : Nat}
+    (P : LatentQuery d actionCount → Prop) (qs : QuerySet d actionCount cap) : Prop :=
+  (qs.populatedCount < cap → qs.writeCursor.val = qs.populatedCount) ∧
+    ∀ i : Fin cap, i.val < qs.populatedCount → P (qs.entries.get i)
+
+theorem QuerySet.push_readCursor {d actionCount cap : Nat} (qs : QuerySet d actionCount cap)
     (hCap : 0 < cap) (q : LatentQuery d actionCount) :
-    (qs.record hCap q).readCursor = qs.readCursor := rfl
+    (qs.push hCap q).readCursor = qs.readCursor := rfl
 
-theorem QuerySet.nextQuery_readCursor {d actionCount cap : Nat} (qs : QuerySet d actionCount cap)
-    (hCap : 0 < cap) :
-    (qs.nextQuery hCap).2.readCursor.val = (qs.readCursor.val + 1) % cap := rfl
+theorem QuerySet.push_populatedCount {d actionCount cap : Nat} (qs : QuerySet d actionCount cap)
+    (hCap : 0 < cap) (q : LatentQuery d actionCount) :
+    (qs.push hCap q).populatedCount = min (qs.populatedCount + 1) cap := rfl
+
+theorem QuerySet.push_populatedCount_pos {d actionCount cap : Nat} (qs : QuerySet d actionCount cap)
+    (hCap : 0 < cap) (q : LatentQuery d actionCount) :
+    0 < (qs.push hCap q).populatedCount := by
+  simp only [QuerySet.push]
+  omega
+
+theorem QuerySet.nextPopulatedQuery_slot_lt {d actionCount cap : Nat}
+    (qs : QuerySet d actionCount cap) (hPop : 0 < qs.populatedCount) :
+    (qs.nextPopulatedQuery hPop).1.val < qs.populatedCount :=
+  Nat.mod_lt _ hPop
+
+theorem QuerySet.nextPopulatedQuery_readCursor {d actionCount cap : Nat}
+    (qs : QuerySet d actionCount cap) (hPop : 0 < qs.populatedCount) :
+    (qs.nextPopulatedQuery hPop).2.2.readCursor.val =
+      (qs.readCursor.val + 1) % qs.populatedCount := rfl
+
+theorem QuerySet.nextPopulatedQuery_populatedCount {d actionCount cap : Nat}
+    (qs : QuerySet d actionCount cap) (hPop : 0 < qs.populatedCount) :
+    (qs.nextPopulatedQuery hPop).2.2.populatedCount = qs.populatedCount := rfl
+
+theorem QuerySet.initial_populatedSatisfies {d actionCount cap : Nat}
+    (hAct : 0 < actionCount) (hCap : 0 < cap) (P : LatentQuery d actionCount → Prop) :
+    (QuerySet.initial d actionCount cap hAct hCap).PopulatedSatisfies P := by
+  refine ⟨fun _ => rfl, fun i hi => ?_⟩
+  simp [QuerySet.initial] at hi
+
+theorem QuerySet.push_populatedSatisfies {d actionCount cap : Nat}
+    (qs : QuerySet d actionCount cap) (hCap : 0 < cap) (q : LatentQuery d actionCount)
+    (P : LatentQuery d actionCount → Prop)
+    (hPrev : qs.PopulatedSatisfies P) (hq : P q) :
+    (qs.push hCap q).PopulatedSatisfies P := by
+  have hLe := qs.populatedLe
+  refine ⟨?_, ?_⟩
+  · intro hLt
+    have hOldLt : qs.populatedCount < cap := by simp only [QuerySet.push] at hLt; omega
+    have hNewEq : qs.populatedCount + 1 < cap := by simp only [QuerySet.push] at hLt; omega
+    simp only [QuerySet.push, hPrev.1 hOldLt, Nat.mod_eq_of_lt hNewEq]
+    omega
+  · intro i hi
+    by_cases hEq : i.val = qs.writeCursor.val
+    · have hGet : (qs.push hCap q).entries.get i = q := by
+        change (qs.entries.set qs.writeCursor.val q qs.writeCursor.isLt)[i.val] = q
+        simp [hEq]
+      rw [hGet]
+      exact hq
+    · have hNe : qs.writeCursor.val ≠ i.val := fun h => hEq h.symm
+      have hGet : (qs.push hCap q).entries.get i = qs.entries.get i := by
+        change (qs.entries.set qs.writeCursor.val q qs.writeCursor.isLt)[i.val] = qs.entries[i.val]
+        simp [hNe]
+      rw [hGet]
+      by_cases hFull : qs.populatedCount < cap
+      · have hW : qs.writeCursor.val = qs.populatedCount := hPrev.1 hFull
+        have hNewPop : (qs.push hCap q).populatedCount = qs.populatedCount + 1 := by
+          simp only [QuerySet.push]; omega
+        rw [hNewPop] at hi
+        exact hPrev.2 i (by omega)
+      · have hFullEq : qs.populatedCount = cap := by omega
+        exact hPrev.2 i (by omega)
+
+theorem QuerySet.nextPopulatedQuery_satisfies {d actionCount cap : Nat}
+    (qs : QuerySet d actionCount cap) (hPop : 0 < qs.populatedCount)
+    (P : LatentQuery d actionCount → Prop) (hSat : qs.PopulatedSatisfies P) :
+    P (qs.nextPopulatedQuery hPop).2.1 ∧
+      (qs.nextPopulatedQuery hPop).2.2.PopulatedSatisfies P :=
+  ⟨hSat.2 (qs.nextPopulatedQuery hPop).1 (qs.nextPopulatedQuery_slot_lt hPop), hSat⟩
 
 structure LinearHead (d : Nat) where
   weights : Vector ModelWeight d
@@ -320,74 +413,225 @@ theorem chooseCosted_within {cfg : PlannerConfig} (state : PlannerState cfg)
     ((Conversion.widen gamma.value).mul (Conversion.widen vNext.value))
   Bounded32.project valueRange (Conversion.narrow target64)
 
+@[expose] def optionBellmanTarget (gamma : StrictDiscount) (cont : UnitProb)
+    (reward : ModelReward) (vNext : ValueScalar) : ValueScalar :=
+  let effGamma64 := (Conversion.widen gamma.value).mul (Conversion.widen cont.value)
+  let target64 := (Conversion.widen reward.value).add
+    (effGamma64.mul (Conversion.widen vNext.value))
+  Bounded32.project valueRange (Conversion.narrow target64)
+
+@[expose] def backupModelPredictWork (d : Nat) (κ : CostsOf ModelSite) : Nat :=
+  max (transitionPredictWork d κ) (optionPredictWork d κ)
+
+def predictBackupTargetCosted {cfg : PlannerConfig} (state : PlannerState cfg)
+    (query : LatentQuery cfg.model.latentDim cfg.model.actionCount) :
+    PlannerCosted ValueScalar :=
+  match hTrack : state.model.track with
+  | .idle => do
+    let pred ← (predictTransitionCosted state.model query.latent query.action).mapSite
+      PlannerSite.model
+    let vNext ← state.stateValue.evalCosted pred.nextLatent
+    CostedWith.pure (bellmanTarget cfg.gamma pred.reward vNext)
+  | .executing opt => do
+    have hOpt : opt < cfg.model.optionCount := by
+      have hv := state.model.trackValid
+      rw [hTrack] at hv
+      exact hv
+    let optPred ← (predictOptionCosted state.model ⟨opt, hOpt⟩
+      query.latent query.action).mapSite PlannerSite.model
+    let vNext ← state.stateValue.evalCosted optPred.nextLatent
+    CostedWith.pure (optionBellmanTarget cfg.gamma optPred.continuation optPred.reward vNext)
+  | .following opt => do
+    have hOpt : opt < cfg.model.optionCount := by
+      have hv := state.model.trackValid
+      rw [hTrack] at hv
+      exact hv
+    let optPred ← (predictOptionCosted state.model ⟨opt, hOpt⟩
+      query.latent query.action).mapSite PlannerSite.model
+    let vNext ← state.stateValue.evalCosted optPred.nextLatent
+    CostedWith.pure (optionBellmanTarget cfg.gamma optPred.continuation optPred.reward vNext)
+
+@[expose] def backupTargetWork (d : Nat) (κ : CostsOf PlannerSite) : Nat :=
+  backupModelPredictWork d (fun s => κ (.model s)) + (linearEvalWork d κ + 0)
+
+theorem predictBackupTargetCosted_within {cfg : PlannerConfig} (state : PlannerState cfg)
+    (query : LatentQuery cfg.model.latentDim cfg.model.actionCount) (κ : CostsOf PlannerSite) :
+    (predictBackupTargetCosted state query).Within κ
+      (backupTargetWork cfg.model.latentDim κ) := by
+  unfold predictBackupTargetCosted backupTargetWork
+  split
+  · refine CostedWith.bind_mapSite_within_all
+      ((predictTransitionCosted_within state.model query.latent query.action
+        (fun s => κ (.model s))).mono (Nat.le_max_left _ _)) fun pred => ?_
+    exact CostedWith.bind_within_all (state.stateValue.evalCosted_within pred.nextLatent κ)
+      fun _ => CostedWith.pure_within _ κ
+  · refine CostedWith.bind_mapSite_within_all
+      ((predictOptionCosted_within state.model _ query.latent query.action
+        (fun s => κ (.model s))).mono (Nat.le_max_right _ _)) fun optPred => ?_
+    exact CostedWith.bind_within_all (state.stateValue.evalCosted_within optPred.nextLatent κ)
+      fun _ => CostedWith.pure_within _ κ
+  · refine CostedWith.bind_mapSite_within_all
+      ((predictOptionCosted_within state.model _ query.latent query.action
+        (fun s => κ (.model s))).mono (Nat.le_max_right _ _)) fun optPred => ?_
+    exact CostedWith.bind_within_all (state.stateValue.evalCosted_within optPred.nextLatent κ)
+      fun _ => CostedWith.pure_within _ κ
+
+theorem predictBackupTarget_executing_eq {cfg : PlannerConfig} (state : PlannerState cfg)
+    (query : LatentQuery cfg.model.latentDim cfg.model.actionCount) (opt : Nat)
+    (hTrack : state.model.track = .executing opt) (hOpt : opt < cfg.model.optionCount) :
+    (predictBackupTargetCosted state query).val =
+      let optPred := (predictOptionCosted state.model ⟨opt, hOpt⟩ query.latent query.action).val
+      let vNext := state.stateValue.eval optPred.nextLatent
+      optionBellmanTarget cfg.gamma optPred.continuation optPred.reward vNext := by
+  unfold predictBackupTargetCosted
+  split <;> simp_all [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.pure_val,
+    LinearHead.eval]
+
+theorem predictBackupTarget_following_eq {cfg : PlannerConfig} (state : PlannerState cfg)
+    (query : LatentQuery cfg.model.latentDim cfg.model.actionCount) (opt : Nat)
+    (hTrack : state.model.track = .following opt) (hOpt : opt < cfg.model.optionCount) :
+    (predictBackupTargetCosted state query).val =
+      let optPred := (predictOptionCosted state.model ⟨opt, hOpt⟩ query.latent query.action).val
+      let vNext := state.stateValue.eval optPred.nextLatent
+      optionBellmanTarget cfg.gamma optPred.continuation optPred.reward vNext := by
+  unfold predictBackupTargetCosted
+  split <;> simp_all [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.pure_val,
+    LinearHead.eval]
+
 def dynaBackupStepCosted {cfg : PlannerConfig} (state : PlannerState cfg) :
-    PlannerCosted (PlannerState cfg) := do
-  let pulled ← CostedWith.op .queryOp (state.queries.nextQuery cfg.queryCapacityPos)
-  let query := pulled.1
-  let nextQueries := pulled.2
-  let pred ← (predictTransitionCosted state.model query.latent query.action).mapSite
-    PlannerSite.model
-  let vNext ← state.stateValue.evalCosted pred.nextLatent
-  let target := bellmanTarget cfg.gamma pred.reward vNext
-  let updatedQ ← (state.actionValues.get query.action).updateCosted
-    cfg.planStepSize query.latent target
-  let updatedV ← state.stateValue.updateCosted cfg.planStepSize query.latent target
-  CostedWith.op .backupStep
-    { state with
-      queries := nextQueries
-      stateValue := updatedV
-      actionValues := state.actionValues.set query.action.val updatedQ query.action.isLt
-      totalBackups := state.totalBackups + 1 }
+    PlannerCosted (PlannerState cfg) :=
+  CostedWith.dite (0 < state.queries.populatedCount)
+    (fun hPop => do
+      let pulled ← CostedWith.op .queryOp (state.queries.nextPopulatedQuery hPop)
+      let query := pulled.2.1
+      let nextQueries := pulled.2.2
+      let target ← predictBackupTargetCosted state query
+      let updatedQ ← (state.actionValues.get query.action).updateCosted
+        cfg.planStepSize query.latent target
+      let updatedV ← state.stateValue.updateCosted cfg.planStepSize query.latent target
+      CostedWith.op .backupStep
+        { state with
+          queries := nextQueries
+          stateValue := updatedV
+          actionValues := state.actionValues.set query.action.val updatedQ query.action.isLt
+          totalBackups := state.totalBackups + 1 })
+    (fun _ => CostedWith.op .backupStep state)
 
 def dynaBackupStep {cfg : PlannerConfig} (state : PlannerState cfg) : PlannerState cfg :=
   (dynaBackupStepCosted state).val
 
 @[expose] def singleBackupWork (d : Nat) (κ : CostsOf PlannerSite) : Nat :=
   κ .queryOp +
-    (transitionPredictWork d (fun s => κ (.model s)) +
-      (linearEvalWork d κ +
-        (linearUpdateWork d κ +
-          (linearUpdateWork d κ + κ .backupStep))))
+    (backupTargetWork d κ +
+      (linearUpdateWork d κ +
+        (linearUpdateWork d κ + κ .backupStep)))
 
 theorem dynaBackupStepCosted_within {cfg : PlannerConfig} (state : PlannerState cfg)
     (κ : CostsOf PlannerSite) :
     (dynaBackupStepCosted state).Within κ (singleBackupWork cfg.model.latentDim κ) := by
   unfold dynaBackupStepCosted singleBackupWork
-  refine CostedWith.bind_within_all (CostedWith.op_within .queryOp _ κ) fun pulled => ?_
-  refine CostedWith.bind_mapSite_within_all
-    (predictTransitionCosted_within state.model pulled.1.latent pulled.1.action
-      (fun s => κ (.model s))) fun pred => ?_
-  refine CostedWith.bind_within_all (state.stateValue.evalCosted_within pred.nextLatent κ)
-    fun vNext => ?_
-  refine CostedWith.bind_within_all
-    ((state.actionValues.get pulled.1.action).updateCosted_within
-      cfg.planStepSize pulled.1.latent (bellmanTarget cfg.gamma pred.reward vNext) κ) fun _ => ?_
-  exact CostedWith.bind_within_all
-    (state.stateValue.updateCosted_within
-      cfg.planStepSize pulled.1.latent (bellmanTarget cfg.gamma pred.reward vNext) κ)
-    fun _ => CostedWith.op_within .backupStep _ κ
+  refine CostedWith.dite_within (fun hPop => ?_) (fun _ => ?_)
+  · refine CostedWith.bind_within_all (CostedWith.op_within .queryOp _ κ) fun pulled => ?_
+    refine CostedWith.bind_within_all
+      (predictBackupTargetCosted_within state pulled.2.1 κ) fun target => ?_
+    refine CostedWith.bind_within_all
+      ((state.actionValues.get pulled.2.1.action).updateCosted_within
+        cfg.planStepSize pulled.2.1.latent target κ) fun _ => ?_
+    exact CostedWith.bind_within_all
+      (state.stateValue.updateCosted_within
+        cfg.planStepSize pulled.2.1.latent target κ)
+      fun _ => CostedWith.op_within .backupStep _ κ
+  · refine (CostedWith.op_within .backupStep state κ).mono ?_
+    omega
 
-theorem dynaBackupStep_readCursor {cfg : PlannerConfig} (state : PlannerState cfg) :
+theorem dynaBackupStep_unpopulated_noop {cfg : PlannerConfig} (state : PlannerState cfg)
+    (hEmpty : state.queries.populatedCount = 0) :
+    dynaBackupStep state = state := by
+  have hNotPos : ¬ (0 < state.queries.populatedCount) := by omega
+  simp [dynaBackupStep, dynaBackupStepCosted, CostedWith.dite_val, dite_eq_right hNotPos,
+    CostedWith.op_val]
+
+theorem dynaBackupStep_populatedCount {cfg : PlannerConfig} (state : PlannerState cfg) :
+    (dynaBackupStep state).queries.populatedCount = state.queries.populatedCount := by
+  by_cases hPop : 0 < state.queries.populatedCount
+  · simp [dynaBackupStep, dynaBackupStepCosted, CostedWith.dite_val, dite_eq_left hPop,
+      CostedWith.bind_val, CostedWith.op_val, QuerySet.nextPopulatedQuery]
+  · simp [dynaBackupStep, dynaBackupStepCosted, CostedWith.dite_val, dite_eq_right hPop,
+      CostedWith.op_val]
+
+theorem dynaBackupStep_readCursor {cfg : PlannerConfig} (state : PlannerState cfg)
+    (hPop : 0 < state.queries.populatedCount) :
     (dynaBackupStep state).queries.readCursor.val =
-      (state.queries.readCursor.val + 1) % cfg.queryCapacity := by
-  simp [dynaBackupStep, dynaBackupStepCosted, CostedWith.bind_val, CostedWith.op_val,
-    QuerySet.nextQuery]
+      (state.queries.readCursor.val + 1) % state.queries.populatedCount := by
+  simp [dynaBackupStep, dynaBackupStepCosted, CostedWith.dite_val, dite_eq_left hPop,
+    CostedWith.bind_val, CostedWith.op_val, QuerySet.nextPopulatedQuery]
 
-theorem dynaBackupStep_totalBackups {cfg : PlannerConfig} (state : PlannerState cfg) :
+theorem dynaBackupStep_totalBackups {cfg : PlannerConfig} (state : PlannerState cfg)
+    (hPop : 0 < state.queries.populatedCount) :
     (dynaBackupStep state).totalBackups = state.totalBackups + 1 := by
-  simp [dynaBackupStep, dynaBackupStepCosted, CostedWith.bind_val, CostedWith.op_val]
+  simp [dynaBackupStep, dynaBackupStepCosted, CostedWith.dite_val, dite_eq_left hPop,
+    CostedWith.bind_val, CostedWith.op_val]
 
 theorem dynaBackupStep_model {cfg : PlannerConfig} (state : PlannerState cfg) :
     (dynaBackupStep state).model = state.model := by
-  simp [dynaBackupStep, dynaBackupStepCosted, CostedWith.bind_val, CostedWith.op_val]
+  by_cases hPop : 0 < state.queries.populatedCount
+  · simp [dynaBackupStep, dynaBackupStepCosted, CostedWith.dite_val, dite_eq_left hPop,
+      CostedWith.bind_val, CostedWith.op_val]
+  · simp [dynaBackupStep, dynaBackupStepCosted, CostedWith.dite_val, dite_eq_right hPop,
+      CostedWith.op_val]
+
+theorem dynaBackupStep_preserves_populatedSatisfies {cfg : PlannerConfig}
+    (state : PlannerState cfg)
+    (P : LatentQuery cfg.model.latentDim cfg.model.actionCount → Prop)
+    (hSat : state.queries.PopulatedSatisfies P) :
+    (dynaBackupStep state).queries.PopulatedSatisfies P := by
+  by_cases hPop : 0 < state.queries.populatedCount
+  · have hEq : (dynaBackupStep state).queries = (state.queries.nextPopulatedQuery hPop).2.2 := by
+      simp [dynaBackupStep, dynaBackupStepCosted, CostedWith.dite_val, dite_eq_left hPop,
+        CostedWith.bind_val, CostedWith.op_val]
+    rw [hEq]
+    exact (state.queries.nextPopulatedQuery_satisfies hPop P hSat).2
+  · have hEq : dynaBackupStep state = state :=
+      dynaBackupStep_unpopulated_noop state (by omega)
+    rw [hEq]
+    exact hSat
+
+theorem dynaBackupStep_optionTarget_executing {cfg : PlannerConfig} (state : PlannerState cfg)
+    (hPop : 0 < state.queries.populatedCount) (opt : Nat)
+    (hTrack : state.model.track = .executing opt) (hOpt : opt < cfg.model.optionCount) :
+    let query := (state.queries.nextPopulatedQuery hPop).2.1
+    let optPred := (predictOptionCosted state.model ⟨opt, hOpt⟩ query.latent query.action).val
+    let target := optionBellmanTarget cfg.gamma optPred.continuation optPred.reward
+      (state.stateValue.eval optPred.nextLatent)
+    (dynaBackupStep state).stateValue =
+      state.stateValue.update cfg.planStepSize query.latent target := by
+  simp only [dynaBackupStep, dynaBackupStepCosted, CostedWith.dite_val, dite_eq_left hPop,
+    CostedWith.bind_val, CostedWith.op_val, LinearHead.update]
+  rw [predictBackupTarget_executing_eq state _ opt hTrack hOpt]
+
+theorem dynaBackupStep_optionTarget_following {cfg : PlannerConfig} (state : PlannerState cfg)
+    (hPop : 0 < state.queries.populatedCount) (opt : Nat)
+    (hTrack : state.model.track = .following opt) (hOpt : opt < cfg.model.optionCount) :
+    let query := (state.queries.nextPopulatedQuery hPop).2.1
+    let optPred := (predictOptionCosted state.model ⟨opt, hOpt⟩ query.latent query.action).val
+    let target := optionBellmanTarget cfg.gamma optPred.continuation optPred.reward
+      (state.stateValue.eval optPred.nextLatent)
+    (dynaBackupStep state).stateValue =
+      state.stateValue.update cfg.planStepSize query.latent target := by
+  simp only [dynaBackupStep, dynaBackupStepCosted, CostedWith.dite_val, dite_eq_left hPop,
+    CostedWith.bind_val, CostedWith.op_val, LinearHead.update]
+  rw [predictBackupTarget_following_eq state _ opt hTrack hOpt]
 
 def runBackupsCosted {cfg : PlannerConfig} (budget : Nat) (state : PlannerState cfg) :
     PlannerCosted (PlannerState cfg × Nat) := do
   let steps ← CostedWith.range budget
   CostedWith.foldl
-    (fun (acc : PlannerState cfg × Nat) (_ : Nat) => do
-      let next ← dynaBackupStepCosted acc.1
-      CostedWith.pure (next, acc.2 + 1))
+    (fun (acc : PlannerState cfg × Nat) (_ : Nat) =>
+      CostedWith.dite (0 < acc.1.queries.populatedCount)
+        (fun _ => do
+          let next ← dynaBackupStepCosted acc.1
+          CostedWith.pure (next, acc.2 + 1))
+        (fun _ => CostedWith.pure acc))
     (state, 0) steps
 
 def runBackups {cfg : PlannerConfig} (budget : Nat) (state : PlannerState cfg) :
@@ -406,42 +650,64 @@ theorem runBackupsCosted_within {cfg : PlannerConfig} (budget : Nat) (state : Pl
   refine CostedWith.bind_within (CostedWith.range_within budget κ) ?_
   rw [CostedWith.range_val]
   have hFold := CostedWith.foldl_within
-    (step := fun (acc : PlannerState cfg × Nat) (_ : Nat) => do
-      let next ← dynaBackupStepCosted acc.1
-      CostedWith.pure (next, acc.2 + 1))
+    (step := fun (acc : PlannerState cfg × Nat) (_ : Nat) =>
+      CostedWith.dite (0 < acc.1.queries.populatedCount)
+        (fun _ => do
+          let next ← dynaBackupStepCosted acc.1
+          CostedWith.pure (next, acc.2 + 1))
+        (fun _ => CostedWith.pure acc))
     (init := (state, 0))
     (items := List.range budget)
     (κ := κ)
     (bound := singleBackupWork cfg.model.latentDim κ + 0)
     (fun acc _ _ =>
-      CostedWith.bind_within_all (dynaBackupStepCosted_within acc.1 κ) fun _ =>
-        CostedWith.pure_within _ κ)
+      CostedWith.dite_within
+        (fun _ =>
+          CostedWith.bind_within_all (dynaBackupStepCosted_within acc.1 κ) fun _ =>
+            CostedWith.pure_within _ κ)
+        (fun _ => (CostedWith.pure_within acc κ).mono (Nat.zero_le _)))
   rw [List.length_range] at hFold
   exact hFold
 
 private theorem foldl_backups_invariants {cfg : PlannerConfig} (items : List Nat)
-    (state : PlannerState cfg) (count : Nat) :
+    (state : PlannerState cfg) (count : Nat) (hPop : 0 < state.queries.populatedCount) :
     let res := items.foldl (fun (acc : PlannerState cfg × Nat) (_ : Nat) =>
-      (dynaBackupStep acc.1, acc.2 + 1)) (state, count)
+      if 0 < acc.1.queries.populatedCount then (dynaBackupStep acc.1, acc.2 + 1) else acc)
+      (state, count)
     res.2 = count + items.length ∧
       res.1.queries.readCursor.val =
-        (state.queries.readCursor.val + items.length) % cfg.queryCapacity ∧
+        (if items.length = 0 then state.queries.readCursor.val
+         else (state.queries.readCursor.val + items.length) % state.queries.populatedCount) ∧
       res.1.totalBackups = state.totalBackups + items.length.toUInt64 ∧
-      res.1.model = state.model := by
+      res.1.model = state.model ∧
+      res.1.queries.populatedCount = state.queries.populatedCount := by
   induction items generalizing state count with
   | nil =>
-    dsimp only [List.foldl_nil, List.length_nil]
-    refine ⟨(Nat.add_zero count).symm, ?_, by simp, rfl⟩
-    rw [Nat.add_zero]
-    exact (Nat.mod_eq_of_lt state.queries.readCursor.isLt).symm
+    simp
   | cons _ tail ih =>
-    simp only [List.foldl_cons, List.length_cons]
-    have hRest := ih (dynaBackupStep state) (count + 1)
-    have hCur := dynaBackupStep_readCursor state
-    have hTot := dynaBackupStep_totalBackups state
+    simp only [List.foldl_cons, List.length_cons, hPop, ↓reduceIte]
+    have hNextPop : 0 < (dynaBackupStep state).queries.populatedCount := by
+      rw [dynaBackupStep_populatedCount]
+      exact hPop
+    have hRest := ih (dynaBackupStep state) (count + 1) hNextPop
+    have hPopEq := dynaBackupStep_populatedCount state
+    have hCur := dynaBackupStep_readCursor state hPop
+    have hTot := dynaBackupStep_totalBackups state hPop
     have hMod := dynaBackupStep_model state
-    refine ⟨by omega, ?_, ?_, by rw [hRest.2.2.2, hMod]⟩
-    · rw [hRest.2.1, hCur, Nat.mod_add_mod, Nat.add_assoc, Nat.add_comm 1 tail.length]
+    refine ⟨by omega, ?_, ?_, by rw [hRest.2.2.2.1, hMod], by rw [hRest.2.2.2.2, hPopEq]⟩
+    · rw [ite_eq_right (Nat.succ_ne_zero tail.length)]
+      cases tail with
+      | nil =>
+        simp only [List.length_nil, ↓reduceIte] at hRest
+        rw [hRest.2.1, hCur]
+        simp
+      | cons _ tl =>
+        simp only [List.length_cons] at hRest
+        rw [ite_eq_right (Nat.succ_ne_zero tl.length)] at hRest
+        rw [hRest.2.1, hPopEq, hCur, Nat.mod_add_mod]
+        congr 1
+        simp only [List.length_cons]
+        omega
     · rw [hRest.2.2.1, hTot]
       apply UInt64.toNat_inj.mp
       simp only [UInt64.toNat_add, Nat.toUInt64, UInt64.toNat_ofNat']
@@ -449,21 +715,52 @@ private theorem foldl_backups_invariants {cfg : PlannerConfig} (items : List Nat
       rw [h1]
       omega
 
-theorem runBackups_invariants {cfg : PlannerConfig} (budget : Nat) (state : PlannerState cfg) :
+private theorem foldl_backups_preserves_populatedSatisfies {cfg : PlannerConfig} (items : List Nat)
+    (state : PlannerState cfg) (count : Nat)
+    (P : LatentQuery cfg.model.latentDim cfg.model.actionCount → Prop)
+    (hSat : state.queries.PopulatedSatisfies P) :
+    (items.foldl (fun (acc : PlannerState cfg × Nat) (_ : Nat) =>
+      if 0 < acc.1.queries.populatedCount then (dynaBackupStep acc.1, acc.2 + 1) else acc)
+      (state, count)).1.queries.PopulatedSatisfies P := by
+  induction items generalizing state count with
+  | nil => exact hSat
+  | cons _ tail ih =>
+    simp only [List.foldl_cons]
+    split
+    · exact ih (dynaBackupStep state) (count + 1)
+        (dynaBackupStep_preserves_populatedSatisfies state P hSat)
+    · exact ih state count hSat
+
+private theorem runBackups_eq_foldl {cfg : PlannerConfig} (budget : Nat)
+    (state : PlannerState cfg) :
+    runBackups budget state =
+      (List.range budget).foldl
+        (fun (acc : PlannerState cfg × Nat) (_ : Nat) =>
+          if 0 < acc.1.queries.populatedCount then (dynaBackupStep acc.1, acc.2 + 1) else acc)
+        (state, 0) := by
+  simp [runBackups, runBackupsCosted, CostedWith.bind_val, CostedWith.range_val,
+    CostedWith.foldl_val, CostedWith.dite_val, CostedWith.pure_val, dynaBackupStep]
+
+theorem runBackups_invariants {cfg : PlannerConfig} (budget : Nat) (state : PlannerState cfg)
+    (hPop : 0 < state.queries.populatedCount) :
     (runBackups budget state).2 = budget ∧
       (runBackups budget state).1.queries.readCursor.val =
-        (state.queries.readCursor.val + budget) % cfg.queryCapacity ∧
+        (if budget = 0 then state.queries.readCursor.val
+         else (state.queries.readCursor.val + budget) % state.queries.populatedCount) ∧
       (runBackups budget state).1.totalBackups = state.totalBackups + budget.toUInt64 ∧
-      (runBackups budget state).1.model = state.model := by
-  have hStep : runBackups budget state =
-      (List.range budget).foldl
-        (fun (acc : PlannerState cfg × Nat) (_ : Nat) => (dynaBackupStep acc.1, acc.2 + 1))
-        (state, 0) := by
-    simp [runBackups, runBackupsCosted, CostedWith.bind_val, CostedWith.range_val,
-      CostedWith.foldl_val, CostedWith.pure_val, dynaBackupStep]
-  rw [hStep]
-  have hInv := foldl_backups_invariants (List.range budget) state 0
+      (runBackups budget state).1.model = state.model ∧
+      (runBackups budget state).1.queries.populatedCount = state.queries.populatedCount := by
+  rw [runBackups_eq_foldl]
+  have hInv := foldl_backups_invariants (List.range budget) state 0 hPop
   simpa only [List.length_range, Nat.zero_add] using hInv
+
+theorem runBackups_preserves_populatedSatisfies {cfg : PlannerConfig} (budget : Nat)
+    (state : PlannerState cfg)
+    (P : LatentQuery cfg.model.latentDim cfg.model.actionCount → Prop)
+    (hSat : state.queries.PopulatedSatisfies P) :
+    (runBackups budget state).1.queries.PopulatedSatisfies P := by
+  rw [runBackups_eq_foldl]
+  exact foldl_backups_preserves_populatedSatisfies (List.range budget) state 0 P hSat
 
 inductive PlannerUpdateKind where
   | learnCurrent
@@ -480,7 +777,7 @@ def learnAndPlanCosted {cfg : PlannerConfig} (state : PlannerState cfg)
     PlannerCosted (PlannerState cfg × PlannerStepReceipt) := do
   let nextModel ← (LatentActionModel.stepCosted state.model input).mapSite PlannerSite.model
   let recordedQueries ← CostedWith.op .queryOp
-    (state.queries.record cfg.queryCapacityPos ⟨input.prevLatent, input.action⟩)
+    (state.queries.push cfg.queryCapacityPos ⟨input.prevLatent, input.action⟩)
   let vNextReal ← state.stateValue.evalCosted input.nextLatent
   let realTarget := bellmanTarget cfg.gamma input.reward vNextReal
   let updatedQ ← (state.actionValues.get input.action).updateCosted
@@ -533,7 +830,7 @@ theorem learnAndPlanCosted_within {cfg : PlannerConfig} (state : PlannerState cf
 private def afterLearnState {cfg : PlannerConfig} (state : PlannerState cfg)
     (input : ModelTransitionInput cfg.model) : PlannerState cfg :=
   let nextModel := LatentActionModel.step state.model input
-  let recordedQueries := state.queries.record cfg.queryCapacityPos ⟨input.prevLatent, input.action⟩
+  let recordedQueries := state.queries.push cfg.queryCapacityPos ⟨input.prevLatent, input.action⟩
   let vNextReal := state.stateValue.eval input.nextLatent
   let realTarget := bellmanTarget cfg.gamma input.reward vNextReal
   let updatedQ := (state.actionValues.get input.action).update
@@ -544,6 +841,12 @@ private def afterLearnState {cfg : PlannerConfig} (state : PlannerState cfg)
     queries := recordedQueries
     stateValue := updatedV
     actionValues := state.actionValues.set input.action.val updatedQ input.action.isLt }
+
+private theorem afterLearnState_populatedPos {cfg : PlannerConfig} (state : PlannerState cfg)
+    (input : ModelTransitionInput cfg.model) :
+    0 < (afterLearnState state input).queries.populatedCount :=
+  QuerySet.push_populatedCount_pos state.queries cfg.queryCapacityPos
+    ⟨input.prevLatent, input.action⟩
 
 private theorem learnAndPlan_eq_runBackups {cfg : PlannerConfig} (state : PlannerState cfg)
     (input : ModelTransitionInput cfg.model) :
@@ -565,7 +868,8 @@ theorem learnAndPlan_backupsExecuted {cfg : PlannerConfig} (state : PlannerState
     (input : ModelTransitionInput cfg.model) :
     (learnAndPlan state input).2.backupsExecuted = cfg.planBudget := by
   rw [learnAndPlan_eq_runBackups]
-  exact (runBackups_invariants cfg.planBudget (afterLearnState state input)).1
+  exact (runBackups_invariants cfg.planBudget (afterLearnState state input)
+    (afterLearnState_populatedPos state input)).1
 
 theorem learnAndPlan_updates {cfg : PlannerConfig} (state : PlannerState cfg)
     (input : ModelTransitionInput cfg.model) :
@@ -573,26 +877,60 @@ theorem learnAndPlan_updates {cfg : PlannerConfig} (state : PlannerState cfg)
       .learnCurrent :: List.replicate cfg.planBudget .planBackup := by
   rw [learnAndPlan_eq_runBackups]
   dsimp only
-  rw [(runBackups_invariants cfg.planBudget (afterLearnState state input)).1]
+  rw [(runBackups_invariants cfg.planBudget (afterLearnState state input)
+    (afterLearnState_populatedPos state input)).1]
 
 theorem learnAndPlan_readCursor_advances {cfg : PlannerConfig} (state : PlannerState cfg)
     (input : ModelTransitionInput cfg.model) :
     (learnAndPlan state input).1.queries.readCursor.val =
-      (state.queries.readCursor.val + cfg.planBudget) % cfg.queryCapacity := by
+      (state.queries.readCursor.val + cfg.planBudget) %
+        min (state.queries.populatedCount + 1) cfg.queryCapacity := by
   rw [learnAndPlan_eq_runBackups]
-  exact (runBackups_invariants cfg.planBudget (afterLearnState state input)).2.1
+  have hInv := (runBackups_invariants cfg.planBudget (afterLearnState state input)
+    (afterLearnState_populatedPos state input)).2.1
+  have hNe : cfg.planBudget ≠ 0 := Nat.ne_of_gt cfg.planBudgetPos
+  simp only [hNe, ↓reduceIte, afterLearnState, QuerySet.push] at hInv
+  exact hInv
 
 theorem learnAndPlan_totalBackups {cfg : PlannerConfig} (state : PlannerState cfg)
     (input : ModelTransitionInput cfg.model) :
     (learnAndPlan state input).1.totalBackups = state.totalBackups + cfg.planBudget.toUInt64 := by
   rw [learnAndPlan_eq_runBackups]
-  exact (runBackups_invariants cfg.planBudget (afterLearnState state input)).2.2.1
+  exact (runBackups_invariants cfg.planBudget (afterLearnState state input)
+    (afterLearnState_populatedPos state input)).2.2.1
 
 theorem learnAndPlan_model_eq {cfg : PlannerConfig} (state : PlannerState cfg)
     (input : ModelTransitionInput cfg.model) :
     (learnAndPlan state input).1.model = LatentActionModel.step state.model input := by
   rw [learnAndPlan_eq_runBackups]
-  exact (runBackups_invariants cfg.planBudget (afterLearnState state input)).2.2.2
+  exact (runBackups_invariants cfg.planBudget (afterLearnState state input)
+    (afterLearnState_populatedPos state input)).2.2.2.1
+
+theorem learnAndPlan_populatedCount {cfg : PlannerConfig} (state : PlannerState cfg)
+    (input : ModelTransitionInput cfg.model) :
+    (learnAndPlan state input).1.queries.populatedCount =
+      min (state.queries.populatedCount + 1) cfg.queryCapacity := by
+  rw [learnAndPlan_eq_runBackups]
+  exact (runBackups_invariants cfg.planBudget (afterLearnState state input)
+    (afterLearnState_populatedPos state input)).2.2.2.2
+
+theorem learnAndPlan_populatedCount_pos {cfg : PlannerConfig} (state : PlannerState cfg)
+    (input : ModelTransitionInput cfg.model) :
+    0 < (learnAndPlan state input).1.queries.populatedCount := by
+  rw [learnAndPlan_populatedCount]
+  have hCap := cfg.queryCapacityPos
+  omega
+
+theorem learnAndPlan_preserves_populatedSatisfies {cfg : PlannerConfig}
+    (state : PlannerState cfg) (input : ModelTransitionInput cfg.model)
+    (P : LatentQuery cfg.model.latentDim cfg.model.actionCount → Prop)
+    (hSat : state.queries.PopulatedSatisfies P)
+    (hCur : P ⟨input.prevLatent, input.action⟩) :
+    (learnAndPlan state input).1.queries.PopulatedSatisfies P := by
+  rw [learnAndPlan_eq_runBackups]
+  apply runBackups_preserves_populatedSatisfies
+  exact state.queries.push_populatedSatisfies cfg.queryCapacityPos
+    ⟨input.prevLatent, input.action⟩ P hSat hCur
 
 theorem plansEveryStep {cfg : PlannerConfig}
     (state : PlannerState cfg) (input : ModelTransitionInput cfg.model) :
@@ -617,22 +955,27 @@ def latentQueryFormat_boundedExact (d actionCount : Nat) (hFits : actionCount �
 def querySetFormat (d actionCount cap : Nat) :
     Checkpoint.Format (QuerySet d actionCount cap) :=
   (((latentQueryFormat d actionCount).vector cap).pair
-    ((Checkpoint.Format.fin 4 cap).pair (Checkpoint.Format.fin 4 cap))).map
-    (fun raw => ⟨raw.1, raw.2.1, raw.2.2⟩)
-    (fun qs => (qs.entries, (qs.writeCursor, qs.readCursor)))
+    ((Checkpoint.Format.fin 4 cap).pair
+      ((Checkpoint.Format.fin 4 cap).pair (Checkpoint.Format.fin 4 (cap + 1))))).map
+    (fun raw => ⟨raw.1, raw.2.1, raw.2.2.1, raw.2.2.2.val, Nat.le_of_lt_succ raw.2.2.2.isLt⟩)
+    (fun qs =>
+      (qs.entries, (qs.writeCursor, (qs.readCursor, ⟨qs.populatedCount, Nat.lt_succ_of_le qs.populatedLe⟩))))
 
 def querySetFormat_boundedExact (d actionCount cap : Nat)
-    (hActFits : actionCount ≤ 256 ^ 4) (hCapFits : cap ≤ 256 ^ 4) :
+    (hActFits : actionCount ≤ 256 ^ 4) (hCapFits : cap + 1 ≤ 256 ^ 4) :
     (querySetFormat d actionCount cap).BoundedExact :=
+  have hCapLe : cap ≤ 256 ^ 4 := Nat.le_trans (Nat.le_succ cap) hCapFits
   Checkpoint.Format.map_boundedExact
     (Checkpoint.Format.pair_boundedExact
       (Checkpoint.Format.vector_boundedExact
         (latentQueryFormat_boundedExact d actionCount hActFits) cap)
       (Checkpoint.Format.pair_boundedExact
-        (Checkpoint.Format.fin_boundedExact 4 cap hCapFits)
-        (Checkpoint.Format.fin_boundedExact 4 cap hCapFits)))
+        (Checkpoint.Format.fin_boundedExact 4 cap hCapLe)
+        (Checkpoint.Format.pair_boundedExact
+          (Checkpoint.Format.fin_boundedExact 4 cap hCapLe)
+          (Checkpoint.Format.fin_boundedExact 4 (cap + 1) hCapFits))))
     (fun qs => by cases qs; rfl)
-    (fun raw => by rcases raw with ⟨e, w, r⟩; rfl)
+    (fun raw => by rcases raw with ⟨e, w, r, p⟩; rfl)
 
 def linearHeadFormat (d : Nat) : Checkpoint.Format (LinearHead d) :=
   ((modelWeightFormat.vector d).pair modelWeightFormat).map
@@ -660,8 +1003,8 @@ def plannerStateFormat_boundedExact (cfg : PlannerConfig) :
     (plannerStateFormat cfg).BoundedExact :=
   have hActFits : cfg.model.actionCount ≤ 256 ^ 4 :=
     Nat.le_trans cfg.model.actionCountBound (by decide)
-  have hCapFits : cfg.queryCapacity ≤ 256 ^ 4 :=
-    Nat.le_trans cfg.queryCapacityBound (by decide)
+  have hCapFits : cfg.queryCapacity + 1 ≤ 256 ^ 4 :=
+    Nat.le_trans (Nat.succ_le_succ cfg.queryCapacityBound) (by decide)
   Checkpoint.Format.map_boundedExact
     (Checkpoint.Format.pair_boundedExact
       (latentModelStateFormat_boundedExact cfg.model)
