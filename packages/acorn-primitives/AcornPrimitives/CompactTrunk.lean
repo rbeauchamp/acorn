@@ -932,6 +932,85 @@ theorem step_output_eq {shape : Shape} (config : Config) (state : TrunkState sha
     CostedWith.ofFn_val, CostedWith.op_val, tracesL1Costed_val]
   exact ⟨trivial, trivial, _, _, _, _, rfl⟩
 
+@[expose] def ZeroOut {shape : Shape} (s : TrunkState shape) : Prop :=
+  s.wOut = Vector.replicate shape.outputDim (Vector.replicate shape.hiddenDim zeroWeight) ∧
+    s.bOut = Vector.replicate shape.outputDim zeroWeight ∧
+    s.eOut = Vector.replicate shape.outputDim (Vector.replicate shape.hiddenDim zeroWeight) ∧
+    s.eOutBias = Vector.replicate shape.outputDim zeroWeight
+
+private theorem cbpStep_preserves_zeroOut {shape : Shape} (config : Config)
+    (state : TrunkState shape) (hidden : Vector Binary32 shape.hiddenDim) (h : ZeroOut state) :
+    ZeroOut (cbpStepCosted config state hidden).val.1 := by
+  rcases h with ⟨hW, hB, hE, hEB⟩
+  unfold ZeroOut cbpStepCosted
+  simp only [← CostedWith.bind_eq, CostedWith.bind_val, CostedWith.ofFn_val,
+    CostedWith.finRange_val, CostedWith.foldl_val, CostedWith.op_val, CostedWith.ite_val]
+  split
+  · split
+    · simp only [CostedWith.pure_val]; exact ⟨hW, hB, hE, hEB⟩
+    · simp only [replaceUnitCosted, ← CostedWith.bind_eq, CostedWith.bind_val, CostedWith.attach_val,
+        CostedWith.ofFn_val, CostedWith.op_val, CostedWith.replicate_val, CostedWith.pure_val]
+      refine ⟨?_, hB, ?_, hEB⟩ <;> (ext k hk i hi; simp [hW, hE])
+  · simp only [CostedWith.pure_val]; exact ⟨hW, hB, hE, hEB⟩
+
+theorem step_preserves_zeroOut_of {shape : Shape} (config : Config) (state : TrunkState shape)
+    (x : Vector Binary32 shape.inputDim) (tdError : Binary32) (hZero : ZeroOut state)
+    (hTraceBias : updateTraceWord (Conversion.widen config.traceDecay.value) zeroWeight
+      (Conversion.widen Binary32.zero) = zeroWeight)
+    (hTraceOut : ∀ i : Fin shape.hiddenDim, updateTraceWord (Conversion.widen config.traceDecay.value)
+      zeroWeight ((Conversion.widen Binary32.zero).mul
+        (Conversion.widen (forwardWithCache config state x).hidden[i])) = zeroWeight)
+    (hWeightZero : ∀ tL1 : Binary64, updateWeightWord
+      (obgdSignedScale64 config.stepSize config.obgdKappa tdError tL1)
+      zeroWeight zeroWeight = zeroWeight) :
+    ZeroOut (step config state x (Vector.replicate shape.outputDim Binary32.zero) tdError).2 := by
+  rcases hZero with ⟨hWOut, hBOut, hEOut, hEOutBias⟩
+  let z0 := Vector.replicate shape.outputDim Binary32.zero
+  let zv := Vector.replicate shape.outputDim zeroWeight
+  let zm := Vector.replicate shape.outputDim (Vector.replicate shape.hiddenDim zeroWeight)
+  have hEx : ∃ (s : TrunkState shape) (tL1 : Binary64),
+      (step config state x z0 tdError).2 =
+        (cbpStepCosted config s (forwardWithCacheCosted config state x).val.hidden).val.1 ∧
+      s.eOutBias = (CostedWith.ofFn fun k : Fin shape.outputDim => CostedWith.op TrunkSite.traceTerm
+        (updateTraceWord (Conversion.widen config.traceDecay.value) state.eOutBias[k]
+          (Conversion.widen z0[k]))).val ∧
+      s.eOut = (CostedWith.ofFn fun k : Fin shape.outputDim =>
+        CostedWith.ofFn fun i : Fin shape.hiddenDim => CostedWith.op TrunkSite.traceTerm
+          (updateTraceWord (Conversion.widen config.traceDecay.value) state.eOut[k][i]
+            ((Conversion.widen z0[k]).mul
+              (Conversion.widen (forwardWithCacheCosted config state x).val.hidden[i])))).val ∧
+      s.wOut = (CostedWith.ofFn fun k : Fin shape.outputDim =>
+        CostedWith.ofFn fun i : Fin shape.hiddenDim => CostedWith.op TrunkSite.weightUpdate
+          (updateWeightWord (obgdSignedScale64 config.stepSize config.obgdKappa tdError tL1)
+            state.wOut[k][i] s.eOut[k][i])).val ∧
+      s.bOut = (CostedWith.ofFn fun k : Fin shape.outputDim => CostedWith.op TrunkSite.weightUpdate
+        (updateWeightWord (obgdSignedScale64 config.stepSize config.obgdKappa tdError tL1)
+          state.bOut[k] s.eOutBias[k])).val := by
+    unfold step stepCosted; simp only [← CostedWith.bind_eq, CostedWith.bind_val, CostedWith.op_val]
+    exact ⟨_, _, rfl, rfl, rfl, rfl, rfl⟩
+  rcases hEx with ⟨s, tL1, hEq, hEOBEq, hEOEq, hWOEq, hBOEq⟩
+  have hEOB : s.eOutBias = zv := by
+    rw [hEOBEq]; ext k hk; rw [CostedWith.ofFn_val, Vector.getElem_ofFn, CostedWith.op_val,
+      Vector.getElem_replicate hk, hEOutBias]
+    change updateTraceWord _ zv[k] (Conversion.widen z0[k]) = zeroWeight
+    rw [Vector.getElem_replicate hk, Vector.getElem_replicate hk]; exact hTraceBias
+  have hEO : s.eOut = zm := by
+    rw [hEOEq]; ext k hk i hi; rw [CostedWith.ofFn_val, Vector.getElem_ofFn, CostedWith.ofFn_val,
+      Vector.getElem_ofFn, CostedWith.op_val, forwardWithCacheCosted_val, Vector.getElem_replicate hk,
+      Vector.getElem_replicate hi, hEOut]
+    change updateTraceWord _ (zm[k])[i] ((Conversion.widen z0[k]).mul _) = zeroWeight
+    rw [Vector.getElem_replicate hk, Vector.getElem_replicate hi, Vector.getElem_replicate hk]; exact hTraceOut ⟨i, hi⟩
+  have hWO : s.wOut = zm := by
+    rw [hWOEq, hEO]; ext k hk i hi; rw [CostedWith.ofFn_val, Vector.getElem_ofFn, CostedWith.ofFn_val,
+      Vector.getElem_ofFn, CostedWith.op_val, Vector.getElem_replicate hk, Vector.getElem_replicate hi, hWOut]
+    change updateWeightWord _ (zm[k])[i] (zm[k])[i] = zeroWeight
+    rw [Vector.getElem_replicate hk, Vector.getElem_replicate hi]; exact hWeightZero tL1
+  have hBO : s.bOut = zv := by
+    rw [hBOEq, hEOB]; ext k hk; rw [CostedWith.ofFn_val, Vector.getElem_ofFn, CostedWith.op_val,
+      Vector.getElem_replicate hk, hBOut]; change updateWeightWord _ zv[k] zv[k] = zeroWeight
+    rw [Vector.getElem_replicate hk]; exact hWeightZero tL1
+  rw [hEq]; exact cbpStep_preserves_zeroOut config s _ ⟨hWO, hBO, hEO, hEOB⟩
+
 @[expose] def rmsSumSqWork (d : Nat) (κ : CostsOf TrunkSite) : Nat :=
   Library.finRange.control (κ .visit) d + Library.foldl.work (κ .visit) d (κ .rmsTerm)
 

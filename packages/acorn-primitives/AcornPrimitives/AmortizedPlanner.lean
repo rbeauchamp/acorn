@@ -207,6 +207,16 @@ def LinearHead.evalCosted {d : Nat} (head : LinearHead d) (z : LatentVec d) :
 def LinearHead.eval {d : Nat} (head : LinearHead d) (z : LatentVec d) : ValueScalar :=
   (head.evalCosted z).val
 
+theorem LinearHead.initial_bias (d : Nat) : (LinearHead.initial d).bias = zeroWeight := by
+  unfold LinearHead.initial
+  rfl
+
+theorem LinearHead.eval_eq {d : Nat} (head : LinearHead d) (z : LatentVec d) :
+    head.eval z = Bounded32.project valueRange
+      (Conversion.narrow (affineWideCosted head.weights head.bias z).val) := by
+  simp [LinearHead.eval, LinearHead.evalCosted, CostedWith.bind_val, CostedWith.mapSite_val,
+    CostedWith.op_val]
+
 @[expose] def linearEvalWork (d : Nat) (κ : CostsOf PlannerSite) : Nat :=
   affineWideWork d (fun s => κ (.model s)) + κ .valueEval
 
@@ -231,6 +241,15 @@ def LinearHead.updateCosted {d : Nat} (head : LinearHead d) (stepSize : UnitProb
 def LinearHead.update {d : Nat} (head : LinearHead d) (stepSize : UnitProb)
     (z : LatentVec d) (target : ValueScalar) : LinearHead d :=
   (head.updateCosted stepSize z target).val
+
+theorem LinearHead.update_bias_eq {d : Nat} (head : LinearHead d) (stepSize : UnitProb)
+    (z : LatentVec d) (target : ValueScalar) :
+    (head.update stepSize z target).bias =
+      updateBias64 stepSize
+        ((Conversion.widen target.value).sub (Conversion.widen (head.eval z).value))
+        head.bias := by
+  simp [LinearHead.update, LinearHead.updateCosted, LinearHead.eval, CostedWith.bind_val,
+    CostedWith.ofFn_val, CostedWith.op_val, CostedWith.pure_val]
 
 @[expose] def linearUpdateWork (d : Nat) (κ : CostsOf PlannerSite) : Nat :=
   linearEvalWork d κ +
