@@ -9,12 +9,16 @@ name: Verify
 #   SHA-256-pinned GHCR dependency packages (`acorn-mathlib-cone`, `regula-build`,
 #   `lean-intent-build` from `lean/ci-packages.pin` via `restore-ci-deps --role build`),
 #   Sigstore-verified read-only restoration of `acorn-main-base` for the merge-base commit
-#   (excluding dirty_cone(PR) and NativeApp.Build's reverse-import closure, falling back cleanly
-#   to a cold build on any miss or DIRTY=ALL), and SHA-256-verified `no-comments` and ShellCheck
-#   provisioning, then runs `./scripts/gate.sh provision`.
-#   On warm builds with <= 60 excluded modules it runs complete `./scripts/verify.sh` in a single
-#   unloosened 360-second process-group SIGKILL window (a strict superset of `build-executing`);
-#   on cold builds, `DIRTY=ALL`, or > 60 excluded modules it runs both stages (360 s each).
+#   (excluding dirty_cone(PR)—including targeted module globs for globs-only
+#   `packages/<pkg>/lakefile.toml` diffs—and NativeApp.Build's reverse-import closure, falling
+#   back cleanly to a cold build on any miss or DIRTY=ALL), and SHA-256-verified `no-comments`
+#   and ShellCheck provisioning, then runs `./scripts/gate.sh provision`.
+#   On warm builds (`main_base_hit == 1`, decoupled from `mathlib_cone_hit`) with <= 60 excluded
+#   modules it runs complete `./scripts/verify.sh` in a single unloosened 360-second
+#   process-group SIGKILL window (a strict superset of `build-executing`); on cold builds,
+#   `DIRTY=ALL`, or > 60 excluded modules it runs both stages (360 s each). Whenever a PR whose
+#   Mathlib cone matches the base branch hits `mathlib_cone_hit == 0`, Phase 1 emits an explicit
+#   `::warning title=Stale lean/ci-packages.pin::` notice so pin drift surfaces immediately.
 #   It then packs `acorn-phase1-build` (`lean/.lake/build/{lib/lean,ir}`, present local
 #   `packages/*/.lake/build/{lib/lean,ir}`, and provenance), `acorn-phase1-tools`
 #   (`intent-check`, `frame-check`), and `acorn-phase1-dep-libs` (`regula` and `lean-intent`
@@ -59,9 +63,9 @@ name: Verify
 #   inventory; verifies all 4 `no-comments` receipts fail-closed (`sum(shard_checked) ==
 #   total_checked`, zero duplicates, identical `total_checked`/`excluded`/`merge_base`/
 #   `commit_sha`, 0 comments); enforces the fail-closed Acorn compute bloat budget cap (<= 360 s
-#   warm when both `acorn-mathlib-cone` and `acorn-main-base` hit with `DIRTY != ALL`, <= 900 s
-#   cold/`DIRTY=ALL`, excluding pure GitHub runner-setup/unzip provisioning time while keeping
-#   `scripts/verify.sh`'s hard 360 s deadline untouched); guards partial rerun attempts so wall
+#   warm whenever `acorn-main-base` hits with `DIRTY != ALL`, decoupled from `mathlib_cone_hit`,
+#   <= 900 s cold/`DIRTY=ALL`, excluding pure GitHub runner-setup/unzip provisioning time while
+#   keeping `scripts/verify.sh`'s hard 360 s deadline untouched); guards partial rerun attempts so wall
 #   clock is never computed from an earlier attempt's Phase 1 timestamp; and emits a complete
 #   phase compute + provisioning/setup timing table to `$GITHUB_STEP_SUMMARY`.
 #
@@ -92,6 +96,7 @@ jobs:
       build_started_at: ${{ steps.commit.outputs.build_started_at }}
       run_attempt: ${{ steps.commit.outputs.run_attempt }}
       warm_build: ${{ steps.provision.outputs.warm_build }}
+      mathlib_cone_hit: ${{ steps.provision.outputs.mathlib_cone_hit }}
       build_archive_sha256: ${{ steps.pack_build.outputs.archive_sha256 }}
       tools_archive_sha256: ${{ steps.pack_build.outputs.tools_archive_sha256 }}
       dep_libs_archive_sha256: ${{ steps.pack_build.outputs.dep_libs_archive_sha256 }}
@@ -213,7 +218,7 @@ jobs:
             fi
           }
           report_provision() {
-            local rc="$1" elapsed handoff_rc=0 mb_dur='' warm_build='' mb_excl=''
+            local rc="$1" elapsed handoff_rc=0 mb_dur='' warm_build='' mathlib_hit='' mb_excl=''
             prov_report_rc="$rc"
             elapsed=$(( $(date +%s) - start_epoch ))
             if [[ "$prov_output_written" == 0 ]]; then
@@ -223,11 +228,18 @@ jobs:
               if [[ -n "$prov_dir" && -f "$prov_dir/warm-build" ]]; then
                 warm_build=$(tr -d '\r\n' < "$prov_dir/warm-build" 2>/dev/null || true)
               fi
+              if [[ -n "$prov_dir" && -f "$prov_dir/mathlib-cone-hit" ]]; then
+                mathlib_hit=$(tr -d '\r\n' < "$prov_dir/mathlib-cone-hit" 2>/dev/null || true)
+              fi
               if [[ -n "$prov_dir" && -f "$prov_dir/main-base.excluded" ]]; then
                 mb_excl=$(tr -d '\r\n' < "$prov_dir/main-base.excluded" 2>/dev/null || true)
               fi
               if [[ "$rc" == 0 && "$warm_build" != 'true' && "$warm_build" != 'false' ]]; then
                 echo "::error::Provision succeeded without recording a valid warm_build classification ('${warm_build}')."
+                prov_report_rc=1
+              fi
+              if [[ "$rc" == 0 && "$mathlib_hit" != 'true' && "$mathlib_hit" != 'false' ]]; then
+                echo "::error::Provision succeeded without recording a valid mathlib_cone_hit classification ('${mathlib_hit}')."
                 prov_report_rc=1
               fi
               if {
@@ -237,6 +249,9 @@ jobs:
                 fi
                 if [[ "$warm_build" == 'true' || "$warm_build" == 'false' ]]; then
                   echo "warm_build=$warm_build"
+                fi
+                if [[ "$mathlib_hit" == 'true' || "$mathlib_hit" == 'false' ]]; then
+                  echo "mathlib_cone_hit=$mathlib_hit"
                 fi
                 if [[ "$mb_excl" =~ ^[0-9]+$ ]]; then
                   echo "main_base_excluded_modules=$mb_excl"
@@ -462,16 +477,66 @@ jobs:
                 mb_excluded="${BASH_REMATCH[1]}"
               fi
             fi
-            if [[ "$mathlib_cone_hit" == 1 && "$main_base_hit" == 1 ]]; then
+            if [[ "$main_base_hit" == 1 ]]; then
               warm_build_val='true'
             else
               warm_build_val='false'
             fi
+            if [[ "$mathlib_cone_hit" == 1 ]]; then
+              mathlib_cone_hit_val='true'
+            else
+              mathlib_cone_hit_val='false'
+            fi
             printf '%s\n' "$warm_build_val" > "$prov_dir/warm-build"
+            printf '%s\n' "$mathlib_cone_hit_val" > "$prov_dir/mathlib-cone-hit"
             if [[ "$mb_excluded" =~ ^[0-9]+$ ]]; then
               printf '%s\n' "$mb_excluded" > "$prov_dir/main-base.excluded"
             fi
             echo "verify: warm_build=${warm_build_val} (mathlib_cone_hit=${mathlib_cone_hit}, main_base_hit=${main_base_hit}, excluded_modules=${mb_excluded:-unknown})"
+            if [[ "$mathlib_cone_hit" == 0 ]]; then
+              head_cone_key=''
+              base_cone_key=''
+              head_cone_tag=''
+              head_cone_imp=''
+              base_cone_tag=''
+              matched_base=''
+              prev_cmp_sha=''
+              if head_cone_key=$(./scripts/ci-packages.sh mathlib-cone-key 2>/dev/null); then
+                while IFS='=' read -r k v; do
+                  case "$k" in
+                    CONE_IMPORTS_SHA256) head_cone_imp="$v" ;;
+                    MATHLIB_CONE_TAG) head_cone_tag="$v" ;;
+                  esac
+                done <<< "$head_cone_key"
+                base_tip_sha=$(git --no-optional-locks rev-parse --verify "refs/remotes/origin/${ACORN_BASE_BRANCH}^{commit}" 2>/dev/null || true)
+                merge_base_sha=''
+                if [[ -n "$base_tip_sha" ]]; then
+                  merge_base_sha=$(git --no-optional-locks merge-base "$base_tip_sha" HEAD 2>/dev/null || true)
+                fi
+                for cmp_sha in "$merge_base_sha" "$base_tip_sha"; do
+                  [[ -n "$cmp_sha" ]] || continue
+                  if [[ "$cmp_sha" == "$prev_cmp_sha" ]]; then
+                    continue
+                  fi
+                  prev_cmp_sha="$cmp_sha"
+                  base_cone_tag=''
+                  if base_cone_key=$(./scripts/ci-packages.sh mathlib-cone-key "$cmp_sha" 2>/dev/null); then
+                    while IFS='=' read -r k v; do
+                      if [[ "$k" == 'MATHLIB_CONE_TAG' ]]; then
+                        base_cone_tag="$v"
+                      fi
+                    done <<< "$base_cone_key"
+                    if [[ -n "$head_cone_tag" && "$head_cone_tag" == "$base_cone_tag" ]]; then
+                      matched_base="$cmp_sha"
+                      break
+                    fi
+                  fi
+                done
+                if [[ -n "$matched_base" ]]; then
+                  echo "::warning title=Stale lean/ci-packages.pin::acorn-mathlib-cone missed (mathlib_cone_hit=0) for ${head_cone_tag} (CONE_IMPORTS_SHA256=${head_cone_imp}) even though HEAD matches origin/${ACORN_BASE_BRANCH} base ${matched_base:0:12}; refresh lean/ci-packages.pin from Publish CI Packages (Phase-3 <= 360 s warm compute cap remains enforced whenever main_base_hit=1)."
+                fi
+              fi
+            fi
             exec ./scripts/gate.sh provision
           ) &
           prov_pid=$!
@@ -1809,6 +1874,7 @@ jobs:
           ACORN_GATE_RUN_ATTEMPT: ${{ github.run_attempt }}
           ACORN_GATE_START_EPOCH: ${{ steps.upstream.outputs.gate_start_epoch }}
           ACORN_WARM_BUILD: ${{ needs.build.outputs.warm_build }}
+          ACORN_MATHLIB_CONE_HIT: ${{ needs.build.outputs.mathlib_cone_hit }}
           ACORN_PROV_S: ${{ needs.build.outputs.provision_seconds }}
           ACORN_MAIN_BASE_S: ${{ needs.build.outputs.main_base_seconds }}
           ACORN_S1_S: ${{ needs.build.outputs.stage1_seconds }}
@@ -1982,8 +2048,8 @@ jobs:
               printf '## Verify / gate 3-phase timings\n\n'
               printf '| Phase / Check | Duration | Details | Status |\n'
               printf '|---|---:|---|---|\n'
-              printf '| Phase 1: provision pinned deps (setup) | %s | GHCR deps + main-base + gate provision (warm_build=%s) | %s |\n' \
-                "$(fmt_s "$ACORN_PROV_S")" "${ACORN_WARM_BUILD:-unknown}" "$ACORN_BUILD_RESULT"
+              printf '| Phase 1: provision pinned deps (setup) | %s | GHCR deps + main-base + gate provision (warm_build=%s, mathlib_cone_hit=%s) | %s |\n' \
+                "$(fmt_s "$ACORN_PROV_S")" "${ACORN_WARM_BUILD:-unknown}" "${ACORN_MATHLIB_CONE_HIT:-unknown}" "$ACORN_BUILD_RESULT"
               printf '| Phase 1: restore main-base (setup) | %s | Sigstore-attested clean cone (overlapped) | %s |\n' "$(fmt_s "$ACORN_MAIN_BASE_S")" "$ACORN_BUILD_RESULT"
               printf '| Phase 1: verify.sh stage 1 (compute) | %s | Hard limit 360 s (0 s on warm single-stage) | %s |\n' "$(fmt_s "$ACORN_S1_S")" "$ACORN_BUILD_RESULT"
               printf '| Phase 1: verify.sh stage 2 (compute) | %s | Hard limit 360 s | %s |\n' "$(fmt_s "$ACORN_S2_S")" "$ACORN_BUILD_RESULT"
@@ -2041,8 +2107,8 @@ jobs:
                 "$(fmt_s "$compute_s")" "$budget_mode" "$(fmt_s "$budget_ceiling_s")"
             fi
             if [[ "$same_attempt" == 1 && "$ACORN_WARM_BUILD" == 'true' && -n "$workflow_wall_s" ]] && (( workflow_wall_s > 360 )); then
-              printf '::warning title=Verify / gate runner setup::Total workflow wall elapsed %s (> 360 s) due to runner setup/provisioning while Acorn compute stayed within cap at %s <= 360 s (p1_prov=%s, checks_prov=%s, regula_prov_max=%s, nc_prov_max=%s).\n' \
-                "$(fmt_s "$workflow_wall_s")" "$(fmt_s "$compute_s")" \
+              printf '::warning title=Verify / gate runner setup::Total workflow wall elapsed %s (> 360 s) due to runner setup/provisioning while Acorn compute stayed within cap at %s <= 360 s (mathlib_cone_hit=%s, p1_prov=%s, checks_prov=%s, regula_prov_max=%s, nc_prov_max=%s).\n' \
+                "$(fmt_s "$workflow_wall_s")" "$(fmt_s "$compute_s")" "${ACORN_MATHLIB_CONE_HIT:-unknown}" \
                 "$(fmt_opt_s "$ACORN_PROV_S")" "$(fmt_opt_s "$ACORN_CHECKS_PROV_S")" \
                 "$(fmt_opt_s "$ACORN_REGULA_MAX_PROV_S")" "$(fmt_opt_s "$ACORN_NC_MAX_PROV_S")"
             fi
@@ -2052,12 +2118,12 @@ jobs:
           if [[ "$partial_rerun" == 1 ]]; then
             wall_log='n/a'
           fi
-          printf 'gate: 3-phase verdict=%s compute=%s mode=%s ceiling=%s budget=%s compute_breakdown=(p1=%s p2_max=%s p3=%s) wall=%s attempt=%s/%s wall_breakdown=(build=%s phase2=%s gate=%s) build=%s (prov=%s base=%s s1=%s s2=%s pack=%s) checks=%s (prov=%s compute=%s intent=%s frame=%s owners=%s) regula-4/4=%s (prov_max=%s max=%s env=%s) no-comments-4/4=%s (prov_max=%s max=%s files=%s) gate-prov=%s gate-verify=%s\n' \
+          printf 'gate: 3-phase verdict=%s compute=%s mode=%s ceiling=%s budget=%s compute_breakdown=(p1=%s p2_max=%s p3=%s) wall=%s attempt=%s/%s wall_breakdown=(build=%s phase2=%s gate=%s) build=%s (mathlib_cone=%s prov=%s base=%s s1=%s s2=%s pack=%s) checks=%s (prov=%s compute=%s intent=%s frame=%s owners=%s) regula-4/4=%s (prov_max=%s max=%s env=%s) no-comments-4/4=%s (prov_max=%s max=%s files=%s) gate-prov=%s gate-verify=%s\n' \
             "$verdict_label" "$(fmt_opt_s "$compute_s")" "$budget_mode" "$(fmt_opt_s "$budget_ceiling_s")" "$budget_status" \
             "$(fmt_opt_s "$phase1_compute_s")" "$(fmt_opt_s "$phase2_compute_s")" "$(fmt_opt_s "$phase3_compute_s")" \
             "$wall_log" "${ACORN_BUILD_RUN_ATTEMPT:--}" "${ACORN_GATE_RUN_ATTEMPT:--}" \
             "$(fmt_opt_s "$build_s")" "$(fmt_opt_s "$phase2_s")" "$(fmt_opt_s "$gate_s")" \
-            "$ACORN_BUILD_RESULT" \
+            "$ACORN_BUILD_RESULT" "${ACORN_MATHLIB_CONE_HIT:-unknown}" \
             "$(fmt_opt_s "$ACORN_PROV_S")" "$(fmt_opt_s "$ACORN_MAIN_BASE_S")" "$(fmt_opt_s "$ACORN_S1_S")" "$(fmt_opt_s "$ACORN_S2_S")" \
             "$(fmt_opt_s "$ACORN_PACK_S")" "$ACORN_CHECKS_RESULT" \
             "$(fmt_opt_s "$ACORN_CHECKS_PROV_S")" "$(fmt_opt_s "$ACORN_CHECKS_COMPUTE_S")" \

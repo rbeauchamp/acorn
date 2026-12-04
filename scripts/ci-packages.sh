@@ -3,7 +3,7 @@
 #
 # Read-only / restore commands (zero network writes, zero write credentials):
 #   compute-dirty-cone <base_sha>
-#   mathlib-cone-key
+#   mathlib-cone-key [commit_ref]
 #   materialize-deps
 #   restore-mathlib-cone
 #   restore-tool-builds
@@ -35,7 +35,7 @@ usage() {
   cat >&2 <<'EOF'
 usage: ./scripts/ci-packages.sh <command> [args...]
   compute-dirty-cone <base_sha>
-  mathlib-cone-key
+  mathlib-cone-key [commit_ref]
   materialize-deps
   restore-mathlib-cone
   restore-tool-builds
@@ -580,6 +580,454 @@ build_acorn_module_list() {
   fi
 }
 
+is_allowed_local_package() {
+  local candidate="$1" allowed
+  for allowed in "${LOCAL_WORKSPACE_PACKAGES[@]}"; do
+    if [[ "$candidate" == "$allowed" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+git_ls_tree_regular_blob_sha() {
+  local commit_sha="$1" rel_path="$2" _out_var="$3"
+  local entry='' meta='' entry_path='' mode='' obj_type='' blob_sha='' count=0
+  ensure_scratch
+  local tmp_ls="$scratch_dir/ls-tree.blob.nul"
+  if ! git --no-optional-locks --literal-pathspecs -c core.quotePath=false ls-tree -z "$commit_sha" -- "$rel_path" > "$tmp_ls"; then
+    return 1
+  fi
+  while IFS= read -r -d '' entry; do
+    count=$((count + 1))
+    meta="${entry%%$'\t'*}"
+    entry_path="${entry#*$'\t'}"
+    if [[ "$meta" == "$entry" || "$entry_path" != "$rel_path" ]]; then
+      return 1
+    fi
+    IFS=' ' read -r mode obj_type blob_sha <<< "$meta"
+    if [[ ( "$mode" != '100644' && "$mode" != '100755' ) || "$obj_type" != 'blob' || ! "$blob_sha" =~ ^[0-9a-f]{40}$ ]]; then
+      return 1
+    fi
+  done < "$tmp_ls"
+  if (( count != 1 )); then
+    return 1
+  fi
+  printf -v "$_out_var" '%s' "$blob_sha"
+}
+
+git_ls_tree_path_absent() {
+  local commit_sha="$1" rel_path="$2"
+  ensure_scratch
+  local tmp_ls="$scratch_dir/ls-tree.absent.nul"
+  git --no-optional-locks --literal-pathspecs -c core.quotePath=false ls-tree -z "$commit_sha" -- "$rel_path" > "$tmp_ls" || return 1
+  [[ ! -s "$tmp_ls" ]]
+}
+
+# Strict closed-subset structural TOML parser for packages/<pkg>/lakefile.toml.
+# Emits canonical sorted non-globs records into out_nonglobs and sorted
+# "<lean_lib_index>\t<literal_module_name>" records into out_globs.
+# Fails closed (non-zero) on any out-of-subset syntax, NUL/control/non-ASCII
+# byte, escape sequence, multiline/literal string, inline table, dotted/quoted
+# table header, duplicate/conflicting key or table, wildcard/non-literal glob,
+# duplicate glob entry, or parse anomaly.
+parse_package_lakefile_toml() {
+  local toml_file="$1" out_nonglobs="$2" out_globs="$3"
+  [[ -f "$toml_file" && ! -L "$toml_file" ]] || return 1
+  if [[ $(LC_ALL=C tr -cd '\000' < "$toml_file" | wc -c | awk '{print $1}') != '0' ]]; then
+    echo "ci-packages: TOML parse fail-closed (${toml_file}): NUL byte present" >&2
+    return 1
+  fi
+  ensure_scratch
+  local raw_ng="$scratch_dir/toml.ng.raw"
+  local raw_gl="$scratch_dir/toml.gl.raw"
+  : > "$raw_ng"
+  : > "$raw_gl"
+  if ! LC_ALL=C awk -v in_path="$toml_file" -v out_ng="$raw_ng" -v out_gl="$raw_gl" '
+    function fail(msg) {
+      print "ci-packages: TOML parse fail-closed (" in_path "): " msg > "/dev/stderr"
+      exit 2
+    }
+    function encode_scalar(tt, tv) {
+      if (tt == "STR") {
+        return "S:" tv
+      }
+      if (tt == "WORD") {
+        if (tv == "true" || tv == "false") {
+          return "B:" tv
+        }
+        if (tv == "0" || tv ~ /^-?[1-9][0-9]*$/) {
+          return "I:" tv
+        }
+      }
+      fail("unsupported scalar token outside closed TOML subset: " tv)
+    }
+    BEGIN {
+      ntok = 0
+      nlines = 0
+      while ((rc = (getline line < in_path)) > 0) {
+        nlines++
+        sub(/\r$/, "", line)
+        if (line ~ /[^ \t\040-\176]/) {
+          fail("forbidden control or non-ASCII byte on line " nlines)
+        }
+        len = length(line)
+        i = 1
+        while (i <= len) {
+          c = substr(line, i, 1)
+          if (c == " " || c == "\t") {
+            i++
+            continue
+          }
+          if (c == "#") {
+            break
+          }
+          if (c == "\"") {
+            if (i + 2 <= len && substr(line, i, 3) == "\"\"\"") {
+              fail("multiline string outside closed TOML subset on line " nlines)
+            }
+            j = i + 1
+            sval = ""
+            closed = 0
+            while (j <= len) {
+              ch = substr(line, j, 1)
+              if (ch == "\\") {
+                fail("backslash escape outside closed TOML subset on line " nlines)
+              }
+              if (ch == "\t") {
+                fail("tab inside string outside closed TOML subset on line " nlines)
+              }
+              if (ch == "\"") {
+                closed = 1
+                break
+              }
+              sval = sval ch
+              j++
+            }
+            if (!closed) {
+              fail("unterminated string on line " nlines)
+            }
+            ntok++
+            ttype[ntok] = "STR"
+            tval[ntok] = sval
+            tline[ntok] = nlines
+            i = j + 1
+            continue
+          }
+          if (c == "[" && i < len && substr(line, i + 1, 1) == "[") {
+            ntok++
+            ttype[ntok] = "LBRACK2"
+            tval[ntok] = "[["
+            tline[ntok] = nlines
+            i += 2
+            continue
+          }
+          if (c == "]" && i < len && substr(line, i + 1, 1) == "]") {
+            ntok++
+            ttype[ntok] = "RBRACK2"
+            tval[ntok] = "]]"
+            tline[ntok] = nlines
+            i += 2
+            continue
+          }
+          if (c == "[") {
+            ntok++; ttype[ntok] = "LBRACK"; tval[ntok] = "["; tline[ntok] = nlines; i++; continue
+          }
+          if (c == "]") {
+            ntok++; ttype[ntok] = "RBRACK"; tval[ntok] = "]"; tline[ntok] = nlines; i++; continue
+          }
+          if (c == "=") {
+            ntok++; ttype[ntok] = "EQ"; tval[ntok] = "="; tline[ntok] = nlines; i++; continue
+          }
+          if (c == ",") {
+            ntok++; ttype[ntok] = "COMMA"; tval[ntok] = ","; tline[ntok] = nlines; i++; continue
+          }
+          if (c == ".") {
+            ntok++; ttype[ntok] = "DOT"; tval[ntok] = "."; tline[ntok] = nlines; i++; continue
+          }
+          if (c ~ /^[A-Za-z0-9_+-]$/) {
+            j = i
+            while (j <= len && substr(line, j, 1) ~ /^[A-Za-z0-9_+-]$/) {
+              j++
+            }
+            ntok++
+            ttype[ntok] = "WORD"
+            tval[ntok] = substr(line, i, j - i)
+            tline[ntok] = nlines
+            i = j
+            continue
+          }
+          fail("unsupported TOML character on line " nlines)
+        }
+        ntok++
+        ttype[ntok] = "NL"
+        tval[ntok] = ""
+        tline[ntok] = nlines
+      }
+      close(in_path)
+      if (rc < 0) {
+        fail("failed to read TOML file")
+      }
+
+      ctx = "ROOT"
+      ctx_kind = "ROOT"
+      ctx_sec = ""
+      ctx_idx = 0
+      stmt_count = 0
+      pos = 1
+
+      while (pos <= ntok) {
+        while (pos <= ntok && ttype[pos] == "NL") {
+          pos++
+        }
+        if (pos > ntok) {
+          break
+        }
+        if (ttype[pos] == "LBRACK") {
+          pos++
+          if (pos > ntok || ttype[pos] != "WORD" || tval[pos] !~ /^[A-Za-z0-9_-]+$/) {
+            fail("invalid [table] header on line " tline[pos - 1])
+          }
+          sec = tval[pos]
+          pos++
+          if (pos > ntok || ttype[pos] != "RBRACK") {
+            fail("expected closing ] on [table] header on line " tline[pos - 1])
+          }
+          pos++
+          if (pos <= ntok && ttype[pos] != "NL") {
+            fail("trailing token after [table] header on line " tline[pos])
+          }
+          if (pos <= ntok) pos++
+          if ((sec in seen_table) || (sec in seen_aot) || (sec in root_top_seg)) {
+            fail("duplicate or conflicting [table] header: " sec)
+          }
+          seen_table[sec] = 1
+          ctx_kind = "TABLE"
+          ctx_sec = sec
+          ctx_idx = 0
+          ctx = "TABLE\t" sec
+          print "TABLE_HEADER\t" sec > out_ng
+          stmt_count++
+        } else if (ttype[pos] == "LBRACK2") {
+          pos++
+          if (pos > ntok || ttype[pos] != "WORD" || tval[pos] !~ /^[A-Za-z0-9_-]+$/) {
+            fail("invalid [[table]] header on line " tline[pos - 1])
+          }
+          sec = tval[pos]
+          pos++
+          if (pos > ntok || ttype[pos] != "RBRACK2") {
+            fail("expected closing ]] on [[table]] header on line " tline[pos - 1])
+          }
+          pos++
+          if (pos <= ntok && ttype[pos] != "NL") {
+            fail("trailing token after [[table]] header on line " tline[pos])
+          }
+          if (pos <= ntok) pos++
+          if ((sec in seen_table) || (sec in root_top_seg)) {
+            fail("conflicting [[table]] header: " sec)
+          }
+          seen_aot[sec] = 1
+          aot_count[sec]++
+          idx = aot_count[sec]
+          ctx_kind = "AOT"
+          ctx_sec = sec
+          ctx_idx = idx
+          ctx = "AOT\t" sec "\t" idx
+          print "AOT_HEADER\t" sec "\t" idx > out_ng
+          stmt_count++
+        } else if (ttype[pos] == "WORD") {
+          key_line = tline[pos]
+          if (tval[pos] !~ /^[A-Za-z0-9_-]+$/) {
+            fail("invalid bare key on line " key_line)
+          }
+          seg1 = tval[pos]
+          full_key = seg1
+          nsegs = 1
+          segs[1] = seg1
+          pos++
+          while (pos <= ntok && ttype[pos] == "DOT") {
+            pos++
+            if (pos > ntok || ttype[pos] != "WORD" || tval[pos] !~ /^[A-Za-z0-9_-]+$/) {
+              fail("invalid dotted key segment on line " key_line)
+            }
+            nsegs++
+            segs[nsegs] = tval[pos]
+            full_key = full_key "." tval[pos]
+            pos++
+          }
+          if (pos > ntok || ttype[pos] != "EQ") {
+            fail("expected = after key " full_key " on line " key_line)
+          }
+          pos++
+          if (ctx_kind == "ROOT") {
+            if ((seg1 in seen_table) || (seg1 in seen_aot)) {
+              fail("top-level key collides with table: " seg1)
+            }
+            root_top_seg[seg1] = 1
+          }
+          pfx = ""
+          for (k = 1; k <= nsegs; k++) {
+            pfx = (k == 1) ? segs[k] : (pfx "." segs[k])
+            if ((ctx SUBSEP pfx) in ctx_key) {
+              fail("duplicate or conflicting key: " full_key)
+            }
+          }
+          if ((ctx SUBSEP full_key) in ctx_prefix) {
+            fail("key conflicts with earlier dotted prefix: " full_key)
+          }
+          ctx_key[ctx SUBSEP full_key] = 1
+          pfx = ""
+          for (k = 1; k < nsegs; k++) {
+            pfx = (k == 1) ? segs[k] : (pfx "." segs[k])
+            ctx_prefix[ctx SUBSEP pfx] = 1
+          }
+          if (pos > ntok || ttype[pos] == "NL") {
+            fail("missing value for key " full_key " on line " key_line)
+          }
+          is_lib_globs = (ctx_kind == "AOT" && ctx_sec == "lean_lib" && full_key == "globs")
+          if (ttype[pos] == "LBRACK") {
+            pos++
+            arr_len = 0
+            while (1) {
+              while (pos <= ntok && ttype[pos] == "NL") {
+                pos++
+              }
+              if (pos > ntok) {
+                fail("unterminated array for key " full_key)
+              }
+              if (ttype[pos] == "RBRACK") {
+                pos++
+                break
+              }
+              elem_type = ttype[pos]
+              elem_raw = tval[pos]
+              elem_enc = encode_scalar(elem_type, elem_raw)
+              arr_len++
+              pos++
+              if (is_lib_globs) {
+                if (elem_type != "STR") {
+                  fail("non-string element in lean_lib globs")
+                }
+                if (elem_raw !~ /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/) {
+                  fail("non-literal or wildcard module in lean_lib globs: " elem_raw)
+                }
+                if ((ctx_idx SUBSEP elem_raw) in seen_glob) {
+                  fail("duplicate module in lean_lib globs: " elem_raw)
+                }
+                seen_glob[ctx_idx SUBSEP elem_raw] = 1
+                print ctx_idx "\t" elem_raw > out_gl
+              } else {
+                print ctx "\t" full_key "\tARRAY_ELEM\t" arr_len "\t" elem_enc > out_ng
+              }
+              while (pos <= ntok && ttype[pos] == "NL") {
+                pos++
+              }
+              if (pos > ntok) {
+                fail("unterminated array for key " full_key)
+              }
+              if (ttype[pos] == "COMMA") {
+                pos++
+                continue
+              }
+              if (ttype[pos] == "RBRACK") {
+                pos++
+                break
+              }
+              fail("expected comma or closing ] in array for key " full_key)
+            }
+            if (is_lib_globs) {
+              print ctx "\tglobs\tPRESENT" > out_ng
+            } else {
+              print ctx "\t" full_key "\tARRAY_LEN\t" arr_len > out_ng
+            }
+          } else {
+            if (is_lib_globs) {
+              fail("lean_lib globs must be an array")
+            }
+            val_enc = encode_scalar(ttype[pos], tval[pos])
+            pos++
+            print ctx "\t" full_key "\tSCALAR\t" val_enc > out_ng
+          }
+          if (pos <= ntok && ttype[pos] != "NL") {
+            fail("trailing token after value for key " full_key " on line " tline[pos])
+          }
+          if (pos <= ntok) pos++
+          stmt_count++
+        } else {
+          fail("unexpected token at statement start on line " tline[pos])
+        }
+      }
+      close(out_ng)
+      close(out_gl)
+      if (stmt_count == 0) {
+        fail("empty TOML file")
+      }
+      if (!(("ROOT" SUBSEP "name") in ctx_key)) {
+        fail("missing top-level package name key")
+      }
+    }
+  '; then
+    return 1
+  fi
+  LC_ALL=C sort "$raw_ng" > "$out_nonglobs" || return 1
+  LC_ALL=C sort -u "$raw_gl" > "$out_globs" || return 1
+}
+
+# Verify that packages/<pkg>/lakefile.toml exists as a regular blob at both
+# base_commit and head_commit (with no shadowing lakefile.lean) and parses
+# identically on every field except literal string additions/removals inside
+# [[lean_lib]] globs = [...]. Writes unique added/removed literal module names
+# to out_seeds_file and returns 0 only when the diff is strictly globs-only.
+diff_package_lakefile_globs_only() {
+  local base_commit="$1" head_commit="$2" pkg="$3" out_seeds_file="$4"
+  local rel_toml="packages/${pkg}/lakefile.toml"
+  local rel_lean="packages/${pkg}/lakefile.lean"
+  local base_blob='' head_blob=''
+  : > "$out_seeds_file"
+
+  is_allowed_local_package "$pkg" || return 1
+  [[ -f "$rel_toml" && ! -L "$rel_toml" ]] || return 1
+  [[ ! -e "$rel_lean" && ! -L "$rel_lean" ]] || return 1
+  git_ls_tree_path_absent "$base_commit" "$rel_lean" || return 1
+  git_ls_tree_path_absent "$head_commit" "$rel_lean" || return 1
+  git_ls_tree_regular_blob_sha "$base_commit" "$rel_toml" base_blob || return 1
+  git_ls_tree_regular_blob_sha "$head_commit" "$rel_toml" head_blob || return 1
+
+  ensure_scratch
+  local base_toml="$scratch_dir/lakefile.${pkg}.base.toml"
+  local head_toml="$scratch_dir/lakefile.${pkg}.head.toml"
+  local base_ng="$scratch_dir/lakefile.${pkg}.base.ng"
+  local head_ng="$scratch_dir/lakefile.${pkg}.head.ng"
+  local base_gl="$scratch_dir/lakefile.${pkg}.base.gl"
+  local head_gl="$scratch_dir/lakefile.${pkg}.head.gl"
+
+  git --no-optional-locks cat-file blob "$base_blob" > "$base_toml" || return 1
+  git --no-optional-locks cat-file blob "$head_blob" > "$head_toml" || return 1
+  parse_package_lakefile_toml "$base_toml" "$base_ng" "$base_gl" || return 1
+  parse_package_lakefile_toml "$head_toml" "$head_ng" "$head_gl" || return 1
+
+  if ! cmp -s "$base_ng" "$head_ng"; then
+    return 1
+  fi
+
+  awk -F '\t' '
+    NR == FNR { base[$0] = 1; next }
+    {
+      if ($0 in base) {
+        delete base[$0]
+      } else {
+        print $2
+      }
+    }
+    END {
+      for (k in base) {
+        tab = index(k, "\t")
+        if (tab > 0) print substr(k, tab + 1)
+      }
+    }
+  ' "$base_gl" "$head_gl" | LC_ALL=C sort -u > "$out_seeds_file"
+}
+
 is_dirty_all_path() {
   local path="$1"
   case "$path" in
@@ -609,37 +1057,64 @@ is_dirty_all_path() {
   esac
 }
 
-cmd_compute_dirty_cone() {
-  if (( $# != 1 )); then
-    usage
-    exit 2
-  fi
-  require_tools git awk sort || exit 1
-  local base_ref="$1" base_commit head_commit path rel mod
+compute_dirty_cone_internal() {
+  local base_ref="$1" globs_pkgs_out="${2:-}"
+  require_tools git awk sort cmp tr wc || return 1
+  local base_commit head_commit merge_base path rel mod pkg pkg_glob_count
   base_commit=$(git --no-optional-locks rev-parse --verify "${base_ref}^{commit}") || {
     echo "ci-packages: invalid base commit: $base_ref" >&2
-    exit 1
+    return 1
   }
   head_commit=$(git --no-optional-locks rev-parse --verify 'HEAD^{commit}') || {
     echo 'ci-packages: invalid HEAD commit' >&2
-    exit 1
+    return 1
   }
 
   ensure_scratch
   local diff_file="$scratch_dir/dirty.diff.nul"
   local seeds_file="$scratch_dir/dirty.seeds"
+  local pkg_seeds="$scratch_dir/dirty.pkg-globs.seeds"
   local mod_list="$scratch_dir/acorn.mods"
   local edges_file="$scratch_dir/acorn.edges"
   local dirty_out="$scratch_dir/dirty.out"
   : > "$seeds_file"
+  if [[ -n "$globs_pkgs_out" ]]; then
+    : > "$globs_pkgs_out"
+  fi
 
-  if ! git --no-optional-locks diff --name-only --no-renames -z "${base_commit}...${head_commit}" > "$diff_file"; then
-    echo "ci-packages: DIRTY=ALL (git diff failed for ${base_commit}...${head_commit})" >&2
+  if ! merge_base=$(git --no-optional-locks merge-base "$base_commit" "$head_commit" 2>/dev/null) ||
+      [[ ! "$merge_base" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "ci-packages: DIRTY=ALL (failed to resolve merge-base for ${base_commit}...${head_commit})" >&2
+    printf 'DIRTY=ALL\n'
+    return 0
+  fi
+
+  if ! git --no-optional-locks diff --name-only --no-renames -z "${merge_base}..${head_commit}" > "$diff_file"; then
+    echo "ci-packages: DIRTY=ALL (git diff failed for ${merge_base}..${head_commit})" >&2
     printf 'DIRTY=ALL\n'
     return 0
   fi
 
   while IFS= read -r -d '' path; do
+    if [[ "$path" == packages/*/lakefile.toml ]]; then
+      rel="${path#packages/}"
+      pkg="${rel%/lakefile.toml}"
+      if [[ "$pkg" != */* ]] && is_allowed_local_package "$pkg" &&
+          diff_package_lakefile_globs_only "$merge_base" "$head_commit" "$pkg" "$pkg_seeds"; then
+        pkg_glob_count=$(wc -l < "$pkg_seeds" | awk '{print $1}')
+        echo "ci-packages: globs-only ${path} diff (${pkg_glob_count} changed glob module(s)); seeding targeted dirty cone" >&2
+        if [[ -s "$pkg_seeds" ]]; then
+          cat "$pkg_seeds" >> "$seeds_file"
+        fi
+        if [[ -n "$globs_pkgs_out" ]]; then
+          printf '%s\n' "$pkg" >> "$globs_pkgs_out"
+        fi
+        continue
+      fi
+      echo "ci-packages: DIRTY=ALL triggered by $path (non-globs change, new/removed package, or fail-closed TOML check)" >&2
+      printf 'DIRTY=ALL\n'
+      return 0
+    fi
     if is_dirty_all_path "$path"; then
       echo "ci-packages: DIRTY=ALL triggered by $path" >&2
       printf 'DIRTY=ALL\n'
@@ -683,34 +1158,40 @@ cmd_compute_dirty_cone() {
   cat "$dirty_out"
 }
 
-compute_mathlib_cone_metadata() {
-  local _cmk_out_tc="$1" _cmk_out_man="$2" _cmk_out_imp="$3" _cmk_out_tag="$4" _cmk_out_direct="${5:-}"
-  require_tools git awk sort openssl jq || return 1
-  [[ -f lean/lean-toolchain && ! -L lean/lean-toolchain ]] || {
-    echo 'ci-packages: missing regular file lean/lean-toolchain' >&2
+cmd_compute_dirty_cone() {
+  if (( $# != 1 )); then
+    usage
+    exit 2
+  fi
+  compute_dirty_cone_internal "$1" || exit 1
+}
+
+finalize_mathlib_cone_metadata() {
+  local _fmk_mods="$1" _fmk_tc_path="$2" _fmk_man_path="$3"
+  local _fmk_out_tc="$4" _fmk_out_man="$5" _fmk_out_imp="$6" _fmk_out_tag="$7" _fmk_out_direct="${8:-}"
+  [[ -f "$_fmk_tc_path" && ! -L "$_fmk_tc_path" ]] || {
+    echo "ci-packages: missing regular file ${_fmk_tc_path}" >&2
     return 1
   }
-  [[ -f lean/lake-manifest.json && ! -L lean/lake-manifest.json ]] || {
-    echo 'ci-packages: missing regular file lean/lake-manifest.json' >&2
+  [[ -f "$_fmk_man_path" && ! -L "$_fmk_man_path" ]] || {
+    echo "ci-packages: missing regular file ${_fmk_man_path}" >&2
     return 1
   }
 
   ensure_scratch
-  local _cmk_mods _cmk_edges _cmk_direct _cmk_tc _cmk_man _cmk_imp _cmk_tag_hex _cmk_subset_json
-  _cmk_mods="$scratch_dir/cone.mods"
-  _cmk_edges="$scratch_dir/cone.edges"
-  _cmk_direct="${_cmk_out_direct:-$scratch_dir/cone.direct}"
-  _cmk_subset_json="$scratch_dir/cone.manifest-subset.json"
+  local _fmk_edges _fmk_direct _fmk_tc _fmk_man _fmk_imp _fmk_tag_hex _fmk_subset_json
+  _fmk_edges="$scratch_dir/cone.edges"
+  _fmk_direct="${_fmk_out_direct:-$scratch_dir/cone.direct}"
+  _fmk_subset_json="$scratch_dir/cone.manifest-subset.json"
 
-  build_acorn_module_list "$_cmk_mods" || return 1
-  extract_lean_imports "$_cmk_mods" "$_cmk_edges" || return 1
+  extract_lean_imports "$_fmk_mods" "$_fmk_edges" || return 1
 
   awk -F '\t' '
     $2 ~ /^(Mathlib|Batteries|Aesop|Qq|Plausible|ProofWidgets|ImportGraph|LeanSearchClient|Cli)(\.|$)/ {
       print $2
     }
-  ' "$_cmk_edges" | LC_ALL=C sort -u > "$_cmk_direct" || return 1
-  if [[ ! -s "$_cmk_direct" ]]; then
+  ' "$_fmk_edges" | LC_ALL=C sort -u > "$_fmk_direct" || return 1
+  if [[ ! -s "$_fmk_direct" ]]; then
     echo 'ci-packages: no Mathlib-ecosystem imports found in tracked Lean sources' >&2
     return 1
   fi
@@ -756,29 +1237,135 @@ compute_mathlib_cone_metadata() {
       fixedToolchain,
       packages: ([.packages[] | select((norm_name as $n | mathlib_set | index($n)) != null)] | sort_by(norm_name))
     }
-  ' lean/lake-manifest.json > "$_cmk_subset_json"; then
+  ' "$_fmk_man_path" > "$_fmk_subset_json"; then
     echo 'ci-packages: lean/lake-manifest.json failed closed-set Mathlib-cone subset projection' >&2
     return 1
   fi
 
-  _cmk_tc=$(sha256_file lean/lean-toolchain) || return 1
-  _cmk_man=$(sha256_file "$_cmk_subset_json") || return 1
-  _cmk_imp=$(sha256_file "$_cmk_direct") || return 1
-  _cmk_tag_hex=$(printf '%s\n%s\n%s\n' "$_cmk_tc" "$_cmk_man" "$_cmk_imp" | sha256_stdin) || return 1
+  _fmk_tc=$(sha256_file "$_fmk_tc_path") || return 1
+  _fmk_man=$(sha256_file "$_fmk_subset_json") || return 1
+  _fmk_imp=$(sha256_file "$_fmk_direct") || return 1
+  _fmk_tag_hex=$(printf '%s\n%s\n%s\n' "$_fmk_tc" "$_fmk_man" "$_fmk_imp" | sha256_stdin) || return 1
 
-  printf -v "$_cmk_out_tc" '%s' "$_cmk_tc"
-  printf -v "$_cmk_out_man" '%s' "$_cmk_man"
-  printf -v "$_cmk_out_imp" '%s' "$_cmk_imp"
-  printf -v "$_cmk_out_tag" 'cone-%s' "$_cmk_tag_hex"
+  printf -v "$_fmk_out_tc" '%s' "$_fmk_tc"
+  printf -v "$_fmk_out_man" '%s' "$_fmk_man"
+  printf -v "$_fmk_out_imp" '%s' "$_fmk_imp"
+  printf -v "$_fmk_out_tag" 'cone-%s' "$_fmk_tag_hex"
+}
+
+compute_mathlib_cone_metadata() {
+  local _cmk_out_tc="$1" _cmk_out_man="$2" _cmk_out_imp="$3" _cmk_out_tag="$4" _cmk_out_direct="${5:-}"
+  require_tools git awk sort openssl jq || return 1
+  ensure_scratch
+  local _cmk_mods="$scratch_dir/cone.mods"
+  build_acorn_module_list "$_cmk_mods" || return 1
+  finalize_mathlib_cone_metadata "$_cmk_mods" 'lean/lean-toolchain' 'lean/lake-manifest.json' \
+    "$_cmk_out_tc" "$_cmk_out_man" "$_cmk_out_imp" "$_cmk_out_tag" "$_cmk_out_direct"
+}
+
+compute_mathlib_cone_metadata_for_commit() {
+  local _cmc_ref="$1" _cmc_out_tc="$2" _cmc_out_man="$3" _cmc_out_imp="$4" _cmc_out_tag="$5" _cmc_out_direct="${6:-}"
+  require_tools git awk sort openssl jq tar find || return 1
+  local _cmc_sha='' _cmc_tree='' _cmc_ls='' _cmc_mods=''
+  local entry='' meta='' path='' mode='' obj_type='' rel='' pkg='' mod=''
+  local -a archive_paths=('lean')
+
+  _cmc_sha=$(git --no-optional-locks rev-parse --verify "${_cmc_ref}^{commit}") || {
+    echo "ci-packages: invalid commit ref for mathlib-cone-key: ${_cmc_ref}" >&2
+    return 1
+  }
+  if git --no-optional-locks cat-file -e "${_cmc_sha}:packages" 2>/dev/null; then
+    archive_paths+=('packages')
+  fi
+
+  ensure_scratch
+  _cmc_tree=$(mktemp -d "$scratch_dir/cone-commit.XXXXXX") || return 1
+  _cmc_ls="$scratch_dir/cone-commit.ls.nul"
+  _cmc_mods="$scratch_dir/cone-commit.mods"
+  : > "$_cmc_mods"
+
+  if ! git --no-optional-locks --literal-pathspecs -c core.quotePath=false ls-tree -r -z "$_cmc_sha" -- "${archive_paths[@]}" > "$_cmc_ls"; then
+    echo "ci-packages: failed to list tracked tree for ${_cmc_sha}" >&2
+    rm -rf -- "$_cmc_tree"
+    return 1
+  fi
+  while IFS= read -r -d '' entry; do
+    meta="${entry%%$'\t'*}"
+    path="${entry#*$'\t'}"
+    if [[ "$meta" == "$entry" ]]; then
+      rm -rf -- "$_cmc_tree"
+      return 1
+    fi
+    IFS=' ' read -r mode obj_type _ <<< "$meta"
+    if [[ ( "$mode" != '100644' && "$mode" != '100755' ) || "$obj_type" != 'blob' ]]; then
+      echo "ci-packages: refusing non-regular git tree entry at ${_cmc_sha}: ${path} (${mode} ${obj_type})" >&2
+      rm -rf -- "$_cmc_tree"
+      return 1
+    fi
+    case "$path" in
+      packages/*)
+        rel="${path#packages/}"
+        pkg="${rel%%/*}"
+        if [[ "$pkg" == "$rel" ]] || ! is_allowed_local_package "$pkg"; then
+          echo "ci-packages: unadmitted entry under packages/ at ${_cmc_sha}: ${path}" >&2
+          rm -rf -- "$_cmc_tree"
+          return 1
+        fi
+        case "$path" in
+          "packages/${pkg}/lakefile.lean") ;;
+          "packages/${pkg}/"*.lean)
+            rel="${path#"packages/${pkg}/"}"
+            rel="${rel%.lean}"
+            mod="${rel//\//.}"
+            printf '%s\t%s/%s\n' "$mod" "$_cmc_tree" "$path" >> "$_cmc_mods" ;;
+        esac ;;
+      lean/lakefile.lean|lean/Bootstrap.lean) ;;
+      lean/*.lean)
+        rel="${path#lean/}"
+        rel="${rel%.lean}"
+        mod="${rel//\//.}"
+        printf '%s\t%s/%s\n' "$mod" "$_cmc_tree" "$path" >> "$_cmc_mods" ;;
+    esac
+  done < "$_cmc_ls"
+
+  if [[ ! -s "$_cmc_mods" ]]; then
+    echo "ci-packages: no tracked Lean modules discovered at ${_cmc_sha}" >&2
+    rm -rf -- "$_cmc_tree"
+    return 1
+  fi
+  if ! awk -F '\t' '{ if ($1 in seen) { print "ci-packages: duplicate Lean module across packages: " $1 > "/dev/stderr"; exit 1 } seen[$1] = 1 }' "$_cmc_mods"; then
+    rm -rf -- "$_cmc_tree"
+    return 1
+  fi
+
+  if ! git --no-optional-locks archive --format=tar "$_cmc_sha" -- "${archive_paths[@]}" | tar --no-same-owner -xf - -C "$_cmc_tree"; then
+    echo "ci-packages: failed to extract tracked tree for ${_cmc_sha}" >&2
+    rm -rf -- "$_cmc_tree"
+    return 1
+  fi
+  if ! verify_staged_tree_regular_only "$_cmc_tree"; then
+    rm -rf -- "$_cmc_tree"
+    return 1
+  fi
+
+  local rc=0
+  finalize_mathlib_cone_metadata "$_cmc_mods" "${_cmc_tree}/lean/lean-toolchain" "${_cmc_tree}/lean/lake-manifest.json" \
+    "$_cmc_out_tc" "$_cmc_out_man" "$_cmc_out_imp" "$_cmc_out_tag" "$_cmc_out_direct" || rc=$?
+  rm -rf -- "$_cmc_tree"
+  return "$rc"
 }
 
 cmd_mathlib_cone_key() {
-  if (( $# != 0 )); then
+  if (( $# > 1 )); then
     usage
     exit 2
   fi
   local tc_sha='' man_sha='' imp_sha='' cone_tag=''
-  compute_mathlib_cone_metadata tc_sha man_sha imp_sha cone_tag || exit 1
+  if (( $# == 0 )); then
+    compute_mathlib_cone_metadata tc_sha man_sha imp_sha cone_tag || exit 1
+  else
+    compute_mathlib_cone_metadata_for_commit "$1" tc_sha man_sha imp_sha cone_tag || exit 1
+  fi
   printf 'TOOLCHAIN_SHA256=%s\n' "$tc_sha"
   printf 'MANIFEST_SHA256=%s\n' "$man_sha"
   printf 'CONE_IMPORTS_SHA256=%s\n' "$imp_sha"
@@ -2498,6 +3085,59 @@ partition_build_files_by_module() {
   ' "$all_files"
 }
 
+strip_package_lakefile_olean() {
+  local pkg="$1" lake_dir config_dir sub sub_name f
+  is_allowed_local_package "$pkg" || return 1
+  check_workspace_dir_containment "packages/${pkg}" require-present || return 1
+  lake_dir="packages/${pkg}/.lake"
+  if [[ -L "$lake_dir" ]]; then
+    echo "ci-packages: refusing symlinked .lake directory: ${lake_dir}" >&2
+    return 1
+  fi
+  [[ -d "$lake_dir" ]] || return 0
+  check_workspace_dir_containment "$lake_dir" require-present || return 1
+  for f in "${lake_dir}/lakefile.olean" "${lake_dir}/lakefile.olean.trace" "${lake_dir}/lakefile.olean.lock"; do
+    if [[ -L "$f" ]] || { [[ -e "$f" ]] && [[ ! -f "$f" ]]; }; then
+      echo "ci-packages: refusing non-regular Lake config cache entry: ${f}" >&2
+      return 1
+    fi
+    if [[ -f "$f" ]]; then
+      rm -f -- "$f"
+    fi
+  done
+  config_dir="${lake_dir}/config"
+  if [[ -L "$config_dir" ]]; then
+    echo "ci-packages: refusing symlinked Lake config cache directory: ${config_dir}" >&2
+    return 1
+  fi
+  if [[ -d "$config_dir" ]]; then
+    check_workspace_dir_containment "$config_dir" require-present || return 1
+    while IFS= read -r -d '' sub; do
+      sub_name="${sub##*/}"
+      [[ "$sub_name" =~ ^[0-9]+$ ]] || continue
+      if [[ -L "$sub" || ! -d "$sub" ]]; then
+        echo "ci-packages: refusing non-directory Lake config cache subdir: ${sub}" >&2
+        return 1
+      fi
+      check_workspace_dir_containment "${config_dir}/${sub_name}" require-present || return 1
+      for f in "${sub}/lakefile.olean" "${sub}/lakefile.olean.trace" "${sub}/lakefile.olean.lock"; do
+        if [[ -L "$f" ]] || { [[ -e "$f" ]] && [[ ! -f "$f" ]]; }; then
+          echo "ci-packages: refusing non-regular Lake config cache entry: ${f}" >&2
+          return 1
+        fi
+        if [[ -f "$f" ]]; then
+          rm -f -- "$f"
+        fi
+      done
+    done < <(
+      shopt -s nullglob
+      for sub in "${config_dir}"/*; do
+        printf '%s\0' "$sub"
+      done
+    )
+  fi
+}
+
 strip_native_provenance_files() {
   rm -f -- \
     lean/.lake/build/native-provenance.txt \
@@ -2539,7 +3179,8 @@ cmd_restore_main_base() {
 
   ensure_scratch
   local dirty_file="$scratch_dir/main-base.dirty"
-  if ! cmd_compute_dirty_cone "$base_sha" > "$dirty_file"; then
+  local globs_pkgs_file="$scratch_dir/main-base.globs-pkgs"
+  if ! compute_dirty_cone_internal "$base_sha" "$globs_pkgs_file" > "$dirty_file"; then
     echo 'ci-packages: dirty-cone computation failed; falling back to cold build'
     return 0
   fi
@@ -2625,9 +3266,10 @@ cmd_restore_main_base() {
   fi
 
   # Compute a UTC timestamp strictly older than every checked-out excluded source
-  # file (dirty_cone(PR) plus NativeApp.Build's reverse-import closure, falling
-  # back to all tracked Lean sources if none exist on disk) so Lake cold-compiles
-  # 100% of excluded modules.
+  # file (dirty_cone(PR) plus NativeApp.Build's reverse-import closure) and any
+  # globs-only edited packages/<pkg>/lakefile.toml manifest (falling back to all
+  # tracked Lean sources if none exist on disk) so Lake cold-compiles 100% of
+  # excluded modules and re-evaluates changed manifests.
   local min_epoch='' src_epoch='' src_path target_epoch='' touch_stamp=''
   local exclude_paths="$scratch_dir/main-base.exclude.paths"
   awk -F '\t' '
@@ -2644,6 +3286,21 @@ cmd_restore_main_base() {
       fi
     fi
   done < "$exclude_paths"
+
+  local globs_pkg=''
+  if [[ -s "$globs_pkgs_file" ]]; then
+    while IFS= read -r globs_pkg; do
+      [[ -n "$globs_pkg" ]] || continue
+      src_path="packages/${globs_pkg}/lakefile.toml"
+      if [[ -f "$src_path" && ! -L "$src_path" ]]; then
+        if src_epoch=$(file_mtime_epoch "$src_path"); then
+          if [[ -z "$min_epoch" || "$src_epoch" -lt "$min_epoch" ]]; then
+            min_epoch="$src_epoch"
+          fi
+        fi
+      fi
+    done < "$globs_pkgs_file"
+  fi
 
   if [[ -z "$min_epoch" ]]; then
     while IFS=$'\t' read -r _ src_path; do
@@ -2692,9 +3349,19 @@ cmd_restore_main_base() {
     fi
   done
 
-  # Unconditionally strip provenance outputs and any pre-existing artifacts for
+  # Unconditionally strip provenance outputs, any Lake config cache for packages
+  # with globs-only lakefile.toml edits, and any pre-existing artifacts for
   # excluded modules before installing verified clean files into build roots.
   strip_native_provenance_files
+  if [[ -s "$globs_pkgs_file" ]]; then
+    while IFS= read -r globs_pkg; do
+      [[ -n "$globs_pkg" ]] || continue
+      if ! strip_package_lakefile_olean "$globs_pkg"; then
+        echo "ci-packages: failed to clear Lake config cache for packages/${globs_pkg}; falling back to cold build"
+        return 0
+      fi
+    done < "$globs_pkgs_file"
+  fi
   local sub ex_list="$scratch_dir/ex.nul" kp_list="$scratch_dir/kp.nul"
   for build_root in "${build_roots[@]}"; do
     for sub in lib/lean ir; do
@@ -2757,6 +3424,12 @@ cmd_restore_main_base() {
 
   # Final belt-and-suspenders strip after restore.
   strip_native_provenance_files
+  if [[ -s "$globs_pkgs_file" ]]; then
+    while IFS= read -r globs_pkg; do
+      [[ -n "$globs_pkg" ]] || continue
+      strip_package_lakefile_olean "$globs_pkg" || true
+    done < "$globs_pkgs_file"
+  fi
   echo "ci-packages: restored ${PKG_MAIN_BASE}@${manifest_digest} for base ${base_sha} (restored ${restored_files} files, excluded ${excluded_count} modules / ${skipped_files} staged files, mtime UTC ${touch_stamp})"
 }
 
