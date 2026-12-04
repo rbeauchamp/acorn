@@ -19,11 +19,35 @@ namespace AcornVerif.Targets.Layer1V2Certificates
 open Acorn Acorn.Checkpoint Acorn.Host Acorn.Host.Microduck
 open AcornVerif.CurrentArithmetic AcornVerif.Intent
 
-abbrev RealSwiftTdSlice1Certified : Prop :=
-  AcornVerif.V2.RealSwiftTd.RealSwiftTdSlice1Certified
+def RealSwiftTdSlice1Certified : Prop :=
+  AcornVerif.V2.RealSwiftTd.RealSwiftTdSlice1Certified ∧
+  (∀ (cfg : Acorn.RealSwiftTd.RealSwiftTdConfig) (dim : Nat)
+      (state : Acorn.RealSwiftTd.RealSwiftTdState cfg dim)
+      (features : Vector Binary32 dim) (reward gamma targetProb behaviorProb : Binary32)
+      (mode : Acorn.RealSwiftTd.TraceMode),
+      (Acorn.RealSwiftTd.currentStepWeight mode targetProb behaviorProb).magnitudeEq 0 = true →
+      ∀ idx : Fin dim,
+        let res := (state.stepCosted features reward gamma targetProb behaviorProb mode).val
+        (res.1.slots.get idx).weight = (state.slots.get idx).weight ∧
+          ((res.1.slots.get idx).deltaWeight).value = .zero) ∧
+  (∀ (cfg : Acorn.RealSwiftTd.RealSwiftTdConfig) (dim : Nat)
+      (state : Acorn.RealSwiftTd.RealSwiftTdState cfg dim)
+      (features : Vector Binary32 dim) (reward gamma behaviorProb : Binary32)
+      (mode : Acorn.RealSwiftTd.TraceMode),
+      mode ≠ .onPolicy →
+      ∀ idx : Fin dim,
+        let res := (state.stepCosted features reward gamma .zero behaviorProb mode).val
+        (res.1.slots.get idx).weight = (state.slots.get idx).weight ∧
+          ((res.1.slots.get idx).deltaWeight).value = .zero)
 
 theorem realSwiftTd_slice1_certified : RealSwiftTdSlice1Certified :=
-  AcornVerif.V2.RealSwiftTd.realSwiftTd_slice1_certified
+  ⟨AcornVerif.V2.RealSwiftTd.realSwiftTd_slice1_certified,
+   fun _ _ state features reward gamma targetProb behaviorProb mode hZero idx =>
+     AcornVerif.V2.RealSwiftTd.realSwiftTd_step_offpolicy_current_weighted
+       state features reward gamma targetProb behaviorProb mode hZero idx,
+   fun _ _ state features reward gamma behaviorProb mode hOff idx =>
+     AcornVerif.V2.RealSwiftTd.realSwiftTd_step_zeroTargetProb_noWeightUpdate
+       state features reward gamma behaviorProb mode hOff idx⟩
 
 def CompactTrunkSlice2Certified : Prop :=
   (∀ (d : Nat) (hdPos : 0 < d) (hdBound : d ≤ Acorn.CompactTrunk.maxDim)
@@ -63,7 +87,35 @@ def CompactTrunkSlice2Certified : Prop :=
       (Acorn.CompactTrunk.stepCosted config state x outputGrad tdError).val =
         Acorn.CompactTrunk.step config state x outputGrad tdError ∧
       (Acorn.CompactTrunk.stepCosted config state x outputGrad tdError).Within (fun _ => 1)
-        (42 * shape.paramCount + 36))
+        (42 * shape.paramCount + 36)) ∧
+  (∀ suffix : List UInt8,
+      Acorn.CompactTrunk.xoshiroFormat.decode (List.replicate 32 0 ++ suffix) = none ∧
+        decodeEnvelopePayloadExact Acorn.CompactTrunk.xoshiroFormat (List.replicate 32 0) =
+          .error .invalidPayload) ∧
+  (∀ (shape : Acorn.CompactTrunk.Shape) (state : Acorn.CompactTrunk.TrunkState shape),
+      let payload :=
+        (Acorn.CompactTrunk.trunkStateBodyFormat shape).encode
+          (Acorn.CompactTrunk.trunkStateBody state) ++ List.replicate 32 0
+      let bytes := envelopeHeaderFormat.encode
+        ⟨(Acorn.CompactTrunk.trunkEnvelopeSpec shape).version,
+         (Acorn.CompactTrunk.trunkEnvelopeSpec shape).schemaTag,
+         payload.length.toUInt32⟩ ++ payload
+      decodeEnvelopeExact (Acorn.CompactTrunk.trunkEnvelopeSpec shape)
+        (Acorn.CompactTrunk.trunkStateFormat shape) bytes = .error .invalidPayload) ∧
+  (∀ (shape : Acorn.CompactTrunk.Shape) (config : Acorn.CompactTrunk.Config)
+      (state : Acorn.CompactTrunk.TrunkState shape) (x : Vector Binary32 shape.inputDim),
+      (∀ j : Fin shape.inputDim, (x[j]).Finite) →
+      ∀ k : Fin shape.outputDim, ((Acorn.CompactTrunk.forward config state x)[k]).Finite) ∧
+  (∀ (shape : Acorn.CompactTrunk.Shape) (config : Acorn.CompactTrunk.Config)
+      (state : Acorn.CompactTrunk.TrunkState shape)
+      (x : Vector Binary32 shape.inputDim) (outputGrad : Vector Binary32 shape.outputDim)
+      (tdError : Binary32),
+      (∀ j : Fin shape.inputDim, (x[j]).Finite) →
+      let res := Acorn.CompactTrunk.step config state x outputGrad tdError
+      (∀ k : Fin shape.outputDim, (res.1.output[k]).Finite) ∧
+        (∀ i : Fin shape.hiddenDim, (res.1.hidden[i]).Finite) ∧
+        res.1.alphaEff.Finite ∧
+        AcornVerif.V2.CompactTrunk.TrunkStateAllFinite res.2)
 
 theorem compactTrunk_slice2_certified : CompactTrunkSlice2Certified :=
   ⟨fun _ hdPos hdBound x hFin eps i =>
@@ -79,7 +131,13 @@ theorem compactTrunk_slice2_certified : CompactTrunkSlice2Certified :=
        x hZero,
    fun shape state => AcornVerif.V2.CompactTrunk.trunkEnvelope_roundtrip shape state,
    fun _ config state x grad td =>
-     AcornVerif.V2.CompactTrunk.step_work_linear config state x grad td⟩
+     AcornVerif.V2.CompactTrunk.step_work_linear config state x grad td,
+   AcornVerif.V2.CompactTrunk.xoshiroFormat_refuses_allZero,
+   fun _ state => AcornVerif.V2.CompactTrunk.trunkEnvelope_refuses_zeroRng state,
+   fun _ config state x hFin k =>
+     AcornVerif.V2.CompactTrunk.compactTrunk_forward_finite config state x hFin k,
+   fun _ config state x grad td hFin =>
+     AcornVerif.V2.CompactTrunk.compactTrunk_step_finite config state x grad td hFin⟩
 
 def ModelPlanWorldsSlice4Certified : Prop :=
   (∀ track : Acorn.V2.LatentActionModel.OptionTrack,
@@ -100,14 +158,74 @@ def ModelPlanWorldsSlice4Certified : Prop :=
       (mkInput : Acorn.V2.AmortizedPlanner.PlannerState cfg → W.Obs × Rat →
         Acorn.V2.LatentActionModel.ModelTransitionInput cfg.model)
       (decodeAct : Fin cfg.model.actionCount → W.Act),
-      let L := AcornVerif.V2.ModelPlanWorlds.coupledPlannerLearner W cfg mkInput decodeAct
-      OneStream.learnsOnArrival.holds L ∧
-        OneStream.boundedWork.holds L ∧
-        OneStream.learnsEveryStep.holds L ∧
-        OneStream.plansEveryStep.holds L ∧
-        OneStream.neverResetsItself.holds L ∧
-        OneStream.keepsItsMemory.holds L ∧
-        OneStream.resumesWhereStopped.holds L) ∧
+      OneStream.oneStream.Meets
+        (AcornVerif.V2.ModelPlanWorlds.coupledPlannerLearner W cfg mkInput decodeAct)) ∧
+  (∀ (W : WorldInterface.World) (cfg : Acorn.V2.AmortizedPlanner.PlannerConfig)
+      (mkInput : Acorn.V2.AmortizedPlanner.PlannerState cfg → W.Obs × Rat →
+        Acorn.V2.LatentActionModel.ModelTransitionInput cfg.model)
+      (mkMask : Acorn.V2.AmortizedPlanner.PlannerState cfg → W.Obs × Rat →
+        { mask : Vector Bool cfg.model.actionCount //
+          ∃ a : Fin cfg.model.actionCount, mask[a] = true })
+      (decodeAct : Fin cfg.model.actionCount → W.Act),
+      OneStream.oneStream.Meets
+        (AcornVerif.V2.ModelPlanWorlds.coupledPlannerLearnerMasked
+          W cfg mkInput mkMask decodeAct)) ∧
+  (∀ (cfg : Acorn.V2.LatentActionModel.ModelConfig) (a : Fin cfg.actionCount),
+      let initSlice :=
+        (Acorn.V2.LatentActionModel.LatentModelState.initial cfg).transitions.get a
+      ∃ i : Fin cfg.latentDim,
+        numerical32 (initSlice.rankIn.get i).value ≠ 0 ∧
+        initSlice.rankOut.get i = Acorn.V2.LatentActionModel.zeroWeight) ∧
+  (∀ (cfg : Acorn.V2.LatentActionModel.ModelConfig)
+      (state : Acorn.V2.LatentActionModel.LatentModelState cfg)
+      (input : Acorn.V2.LatentActionModel.ModelTransitionInput cfg)
+      (opt : Fin cfg.optionCount),
+      input.optionContinuations.get opt = Acorn.V2.LatentActionModel.zeroUnit →
+      ∀ (a : Fin cfg.actionCount) (coord : Fin cfg.latentDim),
+        let slice :=
+          ((Acorn.V2.LatentActionModel.step state input).options.get opt).slices.get a
+        slice.trace.get coord = Acorn.V2.LatentActionModel.zeroTrace) ∧
+  (∀ (d : Nat) (head : Acorn.V2.LatentActionModel.GvfHeadState d)
+      (gamma : Acorn.V2.LatentActionModel.StrictDiscount)
+      (stepSize : Acorn.V2.LatentActionModel.UnitProb)
+      (mode : Acorn.V2.LatentActionModel.OffPolicyTraceMode)
+      (lambda targetProb behaviorProb : Acorn.V2.LatentActionModel.UnitProb),
+      numerical32 targetProb.value = 0 →
+      ∀ (prevLatent : Acorn.V2.LatentActionModel.LatentVec d)
+        (rawCumulant nextPred : Acorn.V2.LatentActionModel.LatentScalar),
+        let updated := (head.updateCosted gamma stepSize mode lambda targetProb behaviorProb
+          prevLatent rawCumulant nextPred).val
+        updated.weights = head.weights ∧
+          updated.bias = head.bias ∧
+          updated.trace = Vector.replicate d Acorn.V2.LatentActionModel.zeroTrace ∧
+          updated.prediction = nextPred) ∧
+  (∀ (cfg : Acorn.V2.AmortizedPlanner.PlannerConfig)
+      (state : Acorn.V2.AmortizedPlanner.PlannerState cfg)
+      (input : Acorn.V2.LatentActionModel.ModelTransitionInput cfg.model)
+      (P : Acorn.V2.AmortizedPlanner.LatentQuery cfg.model.latentDim cfg.model.actionCount → Prop),
+      (∀ hPop : 0 < state.queries.populatedCount,
+        (state.queries.nextPopulatedQuery hPop).1.val < state.queries.populatedCount ∧
+          (state.queries.PopulatedSatisfies P → P (state.queries.nextPopulatedQuery hPop).2.1)) ∧
+      (state.queries.populatedCount = 0 →
+        Acorn.V2.AmortizedPlanner.dynaBackupStep state = state) ∧
+      (0 < (Acorn.V2.AmortizedPlanner.learnAndPlan state input).1.queries.populatedCount ∧
+        (Acorn.V2.AmortizedPlanner.learnAndPlan state input).1.queries.populatedCount =
+          min (state.queries.populatedCount + 1) cfg.queryCapacity) ∧
+      (state.queries.PopulatedSatisfies P → P ⟨input.prevLatent, input.action⟩ →
+        (Acorn.V2.AmortizedPlanner.learnAndPlan state input).1.queries.PopulatedSatisfies P)) ∧
+  (∀ (cfg : Acorn.V2.AmortizedPlanner.PlannerConfig)
+      (state : Acorn.V2.AmortizedPlanner.PlannerState cfg)
+      (hPop : 0 < state.queries.populatedCount)
+      (opt : Nat) (hOpt : opt < cfg.model.optionCount),
+      let query := (state.queries.nextPopulatedQuery hPop).2.1
+      let optPred :=
+        (Acorn.V2.LatentActionModel.predictOptionCosted state.model ⟨opt, hOpt⟩
+          query.latent query.action).val
+      let target := Acorn.V2.AmortizedPlanner.optionBellmanTarget cfg.gamma
+        optPred.continuation optPred.reward (state.stateValue.eval optPred.nextLatent)
+      (state.model.track = .executing opt ∨ state.model.track = .following opt) →
+        (Acorn.V2.AmortizedPlanner.dynaBackupStep state).stateValue =
+          state.stateValue.update cfg.planStepSize query.latent target) ∧
   (∀ (r1 r2 : Microduck.Reading),
       r1.StampsFit → r2.StampsFit → microduckAdapter r1 = microduckAdapter r2 → r1 = r2) ∧
   (∀ action : Microduck.Action,
@@ -123,7 +241,19 @@ theorem modelPlanWorlds_slice4_certified : ModelPlanWorldsSlice4Certified :=
    fun _ dag i => AcornVerif.V2.ModelPlanWorlds.gvfDag_acyclic dag i,
    fun _ state z allowed hNonempty =>
      AcornVerif.V2.ModelPlanWorlds.amortizedPlanner_choose_legal state z allowed hNonempty,
-   AcornVerif.V2.ModelPlanWorlds.coupledPlanner_oneStream_clauses,
+   AcornVerif.V2.ModelPlanWorlds.coupledPlanner_meets_oneStream,
+   AcornVerif.V2.ModelPlanWorlds.coupledPlannerMasked_meets_oneStream,
+   AcornVerif.V2.ModelPlanWorlds.latentModelState_initial_nonZero_rankIn,
+   fun _ state input opt hTerm =>
+     AcornVerif.V2.ModelPlanWorlds.step_option_terminal_cuts_all_action_traces
+       state input opt hTerm,
+   fun _ head gamma stepSize mode lambda targetProb behaviorProb hZero prevLatent rawCum nextPred =>
+     AcornVerif.V2.ModelPlanWorlds.gvfHead_zeroTargetProb_noWeightUpdate
+       head gamma stepSize mode lambda targetProb behaviorProb hZero prevLatent rawCum nextPred,
+   fun _ state input P =>
+     AcornVerif.V2.ModelPlanWorlds.dynaBackup_samples_only_populated state input P,
+   fun _ state hPop opt hOpt =>
+     AcornVerif.V2.ModelPlanWorlds.dynaBackup_uses_optionModel_when_active state hPop opt hOpt,
    AcornVerif.V2.ModelPlanWorlds.microduckAdapter_injective_certified,
    AcornVerif.V2.ModelPlanWorlds.microduckAction_bijection_certified.1,
    fun cfg => (AcornVerif.V2.ModelPlanWorlds.latentModelStateFormat_certified cfg).1,
@@ -217,7 +347,93 @@ def DiagonalRtuSlice3Certified : Prop :=
           (Acorn.DiagonalRtu.linearBackward act params s1 dy1 dy2).2.dxInstantaneous =
             (Acorn.DiagonalRtu.linearBackward act params s2 dy1 dy2).2.dxInstantaneous) ∧
         (Acorn.DiagonalRtu.nonLinearBackward params nl1 stepOut dy1 dy2).2.dxInstantaneous =
-          (Acorn.DiagonalRtu.nonLinearBackward params nl2 stepOut dy1 dy2).2.dxInstantaneous)
+          (Acorn.DiagonalRtu.nonLinearBackward params nl2 stepOut dy1 dy2).2.dxInstantaneous) ∧
+  (∀ (x : Binary64), x.Finite →
+      (Acorn.PortableTrig.sigmoidWide64 x).Finite ∧
+        0 ≤ numerical64 (Acorn.PortableTrig.sigmoidWide64 x) ∧
+        numerical64 (Acorn.PortableTrig.sigmoidWide64 x) ≤ 1 ∧
+        |(numerical64 (Acorn.PortableTrig.sigmoidWide64 x) : ℝ) -
+          AcornVerif.PortableActivationError.realSigmoid (numerical64 x : ℝ)| ≤
+          1 / 100000000) ∧
+  (∀ (x : Binary64), x.Finite →
+      (Acorn.PortableTrig.tanhWide64 x).Finite ∧
+        -1 ≤ numerical64 (Acorn.PortableTrig.tanhWide64 x) ∧
+        numerical64 (Acorn.PortableTrig.tanhWide64 x) ≤ 1 ∧
+        |(numerical64 (Acorn.PortableTrig.tanhWide64 x) : ℝ) -
+          AcornVerif.PortableActivationError.realTanh (numerical64 x : ℝ)| ≤
+          3 / 100000000) ∧
+  (∀ (units inputDim : Nat) (words : List Binary32),
+      words.length = Acorn.DiagonalRtu.linearCheckpointWords units inputDim →
+      (∃ w ∈ words, ¬ w.Finite) →
+      (∀ suffix : List UInt8,
+        (Acorn.DiagonalRtu.linearCheckpointFormat units inputDim).decode
+          (words.flatMap Acorn.DiagonalRtu.binary32Format.encode ++ suffix) = none) ∧
+      (∀ (fits : Acorn.DiagonalRtu.linearCheckpointMaxBytes units inputDim < 2 ^ 32),
+        let payload := words.flatMap Acorn.DiagonalRtu.binary32Format.encode
+        let header := envelopeHeaderFormat.encode
+          ⟨1, Acorn.DiagonalRtu.linearCheckpointSchemaTag, payload.length.toUInt32⟩
+        decodeEnvelopeExact (Acorn.DiagonalRtu.linearEnvelopeSpec units inputDim fits)
+          (Acorn.DiagonalRtu.linearCheckpointFormat units inputDim) (header ++ payload) =
+          .error .invalidPayload)) ∧
+  (∀ (units inputDim : Nat) (words : List Binary32),
+      words.length = Acorn.DiagonalRtu.nonLinearCheckpointWords units inputDim →
+      (∃ w ∈ words, ¬ w.Finite) →
+      (∀ suffix : List UInt8,
+        (Acorn.DiagonalRtu.nonLinearCheckpointFormat units inputDim).decode
+          (words.flatMap Acorn.DiagonalRtu.binary32Format.encode ++ suffix) = none) ∧
+      (∀ (fits : Acorn.DiagonalRtu.nonLinearCheckpointMaxBytes units inputDim < 2 ^ 32),
+        let payload := words.flatMap Acorn.DiagonalRtu.binary32Format.encode
+        let header := envelopeHeaderFormat.encode
+          ⟨1, Acorn.DiagonalRtu.nonLinearCheckpointSchemaTag, payload.length.toUInt32⟩
+        decodeEnvelopeExact (Acorn.DiagonalRtu.nonLinearEnvelopeSpec units inputDim fits)
+          (Acorn.DiagonalRtu.nonLinearCheckpointFormat units inputDim) (header ++ payload) =
+          .error .invalidPayload)) ∧
+  (∀ (units inputDim : Nat)
+      (fits : Acorn.DiagonalRtu.linearCheckpointMaxBytes units inputDim < 2 ^ 32),
+      AcornVerif.V2.DiagonalRtu.EnvelopeExactBundle
+        (Acorn.DiagonalRtu.linearEnvelopeSpec units inputDim fits)
+        (Acorn.DiagonalRtu.linearCheckpointFormat units inputDim)
+        (Acorn.DiagonalRtu.linearEnvelopeFormat units inputDim fits)) ∧
+  (∀ (units inputDim : Nat)
+      (fits : Acorn.DiagonalRtu.nonLinearCheckpointMaxBytes units inputDim < 2 ^ 32),
+      AcornVerif.V2.DiagonalRtu.EnvelopeExactBundle
+        (Acorn.DiagonalRtu.nonLinearEnvelopeSpec units inputDim fits)
+        (Acorn.DiagonalRtu.nonLinearCheckpointFormat units inputDim)
+        (Acorn.DiagonalRtu.nonLinearEnvelopeFormat units inputDim fits)) ∧
+  (∀ (units inputDim : Nat) (params : Acorn.DiagonalRtu.Params units inputDim)
+      (grad : Acorn.DiagonalRtu.ParamGrad units inputDim) (stepSize : Binary32)
+      (i : Fin units),
+      ((¬ (grad.dNuLog.get i).Finite ∨ ¬ stepSize.Finite ∨
+          ¬ (Conversion.narrow
+              ((Conversion.widen (params.nuLog.get i).value).sub
+                ((Conversion.widen stepSize).mul
+                  (Conversion.widen (grad.dNuLog.get i))))).Finite) →
+        (Acorn.DiagonalRtu.applyParamUpdate params grad stepSize).nuLog.get i =
+          params.nuLog.get i) ∧
+      ((¬ (grad.dThetaLog.get i).Finite ∨ ¬ stepSize.Finite ∨
+          ¬ (Conversion.narrow
+              ((Conversion.widen (params.thetaLog.get i).value).sub
+                ((Conversion.widen stepSize).mul
+                  (Conversion.widen (grad.dThetaLog.get i))))).Finite) →
+        (Acorn.DiagonalRtu.applyParamUpdate params grad stepSize).thetaLog.get i =
+          params.thetaLog.get i)) ∧
+  (∀ (units inputDim : Nat) (params : Acorn.DiagonalRtu.Params units inputDim)
+      (grad : Acorn.DiagonalRtu.ParamGrad units inputDim) (stepSize : Binary32)
+      (i : Fin units) (j : Fin inputDim),
+      ((¬ ((grad.dWx1.get i).get j).Finite ∨ ¬ stepSize.Finite ∨
+          ¬ (Conversion.narrow
+              ((Conversion.widen ((params.wx1.get i).get j).value).sub
+                ((Conversion.widen stepSize).mul
+                  (Conversion.widen ((grad.dWx1.get i).get j))))).Finite) →
+        ((Acorn.DiagonalRtu.applyParamUpdate params grad stepSize).wx1.get i).get j =
+          (params.wx1.get i).get j) ∧
+      ((¬ ((grad.dWx2.get i).get j).Finite ∨ ¬ stepSize.Finite ∨
+          ¬ (Conversion.narrow
+              ((Conversion.widen ((params.wx2.get i).get j).value).sub
+                ((Conversion.widen stepSize).mul
+                  (Conversion.widen ((grad.dWx2.get i).get j))))).Finite) →
+        ((Acorn.DiagonalRtu.applyParamUpdate params grad stepSize).wx2.get i).get j =
+          (params.wx2.get i).get j))
 
 theorem diagonalRtu_slice3_certified : DiagonalRtuSlice3Certified :=
   ⟨AcornVerif.V2.DiagonalRtu.cos_sin_32_error,
@@ -239,7 +455,19 @@ theorem diagonalRtu_slice3_certified : DiagonalRtuSlice3Certified :=
      AcornVerif.V2.DiagonalRtu.nonLinearStep_work_linear act params state x,
    fun _ _ act params s1 s2 nl1 nl2 stepOut dy1 dy2 =>
      AcornVerif.V2.DiagonalRtu.spatialTemporalBoundary_enforced
-       act params s1 s2 nl1 nl2 stepOut dy1 dy2⟩
+       act params s1 s2 nl1 nl2 stepOut dy1 dy2,
+   AcornVerif.V2.DiagonalRtu.sigmoidWide64_finite_bounds_and_error,
+   AcornVerif.V2.DiagonalRtu.tanhWide64_finite_bounds_and_error,
+   AcornVerif.V2.DiagonalRtu.linearCheckpoint_refuses_nonfinite,
+   AcornVerif.V2.DiagonalRtu.nonLinearCheckpoint_refuses_nonfinite,
+   AcornVerif.V2.DiagonalRtu.linearEnvelope_exact,
+   AcornVerif.V2.DiagonalRtu.nonLinearEnvelope_exact,
+   fun _ _ params grad stepSize i =>
+     AcornVerif.V2.DiagonalRtu.applyParamUpdate_nonfinite_retains_nuLog_thetaLog
+       params grad stepSize i,
+   fun _ _ params grad stepSize i j =>
+     AcornVerif.V2.DiagonalRtu.applyParamUpdate_nonfinite_retains_wx
+       params grad stepSize i j⟩
 
 theorem diagonalRtu_layer1_linked (x32 : Binary32) (hxFin : x32.Finite)
     (hxBd : |(numerical32 x32 : ℝ)| ≤ 32768)
