@@ -97,6 +97,12 @@ inductive TraceMode where
   | .treeBackup => treeBackupCoeff lambda pi
   | .retrace => retraceCoeff lambda pi mu
 
+@[expose] def currentStepWeight (mode : TraceMode) (pi mu : Binary32) : Binary32 :=
+  match mode with
+  | .onPolicy => .one
+  | .treeBackup => treeBackupCoeff .one pi
+  | .retrace => retraceCoeff .one pi mu
+
 @[expose] def traceStepElement (gamma coeff prevTrace feature : Binary32) : Binary32 :=
   let g := Conversion.widen (Acorn.Poly.unitInterval.saturate gamma)
   let c := Conversion.widen (Acorn.Poly.unitInterval.saturate coeff)
@@ -111,12 +117,6 @@ inductive TraceMode where
 @[expose] def streamingTraceStep {dim : Nat} (gamma coeff : Binary32)
     (prevTrace features : Vector Binary32 dim) : Vector Binary32 dim :=
   (streamingTraceStepCosted gamma coeff prevTrace features).val
-
-theorem streamingTraceStepCosted_val {dim : Nat} (gamma coeff : Binary32)
-    (prevTrace features : Vector Binary32 dim) :
-    (streamingTraceStepCosted gamma coeff prevTrace features).val =
-      streamingTraceStep gamma coeff prevTrace features :=
-  rfl
 
 theorem streamingTraceStep_get {dim : Nat} (gamma coeff : Binary32)
     (prevTrace features : Vector Binary32 dim) (idx : Fin dim) :
@@ -463,16 +463,6 @@ structure RealTdStep where
   traceCoeff : Binary32
   deriving DecidableEq, Repr
 
-@[expose] def RealSwiftTdState.predict64Costed {cfg : RealSwiftTdConfig} {dim : Nat}
-    (state : RealSwiftTdState cfg dim) (features : Vector Binary32 dim) :
-    CostedWith RealTdSite Binary64 :=
-  dotReduce64Costed fun idx =>
-    (Conversion.widen (state.slots.get idx).weight.value).mul (Conversion.widen (features.get idx))
-
-@[expose] def RealSwiftTdState.predict64 {cfg : RealSwiftTdConfig} {dim : Nat}
-    (state : RealSwiftTdState cfg dim) (features : Vector Binary32 dim) : Binary64 :=
-  (state.predict64Costed features).val
-
 @[expose] def RealSwiftTdState.predictCosted {cfg : RealSwiftTdConfig} {dim : Nat}
     (state : RealSwiftTdState cfg dim) (features : Vector Binary32 dim) :
     CostedWith RealTdSite Binary32 :=
@@ -528,64 +518,66 @@ theorem RealSwiftTdState.predict_eq_dotProduct32 {cfg : RealSwiftTdConfig} {dim 
     (Conversion.widen (state.slots.get idx).deltaWeight.value).mul
       (Conversion.widen (features.get idx))
 
-@[expose] def firstLoopSlot (cfg : RealSwiftTdConfig) (delta vDelta traceDecay : Binary32)
-    (slot : Slot cfg) : Slot cfg :=
-  let dw := (delta.mul slot.z.value).sub (slot.zDelta.value.mul vDelta)
-  let rawWeight := slot.weight.value.add dw
-  let nextWeight := Bounded32.projectSymmetric cfg.weightBound rawWeight
-  let clipped := !(b32NumericallyEqual nextWeight.value rawWeight)
-  let baseBeta := if clipped then cfg.betaInitial else slot.beta
-  let baseAlpha := if clipped then cfg.betaInitialAlpha else slot.alpha
-  let baseP := if clipped then Binary32.zero else slot.p.value
-  let baseZBar := if clipped then Binary32.zero else slot.zBar.value
-  let baseH := if clipped then Binary32.zero else slot.h.value
-  let baseHTemp := if clipped then Binary32.zero else slot.hTemp.value
-  let stepRatio := if Binary32.zero.less baseAlpha then cfg.metaStep.value.div baseAlpha else .zero
-  let steppedBeta := baseBeta.value.add ((stepRatio.mul (delta.sub vDelta)).mul baseP)
-  let nextBeta := if clipped then cfg.betaInitial else Bounded32.project cfg.betaRange steppedBeta
-  let nextAlpha := alphaAfter baseBeta baseAlpha nextBeta
-  let nextH := if clipped then Binary32.zero else
-    (baseHTemp.add (delta.mul baseZBar)).sub (slot.zDelta.value.mul vDelta)
-  let nextZ := slot.z.value.mul traceDecay
-  { weight := nextWeight
-    beta := nextBeta
-    alpha := nextAlpha
-    alphaEq := alphaAfter_eq baseBeta baseAlpha nextBeta (by
-      dsimp only [baseBeta, baseAlpha]
-      cases clipped
-      · exact slot.alphaEq
-      · exact cfg.betaInitialAlpha_eq)
-    z := Bounded32.projectSymmetric cfg.traceBound nextZ
-    zDelta := ⟨.zero, cfg.traceBound.zeroLegal⟩
-    zBar := Bounded32.projectSymmetric cfg.traceBound (baseZBar.mul traceDecay)
-    p := Bounded32.projectSymmetric cfg.traceBound (baseP.mul traceDecay)
-    hOld := Bounded32.projectSymmetric cfg.traceBound baseH
-    h := Bounded32.projectSymmetric cfg.traceBound nextH
-    hTemp := Bounded32.projectSymmetric cfg.traceBound nextH
-    deltaWeight := Bounded32.projectSymmetric cfg.traceBound (if clipped then .zero else dw) }
+@[expose] def firstLoopSlot (cfg : RealSwiftTdConfig)
+    (delta vDelta traceDecay stepWeight : Binary32) (slot : Slot cfg) : Slot cfg :=
+  if stepWeight.magnitudeEq 0 then
+    { slot with
+      z := Bounded32.projectSymmetric cfg.traceBound (slot.z.value.mul traceDecay)
+      zDelta := ⟨.zero, cfg.traceBound.zeroLegal⟩
+      zBar := Bounded32.projectSymmetric cfg.traceBound (slot.zBar.value.mul traceDecay)
+      p := Bounded32.projectSymmetric cfg.traceBound (slot.p.value.mul traceDecay)
+      hOld := slot.h
+      h := slot.hTemp
+      deltaWeight := ⟨.zero, cfg.traceBound.zeroLegal⟩ }
+  else
+    let rawDw := (delta.mul slot.z.value).sub (slot.zDelta.value.mul vDelta)
+    let isUnit := b32NumericallyEqual stepWeight .one
+    let dw := if isUnit then rawDw else stepWeight.mul rawDw
+    let rawWeight := slot.weight.value.add dw
+    let nextWeight := Bounded32.projectSymmetric cfg.weightBound rawWeight
+    let clipped := !(b32NumericallyEqual nextWeight.value rawWeight)
+    let baseBeta := if clipped then cfg.betaInitial else slot.beta
+    let baseAlpha := if clipped then cfg.betaInitialAlpha else slot.alpha
+    let baseP := if clipped then Binary32.zero else slot.p.value
+    let baseZBar := if clipped then Binary32.zero else slot.zBar.value
+    let baseH := if clipped then Binary32.zero else slot.h.value
+    let baseHTemp := if clipped then Binary32.zero else slot.hTemp.value
+    let stepRatio := if Binary32.zero.less baseAlpha then cfg.metaStep.value.div baseAlpha else .zero
+    let rawMetaErr := delta.sub vDelta
+    let metaErr := if isUnit then rawMetaErr else stepWeight.mul rawMetaErr
+    let steppedBeta := baseBeta.value.add ((stepRatio.mul metaErr).mul baseP)
+    let nextBeta := if clipped then cfg.betaInitial else Bounded32.project cfg.betaRange steppedBeta
+    let nextAlpha := alphaAfter baseBeta baseAlpha nextBeta
+    let nextH := if clipped then Binary32.zero else
+      if isUnit then
+        (baseHTemp.add (delta.mul baseZBar)).sub (slot.zDelta.value.mul vDelta)
+      else
+        baseHTemp.add (stepWeight.mul ((delta.mul baseZBar).sub (slot.zDelta.value.mul vDelta)))
+    let nextZ := slot.z.value.mul traceDecay
+    { weight := nextWeight
+      beta := nextBeta
+      alpha := nextAlpha
+      alphaEq := alphaAfter_eq baseBeta baseAlpha nextBeta (by
+        dsimp only [baseBeta, baseAlpha]
+        cases clipped
+        · exact slot.alphaEq
+        · exact cfg.betaInitialAlpha_eq)
+      z := Bounded32.projectSymmetric cfg.traceBound nextZ
+      zDelta := ⟨.zero, cfg.traceBound.zeroLegal⟩
+      zBar := Bounded32.projectSymmetric cfg.traceBound (baseZBar.mul traceDecay)
+      p := Bounded32.projectSymmetric cfg.traceBound (baseP.mul traceDecay)
+      hOld := Bounded32.projectSymmetric cfg.traceBound baseH
+      h := Bounded32.projectSymmetric cfg.traceBound nextH
+      hTemp := Bounded32.projectSymmetric cfg.traceBound nextH
+      deltaWeight := Bounded32.projectSymmetric cfg.traceBound (if clipped then .zero else dw) }
 
 @[expose] def RealSwiftTdState.firstLoopCosted {cfg : RealSwiftTdConfig} {dim : Nat}
-    (state : RealSwiftTdState cfg dim) (delta vDelta traceDecay : Binary32) :
+    (state : RealSwiftTdState cfg dim) (delta vDelta traceDecay stepWeight : Binary32) :
     CostedWith RealTdSite (RealSwiftTdState cfg dim) := do
   let nextSlots ← CostedWith.mapVector
-    (fun slot => CostedWith.op .firstElem (firstLoopSlot cfg delta vDelta traceDecay slot))
+    (fun slot => CostedWith.op .firstElem (firstLoopSlot cfg delta vDelta traceDecay stepWeight slot))
     state.slots
   CostedWith.pure { state with slots := nextSlots }
-
-@[expose] def RealSwiftTdState.firstLoop {cfg : RealSwiftTdConfig} {dim : Nat}
-    (state : RealSwiftTdState cfg dim) (delta vDelta traceDecay : Binary32) :
-    RealSwiftTdState cfg dim :=
-  (state.firstLoopCosted delta vDelta traceDecay).val
-
-theorem RealSwiftTdState.firstLoop_slot {cfg : RealSwiftTdConfig} {dim : Nat}
-    (state : RealSwiftTdState cfg dim) (delta vDelta traceDecay : Binary32) (idx : Fin dim) :
-    (state.firstLoop delta vDelta traceDecay).slots.get idx =
-      firstLoopSlot cfg delta vDelta traceDecay (state.slots.get idx) := by
-  simp only [RealSwiftTdState.firstLoop, RealSwiftTdState.firstLoopCosted, CostedWith.bind_val,
-    CostedWith.mapVector_val, CostedWith.op_val, CostedWith.pure_val]
-  change (state.slots.map fun item => firstLoopSlot cfg delta vDelta traceDecay item)[idx.val] = _
-  rw [Vector.getElem_map]
-  rfl
 
 @[expose] def secondLoopSlot (cfg : RealSwiftTdConfig) (overshoot : Bool)
     (scale oneSubT : Binary32) (slot : Slot cfg) (phi : Binary32) : Slot cfg :=
@@ -636,11 +628,6 @@ theorem RealSwiftTdState.firstLoop_slot {cfg : RealSwiftTdConfig} {dim : Nat}
     CostedWith.op .secondElem (secondLoopSlot cfg overshoot scale oneSubT slot features[i])
   CostedWith.op .scalarOp ({ state with slots := nextSlots }, nextVDelta)
 
-@[expose] def RealSwiftTdState.secondLoop {cfg : RealSwiftTdConfig} {dim : Nat}
-    (state : RealSwiftTdState cfg dim) (features : Vector Binary32 dim) :
-    RealSwiftTdState cfg dim × Binary32 :=
-  (state.secondLoopCosted features).val
-
 @[expose] def RealSwiftTdState.clearTransientCosted {cfg : RealSwiftTdConfig} {dim : Nat}
     (state : RealSwiftTdState cfg dim) : CostedWith RealTdSite (RealSwiftTdState cfg dim) := do
   let cleared ← CostedWith.mapVector (fun slot => CostedWith.op .firstElem slot.clearTransient)
@@ -649,10 +636,6 @@ theorem RealSwiftTdState.firstLoop_slot {cfg : RealSwiftTdConfig} {dim : Nat}
     { slots := cleared
       vOld := ⟨.zero, cfg.valueBound.zeroLegal⟩
       vDelta := ⟨.zero, cfg.valueBound.zeroLegal⟩ }
-
-@[expose] def RealSwiftTdState.clearTransient {cfg : RealSwiftTdConfig} {dim : Nat}
-    (state : RealSwiftTdState cfg dim) : RealSwiftTdState cfg dim :=
-  state.clearTransientCosted.val
 
 @[expose] def RealSwiftTdState.beginTrajectoryCosted {cfg : RealSwiftTdConfig} {dim : Nat}
     (state : RealSwiftTdState cfg dim) (features : Vector Binary32 dim) :
@@ -665,20 +648,16 @@ theorem RealSwiftTdState.firstLoop_slot {cfg : RealSwiftTdConfig} {dim : Nat}
       vOld := Bounded32.projectSymmetric cfg.valueBound v
       vDelta := Bounded32.projectSymmetric cfg.valueBound vd }
 
-@[expose] def RealSwiftTdState.beginTrajectory {cfg : RealSwiftTdConfig} {dim : Nat}
-    (state : RealSwiftTdState cfg dim) (features : Vector Binary32 dim) :
-    RealSwiftTdState cfg dim :=
-  (state.beginTrajectoryCosted features).val
-
 @[expose] def RealSwiftTdState.stepCosted {cfg : RealSwiftTdConfig} {dim : Nat}
     (state : RealSwiftTdState cfg dim) (features : Vector Binary32 dim)
     (reward gamma targetProb behaviorProb : Binary32) (mode : TraceMode) :
     CostedWith RealTdSite (RealSwiftTdState cfg dim × RealTdStep) := do
   let v ← state.predictCosted features
   let delta ← CostedWith.op .scalarOp (tdError reward gamma v state.vOld.value)
+  let stepWeight ← CostedWith.op .traceCoeff (currentStepWeight mode targetProb behaviorProb)
   let coeff ← CostedWith.op .traceCoeff (traceCoeff mode cfg.lambda.value targetProb behaviorProb)
   let decay ← CostedWith.op .scalarOp ((Acorn.Poly.unitInterval.saturate gamma).mul coeff)
-  let afterFirst ← state.firstLoopCosted delta state.vDelta.value decay
+  let afterFirst ← state.firstLoopCosted delta state.vDelta.value decay stepWeight
   let afterSecondPair ← afterFirst.secondLoopCosted features
   let nextState : RealSwiftTdState cfg dim :=
     { afterSecondPair.1 with
@@ -691,13 +670,6 @@ theorem RealSwiftTdState.firstLoop_slot {cfg : RealSwiftTdConfig} {dim : Nat}
     (reward gamma targetProb behaviorProb : Binary32) (mode : TraceMode) :
     RealSwiftTdState cfg dim × RealTdStep :=
   (state.stepCosted features reward gamma targetProb behaviorProb mode).val
-
-theorem RealSwiftTdState.stepCosted_val {cfg : RealSwiftTdConfig} {dim : Nat}
-    (state : RealSwiftTdState cfg dim) (features : Vector Binary32 dim)
-    (reward gamma targetProb behaviorProb : Binary32) (mode : TraceMode) :
-    (state.stepCosted features reward gamma targetProb behaviorProb mode).val =
-      state.step features reward gamma targetProb behaviorProb mode :=
-  rfl
 
 structure ActionSelection (maxActions : Word.Count) where
   action : Fin maxActions.word.toNat
@@ -759,11 +731,6 @@ theorem legalActions_def {maxActions : Word.Count} (mask : Acorn.Poly.ActionMask
       let v := values.get a
       CostedWith.op .compare (if best.isNaN || best.less v then v else best))
     init legal
-
-@[expose] def maskedBest {maxActions : Word.Count}
-    (values : Vector Binary32 maxActions.word.toNat)
-    (mask : Acorn.Poly.ActionMask maxActions) : Binary32 :=
-  (maskedBestCosted values (legalActions mask)).val
 
 @[expose] def maskedCandidatesCosted {maxActions : Word.Count}
     (values : Vector Binary32 maxActions.word.toNat)
@@ -942,11 +909,6 @@ structure RealSarsaStep (maxActions : Word.Count) where
     CostedWith RealTdSite (Vector Binary32 maxActions.word.toNat) :=
   CostedWith.mapVector (fun head => head.predictCosted features) state.heads
 
-@[expose] def RealSwiftSarsaState.predictAll {cfg : RealSwiftSarsaConfig} {dim : Nat}
-    {maxActions : Word.Count} (state : RealSwiftSarsaState cfg dim maxActions)
-    (features : Vector Binary32 dim) : Vector Binary32 maxActions.word.toNat :=
-  (state.predictAllCosted features).val
-
 @[expose] def RealSwiftSarsaState.selectActionCosted {cfg : RealSwiftSarsaConfig} {dim : Nat}
     {maxActions : Word.Count} (state : RealSwiftSarsaState cfg dim maxActions)
     (features : Vector Binary32 dim) (mask : Acorn.Poly.ActionMask maxActions)
@@ -992,7 +954,7 @@ structure RealSarsaStep (maxActions : Word.Count) where
     (traceCoeff cfg.traceMode cfg.td.lambda.value input.targetProb input.behaviorProb)
   let decay ← CostedWith.op .scalarOp ((Acorn.Poly.unitInterval.saturate input.gamma).mul coeff)
   let credited ← CostedWith.mapVector
-    (fun head => head.firstLoopCosted delta state.vDelta.value decay) state.heads
+    (fun head => head.firstLoopCosted delta state.vDelta.value decay .one) state.heads
   let secondPair ← (credited.get input.action).secondLoopCosted input.features
   let nextHeads := credited.set input.action.val secondPair.1 input.action.isLt
   let nextState : RealSwiftSarsaState cfg dim maxActions :=
@@ -1188,7 +1150,7 @@ theorem realSwiftSarsaFormat_maxBytes (cfg : RealSwiftSarsaConfig) (dim : Nat)
     Library.mapFinIdx.work (κ CostSite.visit) dim (κ .secondElem) + κ .scalarOp
 
 @[expose] def realSwiftTdStepWork (κ : CostsOf RealTdSite) (dim : Nat) : Nat :=
-  dotReduceWork κ dim + κ .scalarOp + κ .traceCoeff + κ .scalarOp +
+  dotReduceWork κ dim + κ .scalarOp + κ .traceCoeff + κ .traceCoeff + κ .scalarOp +
     firstLoopWork κ dim + secondLoopWork κ dim + κ .scalarOp
 
 theorem streamingTraceStepCosted_within {dim : Nat} (κ : CostsOf RealTdSite)
@@ -1221,13 +1183,13 @@ theorem RealSwiftTdState.predictCosted_within {cfg : RealSwiftTdConfig} {dim : N
 
 theorem RealSwiftTdState.firstLoopCosted_within {cfg : RealSwiftTdConfig} {dim : Nat}
     (κ : CostsOf RealTdSite) (state : RealSwiftTdState cfg dim)
-    (delta vDelta traceDecay : Binary32) :
-    (state.firstLoopCosted delta vDelta traceDecay).Within κ (firstLoopWork κ dim) := by
+    (delta vDelta traceDecay stepWeight : Binary32) :
+    (state.firstLoopCosted delta vDelta traceDecay stepWeight).Within κ (firstLoopWork κ dim) := by
   unfold firstLoopCosted firstLoopWork
   have hMap := CostedWith.mapVector_within (κ := κ) (bound := κ .firstElem)
     (items := state.slots)
     (operation := fun slot =>
-      CostedWith.op .firstElem (firstLoopSlot cfg delta vDelta traceDecay slot))
+      CostedWith.op .firstElem (firstLoopSlot cfg delta vDelta traceDecay stepWeight slot))
     (fun _ _ => CostedWith.op_within .firstElem _ κ)
   refine (CostedWith.bind_within_all hMap fun _ => CostedWith.pure_within _ κ).mono
     (Nat.le_of_eq (Nat.add_zero _))
@@ -1255,8 +1217,9 @@ theorem RealSwiftTdState.stepCosted_within {cfg : RealSwiftTdConfig} {dim : Nat}
   refine (CostedWith.bind_within_all (state.predictCosted_within κ features) fun _ =>
     CostedWith.bind_within_all (CostedWith.op_within .scalarOp _ κ) fun _ =>
     CostedWith.bind_within_all (CostedWith.op_within .traceCoeff _ κ) fun _ =>
+    CostedWith.bind_within_all (CostedWith.op_within .traceCoeff _ κ) fun _ =>
     CostedWith.bind_within_all (CostedWith.op_within .scalarOp _ κ) fun _ =>
-    CostedWith.bind_within_all (state.firstLoopCosted_within κ _ _ _) fun afterFirst =>
+    CostedWith.bind_within_all (state.firstLoopCosted_within κ _ _ _ _) fun afterFirst =>
     CostedWith.bind_within_all (afterFirst.secondLoopCosted_within κ features) fun _ =>
     CostedWith.op_within .scalarOp _ κ).mono (by omega)
 
@@ -1264,7 +1227,7 @@ theorem RealSwiftTdState.stepCosted_unit_linear {cfg : RealSwiftTdConfig} {dim :
     (state : RealSwiftTdState cfg dim) (features : Vector Binary32 dim)
     (reward gamma targetProb behaviorProb : Binary32) (mode : TraceMode) :
     (state.stepCosted features reward gamma targetProb behaviorProb mode).Within (fun _ => 1)
-      (16 * dim + 19) := by
+      (16 * dim + 20) := by
   refine (state.stepCosted_within (fun _ => 1)
     features reward gamma targetProb behaviorProb mode).mono ?_
   simp only [realSwiftTdStepWork, dotReduceWork, firstLoopWork, secondLoopWork,
