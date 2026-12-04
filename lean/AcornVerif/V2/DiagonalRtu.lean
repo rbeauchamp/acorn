@@ -1561,11 +1561,39 @@ theorem nonLinearStep_work_linear (act : RecurrentActivation) {units inputDim : 
       (13 + 36 * units + 14 * (units * inputDim)) :=
   CostedWith.Within.mono (nonLinearStepCosted_within act params state x (fun _ => 1))
     (nonLinearStepWork_unit_bound units inputDim)
+theorem linearBackward_dx_trace_independent {units inputDim : Nat}
+    (act : PostActivation) (params : Params units inputDim)
+    (s1 s2 : LinearState units inputDim) (dy1 dy2 : Vector Binary32 units)
+    (hh1 : s1.h1 = s2.h1) (hh2 : s1.h2 = s2.h2) :
+    (linearBackward act params s1 dy1 dy2).2.dxInstantaneous =
+      (linearBackward act params s2 dy1 dy2).2.dxInstantaneous := by
+  unfold linearBackward linearBackwardCosted
+  simp only [CostedWith.bind_val, CostedWith.pure_val]
+  rw [hh1, hh2]
+theorem nonLinearBackward_dx_trace_independent {units inputDim : Nat}
+    (params : Params units inputDim) (s1 s2 : NonLinearState units inputDim)
+    (stepOut : NonLinearStepOutput units) (dy1 dy2 : Vector Binary32 units) :
+    (nonLinearBackward params s1 stepOut dy1 dy2).2.dxInstantaneous =
+      (nonLinearBackward params s2 stepOut dy1 dy2).2.dxInstantaneous := by
+  unfold nonLinearBackward nonLinearBackwardCosted
+  simp only [CostedWith.bind_val, CostedWith.pure_val]
 theorem spatialTemporalBoundary_enforced {units inputDim : Nat}
     (act : PostActivation) (params : Params units inputDim)
-    (state : LinearState units inputDim) (dy1 dy2 : Vector Binary32 units) :
-    let boundary := (linearBackward act params state dy1 dy2).2
-    boundary.stopGradientOnPrevState = true ∧ boundary.temporalCreditToInput = false :=
-  ⟨(linearBackward act params state dy1 dy2).2.stopGradientEnforced,
-    (linearBackward act params state dy1 dy2).2.instantaneousOnly⟩
+    (s1 s2 : LinearState units inputDim) (nl1 nl2 : NonLinearState units inputDim)
+    (stepOut : NonLinearStepOutput units) (dy1 dy2 : Vector Binary32 units) :
+    let lb := (linearBackward act params s1 dy1 dy2).2
+    let nlb := (nonLinearBackward params nl1 stepOut dy1 dy2).2
+    lb.stopGradientOnPrevState = true ∧ lb.temporalCreditToInput = false ∧
+      nlb.stopGradientOnPrevState = true ∧ nlb.temporalCreditToInput = false ∧
+      (s1.h1 = s2.h1 → s1.h2 = s2.h2 →
+        (linearBackward act params s1 dy1 dy2).2.dxInstantaneous =
+          (linearBackward act params s2 dy1 dy2).2.dxInstantaneous) ∧
+      (nonLinearBackward params nl1 stepOut dy1 dy2).2.dxInstantaneous =
+        (nonLinearBackward params nl2 stepOut dy1 dy2).2.dxInstantaneous :=
+  ⟨(linearBackward act params s1 dy1 dy2).2.stopGradientEnforced,
+   (linearBackward act params s1 dy1 dy2).2.instantaneousOnly,
+   (nonLinearBackward params nl1 stepOut dy1 dy2).2.stopGradientEnforced,
+   (nonLinearBackward params nl1 stepOut dy1 dy2).2.instantaneousOnly,
+   fun hh1 hh2 => linearBackward_dx_trace_independent act params s1 s2 dy1 dy2 hh1 hh2,
+   nonLinearBackward_dx_trace_independent params nl1 nl2 stepOut dy1 dy2⟩
 end AcornVerif.V2.DiagonalRtu

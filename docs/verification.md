@@ -2453,7 +2453,9 @@ releases exclusively over Acorn's public binary wire protocol:
   maps the full Microduck sensor reading (15 joint positions, optional 15 joint speeds,
   3-axis gravity and gyro, height, policy, fallen/limp/limit flags, optional gain, optional
   64-cell depth grid, and timestamps) into `Acorn.Poly.StructuredObs` / `Acorn.Poly.PolyPercept`
-  with exact action bijection (`Acorn.Host.microduckAction_roundtrip`,
+  (carrying full injectivity in `Acorn.Poly.StructuredObs.tokens`, with `Acorn.Poly.StructuredObs.scalars`
+  omitting policy, timestamps, and non-status-5 depth cells, and available actions currently set to
+  `Acorn.Poly.ActionMask.all`) with exact action bijection (`Acorn.Host.microduckAction_roundtrip`,
   `Acorn.Host.microduckAction_poly_roundtrip`) and non-blind injectivity over 64-bit
   timestamps (`Acorn.Host.Microduck.Reading.StampsFit` / `Acorn.Host.BoundedMicroduckReading`:
   `Acorn.Host.microduckAdapter_injective`, `Acorn.Host.microduckBoundedAdapter_injective`,
@@ -2466,14 +2468,19 @@ releases exclusively over Acorn's public binary wire protocol:
   [PAR-22](prior-art-review.md#par-22--compact-continual-trunk)),
   `AcornPrimitives.DiagonalRtu` (linear and nonlinear complex-polar diagonal RTU with
   Cauchy-Riemann `2nd` online RTRL, Elelimy et al. Eq. 33 erratum repair, strict spectral
-  contraction `r ≤ 1 - 1e-4`, and Appendix E.6 instantaneous spatial-temporal boundary;
+  contraction `r ≤ 1 - 1e-4` with finite `UnitDynamics.dgammaDNuLog`, and Appendix E.6
+  instantaneous spatial-temporal boundary with extensional trace-independence of
+  `SpatialTemporalBoundary.dxInstantaneous` on both `Acorn.DiagonalRtu.linearBackward` and
+  `Acorn.DiagonalRtu.nonLinearBackward`;
   [PAR-23](prior-art-review.md#par-23--diagonal-real-time-recurrent-units)),
-  `AcornPrimitives.LatentActionModel` (exclusive `OptionTrack` state machine, streaming
-  *Retrace(λ)*/*TreeBackup(λ)* trace weights, and acyclic compositional GVF DAGs), and
+  `AcornPrimitives.LatentActionModel` (type-level mutually exclusive `OptionTrack` state
+  representation for Layer-2 dispatch, streaming *Retrace(λ)*/*TreeBackup(λ)* trace weights,
+  and acyclic compositional GVF DAGs), and
   `AcornPrimitives.AmortizedPlanner` (unconditional positive-budget Dyna planning backups
-  whose Layer-1 planning harness `AcornVerif.V2.ModelPlanWorlds.coupledPlannerAgent`
-  satisfies seven of the eight `OneStream` clauses, leaving `OneStream.boundedMemory` open
-  for Layer-2 assembly;
+  whose Layer-1 planning harness `AcornVerif.V2.ModelPlanWorlds.coupledPlannerLearner` /
+  `AcornVerif.V2.ModelPlanWorlds.coupledPlannerAgent` satisfies seven of the eight `OneStream`
+  clauses, leaving `OneStream.boundedMemory` open for Layer-2 assembly, using trivial identity
+  resume, and keeping action selection decoupled in `Acorn.V2.AmortizedPlanner.choose`;
   [PAR-24](prior-art-review.md#par-24--latent-models-gvf-dags-and-amortized-planning)) —
   are proved in `AcornVerif.V2.RealSwiftTd`, `AcornVerif.V2.CompactTrunk`,
   `AcornVerif.V2.DiagonalRtu`, and `AcornVerif.V2.ModelPlanWorlds`, bundled into the live
@@ -2487,7 +2494,12 @@ releases exclusively over Acorn's public binary wire protocol:
   audited under `native-audit` (396 reviewed call routes and calibrated `acorn-primitives`
   `PackageBudget` ceilings of `288` max fn IR ops, `24` max fn heap objects, `1,024` max fn
   heap bytes, `12` max fn closures, `40,000` total IR ops, `1,600` total heap objects, and
-  `45,056` total heap bytes in `lean/AcornTools/Native/RuntimeResources.lean`).
+  `45,056` total heap bytes in `lean/AcornTools/Native/RuntimeResources.lean`). Note that
+  `AcornPrimitives.RealSwiftTd` and `AcornPrimitives.CompactTrunk` certify tagged
+  `Acorn.Checkpoint.EnvelopeSpec` checkpoints, whereas `AcornPrimitives.DiagonalRtu` and
+  `AcornPrimitives.LatentActionModel` certify raw `Format.Exact` checkpoints (and
+  `plannerStateEnvelope_certified` applies generically only where payload size fits within
+  `EnvelopeSpec`, which exceeds 2³² bytes at the maximum legal `ModelConfig`).
 - **Compile-time capability-locked binary pipe transport and entry point:**
   `Acorn.Host.Wire.Transport` (`lean/Acorn/Host/Wire/Transport.lean`) and
   `Entry.WireAgent` (`lean/Entry/WireAgent.lean`, executable `wire-agent`)

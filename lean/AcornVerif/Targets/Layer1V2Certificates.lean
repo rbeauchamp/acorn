@@ -179,6 +179,7 @@ def DiagonalRtuSlice3Certified : Prop :=
   (∀ (nuLog : Acorn.DiagonalRtu.NuLogParam) (thetaLog : Acorn.DiagonalRtu.ThetaLogParam),
       let dyn := Acorn.DiagonalRtu.UnitDynamics.compute nuLog thetaLog
       dyn.r.Finite ∧ dyn.g.Finite ∧ dyn.phi.Finite ∧ dyn.gamma.Finite ∧
+        dyn.dgammaDNuLog.Finite ∧
         0 < numerical64 dyn.r ∧ numerical64 dyn.r ≤ 1 - 1 / 10000 ∧
         (numerical64 dyn.g : ℝ) ^ 2 + (numerical64 dyn.phi : ℝ) ^ 2 ≤
           (1 - 1 / 10000 : ℝ) ^ 2 ∧
@@ -204,10 +205,19 @@ def DiagonalRtuSlice3Certified : Prop :=
         (13 + 36 * units + 14 * (units * inputDim))) ∧
   (∀ (units inputDim : Nat) (act : Acorn.DiagonalRtu.PostActivation)
       (params : Acorn.DiagonalRtu.Params units inputDim)
-      (state : Acorn.DiagonalRtu.LinearState units inputDim)
+      (s1 s2 : Acorn.DiagonalRtu.LinearState units inputDim)
+      (nl1 nl2 : Acorn.DiagonalRtu.NonLinearState units inputDim)
+      (stepOut : Acorn.DiagonalRtu.NonLinearStepOutput units)
       (dy1 dy2 : Vector Binary32 units),
-      let boundary := (Acorn.DiagonalRtu.linearBackward act params state dy1 dy2).2
-      boundary.stopGradientOnPrevState = true ∧ boundary.temporalCreditToInput = false)
+      let lb := (Acorn.DiagonalRtu.linearBackward act params s1 dy1 dy2).2
+      let nlb := (Acorn.DiagonalRtu.nonLinearBackward params nl1 stepOut dy1 dy2).2
+      lb.stopGradientOnPrevState = true ∧ lb.temporalCreditToInput = false ∧
+        nlb.stopGradientOnPrevState = true ∧ nlb.temporalCreditToInput = false ∧
+        (s1.h1 = s2.h1 → s1.h2 = s2.h2 →
+          (Acorn.DiagonalRtu.linearBackward act params s1 dy1 dy2).2.dxInstantaneous =
+            (Acorn.DiagonalRtu.linearBackward act params s2 dy1 dy2).2.dxInstantaneous) ∧
+        (Acorn.DiagonalRtu.nonLinearBackward params nl1 stepOut dy1 dy2).2.dxInstantaneous =
+          (Acorn.DiagonalRtu.nonLinearBackward params nl2 stepOut dy1 dy2).2.dxInstantaneous)
 
 theorem diagonalRtu_slice3_certified : DiagonalRtuSlice3Certified :=
   ⟨AcornVerif.V2.DiagonalRtu.cos_sin_32_error,
@@ -215,6 +225,7 @@ theorem diagonalRtu_slice3_certified : DiagonalRtuSlice3Certified :=
    fun nuLog thetaLog =>
      let h := AcornVerif.V2.DiagonalRtu.unitDynamics_finite_and_contractive nuLog thetaLog
      ⟨h.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.1,
+      h.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
       h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
       h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
       h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2⟩,
@@ -226,8 +237,9 @@ theorem diagonalRtu_slice3_certified : DiagonalRtuSlice3Certified :=
      AcornVerif.V2.DiagonalRtu.linearStep_work_linear act params state x,
    fun act _ _ params state x =>
      AcornVerif.V2.DiagonalRtu.nonLinearStep_work_linear act params state x,
-   fun _ _ act params state dy1 dy2 =>
-     AcornVerif.V2.DiagonalRtu.spatialTemporalBoundary_enforced act params state dy1 dy2⟩
+   fun _ _ act params s1 s2 nl1 nl2 stepOut dy1 dy2 =>
+     AcornVerif.V2.DiagonalRtu.spatialTemporalBoundary_enforced
+       act params s1 s2 nl1 nl2 stepOut dy1 dy2⟩
 
 theorem diagonalRtu_layer1_linked (x32 : Binary32) (hxFin : x32.Finite)
     (hxBd : |(numerical32 x32 : ℝ)| ≤ 32768)
