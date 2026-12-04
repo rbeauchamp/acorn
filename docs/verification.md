@@ -1260,16 +1260,17 @@ of executing modules and leaving `lean/AcornVerif/Intent/OwnersLog.lean` untouch
 execution check verifies compiled-IR reachability of `Acorn.Host.World.dayPhase`
 from `main` in both `acorn-core` and `world-native` and of `Acorn.V2.Agent.v2WireFactory`
 from `main` in `wire-agent`, while the remaining selected
-executables—16 of the 18 non-deferred executables in hot `./scripts/gate.sh` (the
+executables—15 of the 18 non-deferred executables in hot `./scripts/gate.sh` (the
 eight non-deferred gate tools derived via `AcornModuleInventory.isToolingModule`
-plus eight reviewed non-deliverable core drivers) and 20 of all 22 Lake
+plus seven reviewed non-deliverable core drivers) and 19 of all 22 Lake
 executables under `--all-executables` in `./scripts/verify-host-apps.sh` (all ten
-gate tools plus ten reviewed non-deliverable drivers including `acorn-viewer`
+gate tools plus nine reviewed non-deliverable drivers including `acorn-viewer`
 and `microduck-host`)—are explicitly listed in the closed exemption allowlist of
 `lean/AcornTools/Intent.lean`. That the modules and executables Lake lists are all
-those of the package, and that `AcornVerif.Intent.Implementations.dayView` and the
+those of the package, and that `AcornVerif.Intent.Implementations.dayView`,
+`AcornVerif.Intent.Implementations.frame2View`, and the
 compiler faithfully reflect executing behaviour, are trusted; implementation
-correspondence and compiled-IR reachability for the four awaiting deliverables
+correspondence and compiled-IR reachability for the three awaiting deliverables
 remain unchecked until their proofs land. Each check runs under a
 `2,000,000` heartbeat budget in Lean's unit
 of a thousand (ten times Lean's `200,000` per-declaration default) because
