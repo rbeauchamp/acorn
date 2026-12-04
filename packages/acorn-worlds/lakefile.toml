@@ -42,6 +42,7 @@ globs = [
   "AcornWorlds.Microduck.Decimal",
   "AcornWorlds.Microduck.Sensing",
   "AcornWorlds.Microduck.Wire",
+  "AcornWorlds.MicroduckAdapter",
   "AcornWorlds.Observation",
   "AcornWorlds.Task",
   "AcornWorlds.Terrain",
