@@ -1499,8 +1499,15 @@ the required status check context named gate:
    SLSA Provenance v1 signed by `.github/workflows/publish-ci-packages.yml` on
    `refs/heads/main`, strictly excluding the pull request's reverse-import
    dirty cone and `NativeApp.Build`'s reverse-import closure and stripping
-   native provenance files, or skipping on `DIRTY=ALL`),
-   `./scripts/ci-packages.sh provision-no-comments`, and
+   native provenance files, or skipping on `DIRTY=ALL`; when an existing
+   allowlisted local package's `lakefile.toml` under `packages/` changes only
+   literal module entries in its library globs list while every other field
+   parses identically under a strict closed-subset TOML check, only the added
+   or removed glob modules and their reverse-import closure enter the dirty
+   cone and that package's cached `lakefile.olean` files are cleared so Lake
+   re-evaluates the manifest, whereas any non-globs edit, new or removed
+   package manifest, wildcard glob, or parse anomaly fails closed to
+   `DIRTY=ALL`), `./scripts/ci-packages.sh provision-no-comments`, and
    `./scripts/shellcheck.sh provision` across disjoint workspace paths. It then
    runs `./scripts/gate.sh provision` to verify or build any remaining pinned
    dependencies (using a cone-aware check of the five tool targets including
@@ -1638,12 +1645,16 @@ Regula shard 600 seconds, lean-intent 180 seconds, frame check 120 seconds,
 owners' log check 60 seconds, `no-comments` shard 300 seconds), and each job
 carries an explicit `timeout-minutes` ceiling (20 minutes for Phase 1, 10
 minutes for each Phase 2 job, and 5 minutes for Phase 3). Phase 1 records its
-UTC start epoch, completion epoch, attempt number, and warm-cache
-classification (true only
-when both `acorn-mathlib-cone` and `acorn-main-base` restore with
-`DIRTY != ALL`, and false on any cold, lockfile, or `DIRTY=ALL` build), and
-emits GitHub Actions `::warning::` budget annotations when provisioning exceeds
-8 minutes or verification stages 1 and 2 combined exceed 6 minutes. On every
+UTC start epoch, completion epoch, attempt number, Mathlib-cone restoration
+status, and warm-cache classification (true whenever `acorn-main-base` restores
+with `DIRTY != ALL`, decoupled from whether `acorn-mathlib-cone` hit so stale
+pin drift cannot silently disarm the warm compute ceiling, and false on any
+cold, lockfile, or `DIRTY=ALL` build). Whenever a pull request misses
+`acorn-mathlib-cone` even though its Mathlib cone key matches the pull request
+base branch, Phase 1 emits an explicit `::warning::` annotation flagging a
+stale `lean/ci-packages.pin`, alongside GitHub Actions `::warning::` budget
+annotations when provisioning exceeds 8 minutes or verification stages 1 and 2
+combined exceed 6 minutes. On every
 run, the Phase 3 gate job prints a consolidated timing line, writes a 3-phase
 compute and provisioning/setup timing table to `$GITHUB_STEP_SUMMARY` when set
 to a non-symlink regular file path (failing a passing gate if writing that
