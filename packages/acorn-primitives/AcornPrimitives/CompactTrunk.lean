@@ -39,8 +39,6 @@ instance : CostSite TrunkSite where
 
 @[expose] def abs32 (x : Binary32) : Binary32 := ⟨x.bits &&& 0x7fffffff⟩
 
-@[expose] def abs64 (x : Binary64) : Binary64 := ⟨x.bits &&& 0x7fffffffffffffff⟩
-
 @[expose] def zero64 : Binary64 := ⟨0⟩
 
 @[expose] def one64 : Binary64 := ⟨0x3ff0000000000000⟩
@@ -215,6 +213,7 @@ structure TrunkState (shape : Shape) where
   age : Vector UInt64 shape.hiddenDim
   replacementAcc : UnitRate32
   rng : Rng.Xoshiro256
+  rngNonzero : rng ≠ .zero
   deriving DecidableEq
 
 structure ForwardCache (shape : Shape) where
@@ -376,14 +375,15 @@ def TrunkState.initial (shape : Shape) (scale : InitScale32) (seed : UInt64) :
     utility := Vector.replicate shape.hiddenDim zeroUtility
     age := Vector.replicate shape.hiddenDim 0
     replacementAcc := zeroUnitRate
-    rng := drawn.2 }
+    rng := drawn.2
+    rngNonzero := by
+      dsimp only [drawn]
+      rw [drawMatrixRows_rng]
+      exact Rng.advance_nonzero _ _ (Rng.seed_nonzero seed) }
 
 theorem TrunkState.initial_rng_nonzero (shape : Shape) (scale : InitScale32) (seed : UInt64) :
-    (TrunkState.initial shape scale seed).rng ≠ .zero := by
-  unfold TrunkState.initial
-  dsimp only
-  rw [drawMatrixRows_rng]
-  exact Rng.advance_nonzero _ _ (Rng.seed_nonzero seed)
+    (TrunkState.initial shape scale seed).rng ≠ .zero :=
+  (TrunkState.initial shape scale seed).rngNonzero
 
 @[expose] def rmsSumSq64Step (acc : Binary64) (x : Binary32) : Binary64 :=
   let w := Conversion.widen x
@@ -594,7 +594,7 @@ theorem tracesL1Costed_val {shape : Shape}
 
 def replaceUnitCosted {shape : Shape} (state : TrunkState shape) (unit : Fin shape.hiddenDim)
     (scale : InitScale32) : CostedWith TrunkSite (TrunkState shape) :=
-  CostedWith.bind (drawWeightsCosted scale shape.inputDim state.rng) fun drawn =>
+  CostedWith.bind (CostedWith.attach (drawWeightsCosted scale shape.inputDim state.rng)) fun drawn =>
     CostedWith.bind
       (CostedWith.ofFn fun k : Fin shape.outputDim =>
         CostedWith.op .cbpReplace (state.wOut[k].set unit.val zeroWeight unit.isLt))
@@ -606,7 +606,7 @@ def replaceUnitCosted {shape : Shape} (state : TrunkState shape) (unit : Fin sha
             CostedWith.bind (CostedWith.replicate shape.inputDim zeroWeight) fun zeroRow =>
               CostedWith.op .cbpReplace
                 { state with
-                  wIn := state.wIn.set unit.val drawn.1 unit.isLt
+                  wIn := state.wIn.set unit.val drawn.val.1 unit.isLt
                   bHidden := state.bHidden.set unit.val zeroWeight unit.isLt
                   wOut := newWOut
                   eIn := state.eIn.set unit.val zeroRow unit.isLt
@@ -614,7 +614,12 @@ def replaceUnitCosted {shape : Shape} (state : TrunkState shape) (unit : Fin sha
                   eOut := newEOut
                   utility := state.utility.set unit.val zeroUtility unit.isLt
                   age := state.age.set unit.val 0 unit.isLt
-                  rng := drawn.2 }
+                  rng := drawn.val.2
+                  rngNonzero := by
+                    have hEq : drawn.val = drawWeights scale shape.inputDim state.rng :=
+                      drawn.property
+                    rw [hEq, drawWeights_rng]
+                    exact Rng.advance_nonzero shape.inputDim state.rng state.rngNonzero }
 
 @[expose] def replaceUnit {shape : Shape} (state : TrunkState shape) (unit : Fin shape.hiddenDim)
     (scale : InitScale32) : TrunkState shape :=
@@ -628,13 +633,18 @@ def replaceUnitCosted {shape : Shape} (state : TrunkState shape) (unit : Fin sha
     eOut := Vector.ofFn fun k => state.eOut[k].set unit.val zeroWeight unit.isLt
     utility := state.utility.set unit.val zeroUtility unit.isLt
     age := state.age.set unit.val 0 unit.isLt
-    rng := drawn.2 }
+    rng := drawn.2
+    rngNonzero := by
+      dsimp only [drawn]
+      rw [drawWeights_rng]
+      exact Rng.advance_nonzero shape.inputDim state.rng state.rngNonzero }
 
 theorem replaceUnitCosted_val {shape : Shape} (state : TrunkState shape)
     (unit : Fin shape.hiddenDim) (scale : InitScale32) :
     (replaceUnitCosted state unit scale).val = replaceUnit state unit scale := by
   simp only [replaceUnitCosted, replaceUnit, drawWeights, ← CostedWith.bind_eq,
-    CostedWith.bind_val, CostedWith.ofFn_val, CostedWith.op_val, CostedWith.replicate_val]
+    CostedWith.bind_val, CostedWith.attach_val, CostedWith.ofFn_val, CostedWith.op_val,
+    CostedWith.replicate_val]
 
 @[expose] def betterMatureCandidate {n : Nat} (threshold : UInt64)
     (utility : Vector Utility32 n) (age : Vector UInt64 n)
@@ -903,6 +913,25 @@ theorem step_eq_stepCosted_val {shape : Shape} (config : Config) (state : TrunkS
       (stepCosted config state x outputGrad tdError).val := by
   rfl
 
+theorem step_output_eq {shape : Shape} (config : Config) (state : TrunkState shape)
+    (x : Vector Binary32 shape.inputDim) (outputGrad : Vector Binary32 shape.outputDim)
+    (tdError : Binary32) :
+    let res := step config state x outputGrad tdError
+    let cache := forwardWithCache config state x
+    res.1.output = cache.output ∧ res.1.hidden = cache.hidden ∧
+      ∃ (eIn1 : Vector (Vector Weight32 shape.inputDim) shape.hiddenDim)
+        (eBias1 : Vector Weight32 shape.hiddenDim)
+        (eOut1 : Vector (Vector Weight32 shape.hiddenDim) shape.outputDim)
+        (eOutBias1 : Vector Weight32 shape.outputDim),
+        res.1.alphaEff =
+          obgdEffectiveStep config.stepSize config.obgdKappa tdError
+            (tracesL1 eIn1 eBias1 eOut1 eOutBias1) := by
+  dsimp only
+  unfold step stepCosted
+  simp only [← CostedWith.bind_eq, CostedWith.bind_val, forwardWithCacheCosted_val,
+    CostedWith.ofFn_val, CostedWith.op_val, tracesL1Costed_val]
+  exact ⟨trivial, trivial, _, _, _, _, rfl⟩
+
 @[expose] def rmsSumSqWork (d : Nat) (κ : CostsOf TrunkSite) : Nat :=
   Library.finRange.control (κ .visit) d + Library.foldl.work (κ .visit) d (κ .rmsTerm)
 
@@ -995,7 +1024,8 @@ theorem replaceUnitCosted_within {shape : Shape} (state : TrunkState shape)
     (unit : Fin shape.hiddenDim) (scale : InitScale32) (κ : CostsOf TrunkSite) :
     (replaceUnitCosted state unit scale).Within κ (replaceUnitWork shape κ) := by
   unfold replaceUnitCosted replaceUnitWork
-  refine bind_within' (drawWeightsCosted_within scale shape.inputDim state.rng κ) ?_
+  refine bind_within'
+    (CostedWith.attach_within (drawWeightsCosted_within scale shape.inputDim state.rng κ)) ?_
   refine bind_within'
     (CostedWith.ofFn_within (fun _ => CostedWith.op_within .cbpReplace _ κ)) ?_
   refine bind_within'
@@ -1159,14 +1189,53 @@ def bounded32Format_boundedExact (range : Interval32) :
     (fun value => Bounded32.admit_self value)
     (fun raw value admitted => (Bounded32.admit_exact range raw value admitted).1)
 
-@[expose] def xoshiroFormat : Checkpoint.Format Rng.Xoshiro256 :=
+@[expose] def xoshiroNonZero (rng : Rng.Xoshiro256) : Bool :=
+  (rng.s0 ||| rng.s1 ||| rng.s2 ||| rng.s3) != 0
+
+private theorem u64_or_eq_zero_iff (a b : UInt64) : a ||| b = 0 ↔ a = 0 ∧ b = 0 := by
+  constructor
+  · intro h
+    have hBit : ∀ (i : Nat) (_ : i < 64),
+      (a.toBitVec.getLsbD i || b.toBitVec.getLsbD i) = false := by
+      intro i _
+      have h0 := congrArg (fun u : UInt64 => u.toBitVec.getLsbD i) h
+      simpa [UInt64.toBitVec_or, BitVec.getLsbD_or] using h0
+    constructor
+    · apply UInt64.toBitVec_inj.mp; apply BitVec.eq_of_getLsbD_eq; intro i hi
+      have hb := Bool.or_eq_false_iff.mp (hBit i hi)
+      simpa using hb.1
+    · apply UInt64.toBitVec_inj.mp; apply BitVec.eq_of_getLsbD_eq; intro i hi
+      have hb := Bool.or_eq_false_iff.mp (hBit i hi)
+      simpa using hb.2
+  · rintro ⟨rfl, rfl⟩; decide
+
+theorem xoshiroNonZero_iff (rng : Rng.Xoshiro256) : xoshiroNonZero rng = true ↔ rng ≠ .zero := by
+  rcases rng with ⟨s0, s1, s2, s3⟩
+  simp only [xoshiroNonZero, bne_iff_ne, ne_eq, Rng.Xoshiro256.zero, Rng.Xoshiro256.mk.injEq]
+  constructor
+  · intro hNe hEq
+    exact hNe (by rw [hEq.1, hEq.2.1, hEq.2.2.1, hEq.2.2.2]; decide)
+  · intro hNe hOr
+    have h0 := (u64_or_eq_zero_iff _ _).mp hOr
+    have h1 := (u64_or_eq_zero_iff _ _).mp h0.1
+    have h2 := (u64_or_eq_zero_iff _ _).mp h1.1
+    exact hNe ⟨h2.1, h2.2, h1.2, h0.2⟩
+
+abbrev NonZeroXoshiro := { rng : Rng.Xoshiro256 // rng ≠ .zero }
+
+@[expose] def admitNonZeroXoshiro (rng : Rng.Xoshiro256) : Option NonZeroXoshiro :=
+  if h : xoshiroNonZero rng = true then
+    some ⟨rng, (xoshiroNonZero_iff rng).mp h⟩
+  else none
+
+@[expose] def xoshiroRawFormat : Checkpoint.Format Rng.Xoshiro256 :=
   (Checkpoint.u64Codec.format.pair
     (Checkpoint.u64Codec.format.pair
       (Checkpoint.u64Codec.format.pair Checkpoint.u64Codec.format))).map
     (fun raw => ⟨raw.1, raw.2.1, raw.2.2.1, raw.2.2.2⟩)
     (fun rng => (rng.s0, (rng.s1, (rng.s2, rng.s3))))
 
-def xoshiroFormat_boundedExact : xoshiroFormat.BoundedExact :=
+def xoshiroRawFormat_boundedExact : xoshiroRawFormat.BoundedExact :=
   Checkpoint.Format.map_boundedExact
     (Checkpoint.Format.pair_boundedExact
       (Checkpoint.Format.ofCodecBounded Checkpoint.u64Codec_boundedCanonical)
@@ -1177,6 +1246,22 @@ def xoshiroFormat_boundedExact : xoshiroFormat.BoundedExact :=
           (Checkpoint.Format.ofCodecBounded Checkpoint.u64Codec_boundedCanonical))))
     (fun rng => by cases rng; rfl)
     (fun raw => by rcases raw with ⟨s0, s1, s2, s3⟩; rfl)
+
+@[expose] def xoshiroFormat : Checkpoint.Format NonZeroXoshiro :=
+  xoshiroRawFormat.filterMap admitNonZeroXoshiro Subtype.val
+
+def xoshiroFormat_boundedExact : xoshiroFormat.BoundedExact :=
+  Checkpoint.Format.filterMap_boundedExact xoshiroRawFormat_boundedExact
+    (fun value => by
+      unfold admitNonZeroXoshiro
+      have hNz : xoshiroNonZero value.val = true :=
+        (xoshiroNonZero_iff value.val).mpr value.property
+      simp [hNz])
+    (fun raw value built => by
+      unfold admitNonZeroXoshiro at built
+      split at built
+      · cases built; rfl
+      · contradiction)
 
 @[expose] def matrixFormat {α : Type} (elem : Checkpoint.Format α) (rows cols : Nat) :
     Checkpoint.Format (Vector (Vector α cols) rows) :=
@@ -1205,36 +1290,31 @@ def utilityFormat_boundedExact : utilityFormat.BoundedExact :=
 def unitRateFormat_boundedExact : unitRateFormat.BoundedExact :=
   bounded32Format_boundedExact unitRange
 
-@[expose] def trunkStateFormat (shape : Shape) : Checkpoint.Format (TrunkState shape) :=
+abbrev TrunkStateBody (shape : Shape) :=
+  Vector (Vector Weight32 shape.inputDim) shape.hiddenDim ×
+    (Vector Weight32 shape.hiddenDim ×
+      (Vector (Vector Weight32 shape.hiddenDim) shape.outputDim ×
+        (Vector Weight32 shape.outputDim ×
+          (Vector (Vector Weight32 shape.inputDim) shape.hiddenDim ×
+            (Vector Weight32 shape.hiddenDim ×
+              (Vector (Vector Weight32 shape.hiddenDim) shape.outputDim ×
+                (Vector Weight32 shape.outputDim ×
+                  (Vector Utility32 shape.hiddenDim ×
+                    (Vector UInt64 shape.hiddenDim × UnitRate32)))))))))
+
+@[expose] def trunkStateBodyFormat (shape : Shape) : Checkpoint.Format (TrunkStateBody shape) :=
   let matIn := matrixFormat weightFormat shape.hiddenDim shape.inputDim
   let vecH := weightFormat.vector shape.hiddenDim
   let matOut := matrixFormat weightFormat shape.outputDim shape.hiddenDim
   let vecO := weightFormat.vector shape.outputDim
   let vecU := utilityFormat.vector shape.hiddenDim
   let vecA := Checkpoint.u64Codec.format.vector shape.hiddenDim
-  (matIn.pair (vecH.pair (matOut.pair (vecO.pair
+  matIn.pair (vecH.pair (matOut.pair (vecO.pair
     (matIn.pair (vecH.pair (matOut.pair (vecO.pair
-      (vecU.pair (vecA.pair (unitRateFormat.pair xoshiroFormat))))))))))).map
-    (fun raw =>
-      { wIn := raw.1
-        bHidden := raw.2.1
-        wOut := raw.2.2.1
-        bOut := raw.2.2.2.1
-        eIn := raw.2.2.2.2.1
-        eBias := raw.2.2.2.2.2.1
-        eOut := raw.2.2.2.2.2.2.1
-        eOutBias := raw.2.2.2.2.2.2.2.1
-        utility := raw.2.2.2.2.2.2.2.2.1
-        age := raw.2.2.2.2.2.2.2.2.2.1
-        replacementAcc := raw.2.2.2.2.2.2.2.2.2.2.1
-        rng := raw.2.2.2.2.2.2.2.2.2.2.2 })
-    (fun state =>
-      (state.wIn, (state.bHidden, (state.wOut, (state.bOut,
-        (state.eIn, (state.eBias, (state.eOut, (state.eOutBias,
-          (state.utility, (state.age, (state.replacementAcc, state.rng))))))))))))
+      (vecU.pair (vecA.pair unitRateFormat)))))))))
 
-def trunkStateFormat_boundedExact (shape : Shape) :
-    (trunkStateFormat shape).BoundedExact :=
+def trunkStateBodyFormat_boundedExact (shape : Shape) :
+    (trunkStateBodyFormat shape).BoundedExact :=
   let matIn := matrixFormat_boundedExact weightFormat_boundedExact shape.hiddenDim shape.inputDim
   let vecH := Checkpoint.Format.vector_boundedExact weightFormat_boundedExact shape.hiddenDim
   let matOut := matrixFormat_boundedExact weightFormat_boundedExact shape.outputDim shape.hiddenDim
@@ -1242,22 +1322,49 @@ def trunkStateFormat_boundedExact (shape : Shape) :
   let vecU := Checkpoint.Format.vector_boundedExact utilityFormat_boundedExact shape.hiddenDim
   let vecA := Checkpoint.Format.vector_boundedExact
     (Checkpoint.Format.ofCodecBounded Checkpoint.u64Codec_boundedCanonical) shape.hiddenDim
+  Checkpoint.Format.pair_boundedExact matIn
+    (Checkpoint.Format.pair_boundedExact vecH
+      (Checkpoint.Format.pair_boundedExact matOut
+        (Checkpoint.Format.pair_boundedExact vecO
+          (Checkpoint.Format.pair_boundedExact matIn
+            (Checkpoint.Format.pair_boundedExact vecH
+              (Checkpoint.Format.pair_boundedExact matOut
+                (Checkpoint.Format.pair_boundedExact vecO
+                  (Checkpoint.Format.pair_boundedExact vecU
+                    (Checkpoint.Format.pair_boundedExact vecA
+                      unitRateFormat_boundedExact)))))))))
+
+@[expose] def trunkStateBody {shape : Shape} (state : TrunkState shape) : TrunkStateBody shape :=
+  (state.wIn, (state.bHidden, (state.wOut, (state.bOut,
+    (state.eIn, (state.eBias, (state.eOut, (state.eOutBias,
+      (state.utility, (state.age, state.replacementAcc))))))))))
+
+@[expose] def trunkStateFormat (shape : Shape) : Checkpoint.Format (TrunkState shape) :=
+  ((trunkStateBodyFormat shape).pair xoshiroFormat).map
+    (fun raw =>
+      { wIn := raw.1.1
+        bHidden := raw.1.2.1
+        wOut := raw.1.2.2.1
+        bOut := raw.1.2.2.2.1
+        eIn := raw.1.2.2.2.2.1
+        eBias := raw.1.2.2.2.2.2.1
+        eOut := raw.1.2.2.2.2.2.2.1
+        eOutBias := raw.1.2.2.2.2.2.2.2.1
+        utility := raw.1.2.2.2.2.2.2.2.2.1
+        age := raw.1.2.2.2.2.2.2.2.2.2.1
+        replacementAcc := raw.1.2.2.2.2.2.2.2.2.2.2
+        rng := raw.2.val
+        rngNonzero := raw.2.property })
+    (fun state => (trunkStateBody state, ⟨state.rng, state.rngNonzero⟩))
+
+def trunkStateFormat_boundedExact (shape : Shape) :
+    (trunkStateFormat shape).BoundedExact :=
   Checkpoint.Format.map_boundedExact
-    (Checkpoint.Format.pair_boundedExact matIn
-      (Checkpoint.Format.pair_boundedExact vecH
-        (Checkpoint.Format.pair_boundedExact matOut
-          (Checkpoint.Format.pair_boundedExact vecO
-            (Checkpoint.Format.pair_boundedExact matIn
-              (Checkpoint.Format.pair_boundedExact vecH
-                (Checkpoint.Format.pair_boundedExact matOut
-                  (Checkpoint.Format.pair_boundedExact vecO
-                    (Checkpoint.Format.pair_boundedExact vecU
-                      (Checkpoint.Format.pair_boundedExact vecA
-                        (Checkpoint.Format.pair_boundedExact unitRateFormat_boundedExact
-                          xoshiroFormat_boundedExact)))))))))))
+    (Checkpoint.Format.pair_boundedExact
+      (trunkStateBodyFormat_boundedExact shape) xoshiroFormat_boundedExact)
     (fun state => by cases state; rfl)
     (fun raw => by
-      rcases raw with ⟨a, b, c, d, e, f, g, h, i, j, k, l⟩
+      rcases raw with ⟨⟨a, b, c, d, e, f, g, h, i, j, k⟩, ⟨l, hl⟩⟩
       rfl)
 
 @[expose] def trunkStateMaxBytes (shape : Shape) : Nat :=
@@ -1265,15 +1372,16 @@ def trunkStateFormat_boundedExact (shape : Shape) :
 
 theorem trunkStateFormat_maxBytes_eq (shape : Shape) :
     (trunkStateFormat_boundedExact shape).bounds.maxBytes = trunkStateMaxBytes shape := by
-  simp only [trunkStateFormat_boundedExact, matrixFormat_boundedExact,
-    weightFormat_boundedExact, utilityFormat_boundedExact, unitRateFormat_boundedExact,
-    bounded32Format_boundedExact, xoshiroFormat_boundedExact,
-    Checkpoint.Format.map_boundedExact, Checkpoint.Format.pair_boundedExact,
-    Checkpoint.Format.vector_boundedExact, Checkpoint.Format.filterMap_boundedExact,
-    Checkpoint.Format.ofCodecBounded, Checkpoint.binary32Codec_boundedCanonical,
-    Checkpoint.u64Codec_boundedCanonical, Checkpoint.CodecResourceBounds.wrap,
-    Checkpoint.CodecResourceBounds.pair, Checkpoint.CodecResourceBounds.repeatCount,
-    Checkpoint.CodecResourceBounds.fixedBytes, trunkStateMaxBytes, Shape.paramCount]
+  simp only [trunkStateFormat_boundedExact, trunkStateBodyFormat_boundedExact,
+    matrixFormat_boundedExact, weightFormat_boundedExact, utilityFormat_boundedExact,
+    unitRateFormat_boundedExact, bounded32Format_boundedExact, xoshiroFormat_boundedExact,
+    xoshiroRawFormat_boundedExact, Checkpoint.Format.map_boundedExact,
+    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
+    Checkpoint.Format.filterMap_boundedExact, Checkpoint.Format.ofCodecBounded,
+    Checkpoint.binary32Codec_boundedCanonical, Checkpoint.u64Codec_boundedCanonical,
+    Checkpoint.CodecResourceBounds.wrap, Checkpoint.CodecResourceBounds.pair,
+    Checkpoint.CodecResourceBounds.repeatCount, Checkpoint.CodecResourceBounds.fixedBytes,
+    trunkStateMaxBytes, Shape.paramCount]
   have h1 : shape.hiddenDim * (shape.inputDim * 4) = 4 * (shape.hiddenDim * shape.inputDim) := by
     rw [← Nat.mul_assoc, Nat.mul_comm (shape.hiddenDim * shape.inputDim) 4]
   have h2 : shape.outputDim * (shape.hiddenDim * 4) = 4 * (shape.outputDim * shape.hiddenDim) := by
