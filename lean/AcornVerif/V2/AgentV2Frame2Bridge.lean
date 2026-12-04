@@ -803,13 +803,47 @@ def v2ValProj (m : WireState binaryProbeWireInterface)
   let planVals := (plannerActionValuesCosted probeCfg m.planner fwd.zLatent).val
   (blendActionValuesCosted sarsaVals planVals none).val
 
-theorem v2WireFactory_probe2_separated (seed : UInt64) (hit : Bool) :
-    let m0 := v2WireFactory.init binaryProbeWireInterface seed
-    let p0 := binaryProbePercept Binary32.zero
-    let step0 := v2WireFactory.step binaryProbeWireInterface m0 p0
-    let p1 := binaryProbePercept (if hit then Binary32.one else Binary32.one.negate)
-    let step1 := v2WireFactory.step binaryProbeWireInterface step0.2 p1
-    let vals2 := v2ValProj step1.2 p0
+private theorem v2WireFactory_probe2_separated_of (seed : UInt64) (hit : Bool)
+    (m0 : WireState binaryProbeWireInterface)
+    (hm0 : m0 = State.initial probeCfg seed)
+    (p0 : PolyPercept binaryProbeWireInterface.iface)
+    (hp0Rew : p0.reward = Binary32.zero)
+    (step0 : PolyAction binaryProbeInterface × WireState binaryProbeWireInterface)
+    (hs0 : step0 = v2WireStep binaryProbeWireInterface m0 p0)
+    (p1 : PolyPercept binaryProbeWireInterface.iface)
+    (hp1Rew : p1.reward = if hit then Binary32.one else Binary32.one.negate)
+    (step1 : PolyAction binaryProbeInterface × WireState binaryProbeWireInterface)
+    (hs1 : step1 = v2WireStep binaryProbeWireInterface step0.2 p1)
+    (vals2 : Vector Binary32 2)
+    (hv2 : vals2 = v2ValProj step1.2 p0)
+    (fwd0 : ForwardOutput probeCfg)
+    (hFwd0Eq : (encodeAndForwardCosted probeCfg m0 p0.obs).val = fwd0)
+    (sarsa0 : Vector Binary32 probeCfg.maxActions.word.toNat)
+    (hSarsa0 : (m0.control.predictAllCosted fwd0.controlFeats).val = sarsa0)
+    (plan0 : Vector Binary32 probeCfg.maxActions.word.toNat)
+    (hPlan0 : (plannerActionValuesCosted probeCfg m0.planner fwd0.zLatent).val = plan0)
+    (blend0 : Vector Binary32 probeCfg.maxActions.word.toNat)
+    (hBlend0 : (blendActionValuesCosted sarsa0 plan0 none).val = blend0)
+    (sel0 : Acorn.RealSwiftTd.ActionSelection probeCfg.maxActions × Acorn.Rng.Xoshiro256)
+    (hSel0 : Acorn.RealSwiftTd.selectMaskedAction blend0 p0.available
+      m0.control.epsilon probeCfg.sarsaCfg.targetEpsilon m0.controlRng.val = sel0)
+    (tgt0 : UnitProb)
+    (hTgt0 : (sarsaTargetProbRawCosted sarsa0 p0.available
+      probeCfg.sarsaCfg.targetEpsilon sel0.1.action).val = tgt0)
+    (fwd1 : ForwardOutput probeCfg)
+    (hFwd1Eq : (encodeAndForwardCosted probeCfg step0.2 p1.obs).val = fwd1)
+    (sarsa1 : Vector Binary32 probeCfg.maxActions.word.toNat)
+    (hSarsa1 : (step0.2.control.predictAllCosted fwd1.controlFeats).val = sarsa1)
+    (plan1 : Vector Binary32 probeCfg.maxActions.word.toNat)
+    (hPlan1 : (plannerActionValuesCosted probeCfg step0.2.planner fwd1.zLatent).val = plan1)
+    (blend1 : Vector Binary32 probeCfg.maxActions.word.toNat)
+    (hBlend1 : (blendActionValuesCosted sarsa1 plan1 none).val = blend1)
+    (sel1 : Acorn.RealSwiftTd.ActionSelection probeCfg.maxActions × Acorn.Rng.Xoshiro256)
+    (hSel1 : Acorn.RealSwiftTd.selectMaskedAction blend1 p1.available
+      step0.2.control.epsilon probeCfg.sarsaCfg.targetEpsilon step0.2.controlRng.val = sel1)
+    (tgt1 : UnitProb)
+    (hTgt1 : (sarsaTargetProbRawCosted sarsa1 p1.available
+      probeCfg.sarsaCfg.targetEpsilon sel1.1.action).val = tgt1) :
     (vals2.get (otherFin2 step0.1)).Finite ∧
       numerical32 (vals2.get (otherFin2 step0.1)) = 0 ∧
       (vals2.get step0.1).Finite ∧
@@ -817,20 +851,17 @@ theorem v2WireFactory_probe2_separated (seed : UInt64) (hit : Bool) :
       (1 : ℚ) / 200000 ≤ (if hit then 1 else -1) * numerical32 (vals2.get step0.1) ∧
       numerical32 step1.2.control.epsilon.value ≤
         numerical32 defaultSarsaConfig.initialEpsilon.value := by
-  intro m0 p0 step0 p1 step1 vals2
-  let p0w : PolyPercept binaryProbeWireInterface.iface := p0
-  let p1w : PolyPercept binaryProbeWireInterface.iface := p1
-  have hm0 : m0 = State.initial probeCfg seed :=
-    v2WireFactory_init_eq binaryProbeWireInterface seed
-  have hs0 : step0 = v2WireStep binaryProbeWireInterface m0 p0w :=
-    v2WireFactory_step_eq binaryProbeWireInterface m0 p0w
-  have hs1 : step1 = v2WireStep binaryProbeWireInterface step0.2 p1w :=
-    v2WireFactory_step_eq binaryProbeWireInterface step0.2 p1w
+  have hs0Step : step0 =
+      let r := Acorn.V2.Agent.step probeCfg m0 p0.obs p0.reward p0.available p0.signals
+      (r.1, r.2.1) := hs0.trans (v2WireStep_eq_step binaryProbeWireInterface m0 p0)
+  have hs1Step : step1 =
+      let r := Acorn.V2.Agent.step probeCfg step0.2 p1.obs p1.reward p1.available p1.signals
+      (r.1, r.2.1) := hs1.trans (v2WireStep_eq_step binaryProbeWireInterface step0.2 p1)
   have hInitZ : TrunkZeroOutput m0.trunk := hm0 ▸ State.initial_trunkZeroOutput probeCfg seed
-  have hFwd0 := encodeAndForward_zeroLatent_of_trunkZeroOutput
-    (AgentConfig.forWire binaryProbeWireInterface) m0 hInitZ p0w.obs
-  have hProj0 := v2WireStep_uniform_projection binaryProbeWireInterface m0 p0w
-  dsimp only [probeCfg] at hFwd0 hProj0
+  have hFwd0 := encodeAndForward_zeroLatent_of_trunkZeroOutput probeCfg m0 hInitZ p0.obs
+  rw [hFwd0Eq] at hFwd0
+  have hProj0 := step_uniform_projection_of probeCfg m0 p0.obs p0.reward p0.available p0.signals
+    fwd0 hFwd0Eq sarsa0 hSarsa0 plan0 hPlan0 blend0 hBlend0 sel0 hSel0 tgt0 hTgt0
   have hPhi0B : BiasBoundedFeatures probeCfg.latentDim 0 (zeroBiasFeatures probeCfg) :=
     ⟨fun j => by
       have h0 : (zeroBiasFeatures probeCfg).get ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩ =
@@ -839,17 +870,19 @@ theorem v2WireFactory_probe2_separated (seed : UInt64) (hit : Bool) :
       change |numerical32 ((zeroBiasFeatures probeCfg).get ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩)| ≤ 0
       rw [h0, binary32_zero_numerical, abs_zero],
      zeroBiasFeatures_bias_one probeCfg⟩
+  have hA0 : step0.1 = sel0.1.action :=
+    (congrArg Prod.fst hs0Step).trans hProj0.2.2.1
+  have hC0 : step0.2.control = (m0.control.step
+      { features := fwd0.controlFeats, mask := p0.available, action := sel0.1.action,
+        reward := p0.reward, gamma := probeCfg.sarsaCfg.td.gamma.value,
+        targetProb := tgt0.value, behaviorProb := sel0.1.behaviorProb.value }).1 :=
+    (congrArg (fun x => x.2.control) hs0Step).trans hProj0.2.2.2.1
   have hStep0Ctrl : Step0Inv probeCfg.latentDim 0 step0.1 step0.2.control := by
-    have hC := hProj0.2.2.2.1
-    have hA := hProj0.2.2.1
-    rw [← hs0] at hC hA
-    rw [← hA, hFwd0.2] at hC
-    change Step0Inv probeCfg.latentDim 0 step0.1 step0.2.control
-    rw [hC]
     have hM0Ctrl : m0.control =
         RealSwiftSarsaState.initial defaultSarsaConfig probeCfg.controlDim probeCfg.maxActions :=
       hm0 ▸ State.initial_control probeCfg seed
-    rw [hM0Ctrl]
+    change Step0Inv probeCfg.latentDim 0 step0.1 step0.2.control
+    rw [hC0, hFwd0.2, ← hA0, hp0Rew, hM0Ctrl]
     exact realSwiftSarsa_step0_holds (d := probeCfg.latentDim) (B := 0) (by decide) le_rfl
       (by norm_num) (by norm_num) (zeroBiasFeatures probeCfg) hPhi0B p0.available step0.1 _ _ _
   have hStep0W : ∀ k : Fin probeCfg.latentDim,
@@ -864,20 +897,17 @@ theorem v2WireFactory_probe2_separated (seed : UInt64) (hit : Bool) :
       (hStep0Ctrl.2.2.2.1 idx)
   have hM0Prev : m0.prevStep = none := hm0 ▸ State.initial_prevStep probeCfg seed
   have hStep0Trunk : TrunkZeroOutput step0.2.trunk := by
-    have hT := hProj0.2.2.2.2.2.2.2 hM0Prev
-    rw [← hs0] at hT
+    have hT : step0.2.trunk = m0.trunk :=
+      (congrArg (fun x => x.2.trunk) hs0Step).trans (hProj0.2.2.2.2.2.2.2 hM0Prev)
     exact hT.symm ▸ hInitZ
   have hStep0Plan : ZeroLatentPlannerZero step0.2.planner step0.1 := by
     obtain ⟨tr, hTr, hPl⟩ := step_planner_none probeCfg m0 hM0Prev
-      p0w.obs p0w.reward p0w.available p0w.signals
-    have hs0Step : step0 =
-        let r := Acorn.V2.Agent.step probeCfg m0 p0w.obs p0w.reward p0w.available p0w.signals
-        (r.1, r.2.1) := hs0.trans (v2WireStep_eq_step binaryProbeWireInterface m0 p0w)
+      p0.obs p0.reward p0.available p0.signals
     have hPlEq : step0.2.planner = _ := (congrArg (fun x => x.2.planner) hs0Step).trans hPl
     have hActEq : step0.1 =
-        (Acorn.V2.Agent.step probeCfg m0 p0w.obs p0w.reward p0w.available p0w.signals).1 :=
+        (Acorn.V2.Agent.step probeCfg m0 p0.obs p0.reward p0.available p0.signals).1 :=
       congrArg Prod.fst hs0Step
-    rw [hPlEq, hFwd0.1, ← hActEq]
+    rw [hPlEq, hFwd0Eq, hFwd0.1, ← hActEq]
     apply runSmdpBackups_preserves_zero
     have hM0Pl : m0.planner = SmdpPlannerState.initial probeCfg.plannerConfig :=
       hm0 ▸ State.initial_planner probeCfg seed
@@ -894,27 +924,29 @@ theorem v2WireFactory_probe2_separated (seed : UInt64) (hit : Bool) :
         (QuerySet.initial_populatedSatisfies probeCfg.plannerConfig.model.actionCountPos
           probeCfg.plannerConfig.queryCapacityPos _)
         ⟨rfl, rfl⟩
-  have hStep0Prev := hProj0.2.2.2.2.2.1
-  have hA0 := hProj0.2.2.1
-  rw [← hs0] at hStep0Prev hA0
-  rw [← hA0, hFwd0.1] at hStep0Prev
-  have hFwd1 := encodeAndForward_zeroLatent_of_trunkZeroOutput
-    (AgentConfig.forWire binaryProbeWireInterface) step0.2 hStep0Trunk p1w.obs
-  have hProj1 := v2WireStep_uniform_projection binaryProbeWireInterface step0.2 p1w
-  dsimp only [probeCfg] at hFwd1 hProj1
+  have hStep0Prev : step0.2.prevStep =
+      some ⟨fwd0.rtuFeatsFinite, probeZeroLatent, step0.1, sel0.1.behaviorProb, tgt0,
+        v2OptionTargetProbs probeCfg step0.1⟩ := by
+    have hP := (congrArg (fun x => x.2.prevStep) hs0Step).trans hProj0.2.2.2.2.2.1
+    rw [hFwd0.1, ← hA0] at hP
+    exact hP
+  have hFwd1 := encodeAndForward_zeroLatent_of_trunkZeroOutput probeCfg step0.2 hStep0Trunk p1.obs
+  rw [hFwd1Eq] at hFwd1
+  have hProj1 := step_uniform_projection_of probeCfg step0.2 p1.obs p1.reward
+    p1.available p1.signals fwd1 hFwd1Eq sarsa1 hSarsa1 plan1 hPlan1
+    blend1 hBlend1 sel1 hSel1 tgt1 hTgt1
+  have hC1 : step1.2.control = (step0.2.control.step
+      { features := fwd1.controlFeats, mask := p1.available, action := sel1.1.action,
+        reward := p1.reward, gamma := probeCfg.sarsaCfg.td.gamma.value,
+        targetProb := tgt1.value, behaviorProb := sel1.1.behaviorProb.value }).1 :=
+    (congrArg (fun x => x.2.control) hs1Step).trans hProj1.2.2.2.1
   have hStep1Ctrl : Step1Inv probeCfg.latentDim 0 step0.1 hit step1.2.control := by
-    have hC := hProj1.2.2.2.1
-    rw [← hs1, hFwd1.2] at hC
-    change Step1Inv probeCfg.latentDim 0 step0.1 hit step1.2.control
-    rw [hC]
+    rw [hC1, hFwd1.2, hp1Rew]
     exact realSwiftSarsa_step1_holds le_rfl (by norm_num) step0.1 hit step0.2.control hStep0Ctrl
-      (zeroBiasFeatures probeCfg) hPhi0B.allFinite p1w.available _ _ _ _
-  have hStep1Trans := step_some_transitions probeCfg step0.2 _ hStep0Prev p1w.obs p1w.reward
-    p1w.available p1w.signals
+      (zeroBiasFeatures probeCfg) hPhi0B.allFinite p1.available _ _ _ _
+  have hStep1Trans := step_some_transitions probeCfg step0.2 _ hStep0Prev p1.obs p1.reward
+    p1.available p1.signals
   dsimp only at hStep1Trans
-  have hs1Step : step1 =
-      let r := Acorn.V2.Agent.step probeCfg step0.2 p1w.obs p1w.reward p1w.available p1w.signals
-      (r.1, r.2.1) := hs1.trans (v2WireStep_eq_step binaryProbeWireInterface step0.2 p1w)
   have hStep1Trunk : TrunkZeroOutput step1.2.trunk := by
     have hTrEq : step1.2.trunk = _ := (congrArg (fun x => x.2.trunk) hs1Step).trans hStep1Trans.1
     rw [hTrEq]
@@ -922,9 +954,10 @@ theorem v2WireFactory_probe2_separated (seed : UInt64) (hit : Bool) :
   have hStep1Plan : ZeroLatentPlannerSigned step1.2.planner step0.1 hit := by
     obtain ⟨trEv, hPlEq⟩ := hStep1Trans.2
     have hP1 : step1.2.planner = _ := (congrArg (fun x => x.2.planner) hs1Step).trans hPlEq
-    rw [hP1, hFwd1.1]
+    rw [hP1, hFwd1Eq, hFwd1.1, hp1Rew]
     exact smdpLearnAndPlan_step1_signed step0.2.planner step0.1 hit hStep0Plan _ _ _ _ trEv
-  have hFwd2 := encodeAndForward_zeroLatent_of_trunkZeroOutput probeCfg step1.2 hStep1Trunk p0.obs
+  let p0i : PolyPercept binaryProbeInterface := p0
+  have hFwd2 := encodeAndForward_zeroLatent_of_trunkZeroOutput probeCfg step1.2 hStep1Trunk p0i.obs
   dsimp only at hFwd2
   have hQS := realSwiftSarsa_step2_qBounds (d := probeCfg.latentDim) (B := 0) (by decide)
     le_rfl (by norm_num) (by norm_num) step0.1 hit step1.2.control hStep1Ctrl
@@ -964,9 +997,6 @@ theorem v2WireFactory_probe2_separated (seed : UInt64) (hit : Bool) :
   have hA0Blend := blended64_halfSum_sign_gap _ _ hit hQS.2.2.1 hPlanA0F hQS.2.2.2.1 hPlanA0Abs
     (le_trans (by norm_num) hQS.2.2.2.2) hPlanA0
   have hEps2 : step1.2.control.epsilon = defaultSarsaConfig.initialEpsilon := by
-    have hC1 := hProj1.2.2.2.1
-    have hC0 := hProj0.2.2.2.1
-    rw [← hs1] at hC1; rw [← hs0] at hC0
     have hM0Ctrl : m0.control =
         RealSwiftSarsaState.initial defaultSarsaConfig probeCfg.controlDim probeCfg.maxActions :=
       hm0 ▸ State.initial_control probeCfg seed
@@ -976,7 +1006,7 @@ theorem v2WireFactory_probe2_separated (seed : UInt64) (hit : Bool) :
         (step1.2.control.predictAllCosted (zeroBiasFeatures probeCfg)).val
         (plannerActionValuesCosted probeCfg step1.2.planner probeZeroLatent).val
         none).val := by
-    dsimp only [vals2, v2ValProj]
+    rw [hv2]; unfold v2ValProj; dsimp only
     rw [hFwd2.1, hFwd2.2]
   have hV2Other : vals2.get (otherFin2 step0.1) =
       Conversion.narrow (half64.mul
@@ -1004,6 +1034,30 @@ theorem v2WireFactory_probe2_separated (seed : UInt64) (hit : Bool) :
   · exact (congrArg (fun x => |numerical32 x| ≤ 16) hV2A0).mpr hA0Blend.2.1
   · exact (congrArg (fun x => (1 : ℚ) / 200000 ≤ hitSign hit * numerical32 x) hV2A0).mpr
       hA0Blend.2.2
+
+theorem v2WireFactory_probe2_separated (seed : UInt64) (hit : Bool) :
+    let m0 := v2WireFactory.init binaryProbeWireInterface seed
+    let p0 := binaryProbePercept Binary32.zero
+    let step0 := v2WireFactory.step binaryProbeWireInterface m0 p0
+    let p1 := binaryProbePercept (if hit then Binary32.one else Binary32.one.negate)
+    let step1 := v2WireFactory.step binaryProbeWireInterface step0.2 p1
+    let vals2 := v2ValProj step1.2 p0
+    (vals2.get (otherFin2 step0.1)).Finite ∧
+      numerical32 (vals2.get (otherFin2 step0.1)) = 0 ∧
+      (vals2.get step0.1).Finite ∧
+      |numerical32 (vals2.get step0.1)| ≤ 16 ∧
+      (1 : ℚ) / 200000 ≤ (if hit then 1 else -1) * numerical32 (vals2.get step0.1) ∧
+      numerical32 step1.2.control.epsilon.value ≤
+        numerical32 defaultSarsaConfig.initialEpsilon.value :=
+  v2WireFactory_probe2_separated_of seed hit
+    _ (v2WireFactory_init_eq binaryProbeWireInterface seed)
+    _ rfl
+    _ (v2WireFactory_step_eq binaryProbeWireInterface _ _)
+    _ rfl
+    _ (v2WireFactory_step_eq binaryProbeWireInterface _ _)
+    _ rfl
+    _ rfl _ rfl _ rfl _ rfl _ rfl _ rfl
+    _ rfl _ rfl _ rfl _ rfl _ rfl _ rfl
 
 def v2WireFactory_blendedSeam : BlendedMaskedControlSeam v2WireFactory where
   seedToRng := v2SeedToRng

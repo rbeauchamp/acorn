@@ -601,8 +601,10 @@ def routes : Array RouteSpec := #[
     subject := .logical `Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlan,
     calls := #[.decl `Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlanCosted] },
   { owner := `AcornAgentV2.Step,
-    subject := .logical `Acorn.V2.Agent.step,
-    calls := #[.decl `Acorn.V2.Agent.stepCosted] }
+    subject := .logical `Acorn.V2.Agent.v2WireStep,
+    calls := #[
+      .decl `Acorn.V2.Agent.AgentConfig.forWire,
+      .exactDecl `Acorn.V2.Agent.step._redArg] }
 ]
 
 def closures : Array ClosureSpec := #[

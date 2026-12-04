@@ -617,6 +617,36 @@ private theorem chooseWithHook_val_of {HookState : Type} {maxTokens maxScalars :
   rw [CostedWith.bind_val, hSel]
   rw [CostedWith.bind_val, CostedWith.op_val]
 
+private theorem choose_eq_mk_of {maxTokens maxScalars : Nat} (cfg : AgentConfig) (state : State cfg)
+    (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
+    (mask : Acorn.Poly.ActionMask cfg.maxActions)
+    (fwd : ForwardOutput cfg) (hFwd : (encodeAndForwardCosted cfg state obs).val = fwd)
+    (sarsaVals : Vector Binary32 cfg.maxActions.word.toNat)
+    (hSarsa : (state.control.predictAllCosted fwd.controlFeats).val = sarsaVals)
+    (planVals : Vector Binary32 cfg.maxActions.word.toNat)
+    (hPlan : (plannerActionValuesCosted cfg state.planner fwd.zLatent).val = planVals)
+    (blendedVals : Vector Binary32 cfg.maxActions.word.toNat)
+    (hBlend : (blendActionValuesCosted sarsaVals planVals none).val = blendedVals)
+    (sel : Acorn.RealSwiftTd.ActionSelection cfg.maxActions × Acorn.Rng.Xoshiro256)
+    (hSel : Acorn.RealSwiftTd.selectMaskedAction blendedVals mask
+      state.control.epsilon cfg.sarsaCfg.targetEpsilon state.controlRng.val = sel)
+    (tgt : Acorn.V2.LatentActionModel.UnitProb)
+    (hTgt : (sarsaTargetProbRawCosted sarsaVals mask cfg.sarsaCfg.targetEpsilon sel.1.action).val =
+      tgt) :
+    choose cfg state obs mask =
+      ⟨fwd.rtuFeatsFinite, fwd.nextRtuState, fwd.zLatent, fwd.controlFeats,
+        sel.1.action, sel.1.behaviorProb, tgt, preserveNonZeroRng sel.2 state.controlRng,
+        ((defaultSmdpHook cfg).stepSignalsCosted () state.planner fwd.zLatent sel.1.action).val⟩ := by
+  have hHook :
+      ((defaultSmdpHook cfg).actionBonusCosted () state.planner fwd.zLatent mask).val = none := by
+    simp only [defaultSmdpHook, CostedWith.op_val]
+  exact chooseWithHook_val_of cfg (defaultSmdpHook cfg) state () obs mask
+    fwd hFwd none hHook sarsaVals blendedVals
+    (evalBlendedValues_val_of cfg state fwd.controlFeats fwd.zLatent none
+      sarsaVals hSarsa planVals hPlan blendedVals hBlend)
+    ⟨sel.1.action, sel.1.behaviorProb, tgt, preserveNonZeroRng sel.2 state.controlRng⟩
+    (selectBlendedFromValues_val_of cfg state sarsaVals blendedVals mask sel hSel tgt hTgt)
+
 private theorem choose_eq_mk {maxTokens maxScalars : Nat} (cfg : AgentConfig) (state : State cfg)
     (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
     (mask : Acorn.Poly.ActionMask cfg.maxActions) :
@@ -630,17 +660,77 @@ private theorem choose_eq_mk {maxTokens maxScalars : Nat} (cfg : AgentConfig) (s
     choose cfg state obs mask =
       ⟨fwd.rtuFeatsFinite, fwd.nextRtuState, fwd.zLatent, fwd.controlFeats,
         sel.1.action, sel.1.behaviorProb, tgt, preserveNonZeroRng sel.2 state.controlRng,
-        ((defaultSmdpHook cfg).stepSignalsCosted () state.planner fwd.zLatent sel.1.action).val⟩ := by
-  intro fwd sarsaVals planVals blendedVals sel tgt
-  have hHook :
-      ((defaultSmdpHook cfg).actionBonusCosted () state.planner fwd.zLatent mask).val = none := by
-    simp only [defaultSmdpHook, CostedWith.op_val]
-  exact chooseWithHook_val_of cfg (defaultSmdpHook cfg) state () obs mask
-    fwd rfl none hHook sarsaVals blendedVals
-    (evalBlendedValues_val_of cfg state fwd.controlFeats fwd.zLatent none
-      sarsaVals rfl planVals rfl blendedVals rfl)
-    ⟨sel.1.action, sel.1.behaviorProb, tgt, preserveNonZeroRng sel.2 state.controlRng⟩
-    (selectBlendedFromValues_val_of cfg state sarsaVals blendedVals mask sel rfl tgt rfl)
+        ((defaultSmdpHook cfg).stepSignalsCosted () state.planner fwd.zLatent sel.1.action).val⟩ :=
+  choose_eq_mk_of cfg state obs mask _ rfl _ rfl _ rfl _ rfl _ rfl _ rfl
+
+theorem step_uniform_projection_of {maxTokens maxScalars signalCount : Nat}
+    (cfg : AgentConfig) (state : State cfg)
+    (obs : Acorn.Poly.StructuredObs maxTokens maxScalars) (reward : Binary32)
+    (mask : Acorn.Poly.ActionMask cfg.maxActions) (signals : Vector Binary32 signalCount)
+    (fwd : ForwardOutput cfg) (hFwd : (encodeAndForwardCosted cfg state obs).val = fwd)
+    (sarsaVals : Vector Binary32 cfg.maxActions.word.toNat)
+    (hSarsa : (state.control.predictAllCosted fwd.controlFeats).val = sarsaVals)
+    (planVals : Vector Binary32 cfg.maxActions.word.toNat)
+    (hPlan : (plannerActionValuesCosted cfg state.planner fwd.zLatent).val = planVals)
+    (blendedVals : Vector Binary32 cfg.maxActions.word.toNat)
+    (hBlend : (blendActionValuesCosted sarsaVals planVals none).val = blendedVals)
+    (sel : Acorn.RealSwiftTd.ActionSelection cfg.maxActions × Acorn.Rng.Xoshiro256)
+    (hSel : Acorn.RealSwiftTd.selectMaskedAction blendedVals mask
+      state.control.epsilon cfg.sarsaCfg.targetEpsilon state.controlRng.val = sel)
+    (tgt : Acorn.V2.LatentActionModel.UnitProb)
+    (hTgt : (sarsaTargetProbRawCosted sarsaVals mask cfg.sarsaCfg.targetEpsilon sel.1.action).val =
+      tgt) :
+    let out := step cfg state obs reward mask signals
+    fwd.controlFeats.get ⟨cfg.latentDim, by unfold AgentConfig.controlDim; omega⟩ = Binary32.one ∧
+      (∀ j : Fin cfg.latentDim,
+        controlLatentRange.Contains
+          (fwd.controlFeats.get ⟨j.val, by unfold AgentConfig.controlDim; omega⟩)) ∧
+      out.1 = sel.1.action ∧
+      out.2.1.control = (state.control.step
+        { features := fwd.controlFeats
+          mask := mask
+          action := sel.1.action
+          reward := reward
+          gamma := cfg.sarsaCfg.td.gamma.value
+          targetProb := tgt.value
+          behaviorProb := sel.1.behaviorProb.value }).1 ∧
+      out.2.1.controlRng.val = sel.2 ∧
+      out.2.1.prevStep =
+        some ⟨fwd.rtuFeatsFinite, fwd.zLatent, sel.1.action, sel.1.behaviorProb, tgt,
+          v2OptionTargetProbs cfg sel.1.action⟩ ∧
+      out.2.1.planner.stepsApplied =
+        (if state.prevStep.isSome then state.planner.stepsApplied + 1
+         else state.planner.stepsApplied) ∧
+      (state.prevStep = none → out.2.1.trunk = state.trunk) := by
+  intro out
+  have hPhiEq : fwd.controlFeats = buildControlFeatures cfg fwd.zLatent := by
+    rw [← hFwd]; exact encodeAndForward_controlFeats_eq cfg state obs
+  have hChoice := choose_eq_mk_of cfg state obs mask fwd hFwd sarsaVals hSarsa planVals hPlan
+    blendedVals hBlend sel hSel tgt hTgt
+  have hSelNz : sel.2 ≠ .zero := by
+    rw [← hSel]
+    exact selectMaskedAction_rng_nonzero blendedVals mask state.control.epsilon
+      cfg.sarsaCfg.targetEpsilon state.controlRng.val state.controlRng.property
+  have hState : out.2.1 =
+      (learnAndPlanWithHookCosted cfg state (choose cfg state obs mask) reward mask signals).val.1 :=
+    step_state_eq_learnAndPlan cfg state obs reward mask signals
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [hPhiEq]; exact buildControlFeatures_bias_one cfg fwd.zLatent
+  · intro j; rw [hPhiEq]; exact buildControlFeatures_latent_bounded cfg fwd.zLatent j
+  · change (step cfg state obs reward mask signals).1 = sel.1.action
+    rw [step_action_eq_choose, hChoice]
+  · rw [hState, learnAndPlan_control, hChoice]
+  · rw [hState, learnAndPlan_controlRng, hChoice]
+    exact preserveNonZeroRng_of_nonzero sel.2 state.controlRng hSelNz
+  · rw [hState, learnAndPlan_prevStep, hChoice]
+    have hF := defaultStepSignals_fields cfg state.planner fwd.zLatent sel.1.action
+    dsimp only at hF
+    change some (PrevStep.mk _ _ _ _ _
+      (defaultStepSignalsCosted cfg state.planner fwd.zLatent sel.1.action).val.optionTargetProbs) = _
+    rw [hF.1]
+  · rw [hState, learnAndPlan_stepsApplied]
+  · intro hNone
+    rw [hState, learnAndPlan_trunk_none cfg state _ reward mask signals hNone]
 
 theorem step_uniform_projection {maxTokens maxScalars signalCount : Nat}
     (cfg : AgentConfig) (state : State cfg)
@@ -675,33 +765,9 @@ theorem step_uniform_projection {maxTokens maxScalars signalCount : Nat}
       out.2.1.planner.stepsApplied =
         (if state.prevStep.isSome then state.planner.stepsApplied + 1
          else state.planner.stepsApplied) ∧
-      (state.prevStep = none → out.2.1.trunk = state.trunk) := by
-  intro fwd φ z sarsaVals planVals blendedVals sel tgt out
-  have hPhiEq : φ = buildControlFeatures cfg z := encodeAndForward_controlFeats_eq cfg state obs
-  have hChoice := choose_eq_mk cfg state obs mask
-  have hSelNz : sel.2 ≠ .zero :=
-    selectMaskedAction_rng_nonzero blendedVals mask state.control.epsilon
-      cfg.sarsaCfg.targetEpsilon state.controlRng.val state.controlRng.property
-  have hState : out.2.1 =
-      (learnAndPlanWithHookCosted cfg state (choose cfg state obs mask) reward mask signals).val.1 :=
-    step_state_eq_learnAndPlan cfg state obs reward mask signals
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [hPhiEq]; exact buildControlFeatures_bias_one cfg z
-  · intro j; rw [hPhiEq]; exact buildControlFeatures_latent_bounded cfg z j
-  · change (step cfg state obs reward mask signals).1 = sel.1.action
-    rw [step_action_eq_choose, hChoice]
-  · rw [hState, learnAndPlan_control, hChoice]
-  · rw [hState, learnAndPlan_controlRng, hChoice]
-    exact preserveNonZeroRng_of_nonzero sel.2 state.controlRng hSelNz
-  · rw [hState, learnAndPlan_prevStep, hChoice]
-    have hF := defaultStepSignals_fields cfg state.planner z sel.1.action
-    dsimp only at hF
-    change some (PrevStep.mk _ _ _ _ _
-      (defaultStepSignalsCosted cfg state.planner z sel.1.action).val.optionTargetProbs) = _
-    rw [hF.1]
-  · rw [hState, learnAndPlan_stepsApplied]
-  · intro hNone
-    rw [hState, learnAndPlan_trunk_none cfg state _ reward mask signals hNone]
+      (state.prevStep = none → out.2.1.trunk = state.trunk) :=
+  step_uniform_projection_of cfg state obs reward mask signals
+    _ rfl _ rfl _ rfl _ rfl _ rfl _ rfl
 
 theorem step_planner_none {maxTokens maxScalars signalCount : Nat} (cfg : AgentConfig)
     (state : State cfg) (hNone : state.prevStep = none)
@@ -815,8 +881,8 @@ theorem v2WireStep_uniform_projection (w : Acorn.Wire.WireInterface)
          else state.planner.stepsApplied) ∧
       (state.prevStep = none → out.2.trunk = state.trunk) := by
   intro cfg mask fwd φ z sarsaVals planVals blendedVals sel tgt out
-  exact step_uniform_projection cfg state
-    percept.obs percept.reward mask percept.signals
+  exact step_uniform_projection_of cfg state percept.obs percept.reward mask percept.signals
+    fwd rfl sarsaVals rfl planVals rfl blendedVals rfl sel rfl tgt rfl
 
 @[expose] def stepPlannerWork (cfg : AgentConfig) (κ : CostsOf AgentSite) : Nat :=
   Library.ofFn.work (κ .visit) cfg.gvfCount (κ .bridgeStep) +

@@ -249,7 +249,7 @@ def anchors : Array (Name × Name × Name) := #[
     `AcornVerif.V2.AgentV2Frame2Bridge.v2WireFactory_meets_frame2_expectedRegret,
     `Acorn.V2.Agent.v2WireFactory),
   (`AcornVerif.Intent.Implementations,
-    `AcornVerif.Intent.Implementations.frame2Implementation,
+    `AcornVerif.Intent.Implementations.frame2View_refutes_const,
     `Acorn.V2.Agent.v2WireFactory),
   (`AcornVerif.Targets.AgentV2Certificates,
     `AcornVerif.Targets.AgentV2Certificates.agentV2_mission_linked,
