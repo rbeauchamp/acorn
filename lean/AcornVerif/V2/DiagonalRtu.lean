@@ -1596,4 +1596,718 @@ theorem spatialTemporalBoundary_enforced {units inputDim : Nat}
    (nonLinearBackward params nl1 stepOut dy1 dy2).2.instantaneousOnly,
    fun hh1 hh2 => linearBackward_dx_trace_independent act params s1 s2 dy1 dy2 hh1 hh2,
    nonLinearBackward_dx_trace_independent params nl1 nl2 stepOut dy1 dy2⟩
+private theorem twenty64_val : numerical64 twenty64 = 20 :=
+  b64q _ 1 5629499534213120 (-48) rfl (by norm_num)
+private theorem forty64_val : numerical64 forty64 = 40 :=
+  b64q _ 1 5629499534213120 (-47) rfl (by norm_num)
+private theorem exp_neg_forty_le : Real.exp (-40 : ℝ) ≤ 1 / 1000000000000 := by
+  have hp := pow_le_pow_left₀ (by norm_num : (0 : ℝ) ≤ 2)
+    (show (2 : ℝ) ≤ Real.exp 1 by linarith [Real.add_one_le_exp (1 : ℝ)]) 40
+  rw [← Real.exp_nat_mul, show ((40 : Nat) : ℝ) * 1 = 40 by norm_num] at hp
+  rw [Real.exp_neg, show (1 / 1000000000000 : ℝ) = (1000000000000 : ℝ)⁻¹ by norm_num]
+  exact (inv_le_inv₀ (Real.exp_pos _) (by norm_num)).mpr (le_trans (by norm_num) hp)
+private theorem round64_self (x : Binary64) (hx : x.Finite) :
+    roundNearestEven Format.binary64 ((numerical64 x : ℝ)) = ((numerical64 x : ℝ)) :=
+  roundNearestEven_exact Format.binary64 (decoded64 x) (canonical64 x hx).2.1
+private theorem round64_one : roundNearestEven Format.binary64 (1 : ℝ) = 1 := by
+  have h := round64_self one64 (by decide); rw [one64_val] at h; simpa using h
+private theorem b64_div_unit_bounds (num den : Binary64) (hNumF : num.Finite) (hDenF : den.Finite)
+    (hNum0 : 0 ≤ numerical64 num) (hDen1 : 1 ≤ numerical64 den)
+    (hLe : numerical64 num ≤ numerical64 den) :
+    (num.div den).Finite ∧ 0 ≤ numerical64 (num.div den) ∧ numerical64 (num.div den) ≤ 1 ∧
+      |((numerical64 (num.div den) : ℝ)) - ((numerical64 num : ℝ)) / ((numerical64 den : ℝ))| ≤
+        1 / 34359738368 := by
+  have hDenPos : (0 : ℚ) < numerical64 den := lt_of_lt_of_le (by norm_num) hDen1
+  have hDivQ : |numerical64 num / numerical64 den| ≤ 65536 := by
+    rw [abs_of_nonneg (div_nonneg hNum0 (le_of_lt hDenPos))]
+    exact le_trans ((div_le_one hDenPos).mpr hLe) (by norm_num)
+  have hDiv := binary64_div_finite_error num den hNumF hDenF (ne_of_gt hDenPos) hDivQ
+  have hR := binary64_div_roundNearestEven num den hNumF hDenF (ne_of_gt hDenPos) hDiv.1
+  have hNumR0 : (0 : ℝ) ≤ ((numerical64 num : ℝ)) := by exact_mod_cast hNum0
+  have hDenRPos : (0 : ℝ) < ((numerical64 den : ℝ)) := by exact_mod_cast hDenPos
+  have hLeR : ((numerical64 num : ℝ)) ≤ ((numerical64 den : ℝ)) := by exact_mod_cast hLe
+  have hLo := roundNearestEven_mono Format.binary64 (div_nonneg hNumR0 (le_of_lt hDenRPos))
+  have hHi := roundNearestEven_mono Format.binary64 ((div_le_one hDenRPos).mpr hLeR)
+  rw [roundNearestEven_zero] at hLo; rw [round64_one] at hHi
+  have hErr : |((numerical64 (num.div den) : ℝ)) - ((numerical64 num : ℝ)) /
+      ((numerical64 den : ℝ))| ≤ 1 / 34359738368 := by
+    have := rat_abs_le hDiv.2; simpa [Rat.cast_sub, Rat.cast_div] using this
+  exact ⟨hDiv.1, real_le_rat (by rw [Rat.cast_zero, hR]; exact hLo),
+    real_le_rat (by rw [Rat.cast_one, hR]; exact hHi), hErr⟩
+private theorem frac_div_err (a b A B ea eb : ℝ) (hb : 1 ≤ b) (hB : 1 ≤ B)
+    (hA0 : 0 ≤ A) (hAle : A ≤ B) (hea : |a - A| ≤ ea) (heb : |b - B| ≤ eb) :
+    |a / b - A / B| ≤ ea + eb := by
+  have hbPos : 0 < b := by linarith
+  have hBPos : 0 < B := by linarith
+  have hEq : a / b - A / B = ((a - A) * B - A * (b - B)) / (b * B) := by
+    field_simp [ne_of_gt hbPos, ne_of_gt hBPos]; ring
+  rw [hEq, abs_div, abs_of_pos (mul_pos hbPos hBPos), div_le_iff₀ (mul_pos hbPos hBPos)]
+  have h1 : |(a - A) * B - A * (b - B)| ≤ |a - A| * B + A * |b - B| := by
+    have ht := abs_sub ((a - A) * B) (A * (b - B))
+    rw [abs_mul, abs_mul, abs_of_pos hBPos, abs_of_nonneg hA0] at ht; exact ht
+  have h2 : |a - A| * B + A * |b - B| ≤ (ea + eb) * B := by
+    have hEa := mul_le_mul_of_nonneg_right hea (le_of_lt hBPos)
+    have hEb := mul_le_mul hAle heb (abs_nonneg _) (le_of_lt hBPos)
+    linarith
+  have hEaEb : 0 ≤ ea + eb := by linarith [abs_nonneg (a - A), abs_nonneg (b - B)]
+  have h3 : (ea + eb) * B ≤ (ea + eb) * (b * B) :=
+    mul_le_mul_of_nonneg_left (by nlinarith) hEaEb
+  linarith
+private theorem b64_one_add_pos (e : Binary64) (heF : e.Finite) (hePos : 0 < numerical64 e)
+    (heHi : ((numerical64 e : ℝ)) ≤ 2) :
+    (one64.add e).Finite ∧ 1 ≤ numerical64 (one64.add e) ∧
+      numerical64 e ≤ numerical64 (one64.add e) ∧
+      |((numerical64 (one64.add e) : ℝ)) - (1 + ((numerical64 e : ℝ)))| ≤ 1 / 137438953472 := by
+  have heRPos : (0 : ℝ) < ((numerical64 e : ℝ)) := by exact_mod_cast hePos
+  have hAdd := b64_add_err one64 e (by decide) heF 1 ((numerical64 e : ℝ)) 0 0
+    (by rw [one64_val]; simp) (by simp)
+    (by rw [one64_val]; push_cast; rw [abs_of_pos (by linarith)]; linarith)
+  have hR := binary64_add_roundNearestEven one64 e (by decide) heF hAdd.1
+  rw [one64_val] at hR; push_cast at hR
+  have hGe1 := roundNearestEven_mono Format.binary64
+    (by linarith : (1 : ℝ) ≤ 1 + ((numerical64 e : ℝ)))
+  rw [round64_one] at hGe1
+  have hGeE := roundNearestEven_mono Format.binary64
+    (by linarith : ((numerical64 e : ℝ)) ≤ 1 + ((numerical64 e : ℝ)))
+  rw [round64_self e heF] at hGeE
+  refine ⟨hAdd.1, real_le_rat (by rw [Rat.cast_one, hR]; exact hGe1),
+    real_le_rat (by rw [hR]; exact hGeE), ?_⟩
+  simpa using hAdd.2
+theorem sigmoidWide64_finite_bounds_and_error (x : Binary64) (hfin : x.Finite) :
+    (sigmoidWide64 x).Finite ∧ 0 ≤ numerical64 (sigmoidWide64 x) ∧
+      numerical64 (sigmoidWide64 x) ≤ 1 ∧
+      |((numerical64 (sigmoidWide64 x) : ℝ)) - realSigmoid ((numerical64 x : ℝ))| ≤
+        1 / 100000000 := by
+  unfold sigmoidWide64
+  simp only [binary64_finite_not_nan x hfin, Bool.false_eq_true, ↓reduceIte]
+  have hlt40 := numerical64_less x forty64 hfin (by decide)
+  rw [forty64_val] at hlt40
+  by_cases hHi : numerical64 x < 40
+  · simp only [show x.less forty64 = true by rw [hlt40, decide_eq_true_eq]; exact hHi,
+      Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    have hNeg40F : forty64.negate.Finite := negate64_finite forty64 (by decide)
+    have hNeg40V : numerical64 forty64.negate = -40 := by
+      rw [numerical64_negate forty64 (by decide), forty64_val]
+    have hgtM40 := numerical64_less forty64.negate x hNeg40F hfin
+    rw [hNeg40V] at hgtM40
+    by_cases hLo : -40 < numerical64 x
+    · simp only [show forty64.negate.less x = true by rw [hgtM40, decide_eq_true_eq]; exact hLo,
+        Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+      have hlt0 := numerical64_less x zero64 hfin (by decide)
+      rw [zero64_val] at hlt0
+      by_cases hNeg : numerical64 x < 0
+      · simp only [show x.less zero64 = true by rw [hlt0, decide_eq_true_eq]; exact hNeg,
+          ↓reduceIte]
+        have hExp := expWide64_rel_error x hfin (by linarith) (by linarith)
+        set e := expWide64 x
+        have hExLt1 : Real.exp ((numerical64 x : ℝ)) < 1 :=
+          Real.exp_lt_one_iff.mpr (by exact_mod_cast hNeg)
+        have heErr : |((numerical64 e : ℝ)) - Real.exp ((numerical64 x : ℝ))| ≤ 1 / 1000000000 :=
+          le_trans hExp.2.2 (by nlinarith [Real.exp_pos ((numerical64 x : ℝ))])
+        have heHi : ((numerical64 e : ℝ)) ≤ 2 := by have := abs_le.mp heErr; linarith
+        have hDen := b64_one_add_pos e hExp.1 hExp.2.1 heHi
+        set d := one64.add e
+        have hDiv := b64_div_unit_bounds e d hExp.1 hDen.1 (le_of_lt hExp.2.1) hDen.2.1 hDen.2.2.1
+        have hdErr : |((numerical64 d : ℝ)) - (1 + Real.exp ((numerical64 x : ℝ)))| ≤
+            1 / 1000000000 + 1 / 137438953472 := by
+          have := abs_le.mp hDen.2.2.2; have := abs_le.mp heErr
+          rw [abs_le]; constructor <;> linarith
+        have hFrac := frac_div_err ((numerical64 e : ℝ)) ((numerical64 d : ℝ))
+          (Real.exp ((numerical64 x : ℝ))) (1 + Real.exp ((numerical64 x : ℝ)))
+          (1 / 1000000000) (1 / 1000000000 + 1 / 137438953472)
+          (by exact_mod_cast hDen.2.1) (by linarith [Real.exp_pos ((numerical64 x : ℝ))])
+          (le_of_lt (Real.exp_pos _)) (by linarith) heErr hdErr
+        rw [realSigmoid_eq_exp_div]
+        exact ⟨hDiv.1, hDiv.2.1, hDiv.2.2.1, le_trans (abs_tri hDiv.2.2.2 hFrac) (by norm_num)⟩
+      · simp only [show x.less zero64 = false by rw [hlt0, decide_eq_false_iff_not]; exact hNeg,
+          Bool.false_eq_true, ↓reduceIte]
+        have hNegV := numerical64_negate x hfin
+        have hExp := expWide64_rel_error x.negate (negate64_finite x hfin)
+          (by rw [hNegV]; linarith) (by rw [hNegV]; linarith)
+        set e := expWide64 x.negate
+        have hExLe1 : Real.exp (-((numerical64 x : ℝ))) ≤ 1 := by
+          have hx0 : (0 : ℝ) ≤ ((numerical64 x : ℝ)) := by exact_mod_cast (not_lt.mp hNeg)
+          exact Real.exp_le_one_iff.mpr (by linarith)
+        have heErr : |((numerical64 e : ℝ)) - Real.exp (-((numerical64 x : ℝ)))| ≤
+            1 / 1000000000 := by
+          have hE := hExp.2.2; rw [hNegV] at hE; push_cast at hE
+          exact le_trans hE (by nlinarith [Real.exp_pos (-((numerical64 x : ℝ)))])
+        have heHi : ((numerical64 e : ℝ)) ≤ 2 := by have := abs_le.mp heErr; linarith
+        have hDen := b64_one_add_pos e hExp.1 hExp.2.1 heHi
+        set d := one64.add e
+        have hDiv := b64_div_unit_bounds one64 d (by decide) hDen.1
+          (by rw [one64_val]; norm_num) hDen.2.1 (by rw [one64_val]; exact hDen.2.1)
+        have hdErr : |((numerical64 d : ℝ)) - (1 + Real.exp (-((numerical64 x : ℝ))))| ≤
+            1 / 1000000000 + 1 / 137438953472 := by
+          have := abs_le.mp hDen.2.2.2; have := abs_le.mp heErr
+          rw [abs_le]; constructor <;> linarith
+        have hFrac := frac_div_err ((numerical64 one64 : ℝ)) ((numerical64 d : ℝ))
+          1 (1 + Real.exp (-((numerical64 x : ℝ)))) 0 (1 / 1000000000 + 1 / 137438953472)
+          (by exact_mod_cast hDen.2.1) (by linarith [Real.exp_pos (-((numerical64 x : ℝ)))])
+          (by norm_num) (by linarith [Real.exp_pos (-((numerical64 x : ℝ)))])
+          (by rw [one64_val]; simp) hdErr
+        rw [realSigmoid_eq_div]
+        exact ⟨hDiv.1, hDiv.2.1, hDiv.2.2.1, le_trans (abs_tri hDiv.2.2.2 hFrac) (by norm_num)⟩
+    · simp only [show forty64.negate.less x = false by
+        rw [hgtM40, decide_eq_false_iff_not]; exact hLo, Bool.not_false, ↓reduceIte]
+      rw [zero64_val]; refine ⟨by decide, by norm_num, by norm_num, ?_⟩
+      push_cast; rw [zero_sub, abs_neg, abs_of_pos (realSigmoid_pos _), realSigmoid_eq_exp_div]
+      have hxLe : ((numerical64 x : ℝ)) ≤ -40 := by exact_mod_cast (not_lt.mp hLo)
+      have hDivLe : Real.exp ((numerical64 x : ℝ)) / (1 + Real.exp ((numerical64 x : ℝ))) ≤
+          Real.exp ((numerical64 x : ℝ)) := by
+        rw [div_le_iff₀ (by linarith [Real.exp_pos ((numerical64 x : ℝ))])]
+        nlinarith [Real.exp_pos ((numerical64 x : ℝ))]
+      linarith [hDivLe, Real.exp_le_exp.mpr hxLe, exp_neg_forty_le]
+  · simp only [show x.less forty64 = false by rw [hlt40, decide_eq_false_iff_not]; exact hHi,
+      Bool.not_false, ↓reduceIte]
+    rw [one64_val]; refine ⟨by decide, by norm_num, by norm_num, ?_⟩
+    push_cast; rw [abs_of_pos (by linarith [realSigmoid_lt_one ((numerical64 x : ℝ))]),
+      realSigmoid_eq_div]
+    have hxGe : (40 : ℝ) ≤ ((numerical64 x : ℝ)) := by exact_mod_cast (not_lt.mp hHi)
+    have hExpPos := Real.exp_pos (-((numerical64 x : ℝ)))
+    have hDiff : 1 - 1 / (1 + Real.exp (-((numerical64 x : ℝ)))) ≤
+        Real.exp (-((numerical64 x : ℝ))) := by
+      have hEq : 1 - 1 / (1 + Real.exp (-((numerical64 x : ℝ)))) =
+          Real.exp (-((numerical64 x : ℝ))) / (1 + Real.exp (-((numerical64 x : ℝ)))) := by
+        field_simp [ne_of_gt (by linarith : 0 < 1 + Real.exp (-((numerical64 x : ℝ))))]; ring
+      rw [hEq, div_le_iff₀ (by linarith)]; nlinarith
+    linarith [hDiff, Real.exp_le_exp.mpr (by linarith : -((numerical64 x : ℝ)) ≤ -40),
+      exp_neg_forty_le]
+private theorem expm1NegWide_le_one (x : Binary64) (hfin : x.Finite) (hnn : 0 ≤ numerical64 x) :
+    numerical64 (expm1NegWide x) ≤ 1 := by
+  have hNotNeg : x.less zero64 = false := by
+    rw [numerical64_less _ _ hfin (by decide), zero64_val, decide_eq_false_iff_not]; linarith
+  have hErr := expm1NegWide_error x hfin hnn
+  unfold expm1NegWide
+  simp only [binary64_finite_not_nan x hfin, hNotNeg, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
+  by_cases hZero : isZero64 x = true
+  · simp only [hZero, ↓reduceIte, zero64_val]; norm_num
+  · simp only [Bool.eq_false_iff.mpr hZero, Bool.false_eq_true, ↓reduceIte]
+    have hltQ := numerical64_less x quarter64 hfin (by decide)
+    rw [b64q quarter64 1 4503599627370496 (-54) rfl (by norm_num : _ = (1 / 4 : ℚ))] at hltQ
+    by_cases hSmall : numerical64 x < 1 / 4
+    · have hEq : expm1NegWide x = x.mul (Portable.expm1Series x.negate) := by
+        unfold expm1NegWide
+        simp only [binary64_finite_not_nan x hfin, hNotNeg, Bool.or_self, Bool.false_eq_true,
+          ↓reduceIte, Bool.eq_false_iff.mpr hZero,
+          show x.less quarter64 = true by rw [hltQ, decide_eq_true_eq]; exact hSmall]
+      simp only [show x.less quarter64 = true by rw [hltQ, decide_eq_true_eq]; exact hSmall,
+        ↓reduceIte]
+      rw [hEq] at hErr
+      have hxR : ((numerical64 x : ℝ)) < 1 / 4 := by
+        have h := (Rat.cast_lt (K := ℝ)).mpr hSmall; norm_num at h; exact h
+      have hExpGe : (3 / 4 : ℝ) ≤ Real.exp (-((numerical64 x : ℝ))) := by
+        linarith [Real.add_one_le_exp (-((numerical64 x : ℝ)))]
+      have h1 := (abs_le.mp hErr.2.2.2).2
+      exact real_le_rat (by push_cast; linarith)
+    · simp only [show x.less quarter64 = false by
+        rw [hltQ, decide_eq_false_iff_not]; exact hSmall, Bool.false_eq_true, ↓reduceIte]
+      have hlt40 := numerical64_less x forty64 hfin (by decide)
+      rw [forty64_val] at hlt40
+      by_cases hMid40 : numerical64 x < 40
+      · have hEq : expm1NegWide x = one64.sub (expWide64 x.negate) := by
+          unfold expm1NegWide
+          simp only [binary64_finite_not_nan x hfin, hNotNeg, Bool.or_self, Bool.false_eq_true,
+            ↓reduceIte, Bool.eq_false_iff.mpr hZero,
+            show x.less quarter64 = false by rw [hltQ, decide_eq_false_iff_not]; exact hSmall,
+            show x.less forty64 = true by rw [hlt40, decide_eq_true_eq]; exact hMid40]
+        simp only [show x.less forty64 = true by rw [hlt40, decide_eq_true_eq]; exact hMid40,
+          ↓reduceIte]
+        rw [hEq] at hErr
+        have hNegV := numerical64_negate x hfin
+        have hExp := expWide64_rel_error x.negate (negate64_finite x hfin)
+          (by rw [hNegV]; linarith) (by rw [hNegV]; linarith)
+        have hR := binary64_sub_roundNearestEven one64 (expWide64 x.negate) (by decide) hExp.1
+          hErr.1
+        rw [one64_val] at hR; push_cast at hR
+        have hPosR : (0 : ℝ) < ((numerical64 (expWide64 x.negate) : ℝ)) := by
+          exact_mod_cast hExp.2.1
+        have hLe := roundNearestEven_mono Format.binary64
+          (by linarith : (1 : ℝ) - ((numerical64 (expWide64 x.negate) : ℝ)) ≤ 1)
+        rw [round64_one] at hLe
+        exact real_le_rat (by rw [Rat.cast_one, hR]; exact hLe)
+      · simp only [show x.less forty64 = false by
+          rw [hlt40, decide_eq_false_iff_not]; exact hMid40, Bool.false_eq_true, ↓reduceIte,
+          one64_val]
+        norm_num
+private theorem exp_neg_lipschitz {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) :
+    |Real.exp (-a) - Real.exp (-b)| ≤ |a - b| := by
+  have hOne : ∀ u v : ℝ, 0 ≤ u → u ≤ v → Real.exp (-u) - Real.exp (-v) ≤ v - u := by
+    intro u v hu huv
+    have hExpLe1 : Real.exp (-u) ≤ 1 := Real.exp_le_one_iff.mpr (by linarith)
+    have hDiff : Real.exp (-u) - Real.exp (-v) = Real.exp (-u) * (1 - Real.exp (-(v - u))) := by
+      rw [mul_sub, mul_one, ← Real.exp_add]; congr 2; ring
+    have h1 : 1 - Real.exp (-(v - u)) ≤ v - u := by linarith [Real.add_one_le_exp (-(v - u))]
+    have h2 : 0 ≤ 1 - Real.exp (-(v - u)) := by
+      linarith [Real.exp_le_one_iff.mpr (by linarith : -(v - u) ≤ 0)]
+    rw [hDiff]; nlinarith [Real.exp_pos (-u)]
+  rcases le_total a b with hab | hba
+  · rw [abs_of_nonneg (sub_nonneg.mpr (Real.exp_le_exp.mpr (by linarith))),
+      abs_of_nonpos (by linarith)]
+    linarith [hOne a b ha hab]
+  · rw [abs_of_nonpos (sub_nonpos.mpr (Real.exp_le_exp.mpr (by linarith))),
+      abs_of_nonneg (by linarith)]
+    linarith [hOne b a hb hba]
+private theorem tanhMagnitudeWide64_bounds_and_error (a : Binary64) (hfin : a.Finite)
+    (hnn : 0 ≤ numerical64 a) :
+    (tanhMagnitudeWide64 a).Finite ∧ 0 ≤ numerical64 (tanhMagnitudeWide64 a) ∧
+      numerical64 (tanhMagnitudeWide64 a) ≤ 1 ∧
+      |((numerical64 (tanhMagnitudeWide64 a) : ℝ)) - realTanh ((numerical64 a : ℝ))| ≤
+        3 / 100000000 := by
+  unfold tanhMagnitudeWide64
+  have hlt20 := numerical64_less a twenty64 hfin (by decide)
+  rw [twenty64_val] at hlt20
+  by_cases hLt : numerical64 a < 20
+  · simp only [show a.less twenty64 = true by rw [hlt20, decide_eq_true_eq]; exact hLt,
+      Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    have haR0 : (0 : ℝ) ≤ ((numerical64 a : ℝ)) := by exact_mod_cast hnn
+    have haR20 : ((numerical64 a : ℝ)) < 20 := by exact_mod_cast hLt
+    have hu := b64_mul_nonneg two64 a (by decide) hfin (by rw [two64_val]; norm_num) haR0
+      (by rw [two64_val]; push_cast; linarith)
+    set u := two64.mul a
+    have hu0Q : 0 ≤ numerical64 u := real_le_rat (by rw [Rat.cast_zero]; exact hu.2.1)
+    have huErr : |((numerical64 u : ℝ)) - 2 * ((numerical64 a : ℝ))| ≤ 1 / 137438953472 := by
+      have h := hu.2.2; rw [two64_val] at h; push_cast at h; exact h
+    have he := expm1NegWide_error u hu.1 hu0Q
+    have heLe1 := expm1NegWide_le_one u hu.1 hu0Q
+    set e := expm1NegWide u
+    have hLip := exp_neg_lipschitz hu.2.1 (by linarith : (0 : ℝ) ≤ 2 * ((numerical64 a : ℝ)))
+    have heExact : |((numerical64 e : ℝ)) - (1 - Real.exp (-(2 * ((numerical64 a : ℝ)))))| ≤
+        1 / 100000000 + 1 / 137438953472 := by
+      have h1 := abs_le.mp he.2.2.2; have h2 := abs_le.mp hLip; have h3 := abs_le.mp huErr
+      rw [abs_le]; constructor <;> linarith
+    have heLe1R : ((numerical64 e : ℝ)) ≤ 1 := by exact_mod_cast heLe1
+    have he0R : (0 : ℝ) ≤ ((numerical64 e : ℝ)) := by exact_mod_cast he.2.1
+    have hSub := b64_sub_err two64 e (by decide) he.1 2 ((numerical64 e : ℝ)) 0 0
+      (by rw [two64_val]; simp) (by simp)
+      (by rw [two64_val]; push_cast; rw [abs_of_nonneg (by linarith)]; linarith)
+    set d := two64.sub e
+    have hdR := binary64_sub_roundNearestEven two64 e (by decide) he.1 hSub.1
+    rw [two64_val] at hdR; push_cast at hdR
+    have hdGe1 := roundNearestEven_mono Format.binary64
+      (by linarith : (1 : ℝ) ≤ 2 - ((numerical64 e : ℝ)))
+    rw [round64_one] at hdGe1
+    have hdGe1Q : 1 ≤ numerical64 d := real_le_rat (by rw [Rat.cast_one, hdR]; exact hdGe1)
+    have hDiv := b64_div_unit_bounds e d he.1 hSub.1 he.2.1 hdGe1Q (le_trans heLe1 hdGe1Q)
+    have hdExact : |((numerical64 d : ℝ)) - (1 + Real.exp (-(2 * ((numerical64 a : ℝ)))))| ≤
+        1 / 100000000 + 2 / 137438953472 := by
+      have h1 := abs_le.mp hSub.2; have h2 := abs_le.mp heExact
+      rw [abs_le]; constructor <;> linarith
+    have hExpPos := Real.exp_pos (-(2 * ((numerical64 a : ℝ))))
+    have hExpLe1 : Real.exp (-(2 * ((numerical64 a : ℝ)))) ≤ 1 :=
+      Real.exp_le_one_iff.mpr (by linarith)
+    have hFrac := frac_div_err ((numerical64 e : ℝ)) ((numerical64 d : ℝ))
+      (1 - Real.exp (-(2 * ((numerical64 a : ℝ))))) (1 + Real.exp (-(2 * ((numerical64 a : ℝ)))))
+      (1 / 100000000 + 1 / 137438953472) (1 / 100000000 + 2 / 137438953472)
+      (by exact_mod_cast hdGe1Q) (by linarith) (by linarith) (by linarith) heExact hdExact
+    rw [realTanh_eq_neg_exp]
+    exact ⟨hDiv.1, hDiv.2.1, hDiv.2.2.1, le_trans (abs_tri hDiv.2.2.2 hFrac) (by norm_num)⟩
+  · simp only [show a.less twenty64 = false by rw [hlt20, decide_eq_false_iff_not]; exact hLt,
+      Bool.not_false, ↓reduceIte, one64_val]
+    refine ⟨by decide, by norm_num, by norm_num, ?_⟩
+    push_cast; rw [abs_of_pos (by linarith [(realTanh_bounds ((numerical64 a : ℝ))).2]),
+      realTanh_eq_neg_exp]
+    have haGe : (20 : ℝ) ≤ ((numerical64 a : ℝ)) := by exact_mod_cast (not_lt.mp hLt)
+    have hExpPos := Real.exp_pos (-(2 * ((numerical64 a : ℝ))))
+    have hDiff : 1 - (1 - Real.exp (-(2 * ((numerical64 a : ℝ))))) /
+        (1 + Real.exp (-(2 * ((numerical64 a : ℝ))))) ≤
+        2 * Real.exp (-(2 * ((numerical64 a : ℝ)))) := by
+      have hEq : 1 - (1 - Real.exp (-(2 * ((numerical64 a : ℝ))))) /
+          (1 + Real.exp (-(2 * ((numerical64 a : ℝ))))) =
+          2 * Real.exp (-(2 * ((numerical64 a : ℝ)))) /
+            (1 + Real.exp (-(2 * ((numerical64 a : ℝ))))) := by
+        field_simp [ne_of_gt (by linarith : 0 < 1 + Real.exp (-(2 * ((numerical64 a : ℝ)))))]; ring
+      rw [hEq, div_le_iff₀ (by linarith)]; nlinarith
+    linarith [hDiff, Real.exp_le_exp.mpr (by linarith : -(2 * ((numerical64 a : ℝ))) ≤ -40),
+      exp_neg_forty_le]
+theorem tanhWide64_finite_bounds_and_error (x : Binary64) (hfin : x.Finite) :
+    (tanhWide64 x).Finite ∧ -1 ≤ numerical64 (tanhWide64 x) ∧
+      numerical64 (tanhWide64 x) ≤ 1 ∧
+      |((numerical64 (tanhWide64 x) : ℝ)) - realTanh ((numerical64 x : ℝ))| ≤
+        3 / 100000000 := by
+  unfold tanhWide64
+  simp only [binary64_finite_not_nan x hfin, Bool.false_eq_true, ↓reduceIte]
+  by_cases hZero : isZero64 x = true
+  · simp only [hZero, ↓reduceIte, zero64_val]
+    have hx0 : numerical64 x = 0 := by
+      have hm0 : x.magnitude = 0 := congrArg UInt64.toNat (beq_iff_eq.mp hZero)
+      have hq := numerical64_units x hfin
+      rw [show Conversion.magnitudeUnits64 x = 0 by simp [Conversion.magnitudeUnits64, hm0]] at hq
+      simpa using hq
+    rw [hx0]; refine ⟨by decide, by norm_num, by norm_num, ?_⟩
+    unfold realTanh; simp; norm_num
+  · simp only [Bool.eq_false_iff.mpr hZero, Bool.false_eq_true, ↓reduceIte]
+    have hAbsF := abs64_finite x hfin
+    have hAbsV := numerical64_abs64 x hfin
+    have hMag := tanhMagnitudeWide64_bounds_and_error (abs64 x) hAbsF
+      (by rw [hAbsV]; exact abs_nonneg _)
+    set mag := tanhMagnitudeWide64 (abs64 x)
+    have hlt0 := numerical64_less x zero64 hfin (by decide)
+    rw [zero64_val] at hlt0
+    by_cases hNeg : numerical64 x < 0
+    · simp only [show x.less zero64 = true by rw [hlt0, decide_eq_true_eq]; exact hNeg,
+        ↓reduceIte]
+      have hNegF := negate64_finite mag hMag.1
+      have hNegV := numerical64_negate mag hMag.1
+      have hAbsNeg : ((numerical64 (abs64 x) : ℝ)) = -((numerical64 x : ℝ)) := by
+        rw [hAbsV, abs_of_neg hNeg]; push_cast; rfl
+      have hErr := hMag.2.2.2
+      rw [hAbsNeg, realTanh_odd] at hErr
+      refine ⟨hNegF, by rw [hNegV]; linarith [hMag.2.2.1], by rw [hNegV]; linarith [hMag.2.1], ?_⟩
+      rw [hNegV]; push_cast
+      rw [show -((numerical64 mag : ℝ)) - realTanh ((numerical64 x : ℝ)) =
+        -(((numerical64 mag : ℝ)) - -realTanh ((numerical64 x : ℝ))) by ring, abs_neg]
+      exact hErr
+    · simp only [show x.less zero64 = false by rw [hlt0, decide_eq_false_iff_not]; exact hNeg,
+        Bool.false_eq_true, ↓reduceIte]
+      have hAbsPos : ((numerical64 (abs64 x) : ℝ)) = ((numerical64 x : ℝ)) := by
+        rw [hAbsV, abs_of_nonneg (not_lt.mp hNeg)]
+      have hErr := hMag.2.2.2; rw [hAbsPos] at hErr
+      exact ⟨hMag.1, by linarith [hMag.2.1], hMag.2.2.1, hErr⟩
+theorem finite32Format_decode_refuses_nonfinite (raw : Binary32) (suffix : List UInt8)
+    (hNonFin : ¬ raw.Finite) :
+    finite32Format.decode (binary32Format.encode raw ++ suffix) = none := by
+  unfold finite32Format Checkpoint.Format.filterMap Finite32.admit
+  dsimp only; rw [binary32Format_boundedExact.exact.lawful raw suffix]
+  simp only [Bind.bind, Option.bind_some, dite_eq_right hNonFin, Option.bind_none]
+private theorem flatMap_binary32_length :
+    ∀ ws : List Binary32, (ws.flatMap binary32Format.encode).length = 4 * ws.length
+  | [] => rfl
+  | w :: ws => by
+    simp only [List.flatMap_cons, List.length_append, List.length_cons, flatMap_binary32_length ws]
+    have hw : (binary32Format.encode w).length = 4 := Checkpoint.Codec.binary32Codec_length w
+    omega
+private def matrixToWords {units inputDim : Nat} (m : Vector (Vector Finite32 inputDim) units) :
+    List Binary32 :=
+  m.toList.flatMap fun row => row.toList.map Finite32.value
+private theorem matrixToWords_spec {units inputDim : Nat}
+    (m : Vector (Vector Finite32 inputDim) units) :
+    (finiteMatrixFormat units inputDim).encode m =
+      (matrixToWords m).flatMap binary32Format.encode ∧
+    (matrixToWords m).length = units * inputDim ∧
+    ∀ w ∈ matrixToWords m, w.Finite := by
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [finiteMatrixFormat, Checkpoint.Format.vector, finite32Format,
+      Checkpoint.Format.filterMap, matrixToWords, List.flatMap_assoc, List.flatMap_map]
+  · unfold matrixToWords
+    have hRow : ∀ rows : List (Vector Finite32 inputDim),
+        (rows.flatMap fun row => row.toList.map Finite32.value).length =
+          rows.length * inputDim := by
+      intro rows; induction rows with
+      | nil => simp
+      | cons r rs ih =>
+        simp only [List.flatMap_cons, List.length_append, List.length_map, Vector.length_toList,
+          List.length_cons, ih, Nat.succ_mul]
+        omega
+    rw [hRow m.toList, Vector.length_toList]
+  · intro w hw
+    simp only [matrixToWords, List.mem_flatMap, List.mem_map] at hw
+    rcases hw with ⟨_, _, ⟨f, _, rfl⟩⟩
+    exact f.finite
+private def paramsToWords {units inputDim : Nat} (p : Params units inputDim) : List Binary32 :=
+  p.nuLog.toList.map Bounded32.value ++ p.thetaLog.toList.map Bounded32.value ++
+    matrixToWords p.wx1 ++ matrixToWords p.wx2
+private theorem paramsToWords_spec {units inputDim : Nat} (p : Params units inputDim) :
+    (paramsFormat units inputDim).encode p = (paramsToWords p).flatMap binary32Format.encode ∧
+    (paramsToWords p).length = 2 * units + 2 * (units * inputDim) ∧
+    ∀ w ∈ paramsToWords p, w.Finite := by
+  have h1 := matrixToWords_spec p.wx1; have h2 := matrixToWords_spec p.wx2
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [paramsFormat, Checkpoint.Format.map, Checkpoint.Format.filterMap,
+      Checkpoint.Format.pair, Checkpoint.Format.vector, nuLogParamFormat, thetaLogParamFormat,
+      paramsToWords, List.flatMap_append, List.flatMap_map, h1.1, h2.1, List.append_assoc]
+  · simp only [paramsToWords, List.length_append, List.length_map, Vector.length_toList,
+      h1.2.1, h2.2.1]; omega
+  · intro w hw
+    simp only [paramsToWords, List.mem_append, List.mem_map] at hw
+    rcases hw with (((⟨x, _, rfl⟩ | ⟨x, _, rfl⟩) | hx) | hx)
+    · exact x.legal.1
+    · exact x.legal.1
+    · exact h1.2.2 w hx
+    · exact h2.2.2 w hx
+private def linearStateToWords {units inputDim : Nat} (s : LinearState units inputDim) :
+    List Binary32 :=
+  s.h1.toList.map Finite32.value ++ s.h2.toList.map Finite32.value ++
+    s.dNu1.toList.map Finite32.value ++ s.dNu2.toList.map Finite32.value ++
+    s.dTheta1.toList.map Finite32.value ++ s.dTheta2.toList.map Finite32.value ++
+    matrixToWords s.dWxDiag ++ matrixToWords s.dWxCross
+private theorem linearStateToWords_spec {units inputDim : Nat} (s : LinearState units inputDim) :
+    (linearStateFormat units inputDim).encode s =
+      (linearStateToWords s).flatMap binary32Format.encode ∧
+    (linearStateToWords s).length = 6 * units + 2 * (units * inputDim) ∧
+    ∀ w ∈ linearStateToWords s, w.Finite := by
+  have h1 := matrixToWords_spec s.dWxDiag; have h2 := matrixToWords_spec s.dWxCross
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [linearStateFormat, Checkpoint.Format.map, Checkpoint.Format.filterMap,
+      Checkpoint.Format.pair, Checkpoint.Format.vector, finite32Format, linearStateToWords,
+      List.flatMap_append, List.flatMap_map, h1.1, h2.1, List.append_assoc]
+  · simp only [linearStateToWords, List.length_append, List.length_map, Vector.length_toList,
+      h1.2.1, h2.2.1]; omega
+  · intro w hw
+    simp only [linearStateToWords, List.mem_append, List.mem_map] at hw
+    rcases hw with (((((((⟨x, _, rfl⟩ | ⟨x, _, rfl⟩) | ⟨x, _, rfl⟩) | ⟨x, _, rfl⟩) |
+      ⟨x, _, rfl⟩) | ⟨x, _, rfl⟩) | hx) | hx)
+    · exact x.finite
+    · exact x.finite
+    · exact x.finite
+    · exact x.finite
+    · exact x.finite
+    · exact x.finite
+    · exact h1.2.2 w hx
+    · exact h2.2.2 w hx
+private def nonLinearStateToWords {units inputDim : Nat} (s : NonLinearState units inputDim) :
+    List Binary32 :=
+  s.h1.toList.map Finite32.value ++ s.h2.toList.map Finite32.value ++
+    s.dNu1.toList.map Finite32.value ++ s.dNu2.toList.map Finite32.value ++
+    s.dTheta1.toList.map Finite32.value ++ s.dTheta2.toList.map Finite32.value ++
+    matrixToWords s.dWx11 ++ matrixToWords s.dWx21 ++
+    matrixToWords s.dWx12 ++ matrixToWords s.dWx22
+private theorem nonLinearStateToWords_spec {units inputDim : Nat}
+    (s : NonLinearState units inputDim) :
+    (nonLinearStateFormat units inputDim).encode s =
+      (nonLinearStateToWords s).flatMap binary32Format.encode ∧
+    (nonLinearStateToWords s).length = 6 * units + 4 * (units * inputDim) ∧
+    ∀ w ∈ nonLinearStateToWords s, w.Finite := by
+  have h1 := matrixToWords_spec s.dWx11; have h2 := matrixToWords_spec s.dWx21
+  have h3 := matrixToWords_spec s.dWx12; have h4 := matrixToWords_spec s.dWx22
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [nonLinearStateFormat, Checkpoint.Format.map, Checkpoint.Format.filterMap,
+      Checkpoint.Format.pair, Checkpoint.Format.vector, finite32Format, nonLinearStateToWords,
+      List.flatMap_append, List.flatMap_map, h1.1, h2.1, h3.1, h4.1, List.append_assoc]
+  · simp only [nonLinearStateToWords, List.length_append, List.length_map, Vector.length_toList,
+      h1.2.1, h2.2.1, h3.2.1, h4.2.1]; omega
+  · intro w hw
+    simp only [nonLinearStateToWords, List.mem_append, List.mem_map] at hw
+    rcases hw with (((((((((⟨x, _, rfl⟩ | ⟨x, _, rfl⟩) | ⟨x, _, rfl⟩) | ⟨x, _, rfl⟩) |
+      ⟨x, _, rfl⟩) | ⟨x, _, rfl⟩) | hx) | hx) | hx) | hx)
+    · exact x.finite
+    · exact x.finite
+    · exact x.finite
+    · exact x.finite
+    · exact x.finite
+    · exact x.finite
+    · exact h1.2.2 w hx
+    · exact h2.2.2 w hx
+    · exact h3.2.2 w hx
+    · exact h4.2.2 w hx
+private theorem format_refuses_nonfinite_words {α : Type} (fmt : Checkpoint.Format α)
+    (hCan : fmt.Canonical) (toWords : α → List Binary32) (n : Nat)
+    (hEnc : ∀ x, fmt.encode x = (toWords x).flatMap binary32Format.encode)
+    (hLen : ∀ x, (toWords x).length = n) (hFin : ∀ x w, w ∈ toWords x → w.Finite)
+    (words : List Binary32) (hwLen : words.length = n) (hBad : ∃ w ∈ words, ¬ w.Finite) :
+    (∀ suffix : List UInt8,
+      fmt.decode (words.flatMap binary32Format.encode ++ suffix) = none) ∧
+    (∀ (spec : Checkpoint.EnvelopeSpec), spec.maxPayloadBytes = 4 * n →
+      let payload := words.flatMap binary32Format.encode
+      let header := Checkpoint.envelopeHeaderFormat.encode
+        ⟨spec.version, spec.schemaTag, payload.length.toUInt32⟩
+      Checkpoint.decodeEnvelopeExact spec fmt (header ++ payload) = .error .invalidPayload) := by
+  have hRaw : ∀ suffix : List UInt8,
+      fmt.decode (words.flatMap binary32Format.encode ++ suffix) = none := by
+    intro suffix
+    cases hDec : fmt.decode (words.flatMap binary32Format.encode ++ suffix) with
+    | none => rfl
+    | some found =>
+      obtain ⟨x, rest⟩ := found
+      have hBytes := hCan _ x rest hDec
+      rw [hEnc x] at hBytes
+      have hL := Checkpoint.Format.decodeInto_lawful binary32Format_boundedExact.exact.lawful
+        words suffix []
+      have hR := Checkpoint.Format.decodeInto_lawful binary32Format_boundedExact.exact.lawful
+        (toWords x) rest []
+      rw [hwLen, hBytes] at hL
+      rw [hLen x] at hR
+      rw [hL] at hR
+      simp only [List.reverse_nil, List.nil_append, Option.some.injEq, Prod.mk.injEq] at hR
+      obtain ⟨w, hwMem, hwNonFin⟩ := hBad
+      exact False.elim (hwNonFin (hFin x w (hR.1 ▸ hwMem)))
+  refine ⟨hRaw, fun spec hMax => ?_⟩
+  dsimp only
+  set payload := words.flatMap binary32Format.encode
+  have hPayLen : payload.length = spec.maxPayloadBytes := by
+    rw [flatMap_binary32_length, hwLen, hMax]
+  let env : Checkpoint.Envelope spec := ⟨payload, Nat.le_of_eq hPayLen⟩
+  have hEnvFmt := (Checkpoint.envelopeFormat_exact spec).lawful env []
+  have hEnvBytes := (Checkpoint.decodeEnvelopeBytes_ok_iff spec
+    ((Checkpoint.envelopeFormat spec).encode env ++ []) env []).mpr hEnvFmt
+  have hEncEq : (Checkpoint.envelopeFormat spec).encode env ++ [] =
+      Checkpoint.envelopeHeaderFormat.encode
+        ⟨spec.version, spec.schemaTag, payload.length.toUInt32⟩ ++ payload := by
+    simp only [Checkpoint.envelopeFormat, Checkpoint.admittedEnvelopeHeaderFormat,
+      Checkpoint.Format.filterMap, List.append_nil, env]
+  rw [hEncEq] at hEnvBytes
+  have hNone : fmt.decode payload = none := by simpa [payload] using hRaw []
+  simp [Checkpoint.decodeEnvelopeExact, hEnvBytes, Checkpoint.decodeEnvelopePayloadExact,
+    env, hNone, bind, Except.bind]
+theorem linearCheckpoint_refuses_nonfinite (units inputDim : Nat)
+    (words : List Binary32) (hLen : words.length = linearCheckpointWords units inputDim)
+    (hBad : ∃ w ∈ words, ¬ w.Finite) :
+    (∀ suffix : List UInt8,
+      (linearCheckpointFormat units inputDim).decode
+        (words.flatMap binary32Format.encode ++ suffix) = none) ∧
+    (∀ (fits : linearCheckpointMaxBytes units inputDim < 2 ^ 32),
+      let payload := words.flatMap binary32Format.encode
+      let header := Checkpoint.envelopeHeaderFormat.encode
+        ⟨1, linearCheckpointSchemaTag, payload.length.toUInt32⟩
+      Checkpoint.decodeEnvelopeExact (linearEnvelopeSpec units inputDim fits)
+        (linearCheckpointFormat units inputDim) (header ++ payload) =
+        .error .invalidPayload) := by
+  have h := format_refuses_nonfinite_words (linearCheckpointFormat units inputDim)
+    (linearCheckpointFormat_boundedExact units inputDim).exact.canonical
+    (fun cp => paramsToWords cp.1 ++ linearStateToWords cp.2)
+    (linearCheckpointWords units inputDim)
+    (fun cp => by
+      simp only [linearCheckpointFormat, Checkpoint.Format.pair, List.flatMap_append,
+        (paramsToWords_spec cp.1).1, (linearStateToWords_spec cp.2).1])
+    (fun cp => by
+      simp only [List.length_append, (paramsToWords_spec cp.1).2.1,
+        (linearStateToWords_spec cp.2).2.1, linearCheckpointWords]; omega)
+    (fun cp w hw => by
+      rcases List.mem_append.mp hw with h1 | h2
+      · exact (paramsToWords_spec cp.1).2.2 w h1
+      · exact (linearStateToWords_spec cp.2).2.2 w h2)
+    words hLen hBad
+  exact ⟨h.1, fun fits => h.2 (linearEnvelopeSpec units inputDim fits) rfl⟩
+theorem nonLinearCheckpoint_refuses_nonfinite (units inputDim : Nat)
+    (words : List Binary32) (hLen : words.length = nonLinearCheckpointWords units inputDim)
+    (hBad : ∃ w ∈ words, ¬ w.Finite) :
+    (∀ suffix : List UInt8,
+      (nonLinearCheckpointFormat units inputDim).decode
+        (words.flatMap binary32Format.encode ++ suffix) = none) ∧
+    (∀ (fits : nonLinearCheckpointMaxBytes units inputDim < 2 ^ 32),
+      let payload := words.flatMap binary32Format.encode
+      let header := Checkpoint.envelopeHeaderFormat.encode
+        ⟨1, nonLinearCheckpointSchemaTag, payload.length.toUInt32⟩
+      Checkpoint.decodeEnvelopeExact (nonLinearEnvelopeSpec units inputDim fits)
+        (nonLinearCheckpointFormat units inputDim) (header ++ payload) =
+        .error .invalidPayload) := by
+  have h := format_refuses_nonfinite_words (nonLinearCheckpointFormat units inputDim)
+    (nonLinearCheckpointFormat_boundedExact units inputDim).exact.canonical
+    (fun cp => paramsToWords cp.1 ++ nonLinearStateToWords cp.2)
+    (nonLinearCheckpointWords units inputDim)
+    (fun cp => by
+      simp only [nonLinearCheckpointFormat, Checkpoint.Format.pair, List.flatMap_append,
+        (paramsToWords_spec cp.1).1, (nonLinearStateToWords_spec cp.2).1])
+    (fun cp => by
+      simp only [List.length_append, (paramsToWords_spec cp.1).2.1,
+        (nonLinearStateToWords_spec cp.2).2.1, nonLinearCheckpointWords]; omega)
+    (fun cp w hw => by
+      rcases List.mem_append.mp hw with h1 | h2
+      · exact (paramsToWords_spec cp.1).2.2 w h1
+      · exact (nonLinearStateToWords_spec cp.2).2.2 w h2)
+    words hLen hBad
+  exact ⟨h.1, fun fits => h.2 (nonLinearEnvelopeSpec units inputDim fits) rfl⟩
+def EnvelopeExactBundle {α : Type} (spec : Checkpoint.EnvelopeSpec)
+    (payload : Checkpoint.Format α) (envFmt : Checkpoint.Format α) : Prop :=
+  payload.Exact ∧ envFmt.Exact ∧
+    (∀ x : α, Checkpoint.decodeEnvelopeExact spec payload
+      (Checkpoint.encodeEnvelope spec payload x) = .ok x) ∧
+    (∀ bytes x, Checkpoint.decodeEnvelopeExact spec payload bytes = .ok x →
+      bytes = Checkpoint.encodeEnvelope spec payload x)
+theorem linearEnvelope_exact (units inputDim : Nat)
+    (fits : linearCheckpointMaxBytes units inputDim < 2 ^ 32) :
+    EnvelopeExactBundle (linearEnvelopeSpec units inputDim fits)
+      (linearCheckpointFormat units inputDim)
+      (linearEnvelopeFormat units inputDim fits) := by
+  let hBe := linearCheckpointFormat_boundedExact units inputDim
+  have hFits : hBe.bounds.maxBytes ≤ (linearEnvelopeSpec units inputDim fits).maxPayloadBytes :=
+    Nat.le_of_eq (linearCheckpointFormat_maxBytes units inputDim)
+  exact ⟨hBe.exact, (linearEnvelopeFormat_boundedExact units inputDim fits).exact,
+    fun cp => Checkpoint.decodeEnvelopeExact_roundtrip _ hBe hFits cp,
+    fun bytes cp h => Checkpoint.decodeEnvelopeExact_canonical _ hBe hFits bytes cp h⟩
+theorem nonLinearEnvelope_exact (units inputDim : Nat)
+    (fits : nonLinearCheckpointMaxBytes units inputDim < 2 ^ 32) :
+    EnvelopeExactBundle (nonLinearEnvelopeSpec units inputDim fits)
+      (nonLinearCheckpointFormat units inputDim)
+      (nonLinearEnvelopeFormat units inputDim fits) := by
+  let hBe := nonLinearCheckpointFormat_boundedExact units inputDim
+  have hFits : hBe.bounds.maxBytes ≤ (nonLinearEnvelopeSpec units inputDim fits).maxPayloadBytes :=
+    Nat.le_of_eq (nonLinearCheckpointFormat_maxBytes units inputDim)
+  exact ⟨hBe.exact, (nonLinearEnvelopeFormat_boundedExact units inputDim fits).exact,
+    fun cp => Checkpoint.decodeEnvelopeExact_roundtrip _ hBe hFits cp,
+    fun bytes cp h => Checkpoint.decodeEnvelopeExact_canonical _ hBe hFits bytes cp h⟩
+private theorem safeBoundedSubStep32_retains_nonfinite {range : Interval32}
+    (current : Bounded32 range) (grad stepSize : Binary32)
+    (hNonFin : ¬ grad.Finite ∨ ¬ stepSize.Finite ∨
+      ¬ (Conversion.narrow
+          ((Conversion.widen current.value).sub
+            ((Conversion.widen stepSize).mul (Conversion.widen grad)))).Finite) :
+    safeBoundedSubStep32 current grad stepSize = current := by
+  unfold safeBoundedSubStep32
+  rcases hNonFin with hG | hS | hNext
+  · simp [decide_eq_false hG]
+  · simp [decide_eq_false hS]
+  · by_cases hGuard : (!decide grad.Finite || !decide stepSize.Finite) = true
+    · simp [hGuard]
+    · simp [hGuard, decide_eq_false hNext]
+private theorem safeSubStep32_retains_nonfinite (current grad stepSize : Binary32)
+    (hNonFin : ¬ grad.Finite ∨ ¬ stepSize.Finite ∨
+      ¬ (Conversion.narrow
+          ((Conversion.widen current).sub
+            ((Conversion.widen stepSize).mul (Conversion.widen grad)))).Finite) :
+    safeSubStep32 current grad stepSize = current := by
+  unfold safeSubStep32
+  rcases hNonFin with hG | hS | hNext
+  · simp [decide_eq_false hG]
+  · simp [decide_eq_false hS]
+  · by_cases hGuard : (!decide grad.Finite || !decide stepSize.Finite) = true
+    · simp [hGuard]
+    · simp [hGuard, decide_eq_false hNext]
+private theorem vector_get_ofFn {α : Type} {n : Nat} (f : Fin n → α) (i : Fin n) :
+    (Vector.ofFn f).get i = f i := by
+  change (Vector.ofFn f)[i.val] = f i
+  simp
+theorem applyParamUpdate_nonfinite_retains_nuLog_thetaLog {units inputDim : Nat}
+    (params : Params units inputDim) (grad : ParamGrad units inputDim)
+    (stepSize : Binary32) (i : Fin units) :
+    ((¬ (grad.dNuLog.get i).Finite ∨ ¬ stepSize.Finite ∨
+        ¬ (Conversion.narrow
+            ((Conversion.widen (params.nuLog.get i).value).sub
+              ((Conversion.widen stepSize).mul
+                (Conversion.widen (grad.dNuLog.get i))))).Finite) →
+      (applyParamUpdate params grad stepSize).nuLog.get i = params.nuLog.get i) ∧
+    ((¬ (grad.dThetaLog.get i).Finite ∨ ¬ stepSize.Finite ∨
+        ¬ (Conversion.narrow
+            ((Conversion.widen (params.thetaLog.get i).value).sub
+              ((Conversion.widen stepSize).mul
+                (Conversion.widen (grad.dThetaLog.get i))))).Finite) →
+      (applyParamUpdate params grad stepSize).thetaLog.get i = params.thetaLog.get i) := by
+  constructor
+  · intro h
+    simp only [applyParamUpdate, vector_get_ofFn]
+    exact safeBoundedSubStep32_retains_nonfinite (params.nuLog.get i) (grad.dNuLog.get i) stepSize h
+  · intro h
+    simp only [applyParamUpdate, vector_get_ofFn]
+    exact safeBoundedSubStep32_retains_nonfinite
+      (params.thetaLog.get i) (grad.dThetaLog.get i) stepSize h
+theorem applyParamUpdate_nonfinite_retains_wx {units inputDim : Nat}
+    (params : Params units inputDim) (grad : ParamGrad units inputDim)
+    (stepSize : Binary32) (i : Fin units) (j : Fin inputDim) :
+    ((¬ ((grad.dWx1.get i).get j).Finite ∨ ¬ stepSize.Finite ∨
+        ¬ (Conversion.narrow
+            ((Conversion.widen ((params.wx1.get i).get j).value).sub
+              ((Conversion.widen stepSize).mul
+                (Conversion.widen ((grad.dWx1.get i).get j))))).Finite) →
+      ((applyParamUpdate params grad stepSize).wx1.get i).get j = (params.wx1.get i).get j) ∧
+    ((¬ ((grad.dWx2.get i).get j).Finite ∨ ¬ stepSize.Finite ∨
+        ¬ (Conversion.narrow
+            ((Conversion.widen ((params.wx2.get i).get j).value).sub
+              ((Conversion.widen stepSize).mul
+                (Conversion.widen ((grad.dWx2.get i).get j))))).Finite) →
+      ((applyParamUpdate params grad stepSize).wx2.get i).get j = (params.wx2.get i).get j) := by
+  constructor
+  · intro h
+    simp only [applyParamUpdate, vector_get_ofFn, safeSubStepFinite32]
+    cases hp : (params.wx1.get i).get j with
+    | mk v hf =>
+      rw [hp] at h
+      simp only [Finite32.mk.injEq]
+      exact safeSubStep32_retains_nonfinite v ((grad.dWx1.get i).get j) stepSize h
+  · intro h
+    simp only [applyParamUpdate, vector_get_ofFn, safeSubStepFinite32]
+    cases hp : (params.wx2.get i).get j with
+    | mk v hf =>
+      rw [hp] at h
+      simp only [Finite32.mk.injEq]
+      exact safeSubStep32_retains_nonfinite v ((grad.dWx2.get i).get j) stepSize h
 end AcornVerif.V2.DiagonalRtu

@@ -2,6 +2,7 @@ module
 
 public import AcornContracts.PortableTrig
 public import AcornContracts.Format
+public import AcornContracts.Envelope
 
 public section
 
@@ -54,6 +55,37 @@ abbrev ThetaLogParam := Bounded32 thetaLogRange
 
 @[expose] def ThetaLogParam.default : ThetaLogParam :=
   ⟨⟨thetaLogDefaultBits⟩, by decide⟩
+
+structure Finite32 where
+  value : Binary32
+  finite : value.Finite
+  deriving DecidableEq
+
+@[expose] def Finite32.zero : Finite32 :=
+  ⟨Binary32.zero, by decide⟩
+
+@[expose] def Finite32.admit (raw : Binary32) : Option Finite32 :=
+  if h : raw.Finite then some ⟨raw, h⟩ else none
+
+@[expose] def Finite32.orFallback (fallback : Finite32) (raw : Binary32) : Finite32 :=
+  if h : raw.Finite then ⟨raw, h⟩ else fallback
+
+theorem Finite32.admit_self (stored : Finite32) :
+    Finite32.admit stored.value = some stored := by
+  simp only [Finite32.admit, dite_eq_left stored.finite]
+
+theorem Finite32.admit_exact (raw : Binary32) (stored : Finite32)
+    (h : Finite32.admit raw = some stored) : stored.value = raw ∧ raw.Finite := by
+  unfold Finite32.admit at h
+  split at h
+  · rename_i hFin
+    cases h
+    exact ⟨rfl, hFin⟩
+  · contradiction
+
+theorem Finite32.admit_refuses (raw : Binary32) :
+    Finite32.admit raw = none ↔ ¬ raw.Finite := by
+  simp [Finite32.admit]
 
 @[expose] def dgammaSmallThreshold : Binary64 := ⟨0x3d70000000000000⟩
 
@@ -163,68 +195,68 @@ inductive PostActivation where
 structure Params (units inputDim : Nat) where
   nuLog : Vector NuLogParam units
   thetaLog : Vector ThetaLogParam units
-  wx1 : Vector (Vector Binary32 inputDim) units
-  wx2 : Vector (Vector Binary32 inputDim) units
+  wx1 : Vector (Vector Finite32 inputDim) units
+  wx2 : Vector (Vector Finite32 inputDim) units
 
 @[expose] def Params.zero (units inputDim : Nat) : Params units inputDim where
   nuLog := Vector.replicate units NuLogParam.default
   thetaLog := Vector.replicate units ThetaLogParam.default
-  wx1 := Vector.replicate units (Vector.replicate inputDim Binary32.zero)
-  wx2 := Vector.replicate units (Vector.replicate inputDim Binary32.zero)
+  wx1 := Vector.replicate units (Vector.replicate inputDim Finite32.zero)
+  wx2 := Vector.replicate units (Vector.replicate inputDim Finite32.zero)
 
 structure LinearState (units inputDim : Nat) where
-  h1 : Vector Binary32 units
-  h2 : Vector Binary32 units
-  dNu1 : Vector Binary32 units
-  dNu2 : Vector Binary32 units
-  dTheta1 : Vector Binary32 units
-  dTheta2 : Vector Binary32 units
-  dWxDiag : Vector (Vector Binary32 inputDim) units
-  dWxCross : Vector (Vector Binary32 inputDim) units
+  h1 : Vector Finite32 units
+  h2 : Vector Finite32 units
+  dNu1 : Vector Finite32 units
+  dNu2 : Vector Finite32 units
+  dTheta1 : Vector Finite32 units
+  dTheta2 : Vector Finite32 units
+  dWxDiag : Vector (Vector Finite32 inputDim) units
+  dWxCross : Vector (Vector Finite32 inputDim) units
 
 @[expose] def LinearState.zero (units inputDim : Nat) : LinearState units inputDim where
-  h1 := Vector.replicate units Binary32.zero
-  h2 := Vector.replicate units Binary32.zero
-  dNu1 := Vector.replicate units Binary32.zero
-  dNu2 := Vector.replicate units Binary32.zero
-  dTheta1 := Vector.replicate units Binary32.zero
-  dTheta2 := Vector.replicate units Binary32.zero
-  dWxDiag := Vector.replicate units (Vector.replicate inputDim Binary32.zero)
-  dWxCross := Vector.replicate units (Vector.replicate inputDim Binary32.zero)
+  h1 := Vector.replicate units Finite32.zero
+  h2 := Vector.replicate units Finite32.zero
+  dNu1 := Vector.replicate units Finite32.zero
+  dNu2 := Vector.replicate units Finite32.zero
+  dTheta1 := Vector.replicate units Finite32.zero
+  dTheta2 := Vector.replicate units Finite32.zero
+  dWxDiag := Vector.replicate units (Vector.replicate inputDim Finite32.zero)
+  dWxCross := Vector.replicate units (Vector.replicate inputDim Finite32.zero)
 
 structure NonLinearState (units inputDim : Nat) where
-  h1 : Vector Binary32 units
-  h2 : Vector Binary32 units
-  dNu1 : Vector Binary32 units
-  dNu2 : Vector Binary32 units
-  dTheta1 : Vector Binary32 units
-  dTheta2 : Vector Binary32 units
-  dWx11 : Vector (Vector Binary32 inputDim) units
-  dWx21 : Vector (Vector Binary32 inputDim) units
-  dWx12 : Vector (Vector Binary32 inputDim) units
-  dWx22 : Vector (Vector Binary32 inputDim) units
+  h1 : Vector Finite32 units
+  h2 : Vector Finite32 units
+  dNu1 : Vector Finite32 units
+  dNu2 : Vector Finite32 units
+  dTheta1 : Vector Finite32 units
+  dTheta2 : Vector Finite32 units
+  dWx11 : Vector (Vector Finite32 inputDim) units
+  dWx21 : Vector (Vector Finite32 inputDim) units
+  dWx12 : Vector (Vector Finite32 inputDim) units
+  dWx22 : Vector (Vector Finite32 inputDim) units
 
 @[expose] def NonLinearState.zero (units inputDim : Nat) : NonLinearState units inputDim where
-  h1 := Vector.replicate units Binary32.zero
-  h2 := Vector.replicate units Binary32.zero
-  dNu1 := Vector.replicate units Binary32.zero
-  dNu2 := Vector.replicate units Binary32.zero
-  dTheta1 := Vector.replicate units Binary32.zero
-  dTheta2 := Vector.replicate units Binary32.zero
-  dWx11 := Vector.replicate units (Vector.replicate inputDim Binary32.zero)
-  dWx21 := Vector.replicate units (Vector.replicate inputDim Binary32.zero)
-  dWx12 := Vector.replicate units (Vector.replicate inputDim Binary32.zero)
-  dWx22 := Vector.replicate units (Vector.replicate inputDim Binary32.zero)
+  h1 := Vector.replicate units Finite32.zero
+  h2 := Vector.replicate units Finite32.zero
+  dNu1 := Vector.replicate units Finite32.zero
+  dNu2 := Vector.replicate units Finite32.zero
+  dTheta1 := Vector.replicate units Finite32.zero
+  dTheta2 := Vector.replicate units Finite32.zero
+  dWx11 := Vector.replicate units (Vector.replicate inputDim Finite32.zero)
+  dWx21 := Vector.replicate units (Vector.replicate inputDim Finite32.zero)
+  dWx12 := Vector.replicate units (Vector.replicate inputDim Finite32.zero)
+  dWx22 := Vector.replicate units (Vector.replicate inputDim Finite32.zero)
 
 structure LinearStepOutput (units : Nat) where
   out1 : Vector Binary32 units
   out2 : Vector Binary32 units
-  pre1 : Vector Binary32 units
-  pre2 : Vector Binary32 units
+  pre1 : Vector Finite32 units
+  pre2 : Vector Finite32 units
 
 structure NonLinearStepOutput (units : Nat) where
-  out1 : Vector Binary32 units
-  out2 : Vector Binary32 units
+  out1 : Vector Finite32 units
+  out2 : Vector Finite32 units
   deriv1 : Vector Binary32 units
   deriv2 : Vector Binary32 units
 
@@ -268,23 +300,26 @@ instance : CostSite RtuSite where
   compare := .compare
   read := .read
 
-@[expose] def dotProduct64Costed {inputDim : Nat} (row x : Vector Binary32 inputDim) :
+@[expose] def dotProduct64Costed {inputDim : Nat} (row : Vector Finite32 inputDim)
+    (x : Vector Binary32 inputDim) :
     CostedWith RtuSite Binary64 := do
   let indices ← CostedWith.finRange inputDim
   CostedWith.foldl
     (fun acc j =>
       CostedWith.op .dotTerm
-        (acc.add ((Conversion.widen (row.get j)).mul (Conversion.widen (x.get j)))))
+        (acc.add ((Conversion.widen (row.get j).value).mul (Conversion.widen (x.get j)))))
     PortableTrig.zero64 indices
 
-@[expose] def dotProduct64 {inputDim : Nat} (row x : Vector Binary32 inputDim) : Binary64 :=
+@[expose] def dotProduct64 {inputDim : Nat} (row : Vector Finite32 inputDim)
+    (x : Vector Binary32 inputDim) : Binary64 :=
   (dotProduct64Costed row x).val
 
-theorem dotProduct64_def {inputDim : Nat} (row x : Vector Binary32 inputDim) :
+theorem dotProduct64_def {inputDim : Nat} (row : Vector Finite32 inputDim)
+    (x : Vector Binary32 inputDim) :
     dotProduct64 row x =
       (List.finRange inputDim).foldl
         (fun acc j =>
-          acc.add ((Conversion.widen (row.get j)).mul (Conversion.widen (x.get j))))
+          acc.add ((Conversion.widen (row.get j).value).mul (Conversion.widen (x.get j))))
         PortableTrig.zero64 := by
   simp [dotProduct64, dotProduct64Costed, CostedWith.bind_val,
     CostedWith.finRange_val, CostedWith.foldl_val, CostedWith.op_val]
@@ -293,8 +328,8 @@ theorem dotProduct64_def {inputDim : Nat} (row x : Vector Binary32 inputDim) :
   Library.finRange.control (κ .visit) inputDim +
     Library.foldl.work (κ .visit) inputDim (κ .dotTerm)
 
-theorem dotProduct64Costed_within {inputDim : Nat} (row x : Vector Binary32 inputDim)
-    (κ : CostsOf RtuSite) :
+theorem dotProduct64Costed_within {inputDim : Nat} (row : Vector Finite32 inputDim)
+    (x : Vector Binary32 inputDim) (κ : CostsOf RtuSite) :
     (dotProduct64Costed row x).Within κ (dotProductWork κ inputDim) := by
   unfold dotProduct64Costed dotProductWork
   refine CostedWith.bind_within (CostedWith.finRange_within inputDim κ) ?_
@@ -302,7 +337,7 @@ theorem dotProduct64Costed_within {inputDim : Nat} (row x : Vector Binary32 inpu
   have hFold := CostedWith.foldl_within
     (step := fun acc j =>
       CostedWith.op .dotTerm
-        (acc.add ((Conversion.widen (row.get j)).mul (Conversion.widen (x.get j)))))
+        (acc.add ((Conversion.widen (row.get j).value).mul (Conversion.widen (x.get j)))))
     (init := PortableTrig.zero64)
     (items := List.finRange inputDim)
     (κ := κ) (bound := κ .dotTerm)
@@ -345,16 +380,16 @@ theorem dotProduct64Costed_within {inputDim : Nat} (row x : Vector Binary32 inpu
   (dyn.g.mul crossPrev).add (dyn.phi.mul diagPrev)
 
 structure LinearUnitResult (inputDim : Nat) where
-  h1 : Binary32
-  h2 : Binary32
+  h1 : Finite32
+  h2 : Finite32
   out1 : Binary32
   out2 : Binary32
-  dNu1 : Binary32
-  dNu2 : Binary32
-  dTheta1 : Binary32
-  dTheta2 : Binary32
-  dWxDiag : Vector Binary32 inputDim
-  dWxCross : Vector Binary32 inputDim
+  dNu1 : Finite32
+  dNu2 : Finite32
+  dTheta1 : Finite32
+  dTheta2 : Finite32
+  dWxDiag : Vector Finite32 inputDim
+  dWxCross : Vector Finite32 inputDim
 
 @[expose] def linearUnitStepCosted {units inputDim : Nat} (act : PostActivation)
     (params : Params units inputDim) (state : LinearState units inputDim)
@@ -364,40 +399,44 @@ structure LinearUnitResult (inputDim : Nat) where
     (UnitDynamics.compute (params.nuLog.get i) (params.thetaLog.get i))
   let u1 ← dotProduct64Costed (params.wx1.get i) x
   let u2 ← dotProduct64Costed (params.wx2.get i) x
-  let h1Prev := Conversion.widen (state.h1.get i)
-  let h2Prev := Conversion.widen (state.h2.get i)
+  let h1Prev := Conversion.widen (state.h1.get i).value
+  let h2Prev := Conversion.widen (state.h2.get i).value
   let stateOut ← CostedWith.op .stateUpdate (
-    let h1Next := Conversion.narrow (linearPre1 dyn h1Prev h2Prev u1)
-    let h2Next := Conversion.narrow (linearPre2 dyn h1Prev h2Prev u2)
-    let out1 := Conversion.narrow (act.eval64 (Conversion.widen h1Next))
-    let out2 := Conversion.narrow (act.eval64 (Conversion.widen h2Next))
+    let h1Next := Finite32.orFallback (state.h1.get i)
+      (Conversion.narrow (linearPre1 dyn h1Prev h2Prev u1))
+    let h2Next := Finite32.orFallback (state.h2.get i)
+      (Conversion.narrow (linearPre2 dyn h1Prev h2Prev u2))
+    let out1 := Conversion.narrow (act.eval64 (Conversion.widen h1Next.value))
+    let out2 := Conversion.narrow (act.eval64 (Conversion.widen h2Next.value))
     (h1Next, h2Next, out1, out2))
   let scalarTraces ← CostedWith.op .traceScalar (
-    let dNu1Next := Conversion.narrow
-      (linearDNu1Next dyn h1Prev h2Prev (Conversion.widen (state.dNu1.get i))
-        (Conversion.widen (state.dNu2.get i)) u1)
-    let dNu2Next := Conversion.narrow
-      (linearDNu2Next dyn h1Prev h2Prev (Conversion.widen (state.dNu1.get i))
-        (Conversion.widen (state.dNu2.get i)) u2)
-    let dTheta1Next := Conversion.narrow
-      (linearDTheta1Next dyn h1Prev h2Prev (Conversion.widen (state.dTheta1.get i))
-        (Conversion.widen (state.dTheta2.get i)))
-    let dTheta2Next := Conversion.narrow
-      (linearDTheta2Next dyn h1Prev h2Prev (Conversion.widen (state.dTheta1.get i))
-        (Conversion.widen (state.dTheta2.get i)))
+    let dNu1Next := Finite32.orFallback (state.dNu1.get i) (Conversion.narrow
+      (linearDNu1Next dyn h1Prev h2Prev (Conversion.widen (state.dNu1.get i).value)
+        (Conversion.widen (state.dNu2.get i).value) u1))
+    let dNu2Next := Finite32.orFallback (state.dNu2.get i) (Conversion.narrow
+      (linearDNu2Next dyn h1Prev h2Prev (Conversion.widen (state.dNu1.get i).value)
+        (Conversion.widen (state.dNu2.get i).value) u2))
+    let dTheta1Next := Finite32.orFallback (state.dTheta1.get i) (Conversion.narrow
+      (linearDTheta1Next dyn h1Prev h2Prev (Conversion.widen (state.dTheta1.get i).value)
+        (Conversion.widen (state.dTheta2.get i).value)))
+    let dTheta2Next := Finite32.orFallback (state.dTheta2.get i) (Conversion.narrow
+      (linearDTheta2Next dyn h1Prev h2Prev (Conversion.widen (state.dTheta1.get i).value)
+        (Conversion.widen (state.dTheta2.get i).value)))
     (dNu1Next, dNu2Next, dTheta1Next, dTheta2Next))
   let diagRowPrev := state.dWxDiag.get i
   let crossRowPrev := state.dWxCross.get i
   let dWxDiagRow ← CostedWith.ofFn fun j : Fin inputDim =>
     CostedWith.op .traceInput
-      (Conversion.narrow
-        (linearDWxDiagNext dyn (Conversion.widen (diagRowPrev.get j))
-          (Conversion.widen (crossRowPrev.get j)) (Conversion.widen (x.get j))))
+      (Finite32.orFallback (diagRowPrev.get j)
+        (Conversion.narrow
+          (linearDWxDiagNext dyn (Conversion.widen (diagRowPrev.get j).value)
+            (Conversion.widen (crossRowPrev.get j).value) (Conversion.widen (x.get j)))))
   let dWxCrossRow ← CostedWith.ofFn fun j : Fin inputDim =>
     CostedWith.op .traceInput
-      (Conversion.narrow
-        (linearDWxCrossNext dyn (Conversion.widen (diagRowPrev.get j))
-          (Conversion.widen (crossRowPrev.get j))))
+      (Finite32.orFallback (crossRowPrev.get j)
+        (Conversion.narrow
+          (linearDWxCrossNext dyn (Conversion.widen (diagRowPrev.get j).value)
+            (Conversion.widen (crossRowPrev.get j).value))))
   CostedWith.pure {
     h1 := stateOut.1
     h2 := stateOut.2.1
@@ -516,18 +555,18 @@ theorem linearStepWork_unit_bound (units inputDim : Nat) :
   omega
 
 structure NonLinearUnitResult (inputDim : Nat) where
-  h1 : Binary32
-  h2 : Binary32
+  h1 : Finite32
+  h2 : Finite32
   deriv1 : Binary32
   deriv2 : Binary32
-  dNu1 : Binary32
-  dNu2 : Binary32
-  dTheta1 : Binary32
-  dTheta2 : Binary32
-  dWx11 : Vector Binary32 inputDim
-  dWx21 : Vector Binary32 inputDim
-  dWx12 : Vector Binary32 inputDim
-  dWx22 : Vector Binary32 inputDim
+  dNu1 : Finite32
+  dNu2 : Finite32
+  dTheta1 : Finite32
+  dTheta2 : Finite32
+  dWx11 : Vector Finite32 inputDim
+  dWx21 : Vector Finite32 inputDim
+  dWx12 : Vector Finite32 inputDim
+  dWx22 : Vector Finite32 inputDim
 
 @[expose] def nonLinearUnitStepCosted {units inputDim : Nat} (act : RecurrentActivation)
     (params : Params units inputDim) (state : NonLinearState units inputDim)
@@ -537,31 +576,31 @@ structure NonLinearUnitResult (inputDim : Nat) where
     (UnitDynamics.compute (params.nuLog.get i) (params.thetaLog.get i))
   let u1 ← dotProduct64Costed (params.wx1.get i) x
   let u2 ← dotProduct64Costed (params.wx2.get i) x
-  let h1Prev := Conversion.widen (state.h1.get i)
-  let h2Prev := Conversion.widen (state.h2.get i)
+  let h1Prev := Conversion.widen (state.h1.get i).value
+  let h2Prev := Conversion.widen (state.h2.get i).value
   let stateOut ← CostedWith.op .stateUpdate (
     let z1 := linearPre1 dyn h1Prev h2Prev u1
     let z2 := linearPre2 dyn h1Prev h2Prev u2
-    let h1Next := Conversion.narrow (act.eval64 z1)
-    let h2Next := Conversion.narrow (act.eval64 z2)
+    let h1Next := Finite32.orFallback (state.h1.get i) (Conversion.narrow (act.eval64 z1))
+    let h2Next := Finite32.orFallback (state.h2.get i) (Conversion.narrow (act.eval64 z2))
     let fp1 := act.deriv64 z1
     let fp2 := act.deriv64 z2
     (h1Next, h2Next, fp1, fp2))
   let fp1 := stateOut.2.2.1
   let fp2 := stateOut.2.2.2
   let scalarTraces ← CostedWith.op .traceScalar (
-    let dNu1Next := Conversion.narrow
-      (fp1.mul (linearDNu1Next dyn h1Prev h2Prev (Conversion.widen (state.dNu1.get i))
-        (Conversion.widen (state.dNu2.get i)) u1))
-    let dNu2Next := Conversion.narrow
-      (fp2.mul (linearDNu2Next dyn h1Prev h2Prev (Conversion.widen (state.dNu1.get i))
-        (Conversion.widen (state.dNu2.get i)) u2))
-    let dTheta1Next := Conversion.narrow
-      (fp1.mul (linearDTheta1Next dyn h1Prev h2Prev (Conversion.widen (state.dTheta1.get i))
-        (Conversion.widen (state.dTheta2.get i))))
-    let dTheta2Next := Conversion.narrow
-      (fp2.mul (linearDTheta2Next dyn h1Prev h2Prev (Conversion.widen (state.dTheta1.get i))
-        (Conversion.widen (state.dTheta2.get i))))
+    let dNu1Next := Finite32.orFallback (state.dNu1.get i) (Conversion.narrow
+      (fp1.mul (linearDNu1Next dyn h1Prev h2Prev (Conversion.widen (state.dNu1.get i).value)
+        (Conversion.widen (state.dNu2.get i).value) u1)))
+    let dNu2Next := Finite32.orFallback (state.dNu2.get i) (Conversion.narrow
+      (fp2.mul (linearDNu2Next dyn h1Prev h2Prev (Conversion.widen (state.dNu1.get i).value)
+        (Conversion.widen (state.dNu2.get i).value) u2)))
+    let dTheta1Next := Finite32.orFallback (state.dTheta1.get i) (Conversion.narrow
+      (fp1.mul (linearDTheta1Next dyn h1Prev h2Prev (Conversion.widen (state.dTheta1.get i).value)
+        (Conversion.widen (state.dTheta2.get i).value))))
+    let dTheta2Next := Finite32.orFallback (state.dTheta2.get i) (Conversion.narrow
+      (fp2.mul (linearDTheta2Next dyn h1Prev h2Prev (Conversion.widen (state.dTheta1.get i).value)
+        (Conversion.widen (state.dTheta2.get i).value))))
     (dNu1Next, dNu2Next, dTheta1Next, dTheta2Next))
   let r11 := state.dWx11.get i
   let r21 := state.dWx21.get i
@@ -569,26 +608,30 @@ structure NonLinearUnitResult (inputDim : Nat) where
   let r22 := state.dWx22.get i
   let dWx11Row ← CostedWith.ofFn fun j : Fin inputDim =>
     CostedWith.op .traceInput
-      (Conversion.narrow
-        (fp1.mul (((dyn.g.mul (Conversion.widen (r11.get j))).sub
-          (dyn.phi.mul (Conversion.widen (r21.get j)))).add
-          (dyn.gamma.mul (Conversion.widen (x.get j))))))
+      (Finite32.orFallback (r11.get j)
+        (Conversion.narrow
+          (fp1.mul (((dyn.g.mul (Conversion.widen (r11.get j).value)).sub
+            (dyn.phi.mul (Conversion.widen (r21.get j).value))).add
+            (dyn.gamma.mul (Conversion.widen (x.get j)))))))
   let dWx21Row ← CostedWith.ofFn fun j : Fin inputDim =>
     CostedWith.op .traceInput
-      (Conversion.narrow
-        (fp2.mul ((dyn.g.mul (Conversion.widen (r21.get j))).add
-          (dyn.phi.mul (Conversion.widen (r11.get j))))))
+      (Finite32.orFallback (r21.get j)
+        (Conversion.narrow
+          (fp2.mul ((dyn.g.mul (Conversion.widen (r21.get j).value)).add
+            (dyn.phi.mul (Conversion.widen (r11.get j).value))))))
   let dWx12Row ← CostedWith.ofFn fun j : Fin inputDim =>
     CostedWith.op .traceInput
-      (Conversion.narrow
-        (fp1.mul ((dyn.g.mul (Conversion.widen (r12.get j))).sub
-          (dyn.phi.mul (Conversion.widen (r22.get j))))))
+      (Finite32.orFallback (r12.get j)
+        (Conversion.narrow
+          (fp1.mul ((dyn.g.mul (Conversion.widen (r12.get j).value)).sub
+            (dyn.phi.mul (Conversion.widen (r22.get j).value))))))
   let dWx22Row ← CostedWith.ofFn fun j : Fin inputDim =>
     CostedWith.op .traceInput
-      (Conversion.narrow
-        (fp2.mul (((dyn.g.mul (Conversion.widen (r22.get j))).add
-          (dyn.phi.mul (Conversion.widen (r12.get j)))).add
-          (dyn.gamma.mul (Conversion.widen (x.get j))))))
+      (Finite32.orFallback (r22.get j)
+        (Conversion.narrow
+          (fp2.mul (((dyn.g.mul (Conversion.widen (r22.get j).value)).add
+            (dyn.phi.mul (Conversion.widen (r12.get j).value))).add
+            (dyn.gamma.mul (Conversion.widen (x.get j)))))))
   CostedWith.pure {
     h1 := stateOut.1
     h2 := stateOut.2.1
@@ -724,8 +767,8 @@ theorem nonLinearStepWork_unit_bound (units inputDim : Nat) :
     let total ← CostedWith.foldl
       (fun acc i =>
         CostedWith.op .spatialInput
-          (let term1 := (delta1.get i).mul (Conversion.widen ((params.wx1.get i).get j))
-           let term2 := (delta2.get i).mul (Conversion.widen ((params.wx2.get i).get j))
+          (let term1 := (delta1.get i).mul (Conversion.widen ((params.wx1.get i).get j).value)
+           let term2 := (delta2.get i).mul (Conversion.widen ((params.wx2.get i).get j).value)
            acc.add ((gammas.get i).mul (term1.add term2))))
       PortableTrig.zero64 unitIdxs
     CostedWith.pure (Conversion.narrow total)
@@ -739,20 +782,20 @@ theorem nonLinearStepWork_unit_bound (units inputDim : Nat) :
     CostedWith.op .dynamics (UnitDynamics.compute (params.nuLog.get i) (params.thetaLog.get i)).gamma
   let delta1 ← CostedWith.ofFn fun i : Fin units =>
     CostedWith.op .gradScalar
-      ((Conversion.widen (dy1.get i)).mul (act.deriv64 (Conversion.widen (state.h1.get i))))
+      ((Conversion.widen (dy1.get i)).mul (act.deriv64 (Conversion.widen (state.h1.get i).value)))
   let delta2 ← CostedWith.ofFn fun i : Fin units =>
     CostedWith.op .gradScalar
-      ((Conversion.widen (dy2.get i)).mul (act.deriv64 (Conversion.widen (state.h2.get i))))
+      ((Conversion.widen (dy2.get i)).mul (act.deriv64 (Conversion.widen (state.h2.get i).value)))
   let dNuLog ← CostedWith.ofFn fun i : Fin units =>
     CostedWith.op .gradScalar
       (Conversion.narrow
-        (((delta1.get i).mul (Conversion.widen (state.dNu1.get i))).add
-          ((delta2.get i).mul (Conversion.widen (state.dNu2.get i)))))
+        (((delta1.get i).mul (Conversion.widen (state.dNu1.get i).value)).add
+          ((delta2.get i).mul (Conversion.widen (state.dNu2.get i).value))))
   let dThetaLog ← CostedWith.ofFn fun i : Fin units =>
     CostedWith.op .gradScalar
       (Conversion.narrow
-        (((delta1.get i).mul (Conversion.widen (state.dTheta1.get i))).add
-          ((delta2.get i).mul (Conversion.widen (state.dTheta2.get i)))))
+        (((delta1.get i).mul (Conversion.widen (state.dTheta1.get i).value)).add
+          ((delta2.get i).mul (Conversion.widen (state.dTheta2.get i).value))))
   let dWx1 ← CostedWith.ofFn fun i : Fin units =>
     let diagRow := state.dWxDiag.get i
     let crossRow := state.dWxCross.get i
@@ -761,8 +804,8 @@ theorem nonLinearStepWork_unit_bound (units inputDim : Nat) :
     CostedWith.ofFn fun j : Fin inputDim =>
       CostedWith.op .gradInput
         (Conversion.narrow
-          ((d1.mul (Conversion.widen (diagRow.get j))).add
-            (d2.mul (Conversion.widen (crossRow.get j)))))
+          ((d1.mul (Conversion.widen (diagRow.get j).value)).add
+            (d2.mul (Conversion.widen (crossRow.get j).value))))
   let dWx2 ← CostedWith.ofFn fun i : Fin units =>
     let diagRow := state.dWxDiag.get i
     let crossRow := state.dWxCross.get i
@@ -771,8 +814,8 @@ theorem nonLinearStepWork_unit_bound (units inputDim : Nat) :
     CostedWith.ofFn fun j : Fin inputDim =>
       CostedWith.op .gradInput
         (Conversion.narrow
-          ((d2.mul (Conversion.widen (diagRow.get j))).sub
-            (d1.mul (Conversion.widen (crossRow.get j)))))
+          ((d2.mul (Conversion.widen (diagRow.get j).value)).sub
+            (d1.mul (Conversion.widen (crossRow.get j).value))))
   let boundary ← spatialInputGradCosted params gammas delta1 delta2
   CostedWith.pure ({ dNuLog := dNuLog, dThetaLog := dThetaLog, dWx1 := dWx1, dWx2 := dWx2 }, boundary)
 
@@ -797,13 +840,13 @@ theorem nonLinearStepWork_unit_bound (units inputDim : Nat) :
   let dNuLog ← CostedWith.ofFn fun i : Fin units =>
     CostedWith.op .gradScalar
       (Conversion.narrow
-        (((Conversion.widen (dy1.get i)).mul (Conversion.widen (state.dNu1.get i))).add
-          ((Conversion.widen (dy2.get i)).mul (Conversion.widen (state.dNu2.get i)))))
+        (((Conversion.widen (dy1.get i)).mul (Conversion.widen (state.dNu1.get i).value)).add
+          ((Conversion.widen (dy2.get i)).mul (Conversion.widen (state.dNu2.get i).value))))
   let dThetaLog ← CostedWith.ofFn fun i : Fin units =>
     CostedWith.op .gradScalar
       (Conversion.narrow
-        (((Conversion.widen (dy1.get i)).mul (Conversion.widen (state.dTheta1.get i))).add
-          ((Conversion.widen (dy2.get i)).mul (Conversion.widen (state.dTheta2.get i)))))
+        (((Conversion.widen (dy1.get i)).mul (Conversion.widen (state.dTheta1.get i).value)).add
+          ((Conversion.widen (dy2.get i)).mul (Conversion.widen (state.dTheta2.get i).value))))
   let dWx1 ← CostedWith.ofFn fun i : Fin units =>
     let r11 := state.dWx11.get i
     let r21 := state.dWx21.get i
@@ -812,8 +855,8 @@ theorem nonLinearStepWork_unit_bound (units inputDim : Nat) :
     CostedWith.ofFn fun j : Fin inputDim =>
       CostedWith.op .gradInput
         (Conversion.narrow
-          ((g1.mul (Conversion.widen (r11.get j))).add
-            (g2.mul (Conversion.widen (r21.get j)))))
+          ((g1.mul (Conversion.widen (r11.get j).value)).add
+            (g2.mul (Conversion.widen (r21.get j).value))))
   let dWx2 ← CostedWith.ofFn fun i : Fin units =>
     let r12 := state.dWx12.get i
     let r22 := state.dWx22.get i
@@ -822,8 +865,8 @@ theorem nonLinearStepWork_unit_bound (units inputDim : Nat) :
     CostedWith.ofFn fun j : Fin inputDim =>
       CostedWith.op .gradInput
         (Conversion.narrow
-          ((g1.mul (Conversion.widen (r12.get j))).add
-            (g2.mul (Conversion.widen (r22.get j)))))
+          ((g1.mul (Conversion.widen (r12.get j).value)).add
+            (g2.mul (Conversion.widen (r22.get j).value))))
   let boundary ← spatialInputGradCosted params gammas spatialDelta1 spatialDelta2
   CostedWith.pure ({ dNuLog := dNuLog, dThetaLog := dThetaLog, dWx1 := dWx1, dWx2 := dWx2 }, boundary)
 
@@ -863,8 +906,8 @@ theorem spatialInputGradCosted_within {units inputDim : Nat}
   have hFold := CostedWith.foldl_within (κ := κ) (bound := κ .spatialInput)
     (step := fun (acc : Binary64) (i : Fin units) =>
       CostedWith.op RtuSite.spatialInput
-        (let term1 := (delta1.get i).mul (Conversion.widen ((params.wx1.get i).get j))
-         let term2 := (delta2.get i).mul (Conversion.widen ((params.wx2.get i).get j))
+        (let term1 := (delta1.get i).mul (Conversion.widen ((params.wx1.get i).get j).value)
+         let term2 := (delta2.get i).mul (Conversion.widen ((params.wx2.get i).get j).value)
          acc.add ((gammas.get i).mul (term1.add term2))))
     (init := PortableTrig.zero64)
     (items := List.finRange units)
@@ -945,44 +988,65 @@ theorem backwardWork_unit_bound (units inputDim : Nat) :
   omega
 
 @[expose] def safeSubStep32 (current grad stepSize : Binary32) : Binary32 :=
-  let next := Conversion.narrow
-    ((Conversion.widen current).sub
-      ((Conversion.widen stepSize).mul (Conversion.widen grad)))
-  if decide next.Finite then next else current
+  if !decide grad.Finite || !decide stepSize.Finite then
+    current
+  else
+    let next := Conversion.narrow
+      ((Conversion.widen current).sub
+        ((Conversion.widen stepSize).mul (Conversion.widen grad)))
+    if decide next.Finite then next else current
 
 theorem safeSubStep32_finite (current grad stepSize : Binary32) (h : current.Finite) :
     (safeSubStep32 current grad stepSize).Finite := by
   unfold safeSubStep32
-  dsimp only
   split
-  · rename_i hFin
-    exact of_decide_eq_true hFin
   · exact h
+  · dsimp only
+    split
+    · rename_i hFin
+      exact of_decide_eq_true hFin
+    · exact h
+
+@[expose] def safeSubStepFinite32 (current : Finite32) (grad stepSize : Binary32) : Finite32 :=
+  ⟨safeSubStep32 current.value grad stepSize,
+    safeSubStep32_finite current.value grad stepSize current.finite⟩
+
+@[expose] def safeBoundedSubStep32 {range : Interval32} (current : Bounded32 range)
+    (grad stepSize : Binary32) : Bounded32 range :=
+  if !decide grad.Finite || !decide stepSize.Finite then
+    current
+  else
+    let next := Conversion.narrow
+      ((Conversion.widen current.value).sub
+        ((Conversion.widen stepSize).mul (Conversion.widen grad)))
+    if decide next.Finite then Bounded32.project range next else current
 
 @[expose] def applyParamUpdate {units inputDim : Nat} (params : Params units inputDim)
     (grad : ParamGrad units inputDim) (stepSize : Binary32) : Params units inputDim where
   nuLog := Vector.ofFn fun i =>
-    NuLogParam.project
-      (Conversion.narrow
-        ((Conversion.widen (params.nuLog.get i).value).sub
-          ((Conversion.widen stepSize).mul (Conversion.widen (grad.dNuLog.get i)))))
+    safeBoundedSubStep32 (params.nuLog.get i) (grad.dNuLog.get i) stepSize
   thetaLog := Vector.ofFn fun i =>
-    ThetaLogParam.project
-      (Conversion.narrow
-        ((Conversion.widen (params.thetaLog.get i).value).sub
-          ((Conversion.widen stepSize).mul (Conversion.widen (grad.dThetaLog.get i)))))
+    safeBoundedSubStep32 (params.thetaLog.get i) (grad.dThetaLog.get i) stepSize
   wx1 := Vector.ofFn fun i =>
     Vector.ofFn fun j =>
-      safeSubStep32 ((params.wx1.get i).get j) ((grad.dWx1.get i).get j) stepSize
+      safeSubStepFinite32 ((params.wx1.get i).get j) ((grad.dWx1.get i).get j) stepSize
   wx2 := Vector.ofFn fun i =>
     Vector.ofFn fun j =>
-      safeSubStep32 ((params.wx2.get i).get j) ((grad.dWx2.get i).get j) stepSize
+      safeSubStepFinite32 ((params.wx2.get i).get j) ((grad.dWx2.get i).get j) stepSize
 
-def binary32Format : Checkpoint.Format Binary32 :=
+@[expose] def binary32Format : Checkpoint.Format Binary32 :=
   Checkpoint.binary32Codec.format
 
 def binary32Format_boundedExact : binary32Format.BoundedExact :=
   Checkpoint.Format.ofCodecBounded Checkpoint.binary32Codec_boundedCanonical
+
+@[expose] def finite32Format : Checkpoint.Format Finite32 :=
+  binary32Format.filterMap Finite32.admit Finite32.value
+
+def finite32Format_boundedExact : finite32Format.BoundedExact :=
+  Checkpoint.Format.filterMap_boundedExact binary32Format_boundedExact
+    Finite32.admit_self
+    (fun raw stored h => (Finite32.admit_exact raw stored h).1)
 
 @[expose] def nuLogParamFormat : Checkpoint.Format NuLogParam :=
   binary32Format.filterMap NuLogParam.admit Bounded32.value
@@ -1000,58 +1064,18 @@ def thetaLogParamFormat_boundedExact : thetaLogParamFormat.BoundedExact :=
     Bounded32.admit_self
     (fun raw stored h => (Bounded32.admit_exact thetaLogRange raw stored h).1)
 
-def recurrentActivationList : List RecurrentActivation := [.relu, .tanh]
+@[expose] def finiteMatrixFormat (units inputDim : Nat) :
+    Checkpoint.Format (Vector (Vector Finite32 inputDim) units) :=
+  (finite32Format.vector inputDim).vector units
 
-def recurrentActivationPos : RecurrentActivation → Nat
-  | .relu => 0
-  | .tanh => 1
-
-def recurrentActivationFormat : Checkpoint.Format RecurrentActivation :=
-  Checkpoint.Format.enum recurrentActivationList recurrentActivationPos
-
-def recurrentActivationFormat_boundedExact : recurrentActivationFormat.BoundedExact :=
-  Checkpoint.Format.enum_boundedExact recurrentActivationList recurrentActivationPos
-    (fun act => by cases act <;> rfl)
-    (fun idx h => by
-      match idx, h with
-      | 0, _ => rfl
-      | 1, _ => rfl)
-    (by decide)
-
-def postActivationList : List PostActivation := [.identity, .relu, .tanh, .silu]
-
-def postActivationPos : PostActivation → Nat
-  | .identity => 0
-  | .relu => 1
-  | .tanh => 2
-  | .silu => 3
-
-def postActivationFormat : Checkpoint.Format PostActivation :=
-  Checkpoint.Format.enum postActivationList postActivationPos
-
-def postActivationFormat_boundedExact : postActivationFormat.BoundedExact :=
-  Checkpoint.Format.enum_boundedExact postActivationList postActivationPos
-    (fun act => by cases act <;> rfl)
-    (fun idx h => by
-      match idx, h with
-      | 0, _ => rfl
-      | 1, _ => rfl
-      | 2, _ => rfl
-      | 3, _ => rfl)
-    (by decide)
-
-def matrixFormat (units inputDim : Nat) :
-    Checkpoint.Format (Vector (Vector Binary32 inputDim) units) :=
-  (binary32Format.vector inputDim).vector units
-
-def matrixFormat_boundedExact (units inputDim : Nat) :
-    (matrixFormat units inputDim).BoundedExact :=
+def finiteMatrixFormat_boundedExact (units inputDim : Nat) :
+    (finiteMatrixFormat units inputDim).BoundedExact :=
   Checkpoint.Format.vector_boundedExact
-    (Checkpoint.Format.vector_boundedExact binary32Format_boundedExact inputDim) units
+    (Checkpoint.Format.vector_boundedExact finite32Format_boundedExact inputDim) units
 
-def paramsFormat (units inputDim : Nat) : Checkpoint.Format (Params units inputDim) :=
+@[expose] def paramsFormat (units inputDim : Nat) : Checkpoint.Format (Params units inputDim) :=
   (((nuLogParamFormat.vector units).pair (thetaLogParamFormat.vector units)).pair
-    ((matrixFormat units inputDim).pair (matrixFormat units inputDim))).map
+    ((finiteMatrixFormat units inputDim).pair (finiteMatrixFormat units inputDim))).map
     (fun ((nuLog, thetaLog), (wx1, wx2)) => ⟨nuLog, thetaLog, wx1, wx2⟩)
     (fun p => ((p.nuLog, p.thetaLog), (p.wx1, p.wx2)))
 
@@ -1063,24 +1087,25 @@ def paramsFormat_boundedExact (units inputDim : Nat) :
         (Checkpoint.Format.vector_boundedExact nuLogParamFormat_boundedExact units)
         (Checkpoint.Format.vector_boundedExact thetaLogParamFormat_boundedExact units))
       (Checkpoint.Format.pair_boundedExact
-        (matrixFormat_boundedExact units inputDim)
-        (matrixFormat_boundedExact units inputDim)))
+        (finiteMatrixFormat_boundedExact units inputDim)
+        (finiteMatrixFormat_boundedExact units inputDim)))
     (fun p => by cases p; rfl)
     (fun raw => by rcases raw with ⟨⟨_, _⟩, ⟨_, _⟩⟩; rfl)
 
-def linearStateFormat (units inputDim : Nat) : Checkpoint.Format (LinearState units inputDim) :=
-  ((((binary32Format.vector units).pair (binary32Format.vector units)).pair
-    ((binary32Format.vector units).pair (binary32Format.vector units))).pair
-    (((binary32Format.vector units).pair (binary32Format.vector units)).pair
-      ((matrixFormat units inputDim).pair (matrixFormat units inputDim)))).map
+@[expose] def linearStateFormat (units inputDim : Nat) :
+    Checkpoint.Format (LinearState units inputDim) :=
+  ((((finite32Format.vector units).pair (finite32Format.vector units)).pair
+    ((finite32Format.vector units).pair (finite32Format.vector units))).pair
+    (((finite32Format.vector units).pair (finite32Format.vector units)).pair
+      ((finiteMatrixFormat units inputDim).pair (finiteMatrixFormat units inputDim)))).map
     (fun (((h1, h2), (dNu1, dNu2)), ((dTheta1, dTheta2), (dWxDiag, dWxCross))) =>
       ⟨h1, h2, dNu1, dNu2, dTheta1, dTheta2, dWxDiag, dWxCross⟩)
     (fun s => (((s.h1, s.h2), (s.dNu1, s.dNu2)), ((s.dTheta1, s.dTheta2), (s.dWxDiag, s.dWxCross))))
 
 def linearStateFormat_boundedExact (units inputDim : Nat) :
     (linearStateFormat units inputDim).BoundedExact :=
-  let vBe := Checkpoint.Format.vector_boundedExact binary32Format_boundedExact units
-  let mBe := matrixFormat_boundedExact units inputDim
+  let vBe := Checkpoint.Format.vector_boundedExact finite32Format_boundedExact units
+  let mBe := finiteMatrixFormat_boundedExact units inputDim
   Checkpoint.Format.map_boundedExact
     (Checkpoint.Format.pair_boundedExact
       (Checkpoint.Format.pair_boundedExact
@@ -1092,13 +1117,13 @@ def linearStateFormat_boundedExact (units inputDim : Nat) :
     (fun s => by cases s; rfl)
     (fun raw => by rcases raw with ⟨⟨⟨_, _⟩, ⟨_, _⟩⟩, ⟨⟨_, _⟩, ⟨_, _⟩⟩⟩; rfl)
 
-def nonLinearStateFormat (units inputDim : Nat) :
+@[expose] def nonLinearStateFormat (units inputDim : Nat) :
     Checkpoint.Format (NonLinearState units inputDim) :=
-  (((((binary32Format.vector units).pair (binary32Format.vector units)).pair
-    ((binary32Format.vector units).pair (binary32Format.vector units))).pair
-    ((binary32Format.vector units).pair (binary32Format.vector units))).pair
-    (((matrixFormat units inputDim).pair (matrixFormat units inputDim)).pair
-      ((matrixFormat units inputDim).pair (matrixFormat units inputDim)))).map
+  (((((finite32Format.vector units).pair (finite32Format.vector units)).pair
+    ((finite32Format.vector units).pair (finite32Format.vector units))).pair
+    ((finite32Format.vector units).pair (finite32Format.vector units))).pair
+    (((finiteMatrixFormat units inputDim).pair (finiteMatrixFormat units inputDim)).pair
+      ((finiteMatrixFormat units inputDim).pair (finiteMatrixFormat units inputDim)))).map
     (fun ((((h1, h2), (dNu1, dNu2)), (dTheta1, dTheta2)), ((dWx11, dWx21), (dWx12, dWx22))) =>
       ⟨h1, h2, dNu1, dNu2, dTheta1, dTheta2, dWx11, dWx21, dWx12, dWx22⟩)
     (fun s =>
@@ -1107,8 +1132,8 @@ def nonLinearStateFormat (units inputDim : Nat) :
 
 def nonLinearStateFormat_boundedExact (units inputDim : Nat) :
     (nonLinearStateFormat units inputDim).BoundedExact :=
-  let vBe := Checkpoint.Format.vector_boundedExact binary32Format_boundedExact units
-  let mBe := matrixFormat_boundedExact units inputDim
+  let vBe := Checkpoint.Format.vector_boundedExact finite32Format_boundedExact units
+  let mBe := finiteMatrixFormat_boundedExact units inputDim
   Checkpoint.Format.map_boundedExact
     (Checkpoint.Format.pair_boundedExact
       (Checkpoint.Format.pair_boundedExact
@@ -1122,7 +1147,7 @@ def nonLinearStateFormat_boundedExact (units inputDim : Nat) :
     (fun s => by cases s; rfl)
     (fun raw => by rcases raw with ⟨⟨⟨⟨_, _⟩, ⟨_, _⟩⟩, ⟨_, _⟩⟩, ⟨⟨_, _⟩, ⟨_, _⟩⟩⟩; rfl)
 
-def linearCheckpointFormat (units inputDim : Nat) :
+@[expose] def linearCheckpointFormat (units inputDim : Nat) :
     Checkpoint.Format (Params units inputDim × LinearState units inputDim) :=
   (paramsFormat units inputDim).pair (linearStateFormat units inputDim)
 
@@ -1132,7 +1157,7 @@ def linearCheckpointFormat_boundedExact (units inputDim : Nat) :
     (paramsFormat_boundedExact units inputDim)
     (linearStateFormat_boundedExact units inputDim)
 
-def nonLinearCheckpointFormat (units inputDim : Nat) :
+@[expose] def nonLinearCheckpointFormat (units inputDim : Nat) :
     Checkpoint.Format (Params units inputDim × NonLinearState units inputDim) :=
   (paramsFormat units inputDim).pair (nonLinearStateFormat units inputDim)
 
@@ -1141,5 +1166,96 @@ def nonLinearCheckpointFormat_boundedExact (units inputDim : Nat) :
   Checkpoint.Format.pair_boundedExact
     (paramsFormat_boundedExact units inputDim)
     (nonLinearStateFormat_boundedExact units inputDim)
+
+@[expose] def linearCheckpointWords (units inputDim : Nat) : Nat :=
+  8 * units + 4 * (units * inputDim)
+
+@[expose] def linearCheckpointMaxBytes (units inputDim : Nat) : Nat :=
+  4 * linearCheckpointWords units inputDim
+
+theorem linearCheckpointFormat_maxBytes (units inputDim : Nat) :
+    (linearCheckpointFormat_boundedExact units inputDim).bounds.maxBytes =
+      linearCheckpointMaxBytes units inputDim := by
+  simp only [linearCheckpointFormat_boundedExact, paramsFormat_boundedExact,
+    linearStateFormat_boundedExact, finiteMatrixFormat_boundedExact,
+    finite32Format_boundedExact, nuLogParamFormat_boundedExact, thetaLogParamFormat_boundedExact,
+    binary32Format_boundedExact, Checkpoint.Format.map_boundedExact,
+    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
+    Checkpoint.Format.filterMap_boundedExact, Checkpoint.Format.ofCodecBounded,
+    Checkpoint.binary32Codec_boundedCanonical, Checkpoint.CodecResourceBounds.wrap,
+    Checkpoint.CodecResourceBounds.pair, Checkpoint.CodecResourceBounds.repeatCount,
+    Checkpoint.CodecResourceBounds.fixedBytes, linearCheckpointMaxBytes, linearCheckpointWords]
+  have h1 : units * (inputDim * 4) = 4 * (units * inputDim) := by
+    rw [← Nat.mul_assoc, Nat.mul_comm (units * inputDim) 4]
+  rw [h1]
+  omega
+
+@[expose] def linearCheckpointSchemaTag : UInt64 := 0x4452544c56323031
+
+@[expose] def linearEnvelopeSpec (units inputDim : Nat)
+    (fits : linearCheckpointMaxBytes units inputDim < 2 ^ 32) : Checkpoint.EnvelopeSpec where
+  version := 1
+  schemaTag := linearCheckpointSchemaTag
+  maxPayloadBytes := linearCheckpointMaxBytes units inputDim
+  maxPayloadFits := fits
+
+@[expose] def linearEnvelopeFormat (units inputDim : Nat)
+    (fits : linearCheckpointMaxBytes units inputDim < 2 ^ 32) :
+    Checkpoint.Format (Params units inputDim × LinearState units inputDim) :=
+  Checkpoint.taggedFormat (linearEnvelopeSpec units inputDim fits)
+    (linearCheckpointFormat units inputDim)
+
+def linearEnvelopeFormat_boundedExact (units inputDim : Nat)
+    (fits : linearCheckpointMaxBytes units inputDim < 2 ^ 32) :
+    (linearEnvelopeFormat units inputDim fits).BoundedExact :=
+  Checkpoint.taggedFormat_boundedExact (linearEnvelopeSpec units inputDim fits)
+    (linearCheckpointFormat_boundedExact units inputDim)
+    (Nat.le_of_eq (linearCheckpointFormat_maxBytes units inputDim))
+
+@[expose] def nonLinearCheckpointWords (units inputDim : Nat) : Nat :=
+  8 * units + 6 * (units * inputDim)
+
+@[expose] def nonLinearCheckpointMaxBytes (units inputDim : Nat) : Nat :=
+  4 * nonLinearCheckpointWords units inputDim
+
+theorem nonLinearCheckpointFormat_maxBytes (units inputDim : Nat) :
+    (nonLinearCheckpointFormat_boundedExact units inputDim).bounds.maxBytes =
+      nonLinearCheckpointMaxBytes units inputDim := by
+  simp only [nonLinearCheckpointFormat_boundedExact, paramsFormat_boundedExact,
+    nonLinearStateFormat_boundedExact, finiteMatrixFormat_boundedExact,
+    finite32Format_boundedExact, nuLogParamFormat_boundedExact, thetaLogParamFormat_boundedExact,
+    binary32Format_boundedExact, Checkpoint.Format.map_boundedExact,
+    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
+    Checkpoint.Format.filterMap_boundedExact, Checkpoint.Format.ofCodecBounded,
+    Checkpoint.binary32Codec_boundedCanonical, Checkpoint.CodecResourceBounds.wrap,
+    Checkpoint.CodecResourceBounds.pair, Checkpoint.CodecResourceBounds.repeatCount,
+    Checkpoint.CodecResourceBounds.fixedBytes, nonLinearCheckpointMaxBytes,
+    nonLinearCheckpointWords]
+  have h1 : units * (inputDim * 4) = 4 * (units * inputDim) := by
+    rw [← Nat.mul_assoc, Nat.mul_comm (units * inputDim) 4]
+  rw [h1]
+  omega
+
+@[expose] def nonLinearCheckpointSchemaTag : UInt64 := 0x4452544e56323031
+
+@[expose] def nonLinearEnvelopeSpec (units inputDim : Nat)
+    (fits : nonLinearCheckpointMaxBytes units inputDim < 2 ^ 32) : Checkpoint.EnvelopeSpec where
+  version := 1
+  schemaTag := nonLinearCheckpointSchemaTag
+  maxPayloadBytes := nonLinearCheckpointMaxBytes units inputDim
+  maxPayloadFits := fits
+
+@[expose] def nonLinearEnvelopeFormat (units inputDim : Nat)
+    (fits : nonLinearCheckpointMaxBytes units inputDim < 2 ^ 32) :
+    Checkpoint.Format (Params units inputDim × NonLinearState units inputDim) :=
+  Checkpoint.taggedFormat (nonLinearEnvelopeSpec units inputDim fits)
+    (nonLinearCheckpointFormat units inputDim)
+
+def nonLinearEnvelopeFormat_boundedExact (units inputDim : Nat)
+    (fits : nonLinearCheckpointMaxBytes units inputDim < 2 ^ 32) :
+    (nonLinearEnvelopeFormat units inputDim fits).BoundedExact :=
+  Checkpoint.taggedFormat_boundedExact (nonLinearEnvelopeSpec units inputDim fits)
+    (nonLinearCheckpointFormat_boundedExact units inputDim)
+    (Nat.le_of_eq (nonLinearCheckpointFormat_maxBytes units inputDim))
 
 end Acorn.DiagonalRtu

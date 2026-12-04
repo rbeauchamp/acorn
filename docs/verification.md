@@ -627,7 +627,8 @@ and `exp_admitted_reduction`), `AcornVerif.CurrentExponential`, `AcornVerif.Curr
 monotonicity, and exception contracts rather than ideal transcendental approximation accuracy
 (ideal-function ULP error bounds for finite `Portable.exp`, positive finite `Portable.ln`,
 nonnegative finite `Portable.sqrt`, and finite `Portable.sigmoid` and `Portable.tanh`, plus
-ideal-function accuracy bounds for bounded finite `PortableTrig.expWide64`, `PortableTrig.expm1NegWide`,
+ideal-function accuracy bounds for all finite `PortableTrig.sigmoidWide64` and `PortableTrig.tanhWide64`
+and for bounded finite `PortableTrig.expWide64`, `PortableTrig.expm1NegWide`,
 `PortableTrig.sqrtWide`, `PortableTrig.sincosWide`, `PortableTrig.cos`, and `PortableTrig.sin`, are
 proved separately over Lean core's floating-point model in `AcornVerif.PortableErrorBase`,
 `AcornVerif.PortableExpError`, `AcornVerif.PortableLnError`,
@@ -2447,8 +2448,13 @@ releases exclusively over Acorn's public binary wire protocol:
   adds pure bit-deterministic `{+, -, *, /}` implementations of `Acorn.PortableTrig.expWide64`,
   `Acorn.PortableTrig.expm1NegWide`, `Acorn.PortableTrig.sqrtWide`,
   `Acorn.PortableTrig.sincosWide`, `Acorn.PortableTrig.cos`, and `Acorn.PortableTrig.sin`
-  (checked by 15 IR+C routes in `lean/AcornTools/Native/Routes/Numerics.lean` and 13
-  scalar `WordTree` roots in `lean/AcornTools/Native/Resources/AcornCore.lean`).
+  (checked by 15 IR+C routes in `lean/AcornTools/Native/Routes/Numerics.lean` covering
+  `expWide64`, `expm1NegWide`, `sqrtWideNormal`, `sqrtWide`, and the 11 trig helpers/entry
+  points), alongside `Acorn.PortableTrig.sigmoidWide64` and `Acorn.PortableTrig.tanhWide64`
+  (checked together with `tanhMagnitudeWide64` and the trig/exp/sqrt helpers as 13 scalar
+  `WordTree` roots in `lean/AcornTools/Native/Resources/AcornCore.lean`, with global
+  finite-input accuracy bounds proved in `AcornVerif.V2.DiagonalRtu`: `sigmoidWide64` `≤ 10⁻⁸`
+  and `tanhWide64` `≤ 3 · 10⁻⁸`).
   `AcornWorlds.MicroduckAdapter` (`packages/acorn-worlds/AcornWorlds/MicroduckAdapter.lean`)
   maps the full Microduck sensor reading (15 joint positions, optional 15 joint speeds,
   3-axis gravity and gyro, height, policy, fallen/limp/limit flags, optional gain, optional
@@ -2461,26 +2467,36 @@ releases exclusively over Acorn's public binary wire protocol:
   `Acorn.Host.microduckAdapter_injective`, `Acorn.Host.microduckBoundedAdapter_injective`,
   `Acorn.Host.microduckAdapterWithReward_injective`). Five standalone Layer-1 V2 primitive
   modules in `packages/acorn-primitives/AcornPrimitives/` — `AcornPrimitives.RealSwiftTd`
-  (real-valued SwiftTD and masked Swift-Sarsa with streaming *Retrace(λ)* and *TreeBackup(λ)*;
+  (real-valued SwiftTD with off-policy current-step weighting and masked Swift-Sarsa with
+  streaming *Retrace(λ)* and *TreeBackup(λ)*;
   [PAR-21](prior-art-review.md#par-21--real-valued-swifttd-and-streaming-retrace)),
-  `AcornPrimitives.CompactTrunk` (finite *RMSNorm*, *ObGD* overshoot-bounded step scaling,
+  `AcornPrimitives.CompactTrunk` (unconditionally finite *RMSNorm*/`forward`/`step` over finite
+  inputs, *ObGD* overshoot-bounded step scaling, nonzero `Xoshiro256` state and checkpoint refusal,
   and zero-outgoing Continual Backpropagation unit replacement;
   [PAR-22](prior-art-review.md#par-22--compact-continual-trunk)),
   `AcornPrimitives.DiagonalRtu` (linear and nonlinear complex-polar diagonal RTU with
   Cauchy-Riemann `2nd` online RTRL, Elelimy et al. Eq. 33 erratum repair, strict spectral
-  contraction `r ≤ 1 - 1e-4` with finite `UnitDynamics.dgammaDNuLog`, and Appendix E.6
-  instantaneous spatial-temporal boundary with extensional trace-independence of
-  `SpatialTemporalBoundary.dxInstantaneous` on both `Acorn.DiagonalRtu.linearBackward` and
-  `Acorn.DiagonalRtu.nonLinearBackward`;
+  contraction `r ≤ 1 - 1e-4` with finite `UnitDynamics.dgammaDNuLog`, Rung-1 `Finite32` state/weight
+  checkpoints with universal non-finite refusal and collision-free tagged `EnvelopeSpec` wrappers,
+  NaN-safe `applyParamUpdate` parameter retention, and Appendix E.6 instantaneous spatial-temporal
+  boundary with extensional trace-independence of `SpatialTemporalBoundary.dxInstantaneous` on
+  both `Acorn.DiagonalRtu.linearBackward` and `Acorn.DiagonalRtu.nonLinearBackward`;
   [PAR-23](prior-art-review.md#par-23--diagonal-real-time-recurrent-units)),
   `AcornPrimitives.LatentActionModel` (type-level mutually exclusive `OptionTrack` state
-  representation for Layer-2 dispatch, streaming *Retrace(λ)*/*TreeBackup(λ)* trace weights,
-  and acyclic compositional GVF DAGs), and
-  `AcornPrimitives.AmortizedPlanner` (unconditional positive-budget Dyna planning backups
-  whose Layer-1 planning harness `AcornVerif.V2.ModelPlanWorlds.coupledPlannerLearner` /
-  `AcornVerif.V2.ModelPlanWorlds.coupledPlannerAgent` satisfies seven of the eight `OneStream`
-  clauses, leaving `OneStream.boundedMemory` open for Layer-2 assembly, using trivial identity
-  resume, and keeping action selection decoupled in `Acorn.V2.AmortizedPlanner.choose`;
+  representation for Layer-2 dispatch, non-absorbing alternating `±1/16` rank-1 `TransitionSlice`
+  initialization, universal cross-action option trace decay and termination cutting, off-policy
+  weighted state-value GVF updates, streaming *Retrace(λ)*/*TreeBackup(λ)* trace weights, and
+  acyclic compositional GVF DAGs), and
+  `AcornPrimitives.AmortizedPlanner` (unconditional positive-budget primitive Dyna planning
+  backups over populated `QuerySet` slots only using
+  `Acorn.V2.LatentActionModel.predictTransitionCosted` — deferring SMDP expected-termination-discount
+  *E[γ^τ]* option-model planning and separate option-value heads to `#327` — whose Layer-1
+  planning harnesses `AcornVerif.V2.ModelPlanWorlds.coupledPlannerLearner` and
+  `AcornVerif.V2.ModelPlanWorlds.coupledPlannerLearnerMasked` satisfy all **8 of 8**
+  `OneStream` clauses (`OneStream.oneStream`, proved in `coupledPlanner_meets_oneStream` and
+  `coupledPlannerMasked_meets_oneStream`) with exact codec `resumePlannerState` roundtrip,
+  constructive finite state enumeration via `plannerStateMaxBytes`, and
+  `Acorn.V2.AmortizedPlanner.choose` action selection;
   [PAR-24](prior-art-review.md#par-24--latent-models-gvf-dags-and-amortized-planning)) —
   are proved in `AcornVerif.V2.RealSwiftTd`, `AcornVerif.V2.CompactTrunk`,
   `AcornVerif.V2.DiagonalRtu`, and `AcornVerif.V2.ModelPlanWorlds`, bundled into the live
@@ -2496,10 +2512,11 @@ releases exclusively over Acorn's public binary wire protocol:
   heap bytes, `12` max fn closures, `40,000` total IR ops, `1,600` total heap objects, and
   `45,056` total heap bytes in `lean/AcornTools/Native/RuntimeResources.lean`). Note that
   `AcornPrimitives.CompactTrunk` certifies tagged `Acorn.Checkpoint.EnvelopeSpec` checkpoints
-  unconditionally and `AcornPrimitives.RealSwiftTd` certifies tagged `Acorn.Checkpoint.EnvelopeSpec`
-  checkpoints for dimensions and action counts fitting below 2³² bytes, whereas
-  `AcornPrimitives.DiagonalRtu`, `AcornPrimitives.LatentActionModel`, and
-  `AcornPrimitives.AmortizedPlanner` certify raw `Format.Exact` checkpoints (and
+  unconditionally and `AcornPrimitives.RealSwiftTd` and `AcornPrimitives.DiagonalRtu` certify
+  tagged `Acorn.Checkpoint.EnvelopeSpec` checkpoints for dimensions fitting below 2³² bytes,
+  whereas `AcornPrimitives.LatentActionModel` and `AcornPrimitives.AmortizedPlanner` certify
+  raw `Format.Exact` checkpoints (with `AcornPrimitives.AmortizedPlanner` also enforcing
+  prefix write-cursor alignment in `QuerySet` and refusing misaligned checkpoints at decode;
   `plannerStateEnvelope_certified` applies generically only where payload size fits within
   `EnvelopeSpec`, which exceeds 2³² bytes at the maximum legal `ModelConfig`).
 - **Compile-time capability-locked binary pipe transport and entry point:**
