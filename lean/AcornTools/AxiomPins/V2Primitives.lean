@@ -7,6 +7,13 @@ import AcornVerif.V2.DiagonalRtu
 import AcornVerif.V2.ModelPlanWorlds
 import AcornVerif.V2.SmdpOptionPlanner
 import AcornVerif.Targets.Layer1V2Certificates
+import AcornVerif.V2.AgentV2Core
+import AcornVerif.V2.AgentV2Frame2
+import AcornVerif.V2.AgentV2Frame2Float
+import AcornVerif.V2.AgentV2Frame2Bridge
+import AcornVerif.Intent.Frame2Implementation
+import AcornVerif.Intent.Implementations
+import AcornVerif.Targets.AgentV2Certificates
 
 public meta section
 
@@ -242,9 +249,57 @@ private def pins02 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 
+private def pins03 : Array (Lean.Name × Array Lean.Name) := #[
+  (`AcornVerif.V2.AgentV2Core.v2WireFactory_legal,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2Core.v2WireFactory_envelope_stateBytes_sound,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2Core.v2WireFactory_envelope_stepWork_sound,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2Core.v2Learner_meets_oneStream,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2Core.v2Envelope_roundtrip,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2Core.v2Envelope_exact,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2Core.v2Step_backups_pos,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2Core.v2EncodeObs_token_nonBlind,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2Core.v2EncodeObs_scalarMask_nonBlind,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2Core.v2EncodeObs_scalarVal_nonBlind,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2Core.agentV2Core_certified,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.Frame2Implementation.wireFactoryExpectedRegretView_refutes_const,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.Frame2Implementation.wireFactoryExpectedRegretView_nonConstant,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2Frame2Bridge.v2WireFactory_probe2_separated,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2Frame2Bridge.v2WireFactory_meets_frame2_det,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2Frame2Bridge.v2WireFactory_meets_frame2_highProb,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2Frame2Bridge.v2WireFactory_meets_frame2_expectedRegret,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.Implementations.frame2View_refutes_const,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.Implementations.frame2View_no_const_impl,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Intent.Implementations.frame2View_nonConstant,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Targets.AgentV2Certificates.agentV2_certified,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Targets.AgentV2Certificates.agentV2_mission_linked,
+    #[`propext, `Classical.choice, `Quot.sound])
+]
+
 def pins : Array (Lean.Name × Array Lean.Name) := #[
   pins01,
-  pins02
+  pins02,
+  pins03
 ].flatten
 
 run_cmd AcornTools.AxiomPins.verifyPins pins

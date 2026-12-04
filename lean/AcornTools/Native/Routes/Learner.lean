@@ -599,7 +599,10 @@ def routes : Array RouteSpec := #[
     calls := #[.decl `Acorn.V2.SmdpOptionPlanner.smdpChooseActionCosted] },
   { owner := `AcornPrimitives.SmdpOptionPlanner,
     subject := .logical `Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlan,
-    calls := #[.decl `Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlanCosted] }
+    calls := #[.decl `Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlanCosted] },
+  { owner := `AcornAgentV2.Step,
+    subject := .logical `Acorn.V2.Agent.step,
+    calls := #[.decl `Acorn.V2.Agent.stepCosted] }
 ]
 
 def closures : Array ClosureSpec := #[

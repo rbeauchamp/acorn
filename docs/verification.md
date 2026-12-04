@@ -1214,7 +1214,7 @@ deliverables. Any other finding, an unreviewed awaiting-implementation declarati
 or altered reason, a listed awaiting name that is no declared deliverable or lacks
 its awaiting declaration, and a listed deliverable that gains an implementation
 each fail it, and the checks refuse a project that declares no
-deliverable. The awaiting list matches the four declared awaiting records in
+deliverable. The awaiting list matches the three declared awaiting records in
 `lean/AcornVerif/Intent/Implementations.lean`:
 `AcornVerif.Intent.Implementations.hashAwaiting` for the hash record's
 deliverable, whose implementation proof for `Rng.hash2` and `Rng.hash3`
@@ -1224,17 +1224,22 @@ before running via the synthetic witness `AcornVerif.Intent.Hash.o2Model` in
 model and is not `Rng.hash2` or `Rng.hash3`),
 `AcornVerif.Intent.Implementations.worldInterfaceAwaiting` for the deliverable of
 the intent record of contract 1 of the mission contract, the interface every world
-meets, whose proof rbeauchamp/acorn#213 tracks,
+meets, whose proof rbeauchamp/acorn#213 tracks, and
 `AcornVerif.Intent.Implementations.oneStreamAwaiting` for the deliverable of the
 intent record of contract 3, the invariants of learning from one stream, whose
-proof rbeauchamp/acorn#215 tracks, and
-`AcornVerif.Intent.Implementations.frame2Awaiting` for the deliverable of the
-owner-confirmed Layer-0 Frame-2 evaluation record (`AcornVerif.Intent.Decisions.frame2Deliverable`,
-checked by `AcornVerif.Intent.Required.frame2Required`), whose executing
-Milestone-4 candidate proof rbeauchamp/acorn#327 tracks; it was decided on the owner's
-behalf by the agent supervising Acorn's research on 2026-11-03 (and extended on 2026-12-03 upon owner confirmation of Frame 2), since the intent-first method
+proof rbeauchamp/acorn#215 tracks; it was decided on the owner's
+behalf by the agent supervising Acorn's research on 2026-11-03, since the intent-first method
 confirms a record before its implementation exists, and remains closed and
-reviewed in `lean/AcornTools/Intent.lean` until each proof lands. Contracts 1, 3, and Frame 2 compare against their
+reviewed in `lean/AcornTools/Intent.lean` until each proof lands. The owner-confirmed
+Layer-0 Frame-2 evaluation deliverable (`AcornVerif.Intent.Decisions.frame2Deliverable`,
+checked by `AcornVerif.Intent.Required.frame2Required`) is discharged by
+`AcornVerif.Intent.Implementations.frame2Implementation` recording executing
+`Acorn.V2.Agent.v2WireFactory` of `AcornAgentV2.Step` through
+`AcornVerif.Intent.Implementations.frame2View` (with refutation and non-constancy
+theorems `AcornVerif.Intent.Implementations.frame2View_refutes_const`,
+`AcornVerif.Intent.Implementations.frame2View_no_const_impl`, and
+`AcornVerif.Intent.Implementations.frame2View_nonConstant`, backed by
+`AcornVerif.V2.AgentV2Frame2Bridge.v2WireFactory_meets_frame2_expectedRegret`). Contracts 1, 3, and Frame 2 compare against their
 committed blind records in both directions, while the two earlier pilot records
 (`AcornVerif.Intent.Required.dayRequired` and `AcornVerif.Intent.Required.hashRequired`)
 use concrete-case comparisons because the pilot predated committed blind records.
@@ -1249,10 +1254,12 @@ theorems `AcornVerif.Intent.DayCycle.payAndAct_spends` and
 `AcornVerif.Intent.DayCycle.observe_day` checked by
 `AcornVerif.Intent.Required.dayRequired`), keeping `AcornVerif` model records out
 of executing modules and leaving `lean/AcornVerif/Intent/OwnersLog.lean` untouched.
-`lean/AcornVerif/Intent/Executions.lean` binds `acorn-core` to all five deliverables
-and `world-native` to `dayDeliverable` and `hashDeliverable`, so the strict
+`lean/AcornVerif/Intent/Executions.lean` binds `acorn-core` to the four non-Frame-2 deliverables,
+`world-native` to `dayDeliverable` and `hashDeliverable`, and `wire-agent` to `frame2Deliverable`
+(`AcornVerif.Intent.Executions.wireAgentRunsFrame2`), so the strict
 execution check verifies compiled-IR reachability of `Acorn.Host.World.dayPhase`
-from `main` in both `acorn-core` and `world-native`, while the remaining selected
+from `main` in both `acorn-core` and `world-native` and of `Acorn.V2.Agent.v2WireFactory`
+from `main` in `wire-agent`, while the remaining selected
 executables—16 of the 18 non-deferred executables in hot `./scripts/gate.sh` (the
 eight non-deferred gate tools derived via `AcornModuleInventory.isToolingModule`
 plus eight reviewed non-deliverable core drivers) and 20 of all 22 Lake
@@ -2118,18 +2125,24 @@ in `packages/acorn-worlds/AcornWorlds/` — including `AcornWorlds.GridAdapter`,
 modules Action, Bridge, Decimal, Sensing, and Wire under
 `packages/acorn-worlds/AcornWorlds/Microduck/` — are verified by
 `packages/acorn-worlds/`'s own `lake lint` proof verdict and reached transitively
-in `lean/`'s claim cone, and `packages/acorn-primitives/`, whose 29 continual-learning
+in `lean/`'s claim cone, `packages/acorn-primitives/`, whose 30 continual-learning
 primitive modules in `packages/acorn-primitives/AcornPrimitives/` — 24 extracted
 baseline modules (`330` of `645` public `def`/`abbrev` declarations unexposed and
 `315` retaining transitional per-declaration `@[expose]` for existing `AcornVerif`
-proofs) plus 5 Phase V2-1 modules (`AcornPrimitives.RealSwiftTd`,
+proofs) plus 6 V2 modules (`AcornPrimitives.RealSwiftTd`,
 `AcornPrimitives.CompactTrunk`, `AcornPrimitives.DiagonalRtu`,
-`AcornPrimitives.LatentActionModel`, and `AcornPrimitives.AmortizedPlanner`), all
+`AcornPrimitives.LatentActionModel`, `AcornPrimitives.AmortizedPlanner`, and
+`AcornPrimitives.SmdpOptionPlanner`), all
 depending only on Init and `packages/acorn-contracts-exec/` with strict
 `-ffp-contract=off` and `-fno-fast-math`, an empty root module, explicit Lake
 globs, a 1,500-line per-module cap, and blanket `@[expose]` sections refused
 fail-closed — are verified by `packages/acorn-primitives/`'s
-own `lake lint` proof verdict and reached transitively in `lean/`'s claim cone), they hold every active (non-archive), non-deferred
+own `lake lint` proof verdict and reached transitively in `lean/`'s claim cone, and
+`packages/acorn-agent-v2/`, whose 6 isolated Layer-2 candidate modules
+(`AcornAgentV2.Config`, `AcornAgentV2.Encoder`, `AcornAgentV2.State`,
+`AcornAgentV2.Backward`, `AcornAgentV2.Select`, and `AcornAgentV2.Step`) are verified
+by `packages/acorn-agent-v2/`'s own `lake lint` proof verdict and reached transitively
+in `lean/`'s claim cone), they hold every active (non-archive), non-deferred
 Acorn theorem: the non-deferred executing definitions with the theorems stated
 beside them (together with the hot decision registries
 `lean/Acorn/Handcrafted/Microduck/Decisions.lean` and
@@ -2501,28 +2514,40 @@ releases exclusively over Acorn's public binary wire protocol:
   acyclic compositional GVF DAGs), and
   `AcornPrimitives.AmortizedPlanner` (unconditional positive-budget primitive Dyna planning
   backups over populated `QuerySet` slots only using
-  `Acorn.V2.LatentActionModel.predictTransitionCosted` — deferring SMDP expected-termination-discount
-  *E[γ^τ]* option-model planning and separate option-value heads to `#327` — whose Layer-1
+  `Acorn.V2.LatentActionModel.predictTransitionCosted`, whose Layer-1
   planning harnesses `AcornVerif.V2.ModelPlanWorlds.coupledPlannerLearner` and
   `AcornVerif.V2.ModelPlanWorlds.coupledPlannerLearnerMasked` satisfy all **8 of 8**
   `OneStream` clauses (`OneStream.oneStream`, proved in `coupledPlanner_meets_oneStream` and
   `coupledPlannerMasked_meets_oneStream`) with exact codec `resumePlannerState` roundtrip,
   constructive finite state enumeration via `plannerStateMaxBytes`, and
   `Acorn.V2.AmortizedPlanner.choose` action selection;
-  [PAR-24](prior-art-review.md#par-24--latent-models-gvf-dags-and-amortized-planning)) —
+  [PAR-24](prior-art-review.md#par-24--latent-models-gvf-dags-and-amortized-planning)), and
+  `AcornPrimitives.SmdpOptionPlanner` (30th module of `packages/acorn-primitives/`, adding
+  SMDP expected-termination-discount `E[γ^τ]` option-model heads, expected policy bootstrap
+  `E_{a' ~ π_o}`, and combined primitive plus SMDP option Dyna backups;
+  [PAR-25](prior-art-review.md#par-25--smdp-option-model-planner-and-acorn-agent-v20-assembly)) —
   are proved in `AcornVerif.V2.RealSwiftTd`, `AcornVerif.V2.CompactTrunk`,
-  `AcornVerif.V2.DiagonalRtu`, and `AcornVerif.V2.ModelPlanWorlds`, bundled into the live
+  `AcornVerif.V2.DiagonalRtu`, `AcornVerif.V2.ModelPlanWorlds`, and
+  `AcornVerif.V2.SmdpOptionPlanner`, bundled into the live
   mission root `AcornVerif.Targets.Layer1V2Certificates` (`Layer1V2PrimitivesCertified`,
   `layer1_v2Primitives_certified`, `realSwiftTd_slice1_certified`,
   `compactTrunk_slice2_certified`, `diagonalRtu_slice3_certified`,
-  `modelPlanWorlds_slice4_certified`, imported by `lean/AcornVerif.lean`), pinned in
+  `modelPlanWorlds_slice4_certified`, `smdpOptionPlanner_slice5_certified`, imported by
+  `lean/AcornVerif.lean`), while the isolated Layer-2 candidate package
+  `packages/acorn-agent-v2/` (six modules: `AcornAgentV2.Config`, `AcornAgentV2.Encoder`,
+  `AcornAgentV2.State`, `AcornAgentV2.Backward`, `AcornAgentV2.Select`, and `AcornAgentV2.Step`)
+  assembles all six primitives into `Acorn.V2.Agent.v2WireFactory` (exposed via
+  `Entry.WireAgent`), proved in `AcornVerif.V2.AgentV2Core`, `AcornVerif.V2.AgentV2Frame2`,
+  `AcornVerif.V2.AgentV2Frame2Float`, `AcornVerif.V2.AgentV2Frame2Bridge`, and
+  `AcornVerif.Intent.Frame2Implementation` and bundled in live mission root
+  `AcornVerif.Targets.AgentV2Certificates` (`AgentV2Certified`, `agentV2_certified`,
+  `agentV2_mission_linked`, discharging `AcornVerif.Intent.Decisions.frame2Deliverable` via
+  `AcornVerif.Intent.Implementations.frame2Implementation`), pinned in
   `lean/AcornTools/AxiomPins/V2Primitives.lean`, `lean/AcornTools/AxiomPins/AcornCore.lean`,
   and `lean/AcornTools/AxiomPins/Host.lean`, anchored in `lean/AcornTools/Ownership/Core.lean`,
   `lean/AcornTools/Ownership/Host.lean`, and `lean/AcornTools/Ownership/Verif.lean`, and
-  audited under `native-audit` (396 reviewed call routes and calibrated `acorn-primitives`
-  `PackageBudget` ceilings of `288` max fn IR ops, `24` max fn heap objects, `1,024` max fn
-  heap bytes, `12` max fn closures, `40,000` total IR ops, `1,600` total heap objects, and
-  `45,056` total heap bytes in `lean/AcornTools/Native/RuntimeResources.lean`). Note that
+  audited under `native-audit` (calibrated `acorn-primitives` and `acorn-candidate`
+  `PackageBudget` ceilings in `lean/AcornTools/Native/RuntimeResources.lean`). Note that
   `AcornPrimitives.CompactTrunk` certifies tagged `Acorn.Checkpoint.EnvelopeSpec` checkpoints
   unconditionally and `AcornPrimitives.RealSwiftTd` and `AcornPrimitives.DiagonalRtu` certify
   tagged `Acorn.Checkpoint.EnvelopeSpec` checkpoints for dimensions fitting below 2³² bytes,
