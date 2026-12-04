@@ -3266,9 +3266,10 @@ cmd_restore_main_base() {
   fi
 
   # Compute a UTC timestamp strictly older than every checked-out excluded source
-  # file (dirty_cone(PR) plus NativeApp.Build's reverse-import closure, falling
-  # back to all tracked Lean sources if none exist on disk) so Lake cold-compiles
-  # 100% of excluded modules.
+  # file (dirty_cone(PR) plus NativeApp.Build's reverse-import closure) and any
+  # globs-only edited packages/<pkg>/lakefile.toml manifest (falling back to all
+  # tracked Lean sources if none exist on disk) so Lake cold-compiles 100% of
+  # excluded modules and re-evaluates changed manifests.
   local min_epoch='' src_epoch='' src_path target_epoch='' touch_stamp=''
   local exclude_paths="$scratch_dir/main-base.exclude.paths"
   awk -F '\t' '

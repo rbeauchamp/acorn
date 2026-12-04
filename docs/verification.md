@@ -1501,12 +1501,13 @@ the required status check context named gate:
    dirty cone and `NativeApp.Build`'s reverse-import closure and stripping
    native provenance files, or skipping on `DIRTY=ALL`; when an existing
    allowlisted local package's `lakefile.toml` under `packages/` changes only
-   literal module entries in its library globs list while every other field
-   parses identically under a strict closed-subset TOML check, only the added
-   or removed glob modules and their reverse-import closure enter the dirty
-   cone and that package's cached `lakefile.olean` files are cleared so Lake
-   re-evaluates the manifest, whereas any non-globs edit, new or removed
-   package manifest, wildcard glob, or parse anomaly fails closed to
+   literal module entries in its `[[lean_lib]]` globs list while every other
+   field parses identically under a strict closed-subset TOML check, only the
+   added or removed glob modules and their reverse-import closure enter the
+   dirty cone and that package's cached `lakefile.olean`, trace, and lock files
+   are cleared so Lake re-evaluates the manifest, whereas any non-globs edit,
+   new or removed package manifest, shadowing `lakefile.lean`, symlink,
+   non-literal or wildcard glob, or parse anomaly fails closed to
    `DIRTY=ALL`), `./scripts/ci-packages.sh provision-no-comments`, and
    `./scripts/shellcheck.sh provision` across disjoint workspace paths. It then
    runs `./scripts/gate.sh provision` to verify or build any remaining pinned
