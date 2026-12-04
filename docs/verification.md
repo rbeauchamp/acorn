@@ -2495,9 +2495,11 @@ releases exclusively over Acorn's public binary wire protocol:
   `PackageBudget` ceilings of `288` max fn IR ops, `24` max fn heap objects, `1,024` max fn
   heap bytes, `12` max fn closures, `40,000` total IR ops, `1,600` total heap objects, and
   `45,056` total heap bytes in `lean/AcornTools/Native/RuntimeResources.lean`). Note that
-  `AcornPrimitives.RealSwiftTd` and `AcornPrimitives.CompactTrunk` certify tagged
-  `Acorn.Checkpoint.EnvelopeSpec` checkpoints, whereas `AcornPrimitives.DiagonalRtu` and
-  `AcornPrimitives.LatentActionModel` certify raw `Format.Exact` checkpoints (and
+  `AcornPrimitives.CompactTrunk` certifies tagged `Acorn.Checkpoint.EnvelopeSpec` checkpoints
+  unconditionally and `AcornPrimitives.RealSwiftTd` certifies tagged `Acorn.Checkpoint.EnvelopeSpec`
+  checkpoints for dimensions and action counts fitting below 2³² bytes, whereas
+  `AcornPrimitives.DiagonalRtu`, `AcornPrimitives.LatentActionModel`, and
+  `AcornPrimitives.AmortizedPlanner` certify raw `Format.Exact` checkpoints (and
   `plannerStateEnvelope_certified` applies generically only where payload size fits within
   `EnvelopeSpec`, which exceeds 2³² bytes at the maximum legal `ModelConfig`).
 - **Compile-time capability-locked binary pipe transport and entry point:**
