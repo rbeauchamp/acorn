@@ -4,6 +4,7 @@ public import AcornAgentV2.Config
 public import AcornAgentV2.Encoder
 public import AcornAgentV2.State
 public import AcornAgentV2.Backward
+public import AcornAgentV2.Select
 public import AcornAgentV2.Step
 public import AcornContractsVerif.PolyKernel
 public import AcornVerif.Intent.OneStream
@@ -12,6 +13,7 @@ public import AcornVerif.V2.RealSwiftTd
 public import AcornVerif.V2.CompactTrunk
 public import AcornVerif.V2.DiagonalRtu
 public import AcornVerif.V2.ModelPlanWorlds
+public import AcornVerif.V2.SmdpOptionPlanner
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 
@@ -20,7 +22,7 @@ import Mathlib.Tactic.Positivity
 namespace AcornVerif.V2.AgentV2Core
 
 open Acorn Acorn.Checkpoint Acorn.Poly Acorn.Wire
-open Acorn.V2.Agent Acorn.V2.LatentActionModel Acorn.V2.AmortizedPlanner
+open Acorn.V2.Agent Acorn.V2.LatentActionModel Acorn.V2.AmortizedPlanner Acorn.V2.SmdpOptionPlanner
 open AcornVerif.PolyKernel AcornVerif.Intent
 open Float.Model (Format UnpackedFloat)
 open AcornVerif.CurrentFloat AcornVerif.CurrentArithmetic AcornVerif.CurrentOrder
@@ -131,7 +133,7 @@ def v2StepWork (cfg : AgentConfig) (maxTokens maxScalars : Nat)
       (selectPolicyWork cfg κ
           (AcornVerif.V2.RealSwiftTd.selectMaskedActionWork (fun s => κ (.control s))
             cfg.maxActions.word.toNat) +
-        (κ .smdpHook + κ .chooseClose)))) +
+        (defaultStepSignalsWork cfg κ + κ .chooseClose)))) +
     ((AcornVerif.V2.RealSwiftTd.realSwiftSarsaStepWork (fun s => κ (.control s))
           cfg.controlDim cfg.maxActions.word.toNat +
         (updateTrunkAndRtuWork cfg κ + (stepPlannerWork cfg κ + κ .learnClose))) +
@@ -159,15 +161,17 @@ theorem v2TransitionInput_aligned {HookState : Type} (cfg : AgentConfig)
     (prev : PrevStep cfg) (reward : Binary32)
     (choice : ChoiceOutput cfg HookState)
     (extCumulants : Vector Acorn.V2.LatentActionModel.LatentScalar cfg.gvfCount) :
-    let inp := mkModelTransitionInput cfg prev reward choice extCumulants
+    let inp := mkSmdpTransitionInput cfg prev reward choice extCumulants
     inp.prevLatent = prev.latent ∧
     inp.action = prev.action ∧
     inp.nextLatent = choice.zLatent ∧
     inp.behaviorProb = prev.behaviorProb ∧
     inp.optionTargetProbs = prev.optionTargetProbs ∧
-    inp.optionContinuations = choice.signals.optionContinuations ∧
-    inp.gvfTargetProbs = Vector.replicate cfg.gvfCount prev.targetProb :=
-  mkModelTransitionInput_aligned cfg prev reward choice extCumulants
+    inp.optionTermProbs = choice.signals.optionTermProbs ∧
+    inp.optionNextPolicies = choice.signals.optionNextPolicies ∧
+    inp.gvfTargetProbs = Vector.replicate cfg.gvfCount prev.targetProb ∧
+    inp.trackEvent = choice.signals.trackEvent :=
+  mkSmdpTransitionInput_aligned cfg prev reward choice extCumulants
 
 private theorem obsDim_le_rtuParamCount (cfg : AgentConfig) :
     cfg.obsDim ≤ cfg.rtuParamCount := by
@@ -279,58 +283,59 @@ private theorem updateTrunkAndRtuWork_unit_le (cfg : AgentConfig) :
   zify at hTrunkStep hTrunkFwd hBack hIn hHid hOut hObs hU hRtuProd hOutHid hInHid ⊢
   nlinarith
 
-private theorem stepPlannerWork_unit_le (cfg : AgentConfig) :
-    stepPlannerWork cfg (fun _ => 1) ≤
-      64 * cfg.modelParamCount + cfg.planBudget * (21 * cfg.latentDim + 27) + 64 := by
-  have hPlan := AcornVerif.V2.ModelPlanWorlds.planBackupsWorkBound_linear
-    cfg.planBudget cfg.latentDim
-  have hActPos : 1 ≤ cfg.maxActions.word.toNat := cfg.maxActions.positive
-  have hLatLe : cfg.latentDim ≤ cfg.modelParamCount := by
-    unfold AgentConfig.modelParamCount
-    have h1 : cfg.latentDim ≤ cfg.maxActions.word.toNat * cfg.latentDim := by
-      simpa only [Nat.one_mul] using Nat.mul_le_mul_right cfg.latentDim hActPos
-    rw [Nat.mul_add, Nat.mul_one, Nat.mul_left_comm]
+private theorem defaultStepSignalsWork_unit_le (cfg : AgentConfig) :
+    defaultStepSignalsWork cfg (fun _ => 1) ≤ 14 * cfg.modelParamCount + 32 := by
+  have hChoose := AcornVerif.V2.SmdpOptionPlanner.smdpChooseOption_work_linear_in_params
+    cfg.plannerConfig
+  have hd : 1 ≤ cfg.latentDim := cfg.latentDimPos
+  have hA : 1 ≤ cfg.maxActions.word.toNat := cfg.maxActions.positive
+  have hOptLe : cfg.optionCount ≤ cfg.modelParamCount := by
+    have hD1 : 1 ≤ cfg.latentDim + 1 := by omega
+    have hMul : cfg.optionCount ≤ cfg.optionCount * (cfg.latentDim + 1) := by
+      simpa only [Nat.mul_one] using Nat.mul_le_mul_left cfg.optionCount hD1
+    unfold AgentConfig.modelParamCount smdpParamCount AgentConfig.plannerConfig
+      AgentConfig.modelConfig
+    dsimp only
+    rw [Nat.add_mul, Nat.add_mul]
     omega
-  have hOptProd :
-      cfg.optionCount * (cfg.maxActions.word.toNat * (4 * cfg.latentDim + 2)) ≤
-        cfg.modelParamCount := by
-    unfold AgentConfig.modelParamCount
-    rw [← Nat.mul_assoc]
+  have hOALe : cfg.optionCount * cfg.maxActions.word.toNat ≤ cfg.modelParamCount := by
+    have h4 : 1 ≤ 4 * cfg.latentDim + 2 := by omega
+    have hMul : cfg.optionCount * cfg.maxActions.word.toNat ≤
+        cfg.optionCount * cfg.maxActions.word.toNat * (4 * cfg.latentDim + 2) := by
+      simpa only [Nat.mul_one] using
+        Nat.mul_le_mul_left (cfg.optionCount * cfg.maxActions.word.toNat) h4
+    unfold AgentConfig.modelParamCount smdpParamCount AgentConfig.plannerConfig
+      AgentConfig.modelConfig
+    dsimp only
     omega
-  have hGvfProd : cfg.gvfCount * (cfg.latentDim + 1) ≤ cfg.modelParamCount := by
-    unfold AgentConfig.modelParamCount
-    omega
-  unfold stepPlannerWork Acorn.V2.AmortizedPlanner.learnAndPlanWorkBound
-  dsimp only [AgentConfig.plannerConfig, AgentConfig.modelConfig]
-  rw [hPlan]
-  simp only [Acorn.V2.LatentActionModel.modelStepWorkBound,
-    Acorn.V2.LatentActionModel.transitionUpdateWork,
-    Acorn.V2.LatentActionModel.transitionPredictWork,
-    Acorn.V2.LatentActionModel.optionModelUpdateWork,
-    Acorn.V2.LatentActionModel.optionSliceUpdateWork,
-    Acorn.V2.LatentActionModel.optionPredictWork,
-    Acorn.V2.LatentActionModel.gvfHeadUpdateWork,
-    Acorn.V2.LatentActionModel.gvfPredictWork,
-    Acorn.V2.AmortizedPlanner.linearUpdateWork,
-    Acorn.V2.AmortizedPlanner.linearEvalWork,
-    Acorn.V2.LatentActionModel.affineWideWork,
-    Acorn.V2.LatentActionModel.dotProductWideWork,
-    Library.work, Library.control, Library.passes]
-  have hOptCnt :
-      cfg.optionCount ≤
-        cfg.optionCount * (cfg.maxActions.word.toNat * (4 * cfg.latentDim + 2)) := by
-    have hPos : 1 ≤ cfg.maxActions.word.toNat * (4 * cfg.latentDim + 2) := by
-      have h2 : 1 ≤ 4 * cfg.latentDim + 2 := by omega
-      exact Nat.mul_pos hActPos h2
-    simpa only [Nat.mul_one] using Nat.mul_le_mul_left cfg.optionCount hPos
-  zify at hLatLe hOptProd hGvfProd hOptCnt ⊢
+  simp only [defaultStepSignalsWork, Library.work, Library.control, Library.passes]
+  have hModelEq : smdpParamCount cfg.plannerConfig = cfg.modelParamCount := rfl
+  rw [hModelEq] at hChoose
+  zify at hChoose hOptLe hOALe ⊢
   nlinarith
+
+private theorem stepPlannerWork_unit_le (cfg : AgentConfig) :
+    stepPlannerWork cfg (fun _ => 1) ≤ 772 * cfg.modelParamCount + 3520 := by
+  have hSmdp := AcornVerif.V2.SmdpOptionPlanner.smdpStep_work_linear_in_params cfg.plannerConfig
+  have hGvfLe : cfg.gvfCount ≤ cfg.modelParamCount := by
+    have hD1 : 1 ≤ cfg.latentDim + 1 := by omega
+    have hMul : cfg.gvfCount ≤ cfg.gvfCount * (cfg.latentDim + 1) := by
+      simpa only [Nat.mul_one] using Nat.mul_le_mul_left cfg.gvfCount hD1
+    unfold AgentConfig.modelParamCount smdpParamCount AgentConfig.plannerConfig
+      AgentConfig.modelConfig
+    dsimp only
+    omega
+  simp only [stepPlannerWork, Library.work, Library.control, Library.passes]
+  have hModelEq : smdpParamCount cfg.plannerConfig = cfg.modelParamCount := rfl
+  rw [hModelEq] at hSmdp
+  omega
 
 theorem v2StepWork_unit_linear (cfg : AgentConfig) (maxTokens maxScalars : Nat) :
     v2StepWork cfg maxTokens maxScalars (fun _ => 1) ≤
       v2StepUnitWorkBound cfg maxTokens maxScalars := by
   have h1 := encodeAndForwardWork_unit_le cfg maxTokens maxScalars
   have h2 := selectPolicyWork_unit_le cfg
+  have hSig := defaultStepSignalsWork_unit_le cfg
   have h3 := updateTrunkAndRtuWork_unit_le cfg
   have h4 := stepPlannerWork_unit_le cfg
   unfold v2StepWork v2StepUnitWorkBound AgentConfig.paramCount
@@ -1335,7 +1340,7 @@ theorem v2WireFactory_envelope_stepWork_sound (w : WireInterface) (state : WireS
 theorem v2Default_compact_paramCount (maxActions : Word.Count)
     (hBound : maxActions.word.toNat ≤ maxAgentActions) :
     (AgentConfig.default maxActions hBound).paramCount =
-      1157 + 379 * maxActions.word.toNat :=
+      1225 + 379 * maxActions.word.toNat :=
   AgentConfig.default_compact_paramCount maxActions hBound
 
 def AgentV2CoreCertified : Prop :=
@@ -1369,7 +1374,7 @@ def AgentV2CoreCertified : Prop :=
       encodeObs cfg (emptyObs maxTokens maxScalars)) ∧
   (∀ (maxActions : Word.Count) (hBound : maxActions.word.toNat ≤ maxAgentActions),
     (AgentConfig.default maxActions hBound).paramCount =
-      1157 + 379 * maxActions.word.toNat)
+      1225 + 379 * maxActions.word.toNat)
 
 theorem agentV2Core_certified : AgentV2CoreCertified :=
   ⟨v2WireFactory_legal,

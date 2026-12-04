@@ -8,6 +8,7 @@ public import AcornPrimitives.CompactTrunk
 public import AcornPrimitives.DiagonalRtu
 public import AcornPrimitives.LatentActionModel
 public import AcornPrimitives.RealSwiftTd
+public import AcornPrimitives.SmdpOptionPlanner
 
 public section
 
@@ -20,7 +21,7 @@ inductive AgentSite where
   | rtu (site : Acorn.DiagonalRtu.RtuSite)
   | trunk (site : Acorn.CompactTrunk.TrunkSite)
   | control (site : Acorn.RealSwiftTd.RealTdSite)
-  | planner (site : Acorn.V2.AmortizedPlanner.PlannerSite)
+  | smdp (site : Acorn.V2.SmdpOptionPlanner.SmdpSite)
   | encodeToken
   | encodeScalar
   | encodeClose
@@ -29,7 +30,7 @@ inductive AgentSite where
   | chooseClose
   | learnClose
   | stepClose
-  deriving DecidableEq, Repr
+  deriving DecidableEq
 
 instance : CostSite AgentSite where
   visit := .visit
@@ -69,6 +70,9 @@ abbrev AgentCosted (α : Type) := CostedWith AgentSite α
 
 @[expose] def defaultPlannerGamma : Acorn.V2.LatentActionModel.StrictDiscount :=
   Acorn.V2.LatentActionModel.geometricGamma 6
+
+@[expose] def defaultOptionTermProb : Acorn.V2.LatentActionModel.UnitProb :=
+  ⟨⟨0x3e800000⟩, by decide⟩
 
 @[expose] def controlLatentScale32 : Binary32 := ⟨0x3d800000⟩
 
@@ -203,10 +207,7 @@ theorem controlDimBound (cfg : AgentConfig) : cfg.controlDim ≤ 65 := by
   cfg.maxActions.word.toNat * cfg.controlDim
 
 @[expose] def modelParamCount (cfg : AgentConfig) : Nat :=
-  cfg.maxActions.word.toNat * (5 * cfg.latentDim + 1) +
-    cfg.optionCount * cfg.maxActions.word.toNat * (4 * cfg.latentDim + 2) +
-    cfg.gvfCount * (cfg.latentDim + 1) +
-    (cfg.maxActions.word.toNat + 1) * (cfg.latentDim + 1)
+  Acorn.V2.SmdpOptionPlanner.smdpParamCount cfg.plannerConfig
 
 @[expose] def paramCount (cfg : AgentConfig) : Nat :=
   cfg.rtuParamCount + cfg.trunkShape.paramCount + cfg.controlParamCount + cfg.modelParamCount
@@ -279,17 +280,45 @@ theorem modelParamCount_le_paramCount (cfg : AgentConfig) :
 theorem default_compact_paramCount (maxActions : Word.Count)
     (hBound : maxActions.word.toNat ≤ maxAgentActions) :
     (default maxActions hBound).paramCount =
-      1157 + 379 * maxActions.word.toNat := by
+      1225 + 379 * maxActions.word.toNat := by
   unfold default paramCount rtuParamCount controlParamCount controlDim modelParamCount
+    Acorn.V2.SmdpOptionPlanner.smdpParamCount plannerConfig modelConfig
     CompactTrunk.Shape.paramCount trunkShape obsDim rtuFeatureDim
   dsimp only
   omega
 
 end AgentConfig
 
+@[expose] def v2OptionPolicy (cfg : AgentConfig) :
+    Acorn.V2.SmdpOptionPlanner.OptionPolicyFn cfg.modelConfig :=
+  fun opt _ =>
+    Vector.ofFn fun a : Fin cfg.maxActions.word.toNat =>
+      if a.val = opt.val % cfg.maxActions.word.toNat then
+        Acorn.V2.LatentActionModel.oneUnit
+      else
+        Acorn.V2.LatentActionModel.zeroUnit
+
+@[expose] def v2OptionTargetProbs (cfg : AgentConfig)
+    (action : Fin cfg.maxActions.word.toNat) :
+    Vector Acorn.V2.LatentActionModel.UnitProb cfg.optionCount :=
+  Vector.ofFn fun opt : Fin cfg.optionCount =>
+    if action.val = opt.val % cfg.maxActions.word.toNat then
+      Acorn.V2.LatentActionModel.oneUnit
+    else
+      Acorn.V2.LatentActionModel.zeroUnit
+
+@[expose] def v2OptionNextPolicies (cfg : AgentConfig)
+    (z : Acorn.V2.LatentActionModel.LatentVec cfg.latentDim) :
+    Vector (Vector Acorn.V2.LatentActionModel.UnitProb cfg.maxActions.word.toNat)
+      cfg.optionCount :=
+  Vector.ofFn fun opt : Fin cfg.optionCount => v2OptionPolicy cfg opt z
+
+@[expose] def v2OptionTermProbs (cfg : AgentConfig) :
+    Vector Acorn.V2.LatentActionModel.UnitProb cfg.optionCount :=
+  Vector.replicate cfg.optionCount defaultOptionTermProb
+
 @[expose] def v2StepUnitWorkBound (cfg : AgentConfig) (maxTokens maxScalars : Nat) : Nat :=
-  128 * cfg.paramCount + 4 * maxTokens + 4 * maxScalars +
-    cfg.planBudget * (21 * cfg.latentDim + 27) + 352
+  896 * cfg.paramCount + 4 * maxTokens + 4 * maxScalars + 4096
 
 theorem v2StepUnitWorkBound_lt_u64 (w : Acorn.Wire.WireInterface) :
     v2StepUnitWorkBound (AgentConfig.forWire w) w.iface.maxTokens w.iface.maxScalars <
@@ -303,7 +332,6 @@ theorem v2StepUnitWorkBound_lt_u64 (w : Acorn.Wire.WireInterface) :
   rw [hParam]
   unfold AgentConfig.default Acorn.Wire.maxWireActions Acorn.Wire.maxWireTokens
     Acorn.Wire.maxWireScalars at *
-  dsimp only at *
   omega
 
 end Acorn.V2.Agent

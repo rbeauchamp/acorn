@@ -8,6 +8,7 @@ public import AcornPrimitives.CompactTrunk
 public import AcornPrimitives.DiagonalRtu
 public import AcornPrimitives.LatentActionModel
 public import AcornPrimitives.RealSwiftTd
+public import AcornPrimitives.SmdpOptionPlanner
 public import AcornAgentV2.Config
 
 public section
@@ -28,34 +29,11 @@ structure State (cfg : AgentConfig) where
   rtuState : Acorn.DiagonalRtu.LinearState cfg.rtuUnits cfg.obsDim
   trunk : Acorn.CompactTrunk.TrunkState cfg.trunkShape
   control : Acorn.RealSwiftTd.RealSwiftSarsaState cfg.sarsaCfg cfg.controlDim cfg.maxActions
-  planner : Acorn.V2.AmortizedPlanner.PlannerState cfg.plannerConfig
+  planner : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig
   controlRng : Acorn.CompactTrunk.NonZeroXoshiro
   prevStep : Option (PrevStep cfg)
 
 @[expose] def controlRngSeedSalt : UInt64 := 0x9e3779b97f4a7c15
-
-def v2InitialModelState (cfg : Acorn.V2.LatentActionModel.ModelConfig) :
-    Acorn.V2.LatentActionModel.LatentModelState cfg where
-  transitions := Vector.replicate cfg.actionCount
-    (Acorn.V2.LatentActionModel.TransitionSlice.initial cfg.latentDim)
-  options := Vector.ofFn fun idx =>
-    Acorn.V2.LatentActionModel.OptionModel.initial cfg.latentDim cfg.actionCount
-      (Acorn.V2.LatentActionModel.geometricGamma idx.val)
-  gvfs := Vector.replicate cfg.gvfCount
-    (Acorn.V2.LatentActionModel.GvfHeadState.initial cfg.latentDim)
-  track := .idle
-  trackValid := trivial
-  stepsApplied := 0
-
-def v2InitialPlannerState (cfg : Acorn.V2.AmortizedPlanner.PlannerConfig) :
-    Acorn.V2.AmortizedPlanner.PlannerState cfg where
-  model := v2InitialModelState cfg.model
-  queries := Acorn.V2.AmortizedPlanner.QuerySet.initial cfg.model.latentDim cfg.model.actionCount
-    cfg.queryCapacity cfg.model.actionCountPos cfg.queryCapacityPos
-  stateValue := Acorn.V2.AmortizedPlanner.LinearHead.initial cfg.model.latentDim
-  actionValues := Vector.replicate cfg.model.actionCount
-    (Acorn.V2.AmortizedPlanner.LinearHead.initial cfg.model.latentDim)
-  totalBackups := 0
 
 private def v2DrawTrunkRows (scale : Acorn.CompactTrunk.InitScale32) (cols : Nat) :
     (rows : Nat) → Rng.Xoshiro256 →
@@ -126,7 +104,7 @@ def State.initial (cfg : AgentConfig) (seed : UInt64) : State cfg where
   rtuState := Acorn.DiagonalRtu.LinearState.zero cfg.rtuUnits cfg.obsDim
   trunk := v2InitialTrunkState cfg.trunkShape cfg.trunkCfg.initScale seed
   control := Acorn.RealSwiftTd.RealSwiftSarsaState.initial cfg.sarsaCfg cfg.controlDim cfg.maxActions
-  planner := v2InitialPlannerState cfg.plannerConfig
+  planner := Acorn.V2.SmdpOptionPlanner.SmdpPlannerState.initial cfg.plannerConfig
   controlRng := ⟨Rng.Xoshiro256.seed (seed ^^^ controlRngSeedSalt),
     Rng.seed_nonzero (seed ^^^ controlRngSeedSalt)⟩
   prevStep := none
@@ -145,8 +123,14 @@ theorem State.initial_controlRng (cfg : AgentConfig) (seed : UInt64) :
       Rng.Xoshiro256.seed (seed ^^^ controlRngSeedSalt) := by
   rfl
 
+theorem State.initial_planner (cfg : AgentConfig) (seed : UInt64) :
+    (State.initial cfg seed).planner =
+      Acorn.V2.SmdpOptionPlanner.SmdpPlannerState.initial cfg.plannerConfig := by
+  rfl
+
 theorem State.initial_stepsApplied (cfg : AgentConfig) (seed : UInt64) :
-    (State.initial cfg seed).planner.model.stepsApplied = 0 := by
+    (State.initial cfg seed).planner.stepsApplied = 0 := by
+  unfold State.initial Acorn.V2.SmdpOptionPlanner.SmdpPlannerState.initial
   rfl
 
 theorem State.initial_prevStep (cfg : AgentConfig) (seed : UInt64) :
@@ -155,15 +139,16 @@ theorem State.initial_prevStep (cfg : AgentConfig) (seed : UInt64) :
 
 @[expose] def State.optionTrack {cfg : AgentConfig} (s : State cfg) :
     Acorn.V2.LatentActionModel.OptionTrack :=
-  s.planner.model.track
+  s.planner.track
 
 theorem State.initial_optionTrack (cfg : AgentConfig) (seed : UInt64) :
     (State.initial cfg seed).optionTrack = .idle := by
+  unfold State.optionTrack State.initial Acorn.V2.SmdpOptionPlanner.SmdpPlannerState.initial
   rfl
 
 theorem State.optionTrack_valid {cfg : AgentConfig} (s : State cfg) :
     s.optionTrack.Valid cfg.optionCount :=
-  s.planner.model.trackValid
+  s.planner.trackValid
 
 private def v2Finite32Format_boundedExact :
     Acorn.DiagonalRtu.finite32Format.BoundedExact :=
@@ -238,47 +223,36 @@ private def v2TransitionSliceFormat_boundedExact (d : Nat) :
     (fun s => by cases s; rfl)
     (fun r => by rcases r with ⟨_, _, _, _, _, _⟩; rfl)
 
-@[expose] def v2OptionSliceFormat (d : Nat) :
-    Checkpoint.Format (Acorn.V2.LatentActionModel.OptionModelSlice d) :=
-  let wv := v2WeightFmt.vector d
-  let tv := v2TraceFmt.vector d
-  (wv.pair (v2WeightFmt.pair (wv.pair (v2WeightFmt.pair (wv.pair (wv.pair tv)))))).map
-    (fun r => ⟨r.1, r.2.1, r.2.2.1, r.2.2.2.1, r.2.2.2.2.1, r.2.2.2.2.2.1, r.2.2.2.2.2.2⟩)
-    (fun s => (s.rewardWeights, (s.rewardBias, (s.contWeights,
-      (s.contBias, (s.outcomeDiag, (s.outcomeBias, s.trace)))))))
+private def v2AlignedSmdpOptionFormat_boundedExact (d actionCount : Nat)
+    (gamma : Acorn.V2.LatentActionModel.StrictDiscount) :
+    (Acorn.V2.SmdpOptionPlanner.alignedSmdpOptionFormat d actionCount gamma).BoundedExact :=
+  Checkpoint.Format.filterMap_boundedExact
+    (Acorn.V2.SmdpOptionPlanner.smdpOptionModelFormat_boundedExact d actionCount)
+    (fun ⟨_, hm⟩ => by simp only [hm, ↓reduceDIte])
+    (fun _ _ hBuilt => by
+      split at hBuilt
+      · cases hBuilt; rfl
+      · contradiction)
 
-private def v2OptionSliceFormat_boundedExact (d : Nat) :
-    (v2OptionSliceFormat d).BoundedExact :=
-  let wb := Acorn.RealSwiftTd.bounded32Format_boundedExact Acorn.V2.LatentActionModel.weightRange
-  let wv := Checkpoint.Format.vector_boundedExact wb d
-  let tv := Checkpoint.Format.vector_boundedExact
-    (Acorn.RealSwiftTd.bounded32Format_boundedExact Acorn.V2.LatentActionModel.traceRange) d
+private def v2AlignedSmdpOptionsVecFormat_boundedExact (d actionCount optionCount : Nat)
+    (gamma : Acorn.V2.LatentActionModel.StrictDiscount) :
+    (Acorn.V2.SmdpOptionPlanner.alignedSmdpOptionsVecFormat d actionCount optionCount gamma).BoundedExact :=
   Checkpoint.Format.map_boundedExact
-    (Checkpoint.Format.pair_boundedExact wv
-      (Checkpoint.Format.pair_boundedExact wb
-        (Checkpoint.Format.pair_boundedExact wv
-          (Checkpoint.Format.pair_boundedExact wb
-            (Checkpoint.Format.pair_boundedExact wv
-              (Checkpoint.Format.pair_boundedExact wv tv))))))
-    (fun s => by cases s; rfl)
-    (fun r => by rcases r with ⟨_, _, _, _, _, _, _⟩; rfl)
+    (Checkpoint.Format.vector_boundedExact
+      (v2AlignedSmdpOptionFormat_boundedExact d actionCount gamma) optionCount)
+    (fun ⟨_, _⟩ => by apply Subtype.ext; ext i hi; simp [Vector.get])
+    (fun _ => by ext i hi; simp [Vector.get])
 
-@[expose] def v2OptionModelFormat (d actionCount : Nat) :
-    Checkpoint.Format (Acorn.V2.LatentActionModel.OptionModel d actionCount) :=
-  (v2DiscountFmt.pair (((v2OptionSliceFormat d).vector actionCount).pair v2UnitProbFmt)).map
-    (fun r => ⟨r.1, r.2.1, r.2.2⟩)
-    (fun m => (m.gamma, (m.slices, m.lastTraceCoeff)))
-
-private def v2OptionModelFormat_boundedExact (d actionCount : Nat) :
-    (v2OptionModelFormat d actionCount).BoundedExact :=
-  Checkpoint.Format.map_boundedExact
-    (Checkpoint.Format.pair_boundedExact
-      (Acorn.RealSwiftTd.bounded32Format_boundedExact Acorn.V2.LatentActionModel.strictDiscountRange)
-      (Checkpoint.Format.pair_boundedExact
-        (Checkpoint.Format.vector_boundedExact (v2OptionSliceFormat_boundedExact d) actionCount)
-        (Acorn.RealSwiftTd.bounded32Format_boundedExact Acorn.Poly.unitInterval)))
-    (fun m => by cases m; rfl)
-    (fun r => by rcases r with ⟨_, _, _⟩; rfl)
+private def v2ExactGammaFormat_boundedExact (gamma : Acorn.V2.LatentActionModel.StrictDiscount) :
+    (Acorn.V2.SmdpOptionPlanner.exactGammaFormat gamma).BoundedExact :=
+  Checkpoint.Format.filterMap_boundedExact
+    (Acorn.V2.SmdpOptionPlanner.smdpBounded32Format_boundedExact
+      Acorn.V2.LatentActionModel.strictDiscountRange)
+    (fun u => by cases u; simp)
+    (fun _ _ hBuilt => by
+      split at hBuilt
+      · rename_i hEq; cases hBuilt; exact hEq.symm
+      · contradiction)
 
 @[expose] def v2GvfHeadFormat (d : Nat) :
     Checkpoint.Format (Acorn.V2.LatentActionModel.GvfHeadState d) :=
@@ -331,36 +305,32 @@ private def v2OptionTrackFormat_boundedExact (optionCount : Nat)
     (fun raw => by
       rcases raw with ⟨⟩ | (opt | opt) <;> rfl)
 
-@[expose] def v2LatentModelFormat (cfg : Acorn.V2.LatentActionModel.ModelConfig) :
-    Checkpoint.Format (Acorn.V2.LatentActionModel.LatentModelState cfg) :=
-  (((v2TransitionSliceFormat cfg.latentDim).vector cfg.actionCount).pair
-    (((v2OptionModelFormat cfg.latentDim cfg.actionCount).vector cfg.optionCount).pair
-      (((v2GvfHeadFormat cfg.latentDim).vector cfg.gvfCount).pair
-        ((v2OptionTrackFormat cfg.optionCount).pair Checkpoint.u64Codec.format)))).map
-    (fun r => ⟨r.1, r.2.1, r.2.2.1, r.2.2.2.1.val, r.2.2.2.1.property, r.2.2.2.2⟩)
-    (fun m => (m.transitions, (m.options, (m.gvfs, (⟨m.track, m.trackValid⟩, m.stepsApplied)))))
+@[expose] def v2SmdpModelsBundleFormat (cfg : Acorn.V2.AmortizedPlanner.PlannerConfig) :
+    Checkpoint.Format
+      (Unit ×
+        Vector (Acorn.V2.LatentActionModel.TransitionSlice cfg.model.latentDim) cfg.model.actionCount ×
+        { opts : Vector (Acorn.V2.SmdpOptionPlanner.SmdpOptionModel cfg.model.latentDim cfg.model.actionCount)
+            cfg.model.optionCount //
+          ∀ o : Fin cfg.model.optionCount, (opts.get o).gamma = cfg.gamma } ×
+        Vector (Acorn.V2.LatentActionModel.GvfHeadState cfg.model.latentDim) cfg.model.gvfCount) :=
+  (Acorn.V2.SmdpOptionPlanner.exactGammaFormat cfg.gamma).pair
+    (((v2TransitionSliceFormat cfg.model.latentDim).vector cfg.model.actionCount).pair
+      ((Acorn.V2.SmdpOptionPlanner.alignedSmdpOptionsVecFormat cfg.model.latentDim
+          cfg.model.actionCount cfg.model.optionCount cfg.gamma).pair
+        ((v2GvfHeadFormat cfg.model.latentDim).vector cfg.model.gvfCount)))
 
-private def v2LatentModelFormat_boundedExact (cfg : Acorn.V2.LatentActionModel.ModelConfig) :
-    (v2LatentModelFormat cfg).BoundedExact :=
-  have hOptFits : cfg.optionCount ≤ 256 ^ 4 :=
-    Nat.le_trans cfg.optionCountBound (by decide)
-  Checkpoint.Format.map_boundedExact
+private def v2SmdpModelsBundleFormat_boundedExact (cfg : Acorn.V2.AmortizedPlanner.PlannerConfig) :
+    (v2SmdpModelsBundleFormat cfg).BoundedExact :=
+  Checkpoint.Format.pair_boundedExact
+    (v2ExactGammaFormat_boundedExact cfg.gamma)
     (Checkpoint.Format.pair_boundedExact
-      (Checkpoint.Format.vector_boundedExact (v2TransitionSliceFormat_boundedExact cfg.latentDim)
-        cfg.actionCount)
+      (Checkpoint.Format.vector_boundedExact (v2TransitionSliceFormat_boundedExact cfg.model.latentDim)
+        cfg.model.actionCount)
       (Checkpoint.Format.pair_boundedExact
-        (Checkpoint.Format.vector_boundedExact
-          (v2OptionModelFormat_boundedExact cfg.latentDim cfg.actionCount) cfg.optionCount)
-        (Checkpoint.Format.pair_boundedExact
-          (Checkpoint.Format.vector_boundedExact (v2GvfHeadFormat_boundedExact cfg.latentDim)
-            cfg.gvfCount)
-          (Checkpoint.Format.pair_boundedExact
-            (v2OptionTrackFormat_boundedExact cfg.optionCount hOptFits)
-            (Checkpoint.Format.ofCodecBounded Checkpoint.u64Codec_boundedCanonical)))))
-    (fun m => by cases m; rfl)
-    (fun r => by
-      rcases r with ⟨_, _, _, ⟨t, ht⟩, _⟩
-      cases t <;> rfl)
+        (v2AlignedSmdpOptionsVecFormat_boundedExact cfg.model.latentDim cfg.model.actionCount
+          cfg.model.optionCount cfg.gamma)
+        (Checkpoint.Format.vector_boundedExact (v2GvfHeadFormat_boundedExact cfg.model.latentDim)
+          cfg.model.gvfCount)))
 
 @[expose] def v2LatentQueryFormat (d actionCount : Nat) :
     Checkpoint.Format (Acorn.V2.AmortizedPlanner.LatentQuery d actionCount) :=
@@ -427,36 +397,62 @@ private def v2LinearHeadFormat_boundedExact (d : Nat) :
     (fun h => by cases h; rfl)
     (fun r => by cases r; rfl)
 
-@[expose] def v2PlannerStateFormat (cfg : Acorn.V2.AmortizedPlanner.PlannerConfig) :
-    Checkpoint.Format (Acorn.V2.AmortizedPlanner.PlannerState cfg) :=
-  ((v2LatentModelFormat cfg.model).pair
-    ((v2QuerySetFormat cfg.model.latentDim cfg.model.actionCount cfg.queryCapacity).pair
-      ((v2LinearHeadFormat cfg.model.latentDim).pair
-        (((v2LinearHeadFormat cfg.model.latentDim).vector cfg.model.actionCount).pair
-          Checkpoint.u64Codec.format)))).map
-    (fun r => ⟨r.1, r.2.1, r.2.2.1, r.2.2.2.1, r.2.2.2.2⟩)
-    (fun s => (s.model, (s.queries, (s.stateValue, (s.actionValues, s.totalBackups)))))
+@[expose] def v2SmdpValuesBundleFormat (cfg : Acorn.V2.AmortizedPlanner.PlannerConfig) :
+    Checkpoint.Format
+      (Acorn.V2.AmortizedPlanner.QuerySet cfg.model.latentDim cfg.model.actionCount cfg.queryCapacity ×
+        Acorn.V2.AmortizedPlanner.LinearHead cfg.model.latentDim ×
+        Vector (Acorn.V2.AmortizedPlanner.LinearHead cfg.model.latentDim) cfg.model.actionCount ×
+        Vector (Acorn.V2.AmortizedPlanner.LinearHead cfg.model.latentDim) cfg.model.optionCount ×
+        { t : Acorn.V2.LatentActionModel.OptionTrack // t.Valid cfg.model.optionCount } ×
+        UInt64 × UInt64) :=
+  (v2QuerySetFormat cfg.model.latentDim cfg.model.actionCount cfg.queryCapacity).pair
+    ((v2LinearHeadFormat cfg.model.latentDim).pair
+      (((v2LinearHeadFormat cfg.model.latentDim).vector cfg.model.actionCount).pair
+        (((v2LinearHeadFormat cfg.model.latentDim).vector cfg.model.optionCount).pair
+          ((v2OptionTrackFormat cfg.model.optionCount).pair
+            (Checkpoint.u64Codec.format.pair Checkpoint.u64Codec.format)))))
 
-private def v2PlannerStateFormat_boundedExact (cfg : Acorn.V2.AmortizedPlanner.PlannerConfig) :
-    (v2PlannerStateFormat cfg).BoundedExact :=
+private def v2SmdpValuesBundleFormat_boundedExact (cfg : Acorn.V2.AmortizedPlanner.PlannerConfig) :
+    (v2SmdpValuesBundleFormat cfg).BoundedExact :=
   have hActFits : cfg.model.actionCount ≤ 256 ^ 4 :=
     Nat.le_trans cfg.model.actionCountBound (by decide)
   have hCapFits : cfg.queryCapacity + 1 ≤ 256 ^ 4 :=
     Nat.le_trans (Nat.succ_le_succ cfg.queryCapacityBound) (by decide)
+  have hOptFits : cfg.model.optionCount ≤ 256 ^ 4 :=
+    Nat.le_trans cfg.model.optionCountBound (by decide)
+  let lh := v2LinearHeadFormat_boundedExact cfg.model.latentDim
+  let u64b := Checkpoint.Format.ofCodecBounded Checkpoint.u64Codec_boundedCanonical
+  Checkpoint.Format.pair_boundedExact
+    (v2QuerySetFormat_boundedExact cfg.model.latentDim cfg.model.actionCount cfg.queryCapacity
+      hActFits hCapFits)
+    (Checkpoint.Format.pair_boundedExact lh
+      (Checkpoint.Format.pair_boundedExact
+        (Checkpoint.Format.vector_boundedExact lh cfg.model.actionCount)
+        (Checkpoint.Format.pair_boundedExact
+          (Checkpoint.Format.vector_boundedExact lh cfg.model.optionCount)
+          (Checkpoint.Format.pair_boundedExact
+            (v2OptionTrackFormat_boundedExact cfg.model.optionCount hOptFits)
+            (Checkpoint.Format.pair_boundedExact u64b u64b)))))
+
+@[expose] def v2PlannerStateFormat (cfg : Acorn.V2.AmortizedPlanner.PlannerConfig) :
+    Checkpoint.Format (Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg) :=
+  ((v2SmdpModelsBundleFormat cfg).pair (v2SmdpValuesBundleFormat cfg)).map
+    (fun raw => ⟨raw.1.2.1, raw.1.2.2.1.val, raw.1.2.2.1.property, raw.1.2.2.2,
+      raw.2.1, raw.2.2.1, raw.2.2.2.1, raw.2.2.2.2.1,
+      raw.2.2.2.2.2.1.val, raw.2.2.2.2.2.1.property,
+      raw.2.2.2.2.2.2.1, raw.2.2.2.2.2.2.2⟩)
+    (fun s => (((), (s.transitions, (⟨s.smdpOptions, s.optionsGammaAligned⟩, s.gvfs))),
+      (s.queries, (s.stateValue, (s.actionValues, (s.optionValues,
+        (⟨s.track, s.trackValid⟩, (s.stepsApplied, s.totalBackups))))))))
+
+private def v2PlannerStateFormat_boundedExact (cfg : Acorn.V2.AmortizedPlanner.PlannerConfig) :
+    (v2PlannerStateFormat cfg).BoundedExact :=
   Checkpoint.Format.map_boundedExact
     (Checkpoint.Format.pair_boundedExact
-      (v2LatentModelFormat_boundedExact cfg.model)
-      (Checkpoint.Format.pair_boundedExact
-        (v2QuerySetFormat_boundedExact cfg.model.latentDim cfg.model.actionCount cfg.queryCapacity
-          hActFits hCapFits)
-        (Checkpoint.Format.pair_boundedExact
-          (v2LinearHeadFormat_boundedExact cfg.model.latentDim)
-          (Checkpoint.Format.pair_boundedExact
-            (Checkpoint.Format.vector_boundedExact
-              (v2LinearHeadFormat_boundedExact cfg.model.latentDim) cfg.model.actionCount)
-            (Checkpoint.Format.ofCodecBounded Checkpoint.u64Codec_boundedCanonical)))))
+      (v2SmdpModelsBundleFormat_boundedExact cfg)
+      (v2SmdpValuesBundleFormat_boundedExact cfg))
     (fun s => by cases s; rfl)
-    (fun r => by rcases r with ⟨_, _, _, _, _⟩; rfl)
+    (fun raw => by rcases raw with ⟨⟨⟨⟩, _, ⟨_, _⟩, _⟩, _, _, _, _, ⟨_, _⟩, _, _⟩; rfl)
 
 @[expose] def prevStepRawFormat (cfg : AgentConfig) :
     Checkpoint.Format
@@ -506,7 +502,7 @@ abbrev StatePrefix (cfg : AgentConfig) :=
 
 abbrev StateMid (cfg : AgentConfig) :=
   Acorn.RealSwiftTd.RealSwiftSarsaState cfg.sarsaCfg cfg.controlDim cfg.maxActions ×
-    Acorn.V2.AmortizedPlanner.PlannerState cfg.plannerConfig
+    Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig
 
 abbrev StateBody (cfg : AgentConfig) :=
   StatePrefix cfg × (StateMid cfg × Option (PrevStep cfg))
@@ -625,12 +621,17 @@ private theorem plannerMaxBytes_le (cfg : AgentConfig) :
   unfold maxAgentOptions at ho
   unfold maxAgentGvfs at hg
   unfold maxAgentQueryCap at hq
-  simp only [v2PlannerStateFormat_boundedExact, v2LatentModelFormat_boundedExact,
-    v2TransitionSliceFormat_boundedExact, v2OptionModelFormat_boundedExact,
-    v2OptionSliceFormat_boundedExact, v2GvfHeadFormat_boundedExact,
+  have hSmdpOpt := Acorn.V2.SmdpOptionPlanner.smdpOptionModelFormat_maxBytes
+    cfg.latentDim cfg.maxActions.word.toNat
+  simp only [v2PlannerStateFormat_boundedExact, v2SmdpModelsBundleFormat_boundedExact,
+    v2SmdpValuesBundleFormat_boundedExact, v2ExactGammaFormat_boundedExact,
+    v2TransitionSliceFormat_boundedExact, v2AlignedSmdpOptionsVecFormat_boundedExact,
+    v2AlignedSmdpOptionFormat_boundedExact, v2GvfHeadFormat_boundedExact,
     v2OptionTrackFormat_boundedExact, v2QuerySetFormat_boundedExact,
     v2LatentQueryFormat_boundedExact, v2LinearHeadFormat_boundedExact,
     Acorn.RealSwiftTd.bounded32Format_boundedExact,
+    Acorn.V2.SmdpOptionPlanner.smdpBounded32Format_boundedExact,
+    Acorn.V2.SmdpOptionPlanner.smdpBinary32Format_boundedExact,
     Checkpoint.Format.map_boundedExact, Checkpoint.Format.pair_boundedExact,
     Checkpoint.Format.vector_boundedExact, Checkpoint.Format.filterMap_boundedExact,
     Checkpoint.Format.sum_boundedExact, Checkpoint.Format.unit_boundedExact,
@@ -640,22 +641,18 @@ private theorem plannerMaxBytes_le (cfg : AgentConfig) :
     Checkpoint.CodecResourceBounds.wrap, Checkpoint.CodecResourceBounds.pair,
     Checkpoint.CodecResourceBounds.repeatCount, Checkpoint.CodecResourceBounds.fixedBytes,
     Checkpoint.CodecResourceBounds.taggedSum, Checkpoint.CodecResourceBounds.unit,
-    AgentConfig.plannerConfig, AgentConfig.modelConfig]
+    AgentConfig.plannerConfig, AgentConfig.modelConfig, hSmdpOpt,
+    Acorn.V2.SmdpOptionPlanner.smdpOptionModelMaxBytes,
+    Acorn.V2.SmdpOptionPlanner.smdpOptionModelWords]
   have hTr : cfg.maxActions.word.toNat *
       (cfg.latentDim * 4 + (cfg.latentDim * 4 + (cfg.latentDim * 4 +
         (cfg.latentDim * 4 + (cfg.latentDim * 4 + 4))))) ≤
       4096 * (64 * 4 + (64 * 4 + (64 * 4 + (64 * 4 + (64 * 4 + 4))))) :=
     Nat.mul_le_mul ha (by omega)
-  have hOptSlice : cfg.maxActions.word.toNat *
-      (cfg.latentDim * 4 + (4 + (cfg.latentDim * 4 + (4 +
-        (cfg.latentDim * 4 + (cfg.latentDim * 4 + cfg.latentDim * 4)))))) ≤
-      4096 * (64 * 4 + (4 + (64 * 4 + (4 + (64 * 4 + (64 * 4 + 64 * 4)))))) :=
+  have hOptInner : cfg.maxActions.word.toNat * (5 * cfg.latentDim + 3) ≤ 4096 * (5 * 64 + 3) :=
     Nat.mul_le_mul ha (by omega)
-  have hOpt : cfg.optionCount *
-      (4 + (cfg.maxActions.word.toNat *
-        (cfg.latentDim * 4 + (4 + (cfg.latentDim * 4 + (4 +
-          (cfg.latentDim * 4 + (cfg.latentDim * 4 + cfg.latentDim * 4)))))) + 4)) ≤
-      16 * (4 + (4096 * (64 * 4 + (4 + (64 * 4 + (4 + (64 * 4 + (64 * 4 + 64 * 4)))))) + 4)) :=
+  have hOpt : cfg.optionCount * (4 * (cfg.maxActions.word.toNat * (5 * cfg.latentDim + 3) + 3)) ≤
+      16 * (4 * (4096 * (5 * 64 + 3) + 3)) :=
     Nat.mul_le_mul ho (by omega)
   have hGvf : cfg.gvfCount * (cfg.latentDim * 4 + (4 + (cfg.latentDim * 4 + 4))) ≤
       16 * (64 * 4 + (4 + (64 * 4 + 4))) :=
@@ -664,6 +661,8 @@ private theorem plannerMaxBytes_le (cfg : AgentConfig) :
     Nat.mul_le_mul hq (by omega)
   have hAv : cfg.maxActions.word.toNat * (cfg.latentDim * 4 + 4) ≤ 4096 * (64 * 4 + 4) :=
     Nat.mul_le_mul ha (by omega)
+  have hOv : cfg.optionCount * (cfg.latentDim * 4 + 4) ≤ 16 * (64 * 4 + 4) :=
+    Nat.mul_le_mul ho (by omega)
   omega
 
 private theorem prevStepMaxBytes_le (cfg : AgentConfig) :

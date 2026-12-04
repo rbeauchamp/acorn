@@ -274,7 +274,7 @@ structure SmdpOptionSlice (d : Nat) where
   biasTrace : ModelTrace
   deriving DecidableEq
 
-def SmdpOptionSlice.initial (d : Nat) : SmdpOptionSlice d where
+@[expose] def SmdpOptionSlice.initial (d : Nat) : SmdpOptionSlice d where
   rewardWeights := Vector.replicate d zeroWeight
   rewardBias := zeroWeight
   gammaTauWeights := Vector.replicate d zeroWeight
@@ -384,7 +384,7 @@ structure SmdpOptionModel (d actionCount : Nat) where
   lastGammaTau : StrictDiscount
   lastGammaTauLe : lastGammaTau.value.key ≤ gamma.value.key
 
-def SmdpOptionModel.initial (d actionCount : Nat) (gamma : StrictDiscount) :
+@[expose] def SmdpOptionModel.initial (d actionCount : Nat) (gamma : StrictDiscount) :
     SmdpOptionModel d actionCount where
   gamma := gamma
   slices := Vector.replicate actionCount (SmdpOptionSlice.initial d)
@@ -799,7 +799,7 @@ structure SmdpPlannerState (cfg : PlannerConfig) where
   stepsApplied : UInt64
   totalBackups : UInt64
 
-def SmdpPlannerState.initial (cfg : PlannerConfig) : SmdpPlannerState cfg where
+@[expose] def SmdpPlannerState.initial (cfg : PlannerConfig) : SmdpPlannerState cfg where
   transitions := Vector.replicate cfg.model.actionCount (TransitionSlice.initial cfg.model.latentDim)
   smdpOptions := Vector.replicate cfg.model.optionCount
     (SmdpOptionModel.initial cfg.model.latentDim cfg.model.actionCount cfg.gamma)

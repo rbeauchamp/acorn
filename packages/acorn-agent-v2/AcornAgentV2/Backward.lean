@@ -268,4 +268,37 @@ theorem updateTrunkAndRtuCosted_within (cfg : AgentConfig) (state : State cfg)
       (effectiveRtuStepSize cfg trunkRes.1.alphaEff) κ)
     fun _ => CostedWith.op_within .bridgeStep _ κ
 
+theorem prevControlOutputGrad_zero_of (cfg : AgentConfig)
+    (control : Acorn.RealSwiftTd.RealSwiftSarsaState cfg.sarsaCfg cfg.controlDim cfg.maxActions)
+    (prev : PrevStep cfg)
+    (hW : ∀ k : Fin cfg.latentDim,
+      ((control.heads.get prev.action).slots.get
+        ⟨k.val, by unfold AgentConfig.controlDim; omega⟩).weight.value = Binary32.zero)
+    (hZ : prev.latent = Vector.replicate cfg.latentDim Acorn.V2.LatentActionModel.zeroLatent) :
+    (prevControlOutputGradCosted cfg control prev).val =
+      Vector.replicate cfg.latentDim Binary32.zero := by
+  unfold prevControlOutputGradCosted
+  rw [CostedWith.ofFn_val]
+  ext k hk
+  rw [Vector.getElem_ofFn, Vector.getElem_replicate hk, CostedWith.op_val]
+  have hWk := hW ⟨k, hk⟩
+  have hZk : prev.latent.get ⟨k, hk⟩ = Acorn.V2.LatentActionModel.zeroLatent := by
+    rw [hZ]
+    change (Vector.replicate cfg.latentDim Acorn.V2.LatentActionModel.zeroLatent)[k]'hk = _
+    exact Vector.getElem_replicate hk
+  dsimp only
+  rw [hWk, hZk]
+  decide
+
+theorem updateTrunkAndRtu_trunk_eq (cfg : AgentConfig) (state : State cfg)
+    (prev : PrevStep cfg) (tdError : Binary32) :
+    (updateTrunkAndRtuCosted cfg state prev tdError).val.2 =
+      (Acorn.CompactTrunk.step cfg.trunkCfg state.trunk
+        (finiteRtuFeatsToBinary32 prev.rtuFeats)
+        (prevControlOutputGradCosted cfg state.control prev).val tdError).2 := by
+  simp only [updateTrunkAndRtuCosted, CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
+  exact congrArg Prod.snd (Acorn.CompactTrunk.step_eq_stepCosted_val cfg.trunkCfg state.trunk
+    (finiteRtuFeatsToBinary32 prev.rtuFeats)
+    (prevControlOutputGradCosted cfg state.control prev).val tdError).symm
+
 end Acorn.V2.Agent

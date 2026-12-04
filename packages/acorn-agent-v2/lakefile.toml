@@ -35,6 +35,7 @@ globs = [
   "AcornAgentV2.Encoder",
   "AcornAgentV2.State",
   "AcornAgentV2.Backward",
+  "AcornAgentV2.Select",
   "AcornAgentV2.Step",
 ]
 moreLeancArgs = ["-ffp-contract=off", "-fno-fast-math"]

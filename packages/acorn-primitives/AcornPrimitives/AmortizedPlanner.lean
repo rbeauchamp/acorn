@@ -204,7 +204,7 @@ def LinearHead.evalCosted {d : Nat} (head : LinearHead d) (z : LatentVec d) :
   let raw64 ← (affineWideCosted head.weights head.bias z).mapSite PlannerSite.model
   CostedWith.op .valueEval (Bounded32.project valueRange (Conversion.narrow raw64))
 
-def LinearHead.eval {d : Nat} (head : LinearHead d) (z : LatentVec d) : ValueScalar :=
+@[expose] def LinearHead.eval {d : Nat} (head : LinearHead d) (z : LatentVec d) : ValueScalar :=
   (head.evalCosted z).val
 
 theorem LinearHead.initial_bias (d : Nat) : (LinearHead.initial d).bias = zeroWeight := by
