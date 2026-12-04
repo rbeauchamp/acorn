@@ -364,35 +364,6 @@ private theorem smdpDynaBackupStep_populated_inv {cfg : Acorn.V2.AmortizedPlanne
   simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
   exact ⟨rfl, trivial⟩
 
-private theorem runSmdpBackups_fold_inv {cfg : Acorn.V2.AmortizedPlanner.PlannerConfig}
-    (optPol : Acorn.V2.SmdpOptionPlanner.OptionPolicyFn cfg.model) :
-    ∀ (steps : List Nat) (s : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg) (done : Nat),
-      0 < s.queries.populatedCount →
-      let out := steps.foldl
-        (fun (acc : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg × Nat) (_ : Nat) =>
-          (CostedWith.dite (0 < acc.1.queries.populatedCount)
-            (fun _ => do
-              let next ← Acorn.V2.SmdpOptionPlanner.smdpDynaBackupStepCosted acc.1 optPol
-              CostedWith.pure (next, acc.2 + 1))
-            (fun _ => CostedWith.pure acc)).val)
-        (s, done)
-      out.2 = done + steps.length ∧ out.1.stepsApplied = s.stepsApplied
-  | [], s, done, _ => ⟨by simp, rfl⟩
-  | _ :: rest, s, done, hPop => by
-    have hInv := smdpDynaBackupStep_populated_inv s optPol hPop
-    have hStep :
-        (CostedWith.dite (0 < s.queries.populatedCount)
-          (fun _ => do
-            let next ← Acorn.V2.SmdpOptionPlanner.smdpDynaBackupStepCosted s optPol
-            CostedWith.pure (next, done + 1))
-          (fun _ => CostedWith.pure (s, done))).val =
-        (Acorn.V2.SmdpOptionPlanner.smdpDynaBackupStep s optPol, done + 1) := by
-      rw [CostedWith.dite_val, dite_eq_left hPop, CostedWith.bind_val, CostedWith.pure_val]; rfl
-    rw [List.foldl_cons, hStep]
-    have hRec := runSmdpBackups_fold_inv optPol rest
-      (Acorn.V2.SmdpOptionPlanner.smdpDynaBackupStep s optPol) (done + 1) (hInv.1.symm ▸ hPop)
-    exact ⟨by simp only [List.length_cons]; omega, hRec.2.trans hInv.2⟩
-
 private theorem runSmdpBackups_populated_inv {cfg : Acorn.V2.AmortizedPlanner.PlannerConfig}
     (budget : Nat) (s : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg)
     (optPol : Acorn.V2.SmdpOptionPlanner.OptionPolicyFn cfg.model)
@@ -402,7 +373,29 @@ private theorem runSmdpBackups_populated_inv {cfg : Acorn.V2.AmortizedPlanner.Pl
   unfold Acorn.V2.SmdpOptionPlanner.runSmdpBackups
     Acorn.V2.SmdpOptionPlanner.runSmdpBackupsCosted
   rw [CostedWith.bind_val, CostedWith.range_val, CostedWith.foldl_val]
-  have h := runSmdpBackups_fold_inv optPol (List.range budget) s 0 hPop
+  simp only [CostedWith.dite_val, CostedWith.bind_val, CostedWith.pure_val]
+  have hFold : ∀ (steps : List Nat) (st : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg)
+      (done : Nat), 0 < st.queries.populatedCount →
+      let out := steps.foldl
+        (fun (acc : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg × Nat) (_ : Nat) =>
+          if 0 < acc.1.queries.populatedCount then
+            ((Acorn.V2.SmdpOptionPlanner.smdpDynaBackupStepCosted acc.1 optPol).val, acc.2 + 1)
+          else acc)
+        (st, done)
+      out.2 = done + steps.length ∧ out.1.stepsApplied = st.stepsApplied := by
+    intro steps
+    induction steps with
+    | nil => intro st done _; exact ⟨by simp, rfl⟩
+    | cons _ rest ih =>
+      intro st done hP
+      have hInv := smdpDynaBackupStep_populated_inv st optPol hP
+      rw [List.foldl_cons]
+      simp only [hP, ↓reduceIte]
+      have hRec := ih (Acorn.V2.SmdpOptionPlanner.smdpDynaBackupStep st optPol) (done + 1)
+        (hInv.1.symm ▸ hP)
+      dsimp only [Acorn.V2.SmdpOptionPlanner.smdpDynaBackupStep] at hRec
+      exact ⟨by simp only [List.length_cons]; omega, hRec.2.trans hInv.2⟩
+  have h := hFold (List.range budget) s 0 hPop
   rw [List.length_range, Nat.zero_add] at h
   exact h
 
