@@ -71,6 +71,7 @@ structure QuerySet (d actionCount cap : Nat) where
   readCursor : Fin cap
   populatedCount : Nat
   populatedLe : populatedCount ≤ cap
+  writeCursorAligned : populatedCount < cap → writeCursor.val = populatedCount
 
 instance {d actionCount cap : Nat} : DecidableEq (QuerySet d actionCount cap) :=
   fun left right =>
@@ -90,6 +91,7 @@ def QuerySet.initial (d actionCount cap : Nat) (hAct : 0 < actionCount) (hCap : 
   readCursor := ⟨0, hCap⟩
   populatedCount := 0
   populatedLe := Nat.zero_le cap
+  writeCursorAligned := fun _ => rfl
 
 @[expose] def QuerySet.push {d actionCount cap : Nat} (qs : QuerySet d actionCount cap)
     (hCap : 0 < cap) (q : LatentQuery d actionCount) : QuerySet d actionCount cap where
@@ -98,6 +100,12 @@ def QuerySet.initial (d actionCount cap : Nat) (hAct : 0 < actionCount) (hCap : 
   readCursor := qs.readCursor
   populatedCount := min (qs.populatedCount + 1) cap
   populatedLe := Nat.min_le_right _ _
+  writeCursorAligned := fun hLt => by
+    have hOldLt : qs.populatedCount < cap := by omega
+    have hNewLt : qs.populatedCount + 1 < cap := by omega
+    change (qs.writeCursor.val + 1) % cap = min (qs.populatedCount + 1) cap
+    rw [qs.writeCursorAligned hOldLt, Nat.mod_eq_of_lt hNewLt]
+    omega
 
 @[expose] def QuerySet.nextPopulatedQuery {d actionCount cap : Nat}
     (qs : QuerySet d actionCount cap) (hPop : 0 < qs.populatedCount) :
@@ -112,8 +120,7 @@ def QuerySet.initial (d actionCount cap : Nat) (hAct : 0 < actionCount) (hCap : 
 
 @[expose] def QuerySet.PopulatedSatisfies {d actionCount cap : Nat}
     (P : LatentQuery d actionCount → Prop) (qs : QuerySet d actionCount cap) : Prop :=
-  (qs.populatedCount < cap → qs.writeCursor.val = qs.populatedCount) ∧
-    ∀ i : Fin cap, i.val < qs.populatedCount → P (qs.entries.get i)
+  ∀ i : Fin cap, i.val < qs.populatedCount → P (qs.entries.get i)
 
 theorem QuerySet.push_readCursor {d actionCount cap : Nat} (qs : QuerySet d actionCount cap)
     (hCap : 0 < cap) (q : LatentQuery d actionCount) :
@@ -146,7 +153,7 @@ theorem QuerySet.nextPopulatedQuery_populatedCount {d actionCount cap : Nat}
 theorem QuerySet.initial_populatedSatisfies {d actionCount cap : Nat}
     (hAct : 0 < actionCount) (hCap : 0 < cap) (P : LatentQuery d actionCount → Prop) :
     (QuerySet.initial d actionCount cap hAct hCap).PopulatedSatisfies P := by
-  refine ⟨fun _ => rfl, fun i hi => ?_⟩
+  intro i hi
   simp [QuerySet.initial] at hi
 
 theorem QuerySet.push_populatedSatisfies {d actionCount cap : Nat}
@@ -155,39 +162,33 @@ theorem QuerySet.push_populatedSatisfies {d actionCount cap : Nat}
     (hPrev : qs.PopulatedSatisfies P) (hq : P q) :
     (qs.push hCap q).PopulatedSatisfies P := by
   have hLe := qs.populatedLe
-  refine ⟨?_, ?_⟩
-  · intro hLt
-    have hOldLt : qs.populatedCount < cap := by simp only [QuerySet.push] at hLt; omega
-    have hNewEq : qs.populatedCount + 1 < cap := by simp only [QuerySet.push] at hLt; omega
-    simp only [QuerySet.push, hPrev.1 hOldLt, Nat.mod_eq_of_lt hNewEq]
-    omega
-  · intro i hi
-    by_cases hEq : i.val = qs.writeCursor.val
-    · have hGet : (qs.push hCap q).entries.get i = q := by
-        change (qs.entries.set qs.writeCursor.val q qs.writeCursor.isLt)[i.val] = q
-        simp [hEq]
-      rw [hGet]
-      exact hq
-    · have hNe : qs.writeCursor.val ≠ i.val := fun h => hEq h.symm
-      have hGet : (qs.push hCap q).entries.get i = qs.entries.get i := by
-        change (qs.entries.set qs.writeCursor.val q qs.writeCursor.isLt)[i.val] = qs.entries[i.val]
-        simp [hNe]
-      rw [hGet]
-      by_cases hFull : qs.populatedCount < cap
-      · have hW : qs.writeCursor.val = qs.populatedCount := hPrev.1 hFull
-        have hNewPop : (qs.push hCap q).populatedCount = qs.populatedCount + 1 := by
-          simp only [QuerySet.push]; omega
-        rw [hNewPop] at hi
-        exact hPrev.2 i (by omega)
-      · have hFullEq : qs.populatedCount = cap := by omega
-        exact hPrev.2 i (by omega)
+  intro i hi
+  by_cases hEq : i.val = qs.writeCursor.val
+  · have hGet : (qs.push hCap q).entries.get i = q := by
+      change (qs.entries.set qs.writeCursor.val q qs.writeCursor.isLt)[i.val] = q
+      simp [hEq]
+    rw [hGet]
+    exact hq
+  · have hNe : qs.writeCursor.val ≠ i.val := fun h => hEq h.symm
+    have hGet : (qs.push hCap q).entries.get i = qs.entries.get i := by
+      change (qs.entries.set qs.writeCursor.val q qs.writeCursor.isLt)[i.val] = qs.entries[i.val]
+      simp [hNe]
+    rw [hGet]
+    by_cases hFull : qs.populatedCount < cap
+    · have hW : qs.writeCursor.val = qs.populatedCount := qs.writeCursorAligned hFull
+      have hNewPop : (qs.push hCap q).populatedCount = qs.populatedCount + 1 := by
+        simp only [QuerySet.push]; omega
+      rw [hNewPop] at hi
+      exact hPrev i (by omega)
+    · have hFullEq : qs.populatedCount = cap := by omega
+      exact hPrev i (by omega)
 
 theorem QuerySet.nextPopulatedQuery_satisfies {d actionCount cap : Nat}
     (qs : QuerySet d actionCount cap) (hPop : 0 < qs.populatedCount)
     (P : LatentQuery d actionCount → Prop) (hSat : qs.PopulatedSatisfies P) :
     P (qs.nextPopulatedQuery hPop).2.1 ∧
       (qs.nextPopulatedQuery hPop).2.2.PopulatedSatisfies P :=
-  ⟨hSat.2 (qs.nextPopulatedQuery hPop).1 (qs.nextPopulatedQuery_slot_lt hPop), hSat⟩
+  ⟨hSat (qs.nextPopulatedQuery hPop).1 (qs.nextPopulatedQuery_slot_lt hPop), hSat⟩
 
 structure LinearHead (d : Nat) where
   weights : Vector ModelWeight d
@@ -956,8 +957,16 @@ def querySetFormat (d actionCount cap : Nat) :
     Checkpoint.Format (QuerySet d actionCount cap) :=
   (((latentQueryFormat d actionCount).vector cap).pair
     ((Checkpoint.Format.fin 4 cap).pair
-      ((Checkpoint.Format.fin 4 cap).pair (Checkpoint.Format.fin 4 (cap + 1))))).map
-    (fun raw => ⟨raw.1, raw.2.1, raw.2.2.1, raw.2.2.2.val, Nat.le_of_lt_succ raw.2.2.2.isLt⟩)
+      ((Checkpoint.Format.fin 4 cap).pair (Checkpoint.Format.fin 4 (cap + 1))))).filterMap
+    (fun raw =>
+      if h : (raw.2.2.2.val == cap || raw.2.1.val == raw.2.2.2.val) = true then
+        some ⟨raw.1, raw.2.1, raw.2.2.1, raw.2.2.2.val, Nat.le_of_lt_succ raw.2.2.2.isLt, by
+          intro hLt
+          rcases Bool.or_eq_true_iff.mp h with hCap | hEq
+          · exact absurd (beq_iff_eq.mp hCap) (Nat.ne_of_lt hLt)
+          · exact beq_iff_eq.mp hEq⟩
+      else
+        none)
     (fun qs =>
       (qs.entries, (qs.writeCursor, (qs.readCursor, ⟨qs.populatedCount, Nat.lt_succ_of_le qs.populatedLe⟩))))
 
@@ -965,7 +974,7 @@ def querySetFormat_boundedExact (d actionCount cap : Nat)
     (hActFits : actionCount ≤ 256 ^ 4) (hCapFits : cap + 1 ≤ 256 ^ 4) :
     (querySetFormat d actionCount cap).BoundedExact :=
   have hCapLe : cap ≤ 256 ^ 4 := Nat.le_trans (Nat.le_succ cap) hCapFits
-  Checkpoint.Format.map_boundedExact
+  Checkpoint.Format.filterMap_boundedExact
     (Checkpoint.Format.pair_boundedExact
       (Checkpoint.Format.vector_boundedExact
         (latentQueryFormat_boundedExact d actionCount hActFits) cap)
@@ -974,8 +983,57 @@ def querySetFormat_boundedExact (d actionCount cap : Nat)
         (Checkpoint.Format.pair_boundedExact
           (Checkpoint.Format.fin_boundedExact 4 cap hCapLe)
           (Checkpoint.Format.fin_boundedExact 4 (cap + 1) hCapFits))))
-    (fun qs => by cases qs; rfl)
-    (fun raw => by rcases raw with ⟨e, w, r, p⟩; rfl)
+    (fun qs => by
+      rcases qs with ⟨e, w, r, p, hLe, hAlign⟩
+      have hCond : (p == cap || w.val == p) = true := by
+        apply Bool.or_eq_true_iff.mpr
+        by_cases hLt : p < cap
+        · exact Or.inr (beq_iff_eq.mpr (hAlign hLt))
+        · exact Or.inl (beq_iff_eq.mpr (by omega))
+      simp only [hCond, ↓reduceDIte])
+    (fun raw qs hBuilt => by
+      rcases raw with ⟨e, w, r, p⟩
+      dsimp only at hBuilt
+      split at hBuilt
+      · cases hBuilt
+        rfl
+      · contradiction)
+
+theorem querySetFormat_refuses_misaligned (d actionCount cap : Nat)
+    (hActFits : actionCount ≤ 256 ^ 4) (hCapFits : cap + 1 ≤ 256 ^ 4)
+    (entries : Vector (LatentQuery d actionCount) cap)
+    (writeCursor readCursor : Fin cap) (popFin : Fin (cap + 1))
+    (hLt : popFin.val < cap) (hNe : writeCursor.val ≠ popFin.val)
+    (suffix : List UInt8) :
+    (querySetFormat d actionCount cap).decode
+      (((latentQueryFormat d actionCount).vector cap).encode entries ++
+        (Checkpoint.Format.fin 4 cap).encode writeCursor ++
+        (Checkpoint.Format.fin 4 cap).encode readCursor ++
+        (Checkpoint.Format.fin 4 (cap + 1)).encode popFin ++ suffix) = none := by
+  have hCapLe : cap ≤ 256 ^ 4 := Nat.le_trans (Nat.le_succ cap) hCapFits
+  have hRawBe := Checkpoint.Format.pair_boundedExact
+    (Checkpoint.Format.vector_boundedExact
+      (latentQueryFormat_boundedExact d actionCount hActFits) cap)
+    (Checkpoint.Format.pair_boundedExact
+      (Checkpoint.Format.fin_boundedExact 4 cap hCapLe)
+      (Checkpoint.Format.pair_boundedExact
+        (Checkpoint.Format.fin_boundedExact 4 cap hCapLe)
+        (Checkpoint.Format.fin_boundedExact 4 (cap + 1) hCapFits)))
+  have hRaw := hRawBe.exact.lawful (entries, (writeCursor, (readCursor, popFin))) suffix
+  have hBytes :
+      ((latentQueryFormat d actionCount).vector cap).encode entries ++
+        (Checkpoint.Format.fin 4 cap).encode writeCursor ++
+        (Checkpoint.Format.fin 4 cap).encode readCursor ++
+        (Checkpoint.Format.fin 4 (cap + 1)).encode popFin ++ suffix =
+      (((latentQueryFormat d actionCount).vector cap).pair
+        ((Checkpoint.Format.fin 4 cap).pair
+          ((Checkpoint.Format.fin 4 cap).pair (Checkpoint.Format.fin 4 (cap + 1))))).encode
+        (entries, (writeCursor, (readCursor, popFin))) ++ suffix := by
+    simp [Checkpoint.Format.pair, List.append_assoc]
+  rw [hBytes]
+  simp only [querySetFormat, Checkpoint.Format.filterMap]
+  rw [hRaw]
+  simp [Nat.ne_of_lt hLt, hNe]
 
 def linearHeadFormat (d : Nat) : Checkpoint.Format (LinearHead d) :=
   ((modelWeightFormat.vector d).pair modelWeightFormat).map
@@ -1019,5 +1077,35 @@ def plannerStateFormat_boundedExact (cfg : PlannerConfig) :
             (Checkpoint.Format.ofCodecBounded Checkpoint.u64Codec_boundedCanonical)))))
     (fun s => by cases s; rfl)
     (fun raw => by rcases raw with ⟨m, q, v, av, tb⟩; rfl)
+
+theorem plannerStateFormat_refuses_misaligned_querySet (cfg : PlannerConfig)
+    (model : LatentModelState cfg.model)
+    (entries : Vector (LatentQuery cfg.model.latentDim cfg.model.actionCount) cfg.queryCapacity)
+    (writeCursor readCursor : Fin cfg.queryCapacity) (popFin : Fin (cfg.queryCapacity + 1))
+    (hLt : popFin.val < cfg.queryCapacity) (hNe : writeCursor.val ≠ popFin.val)
+    (tail : List UInt8) :
+    (plannerStateFormat cfg).decode
+      ((latentModelStateFormat cfg.model).encode model ++
+        (((latentQueryFormat cfg.model.latentDim cfg.model.actionCount).vector
+            cfg.queryCapacity).encode entries ++
+          (Checkpoint.Format.fin 4 cfg.queryCapacity).encode writeCursor ++
+          (Checkpoint.Format.fin 4 cfg.queryCapacity).encode readCursor ++
+          (Checkpoint.Format.fin 4 (cfg.queryCapacity + 1)).encode popFin ++ tail)) = none := by
+  have hActFits : cfg.model.actionCount ≤ 256 ^ 4 :=
+    Nat.le_trans cfg.model.actionCountBound (by decide)
+  have hCapFits : cfg.queryCapacity + 1 ≤ 256 ^ 4 :=
+    Nat.le_trans (Nat.succ_le_succ cfg.queryCapacityBound) (by decide)
+  have hModel := (latentModelStateFormat_boundedExact cfg.model).exact.lawful model
+    (((latentQueryFormat cfg.model.latentDim cfg.model.actionCount).vector
+        cfg.queryCapacity).encode entries ++
+      (Checkpoint.Format.fin 4 cfg.queryCapacity).encode writeCursor ++
+      (Checkpoint.Format.fin 4 cfg.queryCapacity).encode readCursor ++
+      (Checkpoint.Format.fin 4 (cfg.queryCapacity + 1)).encode popFin ++ tail)
+  have hQs := querySetFormat_refuses_misaligned cfg.model.latentDim cfg.model.actionCount
+    cfg.queryCapacity hActFits hCapFits entries writeCursor readCursor popFin hLt hNe tail
+  simp only [plannerStateFormat, Checkpoint.Format.map, Checkpoint.Format.filterMap,
+    Checkpoint.Format.pair, bind, Option.bind]
+  rw [hModel]
+  simp only [hQs]
 
 end Acorn.V2.AmortizedPlanner
