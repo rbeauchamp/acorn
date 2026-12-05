@@ -85,7 +85,7 @@ algorithm or contract to establish. Lean's kernel and the repository gate
 checks pass. A referee reads the pull request against the whole contract, the
 list of files it may change included, which no check reads, and the
 [review protocol](docs/review-protocol.md) decides when a challenge's pull request is
-accepted. Landing a challenge of either kind is not by that fact a discovery: a
+accepted. Landing a challenge of any kind is not by that fact a discovery: a
 discovery is an executable algorithm or closed-loop algorithmic composition
 nobody has published (pure impossibility or obstruction proofs sit outside
 discovery as Interim Theory / Obstruction Results), and a challenge that
@@ -134,7 +134,7 @@ proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
 - **What a challenge is:** a GitHub issue labelled challenge
   ([glossary](docs/roadmap.md#glossary)) whose contract, the exact Lean theorem
   statement, algorithm requirement or decision contract to establish, is frozen
-  and may not be weakened. Both kinds of challenge are held to one standard:
+  and may not be weakened. All four kinds of challenge are held to one standard:
   what is claimed of the code is proved in Lean. Lean's kernel and
   `./scripts/gate.sh` decide whether a theorem is proved and whether the gate's
   checks pass, and a referee reads the pull request against the whole contract
@@ -143,7 +143,7 @@ proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
   separate question of how a verified agent does in the world it is meant for.
 - **Where a contract is frozen:** a theorem's statement may be frozen as a
   *registered target*, a Lean definition whose value is the statement, in a
-  module under `lean/AcornVerif/Targets/`. Either kind of challenge can have
+  module under `lean/AcornVerif/Targets/`. Any kind of challenge can have
   registered targets, and a target challenge need not have one. Every build
   elaborates each registered target against the current definitions, so a
   statement cannot stop type-checking unnoticed.
@@ -168,25 +168,38 @@ proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
   a challenge with no registered target: there it is frozen while nobody but
   the owner has edited the issue last.
 - **What a challenge's kind and subject are:** every accepted challenge carries
-  exactly one kind label—`challenge:discovery` or `challenge:target`—dividing
-  work by what is produced rather than by who writes the statement:
+  exactly one kind label—`challenge:discovery`, `challenge:target`,
+  `challenge:distill`, or `challenge:synthesize`—dividing work by what is
+  produced rather than by who writes the statement (see
+  [challenges](docs/challenges.md) for templates and Pareto consolidation):
   - A [*discovery challenge*](docs/roadmap.md#glossary) (`challenge:discovery`)
     asks for an algorithm or closed-loop algorithmic composition Acorn does not
     have, written as Lean code that runs, with its proof; its statement may be
     fixed in advance or left to the contributor. A discovery challenge asks for
     every proof a target challenge would, and for the runnable algorithm or
     composition as well. It is named for what the work looks for, not for what
-    it finds: completing a challenge of either kind is not by that fact a
-    discovery, implementing or repairing a published algorithm remains
-    prior-art work, and pure impossibility theorems remain Interim Theory /
-    Obstruction Results
+    it finds: completing a challenge of any kind is not by that fact a
+    discovery, implementing, repairing, or distilling a published algorithm
+    remains prior-art work, and pure impossibility theorems remain Interim
+    Theory / Obstruction Results
     ([prior art and discovery](docs/prior-art-review.md#prior-art-and-discovery)).
   - A [*target challenge*](docs/roadmap.md#glossary) (`challenge:target`) asks
     for the proof of a statement that is fixed before work starts and is about
-    what exists. Either kind of challenge can have registered targets, and a
+    what exists. Any kind of challenge can have registered targets, and a
     target challenge can have none (for example,
     [#174](https://github.com/rbeauchamp/acorn/issues/174) is an accepted
     challenge with no registered target).
+  - A [*distillation challenge*](docs/roadmap.md#glossary) (`challenge:distill`)
+    asks to extract a reusable verified core from a Layer-2
+    [Pareto-frontier](docs/pareto-frontier.md) agent into Layer 1
+    (`packages/acorn-primitives/`) behind a Layer-0 contract, or to simplify a
+    primitive or retire a declared departure without regression.
+  - A [*synthesis challenge*](docs/roadmap.md#glossary) (`challenge:synthesize`)
+    asks to compose orthogonal verified primitives from
+    `packages/acorn-primitives/` and non-dominated
+    [Pareto-frontier](docs/pareto-frontier.md) entries into one dominating
+    verified agent, or to consolidate and delete overlapping baseline
+    mechanisms without regression.
 
   Four subject labels describe the area of work: `subject:proof` for proofs
   over executing definitions or mathematical models in `lean/AcornVerif/`,

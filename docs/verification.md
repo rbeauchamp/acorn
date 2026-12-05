@@ -1158,9 +1158,11 @@ closed if an allowlisted package exists on disk under `packages/` while absent
 from `.no-comments.json`),
 Lake flags (refusing reconfiguring/rehashing flags such as `-R`,
 `--reconfigure`, `--rehash` and `--old`), empty tool/workspace-exclude prefixes,
-the admitted frozen-archive (`lean/AcornRung1Archive/`) exclude prefix, and the
-closed set of 14 deferred host-app exclude prefixes under `lean/` alongside
-`lean/no-comments.pin`. It then runs the Regula audit in the foreground while
+the admitted frozen-archive (`lean/AcornRung1Archive/`) exclude prefix, the
+standalone Layer-2 candidate templates (`templates/`) exclude prefix (enforcing
+zero comments fail-closed across every tracked `.lean` file under `templates/`
+via Lean's `Init`-only parser), and the closed set of 14 deferred host-app
+exclude prefixes under `lean/` alongside `lean/no-comments.pin`. It then runs the Regula audit in the foreground while
 the background subshell runs lean-intent's four checks, the frame check, and
 the append-only owners' log check concurrently (each with its own isolated
 temporary directory, timeout, and process-group reap anchor) and then (when
@@ -1194,14 +1196,17 @@ When executed in the hot merge gate, `no-comments` checks all active
 `lean/lakefile.lean`, excluding frozen archive sources under
 `lean/AcornRung1Archive/`, whose zero-comment invariant is enforced at parse
 time by `AcornBoundaryAudit.inspectArchiveNoComments` during
-`lean-boundary-audit proof-source`, and the 63 deferred host-app `lean/` files
+`lean-boundary-audit proof-source`, standalone Layer-2 candidate templates
+under `templates/`, whose zero-comment invariant is enforced at parse time by
+`scripts/tracked-files.sh` `admit-no-comments` during `./scripts/gate.sh` and
+by `scripts/verify-candidate.sh`, and the 63 deferred host-app `lean/` files
 covered by the 14 closed exclude prefixes in `.no-comments.json`),
 `packages/acorn-contracts-exec/`, `packages/acorn-contracts-verif/`,
 `packages/acorn-worlds/`, `packages/acorn-primitives/`, and `packages/acorn-agent-v2/`, while hot
 `lean-boundary-audit` enforces zero comments at parse time across all 63
 deferred host-app files and `./scripts/verify-host-apps.sh` runs pinned
 `no-comments` across all active and host-app `lean/` files (excluding only
-`lean/AcornRung1Archive/`), `packages/acorn-contracts-exec/`,
+`lean/AcornRung1Archive/` and `templates/`), `packages/acorn-contracts-exec/`,
 `packages/acorn-contracts-verif/`, `packages/acorn-worlds/`,
 `packages/acorn-primitives/`, and `packages/acorn-agent-v2/`, using the explicit `-f lakefile.lean` (for `lean/`)
 and `-f lakefile.toml` (for each local workspace package) configuration flags in
