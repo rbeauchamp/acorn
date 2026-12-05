@@ -4,8 +4,6 @@ public import AcornVerif.V2.AgentV2SensitivityFloat
 public import AcornVerif.V2.AgentV2SensitivityTrunk
 public import AcornVerif.V2.DiagonalRtu
 public import AcornVerif.PortableExpError
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Positivity
 
 @[expose] public section
 
@@ -59,6 +57,97 @@ theorem encodeAndForward_zeroLatent_of_emptyObs {maxTokens maxScalars : Nat}
 
 
 
+private theorem q_abs_ge_of_sub {x y c e : ℚ} (hSub : |x - y| ≤ e) (hy : c ≤ |y|) :
+    c - e ≤ |x| := by
+  have h1 := abs_sub_abs_le_abs_sub y x
+  rw [abs_sub_comm] at h1
+  linarith only [h1, hSub, hy]
+
+private theorem q_abs_le_of_sub {x y c e : ℚ} (hSub : |x - y| ≤ e) (hy : |y| ≤ c) :
+    |x| ≤ c + e := by
+  have h1 := abs_sub_abs_le_abs_sub x y
+  linarith only [h1, hSub, hy]
+
+private theorem r_abs_ge_of_sub {x y c e : ℝ} (hSub : |x - y| ≤ e) (hy : c ≤ |y|) :
+    c - e ≤ |x| := by
+  have h1 := abs_sub_abs_le_abs_sub y x
+  rw [abs_sub_comm] at h1
+  linarith only [h1, hSub, hy]
+
+private theorem r_abs_le_of_sub {x y c e : ℝ} (hSub : |x - y| ≤ e) (hy : |y| ≤ c) :
+    |x| ≤ c + e := by
+  have h1 := abs_sub_abs_le_abs_sub x y
+  linarith only [h1, hSub, hy]
+
+private theorem exp_neg3_bounds :
+    (1 / 25 : ℝ) ≤ Real.exp (-3 : ℝ) ∧ Real.exp (-3 : ℝ) ≤ 1 / 16 := by
+  have hExp3Lo : (1 / 25 : ℝ) ≤ Real.exp (-3 : ℝ) := by
+    have h18 : Real.exp (1 / 8 : ℝ) ≤ 8 / 7 := by
+      have h1 : 1 - (1 / 8 : ℝ) ≤ Real.exp (-(1 / 8 : ℝ)) := by
+        have h := Real.add_one_le_exp (-(1 / 8 : ℝ)); linarith only [h]
+      have hE : Real.exp (1 / 8 : ℝ) * Real.exp (-(1 / 8 : ℝ)) = 1 := by
+        rw [← Real.exp_add, add_neg_cancel, Real.exp_zero]
+      have hM := mul_le_mul_of_nonneg_left h1 (le_of_lt (Real.exp_pos (1 / 8 : ℝ)))
+      linarith only [hM, hE]
+    have h6 : Real.exp (3 / 4 : ℝ) ≤ 223 / 100 := by
+      have hEq6 : Real.exp (3 / 4 : ℝ) = (Real.exp (1 / 8 : ℝ)) ^ 6 := by
+        rw [← Real.exp_nat_mul]; norm_num
+      rw [hEq6]
+      exact le_trans (pow_le_pow_left₀ (le_of_lt (Real.exp_pos _)) h18 6) (by norm_num)
+    have h3Tight : Real.exp (3 : ℝ) ≤ 25 := by
+      have hEq3 : Real.exp (3 : ℝ) = (Real.exp (3 / 4 : ℝ)) ^ 4 := by
+        rw [← Real.exp_nat_mul]; norm_num
+      rw [hEq3]
+      exact le_trans (pow_le_pow_left₀ (le_of_lt (Real.exp_pos _)) h6 4) (by norm_num)
+    rw [Real.exp_neg, inv_eq_one_div, le_div_iff₀ (Real.exp_pos _)]
+    linarith only [h3Tight]
+  have hExp3Hi : Real.exp (-3 : ℝ) ≤ 1 / 16 := by
+    have h18 : (9 / 8 : ℝ) ≤ Real.exp (1 / 8 : ℝ) := by
+      have h := Real.add_one_le_exp (1 / 8 : ℝ); linarith only [h]
+    have h6 : (202 / 100 : ℝ) ≤ Real.exp (3 / 4 : ℝ) := by
+      have hEq6 : Real.exp (3 / 4 : ℝ) = (Real.exp (1 / 8 : ℝ)) ^ 6 := by
+        rw [← Real.exp_nat_mul]; norm_num
+      rw [hEq6]
+      exact le_trans (by norm_num) (pow_le_pow_left₀ (by norm_num) h18 6)
+    have h3Lo : (16 : ℝ) ≤ Real.exp (3 : ℝ) := by
+      have hEq3 : Real.exp (3 : ℝ) = (Real.exp (3 / 4 : ℝ)) ^ 4 := by
+        rw [← Real.exp_nat_mul]; norm_num
+      rw [hEq3]
+      exact le_trans (by norm_num) (pow_le_pow_left₀ (by norm_num) h6 4)
+    rw [Real.exp_neg, inv_eq_one_div, div_le_div_iff₀ (Real.exp_pos _) (by norm_num)]
+    linarith only [h3Lo]
+  exact ⟨hExp3Lo, hExp3Hi⟩
+
+private theorem realTanh_le_38_of_abs_le {r : ℝ} (hAbsLe : |r| ≤ 3 / 8 + 1 / 500000) :
+    |realTanh r| ≤ 3 / 8 - 1 / 400 := by
+  rw [realTanh_abs_eq, realTanh_eq_neg_exp]
+  have hHalf : (20 / 21 : ℝ) ≤ Real.exp (-|r| / 8) := by
+    have h := Real.add_one_le_exp (-|r| / 8); linarith only [h, hAbsLe]
+  have hPow4 : (8227 / 10000 : ℝ) ≤ Real.exp (-|r| / 2) := by
+    have hEq4 : Real.exp (-|r| / 2) = (Real.exp (-|r| / 8)) ^ 4 := by
+      rw [← Real.exp_nat_mul]; ring_nf
+    rw [hEq4]
+    exact le_trans (by norm_num) (pow_le_pow_left₀ (by norm_num) hHalf 4)
+  have hPow8 : (6768 / 10000 : ℝ) ≤ Real.exp (-|r|) := by
+    have hEq2 : Real.exp (-|r|) = (Real.exp (-|r| / 2)) ^ 2 := by
+      rw [← Real.exp_nat_mul]; ring_nf
+    rw [hEq2]
+    exact le_trans (by norm_num) (pow_le_pow_left₀ (by norm_num) hPow4 2)
+  have hPow16 : (458 / 1000 : ℝ) ≤ Real.exp (-(2 * |r|)) := by
+    have hEq2 : Real.exp (-(2 * |r|)) = (Real.exp (-|r|)) ^ 2 := by
+      rw [← Real.exp_nat_mul]; ring_nf
+    rw [hEq2]
+    exact le_trans (by norm_num) (pow_le_pow_left₀ (by norm_num) hPow8 2)
+  have hDen : (0 : ℝ) < 1 + Real.exp (-(2 * |r|)) := add_pos zero_lt_one (Real.exp_pos _)
+  rw [div_le_iff₀ hDen]
+  linarith only [hPow16]
+
+private theorem b32_zero_or_negZero_num (x : Binary32)
+    (h : x = Binary32.zero ∨ x = Binary32.zero.negate) : numerical32 x = 0 := by
+  rcases h with rfl | rfl
+  · exact binary32_zero_numerical
+  · decide
+
 private theorem defaultRtuDyn_gamma_bounds :
     let dyn := UnitDynamics.compute NuLogParam.default ThetaLogParam.default
     dyn.gamma.Finite ∧ (1 / 4 : ℚ) ≤ numerical64 dyn.gamma ∧
@@ -74,103 +163,68 @@ private theorem defaultRtuDyn_gamma_bounds :
   set nu := Portable.expWide NuLogParam.default.value
   have hNuVal : numerical32 NuLogParam.default.value = -3 := by
     change (-1 : ℚ) * 12582912 * (2 : ℚ) ^ (-22 : Int) = -3; norm_num
-  have hExp3Lo : (1 / 25 : ℝ) ≤ Real.exp (-3 : ℝ) := by
-    have h18 : Real.exp (1 / 8 : ℝ) ≤ 8 / 7 := by
-      have h1 : 1 - (1 / 8 : ℝ) ≤ Real.exp (-(1 / 8 : ℝ)) := by
-        linarith [Real.add_one_le_exp (-(1 / 8 : ℝ))]
-      have hE : Real.exp (1 / 8 : ℝ) * Real.exp (-(1 / 8 : ℝ)) = 1 := by
-        rw [← Real.exp_add]; simp
-      nlinarith [Real.exp_pos (1 / 8 : ℝ)]
-    have h3Tight : Real.exp (3 : ℝ) ≤ 25 := by
-      have hEq6 : Real.exp (3 / 4 : ℝ) = (Real.exp (1 / 8 : ℝ)) ^ 6 := by
-        rw [← Real.exp_nat_mul]; norm_num
-      have h6 : Real.exp (3 / 4 : ℝ) ≤ 223 / 100 := by
-        rw [hEq6]
-        have hP := pow_le_pow_left₀ (le_of_lt (Real.exp_pos _)) h18 6
-        linarith [show (8 / 7 : ℝ) ^ 6 ≤ 223 / 100 by norm_num]
-      have hEq3 : Real.exp (3 : ℝ) = (Real.exp (3 / 4 : ℝ)) ^ 4 := by
-        rw [← Real.exp_nat_mul]; norm_num
-      rw [hEq3]
-      have hP := pow_le_pow_left₀ (le_of_lt (Real.exp_pos _)) h6 4
-      linarith [show (223 / 100 : ℝ) ^ 4 ≤ 25 by norm_num]
-    rw [Real.exp_neg, inv_eq_one_div, le_div_iff₀ (Real.exp_pos _)]; linarith
-  have hExp3Hi : Real.exp (-3 : ℝ) ≤ 1 / 16 := by
-    have h18 : (9 / 8 : ℝ) ≤ Real.exp (1 / 8 : ℝ) := by
-      linarith [Real.add_one_le_exp (1 / 8 : ℝ)]
-    have h3Lo : (16 : ℝ) ≤ Real.exp (3 : ℝ) := by
-      have hEq6 : Real.exp (3 / 4 : ℝ) = (Real.exp (1 / 8 : ℝ)) ^ 6 := by
-        rw [← Real.exp_nat_mul]; norm_num
-      have h6 : (202 / 100 : ℝ) ≤ Real.exp (3 / 4 : ℝ) := by
-        rw [hEq6]
-        have hP := pow_le_pow_left₀ (by norm_num) h18 6
-        linarith [show (202 / 100 : ℝ) ≤ (9 / 8 : ℝ) ^ 6 by norm_num]
-      have hEq3 : Real.exp (3 : ℝ) = (Real.exp (3 / 4 : ℝ)) ^ 4 := by
-        rw [← Real.exp_nat_mul]; norm_num
-      rw [hEq3]
-      have hP := pow_le_pow_left₀ (by norm_num) h6 4
-      linarith [show (16 : ℝ) ≤ (202 / 100 : ℝ) ^ 4 by norm_num]
-    rw [Real.exp_neg, inv_eq_one_div, div_le_div_iff₀ (Real.exp_pos _) (by norm_num)]; linarith
-  have hNuErr := hExpW.2.2
-  rw [hNuVal] at hNuErr; push_cast at hNuErr; norm_num at hNuErr
-  have hNuLo : (39 / 1000 : ℚ) ≤ numerical64 nu := by
-    have hR : ((39 / 1000 : ℚ) : ℝ) ≤ (numerical64 nu : ℝ) := by
-      push_cast; linarith [(abs_le.mp hNuErr).1, hExp3Lo, hExp3Hi]
-    exact_mod_cast hR
-  have hNuHi : numerical64 nu ≤ 63 / 1000 := by
-    have hR : (numerical64 nu : ℝ) ≤ ((63 / 1000 : ℚ) : ℝ) := by
-      push_cast; linarith [(abs_le.mp hNuErr).2, hExp3Hi, Real.exp_pos (-3 : ℝ)]
-    exact_mod_cast hR
+  have hExp3 := exp_neg3_bounds
+  have hNuErr : |(numerical64 nu : ℝ) - Real.exp (-3 : ℝ)| ≤
+      (2 : ℝ) ^ (-41 : Int) * Real.exp (-3 : ℝ) := by
+    have h := hExpW.2.2; rw [hNuVal] at h; simpa only [Rat.cast_neg, Rat.cast_ofNat] using h
+  have hEps41 : (2 : ℝ) ^ (-41 : Int) * Real.exp (-3 : ℝ) ≤ 1 / 1000000000 :=
+    le_trans (mul_le_mul_of_nonneg_left hExp3.2 (by norm_num)) (by norm_num)
+  have hNuErrB := abs_le.mp (le_trans hNuErr hEps41)
+  have hNuLo : (39 / 1000 : ℚ) ≤ numerical64 nu := Rat.cast_le (K := ℝ).mp (by
+    rw [Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat]; linarith only [hNuErrB.1, hExp3.1])
+  have hNuHi : numerical64 nu ≤ 63 / 1000 := Rat.cast_le (K := ℝ).mp (by
+    rw [Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat]; linarith only [hNuErrB.2, hExp3.2])
   have h2Nu := binary64_mul_finite_error PortableTrig.two64 nu b64_two_fin hExpW.1 (by
-    rw [b64_two_num, abs_of_nonneg (by linarith)]; linarith)
+    rw [b64_two_num, abs_of_nonneg (by linarith only [hNuLo])]; linarith only [hNuHi])
   set twoNu := PortableTrig.two64.mul nu
-  have h2NuLo : (77 / 1000 : ℚ) ≤ numerical64 twoNu := by
-    have h1 := (abs_le.mp h2Nu.2).1; rw [b64_two_num] at h1; linarith
-  have h2NuHi : numerical64 twoNu ≤ 127 / 1000 := by
-    have h1 := (abs_le.mp h2Nu.2).2; rw [b64_two_num] at h1; linarith
-  have hS := expm1NegWide_error twoNu h2Nu.1 (by linarith)
+  have h2NuB := abs_le.mp h2Nu.2; rw [b64_two_num] at h2NuB
+  have h2NuLo : (77 / 1000 : ℚ) ≤ numerical64 twoNu := by linarith only [h2NuB.1, hNuLo]
+  have h2NuHi : numerical64 twoNu ≤ 127 / 1000 := by linarith only [h2NuB.2, hNuHi]
+  have hS := expm1NegWide_error twoNu h2Nu.1 (le_trans (by norm_num) h2NuLo)
   set s := PortableTrig.expm1NegWide twoNu
+  have hSB := abs_le.mp hS.2.2.2
+  have hLoT : (77 / 1000 : ℝ) ≤ (numerical64 twoNu : ℝ) := by
+    have h := Rat.cast_le (K := ℝ).mpr h2NuLo
+    rwa [Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat] at h
+  have hHiT : (numerical64 twoNu : ℝ) ≤ 127 / 1000 := by
+    have h := Rat.cast_le (K := ℝ).mpr h2NuHi
+    rwa [Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat] at h
   have hSLoR : (7 / 100 : ℝ) ≤ (numerical64 s : ℝ) := by
-    have h1 := (abs_le.mp hS.2.2.2).1
-    have hLoT : (77 / 1000 : ℝ) ≤ (numerical64 twoNu : ℝ) := by
-      have h : ((77 / 1000 : ℚ) : ℝ) ≤ (numerical64 twoNu : ℝ) := by exact_mod_cast h2NuLo
-      push_cast at h; exact h
+    have hP : 1 + (numerical64 twoNu : ℝ) ≤ Real.exp (numerical64 twoNu : ℝ) := by
+      have h := Real.add_one_le_exp (numerical64 twoNu : ℝ); linarith only [h]
+    have hPos : (0 : ℝ) < Real.exp (numerical64 twoNu : ℝ) := Real.exp_pos _
+    have hDenPos : (0 : ℝ) < 1 + (numerical64 twoNu : ℝ) := by linarith only [hLoT]
     have hE : Real.exp (-(numerical64 twoNu : ℝ)) ≤ 1 / (1 + (numerical64 twoNu : ℝ)) := by
-      have hP : 1 + (numerical64 twoNu : ℝ) ≤ Real.exp (numerical64 twoNu : ℝ) := by
-        linarith [Real.add_one_le_exp (numerical64 twoNu : ℝ)]
-      have hPos : (0 : ℝ) < Real.exp (numerical64 twoNu : ℝ) := Real.exp_pos _
-      rw [Real.exp_neg, inv_eq_one_div, div_le_div_iff₀ hPos (by linarith)]
-      linarith
+      rw [Real.exp_neg, inv_eq_one_div, div_le_div_iff₀ hPos hDenPos]; linarith only [hP]
     have hFrac : 1 / (1 + (numerical64 twoNu : ℝ)) ≤ 1000 / 1077 := by
-      rw [div_le_div_iff₀ (by linarith) (by norm_num)]; linarith
-    linarith
+      rw [div_le_div_iff₀ hDenPos (by norm_num)]; linarith only [hLoT]
+    linarith only [hSB.1, hE, hFrac]
   have hSHiR : (numerical64 s : ℝ) ≤ 13 / 100 := by
-    have h1 := (abs_le.mp hS.2.2.2).2
     have hE : 1 - (numerical64 twoNu : ℝ) ≤ Real.exp (-(numerical64 twoNu : ℝ)) := by
-      linarith [Real.add_one_le_exp (-(numerical64 twoNu : ℝ))]
-    have hHiT : (numerical64 twoNu : ℝ) ≤ 127 / 1000 := by
-      have h : (numerical64 twoNu : ℝ) ≤ ((127 / 1000 : ℚ) : ℝ) := by exact_mod_cast h2NuHi
-      push_cast at h; exact h
-    linarith
+      have h := Real.add_one_le_exp (-(numerical64 twoNu : ℝ)); linarith only [h]
+    linarith only [hSB.2, hE, hHiT]
   have hG := sqrtWide_normal_error s hS.1
     (le_trans (by norm_num) hSLoR) (le_trans hSHiR (by norm_num))
   have hSqrtLo : (26 / 100 : ℝ) ≤ Real.sqrt (numerical64 s : ℝ) := by
-    have h1 : (26 / 100 : ℝ) ^ 2 ≤ (numerical64 s : ℝ) := by nlinarith
+    have h1 : (26 / 100 : ℝ) ^ 2 ≤ (numerical64 s : ℝ) := le_trans (by norm_num) hSLoR
     have h2 := Real.sqrt_le_sqrt h1
     rwa [Real.sqrt_sq (by norm_num)] at h2
   have hSqrtHi : Real.sqrt (numerical64 s : ℝ) ≤ 37 / 100 := by
-    have h1 : (numerical64 s : ℝ) ≤ (37 / 100 : ℝ) ^ 2 := by nlinarith
+    have h1 : (numerical64 s : ℝ) ≤ (37 / 100 : ℝ) ^ 2 := le_trans hSHiR (by norm_num)
     have h2 := Real.sqrt_le_sqrt h1
     rwa [Real.sqrt_sq (by norm_num)] at h2
-  have hGErr := hG.2.2
-  norm_num at hGErr
-  have hGLo : ((1 / 4 : ℚ) : ℝ) ≤ (numerical64 (PortableTrig.sqrtWide s) : ℝ) := by
-    push_cast; linarith [(abs_le.mp hGErr).1, hSqrtLo, hSqrtHi]
-  have hGHi : (numerical64 (PortableTrig.sqrtWide s) : ℝ) ≤ ((3 / 8 : ℚ) : ℝ) := by
-    push_cast; linarith [(abs_le.mp hGErr).2, hSqrtHi, Real.sqrt_nonneg (numerical64 s : ℝ)]
+  have hGEps : (2 : ℝ) ^ (-33 : Int) * Real.sqrt (numerical64 s : ℝ) ≤ 1 / 1000000000 :=
+    le_trans (mul_le_mul_of_nonneg_left hSqrtHi (by norm_num)) (by norm_num)
+  have hGErrB := abs_le.mp (le_trans hG.2.2 hGEps)
+  have hGLo : (1 / 4 : ℚ) ≤ numerical64 (PortableTrig.sqrtWide s) :=
+    Rat.cast_le (K := ℝ).mp (by
+      rw [Rat.cast_div, Rat.cast_one, Rat.cast_ofNat]; linarith only [hGErrB.1, hSqrtLo])
+  have hGHi : numerical64 (PortableTrig.sqrtWide s) ≤ 3 / 8 := Rat.cast_le (K := ℝ).mp (by
+    rw [Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat]; linarith only [hGErrB.2, hSqrtHi])
   dsimp only
   unfold UnitDynamics.compute
   dsimp only
-  exact ⟨hG.1, by exact_mod_cast hGLo, by exact_mod_cast hGHi⟩
+  exact ⟨hG.1, hGLo, hGHi⟩
 
 
 private theorem encodeObs_singleToken_entries {maxTokens maxScalars : Nat} (cfg : AgentConfig)
@@ -211,45 +265,39 @@ private theorem encodeObs_singleToken_entries {maxTokens maxScalars : Nat} (cfg 
       exact congrArg narrowTanh64 (Vector.getElem_set_self bt.isLt)
     rw [hGet]
     obtain ⟨hcF, hcLo, hcHi⟩ := tokenContribution64_bounds word
-    have hAdd := b64_add_zero_l _ _ b64_zero_fin hcF b64_zero_num (by linarith)
+    have hAdd := b64_add_zero_l _ _ b64_zero_fin hcF b64_zero_num (le_trans hcHi (by norm_num))
     set x := PortableTrig.zero64.add (tokenContribution64 word)
     obtain ⟨hyF, hyLo, hyHi, hyErr⟩ := tanhWide64_finite_bounds_and_error x hAdd.1
     set y := PortableTrig.tanhWide64 x
     have hTanhLo : (3 / 8 : ℝ) ≤ |realTanh (numerical64 x : ℝ)| := by
       apply realTanh_abs_ge_three_eighths
-      rw [hAdd.2]
-      have hCast : ((1 / 2 : ℚ) : ℝ) ≤ (|numerical64 (tokenContribution64 word)| : ℝ) := by
-        exact_mod_cast hcLo
-      simpa only [Rat.cast_div, Rat.cast_one, Rat.cast_ofNat, Rat.cast_abs] using hCast
-    have hyAbsR : (3 / 8 : ℝ) - 3 / 100000000 ≤ |(numerical64 y : ℝ)| := by
-      have hTri := abs_sub_abs_le_abs_sub (realTanh (numerical64 x : ℝ)) (numerical64 y : ℝ)
-      rw [abs_sub_comm] at hTri; linarith
+      rw [hAdd.2, ← Rat.cast_abs]
+      have hCast := Rat.cast_le (K := ℝ).mpr hcLo
+      rwa [Rat.cast_div, Rat.cast_one, Rat.cast_ofNat] at hCast
+    have hyAbsR : (3 / 8 : ℝ) - 3 / 100000000 ≤ |(numerical64 y : ℝ)| :=
+      r_abs_ge_of_sub hyErr hTanhLo
     have hyBd : |numerical64 y| ≤ 1 := abs_le.mpr ⟨hyLo, hyHi⟩
-    have hN := narrow_error_of_abs_le y hyF (by linarith)
+    have hN := narrow_error_of_abs_le y hyF (le_trans hyBd (by norm_num))
     have hNR := narrow_roundNearestEven y hyF hN.1
-    have hNLo : (-1 : ℚ) ≤ numerical32 (Conversion.narrow y) := by
-      have : (-1 : ℝ) ≤ (numerical32 (Conversion.narrow y) : ℝ) := by
-        rw [hNR, ← roundNearestEven_binary32_negOne]
-        exact roundNearestEven_mono Format.binary32 (by exact_mod_cast hyLo)
-      exact_mod_cast this
-    have hNHi : numerical32 (Conversion.narrow y) ≤ 1 := by
-      have : (numerical32 (Conversion.narrow y) : ℝ) ≤ 1 := by
-        rw [hNR, ← roundNearestEven_binary32_one]
-        exact roundNearestEven_mono Format.binary32 (by exact_mod_cast hyHi)
-      exact_mod_cast this
+    have hNLo : (-1 : ℚ) ≤ numerical32 (Conversion.narrow y) := Rat.cast_le (K := ℝ).mp (by
+      rw [hNR, Rat.cast_neg, Rat.cast_one, ← roundNearestEven_binary32_negOne]
+      exact roundNearestEven_mono Format.binary32
+        (by have h := Rat.cast_le (K := ℝ).mpr hyLo; rwa [Rat.cast_neg, Rat.cast_one] at h))
+    have hNHi : numerical32 (Conversion.narrow y) ≤ 1 := Rat.cast_le (K := ℝ).mp (by
+      rw [hNR, Rat.cast_one, ← roundNearestEven_binary32_one]
+      exact roundNearestEven_mono Format.binary32
+        (by have h := Rat.cast_le (K := ℝ).mpr hyHi; rwa [Rat.cast_one] at h))
     have hCont : unitSigned.Contains (Conversion.narrow y) :=
       unitSigned_contains_of_bounds (Conversion.narrow y) hN.1 hNLo hNHi
     have hProj : (narrowTanh64 x).value = Conversion.narrow y := by
       unfold narrowTanh64; exact unitSigned.saturate_identity _ hCont
     rw [hProj]
-    have hErrQ : |numerical32 (Conversion.narrow y) - numerical64 y| ≤ 1 / 1048576 := hN.2
-    have hAbsQ : (3 / 8 : ℚ) - 3 / 100000000 ≤ |numerical64 y| := by
-      have : ((3 / 8 - 3 / 100000000 : ℚ) : ℝ) ≤ (|numerical64 y| : ℝ) := by
-        push_cast; exact hyAbsR
-      exact_mod_cast this
-    have hTri := abs_sub_abs_le_abs_sub (numerical64 y) (numerical32 (Conversion.narrow y))
-    rw [abs_sub_comm] at hTri
-    exact ⟨by linarith, abs_le.mpr ⟨hNLo, hNHi⟩⟩
+    have hAbsQ : (3 / 8 : ℚ) - 3 / 100000000 ≤ |numerical64 y| := Rat.cast_le (K := ℝ).mp (by
+      rw [Rat.cast_sub, Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat, Rat.cast_div,
+        Rat.cast_ofNat, Rat.cast_ofNat, Rat.cast_abs]
+      exact hyAbsR)
+    have hLo := q_abs_ge_of_sub hN.2 hAbsQ
+    exact ⟨le_trans (by norm_num) hLo, abs_le.mpr ⟨hNLo, hNHi⟩⟩
   · intro j hNe
     by_cases hT : j.val < cfg.tokenBuckets
     · have h1 := encodeObs_get_token cfg
@@ -322,46 +370,43 @@ private theorem rtuUnit_singleToken_bounds {d : Nat} (obs32 : Vector Binary32 d)
   set dyn := UnitDynamics.compute NuLogParam.default ThetaLogParam.default
   have hDynAll := unitDynamics_finite_and_contractive NuLogParam.default ThetaLogParam.default
   set cAbs : ℚ := numerical64 dyn.gamma * |numerical32 (obs32.get b)|
-  have hcAbsLo : (3 / 32 : ℚ) - 1 / 10000 ≤ cAbs := by
-    have h1 := mul_le_mul hDynB.2.1 hObsB.2.1 (by norm_num) (by linarith [hDynB.2.1])
-    linarith
-  have hcAbsHi : cAbs ≤ 3 / 8 := by
-    have h1 := mul_le_mul hDynB.2.2 hObsB.2.2 (abs_nonneg _) (by norm_num)
-    linarith
+  have hGamPos : 0 < numerical64 dyn.gamma := lt_of_lt_of_le (by norm_num) hDynB.2.1
+  have hGamNN : 0 ≤ numerical64 dyn.gamma := le_of_lt hGamPos
+  have hcAbsLo : (3 / 32 : ℚ) - 1 / 10000 ≤ cAbs :=
+    le_trans (by norm_num) (mul_le_mul hDynB.2.1 hObsB.2.1 (by norm_num) hGamNN)
+  have hcAbsHi : cAbs ≤ 3 / 8 :=
+    le_trans (mul_le_mul hDynB.2.2 hObsB.2.2 (abs_nonneg _) (by norm_num)) (by rw [mul_one])
   rcases hRow with ⟨w, hw⟩
   have hwB := v2NonZeroRtuWeight_bounds w
   rw [← hw] at hwB
   have hDot := dotProduct64_single_nonzero row obs32 b ⟨hObsB.1, hObsB.2.2⟩ hwB.2 hObsZ
   set u := Acorn.DiagonalRtu.dotProduct64 row obs32
+  have hRowObsLe : |numerical32 (row.get b).value * numerical32 (obs32.get b)| ≤ 1 := by
+    rw [abs_mul]
+    exact le_trans (mul_le_mul hwB.2 hObsB.2.2 (abs_nonneg _) zero_le_one) (by rw [mul_one])
   have hProd := binary64_mul_finite_error _ _ (Conversion.widen_finite _ (row.get b).finite)
     (Conversion.widen_finite _ hObsB.1) (by
-      rw [numerical_widen_exact _ (row.get b).finite, numerical_widen_exact _ hObsB.1, abs_mul]
-      have hM := mul_le_mul hwB.2 hObsB.2.2 (abs_nonneg _) (by norm_num)
-      linarith)
+      rw [numerical_widen_exact _ (row.get b).finite, numerical_widen_exact _ hObsB.1]
+      exact le_trans hRowObsLe (by norm_num))
   have huErr : |numerical64 u - numerical32 (row.get b).value * numerical32 (obs32.get b)| ≤
       1 / 137438953472 := by
     rw [hDot.2.2]
     simpa only [numerical_widen_exact _ (row.get b).finite, numerical_widen_exact _ hObsB.1]
       using hProd.2
   have huAbsLo : (1 / 2 : ℚ) * |numerical32 (obs32.get b)| - 1 / 137438953472 ≤
-      |numerical64 u| := by
-    have hTri := abs_sub_abs_le_abs_sub
-      (numerical32 (row.get b).value * numerical32 (obs32.get b)) (numerical64 u)
-    rw [abs_sub_comm, abs_mul] at hTri
-    have hM := mul_le_mul_of_nonneg_right hwB.1 (abs_nonneg (numerical32 (obs32.get b)))
-    linarith
-  have huAbsHi : |numerical64 u| ≤ |numerical32 (obs32.get b)| + 1 / 137438953472 := by
-    have hTri := abs_sub_abs_le_abs_sub (numerical64 u)
-      (numerical32 (row.get b).value * numerical32 (obs32.get b))
-    rw [abs_mul] at hTri
-    have hM := mul_le_mul_of_nonneg_right hwB.2 (abs_nonneg (numerical32 (obs32.get b)))
-    linarith
-  have hGamPos : 0 < numerical64 dyn.gamma := by linarith [hDynB.2.1]
-  have hGMul := binary64_mul_finite_error dyn.gamma u hDynB.1 hDot.1 (by
+      |numerical64 u| :=
+    q_abs_ge_of_sub huErr
+      (by rw [abs_mul]; exact mul_le_mul_of_nonneg_right hwB.1 (abs_nonneg _))
+  have huAbsHi : |numerical64 u| ≤ |numerical32 (obs32.get b)| + 1 / 137438953472 :=
+    q_abs_le_of_sub huErr (by
+      rw [abs_mul]
+      exact le_trans (mul_le_mul_of_nonneg_right hwB.2 (abs_nonneg _)) (by rw [one_mul]))
+  have huLe2 : |numerical64 u| ≤ 2 := le_trans huAbsHi (by linarith only [hObsB.2.2])
+  have hGamULe : |numerical64 dyn.gamma * numerical64 u| ≤ 3 / 4 := by
     rw [abs_mul, abs_of_pos hGamPos]
-    have hM := mul_le_mul hDynB.2.2 (by linarith [huAbsHi, hObsB.2.2] : |numerical64 u| ≤ 2)
-      (abs_nonneg _) (by norm_num)
-    linarith)
+    exact le_trans (mul_le_mul hDynB.2.2 huLe2 (abs_nonneg _) (by norm_num)) (by norm_num)
+  have hGMul := binary64_mul_finite_error dyn.gamma u hDynB.1 hDot.1
+    (le_trans hGamULe (by norm_num))
   have hPreEq :
       let pre := if isSecond then
           linearPre2 dyn (Conversion.widen h1.value) (Conversion.widen h2.value) u
@@ -371,66 +416,61 @@ private theorem rtuUnit_singleToken_bounds {d : Nat} (obs32 : Vector Binary32 d)
     have h1F : (Conversion.widen h1.value).Finite := Conversion.widen_finite _ h1.finite
     have h2F : (Conversion.widen h2.value).Finite := Conversion.widen_finite _ h2.finite
     have h1Z : numerical64 (Conversion.widen h1.value) = 0 := by
-      rw [numerical_widen_exact _ h1.finite]; rcases hh1 with h | h <;> rw [h] <;> decide
+      rw [numerical_widen_exact _ h1.finite]; exact b32_zero_or_negZero_num _ hh1
     have h2Z : numerical64 (Conversion.widen h2.value) = 0 := by
-      rw [numerical_widen_exact _ h2.finite]; rcases hh2 with h | h <;> rw [h] <;> decide
+      rw [numerical_widen_exact _ h2.finite]; exact b32_zero_or_negZero_num _ hh2
     have m1 := b64_mul_zero_r dyn.g (Conversion.widen h1.value) hDynAll.2.2.2.2.2.1 h1F h1Z
     have m2 := b64_mul_zero_r dyn.phi (Conversion.widen h2.value) hDynAll.2.2.2.2.2.2.1 h2F h2Z
-    have m3B : |numerical64 (dyn.gamma.mul u)| ≤ 10 := by
-      have hT := abs_sub_abs_le_abs_sub (numerical64 (dyn.gamma.mul u))
-        (numerical64 dyn.gamma * numerical64 u)
-      rw [abs_mul, abs_of_pos hGamPos] at hT
-      have hM := mul_le_mul hDynB.2.2 (by linarith [huAbsHi, hObsB.2.2] : |numerical64 u| ≤ 2)
-        (abs_nonneg _) (by norm_num)
-      linarith [hGMul.2]
+    have m3B : |numerical64 (dyn.gamma.mul u)| ≤ 4000 :=
+      le_trans (q_abs_le_of_sub hGMul.2 hGamULe) (by norm_num)
     cases isSecond
     · simp only [Bool.false_eq_true, ↓reduceIte, linearPre1]
       have s1 := b64_sub_zero_zero _ _ m1.1 m2.1 m1.2 m2.2
-      exact b64_add_zero_l _ _ s1.1 hGMul.1 s1.2 (by linarith)
+      exact b64_add_zero_l _ _ s1.1 hGMul.1 s1.2 m3B
     · simp only [↓reduceIte, linearPre2]
       have m1' := b64_mul_zero_r dyn.g (Conversion.widen h2.value) hDynAll.2.2.2.2.2.1 h2F h2Z
       have m2' := b64_mul_zero_r dyn.phi (Conversion.widen h1.value) hDynAll.2.2.2.2.2.2.1 h1F h1Z
       have s2 := b64_add_zero_l _ _ m1'.1 m2'.1 m1'.2 (by rw [m2'.2, abs_zero]; norm_num)
-      exact b64_add_zero_l _ _ s2.1 hGMul.1 (s2.2.trans m2'.2) (by linarith)
+      exact b64_add_zero_l _ _ s2.1 hGMul.1 (s2.2.trans m2'.2) m3B
   set pre := if isSecond then
       linearPre2 dyn (Conversion.widen h1.value) (Conversion.widen h2.value) u
     else
       linearPre1 dyn (Conversion.widen h1.value) (Conversion.widen h2.value) u
+  have hGSmall : numerical64 dyn.gamma * (1 / 137438953472 : ℚ) ≤ 1 / 10000000000 := by
+    linarith only [hDynB.2.2]
   have hPreLo : (1 / 2 : ℚ) * cAbs - 1 / 1000000000 ≤ |numerical64 pre| := by
-    have hT := abs_sub_abs_le_abs_sub (numerical64 dyn.gamma * numerical64 u)
-      (numerical64 (dyn.gamma.mul u))
-    rw [abs_sub_comm, abs_mul, abs_of_pos hGamPos] at hT
+    have hM := mul_le_mul_of_nonneg_left huAbsLo hGamNN
     have h1 : (1 / 2 : ℚ) * cAbs - 1 / 10000000000 ≤
-        numerical64 dyn.gamma * |numerical64 u| := by
-      have hM := mul_le_mul_of_nonneg_left huAbsLo (le_of_lt hGamPos)
-      have hG : numerical64 dyn.gamma * (1 / 137438953472 : ℚ) ≤ 1 / 10000000000 := by
-        linarith [hDynB.2.2]
+        |numerical64 dyn.gamma * numerical64 u| := by
+      rw [abs_mul, abs_of_pos hGamPos]
       have hc : cAbs = numerical64 dyn.gamma * |numerical32 (obs32.get b)| := rfl
-      linarith
-    rw [hPreEq.2]; linarith [hGMul.2]
+      linarith only [hM, hGSmall, hc]
+    rw [hPreEq.2]
+    have h2 := q_abs_ge_of_sub hGMul.2 h1
+    linarith only [h2]
   have hPreHi : |numerical64 pre| ≤ cAbs + 1 / 1000000000 := by
-    have hT := abs_sub_abs_le_abs_sub (numerical64 (dyn.gamma.mul u))
-      (numerical64 dyn.gamma * numerical64 u)
-    rw [abs_mul, abs_of_pos hGamPos] at hT
-    have h1 : numerical64 dyn.gamma * |numerical64 u| ≤ cAbs + 1 / 10000000000 := by
-      have hM := mul_le_mul_of_nonneg_left huAbsHi (le_of_lt hGamPos)
-      have hG : numerical64 dyn.gamma * (1 / 137438953472 : ℚ) ≤ 1 / 10000000000 := by
-        linarith [hDynB.2.2]
+    have hM := mul_le_mul_of_nonneg_left huAbsHi hGamNN
+    have h1 : |numerical64 dyn.gamma * numerical64 u| ≤ cAbs + 1 / 10000000000 := by
+      rw [abs_mul, abs_of_pos hGamPos]
       have hc : cAbs = numerical64 dyn.gamma * |numerical32 (obs32.get b)| := rfl
-      linarith
-    rw [hPreEq.2]; linarith [hGMul.2]
-  have hNH := narrow_error_of_abs_le pre hPreEq.1 (by linarith)
+      linarith only [hM, hGSmall, hc]
+    rw [hPreEq.2]
+    have h2 := q_abs_le_of_sub hGMul.2 h1
+    linarith only [h2]
+  have hNH := narrow_error_of_abs_le pre hPreEq.1 (by linarith only [hPreHi, hcAbsHi])
   have hFb : (Acorn.DiagonalRtu.Finite32.orFallback (if isSecond then h2 else h1)
       (Conversion.narrow pre)).value = Conversion.narrow pre := by
     unfold Acorn.DiagonalRtu.Finite32.orFallback; simp only [hNH.1, ↓reduceDIte]
   set h32 := Conversion.narrow pre
   have hhLo : (1 / 2 : ℚ) * cAbs - 1 / 500000 ≤ |numerical32 h32| := by
-    have hT := abs_sub_abs_le_abs_sub (numerical64 pre) (numerical32 h32)
-    rw [abs_sub_comm] at hT; linarith [hNH.2]
+    have h1 := q_abs_ge_of_sub hNH.2 hPreLo; linarith only [h1]
   have hhHi : |numerical32 h32| ≤ cAbs + 1 / 500000 := by
-    have hT := abs_sub_abs_le_abs_sub (numerical32 h32) (numerical64 pre)
-    linarith [hNH.2]
-  have hhHi38 : |numerical32 h32| ≤ 3 / 8 + 1 / 500000 := by linarith
+    have h1 := q_abs_le_of_sub hNH.2 hPreHi; linarith only [h1]
+  have hhHi38 : |numerical32 h32| ≤ 3 / 8 + 1 / 500000 := by linarith only [hhHi, hcAbsHi]
+  have hAbsLeR : |(numerical32 h32 : ℝ)| ≤ 3 / 8 + 1 / 500000 := by
+    rw [← Rat.cast_abs]
+    have h := Rat.cast_le (K := ℝ).mpr hhHi38
+    simpa only [Rat.cast_add, Rat.cast_div, Rat.cast_one, Rat.cast_ofNat] using h
   have hWFin := Conversion.widen_finite h32 hNH.1
   have hWVal := numerical_widen_exact h32 hNH.1
   obtain ⟨hyF, hyLo, hyHi, hyErr⟩ :=
@@ -442,97 +482,54 @@ private theorem rtuUnit_singleToken_bounds {d : Nat} (obs32 : Vector Binary32 d)
       |realTanh (numerical32 h32 : ℝ)| := by
     rw [realTanh_abs_eq]
     have hR := realTanh_lower_ratio |(numerical32 h32 : ℝ)| (abs_nonneg _)
-    have hAbsLe : |(numerical32 h32 : ℝ)| ≤ 3 / 8 + 1 / 500000 := by
-      have h : ((|numerical32 h32| : ℚ) : ℝ) ≤ ((3 / 8 + 1 / 500000 : ℚ) : ℝ) := by
-        exact_mod_cast hhHi38
-      push_cast at h; exact h
     have hDiv : (72 / 100 : ℝ) * |(numerical32 h32 : ℝ)| ≤
         |(numerical32 h32 : ℝ)| / (1 + |(numerical32 h32 : ℝ)|) := by
-      rw [le_div_iff₀ (by linarith [abs_nonneg (numerical32 h32 : ℝ)])]
-      have hM : (72 / 100 : ℝ) * (1 + |(numerical32 h32 : ℝ)|) ≤ 1 := by linarith
+      rw [le_div_iff₀ (by linarith only [abs_nonneg (numerical32 h32 : ℝ)])]
+      have hM : (72 / 100 : ℝ) * (1 + |(numerical32 h32 : ℝ)|) ≤ 1 := by
+        linarith only [hAbsLeR]
       have hM2 := mul_le_mul_of_nonneg_right hM (abs_nonneg (numerical32 h32 : ℝ))
-      linarith
-    linarith
+      linarith only [hM2]
+    exact le_trans hDiv hR
   have hRealHi :
       |realTanh (numerical32 h32 : ℝ)| ≤ (13 / 10 : ℝ) * |(numerical32 h32 : ℝ)| := by
     rw [realTanh_abs_eq]
-    have hAbsLe : |(numerical32 h32 : ℝ)| ≤ 4 / 10 := by
-      have h : ((|numerical32 h32| : ℚ) : ℝ) ≤ ((4 / 10 : ℚ) : ℝ) := by
-        exact_mod_cast (by linarith : |numerical32 h32| ≤ 4 / 10)
-      push_cast at h; exact h
-    exact realTanh_upper_ratio _ (abs_nonneg _) hAbsLe
+    exact realTanh_upper_ratio _ (abs_nonneg _) (le_trans hAbsLeR (by norm_num))
   have hyAbsLo : (72 / 100 : ℚ) * ((1 / 2 : ℚ) * cAbs) - 1 / 100000 ≤ |numerical64 y| := by
-    have hT := abs_sub_abs_le_abs_sub (realTanh (numerical32 h32 : ℝ)) (numerical64 y : ℝ)
-    rw [abs_sub_comm] at hT
-    have hR :
-        ((72 / 100 * (1 / 2 * cAbs) - 1 / 100000 : ℚ) : ℝ) ≤ (|numerical64 y| : ℝ) := by
-      push_cast
-      have hLoR :
-          ((1 / 2 * cAbs - 1 / 500000 : ℚ) : ℝ) ≤ ((|numerical32 h32| : ℚ) : ℝ) := by
-        exact_mod_cast hhLo
-      push_cast at hLoR
-      linarith
-    exact_mod_cast hR
+    have h1 := r_abs_ge_of_sub hyE hRealLo
+    have hLoR : (1 / 2 : ℝ) * (cAbs : ℝ) - 1 / 500000 ≤ |(numerical32 h32 : ℝ)| := by
+      rw [← Rat.cast_abs]
+      have h := Rat.cast_le (K := ℝ).mpr hhLo
+      simpa only [Rat.cast_sub, Rat.cast_mul, Rat.cast_div, Rat.cast_one, Rat.cast_ofNat] using h
+    exact Rat.cast_le (K := ℝ).mp (by
+      rw [Rat.cast_sub, Rat.cast_mul, Rat.cast_mul, Rat.cast_div, Rat.cast_div, Rat.cast_div,
+        Rat.cast_one, Rat.cast_ofNat, Rat.cast_ofNat, Rat.cast_ofNat, Rat.cast_ofNat, Rat.cast_abs]
+      linarith only [h1, hLoR])
   have hyAbsHi : |numerical64 y| ≤ (13 / 10 : ℚ) * cAbs + 1 / 100000 := by
-    have hT := abs_sub_abs_le_abs_sub (numerical64 y : ℝ) (realTanh (numerical32 h32 : ℝ))
-    have hR : (|numerical64 y| : ℝ) ≤ ((13 / 10 * cAbs + 1 / 100000 : ℚ) : ℝ) := by
-      push_cast
-      have hHiR : ((|numerical32 h32| : ℚ) : ℝ) ≤ ((cAbs + 1 / 500000 : ℚ) : ℝ) := by
-        exact_mod_cast hhHi
-      push_cast at hHiR
-      linarith
-    exact_mod_cast hR
-  have hOutN := narrow_error_of_abs_le y hyF (by linarith [abs_le.mpr ⟨hyLo, hyHi⟩])
+    have h1 := r_abs_le_of_sub hyE hRealHi
+    have hHiR : |(numerical32 h32 : ℝ)| ≤ (cAbs : ℝ) + 1 / 500000 := by
+      rw [← Rat.cast_abs]
+      have h := Rat.cast_le (K := ℝ).mpr hhHi
+      simpa only [Rat.cast_add, Rat.cast_div, Rat.cast_one, Rat.cast_ofNat] using h
+    exact Rat.cast_le (K := ℝ).mp (by
+      rw [Rat.cast_add, Rat.cast_mul, Rat.cast_div, Rat.cast_div, Rat.cast_one,
+        Rat.cast_ofNat, Rat.cast_ofNat, Rat.cast_ofNat, Rat.cast_abs]
+      linarith only [h1, hHiR])
+  have hOutN := narrow_error_of_abs_le y hyF (le_trans (abs_le.mpr ⟨hyLo, hyHi⟩) (by norm_num))
   have hOutLo : (72 / 100 : ℚ) * ((1 / 2 : ℚ) * cAbs) - 1 / 50000 ≤
       |numerical32 (Conversion.narrow y)| := by
-    have hT := abs_sub_abs_le_abs_sub (numerical64 y) (numerical32 (Conversion.narrow y))
-    rw [abs_sub_comm] at hT; linarith [hOutN.2]
+    have h1 := q_abs_ge_of_sub hOutN.2 hyAbsLo; linarith only [h1]
   have hOutHi : |numerical32 (Conversion.narrow y)| ≤ (13 / 10 : ℚ) * cAbs + 1 / 50000 := by
-    have hT := abs_sub_abs_le_abs_sub (numerical32 (Conversion.narrow y)) (numerical64 y)
-    linarith [hOutN.2]
+    have h1 := q_abs_le_of_sub hOutN.2 hyAbsHi; linarith only [h1]
   have hOut38 : |numerical32 (Conversion.narrow y)| ≤ 3 / 8 := by
-    have hRealLe : |realTanh (numerical32 h32 : ℝ)| ≤ 3 / 8 - 1 / 400 := by
-      rw [realTanh_abs_eq, realTanh_eq_neg_exp]
-      have hAbsLe : |(numerical32 h32 : ℝ)| ≤ 3 / 8 + 1 / 500000 := by
-        have h : ((|numerical32 h32| : ℚ) : ℝ) ≤ ((3 / 8 + 1 / 500000 : ℚ) : ℝ) := by
-          exact_mod_cast hhHi38
-        push_cast at h; exact h
-      have hHalf : (20 / 21 : ℝ) ≤ Real.exp (-|(numerical32 h32 : ℝ)| / 8) := by
-        linarith [Real.add_one_le_exp (-|(numerical32 h32 : ℝ)| / 8)]
-      have hPow4 : (8227 / 10000 : ℝ) ≤ Real.exp (-|(numerical32 h32 : ℝ)| / 2) := by
-        have hEq4 : Real.exp (-|(numerical32 h32 : ℝ)| / 2) =
-            (Real.exp (-|(numerical32 h32 : ℝ)| / 8)) ^ 4 := by
-          rw [← Real.exp_nat_mul]; ring_nf
-        rw [hEq4]
-        have hP := pow_le_pow_left₀ (by norm_num) hHalf 4
-        linarith [show (8227 / 10000 : ℝ) ≤ (20 / 21 : ℝ) ^ 4 by norm_num]
-      have hPow8 : (6768 / 10000 : ℝ) ≤ Real.exp (-|(numerical32 h32 : ℝ)|) := by
-        have hEq2 : Real.exp (-|(numerical32 h32 : ℝ)|) =
-            (Real.exp (-|(numerical32 h32 : ℝ)| / 2)) ^ 2 := by
-          rw [← Real.exp_nat_mul]; ring_nf
-        rw [hEq2]
-        have hP := pow_le_pow_left₀ (by norm_num) hPow4 2
-        linarith [show (6768 / 10000 : ℝ) ≤ (8227 / 10000 : ℝ) ^ 2 by norm_num]
-      have hPow16 : (458 / 1000 : ℝ) ≤ Real.exp (-(2 * |(numerical32 h32 : ℝ)|)) := by
-        have hEq2 : Real.exp (-(2 * |(numerical32 h32 : ℝ)|)) =
-            (Real.exp (-|(numerical32 h32 : ℝ)|)) ^ 2 := by
-          rw [← Real.exp_nat_mul]; ring_nf
-        rw [hEq2]
-        have hP := pow_le_pow_left₀ (by norm_num) hPow8 2
-        linarith [show (458 / 1000 : ℝ) ≤ (6768 / 10000 : ℝ) ^ 2 by norm_num]
-      have hDen : (0 : ℝ) < 1 + Real.exp (-(2 * |(numerical32 h32 : ℝ)|)) := by
-        linarith [Real.exp_pos (-(2 * |(numerical32 h32 : ℝ)|))]
-      rw [div_le_iff₀ hDen]
-      linarith
-    have hyAbs38 : |numerical64 y| ≤ 3 / 8 - 1 / 600 := by
-      have hT := abs_sub_abs_le_abs_sub (numerical64 y : ℝ) (realTanh (numerical32 h32 : ℝ))
-      have hR : (|numerical64 y| : ℝ) ≤ ((3 / 8 - 1 / 600 : ℚ) : ℝ) := by
-        push_cast; linarith
-      exact_mod_cast hR
-    have hT := abs_sub_abs_le_abs_sub (numerical32 (Conversion.narrow y)) (numerical64 y)
-    linarith [hOutN.2]
+    have hRealLe := realTanh_le_38_of_abs_le hAbsLeR
+    have hyAbs38R := r_abs_le_of_sub hyE hRealLe
+    have hyAbs38 : |numerical64 y| ≤ 3 / 8 - 1 / 600 := Rat.cast_le (K := ℝ).mp (by
+      rw [Rat.cast_sub, Rat.cast_div, Rat.cast_div, Rat.cast_one, Rat.cast_ofNat, Rat.cast_ofNat,
+        Rat.cast_ofNat, Rat.cast_abs]
+      linarith only [hyAbs38R])
+    have h1 := q_abs_le_of_sub hOutN.2 hyAbs38; linarith only [h1]
   dsimp only; rw [hFb]
-  exact ⟨hOutN.1, hOutLo, hOutHi, by linarith, hOut38⟩
+  exact ⟨hOutN.1, hOutLo, hOutHi, by linarith only [hOutLo, hcAbsLo], hOut38⟩
 
 private theorem rtuFeats_singleToken_bounds {maxTokens maxScalars : Nat} (cfg : AgentConfig)
     (seed : UInt64) (hTok : 0 < maxTokens) (word : Features.SensorWord) :
@@ -555,21 +552,19 @@ private theorem rtuFeats_singleToken_bounds {maxTokens maxScalars : Nat} (cfg : 
       (3 / 8 : ℚ) - 1 / 10000 ≤ |numerical32 (obs32.get b)| ∧
       |numerical32 (obs32.get b)| ≤ 1 := by
     have hG : obs32.get b = ((encodeObs cfg obs).get b).value := by
-      unfold obs32 unitScalarVecToBinary32
-      change (Vector.ofFn _)[b.val]'b.isLt = _; rw [Vector.getElem_ofFn]
+      unfold obs32 unitScalarVecToBinary32; rw [vec_get_ofFn]
     rw [hG]
     exact ⟨((encodeObs cfg obs).get b).legal.1, hObsE.1.1, hObsE.1.2⟩
   have hObsZ : ∀ j : Fin cfg.obsDim, j ≠ b → obs32.get j = Binary32.zero := fun j hNe => by
     have hG : obs32.get j = ((encodeObs cfg obs).get j).value := by
-      unfold obs32 unitScalarVecToBinary32
-      change (Vector.ofFn _)[j.val]'j.isLt = _; rw [Vector.getElem_ofFn]
+      unfold obs32 unitScalarVecToBinary32; rw [vec_get_ofFn]
     rw [hG, hObsE.2 j hNe]; rfl
   have hDynB := defaultRtuDyn_gamma_bounds
   set dyn := UnitDynamics.compute NuLogParam.default ThetaLogParam.default
   set cAbs : ℚ := numerical64 dyn.gamma * |numerical32 (obs32.get b)|
-  have hcAbsLo : (3 / 32 : ℚ) - 1 / 10000 ≤ cAbs := by
-    have h1 := mul_le_mul hDynB.2.1 hObsB.2.1 (by norm_num) (by linarith [hDynB.2.1])
-    linarith
+  have hcAbsLo : (3 / 32 : ℚ) - 1 / 10000 ≤ cAbs :=
+    le_trans (by norm_num)
+      (mul_le_mul hDynB.2.1 hObsB.2.1 (by norm_num) (le_trans (by norm_num) hDynB.2.1))
   have hOneOut := fun isSecond h1 h2 hh1 hh2 row hRow =>
     rtuUnit_singleToken_bounds obs32 b hObsB hObsZ isSecond h1 h2 hh1 hh2 row hRow
   have hEach : ∀ j : Fin cfg.rtuFeatureDim,
@@ -640,7 +635,7 @@ private theorem rtuFeats_singleToken_bounds {maxTokens maxScalars : Nat} (cfg : 
   have h0 := hEach ⟨0, cfg.rtuFeatureDimPos⟩
   have hj := hEach j
   change |numerical32 (((encodeAndRtuCosted cfg s0 obs).val.1).get j)| ≤ _
-  linarith [h0.2.1, hj.2.2.1, hcAbsLo]
+  linarith only [h0.2.1, hj.2.2.1, hcAbsLo]
 
 
 

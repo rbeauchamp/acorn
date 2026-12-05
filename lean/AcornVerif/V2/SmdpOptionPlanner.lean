@@ -204,12 +204,13 @@ theorem smdpGammaTauTargetRat_bounds {gamma beta nextGammaTau : ℚ}
   have hLo : 0 ≤ gamma * (1 - beta) * nextGammaTau + gamma * beta :=
     add_nonneg (mul_nonneg (mul_nonneg hG0 h1B) hN0) (mul_nonneg hG0 hB0)
   have hHi : gamma * (1 - beta) * nextGammaTau + gamma * beta ≤ gamma := by
-    have h1 := mul_le_mul_of_nonneg_left hN1 (mul_nonneg hG0 h1B); linarith
+    have h1 := mul_le_mul_of_nonneg_left hN1 (mul_nonneg hG0 h1B); linarith only [h1]
   exact ⟨hLo, hHi, le_trans hHi hGMax, lt_of_le_of_lt (le_trans hHi hGMax) (by norm_num)⟩
 theorem smdpGammaTauTargetRat_term_cont (gamma nextGammaTau : ℚ) :
     smdpGammaTauTargetRat gamma 1 nextGammaTau = gamma ∧
       smdpGammaTauTargetRat gamma 0 nextGammaTau = gamma * nextGammaTau := by
-  unfold smdpGammaTauTargetRat; constructor <;> ring
+  simp only [smdpGammaTauTargetRat, sub_self, mul_zero, zero_mul, zero_add, mul_one, sub_zero,
+    add_zero, and_self]
 theorem smdpGammaTauTargetRat_contraction {gamma beta e1 e2 : ℚ}
     (hG0 : 0 ≤ gamma) (hB0 : 0 ≤ beta) (hB1 : beta ≤ 1) :
     |smdpGammaTauTargetRat gamma beta e1 - smdpGammaTauTargetRat gamma beta e2| =
@@ -219,22 +220,31 @@ theorem smdpGammaTauTargetRat_contraction {gamma beta e1 e2 : ℚ}
   unfold smdpGammaTauTargetRat
   have h1B : 0 ≤ 1 - beta := sub_nonneg.mpr hB1
   have hEq : gamma * (1 - beta) * e1 + gamma * beta - (gamma * (1 - beta) * e2 + gamma * beta) =
-      gamma * (1 - beta) * (e1 - e2) := by ring
+      gamma * (1 - beta) * (e1 - e2) := by rw [add_sub_add_right_eq_sub, ← mul_sub]
   rw [hEq, rat_abs_mul, abs_of_nonneg (mul_nonneg hG0 h1B)]
-  exact ⟨rfl, mul_le_mul_of_nonneg_right (by nlinarith) (abs_nonneg _)⟩
+  have hLe : gamma * (1 - beta) ≤ gamma := by
+    simpa only [mul_one] using mul_le_mul_of_nonneg_left (sub_le_self 1 hB0) hG0
+  exact ⟨rfl, mul_le_mul_of_nonneg_right hLe (abs_nonneg _)⟩
 @[expose] def smdpGammaTauUnrollRat (gamma : ℚ) : Nat → ℚ
   | 0 => smdpGammaTauTargetRat gamma 1 0
   | k + 1 => smdpGammaTauTargetRat gamma 0 (smdpGammaTauUnrollRat gamma k)
 theorem smdpGammaTauUnrollRat_exact (gamma : ℚ) (k : Nat) :
     smdpGammaTauUnrollRat gamma k = gamma ^ (k + 1) := by
   induction k with
-  | zero => simp [smdpGammaTauUnrollRat, smdpGammaTauTargetRat]
-  | succ k ih => simp only [smdpGammaTauUnrollRat, smdpGammaTauTargetRat, ih, pow_succ']; ring
+  | zero =>
+    simp only [smdpGammaTauUnrollRat, smdpGammaTauTargetRat, sub_self, mul_zero, zero_add,
+      mul_one, pow_one]
+  | succ k ih =>
+    simp only [smdpGammaTauUnrollRat, smdpGammaTauTargetRat, ih, sub_zero, mul_one, mul_zero,
+      add_zero, pow_succ']
 theorem smdpGammaTauTargetRat_geometric_fixedPoint {gamma beta : ℚ}
     (hG0 : 0 ≤ gamma) (hG1 : gamma < 1) (hB0 : 0 < beta) (hB1 : beta ≤ 1) :
     let eStar := gamma * beta / (1 - gamma * (1 - beta))
     smdpGammaTauTargetRat gamma beta eStar = eStar ∧ 0 ≤ eStar ∧ eStar ≤ gamma := by
-  have hDenPos : 0 < 1 - gamma * (1 - beta) := by nlinarith
+  have hProdLt : gamma * (1 - beta) < 1 :=
+    lt_of_le_of_lt (by simpa only [mul_one] using
+      mul_le_mul_of_nonneg_left (sub_le_self 1 (le_of_lt hB0)) hG0) hG1
+  have hDenPos : 0 < 1 - gamma * (1 - beta) := sub_pos.mpr hProdLt
   have hDenNe : 1 - gamma * (1 - beta) ≠ 0 := ne_of_gt hDenPos
   dsimp only [smdpGammaTauTargetRat]
   refine ⟨?_, div_nonneg (mul_nonneg hG0 (le_of_lt hB0)) (le_of_lt hDenPos), ?_⟩
@@ -243,16 +253,19 @@ theorem smdpGammaTauTargetRat_geometric_fixedPoint {gamma beta : ℚ}
   · rw [div_le_iff₀ hDenPos]
     have hNonneg : 0 ≤ gamma * (1 - beta) * (1 - gamma) :=
       mul_nonneg (mul_nonneg hG0 (sub_nonneg.mpr hB1)) (sub_nonneg.mpr (le_of_lt hG1))
-    linarith
+    have hDiff : gamma * (1 - gamma * (1 - beta)) - gamma * beta =
+        gamma * (1 - beta) * (1 - gamma) := by ring
+    exact sub_nonneg.mp (hDiff ▸ hNonneg)
 theorem smdpRewardTargetRat_exact {gamma beta r r1 r2 : ℚ}
     (hG0 : 0 ≤ gamma) (hB1 : beta ≤ 1) :
     smdpRewardTargetRat gamma 1 r r1 = r ∧ smdpRewardTargetRat gamma 0 r r1 = r + gamma * r1 ∧
       |smdpRewardTargetRat gamma beta r r1 - smdpRewardTargetRat gamma beta r r2| =
         gamma * (1 - beta) * |r1 - r2| := by
   unfold smdpRewardTargetRat
-  refine ⟨by ring, by ring, ?_⟩
+  refine ⟨by simp only [sub_self, mul_zero, zero_mul, add_zero],
+    by simp only [sub_zero, mul_one], ?_⟩
   have hEq : r + gamma * (1 - beta) * r1 - (r + gamma * (1 - beta) * r2) =
-      gamma * (1 - beta) * (r1 - r2) := by ring
+      gamma * (1 - beta) * (r1 - r2) := by rw [add_sub_add_left_eq_sub, ← mul_sub]
   rw [hEq, rat_abs_mul, abs_of_nonneg (mul_nonneg hG0 (sub_nonneg.mpr hB1))]
 theorem smdpOutcomeCoordTargetRat_exact {gamma beta zNext nextP nextGammaTau : ℚ}
     (hG0 : 0 ≤ gamma) (hB0 : 0 ≤ beta) (hB1 : beta ≤ 1)
@@ -264,7 +277,9 @@ theorem smdpOutcomeCoordTargetRat_exact {gamma beta zNext nextP nextGammaTau : �
       |smdpOutcomeCoordTargetRat gamma beta zNext nextP| ≤
         smdpGammaTauTargetRat gamma beta nextGammaTau := by
   unfold smdpOutcomeCoordTargetRat smdpGammaTauTargetRat
-  refine ⟨by ring, by ring, by ring, ?_⟩
+  refine ⟨by simp only [mul_one, sub_self, mul_zero, zero_mul, add_zero],
+    by simp only [mul_zero, zero_mul, sub_zero, mul_one, zero_add],
+    by rw [mul_one, add_comm], ?_⟩
   have h1B : 0 ≤ 1 - beta := sub_nonneg.mpr hB1
   calc
     |gamma * beta * zNext + gamma * (1 - beta) * nextP|
@@ -275,7 +290,7 @@ theorem smdpOutcomeCoordTargetRat_exact {gamma beta zNext nextP nextGammaTau : �
     _ ≤ gamma * beta * 1 + gamma * (1 - beta) * nextGammaTau :=
       add_le_add (mul_le_mul_of_nonneg_left hZ (mul_nonneg hG0 hB0))
         (mul_le_mul_of_nonneg_left hP (mul_nonneg hG0 h1B))
-    _ = gamma * (1 - beta) * nextGammaTau + gamma * beta := by ring
+    _ = gamma * (1 - beta) * nextGammaTau + gamma * beta := by rw [mul_one, add_comm]
 @[expose] def dotSumRat {d : Nat} (w z : Fin d → ℚ) : ℚ :=
   (List.finRange d).foldl (fun acc i => acc + w i * z i) 0
 @[expose] def linearValueRat {d : Nat} (w : Fin d → ℚ) (b : ℚ) (z : Fin d → ℚ) : ℚ :=
@@ -287,11 +302,10 @@ theorem smdpOutcomeCoordTargetRat_exact {gamma beta zNext nextP nextGammaTau : �
 private theorem foldl_sum_shift {α : Type} (xs : List α) (f : α → ℚ) (init : ℚ) :
     xs.foldl (fun acc x => acc + f x) init = init + xs.foldl (fun acc x => acc + f x) 0 := by
   induction xs generalizing init with
-  | nil => simp
+  | nil => simp only [List.foldl_nil, add_zero]
   | cons hd tl ih =>
     simp only [List.foldl_cons]
-    rw [ih (init + f hd), ih (0 + f hd)]
-    ring
+    rw [ih (init + f hd), ih (0 + f hd), zero_add, add_assoc]
 
 private theorem dotSumRat_linear {d : Nat} (c1 c2 : ℚ) (w z1 z2 : Fin d → ℚ) :
     dotSumRat w (fun i => c1 * z1 i + c2 * z2 i) = c1 * dotSumRat w z1 + c2 * dotSumRat w z2 := by
@@ -302,7 +316,7 @@ private theorem dotSumRat_linear {d : Nat} (c1 c2 : ℚ) (w z1 z2 : Fin d → �
           c2 * xs.foldl (fun acc i => acc + w i * z2 i) 0 from h (List.finRange d)
   intro xs
   induction xs with
-  | nil => simp
+  | nil => simp only [List.foldl_nil, mul_zero, add_zero]
   | cons hd tl ih =>
     simp only [List.foldl_cons]
     rw [foldl_sum_shift tl (fun i => w i * (c1 * z1 i + c2 * z2 i)),
@@ -314,7 +328,7 @@ private theorem dotSumRat_sub_weights {d : Nat} (w1 w2 p : Fin d → ℚ) :
       xs.foldl (fun acc i => acc + w1 i * p i) 0 - xs.foldl (fun acc i => acc + w2 i * p i) 0 =
         xs.foldl (fun acc i => acc + (w1 i - w2 i) * p i) 0 from h (List.finRange d)
   intro xs; induction xs with
-  | nil => simp
+  | nil => simp only [List.foldl_nil, sub_self]
   | cons hd tl ih =>
     simp only [List.foldl_cons]
     rw [foldl_sum_shift tl (fun i => w1 i * p i), foldl_sum_shift tl (fun i => w2 i * p i),
@@ -329,18 +343,19 @@ private theorem dotSumRat_abs_le_gammaTau {d : Nat} (u p : Fin d → ℚ) (gamma
       |xs.foldl (fun acc i => acc + u i * p i) 0| ≤
         gammaTau * xs.foldl (fun acc i => acc + |u i|) 0 from h (List.finRange d)
   intro xs; induction xs with
-  | nil => simp
+  | nil => simp only [List.foldl_nil, abs_zero, mul_zero, le_refl]
   | cons hd tl ih =>
     simp only [List.foldl_cons]
-    rw [foldl_sum_shift tl (fun i => u i * p i), foldl_sum_shift tl (fun i => |u i|)]
+    rw [foldl_sum_shift tl (fun i => u i * p i), foldl_sum_shift tl (fun i => |u i|), zero_add,
+      zero_add]
     calc
-      |0 + u hd * p hd + tl.foldl (fun acc i => acc + u i * p i) 0|
-          ≤ |u hd * p hd| + |tl.foldl (fun acc i => acc + u i * p i) 0| := by
-            simpa using abs_add_le (u hd * p hd) (tl.foldl (fun acc i => acc + u i * p i) 0)
+      |u hd * p hd + tl.foldl (fun acc i => acc + u i * p i) 0|
+          ≤ |u hd * p hd| + |tl.foldl (fun acc i => acc + u i * p i) 0| := abs_add_le _ _
       _ = |u hd| * |p hd| + |tl.foldl (fun acc i => acc + u i * p i) 0| := by rw [rat_abs_mul]
       _ ≤ |u hd| * gammaTau + gammaTau * tl.foldl (fun acc i => acc + |u i|) 0 :=
             add_le_add (mul_le_mul_of_nonneg_left (hP hd) (abs_nonneg _)) ih
-      _ = gammaTau * (0 + |u hd| + tl.foldl (fun acc i => acc + |u i|) 0) := by ring
+      _ = gammaTau * (|u hd| + tl.foldl (fun acc i => acc + |u i|) 0) := by
+            rw [mul_add, mul_comm |u hd| gammaTau]
 structure SmdpOutcomeBranch (d : Nat) where
   prob : ℚ
   duration : Nat
@@ -371,9 +386,10 @@ theorem smdpBellmanTargetRat_eq_expected_linearValue {d : Nat} (gamma : ℚ)
   induction branches with
   | nil =>
     have hZ : dotSumRat w (fun _ => 0) = 0 := by
-      simpa using dotSumRat_linear 0 0 w (fun _ => 0) (fun _ => 0)
-    simp [smdpBellmanTargetRat, expectedOutcomeReward, expectedOutcomeGammaTau,
-      expectedOutcomeLatent, expectedOutcomeBellman, hZ]
+      have hL := dotSumRat_linear 0 0 w (fun _ => 0) (fun _ => 0)
+      simp only [zero_mul, add_zero] at hL; exact hL
+    simp only [smdpBellmanTargetRat, expectedOutcomeReward, expectedOutcomeGammaTau,
+      expectedOutcomeLatent, expectedOutcomeBellman, hZ, mul_zero, add_zero]
   | cons br rest ih =>
     simp only [smdpBellmanTargetRat, expectedOutcomeReward, expectedOutcomeGammaTau,
       expectedOutcomeLatent, expectedOutcomeBellman, linearValueRat] at ih ⊢
@@ -384,14 +400,23 @@ theorem smdpBellmanTargetRat_eq_expected_linearValue {d : Nat} (gamma : ℚ)
           1 * dotSumRat w (expectedOutcomeLatent gamma rest) :=
       dotSumRat_linear (br.prob * gamma ^ br.duration) 1 w br.termLatent
         (expectedOutcomeLatent gamma rest)
-    simp only [one_mul] at hLat; rw [hLat]; linarith
+    simp only [one_mul] at hLat; rw [hLat]
+    have hAdd : br.prob * br.cumReward + expectedOutcomeReward rest +
+        (br.prob * gamma ^ br.duration * dotSumRat w br.termLatent +
+          dotSumRat w (expectedOutcomeLatent gamma rest)) +
+        b * (br.prob * gamma ^ br.duration + expectedOutcomeGammaTau gamma rest) =
+        br.prob * (br.cumReward + gamma ^ br.duration * (dotSumRat w br.termLatent + b)) +
+        (expectedOutcomeReward rest + dotSumRat w (expectedOutcomeLatent gamma rest) +
+          b * expectedOutcomeGammaTau gamma rest) := by ring
+    rw [hAdd, ih]
 theorem smdpBellmanTargetRat_oneStep_reduction {d : Nat} (gamma r : ℚ)
     (w z' : Fin d → ℚ) (b : ℚ) :
     smdpBellmanTargetRat w b r gamma (fun i => gamma * z' i) =
       r + gamma * linearValueRat w b z' := by
   unfold smdpBellmanTargetRat linearValueRat
   have hS := dotSumRat_linear gamma 0 w z' (fun _ => 0)
-  simp only [zero_mul, add_zero] at hS; rw [hS]; ring
+  simp only [zero_mul, add_zero] at hS
+  rw [hS, mul_add, add_assoc, mul_comm b gamma]
 theorem smdpBellmanTargetRat_oneStep_recursion {d : Nat} (gamma beta r rNext gtNext : ℚ)
     (w z' pNext : Fin d → ℚ) (b : ℚ) :
     smdpBellmanTargetRat w b (smdpRewardTargetRat gamma beta r rNext)
@@ -408,7 +433,8 @@ theorem smdpBellmanTargetRat_shift_contraction {d : Nat} (w pOpt : Fin d → ℚ
         smdpBellmanTargetRat w b rOpt gammaTau pOpt| = gammaTau * |c| := by
   unfold smdpBellmanTargetRat
   have hEq : rOpt + dotSumRat w pOpt + (b + c) * gammaTau -
-      (rOpt + dotSumRat w pOpt + b * gammaTau) = gammaTau * c := by ring
+      (rOpt + dotSumRat w pOpt + b * gammaTau) = gammaTau * c := by
+    rw [add_sub_add_left_eq_sub, add_mul, add_sub_cancel_left, mul_comm]
   rw [hEq, rat_abs_mul, abs_of_nonneg hGt]
 theorem smdpBellmanTargetRat_l1_contraction {d : Nat} (w1 w2 pOpt : Fin d → ℚ)
     (b1 b2 rOpt gammaTau : ℚ) (hGt : 0 ≤ gammaTau) (hP : ∀ i : Fin d, |pOpt i| ≤ gammaTau) :
@@ -430,7 +456,7 @@ theorem smdpBellmanTargetRat_l1_contraction {d : Nat} (w1 w2 pOpt : Fin d → �
     _ ≤ gammaTau * (List.finRange d).foldl (fun acc i => acc + |w1 i - w2 i|) 0 +
           |b1 - b2| * gammaTau := add_le_add hDot (le_refl _)
     _ = gammaTau * ((List.finRange d).foldl (fun acc i => acc + |w1 i - w2 i|) 0 + |b1 - b2|) := by
-        ring
+        rw [mul_add, mul_comm |b1 - b2| gammaTau]
 @[expose] def smdpActiveTraceRat (gamma : ℚ) (beta c phi : Nat → ℚ) : Nat → ℚ
   | 0 => phi 0
   | t + 1 => gamma * (1 - beta t) * c (t + 1) * smdpActiveTraceRat gamma beta c phi t + phi (t + 1)
@@ -443,14 +469,17 @@ theorem smdpTraceRat_eq_munosWeightedSum (gamma : ℚ) (beta c phi : Nat → ℚ
       streamingTraceRat gamma (fun j => (1 - beta (j - 1)) * c j) phi n := by
     intro n; induction n with
     | zero => rfl
-    | succ k ih => simp only [smdpActiveTraceRat, streamingTraceRat, ih, Nat.add_sub_cancel]; ring
+    | succ k ih =>
+      simp only [smdpActiveTraceRat, streamingTraceRat, ih, Nat.add_sub_cancel, mul_assoc]
   rw [hRec t, streamingTraceRat_eq_munosEq25]
 theorem smdpTraceRat_termination_and_offPolicy_cut (gamma : ℚ) (beta c phi : Nat → ℚ) (t : Nat) :
     (beta t = 1 → smdpStoredTraceRat gamma beta c phi t = 0 ∧
       smdpActiveTraceRat gamma beta c phi (t + 1) = phi (t + 1)) ∧
     (c (t + 1) = 0 → smdpActiveTraceRat gamma beta c phi (t + 1) = phi (t + 1)) :=
-  ⟨fun hBeta => by simp [smdpStoredTraceRat, smdpActiveTraceRat, hBeta],
-   fun hC => by simp [smdpActiveTraceRat, hC]⟩
+  ⟨fun hBeta => by
+      simp only [smdpStoredTraceRat, smdpActiveTraceRat, hBeta, sub_self, mul_zero, zero_mul,
+        zero_add, and_self],
+   fun hC => by simp only [smdpActiveTraceRat, hC, mul_zero, zero_mul, zero_add]⟩
 
 private theorem binary32_zero_not_less_of_num_zero (x : Binary32)
     (hFin : x.Finite) (hZero : numerical32 x = 0) : Binary32.zero.less x = false := by
@@ -459,24 +488,24 @@ private theorem binary32_not_less_one_of_num_one (x : Binary32)
     (hFin : x.Finite) (hOne : numerical32 x = 1) : x.less .one = false := by
   rw [numerical32_less x .one hFin one32_val.1, one32_val.2, hOne]; decide
 private theorem vector_get_ofFn_eq {α : Type} {n : Nat} (f : Fin n → α) (i : Fin n) :
-    (Vector.ofFn f).get i = f i := by change (Vector.ofFn f)[i.val] = f i; simp
+    (Vector.ofFn f).get i = f i := Vector.getElem_ofFn i.isLt
 private theorem vector_get_mapFinIdx_eq {α β : Type} {n : Nat} (v : Vector α n)
     (f : (idx : Nat) → α → idx < n → β) (i : Fin n) :
-    (v.mapFinIdx f).get i = f i.val (v.get i) i.isLt := by
-  change (v.mapFinIdx f)[i.val] = f i.val v[i.val] i.isLt; simp
+    (v.mapFinIdx f).get i = f i.val (v.get i) i.isLt := Vector.getElem_mapFinIdx i.isLt
 private theorem storeTrace_term (g : StrictDiscount) (b : UnitProb) (t : ModelTrace)
     (h : b.value.less .one = false) : storeTraceAfterTermination g b t = zeroTrace := by
-  simp [storeTraceAfterTermination, h]
+  simp only [storeTraceAfterTermination, h, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
 private theorem storeTrace_zero_gamma (g : StrictDiscount) (b : UnitProb) (t : ModelTrace)
     (h : Binary32.zero.less g.value = false) : storeTraceAfterTermination g b t = zeroTrace := by
-  simp [storeTraceAfterTermination, h]
+  simp only [storeTraceAfterTermination, h, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
 private theorem activateTrace_zero_nontaken (tc : UnitProb) (st : ModelTrace) (f : LatentScalar)
     (h : Binary32.zero.less tc.value = false) : activateTraceEntry tc st f false = zeroTrace := by
-  simp [activateTraceEntry, h]
+  simp only [activateTraceEntry, h, Bool.false_eq_true, ↓reduceIte]
 private theorem safeUpdate_zero (s : UnitProb) (e : Binary64) (w : ModelWeight) :
     safeUpdateWeight64 s e w zeroTrace = w := by
   have hZ : zeroTrace.value.magnitudeEq 0 = true := by decide
-  simp [safeUpdateWeight64, hZ]
+  simp only [safeUpdateWeight64, hZ, ↓reduceIte]
+private theorem b32_zero_not_less_zeroUnit : Binary32.zero.less zeroUnit.value = false := by decide
 
 private theorem applyTd_zeroCoeff_nontaken_noWeightUpdate {d : Nat} (slice : SmdpOptionSlice d)
     (gamma : StrictDiscount) (stepSize termProb : UnitProb) (prevLatent : LatentVec d)
@@ -485,12 +514,39 @@ private theorem applyTd_zeroCoeff_nontaken_noWeightUpdate {d : Nat} (slice : Smd
     next.rewardWeights = slice.rewardWeights ∧ next.rewardBias = slice.rewardBias ∧
       next.gammaTauWeights = slice.gammaTauWeights ∧ next.gammaTauBias = slice.gammaTauBias ∧
       next.outcomeDiag = slice.outcomeDiag ∧ next.outcomeBias = slice.outcomeBias := by
-  have hZ : Binary32.zero.less zeroUnit.value = false := by decide
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> (try ext i hi) <;>
-    simp [SmdpOptionSlice.applyTdCosted, activateSliceTracesCosted, updateSliceScalarHeadCosted,
-      updateSliceOutcomeCosted, activateBiasTrace, CostedWith.bind_val, CostedWith.ofFn_val,
-      CostedWith.op_val, CostedWith.pure_val, Vector.get,
-      activateTrace_zero_nontaken _ _ _ hZ, safeUpdate_zero]
+  have hActVec : ∀ i : Fin d,
+      ((activateSliceTracesCosted slice zeroUnit prevLatent false).val.1).get i = zeroTrace := by
+    intro i
+    simp only [activateSliceTracesCosted, CostedWith.bind_val, CostedWith.ofFn_val,
+      CostedWith.op_val, CostedWith.pure_val, vector_get_ofFn_eq,
+      activateTrace_zero_nontaken _ _ _ b32_zero_not_less_zeroUnit]
+  have hActBias :
+      (activateSliceTracesCosted slice zeroUnit prevLatent false).val.2 = zeroTrace := by
+    simp only [activateSliceTracesCosted, activateBiasTrace, CostedWith.bind_val,
+      CostedWith.ofFn_val, CostedWith.op_val, CostedWith.pure_val,
+      activateTrace_zero_nontaken _ _ _ b32_zero_not_less_zeroUnit]
+  have hHead : ∀ (ws : Vector ModelWeight d) (b : ModelWeight) (delta : Binary64)
+      (tr : Vector ModelTrace d) (hTr : ∀ i : Fin d, tr.get i = zeroTrace),
+      (updateSliceScalarHeadCosted ws b stepSize delta tr zeroTrace).val = (ws, b) := by
+    intro ws b delta tr hTr
+    simp only [updateSliceScalarHeadCosted, CostedWith.bind_val, CostedWith.ofFn_val,
+      CostedWith.op_val, CostedWith.pure_val, safeUpdate_zero]
+    refine Prod.ext (Vector.ext fun i hi => ?_) rfl
+    rw [Vector.getElem_ofFn, hTr ⟨i, hi⟩, safeUpdate_zero]; rfl
+  have hOut : ∀ (tr : Vector ModelTrace d) (hTr : ∀ i : Fin d, tr.get i = zeroTrace),
+      (updateSliceOutcomeCosted slice.outcomeDiag slice.outcomeBias stepSize dL tr zeroTrace).val =
+        (slice.outcomeDiag, slice.outcomeBias) := by
+    intro tr hTr
+    simp only [updateSliceOutcomeCosted, CostedWith.bind_val, CostedWith.ofFn_val,
+      CostedWith.op_val, CostedWith.pure_val]
+    refine Prod.ext (Vector.ext fun i hi => ?_) (Vector.ext fun i hi => ?_)
+    · rw [Vector.getElem_ofFn, hTr ⟨i, hi⟩, safeUpdate_zero]; rfl
+    · rw [Vector.getElem_ofFn, safeUpdate_zero]; rfl
+  dsimp only
+  simp only [SmdpOptionSlice.applyTdCosted, CostedWith.bind_val, CostedWith.op_val, hActBias,
+    hHead slice.rewardWeights slice.rewardBias dR _ hActVec,
+    hHead slice.gammaTauWeights slice.gammaTauBias dG _ hActVec,
+    hOut _ hActVec, and_self]
 
 private theorem smdpOption_store_cuts_all {d actionCount : Nat}
     (optModel : SmdpOptionModel d actionCount) (mode : OffPolicyTraceMode)
@@ -503,7 +559,7 @@ private theorem smdpOption_store_cuts_all {d actionCount : Nat}
       nextPolicyProbs prevLatent nextLatent action reward).val.slices.get a
     (∀ coord : Fin d, updated.trace.get coord = zeroTrace) ∧ updated.biasTrace = zeroTrace := by
   refine ⟨fun coord => ?_, ?_⟩ <;>
-    simp [SmdpOptionModel.updateCosted, SmdpOptionSlice.applyTdCosted, storeSliceTracesCosted,
+    simp only [SmdpOptionModel.updateCosted, SmdpOptionSlice.applyTdCosted, storeSliceTracesCosted,
       CostedWith.bind_val, CostedWith.mapFinIdx_val, CostedWith.ofFn_val, CostedWith.op_val,
       CostedWith.pure_val, vector_get_mapFinIdx_eq, vector_get_ofFn_eq, hCut]
 
@@ -599,21 +655,21 @@ theorem smdpOptionBackup_uses_optionPolicy_expectedPredict {cfg : PlannerConfig}
       (target, state.optionValues.set opt.val
         ((state.optionValues.get opt).updateCosted cfg.planStepSize latent target).val opt.isLt,
         true) := by
-    simp [smdpOptionBackupCosted, CostedWith.dite_val, dite_eq_left hOpt, CostedWith.bind_val,
+    simp only [smdpOptionBackupCosted, CostedWith.dite_val, dite_eq_left hOpt, CostedWith.bind_val,
       CostedWith.op_val, CostedWith.mapSite_val]
   refine ⟨by rw [hRes], by rw [hRes], ?_, fun o hNe => ?_, fun hPop hLat => ?_⟩
-  · rw [hRes]; simp [Vector.get, Fin.cast]
+  · rw [hRes]; exact Vector.getElem_set_self (Nat.mod_lt _ hOpt)
   · have hNeVal : (state.totalBackups.toNat % cfg.model.optionCount) ≠ o.val :=
       fun h => hNe (Fin.ext h.symm)
-    rw [hRes]; simp [Vector.get, Fin.cast, hNeVal]
-  · simp [smdpDynaBackupStep, smdpDynaBackupStepCosted, CostedWith.dite_val, dite_eq_left hPop,
-      CostedWith.bind_val, CostedWith.op_val, hLat]
+    rw [hRes]; exact Vector.getElem_set_ne (hi := Nat.mod_lt _ hOpt) (hj := o.isLt) hNeVal
+  · simp only [smdpDynaBackupStep, smdpDynaBackupStepCosted, CostedWith.dite_val,
+      dite_eq_left hPop, CostedWith.bind_val, CostedWith.op_val, hLat]
 
 theorem smdpDynaBackupStep_unpopulated_noop {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
     (optionPolicy : OptionPolicyFn cfg.model) (hEmpty : state.queries.populatedCount = 0) :
     smdpDynaBackupStep state optionPolicy = state := by
   have hNotPos : ¬ (0 < state.queries.populatedCount) := by omega
-  simp [smdpDynaBackupStep, smdpDynaBackupStepCosted, CostedWith.dite_val,
+  simp only [smdpDynaBackupStep, smdpDynaBackupStepCosted, CostedWith.dite_val,
     dite_eq_right hNotPos, CostedWith.op_val]
 private theorem smdpDynaBackupStep_fields {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
     (optionPolicy : OptionPolicyFn cfg.model) :
@@ -625,11 +681,12 @@ private theorem smdpDynaBackupStep_fields {cfg : PlannerConfig} (state : SmdpPla
           (state.queries.readCursor.val + 1) % state.queries.populatedCount ∧
         (smdpDynaBackupStep state optionPolicy).totalBackups = state.totalBackups + 1) := by
   by_cases hPop : 0 < state.queries.populatedCount
-  · simp [smdpDynaBackupStep, smdpDynaBackupStepCosted, CostedWith.dite_val, dite_eq_left hPop,
-      CostedWith.bind_val, CostedWith.op_val, QuerySet.nextPopulatedQuery]
+  · simp only [smdpDynaBackupStep, smdpDynaBackupStepCosted, CostedWith.dite_val, hPop,
+      ↓reduceDIte, CostedWith.bind_val, CostedWith.op_val, QuerySet.nextPopulatedQuery,
+      true_implies, and_self]
   · refine ⟨?_, ?_, ?_, fun h => absurd h hPop⟩ <;>
-      simp [smdpDynaBackupStep, smdpDynaBackupStepCosted, CostedWith.dite_val, dite_eq_right hPop,
-        CostedWith.op_val]
+      simp only [smdpDynaBackupStep, smdpDynaBackupStepCosted, CostedWith.dite_val,
+        dite_eq_right hPop, CostedWith.op_val]
 private theorem smdpDynaBackupStep_preserves_populatedSatisfies {cfg : PlannerConfig}
     (state : SmdpPlannerState cfg) (optionPolicy : OptionPolicyFn cfg.model)
     (P : LatentQuery cfg.model.latentDim cfg.model.actionCount → Prop)
@@ -638,8 +695,8 @@ private theorem smdpDynaBackupStep_preserves_populatedSatisfies {cfg : PlannerCo
   by_cases hPop : 0 < state.queries.populatedCount
   · have hEq : (smdpDynaBackupStep state optionPolicy).queries =
         (state.queries.nextPopulatedQuery hPop).2.2 := by
-      simp [smdpDynaBackupStep, smdpDynaBackupStepCosted, CostedWith.dite_val, dite_eq_left hPop,
-        CostedWith.bind_val, CostedWith.op_val]
+      simp only [smdpDynaBackupStep, smdpDynaBackupStepCosted, CostedWith.dite_val,
+        dite_eq_left hPop, CostedWith.bind_val, CostedWith.op_val]
     rw [hEq]; exact (state.queries.nextPopulatedQuery_satisfies hPop P hSat).2
   · rw [smdpDynaBackupStep_unpopulated_noop state optionPolicy (by omega)]; exact hSat
 private theorem foldl_smdpBackups_invariants {cfg : PlannerConfig} (items : List Nat)
@@ -656,7 +713,9 @@ private theorem foldl_smdpBackups_invariants {cfg : PlannerConfig} (items : List
       res.1.track = state.track ∧ res.1.smdpOptions = state.smdpOptions ∧
       res.1.queries.populatedCount = state.queries.populatedCount := by
   induction items generalizing state count with
-  | nil => simp
+  | nil =>
+    simp only [List.foldl_nil, List.length_nil, ↓reduceIte, Nat.toUInt64]
+    exact ⟨rfl, trivial, (UInt64.add_zero _).symm, trivial, trivial, trivial⟩
   | cons _ tail ih =>
     simp only [List.foldl_cons, List.length_cons, hPop, ↓reduceIte]
     have hF := smdpDynaBackupStep_fields state optionPolicy
@@ -668,7 +727,8 @@ private theorem foldl_smdpBackups_invariants {cfg : PlannerConfig} (items : List
       by rw [hRest.2.2.2.2.2, hF.1]⟩
     · rw [ite_eq_right (Nat.succ_ne_zero tail.length)]
       cases tail with
-      | nil => simp only [List.length_nil, ↓reduceIte] at hRest; rw [hRest.2.1, hPos.1]; simp
+      | nil =>
+        simp only [List.length_nil, ↓reduceIte] at hRest; rw [hRest.2.1, hPos.1]; rfl
       | cons _ tl =>
         simp only [List.length_cons] at hRest
         rw [ite_eq_right (Nat.succ_ne_zero tl.length)] at hRest
@@ -707,14 +767,15 @@ private theorem runSmdpBackups_eq_foldl {cfg : PlannerConfig} (budget : Nat)
       (fun (acc : SmdpPlannerState cfg × Nat) (_ : Nat) =>
         if 0 < acc.1.queries.populatedCount then (smdpDynaBackupStep acc.1 optionPolicy, acc.2 + 1)
         else acc) (state, 0) := by
-  simp [runSmdpBackups, runSmdpBackupsCosted, CostedWith.bind_val, CostedWith.range_val,
-    CostedWith.foldl_val, CostedWith.dite_val, CostedWith.pure_val, smdpDynaBackupStep]
+  simp only [runSmdpBackups, runSmdpBackupsCosted, CostedWith.bind_val, CostedWith.range_val,
+    CostedWith.foldl_val, CostedWith.dite_val, CostedWith.pure_val, smdpDynaBackupStep,
+    dite_eq_ite]
 private theorem smdpLearnAndPlan_eq_run {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
     (optionPolicy : OptionPolicyFn cfg.model) (input : SmdpTransitionInput cfg.model) :
     smdpLearnAndPlan state optionPolicy input =
       let planned := runSmdpBackups cfg.planBudget (afterSmdpLearn state input) optionPolicy
       (planned.1, ⟨planned.2, .learnCurrent :: List.replicate planned.2 .planBackup⟩) := by
-  simp [smdpLearnAndPlan, smdpLearnAndPlanCosted, afterSmdpLearn, runSmdpBackups,
+  simp only [smdpLearnAndPlan, smdpLearnAndPlanCosted, afterSmdpLearn, runSmdpBackups,
     CostedWith.bind_val, CostedWith.op_val, CostedWith.mapSite_val]
 private theorem afterSmdpLearn_popPos {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
     (input : SmdpTransitionInput cfg.model) :
@@ -737,15 +798,16 @@ private theorem smdpLearnAndPlan_foldl_inv {cfg : PlannerConfig} (state : SmdpPl
     (afterSmdpLearn state input) optionPolicy 0 (afterSmdpLearn_popPos state input)
   have hNe : cfg.planBudget ≠ 0 := Nat.ne_of_gt cfg.planBudgetPos
   simp only [List.length_range, Nat.zero_add, hNe, ↓reduceIte] at hInv
+  have hML : (smdpModelLearnCosted state input).val.queries = state.queries ∧
+      (smdpModelLearnCosted state input).val.totalBackups = state.totalBackups ∧
+      (smdpModelLearnCosted state input).val.track =
+        advanceTrack state.track input.optionTermProbs input.trackEvent := by
+    simp only [smdpModelLearnCosted, CostedWith.bind_val, CostedWith.op_val, and_self]
   refine ⟨hInv.1, by rw [hInv.1], ?_, ?_, ?_, hInv.2.2.2.2.1, ?_⟩
-  · simpa [afterSmdpLearn, smdpModelLearnCosted, CostedWith.bind_val, CostedWith.op_val,
-      QuerySet.push] using hInv.2.1
-  · simpa [afterSmdpLearn, smdpModelLearnCosted, CostedWith.bind_val, CostedWith.op_val] using
-      hInv.2.2.1
-  · simpa [afterSmdpLearn, smdpModelLearnCosted, CostedWith.bind_val, CostedWith.op_val] using
-      hInv.2.2.2.1
-  · simpa [afterSmdpLearn, smdpModelLearnCosted, CostedWith.bind_val, CostedWith.op_val,
-      QuerySet.push] using hInv.2.2.2.2.2
+  · simpa only [afterSmdpLearn, QuerySet.push, hML.1] using hInv.2.1
+  · simpa only [afterSmdpLearn, hML.2.1] using hInv.2.2.1
+  · simpa only [afterSmdpLearn, hML.2.2] using hInv.2.2.2.1
+  · simpa only [afterSmdpLearn, QuerySet.push, hML.1] using hInv.2.2.2.2.2
 theorem smdpLearnAndPlan_updates {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
     (optionPolicy : OptionPolicyFn cfg.model) (input : SmdpTransitionInput cfg.model) :
     (smdpLearnAndPlan state optionPolicy input).2.updates =
@@ -787,7 +849,9 @@ theorem smdpLearnAndPlan_track_legal {cfg : PlannerConfig} (state : SmdpPlannerS
   · intro opt hCur hBeta
     have hNL := binary32_not_less_one_of_num_one _ (input.optionTermProbs.get opt).legal.1 hBeta
     rw [hTrk]
-    rcases hCur with h | h <;> simp [h, advanceTrack, optionMustTerminate, opt.isLt, hNL]
+    rcases hCur with h | h <;>
+      simp only [h, advanceTrack, optionMustTerminate, opt.isLt, ↓reduceDIte, hNL, Bool.not_false,
+        ↓reduceIte]
 theorem smdpLearnAndPlan_option_get {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
     (optionPolicy : OptionPolicyFn cfg.model) (input : SmdpTransitionInput cfg.model)
     (opt : Fin cfg.model.optionCount) :
@@ -797,7 +861,7 @@ theorem smdpLearnAndPlan_option_get {cfg : PlannerConfig} (state : SmdpPlannerSt
         (input.optionTermProbs.get opt) (input.optionNextPolicies.get opt)
         input.prevLatent input.nextLatent input.action input.reward).val := by
   rw [(smdpLearnAndPlan_foldl_inv state optionPolicy input).2.2.2.2.2.1]
-  simp [afterSmdpLearn, smdpModelLearnCosted, CostedWith.bind_val, CostedWith.attach_val,
+  simp only [afterSmdpLearn, smdpModelLearnCosted, CostedWith.bind_val, CostedWith.attach_val,
     CostedWith.mapFinIdx_val, CostedWith.op_val, vector_get_mapFinIdx_eq]
 theorem smdpDynaBackup_samples_only_populated {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
     (optionPolicy : OptionPolicyFn cfg.model) (input : SmdpTransitionInput cfg.model)
@@ -819,7 +883,7 @@ theorem smdpDynaBackup_samples_only_populated {cfg : PlannerConfig} (state : Smd
   rw [smdpLearnAndPlan_eq_run]; dsimp only; rw [runSmdpBackups_eq_foldl]
   apply foldl_smdpBackups_preserves_sat
   have hQ : (smdpModelLearnCosted state input).val.queries = state.queries := by
-    simp [smdpModelLearnCosted, CostedWith.bind_val, CostedWith.op_val]
+    simp only [smdpModelLearnCosted, CostedWith.bind_val, CostedWith.op_val]
   change ((smdpModelLearnCosted state input).val.queries.push cfg.queryCapacityPos
     ⟨input.prevLatent, input.action⟩).PopulatedSatisfies P
   rw [hQ]; exact state.queries.push_populatedSatisfies cfg.queryCapacityPos _ P hSat hCur
@@ -871,7 +935,8 @@ private theorem smdpChooseFold_spec {cfg : PlannerConfig} (state : SmdpPlannerSt
         · rw [ite_eq_left hL] at hStep
           rw [Binary32.less_finite _ _ p.2.legal.1
             ((state.actionValues.get head).evalCosted z).val.legal.1, decide_eq_true_eq] at hL
-          exact Int.le_trans (Int.le_of_lt hL) (ih.2.1 _ hStep)
+          exact Int.le_trans (Int.le_of_lt hL)
+            (ih.2.1 (⟨head, hHead⟩, ((state.actionValues.get head).evalCosted z).val) hStep)
         · rw [ite_eq_right hL] at hStep; exact ih.2.1 p hStep
       · have hStep : nextAcc = some p := by
           dsimp only [nextAcc]; unfold smdpChooseFoldStep
@@ -884,18 +949,20 @@ private theorem smdpChooseFold_spec {cfg : PlannerConfig} (state : SmdpPlannerSt
           rw [CostedWith.dite_val, dite_eq_left ha, CostedWith.bind_val,
             CostedWith.mapSite_val, CostedWith.op_val]
         cases acc with
-        | none => exact ih.2.1 _ hStep
+        | none =>
+          exact ih.2.1 (⟨a, ha⟩, ((state.actionValues.get a).evalCosted z).val) hStep
         | some prev =>
           dsimp only [pickBetterAction] at hStep
           let av := ((state.actionValues.get a).evalCosted z).val.value
           by_cases hL : prev.2.value.less av = true
-          · rw [ite_eq_left hL] at hStep; exact ih.2.1 _ hStep
+          · rw [ite_eq_left hL] at hStep
+            exact ih.2.1 (⟨a, ha⟩, ((state.actionValues.get a).evalCosted z).val) hStep
           · have hF : prev.2.value.less av = false := Bool.eq_false_iff.mpr hL
             rw [ite_eq_right hL] at hStep
             rw [Binary32.less_finite _ _ prev.2.legal.1
               ((state.actionValues.get a).evalCosted z).val.legal.1,
               decide_eq_false_iff_not] at hF
-            exact Int.le_trans (by omega) (ih.2.1 prev hStep)
+            exact Int.le_trans (Int.not_lt.mp hF) (ih.2.1 prev hStep)
       · exact ih.2.2 a hTail ha
 
 theorem smdpChooseAction_legal_and_optimal {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
@@ -968,7 +1035,7 @@ private def smdpOptionModelToWords {d actionCount : Nat}
 private theorem flatMap_sliceToWords_length {d : Nat} (xs : List (SmdpOptionSlice d)) :
     (xs.flatMap sliceToWords).length = xs.length * (5 * d + 3) := by
   induction xs with
-  | nil => simp
+  | nil => simp only [List.flatMap_nil, List.length_nil, Nat.zero_mul]
   | cons hd tl ih =>
     simp only [List.flatMap_cons, List.length_append, (sliceToWords_spec hd).2.1, ih,
       List.length_cons, Nat.add_mul, Nat.one_mul]; omega
@@ -1022,7 +1089,8 @@ private theorem envelope_invalidPayload_of_decode_none {α : Type} (spec : Envel
     simp only [envelopeFormat, admittedEnvelopeHeaderFormat, Checkpoint.Format.filterMap,
       List.append_nil, env]
   rw [hEncEq] at hEnvBytes
-  simp [decodeEnvelopeExact, hEnvBytes, decodeEnvelopePayloadExact, env, hNone, bind, Except.bind]
+  simp only [decodeEnvelopeExact, hEnvBytes, decodeEnvelopePayloadExact, env, hNone, bind,
+    Except.bind, List.isEmpty_nil, ↓reduceIte]
 
 theorem smdpOptionModel_refuses_nonfinite (d actionCount : Nat) (words : List Binary32)
     (hLen : words.length = smdpOptionModelWords d actionCount)
@@ -1063,7 +1131,7 @@ theorem smdpOptionModel_refuses_nonfinite (d actionCount : Nat) (words : List Bi
       (smdpOptionModelEnvelopeSpec d actionCount hFits).maxPayloadBytes := by
     rw [flatMap_b32_length, hLen]; exact Nat.le_refl _
   exact envelope_invalidPayload_of_decode_none (smdpOptionModelEnvelopeSpec d actionCount hFits)
-    (smdpOptionModelFormat d actionCount) _ hPayLen (by simpa using hRaw [])
+    (smdpOptionModelFormat d actionCount) _ hPayLen (by simpa only [List.append_nil] using hRaw [])
 
 theorem smdpOptionModel_refuses_outOfRange_discounts (d actionCount : Nat) :
     (∀ (raw : Binary32) (tail : List UInt8), ¬ strictDiscountRange.Contains raw →
@@ -1083,7 +1151,7 @@ theorem smdpOptionModel_refuses_outOfRange_discounts (d actionCount : Nat) :
   refine ⟨fun raw tail hBad => ?_, fun gamma slices tc gt suffix hGt => ?_⟩
   · have hDec := binary32Codec.roundtrip raw tail
     have hAdm := (Bounded32.admit_refuses strictDiscountRange raw).mpr hBad
-    simp [smdpOptionModelFormat, smdpStrictDiscountFormat, smdpBounded32Format,
+    simp only [smdpOptionModelFormat, smdpStrictDiscountFormat, smdpBounded32Format,
       smdpBinary32Format, Checkpoint.Format.filterMap, Checkpoint.Format.pair,
       Checkpoint.Codec.format, bind, Option.bind, hDec, hAdm]
   · let rawFmt := (smdpBounded32Format strictDiscountRange).pair
@@ -1101,7 +1169,7 @@ theorem smdpOptionModel_refuses_outOfRange_discounts (d actionCount : Nat) :
         ((smdpOptionSliceFormat d).vector actionCount).encode slices ++
         smdpUnitProbFormat.encode tc ++ smdpStrictDiscountFormat.encode gt =
         rawFmt.encode (gamma, (slices, (tc, gt))) := by
-      simp [rawFmt, smdpStrictDiscountFormat, smdpUnitProbFormat,
+      simp only [rawFmt, smdpStrictDiscountFormat, smdpUnitProbFormat,
         Checkpoint.Format.pair, List.append_assoc]
     have hRawNone : ∀ rest : List UInt8,
         (smdpOptionModelFormat d actionCount).decode
@@ -1110,7 +1178,7 @@ theorem smdpOptionModel_refuses_outOfRange_discounts (d actionCount : Nat) :
       have hRaw := hRawBe.exact.lawful (gamma, (slices, (tc, gt))) rest
       simp only [smdpOptionModelFormat, smdpStrictDiscountFormat, smdpUnitProbFormat,
         Checkpoint.Format.filterMap]
-      rw [hRaw]; simp [hGt]
+      rw [hRaw]; simp only [bind, Option.bind, hGt, Bool.true_eq_false, ↓reduceDIte]
     dsimp only; rw [hEncRaw]
     refine ⟨hRawNone suffix, fun hFits => ?_⟩
     have hLen : (rawFmt.encode (gamma, (slices, (tc, gt)))).length ≤
@@ -1118,7 +1186,8 @@ theorem smdpOptionModel_refuses_outOfRange_discounts (d actionCount : Nat) :
       Nat.le_trans (hRawBe.encodedBounded _)
         (Nat.le_of_eq (smdpOptionModelFormat_maxBytes d actionCount))
     exact envelope_invalidPayload_of_decode_none (smdpOptionModelEnvelopeSpec d actionCount hFits)
-      (smdpOptionModelFormat d actionCount) _ hLen (by simpa using hRawNone [])
+      (smdpOptionModelFormat d actionCount) _ hLen
+      (by simpa only [List.append_nil] using hRawNone [])
 
 theorem smdpOptionModelEnvelope_certified (d actionCount : Nat)
     (hFits : smdpOptionModelMaxBytes d actionCount < 2 ^ 32) :
@@ -1191,7 +1260,7 @@ theorem smdpPlanner_refuses_badGamma_and_nonfinite (cfg : PlannerConfig) (raw : 
         · exact hNF hEx.2.1
         · exact hNC hEx.2
         · exact hNV hEx.1.symm
-      simp [hNe]
+      simp only [hNe, ↓reduceIte]
   exact ⟨hRaw, fun hFits hLen =>
     envelope_invalidPayload_of_decode_none (smdpPlannerEnvelopeSpec cfg hFits)
       (smdpPlannerStateFormat cfg) _ hLen hRaw⟩
@@ -1203,7 +1272,7 @@ theorem smdpPlanner_refuses_badGamma_and_nonfinite (cfg : PlannerConfig) (raw : 
 theorem resumeSmdpPlannerState_roundtrip {cfg : PlannerConfig} (state : SmdpPlannerState cfg) :
     resumeSmdpPlannerState state = state := by
   have hRt := (smdpPlannerStateFormat_boundedExact cfg).exact.lawful state []
-  rw [List.append_nil] at hRt; simp [resumeSmdpPlannerState, hRt]
+  rw [List.append_nil] at hRt; simp only [resumeSmdpPlannerState, hRt]
 private def allBytes : List UInt8 := (List.range 256).map UInt8.ofNat
 private theorem mem_allBytes (b : UInt8) : b ∈ allBytes :=
   List.mem_map.mpr ⟨b.toNat, List.mem_range.mpr b.toNat_lt, UInt8.ofNat_toNat⟩
@@ -1220,7 +1289,10 @@ private def byteListsUpTo : Nat → List (List UInt8)
   | n + 1 => byteListsUpTo n ++ byteListsOfLength (n + 1)
 private theorem mem_byteListsUpTo :
     ∀ (n : Nat) (xs : List UInt8), xs.length ≤ n → xs ∈ byteListsUpTo n
-  | 0, xs, h => by cases xs with | nil => exact List.mem_cons_self | cons _ _ => simp at h
+  | 0, xs, h => by
+    cases xs with
+    | nil => exact List.mem_cons_self
+    | cons _ _ => simp only [List.length_cons] at h; omega
   | n + 1, xs, h => by
     unfold byteListsUpTo; rw [List.mem_append]
     by_cases hEq : xs.length = n + 1
@@ -1320,7 +1392,9 @@ theorem coupledSmdpPlannerMasked_meets_oneStream (W : WorldInterface.World) (cfg
       (mkMask m o).val (mkMask m o).property
     have hLen :
         ((smdpLearnAndPlan m optionPolicy (mkInput m o)).2.updates.map toOneStreamUpdate).length =
-        cfg.planBudget + 1 := by rw [smdpLearnAndPlan_updates]; simp
+        cfg.planBudget + 1 := by
+      rw [smdpLearnAndPlan_updates]
+      simp only [List.length_map, List.length_cons, List.length_replicate]
     exact ⟨le_trans (Nat.add_le_add hL hC) (le_max_left _ _),
       le_trans (le_of_eq hLen) (le_max_right _ _)⟩
   · exact Or.inl fun m o => ⟨.stream 0, by
