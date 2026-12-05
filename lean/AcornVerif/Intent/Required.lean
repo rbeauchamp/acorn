@@ -161,6 +161,7 @@ noncomputable def frame2Required : LeanIntent.Required frame2Deliverable where
   comparison := .records Frame2.BlindReading.frame2Blind
     (.separates Frame2.Compare.regretMinEqCutoff frame2_separates_blind)
     (.separates Frame2.Compare.case16ZeroMemBound blind_separates_frame2)
-  additional := [⟨frame2_not_o5_eq_ready⟩, ⟨Frame2.frame2_pairs⟩]
+  additional := [⟨frame2_not_o5_eq_ready⟩, ⟨Frame2.frame2_pairs⟩,
+    ⟨Frame2.selectedOnlyRouterEval_clocked_fail⟩, ⟨Frame2.rulesOutSelectedOnlyRouter_holds⟩]
 
 end AcornVerif.Intent.Required

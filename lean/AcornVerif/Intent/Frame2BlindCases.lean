@@ -2804,7 +2804,7 @@ theorem comp11Combine_legal (t : Nat) (p : Percept echoIface) (acts : Fin 2 → 
 
 def comp11Router : Agent echoIface :=
   uncoupledRouterK (fun (j : Fin 2) => comp11Constituents.agent (j.val == 1))
-    (fun _ => Bool) (fun _ a => a) (fun _ _ => true) comp11Combine comp11Combine_legal
+    (fun _ => Bool) (fun _ a => a) (fun _ _ _ => true) comp11Combine comp11Combine_legal
 
 def case11Task : DetTask echoIface comp11Class comp11Constituents where
   Seed := Bool
@@ -2971,7 +2971,7 @@ theorem c11 : ¬ frame2.Meets case11 := by
   intro hm
   have hBeats := (frame2_meets.mp hm).2.2.2.2.2.1
   have hRout : IsUncoupledRouter comp11Constituents comp11Router :=
-    ⟨2, fun j => j.val == 1, fun _ => Bool, fun _ a => a, fun _ _ => true,
+    ⟨2, fun j => j.val == 1, fun _ => Bool, fun _ a => a, fun _ _ _ => true,
       comp11Combine, comp11Combine_legal, rfl⟩
   obtain ⟨⟨aInit, k1, k2⟩, hfail⟩ := hBeats comp11Router
     (.inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨rfl, hRout⟩)))))))
@@ -3423,7 +3423,7 @@ theorem c13 : ¬ frame2.Meets case13 := by
 private theorem uncoupledRouterK_congr {I : Interface} {k : Nat}
     {f g : Fin k → Agent I} (hfg : ∀ j, f j = g j)
     (ActChan : Fin k → Type) (actProj : (j : Fin k) → I.Act → ActChan j)
-    (stepGate : Fin k → Nat → Bool)
+    (stepGate : Fin k → Nat → Percept I → Bool)
     (combine : Nat → Percept I → ((j : Fin k) → ActChan j) → I.Act)
     (combineLegal : ∀ step p acts, I.legal p.available (combine step p acts)) :
     uncoupledRouterK f ActChan actProj stepGate combine combineLegal =
@@ -3471,14 +3471,14 @@ private theorem not_highProbFactorized_of_beats_routers {I : Interface}
   rintro ⟨RivalSeed, rivalDist, split, JointGoal, hSound, hMeet⟩
   let rawRouter : RivalSeed → Agent I := fun s =>
     uncoupledRouterK (fun j => split.member j s) split.ActChan split.actProj
-      (fun _ _ => true) (fun _ p acts => split.combine p.available acts)
+      (fun _ _ _ => true) (fun _ p acts => split.combine p.available acts)
       (fun _ p acts => split.combineLegal p.available acts)
   refine hNoRouter RivalSeed rivalDist rawRouter ?_ ?_
   · intro s hs
     let mId : Fin split.k → C.Id := fun j => Classical.choose (split.memberConstituent j s hs)
     have hmEq : ∀ j, split.member j s = C.agent (mId j) :=
       fun j => Classical.choose_spec (split.memberConstituent j s hs)
-    exact ⟨split.k, mId, split.ActChan, split.actProj, fun _ _ => true,
+    exact ⟨split.k, mId, split.ActChan, split.actProj, fun _ _ _ => true,
       fun _ p acts => split.combine p.available acts,
       fun _ p acts => split.combineLegal p.available acts,
       uncoupledRouterK_congr hmEq _ _ _ _ _⟩
@@ -4038,6 +4038,9 @@ private theorem comp3Cand_jointTrace (flipAt7 : Bool) (π : Bijection (Bool × B
     simp only [h73, ↓reduceIte, hallDiag7, hoth7]
     cases k1 <;> cases k2 <;> cases flipAt7 <;> simp [π.leftInv]
 
+def isSingletonBool2 (m : NonemptyMask (Bool × Bool)) : Bool :=
+  [(false, false), (false, true), (true, false), (true, true)].countP m.allow == 1
+
 def comp3Const0 : Agent comp3Iface where
   Memory := Option (Fin 3 × (Bool × Bool))
   initial := none
@@ -4045,7 +4048,7 @@ def comp3Const0 : Agent comp3Iface where
     match m with
     | none =>
       let a := pickBool2 p.available
-      (a, some (p.obs, a))
+      (a, if isSingletonBool2 p.available then some (p.obs, a) else none)
     | some (oRef, uRef) =>
       let a :=
         if p.obs == oRef then (if p.available.allow uRef then uRef else pickBool2 p.available)
@@ -4062,9 +4065,6 @@ def comp3Const0 : Agent comp3Iface where
         · simp only [ha, ↓reduceIte]
         · simp only [ha]; exact pickBool2_legal p.available
       · exact pickOtherBool2_legal p.available pair.2
-
-def isSingletonBool2 (m : NonemptyMask (Bool × Bool)) : Bool :=
-  [(false, false), (false, true), (true, false), (true, true)].countP m.allow == 1
 
 def comp3Const1 : Agent comp3Iface where
   Memory := Fin 5 × Fin 3 × (Bool × Bool) × Bool
@@ -4300,15 +4300,9 @@ def case3 : Evaluation where
   harnessStep i A s m := closedLoopStep (comp3Class.world i) A s m
   regime := .highProb comp3Slice
 
-private def c0Equiv (m1 m2 : Option (Fin 3 × (Bool × Bool))) : Prop :=
-  match m1, m2 with
-  | none, none => True
-  | some (o1, u1), some (o2, u2) => (o1 == ⟨1, by decide⟩) = (o2 == ⟨1, by decide⟩) ∧ u1 = u2
-  | _, _ => False
-
 private theorem uncoupledRouterK_cnt {I : Interface} {k : Nat}
     (agents : Fin k → Agent I) (ActChan : Fin k → Type)
-    (actProj : (j : Fin k) → I.Act → ActChan j) (stepGate : Fin k → Nat → Bool)
+    (actProj : (j : Fin k) → I.Act → ActChan j) (stepGate : Fin k → Nat → Percept I → Bool)
     (combine : Nat → Percept I → ((j : Fin k) → ActChan j) → I.Act)
     (combineLegal : ∀ step p acts, I.legal p.available (combine step p acts))
     (W : World I) (s₀ : W.State) (t : Nat) :
@@ -4321,24 +4315,24 @@ private theorem uncoupledRouterK_cnt {I : Interface} {k : Nat}
 
 private theorem uncoupledRouterK_mem_succ {I : Interface} {k : Nat}
     (agents : Fin k → Agent I) (ActChan : Fin k → Type)
-    (actProj : (j : Fin k) → I.Act → ActChan j) (stepGate : Fin k → Nat → Bool)
+    (actProj : (j : Fin k) → I.Act → ActChan j) (stepGate : Fin k → Nat → Percept I → Bool)
     (combine : Nat → Percept I → ((j : Fin k) → ActChan j) → I.Act)
     (combineLegal : ∀ step p acts, I.legal p.available (combine step p acts))
     (W : World I) (s₀ : W.State) (t : Nat) (j : Fin k) :
     (memoryAt W (uncoupledRouterK agents ActChan actProj stepGate combine combineLegal) s₀ (t + 1)).2 j =
-      if stepGate j t then
-        ((agents j).act ((memoryAt W (uncoupledRouterK agents ActChan actProj stepGate combine combineLegal) s₀ t).2 j)
-          (W.percept (stateAt W (uncoupledRouterK agents ActChan actProj stepGate combine combineLegal) s₀ t))).2
+      let p := W.percept (stateAt W (uncoupledRouterK agents ActChan actProj stepGate combine combineLegal) s₀ t)
+      if stepGate j t p then
+        ((agents j).act ((memoryAt W (uncoupledRouterK agents ActChan actProj stepGate combine combineLegal) s₀ t).2 j) p).2
       else (memoryAt W (uncoupledRouterK agents ActChan actProj stepGate combine combineLegal) s₀ t).2 j := by
   have hcnt := uncoupledRouterK_cnt agents ActChan actProj stepGate combine combineLegal W s₀ t
   rw [memoryAt_succ]
-  show (if stepGate j (memoryAt W (uncoupledRouterK agents ActChan actProj stepGate combine combineLegal) s₀ t).1
+  show (if stepGate j (memoryAt W (uncoupledRouterK agents ActChan actProj stepGate combine combineLegal) s₀ t).1 _
       then _ else _) = _
   rw [hcnt]
 
 private theorem uncoupledRouterK_act_eq {I : Interface} {k : Nat}
     (agents : Fin k → Agent I) (ActChan : Fin k → Type)
-    (actProj : (j : Fin k) → I.Act → ActChan j) (stepGate : Fin k → Nat → Bool)
+    (actProj : (j : Fin k) → I.Act → ActChan j) (stepGate : Fin k → Nat → Percept I → Bool)
     (combine : Nat → Percept I → ((j : Fin k) → ActChan j) → I.Act)
     (combineLegal : ∀ step p acts, I.legal p.available (combine step p acts))
     (W : World I) (s₀ : W.State) (t : Nat) :
@@ -4352,66 +4346,16 @@ private theorem uncoupledRouterK_act_eq {I : Interface} {k : Nat}
   show combine (memoryAt W (uncoupledRouterK agents ActChan actProj stepGate combine combineLegal) s₀ t).1 _ _ = _
   rw [hcnt]
 
-private def comp3MemEquiv : (b : Bool) → (comp3Constituents.agent b).Memory →
-    (comp3Constituents.agent b).Memory → Prop
-  | false, m1, m2 => c0Equiv m1 m2
-  | true, m1, m2 => m1 = m2
-
-private theorem comp3MemEquiv_init (b : Bool) :
-    comp3MemEquiv b (comp3Constituents.agent b).initial (comp3Constituents.agent b).initial := by
+private theorem comp3Constituents_mem_invariant_diagMask (b : Bool)
+    (m : (comp3Constituents.agent b).Memory) (p : Percept comp3Iface)
+    (hDiag : p.available = diagMask) :
+    ((comp3Constituents.agent b).act m p).2 = m := by
+  rcases p with ⟨obs, avail, rew, sig⟩
+  dsimp only at hDiag
+  subst hDiag
   cases b
-  · trivial
+  · cases m <;> rfl
   · rfl
-
-private theorem comp3MemEquiv_step (b : Bool)
-    (m1 m2 : (comp3Constituents.agent b).Memory) (p1 p2 : Percept comp3Iface)
-    (heq : comp3MemEquiv b m1 m2)
-    (hp : p1 = p2 ∨ (p1 = ⟨⟨0, by decide⟩, diagMask, 0, ()⟩ ∧ p2 = ⟨⟨2, by decide⟩, diagMask, 0, ()⟩)) :
-    comp3MemEquiv b ((comp3Constituents.agent b).act m1 p1).2
-      ((comp3Constituents.agent b).act m2 p2).2 := by
-  cases b
-  · cases m1 with
-    | none =>
-      cases m2 with
-      | none =>
-        rcases hp with rfl | ⟨rfl, rfl⟩
-        · exact ⟨rfl, rfl⟩
-        · exact ⟨rfl, rfl⟩
-      | some _ => cases heq
-    | some _ =>
-      cases m2 with
-      | none => cases heq
-      | some _ => exact heq
-  · subst heq
-    rcases hp with rfl | ⟨rfl, rfl⟩
-    · rfl
-    · rfl
-
-private theorem comp3MemEquiv_act7 (b : Bool)
-    (m1 m2 : (comp3Constituents.agent b).Memory) (heq : comp3MemEquiv b m1 m2) :
-    ((comp3Constituents.agent b).act m1 ⟨⟨1, by decide⟩, diagMask, 0, ()⟩).1 =
-    ((comp3Constituents.agent b).act m2 ⟨⟨1, by decide⟩, diagMask, 0, ()⟩).1 := by
-  cases b
-  · cases m1 with
-    | none =>
-      cases m2 with
-      | none => rfl
-      | some _ => cases heq
-    | some p1 =>
-      cases m2 with
-      | none => cases heq
-      | some p2 =>
-        rcases p1 with ⟨o1, u1⟩; rcases p2 with ⟨o2, u2⟩
-        obtain ⟨ho, hu⟩ := heq
-        subst hu
-        have hsym : ∀ x : Fin 3, (⟨1, by decide⟩ == x) = (x == ⟨1, by decide⟩) := by decide
-        have hact : ∀ o : Fin 3,
-            ((comp3Constituents.agent false).act (some (o, u1)) ⟨⟨1, by decide⟩, diagMask, 0, ()⟩).1 =
-            if (⟨1, by decide⟩ == o) = true then
-              if diagMask.allow u1 = true then u1 else pickBool2 diagMask
-            else pickOtherBool2 diagMask u1 := fun _ => rfl
-        rw [hact o1, hact o2, hsym o1, hsym o2, ho]
-  · subst heq; rfl
 
 private theorem comp3_router_fails_pair (R : Agent comp3Iface)
     (hRout : IsUncoupledRouter comp3Constituents R) :
@@ -4454,32 +4398,30 @@ private theorem comp3_router_fails_pair (R : Agent comp3Iface)
       dsimp only [W1, W2, comp3World]
       simp [hne]
     have hmemInv : ∀ (j : Fin k) (t : Nat), t ≤ 7 →
-        comp3MemEquiv (member j) ((memoryAt W1 U (0, false) t).2 j) ((memoryAt W2 U (0, false) t).2 j) := by
+        (memoryAt W1 U (0, false) t).2 j = (memoryAt W2 U (0, false) t).2 j := by
       intro j t ht
       induction t with
-      | zero => exact comp3MemEquiv_init (member j)
+      | zero => rfl
       | succ n ih =>
         have hn : n ≤ 7 := Nat.le_of_succ_le ht
         have hprev := ih hn
         rw [uncoupledRouterK_mem_succ, uncoupledRouterK_mem_succ]
-        cases hsg : stepGate j n
-        · simp only [Bool.false_eq_true, ↓reduceIte]; exact hprev
-        · simp only [↓reduceIte]
-          refine comp3MemEquiv_step (member j) _ _ _ _ hprev ?_
-          by_cases h3 : n = 3
-          · subst h3
-            right
-            rw [hstA 3 (by decide), hstB 3 (by decide)]
-            exact ⟨rfl, rfl⟩
-          · exact .inl (hpEq n hn h3)
+        dsimp only
+        by_cases h3 : n = 3
+        · subst h3
+          have hDiag1 : (W1.percept (stateAt W1 U (0, false) 3)).available = diagMask := by
+            rw [hstA 3 (by decide)]; rfl
+          have hDiag2 : (W2.percept (stateAt W2 U (0, false) 3)).available = diagMask := by
+            rw [hstB 3 (by decide)]; rfl
+          rw [comp3Constituents_mem_invariant_diagMask (member j) _ _ hDiag1,
+            comp3Constituents_mem_invariant_diagMask (member j) _ _ hDiag2,
+            ite_self, ite_self, hprev]
+        · rw [hpEq n hn h3, hprev]
     have hActEqAt : ∀ t, t = 7 → actionAt W1 U (0, false) t = actionAt W2 U (0, false) t := by
       intro t ht
       rw [uncoupledRouterK_act_eq, uncoupledRouterK_act_eq, hpEq t (by omega) (by omega)]
-      have hp7 : W2.percept (stateAt W2 U (0, false) t) = ⟨⟨1, by decide⟩, diagMask, 0, ()⟩ := by
-        rw [hstB t (by omega), ht]; rfl
-      rw [hp7]
-      exact congrArg (combine t ⟨⟨1, by decide⟩, diagMask, 0, ()⟩) (funext fun j =>
-        congrArg (actProj j) (comp3MemEquiv_act7 (member j) _ _ (hmemInv j t (by omega))))
+      exact congrArg (combine t (W2.percept (stateAt W2 U (0, false) t))) (funext fun j => by
+        rw [hmemInv j t (by omega)])
     have hActA' : actionAt W1 U (0, false) 7 = diag true := hActA
     have hActB' : actionAt W2 U (0, false) 7 = diag false := hActB
     have hcontra : diag true = diag false := hActA'.symm.trans ((hActEqAt 7 rfl).trans hActB')
@@ -4507,7 +4449,7 @@ theorem comp3WiringCombine_legal (t : Nat) (p : Percept comp3Iface) (acts : Fin 
 
 abbrev comp3WiringRouter : Agent comp3Iface :=
   uncoupledRouterK (fun j : Fin 2 => comp3Constituents.agent (j.val == 1))
-    (fun _ => Bool × Bool) (fun _ a => a) (fun _ _ => true)
+    (fun _ => Bool × Bool) (fun _ a => a) (fun _ _ _ => true)
     comp3WiringCombine comp3WiringCombine_legal
 
 private theorem comp3_rival_fails_pair (R : Agent comp3Iface)
@@ -4592,7 +4534,7 @@ private theorem comp3_rival_fails_pair (R : Agent comp3Iface)
   · obtain ⟨_, pNW, _, rfl⟩ := hNW
     cases pNW
     have hRout : IsUncoupledRouter comp3Constituents comp3WiringRouter :=
-      ⟨2, fun j => j.val == 1, fun _ => Bool × Bool, fun _ a => a, fun _ _ => true,
+      ⟨2, fun j => j.val == 1, fun _ => Bool × Bool, fun _ a => a, fun _ _ _ => true,
         comp3WiringCombine, comp3WiringCombine_legal, rfl⟩
     have hWireEq : ∀ (t : Nat) (p : Percept comp3Iface) (m : comp3Const0.Memory × comp3Const1.Memory),
         (if p.obs == ⟨1, by decide⟩ then (comp3Const1.act m.2 p).1 else (comp3Const0.act m.1 p).1) =

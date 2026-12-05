@@ -114,7 +114,7 @@ def NaiveWiringCoversDistinct {I : Interface} {C : Constituents I}
 def uncoupledRouterK {I : Interface} {k : Nat}
     (agents : Fin k → Agent I) (ActChan : Fin k → Type)
     (actProj : (j : Fin k) → I.Act → ActChan j)
-    (stepGate : Fin k → Nat → Bool)
+    (stepGate : Fin k → Nat → Percept I → Bool)
     (combine : Nat → Percept I → ((j : Fin k) → ActChan j) → I.Act)
     (combineLegal : ∀ step p acts, I.legal p.available (combine step p acts)) : Agent I where
   Memory := Nat × ((j : Fin k) → (agents j).Memory)
@@ -123,13 +123,13 @@ def uncoupledRouterK {I : Interface} {k : Nat}
     (combine mem.1 p (fun j => actProj j ((agents j).act (mem.2 j) p).1),
       (mem.1 + 1,
         fun j =>
-          if stepGate j mem.1 then ((agents j).act (mem.2 j) p).2 else mem.2 j))
+          if stepGate j mem.1 p then ((agents j).act (mem.2 j) p).2 else mem.2 j))
   legal mem p := combineLegal mem.1 p _
 
 def IsUncoupledRouter {I : Interface} (C : Constituents I) (A : Agent I) : Prop :=
   ∃ (k : Nat) (member : Fin k → C.Id) (ActChan : Fin k → Type)
     (actProj : (j : Fin k) → I.Act → ActChan j)
-    (stepGate : Fin k → Nat → Bool)
+    (stepGate : Fin k → Nat → Percept I → Bool)
     (combine : Nat → Percept I → ((j : Fin k) → ActChan j) → I.Act)
     (combineLegal : ∀ step p acts, I.legal p.available (combine step p acts)),
     A = uncoupledRouterK (fun j => C.agent (member j)) ActChan actProj stepGate combine combineLegal

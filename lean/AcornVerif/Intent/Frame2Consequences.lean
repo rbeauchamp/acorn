@@ -597,21 +597,37 @@ theorem compositionalRequiresDistinctConstituents_holds :
     exact ⟨c₁, c₂, hNe⟩
 
 theorem IsUncoupledRouter.experienceFree {I : Interface} {C : Constituents I} {A : Agent I}
-    (hRouter : IsUncoupledRouter C A) (hAll : ∀ c : C.Id, ExperienceFree (C.agent c)) :
+    (hRouter : IsUncoupledRouter C A)
+    (hMemInv : ∀ (c : C.Id) (m : (C.agent c).Memory) (p : Percept I),
+      ((C.agent c).act m p).2 = m) :
     ExperienceFree A := by
   rcases hRouter with ⟨k, member, ActChan, actProj, stepGate, combine, combineLegal, rfl⟩
-  let adv : (j : Fin k) → (C.agent (member j)).Memory → (C.agent (member j)).Memory :=
-    fun j => Classical.choose (hAll (member j))
-  have hAdv : ∀ j m p, ((C.agent (member j)).act m p).2 = adv j m :=
-    fun j => Classical.choose_spec (hAll (member j))
+  refine ⟨fun st => (st.1 + 1, st.2), fun st p => ?_⟩
+  simp only [uncoupledRouterK]
+  congr 1
+  funext j
+  split
+  · exact hMemInv (member j) (st.2 j) p
+  · rfl
+
+theorem uncoupledRouterK_clocked_experienceFree {I : Interface} {k : Nat}
+    (agents : Fin k → Agent I) (ActChan : Fin k → Type)
+    (actProj : (j : Fin k) → I.Act → ActChan j)
+    (stepGate : Fin k → Nat → Bool)
+    (combine : Nat → Percept I → ((j : Fin k) → ActChan j) → I.Act)
+    (combineLegal : ∀ step p acts, I.legal p.available (combine step p acts))
+    (hAll : ∀ j : Fin k, ExperienceFree (agents j)) :
+    ExperienceFree
+      (uncoupledRouterK agents ActChan actProj (fun j step _ => stepGate j step)
+        combine combineLegal) := by
+  let adv : (j : Fin k) → (agents j).Memory → (agents j).Memory :=
+    fun j => Classical.choose (hAll j)
   refine ⟨fun st => (st.1 + 1, fun j => if stepGate j st.1 then adv j (st.2 j) else st.2 j),
     fun st p => ?_⟩
   simp only [uncoupledRouterK]
   congr 1
   funext j
-  split
-  · exact hAdv j (st.2 j) p
-  · rfl
+  rw [Classical.choose_spec (hAll j) (st.2 j) p]
 
 def ChannelSplit.parallelProduct {I : Interface} {family : WorldClass I} {C : Constituents I}
     {Seed : Type} {inSupport : Seed → Prop}
@@ -1383,7 +1399,7 @@ private theorem activeRival_fails_three (scope : Scope) (reqPerc : Bool) (A : Ag
     · exact Or.inl h1
     · exact Or.inr (Or.inl h2)
   · rcases experienceFree_fails_pair
-      (hRouter.experienceFree fun c => constAgent_experienceFree c) with h1 | h2
+      (hRouter.experienceFree fun _ ⟨⟩ _ => rfl) with h1 | h2
     · exact Or.inl h1
     · exact Or.inr (Or.inl h2)
 
@@ -1438,7 +1454,7 @@ theorem base_meets : frame2.Meets base := by
 
 def sampleRouter : Agent boolIface :=
   uncoupledRouterK (k := 1) (fun _ => constAgent false) (fun _ => Bool) (fun _ a => a)
-    (fun _ _ => true) (fun _ _ f => f ⟨0, by decide⟩) (fun _ _ _ => trivial)
+    (fun _ _ _ => true) (fun _ _ f => f ⟨0, by decide⟩) (fun _ _ _ => trivial)
 
 theorem frame2_o2 : O2 frame2 := by
   refine (o2_correct _).mpr ⟨⟨base, fun _ h => nomatch h⟩, fun p hp => ?_⟩
@@ -1450,7 +1466,7 @@ theorem frame2_o2 : O2 frame2 := by
   · exact ⟨⟨base, constAgent false⟩, constAgent_reactive false⟩
   · exact ⟨⟨base, constAgent false⟩, constAgent_runsAsRewardOnly false⟩
   · exact ⟨⟨base, sampleRouter⟩, ⟨1, fun _ => false, fun _ => Bool, fun _ a => a,
-      fun _ _ => true, fun _ _ f => f ⟨0, by decide⟩, fun _ _ _ => trivial, rfl⟩⟩
+      fun _ _ _ => true, fun _ _ f => f ⟨0, by decide⟩, fun _ _ _ => trivial, rfl⟩⟩
 
 theorem frame2_o2Run : O2Run frame2 :=
   (o2Run_correct _).mpr ⟨base, base_meets.1, base_meets.2⟩
@@ -2135,6 +2151,138 @@ def zeroFreezeWindowAllowed : Consequence Evaluation :=
 theorem zeroFreezeWindowAllowed_holds : zeroFreezeWindowAllowed.HoldsOf frame2 :=
   ⟨zeroFreezeBase, zeroFreezeBase_meets, rfl⟩
 
+def oneShotFlipBool : Agent boolIface where
+  Memory := Bool
+  initial := true
+  act m _ := (m, false)
+  legal _ _ := trivial
+
+def statefulConstituents : Constituents boolIface where
+  Id := Bool
+  agent b := if b then oneShotFlipBool else constAgent false
+
+def statefulToggleWiring : NaiveWiring boolIface statefulConstituents where
+  Params := Unit
+  Admissible _ := True
+  members _ := [false, true]
+  wire _ f :=
+    { Memory := Bool × (f false (.head _)).Memory × (f true (.tail _ (.head _))).Memory
+      initial := (false, (f false (.head _)).initial, (f true (.tail _ (.head _))).initial)
+      act m p :=
+        let o0 := (f false (.head _)).act m.2.1 p
+        let o1 := (f true (.tail _ (.head _))).act m.2.2 p
+        (if m.1 then o1.1 else o0.1, (!m.1, o0.2, o1.2))
+      legal _ _ := trivial }
+
+def selectedOnlyRouterEval : Evaluation where
+  iface := boolIface
+  scope := .compositional
+  family := cueClass
+  requirePerceiving := false
+  constituents := statefulConstituents
+  harnessStep i A s m := closedLoopStep (cueClass.world i) A s m
+  regime := .deterministic
+    { Seed := Unit
+      horizon := 3
+      cutoff := 1
+      freezeWindow := 0
+      Goal := fun idx tr => (tr 2).2 = idx.1
+      envelope := cueEnvelope
+      publicSolvers := cuePublicSolvers
+      naiveWiring := statefulToggleWiring
+      candidate := ⟨fun _ => cueLearner, fun _ _ _ => 4⟩ }
+
+def selectedOnlyRoute (step : Nat) (p : Percept boolIface) : Fin 2 :=
+  let rew : Bool := p.reward
+  if (step = 1 ∧ rew = true) ∨ step = 2 then ⟨1, by decide⟩ else ⟨0, by decide⟩
+
+def selectedOnlyRouter : Agent boolIface :=
+  uncoupledRouterK (k := 2)
+    (fun j => statefulConstituents.agent (decide (j.val = 1)))
+    (fun _ => Bool) (fun _ a => a)
+    (fun j step p => decide (selectedOnlyRoute step p = j))
+    (fun step p acts => acts (selectedOnlyRoute step p))
+    (fun _ _ _ => trivial)
+
+theorem selectedOnlyRouter_isUncoupled :
+    IsUncoupledRouter statefulConstituents selectedOnlyRouter :=
+  ⟨2, fun j => decide (j.val = 1), fun _ => Bool, fun _ a => a,
+    fun j step p => decide (selectedOnlyRoute step p = j),
+    fun step p acts => acts (selectedOnlyRoute step p),
+    fun _ _ _ => trivial, rfl⟩
+
+theorem selectedOnlyRouter_solves (idx : Bool × Bool) :
+    (traceOf (cueWorld idx) selectedOnlyRouter (cueClass.start idx) 2).2 = idx.1 := by
+  obtain ⟨arm, flip⟩ := idx
+  cases arm <;> cases flip <;> rfl
+
+theorem selectedOnlyRouterEval_clocked_fail :
+    ∀ (k : Nat) (member : Fin k → statefulConstituents.Id)
+      (ActChan : Fin k → Type) (actProj : (j : Fin k) → boolIface.Act → ActChan j)
+      (clockedGate : Fin k → Nat → Bool)
+      (combine : Nat → Percept boolIface → ((j : Fin k) → ActChan j) → boolIface.Act)
+      (combineLegal : ∀ step p acts, boolIface.legal p.available (combine step p acts)),
+      ∃ idx : cueClass.Index,
+        ¬ ((traceOf (cueWorld idx)
+            (uncoupledRouterK (fun j => statefulConstituents.agent (member j))
+              ActChan actProj (fun j step _ => clockedGate j step) combine combineLegal)
+            (cueClass.start idx) 2).2 = idx.1) := by
+  intro k member ActChan actProj clockedGate combine combineLegal
+  have hAllFree : ∀ j : Fin k, ExperienceFree (statefulConstituents.agent (member j)) := by
+    intro j
+    cases member j
+    · exact ⟨id, fun _ _ => rfl⟩
+    · exact ⟨fun _ => false, fun _ _ => rfl⟩
+  have hFree := uncoupledRouterK_clocked_experienceFree
+    (fun j => statefulConstituents.agent (member j))
+    ActChan actProj clockedGate combine combineLegal hAllFree
+  obtain ⟨adv, hAdv⟩ := hFree
+  let R := uncoupledRouterK (fun j => statefulConstituents.agent (member j))
+    ActChan actProj (fun j step _ => clockedGate j step) combine combineLegal
+  let i0 : cueClass.Index := (false, false)
+  let i1 : cueClass.Index := (true, false)
+  have hMem : ∀ t, memoryAt (cueWorld i0) R (cueClass.start i0) t =
+      memoryAt (cueWorld i1) R (cueClass.start i1) t := by
+    intro t
+    induction t with
+    | zero => rfl
+    | succ t ih =>
+      change (R.act (memoryAt (cueWorld i0) R (cueClass.start i0) t) _).2 =
+        (R.act (memoryAt (cueWorld i1) R (cueClass.start i1) t) _).2
+      rw [hAdv, hAdv, ih]
+  have hAct2 : actionAt (cueWorld i0) R (cueClass.start i0) 2 =
+      actionAt (cueWorld i1) R (cueClass.start i1) 2 := by
+    change (R.act (memoryAt (cueWorld i0) R (cueClass.start i0) 2)
+        ((cueWorld i0).percept (stateAt (cueWorld i0) R (cueClass.start i0) 2))).1 =
+      (R.act (memoryAt (cueWorld i1) R (cueClass.start i1) 2)
+        ((cueWorld i1).percept (stateAt (cueWorld i1) R (cueClass.start i1) 2))).1
+    rw [hMem 2, cueWorld_percept_two i0 R, cueWorld_percept_two i1 R]
+  cases hA : actionAt (cueWorld i0) R (cueClass.start i0) 2
+  · refine ⟨i1, fun hMet => ?_⟩
+    have hT : actionAt (cueWorld i1) R (cueClass.start i1) 2 = true := hMet
+    rw [← hAct2, hA] at hT
+    exact Bool.noConfusion hT
+  · refine ⟨i0, fun hMet => ?_⟩
+    have hF : actionAt (cueWorld i0) R (cueClass.start i0) 2 = false := hMet
+    rw [hA] at hF
+    exact Bool.noConfusion hF
+
+theorem selectedOnlyRouterEval_fails : ¬ frame2.Meets selectedOnlyRouterEval := by
+  intro hm
+  have hBeats := (frame2_meets.mp hm).2.2.2.2.2.1
+  obtain ⟨idx, hFail⟩ := hBeats selectedOnlyRouter
+    (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
+      ⟨rfl, selectedOnlyRouter_isUncoupled⟩)))))))
+  exact hFail (selectedOnlyRouter_solves idx)
+
+def rulesOutSelectedOnlyRouter : Consequence Evaluation :=
+  ⟨"the compositional evaluation selectedOnlyRouterEval, solved by a percept-gated selectedOnly \
+    uncoupled router over stateful experience-free constituents though by no clocked-gate router, \
+    is ruled out", .entailment, fun w => w ≠ selectedOnlyRouterEval⟩
+
+theorem rulesOutSelectedOnlyRouter_holds : rulesOutSelectedOnlyRouter.HoldsOf frame2 :=
+  fun _ hw he => selectedOnlyRouterEval_fails (he ▸ hw)
+
 def frame2Explained : Explanation frame2 where
   shape :=
     { requires := "Nothing of its own: the subject is one Frame-2 evaluation bundling an interface, \
@@ -2261,10 +2409,13 @@ def frame2Explained : Explanation frame2 where
       allows := "Agents observationally equivalent on the class to a reward/signal-only shadow."
       freedom := "How the shadow agent is implemented internally." },
     { requires := "The agent equals an uncoupledRouterK routing actions from finitely many \
-        independently-stepped constituents via clocked step gates and a legal combiner."
+        independently-stepped constituents via clocked or percept-gated step gates (including \
+        selectedOnly constituent pausing) and a legal combiner."
       rulesOut := "Agents that couple constituent memories or do not factor as uncoupledRouterK."
-      allows := "Any clocked and percept-routed uncoupled combination of constituents."
-      freedom := "The number of channels, gating schedule, projections, and legal combiner." }]
+      allows := "Any clocked, percept-routed, or percept-gated (selectedOnly) uncoupled \
+        combination of constituents."
+      freedom := "The number of channels, clocked or percept-gated stepping schedule, projections, \
+        and legal combiner." }]
   restatement := .confirmed (.of "owner")
   consequences := [
     ⟨runIsOuterClosedLoop, runIsOuterClosedLoop_holds,
@@ -2328,6 +2479,14 @@ def frame2Explained : Explanation frame2 where
       { requires := "The compositional evaluation singleChannelEval, whose task factors into a \
           parallel channel over constituents, does not meet the record."
         rulesOut := "That evaluation; base meets the record (base_meets)."
+        allows := "Nothing more."
+        freedom := "Everything except being that evaluation." }, .derived⟩,
+    ⟨rulesOutSelectedOnlyRouter, rulesOutSelectedOnlyRouter_holds,
+      { requires := "The compositional evaluation selectedOnlyRouterEval, solved by a percept-gated \
+          selectedOnly uncoupled router over stateful experience-free constituents though by no \
+          clocked-gate router, does not meet the record."
+        rulesOut := "That evaluation; base with stateless constituents meets the record \
+          (base_meets)."
         allows := "Nothing more."
         freedom := "Everything except being that evaluation." }, .derived⟩,
     ⟨rulesOutObsBiasedLearner, rulesOutObsBiasedLearner_holds,

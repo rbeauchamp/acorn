@@ -511,15 +511,17 @@ private theorem uncoupledRouter_trace_eq {p : PolyInterface} (C : PolyUncomposed
     ∃ B : PolyAgent p, IsPolyConstituentUncoupledRouter C B ∧
       ∀ (W : PolyWorld p) (s₀ : W.State), polyTraceOf W B s₀ = traceOf (ofPolyWorld W) A s₀ := by
   rcases hR with ⟨k, member, ActChan, actProj, stepGate, combine, combineLegal, rfl⟩
+  let stepGate' : Fin k → ℕ → PolyPercept p → Bool :=
+    fun j step perc => stepGate j step (ofPolyPercept perc)
   let combine' : ℕ → PolyPercept p → ((j : Fin k) → ActChan j) → PolyAction p :=
     fun step perc acts => combine step (ofPolyPercept perc) acts
   let combineLegal' : ∀ step perc acts, PolyAction.Legal perc.available (combine' step perc acts) :=
     fun step perc acts => combineLegal step (ofPolyPercept perc) acts
-  let B := uncoupledConstituentRouterPolyK (fun j => C.agent (member j)) ActChan actProj stepGate
+  let B := uncoupledConstituentRouterPolyK (fun j => C.agent (member j)) ActChan actProj stepGate'
     combine' combineLegal'
   let R := uncoupledRouterK (fun j => (ofPolyConstituents C).agent (member j))
     ActChan actProj stepGate combine combineLegal
-  refine ⟨B, ⟨k, member, ActChan, actProj, stepGate, combine', combineLegal', rfl⟩, fun W s₀ => ?_⟩
+  refine ⟨B, ⟨k, member, ActChan, actProj, stepGate', combine', combineLegal', rfl⟩, fun W s₀ => ?_⟩
   have hLoop : ∀ t, PolyKernel.loop W B s₀ t = run (ofPolyWorld W) R s₀ t := by
     intro t
     induction t with
