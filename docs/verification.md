@@ -2492,7 +2492,10 @@ candidate's own manifests or scripts:
   `untrusted-candidate` strictly outside `trusted-acorn`. External public
   repositories require an immutable 40-hex commit SHA and are fetched
   anonymously over HTTPS with `core.symlinks=false`, `core.hooksPath=/dev/null`,
-  no submodules, and an exact post-checkout commit check.
+  `submodule.recurse=false`, disabled Git LFS smudge and process filters
+  (`GIT_LFS_SKIP_SMUDGE=1`, `filter.lfs.smudge=`, `filter.lfs.process=`,
+  and `filter.lfs.required=false`), bounded SIGKILL timeouts on fetch and
+  checkout, and an exact post-checkout commit check.
 - **Source-only staging and discard:** Before any dependency provisioning or
   Lean tool executes, the workflow extracts only regular, non-symlink,
   non-hidden *AcornCandidate* `.lean` files into a clean temporary directory
@@ -2513,7 +2516,7 @@ candidate's own manifests or scripts:
 - **GitHub Actions hardening:** Every action is GitHub-owned and pinned to the
   exact 40-hex commit SHA used in `.github/workflows/verify.yml`, workflow and
   job permissions are capped at `contents: read`, every checkout sets
-  `persist-credentials: false` and `submodules: false`, every job and step sets
+  `persist-credentials: false`, `submodules: false`, and `lfs: false`, every job and step sets
   explicit `timeout-minutes`, zero secrets or caches or registry writes are
   used, and all event and dispatch values enter shell steps strictly through
   environment variables with fail-closed validation (zero expression

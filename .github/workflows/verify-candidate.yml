@@ -24,8 +24,8 @@ name: Verify Candidate
 #     `pull_request_target`, never `push: main`.
 #   - Top-level and job-level `permissions: { contents: read }`.
 #   - Every action is GitHub-owned and pinned by immutable 40-hex commit SHA
-#     matching `.github/workflows/verify.yml`, with `persist-credentials: false`
-#     and `submodules: false`.
+#     matching `.github/workflows/verify.yml`, with `persist-credentials: false`,
+#     `submodules: false`, and `lfs: false`.
 #   - Explicit `timeout-minutes` on every job and step; zero secrets, zero
 #     `actions/cache`, zero GHCR writes.
 #   - Zero untrusted `${{ github.event.* }}` or `${{ inputs.* }}` interpolation
@@ -145,7 +145,7 @@ jobs:
               candidate_ref="$ACORN_PR_HEAD_SHA"
               candidate_subdir=''
               candidate_is_external='false'
-              candidate_mode='pr_templates'
+              candidate_mode='templates'
               ;;
             workflow_dispatch)
               if [[ -z "$INPUT_CANONICAL_REF" || "$INPUT_CANONICAL_REF" == 'main' ]]; then
@@ -190,9 +190,9 @@ jobs:
 
               candidate_subdir=$(validate_subdir "$INPUT_CANDIDATE_SUBDIR")
               if [[ "$candidate_is_external" == 'false' && -z "$candidate_subdir" ]]; then
-                candidate_mode='dispatch_templates'
+                candidate_mode='templates'
               else
-                candidate_mode='dispatch_single'
+                candidate_mode='single'
               fi
               ;;
             *)
@@ -219,6 +219,7 @@ jobs:
           path: trusted-acorn
           persist-credentials: false
           submodules: false
+          lfs: false
           fetch-depth: 0
 
       - name: Check out in-repo candidate revision into isolated sibling directory
@@ -230,6 +231,7 @@ jobs:
           path: untrusted-candidate
           persist-credentials: false
           submodules: false
+          lfs: false
           fetch-depth: 1
 
       - name: Fetch external public candidate commit anonymously into isolated sibling directory
@@ -253,13 +255,23 @@ jobs:
           rm -rf untrusted-candidate
           mkdir -p untrusted-candidate
           export GIT_TERMINAL_PROMPT=0
-          git -C untrusted-candidate -c core.symlinks=false -c core.hooksPath=/dev/null init -q
+          export GIT_LFS_SKIP_SMUDGE=1
+          git_safe_opts=(
+            -c core.symlinks=false
+            -c core.hooksPath=/dev/null
+            -c submodule.recurse=false
+            -c filter.lfs.smudge=
+            -c filter.lfs.process=
+            -c filter.lfs.required=false
+          )
+          git -C untrusted-candidate "${git_safe_opts[@]}" init -q
           timeout --signal=KILL 120s \
-            git -C untrusted-candidate -c core.symlinks=false -c core.hooksPath=/dev/null -c protocol.version=2 \
+            git -C untrusted-candidate "${git_safe_opts[@]}" -c protocol.version=2 \
               fetch --no-tags --depth=1 -- "https://github.com/${CANDIDATE_REPO}.git" "$CANDIDATE_REF"
-          git -C untrusted-candidate -c core.symlinks=false -c core.hooksPath=/dev/null \
-            checkout --detach -q FETCH_HEAD
-          actual_sha=$(git -C untrusted-candidate rev-parse HEAD)
+          timeout --signal=KILL 120s \
+            git -C untrusted-candidate "${git_safe_opts[@]}" \
+              checkout --detach -q FETCH_HEAD
+          actual_sha=$(git -C untrusted-candidate "${git_safe_opts[@]}" rev-parse HEAD)
           if [[ "$actual_sha" != "$CANDIDATE_REF" ]]; then
             echo "::error::Fetched external candidate commit ($actual_sha) does not match pinned SHA ($CANDIDATE_REF)."
             exit 1
@@ -415,53 +427,45 @@ jobs:
 
           staged_count=0
           case "$CANDIDATE_MODE" in
-            pr_templates|dispatch_templates)
+            templates)
               if [[ -L "$untrusted_real/templates" ]]; then
                 echo "::error::Refusing symlinked templates/ directory."
                 exit 1
               fi
-              if [[ -d "$untrusted_real/templates" ]]; then
-                while IFS= read -r -d '' tpl_path; do
-                  tpl_name="${tpl_path##*/}"
-                  if [[ "$tpl_name" == .* ]]; then
-                    echo "::error::Refusing hidden entry under templates/: $tpl_name"
-                    exit 1
-                  fi
-                  if [[ -L "$tpl_path" || ! -d "$tpl_path" ]]; then
-                    echo "::error::Refusing non-directory entry directly under templates/: $tpl_name"
-                    exit 1
-                  fi
-                  if [[ ! "$tpl_name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
-                    echo "::error::Invalid template directory name: $tpl_name"
-                    exit 1
-                  fi
-                  cand_root=''
-                  rc=0
-                  cand_root=$(resolve_candidate_root "$tpl_path") || rc=$?
-                  if [[ "$rc" != 0 || -z "$cand_root" ]]; then
-                    echo "::error::Template '$tpl_name' has no valid AcornCandidate source root."
-                    exit 1
-                  fi
-                  stage_one_candidate "templates/$tpl_name" "$cand_root"
-                  staged_count=$((staged_count + 1))
-                done < <(find "$untrusted_real/templates" -mindepth 1 -maxdepth 1 -print0 | LC_ALL=C sort -z)
-                if (( staged_count == 0 )); then
-                  echo "::error::templates/ exists in candidate checkout but contains zero candidate packages."
+              if [[ ! -d "$untrusted_real/templates" ]]; then
+                echo "::error::templates/ directory does not exist in candidate checkout."
+                exit 1
+              fi
+              while IFS= read -r -d '' tpl_path; do
+                tpl_name="${tpl_path##*/}"
+                if [[ "$tpl_name" == .* ]]; then
+                  echo "::error::Refusing hidden entry under templates/: $tpl_name"
                   exit 1
                 fi
-              else
-                if [[ "$CANDIDATE_MODE" == 'dispatch_templates' ]]; then
-                  echo "::error::No candidate_subdir specified and templates/ does not exist in candidate revision."
+                if [[ -L "$tpl_path" || ! -d "$tpl_path" ]]; then
+                  echo "::error::Refusing non-directory entry directly under templates/: $tpl_name"
                   exit 1
                 fi
-                if [[ -d "$trusted_real/templates" ]]; then
-                  echo "::error::Canonical main has templates/ but pull request removed templates/."
+                if [[ ! "$tpl_name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+                  echo "::error::Invalid template directory name: $tpl_name"
                   exit 1
                 fi
-                echo "::notice::No templates/ directory exists on canonical main or this pull request yet; running canonical harness admission only."
+                cand_root=''
+                rc=0
+                cand_root=$(resolve_candidate_root "$tpl_path") || rc=$?
+                if [[ "$rc" != 0 || -z "$cand_root" ]]; then
+                  echo "::error::Template '$tpl_name' has no valid AcornCandidate source root."
+                  exit 1
+                fi
+                stage_one_candidate "templates/$tpl_name" "$cand_root"
+                staged_count=$((staged_count + 1))
+              done < <(find "$untrusted_real/templates" -mindepth 1 -maxdepth 1 -print0 | LC_ALL=C sort -z)
+              if (( staged_count == 0 )); then
+                echo "::error::templates/ exists in candidate checkout but contains zero candidate packages."
+                exit 1
               fi
               ;;
-            dispatch_single)
+            single)
               target_dir="$untrusted_real"
               label='candidate'
               if [[ -n "$CANDIDATE_SUBDIR" ]]; then
@@ -497,12 +501,16 @@ jobs:
               ;;
           esac
 
+          if (( staged_count == 0 )); then
+            echo "::error::Expected at least one staged candidate package, got 0."
+            exit 1
+          fi
+
           # Discard the entire untrusted checkout before running any provisioning or Lean tool.
           rm -rf untrusted-candidate
 
           {
             echo "canonical_sha=$canonical_sha"
-            echo "staged_count=$staged_count"
             echo "manifest_file=$manifest_file"
           } >> "$GITHUB_OUTPUT"
 
@@ -532,23 +540,7 @@ jobs:
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
           exit "$status"
 
-      - name: Verify canonical harness admission when no candidate templates exist yet
-        if: steps.stage.outputs.staged_count == '0'
-        timeout-minutes: 2
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd trusted-acorn
-          ./scripts/tracked-files.sh admit-file --clean . \
-            scripts/tracked-files.sh scripts/verify-candidate.sh scripts/regula.sh \
-            lean/lakefile.lean lean/lake-manifest.json lean/lean-toolchain
-          ./scripts/verify-candidate.sh --help
-          cat <<'EOF' >> "$GITHUB_STEP_SUMMARY"
-          Canonical harness admission passed (`staged_count=0`, no `templates/` present on canonical `main` or PR head).
-          EOF
-
       - name: Provision pinned elan, dependencies, and verified main-base artifacts
-        if: steps.stage.outputs.staged_count != '0'
         timeout-minutes: 12
         shell: bash
         env:
@@ -672,7 +664,6 @@ jobs:
           exec ./scripts/gate.sh provision
 
       - name: Run Trusted Verifier Inversion against staged candidates
-        if: steps.stage.outputs.staged_count != '0'
         timeout-minutes: 15
         shell: bash
         env:
