@@ -876,7 +876,7 @@ constructor/closure/box counts lacking exact `.m_rc = 0` compile-time
 `static const` object correspondence), classifies every executing module into a
 closed package bucket (`ExecPackageBucket`, delegating to
 `AcornModuleInventory.moduleTier?`, explicitly routing *AcornCandidate*,
-*Acorn.Candidate*, and *Entry.Candidate* namespaces to `.candidateExec`, and
+*Acorn.Candidate*, *AcornAgentV2*, and *Entry.Candidate* namespaces to `.candidateExec`, and
 failing closed on unknown or missing package owners) with per-package CPU and
 heap ceilings (`PackageBudget`), enforces zero `.extern` in executing modules,
 closed pure-C runtime (including `pureOnly = true` on all `.candidateExec`
@@ -2588,8 +2588,10 @@ releases exclusively over Acorn's public binary wire protocol:
   `AcornBoundaryAudit.wireSandboxOwner`, only
   `AcornBoundaryAudit.wireMonadIoNames` inside
   `AcornBoundaryAudit.wireForeverOwner`, and zero restricted capabilities in
-  `AcornBoundaryAudit.learned` and `AcornBoundaryAudit.worldIndependent`
-  modules (backed by universal closed-allowlist theorems over `Lean.Name`),
+  `AcornBoundaryAudit.learned`, `AcornBoundaryAudit.worldIndependent`, and
+  `AcornBoundaryAudit.isCandidateModule` (including
+  `AcornBoundaryAudit.isAgentV2Module` / *AcornAgentV2*) modules (backed by
+  universal closed-allowlist theorems over `Lean.Name`),
   while `AcornOwnership.entryUses` verifies compiled IR execution closure from
   `Entry.WireAgent` through `Acorn.Wire.Session.step`,
   `Acorn.Handcrafted.Agent.act`, `Acorn.V2.Agent.v2WireFactory`,
