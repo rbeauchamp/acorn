@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 520" width="680" height="520" role="img" aria-label="OAK ARCHITECTURE LOOP">
+  <title>OAK ARCHITECTURE LOOP</title>
+  <defs>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="rgba(15,23,42,0.065)"/>
+    </pattern>
+  </defs>
+  <rect x="1.2" y="1.2" width="677.6" height="517.6" rx="16" fill="#FAFCFB" stroke="#CBD5E1" stroke-width="2"/>
+  <rect x="2.5" y="2.5" width="675" height="515" rx="15" fill="url(#dots)"/>
+  <text x="30" y="37" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="14.5" font-weight="700" letter-spacing="1.1" fill="#334155">OAK ARCHITECTURE LOOP</text>
+  <rect x="438" y="16" width="214" height="32" rx="9" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.8"/>
+  <text x="545.0" y="36.5" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="14" font-weight="700" fill="#1E40AF">&#x22A2; Formalized in Lean 4</text>
+  <g transform="translate(32, 56)">
+    <defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="6.8" markerHeight="6.8" orient="auto-start-reverse">
+        <path d="M 1 1.2 L 8.8 5 L 1 8.8 z" fill="#475569"/>
+      </marker>
+      <marker id="arr-acc" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="7.0" markerHeight="7.0" orient="auto-start-reverse">
+        <path d="M 1 1.2 L 8.8 5 L 1 8.8 z" fill="#166534"/>
+      </marker>
+      <marker id="arr-dash" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="6.8" markerHeight="6.8" orient="auto-start-reverse">
+        <path d="M 1 1.2 L 8.8 5 L 1 8.8 z" fill="#0F766E"/>
+      </marker>
+    </defs>
+
+    <!-- Edges (planar, bold, zero crossings) -->
+    <path d="M 94 202 L 94 90 Q 94 74 110 74 L 210 74" fill="none" stroke="#166534" stroke-width="3.2" marker-end="url(#arr-acc)"/>
+    <text x="78" y="136" text-anchor="end" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="15.5" font-weight="700" fill="#166534">o&#x209C;, r&#x209C;</text>
+
+    <path d="M 314 112 L 314 180" fill="none" stroke="#475569" stroke-width="2.9" marker-end="url(#arr)"/>
+    <text x="326" y="152" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#334155">pose</text>
+
+    <path d="M 314 256 L 314 326" fill="none" stroke="#475569" stroke-width="2.9" marker-end="url(#arr)"/>
+    <text x="326" y="296" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="14" font-weight="600" fill="#334155">solve</text>
+
+    <path d="M 240 112 L 240 144 Q 240 156 228 156 L 212 156 Q 200 156 200 168 L 200 342 Q 200 356 214 356 L 218 356" fill="none" stroke="#475569" stroke-width="2.4" opacity="0.82" marker-end="url(#arr)"/>
+
+    <path d="M 408 82 L 522 82 Q 538 82 538 98 L 538 326" fill="none" stroke="#475569" stroke-width="2.7" marker-end="url(#arr)"/>
+    <text x="526" y="206" text-anchor="end" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="13.5" font-weight="600" fill="#334155">features</text>
+
+    <path d="M 412 356 L 458 356" fill="none" stroke="#475569" stroke-width="2.9" marker-end="url(#arr)"/>
+    <text x="435" y="344" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#334155">model</text>
+
+    <path d="M 458 390 L 412 390" fill="none" stroke="#166534" stroke-width="3.6" marker-end="url(#arr-acc)"/>
+    <text x="435" y="414" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="14.5" font-weight="800" fill="#166534">plan</text>
+
+    <path d="M 218 378 L 110 378 Q 94 378 94 362 L 94 294" fill="none" stroke="#166534" stroke-width="3.2" marker-end="url(#arr-acc)"/>
+    <text x="78" y="348" text-anchor="end" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="15.5" font-weight="700" fill="#166534">a&#x209C;</text>
+
+    <path d="M 572 328 L 572 44 Q 572 26 554 26 L 332 26 Q 314 26 314 38 L 314 40" fill="none" stroke="#0F766E" stroke-width="2.8" stroke-dasharray="8 6" marker-end="url(#arr-dash)"/>
+    <text x="444" y="18" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="13.5" font-weight="700" fill="#0F766E">utility feedback (open frontier)</text>
+
+    <!-- 5 Canonical OaK Nodes -->
+    <rect x="14" y="208" width="160" height="80" rx="14" fill="#F1F5F9" stroke="#64748B" stroke-width="2.4"/>
+    <text x="94" y="243" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18.5" font-weight="750" fill="#0F172A">Big World</text>
+    <text x="94" y="267" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="13.5" font-weight="600" fill="#334155">Experience</text>
+
+    <rect x="218" y="44" width="190" height="68" rx="14" fill="#FFFFFF" stroke="#64748B" stroke-width="2.4"/>
+    <text x="313" y="74" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18.5" font-weight="750" fill="#0F172A">State Features</text>
+    <text x="313" y="96" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#334155">Perception (FC)</text>
+
+    <rect x="224" y="186" width="180" height="70" rx="14" fill="#FFFFFF" stroke="#64748B" stroke-width="2.4"/>
+    <text x="314" y="217" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18.5" font-weight="750" fill="#0F172A">Subproblems</text>
+    <text x="314" y="239" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#334155">Feature Control</text>
+
+    <rect x="220" y="332" width="190" height="80" rx="14" fill="#DCFCE7" stroke="#16A34A" stroke-width="2.8"/>
+    <text x="315" y="366" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18.5" font-weight="800" fill="#052E16">Options &amp; Values</text>
+    <text x="315" y="390" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="13.5" font-weight="650" fill="#166534">Policies &#x03C0;, &#x03B3;, GVFs</text>
+
+    <rect x="464" y="332" width="144" height="80" rx="14" fill="#FFFFFF" stroke="#64748B" stroke-width="2.4"/>
+    <text x="536" y="366" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18.5" font-weight="750" fill="#0F172A">Models</text>
+    <text x="536" y="390" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#334155">Option Dynamics</text>
+
+    <text x="310" y="446" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="13.5" font-weight="600" fill="#334155">perceive &#x2192; pose &#x2192; solve &#x2192; model &#x2192; plan &#x2192; act</text>
+  </g>
+</svg>

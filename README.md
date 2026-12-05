@@ -10,6 +10,21 @@ stated classes of big worlds ([mission contract](docs/mission-contract.md)),
 guided by the [Alberta Plan](https://arxiv.org/abs/2208.11173v3) and Rich Sutton's
 Options and Knowledge (OaK) architecture.
 
+<figure>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/oak-loop-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/oak-loop-light.svg">
+    <img alt="Acorn OaK architecture loop: Big World experience sends observations and rewards to State Features, which feed Subproblems, Options and Values, and Models, with Planning from Models back to Options and Values, actions returning to the Big World, and a dashed utility feedback arc representing the open feature-curation frontier." src="docs/assets/oak-loop-light.svg" width="680" height="520">
+  </picture>
+</p>
+<figcaption>
+
+*The five-box OaK loop formalized in Lean 4 ([`Oak`](packages/acorn-contracts-verif/AcornContractsVerif/Oak.lean); [the OaK picture](docs/design.md#the-oak-picture-and-the-executed-agent)). Solid arrows depict the formalized interface steps (`perceive` -> `pose` -> `solve` -> `model` -> `plan` -> `act`); the dashed utility-feedback arc marks the open continual feature-curation frontier ([frontier](docs/frontier.md)).*
+
+</figcaption>
+</figure>
+
 - **Explore live today:** Run `./scripts/start.sh` to watch an agent explore a
   1024 × 1024 tile world across a 13-goal curriculum using the `ranked`
   *research profile* (a named bundle of agent mechanisms—pairing hierarchical
