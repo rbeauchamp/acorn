@@ -5,21 +5,18 @@ public import AcornContracts.Rng
 public import AcornContracts.Word
 public import AcornVerif.CurrentExplorer
 public import AcornVerif.CurrentTemporal
-public import AcornVerif.Resource.ControlWork
 public import AcornVerif.TemporalSupport
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.Polynomial.Div
 public import Mathlib.Algebra.Polynomial.Monic
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.Fintype.Card
-public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.Nat.Prime.Basic
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.GroupTheory.OrderOfElement
 public import Mathlib.NumberTheory.LucasPrimality
 public import Mathlib.RingTheory.AdjoinRoot
 public import Mathlib.Tactic.NormNum.Prime
-public import Mathlib.Tactic.Ring
 
 @[expose] public section
 
@@ -168,27 +165,23 @@ private def checkTree (g : Nat) : FactorTree → Bool
   | .leaf q => (g != 1) && (q != 3 || polyPow g 3 == 1)
   | .node l r => checkTree (polyPow g r.prod) l && checkTree (polyPow g l.prod) r
 
-set_option maxRecDepth 8192 in
 private theorem spread16_basis_all :
     (List.range 256).all (fun i => spread16 (1 <<< i) == 1 <<< (16 * i)) = true := by
-  decide
+  decide +kernel
 
-set_option maxRecDepth 8192 in
 private theorem compress16_basis_all :
     (List.range 512).all (fun k => compress16 (1 <<< (16 * k)) == 1 <<< k) = true := by
-  decide
+  decide +kernel
 
 private theorem barrett_rem_bound :
     ((clMul barrettQ0 pLow ^^^ (barrettQ0 <<< 256)) ^^^ (1 <<< 511)) < 2 ^ 256 := by
-  decide
+  decide +kernel
 
-set_option maxRecDepth 8192 in
-private theorem charpoly_check : evalPoly pLow = iterStep 256 1 := by decide
+private theorem charpoly_check : evalPoly pLow = iterStep 256 1 := by decide +kernel
 
-set_option maxRecDepth 32768 in
-private theorem tree_check : checkTree 2 factorTree256 = true := by decide
+private theorem tree_check : checkTree 2 factorTree256 = true := by decide +kernel
 
-private theorem factorTree256_prod : factorTree256.prod = 2 ^ 256 - 1 := by decide
+private theorem factorTree256_prod : factorTree256.prod = 2 ^ 256 - 1 := by decide +kernel
 
 private theorem factorTree_prod_eq_toList_prod : ∀ t : FactorTree, t.prod = t.toList.prod
   | .leaf _ => by simp [FactorTree.prod, FactorTree.toList]
@@ -1288,95 +1281,95 @@ private theorem prime_449 : Nat.Prime 449 := by norm_num
 private theorem prime_641 : Nat.Prime 641 := by norm_num
 private theorem prime_727 : Nat.Prime 727 := by norm_num
 private theorem prime_823 : Nat.Prime 823 := by norm_num
-set_option maxRecDepth 8192 in
 private theorem prime_1783 : Nat.Prime 1783 := by
   refine prime_of_lucas 1783 10
     [(2, 1), (3, 4), (11, 1)]
-    (by decide) (by decide) (by decide) (fun pq hpq => ?_) (by decide) (by decide)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
   rcases hpq with h0 | h1 | h2
   · rw [h0]; exact prime_2
   · rw [h1]; exact prime_3
   · rw [h2]; exact prime_11
 
-set_option maxRecDepth 8192 in
 private theorem prime_2203 : Nat.Prime 2203 := by
   refine prime_of_lucas 2203 5
     [(2, 1), (3, 1), (367, 1)]
-    (by decide) (by decide) (by decide) (fun pq hpq => ?_) (by decide) (by decide)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
   rcases hpq with h0 | h1 | h2
   · rw [h0]; exact prime_2
   · rw [h1]; exact prime_3
   · rw [h2]; exact prime_367
 
-set_option maxRecDepth 8192 in
 private theorem prime_12497 : Nat.Prime 12497 := by
   refine prime_of_lucas 12497 3
     [(2, 4), (11, 1), (71, 1)]
-    (by decide) (by decide) (by decide) (fun pq hpq => ?_) (by decide) (by decide)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
   rcases hpq with h0 | h1 | h2
   · rw [h0]; exact prime_2
   · rw [h1]; exact prime_11
   · rw [h2]; exact prime_71
 
-set_option maxRecDepth 8192 in
 private theorem prime_16657 : Nat.Prime 16657 := by
   refine prime_of_lucas 16657 5
     [(2, 4), (3, 1), (347, 1)]
-    (by decide) (by decide) (by decide) (fun pq hpq => ?_) (by decide) (by decide)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
   rcases hpq with h0 | h1 | h2
   · rw [h0]; exact prime_2
   · rw [h1]; exact prime_3
   · rw [h2]; exact prime_347
 
-set_option maxRecDepth 8192 in
 private theorem prime_17449 : Nat.Prime 17449 := by
   refine prime_of_lucas 17449 14
     [(2, 3), (3, 1), (727, 1)]
-    (by decide) (by decide) (by decide) (fun pq hpq => ?_) (by decide) (by decide)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
   rcases hpq with h0 | h1 | h2
   · rw [h0]; exact prime_2
   · rw [h1]; exact prime_3
   · rw [h2]; exact prime_727
 
-set_option maxRecDepth 8192 in
 private theorem prime_52673 : Nat.Prime 52673 := by
   refine prime_of_lucas 52673 3
     [(2, 6), (823, 1)]
-    (by decide) (by decide) (by decide) (fun pq hpq => ?_) (by decide) (by decide)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
   rcases hpq with h0 | h1
   · rw [h0]; exact prime_2
   · rw [h1]; exact prime_823
 
-set_option maxRecDepth 8192 in
 private theorem prime_65537 : Nat.Prime 65537 := by
   refine prime_of_lucas 65537 3
     [(2, 16)]
-    (by decide) (by decide) (by decide) (fun pq hpq => ?_) (by decide) (by decide)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
   rw [hpq]; exact prime_2
 
-set_option maxRecDepth 8192 in
 private theorem prime_166571 : Nat.Prime 166571 := by
   refine prime_of_lucas 166571 2
     [(2, 1), (5, 1), (16657, 1)]
-    (by decide) (by decide) (by decide) (fun pq hpq => ?_) (by decide) (by decide)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
   rcases hpq with h0 | h1 | h2
   · rw [h0]; exact prime_2
   · rw [h1]; exact prime_5
   · rw [h2]; exact prime_16657
 
-set_option maxRecDepth 8192 in
 private theorem prime_274177 : Nat.Prime 274177 := by
   refine prime_of_lucas 274177 5
     [(2, 8), (3, 2), (7, 1), (17, 1)]
-    (by decide) (by decide) (by decide) (fun pq hpq => ?_) (by decide) (by decide)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
   rcases hpq with h0 | h1 | h2 | h3
   · rw [h0]; exact prime_2
@@ -1384,44 +1377,44 @@ private theorem prime_274177 : Nat.Prime 274177 := by
   · rw [h2]; exact prime_7
   · rw [h3]; exact prime_17
 
-set_option maxRecDepth 8192 in
 private theorem prime_1896229 : Nat.Prime 1896229 := by
   refine prime_of_lucas 1896229 2
     [(2, 2), (3, 2), (52673, 1)]
-    (by decide) (by decide) (by decide) (fun pq hpq => ?_) (by decide) (by decide)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
   rcases hpq with h0 | h1 | h2
   · rw [h0]; exact prime_2
   · rw [h1]; exact prime_3
   · rw [h2]; exact prime_52673
 
-set_option maxRecDepth 8192 in
 private theorem prime_2998279 : Nat.Prime 2998279 := by
   refine prime_of_lucas 2998279 3
     [(2, 1), (3, 2), (166571, 1)]
-    (by decide) (by decide) (by decide) (fun pq hpq => ?_) (by decide) (by decide)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
   rcases hpq with h0 | h1 | h2
   · rw [h0]; exact prime_2
   · rw [h1]; exact prime_3
   · rw [h2]; exact prime_166571
 
-set_option maxRecDepth 8192 in
 private theorem prime_6700417 : Nat.Prime 6700417 := by
   refine prime_of_lucas 6700417 5
     [(2, 7), (3, 1), (17449, 1)]
-    (by decide) (by decide) (by decide) (fun pq hpq => ?_) (by decide) (by decide)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
   rcases hpq with h0 | h1 | h2
   · rw [h0]; exact prime_2
   · rw [h1]; exact prime_3
   · rw [h2]; exact prime_17449
 
-set_option maxRecDepth 8192 in
 private theorem prime_6939437 : Nat.Prime 6939437 := by
   refine prime_of_lucas 6939437 2
     [(2, 2), (7, 1), (139, 1), (1783, 1)]
-    (by decide) (by decide) (by decide) (fun pq hpq => ?_) (by decide) (by decide)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
   rcases hpq with h0 | h1 | h2 | h3
   · rw [h0]; exact prime_2
@@ -1429,21 +1422,21 @@ private theorem prime_6939437 : Nat.Prime 6939437 := by
   · rw [h2]; exact prime_139
   · rw [h3]; exact prime_1783
 
-set_option maxRecDepth 8192 in
 private theorem prime_55515497 : Nat.Prime 55515497 := by
   refine prime_of_lucas 55515497 3
     [(2, 3), (6939437, 1)]
-    (by decide) (by decide) (by decide) (fun pq hpq => ?_) (by decide) (by decide)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
   rcases hpq with h0 | h1
   · rw [h0]; exact prime_2
   · rw [h1]; exact prime_6939437
 
-set_option maxRecDepth 8192 in
 private theorem prime_18533742247 : Nat.Prime 18533742247 := by
   refine prime_of_lucas 18533742247 6
     [(2, 1), (3, 3), (181, 1), (1896229, 1)]
-    (by decide) (by decide) (by decide) (fun pq hpq => ?_) (by decide) (by decide)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
   rcases hpq with h0 | h1 | h2 | h3
   · rw [h0]; exact prime_2
@@ -1451,11 +1444,11 @@ private theorem prime_18533742247 : Nat.Prime 18533742247 := by
   · rw [h2]; exact prime_181
   · rw [h3]; exact prime_1896229
 
-set_option maxRecDepth 8192 in
 private theorem prime_733803839347 : Nat.Prime 733803839347 := by
   refine prime_of_lucas 733803839347 2
     [(2, 1), (3, 1), (2203, 1), (55515497, 1)]
-    (by decide) (by decide) (by decide) (fun pq hpq => ?_) (by decide) (by decide)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
   rcases hpq with h0 | h1 | h2 | h3
   · rw [h0]; exact prime_2
@@ -1463,11 +1456,11 @@ private theorem prime_733803839347 : Nat.Prime 733803839347 := by
   · rw [h2]; exact prime_2203
   · rw [h3]; exact prime_55515497
 
-set_option maxRecDepth 8192 in
 private theorem prime_67280421310721 : Nat.Prime 67280421310721 := by
   refine prime_of_lucas 67280421310721 3
     [(2, 8), (5, 1), (47, 1), (373, 1), (2998279, 1)]
-    (by decide) (by decide) (by decide) (fun pq hpq => ?_) (by decide) (by decide)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
   rcases hpq with h0 | h1 | h2 | h3 | h4
   · rw [h0]; exact prime_2
@@ -1476,11 +1469,11 @@ private theorem prime_67280421310721 : Nat.Prime 67280421310721 := by
   · rw [h3]; exact prime_373
   · rw [h4]; exact prime_2998279
 
-set_option maxRecDepth 8192 in
 private theorem prime_116503103764643 : Nat.Prime 116503103764643 := by
   refine prime_of_lucas 116503103764643 2
     [(2, 1), (7, 1), (449, 1), (18533742247, 1)]
-    (by decide) (by decide) (by decide) (fun pq hpq => ?_) (by decide) (by decide)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
   rcases hpq with h0 | h1 | h2 | h3
   · rw [h0]; exact prime_2
@@ -1488,21 +1481,21 @@ private theorem prime_116503103764643 : Nat.Prime 116503103764643 := by
   · rw [h2]; exact prime_449
   · rw [h3]; exact prime_18533742247
 
-set_option maxRecDepth 8192 in
 private theorem prime_59649589127497217 : Nat.Prime 59649589127497217 := by
   refine prime_of_lucas 59649589127497217 3
     [(2, 9), (116503103764643, 1)]
-    (by decide) (by decide) (by decide) (fun pq hpq => ?_) (by decide) (by decide)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
   rcases hpq with h0 | h1
   · rw [h0]; exact prime_2
   · rw [h1]; exact prime_116503103764643
 
-set_option maxRecDepth 8192 in
 private theorem prime_5704689200685129054721 : Nat.Prime 5704689200685129054721 := by
   refine prime_of_lucas 5704689200685129054721 21
     [(2, 9), (3, 5), (5, 1), (12497, 1), (733803839347, 1)]
-    (by decide) (by decide) (by decide) (fun pq hpq => ?_) (by decide) (by decide)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (fun pq hpq => ?_) (by decide +kernel) (by decide +kernel)
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hpq
   rcases hpq with h0 | h1 | h2 | h3 | h4
   · rw [h0]; exact prime_2

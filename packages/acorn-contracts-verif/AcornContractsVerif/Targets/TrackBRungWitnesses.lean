@@ -622,12 +622,10 @@ theorem inhabited_draft :
     have hL2 := loop_relabelPolyWorld_id
       (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept secret)
       draftLearner (0, false) 6
-    change (PolyKernel.loop
-      (permutePolyWorld (ActionPerm.id draftPolyInterface.maxActions.word.toNat)
-        (relabelPolyWorld (PolyObsRelabel.id draftPolyInterface)
-          (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept secret)))
-      draftLearner (0, false) 6).1.2 = true at hId
+    dsimp only [PolyKernel.stateAt] at hId
     rw [hL1, hL2] at hId
+    dsimp only [spec, candidate, polyDelayedTwoPhaseHitTask, polyDelayedTwoPhaseClass, polyTraceOf,
+      PolyKernel.stateAt]
     exact hId
   refine ⟨spec, candidate,
     { frame2 :=
@@ -1388,33 +1386,11 @@ private theorem delayedPerceiving_statement :
     have hA2 := actionAt_relabelPolyWorld_id
       (polyDelayedCueMatchWorld perceivingHasTok perceivingTok0 perceivingTok1 secret queryIsFirst)
       learner (0, false) 3
-    constructor
-    · have hS := hId.1
-      have hS1 : (PolyKernel.loop
-        (permutePolyWorld (ActionPerm.id perceivingPolyInterface.maxActions.word.toNat)
-          (relabelPolyWorld (PolyObsRelabel.id perceivingPolyInterface)
-            (polyDelayedCueMatchWorld perceivingHasTok perceivingTok0 perceivingTok1
-              secret queryIsFirst)))
-        learner (0, false) 4).1.2 =
-        (PolyKernel.loop
-          (polyDelayedCueMatchWorld perceivingHasTok perceivingTok0 perceivingTok1 secret
-            queryIsFirst)
-          learner (0, false) 4).1.2 := by
-        rw [hL1, hL2]
-      exact hS1.symm.trans hS
-    · have hAct := hId.2
-      have hAct1 : (PolyKernel.actionAt
-        (permutePolyWorld (ActionPerm.id perceivingPolyInterface.maxActions.word.toNat)
-          (relabelPolyWorld (PolyObsRelabel.id perceivingPolyInterface)
-            (polyDelayedCueMatchWorld perceivingHasTok perceivingTok0 perceivingTok1
-              secret queryIsFirst)))
-        learner (0, false) 3) =
-        PolyKernel.actionAt
-          (polyDelayedCueMatchWorld perceivingHasTok perceivingTok0 perceivingTok1 secret
-            queryIsFirst)
-          learner (0, false) 3 :=
-        hA1.trans hA2
-      exact (congrArg Fin.val hAct1).symm.trans hAct
+    dsimp only [delayedPerceivingSpec, delayedPerceivingCandidate, polyDelayedCueMatchTask,
+      polyDelayedCueMatchClass, polyTraceOf, PolyKernel.stateAt]
+    dsimp only [PolyKernel.stateAt] at hId
+    rw [hL1, hL2, hA1, hA2] at hId
+    exact hId
   refine
     { frame2 :=
         { cutoffPos := delayedPerceivingSpec.cutoffPos

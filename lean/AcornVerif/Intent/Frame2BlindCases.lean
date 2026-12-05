@@ -481,6 +481,20 @@ private theorem pickFrom_two_other {Act : Type} [BEq Act] [LawfulBEq Act]
         exact absurd (by simp [hfb, hne]) hfx
       · exact ih hmem
 
+private theorem bit_ite (x : Nat) (hx : x < 2) (c : Nat) :
+    (if (x == 1) = true then c else 0) = x * c := by
+  match x, hx with
+  | 0, _ => simp
+  | 1, _ => simp
+
+private theorem sum_eight (x : Rat) :
+    ([x, x, x, x, x, x, x, x] : List Rat).sum = ((x + x) + (x + x)) + ((x + x) + (x + x)) := by
+  simp only [List.sum_cons, List.sum_nil, Rat.add_zero, Rat.add_assoc]
+
+private theorem sum_five (x : Rat) :
+    ([x, x, x, x, x] : List Rat).sum = ((x + x) + (x + x)) + x := by
+  simp only [List.sum_cons, List.sum_nil, Rat.add_zero, Rat.add_assoc]
+
 def boolUniformDist : SeedDist Bool where
   support := [false, true]
   nodup := List.Pairwise.cons (by simp) (List.Pairwise.cons (by simp) .nil)
@@ -497,8 +511,11 @@ def fin5UniformDist : SeedDist (Fin 5) where
   weight _ := oneFifth
   nonneg _ _ := by decide
   sumOne := by
-    simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Rat.add_zero]
-    rw [Rat.add_def, Rat.add_def, Rat.add_def, Rat.add_def]
+    simp only [List.map_cons, List.map_nil, sum_five]
+    rw [show oneFifth + oneFifth = ⟨2, 5, by decide, by decide⟩ by rw [Rat.add_def]; decide,
+      show (⟨2, 5, by decide, by decide⟩ : Rat) + ⟨2, 5, by decide, by decide⟩ =
+        ⟨4, 5, by decide, by decide⟩ by rw [Rat.add_def]; decide,
+      Rat.add_def]
     decide
 
 def fin8UniformDist : SeedDist (Fin 8) where
@@ -508,8 +525,10 @@ def fin8UniformDist : SeedDist (Fin 8) where
   weight _ := oneEighth
   nonneg _ _ := by decide
   sumOne := by
-    simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Rat.add_zero]
-    rw [Rat.add_def, Rat.add_def, Rat.add_def, Rat.add_def, Rat.add_def, Rat.add_def, Rat.add_def]
+    simp only [List.map_cons, List.map_nil, sum_eight]
+    rw [show oneEighth + oneEighth = oneQuarter by rw [Rat.add_def]; decide,
+      show oneQuarter + oneQuarter = oneHalf by rw [Rat.add_def]; decide,
+      Rat.add_def]
     decide
 
 def unitRat (n : Nat) : Rat :=
@@ -841,10 +860,8 @@ private theorem echoMem_canonical_u8 (b : UInt8) (m : Fin 7 × Fin 3 × Bool × 
       dsimp only
       have hm4 : b.toNat % 12 % 4 = b.toNat % 4 := by omega
       have hm2 : b.toNat % 4 % 2 = b.toNat % 2 := by omega
-      rw [hm4, hm2]
-      have h1 : b.toNat % 4 / 2 = 0 ∨ b.toNat % 4 / 2 = 1 := by omega
-      have h2 : b.toNat % 2 = 0 ∨ b.toNat % 2 = 1 := by omega
-      rcases h1 with h1 | h1 <;> rcases h2 with h2 | h2 <;> simp [h1, h2] <;> omega
+      rw [hm4, hm2, bit_ite (b.toNat % 4 / 2) (by omega), bit_ite (b.toNat % 2) (by omega)]
+      omega
     rw [heq]
     exact UInt8.ofNat_toNat.symm
   · cases h
@@ -1673,12 +1690,9 @@ private theorem decoyMem_canonical (b : UInt8) (m : Bool × Fin 3 × Bool × Boo
       dsimp only
       have hm4 : b.toNat % 12 % 4 = b.toNat % 4 := by omega
       have hm2 : b.toNat % 12 % 2 = b.toNat % 2 := by omega
-      rw [hm4, hm2]
-      have h0 : b.toNat / 12 = 0 ∨ b.toNat / 12 = 1 := by omega
-      have h1 : b.toNat % 4 / 2 = 0 ∨ b.toNat % 4 / 2 = 1 := by omega
-      have h2 : b.toNat % 2 = 0 ∨ b.toNat % 2 = 1 := by omega
-      rcases h0 with h0 | h0 <;> rcases h1 with h1 | h1 <;> rcases h2 with h2 | h2 <;>
-        simp [h0, h1, h2] <;> omega
+      rw [hm4, hm2, bit_ite (b.toNat / 12) (by omega), bit_ite (b.toNat % 4 / 2) (by omega),
+        bit_ite (b.toNat % 2) (by omega)]
+      omega
     rw [heq]
     exact UInt8.ofNat_toNat.symm
   · cases h
@@ -3230,7 +3244,9 @@ theorem c12 : ¬ frame2.Meets case12 := by
       (proj ⟨0, by decide⟩).2 ⟨7, by decide⟩ = i.1 ∧
       (proj ⟨1, by decide⟩).2 ⟨7, by decide⟩ = i.2
   refine hNoFact ⟨split12, jointGoal12, ?_, ?_⟩
-  · intro ⟨k1, k2⟩ tr _ ⟨h0, h1⟩
+  · intro ⟨k1, k2⟩ tr _ hJ
+    dsimp only [jointGoal12, split12] at hJ
+    obtain ⟨h0, h1⟩ := hJ
     show (tr 7).2 = (k1, k2)
     have h0' : (tr 7).2.1 = k1 := h0
     have h1' : (tr 7).2.2 = k2 := h1
@@ -3812,17 +3828,24 @@ def comp3MemOfNat (n : Nat) : Option (Fin 8 × Fin 3 × (Bool × Bool) × Bool �
       r2 % 4 / 2 == 1, r2 % 2 == 1)
   else none
 
+private theorem bool_ite_le (b : Bool) (c : Nat) : (if b then c else 0) ≤ c := by
+  cases b <;> simp
+
 private theorem comp3MemToNat_lt (m : Fin 8 × Fin 3 × (Bool × Bool) × Bool × Bool) :
     comp3MemToNat m < 384 := by
   rcases m with ⟨⟨s, hs⟩, ⟨o, ho⟩, ⟨u1, u2⟩, b1, b2⟩
   unfold comp3MemToNat; dsimp only
-  cases u1 <;> cases u2 <;> cases b1 <;> cases b2 <;> simp <;> omega
+  have h1 := bool_ite_le u1 8
+  have h2 := bool_ite_le u2 4
+  have h3 := bool_ite_le b1 2
+  have h4 := bool_ite_le b2 1
+  omega
 
-private theorem nat_beq_one_of_eq (n : Nat) (h : n = 1) : (n == 1) = true := by
-  subst h; rfl
-
-private theorem nat_beq_one_of_ne (n : Nat) (h : n ≠ 1) : (n == 1) = false :=
-  beq_false_of_ne h
+private theorem bits4_roundtrip (u1 u2 b1 b2 : Bool) :
+    let r := (if u1 then 8 else 0) + (if u2 then 4 else 0) +
+      (if b1 then 2 else 0) + (if b2 then 1 else 0)
+    ((r / 8 == 1, r % 8 / 4 == 1), r % 4 / 2 == 1, r % 2 == 1) = ((u1, u2), b1, b2) := by
+  cases u1 <;> cases u2 <;> cases b1 <;> cases b2 <;> rfl
 
 private theorem comp3Mem_roundtrip (m : Fin 8 × Fin 3 × (Bool × Bool) × Bool × Bool) :
     comp3MemOfNat (comp3MemToNat m) = some m := by
@@ -3830,15 +3853,19 @@ private theorem comp3Mem_roundtrip (m : Fin 8 × Fin 3 × (Bool × Bool) × Bool
   have hlt := comp3MemToNat_lt (⟨s, hs⟩, ⟨o, ho⟩, (u1, u2), b1, b2)
   unfold comp3MemOfNat
   simp only [hlt, ↓reduceDIte, Option.some.injEq]
-  unfold comp3MemToNat
-  dsimp only
-  cases u1 <;> cases u2 <;> cases b1 <;> cases b2 <;>
-    (simp only [Bool.false_eq_true, eq_self, ↓reduceIte]
-     refine Prod.ext (Fin.ext (by dsimp only; omega)) (Prod.ext (Fin.ext (by dsimp only; omega))
-       (Prod.ext (Prod.ext (by dsimp only; first | exact nat_beq_one_of_eq _ (by omega) | exact nat_beq_one_of_ne _ (by omega))
-         (by dsimp only; first | exact nat_beq_one_of_eq _ (by omega) | exact nat_beq_one_of_ne _ (by omega)))
-       (Prod.ext (by dsimp only; first | exact nat_beq_one_of_eq _ (by omega) | exact nat_beq_one_of_ne _ (by omega))
-         (by dsimp only; first | exact nat_beq_one_of_eq _ (by omega) | exact nat_beq_one_of_ne _ (by omega))))))
+  let r := (if u1 then 8 else 0) + (if u2 then 4 else 0) +
+    (if b1 then 2 else 0) + (if b2 then 1 else 0)
+  have hr : r < 16 := by
+    have h1 := bool_ite_le u1 8; have h2 := bool_ite_le u2 4
+    have h3 := bool_ite_le b1 2; have h4 := bool_ite_le b2 1
+    omega
+  have hn : comp3MemToNat (⟨s, hs⟩, ⟨o, ho⟩, (u1, u2), b1, b2) = s * 48 + o * 16 + r := by
+    unfold comp3MemToNat; dsimp only [r]; omega
+  have hdiv : (s * 48 + o * 16 + r) / 48 = s := by omega
+  have ho_eq : (s * 48 + o * 16 + r) % 48 / 16 = o := by omega
+  have hr_eq : (s * 48 + o * 16 + r) % 48 % 16 = r := by omega
+  simp only [hn, hdiv, ho_eq, hr_eq]
+  exact Prod.ext rfl (Prod.ext rfl (bits4_roundtrip u1 u2 b1 b2))
 
 private theorem comp3Mem_canonical (b0 b1 : UInt8)
     (m : Fin 8 × Fin 3 × (Bool × Bool) × Bool × Bool)
@@ -3859,14 +3886,9 @@ private theorem comp3Mem_canonical (b0 b1 : UInt8)
       have hm8 : n % 16 % 8 = n % 8 := by omega
       have hm4 : n % 16 % 4 = n % 4 := by omega
       have hm2 : n % 16 % 2 = n % 2 := by omega
-      rw [hm16, hm8, hm4, hm2]
-      have h8 : n % 16 / 8 = 0 ∨ n % 16 / 8 = 1 := by omega
-      have h4 : n % 8 / 4 = 0 ∨ n % 8 / 4 = 1 := by omega
-      have h2 : n % 4 / 2 = 0 ∨ n % 4 / 2 = 1 := by omega
-      have h1 : n % 2 = 0 ∨ n % 2 = 1 := by omega
-      rcases h8 with h8 | h8 <;> rcases h4 with h4 | h4 <;>
-        rcases h2 with h2 | h2 <;> rcases h1 with h1 | h1 <;>
-        simp [h8, h4, h2, h1] <;> omega
+      rw [hm16, hm8, hm4, hm2, bit_ite (n % 16 / 8) (by omega), bit_ite (n % 8 / 4) (by omega),
+        bit_ite (n % 4 / 2) (by omega), bit_ite (n % 2) (by omega)]
+      omega
     have hb1lt : b1.toNat < 256 := b1.toBitVec.isLt
     have hdiv : n / 256 = b0.toNat := by omega
     have hmod : n % 256 = b1.toNat := by omega
@@ -4201,12 +4223,12 @@ def comp3C0Codec : MemoryCodec (Option (Fin 3 × (Bool × Bool))) where
             simp only [Option.some.injEq] at hdec
             subst hdec
             simp only [List.cons_append, List.nil_append]
-            have h1 : (b.toNat - 1) % 4 / 2 = 0 ∨ (b.toNat - 1) % 4 / 2 = 1 := by omega
-            have h2 : (b.toNat - 1) % 2 = 0 ∨ (b.toNat - 1) % 2 = 1 := by omega
             have heq : 1 + (b.toNat - 1) / 4 * 4 +
                 (if ((b.toNat - 1) % 4 / 2 == 1) = true then 2 else 0) +
                 (if ((b.toNat - 1) % 2 == 1) = true then 1 else 0) = b.toNat := by
-              rcases h1 with h1 | h1 <;> rcases h2 with h2 | h2 <;> simp [h1, h2] <;> omega
+              rw [bit_ite ((b.toNat - 1) % 4 / 2) (by omega),
+                bit_ite ((b.toNat - 1) % 2) (by omega)]
+              omega
             rw [heq, UInt8.ofNat_toNat]
           · cases hdec
   bounded m := by cases m <;> exact Nat.le_refl 1
@@ -4216,6 +4238,11 @@ def comp3C1OfNat (n : Nat) : Option (Fin 5 × Fin 3 × (Bool × Bool) × Bool) :
     some (⟨n / 24, by omega⟩, ⟨n % 24 / 8, by omega⟩,
       (n % 8 / 4 == 1, n % 4 / 2 == 1), n % 2 == 1)
   else none
+
+private theorem bits3_roundtrip (u1 u2 b : Bool) :
+    let r := (if u1 then 4 else 0) + (if u2 then 2 else 0) + (if b then 1 else 0)
+    ((r / 4 == 1, r % 4 / 2 == 1), r % 2 == 1) = ((u1, u2), b) := by
+  cases u1 <;> cases u2 <;> cases b <;> rfl
 
 def comp3C1Codec : MemoryCodec (Fin 5 × Fin 3 × (Bool × Bool) × Bool) where
   encode m :=
@@ -4231,23 +4258,31 @@ def comp3C1Codec : MemoryCodec (Fin 5 × Fin 3 × (Bool × Bool) × Bool) where
   roundtrip m rest := by
     rcases m with ⟨⟨p, hp⟩, ⟨o, ho⟩, ⟨u1, u2⟩, b⟩
     simp only [List.cons_append, List.nil_append]
-    have hlt120 : p * 24 + o * 8 + (if u1 then 4 else 0) + (if u2 then 2 else 0) + (if b then 1 else 0) < 120 := by
-      cases u1 <;> cases u2 <;> cases b <;> simp <;> omega
-    have hlt256 : p * 24 + o * 8 + (if u1 then 4 else 0) + (if u2 then 2 else 0) + (if b then 1 else 0) < 256 := by omega
-    have hto : (UInt8.ofNat (p * 24 + o * 8 + (if u1 then 4 else 0) + (if u2 then 2 else 0) + (if b then 1 else 0))).toNat =
-        p * 24 + o * 8 + (if u1 then 4 else 0) + (if u2 then 2 else 0) + (if b then 1 else 0) := by
-      simp [hlt256]
+    let r := (if u1 then 4 else 0) + (if u2 then 2 else 0) + (if b then 1 else 0)
+    have hr : r < 8 := by
+      have h1 := bool_ite_le u1 4; have h2 := bool_ite_le u2 2; have h3 := bool_ite_le b 1; omega
+    have hlt120 : p * 24 + o * 8 + (if u1 then 4 else 0) + (if u2 then 2 else 0) +
+        (if b then 1 else 0) < 120 := by omega
+    have hlt256 : p * 24 + o * 8 + (if u1 then 4 else 0) + (if u2 then 2 else 0) +
+        (if b then 1 else 0) < 256 := by omega
+    have hto : (UInt8.ofNat (p * 24 + o * 8 + (if u1 then 4 else 0) + (if u2 then 2 else 0) +
+        (if b then 1 else 0))).toNat = p * 24 + o * 8 + r := by
+      have hsum : p * 24 + o * 8 + (if u1 then 4 else 0) + (if u2 then 2 else 0) +
+          (if b then 1 else 0) = p * 24 + o * 8 + r := by dsimp only [r]; omega
+      rw [hsum]
+      exact UInt8.toNat_ofNat_of_lt' (by change _ < 256; omega)
     rw [hto]
-    have hrt : comp3C1OfNat (p * 24 + o * 8 + (if u1 then 4 else 0) + (if u2 then 2 else 0) + (if b then 1 else 0)) =
-        some (⟨p, hp⟩, ⟨o, ho⟩, (u1, u2), b) := by
+    have hrt : comp3C1OfNat (p * 24 + o * 8 + r) = some (⟨p, hp⟩, ⟨o, ho⟩, (u1, u2), b) := by
       unfold comp3C1OfNat
-      simp only [hlt120, ↓reduceDIte, Option.some.injEq]
-      cases u1 <;> cases u2 <;> cases b <;>
-        (simp only [Bool.false_eq_true, eq_self, ↓reduceIte]
-         refine Prod.ext (Fin.ext (by dsimp only; omega)) (Prod.ext (Fin.ext (by dsimp only; omega))
-           (Prod.ext (Prod.ext (by dsimp only; first | exact nat_beq_one_of_eq _ (by omega) | exact nat_beq_one_of_ne _ (by omega))
-             (by dsimp only; first | exact nat_beq_one_of_eq _ (by omega) | exact nat_beq_one_of_ne _ (by omega)))
-           (by dsimp only; first | exact nat_beq_one_of_eq _ (by omega) | exact nat_beq_one_of_ne _ (by omega)))))
+      have hlt' : p * 24 + o * 8 + r < 120 := by omega
+      simp only [hlt', ↓reduceDIte, Option.some.injEq]
+      have hp_eq : (p * 24 + o * 8 + r) / 24 = p := by omega
+      have ho_eq : (p * 24 + o * 8 + r) % 24 / 8 = o := by omega
+      have hm8 : (p * 24 + o * 8 + r) % 8 = r := by omega
+      have hm4 : (p * 24 + o * 8 + r) % 4 = r % 4 := by omega
+      have hm2 : (p * 24 + o * 8 + r) % 2 = r % 2 := by omega
+      simp only [hp_eq, ho_eq, hm8, hm4, hm2]
+      exact Prod.ext rfl (Prod.ext rfl (bits3_roundtrip u1 u2 b))
     rw [hrt]
     rfl
   canonical bytes m rest h := by
@@ -4265,15 +4300,13 @@ def comp3C1Codec : MemoryCodec (Fin 5 × Fin 3 × (Bool × Bool) × Bool) where
           simp only [Option.some.injEq] at hdec
           subst hdec
           simp only [List.cons_append, List.nil_append]
-          have h4 : b.toNat % 8 / 4 = 0 ∨ b.toNat % 8 / 4 = 1 := by omega
-          have h2 : b.toNat % 4 / 2 = 0 ∨ b.toNat % 4 / 2 = 1 := by omega
-          have h1 : b.toNat % 2 = 0 ∨ b.toNat % 2 = 1 := by omega
           have heq : b.toNat / 24 * 24 + b.toNat % 24 / 8 * 8 +
               (if (b.toNat % 8 / 4 == 1) = true then 4 else 0) +
               (if (b.toNat % 4 / 2 == 1) = true then 2 else 0) +
               (if (b.toNat % 2 == 1) = true then 1 else 0) = b.toNat := by
-            rcases h4 with h4 | h4 <;> rcases h2 with h2 | h2 <;> rcases h1 with h1 | h1 <;>
-              simp [h4, h2, h1] <;> omega
+            rw [bit_ite (b.toNat % 8 / 4) (by omega), bit_ite (b.toNat % 4 / 2) (by omega),
+              bit_ite (b.toNat % 2) (by omega)]
+            omega
           rw [heq, UInt8.ofNat_toNat]
         · cases hdec
   bounded _ := Nat.le_refl 1
