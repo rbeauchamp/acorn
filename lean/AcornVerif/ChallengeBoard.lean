@@ -279,13 +279,170 @@ theorem agree_both {first second : List Page} {s : Snapshot} (read : agree first
         exact ⟨rfl, rfl⟩
       · simp [throw, throwThe, MonadExcept.throw] at read
 
+inductive ChallengeKind
+  | discovery
+  | target
+  | distill
+  | synthesize
+  deriving DecidableEq, Repr
+
+def ChallengeKind.all : List ChallengeKind :=
+  [.discovery, .target, .distill, .synthesize]
+
+def ChallengeKind.label : ChallengeKind → String
+  | .discovery => "challenge:discovery"
+  | .target => "challenge:target"
+  | .distill => "challenge:distill"
+  | .synthesize => "challenge:synthesize"
+
+def ChallengeKind.ofLabel? (s : String) : Option ChallengeKind :=
+  ChallengeKind.all.find? (fun k => k.label == s)
+
+theorem ChallengeKind.mem_all (k : ChallengeKind) : k ∈ ChallengeKind.all := by
+  cases k <;> decide
+
+theorem ChallengeKind.all_nodup : ChallengeKind.all.Nodup := by
+  decide
+
+theorem ChallengeKind.ofLabel?_label (k : ChallengeKind) :
+    ChallengeKind.ofLabel? k.label = some k := by
+  cases k <;> decide
+
+theorem ChallengeKind.label_ofLabel? {s : String} {k : ChallengeKind}
+    (parsed : ChallengeKind.ofLabel? s = some k) : s = k.label :=
+  (eq_of_beq (List.find?_some (p := fun k : ChallengeKind => k.label == s) parsed)).symm
+
+theorem ChallengeKind.ofLabel?_eq_some_iff {s : String} {k : ChallengeKind} :
+    ChallengeKind.ofLabel? s = some k ↔ s = k.label := by
+  constructor
+  · exact ChallengeKind.label_ofLabel?
+  · rintro rfl
+    exact ChallengeKind.ofLabel?_label k
+
+theorem ChallengeKind.label_injective {k₁ k₂ : ChallengeKind} (same : k₁.label = k₂.label) :
+    k₁ = k₂ := by
+  have h1 := ChallengeKind.ofLabel?_label k₁
+  have h2 := ChallengeKind.ofLabel?_label k₂
+  rw [same] at h1
+  exact Option.some.inj (h1.symm.trans h2)
+
 def kindLabels : List String :=
-  ["challenge:discovery", "challenge:target"]
+  ChallengeKind.all.map ChallengeKind.label
+
+theorem kindLabels_nodup : kindLabels.Nodup := by
+  decide
+
+theorem mem_kindLabels_iff {s : String} :
+    s ∈ kindLabels ↔ ∃ k : ChallengeKind, k.label = s := by
+  simp [kindLabels, ChallengeKind.mem_all]
+
+theorem kindLabels_members :
+    "challenge:discovery" ∈ kindLabels ∧
+      "challenge:target" ∈ kindLabels ∧
+      "challenge:distill" ∈ kindLabels ∧
+      "challenge:synthesize" ∈ kindLabels := by
+  decide
+
+theorem ChallengeKind.ofLabel?_eq_none_iff {s : String} :
+    ChallengeKind.ofLabel? s = none ↔ s ∉ kindLabels := by
+  constructor
+  · intro hNone hMem
+    obtain ⟨k, rfl⟩ := mem_kindLabels_iff.mp hMem
+    rw [ChallengeKind.ofLabel?_label] at hNone
+    cases hNone
+  · intro hNotMem
+    cases h : ChallengeKind.ofLabel? s with
+    | none => rfl
+    | some k =>
+      exact absurd (mem_kindLabels_iff.mpr ⟨k, (ChallengeKind.label_ofLabel? h).symm⟩) hNotMem
 
 def subjectLabels : List String :=
   ["subject:proof", "subject:contract", "subject:world", "subject:prior-art"]
 
 def Challenge.kinds (c : Challenge) : List String := kindLabels.filter c.labels.contains
+
+def Challenge.uniqueKind? (c : Challenge) : Option ChallengeKind :=
+  match c.kinds with
+  | [label] => ChallengeKind.ofLabel? label
+  | _ => none
+
+theorem Challenge.kinds_nodup (c : Challenge) : c.kinds.Nodup :=
+  kindLabels_nodup.filter _
+
+theorem Challenge.mem_kinds_iff {c : Challenge} {s : String} :
+    s ∈ c.kinds ↔ s ∈ kindLabels ∧ s ∈ c.labels := by
+  simp [Challenge.kinds]
+
+theorem Challenge.uniqueKind?_eq_some_iff_kinds (c : Challenge) (k : ChallengeKind) :
+    c.uniqueKind? = some k ↔ c.kinds = [k.label] := by
+  constructor
+  · intro parsed
+    unfold Challenge.uniqueKind? at parsed
+    cases hk : c.kinds with
+    | nil => simp [hk] at parsed
+    | cons hd tl =>
+      cases tl with
+      | nil =>
+        rw [hk] at parsed
+        dsimp only at parsed
+        rw [ChallengeKind.label_ofLabel? parsed]
+      | cons _ _ => simp [hk] at parsed
+  · intro same
+    simp [Challenge.uniqueKind?, same, ChallengeKind.ofLabel?_label]
+
+theorem Challenge.uniqueKind?_eq_some_iff_labels (c : Challenge) (k : ChallengeKind) :
+    c.uniqueKind? = some k ↔
+      k.label ∈ c.labels ∧ ∀ k' : ChallengeKind, k'.label ∈ c.labels → k' = k := by
+  rw [Challenge.uniqueKind?_eq_some_iff_kinds]
+  constructor
+  · intro hKinds
+    have hMem : k.label ∈ c.kinds := by simp [hKinds]
+    refine ⟨(Challenge.mem_kinds_iff.mp hMem).2, fun k' hIn => ?_⟩
+    have hMem' : k'.label ∈ c.kinds :=
+      Challenge.mem_kinds_iff.mpr ⟨mem_kindLabels_iff.mpr ⟨k', rfl⟩, hIn⟩
+    rw [hKinds, List.mem_singleton] at hMem'
+    exact ChallengeKind.label_injective hMem'
+  · rintro ⟨hIn, hOnly⟩
+    have hNodup : c.kinds.Nodup := c.kinds_nodup
+    have hMem : k.label ∈ c.kinds :=
+      Challenge.mem_kinds_iff.mpr ⟨mem_kindLabels_iff.mpr ⟨k, rfl⟩, hIn⟩
+    have hAllEq : ∀ s ∈ c.kinds, s = k.label := by
+      intro s hs
+      obtain ⟨hsKind, hsLab⟩ := Challenge.mem_kinds_iff.mp hs
+      obtain ⟨k', rfl⟩ := mem_kindLabels_iff.mp hsKind
+      rw [hOnly k' hsLab]
+    cases hk : c.kinds with
+    | nil => rw [hk] at hMem; cases hMem
+    | cons hd tl =>
+      have hHd : hd = k.label := hAllEq hd (by simp [hk])
+      subst hHd
+      cases tl with
+      | nil => rfl
+      | cons hd2 tl2 =>
+        have hHd2 : hd2 = k.label := hAllEq hd2 (by simp [hk])
+        subst hHd2
+        rw [hk, List.nodup_cons] at hNodup
+        exact absurd (List.mem_cons_self ..) hNodup.1
+
+theorem Challenge.uniqueKind?_isSome_iff (c : Challenge) :
+    c.uniqueKind?.isSome = true ↔ c.kinds.length = 1 := by
+  constructor
+  · intro hSome
+    obtain ⟨k, hk⟩ := Option.isSome_iff_exists.mp hSome
+    rw [(Challenge.uniqueKind?_eq_some_iff_kinds c k).mp hk]
+    rfl
+  · intro hLen
+    cases hk : c.kinds with
+    | nil => simp [hk] at hLen
+    | cons hd tl =>
+      cases tl with
+      | nil =>
+        have hMem : hd ∈ c.kinds := by simp [hk]
+        obtain ⟨k, rfl⟩ := mem_kindLabels_iff.mp (Challenge.mem_kinds_iff.mp hMem).1
+        have hSome : c.uniqueKind? = some k :=
+          (Challenge.uniqueKind?_eq_some_iff_kinds c k).mpr hk
+        simp [hSome]
+      | cons _ _ => simp [hk] at hLen
 
 def Challenge.subjects (c : Challenge) : List String := subjectLabels.filter c.labels.contains
 
@@ -322,6 +479,37 @@ theorem Challenge.issueState_uniqueKind {c : Challenge} {owner : String}
   · rename_i ok
     simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, not_or, Decidable.not_not] at ok
     exact ok.1
+
+theorem Challenge.issueState_has_uniqueKind {c : Challenge} {owner : String}
+    (accepted : c.issueState owner ≠ .proposed) :
+    ∃ k : ChallengeKind, c.uniqueKind? = some k :=
+  Option.isSome_iff_exists.mp
+    ((Challenge.uniqueKind?_isSome_iff c).mpr (Challenge.issueState_uniqueKind accepted))
+
+theorem Challenge.issueState_proposed_of_no_uniqueKind {c : Challenge} {owner : String}
+    (noKind : c.uniqueKind? = none) : c.issueState owner = .proposed := by
+  have hNe : c.kinds.length ≠ 1 := fun hLen => by
+    have hSome := (Challenge.uniqueKind?_isSome_iff c).mpr hLen
+    simp [noKind] at hSome
+  simp [Challenge.issueState, hNe]
+
+theorem Challenge.issueState_frozen_of_uniqueKind {c : Challenge} {owner : String}
+    {k : ChallengeKind} (hk : c.uniqueKind? = some k)
+    (hasContract : (contractOf c.body).isSome = true)
+    (ownerEdited : c.editor = none ∨ c.editor = some owner) :
+    c.issueState owner = .frozen := by
+  have hLen : c.kinds.length = 1 := by
+    rw [(Challenge.uniqueKind?_eq_some_iff_kinds c k).mp hk]
+    rfl
+  have hNotNone : (contractOf c.body).isNone = false := by
+    cases hcb : contractOf c.body with
+    | none => simp [hcb] at hasContract
+    | some _ => rfl
+  unfold Challenge.issueState
+  simp only [hLen, bne_self_eq_false, hNotNone, Bool.or_self, Bool.false_eq_true, ite_false]
+  rcases ownerEdited with hNone | hOwner
+  · simp [hNone]
+  · simp [hOwner]
 
 structure TargetRow where
   challenge : Nat
@@ -1288,7 +1476,91 @@ private def withheldName : Withheld → String
 
 private def accountNames (l : Landed) : List (Option Account) := [l.account]
 
-private def openOf (s : Snapshot) : List Challenge := s.challenges.filter (·.isOpen)
+def openOf (s : Snapshot) : List Challenge := s.challenges.filter (·.isOpen)
+
+def openOfKind (k : ChallengeKind) (s : Snapshot) : List Challenge :=
+  (openOf s).filter (fun c => c.uniqueKind? == some k)
+
+def openProposedOf (s : Snapshot) : List Challenge :=
+  (openOf s).filter (fun c => c.uniqueKind?.isNone)
+
+theorem mem_openOfKind_iff {k : ChallengeKind} {s : Snapshot} {c : Challenge} :
+    c ∈ openOfKind k s ↔
+      c ∈ s.challenges ∧ c.isOpen = true ∧
+        k.label ∈ c.labels ∧ ∀ k' : ChallengeKind, k'.label ∈ c.labels → k' = k := by
+  simp only [openOfKind, openOf, List.mem_filter, beq_iff_eq,
+    Challenge.uniqueKind?_eq_some_iff_labels]
+  exact ⟨fun ⟨⟨h1, h2⟩, h3, h4⟩ => ⟨h1, h2, h3, h4⟩,
+    fun ⟨h1, h2, h3, h4⟩ => ⟨⟨h1, h2⟩, h3, h4⟩⟩
+
+theorem mem_openProposedOf_iff {s : Snapshot} {c : Challenge} :
+    c ∈ openProposedOf s ↔ c ∈ s.challenges ∧ c.isOpen = true ∧ c.kinds.length ≠ 1 := by
+  simp only [openProposedOf, openOf, List.mem_filter]
+  have hNone : c.uniqueKind?.isNone = true ↔ c.kinds.length ≠ 1 := by
+    cases hk : c.uniqueKind? with
+    | none =>
+      have hNotSome : c.uniqueKind?.isSome ≠ true := by simp [hk]
+      have hNe : c.kinds.length ≠ 1 :=
+        fun h => hNotSome ((Challenge.uniqueKind?_isSome_iff c).mpr h)
+      simp [hNe]
+    | some k =>
+      have hSome : c.uniqueKind?.isSome = true := by simp [hk]
+      have hEq : c.kinds.length = 1 := (Challenge.uniqueKind?_isSome_iff c).mp hSome
+      simp [hEq]
+  rw [hNone]
+  exact ⟨fun ⟨⟨h1, h2⟩, h3⟩ => ⟨h1, h2, h3⟩, fun ⟨h1, h2, h3⟩ => ⟨⟨h1, h2⟩, h3⟩⟩
+
+theorem openOfKind_disjoint {k₁ k₂ : ChallengeKind} (diff : k₁ ≠ k₂)
+    (s : Snapshot) (c : Challenge) :
+    ¬(c ∈ openOfKind k₁ s ∧ c ∈ openOfKind k₂ s) := by
+  rintro ⟨h1, h2⟩
+  simp only [openOfKind, List.mem_filter, beq_iff_eq] at h1 h2
+  exact diff (Option.some.inj (h1.2.symm.trans h2.2))
+
+theorem openOfKind_disjoint_proposed (k : ChallengeKind) (s : Snapshot) (c : Challenge) :
+    ¬(c ∈ openOfKind k s ∧ c ∈ openProposedOf s) := by
+  rintro ⟨hK, hP⟩
+  simp only [openOfKind, openProposedOf, List.mem_filter, beq_iff_eq] at hK hP
+  rw [hK.2] at hP
+  simp at hP
+
+theorem open_buckets_partition (s : Snapshot) (c : Challenge) (member : c ∈ openOf s) :
+    (∃ k : ChallengeKind,
+      c ∈ openOfKind k s ∧
+        (∀ k' : ChallengeKind, k' ≠ k → c ∉ openOfKind k' s) ∧
+        c ∉ openProposedOf s) ∨
+    (c ∈ openProposedOf s ∧ ∀ k : ChallengeKind, c ∉ openOfKind k s) := by
+  cases hk : c.uniqueKind? with
+  | some k =>
+    left
+    refine ⟨k, List.mem_filter.mpr ⟨member, by simp [hk]⟩, fun k' hne hMem' => ?_, ?_⟩
+    · simp only [openOfKind, List.mem_filter, beq_iff_eq] at hMem'
+      rw [hk] at hMem'
+      exact hne (Option.some.inj hMem'.2).symm
+    · simp [openProposedOf, List.mem_filter, hk]
+  | none =>
+    right
+    refine ⟨List.mem_filter.mpr ⟨member, by simp [hk]⟩, fun k hMem => ?_⟩
+    simp only [openOfKind, List.mem_filter, beq_iff_eq] at hMem
+    rw [hk] at hMem
+    cases hMem.2
+
+theorem open_buckets_length (s : Snapshot) :
+    (openOfKind .discovery s).length +
+      (openOfKind .target s).length +
+      (openOfKind .distill s).length +
+      (openOfKind .synthesize s).length +
+      (openProposedOf s).length = (openOf s).length := by
+  unfold openOfKind openProposedOf
+  induction openOf s with
+  | nil => rfl
+  | cons c cs ih =>
+    cases hk : c.uniqueKind? with
+    | none =>
+      simp [hk]
+      omega
+    | some k =>
+      cases k <;> (simp [hk]; omega)
 
 def withheldOf (findings : List Finding) (s : Snapshot) : List (Challenge × Withheld) :=
   let creditedChallenges := (countedFindingsOf findings s).map (·.challenge)
@@ -1372,6 +1644,7 @@ def boardJson (stamp : String) (record : List Targets.Landing) (findings : List 
       derived_at; it may lag GitHub and never overrides it."),
     ("derived_at", .str stamp),
     ("regenerate", .str s!"{repository}/blob/main/docs/challenges.md#regenerating-the-board"),
+    ("kind_labels", toJson kindLabels.toArray),
     ("untrusted_fields", toJson #["title", "contract"]),
     ("open", toJson <| (openOf s).toArray.map fun c => Json.mkObj [
       ("number", toJson c.number), ("title", .str c.title), ("url", .str (issueUrl c.number)),
@@ -1467,47 +1740,59 @@ private def openProposedTable (owner : String) (challenges : List Challenge) : L
       {subjectText c} | {stateText c owner} |"
   ["| Challenge | What it asks | Kind | Subject | Contract |", "|---|---|---|---|---|"] ++ table
 
+private def ChallengeKind.sectionHeading : ChallengeKind → String
+  | .discovery => "### Discovery challenges"
+  | .target => "### Target challenges"
+  | .distill => "### Distill challenges"
+  | .synthesize => "### Synthesize challenges"
+
+private def ChallengeKind.singularName : ChallengeKind → String
+  | .discovery => "discovery challenge"
+  | .target => "target challenge"
+  | .distill => "distill challenge"
+  | .synthesize => "synthesize challenge"
+
+private def ChallengeKind.pluralName : ChallengeKind → String
+  | .discovery => "discovery challenges"
+  | .target => "target challenges"
+  | .distill => "distill challenges"
+  | .synthesize => "synthesize challenges"
+
+private def openKindBlock (owner : String) (k : ChallengeKind) (challenges : List Challenge) :
+    List String :=
+  ["", k.sectionHeading, ""] ++
+  match challenges with
+  | [] => [s!"No {k.singularName} is open at this time."]
+  | xs =>
+    let hdr := s!"{count xs.length (k.singularName ++ " is") (k.pluralName ++ " are")} open."
+    [hdr, ""] ++ openKindTable owner xs
+
 private def openSection (s : Snapshot) : String :=
   match openOf s with
   | [] => "No challenge is open at this time."
   | challenges =>
-    let discoveryChallenges := challenges.filter (fun c => c.kinds == ["challenge:discovery"])
-    let targetChallenges := challenges.filter (fun c => c.kinds == ["challenge:target"])
-    let proposedChallenges := challenges.filter (fun c =>
-      c.kinds != ["challenge:discovery"] && c.kinds != ["challenge:target"])
-    let discoveryBlock :=
-      ["", "### Discovery challenges", ""] ++
-      match discoveryChallenges with
-      | [] => ["No discovery challenge is open at this time."]
-      | xs =>
-          let hdr := s!"{count xs.length "discovery challenge is" "discovery challenges are"} open."
-          [hdr, ""] ++ openKindTable s.owner xs
-    let targetBlock :=
-      ["", "### Target challenges", ""] ++
-      match targetChallenges with
-      | [] => ["No target challenge is open at this time."]
-      | xs =>
-          let hdr := s!"{count xs.length "target challenge is" "target challenges are"} open."
-          [hdr, ""] ++ openKindTable s.owner xs
+    let kindBlocks := ChallengeKind.all.flatMap fun k =>
+      openKindBlock s.owner k (openOfKind k s)
     let proposedBlock :=
-      match proposedChallenges with
+      match openProposedOf s with
       | [] => []
       | xs =>
         ["", "### Proposed challenges (kind not yet assigned)", "",
          s!"{count xs.length "proposed challenge is" "proposed challenges are"} open.", ""] ++
         openProposedTable s.owner xs
     rows ([s!"{count challenges.length "challenge is" "challenges are"} open."] ++
-      discoveryBlock ++ targetBlock ++ proposedBlock ++ ["",
+      kindBlocks ++ proposedBlock ++ ["",
       "A *frozen* contract is accepted and may not be weakened. A *proposed* one has not been \
-      accepted yet (including an issue without exactly one kind label, *discovery* or *target*, or \
-      without a contract section), so do not start on it. An *edited* one was last changed by \
-      someone other than the owner, so its text may not be what was accepted; do not rely on it \
-      until the owner has edited it again. Either kind of challenge may have \
-      [registered targets](#registered-targets), and a target challenge need not have one; a \
-      challenge with registered targets is frozen whatever its issue says, because its statements \
-      are in the repository, where only the owner merges a change to them. Where its issue alone \
-      would read otherwise the table adds that in brackets: what such a challenge keeps in its \
-      issue, such as the files a pull request may change, is only as reliable as the issue."])
+      accepted yet (including an issue without exactly one kind label, *discovery*, *target*, \
+      *distill*, or *synthesize*, or without a contract section), so do not start on it. An \
+      *edited* one was last changed by someone other than the owner, so its text may not be what \
+      was accepted; do not rely on it until the owner has edited it again. Any kind of challenge \
+      may have [registered targets](#registered-targets), and a target challenge need not have \
+      one; a challenge with registered targets is frozen whatever its issue says, because its \
+      statements are in the repository, where only the owner merges a change to them. Where its \
+      issue alone would read otherwise the table adds that in brackets: what such a challenge \
+      keeps in its issue, such as the files a pull request may change, is only as reliable as the \
+      issue."])
 
 private def pathChar (c : Char) : Bool := c.isAlphanum || c == '_' || c == '/' || c == '.'
 
@@ -1641,12 +1926,13 @@ def boardMarkdown (stamp : String) (record : List Targets.Landing) (findings : L
     "## Open challenges", "", openSection s, "",
     "## Registered targets", "",
     "A [*registered target*](roadmap.md#glossary) is a statement that a challenge is to prove, \
-    held in the repository as a Lean definition. Both [discovery challenges](roadmap.md#glossary) \
-    and [target challenges](roadmap.md#glossary) can have registered targets, and a target \
-    challenge can have none. Every build has Lean read each registered target against the current \
-    code, so it cannot stop making sense unnoticed, and only the owner merges a change to it. A \
-    challenge with registered targets establishes those statements by proving each of them, and a \
-    registered target is marked as proved once the repository records the theorem that proves it. \
+    held in the repository as a Lean definition. Any kind of challenge \
+    ([discovery](roadmap.md#glossary), [target](roadmap.md#glossary), distill, or synthesize) can \
+    have registered targets, and a target challenge can have none. Every build has Lean read each \
+    registered target against the current code, so it cannot stop making sense unnoticed, and only \
+    the owner merges a change to it. A challenge with registered targets establishes those \
+    statements by proving each of them, and a registered target is marked as proved once the \
+    repository records the theorem that proves it. \
     [Challenges](challenges.md#step-3-read-the-contract) says how to find one and \
     [how to prove it](challenges.md#step-5-do-the-work).", "",
     targetSection record, "",
@@ -1669,7 +1955,7 @@ def boardMarkdown (stamp : String) (record : List Targets.Landing) (findings : L
     "## Landed challenges", "",
     "A challenge has landed when the pull request that closed it was merged into the default \
     branch by the repository's owner, with the passing result of the proof gate in its commit \
-    message. Landing a challenge of either kind is not by that fact a \
+    message. Landing a challenge of any kind is not by that fact a \
     [discovery](roadmap.md#glossary) \
     ([prior art and discovery](prior-art-review.md#prior-art-and-discovery)).",
     "", landedSection s ++ withheldSection findings s, "",
