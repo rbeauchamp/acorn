@@ -3170,6 +3170,156 @@ private theorem wireStep_control_slot0_trace {w : WireInterface} (seed : UInt64)
     rw [defaultControlConfig.traceBound.symmetric_project_identity _ hCont, hAddZ.2]
     linarith
 
+private theorem controlFeature0_token_lower (cfg : AgentConfig)
+    (zLatent : Vector UnitScalar cfg.latentDim)
+    (hz0Lo : (1 / 256 : ℚ) ≤ |numerical32 (zLatent.get ⟨0, cfg.latentDimPos⟩).value|) :
+    (1 / 5000 : ℚ) ≤
+      |numerical32 ((buildControlFeatures cfg zLatent).get ⟨0, cfg.controlDimPos⟩)| := by
+  have hEq : (buildControlFeatures cfg zLatent).get ⟨0, cfg.controlDimPos⟩ =
+      (Bounded32.project controlLatentRange
+        ((zLatent.get ⟨0, cfg.latentDimPos⟩).value.mul controlLatentScale32)).value := by
+    change (Vector.ofFn (controlFeatureEntry cfg zLatent))[0]'cfg.controlDimPos = _
+    rw [Vector.getElem_ofFn]
+    simp only [controlFeatureEntry, cfg.latentDimPos, ↓reduceDIte]
+  rw [hEq]
+  set z0 := (zLatent.get ⟨0, cfg.latentDimPos⟩).value
+  have hz0F : z0.Finite := (zLatent.get ⟨0, cfg.latentDimPos⟩).legal.1
+  have hz0B : |numerical32 z0| ≤ 1 := by
+    have hC := (zLatent.get ⟨0, cfg.latentDimPos⟩).legal
+    have hLoV : numerical32 unitSigned.lower = -1 := by
+      change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-23 : Int) = -1; norm_num
+    have h1 := (numerical32_order _ _ unitSigned.lowerFinite hC.1).mpr hC.2.1
+    have h2 := (numerical32_order _ _ hC.1 unitSigned.upperFinite).mpr hC.2.2
+    have hHiV : numerical32 unitSigned.upper = 1 := binary32_one_numerical
+    exact abs_le.mpr ⟨by linarith, by linarith⟩
+  have hScF : controlLatentScale32.Finite := by decide
+  have hScV : numerical32 controlLatentScale32 = 1 / 16 := by
+    change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-27 : Int) = 1 / 16; norm_num
+  have hMF : (z0.mul controlLatentScale32).Finite :=
+    b32_mul_finite_of_abs_le z0 controlLatentScale32 hz0F hScF (by
+      rw [abs_mul, hScV]; norm_num; linarith)
+  have hMLo : (1 / 5000 : ℚ) ≤ |numerical32 (z0.mul controlLatentScale32)| := by
+    have hCP : numerical32 (⟨0x39800000⟩ : Binary32) = 1 / 4096 := by
+      change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-35 : Int) = 1 / 4096; norm_num
+    have hCN : numerical32 (⟨0xb9800000⟩ : Binary32) = -(1 / 4096) := by
+      change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-35 : Int) = -(1 / 4096); norm_num
+    have hP : numerical32 (⟨0x39800000⟩ : Binary32) ≤
+        |numerical32 z0 * numerical32 controlLatentScale32| := by
+      rw [hCP, abs_mul, hScV, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 16)]; linarith
+    have hB := b32_mul_abs_ge_exact z0 controlLatentScale32
+      ⟨0x39800000⟩ ⟨0xb9800000⟩ hz0F hScF hMF (by decide) (by decide)
+      (by rw [hCP, hCN]) hP
+    rw [hCP] at hB; linarith
+  have hMHi : |numerical32 (z0.mul controlLatentScale32)| ≤ 1 / 16 := by
+    have hLoV : numerical32 controlLatentRange.lower = -1 / 16 := by
+      change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-27 : Int) = -1 / 16; norm_num
+    have hHiV : numerical32 controlLatentRange.upper = 1 / 16 := by
+      change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-27 : Int) = 1 / 16; norm_num
+    have hB := b32_mul_abs_le_exact z0 controlLatentScale32
+      controlLatentRange.upper controlLatentRange.lower hz0F hScF hMF (by decide) (by decide)
+      (by rw [hLoV, hHiV]; ring)
+      (by rw [hHiV, abs_mul, hScV, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 16)]; linarith)
+    rw [hHiV] at hB; exact hB
+  have hCont : controlLatentRange.Contains (z0.mul controlLatentScale32) := by
+    have hLoV : numerical32 controlLatentRange.lower = -1 / 16 := by
+      change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-27 : Int) = -1 / 16; norm_num
+    have hHiV : numerical32 controlLatentRange.upper = 1 / 16 := by
+      change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-27 : Int) = 1 / 16; norm_num
+    have hB := abs_le.mp hMHi
+    exact ⟨hMF, (numerical32_order _ _ controlLatentRange.lowerFinite hMF).mp (by linarith),
+      (numerical32_order _ _ hMF controlLatentRange.upperFinite).mp (by linarith)⟩
+  unfold Bounded32.project; dsimp only
+  rw [controlLatentRange.saturate_identity _ hCont]; exact hMLo
+
+private theorem step_exists_projection {maxTokens maxScalars signalCount : Nat}
+    (cfg : AgentConfig) (state : State cfg)
+    (obs : StructuredObs maxTokens maxScalars) (reward : Binary32)
+    (mask : ActionMask cfg.maxActions) (signals : Vector Binary32 signalCount) :
+    let fwd := (encodeAndForwardCosted cfg state obs).val
+    let out := Acorn.V2.Agent.step cfg state obs reward mask signals
+    ∃ (sel : Acorn.RealSwiftTd.ActionSelection cfg.maxActions × Acorn.Rng.Xoshiro256)
+      (tgt : Acorn.V2.LatentActionModel.UnitProb),
+      fwd.controlFeats.get ⟨cfg.latentDim, by unfold AgentConfig.controlDim; omega⟩ =
+        Binary32.one ∧
+      (∀ j : Fin cfg.latentDim,
+        controlLatentRange.Contains
+          (fwd.controlFeats.get ⟨j.val, by unfold AgentConfig.controlDim; omega⟩)) ∧
+      out.2.1.control = (state.control.step
+        { features := fwd.controlFeats
+          mask := mask
+          action := sel.1.action
+          reward := reward
+          gamma := cfg.sarsaCfg.td.gamma.value
+          targetProb := tgt.value
+          behaviorProb := sel.1.behaviorProb.value }).1 ∧
+      out.2.1.prevStep =
+        some ⟨fwd.rtuFeatsFinite, fwd.zLatent, sel.1.action, sel.1.behaviorProb, tgt,
+          v2OptionTargetProbs cfg sel.1.action⟩ := by
+  have h := step_uniform_projection_of cfg state obs reward mask signals
+    _ rfl _ rfl _ rfl _ rfl _ rfl _ rfl
+  exact ⟨_, _, h.1, h.2.1, h.2.2.2.1, h.2.2.2.2.2.1⟩
+
+private theorem control_ne_of_projections (w : WireInterface) (seed : UInt64)
+    (mask : ActionMask w.iface.maxActions) (reward : Binary32)
+    (ctrlTok ctrlEmpty : Acorn.RealSwiftTd.RealSwiftSarsaState
+      (AgentConfig.forWire w).sarsaCfg (AgentConfig.forWire w).controlDim
+      (AgentConfig.forWire w).maxActions)
+    (featsTok featsEmpty : Vector Binary32 (AgentConfig.forWire w).controlDim)
+    (aTok aEmpty : Fin w.iface.maxActions.word.toNat)
+    (tpTok bpTok tpEmpty bpEmpty : Binary32)
+    (hTokBias : featsTok.get ⟨(AgentConfig.forWire w).latentDim,
+      by unfold AgentConfig.controlDim; omega⟩ = Binary32.one)
+    (hTokLat : ∀ j : Fin (AgentConfig.forWire w).latentDim,
+      controlLatentRange.Contains
+        (featsTok.get ⟨j.val, by unfold AgentConfig.controlDim; omega⟩))
+    (hEmptyBias : featsEmpty.get ⟨(AgentConfig.forWire w).latentDim,
+      by unfold AgentConfig.controlDim; omega⟩ = Binary32.one)
+    (hEmptyLat : ∀ j : Fin (AgentConfig.forWire w).latentDim,
+      controlLatentRange.Contains
+        (featsEmpty.get ⟨j.val, by unfold AgentConfig.controlDim; omega⟩))
+    (hCtrlTok : ctrlTok = ((State.initial (AgentConfig.forWire w) seed).control.step
+      { features := featsTok
+        mask := mask
+        action := aTok
+        reward := reward
+        gamma := (AgentConfig.forWire w).sarsaCfg.td.gamma.value
+        targetProb := tpTok
+        behaviorProb := bpTok }).1)
+    (hCtrlEmpty : ctrlEmpty = ((State.initial (AgentConfig.forWire w) seed).control.step
+      { features := featsEmpty
+        mask := mask
+        action := aEmpty
+        reward := reward
+        gamma := (AgentConfig.forWire w).sarsaCfg.td.gamma.value
+        targetProb := tpEmpty
+        behaviorProb := bpEmpty }).1)
+    (hPhiTok0 : (1 / 5000 : ℚ) ≤
+      |numerical32 (featsTok.get ⟨0, (AgentConfig.forWire w).controlDimPos⟩)|)
+    (hPhiEmpty0 :
+      featsEmpty.get ⟨0, (AgentConfig.forWire w).controlDimPos⟩ = Binary32.zero) :
+    ctrlTok ≠ ctrlEmpty := by
+  intro hCtrlEq
+  let cfg := AgentConfig.forWire w
+  have hTrTok := wireStep_control_slot0_trace (w := w) seed featsTok
+    hTokLat hTokBias mask aTok reward tpTok bpTok
+  have hTrEmpty := wireStep_control_slot0_trace (w := w) seed featsEmpty
+    hEmptyLat hEmptyBias mask aEmpty reward tpEmpty bpEmpty
+  let aTok' : Fin cfg.maxActions.word.toNat := ⟨aTok.val, aTok.isLt⟩
+  have hZTokPos : 0 < |numerical32
+      (((ctrlTok.heads.get aTok').slots.get ⟨0, cfg.controlDimPos⟩).z.value)| := by
+    rw [hCtrlTok]; exact hTrTok.2.2 hPhiTok0
+  have hZEmpty0 : numerical32
+      (((ctrlEmpty.heads.get aTok').slots.get ⟨0, cfg.controlDimPos⟩).z.value) = 0 := by
+    rw [hCtrlEmpty]
+    by_cases hSameA : aTok = aEmpty
+    · subst hSameA; exact hTrEmpty.2.1 hPhiEmpty0
+    · exact hTrEmpty.1 aTok (fun hEq => hSameA hEq)
+  have hSame : ((ctrlTok.heads.get aTok').slots.get ⟨0, cfg.controlDimPos⟩).z.value =
+      ((ctrlEmpty.heads.get aTok').slots.get ⟨0, cfg.controlDimPos⟩).z.value := by
+    rw [hCtrlEq]
+  rw [hSame, hZEmpty0, abs_zero] at hZTokPos
+  linarith
+
 theorem wireStep_token_sensitive (w : WireInterface) (hTok : 0 < w.iface.maxTokens)
     (seed : UInt64) (word : Features.SensorWord) (reward : Binary32)
     (mask : ActionMask w.iface.maxActions) (signals : Vector Binary32 w.iface.signalCount) :
@@ -3192,12 +3342,10 @@ theorem wireStep_token_sensitive (w : WireInterface) (hTok : 0 < w.iface.maxToke
     cfg rfl seed hTok word
   have hEmptyFwd := encodeAndForward_zeroLatent_of_emptyObs cfg rfl s0
     (State.initial_rtuZeroHidden cfg seed) (State.initial_trunkZeroBias cfg seed) obsEmpty rfl
-  let fwdEmpty := (encodeAndForwardCosted cfg s0 obsEmpty).val
-  let fwdTok := (encodeAndForwardCosted cfg s0 obsTok).val
-  have hProjEmpty := step_uniform_projection_of cfg s0 obsEmpty reward mask signals
-    fwdEmpty rfl _ rfl _ rfl _ rfl _ rfl _ rfl
-  have hProjTok := step_uniform_projection_of cfg s0 obsTok reward mask signals
-    fwdTok rfl _ rfl _ rfl _ rfl _ rfl _ rfl
+  rcases step_exists_projection cfg s0 obsTok reward mask signals with
+    ⟨selTok, tgtTok, hTokBias, hTokLat, hTokCtrl, hTokPrev⟩
+  rcases step_exists_projection cfg s0 obsEmpty reward mask signals with
+    ⟨selEmpty, tgtEmpty, hEmptyBias, hEmptyLat, hEmptyCtrl, hEmptyPrev⟩
   have hStepEmpty : v2WireFactory.step w s0 pEmpty =
       let r := Acorn.V2.Agent.step cfg s0 obsEmpty reward mask signals; (r.1, r.2.1) :=
     (v2WireFactory_step_eq w s0 pEmpty).trans (v2WireStep_eq_step w s0 pEmpty)
@@ -3211,114 +3359,26 @@ theorem wireStep_token_sensitive (w : WireInterface) (hTok : 0 < w.iface.maxToke
   · intro hEq
     rw [hStepTok, hStepEmpty] at hEq
     dsimp only at hEq
-    rw [hProjTok.2.2.2.2.2.1, hProjEmpty.2.2.2.2.2.1] at hEq
+    rw [hTokPrev, hEmptyPrev] at hEq
     simp only [Option.map_some] at hEq
     exact hSens.2 (Option.some.inj hEq)
-  · intro hCtrlEq
-    let aTok := (v2WireFactory.step w s0 pTok).1
-    let aEmpty := (v2WireFactory.step w s0 pEmpty).1
-    have hATok : (Acorn.V2.Agent.step cfg s0 obsTok reward mask signals).1 = aTok :=
-      congrArg Prod.fst hStepTok.symm
-    have hAEmpty : (Acorn.V2.Agent.step cfg s0 obsEmpty reward mask signals).1 = aEmpty :=
-      congrArg Prod.fst hStepEmpty.symm
-    have hTrTok := fun a tp bp => wireStep_control_slot0_trace (w := w) seed fwdTok.controlFeats
-      hProjTok.2.1 hProjTok.1 mask a reward tp bp
-    have hTrEmpty := fun a tp bp => wireStep_control_slot0_trace (w := w) seed fwdEmpty.controlFeats
-      hProjEmpty.2.1 hProjEmpty.1 mask a reward tp bp
-    have hPhiEmpty0 : fwdEmpty.controlFeats.get ⟨0, cfg.controlDimPos⟩ = Binary32.zero := by
-      have h1 : fwdEmpty.controlFeats = zeroBiasFeatures cfg := hEmptyFwd.2.1
-      rw [h1]
+  · have hPhiEmpty0 :
+        (encodeAndForwardCosted cfg s0 obsEmpty).val.controlFeats.get ⟨0, cfg.controlDimPos⟩ =
+        Binary32.zero := by
+      rw [hEmptyFwd.2.1]
       exact zeroBiasFeatures_latent_zero cfg ⟨0, cfg.latentDimPos⟩
     have hPhiTok0 : (1 / 5000 : ℚ) ≤
-        |numerical32 (fwdTok.controlFeats.get ⟨0, cfg.controlDimPos⟩)| := by
-      have hEq : fwdTok.controlFeats.get ⟨0, cfg.controlDimPos⟩ =
-          (Bounded32.project controlLatentRange
-            ((fwdTok.zLatent.get ⟨0, cfg.latentDimPos⟩).value.mul controlLatentScale32)).value := by
-        have hF : fwdTok.controlFeats = buildControlFeatures cfg fwdTok.zLatent :=
-          encodeAndForward_controlFeats_eq cfg s0 obsTok
-        rw [hF]
-        change (Vector.ofFn (controlFeatureEntry cfg fwdTok.zLatent))[0]'cfg.controlDimPos = _
-        rw [Vector.getElem_ofFn]
-        simp only [controlFeatureEntry, cfg.latentDimPos, ↓reduceDIte]
-      rw [hEq]
-      set z0 := (fwdTok.zLatent.get ⟨0, cfg.latentDimPos⟩).value
-      have hz0Lo : (1 / 256 : ℚ) ≤ |numerical32 z0| := hSens.1
-      have hz0F : z0.Finite := (fwdTok.zLatent.get ⟨0, cfg.latentDimPos⟩).legal.1
-      have hz0B : |numerical32 z0| ≤ 1 := by
-        have hC := (fwdTok.zLatent.get ⟨0, cfg.latentDimPos⟩).legal
-        have hLoV : numerical32 unitSigned.lower = -1 := by
-          change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-23 : Int) = -1; norm_num
-        have h1 := (numerical32_order _ _ unitSigned.lowerFinite hC.1).mpr hC.2.1
-        have h2 := (numerical32_order _ _ hC.1 unitSigned.upperFinite).mpr hC.2.2
-        have hHiV : numerical32 unitSigned.upper = 1 := binary32_one_numerical
-        exact abs_le.mpr ⟨by linarith, by linarith⟩
-      have hScF : controlLatentScale32.Finite := by decide
-      have hScV : numerical32 controlLatentScale32 = 1 / 16 := by
-        change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-27 : Int) = 1 / 16; norm_num
-      have hMF : (z0.mul controlLatentScale32).Finite :=
-        b32_mul_finite_of_abs_le z0 controlLatentScale32 hz0F hScF (by
-          rw [abs_mul, hScV]; norm_num; linarith)
-      have hMLo : (1 / 5000 : ℚ) ≤ |numerical32 (z0.mul controlLatentScale32)| := by
-        have hCP : numerical32 (⟨0x39800000⟩ : Binary32) = 1 / 4096 := by
-          change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-35 : Int) = 1 / 4096; norm_num
-        have hCN : numerical32 (⟨0xb9800000⟩ : Binary32) = -(1 / 4096) := by
-          change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-35 : Int) = -(1 / 4096); norm_num
-        have hP : numerical32 (⟨0x39800000⟩ : Binary32) ≤
-            |numerical32 z0 * numerical32 controlLatentScale32| := by
-          rw [hCP, abs_mul, hScV, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 16)]; linarith
-        have hB := b32_mul_abs_ge_exact z0 controlLatentScale32
-          ⟨0x39800000⟩ ⟨0xb9800000⟩ hz0F hScF hMF (by decide) (by decide)
-          (by rw [hCP, hCN]) hP
-        rw [hCP] at hB; linarith
-      have hMHi : |numerical32 (z0.mul controlLatentScale32)| ≤ 1 / 16 := by
-        have hLoV : numerical32 controlLatentRange.lower = -1 / 16 := by
-          change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-27 : Int) = -1 / 16; norm_num
-        have hHiV : numerical32 controlLatentRange.upper = 1 / 16 := by
-          change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-27 : Int) = 1 / 16; norm_num
-        have hB := b32_mul_abs_le_exact z0 controlLatentScale32
-          controlLatentRange.upper controlLatentRange.lower hz0F hScF hMF (by decide) (by decide)
-          (by rw [hLoV, hHiV]; ring)
-          (by rw [hHiV, abs_mul, hScV, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 16)]; linarith)
-        rw [hHiV] at hB; exact hB
-      have hCont : controlLatentRange.Contains (z0.mul controlLatentScale32) := by
-        have hLoV : numerical32 controlLatentRange.lower = -1 / 16 := by
-          change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-27 : Int) = -1 / 16; norm_num
-        have hHiV : numerical32 controlLatentRange.upper = 1 / 16 := by
-          change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-27 : Int) = 1 / 16; norm_num
-        have hB := abs_le.mp hMHi
-        exact ⟨hMF, (numerical32_order _ _ controlLatentRange.lowerFinite hMF).mp (by linarith),
-          (numerical32_order _ _ hMF controlLatentRange.upperFinite).mp (by linarith)⟩
-      unfold Bounded32.project; dsimp only
-      rw [controlLatentRange.saturate_identity _ hCont]; exact hMLo
-    have hZEmpty0 : numerical32
-        ((((v2WireFactory.step w s0 pEmpty).2.control.heads.get aTok).slots.get
-          ⟨0, cfg.controlDimPos⟩).z.value) = 0 := by
-      have hCEq : (v2WireFactory.step w s0 pEmpty).2.control = _ :=
-        (congrArg (fun x => x.2.control) hStepEmpty).trans hProjEmpty.2.2.2.1
-      have hSelA : (Acorn.RealSwiftTd.selectMaskedAction _ mask s0.control.epsilon
-          cfg.sarsaCfg.targetEpsilon s0.controlRng.val).1.action = aEmpty :=
-        hProjEmpty.2.2.1.symm.trans hAEmpty
-      rw [hCEq]
-      by_cases hSameA : aTok = aEmpty
-      · rw [hSameA, ← hSelA]
-        exact (hTrEmpty _ _ _).2.1 hPhiEmpty0
-      · exact (hTrEmpty _ _ _).1 aTok (fun hEq => hSameA (hEq.trans hSelA))
-    have hZTokPos : 0 < |numerical32
-        ((((v2WireFactory.step w s0 pTok).2.control.heads.get aTok).slots.get
-          ⟨0, cfg.controlDimPos⟩).z.value)| := by
-      have hCEq : (v2WireFactory.step w s0 pTok).2.control = _ :=
-        (congrArg (fun x => x.2.control) hStepTok).trans hProjTok.2.2.2.1
-      have hSelA : (Acorn.RealSwiftTd.selectMaskedAction _ mask s0.control.epsilon
-          cfg.sarsaCfg.targetEpsilon s0.controlRng.val).1.action = aTok :=
-        hProjTok.2.2.1.symm.trans hATok
-      rw [hCEq, ← hSelA]
-      exact (hTrTok _ _ _).2.2 hPhiTok0
-    have hSame : (((v2WireFactory.step w s0 pTok).2.control.heads.get aTok).slots.get
-        ⟨0, cfg.controlDimPos⟩).z.value =
-        (((v2WireFactory.step w s0 pEmpty).2.control.heads.get aTok).slots.get
-          ⟨0, cfg.controlDimPos⟩).z.value := by
-      rw [hCtrlEq]
-    rw [hSame, hZEmpty0, abs_zero] at hZTokPos
-    linarith
+        |numerical32 ((encodeAndForwardCosted cfg s0 obsTok).val.controlFeats.get
+          ⟨0, cfg.controlDimPos⟩)| := by
+      rw [encodeAndForward_controlFeats_eq cfg s0 obsTok]
+      exact controlFeature0_token_lower cfg _ hSens.1
+    exact control_ne_of_projections w seed mask reward _ _ _ _
+      selTok.1.action selEmpty.1.action
+      tgtTok.value selTok.1.behaviorProb.value
+      tgtEmpty.value selEmpty.1.behaviorProb.value
+      hTokBias hTokLat hEmptyBias hEmptyLat
+      ((congrArg (fun x => x.2.control) hStepTok).trans hTokCtrl)
+      ((congrArg (fun x => x.2.control) hStepEmpty).trans hEmptyCtrl)
+      hPhiTok0 hPhiEmpty0
 
 end AcornVerif.V2.AgentV2Sensitivity
