@@ -857,4 +857,101 @@ theorem case16_admitted_by_both :
     frame2.Meets Cases.case16 ∧ BlindReading.frame2Blind.Meets Cases.case16 :=
   ⟨Cases.c16, case16_theirs⟩
 
+theorem blindRouterAgent_finite_exists_uncoupledRouter {I : Interface} (C : Constituents I)
+    (mode : BlindReading.RouterMode) (route : Nat → Percept I → C.Id)
+    {k : Nat} (member : Fin k → C.Id)
+    (hInj : ∀ j₁ j₂ : Fin k, member j₁ = member j₂ → j₁ = j₂)
+    (hCov : ∀ (t : Nat) (p : Percept I), ∃ j : Fin k, member j = route t p) :
+    ∃ R : Agent I,
+      IsUncoupledRouter C R ∧
+      BlindReading.BehaviorallyEq (BlindReading.routerAgent C mode route) R ∧
+      (∀ (W : World I) (s₀ : W.State),
+        traceOf W (BlindReading.routerAgent C mode route) s₀ = traceOf W R s₀) := by
+  let routeIdx : Nat → Percept I → Fin k := fun t p => Classical.choose (hCov t p)
+  have hRouteIdx : ∀ t p, member (routeIdx t p) = route t p :=
+    fun t p => Classical.choose_spec (hCov t p)
+  let stepGate : Fin k → Nat → Percept I → Bool :=
+    match mode with
+    | .broadcast => fun _ _ _ => true
+    | .selectedOnly => fun j t p => decide (routeIdx t p = j)
+  let combine : Nat → Percept I → (Fin k → I.Act) → I.Act :=
+    fun t p acts =>
+      (BlindReading.chooseLegalAct p (acts (routeIdx t p)) (C.agent (member (routeIdx t p)))).1
+  let combineLegal : ∀ t p acts, I.legal p.available (combine t p acts) :=
+    fun t p acts =>
+      (BlindReading.chooseLegalAct p (acts (routeIdx t p)) (C.agent (member (routeIdx t p)))).2
+  let R : Agent I :=
+    uncoupledRouterK (fun j => C.agent (member j)) (fun _ => I.Act) (fun _ a => a)
+      stepGate combine combineLegal
+  have hIsR : IsUncoupledRouter C R :=
+    ⟨k, member, fun _ => I.Act, fun _ a => a, stepGate, combine, combineLegal, rfl⟩
+  have hBeh : BlindReading.BehaviorallyEq (BlindReading.routerAgent C mode route) R := by
+    intro ps t
+    let B := BlindReading.routerAgent C mode route
+    have hDrv : ∀ n,
+        (driven B ps n).1 = n ∧
+        (driven R ps n).1 = n ∧
+        ∀ j : Fin k, (driven B ps n).2 (member j) = (driven R ps n).2 j := by
+      intro n
+      induction n with
+      | zero => exact ⟨rfl, rfl, fun _ => rfl⟩
+      | succ m ih =>
+        obtain ⟨hB1, hR1, hM⟩ := ih
+        refine ⟨?_, ?_, ?_⟩
+        · change (driven B ps m).1 + 1 = m + 1
+          rw [hB1]
+        · change (driven R ps m).1 + 1 = m + 1
+          rw [hR1]
+        · intro j
+          cases mode with
+          | broadcast =>
+            change ((C.agent (member j)).act ((driven B ps m).2 (member j)) (ps m)).2 =
+              ((C.agent (member j)).act ((driven R ps m).2 j) (ps m)).2
+            rw [hM j]
+          | selectedOnly =>
+            change (@ite _ (member j = route (driven B ps m).1 (ps m)) (Classical.propDecidable _)
+                ((C.agent (member j)).act ((driven B ps m).2 (member j)) (ps m)).2
+                ((driven B ps m).2 (member j))) =
+              (if decide (routeIdx (driven R ps m).1 (ps m) = j) = true then
+                ((C.agent (member j)).act ((driven R ps m).2 j) (ps m)).2
+              else (driven R ps m).2 j)
+            rw [hB1, hR1, hM j, ← hRouteIdx m (ps m)]
+            by_cases hEq : routeIdx m (ps m) = j
+            · have hMemEq : member j = member (routeIdx m (ps m)) := congrArg member hEq.symm
+              simp [hEq, hMemEq]
+            · have hMemNe : member j ≠ member (routeIdx m (ps m)) :=
+                fun h => hEq (hInj _ _ h).symm
+              simp [hEq, hMemNe]
+    obtain ⟨hB1, hR1, hM⟩ := hDrv t
+    change ((C.agent (route (driven B ps t).1 (ps t))).act
+        ((driven B ps t).2 (route (driven B ps t).1 (ps t))) (ps t)).1 =
+      (BlindReading.chooseLegalAct (ps t)
+        (((C.agent (member (routeIdx (driven R ps t).1 (ps t)))).act
+          ((driven R ps t).2 (routeIdx (driven R ps t).1 (ps t))) (ps t)).1)
+        (C.agent (member (routeIdx (driven R ps t).1 (ps t))))).1
+    rw [hB1, hR1]
+    have hLeg : I.legal (ps t).available
+        (((C.agent (member (routeIdx t (ps t)))).act
+          ((driven R ps t).2 (routeIdx t (ps t))) (ps t)).1) :=
+      (C.agent (member (routeIdx t (ps t)))).legal _ _
+    have hChoose :
+        (BlindReading.chooseLegalAct (ps t)
+          (((C.agent (member (routeIdx t (ps t)))).act
+            ((driven R ps t).2 (routeIdx t (ps t))) (ps t)).1)
+          (C.agent (member (routeIdx t (ps t))))).1 =
+        (((C.agent (member (routeIdx t (ps t)))).act
+          ((driven R ps t).2 (routeIdx t (ps t))) (ps t)).1) := by
+      unfold BlindReading.chooseLegalAct
+      simp [hLeg]
+    rw [hChoose]
+    have hIdxEq : route t (ps t) = member (routeIdx t (ps t)) := (hRouteIdx t (ps t)).symm
+    have hStep : ∀ (c : C.Id) (hc : c = member (routeIdx t (ps t))),
+        ((C.agent c).act ((driven B ps t).2 c) (ps t)).1 =
+        ((C.agent (member (routeIdx t (ps t)))).act ((driven R ps t).2 (routeIdx t (ps t))) (ps t)).1 := by
+      intro c hc
+      subst hc
+      rw [hM (routeIdx t (ps t))]
+    exact hStep (route t (ps t)) hIdxEq
+  exact ⟨R, hIsR, hBeh, fun W s₀ => behaviorallyEq_traceOf W hBeh s₀⟩
+
 end AcornVerif.Intent.Frame2.Compare

@@ -715,15 +715,15 @@ private theorem pairToggleWiring_experienceFree {iface : PolyInterface}
   change (!mem.1, (a0.act mem.2.1 percept).2, (a1.act mem.2.2 percept).2) = _
   rw [law0 mem.2.1 percept, law1 mem.2.2 percept]
 
-def boolUnitBoolFormat : Format (Bool × Unit × Bool) :=
-  Format.bool.pair (Format.unit.pair Format.bool)
+def boolUnitUnitFormat : Format (Bool × Unit × Unit) :=
+  Format.bool.pair (Format.unit.pair Format.unit)
 
-def boolUnitBoolFormat_boundedExact : boolUnitBoolFormat.BoundedExact :=
+def boolUnitUnitFormat_boundedExact : boolUnitUnitFormat.BoundedExact :=
   Format.pair_boundedExact Format.bool_boundedExact
-    (Format.pair_boundedExact Format.unit_boundedExact Format.bool_boundedExact)
+    (Format.pair_boundedExact Format.unit_boundedExact Format.unit_boundedExact)
 
-def boolUnitBoolCodec : ExactCodec (Bool × Unit × Bool) Unit :=
-  exactCodecOfBounded boolUnitBoolFormat_boundedExact
+def boolUnitUnitCodec : ExactCodec (Bool × Unit × Unit) Unit :=
+  exactCodecOfBounded boolUnitUnitFormat_boundedExact
 
 def cueMatchFormat : Format (Fin 3 × Bool × Option SensorWord) :=
   (Format.fin 1 3).pair (Format.bool.pair sensorWordFormat.option)
@@ -774,8 +774,8 @@ def trackBCompositionalPerceivingSpec : TrackBRungSpec Unit perceivingPolyInterf
         pairToggleWiring (f false (List.Mem.head _))
           (f true (List.Mem.tail _ (List.Mem.head _)))
       within := fun _ _ =>
-        ⟨Unit, boolUnitBoolCodec, by decide, by decide, by decide, by decide,
-          boolUnitBoolFormat_boundedExact.bounds.bytesLeHeap⟩ }
+        ⟨Unit, boolUnitUnitCodec, by decide, by decide, by decide, by decide,
+          boolUnitUnitFormat_boundedExact.bounds.bytesLeHeap⟩ }
 
 def trackB_compositional_perceiving_witness : Prop :=
   ∃ candidate : TrackBCandidate Unit perceivingPolyInterface,
@@ -799,15 +799,13 @@ theorem trackB_compositional_perceiving_witness_inhabited :
       stepWork := fun _ κ => 8 * κ ()
       stepWithin := fun _ κ mem percept => chargeWork_within 8 (learner.act mem percept) κ }
   have hConstFree : ∀ c : perceivingConstituents.ConstituentId,
-      PolyExperienceFree (perceivingConstituents.agent c) := by
-    intro c
-    cases c
-    · exact ⟨id, fun _ _ => rfl⟩
-    · exact ⟨fun _ => false, fun _ _ => rfl⟩
+      PolyExperienceFree (perceivingConstituents.agent c) :=
+    fun c => ⟨id, perceivingConstituents_memInvariant c⟩
   have hConstFail : ∀ c : perceivingConstituents.ConstituentId,
       ¬ polyDelayedCueMatchTask.Goal (true, true)
           (polyTraceOf (polyDelayedCueMatchClass.world (true, true))
             (perceivingConstituents.agent c) (polyDelayedCueMatchClass.start (true, true))) := by
+    have hZeroNeOne : (Binary32.zero == Binary32.one) = false := by decide
     intro c
     cases c
     · intro hMet
@@ -818,21 +816,22 @@ theorem trackB_compositional_perceiving_witness_inhabited :
         chooseLegal_all] at hState
     · intro hMet
       have hState : (PolyKernel.stateAt (polyDelayedCueMatchClass.world (true, true))
-          perceivingOneShotFlipAgent (0, false) 4).2 = true := hMet.1
+          perceivingRewardOneAgent (0, false) 4).2 = true := hMet.1
       simp [polyDelayedCueMatchClass, polyDelayedCueMatchWorld, mkTokenPercept,
-        PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact, perceivingOneShotFlipAgent,
-        chooseLegal_all] at hState
-  have hAct0Ne :
-      PolyKernel.actionAt (polyDelayedCueMatchClass.world (true, true))
-          (perceivingConstituents.agent false) (polyDelayedCueMatchClass.start (true, true)) 0 ≠
-        PolyKernel.actionAt (polyDelayedCueMatchClass.world (true, true))
-          (perceivingConstituents.agent true) (polyDelayedCueMatchClass.start (true, true)) 0 := by
+        PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact, perceivingRewardOneAgent,
+        chooseLegal_all, hZeroNeOne] at hState
+  have hAct1Ne :
+      PolyKernel.actionAt (polyDelayedCueMatchClass.world (false, true))
+          (perceivingConstituents.agent false) (polyDelayedCueMatchClass.start (false, true)) 1 ≠
+        PolyKernel.actionAt (polyDelayedCueMatchClass.world (false, true))
+          (perceivingConstituents.agent true) (polyDelayedCueMatchClass.start (false, true)) 1 := by
+    have hZeroNeOne : (Binary32.zero == Binary32.one) = false := by decide
     intro hEq
     have hVal := congrArg Fin.val hEq
     simp [perceivingConstituents, polyDelayedCueMatchClass, polyDelayedCueMatchWorld,
       mkTokenPercept, PolyKernel.actionAt, PolyKernel.memoryAt, PolyKernel.perceptAt,
-      PolyKernel.stateAt, PolyKernel.loop, perceivingConstAgent0, perceivingOneShotFlipAgent,
-      chooseLegal_all] at hVal
+      PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact, perceivingConstAgent0,
+      perceivingRewardOneAgent, chooseLegal_all, hZeroNeOne] at hVal
   have hAlt1Within : trackBCompositionalPerceivingSpec.Within altConstAgent1 :=
     ⟨Unit, unitExactCodec, by decide, by decide, by decide, by decide, le_rfl⟩
   have hJoint : ∀ idx : Bool × Bool,
@@ -889,13 +888,13 @@ theorem trackB_compositional_perceiving_witness_inhabited :
                 postPolicy postPolicyLegal).mono_time ht)
           beatsPublicSolver := fun _ _ => ⟨(true, true), hConstFail false⟩
           constituentsDistinct := fun _ =>
-            ⟨false, true, Bool.noConfusion, (true, true), 0, Nat.zero_le 4, Or.inr hAct0Ne⟩
+            ⟨false, true, Bool.noConfusion, (false, true), 1, by decide, Or.inr hAct1Ne⟩
           naiveWiringCovers := fun _ => by
             refine ⟨(), trivial,
               fun f g hEq => pairToggleWiring_response_congr (hEq false (List.Mem.head _))
                 (hEq true (List.Mem.tail _ (List.Mem.head _))),
               false, List.Mem.head _, true, List.Mem.tail _ (List.Mem.head _), Bool.noConfusion,
-              ⟨(true, true), 0, Nat.zero_le 4, Or.inr hAct0Ne⟩, ?_, ?_⟩
+              ⟨(false, true), 1, by decide, Or.inr hAct1Ne⟩, ?_, ?_⟩
             · refine ⟨altConstAgent1, hAlt1Within, (true, true), 0, Nat.zero_le 4, Or.inr ?_⟩
               intro hEq
               have hSubF := polySubstConstituent_self (constituents := perceivingConstituents)
@@ -912,6 +911,7 @@ theorem trackB_compositional_perceiving_witness_inhabited :
                 mkTokenPercept, PolyKernel.actionAt, PolyKernel.memoryAt, PolyKernel.perceptAt,
                 PolyKernel.stateAt, PolyKernel.loop, chooseLegal_all] at hVal
             · refine ⟨altConstAgent1, hAlt1Within, (true, true), 1, by decide, Or.inr ?_⟩
+              have hZeroNeOne : (Binary32.zero == Binary32.one) = false := by decide
               intro hEq
               have hSubF := polySubstConstituent_ne (constituents := perceivingConstituents)
                 [false, true] (by decide : false ≠ true) altConstAgent1 (List.Mem.head _)
@@ -922,10 +922,10 @@ theorem trackB_compositional_perceiving_witness_inhabited :
               rw [hSubF, hSubT] at hEq
               have hVal := congrArg Fin.val hEq
               simp [pairToggleWiring, perceivingConstituents, perceivingConstAgent0,
-                altConstAgent1, perceivingOneShotFlipAgent, polyDelayedCueMatchClass,
+                altConstAgent1, perceivingRewardOneAgent, polyDelayedCueMatchClass,
                 polyDelayedCueMatchWorld, mkTokenPercept, PolyKernel.actionAt, PolyKernel.memoryAt,
                 PolyKernel.perceptAt, PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact,
-                chooseLegal_all] at hVal
+                chooseLegal_all, hZeroNeOne] at hVal
           constituentsFail := fun _ c => ⟨(true, true), hConstFail c⟩
           naiveWiringFails := fun _ _ _ =>
             polyDelayedCueMatchTask_freezesWindow_fails _ (w := 0) (by decide)
@@ -933,7 +933,7 @@ theorem trackB_compositional_perceiving_witness_inhabited :
                 (hConstFree true)).freezesWithWindowOnClass polyDelayedCueMatchClass 1 0)
           beatsUncoupledRouter := fun _ rival hRouter =>
             polyDelayedCueMatchTask_freezesWindow_fails rival (w := 0) (by decide)
-              ((hRouter.experienceFree hConstFree).freezesWithWindowOnClass
+              ((hRouter.experienceFree perceivingConstituents_memInvariant).freezesWithWindowOnClass
                 polyDelayedCueMatchClass 1 0)
           nonDecomposable := fun _ ⟨cover, hCover⟩ =>
             hConstFail (cover (true, true)) (hCover (true, true))
