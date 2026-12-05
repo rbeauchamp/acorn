@@ -17,7 +17,12 @@ name: Publish CI Packages
 #      zstd -3 and attested with SLSA Provenance v1.
 #   2. ghcr.io/rbeauchamp/acorn-main-base:sha-<40hex>
 #      Built and pushed only when sha-<40hex> is absent from GHCR, after
-#      two-stage verify.sh passes on main. Contains strictly
+#      two-stage verify.sh passes on main. When acorn-mathlib-cone is unchanged
+#      and HEAD^1's Sigstore-attested acorn-main-base exists for a non-DIRTY=ALL
+#      diff, restores that verified parent base (excluding the commit's dirty
+#      cone and NativeApp.Build's reverse-import closure) before running both
+#      unloosened verify.sh stages; falls back to a full cold build otherwise.
+#      Contains strictly
 #      lean/.lake/build/{lib/lean,ir} and present packages/*/.lake/build/{lib/lean,ir}
 #      compressed with zstd -3 (no bin/, no
 #      *.rsp, no native-provenance.txt, no native-build-identity.txt, no
@@ -233,6 +238,44 @@ jobs:
         timeout-minutes: 1
         run: rm -f -- "${HOME}/.docker/config.json"
 
+      - name: Restore verified parent acorn-main-base
+        id: restore_parent_base
+        if: steps.ghcr_check.outputs.publish_main_base == 'true' && steps.ghcr_check.outputs.publish_mathlib != 'true'
+        timeout-minutes: 6
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          parent_sha=$(git --no-optional-locks rev-parse --verify 'HEAD^1^{commit}' 2>/dev/null || true)
+          if [[ ! "$parent_sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo 'publish-ci-packages: no parent commit for HEAD; proceeding with cold build'
+            echo 'parent_restored=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          log_file=$(mktemp "$RUNNER_TEMP/restore-parent-main-base.XXXXXX")
+          trap 'rm -f -- "$log_file"' EXIT
+          rc=0
+          timeout --signal=KILL 300s \
+            ./scripts/ci-packages.sh restore-main-base "$parent_sha" \
+            > "$log_file" 2>&1 || rc=$?
+          if [[ -s "$log_file" ]]; then
+            cat "$log_file"
+          fi
+          if [[ "$rc" != 0 ]]; then
+            echo "::error::restore-main-base for parent ${parent_sha} failed (exit ${rc})."
+            exit "$rc"
+          fi
+          if ! grep -Fq 'DIRTY=ALL' "$log_file" &&
+             ! grep -Fq 'dirty cone is ALL' "$log_file" &&
+             grep -Eq "^ci-packages: restored acorn-main-base@sha256:[0-9a-f]{64} for base ${parent_sha} \(restored [1-9][0-9]* files, excluded [0-9]+ modules / [0-9]+ staged files, mtime UTC [0-9]{12}\.[0-9]{2}\)$" "$log_file"; then
+            {
+              echo 'parent_restored=true'
+              echo "parent_sha=$parent_sha"
+            } >> "$GITHUB_OUTPUT"
+          else
+            echo 'parent_restored=false' >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build verified Acorn main-base artifacts
         if: steps.ghcr_check.outputs.publish_main_base == 'true'
         timeout-minutes: 15
@@ -293,6 +336,8 @@ jobs:
           ACORN_MAIN_BASE_PUBLISHED: ${{ steps.ghcr_check.outputs.publish_main_base }}
           ACORN_MAIN_BASE_NEW_DIGEST: ${{ steps.push_main_base.outputs.digest }}
           ACORN_MAIN_BASE_EXISTING_DIGEST: ${{ steps.ghcr_check.outputs.existing_main_base_digest }}
+          ACORN_PARENT_RESTORED: ${{ steps.restore_parent_base.outputs.parent_restored }}
+          ACORN_PARENT_SHA: ${{ steps.restore_parent_base.outputs.parent_sha }}
         run: |
           if [[ -z "${GITHUB_STEP_SUMMARY:-}" || -L "$GITHUB_STEP_SUMMARY" || ( -e "$GITHUB_STEP_SUMMARY" && ! -f "$GITHUB_STEP_SUMMARY" ) ]]; then
             echo '::error::Refusing to write summary to unsuitable GITHUB_STEP_SUMMARY destination'
@@ -308,7 +353,11 @@ jobs:
           main_base_status='unchanged (already present in GHCR)'
           if [[ "$ACORN_MAIN_BASE_PUBLISHED" == 'true' ]]; then
             main_base_digest="$ACORN_MAIN_BASE_NEW_DIGEST"
-            main_base_status='published and attested'
+            if [[ "$ACORN_PARENT_RESTORED" == 'true' && "$ACORN_PARENT_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+              main_base_status="published and attested (warm from ${ACORN_PARENT_SHA:0:12})"
+            else
+              main_base_status='published and attested (cold)'
+            fi
           fi
           reg_repo=''
           reg_ver=''
