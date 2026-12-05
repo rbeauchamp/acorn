@@ -744,43 +744,118 @@ private theorem traceWord_zero_of_zero_or_neg (g : Binary32)
       Acorn.CompactTrunk.zeroWeight (Conversion.widen g) = Acorn.CompactTrunk.zeroWeight := by
   rcases hg with rfl | rfl <;> decide
 
-private theorem traceWord_mul_zero_of_zero_or_neg (g h : Binary32)
-    (hg : g = Binary32.zero ∨ g = Binary32.zero.negate) (hh : h.Finite) :
-    Acorn.CompactTrunk.updateTraceWord (Conversion.widen probeCfg.trunkCfg.traceDecay.value)
-      Acorn.CompactTrunk.zeroWeight ((Conversion.widen g).mul (Conversion.widen h)) =
-      Acorn.CompactTrunk.zeroWeight := by
-  have hGF : (Conversion.widen g).Finite := by rcases hg with rfl | rfl <;> decide
-  have hG0 : numerical64 (Conversion.widen g) = 0 := by rcases hg with rfl | rfl <;> decide
-  have hM := b64_mul_zero_l (Conversion.widen g) (Conversion.widen h) hGF
-    (Conversion.widen_finite h hh) hG0
-  rcases b64_eq_zero_or_negZero _ hM.1 hM.2 with h0 | h0 <;> rw [h0] <;> decide
+private theorem b64_add_zero_zero (x y : Binary64) (hx : x.Finite) (hy : y.Finite)
+    (hx0 : numerical64 x = 0) (hy0 : numerical64 y = 0) :
+    (x.add y).Finite ∧ numerical64 (x.add y) = 0 := by
+  have hF := (binary64_add_finite_error x y hx hy (by rw [hx0, hy0]; norm_num)).1
+  have hR := binary64_add_roundNearestEven x y hx hy hF
+  rw [hx0, hy0, Rat.cast_zero, zero_add, roundNearestEven_zero] at hR
+  exact ⟨hF, by exact_mod_cast hR⟩
 
-private theorem trunk_step1_zeroOut (state : State probeCfg) (prev : PrevStep probeCfg)
-    (tdError : Binary32) (hZero : TrunkZeroOutput state.trunk)
+private theorem tanhDeriv_finite (h : Binary32) (hF : h.Finite) (hB : |numerical32 h| ≤ 1) :
+    (Acorn.CompactTrunk.Activation.tanh.derivativeOfOutput h).Finite := by
+  unfold Acorn.CompactTrunk.Activation.derivativeOfOutput
+  have hWF := Conversion.widen_finite h hF
+  have hWN := numerical_widen_exact h hF
+  have hSq := binary64_mul_finite_error _ _ hWF hWF (by
+    rw [hWN, abs_mul]
+    have hM := mul_le_mul hB hB (abs_nonneg _) (by norm_num)
+    linarith)
+  have hSqB : |numerical64 ((Conversion.widen h).mul (Conversion.widen h))| ≤ 2 := by
+    have hT := abs_sub_abs_le_abs_sub
+      (numerical64 ((Conversion.widen h).mul (Conversion.widen h)))
+      (numerical32 h * numerical32 h)
+    have h2 := hSq.2; rw [hWN] at h2
+    rw [abs_mul] at hT
+    have hM := mul_le_mul hB hB (abs_nonneg _) (by norm_num)
+    linarith
+  have hOneF : Acorn.CompactTrunk.one64.Finite := by decide
+  have hOneV : numerical64 Acorn.CompactTrunk.one64 = 1 := by
+    have hEq : Acorn.CompactTrunk.one64 = PortableTrig.one64 := by decide
+    rw [hEq]; change (1 : ℚ) * 4503599627370496 * (2 : ℚ) ^ (-52 : Int) = 1; norm_num
+  have hSub := binary64_sub_finite_error _ _ hOneF hSq.1 (by
+    rw [hOneV]; have hT := abs_sub (1 : ℚ)
+      (numerical64 ((Conversion.widen h).mul (Conversion.widen h)))
+    rw [abs_one] at hT; linarith)
+  have hSubB : |numerical64 (Acorn.CompactTrunk.one64.sub
+      ((Conversion.widen h).mul (Conversion.widen h)))| ≤ 4 := by
+    have hT := abs_sub_abs_le_abs_sub
+      (numerical64 (Acorn.CompactTrunk.one64.sub ((Conversion.widen h).mul (Conversion.widen h))))
+      (numerical64 Acorn.CompactTrunk.one64 -
+        numerical64 ((Conversion.widen h).mul (Conversion.widen h)))
+    have hT2 := abs_sub (1 : ℚ) (numerical64 ((Conversion.widen h).mul (Conversion.widen h)))
+    have hSub2 := hSub.2
+    rw [hOneV] at hT hSub2
+    rw [abs_one] at hT2
+    linarith
+  exact narrow_finite_of_abs_lt _ hSub.1 (by
+    have hR : ((|numerical64 (Acorn.CompactTrunk.one64.sub
+        ((Conversion.widen h).mul (Conversion.widen h)))| : ℚ) : ℝ) ≤ ((4 : ℚ) : ℝ) := by
+      exact_mod_cast hSubB
+    push_cast at hR
+    have hLim : (4 : ℝ) < (2 - (2 : ℝ) ^ (-24 : Int)) * (2 : ℝ) ^ (127 : Int) := by norm_num
+    linarith)
+
+private theorem trunk_step1_zeroBias (state : State probeCfg) (prev : PrevStep probeCfg)
+    (tdError : Binary32) (hZero : TrunkZeroBias state.trunk)
     (hW : ∀ k : Fin probeCfg.latentDim,
       let w := ((state.control.heads.get prev.action).slots.get
         ⟨k.val, by unfold AgentConfig.controlDim; omega⟩).weight.value
       w = Binary32.zero ∨ w = Binary32.zero.negate)
     (hZ : prev.latent = probeZeroLatent) :
-    TrunkZeroOutput (updateTrunkAndRtuCosted probeCfg state prev tdError).val.2 := by
+    TrunkZeroBias (updateTrunkAndRtuCosted probeCfg state prev tdError).val.2 := by
   rw [updateTrunkAndRtu_trunk_eq]
-  have hGrad : ∀ k : Fin probeCfg.latentDim,
-      (prevControlOutputGradCosted probeCfg state.control prev).val[k] = Binary32.zero ∨
-        (prevControlOutputGradCosted probeCfg state.control prev).val[k] = Binary32.zero.negate :=
-    prevControlOutputGrad_zero_or_negZero probeCfg state.control prev hW hZ
+  let dOut : Vector Binary32 probeCfg.trunkShape.outputDim :=
+    (prevControlOutputGradCosted probeCfg state.control prev).val
+  have hGrad : ∀ k : Fin probeCfg.trunkShape.outputDim,
+      dOut[k] = Binary32.zero ∨ dOut[k] = Binary32.zero.negate := fun k =>
+    prevControlOutputGrad_zero_or_negZero probeCfg state.control prev hW hZ ⟨k.val, k.isLt⟩
   have hXFin : ∀ j : Fin probeCfg.trunkShape.inputDim,
       ((finiteRtuFeatsToBinary32 prev.rtuFeats)[j]).Finite := fun j => by
     have hj : j.val < probeCfg.rtuFeatureDim := j.isLt
     exact (Vector.getElem_ofFn hj).symm ▸ (prev.rtuFeats.get ⟨j.val, hj⟩).finite
   have hHidFin := (compactTrunk_forwardWithCache_finite probeCfg.trunkCfg state.trunk
     (finiteRtuFeatsToBinary32 prev.rtuFeats) hXFin).2.1
-  refine Acorn.CompactTrunk.step_preserves_zeroOut_of probeCfg.trunkCfg state.trunk
-    (finiteRtuFeatsToBinary32 prev.rtuFeats)
-    (prevControlOutputGradCosted probeCfg state.control prev).val
+  have hZ64F : Acorn.CompactTrunk.zero64.Finite := by decide
+  have hZ640 : numerical64 Acorn.CompactTrunk.zero64 = 0 := by
+    have hEq : Acorn.CompactTrunk.zero64 = PortableTrig.zero64 := by decide
+    rw [hEq]; decide
+  refine Acorn.CompactTrunk.step_preserves_zeroBias_of probeCfg.trunkCfg state.trunk
+    (finiteRtuFeatsToBinary32 prev.rtuFeats) dOut
     tdError hZero
-    (fun k => traceWord_zero_of_zero_or_neg _ (hGrad ⟨k.val, k.isLt⟩))
-    (fun k i => traceWord_mul_zero_of_zero_or_neg _ _ (hGrad ⟨k.val, k.isLt⟩) (hHidFin i).1)
+    (fun k => traceWord_zero_of_zero_or_neg _ (hGrad k))
+    (fun i => ?_)
     (fun eIn eB eOut eOB => ?_)
+  · have hFold : ∀ (items : List (Fin probeCfg.trunkShape.outputDim)) (acc : Binary64),
+        acc.Finite → numerical64 acc = 0 →
+        let out := items.foldl (fun a k => a.add
+          ((Conversion.widen dOut[k]).mul
+            (Conversion.widen state.trunk.wOut[k][i].value))) acc
+        out.Finite ∧ numerical64 out = 0 := by
+      intro items; induction items with
+      | nil => intro acc hF h0; exact ⟨hF, h0⟩
+      | cons k rest ih =>
+        intro acc hF h0
+        rw [List.foldl_cons]
+        have hg := hGrad k
+        have hGF : (Conversion.widen dOut[k]).Finite := by
+          rcases hg with h | h <;> rw [h] <;> decide
+        have hG0 : numerical64 (Conversion.widen dOut[k]) = 0 := by
+          rcases hg with h | h <;> rw [h] <;> decide
+        have hM := b64_mul_zero_l _ (Conversion.widen state.trunk.wOut[k][i].value) hGF
+          (Conversion.widen_finite _ state.trunk.wOut[k][i].legal.1) hG0
+        have hA := b64_add_zero_zero acc _ hF hM.1 h0 hM.2
+        exact ih _ hA.1 hA.2
+    have hSum := hFold (List.finRange probeCfg.trunkShape.outputDim)
+      Acorn.CompactTrunk.zero64 hZ64F hZ640
+    have hAct : probeCfg.trunkCfg.activation = .tanh := rfl
+    have hDF : (Conversion.widen (probeCfg.trunkCfg.activation.derivativeOfOutput
+        (Acorn.CompactTrunk.forwardWithCache probeCfg.trunkCfg state.trunk
+          (finiteRtuFeatsToBinary32 prev.rtuFeats)).hidden[i])).Finite := by
+      rw [hAct]
+      exact Conversion.widen_finite _ (tanhDeriv_finite _ (hHidFin i).1 (hHidFin i).2)
+    have hMul := b64_mul_zero_l _ _ hSum.1 hDF hSum.2
+    rcases b64_eq_zero_or_negZero _ hMul.1 hMul.2 with h0 | h0 <;> rw [h0] <;> decide
   · have hTr := tracesL1_finite_and_nonneg eIn eB eOut eOB
     have hScF := obgdSignedScale64_finite (alpha := probeCfg.trunkCfg.stepSize)
       (kappa := probeCfg.trunkCfg.obgdKappa) (delta := tdError)
@@ -807,10 +882,12 @@ private theorem v2WireFactory_probe2_separated_of (seed : UInt64) (hit : Bool)
     (m0 : WireState binaryProbeWireInterface)
     (hm0 : m0 = State.initial probeCfg seed)
     (p0 : PolyPercept binaryProbeWireInterface.iface)
+    (hp0Obs : p0.obs = emptyObs 0 0)
     (hp0Rew : p0.reward = Binary32.zero)
     (step0 : PolyAction binaryProbeInterface × WireState binaryProbeWireInterface)
     (hs0 : step0 = v2WireStep binaryProbeWireInterface m0 p0)
     (p1 : PolyPercept binaryProbeWireInterface.iface)
+    (hp1Obs : p1.obs = emptyObs 0 0)
     (hp1Rew : p1.reward = if hit then Binary32.one else Binary32.one.negate)
     (step1 : PolyAction binaryProbeInterface × WireState binaryProbeWireInterface)
     (hs1 : step1 = v2WireStep binaryProbeWireInterface step0.2 p1)
@@ -857,8 +934,10 @@ private theorem v2WireFactory_probe2_separated_of (seed : UInt64) (hit : Bool)
   have hs1Step : step1 =
       let r := Acorn.V2.Agent.step probeCfg step0.2 p1.obs p1.reward p1.available p1.signals
       (r.1, r.2.1) := hs1.trans (v2WireStep_eq_step binaryProbeWireInterface step0.2 p1)
-  have hInitZ : TrunkZeroOutput m0.trunk := hm0 ▸ State.initial_trunkZeroOutput probeCfg seed
-  have hFwd0 := encodeAndForward_zeroLatent_of_trunkZeroOutput probeCfg m0 hInitZ p0.obs
+  have hInitZ : TrunkZeroBias m0.trunk := hm0 ▸ State.initial_trunkZeroBias probeCfg seed
+  have hInitR : RtuZeroHidden m0.rtuState := hm0 ▸ State.initial_rtuZeroHidden probeCfg seed
+  have hFwd0 := AcornVerif.V2.AgentV2Sensitivity.encodeAndForward_zeroLatent_of_emptyObs
+    probeCfg rfl m0 hInitR hInitZ p0.obs hp0Obs
   rw [hFwd0Eq] at hFwd0
   have hProj0 := step_uniform_projection_of probeCfg m0 p0.obs p0.reward p0.available p0.signals
     fwd0 hFwd0Eq sarsa0 hSarsa0 plan0 hPlan0 blend0 hBlend0 sel0 hSel0 tgt0 hTgt0
@@ -882,7 +961,7 @@ private theorem v2WireFactory_probe2_separated_of (seed : UInt64) (hit : Bool)
         RealSwiftSarsaState.initial defaultSarsaConfig probeCfg.controlDim probeCfg.maxActions :=
       hm0 ▸ State.initial_control probeCfg seed
     change Step0Inv probeCfg.latentDim 0 step0.1 step0.2.control
-    rw [hC0, hFwd0.2, ← hA0, hp0Rew, hM0Ctrl]
+    rw [hC0, hFwd0.2.1, ← hA0, hp0Rew, hM0Ctrl]
     exact realSwiftSarsa_step0_holds (d := probeCfg.latentDim) (B := 0) (by decide) le_rfl
       (by norm_num) (by norm_num) (zeroBiasFeatures probeCfg) hPhi0B p0.available step0.1 _ _ _
   have hStep0W : ∀ k : Fin probeCfg.latentDim,
@@ -896,10 +975,16 @@ private theorem v2WireFactory_probe2_separated_of (seed : UInt64) (hit : Bool)
       ((step0.2.control.heads.get step0.1).slots.get ⟨k.val, hk⟩).weight.legal.1
       (hStep0Ctrl.2.2.2.1 idx)
   have hM0Prev : m0.prevStep = none := hm0 ▸ State.initial_prevStep probeCfg seed
-  have hStep0Trunk : TrunkZeroOutput step0.2.trunk := by
+  have hStep0Trunk : TrunkZeroBias step0.2.trunk := by
     have hT : step0.2.trunk = m0.trunk :=
       (congrArg (fun x => x.2.trunk) hs0Step).trans (hProj0.2.2.2.2.2.2.2 hM0Prev)
     exact hT.symm ▸ hInitZ
+  have hStep0Rtu : RtuZeroHidden step0.2.rtuState := by
+    have hR : step0.2.rtuState = fwd0.nextRtuState :=
+      (congrArg (fun x => x.2.rtuState) hs0Step).trans
+        ((step_rtuState_eq probeCfg m0 p0.obs p0.reward p0.available p0.signals).trans
+          (congrArg ForwardOutput.nextRtuState hFwd0Eq))
+    exact hR.symm ▸ hFwd0.2.2
   have hStep0Plan : ZeroLatentPlannerZero step0.2.planner step0.1 := by
     obtain ⟨tr, hTr, hPl⟩ := step_planner_none probeCfg m0 hM0Prev
       p0.obs p0.reward p0.available p0.signals
@@ -930,7 +1015,8 @@ private theorem v2WireFactory_probe2_separated_of (seed : UInt64) (hit : Bool)
     have hP := (congrArg (fun x => x.2.prevStep) hs0Step).trans hProj0.2.2.2.2.2.1
     rw [hFwd0.1, ← hA0] at hP
     exact hP
-  have hFwd1 := encodeAndForward_zeroLatent_of_trunkZeroOutput probeCfg step0.2 hStep0Trunk p1.obs
+  have hFwd1 := AcornVerif.V2.AgentV2Sensitivity.encodeAndForward_zeroLatent_of_emptyObs
+    probeCfg rfl step0.2 hStep0Rtu hStep0Trunk p1.obs hp1Obs
   rw [hFwd1Eq] at hFwd1
   have hProj1 := step_uniform_projection_of probeCfg step0.2 p1.obs p1.reward
     p1.available p1.signals fwd1 hFwd1Eq sarsa1 hSarsa1 plan1 hPlan1
@@ -941,23 +1027,30 @@ private theorem v2WireFactory_probe2_separated_of (seed : UInt64) (hit : Bool)
         targetProb := tgt1.value, behaviorProb := sel1.1.behaviorProb.value }).1 :=
     (congrArg (fun x => x.2.control) hs1Step).trans hProj1.2.2.2.1
   have hStep1Ctrl : Step1Inv probeCfg.latentDim 0 step0.1 hit step1.2.control := by
-    rw [hC1, hFwd1.2, hp1Rew]
+    rw [hC1, hFwd1.2.1, hp1Rew]
     exact realSwiftSarsa_step1_holds le_rfl (by norm_num) step0.1 hit step0.2.control hStep0Ctrl
       (zeroBiasFeatures probeCfg) hPhi0B.allFinite p1.available _ _ _ _
   have hStep1Trans := step_some_transitions probeCfg step0.2 _ hStep0Prev p1.obs p1.reward
     p1.available p1.signals
   dsimp only at hStep1Trans
-  have hStep1Trunk : TrunkZeroOutput step1.2.trunk := by
+  have hStep1Trunk : TrunkZeroBias step1.2.trunk := by
     have hTrEq : step1.2.trunk = _ := (congrArg (fun x => x.2.trunk) hs1Step).trans hStep1Trans.1
     rw [hTrEq]
-    exact trunk_step1_zeroOut step0.2 _ _ hStep0Trunk hStep0W rfl
+    exact trunk_step1_zeroBias step0.2 _ _ hStep0Trunk hStep0W rfl
+  have hStep1Rtu : RtuZeroHidden step1.2.rtuState := by
+    have hR : step1.2.rtuState = fwd1.nextRtuState :=
+      (congrArg (fun x => x.2.rtuState) hs1Step).trans
+        ((step_rtuState_eq probeCfg step0.2 p1.obs p1.reward p1.available p1.signals).trans
+          (congrArg ForwardOutput.nextRtuState hFwd1Eq))
+    exact hR.symm ▸ hFwd1.2.2
   have hStep1Plan : ZeroLatentPlannerSigned step1.2.planner step0.1 hit := by
     obtain ⟨trEv, hPlEq⟩ := hStep1Trans.2
     have hP1 : step1.2.planner = _ := (congrArg (fun x => x.2.planner) hs1Step).trans hPlEq
     rw [hP1, hFwd1Eq, hFwd1.1, hp1Rew]
     exact smdpLearnAndPlan_step1_signed step0.2.planner step0.1 hit hStep0Plan _ _ _ _ trEv
   let p0i : PolyPercept binaryProbeInterface := p0
-  have hFwd2 := encodeAndForward_zeroLatent_of_trunkZeroOutput probeCfg step1.2 hStep1Trunk p0i.obs
+  have hFwd2 := AcornVerif.V2.AgentV2Sensitivity.encodeAndForward_zeroLatent_of_emptyObs
+    probeCfg rfl step1.2 hStep1Rtu hStep1Trunk p0i.obs hp0Obs
   dsimp only at hFwd2
   have hQS := realSwiftSarsa_step2_qBounds (d := probeCfg.latentDim) (B := 0) (by decide)
     le_rfl (by norm_num) (by norm_num) step0.1 hit step1.2.control hStep1Ctrl
@@ -1007,7 +1100,7 @@ private theorem v2WireFactory_probe2_separated_of (seed : UInt64) (hit : Bool)
         (plannerActionValuesCosted probeCfg step1.2.planner probeZeroLatent).val
         none).val := by
     rw [hv2]; unfold v2ValProj; dsimp only
-    rw [hFwd2.1, hFwd2.2]
+    rw [hFwd2.1, hFwd2.2.1]
   have hV2Other : vals2.get (otherFin2 step0.1) =
       Conversion.narrow (half64.mul
         ((Conversion.widen
@@ -1051,9 +1144,9 @@ theorem v2WireFactory_probe2_separated (seed : UInt64) (hit : Bool) :
         numerical32 defaultSarsaConfig.initialEpsilon.value :=
   v2WireFactory_probe2_separated_of seed hit
     _ (v2WireFactory_init_eq binaryProbeWireInterface seed)
-    _ rfl
+    _ rfl rfl
     _ (v2WireFactory_step_eq binaryProbeWireInterface _ _)
-    _ rfl
+    _ rfl rfl
     _ (v2WireFactory_step_eq binaryProbeWireInterface _ _)
     _ rfl
     _ rfl _ rfl _ rfl _ rfl _ rfl _ rfl

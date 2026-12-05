@@ -35,38 +35,206 @@ structure State (cfg : AgentConfig) where
 
 @[expose] def controlRngSeedSalt : UInt64 := 0x9e3779b97f4a7c15
 
-private def v2DrawTrunkRows (scale : Acorn.CompactTrunk.InitScale32) (cols : Nat) :
-    (rows : Nat) → Rng.Xoshiro256 →
-      List (Vector Acorn.CompactTrunk.Weight32 cols) × Rng.Xoshiro256
-  | 0, rng => ([], rng)
-  | rows + 1, rng =>
-    let (row, rng1) := Acorn.CompactTrunk.drawWeights scale cols rng
-    let (tail, rng2) := v2DrawTrunkRows scale cols rows rng1
-    (row :: tail, rng2)
+@[expose] def rtuRngSeedSalt : UInt64 := 0x517cc1b727220a95
 
-private theorem v2DrawTrunkRows_length (scale : Acorn.CompactTrunk.InitScale32)
-    (cols rows : Nat) (rng : Rng.Xoshiro256) :
-    (v2DrawTrunkRows scale cols rows rng).1.length = rows := by
-  induction rows generalizing rng with
+@[expose] def rtuWeightBaseBits : UInt32 := 0x3f000000
+
+@[expose] def trunkOffDiagInBaseBits : UInt32 := 0x3a000000
+
+@[expose] def trunkOffDiagOutBaseBits : UInt32 := 0x38800000
+
+@[expose] def signedBandWord32 (baseBits : UInt32) (word : UInt64) : Binary32 :=
+  let signBit : UInt32 := if (word &&& 1) == 0 then 0 else 0x80000000
+  let mantBits : UInt32 := ((word >>> 1) &&& 0xffff).toUInt32 * 128
+  ⟨signBit + baseBits + mantBits⟩
+
+theorem signedBandWord32_magnitude (baseBits : UInt32) (word : UInt64)
+    (hBase : baseBits.toNat + 0x7fff80 < 2 ^ 31) :
+    let w := signedBandWord32 baseBits word
+    baseBits.toNat ≤ w.magnitude ∧ w.magnitude ≤ baseBits.toNat + 0x7fff80 := by
+  have hMask64 : ((word >>> 1) &&& 0xffff).toNat ≤ 0xffff := by
+    rw [UInt64.toNat_and]
+    exact Nat.le_trans Nat.and_le_right (by decide)
+  have hTo32 : (((word >>> 1) &&& 0xffff).toUInt32).toNat = ((word >>> 1) &&& 0xffff).toNat := by
+    rw [UInt64.toNat_toUInt32]
+    exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt hMask64 (by decide))
+  have hMant : (((word >>> 1) &&& 0xffff).toUInt32 * 128).toNat ≤ 0x7fff80 := by
+    rw [UInt32.toNat_mul, hTo32]
+    have h128 : (128 : UInt32).toNat = 128 := by decide
+    rw [h128, Nat.mod_eq_of_lt (by omega)]
+    omega
+  have hMask31 : (0x7fffffff : UInt32).toNat = 2 ^ 31 - 1 := by decide
+  have hMag : (signedBandWord32 baseBits word).magnitude =
+      baseBits.toNat + (((word >>> 1) &&& 0xffff).toUInt32 * 128).toNat := by
+    unfold signedBandWord32 Binary32.magnitude
+    dsimp only
+    rw [UInt32.toNat_and, hMask31, Nat.and_two_pow_sub_one_eq_mod]
+    cases hS : ((word &&& 1) == 0)
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      have hSign : (0x80000000 : UInt32).toNat = 2 ^ 31 := by decide
+      have hSub : ((0x80000000 : UInt32) + baseBits).toNat = 2 ^ 31 + baseBits.toNat := by
+        rw [UInt32.toNat_add, hSign]
+        exact Nat.mod_eq_of_lt (by omega)
+      have hTot : ((0x80000000 : UInt32) + baseBits +
+          ((word >>> 1) &&& 0xffff).toUInt32 * 128).toNat =
+          2 ^ 31 + baseBits.toNat + (((word >>> 1) &&& 0xffff).toUInt32 * 128).toNat := by
+        rw [UInt32.toNat_add, hSub]
+        exact Nat.mod_eq_of_lt (by omega)
+      rw [hTot]
+      omega
+    · simp only [↓reduceIte, UInt32.zero_add]
+      have hTot : (baseBits + ((word >>> 1) &&& 0xffff).toUInt32 * 128).toNat =
+          baseBits.toNat + (((word >>> 1) &&& 0xffff).toUInt32 * 128).toNat := by
+        rw [UInt32.toNat_add]
+        exact Nat.mod_eq_of_lt (by omega)
+      rw [hTot]
+      exact Nat.mod_eq_of_lt (by omega)
+  dsimp only
+  rw [hMag]
+  omega
+
+theorem signedBandWord32_finite (baseBits : UInt32) (word : UInt64)
+    (hBase : baseBits.toNat + 0x7fff80 < 0x7f800000) :
+    (signedBandWord32 baseBits word).Finite := by
+  have hM := signedBandWord32_magnitude baseBits word (by omega)
+  unfold Binary32.Finite
+  omega
+
+theorem signedBandWord32_weightContains (baseBits : UInt32) (word : UInt64)
+    (hBase : baseBits.toNat + 0x7fff80 ≤ 0x47800000) :
+    Acorn.CompactTrunk.weightDomain.range.Contains (signedBandWord32 baseBits word) := by
+  have hM := signedBandWord32_magnitude baseBits word (by omega)
+  refine ⟨by unfold Binary32.Finite; omega, ?_, ?_⟩
+  · have hLo : Acorn.CompactTrunk.weightDomain.range.lower.key = -(0x47800000 : Int) := by decide
+    rw [hLo, Binary32.key_eq_negative]
+    cases (signedBandWord32 baseBits word).negative <;> simp only [↓reduceIte, Bool.false_eq_true] <;>
+      omega
+  · have hHi : Acorn.CompactTrunk.weightDomain.range.upper.key = (0x47800000 : Int) := by decide
+    rw [hHi, Binary32.key_eq_negative]
+    cases (signedBandWord32 baseBits word).negative <;> simp only [↓reduceIte, Bool.false_eq_true] <;>
+      omega
+
+@[expose] def v2NonZeroRtuWeight (word : UInt64) : Acorn.DiagonalRtu.Finite32 :=
+  ⟨signedBandWord32 rtuWeightBaseBits word, signedBandWord32_finite rtuWeightBaseBits word (by decide)⟩
+
+@[expose] def v2DiagTrunkWeight (word : UInt64) : Acorn.CompactTrunk.Weight32 :=
+  if (word &&& 1) == 0 then ⟨Binary32.one, by decide⟩ else ⟨Binary32.one.negate, by decide⟩
+
+@[expose] def v2OffDiagInWeight (word : UInt64) : Acorn.CompactTrunk.Weight32 :=
+  ⟨signedBandWord32 trunkOffDiagInBaseBits word,
+    signedBandWord32_weightContains trunkOffDiagInBaseBits word (by decide)⟩
+
+@[expose] def v2OffDiagOutWeight (word : UInt64) : Acorn.CompactTrunk.Weight32 :=
+  ⟨signedBandWord32 trunkOffDiagOutBaseBits word,
+    signedBandWord32_weightContains trunkOffDiagOutBaseBits word (by decide)⟩
+
+private def drawRowAcc {α : Type} (entry : Nat → UInt64 → α) :
+    (col rem : Nat) → Rng.Xoshiro256 → List α × Rng.Xoshiro256
+  | _, 0, rng => ([], rng)
+  | col, rem + 1, rng =>
+    let pair := rng.next
+    let rest := drawRowAcc entry (col + 1) rem pair.2
+    (entry col pair.1 :: rest.1, rest.2)
+
+private theorem drawRowAcc_length {α : Type} (entry : Nat → UInt64 → α)
+    (col rem : Nat) (rng : Rng.Xoshiro256) :
+    (drawRowAcc entry col rem rng).1.length = rem := by
+  induction rem generalizing col rng with
   | zero => rfl
-  | succ rows ih => simp [v2DrawTrunkRows, ih]
+  | succ rem ih => simp [drawRowAcc, ih]
 
-private theorem v2DrawTrunkRows_rng (scale : Acorn.CompactTrunk.InitScale32)
-    (cols rows : Nat) (rng : Rng.Xoshiro256) :
-    (v2DrawTrunkRows scale cols rows rng).2 = Rng.advance (rows * cols) rng := by
-  induction rows generalizing rng with
-  | zero => simp [v2DrawTrunkRows, Rng.advance]
-  | succ rows ih =>
-    simp only [v2DrawTrunkRows, ih, Acorn.CompactTrunk.drawWeights_rng, ← Rng.advance_add,
-      Nat.succ_mul, Nat.add_comm]
+private theorem drawRowAcc_rng {α : Type} (entry : Nat → UInt64 → α)
+    (col rem : Nat) (rng : Rng.Xoshiro256) :
+    (drawRowAcc entry col rem rng).2 = Rng.advance rem rng := by
+  induction rem generalizing col rng with
+  | zero => rfl
+  | succ rem ih => simp only [drawRowAcc, ih, Rng.advance]
+
+private theorem drawRowAcc_getElem {α : Type} (entry : Nat → UInt64 → α)
+    (col rem : Nat) (rng : Rng.Xoshiro256) (j : Nat) (hj : j < rem) :
+    ∃ w : UInt64,
+      (drawRowAcc entry col rem rng).1[j]'(by rw [drawRowAcc_length]; exact hj) =
+        entry (col + j) w := by
+  induction rem generalizing col rng j with
+  | zero => omega
+  | succ rem ih =>
+    cases j with
+    | zero =>
+      exact ⟨rng.next.1, by simp [drawRowAcc]⟩
+    | succ j =>
+      obtain ⟨w, hw⟩ := ih (col + 1) rng.next.2 j (by omega)
+      refine ⟨w, ?_⟩
+      simpa [drawRowAcc, Nat.add_assoc, Nat.add_comm 1 j] using hw
+
+private def drawMatrixAcc {α : Type} (entry : Nat → Nat → UInt64 → α) (cols : Nat) :
+    (row rem : Nat) → Rng.Xoshiro256 → List (Vector α cols) × Rng.Xoshiro256
+  | _, 0, rng => ([], rng)
+  | row, rem + 1, rng =>
+    let drawnRow := drawRowAcc (entry row) 0 cols rng
+    let vec : Vector α cols :=
+      ⟨drawnRow.1.toArray, by simpa using drawRowAcc_length (entry row) 0 cols rng⟩
+    let rest := drawMatrixAcc entry cols (row + 1) rem drawnRow.2
+    (vec :: rest.1, rest.2)
+
+private theorem drawMatrixAcc_length {α : Type} (entry : Nat → Nat → UInt64 → α)
+    (cols row rem : Nat) (rng : Rng.Xoshiro256) :
+    (drawMatrixAcc entry cols row rem rng).1.length = rem := by
+  induction rem generalizing row rng with
+  | zero => rfl
+  | succ rem ih => simp [drawMatrixAcc, ih]
+
+private theorem drawMatrixAcc_rng {α : Type} (entry : Nat → Nat → UInt64 → α)
+    (cols row rem : Nat) (rng : Rng.Xoshiro256) :
+    (drawMatrixAcc entry cols row rem rng).2 = Rng.advance (rem * cols) rng := by
+  induction rem generalizing row rng with
+  | zero => simp [drawMatrixAcc, Rng.advance]
+  | succ rem ih =>
+    simp only [drawMatrixAcc, ih, drawRowAcc_rng, ← Rng.advance_add, Nat.succ_mul, Nat.add_comm]
+
+private theorem drawMatrixAcc_getElem {α : Type} (entry : Nat → Nat → UInt64 → α)
+    (cols row rem : Nat) (rng : Rng.Xoshiro256) (i j : Nat) (hi : i < rem) (hj : j < cols) :
+    ∃ w : UInt64,
+      ((drawMatrixAcc entry cols row rem rng).1[i]'(by rw [drawMatrixAcc_length]; exact hi))[j]'hj =
+        entry (row + i) j w := by
+  induction rem generalizing row rng i with
+  | zero => omega
+  | succ rem ih =>
+    cases i with
+    | zero =>
+      obtain ⟨w, hw⟩ := drawRowAcc_getElem (entry row) 0 cols rng j hj
+      refine ⟨w, ?_⟩
+      simpa [drawMatrixAcc] using hw
+    | succ i =>
+      obtain ⟨w, hw⟩ := ih (row + 1) (drawRowAcc (entry row) 0 cols rng).2 i (by omega)
+      refine ⟨w, ?_⟩
+      simpa [drawMatrixAcc, Nat.add_assoc, Nat.add_comm 1 i] using hw
+
+def v2InitialRtuParams (units inputDim : Nat) (seed : UInt64) :
+    Acorn.DiagonalRtu.Params units inputDim :=
+  let rng0 := Rng.Xoshiro256.seed (seed ^^^ rtuRngSeedSalt)
+  let d1 := drawMatrixAcc (fun _ _ w => v2NonZeroRtuWeight w) inputDim 0 units rng0
+  let d2 := drawMatrixAcc (fun _ _ w => v2NonZeroRtuWeight w) inputDim 0 units d1.2
+  let wx1 : Vector (Vector Acorn.DiagonalRtu.Finite32 inputDim) units :=
+    ⟨d1.1.toArray, by simpa using drawMatrixAcc_length (fun _ _ w => v2NonZeroRtuWeight w) inputDim 0 units rng0⟩
+  let wx2 : Vector (Vector Acorn.DiagonalRtu.Finite32 inputDim) units :=
+    ⟨d2.1.toArray, by simpa using drawMatrixAcc_length (fun _ _ w => v2NonZeroRtuWeight w) inputDim 0 units d1.2⟩
+  { nuLog := Vector.replicate units Acorn.DiagonalRtu.NuLogParam.default
+    thetaLog := Vector.replicate units Acorn.DiagonalRtu.ThetaLogParam.default
+    wx1 := wx1
+    wx2 := wx2 }
 
 def v2InitialTrunkState (shape : Acorn.CompactTrunk.Shape)
-    (scale : Acorn.CompactTrunk.InitScale32) (seed : UInt64) :
+    (_ : Acorn.CompactTrunk.InitScale32) (seed : UInt64) :
     Acorn.CompactTrunk.TrunkState shape :=
   let rng0 := Rng.Xoshiro256.seed seed
-  let drawn := v2DrawTrunkRows scale shape.inputDim shape.hiddenDim rng0
+  let inEntry := fun r c w => if r == c then v2DiagTrunkWeight w else v2OffDiagInWeight w
+  let outEntry := fun r c w => if r == c then v2DiagTrunkWeight w else v2OffDiagOutWeight w
+  let drawnIn := drawMatrixAcc inEntry shape.inputDim 0 shape.hiddenDim rng0
+  let drawnOut := drawMatrixAcc outEntry shape.hiddenDim 0 shape.outputDim drawnIn.2
   let wIn : Vector (Vector Acorn.CompactTrunk.Weight32 shape.inputDim) shape.hiddenDim :=
-    ⟨drawn.1.toArray, by simpa using v2DrawTrunkRows_length scale shape.inputDim shape.hiddenDim rng0⟩
+    ⟨drawnIn.1.toArray, by simpa using drawMatrixAcc_length inEntry shape.inputDim 0 shape.hiddenDim rng0⟩
+  let wOut : Vector (Vector Acorn.CompactTrunk.Weight32 shape.hiddenDim) shape.outputDim :=
+    ⟨drawnOut.1.toArray, by simpa using drawMatrixAcc_length outEntry shape.hiddenDim 0 shape.outputDim drawnIn.2⟩
   let zeroIn := Vector.replicate shape.hiddenDim
     (Vector.replicate shape.inputDim Acorn.CompactTrunk.zeroWeight)
   let zeroHidden := Vector.replicate shape.hiddenDim Acorn.CompactTrunk.zeroWeight
@@ -75,7 +243,7 @@ def v2InitialTrunkState (shape : Acorn.CompactTrunk.Shape)
   let zeroOut := Vector.replicate shape.outputDim Acorn.CompactTrunk.zeroWeight
   { wIn := wIn
     bHidden := zeroHidden
-    wOut := zeroOutMat
+    wOut := wOut
     bOut := zeroOut
     eIn := zeroIn
     eBias := zeroHidden
@@ -84,23 +252,25 @@ def v2InitialTrunkState (shape : Acorn.CompactTrunk.Shape)
     utility := Vector.replicate shape.hiddenDim Acorn.CompactTrunk.zeroUtility
     age := Vector.replicate shape.hiddenDim 0
     replacementAcc := Acorn.CompactTrunk.zeroUnitRate
-    rng := drawn.2
+    rng := drawnOut.2
     rngNonzero := by
-      dsimp only [drawn]
-      rw [v2DrawTrunkRows_rng]
-      exact Rng.advance_nonzero _ _ (Rng.seed_nonzero seed) }
+      dsimp only [drawnOut, drawnIn]
+      rw [drawMatrixAcc_rng, drawMatrixAcc_rng]
+      exact Rng.advance_nonzero _ _ (Rng.advance_nonzero _ _ (Rng.seed_nonzero seed)) }
 
-@[expose] def TrunkZeroOutput {shape : Acorn.CompactTrunk.Shape}
+@[expose] def TrunkZeroBias {shape : Acorn.CompactTrunk.Shape}
     (trunk : Acorn.CompactTrunk.TrunkState shape) : Prop :=
-  trunk.wOut = Vector.replicate shape.outputDim
-      (Vector.replicate shape.hiddenDim Acorn.CompactTrunk.zeroWeight) ∧
-    trunk.bOut = Vector.replicate shape.outputDim Acorn.CompactTrunk.zeroWeight ∧
-    trunk.eOut = Vector.replicate shape.outputDim
-      (Vector.replicate shape.hiddenDim Acorn.CompactTrunk.zeroWeight) ∧
-    trunk.eOutBias = Vector.replicate shape.outputDim Acorn.CompactTrunk.zeroWeight
+  Acorn.CompactTrunk.ZeroBias trunk
+
+@[expose] def RtuZeroHidden {units inputDim : Nat}
+    (rtu : Acorn.DiagonalRtu.LinearState units inputDim) : Prop :=
+  (∀ i : Fin units, (rtu.h1.get i).value = Binary32.zero ∨
+    (rtu.h1.get i).value = Binary32.zero.negate) ∧
+  (∀ i : Fin units, (rtu.h2.get i).value = Binary32.zero ∨
+    (rtu.h2.get i).value = Binary32.zero.negate)
 
 def State.initial (cfg : AgentConfig) (seed : UInt64) : State cfg where
-  rtuParams := Acorn.DiagonalRtu.Params.zero cfg.rtuUnits cfg.obsDim
+  rtuParams := v2InitialRtuParams cfg.rtuUnits cfg.obsDim seed
   rtuState := Acorn.DiagonalRtu.LinearState.zero cfg.rtuUnits cfg.obsDim
   trunk := v2InitialTrunkState cfg.trunkShape cfg.trunkCfg.initScale seed
   control := Acorn.RealSwiftTd.RealSwiftSarsaState.initial cfg.sarsaCfg cfg.controlDim cfg.maxActions
@@ -109,9 +279,65 @@ def State.initial (cfg : AgentConfig) (seed : UInt64) : State cfg where
     Rng.seed_nonzero (seed ^^^ controlRngSeedSalt)⟩
   prevStep := none
 
-theorem State.initial_trunkZeroOutput (cfg : AgentConfig) (seed : UInt64) :
-    TrunkZeroOutput (State.initial cfg seed).trunk :=
+theorem State.initial_trunkZeroBias (cfg : AgentConfig) (seed : UInt64) :
+    TrunkZeroBias (State.initial cfg seed).trunk :=
   ⟨rfl, rfl, rfl, rfl⟩
+
+theorem State.initial_rtuZeroHidden (cfg : AgentConfig) (seed : UInt64) :
+    RtuZeroHidden (State.initial cfg seed).rtuState :=
+  ⟨fun i => Or.inl (by
+      change ((Vector.replicate cfg.rtuUnits Acorn.DiagonalRtu.Finite32.zero)[i.val]'i.isLt).value = _
+      rw [Vector.getElem_replicate i.isLt]; rfl),
+   fun i => Or.inl (by
+      change ((Vector.replicate cfg.rtuUnits Acorn.DiagonalRtu.Finite32.zero)[i.val]'i.isLt).value = _
+      rw [Vector.getElem_replicate i.isLt]; rfl)⟩
+
+theorem State.initial_rtuParams_nuLog (cfg : AgentConfig) (seed : UInt64) (u : Fin cfg.rtuUnits) :
+    (State.initial cfg seed).rtuParams.nuLog.get u = Acorn.DiagonalRtu.NuLogParam.default := by
+  change (Vector.replicate cfg.rtuUnits Acorn.DiagonalRtu.NuLogParam.default)[u.val]'u.isLt = _
+  exact Vector.getElem_replicate u.isLt
+
+theorem State.initial_rtuParams_thetaLog (cfg : AgentConfig) (seed : UInt64) (u : Fin cfg.rtuUnits) :
+    (State.initial cfg seed).rtuParams.thetaLog.get u = Acorn.DiagonalRtu.ThetaLogParam.default := by
+  change (Vector.replicate cfg.rtuUnits Acorn.DiagonalRtu.ThetaLogParam.default)[u.val]'u.isLt = _
+  exact Vector.getElem_replicate u.isLt
+
+theorem State.initial_rtuParams_wx1_entry (cfg : AgentConfig) (seed : UInt64)
+    (u : Fin cfg.rtuUnits) (j : Fin cfg.obsDim) :
+    ∃ w : UInt64, ((State.initial cfg seed).rtuParams.wx1.get u).get j = v2NonZeroRtuWeight w := by
+  exact drawMatrixAcc_getElem (fun _ _ w => v2NonZeroRtuWeight w) cfg.obsDim 0 cfg.rtuUnits
+    (Rng.Xoshiro256.seed (seed ^^^ rtuRngSeedSalt)) u.val j.val u.isLt j.isLt
+
+theorem State.initial_rtuParams_wx2_entry (cfg : AgentConfig) (seed : UInt64)
+    (u : Fin cfg.rtuUnits) (j : Fin cfg.obsDim) :
+    ∃ w : UInt64, ((State.initial cfg seed).rtuParams.wx2.get u).get j = v2NonZeroRtuWeight w := by
+  exact drawMatrixAcc_getElem (fun _ _ w => v2NonZeroRtuWeight w) cfg.obsDim 0 cfg.rtuUnits
+    (drawMatrixAcc (fun _ _ w => v2NonZeroRtuWeight w) cfg.obsDim 0 cfg.rtuUnits
+      (Rng.Xoshiro256.seed (seed ^^^ rtuRngSeedSalt))).2 u.val j.val u.isLt j.isLt
+
+theorem State.initial_trunk_wIn_entry (cfg : AgentConfig) (seed : UInt64)
+    (i : Fin cfg.trunkShape.hiddenDim) (j : Fin cfg.trunkShape.inputDim) :
+    ∃ w : UInt64, ((State.initial cfg seed).trunk.wIn[i])[j] =
+      if i.val == j.val then v2DiagTrunkWeight w else v2OffDiagInWeight w := by
+  have h := drawMatrixAcc_getElem
+    (fun r c w => if r == c then v2DiagTrunkWeight w else v2OffDiagInWeight w)
+    cfg.trunkShape.inputDim 0 cfg.trunkShape.hiddenDim (Rng.Xoshiro256.seed seed)
+    i.val j.val i.isLt j.isLt
+  simpa only [State.initial, v2InitialTrunkState, Nat.zero_add, Fin.getElem_fin,
+    Vector.getElem_mk, List.getElem_toArray] using h
+
+theorem State.initial_trunk_wOut_entry (cfg : AgentConfig) (seed : UInt64)
+    (k : Fin cfg.trunkShape.outputDim) (i : Fin cfg.trunkShape.hiddenDim) :
+    ∃ w : UInt64, ((State.initial cfg seed).trunk.wOut[k])[i] =
+      if k.val == i.val then v2DiagTrunkWeight w else v2OffDiagOutWeight w := by
+  have h := drawMatrixAcc_getElem
+    (fun r c w => if r == c then v2DiagTrunkWeight w else v2OffDiagOutWeight w)
+    cfg.trunkShape.hiddenDim 0 cfg.trunkShape.outputDim
+    (drawMatrixAcc (fun r c w => if r == c then v2DiagTrunkWeight w else v2OffDiagInWeight w)
+      cfg.trunkShape.inputDim 0 cfg.trunkShape.hiddenDim (Rng.Xoshiro256.seed seed)).2
+    k.val i.val k.isLt i.isLt
+  simpa only [State.initial, v2InitialTrunkState, Nat.zero_add, Fin.getElem_fin,
+    Vector.getElem_mk, List.getElem_toArray] using h
 
 theorem State.initial_control (cfg : AgentConfig) (seed : UInt64) :
     (State.initial cfg seed).control =

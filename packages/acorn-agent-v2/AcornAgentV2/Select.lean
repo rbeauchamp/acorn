@@ -233,6 +233,52 @@ theorem encodeAndForward_controlFeats_eq {maxTokens maxScalars : Nat} (cfg : Age
   simp only [encodeAndForwardCosted, CostedWith.bind_val, CostedWith.mapSite_val,
     CostedWith.op_val, buildControlFeaturesCosted_val]
 
+theorem encodeAndRtu_feats_get {maxTokens maxScalars : Nat} (cfg : AgentConfig)
+    (state : State cfg) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
+    (j : Fin cfg.rtuFeatureDim) :
+    ((encodeAndRtuCosted cfg state obs).val.1).get j =
+      let rtuOut := (Acorn.DiagonalRtu.linearStepCosted .tanh state.rtuParams state.rtuState
+        (unitScalarVecToBinary32 (encodeObs cfg obs))).val.1
+      if h : j.val < cfg.rtuUnits then
+        rtuOut.out1[j.val]'h
+      else
+        rtuOut.out2[j.val - cfg.rtuUnits]'(by
+          have hLt := j.isLt; unfold AgentConfig.rtuFeatureDim at hLt; omega) := by
+  simp only [encodeAndRtuCosted, encodeObs_val_eq, concatRtuOutCosted,
+    CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.ofFn_val, CostedWith.op_val]
+  change (Vector.ofFn _)[j.val]'j.isLt = _
+  rw [Vector.getElem_ofFn]
+
+theorem encodeAndRtu_nextRtuState_eq {maxTokens maxScalars : Nat} (cfg : AgentConfig)
+    (state : State cfg) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars) :
+    (encodeAndRtuCosted cfg state obs).val.2.2 =
+      (Acorn.DiagonalRtu.linearStepCosted .tanh state.rtuParams state.rtuState
+        (unitScalarVecToBinary32 (encodeObs cfg obs))).val.2 := by
+  simp only [encodeAndRtuCosted, encodeObs_val_eq,
+    CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
+
+theorem encodeAndForward_zLatent_get {maxTokens maxScalars : Nat} (cfg : AgentConfig)
+    (state : State cfg) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
+    (k : Fin cfg.latentDim) :
+    (encodeAndForwardCosted cfg state obs).val.zLatent.get k =
+      Bounded32.project Acorn.Poly.unitSigned
+        (Portable.tanh
+          ((Acorn.CompactTrunk.forwardWithCache cfg.trunkCfg state.trunk
+            (encodeAndRtuCosted cfg state obs).val.1).output.get k)) := by
+  simp only [encodeAndForwardCosted, clampLatentCosted, CostedWith.bind_val,
+    CostedWith.mapSite_val, CostedWith.ofFn_val, CostedWith.op_val]
+  change (Vector.ofFn _)[k.val]'k.isLt = _
+  rw [Vector.getElem_ofFn]
+  have hF := Acorn.CompactTrunk.forwardWithCacheCosted_val cfg.trunkCfg state.trunk
+    (encodeAndRtuCosted cfg state obs).val.1
+  rw [hF]; rfl
+
+theorem encodeAndForward_nextRtuState_eq {maxTokens maxScalars : Nat} (cfg : AgentConfig)
+    (state : State cfg) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars) :
+    (encodeAndForwardCosted cfg state obs).val.nextRtuState =
+      (encodeAndRtuCosted cfg state obs).val.2.2 := by
+  simp only [encodeAndForwardCosted, CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
+
 def plannerActionValuesCosted (cfg : AgentConfig)
     (planner : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg.plannerConfig)
     (zLatent : Acorn.V2.LatentActionModel.LatentVec cfg.latentDim) :
@@ -429,80 +475,6 @@ theorem zeroBiasFeatures_latent_zero (cfg : AgentConfig) (j : Fin cfg.latentDim)
     exact Vector.getElem_replicate j.isLt
   rw [hRep]
   decide
-
-private theorem dot64_zeroWeight_fold {d : Nat} (xs : Vector Binary32 d) :
-    ∀ (items : List (Fin d)),
-      items.foldl
-        (fun acc i => Acorn.CompactTrunk.dot64Step acc
-          (Vector.replicate d Acorn.CompactTrunk.zeroWeight)[i] xs[i])
-        Acorn.CompactTrunk.zero64 = Acorn.CompactTrunk.zero64
-  | [] => rfl
-  | head :: rest => by
-    rw [List.foldl_cons]
-    have hHead : (Vector.replicate d Acorn.CompactTrunk.zeroWeight)[head] =
-        Acorn.CompactTrunk.zeroWeight := Vector.getElem_replicate head.isLt
-    have hStep : Acorn.CompactTrunk.dot64Step Acorn.CompactTrunk.zero64
-        Acorn.CompactTrunk.zeroWeight xs[head] = Acorn.CompactTrunk.zero64 := by
-      unfold Acorn.CompactTrunk.dot64Step
-      have hMag : Acorn.CompactTrunk.zeroWeight.value.magnitudeEq 0 = true := by decide
-      rw [hMag]
-      rfl
-    rw [hHead, hStep]
-    exact dot64_zeroWeight_fold xs rest
-
-private theorem trunkZeroOutput_forward {shape : Acorn.CompactTrunk.Shape}
-    (config : Acorn.CompactTrunk.Config) (trunk : Acorn.CompactTrunk.TrunkState shape)
-    (hZero : TrunkZeroOutput trunk) (x : Vector Binary32 shape.inputDim) :
-    (Acorn.CompactTrunk.forwardWithCache config trunk x).output =
-      Vector.replicate shape.outputDim Binary32.zero := by
-  rcases hZero with ⟨hwOut, hbOut, _, _⟩
-  unfold Acorn.CompactTrunk.forwardWithCache
-  dsimp only
-  ext k hk
-  rw [Vector.getElem_ofFn, Vector.getElem_replicate hk, hwOut, hbOut]
-  have hRow : (Vector.replicate shape.outputDim
-      (Vector.replicate shape.hiddenDim Acorn.CompactTrunk.zeroWeight))[(⟨k, hk⟩ : Fin shape.outputDim)] =
-      Vector.replicate shape.hiddenDim Acorn.CompactTrunk.zeroWeight :=
-    Vector.getElem_replicate hk
-  have hBias : (Vector.replicate shape.outputDim Acorn.CompactTrunk.zeroWeight)[(⟨k, hk⟩ : Fin shape.outputDim)] =
-      Acorn.CompactTrunk.zeroWeight :=
-    Vector.getElem_replicate hk
-  rw [hRow, hBias]
-  unfold Acorn.CompactTrunk.dot64
-  rw [dot64_zeroWeight_fold]
-  decide
-
-theorem encodeAndForward_zeroLatent_of_trunkZeroOutput {maxTokens maxScalars : Nat}
-    (cfg : AgentConfig) (state : State cfg) (hZero : TrunkZeroOutput state.trunk)
-    (obs : Acorn.Poly.StructuredObs maxTokens maxScalars) :
-    let fwd := (encodeAndForwardCosted cfg state obs).val
-    fwd.zLatent = Vector.replicate cfg.latentDim Acorn.V2.LatentActionModel.zeroLatent ∧
-      fwd.controlFeats = zeroBiasFeatures cfg := by
-  let xIn : Vector Binary32 cfg.trunkShape.inputDim := (encodeAndRtuCosted cfg state obs).val.1
-  have hOut :
-      (Acorn.CompactTrunk.forwardWithCacheCosted cfg.trunkCfg state.trunk xIn).val.output =
-      Vector.replicate cfg.latentDim Binary32.zero := by
-    rw [Acorn.CompactTrunk.forwardWithCacheCosted_val]
-    exact trunkZeroOutput_forward cfg.trunkCfg state.trunk hZero xIn
-  have hZ : (encodeAndForwardCosted cfg state obs).val.zLatent =
-      Vector.replicate cfg.latentDim Acorn.V2.LatentActionModel.zeroLatent := by
-    simp only [encodeAndForwardCosted, clampLatentCosted, CostedWith.bind_val,
-      CostedWith.mapSite_val, CostedWith.ofFn_val, CostedWith.op_val]
-    change Vector.ofFn (fun idx : Fin cfg.latentDim =>
-      Bounded32.project Acorn.Poly.unitSigned
-        (Portable.tanh
-          ((Acorn.CompactTrunk.forwardWithCacheCosted cfg.trunkCfg state.trunk xIn).val.output.get idx))) = _
-    rw [hOut]
-    ext k hk
-    rw [Vector.getElem_ofFn, Vector.getElem_replicate hk]
-    change Bounded32.project Acorn.Poly.unitSigned
-      (Portable.tanh ((Vector.replicate cfg.latentDim Binary32.zero)[k]'hk)) =
-      Acorn.V2.LatentActionModel.zeroLatent
-    rw [Vector.getElem_replicate hk]
-    decide
-  refine ⟨hZ, ?_⟩
-  rw [encodeAndForward_controlFeats_eq, hZ]
-  rfl
 
 @[expose] def encodeAndRtuWork (cfg : AgentConfig) (maxTokens maxScalars : Nat)
     (κ : CostsOf AgentSite) : Nat :=

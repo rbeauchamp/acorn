@@ -2538,7 +2538,8 @@ releases exclusively over Acorn's public binary wire protocol:
   `packages/acorn-agent-v2/` (six modules: `AcornAgentV2.Config`, `AcornAgentV2.Encoder`,
   `AcornAgentV2.State`, `AcornAgentV2.Backward`, `AcornAgentV2.Select`, and `AcornAgentV2.Step`)
   assembles all six primitives into `Acorn.V2.Agent.v2WireFactory` (exposed via
-  `Entry.WireAgent`), proved in `AcornVerif.V2.AgentV2Core`, `AcornVerif.V2.AgentV2Frame2`,
+  `Entry.WireAgent` under `--agent v2`), proved in `AcornVerif.V2.AgentV2Sensitivity`,
+  `AcornVerif.V2.AgentV2Core`, `AcornVerif.V2.AgentV2Frame2`,
   `AcornVerif.V2.AgentV2Frame2Float`, `AcornVerif.V2.AgentV2Frame2Bridge`, and
   `AcornVerif.Intent.Frame2Implementation` and bundled in live mission root
   `AcornVerif.Targets.AgentV2Certificates` (`AgentV2Certified`, `agentV2_certified`,
@@ -2549,14 +2550,18 @@ releases exclusively over Acorn's public binary wire protocol:
   `lean/AcornTools/Ownership/Host.lean`, and `lean/AcornTools/Ownership/Verif.lean`, and
   audited under `native-audit` (calibrated `acorn-primitives` and `acorn-candidate`
   `PackageBudget` ceilings in `lean/AcornTools/Native/RuntimeResources.lean`). Note that
-  `AcornPrimitives.CompactTrunk` certifies tagged `Acorn.Checkpoint.EnvelopeSpec` checkpoints
-  unconditionally and `AcornPrimitives.RealSwiftTd` and `AcornPrimitives.DiagonalRtu` certify
-  tagged `Acorn.Checkpoint.EnvelopeSpec` checkpoints for dimensions fitting below 2³² bytes,
-  whereas `AcornPrimitives.LatentActionModel` and `AcornPrimitives.AmortizedPlanner` certify
-  raw `Format.Exact` checkpoints (with `AcornPrimitives.AmortizedPlanner` also enforcing
-  prefix write-cursor alignment in `QuerySet` and refusing misaligned checkpoints at decode;
-  `plannerStateEnvelope_certified` applies generically only where payload size fits within
-  `EnvelopeSpec`, which exceeds 2³² bytes at the maximum legal `ModelConfig`).
+  `AcornPrimitives.CompactTrunk` and `AcornAgentV2.State` (`v2Envelope_roundtrip`,
+  `v2Envelope_exact`) certify tagged `Acorn.Checkpoint.EnvelopeSpec` checkpoints
+  unconditionally (fitting below 2³² bytes across all legal configurations),
+  `AcornPrimitives.RealSwiftTd`, `AcornPrimitives.DiagonalRtu`, and
+  `AcornPrimitives.SmdpOptionPlanner` (`smdpPlannerEnvelope_certified`) certify tagged
+  `Acorn.Checkpoint.EnvelopeSpec` checkpoints for dimensions fitting below 2³² bytes
+  (`hFits < 2³²`), whereas `AcornPrimitives.LatentActionModel`,
+  `AcornPrimitives.AmortizedPlanner`, and `AcornPrimitives.SmdpOptionPlanner` certify raw
+  `Format.Exact` checkpoints unconditionally (with `AcornPrimitives.AmortizedPlanner` also
+  enforcing prefix write-cursor alignment in `QuerySet` and refusing misaligned checkpoints
+  at decode; `plannerStateEnvelope_certified` applies generically only where payload size
+  fits within `EnvelopeSpec`, which exceeds 2³² bytes at the maximum legal `ModelConfig`).
 - **Compile-time capability-locked binary pipe transport and entry point:**
   `Acorn.Host.Wire.Transport` (`lean/Acorn/Host/Wire/Transport.lean`) and
   `Entry.WireAgent` (`lean/Entry/WireAgent.lean`, executable `wire-agent`)
@@ -2564,11 +2569,12 @@ releases exclusively over Acorn's public binary wire protocol:
   standard error binary streams using the total `Acorn.Host.Forever`
   (`lean/Acorn/Host/Forever.lean`) loop capability supplied by
   `Entry.Forever.unbounded` (`lean/Entry/Forever.lean`), with all four paths
-  protected in `.github/CODEOWNERS`. `wire-agent` accepts no command-line
-  arguments (exiting `2` on unexpected arguments, `0` on a clean
-  `Acorn.Wire.SessionClose`, and `1` on unexpected EOF or, after attempting a
-  protocol-error `Acorn.Wire.SessionClose` frame, on frame or protocol errors).
-  `AcornBoundaryAudit.capabilityAllowed`,
+  protected in `.github/CODEOWNERS`. `wire-agent` accepts either no command-line
+  arguments (serving the frozen `Acorn.Handcrafted` baseline) or `--agent v2`
+  (serving `Acorn.V2.Agent.v2WireFactory`), exiting `2` on any other arguments,
+  `0` on a clean `Acorn.Wire.SessionClose`, and `1` on unexpected EOF or, after
+  attempting a protocol-error `Acorn.Wire.SessionClose` frame, on frame or
+  protocol errors. `AcornBoundaryAudit.capabilityAllowed`,
   `AcornBoundaryAudit.wireClosureCapabilityAllowed`, and
   `AcornBoundaryAudit.importAllowed` in `lean/AcornTools/Boundary/Audit.lean`
   enforce a closed capability allowlist transitively across every non-Init
@@ -2585,8 +2591,9 @@ releases exclusively over Acorn's public binary wire protocol:
   `AcornBoundaryAudit.learned` and `AcornBoundaryAudit.worldIndependent`
   modules (backed by universal closed-allowlist theorems over `Lean.Name`),
   while `AcornOwnership.entryUses` verifies compiled IR execution closure from
-  `Entry.WireAgent` through `Acorn.Wire.Session.step` and
-  `Acorn.Handcrafted.Agent.act`.
+  `Entry.WireAgent` through `Acorn.Wire.Session.step`,
+  `Acorn.Handcrafted.Agent.act`, `Acorn.V2.Agent.v2WireFactory`,
+  `Acorn.V2.Agent.v2WireInit`, and `Acorn.V2.Agent.v2WireStep`.
 
 ### What Regula checks in place of Acorn's tools
 

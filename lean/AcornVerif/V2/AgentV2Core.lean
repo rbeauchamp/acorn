@@ -14,6 +14,7 @@ public import AcornVerif.V2.CompactTrunk
 public import AcornVerif.V2.DiagonalRtu
 public import AcornVerif.V2.ModelPlanWorlds
 public import AcornVerif.V2.SmdpOptionPlanner
+public import AcornVerif.V2.AgentV2Sensitivity
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 
@@ -792,25 +793,16 @@ theorem v2EncodeObs_finite {maxTokens maxScalars : Nat} (cfg : AgentConfig)
       unitSigned.Contains ((encodeObs cfg obs).get i).value :=
   ⟨encodeObs_coord_finite cfg obs i, encodeObs_coord_unitSigned cfg obs i⟩
 
-def emptyObs (maxTokens maxScalars : Nat) : StructuredObs maxTokens maxScalars where
-  tokens := []
-  tokensBounded := Nat.zero_le _
-  scalars := Vector.replicate maxScalars ⟨Binary32.zero, by decide⟩
-  scalarMask := Vector.replicate maxScalars false
+abbrev emptyObs (maxTokens maxScalars : Nat) : StructuredObs maxTokens maxScalars :=
+  AcornVerif.V2.AgentV2Sensitivity.emptyObs maxTokens maxScalars
 
-def singleTokenObs {maxTokens maxScalars : Nat} (hTok : 0 < maxTokens)
-    (word : Features.SensorWord) : StructuredObs maxTokens maxScalars where
-  tokens := [word]
-  tokensBounded := hTok
-  scalars := Vector.replicate maxScalars ⟨Binary32.zero, by decide⟩
-  scalarMask := Vector.replicate maxScalars false
+abbrev singleTokenObs {maxTokens maxScalars : Nat} (hTok : 0 < maxTokens)
+    (word : Features.SensorWord) : StructuredObs maxTokens maxScalars :=
+  AcornVerif.V2.AgentV2Sensitivity.singleTokenObs (maxScalars := maxScalars) hTok word
 
-def singleScalarObs {maxTokens maxScalars : Nat} (idx : Fin maxScalars) (val : UnitScalar) :
-    StructuredObs maxTokens maxScalars where
-  tokens := []
-  tokensBounded := Nat.zero_le _
-  scalars := (Vector.replicate maxScalars ⟨Binary32.zero, by decide⟩).set idx.val val idx.isLt
-  scalarMask := (Vector.replicate maxScalars false).set idx.val true idx.isLt
+abbrev singleScalarObs {maxTokens maxScalars : Nat} (idx : Fin maxScalars) (val : UnitScalar) :
+    StructuredObs maxTokens maxScalars :=
+  AcornVerif.V2.AgentV2Sensitivity.singleScalarObs (maxTokens := maxTokens) idx val
 
 private theorem u64_or_shift_mask (a b : UInt64) :
     (((a ||| b) >>> 52) &&& (0x7ff : UInt64)) =
@@ -1098,14 +1090,14 @@ theorem v2EncodeObs_token_nonBlind {maxTokens maxScalars : Nat} (cfg : AgentConf
   have hEmptyAcc :
       (accumTokensVal cfg.tokenBuckets cfg.tokenBucketsPos
         (emptyObs maxTokens maxScalars).tokens).get b = PortableTrig.zero64 := by
-    unfold accumTokensVal emptyObs
+    unfold accumTokensVal emptyObs AcornVerif.V2.AgentV2Sensitivity.emptyObs
     change (Vector.replicate cfg.tokenBuckets PortableTrig.zero64)[b.val]'b.isLt = _
     exact Vector.getElem_replicate b.isLt
   have hSingleAcc :
       (accumTokensVal cfg.tokenBuckets cfg.tokenBucketsPos
         (singleTokenObs (maxScalars := maxScalars) hTok word).tokens).get b =
       PortableTrig.zero64.add (tokenContribution64 word) := by
-    unfold accumTokensVal singleTokenObs
+    unfold accumTokensVal singleTokenObs AcornVerif.V2.AgentV2Sensitivity.singleTokenObs
     simp only [List.foldl_cons, List.foldl_nil]
     have hRep : (Vector.replicate cfg.tokenBuckets PortableTrig.zero64).get b =
         PortableTrig.zero64 := by
@@ -1247,7 +1239,7 @@ theorem v2EncodeObs_scalarMask_nonBlind {maxTokens maxScalars : Nat} (cfg : Agen
         (emptyObs maxTokens maxScalars).scalars
         (emptyObs maxTokens maxScalars).scalarMask).2.get b =
       PortableTrig.zero64 := by
-    unfold accumScalarsVal emptyObs
+    unfold accumScalarsVal emptyObs AcornVerif.V2.AgentV2Sensitivity.emptyObs
     rw [foldl_scalar_allFalse cfg.scalarBuckets cfg.scalarBucketsPos]
     change (Vector.replicate cfg.scalarBuckets PortableTrig.zero64)[b.val]'b.isLt = _
     exact Vector.getElem_replicate b.isLt
@@ -1256,7 +1248,7 @@ theorem v2EncodeObs_scalarMask_nonBlind {maxTokens maxScalars : Nat} (cfg : Agen
         (singleScalarObs (maxTokens := maxTokens) idx val).scalars
         (singleScalarObs (maxTokens := maxTokens) idx val).scalarMask).2.get b =
       PortableTrig.zero64.add PortableTrig.one64 := by
-    unfold accumScalarsVal singleScalarObs
+    unfold accumScalarsVal singleScalarObs AcornVerif.V2.AgentV2Sensitivity.singleScalarObs
     rw [foldl_scalar_single_nodup cfg.scalarBuckets cfg.scalarBucketsPos idx _ _
       (List.nodup_finRange maxScalars) (List.mem_finRange idx)]
     have hRep : (Vector.replicate cfg.scalarBuckets PortableTrig.zero64).get b =
@@ -1286,7 +1278,7 @@ theorem v2EncodeObs_scalarVal_nonBlind {maxTokens maxScalars : Nat} (cfg : Agent
         (singleScalarObs (maxTokens := maxTokens) idx v).scalarMask).1.get b =
       PortableTrig.zero64.add (Conversion.widen v.value) := by
     intro v
-    unfold accumScalarsVal singleScalarObs
+    unfold accumScalarsVal singleScalarObs AcornVerif.V2.AgentV2Sensitivity.singleScalarObs
     rw [foldl_scalar_single_nodup cfg.scalarBuckets cfg.scalarBucketsPos idx _ _
       (List.nodup_finRange maxScalars) (List.mem_finRange idx)]
     have hRep : (Vector.replicate cfg.scalarBuckets PortableTrig.zero64).get b =
@@ -1343,6 +1335,31 @@ theorem v2Default_compact_paramCount (maxActions : Word.Count)
       1225 + 379 * maxActions.word.toNat :=
   AgentConfig.default_compact_paramCount maxActions hBound
 
+theorem v2EncodeAndForward_token_sensitive {maxTokens maxScalars : Nat} (cfg : AgentConfig)
+    (hAct : cfg.trunkCfg.activation = .tanh) (seed : UInt64)
+    (hTok : 0 < maxTokens) (word : Features.SensorWord) :
+    let fwdTok := (encodeAndForwardCosted cfg (State.initial cfg seed)
+      (singleTokenObs (maxScalars := maxScalars) hTok word)).val
+    let fwdEmpty := (encodeAndForwardCosted cfg (State.initial cfg seed)
+      (emptyObs maxTokens maxScalars)).val
+    (1 / 256 : ℚ) ≤ |numerical32 (fwdTok.zLatent.get ⟨0, cfg.latentDimPos⟩).value| ∧
+      fwdTok.zLatent ≠ fwdEmpty.zLatent :=
+  AcornVerif.V2.AgentV2Sensitivity.encodeAndForward_token_sensitive cfg hAct seed hTok word
+
+theorem v2WireStep_token_sensitive (w : WireInterface) (hTok : 0 < w.iface.maxTokens)
+    (seed : UInt64) (word : Features.SensorWord) (reward : Binary32)
+    (mask : ActionMask w.iface.maxActions) (signals : Vector Binary32 w.iface.signalCount) :
+    let s0 := v2WireFactory.init w seed
+    let pEmpty : PolyPercept w.iface :=
+      ⟨emptyObs w.iface.maxTokens w.iface.maxScalars, mask, reward, signals⟩
+    let pTok : PolyPercept w.iface :=
+      ⟨singleTokenObs (maxScalars := w.iface.maxScalars) hTok word, mask, reward, signals⟩
+    let outEmpty := v2WireFactory.step w s0 pEmpty
+    let outTok := v2WireFactory.step w s0 pTok
+    outTok.2.prevStep.map (·.latent) ≠ outEmpty.2.prevStep.map (·.latent) ∧
+      outTok.2.control ≠ outEmpty.2.control :=
+  AcornVerif.V2.AgentV2Sensitivity.wireStep_token_sensitive w hTok seed word reward mask signals
+
 def AgentV2CoreCertified : Prop :=
   (∀ (w : WireInterface) (state : WireState w) (percept : PolyPercept w.iface),
     PolyAction.Legal percept.available (v2WireFactory.step w state percept).1) ∧
@@ -1374,7 +1391,28 @@ def AgentV2CoreCertified : Prop :=
       encodeObs cfg (emptyObs maxTokens maxScalars)) ∧
   (∀ (maxActions : Word.Count) (hBound : maxActions.word.toNat ≤ maxAgentActions),
     (AgentConfig.default maxActions hBound).paramCount =
-      1225 + 379 * maxActions.word.toNat)
+      1225 + 379 * maxActions.word.toNat) ∧
+  (∀ (cfg : AgentConfig), cfg.trunkCfg.activation = .tanh →
+    ∀ (seed : UInt64) (maxTokens maxScalars : Nat) (hTok : 0 < maxTokens)
+      (word : Features.SensorWord),
+    let fwdTok := (encodeAndForwardCosted cfg (State.initial cfg seed)
+      (singleTokenObs (maxScalars := maxScalars) hTok word)).val
+    let fwdEmpty := (encodeAndForwardCosted cfg (State.initial cfg seed)
+      (emptyObs maxTokens maxScalars)).val
+    (1 / 256 : ℚ) ≤ |numerical32 (fwdTok.zLatent.get ⟨0, cfg.latentDimPos⟩).value| ∧
+      fwdTok.zLatent ≠ fwdEmpty.zLatent) ∧
+  (∀ (w : WireInterface) (hTok : 0 < w.iface.maxTokens) (seed : UInt64)
+      (word : Features.SensorWord) (reward : Binary32) (mask : ActionMask w.iface.maxActions)
+      (signals : Vector Binary32 w.iface.signalCount),
+    let s0 := v2WireFactory.init w seed
+    let pEmpty : PolyPercept w.iface :=
+      ⟨emptyObs w.iface.maxTokens w.iface.maxScalars, mask, reward, signals⟩
+    let pTok : PolyPercept w.iface :=
+      ⟨singleTokenObs (maxScalars := w.iface.maxScalars) hTok word, mask, reward, signals⟩
+    let outEmpty := v2WireFactory.step w s0 pEmpty
+    let outTok := v2WireFactory.step w s0 pTok
+    outTok.2.prevStep.map (·.latent) ≠ outEmpty.2.prevStep.map (·.latent) ∧
+      outTok.2.control ≠ outEmpty.2.control)
 
 theorem agentV2Core_certified : AgentV2CoreCertified :=
   ⟨v2WireFactory_legal,
@@ -1389,6 +1427,8 @@ theorem agentV2Core_certified : AgentV2CoreCertified :=
      ⟨v2StepCosted_within_linear cfg state obs reward mask signals,
       v2Step_backups_pos cfg state obs reward mask signals⟩,
    fun cfg _ _ hTok word => v2EncodeObs_token_nonBlind cfg hTok word,
-   v2Default_compact_paramCount⟩
+   v2Default_compact_paramCount,
+   fun cfg hAct seed _ _ hTok word => v2EncodeAndForward_token_sensitive cfg hAct seed hTok word,
+   v2WireStep_token_sensitive⟩
 
 end AcornVerif.V2.AgentV2Core

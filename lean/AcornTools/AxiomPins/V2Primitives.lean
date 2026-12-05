@@ -7,6 +7,7 @@ import AcornVerif.V2.DiagonalRtu
 import AcornVerif.V2.ModelPlanWorlds
 import AcornVerif.V2.SmdpOptionPlanner
 import AcornVerif.Targets.Layer1V2Certificates
+import AcornVerif.V2.AgentV2Sensitivity
 import AcornVerif.V2.AgentV2Core
 import AcornVerif.V2.AgentV2Frame2
 import AcornVerif.V2.AgentV2Frame2Float
@@ -269,6 +270,10 @@ private def pins03 : Array (Lean.Name × Array Lean.Name) := #[
   (`AcornVerif.V2.AgentV2Core.v2EncodeObs_scalarMask_nonBlind,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.V2.AgentV2Core.v2EncodeObs_scalarVal_nonBlind,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2Core.v2EncodeAndForward_token_sensitive,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2Core.v2WireStep_token_sensitive,
     #[`propext, `Classical.choice, `Quot.sound]),
   (`AcornVerif.V2.AgentV2Core.agentV2Core_certified,
     #[`propext, `Classical.choice, `Quot.sound]),

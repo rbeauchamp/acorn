@@ -578,6 +578,16 @@ private theorem learnAndPlan_stepsApplied {HookState : Type} {signalCount : Nat}
       CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
     exact (stepPlannerWithPrev_inv cfg state.planner prev reward choice signals).2
 
+private theorem learnAndPlan_rtuState {HookState : Type} {signalCount : Nat}
+    (cfg : AgentConfig) (state : State cfg) (choice : ChoiceOutput cfg HookState)
+    (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
+    (signals : Vector Binary32 signalCount) :
+    (learnAndPlanWithHookCosted cfg state choice reward mask signals).val.1.rtuState =
+      choice.nextRtuState := by
+  unfold learnAndPlanWithHookCosted
+  cases hPrev : state.prevStep <;>
+    simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
+
 private theorem learnAndPlan_trunk_none {HookState : Type} {signalCount : Nat}
     (cfg : AgentConfig) (state : State cfg) (choice : ChoiceOutput cfg HookState)
     (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
@@ -761,6 +771,15 @@ theorem step_uniform_projection {maxTokens maxScalars signalCount : Nat}
       (state.prevStep = none → out.2.1.trunk = state.trunk) :=
   step_uniform_projection_of cfg state obs reward mask signals
     _ rfl _ rfl _ rfl _ rfl _ rfl _ rfl
+
+theorem step_rtuState_eq {maxTokens maxScalars signalCount : Nat} (cfg : AgentConfig)
+    (state : State cfg) (obs : Acorn.Poly.StructuredObs maxTokens maxScalars)
+    (reward : Binary32) (mask : Acorn.Poly.ActionMask cfg.maxActions)
+    (signals : Vector Binary32 signalCount) :
+    (step cfg state obs reward mask signals).2.1.rtuState =
+      (encodeAndForwardCosted cfg state obs).val.nextRtuState := by
+  rw [step_state_eq_learnAndPlan, learnAndPlan_rtuState]
+  simp only [choose, chooseCosted, chooseWithHookCosted, CostedWith.bind_val, CostedWith.op_val]
 
 theorem step_planner_none {maxTokens maxScalars signalCount : Nat} (cfg : AgentConfig)
     (state : State cfg) (hNone : state.prevStep = none)
