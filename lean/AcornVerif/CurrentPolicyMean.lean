@@ -1,8 +1,6 @@
 module
 
 public import AcornVerif.CurrentBackupBounds
-public import AcornVerif.CurrentIntervals
-public import AcornContractsVerif.CurrentRounding
 
 @[expose] public section
 
@@ -10,8 +8,8 @@ open Acorn Acorn.Features
 open Float.Model (Format UnpackedFloat)
 open Float.Model.UnpackedFloat
 open AcornVerif.CurrentFloat AcornVerif.CurrentArithmetic AcornVerif.CurrentOrder
-open AcornVerif.CurrentOperations AcornVerif.CurrentDivision AcornVerif.CurrentIntervals
-open AcornVerif.CurrentBackupBounds AcornVerif.CurrentModelArithmetic AcornVerif.CurrentRounding
+open AcornVerif.CurrentOperations AcornVerif.CurrentDivision
+open AcornVerif.CurrentBackupBounds AcornVerif.CurrentModelArithmetic
 open AcornVerif.CurrentLearner
 
 namespace AcornVerif.CurrentPolicyMean
@@ -747,7 +745,7 @@ theorem totals_spec (threshold : Binary32) (words : List Binary32) (k : Nat) (sm
             if threshold.lessOrEqual v then tied.add (Conversion.widen v) else tied,
             if threshold.lessOrEqual v then n + 1 else n)) (all, tied, tiedCount)).2.2 =
           tiedCount + (words.filter fun word => threshold.lessOrEqual word).length := by
-  have scale : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos (by norm_num) k
+  have scale : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos (zero_lt_two (α := ℚ)) k
   have radius : wideRadius = 1 / 137438953472 := rfl
   induction words with
   | nil =>
@@ -764,15 +762,15 @@ theorem totals_spec (threshold : Binary32) (words : List Binary32) (k : Nat) (sm
     have count : (terms : ℚ) ≤ 7 := by
       have : terms ≤ 7 := by simp only [List.length_cons] at few; omega
       exact_mod_cast this
-    have nonnegative : (0 : ℚ) ≤ (terms : ℚ) := Nat.cast_nonneg _
     have scaledCount : (2 : ℚ) ^ k * (terms : ℚ) ≤ (2 : ℚ) ^ k * 7 :=
       mul_le_mul_of_nonneg_left count scale.le
     have tiny : (terms : ℚ) * (wideRadius * (2 : ℚ) ^ k) ≤ (2 : ℚ) ^ k := by
       have product : (terms : ℚ) * (wideRadius * (2 : ℚ) ^ k) ≤
           7 * (wideRadius * (2 : ℚ) ^ k) :=
-        mul_le_mul_of_nonneg_right count (by rw [radius]; positivity)
+        mul_le_mul_of_nonneg_right count
+          (mul_nonneg (by rw [radius]; positivity) scale.le)
       rw [radius] at product ⊢
-      linarith
+      linarith only [product, scale]
     have size (word : Binary64) (exact : ℚ) (close : |numerical64 word - exact| ≤
         (terms : ℚ) * (wideRadius * (2 : ℚ) ^ k))
         (bound : |exact| ≤ 8000 * ((2 : ℚ) ^ k * (terms : ℚ))) :
@@ -781,7 +779,7 @@ theorem totals_spec (threshold : Binary32) (words : List Binary32) (k : Nat) (sm
       rw [sub_add_cancel] at triangle
       have outer := abs_add_le (numerical64 word) (numerical64 (Conversion.widen head))
       rw [wideValue] at outer ⊢
-      linarith [headBound.2]
+      linarith only [triangle, outer, close, tiny, bound, scaledCount, headBound.2, scale]
     have step (word : Binary64) (exact : ℚ) (finite : word.Finite)
         (close : |numerical64 word - exact| ≤ (terms : ℚ) * (wideRadius * (2 : ℚ) ^ k))
         (bound : |exact| ≤ 8000 * ((2 : ℚ) ^ k * (terms : ℚ))) :
@@ -804,9 +802,9 @@ theorem totals_spec (threshold : Binary32) (words : List Binary32) (k : Nat) (sm
       · rw [split]
         push_cast
         rw [radius] at close ⊢
-        linarith
+        linarith only [triangle, error, close]
       · push_cast
-        linarith [headBound.2]
+        linarith only [outer, bound, headBound.2]
     have stay (word : Binary64) (exact : ℚ)
         (close : |numerical64 word - exact| ≤ (terms : ℚ) * (wideRadius * (2 : ℚ) ^ k))
         (bound : |exact| ≤ 8000 * ((2 : ℚ) ^ k * (terms : ℚ))) :
@@ -814,7 +812,9 @@ theorem totals_spec (threshold : Binary32) (words : List Binary32) (k : Nat) (sm
           |exact| ≤ 8000 * ((2 : ℚ) ^ k * ((terms + 1 : Nat) : ℚ)) := by
       push_cast
       rw [radius] at close ⊢
-      constructor <;> linarith
+      constructor
+      · linarith only [close, scale]
+      · linarith only [bound, scale]
     have allStep := step all allExact allFinite allClose allSize
     have room : terms + 1 + rest.length ≤ 8 := by
       simp only [List.length_cons] at few
@@ -870,10 +870,10 @@ theorem quotient_spec (total denominator : Binary64) (count k : Nat) (sum mean :
       |numerical64 (total.div denominator) - mean| ≤
         8 * (wideRadius * (2 : ℚ) ^ k) + 1 / 34359738368 * (2 : ℚ) ^ k ∧
       |numerical64 (total.div denominator)| ≤ 8001 * (2 : ℚ) ^ k := by
-  have scale : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos (by norm_num) k
+  have scale : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos (zero_lt_two (α := ℚ)) k
   have radius : wideRadius = 1 / 137438953472 := rfl
   have one : (1 : ℚ) ≤ (count : ℚ) := by exact_mod_cast positive
-  have countPositive : (0 : ℚ) < (count : ℚ) := by linarith
+  have countPositive : (0 : ℚ) < (count : ℚ) := by linarith only [one]
   have near : |numerical64 total / (count : ℚ) - mean| ≤ 8 * (wideRadius * (2 : ℚ) ^ k) := by
     rw [exact, ← sub_div, abs_div, abs_of_pos countPositive]
     exact le_trans (div_le_self (abs_nonneg _) one) close
@@ -881,10 +881,10 @@ theorem quotient_spec (total denominator : Binary64) (count k : Nat) (sum mean :
   have size : |numerical64 total / (count : ℚ)| ≤ 8000 * (2 : ℚ) ^ k + 1 / 2 * (2 : ℚ) ^ k := by
     have triangle := abs_add_le (numerical64 total / (count : ℚ) - mean) mean
     rw [sub_add_cancel] at triangle
-    linarith
+    linarith only [triangle, near, bound, scale]
   have quotient := binary64_div_scaled total denominator k small totalFinite denominatorFinite
     (by rw [denominatorValue]; exact ne_of_gt countPositive)
-    (by rw [denominatorValue]; linarith)
+    (by rw [denominatorValue]; linarith only [size, scale])
   have error := quotient.2
   rw [denominatorValue] at error
   have split : numerical64 (total.div denominator) - mean =
@@ -895,11 +895,11 @@ theorem quotient_spec (total denominator : Binary64) (count k : Nat) (sum mean :
     (numerical64 total / (count : ℚ) - mean)
   refine ⟨quotient.1, ?_, ?_⟩
   · rw [split]
-    linarith
+    linarith only [triangle, error, near]
   · have outer := abs_add_le (numerical64 (total.div denominator) - mean) mean
     rw [sub_add_cancel] at outer
     rw [split] at outer
-    linarith
+    linarith only [outer, triangle, error, near, bound, scale]
 
 theorem small_word_finite (word : UInt64) (small : word.toNat < 2 ^ 53) :
     (Binary64.ofUInt64 word).Finite := by
@@ -920,17 +920,17 @@ theorem scaled_product (factor mean : Binary64) (k : Nat) (small : k ≤ 20)
     (factor.mul mean).Finite ∧
       |numerical64 (factor.mul mean) - factorExact * meanExact| ≤
         factorError * (8001 * (2 : ℚ) ^ k) + meanError + 1 / 137438953472 * (2 : ℚ) ^ k := by
-  have scale : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos (by norm_num) k
+  have scale : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos (zero_lt_two (α := ℚ)) k
   have size : |numerical64 factor * numerical64 mean| ≤ 65536 * (2 : ℚ) ^ k := by
     rw [abs_mul]
     have bound := mul_le_mul factorSize meanSize (abs_nonneg _) (by norm_num)
-    linarith
+    linarith only [bound, scale]
   have product := binary64_mul_scaled factor mean k small factorFinite meanFinite size
   have exact := product_error (numerical64 factor) (numerical64 mean) factorExact meanExact
     factorError meanError (8001 * (2 : ℚ) ^ k) 1 factorClose meanClose meanSize exactSize
   have triangle := abs_sub_le (numerical64 (factor.mul mean))
     (numerical64 factor * numerical64 mean) (factorExact * meanExact)
-  exact ⟨product.1, by linarith [product.2]⟩
+  exact ⟨product.1, by linarith only [triangle, exact, product.2]⟩
 
 theorem combination_spec (eps all tied : Binary64) (tiedCount k : Nat)
     (actions : UInt64) (allSum tiedSum : ℚ) (small : k ≤ 20) (epsFinite : eps.Finite)
@@ -951,9 +951,13 @@ theorem combination_spec (eps all tied : Binary64) (tiedCount k : Nat)
         ((1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ)) +
           numerical64 eps * (allSum / (actions.toNat : ℚ)))| ≤
         1 / 16777216 * (2 : ℚ) ^ k := by
-  have scale : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos (by norm_num) k
-  have large : (1 : ℚ) ≤ (2 : ℚ) ^ k := one_le_pow₀ (by norm_num)
+  have scale : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos (zero_lt_two (α := ℚ)) k
   have radius : wideRadius = 1 / 137438953472 := rfl
+  set cWord := (Binary64.ofUInt64 1).sub eps
+  set tWord := tied.div (Binary64.ofUInt64 tiedCount.toUInt64)
+  set aWord := all.div (Binary64.ofUInt64 actions)
+  set p1 := cWord.mul tWord
+  set p2 := eps.mul aWord
   have tiedWord : numerical64 (Binary64.ofUInt64 tiedCount.toUInt64) = (tiedCount : ℚ) := by
     have value := numerical64_ofUInt64 tiedCount.toUInt64
       (by rw [word_value tiedCount tiedSmall]; omega)
@@ -970,103 +974,77 @@ theorem combination_spec (eps all tied : Binary64) (tiedCount k : Nat)
     (allSum / (actions.toNat : ℚ)) small allFinite (small_word_finite _ (by omega)) actionsWord
     actionsPositive allClose rfl allMeanSize
   have oneFinite : (Binary64.ofUInt64 1).Finite := by decide
-  have oneValue : numerical64 (Binary64.ofUInt64 1) = 1 := by
-    have value := numerical64_ofUInt64 1 (by decide)
-    exact value
-  have complement := binary64_sub_finite_error (Binary64.ofUInt64 1) eps oneFinite epsFinite
-    (by rw [oneValue]; exact abs_le.mpr ⟨by linarith [rate.2], by linarith [rate.1]⟩)
-  have complementError := complement.2
-  rw [oneValue] at complementError
+  have oneValue : numerical64 (Binary64.ofUInt64 1) = 1 := numerical64_ofUInt64 1 (by decide)
   have complementExact : |1 - numerical64 eps| ≤ 1 :=
-    abs_le.mpr ⟨by linarith [rate.2], by linarith [rate.1]⟩
-  have complementSize : |numerical64 ((Binary64.ofUInt64 1).sub eps)| ≤ 2 := by
-    have triangle := abs_add_le
-      (numerical64 ((Binary64.ofUInt64 1).sub eps) - (1 - numerical64 eps)) (1 - numerical64 eps)
+    abs_le.mpr ⟨by linarith only [rate.2], by linarith only [rate.1]⟩
+  have complement := binary64_sub_finite_error (Binary64.ofUInt64 1) eps oneFinite epsFinite
+    (by rw [oneValue]; exact complementExact.trans (by norm_num))
+  have complementError : |numerical64 cWord - (1 - numerical64 eps)| ≤ 1 / 137438953472 := by
+    simpa only [oneValue] using complement.2
+  have complementSize : |numerical64 cWord| ≤ 2 := by
+    have triangle := abs_add_le (numerical64 cWord - (1 - numerical64 eps)) (1 - numerical64 eps)
     rw [sub_add_cancel] at triangle
-    linarith
-  have rateExact : |numerical64 eps| ≤ 1 := abs_le.mpr ⟨by linarith [rate.1], rate.2⟩
-  have rateSize : |numerical64 eps| ≤ 2 := by linarith
-  have first := scaled_product ((Binary64.ofUInt64 1).sub eps)
-    (tied.div (Binary64.ofUInt64 tiedCount.toUInt64)) k small (1 - numerical64 eps)
+    linarith only [triangle, complementError, complementExact]
+  have rateExact : |numerical64 eps| ≤ 1 := abs_le.mpr ⟨by linarith only [rate.1], rate.2⟩
+  have rateSize : |numerical64 eps| ≤ 2 := by linarith only [rateExact]
+  have first := scaled_product cWord tWord k small (1 - numerical64 eps)
     (tiedSum / (tiedCount : ℚ)) (1 / 137438953472)
     (8 * (wideRadius * (2 : ℚ) ^ k) + 1 / 34359738368 * (2 : ℚ) ^ k) complement.1 tiedMean.1
     complementError complementSize complementExact tiedMean.2.1 tiedMean.2.2
-  have second := scaled_product eps (all.div (Binary64.ofUInt64 actions)) k small
+  have second := scaled_product eps aWord k small
     (numerical64 eps) (allSum / (actions.toNat : ℚ)) 0
     (8 * (wideRadius * (2 : ℚ) ^ k) + 1 / 34359738368 * (2 : ℚ) ^ k) epsFinite allMean.1
     (by rw [sub_self, abs_zero]) rateSize rateExact allMean.2.1 allMean.2.2
-  have firstClose := first.2
-  have secondClose := second.2
-  rw [radius] at firstClose secondClose
+  have firstClose : |numerical64 p1 - (1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ))| ≤
+      1 / 137438953472 * (8001 * (2 : ℚ) ^ k) +
+        (8 * (1 / 137438953472 * (2 : ℚ) ^ k) + 1 / 34359738368 * (2 : ℚ) ^ k) +
+        1 / 137438953472 * (2 : ℚ) ^ k := by
+    simpa only [radius] using first.2
+  have secondClose : |numerical64 p2 - numerical64 eps * (allSum / (actions.toNat : ℚ))| ≤
+      0 * (8001 * (2 : ℚ) ^ k) +
+        (8 * (1 / 137438953472 * (2 : ℚ) ^ k) + 1 / 34359738368 * (2 : ℚ) ^ k) +
+        1 / 137438953472 * (2 : ℚ) ^ k := by
+    simpa only [radius] using second.2
   have firstExactSize : |(1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ))| ≤
       8000 * (2 : ℚ) ^ k := by
     rw [abs_mul]
-    have bound := mul_le_mul complementExact tiedMeanSize (abs_nonneg _) (by norm_num)
-    linarith
+    have bound := mul_le_mul complementExact tiedMeanSize (abs_nonneg _) zero_le_one
+    linarith only [bound]
   have secondExactSize : |numerical64 eps * (allSum / (actions.toNat : ℚ))| ≤
       8000 * (2 : ℚ) ^ k := by
     rw [abs_mul]
-    have bound := mul_le_mul rateExact allMeanSize (abs_nonneg _) (by norm_num)
-    linarith
-  have firstWord : |numerical64 (((Binary64.ofUInt64 1).sub eps).mul
-      (tied.div (Binary64.ofUInt64 tiedCount.toUInt64)))| ≤ 8001 * (2 : ℚ) ^ k := by
+    have bound := mul_le_mul rateExact allMeanSize (abs_nonneg _) zero_le_one
+    linarith only [bound]
+  have firstWord : |numerical64 p1| ≤ 8001 * (2 : ℚ) ^ k := by
     have triangle := abs_add_le
-      (numerical64 (((Binary64.ofUInt64 1).sub eps).mul
-        (tied.div (Binary64.ofUInt64 tiedCount.toUInt64))) -
-        (1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ)))
+      (numerical64 p1 - (1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ)))
       ((1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ)))
     rw [sub_add_cancel] at triangle
-    linarith
-  have secondWord : |numerical64 (eps.mul (all.div (Binary64.ofUInt64 actions)))| ≤
-      8001 * (2 : ℚ) ^ k := by
+    linarith only [triangle, firstClose, firstExactSize, scale]
+  have secondWord : |numerical64 p2| ≤ 8001 * (2 : ℚ) ^ k := by
     have triangle := abs_add_le
-      (numerical64 (eps.mul (all.div (Binary64.ofUInt64 actions))) -
-        numerical64 eps * (allSum / (actions.toNat : ℚ)))
+      (numerical64 p2 - numerical64 eps * (allSum / (actions.toNat : ℚ)))
       (numerical64 eps * (allSum / (actions.toNat : ℚ)))
     rw [sub_add_cancel] at triangle
-    linarith
-  have total := binary64_add_scaled
-    (((Binary64.ofUInt64 1).sub eps).mul (tied.div (Binary64.ofUInt64 tiedCount.toUInt64)))
-    (eps.mul (all.div (Binary64.ofUInt64 actions))) k small first.1 second.1
-    (le_trans (abs_add_le _ _) (by linarith))
+    linarith only [triangle, secondClose, secondExactSize, scale]
+  have total := binary64_add_scaled p1 p2 k small first.1 second.1
+    (le_trans (abs_add_le _ _) (by linarith only [firstWord, secondWord, scale]))
   refine ⟨total.1, ?_⟩
-  have split : numerical64 ((((Binary64.ofUInt64 1).sub eps).mul
-      (tied.div (Binary64.ofUInt64 tiedCount.toUInt64))).add
-        (eps.mul (all.div (Binary64.ofUInt64 actions)))) -
+  have split : numerical64 (p1.add p2) -
       ((1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ)) +
         numerical64 eps * (allSum / (actions.toNat : ℚ))) =
-      (numerical64 ((((Binary64.ofUInt64 1).sub eps).mul
-        (tied.div (Binary64.ofUInt64 tiedCount.toUInt64))).add
-          (eps.mul (all.div (Binary64.ofUInt64 actions)))) -
-        (numerical64 (((Binary64.ofUInt64 1).sub eps).mul
-          (tied.div (Binary64.ofUInt64 tiedCount.toUInt64))) +
-          numerical64 (eps.mul (all.div (Binary64.ofUInt64 actions))))) +
-      ((numerical64 (((Binary64.ofUInt64 1).sub eps).mul
-          (tied.div (Binary64.ofUInt64 tiedCount.toUInt64))) -
-          (1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ))) +
-        (numerical64 (eps.mul (all.div (Binary64.ofUInt64 actions))) -
-          numerical64 eps * (allSum / (actions.toNat : ℚ)))) := by ring
+      (numerical64 (p1.add p2) - (numerical64 p1 + numerical64 p2)) +
+      ((numerical64 p1 - (1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ))) +
+        (numerical64 p2 - numerical64 eps * (allSum / (actions.toNat : ℚ)))) := by ring
   rw [split]
   have outer := abs_add_le
-    (numerical64 ((((Binary64.ofUInt64 1).sub eps).mul
-      (tied.div (Binary64.ofUInt64 tiedCount.toUInt64))).add
-        (eps.mul (all.div (Binary64.ofUInt64 actions)))) -
-      (numerical64 (((Binary64.ofUInt64 1).sub eps).mul
-        (tied.div (Binary64.ofUInt64 tiedCount.toUInt64))) +
-        numerical64 (eps.mul (all.div (Binary64.ofUInt64 actions)))))
-    ((numerical64 (((Binary64.ofUInt64 1).sub eps).mul
-        (tied.div (Binary64.ofUInt64 tiedCount.toUInt64))) -
-        (1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ))) +
-      (numerical64 (eps.mul (all.div (Binary64.ofUInt64 actions))) -
-        numerical64 eps * (allSum / (actions.toNat : ℚ))))
+    (numerical64 (p1.add p2) - (numerical64 p1 + numerical64 p2))
+    ((numerical64 p1 - (1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ))) +
+      (numerical64 p2 - numerical64 eps * (allSum / (actions.toNat : ℚ))))
   have inner := abs_add_le
-    (numerical64 (((Binary64.ofUInt64 1).sub eps).mul
-      (tied.div (Binary64.ofUInt64 tiedCount.toUInt64))) -
-      (1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ)))
-    (numerical64 (eps.mul (all.div (Binary64.ofUInt64 actions))) -
-      numerical64 eps * (allSum / (actions.toNat : ℚ)))
-  have last := total.2
-  linarith
+    (numerical64 p1 - (1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ)))
+    (numerical64 p2 - numerical64 eps * (allSum / (actions.toNat : ℚ)))
+  linarith only [outer, inner, total.2, firstClose, secondClose, scale]
 
 theorem meanWord_spec (lower upper : Binary32) (eps all tied : Binary64) (tiedCount k : Nat)
     (actions : UInt64) (allSum tiedSum : ℚ) (small : k ≤ 20) (lowerFinite : lower.Finite)
@@ -1086,67 +1064,52 @@ theorem meanWord_spec (lower upper : Binary32) (eps all tied : Binary64) (tiedCo
       |numerical32 (meanWord lower upper eps all tied tiedCount actions) -
         ((1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ)) +
           numerical64 eps * (allSum / (actions.toNat : ℚ)))| ≤ meanRadius * (2 : ℚ) ^ k := by
-  have scale : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos (by norm_num) k
+  have scale : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos (zero_lt_two (α := ℚ)) k
+  set comb := (((Binary64.ofUInt64 1).sub eps).mul
+    (tied.div (Binary64.ofUInt64 tiedCount.toUInt64))).add
+      (eps.mul (all.div (Binary64.ofUInt64 actions)))
+  set exact := (1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ)) +
+    numerical64 eps * (allSum / (actions.toNat : ℚ))
   have lowerBounds := abs_le.mp lowerSize
   have upperBounds := abs_le.mp upperSize
   have tiedMeanSize : |tiedSum / (tiedCount : ℚ)| ≤ 8000 * (2 : ℚ) ^ k :=
-    abs_le.mpr ⟨by linarith [tiedBetween.1], by linarith [tiedBetween.2]⟩
+    abs_le.mpr ⟨by linarith only [lowerBounds.1, tiedBetween.1],
+      by linarith only [upperBounds.2, tiedBetween.2]⟩
   have allMeanSize : |allSum / (actions.toNat : ℚ)| ≤ 8000 * (2 : ℚ) ^ k :=
-    abs_le.mpr ⟨by linarith [allBetween.1], by linarith [allBetween.2]⟩
+    abs_le.mpr ⟨by linarith only [lowerBounds.1, allBetween.1],
+      by linarith only [upperBounds.2, allBetween.2]⟩
   have combination := combination_spec eps all tied tiedCount k actions allSum tiedSum small
     epsFinite rate allFinite tiedFinite allClose tiedClose tiedPositive tiedSmall
     actionsPositive actionsSmall tiedMeanSize allMeanSize
-  have between : numerical32 lower ≤ (1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ)) +
-        numerical64 eps * (allSum / (actions.toNat : ℚ)) ∧
-      (1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ)) +
-        numerical64 eps * (allSum / (actions.toNat : ℚ)) ≤ numerical32 upper := by
-    have complementNonnegative : 0 ≤ 1 - numerical64 eps := by linarith [rate.2]
+  have between : numerical32 lower ≤ exact ∧ exact ≤ numerical32 upper := by
+    have complementNonnegative : 0 ≤ 1 - numerical64 eps := by linarith only [rate.2]
     have low₁ := mul_le_mul_of_nonneg_left tiedBetween.1 complementNonnegative
     have low₂ := mul_le_mul_of_nonneg_left allBetween.1 rate.1
     have high₁ := mul_le_mul_of_nonneg_left tiedBetween.2 complementNonnegative
     have high₂ := mul_le_mul_of_nonneg_left allBetween.2 rate.1
-    constructor <;> linarith
-  have wideSize : |numerical64 ((((Binary64.ofUInt64 1).sub eps).mul
-      (tied.div (Binary64.ofUInt64 tiedCount.toUInt64))).add
-        (eps.mul (all.div (Binary64.ofUInt64 actions))))| ≤ 8192 * (2 : ℚ) ^ k := by
-    have triangle := abs_add_le
-      (numerical64 ((((Binary64.ofUInt64 1).sub eps).mul
-        (tied.div (Binary64.ofUInt64 tiedCount.toUInt64))).add
-          (eps.mul (all.div (Binary64.ofUInt64 actions)))) -
-        ((1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ)) +
-          numerical64 eps * (allSum / (actions.toNat : ℚ))))
-      ((1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ)) +
-        numerical64 eps * (allSum / (actions.toNat : ℚ)))
+    constructor
+    · linarith only [low₁, low₂]
+    · linarith only [high₁, high₂]
+  have wideSize : |numerical64 comb| ≤ 8192 * (2 : ℚ) ^ k := by
+    have triangle := abs_add_le (numerical64 comb - exact) exact
     rw [sub_add_cancel] at triangle
-    have exactSize : |(1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ)) +
-        numerical64 eps * (allSum / (actions.toNat : ℚ))| ≤ 8000 * (2 : ℚ) ^ k :=
-      abs_le.mpr ⟨by linarith [between.1], by linarith [between.2]⟩
-    linarith [combination.2]
-  have narrowed := narrow_scaled _ k small combination.1 wideSize
+    have exactSize : |exact| ≤ 8000 * (2 : ℚ) ^ k :=
+      abs_le.mpr ⟨by linarith only [lowerBounds.1, between.1],
+        by linarith only [upperBounds.2, between.2]⟩
+    linarith only [triangle, combination.2, exactSize, scale]
+  have narrowed := narrow_scaled comb k small combination.1 wideSize
   have ordered : numerical32 lower ≤ numerical32 upper := le_trans between.1 between.2
-  have value := saturate_numeric _ lower upper narrowed.1 lowerFinite upperFinite ordered
-  have closer := clamp_closer
-    (numerical32 (Conversion.narrow ((((Binary64.ofUInt64 1).sub eps).mul
-      (tied.div (Binary64.ofUInt64 tiedCount.toUInt64))).add
-        (eps.mul (all.div (Binary64.ofUInt64 actions))))))
-    (numerical32 lower) (numerical32 upper)
-    ((1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ)) +
-      numerical64 eps * (allSum / (actions.toNat : ℚ))) between.1 between.2
-  refine ⟨(saturate_hull _ lower upper lowerFinite upperFinite).1, ?_⟩
+  have value := saturate_numeric (Conversion.narrow comb) lower upper narrowed.1 lowerFinite
+    upperFinite ordered
+  have closer := clamp_closer (numerical32 (Conversion.narrow comb)) (numerical32 lower)
+    (numerical32 upper) exact between.1 between.2
+  refine ⟨(saturate_hull (Conversion.narrow comb) lower upper lowerFinite upperFinite).1, ?_⟩
   unfold meanWord
   rw [value]
   refine le_trans closer ?_
-  have chain := abs_sub_le
-    (numerical32 (Conversion.narrow ((((Binary64.ofUInt64 1).sub eps).mul
-      (tied.div (Binary64.ofUInt64 tiedCount.toUInt64))).add
-        (eps.mul (all.div (Binary64.ofUInt64 actions))))))
-    (numerical64 ((((Binary64.ofUInt64 1).sub eps).mul
-      (tied.div (Binary64.ofUInt64 tiedCount.toUInt64))).add
-        (eps.mul (all.div (Binary64.ofUInt64 actions)))))
-    ((1 - numerical64 eps) * (tiedSum / (tiedCount : ℚ)) +
-      numerical64 eps * (allSum / (actions.toNat : ℚ)))
+  have chain := abs_sub_le (numerical32 (Conversion.narrow comb)) (numerical64 comb) exact
   unfold meanRadius
-  linarith [narrowed.2, combination.2]
+  linarith only [chain, narrowed.2, combination.2]
 
 def greedyMean (snapshot : PolicySnapshot count) : ℚ :=
   (1 - numerical32 snapshot.epsilon.value) * numerical32 snapshot.best +
@@ -1192,8 +1155,13 @@ theorem expected_sandwich (snapshot : PolicySnapshot count) (k : Nat) (small : k
     snapshot.expected.Finite ∧
       greedyMean snapshot - meanSlack * (2 : ℚ) ^ k ≤ numerical32 snapshot.expected ∧
       numerical32 snapshot.expected ≤ greedyMean snapshot + meanRadius * (2 : ℚ) ^ k := by
-  have scale : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos (by norm_num) k
-  have large : (1 : ℚ) ≤ (2 : ℚ) ^ k := one_le_pow₀ (by norm_num)
+  have scale : (0 : ℚ) < (2 : ℚ) ^ k := pow_pos (zero_lt_two (α := ℚ)) k
+  have large : (1 : ℚ) ≤ (2 : ℚ) ^ k := one_le_pow₀ (one_le_two (α := ℚ))
+  set loWord := snapshot.values.toList.foldl
+    (fun lo value : Binary32 => if value.less lo then value else lo)
+    (snapshot.values.get (firstAction count))
+  set tiedList := snapshot.values.toList.filter fun word =>
+    (snapshot.best.sub tieWindow).lessOrEqual word
   have wordsBounded : ∀ word ∈ snapshot.values.toList,
       word.Finite ∧ |numerical32 word| ≤ 8000 * (2 : ℚ) ^ k := by
     intro word inside
@@ -1214,14 +1182,15 @@ theorem expected_sandwich (snapshot : PolicySnapshot count) (k : Nat) (small : k
   have tieUpper : numerical32 tieWindow ≤ 1 / 524288 := by rw [tieValue]; norm_num
   have bestBounds := abs_le.mp bestSize
   have difference : |numerical32 snapshot.best - numerical32 tieWindow| ≤
-      8192 * (2 : ℚ) ^ k := abs_le.mpr ⟨by linarith, by linarith⟩
+      8192 * (2 : ℚ) ^ k := abs_le.mpr ⟨by linarith only [bestBounds.1, tieUpper, large],
+    by linarith only [bestBounds.2, tieLower, scale]⟩
   have threshold := binary32_sub_scaled snapshot.best tieWindow k small bestFinite tieFinite
     difference
   have thresholdUpper : numerical32 (snapshot.best.sub tieWindow) ≤ numerical32 snapshot.best :=
-    Rounded.mono threshold.2.1 (binary32_rounded_exact _ bestFinite) (by linarith)
+    Rounded.mono threshold.2.1 (binary32_rounded_exact _ bestFinite) (by linarith only [tieLower])
   have thresholdLower : numerical32 snapshot.best - 1 / 524288 - 1 / 2048 * (2 : ℚ) ^ k ≤
       numerical32 (snapshot.best.sub tieWindow) := by
-    linarith [(abs_le.mp threshold.2.2).1]
+    linarith only [(abs_le.mp threshold.2.2).1, tieUpper]
   have zeroFinite : (Binary64.ofUInt64 0).Finite := by decide
   have zeroValue : numerical64 (Binary64.ofUInt64 0) = 0 := by
     have value := numerical64_ofUInt64 0 (by decide)
@@ -1236,20 +1205,18 @@ theorem expected_sandwich (snapshot : PolicySnapshot count) (k : Nat) (small : k
   have fewWords : ((snapshot.values.toList.length : Nat) : ℚ) ≤ 8 := by
     rw [length]
     exact_mod_cast few
-  have radius : (0 : ℚ) ≤ wideRadius * (2 : ℚ) ^ k := by unfold wideRadius; positivity
+  have radius : (0 : ℚ) ≤ wideRadius * (2 : ℚ) ^ k :=
+    mul_nonneg (by unfold wideRadius; norm_num) scale.le
   have allNear := le_trans allClose (mul_le_mul_of_nonneg_right fewWords radius)
   have tiedNear := le_trans tiedClose (mul_le_mul_of_nonneg_right fewWords radius)
   have bestMember : snapshot.best ∈ snapshot.values.toList :=
     (snapshot_member snapshot _).mpr ⟨top, topSame⟩
-  have bestTied : snapshot.best ∈ snapshot.values.toList.filter fun word =>
-      (snapshot.best.sub tieWindow).lessOrEqual word := by
+  have bestTied : snapshot.best ∈ tiedList := by
     refine List.mem_filter.mpr ⟨bestMember, ?_⟩
     rw [finite_lessOrEqual _ _ threshold.1 bestFinite]
     exact decide_eq_true thresholdUpper
-  have tiedPositive : 1 ≤ (snapshot.values.toList.filter fun word =>
-      (snapshot.best.sub tieWindow).lessOrEqual word).length := List.length_pos_of_mem bestTied
-  have tiedSmall : (snapshot.values.toList.filter fun word =>
-      (snapshot.best.sub tieWindow).lessOrEqual word).length ≤ 8 :=
+  have tiedPositive : 1 ≤ tiedList.length := List.length_pos_of_mem bestTied
+  have tiedSmall : tiedList.length ≤ 8 :=
     le_trans (List.length_filter_le _ _) (by rw [length]; exact few)
   have wordRange : ∀ word ∈ snapshot.values.toList,
       numerical32 (snapshot.values.get bottom) ≤ numerical32 word ∧
@@ -1259,8 +1226,7 @@ theorem expected_sandwich (snapshot : PolicySnapshot count) (k : Nat) (small : k
     have low := least.2 action
     rw [bottomSame] at low
     exact ⟨low, greatest.2 action⟩
-  have tiedRange : ∀ word ∈ snapshot.values.toList.filter (fun word =>
-      (snapshot.best.sub tieWindow).lessOrEqual word),
+  have tiedRange : ∀ word ∈ tiedList,
       max (numerical32 (snapshot.values.get bottom))
           (numerical32 (snapshot.best.sub tieWindow)) ≤ numerical32 word ∧
         numerical32 word ≤ numerical32 snapshot.best := by
@@ -1271,32 +1237,25 @@ theorem expected_sandwich (snapshot : PolicySnapshot count) (k : Nat) (small : k
     rw [finite_lessOrEqual _ _ threshold.1 (wordsBounded word parts.1).1] at above
     exact ⟨max_le range.1 (of_decide_eq_true above), range.2⟩
   have allSums := sum_between snapshot.values.toList _ _ wordRange
-  have tiedSums := sum_between _ _ _ tiedRange
+  have tiedSums := sum_between tiedList _ _ tiedRange
   have actionsPositive : (0 : ℚ) < (count.word.toNat : ℚ) := by
     exact_mod_cast count.positive
-  have tiedCast : (0 : ℚ) < ((snapshot.values.toList.filter fun word =>
-      (snapshot.best.sub tieWindow).lessOrEqual word).length : ℚ) := by
+  have tiedCast : (0 : ℚ) < (tiedList.length : ℚ) := by
     exact_mod_cast tiedPositive
   rw [length] at allSums
   have allBetween : numerical32 (snapshot.values.get bottom) ≤
         (snapshot.values.toList.map numerical32).sum / (count.word.toNat : ℚ) ∧
       (snapshot.values.toList.map numerical32).sum / (count.word.toNat : ℚ) ≤
         numerical32 snapshot.best :=
-    ⟨(le_div_iff₀ actionsPositive).mpr (by linarith [allSums.1]),
-      (div_le_iff₀ actionsPositive).mpr (by linarith [allSums.2])⟩
+    ⟨(le_div_iff₀ actionsPositive).mpr (by rw [mul_comm]; exact allSums.1),
+      (div_le_iff₀ actionsPositive).mpr (by rw [mul_comm]; exact allSums.2)⟩
   have tiedBetween : max (numerical32 (snapshot.values.get bottom))
         (numerical32 (snapshot.best.sub tieWindow)) ≤
-        ((snapshot.values.toList.filter fun word =>
-          (snapshot.best.sub tieWindow).lessOrEqual word).map numerical32).sum /
-          ((snapshot.values.toList.filter fun word =>
-            (snapshot.best.sub tieWindow).lessOrEqual word).length : ℚ) ∧
-      ((snapshot.values.toList.filter fun word =>
-          (snapshot.best.sub tieWindow).lessOrEqual word).map numerical32).sum /
-          ((snapshot.values.toList.filter fun word =>
-            (snapshot.best.sub tieWindow).lessOrEqual word).length : ℚ) ≤
+        (tiedList.map numerical32).sum / (tiedList.length : ℚ) ∧
+      (tiedList.map numerical32).sum / (tiedList.length : ℚ) ≤
         numerical32 snapshot.best :=
-    ⟨(le_div_iff₀ tiedCast).mpr (by linarith [tiedSums.1]),
-      (div_le_iff₀ tiedCast).mpr (by linarith [tiedSums.2])⟩
+    ⟨(le_div_iff₀ tiedCast).mpr (by rw [mul_comm]; exact tiedSums.1),
+      (div_le_iff₀ tiedCast).mpr (by rw [mul_comm]; exact tiedSums.2)⟩
   have rateBounds := CurrentModels.interval_numeric SwiftTd.exploreRange snapshot.epsilon
   have rateLower : numerical32 SwiftTd.exploreRange.lower = 0 := by decide
   have rateUpper : numerical32 SwiftTd.exploreRange.upper = 1 := by
@@ -1308,62 +1267,48 @@ theorem expected_sandwich (snapshot : PolicySnapshot count) (k : Nat) (small : k
   have key : ∀ (all tied : Binary64) (tiedWords : Nat), all.Finite → tied.Finite →
       |numerical64 all - (snapshot.values.toList.map numerical32).sum| ≤
         8 * (wideRadius * (2 : ℚ) ^ k) →
-      |numerical64 tied - ((snapshot.values.toList.filter fun word =>
-        (snapshot.best.sub tieWindow).lessOrEqual word).map numerical32).sum| ≤
-          8 * (wideRadius * (2 : ℚ) ^ k) →
-      tiedWords = (snapshot.values.toList.filter fun word =>
-        (snapshot.best.sub tieWindow).lessOrEqual word).length →
-      (meanWord (snapshot.values.toList.foldl (fun lo value : Binary32 =>
-          if value.less lo then value else lo) (snapshot.values.get (firstAction count)))
-        snapshot.best (Conversion.widen snapshot.epsilon.value) all tied tiedWords
+      |numerical64 tied - (tiedList.map numerical32).sum| ≤ 8 * (wideRadius * (2 : ℚ) ^ k) →
+      tiedWords = tiedList.length →
+      (meanWord loWord snapshot.best (Conversion.widen snapshot.epsilon.value) all tied tiedWords
         count.word).Finite ∧
-      |numerical32 (meanWord (snapshot.values.toList.foldl (fun lo value : Binary32 =>
-          if value.less lo then value else lo) (snapshot.values.get (firstAction count)))
-        snapshot.best (Conversion.widen snapshot.epsilon.value) all tied tiedWords
-        count.word) -
+      |numerical32 (meanWord loWord snapshot.best (Conversion.widen snapshot.epsilon.value) all tied
+          tiedWords count.word) -
         ((1 - numerical32 snapshot.epsilon.value) *
-          (((snapshot.values.toList.filter fun word =>
-            (snapshot.best.sub tieWindow).lessOrEqual word).map numerical32).sum /
-            ((snapshot.values.toList.filter fun word =>
-              (snapshot.best.sub tieWindow).lessOrEqual word).length : ℚ)) +
+          ((tiedList.map numerical32).sum / (tiedList.length : ℚ)) +
           numerical32 snapshot.epsilon.value *
             ((snapshot.values.toList.map numerical32).sum / (count.word.toNat : ℚ)))| ≤
         meanRadius * (2 : ℚ) ^ k := by
     intro all tied tiedWords allFinite tiedFinite allNear tiedNear same
     subst same
-    have result := meanWord_spec
-      (snapshot.values.toList.foldl (fun lo value : Binary32 =>
-        if value.less lo then value else lo) (snapshot.values.get (firstAction count)))
-      snapshot.best (Conversion.widen snapshot.epsilon.value) all tied
-      (snapshot.values.toList.filter fun word =>
-        (snapshot.best.sub tieWindow).lessOrEqual word).length k count.word
-      (snapshot.values.toList.map numerical32).sum
-      ((snapshot.values.toList.filter fun word =>
-        (snapshot.best.sub tieWindow).lessOrEqual word).map numerical32).sum small
-      (bottomSame ▸ (bounded bottom).1) bestFinite (bottomSame ▸ (bounded bottom).2) bestSize
+    have hLo : loWord = snapshot.values.get bottom := bottomSame
+    have result := meanWord_spec loWord snapshot.best (Conversion.widen snapshot.epsilon.value)
+      all tied tiedList.length k count.word
+      (snapshot.values.toList.map numerical32).sum (tiedList.map numerical32).sum small
+      (hLo ▸ (bounded bottom).1) bestFinite (hLo ▸ (bounded bottom).2) bestSize
       (Conversion.widen_finite _ rateFinite) (by rw [rateWide]; exact rateBounds) allFinite
       tiedFinite allNear tiedNear tiedPositive tiedSmall count.positive few
-      (by rw [bottomSame]; exact ⟨le_trans (le_max_left _ _) tiedBetween.1, tiedBetween.2⟩)
-      (by rw [bottomSame]; exact allBetween)
+      (by rw [hLo]; exact ⟨le_trans (le_max_left _ _) tiedBetween.1, tiedBetween.2⟩)
+      (by rw [hLo]; exact allBetween)
     rw [rateWide] at result
     exact result
   have mean := key _ _ _ allFinite tiedFinite allNear tiedNear tiedCount
   rw [expected_eq]
-  have complement : 0 ≤ 1 - numerical32 snapshot.epsilon.value := by linarith [rateBounds.2]
+  have complement : 0 ≤ 1 - numerical32 snapshot.epsilon.value := by linarith only [rateBounds.2]
   refine ⟨mean.1, ?_, ?_⟩
   · have near := (abs_le.mp mean.2).1
     have tiedLow := le_trans (le_max_right _ _) tiedBetween.1
     have scaled := mul_le_mul_of_nonneg_left tiedLow complement
     have slack := mul_le_mul_of_nonneg_left thresholdLower complement
-    have window : (0 : ℚ) ≤ 1 / 524288 + 1 / 2048 * (2 : ℚ) ^ k := by positivity
+    have window : (0 : ℚ) ≤ 1 / 524288 + 1 / 2048 * (2 : ℚ) ^ k := by
+      linarith only [scale]
     have shrink : (1 - numerical32 snapshot.epsilon.value) *
         (1 / 524288 + 1 / 2048 * (2 : ℚ) ^ k) ≤ 1 / 524288 + 1 / 2048 * (2 : ℚ) ^ k :=
-      mul_le_of_le_one_left window (by linarith [rateBounds.1])
+      mul_le_of_le_one_left window (by linarith only [rateBounds.1])
     unfold greedyMean meanSlack
-    linarith
+    linarith only [near, scaled, slack, shrink, large]
   · have near := (abs_le.mp mean.2).2
     have scaled := mul_le_mul_of_nonneg_left tiedBetween.2 complement
     unfold greedyMean
-    linarith
+    linarith only [near, scaled]
 
 end AcornVerif.CurrentPolicyMean
