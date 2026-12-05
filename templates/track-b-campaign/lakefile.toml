@@ -1,0 +1,60 @@
+name = "acorn-candidate-track-b-campaign"
+version = "0.1.0"
+defaultTargets = ["AcornCandidate"]
+lintDriver = "regula/lint"
+lintDriverArgs = ["standard-logical"]
+weakLeanArgs = ["-j2"]
+moreLeancArgs = ["-ffp-contract=off", "-fno-fast-math"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+warningAsError = true
+linter.unusedVariables = true
+linter.unnecessarySimpa = true
+linter.deprecated = true
+weak.linter.mathlibStandardSet = true
+weak.linter.style.header = false
+weak.linter.style.longFile = 0
+
+[[require]]
+name = "acorn-contracts-exec"
+git = "https://github.com/rbeauchamp/acorn"
+rev = "6fb63097750152252d1ca0e67d5bdedb8d4d7c0c"
+subDir = "packages/acorn-contracts-exec"
+
+[[require]]
+name = "acorn-contracts-verif"
+git = "https://github.com/rbeauchamp/acorn"
+rev = "6fb63097750152252d1ca0e67d5bdedb8d4d7c0c"
+subDir = "packages/acorn-contracts-verif"
+
+# Provides AcornVerif.Intent.MissionTheorem (Contracts 1-4) and pinned targets.
+[[require]]
+name = "acorn"
+git = "https://github.com/rbeauchamp/acorn"
+rev = "6fb63097750152252d1ca0e67d5bdedb8d4d7c0c"
+subDir = "lean"
+
+# Optional: uncomment to reuse Layer-1 continual-learning building blocks directly
+# without requiring the full root acorn package.
+# [[require]]
+# name = "acorn-primitives"
+# git = "https://github.com/rbeauchamp/acorn"
+# rev = "6fb63097750152252d1ca0e67d5bdedb8d4d7c0c"
+# subDir = "packages/acorn-primitives"
+
+[[require]]
+name = "regula"
+git = "https://github.com/rbeauchamp/regula"
+rev = "v0.17.3"
+
+[[lean_lib]]
+name = "AcornCandidate"
+srcDir = "src"
+roots = []
+globs = [
+  "AcornCandidate.TrackBCampaign.Agent",
+  "AcornCandidate.TrackBCampaign.Proof",
+]
+moreLeancArgs = ["-ffp-contract=off", "-fno-fast-math"]
