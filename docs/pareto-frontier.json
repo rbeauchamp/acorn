@@ -3,7 +3,7 @@
   "registry_kind": "multi-axis-pareto-frontier",
   "strictly_separate_from": "docs/challenge-board.md",
   "governance_note": "Tracks multi-axis zero-run formal/resource trade-offs across verified executing Acorn agents separately from Stage-1 challenge credit (docs/challenge-board.md) and post-merge blind Stage-2 empirical measurements. Every empirical column remains explicitly 'UNKNOWN — awaiting Stage-2' until authorized blind Stage-2 runs occur.",
-  "seeded_from_commit": "6fb63097750152252d1ca0e67d5bdedb8d4d7c0c",
+  "seeded_from_commit": "6577e5fe63592b33308444f9439bc023488f395f",
   "axes": [
     {
       "id": "proved_target_scope",
@@ -217,29 +217,29 @@
         "memory_and_codec": {
           "envelope_schema_tag_hex": "0x4143563253543031",
           "envelope_header_bytes": 24,
-          "default_payload_bytes_formula": "11191 + 2408 * maxActions",
-          "default_envelope_bytes_formula": "24 + (11191 + 2408 * maxActions) = 11215 + 2408 * maxActions",
+          "default_payload_bytes_formula": "11259 + 3260 * maxActions",
+          "default_envelope_bytes_formula": "24 + (11259 + 3260 * maxActions) = 11283 + 3260 * maxActions",
           "evaluated_envelope_bytes": {
             "binary_probe_wire_interface_a2": {
               "actions": 2,
-              "payload_bytes": 16007,
-              "envelope_bytes": 16031,
-              "bit_encoding_width": 128256
+              "payload_bytes": 17779,
+              "envelope_bytes": 17803,
+              "bit_encoding_width": 142432
             },
             "grid_wire_interface_a9": {
               "actions": 9,
-              "payload_bytes": 32863,
-              "envelope_bytes": 32887,
-              "bit_encoding_width": 263104
+              "payload_bytes": 40599,
+              "envelope_bytes": 40623,
+              "bit_encoding_width": 324992
             },
             "microduck_wire_interface_a10": {
               "actions": 10,
-              "payload_bytes": 35271,
-              "envelope_bytes": 35295,
-              "bit_encoding_width": 282368
+              "payload_bytes": 43859,
+              "envelope_bytes": 43883,
+              "bit_encoding_width": 351072
             }
           },
-          "universal_payload_ceiling_bytes": 151523360,
+          "universal_payload_ceiling_bytes": 285741088,
           "universal_payload_ceiling_note": "Proved < 2^32 (stateMaxBytes_lt_pow32) across all admissible AgentConfig bounds (up to 4,096 actions, 64 RTU/trunk/latent units, 16 options/GVFs, 64 queries).",
           "proved_theorems": [
             "Acorn.V2.Agent.encodeState_length_le_maxEnvelopeBytes",
@@ -318,7 +318,7 @@
           "candidate_manifest_count": 0,
           "total_declared_count": 0,
           "departure_ids": [],
-          "scope_note": "Zero declared Acorn.Handcrafted departures and empty AcornDepartureAudit.Candidates.manifests; fixed compact hyperparameters (step sizes, discount, option termination probability, modulo option-action mapping) are documented as Prior Art (PAR-21 through PAR-25) in docs/prior-art-review.md.",
+          "scope_note": "Zero declared Acorn.Handcrafted departures and empty AcornDepartureAudit.Candidates.manifests; fixed compact hyperparameters (step sizes, discount, option termination probability, mask-legal modulo option-action mapping, fixed option-value bonus weights) are documented as Prior Art (PAR-21 through PAR-25) in docs/prior-art-review.md.",
           "source": "lean/AcornTools/Boundary/Departures/Candidates.lean"
         },
         "proved_target_scope": {

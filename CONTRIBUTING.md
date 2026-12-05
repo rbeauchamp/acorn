@@ -210,9 +210,9 @@ proposed in [#132](https://github.com/rbeauchamp/acorn/issues/132)).
   passes, implementations and proofs. The first three accepted challenges
   ([#163](https://github.com/rbeauchamp/acorn/issues/163),
   [#174](https://github.com/rbeauchamp/acorn/issues/174) and
-  [#132](https://github.com/rbeauchamp/acorn/issues/132), the last since closed
-  without being completed) were starter target challenges with proof and
-  contract subjects (`subject:proof` and
+  [#132](https://github.com/rbeauchamp/acorn/issues/132), the first and last
+  since closed without being completed) were starter target challenges with
+  proof and contract subjects (`subject:proof` and
   `subject:contract`). [#135](https://github.com/rbeauchamp/acorn/issues/135)
   and [#134](https://github.com/rbeauchamp/acorn/issues/134) were checked and
   left unlabelled, with the reason recorded on each issue, until their
