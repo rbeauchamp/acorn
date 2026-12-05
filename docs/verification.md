@@ -215,29 +215,32 @@ Run `./scripts/profile-proof-cpu.sh` from the repository root (or pass explicit
 # Fast cached/static import check (skips cold Lean elaboration)
 ./scripts/profile-proof-cpu.sh --no-cpu
 
+# Profile touched .lean modules against another base ref with custom thresholds
+./scripts/profile-proof-cpu.sh --base main --threshold-s 8 --alert-threshold-s 16
+
 # Profile specific .lean files or Lean module names directly
-./scripts/profile-proof-cpu.sh lean/AcornVerif/PortableActivationError.lean
-./scripts/profile-proof-cpu.sh --base main --threshold-s 8 --alert-threshold-s 16 AcornContractsVerif.Kernel
+./scripts/profile-proof-cpu.sh lean/AcornVerif/PortableActivationError.lean AcornContractsVerif.Kernel
 ```
 
 - **Discovery scope:** By default, the script resolves the Git merge-base
-  against `--base` (default `origin/main`) and inspects all added or modified
-  workspace `.lean` modules under `lean/` and `packages/` (including
-  uncommitted working-tree edits and untracked new `.lean` modules, while
-  excluding Lake configuration files such as `lean/lakefile.lean`). Explicit
-  CLI arguments accept file paths or module names across any local workspace
-  library or package.
+  against `--base` (default `origin/main`, falling back to `main` when
+  `origin/main` is absent) and inspects all added or modified workspace `.lean`
+  modules under `lean/` and `packages/` (including uncommitted working-tree
+  edits and untracked new `.lean` modules, while excluding symlinks, hidden
+  paths, and Lake configuration files such as `lean/lakefile.lean`). Passing
+  explicit CLI arguments skips Git diff discovery and accepts file paths or
+  Lean module names across any local workspace library or package.
 - **Read-only single-file cold elaboration and zero-run discipline:** The script
   never runs the agent or any learner binary
   ([running a program](../CONTRIBUTING.md#running-a-program)), never mutates
-  tracked source files, and never deletes cached Lake build outputs. Before
-  timing, it checks tracked local prerequisites via `scripts/lean.sh` and builds
-  any missing or stale local imports in their owning package's Lake build cache;
-  each single-file cold elaboration then invokes the pinned Lean compiler
-  directly into a disposable temporary output directory with the owning
-  package's exact compiler and linter options, then prints a sorted table of
-  observed local user CPU seconds, wall-clock seconds, line counts, unused
-  direct import counts, and status.
+  tracked source files, and never deletes or overwrites a profiled target's
+  cached Lake output. Before timing, it checks tracked local prerequisites via
+  `scripts/lean.sh` and builds any missing or stale local imports in their
+  owning package's Lake build cache; each single-file cold elaboration then
+  invokes the pinned Lean compiler directly into a disposable temporary output
+  directory with `-j2` and the owning package's compiler and linter options,
+  then prints a sorted table of observed local user CPU seconds, wall-clock
+  seconds, line counts, unused direct import counts, and status.
 - **Unused and duplicate direct `import` detection:** Using Lean's own compiled
   module metadata (constant references, elaboration extra-module uses, indirect
   instance uses, and `public import` visibility), the script reports unused
@@ -246,18 +249,24 @@ Run `./scripts/profile-proof-cpu.sh` from the repository root (or pass explicit
   module name (so pairing `public import` with `import all` on the same module
   is never flagged as a duplicate). Under `--no-cpu`, it inspects existing
   up-to-date `.olean` files when present and degrades honestly to static header
-  checks when a module lacks a current `.olean`.
+  checks (`UNUSED=static`) when a module lacks a current `.olean`, its cached
+  metadata is stale relative to an updated dependency, or the pinned Lean
+  toolchain is unavailable.
 - **Advisory thresholds and exit codes:** Per-file local user CPU warnings fire
   at `--threshold-s` (default 10 seconds) and per-file alerts fire at
   `--alert-threshold-s` (default 20 seconds, required to be at least
   `--threshold-s`; use `set_option profiler true` to locate heavy tactics). All
   CPU and import warnings and alerts remain strictly advisory and exit `0` so
   variable host load never creates a flaky gate; non-zero exits are reserved
-  strictly for invalid CLI flags, inverted thresholds, or out-of-scope paths
-  (`2`) and missing Git/toolchain prerequisites, dependency build failures, or
-  Lean elaboration errors (`1`). Neither `scripts/verify.sh`'s hard 360-second
-  SIGKILL cap nor `lean/AcornTools/Gate.lean` is loosened, and
-  `scripts/profile-proof-cpu.sh` passes `scripts/shellcheck.sh` cleanly.
+  for invalid CLI flags, invalid or inverted thresholds, or missing, symlinked,
+  or out-of-scope file/module arguments (`2`) and missing Git/toolchain
+  prerequisites, unresolvable `--base` refs or merge-bases, dependency build
+  failures, Lean elaboration errors, or CPU-mode unused-import inspection
+  failures (`1`). This diagnostic is strictly local and advisory: it does not
+  replace or relax `scripts/verify.sh`'s hard 360-second SIGKILL cap or
+  `acorn-gates` (`lean/AcornTools/Gate.lean`), is not run by
+  `scripts/verify.sh`, and is linted standalone with
+  `./scripts/shellcheck.sh check scripts/profile-proof-cpu.sh`.
 
 ## Compiler and execution boundary
 
