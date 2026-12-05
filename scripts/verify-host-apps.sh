@@ -118,6 +118,10 @@ verify_host_apps_no_comments() {
     {
       "dir": "packages/acorn-primitives",
       "lakeArgs": ["-f", "lakefile.toml", "--offline", "--no-cache"]
+    },
+    {
+      "dir": "packages/acorn-agent-v2",
+      "lakeArgs": ["-f", "lakefile.toml", "--offline", "--no-cache"]
     }
   ],
   "exclude": [

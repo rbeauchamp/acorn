@@ -85,7 +85,7 @@ CHUNK_BYTES=67108864
 CHUNK_MIB=64
 
 MATHLIB_EXTRA_PKGS=(batteries aesop Qq plausible proofwidgets importGraph LeanSearchClient Cli)
-LOCAL_WORKSPACE_PACKAGES=(acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives)
+LOCAL_WORKSPACE_PACKAGES=(acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives acorn-agent-v2)
 
 list_present_local_packages() {
   local entry entry_name allowed found pkg
@@ -1045,7 +1045,7 @@ is_dirty_all_path() {
     lean/*.lean)
       return 1 ;;
     packages/acorn-contracts-exec/*.lean|packages/acorn-contracts-verif/*.lean|\
-    packages/acorn-worlds/*.lean|packages/acorn-primitives/*.lean)
+    packages/acorn-worlds/*.lean|packages/acorn-primitives/*.lean|packages/acorn-agent-v2/*.lean)
       return 1 ;;
     lean/AcornVerif/Intent/*.md|lean/AcornVerif/Targets/*.frame|\
     packages/acorn-contracts-verif/AcornContractsVerif/Targets/*.frame)
@@ -1127,7 +1127,7 @@ compute_dirty_cone_internal() {
         mod="${rel//\//.}"
         printf '%s\n' "$mod" >> "$seeds_file" ;;
       packages/acorn-contracts-exec/*.lean|packages/acorn-contracts-verif/*.lean|\
-      packages/acorn-worlds/*.lean|packages/acorn-primitives/*.lean)
+      packages/acorn-worlds/*.lean|packages/acorn-primitives/*.lean|packages/acorn-agent-v2/*.lean)
         rel="${path#packages/*/}"
         rel="${rel%.lean}"
         mod="${rel//\//.}"
@@ -1204,7 +1204,7 @@ finalize_mathlib_cone_metadata() {
     def norm_name: (.name | gsub("^«|»$"; ""));
     def mathlib_set: ["mathlib", "batteries", "aesop", "Qq", "plausible", "proofwidgets", "importGraph", "LeanSearchClient", "Cli"];
     def tool_set: ["regula", "lean-intent"];
-    def local_set: ["acorn-contracts-exec", "acorn-contracts-verif", "acorn-worlds", "acorn-primitives"];
+    def local_set: ["acorn-contracts-exec", "acorn-contracts-verif", "acorn-worlds", "acorn-primitives", "acorn-agent-v2"];
     def valid_pkg:
       (norm_name as $n |
         if ((mathlib_set | index($n)) != null) or ((tool_set | index($n)) != null) then
@@ -1696,7 +1696,7 @@ audit_tar_zst() {
       }
       if (mode == "main-base") {
         if (p !~ /^lean\/\.lake\/build\/(lib\/lean|ir)(\/.*)?$/ &&
-            p !~ /^packages\/(acorn-contracts-exec|acorn-contracts-verif|acorn-worlds|acorn-primitives)\/\.lake\/build\/(lib\/lean|ir)(\/.*)?$/) {
+            p !~ /^packages\/(acorn-contracts-exec|acorn-contracts-verif|acorn-worlds|acorn-primitives|acorn-agent-v2)\/\.lake\/build\/(lib\/lean|ir)(\/.*)?$/) {
           print "ci-packages: refusing out-of-scope main-base tar path: " p > "/dev/stderr"
           failed = 1
           exit 1
@@ -1708,7 +1708,7 @@ audit_tar_zst() {
         }
       } else if (mode == "phase1-build") {
         if (p !~ /^lean\/\.lake\/build\/(lib\/lean|ir)(\/.*)?$/ &&
-            p !~ /^packages\/(acorn-contracts-exec|acorn-contracts-verif|acorn-worlds|acorn-primitives)\/\.lake\/build(\/(lib\/lean|ir)(\/.*)?)?$/ &&
+            p !~ /^packages\/(acorn-contracts-exec|acorn-contracts-verif|acorn-worlds|acorn-primitives|acorn-agent-v2)\/\.lake\/build(\/(lib\/lean|ir)(\/.*)?)?$/ &&
             p !~ /^lean\/\.lake\/build\/native-(provenance|source-inventory|build-identity)\.txt(\.(hash|trace))?$/ &&
             p !~ /^lean\/\.lake\/build\/bin\/checkpoint-sync(\.trace)?$/ &&
             p != "lean/.lake/build" &&
@@ -2098,7 +2098,7 @@ cmd_materialize_deps() {
     return 1
   fi
   if ! jq -r '
-    def local_set: ["acorn-contracts-exec", "acorn-contracts-verif", "acorn-worlds", "acorn-primitives"];
+    def local_set: ["acorn-contracts-exec", "acorn-contracts-verif", "acorn-worlds", "acorn-primitives", "acorn-agent-v2"];
     select(
       type == "object" and
       .version == "1.3.0" and

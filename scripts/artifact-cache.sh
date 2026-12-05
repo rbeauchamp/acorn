@@ -14,7 +14,7 @@ Usage:
   scripts/artifact-cache.sh --help
 
 Closed package targets:
-  acorn, acorn-contracts-exec, acorn-contracts-verif, acorn-worlds, acorn-primitives
+  acorn, acorn-contracts-exec, acorn-contracts-verif, acorn-worlds, acorn-primitives, acorn-agent-v2
 EOF
 }
 

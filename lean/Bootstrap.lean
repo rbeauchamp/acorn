@@ -43,7 +43,8 @@ private def stripNewline (text : String) : String :=
   (text.dropEndWhile fun c => c == '\n' || c == '\r').toString
 
 def allowedLocalWorkspacePackages : List String :=
-  ["acorn-contracts-exec", "acorn-contracts-verif", "acorn-worlds", "acorn-primitives"]
+  ["acorn-contracts-exec", "acorn-contracts-verif", "acorn-worlds", "acorn-primitives",
+    "acorn-agent-v2"]
 
 def validateLocalWorkspacePath (directory dir configFile manifestFile : String)
     (copy? : Option Bool) (subDirIsNull : Bool) : Except String String := do

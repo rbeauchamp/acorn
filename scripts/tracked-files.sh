@@ -7,6 +7,7 @@ LOCAL_WORKSPACE_PACKAGES=(
   acorn-contracts-verif
   acorn-worlds
   acorn-primitives
+  acorn-agent-v2
 )
 # Invoked by the EXIT trap; older ShellCheck does not trace trap callbacks.
 # shellcheck disable=SC2317,SC2329
@@ -273,7 +274,7 @@ admit_lake_dirs() {
           fi
         done
       fi ;;
-    packages/acorn-contracts-exec|packages/acorn-contracts-verif|packages/acorn-worlds|packages/acorn-primitives)
+    packages/acorn-contracts-exec|packages/acorn-contracts-verif|packages/acorn-worlds|packages/acorn-primitives|packages/acorn-agent-v2)
       packages_root_present "$root" || fail "missing local workspace root packages/ for $workspace"
       admit_pkg_lake_containment "$root" "$workspace" 1 1 ;;
     *)
@@ -330,7 +331,7 @@ clean_acorn_config_cache() {
   case "$pkg" in
     lean)
       expected_name='acorn' ;;
-    packages/acorn-contracts-exec|packages/acorn-contracts-verif|packages/acorn-worlds|packages/acorn-primitives)
+    packages/acorn-contracts-exec|packages/acorn-contracts-verif|packages/acorn-worlds|packages/acorn-primitives|packages/acorn-agent-v2)
       expected_name="${pkg#packages/}" ;;
     *)
       fail "unsupported package selector for config cache cleanup: $pkg" ;;
@@ -494,7 +495,8 @@ def unescapePkgName (raw : String) : String :=
   | _ => raw
 
 def allowedLocalWorkspacePackages : List String :=
-  ["acorn-contracts-exec", "acorn-contracts-verif", "acorn-worlds", "acorn-primitives"]
+  ["acorn-contracts-exec", "acorn-contracts-verif", "acorn-worlds", "acorn-primitives",
+    "acorn-agent-v2"]
 
 def symlinkMetadata? (path : System.FilePath) : IO (Option IO.FS.Metadata) :=
   try some <$> path.symlinkMetadata catch error =>
@@ -840,7 +842,8 @@ def allowedLocalWorkspaceDirs : Array String := #[
   "packages/acorn-contracts-exec",
   "packages/acorn-contracts-verif",
   "packages/acorn-worlds",
-  "packages/acorn-primitives"
+  "packages/acorn-primitives",
+  "packages/acorn-agent-v2"
 ]
 
 def validateConfig (text : String) : Except String (String × Array String × Array String) := do

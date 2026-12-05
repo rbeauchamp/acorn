@@ -24,8 +24,8 @@ inductive TheoremBucket where
   if [`AcornVerif, `AcornContractsVerif].any
       (fun p => AcornModuleInventory.nameIsPrefixOf p owner) then
     some .verification
-  else if [`Acorn, `AcornContracts, `AcornWorlds, `AcornPrimitives, `AcornCandidate].any
-      (fun p => AcornModuleInventory.nameIsPrefixOf p owner) then
+  else if [`Acorn, `AcornContracts, `AcornWorlds, `AcornPrimitives, `AcornCandidate,
+      `AcornAgentV2].any (fun p => AcornModuleInventory.nameIsPrefixOf p owner) then
     some .current
   else if AcornModuleInventory.nameIsPrefixOf `NativeApp owner then
     some .application
@@ -173,6 +173,7 @@ private theorem selfCheck_theoremBucket :
     theoremBucket? `AcornWorlds.Grid = some .current ∧
     theoremBucket? `AcornPrimitives.SwiftTd = some .current ∧
     theoremBucket? `AcornCandidate.V2 = some .current ∧
+    theoremBucket? `AcornAgentV2.Step = some .current ∧
     theoremBucket? `NativeApp.Core = some .application ∧
     theoremBucket? `AcornDocument = some .document ∧
     theoremBucket? `AcornDocument.Extra = none ∧

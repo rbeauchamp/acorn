@@ -593,7 +593,18 @@ def routes : Array RouteSpec := #[
     calls := #[.decl `Acorn.DiagonalRtu.linearBackwardCosted] },
   { owner := `AcornPrimitives.DiagonalRtu,
     subject := .logical `Acorn.DiagonalRtu.nonLinearBackward,
-    calls := #[.decl `Acorn.DiagonalRtu.nonLinearBackwardCosted] }
+    calls := #[.decl `Acorn.DiagonalRtu.nonLinearBackwardCosted] },
+  { owner := `AcornPrimitives.SmdpOptionPlanner,
+    subject := .logical `Acorn.V2.SmdpOptionPlanner.smdpChooseAction,
+    calls := #[.decl `Acorn.V2.SmdpOptionPlanner.smdpChooseActionCosted] },
+  { owner := `AcornPrimitives.SmdpOptionPlanner,
+    subject := .logical `Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlan,
+    calls := #[.decl `Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlanCosted] },
+  { owner := `AcornAgentV2.Step,
+    subject := .logical `Acorn.V2.Agent.v2WireStep,
+    calls := #[
+      .decl `Acorn.V2.Agent.AgentConfig.forWire,
+      .exactDecl `Acorn.V2.Agent.step._redArg] }
 ]
 
 def closures : Array ClosureSpec := #[

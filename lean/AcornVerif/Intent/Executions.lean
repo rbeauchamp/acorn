@@ -20,8 +20,8 @@ def acornCoreRunsWorldInterface : Runs worldInterfaceDeliverable where
 def acornCoreRunsOneStream : Runs oneStreamDeliverable where
   executable := `«acorn-core»
 
-def acornCoreRunsFrame2 : Runs frame2Deliverable where
-  executable := `«acorn-core»
+def wireAgentRunsFrame2 : Runs frame2Deliverable where
+  executable := `«wire-agent»
 
 def worldNativeRunsDay : Runs dayDeliverable where
   executable := `«world-native»

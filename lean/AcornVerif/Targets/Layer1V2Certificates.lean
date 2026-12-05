@@ -7,11 +7,13 @@ public import AcornPrimitives.CompactTrunk
 public import AcornPrimitives.DiagonalRtu
 public import AcornPrimitives.LatentActionModel
 public import AcornPrimitives.AmortizedPlanner
+public import AcornPrimitives.SmdpOptionPlanner
 public import AcornWorlds.MicroduckAdapter
 public import AcornVerif.V2.RealSwiftTd
 public import AcornVerif.V2.CompactTrunk
 public import AcornVerif.V2.DiagonalRtu
 public import AcornVerif.V2.ModelPlanWorlds
+public import AcornVerif.V2.SmdpOptionPlanner
 
 @[expose] public section
 
@@ -489,16 +491,42 @@ theorem diagonalRtu_layer1_linked (x32 : Binary32) (hxFin : x32.Finite)
    AcornVerif.V2.DiagonalRtu.linearStep_work_linear actL params stL x,
    AcornVerif.V2.DiagonalRtu.nonLinearStep_work_linear actN params stN x⟩
 
+def SmdpOptionPlannerSlice5Certified : Prop :=
+  AcornVerif.V2.SmdpOptionPlanner.SmdpOptionPlannerCertified
+
+theorem smdpOptionPlanner_slice5_certified : SmdpOptionPlannerSlice5Certified :=
+  AcornVerif.V2.SmdpOptionPlanner.smdpOptionPlanner_certified
+
+theorem smdpOptionPlanner_layer1_linked
+    (cfg : Acorn.V2.AmortizedPlanner.PlannerConfig)
+    (state : Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg)
+    (optPol : Acorn.V2.SmdpOptionPlanner.OptionPolicyFn cfg.model)
+    (inp : Acorn.V2.SmdpOptionPlanner.SmdpTransitionInput cfg.model)
+    (z : Acorn.V2.LatentActionModel.LatentVec cfg.model.latentDim)
+    (allowed : Vector Bool cfg.model.actionCount)
+    (hNonempty : ∃ a : Fin cfg.model.actionCount, allowed[a] = true) :
+    allowed[Acorn.V2.SmdpOptionPlanner.smdpChooseAction state z allowed hNonempty] = true ∧
+      (Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlan state optPol inp).2.backupsExecuted =
+        cfg.planBudget ∧
+      Acorn.V2.SmdpOptionPlanner.smdpLearnAndPlanWorkBound cfg (fun _ => 1) +
+          Acorn.V2.SmdpOptionPlanner.smdpChooseActionWorkBound cfg (fun _ => 1) ≤
+        768 * Acorn.V2.SmdpOptionPlanner.smdpParamCount cfg + 3500 :=
+  ⟨Acorn.V2.SmdpOptionPlanner.smdpChooseAction_legal state z allowed hNonempty,
+   (AcornVerif.V2.SmdpOptionPlanner.smdpPlanner_plansEveryStep_exact state optPol inp).1,
+   AcornVerif.V2.SmdpOptionPlanner.smdpStep_work_linear_in_params cfg⟩
+
 def Layer1V2PrimitivesCertified : Prop :=
   RealSwiftTdSlice1Certified ∧
   CompactTrunkSlice2Certified ∧
   DiagonalRtuSlice3Certified ∧
-  ModelPlanWorldsSlice4Certified
+  ModelPlanWorldsSlice4Certified ∧
+  SmdpOptionPlannerSlice5Certified
 
 theorem layer1_v2Primitives_certified : Layer1V2PrimitivesCertified :=
   ⟨realSwiftTd_slice1_certified,
    compactTrunk_slice2_certified,
    diagonalRtu_slice3_certified,
-   modelPlanWorlds_slice4_certified⟩
+   modelPlanWorlds_slice4_certified,
+   smdpOptionPlanner_slice5_certified⟩
 
 end AcornVerif.Targets.Layer1V2Certificates

@@ -53,6 +53,7 @@ globs = [
   "AcornPrimitives.RealSwiftTd",
   "AcornPrimitives.Sarsa",
   "AcornPrimitives.Shuffle",
+  "AcornPrimitives.SmdpOptionPlanner",
   "AcornPrimitives.State",
   "AcornPrimitives.SwiftTd",
   "AcornPrimitives.Temporal",
