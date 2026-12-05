@@ -2626,8 +2626,9 @@ releases exclusively over Acorn's public binary wire protocol:
   `AcornAgentV2.State`, `AcornAgentV2.Backward`, `AcornAgentV2.Select`, and `AcornAgentV2.Step`)
   assembles all six primitives into `Acorn.V2.Agent.v2WireFactory` (exposed via
   `Entry.WireAgent` under `--agent v2`), proved in `AcornVerif.V2.AgentV2Sensitivity`,
-  `AcornVerif.V2.AgentV2Core`, `AcornVerif.V2.AgentV2Frame2`,
-  `AcornVerif.V2.AgentV2Frame2Float`, `AcornVerif.V2.AgentV2Frame2Bridge`, and
+  `AcornVerif.V2.AgentV2SensitivityColdStart`, `AcornVerif.V2.AgentV2Core`,
+  `AcornVerif.V2.AgentV2Frame2`, `AcornVerif.V2.AgentV2Frame2Float`,
+  `AcornVerif.V2.AgentV2Frame2Bridge`, and
   `AcornVerif.Intent.Frame2Implementation` and bundled in live mission root
   `AcornVerif.Targets.AgentV2Certificates` (`AgentV2Certified`, `agentV2_certified`,
   `agentV2_mission_linked`, discharging `AcornVerif.Intent.Decisions.frame2Deliverable` via
