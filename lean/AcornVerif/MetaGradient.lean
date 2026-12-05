@@ -1,12 +1,7 @@
 module
 
-public import Mathlib.Algebra.Order.Field.Rat
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Data.Rat.Defs
-public import Mathlib.Tactic.Linarith
-public import Mathlib.Tactic.NormNum
-public import Mathlib.Tactic.Ring
 public import Mathlib.Tactic.FieldSimp
 
 @[expose] public section
@@ -171,7 +166,7 @@ theorem alternating_cycle_matrix_invariants (aBg aDec : ℝ)
   dsimp only [cycleMat, cycleTr, cycleDet, cycleDisc]
   refine ⟨by ring, by ring, by ring, ?_⟩
   have hBg2 : 0 < aBg ^ 2 := sq_pos_of_pos hBg
-  have hInner : 0 < 4 * (1 - (aBg + aDec)) + aBg ^ 2 := by nlinarith
+  have hInner : 0 < 4 * (1 - (aBg + aDec)) + aBg ^ 2 := by linarith only [hMu, hBg2]
   have hEq :
       (2 * (1 - (aBg + aDec)) + aBg ^ 2) ^ 2 - 4 * (1 - (aBg + aDec)) ^ 2 =
       aBg ^ 2 * (4 * (1 - (aBg + aDec)) + aBg ^ 2) := by ring
@@ -203,49 +198,55 @@ theorem alternating_cycle_spectrum (aBg aDec : ℝ)
       ((1 - mu) + aBg ^ 2 / 2 - aBg * s) ^ 2 -
         (2 * (1 - mu) + aBg ^ 2) * ((1 - mu) + aBg ^ 2 / 2 - aBg * s) +
         (1 - mu) ^ 2 = 0 := by
-    dsimp only [rad] at hs2
-    nlinarith [hs2]
+    have hAlg : ((1 - mu) + aBg ^ 2 / 2 - aBg * s) ^ 2 -
+          (2 * (1 - mu) + aBg ^ 2) * ((1 - mu) + aBg ^ 2 / 2 - aBg * s) +
+          (1 - mu) ^ 2 = aBg ^ 2 * (s ^ 2 - (1 - mu + aBg ^ 2 / 4)) := by ring
+    rw [hAlg, hs2]; dsimp only [rad]; ring
   have hRootPlus :
       ((1 - mu) + aBg ^ 2 / 2 + aBg * s) ^ 2 -
         (2 * (1 - mu) + aBg ^ 2) * ((1 - mu) + aBg ^ 2 / 2 + aBg * s) +
         (1 - mu) ^ 2 = 0 := by
-    dsimp only [rad] at hs2
-    nlinarith [hs2]
+    have hAlg : ((1 - mu) + aBg ^ 2 / 2 + aBg * s) ^ 2 -
+          (2 * (1 - mu) + aBg ^ 2) * ((1 - mu) + aBg ^ 2 / 2 + aBg * s) +
+          (1 - mu) ^ 2 = aBg ^ 2 * (s ^ 2 - (1 - mu + aBg ^ 2 / 4)) := by ring
+    rw [hAlg, hs2]; dsimp only [rad]; ring
   have hLpPos : 0 < (1 - mu) + aBg ^ 2 / 2 + aBg * s := by
     have hBg2 : 0 < aBg ^ 2 := sq_pos_of_pos hBg
     have hAs : 0 < aBg * s := mul_pos hBg hsPos
-    linarith
+    linarith only [hMu, hBg2, hAs]
   have hProd :
       ((1 - mu) + aBg ^ 2 / 2 - aBg * s) * ((1 - mu) + aBg ^ 2 / 2 + aBg * s) =
       (1 - mu) ^ 2 := by
-    dsimp only [rad] at hs2
-    nlinarith [hs2]
-  have hLmPos : 0 < (1 - mu) + aBg ^ 2 / 2 - aBg * s := by
-    have hOneSubSq : 0 < (1 - mu) ^ 2 := sq_pos_of_pos (by linarith)
-    nlinarith [hProd, hLpPos, hOneSubSq]
+    have hAlg : ((1 - mu) + aBg ^ 2 / 2 - aBg * s) * ((1 - mu) + aBg ^ 2 / 2 + aBg * s) =
+        (1 - mu) ^ 2 - aBg ^ 2 * (s ^ 2 - (1 - mu + aBg ^ 2 / 4)) := by ring
+    rw [hAlg, hs2]; dsimp only [rad]; ring
+  have hLmPos : 0 < (1 - mu) + aBg ^ 2 / 2 - aBg * s :=
+    pos_of_mul_pos_left (hProd.symm ▸ sq_pos_of_pos (by linarith only [hMu])) hLpPos.le
   have hLt : (1 - mu) + aBg ^ 2 / 2 - aBg * s < (1 - mu) + aBg ^ 2 / 2 + aBg * s := by
     have hAs : 0 < aBg * s := mul_pos hBg hsPos
-    linarith
+    linarith only [hAs]
   have hDenPos : 0 < mu - aBg ^ 2 / 2 + aBg * s := by
-    have hBgLt1 : aBg < 1 := by linarith
-    have hBgSqLt : aBg ^ 2 < aBg := by nlinarith
+    have hBgLt1 : aBg < 1 := by linarith only [hDec, hMu]
+    have hBgSqLt : aBg ^ 2 < aBg := by
+      rw [sq]; simpa only [mul_one] using mul_lt_mul_of_pos_left hBgLt1 hBg
     have hAs : 0 < aBg * s := mul_pos hBg hsPos
-    linarith
+    linarith only [hBg, hDec, hBgSqLt, hAs]
   have hGapProd :
       (1 - ((1 - mu) + aBg ^ 2 / 2 + aBg * s)) * (mu - aBg ^ 2 / 2 + aBg * s) =
       aDec * (2 * aBg + aDec) := by
-    dsimp only [rad, mu] at hs2 ⊢
-    nlinarith [hs2]
+    have hAlg : (1 - ((1 - mu) + aBg ^ 2 / 2 + aBg * s)) * (mu - aBg ^ 2 / 2 + aBg * s) =
+        mu ^ 2 - aBg ^ 2 - aBg ^ 2 * (s ^ 2 - (1 - mu + aBg ^ 2 / 4)) := by ring
+    rw [hAlg, hs2]; dsimp only [rad, mu]; ring
   have hGapEq :
       1 - ((1 - mu) + aBg ^ 2 / 2 + aBg * s) =
       (aDec * (2 * aBg + aDec)) / (mu - aBg ^ 2 / 2 + aBg * s) := by
     rw [eq_div_iff hDenPos.ne']
     exact hGapProd
   have hLpLt1 : (1 - mu) + aBg ^ 2 / 2 + aBg * s < 1 := by
-    have hNumPos : 0 < aDec * (2 * aBg + aDec) := by nlinarith
+    have hNumPos : 0 < aDec * (2 * aBg + aDec) := mul_pos hDec (by linarith only [hBg, hDec])
     have hQuotPos : 0 < (aDec * (2 * aBg + aDec)) / (mu - aBg ^ 2 / 2 + aBg * s) :=
       div_pos hNumPos hDenPos
-    linarith [hGapEq, hQuotPos]
+    linarith only [hGapEq, hQuotPos]
   exact ⟨hRootMinus, hRootPlus, hLmPos, hLt, hLpLt1, hGapEq⟩
 
 theorem swamping_ratio_parametric (mSh mDec : ℚ)
@@ -407,7 +408,7 @@ theorem lag2_alternating_sign_inversion
     have hRatio : 0 < theta / alpha := div_pos hTheta hAlpha
     have hD2 : 0 < d ^ 2 := sq_pos_of_ne_zero hD
     have hK1 : 0 < 1 + kappa := by linarith
-    have hZB : 0 < zBar + zD * kappa := by nlinarith
+    have hZB : 0 < zBar + zD * kappa := add_pos_of_pos_of_nonneg hZBar (mul_nonneg hZD hKappa)
     have hNum : 0 < d ^ 2 * (1 + kappa) * (zBar + zD * kappa) :=
       mul_pos (mul_pos hD2 hK1) hZB
     have hDenProd : 0 < (1 + rho) * (2 + zStar - 2 * zD) := mul_pos hRhoPos hDen
@@ -460,7 +461,7 @@ theorem repaired_alternating_sign_preservation
     have hRatio : 0 < theta / alpha := div_pos hTheta hAlpha
     have hD2 : 0 < d ^ 2 := sq_pos_of_ne_zero hD
     have hK1 : 0 < 1 + kappa := by linarith
-    have hZB : 0 < zBar + zD * kappa := by nlinarith
+    have hZB : 0 < zBar + zD * kappa := add_pos_of_pos_of_nonneg hZBar (mul_nonneg hZD hKappa)
     have hNum : 0 < d ^ 2 * (1 + kappa) * (zBar + zD * kappa) :=
       mul_pos (mul_pos hD2 hK1) hZB
     have hDenProd : 0 < (1 + rho) * (2 + zStar - 2 * zD) := mul_pos hRhoPos hDen

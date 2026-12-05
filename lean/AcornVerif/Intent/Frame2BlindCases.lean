@@ -481,6 +481,20 @@ private theorem pickFrom_two_other {Act : Type} [BEq Act] [LawfulBEq Act]
         exact absurd (by simp [hfb, hne]) hfx
       · exact ih hmem
 
+private theorem bit_ite (x : Nat) (hx : x < 2) (c : Nat) :
+    (if (x == 1) = true then c else 0) = x * c := by
+  match x, hx with
+  | 0, _ => simp
+  | 1, _ => simp
+
+private theorem sum_eight (x : Rat) :
+    ([x, x, x, x, x, x, x, x] : List Rat).sum = ((x + x) + (x + x)) + ((x + x) + (x + x)) := by
+  simp only [List.sum_cons, List.sum_nil, Rat.add_zero, Rat.add_assoc]
+
+private theorem sum_five (x : Rat) :
+    ([x, x, x, x, x] : List Rat).sum = ((x + x) + (x + x)) + x := by
+  simp only [List.sum_cons, List.sum_nil, Rat.add_zero, Rat.add_assoc]
+
 def boolUniformDist : SeedDist Bool where
   support := [false, true]
   nodup := List.Pairwise.cons (by simp) (List.Pairwise.cons (by simp) .nil)
@@ -497,8 +511,11 @@ def fin5UniformDist : SeedDist (Fin 5) where
   weight _ := oneFifth
   nonneg _ _ := by decide
   sumOne := by
-    simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Rat.add_zero]
-    rw [Rat.add_def, Rat.add_def, Rat.add_def, Rat.add_def]
+    simp only [List.map_cons, List.map_nil, sum_five]
+    rw [show oneFifth + oneFifth = ⟨2, 5, by decide, by decide⟩ by rw [Rat.add_def]; decide,
+      show (⟨2, 5, by decide, by decide⟩ : Rat) + ⟨2, 5, by decide, by decide⟩ =
+        ⟨4, 5, by decide, by decide⟩ by rw [Rat.add_def]; decide,
+      Rat.add_def]
     decide
 
 def fin8UniformDist : SeedDist (Fin 8) where
@@ -508,8 +525,10 @@ def fin8UniformDist : SeedDist (Fin 8) where
   weight _ := oneEighth
   nonneg _ _ := by decide
   sumOne := by
-    simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Rat.add_zero]
-    rw [Rat.add_def, Rat.add_def, Rat.add_def, Rat.add_def, Rat.add_def, Rat.add_def, Rat.add_def]
+    simp only [List.map_cons, List.map_nil, sum_eight]
+    rw [show oneEighth + oneEighth = oneQuarter by rw [Rat.add_def]; decide,
+      show oneQuarter + oneQuarter = oneHalf by rw [Rat.add_def]; decide,
+      Rat.add_def]
     decide
 
 def unitRat (n : Nat) : Rat :=
@@ -841,10 +860,8 @@ private theorem echoMem_canonical_u8 (b : UInt8) (m : Fin 7 × Fin 3 × Bool × 
       dsimp only
       have hm4 : b.toNat % 12 % 4 = b.toNat % 4 := by omega
       have hm2 : b.toNat % 4 % 2 = b.toNat % 2 := by omega
-      rw [hm4, hm2]
-      have h1 : b.toNat % 4 / 2 = 0 ∨ b.toNat % 4 / 2 = 1 := by omega
-      have h2 : b.toNat % 2 = 0 ∨ b.toNat % 2 = 1 := by omega
-      rcases h1 with h1 | h1 <;> rcases h2 with h2 | h2 <;> simp [h1, h2] <;> omega
+      rw [hm4, hm2, bit_ite (b.toNat % 4 / 2) (by omega), bit_ite (b.toNat % 2) (by omega)]
+      omega
     rw [heq]
     exact UInt8.ofNat_toNat.symm
   · cases h
@@ -1673,12 +1690,9 @@ private theorem decoyMem_canonical (b : UInt8) (m : Bool × Fin 3 × Bool × Boo
       dsimp only
       have hm4 : b.toNat % 12 % 4 = b.toNat % 4 := by omega
       have hm2 : b.toNat % 12 % 2 = b.toNat % 2 := by omega
-      rw [hm4, hm2]
-      have h0 : b.toNat / 12 = 0 ∨ b.toNat / 12 = 1 := by omega
-      have h1 : b.toNat % 4 / 2 = 0 ∨ b.toNat % 4 / 2 = 1 := by omega
-      have h2 : b.toNat % 2 = 0 ∨ b.toNat % 2 = 1 := by omega
-      rcases h0 with h0 | h0 <;> rcases h1 with h1 | h1 <;> rcases h2 with h2 | h2 <;>
-        simp [h0, h1, h2] <;> omega
+      rw [hm4, hm2, bit_ite (b.toNat / 12) (by omega), bit_ite (b.toNat % 4 / 2) (by omega),
+        bit_ite (b.toNat % 2) (by omega)]
+      omega
     rw [heq]
     exact UInt8.ofNat_toNat.symm
   · cases h
@@ -2804,7 +2818,7 @@ theorem comp11Combine_legal (t : Nat) (p : Percept echoIface) (acts : Fin 2 → 
 
 def comp11Router : Agent echoIface :=
   uncoupledRouterK (fun (j : Fin 2) => comp11Constituents.agent (j.val == 1))
-    (fun _ => Bool) (fun _ a => a) (fun _ _ => true) comp11Combine comp11Combine_legal
+    (fun _ => Bool) (fun _ a => a) (fun _ _ _ => true) comp11Combine comp11Combine_legal
 
 def case11Task : DetTask echoIface comp11Class comp11Constituents where
   Seed := Bool
@@ -2971,7 +2985,7 @@ theorem c11 : ¬ frame2.Meets case11 := by
   intro hm
   have hBeats := (frame2_meets.mp hm).2.2.2.2.2.1
   have hRout : IsUncoupledRouter comp11Constituents comp11Router :=
-    ⟨2, fun j => j.val == 1, fun _ => Bool, fun _ a => a, fun _ _ => true,
+    ⟨2, fun j => j.val == 1, fun _ => Bool, fun _ a => a, fun _ _ _ => true,
       comp11Combine, comp11Combine_legal, rfl⟩
   obtain ⟨⟨aInit, k1, k2⟩, hfail⟩ := hBeats comp11Router
     (.inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨rfl, hRout⟩)))))))
@@ -3230,7 +3244,9 @@ theorem c12 : ¬ frame2.Meets case12 := by
       (proj ⟨0, by decide⟩).2 ⟨7, by decide⟩ = i.1 ∧
       (proj ⟨1, by decide⟩).2 ⟨7, by decide⟩ = i.2
   refine hNoFact ⟨split12, jointGoal12, ?_, ?_⟩
-  · intro ⟨k1, k2⟩ tr _ ⟨h0, h1⟩
+  · intro ⟨k1, k2⟩ tr _ hJ
+    dsimp only [jointGoal12, split12] at hJ
+    obtain ⟨h0, h1⟩ := hJ
     show (tr 7).2 = (k1, k2)
     have h0' : (tr 7).2.1 = k1 := h0
     have h1' : (tr 7).2.2 = k2 := h1
@@ -3423,7 +3439,7 @@ theorem c13 : ¬ frame2.Meets case13 := by
 private theorem uncoupledRouterK_congr {I : Interface} {k : Nat}
     {f g : Fin k → Agent I} (hfg : ∀ j, f j = g j)
     (ActChan : Fin k → Type) (actProj : (j : Fin k) → I.Act → ActChan j)
-    (stepGate : Fin k → Nat → Bool)
+    (stepGate : Fin k → Nat → Percept I → Bool)
     (combine : Nat → Percept I → ((j : Fin k) → ActChan j) → I.Act)
     (combineLegal : ∀ step p acts, I.legal p.available (combine step p acts)) :
     uncoupledRouterK f ActChan actProj stepGate combine combineLegal =
@@ -3471,14 +3487,14 @@ private theorem not_highProbFactorized_of_beats_routers {I : Interface}
   rintro ⟨RivalSeed, rivalDist, split, JointGoal, hSound, hMeet⟩
   let rawRouter : RivalSeed → Agent I := fun s =>
     uncoupledRouterK (fun j => split.member j s) split.ActChan split.actProj
-      (fun _ _ => true) (fun _ p acts => split.combine p.available acts)
+      (fun _ _ _ => true) (fun _ p acts => split.combine p.available acts)
       (fun _ p acts => split.combineLegal p.available acts)
   refine hNoRouter RivalSeed rivalDist rawRouter ?_ ?_
   · intro s hs
     let mId : Fin split.k → C.Id := fun j => Classical.choose (split.memberConstituent j s hs)
     have hmEq : ∀ j, split.member j s = C.agent (mId j) :=
       fun j => Classical.choose_spec (split.memberConstituent j s hs)
-    exact ⟨split.k, mId, split.ActChan, split.actProj, fun _ _ => true,
+    exact ⟨split.k, mId, split.ActChan, split.actProj, fun _ _ _ => true,
       fun _ p acts => split.combine p.available acts,
       fun _ p acts => split.combineLegal p.available acts,
       uncoupledRouterK_congr hmEq _ _ _ _ _⟩
@@ -3812,17 +3828,24 @@ def comp3MemOfNat (n : Nat) : Option (Fin 8 × Fin 3 × (Bool × Bool) × Bool �
       r2 % 4 / 2 == 1, r2 % 2 == 1)
   else none
 
+private theorem bool_ite_le (b : Bool) (c : Nat) : (if b then c else 0) ≤ c := by
+  cases b <;> simp
+
 private theorem comp3MemToNat_lt (m : Fin 8 × Fin 3 × (Bool × Bool) × Bool × Bool) :
     comp3MemToNat m < 384 := by
   rcases m with ⟨⟨s, hs⟩, ⟨o, ho⟩, ⟨u1, u2⟩, b1, b2⟩
   unfold comp3MemToNat; dsimp only
-  cases u1 <;> cases u2 <;> cases b1 <;> cases b2 <;> simp <;> omega
+  have h1 := bool_ite_le u1 8
+  have h2 := bool_ite_le u2 4
+  have h3 := bool_ite_le b1 2
+  have h4 := bool_ite_le b2 1
+  omega
 
-private theorem nat_beq_one_of_eq (n : Nat) (h : n = 1) : (n == 1) = true := by
-  subst h; rfl
-
-private theorem nat_beq_one_of_ne (n : Nat) (h : n ≠ 1) : (n == 1) = false :=
-  beq_false_of_ne h
+private theorem bits4_roundtrip (u1 u2 b1 b2 : Bool) :
+    let r := (if u1 then 8 else 0) + (if u2 then 4 else 0) +
+      (if b1 then 2 else 0) + (if b2 then 1 else 0)
+    ((r / 8 == 1, r % 8 / 4 == 1), r % 4 / 2 == 1, r % 2 == 1) = ((u1, u2), b1, b2) := by
+  cases u1 <;> cases u2 <;> cases b1 <;> cases b2 <;> rfl
 
 private theorem comp3Mem_roundtrip (m : Fin 8 × Fin 3 × (Bool × Bool) × Bool × Bool) :
     comp3MemOfNat (comp3MemToNat m) = some m := by
@@ -3830,15 +3853,19 @@ private theorem comp3Mem_roundtrip (m : Fin 8 × Fin 3 × (Bool × Bool) × Bool
   have hlt := comp3MemToNat_lt (⟨s, hs⟩, ⟨o, ho⟩, (u1, u2), b1, b2)
   unfold comp3MemOfNat
   simp only [hlt, ↓reduceDIte, Option.some.injEq]
-  unfold comp3MemToNat
-  dsimp only
-  cases u1 <;> cases u2 <;> cases b1 <;> cases b2 <;>
-    (simp only [Bool.false_eq_true, eq_self, ↓reduceIte]
-     refine Prod.ext (Fin.ext (by dsimp only; omega)) (Prod.ext (Fin.ext (by dsimp only; omega))
-       (Prod.ext (Prod.ext (by dsimp only; first | exact nat_beq_one_of_eq _ (by omega) | exact nat_beq_one_of_ne _ (by omega))
-         (by dsimp only; first | exact nat_beq_one_of_eq _ (by omega) | exact nat_beq_one_of_ne _ (by omega)))
-       (Prod.ext (by dsimp only; first | exact nat_beq_one_of_eq _ (by omega) | exact nat_beq_one_of_ne _ (by omega))
-         (by dsimp only; first | exact nat_beq_one_of_eq _ (by omega) | exact nat_beq_one_of_ne _ (by omega))))))
+  let r := (if u1 then 8 else 0) + (if u2 then 4 else 0) +
+    (if b1 then 2 else 0) + (if b2 then 1 else 0)
+  have hr : r < 16 := by
+    have h1 := bool_ite_le u1 8; have h2 := bool_ite_le u2 4
+    have h3 := bool_ite_le b1 2; have h4 := bool_ite_le b2 1
+    omega
+  have hn : comp3MemToNat (⟨s, hs⟩, ⟨o, ho⟩, (u1, u2), b1, b2) = s * 48 + o * 16 + r := by
+    unfold comp3MemToNat; dsimp only [r]; omega
+  have hdiv : (s * 48 + o * 16 + r) / 48 = s := by omega
+  have ho_eq : (s * 48 + o * 16 + r) % 48 / 16 = o := by omega
+  have hr_eq : (s * 48 + o * 16 + r) % 48 % 16 = r := by omega
+  simp only [hn, hdiv, ho_eq, hr_eq]
+  exact Prod.ext rfl (Prod.ext rfl (bits4_roundtrip u1 u2 b1 b2))
 
 private theorem comp3Mem_canonical (b0 b1 : UInt8)
     (m : Fin 8 × Fin 3 × (Bool × Bool) × Bool × Bool)
@@ -3859,14 +3886,9 @@ private theorem comp3Mem_canonical (b0 b1 : UInt8)
       have hm8 : n % 16 % 8 = n % 8 := by omega
       have hm4 : n % 16 % 4 = n % 4 := by omega
       have hm2 : n % 16 % 2 = n % 2 := by omega
-      rw [hm16, hm8, hm4, hm2]
-      have h8 : n % 16 / 8 = 0 ∨ n % 16 / 8 = 1 := by omega
-      have h4 : n % 8 / 4 = 0 ∨ n % 8 / 4 = 1 := by omega
-      have h2 : n % 4 / 2 = 0 ∨ n % 4 / 2 = 1 := by omega
-      have h1 : n % 2 = 0 ∨ n % 2 = 1 := by omega
-      rcases h8 with h8 | h8 <;> rcases h4 with h4 | h4 <;>
-        rcases h2 with h2 | h2 <;> rcases h1 with h1 | h1 <;>
-        simp [h8, h4, h2, h1] <;> omega
+      rw [hm16, hm8, hm4, hm2, bit_ite (n % 16 / 8) (by omega), bit_ite (n % 8 / 4) (by omega),
+        bit_ite (n % 4 / 2) (by omega), bit_ite (n % 2) (by omega)]
+      omega
     have hb1lt : b1.toNat < 256 := b1.toBitVec.isLt
     have hdiv : n / 256 = b0.toNat := by omega
     have hmod : n % 256 = b1.toNat := by omega
@@ -4038,6 +4060,9 @@ private theorem comp3Cand_jointTrace (flipAt7 : Bool) (π : Bijection (Bool × B
     simp only [h73, ↓reduceIte, hallDiag7, hoth7]
     cases k1 <;> cases k2 <;> cases flipAt7 <;> simp [π.leftInv]
 
+def isSingletonBool2 (m : NonemptyMask (Bool × Bool)) : Bool :=
+  [(false, false), (false, true), (true, false), (true, true)].countP m.allow == 1
+
 def comp3Const0 : Agent comp3Iface where
   Memory := Option (Fin 3 × (Bool × Bool))
   initial := none
@@ -4045,7 +4070,7 @@ def comp3Const0 : Agent comp3Iface where
     match m with
     | none =>
       let a := pickBool2 p.available
-      (a, some (p.obs, a))
+      (a, if isSingletonBool2 p.available then some (p.obs, a) else none)
     | some (oRef, uRef) =>
       let a :=
         if p.obs == oRef then (if p.available.allow uRef then uRef else pickBool2 p.available)
@@ -4062,9 +4087,6 @@ def comp3Const0 : Agent comp3Iface where
         · simp only [ha, ↓reduceIte]
         · simp only [ha]; exact pickBool2_legal p.available
       · exact pickOtherBool2_legal p.available pair.2
-
-def isSingletonBool2 (m : NonemptyMask (Bool × Bool)) : Bool :=
-  [(false, false), (false, true), (true, false), (true, true)].countP m.allow == 1
 
 def comp3Const1 : Agent comp3Iface where
   Memory := Fin 5 × Fin 3 × (Bool × Bool) × Bool
@@ -4201,12 +4223,12 @@ def comp3C0Codec : MemoryCodec (Option (Fin 3 × (Bool × Bool))) where
             simp only [Option.some.injEq] at hdec
             subst hdec
             simp only [List.cons_append, List.nil_append]
-            have h1 : (b.toNat - 1) % 4 / 2 = 0 ∨ (b.toNat - 1) % 4 / 2 = 1 := by omega
-            have h2 : (b.toNat - 1) % 2 = 0 ∨ (b.toNat - 1) % 2 = 1 := by omega
             have heq : 1 + (b.toNat - 1) / 4 * 4 +
                 (if ((b.toNat - 1) % 4 / 2 == 1) = true then 2 else 0) +
                 (if ((b.toNat - 1) % 2 == 1) = true then 1 else 0) = b.toNat := by
-              rcases h1 with h1 | h1 <;> rcases h2 with h2 | h2 <;> simp [h1, h2] <;> omega
+              rw [bit_ite ((b.toNat - 1) % 4 / 2) (by omega),
+                bit_ite ((b.toNat - 1) % 2) (by omega)]
+              omega
             rw [heq, UInt8.ofNat_toNat]
           · cases hdec
   bounded m := by cases m <;> exact Nat.le_refl 1
@@ -4216,6 +4238,11 @@ def comp3C1OfNat (n : Nat) : Option (Fin 5 × Fin 3 × (Bool × Bool) × Bool) :
     some (⟨n / 24, by omega⟩, ⟨n % 24 / 8, by omega⟩,
       (n % 8 / 4 == 1, n % 4 / 2 == 1), n % 2 == 1)
   else none
+
+private theorem bits3_roundtrip (u1 u2 b : Bool) :
+    let r := (if u1 then 4 else 0) + (if u2 then 2 else 0) + (if b then 1 else 0)
+    ((r / 4 == 1, r % 4 / 2 == 1), r % 2 == 1) = ((u1, u2), b) := by
+  cases u1 <;> cases u2 <;> cases b <;> rfl
 
 def comp3C1Codec : MemoryCodec (Fin 5 × Fin 3 × (Bool × Bool) × Bool) where
   encode m :=
@@ -4231,23 +4258,31 @@ def comp3C1Codec : MemoryCodec (Fin 5 × Fin 3 × (Bool × Bool) × Bool) where
   roundtrip m rest := by
     rcases m with ⟨⟨p, hp⟩, ⟨o, ho⟩, ⟨u1, u2⟩, b⟩
     simp only [List.cons_append, List.nil_append]
-    have hlt120 : p * 24 + o * 8 + (if u1 then 4 else 0) + (if u2 then 2 else 0) + (if b then 1 else 0) < 120 := by
-      cases u1 <;> cases u2 <;> cases b <;> simp <;> omega
-    have hlt256 : p * 24 + o * 8 + (if u1 then 4 else 0) + (if u2 then 2 else 0) + (if b then 1 else 0) < 256 := by omega
-    have hto : (UInt8.ofNat (p * 24 + o * 8 + (if u1 then 4 else 0) + (if u2 then 2 else 0) + (if b then 1 else 0))).toNat =
-        p * 24 + o * 8 + (if u1 then 4 else 0) + (if u2 then 2 else 0) + (if b then 1 else 0) := by
-      simp [hlt256]
+    let r := (if u1 then 4 else 0) + (if u2 then 2 else 0) + (if b then 1 else 0)
+    have hr : r < 8 := by
+      have h1 := bool_ite_le u1 4; have h2 := bool_ite_le u2 2; have h3 := bool_ite_le b 1; omega
+    have hlt120 : p * 24 + o * 8 + (if u1 then 4 else 0) + (if u2 then 2 else 0) +
+        (if b then 1 else 0) < 120 := by omega
+    have hlt256 : p * 24 + o * 8 + (if u1 then 4 else 0) + (if u2 then 2 else 0) +
+        (if b then 1 else 0) < 256 := by omega
+    have hto : (UInt8.ofNat (p * 24 + o * 8 + (if u1 then 4 else 0) + (if u2 then 2 else 0) +
+        (if b then 1 else 0))).toNat = p * 24 + o * 8 + r := by
+      have hsum : p * 24 + o * 8 + (if u1 then 4 else 0) + (if u2 then 2 else 0) +
+          (if b then 1 else 0) = p * 24 + o * 8 + r := by dsimp only [r]; omega
+      rw [hsum]
+      exact UInt8.toNat_ofNat_of_lt' (by change _ < 256; omega)
     rw [hto]
-    have hrt : comp3C1OfNat (p * 24 + o * 8 + (if u1 then 4 else 0) + (if u2 then 2 else 0) + (if b then 1 else 0)) =
-        some (⟨p, hp⟩, ⟨o, ho⟩, (u1, u2), b) := by
+    have hrt : comp3C1OfNat (p * 24 + o * 8 + r) = some (⟨p, hp⟩, ⟨o, ho⟩, (u1, u2), b) := by
       unfold comp3C1OfNat
-      simp only [hlt120, ↓reduceDIte, Option.some.injEq]
-      cases u1 <;> cases u2 <;> cases b <;>
-        (simp only [Bool.false_eq_true, eq_self, ↓reduceIte]
-         refine Prod.ext (Fin.ext (by dsimp only; omega)) (Prod.ext (Fin.ext (by dsimp only; omega))
-           (Prod.ext (Prod.ext (by dsimp only; first | exact nat_beq_one_of_eq _ (by omega) | exact nat_beq_one_of_ne _ (by omega))
-             (by dsimp only; first | exact nat_beq_one_of_eq _ (by omega) | exact nat_beq_one_of_ne _ (by omega)))
-           (by dsimp only; first | exact nat_beq_one_of_eq _ (by omega) | exact nat_beq_one_of_ne _ (by omega)))))
+      have hlt' : p * 24 + o * 8 + r < 120 := by omega
+      simp only [hlt', ↓reduceDIte, Option.some.injEq]
+      have hp_eq : (p * 24 + o * 8 + r) / 24 = p := by omega
+      have ho_eq : (p * 24 + o * 8 + r) % 24 / 8 = o := by omega
+      have hm8 : (p * 24 + o * 8 + r) % 8 = r := by omega
+      have hm4 : (p * 24 + o * 8 + r) % 4 = r % 4 := by omega
+      have hm2 : (p * 24 + o * 8 + r) % 2 = r % 2 := by omega
+      simp only [hp_eq, ho_eq, hm8, hm4, hm2]
+      exact Prod.ext rfl (Prod.ext rfl (bits3_roundtrip u1 u2 b))
     rw [hrt]
     rfl
   canonical bytes m rest h := by
@@ -4265,15 +4300,13 @@ def comp3C1Codec : MemoryCodec (Fin 5 × Fin 3 × (Bool × Bool) × Bool) where
           simp only [Option.some.injEq] at hdec
           subst hdec
           simp only [List.cons_append, List.nil_append]
-          have h4 : b.toNat % 8 / 4 = 0 ∨ b.toNat % 8 / 4 = 1 := by omega
-          have h2 : b.toNat % 4 / 2 = 0 ∨ b.toNat % 4 / 2 = 1 := by omega
-          have h1 : b.toNat % 2 = 0 ∨ b.toNat % 2 = 1 := by omega
           have heq : b.toNat / 24 * 24 + b.toNat % 24 / 8 * 8 +
               (if (b.toNat % 8 / 4 == 1) = true then 4 else 0) +
               (if (b.toNat % 4 / 2 == 1) = true then 2 else 0) +
               (if (b.toNat % 2 == 1) = true then 1 else 0) = b.toNat := by
-            rcases h4 with h4 | h4 <;> rcases h2 with h2 | h2 <;> rcases h1 with h1 | h1 <;>
-              simp [h4, h2, h1] <;> omega
+            rw [bit_ite (b.toNat % 8 / 4) (by omega), bit_ite (b.toNat % 4 / 2) (by omega),
+              bit_ite (b.toNat % 2) (by omega)]
+            omega
           rw [heq, UInt8.ofNat_toNat]
         · cases hdec
   bounded _ := Nat.le_refl 1
@@ -4300,15 +4333,9 @@ def case3 : Evaluation where
   harnessStep i A s m := closedLoopStep (comp3Class.world i) A s m
   regime := .highProb comp3Slice
 
-private def c0Equiv (m1 m2 : Option (Fin 3 × (Bool × Bool))) : Prop :=
-  match m1, m2 with
-  | none, none => True
-  | some (o1, u1), some (o2, u2) => (o1 == ⟨1, by decide⟩) = (o2 == ⟨1, by decide⟩) ∧ u1 = u2
-  | _, _ => False
-
 private theorem uncoupledRouterK_cnt {I : Interface} {k : Nat}
     (agents : Fin k → Agent I) (ActChan : Fin k → Type)
-    (actProj : (j : Fin k) → I.Act → ActChan j) (stepGate : Fin k → Nat → Bool)
+    (actProj : (j : Fin k) → I.Act → ActChan j) (stepGate : Fin k → Nat → Percept I → Bool)
     (combine : Nat → Percept I → ((j : Fin k) → ActChan j) → I.Act)
     (combineLegal : ∀ step p acts, I.legal p.available (combine step p acts))
     (W : World I) (s₀ : W.State) (t : Nat) :
@@ -4321,24 +4348,24 @@ private theorem uncoupledRouterK_cnt {I : Interface} {k : Nat}
 
 private theorem uncoupledRouterK_mem_succ {I : Interface} {k : Nat}
     (agents : Fin k → Agent I) (ActChan : Fin k → Type)
-    (actProj : (j : Fin k) → I.Act → ActChan j) (stepGate : Fin k → Nat → Bool)
+    (actProj : (j : Fin k) → I.Act → ActChan j) (stepGate : Fin k → Nat → Percept I → Bool)
     (combine : Nat → Percept I → ((j : Fin k) → ActChan j) → I.Act)
     (combineLegal : ∀ step p acts, I.legal p.available (combine step p acts))
     (W : World I) (s₀ : W.State) (t : Nat) (j : Fin k) :
     (memoryAt W (uncoupledRouterK agents ActChan actProj stepGate combine combineLegal) s₀ (t + 1)).2 j =
-      if stepGate j t then
-        ((agents j).act ((memoryAt W (uncoupledRouterK agents ActChan actProj stepGate combine combineLegal) s₀ t).2 j)
-          (W.percept (stateAt W (uncoupledRouterK agents ActChan actProj stepGate combine combineLegal) s₀ t))).2
+      let p := W.percept (stateAt W (uncoupledRouterK agents ActChan actProj stepGate combine combineLegal) s₀ t)
+      if stepGate j t p then
+        ((agents j).act ((memoryAt W (uncoupledRouterK agents ActChan actProj stepGate combine combineLegal) s₀ t).2 j) p).2
       else (memoryAt W (uncoupledRouterK agents ActChan actProj stepGate combine combineLegal) s₀ t).2 j := by
   have hcnt := uncoupledRouterK_cnt agents ActChan actProj stepGate combine combineLegal W s₀ t
   rw [memoryAt_succ]
-  show (if stepGate j (memoryAt W (uncoupledRouterK agents ActChan actProj stepGate combine combineLegal) s₀ t).1
+  show (if stepGate j (memoryAt W (uncoupledRouterK agents ActChan actProj stepGate combine combineLegal) s₀ t).1 _
       then _ else _) = _
   rw [hcnt]
 
 private theorem uncoupledRouterK_act_eq {I : Interface} {k : Nat}
     (agents : Fin k → Agent I) (ActChan : Fin k → Type)
-    (actProj : (j : Fin k) → I.Act → ActChan j) (stepGate : Fin k → Nat → Bool)
+    (actProj : (j : Fin k) → I.Act → ActChan j) (stepGate : Fin k → Nat → Percept I → Bool)
     (combine : Nat → Percept I → ((j : Fin k) → ActChan j) → I.Act)
     (combineLegal : ∀ step p acts, I.legal p.available (combine step p acts))
     (W : World I) (s₀ : W.State) (t : Nat) :
@@ -4352,66 +4379,16 @@ private theorem uncoupledRouterK_act_eq {I : Interface} {k : Nat}
   show combine (memoryAt W (uncoupledRouterK agents ActChan actProj stepGate combine combineLegal) s₀ t).1 _ _ = _
   rw [hcnt]
 
-private def comp3MemEquiv : (b : Bool) → (comp3Constituents.agent b).Memory →
-    (comp3Constituents.agent b).Memory → Prop
-  | false, m1, m2 => c0Equiv m1 m2
-  | true, m1, m2 => m1 = m2
-
-private theorem comp3MemEquiv_init (b : Bool) :
-    comp3MemEquiv b (comp3Constituents.agent b).initial (comp3Constituents.agent b).initial := by
+private theorem comp3Constituents_mem_invariant_diagMask (b : Bool)
+    (m : (comp3Constituents.agent b).Memory) (p : Percept comp3Iface)
+    (hDiag : p.available = diagMask) :
+    ((comp3Constituents.agent b).act m p).2 = m := by
+  rcases p with ⟨obs, avail, rew, sig⟩
+  dsimp only at hDiag
+  subst hDiag
   cases b
-  · trivial
+  · cases m <;> rfl
   · rfl
-
-private theorem comp3MemEquiv_step (b : Bool)
-    (m1 m2 : (comp3Constituents.agent b).Memory) (p1 p2 : Percept comp3Iface)
-    (heq : comp3MemEquiv b m1 m2)
-    (hp : p1 = p2 ∨ (p1 = ⟨⟨0, by decide⟩, diagMask, 0, ()⟩ ∧ p2 = ⟨⟨2, by decide⟩, diagMask, 0, ()⟩)) :
-    comp3MemEquiv b ((comp3Constituents.agent b).act m1 p1).2
-      ((comp3Constituents.agent b).act m2 p2).2 := by
-  cases b
-  · cases m1 with
-    | none =>
-      cases m2 with
-      | none =>
-        rcases hp with rfl | ⟨rfl, rfl⟩
-        · exact ⟨rfl, rfl⟩
-        · exact ⟨rfl, rfl⟩
-      | some _ => cases heq
-    | some _ =>
-      cases m2 with
-      | none => cases heq
-      | some _ => exact heq
-  · subst heq
-    rcases hp with rfl | ⟨rfl, rfl⟩
-    · rfl
-    · rfl
-
-private theorem comp3MemEquiv_act7 (b : Bool)
-    (m1 m2 : (comp3Constituents.agent b).Memory) (heq : comp3MemEquiv b m1 m2) :
-    ((comp3Constituents.agent b).act m1 ⟨⟨1, by decide⟩, diagMask, 0, ()⟩).1 =
-    ((comp3Constituents.agent b).act m2 ⟨⟨1, by decide⟩, diagMask, 0, ()⟩).1 := by
-  cases b
-  · cases m1 with
-    | none =>
-      cases m2 with
-      | none => rfl
-      | some _ => cases heq
-    | some p1 =>
-      cases m2 with
-      | none => cases heq
-      | some p2 =>
-        rcases p1 with ⟨o1, u1⟩; rcases p2 with ⟨o2, u2⟩
-        obtain ⟨ho, hu⟩ := heq
-        subst hu
-        have hsym : ∀ x : Fin 3, (⟨1, by decide⟩ == x) = (x == ⟨1, by decide⟩) := by decide
-        have hact : ∀ o : Fin 3,
-            ((comp3Constituents.agent false).act (some (o, u1)) ⟨⟨1, by decide⟩, diagMask, 0, ()⟩).1 =
-            if (⟨1, by decide⟩ == o) = true then
-              if diagMask.allow u1 = true then u1 else pickBool2 diagMask
-            else pickOtherBool2 diagMask u1 := fun _ => rfl
-        rw [hact o1, hact o2, hsym o1, hsym o2, ho]
-  · subst heq; rfl
 
 private theorem comp3_router_fails_pair (R : Agent comp3Iface)
     (hRout : IsUncoupledRouter comp3Constituents R) :
@@ -4454,32 +4431,30 @@ private theorem comp3_router_fails_pair (R : Agent comp3Iface)
       dsimp only [W1, W2, comp3World]
       simp [hne]
     have hmemInv : ∀ (j : Fin k) (t : Nat), t ≤ 7 →
-        comp3MemEquiv (member j) ((memoryAt W1 U (0, false) t).2 j) ((memoryAt W2 U (0, false) t).2 j) := by
+        (memoryAt W1 U (0, false) t).2 j = (memoryAt W2 U (0, false) t).2 j := by
       intro j t ht
       induction t with
-      | zero => exact comp3MemEquiv_init (member j)
+      | zero => rfl
       | succ n ih =>
         have hn : n ≤ 7 := Nat.le_of_succ_le ht
         have hprev := ih hn
         rw [uncoupledRouterK_mem_succ, uncoupledRouterK_mem_succ]
-        cases hsg : stepGate j n
-        · simp only [Bool.false_eq_true, ↓reduceIte]; exact hprev
-        · simp only [↓reduceIte]
-          refine comp3MemEquiv_step (member j) _ _ _ _ hprev ?_
-          by_cases h3 : n = 3
-          · subst h3
-            right
-            rw [hstA 3 (by decide), hstB 3 (by decide)]
-            exact ⟨rfl, rfl⟩
-          · exact .inl (hpEq n hn h3)
+        dsimp only
+        by_cases h3 : n = 3
+        · subst h3
+          have hDiag1 : (W1.percept (stateAt W1 U (0, false) 3)).available = diagMask := by
+            rw [hstA 3 (by decide)]; rfl
+          have hDiag2 : (W2.percept (stateAt W2 U (0, false) 3)).available = diagMask := by
+            rw [hstB 3 (by decide)]; rfl
+          rw [comp3Constituents_mem_invariant_diagMask (member j) _ _ hDiag1,
+            comp3Constituents_mem_invariant_diagMask (member j) _ _ hDiag2,
+            ite_self, ite_self, hprev]
+        · rw [hpEq n hn h3, hprev]
     have hActEqAt : ∀ t, t = 7 → actionAt W1 U (0, false) t = actionAt W2 U (0, false) t := by
       intro t ht
       rw [uncoupledRouterK_act_eq, uncoupledRouterK_act_eq, hpEq t (by omega) (by omega)]
-      have hp7 : W2.percept (stateAt W2 U (0, false) t) = ⟨⟨1, by decide⟩, diagMask, 0, ()⟩ := by
-        rw [hstB t (by omega), ht]; rfl
-      rw [hp7]
-      exact congrArg (combine t ⟨⟨1, by decide⟩, diagMask, 0, ()⟩) (funext fun j =>
-        congrArg (actProj j) (comp3MemEquiv_act7 (member j) _ _ (hmemInv j t (by omega))))
+      exact congrArg (combine t (W2.percept (stateAt W2 U (0, false) t))) (funext fun j => by
+        rw [hmemInv j t (by omega)])
     have hActA' : actionAt W1 U (0, false) 7 = diag true := hActA
     have hActB' : actionAt W2 U (0, false) 7 = diag false := hActB
     have hcontra : diag true = diag false := hActA'.symm.trans ((hActEqAt 7 rfl).trans hActB')
@@ -4507,7 +4482,7 @@ theorem comp3WiringCombine_legal (t : Nat) (p : Percept comp3Iface) (acts : Fin 
 
 abbrev comp3WiringRouter : Agent comp3Iface :=
   uncoupledRouterK (fun j : Fin 2 => comp3Constituents.agent (j.val == 1))
-    (fun _ => Bool × Bool) (fun _ a => a) (fun _ _ => true)
+    (fun _ => Bool × Bool) (fun _ a => a) (fun _ _ _ => true)
     comp3WiringCombine comp3WiringCombine_legal
 
 private theorem comp3_rival_fails_pair (R : Agent comp3Iface)
@@ -4592,7 +4567,7 @@ private theorem comp3_rival_fails_pair (R : Agent comp3Iface)
   · obtain ⟨_, pNW, _, rfl⟩ := hNW
     cases pNW
     have hRout : IsUncoupledRouter comp3Constituents comp3WiringRouter :=
-      ⟨2, fun j => j.val == 1, fun _ => Bool × Bool, fun _ a => a, fun _ _ => true,
+      ⟨2, fun j => j.val == 1, fun _ => Bool × Bool, fun _ a => a, fun _ _ _ => true,
         comp3WiringCombine, comp3WiringCombine_legal, rfl⟩
     have hWireEq : ∀ (t : Nat) (p : Percept comp3Iface) (m : comp3Const0.Memory × comp3Const1.Memory),
         (if p.obs == ⟨1, by decide⟩ then (comp3Const1.act m.2 p).1 else (comp3Const0.act m.1 p).1) =

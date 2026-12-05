@@ -6,7 +6,6 @@ public import Mathlib.Algebra.Order.Floor.Ring
 public import Mathlib.Data.Rat.Cast.Order
 import Mathlib.Data.Nat.Find
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Positivity
 
 @[expose] public section
 
@@ -208,12 +207,21 @@ theorem nearestEvenInt_bounds (s : ℝ) :
 theorem nearestEvenInt_error (s : ℝ) : |(nearestEvenInt s : ℝ) - s| ≤ 1 / 2 := by
   have hlo := Int.floor_le s
   have hhi := Int.lt_floor_add_one s
+  have hf0 : 0 ≤ s - (⌊s⌋ : ℝ) := sub_nonneg.mpr hlo
+  have hf1 : s - (⌊s⌋ : ℝ) < 1 := sub_lt_iff_lt_add'.mpr hhi
+  have h12 : (1 : ℝ) - 1 / 2 = 1 / 2 := by norm_num
   unfold nearestEvenInt
   split_ifs with h1 h2 h3
-  · rw [abs_le]; constructor <;> linarith
-  · push_cast; rw [abs_le]; constructor <;> linarith
-  · rw [abs_le]; constructor <;> linarith
-  · push_cast; rw [abs_le]; constructor <;> linarith
+  · rw [abs_sub_comm, abs_of_nonneg hf0]; exact h1.le
+  · push_cast
+    rw [show (⌊s⌋ : ℝ) + 1 - s = 1 - (s - (⌊s⌋ : ℝ)) by ring,
+      abs_of_nonneg (sub_nonneg.mpr hf1.le)]
+    exact (sub_le_sub_left h2.le 1).trans_eq h12
+  · rw [abs_sub_comm, abs_of_nonneg hf0]; exact le_of_not_gt h2
+  · push_cast
+    rw [show (⌊s⌋ : ℝ) + 1 - s = 1 - (s - (⌊s⌋ : ℝ)) by ring,
+      abs_of_nonneg (sub_nonneg.mpr hf1.le)]
+    exact (sub_le_sub_left (le_of_not_gt h1) 1).trans_eq h12
 
 theorem nearestEvenInt_neg (s : ℝ) : nearestEvenInt (-s) = -nearestEvenInt s := by
   by_cases hint : s = (⌊s⌋ : ℝ)
@@ -226,18 +234,25 @@ theorem nearestEvenInt_neg (s : ℝ) : nearestEvenInt (-s) = -nearestEvenInt s :
     have hfl : ⌊-s⌋ = -⌊s⌋ - 1 := by
       rw [Int.floor_eq_iff]
       push_cast
-      constructor <;> linarith
+      exact ⟨by linarith only [hhi], by linarith only [hlo]⟩
+    have h12 : (1 : ℝ) - 1 / 2 = 1 / 2 := by norm_num
+    have hfrac : -s - (-(⌊s⌋ : ℝ) - 1) = 1 - (s - (⌊s⌋ : ℝ)) := by ring
     unfold nearestEvenInt
     rw [hfl]
     push_cast
+    rw [hfrac]
     by_cases h1 : s - (⌊s⌋ : ℝ) < 1 / 2
-    · rw [ite_eq_left h1, ite_eq_right (by linarith), ite_eq_left (by linarith)]
+    · have hgt : 1 / 2 < 1 - (s - (⌊s⌋ : ℝ)) := h12 ▸ sub_lt_sub_left h1 1
+      rw [ite_eq_left h1, ite_eq_right (not_lt_of_gt hgt), ite_eq_left hgt]
       omega
     · by_cases h2 : 1 / 2 < s - (⌊s⌋ : ℝ)
-      · rw [ite_eq_right h1, ite_eq_left h2, ite_eq_left (by linarith)]
+      · have hlt : 1 - (s - (⌊s⌋ : ℝ)) < 1 / 2 := h12 ▸ sub_lt_sub_left h2 1
+        rw [ite_eq_right h1, ite_eq_left h2, ite_eq_left hlt]
         omega
-      · rw [ite_eq_right h1, ite_eq_right h2, ite_eq_right (by linarith),
-          ite_eq_right (by linarith)]
+      · have heqHalf : s - (⌊s⌋ : ℝ) = 1 / 2 := le_antisymm (le_of_not_gt h2) (le_of_not_gt h1)
+        have hcomp : 1 - (s - (⌊s⌋ : ℝ)) = 1 / 2 := by rw [heqHalf, h12]
+        rw [ite_eq_right h1, ite_eq_right h2, hcomp, ite_eq_right (lt_irrefl _),
+          ite_eq_right (lt_irrefl _)]
         by_cases heven : ⌊s⌋ % 2 = 0
         · rw [ite_eq_left heven, ite_eq_right (by omega)]
           omega
@@ -247,9 +262,17 @@ theorem nearestEvenInt_neg (s : ℝ) : nearestEvenInt (-s) = -nearestEvenInt s :
 theorem nearestEvenInt_mono {s t : ℝ} (h : s ≤ t) : nearestEvenInt s ≤ nearestEvenInt t := by
   have hf : ⌊s⌋ ≤ ⌊t⌋ := Int.floor_mono h
   by_cases heq : ⌊s⌋ = ⌊t⌋
-  · unfold nearestEvenInt
+  · have hsub : s - (⌊t⌋ : ℝ) ≤ t - (⌊t⌋ : ℝ) := sub_le_sub_right h _
+    unfold nearestEvenInt
     rw [heq]
-    split_ifs with h1 h2 h3 h4 h5 h6 h7 h8 <;> first | omega | linarith
+    by_cases h1 : s - (⌊t⌋ : ℝ) < 1 / 2
+    · rw [ite_eq_left h1]; split_ifs <;> omega
+    · by_cases h2 : 1 / 2 < s - (⌊t⌋ : ℝ)
+      · have htgt : 1 / 2 < t - (⌊t⌋ : ℝ) := lt_of_lt_of_le h2 hsub
+        rw [ite_eq_right h1, ite_eq_left h2, ite_eq_right (not_lt_of_gt htgt), ite_eq_left htgt]
+      · rw [ite_eq_right h1, ite_eq_right h2,
+          ite_eq_right (not_lt_of_ge (le_trans (le_of_not_gt h1) hsub))]
+        split_ifs <;> omega
   · have bs := nearestEvenInt_bounds s
     have bt := nearestEvenInt_bounds t
     omega
@@ -279,15 +302,14 @@ theorem roundNearestEven_half_ulp (spec : Format) (x : ℝ) :
     |roundNearestEven spec x - x| ≤ ulp spec x / 2 := by
   unfold roundNearestEven ulp
   set e := cexp spec x
-  have hp : (0 : ℝ) < (2 : ℝ) ^ e := zpow_pos (by norm_num) e
+  have hp : (0 : ℝ) < (2 : ℝ) ^ e := zpow_pos zero_lt_two e
   have hrewrite :
       (nearestEvenInt (x * (2 : ℝ) ^ (-e)) : ℝ) * (2 : ℝ) ^ e - x =
         ((nearestEvenInt (x * (2 : ℝ) ^ (-e)) : ℝ) - x * (2 : ℝ) ^ (-e)) * (2 : ℝ) ^ e := by
-    rw [sub_mul, mul_assoc, ← zpow_add₀ (by norm_num : (2 : ℝ) ≠ 0),
-      neg_add_cancel, zpow_zero, mul_one]
+    rw [sub_mul, mul_assoc, ← zpow_add₀ two_ne_zero, neg_add_cancel, zpow_zero, mul_one]
   rw [hrewrite, abs_mul, abs_of_pos hp]
   have herr := nearestEvenInt_error (x * (2 : ℝ) ^ (-e))
-  nlinarith
+  exact (mul_le_mul_of_nonneg_right herr hp.le).trans_eq (by rw [one_div, inv_mul_eq_div])
 
 private theorem roundNearestEven_le_zpow (spec : Format) {x : ℝ} {k : Int}
     (h : x ≤ (2 : ℝ) ^ k) (hk : cexp spec x ≤ k) :
@@ -513,17 +535,18 @@ theorem accuracy_roundToNearestEven_eq (m : Nat) (acc : Accuracy) (r : ℝ)
   cases acc with
   | exact =>
     rw [AccuracyRepresents] at h
-    rw [ite_eq_left (by linarith)]
+    rw [ite_eq_left (by rw [h, sub_self]; exact div_pos zero_lt_one zero_lt_two)]
     rfl
   | inexact ord =>
     cases ord with
     | lt =>
       rw [AccuracyRepresents] at h
-      rw [ite_eq_left (by linarith)]
+      rw [ite_eq_left (sub_lt_iff_lt_add'.mpr h.2)]
       rfl
     | eq =>
       rw [AccuracyRepresents] at h
-      rw [ite_eq_right (by linarith), ite_eq_right (by linarith)]
+      have hsub : r - (m : ℝ) = 1 / 2 := by rw [h, add_sub_cancel_left]
+      rw [hsub, ite_eq_right (lt_irrefl _), ite_eq_right (lt_irrefl _)]
       simp only [Accuracy.roundToNearestEven]
       by_cases he : m % 2 = 0
       · rw [ite_eq_left (by omega), he]
@@ -534,7 +557,8 @@ theorem accuracy_roundToNearestEven_eq (m : Nat) (acc : Accuracy) (r : ℝ)
         omega
     | gt =>
       rw [AccuracyRepresents] at h
-      rw [ite_eq_right (by linarith), ite_eq_left (by linarith)]
+      have hgt : 1 / 2 < r - (m : ℝ) := lt_sub_iff_add_lt'.mpr h.1
+      rw [ite_eq_right (not_lt_of_gt hgt), ite_eq_left hgt]
       simp only [Accuracy.roundToNearestEven]
       omega
 
@@ -552,46 +576,72 @@ theorem shiftRightOne_represents (em : ExtendedMantissa) (r : ℝ)
   have hdiv : (m : ℝ) = 2 * ((m / 2 : Nat) : ℝ) + ((m % 2 : Nat) : ℝ) := by
     have hnat : m = 2 * (m / 2) + m % 2 := (Nat.div_add_mod m 2).symm
     exact_mod_cast hnat
+  set q : ℝ := ((m / 2 : Nat) : ℝ)
+  have hqHalf : (2 * q + 1) / 2 = q + 1 / 2 := by
+    rw [add_div, mul_div_cancel_left₀ q two_ne_zero]
+  have hqOne : (2 * q + 2) / 2 = q + 1 := by
+    rw [add_div, mul_div_cancel_left₀ q two_ne_zero, div_self two_ne_zero]
   have hmod : m % 2 = 0 ∨ m % 2 = 1 := Nat.mod_two_eq_zero_or_one m
   rcases hmod with h0 | h1
   · have hrb : (m % 2 != 0) = false := by simp [h0]
-    have hm2 : (m : ℝ) = 2 * ((m / 2 : Nat) : ℝ) := by rw [hdiv, h0]; norm_num
+    have hm2 : (m : ℝ) = 2 * q := by rw [hdiv, h0, Nat.cast_zero, add_zero]
     cases rb <;> cases sb
     · simp only [ExtendedRepresents, ExtendedMantissa.accuracy, AccuracyRepresents] at h
       simp only [ExtendedRepresents, ExtendedMantissa.shiftRightOne, hrb, Bool.or_self,
         ExtendedMantissa.accuracy, AccuracyRepresents]
-      linarith
+      rw [h, hm2, mul_div_cancel_left₀ q two_ne_zero]
     · simp only [ExtendedRepresents, ExtendedMantissa.accuracy, AccuracyRepresents] at h
       simp only [ExtendedRepresents, ExtendedMantissa.shiftRightOne, hrb, Bool.false_or,
         ExtendedMantissa.accuracy, AccuracyRepresents]
-      constructor <;> linarith
+      rw [hm2] at h
+      refine ⟨(lt_div_iff₀ zero_lt_two).mpr (by rw [mul_comm]; exact h.1),
+        hqHalf ▸ div_lt_div_of_pos_right (lt_trans h.2 (add_lt_add_right (by norm_num) _))
+          zero_lt_two⟩
     · simp only [ExtendedRepresents, ExtendedMantissa.accuracy, AccuracyRepresents] at h
       simp only [ExtendedRepresents, ExtendedMantissa.shiftRightOne, hrb, Bool.true_or,
         ExtendedMantissa.accuracy, AccuracyRepresents]
-      constructor <;> linarith
+      rw [h, hm2]
+      refine ⟨(lt_div_iff₀ zero_lt_two).mpr (by
+          rw [mul_comm]; exact lt_add_of_pos_right _ (div_pos zero_lt_one zero_lt_two)),
+        hqHalf ▸ div_lt_div_of_pos_right (add_lt_add_right (by norm_num) _) zero_lt_two⟩
     · simp only [ExtendedRepresents, ExtendedMantissa.accuracy, AccuracyRepresents] at h
       simp only [ExtendedRepresents, ExtendedMantissa.shiftRightOne, hrb, Bool.true_or,
         ExtendedMantissa.accuracy, AccuracyRepresents]
-      constructor <;> linarith
+      rw [hm2] at h
+      refine ⟨(lt_div_iff₀ zero_lt_two).mpr (by
+          rw [mul_comm]; exact lt_trans (lt_add_of_pos_right _ (div_pos zero_lt_one zero_lt_two))
+            h.1),
+        hqHalf ▸ div_lt_div_of_pos_right h.2 zero_lt_two⟩
   · have hrb : (m % 2 != 0) = true := by simp [h1]
-    have hm2 : (m : ℝ) = 2 * ((m / 2 : Nat) : ℝ) + 1 := by rw [hdiv, h1]; norm_num
+    have hm2 : (m : ℝ) = 2 * q + 1 := by rw [hdiv, h1, Nat.cast_one]
     cases rb <;> cases sb
     · simp only [ExtendedRepresents, ExtendedMantissa.accuracy, AccuracyRepresents] at h
       simp only [ExtendedRepresents, ExtendedMantissa.shiftRightOne, hrb, Bool.or_self,
         ExtendedMantissa.accuracy, AccuracyRepresents]
-      linarith
+      rw [h, hm2, hqHalf]
     · simp only [ExtendedRepresents, ExtendedMantissa.accuracy, AccuracyRepresents] at h
       simp only [ExtendedRepresents, ExtendedMantissa.shiftRightOne, hrb, Bool.false_or,
         ExtendedMantissa.accuracy, AccuracyRepresents]
-      constructor <;> linarith
+      rw [hm2] at h
+      refine ⟨hqHalf ▸ div_lt_div_of_pos_right h.1 zero_lt_two,
+        hqOne ▸ div_lt_div_of_pos_right
+          (lt_trans h.2 (by rw [add_assoc]; exact add_lt_add_right (by norm_num) _)) zero_lt_two⟩
     · simp only [ExtendedRepresents, ExtendedMantissa.accuracy, AccuracyRepresents] at h
       simp only [ExtendedRepresents, ExtendedMantissa.shiftRightOne, hrb, Bool.true_or,
         ExtendedMantissa.accuracy, AccuracyRepresents]
-      constructor <;> linarith
+      rw [h, hm2]
+      refine ⟨hqHalf ▸ div_lt_div_of_pos_right (lt_add_of_pos_right _
+          (div_pos zero_lt_one zero_lt_two)) zero_lt_two,
+        hqOne ▸ div_lt_div_of_pos_right
+          (by rw [add_assoc]; exact add_lt_add_right (by norm_num) _) zero_lt_two⟩
     · simp only [ExtendedRepresents, ExtendedMantissa.accuracy, AccuracyRepresents] at h
       simp only [ExtendedRepresents, ExtendedMantissa.shiftRightOne, hrb, Bool.true_or,
         ExtendedMantissa.accuracy, AccuracyRepresents]
-      constructor <;> linarith
+      rw [hm2] at h
+      refine ⟨hqHalf ▸ div_lt_div_of_pos_right (lt_trans (lt_add_of_pos_right _
+          (div_pos zero_lt_one zero_lt_two)) h.1) zero_lt_two,
+        hqOne ▸ div_lt_div_of_pos_right
+          (by rw [show (2 : ℝ) * q + 2 = 2 * q + 1 + 1 by ring]; exact h.2) zero_lt_two⟩
 
 theorem shiftRight_represents (em : ExtendedMantissa) (shift : Nat) (r : ℝ)
     (h : ExtendedRepresents em r) :
@@ -630,32 +680,21 @@ theorem accuracyOfFraction_represents (num den : Nat) (hden : 0 < den) :
       have hlt : 2 * (num % den) < den := (Nat.compare_eq_lt).mp hcmp
       have hltr : 2 * (num % den : ℝ) < (den : ℝ) := by exact_mod_cast hlt
       rw [AccuracyRepresents, hdecomp]
-      constructor
-      · have : 0 < (num % den : ℝ) / (den : ℝ) := div_pos hrem_pos hden_r
-        linarith
-      · have : (num % den : ℝ) / (den : ℝ) < 1 / 2 := by
-          rw [div_lt_div_iff₀ hden_r (by norm_num)]
-          linarith
-        linarith
+      refine ⟨lt_add_of_pos_right _ (div_pos hrem_pos hden_r), add_lt_add_right ?_ _⟩
+      exact (div_lt_div_iff₀ hden_r zero_lt_two).mpr (by rw [mul_comm, one_mul]; exact hltr)
     | eq =>
       have heq : 2 * (num % den) = den := (Nat.compare_eq_eq).mp hcmp
       have heqr : 2 * (num % den : ℝ) = (den : ℝ) := by exact_mod_cast heq
       rw [AccuracyRepresents, hdecomp]
-      have hhalf : (num % den : ℝ) / (den : ℝ) = 1 / 2 := by
-        rw [div_eq_div_iff (ne_of_gt hden_r) (by norm_num)]
-        linarith
-      linarith
+      have hhalf : (num % den : ℝ) / (den : ℝ) = 1 / 2 :=
+        (div_eq_div_iff (ne_of_gt hden_r) two_ne_zero).mpr (by rw [mul_comm, one_mul]; exact heqr)
+      rw [hhalf]
     | gt =>
       have hgt : den < 2 * (num % den) := (Nat.compare_eq_gt).mp hcmp
       have hgtr : (den : ℝ) < 2 * (num % den : ℝ) := by exact_mod_cast hgt
       rw [AccuracyRepresents, hdecomp]
-      constructor
-      · have : 1 / 2 < (num % den : ℝ) / (den : ℝ) := by
-          rw [div_lt_div_iff₀ (by norm_num) hden_r]
-          linarith
-        linarith
-      · have : (num % den : ℝ) / (den : ℝ) < 1 := (div_lt_one hden_r).mpr hrem_lt_r
-        linarith
+      refine ⟨add_lt_add_right ?_ _, add_lt_add_right ((div_lt_one hden_r).mpr hrem_lt_r) _⟩
+      exact (div_lt_div_iff₀ zero_lt_two hden_r).mpr (by rw [one_mul, mul_comm]; exact hgtr)
 
 theorem unpackedValue_roundWithAccuracy_eq (spec : Format) (sign : Sign) (m : Nat) (e : Int)
     (acc : Accuracy) (r : ℝ) (hrep : AccuracyRepresents m acc r)
@@ -1574,19 +1613,31 @@ theorem nearest32 (word : UInt32) (numerator denominator : Nat) (value : ℝ)
           (2 * (denominator : ℝ)) := by
       rw [hsEq]
       field_simp
-    rw [hdiff, abs_div, abs_of_pos (mul_pos (by norm_num) hdenPos)]
-    rw [div_lt_iff₀ (mul_pos (by norm_num) hdenPos)]
-    linarith
+    rw [hdiff, abs_div, abs_of_pos (mul_pos zero_lt_two hdenPos)]
+    rw [div_lt_iff₀ (mul_pos zero_lt_two hdenPos)]
+    rwa [← mul_assoc, one_div_mul_cancel two_ne_zero, one_mul]
   have hnear : nearestEvenInt s = (m : ℤ) := by
     have hbounds := abs_lt.mp hcloseReal
+    have hltHalf : (1 / 2 : ℝ) < 1 := by norm_num
     by_cases hle : (m : ℝ) ≤ s
-    · have hfl : ⌊s⌋ = (m : ℤ) := Int.floor_eq_iff.mpr ⟨by exact_mod_cast hle, by
-        push_cast; linarith⟩
-      rw [nearestEvenInt_eq_floor_of_frac_lt_half s (by rw [hfl]; push_cast; linarith), hfl]
+    · have hfl : ⌊s⌋ = (m : ℤ) := Int.floor_eq_iff.mpr
+        ⟨by exact_mod_cast hle, by
+          push_cast
+          exact lt_trans (sub_lt_iff_lt_add'.mp hbounds.2) (add_lt_add_right hltHalf _)⟩
+      rw [nearestEvenInt_eq_floor_of_frac_lt_half s (by rw [hfl]; push_cast; exact hbounds.2), hfl]
     · have hlt := not_le.mp hle
-      have hfl : ⌊s⌋ = (m : ℤ) - 1 := Int.floor_eq_iff.mpr ⟨by push_cast; linarith, by
-        push_cast; linarith⟩
-      rw [nearestEvenInt_eq_ceil_of_frac_gt_half s (by rw [hfl]; push_cast; linarith), hfl]
+      have hloS : (m : ℝ) - 1 / 2 < s := by
+        have h1 := add_lt_add_right hbounds.1 (m : ℝ)
+        rwa [← sub_eq_add_neg, add_sub_cancel] at h1
+      have hfl : ⌊s⌋ = (m : ℤ) - 1 := Int.floor_eq_iff.mpr
+        ⟨by push_cast; exact le_of_lt (lt_trans (sub_lt_sub_left hltHalf (m : ℝ)) hloS),
+         by push_cast; rwa [sub_add_cancel]⟩
+      rw [nearestEvenInt_eq_ceil_of_frac_gt_half s (by
+          rw [hfl]; push_cast
+          have h1 := add_lt_add_right hbounds.1 (1 : ℝ)
+          rw [sub_sub_eq_add_sub, add_comm s 1]
+          rwa [show (1 : ℝ) + -(1 / 2) = 1 / 2 by norm_num, ← add_sub_assoc] at h1),
+        hfl]
       omega
   have hround : roundNearestEven Format.binary32 value = (m : ℝ) / (2 : ℝ) ^ shift := by
     unfold roundNearestEven

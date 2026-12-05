@@ -5,7 +5,6 @@ public import AcornContractsVerif.CurrentRounding
 public import AcornVerif.CurrentPortable
 public import AcornVerif.PortableErrorBase
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-public import Mathlib.Data.Finset.Interval
 
 @[expose] public section
 
@@ -79,8 +78,10 @@ theorem mul32_unit_exact (x y : Binary32)
   obtain ⟨hxFin, hx0, hx1⟩ := (unitInterval_contains_iff x).mp hx
   obtain ⟨hyFin, hy0, hy1⟩ := (unitInterval_contains_iff y).mp hy
   have hProd0 : 0 ≤ numerical32 x * numerical32 y := mul_nonneg hx0 hy0
-  have hProd1 : numerical32 x * numerical32 y ≤ 1 := by nlinarith
-  have hProdAbs : |numerical32 x * numerical32 y| ≤ 4 := by rw [abs_of_nonneg hProd0]; linarith
+  have hProd1 : numerical32 x * numerical32 y ≤ 1 :=
+    le_trans (mul_le_of_le_one_left hy0 hx1) hy1
+  have hProdAbs : |numerical32 x * numerical32 y| ≤ 4 := by
+    rw [abs_of_nonneg hProd0]; linarith only [hProd1]
   have hln := (model_unpack_format Format.binary32 (by decide) x.bits.toBitVec
     ((model_decoded32_finite x).mpr hxFin)).1
   have hrn := (model_unpack_format Format.binary32 (by decide) y.bits.toBitVec
@@ -240,11 +241,9 @@ theorem retraceCoeff_le_lambda (lambda pi mu : Binary32)
     rw [Acorn.Poly.unitInterval.saturate_identity lambda hLam,
       Acorn.Poly.unitInterval.saturate_identity _ hMulC]
     have hProdLe : (numerical32 lambda : ℝ) * (numerical32 (retraceRatio pi mu) : ℝ) ≤
-        (numerical32 lambda : ℝ) := by
-      have hL0 : (0 : ℝ) ≤ (numerical32 lambda : ℝ) := by exact_mod_cast hLam0
-      have hR1 : (numerical32 (retraceRatio pi mu) : ℝ) ≤ 1 := by
-        exact_mod_cast ((unitInterval_contains_iff _).mp hRatio).2.2
-      nlinarith
+        (numerical32 lambda : ℝ) :=
+      mul_le_of_le_one_right (by exact_mod_cast hLam0)
+        (by exact_mod_cast ((unitInterval_contains_iff _).mp hRatio).2.2)
     have hMono : ((numerical32 (lambda.mul (retraceRatio pi mu)) : ℚ) : ℝ) ≤
         (numerical32 lambda : ℝ) := by
       calc ((numerical32 (lambda.mul (retraceRatio pi mu)) : ℚ) : ℝ)
@@ -323,7 +322,7 @@ theorem retraceCoeff_ge_treeBackupCoeff (lambda pi mu : Binary32)
           have hP : (0 : ℝ) ≤ (numerical32 pi : ℝ) := by exact_mod_cast hPi0
           have hM0 : (0 : ℝ) < (numerical32 mu : ℝ) := by exact_mod_cast hMuPos
           have hM1 : (numerical32 mu : ℝ) ≤ 1 := by exact_mod_cast hMuLe
-          rw [le_div_iff₀ hM0]; nlinarith
+          rw [le_div_iff₀ hM0]; exact mul_le_of_le_one_right hP hM1
         have hRoundGe : (numerical32 pi : ℝ) ≤ ((numerical32 (pi.div mu) : ℚ) : ℝ) := by
           calc (numerical32 pi : ℝ)
               = roundNearestEven Format.binary32 (numerical32 pi : ℝ) :=
@@ -372,17 +371,21 @@ theorem retraceCoeffReal_safe_bounds {lam pi mu : ℝ}
   have hMin0 : 0 ≤ min 1 (pi / mu) := le_min zero_le_one (div_nonneg hPi0 hMuPos.le)
   have hMin1 : min 1 (pi / mu) ≤ 1 := min_le_left _ _
   have hMinR : min 1 (pi / mu) ≤ pi / mu := min_le_right _ _
-  exact ⟨mul_nonneg hLam0 hMin0, by nlinarith, by nlinarith, by nlinarith⟩
+  exact ⟨mul_nonneg hLam0 hMin0, mul_le_of_le_one_right hLam0 hMin1,
+    le_trans (mul_le_of_le_one_left hMin0 hLam1) hMin1,
+    le_trans (mul_le_of_le_one_left hMin0 hLam1) hMinR⟩
 theorem retraceCoeffReal_ge_treeBackupCoeffReal {lam pi mu : ℝ}
     (hLam0 : 0 ≤ lam) (hPi0 : 0 ≤ pi) (hPi1 : pi ≤ 1) (hMuPos : 0 < mu) (hMuLe : mu ≤ 1) :
     treeBackupCoeffReal lam pi ≤ retraceCoeffReal lam pi mu := by
   unfold treeBackupCoeffReal retraceCoeffReal; simp only [not_le.mpr hMuPos, ↓reduceIte]
-  exact mul_le_mul_of_nonneg_left (le_min hPi1 ((le_div_iff₀ hMuPos).mpr (by nlinarith))) hLam0
+  exact mul_le_mul_of_nonneg_left
+    (le_min hPi1 ((le_div_iff₀ hMuPos).mpr (mul_le_of_le_one_right hPi0 hMuLe))) hLam0
 theorem retraceCoeffReal_gt_treeBackupCoeffReal {lam pi mu : ℝ}
     (hLamPos : 0 < lam) (hPiPos : 0 < pi) (hPiLt1 : pi < 1) (hMuPos : 0 < mu) (hMuLt1 : mu < 1) :
     treeBackupCoeffReal lam pi < retraceCoeffReal lam pi mu := by
   unfold treeBackupCoeffReal retraceCoeffReal; simp only [not_le.mpr hMuPos, ↓reduceIte]
-  exact mul_lt_mul_of_pos_left (lt_min hPiLt1 ((lt_div_iff₀ hMuPos).mpr (by nlinarith))) hLamPos
+  have hPiMu : pi * mu < pi := by simpa only [mul_one] using mul_lt_mul_of_pos_left hMuLt1 hPiPos
+  exact mul_lt_mul_of_pos_left (lt_min hPiLt1 ((lt_div_iff₀ hMuPos).mpr hPiMu)) hLamPos
 def munosTraceReal (gammas coeffs features : Nat → ℝ) : Nat → ℝ
   | 0 => features 0
   | t + 1 => gammas (t + 1) * coeffs (t + 1) * munosTraceReal gammas coeffs features t +
@@ -518,7 +521,8 @@ theorem traceStepElement_initial (gamma coeff feature : Binary32) (hFeat : featu
     (Conversion.widen_finite g hGFin) (Conversion.widen_finite c hCFin) (by
       rw [numerical_widen_exact g hGFin, numerical_widen_exact c hCFin,
         abs_of_nonneg (mul_nonneg hG0 hC0)]
-      nlinarith)
+      have h1 := le_trans (mul_le_of_le_one_left hC0 hG1) hC1
+      linarith only [h1])
   have hW0 : Conversion.widen Binary32.zero = Binary64.ofUInt64 0 := by decide
   rw [hW0]
   have hZ := mul64_zero_right ((Conversion.widen g).mul (Conversion.widen c)) hMulGC.1
@@ -562,21 +566,28 @@ theorem traceStepElement_finite (gamma coeff prevTrace feature : Binary32)
     (Conversion.widen_finite g hGFin) (Conversion.widen_finite c hCFin) (by
       rw [numerical_widen_exact g hGFin, numerical_widen_exact c hCFin,
         abs_of_nonneg (mul_nonneg hG0 hC0)]
-      nlinarith)
+      have h1 := le_trans (mul_le_of_le_one_left hC0 hG1) hC1
+      linarith only [h1])
   have hGCBound : |numerical64 gc| ≤ 1 + 1 / 137438953472 := by
     have h1 := hProdGC.2
     rw [numerical_widen_exact g hGFin, numerical_widen_exact c hCFin] at h1
-    exact abs_of_sub_le h1 (by rw [abs_of_nonneg (mul_nonneg hG0 hC0)]; nlinarith)
-  have hPrevAbs : |numerical32 prevTrace| ≤ 32768 := by linarith [abs_nonneg (numerical32 feature)]
+    exact abs_of_sub_le h1 (by
+      rw [abs_of_nonneg (mul_nonneg hG0 hC0)]
+      exact le_trans (mul_le_of_le_one_left hC0 hG1) hC1)
+  have hPrevAbs : |numerical32 prevTrace| ≤ 32768 := by
+    linarith only [hBound, abs_nonneg (numerical32 feature)]
   set dec := gc.mul (Conversion.widen prevTrace)
   have hDecMul := binary64_mul_finite_error gc (Conversion.widen prevTrace)
     hProdGC.1 (Conversion.widen_finite prevTrace hPrev) (by
       rw [abs_mul, numerical_widen_exact prevTrace hPrev]
-      nlinarith [abs_nonneg (numerical64 gc), abs_nonneg (numerical32 prevTrace)])
+      have hP := mul_le_mul hGCBound hPrevAbs (abs_nonneg _) (le_trans (abs_nonneg _) hGCBound)
+      linarith only [hP])
   have hDecAbs : |numerical64 dec| ≤ |numerical32 prevTrace| + 1 := by
     have h1 := hDecMul.2; rw [numerical_widen_exact prevTrace hPrev] at h1
     have hM := abs_of_sub_le h1 (le_refl _)
-    rw [abs_mul] at hM; nlinarith [abs_nonneg (numerical32 prevTrace)]
+    rw [abs_mul] at hM
+    have hMul := mul_le_mul_of_nonneg_right hGCBound (abs_nonneg (numerical32 prevTrace))
+    linarith only [hM, hMul, hPrevAbs]
   set res := dec.add (Conversion.widen feature)
   have hAdd := binary64_add_finite_error dec (Conversion.widen feature)
     hDecMul.1 (Conversion.widen_finite feature hFeat) (by
@@ -800,12 +811,15 @@ theorem tdError_finite (reward gamma nextValue prevValue : Binary32)
     (Conversion.widen_finite g hGFin) (Conversion.widen_finite nextValue hNext) (by
       rw [numerical_widen_exact g hGFin, numerical_widen_exact nextValue hNext, abs_mul,
         abs_of_nonneg hG0]
-      nlinarith [abs_nonneg (numerical32 nextValue)])
+      have hLe := mul_le_of_le_one_left (abs_nonneg (numerical32 nextValue)) hG1
+      linarith only [hLe, hNAbs])
   have hGNAbs : |numerical64 gn| ≤ |numerical32 nextValue| + 1 / 137438953472 := by
     have h1 := hGN.2
     rw [numerical_widen_exact g hGFin, numerical_widen_exact nextValue hNext] at h1
     have hM := abs_of_sub_le h1 (le_refl _)
-    rw [abs_mul, abs_of_nonneg hG0] at hM; nlinarith [abs_nonneg (numerical32 nextValue)]
+    rw [abs_mul, abs_of_nonneg hG0] at hM
+    have hLe := mul_le_of_le_one_left (abs_nonneg (numerical32 nextValue)) hG1
+    linarith only [hM, hLe]
   set rgn := (Conversion.widen reward).add gn
   have hRGN := binary64_add_finite_error (Conversion.widen reward) gn
     (Conversion.widen_finite reward hRew) hGN.1 (by
@@ -1453,7 +1467,14 @@ theorem realSwiftSarsa_stepCosted_unit_linear {cfg : RealSwiftSarsaConfig} {dim 
     simp only [maskedExpectedWork, Library.work, Library.control, Library.passes]; omega
   rw [realSwiftSarsaStepWork, hMax]
   simp only [maskedExpectedWork, dotReduceWork, firstLoopWork, secondLoopWork,
-    Library.work, Library.control, Library.passes]; zify; nlinarith
+    Library.work, Library.control, Library.passes]
+  zify
+  have hProd : (0 : Int) ≤ (maxActions.word.toNat : Int) * (dim : Int) :=
+    mul_nonneg (Int.natCast_nonneg _) (Int.natCast_nonneg _)
+  have hA : (0 : Int) ≤ (maxActions.word.toNat : Int) := Int.natCast_nonneg _
+  have hD : (0 : Int) ≤ (dim : Int) := Int.natCast_nonneg _
+  ring_nf
+  linarith only [hProd, hA, hD]
 
 def RealSwiftTdSlice1Certified : Prop :=
   (∀ lambda pi mu : Binary32, (retraceCoeff lambda pi mu).Finite ∧

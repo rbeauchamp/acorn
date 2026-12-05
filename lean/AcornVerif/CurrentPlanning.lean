@@ -1,5 +1,6 @@
 module
 
+public import AcornContractsVerif.CurrentRounding
 public import AcornVerif.CurrentPolicyMean
 public import AcornVerif.CurrentRetirement
 public import Mathlib.Algebra.BigOperators.Field
@@ -586,6 +587,16 @@ theorem outcome_total (transition : Transition dimension criterion)
         exactRankedValue value transition.ranked (transition.expected features) action)
   linarith [total.2.1, ranked.2.1]
 
+private theorem pow20_div2048 : (1 : ℚ) / 2048 * (2 : ℚ) ^ 20 = 512 := by norm_num
+
+private theorem cap128_value : numerical32 (Binary32.mk 0x43000000) = 128 := by
+  change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-16 : Int) = 128
+  norm_num
+
+private theorem one_word_value : numerical32 Binary32.one = 1 := by
+  change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-23 : Int) = 1
+  norm_num
+
 theorem outcome_value_rounding (transition : Transition dimension criterion)
     (value : ValueFunction criterion dimension) (features : SwiftTd.ActiveSet dimension)
     (shared : Binary32) (action : Action metaCount.word.toNat) (k : Nat) (small : k ≤ 20)
@@ -600,16 +611,19 @@ theorem outcome_value_rounding (transition : Transition dimension criterion)
       |numerical32 ((transition.outcomeValues value features shared).get action)| ≤
         8000 * (2 : ℚ) ^ k := by
   rw [outcomeValues_get]
-  have scale : (1 : ℚ) ≤ (2 : ℚ) ^ k := one_le_pow₀ (by norm_num)
+  have scale : (1 : ℚ) ≤ (2 : ℚ) ^ k := one_le_pow₀ (one_le_two (α := ℚ))
   have total := outcome_total transition value features shared action narrow finite bound
   have allowance := allowance_small transition.ranked narrow
   have reach := abs_le.mp total.2.1
   have sizes := abs_le.mp size
   have narrowed := narrow_scaled _ k small total.1
-    (abs_le.mpr ⟨by linarith [reach.1, sizes.1], by linarith [reach.2, sizes.2]⟩)
+    (abs_le.mpr ⟨by linarith only [reach.1, sizes.1, allowance.2, scale],
+      by linarith only [reach.2, sizes.2, allowance.2, scale]⟩)
   have step := abs_le.mp narrowed.2
-  exact ⟨narrowed.1, abs_le.mpr ⟨by linarith [reach.1, step.1], by linarith [reach.2, step.2]⟩,
-    abs_le.mpr ⟨by linarith [reach.1, step.1, sizes.1], by linarith [reach.2, step.2, sizes.2]⟩⟩
+  exact ⟨narrowed.1,
+    abs_le.mpr ⟨by linarith only [reach.1, step.1], by linarith only [reach.2, step.2]⟩,
+    abs_le.mpr ⟨by linarith only [reach.1, step.1, sizes.1, allowance.2, scale],
+      by linarith only [reach.2, step.2, sizes.2, allowance.2, scale]⟩⟩
 
 theorem outcome_value_propagation (transition : Transition dimension criterion)
     (before after : ValueFunction criterion dimension) (features : SwiftTd.ActiveSet dimension)
@@ -799,39 +813,38 @@ theorem outcome_value_clamped (transition : Transition dimension criterion)
         clamp (exactOutcomeValue transition value features shared action)| ≤
           (transition.ranked.occupied.length : ℚ) * termRadius + 1 / 65536 + 1 / 2048 := by
   rw [outcomeValues_get]
+  set w := wideOutcome
+    ((value.rankedValues transition.ranked (transition.expected features)).get action)
+    shared (deviationWord transition features action)
   have total := outcome_total transition value features shared action narrow finite bound
   have allowance := allowance_small transition.ranked narrow
   have reach := abs_le.mp total.2.1
   have top := horizon_bounds
-  have wide := narrow_scaled _ 20 (by decide) total.1 (by norm_num; linarith [total.2.2])
-  have radius : (1 : ℚ) / 2048 * (2 : ℚ) ^ 20 = 512 := by norm_num
+  have wide := narrow_scaled w 20 (by decide) total.1 (by norm_num; linarith only [total.2.2])
   have far := wide.2
-  rw [radius] at far
+  rw [pow20_div2048] at far
   have farBounds := abs_le.mp far
   refine ⟨wide.1, ?_⟩
-  by_cases inside : |numerical64 (wideOutcome
-      ((value.rankedValues transition.ranked (transition.expected features)).get action)
-      shared (deviationWord transition features action))| ≤ 8192
-  · have tight := narrow_scaled _ 0 (by decide) total.1 (by simpa using inside)
+  by_cases inside : |numerical64 w| ≤ 8192
+  · have tight := narrow_scaled w 0 (by decide) total.1 (by simpa using inside)
     have step := tight.2
     rw [pow_zero, mul_one] at step
     have stepBounds := abs_le.mp step
     exact le_trans (clamp_lipschitz _ _)
-      (abs_le.mpr ⟨by linarith [reach.1, stepBounds.1], by linarith [reach.2, stepBounds.2]⟩)
-  · rcases lt_or_ge 8192 (numerical64 (wideOutcome
-        ((value.rankedValues transition.ranked (transition.expected features)).get action)
-        shared (deviationWord transition features action))) with above | notAbove
-    · rw [clamp_above (by linarith [farBounds.1]), clamp_above (by linarith [reach.2]),
+      (abs_le.mpr ⟨by linarith only [reach.1, stepBounds.1],
+        by linarith only [reach.2, stepBounds.2]⟩)
+  · rcases lt_or_ge 8192 (numerical64 w) with above | notAbove
+    · rw [clamp_above (by linarith only [farBounds.1, above, top.2]),
+        clamp_above (by linarith only [reach.2, above, allowance.2, top.2]),
         sub_self, abs_zero]
-      linarith [allowance.1]
-    · have below : numerical64 (wideOutcome
-          ((value.rankedValues transition.ranked (transition.expected features)).get action)
-          shared (deviationWord transition features action)) < -8192 := by
+      linarith only [allowance.1]
+    · have below : numerical64 w < -8192 := by
         by_contra failure
         exact inside (abs_le.mpr ⟨not_lt.mp failure, notAbove⟩)
-      rw [clamp_below (by linarith [farBounds.2]), clamp_below (by linarith [reach.1]),
+      rw [clamp_below (by linarith only [farBounds.2, below]),
+        clamp_below (by linarith only [reach.1, below, allowance.2]),
         sub_self, abs_zero]
-      linarith [allowance.1]
+      linarith only [allowance.1]
 
 theorem best_clamped {count : Word.Count} (snapshot : PolicySnapshot count)
     (exact : Action count.word.toNat → ℚ) (radius : ℚ)
@@ -1123,33 +1136,28 @@ theorem outcome_mean_rounding (transition : Transition dimension .differential)
           ((transition.ranked.occupied.length : ℚ) * termRadius + 1 / 65536 +
             1 / 2048 * (2 : ℚ) ^ k + meanRadius * (2 : ℚ) ^ k) ∧
       |numerical32 (transition.lookahead value features shared)| ≤ 8000 * (2 : ℚ) ^ k := by
+  set snap : PolicySnapshot metaCount :=
+    ⟨transition.outcomeValues value features shared, value.epsilon⟩
   have each := fun action => outcome_value_rounding transition value features shared action k
     small narrow finite bound (size action)
-  have sandwich := expected_sandwich
-    (⟨transition.outcomeValues value features shared, value.epsilon⟩ : PolicySnapshot metaCount)
-    k small (by decide) fun action => ⟨(each action).1, (each action).2.2⟩
-  have close := greedy_mean_close
-    (⟨transition.outcomeValues value features shared, value.epsilon⟩ : PolicySnapshot metaCount)
-    (exactOutcomeValue transition value features shared)
+  have sandwich := expected_sandwich snap k small (by decide)
+    fun action => ⟨(each action).1, (each action).2.2⟩
+  have close := greedy_mean_close snap (exactOutcomeValue transition value features shared)
     ((transition.ranked.occupied.length : ℚ) * termRadius + 1 / 65536 + 1 / 2048 * (2 : ℚ) ^ k)
     fun action => ⟨(each action).1, (each action).2.1⟩
-  have size := expected_bound
-    (⟨transition.outcomeValues value features shared, value.epsilon⟩ : PolicySnapshot metaCount)
-    (8000 * (2 : ℚ) ^ k) fun action => ⟨(each action).1, (each action).2.2⟩
+  have size := expected_bound snap (8000 * (2 : ℚ) ^ k)
+    fun action => ⟨(each action).1, (each action).2.2⟩
   have bounds := abs_le.mp close
   rw [Transition.lookahead_def]
-  change (PolicySnapshot.expected (⟨transition.outcomeValues value features shared,
-    value.epsilon⟩ : PolicySnapshot metaCount)).Finite ∧ _
+  change snap.expected.Finite ∧ _
   unfold exactOutcomeMean
   refine ⟨sandwich.1, ?_, ?_, size.2⟩
   · have lower := sandwich.2.1
-    change _ ≤ numerical32 (PolicySnapshot.expected (⟨transition.outcomeValues value features
-      shared, value.epsilon⟩ : PolicySnapshot metaCount))
-    linarith [bounds.1]
+    change _ ≤ numerical32 snap.expected
+    linarith only [lower, bounds.1]
   · have upper := sandwich.2.2
-    change numerical32 (PolicySnapshot.expected (⟨transition.outcomeValues value features
-      shared, value.epsilon⟩ : PolicySnapshot metaCount)) ≤ _
-    linarith [bounds.2]
+    change numerical32 snap.expected ≤ _
+    linarith only [upper, bounds.2]
 
 theorem differential_backup_rounding
     (r c d : Managed (Criterion.config .differential .demon) dimension)
@@ -1176,7 +1184,7 @@ theorem differential_backup_rounding
           ((transition.ranked.occupied.length : ℚ) * termRadius + 1 / 32768 +
             (3 / 4096 + meanRadius) * (2 : ℚ) ^ k) := by
   intro prediction
-  have scale : (1 : ℚ) ≤ (2 : ℚ) ^ k := one_le_pow₀ (by norm_num)
+  have scale : (1 : ℚ) ≤ (2 : ℚ) ^ k := one_le_pow₀ (one_le_two (α := ℚ))
   have sharedBound := prediction_bound c.state (modelInput .differential features age)
   change (c.state.linearPrediction (modelInput .differential features age)).Finite ∧
     |numerical32 (c.state.linearPrediction (modelInput .differential features age))| ≤
@@ -1187,38 +1195,33 @@ theorem differential_backup_rounding
   have rb := CurrentModels.interval_numeric _ prediction.reward
   have db := CurrentModels.interval_numeric _ prediction.duration
   have gb := CurrentModels.interval_numeric _ gain
-  have one : numerical32 Binary32.one = 1 := by
-    change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-23 : Int) = 1
-    norm_num
   have cap : numerical32
       (Binary32.ofUInt64 Acorn.FeatureConstants.optionMaxDuration.toUInt64) = 128 := by
     rw [show Binary32.ofUInt64 Acorn.FeatureConstants.optionMaxDuration.toUInt64 =
       Binary32.mk 0x43000000 by decide]
-    change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-16 : Int) = 128
-    norm_num
+    exact cap128_value
   simp only [Criterion.modelRewardRange, zero_numeric, cap] at rb
-  simp only [modelDurationRange, one, cap] at db
-  change numerical32 (Binary32.mk 0x3f800000) = 1 at one
-  simp only [rewardRange, zero_numeric, one] at gb
+  simp only [modelDurationRange, one_word_value, cap] at db
+  have oneMk : numerical32 (Binary32.mk 0x3f800000) = 1 := one_word_value
+  simp only [rewardRange, zero_numeric, oneMk] at gb
+  have dNonneg : 0 ≤ numerical32 prediction.duration.value := le_trans zero_le_one db.1
   have productBound : |numerical32 gain.value * numerical32 prediction.duration.value| ≤ 128 := by
-    rw [abs_of_nonneg (mul_nonneg gb.1 (by linarith [db.1]))]
-    nlinarith [gb.2, db.2]
+    rw [abs_of_nonneg (mul_nonneg gb.1 dNonneg)]
+    have hMul := mul_le_mul gb.2 db.2 dNonneg zero_le_one
+    linarith only [hMul]
   have product := binary32_rounded_mul gain.value prediction.duration.value gain.legal.1
-    prediction.duration.legal.1 (by linarith)
+    prediction.duration.legal.1 (by linarith only [productBound])
   have productError := binary32_mul_unit_error gain.value prediction.duration.value
     gain.legal.1 prediction.duration.legal.1 product.1 productBound
   have capWord := binary32_rounded_exact (Binary32.mk 0x43000000) (by decide)
-  have capValue : numerical32 (Binary32.mk 0x43000000) = 128 := by
-    change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-16 : Int) = 128
-    norm_num
-  rw [capValue] at capWord
+  rw [cap128_value] at capWord
   have productHigh : numerical32 (gain.value.mul prediction.duration.value) ≤ 128 :=
     Rounded.mono product.2 capWord (le_trans (le_abs_self _) productBound)
   have productLow : 0 ≤ numerical32 (gain.value.mul prediction.duration.value) :=
-    Rounded.mono rounded_zero product.2 (mul_nonneg gb.1 (by linarith [db.1]))
+    Rounded.mono rounded_zero product.2 (mul_nonneg gb.1 dNonneg)
   have differenceBound : |numerical32 prediction.reward.value -
       numerical32 (gain.value.mul prediction.duration.value)| ≤ 128 :=
-    abs_le.mpr ⟨by linarith [rb.1], by linarith [rb.2]⟩
+    abs_le.mpr ⟨by linarith only [rb.1, productHigh], by linarith only [rb.2, productLow]⟩
   have centered := centered_reward_bound prediction.reward.value gain.value
     prediction.duration.value prediction.reward.legal.1 gain.legal.1 prediction.duration.legal.1
     rb gb db
@@ -1233,7 +1236,8 @@ theorem differential_backup_rounding
       (gain.value.mul prediction.duration.value)) + numerical32 prediction.continuation| <
       8192 * (2 : ℚ) ^ k := by
     rw [continuationSame]
-    exact lt_of_le_of_lt (abs_add_le _ _) (by linarith [centered.2, outcome.2.2.2])
+    exact lt_of_le_of_lt (abs_add_le _ _)
+      (by linarith only [centered.2, outcome.2.2.2, scale])
   have sum := binary32_add_scaled
     (prediction.reward.value.sub (gain.value.mul prediction.duration.value))
     prediction.continuation k small centered.1 (continuationSame ▸ outcome.1) sumBound
@@ -1245,8 +1249,8 @@ theorem differential_backup_rounding
   have productBounds := abs_le.mp productError
   rw [continuationSame] at sumBounds ⊢
   refine ⟨continuationSame ▸ sum.1, ?_, ?_⟩
-  · linarith [outcome.2.1]
-  · linarith [outcome.2.2.1]
+  · linarith only [sumBounds.1, centeredBounds.1, productBounds.2, outcome.2.1, scale]
+  · linarith only [sumBounds.2, centeredBounds.2, productBounds.1, outcome.2.2.1, scale]
 
 theorem scale_exists (magnitude : ℚ) (n : Nat) (cap : magnitude ≤ 7000 * (2 : ℚ) ^ n) :
     ∃ k, k ≤ n ∧ magnitude ≤ 7000 * (2 : ℚ) ^ k ∧
@@ -1300,7 +1304,8 @@ theorem differential_backup_relative
     have reach := abs_le.mp total.2.1
     have size := abs_le.mp total.2.2
     norm_num
-    exact abs_le.mpr ⟨by linarith, by linarith⟩
+    exact abs_le.mpr ⟨by linarith only [reach.2, size.1, allowance.2],
+      by linarith only [reach.1, size.2, allowance.2]⟩
   obtain ⟨k, small, room, scale⟩ := scale_exists (min magnitude (7000 * (2 : ℚ) ^ 20)) 20
     (min_le_right _ _)
   have wider : (2 : ℚ) ^ k ≤ max 1 (magnitude / 3500) :=
@@ -1315,11 +1320,11 @@ theorem differential_backup_relative
   have lower : (transition.ranked.occupied.length : ℚ) * termRadius + 1 / 32768 +
       (3 / 4096 + meanSlack) * (2 : ℚ) ^ k ≤
       (transition.ranked.occupied.length : ℚ) * termRadius + 1 / 32768 +
-        (3 / 4096 + meanSlack) * max 1 (magnitude / 3500) := by linarith
+        (3 / 4096 + meanSlack) * max 1 (magnitude / 3500) := add_le_add le_rfl lowerScale
   have upper : (transition.ranked.occupied.length : ℚ) * termRadius + 1 / 32768 +
       (3 / 4096 + meanRadius) * (2 : ℚ) ^ k ≤
       (transition.ranked.occupied.length : ℚ) * termRadius + 1 / 32768 +
-        (3 / 4096 + meanRadius) * max 1 (magnitude / 3500) := by linarith
+        (3 / 4096 + meanRadius) * max 1 (magnitude / 3500) := add_le_add le_rfl upperScale
   exact ⟨result.1, le_trans (sub_le_sub_left lower _) result.2.1,
     le_trans result.2.2 (add_le_add le_rfl upper)⟩
 

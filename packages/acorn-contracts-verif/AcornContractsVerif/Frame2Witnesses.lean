@@ -225,85 +225,98 @@ theorem inhabited_monolithic {iface : Interface} (two : 2 ≤ iface.actions.word
       nonDecomposable := fun h => Frame2Scope.noConfusion h
       nonFactorized := fun h => Frame2Scope.noConfusion h }⟩
 
-private def oneShotFlipAgent {iface : Interface} (two : 2 ≤ iface.actions.word.toNat) :
-    Kernel.Agent iface where
-  Memory := Bool
-  initial := true
-  act m _ := (bitAct two m, false)
+private def quietOneHitZeroAgent {iface : Interface} (two : 2 ≤ iface.actions.word.toNat)
+    (isHit : Percept iface → Bool) : Kernel.Agent iface where
+  Memory := Unit
+  initial := ()
+  act _ percept := (bitAct two (!isHit percept), ())
 
-private def compConstituents {iface : Interface} (two : 2 ≤ iface.actions.word.toNat) :
-    UncomposedConstituents iface where
+private def compConstituents {iface : Interface} (two : 2 ≤ iface.actions.word.toNat)
+    (isHit : Percept iface → Bool) : UncomposedConstituents iface where
   ConstituentId := Bool
-  agent b := if b then oneShotFlipAgent two else constActionAgent two false
+  agent b := if b then quietOneHitZeroAgent two isHit else constActionAgent two true
+
+private theorem compConstituents_memInvariant {iface : Interface}
+    (two : 2 ≤ iface.actions.word.toNat) (isHit : Percept iface → Bool)
+    (c : (compConstituents two isHit).ConstituentId) :
+    ∀ m p, (((compConstituents two isHit).agent c).act m p).2 = m := by
+  cases c <;> intro ⟨⟩ _ <;> rfl
 
 private theorem compConstituents_experienceFree {iface : Interface}
-    (two : 2 ≤ iface.actions.word.toNat) (c : (compConstituents two).ConstituentId) :
-    IsExperienceFree ((compConstituents two).agent c) := by
-  cases c
-  · exact ⟨id, fun _ _ => rfl⟩
-  · exact ⟨fun _ => false, fun _ _ => rfl⟩
+    (two : 2 ≤ iface.actions.word.toNat) (isHit : Percept iface → Bool)
+    (c : (compConstituents two isHit).ConstituentId) :
+    IsExperienceFree ((compConstituents two isHit).agent c) :=
+  ⟨id, compConstituents_memInvariant two isHit c⟩
 
-private theorem compConstituents_fail_true {iface : Interface}
+private theorem compConstituents_fail_false {iface : Interface}
     (two : 2 ≤ iface.actions.word.toNat) (quiet hit : Percept iface)
-    (c : (compConstituents two).ConstituentId) :
-    ¬ (twoPhaseHitTask quiet hit).Goal true
-      (traceOf (twoPhaseSwitchWorld quiet hit true) ((compConstituents two).agent c) (0, false)) :=
-  by
-    cases c
-    · have hLoop0 : ∀ t,
-          Kernel.loop (twoPhaseSwitchWorld quiet hit true) (constActionAgent two false)
-            (0, false) t = ((t, false), ()) := by
-        intro t
-        induction t with
-        | zero => rfl
-        | succ t ih =>
-          change Kernel.interact (twoPhaseSwitchWorld quiet hit true) (constActionAgent two false)
-            (Kernel.loop (twoPhaseSwitchWorld quiet hit true) (constActionAgent two false)
-              (0, false) t) = _
-          rw [ih]
-          simp [Kernel.interact, twoPhaseSwitchWorld, constActionAgent, bitAct]
-      simp [compConstituents, twoPhaseHitTask, traceOf, Kernel.stateAt, hLoop0 5]
-    · have hLoop1 : ∀ t,
-          Kernel.loop (twoPhaseSwitchWorld quiet hit true) (oneShotFlipAgent two)
-            (0, false) (t + 1) = ((t + 1, false), false) := by
-        intro t
-        induction t with
-        | zero =>
-          simp [Kernel.loop, Kernel.interact, twoPhaseSwitchWorld, oneShotFlipAgent]
-        | succ t ih =>
-          change Kernel.interact (twoPhaseSwitchWorld quiet hit true) (oneShotFlipAgent two)
-            (Kernel.loop (twoPhaseSwitchWorld quiet hit true) (oneShotFlipAgent two)
-              (0, false) (t + 1)) = _
-          rw [ih]
-          simp [Kernel.interact, twoPhaseSwitchWorld, oneShotFlipAgent, bitAct]
-      simp [compConstituents, twoPhaseHitTask, traceOf, Kernel.stateAt, hLoop1 4]
+    (isHit : Percept iface → Bool) (quietFalse : isHit quiet = false)
+    (c : (compConstituents two isHit).ConstituentId) :
+    ¬ (twoPhaseHitTask quiet hit).Goal false
+      (traceOf (twoPhaseSwitchWorld quiet hit false)
+        ((compConstituents two isHit).agent c) (0, false)) := by
+  have hS4 :=
+    (twoPhaseSwitch_state_even quiet hit false ((compConstituents two isHit).agent c)).2
+  intro hMet
+  have hStep : (Kernel.stateAt (twoPhaseSwitchWorld quiet hit false)
+      ((compConstituents two isHit).agent c) (0, false) 5).2 =
+      decide ((Kernel.actionAt (twoPhaseSwitchWorld quiet hit false)
+        ((compConstituents two isHit).agent c) (0, false) 4).val = 0) := by
+    change ((twoPhaseSwitchWorld quiet hit false).step
+      (Kernel.stateAt (twoPhaseSwitchWorld quiet hit false)
+        ((compConstituents two isHit).agent c) (0, false) 4)
+      (Kernel.actionAt (twoPhaseSwitchWorld quiet hit false)
+        ((compConstituents two isHit).agent c) (0, false) 4)).2 = _
+    rw [hS4]
+    rfl
+  have hActVal : (Kernel.actionAt (twoPhaseSwitchWorld quiet hit false)
+      ((compConstituents two isHit).agent c) (0, false) 4).val = 1 := by
+    unfold Kernel.actionAt Kernel.perceptAt
+    rw [hS4]
+    cases c <;> simp [compConstituents, constActionAgent, quietOneHitZeroAgent,
+      twoPhaseSwitchWorld, bitAct, quietFalse]
+  change (Kernel.stateAt (twoPhaseSwitchWorld quiet hit false)
+    ((compConstituents two isHit).agent c) (0, false) 5).2 = true at hMet
+  rw [hStep, hActVal] at hMet
+  exact Bool.noConfusion hMet
 
-private theorem compConstituents_action0_ne {iface : Interface}
-    (two : 2 ≤ iface.actions.word.toNat) (quiet hit : Percept iface) :
-    Kernel.actionAt (twoPhaseSwitchWorld quiet hit true) ((compConstituents two).agent false)
-        (0, false) 0 ≠
-      Kernel.actionAt (twoPhaseSwitchWorld quiet hit true) ((compConstituents two).agent true)
-        (0, false) 0 := by
+private theorem compConstituents_action3_ne {iface : Interface}
+    (two : 2 ≤ iface.actions.word.toNat) (quiet hit : Percept iface)
+    (isHit : Percept iface → Bool) (quietFalse : isHit quiet = false)
+    (hitTrue : isHit hit = true) :
+    Kernel.actionAt (twoPhaseSwitchWorld quiet hit true)
+        ((compConstituents two isHit).agent false) (0, false) 3 ≠
+      Kernel.actionAt (twoPhaseSwitchWorld quiet hit true)
+        ((compConstituents two isHit).agent true) (0, false) 3 := by
   intro hEq
   have hVal := congrArg Fin.val hEq
   simp [compConstituents, Kernel.actionAt, Kernel.memoryAt, Kernel.perceptAt,
-    Kernel.stateAt, Kernel.loop, constActionAgent, oneShotFlipAgent, bitAct] at hVal
+    Kernel.stateAt, Kernel.loop, Kernel.interact, twoPhaseSwitchWorld,
+    constActionAgent, quietOneHitZeroAgent, bitAct, quietFalse, hitTrue] at hVal
 
 private theorem compConstituents_traces_ne {iface : Interface}
-    (two : 2 ≤ iface.actions.word.toNat) (quiet hit : Percept iface) :
-    traceOf (twoPhaseSwitchWorld quiet hit true) ((compConstituents two).agent false) (0, false) ≠
-      traceOf (twoPhaseSwitchWorld quiet hit true) ((compConstituents two).agent true)
-        (0, false) := fun hEq =>
-  compConstituents_action0_ne two quiet hit (congrArg (fun tr => (tr 0).2) hEq)
+    (two : 2 ≤ iface.actions.word.toNat) (quiet hit : Percept iface)
+    (isHit : Percept iface → Bool) (quietFalse : isHit quiet = false)
+    (hitTrue : isHit hit = true) :
+    traceOf (twoPhaseSwitchWorld quiet hit true)
+        ((compConstituents two isHit).agent false) (0, false) ≠
+      traceOf (twoPhaseSwitchWorld quiet hit true)
+        ((compConstituents two isHit).agent true) (0, false) := fun hEq =>
+  compConstituents_action3_ne two quiet hit isHit quietFalse hitTrue
+    (congrArg (fun tr => (tr 3).2) hEq)
 
 private theorem compConstituents_distinct {iface : Interface}
-    (two : 2 ≤ iface.actions.word.toNat) (quiet hit : Percept iface) (horizon : ℕ) :
-    HasDistinctConstituents (twoPhaseSwitchClass quiet hit) horizon (compConstituents two) :=
-  ⟨false, true, Bool.noConfusion, true, 0, Nat.zero_le horizon,
-    Or.inr (compConstituents_action0_ne two quiet hit)⟩
+    (two : 2 ≤ iface.actions.word.toNat) (quiet hit : Percept iface)
+    (isHit : Percept iface → Bool) (quietFalse : isHit quiet = false)
+    (hitTrue : isHit hit = true) (horizon : ℕ) (hHor : 3 ≤ horizon) :
+    HasDistinctConstituents (twoPhaseSwitchClass quiet hit) horizon
+      (compConstituents two isHit) :=
+  ⟨false, true, Bool.noConfusion, true, 3, hHor,
+    Or.inr (compConstituents_action3_ne two quiet hit isHit quietFalse hitTrue)⟩
 
-private def compNaiveWiring {iface : Interface} (two : 2 ≤ iface.actions.word.toNat) :
-    SoundNaiveWiring iface (fun a => MemoryWithin a 2) (compConstituents two) where
+private def compNaiveWiring {iface : Interface} (two : 2 ≤ iface.actions.word.toNat)
+    (isHit : Percept iface → Bool) :
+    SoundNaiveWiring iface (fun a => MemoryWithin a 2) (compConstituents two isHit) where
   Params := Unit
   Admissible _ := True
   nonempty := ⟨(), trivial⟩
@@ -311,12 +324,11 @@ private def compNaiveWiring {iface : Interface} (two : 2 ≤ iface.actions.word.
   wire _ f :=
     pairToggleWiring (f false (List.Mem.head _)) (f true (List.Mem.tail _ (List.Mem.head _)))
   within _ _ := by
-    refine ⟨⟨fun (m : Bool × Unit × Bool) =>
-      ⟨(if m.1 then 2 else 0) + (if m.2.2 then 1 else 0), by
-        cases m.1 <;> cases m.2.2 <;> decide⟩, ?_⟩⟩
-    rintro ⟨b1, ⟨⟩, c1⟩ ⟨b2, ⟨⟩, c2⟩ hEq
+    refine ⟨⟨fun (m : Bool × Unit × Unit) =>
+      ⟨if m.1 then 1 else 0, by cases m.1 <;> decide⟩, ?_⟩⟩
+    rintro ⟨b1, ⟨⟩, ⟨⟩⟩ ⟨b2, ⟨⟩, ⟨⟩⟩ hEq
     have hVal := congrArg Fin.val hEq
-    cases b1 <;> cases c1 <;> cases b2 <;> cases c2 <;> first | rfl | simp at hVal
+    cases b1 <;> cases b2 <;> first | rfl | simp at hVal
 
 private theorem pairToggleWiring_driven {iface : Interface} (a1 a2 : Kernel.Agent iface)
     (ps : ℕ → Percept iface) : ∀ t : ℕ,
@@ -349,78 +361,84 @@ private theorem pairToggleWiring_response_congr {iface : Interface}
   · exact h2 ps t
 
 private theorem compNaiveWiring_covers {iface : Interface} (two : 2 ≤ iface.actions.word.toNat)
-    (quiet hit : Percept iface) (horizon : ℕ) (hHor : 1 ≤ horizon) :
-    NaiveWiringCoversDistinct (twoPhaseSwitchClass quiet hit) horizon (compNaiveWiring two) := by
-  let alt1 : Kernel.Agent iface := constActionAgent two true
-  have hAltMem : MemoryWithin alt1 2 :=
+    (quiet hit : Percept iface) (isHit : Percept iface → Bool)
+    (quietFalse : isHit quiet = false) (hitTrue : isHit hit = true)
+    (horizon : ℕ) (hHor : 3 ≤ horizon) :
+    NaiveWiringCoversDistinct (twoPhaseSwitchClass quiet hit) horizon
+      (compNaiveWiring two isHit) := by
+  let alt0 : Kernel.Agent iface := constActionAgent two false
+  have hAltMem : MemoryWithin alt0 2 :=
     ⟨⟨fun _ => ⟨0, by decide⟩, fun _ _ _ => rfl⟩⟩
   refine ⟨(), trivial,
     fun f g hEq => pairToggleWiring_response_congr (hEq false (List.Mem.head _))
       (hEq true (List.Mem.tail _ (List.Mem.head _))),
     false, List.Mem.head _, true, List.Mem.tail _ (List.Mem.head _),
     Bool.noConfusion,
-    ⟨true, 0, Nat.zero_le horizon, Or.inr (compConstituents_action0_ne two quiet hit)⟩,
+    ⟨true, 3, hHor, Or.inr (compConstituents_action3_ne two quiet hit isHit quietFalse hitTrue)⟩,
     ?_, ?_⟩
-  · refine ⟨alt1, hAltMem, true, 0, Nat.zero_le horizon, Or.inr ?_⟩
+  · refine ⟨alt0, hAltMem, true, 0, Nat.zero_le horizon, Or.inr ?_⟩
     intro hEq
     have hSubF :
-        substConstituent (constituents := compConstituents two) [false, true] false alt1
-          false (List.Mem.head _) = alt1 :=
-      substConstituent_self (constituents := compConstituents two) [false, true] false alt1
+        substConstituent (constituents := compConstituents two isHit) [false, true] false alt0
+          false (List.Mem.head _) = alt0 :=
+      substConstituent_self (constituents := compConstituents two isHit) [false, true] false alt0
         (List.Mem.head _)
     have hSubT :
-        substConstituent (constituents := compConstituents two) [false, true] false alt1
-          true (List.Mem.tail _ (List.Mem.head _)) = (compConstituents two).agent true :=
-      substConstituent_ne (constituents := compConstituents two) [false, true] Bool.noConfusion
-        alt1 (List.Mem.tail _ (List.Mem.head _))
+        substConstituent (constituents := compConstituents two isHit) [false, true] false alt0
+          true (List.Mem.tail _ (List.Mem.head _)) = (compConstituents two isHit).agent true :=
+      substConstituent_ne (constituents := compConstituents two isHit) [false, true]
+        Bool.noConfusion alt0 (List.Mem.tail _ (List.Mem.head _))
     change Kernel.actionAt (twoPhaseSwitchWorld quiet hit true)
-        (pairToggleWiring ((compConstituents two).agent false) ((compConstituents two).agent true))
+        (pairToggleWiring ((compConstituents two isHit).agent false)
+          ((compConstituents two isHit).agent true))
         (0, false) 0 =
       Kernel.actionAt (twoPhaseSwitchWorld quiet hit true)
         (pairToggleWiring
-          (substConstituent (constituents := compConstituents two) [false, true] false alt1
+          (substConstituent (constituents := compConstituents two isHit) [false, true] false alt0
             false (List.Mem.head _))
-          (substConstituent (constituents := compConstituents two) [false, true] false alt1
+          (substConstituent (constituents := compConstituents two isHit) [false, true] false alt0
             true (List.Mem.tail _ (List.Mem.head _))))
         (0, false) 0 at hEq
     rw [hSubF, hSubT] at hEq
     have hVal := congrArg Fin.val hEq
-    simp [pairToggleWiring, compConstituents, alt1, Kernel.actionAt, Kernel.memoryAt,
-      Kernel.perceptAt, Kernel.stateAt, Kernel.loop, constActionAgent, oneShotFlipAgent,
+    simp [pairToggleWiring, compConstituents, alt0, Kernel.actionAt, Kernel.memoryAt,
+      Kernel.perceptAt, Kernel.stateAt, Kernel.loop, constActionAgent, quietOneHitZeroAgent,
       bitAct] at hVal
-  · refine ⟨alt1, hAltMem, true, 1, hHor, Or.inr ?_⟩
+  · refine ⟨alt0, hAltMem, true, 1, by omega, Or.inr ?_⟩
     intro hEq
     have hSubF :
-        substConstituent (constituents := compConstituents two) [false, true] true alt1
-          false (List.Mem.head _) = (compConstituents two).agent false :=
-      substConstituent_ne (constituents := compConstituents two) [false, true] Bool.noConfusion
-        alt1 (List.Mem.head _)
+        substConstituent (constituents := compConstituents two isHit) [false, true] true alt0
+          false (List.Mem.head _) = (compConstituents two isHit).agent false :=
+      substConstituent_ne (constituents := compConstituents two isHit) [false, true]
+        Bool.noConfusion alt0 (List.Mem.head _)
     have hSubT :
-        substConstituent (constituents := compConstituents two) [false, true] true alt1
-          true (List.Mem.tail _ (List.Mem.head _)) = alt1 :=
-      substConstituent_self (constituents := compConstituents two) [false, true] true alt1
+        substConstituent (constituents := compConstituents two isHit) [false, true] true alt0
+          true (List.Mem.tail _ (List.Mem.head _)) = alt0 :=
+      substConstituent_self (constituents := compConstituents two isHit) [false, true] true alt0
         (List.Mem.tail _ (List.Mem.head _))
     change Kernel.actionAt (twoPhaseSwitchWorld quiet hit true)
-        (pairToggleWiring ((compConstituents two).agent false) ((compConstituents two).agent true))
+        (pairToggleWiring ((compConstituents two isHit).agent false)
+          ((compConstituents two isHit).agent true))
         (0, false) 1 =
       Kernel.actionAt (twoPhaseSwitchWorld quiet hit true)
         (pairToggleWiring
-          (substConstituent (constituents := compConstituents two) [false, true] true alt1
+          (substConstituent (constituents := compConstituents two isHit) [false, true] true alt0
             false (List.Mem.head _))
-          (substConstituent (constituents := compConstituents two) [false, true] true alt1
+          (substConstituent (constituents := compConstituents two isHit) [false, true] true alt0
             true (List.Mem.tail _ (List.Mem.head _))))
         (0, false) 1 at hEq
     rw [hSubF, hSubT] at hEq
     have hVal := congrArg Fin.val hEq
-    simp [pairToggleWiring, compConstituents, alt1, Kernel.actionAt, Kernel.memoryAt,
-      Kernel.perceptAt, Kernel.stateAt, Kernel.loop, Kernel.interact, constActionAgent,
-      oneShotFlipAgent, bitAct] at hVal
+    simp [pairToggleWiring, compConstituents, alt0, Kernel.actionAt, Kernel.memoryAt,
+      Kernel.perceptAt, Kernel.stateAt, Kernel.loop, Kernel.interact, twoPhaseSwitchWorld,
+      constActionAgent, quietOneHitZeroAgent, bitAct, quietFalse] at hVal
 
 private theorem compNaiveWiring_experienceFree {iface : Interface}
-    (two : 2 ≤ iface.actions.word.toNat) (p : (compNaiveWiring two).Params) :
-    IsExperienceFree ((compNaiveWiring two).wired p) :=
-  pairToggleWiring_experienceFree (compConstituents_experienceFree two false)
-    (compConstituents_experienceFree two true)
+    (two : 2 ≤ iface.actions.word.toNat) (isHit : Percept iface → Bool)
+    (p : (compNaiveWiring two isHit).Params) :
+    IsExperienceFree ((compNaiveWiring two isHit).wired p) :=
+  pairToggleWiring_experienceFree (compConstituents_experienceFree two isHit false)
+    (compConstituents_experienceFree two isHit true)
 
 private theorem twoPhase_activeRival_detFail {iface : Interface} (quiet hit : Percept iface)
     {scope : Frame2Scope} {Within : Kernel.Agent iface → Prop}
@@ -474,9 +492,9 @@ theorem inhabited_compositional {iface : Interface} (two : 2 ≤ iface.actions.w
       nonempty := ⟨(), trivial⟩
       solver := fun _ => solver0
       within := fun _ _ => hSolverMem }
-  let constituents : UncomposedConstituents iface := compConstituents two
+  let constituents : UncomposedConstituents iface := compConstituents two isHit
   let naiveWiring : SoundNaiveWiring iface (fun a => MemoryWithin a 2) constituents :=
-    compNaiveWiring two
+    compNaiveWiring two isHit
   let candidate : SeededAgent Unit iface :=
     { agent := fun _ => twoBitSwitchLearner two isHit }
   refine ⟨publicSolvers, constituents, naiveWiring, candidate, false, true,
@@ -503,26 +521,30 @@ theorem inhabited_compositional {iface : Interface} (two : 2 ≤ iface.actions.w
       beatsPublicSolver := fun _ _ =>
         twoPhaseHitTask_freezes_fails quiet hit solver0
           (hSolverFree.freezesOnClass (twoPhaseSwitchClass quiet hit) 2)
-      constituentsDistinct := fun _ => compConstituents_distinct two quiet hit 6
-      naiveWiringCovers := fun _ => compNaiveWiring_covers two quiet hit 6 (by decide)
-      constituentsFail := fun _ c => ⟨true, compConstituents_fail_true two quiet hit c⟩
+      constituentsDistinct := fun _ =>
+        compConstituents_distinct two quiet hit isHit quietFalse hitTrue 6 (by decide)
+      naiveWiringCovers := fun _ =>
+        compNaiveWiring_covers two quiet hit isHit quietFalse hitTrue 6 (by decide)
+      constituentsFail := fun _ c =>
+        ⟨false, compConstituents_fail_false two quiet hit isHit quietFalse c⟩
       naiveWiringFails := fun _ p _ =>
         twoPhaseHitTask_freezes_fails quiet hit (naiveWiring.wired p)
-          ((compNaiveWiring_experienceFree two p).freezesOnClass (twoPhaseSwitchClass quiet hit) 2)
+          ((compNaiveWiring_experienceFree two isHit p).freezesOnClass
+            (twoPhaseSwitchClass quiet hit) 2)
       beatsUncoupledRouter := fun _ rival hRouter =>
         twoPhaseHitTask_freezes_fails quiet hit rival
-          ((hRouter.experienceFree (compConstituents_experienceFree two)).freezesOnClass
+          ((hRouter.experienceFree (compConstituents_memInvariant two isHit)).freezesOnClass
             (twoPhaseSwitchClass quiet hit) 2)
       nonDecomposable := fun _ ⟨cover, hCover⟩ =>
-        compConstituents_fail_true two quiet hit (cover true) (hCover true)
+        compConstituents_fail_false two quiet hit isHit quietFalse (cover false) (hCover false)
       nonFactorized := fun _ ⟨split⟩ => by
         have hFree : IsExperienceFree split.parallelProduct :=
           split.parallelProduct_experienceFree fun j =>
-            compConstituents_experienceFree two (split.member j)
+            compConstituents_experienceFree two isHit (split.member j)
         obtain ⟨idx, hFail⟩ := twoPhaseHitTask_freezes_fails quiet hit split.parallelProduct
           (hFree.freezesOnClass (twoPhaseSwitchClass quiet hit) 2)
         exact hFail (split.parallelProduct_meets idx) },
-    compConstituents_traces_ne two quiet hit⟩
+    compConstituents_traces_ne two quiet hit isHit quietFalse hitTrue⟩
 
 def twoPhaseRegretSpec {Seed : Type} {iface : Interface} (quiet hit : Percept iface)
     (dist : SeedDist Seed) (bound : ℕ → ℚ) :
@@ -594,12 +616,14 @@ private theorem twoPhase_expectedRegret_not_meets_zero_of_detFail {iface : Inter
   rw [meetsExpectedRegret_upTo_iff] at hMeets
   have hF := hMeets false 6 le_rfl le_rfl
   have hT := hMeets true 6 le_rfl le_rfl
+  dsimp only [ExpectedRegretSpec.upTo, ExpectedRegretSpec.withDist, twoPhaseRegretSpec,
+    traceOf] at hF hT
   have hSumGe : ∀ s ∈ rivalDist.support,
       (1 : ℚ) ≤
-        (twoPhaseRegretSpec quiet hit rivalDist (fun _ => 0)).regret false 6
-          (traceOf (twoPhaseSwitchWorld quiet hit false) (rival.agent s) (0, false)) +
-        (twoPhaseRegretSpec quiet hit rivalDist (fun _ => 0)).regret true 6
-          (traceOf (twoPhaseSwitchWorld quiet hit true) (rival.agent s) (0, false)) := by
+        (if (Kernel.stateAt (twoPhaseSwitchWorld quiet hit false) (rival.agent s)
+            (0, false) 5).2 then (0 : ℚ) else 1) +
+        (if (Kernel.stateAt (twoPhaseSwitchWorld quiet hit true) (rival.agent s)
+            (0, false) 5).2 then (0 : ℚ) else 1) := by
     intro s hs
     obtain ⟨idx, hIdxFail⟩ := hFail s hs
     cases idx
@@ -609,37 +633,38 @@ private theorem twoPhase_expectedRegret_not_meets_zero_of_detFail {iface : Inter
           (0, false) 5).2
         · rfl
         · exact False.elim (hIdxFail hV)
-      have hNonneg := (twoPhaseRegretSpec quiet hit rivalDist (fun _ => 0)).regretNonneg true 6
-        (traceOf (twoPhaseSwitchWorld quiet hit true) (rival.agent s) (0, false))
-      simpa [twoPhaseRegretSpec, traceOf, hFalse] using
-        le_add_of_nonneg_right (a := (1 : ℚ)) hNonneg
+      rw [hFalse]
+      cases (Kernel.stateAt (twoPhaseSwitchWorld quiet hit true)
+          (rival.agent s) (0, false) 5).2 <;>
+        [exact le_add_of_nonneg_right zero_le_one; exact le_add_of_nonneg_right le_rfl]
     · have hFalse : (Kernel.stateAt (twoPhaseSwitchWorld quiet hit true) (rival.agent s)
           (0, false) 5).2 = false := by
         cases hV : (Kernel.stateAt (twoPhaseSwitchWorld quiet hit true) (rival.agent s)
           (0, false) 5).2
         · rfl
         · exact False.elim (hIdxFail hV)
-      have hNonneg := (twoPhaseRegretSpec quiet hit rivalDist (fun _ => 0)).regretNonneg false 6
-        (traceOf (twoPhaseSwitchWorld quiet hit false) (rival.agent s) (0, false))
-      simpa [twoPhaseRegretSpec, traceOf, hFalse] using
-        le_add_of_nonneg_left (a := (1 : ℚ)) hNonneg
+      rw [hFalse]
+      cases (Kernel.stateAt (twoPhaseSwitchWorld quiet hit false)
+          (rival.agent s) (0, false) 5).2 <;>
+        [exact le_add_of_nonneg_left zero_le_one; exact le_add_of_nonneg_left le_rfl]
   have hOneLe : (1 : ℚ) ≤ 0 := by
-    calc (1 : ℚ) = rivalDist.expect (fun _ => 1) := (rivalDist.expect_const 1).symm
-      _ ≤ rivalDist.expect (fun s =>
-            (twoPhaseRegretSpec quiet hit rivalDist (fun _ => 0)).regret false 6
-              (traceOf (twoPhaseSwitchWorld quiet hit false) (rival.agent s) (0, false)) +
-            (twoPhaseRegretSpec quiet hit rivalDist (fun _ => 0)).regret true 6
-              (traceOf (twoPhaseSwitchWorld quiet hit true) (rival.agent s) (0, false))) :=
-          rivalDist.expect_mono hSumGe
-      _ = rivalDist.expect (fun s =>
-            (twoPhaseRegretSpec quiet hit rivalDist (fun _ => 0)).regret false 6
-              (traceOf (twoPhaseSwitchWorld quiet hit false) (rival.agent s) (0, false))) +
-          rivalDist.expect (fun s =>
-            (twoPhaseRegretSpec quiet hit rivalDist (fun _ => 0)).regret true 6
-              (traceOf (twoPhaseSwitchWorld quiet hit true) (rival.agent s) (0, false))) :=
-          rivalDist.expect_add _ _
-      _ ≤ 0 + 0 := add_le_add hF hT
-      _ = 0 := add_zero 0
+    have h1 : (1 : ℚ) = rivalDist.expect (fun _ => 1) := (rivalDist.expect_const 1).symm
+    have h2 := rivalDist.expect_mono hSumGe
+    have h3 := rivalDist.expect_add
+      (fun s => if (Kernel.stateAt (twoPhaseSwitchWorld quiet hit false) (rival.agent s)
+        (0, false) 5).2 then (0 : ℚ) else 1)
+      (fun s => if (Kernel.stateAt (twoPhaseSwitchWorld quiet hit true) (rival.agent s)
+        (0, false) 5).2 then (0 : ℚ) else 1)
+    have h4 : rivalDist.expect (fun s =>
+          if (Kernel.stateAt (twoPhaseSwitchWorld quiet hit false) (rival.agent s)
+            (0, false) 5).2 then (0 : ℚ) else 1) +
+        rivalDist.expect (fun s =>
+          if (Kernel.stateAt (twoPhaseSwitchWorld quiet hit true) (rival.agent s)
+            (0, false) 5).2 then (0 : ℚ) else 1) ≤ 0 + 0 :=
+      add_le_add hF hT
+    rw [h3] at h2
+    rw [add_zero] at h4
+    exact le_trans (h1.le.trans h2) h4
   exact not_lt_of_ge hOneLe zero_lt_one
 
 theorem inhabited_highProb {iface : Interface} (two : 2 ≤ iface.actions.word.toNat)
@@ -690,15 +715,16 @@ theorem inhabited_highProb_compositional {iface : Interface} (two : 2 ≤ iface.
   let solver0 : Kernel.Agent iface := constActionAgent two false
   have hSolverMem : MemoryWithin solver0 2 :=
     ⟨⟨fun _ => ⟨0, by decide⟩, fun _ _ _ => rfl⟩⟩
+  have hSolverFree : IsExperienceFree solver0 := ⟨id, fun _ _ => rfl⟩
   let publicSolvers : PublicSolverClass iface (fun a => MemoryWithin a 2) :=
     { Params := Unit
       Admissible := fun _ => True
       nonempty := ⟨(), trivial⟩
       solver := fun _ => solver0
       within := fun _ _ => hSolverMem }
-  let constituents : UncomposedConstituents iface := compConstituents two
+  let constituents : UncomposedConstituents iface := compConstituents two isHit
   let naiveWiring : SoundNaiveWiring iface (fun a => MemoryWithin a 2) constituents :=
-    compNaiveWiring two
+    compNaiveWiring two isHit
   let candidate : SeededAgent Unit iface :=
     { agent := fun _ => twoBitSwitchLearner two isHit }
   let spec : HighProbSpec Unit iface (twoPhaseSwitchClass quiet hit) :=
@@ -719,37 +745,42 @@ theorem inhabited_highProb_compositional {iface : Interface} (two : 2 ≤ iface.
         twoPhase_highProb_not_meets_of_detFail quiet hit rivalDist ((1 : ℚ) / 4)
           quarter_bounds.1 quarter_bounds.2.1 rival fun seed hs =>
             twoPhase_activeRival_detFail quiet hit (hMix seed hs)
-              (fun _ _ => ⟨true, compConstituents_fail_true two quiet hit false⟩)
-              (fun _ c => ⟨true, compConstituents_fail_true two quiet hit c⟩)
+              (fun _ _ => twoPhaseHitTask_freezes_fails quiet hit solver0
+                (hSolverFree.freezesOnClass (twoPhaseSwitchClass quiet hit) 2))
+              (fun _ c => ⟨false, compConstituents_fail_false two quiet hit isHit quietFalse c⟩)
               (fun _ p _ => twoPhaseHitTask_freezes_fails quiet hit (naiveWiring.wired p)
-                ((compNaiveWiring_experienceFree two p).freezesOnClass
+                ((compNaiveWiring_experienceFree two isHit p).freezesOnClass
                   (twoPhaseSwitchClass quiet hit) 2))
               (fun _ r hProd => twoPhaseHitTask_freezes_fails quiet hit r
-                ((hProd.experienceFree (compConstituents_experienceFree two)).freezesOnClass
+                ((hProd.experienceFree (compConstituents_memInvariant two isHit)).freezesOnClass
                   (twoPhaseSwitchClass quiet hit) 2))
-      constituentsDistinct := fun _ => compConstituents_distinct two quiet hit 6
-      naiveWiringCovers := fun _ => compNaiveWiring_covers two quiet hit 6 (by decide)
+      constituentsDistinct := fun _ =>
+        compConstituents_distinct two quiet hit isHit quietFalse hitTrue 6 (by decide)
+      naiveWiringCovers := fun _ =>
+        compNaiveWiring_covers two quiet hit isHit quietFalse hitTrue 6 (by decide)
       nonDecomposable := fun _ hDecomp => by
-        obtain ⟨_, rivalDist, cover, hMix, hFailProb⟩ := hDecomp true
+        obtain ⟨_, rivalDist, cover, hMix, hFailProb⟩ := hDecomp false
         have hOneLe : (1 : ℚ) ≤ (1 : ℚ) / 4 := by
           calc (1 : ℚ) = rivalDist.failProb (fun _ => True) := rivalDist.failProb_univ.symm
             _ ≤ rivalDist.failProb (fun s =>
-                  ¬ spec.Goal true
-                    (traceOf (twoPhaseSwitchWorld quiet hit true) (cover.agent s) (0, false))) := by
-                refine rivalDist.failProb_mono fun s hs _ => ?_
-                obtain ⟨c, hEq⟩ := hMix s hs
-                rw [hEq]
-                exact compConstituents_fail_true two quiet hit c
+                  ¬ spec.Goal false
+                    (traceOf (twoPhaseSwitchWorld quiet hit false) (cover.agent s) (0, false))) :=
+                by
+                  refine rivalDist.failProb_mono fun s hs _ => ?_
+                  obtain ⟨c, hEq⟩ := hMix s hs
+                  rw [hEq]
+                  exact compConstituents_fail_false two quiet hit isHit quietFalse c
             _ ≤ (1 : ℚ) / 4 := hFailProb
         exact not_lt_of_ge hOneLe quarter_bounds.2.2
       nonFactorized := fun _ _ rivalDist ⟨split⟩ => by
-        have hFree := split.parallelProduct_experienceFree (compConstituents_experienceFree two)
+        have hFree :=
+          split.parallelProduct_experienceFree (compConstituents_experienceFree two isHit)
         exact twoPhase_highProb_not_meets_of_detFail quiet hit rivalDist ((1 : ℚ) / 4)
           quarter_bounds.1 quarter_bounds.2.1 split.parallelProduct
           (fun seed hs => twoPhaseHitTask_freezes_fails quiet hit (split.parallelProduct.agent seed)
             ((hFree seed hs).freezesOnClass (twoPhaseSwitchClass quiet hit) 2))
           split.parallelProduct_meets },
-    compConstituents_traces_ne two quiet hit⟩
+    compConstituents_traces_ne two quiet hit isHit quietFalse hitTrue⟩
 
 theorem inhabited_expectedRegret {iface : Interface} (two : 2 ≤ iface.actions.word.toNat)
     (quiet hit : Percept iface) (isHit : Percept iface → Bool)
@@ -802,15 +833,16 @@ theorem inhabited_expectedRegret_compositional {iface : Interface}
   let solver0 : Kernel.Agent iface := constActionAgent two false
   have hSolverMem : MemoryWithin solver0 2 :=
     ⟨⟨fun _ => ⟨0, by decide⟩, fun _ _ _ => rfl⟩⟩
+  have hSolverFree : IsExperienceFree solver0 := ⟨id, fun _ _ => rfl⟩
   let publicSolvers : PublicSolverClass iface (fun a => MemoryWithin a 2) :=
     { Params := Unit
       Admissible := fun _ => True
       nonempty := ⟨(), trivial⟩
       solver := fun _ => solver0
       within := fun _ _ => hSolverMem }
-  let constituents : UncomposedConstituents iface := compConstituents two
+  let constituents : UncomposedConstituents iface := compConstituents two isHit
   let naiveWiring : SoundNaiveWiring iface (fun a => MemoryWithin a 2) constituents :=
-    compNaiveWiring two
+    compNaiveWiring two isHit
   let candidate : SeededAgent Unit iface :=
     { agent := fun _ => twoBitSwitchLearner two isHit }
   let spec : ExpectedRegretSpec Unit iface (twoPhaseSwitchClass quiet hit) :=
@@ -830,44 +862,48 @@ theorem inhabited_expectedRegret_compositional {iface : Interface}
       beatsUnionRivalMixture := fun _ rivalDist rival hMix =>
         twoPhase_expectedRegret_not_meets_zero_of_detFail quiet hit rivalDist rival fun seed hs =>
           twoPhase_activeRival_detFail quiet hit (hMix seed hs)
-            (fun _ _ => ⟨true, compConstituents_fail_true two quiet hit false⟩)
-            (fun _ c => ⟨true, compConstituents_fail_true two quiet hit c⟩)
+            (fun _ _ => twoPhaseHitTask_freezes_fails quiet hit solver0
+              (hSolverFree.freezesOnClass (twoPhaseSwitchClass quiet hit) 2))
+            (fun _ c => ⟨false, compConstituents_fail_false two quiet hit isHit quietFalse c⟩)
             (fun _ p _ => twoPhaseHitTask_freezes_fails quiet hit (naiveWiring.wired p)
-              ((compNaiveWiring_experienceFree two p).freezesOnClass
+              ((compNaiveWiring_experienceFree two isHit p).freezesOnClass
                 (twoPhaseSwitchClass quiet hit) 2))
             (fun _ r hProd => twoPhaseHitTask_freezes_fails quiet hit r
-              ((hProd.experienceFree (compConstituents_experienceFree two)).freezesOnClass
+              ((hProd.experienceFree (compConstituents_memInvariant two isHit)).freezesOnClass
                 (twoPhaseSwitchClass quiet hit) 2))
-      constituentsDistinct := fun _ => compConstituents_distinct two quiet hit 6
-      naiveWiringCovers := fun _ => compNaiveWiring_covers two quiet hit 6 (by decide)
+      constituentsDistinct := fun _ =>
+        compConstituents_distinct two quiet hit isHit quietFalse hitTrue 6 (by decide)
+      naiveWiringCovers := fun _ =>
+        compNaiveWiring_covers two quiet hit isHit quietFalse hitTrue 6 (by decide)
       nonDecomposable := fun _ hDecomp => by
-        obtain ⟨_, rivalDist, cover, hMix, hLe⟩ := hDecomp true
+        obtain ⟨_, rivalDist, cover, hMix, hLe⟩ := hDecomp false
         have hBound := hLe 6 le_rfl
         have hOneLe : (1 : ℚ) ≤ 0 := by
           calc (1 : ℚ) = rivalDist.expect (fun _ => 1) := (rivalDist.expect_const 1).symm
-            _ ≤ rivalDist.expect (fun s => (spec.upTo 6).regret true 6
-                  (traceOf (twoPhaseSwitchWorld quiet hit true) (cover.agent s) (0, false))) := by
+            _ ≤ rivalDist.expect (fun s => (spec.upTo 6).regret false 6
+                  (traceOf (twoPhaseSwitchWorld quiet hit false) (cover.agent s) (0, false))) := by
                 refine rivalDist.expect_mono fun s hs => ?_
                 obtain ⟨c, hEq⟩ := hMix s hs
-                have hFail := compConstituents_fail_true two quiet hit c
-                have hFalse : (Kernel.stateAt (twoPhaseSwitchWorld quiet hit true)
+                have hFail := compConstituents_fail_false two quiet hit isHit quietFalse c
+                have hFalse : (Kernel.stateAt (twoPhaseSwitchWorld quiet hit false)
                     (cover.agent s) (0, false) 5).2 = false := by
                   rw [hEq]
-                  cases hVal : (Kernel.stateAt (twoPhaseSwitchWorld quiet hit true)
-                      ((compConstituents two).agent c) (0, false) 5).2
+                  cases hVal : (Kernel.stateAt (twoPhaseSwitchWorld quiet hit false)
+                      ((compConstituents two isHit).agent c) (0, false) 5).2
                   · rfl
                   · exact False.elim (hFail hVal)
                 simp [spec, twoPhaseRegretSpec, ExpectedRegretSpec.upTo, traceOf, hFalse]
             _ ≤ 0 := by simpa [spec, twoPhaseRegretSpec, ExpectedRegretSpec.upTo] using hBound
         exact not_lt_of_ge hOneLe zero_lt_one
       nonFactorized := fun _ _ rivalDist ⟨split⟩ => by
-        have hFree := split.parallelProduct_experienceFree (compConstituents_experienceFree two)
+        have hFree :=
+          split.parallelProduct_experienceFree (compConstituents_experienceFree two isHit)
         exact twoPhase_expectedRegret_not_meets_zero_of_detFail quiet hit rivalDist
           split.parallelProduct
           (fun seed hs => twoPhaseHitTask_freezes_fails quiet hit (split.parallelProduct.agent seed)
             ((hFree seed hs).freezesOnClass (twoPhaseSwitchClass quiet hit) 2))
           split.parallelProduct_meets },
-    compConstituents_traces_ne two quiet hit⟩
+    compConstituents_traces_ne two quiet hit isHit quietFalse hitTrue⟩
 
 theorem twoPhase_fairCoin_meets_threeQuarters {iface : Interface}
     (two : 2 ≤ iface.actions.word.toNat) (quiet hit : Percept iface) (horizon : ℕ) :
@@ -904,8 +940,7 @@ theorem twoPhase_fairCoin_meets_threeQuarters {iface : Interface}
   refine ⟨hFree, hExp, ?_⟩
   rw [meetsExpectedRegret_upTo_iff]
   intro secret h _ _
-  change uniformBoolDist.expect (fun b => spec.regret secret h
-    (traceOf (twoPhaseSwitchWorld quiet hit secret) (fairCoin.agent b) (0, false))) ≤ (3 : ℚ) / 4
+  dsimp only [ExpectedRegretSpec.upTo, ExpectedRegretSpec.withDist]
   rw [hExp secret h]
   exact half_le_three_quarters
 
@@ -1008,7 +1043,8 @@ theorem uniformBoolDist_halfFailure_rejected_at_quarter {iface : Interface}
       twoPhaseSwitchWorld, halfFail, constActionAgent, bitAct]
   have hBadT : ¬ (twoPhaseHitTask quiet hit).Goal true
       (traceOf (twoPhaseSwitchWorld quiet hit true) (halfFail.agent true) (0, false)) := by
-    simpa [halfFail, compConstituents] using compConstituents_fail_true two quiet hit false
+    simp [twoPhaseHitTask, traceOf, Kernel.stateAt, Kernel.loop, Kernel.interact,
+      twoPhaseSwitchWorld, halfFail, constActionAgent, bitAct]
   refine ⟨specHalf, specQuarter, halfFail, rfl, rfl, rfl, rfl, ?_, ?_⟩
   · intro idx
     cases idx
@@ -1062,13 +1098,8 @@ theorem uniformBoolDist_expectedRegret_refutes_min {iface : Interface}
       twoBitSwitchLearner, bitAct, quietFalse, hitTrue]
   have hBadT : (Kernel.stateAt (twoPhaseSwitchWorld quiet hit true)
       (halfFail.agent true) (0, false) 5).2 = false := by
-    have hFail : ¬ (twoPhaseHitTask quiet hit).Goal true
-        (traceOf (twoPhaseSwitchWorld quiet hit true) (halfFail.agent true) (0, false)) := by
-      simpa [halfFail, compConstituents] using compConstituents_fail_true two quiet hit false
-    cases hVal : (Kernel.stateAt (twoPhaseSwitchWorld quiet hit true)
-        (halfFail.agent true) (0, false) 5).2
-    · rfl
-    · exact False.elim (hFail hVal)
+    simp [Kernel.stateAt, Kernel.loop, Kernel.interact, twoPhaseSwitchWorld, halfFail,
+      constActionAgent, bitAct]
   have hExp : spec.dist.expect (fun s => spec.regret true 6
       (traceOf (twoPhaseSwitchWorld quiet hit true) (halfFail.agent s) (0, false))) = 1 := by
     change uniformBoolDist.expect (fun s => spec.regret true 6
@@ -1402,6 +1433,7 @@ theorem unionRivalMix_refuted_by_expectedRegret {iface : Interface}
     have h0 := hMet (Sum.inl ⟨0, by decide⟩) 4 le_rfl le_rfl
     have h1 := hMet (Sum.inl ⟨1, by decide⟩) 4 le_rfl le_rfl
     have h2 := hMet (Sum.inl ⟨2, by decide⟩) 4 le_rfl le_rfl
+    dsimp only [ExpectedRegretSpec.upTo, ExpectedRegretSpec.withDist, spec, traceOf] at h0 h1 h2
     have hSumGe : (2 : ℚ) ≤
         rivalDist.expect (fun s =>
           if (Kernel.stateAt (unionMixWorld quiet hit cues (Sum.inl ⟨0, by decide⟩))
@@ -1425,6 +1457,7 @@ theorem unionRivalMix_refuted_by_expectedRegret {iface : Interface}
     have h0 := hMet (Sum.inr ⟨0, by decide⟩) 4 le_rfl le_rfl
     have h1 := hMet (Sum.inr ⟨1, by decide⟩) 4 le_rfl le_rfl
     have h2 := hMet (Sum.inr ⟨2, by decide⟩) 4 le_rfl le_rfl
+    dsimp only [ExpectedRegretSpec.upTo, ExpectedRegretSpec.withDist, spec, traceOf] at h0 h1 h2
     have hSumGe : (2 : ℚ) ≤
         rivalDist.expect (fun s =>
           if (Kernel.stateAt (unionMixWorld quiet hit cues (Sum.inr ⟨0, by decide⟩))
@@ -2543,7 +2576,25 @@ theorem naiveWiring_bypasses_refuted {iface : Interface} (two : 2 ≤ iface.acti
   let solver1 : Kernel.Agent iface := constActionAgent two true
   have hSolverMem : MemoryWithin solver0 2 :=
     ⟨⟨fun _ => ⟨0, by decide⟩, fun _ _ _ => rfl⟩⟩
-  let constWiring : SoundNaiveWiring iface (fun a => MemoryWithin a 2) (compConstituents two) :=
+  have hSolver1Mem : MemoryWithin solver1 2 :=
+    ⟨⟨fun _ => ⟨0, by decide⟩, fun _ _ _ => rfl⟩⟩
+  let constituents : UncomposedConstituents iface :=
+    { ConstituentId := Bool
+      agent b := if b then solver1 else solver0 }
+  let goodWiring : SoundNaiveWiring iface (fun a => MemoryWithin a 2) constituents :=
+    { Params := Unit
+      Admissible := fun _ => True
+      nonempty := ⟨(), trivial⟩
+      members := fun _ => [false, true]
+      wire := fun _ f =>
+        pairToggleWiring (f false (List.Mem.head _)) (f true (List.Mem.tail _ (List.Mem.head _)))
+      within := fun _ _ => by
+        refine ⟨⟨fun (m : Bool × Unit × Unit) => ⟨if m.1 then 1 else 0, by cases m.1 <;> decide⟩,
+          ?_⟩⟩
+        rintro ⟨b1, ⟨⟩, ⟨⟩⟩ ⟨b2, ⟨⟩, ⟨⟩⟩ hEq
+        have hVal := congrArg Fin.val hEq
+        cases b1 <;> cases b2 <;> first | rfl | simp at hVal }
+  let constWiring : SoundNaiveWiring iface (fun a => MemoryWithin a 2) constituents :=
     { Params := Unit
       Admissible := fun _ => True
       nonempty := ⟨(), trivial⟩
@@ -2551,28 +2602,28 @@ theorem naiveWiring_bypasses_refuted {iface : Interface} (two : 2 ≤ iface.acti
       wire := fun _ _ => solver0
       within := fun _ _ => hSolverMem }
   let ignoreSecondWiring :
-      SoundNaiveWiring iface (fun a => MemoryWithin a 2) (compConstituents two) :=
+      SoundNaiveWiring iface (fun a => MemoryWithin a 2) constituents :=
     { Params := Unit
       Admissible := fun _ => True
       nonempty := ⟨(), trivial⟩
       members := fun _ => [false, true]
       wire := fun _ f => f false (List.Mem.head _)
       within := fun _ _ => hSolverMem }
-  let snifferWiring : SoundNaiveWiring iface (fun a => MemoryWithin a 2) (compConstituents two) :=
+  let snifferWiring : SoundNaiveWiring iface (fun a => MemoryWithin a 2) constituents :=
     { Params := Unit
       Admissible := fun _ => True
       nonempty := ⟨(), trivial⟩
       members := fun _ => [false, true]
       wire := fun _ f =>
         letI := Classical.propDecidable
-        if f false (List.Mem.head _) = (compConstituents two).agent false ∧
-           f true (List.Mem.tail _ (List.Mem.head _)) = (compConstituents two).agent true
+        if f false (List.Mem.head _) = constituents.agent false ∧
+           f true (List.Mem.tail _ (List.Mem.head _)) = constituents.agent true
         then solver0 else solver1
       within := fun _ _ => by
         let := Classical.propDecidable
         change MemoryWithin
-          (if (compConstituents two).agent false = (compConstituents two).agent false ∧
-              (compConstituents two).agent true = (compConstituents two).agent true
+          (if constituents.agent false = constituents.agent false ∧
+              constituents.agent true = constituents.agent true
            then solver0 else solver1) 2
         simp [hSolverMem] }
   let dupConstituents : UncomposedConstituents iface :=
@@ -2591,6 +2642,43 @@ theorem naiveWiring_bypasses_refuted {iface : Interface} (two : 2 ≤ iface.acti
         rintro ⟨b1, ⟨⟩, ⟨⟩⟩ ⟨b2, ⟨⟩, ⟨⟩⟩ hEq
         have hVal := congrArg Fin.val hEq
         cases b1 <;> cases b2 <;> first | rfl | simp at hVal }
+  have hGoodCovers : NaiveWiringCoversDistinct (twoPhaseSwitchClass quiet hit) 6 goodWiring := by
+    have hDiff0 : Kernel.actionAt (twoPhaseSwitchWorld quiet hit true)
+        (constituents.agent false) (0, false) 0 ≠
+      Kernel.actionAt (twoPhaseSwitchWorld quiet hit true)
+        (constituents.agent true) (0, false) 0 := by
+      intro hEq
+      have hVal := congrArg Fin.val hEq
+      simp [constituents, solver0, solver1, Kernel.actionAt, Kernel.memoryAt, Kernel.perceptAt,
+        Kernel.stateAt, Kernel.loop, constActionAgent, bitAct] at hVal
+    refine ⟨(), trivial,
+      fun f g hEq => pairToggleWiring_response_congr (hEq false (List.Mem.head _))
+        (hEq true (List.Mem.tail _ (List.Mem.head _))),
+      false, List.Mem.head _, true, List.Mem.tail _ (List.Mem.head _), Bool.noConfusion,
+      ⟨true, 0, Nat.zero_le 6, Or.inr hDiff0⟩, ?_, ?_⟩
+    · refine ⟨solver1, hSolver1Mem, true, 0, Nat.zero_le 6, Or.inr ?_⟩
+      intro hEq
+      have hSubF := substConstituent_self (constituents := constituents) [false, true] false
+        solver1 (List.Mem.head _)
+      have hSubT := substConstituent_ne (constituents := constituents) [false, true]
+        (by decide : true ≠ false) solver1 (List.Mem.tail _ (List.Mem.head _))
+      dsimp only [goodWiring, SoundNaiveWiring.wired] at hEq
+      rw [hSubF, hSubT] at hEq
+      have hVal := congrArg Fin.val hEq
+      simp [pairToggleWiring, constituents, solver0, solver1, Kernel.actionAt, Kernel.memoryAt,
+        Kernel.perceptAt, Kernel.stateAt, Kernel.loop, constActionAgent, bitAct] at hVal
+    · refine ⟨solver0, hSolverMem, true, 1, by decide, Or.inr ?_⟩
+      intro hEq
+      have hSubF := substConstituent_ne (constituents := constituents) [false, true]
+        (by decide : false ≠ true) solver0 (List.Mem.head _)
+      have hSubT := substConstituent_self (constituents := constituents) [false, true] true
+        solver0 (List.Mem.tail _ (List.Mem.head _))
+      dsimp only [goodWiring, SoundNaiveWiring.wired] at hEq
+      rw [hSubF, hSubT] at hEq
+      have hVal := congrArg Fin.val hEq
+      simp [pairToggleWiring, constituents, solver0, solver1, Kernel.actionAt, Kernel.memoryAt,
+        Kernel.perceptAt, Kernel.stateAt, Kernel.loop, Kernel.interact, constActionAgent,
+        bitAct] at hVal
   have hNoConst : ¬ NaiveWiringCoversDistinct (twoPhaseSwitchClass quiet hit) 6 constWiring := by
     rintro ⟨_, _, _, _, _, _, _, _, _, ⟨_, _, _, _, _, hNe | hNe⟩, _⟩ <;> exact hNe rfl
   have hNoIgnore :
@@ -2603,9 +2691,9 @@ theorem naiveWiring_bypasses_refuted {iface : Interface} (two : 2 ≤ iface.acti
       rcases hDep2 with ⟨alt, _, idx, t, _, hDiff⟩
       have hEqAgent :
           ignoreSecondWiring.wire ()
-              (substConstituent (constituents := compConstituents two) [false, true] true alt) =
+              (substConstituent (constituents := constituents) [false, true] true alt) =
             ignoreSecondWiring.wired () :=
-        substConstituent_ne (constituents := compConstituents two) [false, true]
+        substConstituent_ne (constituents := constituents) [false, true]
           Bool.noConfusion alt (List.Mem.head _)
       rw [hEqAgent] at hDiff
       rcases hDiff with hNe' | hNe' <;> exact hNe' rfl
@@ -2614,9 +2702,9 @@ theorem naiveWiring_bypasses_refuted {iface : Interface} (two : 2 ≤ iface.acti
       rcases hDep1 with ⟨alt, _, idx, t, _, hDiff⟩
       have hEqAgent :
           ignoreSecondWiring.wire ()
-              (substConstituent (constituents := compConstituents two) [false, true] true alt) =
+              (substConstituent (constituents := constituents) [false, true] true alt) =
             ignoreSecondWiring.wired () :=
-        substConstituent_ne (constituents := compConstituents two) [false, true]
+        substConstituent_ne (constituents := constituents) [false, true]
           Bool.noConfusion alt (List.Mem.head _)
       rw [hEqAgent] at hDiff
       rcases hDiff with hNe' | hNe' <;> exact hNe' rfl
@@ -2627,50 +2715,50 @@ theorem naiveWiring_bypasses_refuted {iface : Interface} (two : 2 ≤ iface.acti
       { Memory := Bool
         initial := false
         act _ _ := (bitAct two false, false) }
-    have hDupNe : solver0Dup ≠ (compConstituents two).agent false := fun hEq => by
+    have hDupNe : solver0Dup ≠ constituents.agent false := fun hEq => by
       have hMem : Bool = Unit := congrArg Kernel.Agent.Memory hEq
-      have hSub : Subsingleton Bool := hMem.symm ▸ inferInstanceAs (Subsingleton Unit)
+      have hSub : Subsingleton Bool := Eq.mp (congrArg Subsingleton hMem.symm) ⟨fun _ _ => rfl⟩
       exact Bool.noConfusion (hSub.elim false true)
-    have hRespEq := hExt (fun c _ => (compConstituents two).agent c)
-      (substConstituent (constituents := compConstituents two) [false, true] false solver0Dup)
+    have hRespEq := hExt (fun c _ => constituents.agent c)
+      (substConstituent (constituents := constituents) [false, true] false solver0Dup)
       (fun c hc => by
         cases c
         · have hSubF :
-              substConstituent (constituents := compConstituents two) [false, true] false
+              substConstituent (constituents := constituents) [false, true] false
                 solver0Dup false hc = solver0Dup :=
-            substConstituent_self (constituents := compConstituents two) [false, true] false
+            substConstituent_self (constituents := constituents) [false, true] false
               solver0Dup hc
           rw [hSubF]
           intro _ _
           rfl
         · have hSubT :
-              substConstituent (constituents := compConstituents two) [false, true] false
-                solver0Dup true hc = (compConstituents two).agent true :=
-            substConstituent_ne (constituents := compConstituents two) [false, true]
+              substConstituent (constituents := constituents) [false, true] false
+                solver0Dup true hc = constituents.agent true :=
+            substConstituent_ne (constituents := constituents) [false, true]
               Bool.noConfusion solver0Dup hc
           rw [hSubT]
           intro _ _
           rfl)
       (fun _ => quiet) 0
-    have hW1 : snifferWiring.wire () (fun c _ => (compConstituents two).agent c) = solver0 := by
+    have hW1 : snifferWiring.wire () (fun c _ => constituents.agent c) = solver0 := by
       let := Classical.propDecidable
-      change (if (compConstituents two).agent false = (compConstituents two).agent false ∧
-          (compConstituents two).agent true = (compConstituents two).agent true
+      change (if constituents.agent false = constituents.agent false ∧
+          constituents.agent true = constituents.agent true
         then solver0 else solver1) = solver0
       simp
     have hW2 : snifferWiring.wire ()
-        (substConstituent (constituents := compConstituents two) [false, true] false solver0Dup) =
+        (substConstituent (constituents := constituents) [false, true] false solver0Dup) =
         solver1 := by
       let := Classical.propDecidable
       have hSubF :
-          substConstituent (constituents := compConstituents two) [false, true] false
+          substConstituent (constituents := constituents) [false, true] false
             solver0Dup false (List.Mem.head _) = solver0Dup :=
-        substConstituent_self (constituents := compConstituents two) [false, true] false
+        substConstituent_self (constituents := constituents) [false, true] false
           solver0Dup (List.Mem.head _)
-      change (if substConstituent (constituents := compConstituents two) [false, true] false
-            solver0Dup false (List.Mem.head _) = (compConstituents two).agent false ∧
-          substConstituent (constituents := compConstituents two) [false, true] false
-            solver0Dup true (List.Mem.tail _ (List.Mem.head _)) = (compConstituents two).agent true
+      change (if substConstituent (constituents := constituents) [false, true] false
+            solver0Dup false (List.Mem.head _) = constituents.agent false ∧
+          substConstituent (constituents := constituents) [false, true] false
+            solver0Dup true (List.Mem.tail _ (List.Mem.head _)) = constituents.agent true
         then solver0 else solver1) = solver1
       rw [hSubF]
       simp [hDupNe]
@@ -2679,9 +2767,9 @@ theorem naiveWiring_bypasses_refuted {iface : Interface} (two : 2 ≤ iface.acti
     simp [solver0, solver1, Kernel.response, Kernel.driven, constActionAgent, bitAct] at hVal
   have hNoDup : ¬ NaiveWiringCoversDistinct (twoPhaseSwitchClass quiet hit) 6 dupWiring := by
     rintro ⟨_, _, _, _, _, _, _, _, ⟨_, _, _, hNe | hNe⟩, _, _⟩ <;> exact hNe rfl
-  exact ⟨compConstituents two, compNaiveWiring two, constWiring, ignoreSecondWiring, snifferWiring,
+  exact ⟨constituents, goodWiring, constWiring, ignoreSecondWiring, snifferWiring,
     dupConstituents, dupWiring,
-    compNaiveWiring_covers two quiet hit 6 (by decide),
+    hGoodCovers,
     hNoConst, hNoIgnore, hNoSniffer, hNoDup,
     fun _ _ res => hNoConst (res.naiveWiringCovers rfl),
     fun _ _ res => hNoIgnore (res.naiveWiringCovers rfl),
@@ -2836,11 +2924,11 @@ theorem uncoupledRouter_clocked_and_perceptMux_refuted {iface : Interface}
   let clockedWiring : Kernel.Agent iface := pairToggleWiring evenLearner oddLearner
   let clockedRouter : Kernel.Agent iface :=
     uncoupledConstituentRouterK (fun j => constituents.agent (member2 j))
-      (fun _ => Kernel.Act iface) (fun _ a => a) (fun _ _ => true)
+      (fun _ => Kernel.Act iface) (fun _ a => a) (fun _ _ _ => true)
       (fun step _ acts => if step % 2 = 0 then acts 0 else acts 1)
   let perceptMux : Kernel.Agent iface :=
     uncoupledConstituentRouterK (fun j => constituents.agent (member2 j))
-      (fun _ => Kernel.Act iface) (fun _ a => a) (fun _ _ => true)
+      (fun _ => Kernel.Act iface) (fun _ a => a) (fun _ _ _ => true)
       (fun _ p acts => if isHit p then acts 1 else acts 0)
   have hClockedRouterLoop : ∀ (ab : Bool × Bool) (t : ℕ),
       Kernel.loop (clockedWorld ab) clockedRouter 0 t =
@@ -3144,10 +3232,10 @@ theorem uncoupledRouter_clocked_and_perceptMux_refuted {iface : Interface}
           muxPercept, quietFalse]
     exact hBitNe (h5.symm.trans (hEqAct.symm.trans h4))
   have hClockedIsRouter : IsConstituentUncoupledRouter constituents clockedRouter :=
-    ⟨2, member2, fun _ => Kernel.Act iface, fun _ a => a, fun _ _ => true,
+    ⟨2, member2, fun _ => Kernel.Act iface, fun _ a => a, fun _ _ _ => true,
       fun step _ acts => if step % 2 = 0 then acts 0 else acts 1, rfl⟩
   have hMuxIsRouter : IsConstituentUncoupledRouter constituents perceptMux :=
-    ⟨2, member2, fun _ => Kernel.Act iface, fun _ a => a, fun _ _ => true,
+    ⟨2, member2, fun _ => Kernel.Act iface, fun _ a => a, fun _ _ _ => true,
       fun _ p acts => if isHit p then acts 1 else acts 0, rfl⟩
   exact ⟨constituents, clockedTask, muxTask, clockedWiring, clockedRouter, perceptMux,
     (by decide : 2 ≤ 6), (by decide : 2 ≤ 6),
@@ -3159,6 +3247,107 @@ theorem uncoupledRouter_clocked_and_perceptMux_refuted {iface : Interface}
     fun _ _ _ _ _ _ _ res => by
       obtain ⟨idx, hFail⟩ := res.beatsUncoupledRouter rfl perceptMux hMuxIsRouter
       exact hFail (hMuxMeets () idx)⟩
+
+private def oneShotFlipAgent {iface : Interface} (two : 2 ≤ iface.actions.word.toNat) :
+    Kernel.Agent iface where
+  Memory := Bool
+  initial := true
+  act m _ := (bitAct two m, false)
+
+theorem uncoupledRouter_selectedOnly_pausing_refuted {iface : Interface}
+    (two : 2 ≤ iface.actions.word.toNat) (quiet hit : Percept iface)
+    (isHit : Percept iface → Bool)
+    (quietFalse : isHit quiet = false) (hitTrue : isHit hit = true) :
+    ∃ (constituents : UncomposedConstituents iface) (router : Kernel.Agent iface),
+      (∀ c, IsExperienceFree (constituents.agent c)) ∧
+      DeterministicMeets (twoPhaseHitTask quiet hit) ⟨fun _ : Unit => router⟩ ∧
+      IsConstituentUncoupledRouter constituents router ∧
+      ¬ IsExperienceFree router ∧
+      NonDecomposableOver (twoPhaseHitTask quiet hit) constituents ∧
+      (∀ r, IsConstituentParallelProduct constituents r →
+        DeterministicFails (twoPhaseHitTask quiet hit) r) ∧
+      (∀ (k : ℕ) (member : Fin k → constituents.ConstituentId)
+          (ActChan : Fin k → Type) (actProj : (j : Fin k) → Kernel.Act iface → ActChan j)
+          (clockedGate : Fin k → ℕ → Bool)
+          (combine : ℕ → Percept iface → ((j : Fin k) → ActChan j) → Kernel.Act iface),
+        DeterministicFails (twoPhaseHitTask quiet hit)
+          (uncoupledConstituentRouterK (fun j => constituents.agent (member j))
+            ActChan actProj (fun j step _ => clockedGate j step) combine)) ∧
+      (∀ (Within : Kernel.Agent iface → Prop) (cutoff freezeWindow : ℕ)
+          (requirePerceiving : Bool) (publicSolvers : PublicSolverClass iface Within)
+          (naiveWiring : SoundNaiveWiring iface Within constituents)
+          (candidate : SeededAgent Unit iface),
+        ¬ Result .compositional (twoPhaseHitTask quiet hit) Within cutoff freezeWindow
+          requirePerceiving publicSolvers constituents naiveWiring candidate) := by
+  let constituents : UncomposedConstituents iface :=
+    { ConstituentId := Bool
+      agent b := if b then oneShotFlipAgent two else constActionAgent two false }
+  have hConstFree : ∀ c, IsExperienceFree (constituents.agent c) := by
+    intro c
+    cases c
+    · exact ⟨id, fun _ _ => rfl⟩
+    · exact ⟨fun _ => false, fun _ _ => rfl⟩
+  let member2 : Fin 2 → constituents.ConstituentId := fun j => decide (j.val = 1)
+  let route : ℕ → Percept iface → Fin 2 := fun step p =>
+    if (step = 3 ∧ isHit p) ∨ step = 4 then ⟨1, by decide⟩ else ⟨0, by decide⟩
+  let router : Kernel.Agent iface :=
+    selectedOnlyConstituentRouterK (fun j => constituents.agent (member2 j)) route
+  have hIsRouter : IsConstituentUncoupledRouter constituents router :=
+    selectedOnlyConstituentRouterK_isUncoupledRouter constituents member2 route
+  have hMeets : DeterministicMeets (twoPhaseHitTask quiet hit) ⟨fun _ : Unit => router⟩ := by
+    intro _ secret
+    cases secret <;>
+      simp [twoPhaseHitTask, traceOf, Kernel.stateAt, Kernel.loop, Kernel.interact,
+        twoPhaseSwitchClass, twoPhaseSwitchWorld, router, selectedOnlyConstituentRouterK,
+        uncoupledConstituentRouterK, route, constituents, member2, constActionAgent,
+        oneShotFlipAgent, bitAct, quietFalse, hitTrue]
+  have hNotFree : ¬ IsExperienceFree router := fun hFree => by
+    obtain ⟨idx, hFail⟩ := twoPhaseHitTask_freezes_fails quiet hit router
+      (hFree.freezesOnClass (twoPhaseSwitchClass quiet hit) 2)
+    exact hFail (hMeets () idx)
+  have hClockedFail : ∀ (k : ℕ) (member : Fin k → constituents.ConstituentId)
+      (ActChan : Fin k → Type) (actProj : (j : Fin k) → Kernel.Act iface → ActChan j)
+      (clockedGate : Fin k → ℕ → Bool)
+      (combine : ℕ → Percept iface → ((j : Fin k) → ActChan j) → Kernel.Act iface),
+      DeterministicFails (twoPhaseHitTask quiet hit)
+        (uncoupledConstituentRouterK (fun j => constituents.agent (member j))
+          ActChan actProj (fun j step _ => clockedGate j step) combine) :=
+    fun k member ActChan actProj clockedGate combine =>
+      twoPhaseHitTask_freezes_fails quiet hit _
+        ((uncoupledConstituentRouterK_clocked_experienceFree
+          (fun j => constituents.agent (member j)) ActChan actProj clockedGate combine
+          (fun j => hConstFree (member j))).freezesOnClass (twoPhaseSwitchClass quiet hit) 2)
+  have hParFail : ∀ r, IsConstituentParallelProduct constituents r →
+      DeterministicFails (twoPhaseHitTask quiet hit) r := by
+    intro r hPar
+    obtain ⟨k, member, ActChan, actProj, combine, rfl⟩ := hPar
+    obtain ⟨idx, hFail⟩ :=
+      hClockedFail k member ActChan actProj (fun _ _ => true) (fun _ _ acts => combine acts)
+    refine ⟨idx, fun hMet => hFail ?_⟩
+    rw [uncoupledConstituentRouterK_alwaysOn_trace_eq]
+    exact hMet
+  have hNonDecomp : NonDecomposableOver (twoPhaseHitTask quiet hit) constituents := by
+    rintro ⟨cover, hCover⟩
+    obtain ⟨idx, hFail⟩ := twoPhaseHitTask_freezes_fails quiet hit (constituents.agent (cover true))
+      ((hConstFree (cover true)).freezesOnClass (twoPhaseSwitchClass quiet hit) 2)
+    cases idx
+    · cases hC : cover false
+      · have hF := hCover true
+        have hS4 := (twoPhaseSwitch_state_even quiet hit true (constituents.agent (cover true))).2
+        cases hCT : cover true <;>
+          simp [twoPhaseHitTask, traceOf, Kernel.stateAt, Kernel.loop, Kernel.interact,
+            twoPhaseSwitchClass, twoPhaseSwitchWorld, constituents, constActionAgent,
+            oneShotFlipAgent, bitAct, hCT] at hF
+      · have hF := hCover true
+        cases hCT : cover true <;>
+          simp [twoPhaseHitTask, traceOf, Kernel.stateAt, Kernel.loop, Kernel.interact,
+            twoPhaseSwitchClass, twoPhaseSwitchWorld, constituents, constActionAgent,
+            oneShotFlipAgent, bitAct, hCT] at hF
+    · exact hFail (hCover true)
+  exact ⟨constituents, router, hConstFree, hMeets, hIsRouter, hNotFree, hNonDecomp, hParFail,
+    hClockedFail, fun _ _ _ _ _ _ _ res => by
+      obtain ⟨idx, hFail⟩ := res.beatsUncoupledRouter rfl router hIsRouter
+      exact hFail (hMeets () idx)⟩
 
 private def pacTrapLen (δ : ℚ) : ℕ :=
   Nat.log 2 δ.den + 1
@@ -3362,6 +3551,14 @@ private theorem pacTrapLearner_trapState {iface : Interface} (two : 2 ≤ iface.
     · intro hAll
       exact ⟨fun j hj => hAll j (by omega), hAll t (Nat.lt_succ_self t)⟩
 
+private theorem pacTrapLearner_act_readout {iface : Interface} (two : 2 ≤ iface.actions.word.toNat)
+    (isHit : Percept iface → Bool) (k : ℕ) (seed : Fin (2 ^ k)) (seen : Bool)
+    (p : Percept iface) :
+    ((pacTrapLearner two isHit k seed).act (⟨k + 3, by omega⟩, seen) p).1 = bitAct two seen := by
+  dsimp only [pacTrapLearner]
+  have hNotLt : ¬ k + 3 < k := by omega
+  rw [ite_eq_right hNotLt, ite_eq_left rfl]
+
 theorem inhabited_pacHighProb_growingHorizon {iface : Interface}
     (two : 2 ≤ iface.actions.word.toNat) (quiet hit : Percept iface)
     (isHit : Percept iface → Bool)
@@ -3474,15 +3671,12 @@ theorem inhabited_pacHighProb_growingHorizon {iface : Interface}
     intro δ s idx
     have hMem := pacTrapLearner_mem two quiet hit isHit quietFalse hitTrue
       (pacTrapLen δ) s idx (pacTrapLen δ + 3) le_rfl
-    change ((pacTrapLearner two isHit (pacTrapLen δ) s).act
-      (Kernel.memoryAt (pacTrapWorld two quiet hit idx)
-        (pacTrapLearner two isHit (pacTrapLen δ) s) (0, true) (pacTrapLen δ + 3))
-      (Kernel.perceptAt (pacTrapWorld two quiet hit idx)
-        (pacTrapLearner two isHit (pacTrapLen δ) s) (0, true) (pacTrapLen δ + 3))).1 = _
+    dsimp only [traceOf, Kernel.actionAt, candidate]
     rw [hMem]
-    have hNotLt : ¬ pacTrapLen δ + 3 < pacTrapLen δ := by omega
     have hGt : pacTrapLen δ + 1 < pacTrapLen δ + 3 := by omega
-    simp [pacTrapLearner, hNotLt, hGt]
+    rw [ite_eq_left hGt]
+    exact pacTrapLearner_act_readout two isHit (pacTrapLen δ) s
+      (decide (idx.1 = some (pacTrapLen δ + 1))) _
   have hCandFailIff : ∀ (δ : ℚ) (idx : Option ℕ × ℕ) (s : Seed δ),
       ¬ Goal δ idx (traceOf (pacTrapWorld two quiet hit idx) ((candidate δ).agent s) (0, true)) ↔
         s = ⟨idx.2 % 2 ^ pacTrapLen δ, Nat.mod_lt _ (Nat.two_pow_pos _)⟩ := by

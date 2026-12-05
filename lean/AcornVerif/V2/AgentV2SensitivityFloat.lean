@@ -2099,9 +2099,9 @@ theorem step_exists_projection {maxTokens maxScalars signalCount : Nat}
           behaviorProb := sel.1.behaviorProb.value }).1 ∧
       out.2.1.prevStep =
         some ⟨fwd.rtuFeatsFinite, fwd.zLatent, sel.1.action, sel.1.behaviorProb, tgt,
-          v2OptionTargetProbs cfg sel.1.action⟩ := by
+          v2OptionTargetProbs cfg mask sel.1.action⟩ := by
   have h := step_uniform_projection_of cfg state obs reward mask signals
-    _ rfl _ rfl _ rfl _ rfl _ rfl _ rfl
+    _ rfl _ rfl _ rfl _ rfl _ rfl _ rfl _ rfl
   exact ⟨_, _, h.1, h.2.1, h.2.2.2.1, h.2.2.2.2.2.1⟩
 
 theorem control_ne_of_projections (w : WireInterface) (seed : UInt64)

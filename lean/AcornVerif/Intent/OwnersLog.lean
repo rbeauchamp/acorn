@@ -69070,6 +69070,3280 @@ def ownersLog : OwnersLog := ⟨[
     predicate 1\n\
     | the record, as its revision prints it\n\
     verdict confirmed\n\
+    ",
+  "lean-intent statement 1\n\
+    kind answer\n\
+    project acorn\n\
+    id frame2-restatement-508\n\
+    date 2026-12-05\n\
+    words 1\n\
+    | confirmed amended Frame-2 restatement for #508 (percept-gated .selectedOnly uncoupled constituent pausing, narrowed memory-invariant experienceFree closure, and rulesOutSelectedOnlyRouter) after fresh blind read-back (VERDICT: BLIND_CLEAN)\n\
+    by owner\n\
+    as owner\n\
+    record AcornVerif.Intent.Frame2.frame2\n\
+    revision 3257\n\
+    | # The intent record AcornVerif.Intent.Frame2.frame2\n\
+    | \n\
+    | Each statement is printed exactly: as Lean syntax that Lean elaborates back to the term its kernel checks, binder names and metadata aside, from the root namespace with nothing opened. The plain words after it are written by a model and are trusted, not proved.\n\
+    | \n\
+    | ## Shape\n\
+    | \n\
+    | ### The subject\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Shape.value.{1} AcornVerif.Intent.Frame2.Evaluation\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Nothing of its own: the subject is one Frame-2 evaluation bundling an interface, a scope, a world class, a perception flag, contract-owned constituents, a harness step, and one of the four declared regimes, declared a plain value.\n\
+    | - **Rules out:** Nothing of its own.\n\
+    | - **Still allows:** Any evaluation structure value that meets all ten properties.\n\
+    | - **Freedom O5 leaves:** Two evaluations meeting the record may differ in everything the properties leave open: the interface, world class, scope, regime, budgets, horizon, cutoff, freeze window, constituents, public solvers, naive wiring, and candidate.\n\
+    | \n\
+    | ## Domain hypotheses\n\
+    | \n\
+    | None.\n\
+    | \n\
+    | ## Properties\n\
+    | \n\
+    | ### evaluation runs every agent through the outer closed loop with zero internal store-overwrite hooks\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.OuterClosedLoop\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** For every world in the class, every agent on the interface, every state, and every agent memory, the harness step equals the outer closed-loop step (percept to agent act to world step and agent next memory).\n\
+    | - **Rules out:** Any harness step that tampers with world state, injects actions, or overwrites agent memory through an internal hook.\n\
+    | - **Still allows:** Any outer closed-loop execution over the interface and world class.\n\
+    | - **Freedom O5 leaves:** Nothing about the harness step once the world class and agent are fixed.\n\
+    | \n\
+    | ### every active regime slice has a strictly positive cutoff before its horizon\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => AcornVerif.Intent.Frame2.cutoffBeforeHorizon.match_1.{1} w (fun (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => Prop) (AcornVerif.Intent.Frame2.Evaluation.regime w) (fun (task : AcornVerif.Intent.Frame2.DetTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (@AcornVerif.Intent.Frame2.DetTask.cutoff (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task)) (@LT.lt.{0} Nat instLTNat (@AcornVerif.Intent.Frame2.DetTask.cutoff (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (@AcornVerif.Intent.Frame2.DetTask.horizon (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task))) (fun (slice : AcornVerif.Intent.Frame2.HighProbSlice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (@AcornVerif.Intent.Frame2.HighProbSlice.cutoff (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice)) (@LT.lt.{0} Nat instLTNat (@AcornVerif.Intent.Frame2.HighProbSlice.cutoff (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (@AcornVerif.Intent.Frame2.HighProbSlice.horizon (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice))) (fun (pac : AcornVerif.Intent.Frame2.PacTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => ∀ (δ : Rat), ∀ (hPos : @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) δ), ∀ (hLe : @LE.le.{0} Rat Rat.instLE δ (@AcornVerif.Intent.Frame2.PacTask.maxFailBound (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac)), And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (@AcornVerif.Intent.Frame2.HighProbSlice.cutoff (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (@AcornVerif.Intent.Frame2.PacTask.slice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac δ hPos hLe))) (@LT.lt.{0} Nat instLTNat (@AcornVerif.Intent.Frame2.HighProbSlice.cutoff (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (@AcornVerif.Intent.Frame2.PacTask.slice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac δ hPos hLe)) (@AcornVerif.Intent.Frame2.HighProbSlice.horizon (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (@AcornVerif.Intent.Frame2.PacTask.slice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac δ hPos hLe)))) (fun (task : AcornVerif.Intent.Frame2.RegretTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (@AcornVerif.Intent.Frame2.RegretTask.cutoff (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task)) (And (@LT.lt.{0} Nat instLTNat (@AcornVerif.Intent.Frame2.RegretTask.cutoff (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (@AcornVerif.Intent.Frame2.RegretTask.maxHorizon (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task)) (@LE.le.{0} Nat instLENat (@AcornVerif.Intent.Frame2.RegretTask.minHorizon (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (@AcornVerif.Intent.Frame2.RegretTask.maxHorizon (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Every active regime slice has a strictly positive freeze cutoff strictly less than its horizon, and expected regret additionally has minHorizon at most maxHorizon.\n\
+    | - **Rules out:** Zero cutoff, cutoff at or beyond horizon, or expected regret with minHorizon exceeding maxHorizon.\n\
+    | - **Still allows:** Any strictly positive cutoff before the horizon, and any freeze window including zero.\n\
+    | - **Freedom O5 leaves:** The exact positive cutoff, horizon, and freeze window values.\n\
+    | \n\
+    | ### the declared regime has valid parameters, nonnegative regret where applicable, and prefix-bounded world-consistent goals\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => AcornVerif.Intent.Frame2.cutoffBeforeHorizon.match_1.{1} w (fun (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => Prop) (AcornVerif.Intent.Frame2.Evaluation.regime w) (fun (task : AcornVerif.Intent.Frame2.DetTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => And (Nonempty.{1} (@AcornVerif.Intent.Frame2.DetTask.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task)) (@AcornVerif.Intent.Frame2.GoalWellFormed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (@AcornVerif.Intent.Frame2.DetTask.horizon (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (@AcornVerif.Intent.Frame2.DetTask.Goal (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task))) (fun (slice : AcornVerif.Intent.Frame2.HighProbSlice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (@AcornVerif.Intent.Frame2.HighProbSlice.failBound (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice)) (And (@LT.lt.{0} Rat Rat.instLT (@AcornVerif.Intent.Frame2.HighProbSlice.failBound (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (@AcornVerif.Intent.Frame2.GoalWellFormed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (@AcornVerif.Intent.Frame2.HighProbSlice.horizon (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (@AcornVerif.Intent.Frame2.HighProbSlice.Goal (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice)))) (fun (pac : AcornVerif.Intent.Frame2.PacTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => And (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (@AcornVerif.Intent.Frame2.PacTask.maxFailBound (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac)) (And (@LT.lt.{0} Rat Rat.instLT (@AcornVerif.Intent.Frame2.PacTask.maxFailBound (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))) (∀ (δ : Rat), ∀ (hPos : @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) δ), ∀ (hLe : @LE.le.{0} Rat Rat.instLE δ (@AcornVerif.Intent.Frame2.PacTask.maxFailBound (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac)), And (@Eq.{1} Rat (@AcornVerif.Intent.Frame2.HighProbSlice.failBound (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (@AcornVerif.Intent.Frame2.PacTask.slice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac δ hPos hLe)) δ) (@AcornVerif.Intent.Frame2.GoalWellFormed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (@AcornVerif.Intent.Frame2.HighProbSlice.horizon (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (@AcornVerif.Intent.Frame2.PacTask.slice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac δ hPos hLe)) (@AcornVerif.Intent.Frame2.HighProbSlice.Goal (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (@AcornVerif.Intent.Frame2.PacTask.slice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac δ hPos hLe)))))) (fun (task : AcornVerif.Intent.Frame2.RegretTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => And (∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w)), ∀ (h : Nat), ∀ (tr : Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i)) (AcornVerif.Intent.Frame2.Interface.Act (AcornVerif.Intent.Frame2.Evaluation.iface w))), @LE.le.{0} Rat Rat.instLE (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (@AcornVerif.Intent.Frame2.RegretTask.regret (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task i h tr)) (And (∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w)), ∀ (h : Nat), @LE.le.{0} Nat instLENat (@AcornVerif.Intent.Frame2.RegretTask.minHorizon (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) h → ∀ (tr₁ : Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i)) (AcornVerif.Intent.Frame2.Interface.Act (AcornVerif.Intent.Frame2.Evaluation.iface w))), ∀ (tr₂ : Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i)) (AcornVerif.Intent.Frame2.Interface.Act (AcornVerif.Intent.Frame2.Evaluation.iface w))), (∀ (t : Nat), @LE.le.{0} Nat instLENat t h → @Eq.{1} (Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i)) (AcornVerif.Intent.Frame2.Interface.Act (AcornVerif.Intent.Frame2.Evaluation.iface w))) (tr₁ t) (tr₂ t)) → @Eq.{1} Rat (@AcornVerif.Intent.Frame2.RegretTask.regret (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task i h tr₁) (@AcornVerif.Intent.Frame2.RegretTask.regret (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task i h tr₂)) (∀ (first : @AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w)), ∀ (second : @AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w)), ∀ (hw : @Eq.{2} (AcornVerif.Intent.Frame2.World (AcornVerif.Intent.Frame2.Evaluation.iface w)) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) first) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) second)), @Eq.{1} (@AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) second)) (@Eq.rec.{1, 2} (AcornVerif.Intent.Frame2.World (AcornVerif.Intent.Frame2.Evaluation.iface w)) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) first) (fun (x : AcornVerif.Intent.Frame2.World (AcornVerif.Intent.Frame2.Evaluation.iface w)) => fun (h : @Eq.{2} (AcornVerif.Intent.Frame2.World (AcornVerif.Intent.Frame2.Evaluation.iface w)) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) first) x) => @AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface w) x) (@AcornVerif.Intent.Frame2.WorldClass.start (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) first) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) second) hw) (@AcornVerif.Intent.Frame2.WorldClass.start (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) second) → ∀ (h : Nat), ∀ (tr : Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) first)) (AcornVerif.Intent.Frame2.Interface.Act (AcornVerif.Intent.Frame2.Evaluation.iface w))), @Eq.{1} Rat (@AcornVerif.Intent.Frame2.RegretTask.regret (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task second h (@Eq.rec.{1, 2} (AcornVerif.Intent.Frame2.World (AcornVerif.Intent.Frame2.Evaluation.iface w)) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) first) (fun (x : AcornVerif.Intent.Frame2.World (AcornVerif.Intent.Frame2.Evaluation.iface w)) => fun (x_1 : @Eq.{2} (AcornVerif.Intent.Frame2.World (AcornVerif.Intent.Frame2.Evaluation.iface w)) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) first) x) => Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface w) x) (AcornVerif.Intent.Frame2.Interface.Act (AcornVerif.Intent.Frame2.Evaluation.iface w))) tr (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) second) hw)) (@AcornVerif.Intent.Frame2.RegretTask.regret (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task first h tr))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Deterministic tasks have a nonempty seed type and a prefix-bounded world-consistent goal; high-probability slices have 0 < failBound < 1 and a prefix-bounded world-consistent goal; PAC tasks have 0 < maxFailBound < 1 and, for every 0 < δ ≤ maxFailBound, a slice with failBound = δ and prefix-bounded world-consistent goal; expected-regret tasks have nonnegative, horizon-prefix-determined, world-consistent regret.\n\
+    | - **Rules out:** Empty deterministic seed types, trivial fail bounds outside (0, 1), goals or regrets that look past the horizon or disagree on identical worlds, PAC slices whose failBound differs from δ, or negative regret.\n\
+    | - **Still allows:** Any valid parameters within these bounds in any of the four regimes.\n\
+    | - **Freedom O5 leaves:** The exact seed type, finite seed distribution, goal or regret formula, and tolerance parameters.\n\
+    | \n\
+    | ### for every seed of the declared regime, the candidate fits within the contract's codec memory envelope and per-step work bound\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => AcornVerif.Intent.Frame2.cutoffBeforeHorizon.match_1.{1} w (fun (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => Prop) (AcornVerif.Intent.Frame2.Evaluation.regime w) (fun (task : AcornVerif.Intent.Frame2.DetTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => ∀ (s : @AcornVerif.Intent.Frame2.DetTask.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task), And (@AcornVerif.Intent.Frame2.CodecWithin (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.DetTask.envelope (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (@AcornVerif.Intent.Frame2.Candidate.agent (@AcornVerif.Intent.Frame2.DetTask.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.DetTask.candidate (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) s)) (∀ (m : @AcornVerif.Intent.Frame2.Agent.Memory (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.Candidate.agent (@AcornVerif.Intent.Frame2.DetTask.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.DetTask.candidate (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) s)), ∀ (p : AcornVerif.Intent.Frame2.Percept (AcornVerif.Intent.Frame2.Evaluation.iface w)), @LE.le.{0} Nat instLENat (@AcornVerif.Intent.Frame2.Candidate.stepWork (@AcornVerif.Intent.Frame2.DetTask.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.DetTask.candidate (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) s m p) (AcornVerif.Intent.Frame2.ResourceEnvelope.maxWorkPerStep (@AcornVerif.Intent.Frame2.DetTask.envelope (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task)))) (fun (slice : AcornVerif.Intent.Frame2.HighProbSlice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => ∀ (s : @AcornVerif.Intent.Frame2.HighProbSlice.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice), And (@AcornVerif.Intent.Frame2.CodecWithin (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.HighProbSlice.envelope (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (@AcornVerif.Intent.Frame2.Candidate.agent (@AcornVerif.Intent.Frame2.HighProbSlice.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.HighProbSlice.candidate (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) s)) (∀ (m : @AcornVerif.Intent.Frame2.Agent.Memory (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.Candidate.agent (@AcornVerif.Intent.Frame2.HighProbSlice.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.HighProbSlice.candidate (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) s)), ∀ (p : AcornVerif.Intent.Frame2.Percept (AcornVerif.Intent.Frame2.Evaluation.iface w)), @LE.le.{0} Nat instLENat (@AcornVerif.Intent.Frame2.Candidate.stepWork (@AcornVerif.Intent.Frame2.HighProbSlice.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.HighProbSlice.candidate (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) s m p) (AcornVerif.Intent.Frame2.ResourceEnvelope.maxWorkPerStep (@AcornVerif.Intent.Frame2.HighProbSlice.envelope (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice)))) (fun (pac : AcornVerif.Intent.Frame2.PacTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => ∀ (δ : Rat), ∀ (hPos : @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) δ), ∀ (hLe : @LE.le.{0} Rat Rat.instLE δ (@AcornVerif.Intent.Frame2.PacTask.maxFailBound (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac)), have slice : AcornVerif.Intent.Frame2.HighProbSlice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) := @AcornVerif.Intent.Frame2.PacTask.slice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac δ hPos hLe; ∀ (s : @AcornVerif.Intent.Frame2.HighProbSlice.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice), And (@AcornVerif.Intent.Frame2.CodecWithin (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.HighProbSlice.envelope (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (@AcornVerif.Intent.Frame2.Candidate.agent (@AcornVerif.Intent.Frame2.HighProbSlice.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.HighProbSlice.candidate (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) s)) (∀ (m : @AcornVerif.Intent.Frame2.Agent.Memory (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.Candidate.agent (@AcornVerif.Intent.Frame2.HighProbSlice.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.HighProbSlice.candidate (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) s)), ∀ (p : AcornVerif.Intent.Frame2.Percept (AcornVerif.Intent.Frame2.Evaluation.iface w)), @LE.le.{0} Nat instLENat (@AcornVerif.Intent.Frame2.Candidate.stepWork (@AcornVerif.Intent.Frame2.HighProbSlice.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.HighProbSlice.candidate (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) s m p) (AcornVerif.Intent.Frame2.ResourceEnvelope.maxWorkPerStep (@AcornVerif.Intent.Frame2.HighProbSlice.envelope (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice)))) (fun (task : AcornVerif.Intent.Frame2.RegretTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => ∀ (s : @AcornVerif.Intent.Frame2.RegretTask.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task), And (@AcornVerif.Intent.Frame2.CodecWithin (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.RegretTask.envelope (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (@AcornVerif.Intent.Frame2.Candidate.agent (@AcornVerif.Intent.Frame2.RegretTask.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.RegretTask.candidate (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) s)) (∀ (m : @AcornVerif.Intent.Frame2.Agent.Memory (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.Candidate.agent (@AcornVerif.Intent.Frame2.RegretTask.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.RegretTask.candidate (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) s)), ∀ (p : AcornVerif.Intent.Frame2.Percept (AcornVerif.Intent.Frame2.Evaluation.iface w)), @LE.le.{0} Nat instLENat (@AcornVerif.Intent.Frame2.Candidate.stepWork (@AcornVerif.Intent.Frame2.RegretTask.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.RegretTask.candidate (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) s m p) (AcornVerif.Intent.Frame2.ResourceEnvelope.maxWorkPerStep (@AcornVerif.Intent.Frame2.RegretTask.envelope (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** For every seed in every active regime slice, the candidate agent has a canonical round-tripping memory codec within the contract's byte, encode-work, decode-work, and memory bounds (with codec maxBytes at most its memory bound), and its per-step work is at most maxWorkPerStep for every memory and percept.\n\
+    | - **Rules out:** Any candidate lacking a bounded exact memory codec within the contract envelope or exceeding the per-step work bound on any seed, memory, or percept.\n\
+    | - **Still allows:** Any bounded memory codec and step-work accounting fitting inside the envelope.\n\
+    | - **Freedom O5 leaves:** How much slack remains below the envelope bounds and which codec witnesses the bound.\n\
+    | \n\
+    | ### the candidate meets the task across every world of the class in its declared regime\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => AcornVerif.Intent.Frame2.cutoffBeforeHorizon.match_1.{1} w (fun (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => Prop) (AcornVerif.Intent.Frame2.Evaluation.regime w) (fun (task : AcornVerif.Intent.Frame2.DetTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => ∀ (s : @AcornVerif.Intent.Frame2.DetTask.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task), ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w)), @AcornVerif.Intent.Frame2.DetTask.Goal (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task i (@AcornVerif.Intent.Frame2.traceOf (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i) (@AcornVerif.Intent.Frame2.Candidate.agent (@AcornVerif.Intent.Frame2.DetTask.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.DetTask.candidate (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) s) (@AcornVerif.Intent.Frame2.WorldClass.start (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i))) (fun (slice : AcornVerif.Intent.Frame2.HighProbSlice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => @AcornVerif.Intent.Frame2.HighProbSliceMeets (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (fun (pac : AcornVerif.Intent.Frame2.PacTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => ∀ (δ : Rat), ∀ (hPos : @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) δ), ∀ (hLe : @LE.le.{0} Rat Rat.instLE δ (@AcornVerif.Intent.Frame2.PacTask.maxFailBound (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac)), @AcornVerif.Intent.Frame2.HighProbSliceMeets (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (@AcornVerif.Intent.Frame2.PacTask.slice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac δ hPos hLe)) (fun (task : AcornVerif.Intent.Frame2.RegretTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w)), ∀ (h : Nat), @LE.le.{0} Nat instLENat (@AcornVerif.Intent.Frame2.RegretTask.minHorizon (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) h → @LE.le.{0} Rat Rat.instLE (@AcornVerif.Intent.Frame2.SeedDist.expect (@AcornVerif.Intent.Frame2.RegretTask.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (@AcornVerif.Intent.Frame2.RegretTask.dist (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (fun (s : @AcornVerif.Intent.Frame2.RegretTask.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) => @AcornVerif.Intent.Frame2.RegretTask.regret (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task i h (@AcornVerif.Intent.Frame2.traceOf (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i) (@AcornVerif.Intent.Frame2.Candidate.agent (@AcornVerif.Intent.Frame2.RegretTask.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.RegretTask.candidate (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) s) (@AcornVerif.Intent.Frame2.WorldClass.start (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i)))) (@AcornVerif.Intent.Frame2.RegretTask.bound (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task h))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The candidate meets the task across every world of the class in its declared regime: deterministic goal for every seed and world; high-probability failure probability at most failBound on every world; PAC failure probability at most δ on every world for every 0 < δ ≤ maxFailBound; or expected regret at most bound h on every world for every horizon h ≥ minHorizon.\n\
+    | - **Rules out:** Any candidate that fails the task on any world of the class in its declared regime.\n\
+    | - **Still allows:** Any candidate meeting the task in the declared regime, including deterministic worlds as a ladder stepping stone.\n\
+    | - **Freedom O5 leaves:** How the candidate solves the task.\n\
+    | \n\
+    | ### every contract-owned external rival, and in stochastic regimes every cross-class union rival mixture over arbitrary finite seed distributions, fails to meet the task\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.BeatsExternalRivals\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Every active external rival — experience-free, reactive, reward/signal-only when requirePerceiving is true, CodecWithin-bounded agents externally frozen by the harness at ≤ cutoff with a ≤ freezeWindow sliding percept window (freeze clock outside CodecWithin), admissible publicSolvers, and in compositional scope also constituents, admissible naiveWiring, and uncoupled constituent routers — fails to meet the task; and in stochastic regimes every cross-class union rival mixture over arbitrary finite seed distributions fails to meet the task.\n\
+    | - **Rules out:** Any task solvable by any active external rival class or, in stochastic regimes, by any cross-class finite mixture of active rivals.\n\
+    | - **Still allows:** Leaving reward/signal-only rivals inactive when requirePerceiving is false, leaving compositional rival classes inactive in monolithicTrackB scope, and allowing empty publicSolvers when no public solver is marked admissible.\n\
+    | - **Freedom O5 leaves:** Which worlds witness each rival's failure.\n\
+    | \n\
+    | ### in compositional scope, the contract supplies at least two behaviorally distinct constituents and an admissible extensional naive wiring genuinely depending on at least two behaviorally distinct constituents\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => @Eq.{1} AcornVerif.Intent.Frame2.Scope (AcornVerif.Intent.Frame2.Evaluation.scope w) AcornVerif.Intent.Frame2.Scope.compositional → AcornVerif.Intent.Frame2.cutoffBeforeHorizon.match_1.{1} w (fun (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => Prop) (AcornVerif.Intent.Frame2.Evaluation.regime w) (fun (task : AcornVerif.Intent.Frame2.DetTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => And (@AcornVerif.Intent.Frame2.HasDistinctConstituents (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (@AcornVerif.Intent.Frame2.DetTask.horizon (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) (@AcornVerif.Intent.Frame2.NaiveWiringCoversDistinct (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (AcornVerif.Intent.Frame2.Evaluation.family w) (@AcornVerif.Intent.Frame2.DetTask.horizon (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (@AcornVerif.Intent.Frame2.DetTask.envelope (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (@AcornVerif.Intent.Frame2.DetTask.naiveWiring (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task))) (fun (slice : AcornVerif.Intent.Frame2.HighProbSlice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => And (@AcornVerif.Intent.Frame2.HasDistinctConstituents (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (@AcornVerif.Intent.Frame2.HighProbSlice.horizon (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) (@AcornVerif.Intent.Frame2.NaiveWiringCoversDistinct (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (AcornVerif.Intent.Frame2.Evaluation.family w) (@AcornVerif.Intent.Frame2.HighProbSlice.horizon (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (@AcornVerif.Intent.Frame2.HighProbSlice.envelope (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (@AcornVerif.Intent.Frame2.HighProbSlice.naiveWiring (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice))) (fun (pac : AcornVerif.Intent.Frame2.PacTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => ∀ (δ : Rat), ∀ (hPos : @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) δ), ∀ (hLe : @LE.le.{0} Rat Rat.instLE δ (@AcornVerif.Intent.Frame2.PacTask.maxFailBound (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac)), have slice : AcornVerif.Intent.Frame2.HighProbSlice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) := @AcornVerif.Intent.Frame2.PacTask.slice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac δ hPos hLe; And (@AcornVerif.Intent.Frame2.HasDistinctConstituents (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (@AcornVerif.Intent.Frame2.HighProbSlice.horizon (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) (@AcornVerif.Intent.Frame2.NaiveWiringCoversDistinct (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (AcornVerif.Intent.Frame2.Evaluation.family w) (@AcornVerif.Intent.Frame2.HighProbSlice.horizon (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (@AcornVerif.Intent.Frame2.HighProbSlice.envelope (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (@AcornVerif.Intent.Frame2.HighProbSlice.naiveWiring (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice))) (fun (task : AcornVerif.Intent.Frame2.RegretTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => And (@AcornVerif.Intent.Frame2.HasDistinctConstituents (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (@AcornVerif.Intent.Frame2.RegretTask.maxHorizon (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) (@AcornVerif.Intent.Frame2.NaiveWiringCoversDistinct (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (AcornVerif.Intent.Frame2.Evaluation.family w) (@AcornVerif.Intent.Frame2.RegretTask.maxHorizon (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (@AcornVerif.Intent.Frame2.RegretTask.envelope (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (@AcornVerif.Intent.Frame2.RegretTask.naiveWiring (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task)))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** When scope is compositional, every active regime slice supplies at least two behaviorally distinct constituents within the horizon and an admissible extensional naive wiring whose members include at least two behaviorally distinct constituents on each of which the wiring genuinely depends via a CodecWithin-bounded substitute.\n\
+    | - **Rules out:** Compositional evaluations with fewer than two behaviorally distinct constituents, or without an admissible extensional naive wiring genuinely depending on at least two behaviorally distinct constituents.\n\
+    | - **Still allows:** Monolithic Track-B evaluations with arbitrary constituents and naive wiring.\n\
+    | - **Freedom O5 leaves:** Which constituents and wiring parameters witness the compositional baselines.\n\
+    | \n\
+    | ### in compositional scope, the task admits no per-world disjoint-union cover by constituents\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => @Eq.{1} AcornVerif.Intent.Frame2.Scope (AcornVerif.Intent.Frame2.Evaluation.scope w) AcornVerif.Intent.Frame2.Scope.compositional → AcornVerif.Intent.Frame2.cutoffBeforeHorizon.match_1.{1} w (fun (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => Prop) (AcornVerif.Intent.Frame2.Evaluation.regime w) (fun (task : AcornVerif.Intent.Frame2.DetTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => Not (@Exists.{1} (@AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) → @AcornVerif.Intent.Frame2.Constituents.Id (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) (fun (cover : @AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) → @AcornVerif.Intent.Frame2.Constituents.Id (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w)), @AcornVerif.Intent.Frame2.DetTask.Goal (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task i (@AcornVerif.Intent.Frame2.traceOf (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i) (@AcornVerif.Intent.Frame2.Constituents.agent (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (cover i)) (@AcornVerif.Intent.Frame2.WorldClass.start (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i))))) (fun (slice : AcornVerif.Intent.Frame2.HighProbSlice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => @AcornVerif.Intent.Frame2.HighProbSliceNonDecomposable (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (fun (pac : AcornVerif.Intent.Frame2.PacTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => ∀ (δ : Rat), ∀ (hPos : @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) δ), ∀ (hLe : @LE.le.{0} Rat Rat.instLE δ (@AcornVerif.Intent.Frame2.PacTask.maxFailBound (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac)), @AcornVerif.Intent.Frame2.HighProbSliceNonDecomposable (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (@AcornVerif.Intent.Frame2.PacTask.slice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac δ hPos hLe)) (fun (task : AcornVerif.Intent.Frame2.RegretTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => Not (∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w)), @Exists.{2} (Type) (fun (RivalSeed : Type) => @Exists.{1} (AcornVerif.Intent.Frame2.SeedDist RivalSeed) (fun (rivalDist : AcornVerif.Intent.Frame2.SeedDist RivalSeed) => @Exists.{2} (RivalSeed → AcornVerif.Intent.Frame2.Agent (AcornVerif.Intent.Frame2.Evaluation.iface w)) (fun (cover : RivalSeed → AcornVerif.Intent.Frame2.Agent (AcornVerif.Intent.Frame2.Evaluation.iface w)) => And (∀ (s : RivalSeed), @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s → @Exists.{1} (@AcornVerif.Intent.Frame2.Constituents.Id (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) (fun (c : @AcornVerif.Intent.Frame2.Constituents.Id (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => @Eq.{2} (AcornVerif.Intent.Frame2.Agent (AcornVerif.Intent.Frame2.Evaluation.iface w)) (cover s) (@AcornVerif.Intent.Frame2.Constituents.agent (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) c))) (∀ (h : Nat), @LE.le.{0} Nat instLENat (@AcornVerif.Intent.Frame2.RegretTask.minHorizon (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) h → @LE.le.{0} Nat instLENat h (@AcornVerif.Intent.Frame2.RegretTask.maxHorizon (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) → @LE.le.{0} Rat Rat.instLE (@AcornVerif.Intent.Frame2.SeedDist.expect RivalSeed rivalDist (fun (s : RivalSeed) => @AcornVerif.Intent.Frame2.RegretTask.regret (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task i h (@AcornVerif.Intent.Frame2.traceOf (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i) (cover s) (@AcornVerif.Intent.Frame2.WorldClass.start (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i)))) (@AcornVerif.Intent.Frame2.RegretTask.bound (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task h)))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** When scope is compositional, no per-world disjoint-union cover by constituents (deterministic assignment or per-world finite constituent mixtures in stochastic regimes) meets the task across all worlds.\n\
+    | - **Rules out:** Compositional tasks solvable by picking a separate constituent or constituent mixture for each world.\n\
+    | - **Still allows:** Monolithic Track-B tasks without compositional non-decomposability.\n\
+    | - **Freedom O5 leaves:** Which world refuses constituent coverage.\n\
+    | \n\
+    | ### in compositional scope, the task admits no reachable admissible-action parallel-channel factorization over constituents\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => @Eq.{1} AcornVerif.Intent.Frame2.Scope (AcornVerif.Intent.Frame2.Evaluation.scope w) AcornVerif.Intent.Frame2.Scope.compositional → AcornVerif.Intent.Frame2.cutoffBeforeHorizon.match_1.{1} w (fun (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => Prop) (AcornVerif.Intent.Frame2.Evaluation.regime w) (fun (task : AcornVerif.Intent.Frame2.DetTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => Not (@AcornVerif.Intent.Frame2.DetFactorized (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (@AcornVerif.Intent.Frame2.DetTask.Goal (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task))) (fun (slice : AcornVerif.Intent.Frame2.HighProbSlice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => Not (@AcornVerif.Intent.Frame2.HighProbFactorized (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (@AcornVerif.Intent.Frame2.HighProbSlice.Goal (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (@AcornVerif.Intent.Frame2.HighProbSlice.failBound (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice))) (fun (pac : AcornVerif.Intent.Frame2.PacTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => ∀ (δ : Rat), ∀ (hPos : @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) δ), ∀ (hLe : @LE.le.{0} Rat Rat.instLE δ (@AcornVerif.Intent.Frame2.PacTask.maxFailBound (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac)), have slice : AcornVerif.Intent.Frame2.HighProbSlice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) := @AcornVerif.Intent.Frame2.PacTask.slice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac δ hPos hLe; Not (@AcornVerif.Intent.Frame2.HighProbFactorized (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (@AcornVerif.Intent.Frame2.HighProbSlice.Goal (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (@AcornVerif.Intent.Frame2.HighProbSlice.failBound (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice))) (fun (task : AcornVerif.Intent.Frame2.RegretTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => Not (@AcornVerif.Intent.Frame2.RegretFactorized (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (@AcornVerif.Intent.Frame2.RegretTask.regret (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (@AcornVerif.Intent.Frame2.RegretTask.minHorizon (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (@AcornVerif.Intent.Frame2.RegretTask.maxHorizon (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (@AcornVerif.Intent.Frame2.RegretTask.bound (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task)))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** When scope is compositional, no reachable admissible-action parallel-channel factorization over constituents (deterministic or over an arbitrary finite seed distribution in stochastic regimes) solves or bounds the task.\n\
+    | - **Rules out:** Compositional tasks that factor into non-interfering parallel channels solvable by constituents.\n\
+    | - **Still allows:** Monolithic Track-B tasks without compositional non-factorization.\n\
+    | - **Freedom O5 leaves:** Why parallel-channel factorization fails.\n\
+    | \n\
+    | ### the candidate satisfies joint action-permutation and observation-relabeling non-interference across the class\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => AcornVerif.Intent.Frame2.cutoffBeforeHorizon.match_1.{1} w (fun (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => Prop) (AcornVerif.Intent.Frame2.Evaluation.regime w) (fun (task : AcornVerif.Intent.Frame2.DetTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => ∀ (π : AcornVerif.Intent.Frame2.Bijection (AcornVerif.Intent.Frame2.Interface.Act (AcornVerif.Intent.Frame2.Evaluation.iface w))), ∀ (σ : AcornVerif.Intent.Frame2.Interface.ObsRelabel (AcornVerif.Intent.Frame2.Evaluation.iface w)), ∀ (s : @AcornVerif.Intent.Frame2.DetTask.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task), ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w)), @AcornVerif.Intent.Frame2.DetTask.Goal (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task i (@AcornVerif.Intent.Frame2.jointTrace (AcornVerif.Intent.Frame2.Evaluation.iface w) π σ (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i) (@AcornVerif.Intent.Frame2.Candidate.agent (@AcornVerif.Intent.Frame2.DetTask.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.DetTask.candidate (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) s) (@AcornVerif.Intent.Frame2.WorldClass.start (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i))) (fun (slice : AcornVerif.Intent.Frame2.HighProbSlice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => @AcornVerif.Intent.Frame2.HighProbSliceJointNonInterfering (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (fun (pac : AcornVerif.Intent.Frame2.PacTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => ∀ (δ : Rat), ∀ (hPos : @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) δ), ∀ (hLe : @LE.le.{0} Rat Rat.instLE δ (@AcornVerif.Intent.Frame2.PacTask.maxFailBound (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac)), @AcornVerif.Intent.Frame2.HighProbSliceJointNonInterfering (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (@AcornVerif.Intent.Frame2.PacTask.slice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac δ hPos hLe)) (fun (task : AcornVerif.Intent.Frame2.RegretTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => ∀ (π : AcornVerif.Intent.Frame2.Bijection (AcornVerif.Intent.Frame2.Interface.Act (AcornVerif.Intent.Frame2.Evaluation.iface w))), ∀ (σ : AcornVerif.Intent.Frame2.Interface.ObsRelabel (AcornVerif.Intent.Frame2.Evaluation.iface w)), ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w)), ∀ (h : Nat), @LE.le.{0} Nat instLENat (@AcornVerif.Intent.Frame2.RegretTask.minHorizon (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) h → @LE.le.{0} Rat Rat.instLE (@AcornVerif.Intent.Frame2.SeedDist.expect (@AcornVerif.Intent.Frame2.RegretTask.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (@AcornVerif.Intent.Frame2.RegretTask.dist (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (fun (s : @AcornVerif.Intent.Frame2.RegretTask.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) => @AcornVerif.Intent.Frame2.RegretTask.regret (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task i h (@AcornVerif.Intent.Frame2.jointTrace (AcornVerif.Intent.Frame2.Evaluation.iface w) π σ (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i) (@AcornVerif.Intent.Frame2.Candidate.agent (@AcornVerif.Intent.Frame2.RegretTask.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.RegretTask.candidate (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) s) (@AcornVerif.Intent.Frame2.WorldClass.start (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i)))) (@AcornVerif.Intent.Frame2.RegretTask.bound (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task h))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** For every action bijection and every interface observation relabeling, the candidate still meets the task under the jointly permuted and relabeled closed-loop trace in its declared regime.\n\
+    | - **Rules out:** Any candidate whose success depends on action numbering or observation/signal label identities.\n\
+    | - **Still allows:** Any equivariant or symmetry-resilient candidate meeting the task under all joint action permutations and observation relabelings.\n\
+    | - **Freedom O5 leaves:** How the candidate achieves invariance across joint symmetries.\n\
+    | \n\
+    | ## Vocabulary\n\
+    | \n\
+    | ### evaluation uses the outer closed loop, a predicate over `AcornVerif.Intent.Frame2.Evaluation`\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.OuterClosedLoop\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The evaluation's harnessStep equals closedLoopStep for every world, agent, state, and memory.\n\
+    | - **Rules out:** Any harnessStep that deviates from closedLoopStep.\n\
+    | - **Still allows:** Exactly the outer closed-loop transition.\n\
+    | - **Freedom O5 leaves:** None of its own: it is a definition used in the properties.\n\
+    | \n\
+    | ### agent fits the contract codec memory envelope, a predicate over `AcornVerif.Intent.Frame2.EnvelopeAgent`\n\
+    | \n\
+    | ```lean\n\
+    | fun (c : AcornVerif.Intent.Frame2.EnvelopeAgent) => @AcornVerif.Intent.Frame2.CodecWithin (@Sigma.fst.{1, 1} AcornVerif.Intent.Frame2.Interface (fun (I : AcornVerif.Intent.Frame2.Interface) => Prod.{0, 1} AcornVerif.Intent.Frame2.ResourceEnvelope (AcornVerif.Intent.Frame2.Agent I)) c) (@Prod.fst.{0, 1} AcornVerif.Intent.Frame2.ResourceEnvelope (AcornVerif.Intent.Frame2.Agent (@Sigma.fst.{1, 1} AcornVerif.Intent.Frame2.Interface (fun (I : AcornVerif.Intent.Frame2.Interface) => Prod.{0, 1} AcornVerif.Intent.Frame2.ResourceEnvelope (AcornVerif.Intent.Frame2.Agent I)) c)) (@Sigma.snd.{1, 1} AcornVerif.Intent.Frame2.Interface (fun (I : AcornVerif.Intent.Frame2.Interface) => Prod.{0, 1} AcornVerif.Intent.Frame2.ResourceEnvelope (AcornVerif.Intent.Frame2.Agent I)) c)) (@Prod.snd.{0, 1} AcornVerif.Intent.Frame2.ResourceEnvelope (AcornVerif.Intent.Frame2.Agent (@Sigma.fst.{1, 1} AcornVerif.Intent.Frame2.Interface (fun (I : AcornVerif.Intent.Frame2.Interface) => Prod.{0, 1} AcornVerif.Intent.Frame2.ResourceEnvelope (AcornVerif.Intent.Frame2.Agent I)) c)) (@Sigma.snd.{1, 1} AcornVerif.Intent.Frame2.Interface (fun (I : AcornVerif.Intent.Frame2.Interface) => Prod.{0, 1} AcornVerif.Intent.Frame2.ResourceEnvelope (AcornVerif.Intent.Frame2.Agent I)) c))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The agent admits a canonical round-tripping MemoryCodec whose byte, encode, decode, and memory bounds fit inside the ResourceEnvelope with maxBytes ≤ memoryBoundBytes.\n\
+    | - **Rules out:** Agents without a bounded exact memory codec fitting the envelope.\n\
+    | - **Still allows:** Any agent with at least one MemoryCodec fitting the envelope.\n\
+    | - **Freedom O5 leaves:** Which codec witnesses the bound.\n\
+    | \n\
+    | ### agent is experience-free, a predicate over `AcornVerif.Intent.Frame2.EvalAgent`\n\
+    | \n\
+    | ```lean\n\
+    | fun (c : AcornVerif.Intent.Frame2.EvalAgent) => @AcornVerif.Intent.Frame2.ExperienceFree (AcornVerif.Intent.Frame2.Evaluation.iface (@Sigma.fst.{1, 1} AcornVerif.Intent.Frame2.Evaluation (fun (w : AcornVerif.Intent.Frame2.Evaluation) => AcornVerif.Intent.Frame2.Agent (AcornVerif.Intent.Frame2.Evaluation.iface w)) c)) (@Sigma.snd.{1, 1} AcornVerif.Intent.Frame2.Evaluation (fun (w : AcornVerif.Intent.Frame2.Evaluation) => AcornVerif.Intent.Frame2.Agent (AcornVerif.Intent.Frame2.Evaluation.iface w)) c)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The agent's next memory depends only on its previous memory and never on the percept.\n\
+    | - **Rules out:** Agents whose memory update varies with percepts.\n\
+    | - **Still allows:** Clocked or stateless open-loop memory updates.\n\
+    | - **Freedom O5 leaves:** The action function and memory-advance function.\n\
+    | \n\
+    | ### agent is reactive, a predicate over `AcornVerif.Intent.Frame2.EvalAgent`\n\
+    | \n\
+    | ```lean\n\
+    | fun (c : AcornVerif.Intent.Frame2.EvalAgent) => @AcornVerif.Intent.Frame2.Reactive (AcornVerif.Intent.Frame2.Evaluation.iface (@Sigma.fst.{1, 1} AcornVerif.Intent.Frame2.Evaluation (fun (w : AcornVerif.Intent.Frame2.Evaluation) => AcornVerif.Intent.Frame2.Agent (AcornVerif.Intent.Frame2.Evaluation.iface w)) c)) (@Sigma.snd.{1, 1} AcornVerif.Intent.Frame2.Evaluation (fun (w : AcornVerif.Intent.Frame2.Evaluation) => AcornVerif.Intent.Frame2.Agent (AcornVerif.Intent.Frame2.Evaluation.iface w)) c)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The agent's action depends only on the current percept and never on memory.\n\
+    | - **Rules out:** Agents whose action varies with memory.\n\
+    | - **Still allows:** Stateless or memory-ignoring policies.\n\
+    | - **Freedom O5 leaves:** The memory-update function and percept-to-action policy.\n\
+    | \n\
+    | ### agent runs as reward/signal-only on the class, a predicate over `AcornVerif.Intent.Frame2.EvalAgent`\n\
+    | \n\
+    | ```lean\n\
+    | fun (c : AcornVerif.Intent.Frame2.EvalAgent) => @AcornVerif.Intent.Frame2.RunsAsRewardOnly (AcornVerif.Intent.Frame2.Evaluation.iface (@Sigma.fst.{1, 1} AcornVerif.Intent.Frame2.Evaluation (fun (w : AcornVerif.Intent.Frame2.Evaluation) => AcornVerif.Intent.Frame2.Agent (AcornVerif.Intent.Frame2.Evaluation.iface w)) c)) (AcornVerif.Intent.Frame2.Evaluation.family (@Sigma.fst.{1, 1} AcornVerif.Intent.Frame2.Evaluation (fun (w : AcornVerif.Intent.Frame2.Evaluation) => AcornVerif.Intent.Frame2.Agent (AcornVerif.Intent.Frame2.Evaluation.iface w)) c)) (@Sigma.snd.{1, 1} AcornVerif.Intent.Frame2.Evaluation (fun (w : AcornVerif.Intent.Frame2.Evaluation) => AcornVerif.Intent.Frame2.Agent (AcornVerif.Intent.Frame2.Evaluation.iface w)) c)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** There is a shadow agent whose response depends only on reward, mask, and signal history and whose traces on the world class match the agent's traces at every step.\n\
+    | - **Rules out:** Agents whose behavior on the world class genuinely depends on observations.\n\
+    | - **Still allows:** Agents observationally equivalent on the class to a reward/signal-only shadow.\n\
+    | - **Freedom O5 leaves:** How the shadow agent is implemented internally.\n\
+    | \n\
+    | ### agent is an uncoupled constituent router, a predicate over `AcornVerif.Intent.Frame2.EvalAgent`\n\
+    | \n\
+    | ```lean\n\
+    | fun (c : AcornVerif.Intent.Frame2.EvalAgent) => @AcornVerif.Intent.Frame2.IsUncoupledRouter (AcornVerif.Intent.Frame2.Evaluation.iface (@Sigma.fst.{1, 1} AcornVerif.Intent.Frame2.Evaluation (fun (w : AcornVerif.Intent.Frame2.Evaluation) => AcornVerif.Intent.Frame2.Agent (AcornVerif.Intent.Frame2.Evaluation.iface w)) c)) (AcornVerif.Intent.Frame2.Evaluation.constituents (@Sigma.fst.{1, 1} AcornVerif.Intent.Frame2.Evaluation (fun (w : AcornVerif.Intent.Frame2.Evaluation) => AcornVerif.Intent.Frame2.Agent (AcornVerif.Intent.Frame2.Evaluation.iface w)) c)) (@Sigma.snd.{1, 1} AcornVerif.Intent.Frame2.Evaluation (fun (w : AcornVerif.Intent.Frame2.Evaluation) => AcornVerif.Intent.Frame2.Agent (AcornVerif.Intent.Frame2.Evaluation.iface w)) c)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The agent equals an uncoupledRouterK routing actions from finitely many independently-stepped constituents via clocked or percept-gated step gates (including selectedOnly constituent pausing) and a legal combiner.\n\
+    | - **Rules out:** Agents that couple constituent memories or do not factor as uncoupledRouterK.\n\
+    | - **Still allows:** Any clocked, percept-routed, or percept-gated (selectedOnly) uncoupled combination of constituents.\n\
+    | - **Freedom O5 leaves:** The number of channels, clocked or percept-gated stepping schedule, projections, and legal combiner.\n\
+    | \n\
+    | ## Consequences\n\
+    | \n\
+    | ### every agent evaluated by the harness follows the exact outer closed-loop run and trace with no memory overwrite, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w)), ∀ (A : AcornVerif.Intent.Frame2.Agent (AcornVerif.Intent.Frame2.Evaluation.iface w)), ∀ (t : Nat), And (@Eq.{1} (Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i)) (@AcornVerif.Intent.Frame2.Agent.Memory (AcornVerif.Intent.Frame2.Evaluation.iface w) A)) (AcornVerif.Intent.Frame2.Evaluation.evalRun w i A t) (@AcornVerif.Intent.Frame2.run (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i) A (@AcornVerif.Intent.Frame2.WorldClass.start (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i) t)) (@Eq.{1} (Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i)) (AcornVerif.Intent.Frame2.Interface.Act (AcornVerif.Intent.Frame2.Evaluation.iface w))) (AcornVerif.Intent.Frame2.Evaluation.evalTrace w i A t) (@AcornVerif.Intent.Frame2.traceOf (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i) A (@AcornVerif.Intent.Frame2.WorldClass.start (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i) t))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Every agent evaluated by the harness follows the exact outer closed-loop run and trace at every step.\n\
+    | - **Rules out:** Any deviation between harness execution and outer closed-loop execution.\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Nothing of its own.\n\
+    | \n\
+    | ### every evaluation meeting the record has at least two distinct worlds in its world class, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => @Exists.{1} (@AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w)) (fun (i₁ : @AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w)) => @Exists.{1} (@AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w)) (fun (i₂ : @AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w)) => @Ne.{1} (@AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w)) i₁ i₂))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Every evaluation meeting the record has at least two distinct worlds in its world class.\n\
+    | - **Rules out:** Empty or single-world classes, which a clocked experience-free replay can always match.\n\
+    | - **Still allows:** Any world class with two or more distinct worlds.\n\
+    | - **Freedom O5 leaves:** How many worlds beyond two the class contains.\n\
+    | \n\
+    | ### every active regime slice requires a strictly positive codec byte budget, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => AcornVerif.Intent.Frame2.envelopeRequiresPositiveBytes.match_1.{1} w (fun (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => Prop) (AcornVerif.Intent.Frame2.Evaluation.regime w) (fun (task : AcornVerif.Intent.Frame2.DetTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => @LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.Frame2.ResourceEnvelope.maxBytes (@AcornVerif.Intent.Frame2.DetTask.envelope (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task))) (fun (slice : AcornVerif.Intent.Frame2.HighProbSlice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => @LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.Frame2.ResourceEnvelope.maxBytes (@AcornVerif.Intent.Frame2.HighProbSlice.envelope (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice))) (fun (pac : AcornVerif.Intent.Frame2.PacTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => ∀ (δ : Rat), ∀ (hPos : @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) δ), ∀ (hLe : @LE.le.{0} Rat Rat.instLE δ (@AcornVerif.Intent.Frame2.PacTask.maxFailBound (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac)), @LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.Frame2.ResourceEnvelope.maxBytes (@AcornVerif.Intent.Frame2.HighProbSlice.envelope (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (@AcornVerif.Intent.Frame2.PacTask.slice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac δ hPos hLe)))) (fun (task : AcornVerif.Intent.Frame2.RegretTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => @LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.Frame2.ResourceEnvelope.maxBytes (@AcornVerif.Intent.Frame2.RegretTask.envelope (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task)))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Every active regime slice has a strictly positive maxBytes envelope.\n\
+    | - **Rules out:** Zero-byte memory envelopes, which force subsingleton memory and make every candidate experience-free and reactive.\n\
+    | - **Still allows:** Any positive byte budget.\n\
+    | - **Freedom O5 leaves:** How many positive bytes the envelope permits.\n\
+    | \n\
+    | ### no candidate that meets the record can belong to any active external rival class or rival mixture, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => AcornVerif.Intent.Frame2.envelopeRequiresPositiveBytes.match_1.{1} w (fun (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => Prop) (AcornVerif.Intent.Frame2.Evaluation.regime w) (fun (task : AcornVerif.Intent.Frame2.DetTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => ∀ (s : @AcornVerif.Intent.Frame2.DetTask.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task), Not (@AcornVerif.Intent.Frame2.IsActiveRival (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.scope w) (AcornVerif.Intent.Frame2.Evaluation.family w) (@AcornVerif.Intent.Frame2.DetTask.envelope (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (@AcornVerif.Intent.Frame2.DetTask.cutoff (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (@AcornVerif.Intent.Frame2.DetTask.freezeWindow (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (AcornVerif.Intent.Frame2.Evaluation.requirePerceiving w) (@AcornVerif.Intent.Frame2.DetTask.publicSolvers (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (@AcornVerif.Intent.Frame2.DetTask.naiveWiring (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (@AcornVerif.Intent.Frame2.Candidate.agent (@AcornVerif.Intent.Frame2.DetTask.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.DetTask.candidate (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) s))) (fun (slice : AcornVerif.Intent.Frame2.HighProbSlice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => Not (∀ (s : @AcornVerif.Intent.Frame2.HighProbSlice.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice), @Membership.mem.{0, 0} (@AcornVerif.Intent.Frame2.HighProbSlice.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (List.{0} (@AcornVerif.Intent.Frame2.HighProbSlice.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice)) (@List.instMembership.{0} (@AcornVerif.Intent.Frame2.HighProbSlice.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice)) (@AcornVerif.Intent.Frame2.SeedDist.support (@AcornVerif.Intent.Frame2.HighProbSlice.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (@AcornVerif.Intent.Frame2.HighProbSlice.dist (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice)) s → @AcornVerif.Intent.Frame2.IsActiveRival (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.scope w) (AcornVerif.Intent.Frame2.Evaluation.family w) (@AcornVerif.Intent.Frame2.HighProbSlice.envelope (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (@AcornVerif.Intent.Frame2.HighProbSlice.cutoff (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (@AcornVerif.Intent.Frame2.HighProbSlice.freezeWindow (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (AcornVerif.Intent.Frame2.Evaluation.requirePerceiving w) (@AcornVerif.Intent.Frame2.HighProbSlice.publicSolvers (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (@AcornVerif.Intent.Frame2.HighProbSlice.naiveWiring (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (@AcornVerif.Intent.Frame2.Candidate.agent (@AcornVerif.Intent.Frame2.HighProbSlice.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.HighProbSlice.candidate (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) s))) (fun (pac : AcornVerif.Intent.Frame2.PacTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => ∀ (δ : Rat), ∀ (hPos : @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) δ), ∀ (hLe : @LE.le.{0} Rat Rat.instLE δ (@AcornVerif.Intent.Frame2.PacTask.maxFailBound (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac)), have slice : AcornVerif.Intent.Frame2.HighProbSlice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) := @AcornVerif.Intent.Frame2.PacTask.slice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac δ hPos hLe; Not (∀ (s : @AcornVerif.Intent.Frame2.HighProbSlice.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice), @Membership.mem.{0, 0} (@AcornVerif.Intent.Frame2.HighProbSlice.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (List.{0} (@AcornVerif.Intent.Frame2.HighProbSlice.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice)) (@List.instMembership.{0} (@AcornVerif.Intent.Frame2.HighProbSlice.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice)) (@AcornVerif.Intent.Frame2.SeedDist.support (@AcornVerif.Intent.Frame2.HighProbSlice.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (@AcornVerif.Intent.Frame2.HighProbSlice.dist (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice)) s → @AcornVerif.Intent.Frame2.IsActiveRival (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.scope w) (AcornVerif.Intent.Frame2.Evaluation.family w) (@AcornVerif.Intent.Frame2.HighProbSlice.envelope (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (@AcornVerif.Intent.Frame2.HighProbSlice.cutoff (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (@AcornVerif.Intent.Frame2.HighProbSlice.freezeWindow (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (AcornVerif.Intent.Frame2.Evaluation.requirePerceiving w) (@AcornVerif.Intent.Frame2.HighProbSlice.publicSolvers (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (@AcornVerif.Intent.Frame2.HighProbSlice.naiveWiring (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (@AcornVerif.Intent.Frame2.Candidate.agent (@AcornVerif.Intent.Frame2.HighProbSlice.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.HighProbSlice.candidate (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) s))) (fun (task : AcornVerif.Intent.Frame2.RegretTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => Not (∀ (s : @AcornVerif.Intent.Frame2.RegretTask.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task), @Membership.mem.{0, 0} (@AcornVerif.Intent.Frame2.RegretTask.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (List.{0} (@AcornVerif.Intent.Frame2.RegretTask.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task)) (@List.instMembership.{0} (@AcornVerif.Intent.Frame2.RegretTask.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task)) (@AcornVerif.Intent.Frame2.SeedDist.support (@AcornVerif.Intent.Frame2.RegretTask.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (@AcornVerif.Intent.Frame2.RegretTask.dist (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task)) s → @AcornVerif.Intent.Frame2.IsActiveRival (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.scope w) (AcornVerif.Intent.Frame2.Evaluation.family w) (@AcornVerif.Intent.Frame2.RegretTask.envelope (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (@AcornVerif.Intent.Frame2.RegretTask.cutoff (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (@AcornVerif.Intent.Frame2.RegretTask.freezeWindow (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (AcornVerif.Intent.Frame2.Evaluation.requirePerceiving w) (@AcornVerif.Intent.Frame2.RegretTask.publicSolvers (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (@AcornVerif.Intent.Frame2.RegretTask.naiveWiring (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (@AcornVerif.Intent.Frame2.Candidate.agent (@AcornVerif.Intent.Frame2.RegretTask.Seed (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.RegretTask.candidate (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) s)))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** No candidate meeting the record can belong to any active external rival class or have all in-support seeds belong to active external rival classes.\n\
+    | - **Rules out:** Experience-free, reactive, reward-only (when requirePerceiving is true), externally frozen, public-solver, or compositional-baseline candidates.\n\
+    | - **Still allows:** Any candidate genuinely outside the active rival classes.\n\
+    | - **Freedom O5 leaves:** Nothing of its own.\n\
+    | \n\
+    | ### every compositional evaluation supplies at least two distinct constituent identifiers, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => @Eq.{1} AcornVerif.Intent.Frame2.Scope (AcornVerif.Intent.Frame2.Evaluation.scope w) AcornVerif.Intent.Frame2.Scope.compositional → @Exists.{1} (@AcornVerif.Intent.Frame2.Constituents.Id (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) (fun (c₁ : @AcornVerif.Intent.Frame2.Constituents.Id (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => @Exists.{1} (@AcornVerif.Intent.Frame2.Constituents.Id (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) (fun (c₂ : @AcornVerif.Intent.Frame2.Constituents.Id (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => @Ne.{1} (@AcornVerif.Intent.Frame2.Constituents.Id (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) c₁ c₂))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Every compositional evaluation provides at least two distinct constituent identifiers.\n\
+    | - **Rules out:** Compositional evaluations with zero or one constituent.\n\
+    | - **Still allows:** Monolithic Track-B evaluations with any constituent type.\n\
+    | - **Freedom O5 leaves:** How many constituents beyond two are supplied.\n\
+    | \n\
+    | ### the evaluation hookOverwritesMemory, whose harness overwrites agent memory instead of running the outer closed loop, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => @Ne.{2} AcornVerif.Intent.Frame2.Evaluation w AcornVerif.Intent.Frame2.hookOverwritesMemory\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The evaluation hookOverwritesMemory, which resets memory in harnessStep, does not meet the record.\n\
+    | - **Rules out:** That evaluation; base, which runs closedLoopStep directly, meets the record (base_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything except being that evaluation.\n\
+    | \n\
+    | ### the evaluation zeroCutoff, whose freeze cutoff is zero, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => @Ne.{2} AcornVerif.Intent.Frame2.Evaluation w AcornVerif.Intent.Frame2.zeroCutoff\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The evaluation zeroCutoff, whose freeze cutoff is 0, does not meet the record.\n\
+    | - **Rules out:** That evaluation; base with cutoff 1 meets the record (base_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything except being that evaluation.\n\
+    | \n\
+    | ### the evaluation overWorkBudget, whose candidate exceeds the step-work envelope, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => @Ne.{2} AcornVerif.Intent.Frame2.Evaluation w AcornVerif.Intent.Frame2.overWorkBudget\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The evaluation overWorkBudget, whose stepWork exceeds maxWorkPerStep, does not meet the record.\n\
+    | - **Rules out:** That evaluation; base with stepWork 4 ≤ 4 meets the record (base_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything except being that evaluation.\n\
+    | \n\
+    | ### the compositional evaluation disjointUnionEval, whose task is covered per world by the constituents, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => @Ne.{2} AcornVerif.Intent.Frame2.Evaluation w AcornVerif.Intent.Frame2.disjointUnionEval\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The compositional evaluation disjointUnionEval, whose task is solved per world by constituents, does not meet the record.\n\
+    | - **Rules out:** That evaluation; base meets the record (base_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything except being that evaluation.\n\
+    | \n\
+    | ### the compositional evaluation singleChannelEval, whose task admits a parallel-channel factorization over constituents, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => @Ne.{2} AcornVerif.Intent.Frame2.Evaluation w AcornVerif.Intent.Frame2.singleChannelEval\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The compositional evaluation singleChannelEval, whose task factors into a parallel channel over constituents, does not meet the record.\n\
+    | - **Rules out:** That evaluation; base meets the record (base_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything except being that evaluation.\n\
+    | \n\
+    | ### the compositional evaluation selectedOnlyRouterEval, solved by a percept-gated selectedOnly uncoupled router over stateful experience-free constituents though by no clocked-gate router, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => @Ne.{2} AcornVerif.Intent.Frame2.Evaluation w AcornVerif.Intent.Frame2.selectedOnlyRouterEval\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The compositional evaluation selectedOnlyRouterEval, solved by a percept-gated selectedOnly uncoupled router over stateful experience-free constituents though by no clocked-gate router, does not meet the record.\n\
+    | - **Rules out:** That evaluation; base with stateless constituents meets the record (base_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything except being that evaluation.\n\
+    | \n\
+    | ### the evaluation obsBiasedEval, whose learner meets the unpermuted task and all external rivals yet fails under observation relabeling, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => @Ne.{2} AcornVerif.Intent.Frame2.Evaluation w AcornVerif.Intent.Frame2.obsBiasedEval\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The evaluation obsBiasedEval, whose learner meets the unpermuted task and all external rivals yet fails under observation relabeling, does not meet the record.\n\
+    | - **Rules out:** That evaluation; base with equivariant cueLearner meets the record (base_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything except being that evaluation.\n\
+    | \n\
+    | ### an evaluation in monolithic Track-B scope meets the record, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => @Eq.{1} AcornVerif.Intent.Frame2.Scope (AcornVerif.Intent.Frame2.Evaluation.scope w) AcornVerif.Intent.Frame2.Scope.monolithicTrackB\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Some evaluation with scope = monolithicTrackB meets the record (monolithicBase_meets).\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** Monolithic Track-B evaluations alongside compositional ones.\n\
+    | - **Freedom O5 leaves:** Which scope an evaluation declares.\n\
+    | \n\
+    | ### an evaluation in the fixed-tolerance high-probability regime meets the record, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => AcornVerif.Intent.Frame2.highProbRegimeAllowed.match_1.{1} w (fun (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => Prop) (AcornVerif.Intent.Frame2.Evaluation.regime w) (fun (task : AcornVerif.Intent.Frame2.HighProbSlice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => True) (fun (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => False)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Some fixed-tolerance high-probability evaluation meets the record (highProbBase_meets).\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** Fixed-tolerance high-probability evaluations.\n\
+    | - **Freedom O5 leaves:** Which of the four regimes an evaluation declares.\n\
+    | \n\
+    | ### an evaluation in the delta-indexed PAC high-probability regime meets the record, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => AcornVerif.Intent.Frame2.pacRegimeAllowed.match_1.{1} w (fun (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => Prop) (AcornVerif.Intent.Frame2.Evaluation.regime w) (fun (task : AcornVerif.Intent.Frame2.PacTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => True) (fun (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => False)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Some delta-indexed PAC high-probability evaluation meets the record (pacBase_meets).\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** Delta-indexed PAC evaluations.\n\
+    | - **Freedom O5 leaves:** Which of the four regimes an evaluation declares.\n\
+    | \n\
+    | ### an evaluation in the finite-time expected-regret regime meets the record, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => AcornVerif.Intent.Frame2.expectedRegretRegimeAllowed.match_1.{1} w (fun (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => Prop) (AcornVerif.Intent.Frame2.Evaluation.regime w) (fun (task : AcornVerif.Intent.Frame2.RegretTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => True) (fun (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => False)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Some finite-time expected-regret evaluation meets the record (regretBase_meets).\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** Finite-time expected-regret evaluations.\n\
+    | - **Freedom O5 leaves:** Which of the four regimes an evaluation declares.\n\
+    | \n\
+    | ### an evaluation with requirePerceiving set to false meets the record, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => @Eq.{1} Bool (AcornVerif.Intent.Frame2.Evaluation.requirePerceiving w) Bool.false\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Some evaluation with requirePerceiving = false meets the record (nonPerceivingBase_meets).\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** Tasks that do not activate the reward/signal-only rival class.\n\
+    | - **Freedom O5 leaves:** Whether requirePerceiving is enabled.\n\
+    | \n\
+    | ### an evaluation whose freeze window is zero meets the record, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => AcornVerif.Intent.Frame2.zeroFreezeWindowAllowed.match_1.{1} w (fun (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => Prop) (AcornVerif.Intent.Frame2.Evaluation.regime w) (fun (t : AcornVerif.Intent.Frame2.DetTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => @Eq.{1} Nat (@AcornVerif.Intent.Frame2.DetTask.freezeWindow (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) t) (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))) (fun (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => False)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Some evaluation with freezeWindow = 0 meets the record (zeroFreezeBase_meets).\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** Zero-window external freezing alongside positive windows.\n\
+    | - **Freedom O5 leaves:** The freeze window length.\n\
+    | \n\
+    | ## Definitions the record's meaning reaches\n\
+    | \n\
+    | These are not statements of the record: each is a declaration that a statement above depends on, or that says what it is for a subject to meet the record and for a consequence to hold of it as shown, with everything those depend on in turn. Each is printed in full: its type, a definition's value, or for a definition by structural or well-founded recursion the equation that determines it, and an inductive type's constructors, which for a structure are its fields; a theorem's proof and an opaque constant's value are not, since no term that uses them depends on more than their types. Their plain words are those of the statements that use them.\n\
+    | \n\
+    | ### LeanIntent.Shape\n\
+    | \n\
+    | An inductive type. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type u → Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 1 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Shape.value\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.function\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (A : Type u), ∀ (B : A → Type u), LeanIntent.Shape.{u} (∀ (x : A), B x)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.step\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), LeanIntent.Shape.{u} (S → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.stepOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), LeanIntent.Shape.{u} (S → I → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.action\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.actionOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → I → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.bundle\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ {D : Type u}, ∀ (data : W → D), ∀ (first : LeanIntent.Member.{u} W), ∀ (rest : List.{u + 1} (LeanIntent.Member.{u} W)), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Member\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Member.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (In : Type u), ∀ (Out : Type u), ∀ (get : W → In → Out), LeanIntent.Member.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Evaluation\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.Frame2.Evaluation.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (iface : AcornVerif.Intent.Frame2.Interface), ∀ (scope : AcornVerif.Intent.Frame2.Scope), ∀ (family : AcornVerif.Intent.Frame2.WorldClass iface), ∀ (requirePerceiving : Bool), ∀ (constituents : AcornVerif.Intent.Frame2.Constituents iface), ∀ (harnessStep : ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index iface family), ∀ (A : AcornVerif.Intent.Frame2.Agent iface), @AcornVerif.Intent.Frame2.World.State iface (@AcornVerif.Intent.Frame2.WorldClass.world iface family i) → @AcornVerif.Intent.Frame2.Agent.Memory iface A → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State iface (@AcornVerif.Intent.Frame2.WorldClass.world iface family i)) (@AcornVerif.Intent.Frame2.Agent.Memory iface A)), ∀ (regime : AcornVerif.Intent.Frame2.Regime iface family constituents), AcornVerif.Intent.Frame2.Evaluation\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Interface\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.Frame2.Interface.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (Obs : Type), ∀ (Mask : Type), ∀ (Act : Type), ∀ (Reward : Type), ∀ (Signal : Type), ∀ (legal : Mask → Act → Prop), ∀ (permuteMask : AcornVerif.Intent.Frame2.Bijection Act → Mask → Mask), ∀ (permuteMaskId : ∀ (m : Mask), @Eq.{1} Mask (permuteMask (AcornVerif.Intent.Frame2.Bijection.id Act) m) m), ∀ (permuteMaskLegal : ∀ (π : AcornVerif.Intent.Frame2.Bijection Act), ∀ (m : Mask), ∀ (a : Act), Iff (legal (permuteMask π m) a) (legal m (@AcornVerif.Intent.Frame2.Bijection.invFun Act π a))), ∀ (ObsRelabel : Type), ∀ (idRelabel : ObsRelabel), ∀ (invRelabel : ObsRelabel → ObsRelabel), ∀ (relabelObs : ObsRelabel → Obs → Obs), ∀ (relabelSignal : ObsRelabel → Signal → Signal), ∀ (relabelObsId : ∀ (o : Obs), @Eq.{1} Obs (relabelObs idRelabel o) o), ∀ (relabelObsLeft : ∀ (σ : ObsRelabel), ∀ (o : Obs), @Eq.{1} Obs (relabelObs (invRelabel σ) (relabelObs σ o)) o), ∀ (relabelObsRight : ∀ (σ : ObsRelabel), ∀ (o : Obs), @Eq.{1} Obs (relabelObs σ (relabelObs (invRelabel σ) o)) o), ∀ (relabelSignalId : ∀ (s : Signal), @Eq.{1} Signal (relabelSignal idRelabel s) s), ∀ (relabelSignalLeft : ∀ (σ : ObsRelabel), ∀ (s : Signal), @Eq.{1} Signal (relabelSignal (invRelabel σ) (relabelSignal σ s)) s), ∀ (relabelSignalRight : ∀ (σ : ObsRelabel), ∀ (s : Signal), @Eq.{1} Signal (relabelSignal σ (relabelSignal (invRelabel σ) s)) s), AcornVerif.Intent.Frame2.Interface\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Bijection\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (α : Type), Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.Frame2.Bijection.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {α : Type}, ∀ (toFun : α → α), ∀ (invFun : α → α), ∀ (leftInv : ∀ (x : α), @Eq.{1} α (invFun (toFun x)) x), ∀ (rightInv : ∀ (x : α), @Eq.{1} α (toFun (invFun x)) x), AcornVerif.Intent.Frame2.Bijection α\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Bijection.id\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (α : Type), AcornVerif.Intent.Frame2.Bijection α\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (α : Type) => @AcornVerif.Intent.Frame2.Bijection.mk α (fun (x : α) => x) (fun (x : α) => x) (fun (x : α) => @rfl.{1} α x) (fun (x : α) => @rfl.{1} α x)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Bijection.invFun\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.Frame2.Bijection's constructor, of its argument number 2, a value of AcornVerif.Intent.Frame2.Bijection. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {α : Type}, ∀ (self : AcornVerif.Intent.Frame2.Bijection α), α → α\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Scope\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.Frame2.Scope.compositional\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.Scope\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.Frame2.Scope.monolithicTrackB\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.Scope\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.WorldClass\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (I : AcornVerif.Intent.Frame2.Interface), Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.Frame2.WorldClass.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (Index : Type), ∀ (world : Index → AcornVerif.Intent.Frame2.World I), ∀ (start : ∀ (i : Index), @AcornVerif.Intent.Frame2.World.State I (world i)), AcornVerif.Intent.Frame2.WorldClass I\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.World\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (I : AcornVerif.Intent.Frame2.Interface), Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.Frame2.World.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (State : Type), ∀ (percept : State → AcornVerif.Intent.Frame2.Percept I), ∀ (step : State → AcornVerif.Intent.Frame2.Interface.Act I → State), AcornVerif.Intent.Frame2.World I\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Percept\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (I : AcornVerif.Intent.Frame2.Interface), Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.Frame2.Percept.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (obs : AcornVerif.Intent.Frame2.Interface.Obs I), ∀ (available : AcornVerif.Intent.Frame2.Interface.Mask I), ∀ (reward : AcornVerif.Intent.Frame2.Interface.Reward I), ∀ (signals : AcornVerif.Intent.Frame2.Interface.Signal I), AcornVerif.Intent.Frame2.Percept I\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Interface.Obs\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.Frame2.Interface's constructor, of its argument number 1, a value of AcornVerif.Intent.Frame2.Interface. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Frame2.Interface), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Interface.Mask\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.Frame2.Interface's constructor, of its argument number 1, a value of AcornVerif.Intent.Frame2.Interface. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Frame2.Interface), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Interface.Reward\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.Frame2.Interface's constructor, of its argument number 1, a value of AcornVerif.Intent.Frame2.Interface. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Frame2.Interface), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Interface.Signal\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.Frame2.Interface's constructor, of its argument number 1, a value of AcornVerif.Intent.Frame2.Interface. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Frame2.Interface), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Interface.Act\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.Frame2.Interface's constructor, of its argument number 1, a value of AcornVerif.Intent.Frame2.Interface. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Frame2.Interface), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.World.State\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.Frame2.World's constructor, of its argument number 2, a value of AcornVerif.Intent.Frame2.World. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (self : AcornVerif.Intent.Frame2.World I), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Constituents\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (I : AcornVerif.Intent.Frame2.Interface), Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.Frame2.Constituents.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (Id : Type), ∀ (agent : Id → AcornVerif.Intent.Frame2.Agent I), AcornVerif.Intent.Frame2.Constituents I\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Agent\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (I : AcornVerif.Intent.Frame2.Interface), Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.Frame2.Agent.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (Memory : Type), ∀ (initial : Memory), ∀ (act : Memory → AcornVerif.Intent.Frame2.Percept I → Prod.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) Memory), ∀ (legal : ∀ (m : Memory), ∀ (p : AcornVerif.Intent.Frame2.Percept I), AcornVerif.Intent.Frame2.Interface.legal I (@AcornVerif.Intent.Frame2.Percept.available I p) (@Prod.fst.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) Memory (act m p))), AcornVerif.Intent.Frame2.Agent I\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Interface.legal\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.Frame2.Interface's constructor, of its argument number 1, a value of AcornVerif.Intent.Frame2.Interface. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Frame2.Interface), AcornVerif.Intent.Frame2.Interface.Mask self → AcornVerif.Intent.Frame2.Interface.Act self → Prop\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Percept.available\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.Frame2.Percept's constructor, of its argument number 2, a value of AcornVerif.Intent.Frame2.Percept. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (self : AcornVerif.Intent.Frame2.Percept I), AcornVerif.Intent.Frame2.Interface.Mask I\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.WorldClass.Index\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.Frame2.WorldClass's constructor, of its argument number 2, a value of AcornVerif.Intent.Frame2.WorldClass. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (self : AcornVerif.Intent.Frame2.WorldClass I), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.WorldClass.world\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.Frame2.WorldClass's constructor, of its argument number 2, a value of AcornVerif.Intent.Frame2.WorldClass. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (self : AcornVerif.Intent.Frame2.WorldClass I), @AcornVerif.Intent.Frame2.WorldClass.Index I self → AcornVerif.Intent.Frame2.World I\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Agent.Memory\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.Frame2.Agent's constructor, of its argument number 2, a value of AcornVerif.Intent.Frame2.Agent. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (self : AcornVerif.Intent.Frame2.Agent I), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Regime\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (I : AcornVerif.Intent.Frame2.Interface), ∀ (family : AcornVerif.Intent.Frame2.WorldClass I), ∀ (C : AcornVerif.Intent.Frame2.Constituents I), Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 3 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.Frame2.Regime.deterministic\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (task : AcornVerif.Intent.Frame2.DetTask I family C), AcornVerif.Intent.Frame2.Regime I family C\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.Frame2.Regime.highProb\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (task : AcornVerif.Intent.Frame2.HighProbSlice I family C), AcornVerif.Intent.Frame2.Regime I family C\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.Frame2.Regime.pacHighProb\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (task : AcornVerif.Intent.Frame2.PacTask I family C), AcornVerif.Intent.Frame2.Regime I family C\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.Frame2.Regime.expectedRegret\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (task : AcornVerif.Intent.Frame2.RegretTask I family C), AcornVerif.Intent.Frame2.Regime I family C\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.DetTask\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (I : AcornVerif.Intent.Frame2.Interface), ∀ (family : AcornVerif.Intent.Frame2.WorldClass I), ∀ (C : AcornVerif.Intent.Frame2.Constituents I), Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 3 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.Frame2.DetTask.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (Seed : Type), ∀ (horizon : Nat), ∀ (cutoff : Nat), ∀ (freezeWindow : Nat), ∀ (Goal : ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), (Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I)) → Prop), ∀ (envelope : AcornVerif.Intent.Frame2.ResourceEnvelope), ∀ (publicSolvers : AcornVerif.Intent.Frame2.PublicSolvers I), ∀ (naiveWiring : AcornVerif.Intent.Frame2.NaiveWiring I C), ∀ (candidate : AcornVerif.Intent.Frame2.Candidate Seed I), AcornVerif.Intent.Frame2.DetTask I family C\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.ResourceEnvelope\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.Frame2.ResourceEnvelope.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (maxBytes : Nat), ∀ (maxEncodeWork : Nat), ∀ (maxDecodeWork : Nat), ∀ (maxMemoryBytes : Nat), ∀ (maxWorkPerStep : Nat), AcornVerif.Intent.Frame2.ResourceEnvelope\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.PublicSolvers\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (I : AcornVerif.Intent.Frame2.Interface), Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.Frame2.PublicSolvers.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (Params : Type), ∀ (Admissible : Params → Prop), ∀ (solver : Params → AcornVerif.Intent.Frame2.Agent I), AcornVerif.Intent.Frame2.PublicSolvers I\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.NaiveWiring\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (I : AcornVerif.Intent.Frame2.Interface), ∀ (C : AcornVerif.Intent.Frame2.Constituents I), Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 2 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.Frame2.NaiveWiring.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (Params : Type), ∀ (Admissible : Params → Prop), ∀ (members : Params → List.{0} (@AcornVerif.Intent.Frame2.Constituents.Id I C)), ∀ (wire : ∀ (p : Params), (∀ (c : @AcornVerif.Intent.Frame2.Constituents.Id I C), @Membership.mem.{0, 0} (@AcornVerif.Intent.Frame2.Constituents.Id I C) (List.{0} (@AcornVerif.Intent.Frame2.Constituents.Id I C)) (@List.instMembership.{0} (@AcornVerif.Intent.Frame2.Constituents.Id I C)) (members p) c → AcornVerif.Intent.Frame2.Agent I) → AcornVerif.Intent.Frame2.Agent I), AcornVerif.Intent.Frame2.NaiveWiring I C\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Constituents.Id\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.Frame2.Constituents's constructor, of its argument number 2, a value of AcornVerif.Intent.Frame2.Constituents. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (self : AcornVerif.Intent.Frame2.Constituents I), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Candidate\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (Seed : Type), ∀ (I : AcornVerif.Intent.Frame2.Interface), Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 2 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.Frame2.Candidate.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Seed : Type}, ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (agent : Seed → AcornVerif.Intent.Frame2.Agent I), ∀ (stepWork : ∀ (s : Seed), @AcornVerif.Intent.Frame2.Agent.Memory I (agent s) → AcornVerif.Intent.Frame2.Percept I → Nat), AcornVerif.Intent.Frame2.Candidate Seed I\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.HighProbSlice\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (I : AcornVerif.Intent.Frame2.Interface), ∀ (family : AcornVerif.Intent.Frame2.WorldClass I), ∀ (C : AcornVerif.Intent.Frame2.Constituents I), Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 3 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.Frame2.HighProbSlice.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (Seed : Type), ∀ (dist : AcornVerif.Intent.Frame2.SeedDist Seed), ∀ (horizon : Nat), ∀ (cutoff : Nat), ∀ (freezeWindow : Nat), ∀ (failBound : Rat), ∀ (Goal : ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), (Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I)) → Prop), ∀ (envelope : AcornVerif.Intent.Frame2.ResourceEnvelope), ∀ (publicSolvers : AcornVerif.Intent.Frame2.PublicSolvers I), ∀ (naiveWiring : AcornVerif.Intent.Frame2.NaiveWiring I C), ∀ (candidate : AcornVerif.Intent.Frame2.Candidate Seed I), AcornVerif.Intent.Frame2.HighProbSlice I family C\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.SeedDist\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (Seed : Type), Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.Frame2.SeedDist.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Seed : Type}, ∀ (support : List.{0} Seed), ∀ (nodup : @List.Nodup.{0} Seed support), ∀ (weight : Seed → Rat), ∀ (nonneg : ∀ (s : Seed), @Membership.mem.{0, 0} Seed (List.{0} Seed) (@List.instMembership.{0} Seed) support s → @LE.le.{0} Rat Rat.instLE (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (weight s)), ∀ (sumOne : @Eq.{1} Rat (@List.sum.{0} Rat Rat.instAdd (@Zero.ofOfNat0.{0} Rat (@Rat.instOfNat (nat_lit 0))) (@List.map.{0, 0} Seed Rat weight support)) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1)))), AcornVerif.Intent.Frame2.SeedDist Seed\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.PacTask\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (I : AcornVerif.Intent.Frame2.Interface), ∀ (family : AcornVerif.Intent.Frame2.WorldClass I), ∀ (C : AcornVerif.Intent.Frame2.Constituents I), Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 3 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.Frame2.PacTask.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (maxFailBound : Rat), ∀ (slice : ∀ (δ : Rat), @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) δ → @LE.le.{0} Rat Rat.instLE δ maxFailBound → AcornVerif.Intent.Frame2.HighProbSlice I family C), AcornVerif.Intent.Frame2.PacTask I family C\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.RegretTask\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (I : AcornVerif.Intent.Frame2.Interface), ∀ (family : AcornVerif.Intent.Frame2.WorldClass I), ∀ (C : AcornVerif.Intent.Frame2.Constituents I), Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 3 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.Frame2.RegretTask.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (Seed : Type), ∀ (dist : AcornVerif.Intent.Frame2.SeedDist Seed), ∀ (minHorizon : Nat), ∀ (maxHorizon : Nat), ∀ (cutoff : Nat), ∀ (freezeWindow : Nat), ∀ (regret : ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), ∀ (h : Nat), (Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I)) → Rat), ∀ (bound : Nat → Rat), ∀ (envelope : AcornVerif.Intent.Frame2.ResourceEnvelope), ∀ (publicSolvers : AcornVerif.Intent.Frame2.PublicSolvers I), ∀ (naiveWiring : AcornVerif.Intent.Frame2.NaiveWiring I C), ∀ (candidate : AcornVerif.Intent.Frame2.Candidate Seed I), AcornVerif.Intent.Frame2.RegretTask I family C\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.OuterClosedLoop\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.Frame2.Evaluation), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w)), ∀ (A : AcornVerif.Intent.Frame2.Agent (AcornVerif.Intent.Frame2.Evaluation.iface w)), ∀ (s : @AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i)), ∀ (m : @AcornVerif.Intent.Frame2.Agent.Memory (AcornVerif.Intent.Frame2.Evaluation.iface w) A), @Eq.{1} (Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i)) (@AcornVerif.Intent.Frame2.Agent.Memory (AcornVerif.Intent.Frame2.Evaluation.iface w) A)) (AcornVerif.Intent.Frame2.Evaluation.harnessStep w i A s m) (@AcornVerif.Intent.Frame2.closedLoopStep (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i) A s m)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Evaluation.iface\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.Frame2.Evaluation's constructor, of its argument number 1, a value of AcornVerif.Intent.Frame2.Evaluation. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Frame2.Evaluation), AcornVerif.Intent.Frame2.Interface\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Evaluation.family\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.Frame2.Evaluation's constructor, of its argument number 1, a value of AcornVerif.Intent.Frame2.Evaluation. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Frame2.Evaluation), AcornVerif.Intent.Frame2.WorldClass (AcornVerif.Intent.Frame2.Evaluation.iface self)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Evaluation.harnessStep\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.Frame2.Evaluation's constructor, of its argument number 1, a value of AcornVerif.Intent.Frame2.Evaluation. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Frame2.Evaluation), ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface self) (AcornVerif.Intent.Frame2.Evaluation.family self)), ∀ (A : AcornVerif.Intent.Frame2.Agent (AcornVerif.Intent.Frame2.Evaluation.iface self)), @AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface self) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface self) (AcornVerif.Intent.Frame2.Evaluation.family self) i) → @AcornVerif.Intent.Frame2.Agent.Memory (AcornVerif.Intent.Frame2.Evaluation.iface self) A → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface self) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface self) (AcornVerif.Intent.Frame2.Evaluation.family self) i)) (@AcornVerif.Intent.Frame2.Agent.Memory (AcornVerif.Intent.Frame2.Evaluation.iface self) A)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.closedLoopStep\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (W : AcornVerif.Intent.Frame2.World I), ∀ (A : AcornVerif.Intent.Frame2.Agent I), ∀ (s : @AcornVerif.Intent.Frame2.World.State I W), ∀ (m : @AcornVerif.Intent.Frame2.Agent.Memory I A), Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I W) (@AcornVerif.Intent.Frame2.Agent.Memory I A)\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (W : AcornVerif.Intent.Frame2.World I) => fun (A : AcornVerif.Intent.Frame2.Agent I) => fun (s : @AcornVerif.Intent.Frame2.World.State I W) => fun (m : @AcornVerif.Intent.Frame2.Agent.Memory I A) => have out : Prod.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.Agent.Memory I A) := @AcornVerif.Intent.Frame2.Agent.act I A m (@AcornVerif.Intent.Frame2.World.percept I W s); @Prod.mk.{0, 0} (@AcornVerif.Intent.Frame2.World.State I W) (@AcornVerif.Intent.Frame2.Agent.Memory I A) (@AcornVerif.Intent.Frame2.World.step I W s (@Prod.fst.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.Agent.Memory I A) out)) (@Prod.snd.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.Agent.Memory I A) out)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Agent.act\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.Frame2.Agent's constructor, of its argument number 2, a value of AcornVerif.Intent.Frame2.Agent. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (self : AcornVerif.Intent.Frame2.Agent I), @AcornVerif.Intent.Frame2.Agent.Memory I self → AcornVerif.Intent.Frame2.Percept I → Prod.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.Agent.Memory I self)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.World.percept\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.Frame2.World's constructor, of its argument number 2, a value of AcornVerif.Intent.Frame2.World. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (self : AcornVerif.Intent.Frame2.World I), @AcornVerif.Intent.Frame2.World.State I self → AcornVerif.Intent.Frame2.Percept I\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.World.step\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.Frame2.World's constructor, of its argument number 2, a value of AcornVerif.Intent.Frame2.World. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (self : AcornVerif.Intent.Frame2.World I), @AcornVerif.Intent.Frame2.World.State I self → AcornVerif.Intent.Frame2.Interface.Act I → @AcornVerif.Intent.Frame2.World.State I self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.cutoffBeforeHorizon.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.Frame2.Evaluation), ∀ (motive : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) → Sort u_1), ∀ (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), ∀ (h_1 : ∀ (task : AcornVerif.Intent.Frame2.DetTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive (@AcornVerif.Intent.Frame2.Regime.deterministic (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task)), ∀ (h_2 : ∀ (slice : AcornVerif.Intent.Frame2.HighProbSlice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive (@AcornVerif.Intent.Frame2.Regime.highProb (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice)), ∀ (h_3 : ∀ (pac : AcornVerif.Intent.Frame2.PacTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive (@AcornVerif.Intent.Frame2.Regime.pacHighProb (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac)), ∀ (h_4 : ∀ (task : AcornVerif.Intent.Frame2.RegretTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive (@AcornVerif.Intent.Frame2.Regime.expectedRegret (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task)), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => fun (motive : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) → Sort u_1) => fun (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => fun (h_1 : ∀ (task : AcornVerif.Intent.Frame2.DetTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive (@AcornVerif.Intent.Frame2.Regime.deterministic (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task)) => fun (h_2 : ∀ (slice : AcornVerif.Intent.Frame2.HighProbSlice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive (@AcornVerif.Intent.Frame2.Regime.highProb (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice)) => fun (h_3 : ∀ (pac : AcornVerif.Intent.Frame2.PacTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive (@AcornVerif.Intent.Frame2.Regime.pacHighProb (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac)) => fun (h_4 : ∀ (task : AcornVerif.Intent.Frame2.RegretTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive (@AcornVerif.Intent.Frame2.Regime.expectedRegret (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task)) => @AcornVerif.Intent.Frame2.Regime.casesOn.{u_1} (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (fun (x_1 : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => motive x_1) x (fun (task : AcornVerif.Intent.Frame2.DetTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => h_1 task) (fun (task : AcornVerif.Intent.Frame2.HighProbSlice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => h_2 task) (fun (task : AcornVerif.Intent.Frame2.PacTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => h_3 task) (fun (task : AcornVerif.Intent.Frame2.RegretTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => h_4 task)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Evaluation.constituents\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.Frame2.Evaluation's constructor, of its argument number 1, a value of AcornVerif.Intent.Frame2.Evaluation. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Frame2.Evaluation), AcornVerif.Intent.Frame2.Constituents (AcornVerif.Intent.Frame2.Evaluation.iface self)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Regime.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ {motive : ∀ (t : AcornVerif.Intent.Frame2.Regime I family C), Sort u}, ∀ (t : AcornVerif.Intent.Frame2.Regime I family C), ∀ (deterministic : ∀ (task : AcornVerif.Intent.Frame2.DetTask I family C), motive (@AcornVerif.Intent.Frame2.Regime.deterministic I family C task)), ∀ (highProb : ∀ (task : AcornVerif.Intent.Frame2.HighProbSlice I family C), motive (@AcornVerif.Intent.Frame2.Regime.highProb I family C task)), ∀ (pacHighProb : ∀ (task : AcornVerif.Intent.Frame2.PacTask I family C), motive (@AcornVerif.Intent.Frame2.Regime.pacHighProb I family C task)), ∀ (expectedRegret : ∀ (task : AcornVerif.Intent.Frame2.RegretTask I family C), motive (@AcornVerif.Intent.Frame2.Regime.expectedRegret I family C task)), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun {family : AcornVerif.Intent.Frame2.WorldClass I} => fun {C : AcornVerif.Intent.Frame2.Constituents I} => fun {motive : ∀ (t : AcornVerif.Intent.Frame2.Regime I family C), Sort u} => fun (t : AcornVerif.Intent.Frame2.Regime I family C) => fun (deterministic : ∀ (task : AcornVerif.Intent.Frame2.DetTask I family C), motive (@AcornVerif.Intent.Frame2.Regime.deterministic I family C task)) => fun (highProb : ∀ (task : AcornVerif.Intent.Frame2.HighProbSlice I family C), motive (@AcornVerif.Intent.Frame2.Regime.highProb I family C task)) => fun (pacHighProb : ∀ (task : AcornVerif.Intent.Frame2.PacTask I family C), motive (@AcornVerif.Intent.Frame2.Regime.pacHighProb I family C task)) => fun (expectedRegret : ∀ (task : AcornVerif.Intent.Frame2.RegretTask I family C), motive (@AcornVerif.Intent.Frame2.Regime.expectedRegret I family C task)) => @AcornVerif.Intent.Frame2.Regime.rec.{u} I family C motive (fun (task : AcornVerif.Intent.Frame2.DetTask I family C) => deterministic task) (fun (task : AcornVerif.Intent.Frame2.HighProbSlice I family C) => highProb task) (fun (task : AcornVerif.Intent.Frame2.PacTask I family C) => pacHighProb task) (fun (task : AcornVerif.Intent.Frame2.RegretTask I family C) => expectedRegret task) t\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Evaluation.regime\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 7, counted after the parameters in the type of AcornVerif.Intent.Frame2.Evaluation's constructor, of its argument number 1, a value of AcornVerif.Intent.Frame2.Evaluation. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Frame2.Evaluation), AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface self) (AcornVerif.Intent.Frame2.Evaluation.family self) (AcornVerif.Intent.Frame2.Evaluation.constituents self)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.DetTask.cutoff\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.Frame2.DetTask's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.DetTask. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.DetTask I family C), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.DetTask.horizon\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.Frame2.DetTask's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.DetTask. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.DetTask I family C), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.HighProbSlice.cutoff\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.Frame2.HighProbSlice's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.HighProbSlice. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.HighProbSlice I family C), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.HighProbSlice.horizon\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.Frame2.HighProbSlice's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.HighProbSlice. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.HighProbSlice I family C), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.PacTask.maxFailBound\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.Frame2.PacTask's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.PacTask. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.PacTask I family C), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.PacTask.slice\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.Frame2.PacTask's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.PacTask. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.PacTask I family C), ∀ (δ : Rat), @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) δ → @LE.le.{0} Rat Rat.instLE δ (@AcornVerif.Intent.Frame2.PacTask.maxFailBound I family C self) → AcornVerif.Intent.Frame2.HighProbSlice I family C\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.RegretTask.cutoff\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.Frame2.RegretTask's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.RegretTask. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.RegretTask I family C), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.RegretTask.maxHorizon\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.Frame2.RegretTask's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.RegretTask. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.RegretTask I family C), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.RegretTask.minHorizon\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.Frame2.RegretTask's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.RegretTask. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.RegretTask I family C), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.DetTask.Seed\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.Frame2.DetTask's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.DetTask. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.DetTask I family C), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.GoalWellFormed\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (family : AcornVerif.Intent.Frame2.WorldClass I), ∀ (horizon : Nat), ∀ (Goal : ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), (Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I)) → Prop), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (family : AcornVerif.Intent.Frame2.WorldClass I) => fun (horizon : Nat) => fun (Goal : ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), (Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I)) → Prop) => And (∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), ∀ (tr₁ : Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I)), ∀ (tr₂ : Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I)), (∀ (t : Nat), @LE.le.{0} Nat instLENat t horizon → @Eq.{1} (Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I)) (tr₁ t) (tr₂ t)) → Goal i tr₁ → Goal i tr₂) (∀ (first : @AcornVerif.Intent.Frame2.WorldClass.Index I family), ∀ (second : @AcornVerif.Intent.Frame2.WorldClass.Index I family), ∀ (hw : @Eq.{2} (AcornVerif.Intent.Frame2.World I) (@AcornVerif.Intent.Frame2.WorldClass.world I family first) (@AcornVerif.Intent.Frame2.WorldClass.world I family second)), @Eq.{1} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family second)) (@Eq.rec.{1, 2} (AcornVerif.Intent.Frame2.World I) (@AcornVerif.Intent.Frame2.WorldClass.world I family first) (fun (x : AcornVerif.Intent.Frame2.World I) => fun (h : @Eq.{2} (AcornVerif.Intent.Frame2.World I) (@AcornVerif.Intent.Frame2.WorldClass.world I family first) x) => @AcornVerif.Intent.Frame2.World.State I x) (@AcornVerif.Intent.Frame2.WorldClass.start I family first) (@AcornVerif.Intent.Frame2.WorldClass.world I family second) hw) (@AcornVerif.Intent.Frame2.WorldClass.start I family second) → ∀ (tr : Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family first)) (AcornVerif.Intent.Frame2.Interface.Act I)), Goal first tr → Goal second (@Eq.rec.{1, 2} (AcornVerif.Intent.Frame2.World I) (@AcornVerif.Intent.Frame2.WorldClass.world I family first) (fun (x : AcornVerif.Intent.Frame2.World I) => fun (h : @Eq.{2} (AcornVerif.Intent.Frame2.World I) (@AcornVerif.Intent.Frame2.WorldClass.world I family first) x) => Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I x) (AcornVerif.Intent.Frame2.Interface.Act I)) tr (@AcornVerif.Intent.Frame2.WorldClass.world I family second) hw))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.WorldClass.start\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.Frame2.WorldClass's constructor, of its argument number 2, a value of AcornVerif.Intent.Frame2.WorldClass. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (self : AcornVerif.Intent.Frame2.WorldClass I), ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I self), @AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I self i)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.DetTask.Goal\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.Frame2.DetTask's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.DetTask. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.DetTask I family C), ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), (Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I)) → Prop\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.HighProbSlice.failBound\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.Frame2.HighProbSlice's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.HighProbSlice. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.HighProbSlice I family C), Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.HighProbSlice.Goal\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 7, counted after the parameters in the type of AcornVerif.Intent.Frame2.HighProbSlice's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.HighProbSlice. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.HighProbSlice I family C), ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), (Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I)) → Prop\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.RegretTask.regret\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 7, counted after the parameters in the type of AcornVerif.Intent.Frame2.RegretTask's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.RegretTask. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.RegretTask I family C), ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), ∀ (h : Nat), (Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I)) → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.CodecWithin\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (env : AcornVerif.Intent.Frame2.ResourceEnvelope), ∀ (A : AcornVerif.Intent.Frame2.Agent I), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (env : AcornVerif.Intent.Frame2.ResourceEnvelope) => fun (A : AcornVerif.Intent.Frame2.Agent I) => @Exists.{1} (AcornVerif.Intent.Frame2.MemoryCodec (@AcornVerif.Intent.Frame2.Agent.Memory I A)) (fun (c : AcornVerif.Intent.Frame2.MemoryCodec (@AcornVerif.Intent.Frame2.Agent.Memory I A)) => And (@LE.le.{0} Nat instLENat (@AcornVerif.Intent.Frame2.MemoryCodec.maxBytes (@AcornVerif.Intent.Frame2.Agent.Memory I A) c) (AcornVerif.Intent.Frame2.ResourceEnvelope.maxBytes env)) (And (@LE.le.{0} Nat instLENat (@AcornVerif.Intent.Frame2.MemoryCodec.encodeWork (@AcornVerif.Intent.Frame2.Agent.Memory I A) c) (AcornVerif.Intent.Frame2.ResourceEnvelope.maxEncodeWork env)) (And (@LE.le.{0} Nat instLENat (@AcornVerif.Intent.Frame2.MemoryCodec.decodeWork (@AcornVerif.Intent.Frame2.Agent.Memory I A) c) (AcornVerif.Intent.Frame2.ResourceEnvelope.maxDecodeWork env)) (And (@LE.le.{0} Nat instLENat (@AcornVerif.Intent.Frame2.MemoryCodec.memoryBoundBytes (@AcornVerif.Intent.Frame2.Agent.Memory I A) c) (AcornVerif.Intent.Frame2.ResourceEnvelope.maxMemoryBytes env)) (@LE.le.{0} Nat instLENat (@AcornVerif.Intent.Frame2.MemoryCodec.maxBytes (@AcornVerif.Intent.Frame2.Agent.Memory I A) c) (@AcornVerif.Intent.Frame2.MemoryCodec.memoryBoundBytes (@AcornVerif.Intent.Frame2.Agent.Memory I A) c))))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.MemoryCodec\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (M : Type), Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.Frame2.MemoryCodec.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {M : Type}, ∀ (encode : M → List.{0} UInt8), ∀ (decode : List.{0} UInt8 → Option.{0} (Prod.{0, 0} M (List.{0} UInt8))), ∀ (maxBytes : Nat), ∀ (encodeWork : Nat), ∀ (decodeWork : Nat), ∀ (memoryBoundBytes : Nat), ∀ (roundtrip : ∀ (m : M), ∀ (rest : List.{0} UInt8), @Eq.{1} (Option.{0} (Prod.{0, 0} M (List.{0} UInt8))) (decode (@HAppend.hAppend.{0, 0, 0} (List.{0} UInt8) (List.{0} UInt8) (List.{0} UInt8) (@instHAppendOfAppend.{0} (List.{0} UInt8) (@List.instAppend.{0} UInt8)) (encode m) rest)) (@Option.some.{0} (Prod.{0, 0} M (List.{0} UInt8)) (@Prod.mk.{0, 0} M (List.{0} UInt8) m rest))), ∀ (canonical : ∀ (bytes : List.{0} UInt8), ∀ (m : M), ∀ (rest : List.{0} UInt8), @Eq.{1} (Option.{0} (Prod.{0, 0} M (List.{0} UInt8))) (decode bytes) (@Option.some.{0} (Prod.{0, 0} M (List.{0} UInt8)) (@Prod.mk.{0, 0} M (List.{0} UInt8) m rest)) → @Eq.{1} (List.{0} UInt8) bytes (@HAppend.hAppend.{0, 0, 0} (List.{0} UInt8) (List.{0} UInt8) (List.{0} UInt8) (@instHAppendOfAppend.{0} (List.{0} UInt8) (@List.instAppend.{0} UInt8)) (encode m) rest)), ∀ (bounded : ∀ (m : M), @LE.le.{0} Nat instLENat (@List.length.{0} UInt8 (encode m)) maxBytes), AcornVerif.Intent.Frame2.MemoryCodec M\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.MemoryCodec.maxBytes\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.Frame2.MemoryCodec's constructor, of its argument number 2, a value of AcornVerif.Intent.Frame2.MemoryCodec. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {M : Type}, ∀ (self : AcornVerif.Intent.Frame2.MemoryCodec M), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.ResourceEnvelope.maxBytes\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.Frame2.ResourceEnvelope's constructor, of its argument number 1, a value of AcornVerif.Intent.Frame2.ResourceEnvelope. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Frame2.ResourceEnvelope), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.MemoryCodec.encodeWork\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.Frame2.MemoryCodec's constructor, of its argument number 2, a value of AcornVerif.Intent.Frame2.MemoryCodec. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {M : Type}, ∀ (self : AcornVerif.Intent.Frame2.MemoryCodec M), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.ResourceEnvelope.maxEncodeWork\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.Frame2.ResourceEnvelope's constructor, of its argument number 1, a value of AcornVerif.Intent.Frame2.ResourceEnvelope. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Frame2.ResourceEnvelope), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.MemoryCodec.decodeWork\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.Frame2.MemoryCodec's constructor, of its argument number 2, a value of AcornVerif.Intent.Frame2.MemoryCodec. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {M : Type}, ∀ (self : AcornVerif.Intent.Frame2.MemoryCodec M), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.ResourceEnvelope.maxDecodeWork\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.Frame2.ResourceEnvelope's constructor, of its argument number 1, a value of AcornVerif.Intent.Frame2.ResourceEnvelope. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Frame2.ResourceEnvelope), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.MemoryCodec.memoryBoundBytes\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.Frame2.MemoryCodec's constructor, of its argument number 2, a value of AcornVerif.Intent.Frame2.MemoryCodec. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {M : Type}, ∀ (self : AcornVerif.Intent.Frame2.MemoryCodec M), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.ResourceEnvelope.maxMemoryBytes\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.Frame2.ResourceEnvelope's constructor, of its argument number 1, a value of AcornVerif.Intent.Frame2.ResourceEnvelope. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Frame2.ResourceEnvelope), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.DetTask.envelope\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.Frame2.DetTask's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.DetTask. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.DetTask I family C), AcornVerif.Intent.Frame2.ResourceEnvelope\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Candidate.agent\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.Frame2.Candidate's constructor, of its argument number 3, a value of AcornVerif.Intent.Frame2.Candidate. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Seed : Type}, ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (self : AcornVerif.Intent.Frame2.Candidate Seed I), Seed → AcornVerif.Intent.Frame2.Agent I\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.DetTask.candidate\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 9, counted after the parameters in the type of AcornVerif.Intent.Frame2.DetTask's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.DetTask. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.DetTask I family C), AcornVerif.Intent.Frame2.Candidate (@AcornVerif.Intent.Frame2.DetTask.Seed I family C self) I\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Candidate.stepWork\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.Frame2.Candidate's constructor, of its argument number 3, a value of AcornVerif.Intent.Frame2.Candidate. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Seed : Type}, ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (self : AcornVerif.Intent.Frame2.Candidate Seed I), ∀ (s : Seed), @AcornVerif.Intent.Frame2.Agent.Memory I (@AcornVerif.Intent.Frame2.Candidate.agent Seed I self s) → AcornVerif.Intent.Frame2.Percept I → Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.ResourceEnvelope.maxWorkPerStep\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.Frame2.ResourceEnvelope's constructor, of its argument number 1, a value of AcornVerif.Intent.Frame2.ResourceEnvelope. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Frame2.ResourceEnvelope), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.HighProbSlice.Seed\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.Frame2.HighProbSlice's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.HighProbSlice. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.HighProbSlice I family C), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.HighProbSlice.envelope\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 8, counted after the parameters in the type of AcornVerif.Intent.Frame2.HighProbSlice's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.HighProbSlice. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.HighProbSlice I family C), AcornVerif.Intent.Frame2.ResourceEnvelope\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.HighProbSlice.candidate\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 11, counted after the parameters in the type of AcornVerif.Intent.Frame2.HighProbSlice's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.HighProbSlice. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.HighProbSlice I family C), AcornVerif.Intent.Frame2.Candidate (@AcornVerif.Intent.Frame2.HighProbSlice.Seed I family C self) I\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.RegretTask.Seed\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.Frame2.RegretTask's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.RegretTask. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.RegretTask I family C), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.RegretTask.envelope\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 9, counted after the parameters in the type of AcornVerif.Intent.Frame2.RegretTask's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.RegretTask. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.RegretTask I family C), AcornVerif.Intent.Frame2.ResourceEnvelope\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.RegretTask.candidate\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 12, counted after the parameters in the type of AcornVerif.Intent.Frame2.RegretTask's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.RegretTask. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.RegretTask I family C), AcornVerif.Intent.Frame2.Candidate (@AcornVerif.Intent.Frame2.RegretTask.Seed I family C self) I\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.traceOf\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (W : AcornVerif.Intent.Frame2.World I), ∀ (A : AcornVerif.Intent.Frame2.Agent I), ∀ (s₀ : @AcornVerif.Intent.Frame2.World.State I W), ∀ (t : Nat), Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I W) (AcornVerif.Intent.Frame2.Interface.Act I)\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (W : AcornVerif.Intent.Frame2.World I) => fun (A : AcornVerif.Intent.Frame2.Agent I) => fun (s₀ : @AcornVerif.Intent.Frame2.World.State I W) => fun (t : Nat) => @Prod.mk.{0, 0} (@AcornVerif.Intent.Frame2.World.State I W) (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.stateAt I W A s₀ t) (@AcornVerif.Intent.Frame2.actionAt I W A s₀ t)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.stateAt\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (W : AcornVerif.Intent.Frame2.World I), ∀ (A : AcornVerif.Intent.Frame2.Agent I), ∀ (s₀ : @AcornVerif.Intent.Frame2.World.State I W), ∀ (t : Nat), @AcornVerif.Intent.Frame2.World.State I W\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (W : AcornVerif.Intent.Frame2.World I) => fun (A : AcornVerif.Intent.Frame2.Agent I) => fun (s₀ : @AcornVerif.Intent.Frame2.World.State I W) => fun (t : Nat) => @Prod.fst.{0, 0} (@AcornVerif.Intent.Frame2.World.State I W) (@AcornVerif.Intent.Frame2.Agent.Memory I A) (@AcornVerif.Intent.Frame2.run I W A s₀ t)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.run\n\
+    | \n\
+    | A definition by structural recursion. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (W : AcornVerif.Intent.Frame2.World I), ∀ (A : AcornVerif.Intent.Frame2.Agent I), ∀ (s₀ : @AcornVerif.Intent.Frame2.World.State I W), Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I W) (@AcornVerif.Intent.Frame2.Agent.Memory I A)\n\
+    | ```\n\
+    | \n\
+    | Its value is not printed: Lean compiles a definition by recursion into a term its syntax cannot write. In its place is the equation Lean proves for it, `AcornVerif.Intent.Frame2.run.eq_def`, which Lean's kernel checked, stating its value at every argument:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (W : AcornVerif.Intent.Frame2.World I), ∀ (A : AcornVerif.Intent.Frame2.Agent I), ∀ (s₀ : @AcornVerif.Intent.Frame2.World.State I W), ∀ (x : Nat), @Eq.{1} (Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I W) (@AcornVerif.Intent.Frame2.Agent.Memory I A)) (@AcornVerif.Intent.Frame2.run I W A s₀ x) (AcornVerif.Intent.Frame2.run.match_1.{1} (fun (x_1 : Nat) => Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I W) (@AcornVerif.Intent.Frame2.Agent.Memory I A)) x (fun («_» : Unit) => @Prod.mk.{0, 0} (@AcornVerif.Intent.Frame2.World.State I W) (@AcornVerif.Intent.Frame2.Agent.Memory I A) s₀ (@AcornVerif.Intent.Frame2.Agent.initial I A)) (fun (t : Nat) => have p : Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I W) (@AcornVerif.Intent.Frame2.Agent.Memory I A) := @AcornVerif.Intent.Frame2.run I W A s₀ t; @AcornVerif.Intent.Frame2.closedLoopStep I W A (@Prod.fst.{0, 0} (@AcornVerif.Intent.Frame2.World.State I W) (@AcornVerif.Intent.Frame2.Agent.Memory I A) p) (@Prod.snd.{0, 0} (@AcornVerif.Intent.Frame2.World.State I W) (@AcornVerif.Intent.Frame2.Agent.Memory I A) p)))\n\
+    | ```\n\
+    | \n\
+    | The equation determines AcornVerif.Intent.Frame2.run: Lean accepts a definition by structural recursion only when the right of the equation uses the values of AcornVerif.Intent.Frame2.run, and of any function defined together with it, only at structural subterms of the arguments it recurses on, so only one function, or family of functions defined together, satisfies their equations. AcornVerif.Intent.Frame2.run and its equation rest on no axiom but Lean's own.\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.run.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Nat → Sort u_1), ∀ (x : Nat), ∀ (h_1 : ∀ («_» : Unit), motive (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))), ∀ (h_2 : ∀ (t : Nat), motive (Nat.succ t)), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Nat → Sort u_1) => fun (x : Nat) => fun (h_1 : ∀ («_» : Unit), motive (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))) => fun (h_2 : ∀ (t : Nat), motive (Nat.succ t)) => @Nat.casesOn.{u_1} (fun (x_1 : Nat) => motive x_1) x (h_1 Unit.unit) (fun (n : Nat) => h_2 n)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Agent.initial\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.Frame2.Agent's constructor, of its argument number 2, a value of AcornVerif.Intent.Frame2.Agent. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (self : AcornVerif.Intent.Frame2.Agent I), @AcornVerif.Intent.Frame2.Agent.Memory I self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.actionAt\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (W : AcornVerif.Intent.Frame2.World I), ∀ (A : AcornVerif.Intent.Frame2.Agent I), ∀ (s₀ : @AcornVerif.Intent.Frame2.World.State I W), ∀ (t : Nat), AcornVerif.Intent.Frame2.Interface.Act I\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (W : AcornVerif.Intent.Frame2.World I) => fun (A : AcornVerif.Intent.Frame2.Agent I) => fun (s₀ : @AcornVerif.Intent.Frame2.World.State I W) => fun (t : Nat) => @Prod.fst.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.Agent.Memory I A) (@AcornVerif.Intent.Frame2.Agent.act I A (@AcornVerif.Intent.Frame2.memoryAt I W A s₀ t) (@AcornVerif.Intent.Frame2.World.percept I W (@AcornVerif.Intent.Frame2.stateAt I W A s₀ t)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.memoryAt\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (W : AcornVerif.Intent.Frame2.World I), ∀ (A : AcornVerif.Intent.Frame2.Agent I), ∀ (s₀ : @AcornVerif.Intent.Frame2.World.State I W), ∀ (t : Nat), @AcornVerif.Intent.Frame2.Agent.Memory I A\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (W : AcornVerif.Intent.Frame2.World I) => fun (A : AcornVerif.Intent.Frame2.Agent I) => fun (s₀ : @AcornVerif.Intent.Frame2.World.State I W) => fun (t : Nat) => @Prod.snd.{0, 0} (@AcornVerif.Intent.Frame2.World.State I W) (@AcornVerif.Intent.Frame2.Agent.Memory I A) (@AcornVerif.Intent.Frame2.run I W A s₀ t)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.HighProbSliceMeets\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (slice : AcornVerif.Intent.Frame2.HighProbSlice I family C), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun {family : AcornVerif.Intent.Frame2.WorldClass I} => fun {C : AcornVerif.Intent.Frame2.Constituents I} => fun (slice : AcornVerif.Intent.Frame2.HighProbSlice I family C) => ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), @LE.le.{0} Rat Rat.instLE (@AcornVerif.Intent.Frame2.SeedDist.failProb (@AcornVerif.Intent.Frame2.HighProbSlice.Seed I family C slice) (@AcornVerif.Intent.Frame2.HighProbSlice.dist I family C slice) (fun (s : @AcornVerif.Intent.Frame2.HighProbSlice.Seed I family C slice) => Not (@AcornVerif.Intent.Frame2.HighProbSlice.Goal I family C slice i (@AcornVerif.Intent.Frame2.traceOf I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) (@AcornVerif.Intent.Frame2.Candidate.agent (@AcornVerif.Intent.Frame2.HighProbSlice.Seed I family C slice) I (@AcornVerif.Intent.Frame2.HighProbSlice.candidate I family C slice) s) (@AcornVerif.Intent.Frame2.WorldClass.start I family i))))) (@AcornVerif.Intent.Frame2.HighProbSlice.failBound I family C slice)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.SeedDist.failProb\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Seed : Type}, ∀ (d : AcornVerif.Intent.Frame2.SeedDist Seed), ∀ (Bad : Seed → Prop), Rat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {Seed : Type} => fun (d : AcornVerif.Intent.Frame2.SeedDist Seed) => fun (Bad : Seed → Prop) => @List.sum.{0} Rat Rat.instAdd (@Zero.ofOfNat0.{0} Rat (@Rat.instOfNat (nat_lit 0))) (@List.map.{0, 0} Seed Rat (fun (s : Seed) => @ite.{1} Rat (Bad s) (Classical.propDecidable (Bad s)) (@AcornVerif.Intent.Frame2.SeedDist.weight Seed d s) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (@AcornVerif.Intent.Frame2.SeedDist.support Seed d))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.SeedDist.weight\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.Frame2.SeedDist's constructor, of its argument number 2, a value of AcornVerif.Intent.Frame2.SeedDist. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Seed : Type}, ∀ (self : AcornVerif.Intent.Frame2.SeedDist Seed), Seed → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.SeedDist.support\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.Frame2.SeedDist's constructor, of its argument number 2, a value of AcornVerif.Intent.Frame2.SeedDist. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Seed : Type}, ∀ (self : AcornVerif.Intent.Frame2.SeedDist Seed), List.{0} Seed\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.HighProbSlice.dist\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.Frame2.HighProbSlice's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.HighProbSlice. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.HighProbSlice I family C), AcornVerif.Intent.Frame2.SeedDist (@AcornVerif.Intent.Frame2.HighProbSlice.Seed I family C self)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.SeedDist.expect\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Seed : Type}, ∀ (d : AcornVerif.Intent.Frame2.SeedDist Seed), ∀ (f : Seed → Rat), Rat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {Seed : Type} => fun (d : AcornVerif.Intent.Frame2.SeedDist Seed) => fun (f : Seed → Rat) => @List.sum.{0} Rat Rat.instAdd (@Zero.ofOfNat0.{0} Rat (@Rat.instOfNat (nat_lit 0))) (@List.map.{0, 0} Seed Rat (fun (s : Seed) => @HMul.hMul.{0, 0, 0} Rat Rat Rat (@instHMul.{0} Rat Rat.instMul) (@AcornVerif.Intent.Frame2.SeedDist.weight Seed d s) (f s)) (@AcornVerif.Intent.Frame2.SeedDist.support Seed d))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.RegretTask.dist\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.Frame2.RegretTask's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.RegretTask. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.RegretTask I family C), AcornVerif.Intent.Frame2.SeedDist (@AcornVerif.Intent.Frame2.RegretTask.Seed I family C self)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.RegretTask.bound\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 8, counted after the parameters in the type of AcornVerif.Intent.Frame2.RegretTask's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.RegretTask. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.RegretTask I family C), Nat → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.BeatsExternalRivals\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.Frame2.Evaluation), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => AcornVerif.Intent.Frame2.cutoffBeforeHorizon.match_1.{1} w (fun (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => Prop) (AcornVerif.Intent.Frame2.Evaluation.regime w) (fun (task : AcornVerif.Intent.Frame2.DetTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => ∀ (rival : AcornVerif.Intent.Frame2.Agent (AcornVerif.Intent.Frame2.Evaluation.iface w)), @AcornVerif.Intent.Frame2.IsActiveRival (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.scope w) (AcornVerif.Intent.Frame2.Evaluation.family w) (@AcornVerif.Intent.Frame2.DetTask.envelope (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (@AcornVerif.Intent.Frame2.DetTask.cutoff (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (@AcornVerif.Intent.Frame2.DetTask.freezeWindow (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (AcornVerif.Intent.Frame2.Evaluation.requirePerceiving w) (@AcornVerif.Intent.Frame2.DetTask.publicSolvers (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (@AcornVerif.Intent.Frame2.DetTask.naiveWiring (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) rival → @Exists.{1} (@AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w)) (fun (i : @AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w)) => Not (@AcornVerif.Intent.Frame2.DetTask.Goal (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task i (@AcornVerif.Intent.Frame2.traceOf (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i) rival (@AcornVerif.Intent.Frame2.WorldClass.start (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i))))) (fun (slice : AcornVerif.Intent.Frame2.HighProbSlice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => @AcornVerif.Intent.Frame2.HighProbSliceBeatsRivals (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.scope w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.requirePerceiving w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice) (fun (pac : AcornVerif.Intent.Frame2.PacTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => ∀ (δ : Rat), ∀ (hPos : @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) δ), ∀ (hLe : @LE.le.{0} Rat Rat.instLE δ (@AcornVerif.Intent.Frame2.PacTask.maxFailBound (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac)), @AcornVerif.Intent.Frame2.HighProbSliceBeatsRivals (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.scope w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.requirePerceiving w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (@AcornVerif.Intent.Frame2.PacTask.slice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac δ hPos hLe)) (fun (task : AcornVerif.Intent.Frame2.RegretTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => ∀ (RivalSeed : Type), ∀ (rivalDist : AcornVerif.Intent.Frame2.SeedDist RivalSeed), ∀ (rival : RivalSeed → AcornVerif.Intent.Frame2.Agent (AcornVerif.Intent.Frame2.Evaluation.iface w)), (∀ (s : RivalSeed), @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s → @AcornVerif.Intent.Frame2.IsActiveRival (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.scope w) (AcornVerif.Intent.Frame2.Evaluation.family w) (@AcornVerif.Intent.Frame2.RegretTask.envelope (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (@AcornVerif.Intent.Frame2.RegretTask.cutoff (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (@AcornVerif.Intent.Frame2.RegretTask.freezeWindow (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (AcornVerif.Intent.Frame2.Evaluation.requirePerceiving w) (@AcornVerif.Intent.Frame2.RegretTask.publicSolvers (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (@AcornVerif.Intent.Frame2.RegretTask.naiveWiring (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) (rival s)) → Not (∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w)), ∀ (h : Nat), @LE.le.{0} Nat instLENat (@AcornVerif.Intent.Frame2.RegretTask.minHorizon (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) h → @LE.le.{0} Nat instLENat h (@AcornVerif.Intent.Frame2.RegretTask.maxHorizon (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task) → @LE.le.{0} Rat Rat.instLE (@AcornVerif.Intent.Frame2.SeedDist.expect RivalSeed rivalDist (fun (s : RivalSeed) => @AcornVerif.Intent.Frame2.RegretTask.regret (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task i h (@AcornVerif.Intent.Frame2.traceOf (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i) (rival s) (@AcornVerif.Intent.Frame2.WorldClass.start (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i)))) (@AcornVerif.Intent.Frame2.RegretTask.bound (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task h)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.IsActiveRival\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (scope : AcornVerif.Intent.Frame2.Scope), ∀ (family : AcornVerif.Intent.Frame2.WorldClass I), ∀ (env : AcornVerif.Intent.Frame2.ResourceEnvelope), ∀ (cutoff : Nat), ∀ (freezeWindow : Nat), ∀ (requirePerceiving : Bool), ∀ (publicSolvers : AcornVerif.Intent.Frame2.PublicSolvers I), ∀ (C : AcornVerif.Intent.Frame2.Constituents I), ∀ (W : AcornVerif.Intent.Frame2.NaiveWiring I C), ∀ (A : AcornVerif.Intent.Frame2.Agent I), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (scope : AcornVerif.Intent.Frame2.Scope) => fun (family : AcornVerif.Intent.Frame2.WorldClass I) => fun (env : AcornVerif.Intent.Frame2.ResourceEnvelope) => fun (cutoff : Nat) => fun (freezeWindow : Nat) => fun (requirePerceiving : Bool) => fun (publicSolvers : AcornVerif.Intent.Frame2.PublicSolvers I) => fun (C : AcornVerif.Intent.Frame2.Constituents I) => fun (W : AcornVerif.Intent.Frame2.NaiveWiring I C) => fun (A : AcornVerif.Intent.Frame2.Agent I) => Or (@AcornVerif.Intent.Frame2.ExperienceFree I A) (Or (@AcornVerif.Intent.Frame2.Reactive I A) (Or (And (@Eq.{1} Bool requirePerceiving Bool.true) (@AcornVerif.Intent.Frame2.RunsAsRewardOnly I family A)) (Or (@AcornVerif.Intent.Frame2.IsExternallyFrozen I env cutoff freezeWindow A) (Or (@Exists.{1} (@AcornVerif.Intent.Frame2.PublicSolvers.Params I publicSolvers) (fun (p : @AcornVerif.Intent.Frame2.PublicSolvers.Params I publicSolvers) => And (@AcornVerif.Intent.Frame2.PublicSolvers.Admissible I publicSolvers p) (@Eq.{2} (AcornVerif.Intent.Frame2.Agent I) A (@AcornVerif.Intent.Frame2.PublicSolvers.solver I publicSolvers p)))) (Or (And (@Eq.{1} AcornVerif.Intent.Frame2.Scope scope AcornVerif.Intent.Frame2.Scope.compositional) (@Exists.{1} (@AcornVerif.Intent.Frame2.Constituents.Id I C) (fun (c : @AcornVerif.Intent.Frame2.Constituents.Id I C) => @Eq.{2} (AcornVerif.Intent.Frame2.Agent I) A (@AcornVerif.Intent.Frame2.Constituents.agent I C c)))) (Or (And (@Eq.{1} AcornVerif.Intent.Frame2.Scope scope AcornVerif.Intent.Frame2.Scope.compositional) (@Exists.{1} (@AcornVerif.Intent.Frame2.NaiveWiring.Params I C W) (fun (p : @AcornVerif.Intent.Frame2.NaiveWiring.Params I C W) => And (@AcornVerif.Intent.Frame2.NaiveWiring.Admissible I C W p) (@Eq.{2} (AcornVerif.Intent.Frame2.Agent I) A (@AcornVerif.Intent.Frame2.NaiveWiring.wired I C W p))))) (And (@Eq.{1} AcornVerif.Intent.Frame2.Scope scope AcornVerif.Intent.Frame2.Scope.compositional) (@AcornVerif.Intent.Frame2.IsUncoupledRouter I C A))))))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.ExperienceFree\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (A : AcornVerif.Intent.Frame2.Agent I), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (A : AcornVerif.Intent.Frame2.Agent I) => @Exists.{1} (@AcornVerif.Intent.Frame2.Agent.Memory I A → @AcornVerif.Intent.Frame2.Agent.Memory I A) (fun (advance : @AcornVerif.Intent.Frame2.Agent.Memory I A → @AcornVerif.Intent.Frame2.Agent.Memory I A) => ∀ (m : @AcornVerif.Intent.Frame2.Agent.Memory I A), ∀ (p : AcornVerif.Intent.Frame2.Percept I), @Eq.{1} (@AcornVerif.Intent.Frame2.Agent.Memory I A) (@Prod.snd.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.Agent.Memory I A) (@AcornVerif.Intent.Frame2.Agent.act I A m p)) (advance m))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Reactive\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (A : AcornVerif.Intent.Frame2.Agent I), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (A : AcornVerif.Intent.Frame2.Agent I) => @Exists.{1} (AcornVerif.Intent.Frame2.Percept I → AcornVerif.Intent.Frame2.Interface.Act I) (fun (policy : AcornVerif.Intent.Frame2.Percept I → AcornVerif.Intent.Frame2.Interface.Act I) => ∀ (m : @AcornVerif.Intent.Frame2.Agent.Memory I A), ∀ (p : AcornVerif.Intent.Frame2.Percept I), @Eq.{1} (AcornVerif.Intent.Frame2.Interface.Act I) (@Prod.fst.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.Agent.Memory I A) (@AcornVerif.Intent.Frame2.Agent.act I A m p)) (policy p))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.RunsAsRewardOnly\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (family : AcornVerif.Intent.Frame2.WorldClass I), ∀ (A : AcornVerif.Intent.Frame2.Agent I), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (family : AcornVerif.Intent.Frame2.WorldClass I) => fun (A : AcornVerif.Intent.Frame2.Agent I) => @Exists.{2} (AcornVerif.Intent.Frame2.Agent I) (fun (shadow : AcornVerif.Intent.Frame2.Agent I) => And (@AcornVerif.Intent.Frame2.RewardDriven I shadow) (∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), ∀ (t : Nat), @Eq.{1} (Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I)) (@AcornVerif.Intent.Frame2.traceOf I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) A (@AcornVerif.Intent.Frame2.WorldClass.start I family i) t) (@AcornVerif.Intent.Frame2.traceOf I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) shadow (@AcornVerif.Intent.Frame2.WorldClass.start I family i) t)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.RewardDriven\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (A : AcornVerif.Intent.Frame2.Agent I), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (A : AcornVerif.Intent.Frame2.Agent I) => ∀ (ps₁ : Nat → AcornVerif.Intent.Frame2.Percept I), ∀ (ps₂ : Nat → AcornVerif.Intent.Frame2.Percept I), ∀ (t : Nat), (∀ (k : Nat), @LE.le.{0} Nat instLENat k t → And (@Eq.{1} (AcornVerif.Intent.Frame2.Interface.Reward I) (@AcornVerif.Intent.Frame2.Percept.reward I (ps₁ k)) (@AcornVerif.Intent.Frame2.Percept.reward I (ps₂ k))) (And (@Eq.{1} (AcornVerif.Intent.Frame2.Interface.Mask I) (@AcornVerif.Intent.Frame2.Percept.available I (ps₁ k)) (@AcornVerif.Intent.Frame2.Percept.available I (ps₂ k))) (@Eq.{1} (AcornVerif.Intent.Frame2.Interface.Signal I) (@AcornVerif.Intent.Frame2.Percept.signals I (ps₁ k)) (@AcornVerif.Intent.Frame2.Percept.signals I (ps₂ k))))) → @Eq.{1} (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.response I A ps₁ t) (@AcornVerif.Intent.Frame2.response I A ps₂ t)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Percept.reward\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.Frame2.Percept's constructor, of its argument number 2, a value of AcornVerif.Intent.Frame2.Percept. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (self : AcornVerif.Intent.Frame2.Percept I), AcornVerif.Intent.Frame2.Interface.Reward I\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Percept.signals\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.Frame2.Percept's constructor, of its argument number 2, a value of AcornVerif.Intent.Frame2.Percept. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (self : AcornVerif.Intent.Frame2.Percept I), AcornVerif.Intent.Frame2.Interface.Signal I\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.response\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (A : AcornVerif.Intent.Frame2.Agent I), ∀ (ps : Nat → AcornVerif.Intent.Frame2.Percept I), ∀ (t : Nat), AcornVerif.Intent.Frame2.Interface.Act I\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (A : AcornVerif.Intent.Frame2.Agent I) => fun (ps : Nat → AcornVerif.Intent.Frame2.Percept I) => fun (t : Nat) => @Prod.fst.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.Agent.Memory I A) (@AcornVerif.Intent.Frame2.Agent.act I A (@AcornVerif.Intent.Frame2.driven I A ps t) (ps t))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.driven\n\
+    | \n\
+    | A definition by structural recursion. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (A : AcornVerif.Intent.Frame2.Agent I), ∀ (ps : Nat → AcornVerif.Intent.Frame2.Percept I), Nat → @AcornVerif.Intent.Frame2.Agent.Memory I A\n\
+    | ```\n\
+    | \n\
+    | Its value is not printed: Lean compiles a definition by recursion into a term its syntax cannot write. In its place is the equation Lean proves for it, `AcornVerif.Intent.Frame2.driven.eq_def`, which Lean's kernel checked, stating its value at every argument:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (A : AcornVerif.Intent.Frame2.Agent I), ∀ (ps : Nat → AcornVerif.Intent.Frame2.Percept I), ∀ (x : Nat), @Eq.{1} (@AcornVerif.Intent.Frame2.Agent.Memory I A) (@AcornVerif.Intent.Frame2.driven I A ps x) (AcornVerif.Intent.Frame2.run.match_1.{1} (fun (x_1 : Nat) => @AcornVerif.Intent.Frame2.Agent.Memory I A) x (fun («_» : Unit) => @AcornVerif.Intent.Frame2.Agent.initial I A) (fun (t : Nat) => @Prod.snd.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.Agent.Memory I A) (@AcornVerif.Intent.Frame2.Agent.act I A (@AcornVerif.Intent.Frame2.driven I A ps t) (ps t))))\n\
+    | ```\n\
+    | \n\
+    | The equation determines AcornVerif.Intent.Frame2.driven: Lean accepts a definition by structural recursion only when the right of the equation uses the values of AcornVerif.Intent.Frame2.driven, and of any function defined together with it, only at structural subterms of the arguments it recurses on, so only one function, or family of functions defined together, satisfies their equations. AcornVerif.Intent.Frame2.driven and its equation rest on no axiom but Lean's own.\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.IsExternallyFrozen\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (env : AcornVerif.Intent.Frame2.ResourceEnvelope), ∀ (cutoff : Nat), ∀ (freezeWindow : Nat), ∀ (A : AcornVerif.Intent.Frame2.Agent I), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (env : AcornVerif.Intent.Frame2.ResourceEnvelope) => fun (cutoff : Nat) => fun (freezeWindow : Nat) => fun (A : AcornVerif.Intent.Frame2.Agent I) => @Exists.{2} (AcornVerif.Intent.Frame2.Agent I) (fun (rival : AcornVerif.Intent.Frame2.Agent I) => @Exists.{0} (@AcornVerif.Intent.Frame2.CodecWithin I env rival) (fun (x : @AcornVerif.Intent.Frame2.CodecWithin I env rival) => @Exists.{1} Nat (fun (t : Nat) => @Exists.{0} (@LE.le.{0} Nat instLENat t cutoff) (fun (x_1 : @LE.le.{0} Nat instLENat t cutoff) => @Exists.{1} Nat (fun (winLen : Nat) => @Exists.{0} (@LE.le.{0} Nat instLENat winLen freezeWindow) (fun (x_2 : @LE.le.{0} Nat instLENat winLen freezeWindow) => @Exists.{1} (@AcornVerif.Intent.Frame2.Agent.Memory I rival → Nat → (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)) → AcornVerif.Intent.Frame2.Percept I → AcornVerif.Intent.Frame2.Interface.Act I) (fun (postPolicy : @AcornVerif.Intent.Frame2.Agent.Memory I rival → Nat → (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)) → AcornVerif.Intent.Frame2.Percept I → AcornVerif.Intent.Frame2.Interface.Act I) => @Exists.{0} (∀ (m : @AcornVerif.Intent.Frame2.Agent.Memory I rival), ∀ (later : Nat), ∀ (win : Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)), ∀ (curr : AcornVerif.Intent.Frame2.Percept I), AcornVerif.Intent.Frame2.Interface.legal I (@AcornVerif.Intent.Frame2.Percept.available I curr) (postPolicy m later win curr)) (fun (postLegal : ∀ (m : @AcornVerif.Intent.Frame2.Agent.Memory I rival), ∀ (later : Nat), ∀ (win : Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)), ∀ (curr : AcornVerif.Intent.Frame2.Percept I), AcornVerif.Intent.Frame2.Interface.legal I (@AcornVerif.Intent.Frame2.Percept.available I curr) (postPolicy m later win curr)) => @Eq.{2} (AcornVerif.Intent.Frame2.Agent I) A (@AcornVerif.Intent.Frame2.freezeWindowAt I t winLen rival postPolicy postLegal)))))))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.freezeWindowAt\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (cutoff : Nat), ∀ (winLen : Nat), ∀ (rival : AcornVerif.Intent.Frame2.Agent I), ∀ (postPolicy : @AcornVerif.Intent.Frame2.Agent.Memory I rival → Nat → (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)) → AcornVerif.Intent.Frame2.Percept I → AcornVerif.Intent.Frame2.Interface.Act I), ∀ (postLegal : ∀ (m : @AcornVerif.Intent.Frame2.Agent.Memory I rival), ∀ (later : Nat), ∀ (win : Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)), ∀ (curr : AcornVerif.Intent.Frame2.Percept I), AcornVerif.Intent.Frame2.Interface.legal I (@AcornVerif.Intent.Frame2.Percept.available I curr) (postPolicy m later win curr)), AcornVerif.Intent.Frame2.Agent I\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (cutoff : Nat) => fun (winLen : Nat) => fun (rival : AcornVerif.Intent.Frame2.Agent I) => fun (postPolicy : @AcornVerif.Intent.Frame2.Agent.Memory I rival → Nat → (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)) → AcornVerif.Intent.Frame2.Percept I → AcornVerif.Intent.Frame2.Interface.Act I) => fun (postLegal : ∀ (m : @AcornVerif.Intent.Frame2.Agent.Memory I rival), ∀ (later : Nat), ∀ (win : Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)), ∀ (curr : AcornVerif.Intent.Frame2.Percept I), AcornVerif.Intent.Frame2.Interface.legal I (@AcornVerif.Intent.Frame2.Percept.available I curr) (postPolicy m later win curr)) => @AcornVerif.Intent.Frame2.Agent.mk I (Prod.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)))) (@Prod.mk.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))) (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (@Prod.mk.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)) (@AcornVerif.Intent.Frame2.Agent.initial I rival) (fun (x : Fin winLen) => @Option.none.{0} (AcornVerif.Intent.Frame2.Percept I)))) (fun (state : Prod.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)))) => fun (percept : AcornVerif.Intent.Frame2.Percept I) => @ite.{1} (Prod.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (Prod.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))))) (@LT.lt.{0} Nat instLTNat (@Prod.fst.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))) state) cutoff) (Nat.decLt (@Prod.fst.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))) state) cutoff) (have out : Prod.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.Agent.Memory I rival) := @AcornVerif.Intent.Frame2.Agent.act I rival (@Prod.fst.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)) (@Prod.snd.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))) state)) percept; @Prod.mk.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (Prod.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)))) (@Prod.fst.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.Agent.Memory I rival) out) (@Prod.mk.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))) (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) (@Prod.fst.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))) state) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) (@Prod.mk.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)) (@Prod.snd.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.Agent.Memory I rival) out) (@Prod.snd.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)) (@Prod.snd.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))) state))))) (have action : AcornVerif.Intent.Frame2.Interface.Act I := postPolicy (@Prod.fst.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)) (@Prod.snd.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))) state)) (@HSub.hSub.{0, 0, 0} Nat Nat Nat (@instHSub.{0} Nat instSubNat) (@Prod.fst.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))) state) cutoff) (@Prod.snd.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)) (@Prod.snd.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))) state)) percept; have nextWin : Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I) := fun (i : Fin winLen) => AcornVerif.Intent.Frame2.freezeWindowAt.match_1.{1} (fun (x : Nat) => Option.{0} (AcornVerif.Intent.Frame2.Percept I)) (@Fin.val winLen i) (fun («_» : Unit) => @Option.some.{0} (AcornVerif.Intent.Frame2.Percept I) percept) (fun (k : Nat) => @dite.{1} (Option.{0} (AcornVerif.Intent.Frame2.Percept I)) (@LT.lt.{0} Nat instLTNat k winLen) (Nat.decLt k winLen) (fun (h : @LT.lt.{0} Nat instLTNat k winLen) => @Prod.snd.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)) (@Prod.snd.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))) state) (@Fin.mk winLen k h)) (fun (h : Not (@LT.lt.{0} Nat instLTNat k winLen)) => @Option.none.{0} (AcornVerif.Intent.Frame2.Percept I))); @Prod.mk.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (Prod.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)))) action (@Prod.mk.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))) (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) (@Prod.fst.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))) state) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) (@Prod.mk.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)) (@Prod.fst.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)) (@Prod.snd.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))) state)) nextWin)))) (fun (state : Prod.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)))) => fun (percept : AcornVerif.Intent.Frame2.Percept I) => @AcornVerif.Intent.Frame2.freezeWindowAt._proof_3 I cutoff winLen rival postPolicy postLegal state percept)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.freezeWindowAt.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Nat → Sort u_1), ∀ (x : Nat), ∀ (h_1 : ∀ («_» : Unit), motive (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))), ∀ (h_2 : ∀ (k : Nat), motive (Nat.succ k)), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Nat → Sort u_1) => fun (x : Nat) => fun (h_1 : ∀ («_» : Unit), motive (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))) => fun (h_2 : ∀ (k : Nat), motive (Nat.succ k)) => @Nat.casesOn.{u_1} (fun (x_1 : Nat) => motive x_1) x (h_1 Unit.unit) (fun (n : Nat) => h_2 n)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.freezeWindowAt._proof_3\n\
+    | \n\
+    | A theorem, whose proof is not printed: any two proofs of a proposition are equal by definitional proof irrelevance, so a term that uses it depends on nothing but its statement. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (cutoff : Nat), ∀ (winLen : Nat), ∀ (rival : AcornVerif.Intent.Frame2.Agent I), ∀ (postPolicy : @AcornVerif.Intent.Frame2.Agent.Memory I rival → Nat → (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)) → AcornVerif.Intent.Frame2.Percept I → AcornVerif.Intent.Frame2.Interface.Act I), ∀ (postLegal : ∀ (m : @AcornVerif.Intent.Frame2.Agent.Memory I rival), ∀ (later : Nat), ∀ (win : Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)), ∀ (curr : AcornVerif.Intent.Frame2.Percept I), AcornVerif.Intent.Frame2.Interface.legal I (@AcornVerif.Intent.Frame2.Percept.available I curr) (postPolicy m later win curr)), ∀ (state : Prod.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)))), ∀ (percept : AcornVerif.Intent.Frame2.Percept I), AcornVerif.Intent.Frame2.Interface.legal I (@AcornVerif.Intent.Frame2.Percept.available I percept) (@Prod.fst.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (Prod.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)))) (@ite.{1} (Prod.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (Prod.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))))) (@LT.lt.{0} Nat instLTNat (@Prod.fst.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))) state) cutoff) (Nat.decLt (@Prod.fst.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))) state) cutoff) (let out : Prod.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.Agent.Memory I rival) := @AcornVerif.Intent.Frame2.Agent.act I rival (@Prod.fst.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)) (@Prod.snd.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))) state)) percept; @Prod.mk.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (Prod.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)))) (@Prod.fst.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.Agent.Memory I rival) out) (@Prod.mk.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))) (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) (@Prod.fst.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))) state) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) (@Prod.mk.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)) (@Prod.snd.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.Agent.Memory I rival) out) (@Prod.snd.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)) (@Prod.snd.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))) state))))) (let action : AcornVerif.Intent.Frame2.Interface.Act I := postPolicy (@Prod.fst.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)) (@Prod.snd.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))) state)) (@HSub.hSub.{0, 0, 0} Nat Nat Nat (@instHSub.{0} Nat instSubNat) (@Prod.fst.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))) state) cutoff) (@Prod.snd.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)) (@Prod.snd.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))) state)) percept; let nextWin : Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I) := fun (i : Fin winLen) => AcornVerif.Intent.Frame2.freezeWindowAt.match_1.{1} (fun (x : Nat) => Option.{0} (AcornVerif.Intent.Frame2.Percept I)) (@Fin.val winLen i) (fun («_» : Unit) => @Option.some.{0} (AcornVerif.Intent.Frame2.Percept I) percept) (fun (k : Nat) => @dite.{1} (Option.{0} (AcornVerif.Intent.Frame2.Percept I)) (@LT.lt.{0} Nat instLTNat k winLen) (Nat.decLt k winLen) (fun (h : @LT.lt.{0} Nat instLTNat k winLen) => @Prod.snd.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)) (@Prod.snd.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))) state) (@Fin.mk winLen k h)) (fun (h : Not (@LT.lt.{0} Nat instLTNat k winLen)) => @Option.none.{0} (AcornVerif.Intent.Frame2.Percept I))); @Prod.mk.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (Prod.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)))) action (@Prod.mk.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))) (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) (@Prod.fst.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))) state) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) (@Prod.mk.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)) (@Prod.fst.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I)) (@Prod.snd.{0, 0} Nat (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory I rival) (Fin winLen → Option.{0} (AcornVerif.Intent.Frame2.Percept I))) state)) nextWin)))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.PublicSolvers.Params\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.Frame2.PublicSolvers's constructor, of its argument number 2, a value of AcornVerif.Intent.Frame2.PublicSolvers. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (self : AcornVerif.Intent.Frame2.PublicSolvers I), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.PublicSolvers.Admissible\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.Frame2.PublicSolvers's constructor, of its argument number 2, a value of AcornVerif.Intent.Frame2.PublicSolvers. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (self : AcornVerif.Intent.Frame2.PublicSolvers I), @AcornVerif.Intent.Frame2.PublicSolvers.Params I self → Prop\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.PublicSolvers.solver\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.Frame2.PublicSolvers's constructor, of its argument number 2, a value of AcornVerif.Intent.Frame2.PublicSolvers. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (self : AcornVerif.Intent.Frame2.PublicSolvers I), @AcornVerif.Intent.Frame2.PublicSolvers.Params I self → AcornVerif.Intent.Frame2.Agent I\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Constituents.agent\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.Frame2.Constituents's constructor, of its argument number 2, a value of AcornVerif.Intent.Frame2.Constituents. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (self : AcornVerif.Intent.Frame2.Constituents I), @AcornVerif.Intent.Frame2.Constituents.Id I self → AcornVerif.Intent.Frame2.Agent I\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.NaiveWiring.Params\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.Frame2.NaiveWiring's constructor, of its argument number 3, a value of AcornVerif.Intent.Frame2.NaiveWiring. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.NaiveWiring I C), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.NaiveWiring.Admissible\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.Frame2.NaiveWiring's constructor, of its argument number 3, a value of AcornVerif.Intent.Frame2.NaiveWiring. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.NaiveWiring I C), @AcornVerif.Intent.Frame2.NaiveWiring.Params I C self → Prop\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.NaiveWiring.wired\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (W : AcornVerif.Intent.Frame2.NaiveWiring I C), ∀ (p : @AcornVerif.Intent.Frame2.NaiveWiring.Params I C W), AcornVerif.Intent.Frame2.Agent I\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun {C : AcornVerif.Intent.Frame2.Constituents I} => fun (W : AcornVerif.Intent.Frame2.NaiveWiring I C) => fun (p : @AcornVerif.Intent.Frame2.NaiveWiring.Params I C W) => @AcornVerif.Intent.Frame2.NaiveWiring.wire I C W p (fun (c : @AcornVerif.Intent.Frame2.Constituents.Id I C) => fun (x : @Membership.mem.{0, 0} (@AcornVerif.Intent.Frame2.Constituents.Id I C) (List.{0} (@AcornVerif.Intent.Frame2.Constituents.Id I C)) (@List.instMembership.{0} (@AcornVerif.Intent.Frame2.Constituents.Id I C)) (@AcornVerif.Intent.Frame2.NaiveWiring.members I C W p) c) => @AcornVerif.Intent.Frame2.Constituents.agent I C c)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.NaiveWiring.wire\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.Frame2.NaiveWiring's constructor, of its argument number 3, a value of AcornVerif.Intent.Frame2.NaiveWiring. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.NaiveWiring I C), ∀ (p : @AcornVerif.Intent.Frame2.NaiveWiring.Params I C self), (∀ (c : @AcornVerif.Intent.Frame2.Constituents.Id I C), @Membership.mem.{0, 0} (@AcornVerif.Intent.Frame2.Constituents.Id I C) (List.{0} (@AcornVerif.Intent.Frame2.Constituents.Id I C)) (@List.instMembership.{0} (@AcornVerif.Intent.Frame2.Constituents.Id I C)) (@AcornVerif.Intent.Frame2.NaiveWiring.members I C self p) c → AcornVerif.Intent.Frame2.Agent I) → AcornVerif.Intent.Frame2.Agent I\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.NaiveWiring.members\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.Frame2.NaiveWiring's constructor, of its argument number 3, a value of AcornVerif.Intent.Frame2.NaiveWiring. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.NaiveWiring I C), @AcornVerif.Intent.Frame2.NaiveWiring.Params I C self → List.{0} (@AcornVerif.Intent.Frame2.Constituents.Id I C)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.IsUncoupledRouter\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (C : AcornVerif.Intent.Frame2.Constituents I), ∀ (A : AcornVerif.Intent.Frame2.Agent I), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (C : AcornVerif.Intent.Frame2.Constituents I) => fun (A : AcornVerif.Intent.Frame2.Agent I) => @Exists.{1} Nat (fun (k : Nat) => @Exists.{1} (Fin k → @AcornVerif.Intent.Frame2.Constituents.Id I C) (fun (member : Fin k → @AcornVerif.Intent.Frame2.Constituents.Id I C) => @Exists.{2} (Fin k → Type) (fun (ActChan : Fin k → Type) => @Exists.{1} (∀ (j : Fin k), AcornVerif.Intent.Frame2.Interface.Act I → ActChan j) (fun (actProj : ∀ (j : Fin k), AcornVerif.Intent.Frame2.Interface.Act I → ActChan j) => @Exists.{1} (Fin k → Nat → AcornVerif.Intent.Frame2.Percept I → Bool) (fun (stepGate : Fin k → Nat → AcornVerif.Intent.Frame2.Percept I → Bool) => @Exists.{1} (Nat → AcornVerif.Intent.Frame2.Percept I → (∀ (j : Fin k), ActChan j) → AcornVerif.Intent.Frame2.Interface.Act I) (fun (combine : Nat → AcornVerif.Intent.Frame2.Percept I → (∀ (j : Fin k), ActChan j) → AcornVerif.Intent.Frame2.Interface.Act I) => @Exists.{0} (∀ (step : Nat), ∀ (p : AcornVerif.Intent.Frame2.Percept I), ∀ (acts : ∀ (j : Fin k), ActChan j), AcornVerif.Intent.Frame2.Interface.legal I (@AcornVerif.Intent.Frame2.Percept.available I p) (combine step p acts)) (fun (combineLegal : ∀ (step : Nat), ∀ (p : AcornVerif.Intent.Frame2.Percept I), ∀ (acts : ∀ (j : Fin k), ActChan j), AcornVerif.Intent.Frame2.Interface.legal I (@AcornVerif.Intent.Frame2.Percept.available I p) (combine step p acts)) => @Eq.{2} (AcornVerif.Intent.Frame2.Agent I) A (@AcornVerif.Intent.Frame2.uncoupledRouterK I k (fun (j : Fin k) => @AcornVerif.Intent.Frame2.Constituents.agent I C (member j)) ActChan actProj stepGate combine combineLegal))))))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.uncoupledRouterK\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {k : Nat}, ∀ (agents : Fin k → AcornVerif.Intent.Frame2.Agent I), ∀ (ActChan : Fin k → Type), ∀ (actProj : ∀ (j : Fin k), AcornVerif.Intent.Frame2.Interface.Act I → ActChan j), ∀ (stepGate : Fin k → Nat → AcornVerif.Intent.Frame2.Percept I → Bool), ∀ (combine : Nat → AcornVerif.Intent.Frame2.Percept I → (∀ (j : Fin k), ActChan j) → AcornVerif.Intent.Frame2.Interface.Act I), ∀ (combineLegal : ∀ (step : Nat), ∀ (p : AcornVerif.Intent.Frame2.Percept I), ∀ (acts : ∀ (j : Fin k), ActChan j), AcornVerif.Intent.Frame2.Interface.legal I (@AcornVerif.Intent.Frame2.Percept.available I p) (combine step p acts)), AcornVerif.Intent.Frame2.Agent I\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun {k : Nat} => fun (agents : Fin k → AcornVerif.Intent.Frame2.Agent I) => fun (ActChan : Fin k → Type) => fun (actProj : ∀ (j : Fin k), AcornVerif.Intent.Frame2.Interface.Act I → ActChan j) => fun (stepGate : Fin k → Nat → AcornVerif.Intent.Frame2.Percept I → Bool) => fun (combine : Nat → AcornVerif.Intent.Frame2.Percept I → (∀ (j : Fin k), ActChan j) → AcornVerif.Intent.Frame2.Interface.Act I) => fun (combineLegal : ∀ (step : Nat), ∀ (p : AcornVerif.Intent.Frame2.Percept I), ∀ (acts : ∀ (j : Fin k), ActChan j), AcornVerif.Intent.Frame2.Interface.legal I (@AcornVerif.Intent.Frame2.Percept.available I p) (combine step p acts)) => @AcornVerif.Intent.Frame2.Agent.mk I (Prod.{0, 0} Nat (∀ (j : Fin k), @AcornVerif.Intent.Frame2.Agent.Memory I (agents j))) (@Prod.mk.{0, 0} Nat (∀ (j : Fin k), @AcornVerif.Intent.Frame2.Agent.Memory I (agents j)) (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (fun (j : Fin k) => @AcornVerif.Intent.Frame2.Agent.initial I (agents j))) (fun (mem : Prod.{0, 0} Nat (∀ (j : Fin k), @AcornVerif.Intent.Frame2.Agent.Memory I (agents j))) => fun (p : AcornVerif.Intent.Frame2.Percept I) => @Prod.mk.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (Prod.{0, 0} Nat (∀ (j : Fin k), @AcornVerif.Intent.Frame2.Agent.Memory I (agents j))) (combine (@Prod.fst.{0, 0} Nat (∀ (j : Fin k), @AcornVerif.Intent.Frame2.Agent.Memory I (agents j)) mem) p (fun (j : Fin k) => actProj j (@Prod.fst.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.Agent.Memory I (agents j)) (@AcornVerif.Intent.Frame2.Agent.act I (agents j) (@Prod.snd.{0, 0} Nat (∀ (x : Fin k), @AcornVerif.Intent.Frame2.Agent.Memory I (agents x)) mem j) p)))) (@Prod.mk.{0, 0} Nat (∀ (j : Fin k), @AcornVerif.Intent.Frame2.Agent.Memory I (agents j)) (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) (@Prod.fst.{0, 0} Nat (∀ (j : Fin k), @AcornVerif.Intent.Frame2.Agent.Memory I (agents j)) mem) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) (fun (j : Fin k) => @ite.{1} (@AcornVerif.Intent.Frame2.Agent.Memory I (agents j)) (@Eq.{1} Bool (stepGate j (@Prod.fst.{0, 0} Nat (∀ (x : Fin k), @AcornVerif.Intent.Frame2.Agent.Memory I (agents x)) mem) p) Bool.true) (instDecidableEqBool (stepGate j (@Prod.fst.{0, 0} Nat (∀ (x : Fin k), @AcornVerif.Intent.Frame2.Agent.Memory I (agents x)) mem) p) Bool.true) (@Prod.snd.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.Agent.Memory I (agents j)) (@AcornVerif.Intent.Frame2.Agent.act I (agents j) (@Prod.snd.{0, 0} Nat (∀ (x : Fin k), @AcornVerif.Intent.Frame2.Agent.Memory I (agents x)) mem j) p)) (@Prod.snd.{0, 0} Nat (∀ (x : Fin k), @AcornVerif.Intent.Frame2.Agent.Memory I (agents x)) mem j)))) (@AcornVerif.Intent.Frame2.uncoupledRouterK._proof_1 I k agents ActChan actProj combine combineLegal)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.uncoupledRouterK._proof_1\n\
+    | \n\
+    | A theorem, whose proof is not printed: any two proofs of a proposition are equal by definitional proof irrelevance, so a term that uses it depends on nothing but its statement. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {k : Nat}, ∀ (agents : Fin k → AcornVerif.Intent.Frame2.Agent I), ∀ (ActChan : Fin k → Type), ∀ (actProj : ∀ (j : Fin k), AcornVerif.Intent.Frame2.Interface.Act I → ActChan j), ∀ (combine : Nat → AcornVerif.Intent.Frame2.Percept I → (∀ (j : Fin k), ActChan j) → AcornVerif.Intent.Frame2.Interface.Act I), ∀ (combineLegal : ∀ (step : Nat), ∀ (p : AcornVerif.Intent.Frame2.Percept I), ∀ (acts : ∀ (j : Fin k), ActChan j), AcornVerif.Intent.Frame2.Interface.legal I (@AcornVerif.Intent.Frame2.Percept.available I p) (combine step p acts)), ∀ (mem : Prod.{0, 0} Nat (∀ (j : Fin k), @AcornVerif.Intent.Frame2.Agent.Memory I (agents j))), ∀ (p : AcornVerif.Intent.Frame2.Percept I), AcornVerif.Intent.Frame2.Interface.legal I (@AcornVerif.Intent.Frame2.Percept.available I p) (combine (@Prod.fst.{0, 0} Nat (∀ (j : Fin k), @AcornVerif.Intent.Frame2.Agent.Memory I (agents j)) mem) p (fun (j : Fin k) => actProj j (@Prod.fst.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.Agent.Memory I (agents j)) (@AcornVerif.Intent.Frame2.Agent.act I (agents j) (@Prod.snd.{0, 0} Nat (∀ (x : Fin k), @AcornVerif.Intent.Frame2.Agent.Memory I (agents x)) mem j) p))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Evaluation.scope\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.Frame2.Evaluation's constructor, of its argument number 1, a value of AcornVerif.Intent.Frame2.Evaluation. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Frame2.Evaluation), AcornVerif.Intent.Frame2.Scope\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.DetTask.freezeWindow\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.Frame2.DetTask's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.DetTask. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.DetTask I family C), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Evaluation.requirePerceiving\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.Frame2.Evaluation's constructor, of its argument number 1, a value of AcornVerif.Intent.Frame2.Evaluation. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Frame2.Evaluation), Bool\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.DetTask.publicSolvers\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 7, counted after the parameters in the type of AcornVerif.Intent.Frame2.DetTask's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.DetTask. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.DetTask I family C), AcornVerif.Intent.Frame2.PublicSolvers I\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.DetTask.naiveWiring\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 8, counted after the parameters in the type of AcornVerif.Intent.Frame2.DetTask's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.DetTask. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.DetTask I family C), AcornVerif.Intent.Frame2.NaiveWiring I C\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.HighProbSliceBeatsRivals\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (scope : AcornVerif.Intent.Frame2.Scope), ∀ (family : AcornVerif.Intent.Frame2.WorldClass I), ∀ (requirePerceiving : Bool), ∀ (C : AcornVerif.Intent.Frame2.Constituents I), ∀ (slice : AcornVerif.Intent.Frame2.HighProbSlice I family C), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (scope : AcornVerif.Intent.Frame2.Scope) => fun (family : AcornVerif.Intent.Frame2.WorldClass I) => fun (requirePerceiving : Bool) => fun (C : AcornVerif.Intent.Frame2.Constituents I) => fun (slice : AcornVerif.Intent.Frame2.HighProbSlice I family C) => ∀ (RivalSeed : Type), ∀ (rivalDist : AcornVerif.Intent.Frame2.SeedDist RivalSeed), ∀ (rival : RivalSeed → AcornVerif.Intent.Frame2.Agent I), (∀ (s : RivalSeed), @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s → @AcornVerif.Intent.Frame2.IsActiveRival I scope family (@AcornVerif.Intent.Frame2.HighProbSlice.envelope I family C slice) (@AcornVerif.Intent.Frame2.HighProbSlice.cutoff I family C slice) (@AcornVerif.Intent.Frame2.HighProbSlice.freezeWindow I family C slice) requirePerceiving (@AcornVerif.Intent.Frame2.HighProbSlice.publicSolvers I family C slice) C (@AcornVerif.Intent.Frame2.HighProbSlice.naiveWiring I family C slice) (rival s)) → Not (∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), @LE.le.{0} Rat Rat.instLE (@AcornVerif.Intent.Frame2.SeedDist.failProb RivalSeed rivalDist (fun (s : RivalSeed) => Not (@AcornVerif.Intent.Frame2.HighProbSlice.Goal I family C slice i (@AcornVerif.Intent.Frame2.traceOf I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) (rival s) (@AcornVerif.Intent.Frame2.WorldClass.start I family i))))) (@AcornVerif.Intent.Frame2.HighProbSlice.failBound I family C slice))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.HighProbSlice.freezeWindow\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.Frame2.HighProbSlice's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.HighProbSlice. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.HighProbSlice I family C), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.HighProbSlice.publicSolvers\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 9, counted after the parameters in the type of AcornVerif.Intent.Frame2.HighProbSlice's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.HighProbSlice. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.HighProbSlice I family C), AcornVerif.Intent.Frame2.PublicSolvers I\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.HighProbSlice.naiveWiring\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 10, counted after the parameters in the type of AcornVerif.Intent.Frame2.HighProbSlice's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.HighProbSlice. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.HighProbSlice I family C), AcornVerif.Intent.Frame2.NaiveWiring I C\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.RegretTask.freezeWindow\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.Frame2.RegretTask's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.RegretTask. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.RegretTask I family C), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.RegretTask.publicSolvers\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 10, counted after the parameters in the type of AcornVerif.Intent.Frame2.RegretTask's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.RegretTask. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.RegretTask I family C), AcornVerif.Intent.Frame2.PublicSolvers I\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.RegretTask.naiveWiring\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 4 arguments and returns field number 11, counted after the parameters in the type of AcornVerif.Intent.Frame2.RegretTask's constructor, of its argument number 4, a value of AcornVerif.Intent.Frame2.RegretTask. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (self : AcornVerif.Intent.Frame2.RegretTask I family C), AcornVerif.Intent.Frame2.NaiveWiring I C\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.HasDistinctConstituents\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (family : AcornVerif.Intent.Frame2.WorldClass I), ∀ (horizon : Nat), ∀ (C : AcornVerif.Intent.Frame2.Constituents I), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (family : AcornVerif.Intent.Frame2.WorldClass I) => fun (horizon : Nat) => fun (C : AcornVerif.Intent.Frame2.Constituents I) => @Exists.{1} (@AcornVerif.Intent.Frame2.Constituents.Id I C) (fun (c₁ : @AcornVerif.Intent.Frame2.Constituents.Id I C) => @Exists.{1} (@AcornVerif.Intent.Frame2.Constituents.Id I C) (fun (c₂ : @AcornVerif.Intent.Frame2.Constituents.Id I C) => And (@Ne.{1} (@AcornVerif.Intent.Frame2.Constituents.Id I C) c₁ c₂) (@AcornVerif.Intent.Frame2.AgentsDifferWithin I family horizon (@AcornVerif.Intent.Frame2.Constituents.agent I C c₁) (@AcornVerif.Intent.Frame2.Constituents.agent I C c₂))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.AgentsDifferWithin\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (family : AcornVerif.Intent.Frame2.WorldClass I), ∀ (horizon : Nat), ∀ (a₁ : AcornVerif.Intent.Frame2.Agent I), ∀ (a₂ : AcornVerif.Intent.Frame2.Agent I), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (family : AcornVerif.Intent.Frame2.WorldClass I) => fun (horizon : Nat) => fun (a₁ : AcornVerif.Intent.Frame2.Agent I) => fun (a₂ : AcornVerif.Intent.Frame2.Agent I) => @Exists.{1} (@AcornVerif.Intent.Frame2.WorldClass.Index I family) (fun (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family) => @Exists.{1} Nat (fun (t : Nat) => And (@LE.le.{0} Nat instLENat t horizon) (@Ne.{1} (Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I)) (@AcornVerif.Intent.Frame2.traceOf I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) a₁ (@AcornVerif.Intent.Frame2.WorldClass.start I family i) t) (@AcornVerif.Intent.Frame2.traceOf I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) a₂ (@AcornVerif.Intent.Frame2.WorldClass.start I family i) t))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.NaiveWiringCoversDistinct\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (family : AcornVerif.Intent.Frame2.WorldClass I), ∀ (horizon : Nat), ∀ (env : AcornVerif.Intent.Frame2.ResourceEnvelope), ∀ (W : AcornVerif.Intent.Frame2.NaiveWiring I C), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun {C : AcornVerif.Intent.Frame2.Constituents I} => fun (family : AcornVerif.Intent.Frame2.WorldClass I) => fun (horizon : Nat) => fun (env : AcornVerif.Intent.Frame2.ResourceEnvelope) => fun (W : AcornVerif.Intent.Frame2.NaiveWiring I C) => @Exists.{1} (@AcornVerif.Intent.Frame2.NaiveWiring.Params I C W) (fun (p : @AcornVerif.Intent.Frame2.NaiveWiring.Params I C W) => And (@AcornVerif.Intent.Frame2.NaiveWiring.Admissible I C W p) (And (@AcornVerif.Intent.Frame2.NaiveWiringExtensional I C W p) (@Exists.{1} (@AcornVerif.Intent.Frame2.Constituents.Id I C) (fun (c₁ : @AcornVerif.Intent.Frame2.Constituents.Id I C) => And (@Membership.mem.{0, 0} (@AcornVerif.Intent.Frame2.Constituents.Id I C) (List.{0} (@AcornVerif.Intent.Frame2.Constituents.Id I C)) (@List.instMembership.{0} (@AcornVerif.Intent.Frame2.Constituents.Id I C)) (@AcornVerif.Intent.Frame2.NaiveWiring.members I C W p) c₁) (@Exists.{1} (@AcornVerif.Intent.Frame2.Constituents.Id I C) (fun (c₂ : @AcornVerif.Intent.Frame2.Constituents.Id I C) => And (@Membership.mem.{0, 0} (@AcornVerif.Intent.Frame2.Constituents.Id I C) (List.{0} (@AcornVerif.Intent.Frame2.Constituents.Id I C)) (@List.instMembership.{0} (@AcornVerif.Intent.Frame2.Constituents.Id I C)) (@AcornVerif.Intent.Frame2.NaiveWiring.members I C W p) c₂) (And (@Ne.{1} (@AcornVerif.Intent.Frame2.Constituents.Id I C) c₁ c₂) (And (@AcornVerif.Intent.Frame2.AgentsDifferWithin I family horizon (@AcornVerif.Intent.Frame2.Constituents.agent I C c₁) (@AcornVerif.Intent.Frame2.Constituents.agent I C c₂)) (And (@AcornVerif.Intent.Frame2.NaiveWiringDependsOn I C family horizon env W p c₁) (@AcornVerif.Intent.Frame2.NaiveWiringDependsOn I C family horizon env W p c₂))))))))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.NaiveWiringExtensional\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (W : AcornVerif.Intent.Frame2.NaiveWiring I C), ∀ (p : @AcornVerif.Intent.Frame2.NaiveWiring.Params I C W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun {C : AcornVerif.Intent.Frame2.Constituents I} => fun (W : AcornVerif.Intent.Frame2.NaiveWiring I C) => fun (p : @AcornVerif.Intent.Frame2.NaiveWiring.Params I C W) => ∀ (f : ∀ (c : @AcornVerif.Intent.Frame2.Constituents.Id I C), @Membership.mem.{0, 0} (@AcornVerif.Intent.Frame2.Constituents.Id I C) (List.{0} (@AcornVerif.Intent.Frame2.Constituents.Id I C)) (@List.instMembership.{0} (@AcornVerif.Intent.Frame2.Constituents.Id I C)) (@AcornVerif.Intent.Frame2.NaiveWiring.members I C W p) c → AcornVerif.Intent.Frame2.Agent I), ∀ (g : ∀ (c : @AcornVerif.Intent.Frame2.Constituents.Id I C), @Membership.mem.{0, 0} (@AcornVerif.Intent.Frame2.Constituents.Id I C) (List.{0} (@AcornVerif.Intent.Frame2.Constituents.Id I C)) (@List.instMembership.{0} (@AcornVerif.Intent.Frame2.Constituents.Id I C)) (@AcornVerif.Intent.Frame2.NaiveWiring.members I C W p) c → AcornVerif.Intent.Frame2.Agent I), (∀ (c : @AcornVerif.Intent.Frame2.Constituents.Id I C), ∀ (hc : @Membership.mem.{0, 0} (@AcornVerif.Intent.Frame2.Constituents.Id I C) (List.{0} (@AcornVerif.Intent.Frame2.Constituents.Id I C)) (@List.instMembership.{0} (@AcornVerif.Intent.Frame2.Constituents.Id I C)) (@AcornVerif.Intent.Frame2.NaiveWiring.members I C W p) c), @AcornVerif.Intent.Frame2.AgentsResponseEquiv I (f c hc) (g c hc)) → @AcornVerif.Intent.Frame2.AgentsResponseEquiv I (@AcornVerif.Intent.Frame2.NaiveWiring.wire I C W p f) (@AcornVerif.Intent.Frame2.NaiveWiring.wire I C W p g)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.AgentsResponseEquiv\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (a₁ : AcornVerif.Intent.Frame2.Agent I), ∀ (a₂ : AcornVerif.Intent.Frame2.Agent I), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (a₁ : AcornVerif.Intent.Frame2.Agent I) => fun (a₂ : AcornVerif.Intent.Frame2.Agent I) => ∀ (ps : Nat → AcornVerif.Intent.Frame2.Percept I), ∀ (t : Nat), @Eq.{1} (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.response I a₁ ps t) (@AcornVerif.Intent.Frame2.response I a₂ ps t)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.NaiveWiringDependsOn\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (family : AcornVerif.Intent.Frame2.WorldClass I), ∀ (horizon : Nat), ∀ (env : AcornVerif.Intent.Frame2.ResourceEnvelope), ∀ (W : AcornVerif.Intent.Frame2.NaiveWiring I C), ∀ (p : @AcornVerif.Intent.Frame2.NaiveWiring.Params I C W), ∀ (c : @AcornVerif.Intent.Frame2.Constituents.Id I C), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun {C : AcornVerif.Intent.Frame2.Constituents I} => fun (family : AcornVerif.Intent.Frame2.WorldClass I) => fun (horizon : Nat) => fun (env : AcornVerif.Intent.Frame2.ResourceEnvelope) => fun (W : AcornVerif.Intent.Frame2.NaiveWiring I C) => fun (p : @AcornVerif.Intent.Frame2.NaiveWiring.Params I C W) => fun (c : @AcornVerif.Intent.Frame2.Constituents.Id I C) => @Exists.{2} (AcornVerif.Intent.Frame2.Agent I) (fun (alt : AcornVerif.Intent.Frame2.Agent I) => And (@AcornVerif.Intent.Frame2.CodecWithin I env alt) (@AcornVerif.Intent.Frame2.AgentsDifferWithin I family horizon (@AcornVerif.Intent.Frame2.NaiveWiring.wired I C W p) (@AcornVerif.Intent.Frame2.NaiveWiring.wire I C W p (@AcornVerif.Intent.Frame2.substConstituent I C (@AcornVerif.Intent.Frame2.NaiveWiring.members I C W p) c alt))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.substConstituent\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (members : List.{0} (@AcornVerif.Intent.Frame2.Constituents.Id I C)), ∀ (target : @AcornVerif.Intent.Frame2.Constituents.Id I C), ∀ (alt : AcornVerif.Intent.Frame2.Agent I), ∀ (c : @AcornVerif.Intent.Frame2.Constituents.Id I C), @Membership.mem.{0, 0} (@AcornVerif.Intent.Frame2.Constituents.Id I C) (List.{0} (@AcornVerif.Intent.Frame2.Constituents.Id I C)) (@List.instMembership.{0} (@AcornVerif.Intent.Frame2.Constituents.Id I C)) members c → AcornVerif.Intent.Frame2.Agent I\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun {C : AcornVerif.Intent.Frame2.Constituents I} => fun (members : List.{0} (@AcornVerif.Intent.Frame2.Constituents.Id I C)) => fun (target : @AcornVerif.Intent.Frame2.Constituents.Id I C) => fun (alt : AcornVerif.Intent.Frame2.Agent I) => fun (c : @AcornVerif.Intent.Frame2.Constituents.Id I C) => fun (x : @Membership.mem.{0, 0} (@AcornVerif.Intent.Frame2.Constituents.Id I C) (List.{0} (@AcornVerif.Intent.Frame2.Constituents.Id I C)) (@List.instMembership.{0} (@AcornVerif.Intent.Frame2.Constituents.Id I C)) members c) => @ite.{2} (AcornVerif.Intent.Frame2.Agent I) (@Eq.{1} (@AcornVerif.Intent.Frame2.Constituents.Id I C) c target) (Classical.propDecidable (@Eq.{1} (@AcornVerif.Intent.Frame2.Constituents.Id I C) c target)) alt (@AcornVerif.Intent.Frame2.Constituents.agent I C c)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.HighProbSliceNonDecomposable\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (family : AcornVerif.Intent.Frame2.WorldClass I), ∀ (C : AcornVerif.Intent.Frame2.Constituents I), ∀ (slice : AcornVerif.Intent.Frame2.HighProbSlice I family C), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (family : AcornVerif.Intent.Frame2.WorldClass I) => fun (C : AcornVerif.Intent.Frame2.Constituents I) => fun (slice : AcornVerif.Intent.Frame2.HighProbSlice I family C) => Not (∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), @Exists.{2} (Type) (fun (RivalSeed : Type) => @Exists.{1} (AcornVerif.Intent.Frame2.SeedDist RivalSeed) (fun (rivalDist : AcornVerif.Intent.Frame2.SeedDist RivalSeed) => @Exists.{2} (RivalSeed → AcornVerif.Intent.Frame2.Agent I) (fun (cover : RivalSeed → AcornVerif.Intent.Frame2.Agent I) => And (∀ (s : RivalSeed), @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s → @Exists.{1} (@AcornVerif.Intent.Frame2.Constituents.Id I C) (fun (c : @AcornVerif.Intent.Frame2.Constituents.Id I C) => @Eq.{2} (AcornVerif.Intent.Frame2.Agent I) (cover s) (@AcornVerif.Intent.Frame2.Constituents.agent I C c))) (@LE.le.{0} Rat Rat.instLE (@AcornVerif.Intent.Frame2.SeedDist.failProb RivalSeed rivalDist (fun (s : RivalSeed) => Not (@AcornVerif.Intent.Frame2.HighProbSlice.Goal I family C slice i (@AcornVerif.Intent.Frame2.traceOf I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) (cover s) (@AcornVerif.Intent.Frame2.WorldClass.start I family i))))) (@AcornVerif.Intent.Frame2.HighProbSlice.failBound I family C slice))))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.DetFactorized\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (family : AcornVerif.Intent.Frame2.WorldClass I), ∀ (C : AcornVerif.Intent.Frame2.Constituents I), ∀ (Goal : ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), (Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I)) → Prop), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (family : AcornVerif.Intent.Frame2.WorldClass I) => fun (C : AcornVerif.Intent.Frame2.Constituents I) => fun (Goal : ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), (Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I)) → Prop) => @Exists.{2} (@AcornVerif.Intent.Frame2.ChannelSplit I family C Unit (fun (x : Unit) => True)) (fun (split : @AcornVerif.Intent.Frame2.ChannelSplit I family C Unit (fun (x : Unit) => True)) => @Exists.{1} (∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), (∀ (j : Fin (@AcornVerif.Intent.Frame2.ChannelSplit.k I family C Unit (fun (x : Unit) => True) split)), Prod.{0, 0} (Fin (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C Unit (fun (x : Unit) => True) split) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) → @AcornVerif.Intent.Frame2.ChannelSplit.StateChan I family C Unit (fun (x : Unit) => True) split j i) (Fin (AcornVerif.Intent.Frame2.actSteps (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C Unit (fun (x : Unit) => True) split) (@AcornVerif.Intent.Frame2.ChannelSplit.includeTerminalAct I family C Unit (fun (x : Unit) => True) split)) → @AcornVerif.Intent.Frame2.ChannelSplit.ActChan I family C Unit (fun (x : Unit) => True) split j)) → Prop) (fun (JointGoal : ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), (∀ (j : Fin (@AcornVerif.Intent.Frame2.ChannelSplit.k I family C Unit (fun (x : Unit) => True) split)), Prod.{0, 0} (Fin (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C Unit (fun (x : Unit) => True) split) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) → @AcornVerif.Intent.Frame2.ChannelSplit.StateChan I family C Unit (fun (x : Unit) => True) split j i) (Fin (AcornVerif.Intent.Frame2.actSteps (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C Unit (fun (x : Unit) => True) split) (@AcornVerif.Intent.Frame2.ChannelSplit.includeTerminalAct I family C Unit (fun (x : Unit) => True) split)) → @AcornVerif.Intent.Frame2.ChannelSplit.ActChan I family C Unit (fun (x : Unit) => True) split j)) → Prop) => And (∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), ∀ (tr : Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I)), @AcornVerif.Intent.Frame2.ValidTraceWithinAct I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) (@AcornVerif.Intent.Frame2.WorldClass.start I family i) (@AcornVerif.Intent.Frame2.ChannelSplit.AdmissibleAct I family C Unit (fun (x : Unit) => True) split i) (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C Unit (fun (x : Unit) => True) split) (@AcornVerif.Intent.Frame2.ChannelSplit.includeTerminalAct I family C Unit (fun (x : Unit) => True) split) tr → JointGoal i (@AcornVerif.Intent.Frame2.ChannelSplit.chanProj I family C Unit (fun (x : Unit) => True) split i tr) → Goal i tr) (∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), JointGoal i (@AcornVerif.Intent.Frame2.ChannelSplit.constituentChanProj I family C Unit (fun (x : Unit) => True) split i Unit.unit))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.ChannelSplit\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (family : AcornVerif.Intent.Frame2.WorldClass I), ∀ (C : AcornVerif.Intent.Frame2.Constituents I), ∀ (Seed : Type), ∀ (inSupport : Seed → Prop), Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 5 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.Frame2.ChannelSplit.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ {Seed : Type}, ∀ {inSupport : Seed → Prop}, ∀ (k : Nat), ∀ (splitHorizon : Nat), ∀ (includeTerminalAct : Bool), ∀ (member : Fin k → Seed → AcornVerif.Intent.Frame2.Agent I), ∀ (memberConstituent : ∀ (j : Fin k), ∀ (s : Seed), inSupport s → @Exists.{1} (@AcornVerif.Intent.Frame2.Constituents.Id I C) (fun (c : @AcornVerif.Intent.Frame2.Constituents.Id I C) => @Eq.{2} (AcornVerif.Intent.Frame2.Agent I) (member j s) (@AcornVerif.Intent.Frame2.Constituents.agent I C c))), ∀ (AdmissibleAct : ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), Nat → @AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) → AcornVerif.Intent.Frame2.Interface.Act I → Prop), ∀ (ActChan : Fin k → Type), ∀ (actProj : ∀ (j : Fin k), AcornVerif.Intent.Frame2.Interface.Act I → ActChan j), ∀ (combine : AcornVerif.Intent.Frame2.Interface.Mask I → (∀ (j : Fin k), ActChan j) → AcornVerif.Intent.Frame2.Interface.Act I), ∀ (combineLegal : ∀ (mask : AcornVerif.Intent.Frame2.Interface.Mask I), ∀ (acts : ∀ (j : Fin k), ActChan j), AcornVerif.Intent.Frame2.Interface.legal I mask (combine mask acts)), ∀ (StateChan : Fin k → @AcornVerif.Intent.Frame2.WorldClass.Index I family → Type), ∀ (stateProj : ∀ (j : Fin k), ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), @AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) → StateChan j i), ∀ (stepChan : ∀ (j : Fin k), ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), StateChan j i → ActChan j → StateChan j i), ∀ (constituentAdmissible : ∀ (j : Fin k), ∀ (s : Seed), inSupport s → ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), ∀ (t : Nat), @LT.lt.{0} Nat instLTNat t splitHorizon → AdmissibleAct i t (@AcornVerif.Intent.Frame2.stateAt I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) (member j s) (@AcornVerif.Intent.Frame2.WorldClass.start I family i) t) (@AcornVerif.Intent.Frame2.actionAt I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) (member j s) (@AcornVerif.Intent.Frame2.WorldClass.start I family i) t)), ∀ (jointRealizable : ∀ (s : Seed), inSupport s → ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), ∀ (t : Nat), @LT.lt.{0} Nat instLTNat t (AcornVerif.Intent.Frame2.actSteps splitHorizon includeTerminalAct) → ∀ (st : @AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)), @AcornVerif.Intent.Frame2.ExactReachableAct I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) (@AcornVerif.Intent.Frame2.WorldClass.start I family i) (AdmissibleAct i) t st → (∀ (j : Fin k), @Eq.{1} (StateChan j i) (stateProj j i st) (stateProj j i (@AcornVerif.Intent.Frame2.stateAt I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) (member j s) (@AcornVerif.Intent.Frame2.WorldClass.start I family i) t))) → @Exists.{1} (AcornVerif.Intent.Frame2.Interface.Act I) (fun (a : AcornVerif.Intent.Frame2.Interface.Act I) => And (AcornVerif.Intent.Frame2.Interface.legal I (@AcornVerif.Intent.Frame2.Percept.available I (@AcornVerif.Intent.Frame2.World.percept I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) st)) a) (And (AdmissibleAct i t st a) (∀ (j : Fin k), @Eq.{1} (ActChan j) (actProj j a) (actProj j (@AcornVerif.Intent.Frame2.actionAt I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) (member j s) (@AcornVerif.Intent.Frame2.WorldClass.start I family i) t)))))), ∀ (combineAdmissible : ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), ∀ (t : Nat), @LT.lt.{0} Nat instLTNat t (AcornVerif.Intent.Frame2.actSteps splitHorizon includeTerminalAct) → ∀ (st : @AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)), @AcornVerif.Intent.Frame2.ExactReachableAct I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) (@AcornVerif.Intent.Frame2.WorldClass.start I family i) (AdmissibleAct i) t st → ∀ (acts : ∀ (j : Fin k), ActChan j), @Exists.{1} (AcornVerif.Intent.Frame2.Interface.Act I) (fun (a : AcornVerif.Intent.Frame2.Interface.Act I) => And (AcornVerif.Intent.Frame2.Interface.legal I (@AcornVerif.Intent.Frame2.Percept.available I (@AcornVerif.Intent.Frame2.World.percept I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) st)) a) (And (AdmissibleAct i t st a) (∀ (j' : Fin k), @Eq.{1} (ActChan j') (actProj j' a) (acts j')))) → AdmissibleAct i t st (combine (@AcornVerif.Intent.Frame2.Percept.available I (@AcornVerif.Intent.Frame2.World.percept I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) st)) acts)), ∀ (actProjCombine : ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), ∀ (t : Nat), @LT.lt.{0} Nat instLTNat t (AcornVerif.Intent.Frame2.actSteps splitHorizon includeTerminalAct) → ∀ (st : @AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)), @AcornVerif.Intent.Frame2.ExactReachableAct I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) (@AcornVerif.Intent.Frame2.WorldClass.start I family i) (AdmissibleAct i) t st → ∀ (acts : ∀ (j : Fin k), ActChan j), @Exists.{1} (AcornVerif.Intent.Frame2.Interface.Act I) (fun (a : AcornVerif.Intent.Frame2.Interface.Act I) => And (AcornVerif.Intent.Frame2.Interface.legal I (@AcornVerif.Intent.Frame2.Percept.available I (@AcornVerif.Intent.Frame2.World.percept I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) st)) a) (And (AdmissibleAct i t st a) (∀ (j' : Fin k), @Eq.{1} (ActChan j') (actProj j' a) (acts j')))) → ∀ (j : Fin k), @Eq.{1} (ActChan j) (actProj j (combine (@AcornVerif.Intent.Frame2.Percept.available I (@AcornVerif.Intent.Frame2.World.percept I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) st)) acts)) (acts j)), ∀ (nonInterfering : ∀ (j : Fin k), ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), ∀ (t : Nat), @LT.lt.{0} Nat instLTNat t splitHorizon → ∀ (st : @AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)), @AcornVerif.Intent.Frame2.ExactReachableAct I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) (@AcornVerif.Intent.Frame2.WorldClass.start I family i) (AdmissibleAct i) t st → ∀ (a : AcornVerif.Intent.Frame2.Interface.Act I), AcornVerif.Intent.Frame2.Interface.legal I (@AcornVerif.Intent.Frame2.Percept.available I (@AcornVerif.Intent.Frame2.World.percept I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) st)) a → AdmissibleAct i t st a → @Eq.{1} (StateChan j i) (stateProj j i (@AcornVerif.Intent.Frame2.World.step I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) st a)) (stepChan j i (stateProj j i st) (actProj j a))), ∀ (MemEquiv : ∀ (j : Fin k), ∀ (s : Seed), ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), ∀ (t : Nat), @AcornVerif.Intent.Frame2.Agent.Memory I (member j s) → @AcornVerif.Intent.Frame2.Agent.Memory I (member j s) → Prop), ∀ (memEquivInit : ∀ (j : Fin k), ∀ (s : Seed), ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), MemEquiv j s i (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (@AcornVerif.Intent.Frame2.Agent.initial I (member j s)) (@AcornVerif.Intent.Frame2.Agent.initial I (member j s))), ∀ (channelLocal : ∀ (j : Fin k), ∀ (s : Seed), inSupport s → ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), ∀ (t : Nat), @LT.lt.{0} Nat instLTNat t (AcornVerif.Intent.Frame2.actSteps splitHorizon includeTerminalAct) → ∀ (m₁ : @AcornVerif.Intent.Frame2.Agent.Memory I (member j s)), ∀ (m₂ : @AcornVerif.Intent.Frame2.Agent.Memory I (member j s)), ∀ (st₁ : @AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)), ∀ (st₂ : @AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)), @AcornVerif.Intent.Frame2.ExactReachableAct I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) (@AcornVerif.Intent.Frame2.WorldClass.start I family i) (AdmissibleAct i) t st₁ → @AcornVerif.Intent.Frame2.ExactReachableAct I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) (@AcornVerif.Intent.Frame2.WorldClass.start I family i) (AdmissibleAct i) t st₂ → MemEquiv j s i t m₁ m₂ → @Eq.{1} (StateChan j i) (stateProj j i st₁) (stateProj j i st₂) → And (@Eq.{1} (ActChan j) (actProj j (@Prod.fst.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.Agent.Memory I (member j s)) (@AcornVerif.Intent.Frame2.Agent.act I (member j s) m₁ (@AcornVerif.Intent.Frame2.World.percept I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) st₁)))) (actProj j (@Prod.fst.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.Agent.Memory I (member j s)) (@AcornVerif.Intent.Frame2.Agent.act I (member j s) m₂ (@AcornVerif.Intent.Frame2.World.percept I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) st₂))))) (@LT.lt.{0} Nat instLTNat (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) t (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) (AcornVerif.Intent.Frame2.actSteps splitHorizon includeTerminalAct) → MemEquiv j s i (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) t (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) (@Prod.snd.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.Agent.Memory I (member j s)) (@AcornVerif.Intent.Frame2.Agent.act I (member j s) m₁ (@AcornVerif.Intent.Frame2.World.percept I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) st₁))) (@Prod.snd.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.Agent.Memory I (member j s)) (@AcornVerif.Intent.Frame2.Agent.act I (member j s) m₂ (@AcornVerif.Intent.Frame2.World.percept I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) st₂))))), @AcornVerif.Intent.Frame2.ChannelSplit I family C Seed inSupport\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.actSteps\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (splitHorizon : Nat), ∀ (includeTerminalAct : Bool), Nat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (splitHorizon : Nat) => fun (includeTerminalAct : Bool) => @ite.{1} Nat (@Eq.{1} Bool includeTerminalAct Bool.true) (instDecidableEqBool includeTerminalAct Bool.true) (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) splitHorizon (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) splitHorizon\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.ExactReachableAct\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (W : AcornVerif.Intent.Frame2.World I), ∀ (s₀ : @AcornVerif.Intent.Frame2.World.State I W), ∀ (Allow : Nat → @AcornVerif.Intent.Frame2.World.State I W → AcornVerif.Intent.Frame2.Interface.Act I → Prop), Nat → @AcornVerif.Intent.Frame2.World.State I W → Prop\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 4 are parameters and the other 2 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.Frame2.ExactReachableAct.zero\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {W : AcornVerif.Intent.Frame2.World I}, ∀ {s₀ : @AcornVerif.Intent.Frame2.World.State I W}, ∀ {Allow : Nat → @AcornVerif.Intent.Frame2.World.State I W → AcornVerif.Intent.Frame2.Interface.Act I → Prop}, @AcornVerif.Intent.Frame2.ExactReachableAct I W s₀ Allow (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) s₀\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.Frame2.ExactReachableAct.succ\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {W : AcornVerif.Intent.Frame2.World I}, ∀ {s₀ : @AcornVerif.Intent.Frame2.World.State I W}, ∀ {Allow : Nat → @AcornVerif.Intent.Frame2.World.State I W → AcornVerif.Intent.Frame2.Interface.Act I → Prop}, ∀ {t : Nat}, ∀ {s : @AcornVerif.Intent.Frame2.World.State I W}, ∀ (earlier : @AcornVerif.Intent.Frame2.ExactReachableAct I W s₀ Allow t s), ∀ (a : AcornVerif.Intent.Frame2.Interface.Act I), ∀ (legal : AcornVerif.Intent.Frame2.Interface.legal I (@AcornVerif.Intent.Frame2.Percept.available I (@AcornVerif.Intent.Frame2.World.percept I W s)) a), ∀ (allowed : Allow t s a), @AcornVerif.Intent.Frame2.ExactReachableAct I W s₀ Allow (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) t (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) (@AcornVerif.Intent.Frame2.World.step I W s a)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.ChannelSplit.k\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 6 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.Frame2.ChannelSplit's constructor, of its argument number 6, a value of AcornVerif.Intent.Frame2.ChannelSplit. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ {Seed : Type}, ∀ {inSupport : Seed → Prop}, ∀ (self : @AcornVerif.Intent.Frame2.ChannelSplit I family C Seed inSupport), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 6 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.Frame2.ChannelSplit's constructor, of its argument number 6, a value of AcornVerif.Intent.Frame2.ChannelSplit. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ {Seed : Type}, ∀ {inSupport : Seed → Prop}, ∀ (self : @AcornVerif.Intent.Frame2.ChannelSplit I family C Seed inSupport), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.ChannelSplit.StateChan\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 6 arguments and returns field number 11, counted after the parameters in the type of AcornVerif.Intent.Frame2.ChannelSplit's constructor, of its argument number 6, a value of AcornVerif.Intent.Frame2.ChannelSplit. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ {Seed : Type}, ∀ {inSupport : Seed → Prop}, ∀ (self : @AcornVerif.Intent.Frame2.ChannelSplit I family C Seed inSupport), Fin (@AcornVerif.Intent.Frame2.ChannelSplit.k I family C Seed inSupport self) → @AcornVerif.Intent.Frame2.WorldClass.Index I family → Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.ChannelSplit.includeTerminalAct\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 6 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.Frame2.ChannelSplit's constructor, of its argument number 6, a value of AcornVerif.Intent.Frame2.ChannelSplit. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ {Seed : Type}, ∀ {inSupport : Seed → Prop}, ∀ (self : @AcornVerif.Intent.Frame2.ChannelSplit I family C Seed inSupport), Bool\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.ChannelSplit.ActChan\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 6 arguments and returns field number 7, counted after the parameters in the type of AcornVerif.Intent.Frame2.ChannelSplit's constructor, of its argument number 6, a value of AcornVerif.Intent.Frame2.ChannelSplit. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ {Seed : Type}, ∀ {inSupport : Seed → Prop}, ∀ (self : @AcornVerif.Intent.Frame2.ChannelSplit I family C Seed inSupport), Fin (@AcornVerif.Intent.Frame2.ChannelSplit.k I family C Seed inSupport self) → Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.ValidTraceWithinAct\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (W : AcornVerif.Intent.Frame2.World I), ∀ (s₀ : @AcornVerif.Intent.Frame2.World.State I W), ∀ (Allow : Nat → @AcornVerif.Intent.Frame2.World.State I W → AcornVerif.Intent.Frame2.Interface.Act I → Prop), ∀ (horizon : Nat), ∀ (includeTerminalAct : Bool), ∀ (tr : Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I W) (AcornVerif.Intent.Frame2.Interface.Act I)), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (W : AcornVerif.Intent.Frame2.World I) => fun (s₀ : @AcornVerif.Intent.Frame2.World.State I W) => fun (Allow : Nat → @AcornVerif.Intent.Frame2.World.State I W → AcornVerif.Intent.Frame2.Interface.Act I → Prop) => fun (horizon : Nat) => fun (includeTerminalAct : Bool) => fun (tr : Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I W) (AcornVerif.Intent.Frame2.Interface.Act I)) => And (@Eq.{1} (@AcornVerif.Intent.Frame2.World.State I W) (@Prod.fst.{0, 0} (@AcornVerif.Intent.Frame2.World.State I W) (AcornVerif.Intent.Frame2.Interface.Act I) (tr (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))))) s₀) (And (∀ (t : Nat), @LE.le.{0} Nat instLENat t horizon → AcornVerif.Intent.Frame2.Interface.legal I (@AcornVerif.Intent.Frame2.Percept.available I (@AcornVerif.Intent.Frame2.World.percept I W (@Prod.fst.{0, 0} (@AcornVerif.Intent.Frame2.World.State I W) (AcornVerif.Intent.Frame2.Interface.Act I) (tr t)))) (@Prod.snd.{0, 0} (@AcornVerif.Intent.Frame2.World.State I W) (AcornVerif.Intent.Frame2.Interface.Act I) (tr t))) (And (∀ (t : Nat), @LT.lt.{0} Nat instLTNat t (AcornVerif.Intent.Frame2.actSteps horizon includeTerminalAct) → Allow t (@Prod.fst.{0, 0} (@AcornVerif.Intent.Frame2.World.State I W) (AcornVerif.Intent.Frame2.Interface.Act I) (tr t)) (@Prod.snd.{0, 0} (@AcornVerif.Intent.Frame2.World.State I W) (AcornVerif.Intent.Frame2.Interface.Act I) (tr t))) (∀ (t : Nat), @LT.lt.{0} Nat instLTNat t horizon → @Eq.{1} (@AcornVerif.Intent.Frame2.World.State I W) (@Prod.fst.{0, 0} (@AcornVerif.Intent.Frame2.World.State I W) (AcornVerif.Intent.Frame2.Interface.Act I) (tr (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) t (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))))) (@AcornVerif.Intent.Frame2.World.step I W (@Prod.fst.{0, 0} (@AcornVerif.Intent.Frame2.World.State I W) (AcornVerif.Intent.Frame2.Interface.Act I) (tr t)) (@Prod.snd.{0, 0} (@AcornVerif.Intent.Frame2.World.State I W) (AcornVerif.Intent.Frame2.Interface.Act I) (tr t))))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.ChannelSplit.AdmissibleAct\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 6 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.Frame2.ChannelSplit's constructor, of its argument number 6, a value of AcornVerif.Intent.Frame2.ChannelSplit. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ {Seed : Type}, ∀ {inSupport : Seed → Prop}, ∀ (self : @AcornVerif.Intent.Frame2.ChannelSplit I family C Seed inSupport), ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), Nat → @AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) → AcornVerif.Intent.Frame2.Interface.Act I → Prop\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.ChannelSplit.chanProj\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ {Seed : Type}, ∀ {inSupport : Seed → Prop}, ∀ (split : @AcornVerif.Intent.Frame2.ChannelSplit I family C Seed inSupport), ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), ∀ (tr : Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I)), ∀ (j : Fin (@AcornVerif.Intent.Frame2.ChannelSplit.k I family C Seed inSupport split)), Prod.{0, 0} (Fin (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C Seed inSupport split) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) → @AcornVerif.Intent.Frame2.ChannelSplit.StateChan I family C Seed inSupport split j i) (Fin (AcornVerif.Intent.Frame2.actSteps (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C Seed inSupport split) (@AcornVerif.Intent.Frame2.ChannelSplit.includeTerminalAct I family C Seed inSupport split)) → @AcornVerif.Intent.Frame2.ChannelSplit.ActChan I family C Seed inSupport split j)\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun {family : AcornVerif.Intent.Frame2.WorldClass I} => fun {C : AcornVerif.Intent.Frame2.Constituents I} => fun {Seed : Type} => fun {inSupport : Seed → Prop} => fun (split : @AcornVerif.Intent.Frame2.ChannelSplit I family C Seed inSupport) => fun (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family) => fun (tr : Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I)) => fun (j : Fin (@AcornVerif.Intent.Frame2.ChannelSplit.k I family C Seed inSupport split)) => @Prod.mk.{0, 0} (Fin (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C Seed inSupport split) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) → @AcornVerif.Intent.Frame2.ChannelSplit.StateChan I family C Seed inSupport split j i) (Fin (AcornVerif.Intent.Frame2.actSteps (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C Seed inSupport split) (@AcornVerif.Intent.Frame2.ChannelSplit.includeTerminalAct I family C Seed inSupport split)) → @AcornVerif.Intent.Frame2.ChannelSplit.ActChan I family C Seed inSupport split j) (fun (t : Fin (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C Seed inSupport split) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))))) => @AcornVerif.Intent.Frame2.ChannelSplit.stateProj I family C Seed inSupport split j i (@Prod.fst.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I) (tr (@Fin.val (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C Seed inSupport split) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) t)))) (fun (t : Fin (AcornVerif.Intent.Frame2.actSteps (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C Seed inSupport split) (@AcornVerif.Intent.Frame2.ChannelSplit.includeTerminalAct I family C Seed inSupport split))) => @AcornVerif.Intent.Frame2.ChannelSplit.actProj I family C Seed inSupport split j (@Prod.snd.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I) (tr (@Fin.val (AcornVerif.Intent.Frame2.actSteps (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C Seed inSupport split) (@AcornVerif.Intent.Frame2.ChannelSplit.includeTerminalAct I family C Seed inSupport split)) t))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.ChannelSplit.stateProj\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 6 arguments and returns field number 12, counted after the parameters in the type of AcornVerif.Intent.Frame2.ChannelSplit's constructor, of its argument number 6, a value of AcornVerif.Intent.Frame2.ChannelSplit. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ {Seed : Type}, ∀ {inSupport : Seed → Prop}, ∀ (self : @AcornVerif.Intent.Frame2.ChannelSplit I family C Seed inSupport), ∀ (j : Fin (@AcornVerif.Intent.Frame2.ChannelSplit.k I family C Seed inSupport self)), ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), @AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) → @AcornVerif.Intent.Frame2.ChannelSplit.StateChan I family C Seed inSupport self j i\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.ChannelSplit.actProj\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 6 arguments and returns field number 8, counted after the parameters in the type of AcornVerif.Intent.Frame2.ChannelSplit's constructor, of its argument number 6, a value of AcornVerif.Intent.Frame2.ChannelSplit. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ {Seed : Type}, ∀ {inSupport : Seed → Prop}, ∀ (self : @AcornVerif.Intent.Frame2.ChannelSplit I family C Seed inSupport), ∀ (j : Fin (@AcornVerif.Intent.Frame2.ChannelSplit.k I family C Seed inSupport self)), AcornVerif.Intent.Frame2.Interface.Act I → @AcornVerif.Intent.Frame2.ChannelSplit.ActChan I family C Seed inSupport self j\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.ChannelSplit.constituentChanProj\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ {Seed : Type}, ∀ {inSupport : Seed → Prop}, ∀ (split : @AcornVerif.Intent.Frame2.ChannelSplit I family C Seed inSupport), ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), ∀ (s : Seed), ∀ (j : Fin (@AcornVerif.Intent.Frame2.ChannelSplit.k I family C Seed inSupport split)), Prod.{0, 0} (Fin (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C Seed inSupport split) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) → @AcornVerif.Intent.Frame2.ChannelSplit.StateChan I family C Seed inSupport split j i) (Fin (AcornVerif.Intent.Frame2.actSteps (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C Seed inSupport split) (@AcornVerif.Intent.Frame2.ChannelSplit.includeTerminalAct I family C Seed inSupport split)) → @AcornVerif.Intent.Frame2.ChannelSplit.ActChan I family C Seed inSupport split j)\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun {family : AcornVerif.Intent.Frame2.WorldClass I} => fun {C : AcornVerif.Intent.Frame2.Constituents I} => fun {Seed : Type} => fun {inSupport : Seed → Prop} => fun (split : @AcornVerif.Intent.Frame2.ChannelSplit I family C Seed inSupport) => fun (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family) => fun (s : Seed) => fun (j : Fin (@AcornVerif.Intent.Frame2.ChannelSplit.k I family C Seed inSupport split)) => @Prod.mk.{0, 0} (Fin (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C Seed inSupport split) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) → @AcornVerif.Intent.Frame2.ChannelSplit.StateChan I family C Seed inSupport split j i) (Fin (AcornVerif.Intent.Frame2.actSteps (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C Seed inSupport split) (@AcornVerif.Intent.Frame2.ChannelSplit.includeTerminalAct I family C Seed inSupport split)) → @AcornVerif.Intent.Frame2.ChannelSplit.ActChan I family C Seed inSupport split j) (fun (t : Fin (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C Seed inSupport split) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))))) => @AcornVerif.Intent.Frame2.ChannelSplit.stateProj I family C Seed inSupport split j i (@Prod.fst.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.traceOf I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) (@AcornVerif.Intent.Frame2.ChannelSplit.member I family C Seed inSupport split j s) (@AcornVerif.Intent.Frame2.WorldClass.start I family i) (@Fin.val (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C Seed inSupport split) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) t)))) (fun (t : Fin (AcornVerif.Intent.Frame2.actSteps (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C Seed inSupport split) (@AcornVerif.Intent.Frame2.ChannelSplit.includeTerminalAct I family C Seed inSupport split))) => @AcornVerif.Intent.Frame2.ChannelSplit.actProj I family C Seed inSupport split j (@Prod.snd.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.traceOf I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) (@AcornVerif.Intent.Frame2.ChannelSplit.member I family C Seed inSupport split j s) (@AcornVerif.Intent.Frame2.WorldClass.start I family i) (@Fin.val (AcornVerif.Intent.Frame2.actSteps (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C Seed inSupport split) (@AcornVerif.Intent.Frame2.ChannelSplit.includeTerminalAct I family C Seed inSupport split)) t))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.ChannelSplit.member\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 6 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.Frame2.ChannelSplit's constructor, of its argument number 6, a value of AcornVerif.Intent.Frame2.ChannelSplit. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ {Seed : Type}, ∀ {inSupport : Seed → Prop}, ∀ (self : @AcornVerif.Intent.Frame2.ChannelSplit I family C Seed inSupport), Fin (@AcornVerif.Intent.Frame2.ChannelSplit.k I family C Seed inSupport self) → Seed → AcornVerif.Intent.Frame2.Agent I\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.HighProbFactorized\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (family : AcornVerif.Intent.Frame2.WorldClass I), ∀ (C : AcornVerif.Intent.Frame2.Constituents I), ∀ (Goal : ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), (Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I)) → Prop), ∀ (failBound : Rat), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (family : AcornVerif.Intent.Frame2.WorldClass I) => fun (C : AcornVerif.Intent.Frame2.Constituents I) => fun (Goal : ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), (Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I)) → Prop) => fun (failBound : Rat) => @Exists.{2} (Type) (fun (RivalSeed : Type) => @Exists.{1} (AcornVerif.Intent.Frame2.SeedDist RivalSeed) (fun (rivalDist : AcornVerif.Intent.Frame2.SeedDist RivalSeed) => @Exists.{2} (@AcornVerif.Intent.Frame2.ChannelSplit I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s)) (fun (split : @AcornVerif.Intent.Frame2.ChannelSplit I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s)) => @Exists.{1} (∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), (∀ (j : Fin (@AcornVerif.Intent.Frame2.ChannelSplit.k I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split)), Prod.{0, 0} (Fin (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) → @AcornVerif.Intent.Frame2.ChannelSplit.StateChan I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split j i) (Fin (AcornVerif.Intent.Frame2.actSteps (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split) (@AcornVerif.Intent.Frame2.ChannelSplit.includeTerminalAct I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split)) → @AcornVerif.Intent.Frame2.ChannelSplit.ActChan I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split j)) → Prop) (fun (JointGoal : ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), (∀ (j : Fin (@AcornVerif.Intent.Frame2.ChannelSplit.k I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split)), Prod.{0, 0} (Fin (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) → @AcornVerif.Intent.Frame2.ChannelSplit.StateChan I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split j i) (Fin (AcornVerif.Intent.Frame2.actSteps (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split) (@AcornVerif.Intent.Frame2.ChannelSplit.includeTerminalAct I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split)) → @AcornVerif.Intent.Frame2.ChannelSplit.ActChan I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split j)) → Prop) => And (∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), ∀ (tr : Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I)), @AcornVerif.Intent.Frame2.ValidTraceWithinAct I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) (@AcornVerif.Intent.Frame2.WorldClass.start I family i) (@AcornVerif.Intent.Frame2.ChannelSplit.AdmissibleAct I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split i) (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split) (@AcornVerif.Intent.Frame2.ChannelSplit.includeTerminalAct I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split) tr → JointGoal i (@AcornVerif.Intent.Frame2.ChannelSplit.chanProj I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split i tr) → Goal i tr) (∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), @LE.le.{0} Rat Rat.instLE (@AcornVerif.Intent.Frame2.SeedDist.failProb RivalSeed rivalDist (fun (s : RivalSeed) => Not (JointGoal i (@AcornVerif.Intent.Frame2.ChannelSplit.constituentChanProj I family C RivalSeed (fun (x : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) x) split i s)))) failBound)))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.RegretFactorized\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (family : AcornVerif.Intent.Frame2.WorldClass I), ∀ (C : AcornVerif.Intent.Frame2.Constituents I), ∀ (regret : ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), ∀ (h : Nat), (Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I)) → Rat), ∀ (minHorizon : Nat), ∀ (maxHorizon : Nat), ∀ (bound : Nat → Rat), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (family : AcornVerif.Intent.Frame2.WorldClass I) => fun (C : AcornVerif.Intent.Frame2.Constituents I) => fun (regret : ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), ∀ (h : Nat), (Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I)) → Rat) => fun (minHorizon : Nat) => fun (maxHorizon : Nat) => fun (bound : Nat → Rat) => @Exists.{2} (Type) (fun (RivalSeed : Type) => @Exists.{1} (AcornVerif.Intent.Frame2.SeedDist RivalSeed) (fun (rivalDist : AcornVerif.Intent.Frame2.SeedDist RivalSeed) => @Exists.{2} (@AcornVerif.Intent.Frame2.ChannelSplit I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s)) (fun (split : @AcornVerif.Intent.Frame2.ChannelSplit I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s)) => @Exists.{1} (∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), ∀ (h : Nat), (∀ (j : Fin (@AcornVerif.Intent.Frame2.ChannelSplit.k I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split)), Prod.{0, 0} (Fin (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) → @AcornVerif.Intent.Frame2.ChannelSplit.StateChan I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split j i) (Fin (AcornVerif.Intent.Frame2.actSteps (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split) (@AcornVerif.Intent.Frame2.ChannelSplit.includeTerminalAct I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split)) → @AcornVerif.Intent.Frame2.ChannelSplit.ActChan I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split j)) → Rat) (fun (jointRegret : ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), ∀ (h : Nat), (∀ (j : Fin (@AcornVerif.Intent.Frame2.ChannelSplit.k I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split)), Prod.{0, 0} (Fin (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) → @AcornVerif.Intent.Frame2.ChannelSplit.StateChan I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split j i) (Fin (AcornVerif.Intent.Frame2.actSteps (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split) (@AcornVerif.Intent.Frame2.ChannelSplit.includeTerminalAct I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split)) → @AcornVerif.Intent.Frame2.ChannelSplit.ActChan I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split j)) → Rat) => And (∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), ∀ (h : Nat), ∀ (tr : Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I (@AcornVerif.Intent.Frame2.WorldClass.world I family i)) (AcornVerif.Intent.Frame2.Interface.Act I)), @LE.le.{0} Nat instLENat minHorizon h → @LE.le.{0} Nat instLENat h maxHorizon → @AcornVerif.Intent.Frame2.ValidTraceWithinAct I (@AcornVerif.Intent.Frame2.WorldClass.world I family i) (@AcornVerif.Intent.Frame2.WorldClass.start I family i) (@AcornVerif.Intent.Frame2.ChannelSplit.AdmissibleAct I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split i) (@AcornVerif.Intent.Frame2.ChannelSplit.splitHorizon I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split) (@AcornVerif.Intent.Frame2.ChannelSplit.includeTerminalAct I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split) tr → @LE.le.{0} Rat Rat.instLE (regret i h tr) (jointRegret i h (@AcornVerif.Intent.Frame2.ChannelSplit.chanProj I family C RivalSeed (fun (s : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) s) split i tr))) (∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), ∀ (h : Nat), @LE.le.{0} Nat instLENat minHorizon h → @LE.le.{0} Nat instLENat h maxHorizon → @LE.le.{0} Rat Rat.instLE (@AcornVerif.Intent.Frame2.SeedDist.expect RivalSeed rivalDist (fun (s : RivalSeed) => jointRegret i h (@AcornVerif.Intent.Frame2.ChannelSplit.constituentChanProj I family C RivalSeed (fun (x : RivalSeed) => @Membership.mem.{0, 0} RivalSeed (List.{0} RivalSeed) (@List.instMembership.{0} RivalSeed) (@AcornVerif.Intent.Frame2.SeedDist.support RivalSeed rivalDist) x) split i s))) (bound h))))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Interface.ObsRelabel\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 10, counted after the parameters in the type of AcornVerif.Intent.Frame2.Interface's constructor, of its argument number 1, a value of AcornVerif.Intent.Frame2.Interface. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Frame2.Interface), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.jointTrace\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (π : AcornVerif.Intent.Frame2.Bijection (AcornVerif.Intent.Frame2.Interface.Act I)), ∀ (σ : AcornVerif.Intent.Frame2.Interface.ObsRelabel I), ∀ (W : AcornVerif.Intent.Frame2.World I), ∀ (A : AcornVerif.Intent.Frame2.Agent I), ∀ (s₀ : @AcornVerif.Intent.Frame2.World.State I W), ∀ (t : Nat), Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State I W) (AcornVerif.Intent.Frame2.Interface.Act I)\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (π : AcornVerif.Intent.Frame2.Bijection (AcornVerif.Intent.Frame2.Interface.Act I)) => fun (σ : AcornVerif.Intent.Frame2.Interface.ObsRelabel I) => fun (W : AcornVerif.Intent.Frame2.World I) => fun (A : AcornVerif.Intent.Frame2.Agent I) => fun (s₀ : @AcornVerif.Intent.Frame2.World.State I W) => fun (t : Nat) => let W' : AcornVerif.Intent.Frame2.World I := @AcornVerif.Intent.Frame2.permuteWorld I π (@AcornVerif.Intent.Frame2.relabelWorld I σ W); @Prod.mk.{0, 0} (@AcornVerif.Intent.Frame2.World.State I W) (AcornVerif.Intent.Frame2.Interface.Act I) (@AcornVerif.Intent.Frame2.stateAt I W' A s₀ t) (@AcornVerif.Intent.Frame2.Bijection.invFun (AcornVerif.Intent.Frame2.Interface.Act I) π (@AcornVerif.Intent.Frame2.actionAt I W' A s₀ t))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.permuteWorld\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (π : AcornVerif.Intent.Frame2.Bijection (AcornVerif.Intent.Frame2.Interface.Act I)), ∀ (W : AcornVerif.Intent.Frame2.World I), AcornVerif.Intent.Frame2.World I\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (π : AcornVerif.Intent.Frame2.Bijection (AcornVerif.Intent.Frame2.Interface.Act I)) => fun (W : AcornVerif.Intent.Frame2.World I) => @AcornVerif.Intent.Frame2.World.mk I (@AcornVerif.Intent.Frame2.World.State I W) (fun (s : @AcornVerif.Intent.Frame2.World.State I W) => @AcornVerif.Intent.Frame2.permutePercept I π (@AcornVerif.Intent.Frame2.World.percept I W s)) (fun (s : @AcornVerif.Intent.Frame2.World.State I W) => fun (a : AcornVerif.Intent.Frame2.Interface.Act I) => @AcornVerif.Intent.Frame2.World.step I W s (@AcornVerif.Intent.Frame2.Bijection.invFun (AcornVerif.Intent.Frame2.Interface.Act I) π a))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.permutePercept\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (π : AcornVerif.Intent.Frame2.Bijection (AcornVerif.Intent.Frame2.Interface.Act I)), ∀ (p : AcornVerif.Intent.Frame2.Percept I), AcornVerif.Intent.Frame2.Percept I\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (π : AcornVerif.Intent.Frame2.Bijection (AcornVerif.Intent.Frame2.Interface.Act I)) => fun (p : AcornVerif.Intent.Frame2.Percept I) => @AcornVerif.Intent.Frame2.Percept.mk I (@AcornVerif.Intent.Frame2.Percept.obs I p) (AcornVerif.Intent.Frame2.Interface.permuteMask I π (@AcornVerif.Intent.Frame2.Percept.available I p)) (@AcornVerif.Intent.Frame2.Percept.reward I p) (@AcornVerif.Intent.Frame2.Percept.signals I p)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Percept.obs\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.Frame2.Percept's constructor, of its argument number 2, a value of AcornVerif.Intent.Frame2.Percept. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (self : AcornVerif.Intent.Frame2.Percept I), AcornVerif.Intent.Frame2.Interface.Obs I\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Interface.permuteMask\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 7, counted after the parameters in the type of AcornVerif.Intent.Frame2.Interface's constructor, of its argument number 1, a value of AcornVerif.Intent.Frame2.Interface. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Frame2.Interface), AcornVerif.Intent.Frame2.Bijection (AcornVerif.Intent.Frame2.Interface.Act self) → AcornVerif.Intent.Frame2.Interface.Mask self → AcornVerif.Intent.Frame2.Interface.Mask self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.relabelWorld\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (σ : AcornVerif.Intent.Frame2.Interface.ObsRelabel I), ∀ (W : AcornVerif.Intent.Frame2.World I), AcornVerif.Intent.Frame2.World I\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (σ : AcornVerif.Intent.Frame2.Interface.ObsRelabel I) => fun (W : AcornVerif.Intent.Frame2.World I) => @AcornVerif.Intent.Frame2.World.mk I (@AcornVerif.Intent.Frame2.World.State I W) (fun (s : @AcornVerif.Intent.Frame2.World.State I W) => @AcornVerif.Intent.Frame2.relabelPercept I σ (@AcornVerif.Intent.Frame2.World.percept I W s)) (@AcornVerif.Intent.Frame2.World.step I W)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.relabelPercept\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (σ : AcornVerif.Intent.Frame2.Interface.ObsRelabel I), ∀ (p : AcornVerif.Intent.Frame2.Percept I), AcornVerif.Intent.Frame2.Percept I\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (σ : AcornVerif.Intent.Frame2.Interface.ObsRelabel I) => fun (p : AcornVerif.Intent.Frame2.Percept I) => @AcornVerif.Intent.Frame2.Percept.mk I (AcornVerif.Intent.Frame2.Interface.relabelObs I σ (@AcornVerif.Intent.Frame2.Percept.obs I p)) (@AcornVerif.Intent.Frame2.Percept.available I p) (@AcornVerif.Intent.Frame2.Percept.reward I p) (AcornVerif.Intent.Frame2.Interface.relabelSignal I σ (@AcornVerif.Intent.Frame2.Percept.signals I p))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Interface.relabelObs\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 13, counted after the parameters in the type of AcornVerif.Intent.Frame2.Interface's constructor, of its argument number 1, a value of AcornVerif.Intent.Frame2.Interface. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Frame2.Interface), AcornVerif.Intent.Frame2.Interface.ObsRelabel self → AcornVerif.Intent.Frame2.Interface.Obs self → AcornVerif.Intent.Frame2.Interface.Obs self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Interface.relabelSignal\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 14, counted after the parameters in the type of AcornVerif.Intent.Frame2.Interface's constructor, of its argument number 1, a value of AcornVerif.Intent.Frame2.Interface. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Frame2.Interface), AcornVerif.Intent.Frame2.Interface.ObsRelabel self → AcornVerif.Intent.Frame2.Interface.Signal self → AcornVerif.Intent.Frame2.Interface.Signal self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.HighProbSliceJointNonInterfering\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ (family : AcornVerif.Intent.Frame2.WorldClass I), ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ (slice : AcornVerif.Intent.Frame2.HighProbSlice I family C), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun (family : AcornVerif.Intent.Frame2.WorldClass I) => fun {C : AcornVerif.Intent.Frame2.Constituents I} => fun (slice : AcornVerif.Intent.Frame2.HighProbSlice I family C) => ∀ (π : AcornVerif.Intent.Frame2.Bijection (AcornVerif.Intent.Frame2.Interface.Act I)), ∀ (σ : AcornVerif.Intent.Frame2.Interface.ObsRelabel I), ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index I family), @LE.le.{0} Rat Rat.instLE (@AcornVerif.Intent.Frame2.SeedDist.failProb (@AcornVerif.Intent.Frame2.HighProbSlice.Seed I family C slice) (@AcornVerif.Intent.Frame2.HighProbSlice.dist I family C slice) (fun (s : @AcornVerif.Intent.Frame2.HighProbSlice.Seed I family C slice) => Not (@AcornVerif.Intent.Frame2.HighProbSlice.Goal I family C slice i (@AcornVerif.Intent.Frame2.jointTrace I π σ (@AcornVerif.Intent.Frame2.WorldClass.world I family i) (@AcornVerif.Intent.Frame2.Candidate.agent (@AcornVerif.Intent.Frame2.HighProbSlice.Seed I family C slice) I (@AcornVerif.Intent.Frame2.HighProbSlice.candidate I family C slice) s) (@AcornVerif.Intent.Frame2.WorldClass.start I family i))))) (@AcornVerif.Intent.Frame2.HighProbSlice.failBound I family C slice)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.EnvelopeAgent\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type 1\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @Sigma.{1, 1} AcornVerif.Intent.Frame2.Interface (fun (I : AcornVerif.Intent.Frame2.Interface) => Prod.{0, 1} AcornVerif.Intent.Frame2.ResourceEnvelope (AcornVerif.Intent.Frame2.Agent I))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.EvalAgent\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type 1\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @Sigma.{1, 1} AcornVerif.Intent.Frame2.Evaluation (fun (w : AcornVerif.Intent.Frame2.Evaluation) => AcornVerif.Intent.Frame2.Agent (AcornVerif.Intent.Frame2.Evaluation.iface w))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Evaluation.evalRun\n\
+    | \n\
+    | A definition by structural recursion. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.Frame2.Evaluation), ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w)), ∀ (A : AcornVerif.Intent.Frame2.Agent (AcornVerif.Intent.Frame2.Evaluation.iface w)), Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i)) (@AcornVerif.Intent.Frame2.Agent.Memory (AcornVerif.Intent.Frame2.Evaluation.iface w) A)\n\
+    | ```\n\
+    | \n\
+    | Its value is not printed: Lean compiles a definition by recursion into a term its syntax cannot write. In its place is the equation Lean proves for it, `AcornVerif.Intent.Frame2.Evaluation.evalRun.eq_def`, which Lean's kernel checked, stating its value at every argument:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.Frame2.Evaluation), ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w)), ∀ (A : AcornVerif.Intent.Frame2.Agent (AcornVerif.Intent.Frame2.Evaluation.iface w)), ∀ (x : Nat), @Eq.{1} (Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i)) (@AcornVerif.Intent.Frame2.Agent.Memory (AcornVerif.Intent.Frame2.Evaluation.iface w) A)) (AcornVerif.Intent.Frame2.Evaluation.evalRun w i A x) (AcornVerif.Intent.Frame2.run.match_1.{1} (fun (x_1 : Nat) => Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i)) (@AcornVerif.Intent.Frame2.Agent.Memory (AcornVerif.Intent.Frame2.Evaluation.iface w) A)) x (fun («_» : Unit) => @Prod.mk.{0, 0} (@AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i)) (@AcornVerif.Intent.Frame2.Agent.Memory (AcornVerif.Intent.Frame2.Evaluation.iface w) A) (@AcornVerif.Intent.Frame2.WorldClass.start (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i) (@AcornVerif.Intent.Frame2.Agent.initial (AcornVerif.Intent.Frame2.Evaluation.iface w) A)) (fun (t : Nat) => have p : Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i)) (@AcornVerif.Intent.Frame2.Agent.Memory (AcornVerif.Intent.Frame2.Evaluation.iface w) A) := AcornVerif.Intent.Frame2.Evaluation.evalRun w i A t; AcornVerif.Intent.Frame2.Evaluation.harnessStep w i A (@Prod.fst.{0, 0} (@AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i)) (@AcornVerif.Intent.Frame2.Agent.Memory (AcornVerif.Intent.Frame2.Evaluation.iface w) A) p) (@Prod.snd.{0, 0} (@AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i)) (@AcornVerif.Intent.Frame2.Agent.Memory (AcornVerif.Intent.Frame2.Evaluation.iface w) A) p)))\n\
+    | ```\n\
+    | \n\
+    | The equation determines AcornVerif.Intent.Frame2.Evaluation.evalRun: Lean accepts a definition by structural recursion only when the right of the equation uses the values of AcornVerif.Intent.Frame2.Evaluation.evalRun, and of any function defined together with it, only at structural subterms of the arguments it recurses on, so only one function, or family of functions defined together, satisfies their equations. AcornVerif.Intent.Frame2.Evaluation.evalRun and its equation rest on no axiom but Lean's own.\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Evaluation.evalTrace\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.Frame2.Evaluation), ∀ (i : @AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w)), ∀ (A : AcornVerif.Intent.Frame2.Agent (AcornVerif.Intent.Frame2.Evaluation.iface w)), ∀ (t : Nat), Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i)) (AcornVerif.Intent.Frame2.Interface.Act (AcornVerif.Intent.Frame2.Evaluation.iface w))\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => fun (i : @AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w)) => fun (A : AcornVerif.Intent.Frame2.Agent (AcornVerif.Intent.Frame2.Evaluation.iface w)) => fun (t : Nat) => have p : Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i)) (@AcornVerif.Intent.Frame2.Agent.Memory (AcornVerif.Intent.Frame2.Evaluation.iface w) A) := AcornVerif.Intent.Frame2.Evaluation.evalRun w i A t; @Prod.mk.{0, 0} (@AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i)) (AcornVerif.Intent.Frame2.Interface.Act (AcornVerif.Intent.Frame2.Evaluation.iface w)) (@Prod.fst.{0, 0} (@AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i)) (@AcornVerif.Intent.Frame2.Agent.Memory (AcornVerif.Intent.Frame2.Evaluation.iface w) A) p) (@Prod.fst.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act (AcornVerif.Intent.Frame2.Evaluation.iface w)) (@AcornVerif.Intent.Frame2.Agent.Memory (AcornVerif.Intent.Frame2.Evaluation.iface w) A) (@AcornVerif.Intent.Frame2.Agent.act (AcornVerif.Intent.Frame2.Evaluation.iface w) A (@Prod.snd.{0, 0} (@AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i)) (@AcornVerif.Intent.Frame2.Agent.Memory (AcornVerif.Intent.Frame2.Evaluation.iface w) A) p) (@AcornVerif.Intent.Frame2.World.percept (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i) (@Prod.fst.{0, 0} (@AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface w) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) i)) (@AcornVerif.Intent.Frame2.Agent.Memory (AcornVerif.Intent.Frame2.Evaluation.iface w) A) p))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.envelopeRequiresPositiveBytes.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.Frame2.Evaluation), ∀ (motive : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) → Sort u_1), ∀ (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), ∀ (h_1 : ∀ (task : AcornVerif.Intent.Frame2.DetTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive (@AcornVerif.Intent.Frame2.Regime.deterministic (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task)), ∀ (h_2 : ∀ (slice : AcornVerif.Intent.Frame2.HighProbSlice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive (@AcornVerif.Intent.Frame2.Regime.highProb (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice)), ∀ (h_3 : ∀ (pac : AcornVerif.Intent.Frame2.PacTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive (@AcornVerif.Intent.Frame2.Regime.pacHighProb (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac)), ∀ (h_4 : ∀ (task : AcornVerif.Intent.Frame2.RegretTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive (@AcornVerif.Intent.Frame2.Regime.expectedRegret (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task)), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => fun (motive : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) → Sort u_1) => fun (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => fun (h_1 : ∀ (task : AcornVerif.Intent.Frame2.DetTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive (@AcornVerif.Intent.Frame2.Regime.deterministic (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task)) => fun (h_2 : ∀ (slice : AcornVerif.Intent.Frame2.HighProbSlice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive (@AcornVerif.Intent.Frame2.Regime.highProb (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) slice)) => fun (h_3 : ∀ (pac : AcornVerif.Intent.Frame2.PacTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive (@AcornVerif.Intent.Frame2.Regime.pacHighProb (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) pac)) => fun (h_4 : ∀ (task : AcornVerif.Intent.Frame2.RegretTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive (@AcornVerif.Intent.Frame2.Regime.expectedRegret (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task)) => @AcornVerif.Intent.Frame2.Regime.casesOn.{u_1} (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (fun (x_1 : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => motive x_1) x (fun (task : AcornVerif.Intent.Frame2.DetTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => h_1 task) (fun (task : AcornVerif.Intent.Frame2.HighProbSlice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => h_2 task) (fun (task : AcornVerif.Intent.Frame2.PacTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => h_3 task) (fun (task : AcornVerif.Intent.Frame2.RegretTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => h_4 task)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.hookOverwritesMemory\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.Evaluation\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.Frame2.Evaluation := AcornVerif.Intent.Frame2.base; AcornVerif.Intent.Frame2.Evaluation.mk (AcornVerif.Intent.Frame2.Evaluation.iface __src) (AcornVerif.Intent.Frame2.Evaluation.scope __src) (AcornVerif.Intent.Frame2.Evaluation.family __src) (AcornVerif.Intent.Frame2.Evaluation.requirePerceiving __src) (AcornVerif.Intent.Frame2.Evaluation.constituents __src) (fun (x : @AcornVerif.Intent.Frame2.WorldClass.Index (AcornVerif.Intent.Frame2.Evaluation.iface __src) (AcornVerif.Intent.Frame2.Evaluation.family __src)) => fun (A : AcornVerif.Intent.Frame2.Agent (AcornVerif.Intent.Frame2.Evaluation.iface __src)) => fun (s : @AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface __src) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface __src) (AcornVerif.Intent.Frame2.Evaluation.family __src) x)) => fun (x_1 : @AcornVerif.Intent.Frame2.Agent.Memory (AcornVerif.Intent.Frame2.Evaluation.iface __src) A) => @Prod.mk.{0, 0} (@AcornVerif.Intent.Frame2.World.State (AcornVerif.Intent.Frame2.Evaluation.iface __src) (@AcornVerif.Intent.Frame2.WorldClass.world (AcornVerif.Intent.Frame2.Evaluation.iface __src) (AcornVerif.Intent.Frame2.Evaluation.family __src) x)) (@AcornVerif.Intent.Frame2.Agent.Memory (AcornVerif.Intent.Frame2.Evaluation.iface __src) A) s (@AcornVerif.Intent.Frame2.Agent.initial (AcornVerif.Intent.Frame2.Evaluation.iface __src) A)) (AcornVerif.Intent.Frame2.Evaluation.regime __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.base\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.Evaluation\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.Evaluation.mk AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.Scope.compositional AcornVerif.Intent.Frame2.cueClass Bool.true AcornVerif.Intent.Frame2.cueConstituents (fun (i : @AcornVerif.Intent.Frame2.WorldClass.Index AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass) => fun (A : AcornVerif.Intent.Frame2.Agent AcornVerif.Intent.Frame2.boolIface) => fun (s : @AcornVerif.Intent.Frame2.World.State AcornVerif.Intent.Frame2.boolIface (@AcornVerif.Intent.Frame2.WorldClass.world AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass i)) => fun (m : @AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface A) => @AcornVerif.Intent.Frame2.closedLoopStep AcornVerif.Intent.Frame2.boolIface (@AcornVerif.Intent.Frame2.WorldClass.world AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass i) A s m) (@AcornVerif.Intent.Frame2.Regime.deterministic AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents AcornVerif.Intent.Frame2.baseDetTask)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.boolIface\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.Interface\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.Interface.mk Bool Unit Bool Bool Unit (fun (x : Unit) => fun (x_1 : Bool) => True) (fun (x : AcornVerif.Intent.Frame2.Bijection Bool) => fun (x_1 : Unit) => Unit.unit) (fun (x : Unit) => @rfl.{1} Unit Unit.unit) (fun (x : AcornVerif.Intent.Frame2.Bijection Bool) => fun (x_1 : Unit) => fun (x_2 : Bool) => @Iff.rfl True) (AcornVerif.Intent.Frame2.Bijection Bool) (AcornVerif.Intent.Frame2.Bijection.id Bool) (@AcornVerif.Intent.Frame2.Bijection.symm Bool) (fun (σ : AcornVerif.Intent.Frame2.Bijection Bool) => fun (o : Bool) => @AcornVerif.Intent.Frame2.Bijection.toFun Bool σ o) (fun (x : AcornVerif.Intent.Frame2.Bijection Bool) => fun (x_1 : Unit) => Unit.unit) AcornVerif.Intent.Frame2.boolIface._proof_1 (fun (σ : AcornVerif.Intent.Frame2.Bijection Bool) => fun (o : Bool) => @AcornVerif.Intent.Frame2.Bijection.leftInv Bool σ o) (fun (σ : AcornVerif.Intent.Frame2.Bijection Bool) => fun (o : Bool) => @AcornVerif.Intent.Frame2.Bijection.rightInv Bool σ o) (fun (x : Unit) => @rfl.{1} Unit Unit.unit) (fun (x : AcornVerif.Intent.Frame2.Bijection Bool) => fun (x_1 : Unit) => @rfl.{1} Unit Unit.unit) (fun (x : AcornVerif.Intent.Frame2.Bijection Bool) => fun (x_1 : Unit) => @rfl.{1} Unit Unit.unit)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Bijection.symm\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {α : Type}, ∀ (b : AcornVerif.Intent.Frame2.Bijection α), AcornVerif.Intent.Frame2.Bijection α\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {α : Type} => fun (b : AcornVerif.Intent.Frame2.Bijection α) => @AcornVerif.Intent.Frame2.Bijection.mk α (@AcornVerif.Intent.Frame2.Bijection.invFun α b) (@AcornVerif.Intent.Frame2.Bijection.toFun α b) (@AcornVerif.Intent.Frame2.Bijection.rightInv α b) (@AcornVerif.Intent.Frame2.Bijection.leftInv α b)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Bijection.toFun\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.Frame2.Bijection's constructor, of its argument number 2, a value of AcornVerif.Intent.Frame2.Bijection. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {α : Type}, ∀ (self : AcornVerif.Intent.Frame2.Bijection α), α → α\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Bijection.rightInv\n\
+    | \n\
+    | A theorem, whose proof is not printed: any two proofs of a proposition are equal by definitional proof irrelevance, so a term that uses it depends on nothing but its statement. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {α : Type}, ∀ (self : AcornVerif.Intent.Frame2.Bijection α), ∀ (x : α), @Eq.{1} α (@AcornVerif.Intent.Frame2.Bijection.toFun α self (@AcornVerif.Intent.Frame2.Bijection.invFun α self x)) x\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Bijection.leftInv\n\
+    | \n\
+    | A theorem, whose proof is not printed: any two proofs of a proposition are equal by definitional proof irrelevance, so a term that uses it depends on nothing but its statement. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {α : Type}, ∀ (self : AcornVerif.Intent.Frame2.Bijection α), ∀ (x : α), @Eq.{1} α (@AcornVerif.Intent.Frame2.Bijection.invFun α self (@AcornVerif.Intent.Frame2.Bijection.toFun α self x)) x\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.boolIface._proof_1\n\
+    | \n\
+    | A theorem, whose proof is not printed: any two proofs of a proposition are equal by definitional proof irrelevance, so a term that uses it depends on nothing but its statement. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (x : Bool), @Eq.{1} Bool (@AcornVerif.Intent.Frame2.Bijection.toFun Bool (AcornVerif.Intent.Frame2.Bijection.id Bool) x) (@AcornVerif.Intent.Frame2.Bijection.toFun Bool (AcornVerif.Intent.Frame2.Bijection.id Bool) x)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.cueClass\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.WorldClass AcornVerif.Intent.Frame2.boolIface\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @AcornVerif.Intent.Frame2.WorldClass.mk AcornVerif.Intent.Frame2.boolIface (Prod.{0, 0} Bool Bool) AcornVerif.Intent.Frame2.cueWorld (fun (x : Prod.{0, 0} Bool Bool) => @Prod.mk.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) Bool (@Fin.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) AcornVerif.Intent.Frame2.cueClass._proof_1) Bool.false)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.cueWorld\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (idx : Prod.{0, 0} Bool Bool), AcornVerif.Intent.Frame2.World AcornVerif.Intent.Frame2.boolIface\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (idx : Prod.{0, 0} Bool Bool) => @AcornVerif.Intent.Frame2.World.mk AcornVerif.Intent.Frame2.boolIface (Prod.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) Bool) (fun (s : Prod.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) Bool) => AcornVerif.Intent.Frame2.cueWorld.match_1.{1} (fun (x : Nat) => AcornVerif.Intent.Frame2.Percept AcornVerif.Intent.Frame2.boolIface) (@Fin.val (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@Prod.fst.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) Bool s)) (fun («_» : Unit) => @AcornVerif.Intent.Frame2.Percept.mk AcornVerif.Intent.Frame2.boolIface Bool.false Unit.unit Bool.false Unit.unit) (fun («_» : Unit) => @AcornVerif.Intent.Frame2.Percept.mk AcornVerif.Intent.Frame2.boolIface Bool.false Unit.unit (@Prod.snd.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) Bool s) Unit.unit) (fun («_» : Unit) => @AcornVerif.Intent.Frame2.Percept.mk AcornVerif.Intent.Frame2.boolIface Bool.false Unit.unit Bool.false Unit.unit) (fun (x : Nat) => @AcornVerif.Intent.Frame2.Percept.mk AcornVerif.Intent.Frame2.boolIface (@Prod.snd.{0, 0} Bool Bool idx) Unit.unit Bool.false Unit.unit)) (fun (s : Prod.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) Bool) => fun (a : AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) => have act : Bool := a; AcornVerif.Intent.Frame2.cueWorld.match_1.{1} (fun (x : Nat) => Prod.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) Bool) (@Fin.val (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@Prod.fst.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) Bool s)) (fun («_» : Unit) => @Prod.mk.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) Bool (@Fin.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) AcornVerif.Intent.Frame2.cueWorld._proof_3) (@BEq.beq.{0} Bool (@instBEqOfDecidableEq.{0} Bool instDecidableEqBool) act (@Prod.fst.{0, 0} Bool Bool idx))) (fun («_» : Unit) => @Prod.mk.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) Bool (@Fin.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) AcornVerif.Intent.Frame2.cueWorld._proof_4) (@Prod.snd.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) Bool s)) (fun («_» : Unit) => @Prod.mk.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) Bool (@Fin.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) AcornVerif.Intent.Frame2.cueWorld._proof_5) (@Prod.snd.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) Bool s)) (fun (x : Nat) => @Prod.mk.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) Bool (@Fin.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) AcornVerif.Intent.Frame2.cueWorld._proof_5) (@Prod.snd.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) Bool s)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.cueWorld.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Nat → Sort u_1), ∀ (x : Nat), ∀ (h_1 : ∀ («_» : Unit), motive (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))), ∀ (h_2 : ∀ («_» : Unit), motive (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))), ∀ (h_3 : ∀ («_» : Unit), motive (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2)))), ∀ (h_4 : ∀ (x_1 : Nat), motive x_1), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Nat → Sort u_1) => fun (x : Nat) => fun (h_1 : ∀ («_» : Unit), motive (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))) => fun (h_2 : ∀ («_» : Unit), motive (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) => fun (h_3 : ∀ («_» : Unit), motive (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2)))) => fun (h_4 : ∀ (x_1 : Nat), motive x_1) => @dite.{u_1} (motive x) (@Eq.{1} Nat x (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))) (instDecidableEqNat x (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))) (@Eq.ndrec_symm.{u_1, 1} Nat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (fun (x_1 : Nat) => motive x_1) (h_1 Unit.unit) x) (fun (x_1 : Not (@Eq.{1} Nat x (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))))) => @dite.{u_1} (motive x) (@Eq.{1} Nat x (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) (instDecidableEqNat x (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) (@Eq.ndrec_symm.{u_1, 1} Nat (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (fun (x_2 : Nat) => motive x_2) (h_2 Unit.unit) x) (fun (x_2 : Not (@Eq.{1} Nat x (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))))) => @dite.{u_1} (motive x) (@Eq.{1} Nat x (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2)))) (instDecidableEqNat x (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2)))) (@Eq.ndrec_symm.{u_1, 1} Nat (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (fun (x_3 : Nat) => motive x_3) (h_3 Unit.unit) x) (fun (x_3 : Not (@Eq.{1} Nat x (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))))) => h_4 x)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.cueWorld._proof_3\n\
+    | \n\
+    | A theorem, whose proof is not printed: any two proofs of a proposition are equal by definitional proof irrelevance, so a term that uses it depends on nothing but its statement. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | @LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.cueWorld._proof_4\n\
+    | \n\
+    | A theorem, whose proof is not printed: any two proofs of a proposition are equal by definitional proof irrelevance, so a term that uses it depends on nothing but its statement. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | @LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.cueWorld._proof_5\n\
+    | \n\
+    | A theorem, whose proof is not printed: any two proofs of a proposition are equal by definitional proof irrelevance, so a term that uses it depends on nothing but its statement. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | @LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.cueClass._proof_1\n\
+    | \n\
+    | A theorem, whose proof is not printed: any two proofs of a proposition are equal by definitional proof irrelevance, so a term that uses it depends on nothing but its statement. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | @LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.cueConstituents\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.Constituents AcornVerif.Intent.Frame2.boolIface\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @AcornVerif.Intent.Frame2.Constituents.mk AcornVerif.Intent.Frame2.boolIface Bool AcornVerif.Intent.Frame2.constAgent\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.constAgent\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (b : Bool), AcornVerif.Intent.Frame2.Agent AcornVerif.Intent.Frame2.boolIface\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (b : Bool) => @AcornVerif.Intent.Frame2.Agent.mk AcornVerif.Intent.Frame2.boolIface Unit Unit.unit (fun (x : Unit) => fun (x_1 : AcornVerif.Intent.Frame2.Percept AcornVerif.Intent.Frame2.boolIface) => @Prod.mk.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) Unit b Unit.unit) (fun (x : Unit) => fun (x_1 : AcornVerif.Intent.Frame2.Percept AcornVerif.Intent.Frame2.boolIface) => trivial)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.baseDetTask\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.DetTask AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @AcornVerif.Intent.Frame2.DetTask.mk AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents Unit (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) AcornVerif.Intent.Frame2.cueGoal AcornVerif.Intent.Frame2.cueEnvelope AcornVerif.Intent.Frame2.cuePublicSolvers AcornVerif.Intent.Frame2.toggleWiring (@AcornVerif.Intent.Frame2.Candidate.mk Unit AcornVerif.Intent.Frame2.boolIface (fun (x : Unit) => AcornVerif.Intent.Frame2.cueLearner) (fun (x : Unit) => fun (x_1 : @AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueLearner) => fun (x_2 : AcornVerif.Intent.Frame2.Percept AcornVerif.Intent.Frame2.boolIface) => @OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.cueGoal\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (idx : Prod.{0, 0} Bool Bool), ∀ (tr : Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State AcornVerif.Intent.Frame2.boolIface (AcornVerif.Intent.Frame2.cueWorld idx)) Bool), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (idx : Prod.{0, 0} Bool Bool) => fun (tr : Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State AcornVerif.Intent.Frame2.boolIface (AcornVerif.Intent.Frame2.cueWorld idx)) Bool) => And (@Eq.{1} Bool (@Prod.snd.{0, 0} (@AcornVerif.Intent.Frame2.World.State AcornVerif.Intent.Frame2.boolIface (AcornVerif.Intent.Frame2.cueWorld idx)) Bool (tr (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))))) (@Prod.fst.{0, 0} Bool Bool idx)) (@Eq.{1} Bool (@Prod.snd.{0, 0} (@AcornVerif.Intent.Frame2.World.State AcornVerif.Intent.Frame2.boolIface (AcornVerif.Intent.Frame2.cueWorld idx)) Bool (tr (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))))) (@ite.{1} Bool (@Eq.{1} Bool (@Prod.snd.{0, 0} Bool Bool idx) Bool.true) (instDecidableEqBool (@Prod.snd.{0, 0} Bool Bool idx) Bool.true) (Bool.not (@Prod.fst.{0, 0} Bool Bool idx)) (@Prod.fst.{0, 0} Bool Bool idx)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.cueEnvelope\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.ResourceEnvelope\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.ResourceEnvelope.mk (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.cuePublicSolvers\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.PublicSolvers AcornVerif.Intent.Frame2.boolIface\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @AcornVerif.Intent.Frame2.PublicSolvers.mk AcornVerif.Intent.Frame2.boolIface Unit (fun (x : Unit) => True) (fun (x : Unit) => AcornVerif.Intent.Frame2.constAgent Bool.false)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.toggleWiring\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.NaiveWiring AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueConstituents\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @AcornVerif.Intent.Frame2.NaiveWiring.mk AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueConstituents Unit (fun (x : Unit) => True) (fun (x : Unit) => @List.cons.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueConstituents) Bool.false (@List.cons.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueConstituents) Bool.true (@List.nil.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueConstituents)))) (fun (x : Unit) => fun (f : ∀ (c : @AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueConstituents), @Membership.mem.{0, 0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueConstituents) (List.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueConstituents)) (@List.instMembership.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueConstituents)) (@List.cons.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueConstituents) Bool.false (@List.cons.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueConstituents) Bool.true (@List.nil.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueConstituents)))) c → AcornVerif.Intent.Frame2.Agent AcornVerif.Intent.Frame2.boolIface) => @AcornVerif.Intent.Frame2.Agent.mk AcornVerif.Intent.Frame2.boolIface (Prod.{0, 0} Bool (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.toggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.toggleWiring._proof_2)))) (@Prod.mk.{0, 0} Bool (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.toggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.toggleWiring._proof_2))) Bool.false (@Prod.mk.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.toggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.toggleWiring._proof_2)) (@AcornVerif.Intent.Frame2.Agent.initial AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.toggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.initial AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.toggleWiring._proof_2)))) (fun (m : Prod.{0, 0} Bool (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.toggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.toggleWiring._proof_2)))) => fun (p : AcornVerif.Intent.Frame2.Percept AcornVerif.Intent.Frame2.boolIface) => have o0 : Prod.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.toggleWiring._proof_1)) := @AcornVerif.Intent.Frame2.Agent.act AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.toggleWiring._proof_1) (@Prod.fst.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.toggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.toggleWiring._proof_2)) (@Prod.snd.{0, 0} Bool (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.toggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.toggleWiring._proof_2))) m)) p; have o1 : Prod.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.toggleWiring._proof_2)) := @AcornVerif.Intent.Frame2.Agent.act AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.toggleWiring._proof_2) (@Prod.snd.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.toggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.toggleWiring._proof_2)) (@Prod.snd.{0, 0} Bool (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.toggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.toggleWiring._proof_2))) m)) p; @Prod.mk.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (Prod.{0, 0} Bool (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.toggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.toggleWiring._proof_2)))) (@ite.{1} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (@Eq.{1} Bool (@Prod.fst.{0, 0} Bool (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.toggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.toggleWiring._proof_2))) m) Bool.true) (instDecidableEqBool (@Prod.fst.{0, 0} Bool (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.toggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.toggleWiring._proof_2))) m) Bool.true) (@Prod.fst.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.toggleWiring._proof_2)) o1) (@Prod.fst.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.toggleWiring._proof_1)) o0)) (@Prod.mk.{0, 0} Bool (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.toggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.toggleWiring._proof_2))) (Bool.not (@Prod.fst.{0, 0} Bool (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.toggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.toggleWiring._proof_2))) m)) (@Prod.mk.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.toggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.toggleWiring._proof_2)) (@Prod.snd.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.toggleWiring._proof_1)) o0) (@Prod.snd.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.toggleWiring._proof_2)) o1)))) (fun (x_1 : Prod.{0, 0} Bool (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.toggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.toggleWiring._proof_2)))) => fun (x_2 : AcornVerif.Intent.Frame2.Percept AcornVerif.Intent.Frame2.boolIface) => trivial))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.toggleWiring._proof_1\n\
+    | \n\
+    | A theorem, whose proof is not printed: any two proofs of a proposition are equal by definitional proof irrelevance, so a term that uses it depends on nothing but its statement. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | @List.Mem.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueConstituents) Bool.false (@List.cons.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueConstituents) Bool.false (@List.cons.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueConstituents) Bool.true (@List.nil.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueConstituents))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.toggleWiring._proof_2\n\
+    | \n\
+    | A theorem, whose proof is not printed: any two proofs of a proposition are equal by definitional proof irrelevance, so a term that uses it depends on nothing but its statement. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | @List.Mem.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueConstituents) Bool.true (@List.cons.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueConstituents) Bool.false (@List.cons.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueConstituents) Bool.true (@List.nil.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueConstituents))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.cueLearner\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.Agent AcornVerif.Intent.Frame2.boolIface\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @AcornVerif.Intent.Frame2.Agent.mk AcornVerif.Intent.Frame2.boolIface (Prod.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool)) (@Prod.mk.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) (@Fin.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) AcornVerif.Intent.Frame2.cueClass._proof_1) (@Prod.mk.{0, 0} Bool Bool Bool.false Bool.false)) (fun (m : Prod.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool)) => fun (p : AcornVerif.Intent.Frame2.Percept AcornVerif.Intent.Frame2.boolIface) => have obs : Bool := @AcornVerif.Intent.Frame2.Percept.obs AcornVerif.Intent.Frame2.boolIface p; have rew : Bool := @AcornVerif.Intent.Frame2.Percept.reward AcornVerif.Intent.Frame2.boolIface p; AcornVerif.Intent.Frame2.cueWorld.match_1.{1} (fun (x : Nat) => Prod.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (Prod.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool))) (@Fin.val (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@Prod.fst.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) m)) (fun («_» : Unit) => @Prod.mk.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (Prod.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool)) Bool.false (@Prod.mk.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) (@Fin.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) AcornVerif.Intent.Frame2.cueWorld._proof_3) (@Prod.mk.{0, 0} Bool Bool obs Bool.false))) (fun («_» : Unit) => @Prod.mk.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (Prod.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool)) Bool.false (@Prod.mk.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) (@Fin.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) AcornVerif.Intent.Frame2.cueWorld._proof_4) (@Prod.mk.{0, 0} Bool Bool (@Prod.fst.{0, 0} Bool Bool (@Prod.snd.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) m)) (@ite.{1} Bool (@Eq.{1} Bool rew Bool.true) (instDecidableEqBool rew Bool.true) Bool.false Bool.true)))) (fun («_» : Unit) => @Prod.mk.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (Prod.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool)) (@Prod.snd.{0, 0} Bool Bool (@Prod.snd.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) m)) (@Prod.mk.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) (@Fin.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) AcornVerif.Intent.Frame2.cueWorld._proof_5) (@Prod.mk.{0, 0} Bool Bool (@Prod.fst.{0, 0} Bool Bool (@Prod.snd.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) m)) (@Prod.snd.{0, 0} Bool Bool (@Prod.snd.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) m))))) (fun (x : Nat) => @Prod.mk.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (Prod.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool)) (@ite.{1} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (@Eq.{1} Bool (@BEq.beq.{0} Bool (@instBEqOfDecidableEq.{0} Bool instDecidableEqBool) obs (@Prod.fst.{0, 0} Bool Bool (@Prod.snd.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) m))) Bool.true) (instDecidableEqBool (@BEq.beq.{0} Bool (@instBEqOfDecidableEq.{0} Bool instDecidableEqBool) obs (@Prod.fst.{0, 0} Bool Bool (@Prod.snd.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) m))) Bool.true) (@Prod.snd.{0, 0} Bool Bool (@Prod.snd.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) m)) (Bool.not (@Prod.snd.{0, 0} Bool Bool (@Prod.snd.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) m)))) (@Prod.mk.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) (@Fin.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) AcornVerif.Intent.Frame2.cueWorld._proof_5) (@Prod.mk.{0, 0} Bool Bool (@Prod.fst.{0, 0} Bool Bool (@Prod.snd.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) m)) (@Prod.snd.{0, 0} Bool Bool (@Prod.snd.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) m)))))) (fun (x : Prod.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool)) => fun (x_1 : AcornVerif.Intent.Frame2.Percept AcornVerif.Intent.Frame2.boolIface) => trivial)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.zeroCutoff\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.Evaluation\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.mkDetEval (have __src : AcornVerif.Intent.Frame2.DetTask AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents := AcornVerif.Intent.Frame2.baseDetTask; @AcornVerif.Intent.Frame2.DetTask.mk AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents (@AcornVerif.Intent.Frame2.DetTask.Seed AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.horizon AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (@AcornVerif.Intent.Frame2.DetTask.freezeWindow AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.Goal AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.envelope AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.publicSolvers AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.naiveWiring AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.candidate AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.mkDetEval\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (task : AcornVerif.Intent.Frame2.DetTask AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents), AcornVerif.Intent.Frame2.Evaluation\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (task : AcornVerif.Intent.Frame2.DetTask AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents) => AcornVerif.Intent.Frame2.Evaluation.mk AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.Scope.compositional AcornVerif.Intent.Frame2.cueClass Bool.true AcornVerif.Intent.Frame2.cueConstituents (fun (i : @AcornVerif.Intent.Frame2.WorldClass.Index AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass) => fun (A : AcornVerif.Intent.Frame2.Agent AcornVerif.Intent.Frame2.boolIface) => fun (s : @AcornVerif.Intent.Frame2.World.State AcornVerif.Intent.Frame2.boolIface (@AcornVerif.Intent.Frame2.WorldClass.world AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass i)) => fun (m : @AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface A) => @AcornVerif.Intent.Frame2.closedLoopStep AcornVerif.Intent.Frame2.boolIface (@AcornVerif.Intent.Frame2.WorldClass.world AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass i) A s m) (@AcornVerif.Intent.Frame2.Regime.deterministic AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents task)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.overWorkBudget\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.Evaluation\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.mkDetEval (let __src : AcornVerif.Intent.Frame2.DetTask AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents := AcornVerif.Intent.Frame2.baseDetTask; @AcornVerif.Intent.Frame2.DetTask.mk AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents (@AcornVerif.Intent.Frame2.DetTask.Seed AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.horizon AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.cutoff AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.freezeWindow AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.Goal AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.envelope AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.publicSolvers AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.naiveWiring AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (have x : AcornVerif.Intent.Frame2.Candidate (@AcornVerif.Intent.Frame2.DetTask.Seed AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents AcornVerif.Intent.Frame2.baseDetTask) AcornVerif.Intent.Frame2.boolIface := @AcornVerif.Intent.Frame2.DetTask.candidate AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents AcornVerif.Intent.Frame2.baseDetTask; @AcornVerif.Intent.Frame2.Candidate.mk (@AcornVerif.Intent.Frame2.DetTask.Seed AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) AcornVerif.Intent.Frame2.boolIface (@AcornVerif.Intent.Frame2.Candidate.agent (@AcornVerif.Intent.Frame2.DetTask.Seed AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents AcornVerif.Intent.Frame2.baseDetTask) AcornVerif.Intent.Frame2.boolIface x) (fun (x_1 : @AcornVerif.Intent.Frame2.DetTask.Seed AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) => fun (x_2 : @AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (@AcornVerif.Intent.Frame2.Candidate.agent (@AcornVerif.Intent.Frame2.DetTask.Seed AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents AcornVerif.Intent.Frame2.baseDetTask) AcornVerif.Intent.Frame2.boolIface x x_1)) => fun (x_3 : AcornVerif.Intent.Frame2.Percept AcornVerif.Intent.Frame2.boolIface) => @OfNat.ofNat.{0} Nat (nat_lit 5) (instOfNatNat (nat_lit 5)))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.disjointUnionEval\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.Evaluation\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.mkDetEval (have __src : AcornVerif.Intent.Frame2.DetTask AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents := AcornVerif.Intent.Frame2.baseDetTask; @AcornVerif.Intent.Frame2.DetTask.mk AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents (@AcornVerif.Intent.Frame2.DetTask.Seed AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.horizon AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.cutoff AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.freezeWindow AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (fun (idx : @AcornVerif.Intent.Frame2.WorldClass.Index AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass) => fun (tr : Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State AcornVerif.Intent.Frame2.boolIface (@AcornVerif.Intent.Frame2.WorldClass.world AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass idx)) (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface)) => @Eq.{1} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (@Prod.snd.{0, 0} (@AcornVerif.Intent.Frame2.World.State AcornVerif.Intent.Frame2.boolIface (@AcornVerif.Intent.Frame2.WorldClass.world AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass idx)) (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (tr (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))))) (@Prod.fst.{0, 0} Bool Bool idx)) (@AcornVerif.Intent.Frame2.DetTask.envelope AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.publicSolvers AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.naiveWiring AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.candidate AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.singleChannelEval\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.Evaluation\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.mkDetEval (have __src : AcornVerif.Intent.Frame2.DetTask AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents := AcornVerif.Intent.Frame2.baseDetTask; @AcornVerif.Intent.Frame2.DetTask.mk AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents (@AcornVerif.Intent.Frame2.DetTask.Seed AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.horizon AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.cutoff AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.freezeWindow AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (fun (x : @AcornVerif.Intent.Frame2.WorldClass.Index AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass) => fun (tr : Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State AcornVerif.Intent.Frame2.boolIface (@AcornVerif.Intent.Frame2.WorldClass.world AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass x)) (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface)) => @Eq.{1} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (@Prod.snd.{0, 0} (@AcornVerif.Intent.Frame2.World.State AcornVerif.Intent.Frame2.boolIface (@AcornVerif.Intent.Frame2.WorldClass.world AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass x)) (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (tr (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))))) Bool.false) (@AcornVerif.Intent.Frame2.DetTask.envelope AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.publicSolvers AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.naiveWiring AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.candidate AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.selectedOnlyRouterEval\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.Evaluation\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.Evaluation.mk AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.Scope.compositional AcornVerif.Intent.Frame2.cueClass Bool.false AcornVerif.Intent.Frame2.statefulConstituents (fun (i : @AcornVerif.Intent.Frame2.WorldClass.Index AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass) => fun (A : AcornVerif.Intent.Frame2.Agent AcornVerif.Intent.Frame2.boolIface) => fun (s : @AcornVerif.Intent.Frame2.World.State AcornVerif.Intent.Frame2.boolIface (@AcornVerif.Intent.Frame2.WorldClass.world AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass i)) => fun (m : @AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface A) => @AcornVerif.Intent.Frame2.closedLoopStep AcornVerif.Intent.Frame2.boolIface (@AcornVerif.Intent.Frame2.WorldClass.world AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass i) A s m) (@AcornVerif.Intent.Frame2.Regime.deterministic AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.statefulConstituents (@AcornVerif.Intent.Frame2.DetTask.mk AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.statefulConstituents Unit (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (fun (idx : @AcornVerif.Intent.Frame2.WorldClass.Index AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass) => fun (tr : Nat → Prod.{0, 0} (@AcornVerif.Intent.Frame2.World.State AcornVerif.Intent.Frame2.boolIface (@AcornVerif.Intent.Frame2.WorldClass.world AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass idx)) (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface)) => @Eq.{1} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (@Prod.snd.{0, 0} (@AcornVerif.Intent.Frame2.World.State AcornVerif.Intent.Frame2.boolIface (@AcornVerif.Intent.Frame2.WorldClass.world AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass idx)) (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (tr (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))))) (@Prod.fst.{0, 0} Bool Bool idx)) AcornVerif.Intent.Frame2.cueEnvelope AcornVerif.Intent.Frame2.cuePublicSolvers AcornVerif.Intent.Frame2.statefulToggleWiring (@AcornVerif.Intent.Frame2.Candidate.mk Unit AcornVerif.Intent.Frame2.boolIface (fun (x : Unit) => AcornVerif.Intent.Frame2.cueLearner) (fun (x : Unit) => fun (x_1 : @AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueLearner) => fun (x_2 : AcornVerif.Intent.Frame2.Percept AcornVerif.Intent.Frame2.boolIface) => @OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.statefulConstituents\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.Constituents AcornVerif.Intent.Frame2.boolIface\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @AcornVerif.Intent.Frame2.Constituents.mk AcornVerif.Intent.Frame2.boolIface Bool (fun (b : Bool) => @ite.{2} (AcornVerif.Intent.Frame2.Agent AcornVerif.Intent.Frame2.boolIface) (@Eq.{1} Bool b Bool.true) (instDecidableEqBool b Bool.true) AcornVerif.Intent.Frame2.oneShotFlipBool (AcornVerif.Intent.Frame2.constAgent Bool.false))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.oneShotFlipBool\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.Agent AcornVerif.Intent.Frame2.boolIface\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @AcornVerif.Intent.Frame2.Agent.mk AcornVerif.Intent.Frame2.boolIface Bool Bool.true (fun (m : Bool) => fun (x : AcornVerif.Intent.Frame2.Percept AcornVerif.Intent.Frame2.boolIface) => @Prod.mk.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) Bool m Bool.false) (fun (x : Bool) => fun (x_1 : AcornVerif.Intent.Frame2.Percept AcornVerif.Intent.Frame2.boolIface) => trivial)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.statefulToggleWiring\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.NaiveWiring AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.statefulConstituents\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @AcornVerif.Intent.Frame2.NaiveWiring.mk AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.statefulConstituents Unit (fun (x : Unit) => True) (fun (x : Unit) => @List.cons.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.statefulConstituents) Bool.false (@List.cons.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.statefulConstituents) Bool.true (@List.nil.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.statefulConstituents)))) (fun (x : Unit) => fun (f : ∀ (c : @AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.statefulConstituents), @Membership.mem.{0, 0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.statefulConstituents) (List.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.statefulConstituents)) (@List.instMembership.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.statefulConstituents)) (@List.cons.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.statefulConstituents) Bool.false (@List.cons.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.statefulConstituents) Bool.true (@List.nil.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.statefulConstituents)))) c → AcornVerif.Intent.Frame2.Agent AcornVerif.Intent.Frame2.boolIface) => @AcornVerif.Intent.Frame2.Agent.mk AcornVerif.Intent.Frame2.boolIface (Prod.{0, 0} Bool (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.statefulToggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.statefulToggleWiring._proof_2)))) (@Prod.mk.{0, 0} Bool (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.statefulToggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.statefulToggleWiring._proof_2))) Bool.false (@Prod.mk.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.statefulToggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.statefulToggleWiring._proof_2)) (@AcornVerif.Intent.Frame2.Agent.initial AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.statefulToggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.initial AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.statefulToggleWiring._proof_2)))) (fun (m : Prod.{0, 0} Bool (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.statefulToggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.statefulToggleWiring._proof_2)))) => fun (p : AcornVerif.Intent.Frame2.Percept AcornVerif.Intent.Frame2.boolIface) => have o0 : Prod.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.statefulToggleWiring._proof_1)) := @AcornVerif.Intent.Frame2.Agent.act AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.statefulToggleWiring._proof_1) (@Prod.fst.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.statefulToggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.statefulToggleWiring._proof_2)) (@Prod.snd.{0, 0} Bool (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.statefulToggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.statefulToggleWiring._proof_2))) m)) p; have o1 : Prod.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.statefulToggleWiring._proof_2)) := @AcornVerif.Intent.Frame2.Agent.act AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.statefulToggleWiring._proof_2) (@Prod.snd.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.statefulToggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.statefulToggleWiring._proof_2)) (@Prod.snd.{0, 0} Bool (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.statefulToggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.statefulToggleWiring._proof_2))) m)) p; @Prod.mk.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (Prod.{0, 0} Bool (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.statefulToggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.statefulToggleWiring._proof_2)))) (@ite.{1} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (@Eq.{1} Bool (@Prod.fst.{0, 0} Bool (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.statefulToggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.statefulToggleWiring._proof_2))) m) Bool.true) (instDecidableEqBool (@Prod.fst.{0, 0} Bool (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.statefulToggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.statefulToggleWiring._proof_2))) m) Bool.true) (@Prod.fst.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.statefulToggleWiring._proof_2)) o1) (@Prod.fst.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.statefulToggleWiring._proof_1)) o0)) (@Prod.mk.{0, 0} Bool (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.statefulToggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.statefulToggleWiring._proof_2))) (Bool.not (@Prod.fst.{0, 0} Bool (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.statefulToggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.statefulToggleWiring._proof_2))) m)) (@Prod.mk.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.statefulToggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.statefulToggleWiring._proof_2)) (@Prod.snd.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.statefulToggleWiring._proof_1)) o0) (@Prod.snd.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.statefulToggleWiring._proof_2)) o1)))) (fun (x_1 : Prod.{0, 0} Bool (Prod.{0, 0} (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.false AcornVerif.Intent.Frame2.statefulToggleWiring._proof_1)) (@AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface (f Bool.true AcornVerif.Intent.Frame2.statefulToggleWiring._proof_2)))) => fun (x_2 : AcornVerif.Intent.Frame2.Percept AcornVerif.Intent.Frame2.boolIface) => trivial))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.statefulToggleWiring._proof_1\n\
+    | \n\
+    | A theorem, whose proof is not printed: any two proofs of a proposition are equal by definitional proof irrelevance, so a term that uses it depends on nothing but its statement. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | @List.Mem.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.statefulConstituents) Bool.false (@List.cons.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.statefulConstituents) Bool.false (@List.cons.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.statefulConstituents) Bool.true (@List.nil.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.statefulConstituents))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.statefulToggleWiring._proof_2\n\
+    | \n\
+    | A theorem, whose proof is not printed: any two proofs of a proposition are equal by definitional proof irrelevance, so a term that uses it depends on nothing but its statement. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | @List.Mem.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.statefulConstituents) Bool.true (@List.cons.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.statefulConstituents) Bool.false (@List.cons.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.statefulConstituents) Bool.true (@List.nil.{0} (@AcornVerif.Intent.Frame2.Constituents.Id AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.statefulConstituents))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.obsBiasedEval\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.Evaluation\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.mkDetEval (let __src : AcornVerif.Intent.Frame2.DetTask AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents := AcornVerif.Intent.Frame2.baseDetTask; @AcornVerif.Intent.Frame2.DetTask.mk AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents (@AcornVerif.Intent.Frame2.DetTask.Seed AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.horizon AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.cutoff AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.freezeWindow AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.Goal AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.envelope AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.publicSolvers AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.DetTask.naiveWiring AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) (@AcornVerif.Intent.Frame2.Candidate.mk (@AcornVerif.Intent.Frame2.DetTask.Seed AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) AcornVerif.Intent.Frame2.boolIface (fun (x : @AcornVerif.Intent.Frame2.DetTask.Seed AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) => AcornVerif.Intent.Frame2.obsBiasedLearner) (fun (x : @AcornVerif.Intent.Frame2.DetTask.Seed AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.cueClass AcornVerif.Intent.Frame2.cueConstituents __src) => fun (x_1 : @AcornVerif.Intent.Frame2.Agent.Memory AcornVerif.Intent.Frame2.boolIface AcornVerif.Intent.Frame2.obsBiasedLearner) => fun (x_2 : AcornVerif.Intent.Frame2.Percept AcornVerif.Intent.Frame2.boolIface) => @OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.obsBiasedLearner\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Frame2.Agent AcornVerif.Intent.Frame2.boolIface\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @AcornVerif.Intent.Frame2.Agent.mk AcornVerif.Intent.Frame2.boolIface (Prod.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool)) (@Prod.mk.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) (@Fin.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) AcornVerif.Intent.Frame2.cueClass._proof_1) (@Prod.mk.{0, 0} Bool Bool Bool.false Bool.false)) (fun (m : Prod.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool)) => fun (p : AcornVerif.Intent.Frame2.Percept AcornVerif.Intent.Frame2.boolIface) => have obs : Bool := @AcornVerif.Intent.Frame2.Percept.obs AcornVerif.Intent.Frame2.boolIface p; have rew : Bool := @AcornVerif.Intent.Frame2.Percept.reward AcornVerif.Intent.Frame2.boolIface p; AcornVerif.Intent.Frame2.cueWorld.match_1.{1} (fun (x : Nat) => Prod.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (Prod.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool))) (@Fin.val (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@Prod.fst.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) m)) (fun («_» : Unit) => @Prod.mk.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (Prod.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool)) Bool.false (@Prod.mk.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) (@Fin.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) AcornVerif.Intent.Frame2.cueWorld._proof_3) (@Prod.mk.{0, 0} Bool Bool obs Bool.false))) (fun («_» : Unit) => @Prod.mk.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (Prod.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool)) Bool.false (@Prod.mk.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) (@Fin.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) AcornVerif.Intent.Frame2.cueWorld._proof_4) (@Prod.mk.{0, 0} Bool Bool (@Prod.fst.{0, 0} Bool Bool (@Prod.snd.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) m)) (@ite.{1} Bool (@Eq.{1} Bool rew Bool.true) (instDecidableEqBool rew Bool.true) Bool.false Bool.true)))) (fun («_» : Unit) => @Prod.mk.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (Prod.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool)) (@Prod.snd.{0, 0} Bool Bool (@Prod.snd.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) m)) (@Prod.mk.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) (@Fin.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) AcornVerif.Intent.Frame2.cueWorld._proof_5) (@Prod.mk.{0, 0} Bool Bool (@Prod.fst.{0, 0} Bool Bool (@Prod.snd.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) m)) (@Prod.snd.{0, 0} Bool Bool (@Prod.snd.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) m))))) (fun (x : Nat) => @Prod.mk.{0, 0} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (Prod.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool)) (@ite.{1} (AcornVerif.Intent.Frame2.Interface.Act AcornVerif.Intent.Frame2.boolIface) (@Eq.{1} Bool obs Bool.true) (instDecidableEqBool obs Bool.true) (Bool.not (@Prod.snd.{0, 0} Bool Bool (@Prod.snd.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) m))) (@Prod.snd.{0, 0} Bool Bool (@Prod.snd.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) m))) (@Prod.mk.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) (@Fin.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) AcornVerif.Intent.Frame2.cueWorld._proof_5) (@Prod.mk.{0, 0} Bool Bool (@Prod.fst.{0, 0} Bool Bool (@Prod.snd.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) m)) (@Prod.snd.{0, 0} Bool Bool (@Prod.snd.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool) m)))))) (fun (x : Prod.{0, 0} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (Prod.{0, 0} Bool Bool)) => fun (x_1 : AcornVerif.Intent.Frame2.Percept AcornVerif.Intent.Frame2.boolIface) => trivial)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.highProbRegimeAllowed.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.Frame2.Evaluation), ∀ (motive : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) → Sort u_1), ∀ (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), ∀ (h_1 : ∀ (task : AcornVerif.Intent.Frame2.HighProbSlice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive (@AcornVerif.Intent.Frame2.Regime.highProb (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task)), ∀ (h_2 : ∀ (x_1 : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive x_1), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => fun (motive : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) → Sort u_1) => fun (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => fun (h_1 : ∀ (task : AcornVerif.Intent.Frame2.HighProbSlice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive (@AcornVerif.Intent.Frame2.Regime.highProb (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task)) => fun (h_2 : ∀ (x_1 : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive x_1) => @AcornVerif.Intent.Frame2.highProbRegimeAllowed._sparseCasesOn_1.{u_1} (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (fun (x_1 : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => motive x_1) x (fun (task : AcornVerif.Intent.Frame2.HighProbSlice (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => h_1 task) (fun (h : Nat.hasNotBit (nat_lit 2) (@AcornVerif.Intent.Frame2.Regime.ctorIdx (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) x)) => h_2 x)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.highProbRegimeAllowed._sparseCasesOn_1\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ {motive : ∀ (t : AcornVerif.Intent.Frame2.Regime I family C), Sort u}, ∀ (t : AcornVerif.Intent.Frame2.Regime I family C), ∀ (highProb : ∀ (task : AcornVerif.Intent.Frame2.HighProbSlice I family C), motive (@AcornVerif.Intent.Frame2.Regime.highProb I family C task)), (∀ (h : Nat.hasNotBit (nat_lit 2) (@AcornVerif.Intent.Frame2.Regime.ctorIdx I family C t)), motive t) → motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun {family : AcornVerif.Intent.Frame2.WorldClass I} => fun {C : AcornVerif.Intent.Frame2.Constituents I} => fun {motive : ∀ (t : AcornVerif.Intent.Frame2.Regime I family C), Sort u} => fun (t : AcornVerif.Intent.Frame2.Regime I family C) => fun (highProb : ∀ (task : AcornVerif.Intent.Frame2.HighProbSlice I family C), motive (@AcornVerif.Intent.Frame2.Regime.highProb I family C task)) => @AcornVerif.Intent.Frame2.Regime.rec.{u} I family C (fun (x : AcornVerif.Intent.Frame2.Regime I family C) => (∀ (h : Nat.hasNotBit (nat_lit 2) (@AcornVerif.Intent.Frame2.Regime.ctorIdx I family C x)), motive x) → motive x) (fun (task : AcornVerif.Intent.Frame2.DetTask I family C) => fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 2) (@AcornVerif.Intent.Frame2.Regime.ctorIdx I family C (@AcornVerif.Intent.Frame2.Regime.deterministic I family C task))), motive (@AcornVerif.Intent.Frame2.Regime.deterministic I family C task)) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 2) (nat_lit 0))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun (task : AcornVerif.Intent.Frame2.HighProbSlice I family C) => fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 2) (@AcornVerif.Intent.Frame2.Regime.ctorIdx I family C (@AcornVerif.Intent.Frame2.Regime.highProb I family C task))), motive (@AcornVerif.Intent.Frame2.Regime.highProb I family C task)) => highProb task) (fun (task : AcornVerif.Intent.Frame2.PacTask I family C) => fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 2) (@AcornVerif.Intent.Frame2.Regime.ctorIdx I family C (@AcornVerif.Intent.Frame2.Regime.pacHighProb I family C task))), motive (@AcornVerif.Intent.Frame2.Regime.pacHighProb I family C task)) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 2) (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun (task : AcornVerif.Intent.Frame2.RegretTask I family C) => fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 2) (@AcornVerif.Intent.Frame2.Regime.ctorIdx I family C (@AcornVerif.Intent.Frame2.Regime.expectedRegret I family C task))), motive (@AcornVerif.Intent.Frame2.Regime.expectedRegret I family C task)) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 2) (nat_lit 3))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) t\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.Regime.ctorIdx\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, AcornVerif.Intent.Frame2.Regime I family C → Nat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun {family : AcornVerif.Intent.Frame2.WorldClass I} => fun {C : AcornVerif.Intent.Frame2.Constituents I} => fun (x : AcornVerif.Intent.Frame2.Regime I family C) => @AcornVerif.Intent.Frame2.Regime.casesOn.{1} I family C (fun (x_1 : AcornVerif.Intent.Frame2.Regime I family C) => Nat) x (fun (task : AcornVerif.Intent.Frame2.DetTask I family C) => nat_lit 0) (fun (task : AcornVerif.Intent.Frame2.HighProbSlice I family C) => nat_lit 1) (fun (task : AcornVerif.Intent.Frame2.PacTask I family C) => nat_lit 2) (fun (task : AcornVerif.Intent.Frame2.RegretTask I family C) => nat_lit 3)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.pacRegimeAllowed.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.Frame2.Evaluation), ∀ (motive : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) → Sort u_1), ∀ (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), ∀ (h_1 : ∀ (task : AcornVerif.Intent.Frame2.PacTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive (@AcornVerif.Intent.Frame2.Regime.pacHighProb (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task)), ∀ (h_2 : ∀ (x_1 : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive x_1), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => fun (motive : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) → Sort u_1) => fun (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => fun (h_1 : ∀ (task : AcornVerif.Intent.Frame2.PacTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive (@AcornVerif.Intent.Frame2.Regime.pacHighProb (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task)) => fun (h_2 : ∀ (x_1 : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive x_1) => @AcornVerif.Intent.Frame2.pacRegimeAllowed._sparseCasesOn_1.{u_1} (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (fun (x_1 : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => motive x_1) x (fun (task : AcornVerif.Intent.Frame2.PacTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => h_1 task) (fun (h : Nat.hasNotBit (nat_lit 4) (@AcornVerif.Intent.Frame2.Regime.ctorIdx (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) x)) => h_2 x)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.pacRegimeAllowed._sparseCasesOn_1\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ {motive : ∀ (t : AcornVerif.Intent.Frame2.Regime I family C), Sort u}, ∀ (t : AcornVerif.Intent.Frame2.Regime I family C), ∀ (pacHighProb : ∀ (task : AcornVerif.Intent.Frame2.PacTask I family C), motive (@AcornVerif.Intent.Frame2.Regime.pacHighProb I family C task)), (∀ (h : Nat.hasNotBit (nat_lit 4) (@AcornVerif.Intent.Frame2.Regime.ctorIdx I family C t)), motive t) → motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun {family : AcornVerif.Intent.Frame2.WorldClass I} => fun {C : AcornVerif.Intent.Frame2.Constituents I} => fun {motive : ∀ (t : AcornVerif.Intent.Frame2.Regime I family C), Sort u} => fun (t : AcornVerif.Intent.Frame2.Regime I family C) => fun (pacHighProb : ∀ (task : AcornVerif.Intent.Frame2.PacTask I family C), motive (@AcornVerif.Intent.Frame2.Regime.pacHighProb I family C task)) => @AcornVerif.Intent.Frame2.Regime.rec.{u} I family C (fun (x : AcornVerif.Intent.Frame2.Regime I family C) => (∀ (h : Nat.hasNotBit (nat_lit 4) (@AcornVerif.Intent.Frame2.Regime.ctorIdx I family C x)), motive x) → motive x) (fun (task : AcornVerif.Intent.Frame2.DetTask I family C) => fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 4) (@AcornVerif.Intent.Frame2.Regime.ctorIdx I family C (@AcornVerif.Intent.Frame2.Regime.deterministic I family C task))), motive (@AcornVerif.Intent.Frame2.Regime.deterministic I family C task)) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 4) (nat_lit 0))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun (task : AcornVerif.Intent.Frame2.HighProbSlice I family C) => fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 4) (@AcornVerif.Intent.Frame2.Regime.ctorIdx I family C (@AcornVerif.Intent.Frame2.Regime.highProb I family C task))), motive (@AcornVerif.Intent.Frame2.Regime.highProb I family C task)) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 4) (nat_lit 1))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun (task : AcornVerif.Intent.Frame2.PacTask I family C) => fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 4) (@AcornVerif.Intent.Frame2.Regime.ctorIdx I family C (@AcornVerif.Intent.Frame2.Regime.pacHighProb I family C task))), motive (@AcornVerif.Intent.Frame2.Regime.pacHighProb I family C task)) => pacHighProb task) (fun (task : AcornVerif.Intent.Frame2.RegretTask I family C) => fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 4) (@AcornVerif.Intent.Frame2.Regime.ctorIdx I family C (@AcornVerif.Intent.Frame2.Regime.expectedRegret I family C task))), motive (@AcornVerif.Intent.Frame2.Regime.expectedRegret I family C task)) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 4) (nat_lit 3))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) t\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.expectedRegretRegimeAllowed.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.Frame2.Evaluation), ∀ (motive : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) → Sort u_1), ∀ (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), ∀ (h_1 : ∀ (task : AcornVerif.Intent.Frame2.RegretTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive (@AcornVerif.Intent.Frame2.Regime.expectedRegret (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task)), ∀ (h_2 : ∀ (x_1 : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive x_1), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => fun (motive : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) → Sort u_1) => fun (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => fun (h_1 : ∀ (task : AcornVerif.Intent.Frame2.RegretTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive (@AcornVerif.Intent.Frame2.Regime.expectedRegret (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) task)) => fun (h_2 : ∀ (x_1 : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive x_1) => @AcornVerif.Intent.Frame2.expectedRegretRegimeAllowed._sparseCasesOn_1.{u_1} (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (fun (x_1 : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => motive x_1) x (fun (task : AcornVerif.Intent.Frame2.RegretTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => h_1 task) (fun (h : Nat.hasNotBit (nat_lit 8) (@AcornVerif.Intent.Frame2.Regime.ctorIdx (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) x)) => h_2 x)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.expectedRegretRegimeAllowed._sparseCasesOn_1\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ {motive : ∀ (t : AcornVerif.Intent.Frame2.Regime I family C), Sort u}, ∀ (t : AcornVerif.Intent.Frame2.Regime I family C), ∀ (expectedRegret : ∀ (task : AcornVerif.Intent.Frame2.RegretTask I family C), motive (@AcornVerif.Intent.Frame2.Regime.expectedRegret I family C task)), (∀ (h : Nat.hasNotBit (nat_lit 8) (@AcornVerif.Intent.Frame2.Regime.ctorIdx I family C t)), motive t) → motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun {family : AcornVerif.Intent.Frame2.WorldClass I} => fun {C : AcornVerif.Intent.Frame2.Constituents I} => fun {motive : ∀ (t : AcornVerif.Intent.Frame2.Regime I family C), Sort u} => fun (t : AcornVerif.Intent.Frame2.Regime I family C) => fun (expectedRegret : ∀ (task : AcornVerif.Intent.Frame2.RegretTask I family C), motive (@AcornVerif.Intent.Frame2.Regime.expectedRegret I family C task)) => @AcornVerif.Intent.Frame2.Regime.rec.{u} I family C (fun (x : AcornVerif.Intent.Frame2.Regime I family C) => (∀ (h : Nat.hasNotBit (nat_lit 8) (@AcornVerif.Intent.Frame2.Regime.ctorIdx I family C x)), motive x) → motive x) (fun (task : AcornVerif.Intent.Frame2.DetTask I family C) => fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 8) (@AcornVerif.Intent.Frame2.Regime.ctorIdx I family C (@AcornVerif.Intent.Frame2.Regime.deterministic I family C task))), motive (@AcornVerif.Intent.Frame2.Regime.deterministic I family C task)) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 8) (nat_lit 0))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun (task : AcornVerif.Intent.Frame2.HighProbSlice I family C) => fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 8) (@AcornVerif.Intent.Frame2.Regime.ctorIdx I family C (@AcornVerif.Intent.Frame2.Regime.highProb I family C task))), motive (@AcornVerif.Intent.Frame2.Regime.highProb I family C task)) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 8) (nat_lit 1))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun (task : AcornVerif.Intent.Frame2.PacTask I family C) => fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 8) (@AcornVerif.Intent.Frame2.Regime.ctorIdx I family C (@AcornVerif.Intent.Frame2.Regime.pacHighProb I family C task))), motive (@AcornVerif.Intent.Frame2.Regime.pacHighProb I family C task)) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 8) (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun (task : AcornVerif.Intent.Frame2.RegretTask I family C) => fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 8) (@AcornVerif.Intent.Frame2.Regime.ctorIdx I family C (@AcornVerif.Intent.Frame2.Regime.expectedRegret I family C task))), motive (@AcornVerif.Intent.Frame2.Regime.expectedRegret I family C task)) => expectedRegret task) t\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.zeroFreezeWindowAllowed.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.Frame2.Evaluation), ∀ (motive : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) → Sort u_1), ∀ (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), ∀ (h_1 : ∀ (t : AcornVerif.Intent.Frame2.DetTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive (@AcornVerif.Intent.Frame2.Regime.deterministic (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) t)), ∀ (h_2 : ∀ (x_1 : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive x_1), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Frame2.Evaluation) => fun (motive : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) → Sort u_1) => fun (x : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => fun (h_1 : ∀ (t : AcornVerif.Intent.Frame2.DetTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive (@AcornVerif.Intent.Frame2.Regime.deterministic (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) t)) => fun (h_2 : ∀ (x_1 : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)), motive x_1) => @AcornVerif.Intent.Frame2.zeroFreezeWindowAllowed._sparseCasesOn_1.{u_1} (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) (fun (x_1 : AcornVerif.Intent.Frame2.Regime (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => motive x_1) x (fun (task : AcornVerif.Intent.Frame2.DetTask (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w)) => h_1 task) (fun (h : Nat.hasNotBit (nat_lit 1) (@AcornVerif.Intent.Frame2.Regime.ctorIdx (AcornVerif.Intent.Frame2.Evaluation.iface w) (AcornVerif.Intent.Frame2.Evaluation.family w) (AcornVerif.Intent.Frame2.Evaluation.constituents w) x)) => h_2 x)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Frame2.zeroFreezeWindowAllowed._sparseCasesOn_1\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : AcornVerif.Intent.Frame2.Interface}, ∀ {family : AcornVerif.Intent.Frame2.WorldClass I}, ∀ {C : AcornVerif.Intent.Frame2.Constituents I}, ∀ {motive : ∀ (t : AcornVerif.Intent.Frame2.Regime I family C), Sort u}, ∀ (t : AcornVerif.Intent.Frame2.Regime I family C), ∀ (deterministic : ∀ (task : AcornVerif.Intent.Frame2.DetTask I family C), motive (@AcornVerif.Intent.Frame2.Regime.deterministic I family C task)), (∀ (h : Nat.hasNotBit (nat_lit 1) (@AcornVerif.Intent.Frame2.Regime.ctorIdx I family C t)), motive t) → motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : AcornVerif.Intent.Frame2.Interface} => fun {family : AcornVerif.Intent.Frame2.WorldClass I} => fun {C : AcornVerif.Intent.Frame2.Constituents I} => fun {motive : ∀ (t : AcornVerif.Intent.Frame2.Regime I family C), Sort u} => fun (t : AcornVerif.Intent.Frame2.Regime I family C) => fun (deterministic : ∀ (task : AcornVerif.Intent.Frame2.DetTask I family C), motive (@AcornVerif.Intent.Frame2.Regime.deterministic I family C task)) => @AcornVerif.Intent.Frame2.Regime.rec.{u} I family C (fun (x : AcornVerif.Intent.Frame2.Regime I family C) => (∀ (h : Nat.hasNotBit (nat_lit 1) (@AcornVerif.Intent.Frame2.Regime.ctorIdx I family C x)), motive x) → motive x) (fun (task : AcornVerif.Intent.Frame2.DetTask I family C) => fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 1) (@AcornVerif.Intent.Frame2.Regime.ctorIdx I family C (@AcornVerif.Intent.Frame2.Regime.deterministic I family C task))), motive (@AcornVerif.Intent.Frame2.Regime.deterministic I family C task)) => deterministic task) (fun (task : AcornVerif.Intent.Frame2.HighProbSlice I family C) => fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 1) (@AcornVerif.Intent.Frame2.Regime.ctorIdx I family C (@AcornVerif.Intent.Frame2.Regime.highProb I family C task))), motive (@AcornVerif.Intent.Frame2.Regime.highProb I family C task)) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 1) (nat_lit 1))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun (task : AcornVerif.Intent.Frame2.PacTask I family C) => fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 1) (@AcornVerif.Intent.Frame2.Regime.ctorIdx I family C (@AcornVerif.Intent.Frame2.Regime.pacHighProb I family C task))), motive (@AcornVerif.Intent.Frame2.Regime.pacHighProb I family C task)) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 1) (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun (task : AcornVerif.Intent.Frame2.RegretTask I family C) => fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 1) (@AcornVerif.Intent.Frame2.Regime.ctorIdx I family C (@AcornVerif.Intent.Frame2.Regime.expectedRegret I family C task))), motive (@AcornVerif.Intent.Frame2.Regime.expectedRegret I family C task)) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 1) (nat_lit 3))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) t\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Meets\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => And (@LeanIntent.IntentRecord.Dom.{u} W r w) (@LeanIntent.IntentRecord.Props.{u} W r w)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.IntentRecord.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (shape : LeanIntent.Shape.{u} W), ∀ (dom : List.{u} (LeanIntent.Clause.{u} W)), ∀ (props : List.{u} (LeanIntent.Clause.{u} W)), ∀ (vocab : List.{u + 1} LeanIntent.Pred.{u}), LeanIntent.IntentRecord.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Clause.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (holds : W → Prop), LeanIntent.Clause.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Pred\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Pred.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (name : String), ∀ (Arg : Type u), ∀ (holds : Arg → Prop), LeanIntent.Pred.{u}\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Dom\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (d : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.dom.{u} W r) d → @LeanIntent.Clause.holds.{u} W d w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.dom\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Clause's constructor, of its argument number 2, a value of LeanIntent.Clause. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Clause.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Props\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (p : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.props.{u} W r) p → @LeanIntent.Clause.holds.{u} W p w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.props\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.HoldsOf\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (c : LeanIntent.Consequence.{u} W), ∀ (r : LeanIntent.IntentRecord.{u} W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (c : LeanIntent.Consequence.{u} W) => fun (r : LeanIntent.IntentRecord.{u} W) => LeanIntent.Consequence.HoldsOf.match_1.{1} (fun (x : LeanIntent.Consequence.Kind) => Prop) (@LeanIntent.Consequence.kind.{u} W c) (fun («_» : Unit) => ∀ (w : W), @LeanIntent.IntentRecord.Meets.{u} W r w → @LeanIntent.Consequence.holds.{u} W c w) (fun («_» : Unit) => @LeanIntent.HasInstance.{u + 1} W (fun (w : W) => And (@LeanIntent.IntentRecord.Meets.{u} W r w) (@LeanIntent.Consequence.holds.{u} W c w)))\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (kind : LeanIntent.Consequence.Kind), ∀ (holds : W → Prop), LeanIntent.Consequence.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.entailment\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.possibility\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.HoldsOf.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : LeanIntent.Consequence.Kind → Sort u_1), ∀ (x : LeanIntent.Consequence.Kind), ∀ (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment), ∀ (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : LeanIntent.Consequence.Kind → Sort u_1) => fun (x : LeanIntent.Consequence.Kind) => fun (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment) => fun (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility) => @LeanIntent.Consequence.Kind.casesOn.{u_1} (fun (x_1 : LeanIntent.Consequence.Kind) => motive x_1) x (h_1 Unit.unit) (h_2 Unit.unit)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u}, ∀ (t : LeanIntent.Consequence.Kind), ∀ (entailment : motive LeanIntent.Consequence.Kind.entailment), ∀ (possibility : motive LeanIntent.Consequence.Kind.possibility), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u} => fun (t : LeanIntent.Consequence.Kind) => fun (entailment : motive LeanIntent.Consequence.Kind.entailment) => fun (possibility : motive LeanIntent.Consequence.Kind.possibility) => @LeanIntent.Consequence.Kind.rec.{u} motive entailment possibility t\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.kind\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.HasInstance\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {α : Sort u_1}, ∀ (P : α → Prop), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {α : Sort u_1} => fun (P : α → Prop) => @Exists.{u_1} α (fun (a : α) => P a)\n\
+    | ```\n\
+    | \n\
+    | ## Lean's own libraries\n\
+    | \n\
+    | The declarations of Lean's own libraries (Init, Std, Lean and Lake) are not printed: they are those of Lean 4.36.0, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, which made this text. A declaration is counted as Lean's own when Lean found the module that declares it in that release's library directory.\n\
+    | \n\
+    consequence the record's plain restatement\n\
+    shown as entailment\n\
+    predicate 1\n\
+    | the record, as its revision prints it\n\
+    verdict confirmed\n\
     "]⟩
 
 end AcornVerif.Intent.Decisions

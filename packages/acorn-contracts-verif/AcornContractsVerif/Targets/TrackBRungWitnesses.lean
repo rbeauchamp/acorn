@@ -622,12 +622,10 @@ theorem inhabited_draft :
     have hL2 := loop_relabelPolyWorld_id
       (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept secret)
       draftLearner (0, false) 6
-    change (PolyKernel.loop
-      (permutePolyWorld (ActionPerm.id draftPolyInterface.maxActions.word.toNat)
-        (relabelPolyWorld (PolyObsRelabel.id draftPolyInterface)
-          (polyDelayedTwoPhaseWorld draftQuietPercept draftHitPercept secret)))
-      draftLearner (0, false) 6).1.2 = true at hId
+    dsimp only [PolyKernel.stateAt] at hId
     rw [hL1, hL2] at hId
+    dsimp only [spec, candidate, polyDelayedTwoPhaseHitTask, polyDelayedTwoPhaseClass, polyTraceOf,
+      PolyKernel.stateAt]
     exact hId
   refine ⟨spec, candidate,
     { frame2 :=
@@ -898,23 +896,27 @@ def perceivingConstAgent0 : PolyAgent perceivingPolyInterface where
   act _ percept := (chooseLegal percept.available ⟨0, by decide⟩, ())
   legal _ percept := chooseLegal_allowed percept.available _
 
-def perceivingOneShotFlipAgent : PolyAgent perceivingPolyInterface where
-  Memory := Bool
-  initial := true
-  act mem percept :=
-    (chooseLegal percept.available (if mem then ⟨1, by decide⟩ else ⟨0, by decide⟩), false)
+def perceivingRewardOneAgent : PolyAgent perceivingPolyInterface where
+  Memory := Unit
+  initial := ()
+  act _ percept :=
+    (chooseLegal percept.available
+      (if percept.reward == .one then ⟨1, by decide⟩ else ⟨0, by decide⟩), ())
   legal _ percept := chooseLegal_allowed percept.available _
 
 def perceivingConstituents : PolyUncomposedConstituents perceivingPolyInterface where
   ConstituentId := Bool
-  agent b := if b then perceivingOneShotFlipAgent else perceivingConstAgent0
+  agent b := if b then perceivingRewardOneAgent else perceivingConstAgent0
+
+theorem perceivingConstituents_memInvariant
+    (c : perceivingConstituents.ConstituentId) :
+    ∀ m p, ((perceivingConstituents.agent c).act m p).2 = m := by
+  cases c <;> intro ⟨⟩ _ <;> rfl
 
 private theorem perceivingConstituents_experienceFree
     (c : perceivingConstituents.ConstituentId) :
-    PolyExperienceFree (perceivingConstituents.agent c) := by
-  cases c
-  · exact ⟨id, fun _ _ => rfl⟩
-  · exact ⟨fun _ => false, fun _ _ => rfl⟩
+    PolyExperienceFree (perceivingConstituents.agent c) :=
+  ⟨id, perceivingConstituents_memInvariant c⟩
 
 def polyDelayedCueMatchWorld {iface : PolyInterface} (hasTok : 1 ≤ iface.maxTokens)
     (w0 w1 : Features.SensorWord) (secret queryIsFirst : Bool) : PolyWorld iface where
@@ -1171,6 +1173,7 @@ private theorem perceivingConstituents_delayed_fail_trueTrue
     ¬ polyDelayedCueMatchTask.Goal (true, true)
       (polyTraceOf (polyDelayedCueMatchClass.world (true, true))
         (perceivingConstituents.agent c) (polyDelayedCueMatchClass.start (true, true))) := by
+  have hZeroNeOne : (Binary32.zero == Binary32.one) = false := by decide
   cases c
   · intro hMet
     have hState : (PolyKernel.stateAt (polyDelayedCueMatchClass.world (true, true))
@@ -1179,28 +1182,30 @@ private theorem perceivingConstituents_delayed_fail_trueTrue
       PolyKernel.loop, PolyKernel.interact, perceivingConstAgent0, chooseLegal_all] at hState
   · intro hMet
     have hState : (PolyKernel.stateAt (polyDelayedCueMatchClass.world (true, true))
-        perceivingOneShotFlipAgent (0, false) 4).2 = true := hMet.1
+        perceivingRewardOneAgent (0, false) 4).2 = true := hMet.1
     simp [polyDelayedCueMatchClass, polyDelayedCueMatchWorld, mkTokenPercept, PolyKernel.stateAt,
-      PolyKernel.loop, PolyKernel.interact, perceivingOneShotFlipAgent, chooseLegal_all] at hState
+      PolyKernel.loop, PolyKernel.interact, perceivingRewardOneAgent, chooseLegal_all,
+      hZeroNeOne] at hState
 
-private theorem perceivingConstituents_delayed_action0_ne :
-    PolyKernel.actionAt (polyDelayedCueMatchClass.world (true, true))
-        (perceivingConstituents.agent false) (polyDelayedCueMatchClass.start (true, true)) 0 ≠
-      PolyKernel.actionAt (polyDelayedCueMatchClass.world (true, true))
-        (perceivingConstituents.agent true) (polyDelayedCueMatchClass.start (true, true)) 0 := by
+private theorem perceivingConstituents_delayed_action1_ne :
+    PolyKernel.actionAt (polyDelayedCueMatchClass.world (false, true))
+        (perceivingConstituents.agent false) (polyDelayedCueMatchClass.start (false, true)) 1 ≠
+      PolyKernel.actionAt (polyDelayedCueMatchClass.world (false, true))
+        (perceivingConstituents.agent true) (polyDelayedCueMatchClass.start (false, true)) 1 := by
+  have hZeroNeOne : (Binary32.zero == Binary32.one) = false := by decide
   intro hEq
   have hVal := congrArg Fin.val hEq
   simp [perceivingConstituents, polyDelayedCueMatchClass, polyDelayedCueMatchWorld, mkTokenPercept,
     PolyKernel.actionAt, PolyKernel.memoryAt, PolyKernel.perceptAt,
-    PolyKernel.stateAt, PolyKernel.loop, perceivingConstAgent0, perceivingOneShotFlipAgent,
-    chooseLegal_all] at hVal
+    PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact, perceivingConstAgent0,
+    perceivingRewardOneAgent, chooseLegal_all, hZeroNeOne] at hVal
 
 private theorem perceivingConstituents_delayed_traces_ne :
-    polyTraceOf (polyDelayedCueMatchClass.world (true, true))
-        (perceivingConstituents.agent false) (polyDelayedCueMatchClass.start (true, true)) ≠
-      polyTraceOf (polyDelayedCueMatchClass.world (true, true))
-        (perceivingConstituents.agent true) (polyDelayedCueMatchClass.start (true, true)) :=
-  fun hEq => perceivingConstituents_delayed_action0_ne (congrArg (fun tr => (tr 0).2) hEq)
+    polyTraceOf (polyDelayedCueMatchClass.world (false, true))
+        (perceivingConstituents.agent false) (polyDelayedCueMatchClass.start (false, true)) ≠
+      polyTraceOf (polyDelayedCueMatchClass.world (false, true))
+        (perceivingConstituents.agent true) (polyDelayedCueMatchClass.start (false, true)) :=
+  fun hEq => perceivingConstituents_delayed_action1_ne (congrArg (fun tr => (tr 1).2) hEq)
 
 private def polyPairToggleWiring {iface : PolyInterface} (a0 a1 : PolyAgent iface) :
     PolyAgent iface where
@@ -1260,25 +1265,25 @@ private theorem polyPairToggleWiring_experienceFree {iface : PolyInterface}
   change (!mem.1, (a0.act mem.2.1 percept).2, (a1.act mem.2.2 percept).2) = _
   rw [law0 mem.2.1 percept, law1 mem.2.2 percept]
 
-private def boolUnitBoolExactCodec : ExactCodec (Bool × Unit × Bool) Unit where
-  format := Format.bool.pair (Format.unit.pair Format.bool)
+private def boolUnitUnitExactCodec : ExactCodec (Bool × Unit × Unit) Unit where
+  format := Format.bool.pair (Format.unit.pair Format.unit)
   exact :=
-    Format.pair_exact Format.bool_exact (Format.pair_exact Format.unit_exact Format.bool_exact)
+    Format.pair_exact Format.bool_exact (Format.pair_exact Format.unit_exact Format.unit_exact)
   budget :=
-    { maxBytes := 2
+    { maxBytes := 1
       encodeWorkBound := 3
       decodeWorkBound := 3
-      memoryBoundBytes := 2 }
+      memoryBoundBytes := 1 }
   encodedBounded mem := by
-    rcases mem with ⟨b1, ⟨⟩, b2⟩
-    change ((Format.bool.pair (Format.unit.pair Format.bool)).encode (b1, (), b2)).length ≤ 2
-    cases b1 <;> cases b2 <;> decide
+    rcases mem with ⟨b1, ⟨⟩, ⟨⟩⟩
+    change ((Format.bool.pair (Format.unit.pair Format.unit)).encode (b1, (), ())).length ≤ 1
+    cases b1 <;> decide
   encodeCosted mem :=
     CostedWith.charge () (CostedWith.charge ()
-      (CostedWith.op () ((Format.bool.pair (Format.unit.pair Format.bool)).encode mem)))
+      (CostedWith.op () ((Format.bool.pair (Format.unit.pair Format.unit)).encode mem)))
   decodeCosted bytes :=
     CostedWith.charge () (CostedWith.charge ()
-      (CostedWith.op () ((Format.bool.pair (Format.unit.pair Format.bool)).decode bytes)))
+      (CostedWith.op () ((Format.bool.pair (Format.unit.pair Format.unit)).decode bytes)))
   encodeMatches _ :=
     (CostedWith.charge_val () _).trans ((CostedWith.charge_val () _).trans (CostedWith.op_val () _))
   decodeMatches _ :=
@@ -1322,7 +1327,7 @@ private def delayedPerceivingSpec : TrackBRungSpec Unit perceivingPolyInterface 
         polyPairToggleWiring (f false (List.Mem.head _))
           (f true (List.Mem.tail _ (List.Mem.head _)))
       within := fun _ _ =>
-        ⟨Unit, boolUnitBoolExactCodec, by decide, by decide, by decide, by decide, le_rfl⟩ }
+        ⟨Unit, boolUnitUnitExactCodec, by decide, by decide, by decide, by decide, le_rfl⟩ }
 
 private def delayedPerceivingCandidate : TrackBCandidate Unit perceivingPolyInterface where
   seeded := ⟨fun _ => polyCueMatchLearner perceivingTwo⟩
@@ -1381,34 +1386,12 @@ private theorem delayedPerceiving_statement :
     have hA2 := actionAt_relabelPolyWorld_id
       (polyDelayedCueMatchWorld perceivingHasTok perceivingTok0 perceivingTok1 secret queryIsFirst)
       learner (0, false) 3
-    constructor
-    · have hS := hId.1
-      have hS1 : (PolyKernel.loop
-        (permutePolyWorld (ActionPerm.id perceivingPolyInterface.maxActions.word.toNat)
-          (relabelPolyWorld (PolyObsRelabel.id perceivingPolyInterface)
-            (polyDelayedCueMatchWorld perceivingHasTok perceivingTok0 perceivingTok1
-              secret queryIsFirst)))
-        learner (0, false) 4).1.2 =
-        (PolyKernel.loop
-          (polyDelayedCueMatchWorld perceivingHasTok perceivingTok0 perceivingTok1 secret
-            queryIsFirst)
-          learner (0, false) 4).1.2 := by
-        rw [hL1, hL2]
-      exact hS1.symm.trans hS
-    · have hAct := hId.2
-      have hAct1 : (PolyKernel.actionAt
-        (permutePolyWorld (ActionPerm.id perceivingPolyInterface.maxActions.word.toNat)
-          (relabelPolyWorld (PolyObsRelabel.id perceivingPolyInterface)
-            (polyDelayedCueMatchWorld perceivingHasTok perceivingTok0 perceivingTok1
-              secret queryIsFirst)))
-        learner (0, false) 3) =
-        PolyKernel.actionAt
-          (polyDelayedCueMatchWorld perceivingHasTok perceivingTok0 perceivingTok1 secret
-            queryIsFirst)
-          learner (0, false) 3 :=
-        hA1.trans hA2
-      exact (congrArg Fin.val hAct1).symm.trans hAct
-  exact
+    dsimp only [delayedPerceivingSpec, delayedPerceivingCandidate, polyDelayedCueMatchTask,
+      polyDelayedCueMatchClass, polyTraceOf, PolyKernel.stateAt]
+    dsimp only [PolyKernel.stateAt] at hId
+    rw [hL1, hL2, hA1, hA2] at hId
+    exact hId
+  refine
     { frame2 :=
         { cutoffPos := delayedPerceivingSpec.cutoffPos
           beforeHorizon := delayedPerceivingSpec.beforeHorizon
@@ -1430,15 +1413,15 @@ private theorem delayedPerceiving_statement :
           beatsPublicSolver := fun _ _ =>
             ⟨(true, true), perceivingConstituents_delayed_fail_trueTrue false⟩
           constituentsDistinct := fun _ =>
-            ⟨false, true, Bool.noConfusion, (true, true), 0, Nat.zero_le 4,
-              Or.inr perceivingConstituents_delayed_action0_ne⟩
+            ⟨false, true, Bool.noConfusion, (false, true), 1, by decide,
+              Or.inr perceivingConstituents_delayed_action1_ne⟩
           naiveWiringCovers := fun _ => by
             refine ⟨(), trivial,
               fun f g hEq => polyPairToggleWiring_response_congr (hEq false (List.Mem.head _))
                 (hEq true (List.Mem.tail _ (List.Mem.head _))),
               false, List.Mem.head _, true,
               List.Mem.tail _ (List.Mem.head _), Bool.noConfusion,
-              ⟨(true, true), 0, Nat.zero_le 4, Or.inr perceivingConstituents_delayed_action0_ne⟩,
+              ⟨(false, true), 1, by decide, Or.inr perceivingConstituents_delayed_action1_ne⟩,
               ?_, ?_⟩
             · refine ⟨perceivingConstAgent1, hAlt1Within, (true, true), 0, Nat.zero_le 4, Or.inr ?_⟩
               intro hEq
@@ -1462,6 +1445,7 @@ private theorem delayedPerceiving_statement :
                 mkTokenPercept, PolyKernel.actionAt, PolyKernel.memoryAt, PolyKernel.perceptAt,
                 PolyKernel.stateAt, PolyKernel.loop, chooseLegal_all] at hVal
             · refine ⟨perceivingConstAgent1, hAlt1Within, (true, true), 1, by decide, Or.inr ?_⟩
+              have hZeroNeOne : (Binary32.zero == Binary32.one) = false := by decide
               intro hEq
               have hSubF :
                   polySubstConstituent (constituents := perceivingConstituents) [false, true]
@@ -1480,10 +1464,10 @@ private theorem delayedPerceiving_statement :
               rw [hSubF, hSubT] at hEq
               have hVal := congrArg Fin.val hEq
               simp [polyPairToggleWiring, perceivingConstituents, perceivingConstAgent0,
-                perceivingConstAgent1, perceivingOneShotFlipAgent, polyDelayedCueMatchClass,
+                perceivingConstAgent1, perceivingRewardOneAgent, polyDelayedCueMatchClass,
                 polyDelayedCueMatchWorld, mkTokenPercept, PolyKernel.actionAt, PolyKernel.memoryAt,
                 PolyKernel.perceptAt, PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact,
-                chooseLegal_all] at hVal
+                chooseLegal_all, hZeroNeOne] at hVal
           constituentsFail := fun _ c =>
             ⟨(true, true), perceivingConstituents_delayed_fail_trueTrue c⟩
           naiveWiringFails := fun _ _ _ =>
@@ -1494,7 +1478,7 @@ private theorem delayedPerceiving_statement :
           beatsUncoupledRouter := fun _ rival hRouter =>
             polyDelayedCueMatchTask_freezesWindow_fails rival (w := 0) (by decide)
               ((hRouter.experienceFree
-                perceivingConstituents_experienceFree).freezesWithWindowOnClass
+                perceivingConstituents_memInvariant).freezesWithWindowOnClass
                 polyDelayedCueMatchClass 1 0)
           nonDecomposable := fun _ ⟨cover, hCover⟩ =>
             perceivingConstituents_delayed_fail_trueTrue (cover (true, true)) (hCover (true, true))
@@ -1522,7 +1506,7 @@ theorem inhabited_compositional_perceiving_draft :
           (spec.task.family.start idx) ≠
         polyTraceOf (spec.task.family.world idx) (spec.constituents.agent c₁)
           (spec.task.family.start idx) :=
-  ⟨delayedPerceivingSpec, delayedPerceivingCandidate, (true, true), false, true, rfl, rfl,
+  ⟨delayedPerceivingSpec, delayedPerceivingCandidate, (false, true), false, true, rfl, rfl,
     delayedPerceiving_statement, perceivingConstituents_delayed_traces_ne⟩
 
 theorem inhabited_slidingWindow_refuses_oneStepWindow :

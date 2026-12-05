@@ -68,6 +68,22 @@ section Numbers
 
 open AcornVerif.CurrentRounding
 
+private theorem pow_neg14 : (2 : ℚ) ^ (-14 : Int) = 1 / 16384 := by norm_num
+private theorem pow_neg24 : (2 : ℚ) ^ (-24 : Int) = 1 / 16777216 := by norm_num
+private theorem pow_neg28 : (2 : ℚ) ^ (-28 : Int) = 1 / 268435456 := by norm_num
+private theorem pow_neg38 : (2 : ℚ) ^ (-38 : Int) = 1 / 274877906944 := by norm_num
+private theorem pow_neg43 : (2 : ℚ) ^ (-43 : Int) = 1 / 8796093022208 := by norm_num
+private theorem pow_neg54 : (2 : ℚ) ^ (-54 : Int) = 1 / 18014398509481984 := by norm_num
+private theorem pow_neg3 : (2 : ℚ) ^ (-3 : Int) = 1 / 8 := by norm_num
+private theorem radius_neg3 :
+    (2 : ℚ) ^ (max ((-3 : Int) - 24) (-149)) / 2 = 1 / 268435456 := by norm_num
+private theorem tie_value_rat :
+    numerical32 tieWindow = 8796093 * (1 / 8796093022208 : ℚ) := by
+  rw [tie_value, pow_neg43]
+private theorem step_value_rat :
+    numerical32 stepWord = 13743900 * (1 / 274877906944 : ℚ) := by
+  rw [step_value, pow_neg38]
+
 theorem decay_word : decayOf .discounted = ⟨0x3f641893⟩ := by
   decide +kernel
 
@@ -94,10 +110,8 @@ theorem fresh_step (age : Nat) (near : age ≤ 80) :
   rw [same] at next ⊢
   have error := binary32_mul_relative (freshChain .discounted age) (decayOf .discounted)
     facts.1.1 (small_decay .discounted).1 next.1.1
-  have e24 : (2 : ℚ) ^ (-24 : Int) = 1 / 16777216 := by norm_num
-  have e54 : (2 : ℚ) ^ (-54 : Int) = 1 / 18014398509481984 := by norm_num
-  rw [decay_value, e24] at error
-  rw [prune_value, e54] at above
+  rw [decay_value, pow_neg24] at error
+  rw [prune_value, pow_neg54] at above
   have product : 0 ≤ numerical32 (freshChain .discounted age) * (14948499 * (1 / 16777216)) :=
     mul_nonneg facts.2.1 (by norm_num)
   rw [abs_of_nonneg product] at error
@@ -169,23 +183,21 @@ theorem repeatSum_near (word : Binary32) (finite : word.Finite)
     have productNonneg : 0 ≤ (count : ℚ) * numerical32 word :=
       mul_nonneg (Nat.cast_nonneg count) nonneg
     have bounds := abs_le.mp near
-    have e14 : (2 : ℚ) ^ (-14 : Int) = 1 / 16384 := by norm_num
-    have e28 : (2 : ℚ) ^ (-28 : Int) = 1 / 268435456 := by norm_num
-    have e3 : (2 : ℚ) ^ (-3 : Int) = 1 / 8 := by norm_num
-    rw [e14] at small product
-    rw [e28] at bounds near ⊢
+    have cNonneg : (0 : ℚ) ≤ count := Nat.cast_nonneg count
+    rw [pow_neg14] at small product
+    rw [pow_neg28] at bounds near ⊢
     have step := AcornVerif.CurrentPrediction.binary32_add_finite_strict_error
       (repeatSum word count) word sumFinite finite (-3) (by norm_num) (by
-        rw [e3, abs_lt]
-        constructor <;> nlinarith [bounds.1, bounds.2])
-    have radius : (2 : ℚ) ^ (max ((-3 : Int) - 24) (-149)) / 2 = 1 / 268435456 := by norm_num
-    rw [radius] at step
+        rw [pow_neg3, abs_lt]
+        constructor <;> linarith [bounds.1, bounds.2])
+    rw [radius_neg3] at step
     rw [repeatSum_succ]
     refine ⟨step.1, ?_⟩
     have stepBounds := abs_le.mp step.2
     rw [abs_le]
     push_cast
-    constructor <;> nlinarith [bounds.1, bounds.2, stepBounds.1, stepBounds.2]
+    rw [add_mul, one_mul, add_mul, one_mul]
+    constructor <;> linarith [bounds.1, bounds.2, stepBounds.1, stepBounds.2]
 
 theorem repeatSum_small (word : Binary32) (finite : word.Finite)
     (nonneg : 0 ≤ numerical32 word) (small : numerical32 word ≤ (2 : ℚ) ^ (-14 : Int))
@@ -196,12 +208,11 @@ theorem repeatSum_small (word : Binary32) (finite : word.Finite)
     mul_le_mul counted small nonneg (by norm_num)
   have productNonneg : 0 ≤ (count : ℚ) * numerical32 word :=
     mul_nonneg (Nat.cast_nonneg count) nonneg
+  have cNonneg : (0 : ℚ) ≤ count := Nat.cast_nonneg count
   have bounds := abs_le.mp near
-  have e14 : (2 : ℚ) ^ (-14 : Int) = 1 / 16384 := by norm_num
-  have e28 : (2 : ℚ) ^ (-28 : Int) = 1 / 268435456 := by norm_num
-  rw [e14] at product
-  rw [e28] at bounds
-  refine ⟨sumFinite, abs_le.mpr ⟨?_, ?_⟩⟩ <;> nlinarith [bounds.1, bounds.2]
+  rw [pow_neg14] at product
+  rw [pow_neg28] at bounds
+  refine ⟨sumFinite, abs_le.mpr ⟨?_, ?_⟩⟩ <;> linarith [bounds.1, bounds.2]
 
 theorem step_bound : numerical32 stepWord ≤ (2 : ℚ) ^ (-14 : Int) := by
   rw [step_value]
@@ -261,20 +272,14 @@ theorem counted_lead (lead trail : Binary32) (leadFinite : lead.Finite)
     (fitsCopies : copies ≤ 1999) (fitsFewer : fewer ≤ 1999)
     (margin : Leads lead copies trail fewer) :
     (repeatSum trail fewer).key < ((repeatSum lead copies).sub tieWindow).key := by
-  have e14 : (2 : ℚ) ^ (-14 : Int) = 1 / 16384 := by norm_num
-  have e28 : (2 : ℚ) ^ (-28 : Int) = 1 / 268435456 := by norm_num
-  have e43 : (2 : ℚ) ^ (-43 : Int) = 1 / 8796093022208 := by norm_num
-  have e3 : (2 : ℚ) ^ (-3 : Int) = 1 / 8 := by norm_num
-  have tieRead := tie_value
-  rw [e43] at tieRead
   unfold Leads at margin
   obtain ⟨sumFinite, leadNear⟩ := repeatSum_near lead leadFinite leadNonneg leadSmall copies
     fitsCopies
   obtain ⟨lessFinite, trailNear⟩ := repeatSum_near trail trailFinite trailNonneg trailSmall
     fewer fitsFewer
-  rw [e28] at leadNear trailNear margin
-  rw [e14] at leadSmall
-  rw [tieRead] at margin
+  rw [pow_neg28] at leadNear trailNear margin
+  rw [pow_neg14] at leadSmall
+  rw [tie_value_rat] at margin
   have leadBounds := abs_le.mp leadNear
   have trailBounds := abs_le.mp trailNear
   have counted : (copies : ℚ) ≤ 1999 := by exact_mod_cast fitsCopies
@@ -285,10 +290,9 @@ theorem counted_lead (lead trail : Binary32) (leadFinite : lead.Finite)
   have copiesNonneg : (0 : ℚ) ≤ copies := Nat.cast_nonneg copies
   obtain ⟨gapFinite, gapNear⟩ := binary32_sub_finite_strict_error (repeatSum lead copies)
     tieWindow sumFinite (by decide) (-3) (by norm_num) (by
-      rw [tieRead, e3, abs_lt]
+      rw [tie_value_rat, pow_neg3, abs_lt]
       constructor <;> linarith [leadBounds.1, leadBounds.2])
-  have radius : (2 : ℚ) ^ (max ((-3 : Int) - 24) (-149)) / 2 = 1 / 268435456 := by norm_num
-  rw [radius, tieRead] at gapNear
+  rw [radius_neg3, tie_value_rat] at gapNear
   have gapBounds := abs_le.mp gapNear
   apply (numerical32_strict_order _ _ lessFinite gapFinite).mp
   linarith [trailBounds.2, leadBounds.1, gapBounds.1]
@@ -479,14 +483,15 @@ theorem fresh_one_value :
 
 theorem share_counts (fewer copies : Nat) (share : 223 * fewer < 250 * copies)
     (positive : 1 ≤ copies) : fewer * 391898848 + 8828861 < copies * 439772032 := by
-  rcases Nat.lt_or_ge fewer 19 with small | large
-  · have listed : fewer = 0 ∨ fewer = 1 ∨ fewer = 2 ∨ fewer = 3 ∨ fewer = 4 ∨
-        fewer = 5 ∨ fewer = 6 ∨ fewer = 7 ∨ fewer = 8 ∨ fewer = 9 ∨ fewer = 10 ∨
-        fewer = 11 ∨ fewer = 12 ∨ fewer = 13 ∨ fewer = 14 ∨ fewer = 15 ∨
-        fewer = 16 ∨ fewer = 17 ∨ fewer = 18 := by omega
-    rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> omega
+  by_cases h0 : fewer = 0
   · omega
+  · by_cases h9 : fewer ≤ 9
+    · have : fewer ≤ copies := by omega
+      omega
+    · by_cases h18 : fewer ≤ 18
+      · have : fewer ≤ copies + 1 := by omega
+        omega
+      · omega
 
 theorem recent_leads (copies fewer age : Nat) (old : 1 ≤ age) (positive : 1 ≤ copies)
     (share : 223 * fewer < 250 * copies) :
@@ -498,12 +503,9 @@ theorem recent_leads (copies fewer age : Nat) (old : 1 ≤ age) (positive : 1 �
     have far := freshChain_antitone .discounted 1 (age - 1)
     rwa [show 1 + (age - 1) = age by omega] at far
   have scaled := mul_le_mul_of_nonneg_left below (Nat.cast_nonneg (α := ℚ) fewer)
-  have e28 : (2 : ℚ) ^ (-28 : Int) = 1 / 268435456 := by norm_num
-  have e38 : (2 : ℚ) ^ (-38 : Int) = 1 / 274877906944 := by norm_num
-  have e43 : (2 : ℚ) ^ (-43 : Int) = 1 / 8796093022208 := by norm_num
-  rw [fresh_one_value, e38] at scaled
+  rw [fresh_one_value, pow_neg38] at scaled
   unfold Leads
-  rw [step_value, tie_value, e28, e38, e43]
+  rw [step_value_rat, tie_value_rat, pow_neg28]
   linarith
 
 theorem fresh_lead (fewer copies : Nat) (order : fewer ≤ copies) (positive : 1 ≤ copies)
@@ -528,10 +530,8 @@ theorem own_alone (age copies : Nat) (recent : age ≤ 14) (positive : 1 ≤ cop
   have word := fresh_fourteen age recent
   have atLeast : (1 : ℚ) ≤ copies := by exact_mod_cast positive
   have big := mul_le_mul_of_nonneg_left word (by linarith : (0 : ℚ) ≤ copies)
-  have e28 : (2 : ℚ) ^ (-28 : Int) = 1 / 268435456 := by norm_num
-  have e43 : (2 : ℚ) ^ (-43 : Int) = 1 / 8796093022208 := by norm_num
   unfold Leads
-  rw [tie_value, e28, e43]
+  rw [tie_value_rat, pow_neg28]
   simp only [Nat.cast_zero, zero_mul, zero_add, add_zero]
   linarith
 
@@ -550,10 +550,8 @@ theorem earlier_leads (age more copies fewer : Nat) (recent : age ≤ 14) (older
   have first := mul_le_mul_of_nonneg_right ordered trailNonneg
   have second := mul_le_mul_of_nonneg_left (far.trans step) copiesNonneg
   have big := mul_le_mul_of_nonneg_left word copiesNonneg
-  have e28 : (2 : ℚ) ^ (-28 : Int) = 1 / 268435456 := by norm_num
-  have e43 : (2 : ℚ) ^ (-43 : Int) = 1 / 8796093022208 := by norm_num
   unfold Leads
-  rw [tie_value, e28, e43]
+  rw [tie_value_rat, pow_neg28]
   linarith
 
 theorem later_leads (age more copies fewer : Nat) (recent : age ≤ 14) (newer : 1 ≤ more)
@@ -588,11 +586,19 @@ theorem later_leads (age more copies fewer : Nat) (recent : age ≤ 14) (newer :
   have first := mul_le_mul_of_nonneg_right shareLe trailNonneg
   have second := mul_le_mul_of_nonneg_left key restNonneg
   have big := mul_le_mul_of_nonneg_left word restNonneg
-  have e28 : (2 : ℚ) ^ (-28 : Int) = 1 / 268435456 := by norm_num
-  have e43 : (2 : ℚ) ^ (-43 : Int) = 1 / 8796093022208 := by norm_num
+  have hMid : (fewer : ℚ) * numerical32 (freshChain .discounted (age - more)) ≤
+      ((copies : ℚ) - 1) * (89000 / 89099 * numerical32 (freshChain .discounted age)) := by
+    calc (fewer : ℚ) * numerical32 (freshChain .discounted (age - more))
+        ≤ (89 / 100 : ℚ) ^ more * ((copies : ℚ) - 1) *
+            numerical32 (freshChain .discounted (age - more)) := first
+      _ = ((copies : ℚ) - 1) * ((89 / 100 : ℚ) ^ more *
+            numerical32 (freshChain .discounted (age - more))) := by
+          rw [mul_assoc, mul_left_comm]
+      _ ≤ _ := second
+  rw [sub_mul, one_mul] at hMid big
   unfold Leads
-  rw [tie_value, e28, e43]
-  nlinarith [first, second, big, word, fewerLe]
+  rw [tie_value_rat, pow_neg28]
+  linarith [hMid, big, word, fewerLe]
 
 theorem slack_needed :
     0 < 9 * numerical32 (freshChain .discounted 1) - 8 * numerical32 stepWord ∧
@@ -678,16 +684,11 @@ theorem stale_candidate (snapshot : PolicySnapshot count) (earlier : Action coun
   have number : (89101 / 100000 : ℚ) ^ 15 * (13743900 * (2 : ℚ) ^ (-38 : Int)) ≤
       886 / 100000000 := by norm_num
   have nonneg := (fresh_word .discounted (age + 1)).2.1
-  have e43 : (2 : ℚ) ^ (-43 : Int) = 1 / 8796093022208 := by norm_num
-  have e3 : (2 : ℚ) ^ (-3 : Int) = 1 / 8 := by norm_num
-  have tieRead := tie_value
-  rw [e43] at tieRead
   obtain ⟨gapFinite, gapNear⟩ := binary32_sub_finite_strict_error snapshot.best tieWindow
     bestFinite (by decide) (-3) (by norm_num) (by
-      rw [tieRead, e3, abs_lt]
+      rw [tie_value_rat, pow_neg3, abs_lt]
       constructor <;> linarith)
-  have radius : (2 : ℚ) ^ (max ((-3 : Int) - 24) (-149)) / 2 = 1 / 268435456 := by norm_num
-  rw [radius, tieRead] at gapNear
+  rw [radius_neg3, tie_value_rat] at gapNear
   have gapBounds := abs_le.mp gapNear
   rw [PolicySnapshot.candidates_def]
   dsimp only

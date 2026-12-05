@@ -3806,12 +3806,12 @@ theorem polyUncoupledRouter_clocked_and_perceptMux_refuted {piface : PolyInterfa
   let clockedWiring : PolyAgent piface := polyPairToggleWiring evenLearner oddLearner
   let clockedRouter : PolyAgent piface :=
     uncoupledConstituentRouterPolyK (fun j => constituents.agent (member2 j))
-      (fun _ => PolyAction piface) (fun _ a => a) (fun _ _ => true)
+      (fun _ => PolyAction piface) (fun _ a => a) (fun _ _ _ => true)
       (fun step p acts => safePolyAct p.available (if step % 2 = 0 then acts 0 else acts 1))
       (fun _ p _ => safePolyAct_legal p.available _)
   let perceptMux : PolyAgent piface :=
     uncoupledConstituentRouterPolyK (fun j => constituents.agent (member2 j))
-      (fun _ => PolyAction piface) (fun _ a => a) (fun _ _ => true)
+      (fun _ => PolyAction piface) (fun _ a => a) (fun _ _ _ => true)
       (fun _ p acts => safePolyAct p.available (if isHit p then acts 1 else acts 0))
       (fun _ p _ => safePolyAct_legal p.available _)
   have hNatState : ∀ (per : ℕ → PolyPercept piface) (ag : PolyAgent piface) (t : ℕ),
@@ -3895,7 +3895,7 @@ theorem polyUncoupledRouter_clocked_and_perceptMux_refuted {piface : PolyInterfa
       (combLeg : ∀ s p acts, PolyAction.Legal p.available (comb s p acts)) (t : ℕ),
       PolyKernel.loop { State := ℕ, step := fun n _ => n + 1, percept := per }
         (uncoupledConstituentRouterPolyK (fun j => constituents.agent (member2 j))
-          (fun _ => PolyAction piface) (fun _ a => a) (fun _ _ => true) comb combLeg) 0 t =
+          (fun _ => PolyAction piface) (fun _ a => a) (fun _ _ _ => true) comb combLeg) 0 t =
         (t, (t, fun j : Fin 2 =>
           PolyKernel.memoryAt { State := ℕ, step := fun n _ => n + 1, percept := per }
             (constituents.agent (member2 j)) 0 t)) := by
@@ -4158,11 +4158,11 @@ theorem polyUncoupledRouter_clocked_and_perceptMux_refuted {piface : PolyInterfa
     ⟨(true, false), hParFailOfPer (muxPercept (true, false))
       (hMuxAvail (true, false) 4) (hMuxAvail (true, false) 5) r hR⟩
   have hClockedIsRouter : IsPolyConstituentUncoupledRouter constituents clockedRouter :=
-    ⟨2, member2, fun _ => PolyAction piface, fun _ a => a, fun _ _ => true,
+    ⟨2, member2, fun _ => PolyAction piface, fun _ a => a, fun _ _ _ => true,
       fun step p acts => safePolyAct p.available (if step % 2 = 0 then acts 0 else acts 1),
       fun _ p _ => safePolyAct_legal p.available _, rfl⟩
   have hMuxIsRouter : IsPolyConstituentUncoupledRouter constituents perceptMux :=
-    ⟨2, member2, fun _ => PolyAction piface, fun _ a => a, fun _ _ => true,
+    ⟨2, member2, fun _ => PolyAction piface, fun _ a => a, fun _ _ _ => true,
       fun _ p acts => safePolyAct p.available (if isHit p then acts 1 else acts 0),
       fun _ p _ => safePolyAct_legal p.available _, rfl⟩
   exact ⟨constituents, clockedTask, muxTask, clockedWiring, clockedRouter, perceptMux,
@@ -4175,6 +4175,105 @@ theorem polyUncoupledRouter_clocked_and_perceptMux_refuted {piface : PolyInterfa
     fun _ _ _ _ _ _ _ res => by
       obtain ⟨idx, hFail⟩ := res.beatsUncoupledRouter rfl perceptMux hMuxIsRouter
       exact hFail (hMuxMeets () idx)⟩
+
+theorem polyUncoupledRouter_selectedOnly_pausing_refuted {piface : PolyInterface}
+    (two : 2 ≤ piface.maxActions.word.toNat) (quiet hit : PolyPercept piface)
+    (quietAll : quiet.available = ActionMask.all piface.maxActions)
+    (isHit : PolyPercept piface → Bool)
+    (quietFalse : isHit quiet = false) (hitTrue : isHit hit = true) :
+    ∃ (constituents : PolyUncomposedConstituents piface) (router : PolyAgent piface),
+      (∀ c, PolyExperienceFree (constituents.agent c)) ∧
+      PolyDeterministicMeets (polyTwoPhaseTaskF2 quiet hit) ⟨fun _ : Unit => router⟩ ∧
+      IsPolyConstituentUncoupledRouter constituents router ∧
+      ¬ PolyExperienceFree router ∧
+      PolyNonDecomposableOver (polyTwoPhaseTaskF2 quiet hit) constituents ∧
+      (∀ r, IsPolyConstituentParallelProduct constituents r →
+        PolyDeterministicFails (polyTwoPhaseTaskF2 quiet hit) r) ∧
+      (∀ (k : ℕ) (member : Fin k → constituents.ConstituentId)
+          (ActChan : Fin k → Type) (actProj : (j : Fin k) → PolyAction piface → ActChan j)
+          (clockedGate : Fin k → ℕ → Bool)
+          (combine : ℕ → PolyPercept piface → ((j : Fin k) → ActChan j) → PolyAction piface)
+          (combineLegal : ∀ s p acts, PolyAction.Legal p.available (combine s p acts)),
+        PolyDeterministicFails (polyTwoPhaseTaskF2 quiet hit)
+          (uncoupledConstituentRouterPolyK (fun j => constituents.agent (member j))
+            ActChan actProj (fun j step _ => clockedGate j step) combine combineLegal)) ∧
+      (∀ (Within : PolyAgent piface → Prop) (cutoff freezeWindow : ℕ)
+          (requirePerceiving : Bool) (publicSolvers : PolyPublicSolverClass piface Within)
+          (naiveWiring : PolySoundNaiveWiring piface Within constituents)
+          (candidate : SeededPolyAgent Unit piface),
+        ¬ PolyResult .compositional (polyTwoPhaseTaskF2 quiet hit) Within cutoff freezeWindow
+          requirePerceiving publicSolvers constituents naiveWiring candidate) := by
+  let constituents : PolyUncomposedConstituents piface :=
+    { ConstituentId := Bool
+      agent b := if b then polyOneShotFlipAgent two else polyConstBitAgentF2 two false }
+  have hConstFree : ∀ c, PolyExperienceFree (constituents.agent c) := by
+    intro c
+    cases c
+    · exact ⟨id, fun _ _ => rfl⟩
+    · exact ⟨fun _ => true, fun _ _ => rfl⟩
+  let member2 : Fin 2 → constituents.ConstituentId := fun j => decide (j.val = 1)
+  let route : ℕ → PolyPercept piface → Fin 2 := fun step p =>
+    if (step = 3 ∧ isHit p) ∨ step = 4 then ⟨1, by decide⟩ else ⟨0, by decide⟩
+  let router : PolyAgent piface :=
+    selectedOnlyConstituentRouterPolyK (fun j => constituents.agent (member2 j)) route
+  have hIsRouter : IsPolyConstituentUncoupledRouter constituents router :=
+    selectedOnlyConstituentRouterPolyK_isUncoupledRouter constituents member2 route
+  have hAllLegal : ∀ (i : ℕ) (hi : i < piface.maxActions.word.toNat),
+      (ActionMask.all piface.maxActions).allowed[i]'hi = true :=
+    fun i hi => ActionMask.all_legal ⟨i, hi⟩
+  have hMeets : PolyDeterministicMeets (polyTwoPhaseTaskF2 quiet hit) ⟨fun _ : Unit => router⟩ := by
+    intro _ secret
+    cases secret
+    · simp [polyTwoPhaseTaskF2, polyTraceOf, PolyKernel.stateAt, PolyKernel.loop,
+        PolyKernel.interact, polyTwoPhaseClass, polyTwoPhaseWorld, router,
+        selectedOnlyConstituentRouterPolyK, uncoupledConstituentRouterPolyK, route,
+        constituents, member2, polyConstBitAgentF2, polyOneShotFlipAgent,
+        quietAll, safePolyAct_all, hAllLegal, polyBitAct, quietFalse, hitTrue]
+    · simp [polyTwoPhaseTaskF2, polyTraceOf, PolyKernel.stateAt, PolyKernel.loop,
+        PolyKernel.interact, polyTwoPhaseClass, polyTwoPhaseWorld, router,
+        selectedOnlyConstituentRouterPolyK, uncoupledConstituentRouterPolyK, route,
+        constituents, member2, polyConstBitAgentF2, polyOneShotFlipAgent,
+        quietAll, safePolyAct_all, hAllLegal, polyBitAct, quietFalse]
+  have hNotFree : ¬ PolyExperienceFree router := fun hFree => by
+    obtain ⟨idx, hFail⟩ := polyTwoPhaseTaskF2_freezesWindow0_fails quiet hit router
+      (hFree.freezesWithWindowOnClass (polyTwoPhaseClass quiet hit) 2 0)
+    exact hFail (hMeets () idx)
+  have hClockedFail : ∀ (k : ℕ) (member : Fin k → constituents.ConstituentId)
+      (ActChan : Fin k → Type) (actProj : (j : Fin k) → PolyAction piface → ActChan j)
+      (clockedGate : Fin k → ℕ → Bool)
+      (combine : ℕ → PolyPercept piface → ((j : Fin k) → ActChan j) → PolyAction piface)
+      (combineLegal : ∀ s p acts, PolyAction.Legal p.available (combine s p acts)),
+      PolyDeterministicFails (polyTwoPhaseTaskF2 quiet hit)
+        (uncoupledConstituentRouterPolyK (fun j => constituents.agent (member j))
+          ActChan actProj (fun j step _ => clockedGate j step) combine combineLegal) :=
+    fun k member ActChan actProj clockedGate combine combineLegal =>
+      polyTwoPhaseTaskF2_freezesWindow0_fails quiet hit _
+        ((uncoupledConstituentRouterPolyK_clocked_experienceFree
+          (fun j => constituents.agent (member j)) ActChan actProj clockedGate combine combineLegal
+          (fun j => hConstFree (member j))).freezesWithWindowOnClass
+          (polyTwoPhaseClass quiet hit) 2 0)
+  have hParFail : ∀ r, IsPolyConstituentParallelProduct constituents r →
+      PolyDeterministicFails (polyTwoPhaseTaskF2 quiet hit) r := by
+    intro r hPar
+    obtain ⟨k, member, ActChan, actProj, combine, combineLegal, rfl⟩ := hPar
+    obtain ⟨idx, hFail⟩ :=
+      hClockedFail k member ActChan actProj (fun _ _ => true)
+        (fun _ p acts => combine p.available acts) (fun _ p acts => combineLegal p.available acts)
+    refine ⟨idx, fun hMet => hFail ?_⟩
+    rw [uncoupledConstituentRouterPolyK_alwaysOn_trace_eq]
+    exact hMet
+  have hNonDecomp : PolyNonDecomposableOver (polyTwoPhaseTaskF2 quiet hit) constituents := by
+    rintro ⟨cover, hCover⟩
+    have hT := hCover true
+    cases hCT : cover true <;>
+      simp [polyTwoPhaseTaskF2, polyTraceOf, PolyKernel.stateAt, PolyKernel.loop,
+        PolyKernel.interact, polyTwoPhaseClass, polyTwoPhaseWorld, constituents,
+        polyConstBitAgentF2, polyOneShotFlipAgent, quietAll, safePolyAct_all, polyBitAct,
+        hCT] at hT
+  exact ⟨constituents, router, hConstFree, hMeets, hIsRouter, hNotFree, hNonDecomp, hParFail,
+    hClockedFail, fun _ _ _ _ _ _ _ res => by
+      obtain ⟨idx, hFail⟩ := res.beatsUncoupledRouter rfl router hIsRouter
+      exact hFail (hMeets () idx)⟩
 
 private def polyPacTrapLen (δ : ℚ) : ℕ :=
   Nat.log 2 δ.den + 1

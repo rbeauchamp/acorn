@@ -19,7 +19,8 @@ theorem nearest_upper (mantissa denominator upper : Nat) (positive : 0 < denomin
   by_contra failure
   have greater : upper + 1 ≤ Rounding.nearestEven mantissa denominator := by omega
   have scaled := Nat.mul_le_mul_right denominator greater
-  nlinarith
+  rw [Nat.add_mul, Nat.one_mul] at scaled
+  omega
 
 theorem dyadic_upper (mantissa upper : Nat) (exponent upperExponent : Int)
     (order : exponent ≤ upperExponent)
@@ -605,8 +606,9 @@ theorem centered_reward_bound (reward gain duration : Binary32)
     (reward.sub (gain.mul duration)).Finite ∧
       |numerical32 (reward.sub (gain.mul duration))| ≤ 128 := by
   have bound : |numerical32 gain * numerical32 duration| ≤ 128 := by
-    rw [abs_of_nonneg (mul_nonneg gb.1 (by linarith [db.1]))]
-    nlinarith [gb.2, db.2]
+    have hDur0 : 0 ≤ numerical32 duration := by linarith only [db.1]
+    rw [abs_of_nonneg (mul_nonneg gb.1 hDur0)]
+    exact le_trans (mul_le_of_le_one_left hDur0 gb.2) db.2
   have capValue : numerical32 (Binary32.mk 0x43000000) = 128 := by
     change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-16 : Int) = 128
     norm_num
@@ -694,17 +696,20 @@ theorem discounted_product_interval (gamma prediction horizon : Binary32)
       numerical32 (gamma.mul horizon) ≤ numerical32 horizon := by
   have predictionBound : |numerical32 gamma * numerical32 prediction| ≤ 512 := by
     rw [abs_of_nonneg (mul_nonneg gb.1 pb.1)]
-    nlinarith
+    have h1 := le_trans (mul_le_of_le_one_left pb.1 gb.2) (le_trans pb.2 hb.2)
+    linarith only [h1]
   have horizonBound : |numerical32 gamma * numerical32 horizon| ≤ 512 := by
     rw [abs_of_nonneg (mul_nonneg gb.1 hb.1)]
-    nlinarith
+    have h1 := le_trans (mul_le_of_le_one_left hb.1 gb.2) hb.2
+    linarith only [h1]
   have predictionRound := binary32_rounded_mul gamma prediction gf pf predictionBound
   have horizonRound := binary32_rounded_mul gamma horizon gf hf horizonBound
   refine ⟨predictionRound.1, horizonRound.1,
     Rounded.mono rounded_zero predictionRound.2 (mul_nonneg gb.1 pb.1),
     Rounded.mono predictionRound.2 horizonRound.2 (mul_le_mul_of_nonneg_left pb.2 gb.1),
-    Rounded.mono rounded_zero horizonRound.2 (mul_nonneg gb.1 hb.1), ?_⟩
-  exact Rounded.mono horizonRound.2 (binary32_rounded_exact horizon hf) (by nlinarith)
+    Rounded.mono rounded_zero horizonRound.2 (mul_nonneg gb.1 hb.1),
+    Rounded.mono horizonRound.2 (binary32_rounded_exact horizon hf)
+      (mul_le_of_le_one_left hb.1 gb.2)⟩
 
 theorem prediction_difference_interval (target old horizon upper : Binary32)
     (tf : target.Finite) (of : old.Finite) (hf : horizon.Finite) (uf : upper.Finite)

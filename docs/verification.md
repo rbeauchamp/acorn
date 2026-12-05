@@ -2706,10 +2706,9 @@ releases exclusively over Acorn's public binary wire protocol:
   `packages/acorn-agent-v2/` (six modules: `AcornAgentV2.Config`, `AcornAgentV2.Encoder`,
   `AcornAgentV2.State`, `AcornAgentV2.Backward`, `AcornAgentV2.Select`, and `AcornAgentV2.Step`)
   assembles all six primitives into `Acorn.V2.Agent.v2WireFactory` (exposed via
-  `Entry.WireAgent` under `--agent v2`), proved in `AcornVerif.V2.AgentV2Sensitivity`,
-  `AcornVerif.V2.AgentV2Core`, `AcornVerif.V2.AgentV2Frame2`,
-  `AcornVerif.V2.AgentV2Frame2Float`, `AcornVerif.V2.AgentV2Frame2Bridge`, and
-  `AcornVerif.Intent.Frame2Implementation` and bundled in live mission root
+  `Entry.WireAgent` under `--agent v2`), proved in the Layer-2 verification modules
+  indexed in [PAR-25](prior-art-review.md#par-25--smdp-option-model-planner-and-acorn-agent-v20-assembly)
+  and bundled in live mission root
   `AcornVerif.Targets.AgentV2Certificates` (`AgentV2Certified`, `agentV2_certified`,
   `agentV2_mission_linked`, discharging `AcornVerif.Intent.Decisions.frame2Deliverable` via
   `AcornVerif.Intent.Implementations.frame2Implementation`), pinned in

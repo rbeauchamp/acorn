@@ -2416,32 +2416,7 @@ private theorem select_plan_refs_and_prePlan
       have hH : profile.usesHierarchy = true := by simpa using hHier
       have hAvgIdle : (prep.withPhase .idle).average.rate = state.control.average.rate := hPrepAvg
       cases hPh : prep.runtime.references.phase with
-      | idle =>
-        simp only [hPh] at hSel
-        have hB := atBoundary_plan_spec _ _ _ _ _ _ _ _ _ _ _ hSel
-        refine ⟨fun hInact => ?_, fun hOrd hNf hPl _ => ?_, fun _ hNone => by
-          rw [hNone] at hB; cases hB.1⟩
-        · have hPlInact : KeepsPlanRefs
-              (((prep.withPhase .idle).refreshFree none).1.planFree
-                (planningBoundary (firstPlanning order planning)) features)
-              ((prep.withPhase .idle).refreshFree none).1 :=
-            planFree_inactive_keepsPlanRefs _ _ _ (hInact.symm)
-          exact ⟨(hB.2.2.1.trans hPlInact).trans (hB.2.2.2.1.trans hPrepState),
-            fun _ => ⟨hH, hB.2.1⟩⟩
-        · subst hOrd; subst hPl
-          obtain ⟨md, _, hMetaPol⟩ := hB.2.2.2.2.2.2 hNf
-          have hPreEq : prePlanControl .learnThenAct state percept =
-              ((prep.withPhase .idle).refreshFree none).1 := by
-            unfold prePlanControl; dsimp only; rw [hPrep, hPh]
-          rw [hPreEq]
-          have hGapEq : (prep.withPhase .idle).gap =
-              state.control.gap.accumulate percept.reward criterion.rule.gamma := hPrepGap hH hNf
-          rw [hGapEq, hAvgIdle] at hMetaPol
-          refine ⟨hB.2.2.2.1.trans hPrepState, hB.2.2.2.2.1.trans hPrepAvg, hB.2.2.1, hB.2.1,
-            hPrepMeta ▸ hB.2.2.2.2.2.1, ?_⟩
-          rw [hMetaPol]
-          exact DirectMetaOp.policyStep _ md
-      | exploring _ =>
+      | idle | exploring _ =>
         simp only [hPh] at hSel
         have hB := atBoundary_plan_spec _ _ _ _ _ _ _ _ _ _ _ hSel
         refine ⟨fun hInact => ?_, fun hOrd hNf hPl _ => ?_, fun _ hNone => by
@@ -2546,21 +2521,23 @@ private theorem select_plan_refs_and_prePlan
               let est := comparisonValue .discounted
                 ((prep.withPhase .idle).runtime.lifecycle.consumers.metaController.snapshot
                   (count := metaCount) features (prep.withPhase .idle).metaRate)
+              have hCloseEq := (prep.withPhase .idle).closeOption_eq
+                (modelOperations .discounted dimension) features cl percept.reward est
               have hCloseRefs := closeOption_keepsPlanRefs (prep.withPhase .idle)
                 (modelOperations .discounted dimension) features cl percept.reward est
               have hCloseGap : ((prep.withPhase .idle).closeOption
                   (modelOperations .discounted dimension) features cl percept.reward est).1.gap =
                   (prep.withPhase .idle).gap := by
-                rw [TemporalControl.closeOption_eq]; rfl
+                rw [hCloseEq]; rfl
               have hCloseAvg : ((prep.withPhase .idle).closeOption
                   (modelOperations .discounted dimension) features cl percept.reward
                   est).1.average.rate = (prep.withPhase .idle).average.rate := by
-                rw [TemporalControl.closeOption_eq]; rfl
+                rw [hCloseEq]; rfl
               have hCloseMeta : ((prep.withPhase .idle).closeOption
                   (modelOperations .discounted dimension) features cl percept.reward
                   est).1.runtime.lifecycle.consumers.metaController =
                   (prep.withPhase .idle).runtime.lifecycle.consumers.metaController := by
-                rw [TemporalControl.closeOption_eq]; rfl
+                rw [hCloseEq]; rfl
               have hB := atBoundary_plan_spec _ _ _ _ _ _ _ _ _ _ _ hSel
               refine ⟨fun hInact => ?_, fun hOrd hNf hPl _ => ?_, fun _ hNone => by
                 rw [hNone] at hB; cases hB.1⟩
@@ -3786,124 +3763,8 @@ private theorem initial_hierarchical_step0_starts_exploring
     intro st f md
     rw [TemporalControl.learnMeta_eq]
     split <;> rfl
-  cases order with
-  | learnThenAct =>
-    obtain ⟨hSel, -, -, -, -, -⟩ := start.choose_selected .learnThenAct (by decide) p₀
-    unfold TemporalControl.select TemporalControl.selectWithOperations at hSel
-    have hPrepPhase : (start.advanceClock.control.prepareSelection
-        (modelOperations criterion dimension) (start.advanceClock.frame p₀.frame).active
-        p₀.reward).runtime.references.phase = .idle := by
-      unfold TemporalControl.prepareSelection; dsimp only; split <;> split <;> rfl
-    have hPrepRng : (start.advanceClock.control.prepareSelection
-        (modelOperations criterion dimension) (start.advanceClock.frame p₀.frame).active
-        p₀.reward).runtime.references.rng = coldMetaRng refutationSeed := by
-      unfold TemporalControl.prepareSelection; dsimp only; split <;> split <;> exact hRng₀
-    obtain ⟨prep, hPrep⟩ : ∃ prep, start.advanceClock.control.prepareSelection
-        (modelOperations criterion dimension) (start.advanceClock.frame p₀.frame).active
-        p₀.reward = prep := ⟨_, rfl⟩
-    rw [hPrep] at hSel hPrepPhase hPrepRng
-    have hServeNone : prep.serve (start.advanceClock.frame p₀.frame).active = none := by
-      simp [TemporalControl.serve, hPrepPhase]
-    simp only [hServeNone, hier, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-      hPrepPhase] at hSel
-    unfold TemporalControl.atBoundary at hSel
-    dsimp only [firstPlanning] at hSel
-    have hPlRng : (((prep.withPhase .idle).refreshFree none).1.planFree
-        (planningBoundary .expectation)
-        (start.advanceClock.frame p₀.frame).active).runtime.references.rng =
-        coldMetaRng refutationSeed := hPrepRng
-    have hMeta := drawMeta_refutation_prim _ (start.advanceClock.frame p₀.frame).active declared
-      hPlRng
-    cases hCl : ((prep.withPhase .idle).refreshFree none).2 with
-    | none =>
-      simp only [hCl] at hSel
-      rw [TemporalControl.dispatchMeta_eq] at hSel
-      dsimp only at hSel
-      simp only [hMeta.1, pure, Option.some.injEq] at hSel
-      have h1 := congrArg Prod.fst hSel
-      have h2 := congrArg Prod.snd hSel
-      dsimp only at h1 h2
-      refine ⟨by rw [Agent.actOrdered, ← h2]; rfl, ?_⟩
-      change ∃ committed,
-          (start.choose .learnThenAct p₀).learn.control.runtime.references.phase =
-            .exploring committed ∧ 0 < committed.run.remaining.val
-      rw [hKeepPhase, ← h1]
-      exact choosePrimitive_refutation_exploring _ _ _ _ _ declared
-        ((hLearnMetaRng _ _ _).trans hMeta.2)
-    | some cl =>
-      simp only [hCl] at hSel
-      rw [TemporalControl.dispatchMeta_eq] at hSel
-      dsimp only at hSel
-      simp only [hMeta.1, pure, Option.some.injEq] at hSel
-      have h1 := congrArg Prod.fst hSel
-      have h2 := congrArg Prod.snd hSel
-      dsimp only at h1 h2
-      refine ⟨by rw [Agent.actOrdered, ← h2]; rfl, ?_⟩
-      change ∃ committed,
-          (start.choose .learnThenAct p₀).learn.control.runtime.references.phase =
-            .exploring committed ∧ 0 < committed.run.remaining.val
-      rw [hKeepPhase, ← h1]
-      exact choosePrimitive_refutation_exploring _ _ _ _ _ declared
-        ((hLearnMetaRng _ _ _).trans ((hCloseRng _ _ _ _ _).trans hMeta.2))
-  | planAfterAct =>
-    obtain ⟨hSel, -, -, -, -, -⟩ := start.choose_selected .planAfterAct (by decide) p₀
-    unfold TemporalControl.select TemporalControl.selectWithOperations at hSel
-    have hPrepPhase : (start.advanceClock.control.prepareSelection
-        (modelOperations criterion dimension) (start.advanceClock.frame p₀.frame).active
-        p₀.reward).runtime.references.phase = .idle := by
-      unfold TemporalControl.prepareSelection; dsimp only; split <;> split <;> rfl
-    have hPrepRng : (start.advanceClock.control.prepareSelection
-        (modelOperations criterion dimension) (start.advanceClock.frame p₀.frame).active
-        p₀.reward).runtime.references.rng = coldMetaRng refutationSeed := by
-      unfold TemporalControl.prepareSelection; dsimp only; split <;> split <;> exact hRng₀
-    obtain ⟨prep, hPrep⟩ : ∃ prep, start.advanceClock.control.prepareSelection
-        (modelOperations criterion dimension) (start.advanceClock.frame p₀.frame).active
-        p₀.reward = prep := ⟨_, rfl⟩
-    rw [hPrep] at hSel hPrepPhase hPrepRng
-    have hServeNone : prep.serve (start.advanceClock.frame p₀.frame).active = none := by
-      simp [TemporalControl.serve, hPrepPhase]
-    simp only [hServeNone, hier, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-      hPrepPhase] at hSel
-    unfold TemporalControl.atBoundary at hSel
-    dsimp only [firstPlanning] at hSel
-    have hPlRng : (((prep.withPhase .idle).refreshFree none).1.planFree
-        (planningBoundary .none)
-        (start.advanceClock.frame p₀.frame).active).runtime.references.rng =
-        coldMetaRng refutationSeed := hPrepRng
-    have hMeta := drawMeta_refutation_prim _ (start.advanceClock.frame p₀.frame).active declared
-      hPlRng
-    cases hCl : ((prep.withPhase .idle).refreshFree none).2 with
-    | none =>
-      simp only [hCl] at hSel
-      rw [TemporalControl.dispatchMeta_eq] at hSel
-      dsimp only at hSel
-      simp only [hMeta.1, pure, Option.some.injEq] at hSel
-      have h1 := congrArg Prod.fst hSel
-      have h2 := congrArg Prod.snd hSel
-      dsimp only at h1 h2
-      refine ⟨by rw [Agent.actOrdered, ← h2]; rfl, ?_⟩
-      change ∃ committed,
-          (start.choose .planAfterAct p₀).learn.control.runtime.references.phase =
-            .exploring committed ∧ 0 < committed.run.remaining.val
-      rw [hKeepPhase, ← h1]
-      exact choosePrimitive_refutation_exploring _ _ _ _ _ declared
-        ((hLearnMetaRng _ _ _).trans hMeta.2)
-    | some cl =>
-      simp only [hCl] at hSel
-      rw [TemporalControl.dispatchMeta_eq] at hSel
-      dsimp only at hSel
-      simp only [hMeta.1, pure, Option.some.injEq] at hSel
-      have h1 := congrArg Prod.fst hSel
-      have h2 := congrArg Prod.snd hSel
-      dsimp only at h1 h2
-      refine ⟨by rw [Agent.actOrdered, ← h2]; rfl, ?_⟩
-      change ∃ committed,
-          (start.choose .planAfterAct p₀).learn.control.runtime.references.phase =
-            .exploring committed ∧ 0 < committed.run.remaining.val
-      rw [hKeepPhase, ← h1]
-      exact choosePrimitive_refutation_exploring _ _ _ _ _ declared
-        ((hLearnMetaRng _ _ _).trans ((hCloseRng _ _ _ _ _).trans hMeta.2))
-  | actThenLearn =>
+  by_cases hAct : order = .actThenLearn
+  · subst hAct
     obtain ⟨hDraw, -, -, -, -⟩ := start.choose_drawn p₀
     unfold TemporalControl.drawFirst at hDraw
     have hPrepPhase : (start.advanceClock.control.prepareDraw
@@ -3937,6 +3798,68 @@ private theorem initial_hierarchical_step0_starts_exploring
         .exploring committed ∧ 0 < committed.run.remaining.val
     rw [hKeepPhase, ← hDraw.1]
     exact choosePrimitive_refutation_exploring _ _ _ _ _ declared hMeta.2
+  · obtain ⟨hSel, -, -, -, -, -⟩ := start.choose_selected order hAct p₀
+    unfold TemporalControl.select TemporalControl.selectWithOperations at hSel
+    have hPrepPhase : (start.advanceClock.control.prepareSelection
+        (modelOperations criterion dimension) (start.advanceClock.frame p₀.frame).active
+        p₀.reward).runtime.references.phase = .idle := by
+      unfold TemporalControl.prepareSelection; dsimp only; split <;> split <;> rfl
+    have hPrepRng : (start.advanceClock.control.prepareSelection
+        (modelOperations criterion dimension) (start.advanceClock.frame p₀.frame).active
+        p₀.reward).runtime.references.rng = coldMetaRng refutationSeed := by
+      unfold TemporalControl.prepareSelection; dsimp only; split <;> split <;> exact hRng₀
+    obtain ⟨prep, hPrep⟩ : ∃ prep, start.advanceClock.control.prepareSelection
+        (modelOperations criterion dimension) (start.advanceClock.frame p₀.frame).active
+        p₀.reward = prep := ⟨_, rfl⟩
+    rw [hPrep] at hSel hPrepPhase hPrepRng
+    have hServeNone : prep.serve (start.advanceClock.frame p₀.frame).active = none := by
+      simp [TemporalControl.serve, hPrepPhase]
+    simp only [hServeNone, hier, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+      hPrepPhase] at hSel
+    unfold TemporalControl.atBoundary at hSel
+    dsimp only at hSel
+    have hPlRng : (((prep.withPhase .idle).refreshFree none).1.planFree
+        (planningBoundary (firstPlanning order .expectation))
+        (start.advanceClock.frame p₀.frame).active).runtime.references.rng =
+        coldMetaRng refutationSeed := by
+      cases order <;> exact hPrepRng
+    have hMeta := drawMeta_refutation_prim _ (start.advanceClock.frame p₀.frame).active declared
+      hPlRng
+    set drawn := ((((prep.withPhase .idle).refreshFree none).1.planFree
+      (planningBoundary (firstPlanning order .expectation))
+      (start.advanceClock.frame p₀.frame).active).drawMeta
+      (start.advanceClock.frame p₀.frame).active)
+    have hFinish : ∀ (st : TemporalControl interface profile config criterion dimension)
+        (ended : Option EndEvent),
+        st.runtime.references.rng = refutationMidRng →
+        st.dispatchMeta (modelOperations criterion dimension)
+          (start.advanceClock.frame p₀.frame).active p₀.frame.declared p₀.reward p₀.frame.achieved
+          drawn.2 ended =
+          some ((start.choose order p₀).control, (start.choose order p₀).decision) →
+        (start.actOrdered order p₀).2.metaDecision.isSome = true ∧
+          ∃ committed, (start.actOrdered order p₀).1.control.runtime.references.phase =
+            .exploring committed ∧ 0 < committed.run.remaining.val := by
+      intro st ended hStRng hDisp
+      rw [TemporalControl.dispatchMeta_eq] at hDisp
+      dsimp only at hDisp
+      simp only [hMeta.1, pure, Option.some.injEq] at hDisp
+      have h1 := congrArg Prod.fst hDisp
+      have h2 := congrArg Prod.snd hDisp
+      dsimp only at h1 h2
+      refine ⟨by rw [Agent.actOrdered, ← h2]; rfl, ?_⟩
+      change ∃ committed,
+          (start.choose order p₀).learn.control.runtime.references.phase =
+            .exploring committed ∧ 0 < committed.run.remaining.val
+      rw [hKeepPhase, ← h1]
+      exact choosePrimitive_refutation_exploring _ _ _ _ _ declared
+        ((hLearnMetaRng _ _ _).trans hStRng)
+    cases hCl : ((prep.withPhase .idle).refreshFree none).2 with
+    | none =>
+      simp only [hCl] at hSel
+      exact hFinish drawn.1 none hMeta.2 hSel
+    | some cl =>
+      simp only [hCl] at hSel
+      exact hFinish _ _ ((hCloseRng _ _ _ _ _).trans hMeta.2) hSel
 
 private theorem exploring_step1_no_meta
     {interface : Interface} {profile : FeatureProfile} {config : Features.Config}
@@ -3947,48 +3870,8 @@ private theorem exploring_step1_no_meta
       0 < committed.run.remaining.val) :
     (state.actOrdered order p₁).2.metaDecision = none := by
   obtain ⟨comm, hPh, hRem⟩ := exploring
-  cases order with
-  | learnThenAct =>
-    obtain ⟨hSel, -, -, -, -, -⟩ := state.choose_selected .learnThenAct (by decide) p₁
-    unfold TemporalControl.select TemporalControl.selectWithOperations at hSel
-    have hPrepPhase : (state.advanceClock.control.prepareSelection
-        (modelOperations criterion dimension) (state.advanceClock.frame p₁.frame).active
-        p₁.reward).runtime.references.phase = state.control.runtime.references.phase := by
-      unfold TemporalControl.prepareSelection; dsimp only; split <;> split <;> rfl
-    obtain ⟨prep, hPrep⟩ : ∃ prep, state.advanceClock.control.prepareSelection
-        (modelOperations criterion dimension) (state.advanceClock.frame p₁.frame).active
-        p₁.reward = prep := ⟨_, rfl⟩
-    rw [hPrep] at hSel hPrepPhase
-    have hS : ∃ res, prep.serve (state.advanceClock.frame p₁.frame).active = some res := by
-      unfold TemporalControl.serve
-      rw [hPrepPhase, hPh]
-      unfold ExploratoryRun.serve
-      simp [hRem]
-    obtain ⟨⟨r1, r2⟩, hServe⟩ := hS
-    simp only [hServe, pure, Option.some.injEq, Prod.mk.injEq] at hSel
-    rw [Agent.actOrdered, ← hSel.2]
-    exact (serve_keepsPlanRefs _ _ _ _ hServe).2
-  | planAfterAct =>
-    obtain ⟨hSel, -, -, -, -, -⟩ := state.choose_selected .planAfterAct (by decide) p₁
-    unfold TemporalControl.select TemporalControl.selectWithOperations at hSel
-    have hPrepPhase : (state.advanceClock.control.prepareSelection
-        (modelOperations criterion dimension) (state.advanceClock.frame p₁.frame).active
-        p₁.reward).runtime.references.phase = state.control.runtime.references.phase := by
-      unfold TemporalControl.prepareSelection; dsimp only; split <;> split <;> rfl
-    obtain ⟨prep, hPrep⟩ : ∃ prep, state.advanceClock.control.prepareSelection
-        (modelOperations criterion dimension) (state.advanceClock.frame p₁.frame).active
-        p₁.reward = prep := ⟨_, rfl⟩
-    rw [hPrep] at hSel hPrepPhase
-    have hS : ∃ res, prep.serve (state.advanceClock.frame p₁.frame).active = some res := by
-      unfold TemporalControl.serve
-      rw [hPrepPhase, hPh]
-      unfold ExploratoryRun.serve
-      simp [hRem]
-    obtain ⟨⟨r1, r2⟩, hServe⟩ := hS
-    simp only [hServe, pure, Option.some.injEq, Prod.mk.injEq] at hSel
-    rw [Agent.actOrdered, ← hSel.2]
-    exact (serve_keepsPlanRefs _ _ _ _ hServe).2
-  | actThenLearn =>
+  by_cases hAct : order = .actThenLearn
+  · subst hAct
     obtain ⟨hDraw, -, -, -, -⟩ := state.choose_drawn p₁
     unfold TemporalControl.drawFirst at hDraw
     have hPrepPhase : (state.advanceClock.control.prepareDraw
@@ -4009,6 +3892,25 @@ private theorem exploring_step1_no_meta
     simp only [hServe, pure, Option.some.injEq, Prod.mk.injEq] at hDraw
     rw [Agent.actOrdered, ← hDraw.2.2]
     exact (serveDraw_keepsPlanRefs _ _ _ _ _ hServe).2
+  · obtain ⟨hSel, -, -, -, -, -⟩ := state.choose_selected order hAct p₁
+    unfold TemporalControl.select TemporalControl.selectWithOperations at hSel
+    have hPrepPhase : (state.advanceClock.control.prepareSelection
+        (modelOperations criterion dimension) (state.advanceClock.frame p₁.frame).active
+        p₁.reward).runtime.references.phase = state.control.runtime.references.phase := by
+      unfold TemporalControl.prepareSelection; dsimp only; split <;> split <;> rfl
+    obtain ⟨prep, hPrep⟩ : ∃ prep, state.advanceClock.control.prepareSelection
+        (modelOperations criterion dimension) (state.advanceClock.frame p₁.frame).active
+        p₁.reward = prep := ⟨_, rfl⟩
+    rw [hPrep] at hSel hPrepPhase
+    have hS : ∃ res, prep.serve (state.advanceClock.frame p₁.frame).active = some res := by
+      unfold TemporalControl.serve
+      rw [hPrepPhase, hPh]
+      unfold ExploratoryRun.serve
+      simp [hRem]
+    obtain ⟨⟨r1, r2⟩, hServe⟩ := hS
+    simp only [hServe, pure, Option.some.injEq, Prod.mk.injEq] at hSel
+    rw [Agent.actOrdered, ← hSel.2]
+    exact (serve_keepsPlanRefs _ _ _ _ hServe).2
 
 abbrev refutationConstruction (criterion : Criterion) (order : StepOrder) : AgentConstruction :=
   AgentConstruction.standard refutationSeed ⟨.ranked, criterion⟩ .expectation order
