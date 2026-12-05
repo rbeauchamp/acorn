@@ -653,22 +653,25 @@ private theorem b64_sum_01 : (binary64Zero.add (Conversion.widen zeroUnit.value)
     (Conversion.widen oneUnit.value) = binary64One := by decide
 private theorem b64_one_not_less_one : binary64One.less binary64One = false := by decide
 
-theorem weightedScalar_oneHot (opt : Fin probeCfg.optionCount) (z : LatentVec probeCfg.latentDim)
+theorem weightedScalar_oneHot (mask : ActionMask probeCfg.maxActions)
+    (opt : Fin probeCfg.optionCount) (z : LatentVec probeCfg.latentDim)
     (read : Fin 2 → Binary32) (hFin : ∀ a : Fin 2, (read a).Finite)
     (hB : ∀ a : Fin 2, |numerical32 (read a)| ≤ 100) :
-    let pol : Vector UnitProb 2 := v2OptionPolicy probeCfg opt z
+    let pol : Vector UnitProb 2 := v2OptionPolicy probeCfg mask opt z
     let pSum := (policySumCosted pol).val
     let ws := (weightedScalarCosted pol pSum read).val
-    ws.Finite ∧ numerical64 ws = numerical32 (read ⟨opt.val % 2, Nat.mod_lt _ (by decide)⟩) := by
+    ws.Finite ∧
+      numerical64 ws = numerical32 (read (v2OptionTargetAction probeCfg mask opt)) := by
   intro pol pSum ws
+  set tgt : Fin 2 := v2OptionTargetAction probeCfg mask opt
   have hFin2 : List.finRange 2 = [⟨0, by decide⟩, ⟨1, by decide⟩] := rfl
-  have hPol0 : pol.get ⟨0, by decide⟩ = if 0 = opt.val % 2 then oneUnit else zeroUnit :=
+  have hPol0 : pol.get ⟨0, by decide⟩ = if 0 = tgt.val then oneUnit else zeroUnit :=
     vec_get_ofFn (fun a : Fin 2 =>
-      if a.val = opt.val % 2 then oneUnit else zeroUnit) ⟨0, by decide⟩
-  have hPol1 : pol.get ⟨1, by decide⟩ = if 1 = opt.val % 2 then oneUnit else zeroUnit :=
+      if a.val = tgt.val then oneUnit else zeroUnit) ⟨0, by decide⟩
+  have hPol1 : pol.get ⟨1, by decide⟩ = if 1 = tgt.val then oneUnit else zeroUnit :=
     vec_get_ofFn (fun a : Fin 2 =>
-      if a.val = opt.val % 2 then oneUnit else zeroUnit) ⟨1, by decide⟩
-  have hMod : opt.val % 2 = 0 ∨ opt.val % 2 = 1 := by omega
+      if a.val = tgt.val then oneUnit else zeroUnit) ⟨1, by decide⟩
+  have hMod : tgt.val = 0 ∨ tgt.val = 1 := by omega
   have hSumEq : pSum = binary64One := by
     dsimp only [pSum]
     unfold policySumCosted
@@ -690,7 +693,9 @@ theorem weightedScalar_oneHot (opt : Fin probeCfg.optionCount) (z : LatentVec pr
       List.foldl_nil]
   rw [hWsEq, hPol0, hPol1]
   rcases hMod with h0 | h1
-  · simp only [h0, ↓reduceIte, show (1 : Nat) ≠ 0 by decide, widen_oneUnit, widen_zeroUnit]
+  · have hTgt : tgt = ⟨0, by decide⟩ := Fin.ext h0
+    rw [hTgt]
+    simp only [↓reduceIte, show (1 : Nat) ≠ 0 by decide, widen_oneUnit, widen_zeroUnit]
     have hR0F := Conversion.widen_finite _ (hFin ⟨0, by decide⟩)
     have hR0N := numerical_widen_exact _ (hFin ⟨0, by decide⟩)
     have hR0B : |numerical32 (read ⟨0, by decide⟩)| ≤ 1000 :=
@@ -703,7 +708,9 @@ theorem weightedScalar_oneHot (opt : Fin probeCfg.optionCount) (z : LatentVec pr
     have hA1 := b64_add_zero_r _ _ hA0.1 hM1.1 hM1.2
       (by rw [hA0.2, hM0.2, hR0N]; exact hR0B)
     exact ⟨hA1.1, by rw [hA1.2, hA0.2, hM0.2, hR0N]⟩
-  · simp only [h1, ↓reduceIte, show (0 : Nat) ≠ 1 by decide, widen_oneUnit, widen_zeroUnit]
+  · have hTgt : tgt = ⟨1, by decide⟩ := Fin.ext h1
+    rw [hTgt]
+    simp only [↓reduceIte, show (0 : Nat) ≠ 1 by decide, widen_oneUnit, widen_zeroUnit]
     have hR0F := Conversion.widen_finite _ (hFin ⟨0, by decide⟩)
     have hR1F := Conversion.widen_finite _ (hFin ⟨1, by decide⟩)
     have hR1N := numerical_widen_exact _ (hFin ⟨1, by decide⟩)
@@ -822,12 +829,12 @@ theorem smdpOptionSlice_predict_signed {d : Nat} (sl : SmdpOptionSlice d)
     exact predictOutcomeCoord_zero _ _ _ _ (hOB i) (hz i)
 
 theorem smdpOptionModel_expectedPredict_signed (m : SmdpOptionModel probeCfg.latentDim 2)
-    (opt : Fin probeCfg.optionCount) (z : LatentVec probeCfg.latentDim) (hz : ZeroLatentVec z)
-    (hit : Bool)
+    (mask : ActionMask probeCfg.maxActions) (opt : Fin probeCfg.optionCount)
+    (z : LatentVec probeCfg.latentDim) (hz : ZeroLatentVec z) (hit : Bool)
     (hRB : ∀ a : Fin 2, 0 ≤ hitSign hit * numerical32 (m.slices.get a).rewardBias.value)
     (hOB : ∀ (a : Fin 2) (i : Fin probeCfg.latentDim),
       numerical32 ((m.slices.get a).outcomeBias.get i).value = 0) :
-    let pred := (m.expectedPredictCosted z (v2OptionPolicy probeCfg opt z)).val
+    let pred := (m.expectedPredictCosted z (v2OptionPolicy probeCfg mask opt z)).val
     0 ≤ hitSign hit * numerical32 pred.reward.value ∧ ZeroLatentVec pred.discountedLatent := by
   let preds := (CostedWith.mapVector (fun sl => sl.predictCosted m.gamma z) m.slices).val
   have hPredGet : ∀ a : Fin 2, preds.get a = ((m.slices.get a).predictCosted m.gamma z).val := by
@@ -838,10 +845,10 @@ theorem smdpOptionModel_expectedPredict_signed (m : SmdpOptionModel probeCfg.lat
       ZeroLatentVec (preds.get a).discountedLatent := fun a => by
     rw [hPredGet a]
     exact smdpOptionSlice_predict_signed (m.slices.get a) m.gamma z hz hit (hRB a) (hOB a)
-  let pol := v2OptionPolicy probeCfg opt z
+  let pol := v2OptionPolicy probeCfg mask opt z
   let pSum := (policySumCosted pol).val
-  let idx : Fin 2 := ⟨opt.val % 2, Nat.mod_lt _ (by decide)⟩
-  have hRewWs := weightedScalar_oneHot opt z (fun a => (preds.get a).reward.value)
+  let idx : Fin 2 := v2OptionTargetAction probeCfg mask opt
+  have hRewWs := weightedScalar_oneHot mask opt z (fun a => (preds.get a).reward.value)
     (fun a => (preds.get a).reward.legal.1)
     (fun a => le_trans (valueScalar_abs_le (preds.get a).reward) (by norm_num))
   have hRewNar := b64_sign_pres_narrow hit _ hRewWs.1
@@ -855,22 +862,23 @@ theorem smdpOptionModel_expectedPredict_signed (m : SmdpOptionModel probeCfg.lat
     simp only [SmdpOptionModel.expectedPredictCosted, expectedOutcomeVecCosted,
       CostedWith.bind_val, CostedWith.op_val, CostedWith.attach_val, CostedWith.ofFn_val]
     rw [vec_get_ofFn]
-    have hLatWs := weightedScalar_oneHot opt z
+    have hLatWs := weightedScalar_oneHot mask opt z
       (fun a => ((preds.get a).discountedLatent.get i).value)
       (fun a => ((preds.get a).discountedLatent.get i).legal.1)
       (fun a => by rw [(hSl a).2 i, abs_zero]; norm_num)
     exact clampExpectedCoord_zero _ _ hLatWs.1 (hLatWs.2.trans ((hSl idx).2 i))
 
 theorem smdpOptionModel_expectedPredict_zero (m : SmdpOptionModel probeCfg.latentDim 2)
-    (opt : Fin probeCfg.optionCount) (z : LatentVec probeCfg.latentDim) (hz : ZeroLatentVec z)
+    (mask : ActionMask probeCfg.maxActions) (opt : Fin probeCfg.optionCount)
+    (z : LatentVec probeCfg.latentDim) (hz : ZeroLatentVec z)
     (hRB : ∀ a : Fin 2, numerical32 (m.slices.get a).rewardBias.value = 0)
     (hOB : ∀ (a : Fin 2) (i : Fin probeCfg.latentDim),
       numerical32 ((m.slices.get a).outcomeBias.get i).value = 0) :
-    let pred := (m.expectedPredictCosted z (v2OptionPolicy probeCfg opt z)).val
+    let pred := (m.expectedPredictCosted z (v2OptionPolicy probeCfg mask opt z)).val
     numerical32 pred.reward.value = 0 ∧ ZeroLatentVec pred.discountedLatent := by
-  have hP := smdpOptionModel_expectedPredict_signed m opt z hz true
+  have hP := smdpOptionModel_expectedPredict_signed m mask opt z hz true
     (fun a => by rw [hRB a, mul_zero]) hOB
-  have hN := smdpOptionModel_expectedPredict_signed m opt z hz false
+  have hN := smdpOptionModel_expectedPredict_signed m mask opt z hz false
     (fun a => by rw [hRB a, mul_zero]) hOB
   simp only [hitSign, ↓reduceIte, Bool.false_eq_true, one_mul, neg_one_mul] at hP hN
   exact ⟨le_antisymm (neg_nonneg.mp hN.1) hP.1, hP.2⟩

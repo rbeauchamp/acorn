@@ -5,8 +5,6 @@ public import AcornVerif.V2.AgentV2Core
 public import AcornVerif.V2.AgentV2Frame2
 public import AcornVerif.V2.AgentV2Frame2Float
 public import AcornVerif.Intent.Frame2Implementation
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Positivity
 
 @[expose] public section
 
@@ -74,7 +72,9 @@ private def ZeroLatentPlannerZero
     p.smdpOptions.get opt =
       SmdpOptionModel.initial probeCfg.latentDim 2 probeCfg.plannerConfig.gamma) ∧
   numerical32 p.stateValue.bias.value = 0 ∧
+  p.stateValueTrace = LinearTrace.zero probeCfg.latentDim ∧
   (∀ a : Fin 2, numerical32 (p.actionValues.get a).bias.value = 0) ∧
+  (∀ a : Fin 2, p.actionValueTraces.get a = LinearTrace.zero probeCfg.latentDim) ∧
   p.queries.PopulatedSatisfies (fun q => q.latent = probeZeroLatent ∧ q.action = a0)
 
 private def ZeroLatentPlannerSigned (p : SmdpPlannerState probeCfg.plannerConfig)
@@ -91,9 +91,10 @@ private def ZeroLatentPlannerSigned (p : SmdpPlannerState probeCfg.plannerConfig
   p.queries.PopulatedSatisfies (fun q => q.latent = probeZeroLatent ∧ q.action = a0)
 
 private theorem smdpDynaBackupStep_preserves_signed
+    (mask : ActionMask probeCfg.maxActions)
     (p : SmdpPlannerState probeCfg.plannerConfig) (a0 : Fin 2) (hit : Bool)
     (hInv : ZeroLatentPlannerSigned p a0 hit) :
-    ZeroLatentPlannerSigned (smdpDynaBackupStep p (v2OptionPolicy probeCfg)) a0 hit := by
+    ZeroLatentPlannerSigned (smdpDynaBackupStep p (v2OptionPolicy probeCfg mask)) a0 hit := by
   unfold smdpDynaBackupStep smdpDynaBackupStepCosted
   rw [CostedWith.dite_val]
   split_ifs with hPop
@@ -108,7 +109,7 @@ private theorem smdpDynaBackupStep_preserves_signed
       ((p.transitions.get pulled.2.1.action).predictCosted pulled.2.1.latent).val
     let primTarget := bellmanTarget probeCfg.plannerConfig.gamma primPred.reward
       (p.stateValue.evalCosted primPred.nextLatent).val
-    let optOut := (smdpOptionBackupCosted p (v2OptionPolicy probeCfg) pulled.2.1.latent).val
+    let optOut := (smdpOptionBackupCosted p (v2OptionPolicy probeCfg mask) pulled.2.1.latent).val
     let jointTarget := if optOut.2.2 then maxValueScalar primTarget optOut.1 else primTarget
     have hPrim := transitionSlice_predict_signed (p.transitions.get pulled.2.1.action)
       pulled.2.1.latent hZ0 hit (hActEq ▸ hTrB) (hActEq ▸ hTrRB)
@@ -139,16 +140,16 @@ private theorem smdpDynaBackupStep_preserves_signed
       let opt : Fin probeCfg.optionCount :=
         ⟨p.totalBackups.toNat % probeCfg.plannerConfig.model.optionCount, Nat.mod_lt _ hOptPos⟩
       have hPol : (CostedWith.op SmdpSite.expectedBootstrap
-          (v2OptionPolicy probeCfg opt pulled.2.1.latent)).val =
-          v2OptionPolicy probeCfg opt pulled.2.1.latent := CostedWith.op_val _ _
-      have hExp := smdpOptionModel_expectedPredict_signed (p.smdpOptions.get opt) opt
+          (v2OptionPolicy probeCfg mask opt pulled.2.1.latent)).val =
+          v2OptionPolicy probeCfg mask opt pulled.2.1.latent := CostedWith.op_val _ _
+      have hExp := smdpOptionModel_expectedPredict_signed (p.smdpOptions.get opt) mask opt
         pulled.2.1.latent hZ0 hit (fun a => (hOptS opt a).1) (fun a => (hOptS opt a).2)
       exact (congrArg (fun pol => 0 ≤ hitSign hit * numerical32
           (smdpBellmanTargetCosted p.stateValue
             ((p.smdpOptions.get opt).expectedPredictCosted pulled.2.1.latent pol).val).val.value)
           hPol).mpr (smdpBellmanTarget_sign_pres p.stateValue
         ((p.smdpOptions.get opt).expectedPredictCosted pulled.2.1.latent
-          (v2OptionPolicy probeCfg opt pulled.2.1.latent)).val
+          (v2OptionPolicy probeCfg mask opt pulled.2.1.latent)).val
         hit hExp.2 hExp.1 hV)
     have hJoint : 0 ≤ hitSign hit * numerical32 jointTarget.value := by
       dsimp only [jointTarget]
@@ -182,9 +183,10 @@ private theorem smdpDynaBackupStep_preserves_signed
   · simp only [CostedWith.op_val]; exact hInv
 
 private theorem runSmdpBackups_preserves_signed (budget : Nat)
+    (mask : ActionMask probeCfg.maxActions)
     (p : SmdpPlannerState probeCfg.plannerConfig) (a0 : Fin 2) (hit : Bool)
     (hInv : ZeroLatentPlannerSigned p a0 hit) :
-    ZeroLatentPlannerSigned (runSmdpBackups budget p (v2OptionPolicy probeCfg)).1 a0 hit := by
+    ZeroLatentPlannerSigned (runSmdpBackups budget p (v2OptionPolicy probeCfg mask)).1 a0 hit := by
   unfold runSmdpBackups runSmdpBackupsCosted
   rw [CostedWith.bind_val, CostedWith.range_val, CostedWith.foldl_val]
   have hFold : ∀ (steps : List Nat) (s : SmdpPlannerState probeCfg.plannerConfig) (done : Nat),
@@ -193,7 +195,7 @@ private theorem runSmdpBackups_preserves_signed (budget : Nat)
         (fun (acc : SmdpPlannerState probeCfg.plannerConfig × Nat) (_ : Nat) =>
           (CostedWith.dite (0 < acc.1.queries.populatedCount)
             (fun _ => do
-              let next ← smdpDynaBackupStepCosted acc.1 (v2OptionPolicy probeCfg)
+              let next ← smdpDynaBackupStepCosted acc.1 (v2OptionPolicy probeCfg mask)
               CostedWith.pure (next, acc.2 + 1))
             (fun _ => CostedWith.pure acc)).val) (s, done)).1 a0 hit := by
     intro steps
@@ -205,16 +207,16 @@ private theorem runSmdpBackups_preserves_signed (budget : Nat)
       by_cases hP : 0 < s.queries.populatedCount
       · have hStep : (CostedWith.dite (0 < s.queries.populatedCount)
             (fun _ => do
-              let next ← smdpDynaBackupStepCosted s (v2OptionPolicy probeCfg)
+              let next ← smdpDynaBackupStepCosted s (v2OptionPolicy probeCfg mask)
               CostedWith.pure (next, done + 1))
             (fun _ => CostedWith.pure (s, done))).val =
-          (smdpDynaBackupStep s (v2OptionPolicy probeCfg), done + 1) := by
+          (smdpDynaBackupStep s (v2OptionPolicy probeCfg mask), done + 1) := by
           rw [CostedWith.dite_val, dite_eq_left hP, CostedWith.bind_val, CostedWith.pure_val]; rfl
         rw [hStep]
-        exact ih _ _ (smdpDynaBackupStep_preserves_signed s a0 hit h)
+        exact ih _ _ (smdpDynaBackupStep_preserves_signed mask s a0 hit h)
       · have hStep : (CostedWith.dite (0 < s.queries.populatedCount)
             (fun _ => do
-              let next ← smdpDynaBackupStepCosted s (v2OptionPolicy probeCfg)
+              let next ← smdpDynaBackupStepCosted s (v2OptionPolicy probeCfg mask)
               CostedWith.pure (next, done + 1))
             (fun _ => CostedWith.pure (s, done))).val = (s, done) := by
           rw [CostedWith.dite_val, dite_eq_right hP, CostedWith.pure_val]
@@ -225,7 +227,7 @@ private theorem runSmdpBackups_preserves_signed (budget : Nat)
 private theorem zeroLatentPlannerZero_to_signed (p : SmdpPlannerState probeCfg.plannerConfig)
     (a0 : Fin 2) (hit : Bool) (hZ : ZeroLatentPlannerZero p a0) :
     ZeroLatentPlannerSigned p a0 hit := by
-  rcases hZ with ⟨hTr, hOpt, hV, hQ, hSat⟩
+  rcases hZ with ⟨hTr, hOpt, hV, _, hQ, _, hSat⟩
   refine ⟨fun i => ?_, ?_, fun opt a => ⟨?_, fun i => ?_⟩, ?_, ?_, hQ (otherFin2 a0), hSat⟩
   · rw [hTr a0, (TransitionSlice.initial_bias_eq probeCfg.latentDim).1]
     change numerical32 ((Vector.replicate probeCfg.latentDim zeroWeight).get i).value = 0
@@ -251,18 +253,31 @@ private theorem zeroLatentPlannerZero_to_signed (p : SmdpPlannerState probeCfg.p
   · rw [hQ a0, mul_zero]
 
 private theorem smdpDynaBackupStep_preserves_zero
+    (mask : ActionMask probeCfg.maxActions)
     (p : SmdpPlannerState probeCfg.plannerConfig) (a0 : Fin 2)
     (hZ : ZeroLatentPlannerZero p a0) :
-    ZeroLatentPlannerZero (smdpDynaBackupStep p (v2OptionPolicy probeCfg)) a0 := by
-  have hP := smdpDynaBackupStep_preserves_signed p a0 true
+    ZeroLatentPlannerZero (smdpDynaBackupStep p (v2OptionPolicy probeCfg mask)) a0 := by
+  have hP := smdpDynaBackupStep_preserves_signed mask p a0 true
     (zeroLatentPlannerZero_to_signed p a0 true hZ)
-  have hN := smdpDynaBackupStep_preserves_signed p a0 false
+  have hN := smdpDynaBackupStep_preserves_signed mask p a0 false
     (zeroLatentPlannerZero_to_signed p a0 false hZ)
-  have hTrEq : (smdpDynaBackupStep p (v2OptionPolicy probeCfg)).transitions = p.transitions := by
+  have hTrEq : (smdpDynaBackupStep p (v2OptionPolicy probeCfg mask)).transitions =
+      p.transitions := by
     unfold smdpDynaBackupStep smdpDynaBackupStepCosted
     rw [CostedWith.dite_val]
     split <;> simp [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
-  have hOptEq : (smdpDynaBackupStep p (v2OptionPolicy probeCfg)).smdpOptions = p.smdpOptions := by
+  have hOptEq : (smdpDynaBackupStep p (v2OptionPolicy probeCfg mask)).smdpOptions =
+      p.smdpOptions := by
+    unfold smdpDynaBackupStep smdpDynaBackupStepCosted
+    rw [CostedWith.dite_val]
+    split <;> simp [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
+  have hSVTrEq : (smdpDynaBackupStep p (v2OptionPolicy probeCfg mask)).stateValueTrace =
+      p.stateValueTrace := by
+    unfold smdpDynaBackupStep smdpDynaBackupStepCosted
+    rw [CostedWith.dite_val]
+    split <;> simp [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
+  have hAVTrEq : (smdpDynaBackupStep p (v2OptionPolicy probeCfg mask)).actionValueTraces =
+      p.actionValueTraces := by
     unfold smdpDynaBackupStep smdpDynaBackupStepCosted
     rw [CostedWith.dite_val]
     split <;> simp [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
@@ -270,15 +285,17 @@ private theorem smdpDynaBackupStep_preserves_zero
   have hQp := hP.2.2.2.2.1; have hQn := hN.2.2.2.2.1
   simp only [hitSign, ↓reduceIte, Bool.false_eq_true, one_mul, neg_one_mul] at hVp hVn hQp hQn
   refine ⟨fun a => hTrEq ▸ hZ.1 a, fun opt => hOptEq ▸ hZ.2.1 opt, by linarith,
-    fun a => ?_, hP.2.2.2.2.2.2⟩
+    hSVTrEq ▸ hZ.2.2.2.1, fun a => ?_, fun a => hAVTrEq ▸ hZ.2.2.2.2.2.1 a,
+    hP.2.2.2.2.2.2⟩
   rcases fin2_eq_or_eq_other a0 a with rfl | rfl
   · linarith
   · exact hP.2.2.2.2.2.1
 
 private theorem runSmdpBackups_preserves_zero (budget : Nat)
+    (mask : ActionMask probeCfg.maxActions)
     (p : SmdpPlannerState probeCfg.plannerConfig) (a0 : Fin 2)
     (hZ : ZeroLatentPlannerZero p a0) :
-    ZeroLatentPlannerZero (runSmdpBackups budget p (v2OptionPolicy probeCfg)).1 a0 := by
+    ZeroLatentPlannerZero (runSmdpBackups budget p (v2OptionPolicy probeCfg mask)).1 a0 := by
   unfold runSmdpBackups runSmdpBackupsCosted
   rw [CostedWith.bind_val, CostedWith.range_val, CostedWith.foldl_val]
   have hFold : ∀ (steps : List Nat) (s : SmdpPlannerState probeCfg.plannerConfig) (done : Nat),
@@ -287,7 +304,7 @@ private theorem runSmdpBackups_preserves_zero (budget : Nat)
         (fun (acc : SmdpPlannerState probeCfg.plannerConfig × Nat) (_ : Nat) =>
           (CostedWith.dite (0 < acc.1.queries.populatedCount)
             (fun _ => do
-              let next ← smdpDynaBackupStepCosted acc.1 (v2OptionPolicy probeCfg)
+              let next ← smdpDynaBackupStepCosted acc.1 (v2OptionPolicy probeCfg mask)
               CostedWith.pure (next, acc.2 + 1))
             (fun _ => CostedWith.pure acc)).val) (s, done)).1 a0 := by
     intro steps
@@ -299,16 +316,16 @@ private theorem runSmdpBackups_preserves_zero (budget : Nat)
       by_cases hP : 0 < s.queries.populatedCount
       · have hStep : (CostedWith.dite (0 < s.queries.populatedCount)
             (fun _ => do
-              let next ← smdpDynaBackupStepCosted s (v2OptionPolicy probeCfg)
+              let next ← smdpDynaBackupStepCosted s (v2OptionPolicy probeCfg mask)
               CostedWith.pure (next, done + 1))
             (fun _ => CostedWith.pure (s, done))).val =
-          (smdpDynaBackupStep s (v2OptionPolicy probeCfg), done + 1) := by
+          (smdpDynaBackupStep s (v2OptionPolicy probeCfg mask), done + 1) := by
           rw [CostedWith.dite_val, dite_eq_left hP, CostedWith.bind_val, CostedWith.pure_val]; rfl
         rw [hStep]
-        exact ih _ _ (smdpDynaBackupStep_preserves_zero s a0 h)
+        exact ih _ _ (smdpDynaBackupStep_preserves_zero mask s a0 h)
       · have hStep : (CostedWith.dite (0 < s.queries.populatedCount)
             (fun _ => do
-              let next ← smdpDynaBackupStepCosted s (v2OptionPolicy probeCfg)
+              let next ← smdpDynaBackupStepCosted s (v2OptionPolicy probeCfg mask)
               CostedWith.pure (next, done + 1))
             (fun _ => CostedWith.pure (s, done))).val = (s, done) := by
           rw [CostedWith.dite_val, dite_eq_right hP, CostedWith.pure_val]
@@ -329,13 +346,207 @@ private theorem probeReward_val (hit : Bool) :
     refine ⟨hEq, ?_⟩
     rw [hEq]; exact binary32_one_numerical
 
+private theorem safeUpdateWeight64_zero_of_zeroErr (stepSize : UnitProb)
+    (err64 : Binary64) (tr : ModelTrace) (hEF : err64.Finite)
+    (hE0 : numerical64 err64 = 0) :
+    numerical32 (safeUpdateWeight64 stepSize err64 zeroWeight tr).value = 0 := by
+  unfold safeUpdateWeight64
+  split
+  · exact binary32_zero_numerical
+  · rw [updateWeight64_eq]
+    have hM1 := b64_mul_zero_r _ err64
+      (Conversion.widen_finite _ stepSize.legal.1) hEF hE0
+    have hM2 := b64_mul_zero_l _ (Conversion.widen tr.value)
+      hM1.1 (Conversion.widen_finite _ tr.legal.1) hM1.2
+    have hA := b64_add_zero_l (Conversion.widen zeroWeight.value) _
+      (by decide) hM2.1 (by decide) (by rw [hM2.2, abs_zero]; norm_num)
+    have hN := narrow_zero_of_num64 _ hA.1 (hA.2.trans hM2.2)
+    rcases weightRange_bounds with ⟨hWL, hWU⟩
+    exact project_zero_of_num weightRange (by linarith) (by linarith) _ hN.1 hN.2
+
+private theorem b64_mul_right_nonneg_sign (hit : Bool) (x c : Binary64)
+    (hx : x.Finite) (hc : c.Finite) (hc0 : 0 ≤ numerical64 c)
+    (hB : |numerical64 x * numerical64 c| ≤ 1000) (hSx : 0 ≤ hitSign hit * numerical64 x) :
+    (x.mul c).Finite ∧ 0 ≤ hitSign hit * numerical64 (x.mul c) := by
+  have hF := (binary64_mul_finite_error x c hx hc (le_trans hB (by norm_num))).1
+  have hR := binary64_mul_roundNearestEven x c hx hc hF
+  rw [← Rat.cast_mul] at hR
+  refine ⟨hF, ?_⟩
+  cases hit
+  · simp only [hitSign, Bool.false_eq_true, ↓reduceIte, neg_one_mul] at hSx ⊢
+    have hM := roundNearestEven_mono Format.binary64
+      ((Rat.cast_le (K := ℝ)).mpr (mul_nonpos_of_nonpos_of_nonneg (neg_nonneg.mp hSx) hc0))
+    rw [← hR, Rat.cast_zero, roundNearestEven_zero] at hM
+    exact neg_nonneg.mpr ((Rat.cast_nonpos (K := ℝ)).mp hM)
+  · simp only [hitSign, ↓reduceIte, one_mul] at hSx ⊢
+    have hM := roundNearestEven_mono Format.binary64
+      ((Rat.cast_le (K := ℝ)).mpr (mul_nonneg hSx hc0))
+    rw [← hR, Rat.cast_zero, roundNearestEven_zero] at hM
+    exact (Rat.cast_nonneg (K := ℝ)).mp hM
+
+private theorem safeUpdateWeight64_from_zero_nonneg_trace (hit : Bool) (err64 : Binary64)
+    (b : ModelWeight) (tr : ModelTrace) (hEF : err64.Finite) (hEB : |numerical64 err64| ≤ 128)
+    (hES : 0 ≤ hitSign hit * numerical64 err64) (hB0 : numerical32 b.value = 0)
+    (hTr0 : 0 ≤ numerical32 tr.value) (hTr1 : numerical32 tr.value ≤ 1) :
+    0 ≤ hitSign hit * numerical32 (safeUpdateWeight64 defaultPlannerStepSize err64 b tr).value := by
+  unfold safeUpdateWeight64
+  split
+  · rw [hB0, mul_zero]
+  · rw [updateWeight64_eq]
+    have hSt := defaultPlannerStepSize_bounds
+    have hWS := Conversion.widen_finite defaultPlannerStepSize.value
+      defaultPlannerStepSize.legal.1
+    have hWSN := numerical_widen_exact defaultPlannerStepSize.value
+      defaultPlannerStepSize.legal.1
+    have hMulB : |numerical64 (Conversion.widen defaultPlannerStepSize.value) *
+        numerical64 err64| ≤ 100 := by
+      rw [hWSN, abs_mul, abs_of_pos hSt.1]
+      exact le_trans (mul_le_mul hSt.2 hEB (abs_nonneg _) (by norm_num)) (by norm_num)
+    have hM1 := b64_mul_nonneg_sign_pres hit _ err64 hWS hEF
+      (by rw [hWSN]; exact le_of_lt hSt.1) (le_trans hMulB (by norm_num)) hES
+    have hM1Err := binary64_mul_finite_error _ err64 hWS hEF (le_trans hMulB (by norm_num))
+    have hM1Abs : |numerical64 ((Conversion.widen defaultPlannerStepSize.value).mul err64)| ≤
+        110 := by
+      have hTri := abs_sub_abs_le_abs_sub
+        (numerical64 ((Conversion.widen defaultPlannerStepSize.value).mul err64))
+        (numerical64 (Conversion.widen defaultPlannerStepSize.value) * numerical64 err64)
+      linarith [hM1Err.2, hMulB]
+    have hWTr := Conversion.widen_finite tr.value tr.legal.1
+    have hWTrN := numerical_widen_exact tr.value tr.legal.1
+    have hM2B : |numerical64 ((Conversion.widen defaultPlannerStepSize.value).mul err64) *
+        numerical64 (Conversion.widen tr.value)| ≤ 110 := by
+      rw [hWTrN, abs_mul, abs_of_nonneg hTr0]
+      simpa only [mul_one] using mul_le_mul hM1Abs hTr1 hTr0 (by norm_num)
+    have hM2 := b64_mul_right_nonneg_sign hit _ _ hM1.1 hWTr (by rw [hWTrN]; exact hTr0)
+      (le_trans hM2B (by norm_num)) hM1.2
+    have hM2Err := binary64_mul_finite_error _ _ hM1.1 hWTr (le_trans hM2B (by norm_num))
+    have hM2Abs : |numerical64 (((Conversion.widen defaultPlannerStepSize.value).mul err64).mul
+        (Conversion.widen tr.value))| ≤ 120 := by
+      have hTri := abs_sub_abs_le_abs_sub
+        (numerical64 (((Conversion.widen defaultPlannerStepSize.value).mul err64).mul
+          (Conversion.widen tr.value)))
+        (numerical64 ((Conversion.widen defaultPlannerStepSize.value).mul err64) *
+          numerical64 (Conversion.widen tr.value))
+      linarith [hM2Err.2, hM2B]
+    have hWB := Conversion.widen_finite b.value b.legal.1
+    have hWB0 : numerical64 (Conversion.widen b.value) = 0 := by
+      rw [numerical_widen_exact _ b.legal.1, hB0]
+    have hA := b64_add_zero_l _ _ hWB hM2.1 hWB0 (le_trans hM2Abs (by norm_num))
+    have hNar := b64_sign_pres_narrow hit _ hA.1
+      (by rw [hA.2]; exact le_trans hM2Abs (by norm_num)) (by rw [hA.2]; exact hM2.2)
+    rcases weightRange_bounds with ⟨hWL, hWU⟩
+    exact project_sign_pres weightRange (by linarith) (by linarith) hit _ hNar.1 hNar.2
+
+private theorem unitProb_num_bounds (u : UnitProb) :
+    0 ≤ numerical32 u.value ∧ numerical32 u.value ≤ 1 := by
+  have hZ : Binary32.zero.Finite := by decide
+  have hO : Binary32.one.Finite := binary32_one_finite
+  have hLo := (numerical32_order .zero u.value hZ u.legal.1).mpr u.legal.2.1
+  have hHi := (numerical32_order u.value .one u.legal.1 hO).mpr u.legal.2.2
+  rw [binary32_zero_numerical] at hLo
+  rw [binary32_one_numerical] at hHi
+  exact ⟨hLo, hHi⟩
+
+private theorem updateStateTraceEntry_zero_one_bounds (gamma : StrictDiscount)
+    (tc rho : UnitProb) :
+    let tr := updateStateTraceEntry gamma tc rho zeroTrace oneLatent
+    0 ≤ numerical32 tr.value ∧ numerical32 tr.value ≤ 1 := by
+  intro tr; dsimp only [tr]; unfold updateStateTraceEntry
+  split
+  · have hGB := strictDiscount_bounds gamma
+    have hTCB := unitProb_num_bounds tc
+    have hRhoB := unitProb_num_bounds rho
+    have hWG := Conversion.widen_finite gamma.value gamma.legal.1
+    have hWGN := numerical_widen_exact gamma.value gamma.legal.1
+    have hWTC := Conversion.widen_finite tc.value tc.legal.1
+    have hWTCN := numerical_widen_exact tc.value tc.legal.1
+    have hDecB : |numerical64 (Conversion.widen gamma.value) *
+        numerical64 (Conversion.widen tc.value)| ≤ 1 := by
+      rw [hWGN, hWTCN, abs_mul, abs_of_nonneg hGB.1, abs_of_nonneg hTCB.1]
+      simpa only [mul_one] using mul_le_mul hGB.2 hTCB.2 hTCB.1 zero_le_one
+    have hDecF := (binary64_mul_finite_error _ _ hWG hWTC (le_trans hDecB (by norm_num))).1
+    have hZ0 := b64_mul_zero_r _ (Conversion.widen zeroTrace.value) hDecF (by decide) (by decide)
+    have hWR := Conversion.widen_finite rho.value rho.legal.1
+    have hWRN := numerical_widen_exact rho.value rho.legal.1
+    have hW1 : Conversion.widen oneLatent.value = binary64One := by decide
+    rw [hW1]
+    have hCurF := (binary64_mul_finite_error _ binary64One hWR b64_one_fin
+      (by rw [hWRN, b64_one_num, mul_one, abs_of_nonneg hRhoB.1]; linarith [hRhoB.2])).1
+    have hCurR := binary64_mul_roundNearestEven _ binary64One hWR b64_one_fin hCurF
+    rw [b64_one_num, Rat.cast_one, mul_one, roundNearestEven_exact64 _ hWR] at hCurR
+    have hCurN : numerical64 ((Conversion.widen rho.value).mul binary64One) =
+        numerical32 rho.value :=
+      (by exact_mod_cast hCurR : numerical64 _ = numerical64 _).trans hWRN
+    have hAdd := b64_add_zero_l _ _ hZ0.1 hCurF hZ0.2
+      (by rw [hCurN, abs_of_nonneg hRhoB.1]; linarith [hRhoB.2])
+    have hNarF := narrow_finite_of_abs_le _ hAdd.1
+      (by rw [hAdd.2, hCurN, abs_of_nonneg hRhoB.1]; linarith [hRhoB.2])
+    have hNarR := narrow_roundNearestEven _ hAdd.1 hNarF
+    rw [hAdd.2, hCurN, roundNearestEven_exact32 rho.value rho.legal.1] at hNarR
+    have hNarN : numerical32 (Conversion.narrow _) = numerical32 rho.value :=
+      Rat.cast_inj.mp hNarR
+    rcases rewardRange_bounds with ⟨hTL, hTU⟩
+    have hC : traceRange.Contains (Conversion.narrow _) :=
+      ⟨hNarF,
+        (numerical32_order _ _ traceRange.lowerFinite hNarF).mp
+          (by rw [show traceRange.lower = rewardRange.lower from rfl, hTL, hNarN]
+              linarith [hRhoB.1]),
+        (numerical32_order _ _ hNarF traceRange.upperFinite).mp
+          (by rw [show traceRange.upper = rewardRange.upper from rfl, hTU, hNarN]
+              linarith [hRhoB.2])⟩
+    rw [project_eq_of_contains traceRange _ hC, hNarN]
+    exact hRhoB
+  · rw [show zeroTrace.value = Binary32.zero from rfl, binary32_zero_numerical]
+    exact ⟨le_rfl, zero_le_one⟩
+
+private theorem updateActionTraceEntry_zero_one (gamma : StrictDiscount) (tc : UnitProb) :
+    updateActionTraceEntry gamma tc zeroTrace oneLatent true = ⟨Binary32.one, by decide⟩ ∧
+    (updateActionTraceEntry gamma tc zeroTrace oneLatent false).value.magnitudeEq 0 = true := by
+  have hGB := strictDiscount_bounds gamma
+  have hTCB := unitProb_num_bounds tc
+  have hWG := Conversion.widen_finite gamma.value gamma.legal.1
+  have hWGN := numerical_widen_exact gamma.value gamma.legal.1
+  have hWTC := Conversion.widen_finite tc.value tc.legal.1
+  have hWTCN := numerical_widen_exact tc.value tc.legal.1
+  have hDecB : |numerical64 (Conversion.widen gamma.value) *
+      numerical64 (Conversion.widen tc.value)| ≤ 1 := by
+    rw [hWGN, hWTCN, abs_mul, abs_of_nonneg hGB.1, abs_of_nonneg hTCB.1]
+    simpa only [mul_one] using mul_le_mul hGB.2 hTCB.2 hTCB.1 zero_le_one
+  have hDecF := (binary64_mul_finite_error _ _ hWG hWTC (le_trans hDecB (by norm_num))).1
+  have hZ0 := b64_mul_zero_r _ (Conversion.widen zeroTrace.value) hDecF (by decide) (by decide)
+  constructor
+  · unfold updateActionTraceEntry; simp only [↓reduceIte]; split
+    · have hW1 : Conversion.widen oneLatent.value = binary64One := by decide
+      rw [hW1]
+      have hAdd := b64_add_zero_l _ binary64One hZ0.1 b64_one_fin hZ0.2
+        (by rw [b64_one_num]; norm_num)
+      have hNar := narrow_finite_of_abs_le _ hAdd.1 (by rw [hAdd.2, b64_one_num]; norm_num)
+      have hNarR := narrow_roundNearestEven _ hAdd.1 hNar
+      rw [hAdd.2, b64_one_num, Rat.cast_one, roundNearestEven_binary32_one] at hNarR
+      have hNarEq : Conversion.narrow _ = Binary32.one :=
+        b32_eq_one_of_num _ hNar (by exact_mod_cast hNarR)
+      rw [hNarEq]; decide
+    · decide
+  · unfold updateActionTraceEntry; simp only [Bool.false_eq_true, ↓reduceIte]; split
+    · have hNar := narrow_zero_of_num64 _ hZ0.1 hZ0.2
+      have hTR : numerical32 traceRange.lower = -64 ∧ numerical32 traceRange.upper = 64 :=
+        rewardRange_bounds
+      have hP0 := project_zero_of_num traceRange (by linarith [hTR.1]) (by linarith [hTR.2]) _
+        hNar.1 hNar.2
+      have hFin := (Bounded32.project traceRange
+        (Conversion.narrow (((Conversion.widen gamma.value).mul
+          (Conversion.widen tc.value)).mul (Conversion.widen zeroTrace.value)))).legal.1
+      rcases b32_eq_zero_or_negZero _ hFin hP0 with hEq | hEq <;> rw [hEq] <;> decide
+    · decide
+
 private theorem smdpOptionModel_update_initial_signed
+    (mask : ActionMask probeCfg.maxActions)
     (opt : Fin probeCfg.optionCount) (a0 : Fin 2) (hit : Bool) (piProb muProb : UnitProb) :
     let m0 := SmdpOptionModel.initial probeCfg.latentDim 2 probeCfg.plannerConfig.gamma
     let rew := Bounded32.project rewardRange (if hit then Binary32.one else Binary32.one.negate)
     let m1 := (m0.updateCosted probeCfg.plannerTraceMode probeCfg.plannerLambda
       probeCfg.plannerStepSize piProb muProb defaultOptionTermProb
-      (v2OptionPolicy probeCfg opt probeZeroLatent) probeZeroLatent probeZeroLatent a0 rew).val
+      (v2OptionPolicy probeCfg mask opt probeZeroLatent) probeZeroLatent probeZeroLatent a0 rew).val
     ∀ a : Fin 2,
       0 ≤ hitSign hit * numerical32 (m1.slices.get a).rewardBias.value ∧
       ∀ i : Fin probeCfg.latentDim,
@@ -352,17 +563,19 @@ private theorem smdpOptionModel_update_initial_signed
     rw [vec_get_replicate]
     change numerical32 ((Vector.replicate probeCfg.latentDim zeroWeight).get i).value = 0
     rw [vec_get_replicate]; exact binary32_zero_numerical
-  let curPred := (m0.predictCosted probeZeroLatent a0).val
-  let expPred :=
-    (m0.expectedPredictCosted probeZeroLatent (v2OptionPolicy probeCfg opt probeZeroLatent)).val
-  have hCurEq : curPred = ((m0.slices.get a0).predictCosted m0.gamma probeZeroLatent).val := by
-    simp [curPred, SmdpOptionModel.predictCosted]
+  let curPredWithJac := ((m0.slices.get a0).predictWithJacCosted m0.gamma probeZeroLatent).val
+  let curPred := curPredWithJac.pred
+  let expPred := (m0.expectedPredictCosted probeZeroLatent
+    (v2OptionPolicy probeCfg mask opt probeZeroLatent)).val
+  have hCurEq : curPred = ((m0.slices.get a0).predictCosted m0.gamma probeZeroLatent).val :=
+    (m0.slices.get a0).predictWithJacCosted_pred_eq m0.gamma probeZeroLatent
   have hPrev : numerical32 curPred.reward.value = 0 ∧ ZeroLatentVec curPred.discountedLatent := by
     rw [hCurEq]
     exact smdpOptionSlice_predict_zero (m0.slices.get a0) m0.gamma probeZeroLatent
       probeZeroLatent_zero (hM0RB a0) (hM0OB a0)
   have hNext : numerical32 expPred.reward.value = 0 ∧ ZeroLatentVec expPred.discountedLatent :=
-    smdpOptionModel_expectedPredict_zero m0 opt probeZeroLatent probeZeroLatent_zero hM0RB hM0OB
+    smdpOptionModel_expectedPredict_zero m0 mask opt probeZeroLatent probeZeroLatent_zero
+      hM0RB hM0OB
   have hRew := probeReward_val hit
   have hContF :
       (binary64One.sub (Conversion.widen defaultOptionTermProb.value)).Finite := by decide
@@ -418,9 +631,13 @@ private theorem smdpOptionModel_update_initial_signed
     rw [hTgt.2, hT2.2, hPL0, Rat.cast_zero, sub_zero, roundNearestEven_zero] at hSubR
     exact ⟨hSubF, by exact_mod_cast hSubR⟩
   set tc := offPolicyTraceWeight probeCfg.plannerTraceMode probeCfg.plannerLambda piProb muProb
+  let outJacs := (CostedWith.mapVector
+    (fun j : OptionDiscount curPred.gammaTau.toStrictDiscount =>
+      CostedWith.op SmdpSite.smdpTarget j.toUnitProb)
+    curPredWithJac.outcomeJacs).val
   have hSliceEq : m1.slices.get a = ((m0.slices.get a).applyTdCosted m0.gamma
       probeCfg.plannerStepSize tc defaultOptionTermProb probeZeroLatent
-      (a.val == a0.val) dRew64 dGt64 dLat64).val := by
+      (a.val == a0.val) curPredWithJac.gammaTauJac.toUnitProb outJacs dRew64 dGt64 dLat64).val := by
     simp only [m1, SmdpOptionModel.updateCosted, CostedWith.bind_val, CostedWith.ofFn_val,
       CostedWith.mapFinIdx_val, CostedWith.op_val, vec_get_mapFinIdx]
     rfl
@@ -475,103 +692,84 @@ private theorem smdpOptionModel_update_initial_signed
       change 0 ≤ hitSign hit * numerical32 Binary32.zero
       rw [binary32_zero_numerical, mul_zero]
     · have hB := hActBias.1 hEq; rw [hEq] at hB
-      rw [hB]; unfold safeUpdateWeight64
-      have hM1 : Binary32.one.magnitudeEq 0 = false := by decide
-      simp only [hM1, Bool.false_eq_true, ↓reduceIte]
-      rw [updateWeight64_eq]
-      have hW1 : Conversion.widen Binary32.one = binary64One := by decide
-      rw [hW1]
-      have hSt := defaultPlannerStepSize_bounds
-      have hWS := Conversion.widen_finite defaultPlannerStepSize.value
-        defaultPlannerStepSize.legal.1
-      have hWSN := numerical_widen_exact defaultPlannerStepSize.value
-        defaultPlannerStepSize.legal.1
-      have hM1B := b64_mul_nonneg_sign_pres hit _ dRew64 hWS hDeltaRew.1 (by rw [hWSN]; linarith)
-        (by rw [hWSN, hDeltaRew.2, abs_mul, abs_of_pos hSt.1]
-            cases hit <;> simp [hitSign] <;> linarith)
+      rw [hB]
+      exact safeUpdateWeight64_from_zero_nonneg_trace hit dRew64 zeroWeight
+        ⟨Binary32.one, by decide⟩ hDeltaRew.1
         (by rw [hDeltaRew.2]; cases hit <;> simp [hitSign])
-      have hM1Err := binary64_mul_finite_error _ dRew64 hWS hDeltaRew.1
-        (by rw [hWSN, hDeltaRew.2, abs_mul, abs_of_pos hSt.1]
-            cases hit <;> simp [hitSign] <;> linarith)
-      have hM1Abs : |numerical64 ((Conversion.widen defaultPlannerStepSize.value).mul dRew64)| ≤
-          10 := by
-        have hProdB : |numerical64 (Conversion.widen defaultPlannerStepSize.value) *
-            numerical64 dRew64| ≤ 1 := by
-          rw [hWSN, hDeltaRew.2, abs_mul, abs_of_pos hSt.1]
-          cases hit <;> simp [hitSign] <;> linarith
-        have hTri := abs_sub_abs_le_abs_sub
-          (numerical64 ((Conversion.widen defaultPlannerStepSize.value).mul dRew64))
-          (numerical64 (Conversion.widen defaultPlannerStepSize.value) * numerical64 dRew64)
-        linarith [hM1Err.2]
-      have hMulOne := binary64_mul_finite_error _ binary64One hM1B.1 b64_one_fin
-        (by rw [b64_one_num, mul_one]; linarith)
-      have hMulOneR := binary64_mul_roundNearestEven _ binary64One hM1B.1 b64_one_fin hMulOne.1
-      rw [b64_one_num, Rat.cast_one, mul_one, roundNearestEven_exact64 _ hM1B.1] at hMulOneR
-      have hMulOneN : numerical64
-          (((Conversion.widen defaultPlannerStepSize.value).mul dRew64).mul binary64One) =
-          numerical64 ((Conversion.widen defaultPlannerStepSize.value).mul dRew64) := by
-        exact_mod_cast hMulOneR
-      have hAdd := b64_add_zero_l (Conversion.widen zeroWeight.value) _ (by decide) hMulOne.1
-        (by decide) (by rw [hMulOneN]; linarith)
-      have hNar := b64_sign_pres_narrow hit _ hAdd.1 (by rw [hAdd.2, hMulOneN]; linarith)
-        (by rw [hAdd.2, hMulOneN]; exact hM1B.2)
-      rcases weightRange_bounds with ⟨hWL, hWU⟩
-      exact project_sign_pres weightRange (by linarith) (by linarith) hit _ hNar.1 hNar.2
+        (by rw [hDeltaRew.2]; cases hit <;> simp [hitSign])
+        binary32_zero_numerical
+        (by rw [binary32_one_numerical]; norm_num)
+        (by rw [binary32_one_numerical])
   · rw [vec_get_ofFn, vec_get_replicate]
-    cases hEq : (a.val == a0.val)
-    · unfold safeUpdateWeight64
-      have hB := hActBias.2 hEq; rw [hEq] at hB
-      rw [hB]; simp only [↓reduceIte]
-      exact binary32_zero_numerical
-    · have hB := hActBias.1 hEq; rw [hEq] at hB
-      rw [hB]; unfold safeUpdateWeight64
-      have hM1 : Binary32.one.magnitudeEq 0 = false := by decide
-      simp only [hM1, Bool.false_eq_true, ↓reduceIte]
-      rw [updateWeight64_eq]
-      have hDL := hDeltaLat i
-      have hM1 := b64_mul_zero_r _ (dLat64.get i)
-        (Conversion.widen_finite _ probeCfg.plannerStepSize.legal.1) hDL.1 hDL.2
-      have hM2 := b64_mul_zero_l
-        ((Conversion.widen probeCfg.plannerStepSize.value).mul (dLat64.get i))
-        (Conversion.widen Binary32.one) hM1.1 (by decide) hM1.2
-      have hA := b64_add_zero_l (Conversion.widen zeroWeight.value)
-        (((Conversion.widen probeCfg.plannerStepSize.value).mul (dLat64.get i)).mul
-          (Conversion.widen Binary32.one))
-        (by decide) hM2.1 (by decide) (by rw [hM2.2, abs_zero]; norm_num)
-      have hN := narrow_zero_of_num64 _ hA.1 (hA.2.trans hM2.2)
-      rcases weightRange_bounds with ⟨hWL, hWU⟩
-      exact project_zero_of_num weightRange (by linarith) (by linarith) _ hN.1 hN.2
+    exact safeUpdateWeight64_zero_of_zeroErr probeCfg.plannerStepSize (dLat64.get i) _
+      (hDeltaLat i).1 (hDeltaLat i).2
 
-private theorem smdpLearnAndPlan_step1_signed (p : SmdpPlannerState probeCfg.plannerConfig)
+private theorem updateRealStateValue_bias {d : Nat} (gamma : StrictDiscount)
+    (stepSize traceCoeff rho : UnitProb) (head : LinearHead d) (trace : LinearTrace d)
+    (prevLatent : LatentVec d) (target : ValueScalar) :
+    (updateRealStateValueCosted gamma stepSize traceCoeff rho head trace prevLatent
+      target).val.1.bias =
+      safeUpdateWeight64 stepSize
+        ((Conversion.widen target.value).sub
+          (Conversion.widen (head.evalCosted prevLatent).val.value))
+        head.bias
+        (updateStateTraceEntry gamma traceCoeff rho trace.bias oneLatent) := by
+  simp only [updateRealStateValueCosted, updateSliceScalarHeadCosted,
+    CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.ofFn_val,
+    CostedWith.op_val, CostedWith.pure_val]
+
+private theorem updateRealActionValues_get_bias {d actionCount : Nat} (gamma : StrictDiscount)
+    (stepSize traceCoeff : UnitProb) (heads : Vector (LinearHead d) actionCount)
+    (traces : Vector (LinearTrace d) actionCount) (prevLatent : LatentVec d)
+    (action : Fin actionCount) (target : ValueScalar) (a : Fin actionCount) :
+    ((updateRealActionValuesCosted gamma stepSize traceCoeff heads traces prevLatent action
+      target).val.1.get a).bias =
+      safeUpdateWeight64 stepSize
+        ((Conversion.widen target.value).sub
+          (Conversion.widen ((heads.get action).evalCosted prevLatent).val.value))
+        (heads.get a).bias
+        (updateActionTraceEntry gamma traceCoeff (traces.get a).bias oneLatent
+          (a.val == action.val)) := by
+  unfold updateRealActionValuesCosted
+  simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.mapFinIdx_val,
+    CostedWith.mapVector_val, CostedWith.op_val, CostedWith.pure_val]
+  rw [vec_get_map, vec_get_mapFinIdx]
+  simp only [updateRealActionSliceCosted, updateSliceScalarHeadCosted,
+    CostedWith.bind_val, CostedWith.ofFn_val, CostedWith.op_val, CostedWith.pure_val]
+
+private theorem smdpLearnAndPlan_step1_signed (mask : ActionMask probeCfg.maxActions)
+    (p : SmdpPlannerState probeCfg.plannerConfig)
     (a0 : Fin 2) (hit : Bool) (hZ : ZeroLatentPlannerZero p a0)
-    (behaviorProb : UnitProb) (optionTargetProbs : Vector UnitProb probeCfg.optionCount)
+    (behaviorProb targetProb : UnitProb)
+    (optionTargetProbs : Vector UnitProb probeCfg.optionCount)
     (gvfTargetProbs : Vector UnitProb probeCfg.gvfCount)
     (extCum : Vector LatentScalar probeCfg.gvfCount)
     (trEv : TrackEvent probeCfg.optionCount) :
-    let inp : SmdpTransitionInput probeCfg.modelConfig :=
+    let inp : SmdpTransitionInput probeCfg.plannerConfig.model :=
       { prevLatent := probeZeroLatent
         action := a0
         reward := Bounded32.project rewardRange (if hit then Binary32.one else Binary32.one.negate)
         nextLatent := probeZeroLatent
         behaviorProb := behaviorProb
+        targetProb := targetProb
         optionTargetProbs := optionTargetProbs
         optionTermProbs := v2OptionTermProbs probeCfg
-        optionNextPolicies := v2OptionNextPolicies probeCfg probeZeroLatent
+        optionNextPolicies := v2OptionNextPolicies probeCfg mask probeZeroLatent
         gvfTargetProbs := gvfTargetProbs
         externalCumulants := extCum
         trackEvent := trEv }
-    ZeroLatentPlannerSigned (smdpLearnAndPlan p (v2OptionPolicy probeCfg) inp).1 a0 hit := by
+    ZeroLatentPlannerSigned (smdpLearnAndPlan p (v2OptionPolicy probeCfg mask) inp).1 a0 hit := by
   intro inp
   unfold smdpLearnAndPlan smdpLearnAndPlanCosted
   simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
-  apply runSmdpBackups_preserves_signed probeCfg.plannerConfig.planBudget _ a0 hit
+  apply runSmdpBackups_preserves_signed probeCfg.plannerConfig.planBudget mask _ a0 hit
   generalize hLearned : (smdpModelLearnCosted p inp).val = learned
   let vNextReal := (learned.stateValue.evalCosted inp.nextLatent).val
   let realTarget := bellmanTarget probeCfg.plannerConfig.gamma inp.reward vNextReal
-  let updatedQ := ((learned.actionValues.get inp.action).updateCosted
-    probeCfg.plannerConfig.planStepSize inp.prevLatent realTarget).val
-  let updatedV := (learned.stateValue.updateCosted
-    probeCfg.plannerConfig.planStepSize inp.prevLatent realTarget).val
+  let realRho := realTransitionWeight probeCfg.plannerConfig.model.traceMode
+    inp.targetProb inp.behaviorProb
+  let realTraceCoeff := offPolicyTraceWeight probeCfg.plannerConfig.model.traceMode
+    probeCfg.plannerConfig.model.lambda inp.targetProb inp.behaviorProb
   have hLearnedTr : learned.transitions.get a0 =
       ((TransitionSlice.initial probeCfg.latentDim).updateCosted probeCfg.plannerStepSize
         probeZeroLatent probeZeroLatent inp.reward).val := by
@@ -653,7 +851,7 @@ private theorem smdpLearnAndPlan_step1_signed (p : SmdpPlannerState probeCfg.pla
         ((SmdpOptionModel.initial probeCfg.latentDim 2 probeCfg.plannerConfig.gamma).updateCosted
           probeCfg.plannerTraceMode probeCfg.plannerLambda probeCfg.plannerStepSize
           (optionTargetProbs.get opt) behaviorProb defaultOptionTermProb
-          (v2OptionPolicy probeCfg opt probeZeroLatent) probeZeroLatent probeZeroLatent a0
+          (v2OptionPolicy probeCfg mask opt probeZeroLatent) probeZeroLatent probeZeroLatent a0
           inp.reward).val := by
       rw [← hLearned]
       simp only [smdpModelLearnCosted, CostedWith.bind_val,
@@ -674,20 +872,28 @@ private theorem smdpLearnAndPlan_step1_signed (p : SmdpPlannerState probeCfg.pla
         hZ.2.1 opt
       have hTp : (v2OptionTermProbs probeCfg).get opt = defaultOptionTermProb :=
         vec_get_replicate _ opt
-      have hNp : (v2OptionNextPolicies probeCfg probeZeroLatent).get opt =
-          v2OptionPolicy probeCfg opt probeZeroLatent := vec_get_ofFn _ opt
+      have hNp : (v2OptionNextPolicies probeCfg mask probeZeroLatent).get opt =
+          v2OptionPolicy probeCfg mask opt probeZeroLatent := vec_get_ofFn _ opt
       change ((p.smdpOptions.get opt).updateCosted _ _ _ _ _
         ((v2OptionTermProbs probeCfg).get opt)
-        ((v2OptionNextPolicies probeCfg probeZeroLatent).get opt) _ _ _ _).val = _
+        ((v2OptionNextPolicies probeCfg mask probeZeroLatent).get opt) _ _ _ _).val = _
       rw [hG, hTp, hNp]; rfl
     rw [hOptGet]
-    exact smdpOptionModel_update_initial_signed opt a0 hit
+    exact smdpOptionModel_update_initial_signed mask opt a0 hit
       (optionTargetProbs.get opt) behaviorProb a
   have hLearnedSV : learned.stateValue = p.stateValue := by
     rw [← hLearned]
     simp only [smdpModelLearnCosted, CostedWith.bind_val, CostedWith.mapSite_val,
       CostedWith.op_val, CostedWith.attach_val]
+  have hLearnedSVTr : learned.stateValueTrace = p.stateValueTrace := by
+    rw [← hLearned]
+    simp only [smdpModelLearnCosted, CostedWith.bind_val, CostedWith.mapSite_val,
+      CostedWith.op_val, CostedWith.attach_val]
   have hLearnedAV : learned.actionValues = p.actionValues := by
+    rw [← hLearned]
+    simp only [smdpModelLearnCosted, CostedWith.bind_val, CostedWith.mapSite_val,
+      CostedWith.op_val, CostedWith.attach_val]
+  have hLearnedAVTr : learned.actionValueTraces = p.actionValueTraces := by
     rw [← hLearned]
     simp only [smdpModelLearnCosted, CostedWith.bind_val, CostedWith.mapSite_val,
       CostedWith.op_val, CostedWith.attach_val]
@@ -702,41 +908,85 @@ private theorem smdpLearnAndPlan_step1_signed (p : SmdpPlannerState probeCfg.pla
   have hRTgt : 0 ≤ hitSign hit * numerical32 realTarget.value :=
     bellmanTarget_sign_pres _ _ _ hit
       (by rw [hRew.2]; cases hit <;> simp [hitSign]) (by rw [hVN0, mul_zero])
-  have hVUpd : 0 ≤ hitSign hit * numerical32 updatedV.bias.value := by
-    have hBiasEq := LinearHead.update_bias_eq learned.stateValue
-      probeCfg.plannerConfig.planStepSize probeZeroLatent realTarget
-    change 0 ≤ hitSign hit * numerical32 (learned.stateValue.update _ _ _).bias.value
-    rw [hBiasEq]
-    exact updateBias64_sign_pres hit learned.stateValue.bias _ _
-      (learned.stateValue.eval _).legal.1 realTarget.legal.1
-      (linearHead_eval_zeroLatent (d := probeCfg.latentDim)
-        learned.stateValue probeZeroLatent probeZeroLatent_zero)
-      (valueScalar_abs_le _) (by rw [hLearnedSV, hZ.2.2.1, mul_zero]) hRTgt
-  have hQUpd : 0 ≤ hitSign hit * numerical32 updatedQ.bias.value := by
-    have hBiasEq := LinearHead.update_bias_eq (learned.actionValues.get a0)
-      probeCfg.plannerConfig.planStepSize probeZeroLatent realTarget
-    change 0 ≤ hitSign hit * numerical32 ((learned.actionValues.get a0).update _ _ _).bias.value
-    rw [hBiasEq]
-    exact updateBias64_sign_pres hit (learned.actionValues.get a0).bias _ _
-      ((learned.actionValues.get a0).eval _).legal.1 realTarget.legal.1
-      (linearHead_eval_zeroLatent (d := probeCfg.latentDim)
-        (learned.actionValues.get a0) probeZeroLatent probeZeroLatent_zero)
-      (valueScalar_abs_le _) (by rw [hLearnedAV, hZ.2.2.2.1 a0, mul_zero]) hRTgt
-  refine ⟨hTrBias, hTrRB, hOptInv, hVUpd, ?_, ?_, ?_⟩
-  · dsimp only [inp]
-    rw [vec_get_set_self (n := probeCfg.plannerConfig.model.actionCount)
-      learned.actionValues updatedQ a0]
-    exact hQUpd
-  · dsimp only [inp]
-    rw [vec_get_set_ne (n := probeCfg.plannerConfig.model.actionCount)
-      learned.actionValues updatedQ
-      (i := a0) (j := otherFin2 a0) (fun hE => otherFin2_ne a0 (Fin.ext hE.symm)),
-      hLearnedAV]
-    exact hZ.2.2.2.1 (otherFin2 a0)
-  · dsimp only [inp]
-    rw [hLearnedQ]
-    exact QuerySet.push_populatedSatisfies p.queries probeCfg.plannerConfig.queryCapacityPos
-      ⟨probeZeroLatent, a0⟩ _ hZ.2.2.2.2 ⟨rfl, rfl⟩
+  have hRTgtAbs : |numerical32 realTarget.value| ≤ 64 := valueScalar_abs_le realTarget
+  have hSubErr0 : ∀ (pred : ValueScalar), numerical32 pred.value = 0 →
+      let err64 := (Conversion.widen realTarget.value).sub (Conversion.widen pred.value)
+      err64.Finite ∧ |numerical64 err64| ≤ 128 ∧ 0 ≤ hitSign hit * numerical64 err64 := by
+    intro pred hP0 err64
+    have hWT := Conversion.widen_finite realTarget.value realTarget.legal.1
+    have hWTN := numerical_widen_exact realTarget.value realTarget.legal.1
+    have hWP := Conversion.widen_finite pred.value pred.legal.1
+    have hWPN : numerical64 (Conversion.widen pred.value) = 0 := by
+      rw [numerical_widen_exact pred.value pred.legal.1, hP0]
+    have hSubF := (binary64_sub_finite_error _ _ hWT hWP
+      (by rw [hWTN, hWPN, sub_zero]; exact le_trans hRTgtAbs (by norm_num))).1
+    have hSubR := binary64_sub_roundNearestEven _ _ hWT hWP hSubF
+    rw [hWPN, Rat.cast_zero, sub_zero, roundNearestEven_exact64 _ hWT] at hSubR
+    have hSubN : numerical64 err64 = numerical32 realTarget.value :=
+      (by exact_mod_cast hSubR : numerical64 _ = numerical64 _).trans hWTN
+    exact ⟨hSubF, by rw [hSubN]; exact le_trans hRTgtAbs (by norm_num), by rw [hSubN]; exact hRTgt⟩
+  have hVUpd : 0 ≤ hitSign hit * numerical32
+      (updateRealStateValueCosted probeCfg.plannerConfig.gamma probeCfg.plannerConfig.planStepSize
+        realTraceCoeff realRho learned.stateValue learned.stateValueTrace inp.prevLatent
+        realTarget).val.1.bias.value := by
+    rw [updateRealStateValue_bias]
+    have hTr0 : learned.stateValueTrace.bias = zeroTrace := by
+      rw [hLearnedSVTr, hZ.2.2.2.1]; rfl
+    rw [hTr0]
+    have hErr := hSubErr0 (learned.stateValue.evalCosted inp.prevLatent).val
+      ((linearHead_eval_zeroLatent (d := probeCfg.latentDim)
+        learned.stateValue probeZeroLatent probeZeroLatent_zero).trans
+        (by rw [hLearnedSV]; exact hZ.2.2.1))
+    have hTrB := updateStateTraceEntry_zero_one_bounds probeCfg.plannerConfig.gamma
+      realTraceCoeff realRho
+    exact safeUpdateWeight64_from_zero_nonneg_trace hit _ learned.stateValue.bias _
+      hErr.1 hErr.2.1 hErr.2.2 (by rw [hLearnedSV]; exact hZ.2.2.1) hTrB.1 hTrB.2
+  have hQPred0 : numerical32 ((learned.actionValues.get a0).evalCosted inp.prevLatent).val.value =
+      0 :=
+    (linearHead_eval_zeroLatent (d := probeCfg.latentDim)
+      (learned.actionValues.get a0) probeZeroLatent probeZeroLatent_zero).trans
+      (by rw [hLearnedAV]; exact hZ.2.2.2.2.1 a0)
+  have hQErr := hSubErr0 ((learned.actionValues.get a0).evalCosted inp.prevLatent).val hQPred0
+  have hQTrAct := updateActionTraceEntry_zero_one probeCfg.plannerConfig.gamma realTraceCoeff
+  have hQA0Upd : 0 ≤ hitSign hit * numerical32
+      ((updateRealActionValuesCosted probeCfg.plannerConfig.gamma
+        probeCfg.plannerConfig.planStepSize realTraceCoeff learned.actionValues
+        learned.actionValueTraces inp.prevLatent inp.action realTarget).val.1.get
+        a0).bias.value := by
+    have hBias := updateRealActionValues_get_bias probeCfg.plannerConfig.gamma
+      probeCfg.plannerConfig.planStepSize realTraceCoeff learned.actionValues
+      learned.actionValueTraces inp.prevLatent inp.action realTarget a0
+    rw [hBias]
+    have hSelf : (a0.val == inp.action.val) = true := beq_self_eq_true a0.val
+    have hTrZ : (learned.actionValueTraces.get a0).bias = zeroTrace := by
+      rw [hLearnedAVTr, hZ.2.2.2.2.2.1 a0]; rfl
+    rw [hSelf, hTrZ, hQTrAct.1]
+    exact safeUpdateWeight64_from_zero_nonneg_trace hit _ (learned.actionValues.get a0).bias
+      ⟨Binary32.one, by decide⟩ hQErr.1 hQErr.2.1 hQErr.2.2
+      (by rw [hLearnedAV]; exact hZ.2.2.2.2.1 a0)
+      (by rw [binary32_one_numerical]; norm_num) (by rw [binary32_one_numerical])
+  have hQOtherUpd : numerical32
+      ((updateRealActionValuesCosted probeCfg.plannerConfig.gamma
+        probeCfg.plannerConfig.planStepSize realTraceCoeff learned.actionValues
+        learned.actionValueTraces inp.prevLatent inp.action realTarget).val.1.get
+        (otherFin2 a0)).bias.value = 0 := by
+    have hBias := updateRealActionValues_get_bias probeCfg.plannerConfig.gamma
+      probeCfg.plannerConfig.planStepSize realTraceCoeff learned.actionValues
+      learned.actionValueTraces inp.prevLatent inp.action realTarget (otherFin2 a0)
+    rw [hBias]
+    have hNe : ((otherFin2 a0).val == inp.action.val) = false :=
+      beq_false_of_ne (fun hE => otherFin2_ne a0 (Fin.ext hE))
+    have hTrZ : (learned.actionValueTraces.get (otherFin2 a0)).bias = zeroTrace := by
+      rw [hLearnedAVTr, hZ.2.2.2.2.2.1 (otherFin2 a0)]; rfl
+    rw [hNe, hTrZ]
+    unfold safeUpdateWeight64
+    rw [hQTrAct.2, ite_eq_left rfl, hLearnedAV]
+    exact hZ.2.2.2.2.1 (otherFin2 a0)
+  refine ⟨hTrBias, hTrRB, hOptInv, hVUpd, hQA0Upd, hQOtherUpd, ?_⟩
+  dsimp only [inp]
+  rw [hLearnedQ]
+  exact QuerySet.push_populatedSatisfies p.queries probeCfg.plannerConfig.queryCapacityPos
+    ⟨probeZeroLatent, a0⟩ _ hZ.2.2.2.2.2.2 ⟨rfl, rfl⟩
 
 private theorem traceWord_zero_of_zero_or_neg (g : Binary32)
     (hg : g = Binary32.zero ∨ g = Binary32.zero.negate) :
@@ -876,7 +1126,8 @@ def v2ValProj (m : WireState binaryProbeWireInterface)
   let fwd := (encodeAndForwardCosted probeCfg m p.obs).val
   let sarsaVals := (m.control.predictAllCosted fwd.controlFeats).val
   let planVals := (plannerActionValuesCosted probeCfg m.planner fwd.zLatent).val
-  (blendActionValuesCosted sarsaVals planVals none).val
+  let hookVals := (defaultActionBonusCosted probeCfg m.planner fwd.zLatent p.available).val
+  (blendActionValuesCosted sarsaVals planVals hookVals).val
 
 private theorem v2WireFactory_probe2_separated_of (seed : UInt64) (hit : Bool)
     (m0 : WireState binaryProbeWireInterface)
@@ -895,12 +1146,14 @@ private theorem v2WireFactory_probe2_separated_of (seed : UInt64) (hit : Bool)
     (hv2 : vals2 = v2ValProj step1.2 p0)
     (fwd0 : ForwardOutput probeCfg)
     (hFwd0Eq : (encodeAndForwardCosted probeCfg m0 p0.obs).val = fwd0)
+    (hook0 : Option (Vector Binary32 probeCfg.maxActions.word.toNat))
+    (hHook0 : (defaultActionBonusCosted probeCfg m0.planner fwd0.zLatent p0.available).val = hook0)
     (sarsa0 : Vector Binary32 probeCfg.maxActions.word.toNat)
     (hSarsa0 : (m0.control.predictAllCosted fwd0.controlFeats).val = sarsa0)
     (plan0 : Vector Binary32 probeCfg.maxActions.word.toNat)
     (hPlan0 : (plannerActionValuesCosted probeCfg m0.planner fwd0.zLatent).val = plan0)
     (blend0 : Vector Binary32 probeCfg.maxActions.word.toNat)
-    (hBlend0 : (blendActionValuesCosted sarsa0 plan0 none).val = blend0)
+    (hBlend0 : (blendActionValuesCosted sarsa0 plan0 hook0).val = blend0)
     (sel0 : Acorn.RealSwiftTd.ActionSelection probeCfg.maxActions × Acorn.Rng.Xoshiro256)
     (hSel0 : Acorn.RealSwiftTd.selectMaskedAction blend0 p0.available
       m0.control.epsilon probeCfg.sarsaCfg.targetEpsilon m0.controlRng.val = sel0)
@@ -909,12 +1162,15 @@ private theorem v2WireFactory_probe2_separated_of (seed : UInt64) (hit : Bool)
       probeCfg.sarsaCfg.targetEpsilon sel0.1.action).val = tgt0)
     (fwd1 : ForwardOutput probeCfg)
     (hFwd1Eq : (encodeAndForwardCosted probeCfg step0.2 p1.obs).val = fwd1)
+    (hook1 : Option (Vector Binary32 probeCfg.maxActions.word.toNat))
+    (hHook1 :
+      (defaultActionBonusCosted probeCfg step0.2.planner fwd1.zLatent p1.available).val = hook1)
     (sarsa1 : Vector Binary32 probeCfg.maxActions.word.toNat)
     (hSarsa1 : (step0.2.control.predictAllCosted fwd1.controlFeats).val = sarsa1)
     (plan1 : Vector Binary32 probeCfg.maxActions.word.toNat)
     (hPlan1 : (plannerActionValuesCosted probeCfg step0.2.planner fwd1.zLatent).val = plan1)
     (blend1 : Vector Binary32 probeCfg.maxActions.word.toNat)
-    (hBlend1 : (blendActionValuesCosted sarsa1 plan1 none).val = blend1)
+    (hBlend1 : (blendActionValuesCosted sarsa1 plan1 hook1).val = blend1)
     (sel1 : Acorn.RealSwiftTd.ActionSelection probeCfg.maxActions × Acorn.Rng.Xoshiro256)
     (hSel1 : Acorn.RealSwiftTd.selectMaskedAction blend1 p1.available
       step0.2.control.epsilon probeCfg.sarsaCfg.targetEpsilon step0.2.controlRng.val = sel1)
@@ -940,7 +1196,7 @@ private theorem v2WireFactory_probe2_separated_of (seed : UInt64) (hit : Bool)
     probeCfg rfl m0 hInitR hInitZ p0.obs hp0Obs
   rw [hFwd0Eq] at hFwd0
   have hProj0 := step_uniform_projection_of probeCfg m0 p0.obs p0.reward p0.available p0.signals
-    fwd0 hFwd0Eq sarsa0 hSarsa0 plan0 hPlan0 blend0 hBlend0 sel0 hSel0 tgt0 hTgt0
+    fwd0 hFwd0Eq hook0 hHook0 sarsa0 hSarsa0 plan0 hPlan0 blend0 hBlend0 sel0 hSel0 tgt0 hTgt0
   have hPhi0B : BiasBoundedFeatures probeCfg.latentDim 0 (zeroBiasFeatures probeCfg) :=
     ⟨fun j => by
       have h0 : (zeroBiasFeatures probeCfg).get ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩ =
@@ -996,14 +1252,16 @@ private theorem v2WireFactory_probe2_separated_of (seed : UInt64) (hit : Bool)
     apply runSmdpBackups_preserves_zero
     have hM0Pl : m0.planner = SmdpPlannerState.initial probeCfg.plannerConfig :=
       hm0 ▸ State.initial_planner probeCfg seed
-    refine ⟨fun a => ?_, fun opt => ?_, ?_, fun a => ?_, ?_⟩
+    refine ⟨fun a => ?_, fun opt => ?_, ?_, ?_, fun a => ?_, fun a => ?_, ?_⟩
     · rw [hM0Pl]; exact vec_get_replicate _ a
     · rw [hM0Pl]; exact vec_get_replicate _ opt
     · rw [hM0Pl]; change numerical32 (LinearHead.initial _).bias.value = 0
       rw [LinearHead.initial_bias]; exact binary32_zero_numerical
+    · rw [hM0Pl]; rfl
     · rw [hM0Pl]
       change numerical32 ((Vector.replicate 2 (LinearHead.initial _)).get a).bias.value = 0
       rw [vec_get_replicate, LinearHead.initial_bias]; exact binary32_zero_numerical
+    · rw [hM0Pl]; exact vec_get_replicate _ a
     · rw [hM0Pl]
       exact QuerySet.push_populatedSatisfies _ probeCfg.plannerConfig.queryCapacityPos _ _
         (QuerySet.initial_populatedSatisfies probeCfg.plannerConfig.model.actionCountPos
@@ -1011,15 +1269,27 @@ private theorem v2WireFactory_probe2_separated_of (seed : UInt64) (hit : Bool)
         ⟨rfl, rfl⟩
   have hStep0Prev : step0.2.prevStep =
       some ⟨fwd0.rtuFeatsFinite, probeZeroLatent, step0.1, sel0.1.behaviorProb, tgt0,
-        v2OptionTargetProbs probeCfg step0.1⟩ := by
+        v2OptionTargetProbs probeCfg p0.available step0.1⟩ := by
     have hP := (congrArg (fun x => x.2.prevStep) hs0Step).trans hProj0.2.2.2.2.2.1
     rw [hFwd0.1, ← hA0] at hP
     exact hP
+  have hStep0Track :
+      ∃ opt : Fin probeCfg.optionCount, step0.2.planner.track = .executing opt.val := by
+    have hTrEq : step0.2.planner.track = _ := (congrArg (fun x => x.2.planner.track) hs0Step).trans
+      (step_planner_track probeCfg m0 p0.obs p0.reward p0.available p0.signals)
+    have hM0Tr : m0.planner.track = .idle := by
+      rw [hm0, State.initial_planner probeCfg seed]; rfl
+    have hEv := defaultTrackEvent_idle probeCfg m0.planner
+      (encodeAndForwardCosted probeCfg m0 p0.obs).val.zLatent (by decide) hM0Tr
+    obtain ⟨opt, hOptEv⟩ := hEv
+    refine ⟨opt, ?_⟩
+    rw [hTrEq, hM0Tr, hOptEv]
+    rfl
   have hFwd1 := AcornVerif.V2.AgentV2Sensitivity.encodeAndForward_zeroLatent_of_emptyObs
     probeCfg rfl step0.2 hStep0Rtu hStep0Trunk p1.obs hp1Obs
   rw [hFwd1Eq] at hFwd1
   have hProj1 := step_uniform_projection_of probeCfg step0.2 p1.obs p1.reward
-    p1.available p1.signals fwd1 hFwd1Eq sarsa1 hSarsa1 plan1 hPlan1
+    p1.available p1.signals fwd1 hFwd1Eq hook1 hHook1 sarsa1 hSarsa1 plan1 hPlan1
     blend1 hBlend1 sel1 hSel1 tgt1 hTgt1
   have hC1 : step1.2.control = (step0.2.control.step
       { features := fwd1.controlFeats, mask := p1.available, action := sel1.1.action,
@@ -1047,7 +1317,18 @@ private theorem v2WireFactory_probe2_separated_of (seed : UInt64) (hit : Bool)
     obtain ⟨trEv, hPlEq⟩ := hStep1Trans.2
     have hP1 : step1.2.planner = _ := (congrArg (fun x => x.2.planner) hs1Step).trans hPlEq
     rw [hP1, hFwd1Eq, hFwd1.1, hp1Rew]
-    exact smdpLearnAndPlan_step1_signed step0.2.planner step0.1 hit hStep0Plan _ _ _ _ trEv
+    exact smdpLearnAndPlan_step1_signed p1.available step0.2.planner step0.1 hit hStep0Plan
+      _ _ _ _ _ trEv
+  have hStep1Track : step1.2.planner.track = .idle := by
+    obtain ⟨opt0, hTr0⟩ := hStep0Track
+    have hTrEq : step1.2.planner.track = _ := (congrArg (fun x => x.2.planner.track) hs1Step).trans
+      (step_planner_track probeCfg step0.2 p1.obs p1.reward p1.available p1.signals)
+    have hEv := defaultTrackEvent_not_idle probeCfg step0.2.planner
+      (encodeAndForwardCosted probeCfg step0.2 p1.obs).val.zLatent (by decide)
+      (by rw [hTr0]; rfl)
+    rw [hTrEq, hTr0, hEv]
+    unfold advanceTrack
+    split <;> rfl
   let p0i : PolyPercept binaryProbeInterface := p0
   have hFwd2 := AcornVerif.V2.AgentV2Sensitivity.encodeAndForward_zeroLatent_of_emptyObs
     probeCfg rfl step1.2 hStep1Rtu hStep1Trunk p0i.obs hp0Obs
@@ -1099,8 +1380,13 @@ private theorem v2WireFactory_probe2_separated_of (seed : UInt64) (hit : Bool)
         (step1.2.control.predictAllCosted (zeroBiasFeatures probeCfg)).val
         (plannerActionValuesCosted probeCfg step1.2.planner probeZeroLatent).val
         none).val := by
+    have hBonusNone :
+        (defaultActionBonusCosted probeCfg step1.2.planner probeZeroLatent p0i.available).val =
+          none :=
+      defaultActionBonus_idle probeCfg step1.2.planner probeZeroLatent p0i.available hStep1Track
     rw [hv2]; unfold v2ValProj; dsimp only
     rw [hFwd2.1, hFwd2.2.1]
+    exact congrArg (fun h => (blendActionValuesCosted _ _ h).val) hBonusNone
   have hV2Other : vals2.get (otherFin2 step0.1) =
       Conversion.narrow (half64.mul
         ((Conversion.widen
@@ -1149,8 +1435,8 @@ theorem v2WireFactory_probe2_separated (seed : UInt64) (hit : Bool) :
     _ rfl rfl
     _ (v2WireFactory_step_eq binaryProbeWireInterface _ _)
     _ rfl
-    _ rfl _ rfl _ rfl _ rfl _ rfl _ rfl
-    _ rfl _ rfl _ rfl _ rfl _ rfl _ rfl
+    _ rfl _ rfl _ rfl _ rfl _ rfl _ rfl _ rfl
+    _ rfl _ rfl _ rfl _ rfl _ rfl _ rfl _ rfl
 
 def v2WireFactory_blendedSeam : BlendedMaskedControlSeam v2WireFactory where
   seedToRng := v2SeedToRng

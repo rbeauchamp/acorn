@@ -289,29 +289,181 @@ theorem default_compact_paramCount (maxActions : Word.Count)
 
 end AgentConfig
 
-@[expose] def v2OptionPolicy (cfg : AgentConfig) :
+@[expose] def pickFirstLegal {α : Type} (acc : Option α) (cand : α) : Option α :=
+  match acc with
+  | some prev => some prev
+  | none => some cand
+
+@[expose] def firstLegalFoldStep {maxActions : Word.Count}
+    (mask : Acorn.Poly.ActionMask maxActions)
+    (acc : Option { a : Fin maxActions.word.toNat // mask.allowed[a] = true })
+    (cand : Fin maxActions.word.toNat) :
+    AgentCosted (Option { a : Fin maxActions.word.toNat // mask.allowed[a] = true }) :=
+  CostedWith.dite (mask.allowed[cand] = true)
+    (fun hLegal => CostedWith.op .smdpHook (pickFirstLegal acc ⟨cand, hLegal⟩))
+    (fun _ => CostedWith.op .smdpHook acc)
+
+theorem firstLegalFold_isSome {maxActions : Word.Count}
+    (mask : Acorn.Poly.ActionMask maxActions) :
+    ∀ (items : List (Fin maxActions.word.toNat))
+      (acc : Option { a : Fin maxActions.word.toNat // mask.allowed[a] = true }),
+      (acc.isSome = true ∨ ∃ a ∈ items, mask.allowed[a] = true) →
+      (items.foldl (fun a c => (firstLegalFoldStep mask a c).val) acc).isSome = true
+  | [], acc, h => by
+    rcases h with hSome | ⟨_, hMem, _⟩
+    · exact hSome
+    · exact nomatch hMem
+  | head :: tail, acc, h => by
+    apply firstLegalFold_isSome mask tail
+    by_cases hHead : mask.allowed[head] = true
+    · left
+      dsimp only
+      unfold firstLegalFoldStep
+      rw [CostedWith.dite_val, dite_eq_left hHead, CostedWith.op_val]
+      cases acc <;> rfl
+    · rcases h with hSome | ⟨a, hMem, hLegal⟩
+      · left
+        dsimp only
+        unfold firstLegalFoldStep
+        rw [CostedWith.dite_val, dite_eq_right hHead, CostedWith.op_val]
+        exact hSome
+      · rcases List.mem_cons.mp hMem with rfl | hTail
+        · exact absurd hLegal hHead
+        · exact Or.inr ⟨a, hTail, hLegal⟩
+
+@[expose] def firstLegalActionCosted {maxActions : Word.Count}
+    (mask : Acorn.Poly.ActionMask maxActions) :
+    AgentCosted { a : Fin maxActions.word.toNat // mask.allowed[a] = true } := do
+  let idxs ← CostedWith.attach (CostedWith.finRange maxActions.word.toNat)
+  let found ← CostedWith.attach (CostedWith.foldl (firstLegalFoldStep mask) none idxs.val)
+  match hFound : found.val with
+  | some a => CostedWith.op .smdpHook a
+  | none => False.elim (by
+      have hIsSome := firstLegalFold_isSome mask (List.finRange maxActions.word.toNat) none
+        (Or.inr (let ⟨a, ha⟩ := mask.nonempty; ⟨a, List.mem_finRange a, ha⟩))
+      have hEq : found.val = (List.finRange maxActions.word.toNat).foldl
+          (fun a c => (firstLegalFoldStep mask a c).val) none := by
+        rw [found.property, CostedWith.foldl_val, idxs.property, CostedWith.finRange_val]
+      rw [← hEq, hFound] at hIsSome
+      exact Bool.noConfusion hIsSome)
+
+@[expose] def firstLegalActionWork (actionCount : Nat) (κ : CostsOf AgentSite) : Nat :=
+  Library.finRange.control (κ .visit) actionCount +
+    (Library.foldl.work (κ .visit) actionCount (κ .smdpHook) + κ .smdpHook)
+
+theorem firstLegalActionCosted_within {maxActions : Word.Count}
+    (mask : Acorn.Poly.ActionMask maxActions) (κ : CostsOf AgentSite) :
+    (firstLegalActionCosted mask).Within κ (firstLegalActionWork maxActions.word.toNat κ) := by
+  unfold firstLegalActionCosted firstLegalActionWork
+  refine CostedWith.bind_within
+    (CostedWith.attach_within (CostedWith.finRange_within maxActions.word.toNat κ)) ?_
+  refine CostedWith.bind_within_all ?_ (fun found => by
+    split
+    · exact CostedWith.op_within .smdpHook _ κ
+    · rename_i hNone; exfalso
+      have hIsSome := firstLegalFold_isSome mask (List.finRange maxActions.word.toNat) none
+        (Or.inr (let ⟨a, ha⟩ := mask.nonempty; ⟨a, List.mem_finRange a, ha⟩))
+      have hEq : found.val = (List.finRange maxActions.word.toNat).foldl
+          (fun a c => (firstLegalFoldStep mask a c).val) none := by
+        rw [found.property, CostedWith.foldl_val, CostedWith.attach_val, CostedWith.finRange_val]
+      rw [← hEq, hNone] at hIsSome
+      exact Bool.noConfusion hIsSome)
+  apply CostedWith.attach_within
+  rw [CostedWith.attach_val, CostedWith.finRange_val]
+  have hFold := CostedWith.foldl_within (step := firstLegalFoldStep mask) (init := none)
+    (items := List.finRange maxActions.word.toNat) (κ := κ) (bound := κ .smdpHook)
+    (fun acc cand _ => CostedWith.dite_within
+      (fun _ => CostedWith.op_within .smdpHook _ κ)
+      (fun _ => CostedWith.op_within .smdpHook acc κ))
+  rw [List.length_finRange] at hFold
+  exact hFold
+
+@[expose] def v2FirstLegal {maxActions : Word.Count}
+    (mask : Acorn.Poly.ActionMask maxActions) :
+    { a : Fin maxActions.word.toNat // mask.allowed[a] = true } :=
+  (firstLegalActionCosted mask).val
+
+@[expose] def v2OptionTargetActionWithFallback (cfg : AgentConfig)
+    (mask : Acorn.Poly.ActionMask cfg.maxActions)
+    (fallback : { a : Fin cfg.maxActions.word.toNat // mask.allowed[a] = true })
+    (opt : Fin cfg.optionCount) : Fin cfg.maxActions.word.toNat :=
+  let pref : Fin cfg.maxActions.word.toNat :=
+    ⟨opt.val % cfg.maxActions.word.toNat, Nat.mod_lt _ cfg.maxActions.positive⟩
+  if mask.allowed[pref] = true then pref else fallback.val
+
+@[expose] def v2OptionTargetAction (cfg : AgentConfig)
+    (mask : Acorn.Poly.ActionMask cfg.maxActions)
+    (opt : Fin cfg.optionCount) : Fin cfg.maxActions.word.toNat :=
+  v2OptionTargetActionWithFallback cfg mask (v2FirstLegal mask) opt
+
+theorem v2OptionTargetActionWithFallback_legal (cfg : AgentConfig)
+    (mask : Acorn.Poly.ActionMask cfg.maxActions)
+    (fallback : { a : Fin cfg.maxActions.word.toNat // mask.allowed[a] = true })
+    (opt : Fin cfg.optionCount) :
+    mask.allowed[v2OptionTargetActionWithFallback cfg mask fallback opt] = true := by
+  unfold v2OptionTargetActionWithFallback
+  dsimp only
+  split
+  · assumption
+  · exact fallback.property
+
+theorem v2OptionTargetAction_legal (cfg : AgentConfig)
+    (mask : Acorn.Poly.ActionMask cfg.maxActions) (opt : Fin cfg.optionCount) :
+    mask.allowed[v2OptionTargetAction cfg mask opt] = true :=
+  v2OptionTargetActionWithFallback_legal cfg mask (v2FirstLegal mask) opt
+
+theorem v2OptionTargetAction_of_allowed (cfg : AgentConfig)
+    (mask : Acorn.Poly.ActionMask cfg.maxActions) (opt : Fin cfg.optionCount)
+    (hAllow :
+      mask.allowed[(⟨opt.val % cfg.maxActions.word.toNat,
+        Nat.mod_lt _ cfg.maxActions.positive⟩ : Fin cfg.maxActions.word.toNat)] = true) :
+    v2OptionTargetAction cfg mask opt =
+      ⟨opt.val % cfg.maxActions.word.toNat, Nat.mod_lt _ cfg.maxActions.positive⟩ := by
+  unfold v2OptionTargetAction v2OptionTargetActionWithFallback
+  dsimp only
+  rw [ite_eq_left hAllow]
+
+theorem v2OptionTargetAction_all (cfg : AgentConfig) (opt : Fin cfg.optionCount) :
+    v2OptionTargetAction cfg (Acorn.Poly.ActionMask.all cfg.maxActions) opt =
+      ⟨opt.val % cfg.maxActions.word.toNat, Nat.mod_lt _ cfg.maxActions.positive⟩ :=
+  v2OptionTargetAction_of_allowed cfg (Acorn.Poly.ActionMask.all cfg.maxActions) opt (by
+    change (Vector.replicate cfg.maxActions.word.toNat true)[opt.val % cfg.maxActions.word.toNat]'(
+      Nat.mod_lt _ cfg.maxActions.positive) = true
+    exact Vector.getElem_replicate (Nat.mod_lt _ cfg.maxActions.positive))
+
+@[expose] def v2OptionPolicyWithFallback (cfg : AgentConfig)
+    (mask : Acorn.Poly.ActionMask cfg.maxActions)
+    (fallback : { a : Fin cfg.maxActions.word.toNat // mask.allowed[a] = true }) :
     Acorn.V2.SmdpOptionPlanner.OptionPolicyFn cfg.modelConfig :=
   fun opt _ =>
+    let target := v2OptionTargetActionWithFallback cfg mask fallback opt
     Vector.ofFn fun a : Fin cfg.maxActions.word.toNat =>
-      if a.val = opt.val % cfg.maxActions.word.toNat then
+      if a.val = target.val then
         Acorn.V2.LatentActionModel.oneUnit
       else
         Acorn.V2.LatentActionModel.zeroUnit
 
+@[expose] def v2OptionPolicy (cfg : AgentConfig)
+    (mask : Acorn.Poly.ActionMask cfg.maxActions) :
+    Acorn.V2.SmdpOptionPlanner.OptionPolicyFn cfg.modelConfig :=
+  v2OptionPolicyWithFallback cfg mask (v2FirstLegal mask)
+
 @[expose] def v2OptionTargetProbs (cfg : AgentConfig)
+    (mask : Acorn.Poly.ActionMask cfg.maxActions)
     (action : Fin cfg.maxActions.word.toNat) :
     Vector Acorn.V2.LatentActionModel.UnitProb cfg.optionCount :=
   Vector.ofFn fun opt : Fin cfg.optionCount =>
-    if action.val = opt.val % cfg.maxActions.word.toNat then
+    if action.val = (v2OptionTargetAction cfg mask opt).val then
       Acorn.V2.LatentActionModel.oneUnit
     else
       Acorn.V2.LatentActionModel.zeroUnit
 
 @[expose] def v2OptionNextPolicies (cfg : AgentConfig)
+    (mask : Acorn.Poly.ActionMask cfg.maxActions)
     (z : Acorn.V2.LatentActionModel.LatentVec cfg.latentDim) :
     Vector (Vector Acorn.V2.LatentActionModel.UnitProb cfg.maxActions.word.toNat)
       cfg.optionCount :=
-  Vector.ofFn fun opt : Fin cfg.optionCount => v2OptionPolicy cfg opt z
+  Vector.ofFn fun opt : Fin cfg.optionCount => v2OptionPolicy cfg mask opt z
 
 @[expose] def v2OptionTermProbs (cfg : AgentConfig) :
     Vector Acorn.V2.LatentActionModel.UnitProb cfg.optionCount :=

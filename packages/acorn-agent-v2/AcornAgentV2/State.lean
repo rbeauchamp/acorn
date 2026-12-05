@@ -535,7 +535,7 @@ private theorem sarsaMaxBytes_le (cfg : AgentConfig) :
 
 private theorem plannerMaxBytes_le (cfg : AgentConfig) :
     (Acorn.V2.SmdpOptionPlanner.smdpPlannerStateFormat_boundedExact cfg.plannerConfig).bounds.maxBytes ≤
-      134217728 := by
+      268435456 := by
   rw [Acorn.V2.SmdpOptionPlanner.smdpPlannerStateFormat_maxBytes]
   have ha := cfg.maxActionsBound
   have hd := cfg.latentDimBound
@@ -552,16 +552,16 @@ private theorem plannerMaxBytes_le (cfg : AgentConfig) :
     Acorn.V2.SmdpOptionPlanner.smdpOptionModelWords]
   have hTr : cfg.maxActions.word.toNat * (20 * cfg.latentDim + 4) ≤ 4096 * (20 * 64 + 4) :=
     Nat.mul_le_mul ha (by omega)
-  have hOptInner : cfg.maxActions.word.toNat * (5 * cfg.latentDim + 3) ≤ 4096 * (5 * 64 + 3) :=
+  have hOptInner : cfg.maxActions.word.toNat * (8 * cfg.latentDim + 4) ≤ 4096 * (8 * 64 + 4) :=
     Nat.mul_le_mul ha (by omega)
-  have hOpt : cfg.optionCount * (4 * (cfg.maxActions.word.toNat * (5 * cfg.latentDim + 3) + 3)) ≤
-      16 * (4 * (4096 * (5 * 64 + 3) + 3)) :=
+  have hOpt : cfg.optionCount * (4 * (cfg.maxActions.word.toNat * (8 * cfg.latentDim + 4) + 3)) ≤
+      16 * (4 * (4096 * (8 * 64 + 4) + 3)) :=
     Nat.mul_le_mul ho (by omega)
   have hGvf : cfg.gvfCount * (8 * cfg.latentDim + 8) ≤ 16 * (8 * 64 + 8) :=
     Nat.mul_le_mul hg (by omega)
   have hQs : cfg.queryCapacity * (4 * cfg.latentDim + 4) ≤ 64 * (4 * 64 + 4) :=
     Nat.mul_le_mul hq (by omega)
-  have hAv : cfg.maxActions.word.toNat * (4 * cfg.latentDim + 4) ≤ 4096 * (4 * 64 + 4) :=
+  have hAv : cfg.maxActions.word.toNat * (8 * cfg.latentDim + 8) ≤ 4096 * (8 * 64 + 8) :=
     Nat.mul_le_mul ha (by omega)
   have hOv : cfg.optionCount * (4 * cfg.latentDim + 4) ≤ 16 * (4 * 64 + 4) :=
     Nat.mul_le_mul ho (by omega)
