@@ -2484,7 +2484,7 @@ temporary workspace's `lean/` directory.
 In GitHub Actions, [the candidate verification workflow](../.github/workflows/verify-candidate.yml)
 runs Trusted Verifier Inversion on ephemeral `ubuntu-24.04` runners so every
 candidate package is checked against canonical pinned `main` (or an explicitly
-pinned 40-hex canonical commit on `rbeauchamp/acorn`) regardless of the
+pinned 40-hex ancestor commit SHA of `main` on `rbeauchamp/acorn`) regardless of the
 candidate's own manifests or scripts:
 
 - **Triggers and inversion boundary:** The workflow runs on path-filtered
@@ -2492,15 +2492,23 @@ candidate's own manifests or scripts:
   or `.github/workflows/verify-candidate.yml`, never *pull_request_target* and
   never duplicating push triggers on `main`) and on manual *workflow_dispatch* (taking
   optional *candidate_repository*, *candidate_ref*, *candidate_subdir*, and
-  *canonical_ref* inputs). It checks out canonical Acorn into `trusted-acorn`
-  and fetches the untrusted candidate separately into a sibling directory
-  `untrusted-candidate` strictly outside `trusted-acorn`. External public
-  repositories require an immutable 40-hex commit SHA and are fetched
-  anonymously over HTTPS with `core.symlinks=false`, `core.hooksPath=/dev/null`,
+  *canonical_ref* inputs). Its single actions/checkout step checks out canonical
+  Acorn at literal `main` with full history into `trusted-acorn`; when manual
+  *workflow_dispatch* supplies an explicit 40-hex *canonical_ref*, the workflow
+  verifies that it resolves to a commit that is `main` or an ancestor of `main`
+  (`git merge-base --is-ancestor`) before detaching `trusted-acorn` to that
+  commit and confirming HEAD. Every untrusted candidate—whether an in-repo
+  *pull_request* fetched via `refs/pull/<number>/head`, an in-repo
+  *workflow_dispatch*, or an external public repository (which requires an
+  immutable 40-hex commit SHA)—is fetched into a separate sibling directory
+  `untrusted-candidate` strictly outside `trusted-acorn` through one hardened
+  anonymous HTTPS `git fetch --no-tags --depth=1` path with
+  `core.symlinks=false`, `core.hooksPath=/dev/null`,
   `submodule.recurse=false`, disabled Git LFS smudge and process filters
   (`GIT_LFS_SKIP_SMUDGE=1`, `filter.lfs.smudge=`, `filter.lfs.process=`,
   and `filter.lfs.required=false`), bounded SIGKILL timeouts on fetch and
-  checkout, and an exact post-checkout commit check.
+  checkout, and an exact post-checkout HEAD check against the expected 40-hex
+  commit SHA.
 - **Source-only staging and discard:** Before any dependency provisioning or
   Lean tool executes, the workflow extracts only regular, non-symlink,
   non-hidden *AcornCandidate* `.lean` files into a clean temporary directory
@@ -2518,14 +2526,16 @@ candidate's own manifests or scripts:
   `./scripts/verify-candidate.sh --candidate-dir <staged>` under a hard
   600-second SIGKILL timeout per candidate, failing closed unless the harness
   exits `0` with `verify-candidate: PASS`.
-- **GitHub Actions hardening:** Every action is GitHub-owned and pinned to the
-  exact 40-hex commit SHA used in `.github/workflows/verify.yml`, workflow and
-  job permissions are capped at `contents: read`, every checkout sets
-  `persist-credentials: false`, `submodules: false`, and `lfs: false`, every job and step sets
-  explicit `timeout-minutes`, zero secrets or caches or registry writes are
-  used, and all event and dispatch values enter shell steps strictly through
-  environment variables with fail-closed validation (zero expression
-  interpolation into shell commands).
+- **GitHub Actions hardening:** The workflow uses a single GitHub-owned
+  actions/checkout step pinned to the exact 40-hex commit SHA used in
+  `.github/workflows/verify.yml` with literal `ref: main`, `fetch-depth: 0`,
+  `persist-credentials: false`, `submodules: false`, and `lfs: false` (never
+  passing dynamic expressions to actions/checkout), caps workflow and job
+  permissions at `contents: read`, sets explicit `timeout-minutes` on every job
+  and step, uses zero secrets or caches or registry writes, and passes all event
+  and dispatch values into shell steps strictly through environment variables
+  with fail-closed validation (zero expression interpolation into shell
+  commands).
 
 **Trusted-base scope:** Ephemeral GitHub Actions runners isolate the host
 infrastructure per job, while Regula's published project-trust assumption above

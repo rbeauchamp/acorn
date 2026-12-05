@@ -3,12 +3,19 @@ name: Verify Candidate
 # candidate Lean packages (rbeauchamp/acorn#328).
 #
 # Inversion contract:
-#   1. Checks out canonical pinned Acorn (`rbeauchamp/acorn` at `main` on pull
-#      requests, or `main` / an explicit 40-hex commit SHA on manual dispatch)
-#      into `trusted-acorn`.
-#   2. Fetches the untrusted candidate into a separate sibling directory
-#      (`untrusted-candidate`, strictly outside `trusted-acorn`), requiring an
-#      exact immutable 40-hex commit SHA for any external repository.
+#   1. Checks out canonical pinned Acorn (`rbeauchamp/acorn` at literal `main`
+#      with full history) into `trusted-acorn` via the workflow's single
+#      `actions/checkout` step. When `workflow_dispatch` supplies an explicit
+#      40-hex `canonical_ref`, verifies it is `main` or an exact 40-hex ancestor
+#      commit SHA of `main` (`git merge-base --is-ancestor`) before detaching
+#      `trusted-acorn` to that commit and confirming `HEAD`.
+#   2. Fetches the untrusted candidate (whether an in-repo `pull_request`,
+#      same-repo `workflow_dispatch`, or external public repository) into a
+#      separate sibling directory (`untrusted-candidate`, strictly outside
+#      `trusted-acorn`) via one hardened anonymous `git fetch --no-tags --depth=1`
+#      with symlinks, hooks, submodules, and Git LFS smudge/process filters
+#      disabled, requiring an exact immutable 40-hex commit SHA for any external
+#      repository and verifying `HEAD` against the expected 40-hex SHA.
 #   3. Extracts ONLY regular, non-symlink, non-hidden `AcornCandidate.lean` and
 #      `AcornCandidate/**/*.lean` source files into a temporary directory under
 #      `$RUNNER_TEMP` and deletes `untrusted-candidate` immediately, completely
@@ -56,7 +63,7 @@ on:
         default: ''
         type: string
       canonical_ref:
-        description: Canonical trusted Acorn verifier ref (main or exact 40-hex commit SHA on rbeauchamp/acorn)
+        description: Canonical trusted Acorn verifier ref (main or exact 40-hex ancestor commit SHA of main on rbeauchamp/acorn)
         required: false
         default: 'main'
         type: string
@@ -87,6 +94,7 @@ jobs:
           ACORN_WORKFLOW_SHA: ${{ github.sha }}
           ACORN_BASE_BRANCH: ${{ github.base_ref }}
           ACORN_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ACORN_PR_NUMBER: ${{ github.event.pull_request.number }}
           INPUT_CANDIDATE_REPO: ${{ inputs.candidate_repository }}
           INPUT_CANDIDATE_REF: ${{ inputs.candidate_ref }}
           INPUT_CANDIDATE_SUBDIR: ${{ inputs.candidate_subdir }}
@@ -122,10 +130,10 @@ jobs:
             printf '%s' "$clean"
           }
 
-          canonical_ref=''
           canonical_pinned_sha=''
           candidate_repo=''
           candidate_ref=''
+          candidate_pr_number=''
           candidate_subdir=''
           candidate_is_external='false'
           candidate_mode=''
@@ -140,21 +148,24 @@ jobs:
                 echo "::error::The pull_request event names no valid 40-hex head commit SHA."
                 exit 1
               fi
-              canonical_ref='refs/heads/main'
+              if [[ ! "$ACORN_PR_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+                echo "::error::The pull_request event names no valid positive pull request number."
+                exit 1
+              fi
               candidate_repo="$ACORN_REPO"
               candidate_ref="$ACORN_PR_HEAD_SHA"
+              candidate_pr_number="$ACORN_PR_NUMBER"
               candidate_subdir=''
               candidate_is_external='false'
               candidate_mode='templates'
               ;;
             workflow_dispatch)
               if [[ -z "$INPUT_CANONICAL_REF" || "$INPUT_CANONICAL_REF" == 'main' ]]; then
-                canonical_ref='refs/heads/main'
+                canonical_pinned_sha=''
               elif [[ "$INPUT_CANONICAL_REF" =~ ^[0-9a-f]{40}$ ]]; then
-                canonical_ref="$INPUT_CANONICAL_REF"
                 canonical_pinned_sha="$INPUT_CANONICAL_REF"
               else
-                echo "::error::canonical_ref must be 'main' or an exact 40-hex commit SHA."
+                echo "::error::canonical_ref must be 'main' or an exact 40-hex ancestor commit SHA of main."
                 exit 1
               fi
 
@@ -201,13 +212,18 @@ jobs:
               ;;
           esac
 
+          if [[ ! "$candidate_repo" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?/[A-Za-z0-9._-]{1,100}$ ]] ||
+             [[ "$candidate_repo" == *'..'* ]]; then
+            echo "::error::Resolved candidate_repo is not a valid GitHub owner/repo slug."
+            exit 1
+          fi
+
           {
-            echo "canonical_ref=$canonical_ref"
             echo "canonical_pinned_sha=$canonical_pinned_sha"
             echo "candidate_repo=$candidate_repo"
             echo "candidate_ref=$candidate_ref"
+            echo "candidate_pr_number=$candidate_pr_number"
             echo "candidate_subdir=$candidate_subdir"
-            echo "candidate_is_external=$candidate_is_external"
             echo "candidate_mode=$candidate_mode"
           } >> "$GITHUB_OUTPUT"
 
@@ -215,42 +231,74 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 2
         with:
-          ref: ${{ steps.resolve.outputs.canonical_ref }}
+          ref: main
           path: trusted-acorn
           persist-credentials: false
           submodules: false
           lfs: false
           fetch-depth: 0
 
-      - name: Check out in-repo candidate revision into isolated sibling directory
-        if: steps.resolve.outputs.candidate_is_external == 'false'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Pin canonical trusted Acorn verifier to ancestor commit of main
+        if: steps.resolve.outputs.canonical_pinned_sha != ''
         timeout-minutes: 2
-        with:
-          ref: ${{ steps.resolve.outputs.candidate_ref }}
-          path: untrusted-candidate
-          persist-credentials: false
-          submodules: false
-          lfs: false
-          fetch-depth: 1
+        shell: bash
+        env:
+          CANONICAL_PINNED_SHA: ${{ steps.resolve.outputs.canonical_pinned_sha }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$CANONICAL_PINNED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Refusing non-SHA canonical_ref."
+            exit 1
+          fi
+          export GIT_TERMINAL_PROMPT=0
+          export GIT_LFS_SKIP_SMUDGE=1
+          git_safe_opts=(
+            -c core.symlinks=false
+            -c core.hooksPath=/dev/null
+            -c submodule.recurse=false
+            -c filter.lfs.smudge=
+            -c filter.lfs.process=
+            -c filter.lfs.required=false
+          )
+          resolved_sha=$(git -C trusted-acorn "${git_safe_opts[@]}" rev-parse --verify --quiet "${CANONICAL_PINNED_SHA}^{commit}" || true)
+          if [[ "$resolved_sha" != "$CANONICAL_PINNED_SHA" ]] ||
+             ! git -C trusted-acorn "${git_safe_opts[@]}" merge-base --is-ancestor "$CANONICAL_PINNED_SHA" HEAD; then
+            echo "::error::Requested canonical_ref ($CANONICAL_PINNED_SHA) is not main or an ancestor commit of main."
+            exit 1
+          fi
+          git -C trusted-acorn "${git_safe_opts[@]}" checkout --detach -q "$CANONICAL_PINNED_SHA"
+          actual_sha=$(git -C trusted-acorn "${git_safe_opts[@]}" rev-parse HEAD)
+          if [[ "$actual_sha" != "$CANONICAL_PINNED_SHA" ]]; then
+            echo "::error::Canonical checkout ($actual_sha) does not match requested ancestor SHA ($CANONICAL_PINNED_SHA)."
+            exit 1
+          fi
 
-      - name: Fetch external public candidate commit anonymously into isolated sibling directory
-        if: steps.resolve.outputs.candidate_is_external == 'true'
+      - name: Fetch candidate commit anonymously into isolated sibling directory
         timeout-minutes: 3
         shell: bash
         env:
           CANDIDATE_REPO: ${{ steps.resolve.outputs.candidate_repo }}
           CANDIDATE_REF: ${{ steps.resolve.outputs.candidate_ref }}
+          CANDIDATE_PR_NUMBER: ${{ steps.resolve.outputs.candidate_pr_number }}
         run: |
           set -euo pipefail
           if [[ ! "$CANDIDATE_REPO" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?/[A-Za-z0-9._-]{1,100}$ ]] ||
              [[ "$CANDIDATE_REPO" == *'..'* ]]; then
-            echo "::error::Refusing invalid external repository slug."
+            echo "::error::Refusing invalid candidate repository slug."
             exit 1
           fi
           if [[ ! "$CANDIDATE_REF" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::Refusing non-SHA external candidate_ref."
+            echo "::error::Refusing non-SHA candidate_ref."
             exit 1
+          fi
+          if [[ -n "$CANDIDATE_PR_NUMBER" ]]; then
+            if [[ ! "$CANDIDATE_PR_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+              echo "::error::Refusing invalid pull request number."
+              exit 1
+            fi
+            fetch_ref="refs/pull/${CANDIDATE_PR_NUMBER}/head"
+          else
+            fetch_ref="$CANDIDATE_REF"
           fi
           rm -rf untrusted-candidate
           mkdir -p untrusted-candidate
@@ -267,13 +315,13 @@ jobs:
           git -C untrusted-candidate "${git_safe_opts[@]}" init -q
           timeout --signal=KILL 120s \
             git -C untrusted-candidate "${git_safe_opts[@]}" -c protocol.version=2 \
-              fetch --no-tags --depth=1 -- "https://github.com/${CANDIDATE_REPO}.git" "$CANDIDATE_REF"
+              fetch --no-tags --depth=1 -- "https://github.com/${CANDIDATE_REPO}.git" "$fetch_ref"
           timeout --signal=KILL 120s \
             git -C untrusted-candidate "${git_safe_opts[@]}" \
               checkout --detach -q FETCH_HEAD
           actual_sha=$(git -C untrusted-candidate "${git_safe_opts[@]}" rev-parse HEAD)
           if [[ "$actual_sha" != "$CANDIDATE_REF" ]]; then
-            echo "::error::Fetched external candidate commit ($actual_sha) does not match pinned SHA ($CANDIDATE_REF)."
+            echo "::error::Fetched candidate commit ($actual_sha) does not match expected SHA ($CANDIDATE_REF)."
             exit 1
           fi
 
