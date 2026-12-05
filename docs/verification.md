@@ -192,85 +192,72 @@ run as a pass. Run the complete command to check all verification owners.
 
 ### Local shift-left proof-CPU and unused-import diagnostic
 
-Checking Acorn's mathematical proofs on a fast multi-core workstation with a
-warm build cache is like rehearsing a relay race on a downhill track:
-everything clears the line effortlessly until a cold 4-vCPU continuous-integration
-runner hits flat ground and runs into the 360-second wall-clock cap.
-`scripts/profile-proof-cpu.sh` gives contributors an early, read-only local
-health check before opening a pull request—flagging slow single-file proof
-elaboration, oversized new proof files, stray unused imports that accidentally
-chain parallel proofs into a single serial bottleneck, and infrastructure edits
-that force a full cold CI rebuild. Catching those bottlenecks locally keeps
-formalization fast and predictable as Acorn builds continual-learning and
-planning components toward [MISSION.md](../MISSION.md) and Rich Sutton's
-Alberta Plan and Options and Knowledge (OaK) architecture, without loosening a
-single proof requirement or CI deadline.
+Checking Acorn's Lean modules and mathematical proofs on a fast multi-core
+workstation with a warm build cache is like rehearsing a relay race on a
+downhill track: everything clears the line effortlessly until a cold 4-vCPU
+continuous-integration runner hits flat ground and runs into the 360-second
+wall-clock cap. `scripts/profile-proof-cpu.sh` gives contributors an early,
+read-only local health check before opening a pull request—flagging slow
+single-file cold Lean elaboration and stray unused direct imports that
+accidentally chain parallel builds into a serial bottleneck. Catching those
+bottlenecks locally keeps formalization fast and predictable as Acorn builds
+continual-learning and planning components toward [MISSION.md](../MISSION.md)
+and Rich Sutton's Alberta Plan and Options and Knowledge (OaK) architecture,
+without loosening a single proof requirement or CI deadline.
 
 Run `./scripts/profile-proof-cpu.sh` from the repository root (or pass explicit
-proof file paths or module names under `lean/AcornVerif/` or
-`packages/acorn-contracts-verif/AcornContractsVerif/`):
+`.lean` module paths or Lean module names under `lean/` or `packages/`):
 
 ```sh
-# Profile all added/modified proof modules relative to origin/main (plus local edits)
+# Profile all added/modified .lean modules relative to origin/main (plus local edits)
 ./scripts/profile-proof-cpu.sh
 
-# Fast static LOC, DIRTY=ALL, and cached/static import check (skips cold Lean elaboration)
+# Fast cached/static import check (skips cold Lean elaboration)
 ./scripts/profile-proof-cpu.sh --no-cpu
 
-# Profile specific proof files or Lean module names directly
+# Profile specific .lean files or Lean module names directly
 ./scripts/profile-proof-cpu.sh lean/AcornVerif/PortableActivationError.lean
-./scripts/profile-proof-cpu.sh --base main --threshold-s 8 AcornContractsVerif.Kernel
+./scripts/profile-proof-cpu.sh --base main --threshold-s 8 --alert-threshold-s 16 AcornContractsVerif.Kernel
 ```
 
-- **Discovery and `DIRTY=ALL` cold-CI risk:** By default, the script resolves
-  the Git merge-base against `--base` (default `origin/main`) and inspects all
-  added or modified proof modules under `lean/AcornVerif/**/*.lean` and
-  `packages/acorn-contracts-verif/AcornContractsVerif/**/*.lean` (including
-  uncommitted working-tree edits and untracked new proof files). Whenever the
-  diff touches build or workflow infrastructure that triggers a full cold CI
-  build (`lean/lakefile.lean`, `lean/lake-manifest.json`, `lean/lean-toolchain`,
-  `lean/Bootstrap.lean`, `lean/no-comments.pin`, `lean/ci-packages.pin`,
-  `packages/*/lakefile.toml`, `scripts/*`, or `.github/workflows/*`), the script
-  prints a prominent `DIRTY=ALL` cold-CI risk banner.
+- **Discovery scope:** By default, the script resolves the Git merge-base
+  against `--base` (default `origin/main`) and inspects all added or modified
+  workspace `.lean` modules under `lean/` and `packages/` (including
+  uncommitted working-tree edits and untracked new `.lean` modules, while
+  excluding Lake configuration files such as `lean/lakefile.lean`). Explicit
+  CLI arguments accept file paths or module names across any local workspace
+  library or package.
 - **Read-only single-file cold elaboration and zero-run discipline:** The script
   never runs the agent or any learner binary
   ([running a program](../CONTRIBUTING.md#running-a-program)), never mutates
   tracked source files, and never deletes cached Lake build outputs. Before
   timing, it checks tracked local prerequisites via `scripts/lean.sh` and builds
-  any missing or stale local imports (including a profiled proof module imported
-  by another profiled module) in their owning package's Lake build cache; each
-  single-file cold elaboration then invokes the pinned Lean compiler directly
-  into a disposable temporary output directory (paced through
-  `no-mistakes admit --memory 8GiB` when `no-mistakes` is on PATH and falling
-  back cleanly when absent) with Acorn's exact compiler and linter options, then
-  prints a sorted table of observed local user CPU seconds, wall-clock seconds,
-  line counts, unused direct import counts, and status, alongside a rough
-  4-vCPU CI estimate (reported explicitly as an estimate, never a bound).
-- **Unused direct `import` detection and new-module LOC threshold:** Using Lean's
-  own compiled module metadata (constant references, elaboration extra-module
-  uses, indirect instance uses, and `public import` visibility), the script
-  reports unused direct imports whose simultaneous removal leaves every
-  elaboration dependency covered, plus duplicate direct imports and forbidden
-  Mathlib umbrella imports. Under `--no-cpu`, it inspects existing up-to-date
-  `.olean` files when present and degrades honestly to static header checks
-  when a module lacks a current `.olean`. Newly added non-log proof modules
-  exceeding `--max-new-loc` (default 1,500 lines, mirroring
-  `AcornBoundaryAudit.maxPrimitivesModuleLines` in
-  `lean/AcornTools/Boundary/Audit.lean` while excluding
-  `lean/AcornVerif/Intent/OwnersLog.lean` and pre-existing files) receive an
-  advisory split suggestion.
-- **Advisory thresholds and exit codes:** Per-module user CPU warnings fire at
-  `--threshold-s` (default 10 seconds local user CPU; use
-  `set_option profiler true` to locate heavy tactics) and aggregate
-  changed-proof warnings fire at `--aggregate-threshold-s` (default 30 seconds
-  local user CPU). All performance, LOC, `DIRTY=ALL`, and unused-import
-  warnings remain strictly advisory and exit `0` so variable host load never
-  creates a flaky gate; non-zero exits are reserved strictly for invalid CLI
-  flags or out-of-scope paths (`2`) and missing Git/toolchain prerequisites,
-  dependency build failures, or Lean elaboration errors (`1`). Neither
-  `scripts/verify.sh`'s hard 360-second SIGKILL cap nor `lean/AcornTools/Gate.lean`
-  is loosened, and `scripts/profile-proof-cpu.sh` passes `scripts/shellcheck.sh`
-  cleanly.
+  any missing or stale local imports in their owning package's Lake build cache;
+  each single-file cold elaboration then invokes the pinned Lean compiler
+  directly into a disposable temporary output directory with the owning
+  package's exact compiler and linter options, then prints a sorted table of
+  observed local user CPU seconds, wall-clock seconds, line counts, unused
+  direct import counts, and status.
+- **Unused and duplicate direct `import` detection:** Using Lean's own compiled
+  module metadata (constant references, elaboration extra-module uses, indirect
+  instance uses, and `public import` visibility), the script reports unused
+  direct imports whose simultaneous removal leaves every elaboration dependency
+  covered, plus duplicate direct imports keyed by normalized modifier and
+  module name (so pairing `public import` with `import all` on the same module
+  is never flagged as a duplicate). Under `--no-cpu`, it inspects existing
+  up-to-date `.olean` files when present and degrades honestly to static header
+  checks when a module lacks a current `.olean`.
+- **Advisory thresholds and exit codes:** Per-file local user CPU warnings fire
+  at `--threshold-s` (default 10 seconds) and per-file alerts fire at
+  `--alert-threshold-s` (default 20 seconds, required to be at least
+  `--threshold-s`; use `set_option profiler true` to locate heavy tactics). All
+  CPU and import warnings and alerts remain strictly advisory and exit `0` so
+  variable host load never creates a flaky gate; non-zero exits are reserved
+  strictly for invalid CLI flags, inverted thresholds, or out-of-scope paths
+  (`2`) and missing Git/toolchain prerequisites, dependency build failures, or
+  Lean elaboration errors (`1`). Neither `scripts/verify.sh`'s hard 360-second
+  SIGKILL cap nor `lean/AcornTools/Gate.lean` is loosened, and
+  `scripts/profile-proof-cpu.sh` passes `scripts/shellcheck.sh` cleanly.
 
 ## Compiler and execution boundary
 

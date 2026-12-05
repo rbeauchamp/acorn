@@ -1,10 +1,10 @@
 #!/bin/bash
-# Read-only local shift-left diagnostic for changed Acorn proof modules:
-# measures single-file cold Lean elaboration user/wall CPU time into a
-# disposable temp directory, checks unused direct imports, flags newly added
-# non-log proof modules above the LOC threshold, and highlights DIRTY=ALL
-# cold-CI triggers. Strictly read-only on tracked sources and obeys Acorn's
-# zero-run discipline (never invokes Agent.act or any learner binary).
+# Read-only local shift-left diagnostic for touched Acorn Lean modules:
+# measures per-file cold Lean elaboration user/wall CPU time into a
+# disposable temp directory (>= 10s warn / >= 20s alert by default) and
+# flags unused or duplicate direct imports across lean/ and packages/*.
+# Strictly read-only on tracked sources and obeys Acorn's zero-run
+# discipline (never invokes Agent.act or any learner binary).
 set -euo pipefail
 
 LC_ALL=C
@@ -15,27 +15,26 @@ usage() {
 Usage:
   ./scripts/profile-proof-cpu.sh [OPTIONS] [FILE_OR_MODULE ...]
 
-Measure single-file cold elaboration user/wall CPU time, line counts, unused
-direct imports, and DIRTY=ALL cold-CI risk for changed proof modules under
-lean/AcornVerif/**/*.lean and
-packages/acorn-contracts-verif/AcornContractsVerif/**/*.lean.
+Measure per-file cold Lean elaboration user/wall CPU time, line counts, and
+unused or duplicate direct imports for touched .lean modules under lean/ and
+packages/*/.
 
 Options:
-  --base <ref>                  Base Git ref for diff discovery (default: origin/main)
-  --threshold-s <num>           Advisory per-module local user CPU threshold in seconds (default: 10)
-  --aggregate-threshold-s <num> Advisory aggregate changed-proof local user CPU threshold in seconds (default: 30)
-  --max-new-loc <num>           Advisory LOC cap for newly added non-log proof modules (default: 1500)
-  --no-cpu                      Skip cold Lean elaboration; run fast static LOC/import checks only
-  --help, -h                    Show this help message and exit
+  --base <ref>               Base Git ref for diff discovery (default: origin/main)
+  --threshold-s <num>        Advisory per-file local user CPU warning threshold in seconds (default: 10)
+  --alert-threshold-s <num>  Advisory per-file local user CPU alert threshold in seconds (default: 20)
+  --no-cpu                   Skip cold Lean elaboration; run fast static/cached import checks only
+  --help, -h                 Show this help message and exit
 
 Arguments:
-  FILE_OR_MODULE                Optional explicit repo-relative/absolute .lean file paths or Lean
-                                module names (e.g. lean/AcornVerif/PortableActivationError.lean or
-                                AcornVerif.PortableActivationError). When omitted, profiles all
-                                added/modified proof modules relative to --base plus working-tree edits.
+  FILE_OR_MODULE             Optional explicit repo-relative/absolute .lean file paths or Lean
+                             module names (e.g. lean/AcornVerif/PortableActivationError.lean,
+                             AcornVerif.PortableActivationError, or AcornPrimitives.SwiftTd).
+                             When omitted, profiles all added/modified .lean modules relative
+                             to --base plus working-tree edits.
 
 Exit codes:
-  0  Completed (advisory warnings never fail the exit code)
+  0  Completed (advisory warnings and alerts never fail the exit code)
   1  Missing Git/toolchain prerequisite, build error, or Lean elaboration error
   2  Invalid CLI option, invalid numeric value, or out-of-scope file/module argument
 EOF
@@ -56,15 +55,10 @@ is_nonneg_number() {
   [[ "$1" =~ ^[0-9]+(\.[0-9]+)?$ ]]
 }
 
-is_pos_int() {
-  [[ "$1" =~ ^[1-9][0-9]*$ ]]
-}
-
 base_ref='origin/main'
 base_explicit=0
 threshold_s='10'
-aggregate_threshold_s='30'
-max_new_loc='1500'
+alert_threshold_s='20'
 no_cpu=0
 explicit_args=()
 
@@ -95,22 +89,13 @@ while (( $# > 0 )); do
       threshold_s="${1#--threshold-s=}"
       shift
       ;;
-    --aggregate-threshold-s)
-      (( $# >= 2 )) || usage_error "--aggregate-threshold-s requires a numeric argument"
-      aggregate_threshold_s="$2"
+    --alert-threshold-s)
+      (( $# >= 2 )) || usage_error "--alert-threshold-s requires a numeric argument"
+      alert_threshold_s="$2"
       shift 2
       ;;
-    --aggregate-threshold-s=*)
-      aggregate_threshold_s="${1#--aggregate-threshold-s=}"
-      shift
-      ;;
-    --max-new-loc)
-      (( $# >= 2 )) || usage_error "--max-new-loc requires a positive integer argument"
-      max_new_loc="$2"
-      shift 2
-      ;;
-    --max-new-loc=*)
-      max_new_loc="${1#--max-new-loc=}"
+    --alert-threshold-s=*)
+      alert_threshold_s="${1#--alert-threshold-s=}"
       shift
       ;;
     --no-cpu)
@@ -135,12 +120,16 @@ while (( $# > 0 )); do
 done
 
 is_nonneg_number "$threshold_s" || usage_error "invalid --threshold-s value: $threshold_s (expected non-negative number)"
-is_nonneg_number "$aggregate_threshold_s" || usage_error "invalid --aggregate-threshold-s value: $aggregate_threshold_s (expected non-negative number)"
-is_pos_int "$max_new_loc" || usage_error "invalid --max-new-loc value: $max_new_loc (expected positive integer)"
+is_nonneg_number "$alert_threshold_s" || usage_error "invalid --alert-threshold-s value: $alert_threshold_s (expected non-negative number)"
 
 for tool in git awk sort mktemp; do
   command -v "$tool" >/dev/null 2>&1 || fail "required tool not found on PATH: $tool"
 done
+
+threshold_order_ok=$(awk -v w="$threshold_s" -v a="$alert_threshold_s" 'BEGIN { print (a + 0 >= w + 0) ? 1 : 0 }')
+if [[ "$threshold_order_ok" != 1 ]]; then
+  usage_error "--alert-threshold-s ($alert_threshold_s) must be >= --threshold-s ($threshold_s)"
+fi
 
 caller_pwd=$(pwd -P) || fail "failed to resolve working directory"
 script_dir=$(cd -- "$(dirname -- "$0")" && pwd -P) || fail "failed to resolve script directory"
@@ -180,50 +169,59 @@ if [[ -n "$base_commit" ]]; then
   }
 fi
 
-is_proof_module_path() {
-  case "$1" in
-    lean/AcornVerif.lean|lean/AcornVerif/*.lean|\
-    packages/acorn-contracts-verif/AcornContractsVerif.lean|\
-    packages/acorn-contracts-verif/AcornContractsVerif/*.lean)
-      return 0 ;;
-    *)
-      return 1 ;;
-  esac
+has_valid_module_rel() {
+  local sub="$1" rest="$1" seg=''
+  [[ "$sub" == *.lean ]] || return 1
+  [[ "$sub" != "lakefile.lean" ]] || return 1
+  [[ "$sub" != .lake/* && "$sub" != lake-packages/* ]] || return 1
+  while [[ "$rest" == */* ]]; do
+    seg="${rest%%/*}"
+    rest="${rest#*/}"
+    [[ -n "$seg" && "$seg" != .* ]] || return 1
+  done
+  [[ -n "$rest" && "$rest" != .* ]] || return 1
+  return 0
 }
 
-is_owners_log_path() {
-  case "$1" in
-    lean/AcornVerif/Intent/OwnersLog.lean|*/OwnersLog.lean)
-      return 0 ;;
+is_lean_module_path() {
+  local rel="$1" rest='' pkg='' sub=''
+  case "$rel" in
+    lean/*.lean)
+      sub="${rel#lean/}"
+      has_valid_module_rel "$sub"
+      return $?
+      ;;
+    packages/*/*.lean)
+      [[ -d "$repo_root/packages" && ! -L "$repo_root/packages" ]] || return 1
+      rest="${rel#packages/}"
+      pkg="${rest%%/*}"
+      sub="${rest#*/}"
+      [[ -n "$pkg" && "$pkg" != .* ]] || return 1
+      [[ -d "$repo_root/packages/$pkg" && ! -L "$repo_root/packages/$pkg" ]] || return 1
+      if [[ ( -f "$repo_root/packages/$pkg/lakefile.toml" && ! -L "$repo_root/packages/$pkg/lakefile.toml" ) || \
+            ( -f "$repo_root/packages/$pkg/lakefile.lean" && ! -L "$repo_root/packages/$pkg/lakefile.lean" ) ]]; then
+        has_valid_module_rel "$sub"
+        return $?
+      fi
+      return 1
+      ;;
     *)
-      return 1 ;;
-  esac
-}
-
-is_dirty_all_trigger() {
-  case "$1" in
-    lean/lakefile.lean|lean/lakefile.toml|lean/lake-manifest.json|\
-    lean/lean-toolchain|lean/Bootstrap.lean|lean/no-comments.pin|lean/ci-packages.pin)
-      return 0 ;;
-    packages/*/lakefile.toml|packages/*/lakefile.lean|packages/*/lake-manifest.json|packages/*/lean-toolchain)
-      return 0 ;;
-    scripts/*|.github/workflows/*)
-      return 0 ;;
-    *)
-      return 1 ;;
+      return 1
+      ;;
   esac
 }
 
 path_to_module_name() {
-  local rel="$1" stem=''
+  local rel="$1" rest='' stem=''
   case "$rel" in
     lean/*.lean)
       stem="${rel#lean/}"
       stem="${stem%.lean}"
       printf '%s\n' "${stem//\//.}"
       ;;
-    packages/acorn-contracts-verif/*.lean)
-      stem="${rel#packages/acorn-contracts-verif/}"
+    packages/*/*.lean)
+      rest="${rel#packages/}"
+      stem="${rest#*/}"
       stem="${stem%.lean}"
       printf '%s\n' "${stem//\//.}"
       ;;
@@ -234,28 +232,33 @@ path_to_module_name() {
 }
 
 path_to_pkg_root() {
-  case "$1" in
+  local rel="$1" rest='' pkg=''
+  case "$rel" in
     lean/*)
       printf '%s\n' "$repo_root/lean" ;;
-    packages/acorn-contracts-verif/*)
-      printf '%s\n' "$repo_root/packages/acorn-contracts-verif" ;;
+    packages/*/*)
+      rest="${rel#packages/}"
+      pkg="${rest%%/*}"
+      printf '%s\n' "$repo_root/packages/$pkg" ;;
     *)
       return 1 ;;
   esac
 }
 
 path_to_existing_olean() {
-  local rel="$1" stem=''
+  local rel="$1" rest='' pkg='' stem=''
   case "$rel" in
     lean/*.lean)
       stem="${rel#lean/}"
       stem="${stem%.lean}"
       printf '%s\n' "$repo_root/lean/.lake/build/lib/lean/${stem}.olean"
       ;;
-    packages/acorn-contracts-verif/*.lean)
-      stem="${rel#packages/acorn-contracts-verif/}"
+    packages/*/*.lean)
+      rest="${rel#packages/}"
+      pkg="${rest%%/*}"
+      stem="${rest#*/}"
       stem="${stem%.lean}"
-      printf '%s\n' "$repo_root/packages/acorn-contracts-verif/.lake/build/lib/lean/${stem}.olean"
+      printf '%s\n' "$repo_root/packages/$pkg/.lake/build/lib/lean/${stem}.olean"
       ;;
     *)
       return 1
@@ -264,51 +267,25 @@ path_to_existing_olean() {
 }
 
 module_to_local_source() {
-  local mod="$1" rel_stem="${1//.//}" candidate=''
-  case "$mod" in
-    Acorn|Acorn.*|AcornVerif|AcornVerif.*|NativeApp|NativeApp.*|AcornDocument|AcornDocument.*|AcornTools|AcornTools.*|Bootstrap|Entry|Entry.*)
-      candidate="lean/${rel_stem}.lean"
-      if [[ -f "$repo_root/$candidate" && ! -L "$repo_root/$candidate" ]]; then
+  local mod="$1" rel_stem='' candidate='' pkg_path='' pkg_name=''
+  [[ "$mod" =~ ^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$ ]] || return 1
+  rel_stem="${mod//.//}"
+  candidate="lean/${rel_stem}.lean"
+  if is_lean_module_path "$candidate" && [[ -f "$repo_root/$candidate" && ! -L "$repo_root/$candidate" ]]; then
+    printf '%s\n' "$candidate"
+    return 0
+  fi
+  if [[ -d "$repo_root/packages" && ! -L "$repo_root/packages" ]]; then
+    for pkg_path in "$repo_root"/packages/*; do
+      [[ -d "$pkg_path" && ! -L "$pkg_path" ]] || continue
+      pkg_name="${pkg_path##*/}"
+      candidate="packages/${pkg_name}/${rel_stem}.lean"
+      if is_lean_module_path "$candidate" && [[ -f "$repo_root/$candidate" && ! -L "$repo_root/$candidate" ]]; then
         printf '%s\n' "$candidate"
         return 0
       fi
-      ;;
-    AcornContracts|AcornContracts.*)
-      candidate="packages/acorn-contracts-exec/${rel_stem}.lean"
-      if [[ -f "$repo_root/$candidate" && ! -L "$repo_root/$candidate" ]]; then
-        printf '%s\n' "$candidate"
-        return 0
-      fi
-      ;;
-    AcornContractsVerif|AcornContractsVerif.*)
-      candidate="packages/acorn-contracts-verif/${rel_stem}.lean"
-      if [[ -f "$repo_root/$candidate" && ! -L "$repo_root/$candidate" ]]; then
-        printf '%s\n' "$candidate"
-        return 0
-      fi
-      ;;
-    AcornWorlds|AcornWorlds.*)
-      candidate="packages/acorn-worlds/${rel_stem}.lean"
-      if [[ -f "$repo_root/$candidate" && ! -L "$repo_root/$candidate" ]]; then
-        printf '%s\n' "$candidate"
-        return 0
-      fi
-      ;;
-    AcornPrimitives|AcornPrimitives.*)
-      candidate="packages/acorn-primitives/${rel_stem}.lean"
-      if [[ -f "$repo_root/$candidate" && ! -L "$repo_root/$candidate" ]]; then
-        printf '%s\n' "$candidate"
-        return 0
-      fi
-      ;;
-    AcornAgentV2|AcornAgentV2.*)
-      candidate="packages/acorn-agent-v2/${rel_stem}.lean"
-      if [[ -f "$repo_root/$candidate" && ! -L "$repo_root/$candidate" ]]; then
-        printf '%s\n' "$candidate"
-        return 0
-      fi
-      ;;
-  esac
+    done
+  fi
   return 1
 }
 
@@ -319,19 +296,11 @@ resolve_explicit_arg() {
     usage_error "argument contains control characters"
   fi
   if [[ "$raw" != */* && "$raw" != *.lean ]]; then
-    case "$raw" in
-      AcornVerif|AcornVerif.*)
-        mod_path="lean/${raw//.//}.lean" ;;
-      AcornContractsVerif|AcornContractsVerif.*)
-        mod_path="packages/acorn-contracts-verif/${raw//.//}.lean" ;;
-      *)
-        usage_error "module argument must be under AcornVerif or AcornContractsVerif: $raw" ;;
-    esac
-    if [[ -L "$repo_root/$mod_path" || ! -f "$repo_root/$mod_path" ]]; then
-      usage_error "proof module file not found (or symlinked): $mod_path"
+    if mod_path=$(module_to_local_source "$raw"); then
+      printf '%s\n' "$mod_path"
+      return 0
     fi
-    printf '%s\n' "$mod_path"
-    return 0
+    usage_error "Lean module not found under lean/ or packages/* (or symlinked): $raw"
   fi
 
   if [[ "$raw" == /* ]]; then
@@ -343,10 +312,10 @@ resolve_explicit_arg() {
   fi
 
   if [[ -L "$abs" ]]; then
-    usage_error "refusing symlinked proof file: $raw"
+    usage_error "refusing symlinked Lean file: $raw"
   fi
   if [[ ! -f "$abs" ]]; then
-    usage_error "proof file not found: $raw"
+    usage_error "Lean file not found: $raw"
   fi
   real_dir=$(cd -- "$(dirname -- "$abs")" && pwd -P) || usage_error "cannot resolve directory of: $raw"
   base_name=$(basename -- "$abs")
@@ -355,10 +324,10 @@ resolve_explicit_arg() {
     "$repo_root/"*)
       rel="${abs#"$repo_root/"}" ;;
     *)
-      usage_error "proof file lies outside repository: $raw" ;;
+      usage_error "Lean file lies outside repository: $raw" ;;
   esac
-  if ! is_proof_module_path "$rel"; then
-    usage_error "file is outside AcornVerif / AcornContractsVerif proof scope: $rel"
+  if ! is_lean_module_path "$rel"; then
+    usage_error "file is not a workspace Lean module under lean/ or packages/*: $rel"
   fi
   printf '%s\n' "$rel"
 }
@@ -374,13 +343,25 @@ extract_direct_imports() {
       if (line == "" || line == "module" || line == "prelude") next
       n = split(line, tok, /[ \t]+/)
       idx = 1
-      if (idx <= n && tok[idx] == "public") idx++
-      if (idx <= n && tok[idx] == "meta") idx++
-      if (idx <= n && tok[idx] == "import") {
+      spec = ""
+      if (idx <= n && tok[idx] == "public") {
+        spec = spec "public "
         idx++
-        if (idx <= n && tok[idx] == "all") idx++
+      }
+      if (idx <= n && tok[idx] == "meta") {
+        spec = spec "meta "
+        idx++
+      }
+      if (idx <= n && tok[idx] == "import") {
+        spec = spec "import "
+        idx++
+        if (idx <= n && tok[idx] == "all") {
+          spec = spec "all "
+          idx++
+        }
         if (idx <= n) {
-          print tok[idx]
+          mod = tok[idx]
+          printf "%s%s\t%s\n", spec, mod, mod
           next
         }
       }
@@ -403,19 +384,14 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# Collect DIRTY=ALL triggers and (if no explicit args) changed proof modules.
-dirty_triggers_file="$scratch_dir/dirty_triggers.txt"
+# Collect touched workspace Lean modules (or explicit CLI targets).
 targets_raw_file="$scratch_dir/targets_raw.txt"
-: > "$dirty_triggers_file"
 : > "$targets_raw_file"
 
-if [[ -n "$merge_base" ]]; then
+if (( ${#explicit_args[@]} == 0 )) && [[ -n "$merge_base" ]]; then
   # Committed + staged + unstaged diff vs merge-base.
   while IFS= read -r -d '' st && IFS= read -r -d '' p; do
-    if is_dirty_all_trigger "$p"; then
-      printf '%s\n' "$p" >> "$dirty_triggers_file"
-    fi
-    if (( ${#explicit_args[@]} == 0 )) && [[ "$st" != "D" ]] && is_proof_module_path "$p"; then
+    if [[ "$st" != "D" ]] && is_lean_module_path "$p"; then
       if [[ -f "$repo_root/$p" && ! -L "$repo_root/$p" ]]; then
         printf '%s\n' "$p" >> "$targets_raw_file"
       fi
@@ -424,10 +400,7 @@ if [[ -n "$merge_base" ]]; then
 
   # Untracked local files (not gitignored).
   while IFS= read -r -d '' p; do
-    if is_dirty_all_trigger "$p"; then
-      printf '%s\n' "$p" >> "$dirty_triggers_file"
-    fi
-    if (( ${#explicit_args[@]} == 0 )) && is_proof_module_path "$p"; then
+    if is_lean_module_path "$p"; then
       if [[ -f "$repo_root/$p" && ! -L "$repo_root/$p" ]]; then
         printf '%s\n' "$p" >> "$targets_raw_file"
       fi
@@ -442,28 +415,18 @@ if (( ${#explicit_args[@]} > 0 )); then
   done
 fi
 
-dirty_triggers=()
-while IFS= read -r line; do
-  [[ -n "$line" ]] && dirty_triggers+=("$line")
-done < <(LC_ALL=C sort -u "$dirty_triggers_file")
-
 targets=()
 while IFS= read -r line; do
   [[ -n "$line" ]] && targets+=("$line")
 done < <(LC_ALL=C sort -u "$targets_raw_file")
 
-dirty_all_active=0
-if (( ${#dirty_triggers[@]} > 0 )); then
-  dirty_all_active=1
-fi
-
 host_platform="$(uname -s)-$(uname -m)"
-mode_label='cold CPU + LOC + unused imports'
+mode_label='cold CPU + unused imports'
 if [[ "$no_cpu" == 1 ]]; then
-  mode_label='static LOC + cached/static imports (--no-cpu)'
+  mode_label='static/cached imports (--no-cpu)'
 fi
 
-printf 'Acorn shift-left proof-CPU & unused-import diagnostic (read-only)\n'
+printf 'Acorn shift-left Lean-CPU & unused-import diagnostic (read-only)\n'
 printf '  Host: %s | Mode: %s\n' "$host_platform" "$mode_label"
 if [[ -n "$merge_base" ]]; then
   short_mb=$(git --no-optional-locks -C "$repo_root" rev-parse --short "$merge_base")
@@ -471,34 +434,22 @@ if [[ -n "$merge_base" ]]; then
 else
   printf '  Base: %s (merge-base unavailable; explicit targets only)\n' "$resolved_base_label"
 fi
-printf '  Thresholds: module >= %ss user CPU | aggregate >= %ss user CPU | new non-log module > %s LOC\n' \
-  "$threshold_s" "$aggregate_threshold_s" "$max_new_loc"
-
-if [[ "$dirty_all_active" == 1 ]]; then
-  printf '\n[WARNING] DIRTY=ALL cold CI risk detected!\n'
-  printf '  Diff touches build/workflow infrastructure that forces a full cold build on hosted CI:\n'
-  for trig in "${dirty_triggers[@]}"; do
-    printf '    - %s\n' "$trig"
-  done
-  printf '  Hosted 4-vCPU CI will bypass acorn-main-base and compile all proof modules cold under\n'
-  printf '  scripts/verify.sh'\''s unloosened 360 s SIGKILL deadline. Trim hotspots and stray imports locally.\n'
-fi
+printf '  Thresholds: >= %ss warn | >= %ss alert (local user CPU per file)\n' \
+  "$threshold_s" "$alert_threshold_s"
 
 if (( ${#targets[@]} == 0 )); then
-  printf '\nNo added or modified AcornVerif / AcornContractsVerif proof modules found relative to %s.\n' "$resolved_base_label"
+  printf '\nNo added or modified .lean modules found under lean/ or packages/* relative to %s.\n' "$resolved_base_label"
   exit 0
 fi
 
-# Static per-module metadata: LOC, kind (new vs mod), direct imports, duplicate/umbrella checks.
+# Static per-module metadata: LOC, direct imports, duplicate import check, local deps.
 dup_imports_dir="$scratch_dir/dups"
-umbrella_dir="$scratch_dir/umbrella"
 imports_dir="$scratch_dir/imports"
 unused_dir="$scratch_dir/unused"
-mkdir -p "$dup_imports_dir" "$umbrella_dir" "$imports_dir" "$unused_dir" "$scratch_dir/out"
+mkdir -p "$dup_imports_dir" "$imports_dir" "$unused_dir" "$scratch_dir/out"
 
 target_mods=()
 target_locs=()
-target_is_new=()
 target_pkgs=()
 local_deps_raw="$scratch_dir/local_deps_raw.txt"
 : > "$local_deps_raw"
@@ -508,35 +459,30 @@ for idx in "${!targets[@]}"; do
   mod=$(path_to_module_name "$rel") || fail "failed to map path to module name: $rel"
   pkg_root=$(path_to_pkg_root "$rel") || fail "failed to resolve package root: $rel"
   loc=$(count_loc "$repo_root/$rel")
-  is_new=0
-  if [[ -n "$merge_base" ]]; then
-    if ! git --no-optional-locks -C "$repo_root" cat-file -e "${merge_base}:${rel}" 2>/dev/null; then
-      is_new=1
-    fi
-  fi
   target_mods+=("$mod")
   target_locs+=("$loc")
-  target_is_new+=("$is_new")
   target_pkgs+=("$pkg_root")
 
   imp_file="$imports_dir/${idx}.txt"
   extract_direct_imports "$repo_root/$rel" > "$imp_file"
 
-  # Detect duplicate direct imports and forbidden Mathlib umbrella imports.
-  awk '
+  # Detect duplicate direct imports keyed by normalized modifier+module tuple.
+  awk -F '\t' '
     {
-      count[$0]++
-      if (count[$0] == 2) print $0
+      count[$1]++
+      if (count[$1] == 2) print $1
     }
   ' "$imp_file" > "$dup_imports_dir/${idx}.txt"
 
-  awk '$0 == "Mathlib" { print $0; exit }' "$imp_file" > "$umbrella_dir/${idx}.txt"
+  if [[ "$rel" == "lean/NativeApp/Build.lean" ]]; then
+    printf 'nativeProvenance\n' >> "$local_deps_raw"
+  fi
 
-  while IFS= read -r dep_mod; do
+  while IFS=$'\t' read -r _imp_spec dep_mod; do
     [[ -n "$dep_mod" ]] || continue
     if dep_src=$(module_to_local_source "$dep_mod"); then
       if git --no-optional-locks -C "$repo_root" ls-files --error-unmatch -- "$dep_src" >/dev/null 2>&1; then
-        printf '%s\n' "$dep_mod" >> "$local_deps_raw"
+        printf '+%s\n' "$dep_mod" >> "$local_deps_raw"
       fi
     fi
   done < "$imp_file"
@@ -591,19 +537,43 @@ DUMPENV
   return 0
 }
 
-has_no_mistakes=0
-if command -v no-mistakes >/dev/null 2>&1; then
-  has_no_mistakes=1
-fi
-
-run_admitted() {
-  local mem="$1" reason="$2"
-  shift 2
-  if [[ "$has_no_mistakes" == 1 ]]; then
-    no-mistakes admit --memory "$mem" --limit "none; $reason" -- "$@"
-  else
-    "$@"
-  fi
+lean_opts=()
+set_lean_opts_for_path() {
+  case "$1" in
+    packages/acorn-contracts-exec/*)
+      lean_opts=(
+        -j2
+        -DautoImplicit=false
+        -DrelaxedAutoImplicit=false
+        -DwarningAsError=true
+      )
+      ;;
+    packages/acorn-agent-v2/*|packages/acorn-primitives/*|packages/acorn-worlds/*)
+      lean_opts=(
+        -j2
+        -DautoImplicit=false
+        -DrelaxedAutoImplicit=false
+        -DwarningAsError=true
+        -Dlinter.unusedVariables=true
+        -Dlinter.unnecessarySimpa=true
+        -Dlinter.deprecated=true
+      )
+      ;;
+    *)
+      lean_opts=(
+        -j2
+        -DautoImplicit=false
+        -DrelaxedAutoImplicit=false
+        -DwarningAsError=true
+        -Dlinter.unusedVariables=true
+        -Dlinter.unnecessarySimpa=true
+        -Dlinter.deprecated=true
+        -Dweak.linter.mathlibStandardSet=true
+        -Dweak.linter.style.header=false
+        -Dweak.linter.style.longFile=0
+      )
+      ;;
+  esac
 }
 
 # Write the Lean-native unused-import inspector into scratch_dir.
@@ -850,10 +820,9 @@ if [[ "$no_cpu" == 0 ]]; then
     nb_rc=0
     "$repo_root/scripts/lean.sh" build --no-build "${local_deps[@]}" >/dev/null 2>&1 || nb_rc=$?
     if [[ "$nb_rc" == 3 ]]; then
-      printf '  Preparing %s prerequisite local dependency module(s) via ./scripts/lean.sh build...\n' "${#local_deps[@]}" >&2
-      if ! run_admitted 8GiB "shift-left proof-CPU prerequisite build" \
-          "$repo_root/scripts/lean.sh" build "${local_deps[@]}" >&2; then
-        fail "failed to build prerequisite local dependencies for profiled proof modules"
+      printf '  Preparing %s prerequisite local dependency target(s) via ./scripts/lean.sh build...\n' "${#local_deps[@]}" >&2
+      if ! "$repo_root/scripts/lean.sh" build "${local_deps[@]}" >&2; then
+        fail "failed to build prerequisite local dependencies for profiled Lean modules"
       fi
     elif [[ "$nb_rc" != 0 ]]; then
       fail "failed to check prerequisite local dependencies via ./scripts/lean.sh build --no-build (exit $nb_rc)"
@@ -875,19 +844,10 @@ if [[ "$no_cpu" == 0 ]]; then
     lean_out="$scratch_dir/lean_${idx}.out"
     lean_err="$scratch_dir/lean_${idx}.err"
 
+    set_lean_opts_for_path "$rel"
     elab_rc=0
-    run_admitted 8GiB "single-file cold Lean elaboration ($mod)" \
-      /bin/bash "$scratch_dir/measure.sh" "$timing_file" "$lean_out" "$lean_err" \
-      lean -j2 \
-      -DautoImplicit=false \
-      -DrelaxedAutoImplicit=false \
-      -DwarningAsError=true \
-      -Dlinter.unusedVariables=true \
-      -Dlinter.unnecessarySimpa=true \
-      -Dlinter.deprecated=true \
-      -Dweak.linter.mathlibStandardSet=true \
-      -Dweak.linter.style.header=false \
-      -Dweak.linter.style.longFile=0 \
+    /bin/bash "$scratch_dir/measure.sh" "$timing_file" "$lean_out" "$lean_err" \
+      lean "${lean_opts[@]}" \
       -R "$pkg_root" \
       -o "$out_olean" \
       "$repo_root/$rel" || elab_rc=$?
@@ -930,8 +890,7 @@ if (( ${#inspect_mods[@]} > 0 )); then
     # In --no-cpu mode, try loading Lake env; degrade gracefully to static-only if unprovisioned.
     if load_lake_env 1; then
       write_import_inspector
-      if ! run_admitted 8GiB "unused-import .olean inspection" \
-          lean --run "$scratch_dir/check_imports.lean" "${inspect_mods[@]}" > "$inspect_out" 2>"$scratch_dir/inspect.err"; then
+      if ! lean --run "$scratch_dir/check_imports.lean" "${inspect_mods[@]}" > "$inspect_out" 2>"$scratch_dir/inspect.err"; then
         # Cached .olean may be stale relative to an updated transitive dependency; fall back cleanly.
         : > "$inspect_out"
         for idx in "${!targets[@]}"; do
@@ -949,8 +908,7 @@ if (( ${#inspect_mods[@]} > 0 )); then
     fi
   else
     write_import_inspector
-    if ! run_admitted 8GiB "unused-import .olean inspection" \
-        lean --run "$scratch_dir/check_imports.lean" "${inspect_mods[@]}" > "$inspect_out" 2>"$scratch_dir/inspect.err"; then
+    if ! lean --run "$scratch_dir/check_imports.lean" "${inspect_mods[@]}" > "$inspect_out" 2>"$scratch_dir/inspect.err"; then
       cat "$scratch_dir/inspect.err" >&2
       fail "Lean unused-import inspection failed"
     fi
@@ -964,7 +922,7 @@ for idx in "${!targets[@]}"; do
     | LC_ALL=C sort -u > "$unused_dir/${idx}.txt"
 done
 
-# Assemble rows, compute warnings, and sort descending by user CPU (or LOC under --no-cpu).
+# Assemble rows, compute warnings/alerts, and sort descending by user CPU (or LOC under --no-cpu).
 rows_file="$scratch_dir/rows.tsv"
 warnings_file="$scratch_dir/warnings.txt"
 : > "$rows_file"
@@ -981,38 +939,36 @@ for idx in "${!targets[@]}"; do
   user_s="${target_user_s[$idx]}"
   wall_s="${target_wall_s[$idx]}"
   loc="${target_locs[$idx]}"
-  is_new="${target_is_new[$idx]}"
   imp_mode="${target_import_mode[$idx]}"
 
   (( ${#rel} > max_mod_len )) && max_mod_len=${#rel}
   total_loc=$((total_loc + loc))
 
-  kind='mod'
-  if [[ "$is_new" == 1 ]]; then
-    kind='new'
-  fi
-
   unused_cnt=$(awk 'END { print NR }' "$unused_dir/${idx}.txt")
   dup_cnt=$(awk 'END { print NR }' "$dup_imports_dir/${idx}.txt")
-  umb_cnt=$(awk 'END { print NR }' "$umbrella_dir/${idx}.txt")
 
   flags=()
+  has_alert=0
   if [[ "$no_cpu" == 0 ]]; then
     total_user_s=$(awk -v a="$total_user_s" -v b="$user_s" 'BEGIN { printf "%.3f", a + b }')
     total_wall_s=$(awk -v a="$total_wall_s" -v b="$wall_s" 'BEGIN { printf "%.3f", a + b }')
-    cpu_warn=$(awk -v u="$user_s" -v t="$threshold_s" 'BEGIN { print (u + 0 >= t + 0) ? 1 : 0 }')
-    if [[ "$cpu_warn" == 1 ]]; then
+    cpu_tier=$(awk -v u="$user_s" -v w="$threshold_s" -v a="$alert_threshold_s" '
+      BEGIN {
+        if (u + 0 >= a + 0) print "alert"
+        else if (u + 0 >= w + 0) print "warn"
+        else print "ok"
+      }
+    ')
+    if [[ "$cpu_tier" == "alert" ]]; then
+      has_alert=1
       flags+=("cpu")
-      est_ci=$(awk -v u="$user_s" 'BEGIN { printf "%.1f", u * 2.5 }')
-      printf '  - [CPU] %s: observed %.2fs local user CPU (>= %ss threshold; rough ~%svCPU-s estimate on 4-vCPU CI). Profile tactics (set_option profiler true) and trim heavy norm_num/linarith/simp calls.\n' \
-        "$rel" "$user_s" "$threshold_s" "$est_ci" >> "$warnings_file"
+      printf '  - [CPU-ALERT] %s: observed %.2fs local user CPU (>= %ss alert threshold). Profile tactics (set_option profiler true) and split or simplify heavy proof steps.\n' \
+        "$rel" "$user_s" "$alert_threshold_s" >> "$warnings_file"
+    elif [[ "$cpu_tier" == "warn" ]]; then
+      flags+=("cpu")
+      printf '  - [CPU-WARN] %s: observed %.2fs local user CPU (>= %ss warn threshold). Profile tactics (set_option profiler true) and trim heavy norm_num/linarith/simp calls.\n' \
+        "$rel" "$user_s" "$threshold_s" >> "$warnings_file"
     fi
-  fi
-
-  if [[ "$is_new" == 1 ]] && ! is_owners_log_path "$rel" && (( loc > max_new_loc )); then
-    flags+=("loc")
-    printf '  - [LOC] %s: newly added non-log proof module has %s LOC (> %s LOC cap mirroring maxPrimitivesModuleLines). Consider splitting along theorem boundaries for parallel CI builds.\n' \
-      "$rel" "$loc" "$max_new_loc" >> "$warnings_file"
   fi
 
   if (( unused_cnt > 0 )); then
@@ -1025,11 +981,6 @@ for idx in "${!targets[@]}"; do
     flags+=("dup-import")
     dup_list=$(awk 'BEGIN { first = 1 } { printf "%s%s", (first ? "" : ", "), $0; first = 0 }' "$dup_imports_dir/${idx}.txt")
     printf '  - [IMPORT] %s: duplicate direct import(s): %s\n' "$rel" "$dup_list" >> "$warnings_file"
-  fi
-
-  if (( umb_cnt > 0 )); then
-    flags+=("umbrella")
-    printf '  - [IMPORT] %s: forbidden Mathlib umbrella import detected; import specific Mathlib submodules instead.\n' "$rel" >> "$warnings_file"
   fi
 
   imp_display="$unused_cnt"
@@ -1048,7 +999,11 @@ for idx in "${!targets[@]}"; do
         joined_flags="${joined_flags},${fl}"
       fi
     done
-    status="WARN(${joined_flags})"
+    if [[ "$has_alert" == 1 ]]; then
+      status="ALERT(${joined_flags})"
+    else
+      status="WARN(${joined_flags})"
+    fi
   fi
 
   sort_key="$loc"
@@ -1060,43 +1015,27 @@ for idx in "${!targets[@]}"; do
     wall_fmt=$(awk -v w="$wall_s" 'BEGIN { printf "%.2f", w }')
   fi
 
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
-    "$sort_key" "$rel" "$user_fmt" "$wall_fmt" "$loc" "$kind" "$imp_display" "$status" >> "$rows_file"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    "$sort_key" "$rel" "$user_fmt" "$wall_fmt" "$loc" "$imp_display" "$status" >> "$rows_file"
 done
 
-if [[ "$no_cpu" == 0 ]]; then
-  agg_warn=$(awk -v a="$total_user_s" -v t="$aggregate_threshold_s" 'BEGIN { print (a + 0 >= t + 0) ? 1 : 0 }')
-  if [[ "$agg_warn" == 1 ]]; then
-    est_agg_ci=$(awk -v a="$total_user_s" 'BEGIN { printf "%.1f", a * 2.5 }')
-    if [[ "$dirty_all_active" == 1 ]]; then
-      printf '  - [AGGREGATE] Changed proof modules sum to %.2fs observed local user CPU (>= %ss threshold; rough ~%svCPU-s estimate on 4-vCPU CI) on a DIRTY=ALL diff — high risk of eroding cold Stage-2 headroom under scripts/verify.sh'\''s 360 s SIGKILL cap.\n' \
-        "$total_user_s" "$aggregate_threshold_s" "$est_agg_ci" >> "$warnings_file"
-    else
-      printf '  - [AGGREGATE] Changed proof modules sum to %.2fs observed local user CPU (>= %ss threshold; rough ~%svCPU-s estimate on 4-vCPU CI) — may erode cold DIRTY=ALL Stage-2 headroom under scripts/verify.sh'\''s 360 s SIGKILL cap.\n' \
-        "$total_user_s" "$aggregate_threshold_s" "$est_agg_ci" >> "$warnings_file"
-    fi
-  fi
-fi
-
 printf '\n'
-printf "%-${max_mod_len}s  %8s  %8s  %6s  %4s  %7s  %s\n" \
-  "MODULE" "USER_S" "WALL_S" "LOC" "KIND" "UNUSED" "STATUS"
-sep_len=$((max_mod_len + 56))
+printf "%-${max_mod_len}s  %8s  %8s  %6s  %7s  %s\n" \
+  "MODULE" "USER_S" "WALL_S" "LOC" "UNUSED" "STATUS"
+sep_len=$((max_mod_len + 50))
 printf '%*s\n' "$sep_len" '' | tr ' ' '-'
 
-while IFS=$'\t' read -r _key rel user_fmt wall_fmt loc kind imp_display status; do
-  printf "%-${max_mod_len}s  %8s  %8s  %6s  %4s  %7s  %s\n" \
-    "$rel" "$user_fmt" "$wall_fmt" "$loc" "$kind" "$imp_display" "$status"
+while IFS=$'\t' read -r _key rel user_fmt wall_fmt loc imp_display status; do
+  printf "%-${max_mod_len}s  %8s  %8s  %6s  %7s  %s\n" \
+    "$rel" "$user_fmt" "$wall_fmt" "$loc" "$imp_display" "$status"
 done < <(LC_ALL=C sort -t$'\t' -k1,1nr -k2,2 "$rows_file")
 
 printf '\nSummary:\n'
 if [[ "$no_cpu" == 0 ]]; then
   tot_u_fmt=$(awk -v u="$total_user_s" 'BEGIN { printf "%.2f", u }')
   tot_w_fmt=$(awk -v w="$total_wall_s" 'BEGIN { printf "%.2f", w }')
-  est_tot_ci=$(awk -v u="$total_user_s" 'BEGIN { printf "%.1f", u * 2.5 }')
   printf '  Modules profiled: %s | Observed local user CPU: %ss | Observed wall: %ss | Total LOC: %s\n' \
     "${#targets[@]}" "$tot_u_fmt" "$tot_w_fmt" "$total_loc"
-  printf '  Rough 4-vCPU CI estimate (~2.5x local user CPU; estimate, not a bound): ~%svCPU-s\n' "$est_tot_ci"
 else
   printf '  Modules checked (--no-cpu): %s | Total LOC: %s\n' "${#targets[@]}" "$total_loc"
   if (( static_only_count > 0 )); then
@@ -1105,10 +1044,10 @@ else
 fi
 
 if [[ -s "$warnings_file" ]]; then
-  printf '\nAdvisory warnings (exit 0; non-gating):\n'
+  printf '\nAdvisory warnings/alerts (exit 0; non-gating):\n'
   cat "$warnings_file"
 else
-  printf '\nNo advisory warnings.\n'
+  printf '\nNo advisory warnings or alerts.\n'
 fi
 
 exit 0
