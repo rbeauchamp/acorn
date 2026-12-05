@@ -227,6 +227,57 @@ test:
   # gives this runbook to the Test step's evidence turn and not to its repair rounds, so AGENTS.md and
   # CONTRIBUTING.md point to that paragraph, where a repair agent reads.
   no_surface: proceed
+  # Deterministic fast-path (`test.no_surface_fast_path`, normalized identically to
+  # `verify.no_surface_fast_path`). Honored only from the trusted default-branch copy of this
+  # file: when `commands.test` (`./scripts/gate.sh`) passes cleanly on HEAD and every changed file
+  # in the raw base..HEAD diff is a canonical 100644 regular file matching `allow_paths` (outside
+  # the built-in hard deny list and with no ancestor symlinks), no-mistakes skips the LLM Verify
+  # analyzer turn while preserving `tests_as_evidence: forbid` listing checks, full LLM Review,
+  # and the fast-path verdict in the PR attestation. `allow_paths` is restricted strictly to pure
+  # proof/verification files (`lean/AcornVerif/`,
+  # `packages/acorn-contracts-verif/AcornContractsVerif/`, plus future root/frame paths
+  # `AcornContractsVerif.lean` and `Targets/*.frame` admitted by `gate.sh` and `frame-check` if
+  # added) and explicitly enumerated non-viewer Markdown docs; `docs/viewer-ux.md`,
+  # `docs/challenge-board.json`, and all executing Lean/C code, tooling, scripts, CI, manifests,
+  # pins, and configs stay outside `allow_paths` and continue running full LLM Verify.
+  no_surface_fast_path:
+    mode: exhaustive-deterministic
+    allow_paths:
+      - "lean/AcornVerif/**/*.lean"
+      - "lean/AcornVerif.lean"
+      - "lean/AcornVerif/Intent/*.md"
+      - "lean/AcornVerif/Targets/*.frame"
+      - "packages/acorn-contracts-verif/AcornContractsVerif/**/*.lean"
+      - "packages/acorn-contracts-verif/AcornContractsVerif.lean"
+      - "packages/acorn-contracts-verif/AcornContractsVerif/Targets/*.frame"
+      - "README.md"
+      - "MISSION.md"
+      - "CONTRIBUTING.md"
+      - "SECURITY.md"
+      - "GOVERNANCE.md"
+      - "SUPPORT.md"
+      - "CODE_OF_CONDUCT.md"
+      - "docs/architectural-intent.md"
+      - "docs/architecture-foundation.md"
+      - "docs/baseline-assessment.md"
+      - "docs/challenge-board.md"
+      - "docs/challenges.md"
+      - "docs/decision-contracts.md"
+      - "docs/design.md"
+      - "docs/frontier.md"
+      - "docs/learned-only-binding.md"
+      - "docs/learned-state-check.md"
+      - "docs/learned-state-frame.md"
+      - "docs/mission-admission.md"
+      - "docs/mission-contract.md"
+      - "docs/performance-engineering.md"
+      - "docs/prior-art-review.md"
+      - "docs/review-protocol.md"
+      - "docs/roadmap.md"
+      - "docs/spec-first-pilot.md"
+      - "docs/verification.md"
+      - "docs/studies/**/*.md"
+    require_reason: "commands.test (`./scripts/gate.sh`) exhaustively runs `--wfail` compilation, boundary/native/ownership/corpus audits, Regula (`./scripts/regula.sh`), `lean-intent` (`strict := true`), `frame-check`, `check-owners-log`, and pinned `no-comments` over pure proof/verification modules (`lean/AcornVerif/`, `packages/acorn-contracts-verif/AcornContractsVerif/`), and the explicitly enumerated non-viewer Markdown docs have no runtime execution surface; `docs/viewer-ux.md`, `docs/challenge-board.json`, and all executing Lean/C, tooling, script, CI, manifest, pin, and config paths stay outside `allow_paths` on full LLM Verify."
   instructions: |
     A later line of these instructions says that this repository declares it has no running product to drive. That line is no-mistakes' fixed wording for the setting test.no_surface: proceed. It is not true of Acorn, which has programs that a person or a world runs. Here the setting decides only that a no-surface verdict does not park. Judge each change by what follows.
 
