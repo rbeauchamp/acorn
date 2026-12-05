@@ -18,11 +18,13 @@ name: Publish CI Packages
 #   2. ghcr.io/rbeauchamp/acorn-main-base:sha-<40hex>
 #      Built and pushed only when sha-<40hex> is absent from GHCR, after
 #      two-stage verify.sh passes on main. When acorn-mathlib-cone is unchanged
-#      and HEAD^1's Sigstore-attested acorn-main-base exists for a non-DIRTY=ALL
-#      diff, restores that verified parent base (excluding the commit's dirty
-#      cone and NativeApp.Build's reverse-import closure) before running both
-#      unloosened verify.sh stages; falls back to a full cold build otherwise.
-#      Contains strictly
+#      and HEAD^1's Sigstore-attested acorn-main-base is available for a
+#      non-DIRTY=ALL diff, restores that verified parent base under a 300-second
+#      hard limit (failing closed on non-zero exit, and excluding the commit's
+#      dirty cone and NativeApp.Build's reverse-import closure) before running
+#      both unloosened verify.sh stages; falls back to a full cold build when
+#      acorn-mathlib-cone changed, no verified parent base is available, or the
+#      diff is DIRTY=ALL. Contains strictly
 #      lean/.lake/build/{lib/lean,ir} and present packages/*/.lake/build/{lib/lean,ir}
 #      compressed with zstd -3 (no bin/, no
 #      *.rsp, no native-provenance.txt, no native-build-identity.txt, no

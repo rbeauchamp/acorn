@@ -1638,11 +1638,14 @@ SHA-256 matches. Nothing is stored between pull-request runs and no GitHub
 Actions cache is read or written: `acorn-mathlib-cone` and `acorn-main-base`
 are published write-once strictly from protected main by
 [the CI package publisher](../.github/workflows/publish-ci-packages.yml)
-(which reuses `HEAD^1`'s Sigstore-attested `acorn-main-base` via
-`./scripts/ci-packages.sh restore-main-base`—excluding the commit's dirty cone
-and `NativeApp.Build`'s reverse-import closure—before running both unloosened
-`verify.sh` stages whenever `acorn-mathlib-cone` is unchanged and the diff is
-not `DIRTY=ALL`, falling back to a full cold build otherwise), while
+(which, when `acorn-mathlib-cone` is unchanged, restores `HEAD^1`'s
+Sigstore-attested `acorn-main-base` via
+`./scripts/ci-packages.sh restore-main-base` under a 300-second hard limit with
+fail-closed non-zero exit—excluding the commit's dirty cone and
+`NativeApp.Build`'s reverse-import closure—before running both unloosened
+`verify.sh` stages, falling back to a full cold build when `acorn-mathlib-cone`
+changed, no verified parent base is available, or the diff is `DIRTY=ALL`, and
+recording warm or cold status in `$GITHUB_STEP_SUMMARY`), while
 `regula-build` and `lean-intent-build` are pinned by immutable OCI manifest
 SHA-256 in owner-protected `lean/ci-packages.pin`, so no pull request can
 write, overwrite, or poison any restored package. Zero soundness trust is placed
