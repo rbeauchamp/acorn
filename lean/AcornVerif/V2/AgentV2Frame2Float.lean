@@ -1,7 +1,8 @@
 module
 
 public import AcornAgentV2.Step
-public import AcornVerif.V2.AgentV2Core
+public import AcornVerif.PortableErrorBase
+public import AcornVerif.V2.RealSwiftTd
 public import AcornVerif.V2.AgentV2Frame2
 public import AcornVerif.Intent.Frame2Implementation
 import Mathlib.Tactic.FieldSimp
@@ -16,8 +17,7 @@ open Acorn.RealSwiftTd Acorn.CompactTrunk
 open Acorn.V2.LatentActionModel Acorn.V2.AmortizedPlanner Acorn.V2.SmdpOptionPlanner Acorn.V2.Agent
 open AcornVerif.CurrentFloat AcornVerif.CurrentArithmetic AcornVerif.CurrentOrder
 open AcornVerif.CurrentOperations AcornVerif.CurrentRounding AcornVerif.PortableErrorBase
-open AcornVerif.V2.RealSwiftTd AcornVerif.V2.CompactTrunk
-open AcornVerif.V2.AgentV2Core AcornVerif.V2.AgentV2Frame2
+open AcornVerif.V2.RealSwiftTd AcornVerif.V2.AgentV2Frame2
 open AcornVerif.Intent.Frame2Implementation
 open Float.Model (Format)
 

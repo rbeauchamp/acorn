@@ -130,6 +130,8 @@ public import AcornVerif.V2.ModelPlanWorlds
 public import AcornVerif.V2.SmdpOptionPlanner
 public import AcornVerif.Targets.Layer1V2Certificates
 public import AcornVerif.Intent.Frame2Implementation
+public import AcornVerif.V2.AgentV2SensitivityFloat
+public import AcornVerif.V2.AgentV2SensitivityTrunk
 public import AcornVerif.V2.AgentV2Sensitivity
 public import AcornVerif.V2.AgentV2Core
 public import AcornVerif.V2.AgentV2Frame2
