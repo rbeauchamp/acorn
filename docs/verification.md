@@ -2401,9 +2401,24 @@ states; it does not replace review.
 
 ### Candidate package verification
 
-To verify external candidate Lean modules against Acorn's pinned toolchain,
-manifest, Lake configuration, and float flags without mutating tracked sources
-or build artifacts in the trusted checkout (note that
+When an outside contributor or AI-agent swarm builds a new continual-learning
+module or competing whole-agent package, Acorn inspects it the way an accredited
+metrology lab tests a visitor's prototype: the visitor brings only the specimen
+itself, never their own rulers, scales, or inspection scripts. That pattern is
+**Trusted Verifier Inversion (TVI)**. Rather than running a candidate
+repository's own manifests, toolchain pins, or CI scripts, Acorn checks out its
+own locked reference tree and compiles and proof-checks only the candidate's
+Lean source files inside that trusted environment. Keeping verification
+isolated and uniform lets hundreds of contributors explore continual-learning
+ideas toward [MISSION.md](../MISSION.md) and Rich Sutton's Alberta Plan and
+Options and Knowledge (OaK) architecture without turning the core baseline into
+a tangled monolith or allowing any candidate to weaken proof rules.
+
+#### Local isolated harness
+
+To verify external candidate Lean modules locally against Acorn's pinned
+toolchain, manifest, Lake configuration, and float flags without mutating
+tracked sources or build artifacts in the trusted checkout (note that
 `scripts/tracked-files.sh` `sync-config` writes no bytes when the internal
 tracked-module stamp under `lean/.lake` is already current, but refreshes that
 stamp if missing or stale and fails closed on a strictly read-only mount), run
@@ -2458,12 +2473,60 @@ dependency owners including `AcornWorlds.CertificateDriver`,
 transitively through `Acorn.Host` dependencies), and `lake lint`, passing only
 when `lake lint` exits `0` with Regula's exact proof-verdict pass line on the
 temporary workspace's `lean/` directory.
-Regula's published project-trust assumption above stays explicitly in the
-trusted base: pre-build parser admission narrows the source surface before Lake
-runs, while full host isolation against hostile elaborator code still requires
-an OS sandbox for untrusted submissions, and hosted multi-package inversion
-(checking `AcornVerif.Targets` type equality and transitive C-flag/float audits
-across separate packages) remains planned for Layer-2 candidate triage (`#328` and `#329`).
+
+#### Hosted CI Trusted Verifier Inversion
+
+In GitHub Actions, [the candidate verification workflow](../.github/workflows/verify-candidate.yml)
+runs Trusted Verifier Inversion on ephemeral `ubuntu-24.04` runners so every
+candidate package is checked against canonical pinned `main` (or an explicitly
+pinned 40-hex canonical commit on `rbeauchamp/acorn`) regardless of the
+candidate's own manifests or scripts:
+
+- **Triggers and inversion boundary:** The workflow runs on path-filtered
+  *pull_request* events (touching `templates/**`, `scripts/verify-candidate.sh`,
+  or `.github/workflows/verify-candidate.yml`, never *pull_request_target* and
+  never duplicating push triggers on `main`) and on manual *workflow_dispatch* (taking
+  optional *candidate_repository*, *candidate_ref*, *candidate_subdir*, and
+  *canonical_ref* inputs). It checks out canonical Acorn into `trusted-acorn`
+  and fetches the untrusted candidate separately into a sibling directory
+  `untrusted-candidate` strictly outside `trusted-acorn`. External public
+  repositories require an immutable 40-hex commit SHA and are fetched
+  anonymously over HTTPS with `core.symlinks=false`, `core.hooksPath=/dev/null`,
+  no submodules, and an exact post-checkout commit check.
+- **Source-only staging and discard:** Before any dependency provisioning or
+  Lean tool executes, the workflow extracts only regular, non-symlink,
+  non-hidden *AcornCandidate* `.lean` files into a clean temporary directory
+  under the runner temp root, explicitly ignoring and discarding the candidate's
+  `lakefile.toml`, `lakefile.lean`, `lake-manifest.json`, `lean-toolchain`,
+  `scripts/`, `.github/`, and all non-Lean artifacts, and deletes
+  `untrusted-candidate`.
+- **Canonical provisioning and hard deadlines:** Inside `trusted-acorn`, the
+  workflow admits the runner's system packages, installs the exact SHA-256
+  pinned elan release matching `.github/workflows/verify.yml`, restores pinned
+  GHCR dependencies (`scripts/ci-packages.sh` `restore-ci-deps --role build`)
+  and Sigstore-attested `acorn-main-base` build outputs for canonical HEAD
+  (falling back cleanly to cold provisioning on a miss), runs
+  `./scripts/gate.sh provision`, and executes
+  `./scripts/verify-candidate.sh --candidate-dir <staged>` under a hard
+  600-second SIGKILL timeout per candidate, failing closed unless the harness
+  exits `0` with `verify-candidate: PASS`.
+- **GitHub Actions hardening:** Every action is GitHub-owned and pinned to the
+  exact 40-hex commit SHA used in `.github/workflows/verify.yml`, workflow and
+  job permissions are capped at `contents: read`, every checkout sets
+  `persist-credentials: false` and `submodules: false`, every job and step sets
+  explicit `timeout-minutes`, zero secrets or caches or registry writes are
+  used, and all event and dispatch values enter shell steps strictly through
+  environment variables with fail-closed validation (zero expression
+  interpolation into shell commands).
+
+**Trusted-base scope:** Ephemeral GitHub Actions runners isolate the host
+infrastructure per job, while Regula's published project-trust assumption above
+stays explicitly in the trusted base: pre-build parser admission narrows the
+source surface before Lake runs, while full isolation against hostile
+elaborator code remains within Regula's project-trust boundary, and automated
+multi-package `AcornVerif.Targets` type-equality checks plus transitive
+C-flag/float audits across arbitrary external packages remain planned for
+Phase 2.2 candidate triage (`#329`).
 
 ### Public binary wire protocol and capability lockdown
 

@@ -1,0 +1,718 @@
+name: Verify Candidate
+# Hosted CI Trusted Verifier Inversion (TVI) for external and template Layer 2
+# candidate Lean packages (rbeauchamp/acorn#328).
+#
+# Inversion contract:
+#   1. Checks out canonical pinned Acorn (`rbeauchamp/acorn` at `main` on pull
+#      requests, or `main` / an explicit 40-hex commit SHA on manual dispatch)
+#      into `trusted-acorn`.
+#   2. Fetches the untrusted candidate into a separate sibling directory
+#      (`untrusted-candidate`, strictly outside `trusted-acorn`), requiring an
+#      exact immutable 40-hex commit SHA for any external repository.
+#   3. Extracts ONLY regular, non-symlink, non-hidden `AcornCandidate.lean` and
+#      `AcornCandidate/**/*.lean` source files into a temporary directory under
+#      `$RUNNER_TEMP` and deletes `untrusted-candidate` immediately, completely
+#      ignoring any candidate `lakefile.*`, `lake-manifest.json`,
+#      `lean-toolchain`, `scripts/`, `.github/`, or non-Lean artifacts.
+#   4. Provisions pinned `elan`, GHCR dependency packages, and Sigstore-verified
+#      `acorn-main-base` build artifacts inside `trusted-acorn`, then runs
+#      `./scripts/verify-candidate.sh --candidate-dir <staged>` under a hard
+#      600-second process-group deadline per candidate.
+#
+# Security invariants:
+#   - `pull_request` (path-filtered) and `workflow_dispatch` only — never
+#     `pull_request_target`, never `push: main`.
+#   - Top-level and job-level `permissions: { contents: read }`.
+#   - Every action is GitHub-owned and pinned by immutable 40-hex commit SHA
+#     matching `.github/workflows/verify.yml`, with `persist-credentials: false`
+#     and `submodules: false`.
+#   - Explicit `timeout-minutes` on every job and step; zero secrets, zero
+#     `actions/cache`, zero GHCR writes.
+#   - Zero untrusted `${{ github.event.* }}` or `${{ inputs.* }}` interpolation
+#     into `run:` blocks: every value enters exclusively via `env:` and is
+#     strictly validated before use.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'templates/**'
+      - 'scripts/verify-candidate.sh'
+      - '.github/workflows/verify-candidate.yml'
+  workflow_dispatch:
+    inputs:
+      candidate_repository:
+        description: Optional external public GitHub repository (owner/repo); leave blank to verify this repository
+        required: false
+        default: ''
+        type: string
+      candidate_ref:
+        description: Immutable 40-hex commit SHA of the candidate (required for external repositories; defaults to workflow commit for this repository)
+        required: false
+        default: ''
+        type: string
+      candidate_subdir:
+        description: Optional relative subdirectory containing AcornCandidate.lean or AcornCandidate/ (leave blank to verify templates/* in this repository or repo root externally)
+        required: false
+        default: ''
+        type: string
+      canonical_ref:
+        description: Canonical trusted Acorn verifier ref (main or exact 40-hex commit SHA on rbeauchamp/acorn)
+        required: false
+        default: 'main'
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  # Keep pinned elan coordinates identical to .github/workflows/verify.yml.
+  ELAN_VERSION: 4.2.4
+  ELAN_SHA256: 42b94d4244e8353142c456ec0e4ca6528fd898a6c604d4059f494e706e431f63
+  ELAN_INSTALL_TIMEOUT_SECONDS: 90
+
+jobs:
+  verify-candidate:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Validate and resolve canonical and candidate coordinates
+        id: resolve
+        timeout-minutes: 1
+        shell: bash
+        env:
+          ACORN_EVENT_NAME: ${{ github.event_name }}
+          ACORN_REPO: ${{ github.repository }}
+          ACORN_WORKFLOW_SHA: ${{ github.sha }}
+          ACORN_BASE_BRANCH: ${{ github.base_ref }}
+          ACORN_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          INPUT_CANDIDATE_REPO: ${{ inputs.candidate_repository }}
+          INPUT_CANDIDATE_REF: ${{ inputs.candidate_ref }}
+          INPUT_CANDIDATE_SUBDIR: ${{ inputs.candidate_subdir }}
+          INPUT_CANONICAL_REF: ${{ inputs.canonical_ref }}
+        run: |
+          set -euo pipefail
+
+          validate_subdir() {
+            local raw="$1" clean seg
+            clean="$raw"
+            while [[ "$clean" == */ ]]; do
+              clean="${clean%/}"
+            done
+            if [[ -z "$clean" ]]; then
+              printf ''
+              return 0
+            fi
+            if [[ "$clean" == /* || "$clean" == *$'\n'* || "$clean" == *$'\r'* ]]; then
+              echo "::error::Invalid candidate_subdir (must be a clean relative path): $raw" >&2
+              return 1
+            fi
+            if [[ ! "$clean" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]]; then
+              echo "::error::Invalid characters in candidate_subdir: $raw" >&2
+              return 1
+            fi
+            IFS='/' read -r -a parts <<< "$clean"
+            for seg in "${parts[@]}"; do
+              if [[ -z "$seg" || "$seg" == "." || "$seg" == ".." || "$seg" == .* ]]; then
+                echo "::error::Disallowed path segment in candidate_subdir: $raw" >&2
+                return 1
+              fi
+            done
+            printf '%s' "$clean"
+          }
+
+          canonical_ref=''
+          canonical_pinned_sha=''
+          candidate_repo=''
+          candidate_ref=''
+          candidate_subdir=''
+          candidate_is_external='false'
+          candidate_mode=''
+
+          case "$ACORN_EVENT_NAME" in
+            pull_request)
+              if [[ "$ACORN_BASE_BRANCH" != 'main' ]]; then
+                echo "::error::Hosted TVI pull_request checks target canonical main only (got base branch: $ACORN_BASE_BRANCH)."
+                exit 1
+              fi
+              if [[ ! "$ACORN_PR_HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+                echo "::error::The pull_request event names no valid 40-hex head commit SHA."
+                exit 1
+              fi
+              canonical_ref='refs/heads/main'
+              candidate_repo="$ACORN_REPO"
+              candidate_ref="$ACORN_PR_HEAD_SHA"
+              candidate_subdir=''
+              candidate_is_external='false'
+              candidate_mode='pr_templates'
+              ;;
+            workflow_dispatch)
+              if [[ -z "$INPUT_CANONICAL_REF" || "$INPUT_CANONICAL_REF" == 'main' ]]; then
+                canonical_ref='refs/heads/main'
+              elif [[ "$INPUT_CANONICAL_REF" =~ ^[0-9a-f]{40}$ ]]; then
+                canonical_ref="$INPUT_CANONICAL_REF"
+                canonical_pinned_sha="$INPUT_CANONICAL_REF"
+              else
+                echo "::error::canonical_ref must be 'main' or an exact 40-hex commit SHA."
+                exit 1
+              fi
+
+              if [[ -z "$INPUT_CANDIDATE_REPO" || "$INPUT_CANDIDATE_REPO" == "$ACORN_REPO" ]]; then
+                candidate_repo="$ACORN_REPO"
+                candidate_is_external='false'
+                if [[ -z "$INPUT_CANDIDATE_REF" ]]; then
+                  if [[ ! "$ACORN_WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+                    echo "::error::Missing valid workflow commit SHA for in-repo dispatch."
+                    exit 1
+                  fi
+                  candidate_ref="$ACORN_WORKFLOW_SHA"
+                elif [[ "$INPUT_CANDIDATE_REF" =~ ^[0-9a-f]{40}$ ]]; then
+                  candidate_ref="$INPUT_CANDIDATE_REF"
+                else
+                  echo "::error::candidate_ref must be an exact 40-hex commit SHA."
+                  exit 1
+                fi
+              else
+                if [[ ! "$INPUT_CANDIDATE_REPO" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?/[A-Za-z0-9._-]{1,100}$ ]] ||
+                   [[ "$INPUT_CANDIDATE_REPO" == *'..'* ]]; then
+                  echo "::error::candidate_repository must be a valid GitHub owner/repo slug."
+                  exit 1
+                fi
+                if [[ ! "$INPUT_CANDIDATE_REF" =~ ^[0-9a-f]{40}$ ]]; then
+                  echo "::error::External candidate verification requires an immutable 40-hex candidate_ref commit SHA."
+                  exit 1
+                fi
+                candidate_repo="$INPUT_CANDIDATE_REPO"
+                candidate_ref="$INPUT_CANDIDATE_REF"
+                candidate_is_external='true'
+              fi
+
+              candidate_subdir=$(validate_subdir "$INPUT_CANDIDATE_SUBDIR")
+              if [[ "$candidate_is_external" == 'false' && -z "$candidate_subdir" ]]; then
+                candidate_mode='dispatch_templates'
+              else
+                candidate_mode='dispatch_single'
+              fi
+              ;;
+            *)
+              echo "::error::Unsupported event for verify-candidate workflow: $ACORN_EVENT_NAME"
+              exit 1
+              ;;
+          esac
+
+          {
+            echo "canonical_ref=$canonical_ref"
+            echo "canonical_pinned_sha=$canonical_pinned_sha"
+            echo "candidate_repo=$candidate_repo"
+            echo "candidate_ref=$candidate_ref"
+            echo "candidate_subdir=$candidate_subdir"
+            echo "candidate_is_external=$candidate_is_external"
+            echo "candidate_mode=$candidate_mode"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Check out canonical trusted Acorn verifier
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 2
+        with:
+          ref: ${{ steps.resolve.outputs.canonical_ref }}
+          path: trusted-acorn
+          persist-credentials: false
+          submodules: false
+          fetch-depth: 0
+
+      - name: Check out in-repo candidate revision into isolated sibling directory
+        if: steps.resolve.outputs.candidate_is_external == 'false'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 2
+        with:
+          ref: ${{ steps.resolve.outputs.candidate_ref }}
+          path: untrusted-candidate
+          persist-credentials: false
+          submodules: false
+          fetch-depth: 1
+
+      - name: Fetch external public candidate commit anonymously into isolated sibling directory
+        if: steps.resolve.outputs.candidate_is_external == 'true'
+        timeout-minutes: 3
+        shell: bash
+        env:
+          CANDIDATE_REPO: ${{ steps.resolve.outputs.candidate_repo }}
+          CANDIDATE_REF: ${{ steps.resolve.outputs.candidate_ref }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$CANDIDATE_REPO" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?/[A-Za-z0-9._-]{1,100}$ ]] ||
+             [[ "$CANDIDATE_REPO" == *'..'* ]]; then
+            echo "::error::Refusing invalid external repository slug."
+            exit 1
+          fi
+          if [[ ! "$CANDIDATE_REF" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Refusing non-SHA external candidate_ref."
+            exit 1
+          fi
+          rm -rf untrusted-candidate
+          mkdir -p untrusted-candidate
+          export GIT_TERMINAL_PROMPT=0
+          git -C untrusted-candidate -c core.symlinks=false -c core.hooksPath=/dev/null init -q
+          timeout --signal=KILL 120s \
+            git -C untrusted-candidate -c core.symlinks=false -c core.hooksPath=/dev/null -c protocol.version=2 \
+              fetch --no-tags --depth=1 -- "https://github.com/${CANDIDATE_REPO}.git" "$CANDIDATE_REF"
+          git -C untrusted-candidate -c core.symlinks=false -c core.hooksPath=/dev/null \
+            checkout --detach -q FETCH_HEAD
+          actual_sha=$(git -C untrusted-candidate rev-parse HEAD)
+          if [[ "$actual_sha" != "$CANDIDATE_REF" ]]; then
+            echo "::error::Fetched external candidate commit ($actual_sha) does not match pinned SHA ($CANDIDATE_REF)."
+            exit 1
+          fi
+
+      - name: Stage AcornCandidate Lean files only and discard untrusted checkout
+        id: stage
+        timeout-minutes: 2
+        shell: bash
+        env:
+          CANONICAL_PINNED_SHA: ${{ steps.resolve.outputs.canonical_pinned_sha }}
+          CANDIDATE_REPO: ${{ steps.resolve.outputs.candidate_repo }}
+          CANDIDATE_REF: ${{ steps.resolve.outputs.candidate_ref }}
+          CANDIDATE_SUBDIR: ${{ steps.resolve.outputs.candidate_subdir }}
+          CANDIDATE_MODE: ${{ steps.resolve.outputs.candidate_mode }}
+        run: |
+          set -euo pipefail
+
+          canonical_sha=$(git -C trusted-acorn rev-parse HEAD)
+          if [[ ! "$canonical_sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Failed to resolve canonical Acorn verifier commit SHA."
+            exit 1
+          fi
+          if [[ -n "$CANONICAL_PINNED_SHA" && "$canonical_sha" != "$CANONICAL_PINNED_SHA" ]]; then
+            echo "::error::Canonical checkout ($canonical_sha) does not match requested SHA ($CANONICAL_PINNED_SHA)."
+            exit 1
+          fi
+          candidate_head=$(git -C untrusted-candidate rev-parse HEAD)
+          if [[ "$candidate_head" != "$CANDIDATE_REF" ]]; then
+            echo "::error::Candidate checkout ($candidate_head) does not match expected SHA ($CANDIDATE_REF)."
+            exit 1
+          fi
+
+          trusted_real=$(cd trusted-acorn && pwd -P)
+          untrusted_real=$(cd untrusted-candidate && pwd -P)
+          case "$untrusted_real" in
+            "$trusted_real"|"$trusted_real"/*)
+              echo "::error::Untrusted candidate checkout must reside strictly outside trusted-acorn."
+              exit 1
+              ;;
+          esac
+
+          staged_root="$RUNNER_TEMP/tvi-staged"
+          manifest_file="$RUNNER_TEMP/tvi-candidates.list"
+          rm -rf "$staged_root" "$manifest_file"
+          mkdir -p "$staged_root"
+          : > "$manifest_file"
+
+          check_no_symlink_under() {
+            local base="$1" rel="$2" cur="$1" part
+            [[ -n "$rel" ]] || return 0
+            IFS='/' read -r -a parts <<< "$rel"
+            for part in "${parts[@]}"; do
+              cur="${cur}/${part}"
+              if [[ -L "$cur" ]]; then
+                echo "::error::Refusing symlink in untrusted candidate path: $rel" >&2
+                return 1
+              fi
+            done
+          }
+
+          resolve_candidate_root() {
+            local search_dir="$1" found=() sub candidate
+            for sub in '' 'lean' 'src'; do
+              candidate="$search_dir"
+              if [[ -n "$sub" ]]; then
+                candidate="${search_dir}/${sub}"
+              fi
+              if [[ -L "$candidate" ]]; then
+                echo "::error::Refusing symlinked candidate subdirectory: $candidate" >&2
+                return 1
+              fi
+              if [[ ! -d "$candidate" ]]; then
+                continue
+              fi
+              if [[ -L "${candidate}/AcornCandidate.lean" || -L "${candidate}/AcornCandidate" ]]; then
+                echo "::error::Refusing symlinked AcornCandidate entry under $candidate" >&2
+                return 1
+              fi
+              if [[ -e "${candidate}/AcornCandidate.lean" || -e "${candidate}/AcornCandidate" ]]; then
+                found+=("$candidate")
+              fi
+            done
+            if (( ${#found[@]} == 0 )); then
+              return 2
+            fi
+            if (( ${#found[@]} > 1 )); then
+              echo "::error::Ambiguous AcornCandidate roots found under $search_dir" >&2
+              return 1
+            fi
+            printf '%s' "${found[0]}"
+          }
+
+          stage_slot=0
+          stage_one_candidate() {
+            local label="$1" source_root="$2" dest_dir
+            local file_re='^AcornCandidate(/[A-Z][A-Za-z0-9_]*)*\.lean$'
+            local dir_re='^AcornCandidate(/[A-Z][A-Za-z0-9_]*)*$'
+            local count=0 ignored=0 entry rel base full
+
+            stage_slot=$((stage_slot + 1))
+            dest_dir="${staged_root}/cand-${stage_slot}"
+            mkdir -p "$dest_dir"
+
+            while IFS= read -r -d '' entry; do
+              rel="${entry#./}"
+              [[ -n "$rel" && "$rel" != '.' ]] || continue
+              base="${rel##*/}"
+              if [[ "$rel" != 'AcornCandidate.lean' && "$rel" != 'AcornCandidate' && "$rel" != AcornCandidate/* ]]; then
+                ignored=$((ignored + 1))
+                continue
+              fi
+              if [[ "$rel" == *$'\n'* || "$rel" == *$'\r'* ]]; then
+                echo "::error::Refusing newline in candidate path under $label"
+                exit 1
+              fi
+              full="${source_root}/${rel}"
+              if [[ -L "$full" ]]; then
+                echo "::error::Refusing symlink in candidate source ($label): $rel"
+                exit 1
+              fi
+              if [[ "$base" == .* ]]; then
+                echo "::error::Refusing hidden entry inside AcornCandidate ($label): $rel"
+                exit 1
+              fi
+              if [[ -d "$full" ]]; then
+                if [[ ! "$rel" =~ $dir_re ]]; then
+                  echo "::error::Invalid directory under AcornCandidate ($label): $rel"
+                  exit 1
+                fi
+                continue
+              fi
+              if [[ ! -f "$full" ]]; then
+                echo "::error::Refusing non-regular file inside AcornCandidate ($label): $rel"
+                exit 1
+              fi
+              if [[ ! "$rel" =~ $file_re ]]; then
+                echo "::error::Disallowed file inside AcornCandidate ($label): $rel"
+                exit 1
+              fi
+              mkdir -p "$(dirname "$dest_dir/$rel")"
+              cp -p "$full" "$dest_dir/$rel"
+              count=$((count + 1))
+            done < <(cd "$source_root" && find . -mindepth 1 -print0)
+
+            if (( count == 0 )); then
+              echo "::error::No valid AcornCandidate .lean files found for candidate '$label'."
+              exit 1
+            fi
+            echo "verify-candidate-ci: staged $count Lean file(s) for '$label' (discarded $ignored untrusted non-AcornCandidate entries)"
+            printf '%s\t%s\t%d\n' "$label" "$dest_dir" "$count" >> "$manifest_file"
+          }
+
+          staged_count=0
+          case "$CANDIDATE_MODE" in
+            pr_templates|dispatch_templates)
+              if [[ -L "$untrusted_real/templates" ]]; then
+                echo "::error::Refusing symlinked templates/ directory."
+                exit 1
+              fi
+              if [[ -d "$untrusted_real/templates" ]]; then
+                while IFS= read -r -d '' tpl_path; do
+                  tpl_name="${tpl_path##*/}"
+                  if [[ "$tpl_name" == .* ]]; then
+                    echo "::error::Refusing hidden entry under templates/: $tpl_name"
+                    exit 1
+                  fi
+                  if [[ -L "$tpl_path" || ! -d "$tpl_path" ]]; then
+                    echo "::error::Refusing non-directory entry directly under templates/: $tpl_name"
+                    exit 1
+                  fi
+                  if [[ ! "$tpl_name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+                    echo "::error::Invalid template directory name: $tpl_name"
+                    exit 1
+                  fi
+                  cand_root=''
+                  rc=0
+                  cand_root=$(resolve_candidate_root "$tpl_path") || rc=$?
+                  if [[ "$rc" != 0 || -z "$cand_root" ]]; then
+                    echo "::error::Template '$tpl_name' has no valid AcornCandidate source root."
+                    exit 1
+                  fi
+                  stage_one_candidate "templates/$tpl_name" "$cand_root"
+                  staged_count=$((staged_count + 1))
+                done < <(find "$untrusted_real/templates" -mindepth 1 -maxdepth 1 -print0 | LC_ALL=C sort -z)
+                if (( staged_count == 0 )); then
+                  echo "::error::templates/ exists in candidate checkout but contains zero candidate packages."
+                  exit 1
+                fi
+              else
+                if [[ "$CANDIDATE_MODE" == 'dispatch_templates' ]]; then
+                  echo "::error::No candidate_subdir specified and templates/ does not exist in candidate revision."
+                  exit 1
+                fi
+                if [[ -d "$trusted_real/templates" ]]; then
+                  echo "::error::Canonical main has templates/ but pull request removed templates/."
+                  exit 1
+                fi
+                echo "::notice::No templates/ directory exists on canonical main or this pull request yet; running canonical harness admission only."
+              fi
+              ;;
+            dispatch_single)
+              target_dir="$untrusted_real"
+              label='candidate'
+              if [[ -n "$CANDIDATE_SUBDIR" ]]; then
+                check_no_symlink_under "$untrusted_real" "$CANDIDATE_SUBDIR"
+                target_dir="${untrusted_real}/${CANDIDATE_SUBDIR}"
+                label="$CANDIDATE_SUBDIR"
+              fi
+              if [[ -L "$target_dir" || ! -d "$target_dir" ]]; then
+                echo "::error::Candidate directory not found or not a real directory: $label"
+                exit 1
+              fi
+              target_real=$(cd "$target_dir" && pwd -P)
+              case "$target_real" in
+                "$untrusted_real"|"$untrusted_real"/*) ;;
+                *)
+                  echo "::error::Candidate directory escapes untrusted checkout boundary."
+                  exit 1
+                  ;;
+              esac
+              cand_root=''
+              rc=0
+              cand_root=$(resolve_candidate_root "$target_real") || rc=$?
+              if [[ "$rc" != 0 || -z "$cand_root" ]]; then
+                echo "::error::Candidate '$label' contains no valid AcornCandidate.lean or AcornCandidate/ source root."
+                exit 1
+              fi
+              stage_one_candidate "$label" "$cand_root"
+              staged_count=1
+              ;;
+            *)
+              echo "::error::Unknown candidate_mode: $CANDIDATE_MODE"
+              exit 1
+              ;;
+          esac
+
+          # Discard the entire untrusted checkout before running any provisioning or Lean tool.
+          rm -rf untrusted-candidate
+
+          {
+            echo "canonical_sha=$canonical_sha"
+            echo "staged_count=$staged_count"
+            echo "manifest_file=$manifest_file"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo '## Hosted CI Trusted Verifier Inversion'
+            echo ''
+            echo "- Canonical verifier: \`${GITHUB_REPOSITORY}@${canonical_sha}\`"
+            echo "- Candidate source: \`${CANDIDATE_REPO}@${CANDIDATE_REF}\`"
+            echo "- Staged candidate packages: ${staged_count} (candidate manifests, toolchains, and scripts discarded)"
+            echo ''
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Admit the runner image's system packages
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          set -euo pipefail
+          status=0
+          for package in libc6-dev gcc g++ make dpkg-dev curl git libgmp-dev openssl coreutils jq zstd; do
+            if [[ $(dpkg-query -W -f='${Status}' "$package" 2>/dev/null || true) == 'install ok installed' ]]; then
+              dpkg-query -W -f='${Package} ${Version}\n' "$package"
+            else
+              echo "::error::The runner image does not provide $package."
+              status=1
+            fi
+          done
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          exit "$status"
+
+      - name: Verify canonical harness admission when no candidate templates exist yet
+        if: steps.stage.outputs.staged_count == '0'
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd trusted-acorn
+          ./scripts/tracked-files.sh admit-file --clean . \
+            scripts/tracked-files.sh scripts/verify-candidate.sh scripts/regula.sh \
+            lean/lakefile.lean lean/lake-manifest.json lean/lean-toolchain
+          ./scripts/verify-candidate.sh --help
+          cat <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          Canonical harness admission passed (`staged_count=0`, no `templates/` present on canonical `main` or PR head).
+          EOF
+
+      - name: Provision pinned elan, dependencies, and verified main-base artifacts
+        if: steps.stage.outputs.staged_count != '0'
+        timeout-minutes: 12
+        shell: bash
+        env:
+          ACORN_MAIN_BASE_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd trusted-acorn
+          prov_dir=$(mktemp -d)
+          trap 'rm -rf "$prov_dir"' EXIT
+
+          mb_token="${ACORN_MAIN_BASE_TOKEN:-}"
+          unset ACORN_MAIN_BASE_TOKEN
+
+          ./scripts/tracked-files.sh admit-file --clean . \
+            scripts/tracked-files.sh scripts/verify-candidate.sh scripts/regula.sh \
+            lean/lean-toolchain scripts/ci-packages.sh lean/ci-packages.pin \
+            lean/no-comments.pin scripts/shellcheck.sh scripts/shellcheck.pin
+          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives acorn-agent-v2; do
+            if [[ -d "packages/$pkg" && ! -L "packages/$pkg" ]]; then
+              ./scripts/tracked-files.sh admit-file --clean . \
+                "packages/$pkg/lakefile.toml" "packages/$pkg/lake-manifest.json" "packages/$pkg/lean-toolchain"
+            fi
+          done
+          ./scripts/tracked-files.sh admit-lake-dirs --clean --workspace lean .
+
+          toolchain=$(tr -d ' \t\r\n' < lean/lean-toolchain)
+          if [[ -z "$toolchain" ]]; then
+            echo '::error::lean/lean-toolchain is empty.'
+            exit 1
+          fi
+
+          mkdir -p lean/.lake/packages lean/.lake/build
+          for pkg in acorn-contracts-exec acorn-contracts-verif acorn-worlds acorn-primitives acorn-agent-v2; do
+            if [[ -d "packages/$pkg" && ! -L "packages/$pkg" ]]; then
+              mkdir -p "packages/$pkg/.lake/build"
+            fi
+          done
+
+          (
+            mb_rc=0
+            GH_TOKEN="$mb_token" timeout --signal=KILL 300s \
+              ./scripts/ci-packages.sh restore-main-base HEAD \
+              > "$prov_dir/main-base.log" 2>&1 || mb_rc=$?
+            exit "$mb_rc"
+          ) &
+          mb_pid=$!
+          unset mb_token
+
+          (
+            archive="$prov_dir/elan.tar.gz"
+            curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+              --connect-timeout 10 --max-time 30 --retry 4 --retry-all-errors --retry-delay 2 --retry-max-time 60 \
+              --output "$archive" \
+              "https://github.com/leanprover/elan/releases/download/v$ELAN_VERSION/elan-x86_64-unknown-linux-gnu.tar.gz"
+            sha256sum --check --strict <<< "$ELAN_SHA256  $archive"
+            tar -xzf "$archive" -C "$prov_dir" elan-init
+            "$prov_dir/elan-init" -y --no-modify-path --default-toolchain none
+            export PATH="$HOME/.elan/bin:$PATH"
+            version="$(elan --version)"
+            echo "$version"
+            if [[ "$version" != "elan $ELAN_VERSION "* ]]; then
+              echo "::error::elan is not the pinned release $ELAN_VERSION."
+              exit 1
+            fi
+            rc=1
+            for attempt in 1 2 3; do
+              rc=0
+              timeout --kill-after=10s "${ELAN_INSTALL_TIMEOUT_SECONDS}s" elan toolchain install "$toolchain" || rc=$?
+              if [[ "$rc" == 0 ]]; then
+                break
+              fi
+              if (( attempt < 3 )); then
+                echo "verify-candidate-ci: elan toolchain install failed (attempt ${attempt}/3, exit ${rc}); retrying" >&2
+                elan toolchain uninstall "$toolchain" >/dev/null 2>&1 || true
+                rm -rf -- "$HOME/.elan/tmp"
+                sleep $((attempt * 2))
+              fi
+            done
+            exit "$rc"
+          ) &
+          elan_pid=$!
+
+          ./scripts/ci-packages.sh restore-ci-deps --role build > "$prov_dir/restore.log" 2>&1 &
+          restore_pid=$!
+          ./scripts/ci-packages.sh provision-no-comments > "$prov_dir/nc.out" 2> "$prov_dir/nc.log" &
+          nc_pid=$!
+          ./scripts/shellcheck.sh provision > "$prov_dir/sc.log" 2>&1 &
+          sc_pid=$!
+
+          elan_rc=0; wait "$elan_pid" || elan_rc=$?
+          restore_rc=0; wait "$restore_pid" || restore_rc=$?
+          mb_rc=0; wait "$mb_pid" || mb_rc=$?
+          nc_rc=0; wait "$nc_pid" || nc_rc=$?
+          sc_rc=0; wait "$sc_pid" || sc_rc=$?
+
+          for lf in restore.log main-base.log nc.log sc.log; do
+            if [[ -s "$prov_dir/$lf" ]]; then
+              cat "$prov_dir/$lf"
+            fi
+          done
+
+          if [[ "$elan_rc" != 0 ]]; then exit "$elan_rc"; fi
+          if [[ "$mb_rc" != 0 ]]; then
+            echo "::error::restore-main-base failed (exit $mb_rc)."
+            exit "$mb_rc"
+          fi
+          if [[ "$nc_rc" != 0 ]]; then
+            echo "::error::provision-no-comments failed (exit $nc_rc)."
+            exit "$nc_rc"
+          fi
+          if [[ "$sc_rc" != 0 ]]; then
+            echo "::error::shellcheck.sh provision failed (exit $sc_rc)."
+            exit "$sc_rc"
+          fi
+          if [[ "$restore_rc" != 0 ]]; then
+            echo "verify-candidate-ci: restore-ci-deps exited $restore_rc; falling back to cold provision"
+          fi
+
+          rm -rf "$prov_dir"
+          trap - EXIT
+          exec ./scripts/gate.sh provision
+
+      - name: Run Trusted Verifier Inversion against staged candidates
+        if: steps.stage.outputs.staged_count != '0'
+        timeout-minutes: 15
+        shell: bash
+        env:
+          MANIFEST_FILE: ${{ steps.stage.outputs.manifest_file }}
+          CANONICAL_SHA: ${{ steps.stage.outputs.canonical_sha }}
+        run: |
+          set -euo pipefail
+          cd trusted-acorn
+
+          {
+            echo '| Candidate | Staged Lean files | Duration (s) | Verdict |'
+            echo '|---|---:|---:|---|'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          verified=0
+          while IFS=$'\t' read -r label staged_dir file_count; do
+            [[ -n "$label" ]] || continue
+            echo "::group::Verify candidate: $label ($file_count Lean file(s))"
+            t0=$(date +%s)
+            log_file=$(mktemp "$RUNNER_TEMP/tvi-run.XXXXXX")
+            rc=0
+            timeout --signal=KILL 600s \
+              ./scripts/verify-candidate.sh --candidate-dir "$staged_dir" > "$log_file" 2>&1 || rc=$?
+            dur=$(( $(date +%s) - t0 ))
+            cat "$log_file"
+            last_line=$(tail -n 1 "$log_file" || true)
+            rm -f "$log_file"
+            echo "::endgroup::"
+
+            if [[ "$rc" != 0 || "$last_line" != verify-candidate:\ PASS* ]]; then
+              echo "| \`${label}\` | ${file_count} | ${dur} | FAIL (exit ${rc}) |" >> "$GITHUB_STEP_SUMMARY"
+              echo "::error::Trusted Verifier Inversion failed for '${label}' (exit ${rc})."
+              exit 1
+            fi
+            echo "| \`${label}\` | ${file_count} | ${dur} | PASS |" >> "$GITHUB_STEP_SUMMARY"
+            verified=$((verified + 1))
+          done < "$MANIFEST_FILE"
+
+          if (( verified == 0 )); then
+            echo "::error::Expected at least one staged candidate to verify, got 0."
+            exit 1
+          fi
+          echo "verify-candidate-ci: PASS (${verified} candidate package(s) verified against canonical ${CANONICAL_SHA})"
