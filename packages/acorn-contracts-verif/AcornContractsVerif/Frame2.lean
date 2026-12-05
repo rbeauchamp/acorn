@@ -1,13 +1,11 @@
 module
 
-public import AcornContracts.Composition
 public import AcornContracts.Poly
 public import AcornContractsVerif.Comparators
 public import AcornContractsVerif.PolyKernel
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.BigOperators.Ring.Finset
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
-public import Mathlib.Algebra.Order.Field.Rat
 
 @[expose] public section
 
@@ -855,7 +853,7 @@ def uncoupledConstituentRouterK {iface : Interface} {k : ℕ}
     (agents : (j : Fin k) → Kernel.Agent iface)
     (ActChan : Fin k → Type)
     (actProj : (j : Fin k) → Kernel.Act iface → ActChan j)
-    (stepGate : Fin k → ℕ → Bool)
+    (stepGate : Fin k → ℕ → Percept iface → Bool)
     (combine : ℕ → Percept iface → ((j : Fin k) → ActChan j) → Kernel.Act iface) :
     Kernel.Agent iface where
   Memory := ℕ × ((j : Fin k) → (agents j).Memory)
@@ -864,26 +862,50 @@ def uncoupledConstituentRouterK {iface : Interface} {k : ℕ}
     (combine mem.1 percept (fun j => actProj j ((agents j).act (mem.2 j) percept).1),
       (mem.1 + 1,
         fun j =>
-          if stepGate j mem.1 then ((agents j).act (mem.2 j) percept).2
+          if stepGate j mem.1 percept then ((agents j).act (mem.2 j) percept).2
           else mem.2 j))
 
 theorem uncoupledConstituentRouterK_experienceFree {iface : Interface} {k : ℕ}
     (agents : (j : Fin k) → Kernel.Agent iface)
     (ActChan : Fin k → Type)
     (actProj : (j : Fin k) → Kernel.Act iface → ActChan j)
+    (stepGate : Fin k → ℕ → Percept iface → Bool)
+    (combine : ℕ → Percept iface → ((j : Fin k) → ActChan j) → Kernel.Act iface)
+    (allMemInv : ∀ (j : Fin k) (m : (agents j).Memory) (p : Percept iface),
+      ((agents j).act m p).2 = m) :
+    IsExperienceFree (uncoupledConstituentRouterK agents ActChan actProj stepGate combine) := by
+  refine ⟨fun mem => (mem.1 + 1, mem.2), fun mem percept => ?_⟩
+  refine Prod.ext rfl (funext fun j => ?_)
+  dsimp only [uncoupledConstituentRouterK]
+  cases stepGate j mem.1 percept
+  · rfl
+  · exact allMemInv j (mem.2 j) percept
+
+theorem uncoupledConstituentRouterK_clocked_experienceFree {iface : Interface} {k : ℕ}
+    (agents : (j : Fin k) → Kernel.Agent iface)
+    (ActChan : Fin k → Type)
+    (actProj : (j : Fin k) → Kernel.Act iface → ActChan j)
     (stepGate : Fin k → ℕ → Bool)
     (combine : ℕ → Percept iface → ((j : Fin k) → ActChan j) → Kernel.Act iface)
     (allFree : ∀ j : Fin k, IsExperienceFree (agents j)) :
-    IsExperienceFree (uncoupledConstituentRouterK agents ActChan actProj stepGate combine) := by
+    IsExperienceFree
+      (uncoupledConstituentRouterK agents ActChan actProj (fun j step _ => stepGate j step)
+        combine) := by
   let adv : (j : Fin k) → (agents j).Memory → (agents j).Memory :=
     fun j => Classical.choose (allFree j)
   refine ⟨fun mem => (mem.1 + 1, fun j => if stepGate j mem.1 then adv j (mem.2 j) else mem.2 j),
     fun mem percept => ?_⟩
   refine Prod.ext rfl (funext fun j => ?_)
   dsimp only [uncoupledConstituentRouterK]
-  cases hG : stepGate j mem.1
-  · rfl
-  · exact Classical.choose_spec (allFree j) (mem.2 j) percept
+  rw [Classical.choose_spec (allFree j) (mem.2 j) percept]
+
+def selectedOnlyConstituentRouterK {iface : Interface} {k : ℕ}
+    (agents : (j : Fin k) → Kernel.Agent iface)
+    (route : ℕ → Percept iface → Fin k) :
+    Kernel.Agent iface :=
+  uncoupledConstituentRouterK agents (fun _ => Kernel.Act iface) (fun _ a => a)
+    (fun j step percept => decide (j = route step percept))
+    (fun step percept acts => acts (route step percept))
 
 theorem uncoupledConstituentRouterK_alwaysOn_loop {iface : Interface} {k : ℕ}
     (agents : (j : Fin k) → Kernel.Agent iface)
@@ -892,7 +914,7 @@ theorem uncoupledConstituentRouterK_alwaysOn_loop {iface : Interface} {k : ℕ}
     (combine : ((j : Fin k) → ActChan j) → Kernel.Act iface)
     (world : Kernel.World iface) (start : world.State) : ∀ t : ℕ,
     Kernel.loop world
-      (uncoupledConstituentRouterK agents ActChan actProj (fun _ _ => true)
+      (uncoupledConstituentRouterK agents ActChan actProj (fun _ _ _ => true)
         (fun _ _ acts => combine acts))
       start t =
       ((Kernel.loop world (parallelProductAgentK agents ActChan actProj combine) start t).1,
@@ -902,10 +924,10 @@ theorem uncoupledConstituentRouterK_alwaysOn_loop {iface : Interface} {k : ℕ}
     have ih :=
       uncoupledConstituentRouterK_alwaysOn_loop agents ActChan actProj combine world start t
     change Kernel.interact world
-        (uncoupledConstituentRouterK agents ActChan actProj (fun _ _ => true)
+        (uncoupledConstituentRouterK agents ActChan actProj (fun _ _ _ => true)
           (fun _ _ acts => combine acts))
         (Kernel.loop world
-          (uncoupledConstituentRouterK agents ActChan actProj (fun _ _ => true)
+          (uncoupledConstituentRouterK agents ActChan actProj (fun _ _ _ => true)
             (fun _ _ acts => combine acts))
           start t) = _
     rw [ih]
@@ -918,7 +940,7 @@ theorem uncoupledConstituentRouterK_alwaysOn_trace_eq {iface : Interface} {k : �
     (combine : ((j : Fin k) → ActChan j) → Kernel.Act iface)
     (world : Kernel.World iface) (start : world.State) :
     traceOf world
-      (uncoupledConstituentRouterK agents ActChan actProj (fun _ _ => true)
+      (uncoupledConstituentRouterK agents ActChan actProj (fun _ _ _ => true)
         (fun _ _ acts => combine acts))
       start =
       traceOf world (parallelProductAgentK agents ActChan actProj combine) start := by
@@ -929,14 +951,14 @@ theorem uncoupledConstituentRouterK_alwaysOn_trace_eq {iface : Interface} {k : �
   refine Prod.ext ?_ ?_
   · have hSt := congrArg Prod.fst hLoop
     exact hSt
-  · change ((uncoupledConstituentRouterK agents ActChan actProj (fun _ _ => true)
+  · change ((uncoupledConstituentRouterK agents ActChan actProj (fun _ _ _ => true)
         (fun _ _ acts => combine acts)).act
       (Kernel.loop world
-        (uncoupledConstituentRouterK agents ActChan actProj (fun _ _ => true)
+        (uncoupledConstituentRouterK agents ActChan actProj (fun _ _ _ => true)
           (fun _ _ acts => combine acts))
         start t).2
       (world.percept (Kernel.loop world
-        (uncoupledConstituentRouterK agents ActChan actProj (fun _ _ => true)
+        (uncoupledConstituentRouterK agents ActChan actProj (fun _ _ _ => true)
           (fun _ _ acts => combine acts))
         start t).1)).1 = _
     rw [hLoop]
@@ -947,19 +969,30 @@ def IsConstituentUncoupledRouter {iface : Interface}
   ∃ (k : ℕ) (member : Fin k → constituents.ConstituentId)
     (ActChan : Fin k → Type)
     (actProj : (j : Fin k) → Kernel.Act iface → ActChan j)
-    (stepGate : Fin k → ℕ → Bool)
+    (stepGate : Fin k → ℕ → Percept iface → Bool)
     (combine : ℕ → Percept iface → ((j : Fin k) → ActChan j) → Kernel.Act iface),
     agent = uncoupledConstituentRouterK (fun j => constituents.agent (member j))
       ActChan actProj stepGate combine
 
+theorem selectedOnlyConstituentRouterK_isUncoupledRouter {iface : Interface} {k : ℕ}
+    (constituents : UncomposedConstituents iface)
+    (member : Fin k → constituents.ConstituentId)
+    (route : ℕ → Percept iface → Fin k) :
+    IsConstituentUncoupledRouter constituents
+      (selectedOnlyConstituentRouterK (fun j => constituents.agent (member j)) route) :=
+  ⟨k, member, fun _ => Kernel.Act iface, fun _ a => a,
+    fun j step percept => decide (j = route step percept),
+    fun step percept acts => acts (route step percept), rfl⟩
+
 theorem IsConstituentUncoupledRouter.experienceFree {iface : Interface}
     {constituents : UncomposedConstituents iface} {agent : Kernel.Agent iface}
     (hRouter : IsConstituentUncoupledRouter constituents agent)
-    (allFree : ∀ c : constituents.ConstituentId, IsExperienceFree (constituents.agent c)) :
+    (allMemInv : ∀ (c : constituents.ConstituentId) (m : (constituents.agent c).Memory)
+      (p : Percept iface), ((constituents.agent c).act m p).2 = m) :
     IsExperienceFree agent := by
   rcases hRouter with ⟨k, member, ActChan, actProj, stepGate, combine, rfl⟩
   exact uncoupledConstituentRouterK_experienceFree (fun j => constituents.agent (member j))
-    ActChan actProj stepGate combine fun j => allFree (member j)
+    ActChan actProj stepGate combine fun j m p => allMemInv (member j) m p
 
 theorem IsConstituentParallelProduct.exists_traceEq_uncoupledRouter {iface : Interface}
     {constituents : UncomposedConstituents iface} {agent : Kernel.Agent iface}
@@ -970,8 +1003,8 @@ theorem IsConstituentParallelProduct.exists_traceEq_uncoupledRouter {iface : Int
         traceOf world router start = traceOf world agent start := by
   rcases hProd with ⟨k, member, ActChan, actProj, combine, rfl⟩
   refine ⟨uncoupledConstituentRouterK (fun j => constituents.agent (member j))
-      ActChan actProj (fun _ _ => true) (fun _ _ acts => combine acts),
-    ⟨k, member, ActChan, actProj, fun _ _ => true, fun _ _ acts => combine acts, rfl⟩,
+      ActChan actProj (fun _ _ _ => true) (fun _ _ acts => combine acts),
+    ⟨k, member, ActChan, actProj, fun _ _ _ => true, fun _ _ acts => combine acts, rfl⟩,
     fun world start =>
       uncoupledConstituentRouterK_alwaysOn_trace_eq (fun j => constituents.agent (member j))
         ActChan actProj combine world start⟩
@@ -3882,7 +3915,7 @@ def uncoupledConstituentRouterPolyK {piface : PolyInterface} {k : ℕ}
     (agents : (j : Fin k) → PolyAgent piface)
     (ActChan : Fin k → Type)
     (actProj : (j : Fin k) → PolyAction piface → ActChan j)
-    (stepGate : Fin k → ℕ → Bool)
+    (stepGate : Fin k → ℕ → PolyPercept piface → Bool)
     (combine : ℕ → PolyPercept piface → ((j : Fin k) → ActChan j) → PolyAction piface)
     (combineLegal : ∀ (step : ℕ) (percept : PolyPercept piface) (acts : (j : Fin k) → ActChan j),
       PolyAction.Legal percept.available (combine step percept acts)) :
@@ -3893,11 +3926,30 @@ def uncoupledConstituentRouterPolyK {piface : PolyInterface} {k : ℕ}
     (combine mem.1 percept (fun j => actProj j ((agents j).act (mem.2 j) percept).1),
       (mem.1 + 1,
         fun j =>
-          if stepGate j mem.1 then ((agents j).act (mem.2 j) percept).2
+          if stepGate j mem.1 percept then ((agents j).act (mem.2 j) percept).2
           else mem.2 j))
   legal mem percept := combineLegal mem.1 percept _
 
 theorem uncoupledConstituentRouterPolyK_experienceFree {piface : PolyInterface} {k : ℕ}
+    (agents : (j : Fin k) → PolyAgent piface)
+    (ActChan : Fin k → Type)
+    (actProj : (j : Fin k) → PolyAction piface → ActChan j)
+    (stepGate : Fin k → ℕ → PolyPercept piface → Bool)
+    (combine : ℕ → PolyPercept piface → ((j : Fin k) → ActChan j) → PolyAction piface)
+    (combineLegal : ∀ (step : ℕ) (percept : PolyPercept piface) (acts : (j : Fin k) → ActChan j),
+      PolyAction.Legal percept.available (combine step percept acts))
+    (allMemInv : ∀ (j : Fin k) (m : (agents j).Memory) (p : PolyPercept piface),
+      ((agents j).act m p).2 = m) :
+    PolyExperienceFree
+      (uncoupledConstituentRouterPolyK agents ActChan actProj stepGate combine combineLegal) := by
+  refine ⟨fun mem => (mem.1 + 1, mem.2), fun mem percept => ?_⟩
+  refine Prod.ext rfl (funext fun j => ?_)
+  dsimp only [uncoupledConstituentRouterPolyK]
+  cases stepGate j mem.1 percept
+  · rfl
+  · exact allMemInv j (mem.2 j) percept
+
+theorem uncoupledConstituentRouterPolyK_clocked_experienceFree {piface : PolyInterface} {k : ℕ}
     (agents : (j : Fin k) → PolyAgent piface)
     (ActChan : Fin k → Type)
     (actProj : (j : Fin k) → PolyAction piface → ActChan j)
@@ -3907,16 +3959,45 @@ theorem uncoupledConstituentRouterPolyK_experienceFree {piface : PolyInterface} 
       PolyAction.Legal percept.available (combine step percept acts))
     (allFree : ∀ j : Fin k, PolyExperienceFree (agents j)) :
     PolyExperienceFree
-      (uncoupledConstituentRouterPolyK agents ActChan actProj stepGate combine combineLegal) := by
+      (uncoupledConstituentRouterPolyK agents ActChan actProj (fun j step _ => stepGate j step)
+        combine combineLegal) := by
   let adv : (j : Fin k) → (agents j).Memory → (agents j).Memory :=
     fun j => Classical.choose (allFree j)
   refine ⟨fun mem => (mem.1 + 1, fun j => if stepGate j mem.1 then adv j (mem.2 j) else mem.2 j),
     fun mem percept => ?_⟩
   refine Prod.ext rfl (funext fun j => ?_)
   dsimp only [uncoupledConstituentRouterPolyK]
-  cases hG : stepGate j mem.1
-  · rfl
-  · exact Classical.choose_spec (allFree j) (mem.2 j) percept
+  rw [Classical.choose_spec (allFree j) (mem.2 j) percept]
+
+def selectedOnlyConstituentRouterPolyK {piface : PolyInterface} {k : ℕ}
+    (agents : (j : Fin k) → PolyAgent piface)
+    (route : ℕ → PolyPercept piface → Fin k) :
+    PolyAgent piface :=
+  uncoupledConstituentRouterPolyK agents (fun _ => PolyAction piface) (fun _ a => a)
+    (fun j step percept => decide (j = route step percept))
+    (fun step percept acts =>
+      let a := acts (route step percept)
+      if percept.available.allowed[a.val]'a.isLt = true then a
+      else percept.available.firstLegal)
+    (fun _ percept _ => by
+      dsimp only
+      split
+      · rename_i h
+        exact h
+      · exact percept.available.firstLegal_allowed)
+
+theorem selectedOnlyConstituentRouterPolyK_act_fst {piface : PolyInterface} {k : ℕ}
+    (agents : (j : Fin k) → PolyAgent piface)
+    (route : ℕ → PolyPercept piface → Fin k)
+    (mem : (selectedOnlyConstituentRouterPolyK agents route).Memory)
+    (percept : PolyPercept piface) :
+    ((selectedOnlyConstituentRouterPolyK agents route).act mem percept).1 =
+      ((agents (route mem.1 percept)).act (mem.2 (route mem.1 percept)) percept).1 := by
+  dsimp only [selectedOnlyConstituentRouterPolyK, uncoupledConstituentRouterPolyK]
+  have hLeg : PolyAction.Legal percept.available
+      ((agents (route mem.1 percept)).act (mem.2 (route mem.1 percept)) percept).1 :=
+    (agents (route mem.1 percept)).legal (mem.2 (route mem.1 percept)) percept
+  exact ite_eq_left hLeg
 
 theorem uncoupledConstituentRouterPolyK_alwaysOn_loop {piface : PolyInterface} {k : ℕ}
     (agents : (j : Fin k) → PolyAgent piface)
@@ -3927,7 +4008,7 @@ theorem uncoupledConstituentRouterPolyK_alwaysOn_loop {piface : PolyInterface} {
       PolyAction.Legal mask (combine mask acts))
     (world : PolyWorld piface) (start : world.State) : ∀ t : ℕ,
     PolyKernel.loop world
-      (uncoupledConstituentRouterPolyK agents ActChan actProj (fun _ _ => true)
+      (uncoupledConstituentRouterPolyK agents ActChan actProj (fun _ _ _ => true)
         (fun _ percept acts => combine percept.available acts)
         (fun _ percept acts => combineLegal percept.available acts))
       start t =
@@ -3940,11 +4021,11 @@ theorem uncoupledConstituentRouterPolyK_alwaysOn_loop {piface : PolyInterface} {
     have ih := uncoupledConstituentRouterPolyK_alwaysOn_loop agents ActChan actProj combine
       combineLegal world start t
     change PolyKernel.interact world
-        (uncoupledConstituentRouterPolyK agents ActChan actProj (fun _ _ => true)
+        (uncoupledConstituentRouterPolyK agents ActChan actProj (fun _ _ _ => true)
           (fun _ percept acts => combine percept.available acts)
           (fun _ percept acts => combineLegal percept.available acts))
         (PolyKernel.loop world
-          (uncoupledConstituentRouterPolyK agents ActChan actProj (fun _ _ => true)
+          (uncoupledConstituentRouterPolyK agents ActChan actProj (fun _ _ _ => true)
             (fun _ percept acts => combine percept.available acts)
             (fun _ percept acts => combineLegal percept.available acts))
           start t) = _
@@ -3960,7 +4041,7 @@ theorem uncoupledConstituentRouterPolyK_alwaysOn_trace_eq {piface : PolyInterfac
       PolyAction.Legal mask (combine mask acts))
     (world : PolyWorld piface) (start : world.State) :
     polyTraceOf world
-      (uncoupledConstituentRouterPolyK agents ActChan actProj (fun _ _ => true)
+      (uncoupledConstituentRouterPolyK agents ActChan actProj (fun _ _ _ => true)
         (fun _ percept acts => combine percept.available acts)
         (fun _ percept acts => combineLegal percept.available acts))
       start =
@@ -3973,16 +4054,16 @@ theorem uncoupledConstituentRouterPolyK_alwaysOn_trace_eq {piface : PolyInterfac
   refine Prod.ext ?_ ?_
   · have hSt := congrArg Prod.fst hLoop
     exact hSt
-  · change ((uncoupledConstituentRouterPolyK agents ActChan actProj (fun _ _ => true)
+  · change ((uncoupledConstituentRouterPolyK agents ActChan actProj (fun _ _ _ => true)
         (fun _ percept acts => combine percept.available acts)
         (fun _ percept acts => combineLegal percept.available acts)).act
       (PolyKernel.loop world
-        (uncoupledConstituentRouterPolyK agents ActChan actProj (fun _ _ => true)
+        (uncoupledConstituentRouterPolyK agents ActChan actProj (fun _ _ _ => true)
           (fun _ percept acts => combine percept.available acts)
           (fun _ percept acts => combineLegal percept.available acts))
         start t).2
       (world.percept (PolyKernel.loop world
-        (uncoupledConstituentRouterPolyK agents ActChan actProj (fun _ _ => true)
+        (uncoupledConstituentRouterPolyK agents ActChan actProj (fun _ _ _ => true)
           (fun _ percept acts => combine percept.available acts)
           (fun _ percept acts => combineLegal percept.available acts))
         start t).1)).1 = _
@@ -3994,21 +4075,42 @@ def IsPolyConstituentUncoupledRouter {piface : PolyInterface}
   ∃ (k : ℕ) (member : Fin k → constituents.ConstituentId)
     (ActChan : Fin k → Type)
     (actProj : (j : Fin k) → PolyAction piface → ActChan j)
-    (stepGate : Fin k → ℕ → Bool)
+    (stepGate : Fin k → ℕ → PolyPercept piface → Bool)
     (combine : ℕ → PolyPercept piface → ((j : Fin k) → ActChan j) → PolyAction piface)
     (combineLegal : ∀ (step : ℕ) (percept : PolyPercept piface) (acts : (j : Fin k) → ActChan j),
       PolyAction.Legal percept.available (combine step percept acts)),
     agent = uncoupledConstituentRouterPolyK (fun j => constituents.agent (member j))
       ActChan actProj stepGate combine combineLegal
 
+theorem selectedOnlyConstituentRouterPolyK_isUncoupledRouter {piface : PolyInterface} {k : ℕ}
+    (constituents : PolyUncomposedConstituents piface)
+    (member : Fin k → constituents.ConstituentId)
+    (route : ℕ → PolyPercept piface → Fin k) :
+    IsPolyConstituentUncoupledRouter constituents
+      (selectedOnlyConstituentRouterPolyK (fun j => constituents.agent (member j)) route) :=
+  ⟨k, member, fun _ => PolyAction piface, fun _ a => a,
+    fun j step percept => decide (j = route step percept),
+    fun step percept acts =>
+      let a := acts (route step percept)
+      if percept.available.allowed[a.val]'a.isLt = true then a
+      else percept.available.firstLegal,
+    fun _ percept _ => by
+      dsimp only
+      split
+      · rename_i h
+        exact h
+      · exact percept.available.firstLegal_allowed,
+    rfl⟩
+
 theorem IsPolyConstituentUncoupledRouter.experienceFree {piface : PolyInterface}
     {constituents : PolyUncomposedConstituents piface} {agent : PolyAgent piface}
     (hRouter : IsPolyConstituentUncoupledRouter constituents agent)
-    (allFree : ∀ c : constituents.ConstituentId, PolyExperienceFree (constituents.agent c)) :
+    (allMemInv : ∀ (c : constituents.ConstituentId) (m : (constituents.agent c).Memory)
+      (p : PolyPercept piface), ((constituents.agent c).act m p).2 = m) :
     PolyExperienceFree agent := by
   rcases hRouter with ⟨k, member, ActChan, actProj, stepGate, combine, combineLegal, rfl⟩
   exact uncoupledConstituentRouterPolyK_experienceFree (fun j => constituents.agent (member j))
-    ActChan actProj stepGate combine combineLegal fun j => allFree (member j)
+    ActChan actProj stepGate combine combineLegal fun j m p => allMemInv (member j) m p
 
 theorem IsPolyConstituentParallelProduct.exists_traceEq_uncoupledRouter {piface : PolyInterface}
     {constituents : PolyUncomposedConstituents piface} {agent : PolyAgent piface}
@@ -4019,10 +4121,10 @@ theorem IsPolyConstituentParallelProduct.exists_traceEq_uncoupledRouter {piface 
         polyTraceOf world router start = polyTraceOf world agent start := by
   rcases hProd with ⟨k, member, ActChan, actProj, combine, combineLegal, rfl⟩
   refine ⟨uncoupledConstituentRouterPolyK (fun j => constituents.agent (member j))
-      ActChan actProj (fun _ _ => true)
+      ActChan actProj (fun _ _ _ => true)
       (fun _ percept acts => combine percept.available acts)
       (fun _ percept acts => combineLegal percept.available acts),
-    ⟨k, member, ActChan, actProj, fun _ _ => true,
+    ⟨k, member, ActChan, actProj, fun _ _ _ => true,
       fun _ percept acts => combine percept.available acts,
       fun _ percept acts => combineLegal percept.available acts, rfl⟩,
     fun world start =>
