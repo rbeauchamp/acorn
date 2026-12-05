@@ -15,12 +15,12 @@ Options and Knowledge (OaK) architecture.
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/oak-loop-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/oak-loop-light.svg">
-    <img alt="Acorn OaK architecture loop: Big World experience sends observations and rewards to State Features, which feed Subproblems, Options and Values, and Models, with Planning from Models back to Options and Values, actions returning to the Big World, and a dashed utility feedback arc representing the open feature-curation frontier." src="docs/assets/oak-loop-light.svg" width="680" height="520">
+    <img alt="Acorn Options and Knowledge (OaK) architecture loop showing the Big World environment outside an explicit Agent boundary: observations and rewards enter the Agent into State Features (Feature Construction), which feed Subproblems (Feature Control), Options and Values (Policies and Predictions), and Models (Option Outcomes), with Planning from Models back to Options and Values, actions returning from the Agent to the Big World, and a dashed internal utility feedback arc marking the open feature-curation frontier." src="docs/assets/oak-loop-light.svg" width="680" height="520">
   </picture>
 </p>
 <figcaption>
 
-*The five-box OaK loop formalized in Lean 4 ([`Oak`](packages/acorn-contracts-verif/AcornContractsVerif/Oak.lean); [the OaK picture](docs/design.md#the-oak-picture-and-the-executed-agent)). Solid arrows depict the formalized interface steps (`perceive` -> `pose` -> `solve` -> `model` -> `plan` -> `act`); the dashed utility-feedback arc marks the open continual feature-curation frontier ([frontier](docs/frontier.md)).*
+*The Options and Knowledge (OaK) interaction loop between the Big World and the resource-bounded Agent formalized in Lean 4 ([`Oak`](packages/acorn-contracts-verif/AcornContractsVerif/Oak.lean); [the OaK picture](docs/design.md#the-oak-picture-and-the-executed-agent)). Solid arrows depict the formalized interface steps (`perceive` -> `pose` -> `solve` -> `model` -> `plan` -> `act`); the dashed utility-feedback arc marks the open continual feature-curation frontier ([frontier](docs/frontier.md)).*
 
 </figcaption>
 </figure>
