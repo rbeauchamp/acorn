@@ -204,8 +204,18 @@ def LinearHead.evalCosted {d : Nat} (head : LinearHead d) (z : LatentVec d) :
   let raw64 ← (affineWideCosted head.weights head.bias z).mapSite PlannerSite.model
   CostedWith.op .valueEval (Bounded32.project valueRange (Conversion.narrow raw64))
 
-def LinearHead.eval {d : Nat} (head : LinearHead d) (z : LatentVec d) : ValueScalar :=
+@[expose] def LinearHead.eval {d : Nat} (head : LinearHead d) (z : LatentVec d) : ValueScalar :=
   (head.evalCosted z).val
+
+theorem LinearHead.initial_bias (d : Nat) : (LinearHead.initial d).bias = zeroWeight := by
+  unfold LinearHead.initial
+  rfl
+
+theorem LinearHead.eval_eq {d : Nat} (head : LinearHead d) (z : LatentVec d) :
+    head.eval z = Bounded32.project valueRange
+      (Conversion.narrow (affineWideCosted head.weights head.bias z).val) := by
+  simp [LinearHead.eval, LinearHead.evalCosted, CostedWith.bind_val, CostedWith.mapSite_val,
+    CostedWith.op_val]
 
 @[expose] def linearEvalWork (d : Nat) (κ : CostsOf PlannerSite) : Nat :=
   affineWideWork d (fun s => κ (.model s)) + κ .valueEval
@@ -228,9 +238,18 @@ def LinearHead.updateCosted {d : Nat} (head : LinearHead d) (stepSize : UnitProb
   let newBias ← CostedWith.op .valueUpdate (updateBias64 stepSize err64 head.bias)
   CostedWith.pure ⟨newWeights, newBias⟩
 
-def LinearHead.update {d : Nat} (head : LinearHead d) (stepSize : UnitProb)
+@[expose] def LinearHead.update {d : Nat} (head : LinearHead d) (stepSize : UnitProb)
     (z : LatentVec d) (target : ValueScalar) : LinearHead d :=
   (head.updateCosted stepSize z target).val
+
+theorem LinearHead.update_bias_eq {d : Nat} (head : LinearHead d) (stepSize : UnitProb)
+    (z : LatentVec d) (target : ValueScalar) :
+    (head.update stepSize z target).bias =
+      updateBias64 stepSize
+        ((Conversion.widen target.value).sub (Conversion.widen (head.eval z).value))
+        head.bias := by
+  simp [LinearHead.update, LinearHead.updateCosted, LinearHead.eval, CostedWith.bind_val,
+    CostedWith.ofFn_val, CostedWith.op_val, CostedWith.pure_val]
 
 @[expose] def linearUpdateWork (d : Nat) (κ : CostsOf PlannerSite) : Nat :=
   linearEvalWork d κ +
@@ -850,6 +869,15 @@ def latentQueryFormat_boundedExact (d actionCount : Nat) (hFits : actionCount �
     (fun q => by cases q; rfl)
     (fun raw => by cases raw; rfl)
 
+theorem latentQueryFormat_maxBytes (d actionCount : Nat) (hFits : actionCount ≤ 256 ^ 4) :
+    (latentQueryFormat_boundedExact d actionCount hFits).bounds.maxBytes = 4 * d + 4 := by
+  simp only [latentQueryFormat_boundedExact, Checkpoint.Format.map_boundedExact,
+    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
+    Checkpoint.Format.fin_boundedExact, Checkpoint.CodecResourceBounds.wrap,
+    Checkpoint.CodecResourceBounds.pair, Checkpoint.CodecResourceBounds.repeatCount,
+    Checkpoint.CodecResourceBounds.fixedBytes, latentScalarFormat_maxBytes]
+  omega
+
 def querySetFormat (d actionCount cap : Nat) :
     Checkpoint.Format (QuerySet d actionCount cap) :=
   (((latentQueryFormat d actionCount).vector cap).pair
@@ -895,6 +923,16 @@ def querySetFormat_boundedExact (d actionCount cap : Nat)
       · cases hBuilt
         rfl
       · contradiction)
+
+theorem querySetFormat_maxBytes (d actionCount cap : Nat)
+    (hActFits : actionCount ≤ 256 ^ 4) (hCapFits : cap + 1 ≤ 256 ^ 4) :
+    (querySetFormat_boundedExact d actionCount cap hActFits hCapFits).bounds.maxBytes =
+      cap * (4 * d + 4) + 12 := by
+  simp only [querySetFormat_boundedExact, Checkpoint.Format.filterMap_boundedExact,
+    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
+    Checkpoint.Format.fin_boundedExact, Checkpoint.CodecResourceBounds.wrap,
+    Checkpoint.CodecResourceBounds.pair, Checkpoint.CodecResourceBounds.repeatCount,
+    Checkpoint.CodecResourceBounds.fixedBytes, latentQueryFormat_maxBytes]
 
 theorem querySetFormat_refuses_misaligned (d actionCount cap : Nat)
     (hActFits : actionCount ≤ 256 ^ 4) (hCapFits : cap + 1 ≤ 256 ^ 4)
@@ -944,6 +982,14 @@ def linearHeadFormat_boundedExact (d : Nat) : (linearHeadFormat d).BoundedExact 
       modelWeightFormat_boundedExact)
     (fun h => by cases h; rfl)
     (fun raw => by cases raw; rfl)
+
+theorem linearHeadFormat_maxBytes (d : Nat) :
+    (linearHeadFormat_boundedExact d).bounds.maxBytes = 4 * d + 4 := by
+  simp only [linearHeadFormat_boundedExact, Checkpoint.Format.map_boundedExact,
+    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
+    Checkpoint.CodecResourceBounds.wrap, Checkpoint.CodecResourceBounds.pair,
+    Checkpoint.CodecResourceBounds.repeatCount, modelWeightFormat_maxBytes]
+  omega
 
 def plannerStateFormat (cfg : PlannerConfig) : Checkpoint.Format (PlannerState cfg) :=
   ((latentModelStateFormat cfg.model).pair

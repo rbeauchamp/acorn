@@ -424,16 +424,47 @@ theorem affineWideCosted_within {d : Nat} (weights : Vector ModelWeight d) (bias
   exact CostedWith.bind_within_all (dotProductWideCosted_within weights z κ) fun _ =>
     CostedWith.op_within .macWide _ κ
 
+theorem dotProductWideCosted_val_eq {d : Nat} (weights : Vector ModelWeight d) (z : LatentVec d) :
+    (dotProductWideCosted weights z).val =
+      (List.finRange d).foldl
+        (fun acc idx => acc.add ((Conversion.widen (weights.get idx).value).mul
+          (Conversion.widen (z.get idx).value)))
+        binary64Zero := by
+  simp only [dotProductWideCosted, ← CostedWith.bind_eq, CostedWith.bind_val,
+    CostedWith.finRange_val, CostedWith.foldl_val, CostedWith.op_val]
+
+theorem affineWideCosted_val_eq {d : Nat} (weights : Vector ModelWeight d) (bias : ModelWeight)
+    (z : LatentVec d) :
+    (affineWideCosted weights bias z).val =
+      (dotProductWideCosted weights z).val.add (Conversion.widen bias.value) := by
+  simp [affineWideCosted, CostedWith.bind_val, CostedWith.op_val]
+
 def updateWeight64 (stepSize : UnitProb) (err64 : Binary64) (weight : ModelWeight)
     (dir : Binary32) : ModelWeight :=
   let delta64 := ((Conversion.widen stepSize.value).mul err64).mul (Conversion.widen dir)
   let next64 := (Conversion.widen weight.value).add delta64
   Bounded32.project weightRange (Conversion.narrow next64)
 
+theorem updateWeight64_eq (stepSize : UnitProb) (err64 : Binary64) (weight : ModelWeight)
+    (dir : Binary32) :
+    updateWeight64 stepSize err64 weight dir =
+      Bounded32.project weightRange (Conversion.narrow
+        ((Conversion.widen weight.value).add
+          (((Conversion.widen stepSize.value).mul err64).mul (Conversion.widen dir)))) := by
+  unfold updateWeight64
+  rfl
+
 def updateBias64 (stepSize : UnitProb) (err64 : Binary64) (bias : ModelWeight) : ModelWeight :=
   let delta64 := (Conversion.widen stepSize.value).mul err64
   let next64 := (Conversion.widen bias.value).add delta64
   Bounded32.project weightRange (Conversion.narrow next64)
+
+theorem updateBias64_eq (stepSize : UnitProb) (err64 : Binary64) (bias : ModelWeight) :
+    updateBias64 stepSize err64 bias =
+      Bounded32.project weightRange (Conversion.narrow
+        ((Conversion.widen bias.value).add ((Conversion.widen stepSize.value).mul err64))) := by
+  unfold updateBias64
+  rfl
 
 structure TransitionSlice (d : Nat) where
   diagWeights : Vector ModelWeight d
@@ -467,6 +498,12 @@ theorem TransitionSlice.initial_rankIn_get (d : Nat) (i : Fin d) :
 theorem TransitionSlice.initial_rankOut_get (d : Nat) (i : Fin d) :
     (TransitionSlice.initial d).rankOut.get i = zeroWeight := by
   simp [TransitionSlice.initial, Vector.get]
+
+theorem TransitionSlice.initial_bias_eq (d : Nat) :
+    (TransitionSlice.initial d).bias = Vector.replicate d zeroWeight ∧
+      (TransitionSlice.initial d).rewardBias = zeroWeight := by
+  unfold TransitionSlice.initial
+  exact ⟨rfl, rfl⟩
 
 structure TransitionPrediction (d : Nat) where
   nextLatent : LatentVec d
@@ -587,6 +624,33 @@ theorem TransitionSlice.updateCosted_within {d : Nat} (slice : TransitionSlice d
     (CostedWith.ofFn_within (fun _ => CostedWith.op_within .weightUpdate _ κ)) fun _ => ?_
   exact CostedWith.bind_within_all (CostedWith.op_within .transitionStep _ κ) fun _ =>
     CostedWith.pure_within _ κ
+
+theorem TransitionSlice.predictCosted_val_eq {d : Nat} (slice : TransitionSlice d)
+    (z : LatentVec d) :
+    let pred := (slice.predictCosted z).val
+    let c64 := (dotProductWideCosted slice.rankIn z).val
+    pred.nextLatent = (Vector.ofFn fun idx : Fin d =>
+      let d64 := (Conversion.widen (slice.diagWeights.get idx).value).mul
+        (Conversion.widen (z.get idx).value)
+      let r64 := c64.mul (Conversion.widen (slice.rankOut.get idx).value)
+      Bounded32.project Acorn.Poly.unitSigned (Portable.tanh (Conversion.narrow
+        ((d64.add r64).add (Conversion.widen (slice.bias.get idx).value))))) ∧
+      pred.reward = Bounded32.project rewardRange
+        (Conversion.narrow (affineWideCosted slice.rewardWeights slice.rewardBias z).val) := by
+  simp [TransitionSlice.predictCosted, CostedWith.bind_val, CostedWith.ofFn_val,
+    CostedWith.op_val, CostedWith.pure_val]
+
+theorem TransitionSlice.updateCosted_bias_eq {d : Nat} (slice : TransitionSlice d)
+    (stepSize : UnitProb) (prevLatent nextLatent : LatentVec d) (reward : ModelReward) :
+    let pred := (slice.predictCosted prevLatent).val
+    let upd := (slice.updateCosted stepSize prevLatent nextLatent reward).val
+    upd.bias = (Vector.ofFn fun idx : Fin d =>
+      updateBias64 stepSize ((Conversion.widen (nextLatent.get idx).value).sub
+        (Conversion.widen (pred.nextLatent.get idx).value)) (slice.bias.get idx)) ∧
+      upd.rewardBias = updateBias64 stepSize ((Conversion.widen reward.value).sub
+        (Conversion.widen pred.reward.value)) slice.rewardBias := by
+  simp [TransitionSlice.updateCosted, CostedWith.bind_val, CostedWith.ofFn_val,
+    CostedWith.op_val, CostedWith.pure_val]
 
 structure OptionModelSlice (d : Nat) where
   rewardWeights : Vector ModelWeight d
@@ -1247,35 +1311,20 @@ def bounded32Format_boundedExact (range : Interval32) : (bounded32Format range).
     (fun value => Bounded32.admit_self value)
     (fun raw value h => (Bounded32.admit_exact range raw value h).1)
 
-def modelWeightFormat : Checkpoint.Format ModelWeight :=
-  bounded32Format weightRange
-
-def modelWeightFormat_boundedExact : modelWeightFormat.BoundedExact :=
-  bounded32Format_boundedExact weightRange
-
-def modelTraceFormat : Checkpoint.Format ModelTrace :=
-  bounded32Format traceRange
-
-def modelTraceFormat_boundedExact : modelTraceFormat.BoundedExact :=
-  bounded32Format_boundedExact traceRange
-
-def unitProbFormat : Checkpoint.Format UnitProb :=
-  bounded32Format Acorn.Poly.unitInterval
-
-def unitProbFormat_boundedExact : unitProbFormat.BoundedExact :=
-  bounded32Format_boundedExact Acorn.Poly.unitInterval
-
-def strictDiscountFormat : Checkpoint.Format StrictDiscount :=
-  bounded32Format strictDiscountRange
-
-def strictDiscountFormat_boundedExact : strictDiscountFormat.BoundedExact :=
-  bounded32Format_boundedExact strictDiscountRange
-
-def latentScalarFormat : Checkpoint.Format LatentScalar :=
-  bounded32Format Acorn.Poly.unitSigned
-
-def latentScalarFormat_boundedExact : latentScalarFormat.BoundedExact :=
-  bounded32Format_boundedExact Acorn.Poly.unitSigned
+def modelWeightFormat : Checkpoint.Format ModelWeight := bounded32Format weightRange
+def modelWeightFormat_boundedExact : modelWeightFormat.BoundedExact := bounded32Format_boundedExact weightRange
+theorem modelWeightFormat_maxBytes : modelWeightFormat_boundedExact.bounds.maxBytes = 4 := by
+  unfold modelWeightFormat_boundedExact bounded32Format_boundedExact; rfl
+def modelTraceFormat : Checkpoint.Format ModelTrace := bounded32Format traceRange
+def modelTraceFormat_boundedExact : modelTraceFormat.BoundedExact := bounded32Format_boundedExact traceRange
+def unitProbFormat : Checkpoint.Format UnitProb := bounded32Format Acorn.Poly.unitInterval
+def unitProbFormat_boundedExact : unitProbFormat.BoundedExact := bounded32Format_boundedExact Acorn.Poly.unitInterval
+def strictDiscountFormat : Checkpoint.Format StrictDiscount := bounded32Format strictDiscountRange
+def strictDiscountFormat_boundedExact : strictDiscountFormat.BoundedExact := bounded32Format_boundedExact strictDiscountRange
+def latentScalarFormat : Checkpoint.Format LatentScalar := bounded32Format Acorn.Poly.unitSigned
+def latentScalarFormat_boundedExact : latentScalarFormat.BoundedExact := bounded32Format_boundedExact Acorn.Poly.unitSigned
+theorem latentScalarFormat_maxBytes : latentScalarFormat_boundedExact.bounds.maxBytes = 4 := by
+  unfold latentScalarFormat_boundedExact bounded32Format_boundedExact; rfl
 
 def validOptionTrackFormat (optionCount : Nat) :
     Checkpoint.Format { t : OptionTrack // t.Valid optionCount } :=
@@ -1305,6 +1354,10 @@ def validOptionTrackFormat_boundedExact (optionCount : Nat) (hFits : optionCount
     (fun raw => by
       rcases raw with ⟨⟩ | ⟨opt⟩ | ⟨opt⟩ <;> rfl)
 
+theorem validOptionTrackFormat_maxBytes (optionCount : Nat) (hFits : optionCount ≤ 256 ^ 4) :
+    (validOptionTrackFormat_boundedExact optionCount hFits).bounds.maxBytes = 6 := by
+  unfold validOptionTrackFormat_boundedExact; rfl
+
 def transitionSliceFormat (d : Nat) : Checkpoint.Format (TransitionSlice d) :=
   ((modelWeightFormat.vector d).pair
     ((modelWeightFormat.vector d).pair
@@ -1329,6 +1382,14 @@ def transitionSliceFormat_boundedExact (d : Nat) : (transitionSliceFormat d).Bou
               modelWeightFormat_boundedExact)))))
     (fun s => by cases s; rfl)
     (fun raw => by rcases raw with ⟨a, b, c, e, f, g⟩; rfl)
+
+theorem transitionSliceFormat_maxBytes (d : Nat) :
+    (transitionSliceFormat_boundedExact d).bounds.maxBytes = 20 * d + 4 := by
+  simp only [transitionSliceFormat_boundedExact, Checkpoint.Format.map_boundedExact,
+    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
+    Checkpoint.CodecResourceBounds.wrap, Checkpoint.CodecResourceBounds.pair,
+    Checkpoint.CodecResourceBounds.repeatCount, modelWeightFormat_maxBytes]
+  omega
 
 def optionModelSliceFormat (d : Nat) : Checkpoint.Format (OptionModelSlice d) :=
   ((modelWeightFormat.vector d).pair
@@ -1395,6 +1456,16 @@ def gvfHeadStateFormat_boundedExact (d : Nat) : (gvfHeadStateFormat d).BoundedEx
           latentScalarFormat_boundedExact)))
     (fun h => by cases h; rfl)
     (fun raw => by rcases raw with ⟨a, b, c, e⟩; rfl)
+
+theorem gvfHeadStateFormat_maxBytes (d : Nat) :
+    (gvfHeadStateFormat_boundedExact d).bounds.maxBytes = 8 * d + 8 := by
+  have hTr : modelTraceFormat_boundedExact.bounds.maxBytes = 4 := rfl
+  simp only [gvfHeadStateFormat_boundedExact, Checkpoint.Format.map_boundedExact,
+    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
+    Checkpoint.CodecResourceBounds.wrap, Checkpoint.CodecResourceBounds.pair,
+    Checkpoint.CodecResourceBounds.repeatCount, modelWeightFormat_maxBytes,
+    latentScalarFormat_maxBytes, hTr]
+  omega
 
 def latentModelStateFormat (cfg : ModelConfig) : Checkpoint.Format (LatentModelState cfg) :=
   (((transitionSliceFormat cfg.latentDim).vector cfg.actionCount).pair

@@ -11,6 +11,9 @@
 /packages/acorn-primitives/lakefile.toml @rbeauchamp
 /packages/acorn-primitives/lean-toolchain @rbeauchamp
 /packages/acorn-primitives/lake-manifest.json @rbeauchamp
+/packages/acorn-agent-v2/lakefile.toml @rbeauchamp
+/packages/acorn-agent-v2/lean-toolchain @rbeauchamp
+/packages/acorn-agent-v2/lake-manifest.json @rbeauchamp
 /lean/AcornTools/ @rbeauchamp
 /lean/AcornTools.lean @rbeauchamp
 /lean/Bootstrap.lean @rbeauchamp

@@ -1,0 +1,41 @@
+name = "acorn-agent-v2"
+version = "0.1.0"
+packagesDir = "../../lean/.lake/packages"
+defaultTargets = ["AcornAgentV2"]
+lintDriver = "regula/lint"
+lintDriverArgs = ["standard-logical"]
+moreLeancArgs = ["-ffp-contract=off", "-fno-fast-math"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+warningAsError = true
+linter.unusedVariables = true
+linter.unnecessarySimpa = true
+linter.deprecated = true
+
+[[require]]
+name = "acorn-contracts-exec"
+path = "../acorn-contracts-exec"
+
+[[require]]
+name = "acorn-primitives"
+path = "../acorn-primitives"
+
+[[require]]
+name = "regula"
+git = "https://github.com/rbeauchamp/regula"
+rev = "v0.17.3"
+
+[[lean_lib]]
+name = "AcornAgentV2"
+roots = []
+globs = [
+  "AcornAgentV2.Config",
+  "AcornAgentV2.Encoder",
+  "AcornAgentV2.State",
+  "AcornAgentV2.Backward",
+  "AcornAgentV2.Select",
+  "AcornAgentV2.Step",
+]
+moreLeancArgs = ["-ffp-contract=off", "-fno-fast-math"]

@@ -175,6 +175,10 @@ You can read the design, contracts, and research reviews without installing Lean
 - `packages/acorn-primitives/` (`packages/acorn-primitives/AcornPrimitives/`) —
   local Layer-1 package for reusable continual-learning primitives (`Init` and
   `acorn-contracts-exec` only).
+- `packages/acorn-agent-v2/` (`packages/acorn-agent-v2/AcornAgentV2/`) — local
+  Layer-2 candidate package assembling *acorn-agent v2.0* (`Init`,
+  `acorn-contracts-exec`, and `acorn-primitives` only; served by `wire-agent`
+  under `--agent v2`).
 
 ## Explore, discuss, and contribute
 

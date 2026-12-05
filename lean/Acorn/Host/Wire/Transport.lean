@@ -321,6 +321,13 @@ private def sendProtocolErrorClose (output : IO.FS.Stream) (steps : UInt64) : IO
               | _ => pure ()
       return exitCode
 
+@[noinline] def runFactory {AgentState : WireInterface → Type}
+    (loop : Host.Forever) (factory : PolyWireFactory AgentState) : IO UInt32 := do
+  let input ← IO.getStdin
+  let output ← IO.getStdout
+  let errStream ← IO.getStderr
+  runWithStreams loop factory input output errStream
+
 @[noinline] def run (loop : Host.Forever) : IO UInt32 := do
   let input ← IO.getStdin
   let output ← IO.getStdout
@@ -332,7 +339,7 @@ private def sendProtocolErrorClose (output : IO.FS.Stream) (steps : UInt64) : IO
     run loop
   else
     let errStream ← IO.getStderr
-    reportError errStream "usage: wire-agent"
+    reportError errStream "usage: wire-agent [--agent v2]"
     return 2
 
 end Acorn.Host.Wire.Transport

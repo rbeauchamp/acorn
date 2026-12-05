@@ -1048,6 +1048,9 @@ def finite32Format_boundedExact : finite32Format.BoundedExact :=
     Finite32.admit_self
     (fun raw stored h => (Finite32.admit_exact raw stored h).1)
 
+theorem finite32Format_maxBytes : finite32Format_boundedExact.bounds.maxBytes = 4 := by
+  unfold finite32Format_boundedExact binary32Format_boundedExact; rfl
+
 @[expose] def nuLogParamFormat : Checkpoint.Format NuLogParam :=
   binary32Format.filterMap NuLogParam.admit Bounded32.value
 

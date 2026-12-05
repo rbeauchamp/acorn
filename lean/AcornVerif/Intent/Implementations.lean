@@ -2,12 +2,15 @@ module
 
 public import AcornVerif.Intent.Decisions
 public import AcornVerif.Intent.DayCycleWorld
+public import AcornVerif.V2.AgentV2Frame2Bridge
+import Mathlib.Tactic.NormNum
 
 @[expose] public section
 
 namespace AcornVerif.Intent.Implementations
 
 open LeanIntent Acorn Acorn.Host AcornVerif.Intent.DayCycle AcornVerif.Intent.Decisions
+open AcornVerif.Intent.Frame2Implementation AcornVerif.V2.AgentV2Frame2Bridge
 
 abbrev DayPhaseFn : Type :=
   {config : WorldConfig} → World config → Fin FeatureConstants.dayPhases
@@ -50,8 +53,36 @@ def oneStreamAwaiting : AwaitingImplementation oneStreamDeliverable where
   reason := "rbeauchamp/acorn#215"
   stated := by decide
 
-def frame2Awaiting : AwaitingImplementation frame2Deliverable where
-  reason := "rbeauchamp/acorn#327"
-  stated := by decide
+abbrev WireFactoryFn : Type :=
+  Acorn.Wire.PolyWireFactory Acorn.V2.Agent.WireState
+
+def frame2View (factory : WireFactoryFn) : AcornVerif.Intent.Frame2.Evaluation :=
+  wireFactoryExpectedRegretView Acorn.V2.Agent.WireState v2WireProbeEnvelope
+    defaultProbeIntentSeedDist (1 / 4) factory
+
+def frame2Implementation : ImplementationVia frame2Deliverable frame2View where
+  subject := Acorn.V2.Agent.v2WireFactory
+  meets := v2WireFactory_meets_frame2_expectedRegret
+
+def constV2WireFactory : WireFactoryFn :=
+  constWireFactory Acorn.V2.Agent.WireState
+    (fun w seed => Acorn.V2.Agent.State.initial (Acorn.V2.Agent.AgentConfig.forWire w) seed)
+    Acorn.V2.Agent.v2WireFactory.envelope
+
+theorem frame2View_refutes_const :
+    ¬ frame2Deliverable.record.Meets (frame2View constV2WireFactory) :=
+  wireFactoryExpectedRegretView_refutes_const v2WireProbeEnvelope defaultProbeIntentSeedDist
+    (boundVal := (1 / 4 : Rat)) (by norm_num)
+    (fun w seed => Acorn.V2.Agent.State.initial (Acorn.V2.Agent.AgentConfig.forWire w) seed)
+    Acorn.V2.Agent.v2WireFactory.envelope
+
+theorem frame2View_no_const_impl :
+    ¬ ∃ v : ImplementationVia frame2Deliverable frame2View,
+      @Eq WireFactoryFn v.subject constV2WireFactory :=
+  ImplementationVia.refutes frame2View_refutes_const
+
+theorem frame2View_nonConstant :
+    frame2View constV2WireFactory ≠ frame2View frame2Implementation.subject :=
+  frame2Implementation.nonConstant_of_refuted frame2View_refutes_const
 
 end AcornVerif.Intent.Implementations
