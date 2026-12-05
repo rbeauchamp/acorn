@@ -1060,47 +1060,6 @@ theorem realSwiftSarsa_step2_qBounds {d : Nat} {B : ℚ}
     simp only [biasVal, Bool.false_eq_true, ↓reduceIte, neg_one_mul] at hE ⊢; linarith [hAlphaB.2.1]
   · have hE := (abs_le.mp hTotalErr).1; have hL := (abs_le.mp hLatBound).1
     simp only [biasVal, ↓reduceIte, one_mul] at hE ⊢; linarith [hAlphaB.2.1]
-theorem blended32_halfSum_sign_gap (qSarsa qPlan : Binary32) (hit : Bool)
-    (hSF : qSarsa.Finite) (hPF : qPlan.Finite)
-    (hSAbs : |numerical32 qSarsa| ≤ 1) (hPAbs : |numerical32 qPlan| ≤ 16)
-    (hSGap : (1 : ℚ) / 65536 ≤ (if hit then (1 : ℚ) else -1) * numerical32 qSarsa)
-    (hPSign : 0 ≤ (if hit then (1 : ℚ) else -1) * numerical32 qPlan) :
-    let half : Binary32 := ⟨0x3f000000⟩
-    let res := half.mul (qSarsa.add qPlan)
-    res.Finite ∧ |numerical32 res| ≤ 16 ∧
-      (1 : ℚ) / 200000 ≤ (if hit then (1 : ℚ) else -1) * numerical32 res := by
-  have hHalf := normal_pos_word32_numerical 0x3f000000 (by decide) (by decide)
-  have hHalfV : numerical32 ⟨0x3f000000⟩ = 1 / 2 := hHalf.2.trans (by norm_num)
-  have hSumF := binary32_add_finite_of_abs_le qSarsa qPlan hSF hPF
-    (by linarith [abs_add_le (numerical32 qSarsa) (numerical32 qPlan)])
-  have hSumRel := binary32_add_relative qSarsa qPlan hSF hPF hSumF
-  have hSumSign : (1 : ℚ) / 70000 ≤
-      (if hit then (1 : ℚ) else -1) * numerical32 (qSarsa.add qPlan) := by
-    have hA := abs_le.mp hSumRel
-    cases hit
-    · simp only [Bool.false_eq_true, ↓reduceIte, neg_one_mul] at hSGap hPSign ⊢
-      rw [abs_of_nonpos (by linarith)] at hA; nlinarith
-    · simp only [↓reduceIte, one_mul] at hSGap hPSign ⊢
-      rw [abs_of_nonneg (by linarith)] at hA; nlinarith
-  have hSumAbs : |numerical32 (qSarsa.add qPlan)| ≤ 20 := by
-    nlinarith [abs_sub_abs_le_abs_sub (numerical32 (qSarsa.add qPlan))
-      (numerical32 qSarsa + numerical32 qPlan), hSumRel,
-      abs_add_le (numerical32 qSarsa) (numerical32 qPlan)]
-  have hMulF := binary32_mul_finite_of_abs_le ⟨0x3f000000⟩ (qSarsa.add qPlan) hHalf.1 hSumF
-    (by rw [hHalfV, abs_mul]; norm_num; linarith)
-  have hMulRel := binary32_mul_relative ⟨0x3f000000⟩ (qSarsa.add qPlan) hHalf.1 hSumF hMulF
-  rw [hHalfV, abs_mul] at hMulRel; norm_num at hMulRel
-  refine ⟨hMulF, ?_, ?_⟩
-  · have hTri := abs_sub_abs_le_abs_sub
-      (numerical32 ((⟨0x3f000000⟩ : Binary32).mul (qSarsa.add qPlan)))
-      ((1 / 2 : ℚ) * numerical32 (qSarsa.add qPlan))
-    rw [abs_mul] at hTri; norm_num at hTri; nlinarith
-  · have hA := abs_le.mp hMulRel
-    cases hit
-    · simp only [Bool.false_eq_true, ↓reduceIte, neg_one_mul] at hSumSign ⊢
-      rw [abs_of_nonpos (by linarith)] at hA; nlinarith
-    · simp only [↓reduceIte, one_mul] at hSumSign ⊢
-      rw [abs_of_nonneg (by linarith)] at hA; nlinarith
 private theorem reservoir_singleton {actions : Nat} (a pick : Fin actions) (rng : Rng.Xoshiro256) :
     (reservoir [a] 0 pick rng).1 = a := by
   simp only [reservoir, reservoirCosted, CostedWith.charge_val, CostedWith.op_val]
@@ -1165,14 +1124,6 @@ theorem selectMaskedAction_rng_advance2
       Rng.advance (1 + (pool.length + (2 - pool.length))) rng :=
     (Rng.advance_add 1 (pool.length + (2 - pool.length)) rng).symm
   rw [hStep]; congr 1; omega
-theorem realSwiftSarsa_selectAction_rng_advance2 {cfg : RealSwiftSarsaConfig} {dim : Nat}
-    (state : RealSwiftSarsaState cfg dim binaryProbeInterface.maxActions)
-    (features : Vector Binary32 dim) (mask : ActionMask binaryProbeInterface.maxActions)
-    (rng : Rng.Xoshiro256) :
-    (state.selectAction features mask rng).2 = Rng.advance 3 rng := by
-  unfold RealSwiftSarsaState.selectAction RealSwiftSarsaState.selectActionCosted
-  simp only [CostedWith.bind_val]
-  exact selectMaskedAction_rng_advance2 _ mask state.epsilon cfg.targetEpsilon rng
 theorem selectMaskedAction_twoArm_sign_picks
     (vals : Vector Binary32 binaryProbeInterface.maxActions.word.toNat)
     (a0 : Fin 2) (hit : Bool) (hOtherF : (vals.get (otherFin2 a0)).Finite)
@@ -1313,91 +1264,6 @@ structure BlendedMaskedControlSeam {AgentState : WireInterface → Type}
     (vals2.get step0.1).Finite ∧ |numerical32 (vals2.get step0.1)| ≤ 16 ∧
     (1 : ℚ) / 200000 ≤ (if hit then (1 : ℚ) else -1) * numerical32 (vals2.get step0.1) ∧
     numerical32 (epsProj step1.2).value ≤ numerical32 defaultSarsaConfig.initialEpsilon.value
-structure RealSwiftSarsaV2Seam {AgentState : WireInterface → Type}
-    (factory : PolyWireFactory AgentState) where
-  latentDim : Nat
-  latentDimBound : latentDim ≤ 1024
-  latentBound : ℚ
-  latentBoundNonneg : 0 ≤ latentBound
-  latentBoundLeOne : latentBound ≤ 1
-  cauchyBudget : (latentDim : ℚ) * latentBound ^ 2 ≤ 1 / 4
-  seedToRng : UInt64 → Rng.Xoshiro256
-  sarsaProj : AgentState binaryProbeWireInterface →
-    RealSwiftSarsaState defaultSarsaConfig (latentDim + 1) binaryProbeInterface.maxActions
-  rngProj : AgentState binaryProbeWireInterface → Rng.Xoshiro256
-  featProj : AgentState binaryProbeWireInterface → PolyPercept binaryProbeInterface →
-    Vector Binary32 (latentDim + 1)
-  init_sarsa : ∀ seed, sarsaProj (factory.init binaryProbeWireInterface seed) =
-    RealSwiftSarsaState.initial defaultSarsaConfig (latentDim + 1) binaryProbeInterface.maxActions
-  init_rng : ∀ seed, rngProj (factory.init binaryProbeWireInterface seed) = seedToRng seed
-  step_legal : ∀ m p, PolyAction.Legal p.available (factory.step binaryProbeWireInterface m p).1
-  feat_biasBounded : ∀ m p, BiasBoundedFeatures latentDim latentBound (featProj m p)
-  step_select : ∀ m p,
-    let sel := (sarsaProj m).selectAction (featProj m p) p.available (rngProj m)
-    (factory.step binaryProbeWireInterface m p).1 = sel.1.action ∧
-    rngProj (factory.step binaryProbeWireInterface m p).2 = sel.2
-  step_sarsa : ∀ m p,
-    ∃ (gammaVal : Binary32) (nextEps : Bounded32 Acorn.Poly.unitInterval),
-      (numerical32 (sarsaProj m).epsilon.value ≤
-          numerical32 defaultSarsaConfig.initialEpsilon.value →
-        numerical32 nextEps.value ≤ numerical32 defaultSarsaConfig.initialEpsilon.value) ∧
-      let sel := ((sarsaProj m).selectAction (featProj m p) p.available (rngProj m)).1
-      sarsaProj (factory.step binaryProbeWireInterface m p).2 =
-        { ((sarsaProj m).step
-            ⟨featProj m p, p.available, sel.action, p.reward, gammaVal,
-             sel.targetProb.value, sel.behaviorProb.value⟩).1 with epsilon := nextEps }
-def RealSwiftSarsaV2Seam.toBlended {AgentState : WireInterface → Type}
-    {factory : PolyWireFactory AgentState} (seam : RealSwiftSarsaV2Seam factory) :
-    BlendedMaskedControlSeam factory where
-  seedToRng := seam.seedToRng
-  rngProj := seam.rngProj
-  valProj m p := ((seam.sarsaProj m).predictAllCosted (seam.featProj m p)).val
-  epsProj m := (seam.sarsaProj m).epsilon
-  targetEps := defaultSarsaConfig.targetEpsilon
-  init_rng := seam.init_rng
-  step_legal := seam.step_legal
-  step_select m p := by
-    simpa only [RealSwiftSarsaState.selectAction, RealSwiftSarsaState.selectActionCosted,
-      CostedWith.bind_val, selectMaskedAction] using seam.step_select m p
-  probe2_separated seed hit := by
-    let m0 := factory.init binaryProbeWireInterface seed
-    let p0 := binaryProbePercept Binary32.zero
-    let step0 := factory.step binaryProbeWireInterface m0 p0
-    let p1 := binaryProbePercept (if hit then Binary32.one else Binary32.one.negate)
-    let step1 := factory.step binaryProbeWireInterface step0.2 p1
-    obtain ⟨g0, eps1, hEps1, hS1⟩ := seam.step_sarsa m0 p0
-    have hInitS := seam.init_sarsa seed
-    have hA0 := (seam.step_select m0 p0).1
-    have hEps0Le : numerical32 (seam.sarsaProj m0).epsilon.value ≤
-        numerical32 defaultSarsaConfig.initialEpsilon.value := by rw [hInitS]; exact le_rfl
-    let sel0 := ((seam.sarsaProj m0).selectAction (seam.featProj m0 p0) p0.available
-      (seam.rngProj m0)).1
-    have hStep0 : Step0Inv seam.latentDim seam.latentBound step0.1 (seam.sarsaProj step0.2) := by
-      have hRaw := realSwiftSarsa_step0_holds seam.latentDimBound seam.latentBoundNonneg
-        seam.latentBoundLeOne seam.cauchyBudget (seam.featProj m0 p0)
-        (seam.feat_biasBounded m0 p0) p0.available step0.1 g0
-        sel0.targetProb.value sel0.behaviorProb.value
-      rw [hS1]; change Step0Inv _ _ _ { ((seam.sarsaProj m0).step
-        ⟨seam.featProj m0 p0, p0.available, sel0.action, Binary32.zero, g0,
-         sel0.targetProb.value, sel0.behaviorProb.value⟩).1 with epsilon := eps1 }
-      rw [hInitS, ← hA0]; exact hRaw
-    obtain ⟨g1, eps2, hEps2, hS2⟩ := seam.step_sarsa step0.2 p1
-    let sel1 := ((seam.sarsaProj step0.2).selectAction (seam.featProj step0.2 p1) p1.available
-      (seam.rngProj step0.2)).1
-    have hStep1 :
-        Step1Inv seam.latentDim seam.latentBound step0.1 hit (seam.sarsaProj step1.2) := by
-      rw [hS2]
-      exact realSwiftSarsa_step1_holds seam.latentBoundNonneg seam.latentBoundLeOne
-        step0.1 hit (seam.sarsaProj step0.2) hStep0 (seam.featProj step0.2 p1)
-        (seam.feat_biasBounded step0.2 p1).allFinite p1.available sel1.action g1
-        sel1.targetProb.value sel1.behaviorProb.value
-    have hQ := realSwiftSarsa_step2_qBounds seam.latentDimBound seam.latentBoundNonneg
-      seam.latentBoundLeOne seam.cauchyBudget step0.1 hit (seam.sarsaProj step1.2) hStep1
-      (seam.featProj step1.2 p0) (seam.feat_biasBounded step1.2 p0)
-    have hEps1Le : numerical32 (seam.sarsaProj step0.2).epsilon.value ≤
-        numerical32 defaultSarsaConfig.initialEpsilon.value := by rw [hS1]; exact hEps1 hEps0Le
-    refine ⟨hQ.1, hQ.2.1, hQ.2.2.1, le_trans hQ.2.2.2.1 (by norm_num),
-      le_trans (by norm_num) hQ.2.2.2.2, by rw [hS2]; exact hEps2 hEps1Le⟩
 def defaultInitialEpsilon32 : Binary32 := ⟨Acorn.Constants.optionEpsilonBits⟩
 theorem defaultSarsaConfig_initialEpsilon_eq :
     defaultSarsaConfig.initialEpsilon.value = defaultInitialEpsilon32 := by decide

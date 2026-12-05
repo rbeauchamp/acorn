@@ -13,10 +13,8 @@ namespace AcornVerif.Intent.Frame2Implementation
 
 open LeanIntent
 open Acorn Acorn.Features Acorn.Poly Acorn.Composition Acorn.Checkpoint Acorn.Wire
-open Acorn.RealSwiftTd
 open AcornVerif.PolyKernel AcornVerif.Comparators AcornVerif.Frame2 AcornVerif.NonInterference
 open AcornVerif.Targets.TrackBRung
-open AcornVerif.V2.RealSwiftTd
 open AcornVerif.V2.AgentV2Frame2
 open AcornVerif.Intent.Decisions
 open AcornVerif.Intent.Frame2
@@ -1247,15 +1245,7 @@ private theorem probeSeedList_count_le_expect (seedToRng : UInt64 → Rng.Xoshir
     by_cases h : seedExploresAt2 seedToRng s = true <;> simp [h]
   rw [hEq]; exact probeSeedList_count_le_failProb seedToRng hCnt
 
-theorem defaultSeed0_noExplore : seedExploresAt2 Rng.Xoshiro256.seed 0 = false := by decide
 theorem v2Seed0_noExplore : seedExploresAt2 v2SeedToRng 0 = false := by decide
-theorem defaultProbeSeedDist_direct_failProb_le :
-    defaultProbeSeedDist.failProb (fun s => seedExploresAt2 Rng.Xoshiro256.seed s = true) ≤ 1 / 4 :=
-  probeSeedList_count_le_failProb Rng.Xoshiro256.seed (by decide)
-theorem defaultProbeSeedDist_direct_expect_le :
-    defaultProbeSeedDist.expect
-      (fun s => if seedExploresAt2 Rng.Xoshiro256.seed s then (1 : ℚ) else 0) ≤ 1 / 4 :=
-  probeSeedList_count_le_expect Rng.Xoshiro256.seed (by decide)
 theorem defaultProbeSeedDist_v2_failProb_le :
     defaultProbeSeedDist.failProb (fun s => seedExploresAt2 v2SeedToRng s = true) ≤ 1 / 4 :=
   probeSeedList_count_le_failProb v2SeedToRng (by decide)
@@ -1263,83 +1253,6 @@ theorem defaultProbeSeedDist_v2_expect_le :
     defaultProbeSeedDist.expect
       (fun s => if seedExploresAt2 v2SeedToRng s then (1 : ℚ) else 0) ≤ 1 / 4 :=
   probeSeedList_count_le_expect v2SeedToRng (by decide)
-
-abbrev RealSwiftSarsaWireState (w : WireInterface) : Type :=
-  RealSwiftSarsaState defaultSarsaConfig 1 w.iface.maxActions × Rng.Xoshiro256
-
-def realSwiftSarsaWireStepCosted (w : WireInterface)
-    (state : RealSwiftSarsaWireState w) (percept : PolyPercept w.iface) :
-    CostedWith RealTdSite (PolyAction w.iface × RealSwiftSarsaWireState w) := do
-  let selPair ← state.1.selectActionCosted #v[Binary32.one] percept.available state.2
-  let stepPair ← state.1.stepCosted
-    ⟨#v[Binary32.one], percept.available, selPair.1.action, percept.reward,
-     defaultSarsaConfig.td.gamma.value, selPair.1.targetProb.value, selPair.1.behaviorProb.value⟩
-  CostedWith.pure (selPair.1.action, (stepPair.1, selPair.2))
-
-def realSwiftSarsaWireStepWork (w : WireInterface) (κ : CostsOf RealTdSite) : Nat :=
-  selectActionWork κ 1 w.iface.maxActions.word.toNat +
-    realSwiftSarsaStepWork κ 1 w.iface.maxActions.word.toNat
-
-theorem realSwiftSarsaWireStepCosted_within (w : WireInterface) (κ : CostsOf RealTdSite)
-    (state : RealSwiftSarsaWireState w) (percept : PolyPercept w.iface) :
-    (realSwiftSarsaWireStepCosted w state percept).Within κ (realSwiftSarsaWireStepWork w κ) := by
-  unfold realSwiftSarsaWireStepCosted realSwiftSarsaWireStepWork
-  refine CostedWith.bind_within_all
-    (realSwiftSarsa_selectActionCosted_within κ state.1 #v[Binary32.one] percept.available state.2)
-    fun _ => (CostedWith.bind_within_all (realSwiftSarsa_stepCosted_within κ state.1 _)
-      fun _ => CostedWith.pure_within _ κ).mono (by omega)
-
-def realSwiftSarsaWireStateFormat (w : WireInterface) : Format (RealSwiftSarsaWireState w) :=
-  (realSwiftSarsaFormat defaultSarsaConfig 1 w.iface.maxActions).pair xoshiroFormatLocal
-
-def realSwiftSarsaWireStateFormat_boundedExact (w : WireInterface) :
-    (realSwiftSarsaWireStateFormat w).BoundedExact :=
-  Format.pair_boundedExact
-    (realSwiftSarsaFormat_boundedExact defaultSarsaConfig 1 w.iface.maxActions)
-    xoshiroFormatLocal_boundedExact
-
-def realSwiftSarsaWireFactory : PolyWireFactory RealSwiftSarsaWireState where
-  agentId := ⟨[115, 119, 105, 102, 116, 45, 115, 97, 114, 115, 97], by decide⟩
-  buildId := ⟨[118, 50, 45, 102, 114, 97, 109, 101, 50], by decide⟩
-  envelope w :=
-    ⟨(realSwiftSarsaWireStateFormat_boundedExact w).bounds.maxBytes.toUInt64,
-     (realSwiftSarsaWireStepWork w (fun _ => 1)).toUInt64⟩
-  admitInterface _ := true
-  init w seed :=
-    (RealSwiftSarsaState.initial defaultSarsaConfig 1 w.iface.maxActions, Rng.Xoshiro256.seed seed)
-  step w state percept := (realSwiftSarsaWireStepCosted w state percept).val
-
-def realSwiftSarsaWireFactory_sarsaSeam : RealSwiftSarsaV2Seam realSwiftSarsaWireFactory where
-  latentDim := 0
-  latentDimBound := by decide
-  latentBound := 0
-  latentBoundNonneg := le_rfl
-  latentBoundLeOne := by norm_num
-  cauchyBudget := by norm_num
-  seedToRng := Rng.Xoshiro256.seed
-  sarsaProj st := st.1
-  rngProj st := st.2
-  featProj _ _ := #v[Binary32.one]
-  init_sarsa _ := rfl
-  init_rng _ := rfl
-  step_legal m p := by
-    simp only [realSwiftSarsaWireFactory, realSwiftSarsaWireStepCosted, CostedWith.bind_val,
-      CostedWith.pure_val]
-    exact realSwiftSarsa_selectAction_polyLegal m.1 #v[Binary32.one] p.available m.2
-  feat_biasBounded _ _ := ⟨(fun j => nomatch j), rfl⟩
-  step_select _ _ := by
-    simp only [realSwiftSarsaWireFactory, realSwiftSarsaWireStepCosted,
-      RealSwiftSarsaState.selectAction, CostedWith.bind_val, CostedWith.pure_val]
-    exact ⟨rfl, rfl⟩
-  step_sarsa m _ :=
-    ⟨defaultSarsaConfig.td.gamma.value, m.1.epsilon, id, by
-      simp only [realSwiftSarsaWireFactory, realSwiftSarsaWireStepCosted,
-        RealSwiftSarsaState.selectAction, RealSwiftSarsaState.step, RealSwiftSarsaState.stepCosted,
-        CostedWith.bind_val, CostedWith.pure_val, CostedWith.op_val]
-      rfl⟩
-
-def realSwiftSarsaWireFactory_seam : BlendedMaskedControlSeam realSwiftSarsaWireFactory :=
-  realSwiftSarsaWireFactory_sarsaSeam.toBlended
 
 def defaultProbeIntentSeedDist : AcornVerif.Intent.Frame2.SeedDist UInt64 where
   support := defaultProbeSeedList
@@ -1360,66 +1273,5 @@ theorem toFrame2SeedDist_defaultProbeIntentSeedDist :
   injection h2 with hs2 hw2
   subst hs1 hs2 hw1 hw2
   congr 1
-
-def realSwiftSarsaProbeEnvelope : AcornVerif.Intent.Frame2.ResourceEnvelope where
-  maxBytes := max xoshiroLocalBounds.maxBytes
-    (realSwiftSarsaWireStateFormat_boundedExact binaryProbeWireInterface).bounds.maxBytes
-  maxEncodeWork := max xoshiroLocalBounds.maxEncodeSteps
-    (realSwiftSarsaWireStateFormat_boundedExact binaryProbeWireInterface).bounds.maxEncodeSteps
-  maxDecodeWork := max xoshiroLocalBounds.maxDecodeSteps
-    (realSwiftSarsaWireStateFormat_boundedExact binaryProbeWireInterface).bounds.maxDecodeSteps
-  maxMemoryBytes := max xoshiroLocalBounds.maxHeapBytes
-    (realSwiftSarsaWireStateFormat_boundedExact binaryProbeWireInterface).bounds.maxHeapBytes
-  maxWorkPerStep := realSwiftSarsaWireStepWork binaryProbeWireInterface (fun _ => 1)
-
-private theorem realSwiftSarsa_envWork_eq :
-    (realSwiftSarsaWireFactory.envelope binaryProbeWireInterface).maxStepWorkUnits.toNat =
-      realSwiftSarsaWireStepWork binaryProbeWireInterface (fun _ => 1) :=
-  Nat.mod_eq_of_lt (by decide)
-
-theorem realSwiftSarsaWireFactory_meets_det_view :
-    frame2Deliverable.record.Meets
-      (wireFactoryDetView RealSwiftSarsaWireState realSwiftSarsaProbeEnvelope 0
-        realSwiftSarsaWireFactory) :=
-  wireFactoryDetView_meets_of_seam realSwiftSarsaWireFactory_seam realSwiftSarsaProbeEnvelope 0
-    defaultSeed0_noExplore (realSwiftSarsaWireStateFormat_boundedExact binaryProbeWireInterface)
-    RealTdSite.visit (realSwiftSarsaWireStepCosted binaryProbeWireInterface) (fun _ _ => rfl)
-    (realSwiftSarsaWireStepWork binaryProbeWireInterface)
-    (realSwiftSarsaWireStepCosted_within binaryProbeWireInterface)
-    (Nat.le_max_left _ _) (Nat.le_max_left _ _) (Nat.le_max_left _ _) (Nat.le_max_left _ _)
-    (Nat.le_max_right _ _) (Nat.le_max_right _ _) (Nat.le_max_right _ _) (Nat.le_max_right _ _)
-    (le_of_eq realSwiftSarsa_envWork_eq.symm) (le_of_eq realSwiftSarsa_envWork_eq)
-
-theorem realSwiftSarsaWireFactory_meets_highProb_view :
-    frame2Deliverable.record.Meets
-      (wireFactoryHighProbView RealSwiftSarsaWireState realSwiftSarsaProbeEnvelope
-        defaultProbeIntentSeedDist (1 / 4) realSwiftSarsaWireFactory) :=
-  wireFactoryHighProbView_meets_of_seam realSwiftSarsaWireFactory_seam realSwiftSarsaProbeEnvelope
-    defaultProbeIntentSeedDist (by norm_num) (by norm_num)
-    (by rw [← toFrame2SeedDist_failProb, toFrame2SeedDist_defaultProbeIntentSeedDist]
-        exact defaultProbeSeedDist_direct_failProb_le)
-    (realSwiftSarsaWireStateFormat_boundedExact binaryProbeWireInterface)
-    RealTdSite.visit (realSwiftSarsaWireStepCosted binaryProbeWireInterface) (fun _ _ => rfl)
-    (realSwiftSarsaWireStepWork binaryProbeWireInterface)
-    (realSwiftSarsaWireStepCosted_within binaryProbeWireInterface)
-    (Nat.le_max_left _ _) (Nat.le_max_left _ _) (Nat.le_max_left _ _) (Nat.le_max_left _ _)
-    (Nat.le_max_right _ _) (Nat.le_max_right _ _) (Nat.le_max_right _ _) (Nat.le_max_right _ _)
-    (le_of_eq realSwiftSarsa_envWork_eq.symm) (le_of_eq realSwiftSarsa_envWork_eq)
-
-theorem realSwiftSarsaWireFactory_meets_expectedRegret_view :
-    frame2Deliverable.record.Meets
-      (wireFactoryExpectedRegretView RealSwiftSarsaWireState realSwiftSarsaProbeEnvelope
-        defaultProbeIntentSeedDist (1 / 4) realSwiftSarsaWireFactory) :=
-  wireFactoryExpectedRegretView_meets_of_seam realSwiftSarsaWireFactory_seam
-    realSwiftSarsaProbeEnvelope defaultProbeIntentSeedDist (by norm_num)
-    (by rw [← toFrame2SeedDist_expect, toFrame2SeedDist_defaultProbeIntentSeedDist]
-        exact defaultProbeSeedDist_direct_expect_le)
-    (realSwiftSarsaWireStateFormat_boundedExact binaryProbeWireInterface)
-    RealTdSite.visit (realSwiftSarsaWireStepCosted binaryProbeWireInterface) (fun _ _ => rfl)
-    (realSwiftSarsaWireStepWork binaryProbeWireInterface)
-    (realSwiftSarsaWireStepCosted_within binaryProbeWireInterface)
-    (Nat.le_max_left _ _) (Nat.le_max_left _ _) (Nat.le_max_left _ _) (Nat.le_max_left _ _)
-    (Nat.le_max_right _ _) (Nat.le_max_right _ _) (Nat.le_max_right _ _) (Nat.le_max_right _ _)
-    (le_of_eq realSwiftSarsa_envWork_eq.symm) (le_of_eq realSwiftSarsa_envWork_eq)
 
 end AcornVerif.Intent.Frame2Implementation

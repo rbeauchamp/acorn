@@ -376,310 +376,6 @@ theorem State.optionTrack_valid {cfg : AgentConfig} (s : State cfg) :
     s.optionTrack.Valid cfg.optionCount :=
   s.planner.trackValid
 
-private def v2Finite32Format_boundedExact :
-    Acorn.DiagonalRtu.finite32Format.BoundedExact :=
-  Checkpoint.Format.filterMap_boundedExact
-    (Checkpoint.Format.ofCodecBounded Checkpoint.binary32Codec_boundedCanonical)
-    Acorn.DiagonalRtu.Finite32.admit_self
-    (fun raw stored h => (Acorn.DiagonalRtu.Finite32.admit_exact raw stored h).1)
-
-private theorem v2Finite32Format_maxBytes :
-    v2Finite32Format_boundedExact.bounds.maxBytes = 4 := rfl
-
-private def v2XoshiroRawFormat_boundedExact :
-    Acorn.CompactTrunk.xoshiroRawFormat.BoundedExact :=
-  let u64Be := Checkpoint.Format.ofCodecBounded Checkpoint.u64Codec_boundedCanonical
-  Checkpoint.Format.map_boundedExact
-    (Checkpoint.Format.pair_boundedExact u64Be
-      (Checkpoint.Format.pair_boundedExact u64Be
-        (Checkpoint.Format.pair_boundedExact u64Be u64Be)))
-    (fun rng => by cases rng; rfl)
-    (fun raw => by rcases raw with ⟨_, _, _, _⟩; rfl)
-
-private def v2XoshiroFormat_boundedExact :
-    Acorn.CompactTrunk.xoshiroFormat.BoundedExact :=
-  Checkpoint.Format.filterMap_boundedExact v2XoshiroRawFormat_boundedExact
-    (fun value => by
-      unfold Acorn.CompactTrunk.admitNonZeroXoshiro
-      have hNz : Acorn.CompactTrunk.xoshiroNonZero value.val = true :=
-        (Acorn.CompactTrunk.xoshiroNonZero_iff value.val).mpr value.property
-      simp [hNz])
-    (fun raw value built => by
-      unfold Acorn.CompactTrunk.admitNonZeroXoshiro at built
-      split at built
-      · cases built; rfl
-      · contradiction)
-
-private theorem v2XoshiroFormat_maxBytes :
-    v2XoshiroFormat_boundedExact.bounds.maxBytes = 32 := rfl
-
-@[expose] def v2WeightFmt : Checkpoint.Format Acorn.V2.LatentActionModel.ModelWeight :=
-  Acorn.RealSwiftTd.bounded32Format Acorn.V2.LatentActionModel.weightRange
-
-@[expose] def v2TraceFmt : Checkpoint.Format Acorn.V2.LatentActionModel.ModelTrace :=
-  Acorn.RealSwiftTd.bounded32Format Acorn.V2.LatentActionModel.traceRange
-
-@[expose] def v2UnitProbFmt : Checkpoint.Format Acorn.V2.LatentActionModel.UnitProb :=
-  Acorn.RealSwiftTd.bounded32Format Acorn.Poly.unitInterval
-
-@[expose] def v2LatentFmt : Checkpoint.Format Acorn.V2.LatentActionModel.LatentScalar :=
-  Acorn.RealSwiftTd.bounded32Format Acorn.Poly.unitSigned
-
-@[expose] def v2DiscountFmt : Checkpoint.Format Acorn.V2.LatentActionModel.StrictDiscount :=
-  Acorn.RealSwiftTd.bounded32Format Acorn.V2.LatentActionModel.strictDiscountRange
-
-@[expose] def v2TransitionSliceFormat (d : Nat) :
-    Checkpoint.Format (Acorn.V2.LatentActionModel.TransitionSlice d) :=
-  let wv := v2WeightFmt.vector d
-  (wv.pair (wv.pair (wv.pair (wv.pair (wv.pair v2WeightFmt))))).map
-    (fun r => ⟨r.1, r.2.1, r.2.2.1, r.2.2.2.1, r.2.2.2.2.1, r.2.2.2.2.2⟩)
-    (fun s => (s.diagWeights, (s.rankIn, (s.rankOut, (s.bias, (s.rewardWeights, s.rewardBias))))))
-
-private def v2TransitionSliceFormat_boundedExact (d : Nat) :
-    (v2TransitionSliceFormat d).BoundedExact :=
-  let wv := Checkpoint.Format.vector_boundedExact
-    (Acorn.RealSwiftTd.bounded32Format_boundedExact Acorn.V2.LatentActionModel.weightRange) d
-  let wb := Acorn.RealSwiftTd.bounded32Format_boundedExact Acorn.V2.LatentActionModel.weightRange
-  Checkpoint.Format.map_boundedExact
-    (Checkpoint.Format.pair_boundedExact wv
-      (Checkpoint.Format.pair_boundedExact wv
-        (Checkpoint.Format.pair_boundedExact wv
-          (Checkpoint.Format.pair_boundedExact wv
-            (Checkpoint.Format.pair_boundedExact wv wb)))))
-    (fun s => by cases s; rfl)
-    (fun r => by rcases r with ⟨_, _, _, _, _, _⟩; rfl)
-
-private def v2AlignedSmdpOptionFormat_boundedExact (d actionCount : Nat)
-    (gamma : Acorn.V2.LatentActionModel.StrictDiscount) :
-    (Acorn.V2.SmdpOptionPlanner.alignedSmdpOptionFormat d actionCount gamma).BoundedExact :=
-  Checkpoint.Format.filterMap_boundedExact
-    (Acorn.V2.SmdpOptionPlanner.smdpOptionModelFormat_boundedExact d actionCount)
-    (fun ⟨_, hm⟩ => by simp only [hm, ↓reduceDIte])
-    (fun _ _ hBuilt => by
-      split at hBuilt
-      · cases hBuilt; rfl
-      · contradiction)
-
-private def v2AlignedSmdpOptionsVecFormat_boundedExact (d actionCount optionCount : Nat)
-    (gamma : Acorn.V2.LatentActionModel.StrictDiscount) :
-    (Acorn.V2.SmdpOptionPlanner.alignedSmdpOptionsVecFormat d actionCount optionCount gamma).BoundedExact :=
-  Checkpoint.Format.map_boundedExact
-    (Checkpoint.Format.vector_boundedExact
-      (v2AlignedSmdpOptionFormat_boundedExact d actionCount gamma) optionCount)
-    (fun ⟨_, _⟩ => by apply Subtype.ext; ext i hi; simp [Vector.get])
-    (fun _ => by ext i hi; simp [Vector.get])
-
-private def v2ExactGammaFormat_boundedExact (gamma : Acorn.V2.LatentActionModel.StrictDiscount) :
-    (Acorn.V2.SmdpOptionPlanner.exactGammaFormat gamma).BoundedExact :=
-  Checkpoint.Format.filterMap_boundedExact
-    (Acorn.V2.SmdpOptionPlanner.smdpBounded32Format_boundedExact
-      Acorn.V2.LatentActionModel.strictDiscountRange)
-    (fun u => by cases u; simp)
-    (fun _ _ hBuilt => by
-      split at hBuilt
-      · rename_i hEq; cases hBuilt; exact hEq.symm
-      · contradiction)
-
-@[expose] def v2GvfHeadFormat (d : Nat) :
-    Checkpoint.Format (Acorn.V2.LatentActionModel.GvfHeadState d) :=
-  let wv := v2WeightFmt.vector d
-  let tv := v2TraceFmt.vector d
-  (wv.pair (v2WeightFmt.pair (tv.pair v2LatentFmt))).map
-    (fun r => ⟨r.1, r.2.1, r.2.2.1, r.2.2.2⟩)
-    (fun g => (g.weights, (g.bias, (g.trace, g.prediction))))
-
-private def v2GvfHeadFormat_boundedExact (d : Nat) :
-    (v2GvfHeadFormat d).BoundedExact :=
-  let wb := Acorn.RealSwiftTd.bounded32Format_boundedExact Acorn.V2.LatentActionModel.weightRange
-  let wv := Checkpoint.Format.vector_boundedExact wb d
-  let tv := Checkpoint.Format.vector_boundedExact
-    (Acorn.RealSwiftTd.bounded32Format_boundedExact Acorn.V2.LatentActionModel.traceRange) d
-  Checkpoint.Format.map_boundedExact
-    (Checkpoint.Format.pair_boundedExact wv
-      (Checkpoint.Format.pair_boundedExact wb
-        (Checkpoint.Format.pair_boundedExact tv
-          (Acorn.RealSwiftTd.bounded32Format_boundedExact Acorn.Poly.unitSigned))))
-    (fun g => by cases g; rfl)
-    (fun r => by rcases r with ⟨_, _, _, _⟩; rfl)
-
-@[expose] def v2OptionTrackFormat (optionCount : Nat) :
-    Checkpoint.Format { t : Acorn.V2.LatentActionModel.OptionTrack // t.Valid optionCount } :=
-  (Checkpoint.Format.unit.sum
-      ((Checkpoint.Format.fin 4 optionCount).sum (Checkpoint.Format.fin 4 optionCount))).map
-    (fun raw =>
-      match raw with
-      | .inl () => ⟨.idle, trivial⟩
-      | .inr (.inl opt) => ⟨.executing opt.val, opt.isLt⟩
-      | .inr (.inr opt) => ⟨.following opt.val, opt.isLt⟩)
-    (fun wrapped =>
-      match wrapped with
-      | ⟨.idle, _⟩ => .inl ()
-      | ⟨.executing opt, h⟩ => .inr (.inl ⟨opt, h⟩)
-      | ⟨.following opt, h⟩ => .inr (.inr ⟨opt, h⟩))
-
-private def v2OptionTrackFormat_boundedExact (optionCount : Nat)
-    (hOptFits : optionCount ≤ 256 ^ 4) :
-    (v2OptionTrackFormat optionCount).BoundedExact :=
-  Checkpoint.Format.map_boundedExact
-    (Checkpoint.Format.sum_boundedExact Checkpoint.Format.unit_boundedExact
-      (Checkpoint.Format.sum_boundedExact
-        (Checkpoint.Format.fin_boundedExact 4 optionCount hOptFits)
-        (Checkpoint.Format.fin_boundedExact 4 optionCount hOptFits)))
-    (fun wrapped => by
-      rcases wrapped with ⟨t, h⟩
-      cases t <;> rfl)
-    (fun raw => by
-      rcases raw with ⟨⟩ | (opt | opt) <;> rfl)
-
-@[expose] def v2SmdpModelsBundleFormat (cfg : Acorn.V2.AmortizedPlanner.PlannerConfig) :
-    Checkpoint.Format
-      (Unit ×
-        Vector (Acorn.V2.LatentActionModel.TransitionSlice cfg.model.latentDim) cfg.model.actionCount ×
-        { opts : Vector (Acorn.V2.SmdpOptionPlanner.SmdpOptionModel cfg.model.latentDim cfg.model.actionCount)
-            cfg.model.optionCount //
-          ∀ o : Fin cfg.model.optionCount, (opts.get o).gamma = cfg.gamma } ×
-        Vector (Acorn.V2.LatentActionModel.GvfHeadState cfg.model.latentDim) cfg.model.gvfCount) :=
-  (Acorn.V2.SmdpOptionPlanner.exactGammaFormat cfg.gamma).pair
-    (((v2TransitionSliceFormat cfg.model.latentDim).vector cfg.model.actionCount).pair
-      ((Acorn.V2.SmdpOptionPlanner.alignedSmdpOptionsVecFormat cfg.model.latentDim
-          cfg.model.actionCount cfg.model.optionCount cfg.gamma).pair
-        ((v2GvfHeadFormat cfg.model.latentDim).vector cfg.model.gvfCount)))
-
-private def v2SmdpModelsBundleFormat_boundedExact (cfg : Acorn.V2.AmortizedPlanner.PlannerConfig) :
-    (v2SmdpModelsBundleFormat cfg).BoundedExact :=
-  Checkpoint.Format.pair_boundedExact
-    (v2ExactGammaFormat_boundedExact cfg.gamma)
-    (Checkpoint.Format.pair_boundedExact
-      (Checkpoint.Format.vector_boundedExact (v2TransitionSliceFormat_boundedExact cfg.model.latentDim)
-        cfg.model.actionCount)
-      (Checkpoint.Format.pair_boundedExact
-        (v2AlignedSmdpOptionsVecFormat_boundedExact cfg.model.latentDim cfg.model.actionCount
-          cfg.model.optionCount cfg.gamma)
-        (Checkpoint.Format.vector_boundedExact (v2GvfHeadFormat_boundedExact cfg.model.latentDim)
-          cfg.model.gvfCount)))
-
-@[expose] def v2LatentQueryFormat (d actionCount : Nat) :
-    Checkpoint.Format (Acorn.V2.AmortizedPlanner.LatentQuery d actionCount) :=
-  ((v2LatentFmt.vector d).pair (Checkpoint.Format.fin 4 actionCount)).map
-    (fun r => ⟨r.1, r.2⟩)
-    (fun q => (q.latent, q.action))
-
-private def v2LatentQueryFormat_boundedExact (d actionCount : Nat)
-    (hActFits : actionCount ≤ 256 ^ 4) :
-    (v2LatentQueryFormat d actionCount).BoundedExact :=
-  Checkpoint.Format.map_boundedExact
-    (Checkpoint.Format.pair_boundedExact
-      (Checkpoint.Format.vector_boundedExact
-        (Acorn.RealSwiftTd.bounded32Format_boundedExact Acorn.Poly.unitSigned) d)
-      (Checkpoint.Format.fin_boundedExact 4 actionCount hActFits))
-    (fun q => by cases q; rfl)
-    (fun r => by cases r; rfl)
-
-@[expose] def v2QuerySetFormat (d actionCount cap : Nat) :
-    Checkpoint.Format (Acorn.V2.AmortizedPlanner.QuerySet d actionCount cap) :=
-  (((v2LatentQueryFormat d actionCount).vector cap).pair
-      ((Checkpoint.Format.fin 4 cap).pair
-        ((Checkpoint.Format.fin 4 cap).pair (Checkpoint.Format.fin 4 (cap + 1))))).filterMap
-    (fun r =>
-      if hAlign : r.2.2.2.val < cap → r.2.1.val = r.2.2.2.val then
-        some ⟨r.1, r.2.1, r.2.2.1, r.2.2.2.val, Nat.le_of_lt_succ r.2.2.2.isLt, hAlign⟩
-      else none)
-    (fun qs => (qs.entries, (qs.writeCursor, (qs.readCursor, ⟨qs.populatedCount, Nat.lt_succ_of_le qs.populatedLe⟩))))
-
-private def v2QuerySetFormat_boundedExact (d actionCount cap : Nat)
-    (hActFits : actionCount ≤ 256 ^ 4) (hCapFits : cap + 1 ≤ 256 ^ 4) :
-    (v2QuerySetFormat d actionCount cap).BoundedExact :=
-  Checkpoint.Format.filterMap_boundedExact
-    (Checkpoint.Format.pair_boundedExact
-      (Checkpoint.Format.vector_boundedExact (v2LatentQueryFormat_boundedExact d actionCount hActFits)
-        cap)
-      (Checkpoint.Format.pair_boundedExact
-        (Checkpoint.Format.fin_boundedExact 4 cap (Nat.le_trans (Nat.le_succ cap) hCapFits))
-        (Checkpoint.Format.pair_boundedExact
-          (Checkpoint.Format.fin_boundedExact 4 cap (Nat.le_trans (Nat.le_succ cap) hCapFits))
-          (Checkpoint.Format.fin_boundedExact 4 (cap + 1) hCapFits))))
-    (fun qs => by
-      dsimp only
-      rw [dite_eq_left qs.writeCursorAligned])
-    (fun r qs hAdmit => by
-      rcases r with ⟨entries, wc, rc, pop⟩
-      dsimp only at hAdmit
-      split at hAdmit
-      · cases hAdmit
-        rfl
-      · cases hAdmit)
-
-@[expose] def v2LinearHeadFormat (d : Nat) :
-    Checkpoint.Format (Acorn.V2.AmortizedPlanner.LinearHead d) :=
-  ((v2WeightFmt.vector d).pair v2WeightFmt).map
-    (fun r => ⟨r.1, r.2⟩)
-    (fun h => (h.weights, h.bias))
-
-private def v2LinearHeadFormat_boundedExact (d : Nat) :
-    (v2LinearHeadFormat d).BoundedExact :=
-  let wb := Acorn.RealSwiftTd.bounded32Format_boundedExact Acorn.V2.LatentActionModel.weightRange
-  Checkpoint.Format.map_boundedExact
-    (Checkpoint.Format.pair_boundedExact (Checkpoint.Format.vector_boundedExact wb d) wb)
-    (fun h => by cases h; rfl)
-    (fun r => by cases r; rfl)
-
-@[expose] def v2SmdpValuesBundleFormat (cfg : Acorn.V2.AmortizedPlanner.PlannerConfig) :
-    Checkpoint.Format
-      (Acorn.V2.AmortizedPlanner.QuerySet cfg.model.latentDim cfg.model.actionCount cfg.queryCapacity ×
-        Acorn.V2.AmortizedPlanner.LinearHead cfg.model.latentDim ×
-        Vector (Acorn.V2.AmortizedPlanner.LinearHead cfg.model.latentDim) cfg.model.actionCount ×
-        Vector (Acorn.V2.AmortizedPlanner.LinearHead cfg.model.latentDim) cfg.model.optionCount ×
-        { t : Acorn.V2.LatentActionModel.OptionTrack // t.Valid cfg.model.optionCount } ×
-        UInt64 × UInt64) :=
-  (v2QuerySetFormat cfg.model.latentDim cfg.model.actionCount cfg.queryCapacity).pair
-    ((v2LinearHeadFormat cfg.model.latentDim).pair
-      (((v2LinearHeadFormat cfg.model.latentDim).vector cfg.model.actionCount).pair
-        (((v2LinearHeadFormat cfg.model.latentDim).vector cfg.model.optionCount).pair
-          ((v2OptionTrackFormat cfg.model.optionCount).pair
-            (Checkpoint.u64Codec.format.pair Checkpoint.u64Codec.format)))))
-
-private def v2SmdpValuesBundleFormat_boundedExact (cfg : Acorn.V2.AmortizedPlanner.PlannerConfig) :
-    (v2SmdpValuesBundleFormat cfg).BoundedExact :=
-  have hActFits : cfg.model.actionCount ≤ 256 ^ 4 :=
-    Nat.le_trans cfg.model.actionCountBound (by decide)
-  have hCapFits : cfg.queryCapacity + 1 ≤ 256 ^ 4 :=
-    Nat.le_trans (Nat.succ_le_succ cfg.queryCapacityBound) (by decide)
-  have hOptFits : cfg.model.optionCount ≤ 256 ^ 4 :=
-    Nat.le_trans cfg.model.optionCountBound (by decide)
-  let lh := v2LinearHeadFormat_boundedExact cfg.model.latentDim
-  let u64b := Checkpoint.Format.ofCodecBounded Checkpoint.u64Codec_boundedCanonical
-  Checkpoint.Format.pair_boundedExact
-    (v2QuerySetFormat_boundedExact cfg.model.latentDim cfg.model.actionCount cfg.queryCapacity
-      hActFits hCapFits)
-    (Checkpoint.Format.pair_boundedExact lh
-      (Checkpoint.Format.pair_boundedExact
-        (Checkpoint.Format.vector_boundedExact lh cfg.model.actionCount)
-        (Checkpoint.Format.pair_boundedExact
-          (Checkpoint.Format.vector_boundedExact lh cfg.model.optionCount)
-          (Checkpoint.Format.pair_boundedExact
-            (v2OptionTrackFormat_boundedExact cfg.model.optionCount hOptFits)
-            (Checkpoint.Format.pair_boundedExact u64b u64b)))))
-
-@[expose] def v2PlannerStateFormat (cfg : Acorn.V2.AmortizedPlanner.PlannerConfig) :
-    Checkpoint.Format (Acorn.V2.SmdpOptionPlanner.SmdpPlannerState cfg) :=
-  ((v2SmdpModelsBundleFormat cfg).pair (v2SmdpValuesBundleFormat cfg)).map
-    (fun raw => ⟨raw.1.2.1, raw.1.2.2.1.val, raw.1.2.2.1.property, raw.1.2.2.2,
-      raw.2.1, raw.2.2.1, raw.2.2.2.1, raw.2.2.2.2.1,
-      raw.2.2.2.2.2.1.val, raw.2.2.2.2.2.1.property,
-      raw.2.2.2.2.2.2.1, raw.2.2.2.2.2.2.2⟩)
-    (fun s => (((), (s.transitions, (⟨s.smdpOptions, s.optionsGammaAligned⟩, s.gvfs))),
-      (s.queries, (s.stateValue, (s.actionValues, (s.optionValues,
-        (⟨s.track, s.trackValid⟩, (s.stepsApplied, s.totalBackups))))))))
-
-private def v2PlannerStateFormat_boundedExact (cfg : Acorn.V2.AmortizedPlanner.PlannerConfig) :
-    (v2PlannerStateFormat cfg).BoundedExact :=
-  Checkpoint.Format.map_boundedExact
-    (Checkpoint.Format.pair_boundedExact
-      (v2SmdpModelsBundleFormat_boundedExact cfg)
-      (v2SmdpValuesBundleFormat_boundedExact cfg))
-    (fun s => by cases s; rfl)
-    (fun raw => by rcases raw with ⟨⟨⟨⟩, _, ⟨_, _⟩, _⟩, _, _, _, _, ⟨_, _⟩, _, _⟩; rfl)
-
 @[expose] def prevStepRawFormat (cfg : AgentConfig) :
     Checkpoint.Format
       (Vector Acorn.DiagonalRtu.Finite32 cfg.rtuFeatureDim ×
@@ -688,10 +384,12 @@ private def v2PlannerStateFormat_boundedExact (cfg : Acorn.V2.AmortizedPlanner.P
             (Acorn.V2.LatentActionModel.UnitProb ×
               (Acorn.V2.LatentActionModel.UnitProb ×
                 Vector Acorn.V2.LatentActionModel.UnitProb cfg.optionCount))))) :=
+  let upf := Acorn.RealSwiftTd.bounded32Format Acorn.Poly.unitInterval
+  let lf := Acorn.RealSwiftTd.bounded32Format Acorn.Poly.unitSigned
   (Acorn.DiagonalRtu.finite32Format.vector cfg.rtuFeatureDim).pair
-    ((v2LatentFmt.vector cfg.latentDim).pair
+    ((lf.vector cfg.latentDim).pair
       ((Checkpoint.Format.fin 4 cfg.maxActions.word.toNat).pair
-        (v2UnitProbFmt.pair (v2UnitProbFmt.pair (v2UnitProbFmt.vector cfg.optionCount)))))
+        (upf.pair (upf.pair (upf.vector cfg.optionCount)))))
 
 @[expose] def prevStepFormat (cfg : AgentConfig) : Checkpoint.Format (PrevStep cfg) :=
   (prevStepRawFormat cfg).map
@@ -705,7 +403,7 @@ def prevStepRawFormat_boundedExact (cfg : AgentConfig) :
     Nat.le_trans cfg.maxActionsBound (by decide)
   let upBe := Acorn.RealSwiftTd.bounded32Format_boundedExact Acorn.Poly.unitInterval
   Checkpoint.Format.pair_boundedExact
-    (Checkpoint.Format.vector_boundedExact v2Finite32Format_boundedExact cfg.rtuFeatureDim)
+    (Checkpoint.Format.vector_boundedExact Acorn.DiagonalRtu.finite32Format_boundedExact cfg.rtuFeatureDim)
     (Checkpoint.Format.pair_boundedExact
       (Checkpoint.Format.vector_boundedExact
         (Acorn.RealSwiftTd.bounded32Format_boundedExact Acorn.Poly.unitSigned) cfg.latentDim)
@@ -745,13 +443,13 @@ def statePrefixFormat_boundedExact (cfg : AgentConfig) :
 
 @[expose] def stateMidFormat (cfg : AgentConfig) : Checkpoint.Format (StateMid cfg) :=
   (Acorn.RealSwiftTd.realSwiftSarsaFormat cfg.sarsaCfg cfg.controlDim cfg.maxActions).pair
-    (v2PlannerStateFormat cfg.plannerConfig)
+    (Acorn.V2.SmdpOptionPlanner.smdpPlannerStateFormat cfg.plannerConfig)
 
 def stateMidFormat_boundedExact (cfg : AgentConfig) :
     (stateMidFormat cfg).BoundedExact :=
   Checkpoint.Format.pair_boundedExact
     (Acorn.RealSwiftTd.realSwiftSarsaFormat_boundedExact cfg.sarsaCfg cfg.controlDim cfg.maxActions)
-    (v2PlannerStateFormat_boundedExact cfg.plannerConfig)
+    (Acorn.V2.SmdpOptionPlanner.smdpPlannerStateFormat_boundedExact cfg.plannerConfig)
 
 @[expose] def stateBodyFormat (cfg : AgentConfig) : Checkpoint.Format (StateBody cfg) :=
   (statePrefixFormat cfg).pair
@@ -787,7 +485,7 @@ def stateFormat_boundedExact (cfg : AgentConfig) : (stateFormat cfg).BoundedExac
   Checkpoint.Format.map_boundedExact
     (Checkpoint.Format.pair_boundedExact
       (stateBodyFormat_boundedExact cfg)
-      v2XoshiroFormat_boundedExact)
+      Acorn.CompactTrunk.xoshiroFormat_boundedExact)
     (fun s => by cases s; rfl)
     (fun raw => by
       rcases raw with ⟨⟨⟨⟨_, _⟩, _⟩, ⟨⟨_, _⟩, _⟩⟩, _⟩
@@ -836,7 +534,9 @@ private theorem sarsaMaxBytes_le (cfg : AgentConfig) :
   omega
 
 private theorem plannerMaxBytes_le (cfg : AgentConfig) :
-    (v2PlannerStateFormat_boundedExact cfg.plannerConfig).bounds.maxBytes ≤ 134217728 := by
+    (Acorn.V2.SmdpOptionPlanner.smdpPlannerStateFormat_boundedExact cfg.plannerConfig).bounds.maxBytes ≤
+      134217728 := by
+  rw [Acorn.V2.SmdpOptionPlanner.smdpPlannerStateFormat_maxBytes]
   have ha := cfg.maxActionsBound
   have hd := cfg.latentDimBound
   have ho := cfg.optionCountBound
@@ -847,47 +547,23 @@ private theorem plannerMaxBytes_le (cfg : AgentConfig) :
   unfold maxAgentOptions at ho
   unfold maxAgentGvfs at hg
   unfold maxAgentQueryCap at hq
-  have hSmdpOpt := Acorn.V2.SmdpOptionPlanner.smdpOptionModelFormat_maxBytes
-    cfg.latentDim cfg.maxActions.word.toNat
-  simp only [v2PlannerStateFormat_boundedExact, v2SmdpModelsBundleFormat_boundedExact,
-    v2SmdpValuesBundleFormat_boundedExact, v2ExactGammaFormat_boundedExact,
-    v2TransitionSliceFormat_boundedExact, v2AlignedSmdpOptionsVecFormat_boundedExact,
-    v2AlignedSmdpOptionFormat_boundedExact, v2GvfHeadFormat_boundedExact,
-    v2OptionTrackFormat_boundedExact, v2QuerySetFormat_boundedExact,
-    v2LatentQueryFormat_boundedExact, v2LinearHeadFormat_boundedExact,
-    Acorn.RealSwiftTd.bounded32Format_boundedExact,
-    Acorn.V2.SmdpOptionPlanner.smdpBounded32Format_boundedExact,
-    Acorn.V2.SmdpOptionPlanner.smdpBinary32Format_boundedExact,
-    Checkpoint.Format.map_boundedExact, Checkpoint.Format.pair_boundedExact,
-    Checkpoint.Format.vector_boundedExact, Checkpoint.Format.filterMap_boundedExact,
-    Checkpoint.Format.sum_boundedExact, Checkpoint.Format.unit_boundedExact,
-    Checkpoint.Format.fin_boundedExact, Checkpoint.Format.ofCodecBounded,
-    Checkpoint.binary32Codec_boundedCanonical, Checkpoint.u64Codec_boundedCanonical,
-    Checkpoint.unitCodec_boundedCanonical,
-    Checkpoint.CodecResourceBounds.wrap, Checkpoint.CodecResourceBounds.pair,
-    Checkpoint.CodecResourceBounds.repeatCount, Checkpoint.CodecResourceBounds.fixedBytes,
-    Checkpoint.CodecResourceBounds.taggedSum, Checkpoint.CodecResourceBounds.unit,
-    AgentConfig.plannerConfig, AgentConfig.modelConfig, hSmdpOpt,
+  simp only [AgentConfig.plannerConfig, AgentConfig.modelConfig,
     Acorn.V2.SmdpOptionPlanner.smdpOptionModelMaxBytes,
     Acorn.V2.SmdpOptionPlanner.smdpOptionModelWords]
-  have hTr : cfg.maxActions.word.toNat *
-      (cfg.latentDim * 4 + (cfg.latentDim * 4 + (cfg.latentDim * 4 +
-        (cfg.latentDim * 4 + (cfg.latentDim * 4 + 4))))) ≤
-      4096 * (64 * 4 + (64 * 4 + (64 * 4 + (64 * 4 + (64 * 4 + 4))))) :=
+  have hTr : cfg.maxActions.word.toNat * (20 * cfg.latentDim + 4) ≤ 4096 * (20 * 64 + 4) :=
     Nat.mul_le_mul ha (by omega)
   have hOptInner : cfg.maxActions.word.toNat * (5 * cfg.latentDim + 3) ≤ 4096 * (5 * 64 + 3) :=
     Nat.mul_le_mul ha (by omega)
   have hOpt : cfg.optionCount * (4 * (cfg.maxActions.word.toNat * (5 * cfg.latentDim + 3) + 3)) ≤
       16 * (4 * (4096 * (5 * 64 + 3) + 3)) :=
     Nat.mul_le_mul ho (by omega)
-  have hGvf : cfg.gvfCount * (cfg.latentDim * 4 + (4 + (cfg.latentDim * 4 + 4))) ≤
-      16 * (64 * 4 + (4 + (64 * 4 + 4))) :=
+  have hGvf : cfg.gvfCount * (8 * cfg.latentDim + 8) ≤ 16 * (8 * 64 + 8) :=
     Nat.mul_le_mul hg (by omega)
-  have hQs : cfg.queryCapacity * (cfg.latentDim * 4 + 4) ≤ 64 * (64 * 4 + 4) :=
+  have hQs : cfg.queryCapacity * (4 * cfg.latentDim + 4) ≤ 64 * (4 * 64 + 4) :=
     Nat.mul_le_mul hq (by omega)
-  have hAv : cfg.maxActions.word.toNat * (cfg.latentDim * 4 + 4) ≤ 4096 * (64 * 4 + 4) :=
+  have hAv : cfg.maxActions.word.toNat * (4 * cfg.latentDim + 4) ≤ 4096 * (4 * 64 + 4) :=
     Nat.mul_le_mul ha (by omega)
-  have hOv : cfg.optionCount * (cfg.latentDim * 4 + 4) ≤ 16 * (64 * 4 + 4) :=
+  have hOv : cfg.optionCount * (4 * cfg.latentDim + 4) ≤ 16 * (4 * 64 + 4) :=
     Nat.mul_le_mul ho (by omega)
   omega
 
@@ -907,7 +583,7 @@ private theorem prevStepMaxBytes_le (cfg : AgentConfig) :
     Checkpoint.Format.ofCodecBounded, Checkpoint.binary32Codec_boundedCanonical,
     Checkpoint.CodecResourceBounds.taggedOption, Checkpoint.CodecResourceBounds.wrap,
     Checkpoint.CodecResourceBounds.pair, Checkpoint.CodecResourceBounds.repeatCount,
-    Checkpoint.CodecResourceBounds.fixedBytes, v2Finite32Format_maxBytes]
+    Checkpoint.CodecResourceBounds.fixedBytes, Acorn.DiagonalRtu.finite32Format_maxBytes]
   omega
 
 theorem stateMaxBytes_lt_pow32 (cfg : AgentConfig) :
@@ -917,7 +593,8 @@ theorem stateMaxBytes_lt_pow32 (cfg : AgentConfig) :
   have hSarsa := sarsaMaxBytes_le cfg
   have hPlan := plannerMaxBytes_le cfg
   have hPrev := prevStepMaxBytes_le cfg
-  have hRng : v2XoshiroFormat_boundedExact.bounds.maxBytes = 32 := v2XoshiroFormat_maxBytes
+  have hRng : Acorn.CompactTrunk.xoshiroFormat_boundedExact.bounds.maxBytes = 32 :=
+    Acorn.CompactTrunk.xoshiroFormat_maxBytes
   simp only [stateFormat_boundedExact, stateBodyFormat_boundedExact, statePrefixFormat_boundedExact,
     stateMidFormat_boundedExact, Checkpoint.Format.map_boundedExact,
     Checkpoint.Format.pair_boundedExact, Checkpoint.CodecResourceBounds.wrap,
@@ -994,7 +671,7 @@ theorem stateFormat_replace_rtu_bounded (cfg : AgentConfig) (s : State cfg)
   have hT := (Acorn.CompactTrunk.trunkStateFormat_boundedExact cfg.trunkShape).encodedBounded s.trunk
   have hM := (stateMidFormat_boundedExact cfg).encodedBounded (s.control, s.planner)
   have hP := (Checkpoint.Format.option_boundedExact (prevStepFormat_boundedExact cfg)).encodedBounded s.prevStep
-  have hR := v2XoshiroFormat_boundedExact.encodedBounded s.controlRng
+  have hR := Acorn.CompactTrunk.xoshiroFormat_boundedExact.encodedBounded s.controlRng
   have hMidPair :
       (((stateMidFormat cfg).pair (Checkpoint.Format.option (prevStepFormat cfg))).encode
         ((s.control, s.planner), s.prevStep)).length =

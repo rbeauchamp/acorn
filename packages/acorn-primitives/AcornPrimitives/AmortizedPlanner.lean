@@ -869,6 +869,15 @@ def latentQueryFormat_boundedExact (d actionCount : Nat) (hFits : actionCount �
     (fun q => by cases q; rfl)
     (fun raw => by cases raw; rfl)
 
+theorem latentQueryFormat_maxBytes (d actionCount : Nat) (hFits : actionCount ≤ 256 ^ 4) :
+    (latentQueryFormat_boundedExact d actionCount hFits).bounds.maxBytes = 4 * d + 4 := by
+  simp only [latentQueryFormat_boundedExact, Checkpoint.Format.map_boundedExact,
+    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
+    Checkpoint.Format.fin_boundedExact, Checkpoint.CodecResourceBounds.wrap,
+    Checkpoint.CodecResourceBounds.pair, Checkpoint.CodecResourceBounds.repeatCount,
+    Checkpoint.CodecResourceBounds.fixedBytes, latentScalarFormat_maxBytes]
+  omega
+
 def querySetFormat (d actionCount cap : Nat) :
     Checkpoint.Format (QuerySet d actionCount cap) :=
   (((latentQueryFormat d actionCount).vector cap).pair
@@ -914,6 +923,16 @@ def querySetFormat_boundedExact (d actionCount cap : Nat)
       · cases hBuilt
         rfl
       · contradiction)
+
+theorem querySetFormat_maxBytes (d actionCount cap : Nat)
+    (hActFits : actionCount ≤ 256 ^ 4) (hCapFits : cap + 1 ≤ 256 ^ 4) :
+    (querySetFormat_boundedExact d actionCount cap hActFits hCapFits).bounds.maxBytes =
+      cap * (4 * d + 4) + 12 := by
+  simp only [querySetFormat_boundedExact, Checkpoint.Format.filterMap_boundedExact,
+    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
+    Checkpoint.Format.fin_boundedExact, Checkpoint.CodecResourceBounds.wrap,
+    Checkpoint.CodecResourceBounds.pair, Checkpoint.CodecResourceBounds.repeatCount,
+    Checkpoint.CodecResourceBounds.fixedBytes, latentQueryFormat_maxBytes]
 
 theorem querySetFormat_refuses_misaligned (d actionCount cap : Nat)
     (hActFits : actionCount ≤ 256 ^ 4) (hCapFits : cap + 1 ≤ 256 ^ 4)
@@ -963,6 +982,14 @@ def linearHeadFormat_boundedExact (d : Nat) : (linearHeadFormat d).BoundedExact 
       modelWeightFormat_boundedExact)
     (fun h => by cases h; rfl)
     (fun raw => by cases raw; rfl)
+
+theorem linearHeadFormat_maxBytes (d : Nat) :
+    (linearHeadFormat_boundedExact d).bounds.maxBytes = 4 * d + 4 := by
+  simp only [linearHeadFormat_boundedExact, Checkpoint.Format.map_boundedExact,
+    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
+    Checkpoint.CodecResourceBounds.wrap, Checkpoint.CodecResourceBounds.pair,
+    Checkpoint.CodecResourceBounds.repeatCount, modelWeightFormat_maxBytes]
+  omega
 
 def plannerStateFormat (cfg : PlannerConfig) : Checkpoint.Format (PlannerState cfg) :=
   ((latentModelStateFormat cfg.model).pair

@@ -6,7 +6,6 @@ public import AcornAgentV2.State
 public import AcornAgentV2.Backward
 public import AcornAgentV2.Select
 public import AcornAgentV2.Step
-public import AcornContractsVerif.PolyKernel
 public import AcornVerif.Intent.OneStream
 public import AcornVerif.Intent.WorldInterface
 public import AcornVerif.V2.RealSwiftTd
@@ -24,7 +23,7 @@ namespace AcornVerif.V2.AgentV2Core
 
 open Acorn Acorn.Checkpoint Acorn.Poly Acorn.Wire
 open Acorn.V2.Agent Acorn.V2.LatentActionModel Acorn.V2.AmortizedPlanner Acorn.V2.SmdpOptionPlanner
-open AcornVerif.PolyKernel AcornVerif.Intent
+open AcornVerif.Intent
 open Float.Model (Format UnpackedFloat)
 open AcornVerif.CurrentFloat AcornVerif.CurrentArithmetic AcornVerif.CurrentOrder
 open AcornVerif.CurrentRounding AcornVerif.PortableErrorBase AcornVerif.PortableActivationError
@@ -59,16 +58,6 @@ theorem v2Step_legal {maxTokens maxScalars signalCount : Nat} (cfg : AgentConfig
   exact AcornVerif.V2.RealSwiftTd.selectMaskedAction_legal blendedVals mask
     state.control.epsilon cfg.sarsaCfg.targetEpsilon state.controlRng.val
 
-theorem v2StepPoly_legal {iface : PolyInterface} (cfg : AgentConfig)
-    (hAct : iface.maxActions = cfg.maxActions) (state : State cfg)
-    (percept : PolyPercept iface) :
-    PolyAction.Legal percept.available (stepPoly cfg hAct state percept).1 := by
-  rcases iface with ⟨maxActions, maxTokens, maxScalars, signalCount⟩
-  dsimp only at hAct
-  subst hAct
-  rw [PolyAction.Legal, stepPoly_action_eq]
-  exact v2Step_legal cfg state percept.obs percept.reward percept.available percept.signals
-
 theorem v2WireStep_legal (w : WireInterface) (state : WireState w)
     (percept : PolyPercept w.iface) :
     PolyAction.Legal percept.available (v2WireStep w state percept).1 := by
@@ -81,22 +70,6 @@ theorem v2WireFactory_legal (w : WireInterface) (state : WireState w)
     PolyAction.Legal percept.available (v2WireFactory.step w state percept).1 := by
   rw [v2WireFactory_step_eq]
   exact v2WireStep_legal w state percept
-
-def v2PolyAgent (cfg : AgentConfig) (iface : PolyInterface)
-    (hAct : iface.maxActions = cfg.maxActions) (seed : UInt64) :
-    PolyAgent iface where
-  Memory := State cfg
-  initial := State.initial cfg seed
-  act state percept :=
-    let res := stepPoly cfg hAct state percept
-    (res.1, res.2.1)
-  legal state percept := v2StepPoly_legal cfg hAct state percept
-
-def v2WirePolyAgent (w : WireInterface) (seed : UInt64) : PolyAgent w.iface where
-  Memory := WireState w
-  initial := v2WireFactory.init w seed
-  act state percept := v2WireFactory.step w state percept
-  legal state percept := v2WireFactory_legal w state percept
 
 theorem v2OptionTrack_exclusive (track : OptionTrack) :
     ¬ (track.isExecuting = true ∧ track.isFollowing = true) := by

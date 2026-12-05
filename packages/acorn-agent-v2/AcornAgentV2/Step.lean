@@ -234,22 +234,6 @@ theorem step_eq_stepCosted_val {maxTokens maxScalars signalCount : Nat} (cfg : A
     step cfg state obs reward mask signals =
       (stepCosted cfg state obs reward mask signals).val := by rfl
 
-def stepPolyCosted {iface : Acorn.Poly.PolyInterface} (cfg : AgentConfig)
-    (hAct : iface.maxActions = cfg.maxActions) (state : State cfg)
-    (percept : Acorn.Poly.PolyPercept iface) :
-    AgentCosted (Acorn.Poly.PolyAction iface × State cfg × StepReceipt) := do
-  let mask : Acorn.Poly.ActionMask cfg.maxActions := hAct ▸ percept.available
-  let res ← stepCosted cfg state percept.obs percept.reward mask percept.signals
-  let act : Acorn.Poly.PolyAction iface :=
-    res.1.cast (congrArg (fun c : Word.Count => c.word.toNat) hAct.symm)
-  CostedWith.op .stepClose (act, res.2.1, res.2.2)
-
-def stepPoly {iface : Acorn.Poly.PolyInterface} (cfg : AgentConfig)
-    (hAct : iface.maxActions = cfg.maxActions) (state : State cfg)
-    (percept : Acorn.Poly.PolyPercept iface) :
-    Acorn.Poly.PolyAction iface × State cfg × StepReceipt :=
-  (stepPolyCosted cfg hAct state percept).val
-
 @[expose] def v2AgentId : Acorn.Wire.BoundedBytes Acorn.Wire.maxAgentIdBytes :=
   ⟨[97, 99, 111, 114, 110, 45, 97, 103, 101, 110, 116, 45, 118, 50], by decide⟩
 
@@ -325,14 +309,6 @@ theorem step_action_exists_select {maxTokens maxScalars signalCount : Nat}
           state.control.epsilon cfg.sarsaCfg.targetEpsilon state.controlRng.val).1.action := by
   rw [step_action_eq_choose]
   exact chooseWithHook_action_exists_select cfg (defaultSmdpHook cfg) state () obs mask
-
-theorem stepPoly_action_eq {iface : Acorn.Poly.PolyInterface} (cfg : AgentConfig)
-    (hAct : iface.maxActions = cfg.maxActions) (state : State cfg)
-    (percept : Acorn.Poly.PolyPercept iface) :
-    (stepPoly cfg hAct state percept).1 =
-      (step cfg state percept.obs percept.reward (hAct ▸ percept.available) percept.signals).1.cast
-        (congrArg (fun c : Word.Count => c.word.toNat) hAct.symm) := by
-  simp only [stepPoly, stepPolyCosted, step, CostedWith.bind_val, CostedWith.op_val]
 
 theorem v2WireStep_eq_step (w : Acorn.Wire.WireInterface) (state : WireState w)
     (percept : Acorn.Poly.PolyPercept w.iface) :

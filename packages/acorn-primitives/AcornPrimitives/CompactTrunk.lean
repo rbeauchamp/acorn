@@ -1342,6 +1342,9 @@ def xoshiroFormat_boundedExact : xoshiroFormat.BoundedExact :=
       · cases built; rfl
       · contradiction)
 
+theorem xoshiroFormat_maxBytes : xoshiroFormat_boundedExact.bounds.maxBytes = 32 := by
+  unfold xoshiroFormat_boundedExact xoshiroRawFormat_boundedExact; rfl
+
 @[expose] def matrixFormat {α : Type} (elem : Checkpoint.Format α) (rows cols : Nat) :
     Checkpoint.Format (Vector (Vector α cols) rows) :=
   (elem.vector cols).vector rows
@@ -1351,23 +1354,12 @@ def matrixFormat_boundedExact {α : Type} {elem : Checkpoint.Format α}
     (matrixFormat elem rows cols).BoundedExact :=
   Checkpoint.Format.vector_boundedExact (Checkpoint.Format.vector_boundedExact be cols) rows
 
-@[expose] def weightFormat : Checkpoint.Format Weight32 :=
-  bounded32Format weightDomain.range
-
-def weightFormat_boundedExact : weightFormat.BoundedExact :=
-  bounded32Format_boundedExact weightDomain.range
-
-@[expose] def utilityFormat : Checkpoint.Format Utility32 :=
-  bounded32Format utilityRange
-
-def utilityFormat_boundedExact : utilityFormat.BoundedExact :=
-  bounded32Format_boundedExact utilityRange
-
-@[expose] def unitRateFormat : Checkpoint.Format UnitRate32 :=
-  bounded32Format unitRange
-
-def unitRateFormat_boundedExact : unitRateFormat.BoundedExact :=
-  bounded32Format_boundedExact unitRange
+@[expose] def weightFormat : Checkpoint.Format Weight32 := bounded32Format weightDomain.range
+def weightFormat_boundedExact : weightFormat.BoundedExact := bounded32Format_boundedExact weightDomain.range
+@[expose] def utilityFormat : Checkpoint.Format Utility32 := bounded32Format utilityRange
+def utilityFormat_boundedExact : utilityFormat.BoundedExact := bounded32Format_boundedExact utilityRange
+@[expose] def unitRateFormat : Checkpoint.Format UnitRate32 := bounded32Format unitRange
+def unitRateFormat_boundedExact : unitRateFormat.BoundedExact := bounded32Format_boundedExact unitRange
 
 abbrev TrunkStateBody (shape : Shape) :=
   Vector (Vector Weight32 shape.inputDim) shape.hiddenDim ×
