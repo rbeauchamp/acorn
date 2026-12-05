@@ -5,10 +5,6 @@ public import AcornPrimitives.SwiftTd
 public import AcornVerif.CurrentCreditHorizon
 public import AcornVerif.CurrentLearnerStep
 public import Mathlib.Tactic.FieldSimp
-public import Mathlib.Tactic.Linarith
-public import Mathlib.Tactic.NormNum
-public import Mathlib.Tactic.Positivity
-public import Mathlib.Tactic.Ring
 
 @[expose] public section
 
@@ -773,7 +769,7 @@ theorem step_period2_alternating_sign_preservation_binary32 {config : Config}
       div_pos hThetaPos hAlphaPos
     have hD2 : 0 < d ^ 2 := sq_pos_of_ne_zero hD
     have hK1 : 0 < 1 + kappa := by linarith
-    have hZB : 0 < zBar + zD * kappa := by nlinarith
+    have hZB : 0 < zBar + zD * kappa := add_pos_of_pos_of_nonneg hZBar (mul_nonneg hZD hKappa)
     have hNum : 0 < d ^ 2 * (1 + kappa) * (zBar + zD * kappa) :=
       mul_pos (mul_pos hD2 hK1) hZB
     exact mul_pos hRatio (div_pos hNum (mul_pos hRhoPos hDen))
@@ -1114,6 +1110,69 @@ private theorem binary32_binade_bounds (w : Binary32) (hw : w.Finite) (k : Int)
   rw [hStep] at hMul
   linarith
 
+private theorem two_pos_rat : (0 : ℚ) < 2 := by norm_num
+private theorem one_le_two_rat : (1 : ℚ) ≤ 2 := by norm_num
+private theorem two_ne_zero_rat : (2 : ℚ) ≠ 0 := by norm_num
+
+private theorem fieldUnits_gap_mul_pow_le {a b e : Nat} {k : Int}
+    (hDiff : 2 ^ e ≤ a - b) (hLe : b ≤ a) (hExp : (e : Int) + (-149) = k) :
+    (2 : ℚ) ^ k ≤ |(b : ℚ) - (a : ℚ)| * (2 : ℚ) ^ (-149 : Int) := by
+  have hSum : b + 2 ^ e ≤ a := by omega
+  have hC : (b : ℚ) + (2 : ℚ) ^ e ≤ (a : ℚ) := by exact_mod_cast hSum
+  have hCast : (2 : ℚ) ^ e ≤ (a : ℚ) - (b : ℚ) := le_sub_iff_add_le'.mpr hC
+  have hAbs : (2 : ℚ) ^ e ≤ |(b : ℚ) - (a : ℚ)| := by
+    rw [abs_sub_comm, abs_of_nonneg (le_trans (pow_nonneg two_pos_rat.le e) hCast)]
+    exact hCast
+  have hPow : (2 : ℚ) ^ e * (2 : ℚ) ^ (-149 : Int) = (2 : ℚ) ^ k := by
+    rw [← zpow_natCast, ← zpow_add₀ two_ne_zero_rat, hExp]
+  rw [← hPow]
+  exact mul_le_mul_of_nonneg_right hAbs (zpow_pos two_pos_rat _).le
+
+private theorem fieldUnits_gap_mul_pow_ge {a b e : Nat} {k : Int}
+    (hDiff : 2 ^ e ≤ b - a) (hLe : a ≤ b) (hExp : (e : Int) + (-149) = k) :
+    (2 : ℚ) ^ k ≤ |(b : ℚ) - (a : ℚ)| * (2 : ℚ) ^ (-149 : Int) := by
+  rw [abs_sub_comm]
+  exact fieldUnits_gap_mul_pow_le hDiff hLe hExp
+
+private theorem binary32_abs_sub_diff_sign (w v : Binary32) (hw : w.Finite) (hv : v.Finite)
+    (hDiffSign : w.negative ≠ v.negative) :
+    |numerical32 v - numerical32 w| = |numerical32 v| + |numerical32 w| := by
+  rw [numerical32_abs_units v hv, numerical32_abs_units w hw,
+    numerical32_fieldUnits v hv, numerical32_fieldUnits w hw,
+    model_word32_sign, model_word32_sign]
+  change |signCoefficient (if v.negative then .negative else .positive) *
+      (fieldUnits 23 v.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int) -
+      signCoefficient (if w.negative then .negative else .positive) *
+      (fieldUnits 23 w.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int)| = _
+  have hPos : (0 : ℚ) ≤ (2 : ℚ) ^ (-149 : Int) := (zpow_pos two_pos_rat _).le
+  have hNonnegV : 0 ≤ (fieldUnits 23 v.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int) :=
+    mul_nonneg (Nat.cast_nonneg _) hPos
+  have hNonnegW : 0 ≤ (fieldUnits 23 w.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int) :=
+    mul_nonneg (Nat.cast_nonneg _) hPos
+  cases hwS : w.negative <;> cases hvS : v.negative
+  · exact absurd (hwS.trans hvS.symm) hDiffSign
+  · simp only [Bool.false_eq_true, ↓reduceIte, signCoefficient, neg_mul, one_mul]
+    rw [← neg_add', abs_neg, abs_of_nonneg (add_nonneg hNonnegV hNonnegW)]
+  · simp only [Bool.false_eq_true, ↓reduceIte, signCoefficient, neg_mul, one_mul, sub_neg_eq_add]
+    rw [abs_of_nonneg (add_nonneg hNonnegV hNonnegW)]
+  · exact absurd (hwS.trans hvS.symm) hDiffSign
+
+private theorem binary32_abs_sub_same_sign (w v : Binary32) (hw : w.Finite) (hv : v.Finite)
+    (hSameSign : w.negative = v.negative) :
+    |numerical32 v - numerical32 w| = abs (|numerical32 v| - |numerical32 w|) := by
+  rw [numerical32_abs_units v hv, numerical32_abs_units w hw,
+    numerical32_fieldUnits v hv, numerical32_fieldUnits w hw,
+    model_word32_sign, model_word32_sign]
+  change |signCoefficient (if v.negative then .negative else .positive) *
+      (fieldUnits 23 v.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int) -
+      signCoefficient (if w.negative then .negative else .positive) *
+      (fieldUnits 23 w.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int)| = _
+  rw [← hSameSign]
+  cases w.negative
+  · simp only [Bool.false_eq_true, ↓reduceIte, signCoefficient, one_mul]
+  · simp only [↓reduceIte, signCoefficient, neg_mul, one_mul, sub_neg_eq_add]
+    rw [neg_add_eq_sub, abs_sub_comm]
+
 private theorem binary32_distinct_gap_inward (w v : Binary32) (hw : w.Finite) (hv : v.Finite)
     (k : Int) (hk : (-125 : Int) ≤ k) (hLo : (2 : ℚ) ^ k ≤ |numerical32 w|)
     (hNe : v.key ≠ w.key) :
@@ -1185,24 +1244,7 @@ private theorem binary32_distinct_gap_inward (w v : Binary32) (hw : w.Finite) (h
           omega
         have hVLtW : fieldUnits 23 v.magnitude ≤ fieldUnits 23 w.magnitude :=
           (fieldUnits_order 23 _ _).mpr (Nat.le_of_lt hLt)
-        have hCast : (2 : ℚ) ^ (ek - 2) ≤
-            (fieldUnits 23 w.magnitude : ℚ) - (fieldUnits 23 v.magnitude : ℚ) := by
-          have : fieldUnits 23 v.magnitude + 2 ^ (ek - 2) ≤ fieldUnits 23 w.magnitude := by omega
-          have hC : (fieldUnits 23 v.magnitude : ℚ) + (2 : ℚ) ^ (ek - 2) ≤
-              (fieldUnits 23 w.magnitude : ℚ) := by exact_mod_cast this
-          linarith
-        have hAbs : (2 : ℚ) ^ (ek - 2) ≤
-            |(fieldUnits 23 v.magnitude : ℚ) - (fieldUnits 23 w.magnitude : ℚ)| := by
-          rw [abs_sub_comm, abs_of_nonneg
-            (by linarith [hCast, pow_nonneg (by norm_num : (0 : ℚ) ≤ 2) (ek - 2)])]
-          exact hCast
-        have hPow : (2 : ℚ) ^ (ek - 2) * (2 : ℚ) ^ (-149 : Int) = (2 : ℚ) ^ (k - 24) := by
-          rw [← zpow_natCast, ← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
-          congr 1; omega
-        calc
-          (2 : ℚ) ^ (k - 24) = (2 : ℚ) ^ (ek - 2) * (2 : ℚ) ^ (-149 : Int) := hPow.symm
-          _ ≤ |(fieldUnits 23 v.magnitude : ℚ) - (fieldUnits 23 w.magnitude : ℚ)| *
-                (2 : ℚ) ^ (-149 : Int) := mul_le_mul_of_nonneg_right hAbs hPos.le
+        exact fieldUnits_gap_mul_pow_le hDiffNat hVLtW (by omega)
       · have hVGe : ek * 2 ^ 23 ≤ v.magnitude := Nat.le_of_not_lt hVLo
         have hGap := fieldUnits23_gap_of_ge hLt (by
           have : 1 * 2 ^ 23 ≤ ek * 2 ^ 23 := Nat.mul_le_mul_right _ (by omega)
@@ -1214,23 +1256,7 @@ private theorem binary32_distinct_gap_inward (w v : Binary32) (hw : w.Finite) (h
           Nat.pow_le_pow_right (by decide) (by omega)
         have hVLtW : fieldUnits 23 v.magnitude ≤ fieldUnits 23 w.magnitude :=
           (fieldUnits_order 23 _ _).mpr (Nat.le_of_lt hLt)
-        have hCast : (2 : ℚ) ^ (ek - 2) ≤
-            (fieldUnits 23 w.magnitude : ℚ) - (fieldUnits 23 v.magnitude : ℚ) := by
-          have : fieldUnits 23 v.magnitude + 2 ^ (ek - 2) ≤ fieldUnits 23 w.magnitude := by omega
-          have hC : (fieldUnits 23 v.magnitude : ℚ) + (2 : ℚ) ^ (ek - 2) ≤
-              (fieldUnits 23 w.magnitude : ℚ) := by exact_mod_cast this
-          linarith
-        have hAbs : (2 : ℚ) ^ (ek - 2) ≤
-            |(fieldUnits 23 v.magnitude : ℚ) - (fieldUnits 23 w.magnitude : ℚ)| := by
-          rw [abs_sub_comm, abs_of_nonneg (by linarith [pow_nonneg (by norm_num : (0:ℚ)≤2) (ek-2)])]
-          exact hCast
-        have hPow : (2 : ℚ) ^ (ek - 2) * (2 : ℚ) ^ (-149 : Int) = (2 : ℚ) ^ (k - 24) := by
-          rw [← zpow_natCast, ← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
-          congr 1; omega
-        calc
-          (2 : ℚ) ^ (k - 24) = (2 : ℚ) ^ (ek - 2) * (2 : ℚ) ^ (-149 : Int) := hPow.symm
-          _ ≤ |(fieldUnits 23 v.magnitude : ℚ) - (fieldUnits 23 w.magnitude : ℚ)| *
-                (2 : ℚ) ^ (-149 : Int) := mul_le_mul_of_nonneg_right hAbs hPos.le
+        exact fieldUnits_gap_mul_pow_le (e := ek - 2) (Nat.le_trans hPowLe hGap) hVLtW (by omega)
     · have hGap := fieldUnits23_gap_of_ge hGt (by
         have : 1 * 2 ^ 23 ≤ ek * 2 ^ 23 := Nat.mul_le_mul_right _ (by omega)
         omega)
@@ -1241,49 +1267,10 @@ private theorem binary32_distinct_gap_inward (w v : Binary32) (hw : w.Finite) (h
         Nat.pow_le_pow_right (by decide) (by omega)
       have hWLtV : fieldUnits 23 w.magnitude ≤ fieldUnits 23 v.magnitude :=
         (fieldUnits_order 23 _ _).mpr (Nat.le_of_lt hGt)
-      have hCast : (2 : ℚ) ^ (ek - 2) ≤
-          (fieldUnits 23 v.magnitude : ℚ) - (fieldUnits 23 w.magnitude : ℚ) := by
-        have : fieldUnits 23 w.magnitude + 2 ^ (ek - 2) ≤ fieldUnits 23 v.magnitude := by omega
-        have hC : (fieldUnits 23 w.magnitude : ℚ) + (2 : ℚ) ^ (ek - 2) ≤
-            (fieldUnits 23 v.magnitude : ℚ) := by exact_mod_cast this
-        linarith
-      have hAbs : (2 : ℚ) ^ (ek - 2) ≤
-          |(fieldUnits 23 v.magnitude : ℚ) - (fieldUnits 23 w.magnitude : ℚ)| := by
-        rw [abs_of_nonneg (by linarith [pow_nonneg (by norm_num : (0:ℚ)≤2) (ek-2)])]
-        exact hCast
-      have hPow : (2 : ℚ) ^ (ek - 2) * (2 : ℚ) ^ (-149 : Int) = (2 : ℚ) ^ (k - 24) := by
-        rw [← zpow_natCast, ← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
-        congr 1; omega
-      calc
-        (2 : ℚ) ^ (k - 24) = (2 : ℚ) ^ (ek - 2) * (2 : ℚ) ^ (-149 : Int) := hPow.symm
-        _ ≤ |(fieldUnits 23 v.magnitude : ℚ) - (fieldUnits 23 w.magnitude : ℚ)| *
-              (2 : ℚ) ^ (-149 : Int) := mul_le_mul_of_nonneg_right hAbs hPos.le
-  · have hSum : |numerical32 v - numerical32 w| = |numerical32 v| + |numerical32 w| := by
-      rw [numerical32_abs_units v hv, numerical32_abs_units w hw,
-        numerical32_fieldUnits v hv, numerical32_fieldUnits w hw,
-        model_word32_sign, model_word32_sign]
-      change |signCoefficient (if v.negative then .negative else .positive) *
-          (fieldUnits 23 v.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int) -
-          signCoefficient (if w.negative then .negative else .positive) *
-          (fieldUnits 23 w.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int)| = _
-      have hNonnegV : 0 ≤ (fieldUnits 23 v.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int) := by
-        positivity
-      have hNonnegW : 0 ≤ (fieldUnits 23 w.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int) := by
-        positivity
-      cases hwS : w.negative <;> cases hvS : v.negative
-      · exact absurd (hwS.trans hvS.symm) hSameSign
-      · simp only [Bool.false_eq_true, ↓reduceIte, signCoefficient, neg_mul, one_mul]
-        rw [show -((fieldUnits 23 v.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int)) -
-            (fieldUnits 23 w.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int) =
-            -((fieldUnits 23 v.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int) +
-              (fieldUnits 23 w.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int)) by ring,
-          abs_neg, abs_of_nonneg (add_nonneg hNonnegV hNonnegW)]
-      · simp only [Bool.false_eq_true, ↓reduceIte, signCoefficient, neg_mul, one_mul,
-          sub_neg_eq_add]
-        rw [abs_of_nonneg (add_nonneg hNonnegV hNonnegW)]
-      · exact absurd (hwS.trans hvS.symm) hSameSign
+      exact fieldUnits_gap_mul_pow_ge (e := ek - 2) (Nat.le_trans hPowLe hGap) hWLtV (by omega)
+  · have hSum := binary32_abs_sub_diff_sign w v hw hv hSameSign
     have hPowLe : (2 : ℚ) ^ (k - 24) ≤ (2 : ℚ) ^ k :=
-      zpow_le_zpow_right₀ (by norm_num) (by omega)
+      zpow_le_zpow_right₀ one_le_two_rat (by omega)
     rw [hSum]
     linarith [abs_nonneg (numerical32 v)]
 
@@ -1307,28 +1294,9 @@ private theorem binary32_distinct_gap_above (w v : Binary32) (hw : w.Finite) (hv
       intro hEq
       apply hNe
       simp [Binary32.key_eq_negative, hSameSign, hEq]
-    have hAbsDiff : |numerical32 v - numerical32 w| =
-        abs (|numerical32 v| - |numerical32 w|) := by
-      rw [numerical32_abs_units v hv, numerical32_abs_units w hw,
-        numerical32_fieldUnits v hv, numerical32_fieldUnits w hw,
-        model_word32_sign, model_word32_sign]
-      change |signCoefficient (if v.negative then .negative else .positive) *
-          (fieldUnits 23 v.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int) -
-          signCoefficient (if w.negative then .negative else .positive) *
-          (fieldUnits 23 w.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int)| = _
-      rw [← hSameSign]
-      cases w.negative
-      · simp only [Bool.false_eq_true, ↓reduceIte, signCoefficient, one_mul]
-      · simp only [↓reduceIte, signCoefficient, neg_mul, one_mul]
-        rw [show -((fieldUnits 23 v.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int)) -
-            -((fieldUnits 23 w.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int)) =
-            -(((fieldUnits 23 v.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int)) -
-              ((fieldUnits 23 w.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int))) by ring, abs_neg]
+    have hAbsDiff := binary32_abs_sub_same_sign w v hw hv hSameSign
     rw [hAbsDiff, numerical32_abs_units v hv, numerical32_abs_units w hw, ← sub_mul,
       abs_mul, abs_of_pos hPos]
-    have hPow : (2 : ℚ) ^ (ek - 1) * (2 : ℚ) ^ (-149 : Int) = (2 : ℚ) ^ (k - 23) := by
-      rw [← zpow_natCast, ← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
-      congr 1; omega
     rcases lt_or_gt_of_ne hMagNe with hLt | hGt
     · have hDiffNat : 2 ^ (ek - 1) ≤ fieldUnits 23 w.magnitude - fieldUnits 23 v.magnitude := by
         rcases hCase with hWStrict | hVGeQ
@@ -1371,20 +1339,7 @@ private theorem binary32_distinct_gap_above (w v : Binary32) (hw : w.Finite) (hv
           omega
       have hVLtW : fieldUnits 23 v.magnitude ≤ fieldUnits 23 w.magnitude :=
         (fieldUnits_order 23 _ _).mpr (Nat.le_of_lt hLt)
-      have hCast : (2 : ℚ) ^ (ek - 1) ≤
-          (fieldUnits 23 w.magnitude : ℚ) - (fieldUnits 23 v.magnitude : ℚ) := by
-        have : fieldUnits 23 v.magnitude + 2 ^ (ek - 1) ≤ fieldUnits 23 w.magnitude := by omega
-        have hC : (fieldUnits 23 v.magnitude : ℚ) + (2 : ℚ) ^ (ek - 1) ≤
-            (fieldUnits 23 w.magnitude : ℚ) := by exact_mod_cast this
-        linarith
-      have hAbs : (2 : ℚ) ^ (ek - 1) ≤
-          |(fieldUnits 23 v.magnitude : ℚ) - (fieldUnits 23 w.magnitude : ℚ)| := by
-        rw [abs_sub_comm, abs_of_nonneg (by linarith [pow_nonneg (by norm_num : (0:ℚ)≤2) (ek-1)])]
-        exact hCast
-      calc
-        (2 : ℚ) ^ (k - 23) = (2 : ℚ) ^ (ek - 1) * (2 : ℚ) ^ (-149 : Int) := hPow.symm
-        _ ≤ |(fieldUnits 23 v.magnitude : ℚ) - (fieldUnits 23 w.magnitude : ℚ)| *
-              (2 : ℚ) ^ (-149 : Int) := mul_le_mul_of_nonneg_right hAbs hPos.le
+      exact fieldUnits_gap_mul_pow_le hDiffNat hVLtW (by omega)
     · have hGap := fieldUnits23_gap_of_ge hGt (by
         have : 1 * 2 ^ 23 ≤ ek * 2 ^ 23 := Nat.mul_le_mul_right _ (by omega)
         omega)
@@ -1395,46 +1350,10 @@ private theorem binary32_distinct_gap_above (w v : Binary32) (hw : w.Finite) (hv
         Nat.pow_le_pow_right (by decide) (by omega)
       have hWLtV : fieldUnits 23 w.magnitude ≤ fieldUnits 23 v.magnitude :=
         (fieldUnits_order 23 _ _).mpr (Nat.le_of_lt hGt)
-      have hCast : (2 : ℚ) ^ (ek - 1) ≤
-          (fieldUnits 23 v.magnitude : ℚ) - (fieldUnits 23 w.magnitude : ℚ) := by
-        have : fieldUnits 23 w.magnitude + 2 ^ (ek - 1) ≤ fieldUnits 23 v.magnitude := by omega
-        have hC : (fieldUnits 23 w.magnitude : ℚ) + (2 : ℚ) ^ (ek - 1) ≤
-            (fieldUnits 23 v.magnitude : ℚ) := by exact_mod_cast this
-        linarith
-      have hAbs : (2 : ℚ) ^ (ek - 1) ≤
-          |(fieldUnits 23 v.magnitude : ℚ) - (fieldUnits 23 w.magnitude : ℚ)| := by
-        rw [abs_of_nonneg (by linarith [pow_nonneg (by norm_num : (0:ℚ)≤2) (ek-1)])]
-        exact hCast
-      calc
-        (2 : ℚ) ^ (k - 23) = (2 : ℚ) ^ (ek - 1) * (2 : ℚ) ^ (-149 : Int) := hPow.symm
-        _ ≤ |(fieldUnits 23 v.magnitude : ℚ) - (fieldUnits 23 w.magnitude : ℚ)| *
-              (2 : ℚ) ^ (-149 : Int) := mul_le_mul_of_nonneg_right hAbs hPos.le
-  · have hSum : |numerical32 v - numerical32 w| = |numerical32 v| + |numerical32 w| := by
-      rw [numerical32_abs_units v hv, numerical32_abs_units w hw,
-        numerical32_fieldUnits v hv, numerical32_fieldUnits w hw,
-        model_word32_sign, model_word32_sign]
-      change |signCoefficient (if v.negative then .negative else .positive) *
-          (fieldUnits 23 v.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int) -
-          signCoefficient (if w.negative then .negative else .positive) *
-          (fieldUnits 23 w.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int)| = _
-      have hNonnegV : 0 ≤ (fieldUnits 23 v.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int) := by
-        positivity
-      have hNonnegW : 0 ≤ (fieldUnits 23 w.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int) := by
-        positivity
-      cases hwS : w.negative <;> cases hvS : v.negative
-      · exact absurd (hwS.trans hvS.symm) hSameSign
-      · simp only [Bool.false_eq_true, ↓reduceIte, signCoefficient, neg_mul, one_mul]
-        rw [show -((fieldUnits 23 v.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int)) -
-            (fieldUnits 23 w.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int) =
-            -((fieldUnits 23 v.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int) +
-              (fieldUnits 23 w.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int)) by ring,
-          abs_neg, abs_of_nonneg (add_nonneg hNonnegV hNonnegW)]
-      · simp only [Bool.false_eq_true, ↓reduceIte, signCoefficient, neg_mul, one_mul,
-          sub_neg_eq_add]
-        rw [abs_of_nonneg (add_nonneg hNonnegV hNonnegW)]
-      · exact absurd (hwS.trans hvS.symm) hSameSign
+      exact fieldUnits_gap_mul_pow_ge (e := ek - 1) (Nat.le_trans hPowLe hGap) hWLtV (by omega)
+  · have hSum := binary32_abs_sub_diff_sign w v hw hv hSameSign
     have hPowLe : (2 : ℚ) ^ (k - 23) ≤ (2 : ℚ) ^ k :=
-      zpow_le_zpow_right₀ (by norm_num) (by omega)
+      zpow_le_zpow_right₀ one_le_two_rat (by omega)
     rw [hSum]
     linarith [abs_nonneg (numerical32 v)]
 

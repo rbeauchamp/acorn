@@ -616,12 +616,14 @@ private theorem twoPhase_expectedRegret_not_meets_zero_of_detFail {iface : Inter
   rw [meetsExpectedRegret_upTo_iff] at hMeets
   have hF := hMeets false 6 le_rfl le_rfl
   have hT := hMeets true 6 le_rfl le_rfl
+  dsimp only [ExpectedRegretSpec.upTo, ExpectedRegretSpec.withDist, twoPhaseRegretSpec,
+    traceOf] at hF hT
   have hSumGe : ∀ s ∈ rivalDist.support,
       (1 : ℚ) ≤
-        (twoPhaseRegretSpec quiet hit rivalDist (fun _ => 0)).regret false 6
-          (traceOf (twoPhaseSwitchWorld quiet hit false) (rival.agent s) (0, false)) +
-        (twoPhaseRegretSpec quiet hit rivalDist (fun _ => 0)).regret true 6
-          (traceOf (twoPhaseSwitchWorld quiet hit true) (rival.agent s) (0, false)) := by
+        (if (Kernel.stateAt (twoPhaseSwitchWorld quiet hit false) (rival.agent s)
+            (0, false) 5).2 then (0 : ℚ) else 1) +
+        (if (Kernel.stateAt (twoPhaseSwitchWorld quiet hit true) (rival.agent s)
+            (0, false) 5).2 then (0 : ℚ) else 1) := by
     intro s hs
     obtain ⟨idx, hIdxFail⟩ := hFail s hs
     cases idx
@@ -631,37 +633,38 @@ private theorem twoPhase_expectedRegret_not_meets_zero_of_detFail {iface : Inter
           (0, false) 5).2
         · rfl
         · exact False.elim (hIdxFail hV)
-      have hNonneg := (twoPhaseRegretSpec quiet hit rivalDist (fun _ => 0)).regretNonneg true 6
-        (traceOf (twoPhaseSwitchWorld quiet hit true) (rival.agent s) (0, false))
-      simpa [twoPhaseRegretSpec, traceOf, hFalse] using
-        le_add_of_nonneg_right (a := (1 : ℚ)) hNonneg
+      rw [hFalse]
+      cases (Kernel.stateAt (twoPhaseSwitchWorld quiet hit true)
+          (rival.agent s) (0, false) 5).2 <;>
+        [exact le_add_of_nonneg_right zero_le_one; exact le_add_of_nonneg_right le_rfl]
     · have hFalse : (Kernel.stateAt (twoPhaseSwitchWorld quiet hit true) (rival.agent s)
           (0, false) 5).2 = false := by
         cases hV : (Kernel.stateAt (twoPhaseSwitchWorld quiet hit true) (rival.agent s)
           (0, false) 5).2
         · rfl
         · exact False.elim (hIdxFail hV)
-      have hNonneg := (twoPhaseRegretSpec quiet hit rivalDist (fun _ => 0)).regretNonneg false 6
-        (traceOf (twoPhaseSwitchWorld quiet hit false) (rival.agent s) (0, false))
-      simpa [twoPhaseRegretSpec, traceOf, hFalse] using
-        le_add_of_nonneg_left (a := (1 : ℚ)) hNonneg
+      rw [hFalse]
+      cases (Kernel.stateAt (twoPhaseSwitchWorld quiet hit false)
+          (rival.agent s) (0, false) 5).2 <;>
+        [exact le_add_of_nonneg_left zero_le_one; exact le_add_of_nonneg_left le_rfl]
   have hOneLe : (1 : ℚ) ≤ 0 := by
-    calc (1 : ℚ) = rivalDist.expect (fun _ => 1) := (rivalDist.expect_const 1).symm
-      _ ≤ rivalDist.expect (fun s =>
-            (twoPhaseRegretSpec quiet hit rivalDist (fun _ => 0)).regret false 6
-              (traceOf (twoPhaseSwitchWorld quiet hit false) (rival.agent s) (0, false)) +
-            (twoPhaseRegretSpec quiet hit rivalDist (fun _ => 0)).regret true 6
-              (traceOf (twoPhaseSwitchWorld quiet hit true) (rival.agent s) (0, false))) :=
-          rivalDist.expect_mono hSumGe
-      _ = rivalDist.expect (fun s =>
-            (twoPhaseRegretSpec quiet hit rivalDist (fun _ => 0)).regret false 6
-              (traceOf (twoPhaseSwitchWorld quiet hit false) (rival.agent s) (0, false))) +
-          rivalDist.expect (fun s =>
-            (twoPhaseRegretSpec quiet hit rivalDist (fun _ => 0)).regret true 6
-              (traceOf (twoPhaseSwitchWorld quiet hit true) (rival.agent s) (0, false))) :=
-          rivalDist.expect_add _ _
-      _ ≤ 0 + 0 := add_le_add hF hT
-      _ = 0 := add_zero 0
+    have h1 : (1 : ℚ) = rivalDist.expect (fun _ => 1) := (rivalDist.expect_const 1).symm
+    have h2 := rivalDist.expect_mono hSumGe
+    have h3 := rivalDist.expect_add
+      (fun s => if (Kernel.stateAt (twoPhaseSwitchWorld quiet hit false) (rival.agent s)
+        (0, false) 5).2 then (0 : ℚ) else 1)
+      (fun s => if (Kernel.stateAt (twoPhaseSwitchWorld quiet hit true) (rival.agent s)
+        (0, false) 5).2 then (0 : ℚ) else 1)
+    have h4 : rivalDist.expect (fun s =>
+          if (Kernel.stateAt (twoPhaseSwitchWorld quiet hit false) (rival.agent s)
+            (0, false) 5).2 then (0 : ℚ) else 1) +
+        rivalDist.expect (fun s =>
+          if (Kernel.stateAt (twoPhaseSwitchWorld quiet hit true) (rival.agent s)
+            (0, false) 5).2 then (0 : ℚ) else 1) ≤ 0 + 0 :=
+      add_le_add hF hT
+    rw [h3] at h2
+    rw [add_zero] at h4
+    exact le_trans (h1.le.trans h2) h4
   exact not_lt_of_ge hOneLe zero_lt_one
 
 theorem inhabited_highProb {iface : Interface} (two : 2 ≤ iface.actions.word.toNat)
@@ -937,8 +940,7 @@ theorem twoPhase_fairCoin_meets_threeQuarters {iface : Interface}
   refine ⟨hFree, hExp, ?_⟩
   rw [meetsExpectedRegret_upTo_iff]
   intro secret h _ _
-  change uniformBoolDist.expect (fun b => spec.regret secret h
-    (traceOf (twoPhaseSwitchWorld quiet hit secret) (fairCoin.agent b) (0, false))) ≤ (3 : ℚ) / 4
+  dsimp only [ExpectedRegretSpec.upTo, ExpectedRegretSpec.withDist]
   rw [hExp secret h]
   exact half_le_three_quarters
 
@@ -1431,6 +1433,7 @@ theorem unionRivalMix_refuted_by_expectedRegret {iface : Interface}
     have h0 := hMet (Sum.inl ⟨0, by decide⟩) 4 le_rfl le_rfl
     have h1 := hMet (Sum.inl ⟨1, by decide⟩) 4 le_rfl le_rfl
     have h2 := hMet (Sum.inl ⟨2, by decide⟩) 4 le_rfl le_rfl
+    dsimp only [ExpectedRegretSpec.upTo, ExpectedRegretSpec.withDist, spec, traceOf] at h0 h1 h2
     have hSumGe : (2 : ℚ) ≤
         rivalDist.expect (fun s =>
           if (Kernel.stateAt (unionMixWorld quiet hit cues (Sum.inl ⟨0, by decide⟩))
@@ -1454,6 +1457,7 @@ theorem unionRivalMix_refuted_by_expectedRegret {iface : Interface}
     have h0 := hMet (Sum.inr ⟨0, by decide⟩) 4 le_rfl le_rfl
     have h1 := hMet (Sum.inr ⟨1, by decide⟩) 4 le_rfl le_rfl
     have h2 := hMet (Sum.inr ⟨2, by decide⟩) 4 le_rfl le_rfl
+    dsimp only [ExpectedRegretSpec.upTo, ExpectedRegretSpec.withDist, spec, traceOf] at h0 h1 h2
     have hSumGe : (2 : ℚ) ≤
         rivalDist.expect (fun s =>
           if (Kernel.stateAt (unionMixWorld quiet hit cues (Sum.inr ⟨0, by decide⟩))
@@ -2713,7 +2717,7 @@ theorem naiveWiring_bypasses_refuted {iface : Interface} (two : 2 ≤ iface.acti
         act _ _ := (bitAct two false, false) }
     have hDupNe : solver0Dup ≠ constituents.agent false := fun hEq => by
       have hMem : Bool = Unit := congrArg Kernel.Agent.Memory hEq
-      have hSub : Subsingleton Bool := hMem.symm ▸ inferInstanceAs (Subsingleton Unit)
+      have hSub : Subsingleton Bool := Eq.mp (congrArg Subsingleton hMem.symm) ⟨fun _ _ => rfl⟩
       exact Bool.noConfusion (hSub.elim false true)
     have hRespEq := hExt (fun c _ => constituents.agent c)
       (substConstituent (constituents := constituents) [false, true] false solver0Dup)
@@ -3547,6 +3551,14 @@ private theorem pacTrapLearner_trapState {iface : Interface} (two : 2 ≤ iface.
     · intro hAll
       exact ⟨fun j hj => hAll j (by omega), hAll t (Nat.lt_succ_self t)⟩
 
+private theorem pacTrapLearner_act_readout {iface : Interface} (two : 2 ≤ iface.actions.word.toNat)
+    (isHit : Percept iface → Bool) (k : ℕ) (seed : Fin (2 ^ k)) (seen : Bool)
+    (p : Percept iface) :
+    ((pacTrapLearner two isHit k seed).act (⟨k + 3, by omega⟩, seen) p).1 = bitAct two seen := by
+  dsimp only [pacTrapLearner]
+  have hNotLt : ¬ k + 3 < k := by omega
+  rw [ite_eq_right hNotLt, ite_eq_left rfl]
+
 theorem inhabited_pacHighProb_growingHorizon {iface : Interface}
     (two : 2 ≤ iface.actions.word.toNat) (quiet hit : Percept iface)
     (isHit : Percept iface → Bool)
@@ -3659,15 +3671,12 @@ theorem inhabited_pacHighProb_growingHorizon {iface : Interface}
     intro δ s idx
     have hMem := pacTrapLearner_mem two quiet hit isHit quietFalse hitTrue
       (pacTrapLen δ) s idx (pacTrapLen δ + 3) le_rfl
-    change ((pacTrapLearner two isHit (pacTrapLen δ) s).act
-      (Kernel.memoryAt (pacTrapWorld two quiet hit idx)
-        (pacTrapLearner two isHit (pacTrapLen δ) s) (0, true) (pacTrapLen δ + 3))
-      (Kernel.perceptAt (pacTrapWorld two quiet hit idx)
-        (pacTrapLearner two isHit (pacTrapLen δ) s) (0, true) (pacTrapLen δ + 3))).1 = _
+    dsimp only [traceOf, Kernel.actionAt, candidate]
     rw [hMem]
-    have hNotLt : ¬ pacTrapLen δ + 3 < pacTrapLen δ := by omega
     have hGt : pacTrapLen δ + 1 < pacTrapLen δ + 3 := by omega
-    simp [pacTrapLearner, hNotLt, hGt]
+    rw [ite_eq_left hGt]
+    exact pacTrapLearner_act_readout two isHit (pacTrapLen δ) s
+      (decide (idx.1 = some (pacTrapLen δ + 1))) _
   have hCandFailIff : ∀ (δ : ℚ) (idx : Option ℕ × ℕ) (s : Seed δ),
       ¬ Goal δ idx (traceOf (pacTrapWorld two quiet hit idx) ((candidate δ).agent s) (0, true)) ↔
         s = ⟨idx.2 % 2 ^ pacTrapLen δ, Nat.mod_lt _ (Nat.two_pow_pos _)⟩ := by

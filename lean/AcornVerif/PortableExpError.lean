@@ -3,7 +3,6 @@ module
 public import AcornVerif.PortableErrorBase
 public import AcornVerif.CurrentPortable
 public import Mathlib.Analysis.Complex.Exponential
-import Mathlib.Tactic.Positivity
 
 @[expose] public section
 
@@ -23,17 +22,27 @@ theorem log2_bounds :
       Real.log 2 < (6931471806 : ℝ) / 10000000000 := by
   have herr := ln2_constants_error
   rw [ln2Hi_value, ln2Lo_value, abs_le] at herr
-  push_cast at herr
-  constructor <;> linarith [herr.1, herr.2, (show (2 : ℝ) ^ (-85 : Int) < 1 / 10 ^ 24 by norm_num)]
+  have hloR : (6931471805 : ℝ) / 10000000000 <
+      ((2977044471 / 4294967296 : ℚ) : ℝ) +
+        ((7382048951581815 / 38685626227668133590597632 : ℚ) : ℝ) -
+        (2 : ℝ) ^ (-85 : Int) := by
+    push_cast; norm_num
+  have hhiR :
+      ((2977044471 / 4294967296 : ℚ) : ℝ) +
+        ((7382048951581815 / 38685626227668133590597632 : ℚ) : ℝ) + (2 : ℝ) ^ (-85 : Int) <
+        (6931471806 : ℝ) / 10000000000 := by
+    push_cast; norm_num
+  exact ⟨lt_of_lt_of_le hloR (sub_le_comm.mp herr.2),
+    lt_of_le_of_lt (neg_le_sub_iff_le_add.mp herr.1) hhiR⟩
 
 theorem exp_zpow_log2 (k : Int) : Real.exp ((k : ℝ) * Real.log 2) = (2 : ℝ) ^ k := by
   cases k with
   | ofNat n =>
     simp only [Int.ofNat_eq_natCast, Int.cast_natCast, zpow_natCast]
-    rw [Real.exp_nat_mul, Real.exp_log (by norm_num : (0 : ℝ) < 2)]
+    rw [Real.exp_nat_mul, Real.exp_log zero_lt_two]
   | negSucc n =>
     rw [Int.cast_negSucc, neg_mul, Real.exp_neg, Real.exp_nat_mul,
-      Real.exp_log (by norm_num : (0 : ℝ) < 2), zpow_negSucc]
+      Real.exp_log zero_lt_two, zpow_negSucc]
 
 private theorem exp_below_word_val :
     (⟨0x42b17217⟩ : Binary32).Finite ∧
@@ -146,19 +155,23 @@ theorem expReduce_error (value : Binary32) (admitted : Portable.expSaturation va
     have hklo : |(k : ℝ) * (numerical64 Portable.ln2Lo : ℝ)| ≤ (2 : ℝ) ^ (-24 : Int) := by
       rw [hscaledVal, Rat.cast_intCast] at hLowBound_r
       exact hLowBound_r
-    have hnum : (2 : ℝ) ^ (-76 : Int) / 2 + (2 : ℝ) ^ (-24 : Int) ≤ 1 / 1000 := by norm_num
-    exact le_trans htri (le_trans (add_le_add hLowErr hklo) hnum)
+    have h76 : (2 : ℝ) ^ (-76 : Int) / 2 ≤ (2 : ℝ) ^ (-24 : Int) :=
+      le_trans (half_le_self (zpow_nonneg zero_le_two _))
+        (zpow_le_zpow_right₀ one_le_two (by decide))
+    have hnum : (2 : ℝ) ^ (-24 : Int) + (2 : ℝ) ^ (-24 : Int) ≤ 1 / 1000 := by norm_num
+    exact le_trans htri (le_trans (add_le_add (le_trans hLowErr h76) hklo) hnum)
   have hInterMag_q : |numerical64 wide - numerical64 highProd| ≤ 256 := by
     rw [hwideVal, hHiVal, ln2Hi_value]
-    have hx_abs : |numerical32 value| ≤ 104 := abs_le.mpr ⟨le_of_lt hxLo_q, by linarith⟩
+    have hx_abs : |numerical32 value| ≤ 104 :=
+      abs_le.mpr ⟨le_of_lt hxLo_q, by linarith only [hxHi_q]⟩
     have hhi_abs : |(k : ℚ) * (2977044471 / 4294967296)| ≤ 151 := by
       rw [abs_mul]
       calc
         _ ≤ 151 * 1 := mul_le_mul hk_abs_q (by norm_num) (abs_nonneg _) (by norm_num)
-        _ = 151 := by norm_num
+        _ = 151 := mul_one _
     have htri := abs_add_le (numerical32 value) (-((k : ℚ) * (2977044471 / 4294967296)))
     rw [← sub_eq_add_neg, abs_neg] at htri
-    linarith
+    linarith only [htri, hx_abs, hhi_abs]
   have hInterProof := binary64_sub_finite_error wide highProd hwideFin hHiFin
     (le_trans hInterMag_q (by norm_num))
   have hInterFin : inter.Finite := hInterProof.1
@@ -167,20 +180,24 @@ theorem expReduce_error (value : Binary32) (admitted : Portable.expSaturation va
       (numerical64 inter - (numerical64 wide - numerical64 highProd))
       (numerical64 wide - numerical64 highProd)
     rw [sub_add_cancel] at htri
-    linarith [hInterProof.2, hInterMag_q]
+    have hErr1 : |numerical64 inter - (numerical64 wide - numerical64 highProd)| ≤ 1 :=
+      le_trans hInterProof.2 (by norm_num)
+    linarith only [htri, hErr1, hInterMag_q]
   have hSubMag_q : |numerical64 inter - numerical64 lowProd| ≤ 258 := by
     have hlow_q : |numerical64 lowProd| ≤ 1 := by
       have h : |(numerical64 lowProd : ℝ)| ≤ 1 := le_trans hLowAbs (by norm_num)
       exact (Rat.cast_le (K := ℝ)).mp (by push_cast; exact h)
     have htri := abs_add_le (numerical64 inter) (-numerical64 lowProd)
     rw [← sub_eq_add_neg, abs_neg] at htri
-    linarith
+    linarith only [htri, hInterCoarse_q, hlow_q]
   have hRemCoarse := binary64_sub_finite_error inter lowProd hInterFin hLowFin
     (le_trans hSubMag_q (by norm_num))
   have hRemCoarse_r : |(numerical64 r : ℝ) -
-      ((numerical64 inter : ℝ) - (numerical64 lowProd : ℝ))| ≤ 1 / 137438953472 := by
+      ((numerical64 inter : ℝ) - (numerical64 lowProd : ℝ))| ≤ 1 / 1000 := by
     rw [hr_eq]
-    simpa using (Rat.cast_le (K := ℝ)).mpr hRemCoarse.2
+    have hq : |numerical64 (inter.sub lowProd) - (numerical64 inter - numerical64 lowProd)| ≤
+        1 / 1000 := le_trans hRemCoarse.2 (by norm_num)
+    simpa using (Rat.cast_le (K := ℝ)).mpr hq
   have hInterSmall : |(numerical64 inter : ℝ)| ≤ 351 / 1000 := by
     have hdecomp : (numerical64 inter : ℝ) =
         (numerical64 r : ℝ) -
@@ -194,12 +211,14 @@ theorem expReduce_error (value : Binary32) (admitted : Portable.expSaturation va
       (-((numerical64 r : ℝ) - ((numerical64 inter : ℝ) - (numerical64 lowProd : ℝ))))
     rw [← sub_eq_add_neg, abs_neg] at ht2
     rw [hdecomp]
-    linarith
+    linarith only [ht1, ht2, hrBound, hRemCoarse_r, hLowAbs]
   have hInterExactSmall : |(numerical64 wide : ℝ) - (numerical64 highProd : ℝ)| ≤
       (2 : ℝ) ^ (-1 : Int) := by
     have hco : |(numerical64 inter : ℝ) -
-        ((numerical64 wide : ℝ) - (numerical64 highProd : ℝ))| ≤ 1 / 137438953472 := by
-      simpa using (Rat.cast_le (K := ℝ)).mpr hInterProof.2
+        ((numerical64 wide : ℝ) - (numerical64 highProd : ℝ))| ≤ 1 / 1000 := by
+      have hq : |numerical64 inter - (numerical64 wide - numerical64 highProd)| ≤ 1 / 1000 :=
+        le_trans hInterProof.2 (by norm_num)
+      simpa using (Rat.cast_le (K := ℝ)).mpr hq
     have htri := abs_add_le (numerical64 inter : ℝ)
       (-((numerical64 inter : ℝ) - ((numerical64 wide : ℝ) - (numerical64 highProd : ℝ))))
     have hsub : (numerical64 inter : ℝ) +
@@ -207,7 +226,7 @@ theorem expReduce_error (value : Binary32) (admitted : Portable.expSaturation va
         (numerical64 wide : ℝ) - (numerical64 highProd : ℝ) := by ring
     rw [hsub, abs_neg] at htri
     rw [show (2 : ℝ) ^ (-1 : Int) = 1 / 2 by norm_num]
-    linarith
+    linarith only [htri, hInterSmall, hco]
   have hInterRound := binary64_sub_roundNearestEven wide highProd hwideFin hHiFin hInterFin
   have hInterErr : |(numerical64 inter : ℝ) -
       ((numerical32 value : ℝ) - (k : ℝ) * (numerical64 Portable.ln2Hi : ℝ))| ≤
@@ -221,7 +240,7 @@ theorem expReduce_error (value : Binary32) (admitted : Portable.expSaturation va
     have htri := abs_add_le (numerical64 inter : ℝ) (-(numerical64 lowProd : ℝ))
     rw [← sub_eq_add_neg, abs_neg] at htri
     rw [show (2 : ℝ) ^ (-1 : Int) = 1 / 2 by norm_num]
-    linarith
+    linarith only [htri, hInterSmall, hLowAbs]
   have hRemRound := binary64_sub_roundNearestEven inter lowProd hInterFin hLowFin
     (hr_eq ▸ hrFin)
   have hRemErr : |(numerical64 r : ℝ) -
@@ -261,7 +280,23 @@ theorem expReduce_error (value : Binary32) (admitted : Portable.expSaturation va
   rw [hdecomp]
   have hsum_num : (2 : ℝ) ^ (-53 : Int) / 2 + (2 : ℝ) ^ (-53 : Int) / 2 +
       (2 : ℝ) ^ (-76 : Int) / 2 + 151 * (2 : ℝ) ^ (-85 : Int) ≤ (2 : ℝ) ^ (-52 : Int) := by
-    norm_num
+    have h1 : (2 : ℝ) ^ (-53 : Int) / 2 + (2 : ℝ) ^ (-53 : Int) / 2 = (2 : ℝ) ^ (-53 : Int) :=
+      add_halves _
+    have h2 : (2 : ℝ) ^ (-76 : Int) / 2 ≤ (2 : ℝ) ^ (-54 : Int) :=
+      le_trans (half_le_self (zpow_nonneg zero_le_two _))
+        (zpow_le_zpow_right₀ one_le_two (by decide))
+    have h3 : 151 * (2 : ℝ) ^ (-85 : Int) ≤ (2 : ℝ) ^ (-54 : Int) := by
+      calc 151 * (2 : ℝ) ^ (-85 : Int)
+          ≤ (2 : ℝ) ^ (8 : Int) * (2 : ℝ) ^ (-85 : Int) :=
+            mul_le_mul_of_nonneg_right (by norm_num) (zpow_nonneg zero_le_two _)
+        _ = (2 : ℝ) ^ (-77 : Int) := by rw [← zpow_add₀ two_ne_zero]; rfl
+        _ ≤ (2 : ℝ) ^ (-54 : Int) := zpow_le_zpow_right₀ one_le_two (by decide)
+    have h4 : (2 : ℝ) ^ (-54 : Int) + (2 : ℝ) ^ (-54 : Int) = (2 : ℝ) ^ (-53 : Int) := by
+      rw [← two_mul, ← zpow_one_add₀ two_ne_zero]; rfl
+    have h5 : (2 : ℝ) ^ (-53 : Int) + (2 : ℝ) ^ (-53 : Int) = (2 : ℝ) ^ (-52 : Int) := by
+      rw [← two_mul, ← zpow_one_add₀ two_ne_zero]; rfl
+    rw [h1, add_assoc]
+    exact le_trans (add_le_add le_rfl (add_le_add h2 h3)) (by rw [h4, h5])
   have htot :
       |(numerical64 r : ℝ) - ((numerical64 inter : ℝ) - (numerical64 lowProd : ℝ))| +
       |(numerical64 inter : ℝ) -
@@ -338,7 +373,7 @@ theorem expSeries_error (r : Binary64) (rFin : r.Finite)
   rw [hsub, abs_neg] at htri
   have htot : (2 : ℝ) ^ (-50 : Int) + 256 / 1000000000000000 ≤ 26 / 100000000000000 := by
     norm_num
-  linarith
+  exact le_trans htri (le_trans (add_le_add hhorner_num htrunc_num) htot)
 
 theorem expScale_wide_exact (polynomial : Binary64) (exponent : Int)
     (lo : 0x3fe0000000000000 ≤ polynomial.bits.toNat)
@@ -384,7 +419,7 @@ theorem expScale_wide_exact (polynomial : Binary64) (exponent : Int)
   refine ⟨hmulFin, ?_⟩
   unfold numerical64
   rw [hdec_mul, hdec_poly]
-  simp only [unpackedValue, signCoefficient, one_mul, zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
+  simp only [unpackedValue, signCoefficient, one_mul, zpow_add₀ (two_ne_zero (α := ℚ))]
   ring
 
 theorem exp_admitted_wide_rel_error (value : Binary32)
@@ -432,17 +467,17 @@ theorem exp_admitted_wide_rel_error (value : Binary32)
     have h2 : |Real.exp δ - 1| ≤ (2 : ℝ) ^ (-51 : Int) := by
       calc
         |Real.exp δ - 1| ≤ 2 * |δ| := hcont_one
-        _ ≤ 2 * (2 : ℝ) ^ (-52 : Int) := by linarith
-        _ = (2 : ℝ) ^ (-51 : Int) := by norm_num
+        _ ≤ 2 * (2 : ℝ) ^ (-52 : Int) := mul_le_mul_of_nonneg_left hredErr zero_le_two
+        _ = (2 : ℝ) ^ (-51 : Int) := by rw [← zpow_one_add₀ two_ne_zero]; rfl
     exact mul_le_mul_of_nonneg_right h2 (le_of_lt (Real.exp_pos rExact))
   have hrExact_lo : -35 / 100 ≤ rExact := by
     have h1 := (abs_le.mp hrBound).1
     have h2 : (numerical64 r : ℝ) - rExact ≤ 1 / 1000 :=
       le_trans (abs_le.mp hredErr).2 (by norm_num)
-    linarith
+    linarith only [h1, h2]
   have hexp_rExact_lo : (65 / 100 : ℝ) ≤ Real.exp rExact := by
     have h1 := Real.add_one_le_exp rExact
-    linarith
+    linarith only [h1, hrExact_lo]
   have hpoly_rel : |(numerical64 poly : ℝ) - Real.exp rExact| ≤
       (2 : ℝ) ^ (-41 : Int) * Real.exp rExact := by
     have htri := abs_add_le
@@ -476,19 +511,18 @@ theorem exp_admitted_wide_rel_error (value : Binary32)
     congr 1
     dsimp [rExact]
     ring
-  rw [hwide_val, hexp_x, ← sub_mul, abs_mul, abs_of_pos (zpow_pos (by norm_num : (0 : ℝ) < 2) k)]
-  have hmul := mul_le_mul_of_nonneg_right hpoly_rel
-    (le_of_lt (zpow_pos (by norm_num : (0 : ℝ) < 2) k))
-  linarith
+  rw [hwide_val, hexp_x, ← sub_mul, abs_mul, abs_of_pos (zpow_pos (zero_lt_two (α := ℝ)) k)]
+  have hmul := mul_le_mul_of_nonneg_right hpoly_rel (zpow_nonneg zero_le_two k)
+  rwa [mul_assoc] at hmul
 
 private theorem exp_below_upper_bound (x : ℝ) (hx : x ≤ 11629079 / 131072) :
     Real.exp x < (1 - 6 / 1000000) * (2 : ℝ) ^ (128 : Int) := by
   have hlog2_lo := log2_bounds.1
-  have hdiff : x - 128 * Real.log 2 < -7 / 1000000 := by linarith
-  have hpos_arg : 7 / 1000000 < -(x - 128 * Real.log 2) := by linarith
+  have hdiff : x - 128 * Real.log 2 < -7 / 1000000 := by linarith only [hx, hlog2_lo]
+  have hpos_arg : 7 / 1000000 < -(x - 128 * Real.log 2) := by linarith only [hdiff]
   have hexp_pos : 1 + 7 / 1000000 < Real.exp (-(x - 128 * Real.log 2)) := by
     have h1 := Real.add_one_le_exp (-(x - 128 * Real.log 2))
-    linarith
+    linarith only [h1, hpos_arg]
   have hexp_neg : Real.exp (x - 128 * Real.log 2) < 1 - 6 / 1000000 := by
     have hinv : Real.exp (x - 128 * Real.log 2) = (Real.exp (-(x - 128 * Real.log 2)))⁻¹ := by
       rw [Real.exp_neg, inv_inv]
@@ -502,22 +536,22 @@ private theorem exp_below_upper_bound (x : ℝ) (hx : x ≤ 11629079 / 131072) :
     push_cast
     ring
   rw [hexp_split]
-  exact mul_lt_mul_of_pos_right hexp_neg (zpow_pos (by norm_num) 128)
+  exact mul_lt_mul_of_pos_right hexp_neg (zpow_pos zero_lt_two 128)
 
 private theorem exp_above_lower_bound (x : ℝ) (hx : 11629080 / 131072 ≤ x) :
     (1 + 2 / 10000000) * (2 : ℝ) ^ (128 : Int) < Real.exp x := by
   have hlog2_hi := log2_bounds.2
-  have hdiff : 2 / 10000000 < x - 128 * Real.log 2 := by linarith
+  have hdiff : 2 / 10000000 < x - 128 * Real.log 2 := by linarith only [hx, hlog2_hi]
   have hexp_gt : 1 + 2 / 10000000 < Real.exp (x - 128 * Real.log 2) := by
     have h1 := Real.add_one_le_exp (x - 128 * Real.log 2)
-    linarith
+    linarith only [h1, hdiff]
   have hexp_split : Real.exp x = Real.exp (x - 128 * Real.log 2) * (2 : ℝ) ^ (128 : Int) := by
     rw [← exp_zpow_log2 128, ← Real.exp_add]
     congr 1
     push_cast
     ring
   rw [hexp_split]
-  exact mul_lt_mul_of_pos_right hexp_gt (zpow_pos (by norm_num) 128)
+  exact mul_lt_mul_of_pos_right hexp_gt (zpow_pos zero_lt_two 128)
 
 theorem exp_error (value : Binary32) (finite : value.Finite)
     (belowOverflow : value.key ≤ 0x42b17217) :
@@ -545,7 +579,7 @@ theorem exp_error (value : Binary32) (finite : value.Finite)
     have hlt_ovf : value.less ⟨Acorn.Constants.expOverflowBits⟩ = true := by
       rw [numerical32_less _ _ finite exp_overflow_word_val.1, decide_eq_true_eq,
         exp_overflow_word_val.2.2]
-      linarith
+      linarith only [hx_le_q]
     simp only [hlt_ovf, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hends
     have hexp_zero : Portable.exp value = .zero := by
       simp only [Portable.exp_eq_spec, hsat, hends.2]
@@ -554,12 +588,12 @@ theorem exp_error (value : Binary32) (finite : value.Finite)
       rw [Bool.not_eq_true'] at hnot
       rw [numerical32_less _ _ exp_underflow_word_val.1 finite, decide_eq_false_iff_not,
         exp_underflow_word_val.2] at hnot
-      linarith
+      exact not_lt.mp hnot
     have hx_under : (numerical32 value : ℝ) ≤ -104 := by exact_mod_cast hx_under_q
     have hexp_lt : Real.exp (numerical32 value : ℝ) < (2 : ℝ) ^ (-150 : Int) := by
       have hlog2_hi := log2_bounds.2
       have hlt_arg : (numerical32 value : ℝ) < (-150 : Int) * Real.log 2 := by
-        push_cast; linarith
+        push_cast; linarith only [hx_under, hlog2_hi]
       calc
         Real.exp (numerical32 value : ℝ) < Real.exp (((-150 : Int) : ℝ) * Real.log 2) :=
           Real.exp_lt_exp.mpr hlt_arg
@@ -570,7 +604,7 @@ theorem exp_error (value : Binary32) (finite : value.Finite)
       have hbin_lt : binade (Real.exp (numerical32 value : ℝ)) < -150 := by
         have hlo := (binade_spec (Real.exp (numerical32 value : ℝ)) hne).1
         rw [abs_of_pos hpos] at hlo
-        exact (zpow_lt_zpow_iff_right₀ (by norm_num : (1 : ℝ) < 2)).mp (lt_of_le_of_lt hlo hexp_lt)
+        exact (zpow_lt_zpow_iff_right₀ one_lt_two).mp (lt_of_le_of_lt hlo hexp_lt)
       simp only [cexp, hne, ↓reduceIte, Format.targetExponent, Format.mantissaBits,
         Format.minExponent]
       change max (binade (Real.exp (numerical32 value : ℝ)) + 1 - (23 + 1)) (-149) = -149
@@ -583,25 +617,23 @@ theorem exp_error (value : Binary32) (finite : value.Finite)
       unfold ulp
       rw [cexp_zero]
       rfl
+    have hhalf : (2 : ℝ) ^ (-150 : Int) = (1 / 2) * (2 : ℝ) ^ (-149 : Int) := by
+      rw [show (-150 : Int) = (-1 : Int) + (-149 : Int) by rfl, zpow_add₀ two_ne_zero]
+      norm_num
+    have hpos2 : (0 : ℝ) < (2 : ℝ) ^ (-15 : Int) * (2 : ℝ) ^ (-149 : Int) :=
+      mul_pos (zpow_pos zero_lt_two _) (zpow_pos zero_lt_two _)
+    have hErrBound : Real.exp (numerical32 value : ℝ) ≤
+        (1 / 2 + (2 : ℝ) ^ (-15 : Int)) * (2 : ℝ) ^ (-149 : Int) := by
+      rw [add_mul]
+      rw [hhalf] at hexp_lt
+      exact le_of_lt (lt_add_of_lt_of_pos hexp_lt hpos2)
     rw [hexp_zero]
     refine ⟨by decide, ?_, ?_, ?_⟩
-    · rw [hzero_val, Rat.cast_zero, zero_sub, abs_neg, abs_of_pos hpos, hulp_exp, add_mul]
-      have hhalf : (2 : ℝ) ^ (-150 : Int) = (1 / 2) * (2 : ℝ) ^ (-149 : Int) := by
-        rw [show (-150 : Int) = (-1 : Int) + (-149 : Int) by omega,
-          zpow_add₀ (by norm_num : (2 : ℝ) ≠ 0)]
-        norm_num
-      have hpos2 : (0 : ℝ) < (2 : ℝ) ^ (-15 : Int) * (2 : ℝ) ^ (-149 : Int) := by positivity
-      rw [hhalf] at hexp_lt
-      exact le_of_lt (lt_add_of_lt_of_pos hexp_lt hpos2)
+    · rw [hzero_val, Rat.cast_zero, zero_sub, abs_neg, abs_of_pos hpos, hulp_exp]
+      exact hErrBound
     · rw [hzero_val, Rat.cast_zero, hulp_exp, hulp_zero]
-    · rw [hzero_val, Rat.cast_zero, zero_sub, abs_neg, abs_of_pos hpos, hulp_zero, add_mul]
-      have hhalf : (2 : ℝ) ^ (-150 : Int) = (1 / 2) * (2 : ℝ) ^ (-149 : Int) := by
-        rw [show (-150 : Int) = (-1 : Int) + (-149 : Int) by omega,
-          zpow_add₀ (by norm_num : (2 : ℝ) ≠ 0)]
-        norm_num
-      have hpos2 : (0 : ℝ) < (2 : ℝ) ^ (-15 : Int) * (2 : ℝ) ^ (-149 : Int) := by positivity
-      rw [hhalf] at hexp_lt
-      exact le_of_lt (lt_add_of_lt_of_pos hexp_lt hpos2)
+    · rw [hzero_val, Rat.cast_zero, zero_sub, abs_neg, abs_of_pos hpos, hulp_zero]
+      exact hErrBound
   | none =>
     have hwide := exp_admitted_wide_rel_error value hsat
     let reduced := Portable.expReduce (Conversion.widen value)
@@ -618,18 +650,20 @@ theorem exp_error (value : Binary32) (finite : value.Finite)
         (Real.exp (numerical32 value : ℝ))
       rw [sub_add_cancel, abs_of_pos (Real.exp_pos _)] at htri
       have hle1 : |(numerical64 wideResult : ℝ)| ≤
-          (1 + (2 : ℝ) ^ (-41 : Int)) * Real.exp (numerical32 value : ℝ) := by linarith
+          (1 + (2 : ℝ) ^ (-41 : Int)) * Real.exp (numerical32 value : ℝ) := by
+        rw [add_mul, one_mul, add_comm]
+        exact le_trans htri (add_le_add hrel le_rfl)
       have hlt2 : (1 + (2 : ℝ) ^ (-41 : Int)) * Real.exp (numerical32 value : ℝ) <
           (1 + (2 : ℝ) ^ (-41 : Int)) * ((1 - 6 / 1000000) * (2 : ℝ) ^ (128 : Int)) :=
-        mul_lt_mul_of_pos_left hexp_ub (by positivity)
+        mul_lt_mul_of_pos_left hexp_ub (add_pos zero_lt_one (zpow_pos zero_lt_two _))
       have h2_128 : (2 : ℝ) ^ (128 : Int) = 2 * (2 : ℝ) ^ (127 : Int) := by
-        rw [show (128 : Int) = 1 + 127 by omega, zpow_add₀ (by norm_num : (2 : ℝ) ≠ 0), zpow_one]
+        rw [show (128 : Int) = 1 + 127 by rfl, zpow_add₀ two_ne_zero, zpow_one]
       have hcoeff : (1 + (2 : ℝ) ^ (-41 : Int)) * (1 - 6 / 1000000) * 2 ≤
           2 - (2 : ℝ) ^ (-24 : Int) := by norm_num
       have hle3 : (1 + (2 : ℝ) ^ (-41 : Int)) * ((1 - 6 / 1000000) * (2 : ℝ) ^ (128 : Int)) ≤
           (2 - (2 : ℝ) ^ (-24 : Int)) * (2 : ℝ) ^ (127 : Int) := by
         rw [h2_128]
-        have hpos127 : (0 : ℝ) ≤ (2 : ℝ) ^ (127 : Int) := le_of_lt (zpow_pos (by norm_num) 127)
+        have hpos127 : (0 : ℝ) ≤ (2 : ℝ) ^ (127 : Int) := zpow_nonneg zero_le_two 127
         calc
           _ = ((1 + (2 : ℝ) ^ (-41 : Int)) * (1 - 6 / 1000000) * 2) * (2 : ℝ) ^ (127 : Int) := by
             ring
@@ -648,17 +682,17 @@ theorem exp_error (value : Binary32) (finite : value.Finite)
             (2 : ℝ) ^ (-41 : Int) * Real.exp (numerical32 value : ℝ) := hrel
         _ ≤ (2 : ℝ) ^ (-41 : Int) *
               ((2 : ℝ) ^ (24 : Nat) * ulp Format.binary32 (Real.exp (numerical32 value : ℝ))) :=
-          mul_le_mul_of_nonneg_left habs (by positivity)
+          mul_le_mul_of_nonneg_left habs (zpow_nonneg zero_le_two _)
         _ = (2 : ℝ) ^ (-17 : Int) * ulp Format.binary32 (Real.exp (numerical32 value : ℝ)) := by
-          rw [← mul_assoc, ← zpow_natCast (2 : ℝ) 24, ← zpow_add₀ (by norm_num : (2 : ℝ) ≠ 0)]
+          rw [← mul_assoc, ← zpow_natCast (2 : ℝ) 24, ← zpow_add₀ two_ne_zero]
           rfl
         _ ≤ (2 : ℝ) ^ (-15 : Int) * ulp Format.binary32 (Real.exp (numerical32 value : ℝ)) := by
           have hpow : (2 : ℝ) ^ (-17 : Int) ≤ (2 : ℝ) ^ (-15 : Int) :=
-            zpow_le_zpow_right₀ (by norm_num) (by omega)
+            zpow_le_zpow_right₀ one_le_two (by decide)
           exact mul_le_mul_of_nonneg_right hpow (le_of_lt (ulp_pos _ _))
     have hpert := roundNearestEven_perturbed_ulp Format.binary32
       (numerical64 wideResult : ℝ) (Real.exp (numerical32 value : ℝ))
-      ((2 : ℝ) ^ (-15 : Int)) (by positivity) (by norm_num) hulp_pert
+      ((2 : ℝ) ^ (-15 : Int)) (zpow_nonneg zero_le_two _) (by norm_num) hulp_pert
     rw [hexp_eq]
     refine ⟨hresFin, ?_⟩
     rw [hround]
@@ -677,14 +711,14 @@ theorem exp_overflow_exact (value : Binary32) (finite : value.Finite)
     simpa using (Rat.cast_le (K := ℝ)).mpr hx_ge_q
   have hexp_lb := exp_above_lower_bound (numerical32 value : ℝ) hx_ge
   have h2_128 : (2 : ℝ) ^ (128 : Int) = 2 * (2 : ℝ) ^ (127 : Int) := by
-    rw [show (128 : Int) = 1 + 127 by omega, zpow_add₀ (by norm_num : (2 : ℝ) ≠ 0), zpow_one]
+    rw [show (128 : Int) = 1 + 127 by rfl, zpow_add₀ two_ne_zero, zpow_one]
   have hexp_gt_thresh : (2 - (2 : ℝ) ^ (-24 : Int)) * (2 : ℝ) ^ (127 : Int) <
       Real.exp (numerical32 value : ℝ) := by
     have hle : (2 - (2 : ℝ) ^ (-24 : Int)) * (2 : ℝ) ^ (127 : Int) ≤
         (1 + 2 / 10000000) * (2 : ℝ) ^ (128 : Int) := by
       rw [h2_128]
       have hcoeff : 2 - (2 : ℝ) ^ (-24 : Int) ≤ (1 + 2 / 10000000) * 2 := by norm_num
-      have hpos127 : (0 : ℝ) ≤ (2 : ℝ) ^ (127 : Int) := le_of_lt (zpow_pos (by norm_num) 127)
+      have hpos127 : (0 : ℝ) ≤ (2 : ℝ) ^ (127 : Int) := zpow_nonneg zero_le_two 127
       calc
         _ ≤ ((1 + 2 / 10000000) * 2) * (2 : ℝ) ^ (127 : Int) :=
           mul_le_mul_of_nonneg_right hcoeff hpos127
@@ -700,7 +734,7 @@ theorem exp_overflow_exact (value : Binary32) (finite : value.Finite)
     have hgt_under : (Binary32.mk Acorn.Constants.expUnderflowBits).less value = true := by
       rw [numerical32_less _ _ exp_underflow_word_val.1 finite, decide_eq_true_eq,
         exp_underflow_word_val.2]
-      linarith
+      linarith only [hx_ge_q]
     have hexp_res : Portable.exp value = result := by
       simp only [Portable.exp_eq_spec, hsat]
     rw [hexp_res]
@@ -720,7 +754,10 @@ theorem exp_overflow_exact (value : Binary32) (finite : value.Finite)
         (numerical64 wideResult : ℝ) := by
       have hlo := (abs_le.mp hrel).1
       have h1 : (1 - (2 : ℝ) ^ (-41 : Int)) * Real.exp (numerical32 value : ℝ) ≤
-          (numerical64 wideResult : ℝ) := by linarith
+          (numerical64 wideResult : ℝ) := by
+        rw [sub_mul, one_mul]
+        have hadd := add_le_add_right hlo (Real.exp (numerical32 value : ℝ))
+        rwa [← sub_eq_add_neg, add_sub_cancel] at hadd
       have h2 : (1 - (2 : ℝ) ^ (-41 : Int)) * ((1 + 2 / 10000000) * (2 : ℝ) ^ (128 : Int)) ≤
           (1 - (2 : ℝ) ^ (-41 : Int)) * Real.exp (numerical32 value : ℝ) :=
         mul_le_mul_of_nonneg_left (le_of_lt hexp_lb) (by norm_num)
@@ -729,7 +766,7 @@ theorem exp_overflow_exact (value : Binary32) (finite : value.Finite)
         rw [h2_128]
         have hcoeff : 2 - (2 : ℝ) ^ (-24 : Int) ≤
             (1 - (2 : ℝ) ^ (-41 : Int)) * (1 + 2 / 10000000) * 2 := by norm_num
-        have hpos127 : (0 : ℝ) ≤ (2 : ℝ) ^ (127 : Int) := le_of_lt (zpow_pos (by norm_num) 127)
+        have hpos127 : (0 : ℝ) ≤ (2 : ℝ) ^ (127 : Int) := zpow_nonneg zero_le_two 127
         calc
           _ ≤ ((1 - (2 : ℝ) ^ (-41 : Int)) * (1 + 2 / 10000000) * 2) * (2 : ℝ) ^ (127 : Int) :=
             mul_le_mul_of_nonneg_right hcoeff hpos127
@@ -748,7 +785,7 @@ theorem exp_error_one_ulp (value : Binary32) (finite : value.Finite)
   refine ⟨h.1, le_trans h.2.2.2 ?_⟩
   have hcoeff : (1 / 2 : ℝ) + (2 : ℝ) ^ (-15 : Int) ≤ 1 := by norm_num
   have hpos := ulp_pos Format.binary32 (numerical32 (Portable.exp value) : ℝ)
-  nlinarith
+  exact mul_le_of_le_one_left hpos.le hcoeff
 
 theorem exp_admitted_error (value : Binary32) (finite : value.Finite)
     (nonpositive : numerical32 value ≤ 0) :
@@ -765,7 +802,7 @@ theorem exp_admitted_error (value : Binary32) (finite : value.Finite)
     rw [← exp_below_word_val.2.1]
     apply (numerical32_order value ⟨0x42b17217⟩ finite exp_below_word_val.1).mp
     rw [exp_below_word_val.2.2]
-    linarith
+    linarith only [nonpositive]
   exact exp_error value finite hkey
 
 end AcornVerif.PortableExpError
