@@ -328,7 +328,7 @@
           },
           "frame2_deliverable": {
             "status": "discharged",
-            "scope": "Minimal 2-arm binaryProbeWorld stepping stone across deterministic, high-probability (failBound = 1/4), and finite-time expected-regret (regretBound = 1/4) regimes with non-constant refutation; richer perceiving and continual world classes remain open under #328.",
+            "scope": "Minimal 2-arm binaryProbeWorld stepping stone across deterministic, high-probability (failBound = 1/4), and finite-time expected-regret (regretBound = 1/4) regimes with non-constant refutation; richer perceiving and continual world classes remain open under #464.",
             "theorems": [
               "AcornVerif.V2.AgentV2Frame2Bridge.v2WireFactory_meets_frame2_det",
               "AcornVerif.V2.AgentV2Frame2Bridge.v2WireFactory_meets_frame2_highProb",
