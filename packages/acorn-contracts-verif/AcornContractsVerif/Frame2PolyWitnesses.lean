@@ -7,6 +7,26 @@ public import AcornContractsVerif.Frame2
 namespace AcornVerif.Frame2
 open Acorn Acorn.Features Acorn.Poly AcornVerif.Kernel AcornVerif.PolyKernel AcornVerif.Comparators
 
+private def safePolyAct {piface : PolyInterface} (mask : ActionMask piface.maxActions)
+    (a : PolyAction piface) : PolyAction piface :=
+  if mask.allowed[a.val]'a.isLt = true then a else mask.firstLegal
+
+private theorem safePolyAct_legal {piface : PolyInterface} (mask : ActionMask piface.maxActions)
+    (a : PolyAction piface) : PolyAction.Legal mask (safePolyAct mask a) := by
+  dsimp only [safePolyAct, PolyAction.Legal]
+  split
+  · rename_i h
+    exact h
+  · exact mask.firstLegal_allowed
+
+private theorem safePolyAct_all {piface : PolyInterface} (a : PolyAction piface) :
+    safePolyAct (ActionMask.all piface.maxActions) a = a := by
+  dsimp only [safePolyAct]
+  exact ite_eq_left (ActionMask.all_legal (iface := piface) a)
+
+private theorem bool_ne_unit : Bool ≠ Unit := fun h =>
+  Bool.noConfusion ((Eq.mp (congrArg Subsingleton h.symm) ⟨fun _ _ => rfl⟩).elim false true)
+
 theorem polyParallelChannelFactorization_inhabited :
     ∃ (piface : PolyInterface) (task : PolyTask piface)
       (constituents : PolyUncomposedConstituents piface)
@@ -45,14 +65,8 @@ theorem polyParallelChannelFactorization_inhabited :
   let mkConstAgent : PolyAction piface → PolyAgent piface := fun choice =>
     { Memory := Unit
       initial := ()
-      act _ p :=
-        (if p.available.allowed[choice] = true then choice else p.available.firstLegal, ())
-      legal _ p := by
-        dsimp only [PolyAction.Legal]
-        split
-        · rename_i h
-          exact h
-        · exact p.available.firstLegal_allowed }
+      act _ p := (safePolyAct p.available choice, ())
+      legal _ p := safePolyAct_legal p.available choice }
   let constituents : PolyUncomposedConstituents piface :=
     { ConstituentId := Fin 2
       agent j :=
@@ -62,9 +76,7 @@ theorem polyParallelChannelFactorization_inhabited :
     ⟨(if acts 0 then 2 else 0) + (if acts 1 then 1 else 0),
       by cases acts 0 <;> cases acts 1 <;> decide⟩
   let polyCombine : ActionMask piface.maxActions → (Fin 2 → Bool) → PolyAction piface :=
-    fun mask acts =>
-      let chosen := rawCombine acts
-      if mask.allowed[chosen] = true then chosen else mask.firstLegal
+    fun mask acts => safePolyAct mask (rawCombine acts)
   let split : PolyParallelChannelFactorization task constituents :=
     { k := 2
       splitHorizon := 1
@@ -75,12 +87,7 @@ theorem polyParallelChannelFactorization_inhabited :
       actProj := fun j a =>
         if j.val = 0 then decide (a.val / 2 = 1) else decide (a.val % 2 = 1)
       combine := polyCombine
-      combineLegal := fun mask acts => by
-        dsimp only [polyCombine, PolyAction.Legal]
-        split
-        · rename_i h
-          exact h
-        · exact mask.firstLegal_allowed
+      combineLegal := fun mask acts => safePolyAct_legal mask (rawCombine acts)
       StateChan := fun _ _ => Bool
       stateProj := fun j _ s => if j.val = 0 then s.1 else s.2
       stepChan := fun _ _ s a => s || a
@@ -101,13 +108,13 @@ theorem polyParallelChannelFactorization_inhabited :
         | 1, _ => exact rawBits_mod2 (acts 0) (acts 1)
       combineAdmissible := fun _ _ _ _ _ _ _ => trivial
       actProj_combine := fun _ _ _ _ _ acts _ j => by
-        have hAll : (ActionMask.all piface.maxActions).allowed[rawCombine acts] = true :=
-          ActionMask.all_legal (iface := piface) (rawCombine acts)
         change (if j.val = 0 then
-            decide ((polyCombine (ActionMask.all piface.maxActions) acts).val / 2 = 1)
+            decide ((safePolyAct (ActionMask.all piface.maxActions) (rawCombine acts)).val / 2 = 1)
           else
-            decide ((polyCombine (ActionMask.all piface.maxActions) acts).val % 2 = 1)) = acts j
-        simp only [polyCombine, hAll, ↓reduceIte]
+            decide
+              ((safePolyAct (ActionMask.all piface.maxActions) (rawCombine acts)).val % 2 = 1)) =
+          acts j
+        rw [safePolyAct_all]
         rcases j with ⟨jv, hj⟩
         match jv, hj with
         | 0, _ => exact rawBits_div2 (acts 0) (acts 1)
@@ -128,10 +135,14 @@ theorem polyParallelChannelFactorization_inhabited :
       goalOfChannels := fun _ _ _ h => h
       constituentsSolve := fun _ => by
         constructor
-        · simp [piface, task, world0, percept0, constituents, mkConstAgent, polyTraceOf,
-            PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact, ActionMask.all]
-        · simp [piface, task, world0, percept0, constituents, mkConstAgent, polyTraceOf,
-            PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact, ActionMask.all] }
+        · change (world0.step (false, false)
+            (safePolyAct (ActionMask.all piface.maxActions) ⟨2, by decide⟩)).1 = true
+          rw [safePolyAct_all]
+          dsimp only [world0]; decide
+        · change (world0.step (false, false)
+            (safePolyAct (ActionMask.all piface.maxActions) ⟨1, by decide⟩)).2 = true
+          rw [safePolyAct_all]
+          dsimp only [world0]; decide }
   refine ⟨piface, task, constituents, split, rfl, ?_,
     split.parallelProduct_meets, by decide, by decide,
     ⟨⟨0, by decide⟩, ⟨2, by decide⟩, by decide⟩,
@@ -139,13 +150,19 @@ theorem polyParallelChannelFactorization_inhabited :
   intro ⟨cv, hc⟩
   match cv, hc with
   | 0, _ =>
-    refine ⟨(), ?_⟩
-    simp [piface, task, world0, percept0, constituents, mkConstAgent, polyTraceOf,
-      PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact, ActionMask.all]
+    refine ⟨(), fun h => ?_⟩
+    have h2 : (world0.step (false, false)
+        (safePolyAct (ActionMask.all piface.maxActions) ⟨2, by decide⟩)).2 = true := h.2
+    rw [safePolyAct_all] at h2
+    dsimp only [world0] at h2
+    exact absurd h2 (by decide)
   | 1, _ =>
-    refine ⟨(), ?_⟩
-    simp [piface, task, world0, percept0, constituents, mkConstAgent, polyTraceOf,
-      PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact, ActionMask.all]
+    refine ⟨(), fun h => ?_⟩
+    have h1 : (world0.step (false, false)
+        (safePolyAct (ActionMask.all piface.maxActions) ⟨1, by decide⟩)).1 = true := h.1
+    rw [safePolyAct_all] at h1
+    dsimp only [world0] at h1
+    exact absurd h1 (by decide)
 
 private theorem polyWorld_step_heq_f2 {piface : PolyInterface} {w₁ w₂ : PolyWorld piface}
     (h : w₁ = w₂) : HEq w₁.step w₂.step := by
@@ -242,15 +259,8 @@ private def polyConstBitAgentF2 {piface : PolyInterface}
     (two : 2 ≤ piface.maxActions.word.toNat) (b : Bool) : PolyAgent piface where
   Memory := Unit
   initial := ()
-  act _ percept :=
-    let chosen : PolyAction piface := polyBitAct two b
-    (if percept.available.allowed[chosen] = true then chosen else percept.available.firstLegal, ())
-  legal _ percept := by
-    dsimp only [PolyAction.Legal]
-    split
-    · rename_i h
-      exact h
-    · exact percept.available.firstLegal_allowed
+  act _ percept := (safePolyAct percept.available (polyBitAct two b), ())
+  legal _ percept := safePolyAct_legal percept.available (polyBitAct two b)
 
 def polyTwoPhaseRegretSpec {Seed : Type} {piface : PolyInterface}
     (quiet hit : PolyPercept piface) (dist : SeedDist Seed) (bound : ℕ → ℚ) :
@@ -320,25 +330,19 @@ private theorem polyTwoPhase_highProb_not_meets_of_detFail {piface : PolyInterfa
   have hF := hMeets false
   have hT := hMeets true
   have hOneLe : (1 : ℚ) ≤ failBound + failBound := by
-    calc (1 : ℚ) = rivalDist.failProb (fun _ => True) := rivalDist.failProb_univ.symm
-      _ ≤ rivalDist.failProb (fun s =>
-            ¬ (polyTwoPhaseTaskF2 quiet hit).Goal false
-                (polyTraceOf (polyTwoPhaseWorld quiet hit false) (rival.agent s) (0, false)) ∨
-            ¬ (polyTwoPhaseTaskF2 quiet hit).Goal true
-                (polyTraceOf (polyTwoPhaseWorld quiet hit true) (rival.agent s) (0, false))) := by
-          refine rivalDist.failProb_mono fun s hs _ => ?_
-          obtain ⟨idx, hIdxFail⟩ := hFail s hs
-          cases idx
-          · exact Or.inl hIdxFail
-          · exact Or.inr hIdxFail
-      _ ≤ rivalDist.failProb (fun s =>
-            ¬ (polyTwoPhaseTaskF2 quiet hit).Goal false
-                (polyTraceOf (polyTwoPhaseWorld quiet hit false) (rival.agent s) (0, false))) +
-          rivalDist.failProb (fun s =>
-            ¬ (polyTwoPhaseTaskF2 quiet hit).Goal true
-                (polyTraceOf (polyTwoPhaseWorld quiet hit true) (rival.agent s) (0, false))) :=
-          rivalDist.failProb_union_le _ _
-      _ ≤ failBound + failBound := add_le_add hF hT
+    have hMono : rivalDist.failProb (fun _ => True) ≤
+        rivalDist.failProb (fun s =>
+          ¬ (polyTwoPhaseTaskF2 quiet hit).Goal false
+              (polyTraceOf (polyTwoPhaseWorld quiet hit false) (rival.agent s) (0, false)) ∨
+          ¬ (polyTwoPhaseTaskF2 quiet hit).Goal true
+              (polyTraceOf (polyTwoPhaseWorld quiet hit true) (rival.agent s) (0, false))) := by
+      refine rivalDist.failProb_mono fun s hs _ => ?_
+      obtain ⟨idx, hIdxFail⟩ := hFail s hs
+      cases idx
+      · exact Or.inl hIdxFail
+      · exact Or.inr hIdxFail
+    exact rivalDist.failProb_univ.symm.trans_le
+      (hMono.trans ((rivalDist.failProb_union_le _ _).trans (add_le_add hF hT)))
   have hSumLt : failBound + failBound < 1 := by
     have h1 : failBound + failBound < (1 : ℚ) / 2 + (1 : ℚ) / 2 := add_lt_add hHalf hHalf
     rw [← add_div, one_add_one_eq_two, div_self (ne_of_gt two_pos_rat)] at h1
@@ -357,12 +361,15 @@ private theorem polyTwoPhase_expectedRegret_not_meets_zero_of_detFail {piface : 
   rw [polyMeetsExpectedRegret_upTo_iff] at hMeets
   have hF := hMeets false 6 le_rfl le_rfl
   have hT := hMeets true 6 le_rfl le_rfl
-  have hSumGe : ∀ s ∈ rivalDist.support,
-      (1 : ℚ) ≤
-        (polyTwoPhaseRegretSpec quiet hit rivalDist (fun _ => 0)).regret false 6
-          (polyTraceOf (polyTwoPhaseWorld quiet hit false) (rival.agent s) (0, false)) +
-        (polyTwoPhaseRegretSpec quiet hit rivalDist (fun _ => 0)).regret true 6
-          (polyTraceOf (polyTwoPhaseWorld quiet hit true) (rival.agent s) (0, false)) := by
+  dsimp only [PolyExpectedRegretSpec.withDist, polyTwoPhaseRegretSpec, polyTwoPhaseClass,
+    polyTraceOf] at hF hT
+  let rF : RivalSeed → ℚ := fun s =>
+    if (PolyKernel.stateAt (polyTwoPhaseWorld quiet hit false) (rival.agent s) (0, false) 5).2
+    then (0 : ℚ) else 1
+  let rT : RivalSeed → ℚ := fun s =>
+    if (PolyKernel.stateAt (polyTwoPhaseWorld quiet hit true) (rival.agent s) (0, false) 5).2
+    then (0 : ℚ) else 1
+  have hSumGe : ∀ s ∈ rivalDist.support, (1 : ℚ) ≤ rF s + rT s := by
     intro s hs
     obtain ⟨idx, hIdxFail⟩ := hFail s hs
     cases idx
@@ -372,40 +379,49 @@ private theorem polyTwoPhase_expectedRegret_not_meets_zero_of_detFail {piface : 
           (0, false) 5).2
         · rfl
         · exact False.elim (hIdxFail hV)
-      have hNonneg :=
-        (polyTwoPhaseRegretSpec quiet hit rivalDist (fun _ => 0)).regretNonneg true 6
-          (polyTraceOf (polyTwoPhaseWorld quiet hit true) (rival.agent s) (0, false))
-      simpa [polyTwoPhaseRegretSpec, polyTraceOf, hFalse] using
-        le_add_of_nonneg_right (a := (1 : ℚ)) hNonneg
+      have hNonneg : (0 : ℚ) ≤ rT s := by
+        dsimp only [rT]
+        cases (PolyKernel.stateAt (polyTwoPhaseWorld quiet hit true) (rival.agent s)
+          (0, false) 5).2
+        · exact zero_le_one
+        · exact le_rfl
+      have hEq1 : rF s = 1 := by dsimp only [rF]; rw [hFalse]; rfl
+      rw [hEq1]
+      exact le_add_of_nonneg_right hNonneg
     · have hFalse : (PolyKernel.stateAt (polyTwoPhaseWorld quiet hit true) (rival.agent s)
           (0, false) 5).2 = false := by
         cases hV : (PolyKernel.stateAt (polyTwoPhaseWorld quiet hit true) (rival.agent s)
           (0, false) 5).2
         · rfl
         · exact False.elim (hIdxFail hV)
-      have hNonneg :=
-        (polyTwoPhaseRegretSpec quiet hit rivalDist (fun _ => 0)).regretNonneg false 6
-          (polyTraceOf (polyTwoPhaseWorld quiet hit false) (rival.agent s) (0, false))
-      simpa [polyTwoPhaseRegretSpec, polyTraceOf, hFalse] using
-        le_add_of_nonneg_left (a := (1 : ℚ)) hNonneg
+      have hNonneg : (0 : ℚ) ≤ rF s := by
+        dsimp only [rF]
+        cases (PolyKernel.stateAt (polyTwoPhaseWorld quiet hit false) (rival.agent s)
+          (0, false) 5).2
+        · exact zero_le_one
+        · exact le_rfl
+      have hEq1 : rT s = 1 := by dsimp only [rT]; rw [hFalse]; rfl
+      rw [hEq1]
+      exact le_add_of_nonneg_left hNonneg
   have hOneLe : (1 : ℚ) ≤ 0 := by
-    calc (1 : ℚ) = rivalDist.expect (fun _ => 1) := (rivalDist.expect_const 1).symm
-      _ ≤ rivalDist.expect (fun s =>
-            (polyTwoPhaseRegretSpec quiet hit rivalDist (fun _ => 0)).regret false 6
-              (polyTraceOf (polyTwoPhaseWorld quiet hit false) (rival.agent s) (0, false)) +
-            (polyTwoPhaseRegretSpec quiet hit rivalDist (fun _ => 0)).regret true 6
-              (polyTraceOf (polyTwoPhaseWorld quiet hit true) (rival.agent s) (0, false))) :=
-          rivalDist.expect_mono hSumGe
-      _ = rivalDist.expect (fun s =>
-            (polyTwoPhaseRegretSpec quiet hit rivalDist (fun _ => 0)).regret false 6
-              (polyTraceOf (polyTwoPhaseWorld quiet hit false) (rival.agent s) (0, false))) +
-          rivalDist.expect (fun s =>
-            (polyTwoPhaseRegretSpec quiet hit rivalDist (fun _ => 0)).regret true 6
-              (polyTraceOf (polyTwoPhaseWorld quiet hit true) (rival.agent s) (0, false))) :=
-          rivalDist.expect_add _ _
-      _ ≤ 0 + 0 := add_le_add hF hT
-      _ = 0 := add_zero 0
+    have h1 : (1 : ℚ) ≤ rivalDist.expect (fun s => rF s + rT s) :=
+      (rivalDist.expect_const 1).symm.trans_le (rivalDist.expect_mono hSumGe)
+    have h2 : rivalDist.expect rF + rivalDist.expect rT ≤ 0 := by
+      rw [← add_zero (0 : ℚ)]
+      exact add_le_add hF hT
+    exact h1.trans ((rivalDist.expect_add rF rT).trans_le h2)
   exact not_lt_of_ge hOneLe zero_lt_one
+
+private theorem polyTwoBitLearner_state5 {piface : PolyInterface}
+    (two : 2 ≤ piface.maxActions.word.toNat) (quiet hit : PolyPercept piface)
+    (quietAll : quiet.available = ActionMask.all piface.maxActions)
+    (isHit : PolyPercept piface → Bool)
+    (quietFalse : isHit quiet = false) (hitTrue : isHit hit = true) (secret : Bool) :
+    (PolyKernel.stateAt (polyTwoPhaseWorld quiet hit secret) (polyTwoBitLearner two isHit)
+      (0, false) 5).2 = true := by
+  cases secret <;>
+    simp [PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact, polyTwoPhaseWorld,
+      polyTwoBitLearner, polyBitAct, quietAll, ActionMask.all, quietFalse, hitTrue]
 
 theorem inhabited_polyHighProb {piface : PolyInterface}
     (two : 2 ≤ piface.maxActions.word.toNat) (quiet hit : PolyPercept piface)
@@ -439,11 +455,8 @@ theorem inhabited_polyHighProb {piface : PolyInterface}
       wire := fun _ _ => polyConstZeroAgentF2
       within := fun _ _ => trivial }
   let candidate : SeededPolyAgent Unit piface := ⟨fun _ => polyTwoBitLearner two isHit⟩
-  have hDetMeets : PolyDeterministicMeets task candidate := fun _ secret => by
-    cases secret <;>
-      simp [task, polyTwoPhaseTaskF2, polyTraceOf, PolyKernel.stateAt, PolyKernel.loop,
-        PolyKernel.interact, polyTwoPhaseClass, polyTwoPhaseWorld, candidate, polyTwoBitLearner,
-        polyBitAct, quietAll, ActionMask.all, quietFalse, hitTrue]
+  have hDetMeets : PolyDeterministicMeets task candidate := fun _ secret =>
+    polyTwoBitLearner_state5 two quiet hit quietAll isHit quietFalse hitTrue secret
   have hConstFree : PolyExperienceFree (polyConstZeroAgentF2 (piface := piface)) :=
     ⟨id, fun _ _ => rfl⟩
   refine ⟨spec, publicSolvers, constituents, naiveWiring, candidate,
@@ -503,14 +516,10 @@ theorem inhabited_polyExpectedRegret {piface : PolyInterface}
       beforeHorizon := by decide
       horizonActive := le_rfl
       candidateMeets := fun secret _ _ => by
-        have hMet : (PolyKernel.stateAt (polyTwoPhaseWorld quiet hit secret)
-            (candidate.agent ()) (0, false) 5).2 = true := by
-          cases secret <;>
-            simp [PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact, polyTwoPhaseWorld,
-              candidate, polyTwoBitLearner, polyBitAct, quietAll, ActionMask.all,
-              quietFalse, hitTrue]
-        simp [spec, polyTwoPhaseRegretSpec, unitSeedDist_expect, polyTraceOf,
-          polyTwoPhaseClass, hMet]
+        have hMet := polyTwoBitLearner_state5 two quiet hit quietAll isHit quietFalse hitTrue secret
+        dsimp only [spec, polyTwoPhaseRegretSpec, polyTraceOf, polyTwoPhaseClass, candidate]
+        rw [unitSeedDist_expect]
+        simp only [hMet, ↓reduceIte, le_rfl]
       candidateWithin := fun _ => trivial
       beatsUnionRivalMixture := fun _ rivalDist rival hMix =>
         polyTwoPhase_expectedRegret_not_meets_zero_of_detFail quiet hit rivalDist rival
@@ -561,33 +570,24 @@ theorem polyTwoPhase_unitSeed_threeQuarters_impossible {piface : PolyInterface}
         (polyConstBitAgentF2 two b) (0, false) 4 = polyBitAct two b := by
       unfold PolyKernel.actionAt PolyKernel.perceptAt
       rw [hS4]
-      have hAll : (ActionMask.all piface.maxActions).allowed[polyBitAct two b] = true :=
-        ActionMask.all_legal (iface := piface) (polyBitAct two b)
-      change ((polyConstBitAgentF2 two b).act () quiet).1 = polyBitAct two b
-      dsimp only [polyConstBitAgentF2]
-      rw [quietAll, hAll]
-      rfl
+      change safePolyAct quiet.available (polyBitAct two b) = polyBitAct two b
+      rw [quietAll, safePolyAct_all]
     rw [hStep, hAct]
-    cases secret <;> cases b <;> simp [polyBitAct]
+    cases secret <;> cases b <;> rfl
   refine res.beatsExperienceFree Bool uniformBoolDist fairCoin (fun b _ => hFree b) ?_
   rw [polyMeetsExpectedRegret_upTo_iff]
   intro secret h _ _
-  have hExp : uniformBoolDist.expect (fun b =>
-      (polyTwoPhaseRegretSpec quiet hit unitSeedDist (fun _ => (3 : ℚ) / 4)).regret secret h
-        (polyTraceOf (polyTwoPhaseWorld quiet hit secret) (fairCoin.agent b) (0, false))) =
-      (1 : ℚ) / 2 := by
-    rw [uniformBoolDist_expect]
-    cases secret
-    · simp [polyTwoPhaseRegretSpec, polyTraceOf, fairCoin,
-        hState5 false false, hState5 false true]
-    · simp [polyTwoPhaseRegretSpec, polyTraceOf, fairCoin,
-        hState5 true false, hState5 true true]
-  change uniformBoolDist.expect (fun b =>
-      (polyTwoPhaseRegretSpec quiet hit unitSeedDist (fun _ => (3 : ℚ) / 4)).regret secret h
-        (polyTraceOf (polyTwoPhaseWorld quiet hit secret) (fairCoin.agent b) (0, false))) ≤
-    (3 : ℚ) / 4
-  rw [hExp]
-  exact half_le_three_quarters
+  dsimp only [PolyExpectedRegretSpec.withDist, polyTwoPhaseRegretSpec, polyTwoPhaseClass,
+    polyTraceOf, fairCoin]
+  rw [uniformBoolDist_expect]
+  simp only [hState5 secret false, hState5 secret true]
+  cases secret
+  · change ((1 : ℚ) / 2) * (0 : ℚ) + ((1 : ℚ) / 2) * 1 ≤ (3 : ℚ) / 4
+    rw [mul_zero, zero_add, mul_one]
+    exact half_le_three_quarters
+  · change ((1 : ℚ) / 2) * (1 : ℚ) + ((1 : ℚ) / 2) * 0 ≤ (3 : ℚ) / 4
+    rw [mul_one, mul_zero, add_zero]
+    exact half_le_three_quarters
 
 theorem polyUniformBoolDist_halfFailure_rejected_at_quarter {piface : PolyInterface}
     (two : 2 ≤ piface.maxActions.word.toNat) (quiet hit : PolyPercept piface)
@@ -610,15 +610,11 @@ theorem polyUniformBoolDist_halfFailure_rejected_at_quarter {piface : PolyInterf
   let halfFail : SeededPolyAgent Bool piface :=
     ⟨fun s => if s then polyConstZeroAgentF2 else polyTwoBitLearner two isHit⟩
   have hGoodF : task.Goal false
-      (polyTraceOf (polyTwoPhaseWorld quiet hit false) (halfFail.agent false) (0, false)) := by
-    simp [task, polyTwoPhaseTaskF2, polyTraceOf, PolyKernel.stateAt, PolyKernel.loop,
-      PolyKernel.interact, polyTwoPhaseWorld, halfFail, polyTwoBitLearner, polyBitAct,
-      quietAll, ActionMask.all, quietFalse]
+      (polyTraceOf (polyTwoPhaseWorld quiet hit false) (halfFail.agent false) (0, false)) :=
+    polyTwoBitLearner_state5 two quiet hit quietAll isHit quietFalse hitTrue false
   have hGoodT : task.Goal true
-      (polyTraceOf (polyTwoPhaseWorld quiet hit true) (halfFail.agent false) (0, false)) := by
-    simp [task, polyTwoPhaseTaskF2, polyTraceOf, PolyKernel.stateAt, PolyKernel.loop,
-      PolyKernel.interact, polyTwoPhaseWorld, halfFail, polyTwoBitLearner, polyBitAct,
-      quietAll, ActionMask.all, quietFalse, hitTrue]
+      (polyTraceOf (polyTwoPhaseWorld quiet hit true) (halfFail.agent false) (0, false)) :=
+    polyTwoBitLearner_state5 two quiet hit quietAll isHit quietFalse hitTrue true
   have hFirstLegalAll : (ActionMask.all piface.maxActions).firstLegal.val = 0 := by
     have hFind : findLegal (ActionMask.all piface.maxActions).allowed =
         some ⟨0, piface.maxActions.positive⟩ := by
@@ -757,14 +753,8 @@ theorem polyParallelChannelFactorization_immune_to_unreachable_and_illegal :
   let mkConstAgent : PolyAction piface → PolyAgent piface := fun choice =>
     { Memory := Unit
       initial := ()
-      act _ p :=
-        (if p.available.allowed[choice] = true then choice else p.available.firstLegal, ())
-      legal _ p := by
-        dsimp only [PolyAction.Legal]
-        split
-        · rename_i h
-          exact h
-        · exact p.available.firstLegal_allowed }
+      act _ p := (safePolyAct p.available choice, ())
+      legal _ p := safePolyAct_legal p.available choice }
   let constituents : PolyUncomposedConstituents piface :=
     { ConstituentId := Fin 2
       agent j :=
@@ -774,16 +764,16 @@ theorem polyParallelChannelFactorization_immune_to_unreachable_and_illegal :
     ⟨(if acts 0 then 2 else 0) + (if acts 1 then 1 else 0),
       by cases acts 0 <;> cases acts 1 <;> decide⟩
   let polyCombine : ActionMask piface.maxActions → (Fin 2 → Bool) → PolyAction piface :=
-    fun mask acts =>
-      let chosen := rawCombine acts
-      if mask.allowed[chosen] = true then chosen else mask.firstLegal
+    fun mask acts => safePolyAct mask (rawCombine acts)
   let sProj : Fin 2 → Unit → Option (Bool × Bool) → Bool := fun j _ s =>
     match s with
     | none => false
     | some (b0, b1) => if j.val = 0 then b0 else b1
   have hMask4All : ∀ b0 b1 : Bool,
-      mask4.allowed[(⟨(if b0 then 2 else 0) + (if b1 then 1 else 0),
-        by cases b0 <;> cases b1 <;> decide⟩ : PolyAction piface)] = true := by decide
+      mask4.allowed[(if b0 then 2 else 0) + (if b1 then 1 else 0)]'(by
+        cases b0 <;> cases b1 <;> decide) = true := by
+    intro b0 b1
+    cases b0 <;> cases b1 <;> decide
   let split : PolyParallelChannelFactorization task constituents :=
     { k := 2
       splitHorizon := 1
@@ -794,12 +784,7 @@ theorem polyParallelChannelFactorization_immune_to_unreachable_and_illegal :
       actProj := fun j a =>
         if j.val = 0 then decide (a.val / 2 = 1) else decide (a.val % 2 = 1)
       combine := polyCombine
-      combineLegal := fun mask acts => by
-        dsimp only [polyCombine, PolyAction.Legal]
-        split
-        · rename_i h
-          exact h
-        · exact mask.firstLegal_allowed
+      combineLegal := fun mask acts => safePolyAct_legal mask (rawCombine acts)
       StateChan := fun _ _ => Bool
       stateProj := sProj
       stepChan := fun _ _ s a => s || a
@@ -821,13 +806,13 @@ theorem polyParallelChannelFactorization_immune_to_unreachable_and_illegal :
       combineAdmissible := fun _ _ _ _ _ _ _ => trivial
       actProj_combine := fun _ t _ s hReach acts _ j => by
         obtain ⟨b, rfl⟩ := hReachSome t s hReach.toPolyReachableWithin
-        have hMask4 : mask4.allowed[rawCombine acts] = true :=
+        have hMask4 : mask4.allowed[(rawCombine acts).val]'(rawCombine acts).isLt = true :=
           hMask4All (acts 0) (acts 1)
         change (if j.val = 0 then
-            decide ((polyCombine mask4 acts).val / 2 = 1)
+            decide ((safePolyAct mask4 (rawCombine acts)).val / 2 = 1)
           else
-            decide ((polyCombine mask4 acts).val % 2 = 1)) = acts j
-        simp only [polyCombine, hMask4, ↓reduceIte]
+            decide ((safePolyAct mask4 (rawCombine acts)).val % 2 = 1)) = acts j
+        simp only [safePolyAct, hMask4, ↓reduceIte]
         rcases j with ⟨jv, hj⟩
         match jv, hj with
         | 0, _ => exact rawBits_div2 (acts 0) (acts 1)
@@ -868,14 +853,16 @@ theorem polyParallelChannelFactorization_immune_to_unreachable_and_illegal :
         rw [hS1, h0, h1]
       constituentsSolve := fun _ => by
         constructor
-        · change sProj ⟨0, by decide⟩ () (PolyKernel.stateAt world0 (mkConstAgent ⟨2, by decide⟩)
-            (some (false, false)) 1) = true
-          simp [sProj, world0, percept4, mask4, mkConstAgent, piface,
-            PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact]
-        · change sProj ⟨1, by decide⟩ () (PolyKernel.stateAt world0 (mkConstAgent ⟨1, by decide⟩)
-            (some (false, false)) 1) = true
-          simp [sProj, world0, percept4, mask4, mkConstAgent, piface,
-            PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact] }
+        · change sProj ⟨0, by decide⟩ ()
+            (world0.step (some (false, false)) (safePolyAct mask4 ⟨2, by decide⟩)) = true
+          have hA : safePolyAct mask4 ⟨2, by decide⟩ = ⟨2, by decide⟩ := rfl
+          rw [hA]
+          dsimp only [sProj, world0]; decide
+        · change sProj ⟨1, by decide⟩ ()
+            (world0.step (some (false, false)) (safePolyAct mask4 ⟨1, by decide⟩)) = true
+          have hA : safePolyAct mask4 ⟨1, by decide⟩ = ⟨1, by decide⟩ := rfl
+          rw [hA]
+          dsimp only [sProj, world0]; decide }
   exact ⟨piface, task, constituents, fun hNon => hNon ⟨split⟩⟩
 
 private def postHorizonPiface : PolyInterface where
@@ -1555,6 +1542,19 @@ private theorem polyUnion_frozen1_sum_ge_two (rival : PolyAgent polyUnionPiface)
   rw [hEval ⟨0, by decide⟩, hEval ⟨1, by decide⟩, hEval ⟨2, by decide⟩]
   exact fin3_miss_sum_ge_two _
 
+private theorem polyUnion_inr_state (c : Fin 3) (agent : PolyAgent polyUnionPiface) :
+    ∀ k ≤ 3, PolyKernel.stateAt (polyUnionWorld (Sum.inr c)) agent (0, false) k = (k, false)
+  | 0, _ => rfl
+  | k + 1, hk => by
+    have ih := polyUnion_inr_state c agent k (by omega)
+    change (polyUnionWorld (Sum.inr c)).step
+      (PolyKernel.stateAt (polyUnionWorld (Sum.inr c)) agent (0, false) k)
+      (PolyKernel.actionAt (polyUnionWorld (Sum.inr c)) agent (0, false) k) = (k + 1, false)
+    rw [ih]
+    have hNe3 : k ≠ 3 := by omega
+    dsimp only [polyUnionWorld]
+    simp only [hNe3, ↓reduceIte]
+
 private theorem polyUnion_rewardOnly_sum_ge_two (rival : PolyAgent polyUnionPiface)
     (blind : PolyRunsAsRewardOnly polyUnionClass rival) :
     (2 : ℚ) ≤
@@ -1565,6 +1565,12 @@ private theorem polyUnion_rewardOnly_sum_ge_two (rival : PolyAgent polyUnionPifa
       (if (PolyKernel.stateAt (polyUnionWorld (Sum.inr ⟨2, by decide⟩))
           rival (0, false) 4).2 then (0 : ℚ) else 1) := by
   obtain ⟨shadow, hDriven, hTrace⟩ := blind
+  have hPercept : ∀ (c' : Fin 3) (k : ℕ), k ≤ 3 →
+      PolyKernel.perceptAt (polyUnionWorld (Sum.inr c')) shadow (0, false) k =
+        if k = 3 then polyUnionCue c' else polyUnionQuiet := fun c' k hk => by
+    unfold PolyKernel.perceptAt
+    rw [polyUnion_inr_state c' shadow k hk]
+    rfl
   have hActEq : ∀ c : Fin 3,
       PolyKernel.actionAt (polyUnionWorld (Sum.inr c)) shadow (0, false) 3 =
         PolyKernel.actionAt (polyUnionWorld (Sum.inr ⟨0, by decide⟩)) shadow (0, false) 3 := by
@@ -1573,12 +1579,12 @@ private theorem polyUnion_rewardOnly_sum_ge_two (rival : PolyAgent polyUnionPifa
       PolyKernel.actionAt_response (polyUnionWorld (Sum.inr ⟨0, by decide⟩))
         shadow (0, false) 3]
     refine hDriven _ _ 3 fun k hk => ?_
-    match k with
-    | 0 => exact ⟨rfl, rfl, rfl⟩
-    | 1 => exact ⟨rfl, rfl, rfl⟩
-    | 2 => exact ⟨rfl, rfl, rfl⟩
-    | 3 => exact ⟨rfl, rfl, rfl⟩
-    | _ + 4 => omega
+    rw [hPercept c k hk, hPercept ⟨0, by decide⟩ k hk]
+    by_cases hk3 : k = 3
+    · rw [ite_eq_left hk3, ite_eq_left hk3]
+      exact ⟨rfl, rfl, rfl⟩
+    · rw [ite_eq_right hk3, ite_eq_right hk3]
+      exact ⟨rfl, rfl, rfl⟩
   have hEval : ∀ c : Fin 3,
       (PolyKernel.stateAt (polyUnionWorld (Sum.inr c)) rival (0, false) 4).2 =
         decide ((PolyKernel.actionAt (polyUnionWorld (Sum.inr ⟨0, by decide⟩))
@@ -1587,9 +1593,10 @@ private theorem polyUnion_rewardOnly_sum_ge_two (rival : PolyAgent polyUnionPifa
     have hT := (hTrace (Sum.inr c) 4).1
     dsimp only [polyUnionClass] at hT
     rw [hT]
-    change ((polyUnionWorld (Sum.inr c)).step (3, false)
+    change ((polyUnionWorld (Sum.inr c)).step
+      (PolyKernel.stateAt (polyUnionWorld (Sum.inr c)) shadow (0, false) 3)
       (PolyKernel.actionAt (polyUnionWorld (Sum.inr c)) shadow (0, false) 3)).2 = _
-    rw [hActEq c]
+    rw [polyUnion_inr_state c shadow 3 le_rfl, hActEq c]
     rfl
   rw [hEval ⟨0, by decide⟩, hEval ⟨1, by decide⟩, hEval ⟨2, by decide⟩]
   exact fin3_miss_sum_ge_two _
@@ -1662,6 +1669,7 @@ theorem polyUnionRivalMix_refuted_by_expectedRegret :
     have h0 := hMet (Sum.inl ⟨0, by decide⟩) 4 le_rfl le_rfl
     have h1 := hMet (Sum.inl ⟨1, by decide⟩) 4 le_rfl le_rfl
     have h2 := hMet (Sum.inl ⟨2, by decide⟩) 4 le_rfl le_rfl
+    dsimp only [PolyExpectedRegretSpec.withDist, spec, polyUnionClass, polyTraceOf] at h0 h1 h2
     have hSumGe : (2 : ℚ) ≤
         rivalDist.expect (fun s =>
           if (PolyKernel.stateAt (polyUnionWorld (Sum.inl ⟨0, by decide⟩))
@@ -1685,6 +1693,7 @@ theorem polyUnionRivalMix_refuted_by_expectedRegret :
     have h0 := hMet (Sum.inr ⟨0, by decide⟩) 4 le_rfl le_rfl
     have h1 := hMet (Sum.inr ⟨1, by decide⟩) 4 le_rfl le_rfl
     have h2 := hMet (Sum.inr ⟨2, by decide⟩) 4 le_rfl le_rfl
+    dsimp only [PolyExpectedRegretSpec.withDist, spec, polyUnionClass, polyTraceOf] at h0 h1 h2
     have hSumGe : (2 : ℚ) ≤
         rivalDist.expect (fun s =>
           if (PolyKernel.stateAt (polyUnionWorld (Sum.inr ⟨0, by decide⟩))
@@ -2019,23 +2028,39 @@ theorem inhabited_polyPacHighProb_nondet {piface : PolyInterface}
   have hLearnerSolves : ∀ secret,
       (polyTwoPhaseTaskF2 quiet hit).Goal secret
         (polyTraceOf (polyTwoPhaseWorld quiet hit secret) (polyTwoBitLearner two isHit)
-          (0, false)) := fun secret => by
-    cases secret <;>
-      simp [polyTwoPhaseTaskF2, polyTraceOf, PolyKernel.stateAt, PolyKernel.loop,
-        PolyKernel.interact, polyTwoPhaseWorld, polyTwoBitLearner, polyBitAct, quietAll,
-        ActionMask.all, quietFalse, hitTrue]
+          (0, false)) := fun secret =>
+    polyTwoBitLearner_state5 two quiet hit quietAll isHit quietFalse hitTrue secret
   have hConstFalse :
       (polyTwoPhaseTaskF2 quiet hit).Goal false
         (polyTraceOf (polyTwoPhaseWorld quiet hit false) solver0 (0, false)) := by
-    simp [polyTwoPhaseTaskF2, polyTraceOf, PolyKernel.stateAt, PolyKernel.loop,
-      PolyKernel.interact, polyTwoPhaseWorld, solver0, polyConstBitAgentF2, polyBitAct,
-      quietAll, ActionMask.all]
+    have hS4 := (polyTwoPhase_state_even quiet hit false solver0).2
+    change ((polyTwoPhaseWorld quiet hit false).step
+      (PolyKernel.stateAt (polyTwoPhaseWorld quiet hit false) solver0 (0, false) 4)
+      (PolyKernel.actionAt (polyTwoPhaseWorld quiet hit false) solver0 (0, false) 4)).2 = true
+    have hAct : PolyKernel.actionAt (polyTwoPhaseWorld quiet hit false) solver0 (0, false) 4 =
+        polyBitAct two false := by
+      unfold PolyKernel.actionAt PolyKernel.perceptAt
+      rw [hS4]
+      change safePolyAct quiet.available (polyBitAct two false) = polyBitAct two false
+      rw [quietAll, safePolyAct_all]
+    rw [hS4, hAct]
+    rfl
   have hConstTrueFail :
       ¬ (polyTwoPhaseTaskF2 quiet hit).Goal true
         (polyTraceOf (polyTwoPhaseWorld quiet hit true) solver0 (0, false)) := by
-    simp [polyTwoPhaseTaskF2, polyTraceOf, PolyKernel.stateAt, PolyKernel.loop,
-      PolyKernel.interact, polyTwoPhaseWorld, solver0, polyConstBitAgentF2, polyBitAct,
-      quietAll, ActionMask.all]
+    have hS4 := (polyTwoPhase_state_even quiet hit true solver0).2
+    change ((polyTwoPhaseWorld quiet hit true).step
+      (PolyKernel.stateAt (polyTwoPhaseWorld quiet hit true) solver0 (0, false) 4)
+      (PolyKernel.actionAt (polyTwoPhaseWorld quiet hit true) solver0 (0, false) 4)).2 ≠ true
+    have hAct : PolyKernel.actionAt (polyTwoPhaseWorld quiet hit true) solver0 (0, false) 4 =
+        polyBitAct two false := by
+      unfold PolyKernel.actionAt PolyKernel.perceptAt
+      rw [hS4]
+      change safePolyAct quiet.available (polyBitAct two false) = polyBitAct two false
+      rw [quietAll, safePolyAct_all]
+    rw [hS4, hAct]
+    change decide ((0 : ℕ) = 1) ≠ true
+    decide
   refine ⟨(polyTwoPhaseTaskF2 quiet hit).Goal, (polyTwoPhaseTaskF2 quiet hit).withinHorizon,
     (polyTwoPhaseTaskF2 quiet hit).sameWorld, fun _ => publicSolvers, constituents,
     fun _ => naiveWiring, fun _ => cand,
@@ -2535,13 +2560,8 @@ theorem polyParallelChannelFactorization_nonRectangular_and_poison :
   let mkConst : PolyAction piface → PolyAgent piface := fun choice =>
     { Memory := Unit
       initial := ()
-      act _ p :=
-        (if p.available.allowed[choice] = true then choice else p.available.firstLegal, ())
-      legal _ p := by
-        dsimp only [PolyAction.Legal]
-        split
-        · rename_i h; exact h
-        · exact p.available.firstLegal_allowed }
+      act _ p := (safePolyAct p.available choice, ())
+      legal _ p := safePolyAct_legal p.available choice }
   let constituents : PolyUncomposedConstituents piface :=
     { ConstituentId := Fin 2
       agent j :=
@@ -2553,14 +2573,9 @@ theorem polyParallelChannelFactorization_nonRectangular_and_poison :
     ⟨(if acts 0 then 2 else 0) + (if acts 1 then 1 else 0),
       by cases acts 0 <;> cases acts 1 <;> decide⟩
   let polyComb : ActionMask piface.maxActions → (Fin 2 → Bool) → PolyAction piface :=
-    fun mask acts =>
-      let chosen := rawComb acts
-      if mask.allowed[chosen] = true then chosen else mask.firstLegal
-  have hCombLegal : ∀ mask acts, PolyAction.Legal mask (polyComb mask acts) := fun mask acts => by
-    dsimp only [polyComb, PolyAction.Legal]
-    split
-    · rename_i h; exact h
-    · exact mask.firstLegal_allowed
+    fun mask acts => safePolyAct mask (rawComb acts)
+  have hCombLegal : ∀ mask acts, PolyAction.Legal mask (polyComb mask acts) := fun mask acts =>
+    safePolyAct_legal mask (rawComb acts)
   have hNoFF : ∀ a : PolyAction piface,
       PolyAction.Legal maskNonRect a → ¬ (proj 0 a = false ∧ proj 1 a = false) := by
     intro ⟨av, ha⟩ hLeg ⟨h0, h1⟩
@@ -2580,40 +2595,40 @@ theorem polyParallelChannelFactorization_nonRectangular_and_poison :
       · exact False.elim (hNoFF a hLeg ⟨(hPr 0).trans h0, (hPr 1).trans h1⟩)
       · exact Or.inr rfl
     · exact Or.inl rfl
+  have hRawEq : ∀ (acts : Fin 2 → Bool) (b0 b1 : Bool),
+      acts 0 = b0 → acts 1 = b1 →
+      rawComb acts = ⟨(if b0 then 2 else 0) + (if b1 then 1 else 0),
+        by cases b0 <;> cases b1 <;> decide⟩ := by
+    intro acts b0 b1 h0 h1
+    apply Fin.ext
+    dsimp only [rawComb]
+    rw [h0, h1]
   have hCombOfReal : ∀ acts : Fin 2 → Bool,
       (acts 0 = true ∨ acts 1 = true) →
       polyComb maskNonRect acts = rawComb acts ∧ (rawComb acts).val < 4 ∧
       ∀ j : Fin 2, proj j (rawComb acts) = acts j := by
     intro acts hOr
-    have hCases : (acts 0 = false ∧ acts 1 = true) ∨
-        (acts 0 = true ∧ acts 1 = false) ∨ (acts 0 = true ∧ acts 1 = true) := by
-      cases h0 : acts 0 <;> cases h1 : acts 1
-      · simp [h0, h1] at hOr
-      · exact Or.inl ⟨rfl, rfl⟩
-      · exact Or.inr (Or.inl ⟨rfl, rfl⟩)
-      · exact Or.inr (Or.inr ⟨rfl, rfl⟩)
-    rcases hCases with ⟨h0, h1⟩ | ⟨h0, h1⟩ | ⟨h0, h1⟩
-    · refine ⟨by simp [polyComb, rawComb, maskNonRect, h0, h1],
-        by simp [rawComb, h0, h1], fun ⟨jv, hj⟩ => ?_⟩
+    cases h0 : acts 0 <;> cases h1 : acts 1
+    · rw [h0, h1] at hOr
+      exact False.elim (hOr.elim Bool.noConfusion Bool.noConfusion)
+    · have hR := hRawEq acts false true h0 h1
+      refine ⟨by dsimp only [polyComb]; rw [hR]; rfl, by rw [hR]; decide, fun ⟨jv, hj⟩ => ?_⟩
+      rw [hR]
       match jv, hj with
-      | 0, _ => exact (show proj ⟨0, by decide⟩ (rawComb acts) = false by
-          simp [piface, proj, rawComb, h0, h1]).trans h0.symm
-      | 1, _ => exact (show proj ⟨1, by decide⟩ (rawComb acts) = true by
-          simp [piface, proj, rawComb, h0, h1]).trans h1.symm
-    · refine ⟨by simp [polyComb, rawComb, maskNonRect, h0, h1],
-        by simp [rawComb, h0, h1], fun ⟨jv, hj⟩ => ?_⟩
+      | 0, _ => exact h0.symm
+      | 1, _ => exact h1.symm
+    · have hR := hRawEq acts true false h0 h1
+      refine ⟨by dsimp only [polyComb]; rw [hR]; rfl, by rw [hR]; decide, fun ⟨jv, hj⟩ => ?_⟩
+      rw [hR]
       match jv, hj with
-      | 0, _ => exact (show proj ⟨0, by decide⟩ (rawComb acts) = true by
-          simp [piface, proj, rawComb, h0, h1]).trans h0.symm
-      | 1, _ => exact (show proj ⟨1, by decide⟩ (rawComb acts) = false by
-          simp [piface, proj, rawComb, h0, h1]).trans h1.symm
-    · refine ⟨by simp [polyComb, rawComb, maskNonRect, h0, h1],
-        by simp [rawComb, h0, h1], fun ⟨jv, hj⟩ => ?_⟩
+      | 0, _ => exact h0.symm
+      | 1, _ => exact h1.symm
+    · have hR := hRawEq acts true true h0 h1
+      refine ⟨by dsimp only [polyComb]; rw [hR]; rfl, by rw [hR]; decide, fun ⟨jv, hj⟩ => ?_⟩
+      rw [hR]
       match jv, hj with
-      | 0, _ => exact (show proj ⟨0, by decide⟩ (rawComb acts) = true by
-          simp [piface, proj, rawComb, h0, h1]).trans h0.symm
-      | 1, _ => exact (show proj ⟨1, by decide⟩ (rawComb acts) = true by
-          simp [piface, proj, rawComb, h0, h1]).trans h1.symm
+      | 0, _ => exact h0.symm
+      | 1, _ => exact h1.symm
   have hProjLt4 : ∀ n : ℕ, n < 4 →
       decide (n / 2 = 1) = decide (n = 2 ∨ n = 3 ∨ n = 4) ∧
       decide (n % 2 = 1) = decide (n = 1 ∨ n = 3 ∨ n = 4) := fun n hn => by
@@ -2623,6 +2638,8 @@ theorem polyParallelChannelFactorization_nonRectangular_and_poison :
     | 2, _ => exact ⟨rfl, rfl⟩
     | 3, _ => exact ⟨rfl, rfl⟩
     | _ + 4, _ => omega
+  have hSafe2 : safePolyAct maskNonRect ⟨2, by decide⟩ = ⟨2, by decide⟩ := rfl
+  have hSafe1 : safePolyAct maskNonRect ⟨1, by decide⟩ = ⟨1, by decide⟩ := rfl
   let split : PolyParallelChannelFactorization task constituents :=
     { k := 2
       splitHorizon := 1
@@ -2640,26 +2657,20 @@ theorem polyParallelChannelFactorization_nonRectangular_and_poison :
         rcases j with ⟨jv, hj⟩
         match jv, hj with
         | 0, _ =>
-          simp [piface, task, world0, perceptNR, maskNonRect, constituents, mkConst,
-            PolyKernel.actionAt, PolyKernel.perceptAt]
+          change (safePolyAct maskNonRect ⟨2, by decide⟩).val < 4
+          rw [hSafe2]; decide
         | 1, _ =>
-          simp [piface, task, world0, perceptNR, maskNonRect, constituents, mkConst,
-            PolyKernel.actionAt, PolyKernel.perceptAt]
-      jointRealizable := fun i t _ _ _ _ => by
-        have hActs :
-            proj 0 (PolyKernel.actionAt (task.family.world i) (constituents.agent (id 0))
-              (task.family.start i) t) = true ∧
-            proj 1 (PolyKernel.actionAt (task.family.world i) (constituents.agent (id 1))
-              (task.family.start i) t) = true := by
-          refine ⟨?_, ?_⟩
-          · simp [piface, task, world0, perceptNR, maskNonRect, constituents, mkConst,
-              PolyKernel.actionAt, PolyKernel.perceptAt, proj]
-          · simp [piface, task, world0, perceptNR, maskNonRect, constituents, mkConst,
-              PolyKernel.actionAt, PolyKernel.perceptAt, proj]
+          change (safePolyAct maskNonRect ⟨1, by decide⟩).val < 4
+          rw [hSafe1]; decide
+      jointRealizable := fun _ _ _ _ _ _ => by
         refine ⟨⟨3, by decide⟩, rfl, by decide, fun ⟨jv, hj⟩ => ?_⟩
         match jv, hj with
-        | 0, _ => exact hActs.1.symm
-        | 1, _ => exact hActs.2.symm
+        | 0, _ =>
+          change true = proj 0 (safePolyAct maskNonRect ⟨2, by decide⟩)
+          rw [hSafe2]; rfl
+        | 1, _ =>
+          change true = proj 1 (safePolyAct maskNonRect ⟨1, by decide⟩)
+          rw [hSafe1]; rfl
       combineAdmissible := fun _ _ _ _ _ acts hReal => by
         have hOr := hNotBothFalse acts hReal
         obtain ⟨hEq, hLt, _⟩ := hCombOfReal acts hOr
@@ -2690,10 +2701,10 @@ theorem polyParallelChannelFactorization_nonRectangular_and_poison :
       goalOfChannels := fun _ tr _ hCh => Prod.ext hCh.1 hCh.2
       constituentsSolve := fun _ => by
         constructor
-        · simp [piface, task, world0, perceptNR, maskNonRect, constituents, mkConst, polyTraceOf,
-            PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact]
-        · simp [piface, task, world0, perceptNR, maskNonRect, constituents, mkConst, polyTraceOf,
-            PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact] }
+        · change (world0.step (false, false) (safePolyAct maskNonRect ⟨2, by decide⟩)).1 = true
+          rw [hSafe2]; dsimp only [world0]; decide
+        · change (world0.step (false, false) (safePolyAct maskNonRect ⟨1, by decide⟩)).2 = true
+          rw [hSafe1]; dsimp only [world0]; decide }
   have hReachTF : PolyReachableWithin world0 (false, false) 1 (true, false) := by
     simpa [world0] using
       PolyReachableWithin.next (world := world0) (start := (false, false))
@@ -2712,13 +2723,19 @@ theorem polyParallelChannelFactorization_nonRectangular_and_poison :
   intro ⟨cv, hc⟩
   match cv, hc with
   | 0, _ =>
-    refine ⟨(), ?_⟩
-    simp [piface, task, world0, perceptNR, maskNonRect, constituents, mkConst, polyTraceOf,
-      PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact]
+    refine ⟨(), fun h => ?_⟩
+    have h2 : (world0.step (false, false) (safePolyAct maskNonRect ⟨2, by decide⟩)).2 = true :=
+      congrArg Prod.snd h
+    rw [hSafe2] at h2
+    dsimp only [world0] at h2
+    exact absurd h2 (by decide)
   | 1, _ =>
-    refine ⟨(), ?_⟩
-    simp [piface, task, world0, perceptNR, maskNonRect, constituents, mkConst, polyTraceOf,
-      PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact]
+    refine ⟨(), fun h => ?_⟩
+    have h1 : (world0.step (false, false) (safePolyAct maskNonRect ⟨1, by decide⟩)).1 = true :=
+      congrArg Prod.fst h
+    rw [hSafe1] at h1
+    dsimp only [world0] at h1
+    exact absurd h1 (by decide)
 
 theorem polyTightWithin_zeroPostCutoff_refuted_by_polyFreezeAt {piface : PolyInterface}
     (two : 2 ≤ piface.maxActions.word.toNat) (quiet cueF cueT : PolyPercept piface)
@@ -2762,15 +2779,8 @@ theorem polyTightWithin_zeroPostCutoff_refuted_by_polyFreezeAt {piface : PolyInt
   let learner : PolyAgent piface :=
     { Memory := Bool
       initial := false
-      act m p :=
-        let chosen := polyBitAct two m
-        (if p.available.allowed[chosen] = true then chosen else p.available.firstLegal,
-          m || isCueT p)
-      legal _ p := by
-        dsimp only [PolyAction.Legal]
-        split
-        · rename_i h; exact h
-        · exact p.available.firstLegal_allowed }
+      act m p := (safePolyAct p.available (polyBitAct two m), m || isCueT p)
+      legal m p := safePolyAct_legal p.available (polyBitAct two m) }
   have hLearnerMem : PolyMemoryWithin learner 1 := by
     refine ⟨⟨fun b => ⟨if b then 1 else 0, by cases b <;> decide⟩, ?_⟩⟩
     intro b₁ b₂ hEq
@@ -2779,7 +2789,8 @@ theorem polyTightWithin_zeroPostCutoff_refuted_by_polyFreezeAt {piface : PolyInt
   have hBitNe : polyBitAct two false ≠ polyBitAct two true := by
     intro hEq
     have hVal := congrArg Fin.val hEq
-    simp [polyBitAct] at hVal
+    simp only [polyBitAct, Bool.false_eq_true, ↓reduceIte] at hVal
+    exact Nat.zero_ne_one hVal
   have hWorldState : ∀ (secret : Bool) (ag : PolyAgent piface) (t : ℕ),
       PolyKernel.stateAt (world secret) ag 0 t = t := by
     intro secret ag t
@@ -2788,21 +2799,24 @@ theorem polyTightWithin_zeroPostCutoff_refuted_by_polyFreezeAt {piface : PolyInt
     | succ t ih =>
       change PolyKernel.stateAt (world secret) ag 0 t + 1 = t + 1
       rw [ih]
-  have hAllBit : ∀ b : Bool,
-      (ActionMask.all piface.maxActions).allowed[polyBitAct two b] = true :=
-    fun b => ActionMask.all_legal (iface := piface) (polyBitAct two b)
   have hLearnerMeets : PolyMeetsSingle task learner := by
     intro secret
-    cases secret <;>
-      simp [task, world, learner, polyTraceOf, PolyKernel.actionAt, PolyKernel.memoryAt,
-        PolyKernel.perceptAt, PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact,
-        quietAll, hAllBit, hCueF, hCueT, hQuiet]
+    change safePolyAct quiet.available
+        (polyBitAct two ((false || isCueT (if secret then cueT else cueF)) || isCueT quiet)) =
+      polyBitAct two secret
+    rw [quietAll, safePolyAct_all, hQuiet, Bool.or_false, Bool.false_or]
+    cases secret
+    · simp only [Bool.false_eq_true, ↓reduceIte, hCueF]
+    · simp only [↓reduceIte, hCueT]
   have hFreezeMeets : PolyMeetsSingle task (polyFreezeAt 2 learner) := by
     intro secret
-    cases secret <;>
-      simp [task, world, learner, polyFreezeAt, polyTraceOf, PolyKernel.actionAt,
-        PolyKernel.memoryAt, PolyKernel.perceptAt, PolyKernel.stateAt, PolyKernel.loop,
-        PolyKernel.interact, quietAll, ActionMask.all, hCueF, hCueT, hQuiet]
+    change safePolyAct quiet.available
+        (polyBitAct two ((false || isCueT (if secret then cueT else cueF)) || isCueT quiet)) =
+      polyBitAct two secret
+    rw [quietAll, safePolyAct_all, hQuiet, Bool.or_false, Bool.false_or]
+    cases secret
+    · simp only [Bool.false_eq_true, ↓reduceIte, hCueF]
+    · simp only [↓reduceIte, hCueT]
   have hFrozen0Fail : ∀ rival,
       PolyFreezesWithWindowFrom rival rival.initial 0 →
       PolyDeterministicFails task rival := by
@@ -2978,13 +2992,8 @@ theorem polyParallelProduct_reactive_mix_refuted :
   let mkConst : PolyAction piface → PolyAgent piface := fun choice =>
     { Memory := Unit
       initial := ()
-      act _ p :=
-        (if p.available.allowed[choice] = true then choice else p.available.firstLegal, ())
-      legal _ p := by
-        dsimp only [PolyAction.Legal]
-        split
-        · rename_i h; exact h
-        · exact p.available.firstLegal_allowed }
+      act _ p := (safePolyAct p.available choice, ())
+      legal _ p := safePolyAct_legal p.available choice }
   let constituents : PolyUncomposedConstituents piface :=
     { ConstituentId := Fin 2
       agent j := if j.val = 0 then mkConst ⟨2, by decide⟩ else mkConst ⟨1, by decide⟩ }
@@ -2994,13 +3003,9 @@ theorem polyParallelProduct_reactive_mix_refuted :
     ⟨(if acts 0 then 2 else 0) + (if acts 1 then 1 else 0),
       by cases acts 0 <;> cases acts 1 <;> decide⟩
   let comb : ActionMask piface.maxActions → (Fin 2 → Bool) → PolyAction piface := fun mask acts =>
-    let chosen := combRaw acts
-    if mask.allowed[chosen] = true then chosen else mask.firstLegal
-  have hCombLeg : ∀ mask acts, PolyAction.Legal mask (comb mask acts) := fun mask acts => by
-    dsimp only [comb, PolyAction.Legal]
-    split
-    · rename_i h; exact h
-    · exact mask.firstLegal_allowed
+    safePolyAct mask (combRaw acts)
+  have hCombLeg : ∀ mask acts, PolyAction.Legal mask (comb mask acts) := fun mask acts =>
+    safePolyAct_legal mask (combRaw acts)
   let parProd : PolyAgent piface :=
     parallelProductPolyAgentK (fun j : Fin 2 => constituents.agent j)
       (fun _ => Bool) proj comb hCombLeg
@@ -3009,14 +3014,8 @@ theorem polyParallelProduct_reactive_mix_refuted :
   let reactR : PolyAgent piface :=
     { Memory := Unit
       initial := ()
-      act _ p :=
-        let chosen := cueAct p
-        (if p.available.allowed[chosen] = true then chosen else p.available.firstLegal, ())
-      legal _ p := by
-        dsimp only [PolyAction.Legal]
-        split
-        · rename_i h; exact h
-        · exact p.available.firstLegal_allowed }
+      act _ p := (safePolyAct p.available (cueAct p), ())
+      legal _ p := safePolyAct_legal p.available (cueAct p) }
   let coinFlip : SeededPolyAgent Bool piface := ⟨fun b => if b then reactR else parProd⟩
   let hpSpec : PolyHighProbSpec Bool piface family :=
     { dist := uniformBoolDist
@@ -3044,22 +3043,44 @@ theorem polyParallelProduct_reactive_mix_refuted :
         rfl }
   have hParWinsA :
       (polyTraceOf (worldOf (Sum.inl ())) parProd (false, false) 1).1 = (true, true) := by
-    simp [piface, worldOf, parProd, parallelProductPolyAgentK, constituents, mkConst, proj,
-      comb, combRaw, quiet, mkPercept, ActionMask.all, polyTraceOf, PolyKernel.stateAt,
-      PolyKernel.loop, PolyKernel.interact]
+    have hAct0 : proj 0 (safePolyAct (ActionMask.all piface.maxActions) ⟨2, by decide⟩) = true := by
+      rw [safePolyAct_all]; dsimp only [proj]; decide
+    have hAct1 : proj 1 (safePolyAct (ActionMask.all piface.maxActions) ⟨1, by decide⟩) = true := by
+      rw [safePolyAct_all]; dsimp only [proj]; decide
+    change (worldOf (Sum.inl ())).step (false, false)
+        (safePolyAct (ActionMask.all piface.maxActions)
+          (combRaw (fun j : Fin 2 =>
+            proj j ((constituents.agent j).act (constituents.agent j).initial quiet).1))) =
+      (true, true)
+    rw [safePolyAct_all]
+    have hFun : (fun j : Fin 2 =>
+        proj j ((constituents.agent j).act (constituents.agent j).initial quiet).1) =
+        fun _ => true := funext fun ⟨jv, hj⟩ => by
+      match jv, hj with
+      | 0, _ => exact hAct0
+      | 1, _ => exact hAct1
+    rw [hFun]
+    dsimp only [worldOf, combRaw]
+    decide
   have hReactWinsB : ∀ c : Fin 3,
       (polyTraceOf (worldOf (Sum.inr c)) reactR (false, false) 1).1 = (true, true) := by
-    intro ⟨cv, hc⟩
-    match cv, hc with
-      | 0, _ =>
-        simp [piface, worldOf, cue, mkPercept, reactR, cueAct, readCue, ActionMask.all,
-          polyTraceOf, PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact]
-      | 1, _ =>
-        simp [piface, worldOf, cue, mkPercept, reactR, cueAct, readCue, ActionMask.all,
-          polyTraceOf, PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact]
-      | 2, _ =>
-        simp [piface, worldOf, cue, mkPercept, reactR, cueAct, readCue, ActionMask.all,
-          polyTraceOf, PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact]
+    intro c
+    change (decide ((safePolyAct (ActionMask.all piface.maxActions) (cueAct (cue c))).val = c.val),
+        decide ((safePolyAct (ActionMask.all piface.maxActions) (cueAct (cue c))).val = c.val)) =
+      (true, true)
+    rw [safePolyAct_all]
+    change (decide ((readCue (cue c)).val = c.val), decide ((readCue (cue c)).val = c.val)) =
+      (true, true)
+    rw [hRead c]
+    exact Prod.ext (decide_eq_true rfl) (decide_eq_true rfl)
+  have hHalfZeroLe : ∀ x : ℚ, x ≤ 1 → ((1 : ℚ) / 2) * 0 + ((1 : ℚ) / 2) * x ≤ (1 : ℚ) / 2 := by
+    intro x hx
+    rw [mul_zero, zero_add]
+    exact (mul_le_mul_of_nonneg_left hx (le_of_lt half_bounds.1)).trans_eq (mul_one _)
+  have hHalfLeZero : ∀ x : ℚ, x ≤ 1 → ((1 : ℚ) / 2) * x + ((1 : ℚ) / 2) * 0 ≤ (1 : ℚ) / 2 := by
+    intro x hx
+    rw [mul_zero, add_zero]
+    exact (mul_le_mul_of_nonneg_left hx (le_of_lt half_bounds.1)).trans_eq (mul_one _)
   have hMeetsHp : PolyMeetsHighProb hpSpec coinFlip := by
     intro idx
     cases idx with
@@ -3069,21 +3090,23 @@ theorem polyParallelProduct_reactive_mix_refuted :
         ¬ (polyTraceOf (worldOf (Sum.inl ())) (coinFlip.agent b) (false, false) 1).1 =
           (true, true)) ≤ (1 : ℚ) / 2
       rw [uniformBoolDist.failProb_eq_expect_indicator, uniformBoolDist_expect]
-      simp only [coinFlip, Bool.false_eq_true, ↓reduceIte, hParWinsA]
-      by_cases hR :
-          (polyTraceOf (worldOf (Sum.inl ())) reactR (false, false) 1).1 = (true, true)
-      · simp [hR]
-      · simp [hR]
+      simp only [coinFlip, Bool.false_eq_true, ↓reduceIte]
+      rw [ite_eq_right (not_not.mpr hParWinsA)]
+      refine hHalfZeroLe _ ?_
+      split_ifs
+      · exact zero_le_one
+      · exact le_rfl
     | inr c =>
       change uniformBoolDist.failProb (fun b =>
         ¬ (polyTraceOf (worldOf (Sum.inr c)) (coinFlip.agent b) (false, false) 1).1 =
           (true, true)) ≤ (1 : ℚ) / 2
       rw [uniformBoolDist.failProb_eq_expect_indicator, uniformBoolDist_expect]
-      simp only [coinFlip, Bool.false_eq_true, ↓reduceIte, hReactWinsB c]
-      by_cases hP :
-          (polyTraceOf (worldOf (Sum.inr c)) parProd (false, false) 1).1 = (true, true)
-      · simp [hP]
-      · simp [hP]
+      simp only [coinFlip, Bool.false_eq_true, ↓reduceIte]
+      rw [ite_eq_right (not_not.mpr (hReactWinsB c))]
+      refine hHalfLeZero _ ?_
+      split_ifs
+      · exact zero_le_one
+      · exact le_rfl
   have hMeetsEr : PolyMeetsExpectedRegret (erSpec.upTo 2) coinFlip := by
     rw [polyMeetsExpectedRegret_upTo_iff]
     intro idx h _ _
@@ -3095,26 +3118,32 @@ theorem polyParallelProduct_reactive_mix_refuted :
     | inl u =>
       cases u
       simp only [coinFlip, Bool.false_eq_true, ↓reduceIte, hParWinsA]
-      by_cases hR :
-          (polyTraceOf (worldOf (Sum.inl ())) reactR (false, false) 1).1 = (true, true)
-      · simp [hR]
-      · simp [hR]
+      refine hHalfZeroLe _ ?_
+      split_ifs
+      · exact zero_le_one
+      · exact le_rfl
     | inr c =>
       simp only [coinFlip, Bool.false_eq_true, ↓reduceIte, hReactWinsB c]
-      by_cases hP :
-          (polyTraceOf (worldOf (Sum.inr c)) parProd (false, false) 1).1 = (true, true)
-      · simp [hP]
-      · simp [hP]
+      refine hHalfLeZero _ ?_
+      split_ifs
+      · exact zero_le_one
+      · exact le_rfl
   have hConstFailsA : ∀ c : constituents.ConstituentId,
       (polyTraceOf (worldOf (Sum.inl ())) (constituents.agent c) (false, false) 1).1 ≠
-        (true, true) := fun ⟨cv, hc⟩ => by
+        (true, true) := fun ⟨cv, hc⟩ h => by
     match cv, hc with
     | 0, _ =>
-      simp [piface, worldOf, quiet, mkPercept, constituents, mkConst, polyTraceOf,
-        PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact, ActionMask.all]
+      have h2 : (worldOf (Sum.inl ())).step (false, false)
+          (safePolyAct (ActionMask.all piface.maxActions) ⟨2, by decide⟩) = (true, true) := h
+      rw [safePolyAct_all] at h2
+      dsimp only [worldOf] at h2
+      exact absurd (congrArg Prod.snd h2) (by decide)
     | 1, _ =>
-      simp [piface, worldOf, quiet, mkPercept, constituents, mkConst, polyTraceOf,
-        PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact, ActionMask.all]
+      have h1 : (worldOf (Sum.inl ())).step (false, false)
+          (safePolyAct (ActionMask.all piface.maxActions) ⟨1, by decide⟩) = (true, true) := h
+      rw [safePolyAct_all] at h1
+      dsimp only [worldOf] at h1
+      exact absurd (congrArg Prod.fst h1) (by decide)
   have hConstCueIndep : ∀ (c : constituents.ConstituentId) (m : (constituents.agent c).Memory)
       (c1 c2 : Fin 3),
       ((constituents.agent c).act m (cue c1)).1 = ((constituents.agent c).act m (cue c2)).1 := by
@@ -3162,38 +3191,41 @@ theorem polyParallelProduct_reactive_mix_refuted :
           then (0 : ℚ) else 1) =
         if decide (a0.val = c.val) then (0 : ℚ) else 1 := fun c => by
       have hSame : (ag.act ag.initial (cue c)).1 = a0 := hIndep c ⟨0, by decide⟩
-      simp [worldOf, polyTraceOf, PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact, hSame]
+      change (if (decide ((ag.act ag.initial (cue c)).1.val = c.val),
+            decide ((ag.act ag.initial (cue c)).1.val = c.val)) = (true, true)
+          then (0 : ℚ) else 1) = _
+      rw [hSame]
+      cases decide (a0.val = c.val) <;> rfl
     rw [hAt ⟨0, by decide⟩, hAt ⟨1, by decide⟩, hAt ⟨2, by decide⟩]
     exact fin3_miss_sum_ge_two a0.val
   have hNonDecompHp : PolyHighProbNonDecomposableOver hpSpec constituents := by
     intro hDecomp
     obtain ⟨_, rivalDist, cover, hMix, hLe⟩ := hDecomp (Sum.inl ())
-    have hOneLe : (1 : ℚ) ≤ (1 : ℚ) / 2 := by
-      calc (1 : ℚ) = rivalDist.failProb (fun _ => True) := rivalDist.failProb_univ.symm
-        _ ≤ rivalDist.failProb (fun s =>
-              ¬ (polyTraceOf (worldOf (Sum.inl ())) (cover.agent s) (false, false) 1).1 =
-                (true, true)) := by
-            refine rivalDist.failProb_mono fun s hs _ => ?_
-            obtain ⟨c, hEq⟩ := hMix s hs
-            rw [hEq]
-            exact hConstFailsA c
-        _ ≤ (1 : ℚ) / 2 := hLe
-    exact not_lt_of_ge hOneLe half_bounds.2
+    have hMono : rivalDist.failProb (fun _ => True) ≤
+        rivalDist.failProb (fun s =>
+          ¬ (polyTraceOf (worldOf (Sum.inl ())) (cover.agent s) (false, false) 1).1 =
+            (true, true)) := by
+      refine rivalDist.failProb_mono fun s hs _ => ?_
+      obtain ⟨c, hEq⟩ := hMix s hs
+      rw [hEq]
+      exact hConstFailsA c
+    exact not_lt_of_ge (rivalDist.failProb_univ.symm.trans_le (hMono.trans hLe)) half_bounds.2
   have hNonDecompEr : PolyExpectedRegretNonDecomposableOver (erSpec.upTo 2) constituents := by
     intro hDecomp
     obtain ⟨_, rivalDist, cover, hMix, hLe⟩ := hDecomp (Sum.inl ())
     have hAt1 := hLe 1 le_rfl
-    have hOneLe : (1 : ℚ) ≤ (1 : ℚ) / 2 := by
-      calc (1 : ℚ) = rivalDist.expect (fun _ => 1) := (rivalDist.expect_const 1).symm
-        _ ≤ rivalDist.expect (fun s => (erSpec.upTo 2).regret (Sum.inl ()) 1
-              (polyTraceOf (worldOf (Sum.inl ())) (cover.agent s) (false, false))) := by
-            refine rivalDist.expect_mono fun s hs => ?_
-            obtain ⟨c, hEq⟩ := hMix s hs
-            have hFail := hConstFailsA c
-            rw [hEq]
-            simp [erSpec, PolyExpectedRegretSpec.upTo, hFail]
-        _ ≤ (1 : ℚ) / 2 := by simpa [erSpec, PolyExpectedRegretSpec.upTo] using hAt1
-    exact not_lt_of_ge hOneLe half_bounds.2
+    have hAt1' : rivalDist.expect (fun s => (erSpec.upTo 2).regret (Sum.inl ()) 1
+          (polyTraceOf (worldOf (Sum.inl ())) (cover.agent s) (false, false))) ≤ (1 : ℚ) / 2 := by
+      simpa [erSpec, PolyExpectedRegretSpec.upTo] using hAt1
+    have hMono : rivalDist.expect (fun _ => (1 : ℚ)) ≤
+        rivalDist.expect (fun s => (erSpec.upTo 2).regret (Sum.inl ()) 1
+          (polyTraceOf (worldOf (Sum.inl ())) (cover.agent s) (false, false))) := by
+      refine rivalDist.expect_mono fun s hs => ?_
+      obtain ⟨c, hEq⟩ := hMix s hs
+      have hFail := hConstFailsA c
+      rw [hEq]
+      simp [erSpec, PolyExpectedRegretSpec.upTo, hFail]
+    exact not_lt_of_ge ((rivalDist.expect_const 1).symm.trans_le (hMono.trans hAt1')) half_bounds.2
   have hNonFactHp : PolyHighProbNonFactorizedOver hpSpec constituents := by
     intro RivalSeed rivalDist ⟨split⟩
     let c0 : Fin 3 := ⟨0, by decide⟩
@@ -3278,10 +3310,7 @@ theorem polyParallelProduct_reactive_mix_refuted :
         Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨rfl, hRouter⟩)))))),
         fun idx => hTr (family.world idx) (family.start idx)⟩
     · exact ⟨coinFlip.agent true,
-        Or.inr (Or.inl ⟨fun p =>
-          let chosen := cueAct p
-          if p.available.allowed[chosen] = true then chosen else p.available.firstLegal,
-          fun _ _ => rfl⟩),
+        Or.inr (Or.inl ⟨fun p => safePolyAct p.available (cueAct p), fun _ _ => rfl⟩),
         fun _ => rfl⟩
   exact ⟨piface, family, hpSpec, erSpec, constituents, coinFlip, le_rfl, (by decide : 1 ≤ 2),
     hMeetsHp, hMeetsEr,
@@ -3313,15 +3342,8 @@ private def polyOneShotFlipAgent {piface : PolyInterface}
     (two : 2 ≤ piface.maxActions.word.toNat) : PolyAgent piface where
   Memory := Bool
   initial := false
-  act seen percept :=
-    let chosen := polyBitAct two (!seen)
-    (if percept.available.allowed[chosen] = true then chosen else percept.available.firstLegal,
-      true)
-  legal _ percept := by
-    dsimp only [PolyAction.Legal]
-    split
-    · rename_i h; exact h
-    · exact percept.available.firstLegal_allowed
+  act seen percept := (safePolyAct percept.available (polyBitAct two (!seen)), true)
+  legal seen percept := safePolyAct_legal percept.available (polyBitAct two (!seen))
 
 private theorem polyPairToggleWiring_driven {piface : PolyInterface} (a1 a2 : PolyAgent piface)
     (ps : ℕ → PolyPercept piface) : ∀ t : ℕ,
@@ -3471,10 +3493,10 @@ theorem polyNaiveWiring_bypasses_refuted {piface : PolyInterface}
       false, List.Mem.head _, true, List.Mem.tail _ (List.Mem.head _),
       Bool.noConfusion, ⟨true, 0, Nat.zero_le 6, Or.inr ?_⟩, ?_, ?_⟩
     · intro hEq
-      have hVal := congrArg Fin.val hEq
-      simp [constituents, solver0, polyConstBitAgentF2, polyOneShotFlipAgent, polyTwoPhaseClass,
-        polyTwoPhaseWorld, PolyKernel.actionAt, PolyKernel.memoryAt, PolyKernel.perceptAt,
-        PolyKernel.stateAt, PolyKernel.loop, polyBitAct, quietAll, ActionMask.all] at hVal
+      change safePolyAct quiet.available (polyBitAct two false) =
+        safePolyAct quiet.available (polyBitAct two true) at hEq
+      rw [quietAll, safePolyAct_all, safePolyAct_all] at hEq
+      exact Nat.zero_ne_one (congrArg Fin.val hEq)
     · refine ⟨solver1, hSolver1Mem, true, 0, Nat.zero_le 6, Or.inr ?_⟩
       intro hEq
       have hSubF :
@@ -3498,11 +3520,10 @@ theorem polyNaiveWiring_bypasses_refuted {piface : PolyInterface}
               true (List.Mem.tail _ (List.Mem.head _))))
           (0, false) 0 at hEq
       rw [hSubF, hSubT] at hEq
-      have hVal := congrArg Fin.val hEq
-      simp [polyPairToggleWiring, constituents, solver0, solver1, polyConstBitAgentF2,
-        polyOneShotFlipAgent, polyTwoPhaseWorld, PolyKernel.actionAt, PolyKernel.memoryAt,
-        PolyKernel.perceptAt, PolyKernel.stateAt, PolyKernel.loop, polyBitAct, quietAll,
-        ActionMask.all] at hVal
+      change safePolyAct quiet.available (polyBitAct two false) =
+        safePolyAct quiet.available (polyBitAct two true) at hEq
+      rw [quietAll, safePolyAct_all, safePolyAct_all] at hEq
+      exact Nat.zero_ne_one (congrArg Fin.val hEq)
     · refine ⟨solver1, hSolver1Mem, true, 1, by decide, Or.inr ?_⟩
       intro hEq
       have hSubF :
@@ -3526,11 +3547,10 @@ theorem polyNaiveWiring_bypasses_refuted {piface : PolyInterface}
               true (List.Mem.tail _ (List.Mem.head _))))
           (0, false) 1 at hEq
       rw [hSubF, hSubT] at hEq
-      have hVal := congrArg Fin.val hEq
-      simp [polyPairToggleWiring, constituents, solver0, solver1, polyConstBitAgentF2,
-        polyOneShotFlipAgent, polyTwoPhaseWorld, PolyKernel.actionAt, PolyKernel.memoryAt,
-        PolyKernel.perceptAt, PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact,
-        polyBitAct, quietAll, ActionMask.all] at hVal
+      change safePolyAct quiet.available (polyBitAct two false) =
+        safePolyAct quiet.available (polyBitAct two true) at hEq
+      rw [quietAll, safePolyAct_all, safePolyAct_all] at hEq
+      exact Nat.zero_ne_one (congrArg Fin.val hEq)
   have hNoConst :
       ¬ PolyNaiveWiringCoversDistinct (polyTwoPhaseClass quiet hit) 6 constWiring := by
     rintro ⟨_, _, _, _, _, _, _, _, _, ⟨_, _, _, _, _, hNe | hNe⟩, _⟩ <;> exact hNe rfl
@@ -3567,18 +3587,10 @@ theorem polyNaiveWiring_bypasses_refuted {piface : PolyInterface}
     let solver0Dup : PolyAgent piface :=
       { Memory := Bool
         initial := false
-        act _ p :=
-          let chosen := polyBitAct two false
-          (if p.available.allowed[chosen] = true then chosen else p.available.firstLegal, false)
-        legal _ p := by
-          dsimp only [PolyAction.Legal]
-          split
-          · rename_i h; exact h
-          · exact p.available.firstLegal_allowed }
-    have hDupNe : solver0Dup ≠ constituents.agent false := fun hEq => by
-      have hMem : Bool = Unit := congrArg PolyAgent.Memory hEq
-      have hSub : Subsingleton Bool := hMem.symm ▸ inferInstanceAs (Subsingleton Unit)
-      exact Bool.noConfusion (hSub.elim false true)
+        act _ p := (safePolyAct p.available (polyBitAct two false), false)
+        legal _ p := safePolyAct_legal p.available (polyBitAct two false) }
+    have hDupNe : solver0Dup ≠ constituents.agent false := fun hEq =>
+      bool_ne_unit (congrArg PolyAgent.Memory hEq)
     have hRespEq := hExt (fun c _ => constituents.agent c)
       (polySubstConstituent (constituents := constituents) [false, true] false solver0Dup)
       (fun c hc => by
@@ -3609,8 +3621,9 @@ theorem polyNaiveWiring_bypasses_refuted {piface : PolyInterface}
       simp [hDupNe]
     rw [hW1, hW2] at hRespEq
     have hVal := congrArg Fin.val hRespEq
-    simp [solver0, solver1, PolyKernel.response, PolyKernel.driven, polyConstBitAgentF2,
-      polyBitAct, quietAll, ActionMask.all] at hVal
+    simp only [solver0, solver1, PolyKernel.response, PolyKernel.driven, polyConstBitAgentF2,
+      quietAll, safePolyAct_all, polyBitAct] at hVal
+    exact Nat.zero_ne_one hVal
   have hNoDup : ¬ PolyNaiveWiringCoversDistinct (polyTwoPhaseClass quiet hit) 6 dupWiring := by
     rintro ⟨_, _, _, _, _, _, _, _, ⟨_, _, _, hNe | hNe⟩, _, _⟩ <;> exact hNe rfl
   exact ⟨constituents, goodWiring, constWiring, ignoreSecondWiring, snifferWiring,
@@ -3702,31 +3715,20 @@ theorem polyUncoupledRouter_clocked_and_perceptMux_refuted {piface : PolyInterfa
           (candidate : SeededPolyAgent Unit piface),
         ¬ PolyResult .compositional muxTask Within cutoff freezeWindow requirePerceiving
           publicSolvers constituents naiveWiring candidate) := by
-  let safeAct (mask : ActionMask piface.maxActions) (chosen : PolyAction piface) :
-      PolyAction piface :=
-    if mask.allowed[chosen] = true then chosen else mask.firstLegal
-  have hSafeLegal : ∀ mask chosen, PolyAction.Legal mask (safeAct mask chosen) := by
-    intro mask chosen
-    dsimp only [safeAct]
-    by_cases h : mask.allowed[chosen] = true
-    · simp [PolyAction.Legal, h]
-    · simpa [PolyAction.Legal, h] using mask.firstLegal_allowed
-  have hSafeAll : ∀ chosen, safeAct (ActionMask.all piface.maxActions) chosen = chosen :=
-    fun chosen => ite_eq_left (ActionMask.all_legal (iface := piface) chosen)
   let evenLearner : PolyAgent piface :=
     { Memory := ℕ × Bool
       initial := (0, false)
       act m p :=
         let chosen := if 4 ≤ m.1 then polyBitAct two m.2 else polyBitAct two false
-        (safeAct p.available chosen, (m.1 + 1, if m.1 = 2 then isHit p else m.2))
-      legal m p := hSafeLegal p.available _ }
+        (safePolyAct p.available chosen, (m.1 + 1, if m.1 = 2 then isHit p else m.2))
+      legal _ p := safePolyAct_legal p.available _ }
   let oddLearner : PolyAgent piface :=
     { Memory := ℕ × Bool
       initial := (0, false)
       act m p :=
         let chosen := if 4 ≤ m.1 then polyBitAct two m.2 else polyBitAct two false
-        (safeAct p.available chosen, (m.1 + 1, if m.1 = 3 then isHit p else m.2))
-      legal m p := hSafeLegal p.available _ }
+        (safePolyAct p.available chosen, (m.1 + 1, if m.1 = 3 then isHit p else m.2))
+      legal _ p := safePolyAct_legal p.available _ }
   let constituents : PolyUncomposedConstituents piface :=
     { ConstituentId := Bool
       agent := fun b => if b then oddLearner else evenLearner }
@@ -3755,25 +3757,29 @@ theorem polyUncoupledRouter_clocked_and_perceptMux_refuted {piface : PolyInterfa
     { State := ℕ
       step t _ := t + 1
       percept := muxPercept ab }
+  have hIsHitCond : ∀ b : Bool, isHit (if b then hit else quiet) = b := by
+    intro b; cases b <;> assumption
   have hClockedWorldEq : ∀ {ab₁ ab₂ : Bool × Bool},
       clockedWorld ab₁ = clockedWorld ab₂ → ab₁ = ab₂ := by
-    intro ab₁ ab₂ hw
+    intro ⟨a1, b1⟩ ⟨a2, b2⟩ hw
     have hP := eq_of_heq (PolyWorld.mk.inj hw).2.2
-    have h2 := congrArg isHit (congrFun hP 2)
-    have h3 := congrArg isHit (congrFun hP 3)
-    rcases ab₁ with ⟨a1, b1⟩
-    rcases ab₂ with ⟨a2, b2⟩
-    cases a1 <;> cases a2 <;> cases b1 <;> cases b2 <;>
-      simp [clockedPercept, quietFalse, hitTrue] at h2 h3 ⊢
+    have h2 : isHit (if a1 then hit else quiet) = isHit (if a2 then hit else quiet) :=
+      congrArg isHit (congrFun hP 2)
+    have h3 : isHit (if b1 then hit else quiet) = isHit (if b2 then hit else quiet) :=
+      congrArg isHit (congrFun hP 3)
+    exact Prod.ext
+      ((hIsHitCond a1).symm.trans (h2.trans (hIsHitCond a2)))
+      ((hIsHitCond b1).symm.trans (h3.trans (hIsHitCond b2)))
   have hMuxWorldEq : ∀ {ab₁ ab₂ : Bool × Bool}, muxWorld ab₁ = muxWorld ab₂ → ab₁ = ab₂ := by
-    intro ab₁ ab₂ hw
+    intro ⟨a1, b1⟩ ⟨a2, b2⟩ hw
     have hP := eq_of_heq (PolyWorld.mk.inj hw).2.2
-    have h2 := congrArg isHit (congrFun hP 2)
-    have h3 := congrArg isHit (congrFun hP 3)
-    rcases ab₁ with ⟨a1, b1⟩
-    rcases ab₂ with ⟨a2, b2⟩
-    cases a1 <;> cases a2 <;> cases b1 <;> cases b2 <;>
-      simp [muxPercept, quietFalse, hitTrue] at h2 h3 ⊢
+    have h2 : isHit (if a1 then hit else quiet) = isHit (if a2 then hit else quiet) :=
+      congrArg isHit (congrFun hP 2)
+    have h3 : isHit (if b1 then hit else quiet) = isHit (if b2 then hit else quiet) :=
+      congrArg isHit (congrFun hP 3)
+    exact Prod.ext
+      ((hIsHitCond a1).symm.trans (h2.trans (hIsHitCond a2)))
+      ((hIsHitCond b1).symm.trans (h3.trans (hIsHitCond b2)))
   let clockedTask : PolyTask piface :=
     { family := ⟨Bool × Bool, clockedWorld, fun _ => 0⟩
       horizon := 6
@@ -3801,13 +3807,115 @@ theorem polyUncoupledRouter_clocked_and_perceptMux_refuted {piface : PolyInterfa
   let clockedRouter : PolyAgent piface :=
     uncoupledConstituentRouterPolyK (fun j => constituents.agent (member2 j))
       (fun _ => PolyAction piface) (fun _ a => a) (fun _ _ => true)
-      (fun step p acts => safeAct p.available (if step % 2 = 0 then acts 0 else acts 1))
-      (fun _ p _ => hSafeLegal p.available _)
+      (fun step p acts => safePolyAct p.available (if step % 2 = 0 then acts 0 else acts 1))
+      (fun _ p _ => safePolyAct_legal p.available _)
   let perceptMux : PolyAgent piface :=
     uncoupledConstituentRouterPolyK (fun j => constituents.agent (member2 j))
       (fun _ => PolyAction piface) (fun _ a => a) (fun _ _ => true)
-      (fun _ p acts => safeAct p.available (if isHit p then acts 1 else acts 0))
-      (fun _ p _ => hSafeLegal p.available _)
+      (fun _ p acts => safePolyAct p.available (if isHit p then acts 1 else acts 0))
+      (fun _ p _ => safePolyAct_legal p.available _)
+  have hNatState : ∀ (per : ℕ → PolyPercept piface) (ag : PolyAgent piface) (t : ℕ),
+      PolyKernel.stateAt { State := ℕ, step := fun n _ => n + 1, percept := per } ag 0 t = t := by
+    intro per ag t
+    induction t with
+    | zero => rfl
+    | succ t ih =>
+      change
+        PolyKernel.stateAt { State := ℕ, step := fun n _ => n + 1, percept := per } ag 0 t + 1 =
+        t + 1
+      rw [ih]
+  have hEvenMem : ∀ (per : ℕ → PolyPercept piface) (t : ℕ),
+      PolyKernel.memoryAt { State := ℕ, step := fun n _ => n + 1, percept := per }
+        evenLearner 0 t = (t, if 2 < t then isHit (per 2) else false) := by
+    intro per t
+    induction t with
+    | zero => rfl
+    | succ t ih =>
+      change (evenLearner.act
+        (PolyKernel.memoryAt { State := ℕ, step := fun n _ => n + 1, percept := per }
+          evenLearner 0 t)
+        (per (PolyKernel.stateAt { State := ℕ, step := fun n _ => n + 1, percept := per }
+          evenLearner 0 t))).2 = _
+      rw [ih, hNatState per evenLearner t]
+      refine Prod.ext rfl ?_
+      dsimp only [evenLearner]
+      by_cases ht2 : t = 2
+      · subst ht2; rfl
+      · by_cases hGt : 2 < t
+        · have hGt' : 2 < t + 1 := by omega
+          simp only [ht2, hGt, hGt', ↓reduceIte]
+        · have hNotGt' : ¬ 2 < t + 1 := by omega
+          simp only [ht2, hGt, hNotGt', ↓reduceIte]
+  have hOddMem : ∀ (per : ℕ → PolyPercept piface) (t : ℕ),
+      PolyKernel.memoryAt { State := ℕ, step := fun n _ => n + 1, percept := per }
+        oddLearner 0 t = (t, if 3 < t then isHit (per 3) else false) := by
+    intro per t
+    induction t with
+    | zero => rfl
+    | succ t ih =>
+      change (oddLearner.act
+        (PolyKernel.memoryAt { State := ℕ, step := fun n _ => n + 1, percept := per }
+          oddLearner 0 t)
+        (per (PolyKernel.stateAt { State := ℕ, step := fun n _ => n + 1, percept := per }
+          oddLearner 0 t))).2 = _
+      rw [ih, hNatState per oddLearner t]
+      refine Prod.ext rfl ?_
+      dsimp only [oddLearner]
+      by_cases ht3 : t = 3
+      · subst ht3; rfl
+      · by_cases hGt : 3 < t
+        · have hGt' : 3 < t + 1 := by omega
+          simp only [ht3, hGt, hGt', ↓reduceIte]
+        · have hNotGt' : ¬ 3 < t + 1 := by omega
+          simp only [ht3, hGt, hNotGt', ↓reduceIte]
+  have hEvenActGe4 : ∀ (per : ℕ → PolyPercept piface) (t : ℕ), 4 ≤ t →
+      (per t).available = ActionMask.all piface.maxActions →
+      (evenLearner.act
+        (PolyKernel.memoryAt { State := ℕ, step := fun n _ => n + 1, percept := per }
+          evenLearner 0 t) (per t)).1 = polyBitAct two (isHit (per 2)) := by
+    intro per t ht hAv
+    rw [hEvenMem per t]
+    have hGt2 : 2 < t := by omega
+    dsimp only [evenLearner]
+    simp only [ht, hGt2, ↓reduceIte]
+    rw [hAv, safePolyAct_all]
+  have hOddActGe4 : ∀ (per : ℕ → PolyPercept piface) (t : ℕ), 4 ≤ t →
+      (per t).available = ActionMask.all piface.maxActions →
+      (oddLearner.act
+        (PolyKernel.memoryAt { State := ℕ, step := fun n _ => n + 1, percept := per }
+          oddLearner 0 t) (per t)).1 = polyBitAct two (isHit (per 3)) := by
+    intro per t ht hAv
+    rw [hOddMem per t]
+    have hGt3 : 3 < t := by omega
+    dsimp only [oddLearner]
+    simp only [ht, hGt3, ↓reduceIte]
+    rw [hAv, safePolyAct_all]
+  have hRouterLoop : ∀ (per : ℕ → PolyPercept piface)
+      (comb : ℕ → PolyPercept piface → ((j : Fin 2) → PolyAction piface) → PolyAction piface)
+      (combLeg : ∀ s p acts, PolyAction.Legal p.available (comb s p acts)) (t : ℕ),
+      PolyKernel.loop { State := ℕ, step := fun n _ => n + 1, percept := per }
+        (uncoupledConstituentRouterPolyK (fun j => constituents.agent (member2 j))
+          (fun _ => PolyAction piface) (fun _ a => a) (fun _ _ => true) comb combLeg) 0 t =
+        (t, (t, fun j : Fin 2 =>
+          PolyKernel.memoryAt { State := ℕ, step := fun n _ => n + 1, percept := per }
+            (constituents.agent (member2 j)) 0 t)) := by
+    intro per comb combLeg t
+    induction t with
+    | zero => rfl
+    | succ t ih =>
+      change PolyKernel.interact { State := ℕ, step := fun n _ => n + 1, percept := per } _
+        (PolyKernel.loop { State := ℕ, step := fun n _ => n + 1, percept := per } _ 0 t) = _
+      rw [ih]
+      refine Prod.ext rfl (Prod.ext rfl (funext fun j => ?_))
+      change ((constituents.agent (member2 j)).act
+          (PolyKernel.memoryAt { State := ℕ, step := fun n _ => n + 1, percept := per }
+            (constituents.agent (member2 j)) 0 t) (per t)).2 =
+        ((constituents.agent (member2 j)).act
+          (PolyKernel.memoryAt { State := ℕ, step := fun n _ => n + 1, percept := per }
+            (constituents.agent (member2 j)) 0 t)
+          (per (PolyKernel.stateAt { State := ℕ, step := fun n _ => n + 1, percept := per }
+            (constituents.agent (member2 j)) 0 t))).2
+      rw [hNatState per (constituents.agent (member2 j)) t]
   have hClockedRouterLoop : ∀ (ab : Bool × Bool) (t : ℕ),
       PolyKernel.loop (clockedWorld ab) clockedRouter 0 t =
         (t, (t, fun j : Fin 2 =>
@@ -3869,7 +3977,7 @@ theorem polyUncoupledRouter_clocked_and_perceptMux_refuted {piface : PolyInterfa
       PolyKernel.perceptAt]
     rw [hRLoop, hWSt]
     refine Prod.ext rfl ?_
-    change safeAct (clockedPercept ab t).available
+    change safePolyAct (clockedPercept ab t).available
       (if t % 2 = 0 then
           (evenLearner.act (PolyKernel.loop (clockedWorld ab) clockedWiring 0 t).2.2.1
             (clockedPercept ab t)).1
@@ -3882,7 +3990,7 @@ theorem polyUncoupledRouter_clocked_and_perceptMux_refuted {piface : PolyInterfa
       else
         (evenLearner.act (PolyKernel.loop (clockedWorld ab) clockedWiring 0 t).2.2.1
           (clockedPercept ab t)).1)
-    rw [hClockedAvail ab t, hSafeAll, hWTog]
+    rw [hClockedAvail ab t, safePolyAct_all, hWTog]
     by_cases hEven : t % 2 = 0
     · simp [hEven]
     · have hOdd : t % 2 = 1 := by omega
@@ -3890,38 +3998,13 @@ theorem polyUncoupledRouter_clocked_and_perceptMux_refuted {piface : PolyInterfa
   have hBitNe : polyBitAct two false ≠ polyBitAct two true := by
     intro hEq
     have hVal := congrArg Fin.val hEq
-    simp [polyBitAct] at hVal
+    simp only [polyBitAct, Bool.false_eq_true, ↓reduceIte] at hVal
+    exact Nat.zero_ne_one hVal
   have hClockedMeets : PolyDeterministicMeets clockedTask ⟨fun _ : Unit => clockedRouter⟩ := by
-    intro _ ab
-    rcases ab with ⟨a, b⟩
-    have hLoop : ∀ t, PolyKernel.loop (clockedWorld (a, b)) clockedRouter 0 t =
-        (t, (t, fun j : Fin 2 =>
-          PolyKernel.memoryAt (clockedWorld (a, b)) (constituents.agent (member2 j)) 0 t)) := by
-      intro t
-      induction t with
-      | zero => rfl
-      | succ t ih =>
-        have hSt : ∀ (ag : PolyAgent piface) (n : ℕ),
-            PolyKernel.stateAt (clockedWorld (a, b)) ag 0 n = n := by
-          intro ag n
-          induction n with
-          | zero => rfl
-          | succ n ihn =>
-            change PolyKernel.stateAt (clockedWorld (a, b)) ag 0 n + 1 = n + 1
-            rw [ihn]
-        change PolyKernel.interact (clockedWorld (a, b)) clockedRouter
-            (PolyKernel.loop (clockedWorld (a, b)) clockedRouter 0 t) = _
-        rw [ih]
-        refine Prod.ext rfl (Prod.ext rfl (funext fun j => ?_))
-        change ((constituents.agent (member2 j)).act
-            (PolyKernel.memoryAt (clockedWorld (a, b)) (constituents.agent (member2 j)) 0 t)
-            (clockedPercept (a, b) t)).2 =
-          ((constituents.agent (member2 j)).act
-            (PolyKernel.memoryAt (clockedWorld (a, b)) (constituents.agent (member2 j)) 0 t)
-            (clockedPercept (a, b)
-              (PolyKernel.stateAt (clockedWorld (a, b))
-                (constituents.agent (member2 j)) 0 t))).2
-        rw [hSt (constituents.agent (member2 j)) t]
+    rintro _ ⟨a, b⟩
+    have hLoop := hRouterLoop (clockedPercept (a, b))
+      (fun step p acts => safePolyAct p.available (if step % 2 = 0 then acts 0 else acts 1))
+      (fun _ p _ => safePolyAct_legal p.available _)
     dsimp only [clockedTask, polyTraceOf, PolyKernel.actionAt, PolyKernel.memoryAt,
       PolyKernel.perceptAt, PolyKernel.stateAt]
     constructor
@@ -3930,52 +4013,32 @@ theorem polyUncoupledRouter_clocked_and_perceptMux_refuted {piface : PolyInterfa
             (PolyKernel.loop (clockedWorld (a, b)) clockedRouter 0 4).1)).1 =
         polyBitAct two a
       rw [hLoop 4]
-      cases a <;>
-        simp [clockedRouter, uncoupledConstituentRouterPolyK, constituents, member2, evenLearner,
-          PolyKernel.memoryAt, PolyKernel.loop, PolyKernel.interact, clockedWorld, clockedPercept,
-          quietAll, hSafeAll, quietFalse, hitTrue]
+      dsimp only [clockedRouter, uncoupledConstituentRouterPolyK]
+      rw [hClockedAvail (a, b) 4, safePolyAct_all, ite_eq_left (by decide : 4 % 2 = 0)]
+      change (evenLearner.act (PolyKernel.memoryAt (clockedWorld (a, b)) evenLearner 0 4)
+        (clockedPercept (a, b) 4)).1 = polyBitAct two a
+      rw [hEvenActGe4 (clockedPercept (a, b)) 4 le_rfl (hClockedAvail (a, b) 4)]
+      change polyBitAct two (isHit (if a then hit else quiet)) = polyBitAct two a
+      rw [hIsHitCond a]
     · change (clockedRouter.act (PolyKernel.loop (clockedWorld (a, b)) clockedRouter 0 5).2
           (clockedPercept (a, b)
             (PolyKernel.loop (clockedWorld (a, b)) clockedRouter 0 5).1)).1 =
         polyBitAct two b
       rw [hLoop 5]
-      cases b <;>
-        simp [clockedRouter, uncoupledConstituentRouterPolyK, constituents, member2, oddLearner,
-          PolyKernel.memoryAt, PolyKernel.loop, PolyKernel.interact, clockedWorld, clockedPercept,
-          quietAll, hSafeAll, quietFalse, hitTrue]
+      dsimp only [clockedRouter, uncoupledConstituentRouterPolyK]
+      rw [hClockedAvail (a, b) 5, safePolyAct_all, ite_eq_right (by decide : 5 % 2 ≠ 0)]
+      change (oddLearner.act (PolyKernel.memoryAt (clockedWorld (a, b)) oddLearner 0 5)
+        (clockedPercept (a, b) 5)).1 = polyBitAct two b
+      rw [hOddActGe4 (clockedPercept (a, b)) 5 (by decide) (hClockedAvail (a, b) 5)]
+      change polyBitAct two (isHit (if b then hit else quiet)) = polyBitAct two b
+      rw [hIsHitCond b]
   have hWiringMeets : PolyDeterministicMeets clockedTask ⟨fun _ : Unit => clockedWiring⟩ :=
     fun _ ab => hClockedTraceEq ab ▸ hClockedMeets () ab
   have hMuxMeets : PolyDeterministicMeets muxTask ⟨fun _ : Unit => perceptMux⟩ := by
-    intro _ ab
-    rcases ab with ⟨a, b⟩
-    have hLoop : ∀ t, PolyKernel.loop (muxWorld (a, b)) perceptMux 0 t =
-        (t, (t, fun j : Fin 2 =>
-          PolyKernel.memoryAt (muxWorld (a, b)) (constituents.agent (member2 j)) 0 t)) := by
-      intro t
-      induction t with
-      | zero => rfl
-      | succ t ih =>
-        have hSt : ∀ (ag : PolyAgent piface) (n : ℕ),
-            PolyKernel.stateAt (muxWorld (a, b)) ag 0 n = n := by
-          intro ag n
-          induction n with
-          | zero => rfl
-          | succ n ihn =>
-            change PolyKernel.stateAt (muxWorld (a, b)) ag 0 n + 1 = n + 1
-            rw [ihn]
-        change PolyKernel.interact (muxWorld (a, b)) perceptMux
-            (PolyKernel.loop (muxWorld (a, b)) perceptMux 0 t) = _
-        rw [ih]
-        refine Prod.ext rfl (Prod.ext rfl (funext fun j => ?_))
-        change ((constituents.agent (member2 j)).act
-            (PolyKernel.memoryAt (muxWorld (a, b)) (constituents.agent (member2 j)) 0 t)
-            (muxPercept (a, b) t)).2 =
-          ((constituents.agent (member2 j)).act
-            (PolyKernel.memoryAt (muxWorld (a, b)) (constituents.agent (member2 j)) 0 t)
-            (muxPercept (a, b)
-              (PolyKernel.stateAt (muxWorld (a, b))
-                (constituents.agent (member2 j)) 0 t))).2
-        rw [hSt (constituents.agent (member2 j)) t]
+    rintro _ ⟨a, b⟩
+    have hLoop := hRouterLoop (muxPercept (a, b))
+      (fun _ p acts => safePolyAct p.available (if isHit p then acts 1 else acts 0))
+      (fun _ p _ => safePolyAct_legal p.available _)
     dsimp only [muxTask, polyTraceOf, PolyKernel.actionAt, PolyKernel.memoryAt,
       PolyKernel.perceptAt, PolyKernel.stateAt]
     constructor
@@ -3984,169 +4047,124 @@ theorem polyUncoupledRouter_clocked_and_perceptMux_refuted {piface : PolyInterfa
             (PolyKernel.loop (muxWorld (a, b)) perceptMux 0 4).1)).1 =
         polyBitAct two a
       rw [hLoop 4]
-      cases a <;>
-        simp [perceptMux, uncoupledConstituentRouterPolyK, constituents, member2, evenLearner,
-          PolyKernel.memoryAt, PolyKernel.loop, PolyKernel.interact, muxWorld, muxPercept,
-          quietAll, hSafeAll, quietFalse, hitTrue]
+      dsimp only [perceptMux, uncoupledConstituentRouterPolyK]
+      rw [hMuxAvail (a, b) 4, safePolyAct_all]
+      have hIs4 : isHit (muxPercept (a, b) 4) = false := quietFalse
+      rw [ite_eq_right (Bool.eq_false_iff.mp hIs4)]
+      change (evenLearner.act (PolyKernel.memoryAt (muxWorld (a, b)) evenLearner 0 4)
+        (muxPercept (a, b) 4)).1 = polyBitAct two a
+      rw [hEvenActGe4 (muxPercept (a, b)) 4 le_rfl (hMuxAvail (a, b) 4)]
+      change polyBitAct two (isHit (if a then hit else quiet)) = polyBitAct two a
+      rw [hIsHitCond a]
     · change (perceptMux.act (PolyKernel.loop (muxWorld (a, b)) perceptMux 0 5).2
           (muxPercept (a, b)
             (PolyKernel.loop (muxWorld (a, b)) perceptMux 0 5).1)).1 =
         polyBitAct two b
       rw [hLoop 5]
-      cases b <;>
-        simp [perceptMux, uncoupledConstituentRouterPolyK, constituents, member2, oddLearner,
-          PolyKernel.memoryAt, PolyKernel.loop, PolyKernel.interact, muxWorld, muxPercept,
-          hitAll, hSafeAll, quietFalse, hitTrue]
+      dsimp only [perceptMux, uncoupledConstituentRouterPolyK]
+      rw [hMuxAvail (a, b) 5, safePolyAct_all]
+      have hIs5 : isHit (muxPercept (a, b) 5) = true := hitTrue
+      rw [ite_eq_left hIs5]
+      change (oddLearner.act (PolyKernel.memoryAt (muxWorld (a, b)) oddLearner 0 5)
+        (muxPercept (a, b) 5)).1 = polyBitAct two b
+      rw [hOddActGe4 (muxPercept (a, b)) 5 (by decide) (hMuxAvail (a, b) 5)]
+      change polyBitAct two (isHit (if b then hit else quiet)) = polyBitAct two b
+      rw [hIsHitCond b]
+  have hNonDecompOfPer : ∀ (per : ℕ → PolyPercept piface)
+      (hAv4 : (per 4).available = ActionMask.all piface.maxActions)
+      (hAv5 : (per 5).available = ActionMask.all piface.maxActions)
+      (hP2 : isHit (per 2) = true) (hP3 : isHit (per 3) = false) (c : Bool),
+      ¬ ((polyTraceOf { State := ℕ, step := fun t _ => t + 1, percept := per }
+          (constituents.agent c) 0 4).2 = polyBitAct two true ∧
+        (polyTraceOf { State := ℕ, step := fun t _ => t + 1, percept := per }
+          (constituents.agent c) 0 5).2 = polyBitAct two false) := by
+    intro per hAv4 hAv5 hP2 hP3 c ⟨h4, h5⟩
+    cases c
+    · change (evenLearner.act
+          (PolyKernel.memoryAt { State := ℕ, step := fun n _ => n + 1, percept := per }
+            evenLearner 0 5)
+          (per (PolyKernel.stateAt { State := ℕ, step := fun n _ => n + 1, percept := per }
+            evenLearner 0 5))).1 = polyBitAct two false at h5
+      rw [hNatState per evenLearner 5, hEvenActGe4 per 5 (by decide) hAv5, hP2] at h5
+      exact hBitNe h5.symm
+    · change (oddLearner.act
+          (PolyKernel.memoryAt { State := ℕ, step := fun n _ => n + 1, percept := per }
+            oddLearner 0 4)
+          (per (PolyKernel.stateAt { State := ℕ, step := fun n _ => n + 1, percept := per }
+            oddLearner 0 4))).1 = polyBitAct two true at h4
+      rw [hNatState per oddLearner 4, hOddActGe4 per 4 le_rfl hAv4, hP3] at h4
+      exact hBitNe h4
   have hClockedNonDecomp : PolyNonDecomposableOver clockedTask constituents := by
-    rintro ⟨cover, hCover⟩
-    have hTF := hCover (true, false)
-    cases hC : cover (true, false)
-    · rw [hC] at hTF
-      have h5 : (polyTraceOf (clockedWorld (true, false)) evenLearner 0 5).2 =
-          polyBitAct two false := hTF.2
-      have hVal : (polyTraceOf (clockedWorld (true, false)) evenLearner 0 5).2 =
-          polyBitAct two true := by
-        simp [polyTraceOf, PolyKernel.actionAt, PolyKernel.memoryAt, PolyKernel.perceptAt,
-          PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact, clockedWorld, clockedPercept,
-          evenLearner, quietAll, hSafeAll, hitTrue]
-      exact hBitNe (h5.symm.trans hVal)
-    · rw [hC] at hTF
-      have h4 : (polyTraceOf (clockedWorld (true, false)) oddLearner 0 4).2 =
-          polyBitAct two true := hTF.1
-      have hVal : (polyTraceOf (clockedWorld (true, false)) oddLearner 0 4).2 =
-          polyBitAct two false := by
-        simp [polyTraceOf, PolyKernel.actionAt, PolyKernel.memoryAt, PolyKernel.perceptAt,
-          PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact, clockedWorld, clockedPercept,
-          oddLearner, quietAll, hSafeAll, quietFalse]
-      exact hBitNe (hVal.symm.trans h4)
+    rintro ⟨cover, hCov⟩
+    exact hNonDecompOfPer (clockedPercept (true, false))
+      (hClockedAvail (true, false) 4) (hClockedAvail (true, false) 5)
+      hitTrue quietFalse (cover (true, false)) (hCov (true, false))
   have hMuxNonDecomp : PolyNonDecomposableOver muxTask constituents := by
-    rintro ⟨cover, hCover⟩
-    have hTF := hCover (true, false)
-    cases hC : cover (true, false)
-    · rw [hC] at hTF
-      have h5 : (polyTraceOf (muxWorld (true, false)) evenLearner 0 5).2 =
-          polyBitAct two false := hTF.2
-      have hVal : (polyTraceOf (muxWorld (true, false)) evenLearner 0 5).2 =
-          polyBitAct two true := by
-        simp [polyTraceOf, PolyKernel.actionAt, PolyKernel.memoryAt, PolyKernel.perceptAt,
-          PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact, muxWorld, muxPercept,
-          evenLearner, hitAll, hSafeAll, hitTrue]
-      exact hBitNe (h5.symm.trans hVal)
-    · rw [hC] at hTF
-      have h4 : (polyTraceOf (muxWorld (true, false)) oddLearner 0 4).2 =
-          polyBitAct two true := hTF.1
-      have hVal : (polyTraceOf (muxWorld (true, false)) oddLearner 0 4).2 =
-          polyBitAct two false := by
-        simp [polyTraceOf, PolyKernel.actionAt, PolyKernel.memoryAt, PolyKernel.perceptAt,
-          PolyKernel.stateAt, PolyKernel.loop, PolyKernel.interact, muxWorld, muxPercept,
-          oddLearner, quietAll, hSafeAll, quietFalse]
-      exact hBitNe (hVal.symm.trans h4)
+    rintro ⟨cover, hCov⟩
+    exact hNonDecompOfPer (muxPercept (true, false))
+      (hMuxAvail (true, false) 4) (hMuxAvail (true, false) 5)
+      hitTrue quietFalse (cover (true, false)) (hCov (true, false))
+  have hParFailOfPer : ∀ (per : ℕ → PolyPercept piface)
+      (hAv4 : (per 4).available = ActionMask.all piface.maxActions)
+      (hAv5 : (per 5).available = ActionMask.all piface.maxActions)
+      (r : PolyAgent piface), IsPolyConstituentParallelProduct constituents r →
+      ¬ ((polyTraceOf { State := ℕ, step := fun t _ => t + 1, percept := per } r 0 4).2 =
+          polyBitAct two true ∧
+        (polyTraceOf { State := ℕ, step := fun t _ => t + 1, percept := per } r 0 5).2 =
+          polyBitAct two false) := by
+    rintro per hAv4 hAv5 _ ⟨k, member, ActChan, actProj, combine, combineLegal, rfl⟩ ⟨h4, h5⟩
+    have hLoop4 := polyNatStepWorld_parallelProduct_loop per
+      (fun j => constituents.agent (member j)) ActChan actProj combine combineLegal 4
+    have hLoop5 := polyNatStepWorld_parallelProduct_loop per
+      (fun j => constituents.agent (member j)) ActChan actProj combine combineLegal 5
+    have hEqAct :
+        PolyKernel.actionAt { State := ℕ, step := fun t _ => t + 1, percept := per }
+          (parallelProductPolyAgentK (fun j => constituents.agent (member j))
+            ActChan actProj combine combineLegal) 0 4 =
+        PolyKernel.actionAt { State := ℕ, step := fun t _ => t + 1, percept := per }
+          (parallelProductPolyAgentK (fun j => constituents.agent (member j))
+            ActChan actProj combine combineLegal) 0 5 := by
+      dsimp only [PolyKernel.actionAt, PolyKernel.memoryAt, PolyKernel.perceptAt,
+        PolyKernel.stateAt]
+      rw [hLoop4, hLoop5]
+      dsimp only [parallelProductPolyAgentK]
+      rw [hAv4, hAv5]
+      congr 1
+      funext j
+      cases member j
+      · change actProj j (evenLearner.act
+            (PolyKernel.memoryAt { State := ℕ, step := fun n _ => n + 1, percept := per }
+              evenLearner 0 4) (per 4)).1 =
+          actProj j (evenLearner.act
+            (PolyKernel.memoryAt { State := ℕ, step := fun n _ => n + 1, percept := per }
+              evenLearner 0 5) (per 5)).1
+        rw [hEvenActGe4 per 4 le_rfl hAv4, hEvenActGe4 per 5 (by decide) hAv5]
+      · change actProj j (oddLearner.act
+            (PolyKernel.memoryAt { State := ℕ, step := fun n _ => n + 1, percept := per }
+              oddLearner 0 4) (per 4)).1 =
+          actProj j (oddLearner.act
+            (PolyKernel.memoryAt { State := ℕ, step := fun n _ => n + 1, percept := per }
+              oddLearner 0 5) (per 5)).1
+        rw [hOddActGe4 per 4 le_rfl hAv4, hOddActGe4 per 5 (by decide) hAv5]
+    exact hBitNe (h5.symm.trans (hEqAct.symm.trans h4))
   have hClockedParFail :
       ∀ r, IsPolyConstituentParallelProduct constituents r →
-        PolyDeterministicFails clockedTask r := by
-    rintro _ ⟨k, member, ActChan, actProj, combine, combineLegal, rfl⟩
-    refine ⟨(true, false), fun hMet => ?_⟩
-    have h4 := hMet.1
-    have h5 := hMet.2
-    have hLoop4 := polyNatStepWorld_parallelProduct_loop (clockedPercept (true, false))
-      (fun j => constituents.agent (member j)) ActChan actProj combine combineLegal 4
-    have hLoop5 := polyNatStepWorld_parallelProduct_loop (clockedPercept (true, false))
-      (fun j => constituents.agent (member j)) ActChan actProj combine combineLegal 5
-    have hEqAct :
-        PolyKernel.actionAt (clockedWorld (true, false))
-          (parallelProductPolyAgentK (fun j => constituents.agent (member j))
-            ActChan actProj combine combineLegal) 0 4 =
-        PolyKernel.actionAt (clockedWorld (true, false))
-          (parallelProductPolyAgentK (fun j => constituents.agent (member j))
-            ActChan actProj combine combineLegal) 0 5 := by
-      dsimp only [PolyKernel.actionAt, PolyKernel.memoryAt, PolyKernel.perceptAt,
-        PolyKernel.stateAt]
-      change ((parallelProductPolyAgentK (fun j => constituents.agent (member j))
-          ActChan actProj combine combineLegal).act
-          (PolyKernel.loop (clockedWorld (true, false))
-            (parallelProductPolyAgentK (fun j => constituents.agent (member j))
-              ActChan actProj combine combineLegal) 0 4).2
-          (clockedPercept (true, false)
-            (PolyKernel.loop (clockedWorld (true, false))
-              (parallelProductPolyAgentK (fun j => constituents.agent (member j))
-                ActChan actProj combine combineLegal) 0 4).1)).1 =
-        ((parallelProductPolyAgentK (fun j => constituents.agent (member j))
-          ActChan actProj combine combineLegal).act
-          (PolyKernel.loop (clockedWorld (true, false))
-            (parallelProductPolyAgentK (fun j => constituents.agent (member j))
-              ActChan actProj combine combineLegal) 0 5).2
-          (clockedPercept (true, false)
-            (PolyKernel.loop (clockedWorld (true, false))
-              (parallelProductPolyAgentK (fun j => constituents.agent (member j))
-                ActChan actProj combine combineLegal) 0 5).1)).1
-      rw [hLoop4, hLoop5]
-      dsimp only [parallelProductPolyAgentK]
-      rw [hClockedAvail (true, false) 4, hClockedAvail (true, false) 5]
-      congr 1
-      funext j
-      cases member j
-      · simp [constituents, evenLearner, PolyKernel.memoryAt, PolyKernel.loop,
-          PolyKernel.interact, clockedPercept, quietAll, hSafeAll, hitTrue]
-      · simp [constituents, oddLearner, PolyKernel.memoryAt, PolyKernel.loop,
-          PolyKernel.interact, clockedPercept, quietAll, hSafeAll, quietFalse]
-    exact hBitNe (h5.symm.trans (hEqAct.symm.trans h4))
+        PolyDeterministicFails clockedTask r := fun r hR =>
+    ⟨(true, false), hParFailOfPer (clockedPercept (true, false))
+      (hClockedAvail (true, false) 4) (hClockedAvail (true, false) 5) r hR⟩
   have hMuxParFail :
       ∀ r, IsPolyConstituentParallelProduct constituents r →
-        PolyDeterministicFails muxTask r := by
-    rintro _ ⟨k, member, ActChan, actProj, combine, combineLegal, rfl⟩
-    refine ⟨(true, false), fun hMet => ?_⟩
-    have h4 := hMet.1
-    have h5 := hMet.2
-    have hLoop4 := polyNatStepWorld_parallelProduct_loop (muxPercept (true, false))
-      (fun j => constituents.agent (member j)) ActChan actProj combine combineLegal 4
-    have hLoop5 := polyNatStepWorld_parallelProduct_loop (muxPercept (true, false))
-      (fun j => constituents.agent (member j)) ActChan actProj combine combineLegal 5
-    have hEqAct :
-        PolyKernel.actionAt (muxWorld (true, false))
-          (parallelProductPolyAgentK (fun j => constituents.agent (member j))
-            ActChan actProj combine combineLegal) 0 4 =
-        PolyKernel.actionAt (muxWorld (true, false))
-          (parallelProductPolyAgentK (fun j => constituents.agent (member j))
-            ActChan actProj combine combineLegal) 0 5 := by
-      dsimp only [PolyKernel.actionAt, PolyKernel.memoryAt, PolyKernel.perceptAt,
-        PolyKernel.stateAt]
-      change ((parallelProductPolyAgentK (fun j => constituents.agent (member j))
-          ActChan actProj combine combineLegal).act
-          (PolyKernel.loop (muxWorld (true, false))
-            (parallelProductPolyAgentK (fun j => constituents.agent (member j))
-              ActChan actProj combine combineLegal) 0 4).2
-          (muxPercept (true, false)
-            (PolyKernel.loop (muxWorld (true, false))
-              (parallelProductPolyAgentK (fun j => constituents.agent (member j))
-                ActChan actProj combine combineLegal) 0 4).1)).1 =
-        ((parallelProductPolyAgentK (fun j => constituents.agent (member j))
-          ActChan actProj combine combineLegal).act
-          (PolyKernel.loop (muxWorld (true, false))
-            (parallelProductPolyAgentK (fun j => constituents.agent (member j))
-              ActChan actProj combine combineLegal) 0 5).2
-          (muxPercept (true, false)
-            (PolyKernel.loop (muxWorld (true, false))
-              (parallelProductPolyAgentK (fun j => constituents.agent (member j))
-                ActChan actProj combine combineLegal) 0 5).1)).1
-      rw [hLoop4, hLoop5]
-      dsimp only [parallelProductPolyAgentK]
-      rw [hMuxAvail (true, false) 4, hMuxAvail (true, false) 5]
-      congr 1
-      funext j
-      cases member j
-      · simp [constituents, evenLearner, PolyKernel.memoryAt, PolyKernel.loop,
-          PolyKernel.interact, muxPercept, quietAll, hitAll, hSafeAll, hitTrue]
-      · simp [constituents, oddLearner, PolyKernel.memoryAt, PolyKernel.loop,
-          PolyKernel.interact, muxPercept, quietAll, hitAll, hSafeAll, quietFalse]
-    exact hBitNe (h5.symm.trans (hEqAct.symm.trans h4))
+        PolyDeterministicFails muxTask r := fun r hR =>
+    ⟨(true, false), hParFailOfPer (muxPercept (true, false))
+      (hMuxAvail (true, false) 4) (hMuxAvail (true, false) 5) r hR⟩
   have hClockedIsRouter : IsPolyConstituentUncoupledRouter constituents clockedRouter :=
     ⟨2, member2, fun _ => PolyAction piface, fun _ a => a, fun _ _ => true,
-      fun step p acts => safeAct p.available (if step % 2 = 0 then acts 0 else acts 1),
-      fun _ p _ => hSafeLegal p.available _, rfl⟩
+      fun step p acts => safePolyAct p.available (if step % 2 = 0 then acts 0 else acts 1),
+      fun _ p _ => safePolyAct_legal p.available _, rfl⟩
   have hMuxIsRouter : IsPolyConstituentUncoupledRouter constituents perceptMux :=
     ⟨2, member2, fun _ => PolyAction piface, fun _ a => a, fun _ _ => true,
-      fun _ p acts => safeAct p.available (if isHit p then acts 1 else acts 0),
-      fun _ p _ => hSafeLegal p.available _, rfl⟩
+      fun _ p acts => safePolyAct p.available (if isHit p then acts 1 else acts 0),
+      fun _ p _ => safePolyAct_legal p.available _, rfl⟩
   exact ⟨constituents, clockedTask, muxTask, clockedWiring, clockedRouter, perceptMux,
     (by decide : 2 ≤ 6), (by decide : 2 ≤ 6),
     hWiringMeets, hClockedMeets, hClockedIsRouter, hClockedTraceEq, hClockedNonDecomp,
@@ -4180,10 +4198,8 @@ private theorem inv_two_pow_polyPacTrapLen_le {δ : ℚ} (hPos : 0 < δ) :
   have hStep1 : (1 : ℚ) / ((2 ^ polyPacTrapLen δ : ℕ) : ℚ) ≤ (1 : ℚ) / (δ.den : ℚ) := by
     rw [div_le_div_iff₀ hPowPosQ hDenPosQ]
     simpa using hDenLeQ
-  calc (1 : ℚ) / ((2 ^ polyPacTrapLen δ : ℕ) : ℚ)
-      ≤ (1 : ℚ) / (δ.den : ℚ) := hStep1
-    _ ≤ (δ.num : ℚ) / (δ.den : ℚ) := div_le_div_of_nonneg_right hOneLeNum (le_of_lt hDenPosQ)
-    _ = δ := Rat.num_div_den δ
+  exact (hStep1.trans (div_le_div_of_nonneg_right hOneLeNum (le_of_lt hDenPosQ))).trans_eq
+    (Rat.num_div_den δ)
 
 private theorem polyTestBit_eq_iff_eq_mod_two_pow {k a b : ℕ} (ha : a < 2 ^ k) :
     (∀ j < k, a.testBit j = b.testBit j) ↔ a = b % 2 ^ k := by
@@ -4263,18 +4279,8 @@ private def polyPacTrapLearner {piface : PolyInterface} (two : 2 ≤ piface.maxA
       if m.1.val < k then polyBitAct two (seed.val.testBit m.1.val)
       else if m.1.val = k + 3 then polyBitAct two m.2
       else polyBitAct two false
-    let a : PolyAction piface :=
-      if p.available.allowed[chosen] = true then chosen else p.available.firstLegal
-    (a, (nextT, nextSeen))
-  legal m p := by
-    dsimp only
-    by_cases h :
-        p.available.allowed[
-          if m.1.val < k then polyBitAct two (seed.val.testBit m.1.val)
-          else if m.1.val = k + 3 then polyBitAct two m.2
-          else polyBitAct two false] = true
-    · simp [PolyAction.Legal, h]
-    · simpa [PolyAction.Legal, h] using p.available.firstLegal_allowed
+    (safePolyAct p.available chosen, (nextT, nextSeen))
+  legal _ p := safePolyAct_legal p.available _
 
 private theorem polyPacTrapLearner_mem {piface : PolyInterface}
     (two : 2 ≤ piface.maxActions.word.toNat) (quiet hit : PolyPercept piface)
@@ -4349,19 +4355,10 @@ private theorem polyPacTrapLearner_trapState {piface : PolyInterface}
           (polyPacTrapLearner two isHit k seed) (0, true) t)).1 = _
       rw [hMem]
       have hLtK : t < k := by omega
-      have hAll := ActionMask.all_legal (iface := piface) (polyBitAct two (seed.val.testBit t))
-      change (if (PolyKernel.perceptAt (polyPacTrapWorld two quiet hit idx)
-            (polyPacTrapLearner two isHit k seed) (0, true) t).available.allowed[
-            if t < k then polyBitAct two (seed.val.testBit t)
-            else if t = k + 3 then polyBitAct two _ else polyBitAct two false] = true
-          then (if t < k then polyBitAct two (seed.val.testBit t)
-            else if t = k + 3 then polyBitAct two _ else polyBitAct two false)
-          else (PolyKernel.perceptAt (polyPacTrapWorld two quiet hit idx)
-            (polyPacTrapLearner two isHit k seed) (0, true) t).available.firstLegal) =
-        polyBitAct two (seed.val.testBit t)
-      rw [hAvail]
-      simp only [hLtK, ↓reduceIte]
-      exact ite_eq_left hAll
+      generalize PolyKernel.perceptAt (polyPacTrapWorld two quiet hit idx)
+          (polyPacTrapLearner two isHit k seed) (0, true) t = p at hAvail ⊢
+      dsimp only [polyPacTrapLearner]
+      rw [hAvail, safePolyAct_all, ite_eq_left hLtK]
     change ((PolyKernel.stateAt (polyPacTrapWorld two quiet hit idx)
           (polyPacTrapLearner two isHit k seed) (0, true) t).2 &&
         decide (((PolyKernel.actionAt (polyPacTrapWorld two quiet hit idx)
@@ -4510,30 +4507,11 @@ theorem inhabited_polyPacHighProb_growingHorizon {piface : PolyInterface}
     rw [hMem]
     have hNotLt : ¬ polyPacTrapLen δ + 3 < polyPacTrapLen δ := by omega
     have hGt : polyPacTrapLen δ + 1 < polyPacTrapLen δ + 3 := by omega
-    have hAll := ActionMask.all_legal (iface := piface)
-      (polyBitAct two (decide (idx.1 = some (polyPacTrapLen δ + 1))))
-    change (if (PolyKernel.perceptAt (polyPacTrapWorld two quiet hit idx)
-          (polyPacTrapLearner two isHit (polyPacTrapLen δ) s) (0, true)
-          (polyPacTrapLen δ + 3)).available.allowed[
-          if polyPacTrapLen δ + 3 < polyPacTrapLen δ then
-            polyBitAct two (s.val.testBit (polyPacTrapLen δ + 3))
-          else if polyPacTrapLen δ + 3 = polyPacTrapLen δ + 3 then
-            polyBitAct two (if polyPacTrapLen δ + 1 < polyPacTrapLen δ + 3 then
-              decide (idx.1 = some (polyPacTrapLen δ + 1)) else false)
-          else polyBitAct two false] = true
-        then (if polyPacTrapLen δ + 3 < polyPacTrapLen δ then
-            polyBitAct two (s.val.testBit (polyPacTrapLen δ + 3))
-          else if polyPacTrapLen δ + 3 = polyPacTrapLen δ + 3 then
-            polyBitAct two (if polyPacTrapLen δ + 1 < polyPacTrapLen δ + 3 then
-              decide (idx.1 = some (polyPacTrapLen δ + 1)) else false)
-          else polyBitAct two false)
-        else (PolyKernel.perceptAt (polyPacTrapWorld two quiet hit idx)
-          (polyPacTrapLearner two isHit (polyPacTrapLen δ) s) (0, true)
-          (polyPacTrapLen δ + 3)).available.firstLegal) =
-      polyBitAct two (decide (idx.1 = some (polyPacTrapLen δ + 1)))
-    rw [hAvail]
-    simp only [hNotLt, hGt, ↓reduceIte]
-    exact ite_eq_left hAll
+    generalize PolyKernel.perceptAt (polyPacTrapWorld two quiet hit idx)
+        (polyPacTrapLearner two isHit (polyPacTrapLen δ) s) (0, true)
+        (polyPacTrapLen δ + 3) = p at hAvail ⊢
+    dsimp only [polyPacTrapLearner]
+    rw [hAvail, safePolyAct_all, ite_eq_right hNotLt, ite_eq_left rfl, ite_eq_left hGt]
   have hCandFailIff : ∀ (δ : ℚ) (idx : Option ℕ × ℕ) (s : Seed δ),
       ¬ Goal δ idx (polyTraceOf (polyPacTrapWorld two quiet hit idx)
           ((candidate δ).agent s) (0, true)) ↔
@@ -4688,28 +4666,10 @@ theorem inhabited_polyPacHighProb_growingHorizon {piface : PolyInterface}
               have h0 := hMet (none, 0)
               have h1 := hMet (some (polyPacTrapLen δ + 1), 0)
               have hOneLe : (1 : ℚ) ≤ δ + δ := by
-                calc (1 : ℚ) = rivalDist.failProb (fun _ => True) := rivalDist.failProb_univ.symm
-                  _ ≤ rivalDist.failProb (fun s =>
-                        ¬ Goal δ (none, 0)
-                            (polyTraceOf (polyPacTrapWorld two quiet hit (none, 0))
-                              (rival.agent s) (0, true)) ∨
-                        ¬ Goal δ (some (polyPacTrapLen δ + 1), 0)
-                            (polyTraceOf
-                              (polyPacTrapWorld two quiet hit (some (polyPacTrapLen δ + 1), 0))
-                              (rival.agent s) (0, true))) :=
-                      rivalDist.failProb_mono fun s hs _ =>
-                        hRivalFailsPair δ (rival.agent s) (hMix s hs)
-                  _ ≤ rivalDist.failProb (fun s =>
-                        ¬ Goal δ (none, 0)
-                            (polyTraceOf (polyPacTrapWorld two quiet hit (none, 0))
-                              (rival.agent s) (0, true))) +
-                      rivalDist.failProb (fun s =>
-                        ¬ Goal δ (some (polyPacTrapLen δ + 1), 0)
-                            (polyTraceOf
-                              (polyPacTrapWorld two quiet hit (some (polyPacTrapLen δ + 1), 0))
-                              (rival.agent s) (0, true))) :=
-                      rivalDist.failProb_union_le _ _
-                  _ ≤ δ + δ := add_le_add h0 h1
+                have hMono := rivalDist.failProb_mono fun s hs (_ : True) =>
+                  hRivalFailsPair δ (rival.agent s) (hMix s hs)
+                exact rivalDist.failProb_univ.symm.trans_le
+                  (hMono.trans ((rivalDist.failProb_union_le _ _).trans (add_le_add h0 h1)))
               have hSumLt : δ + δ < 1 := by
                 have hAdd := add_lt_add hLtHalf hLtHalf
                 have hHalfSum : (1 : ℚ) / 2 + (1 : ℚ) / 2 = 1 := add_halves (1 : ℚ)
@@ -4737,9 +4697,8 @@ theorem inhabited_polyPacHighProb_growingHorizon {piface : PolyInterface}
     have hDeltaLe : δ ≤ (1 : ℚ) / 4 := by
       rw [hDeltaEq, div_le_iff₀ hQPos]
       have h4Pos : (0 : ℚ) < 4 := by exact_mod_cast (by decide : (0 : ℕ) < 4)
-      calc (1 : ℚ) = ((1 : ℚ) / 4) * 4 := (div_mul_cancel₀ (1 : ℚ) (ne_of_gt h4Pos)).symm
-        _ ≤ ((1 : ℚ) / 4) * (q : ℚ) :=
-          mul_le_mul_of_nonneg_left hFourLeQ (le_of_lt quarter_bounds.1)
+      exact (div_mul_cancel₀ (1 : ℚ) (ne_of_gt h4Pos)).symm.trans_le
+        (mul_le_mul_of_nonneg_left hFourLeQ (le_of_lt quarter_bounds.1))
     refine ⟨δ, hDeltaPos, hDeltaLe, ?_⟩
     have hLog : Nat.log 2 q = N + 2 := Nat.log_pow (by decide : 1 < 2) (N + 2)
     change N ≤ Nat.log 2 q + 1 + 3
