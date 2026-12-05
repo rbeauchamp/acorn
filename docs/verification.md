@@ -566,8 +566,9 @@ daemon sends or accepts.
 
 Acorn's executable definitions and their state invariants live under `lean/Acorn/`,
 `packages/acorn-contracts-exec/AcornContracts/`,
-`packages/acorn-worlds/AcornWorlds/`, and
-`packages/acorn-primitives/AcornPrimitives/`.
+`packages/acorn-worlds/AcornWorlds/`,
+`packages/acorn-primitives/AcornPrimitives/`, and
+`packages/acorn-agent-v2/AcornAgentV2/`.
 AcornVerif (`lean/AcornVerif/` and
 `packages/acorn-contracts-verif/AcornContractsVerif/`) contains contracts
 importing those definitions and supporting mathematics with explicit
@@ -664,8 +665,8 @@ admits its child scripts before launching them. Before any shell or Lake consume
 `scripts/artifact-cache.sh`), `lean/ci-packages.pin`,
 `lean/no-comments.pin`, `.no-comments.json`, and `comment-ratchet.json`. On both cache-stamp hits and misses, it validates every tracked source under
 `lean/` (and any present allowlisted local workspace package under `packages/`:
-`acorn-contracts-exec`, `acorn-contracts-verif`, `acorn-worlds`, and
-`acorn-primitives`, failing closed on any unadmitted entry under `packages/`,
+`acorn-contracts-exec`, `acorn-contracts-verif`, `acorn-worlds`,
+`acorn-primitives`, and `acorn-agent-v2`, failing closed on any unadmitted entry under `packages/`,
 nested `.git`, missing tracked `lakefile.toml`, `lake-manifest.json`, or
 matching `lean-toolchain`, or shadowing `lakefile.lean` on `--for-regula`) on
 disk as a current non-symlink regular file beneath non-symlink directories,
@@ -691,7 +692,7 @@ and `lean/.lake/packages` admitted only as directory references in
 documentation), and `native-audit` queries Lake (`Bootstrap.lean query -J --no-build`)
 for `:transImports`, `:c`, and `:c.o.export` across the admitted root native
 modules, all non-deferred native modules of declared local executing workspace
-packages (`acorn-contracts-exec`, `acorn-worlds`, `acorn-primitives`, failing
+packages (`acorn-contracts-exec`, `acorn-worlds`, `acorn-primitives`, `acorn-agent-v2`, failing
 closed if any on-disk allowlisted local executing package is absent from
 `lean/lake-manifest.json`), and their transitive manifest-locked external native
 dependencies (verifying containment under `.`, locked checkouts in
@@ -750,7 +751,7 @@ locked manifest dependency entry even when an earlier dependency is absent, so
 missing provisioning cannot hide a later schema or filesystem refusal, and
 admits both locked `"git"` entries under `lean/.lake/packages` and allowlisted
 local workspace `"path"` entries (`acorn-contracts-exec`, `acorn-contracts-verif`,
-`acorn-worlds`, and `acorn-primitives`, validated by
+`acorn-worlds`, `acorn-primitives`, and `acorn-agent-v2`, validated by
 `AcornBootstrap.validateLocalWorkspacePath` to pin configFile to `lakefile.toml`,
 manifestFile to `lake-manifest.json`, `copy != true`, real repo-root containment
 under `packages/`, no nested `.git`, and no ambient `.lake/package-overrides.json`).
@@ -929,8 +930,8 @@ checkpointSync) in extraDepTargets, so provenanceJob runs before `NativeApp` or
 AcornViewer compiles and contributes its trace to `NativeApp.Build`. provenanceJob admits
 `lean/Acorn/Host/AuditPins.lean` as a Git-tracked regular file, collects tracked
 regular entries under `lean/` and under present local executing workspace
-packages (`packages/acorn-contracts-exec/`, `packages/acorn-worlds/`, and
-`packages/acorn-primitives/`) via nativeSources (every `.lean` and `.c` file,
+packages (`packages/acorn-contracts-exec/`, `packages/acorn-worlds/`,
+`packages/acorn-primitives/`, and `packages/acorn-agent-v2/`) via nativeSources (every `.lean` and `.c` file,
 including `lean/Acorn/Host/AuditPins.lean`, `lean/Acorn/Host/Viewer/Html.lean`,
 `lean/Acorn/Host/Viewer/ServerView.lean`, and `lean/os/checkpoint-sync.c`, plus
 `lean/lean-toolchain`, `lean/lake-manifest.json`, and each present local package's
@@ -1019,7 +1020,7 @@ the `AcornTools.AxiomPins` modules (`lean/AcornTools/AxiomPins/*.lean`), every
 non-deferred executable (excluding deferred AcornViewer and AcornMicroduck
 modules and executables, which build in `./scripts/verify-host-apps.sh`), and
 every executing-tier module of declared local workspace packages
-(`acorn-contracts-exec`, `acorn-worlds`, and `acorn-primitives`, skipping
+(`acorn-contracts-exec`, `acorn-worlds`, `acorn-primitives`, and `acorn-agent-v2`, skipping
 verification-tier packages such as `acorn-contracts-verif` and refusing module
 collisions with `lean/`). It builds these targets and
 their dependencies, with native objects (`:c.o.export`) where
@@ -1071,8 +1072,8 @@ When ordinary verification passed, `scripts/gate.sh` first verifies
 (`admit-no-comments`, timed and bounded separately under its 60-second deadline)
 of `.no-comments.json` and its configured ratchet path, the `lean/` workspace
 plus any allowlisted local workspace directories under `packages/`
-(`acorn-contracts-exec`, `acorn-contracts-verif`, `acorn-worlds`, and
-`acorn-primitives`, requiring `-f lakefile.toml`, `--offline`, and `--no-cache`
+(`acorn-contracts-exec`, `acorn-contracts-verif`, `acorn-worlds`,
+`acorn-primitives`, and `acorn-agent-v2`, requiring `-f lakefile.toml`, `--offline`, and `--no-cache`
 in their Lake flags, admitting their tracked `lakefile.toml`,
 `lake-manifest.json`, `lean-toolchain`, and `.lake` containment, and failing
 closed if an allowlisted package exists on disk under `packages/` while absent
@@ -1118,13 +1119,13 @@ time by `AcornBoundaryAudit.inspectArchiveNoComments` during
 `lean-boundary-audit proof-source`, and the 63 deferred host-app `lean/` files
 covered by the 14 closed exclude prefixes in `.no-comments.json`),
 `packages/acorn-contracts-exec/`, `packages/acorn-contracts-verif/`,
-`packages/acorn-worlds/`, and `packages/acorn-primitives/`, while hot
+`packages/acorn-worlds/`, `packages/acorn-primitives/`, and `packages/acorn-agent-v2/`, while hot
 `lean-boundary-audit` enforces zero comments at parse time across all 63
 deferred host-app files and `./scripts/verify-host-apps.sh` runs pinned
 `no-comments` across all active and host-app `lean/` files (excluding only
 `lean/AcornRung1Archive/`), `packages/acorn-contracts-exec/`,
-`packages/acorn-contracts-verif/`, `packages/acorn-worlds/`, and
-`packages/acorn-primitives/`, using the explicit `-f lakefile.lean` (for `lean/`)
+`packages/acorn-contracts-verif/`, `packages/acorn-worlds/`,
+`packages/acorn-primitives/`, and `packages/acorn-agent-v2/`, using the explicit `-f lakefile.lean` (for `lean/`)
 and `-f lakefile.toml` (for each local workspace package) configuration flags in
 `.no-comments.json`, against `comment-ratchet.json` for exact head sync, plus
 unconditional monotonic non-growth against the merge-base ratchet alongside
@@ -1356,7 +1357,7 @@ from that literal commit apart from exact-blob materialization of non-Lean,
 non-config, non-manifest tracked symlinks, and stage-0 tracked regular-file
 membership for its configuration and manifest files; and for allowlisted local
 workspace `"path"` packages under `packages/` — `acorn-contracts-exec`,
-`acorn-contracts-verif`, `acorn-worlds`, and `acorn-primitives` — verifying
+`acorn-contracts-verif`, `acorn-worlds`, `acorn-primitives`, and `acorn-agent-v2` — verifying
 real repo-root containment, `lakefile.toml`, `lake-manifest.json`, `copy != true`,
 absence of nested `.git`, mandatory stage-0 tracked regular-file inventory,
 mandatory Lean 4 `module` headers, and tracked-source backing for every built
@@ -1754,7 +1755,7 @@ all has no verdict of any check.
 The path-filtered [host-apps workflow](../.github/workflows/verify-host-apps.yml)
 runs on pull requests whose changed paths match its host-app, local-package
 (`packages/acorn-contracts-exec/**`, `packages/acorn-contracts-verif/**`,
-`packages/acorn-worlds/**`, and `packages/acorn-primitives/**`), tooling, or
+`packages/acorn-worlds/**`, `packages/acorn-primitives/**`, and `packages/acorn-agent-v2/**`), tooling, or
 CI-package filters (including `lean/ci-packages.pin` and
 `scripts/ci-packages.sh`) on `ubuntu-24.04` with read access to contents only,
 no secrets, no Actions cache, pinned actions/checkout with credentials disabled,
@@ -1955,9 +1956,9 @@ through `acorn-gates` (`lean/AcornTools/Gate.lean`, anchored in
   ```
 
   `AcornArtifactCache.CacheTarget.ofName?` admits only the closed target set
-  `"acorn"` (`lean/`, `lakefile.lean`) and the four allowlisted local workspace
+  `"acorn"` (`lean/`, `lakefile.lean`) and the five allowlisted local workspace
   packages under `packages/` (`acorn-contracts-exec`, `acorn-contracts-verif`,
-  `acorn-worlds`, and `acorn-primitives`, each using `lakefile.toml` and a
+  `acorn-worlds`, `acorn-primitives`, and `acorn-agent-v2`, each using `lakefile.toml` and a
   `lean-toolchain` matching `lean/lean-toolchain`). Before invoking Lake,
   `scripts/artifact-cache.sh` admits `scripts/tracked-files.sh` directly against
   Git and runs `scripts/tracked-files.sh` `admit-file` on
@@ -2052,7 +2053,7 @@ nested `.git`, regular `lakefile.toml`, and no shadowing `lakefile.lean`): on
 `lake exe lint standard-logical` from the pinned Regula checkout in
 `lean/.lake/packages`, verifying the exact full-verdict pass line against that
 package's `lean-toolchain`), and on any present `acorn-contracts-verif`,
-`acorn-worlds`, or `acorn-primitives` package it runs `lake build --wfail` and
+`acorn-worlds`, `acorn-primitives`, or `acorn-agent-v2` package it runs `lake build --wfail` and
 `lake lint` inside that package (with `REGULA_FULL`, `REGULA_PROOF`, shard, and
 receipt variables unset), verifying Regula's exact proof-verdict pass line on
 that package's real path. The `lean/` commands resolve dependencies through
@@ -2627,8 +2628,8 @@ proof/tooling isolation in compiled executing closures
 (`AcornArtifacts.execPackageImportAllowed`, blocking all eleven locked
 proof/tooling packages, `-verif`, \_verif, and Verif suffixes, and proof-only module
 prefixes), enforces bottom-up workspace package-tier imports, pure-tier
-capability lockdown (`acorn-contracts-exec`, `acorn-primitives`, and
-`acorn-candidate`), and fail-closed baseline-vs-candidate isolation across
+capability lockdown (`acorn-contracts-exec`, `acorn-primitives`,
+`acorn-agent-v2`, and `acorn-candidate`), and fail-closed baseline-vs-candidate isolation across
 packages (`AcornModuleInventory.WorkspacePackageTier`,
 `AcornBoundaryAudit.importAllowedFor`, and
 `AcornBoundaryAudit.capabilityAllowedFor`), enforces `acorn-primitives`
@@ -2732,7 +2733,7 @@ through `AcornTools.Artifacts`) refuses each
 declaration of a module of Acorn, AcornVerif, NativeApp, AcornDocument, Entry,
 declared local workspace packages under `packages/` (classified by
 `AcornTheoremCount.TheoremBucket` across *AcornContracts*, *AcornContractsVerif*,
-*AcornWorlds*, *AcornPrimitives*, and *AcornCandidate*),
+*AcornWorlds*, *AcornPrimitives*, *AcornCandidate*, and *AcornAgentV2*),
 or (in `ownership-audit host-apps`) AcornViewer and AcornMicroduck
 that carries a replacement attribute or an extern attribute, whatever reaches it
 and whatever is proved about it, except that same verified compiler-generated
