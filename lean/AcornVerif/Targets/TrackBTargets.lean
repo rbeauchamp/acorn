@@ -787,6 +787,23 @@ private def altConstAgent1 : PolyAgent perceivingPolyInterface where
   act _ percept := (chooseLegal percept.available ⟨1, by decide⟩, ())
   legal _ percept := chooseLegal_allowed percept.available _
 
+private theorem polyMeets_of_joint_id_delayed {I : PolyInterface}
+    (W : PolyWorld I) (A : PolyAgent I) (s0 : W.State) (pred : W.State → Prop) (target : Nat)
+    (h1 : pred (PolyKernel.stateAt
+      (permutePolyWorld (ActionPerm.id I.maxActions.word.toNat)
+        (relabelPolyWorld (PolyObsRelabel.id I) W)) A s0 4))
+    (h2 : ((ActionPerm.id I.maxActions.word.toNat).invFun
+      (PolyKernel.actionAt
+        (permutePolyWorld (ActionPerm.id I.maxActions.word.toNat)
+          (relabelPolyWorld (PolyObsRelabel.id I) W)) A s0 3)).val = target) :
+    pred (PolyKernel.stateAt W A s0 4) ∧
+      (PolyKernel.actionAt W A s0 3).val = target := by
+  have hL := (loop_permutePolyWorld_id (relabelPolyWorld (PolyObsRelabel.id I) W) A s0 4).trans
+    (loop_relabelPolyWorld_id W A s0 4)
+  have hA := (actionAt_permutePolyWorld_id (relabelPolyWorld (PolyObsRelabel.id I) W) A s0 3).trans
+    (actionAt_relabelPolyWorld_id W A s0 3)
+  exact ⟨(congrArg (fun p => pred p.1) hL).mp h1, (congrArg Fin.val hA).symm.trans h2⟩
+
 theorem trackB_compositional_perceiving_witness_inhabited :
     trackB_compositional_perceiving_witness := by
   let learner := polyCueMatchLearner perceivingTwo
@@ -844,26 +861,10 @@ theorem trackB_compositional_perceiving_witness_inhabited :
     have hId := polyCueMatchLearner_delayed_joint_solves secret queryIsFirst
       (ActionPerm.id perceivingPolyInterface.maxActions.word.toNat)
       (PolyObsRelabel.id perceivingPolyInterface)
-    have hL := (loop_permutePolyWorld_id
-      (relabelPolyWorld (PolyObsRelabel.id perceivingPolyInterface)
-        (polyDelayedCueMatchWorld perceivingHasTok perceivingTok0 perceivingTok1
-          secret queryIsFirst))
-      learner (0, false) 4).trans
-      (loop_relabelPolyWorld_id
-        (polyDelayedCueMatchWorld perceivingHasTok perceivingTok0 perceivingTok1
-          secret queryIsFirst)
-        learner (0, false) 4)
-    have hA := (actionAt_permutePolyWorld_id
-      (relabelPolyWorld (PolyObsRelabel.id perceivingPolyInterface)
-        (polyDelayedCueMatchWorld perceivingHasTok perceivingTok0 perceivingTok1
-          secret queryIsFirst))
-      learner (0, false) 3).trans
-      (actionAt_relabelPolyWorld_id
-        (polyDelayedCueMatchWorld perceivingHasTok perceivingTok0 perceivingTok1
-          secret queryIsFirst)
-        learner (0, false) 3)
-    exact ⟨(congrArg (fun p => p.1.2) hL).symm.trans hId.1,
-      (congrArg Fin.val hA).symm.trans hId.2⟩
+    exact polyMeets_of_joint_id_delayed
+      (polyDelayedCueMatchWorld perceivingHasTok perceivingTok0 perceivingTok1 secret queryIsFirst)
+      learner (0, false) (fun s => s.2 = true)
+      (if (if queryIsFirst then secret else !secret) then 1 else 0) hId.1 hId.2
   refine ⟨cand, ?_⟩
   exact
     { frame2 :=
@@ -950,11 +951,18 @@ theorem trackB_compositional_perceiving_witness_inhabited :
 
 theorem eighth_bounds :
     (0 : ℚ) < (1 : ℚ) / 8 ∧ (1 : ℚ) / 8 < (1 : ℚ) / 2 ∧ (1 : ℚ) / 8 < 1 := by
-  norm_num
+  have h8 : (0 : ℚ) < 8 := Nat.cast_pos.mpr (by decide : 0 < 8)
+  refine ⟨div_pos zero_lt_one h8,
+    one_div_lt_one_div_of_lt zero_lt_two (Nat.cast_lt.mpr (by decide : 2 < 8)),
+    (div_lt_one h8).mpr (Nat.cast_lt.mpr (by decide : 1 < 8))⟩
 
 private theorem four_eighths_eq_half :
     ((1 : ℚ) / 8 + (1 : ℚ) / 8) + ((1 : ℚ) / 8 + (1 : ℚ) / 8) = (1 : ℚ) / 2 := by
-  norm_num
+  have h8 : (8 : ℚ) ≠ 0 := (Nat.cast_pos (α := ℚ) |>.mpr (by decide : 0 < 8)).ne'
+  rw [← add_div, ← add_div, div_eq_div_iff h8 two_ne_zero]
+  have hNat : ((1 + 1 + (1 + 1)) * 2 : Nat) = 1 * 8 := rfl
+  simpa only [Nat.cast_add, Nat.cast_mul, Nat.cast_one, Nat.cast_ofNat] using
+    congrArg (Nat.cast (R := ℚ)) hNat
 
 def delayedCueMatchMet (idx : Bool × Bool)
     (tr : ℕ → (polyDelayedCueMatchClass.world idx).State × PolyAction perceivingPolyInterface) :
@@ -1154,7 +1162,9 @@ private theorem delayedCueMatch_rival_fails
 
 private theorem eighth_mul_bool_le (b : Bool) :
     (1 - (1 : ℚ) / 8) * 0 + (1 : ℚ) / 8 * (if b then (0 : ℚ) else 1) ≤ (1 : ℚ) / 8 := by
-  cases b <;> simp
+  cases b
+  · rw [mul_zero, zero_add, ite_eq_right Bool.false_ne_true, mul_one]
+  · rw [mul_zero, zero_add, ite_eq_left rfl, mul_zero]; exact eighth_bounds.1.le
 
 private theorem trackBExpectedLoss_joint :
     PolyJointRelabelExpectedRegretInvariant trackBDelayedLossSpec
@@ -1233,21 +1243,19 @@ private theorem trackBExpectedLoss_beatsMix {S : Type} (rivalDist : SeedDist S)
     have h1 := hNonneg (false, true)
     have h2 := hNonneg (true, false)
     have h3 := hNonneg (true, true)
-    cases a <;> cases b <;> linarith
+    cases a <;> cases b
+    · rw [← hAtOne]; exact le_add_of_le_of_nonneg (le_add_of_nonneg_right h1) (add_nonneg h2 h3)
+    · rw [← hAtOne]; exact le_add_of_le_of_nonneg (le_add_of_nonneg_left h0) (add_nonneg h2 h3)
+    · rw [← hAtOne]; exact le_add_of_nonneg_of_le (add_nonneg h0 h1) (le_add_of_nonneg_right h3)
+    · rw [← hAtOne]; exact le_add_of_nonneg_of_le (add_nonneg h0 h1) (le_add_of_nonneg_left h2)
   have hOneLe : (1 : ℚ) ≤
       ((1 : ℚ) / 8 + (1 : ℚ) / 8) + ((1 : ℚ) / 8 + (1 : ℚ) / 8) := by
-    calc (1 : ℚ) = rivalDist.expect (fun _ => 1) := (rivalDist.expect_const 1).symm
-      _ ≤ rivalDist.expect (fun s =>
-            (rAt (false, false) s + rAt (false, true) s) +
-            (rAt (true, false) s + rAt (true, true) s)) := rivalDist.expect_mono hPointwise
-      _ = rivalDist.expect (fun s => rAt (false, false) s + rAt (false, true) s) +
-          rivalDist.expect (fun s => rAt (true, false) s + rAt (true, true) s) :=
-            rivalDist.expect_add _ _
-      _ = (rivalDist.expect (rAt (false, false)) + rivalDist.expect (rAt (false, true))) +
-          (rivalDist.expect (rAt (true, false)) + rivalDist.expect (rAt (true, true))) := by
-            rw [rivalDist.expect_add, rivalDist.expect_add]
-      _ ≤ ((1 : ℚ) / 8 + (1 : ℚ) / 8) + ((1 : ℚ) / 8 + (1 : ℚ) / 8) :=
-            add_le_add (add_le_add hFF hFT) (add_le_add hTF hTT)
+    have hE1 : (1 : ℚ) ≤ rivalDist.expect (fun s =>
+        (rAt (false, false) s + rAt (false, true) s) +
+        (rAt (true, false) s + rAt (true, true) s)) :=
+      (rivalDist.expect_const 1).symm.le.trans (rivalDist.expect_mono hPointwise)
+    rw [rivalDist.expect_add, rivalDist.expect_add, rivalDist.expect_add] at hE1
+    exact hE1.trans (add_le_add (add_le_add hFF hFT) (add_le_add hTF hTT))
   rw [four_eighths_eq_half] at hOneLe
   exact not_lt_of_ge hOneLe half_bounds.2
 

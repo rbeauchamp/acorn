@@ -30,7 +30,8 @@ theorem expectation_linear (mass : outcomes → ℚ) (outcome : outcomes → fea
       ∑ j, weight j * ∑ i, mass i * outcome i j := by
   simp only [Finset.mul_sum]
   rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun i _ => by ring
+  exact Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun i _ =>
+    mul_left_comm (mass i) (weight j) (outcome i j)
 
 theorem expectation_maximum_le [Nonempty actions] (mass : outcomes → ℚ)
     (nonnegative : ∀ i, 0 ≤ mass i) (outcome : outcomes → features → ℚ)
@@ -62,14 +63,12 @@ theorem expectation_maximum_eq [Nonempty actions] (mass : outcomes → ℚ)
     intro i
     exact le_antisymm (Finset.sup'_le _ _ fun a _ => dominates i a)
       (Finset.le_sup' (fun a => ∑ j, weight a j * outcome i j) (Finset.mem_univ best))
-  calc
-    ∑ i, mass i * Finset.univ.sup' Finset.univ_nonempty
-        (fun a => ∑ j, weight a j * outcome i j) =
-        ∑ i, mass i * ∑ j, weight best j * outcome i j :=
-      Finset.sum_congr rfl fun i _ => by rw [each i]
-    _ = ∑ j, weight best j * ∑ i, mass i * outcome i j := expectation_linear mass outcome _
-    _ ≤ _ := Finset.le_sup' (fun a => ∑ j, weight a j * ∑ i, mass i * outcome i j)
-      (Finset.mem_univ best)
+  have hEq : ∑ i, mass i * Finset.univ.sup' Finset.univ_nonempty
+      (fun a => ∑ j, weight a j * outcome i j) =
+      ∑ j, weight best j * ∑ i, mass i * outcome i j :=
+    (Finset.sum_congr rfl fun i _ => by rw [each i]).trans (expectation_linear mass outcome _)
+  exact hEq.le.trans (Finset.le_sup' (fun a => ∑ j, weight a j * ∑ i, mass i * outcome i j)
+    (Finset.mem_univ best))
 
 theorem expectation_sandwiched [Nonempty actions] (mass : outcomes → ℚ)
     (nonnegative : ∀ i, 0 ≤ mass i) (total : ∑ i, mass i = 1) (rate lower upper : ℚ)
@@ -93,11 +92,11 @@ theorem expectation_sandwiched [Nonempty actions] (mass : outcomes → ℚ)
       ∑ i, mass i * ((∑ a, value i a) / (Fintype.card actions : ℚ)) := by
     rw [Finset.sum_comm, Finset.sum_div]
     exact Finset.sum_congr rfl fun i _ => by rw [← Finset.mul_sum, mul_div_assoc]
-  have complement : 0 ≤ 1 - rate := by linarith
+  have complement : 0 ≤ 1 - rate := sub_nonneg.mpr rateHigh
   have each : ∀ i, mass i * ((1 - rate) * Finset.univ.sup' Finset.univ_nonempty (value i) +
       rate * ((∑ a, value i a) / (Fintype.card actions : ℚ))) ≤
       mass i * (nominal i + lower) := fun i =>
-    mul_le_mul_of_nonneg_left (by linarith [below i]) (nonnegative i)
+    mul_le_mul_of_nonneg_left (sub_le_iff_le_add.mp (below i)) (nonnegative i)
   have summed := Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => each i
   have expand : ∑ i, mass i * (nominal i + lower) =
       ∑ i, mass i * nominal i + lower := by
@@ -107,19 +106,189 @@ theorem expectation_sandwiched [Nonempty actions] (mass : outcomes → ℚ)
       (1 - rate) * ∑ i, mass i * Finset.univ.sup' Finset.univ_nonempty (value i) +
         rate * ∑ i, mass i * ((∑ a, value i a) / (Fintype.card actions : ℚ)) := by
     simp only [mul_add, Finset.sum_add_distrib, Finset.mul_sum]
-    congr 1 <;> exact Finset.sum_congr rfl fun i _ => by ring
+    congr 1 <;> exact Finset.sum_congr rfl fun i _ => mul_left_comm (mass i) _ _
   rw [mean] at above
   have scaled := mul_le_mul_of_nonneg_left greatest complement
   rw [expand, convex] at summed
-  linarith
+  exact above.trans (add_le_add ((add_le_add scaled le_rfl).trans summed) le_rfl)
 
 theorem backup_propagation (before after expected : features → ℚ) :
     ∑ j, after j * expected j - ∑ j, before j * expected j =
       ∑ j, (after j - before j) * expected j := by
   rw [← Finset.sum_sub_distrib]
-  exact Finset.sum_congr rfl fun j _ => by ring
+  exact Finset.sum_congr rfl fun j _ => (sub_mul _ _ _).symm
 
 end Identities
+
+private theorem q_nat_le (a b : Nat) (h : Nat.ble a b = true) : (a : ℚ) ≤ (b : ℚ) :=
+  Nat.cast_le.mpr (Nat.le_of_ble_eq_true h)
+
+private theorem q_nat_mul_le (a b c : Nat) (h : Nat.ble (a * b) c = true) :
+    (a : ℚ) * (b : ℚ) ≤ (c : ℚ) := by
+  rw [← Nat.cast_mul]; exact q_nat_le (a * b) c h
+
+private theorem q_div_nn (a b : Nat) : (0 : ℚ) ≤ (a : ℚ) / (b : ℚ) :=
+  div_nonneg (Nat.cast_nonneg a) (Nat.cast_nonneg b)
+
+private theorem q_div_le_div (a b c d : Nat) (hb : Nat.ble 1 b = true) (hd : Nat.ble 1 d = true)
+    (h : Nat.ble (a * d) (c * b) = true) : (a : ℚ) / (b : ℚ) ≤ (c : ℚ) / (d : ℚ) := by
+  rw [div_le_div_iff₀ (Nat.cast_pos.mpr (Nat.le_of_ble_eq_true hb))
+    (Nat.cast_pos.mpr (Nat.le_of_ble_eq_true hd)), ← Nat.cast_mul, ← Nat.cast_mul]
+  exact Nat.cast_le.mpr (Nat.le_of_ble_eq_true h)
+
+private theorem q_div_add_div_eq (a b c d e f : Nat) (hb : Nat.ble 1 b = true)
+    (hd : Nat.ble 1 d = true) (hf : Nat.ble 1 f = true)
+    (h : (a * d + b * c) * f = e * (b * d)) :
+    (a : ℚ) / (b : ℚ) + (c : ℚ) / (d : ℚ) = (e : ℚ) / (f : ℚ) := by
+  have hb0 : (0 : ℚ) < b := Nat.cast_pos.mpr (Nat.le_of_ble_eq_true hb)
+  have hd0 : (0 : ℚ) < d := Nat.cast_pos.mpr (Nat.le_of_ble_eq_true hd)
+  rw [div_add_div _ _ hb0.ne' hd0.ne',
+    div_eq_div_iff (mul_pos hb0 hd0).ne' (Nat.cast_pos.mpr (Nat.le_of_ble_eq_true hf)).ne',
+    ← Nat.cast_mul, ← Nat.cast_mul, ← Nat.cast_add, ← Nat.cast_mul,
+    ← Nat.cast_mul, ← Nat.cast_mul, h]
+
+private theorem q_b32_pow_eq (m : Nat) (e : Nat) (v : Nat) (h : m = v * 2 ^ e) :
+    (1 : ℚ) * (m : ℚ) * (2 : ℚ) ^ (-(e : Int)) = (v : ℚ) := by
+  rw [one_mul, zpow_neg, zpow_natCast, mul_inv_eq_iff_eq_mul₀ (pow_ne_zero e two_ne_zero)]
+  have hCast : (m : ℚ) = ((v * 2 ^ e : Nat) : ℚ) := congrArg Nat.cast h
+  rwa [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] at hCast
+
+private theorem q_abs_le_of_sub {x y r : ℚ} (h : |x - y| ≤ r) : |x| ≤ |y| + r := by
+  have hTri := abs_add_le (x - y) y
+  rw [sub_add_cancel] at hTri
+  rw [add_comm]
+  exact hTri.trans (add_le_add h le_rfl)
+
+private theorem q_abs_sub_le_of_add {x y z r1 r2 : ℚ}
+    (h1 : |x - y| ≤ r1) (h2 : |y - z| ≤ r2) : |x - z| ≤ r1 + r2 := by
+  have hTri := abs_add_le (x - y) (y - z)
+  rw [sub_add_sub_cancel] at hTri
+  exact hTri.trans (add_le_add h1 h2)
+
+private theorem q_nat_add_eq (a b c : Nat) (h : a + b = c) :
+    (a : ℚ) + (b : ℚ) = (c : ℚ) := by
+  rw [← Nat.cast_add, h]
+
+private theorem q_nat_mul_eq (a b c : Nat) (h : a * b = c) :
+    (a : ℚ) * (b : ℚ) = (c : ℚ) := by
+  rw [← Nat.cast_mul, h]
+
+private theorem q_nat_add_le (a b c : Nat) (h : Nat.ble (a + b) c = true) :
+    (a : ℚ) + (b : ℚ) ≤ (c : ℚ) := by
+  rw [← Nat.cast_add]; exact q_nat_le (a + b) c h
+
+private theorem q_nat_add3_le (a b c d : Nat) (h : Nat.ble (a + b + c) d = true) :
+    (a : ℚ) + (b : ℚ) + (c : ℚ) ≤ (d : ℚ) := by
+  rw [← Nat.cast_add, ← Nat.cast_add]; exact q_nat_le (a + b + c) d h
+
+private theorem q_nat_add4_le (a b c d e : Nat) (h : Nat.ble (a + b + c + d) e = true) :
+    (a : ℚ) + (b : ℚ) + (c : ℚ) + (d : ℚ) ≤ (e : ℚ) := by
+  rw [← Nat.cast_add, ← Nat.cast_add, ← Nat.cast_add]; exact q_nat_le (a + b + c + d) e h
+
+private theorem q_nat_add_lt (a b c : Nat) (h : Nat.ble (a + b + 1) c = true) :
+    (a : ℚ) + (b : ℚ) < (c : ℚ) := by
+  rw [← Nat.cast_add]
+  exact Nat.cast_lt.mpr (Nat.lt_of_succ_le (Nat.le_of_ble_eq_true h))
+
+private theorem q_div_le_nat (a b c : Nat) (hb : Nat.ble 1 b = true)
+    (h : Nat.ble a (c * b) = true) : (a : ℚ) / (b : ℚ) ≤ (c : ℚ) := by
+  rw [div_le_iff₀ (Nat.cast_pos.mpr (Nat.le_of_ble_eq_true hb)), ← Nat.cast_mul]
+  exact q_nat_le a (c * b) h
+
+private theorem q_div_pow_eq (b n d : Nat) (hb : Nat.ble 1 b = true)
+    (hd : Nat.ble 1 d = true) (h : 2 ^ n * d = b) :
+    (1 : ℚ) / (b : ℚ) * (2 : ℚ) ^ n = 1 / (d : ℚ) := by
+  have hb0 : (0 : ℚ) < b := Nat.cast_pos.mpr (Nat.le_of_ble_eq_true hb)
+  have hd0 : (0 : ℚ) < d := Nat.cast_pos.mpr (Nat.le_of_ble_eq_true hd)
+  rw [one_div_mul_eq_div, div_eq_div_iff hb0.ne' hd0.ne', one_mul]
+  have hCast : ((2 ^ n * d : Nat) : ℚ) = (b : ℚ) := congrArg Nat.cast h
+  rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] at hCast
+  exact hCast
+
+private theorem q_div_pow_nat_eq (b n v : Nat) (hb : Nat.ble 1 b = true) (h : 2 ^ n = v * b) :
+    (1 : ℚ) / (b : ℚ) * (2 : ℚ) ^ n = (v : ℚ) := by
+  have hb0 : (0 : ℚ) < b := Nat.cast_pos.mpr (Nat.le_of_ble_eq_true hb)
+  rw [one_div_mul_eq_div, div_eq_iff hb0.ne']
+  have hCast : ((2 ^ n : Nat) : ℚ) = ((v * b : Nat) : ℚ) := congrArg Nat.cast h
+  rw [Nat.cast_pow, Nat.cast_ofNat, Nat.cast_mul] at hCast
+  exact hCast
+
+private theorem q_nat_mul_pow_eq (a n v : Nat) (h : a * 2 ^ n = v) :
+    (a : ℚ) * (2 : ℚ) ^ n = (v : ℚ) := by
+  have hCast : ((a * 2 ^ n : Nat) : ℚ) = (v : ℚ) := congrArg Nat.cast h
+  rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] at hCast
+  exact hCast
+
+private theorem q_nat_mul_div_le (a b c d e : Nat) (hc : Nat.ble 1 c = true)
+    (he : Nat.ble 1 e = true) (h : Nat.ble (a * b * e) (d * c) = true) :
+    (a : ℚ) * ((b : ℚ) / (c : ℚ)) ≤ (d : ℚ) / (e : ℚ) := by
+  rw [← mul_div_assoc, div_le_div_iff₀ (Nat.cast_pos.mpr (Nat.le_of_ble_eq_true hc))
+    (Nat.cast_pos.mpr (Nat.le_of_ble_eq_true he)), ← Nat.cast_mul, ← Nat.cast_mul,
+    ← Nat.cast_mul]
+  exact q_nat_le (a * b * e) (d * c) h
+
+private theorem q_pow_div_eq (n d v : Nat) (hd : Nat.ble 1 d = true) (h : 2 ^ n = v * d) :
+    (2 : ℚ) ^ n / (d : ℚ) = (v : ℚ) := by
+  rw [div_eq_iff (Nat.cast_pos.mpr (Nat.le_of_ble_eq_true hd)).ne']
+  have hCast : ((2 ^ n : Nat) : ℚ) = ((v * d : Nat) : ℚ) := congrArg Nat.cast h
+  rw [Nat.cast_pow, Nat.cast_ofNat, Nat.cast_mul] at hCast
+  exact hCast
+
+private theorem q_lower_chain {x y z r s : ℚ} (h1 : |x - y| ≤ r) (h2 : x - s ≤ z) :
+    y - (r + s) ≤ z := by
+  have ha := add_le_add (abs_le.mp h1).1 (le_refl y)
+  rw [sub_add_cancel, neg_add_eq_sub] at ha
+  rw [← sub_sub]
+  exact (sub_le_sub_right ha s).trans h2
+
+private theorem q_upper_chain {x y z r s : ℚ} (h1 : |x - y| ≤ r) (h2 : z ≤ x + s) :
+    z ≤ y + (r + s) := by
+  have ha := add_le_add (abs_le.mp h1).2 (le_refl y)
+  rw [sub_add_cancel, add_comm] at ha
+  rw [← add_assoc]
+  exact h2.trans (add_le_add ha le_rfl)
+
+private theorem q_convex_sub (e a b c d : ℚ) :
+    (1 - e) * a + e * b - ((1 - e) * c + e * d) = (1 - e) * (a - c) + e * (b - d) := by
+  rw [add_sub_add_comm, ← mul_sub, ← mul_sub]
+
+private theorem q_diff_backup_bounds {t c cont r p gd exM a S ms mr : ℚ}
+    (hSum : |t - (c + cont)| ≤ 1 / 4096 * S) (hCen : |c - (r - p)| ≤ 1 / 131072)
+    (hProd : |p - gd| ≤ 1 / 131072)
+    (hLo : exM - (a + 1 / 65536 + 1 / 2048 * S + ms * S) ≤ cont)
+    (hHi : cont ≤ exM + (a + 1 / 65536 + 1 / 2048 * S + mr * S)) :
+    r - gd + exM - (a + 1 / 32768 + (3 / 4096 + ms) * S) ≤ t ∧
+      t ≤ r - gd + exM + (a + 1 / 32768 + (3 / 4096 + mr) * S) := by
+  have h1 : |(r - p) - (r - gd)| ≤ 1 / 131072 := by
+    rw [sub_sub_sub_cancel_left, abs_sub_comm]; exact hProd
+  have h2 : |(c + cont) - (r - gd + cont)| ≤ 1 / 65536 := by
+    rw [add_sub_add_right_eq_sub]
+    exact (q_abs_sub_le_of_add hCen h1).trans_eq
+      (q_div_add_div_eq 1 131072 1 131072 1 65536 rfl rfl rfl rfl)
+  have hTot : |t - (r - gd + cont)| ≤ 1 / 4096 * S + 1 / 65536 :=
+    q_abs_sub_le_of_add hSum h2
+  have hHalf : (1 : ℚ) / 65536 + 1 / 65536 = 1 / 32768 :=
+    q_div_add_div_eq 1 65536 1 65536 1 32768 rfl rfl rfl rfl
+  have hFrac : (1 : ℚ) / 2048 + 1 / 4096 = 3 / 4096 :=
+    q_div_add_div_eq 1 2048 1 4096 3 4096 rfl rfl rfl rfl
+  have hComb (m : ℚ) : a + 1 / 65536 + 1 / 2048 * S + m * S + (1 / 4096 * S + 1 / 65536) =
+      a + 1 / 32768 + (3 / 4096 + m) * S := by
+    rw [add_mul, ← hFrac, add_mul, ← hHalf]
+    simp only [add_assoc]
+    congr 2
+    rw [add_comm (1 / 4096 * S) (1 / 65536), add_left_comm (m * S) (1 / 65536),
+      add_left_comm (1 / 2048 * S) (1 / 65536), add_comm (m * S) (1 / 4096 * S)]
+  constructor
+  · have hA := add_le_add (abs_le.mp hTot).1 (le_refl (r - gd + cont))
+    rw [sub_add_cancel, neg_add_eq_sub] at hA
+    have hB := sub_le_sub_right (add_le_add (le_refl (r - gd)) hLo) (1 / 4096 * S + 1 / 65536)
+    rw [← add_sub_assoc, sub_sub, hComb ms] at hB
+    exact hB.trans hA
+  · have hA := add_le_add (abs_le.mp hTot).2 (le_refl (r - gd + cont))
+    rw [sub_add_cancel, add_comm] at hA
+    have hB := add_le_add (add_le_add (le_refl (r - gd)) hHi) (le_refl (1 / 4096 * S + 1 / 65536))
+    rw [← add_assoc (r - gd) exM, add_assoc (r - gd + exM), hComb mr] at hB
+    exact hA.trans hB
 
 variable {criterion : Criterion} {dimension : Dimension}
 
@@ -131,9 +300,8 @@ theorem expectation_numeric (value : Expectation) :
     value.value.Finite ∧ 0 ≤ numerical32 value.value ∧ numerical32 value.value ≤ 1 := by
   have bounds := CurrentModels.interval_numeric expectationRange value
   have lower : numerical32 expectationRange.lower = 0 := by decide
-  have upper : numerical32 expectationRange.upper = 1 := by
-    change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-23 : Int) = 1
-    norm_num
+  have upper : numerical32 expectationRange.upper = 1 :=
+    q_b32_pow_eq 8388608 23 1 rfl
   rw [lower, upper] at bounds
   exact ⟨value.legal.1, bounds.1, bounds.2⟩
 
@@ -146,20 +314,19 @@ theorem term_bound {rule : ValueRule} (weight : Weight rule) (expected : Expecta
   have n := expectation_numeric expected
   have product : |numerical32 weight.value * numerical32 expected.value| ≤ 101 := by
     rw [abs_mul, abs_of_nonneg n.2.1]
-    calc
-      |numerical32 weight.value| * numerical32 expected.value ≤ 101 * 1 :=
-        mul_le_mul w.2 n.2.2 n.2.1 (by norm_num)
-      _ = 101 := by norm_num
-  have rounded := binary32_rounded_mul weight.value expected.value w.1 n.1 (by linarith)
+    have hM := mul_le_mul w.2 n.2.2 n.2.1 (Nat.cast_nonneg 101)
+    rwa [mul_one] at hM
+  have rounded := binary32_rounded_mul weight.value expected.value w.1 n.1
+    (product.trans (q_nat_le 101 8589934592 rfl))
   have cap := binary32_rounded_exact (Binary32.mk 0x42ca0000) (by decide)
-  have capValue : numerical32 (Binary32.mk 0x42ca0000) = 101 := by
-    change (1 : ℚ) * 13238272 * (2 : ℚ) ^ (-17 : Int) = 101
-    norm_num
+  have capValue : numerical32 (Binary32.mk 0x42ca0000) = 101 :=
+    q_b32_pow_eq 13238272 17 101 rfl
   rw [capValue] at cap
-  refine ⟨rounded.1, binary32_mul_unit_error _ _ w.1 n.1 rounded.1 (by linarith),
+  refine ⟨rounded.1,
+    binary32_mul_unit_error _ _ w.1 n.1 rounded.1 (product.trans (q_nat_le 101 128 rfl)),
     abs_le.mpr ⟨?_, ?_⟩⟩
-  · exact Rounded.mono cap.neg rounded.2 (by linarith [(abs_le.mp product).1])
-  · exact Rounded.mono rounded.2 cap (by linarith [(abs_le.mp product).2])
+  · exact Rounded.mono cap.neg rounded.2 (abs_le.mp product).1
+  · exact Rounded.mono rounded.2 cap (abs_le.mp product).2
 
 theorem sum_rounding (terms : List (Binary32 × ℚ)) (initial : Binary32)
     (finite : initial.Finite)
@@ -173,52 +340,63 @@ theorem sum_rounding (terms : List (Binary32 × ℚ)) (initial : Binary32)
       |numerical32 (Binary32.sumFrom initial (terms.map Prod.fst))| ≤
         |numerical32 initial| + 102 * (terms.length : ℚ) := by
   induction terms generalizing initial with
-  | nil => simp [Binary32.sumFrom_def, finite]
+  | nil =>
+    simp only [List.map_nil, Binary32.sumFrom_def, List.foldl_nil, List.sum_nil, add_zero,
+      sub_self, abs_zero, List.length_nil, Nat.cast_zero, zero_mul, mul_zero, le_rfl,
+      and_self, finite]
   | cons term rest ih =>
-    obtain ⟨termFinite, termBound, termClose⟩ := close term (by simp)
-    have count : (((term :: rest).length : Nat) : ℚ) = (rest.length : ℚ) + 1 := by simp
+    obtain ⟨termFinite, termBound, termClose⟩ := close term (List.mem_cons_self ..)
+    have count : (((term :: rest).length : Nat) : ℚ) = (rest.length : ℚ) + 1 := by
+      rw [List.length_cons, Nat.cast_add, Nat.cast_one]
     rw [count] at room
     have nonnegative : (0 : ℚ) ≤ (rest.length : ℚ) := Nat.cast_nonneg _
-    have inner := abs_add_le (numerical32 initial) (numerical32 term.1)
-    have exactBound : |numerical32 initial + numerical32 term.1| ≤ 8192 := by linarith
-    have sum := binary32_rounded_add initial term.1 finite termFinite (by linarith)
+    have roomExp : |numerical32 initial| + 102 + 102 * (rest.length : ℚ) ≤ 8192 := by
+      rw [mul_add, mul_one, add_comm (102 * _), ← add_assoc] at room; exact room
+    have initRoom : |numerical32 initial| + 102 ≤ 8192 :=
+      (le_add_of_nonneg_right (mul_nonneg (Nat.cast_nonneg 102) nonnegative)).trans roomExp
+    have exactBound : |numerical32 initial + numerical32 term.1| ≤ 8192 :=
+      ((abs_add_le _ _).trans (add_le_add le_rfl (termBound.trans (q_nat_le 101 102 rfl)))).trans
+        initRoom
+    have sum := binary32_rounded_add initial term.1 finite termFinite
+      (exactBound.trans (q_nat_le 8192 8589934592 rfl))
     have error := binary32_add_sum_error initial term.1 finite termFinite sum.1 exactBound
     have magnitude : |numerical32 (initial.add term.1)| ≤ |numerical32 initial| + 102 := by
-      have triangle := abs_add_le
-        (numerical32 (initial.add term.1) - (numerical32 initial + numerical32 term.1))
-        (numerical32 initial + numerical32 term.1)
-      rw [sub_add_cancel] at triangle
-      linarith
-    have tail := ih (initial.add term.1) sum.1 (by linarith)
+      have h1 := q_abs_le_of_sub error
+      have h2 := h1.trans (add_le_add ((abs_add_le _ _).trans (add_le_add le_rfl termBound)) le_rfl)
+      have h102 : (101 : ℚ) + 1 / 2048 ≤ 102 :=
+        (add_le_add le_rfl (div_le_one_of_le₀ (q_nat_le 1 2048 rfl) (Nat.cast_nonneg 2048))).trans
+          (q_nat_add_le 101 1 102 rfl)
+      rw [add_assoc] at h2
+      exact h2.trans (add_le_add le_rfl h102)
+    have tail := ih (initial.add term.1) sum.1
+      ((add_le_add magnitude le_rfl).trans roomExp)
       (fun other member => close other (List.mem_cons_of_mem term member))
     have same : Binary32.sumFrom initial ((term :: rest).map Prod.fst) =
         Binary32.sumFrom (initial.add term.1) (rest.map Prod.fst) := by
-      simp [Binary32.sumFrom_def]
+      simp only [List.map_cons, Binary32.sumFrom_def, List.foldl_cons]
     have expand : ((rest.length : ℚ) + 1) * termRadius =
-        (rest.length : ℚ) * termRadius + termRadius := by ring
-    have step : (1 : ℚ) / 2048 + 1 / 131072 = termRadius := by
-      unfold termRadius
-      norm_num
+        (rest.length : ℚ) * termRadius + termRadius := by
+      rw [add_mul, one_mul]
+    have step : (1 : ℚ) / 2048 + 1 / 131072 = termRadius := add_comm _ _
     rw [same, count, expand]
-    refine ⟨tail.1, ?_, by linarith [tail.2.2]⟩
-    have split : numerical32 (Binary32.sumFrom (initial.add term.1) (rest.map Prod.fst)) -
-        (numerical32 initial + ((term :: rest).map Prod.snd).sum) =
-        (numerical32 (Binary32.sumFrom (initial.add term.1) (rest.map Prod.fst)) -
-          (numerical32 (initial.add term.1) + (rest.map Prod.snd).sum)) +
-        ((numerical32 (initial.add term.1) - (numerical32 initial + numerical32 term.1)) +
-          (numerical32 term.1 - term.2)) := by
-      simp only [List.map_cons, List.sum_cons]
-      ring
-    rw [split]
-    have outer := abs_add_le
-      (numerical32 (Binary32.sumFrom (initial.add term.1) (rest.map Prod.fst)) -
-        (numerical32 (initial.add term.1) + (rest.map Prod.snd).sum))
-      ((numerical32 (initial.add term.1) - (numerical32 initial + numerical32 term.1)) +
-        (numerical32 term.1 - term.2))
-    have pair := abs_add_le
-      (numerical32 (initial.add term.1) - (numerical32 initial + numerical32 term.1))
-      (numerical32 term.1 - term.2)
-    linarith [tail.2.1]
+    refine ⟨tail.1, ?_, ?_⟩
+    · have split : numerical32 (Binary32.sumFrom (initial.add term.1) (rest.map Prod.fst)) -
+          (numerical32 initial + ((term :: rest).map Prod.snd).sum) =
+          (numerical32 (Binary32.sumFrom (initial.add term.1) (rest.map Prod.fst)) -
+            (numerical32 (initial.add term.1) + (rest.map Prod.snd).sum)) +
+          ((numerical32 (initial.add term.1) - (numerical32 initial + numerical32 term.1)) +
+            (numerical32 term.1 - term.2)) := by
+        simp only [List.map_cons, List.sum_cons]
+        rw [← add_assoc (numerical32 initial),
+          ← sub_add_sub_cancel _
+            (numerical32 (initial.add term.1) + (rest.map Prod.snd).sum)]
+        congr 1
+        rw [add_sub_add_right_eq_sub, sub_add_eq_sub_sub, sub_add_eq_sub_sub, sub_add_sub_cancel]
+      rw [split]
+      exact (abs_add_le _ _).trans (add_le_add tail.2.1
+        (((abs_add_le _ _).trans (add_le_add error termClose)).trans_eq step))
+    · rw [mul_add, mul_one, add_comm (102 * _), ← add_assoc]
+      exact tail.2.2.trans (add_le_add magnitude le_rfl)
 
 def rankedTerm (value : ValueFunction criterion dimension)
     (expected : Vector Expectation (rankDimension dimension).capacity)
@@ -242,8 +420,8 @@ theorem rankedValues_get (value : ValueFunction criterion dimension)
     (value.rankedValues ranked expected).get action =
       Binary32.sumFrom .zero ((ranked.occupied.map (rankedTerm value expected action)).map
         Prod.fst) := by
-  simp [ValueFunction.rankedValues_def, Binary32.sumMap_eq, vector_get, rankedTerm,
-    Function.comp_def]
+  simp only [ValueFunction.rankedValues_def, Binary32.sumMap_eq, vector_get, Vector.getElem_map,
+    rankedTerm, Function.comp_def, List.map_map]
 
 theorem rankedTerm_close (value : ValueFunction criterion dimension)
     (expected : Vector Expectation (rankDimension dimension).capacity)
@@ -270,10 +448,14 @@ theorem ranked_value_rounding (value : ValueFunction criterion dimension)
   rw [rankedValues_get]
   have count : (ranked.occupied.map (rankedTerm value expected action)).length =
       ranked.occupied.length := List.length_map _
-  have few : (ranked.occupied.length : ℚ) ≤ 64 := by
-    exact_mod_cast le_trans ranked.occupied_length narrow
+  have few : (ranked.occupied.length : ℚ) ≤ 64 :=
+    Nat.cast_le.mpr (le_trans ranked.occupied_length narrow)
   have sum := sum_rounding (ranked.occupied.map (rankedTerm value expected action)) .zero
-    (by decide) (by rw [zero_numeric, abs_zero, count]; linarith)
+    (by decide)
+    (by
+      rw [zero_numeric, abs_zero, zero_add, count]
+      exact (mul_le_mul_of_nonneg_left few (Nat.cast_nonneg 102)).trans
+        (q_nat_mul_le 102 64 8192 rfl))
     (by
       intro term member
       obtain ⟨entry, _, rfl⟩ := List.mem_map.mp member
@@ -291,7 +473,7 @@ theorem ranked_value_bound (value : ValueFunction criterion dimension)
   rw [rankedValues_get]
   have sum := prediction_sumFrom_bound 0 .zero
     ((ranked.occupied.map (rankedTerm value expected action)).map Prod.fst) (by decide)
-    (by change |(0 : ℚ)| ≤ (0 : ℚ) * 256; norm_num)
+    (by change |(0 : ℚ)| ≤ (0 : ℚ) * 256; rw [abs_zero, zero_mul])
     (by
       intro word member
       obtain ⟨term, inside, rfl⟩ := List.mem_map.mp member
@@ -325,12 +507,12 @@ theorem ranked_value_propagation (before after : ValueFunction criterion dimensi
           numerical32 (expected.get entry.1).value).sum := by
   unfold exactRankedValue
   induction ranked.occupied with
-  | nil => simp
+  | nil => simp only [List.map_nil, List.sum_nil, sub_self]
   | cons entry rest ih =>
     simp only [List.map_cons, List.sum_cons]
     rw [← ih]
     simp only [rankedTerm]
-    ring
+    rw [sub_mul, add_sub_add_comm]
 
 theorem ranked_values_vacant (value : ValueFunction criterion dimension)
     (ranked : RankedFeatures dimension)
@@ -380,11 +562,11 @@ theorem best_rounding (snapshot : PolicySnapshot count) (exact : Action count.wo
     rw [same] at dominated
     have near := (abs_le.mp (close best).2).1
     rw [attained]
-    linarith
+    exact near.trans (sub_le_sub_right dominated (exact best))
   · have upper : exact chosen ≤ Finset.univ.sup' Finset.univ_nonempty exact :=
       Finset.le_sup' exact (Finset.mem_univ chosen)
     have near := (abs_le.mp (close chosen).2).2
-    linarith
+    exact (sub_le_sub_left upper _).trans near
 
 def deviationWord (transition : Transition dimension criterion)
     (features : SwiftTd.ActiveSet dimension) (action : Action metaCount.word.toNat) : Binary32 :=
@@ -413,25 +595,24 @@ theorem ranked_radius (ranked : RankedFeatures dimension) :
     predictionRadius ranked.occupied.length ≤ 8388608 := by
   have width := le_trans ranked.occupied_length (rank_capacity dimension)
   unfold predictionRadius
-  have small := Nat.min_le_left ranked.occupied.length (2 ^ 24)
-  have scaled : min ranked.occupied.length (2 ^ 24) * 256 ≤ 32768 * 256 :=
-    Nat.mul_le_mul_right 256 (le_trans small width)
-  exact_mod_cast scaled
+  exact (mul_le_mul_of_nonneg_right
+    (Nat.cast_le.mpr (le_trans (Nat.min_le_left _ _) width)) (Nat.cast_nonneg 256)).trans
+    (q_nat_mul_le 32768 256 8388608 rfl)
 
 theorem radius_cap (inputs : Nat) : predictionRadius inputs ≤ 4294967296 := by
   unfold predictionRadius
-  have := Nat.min_le_right inputs (2 ^ 24)
-  exact_mod_cast Nat.mul_le_mul_right 256 this
+  exact (mul_le_mul_of_nonneg_right
+    (Nat.cast_le.mpr (Nat.min_le_right inputs (2 ^ 24))) (Nat.cast_nonneg 256)).trans
+    (q_nat_mul_le (2 ^ 24) 256 4294967296 rfl)
 
 theorem input_radius (ranked : RankedFeatures dimension)
     (features : SwiftTd.ActiveSet dimension) :
     predictionRadius (ranked.input features).indices.length ≤ 8388608 := by
   have width := le_trans (active_cardinality (ranked.input features)) (rank_capacity dimension)
   unfold predictionRadius
-  have small := Nat.min_le_left (ranked.input features).indices.length (2 ^ 24)
-  have scaled : min (ranked.input features).indices.length (2 ^ 24) * 256 ≤ 32768 * 256 :=
-    Nat.mul_le_mul_right 256 (le_trans small width)
-  exact_mod_cast scaled
+  exact (mul_le_mul_of_nonneg_right
+    (Nat.cast_le.mpr (le_trans (Nat.min_le_left _ _) width)) (Nat.cast_nonneg 256)).trans
+    (q_nat_mul_le 32768 256 8388608 rfl)
 
 def wideOutcome (ranked shared deviation : Binary32) : Binary64 :=
   ((Conversion.widen ranked).add (Conversion.widen shared)).add (Conversion.widen deviation)
@@ -443,7 +624,8 @@ theorem outcomeValues_get (transition : Transition dimension criterion)
       Conversion.narrow (wideOutcome
         ((value.rankedValues transition.ranked (transition.expected features)).get action)
         shared (deviationWord transition features action)) := by
-  simp [Transition.outcomeValues_def, Transition.expected, deviationWord, wideOutcome, vector_get]
+  simp only [Transition.outcomeValues_def, Transition.expected, deviationWord, wideOutcome,
+    vector_get, Vector.getElem_ofFn, Fin.eta]
 
 theorem wide_total (ranked shared deviation : Binary32)
     (rankedFinite : ranked.Finite) (sharedFinite : shared.Finite)
@@ -455,31 +637,38 @@ theorem wide_total (ranked shared deviation : Binary32)
         (numerical32 ranked + numerical32 shared + numerical32 deviation)| ≤ 1 / 65536 ∧
       |numerical64 (wideOutcome ranked shared deviation)| ≤
         |numerical32 ranked| + |numerical32 shared| + |numerical32 deviation| + 1 / 65536 := by
-  have radius : (1 : ℚ) / 137438953472 * (2 : ℚ) ^ 20 = 1 / 131072 := by norm_num
-  have limit : (65536 : ℚ) * (2 : ℚ) ^ 20 = 68719476736 := by norm_num
+  have radius : (1 : ℚ) / 137438953472 * (2 : ℚ) ^ 20 = 1 / 131072 :=
+    q_div_pow_eq 137438953472 20 131072 rfl rfl rfl
+  have limit : (65536 : ℚ) * (2 : ℚ) ^ 20 = 68719476736 :=
+    q_nat_mul_pow_eq 65536 20 68719476736 rfl
   have firstTriangle := abs_add_le (numerical32 ranked) (numerical32 shared)
   have first := binary64_add_scaled (Conversion.widen ranked) (Conversion.widen shared) 20
     (by decide) (Conversion.widen_finite ranked rankedFinite)
     (Conversion.widen_finite shared sharedFinite)
-    (by rw [numerical_widen_exact ranked rankedFinite, numerical_widen_exact shared sharedFinite,
-      limit]; linarith)
+    (by
+      rw [numerical_widen_exact ranked rankedFinite, numerical_widen_exact shared sharedFinite,
+        limit]
+      exact (firstTriangle.trans (add_le_add rankedBound sharedBound)).trans
+        (q_nat_add_le 8388608 4294967296 68719476736 rfl))
   have firstError := first.2
   rw [numerical_widen_exact ranked rankedFinite, numerical_widen_exact shared sharedFinite,
     radius] at firstError
   have firstSize : |numerical64 ((Conversion.widen ranked).add (Conversion.widen shared))| ≤
-      |numerical32 ranked| + |numerical32 shared| + 1 / 131072 := by
-    have triangle := abs_add_le
-      (numerical64 ((Conversion.widen ranked).add (Conversion.widen shared)) -
-        (numerical32 ranked + numerical32 shared)) (numerical32 ranked + numerical32 shared)
-    rw [sub_add_cancel] at triangle
-    linarith
+      |numerical32 ranked| + |numerical32 shared| + 1 / 131072 :=
+    (q_abs_le_of_sub firstError).trans (add_le_add firstTriangle le_rfl)
   have secondTriangle := abs_add_le
     (numerical64 ((Conversion.widen ranked).add (Conversion.widen shared)))
     (numerical32 deviation)
   have second := binary64_add_scaled ((Conversion.widen ranked).add (Conversion.widen shared))
     (Conversion.widen deviation) 20 (by decide) first.1
     (Conversion.widen_finite deviation deviationFinite)
-    (by rw [numerical_widen_exact deviation deviationFinite, limit]; linarith)
+    (by
+      rw [numerical_widen_exact deviation deviationFinite, limit]
+      have hB1 : |numerical32 ranked| + |numerical32 shared| + 1 / 131072 ≤ 4303355905 :=
+        (add_le_add (add_le_add rankedBound sharedBound) (q_div_le_nat 1 131072 1 rfl rfl)).trans
+          (q_nat_add3_le 8388608 4294967296 1 4303355905 rfl)
+      exact (secondTriangle.trans (add_le_add (firstSize.trans hB1) deviationBound)).trans
+        (q_nat_add_le 4303355905 8388608 68719476736 rfl))
   have secondError := second.2
   rw [numerical_widen_exact deviation deviationFinite, radius] at secondError
   change (((Conversion.widen ranked).add (Conversion.widen shared)).add
@@ -493,45 +682,31 @@ theorem wide_total (ranked shared deviation : Binary32)
   have close : |numerical64 (((Conversion.widen ranked).add (Conversion.widen shared)).add
       (Conversion.widen deviation)) -
         (numerical32 ranked + numerical32 shared + numerical32 deviation)| ≤ 1 / 65536 := by
-    have split : numerical64 (((Conversion.widen ranked).add (Conversion.widen shared)).add
-        (Conversion.widen deviation)) -
-          (numerical32 ranked + numerical32 shared + numerical32 deviation) =
-        (numerical64 (((Conversion.widen ranked).add (Conversion.widen shared)).add
-          (Conversion.widen deviation)) -
-            (numerical64 ((Conversion.widen ranked).add (Conversion.widen shared)) +
-              numerical32 deviation)) +
-          (numerical64 ((Conversion.widen ranked).add (Conversion.widen shared)) -
-            (numerical32 ranked + numerical32 shared)) := by ring
-    rw [split]
-    have triangle := abs_add_le
-      (numerical64 (((Conversion.widen ranked).add (Conversion.widen shared)).add
-        (Conversion.widen deviation)) -
-          (numerical64 ((Conversion.widen ranked).add (Conversion.widen shared)) +
-            numerical32 deviation))
-      (numerical64 ((Conversion.widen ranked).add (Conversion.widen shared)) -
-        (numerical32 ranked + numerical32 shared))
-    linarith
+    have hFirstShift :
+        |numerical64 ((Conversion.widen ranked).add (Conversion.widen shared)) +
+          numerical32 deviation -
+            (numerical32 ranked + numerical32 shared + numerical32 deviation)| ≤ 1 / 131072 := by
+      rw [add_sub_add_right_eq_sub]
+      exact firstError
+    exact (q_abs_sub_le_of_add secondError hFirstShift).trans_eq
+      (q_div_add_div_eq 1 131072 1 131072 1 65536 rfl rfl rfl rfl)
   refine ⟨second.1, close, ?_⟩
-  have triangle := abs_add_le
-    (numerical64 (((Conversion.widen ranked).add (Conversion.widen shared)).add
-      (Conversion.widen deviation)) -
-        (numerical32 ranked + numerical32 shared + numerical32 deviation))
-    (numerical32 ranked + numerical32 shared + numerical32 deviation)
-  rw [sub_add_cancel] at triangle
-  have inner := abs_add_le (numerical32 ranked + numerical32 shared) (numerical32 deviation)
-  linarith
+  exact (q_abs_le_of_sub close).trans
+    (add_le_add ((abs_add_le _ _).trans (add_le_add firstTriangle le_rfl)) le_rfl)
 
 theorem allowance_small (ranked : RankedFeatures dimension)
     (narrow : (rankDimension dimension).capacity ≤ 64) :
     0 ≤ (ranked.occupied.length : ℚ) * termRadius ∧
       (ranked.occupied.length : ℚ) * termRadius ≤ 1 / 16 := by
-  have few : (ranked.occupied.length : ℚ) ≤ 64 := by
-    exact_mod_cast le_trans ranked.occupied_length narrow
-  have positive : (0 : ℚ) ≤ (ranked.occupied.length : ℚ) := Nat.cast_nonneg _
-  unfold termRadius
-  constructor
-  · positivity
-  · linarith
+  have few : (ranked.occupied.length : ℚ) ≤ 64 :=
+    Nat.cast_le.mpr (le_trans ranked.occupied_length narrow)
+  have hRadiusNonneg : (0 : ℚ) ≤ termRadius :=
+    add_nonneg (q_div_nn 1 131072) (q_div_nn 1 2048)
+  refine ⟨mul_nonneg (Nat.cast_nonneg _) hRadiusNonneg, ?_⟩
+  have hEq : termRadius = 65 / 131072 :=
+    q_div_add_div_eq 1 131072 1 2048 65 131072 rfl rfl rfl rfl
+  exact (mul_le_mul_of_nonneg_right few hRadiusNonneg).trans
+    (hEq ▸ q_nat_mul_div_le 64 65 131072 1 16 rfl rfl rfl)
 
 theorem outcome_total (transition : Transition dimension criterion)
     (value : ValueFunction criterion dimension) (features : SwiftTd.ActiveSet dimension)
@@ -551,51 +726,40 @@ theorem outcome_total (transition : Transition dimension criterion)
         shared (deviationWord transition features action))| ≤ 4311744513 := by
   have ranked := ranked_value_rounding value transition.ranked (transition.expected features)
     action narrow
-  have few : (transition.ranked.occupied.length : ℚ) ≤ 64 := by
-    exact_mod_cast le_trans transition.ranked.occupied_length narrow
+  have few : (transition.ranked.occupied.length : ℚ) ≤ 64 :=
+    Nat.cast_le.mpr (le_trans transition.ranked.occupied_length narrow)
+  have rankedCap : |numerical32 ((value.rankedValues transition.ranked
+      (transition.expected features)).get action)| ≤ 8388608 :=
+    ranked.2.2.trans ((mul_le_mul_of_nonneg_left few (Nat.cast_nonneg 102)).trans
+      (q_nat_mul_le 102 64 8388608 rfl))
   have deviation := deviation_bound transition features action
   have deviationCap := le_trans deviation.2 (input_radius transition.ranked features)
-  have total := wide_total _ shared _ ranked.1 finite deviation.1 (by linarith [ranked.2.2])
-    bound deviationCap
-  refine ⟨total.1, ?_, by linarith [total.2.2, ranked.2.2]⟩
-  unfold exactOutcomeValue
-  have split : numerical64 (wideOutcome
-      ((value.rankedValues transition.ranked (transition.expected features)).get action)
-      shared (deviationWord transition features action)) -
-        (exactRankedValue value transition.ranked (transition.expected features) action +
-          numerical32 shared + numerical32 (deviationWord transition features action)) =
-      (numerical64 (wideOutcome
-        ((value.rankedValues transition.ranked (transition.expected features)).get action)
-        shared (deviationWord transition features action)) -
-          (numerical32 ((value.rankedValues transition.ranked
+  have total := wide_total _ shared _ ranked.1 finite deviation.1 rankedCap bound deviationCap
+  refine ⟨total.1, ?_, ?_⟩
+  · unfold exactOutcomeValue
+    have hShift :
+        |numerical32 ((value.rankedValues transition.ranked
             (transition.expected features)).get action) + numerical32 shared +
-              numerical32 (deviationWord transition features action))) +
-        (numerical32 ((value.rankedValues transition.ranked
-          (transition.expected features)).get action) -
-            exactRankedValue value transition.ranked (transition.expected features) action) := by
-    ring
-  rw [split]
-  have triangle := abs_add_le
-    (numerical64 (wideOutcome
-      ((value.rankedValues transition.ranked (transition.expected features)).get action)
-      shared (deviationWord transition features action)) -
-        (numerical32 ((value.rankedValues transition.ranked
-          (transition.expected features)).get action) + numerical32 shared +
-            numerical32 (deviationWord transition features action)))
-    (numerical32 ((value.rankedValues transition.ranked
-      (transition.expected features)).get action) -
-        exactRankedValue value transition.ranked (transition.expected features) action)
-  linarith [total.2.1, ranked.2.1]
+            numerical32 (deviationWord transition features action) -
+          (exactRankedValue value transition.ranked (transition.expected features) action +
+            numerical32 shared + numerical32 (deviationWord transition features action))| ≤
+          (transition.ranked.occupied.length : ℚ) * termRadius := by
+      rw [add_sub_add_right_eq_sub, add_sub_add_right_eq_sub]
+      exact ranked.2.1
+    exact (q_abs_sub_le_of_add total.2.1 hShift).trans_eq (add_comm _ _)
+  · exact total.2.2.trans
+      ((add_le_add (add_le_add (add_le_add rankedCap bound) deviationCap)
+        (q_div_le_nat 1 65536 1 rfl rfl)).trans
+        (q_nat_add4_le 8388608 4294967296 8388608 1 4311744513 rfl))
 
-private theorem pow20_div2048 : (1 : ℚ) / 2048 * (2 : ℚ) ^ 20 = 512 := by norm_num
+private theorem pow20_div2048 : (1 : ℚ) / 2048 * (2 : ℚ) ^ 20 = 512 :=
+  q_div_pow_nat_eq 2048 20 512 rfl rfl
 
-private theorem cap128_value : numerical32 (Binary32.mk 0x43000000) = 128 := by
-  change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-16 : Int) = 128
-  norm_num
+private theorem cap128_value : numerical32 (Binary32.mk 0x43000000) = 128 :=
+  q_b32_pow_eq 8388608 16 128 rfl
 
-private theorem one_word_value : numerical32 Binary32.one = 1 := by
-  change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-23 : Int) = 1
-  norm_num
+private theorem one_word_value : numerical32 Binary32.one = 1 :=
+  q_b32_pow_eq 8388608 23 1 rfl
 
 theorem outcome_value_rounding (transition : Transition dimension criterion)
     (value : ValueFunction criterion dimension) (features : SwiftTd.ActiveSet dimension)
@@ -614,16 +778,38 @@ theorem outcome_value_rounding (transition : Transition dimension criterion)
   have scale : (1 : ℚ) ≤ (2 : ℚ) ^ k := one_le_pow₀ (one_le_two (α := ℚ))
   have total := outcome_total transition value features shared action narrow finite bound
   have allowance := allowance_small transition.ranked narrow
-  have reach := abs_le.mp total.2.1
-  have sizes := abs_le.mp size
+  have hSlack1 : (transition.ranked.occupied.length : ℚ) * termRadius + 1 / 65536 ≤ 1 :=
+    (add_le_add allowance.2 le_rfl).trans
+      ((q_div_add_div_eq 1 16 1 65536 4097 65536 rfl rfl rfl rfl).trans_le
+        (q_div_le_nat 4097 65536 1 rfl rfl))
+  have hWide : |numerical64 (wideOutcome
+      ((value.rankedValues transition.ranked (transition.expected features)).get action)
+      shared (deviationWord transition features action))| ≤ 7001 * (2 : ℚ) ^ k := by
+    have h1 := (q_abs_le_of_sub total.2.1).trans
+      (add_le_add size (hSlack1.trans (scale.trans_eq (one_mul _).symm)))
+    rw [← add_mul] at h1
+    exact h1.trans (mul_le_mul_of_nonneg_right (q_nat_add_le 7000 1 7001 rfl)
+      (zero_le_one.trans scale))
   have narrowed := narrow_scaled _ k small total.1
-    (abs_le.mpr ⟨by linarith only [reach.1, sizes.1, allowance.2, scale],
-      by linarith only [reach.2, sizes.2, allowance.2, scale]⟩)
-  have step := abs_le.mp narrowed.2
-  exact ⟨narrowed.1,
-    abs_le.mpr ⟨by linarith only [reach.1, step.1], by linarith only [reach.2, step.2]⟩,
-    abs_le.mpr ⟨by linarith only [reach.1, step.1, sizes.1, allowance.2, scale],
-      by linarith only [reach.2, step.2, sizes.2, allowance.2, scale]⟩⟩
+    (hWide.trans (mul_le_mul_of_nonneg_right (q_nat_le 7001 8192 rfl)
+      (zero_le_one.trans scale)))
+  have hErr : |numerical32 (Conversion.narrow (wideOutcome
+      ((value.rankedValues transition.ranked (transition.expected features)).get action)
+      shared (deviationWord transition features action))) -
+      exactOutcomeValue transition value features shared action| ≤
+      (transition.ranked.occupied.length : ℚ) * termRadius + 1 / 65536 +
+        1 / 2048 * (2 : ℚ) ^ k :=
+    (q_abs_sub_le_of_add narrowed.2 total.2.1).trans_eq (add_comm _ _)
+  have hMag : |numerical32 (Conversion.narrow (wideOutcome
+      ((value.rankedValues transition.ranked (transition.expected features)).get action)
+      shared (deviationWord transition features action)))| ≤ 8000 * (2 : ℚ) ^ k := by
+    have h1 := (q_abs_le_of_sub narrowed.2).trans
+      (add_le_add hWide (mul_le_mul_of_nonneg_right (q_div_le_nat 1 2048 1 rfl rfl)
+        (zero_le_one.trans scale)))
+    rw [← add_mul] at h1
+    exact h1.trans (mul_le_mul_of_nonneg_right (q_nat_add_le 7001 1 8000 rfl)
+      (zero_le_one.trans scale))
+  exact ⟨narrowed.1, hErr, hMag⟩
 
 theorem outcome_value_propagation (transition : Transition dimension criterion)
     (before after : ValueFunction criterion dimension) (features : SwiftTd.ActiveSet dimension)
@@ -637,12 +823,12 @@ theorem outcome_value_propagation (transition : Transition dimension criterion)
   rw [← ranked_value_propagation before after transition.ranked (transition.expected features)
     action]
   unfold exactOutcomeValue
-  ring
+  rw [add_sub_add_right_eq_sub, add_sub_add_right_eq_sub]
 
 theorem outcome_decomposition (discount complete ranked residual : ℚ) :
     discount * residual + discount * ((complete - ranked) - residual) =
       discount * (complete - ranked) := by
-  ring
+  rw [← mul_add, add_sub_cancel]
 
 theorem deterministic_outcome {actions : Type} [Fintype actions] [Nonempty actions]
     (discount : ℚ) (nonnegative : 0 ≤ discount) (complete ranked share : actions → ℚ)
@@ -654,8 +840,7 @@ theorem deterministic_outcome {actions : Type} [Fintype actions] [Nonempty actio
   have each : (fun action => discount * ranked action + discount * residual +
       discount * (share action - residual)) = fun action => discount * complete action := by
     funext action
-    rw [split action]
-    ring
+    rw [split action, add_assoc, ← mul_add, add_sub_cancel, ← mul_add]
   rw [each]
   apply le_antisymm
   · exact Finset.sup'_le _ _ fun action _ => mul_le_mul_of_nonneg_left
@@ -684,24 +869,24 @@ theorem outcome_value_bound (transition : Transition dimension criterion)
   have deviationCap := input_radius transition.ranked features
   have total := wide_total _ shared _ ranked.1 finite deviation.1 (le_trans ranked.2 rankedCap)
     (le_trans bound sharedCap) (le_trans deviation.2 deviationCap)
-  have narrowed := narrow_scaled _ 20 (by decide) total.1 (by norm_num; linarith [total.2.2])
-  have radius : (1 : ℚ) / 2048 * (2 : ℚ) ^ 20 = 512 := by norm_num
+  have hWideCap : |numerical64 (wideOutcome
+      ((value.rankedValues transition.ranked (transition.expected features)).get action)
+      shared (deviationWord transition features action))| ≤ 8192 * (2 : ℚ) ^ 20 :=
+    (total.2.2.trans
+      ((add_le_add (add_le_add (add_le_add (ranked.2.trans rankedCap) (bound.trans sharedCap))
+        (deviation.2.trans deviationCap)) (q_div_le_nat 1 65536 1 rfl rfl)).trans
+        (q_nat_add4_le 8388608 4294967296 8388608 1 8589934592 rfl))).trans_eq
+      (q_nat_mul_pow_eq 8192 20 8589934592 rfl).symm
+  have narrowed := narrow_scaled _ 20 (by decide) total.1 hWideCap
   have step := narrowed.2
-  rw [radius] at step
+  rw [pow20_div2048] at step
   refine ⟨narrowed.1, ?_⟩
   unfold outcomeRadius
-  have triangle := abs_add_le
-    (numerical32 (Conversion.narrow (wideOutcome
-      ((value.rankedValues transition.ranked (transition.expected features)).get action)
-      shared (deviationWord transition features action))) -
-        numerical64 (wideOutcome
-          ((value.rankedValues transition.ranked (transition.expected features)).get action)
-          shared (deviationWord transition features action)))
-    (numerical64 (wideOutcome
-      ((value.rankedValues transition.ranked (transition.expected features)).get action)
-      shared (deviationWord transition features action)))
-  rw [sub_add_cancel] at triangle
-  linarith [total.2.2]
+  have hOuter := (q_abs_le_of_sub step).trans
+    (add_le_add (total.2.2.trans (add_le_add (add_le_add (add_le_add ranked.2 bound) deviation.2)
+      (q_div_le_nat 1 65536 1 rfl rfl))) le_rfl)
+  rw [add_assoc] at hOuter
+  exact hOuter.trans (add_le_add le_rfl (q_nat_add_le 1 512 513 rfl))
 
 def exactOutcomeBest (transition : Transition dimension .discounted)
     (value : ValueFunction .discounted dimension) (features : SwiftTd.ActiveSet dimension)
@@ -718,9 +903,8 @@ theorem horizon_bounds : 0 ≤ horizon ∧ horizon ≤ 101 := by
     Discount.g99.predictionRange.ordered
   have upper := (numerical32_order Discount.g99.horizon (Binary32.mk 0x42ca0000) finite
     (by decide)).mpr (by decide)
-  have capValue : numerical32 (Binary32.mk 0x42ca0000) = 101 := by
-    change (1 : ℚ) * 13238272 * (2 : ℚ) ^ (-17 : Int) = 101
-    norm_num
+  have capValue : numerical32 (Binary32.mk 0x42ca0000) = 101 :=
+    q_b32_pow_eq 13238272 17 101 rfl
   rw [zero_numeric] at lower
   rw [capValue] at upper
   exact ⟨lower, upper⟩
@@ -731,7 +915,8 @@ theorem clamp_range (x : ℚ) : 0 ≤ clamp x ∧ clamp x ≤ horizon :=
 theorem clamp_lipschitz (x y : ℚ) : |clamp x - clamp y| ≤ |x - y| := by
   unfold clamp
   exact le_trans (abs_max_sub_max_le_abs _ _ _)
-    (le_trans (abs_min_sub_min_le_max _ _ _ _) (by simp))
+    (le_trans (abs_min_sub_min_le_max _ _ _ _)
+      (by rw [sub_self, abs_zero, max_eq_left (abs_nonneg _)]))
 
 theorem project_numeric (raw : Binary32) (finite : raw.Finite) :
     numerical32 (Prediction.project .g99 raw).value = clamp (numerical32 raw) := by
@@ -776,7 +961,7 @@ theorem clamped_add (left right : Binary32) (leftFinite : left.Finite)
       unfold clamp
       rw [min_eq_right rounded, max_eq_left bounds.1]
     rw [exactSide, wordSide, sub_self, abs_zero]
-    norm_num
+    exact q_div_nn 1 131072
   · by_cases below : numerical32 left + numerical32 right ≤ 0
     · have rounded : numerical32 (left.add right) ≤ 0 := Rounded.mono sum.2 rounded_zero below
       have exactSide : clamp (numerical32 left + numerical32 right) = 0 := by
@@ -786,9 +971,10 @@ theorem clamped_add (left right : Binary32) (leftFinite : left.Finite)
         unfold clamp
         exact max_eq_right (le_trans (min_le_left _ _) rounded)
       rw [exactSide, wordSide, sub_self, abs_zero]
-      norm_num
+      exact q_div_nn 1 131072
     · have small : |numerical32 left + numerical32 right| ≤ 128 :=
-        abs_le.mpr ⟨by linarith [not_le.mp below], by linarith [not_le.mp above, bounds.2]⟩
+        abs_le.mpr ⟨(neg_nonpos.mpr (Nat.cast_nonneg 128)).trans (le_of_lt (not_le.mp below)),
+          (le_of_lt (not_le.mp above)).trans (bounds.2.trans (q_nat_le 101 128 rfl))⟩
       exact le_trans (clamp_lipschitz _ _)
         (binary32_add_unit_error left right leftFinite rightFinite sum.1 small)
 
@@ -820,31 +1006,80 @@ theorem outcome_value_clamped (transition : Transition dimension criterion)
   have allowance := allowance_small transition.ranked narrow
   have reach := abs_le.mp total.2.1
   have top := horizon_bounds
-  have wide := narrow_scaled w 20 (by decide) total.1 (by norm_num; linarith only [total.2.2])
+  have wide := narrow_scaled w 20 (by decide) total.1
+    ((total.2.2.trans (q_nat_le 4311744513 8589934592 rfl)).trans_eq
+      (q_nat_mul_pow_eq 8192 20 8589934592 rfl).symm)
   have far := wide.2
   rw [pow20_div2048] at far
   have farBounds := abs_le.mp far
+  have hSlack1 : (transition.ranked.occupied.length : ℚ) * termRadius + 1 / 65536 ≤ 1 :=
+    (add_le_add allowance.2 le_rfl).trans
+      ((q_div_add_div_eq 1 16 1 65536 4097 65536 rfl rfl rfl rfl).trans_le
+        (q_div_le_nat 4097 65536 1 rfl rfl))
+  have hSlackNN : (0 : ℚ) ≤
+      (transition.ranked.occupied.length : ℚ) * termRadius + 1 / 65536 + 1 / 2048 :=
+    add_nonneg (add_nonneg allowance.1 (q_div_nn 1 65536)) (q_div_nn 1 2048)
   refine ⟨wide.1, ?_⟩
   by_cases inside : |numerical64 w| ≤ 8192
-  · have tight := narrow_scaled w 0 (by decide) total.1 (by simpa using inside)
+  · have tight := narrow_scaled w 0 (by decide) total.1
+      (by rw [pow_zero, mul_one]; exact inside)
     have step := tight.2
     rw [pow_zero, mul_one] at step
-    have stepBounds := abs_le.mp step
     exact le_trans (clamp_lipschitz _ _)
-      (abs_le.mpr ⟨by linarith only [reach.1, stepBounds.1],
-        by linarith only [reach.2, stepBounds.2]⟩)
+      ((q_abs_sub_le_of_add step total.2.1).trans_eq (add_comm _ _))
   · rcases lt_or_ge 8192 (numerical64 w) with above | notAbove
-    · rw [clamp_above (by linarith only [farBounds.1, above, top.2]),
-        clamp_above (by linarith only [reach.2, above, allowance.2, top.2]),
-        sub_self, abs_zero]
-      linarith only [allowance.1]
+    · have hNHi : horizon ≤ numerical32 (Conversion.narrow w) := by
+        have h1 := add_le_add farBounds.1 (le_refl (numerical64 w))
+        rw [sub_add_cancel] at h1
+        have h2 : (101 : ℚ) + 512 ≤ numerical64 w :=
+          (q_nat_add_le 101 512 8192 rfl).trans above.le
+        have h3 : (101 : ℚ) ≤ -512 + numerical64 w := by
+          rw [neg_add_eq_sub]
+          exact le_sub_iff_add_le.mpr h2
+        exact top.2.trans (h3.trans h1)
+      have hExHi : horizon ≤ exactOutcomeValue transition value features shared action := by
+        have h1 := add_le_add reach.2
+          (le_refl (exactOutcomeValue transition value features shared action))
+        rw [sub_add_cancel] at h1
+        have h2 : (101 : ℚ) + 1 ≤ numerical64 w :=
+          (q_nat_add_le 101 1 8192 rfl).trans above.le
+        have h3 : (101 : ℚ) + 1 ≤
+            1 + exactOutcomeValue transition value features shared action :=
+          h2.trans (h1.trans (add_le_add hSlack1 le_rfl))
+        rw [add_comm (1 : ℚ)] at h3
+        exact top.2.trans (le_of_add_le_add_right h3)
+      rw [clamp_above hNHi, clamp_above hExHi, sub_self, abs_zero]
+      exact hSlackNN
     · have below : numerical64 w < -8192 := by
         by_contra failure
         exact inside (abs_le.mpr ⟨not_lt.mp failure, notAbove⟩)
-      rw [clamp_below (by linarith only [farBounds.2, below]),
-        clamp_below (by linarith only [reach.1, below, allowance.2]),
-        sub_self, abs_zero]
-      linarith only [allowance.1]
+      have hNLo : numerical32 (Conversion.narrow w) ≤ 0 := by
+        have h1 := add_le_add farBounds.2 (le_refl (numerical64 w))
+        rw [sub_add_cancel] at h1
+        have h2 : (512 : ℚ) + numerical64 w ≤ 512 + -8192 := add_le_add le_rfl below.le
+        have h3 : (512 : ℚ) + -8192 ≤ 0 := by
+          rw [← sub_eq_add_neg]
+          exact sub_nonpos.mpr (q_nat_le 512 8192 rfl)
+        exact h1.trans (h2.trans h3)
+      have hExLo : exactOutcomeValue transition value features shared action ≤ 0 := by
+        have h1 := add_le_add reach.1
+          (le_refl (exactOutcomeValue transition value features shared action))
+        rw [sub_add_cancel] at h1
+        have h2 : exactOutcomeValue transition value features shared action ≤
+            numerical64 w + 1 := by
+          have hNeg := add_le_add (neg_le_neg hSlack1)
+            (le_refl (exactOutcomeValue transition value features shared action))
+          have hStep := hNeg.trans h1
+          have hAdd := add_le_add hStep (le_refl (1 : ℚ))
+          rw [neg_add_cancel_comm] at hAdd
+          exact hAdd
+        have h3 : numerical64 w + 1 ≤ -8192 + 1 := add_le_add below.le le_rfl
+        have h4 : (-8192 : ℚ) + 1 ≤ 0 := by
+          rw [neg_add_eq_sub]
+          exact sub_nonpos.mpr (q_nat_le 1 8192 rfl)
+        exact h2.trans (h3.trans h4)
+      rw [clamp_below hNLo, clamp_below hExLo, sub_self, abs_zero]
+      exact hSlackNN
 
 theorem best_clamped {count : Word.Count} (snapshot : PolicySnapshot count)
     (exact : Action count.word.toNat → ℚ) (radius : ℚ)
@@ -860,11 +1095,11 @@ theorem best_clamped {count : Word.Count} (snapshot : PolicySnapshot count)
     have dominated := clamp_mono (spec.2 best)
     have near := (abs_le.mp (close best).2).1
     rw [attained]
-    linarith
+    exact near.trans (sub_le_sub_right dominated _)
   · have upper := clamp_mono (Finset.le_sup' exact (Finset.mem_univ chosen))
     have near := (abs_le.mp (close chosen).2).2
     rw [same]
-    linarith
+    exact (sub_le_sub_left upper _).trans near
 
 theorem discounted_backup_close
     (reward continuation : Managed (Criterion.config .discounted .demon) dimension)
@@ -912,8 +1147,10 @@ theorem discounted_backup_close
   have top := horizon_bounds
   have outer := clamped_add prediction.reward.value _ prediction.reward.legal.1
     continuationFinite
-    (abs_le.mpr ⟨by linarith [rewardBounds.1, continuationRange.1],
-      by linarith [rewardBounds.2, continuationRange.2]⟩)
+    (abs_le.mpr ⟨(neg_nonpos.mpr (Nat.cast_nonneg _)).trans
+        (add_nonneg rewardBounds.1 continuationRange.1),
+      (add_le_add rewardBounds.2 continuationRange.2).trans
+        ((add_le_add top.2 top.2).trans (q_nat_add_le 101 101 8589934592 rfl))⟩)
   have continuationEq : prediction.continuation =
       (Prediction.project .g99 (PolicySnapshot.best
         (⟨transition.outcomeValues value features
@@ -962,7 +1199,7 @@ theorem discounted_backup_close
       clamp (exactOutcomeBest transition value features
         (continuation.state.linearPrediction (modelInput .discounted features age)))| ≤
       radius := best.2
-  linarith [outer.2]
+  exact (chain.trans (add_le_add outer.2 (lifted.trans bestClose))).trans_eq (add_comm _ _)
 
 theorem discounted_backup_rounding
     (reward continuation : Managed (Criterion.config .discounted .demon) dimension)
@@ -1004,38 +1241,24 @@ theorem greedy_mean_close (snapshot : PolicySnapshot count)
           ((∑ action, exact action) / (count.word.toNat : ℚ)))| ≤ radius := by
   have rateBounds := CurrentModels.interval_numeric SwiftTd.exploreRange snapshot.epsilon
   have rateLower : numerical32 SwiftTd.exploreRange.lower = 0 := by decide
-  have rateUpper : numerical32 SwiftTd.exploreRange.upper = 1 := by
-    change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-23 : Int) = 1
-    norm_num
+  have rateUpper : numerical32 SwiftTd.exploreRange.upper = 1 := one_word_value
   rw [rateLower, rateUpper] at rateBounds
   have best := (best_rounding snapshot exact radius close).2
-  have positive : (0 : ℚ) < (count.word.toNat : ℚ) := by exact_mod_cast count.positive
-  have nonnegative : 0 ≤ radius := le_trans (abs_nonneg _) (close (firstAction count)).2
+  have positive : (0 : ℚ) < (count.word.toNat : ℚ) := Nat.cast_pos.mpr count.positive
   have sums : |(snapshot.values.toList.map numerical32).sum - ∑ action, exact action| ≤
       (count.word.toNat : ℚ) * radius := by
     rw [words_sum, ← Finset.sum_sub_distrib]
     refine le_trans (Finset.abs_sum_le_sum_abs _ _) ?_
     have each := Finset.sum_le_sum fun action (_ : action ∈ Finset.univ) => (close action).2
-    simpa using each
+    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] at each
+    exact each
   have mean : |(snapshot.values.toList.map numerical32).sum / (count.word.toNat : ℚ) -
       (∑ action, exact action) / (count.word.toNat : ℚ)| ≤ radius := by
-    rw [← sub_div, abs_div, abs_of_pos positive, div_le_iff₀ positive]
-    linarith
-  have complement : 0 ≤ 1 - numerical32 snapshot.epsilon.value := by linarith [rateBounds.2]
+    rw [← sub_div, abs_div, abs_of_pos positive, div_le_iff₀ positive, mul_comm]
+    exact sums
+  have complement : 0 ≤ 1 - numerical32 snapshot.epsilon.value := sub_nonneg.mpr rateBounds.2
   unfold greedyMean
-  have split : (1 - numerical32 snapshot.epsilon.value) * numerical32 snapshot.best +
-      numerical32 snapshot.epsilon.value *
-        ((snapshot.values.toList.map numerical32).sum / (count.word.toNat : ℚ)) -
-      ((1 - numerical32 snapshot.epsilon.value) *
-        Finset.univ.sup' Finset.univ_nonempty exact +
-        numerical32 snapshot.epsilon.value *
-          ((∑ action, exact action) / (count.word.toNat : ℚ))) =
-      (1 - numerical32 snapshot.epsilon.value) *
-        (numerical32 snapshot.best - Finset.univ.sup' Finset.univ_nonempty exact) +
-      numerical32 snapshot.epsilon.value *
-        ((snapshot.values.toList.map numerical32).sum / (count.word.toNat : ℚ) -
-          (∑ action, exact action) / (count.word.toNat : ℚ)) := by ring
-  rw [split]
+  rw [q_convex_sub]
   have triangle := abs_add_le
     ((1 - numerical32 snapshot.epsilon.value) *
       (numerical32 snapshot.best - Finset.univ.sup' Finset.univ_nonempty exact))
@@ -1045,7 +1268,8 @@ theorem greedy_mean_close (snapshot : PolicySnapshot count)
   rw [abs_mul, abs_mul, abs_of_nonneg complement, abs_of_nonneg rateBounds.1] at triangle
   have first := mul_le_mul_of_nonneg_left best complement
   have second := mul_le_mul_of_nonneg_left mean rateBounds.1
-  linarith
+  exact triangle.trans
+    ((add_le_add first second).trans_eq (by rw [← add_mul, sub_add_cancel, one_mul]))
 
 theorem greedyMean_eq (snapshot : PolicySnapshot count)
     (finite : ∀ action, (snapshot.values.get action).Finite) :
@@ -1057,7 +1281,7 @@ theorem greedyMean_eq (snapshot : PolicySnapshot count)
           ((∑ action, numerical32 (snapshot.values.get action)) /
             (Fintype.card (Action count.word.toNat) : ℚ)) := by
   have best := (best_rounding snapshot (fun action => numerical32 (snapshot.values.get action))
-    0 fun action => ⟨finite action, by simp⟩).2
+    0 fun action => ⟨finite action, by rw [sub_self, abs_zero]⟩).2
   have same : numerical32 snapshot.best = Finset.univ.sup' Finset.univ_nonempty
       (fun action => numerical32 (snapshot.values.get action)) :=
     sub_eq_zero.mp (abs_nonpos_iff.mp best)
@@ -1080,9 +1304,7 @@ theorem expected_expectation {outcomes : Type} [Fintype outcomes] (mass : outcom
           numerical32 (PolicySnapshot.expected (⟨values i, rate⟩ : PolicySnapshot count)) +
         meanSlack * (2 : ℚ) ^ k + meanRadius * (2 : ℚ) ^ k := by
   have rateBounds := CurrentModels.interval_numeric SwiftTd.exploreRange rate
-  have rateUpper : numerical32 SwiftTd.exploreRange.upper = 1 := by
-    change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-23 : Int) = 1
-    norm_num
+  have rateUpper : numerical32 SwiftTd.exploreRange.upper = 1 := one_word_value
   rw [rateUpper] at rateBounds
   have above := (expected_sandwich (⟨mixed, rate⟩ : PolicySnapshot count) k small few
     mixedBounded).2.2
@@ -1147,17 +1369,10 @@ theorem outcome_mean_rounding (transition : Transition dimension .differential)
     fun action => ⟨(each action).1, (each action).2.1⟩
   have size := expected_bound snap (8000 * (2 : ℚ) ^ k)
     fun action => ⟨(each action).1, (each action).2.2⟩
-  have bounds := abs_le.mp close
   rw [Transition.lookahead_def]
   change snap.expected.Finite ∧ _
   unfold exactOutcomeMean
-  refine ⟨sandwich.1, ?_, ?_, size.2⟩
-  · have lower := sandwich.2.1
-    change _ ≤ numerical32 snap.expected
-    linarith only [lower, bounds.1]
-  · have upper := sandwich.2.2
-    change numerical32 snap.expected ≤ _
-    linarith only [upper, bounds.2]
+  refine ⟨sandwich.1, q_lower_chain close sandwich.2.1, q_upper_chain close sandwich.2.2, size.2⟩
 
 theorem differential_backup_rounding
     (r c d : Managed (Criterion.config .differential .demon) dimension)
@@ -1207,10 +1422,9 @@ theorem differential_backup_rounding
   have dNonneg : 0 ≤ numerical32 prediction.duration.value := le_trans zero_le_one db.1
   have productBound : |numerical32 gain.value * numerical32 prediction.duration.value| ≤ 128 := by
     rw [abs_of_nonneg (mul_nonneg gb.1 dNonneg)]
-    have hMul := mul_le_mul gb.2 db.2 dNonneg zero_le_one
-    linarith only [hMul]
+    exact (mul_le_mul gb.2 db.2 dNonneg zero_le_one).trans_eq (one_mul 128)
   have product := binary32_rounded_mul gain.value prediction.duration.value gain.legal.1
-    prediction.duration.legal.1 (by linarith only [productBound])
+    prediction.duration.legal.1 (productBound.trans (q_nat_le 128 8589934592 rfl))
   have productError := binary32_mul_unit_error gain.value prediction.duration.value
     gain.legal.1 prediction.duration.legal.1 product.1 productBound
   have capWord := binary32_rounded_exact (Binary32.mk 0x43000000) (by decide)
@@ -1221,7 +1435,8 @@ theorem differential_backup_rounding
     Rounded.mono rounded_zero product.2 (mul_nonneg gb.1 dNonneg)
   have differenceBound : |numerical32 prediction.reward.value -
       numerical32 (gain.value.mul prediction.duration.value)| ≤ 128 :=
-    abs_le.mpr ⟨by linarith only [rb.1, productHigh], by linarith only [rb.2, productLow]⟩
+    abs_le.mpr ⟨(zero_sub (128 : ℚ)).symm.trans_le (sub_le_sub rb.1 productHigh),
+      (sub_le_sub rb.2 productLow).trans_eq (sub_zero 128)⟩
   have centered := centered_reward_bound prediction.reward.value gain.value
     prediction.duration.value prediction.reward.legal.1 gain.legal.1 prediction.duration.legal.1
     rb gb db
@@ -1236,34 +1451,37 @@ theorem differential_backup_rounding
       (gain.value.mul prediction.duration.value)) + numerical32 prediction.continuation| <
       8192 * (2 : ℚ) ^ k := by
     rw [continuationSame]
-    exact lt_of_le_of_lt (abs_add_le _ _)
-      (by linarith only [centered.2, outcome.2.2.2, scale])
+    have h128 : (128 : ℚ) ≤ 128 * (2 : ℚ) ^ k :=
+      (mul_one (128 : ℚ)).symm.trans_le (mul_le_mul_of_nonneg_left scale (Nat.cast_nonneg 128))
+    have hSum := (abs_add_le _ _).trans (add_le_add (centered.2.trans h128) outcome.2.2.2)
+    rw [← add_mul] at hSum
+    exact hSum.trans_lt (mul_lt_mul_of_pos_right (q_nat_add_lt 128 8000 8192 rfl)
+      (zero_lt_one.trans_le scale))
   have sum := binary32_add_scaled
     (prediction.reward.value.sub (gain.value.mul prediction.duration.value))
     prediction.continuation k small centered.1 (continuationSame ▸ outcome.1) sumBound
   have target : prediction.target gain = (prediction.reward.value.sub
       (gain.value.mul prediction.duration.value)).add prediction.continuation := rfl
   rw [target]
-  have sumBounds := abs_le.mp sum.2
-  have centeredBounds := abs_le.mp centeredError
-  have productBounds := abs_le.mp productError
-  rw [continuationSame] at sumBounds ⊢
-  refine ⟨continuationSame ▸ sum.1, ?_, ?_⟩
-  · linarith only [sumBounds.1, centeredBounds.1, productBounds.2, outcome.2.1, scale]
-  · linarith only [sumBounds.2, centeredBounds.2, productBounds.1, outcome.2.2.1, scale]
+  have sumErr := sum.2
+  rw [continuationSame] at sumErr ⊢
+  have hB := q_diff_backup_bounds sumErr centeredError productError outcome.2.1 outcome.2.2.1
+  exact ⟨continuationSame ▸ sum.1, hB.1, hB.2⟩
 
 theorem scale_exists (magnitude : ℚ) (n : Nat) (cap : magnitude ≤ 7000 * (2 : ℚ) ^ n) :
     ∃ k, k ≤ n ∧ magnitude ≤ 7000 * (2 : ℚ) ^ k ∧
       (2 : ℚ) ^ k ≤ max 1 (magnitude / 3500) := by
   induction n with
-  | zero => exact ⟨0, le_rfl, cap, by simp⟩
+  | zero => exact ⟨0, le_rfl, cap, by rw [pow_zero]; exact le_max_left _ _⟩
   | succ n ih =>
     by_cases fits : magnitude ≤ 7000 * (2 : ℚ) ^ n
     · obtain ⟨k, small, room, scale⟩ := ih fits
       exact ⟨k, Nat.le_succ_of_le small, room, scale⟩
     · refine ⟨n + 1, le_rfl, cap, le_trans ?_ (le_max_right _ _)⟩
-      rw [pow_succ, le_div_iff₀ (by norm_num)]
-      linarith [not_le.mp fits]
+      rw [pow_succ, le_div_iff₀ (Nat.cast_pos.mpr (by decide)), mul_assoc, mul_comm _ (2 * 3500)]
+      have h7000 : ((2 : ℚ) * 3500) = 7000 := q_nat_mul_eq 2 3500 7000 rfl
+      rw [h7000]
+      exact (not_le.mp fits).le
 
 theorem differential_backup_relative
     (r c d : Managed (Criterion.config .differential .demon) dimension)
@@ -1294,6 +1512,10 @@ theorem differential_backup_relative
     |numerical32 (c.state.linearPrediction (modelInput .differential features age))| ≤
       predictionRadius (modelInput .differential features age).indices.length at sharedBound
   have allowance := allowance_small transition.ranked narrow
+  have hSlack1 : (transition.ranked.occupied.length : ℚ) * termRadius + 1 / 65536 ≤ 1 :=
+    (add_le_add allowance.2 le_rfl).trans
+      ((q_div_add_div_eq 1 16 1 65536 4097 65536 rfl rfl rfl rfl).trans_le
+        (q_div_le_nat 4097 65536 1 rfl rfl))
   have capped : ∀ action, |exactOutcomeValue transition value features
       (c.state.linearPrediction (modelInput .differential features age)) action| ≤
       7000 * (2 : ℚ) ^ 20 := by
@@ -1301,20 +1523,25 @@ theorem differential_backup_relative
     have total := outcome_total transition value features
       (c.state.linearPrediction (modelInput .differential features age)) action narrow
       sharedBound.1 (le_trans sharedBound.2 (radius_cap _))
-    have reach := abs_le.mp total.2.1
-    have size := abs_le.mp total.2.2
-    norm_num
-    exact abs_le.mpr ⟨by linarith only [reach.2, size.1, allowance.2],
-      by linarith only [reach.1, size.2, allowance.2]⟩
+    have hDiff := total.2.1
+    rw [abs_sub_comm] at hDiff
+    exact ((q_abs_le_of_sub hDiff).trans
+      ((add_le_add total.2.2 hSlack1).trans
+        (q_nat_add_le 4311744513 1 7340032000 rfl))).trans_eq
+      (q_nat_mul_pow_eq 7000 20 7340032000 rfl).symm
   obtain ⟨k, small, room, scale⟩ := scale_exists (min magnitude (7000 * (2 : ℚ) ^ 20)) 20
     (min_le_right _ _)
   have wider : (2 : ℚ) ^ k ≤ max 1 (magnitude / 3500) :=
     le_trans scale (max_le_max le_rfl
-      (div_le_div_of_nonneg_right (min_le_left _ _) (by norm_num)))
+      (div_le_div_of_nonneg_right (min_le_left _ _) (Nat.cast_nonneg 3500)))
   have result := differential_backup_rounding r c d transition value features age gain k small
     narrow fun action => le_trans (le_min (within action) (capped action)) room
-  have slack : (0 : ℚ) ≤ 3 / 4096 + meanSlack := by unfold meanSlack meanRadius; norm_num
-  have radius : (0 : ℚ) ≤ 3 / 4096 + meanRadius := by unfold meanRadius; norm_num
+  have radius : (0 : ℚ) ≤ 3 / 4096 + meanRadius :=
+    add_nonneg (q_div_nn 3 4096) (add_nonneg (q_div_nn 1 2048) (q_div_nn 1 16777216))
+  have slack : (0 : ℚ) ≤ 3 / 4096 + meanSlack :=
+    add_nonneg (q_div_nn 3 4096)
+      (add_nonneg (add_nonneg (q_div_nn 1 524288) (q_div_nn 1 2048))
+        (add_nonneg (q_div_nn 1 2048) (q_div_nn 1 16777216)))
   have lowerScale := mul_le_mul_of_nonneg_left wider slack
   have upperScale := mul_le_mul_of_nonneg_left wider radius
   have lower : (transition.ranked.occupied.length : ℚ) * termRadius + 1 / 32768 +
@@ -1366,15 +1593,12 @@ theorem differential_target_bound
   have rb := CurrentModels.interval_numeric _ prediction.reward
   have db := CurrentModels.interval_numeric _ prediction.duration
   have gb := CurrentModels.interval_numeric _ gain
-  have one : numerical32 Binary32.one = 1 := by
-    change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-23 : Int) = 1
-    norm_num
+  have one : numerical32 Binary32.one = 1 := one_word_value
   have cap : numerical32
       (Binary32.ofUInt64 Acorn.FeatureConstants.optionMaxDuration.toUInt64) = 128 := by
     rw [show Binary32.ofUInt64 Acorn.FeatureConstants.optionMaxDuration.toUInt64 =
       Binary32.mk 0x43000000 by decide]
-    change (1 : ℚ) * 8388608 * (2 : ℚ) ^ (-16 : Int) = 128
-    norm_num
+    exact cap128_value
   simp only [Criterion.modelRewardRange, zero_numeric, cap] at rb
   simp only [modelDurationRange, one, cap] at db
   change numerical32 (Binary32.mk 0x3f800000) = 1 at one
@@ -1393,24 +1617,40 @@ theorem differential_target_bound
   have triangle := abs_add_le
     (numerical32 (prediction.reward.value.sub (gain.value.mul prediction.duration.value)))
     (numerical32 prediction.continuation)
+  have hContCap : |numerical32 prediction.continuation| ≤ 4311745025 :=
+    continuation.2.trans
+      ((add_le_add (add_le_add (add_le_add rankedCap sharedCap) inputCap) le_rfl).trans
+        (q_nat_add4_le 8388608 4294967296 8388608 513 4311745025 rfl))
+  have hSumLt : |numerical32 (prediction.reward.value.sub
+      (gain.value.mul prediction.duration.value)) + numerical32 prediction.continuation| <
+      (2 : ℚ) ^ (33 : Int) := by
+    have hPow : (2 : ℚ) ^ (33 : Int) = (8589934592 : ℚ) := by
+      change (2 : ℚ) ^ ((33 : Nat) : Int) = (8589934592 : ℚ)
+      rw [zpow_natCast]
+      have h := q_nat_mul_pow_eq 1 33 8589934592 rfl
+      rw [Nat.cast_one, one_mul] at h
+      exact h
+    rw [hPow]
+    exact (triangle.trans (add_le_add centered.2 hContCap)).trans_lt
+      (q_nat_add_lt 128 4311745025 8589934592 rfl)
   have sum := binary32_add_finite_strict_error
     (prediction.reward.value.sub (gain.value.mul prediction.duration.value))
-    prediction.continuation centered.1 continuation.1 33 (by decide)
-    (by norm_num; linarith [centered.2, continuation.2])
+    prediction.continuation centered.1 continuation.1 33 (by decide) hSumLt
   have slack : |numerical32 (prediction.target gain) -
       (numerical32 (prediction.reward.value.sub (gain.value.mul prediction.duration.value)) +
         numerical32 prediction.continuation)| ≤ 256 := by
-    have radius : (2 : ℚ) ^ (max ((33 : Int) - 24) (-149)) / 2 = 256 := by norm_num
-    simpa only [ModelPrediction.target, radius] using sum.2
+    have radius : (2 : ℚ) ^ (max ((33 : Int) - 24) (-149)) / 2 = 256 := by
+      change (2 : ℚ) ^ ((9 : Nat) : Int) / 2 = 256
+      rw [zpow_natCast]
+      exact q_pow_div_eq 9 2 256 rfl rfl
+    have hS := sum.2
+    rw [radius] at hS
+    exact hS
   refine ⟨sum.1, ?_⟩
-  have outer := abs_add_le
-    (numerical32 (prediction.target gain) -
-      (numerical32 (prediction.reward.value.sub (gain.value.mul prediction.duration.value)) +
-        numerical32 prediction.continuation))
-    (numerical32 (prediction.reward.value.sub (gain.value.mul prediction.duration.value)) +
-      numerical32 prediction.continuation)
-  rw [sub_add_cancel] at outer
-  linarith [centered.2, continuation.2]
+  have hOut := (q_abs_le_of_sub slack).trans
+    (add_le_add (triangle.trans (add_le_add centered.2 continuation.2)) le_rfl)
+  rw [add_comm (128 : ℚ), add_assoc] at hOut
+  exact hOut.trans (add_le_add le_rfl (q_nat_add_le 128 256 384 rfl))
 
 def transitionSlots (transition : Transition dimension criterion) : Nat :=
   (transition.rows.toList.map fun row => retainedSlots row.state).sum +
@@ -1420,7 +1660,7 @@ theorem transition_weights (transition : Transition dimension criterion) :
     (transition.rows.toList.length + transition.deviations.toList.length) *
         (rankDimension dimension).capacity =
       (rankWidth dimension + Acorn.FeatureConstants.metaActionCount) * rankWidth dimension := by
-  simp
+  simp only [Vector.length_toList]
 
 theorem transition_storage (transition : Transition dimension criterion) :
     transitionSlots transition ≤
@@ -1430,7 +1670,7 @@ theorem transition_storage (transition : Transition dimension criterion) :
       (rows.map fun row => retainedSlots row.state).sum ≤
         rows.length * (13 * rankWidth dimension + 2) := by
     induction rows with
-    | nil => simp
+    | nil => exact Nat.zero_le _
     | cons row rest ih =>
       have h : retainedSlots row.state ≤ 13 * rankWidth dimension + 2 :=
         retained_slots_unique row.state (managed_schedule row).2.1
@@ -1445,8 +1685,8 @@ theorem transition_storage (transition : Transition dimension criterion) :
 
 theorem transition_table (transition : Transition dimension criterion) :
     transition.ranked.table.toList.length = dimension.capacity ∧
-      transition.ranked.slots.toList.length = (rankDimension dimension).capacity := by
-  simp
+      transition.ranked.slots.toList.length = (rankDimension dimension).capacity :=
+  ⟨Vector.length_toList, Vector.length_toList⟩
 
 theorem transition_budget (dimension : Dimension)
     (room : Acorn.FeatureConstants.skillCount ≤ dimension.capacity) :
@@ -1507,7 +1747,8 @@ theorem complete_budget (dimension : Dimension) (large : 1024 ≤ dimension.capa
   have sixteen : 2 ^ 4 ≤ 2 ^ rankExponent dimension := Nat.pow_le_pow_right (by decide) wide
   have grows := Nat.mul_le_mul_right (2 ^ rankExponent dimension) sixteen
   rw [Nat.pow_add, ← square] at capacity
-  linarith
+  rw [Nat.add_mul, Nat.mul_add]
+  omega
 
 theorem default_budget (dimension : Dimension) (standard : dimension.capacity = 16384) :
     Acorn.FeatureConstants.skillCount *
@@ -1534,13 +1775,15 @@ theorem deviation_work (transition : Transition dimension criterion)
 theorem changed_work (before after : RankedFeatures dimension) :
     (before.changed after).length ≤ (rankDimension dimension).capacity := by
   have bound := List.length_filter_le
-    (fun position : RankIdx dimension => after.slots[position.val] != before.slots[position.val])
+    (fun position : RankIdx dimension =>
+      after.slots[position.val]'position.isLt != before.slots[position.val]'position.isLt)
     (List.finRange (rankDimension dimension).capacity)
-  simpa [RankedFeatures.changed] using bound
+  rw [List.length_finRange] at bound
+  exact bound
 
 theorem boundary_work :
     planningFrames * planningSlots.length = 2 * Acorn.FeatureConstants.skillCount := by
-  simp [planningFrames, planning_work]
+  rw [planningFrames, planning_work]
 
 theorem plan_empty {cfg : Acorn.Config} {actions : Nat}
     (controller : Controller cfg dimension actions) (action row : Action actions)
@@ -1550,7 +1793,7 @@ theorem plan_empty {cfg : Acorn.Config} {actions : Nat}
   by_cases same : row = action
   · subst same
     rw [Controller.plan_def]
-    change ((controller.learners.set row.val _ row.isLt)[row.val]).state = _
+    change ((controller.learners.set row.val _ row.isLt)[row.val]'row.isLt).state = _
     rw [Vector.getElem_set_self]
     change ((controller.learners.get row).state.planStep cfg
       (SwiftTd.ActiveSet.empty dimension) target).1 = _
@@ -1566,45 +1809,41 @@ theorem fillVacant_held {α : Type} (slots : List (Option α)) (entrants : List 
     (held : α) (stored : slots[index]? = some (some held)) :
     (fillVacant slots entrants)[index]? = some (some held) := by
   induction slots generalizing entrants index with
-  | nil => simp at stored
+  | nil => cases stored
   | cons slot rest ih =>
     cases index with
     | zero =>
-      have first : slot = some held := by simpa using stored
+      have first : slot = some held := Option.some.inj stored
       subst first
-      simp [fillVacant]
+      rfl
     | succ index =>
-      have later : rest[index]? = some (some held) := by simpa using stored
       cases slot with
-      | some other => simpa [fillVacant] using ih entrants index later
+      | some other => exact ih entrants index stored
       | none =>
         cases entrants with
-        | nil => simpa [fillVacant] using ih [] index later
-        | cons entrant more => simpa [fillVacant] using ih more index later
+        | nil => exact ih [] index stored
+        | cons entrant more => exact ih more index stored
 
 theorem fillVacant_source {α : Type} (slots : List (Option α)) (entrants : List α) (slot : α)
     (member : some slot ∈ fillVacant slots entrants) : some slot ∈ slots ∨ slot ∈ entrants := by
   induction slots generalizing entrants with
-  | nil => simp [fillVacant] at member
+  | nil => cases member
   | cons head rest ih =>
     cases head with
     | some held =>
-      have split : slot = held ∨ some slot ∈ fillVacant rest entrants := by
-        simpa [fillVacant] using member
-      rcases split with same | later
-      · exact Or.inl (by simp [same])
+      rcases List.mem_cons.mp member with same | later
+      · exact Or.inl (same ▸ List.mem_cons_self)
       · exact (ih entrants later).elim (fun inside => Or.inl (List.mem_cons_of_mem _ inside))
           Or.inr
     | none =>
       cases entrants with
       | nil =>
-        have later : some slot ∈ fillVacant rest [] := by simpa [fillVacant] using member
-        exact (ih [] later).elim (fun inside => Or.inl (List.mem_cons_of_mem _ inside)) Or.inr
+        rcases List.mem_cons.mp member with same | later
+        · cases same
+        · exact (ih [] later).elim (fun inside => Or.inl (List.mem_cons_of_mem _ inside)) Or.inr
       | cons entrant more =>
-        have split : slot = entrant ∨ some slot ∈ fillVacant rest more := by
-          simpa [fillVacant] using member
-        rcases split with same | later
-        · exact Or.inr (by simp [same])
+        rcases List.mem_cons.mp member with same | later
+        · exact Or.inr (Option.some.inj same ▸ List.mem_cons_self)
         · exact (ih more later).elim (fun inside => Or.inl (List.mem_cons_of_mem _ inside))
             (fun inside => Or.inr (List.mem_cons_of_mem _ inside))
 
@@ -1612,18 +1851,22 @@ theorem mergeSlots_retained {α : Type} [BEq α] [LawfulBEq α] (held : List (Op
     (order : List α) (index : Nat) (slot : α) (stored : held[index]? = some (some slot))
     (ranked : slot ∈ order) : (mergeSlots held order)[index]? = some (some slot) := by
   apply fillVacant_held
-  simp [stored, Option.filter, ranked]
+  rw [List.getElem?_map, stored]
+  simp only [Option.map_some, Option.filter, List.elem_eq_true_of_mem ranked, ↓reduceIte]
 
 theorem mergeSlots_ranked {α : Type} [BEq α] [LawfulBEq α] (held : List (Option α))
     (order : List α) (slot : α) (member : some slot ∈ mergeSlots held order) : slot ∈ order := by
   rcases fillVacant_source _ _ slot member with kept | entrant
   · obtain ⟨before, _, same⟩ := List.mem_map.mp kept
     cases before with
-    | none => simp [Option.filter] at same
+    | none => cases same
     | some other =>
-      have both : other ∈ order ∧ other = slot := by simpa [Option.filter] using same
-      rw [← both.2]
-      exact both.1
+      simp only [Option.filter] at same
+      split at same
+      · rename_i hElem
+        rw [← Option.some.inj same]
+        exact List.mem_of_elem_eq_true hElem
+      · cases same
   · exact (List.mem_filter.mp entrant).1
 
 theorem held_inside (ranked : RankedFeatures dimension) (position : RankIdx dimension)
@@ -1648,7 +1891,9 @@ theorem rerank_retained (ranked : RankedFeatures dimension) (order : List (FeatI
     omega
   have stored : ranked.slots.toList.dropLast[position.val]? = some (some feature) := by
     rw [List.getElem?_dropLast]
-    simpa [held] using reserved
+    simp only [inside, ↓reduceIte]
+    rw [List.getElem?_eq_getElem (by rw [Vector.length_toList]; exact position.isLt)]
+    exact congrArg some held
   have merged := mergeSlots_retained ranked.slots.toList.dropLast order position.val feature
     stored still
   have bound : position.val < (mergeSlots ranked.slots.toList.dropLast order).length := by
@@ -1659,19 +1904,21 @@ theorem rerank_retained (ranked : RankedFeatures dimension) (order : List (FeatI
     rw [List.getElem?_append_left bound]
     exact merged
   obtain ⟨_, same⟩ := List.getElem?_eq_some_iff.mp appended
-  simpa [RankedFeatures.rerank_slots, RankedFeatures.merged] using same
+  rw [RankedFeatures.rerank_slots, RankedFeatures.merged]
+  exact same
 
 theorem rerank_ranked (ranked : RankedFeatures dimension) (order : List (FeatIdx dimension))
     (fresh : order.Nodup) (position : RankIdx dimension) (feature : FeatIdx dimension)
     (modeled : (ranked.rerank order fresh).slots[position.val] = some feature) :
     feature ∈ order := by
-  have inside : (ranked.rerank order fresh).slots[position.val] ∈
+  have inside : (ranked.rerank order fresh).slots[position.val]'position.isLt ∈
       mergeSlots ranked.slots.toList.dropLast order ++ [none] := by
-    simp [RankedFeatures.rerank_slots, RankedFeatures.merged]
+    rw [RankedFeatures.rerank_slots, RankedFeatures.merged]
+    exact List.getElem_mem _
   rw [modeled] at inside
   rcases List.mem_append.mp inside with kept | last
   · exact mergeSlots_ranked ranked.slots.toList.dropLast order feature kept
-  · simp at last
+  · cases List.mem_singleton.mp last
 
 theorem retire_vacated (transition : Transition dimension criterion)
     (feature : FeatIdx dimension) (position : RankIdx dimension) :
@@ -1681,9 +1928,9 @@ theorem retire_vacated (transition : Transition dimension criterion)
   · rename_i unheld
     intro held
     have member : position ∈ transition.ranked.holding feature :=
-      List.mem_filter.mpr ⟨List.mem_finRange position, by simp [held]⟩
+      List.mem_filter.mpr ⟨List.mem_finRange position, by rw [held]; exact beq_self_eq_true _⟩
     rw [unheld] at member
-    simp at member
+    cases member
   · rename_i first more holding
     rw [← holding]
     exact transition.ranked.vacate_holding feature position
@@ -1696,7 +1943,7 @@ theorem retire_fold_other (retired : List (RankIdx dimension)) (column : RankIdx
   | nil => intro learner _; rfl
   | cons head tail ih =>
     intro learner absent
-    have different : column ≠ head := fun same => absent (by simp [same])
+    have different : column ≠ head := fun same => absent (same ▸ List.mem_cons_self)
     have rest : column ∉ tail := fun inside => absent (List.mem_cons_of_mem _ inside)
     rw [List.foldl_cons, ih (learner.retire head) rest]
     simp only [Managed.retire_def, Managed.apply_state, SwiftTd.Entry.apply_def]
@@ -1711,7 +1958,7 @@ theorem retire_fold_column (retired : List (RankIdx dimension)) (column : RankId
   | nil =>
     intro learner source
     rcases source with member | zero
-    · simp at member
+    · cases member
     · exact zero
   | cons head tail ih =>
     intro learner source
@@ -1735,8 +1982,8 @@ theorem forget_other
     (keptRow : row ∉ positions) (keptColumn : column ∉ positions) :
     ((Transition.forget rows positions).get row).state.weights.get column =
       (rows.get row).state.weights.get column := by
-  have skipped : (positions.contains row) = false := by
-    simpa [List.contains_iff_mem] using keptRow
+  have skipped : (positions.contains row) = false :=
+    Bool.eq_false_iff.mpr fun h => keptRow (List.contains_iff_mem.mp h)
   simp only [Transition.forget, vector_get, Vector.getElem_mapFinIdx, Fin.eta, skipped,
     Bool.false_eq_true, ↓reduceIte]
   exact retire_fold_other positions column _ keptColumn
@@ -1748,8 +1995,8 @@ theorem forget_column
     (keptRow : row ∉ positions) (forgotten : column ∈ positions) :
     (((Transition.forget rows positions).get row).state.weights.get column).value =
       Binary32.zero := by
-  have skipped : (positions.contains row) = false := by
-    simpa [List.contains_iff_mem] using keptRow
+  have skipped : (positions.contains row) = false :=
+    Bool.eq_false_iff.mpr fun h => keptRow (List.contains_iff_mem.mp h)
   simp only [Transition.forget, vector_get, Vector.getElem_mapFinIdx, Fin.eta, skipped,
     Bool.false_eq_true, ↓reduceIte]
   exact retire_fold_column positions column _ (Or.inl forgotten)
@@ -1759,7 +2006,8 @@ theorem forget_row
       (rankDimension dimension).capacity)
     (positions : List (RankIdx dimension)) (row : RankIdx dimension) (forgotten : row ∈ positions) :
     (Transition.forget rows positions).get row = Managed.initial _ _ := by
-  simp [Transition.forget, vector_get, forgotten]
+  simp only [Transition.forget, vector_get, Vector.getElem_mapFinIdx, Fin.eta,
+    List.contains_iff_mem.mpr forgotten, ↓reduceIte]
 
 theorem forgetColumns_other {size : Nat}
     (learners : Vector (Managed (criterion.config .demon) (rankDimension dimension)) size)
@@ -1786,7 +2034,7 @@ theorem retained_unchanged (ranked : RankedFeatures dimension) (order : List (Fe
   intro inside
   have differs := (List.mem_filter.mp inside).2
   rw [rerank_retained ranked order position feature fresh held still, held] at differs
-  simp at differs
+  simp only [bne_self_eq_false, Bool.false_eq_true] at differs
 
 theorem bias_unchanged (ranked : RankedFeatures dimension) (order : List (FeatIdx dimension))
     (fresh : order.Nodup) :
@@ -1794,7 +2042,7 @@ theorem bias_unchanged (ranked : RankedFeatures dimension) (order : List (FeatId
   intro inside
   have differs := (List.mem_filter.mp inside).2
   rw [(ranked.rerank order fresh).bias_vacant, ranked.bias_vacant] at differs
-  simp at differs
+  simp only [bne_self_eq_false, Bool.false_eq_true] at differs
 
 theorem rerank_weights (transition : Transition dimension criterion)
     (order : List (FeatIdx dimension)) (fresh : order.Nodup) (row column : RankIdx dimension)
@@ -1839,8 +2087,10 @@ theorem bias_unoccupied (ranked : RankedFeatures dimension)
     entry.1 ≠ RankedFeatures.bias dimension := by
   rw [RankedFeatures.occupied_def] at member
   obtain ⟨position, _, found⟩ := List.mem_filterMap.mp member
-  cases held : ranked.slots[position.val] with
-  | none => simp [held] at found
+  cases held : ranked.slots[position.val]'position.isLt with
+  | none =>
+    rw [held] at found
+    cases found
   | some feature =>
     simp only [held, Option.map_some, Option.some.injEq] at found
     subst found
@@ -1856,17 +2106,20 @@ theorem fold_present (positions : List (RankIdx dimension)) :
         current.set active.val Expectation.present active.isLt) seen).get position =
         if position ∈ positions then Expectation.present else seen.get position := by
   induction positions with
-  | nil => intro seen position; simp
+  | nil => intro seen position; simp only [List.foldl_nil, List.not_mem_nil, ↓reduceIte]
   | cons head rest ih =>
     intro seen position
     rw [List.foldl_cons, ih (seen.set head.val Expectation.present head.isLt) position]
     by_cases later : position ∈ rest
-    · simp [later]
+    · simp only [later, List.mem_cons_of_mem head later, ↓reduceIte]
     · by_cases same : position = head
       · subst same
-        simp [later, vector_get]
+        simp only [later, List.mem_cons_self, ↓reduceIte, vector_get, Vector.getElem_set_self]
       · have different : head.val ≠ position.val := fun equal => same (Fin.ext equal.symm)
-        simp [later, same, vector_get, Vector.getElem_set_ne _ _ different]
+        have notMem : position ∉ head :: rest := fun h =>
+          (List.mem_cons.mp h).elim same later
+        simp only [later, notMem, ↓reduceIte, vector_get,
+          Vector.getElem_set_ne head.isLt position.isLt different]
 
 theorem position_exact (ranked : RankedFeatures dimension) (position : RankIdx dimension)
     (feature : FeatIdx dimension) (held : ranked.slots[position.val] = some feature) :
@@ -1896,10 +2149,10 @@ theorem indicator_exact (ranked : RankedFeatures dimension)
       exact inside
   rw [RankedFeatures.indicator_def, fold]
   by_cases active : feature ∈ features.indices
-  · simp [active, member.mpr active]
+  · simp only [active, member.mpr active, ↓reduceIte]
   · have absent : position ∉ (ranked.active features).indices := fun inside =>
       active (member.mp inside)
-    simp [active, absent, vector_get]
+    simp only [active, absent, ↓reduceIte, vector_get, Vector.getElem_replicate]
 
 theorem sweep_position (count : Nat)
     (position : Fin Acorn.FeatureConstants.optionMaxDuration) :

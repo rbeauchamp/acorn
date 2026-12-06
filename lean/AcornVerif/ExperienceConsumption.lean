@@ -14,6 +14,41 @@ open AcornVerif.Intent AcornVerif.Intent.WorldInterface AcornVerif.Intent.OneStr
 open AcornVerif.Intent.MissionTheorem AcornVerif.CurrentAccounting
 open AcornVerif.CurrentHostLoop AcornVerif.CurrentCheckpoint
 
+private theorem bne_eq_false_of_eq {α : Type} [BEq α] [LawfulBEq α] {a b : α} (h : a = b) :
+    (a != b) = false := by
+  subst h; exact bne_self_eq_false a
+
+private theorem bne_eq_true_of_ne {α : Type} [BEq α] [LawfulBEq α] {a b : α} (h : a ≠ b) :
+    (a != b) = true :=
+  bne_iff_ne.mpr h
+
+private theorem beq_eq_false_of_ne {α : Type} [BEq α] [LawfulBEq α] {a b : α} (h : a ≠ b) :
+    (a == b) = false :=
+  beq_eq_false_iff_ne.mpr h
+
+private theorem beq_eq_true_of_eq {α : Type} [BEq α] [LawfulBEq α] {a b : α} (h : a = b) :
+    (a == b) = true := by
+  subst h; exact beq_self_eq_true a
+
+private theorem and_bne_eq_true {α : Type} [BEq α] [LawfulBEq α] {b : Bool} {x y : α}
+    (hb : b = true) (hne : x ≠ y) : (b && x != y) = true := by
+  rw [hb, bne_iff_ne.mpr hne]; rfl
+
+private theorem not_eq_false_of_true {b : Bool} (h : b = true) : (!b) = false := by
+  rw [h]; rfl
+
+private theorem filterMap_some_comp {α β : Type} (f : α → β) (l : List α) :
+    l.filterMap (fun x => some (f x)) = l.map f := by
+  induction l with
+  | nil => rfl
+  | cons a rest ih => exact congrArg (f a :: ·) ih
+
+private theorem filterMap_none_const {α β : Type} (l : List α) :
+    l.filterMap (fun _ => (none : Option β)) = [] := by
+  induction l with
+  | nil => rfl
+  | cons _ _ ih => exact ih
+
 inductive DataSource where
   | arriving
   | stored (lag : Nat)
@@ -27,7 +62,10 @@ def DataSource.toDatum : DataSource → OneStream.Datum
 
 theorem DataSource.toDatum_arriving_iff (source : DataSource) :
     source.toDatum = .stream 0 ↔ source = .arriving := by
-  cases source <;> simp [DataSource.toDatum]
+  cases source with
+  | arriving => exact ⟨fun _ => rfl, fun _ => rfl⟩
+  | stored lag => exact ⟨(fun h => by cases h), (fun h => by cases h)⟩
+  | external => exact ⟨(fun h => by cases h), (fun h => by cases h)⟩
 
 inductive MemoryRole where
   | learnedParameters
@@ -118,16 +156,27 @@ def directCountUpTo {Site : Type} [DecidableEq Site]
     (experience : Nat) : Nat :=
   ((List.range horizon).map fun step => directCountInStep (trace step) step site experience).sum
 
+private theorem consumesAtBool_direct_self {Site : Type} [DecidableEq Site] (step : Nat)
+    (s : Site) : consumesAtBool step s step (.direct s .arriving) = true :=
+  decide_eq_true ⟨rfl, rfl⟩
+
+private theorem consumesAtBool_direct_ne {Site : Type} [DecidableEq Site] (step : Nat)
+    {s t : Site} (h : s ≠ t) : consumesAtBool step t step (.direct s .arriving) = false :=
+  decide_eq_false fun hc => h hc.1
+
 theorem consumesAtBool_eq_true {Site : Type} [DecidableEq Site] (step : Nat) (site : Site)
     (experience : Nat) (event : ConsumptionEvent Site) :
     consumesAtBool step site experience event = true ↔ ConsumesAt step site experience event := by
   cases event with
   | direct s source =>
-    cases source <;> simp [consumesAtBool, ConsumesAt]
-  | creditTrace _ => simp [consumesAtBool, ConsumesAt]
-  | modelPlan _ _ => simp [consumesAtBool, ConsumesAt]
-  | stateMaintenance _ => simp [consumesAtBool, ConsumesAt]
-  | reset => simp [consumesAtBool, ConsumesAt]
+    cases source with
+    | arriving => exact decide_eq_true_iff
+    | stored lag => exact decide_eq_true_iff
+    | external => exact ⟨(fun h => by cases h), False.elim⟩
+  | creditTrace _ => exact ⟨(fun h => by cases h), False.elim⟩
+  | modelPlan _ _ => exact ⟨(fun h => by cases h), False.elim⟩
+  | stateMaintenance _ => exact ⟨(fun h => by cases h), False.elim⟩
+  | reset => exact ⟨(fun h => by cases h), False.elim⟩
 
 theorem consumesAt_stored_lt {Site : Type} {step experience lag : Nat} {site s : Site}
     (consumed : ConsumesAt step site experience (.direct s (.stored lag))) :
@@ -283,21 +332,16 @@ private theorem learnCount_map_toUpdate {Site : Type}
   | cons e rest ih =>
     cases e with
     | direct s src =>
-      simp only [List.map_cons, ConsumptionEvent.toUpdate, OneStream.learnCount_cons_learn,
-        directSites, List.filterMap_cons, ConsumptionEvent.directSite?, List.length_cons] at ih ⊢
-      omega
+      rw [List.map_cons, ConsumptionEvent.toUpdate, OneStream.learnCount_cons_learn, ih]
+      rfl
     | creditTrace _ =>
-      simpa only [List.map_cons, ConsumptionEvent.toUpdate, OneStream.learnCount_cons_other,
-        directSites, List.filterMap_cons, ConsumptionEvent.directSite?] using ih
+      exact (OneStream.learnCount_cons_other _).trans ih
     | modelPlan _ _ =>
-      simpa only [List.map_cons, ConsumptionEvent.toUpdate, OneStream.learnCount_cons_plan,
-        directSites, List.filterMap_cons, ConsumptionEvent.directSite?] using ih
+      exact (OneStream.learnCount_cons_plan _).trans ih
     | stateMaintenance _ =>
-      simpa only [List.map_cons, ConsumptionEvent.toUpdate, OneStream.learnCount_cons_other,
-        directSites, List.filterMap_cons, ConsumptionEvent.directSite?] using ih
+      exact (OneStream.learnCount_cons_other _).trans ih
     | reset =>
-      simpa only [List.map_cons, ConsumptionEvent.toUpdate, OneStream.learnCount_cons_reset,
-        directSites, List.filterMap_cons, ConsumptionEvent.directSite?] using ih
+      exact (OneStream.learnCount_cons_reset _).trans ih
 
 private theorem not_nodup_length_ge_two {α : Type} {xs : List α} (h : ¬ xs.Nodup) :
     2 ≤ xs.length := by
@@ -306,7 +350,7 @@ private theorem not_nodup_length_ge_two {α : Type} {xs : List α} (h : ¬ xs.No
   | cons a rest =>
     cases rest with
     | nil => exact False.elim (h (List.nodup_singleton a))
-    | cons b tail => simp
+    | cons b tail => exact Nat.succ_le_succ (Nat.succ_le_succ (Nat.zero_le _))
 
 private theorem nonDirectUpdates_plan_iff {Site : Type} (events : List (ConsumptionEvent Site)) :
     OneStream.Update.plan ∈ nonDirectUpdates events ↔
@@ -344,26 +388,11 @@ private theorem nonDirectUpdates_length_add_directSites {Site : Type}
   | nil => rfl
   | cons e rest ih =>
     cases e with
-    | direct _ _ =>
-      simp only [nonDirectUpdates, directSites, List.filterMap_cons, ConsumptionEvent.directSite?,
-        List.length_cons] at ih ⊢
-      omega
-    | creditTrace _ =>
-      simp only [nonDirectUpdates, directSites, List.filterMap_cons, ConsumptionEvent.directSite?,
-        List.length_cons] at ih ⊢
-      omega
-    | modelPlan _ _ =>
-      simp only [nonDirectUpdates, directSites, List.filterMap_cons, ConsumptionEvent.directSite?,
-        List.length_cons] at ih ⊢
-      omega
-    | stateMaintenance _ =>
-      simp only [nonDirectUpdates, directSites, List.filterMap_cons, ConsumptionEvent.directSite?,
-        List.length_cons] at ih ⊢
-      omega
-    | reset =>
-      simp only [nonDirectUpdates, directSites, List.filterMap_cons, ConsumptionEvent.directSite?,
-        List.length_cons] at ih ⊢
-      omega
+    | direct _ _ => exact congrArg Nat.succ ih
+    | creditTrace _ => exact (Nat.succ_add _ _).trans (congrArg Nat.succ ih)
+    | modelPlan _ _ => exact (Nat.succ_add _ _).trans (congrArg Nat.succ ih)
+    | stateMaintenance _ => exact (Nat.succ_add _ _).trans (congrArg Nat.succ ih)
+    | reset => exact (Nat.succ_add _ _).trans (congrArg Nat.succ ih)
 
 theorem onceOnly_iff_eventsToUpdates {Site : Type} [DecidableEq Site]
     (events : List (ConsumptionEvent Site)) :
@@ -438,7 +467,8 @@ theorem direct_mem_eventsToUpdates_iff {Site : Type} [DecidableEq Site]
     · simp only [Bool.false_eq_true, ↓reduceIte]
       constructor
       · intro _
-        have hNotNil : directSites events ≠ [] := fun h => by simp [h] at hEmpty
+        have hNotNil : directSites events ≠ [] := fun h => by
+          rw [h] at hEmpty; cases hEmpty
         obtain ⟨site, hMem⟩ := List.exists_mem_of_ne_nil _ hNotNil
         obtain ⟨e, held, hEq⟩ := List.mem_filterMap.mp hMem
         cases e with
@@ -475,7 +505,7 @@ theorem eventsToUpdates_length_le {Site : Type} [DecidableEq Site]
     · simp only [Bool.false_eq_true, ↓reduceIte, List.length_cons]
       have hPos : 0 < (directSites events).length := by
         cases hDs : directSites events with
-        | nil => simp [hDs] at hEmpty
+        | nil => rw [hDs] at hEmpty; cases hEmpty
         | cons _ _ => exact Nat.succ_pos _
       omega
     · simp only [↓reduceIte]
@@ -515,12 +545,12 @@ private theorem filter_length_le_one_of_directSites_nodup {Site : Type} [Decidab
       (events.filter (consumesAtBool step site experience)).length ≤ 1 := by
   intro events nodup
   induction events with
-  | nil => simp
+  | nil => exact Nat.zero_le 1
   | cons head rest ih =>
     cases head with
     | direct s source =>
-      simp only [directSites, List.filterMap_cons, ConsumptionEvent.directSite?, List.nodup_cons]
-        at nodup
+      change (s :: directSites rest).Nodup at nodup
+      rw [List.nodup_cons] at nodup
       obtain ⟨absent, restNodup⟩ := nodup
       by_cases hit : consumesAtBool step site experience (.direct s source) = true
       · have consumed := (consumesAtBool_eq_true step site experience (.direct s source)).mp hit
@@ -547,27 +577,16 @@ private theorem filter_length_le_one_of_directSites_nodup {Site : Type} [Decidab
           | modelPlan _ _ => exact False.elim consumedOther
           | stateMaintenance _ => exact False.elim consumedOther
           | reset => exact False.elim consumedOther
-        simp [hit, tailZero]
+        rw [List.filter_cons, hit, tailZero]
+        exact Nat.le_refl 1
       · have hitFalse : consumesAtBool step site experience (.direct s source) = false :=
           Bool.eq_false_iff.mpr hit
         simp only [List.filter_cons, hitFalse]
         exact ih restNodup
-    | creditTrace _ =>
-      simp only [directSites, List.filterMap_cons, ConsumptionEvent.directSite?] at nodup
-      simp only [List.filter_cons, consumesAtBool]
-      exact ih nodup
-    | modelPlan _ _ =>
-      simp only [directSites, List.filterMap_cons, ConsumptionEvent.directSite?] at nodup
-      simp only [List.filter_cons, consumesAtBool]
-      exact ih nodup
-    | stateMaintenance _ =>
-      simp only [directSites, List.filterMap_cons, ConsumptionEvent.directSite?] at nodup
-      simp only [List.filter_cons, consumesAtBool]
-      exact ih nodup
-    | reset =>
-      simp only [directSites, List.filterMap_cons, ConsumptionEvent.directSite?] at nodup
-      simp only [List.filter_cons, consumesAtBool]
-      exact ih nodup
+    | creditTrace _ => exact ih nodup
+    | modelPlan _ _ => exact ih nodup
+    | stateMaintenance _ => exact ih nodup
+    | reset => exact ih nodup
 
 theorem onceOnly_directCountInStep_le_one {Site : Type} [DecidableEq Site]
     {events : List (ConsumptionEvent Site)} (valid : OnceOnlyNoReplay events)
@@ -582,7 +601,7 @@ theorem onceOnly_global_le_one {Site : Type} [DecidableEq Site]
     directCountUpTo trace horizon site experience ≤ 1 := by
   unfold directCountUpTo
   induction horizon with
-  | zero => simp
+  | zero => exact Nat.zero_le 1
   | succ n ih =>
     rw [List.range_succ, List.map_append, List.map_singleton, List.sum_append, List.sum_singleton]
     by_cases here : experience = n
@@ -764,7 +783,7 @@ theorem modelPlanner_meets : oneStream.Meets modelPlanner.toLearner := by
     (.inl fun _ _ => ⟨.stream 0,
       learn_stream0_mem_eventsToUpdates_of_onceOnly hOnce (List.mem_cons_self)⟩)
     (.inl fun _ _ => (plan_mem_eventsToUpdates_iff _).mpr ⟨(), .currentState,
-      by simp [modelPlannerEvents]⟩)
+      List.mem_cons_of_mem _ List.mem_cons_self⟩)
     (fun _ _ => (reset_not_mem_eventsToUpdates_iff _).mpr (by
       intro held
       simp only [modelPlannerEvents, List.mem_cons, List.not_mem_nil, or_false] at held
@@ -838,8 +857,7 @@ theorem fixedWindowReplayAgent_refused : ¬ fixedWindowReplayAgent.OnceOnlyOnRun
   have step0 := (valid neverStop 0 false (false, false)
     (takes_first (w := fixedWindowReplayAgent.toSystem) rfl)).1
   have bad := step0 () (.stored 0)
-    (by simp [ConsumingSystem.stepEvents, fixedWindowReplayAgent, consumingLearner,
-      fixedWindowReplayEvents])
+    (List.mem_cons_of_mem _ List.mem_cons_self)
   cases bad
 
 theorem useAndTiming_separates_fixedWindow :
@@ -866,8 +884,7 @@ theorem replayBufferAgent_refused :
     intro valid
     have hStep := valid neverStop 0 false false (takes_first (w := replayBufferAgent.toSystem) rfl)
     have hBad := hStep.1 () (.stored 0)
-      (by simp [ConsumingSystem.stepEvents, replayBufferAgent, consumingLearner,
-        replayBufferEvents])
+      (List.mem_cons_of_mem _ List.mem_cons_self)
     cases hBad
   exact ⟨hNotOnce, fun h => hNotOnce (replayBufferAgent.onceOnlyOnRuns_iff_learnsOnArrival.mpr h)⟩
 
@@ -884,9 +901,7 @@ theorem delayedLearnerAgent_refused :
     intro valid
     have hStep :=
       valid neverStop 0 false false (takes_first (w := delayedLearnerAgent.toSystem) rfl)
-    have hBad := hStep.1 () (.stored 0)
-      (by simp [ConsumingSystem.stepEvents, delayedLearnerAgent, consumingLearner,
-        delayedLearnerEvents])
+    have hBad := hStep.1 () (.stored 0) List.mem_cons_self
     cases hBad
   exact ⟨hNotOnce, fun h => hNotOnce (delayedLearnerAgent.onceOnlyOnRuns_iff_learnsOnArrival.mpr h)⟩
 
@@ -903,9 +918,7 @@ theorem externalDatumAgent_refused :
     intro valid
     have hStep :=
       valid neverStop 0 false false (takes_first (w := externalDatumAgent.toSystem) rfl)
-    have hBad := hStep.1 () .external
-      (by simp [ConsumingSystem.stepEvents, externalDatumAgent, consumingLearner,
-        externalDatumEvents])
+    have hBad := hStep.1 () .external List.mem_cons_self
     cases hBad
   exact ⟨hNotOnce, fun h => hNotOnce (externalDatumAgent.onceOnlyOnRuns_iff_learnsOnArrival.mpr h)⟩
 
@@ -919,8 +932,8 @@ theorem doubleDirectSameSite_refused : ¬ doubleDirectSameSite.OnceOnlyOnRuns :=
   intro valid
   have nodup := (valid neverStop 0 false false
     (takes_first (w := doubleDirectSameSite.toSystem) rfl)).2
-  simp [OncePerSitePerStep, directSites, ConsumingSystem.stepEvents, doubleDirectSameSite,
-    consumingLearner, doubleDirectEvents, ConsumptionEvent.directSite?] at nodup
+  change ([(), ()] : List Unit).Nodup at nodup
+  exact (List.nodup_cons.mp nodup).1 List.mem_cons_self
 
 theorem doubleDirectSameSite_refused_both :
     ¬ doubleDirectSameSite.OnceOnlyOnRuns ∧
@@ -939,7 +952,7 @@ section Mechanisms
 variable {config : Acorn.Config} {dimension : Dimension} {actions : Nat}
 
 private theorem vec_get_eq {α : Type} {n : Nat} (v : Vector α n) (i : Fin n) :
-    v.get i = v[i.val] :=
+    v.get i = v[i.val]'i.isLt :=
   rfl
 
 def SameNumericTransientBeta (first second : NumericState config dimension) : Prop :=
@@ -1212,11 +1225,11 @@ theorem controller_creditStep_empty_preserves_weights
     subst eqAct
     rw [Vector.getElem_set_self, vec_get_eq, Vector.getElem_map]
     exact (swiftTd_learnSecondLoop_preserves_weights _ features .zero).trans
-      (managed_credit_empty_preserves_weights controller.learners[a.val] delta controller.vDelta
-        decay controller.restartPending (empty a))
+      (managed_credit_empty_preserves_weights (controller.learners[a.val]'a.isLt) delta
+        controller.vDelta decay controller.restartPending (empty a))
   · have neq : action.val ≠ a.val := fun h => here h.symm
     rw [Vector.getElem_set_ne action.isLt a.isLt neq, Vector.getElem_map, Vector.getElem_map]
-    exact managed_credit_empty_preserves_weights controller.learners[a.val] delta
+    exact managed_credit_empty_preserves_weights (controller.learners[a.val]'a.isLt) delta
       controller.vDelta decay controller.restartPending (empty a)
 
 theorem controller_clear_preserves_weights_and_empty
@@ -1388,7 +1401,8 @@ theorem skill_begin_then_stepTemporal_preserves_weights {wordActions : Word.Coun
           rate).2.1.age.val = 0 := by
       rw [hBegin]
       exact hAge
-    simp [ageZero]
+    rw [ageZero]
+    exact Bool.and_false _
   simp only [noModelStep, Bool.false_eq_true, ↓reduceIte, Skill.optionStep_def]
   rw [hBegin]
   cases learning with
@@ -1431,7 +1445,8 @@ theorem skill_begin_then_creditTemporal_preserves_weights {wordActions : Word.Co
           rate).2.1.age.val = 0 := by
       rw [hBegin]
       exact hAge
-    simp [ageZero]
+    rw [ageZero]
+    exact Bool.and_false _
   simp only [noModelStep, Bool.false_eq_true, ↓reduceIte, Skill.optionCredit_def]
   rw [hBegin]
   cases learning with
@@ -1627,14 +1642,18 @@ theorem freeDispatch_install_refresh {shape : PatchShape} {wordActions : Word.Co
     by_cases eq : slot.val = idx.val
     · have hEq : slot = idx := Fin.ext eq
       subst hEq
-      simp [PolicyRefreshStep]
-    · simp [Vector.getElem_set_ne slot.isLt idx.isLt eq, PolicyRefreshStep]
+      simp only [Vector.getElem_set_self]
+      exact ⟨Or.inl rfl, Or.inl trivial, id⟩
+    · simp only [Vector.getElem_set_ne slot.isLt idx.isLt eq]
+      exact ⟨Or.inl rfl, Or.inl trivial, id⟩
   · refine ⟨fun idx => ?_, .reset slot (.refl _)⟩
     by_cases eq : slot.val = idx.val
     · have hEq : slot = idx := Fin.ext eq
       subst hEq
-      simp [Skill.initial_def, PolicyRefreshStep]
-    · simp [Vector.getElem_set_ne slot.isLt idx.isLt eq, PolicyRefreshStep]
+      simp only [Vector.getElem_set_self, Skill.initial_def]
+      exact ⟨Or.inr rfl, Or.inr trivial, fun _ => trivial⟩
+    · simp only [Vector.getElem_set_ne slot.isLt idx.isLt eq]
+      exact ⟨Or.inl rfl, Or.inl trivial, id⟩
 
 theorem MetaRefreshStep.trans {criterion : Criterion}
     {a b c : Controller (criterion.config .control) dimension metaCount.word.toNat}
@@ -1659,13 +1678,13 @@ theorem freeDispatch_refreshModels_structure {shape : PatchShape} {wordActions :
   have hRerank :
       ∀ st : FreeDispatch shape wordActions fConfig criterion dimension discounts payload,
       (∀ idx : Fin Acorn.FeatureConstants.skillCount,
-        st.rerankModels.lifecycle.consumers.skills[idx.val].policy =
-          st.lifecycle.consumers.skills[idx.val].policy ∧
+        (st.rerankModels.lifecycle.consumers.skills[idx.val]'idx.isLt).policy =
+          (st.lifecycle.consumers.skills[idx.val]'idx.isLt).policy ∧
         (∃ (order : List (FeatIdx dimension)) (fresh : order.Nodup),
-          st.rerankModels.lifecycle.consumers.skills[idx.val].model =
-            st.lifecycle.consumers.skills[idx.val].model.rerank order fresh) ∧
-        st.rerankModels.lifecycle.consumers.skills[idx.val].following =
-          st.lifecycle.consumers.skills[idx.val].following) ∧
+          (st.rerankModels.lifecycle.consumers.skills[idx.val]'idx.isLt).model =
+            (st.lifecycle.consumers.skills[idx.val]'idx.isLt).model.rerank order fresh) ∧
+        (st.rerankModels.lifecycle.consumers.skills[idx.val]'idx.isLt).following =
+          (st.lifecycle.consumers.skills[idx.val]'idx.isLt).following) ∧
       st.rerankModels.lifecycle.consumers.metaController =
         st.lifecycle.consumers.metaController := by
     intro st
@@ -1684,7 +1703,7 @@ theorem freeDispatch_refreshModels_structure {shape : PatchShape} {wordActions :
     have hFold : ∀ (slots : List (Fin Acorn.FeatureConstants.skillCount))
         (targets : Vector (Assignment fConfig) Acorn.FeatureConstants.skillCount)
         (cur : FreeDispatch shape wordActions fConfig criterion dimension discounts payload),
-        let res := slots.foldl (fun s sl => s.install sl targets[sl.val]) cur
+        let res := slots.foldl (fun s sl => s.install sl (targets[sl.val]'sl.isLt)) cur
         (∀ idx : Fin Acorn.FeatureConstants.skillCount,
           PolicyRefreshStep (cur.lifecycle.consumers.skills.get idx).policy
             (res.lifecycle.consumers.skills.get idx).policy ∧
@@ -1703,8 +1722,9 @@ theorem freeDispatch_refreshModels_structure {shape : PatchShape} {wordActions :
         exact ⟨fun _ => ⟨.refl _, Or.inl rfl, id⟩, .refl _⟩
       | cons sl rest ih =>
         intro cur
-        obtain ⟨hStepSkills, hStepMeta⟩ := freeDispatch_install_refresh cur sl targets[sl.val]
-        obtain ⟨hRestSkills, hRestMeta⟩ := ih (cur.install sl targets[sl.val])
+        obtain ⟨hStepSkills, hStepMeta⟩ :=
+          freeDispatch_install_refresh cur sl (targets[sl.val]'sl.isLt)
+        obtain ⟨hRestSkills, hRestMeta⟩ := ih (cur.install sl (targets[sl.val]'sl.isLt))
         refine ⟨fun idx => ?_, hStepMeta.trans hRestMeta⟩
         obtain ⟨hp1, hm1, hf1⟩ := hStepSkills idx
         obtain ⟨hp2, hm2, hf2⟩ := hRestSkills idx
@@ -1786,7 +1806,8 @@ theorem controller_plan_preserves_transient_beta
   · have eqAct : a = action := Fin.ext here
     subst eqAct
     rw [Vector.getElem_set_self]
-    exact swiftTd_planStep_preserves_transient_beta controller.learners[a.val].state features target
+    exact swiftTd_planStep_preserves_transient_beta (controller.learners[a.val]'a.isLt).state
+      features target
   · have neq : action.val ≠ a.val := fun h => here h.symm
     rw [Vector.getElem_set_ne action.isLt a.isLt neq]
     exact SameNumericTransientBeta.refl _
@@ -1916,7 +1937,7 @@ theorem planFree_inactive_preserves_meta {interface : Interface} {profile : Feat
   unfold TemporalControl.planFree
   dsimp only
   rcases inactive with frozen | nonePlan
-  · simp [frozen]
+  · simp only [frozen, beq_self_eq_true, ↓reduceIte]
   · subst nonePlan
     split <;> rfl
 
@@ -1934,9 +1955,9 @@ theorem agent_retire_structure {interface : Interface} {profile : FeatureProfile
           (state.retire active).control.activeSlot = state.control.activeSlot) := by
   constructor
   · intro frozen
-    simp [Agent.retire, frozen]
+    simp only [Agent.retire, frozen, beq_self_eq_true, ↓reduceIte]
   · intro activeMode
-    have nf : (profile.mode == .frozen) = false := by simp [activeMode]
+    have nf : (profile.mode == .frozen) = false := beq_eq_false_of_ne activeMode
     simp only [Agent.retire, nf, Bool.false_eq_true, ↓reduceIte, TemporalControl.activeSlot]
     exact ⟨trivial, trivial, trivial, trivial, trivial,
       by rw [state.control.runtime.retire_references active]⟩
@@ -2218,8 +2239,8 @@ theorem checkpoint_corrupted_control_not_unlinked (cfg : Features.Config) (dim :
   intro unlinked
   have hAct : (checkpointCorruptedControlFor cfg dim).activeSlot = some ⟨0, by decide⟩ := rfl
   have hSlot := unlinked.1 ⟨0, by decide⟩ hAct
-  simp [checkpointCorruptedControlFor, TemporalControl.withPhase, TemporalControl.withSkill,
-    vec_get_eq] at hSlot
+  simp only [checkpointCorruptedControlFor, TemporalControl.withPhase, TemporalControl.withSkill,
+    vec_get_eq, Vector.getElem_set_self, reduceCtorEq] at hSlot
 
 def validHeaderFor (c : AgentConstruction) : Checkpoint.Header :=
   ⟨Checkpoint.formatVersion, c.dimension.capacity.toUInt32, Checkpoint.primaryCount.toUInt32,
@@ -2284,10 +2305,10 @@ theorem closeOption_clears_following_defense
     ((state.closeOption models features cl reward term).1.runtime.lifecycle.consumers.skills.get
       cl.slot).following = none := by
   rw [TemporalControl.closeOption_eq, owned]
-  have hLearn : (profile.mode != .frozen) = true := by simp [notFrozen]
+  have hLearn : (profile.mode != .frozen) = true := bne_eq_true_of_ne notFrozen
   simp only [Option.getD_none, TemporalControl.withSkill, vec_get_eq, Vector.getElem_set_self]
   exact Skill.endTemporal_unlinked _ models state.valueFunction features cl.activation reward
-    term state.average.rate (by simpa [OptionActivation.learning] using hLearn)
+    term state.average.rate hLearn
 
 theorem closeOption_corrupted_control_clears_following (cfg : Features.Config) (dim : Dimension)
     (features : SwiftTd.ActiveSet dim) (reward est : Binary32) :
@@ -2695,7 +2716,7 @@ private theorem selectPhase1Split_or_eq
   split
   · rfl
   · cases hS : (state.prepareSelection models features reward).serve features with
-    | some _ => simp [hS]
+    | some _ => simp only [hS]; rfl
     | none =>
       simp only [hS]
       cases (state.prepareSelection models features reward).runtime.references.phase with
@@ -2712,7 +2733,8 @@ private theorem selectPhase1Split_or_eq
           cases ((state.prepareSelection models features reward).withPhase
               .idle).runtime.lifecycle.consumers.skills.get optSlot |>.decideOption act features
               pot goal _ _ with
-          | continuing _ => simp
+          | continuing _ =>
+            cases (optSlot == slot) <;> rfl
           | ending reason => cases criterion <;> rfl
 
 private theorem drawPhase1Split_or_eq
@@ -2729,7 +2751,7 @@ private theorem drawPhase1Split_or_eq
   split
   · rfl
   · cases hS : (state.prepareDraw models features).serveDraw features with
-    | some _ => simp [hS]
+    | some _ => simp only [hS]; rfl
     | none =>
       simp only [hS]
       cases (state.prepareDraw models features).runtime.references.phase with
@@ -2746,7 +2768,8 @@ private theorem drawPhase1Split_or_eq
           cases ((state.prepareDraw models features).withPhase
               .idle).runtime.lifecycle.consumers.skills.get optSlot |>.decideOption act features
               pot goal _ _ with
-          | continuing _ => simp
+          | continuing _ =>
+            cases (optSlot == slot) <;> rfl
           | ending reason => rfl
 
 private theorem phase1SkillSplit_or_eq (order : StepOrder)
@@ -2891,7 +2914,7 @@ private theorem directSites_demonDirectEvents (layoutLen : Nat) :
       (List.finRange layoutLen).map ExecutedSite.demon := by
   unfold directSites demonDirectEvents
   rw [List.filterMap_map]
-  simp [Function.comp_def, ConsumptionEvent.directSite?]
+  exact filterMap_some_comp ExecutedSite.demon (List.finRange layoutLen)
 
 private theorem skillPhaseEvents_mem_iff (layoutLen : Nat)
     (slot : Fin Acorn.FeatureConstants.skillCount) (flags : Bool × Bool)
@@ -2900,8 +2923,27 @@ private theorem skillPhaseEvents_mem_iff (layoutLen : Nat)
       (flags.1 = true ∧ e = .direct (.skillPolicy slot) .arriving) ∨
       (flags.2 = true ∧ e = .direct (.skillModel slot) .arriving) := by
   unfold skillPhaseEvents
-  rcases flags with ⟨bPol, bMod⟩
-  cases bPol <;> cases bMod <;> simp
+  rcases flags with ⟨_ | _, _ | _⟩ <;> dsimp only
+  · exact ⟨(fun h => by cases h), by rintro (⟨h, _⟩ | ⟨h, _⟩) <;> cases h⟩
+  · constructor
+    · intro h; exact Or.inr ⟨rfl, List.mem_singleton.mp h⟩
+    · rintro (⟨h, _⟩ | ⟨_, rfl⟩)
+      · cases h
+      · exact List.mem_singleton.mpr rfl
+  · constructor
+    · intro h
+      exact Or.inl ⟨rfl, List.mem_singleton.mp h⟩
+    · rintro (⟨_, rfl⟩ | ⟨h, _⟩)
+      · exact List.mem_singleton.mpr rfl
+      · cases h
+  · constructor
+    · intro h
+      rcases List.mem_cons.mp h with rfl | h
+      · exact Or.inl ⟨rfl, rfl⟩
+      · exact Or.inr ⟨rfl, List.mem_singleton.mp h⟩
+    · rintro (⟨_, rfl⟩ | ⟨_, rfl⟩)
+      · exact List.mem_cons_self
+      · exact List.mem_cons_of_mem _ (List.mem_singleton.mpr rfl)
 
 private theorem skillSlotEvents_mem_iff (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
@@ -2946,7 +2988,8 @@ private theorem directSites_executedPlanEvents (order : StepOrder)
   unfold executedPlanEvents directSites
   split
   · rw [List.filterMap_append, List.filterMap_map, List.filterMap_map]
-    simp [Function.comp_def, ConsumptionEvent.directSite?, planningSlots]
+    exact (congrArg₂ (· ++ ·) (filterMap_none_const planningSlots)
+      (filterMap_none_const planningSlots))
   · rfl
 
 theorem executedStepEvents_onArrival (order : StepOrder)
@@ -3024,7 +3067,7 @@ private theorem flatMap_length_le_mul {α β : Type} (l : List α) (f : α → L
     (bound : ∀ a, (f a).length ≤ k) :
     (l.flatMap f).length ≤ k * l.length := by
   induction l with
-  | nil => simp
+  | nil => exact Nat.zero_le _
   | cons a rest ih =>
     simp only [List.flatMap_cons, List.length_append, List.length_cons, Nat.mul_succ]
     have ha := bound a
@@ -3034,8 +3077,11 @@ private theorem skillPhaseEvents_length_le (layoutLen : Nat)
     (slot : Fin Acorn.FeatureConstants.skillCount) (flags : Bool × Bool) :
     (skillPhaseEvents layoutLen slot flags).length ≤ 2 := by
   unfold skillPhaseEvents
-  rcases flags with ⟨b1, b2⟩
-  cases b1 <;> cases b2 <;> simp
+  rcases flags with ⟨_ | _, _ | _⟩
+  · exact Nat.zero_le 2
+  · exact Nat.le_succ 1
+  · exact Nat.le_succ 1
+  · exact Nat.le_refl 2
 
 theorem executedStepEvents_length_le_unconditional (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
@@ -3059,7 +3105,8 @@ theorem executedStepEvents_length_le_unconditional (order : StepOrder)
     unfold skillDirectEvents
     have h := flatMap_length_le_mul (List.finRange Acorn.FeatureConstants.skillCount)
       (skillSlotEvents order state percept) 6 hSkillSlot
-    simpa [List.length_finRange] using h
+    rw [List.length_finRange] at h
+    exact h
   have hHier :
       (hierDirectEvents order state percept).length ≤
         1 + 6 * Acorn.FeatureConstants.skillCount := by
@@ -3067,18 +3114,19 @@ theorem executedStepEvents_length_le_unconditional (order : StepOrder)
     split
     · simp only [List.length_cons]
       omega
-    · simp
+    · exact Nat.zero_le _
   have hLayout : interface.layout.length = interface.signals.length + 1 := rfl
   have hDemon :
       (demonDirectEvents (interface.signals.length + 1)).length =
         interface.signals.length + 1 := by
-    simp [demonDirectEvents]
+    unfold demonDirectEvents
+    rw [List.length_map, List.length_finRange]
   have hDirect :
       (executedDirectEvents order state percept).length ≤
         1 + interface.layout.length + 1 + 6 * Acorn.FeatureConstants.skillCount := by
     unfold executedDirectEvents
     split
-    · simp
+    · exact Nat.zero_le _
     · simp only [List.length_cons, List.length_append]
       omega
   have hPlan :
@@ -3088,7 +3136,7 @@ theorem executedStepEvents_length_le_unconditional (order : StepOrder)
     split
     · simp only [List.length_append, List.length_map, planningFrames]
       omega
-    · simp
+    · exact Nat.zero_le _
   unfold executedStepEvents executedMaxEventBound
   simp only [List.length_append, List.length_cons, List.length_nil]
   omega
@@ -3100,7 +3148,9 @@ theorem executedStepEvents_frozen_no_direct (order : StepOrder)
       ConsumptionEvent.direct site source ∉ executedStepEvents order state percept := by
   intro site source held
   unfold executedStepEvents executedDirectEvents executedPlanEvents metaPlanFires at held
-  simp [frozen] at held
+  simp only [frozen, beq_self_eq_true, bne_self_eq_false, Bool.false_and, Bool.false_eq_true,
+    ↓reduceIte, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at held
+  rcases held with h | h | h <;> cases h
 
 theorem executedPlanEvents_length_eq (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
@@ -3160,7 +3210,7 @@ theorem executedStepEvents_plan_iff (order : StepOrder)
     have hasMeta' : (state.choose order percept).decision.metaDecision.isSome = true := hasMeta
     have cond : (profile.mode != .frozen && profile.usesHierarchy && planning == .expectation &&
         (state.choose order percept).decision.metaDecision.isSome) = true := by
-      simp [notFrozen, usesHier, isExp, hasMeta']
+      rw [bne_eq_true_of_ne notFrozen, usesHier, beq_eq_true_of_eq isExp, hasMeta']; rfl
     simp only [cond, ↓reduceIte, List.mem_append, List.mem_map, planningSlots]
     left
     exact ⟨⟨0, by decide⟩, List.mem_cons_self, trivial⟩
@@ -3186,7 +3236,7 @@ theorem executedStepEvents_nonfrozen_learns (order : StepOrder)
   unfold executedStepEvents executedDirectEvents demonDirectEvents
   apply List.mem_append_left
   apply List.mem_append_left
-  have nf : (profile.mode == .frozen) = false := by simp [active]
+  have nf : (profile.mode == .frozen) = false := beq_eq_false_of_ne active
   simp only [nf, Bool.false_eq_true, ↓reduceIte]
   apply List.mem_cons_of_mem
   apply List.mem_append_left
@@ -3222,9 +3272,10 @@ theorem control_direct_mem_iff (order : StepOrder)
   rw [direct_mem_stepEvents_iff]
   unfold executedDirectEvents controlDirectFires
   by_cases hF : profile.mode = .frozen
-  · simp [hF]
-  · have nf : (profile.mode == .frozen) = false := by simp [hF]
-    have nfb : (profile.mode != .frozen) = true := by simp [hF]
+  · simp only [hF, beq_self_eq_true, bne_self_eq_false, Bool.false_and, Bool.false_eq_true,
+      ↓reduceIte, List.not_mem_nil]
+  · have nf : (profile.mode == .frozen) = false := beq_eq_false_of_ne hF
+    have nfb : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
     simp only [nf, nfb, Bool.false_eq_true, ↓reduceIte, Bool.true_and]
     constructor
     · intro held
@@ -3243,7 +3294,8 @@ theorem control_direct_mem_iff (order : StepOrder)
                 ⟨_, hEq⟩ | ⟨_, hEq⟩ <;> cases hEq
           · cases hHier
     · intro cond
-      simp [cond]
+      simp only [cond, ↓reduceIte]
+      exact List.mem_cons_self
 
 theorem demon_direct_mem_iff (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
@@ -3253,8 +3305,8 @@ theorem demon_direct_mem_iff (order : StepOrder)
   rw [direct_mem_stepEvents_iff]
   unfold executedDirectEvents demonDirectEvents
   by_cases hF : profile.mode = .frozen
-  · simp [hF]
-  · have nf : (profile.mode == .frozen) = false := by simp [hF]
+  · simp only [hF, beq_self_eq_true, ↓reduceIte, List.not_mem_nil, ne_eq, not_true_eq_false]
+  · have nf : (profile.mode == .frozen) = false := beq_eq_false_of_ne hF
     simp only [nf, Bool.false_eq_true, ↓reduceIte]
     exact ⟨fun _ => hF, fun _ =>
       List.mem_cons_of_mem _
@@ -3268,9 +3320,10 @@ theorem meta_direct_mem_iff (order : StepOrder)
   rw [direct_mem_stepEvents_iff]
   unfold executedDirectEvents hierDirectEvents metaDirectFires
   by_cases hF : profile.mode = .frozen
-  · simp [hF]
-  · have nf : (profile.mode == .frozen) = false := by simp [hF]
-    have nfb : (profile.mode != .frozen) = true := by simp [hF]
+  · simp only [hF, beq_self_eq_true, bne_self_eq_false, Bool.false_and, Bool.false_eq_true,
+      ↓reduceIte, List.not_mem_nil]
+  · have nf : (profile.mode == .frozen) = false := beq_eq_false_of_ne hF
+    have nfb : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
     simp only [nf, nfb, Bool.false_eq_true, ↓reduceIte, Bool.true_and]
     by_cases hH : profile.usesHierarchy = true
     · simp only [hH, ↓reduceIte, Bool.true_and]
@@ -3290,7 +3343,8 @@ theorem meta_direct_mem_iff (order : StepOrder)
       · intro cond
         apply List.mem_cons_of_mem
         apply List.mem_append_right
-        simp [cond]
+        simp only [cond, ↓reduceIte]
+        exact List.mem_cons_self
     · have hHf : profile.usesHierarchy = false := Bool.eq_false_iff.mpr hH
       simp only [hHf, Bool.false_eq_true, ↓reduceIte, Bool.false_and, iff_false]
       intro held
@@ -3310,8 +3364,9 @@ theorem skillPolicy_direct_mem_iff (order : StepOrder)
   rw [direct_mem_stepEvents_iff]
   unfold executedDirectEvents hierDirectEvents skillDirectEvents
   by_cases hF : profile.mode = .frozen
-  · simp [hF]
-  · have nf : (profile.mode == .frozen) = false := by simp [hF]
+  · simp only [hF, beq_self_eq_true, ↓reduceIte, List.not_mem_nil, ne_eq, not_true_eq_false,
+      false_and]
+  · have nf : (profile.mode == .frozen) = false := beq_eq_false_of_ne hF
     have hNe : profile.mode ≠ .frozen := hF
     simp only [nf, Bool.false_eq_true, ↓reduceIte]
     by_cases hH : profile.usesHierarchy = true
@@ -3357,8 +3412,9 @@ theorem skillModel_direct_mem_iff (order : StepOrder)
   rw [direct_mem_stepEvents_iff]
   unfold executedDirectEvents hierDirectEvents skillDirectEvents
   by_cases hF : profile.mode = .frozen
-  · simp [hF]
-  · have nf : (profile.mode == .frozen) = false := by simp [hF]
+  · simp only [hF, beq_self_eq_true, ↓reduceIte, List.not_mem_nil, ne_eq, not_true_eq_false,
+      false_and]
+  · have nf : (profile.mode == .frozen) = false := beq_eq_false_of_ne hF
     have hNe : profile.mode ≠ .frozen := hF
     simp only [nf, Bool.false_eq_true, ↓reduceIte]
     by_cases hH : profile.usesHierarchy = true
@@ -3735,7 +3791,8 @@ private theorem refreshFree_closing_structure
           (cur : FreeDispatch interface.symbols interface.actions config criterion dimension
             interface.signals (EndingPayload (profile.mode != .frozen))),
           cur.closing = none →
-          (slots.foldl (fun st sl => st.install sl targets[sl.val]) cur).closing = none := by
+          (slots.foldl (fun st sl => st.install sl (targets[sl.val]'sl.isLt)) cur).closing =
+            none := by
         intro slots targets
         induction slots with
         | nil => intro cur h; exact h
@@ -3745,7 +3802,9 @@ private theorem refreshFree_closing_structure
           apply ih
           rw [FreeDispatch.install_def]
           dsimp only
-          split <;> simp [h]
+          split
+          · exact h
+          · simp only [h, Option.map_none]
       exact hFold _ _ fd hNone
   have hClosingSome : ∀ (assign : Bool) cl, fd.closing = some cl → cl.oldOwner = none →
       ∃ cl', (fd.refreshModels assign).closing = some cl' ∧
@@ -3757,7 +3816,7 @@ private theorem refreshFree_closing_structure
     | false =>
       rw [FreeDispatch.refreshModels_keep]
       exact ⟨cl, fd.rerankModels_preserves.2.1.trans hSome, rfl, rfl,
-        fun hOld => by simp [hClNone] at hOld⟩
+        fun hOld => by rw [hClNone] at hOld; cases hOld⟩
     | true =>
       rw [FreeDispatch.refreshModels_assign]
       have hFold : ∀ (slots : List (Fin Acorn.FeatureConstants.skillCount))
@@ -3769,7 +3828,7 @@ private theorem refreshFree_closing_structure
           cur.closing = some c0 →
           (c0.oldOwner.isSome = true →
             (cur.lifecycle.consumers.skills.get c0.slot).following = none) →
-          let res := slots.foldl (fun st sl => st.install sl targets[sl.val]) cur
+          let res := slots.foldl (fun st sl => st.install sl (targets[sl.val]'sl.isLt)) cur
           ∃ c1, res.closing = some c1 ∧
             c1.slot = c0.slot ∧ c1.activation = c0.activation ∧
             (c1.oldOwner.isSome = true →
@@ -3795,22 +3854,21 @@ private theorem refreshFree_closing_structure
           · by_cases hEq : c0.slot = sl
             · subst hEq
               let c0' := { c0 with oldOwner := some (c0.oldOwner.getD
-                cur.lifecycle.consumers.skills[c0.slot.val]) }
+                (cur.lifecycle.consumers.skills[c0.slot.val]'c0.slot.isLt)) }
               have hC' : (Option.map (fun ending =>
                   if ending.slot == c0.slot then
                     { ending with oldOwner := some (ending.oldOwner.getD
-                        cur.lifecycle.consumers.skills[c0.slot.val]) }
+                        (cur.lifecycle.consumers.skills[c0.slot.val]'c0.slot.isLt)) }
                   else ending) cur.closing) = some c0' := by
                 rw [hC]; simp only [Option.map_some, beq_self_eq_true, ↓reduceIte, c0']
               refine ih _ c0' hC' (fun _ => ?_)
               simp only [c0', vec_get_eq, Vector.getElem_set_self, Skill.initial_def]
             · have hNeVal : sl.val ≠ c0.slot.val := fun h => hEq (Fin.ext h.symm)
-              have hBeqF : (c0.slot == sl) = false :=
-                Bool.eq_false_iff.mpr fun h => hEq (beq_iff_eq.mp h)
+              have hBeqF : (c0.slot == sl) = false := beq_eq_false_of_ne hEq
               have hC' : (Option.map (fun ending =>
                   if ending.slot == sl then
                     { ending with oldOwner := some (ending.oldOwner.getD
-                        cur.lifecycle.consumers.skills[sl.val]) }
+                        (cur.lifecycle.consumers.skills[sl.val]'sl.isLt)) }
                   else ending) cur.closing) = some c0 := by
                 rw [hC]; simp only [Option.map_some, hBeqF, Bool.false_eq_true, ↓reduceIte]
               refine ih _ c0 hC' (fun hOld => ?_)
@@ -3819,7 +3877,7 @@ private theorem refreshFree_closing_structure
       obtain ⟨c1, hC1, hSl, hAct, hFol⟩ := hFold (List.finRange Acorn.FeatureConstants.skillCount)
         (rankAssignments dimension config fd.lifecycle.consumers.demons.rankingWeights
           (fd.lifecycle.consumers.skills.map (·.interest.held))) fd cl hSome
-        (fun hOld => by simp [hClNone] at hOld)
+        (fun hOld => by rw [hClNone] at hOld; cases hOld)
       rw [← FreeDispatch.refreshRanked_def] at hC1 hFol
       refine ⟨c1, fd.refreshRanked.rerankModels_preserves.2.1.trans hC1, hSl, hAct, fun hOld => ?_⟩
       simp only [vec_get_eq, FreeDispatch.rerankModels_skill]
@@ -3851,12 +3909,12 @@ private theorem planFree_structure
     dsimp only
     rcases hInact with rfl | hF
     · split <;> exact ⟨rfl, rfl⟩
-    · simp [hF]
+    · simp only [hF, beq_self_eq_true, ↓reduceIte, and_self]
   · intro hExp hNf
     subst hExp
     unfold TemporalControl.planFree
     dsimp only
-    have nf : (profile.mode == .frozen) = false := by simp [hNf]
+    have nf : (profile.mode == .frozen) = false := beq_eq_false_of_ne hNf
     simp only [nf, Bool.false_eq_true, ↓reduceIte]
     exact ⟨s.runtime.lifecycle.consumers.skills, s.metaRate,
       planningBoundary_expectation_six_calls
@@ -3877,7 +3935,7 @@ private theorem settleFollowing_coupled
       DirectPolicyOp features reward gain sk.policy settled.policy ∧
       (f.live = true → DirectModelOp features reward sk.model settled.model) ∧
       (f.live = false → settled.model = sk.model)) := by
-  refine ⟨fun hNone => by simp [Skill.settleFollowing_def, hNone], fun f hFol => ?_⟩
+  refine ⟨fun hNone => by rw [Skill.settleFollowing_def, hNone], fun f hFol => ?_⟩
   rw [Skill.settleFollowing_def, hFol]
   dsimp only
   cases hDec : sk.decideOption f.activation features pot goal est rate with
@@ -3949,13 +4007,13 @@ private theorem closeOption_coupled
             (modelOperations criterion dimension) s.valueFunction features cl.activation reward
             term s.average.rate := by
         rw [hStep]
-        simp [TemporalControl.withSkill, vec_get_eq]
+        simp only [TemporalControl.withSkill, vec_get_eq, Vector.getElem_set_self]
       rw [hGet, Skill.endTemporal_def, Skill.terminateOption_def]
       by_cases hF : profile.mode = .frozen
-      · have hFb : (profile.mode != .frozen) = false := by simp [hF]
+      · have hFb : (profile.mode != .frozen) = false := bne_eq_false_of_eq hF
         simp only [OptionActivation.learning, hFb, Bool.false_eq_true, ↓reduceIte]
         exact ⟨fun h => h, fun _ => trivial, fun _ _ hNf => absurd hF hNf⟩
-      · have hNf : (profile.mode != .frozen) = true := by simp [hF]
+      · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
         simp only [OptionActivation.learning, hNf, ↓reduceIte]
         refine ⟨fun _ => trivial, ?_, fun _ _ _ => ?_⟩
         · rintro (hO | hNe | hF')
@@ -3970,7 +4028,7 @@ private theorem closeOption_coupled
             term).1.runtime.lifecycle.consumers.skills.get slot) =
           s.runtime.lifecycle.consumers.skills.get slot := by
         rw [hStep]
-        simp [TemporalControl.withSkill, vec_get_eq,
+        simp only [TemporalControl.withSkill, vec_get_eq,
           Vector.getElem_set_ne cl.slot.isLt slot.isLt hNeVal]
       exact ⟨fun h => by rw [hGet]; exact h, fun _ => hGet, fun _ hEq => absurd hEq hSl⟩
 
@@ -4006,14 +4064,13 @@ private theorem phase2_skill_coupled
   by_cases hCond : (profile.usesHierarchy && profile.mode != .frozen) = true
   · simp only [hCond, ↓reduceIte, Bool.true_and, vec_get_eq, Vector.getElem_mapFinIdx]
     by_cases hAct : mid.activeSlot = some slot
-    · have hBeq : (mid.activeSlot == some slot) = true := by simp [hAct]
-      have hBne : (mid.activeSlot != some slot) = false := by simp [hAct]
+    · have hBeq : (mid.activeSlot == some slot) = true := beq_eq_true_of_eq hAct
+      have hBne : (mid.activeSlot != some slot) = false := bne_eq_false_of_eq hAct
       simp only [hBeq, hBne, Bool.false_eq_true, ↓reduceIte, followSlot_executing_clears_only]
       exact ⟨fun _ => SameControllerWeights.refl _, (fun h => by cases h),
         fun _ => SameModelWeights.refl _, (fun h => by cases h)⟩
-    · have hBeq : (mid.activeSlot == some slot) = false :=
-        Bool.eq_false_iff.mpr fun h => hAct (beq_iff_eq.mp h)
-      have hBne : (mid.activeSlot != some slot) = true := by simp [hAct]
+    · have hBeq : (mid.activeSlot == some slot) = false := beq_eq_false_of_ne hAct
+      have hBne : (mid.activeSlot != some slot) = true := bne_eq_true_of_ne hAct
       simp only [hBeq, hBne, ↓reduceIte, followSlot_def, Bool.false_eq_true]
       cases hPot : (mid.runtime.lifecycle.consumers.skills.get slot).interest.potential features
           obs.declared with
@@ -4070,7 +4127,7 @@ private theorem phase2_skill_coupled
                     (mid.stoppingEstimate decision) reward mid.average.rate).model =
                   (mid.runtime.lifecycle.consumers.skills.get slot).model := by
                 rw [Skill.stopFollowing_def]
-                simp [hUnlive]
+                simp only [hUnlive, Bool.false_eq_true, ↓reduceIte]
               exact hUnl ▸ hStopW.2
             · refine ⟨_, ?_, hStopW.2⟩
               rw [Skill.stopFollowing_def]
@@ -4160,22 +4217,26 @@ private theorem compose_skill_phases
   · have hP2Zero : phase2SkillFlags mid features obs.declared slot = (false, false) := by
       unfold phase2SkillFlags
       rcases hNoP2 with hAct | hFol | hF | hH
-      · simp [hAct]
+      · simp only [hAct, bne_self_eq_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
       · split
-        · simp [hFol]
+        · dsimp only
+          rw [hFol]
+          cases (mid.runtime.lifecycle.consumers.skills.get slot).interest.potential features
+            obs.declared <;> rfl
         · rfl
-      · simp [hF]
-      · simp [hH]
+      · simp only [hF, bne_self_eq_false, Bool.and_false, Bool.false_and, Bool.false_eq_true,
+          ↓reduceIte]
+      · simp only [hH, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     have hWPol : SameControllerWeights
         ((mid.learn features obs reward goal decision).runtime.lifecycle.consumers.skills.get
           slot).policy
         (mid.runtime.lifecycle.consumers.skills.get slot).policy :=
-      hP2.1 (by simp [hP2Zero])
+      hP2.1 (congrArg Prod.fst hP2Zero)
     have hWMod : SameModelWeights
         ((mid.learn features obs reward goal decision).runtime.lifecycle.consumers.skills.get
           slot).model
         (mid.runtime.lifecycle.consumers.skills.get slot).model :=
-      hP2.2.2.1 (by simp [hP2Zero])
+      hP2.2.2.1 (congrArg Prod.snd hP2Zero)
     simp only [hP2Zero, Bool.or_false]
     refine ⟨fun h0 => ?_, fun h1 => ?_, fun h0 => ?_, fun h1 => ?_⟩
     · obtain ⟨q1, hR, hW⟩ := hPol0 h0
@@ -4255,7 +4316,7 @@ private theorem dispatchMeta_phase1
         drawnState.runtime.lifecycle.consumers.metaController
         learned.runtime.lifecycle.consumers.metaController := fun hNf => by
     rw [hLearnedDef, hLearnEq]
-    have nf : (profile.mode == .frozen) = false := by simp [hNf]
+    have nf : (profile.mode == .frozen) = false := beq_eq_false_of_ne hNf
     simp only [nf, Bool.false_eq_true, ↓reduceIte, hGap hNf, hCore.2.2.2]
     exact DirectMetaOp.policyStep _ md
   cases hMeta : skillOfMeta md.action with
@@ -4274,7 +4335,7 @@ private theorem dispatchMeta_phase1
     have hSkEq : next.runtime.lifecycle.consumers.skills.get slot =
         drawnState.runtime.lifecycle.consumers.skills.get slot := by
       rw [← hNext, vec_get_eq]
-      change learned.runtime.lifecycle.consumers.skills[slot.val] = _
+      change (learned.runtime.lifecycle.consumers.skills[slot.val]'slot.isLt) = _
       rw [hLmSkills]; rfl
     by_cases hCl : closedSlot = some slot
     · have hBeq : (closedSlot == some slot) = true := by rw [hCl]; exact beq_self_eq_true _
@@ -4295,7 +4356,7 @@ private theorem dispatchMeta_phase1
     simp only [hMeta] at hExec
     cases hPot : (learned.runtime.lifecycle.consumers.skills.get startSlot).interest.potential
         features declared with
-    | none => simp [hPot, bind, Option.bind] at hExec
+    | none => rw [hPot] at hExec; cases hExec
     | some pot =>
       simp only [hPot, bind, Option.bind, pure, Option.some.injEq] at hExec
       have hNext := congrArg Prod.fst hExec
@@ -4365,7 +4426,7 @@ private theorem dispatchMeta_phase1
           learned.runtime.references.rng
         by_cases hCl : closedSlot = some startSlot
         · obtain ⟨_, hFolNone, hPol1, hMod1⟩ := (hClosedSpec startSlot).2 hCl
-          have hBeqCl : (closedSlot == some startSlot) = true := by simp [hCl]
+          have hBeqCl : (closedSlot == some startSlot) = true := beq_eq_true_of_eq hCl
           have hSettleId : settledD =
               drawnState.runtime.lifecycle.consumers.skills.get startSlot := by
             unfold settledD
@@ -4390,7 +4451,7 @@ private theorem dispatchMeta_phase1
             Bool.eq_false_iff.mpr fun h => hCl (beq_iff_eq.mp h)
           simp only [hBeqCl, hBeqS, hPotD, Bool.false_or]
           by_cases hF : profile.mode = .frozen
-          · have hFb : (profile.mode != .frozen) = false := by simp [hF]
+          · have hFb : (profile.mode != .frozen) = false := bne_eq_false_of_eq hF
             simp only [hFb, Bool.false_eq_true, ↓reduceIte]
             have hSettleId : settledD =
                 drawnState.runtime.lifecycle.consumers.skills.get startSlot := by
@@ -4406,7 +4467,7 @@ private theorem dispatchMeta_phase1
             · refine ⟨_, hRefMod, ?_⟩
               rw [hAfterSk]
               exact hBegunW.2.trans (by rw [hSettleId]; exact SameModelWeights.refl _)
-          · have hNf : (profile.mode != .frozen) = true := by simp [hF]
+          · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
             simp only [hNf, ↓reduceIte]
             cases hFol :
                 (drawnState.runtime.lifecycle.consumers.skills.get startSlot).following with
@@ -4463,7 +4524,7 @@ private theorem dispatchMeta_phase1
             Vector.getElem_set_ne startSlot.isLt slot.isLt hNeVal, hLmSkills]
         simp only [hBeqS, Bool.false_eq_true, ↓reduceIte, ite_self, Bool.or_false]
         by_cases hCl : closedSlot = some slot
-        · have hBeqCl : (closedSlot == some slot) = true := by simp [hCl]
+        · have hBeqCl : (closedSlot == some slot) = true := beq_eq_true_of_eq hCl
           obtain ⟨_, hFol, hPol, hMod⟩ := (hClosedSpec slot).2 hCl
           simp only [hBeqCl]
           right
@@ -4576,16 +4637,17 @@ private theorem atBoundary_phase1
       obtain ⟨hPolR, hModR, hFolR⟩ := hRefSkills slot
       obtain ⟨hNotPre, hIsPre⟩ := hEnterSkills slot
       by_cases hF : profile.mode = .frozen
-      · have hFb : (profile.mode != .frozen) = false := by simp [hF]
-        have hEffN : effClosed = none := by simp [effClosed, hFb]
+      · have hFb : (profile.mode != .frozen) = false := bne_eq_false_of_eq hF
+        have hEffN : effClosed = none := by
+          simp only [effClosed, hFb, Bool.false_eq_true, ↓reduceIte]
         refine ⟨fun _ => ?_, (fun hEq => by rw [hEffN] at hEq; cases hEq)⟩
         by_cases hPre : preClosed = some slot
         · have hEqE := (hIsPre hPre).2.1 hF
           exact ⟨hEqE ▸ hPolR, hEqE ▸ hModR⟩
         · have hEqE := hNotPre hPre
           exact ⟨hEqE ▸ hPolR, hEqE ▸ hModR⟩
-      · have hNf : (profile.mode != .frozen) = true := by simp [hF]
-        have hEffEq : effClosed = preClosed := by simp [effClosed, hNf]
+      · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
+        have hEffEq : effClosed = preClosed := by simp only [effClosed, hNf, ↓reduceIte]
         refine ⟨fun hNe => ?_, fun hEq => ?_⟩
         · rw [hEffEq] at hNe
           have hEqE := hNotPre hNe
@@ -4600,7 +4662,7 @@ private theorem atBoundary_phase1
       dispatchMeta_phase1 before drawn.1 features declared reward goal drawn.2 ended next decision
         effClosed hDrawnCore hDrawnGap hClosedSpec hExec
     refine ⟨hNCore, fun hInact => hNRec.trans (hDrawnRecInact hInact),
-      by simp [hNMetaDec], hNSrc, fun hF => ?_, fun hNf => ?_, fun slot => ?_⟩
+      by rw [hNMetaDec]; rfl, hNSrc, fun hF => ?_, fun hNf => ?_, fun slot => ?_⟩
     · have hMetaEq : next.runtime.lifecycle.consumers.metaController =
           ref.1.runtime.lifecycle.consumers.metaController :=
         (hNMetaF hF).trans (hPlan.2.2.2.2.1 (Or.inr hF)).1
@@ -4620,11 +4682,15 @@ private theorem atBoundary_phase1
         exact hPlanStep
     · have hSl := hNSkills slot
       by_cases hF : profile.mode = .frozen
-      · have hFb : (profile.mode != .frozen) = false := by simp [hF]
-        have hEffN : effClosed = none := by simp [effClosed, hFb]
-        simpa [hFb, hEffN] using hSl
-      · have hNf : (profile.mode != .frozen) = true := by simp [hF]
-        have hEffEq : effClosed = preClosed := by simp [effClosed, hNf]
+      · have hFb : (profile.mode != .frozen) = false := bne_eq_false_of_eq hF
+        have hEffN : effClosed = none := by
+          simp only [effClosed, hFb, Bool.false_eq_true, ↓reduceIte]
+        have hNoneSlot : (none == some slot) = false := rfl
+        simp only [hFb, Bool.false_eq_true, ↓reduceIte]
+        simp only [hFb, hEffN, hNoneSlot, Bool.false_eq_true, ↓reduceIte, Bool.false_or] at hSl
+        exact hSl
+      · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
+        have hEffEq : effClosed = preClosed := by simp only [effClosed, hNf, ↓reduceIte]
         have hFlagEq :
             boundaryPhase1Flags enter (planningBoundary planSel) features declared closing
               preClosed slot =
@@ -4694,24 +4760,28 @@ private theorem atBoundary_phase1
       obtain ⟨hPolR, hModR, _⟩ := hRefSkills slot
       have hNotPre : enter.runtime.lifecycle.consumers.skills.get slot =
           before.runtime.lifecycle.consumers.skills.get slot :=
-        (hEnterSkills slot).1 (by simp [hPreNone])
+        (hEnterSkills slot).1 (fun h => by rw [hPreNone] at h; cases h)
       by_cases hF : profile.mode = .frozen
-      · have hFb : (profile.mode != .frozen) = false := by simp [hF]
-        have hEffN : effClosed = none := by simp [effClosed, hFb]
+      · have hFb : (profile.mode != .frozen) = false := bne_eq_false_of_eq hF
+        have hEffN : effClosed = none := by
+          simp only [effClosed, hFb, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
         refine ⟨fun _ => ?_, (fun hEq => by rw [hEffN] at hEq; cases hEq)⟩
         have hSkEq := hNoTouch (Or.inr (Or.inr hF))
         rw [hSkEq, hDrawnSkills]
         exact ⟨hNotPre ▸ hPolR, hNotPre ▸ hModR⟩
-      · have hNf : (profile.mode != .frozen) = true := by simp [hF]
+      · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
         cases hOld : cl'.oldOwner with
         | some _ =>
-          have hEffN : effClosed = none := by simp [effClosed, hOld]
+          have hEffN : effClosed = none := by
+            simp only [effClosed, hOld, Option.isNone_some, Bool.and_false, Bool.false_eq_true,
+              ↓reduceIte]
           refine ⟨fun _ => ?_, (fun hEq => by rw [hEffN] at hEq; cases hEq)⟩
-          have hSkEq := hNoTouch (Or.inl (by simp [hOld]))
+          have hSkEq := hNoTouch (Or.inl (by rw [hOld]; rfl))
           rw [hSkEq, hDrawnSkills]
           exact ⟨hNotPre ▸ hPolR, hNotPre ▸ hModR⟩
         | none =>
-          have hEffS : effClosed = some cl'.slot := by simp [effClosed, hNf, hOld]
+          have hEffS : effClosed = some cl'.slot := by
+            simp only [effClosed, hNf, hOld, Option.isNone_none, Bool.and_self, ↓reduceIte]
           refine ⟨fun hNe => ?_, fun hEq => ?_⟩
           · rw [hEffS] at hNe
             have hSlotNe : cl'.slot ≠ slot := fun h => hNe (congrArg some h)
@@ -4731,7 +4801,7 @@ private theorem atBoundary_phase1
         next decision effClosed (hClose.1.trans hDrawnCore)
         (fun hNf => hClose.2.2.1.trans (hDrawnGap hNf)) hClosedSpec hExec
     refine ⟨hNCore, fun hInact => hNRec.trans (hClose.2.1.trans (hDrawnRecInact hInact)),
-      by simp [hNMetaDec], hNSrc, fun hF => ?_, fun hNf => ?_, fun slot => ?_⟩
+      by rw [hNMetaDec]; rfl, hNSrc, fun hF => ?_, fun hNf => ?_, fun slot => ?_⟩
     · have hMetaEq : next.runtime.lifecycle.consumers.metaController =
           ref.1.runtime.lifecycle.consumers.metaController :=
         ((hNMetaF hF).trans hClose.2.2.2.1).trans (hPlan.2.2.2.2.1 (Or.inr hF)).1
@@ -4752,10 +4822,14 @@ private theorem atBoundary_phase1
         exact hPlanStep
     · have hSl := hNSkills slot
       by_cases hF : profile.mode = .frozen
-      · have hFb : (profile.mode != .frozen) = false := by simp [hF]
-        have hEffN : effClosed = none := by simp [effClosed, hFb]
-        simpa [hFb, hEffN] using hSl
-      · have hNf : (profile.mode != .frozen) = true := by simp [hF]
+      · have hFb : (profile.mode != .frozen) = false := bne_eq_false_of_eq hF
+        have hEffN : effClosed = none := by
+          simp only [effClosed, hFb, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+        have hNoneSlot : (none == some slot) = false := rfl
+        simp only [hFb, Bool.false_eq_true, ↓reduceIte]
+        simp only [hFb, hEffN, hNoneSlot, Bool.false_eq_true, ↓reduceIte, Bool.false_or] at hSl
+        exact hSl
+      · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
         have hFlagEq :
             boundaryPhase1Flags enter (planningBoundary planSel) features declared closing
               preClosed slot =
@@ -4779,7 +4853,14 @@ private theorem atBoundary_phase1
             Bool.false_or, ↓reduceIte]
           have hClBool :
               (cl'.slot == slot && cl'.oldOwner.isNone) = (effClosed == some slot) := by
-            cases hOld : cl'.oldOwner <;> simp [effClosed, hNf, hOld]
+            cases hOld : cl'.oldOwner with
+            | none =>
+              simp only [effClosed, hNf, hOld, Option.isNone_none, Bool.and_true, ↓reduceIte]
+              rfl
+            | some _ =>
+              simp only [effClosed, hOld, Option.isNone_some, Bool.and_false, Bool.false_eq_true,
+                ↓reduceIte]
+              rfl
           have hFolEq' : (closed.1.runtime.lifecycle.consumers.skills.get slot).following =
               (ref.1.runtime.lifecycle.consumers.skills.get slot).following := by
             by_cases hCase : cl'.oldOwner.isSome = true ∨ cl'.slot ≠ slot
@@ -4789,7 +4870,7 @@ private theorem atBoundary_phase1
               have hOldN : cl'.oldOwner = none := by
                 cases hO : cl'.oldOwner with
                 | none => rfl
-                | some _ => simp [hO] at hCase
+                | some _ => rw [hO] at hCase; exact False.elim (hCase.1 rfl)
               have hClosedN := ((hClose.2.2.2.2 slot).2.2 hOldN hCase.2 hF).1
               have hRefN :
                   (ref.1.runtime.lifecycle.consumers.skills.get slot).following = none := by
@@ -4805,7 +4886,7 @@ private theorem atBoundary_phase1
               have hOldN : cl'.oldOwner = none := by
                 cases hO : cl'.oldOwner with
                 | none => rfl
-                | some _ => simp [hO] at hCase
+                | some _ => rw [hO] at hCase; exact False.elim (hCase.1 rfl)
               have hEqC := drawn.1.closeOption_eq (modelOperations criterion dimension) features cl'
                 reward drawn.2.continuation
               have hGet : closed.1.runtime.lifecycle.consumers.skills.get slot =
@@ -4815,7 +4896,8 @@ private theorem atBoundary_phase1
                 change (drawn.1.closeOption (modelOperations criterion dimension) features cl'
                   reward drawn.2.continuation).1.runtime.lifecycle.consumers.skills.get slot = _
                 rw [hEqC, hOldN, ← hCase.2]
-                simp [TemporalControl.withSkill, vec_get_eq]
+                simp only [TemporalControl.withSkill, vec_get_eq, Option.getD_none,
+                  Vector.getElem_set_self]
               rw [hGet, Skill.endTemporal_interest, hDrawnSkills]
           rw [hClBool, hFolEq', hIntEq']
           cases skillOfMeta drawn.2.action with
@@ -4848,7 +4930,7 @@ private theorem prepareSelection_props
   refine ⟨by split <;> split <;> exact KeepsCore.refl _, by split <;> split <;> rfl,
     by split <;> split <;> rfl, by split <;> split <;> rfl, by split <;> split <;> rfl,
     fun hH hNf => ?_⟩
-  have hC : (profile.usesHierarchy && profile.mode != .frozen) = true := by simp [hH, hNf]
+  have hC : (profile.usesHierarchy && profile.mode != .frozen) = true := and_bne_eq_true hH hNf
   simp only [hC, ↓reduceIte]
   simp only [hH, ↓reduceIte]
   rfl
@@ -4891,9 +4973,9 @@ private theorem interrupt_props
       by_cases hEq : p.1.val = slot.val
       · have hS : p.1 = slot := Fin.ext hEq
         subst hS
-        simp [TemporalControl.withSkill, vec_get_eq]
-      · simp [TemporalControl.withSkill, vec_get_eq,
-          Vector.getElem_set_ne p.1.isLt slot.isLt hEq]
+        simp only [TemporalControl.withSkill, vec_get_eq, Vector.getElem_set_self, and_self]
+      · simp only [TemporalControl.withSkill, vec_get_eq,
+          Vector.getElem_set_ne p.1.isLt slot.isLt hEq, and_self]
     · exact ⟨KeepsCore.refl _, rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩⟩
 
 private theorem select_phase1_coupled
@@ -4954,12 +5036,12 @@ private theorem select_phase1_coupled
     subst hR1 hR2
     unfold TemporalControl.serve at hServe
     cases hPh : prep.runtime.references.phase with
-    | idle => simp [hPh] at hServe
-    | option _ _ => simp [hPh] at hServe
+    | idle => rw [hPh] at hServe; cases hServe
+    | option _ _ => rw [hPh] at hServe; cases hServe
     | exploring committed =>
       simp only [hPh] at hServe
       cases hSrv : committed.run.serve with
-      | none => simp [hSrv, bind, Option.bind] at hServe
+      | none => rw [hSrv] at hServe; cases hServe
       | some pair =>
         simp only [hSrv, bind, Option.bind, pure, Option.some.injEq] at hServe
         have hN := congrArg Prod.fst hServe
@@ -5049,7 +5131,7 @@ private theorem select_phase1_coupled
   | none =>
     simp only [hServe] at hExec
     by_cases hHier : profile.usesHierarchy = true
-    · have hNotH : (!profile.usesHierarchy) = false := by simp [hHier]
+    · have hNotH : (!profile.usesHierarchy) = false := not_eq_false_of_true hHier
       simp only [hNotH, Bool.false_eq_true, ↓reduceIte] at hExec
       set free := prep.withPhase .idle with hFreeDef
       have hFreeCore : KeepsCore free before := hPrepCore
@@ -5060,7 +5142,7 @@ private theorem select_phase1_coupled
           free.gap = before.gap.accumulate reward criterion.rule.gamma := hPrepGap hHier
       have hFreeSk : ∀ slot, free.runtime.lifecycle.consumers.skills.get slot =
           before.runtime.lifecycle.consumers.skills.get slot := fun slot => by
-        rw [hFreeDef]; simp [TemporalControl.withPhase, vec_get_eq, hPrepSkills]
+        rw [hFreeDef]; simp only [TemporalControl.withPhase, vec_get_eq, hPrepSkills]
       cases hPh : prep.runtime.references.phase with
       | idle | exploring _ =>
         simp only [hPh] at hExec
@@ -5077,10 +5159,11 @@ private theorem select_phase1_coupled
             else (false, false) := by
           unfold selectPhase1Flags
           by_cases hF : profile.mode = .frozen
-          · simp [hHier, hF]
-          · have hCond : (profile.usesHierarchy && profile.mode != .frozen) = true := by
-              simp [hHier, hF]
-            have hNf : (profile.mode != .frozen) = true := by simp [hF]
+          · simp only [hHier, hF, bne_self_eq_false, Bool.and_false, Bool.not_false, ↓reduceIte,
+              Bool.false_eq_true]
+          · have hCond : (profile.usesHierarchy && profile.mode != .frozen) = true :=
+              and_bne_eq_true hHier hF
+            have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
             simp only [hCond, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
             simp only [hNf, ↓reduceIte, ← hPrepDef, hServe, hPh, ← hFreeDef]
         rw [hFlag]
@@ -5095,7 +5178,7 @@ private theorem select_phase1_coupled
           rfl
         cases hPot : (free.runtime.lifecycle.consumers.skills.get optSlot).interest.potential
             features declared with
-        | none => simp [hPot, bind, Option.bind] at hExec
+        | none => rw [hPot] at hExec; cases hExec
         | some pot =>
           simp only [hPot, bind, Option.bind] at hExec
           cases hDec : (free.runtime.lifecycle.consumers.skills.get optSlot).decideOption act
@@ -5163,11 +5246,12 @@ private theorem select_phase1_coupled
               (fun hSome => by rw [hMetaNone] at hSome; cases hSome),
               fun slot => ?_⟩
             by_cases hF : profile.mode = .frozen
-            · have hFb : (profile.mode != .frozen) = false := by simp [hF]
+            · have hFb : (profile.mode != .frozen) = false := bne_eq_false_of_eq hF
               have hFlag : selectPhase1Flags before (modelOperations criterion dimension)
                   (planningBoundary planSel) features declared reward goal slot =
                   (false, false) := by
-                unfold selectPhase1Flags; simp [hHier, hF]
+                unfold selectPhase1Flags
+                simp only [hHier, hFb, Bool.and_false, Bool.not_false, ↓reduceIte]
               rw [hFlag]
               left
               have hSkEq : next.runtime.lifecycle.consumers.skills.get slot =
@@ -5181,9 +5265,9 @@ private theorem select_phase1_coupled
                 · exact hStepSkillsNe slot hEq
               rw [hSkEq]
               exact ⟨rfl, .refl _, .refl _⟩
-            · have hNf : (profile.mode != .frozen) = true := by simp [hF]
-              have hCond : (profile.usesHierarchy && profile.mode != .frozen) = true := by
-                simp [hHier, hF]
+            · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
+              have hCond : (profile.usesHierarchy && profile.mode != .frozen) = true :=
+                and_bne_eq_true hHier hF
               have hFlag : selectPhase1Flags before (modelOperations criterion dimension)
                   (planningBoundary planSel) features declared reward goal slot =
                   (if optSlot == slot then (true, decide (act.age.val > 0))
@@ -5269,10 +5353,11 @@ private theorem select_phase1_coupled
                   else (false, false) := by
                 unfold selectPhase1Flags
                 by_cases hF : profile.mode = .frozen
-                · simp [hHier, hF]
-                · have hCond : (profile.usesHierarchy && profile.mode != .frozen) = true := by
-                    simp [hHier, hF]
-                  have hNf : (profile.mode != .frozen) = true := by simp [hF]
+                · simp only [hHier, hF, bne_self_eq_false, Bool.and_false, Bool.not_false,
+                    ↓reduceIte, Bool.false_eq_true]
+                · have hCond : (profile.usesHierarchy && profile.mode != .frozen) = true :=
+                    and_bne_eq_true hHier hF
+                  have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
                   simp only [hCond, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
                   simp only [hNf, ↓reduceIte, ← hPrepDef, hServe, hPh, ← hFreeDef, hPot, hDec,
                     selectPhase1Ending]
@@ -5315,10 +5400,11 @@ private theorem select_phase1_coupled
                   else (false, false) := by
                 unfold selectPhase1Flags
                 by_cases hF : profile.mode = .frozen
-                · simp [hHier, hF]
-                · have hCond : (profile.usesHierarchy && profile.mode != .frozen) = true := by
-                    simp [hHier, hF]
-                  have hNf : (profile.mode != .frozen) = true := by simp [hF]
+                · simp only [hHier, hF, bne_self_eq_false, Bool.and_false, Bool.not_false,
+                    ↓reduceIte, Bool.false_eq_true]
+                · have hCond : (profile.usesHierarchy && profile.mode != .frozen) = true :=
+                    and_bne_eq_true hHier hF
+                  have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
                   simp only [hCond, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
                   simp only [hNf, ↓reduceIte, ← hPrepDef, hServe, hPh, ← hFreeDef, hPot, hDec,
                     selectPhase1Ending]
@@ -5343,13 +5429,14 @@ private theorem select_phase1_coupled
         fun slot => ?_⟩
       have hFlag : selectPhase1Flags before (modelOperations criterion dimension)
           (planningBoundary planSel) features declared reward goal slot = (false, false) := by
-        unfold selectPhase1Flags; simp [hNoHier]
+        unfold selectPhase1Flags
+        simp only [hNoHier, Bool.false_and, Bool.not_false, ↓reduceIte]
       rw [hFlag]
       left
       have hSk : next.runtime.lifecycle.consumers.skills.get slot =
           before.runtime.lifecycle.consumers.skills.get slot := by
         rw [← hN, vec_get_eq, choosePrimitive_skills]
-        exact congrArg (fun v => v[slot.val]) hPrepSkills
+        exact congrArg (fun v => v[slot.val]'slot.isLt) hPrepSkills
       rw [hSk]
       exact ⟨rfl, .refl _, .refl _⟩
 
@@ -5416,7 +5503,8 @@ private theorem drawBoundary_settle_phase1
       profile.mode ≠ .frozen →
       (s.oweReward reward).gap = s.gap.accumulate reward criterion.rule.gamma := fun s hNf => by
     unfold TemporalControl.oweReward
-    have hC : (profile.usesHierarchy && profile.mode != .frozen) = true := by simp [hHier, hNf]
+    have hC : (profile.usesHierarchy && profile.mode != .frozen) = true :=
+      and_bne_eq_true hHier hNf
     simp only [hC, ↓reduceIte]
     rfl
   have hCloseMatch : ∀ (s : TemporalControl interface profile config criterion dimension),
@@ -5501,7 +5589,7 @@ private theorem drawBoundary_settle_phase1
         by split <;> rfl,
         fun hF => by simp only [hF, beq_self_eq_true, ↓reduceIte, hM']; exact hMetaRef,
         fun hNf => ?_⟩
-      have nf : (profile.mode == .frozen) = false := by simp [hNf]
+      have nf : (profile.mode == .frozen) = false := beq_eq_false_of_ne hNf
       simp only [nf, Bool.false_eq_true, ↓reduceIte, hM', hG' hNf, hC'.2.2.2]
       exact ⟨ref.1.runtime.lifecycle.consumers.metaController, hMetaRef,
         DirectMetaOp.policyStep _ drawn.2⟩
@@ -5513,7 +5601,8 @@ private theorem drawBoundary_settle_phase1
       refine ⟨h1, h2, h3, h4, h5, fun slot => ?_⟩
       rw [hSkLm]
       have hSk : afterOwe.runtime.lifecycle.consumers.skills.get slot =
-          ref.1.runtime.lifecycle.consumers.skills.get slot := by simp [vec_get_eq, hOweS]
+          ref.1.runtime.lifecycle.consumers.skills.get slot := by
+        simp only [vec_get_eq, hOweS]
       rw [hSk]
       obtain ⟨hPolR, hModR, _⟩ := hRefSkills slot
       exact ⟨rfl, rfl, fun _ => ⟨hEnterSkills slot ▸ hPolR, hEnterSkills slot ▸ hModR⟩,
@@ -5562,7 +5651,7 @@ private theorem drawBoundary_settle_phase1
           have hOldN : cl'.oldOwner = none := by
             cases hO : cl'.oldOwner with
             | none => rfl
-            | some _ => simp [hO] at hCase
+            | some _ => rw [hO] at hCase; exact False.elim (hCase.1 rfl)
           have hClN := (hT hOldN hCase.2.1 hCase.2.2).1
           have hRefN : (ref.1.runtime.lifecycle.consumers.skills.get slot).following = none := by
             rw [← hCase.2.1, hClSlot]
@@ -5591,7 +5680,7 @@ private theorem drawBoundary_settle_phase1
         have hNoCase : cl'.oldOwner.isSome = true ∨ cl'.slot ≠ slot ∨ profile.mode = .frozen := by
           by_cases hF : profile.mode = .frozen
           · exact Or.inr (Or.inr hF)
-          · have hNf : (profile.mode != .frozen) = true := by simp [hF]
+          · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
             cases hOld : cl'.oldOwner with
             | some _ => exact Or.inl rfl
             | none =>
@@ -5601,10 +5690,13 @@ private theorem drawBoundary_settle_phase1
         exact ⟨hEnterSkills slot ▸ hPolR, hEnterSkills slot ▸ hModR⟩
       · intro hEq
         by_cases hF : profile.mode = .frozen
-        · simp [hF] at hEq
-        · have hNf : (profile.mode != .frozen) = true := by simp [hF]
+        · simp only [hF, bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+            reduceCtorEq] at hEq
+        · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
           cases hOld : cl'.oldOwner with
-          | some _ => simp [hOld] at hEq
+          | some _ =>
+            simp only [hOld, Option.isNone_some, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
+              reduceCtorEq] at hEq
           | none =>
             simp only [hNf, hOld, Option.isNone_none, Bool.and_self, ↓reduceIte,
               Option.some.injEq] at hEq
@@ -5647,16 +5739,20 @@ private theorem drawBoundary_settle_phase1
          else (false, false)) slot := by
     intro stOut slot hFlagFn hNoCl hIsCl
     by_cases hF : profile.mode = .frozen
-    · have hFb : (profile.mode != .frozen) = false := by simp [hF]
+    · have hFb : (profile.mode != .frozen) = false := bne_eq_false_of_eq hF
       have hNe : (match ref.2 with
           | some cl => if (profile.mode != .frozen) && cl.oldOwner.isNone then some cl.slot
               else none
           | none => none) ≠ some slot := by
-        cases ref.2 <;> simp [hFb]
+        cases ref.2 with
+        | none => intro h; cases h
+        | some cl =>
+          simp only [hFb, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+          intro h; cases h
       simp only [hFb, Bool.false_eq_true, ↓reduceIte]
       left
       exact ⟨rfl, (hNoCl hNe).1, (hNoCl hNe).2⟩
-    · have hNf : (profile.mode != .frozen) = true := by simp [hF]
+    · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
       simp only [hNf, ↓reduceIte]
       rw [hFlagFn hF]
       cases hR2 : ref.2 with
@@ -5727,7 +5823,7 @@ private theorem drawBoundary_settle_phase1
     simp only [hMeta] at hExec
     cases hPot : (drawn.1.runtime.lifecycle.consumers.skills.get startSlot).interest.potential
         features declared with
-    | none => simp [hPot, bind, Option.bind] at hExec
+    | none => rw [hPot] at hExec; cases hExec
     | some pot =>
       simp only [hPot, bind, Option.bind, pure, Option.some.injEq] at hExec
       have hDN := congrArg Prod.fst hExec
@@ -5808,11 +5904,16 @@ private theorem drawBoundary_settle_phase1
           features pot (profile.mode != .frozen) metaDone.skillRate first.1 reward
           before.average.rate
         by_cases hF : profile.mode = .frozen
-        · have hFb : (profile.mode != .frozen) = false := by simp [hF]
+        · have hFb : (profile.mode != .frozen) = false := bne_eq_false_of_eq hF
           have hNe : (match ref.2 with
               | some cl => if (profile.mode != .frozen) && cl.oldOwner.isNone then some cl.slot
                   else none
-              | none => none) ≠ some startSlot := by cases ref.2 <;> simp [hFb]
+              | none => none) ≠ some startSlot := by
+            cases ref.2 with
+            | none => intro h; cases h
+            | some cl =>
+              simp only [hFb, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+              intro h; cases h
           have hSettleId : settledM =
               metaDone.runtime.lifecycle.consumers.skills.get startSlot := by
             unfold settledM
@@ -5828,7 +5929,7 @@ private theorem drawBoundary_settle_phase1
           · refine ⟨_, (hNoCl hNe).2, ?_⟩
             rw [hAfterSk]
             exact hBegunW.2.trans (by rw [hSettleId]; exact SameModelWeights.refl _)
-        · have hNf : (profile.mode != .frozen) = true := by simp [hF]
+        · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
           simp only [hNf, ↓reduceIte]
           by_cases hClosedHit :
               (match ref.2 with
@@ -5844,7 +5945,9 @@ private theorem drawBoundary_settle_phase1
               | some cl' =>
                 rw [hR2] at hClosedHit
                 cases hOld : cl'.oldOwner with
-                | some _ => simp [hOld] at hClosedHit
+                | some _ =>
+                  simp only [hOld, Option.isNone_some, Bool.and_false, Bool.false_eq_true,
+                    ↓reduceIte, reduceCtorEq] at hClosedHit
                 | none =>
                   simp only [hNf, hOld, Option.isNone_none, Bool.and_self, ↓reduceIte,
                     Option.some.injEq] at hClosedHit
@@ -5877,10 +5980,11 @@ private theorem drawBoundary_settle_phase1
               | some cl' =>
                 rw [hR2] at hClosedHit
                 cases hOld : cl'.oldOwner with
-                | some _ => simp [hOld]
+                | some _ => simp only [hOld, Option.isNone_some, Bool.and_false]
                 | none =>
-                  have hNeS : cl'.slot ≠ startSlot := fun h => hClosedHit (by simp [hNf, hOld, h])
-                  simp [hNeS]
+                  have hNeS : cl'.slot ≠ startSlot := fun h => hClosedHit (by
+                    simp only [hNf, hOld, Option.isNone_none, Bool.and_self, ↓reduceIte, h])
+                  simp only [beq_eq_false_of_ne hNeS, Bool.false_and]
             have hFlagEq : boundaryPhase1Flags enter (planningBoundary .none) features declared
                 closing none startSlot =
                 match (metaDone.runtime.lifecycle.consumers.skills.get startSlot).following with
@@ -6005,12 +6109,12 @@ private theorem drawFirst_phase1_coupled
     subst hR1 hR2 hR3
     unfold TemporalControl.serveDraw at hServe
     cases hPh : prep.runtime.references.phase with
-    | idle => simp [hPh] at hServe
-    | option _ _ => simp [hPh] at hServe
+    | idle => rw [hPh] at hServe; cases hServe
+    | option _ _ => rw [hPh] at hServe; cases hServe
     | exploring committed =>
       simp only [hPh] at hServe
       cases hSrv : committed.run.serve with
-      | none => simp [hSrv, bind, Option.bind] at hServe
+      | none => rw [hSrv] at hServe; cases hServe
       | some pair =>
         simp only [hSrv, bind, Option.bind, pure, Option.some.injEq] at hServe
         have hN := congrArg Prod.fst hServe
@@ -6063,12 +6167,16 @@ private theorem drawFirst_phase1_coupled
           · exact (oweReward_meta _ _).trans hWoM
         · have hOrig : committed.origin.isSome = true := by
             cases hO : committed.origin with
-            | none => simp [TemporalControl.interrupt, hO] at hEnd
+            | none =>
+              rw [hO] at hEnd
+              change (none : Option EndEvent).isSome = true at hEnd
+              cases hEnd
             | some _ => rfl
           dsimp only [TemporalControl.settle]
           simp only [hOrig, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
           unfold TemporalControl.oweReward
-          have hC : (profile.usesHierarchy && profile.mode != .frozen) = true := by simp [hH, hNf]
+          have hC : (profile.usesHierarchy && profile.mode != .frozen) = true :=
+            and_bne_eq_true hH hNf
           simp only [hC, ↓reduceIte]
           change (woState.withGap (woState.gap.accumulate reward criterion.rule.gamma)).gap = _
           rw [← hWoG]; rfl
@@ -6095,7 +6203,7 @@ private theorem drawFirst_phase1_coupled
   | none =>
     simp only [hServe] at hExec
     by_cases hHier : profile.usesHierarchy = true
-    · have hNotH : (!profile.usesHierarchy) = false := by simp [hHier]
+    · have hNotH : (!profile.usesHierarchy) = false := not_eq_false_of_true hHier
       simp only [hNotH, Bool.false_eq_true, ↓reduceIte] at hExec
       set free := prep.withPhase .idle with hFreeDef
       have hFreeCore : KeepsCore free before := hPrepCore
@@ -6105,7 +6213,7 @@ private theorem drawFirst_phase1_coupled
       have hFreeGap : free.gap = before.gap := hPrepGap
       have hFreeSk : ∀ slot, free.runtime.lifecycle.consumers.skills.get slot =
           before.runtime.lifecycle.consumers.skills.get slot := fun slot => by
-        rw [hFreeDef]; simp [TemporalControl.withPhase, vec_get_eq, hPrepSkills]
+        rw [hFreeDef]; simp only [TemporalControl.withPhase, vec_get_eq, hPrepSkills]
       cases hPh : prep.runtime.references.phase with
       | idle | exploring _ =>
         simp only [hPh] at hExec
@@ -6122,10 +6230,11 @@ private theorem drawFirst_phase1_coupled
             else (false, false) := by
           unfold drawPhase1Flags
           by_cases hF : profile.mode = .frozen
-          · simp [hHier, hF]
-          · have hCond : (profile.usesHierarchy && profile.mode != .frozen) = true := by
-              simp [hHier, hF]
-            have hNf : (profile.mode != .frozen) = true := by simp [hF]
+          · simp only [hHier, hF, bne_self_eq_false, Bool.and_false, Bool.not_false, ↓reduceIte,
+              Bool.false_eq_true]
+          · have hCond : (profile.usesHierarchy && profile.mode != .frozen) = true :=
+              and_bne_eq_true hHier hF
+            have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
             simp only [hCond, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
             simp only [hNf, ↓reduceIte, ← hPrepDef, hServe, hPh, ← hFreeDef]
         rw [hFlag]
@@ -6140,7 +6249,7 @@ private theorem drawFirst_phase1_coupled
           rfl
         cases hPot : (free.runtime.lifecycle.consumers.skills.get optSlot).interest.potential
             features declared with
-        | none => simp [hPot, bind, Option.bind] at hExec
+        | none => rw [hPot] at hExec; cases hExec
         | some pot =>
           simp only [hPot, bind, Option.bind] at hExec
           cases hDec : (free.runtime.lifecycle.consumers.skills.get optSlot).decideOption act
@@ -6209,10 +6318,11 @@ private theorem drawFirst_phase1_coupled
               fun _ => ⟨hSettMeta, fun _ _ hSrc _ => by cases hSrc⟩,
               (fun h => by cases h), fun slot => ?_⟩
             by_cases hF : profile.mode = .frozen
-            · have hFb : (profile.mode != .frozen) = false := by simp [hF]
+            · have hFb : (profile.mode != .frozen) = false := bne_eq_false_of_eq hF
               have hFlag : drawPhase1Flags before (modelOperations criterion dimension)
                   (planningBoundary .none) features declared goal slot = (false, false) := by
-                unfold drawPhase1Flags; simp [hHier, hF]
+                unfold drawPhase1Flags
+                simp only [hHier, hFb, Bool.and_false, Bool.not_false, ↓reduceIte]
               rw [hFlag]
               left
               have hSkEq :
@@ -6231,9 +6341,9 @@ private theorem drawFirst_phase1_coupled
                 · rw [Vector.getElem_set_ne optSlot.isLt slot.isLt hEq, hOweS]
               rw [hSkEq]
               exact ⟨rfl, .refl _, .refl _⟩
-            · have hNf : (profile.mode != .frozen) = true := by simp [hF]
-              have hCond : (profile.usesHierarchy && profile.mode != .frozen) = true := by
-                simp [hHier, hF]
+            · have hNf : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
+              have hCond : (profile.usesHierarchy && profile.mode != .frozen) = true :=
+                and_bne_eq_true hHier hF
               have hFlag : drawPhase1Flags before (modelOperations criterion dimension)
                   (planningBoundary .none) features declared goal slot =
                   (if optSlot == slot then (true, decide (act.age.val > 0))
@@ -6309,7 +6419,7 @@ private theorem drawFirst_phase1_coupled
                       reward).skipMeta).runtime.lifecycle.consumers.skills.get slot) =
                     before.runtime.lifecycle.consumers.skills.get slot := by
                   rw [skipMeta_skills, TemporalControl.creditOption_eq]
-                  simp [TemporalControl.withSkill, vec_get_eq,
+                  simp only [TemporalControl.withSkill, vec_get_eq,
                     Vector.getElem_set_ne optSlot.isLt slot.isLt hNeVal, hOweS]
                 rw [hSkEq]
                 exact ⟨rfl, .refl _, .refl _⟩
@@ -6360,14 +6470,16 @@ private theorem drawFirst_phase1_coupled
         (fun h => by rw [← hD] at h; cases h), fun slot => ?_⟩
       have hFlag : drawPhase1Flags before (modelOperations criterion dimension)
           (planningBoundary .none) features declared goal slot = (false, false) := by
-        unfold drawPhase1Flags; simp [hNoHier]
+        unfold drawPhase1Flags
+        simp only [hNoHier, Bool.false_and, Bool.not_false, ↓reduceIte]
       rw [hFlag]
       left
       have hSk : (drawnNext.settle owed (modelOperations criterion dimension) features reward
           goal).runtime.lifecycle.consumers.skills.get slot =
           before.runtime.lifecycle.consumers.skills.get slot := by
         rw [hSettEq, ← hN]
-        simp [TemporalControl.choosePrimitive, TemporalControl.withPhase, vec_get_eq, hPrepSkills]
+        simp only [TemporalControl.choosePrimitive, TemporalControl.withPhase, vec_get_eq,
+          hPrepSkills]
       rw [hSk]
       exact ⟨rfl, .refl _, .refl _⟩
 
@@ -6408,7 +6520,7 @@ private theorem actOrdered_phase1_spec (order : StepOrder)
     obtain ⟨hC, _, hNoM, hYesM, hSk⟩ := select_phase1_coupled state.advanceClock.control
       chosen.control planning features percept.frame.declared percept.reward
       percept.frame.achieved chosen.decision hAdvUnlinked
-      (by simpa [TemporalControl.select, firstPlanning] using hSel)
+      (by simpa only [TemporalControl.select, firstPlanning] using hSel)
     rw [hAdvCons] at hNoM hYesM
     refine ⟨hC.trans hAdvCore, ⟨hNoM, fun hSome => ?_⟩, fun slot => ?_⟩
     · obtain ⟨hSrc, hH, hMF, hMA⟩ := hYesM hSome
@@ -6426,7 +6538,7 @@ private theorem actOrdered_phase1_spec (order : StepOrder)
     obtain ⟨hC, hR, hNoM, hYesM, hSk⟩ := select_phase1_coupled state.advanceClock.control
       chosen.control .none features percept.frame.declared percept.reward
       percept.frame.achieved chosen.decision hAdvUnlinked
-      (by simpa [TemporalControl.select, firstPlanning] using hSel)
+      (by simpa only [TemporalControl.select, firstPlanning] using hSel)
     rw [hAdvCons] at hNoM hYesM
     have hPlanA :
         KeepsCore (chosen.control.planAfter planning features chosen.decision) chosen.control ∧
@@ -6565,7 +6677,7 @@ private theorem boundaryPhase1Split_disjoint
         match (s.refreshFree closing).2 with
         | some cl => cl.slot == slot && cl.oldOwner.isNone
         | none => false) = false := Bool.eq_false_iff.mpr hClosed
-    simp [hF]
+    simp only [hF]
 
 private theorem selectPhase1EndingSplit_disjoint :
     {criterion : Criterion} →
@@ -6728,13 +6840,18 @@ theorem skillPhases_disjoint (order : StepOrder)
     rcases h1 : (phase1SkillSplit order state percept slot).1 with ⟨a1, b1⟩
     rcases h2 : (phase1SkillSplit order state percept slot).2 with ⟨a2, b2⟩
     rw [h1, h2] at hOr
-    cases a1 <;> cases b1 <;> cases a2 <;> cases b2 <;> simp at hOr ⊢
+    rcases Prod.mk.inj hOr with ⟨hA, hB⟩
+    dsimp only at hA hB
+    obtain ⟨ha1, ha2⟩ := Bool.or_eq_false_iff.mp hA
+    obtain ⟨hb1, hb2⟩ := Bool.or_eq_false_iff.mp hB
+    subst ha1 ha2 hb1 hb2
+    exact ⟨rfl, rfl⟩
   · have hP2False : phase2SkillFlags (postDeferredControl order state percept)
         (state.advanceClock.frame percept.frame).active percept.frame.declared slot =
         (false, false) := by
       unfold phase2SkillFlags
       rcases hNoP2 with hAct | hFol | hF | hNoH
-      · simp [hAct]
+      · simp only [hAct, bne_self_eq_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
       · split
         · dsimp only
           rw [hFol]
@@ -6742,8 +6859,9 @@ theorem skillPhases_disjoint (order : StepOrder)
             slot).interest.potential (state.advanceClock.frame percept.frame).active
             percept.frame.declared <;> rfl
         · rfl
-      · simp [hF]
-      · simp [hNoH]
+      · simp only [hF, bne_self_eq_false, Bool.and_false, Bool.false_and, Bool.false_eq_true,
+          ↓reduceIte]
+      · simp only [hNoH, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     rcases hDisj1 with h1 | h2
     · exact Or.inr (Or.inl ⟨h1, hP2False⟩)
     · exact Or.inr (Or.inr ⟨h2, hP2False⟩)
@@ -6753,8 +6871,15 @@ private theorem directSites_skillPhaseEvents (layoutLen : Nat)
     (directSites (skillPhaseEvents layoutLen slot flags)).Nodup ∧
       ∀ s ∈ directSites (skillPhaseEvents layoutLen slot flags),
         s = .skillPolicy slot ∨ s = .skillModel slot := by
-  rcases flags with ⟨b1, b2⟩
-  cases b1 <;> cases b2 <;> simp [skillPhaseEvents, directSites, ConsumptionEvent.directSite?]
+  rcases flags with ⟨_ | _, _ | _⟩
+  · exact ⟨List.nodup_nil, fun _ h => by cases h⟩
+  · exact ⟨List.nodup_singleton _, fun _ h => Or.inr (List.mem_singleton.mp h)⟩
+  · exact ⟨List.nodup_singleton _, fun _ h => Or.inl (List.mem_singleton.mp h)⟩
+  · refine ⟨List.nodup_cons.mpr ⟨(fun h => by cases List.mem_singleton.mp h),
+        List.nodup_singleton _⟩, fun _ h => ?_⟩
+    rcases List.mem_cons.mp h with rfl | h
+    · exact Or.inl rfl
+    · exact Or.inr (List.mem_singleton.mp h)
 
 private theorem skillPhaseEvents_false (layoutLen : Nat)
     (slot : Fin Acorn.FeatureConstants.skillCount) :
@@ -6771,11 +6896,14 @@ private theorem skillSlotEvents_eq_single_phase (order : StepOrder)
     ⟨h1, h2⟩ | ⟨h1, h3⟩ | ⟨h2, h3⟩
   · refine ⟨phase2SkillFlags (postDeferredControl order state percept)
         (state.advanceClock.frame percept.frame).active percept.frame.declared slot, ?_⟩
-    unfold skillSlotEvents; dsimp only; rw [h1, h2, skillPhaseEvents_false]; simp
+    unfold skillSlotEvents; dsimp only; rw [h1, h2, skillPhaseEvents_false]
+    rfl
   · refine ⟨(phase1SkillSplit order state percept slot).2, ?_⟩
-    unfold skillSlotEvents; dsimp only; rw [h1, h3, skillPhaseEvents_false]; simp
+    unfold skillSlotEvents; dsimp only; rw [h1, h3, skillPhaseEvents_false]
+    simp only [List.nil_append, List.append_nil]
   · refine ⟨(phase1SkillSplit order state percept slot).1, ?_⟩
-    unfold skillSlotEvents; dsimp only; rw [h2, h3, skillPhaseEvents_false]; simp
+    unfold skillSlotEvents; dsimp only; rw [h2, h3, skillPhaseEvents_false]
+    simp only [List.append_nil]
 
 private theorem directSites_skillSlotEvents_nodup (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
@@ -6804,7 +6932,7 @@ private theorem directSites_skillDirectEvents_nodup (order : StepOrder)
     induction slots with
     | nil =>
       intro _
-      simp [directSites]
+      exact ⟨List.nodup_nil, fun _ h => by cases h⟩
     | cons slot rest ih =>
       intro nodup
       rw [List.nodup_cons] at nodup
@@ -6833,8 +6961,9 @@ private theorem directSites_cons_if {Site : Type} (c : Bool) (s : Site)
     (a b : List (ConsumptionEvent Site)) :
     directSites ((if c then ConsumptionEvent.direct s .arriving else .creditTrace s) :: (a ++ b)) =
       (if c then [s] else []) ++ (directSites a ++ directSites b) := by
-  cases c <;> simp only [directSites, ↓reduceIte, Bool.false_eq_true, List.filterMap_cons,
-    ConsumptionEvent.directSite?, List.filterMap_append, List.nil_append, List.cons_append]
+  cases c with
+  | false => exact List.filterMap_append
+  | true => exact congrArg (s :: ·) List.filterMap_append
 
 theorem executedStepEvents_oncePerSite (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
@@ -6848,7 +6977,7 @@ theorem executedStepEvents_oncePerSite (order : StepOrder)
   rw [hMaint, List.append_nil, List.append_nil]
   unfold executedDirectEvents
   split
-  · simp [directSites]
+  · exact List.nodup_nil
   · rw [directSites_cons_if]
     have hDemonNodup : (directSites (demonDirectEvents interface.layout.length)).Nodup := by
       rw [directSites_demonDirectEvents]
@@ -6862,8 +6991,11 @@ theorem executedStepEvents_oncePerSite (order : StepOrder)
       · obtain ⟨hSkNodup, hSkMem⟩ :=
           directSites_skillDirectEvents_nodup order state percept
         split
-        · simp only [directSites, List.filterMap_cons, ConsumptionEvent.directSite?,
-            List.nodup_cons]
+        · change (ExecutedSite.metaController ::
+              directSites (skillDirectEvents order state percept)).Nodup ∧
+            ∀ s ∈ ExecutedSite.metaController ::
+              directSites (skillDirectEvents order state percept), _
+          rw [List.nodup_cons]
           refine ⟨⟨?_, hSkNodup⟩, ?_⟩
           · intro hMeta
             obtain ⟨slot, hK⟩ := hSkMem .metaController hMeta
@@ -6872,9 +7004,8 @@ theorem executedStepEvents_oncePerSite (order : StepOrder)
             rcases List.mem_cons.mp hs with rfl | hRest
             · exact Or.inl rfl
             · exact Or.inr (hSkMem s hRest)
-        · simp only [directSites, List.filterMap_cons, ConsumptionEvent.directSite?]
-          exact ⟨hSkNodup, fun s hs => Or.inr (hSkMem s hs)⟩
-      · simp [directSites]
+        · exact ⟨hSkNodup, fun s hs => Or.inr (hSkMem s hs)⟩
+      · exact ⟨List.nodup_nil, fun _ h => by cases h⟩
     have hTailNodup :
         (directSites (demonDirectEvents interface.layout.length) ++
           directSites (hierDirectEvents order state percept)).Nodup := by
@@ -6902,7 +7033,7 @@ theorem executedStepEvents_oncePerSite (order : StepOrder)
     split
     · rw [List.singleton_append, List.nodup_cons]
       exact ⟨hCtrlNotIn, hTailNodup⟩
-    · simpa using hTailNodup
+    · exact hTailNodup
 
 theorem executedStepEvents_onceOnlyNoReplay (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
@@ -6923,7 +7054,8 @@ theorem executedStepEvents_length_le (order : StepOrder)
     unfold skillDirectEvents
     have h := flatMap_length_le_mul (List.finRange Acorn.FeatureConstants.skillCount)
       (skillSlotEvents order state percept) 2 hSkillSlot
-    simpa [List.length_finRange] using h
+    rw [List.length_finRange] at h
+    exact h
   have hHier :
       (hierDirectEvents order state percept).length ≤
         1 + 2 * Acorn.FeatureConstants.skillCount := by
@@ -6931,18 +7063,19 @@ theorem executedStepEvents_length_le (order : StepOrder)
     split
     · simp only [List.length_cons]
       omega
-    · simp
+    · exact Nat.zero_le _
   have hLayout : interface.layout.length = interface.signals.length + 1 := rfl
   have hDemon :
       (demonDirectEvents (interface.signals.length + 1)).length =
         interface.signals.length + 1 := by
-    simp [demonDirectEvents]
+    unfold demonDirectEvents
+    rw [List.length_map, List.length_finRange]
   have hDirect :
       (executedDirectEvents order state percept).length ≤
         1 + interface.layout.length + 1 + 2 * Acorn.FeatureConstants.skillCount := by
     unfold executedDirectEvents
     split
-    · simp
+    · exact Nat.zero_le _
     · simp only [List.length_cons, List.length_append]
       omega
   have hPlan :
@@ -6952,7 +7085,7 @@ theorem executedStepEvents_length_le (order : StepOrder)
     split
     · simp only [List.length_append, List.length_map, planningFrames]
       omega
-    · simp
+    · exact Nat.zero_le _
   unfold executedStepEvents executedEventBound
   simp only [List.length_append, List.length_cons, List.length_nil]
   omega
@@ -7018,9 +7151,10 @@ theorem actOrdered_step_coupled (order : StepOrder)
         simp only [hF, bne_self_eq_false, Bool.and_false]
       · simp only [Bool.eq_false_iff.mpr hH, Bool.false_and]
     have hP1 : phase1SkillFlags order state percept slot = (false, false) := by
-      cases order <;> simp [phase1SkillFlags, selectPhase1Flags, drawPhase1Flags, hInact]
+      cases order <;> simp only [phase1SkillFlags, selectPhase1Flags, drawPhase1Flags, hInact,
+        Bool.not_false, ↓reduceIte]
     have hP2 : phase2SkillFlags mid features percept.frame.declared slot = (false, false) := by
-      simp [phase2SkillFlags, hInact]
+      simp only [phase2SkillFlags, hInact, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     exact ⟨hP1, hP2⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, executedStepEvents_onceOnlyNoReplay order state percept⟩
   · unfold ControlStepCoupled
@@ -7033,25 +7167,36 @@ theorem actOrdered_step_coupled (order : StepOrder)
     · simp only [hF, bne_self_eq_false, Bool.false_and, Bool.false_eq_true, not_false_eq_true,
         beq_self_eq_true, ↓reduceIte]
       exact ⟨fun _ => hAllCore.1, (fun h => by cases h)⟩
-    · have nf : (profile.mode == .frozen) = false := by simp [hF]
-      have nfb : (profile.mode != .frozen) = true := by simp [hF]
+    · have nf : (profile.mode == .frozen) = false := beq_eq_false_of_ne hF
+      have nfb : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
       simp only [nf, nfb, Bool.true_and, Bool.false_eq_true, ↓reduceIte]
       rw [hAllCore.1, hAllCore.2.2.1, hAllCore.2.2.2]
       cases hCr : state.control.credit with
       | perStep =>
         have hKind : profile.credit = .perStep := by
           rw [← state.control.creditMatches, hCr]; rfl
-        simp [hKind, PrimitiveControl.creditStep_def, features, chosen]
+        simp only [hKind, beq_self_eq_true, Bool.true_or, PrimitiveControl.creditStep_def,
+          features, chosen, not_true_eq_false, false_implies, true_implies, and_self]
       | noSpan =>
         have hKind : profile.credit = .noSpanCredit := by
           rw [← state.control.creditMatches, hCr]; rfl
-        cases hOwn : chosen.decision.own <;>
-          simp [hKind, PrimitiveControl.creditStep_def, features, chosen]
+        have hNeP : (profile.credit == .perStep) = false := by rw [hKind]; rfl
+        cases hOwn : chosen.decision.own
+        · simp only [hNeP, Bool.false_or, PrimitiveControl.creditStep_def, features, chosen,
+            Bool.false_eq_true, ↓reduceIte, not_false_eq_true, true_implies, false_implies,
+            and_self]
+        · simp only [hNeP, Bool.false_or, PrimitiveControl.creditStep_def, features, chosen,
+            ↓reduceIte, not_true_eq_false, false_implies, true_implies, and_self]
       | catchUp gap =>
         have hKind : profile.credit = .smdpCatchUp := by
           rw [← state.control.creditMatches, hCr]; rfl
-        cases hOwn : chosen.decision.own <;>
-          simp [hKind, PrimitiveControl.creditStep_def, features, chosen]
+        have hNeP : (profile.credit == .perStep) = false := by rw [hKind]; rfl
+        cases hOwn : chosen.decision.own
+        · simp only [hNeP, Bool.false_or, PrimitiveControl.creditStep_def, features, chosen,
+            Bool.false_eq_true, ↓reduceIte, not_false_eq_true, true_implies, false_implies,
+            and_self]
+        · simp only [hNeP, Bool.false_or, PrimitiveControl.creditStep_def, features, chosen,
+            ↓reduceIte, not_true_eq_false, false_implies, true_implies, and_self]
   · unfold DemonStepCoupled
     dsimp only
     intro i
@@ -7060,8 +7205,9 @@ theorem actOrdered_step_coupled (order : StepOrder)
       PredictionControl.advanceWith]
     rw [hAllCore.2.1]
     by_cases hF : profile.mode = .frozen
-    · simp [hF]
-    · have nf : (profile.mode == .frozen) = false := by simp [hF]
+    · simp only [hF, beq_self_eq_true, ↓reduceIte, ne_eq, not_true_eq_false, not_false_eq_true,
+        true_implies, false_implies, and_self]
+    · have nf : (profile.mode == .frozen) = false := beq_eq_false_of_ne hF
       simp only [nf, Bool.false_eq_true, ↓reduceIte]
       exact ⟨fun h => absurd hF h, fun _ =>
         demonBank_step_slot_exact state.control.runtime.lifecycle.consumers.demons features
@@ -7134,12 +7280,14 @@ theorem actOrdered_step_coupled (order : StepOrder)
               apply hNoD
               unfold metaDirectFires
               simp only [Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at hC
-              simp [chosen, hC.1.1, hC.1.2, hC.2, hEnd]
+              simp only [chosen, bne_eq_true_of_ne hC.1.2, hC.1.1, beq_eq_true_of_eq hC.2, hEnd,
+                Option.isSome_some, Bool.and_self, Bool.or_true]
           · have hCf : (profile.usesHierarchy && profile.mode != .frozen &&
                 chosen.decision.source == .explorationContinuation) = false :=
               Bool.eq_false_iff.mpr hC
-            simp [hCf]
-        have hSpEq : spanned = followed := by simp [spanned, hContNone, TemporalControl.closeSpan]
+            simp only [hCf, Bool.false_eq_true, ↓reduceIte]
+        have hSpEq : spanned = followed := by
+          simp only [spanned, hContNone, TemporalControl.closeSpan]
         rw [hSpEq, hFolMeta, hMidMetaEq]
         exact .refl _
       · unfold metaDirectFires at hD
@@ -7150,10 +7298,11 @@ theorem actOrdered_step_coupled (order : StepOrder)
         | some ev =>
           have hC : (profile.usesHierarchy && profile.mode != .frozen &&
               chosen.decision.source == .explorationContinuation) = true := by
-            simp [chosen, hH, hNf, hSrc]
+            rw [and_bne_eq_true hH hNf, beq_eq_true_of_eq hSrc]; rfl
           have hContSome : ∃ v, cont = some v := by
             unfold cont TemporalControl.takeoverValue
-            simp [hC, hEndVal]
+            simp only [hC, ↓reduceIte, hEndVal]
+            exact ⟨_, rfl⟩
           obtain ⟨v, hContEq⟩ := hContSome
           have hSpEq : spanned.runtime.lifecycle.consumers.metaController =
               state.control.runtime.lifecycle.consumers.metaController.closeStep
@@ -7174,8 +7323,8 @@ theorem actOrdered_step_coupled (order : StepOrder)
       have hContNone : cont = none := by
         unfold cont TemporalControl.takeoverValue
         have hBeq : (chosen.decision.source == .explorationContinuation) = false :=
-          Bool.eq_false_iff.mpr fun h => hSrcNe (beq_iff_eq.mp h)
-        simp [hBeq]
+          beq_eq_false_of_ne hSrcNe
+        simp only [hBeq, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
       have hSpEq : spanned.runtime.lifecycle.consumers.metaController =
           mid.runtime.lifecycle.consumers.metaController := by
         change (followed.closeSpan cont).runtime.lifecycle.consumers.metaController = _
@@ -7189,7 +7338,7 @@ theorem actOrdered_step_coupled (order : StepOrder)
           obtain ⟨hH, _, _⟩ := hMA hF
           apply hNoD
           unfold metaDirectFires
-          simp [chosen, hF, hH, hMD]
+          simp only [chosen, bne_eq_true_of_ne hF, hH, hMD, Bool.true_or, Bool.and_self]
       · unfold metaDirectFires at hD
         simp only [chosen, hMD, Bool.true_or, Bool.and_true, Bool.and_eq_true, bne_iff_ne] at hD
         obtain ⟨hNf, hH⟩ := hD
@@ -7200,7 +7349,7 @@ theorem actOrdered_step_coupled (order : StepOrder)
         exact (hMA hNf).2.2 hPl
       · obtain ⟨hNf, hH, _, _⟩ := hP
         unfold metaDirectFires
-        simp [chosen, hNf, hH, hMD]
+        simp only [chosen, bne_eq_true_of_ne hNf, hH, hMD, Bool.true_or, Bool.and_self]
   · unfold SkillPolicyStepCoupled
     dsimp only
     intro slot
@@ -7265,7 +7414,8 @@ private theorem directCountInStep_append {Site : Type} [DecidableEq Site]
     directCountInStep (left ++ right) step site experience =
       directCountInStep left step site experience +
         directCountInStep right step site experience := by
-  simp [directCountInStep, List.filter_append]
+  unfold directCountInStep
+  rw [List.filter_append, List.length_append]
 
 private theorem directCountInStep_flatMap {α Site : Type} [DecidableEq Site]
     (l : List α) (f : α → List (ConsumptionEvent Site))
@@ -7300,31 +7450,84 @@ private theorem sum_map_eq_single {α : Type} {l : List α} (nodup : l.Nodup)
         intro v hv
         obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hv
         exact zero x (fun h => nodup.1 (h ▸ hx))
-      simp [hRest]
+      rw [List.map_cons, List.sum_cons, hRest, Nat.add_zero]
     · have hHead : f head = 0 := zero head (fun h => nodup.1 (h ▸ hIn))
-      simp [hHead, ih nodup.2 hIn]
+      rw [List.map_cons, List.sum_cons, hHead, Nat.zero_add, ih nodup.2 hIn]
+
+private theorem directCountInStep_cons_direct_eq {Site : Type} [DecidableEq Site]
+    (s : Site) (step : Nat) (rest : List (ConsumptionEvent Site)) :
+    directCountInStep (.direct s .arriving :: rest) step s step =
+      directCountInStep rest step s step + 1 := by
+  unfold directCountInStep
+  rw [List.filter_cons, consumesAtBool_direct_self]
+  rfl
+
+private theorem directCountInStep_cons_direct_ne {Site : Type} [DecidableEq Site]
+    {s t : Site} (h : s ≠ t) (step : Nat) (rest : List (ConsumptionEvent Site)) :
+    directCountInStep (.direct s .arriving :: rest) step t step =
+      directCountInStep rest step t step := by
+  unfold directCountInStep
+  rw [List.filter_cons, consumesAtBool_direct_ne step h]
+  rfl
 
 private theorem directCountInStep_skillPhaseEvents_policy (layoutLen : Nat)
     (slot target : Fin Acorn.FeatureConstants.skillCount) (flags : Bool × Bool) (step : Nat) :
     directCountInStep (skillPhaseEvents layoutLen slot flags) step (.skillPolicy target) step =
       if slot = target then (if flags.1 then 1 else 0) else 0 := by
-  unfold directCountInStep skillPhaseEvents
-  rcases flags with ⟨b1, b2⟩
-  by_cases hEq : slot = target
+  unfold skillPhaseEvents
+  rcases flags with ⟨_ | _, _ | _⟩ <;> dsimp only <;> by_cases hEq : slot = target
+  · subst hEq; simp only [↓reduceIte]; rfl
+  · simp only [hEq, ↓reduceIte]; rfl
   · subst hEq
-    cases b1 <;> cases b2 <;> simp [consumesAtBool]
-  · cases b1 <;> cases b2 <;> simp [consumesAtBool, hEq]
+    simp only [↓reduceIte, Bool.false_eq_true]
+    exact directCountInStep_cons_direct_ne (fun h => by cases h) step []
+  · simp only [hEq, ↓reduceIte]
+    exact directCountInStep_cons_direct_ne (fun h => by cases h) step []
+  · subst hEq
+    simp only [↓reduceIte]
+    exact directCountInStep_cons_direct_eq (ExecutedSite.skillPolicy slot) step []
+  · simp only [hEq, ↓reduceIte]
+    exact directCountInStep_cons_direct_ne (fun h => hEq (ExecutedSite.skillPolicy.inj h)) step []
+  · subst hEq
+    simp only [↓reduceIte]
+    rw [directCountInStep_append, directCountInStep_cons_direct_eq,
+      directCountInStep_cons_direct_ne (fun h => by cases h) step []]
+    rfl
+  · simp only [hEq, ↓reduceIte]
+    rw [directCountInStep_append,
+      directCountInStep_cons_direct_ne (fun h => hEq (ExecutedSite.skillPolicy.inj h)) step [],
+      directCountInStep_cons_direct_ne (fun h => by cases h) step []]
+    rfl
 
 private theorem directCountInStep_skillPhaseEvents_model (layoutLen : Nat)
     (slot target : Fin Acorn.FeatureConstants.skillCount) (flags : Bool × Bool) (step : Nat) :
     directCountInStep (skillPhaseEvents layoutLen slot flags) step (.skillModel target) step =
       if slot = target then (if flags.2 then 1 else 0) else 0 := by
-  unfold directCountInStep skillPhaseEvents
-  rcases flags with ⟨b1, b2⟩
-  by_cases hEq : slot = target
+  unfold skillPhaseEvents
+  rcases flags with ⟨_ | _, _ | _⟩ <;> dsimp only <;> by_cases hEq : slot = target
+  · subst hEq; simp only [↓reduceIte]; rfl
+  · simp only [hEq, ↓reduceIte]; rfl
   · subst hEq
-    cases b1 <;> cases b2 <;> simp [consumesAtBool]
-  · cases b1 <;> cases b2 <;> simp [consumesAtBool, hEq]
+    simp only [↓reduceIte]
+    exact directCountInStep_cons_direct_eq (ExecutedSite.skillModel slot) step []
+  · simp only [hEq, ↓reduceIte]
+    exact directCountInStep_cons_direct_ne (fun h => hEq (ExecutedSite.skillModel.inj h)) step []
+  · subst hEq
+    simp only [↓reduceIte, Bool.false_eq_true]
+    exact directCountInStep_cons_direct_ne (fun h => by cases h) step []
+  · simp only [hEq, ↓reduceIte]
+    exact directCountInStep_cons_direct_ne (fun h => by cases h) step []
+  · subst hEq
+    simp only [↓reduceIte]
+    rw [directCountInStep_append,
+      directCountInStep_cons_direct_ne (fun h => by cases h) step [],
+      directCountInStep_cons_direct_eq (ExecutedSite.skillModel slot) step []]
+    rfl
+  · simp only [hEq, ↓reduceIte]
+    rw [directCountInStep_append,
+      directCountInStep_cons_direct_ne (fun h => by cases h) step [],
+      directCountInStep_cons_direct_ne (fun h => hEq (ExecutedSite.skillModel.inj h)) step []]
+    rfl
 
 theorem directCountInStep_skillPolicy_eq (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
@@ -7354,7 +7557,7 @@ theorem directCountInStep_skillPolicy_eq (order : StepOrder)
        .stateMaintenance .accounting] step (.skillPolicy slot) step = 0 := rfl
   simp only [hPlan, hMaint, Nat.add_zero]
   unfold executedDirectEvents
-  have nf : (profile.mode == .frozen) = false := by simp [notFrozen]
+  have nf : (profile.mode == .frozen) = false := beq_eq_false_of_ne notFrozen
   simp only [nf, Bool.false_eq_true, ↓reduceIte]
   have hCtrlHead :
       directCountInStep
@@ -7367,15 +7570,16 @@ theorem directCountInStep_skillPolicy_eq (order : StepOrder)
         directCountInStep
           (demonDirectEvents interface.layout.length ++ hierDirectEvents order state percept)
           step (.skillPolicy slot) step := by
-    unfold directCountInStep
-    split <;> simp [consumesAtBool]
+    split
+    · exact directCountInStep_cons_direct_ne (fun h => by cases h) step _
+    · rfl
   rw [hCtrlHead, directCountInStep_append]
   have hDemon : directCountInStep (demonDirectEvents interface.layout.length) step
       (.skillPolicy slot) step = 0 := by
     apply directCountInStep_eq_zero_of_forall
     intro e he
     obtain ⟨_, _, rfl⟩ := List.mem_map.mp he
-    simp [consumesAtBool]
+    exact consumesAtBool_direct_ne step (fun h => by cases h)
   rw [hDemon, Nat.zero_add]
   unfold hierDirectEvents
   simp only [usesHier, ↓reduceIte]
@@ -7388,8 +7592,9 @@ theorem directCountInStep_skillPolicy_eq (order : StepOrder)
           step (.skillPolicy slot) step =
         directCountInStep (skillDirectEvents order state percept) step (.skillPolicy slot)
           step := by
-    unfold directCountInStep
-    split <;> simp [consumesAtBool]
+    split
+    · exact directCountInStep_cons_direct_ne (fun h => by cases h) step _
+    · rfl
   rw [hMetaHead]
   unfold skillDirectEvents
   rw [directCountInStep_flatMap]
@@ -7398,12 +7603,12 @@ theorem directCountInStep_skillPolicy_eq (order : StepOrder)
     rw [directCountInStep_append, directCountInStep_append,
       directCountInStep_skillPhaseEvents_policy, directCountInStep_skillPhaseEvents_policy,
       directCountInStep_skillPhaseEvents_policy]
-    simp [hNe])]
+    simp only [hNe, ↓reduceIte])]
   unfold skillSlotEvents
   rw [directCountInStep_append, directCountInStep_append,
     directCountInStep_skillPhaseEvents_policy, directCountInStep_skillPhaseEvents_policy,
     directCountInStep_skillPhaseEvents_policy]
-  simp
+  simp only [↓reduceIte]
 
 theorem directCountInStep_skillModel_eq (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
@@ -7433,7 +7638,7 @@ theorem directCountInStep_skillModel_eq (order : StepOrder)
        .stateMaintenance .accounting] step (.skillModel slot) step = 0 := rfl
   simp only [hPlan, hMaint, Nat.add_zero]
   unfold executedDirectEvents
-  have nf : (profile.mode == .frozen) = false := by simp [notFrozen]
+  have nf : (profile.mode == .frozen) = false := beq_eq_false_of_ne notFrozen
   simp only [nf, Bool.false_eq_true, ↓reduceIte]
   have hCtrlHead :
       directCountInStep
@@ -7446,15 +7651,16 @@ theorem directCountInStep_skillModel_eq (order : StepOrder)
         directCountInStep
           (demonDirectEvents interface.layout.length ++ hierDirectEvents order state percept)
           step (.skillModel slot) step := by
-    unfold directCountInStep
-    split <;> simp [consumesAtBool]
+    split
+    · exact directCountInStep_cons_direct_ne (fun h => by cases h) step _
+    · rfl
   rw [hCtrlHead, directCountInStep_append]
   have hDemon : directCountInStep (demonDirectEvents interface.layout.length) step
       (.skillModel slot) step = 0 := by
     apply directCountInStep_eq_zero_of_forall
     intro e he
     obtain ⟨_, _, rfl⟩ := List.mem_map.mp he
-    simp [consumesAtBool]
+    exact consumesAtBool_direct_ne step (fun h => by cases h)
   rw [hDemon, Nat.zero_add]
   unfold hierDirectEvents
   simp only [usesHier, ↓reduceIte]
@@ -7466,8 +7672,9 @@ theorem directCountInStep_skillModel_eq (order : StepOrder)
             else .creditTrace .metaController) :: skillDirectEvents order state percept)
           step (.skillModel slot) step =
         directCountInStep (skillDirectEvents order state percept) step (.skillModel slot) step := by
-    unfold directCountInStep
-    split <;> simp [consumesAtBool]
+    split
+    · exact directCountInStep_cons_direct_ne (fun h => by cases h) step _
+    · rfl
   rw [hMetaHead]
   unfold skillDirectEvents
   rw [directCountInStep_flatMap]
@@ -7476,12 +7683,12 @@ theorem directCountInStep_skillModel_eq (order : StepOrder)
     rw [directCountInStep_append, directCountInStep_append,
       directCountInStep_skillPhaseEvents_model, directCountInStep_skillPhaseEvents_model,
       directCountInStep_skillPhaseEvents_model]
-    simp [hNe])]
+    simp only [hNe, ↓reduceIte])]
   unfold skillSlotEvents
   rw [directCountInStep_append, directCountInStep_append,
     directCountInStep_skillPhaseEvents_model, directCountInStep_skillPhaseEvents_model,
     directCountInStep_skillPhaseEvents_model]
-  simp
+  simp only [↓reduceIte]
 
 def executedConsumingSystem {State : Type} (start : State) (observe : State → Percept interface)
     (reward : State → Rat) (available : State → Kernel.Act interface → Prop)
@@ -7589,7 +7796,8 @@ theorem frozen_advanceWith_preserves_learners
     (state.advanceWith features cumulants reward action own clock).control.controller =
         state.control.controller ∧
       (state.advanceWith features cumulants reward action own clock).demons = state.demons := by
-  simp [PredictionControl.advanceWith, PrimitiveControl.finish, frozen]
+  simp only [PredictionControl.advanceWith, PrimitiveControl.finish, frozen, beq_self_eq_true,
+    ↓reduceIte, and_self]
 
 theorem frozen_temporal_updates_preserve_state
     (state : TemporalControl interface profile config criterion dimension)
@@ -7602,16 +7810,17 @@ theorem frozen_temporal_updates_preserve_state
       state.takeoverValue features declared goal decision = none := by
   refine ⟨?_, ?_, ?_⟩
   · rw [TemporalControl.learnMeta_eq]
-    simp [frozen]
+    simp only [frozen, beq_self_eq_true, ↓reduceIte]
   · rw [TemporalControl.followOptions_eq]
-    simp [frozen]
-  · simp [TemporalControl.takeoverValue, frozen]
+    simp only [frozen, bne_self_eq_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+  · simp only [TemporalControl.takeoverValue, frozen, bne_self_eq_false, Bool.and_false,
+      Bool.false_and, Bool.false_eq_true, ↓reduceIte]
 
 theorem frozen_retire_preserves_agent
     (state : Agent interface profile config criterion dimension planning)
     (active : Vector Bool config.units.count) (frozen : profile.mode = .frozen) :
     state.retire active = state := by
-  simp [Agent.retire, frozen]
+  simp only [Agent.retire, frozen, beq_self_eq_true, ↓reduceIte]
 
 theorem frozen_skill_ops_preserve_skill {wordActions : Word.Count}
     (skill : Skill wordActions config criterion dimension interface.layout)
@@ -7645,8 +7854,10 @@ theorem primitiveControl_nonOwn_preserves_controller {actions : Nat}
     (state.creditStep features action false reward).controller = state.controller := by
   cases h : state.credit with
   | perStep => exact absurd h notPerStep
-  | catchUp gap => simp [PrimitiveControl.creditStep_def, h]
-  | noSpan => simp [PrimitiveControl.creditStep_def, h]
+  | catchUp gap =>
+    simp only [PrimitiveControl.creditStep_def, h, Bool.false_eq_true, ↓reduceIte]
+  | noSpan =>
+    simp only [PrimitiveControl.creditStep_def, h, Bool.false_eq_true, ↓reduceIte]
 
 theorem host_step_eq_actOrdered (construction : AgentConstruction) (state : construction.State)
     (observation : Host.Observation) (result : Host.RawStepResult) :

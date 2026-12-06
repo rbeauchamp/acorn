@@ -18,6 +18,19 @@ open AcornVerif.MissionVisits
 
 section TurnoverAndLearning
 
+private theorem beq_eq_false_of_ne {α : Type _} [BEq α] [LawfulBEq α] {a b : α} (h : a ≠ b) :
+    (a == b) = false :=
+  Bool.eq_false_iff.mpr fun hEq => h (beq_iff_eq.mp hEq)
+
+private theorem bne_eq_true_of_ne {α : Type _} [BEq α] [LawfulBEq α] {a b : α} (h : a ≠ b) :
+    (a != b) = true :=
+  bne_iff_ne.mpr h
+
+private theorem bool_eq_true_of_not_eq_true {b : Bool} (h : ¬((!b) = true)) : b = true := by
+  cases b with
+  | false => exact absurd rfl h
+  | true => rfl
+
 variable {config : Acorn.Config} {dimension : Dimension} {actions : Nat}
 
 def SameNumericBeta (first second : NumericState config dimension) : Prop :=
@@ -82,7 +95,8 @@ private theorem secondLoopElementAt_rails_beta (overshoot : Bool)
   | true =>
     refine ⟨rfl, fun other hNe => ?_, fun h => by cases h⟩
     have neVal : idx.val ≠ other.val := fun eq => hNe (Fin.ext eq.symm)
-    change ((state.beta.set idx.val _ idx.isLt)[other.val]).value = (state.beta[other.val]).value
+    change ((state.beta.set idx.val _ idx.isLt)[other.val]'other.isLt).value =
+      (state.beta[other.val]'other.isLt).value
     rw [Vector.getElem_set_ne idx.isLt other.isLt neVal]
 
 private theorem swiftTd_secondLoopFold_preserves_beta (overshoot : Bool) (e t : Binary32)
@@ -344,8 +358,8 @@ private theorem clearFeatureRegisters_other (state : NumericState config dimensi
     NumericState.writeDeltaWeight, NumericState.writeZDelta, NumericState.writeZBar,
     NumericState.writeP, NumericState.writeZ]
   refine ⟨trivial, trivial, trivial, ?_⟩
-  change (state.transient.z.set idx.val ⟨.zero⟩ idx.isLt)[other.val] =
-    state.transient.z[other.val]
+  change (state.transient.z.set idx.val ⟨.zero⟩ idx.isLt)[other.val]'other.isLt =
+    state.transient.z[other.val]'other.isLt
   exact Vector.getElem_set_ne idx.isLt other.isLt neVal
 
 private theorem writeWeight_other (state : NumericState config dimension)
@@ -356,7 +370,8 @@ private theorem writeWeight_other (state : NumericState config dimension)
       (state.writeWeight idx word).transient = state.transient := by
   have neVal : idx.val ≠ other.val := fun eq => different (Fin.ext eq.symm)
   refine ⟨rfl, ?_, rfl, rfl⟩
-  change (state.weights.set idx.val _ idx.isLt)[other.val] = state.weights[other.val]
+  change (state.weights.set idx.val _ idx.isLt)[other.val]'other.isLt =
+    state.weights[other.val]'other.isLt
   exact Vector.getElem_set_ne idx.isLt other.isLt neVal
 
 private theorem writeBetaValue_other (state : NumericState config dimension)
@@ -367,7 +382,8 @@ private theorem writeBetaValue_other (state : NumericState config dimension)
       (state.writeBetaValue idx value).transient = state.transient := by
   have neVal : idx.val ≠ other.val := fun eq => different (Fin.ext eq.symm)
   refine ⟨rfl, rfl, ?_, rfl⟩
-  change ((state.beta.set idx.val value idx.isLt)[other.val]).value = (state.beta[other.val]).value
+  change ((state.beta.set idx.val value idx.isLt)[other.val]'other.isLt).value =
+    (state.beta[other.val]'other.isLt).value
   rw [Vector.getElem_set_ne idx.isLt other.isLt neVal]
 
 theorem swiftTd_retireIndex_preserves_other (state : NumericState config dimension)
@@ -421,12 +437,12 @@ theorem controller_retire_preserves_other (controller : Controller config dimens
   rw [Controller.retire_def]
   cases controller with
   | mk learners _ _ _ =>
-    change ((learners.map (fun l : Managed config dimension => l.retire idx))[a.val]).state.rails =
-        _ ∧
-      ((learners.map (fun l : Managed config dimension => l.retire idx))[a.val]).state.weights.get
-          other = _ ∧
-      (((learners.map (fun l : Managed config dimension => l.retire idx))[a.val]).state.beta.get
-          other).value = _
+    change ((learners.map (fun l : Managed config dimension => l.retire idx))[a.val]'a.isLt
+        ).state.rails = _ ∧
+      ((learners.map (fun l : Managed config dimension => l.retire idx))[a.val]'a.isLt
+        ).state.weights.get other = _ ∧
+      (((learners.map (fun l : Managed config dimension => l.retire idx))[a.val]'a.isLt
+        ).state.beta.get other).value = _
     rw [Vector.getElem_map]
     exact managed_retire_preserves_other _ idx other different
 
@@ -452,8 +468,8 @@ private theorem resetAction_preserves_other (controller : Controller config dime
     (controller.resetAction target).learners.get other = controller.learners.get other := by
   have neVal : target.val ≠ other.val := fun eq => different (Fin.ext eq.symm)
   rw [Controller.resetAction_def]
-  change (controller.learners.set target.val _ target.isLt)[other.val] =
-    controller.learners[other.val]
+  change (controller.learners.set target.val _ target.isLt)[other.val]'other.isLt =
+    controller.learners[other.val]'other.isLt
   exact Vector.getElem_set_ne target.isLt other.isLt neVal
 
 private theorem foldl_release_preserves_primitive {wordActions : Word.Count}
@@ -463,7 +479,7 @@ private theorem foldl_release_preserves_primitive {wordActions : Word.Count}
     ∀ (slots : List (Fin Acorn.FeatureConstants.skillCount))
       (ctrl : Controller (criterion.config .control) dimension metaCount.word.toNat),
       (slots.foldl (fun controller slot =>
-        if ensemble.skills[slot.val].interest.held.holds unit then
+        if (ensemble.skills[slot.val]'slot.isLt).interest.held.holds unit then
           controller.resetAction (metaOfSkill slot)
         else controller) ctrl).learners.get ⟨0, by decide⟩ =
           ctrl.learners.get ⟨0, by decide⟩
@@ -472,22 +488,19 @@ private theorem foldl_release_preserves_primitive {wordActions : Word.Count}
     simp only [List.foldl_cons]
     refine (foldl_release_preserves_primitive ensemble unit rest _).trans ?_
     split
-    · exact resetAction_preserves_other ctrl (metaOfSkill slot) ⟨0, by decide⟩ (by
-        intro eq
-        have h := congrArg Fin.val eq
-        simp only [metaOfSkill] at h
-        omega)
+    · exact resetAction_preserves_other ctrl (metaOfSkill slot) ⟨0, by decide⟩ (fun eq =>
+        Nat.noConfusion (congrArg Fin.val eq))
     · rfl
 
 private theorem foldl_release_preserves_unheld_slot {wordActions : Word.Count}
     {fConfig : Features.Config} {criterion : Criterion} {discounts : List Discount}
     (ensemble : Ensemble wordActions fConfig criterion dimension discounts)
     (unit : Fin fConfig.units.count) (keep : Fin Acorn.FeatureConstants.skillCount)
-    (unheld : ensemble.skills[keep.val].interest.held.holds unit = false) :
+    (unheld : (ensemble.skills[keep.val]'keep.isLt).interest.held.holds unit = false) :
     ∀ (slots : List (Fin Acorn.FeatureConstants.skillCount))
       (ctrl : Controller (criterion.config .control) dimension metaCount.word.toNat),
       (slots.foldl (fun controller slot =>
-        if ensemble.skills[slot.val].interest.held.holds unit then
+        if (ensemble.skills[slot.val]'slot.isLt).interest.held.holds unit then
           controller.resetAction (metaOfSkill slot)
         else controller) ctrl).learners.get (metaOfSkill keep) =
         ctrl.learners.get (metaOfSkill keep)
@@ -499,12 +512,8 @@ private theorem foldl_release_preserves_unheld_slot {wordActions : Word.Count}
     · subst same
       simp only [unheld, Bool.false_eq_true, ↓reduceIte]
     · split
-      · exact resetAction_preserves_other ctrl (metaOfSkill slot) (metaOfSkill keep) (by
-          intro eq
-          exact same (Fin.ext (by
-            have h := congrArg Fin.val eq
-            simp only [metaOfSkill] at h
-            omega)))
+      · exact resetAction_preserves_other ctrl (metaOfSkill slot) (metaOfSkill keep) (fun eq =>
+          same (Fin.ext (Nat.succ.inj (congrArg Fin.val eq)).symm))
       · rfl
 
 theorem ensemble_release_localized {wordActions : Word.Count} {fConfig : Features.Config}
@@ -522,7 +531,7 @@ theorem ensemble_release_localized {wordActions : Word.Count} {fConfig : Feature
               ensemble.metaController.learners.get (metaOfSkill slot) := by
   rw [Ensemble.release_def]
   refine ⟨rfl, rfl, foldl_release_preserves_primitive ensemble unit _ _, fun slot unheld => ?_⟩
-  refine ⟨by simp [unheld],
+  refine ⟨by rw [Vector.getElem_map]; simp only [unheld, Bool.false_eq_true, ↓reduceIte],
     foldl_release_preserves_unheld_slot ensemble unit slot unheld _ _⟩
 
 theorem ensemble_releaseAll_localized {wordActions : Word.Count} {fConfig : Features.Config}
@@ -563,11 +572,8 @@ theorem freeDispatch_install_localized {shape : PatchShape} {wordActions : Word.
   dsimp only
   split
   · rfl
-  · exact resetAction_preserves_other _ (metaOfSkill slot) ⟨0, by decide⟩ (by
-      intro eq
-      have h := congrArg Fin.val eq
-      simp only [metaOfSkill] at h
-      omega)
+  · exact resetAction_preserves_other _ (metaOfSkill slot) ⟨0, by decide⟩ (fun eq =>
+      Nat.noConfusion (congrArg Fin.val eq))
 
 private theorem foldl_retire_preserves_other {c : Acorn.Config} {d : Dimension} :
     ∀ (positions : List (FeatIdx d)) (learner : Managed c d) (col : FeatIdx d),
@@ -613,7 +619,7 @@ theorem transition_rerank_localized {criterion : Criterion}
     have hRowEq : (Transition.forget transition.rows changed).get row =
         changed.foldl (fun learner position => learner.retire position)
           (transition.rows.get row) := by
-      change (Transition.forget transition.rows changed)[row.val] = _
+      change (Transition.forget transition.rows changed)[row.val]'row.isLt = _
       unfold Transition.forget
       rw [Vector.getElem_mapFinIdx]
       have hEq : (⟨row.val, row.isLt⟩ : RankIdx dimension) = row := Fin.eta row row.isLt
@@ -624,10 +630,10 @@ theorem transition_rerank_localized {criterion : Criterion}
     rw [hRowEq]
     have hPres := foldl_retire_preserves_other changed (transition.rows.get row) col hCol
     exact ⟨hPres.2.1, hPres.2.2⟩
-  · change ((Transition.forgetColumns transition.deviations changed)[a.val]).state.weights.get
-        col = _ ∧
-      (((Transition.forgetColumns transition.deviations changed)[a.val]).state.beta.get
-        col).value = _
+  · change ((Transition.forgetColumns transition.deviations changed)[a.val]'a.isLt
+        ).state.weights.get col = _ ∧
+      (((Transition.forgetColumns transition.deviations changed)[a.val]'a.isLt
+        ).state.beta.get col).value = _
     unfold Transition.forgetColumns
     rw [Vector.getElem_map]
     have hPres := foldl_retire_preserves_other changed (transition.deviations.get a) col hCol
@@ -876,12 +882,12 @@ private theorem serve_keepsStepCore
     KeepsStepCore next s := by
   unfold TemporalControl.serve at served
   cases hPh : s.runtime.references.phase with
-  | idle => simp [hPh] at served
-  | option _ _ => simp [hPh] at served
+  | idle => rw [hPh] at served; cases served
+  | option _ _ => rw [hPh] at served; cases served
   | exploring committed =>
     simp only [hPh] at served
     cases hs : committed.run.serve with
-    | none => simp [hs] at served
+    | none => rw [hs] at served; cases served
     | some pair =>
       simp only [hs, bind, Option.bind, pure, Option.some.injEq, Prod.mk.injEq] at served
       rw [← served.1]
@@ -899,12 +905,12 @@ private theorem serveDraw_keepsStepCore
     KeepsStepCore next s := by
   unfold TemporalControl.serveDraw at served
   cases hPh : s.runtime.references.phase with
-  | idle => simp [hPh] at served
-  | option _ _ => simp [hPh] at served
+  | idle => rw [hPh] at served; cases served
+  | option _ _ => rw [hPh] at served; cases served
   | exploring committed =>
     simp only [hPh] at served
     cases hs : committed.run.serve with
-    | none => simp [hs] at served
+    | none => rw [hs] at served; cases served
     | some pair =>
       simp only [hs, bind, Option.bind, pure, Option.some.injEq, Prod.mk.injEq] at served
       rw [← served.1]
@@ -961,7 +967,7 @@ private theorem dispatchMeta_keepsStepCore
     simp only [hSk] at h
     cases hPot : (learned.runtime.lifecycle.consumers.skills.get slot).interest.potential features
         declared with
-    | none => simp [hPot] at h
+    | none => simp only [hPot, bind, Option.bind] at h; cases h
     | some pot =>
       simp only [hPot, bind, Option.bind, pure, Option.some.injEq] at h
       have h1 := congrArg Prod.fst h
@@ -1033,7 +1039,7 @@ private theorem select_keepsStepCore
         simp only [hPh] at h
         cases hPot : ((prep.withPhase .idle).runtime.lifecycle.consumers.skills.get
             slot).interest.potential features declared with
-        | none => simp [hPot] at h
+        | none => simp only [hPot, bind, Option.bind] at h; cases h
         | some pot =>
           simp only [hPot, bind, Option.bind] at h
           split at h
@@ -1073,7 +1079,7 @@ private theorem drawBoundary_keepsStepCore
     simp only [hSk] at h
     cases hPot : (drawn.1.runtime.lifecycle.consumers.skills.get slot).interest.potential features
         declared with
-    | none => simp [hPot] at h
+    | none => simp only [hPot, bind, Option.bind] at h; cases h
     | some pot =>
       simp only [hPot, bind, Option.bind, pure, Option.some.injEq, Prod.mk.injEq] at h
       rw [← h.1]
@@ -1115,7 +1121,7 @@ private theorem drawFirst_keepsStepCore
         simp only [hPh] at h
         cases hPot : ((prep.withPhase .idle).runtime.lifecycle.consumers.skills.get
             slot).interest.potential features declared with
-        | none => simp [hPot] at h
+        | none => simp only [hPot, bind, Option.bind] at h; cases h
         | some pot =>
           simp only [hPot, bind, Option.bind] at h
           split at h
@@ -1262,24 +1268,40 @@ theorem actOrdered_control_coupled (order : StepOrder)
   · simp only [hF, bne_self_eq_false, Bool.false_and, Bool.false_eq_true, not_false_eq_true,
       beq_self_eq_true, ↓reduceIte]
     exact ⟨fun _ => hCtrl, fun h => by cases h⟩
-  · have nf : (profile.mode == .frozen) = false := by simp [hF]
-    have nfb : (profile.mode != .frozen) = true := by simp [hF]
+  · have nf : (profile.mode == .frozen) = false := beq_eq_false_of_ne hF
+    have nfb : (profile.mode != .frozen) = true := bne_eq_true_of_ne hF
     simp only [nf, nfb, Bool.true_and, Bool.false_eq_true, ↓reduceIte]
     rw [hCtrl, hCred, hAvg]
     cases hCr : state.control.credit with
     | perStep =>
       have hKind : profile.credit = .perStep := by rw [← state.control.creditMatches, hCr]; rfl
-      simp [hKind, PrimitiveControl.creditStep_def]
+      rw [hKind, PrimitiveControl.creditStep_def]
+      simp only [beq_self_eq_true, Bool.true_or, not_true_eq_false, forall_false,
+        forall_true_left, true_and]
     | noSpan =>
       have hKind : profile.credit = .noSpanCredit := by
         rw [← state.control.creditMatches, hCr]; rfl
-      cases hOwn : (state.choose order percept).decision.own <;>
-        simp [hKind, PrimitiveControl.creditStep_def]
+      cases hOwn : (state.choose order percept).decision.own with
+      | false =>
+        rw [hKind, PrimitiveControl.creditStep_def]
+        simp only [Bool.or_false, Bool.false_eq_true, not_false_eq_true, ↓reduceIte,
+          forall_true_left, forall_false, and_true, reduceCtorEq, beq_iff_eq]
+      | true =>
+        rw [hKind, PrimitiveControl.creditStep_def]
+        simp only [Bool.or_true, not_true_eq_false, ↓reduceIte, forall_false,
+          forall_true_left, true_and]
     | catchUp gap =>
       have hKind : profile.credit = .smdpCatchUp := by
         rw [← state.control.creditMatches, hCr]; rfl
-      cases hOwn : (state.choose order percept).decision.own <;>
-        simp [hKind, PrimitiveControl.creditStep_def]
+      cases hOwn : (state.choose order percept).decision.own with
+      | false =>
+        rw [hKind, PrimitiveControl.creditStep_def]
+        simp only [Bool.or_false, Bool.false_eq_true, not_false_eq_true, ↓reduceIte,
+          forall_true_left, forall_false, and_true, reduceCtorEq, beq_iff_eq]
+      | true =>
+        rw [hKind, PrimitiveControl.creditStep_def]
+        simp only [Bool.or_true, not_true_eq_false, ↓reduceIte, forall_false,
+          forall_true_left, true_and]
 
 theorem actOrdered_demon_coupled (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
@@ -1296,8 +1318,9 @@ theorem actOrdered_demon_coupled (order : StepOrder)
     PredictionControl.advanceWith]
   rw [hDem]
   by_cases hF : profile.mode = .frozen
-  · simp [hF]
-  · have nf : (profile.mode == .frozen) = false := by simp [hF]
+  · simp only [hF, beq_self_eq_true, ↓reduceIte]
+    exact ⟨fun _ => trivial, fun h => absurd rfl h⟩
+  · have nf : (profile.mode == .frozen) = false := beq_eq_false_of_ne hF
     simp only [nf, Bool.false_eq_true, ↓reduceIte]
     exact ⟨fun h => absurd hF h, fun _ =>
       demonBank_step_slot_exact state.control.runtime.lifecycle.consumers.demons
@@ -1305,7 +1328,7 @@ theorem actOrdered_demon_coupled (order : StepOrder)
         (signalValues percept.frame percept.reward) i⟩
 
 theorem interface_layout_pos (iface : Interface) : 0 < iface.layout.length := by
-  simp [Interface.layout]
+  exact Nat.succ_pos _
 
 theorem actOrdered_demon0_executes (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
@@ -1349,7 +1372,10 @@ theorem actOrdered_nonOwn_demon0_executes (order : StepOrder)
       executedStepEvents order state percept := by
     rw [control_direct_mem_iff]
     unfold controlDirectFires
-    simp [notPerStep, notOwn]
+    simp only [Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne, beq_iff_eq, notOwn,
+      Bool.false_eq_true, or_false]
+    intro h
+    exact notPerStep h.2
   have hCtrlEq := (actOrdered_control_coupled order state percept).1 hNoCtrl
   have hD0 := actOrdered_demon0_executes order state percept r active
   exact ⟨hCtrlEq, hD0.1, hD0.2.2⟩
@@ -1381,7 +1407,7 @@ theorem actOrdered_clock_advances (order : StepOrder)
       exact (Lifecycle.test_clock _ _ _).trans hFinClock
   refine ⟨hClock, ?_⟩
   rw [hClock, Acorn.Features.advanceClock_exact, Acorn.Features.maxClock_def]
-  omega
+  exact Nat.lt_min.mpr ⟨Nat.succ_pos _, by decide⟩
 
 theorem actOrdered_ne_clear (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
@@ -1394,7 +1420,8 @@ theorem actOrdered_ne_clear (order : StepOrder)
     simp only [Agent.clear, Agent.clock, Agent.initial, TemporalControl.initial,
       Representation.initial_progress, Progress.initial_clock]
     rfl
-  omega
+  rw [hZero] at hPos
+  exact Nat.lt_irrefl 0 hPos
 
 def LocalizedTurnoverStep (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
@@ -1483,14 +1510,15 @@ private theorem select_primitive_preserves_hierarchy
     (state.advanceClock.frame percept.frame).active percept.reward
   have hPrepMeta : prep.runtime.lifecycle.consumers.metaController =
       state.control.runtime.lifecycle.consumers.metaController := by
-    simp [prep, TemporalControl.prepareSelection, noHier, Agent.advanceClock,
-      Lifecycle.advance_consumers]
+    simp only [prep, TemporalControl.prepareSelection, noHier, Bool.false_and,
+      Bool.false_eq_true, ↓reduceIte, Agent.advanceClock, Lifecycle.advance_consumers]
   have hPrepSkills : prep.runtime.lifecycle.consumers.skills =
       state.control.runtime.lifecycle.consumers.skills := by
-    simp [prep, TemporalControl.prepareSelection, noHier, Agent.advanceClock,
-      Lifecycle.advance_consumers]
+    simp only [prep, TemporalControl.prepareSelection, noHier, Bool.false_and,
+      Bool.false_eq_true, ↓reduceIte, Agent.advanceClock, Lifecycle.advance_consumers]
   have hPrepPhase : prep.runtime.references.phase = state.control.runtime.references.phase := by
-    simp [prep, TemporalControl.prepareSelection, noHier, Agent.advanceClock]
+    simp only [prep, TemporalControl.prepareSelection, noHier, Bool.false_and,
+      Bool.false_eq_true, ↓reduceIte, Agent.advanceClock]
   change (if let some result := prep.serve (state.advanceClock.frame percept.frame).active then
       return result
     else if !profile.usesHierarchy then
@@ -1507,12 +1535,12 @@ private theorem select_primitive_preserves_hierarchy
     rw [← h1, ← h2]
     unfold TemporalControl.serve at hS
     cases hPh : prep.runtime.references.phase with
-    | idle => simp [hPh] at hS
-    | option _ _ => simp [hPh] at hS
+    | idle => rw [hPh] at hS; cases hS
+    | option _ _ => rw [hPh] at hS; cases hS
     | exploring comm =>
       simp only [hPh] at hS
       cases hRs : comm.run.serve with
-      | none => simp [hRs] at hS
+      | none => rw [hRs] at hS; cases hS
       | some pair =>
         simp only [hRs, bind, Option.bind, pure, Option.some.injEq, Prod.mk.injEq] at hS
         have hOriginNone : comm.origin = none := by
@@ -1521,7 +1549,7 @@ private theorem select_primitive_preserves_hierarchy
           rw [← hPrepPhase, hPh] at hEp
           cases hOr : comm.origin with
           | none => rfl
-          | some p => simp [Occupancy.executing, hOr] at hEp
+          | some p => simp only [Occupancy.executing, hOr] at hEp; cases hEp
         rw [← hS.1, ← hS.2]
         refine ⟨?_, ?_, rfl⟩
         · simp only [hOriginNone, TemporalControl.interrupt, Option.isSome_none,
@@ -1570,14 +1598,15 @@ theorem actOrdered_primitive_preserves_hierarchy (order : StepOrder)
         (state.advanceClock.frame percept.frame).active
       have hPrepMeta : prep.runtime.lifecycle.consumers.metaController =
           state.control.runtime.lifecycle.consumers.metaController := by
-        simp [prep, TemporalControl.prepareDraw, noHier, Agent.advanceClock,
-          Lifecycle.advance_consumers]
+        simp only [prep, TemporalControl.prepareDraw, noHier,
+          Bool.false_eq_true, ↓reduceIte, Agent.advanceClock, Lifecycle.advance_consumers]
       have hPrepSkills : prep.runtime.lifecycle.consumers.skills =
           state.control.runtime.lifecycle.consumers.skills := by
-        simp [prep, TemporalControl.prepareDraw, noHier, Agent.advanceClock,
-          Lifecycle.advance_consumers]
+        simp only [prep, TemporalControl.prepareDraw, noHier,
+          Bool.false_eq_true, ↓reduceIte, Agent.advanceClock, Lifecycle.advance_consumers]
       have hPrepPhase : prep.runtime.references.phase = state.control.runtime.references.phase := by
-        simp [prep, TemporalControl.prepareDraw, noHier, Agent.advanceClock]
+        simp only [prep, TemporalControl.prepareDraw, noHier,
+          Bool.false_eq_true, ↓reduceIte, Agent.advanceClock]
       change (if let some result := prep.serveDraw (state.advanceClock.frame percept.frame).active
         then return (result.1, .served result.2.1, result.2.2)
         else if !profile.usesHierarchy then
@@ -1612,12 +1641,12 @@ theorem actOrdered_primitive_preserves_hierarchy (order : StepOrder)
           rw [← hDraw.1, ← hDraw.2.1, ← hDraw.2.2]
           unfold TemporalControl.serveDraw at hS
           cases hPh : prep.runtime.references.phase with
-          | idle => simp [hPh] at hS
-          | option _ _ => simp [hPh] at hS
+          | idle => rw [hPh] at hS; cases hS
+          | option _ _ => rw [hPh] at hS; cases hS
           | exploring comm =>
             simp only [hPh] at hS
             cases hRs : comm.run.serve with
-            | none => simp [hRs] at hS
+            | none => rw [hRs] at hS; cases hS
             | some pair =>
               simp only [hRs, bind, Option.bind, pure, Option.some.injEq, Prod.mk.injEq] at hS
               have hOriginNone : comm.origin = none := by
@@ -1626,7 +1655,7 @@ theorem actOrdered_primitive_preserves_hierarchy (order : StepOrder)
                 rw [← hPrepPhase, hPh] at hEp
                 cases hOr : comm.origin with
                 | none => rfl
-                | some p => simp [Occupancy.executing, hOr] at hEp
+                | some p => simp only [Occupancy.executing, hOr] at hEp; cases hEp
               rw [← hS.1, ← hS.2.1, ← hS.2.2]
               refine ⟨?_, ?_, rfl, fun _ _ => ?_⟩
               · simp only [hOriginNone, TemporalControl.interrupt, noHier,
@@ -1635,8 +1664,9 @@ theorem actOrdered_primitive_preserves_hierarchy (order : StepOrder)
               · simp only [hOriginNone, TemporalControl.interrupt, noHier,
                   Bool.false_eq_true, ↓reduceIte]
                 exact hPrepSkills
-              · simp [hOriginNone, TemporalControl.interrupt, TemporalControl.settle,
-                  TemporalControl.oweReward, TemporalControl.skipMeta, noHier]
+              · simp only [hOriginNone, TemporalControl.interrupt, TemporalControl.settle,
+                  TemporalControl.oweReward, TemporalControl.skipMeta, noHier, Bool.false_and,
+                  Option.isSome_none, Bool.not_false, Bool.false_eq_true, ↓reduceIte, and_self]
         | none =>
           simp only [hS, noHier, Bool.not_false, ↓reduceIte, pure, Option.some.injEq,
             Prod.mk.injEq] at hDraw
@@ -1651,13 +1681,14 @@ theorem actOrdered_primitive_preserves_hierarchy (order : StepOrder)
   have hTake : (postDeferredControl order state percept).takeoverValue
       (state.advanceClock.frame percept.frame).active percept.frame.declared
       percept.frame.achieved (state.choose order percept).decision = none := by
-    simp [TemporalControl.takeoverValue, noHier]
+    simp only [TemporalControl.takeoverValue, noHier, Bool.false_and,
+      Bool.false_eq_true, ↓reduceIte]
   have hFol : (postDeferredControl order state percept).followOptions
       (modelOperations criterion dimension) (state.advanceClock.frame percept.frame).active
       percept.frame.declared percept.reward percept.frame.achieved
       (state.choose order percept).decision = postDeferredControl order state percept := by
     rw [TemporalControl.followOptions_eq]
-    simp [noHier]
+    simp only [noHier, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
   rw [hTake, hFol]
   exact hMid
 
@@ -1720,7 +1751,7 @@ theorem planFree_expectation_exact
         RecentFeatures.before state.runtime.references.recent.cursor ∧
       SameControllerTransientBeta planned.runtime.lifecycle.consumers.metaController
         state.runtime.lifecycle.consumers.metaController := by
-  have nf : (profile.mode == .frozen) = false := by simp [active]
+  have nf : (profile.mode == .frozen) = false := beq_eq_false_of_ne active
   have hSix := planningBoundary_expectation_six_calls
     ⟨state.runtime.lifecycle.consumers.metaController,
       state.runtime.references.modelPredictions,
@@ -1845,7 +1876,8 @@ private theorem planFree_inactive_keepsPlanRefs
   unfold TemporalControl.planFree
   dsimp only
   rcases inactive with hF | hN
-  · simp [hF, KeepsPlanRefs]
+  · simp only [hF, beq_self_eq_true, ↓reduceIte]
+    exact KeepsPlanRefs.refl _
   · subst hN
     split <;> exact KeepsPlanRefs.refl _
 
@@ -1897,12 +1929,12 @@ private theorem serve_keepsPlanRefs
     KeepsPlanRefs next s ∧ dec.metaDecision = none := by
   unfold TemporalControl.serve at h
   cases hPh : s.runtime.references.phase with
-  | idle => simp [hPh] at h
-  | option _ _ => simp [hPh] at h
+  | idle => rw [hPh] at h; cases h
+  | option _ _ => rw [hPh] at h; cases h
   | exploring comm =>
     simp only [hPh] at h
     cases hs : comm.run.serve with
-    | none => simp [hs] at h
+    | none => rw [hs] at h; cases h
     | some pair =>
       simp only [hs, bind, Option.bind, pure, Option.some.injEq, Prod.mk.injEq] at h
       rw [← h.1, ← h.2]
@@ -1921,12 +1953,12 @@ private theorem serveDraw_keepsPlanRefs
     KeepsPlanRefs next s ∧ dec.metaDecision = none := by
   unfold TemporalControl.serveDraw at h
   cases hPh : s.runtime.references.phase with
-  | idle => simp [hPh] at h
-  | option _ _ => simp [hPh] at h
+  | idle => rw [hPh] at h; cases h
+  | option _ _ => rw [hPh] at h; cases h
   | exploring comm =>
     simp only [hPh] at h
     cases hs : comm.run.serve with
-    | none => simp [hs] at h
+    | none => rw [hs] at h; cases h
     | some pair =>
       simp only [hs, bind, Option.bind, pure, Option.some.injEq, Prod.mk.injEq] at h
       rw [← h.1, ← h.2.2]
@@ -1990,9 +2022,9 @@ private theorem dispatchMeta_keepsPlanRefs
             (criterion.center s.gap.close.1 s.gap.close.2 s.average.rate) s.gap.close.2) := by
     rw [TemporalControl.learnMeta_eq]
     constructor
-    · intro hF; simp [hF]
+    · intro hF; simp only [hF, beq_self_eq_true, ↓reduceIte]
     · intro hNf
-      have nf : (profile.mode == .frozen) = false := by simp [hNf]
+      have nf : (profile.mode == .frozen) = false := beq_eq_false_of_ne hNf
       simp only [nf, Bool.false_eq_true, ↓reduceIte]
       rfl
   generalize s.learnMeta features decision = learned at h hL hMetaEq
@@ -2012,7 +2044,7 @@ private theorem dispatchMeta_keepsPlanRefs
     simp only [hSk] at h
     cases hPot : (learned.runtime.lifecycle.consumers.skills.get slot).interest.potential features
         declared with
-    | none => simp [hPot] at h
+    | none => simp only [hPot, bind, Option.bind] at h; cases h
     | some pot =>
       simp only [hPot, bind, Option.bind, pure, Option.some.injEq] at h
       have h1 := congrArg Prod.fst h
@@ -2097,7 +2129,7 @@ private theorem drawBoundary_keepsPlanRefs_none
     simp only [hSk] at h
     cases hPot : (drawn.1.runtime.lifecycle.consumers.skills.get slot).interest.potential features
         declared with
-    | none => simp [hPot] at h
+    | none => simp only [hPot, bind, Option.bind] at h; cases h
     | some pot =>
       simp only [hPot, bind, Option.bind, pure, Option.some.injEq, Prod.mk.injEq] at h
       rw [← h.1, ← h.2.2]
@@ -2131,7 +2163,7 @@ private theorem drawFirst_keepsPlanRefs_none
       rw [← h.1, ← h.2.2]
       exact ⟨hPrep, fun hMd => by cases hMd⟩
     · rename_i hHier
-      have hH : profile.usesHierarchy = true := by simpa using hHier
+      have hH : profile.usesHierarchy = true := bool_eq_true_of_not_eq_true hHier
       cases hPh : prep.runtime.references.phase with
       | idle =>
         simp only [hPh] at h
@@ -2145,7 +2177,7 @@ private theorem drawFirst_keepsPlanRefs_none
         simp only [hPh] at h
         cases hPot : ((prep.withPhase .idle).runtime.lifecycle.consumers.skills.get
             slot).interest.potential features declared with
-        | none => simp [hPot] at h
+        | none => simp only [hPot, bind, Option.bind] at h; cases h
         | some pot =>
           simp only [hPot, bind, Option.bind] at h
           split at h
@@ -2377,7 +2409,8 @@ private theorem select_plan_refs_and_prePlan
       (state.advanceClock.control.prepareSelection (modelOperations criterion dimension) features
         percept.reward).gap = state.control.gap.accumulate percept.reward criterion.rule.gamma := by
     intro hH hNf
-    have cond : (profile.usesHierarchy && profile.mode != .frozen) = true := by simp [hH, hNf]
+    have cond : (profile.usesHierarchy && profile.mode != .frozen) = true := by
+      rw [hH, bne_eq_true_of_ne hNf]; rfl
     unfold TemporalControl.prepareSelection
     simp only [cond, ↓reduceIte]
     split <;> rfl
@@ -2414,7 +2447,7 @@ private theorem select_plan_refs_and_prePlan
       exact ⟨fun _ => ⟨hPrepState, fun hMd => (by cases hMd)⟩,
         fun _ _ _ hMd => (by cases hMd), fun _ _ => hPrepState⟩
     · rename_i hHier
-      have hH : profile.usesHierarchy = true := by simpa using hHier
+      have hH : profile.usesHierarchy = true := bool_eq_true_of_not_eq_true hHier
       have hAvgIdle : (prep.withPhase .idle).average.rate = state.control.average.rate := hPrepAvg
       cases hPh : prep.runtime.references.phase with
       | idle | exploring _ =>
@@ -2447,7 +2480,7 @@ private theorem select_plan_refs_and_prePlan
         cases hPot : ((prep.withPhase .idle).runtime.lifecycle.consumers.skills.get
             slot).interest.potential (state.advanceClock.frame percept.frame).active
             percept.frame.declared with
-        | none => simp [hPot] at hSel
+        | none => simp only [hPot, bind, Option.bind] at hSel; cases hSel
         | some pot =>
           simp only [hPot, bind, Option.bind] at hSel
           cases hDec : ((prep.withPhase .idle).runtime.lifecycle.consumers.skills.get
@@ -2593,7 +2626,7 @@ private theorem learned_meta_of_no_takeover (order : StepOrder)
     have hBeq :
         ((state.choose order percept).decision.source == .explorationContinuation) = false :=
       Bool.eq_false_iff.mpr fun h => notCont (beq_iff_eq.mp h)
-    simp [hBeq]
+    simp only [hBeq, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
   have hFolMeta : ((postDeferredControl order state percept).followOptions
       (modelOperations criterion dimension) (state.advanceClock.frame percept.frame).active
       percept.frame.declared percept.reward percept.frame.achieved
@@ -2619,8 +2652,10 @@ theorem actOrdered_plan_exact (order : StepOrder)
       rw [hLen]
       have cond : (profile.mode != .frozen && profile.usesHierarchy && planning == .expectation &&
           (state.actOrdered order percept).2.metaDecision.isSome) = true := by
-        simp [hNf, hH, hPl, hMd]
-      simp [cond]
+        have hPlB : (planning == .expectation) = true := beq_iff_eq.mpr hPl
+        rw [bne_eq_true_of_ne hNf, hH, hPlB, Bool.true_and, Bool.true_and, Bool.true_and]
+        exact hMd
+      simp only [cond, ↓reduceIte]
     cases order with
     | learnThenAct =>
       obtain ⟨_, hLta, _⟩ :=
@@ -2629,8 +2664,7 @@ theorem actOrdered_plan_exact (order : StepOrder)
       have hEx := planFree_expectation_exact (prePlanControl .learnThenAct state percept)
         (state.advanceClock.frame percept.frame).active hNf
       have hMidEq : postDeferredControl .learnThenAct state percept =
-          (state.choose .learnThenAct percept).control := by
-        simp [postDeferredControl, TemporalControl.deferred]
+          (state.choose .learnThenAct percept).control := rfl
       have hLearnedMeta := learned_meta_of_no_takeover .learnThenAct state percept hNotCont
       rw [hMidEq] at hLearnedMeta hFinRefs
       refine ⟨hLenEq, congrArg RecentFeatures.selected hPreRefs.2, hPreAvg, ?_, hEx.2.2.2, ?_, ?_,
@@ -2657,8 +2691,8 @@ theorem actOrdered_plan_exact (order : StepOrder)
       have hMidEq : postDeferredControl .planAfterAct state percept =
           (prePlanControl .planAfterAct state percept).planFree (planningBoundary .expectation)
             (state.advanceClock.frame percept.frame).active := by
-        simp [postDeferredControl, prePlanControl, hFeat, hPl, TemporalControl.deferred,
-          TemporalControl.planAfter, hMdCh]
+        simp only [postDeferredControl, prePlanControl, hFeat, hPl, TemporalControl.deferred,
+          TemporalControl.planAfter, hMdCh, ↓reduceIte]
       have hLearnedMeta := learned_meta_of_no_takeover .planAfterAct state percept
         (hHierCont hMdCh).2
       rw [hMidEq] at hLearnedMeta hFinRefs
@@ -2686,8 +2720,8 @@ theorem actOrdered_plan_exact (order : StepOrder)
       have hMidEq : postDeferredControl .actThenLearn state percept =
           (prePlanControl .actThenLearn state percept).planFree (planningBoundary .expectation)
             (state.advanceClock.frame percept.frame).active := by
-        simp [postDeferredControl, prePlanControl, hPerc, hFeat, hPl, TemporalControl.deferred,
-          TemporalControl.planAfter, hMdCh]
+        simp only [postDeferredControl, prePlanControl, hPerc, hFeat, hPl, TemporalControl.deferred,
+          TemporalControl.planAfter, hMdCh, ↓reduceIte]
       have hLearnedMeta := learned_meta_of_no_takeover .actThenLearn state percept
         (hHierCont hMdCh).2
       rw [hMidEq] at hLearnedMeta hFinRefs
@@ -2715,22 +2749,24 @@ theorem actOrdered_plan_exact (order : StepOrder)
             · by_cases hMd : (state.choose order percept).decision.metaDecision.isSome = true
               · exact absurd (hIff.mpr ⟨hF, hH, hPl, hMd⟩) hNoRep
               · exact Or.inr (Or.inr (Or.inr (Option.not_isSome_iff_eq_none.mp hMd)))
-            · exact Or.inr (Or.inr (Or.inl (by cases planning <;> simp_all)))
+            · exact Or.inr (Or.inr (Or.inl (by
+                cases planning with
+                | none => rfl
+                | expectation => exact absurd rfl hPl)))
           · exact Or.inr (Or.inl (Bool.eq_false_iff.mpr hH))
       cases order with
       | learnThenAct =>
         obtain ⟨hInact, _, hNone⟩ :=
           select_plan_refs_and_prePlan state .learnThenAct (by decide) percept
         have hMidEq : postDeferredControl .learnThenAct state percept =
-            (state.choose .learnThenAct percept).control := by
-          simp [postDeferredControl, TemporalControl.deferred]
+            (state.choose .learnThenAct percept).control := rfl
         rw [hMidEq]
         rcases hNotAll with hF | hNoH | hPl | hMd
         · exact (hInact (Or.inr hF)).1
         · have hMdNone : (state.choose .learnThenAct percept).decision.metaDecision = none :=
             (select_primitive_preserves_hierarchy state .learnThenAct (by decide) percept hNoH).2.2
           exact hNone rfl hMdNone
-        · exact (hInact (Or.inl (by simp [firstPlanning, hPl]))).1
+        · exact (hInact (Or.inl (by rw [hPl]; rfl))).1
         · exact hNone rfl hMd
       | planAfterAct =>
         obtain ⟨hPaa, _, _⟩ :=
@@ -3779,7 +3815,8 @@ private theorem initial_hierarchical_step0_starts_exploring
         (start.advanceClock.frame p₀.frame).active = prep := ⟨_, rfl⟩
     rw [hPrep] at hDraw hPrepPhase hPrepRng
     have hServeNone : prep.serveDraw (start.advanceClock.frame p₀.frame).active = none := by
-      simp [TemporalControl.serveDraw, hPrepPhase]
+      unfold TemporalControl.serveDraw
+      rw [hPrepPhase]
     simp only [hServeNone, hier, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
       hPrepPhase] at hDraw
     unfold TemporalControl.drawBoundary at hDraw
@@ -3811,7 +3848,8 @@ private theorem initial_hierarchical_step0_starts_exploring
         p₀.reward = prep := ⟨_, rfl⟩
     rw [hPrep] at hSel hPrepPhase hPrepRng
     have hServeNone : prep.serve (start.advanceClock.frame p₀.frame).active = none := by
-      simp [TemporalControl.serve, hPrepPhase]
+      unfold TemporalControl.serve
+      rw [hPrepPhase]
     simp only [hServeNone, hier, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
       hPrepPhase] at hSel
     unfold TemporalControl.atBoundary at hSel
@@ -3885,7 +3923,8 @@ private theorem exploring_step1_no_meta
       unfold TemporalControl.serveDraw
       rw [hPrepPhase, hPh]
       unfold ExploratoryRun.serve
-      simp [hRem]
+      simp only [hRem, ↓reduceDIte]
+      exact ⟨_, rfl⟩
     obtain ⟨⟨r1, r2, r3⟩, hServe⟩ := hS
     simp only [hServe, pure, Option.some.injEq, Prod.mk.injEq] at hDraw
     rw [Agent.actOrdered, ← hDraw.2.2]
@@ -3904,7 +3943,8 @@ private theorem exploring_step1_no_meta
       unfold TemporalControl.serve
       rw [hPrepPhase, hPh]
       unfold ExploratoryRun.serve
-      simp [hRem]
+      simp only [hRem, ↓reduceDIte]
+      exact ⟨_, rfl⟩
     obtain ⟨⟨r1, r2⟩, hServe⟩ := hS
     simp only [hServe, pure, Option.some.injEq, Prod.mk.injEq] at hSel
     rw [Agent.actOrdered, ← hSel.2]

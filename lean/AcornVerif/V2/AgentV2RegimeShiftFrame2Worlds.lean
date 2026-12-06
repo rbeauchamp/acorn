@@ -310,10 +310,13 @@ theorem regimeShiftProbe_unionRivalMixture_highProb_fails
     have hw := rivalDist.nonneg s hs
     split_ifs with hb0 hb1 hb1
     · exact False.elim (hNB ⟨hb0, hb1⟩)
-    · linarith
-    · linarith
-    · linarith
-  linarith
+    · rw [zero_add]
+    · rw [add_zero]
+    · exact le_add_of_nonneg_right hw
+  have hLt : failBound + failBound < 1 := by
+    have h := add_lt_add hHalf hHalf
+    rwa [add_halves] at h
+  exact not_lt.mpr (hSum.trans (add_le_add h0 h1)) hLt
 
 theorem regimeShiftProbe_unionRivalMixture_regret_fails
     {maxBytes maxEncode maxDecode maxMem : Nat}
@@ -357,10 +360,13 @@ theorem regimeShiftProbe_unionRivalMixture_regret_fails
     dsimp only [rOf, regimeShiftProbeRegret]
     split_ifs with g0 g1 g1
     · exact False.elim (hNB ⟨g0, g1⟩)
-    · linarith
-    · linarith
-    · linarith
-  linarith
+    · rw [mul_zero, zero_add, mul_one]
+    · rw [mul_one, mul_zero, add_zero]
+    · rw [mul_one]; exact le_add_of_nonneg_right hw
+  have hLt : boundVal + boundVal < 1 := by
+    have h := add_lt_add hHalf hHalf
+    rwa [add_halves] at h
+  exact not_lt.mpr (hSum.trans (add_le_add h0 h1)) hLt
 
 abbrev regimeShiftWireEval
     (regime : AcornVerif.Intent.Frame2.Regime (ofPolyInterface binaryProbeInterface)
@@ -496,12 +502,15 @@ theorem regimeShiftWireFactoryExpectedRegretView_refutes_freezes32
     unfold regimeShiftProbeRegret; dsimp only
     split_ifs with hg0 hg1 hg1
     · exact False.elim (hNB ⟨hg0, hg1⟩)
-    · linarith
-    · linarith
-    · linarith
+    · rw [mul_zero, zero_add, mul_one]
+    · rw [mul_one, mul_zero, add_zero]
+    · rw [mul_one]; exact le_add_of_nonneg_right hw
   have h00 := hExp (⟨0, by decide⟩, ⟨0, by decide⟩)
   have h01 := hExp (⟨0, by decide⟩, ⟨1, by decide⟩)
-  linarith
+  have hLt : boundVal + boundVal < 1 := by
+    have h := add_lt_add hHalf hHalf
+    rwa [add_halves] at h
+  exact not_lt.mpr (hSum.trans (add_le_add h00 h01)) hLt
 
 theorem regimeShiftWireFactoryExpectedRegretView_refutes_const
     {AgentState : WireInterface → Type}
