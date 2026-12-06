@@ -819,8 +819,8 @@ diagnostics, `./scripts/regula.sh`, `./scripts/verify-candidate.sh` on its
 trusted checkout, `./scripts/artifact-cache.sh pack`,
 `./scripts/verify-host-apps.sh` — run in CI
 by [the host-apps workflow](../.github/workflows/verify-host-apps.yml) — and the
-compiled audit executables `acorn-gates` outside diagnostics and non-packing
-`artifact-cache` modes,
+compiled audit executables `acorn-gates` outside diagnostics, non-packing
+`artifact-cache` modes, and `unused-imports --inspect`,
 `lean-boundary-audit`, `native-audit`, `ownership-audit`, `corpus-audit`,
 `viewer-audit`, `regula-host-apps`, `theorem-count`, `intent-check`, and
 `frame-check` outside `frame-check print`) additionally
@@ -2104,9 +2104,10 @@ through `acorn-gates` (`lean/AcornTools/Gate.lean`, anchored in
   and explicit per-import entries (`AcornUnusedImports.allowlistedImports`),
   failing closed on any unlisted unused direct import or any stale allowlist
   entry. The standalone diagnostic `scripts/profile-proof-cpu.sh` delegates
-  directly to `acorn-gates unused-imports --inspect`
-  (`AcornUnusedImports.inspect`) so local shift-left profiling and CI gating
-  share one analyzer.
+  directly to the non-verdict mode `acorn-gates unused-imports --inspect`
+  (`AcornUnusedImports.inspect`, inspecting explicit `--module`, `--olean`,
+  and `--source` arguments without requiring a clean working tree) so local
+  shift-left profiling and CI gating share one analyzer.
 
 - **Content-addressed Lake artifact cache (`scripts/artifact-cache.sh`,
   `lean/AcornTools/ArtifactCache.lean`):** Provides an explicit read-only
@@ -3080,8 +3081,9 @@ registration.
 
 Regula has no rule for the import layers of the learned-only boundary, the
 capability owners, source syntax admission, the departures register, native
-admission, cross-package declaration-name collision checking, the corpus checks
-or the required proof links. Those checks are Acorn's own.
+admission, cross-package declaration-name collision checking, unused/duplicate
+direct-import checking, the corpus checks or the required proof links. Those
+checks are Acorn's own.
 
 ## Review protocol and the rule on runs
 
