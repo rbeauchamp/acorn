@@ -560,9 +560,19 @@ theorem natural_exact : natural.Exact := ⟨natural_lawful, natural_canonical⟩
 structure BoundedExact (format : Format α) where
   exact : format.Exact
   bounds : CodecResourceBounds
+  layout : WireLayout → Prop
   encodedBounded : ∀ value, (format.encode value).length ≤ bounds.maxBytes
 
 namespace BoundedExact
+
+def named (tag : UInt64) {format : Format α} (be : format.BoundedExact) : format.BoundedExact where
+  exact := be.exact
+  bounds := be.bounds
+  layout := WireLayout.map1 (.field tag) be.layout
+  encodedBounded := be.encodedBounded
+
+theorem named_bounds (tag : UInt64) {format : Format α} (be : format.BoundedExact) :
+    (be.named tag).bounds = be.bounds := rfl
 
 theorem decoded_consumed_eq {format : Format α} (be : format.BoundedExact)
     {bytes rest : List UInt8} {value : α} (decoded : format.decode bytes = some (value, rest)) :
@@ -594,6 +604,7 @@ end BoundedExact
 def ofCodecBounded {codec : Codec α} (bc : codec.BoundedCanonical) : codec.format.BoundedExact where
   exact := Codec.format_exact bc.canonical
   bounds := bc.bounds
+  layout := bc.layout
   encodedBounded := bc.encodedBounded
 
 def pair_boundedExact {left : Format α} {right : Format β}
@@ -601,6 +612,7 @@ def pair_boundedExact {left : Format α} {right : Format β}
     (left.pair right).BoundedExact where
   exact := pair_exact first.exact second.exact
   bounds := CodecResourceBounds.pair first.bounds second.bounds
+  layout := WireLayout.map2 .pair first.layout second.layout
   encodedBounded value := by
     simp only [pair, List.length_append, CodecResourceBounds.pair]
     exact Nat.add_le_add (first.encodedBounded value.1) (second.encodedBounded value.2)
@@ -610,27 +622,41 @@ def filterMap_boundedExact_of {format : Format α} {pack : α → Option β} {un
       format.decode (format.encode (unpack value) ++ suffix) = some (unpack value, suffix))
     (canonical : format.Canonical) (inverse : ∀ value, pack (unpack value) = some value)
     (packed : ∀ raw value, pack raw = some value → unpack value = raw)
-    (bounds : CodecResourceBounds)
-    (encodedBounded : ∀ value, (format.encode (unpack value)).length ≤ bounds.maxBytes) :
+    (bounds : CodecResourceBounds) (innerLayout : WireLayout → Prop)
+    (encodedBounded : ∀ value, (format.encode (unpack value)).length ≤ bounds.maxBytes)
+    (tag : UInt64 := 0) :
     (format.filterMap pack unpack).BoundedExact where
   exact := filterMap_exact_of lawful canonical inverse packed
   bounds := CodecResourceBounds.wrap bounds 1 1 16
+  layout := WireLayout.map1 (.refine tag) innerLayout
   encodedBounded := encodedBounded
 
 def filterMap_boundedExact {format : Format α} {pack : α → Option β} {unpack : β → α}
     (be : format.BoundedExact) (inverse : ∀ value, pack (unpack value) = some value)
+    (packed : ∀ raw value, pack raw = some value → unpack value = raw) (tag : UInt64 := 0) :
+    (format.filterMap pack unpack).BoundedExact where
+  exact := filterMap_exact be.exact inverse packed
+  bounds := CodecResourceBounds.wrap be.bounds 1 1 16
+  layout := WireLayout.map1 (.refine tag) be.layout
+  encodedBounded value := be.encodedBounded (unpack value)
+
+def filterMapRange32_boundedExact {format : Format α} {pack : α → Option β} {unpack : β → α}
+    (be : format.BoundedExact) (loBits hiBits : UInt32)
+    (inverse : ∀ value, pack (unpack value) = some value)
     (packed : ∀ raw value, pack raw = some value → unpack value = raw) :
     (format.filterMap pack unpack).BoundedExact where
   exact := filterMap_exact be.exact inverse packed
   bounds := CodecResourceBounds.wrap be.bounds 1 1 16
+  layout := WireLayout.map1 (.range32 loBits hiBits) be.layout
   encodedBounded value := be.encodedBounded (unpack value)
 
 def map_boundedExact {format : Format α} {pack : α → β} {unpack : β → α}
     (be : format.BoundedExact) (inverse : ∀ value, pack (unpack value) = value)
-    (packed : ∀ raw, unpack (pack raw) = raw) :
+    (packed : ∀ raw, unpack (pack raw) = raw) (tag : UInt64 := 0) :
     (format.map pack unpack).BoundedExact where
   exact := map_exact be.exact inverse packed
   bounds := CodecResourceBounds.wrap be.bounds 1 1 16
+  layout := WireLayout.map1 (.iso tag) be.layout
   encodedBounded value := be.encodedBounded (unpack value)
 
 def unit_boundedExact : unit.BoundedExact :=
@@ -642,6 +668,7 @@ def byte_boundedExact : byte.BoundedExact :=
 def bool_boundedExact : bool.BoundedExact where
   exact := bool_exact
   bounds := CodecResourceBounds.wrap (CodecResourceBounds.fixedBytes 1) 1 1 16
+  layout := WireLayout.exact .bool
   encodedBounded flag := by cases flag <;> decide
 
 def enum_boundedExact (values : List α) (position : α → Nat)
@@ -650,18 +677,21 @@ def enum_boundedExact (values : List α) (position : α → Nat)
     (fits : values.length ≤ 256) : (enum values position).BoundedExact where
   exact := enum_exact values position listed positions fits
   bounds := CodecResourceBounds.wrap (CodecResourceBounds.fixedBytes 1) 1 1 16
+  layout := WireLayout.exact (.enum values.length)
   encodedBounded _ := Nat.le_refl 1
 
 def fin_boundedExact (width count : Nat) (fits : count ≤ 256 ^ width) :
     (fin width count).BoundedExact where
   exact := fin_exact width count fits
   bounds := CodecResourceBounds.wrap (CodecResourceBounds.fixedBytes width) 1 1 16
+  layout := WireLayout.exact (.fin width)
   encodedBounded _ := Nat.le_of_eq (Codec.wordCodec_length width _)
 
 def option_boundedExact {format : Format α} (be : format.BoundedExact) :
     format.option.BoundedExact where
   exact := option_exact be.exact
   bounds := CodecResourceBounds.taggedOption be.bounds
+  layout := WireLayout.map1 .option be.layout
   encodedBounded value := by
     cases value with
     | none =>
@@ -677,6 +707,7 @@ def sum_boundedExact {left : Format α} {right : Format β}
     (left.sum right).BoundedExact where
   exact := sum_exact first.exact second.exact
   bounds := CodecResourceBounds.taggedSum first.bounds second.bounds
+  layout := WireLayout.map2 .sum first.layout second.layout
   encodedBounded value := by
     cases value with
     | inl v =>
@@ -692,6 +723,7 @@ def vector_boundedExact {format : Format α} (be : format.BoundedExact) (count :
     (format.vector count).BoundedExact where
   exact := vector_exact be.exact count
   bounds := CodecResourceBounds.repeatCount count be.bounds
+  layout := WireLayout.map1 .vector be.layout
   encodedBounded values := by
     have h := Codec.list_flatMap_length_le format.encode be.bounds.maxBytes be.encodedBounded
       values.toList
@@ -716,6 +748,7 @@ def boundedList_boundedExact {format : Format α} (be : format.BoundedExact)
       · contradiction)
   bounds := CodecResourceBounds.wrap
     (CodecResourceBounds.lengthPrefixed 8 bound be.bounds) 1 1 16
+  layout := WireLayout.map1 .boundedList be.layout
   encodedBounded value := by
     have hFlat := Codec.list_flatMap_length_le format.encode be.bounds.maxBytes be.encodedBounded
       value.val
@@ -906,8 +939,298 @@ def naturalBounded_boundedExact (extraDigits : Nat) :
     (naturalBounded extraDigits).BoundedExact where
   exact := naturalBounded_exact extraDigits
   bounds := CodecResourceBounds.boundedVariable (extraDigits + 1)
+  layout := WireLayout.exact (.naturalBounded extraDigits)
   encodedBounded value := encodeNatural_length_le extraDigits value.val value.isLt
 
 end Format
+
+namespace WireLayout
+
+def depth : WireLayout → Nat
+  | .unit => 1
+  | .byte => 1
+  | .word _ => 1
+  | .u16 => 1
+  | .u32 => 1
+  | .u64 => 1
+  | .binary32 => 1
+  | .binary64 => 1
+  | .bool => 1
+  | .enum _ => 1
+  | .fin _ => 1
+  | .option e => e.depth + 1
+  | .sum l r => max l.depth r.depth + 1
+  | .pair l r => max l.depth r.depth + 1
+  | .vector e => e.depth + 1
+  | .boundedList e => e.depth + 1
+  | .naturalBounded _ => 1
+  | .boundedBytes _ => 1
+  | .tagged3 a b c => max (max a.depth b.depth) c.depth + 1
+  | .refine _ e => e.depth + 1
+  | .iso _ e => e.depth + 1
+  | .field _ e => e.depth + 1
+  | .range32 _ _ e => e.depth + 1
+  | .framed _ _ _ e => e.depth + 1
+
+def encode : WireLayout → List UInt8
+  | .unit => [0]
+  | .byte => [1]
+  | .word width => 2 :: Format.encodeNatural width
+  | .u16 => [3]
+  | .u32 => [4]
+  | .u64 => [5]
+  | .binary32 => [6]
+  | .binary64 => [7]
+  | .bool => [8]
+  | .enum count => 9 :: Format.encodeNatural count
+  | .fin width => 10 :: Format.encodeNatural width
+  | .option elem => 11 :: elem.encode
+  | .sum left right => 12 :: (left.encode ++ right.encode)
+  | .pair left right => 13 :: (left.encode ++ right.encode)
+  | .vector elem => 14 :: elem.encode
+  | .boundedList elem => 15 :: elem.encode
+  | .naturalBounded extraDigits => 16 :: Format.encodeNatural extraDigits
+  | .boundedBytes lenWidth => 17 :: Format.encodeNatural lenWidth
+  | .tagged3 a b c => 18 :: (a.encode ++ b.encode ++ c.encode)
+  | .refine tag inner => 19 :: (u64Codec.encode tag ++ inner.encode)
+  | .iso tag inner => 20 :: (u64Codec.encode tag ++ inner.encode)
+  | .field tag inner => 21 :: (u64Codec.encode tag ++ inner.encode)
+  | .range32 loBits hiBits inner =>
+    22 :: (u32Codec.encode loBits ++ u32Codec.encode hiBits ++ inner.encode)
+  | .framed headerBytes familyId version inner =>
+    23 :: (Format.encodeNatural headerBytes ++ u64Codec.encode familyId ++
+      u32Codec.encode version ++ inner.encode)
+
+def decodeFuel : Nat → List UInt8 → Option (WireLayout × List UInt8)
+  | 0, _ => none
+  | _ + 1, [] => none
+  | fuel + 1, tag :: rest =>
+    match tag with
+    | 0 => some (.unit, rest)
+    | 1 => some (.byte, rest)
+    | 2 => (Format.decodeNatural rest).map fun (w, r) => (.word w, r)
+    | 3 => some (.u16, rest)
+    | 4 => some (.u32, rest)
+    | 5 => some (.u64, rest)
+    | 6 => some (.binary32, rest)
+    | 7 => some (.binary64, rest)
+    | 8 => some (.bool, rest)
+    | 9 => (Format.decodeNatural rest).map fun (c, r) => (.enum c, r)
+    | 10 => (Format.decodeNatural rest).map fun (w, r) => (.fin w, r)
+    | 11 => (decodeFuel fuel rest).map fun (e, r) => (.option e, r)
+    | 12 => do
+      let (l, r1) ← decodeFuel fuel rest
+      let (r, r2) ← decodeFuel fuel r1
+      some (.sum l r, r2)
+    | 13 => do
+      let (l, r1) ← decodeFuel fuel rest
+      let (r, r2) ← decodeFuel fuel r1
+      some (.pair l r, r2)
+    | 14 => (decodeFuel fuel rest).map fun (e, r) => (.vector e, r)
+    | 15 => (decodeFuel fuel rest).map fun (e, r) => (.boundedList e, r)
+    | 16 => (Format.decodeNatural rest).map fun (d, r) => (.naturalBounded d, r)
+    | 17 => (Format.decodeNatural rest).map fun (w, r) => (.boundedBytes w, r)
+    | 18 => do
+      let (a, r1) ← decodeFuel fuel rest
+      let (b, r2) ← decodeFuel fuel r1
+      let (c, r3) ← decodeFuel fuel r2
+      some (.tagged3 a b c, r3)
+    | 19 => do
+      let (t, r1) ← u64Codec.decode rest
+      let (e, r2) ← decodeFuel fuel r1
+      some (.refine t e, r2)
+    | 20 => do
+      let (t, r1) ← u64Codec.decode rest
+      let (e, r2) ← decodeFuel fuel r1
+      some (.iso t e, r2)
+    | 21 => do
+      let (t, r1) ← u64Codec.decode rest
+      let (e, r2) ← decodeFuel fuel r1
+      some (.field t e, r2)
+    | 22 => do
+      let (lo, r1) ← u32Codec.decode rest
+      let (hi, r2) ← u32Codec.decode r1
+      let (e, r3) ← decodeFuel fuel r2
+      some (.range32 lo hi e, r3)
+    | 23 => do
+      let (hb, r1) ← Format.decodeNatural rest
+      let (fid, r2) ← u64Codec.decode r1
+      let (ver, r3) ← u32Codec.decode r2
+      let (e, r4) ← decodeFuel fuel r3
+      some (.framed hb fid ver e, r4)
+    | _ => none
+
+theorem depth_pos : ∀ l : WireLayout, 0 < l.depth
+  | .unit | .byte | .word _ | .u16 | .u32 | .u64 | .binary32 | .binary64
+  | .bool | .enum _ | .fin _ | .naturalBounded _ | .boundedBytes _ => Nat.zero_lt_one
+  | .option _ | .sum _ _ | .pair _ _ | .vector _ | .boundedList _
+  | .tagged3 _ _ _ | .refine _ _ | .iso _ _ | .field _ _ | .range32 _ _ _
+  | .framed _ _ _ _ => Nat.succ_pos _
+
+theorem decodeFuel_encode (l : WireLayout) :
+    ∀ (fuel : Nat), l.depth ≤ fuel → ∀ (suffix : List UInt8),
+      decodeFuel fuel (l.encode ++ suffix) = some (l, suffix) := by
+  induction l with
+  | unit =>
+    intro fuel hFuel suffix
+    cases fuel with
+    | zero => simp [depth] at hFuel
+    | succ fuel => rfl
+  | byte =>
+    intro fuel hFuel suffix
+    cases fuel with
+    | zero => simp [depth] at hFuel
+    | succ fuel => rfl
+  | word width =>
+    intro fuel hFuel suffix
+    cases fuel with
+    | zero => simp [depth] at hFuel
+    | succ fuel => simp [encode, decodeFuel, Format.natural_lawful]
+  | u16 =>
+    intro fuel hFuel suffix
+    cases fuel with
+    | zero => simp [depth] at hFuel
+    | succ fuel => rfl
+  | u32 =>
+    intro fuel hFuel suffix
+    cases fuel with
+    | zero => simp [depth] at hFuel
+    | succ fuel => rfl
+  | u64 =>
+    intro fuel hFuel suffix
+    cases fuel with
+    | zero => simp [depth] at hFuel
+    | succ fuel => rfl
+  | binary32 =>
+    intro fuel hFuel suffix
+    cases fuel with
+    | zero => simp [depth] at hFuel
+    | succ fuel => rfl
+  | binary64 =>
+    intro fuel hFuel suffix
+    cases fuel with
+    | zero => simp [depth] at hFuel
+    | succ fuel => rfl
+  | bool =>
+    intro fuel hFuel suffix
+    cases fuel with
+    | zero => simp [depth] at hFuel
+    | succ fuel => rfl
+  | enum count =>
+    intro fuel hFuel suffix
+    cases fuel with
+    | zero => simp [depth] at hFuel
+    | succ fuel => simp [encode, decodeFuel, Format.natural_lawful]
+  | fin width =>
+    intro fuel hFuel suffix
+    cases fuel with
+    | zero => simp [depth] at hFuel
+    | succ fuel => simp [encode, decodeFuel, Format.natural_lawful]
+  | option elem ih =>
+    intro fuel hFuel suffix
+    cases fuel with
+    | zero => simp [depth] at hFuel
+    | succ fuel =>
+      have hSub : elem.depth ≤ fuel := by simp only [depth] at hFuel; omega
+      simp [encode, decodeFuel, ih fuel hSub suffix]
+  | sum left right ihL ihR =>
+    intro fuel hFuel suffix
+    cases fuel with
+    | zero => simp [depth] at hFuel
+    | succ fuel =>
+      have hL : left.depth ≤ fuel := by simp only [depth] at hFuel; omega
+      have hR : right.depth ≤ fuel := by simp only [depth] at hFuel; omega
+      simp [encode, decodeFuel, List.append_assoc, ihL fuel hL, ihR fuel hR]
+  | pair left right ihL ihR =>
+    intro fuel hFuel suffix
+    cases fuel with
+    | zero => simp [depth] at hFuel
+    | succ fuel =>
+      have hL : left.depth ≤ fuel := by simp only [depth] at hFuel; omega
+      have hR : right.depth ≤ fuel := by simp only [depth] at hFuel; omega
+      simp [encode, decodeFuel, List.append_assoc, ihL fuel hL, ihR fuel hR]
+  | vector elem ih =>
+    intro fuel hFuel suffix
+    cases fuel with
+    | zero => simp [depth] at hFuel
+    | succ fuel =>
+      have hSub : elem.depth ≤ fuel := by simp only [depth] at hFuel; omega
+      simp [encode, decodeFuel, ih fuel hSub suffix]
+  | boundedList elem ih =>
+    intro fuel hFuel suffix
+    cases fuel with
+    | zero => simp [depth] at hFuel
+    | succ fuel =>
+      have hSub : elem.depth ≤ fuel := by simp only [depth] at hFuel; omega
+      simp [encode, decodeFuel, ih fuel hSub suffix]
+  | naturalBounded extraDigits =>
+    intro fuel hFuel suffix
+    cases fuel with
+    | zero => simp [depth] at hFuel
+    | succ fuel => simp [encode, decodeFuel, Format.natural_lawful]
+  | boundedBytes lenWidth =>
+    intro fuel hFuel suffix
+    cases fuel with
+    | zero => simp [depth] at hFuel
+    | succ fuel => simp [encode, decodeFuel, Format.natural_lawful]
+  | tagged3 a b c ihA ihB ihC =>
+    intro fuel hFuel suffix
+    cases fuel with
+    | zero => simp [depth] at hFuel
+    | succ fuel =>
+      have hA : a.depth ≤ fuel := by simp only [depth] at hFuel; omega
+      have hB : b.depth ≤ fuel := by simp only [depth] at hFuel; omega
+      have hC : c.depth ≤ fuel := by simp only [depth] at hFuel; omega
+      simp [encode, decodeFuel, List.append_assoc, ihA fuel hA, ihB fuel hB, ihC fuel hC]
+  | refine tag inner ih =>
+    intro fuel hFuel suffix
+    cases fuel with
+    | zero => simp [depth] at hFuel
+    | succ fuel =>
+      have hSub : inner.depth ≤ fuel := by simp only [depth] at hFuel; omega
+      simp [encode, decodeFuel, List.append_assoc, u64Codec.roundtrip, ih fuel hSub]
+  | iso tag inner ih =>
+    intro fuel hFuel suffix
+    cases fuel with
+    | zero => simp [depth] at hFuel
+    | succ fuel =>
+      have hSub : inner.depth ≤ fuel := by simp only [depth] at hFuel; omega
+      simp [encode, decodeFuel, List.append_assoc, u64Codec.roundtrip, ih fuel hSub]
+  | field tag inner ih =>
+    intro fuel hFuel suffix
+    cases fuel with
+    | zero => simp [depth] at hFuel
+    | succ fuel =>
+      have hSub : inner.depth ≤ fuel := by simp only [depth] at hFuel; omega
+      simp [encode, decodeFuel, List.append_assoc, u64Codec.roundtrip, ih fuel hSub]
+  | range32 loBits hiBits inner ih =>
+    intro fuel hFuel suffix
+    cases fuel with
+    | zero => simp [depth] at hFuel
+    | succ fuel =>
+      have hSub : inner.depth ≤ fuel := by simp only [depth] at hFuel; omega
+      simp [encode, decodeFuel, List.append_assoc, u32Codec.roundtrip, ih fuel hSub]
+  | framed headerBytes familyId version inner ih =>
+    intro fuel hFuel suffix
+    cases fuel with
+    | zero => simp [depth] at hFuel
+    | succ fuel =>
+      have hSub : inner.depth ≤ fuel := by simp only [depth] at hFuel; omega
+      simp [encode, decodeFuel, List.append_assoc, Format.natural_lawful, u64Codec.roundtrip,
+        u32Codec.roundtrip, ih fuel hSub]
+
+theorem encode_prefix_inj (a b : WireLayout) (s₁ s₂ : List UInt8)
+    (h : a.encode ++ s₁ = b.encode ++ s₂) : a = b ∧ s₁ = s₂ := by
+  let fuel := max a.depth b.depth
+  have ha := decodeFuel_encode a fuel (Nat.le_max_left _ _) s₁
+  have hb := decodeFuel_encode b fuel (Nat.le_max_right _ _) s₂
+  rw [h] at ha
+  rw [ha] at hb
+  simpa only [Option.some.injEq, Prod.mk.injEq] using hb
+
+theorem encode_injective (a b : WireLayout) (h : a.encode = b.encode) : a = b :=
+  (encode_prefix_inj a b [] [] (by simpa only [List.append_nil] using h)).1
+
+end WireLayout
 
 end Acorn.Checkpoint
