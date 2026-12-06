@@ -1010,6 +1010,64 @@ theorem step_preserves_zeroBias_of {shape : Shape} (config : Config) (state : Tr
       Vector.getElem_replicate hk, hBO]; change updateWeightWord _ zOut[k] zOut[k] = zeroWeight
     rw [Vector.getElem_replicate hk, tracesL1Costed_val]; exact hWeightZero eIn eB eOut eOB
   rw [hEq]; exact cbpStep_preserves_zeroBias config s _ ⟨hBH1, hBO1, hEB1, hEOB1⟩
+private theorem cbpStep_noReplace_eq {shape : Shape} (config : Config) (state : TrunkState shape)
+    (hidden : Vector Binary32 shape.hiddenDim) (hAcc : state.replacementAcc = zeroUnitRate)
+    (hElig : (List.finRange shape.hiddenDim).foldl (fun c i => if config.maturityThreshold ≤ satIncU64 state.age[i] then c + 1 else c) 0 = 0)
+    (hAccLt : ((Conversion.widen zeroUnitRate.value).add ((Conversion.widen config.replacementRate.value).mul (Binary64.ofUInt64 (0 : Nat).toUInt64))).less one64 = true) :
+    let next := (cbpStepCosted config state hidden).val.1
+    next.wIn = state.wIn ∧ next.bHidden = state.bHidden ∧ next.wOut = state.wOut ∧ next.bOut = state.bOut ∧
+      next.eIn = state.eIn ∧ next.eBias = state.eBias ∧ next.eOut = state.eOut ∧ next.eOutBias = state.eOutBias ∧
+      next.replacementAcc = Bounded32.project unitRange (Conversion.narrow ((Conversion.widen zeroUnitRate.value).add
+        ((Conversion.widen config.replacementRate.value).mul (Binary64.ofUInt64 (0 : Nat).toUInt64)))) ∧
+      ∀ i : Fin shape.hiddenDim, next.age[i] = satIncU64 state.age[i] := by
+  unfold cbpStepCosted
+  simp only [← CostedWith.bind_eq, CostedWith.bind_val, CostedWith.ofFn_val, CostedWith.finRange_val, CostedWith.foldl_val, CostedWith.op_val, CostedWith.ite_val]
+  have hElig' : (List.finRange shape.hiddenDim).foldl (fun count i => if config.maturityThreshold ≤ (Vector.ofFn fun i : Fin shape.hiddenDim => satIncU64 state.age[i])[i] then count + 1 else count) 0 = 0 := by
+    simpa only [Fin.getElem_fin, Vector.getElem_ofFn] using hElig
+  simp only [hElig', hAcc, hAccLt, Bool.not_true, Bool.false_eq_true, ↓reduceIte, CostedWith.pure_val]
+  exact ⟨trivial, trivial, trivial, trivial, trivial, trivial, trivial, trivial, trivial, fun i => Vector.getElem_ofFn i.isLt⟩
+theorem step_preserves_weights_and_traces_of {shape : Shape} (config : Config) (state : TrunkState shape)
+    (x : Vector Binary32 shape.inputDim) (outputGrad : Vector Binary32 shape.outputDim) (tdError : Binary32)
+    (hBH : state.bHidden = Vector.replicate shape.hiddenDim zeroWeight)
+    (hBO : state.bOut = Vector.replicate shape.outputDim zeroWeight)
+    (hEIn : state.eIn = Vector.replicate shape.hiddenDim (Vector.replicate shape.inputDim zeroWeight))
+    (hEB : state.eBias = Vector.replicate shape.hiddenDim zeroWeight)
+    (hEOut : state.eOut = Vector.replicate shape.outputDim (Vector.replicate shape.hiddenDim zeroWeight))
+    (hEOB : state.eOutBias = Vector.replicate shape.outputDim zeroWeight)
+    (hAcc : state.replacementAcc = zeroUnitRate)
+    (hT1 : ∀ k : Fin shape.outputDim, updateTraceWord (Conversion.widen config.traceDecay.value) zeroWeight (Conversion.widen outputGrad[k]) = zeroWeight)
+    (hT2 : ∀ (k : Fin shape.outputDim) (i : Fin shape.hiddenDim), updateTraceWord (Conversion.widen config.traceDecay.value) zeroWeight ((Conversion.widen outputGrad[k]).mul (Conversion.widen (forwardWithCache config state x).hidden[i])) = zeroWeight)
+    (hT3 : ∀ i : Fin shape.hiddenDim, updateTraceWord (Conversion.widen config.traceDecay.value) zeroWeight (((List.finRange shape.outputDim).foldl (fun acc k => acc.add ((Conversion.widen outputGrad[k]).mul (Conversion.widen state.wOut[k][i].value))) zero64).mul (Conversion.widen (config.activation.derivativeOfOutput (forwardWithCache config state x).hidden[i]))) = zeroWeight)
+    (hT4 : ∀ (i : Fin shape.hiddenDim) (j : Fin shape.inputDim), updateTraceWord (Conversion.widen config.traceDecay.value) zeroWeight ((((List.finRange shape.outputDim).foldl (fun acc k => acc.add ((Conversion.widen outputGrad[k]).mul (Conversion.widen state.wOut[k][i].value))) zero64).mul (Conversion.widen (config.activation.derivativeOfOutput (forwardWithCache config state x).hidden[i]))).mul (Conversion.widen (forwardWithCache config state x).xNorm[j])) = zeroWeight)
+    (hW : ∀ w : Weight32, (w = zeroWeight ∨ (∃ (i : Fin shape.hiddenDim) (j : Fin shape.inputDim), w = state.wIn[i][j]) ∨ (∃ (k : Fin shape.outputDim) (i : Fin shape.hiddenDim), w = state.wOut[k][i])) → updateWeightWord (obgdSignedScale64 config.stepSize config.obgdKappa tdError (tracesL1 state.eIn state.eBias state.eOut state.eOutBias)) w zeroWeight = w)
+    (hElig : (List.finRange shape.hiddenDim).foldl (fun c i => if config.maturityThreshold ≤ satIncU64 state.age[i] then c + 1 else c) 0 = 0)
+    (hAccLt : ((Conversion.widen zeroUnitRate.value).add ((Conversion.widen config.replacementRate.value).mul (Binary64.ofUInt64 (0 : Nat).toUInt64))).less one64 = true) :
+    let next := (step config state x outputGrad tdError).2
+    next.wIn = state.wIn ∧ next.bHidden = state.bHidden ∧ next.wOut = state.wOut ∧ next.bOut = state.bOut ∧ next.eIn = state.eIn ∧ next.eBias = state.eBias ∧ next.eOut = state.eOut ∧ next.eOutBias = state.eOutBias ∧ next.replacementAcc = Bounded32.project unitRange (Conversion.narrow ((Conversion.widen zeroUnitRate.value).add ((Conversion.widen config.replacementRate.value).mul (Binary64.ofUInt64 (0 : Nat).toUInt64)))) ∧ ∀ i : Fin shape.hiddenDim, next.age[i] = satIncU64 state.age[i] := by
+  let cache := forwardWithCache config state x
+  let dPre : Vector Binary64 shape.hiddenDim := Vector.ofFn fun i : Fin shape.hiddenDim =>
+    ((List.finRange shape.outputDim).foldl (fun acc k => acc.add ((Conversion.widen outputGrad[k]).mul (Conversion.widen state.wOut[k][i].value))) zero64).mul (Conversion.widen (config.activation.derivativeOfOutput cache.hidden[i]))
+  have hEx : ∃ (eOB : Vector Weight32 shape.outputDim) (eOut : Vector (Vector Weight32 shape.hiddenDim) shape.outputDim) (eB : Vector Weight32 shape.hiddenDim) (eIn : Vector (Vector Weight32 shape.inputDim) shape.hiddenDim) (wIn : Vector (Vector Weight32 shape.inputDim) shape.hiddenDim) (bH : Vector Weight32 shape.hiddenDim) (wOut : Vector (Vector Weight32 shape.hiddenDim) shape.outputDim) (bO : Vector Weight32 shape.outputDim),
+      (step config state x outputGrad tdError).2 = (cbpStepCosted config { state with wIn := wIn, bHidden := bH, wOut := wOut, bOut := bO, eIn := eIn, eBias := eB, eOut := eOut, eOutBias := eOB } cache.hidden).val.1 ∧
+      eOB = Vector.ofFn (fun k : Fin shape.outputDim => updateTraceWord (Conversion.widen config.traceDecay.value) state.eOutBias[k] (Conversion.widen outputGrad[k])) ∧
+      eOut = Vector.ofFn (fun k : Fin shape.outputDim => Vector.ofFn fun i : Fin shape.hiddenDim => updateTraceWord (Conversion.widen config.traceDecay.value) state.eOut[k][i] ((Conversion.widen outputGrad[k]).mul (Conversion.widen cache.hidden[i]))) ∧
+      eB = Vector.ofFn (fun i : Fin shape.hiddenDim => updateTraceWord (Conversion.widen config.traceDecay.value) state.eBias[i] dPre[i]) ∧
+      eIn = Vector.ofFn (fun i : Fin shape.hiddenDim => Vector.ofFn fun j : Fin shape.inputDim => updateTraceWord (Conversion.widen config.traceDecay.value) state.eIn[i][j] (dPre[i].mul (Conversion.widen cache.xNorm[j]))) ∧
+      wIn = Vector.ofFn (fun i : Fin shape.hiddenDim => Vector.ofFn fun j : Fin shape.inputDim => updateWeightWord (obgdSignedScale64 config.stepSize config.obgdKappa tdError (tracesL1 eIn eB eOut eOB)) state.wIn[i][j] eIn[i][j]) ∧
+      bH = Vector.ofFn (fun i : Fin shape.hiddenDim => updateWeightWord (obgdSignedScale64 config.stepSize config.obgdKappa tdError (tracesL1 eIn eB eOut eOB)) state.bHidden[i] eB[i]) ∧
+      wOut = Vector.ofFn (fun k : Fin shape.outputDim => Vector.ofFn fun i : Fin shape.hiddenDim => updateWeightWord (obgdSignedScale64 config.stepSize config.obgdKappa tdError (tracesL1 eIn eB eOut eOB)) state.wOut[k][i] eOut[k][i]) ∧
+      bO = Vector.ofFn (fun k : Fin shape.outputDim => updateWeightWord (obgdSignedScale64 config.stepSize config.obgdKappa tdError (tracesL1 eIn eB eOut eOB)) state.bOut[k] eOB[k]) := by
+    unfold step stepCosted; simp only [← CostedWith.bind_eq, CostedWith.bind_val, forwardWithCacheCosted_val, CostedWith.finRange_val, CostedWith.foldl_val, CostedWith.ofFn_val, CostedWith.op_val, tracesL1Costed_val]; exact ⟨_, _, _, _, _, _, _, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  rcases hEx with ⟨eOB, eOut, eB, eIn, wIn, bH, wOut, bO, hStep, heOB, heOut, heB, heIn, hwIn, hbH, hwOut, hbO⟩
+  have h1 : eOB = state.eOutBias := by rw [heOB]; ext k hk; rw [Vector.getElem_ofFn, hEOB, Vector.getElem_replicate hk]; change updateTraceWord _ (Vector.replicate shape.outputDim zeroWeight)[k] _ = zeroWeight; rw [Vector.getElem_replicate hk]; exact hT1 ⟨k, hk⟩
+  have h2 : eOut = state.eOut := by rw [heOut]; ext k hk i hi; rw [Vector.getElem_ofFn, Vector.getElem_ofFn, hEOut, Vector.getElem_replicate hk, Vector.getElem_replicate hi]; change updateTraceWord _ (Vector.replicate shape.outputDim (Vector.replicate shape.hiddenDim zeroWeight))[k][i] _ = zeroWeight; rw [Vector.getElem_replicate hk, Vector.getElem_replicate hi]; exact hT2 ⟨k, hk⟩ ⟨i, hi⟩
+  have h3 : eB = state.eBias := by rw [heB]; ext i hi; rw [Vector.getElem_ofFn, hEB, Vector.getElem_replicate hi]; change updateTraceWord _ (Vector.replicate shape.hiddenDim zeroWeight)[i] dPre[i] = zeroWeight; rw [Vector.getElem_replicate hi]; dsimp only [dPre]; rw [Vector.getElem_ofFn]; exact hT3 ⟨i, hi⟩
+  have h4 : eIn = state.eIn := by rw [heIn]; ext i hi j hj; rw [Vector.getElem_ofFn, Vector.getElem_ofFn, hEIn, Vector.getElem_replicate hi, Vector.getElem_replicate hj]; change updateTraceWord _ (Vector.replicate shape.hiddenDim (Vector.replicate shape.inputDim zeroWeight))[i][j] (dPre[i].mul _) = zeroWeight; rw [Vector.getElem_replicate hi, Vector.getElem_replicate hj]; dsimp only [dPre]; rw [Vector.getElem_ofFn]; exact hT4 ⟨i, hi⟩ ⟨j, hj⟩
+  have h5 : wIn = state.wIn := by rw [hwIn, h1, h2, h3, h4]; ext i hi j hj; rw [Vector.getElem_ofFn, Vector.getElem_ofFn]; have he : state.eIn[i][j] = zeroWeight := (by rw [hEIn, Vector.getElem_replicate hi, Vector.getElem_replicate hj]); change updateWeightWord _ state.wIn[i][j] state.eIn[i][j] = state.wIn[i][j]; rw [he]; exact hW state.wIn[i][j] (Or.inr (Or.inl ⟨⟨i, hi⟩, ⟨j, hj⟩, rfl⟩))
+  have h6 : bH = state.bHidden := by rw [hbH, h1, h2, h3, h4]; ext i hi; rw [Vector.getElem_ofFn]; have hb : state.bHidden[i] = zeroWeight := (by rw [hBH, Vector.getElem_replicate hi]); have he : state.eBias[i] = zeroWeight := (by rw [hEB, Vector.getElem_replicate hi]); change updateWeightWord _ state.bHidden[i] state.eBias[i] = state.bHidden[i]; rw [hb, he]; exact hW zeroWeight (Or.inl rfl)
+  have h7 : wOut = state.wOut := by rw [hwOut, h1, h2, h3, h4]; ext k hk i hi; rw [Vector.getElem_ofFn, Vector.getElem_ofFn]; have he : state.eOut[k][i] = zeroWeight := (by rw [hEOut, Vector.getElem_replicate hk, Vector.getElem_replicate hi]); change updateWeightWord _ state.wOut[k][i] state.eOut[k][i] = state.wOut[k][i]; rw [he]; exact hW state.wOut[k][i] (Or.inr (Or.inr ⟨⟨k, hk⟩, ⟨i, hi⟩, rfl⟩))
+  have h8 : bO = state.bOut := by rw [hbO, h1, h2, h3, h4]; ext k hk; rw [Vector.getElem_ofFn]; have hb : state.bOut[k] = zeroWeight := (by rw [hBO, Vector.getElem_replicate hk]); have he : state.eOutBias[k] = zeroWeight := (by rw [hEOB, Vector.getElem_replicate hk]); change updateWeightWord _ state.bOut[k] state.eOutBias[k] = state.bOut[k]; rw [hb, he]; exact hW zeroWeight (Or.inl rfl)
+  dsimp only; rw [hStep, h1, h2, h3, h4, h5, h6, h7, h8]; exact cbpStep_noReplace_eq config state cache.hidden hAcc hElig hAccLt
 
 @[expose] def rmsSumSqWork (d : Nat) (κ : CostsOf TrunkSite) : Nat :=
   Library.finRange.control (κ .visit) d + Library.foldl.work (κ .visit) d (κ .rmsTerm)
@@ -1021,7 +1079,6 @@ theorem rmsSumSq64Costed_within {d : Nat} (x : Vector Binary32 d) (κ : CostsOf 
 
 @[expose] def rmsNormWork (d : Nat) (κ : CostsOf TrunkSite) : Nat :=
   rmsSumSqWork d κ + (κ .rmsScale + Library.ofFn.work (κ .visit) d (κ .rmsTerm))
-
 theorem rmsNormCosted_within {d : Nat} (x : Vector Binary32 d) (hd : 0 < d) (eps : RmsEps32)
     (κ : CostsOf TrunkSite) :
     (rmsNormCosted x hd eps).Within κ (rmsNormWork d κ) := by
@@ -1029,21 +1086,17 @@ theorem rmsNormCosted_within {d : Nat} (x : Vector Binary32 d) (hd : 0 < d) (eps
   refine bind_within' (rmsSumSq64Costed_within x κ) ?_
   refine bind_within' (CostedWith.op_within .rmsScale _ κ) ?_
   exact CostedWith.ofFn_within (fun _ => CostedWith.op_within .rmsTerm _ κ)
-
 @[expose] def dot64Work (d : Nat) (κ : CostsOf TrunkSite) : Nat :=
   Library.finRange.control (κ .visit) d + Library.foldl.work (κ .visit) d (κ .dotTerm)
-
 theorem dot64Costed_within {d : Nat} (weights : Vector Weight32 d) (x : Vector Binary32 d)
     (κ : CostsOf TrunkSite) :
     (dot64Costed weights x).Within κ (dot64Work d κ) :=
   foldlFinRange_within (fun acc i => CostedWith.op .dotTerm (dot64Step acc weights[i] x[i])) zero64
     κ (κ .dotTerm) (fun _ _ => CostedWith.op_within .dotTerm _ κ)
-
 @[expose] def forwardWork (shape : Shape) (κ : CostsOf TrunkSite) : Nat :=
   rmsNormWork shape.inputDim κ +
     (Library.ofFn.work (κ .visit) shape.hiddenDim (dot64Work shape.inputDim κ + κ .activation) +
       (Library.ofFn.work (κ .visit) shape.outputDim (dot64Work shape.hiddenDim κ + κ .dotTerm) + 0))
-
 theorem forwardWithCacheCosted_within {shape : Shape} (config : Config) (state : TrunkState shape)
     (x : Vector Binary32 shape.inputDim) (κ : CostsOf TrunkSite) :
     (forwardWithCacheCosted config state x).Within κ (forwardWork shape κ) := by
@@ -1056,31 +1109,25 @@ theorem forwardWithCacheCosted_within {shape : Shape} (config : Config) (state :
     (CostedWith.ofFn_within (fun _ =>
       bind_within' (dot64Costed_within _ _ κ) (CostedWith.op_within .dotTerm _ κ))) ?_
   exact CostedWith.pure_within _ κ
-
 @[expose] def vectorL1Work (n : Nat) (κ : CostsOf TrunkSite) : Nat :=
   Library.finRange.control (κ .visit) n + Library.foldl.work (κ .visit) n (κ .traceTerm)
-
 theorem vectorL1Costed_within {n : Nat} (init : Binary64) (values : Vector Weight32 n)
     (κ : CostsOf TrunkSite) :
     (vectorL1Costed init values).Within κ (vectorL1Work n κ) :=
   foldlFinRange_within (fun acc i => CostedWith.op .traceTerm (l1Sum64Step acc values[i])) init κ
     (κ .traceTerm) (fun _ _ => CostedWith.op_within .traceTerm _ κ)
-
 @[expose] def matrixL1Work (rows cols : Nat) (κ : CostsOf TrunkSite) : Nat :=
   Library.finRange.control (κ .visit) rows +
     Library.foldl.work (κ .visit) rows (vectorL1Work cols κ)
-
 theorem matrixL1Costed_within {rows cols : Nat} (init : Binary64)
     (mat : Vector (Vector Weight32 cols) rows) (κ : CostsOf TrunkSite) :
     (matrixL1Costed init mat).Within κ (matrixL1Work rows cols κ) :=
   foldlFinRange_within (fun acc r => vectorL1Costed acc mat[r]) init κ
     (vectorL1Work cols κ) (fun acc r => vectorL1Costed_within acc mat[r] κ)
-
 @[expose] def tracesL1Work (shape : Shape) (κ : CostsOf TrunkSite) : Nat :=
   matrixL1Work shape.hiddenDim shape.inputDim κ +
     (vectorL1Work shape.hiddenDim κ +
       (matrixL1Work shape.outputDim shape.hiddenDim κ + vectorL1Work shape.outputDim κ))
-
 theorem tracesL1Costed_within {shape : Shape}
     (eIn : Vector (Vector Weight32 shape.inputDim) shape.hiddenDim)
     (eBias : Vector Weight32 shape.hiddenDim)
@@ -1092,13 +1139,11 @@ theorem tracesL1Costed_within {shape : Shape}
   refine bind_within' (vectorL1Costed_within _ eBias κ) ?_
   refine bind_within' (matrixL1Costed_within _ eOut κ) ?_
   exact vectorL1Costed_within _ eOutBias κ
-
 @[expose] def replaceUnitWork (shape : Shape) (κ : CostsOf TrunkSite) : Nat :=
   shape.inputDim * κ .cbpReplace +
     (Library.ofFn.work (κ .visit) shape.outputDim (κ .cbpReplace) +
       (Library.ofFn.work (κ .visit) shape.outputDim (κ .cbpReplace) +
         (Library.replicate.control (κ .visit) shape.inputDim + κ .cbpReplace)))
-
 theorem replaceUnitCosted_within {shape : Shape} (state : TrunkState shape)
     (unit : Fin shape.hiddenDim) (scale : InitScale32) (κ : CostsOf TrunkSite) :
     (replaceUnitCosted state unit scale).Within κ (replaceUnitWork shape κ) := by
@@ -1111,17 +1156,14 @@ theorem replaceUnitCosted_within {shape : Shape} (state : TrunkState shape)
     (CostedWith.ofFn_within (fun _ => CostedWith.op_within .cbpReplace _ κ)) ?_
   refine bind_within' (CostedWith.replicate_within shape.inputDim zeroWeight κ) ?_
   exact CostedWith.op_within .cbpReplace _ κ
-
 @[expose] def selectMatureWork (n : Nat) (κ : CostsOf TrunkSite) : Nat :=
   Library.finRange.control (κ .visit) n + Library.foldl.work (κ .visit) n (κ .cbpSelect)
-
 theorem selectLowestUtilityMatureCosted_within {n : Nat} (threshold : UInt64)
     (utility : Vector Utility32 n) (age : Vector UInt64 n) (κ : CostsOf TrunkSite) :
     (selectLowestUtilityMatureCosted threshold utility age).Within κ (selectMatureWork n κ) :=
   foldlFinRange_within
     (fun best idx => CostedWith.op .cbpSelect (betterMatureCandidate threshold utility age best idx))
     none κ (κ .cbpSelect) (fun _ _ => CostedWith.op_within .cbpSelect _ κ)
-
 @[expose] def cbpStepWork (shape : Shape) (κ : CostsOf TrunkSite) : Nat :=
   Library.ofFn.work (κ .visit) shape.hiddenDim
     (Library.finRange.control (κ .visit) shape.outputDim +
@@ -1130,7 +1172,6 @@ theorem selectLowestUtilityMatureCosted_within {n : Nat} (threshold : UInt64)
       (Library.finRange.control (κ .visit) shape.hiddenDim +
         (Library.foldl.work (κ .visit) shape.hiddenDim (κ .cbpSelect) +
           (selectMatureWork shape.hiddenDim κ + (replaceUnitWork shape κ + 0)))))
-
 theorem cbpStepCosted_within {shape : Shape} (config : Config) (state : TrunkState shape)
     (hidden : Vector Binary32 shape.hiddenDim) (κ : CostsOf TrunkSite) :
     (cbpStepCosted config state hidden).Within κ (cbpStepWork shape κ) := by
@@ -1176,7 +1217,6 @@ theorem cbpStepCosted_within {shape : Shape} (config : Config) (state : TrunkSta
       exact bind_within' (replaceUnitCosted_within _ unit config.initScale κ)
         (CostedWith.pure_within _ κ)
   · exact (CostedWith.pure_within _ κ).mono (Nat.zero_le _)
-
 @[expose] def stepWorkBound (shape : Shape) (κ : CostsOf TrunkSite) : Nat :=
   forwardWork shape κ +
     (Library.ofFn.work (κ .visit) shape.outputDim (κ .traceTerm) +
@@ -1197,7 +1237,6 @@ theorem cbpStepCosted_within {shape : Shape} (config : Config) (state : TrunkSta
                         (Library.ofFn.work (κ .visit) shape.hiddenDim (κ .weightUpdate)) +
                         (Library.ofFn.work (κ .visit) shape.outputDim (κ .weightUpdate) +
                           (cbpStepWork shape κ + κ .stepClose))))))))))))
-
 theorem stepCosted_within {shape : Shape} (config : Config) (state : TrunkState shape)
     (x : Vector Binary32 shape.inputDim) (outputGrad : Vector Binary32 shape.outputDim)
     (tdError : Binary32) (κ : CostsOf TrunkSite) :
@@ -1244,7 +1283,6 @@ theorem stepCosted_within {shape : Shape} (config : Config) (state : TrunkState 
     (CostedWith.ofFn_within (fun _ => CostedWith.op_within .weightUpdate _ κ)) ?_
   refine bind_within' (cbpStepCosted_within config _ _ κ) ?_
   exact CostedWith.op_within .stepClose _ κ
-
 theorem stepWorkBound_linear (shape : Shape) :
     stepWorkBound shape (fun _ => 1) ≤ 42 * shape.paramCount + 36 := by
   have hIn := shape.inputDim_le_paramCount
@@ -1257,20 +1295,16 @@ theorem stepWorkBound_linear (shape : Shape) :
     Library.work Library.control Library.passes Shape.paramCount at *
   simp only [Nat.mul_add, Nat.one_mul, Nat.mul_one, Nat.add_zero, hComm]
   omega
-
 @[expose] def bounded32Format (range : Interval32) : Checkpoint.Format (Bounded32 range) :=
   Checkpoint.binary32Codec.format.filterMap (Bounded32.admit range) Bounded32.value
-
 def bounded32Format_boundedExact (range : Interval32) :
     (bounded32Format range).BoundedExact :=
   Checkpoint.Format.filterMap_boundedExact
     (Checkpoint.Format.ofCodecBounded Checkpoint.binary32Codec_boundedCanonical)
     (fun value => Bounded32.admit_self value)
     (fun raw value admitted => (Bounded32.admit_exact range raw value admitted).1)
-
 @[expose] def xoshiroNonZero (rng : Rng.Xoshiro256) : Bool :=
   (rng.s0 ||| rng.s1 ||| rng.s2 ||| rng.s3) != 0
-
 private theorem u64_or_eq_zero_iff (a b : UInt64) : a ||| b = 0 ↔ a = 0 ∧ b = 0 := by
   constructor
   · intro h
@@ -1287,7 +1321,6 @@ private theorem u64_or_eq_zero_iff (a b : UInt64) : a ||| b = 0 ↔ a = 0 ∧ b 
       have hb := Bool.or_eq_false_iff.mp (hBit i hi)
       simpa using hb.2
   · rintro ⟨rfl, rfl⟩; decide
-
 theorem xoshiroNonZero_iff (rng : Rng.Xoshiro256) : xoshiroNonZero rng = true ↔ rng ≠ .zero := by
   rcases rng with ⟨s0, s1, s2, s3⟩
   simp only [xoshiroNonZero, bne_iff_ne, ne_eq, Rng.Xoshiro256.zero, Rng.Xoshiro256.mk.injEq]
@@ -1299,21 +1332,17 @@ theorem xoshiroNonZero_iff (rng : Rng.Xoshiro256) : xoshiroNonZero rng = true �
     have h1 := (u64_or_eq_zero_iff _ _).mp h0.1
     have h2 := (u64_or_eq_zero_iff _ _).mp h1.1
     exact hNe ⟨h2.1, h2.2, h1.2, h0.2⟩
-
 abbrev NonZeroXoshiro := { rng : Rng.Xoshiro256 // rng ≠ .zero }
-
 @[expose] def admitNonZeroXoshiro (rng : Rng.Xoshiro256) : Option NonZeroXoshiro :=
   if h : xoshiroNonZero rng = true then
     some ⟨rng, (xoshiroNonZero_iff rng).mp h⟩
   else none
-
 @[expose] def xoshiroRawFormat : Checkpoint.Format Rng.Xoshiro256 :=
   (Checkpoint.u64Codec.format.pair
     (Checkpoint.u64Codec.format.pair
       (Checkpoint.u64Codec.format.pair Checkpoint.u64Codec.format))).map
     (fun raw => ⟨raw.1, raw.2.1, raw.2.2.1, raw.2.2.2⟩)
     (fun rng => (rng.s0, (rng.s1, (rng.s2, rng.s3))))
-
 def xoshiroRawFormat_boundedExact : xoshiroRawFormat.BoundedExact :=
   Checkpoint.Format.map_boundedExact
     (Checkpoint.Format.pair_boundedExact
@@ -1325,10 +1354,8 @@ def xoshiroRawFormat_boundedExact : xoshiroRawFormat.BoundedExact :=
           (Checkpoint.Format.ofCodecBounded Checkpoint.u64Codec_boundedCanonical))))
     (fun rng => by cases rng; rfl)
     (fun raw => by rcases raw with ⟨s0, s1, s2, s3⟩; rfl)
-
 @[expose] def xoshiroFormat : Checkpoint.Format NonZeroXoshiro :=
   xoshiroRawFormat.filterMap admitNonZeroXoshiro Subtype.val
-
 def xoshiroFormat_boundedExact : xoshiroFormat.BoundedExact :=
   Checkpoint.Format.filterMap_boundedExact xoshiroRawFormat_boundedExact
     (fun value => by
@@ -1341,26 +1368,21 @@ def xoshiroFormat_boundedExact : xoshiroFormat.BoundedExact :=
       split at built
       · cases built; rfl
       · contradiction)
-
 theorem xoshiroFormat_maxBytes : xoshiroFormat_boundedExact.bounds.maxBytes = 32 := by
   unfold xoshiroFormat_boundedExact xoshiroRawFormat_boundedExact; rfl
-
 @[expose] def matrixFormat {α : Type} (elem : Checkpoint.Format α) (rows cols : Nat) :
     Checkpoint.Format (Vector (Vector α cols) rows) :=
   (elem.vector cols).vector rows
-
 def matrixFormat_boundedExact {α : Type} {elem : Checkpoint.Format α}
     (be : elem.BoundedExact) (rows cols : Nat) :
     (matrixFormat elem rows cols).BoundedExact :=
   Checkpoint.Format.vector_boundedExact (Checkpoint.Format.vector_boundedExact be cols) rows
-
 @[expose] def weightFormat : Checkpoint.Format Weight32 := bounded32Format weightDomain.range
 def weightFormat_boundedExact : weightFormat.BoundedExact := bounded32Format_boundedExact weightDomain.range
 @[expose] def utilityFormat : Checkpoint.Format Utility32 := bounded32Format utilityRange
 def utilityFormat_boundedExact : utilityFormat.BoundedExact := bounded32Format_boundedExact utilityRange
 @[expose] def unitRateFormat : Checkpoint.Format UnitRate32 := bounded32Format unitRange
 def unitRateFormat_boundedExact : unitRateFormat.BoundedExact := bounded32Format_boundedExact unitRange
-
 abbrev TrunkStateBody (shape : Shape) :=
   Vector (Vector Weight32 shape.inputDim) shape.hiddenDim ×
     (Vector Weight32 shape.hiddenDim ×
@@ -1372,7 +1394,6 @@ abbrev TrunkStateBody (shape : Shape) :=
                 (Vector Weight32 shape.outputDim ×
                   (Vector Utility32 shape.hiddenDim ×
                     (Vector UInt64 shape.hiddenDim × UnitRate32)))))))))
-
 @[expose] def trunkStateBodyFormat (shape : Shape) : Checkpoint.Format (TrunkStateBody shape) :=
   let matIn := matrixFormat weightFormat shape.hiddenDim shape.inputDim
   let vecH := weightFormat.vector shape.hiddenDim
@@ -1383,7 +1404,6 @@ abbrev TrunkStateBody (shape : Shape) :=
   matIn.pair (vecH.pair (matOut.pair (vecO.pair
     (matIn.pair (vecH.pair (matOut.pair (vecO.pair
       (vecU.pair (vecA.pair unitRateFormat)))))))))
-
 def trunkStateBodyFormat_boundedExact (shape : Shape) :
     (trunkStateBodyFormat shape).BoundedExact :=
   let matIn := matrixFormat_boundedExact weightFormat_boundedExact shape.hiddenDim shape.inputDim
@@ -1404,12 +1424,10 @@ def trunkStateBodyFormat_boundedExact (shape : Shape) :
                   (Checkpoint.Format.pair_boundedExact vecU
                     (Checkpoint.Format.pair_boundedExact vecA
                       unitRateFormat_boundedExact)))))))))
-
 @[expose] def trunkStateBody {shape : Shape} (state : TrunkState shape) : TrunkStateBody shape :=
   (state.wIn, (state.bHidden, (state.wOut, (state.bOut,
     (state.eIn, (state.eBias, (state.eOut, (state.eOutBias,
       (state.utility, (state.age, state.replacementAcc))))))))))
-
 @[expose] def trunkStateFormat (shape : Shape) : Checkpoint.Format (TrunkState shape) :=
   ((trunkStateBodyFormat shape).pair xoshiroFormat).map
     (fun raw =>
@@ -1427,7 +1445,6 @@ def trunkStateBodyFormat_boundedExact (shape : Shape) :
         rng := raw.2.val
         rngNonzero := raw.2.property })
     (fun state => (trunkStateBody state, ⟨state.rng, state.rngNonzero⟩))
-
 def trunkStateFormat_boundedExact (shape : Shape) :
     (trunkStateFormat shape).BoundedExact :=
   Checkpoint.Format.map_boundedExact
@@ -1437,10 +1454,8 @@ def trunkStateFormat_boundedExact (shape : Shape) :
     (fun raw => by
       rcases raw with ⟨⟨a, b, c, d, e, f, g, h, i, j, k⟩, ⟨l, hl⟩⟩
       rfl)
-
 @[expose] def trunkStateMaxBytes (shape : Shape) : Nat :=
   8 * shape.paramCount + 12 * shape.hiddenDim + 36
-
 theorem trunkStateFormat_maxBytes_eq (shape : Shape) :
     (trunkStateFormat_boundedExact shape).bounds.maxBytes = trunkStateMaxBytes shape := by
   simp only [trunkStateFormat_boundedExact, trunkStateBodyFormat_boundedExact,
@@ -1459,7 +1474,6 @@ theorem trunkStateFormat_maxBytes_eq (shape : Shape) :
     rw [← Nat.mul_assoc, Nat.mul_comm (shape.outputDim * shape.hiddenDim) 4]
   rw [h1, h2]
   omega
-
 theorem trunkStateMaxBytes_lt_pow32 (shape : Shape) :
     trunkStateMaxBytes shape < 2 ^ 32 := by
   have hi := shape.inputBound
@@ -1470,22 +1484,17 @@ theorem trunkStateMaxBytes_lt_pow32 (shape : Shape) :
   have h2 : shape.outputDim * shape.hiddenDim ≤ 8192 * 8192 := Nat.mul_le_mul ho hh
   unfold trunkStateMaxBytes Shape.paramCount
   omega
-
 @[expose] def trunkSchemaTag : UInt64 := 0x4b4e52544d433256
-
 @[expose] def trunkEnvelopeSpec (shape : Shape) : Checkpoint.EnvelopeSpec where
   version := 1
   schemaTag := trunkSchemaTag
   maxPayloadBytes := trunkStateMaxBytes shape
   maxPayloadFits := trunkStateMaxBytes_lt_pow32 shape
-
 @[expose] def trunkEnvelopeFormat (shape : Shape) : Checkpoint.Format (TrunkState shape) :=
   Checkpoint.taggedFormat (trunkEnvelopeSpec shape) (trunkStateFormat shape)
-
 def trunkEnvelopeFormat_boundedExact (shape : Shape) :
     (trunkEnvelopeFormat shape).BoundedExact :=
   Checkpoint.taggedFormat_boundedExact (trunkEnvelopeSpec shape)
     (trunkStateFormat_boundedExact shape)
     (Nat.le_of_eq (trunkStateFormat_maxBytes_eq shape))
-
 end Acorn.CompactTrunk

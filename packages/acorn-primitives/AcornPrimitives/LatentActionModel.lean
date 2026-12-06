@@ -504,6 +504,9 @@ theorem TransitionSlice.initial_bias_eq (d : Nat) :
       (TransitionSlice.initial d).rewardBias = zeroWeight := by
   unfold TransitionSlice.initial
   exact ⟨rfl, rfl⟩
+theorem TransitionSlice.initial_weights_eq (d : Nat) :
+    (TransitionSlice.initial d).diagWeights = Vector.replicate d zeroWeight ∧
+      (TransitionSlice.initial d).rewardWeights = Vector.replicate d zeroWeight := ⟨rfl, rfl⟩
 
 structure TransitionPrediction (d : Nat) where
   nextLatent : LatentVec d
@@ -651,6 +654,19 @@ theorem TransitionSlice.updateCosted_bias_eq {d : Nat} (slice : TransitionSlice 
         (Conversion.widen pred.reward.value)) slice.rewardBias := by
   simp [TransitionSlice.updateCosted, CostedWith.bind_val, CostedWith.ofFn_val,
     CostedWith.op_val, CostedWith.pure_val]
+theorem TransitionSlice.updateCosted_weights_eq {d : Nat} (slice : TransitionSlice d)
+    (stepSize : UnitProb) (prevLatent nextLatent : LatentVec d) (reward : ModelReward) :
+    let pred := (slice.predictCosted prevLatent).val
+    let coupling32 := Conversion.narrow (dotProductWideCosted slice.rankIn prevLatent).val
+    let couplingGrad64 := (List.finRange d).foldl (fun acc idx =>
+      let err64 := (Conversion.widen (nextLatent.get idx).value).sub (Conversion.widen (pred.nextLatent.get idx).value)
+      acc.add (err64.mul (Conversion.widen (slice.rankOut.get idx).value))) binary64Zero
+    let upd := (slice.updateCosted stepSize prevLatent nextLatent reward).val
+    upd.diagWeights = (Vector.ofFn fun idx : Fin d => updateWeight64 stepSize ((Conversion.widen (nextLatent.get idx).value).sub (Conversion.widen (pred.nextLatent.get idx).value)) (slice.diagWeights.get idx) (prevLatent.get idx).value) ∧
+    upd.rankOut = (Vector.ofFn fun idx : Fin d => updateWeight64 stepSize ((Conversion.widen (nextLatent.get idx).value).sub (Conversion.widen (pred.nextLatent.get idx).value)) (slice.rankOut.get idx) coupling32) ∧
+    upd.rankIn = (Vector.ofFn fun idx : Fin d => updateWeight64 stepSize couplingGrad64 (slice.rankIn.get idx) (prevLatent.get idx).value) ∧
+    upd.rewardWeights = (Vector.ofFn fun idx : Fin d => updateWeight64 stepSize ((Conversion.widen reward.value).sub (Conversion.widen pred.reward.value)) (slice.rewardWeights.get idx) (prevLatent.get idx).value) := by
+  simp [TransitionSlice.updateCosted, ← CostedWith.bind_eq, CostedWith.bind_val, CostedWith.ofFn_val, CostedWith.finRange_val, CostedWith.foldl_val, CostedWith.op_val, CostedWith.pure_val]
 
 structure OptionModelSlice (d : Nat) where
   rewardWeights : Vector ModelWeight d
@@ -1325,7 +1341,6 @@ def latentScalarFormat : Checkpoint.Format LatentScalar := bounded32Format Acorn
 def latentScalarFormat_boundedExact : latentScalarFormat.BoundedExact := bounded32Format_boundedExact Acorn.Poly.unitSigned
 theorem latentScalarFormat_maxBytes : latentScalarFormat_boundedExact.bounds.maxBytes = 4 := by
   unfold latentScalarFormat_boundedExact bounded32Format_boundedExact; rfl
-
 def validOptionTrackFormat (optionCount : Nat) :
     Checkpoint.Format { t : OptionTrack // t.Valid optionCount } :=
   (Checkpoint.Format.unit.sum
@@ -1340,7 +1355,6 @@ def validOptionTrackFormat (optionCount : Nat) :
       | ⟨.idle, _⟩ => .inl ()
       | ⟨.executing opt, h⟩ => .inr (.inl ⟨opt, h⟩)
       | ⟨.following opt, h⟩ => .inr (.inr ⟨opt, h⟩))
-
 def validOptionTrackFormat_boundedExact (optionCount : Nat) (hFits : optionCount ≤ 256 ^ 4) :
     (validOptionTrackFormat optionCount).BoundedExact :=
   Checkpoint.Format.map_boundedExact
@@ -1353,11 +1367,9 @@ def validOptionTrackFormat_boundedExact (optionCount : Nat) (hFits : optionCount
       cases t <;> rfl)
     (fun raw => by
       rcases raw with ⟨⟩ | ⟨opt⟩ | ⟨opt⟩ <;> rfl)
-
 theorem validOptionTrackFormat_maxBytes (optionCount : Nat) (hFits : optionCount ≤ 256 ^ 4) :
     (validOptionTrackFormat_boundedExact optionCount hFits).bounds.maxBytes = 6 := by
   unfold validOptionTrackFormat_boundedExact; rfl
-
 def transitionSliceFormat (d : Nat) : Checkpoint.Format (TransitionSlice d) :=
   ((modelWeightFormat.vector d).pair
     ((modelWeightFormat.vector d).pair
@@ -1366,7 +1378,6 @@ def transitionSliceFormat (d : Nat) : Checkpoint.Format (TransitionSlice d) :=
           ((modelWeightFormat.vector d).pair modelWeightFormat))))).map
     (fun raw => ⟨raw.1, raw.2.1, raw.2.2.1, raw.2.2.2.1, raw.2.2.2.2.1, raw.2.2.2.2.2⟩)
     (fun s => (s.diagWeights, (s.rankIn, (s.rankOut, (s.bias, (s.rewardWeights, s.rewardBias))))))
-
 def transitionSliceFormat_boundedExact (d : Nat) : (transitionSliceFormat d).BoundedExact :=
   Checkpoint.Format.map_boundedExact
     (Checkpoint.Format.pair_boundedExact
@@ -1382,7 +1393,6 @@ def transitionSliceFormat_boundedExact (d : Nat) : (transitionSliceFormat d).Bou
               modelWeightFormat_boundedExact)))))
     (fun s => by cases s; rfl)
     (fun raw => by rcases raw with ⟨a, b, c, e, f, g⟩; rfl)
-
 theorem transitionSliceFormat_maxBytes (d : Nat) :
     (transitionSliceFormat_boundedExact d).bounds.maxBytes = 20 * d + 4 := by
   simp only [transitionSliceFormat_boundedExact, Checkpoint.Format.map_boundedExact,
@@ -1390,7 +1400,6 @@ theorem transitionSliceFormat_maxBytes (d : Nat) :
     Checkpoint.CodecResourceBounds.wrap, Checkpoint.CodecResourceBounds.pair,
     Checkpoint.CodecResourceBounds.repeatCount, modelWeightFormat_maxBytes]
   omega
-
 def optionModelSliceFormat (d : Nat) : Checkpoint.Format (OptionModelSlice d) :=
   ((modelWeightFormat.vector d).pair
     (modelWeightFormat.pair
@@ -1403,7 +1412,6 @@ def optionModelSliceFormat (d : Nat) : Checkpoint.Format (OptionModelSlice d) :=
     (fun s =>
       (s.rewardWeights, (s.rewardBias, (s.contWeights, (s.contBias,
         (s.outcomeDiag, (s.outcomeBias, s.trace)))))))
-
 def optionModelSliceFormat_boundedExact (d : Nat) : (optionModelSliceFormat d).BoundedExact :=
   Checkpoint.Format.map_boundedExact
     (Checkpoint.Format.pair_boundedExact
@@ -1421,13 +1429,11 @@ def optionModelSliceFormat_boundedExact (d : Nat) : (optionModelSliceFormat d).B
                 (Checkpoint.Format.vector_boundedExact modelTraceFormat_boundedExact d)))))))
     (fun s => by cases s; rfl)
     (fun raw => by rcases raw with ⟨a, b, c, e, f, g, h⟩; rfl)
-
 def optionModelFormat (d actionCount : Nat) : Checkpoint.Format (OptionModel d actionCount) :=
   (strictDiscountFormat.pair
     (((optionModelSliceFormat d).vector actionCount).pair unitProbFormat)).map
     (fun raw => ⟨raw.1, raw.2.1, raw.2.2⟩)
     (fun m => (m.gamma, (m.slices, m.lastTraceCoeff)))
-
 def optionModelFormat_boundedExact (d actionCount : Nat) :
     (optionModelFormat d actionCount).BoundedExact :=
   Checkpoint.Format.map_boundedExact
@@ -1437,14 +1443,12 @@ def optionModelFormat_boundedExact (d actionCount : Nat) :
         unitProbFormat_boundedExact))
     (fun m => by cases m; rfl)
     (fun raw => by rcases raw with ⟨a, b, c⟩; rfl)
-
 def gvfHeadStateFormat (d : Nat) : Checkpoint.Format (GvfHeadState d) :=
   ((modelWeightFormat.vector d).pair
     (modelWeightFormat.pair
       ((modelTraceFormat.vector d).pair latentScalarFormat))).map
     (fun raw => ⟨raw.1, raw.2.1, raw.2.2.1, raw.2.2.2⟩)
     (fun h => (h.weights, (h.bias, (h.trace, h.prediction))))
-
 def gvfHeadStateFormat_boundedExact (d : Nat) : (gvfHeadStateFormat d).BoundedExact :=
   Checkpoint.Format.map_boundedExact
     (Checkpoint.Format.pair_boundedExact
@@ -1456,7 +1460,6 @@ def gvfHeadStateFormat_boundedExact (d : Nat) : (gvfHeadStateFormat d).BoundedEx
           latentScalarFormat_boundedExact)))
     (fun h => by cases h; rfl)
     (fun raw => by rcases raw with ⟨a, b, c, e⟩; rfl)
-
 theorem gvfHeadStateFormat_maxBytes (d : Nat) :
     (gvfHeadStateFormat_boundedExact d).bounds.maxBytes = 8 * d + 8 := by
   have hTr : modelTraceFormat_boundedExact.bounds.maxBytes = 4 := rfl
@@ -1466,7 +1469,6 @@ theorem gvfHeadStateFormat_maxBytes (d : Nat) :
     Checkpoint.CodecResourceBounds.repeatCount, modelWeightFormat_maxBytes,
     latentScalarFormat_maxBytes, hTr]
   omega
-
 def latentModelStateFormat (cfg : ModelConfig) : Checkpoint.Format (LatentModelState cfg) :=
   (((transitionSliceFormat cfg.latentDim).vector cfg.actionCount).pair
     (((optionModelFormat cfg.latentDim cfg.actionCount).vector cfg.optionCount).pair
@@ -1474,7 +1476,6 @@ def latentModelStateFormat (cfg : ModelConfig) : Checkpoint.Format (LatentModelS
         ((validOptionTrackFormat cfg.optionCount).pair Checkpoint.u64Codec.format)))).map
     (fun raw => ⟨raw.1, raw.2.1, raw.2.2.1, raw.2.2.2.1.val, raw.2.2.2.1.property, raw.2.2.2.2⟩)
     (fun s => (s.transitions, (s.options, (s.gvfs, (⟨s.track, s.trackValid⟩, s.stepsApplied)))))
-
 def latentModelStateFormat_boundedExact (cfg : ModelConfig) :
     (latentModelStateFormat cfg).BoundedExact :=
   have hOptFits : cfg.optionCount ≤ 256 ^ 4 :=
@@ -1496,5 +1497,4 @@ def latentModelStateFormat_boundedExact (cfg : ModelConfig) :
     (fun raw => by
       rcases raw with ⟨tr, opts, gvfs, ⟨trk, htrk⟩, steps⟩
       rfl)
-
 end Acorn.V2.LatentActionModel
