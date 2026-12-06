@@ -1158,9 +1158,11 @@ closed if an allowlisted package exists on disk under `packages/` while absent
 from `.no-comments.json`),
 Lake flags (refusing reconfiguring/rehashing flags such as `-R`,
 `--reconfigure`, `--rehash` and `--old`), empty tool/workspace-exclude prefixes,
-the admitted frozen-archive (`lean/AcornRung1Archive/`) exclude prefix, and the
-closed set of 14 deferred host-app exclude prefixes under `lean/` alongside
-`lean/no-comments.pin`. It then runs the Regula audit in the foreground while
+the admitted frozen-archive (`lean/AcornRung1Archive/`) exclude prefix, the
+standalone Layer-2 candidate templates (`templates/`) exclude prefix (enforcing
+zero comments fail-closed across every tracked `.lean` file under `templates/`
+via Lean's `Init`-only parser), and the closed set of 14 deferred host-app
+exclude prefixes under `lean/` alongside `lean/no-comments.pin`. It then runs the Regula audit in the foreground while
 the background subshell runs lean-intent's four checks, the frame check, and
 the append-only owners' log check concurrently (each with its own isolated
 temporary directory, timeout, and process-group reap anchor) and then (when
@@ -1194,14 +1196,17 @@ When executed in the hot merge gate, `no-comments` checks all active
 `lean/lakefile.lean`, excluding frozen archive sources under
 `lean/AcornRung1Archive/`, whose zero-comment invariant is enforced at parse
 time by `AcornBoundaryAudit.inspectArchiveNoComments` during
-`lean-boundary-audit proof-source`, and the 63 deferred host-app `lean/` files
+`lean-boundary-audit proof-source`, standalone Layer-2 candidate templates
+under `templates/`, whose zero-comment invariant is enforced at parse time by
+`scripts/tracked-files.sh` `admit-no-comments` during `./scripts/gate.sh` and
+by `scripts/verify-candidate.sh`, and the 63 deferred host-app `lean/` files
 covered by the 14 closed exclude prefixes in `.no-comments.json`),
 `packages/acorn-contracts-exec/`, `packages/acorn-contracts-verif/`,
 `packages/acorn-worlds/`, `packages/acorn-primitives/`, and `packages/acorn-agent-v2/`, while hot
 `lean-boundary-audit` enforces zero comments at parse time across all 63
 deferred host-app files and `./scripts/verify-host-apps.sh` runs pinned
 `no-comments` across all active and host-app `lean/` files (excluding only
-`lean/AcornRung1Archive/`), `packages/acorn-contracts-exec/`,
+`lean/AcornRung1Archive/` and `templates/`), `packages/acorn-contracts-exec/`,
 `packages/acorn-contracts-verif/`, `packages/acorn-worlds/`,
 `packages/acorn-primitives/`, and `packages/acorn-agent-v2/`, using the explicit `-f lakefile.lean` (for `lean/`)
 and `-f lakefile.toml` (for each local workspace package) configuration flags in
@@ -2401,9 +2406,24 @@ states; it does not replace review.
 
 ### Candidate package verification
 
-To verify external candidate Lean modules against Acorn's pinned toolchain,
-manifest, Lake configuration, and float flags without mutating tracked sources
-or build artifacts in the trusted checkout (note that
+When an outside contributor or AI-agent swarm builds a new continual-learning
+module or competing whole-agent package, Acorn inspects it the way an accredited
+metrology lab tests a visitor's prototype: the visitor brings only the specimen
+itself, never their own rulers, scales, or inspection scripts. That pattern is
+**Trusted Verifier Inversion (TVI)**. Rather than running a candidate
+repository's own manifests, toolchain pins, or CI scripts, Acorn checks out its
+own locked reference tree and compiles and proof-checks only the candidate's
+Lean source files inside that trusted environment. Keeping verification
+isolated and uniform lets hundreds of contributors explore continual-learning
+ideas toward [MISSION.md](../MISSION.md) and Rich Sutton's Alberta Plan and
+Options and Knowledge (OaK) architecture without turning the core baseline into
+a tangled monolith or allowing any candidate to weaken proof rules.
+
+#### Local isolated harness
+
+To verify external candidate Lean modules locally against Acorn's pinned
+toolchain, manifest, Lake configuration, and float flags without mutating
+tracked sources or build artifacts in the trusted checkout (note that
 `scripts/tracked-files.sh` `sync-config` writes no bytes when the internal
 tracked-module stamp under `lean/.lake` is already current, but refreshes that
 stamp if missing or stale and fails closed on a strictly read-only mount), run
@@ -2458,12 +2478,73 @@ dependency owners including `AcornWorlds.CertificateDriver`,
 transitively through `Acorn.Host` dependencies), and `lake lint`, passing only
 when `lake lint` exits `0` with Regula's exact proof-verdict pass line on the
 temporary workspace's `lean/` directory.
-Regula's published project-trust assumption above stays explicitly in the
-trusted base: pre-build parser admission narrows the source surface before Lake
-runs, while full host isolation against hostile elaborator code still requires
-an OS sandbox for untrusted submissions, and hosted multi-package inversion
-(checking `AcornVerif.Targets` type equality and transitive C-flag/float audits
-across separate packages) remains planned for Layer-2 candidate triage (`#328` and `#329`).
+
+#### Hosted CI Trusted Verifier Inversion
+
+In GitHub Actions, [the candidate verification workflow](../.github/workflows/verify-candidate.yml)
+runs Trusted Verifier Inversion on ephemeral `ubuntu-24.04` runners so every
+candidate package is checked against canonical pinned `main` (or an explicitly
+pinned 40-hex ancestor commit SHA of `main` on `rbeauchamp/acorn`) regardless of the
+candidate's own manifests or scripts:
+
+- **Triggers and inversion boundary:** The workflow runs on path-filtered
+  *pull_request* events (touching `templates/**`, `scripts/verify-candidate.sh`,
+  or `.github/workflows/verify-candidate.yml`, never *pull_request_target* and
+  never duplicating push triggers on `main`) and on manual *workflow_dispatch* (taking
+  optional *candidate_repository*, *candidate_ref*, *candidate_subdir*, and
+  *canonical_ref* inputs). Its single actions/checkout step checks out canonical
+  Acorn at literal `main` with full history into `trusted-acorn`; when manual
+  *workflow_dispatch* supplies an explicit 40-hex *canonical_ref*, the workflow
+  verifies that it resolves to a commit that is `main` or an ancestor of `main`
+  (`git merge-base --is-ancestor`) before detaching `trusted-acorn` to that
+  commit and confirming HEAD. Every untrusted candidate—whether an in-repo
+  *pull_request* fetched via `refs/pull/<number>/head`, an in-repo
+  *workflow_dispatch*, or an external public repository (which requires an
+  immutable 40-hex commit SHA)—is fetched into a separate sibling directory
+  `untrusted-candidate` strictly outside `trusted-acorn` through one hardened
+  anonymous HTTPS `git fetch --no-tags --depth=1` path with
+  `core.symlinks=false`, `core.hooksPath=/dev/null`,
+  `submodule.recurse=false`, disabled Git LFS smudge and process filters
+  (`GIT_LFS_SKIP_SMUDGE=1`, `filter.lfs.smudge=`, `filter.lfs.process=`,
+  and `filter.lfs.required=false`), bounded SIGKILL timeouts on fetch and
+  checkout, and an exact post-checkout HEAD check against the expected 40-hex
+  commit SHA.
+- **Source-only staging and discard:** Before any dependency provisioning or
+  Lean tool executes, the workflow extracts only regular, non-symlink,
+  non-hidden *AcornCandidate* `.lean` files into a clean temporary directory
+  under the runner temp root, explicitly ignoring and discarding the candidate's
+  `lakefile.toml`, `lakefile.lean`, `lake-manifest.json`, `lean-toolchain`,
+  `scripts/`, `.github/`, and all non-Lean artifacts, and deletes
+  `untrusted-candidate`.
+- **Canonical provisioning and hard deadlines:** Inside `trusted-acorn`, the
+  workflow admits the runner's system packages, installs the exact SHA-256
+  pinned elan release matching `.github/workflows/verify.yml`, restores pinned
+  GHCR dependencies (`scripts/ci-packages.sh` `restore-ci-deps --role build`)
+  and Sigstore-attested `acorn-main-base` build outputs for canonical HEAD
+  (falling back cleanly to cold provisioning on a miss), runs
+  `./scripts/gate.sh provision`, and executes
+  `./scripts/verify-candidate.sh --candidate-dir <staged>` under a hard
+  600-second SIGKILL timeout per candidate, failing closed unless the harness
+  exits `0` with `verify-candidate: PASS`.
+- **GitHub Actions hardening:** The workflow uses a single GitHub-owned
+  actions/checkout step pinned to the exact 40-hex commit SHA used in
+  `.github/workflows/verify.yml` with literal `ref: main`, `fetch-depth: 0`,
+  `persist-credentials: false`, `submodules: false`, and `lfs: false` (never
+  passing dynamic expressions to actions/checkout), caps workflow and job
+  permissions at `contents: read`, sets explicit `timeout-minutes` on every job
+  and step, uses zero secrets or caches or registry writes, and passes all event
+  and dispatch values into shell steps strictly through environment variables
+  with fail-closed validation (zero expression interpolation into shell
+  commands).
+
+**Trusted-base scope:** Ephemeral GitHub Actions runners isolate the host
+infrastructure per job, while Regula's published project-trust assumption above
+stays explicitly in the trusted base: pre-build parser admission narrows the
+source surface before Lake runs, while full isolation against hostile
+elaborator code remains within Regula's project-trust boundary, and automated
+multi-package `AcornVerif.Targets` type-equality checks plus transitive
+C-flag/float audits across arbitrary external packages remain planned for
+Phase 2.2 candidate triage (`#329`).
 
 ### Public binary wire protocol and capability lockdown
 
