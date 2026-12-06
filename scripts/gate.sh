@@ -918,7 +918,9 @@ provision_lean_workspace() {
   # Give provisioning a process-local floor before Lake can fetch dependencies;
   # preserve higher limits and the hard limit. This is a budget, not a peak bound.
   local descriptor_limit current=0 cone_ready=0
-  local pin_tc='' pin_man='' pin_imp='' cur_tc='' cur_man='' cur_imp='' k v cone_out=''
+  local pin_tc='' pin_man='' pin_imp='' cur_tc='' cur_man='' cur_imp='' cur_tag='' k v cone_out=''
+  local cone_stamp='lean/.lake/packages/.acorn-mathlib-cone.stamp'
+  local stamp_line='' stamp_tc='' stamp_man='' stamp_imp='' stamp_tag='' stamp_dig='' stamp_via='' stamp_ok=1
   descriptor_limit=$(ulimit -Sn)
   if [[ "$descriptor_limit" != unlimited ]] && (( descriptor_limit < 4096 )); then
     ulimit -Sn 4096
@@ -948,10 +950,59 @@ provision_lean_workspace() {
             TOOLCHAIN_SHA256) cur_tc="$v" ;;
             MANIFEST_SHA256) cur_man="$v" ;;
             CONE_IMPORTS_SHA256) cur_imp="$v" ;;
+            MATHLIB_CONE_TAG) cur_tag="$v" ;;
           esac
         done <<< "$cone_out"
-        if [[ "$pin_tc" == "$cur_tc" && "$pin_man" == "$cur_man" && "$pin_imp" == "$cur_imp" ]]; then
-          cone_ready=1
+        if [[ "$cur_tc" =~ ^[0-9a-f]{64}$ && "$cur_man" =~ ^[0-9a-f]{64}$ &&
+              "$cur_imp" =~ ^[0-9a-f]{64}$ && "$cur_tag" =~ ^cone-[0-9a-f]{64}$ &&
+              "$pin_tc" == "$cur_tc" && "$pin_man" == "$cur_man" ]]; then
+          if [[ "$pin_imp" == "$cur_imp" ]]; then
+            cone_ready=1
+          elif [[ -f "$cone_stamp" && ! -L "$cone_stamp" ]] &&
+               ! git --no-optional-locks ls-files --error-unmatch -- "$cone_stamp" >/dev/null 2>&1; then
+            while IFS= read -r stamp_line || [[ -n "$stamp_line" ]]; do
+              stamp_line="${stamp_line%$'\r'}"
+              [[ -z "$stamp_line" ]] && continue
+              if [[ "$stamp_line" != *=* ]]; then
+                stamp_ok=0
+                break
+              fi
+              k="${stamp_line%%=*}"
+              v="${stamp_line#*=}"
+              case "$k" in
+                TOOLCHAIN_SHA256)
+                  [[ -z "$stamp_tc" ]] || { stamp_ok=0; break; }
+                  stamp_tc="$v" ;;
+                MANIFEST_SHA256)
+                  [[ -z "$stamp_man" ]] || { stamp_ok=0; break; }
+                  stamp_man="$v" ;;
+                CONE_IMPORTS_SHA256)
+                  [[ -z "$stamp_imp" ]] || { stamp_ok=0; break; }
+                  stamp_imp="$v" ;;
+                MATHLIB_CONE_TAG)
+                  [[ -z "$stamp_tag" ]] || { stamp_ok=0; break; }
+                  stamp_tag="$v" ;;
+                MATHLIB_CONE_DIGEST)
+                  [[ -z "$stamp_dig" ]] || { stamp_ok=0; break; }
+                  stamp_dig="$v" ;;
+                VERIFIED_VIA)
+                  [[ -z "$stamp_via" ]] || { stamp_ok=0; break; }
+                  stamp_via="$v" ;;
+                *)
+                  stamp_ok=0
+                  break ;;
+              esac
+            done < "$cone_stamp"
+            if [[ "$stamp_ok" == 1 &&
+                  "$stamp_tc" == "$cur_tc" &&
+                  "$stamp_man" == "$cur_man" &&
+                  "$stamp_imp" == "$cur_imp" &&
+                  "$stamp_tag" == "$cur_tag" &&
+                  "$stamp_dig" =~ ^sha256:[0-9a-f]{64}$ &&
+                  ( "$stamp_via" == 'pin' || "$stamp_via" == 'sigstore' ) ]]; then
+              cone_ready=1
+            fi
+          fi
         fi
       fi
     fi
@@ -959,9 +1010,11 @@ provision_lean_workspace() {
   dependency_git
   cd lean
   if [[ "$cone_ready" == 1 ]]; then
-    # Cone-restored workspace matching lean/ci-packages.pin: verify or build only
-    # the tool targets without running umbrella `lake build --no-build Mathlib`
-    # (which would trigger `lake exe cache get` for unimported Mathlib modules).
+    # Cone-restored workspace matching lean/ci-packages.pin or a verified
+    # cone-key stamp (pinned toolchain and manifest with exact cone-key match):
+    # verify or build only the tool targets without running umbrella
+    # `lake build --no-build Mathlib` (which would trigger `lake exe cache get`
+    # for unimported Mathlib modules).
     lake -f lakefile.lean build --no-build regula/lint regula/verify_shards regulaInterface leanIntentBridge leanIntentNative || current=$?
     case "$current" in
       0) ;;

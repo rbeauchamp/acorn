@@ -64,6 +64,8 @@ EOF
 
 GHCR_OWNER='rbeauchamp'
 GHCR_SOURCE_REPO='rbeauchamp/acorn'
+GHCR_SOURCE_REPO_ID='1372057512'
+GHCR_SOURCE_OWNER_ID='471149'
 SIGNER_WORKFLOW='rbeauchamp/acorn/.github/workflows/publish-ci-packages.yml'
 SIGNER_REF='refs/heads/main'
 PKG_MATHLIB_CONE='acorn-mathlib-cone'
@@ -73,11 +75,17 @@ PKG_LEAN_INTENT_BUILD='lean-intent-build'
 REGULA_SOURCE_REPO='rbeauchamp/regula'
 LEAN_INTENT_SOURCE_REPO='rbeauchamp/lean-intent'
 PIN_FILE='lean/ci-packages.pin'
+CONE_STAMP_FILE='lean/.lake/packages/.acorn-mathlib-cone.stamp'
 
 EMPTY_CONFIG_JSON='{}'
 EMPTY_CONFIG_DIGEST='sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a'
 EMPTY_CONFIG_MEDIA_TYPE='application/vnd.oci.empty.v1+json'
 OCI_MANIFEST_MEDIA_TYPE='application/vnd.oci.image.manifest.v1+json'
+OCI_INDEX_MEDIA_TYPE='application/vnd.oci.image.index.v1+json'
+SIGSTORE_BUNDLE_MEDIA_TYPE='application/vnd.dev.sigstore.bundle.v0.3+json'
+SLSA_PROVENANCE_PREDICATE_TYPE='https://slsa.dev/provenance/v1'
+MAX_SIGSTORE_REFERRERS=8
+MAX_SIGSTORE_BUNDLE_BYTES=1048576
 ARTIFACT_MEDIA_TYPE='application/vnd.rbeauchamp.acorn.ci-package.v1'
 LAYER_MEDIA_TYPE='application/vnd.rbeauchamp.acorn.ci-package.layer.v1.tar+zstd'
 MONOLITHIC_MAX_BYTES=2147483648
@@ -2244,17 +2252,256 @@ cmd_materialize_deps() {
   echo "ci-packages: materialized ${parsed_count} locked git dependencies in $((SECONDS - t0))s"
 }
 
+ghcr_fetch_sigstore_referrer_bundles() {
+  local pkg="$1" manifest_digest="$2" auth_cfg="$3" out_dir="$4" out_list_file="$5"
+  local manifest_hex='' index_file='' http_code='' ref_digests_file=''
+  local ref_dig='' ref_manifest='' bundle_digest='' bundle_size='' bundle_file='' idx=0
+
+  validate_package_name "$pkg" || return 1
+  [[ "$manifest_digest" =~ ^sha256:([0-9a-f]{64})$ ]] || return 1
+  manifest_hex="${BASH_REMATCH[1]}"
+
+  ensure_scratch
+  mkdir -p "$out_dir"
+  : > "$out_list_file"
+  index_file="$scratch_dir/referrers.${pkg}.index.json"
+  ref_digests_file="$scratch_dir/referrers.${pkg}.digests"
+
+  # GHCR exposes OCI artifact referrers pushed via actions/attest-build-provenance
+  # (`push-to-registry: true`) under the OCI referrer tag fallback `sha256-<hex>`
+  # (and standard OCI 1.1 `/referrers/<digest>` if supported).
+  http_code=$(curl --silent --show-error --proto '=https' --tlsv1.2 \
+    --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 2 \
+    --config "$auth_cfg" \
+    -H "Accept: $OCI_INDEX_MEDIA_TYPE" \
+    --output "$index_file" -w '%{http_code}' \
+    "https://ghcr.io/v2/${GHCR_OWNER}/${pkg}/manifests/sha256-${manifest_hex}") || return 1
+  if [[ "$http_code" == '404' ]]; then
+    http_code=$(curl --silent --show-error --proto '=https' --tlsv1.2 \
+      --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 2 \
+      --config "$auth_cfg" \
+      -H "Accept: $OCI_INDEX_MEDIA_TYPE" \
+      --output "$index_file" -w '%{http_code}' \
+      "https://ghcr.io/v2/${GHCR_OWNER}/${pkg}/referrers/${manifest_digest}?artifactType=application%2Fvnd.dev.sigstore.bundle.v0.3%2Bjson") || return 1
+  fi
+  if [[ "$http_code" != '200' ]]; then
+    return 1
+  fi
+
+  if ! jq -er \
+    --arg manifest_media "$OCI_MANIFEST_MEDIA_TYPE" \
+    --arg bundle_media "$SIGSTORE_BUNDLE_MEDIA_TYPE" \
+    --arg pred_type "$SLSA_PROVENANCE_PREDICATE_TYPE" \
+    --argjson max_refs "$MAX_SIGSTORE_REFERRERS" '
+      select(type == "object" and .schemaVersion == 2 and (.manifests | type == "array")) |
+      [ .manifests[] | select(
+          type == "object" and
+          .mediaType == $manifest_media and
+          .artifactType == $bundle_media and
+          (.digest | type == "string" and test("^sha256:[0-9a-f]{64}$")) and
+          ((.annotations // {}) | type == "object" and
+            .["dev.sigstore.bundle.predicateType"] == $pred_type)
+        ) | .digest ] | unique | .[:$max_refs] | .[]
+    ' "$index_file" > "$ref_digests_file" 2>/dev/null; then
+    return 1
+  fi
+
+  while IFS= read -r ref_dig; do
+    [[ -n "$ref_dig" ]] || continue
+    idx=$((idx + 1))
+    ref_manifest="$out_dir/ref-${idx}.manifest.json"
+    if ! ghcr_get_manifest_by_digest "$pkg" "$ref_dig" "$auth_cfg" "$ref_manifest" 2>/dev/null; then
+      continue
+    fi
+    if ! jq -e \
+      --arg manifest_media "$OCI_MANIFEST_MEDIA_TYPE" \
+      --arg bundle_media "$SIGSTORE_BUNDLE_MEDIA_TYPE" \
+      --arg subj_digest "$manifest_digest" \
+      --argjson max_bytes "$MAX_SIGSTORE_BUNDLE_BYTES" '
+        type == "object" and
+        .schemaVersion == 2 and
+        .mediaType == $manifest_media and
+        .artifactType == $bundle_media and
+        (.subject | type == "object" and .digest == $subj_digest) and
+        (.layers | type == "array" and length == 1) and
+        (.layers[0] | type == "object" and
+          .mediaType == $bundle_media and
+          (.digest | type == "string" and test("^sha256:[0-9a-f]{64}$")) and
+          (.size | type == "number" and . > 0 and (. == floor) and . <= $max_bytes))
+      ' "$ref_manifest" >/dev/null 2>&1; then
+      continue
+    fi
+    bundle_digest=$(jq -er '.layers[0].digest' "$ref_manifest" 2>/dev/null) || continue
+    bundle_size=$(jq -er '.layers[0].size' "$ref_manifest" 2>/dev/null) || continue
+    bundle_file="$out_dir/bundle-${idx}.sigstore.json"
+    if ghcr_get_blob_by_digest "$pkg" "$bundle_digest" "$bundle_size" "$auth_cfg" "$bundle_file" 2>/dev/null; then
+      printf '%s\n' "$bundle_file" >> "$out_list_file"
+    fi
+  done < "$ref_digests_file"
+
+  [[ -s "$out_list_file" ]]
+}
+
+extract_verified_mathlib_cone_rev() {
+  local att_json="$1" manifest_hex="$2"
+  jq -er \
+    --arg subj_name "ghcr.io/${GHCR_OWNER}/${PKG_MATHLIB_CONE}" \
+    --arg manifest_hex "$manifest_hex" \
+    --arg source_ref "$SIGNER_REF" \
+    --arg source_repo_uri "https://github.com/${GHCR_SOURCE_REPO}" \
+    --arg source_repo_id "$GHCR_SOURCE_REPO_ID" \
+    --arg source_owner_id "$GHCR_SOURCE_OWNER_ID" \
+    --arg signer_uri "https://github.com/${SIGNER_WORKFLOW}@${SIGNER_REF}" '
+      select(type == "array" and length > 0) |
+      [ .[] | select(
+        ((.verificationResult.statement.subject // []) |
+          any(.[]; .name == $subj_name and .digest.sha256 == $manifest_hex)) and
+        (.verificationResult.signature.certificate.sourceRepositoryURI == $source_repo_uri) and
+        (.verificationResult.signature.certificate.sourceRepositoryRef == $source_ref) and
+        (.verificationResult.signature.certificate.sourceRepositoryIdentifier == $source_repo_id) and
+        (.verificationResult.signature.certificate.sourceRepositoryOwnerIdentifier == $source_owner_id) and
+        (.verificationResult.signature.certificate.buildSignerURI == $signer_uri) and
+        (.verificationResult.signature.certificate.runnerEnvironment == "github-hosted") and
+        (.verificationResult.signature.certificate.sourceRepositoryDigest | type == "string" and test("^[0-9a-f]{40}$")) and
+        ((.verificationResult.signature.certificate.sourceRepositoryDigest) as $rev |
+          ((.verificationResult.statement.predicate.buildDefinition.resolvedDependencies // []) |
+            any(.[]; .digest.gitCommit == $rev)))
+      ) | .verificationResult.signature.certificate.sourceRepositoryDigest ] |
+      select(length > 0) | .[0]
+    ' "$att_json" 2>/dev/null
+}
+
+# Verify Sigstore SLSA Provenance v1 attestation for acorn-mathlib-cone against
+# the exact downloaded manifest bytes (whose local SHA-256 equals manifest_digest).
+# Fetches the OCI referrer Sigstore bundle anonymously from GHCR first so CI jobs
+# without GH_TOKEN verify without GitHub API credentials, falling back to the
+# GitHub Attestations API only when gh has authentication. Checks immutable Fulcio
+# OIDC repository/owner numeric IDs alongside subject name/digest, workflow URI,
+# refs/heads/main, and github-hosted runner environment.
+verify_mathlib_cone_attestation() {
+  local _vmca_manifest_file="$1" _vmca_manifest_digest="$2" _vmca_auth_cfg="$3" _vmca_out_rev="$4"
+  local _vmca_manifest_hex='' _vmca_bundles_dir='' _vmca_bundles_list=''
+  local _vmca_att_json='' _vmca_gh_err='' _vmca_gh_cache='' _vmca_gh_state=''
+  local _vmca_bundle_file='' _vmca_rev=''
+
+  if ! command -v gh >/dev/null 2>&1; then
+    echo 'ci-packages: gh CLI unavailable for Sigstore attestation verification' >&2
+    return 1
+  fi
+  [[ "$_vmca_manifest_digest" =~ ^sha256:([0-9a-f]{64})$ ]] || return 1
+  _vmca_manifest_hex="${BASH_REMATCH[1]}"
+
+  ensure_scratch
+  _vmca_bundles_dir="$scratch_dir/cone-bundles"
+  _vmca_bundles_list="$scratch_dir/cone-bundles.list"
+  _vmca_att_json="$scratch_dir/attestation.mathlib-cone.json"
+  _vmca_gh_err="$scratch_dir/attestation.mathlib-cone.err"
+  _vmca_gh_cache="$scratch_dir/gh-cache.mathlib-cone"
+  _vmca_gh_state="$scratch_dir/gh-state.mathlib-cone"
+  mkdir -p "$_vmca_gh_cache" "$_vmca_gh_state"
+  : > "$_vmca_gh_err"
+
+  if ghcr_fetch_sigstore_referrer_bundles "$PKG_MATHLIB_CONE" "$_vmca_manifest_digest" "$_vmca_auth_cfg" "$_vmca_bundles_dir" "$_vmca_bundles_list"; then
+    while IFS= read -r _vmca_bundle_file; do
+      [[ -f "$_vmca_bundle_file" && ! -L "$_vmca_bundle_file" ]] || continue
+      if XDG_CACHE_HOME="$_vmca_gh_cache" XDG_STATE_HOME="$_vmca_gh_state" \
+        gh attestation verify "$_vmca_manifest_file" \
+          --bundle "$_vmca_bundle_file" \
+          --repo "$GHCR_SOURCE_REPO" \
+          --signer-workflow "$SIGNER_WORKFLOW" \
+          --source-ref "$SIGNER_REF" \
+          --deny-self-hosted-runners \
+          --predicate-type "$SLSA_PROVENANCE_PREDICATE_TYPE" \
+          --format json > "$_vmca_att_json" 2>"$_vmca_gh_err"; then
+        if _vmca_rev=$(extract_verified_mathlib_cone_rev "$_vmca_att_json" "$_vmca_manifest_hex") &&
+            [[ "$_vmca_rev" =~ ^[0-9a-f]{40}$ ]]; then
+          printf -v "$_vmca_out_rev" '%s' "$_vmca_rev"
+          return 0
+        fi
+      fi
+    done < "$_vmca_bundles_list"
+  fi
+
+  if [[ -n "${GH_TOKEN:-${GITHUB_TOKEN:-}}" ]] || gh auth status >/dev/null 2>&1; then
+    if XDG_CACHE_HOME="$_vmca_gh_cache" XDG_STATE_HOME="$_vmca_gh_state" \
+      gh attestation verify "$_vmca_manifest_file" \
+        --repo "$GHCR_SOURCE_REPO" \
+        --signer-workflow "$SIGNER_WORKFLOW" \
+        --source-ref "$SIGNER_REF" \
+        --deny-self-hosted-runners \
+        --predicate-type "$SLSA_PROVENANCE_PREDICATE_TYPE" \
+        --format json > "$_vmca_att_json" 2>"$_vmca_gh_err"; then
+      if _vmca_rev=$(extract_verified_mathlib_cone_rev "$_vmca_att_json" "$_vmca_manifest_hex") &&
+          [[ "$_vmca_rev" =~ ^[0-9a-f]{40}$ ]]; then
+        printf -v "$_vmca_out_rev" '%s' "$_vmca_rev"
+        return 0
+      fi
+    fi
+  fi
+
+  if [[ -s "$_vmca_gh_err" ]]; then
+    tail -n 5 "$_vmca_gh_err" >&2
+  fi
+  return 1
+}
+
+write_mathlib_cone_stamp() {
+  local meta_file="$1"
+  local tmp_stamp='' line='' k='' v=''
+  local s_tc='' s_man='' s_imp='' s_tag='' s_dig='' s_via=''
+
+  [[ -f "$meta_file" && ! -L "$meta_file" ]] || {
+    echo "ci-packages: missing regular cone metadata file: $meta_file" >&2
+    return 1
+  }
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    [[ -z "$line" ]] && continue
+    [[ "$line" == *=* ]] || return 1
+    k="${line%%=*}"
+    v="${line#*=}"
+    case "$k" in
+      TOOLCHAIN_SHA256) [[ -z "$s_tc" && "$v" =~ ^[0-9a-f]{64}$ ]] || return 1; s_tc="$v" ;;
+      MANIFEST_SHA256) [[ -z "$s_man" && "$v" =~ ^[0-9a-f]{64}$ ]] || return 1; s_man="$v" ;;
+      CONE_IMPORTS_SHA256) [[ -z "$s_imp" && "$v" =~ ^[0-9a-f]{64}$ ]] || return 1; s_imp="$v" ;;
+      MATHLIB_CONE_TAG) [[ -z "$s_tag" && "$v" =~ ^cone-[0-9a-f]{64}$ ]] || return 1; s_tag="$v" ;;
+      MATHLIB_CONE_DIGEST) [[ -z "$s_dig" && "$v" =~ ^sha256:[0-9a-f]{64}$ ]] || return 1; s_dig="$v" ;;
+      VERIFIED_VIA) [[ -z "$s_via" && ( "$v" == 'pin' || "$v" == 'sigstore' ) ]] || return 1; s_via="$v" ;;
+      *) return 1 ;;
+    esac
+  done < "$meta_file"
+  [[ -n "$s_tc" && -n "$s_man" && -n "$s_imp" && -n "$s_tag" && -n "$s_dig" && -n "$s_via" ]] || return 1
+
+  ensure_workspace_dir 'lean/.lake/packages' || return 1
+  if [[ -L "$CONE_STAMP_FILE" || ( -e "$CONE_STAMP_FILE" && ! -f "$CONE_STAMP_FILE" ) ]]; then
+    echo "ci-packages: refusing symlinked or non-regular cone stamp path: $CONE_STAMP_FILE" >&2
+    return 1
+  fi
+  tmp_stamp="lean/.lake/packages/.acorn-mathlib-cone.stamp.$$"
+  if [[ -L "$tmp_stamp" || -e "$tmp_stamp" ]]; then
+    rm -rf -- "$tmp_stamp"
+  fi
+  if ! printf 'TOOLCHAIN_SHA256=%s\nMANIFEST_SHA256=%s\nCONE_IMPORTS_SHA256=%s\nMATHLIB_CONE_TAG=%s\nMATHLIB_CONE_DIGEST=%s\nVERIFIED_VIA=%s\n' \
+      "$s_tc" "$s_man" "$s_imp" "$s_tag" "$s_dig" "$s_via" > "$tmp_stamp"; then
+    rm -f -- "$tmp_stamp"
+    return 1
+  fi
+  if ! mv -f -- "$tmp_stamp" "$CONE_STAMP_FILE"; then
+    rm -f -- "$tmp_stamp"
+    return 1
+  fi
+}
+
 fetch_and_stage_mathlib_cone() {
-  local stage_dir="$1" out_tag_file="$2" out_digest_file="$3"
+  local stage_dir="$1" out_tag_file="$2" out_digest_file="$3" out_meta_file="$4"
   local cur_tc='' cur_man='' cur_imp='' cur_tag=''
   if ! compute_mathlib_cone_metadata cur_tc cur_man cur_imp cur_tag; then
     echo 'ci-packages: failed to compute local Mathlib cone key; falling back to cold provision'
     return 1
   fi
   if [[ "$PIN_TOOLCHAIN_SHA256" != "$cur_tc" ||
-        "$PIN_MANIFEST_SHA256" != "$cur_man" ||
-        "$PIN_CONE_IMPORTS_SHA256" != "$cur_imp" ]]; then
-    echo "ci-packages: $PIN_FILE does not match current lean-toolchain/lake-manifest.json/Mathlib cone ($cur_tag); falling back to cold provision"
+        "$PIN_MANIFEST_SHA256" != "$cur_man" ]]; then
+    echo "ci-packages: $PIN_FILE does not match current lean-toolchain/lake-manifest.json ($cur_tag); falling back to cold provision"
     return 1
   fi
 
@@ -2263,16 +2510,47 @@ fetch_and_stage_mathlib_cone() {
   local manifest_file="$scratch_dir/manifest.mathlib.json"
   local blob_file="$scratch_dir/mathlib-cone.tar.zst"
   local layer_digest='' layer_size=''
+  local verified_via='' resolved_digest='' expected_rev='' head_rc=0
+
+  if [[ "$PIN_CONE_IMPORTS_SHA256" == "$cur_imp" ]]; then
+    verified_via='pin'
+    resolved_digest="$PIN_MATHLIB_CONE_DIGEST"
+  else
+    verified_via='sigstore'
+    echo "ci-packages: $PIN_FILE CONE_IMPORTS_SHA256 lags HEAD (${cur_tag}); resolving Sigstore-attested ${PKG_MATHLIB_CONE}:${cur_tag}"
+  fi
 
   if ! ghcr_fetch_auth_config "$PKG_MATHLIB_CONE" pull "$auth_cfg"; then
     echo 'ci-packages: failed to obtain read-only GHCR pull token for acorn-mathlib-cone; falling back to cold provision'
     return 1
   fi
-  if ! ghcr_get_manifest_by_digest "$PKG_MATHLIB_CONE" "$PIN_MATHLIB_CONE_DIGEST" "$auth_cfg" "$manifest_file"; then
-    echo "ci-packages: failed to fetch verified manifest acorn-mathlib-cone@${PIN_MATHLIB_CONE_DIGEST}; falling back to cold provision"
-    return 1
+
+  if [[ "$verified_via" == 'sigstore' ]]; then
+    ghcr_head_manifest "$PKG_MATHLIB_CONE" "$cur_tag" "$auth_cfg" resolved_digest || head_rc=$?
+    if [[ "$head_rc" == 3 ]]; then
+      echo "ci-packages: ${PKG_MATHLIB_CONE}:${cur_tag} not yet published in GHCR; falling back to cold provision"
+      return 1
+    elif [[ "$head_rc" != 0 || ! "$resolved_digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+      echo "ci-packages: failed to resolve immutable digest for ${PKG_MATHLIB_CONE}:${cur_tag}; falling back to cold provision"
+      return 1
+    fi
+    if ! ghcr_get_manifest_by_digest "$PKG_MATHLIB_CONE" "$resolved_digest" "$auth_cfg" "$manifest_file"; then
+      echo "ci-packages: failed to fetch verified manifest ${PKG_MATHLIB_CONE}@${resolved_digest}; falling back to cold provision"
+      return 1
+    fi
+    if ! verify_mathlib_cone_attestation "$manifest_file" "$resolved_digest" "$auth_cfg" expected_rev; then
+      echo "ci-packages: Sigstore provenance verification failed for ${PKG_MATHLIB_CONE}@${resolved_digest} (${cur_tag}); falling back to cold provision"
+      return 1
+    fi
+    echo "ci-packages: verified Sigstore SLSA provenance for ${PKG_MATHLIB_CONE}@${resolved_digest} (commit ${expected_rev})"
+  else
+    if ! ghcr_get_manifest_by_digest "$PKG_MATHLIB_CONE" "$resolved_digest" "$auth_cfg" "$manifest_file"; then
+      echo "ci-packages: failed to fetch verified manifest acorn-mathlib-cone@${resolved_digest}; falling back to cold provision"
+      return 1
+    fi
   fi
-  if ! parse_single_layer_manifest "$manifest_file" "$PKG_MATHLIB_CONE" "$cur_tag" '' layer_digest layer_size; then
+
+  if ! parse_single_layer_manifest "$manifest_file" "$PKG_MATHLIB_CONE" "$cur_tag" "$expected_rev" layer_digest layer_size; then
     echo "ci-packages: invalid or mismatched acorn-mathlib-cone manifest (expected ${cur_tag}); falling back to cold provision"
     return 1
   fi
@@ -2301,7 +2579,9 @@ fetch_and_stage_mathlib_cone() {
   fi
 
   printf '%s\n' "$cur_tag" > "$out_tag_file"
-  printf '%s\n' "$PIN_MATHLIB_CONE_DIGEST" > "$out_digest_file"
+  printf '%s\n' "$resolved_digest" > "$out_digest_file"
+  printf 'TOOLCHAIN_SHA256=%s\nMANIFEST_SHA256=%s\nCONE_IMPORTS_SHA256=%s\nMATHLIB_CONE_TAG=%s\nMATHLIB_CONE_DIGEST=%s\nVERIFIED_VIA=%s\n' \
+    "$cur_tc" "$cur_man" "$cur_imp" "$cur_tag" "$resolved_digest" "$verified_via" > "$out_meta_file"
 }
 
 install_staged_mathlib_cone() {
@@ -2310,6 +2590,11 @@ install_staged_mathlib_cone() {
     echo 'ci-packages: workspace lean/.lake/packages failed containment check; falling back to cold provision'
     return 1
   fi
+  if [[ -L "$CONE_STAMP_FILE" || ( -e "$CONE_STAMP_FILE" && ! -f "$CONE_STAMP_FILE" ) ]]; then
+    echo "ci-packages: refusing symlinked or non-regular cone stamp path: $CONE_STAMP_FILE; falling back to cold provision"
+    return 1
+  fi
+  rm -f -- "$CONE_STAMP_FILE"
 
   local _ismc_pkg _ismc_src_pkg _ismc_dst_pkg _ismc_count=0
   for _ismc_pkg in mathlib "${MATHLIB_EXTRA_PKGS[@]}"; do
@@ -2377,18 +2662,23 @@ cmd_restore_mathlib_cone() {
   local stage_dir="$scratch_dir/stage-mathlib"
   local tag_file="$scratch_dir/mathlib.tag"
   local dig_file="$scratch_dir/mathlib.digest"
-  local cur_tag='' pin_digest='' restored_pkgs=0
+  local meta_file="$scratch_dir/mathlib.meta"
+  local cur_tag='' resolved_digest='' restored_pkgs=0
 
-  if ! fetch_and_stage_mathlib_cone "$stage_dir" "$tag_file" "$dig_file"; then
+  if ! fetch_and_stage_mathlib_cone "$stage_dir" "$tag_file" "$dig_file" "$meta_file"; then
     return 0
   fi
   IFS= read -r cur_tag < "$tag_file" || true
-  IFS= read -r pin_digest < "$dig_file" || true
+  IFS= read -r resolved_digest < "$dig_file" || true
   if ! install_staged_mathlib_cone "$stage_dir" restored_pkgs; then
     return 0
   fi
+  if ! write_mathlib_cone_stamp "$meta_file"; then
+    echo 'ci-packages: failed to record verified Mathlib cone stamp; falling back to cold provision'
+    return 0
+  fi
 
-  echo "ci-packages: restored ${PKG_MATHLIB_CONE}@${pin_digest} (${restored_pkgs} packages for ${cur_tag})"
+  echo "ci-packages: restored ${PKG_MATHLIB_CONE}@${resolved_digest} (${restored_pkgs} packages for ${cur_tag})"
 }
 
 read_manifest_dep_rev() {
@@ -2898,6 +3188,7 @@ cmd_restore_ci_deps() {
   local li_stage="$parent_scratch/stage-lean-intent"
   local cone_tag_file="$parent_scratch/mathlib.tag"
   local cone_dig_file="$parent_scratch/mathlib.digest"
+  local cone_meta_file="$parent_scratch/mathlib.meta"
   local mat_log="$parent_scratch/mat.log"
   local cone_log="$parent_scratch/cone.log"
   local reg_log="$parent_scratch/regula.log"
@@ -2910,7 +3201,7 @@ cmd_restore_ci_deps() {
   ( run_in_subscratch "$mat_sub" cmd_materialize_deps ) > "$mat_log" 2>&1 &
   mat_pid=$!
 
-  ( run_in_subscratch "$cone_sub" fetch_and_stage_mathlib_cone "$cone_stage" "$cone_tag_file" "$cone_dig_file" ) > "$cone_log" 2>&1 &
+  ( run_in_subscratch "$cone_sub" fetch_and_stage_mathlib_cone "$cone_stage" "$cone_tag_file" "$cone_dig_file" "$cone_meta_file" ) > "$cone_log" 2>&1 &
   cone_pid=$!
 
   if [[ "$want_regula" == 1 ]]; then
@@ -2947,14 +3238,18 @@ cmd_restore_ci_deps() {
   fi
 
   local cone_status='skipped' reg_status='skipped' li_status='skipped'
-  local cur_tag='' pin_digest='' restored_pkgs=0
+  local cur_tag='' resolved_digest='' restored_pkgs=0
 
   if [[ "$cone_rc" == 0 ]]; then
     IFS= read -r cur_tag < "$cone_tag_file" || true
-    IFS= read -r pin_digest < "$cone_dig_file" || true
+    IFS= read -r resolved_digest < "$cone_dig_file" || true
     if install_staged_mathlib_cone "$cone_stage" restored_pkgs; then
-      cone_status="restored (${restored_pkgs} pkgs, ${cur_tag})"
-      echo "ci-packages: restored ${PKG_MATHLIB_CONE}@${pin_digest} (${restored_pkgs} packages for ${cur_tag})"
+      if write_mathlib_cone_stamp "$cone_meta_file"; then
+        cone_status="restored (${restored_pkgs} pkgs, ${cur_tag})"
+        echo "ci-packages: restored ${PKG_MATHLIB_CONE}@${resolved_digest} (${restored_pkgs} packages for ${cur_tag})"
+      else
+        cone_status='stamp-failed'
+      fi
     else
       cone_status='install-failed'
     fi

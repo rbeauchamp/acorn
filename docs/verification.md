@@ -68,12 +68,17 @@ installs no system package: it admits by name the packages that image provides
 (including jq and zstd), overlaps pinned elan installation (verified by archive
 SHA-256 with bounded retry resilience) and `elan toolchain install` (bounded by
 a 90-second per-attempt stall timeout with partial-state cleanup on retry) with
-anonymous read-only restoration of immutable SHA-256-pinned GHCR dependency
-packages (`acorn-mathlib-cone`, `regula-build:v0.17.3`, and
-`lean-intent-build:v0.5.0`, pinned in `lean/ci-packages.pin` and restored by
-`scripts/ci-packages.sh` `restore-ci-deps --role ...` onto materialized locked
-Git checkouts, skipping redundant tool-binary pulls on roles that receive
-Phase 1 library artifacts), read-only restoration of Sigstore-attested
+anonymous read-only restoration of immutable SHA-256-pinned or Sigstore-attested
+GHCR dependency packages (`acorn-mathlib-cone`, `regula-build:v0.17.3`, and
+`lean-intent-build:v0.5.0`, pinned in `lean/ci-packages.pin`—with toolchain and
+manifest hashes hard-pinned while `acorn-mathlib-cone` also resolves Sigstore
+SLSA Provenance v1-attested cones signed by
+[the CI package publisher](../.github/workflows/publish-ci-packages.yml) on
+`refs/heads/main` whenever only the Mathlib import-cone hash advances beyond
+the pin—and restored by `scripts/ci-packages.sh` `restore-ci-deps --role ...`
+onto materialized locked Git checkouts, skipping redundant tool-binary pulls on
+roles that receive Phase 1 library artifacts), read-only restoration of
+Sigstore-attested
 `acorn-main-base` build artifacts for the merge-base commit
 (`scripts/ci-packages.sh` `restore-main-base`, excluding the pull request's
 dirty cone and `NativeApp.Build`'s reverse-import closure and falling back
@@ -1589,11 +1594,20 @@ the required status check context named gate:
    a 90-second per-attempt stall timeout with partial-state cleanup on retry),
    `./scripts/ci-packages.sh restore-ci-deps --role build` (materializing
    locked Git checkouts in `lean/.lake/packages` and anonymously restoring
-   immutable SHA-256-pinned `Linux-x86_64` GHCR artifacts: `acorn-mathlib-cone`
-   keyed on the Mathlib-cone subset of `lean/lake-manifest.json` so tool-only
-   bumps to Regula or lean-intent never bust the Mathlib cone, after OCI
-   manifest, blob size/SHA-256, single-pass tar-safety, regular-file, and
-   `LICENSE` verification, plus `regula-build` and `lean-intent-build` after
+   immutable `Linux-x86_64` GHCR artifacts: `acorn-mathlib-cone` keyed on the
+   Mathlib-cone subset of `lean/lake-manifest.json` so tool-only bumps to Regula
+   or lean-intent never bust the Mathlib cone—using the fast pinned-digest path
+   when the toolchain, manifest, and Mathlib import-cone hashes all match
+   `lean/ci-packages.pin`, and when the toolchain and manifest hashes match while
+   only the Mathlib import-cone hash advances, resolving the computed
+   `cone-<sha256>` tag and verifying its Sigstore SLSA Provenance v1 attestation
+   via `gh attestation verify` against `.github/workflows/publish-ci-packages.yml`
+   on `refs/heads/main` with `--deny-self-hosted-runners` and immutable Fulcio
+   OIDC repository/owner ID checks via GHCR OCI referrer bundles without
+   requiring a GitHub API token, followed on both paths by OCI manifest, blob
+   size/SHA-256, single-pass tar-safety, regular-file, and `LICENSE`
+   verification before recording an untracked verified cone-key stamp inside
+   `lean/.lake/packages`—plus `regula-build` and `lean-intent-build` after
    manifest-revision, OCI manifest, OCI config blob, layer size/SHA-256,
    single-pass tar-safety, regular-file, and per-file SHA-256 verification),
    read-only restoration of Sigstore-attested `acorn-main-base` build artifacts
@@ -1615,10 +1629,13 @@ the required status check context named gate:
    `./scripts/shellcheck.sh provision` across disjoint workspace paths. It then
    runs `./scripts/gate.sh provision` to verify or build any remaining pinned
    dependencies (using a cone-aware check of the five tool targets including
-   `regula/verify_shards` when `Mathlib.olean` is present as a regular file and
-   `lean/ci-packages.pin` matches the current `mathlib-cone-key` so unimported
-   Mathlib modules are not fetched, and confirming the SHA-256-verified
-   `no-comments` and ShellCheck `0.11.0` binaries in `lean/.lake/packages`).
+   `regula/verify_shards` when `Mathlib.olean` is present as a regular file,
+   the toolchain and manifest hashes match `lean/ci-packages.pin`, and either
+   the Mathlib import-cone hash matches `lean/ci-packages.pin` or the untracked
+   regular cone-key stamp inside `lean/.lake/packages` matches the current
+   `mathlib-cone-key` so unimported Mathlib modules are not fetched, and
+   confirming the SHA-256-verified `no-comments` and ShellCheck `0.11.0`
+   binaries in `lean/.lake/packages`).
    On warm builds with at most 60 excluded modules in the restored
    `acorn-main-base` dirty cone, it runs the complete `./scripts/verify.sh`
    directly within one unloosened 360-second process-group SIGKILL deadline (a
