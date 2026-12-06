@@ -1604,7 +1604,8 @@ the required status check context named gate:
    via `gh attestation verify` against `.github/workflows/publish-ci-packages.yml`
    on `refs/heads/main` with `--deny-self-hosted-runners` and immutable Fulcio
    OIDC repository/owner ID checks via GHCR OCI referrer bundles without
-   requiring a GitHub API token, followed on both paths by OCI manifest, blob
+   requiring a GitHub API token (falling back to the GitHub Attestations API
+   when authenticated), followed on both paths by OCI manifest, blob
    size/SHA-256, single-pass tar-safety, regular-file, and `LICENSE`
    verification before recording an untracked verified cone-key stamp inside
    `lean/.lake/packages`—plus `regula-build` and `lean-intent-build` after
@@ -1672,9 +1673,9 @@ the required status check context named gate:
    Phase 1's SHA-256-verified `acorn-phase1-dep-libs` via
    `unpack-phase1-dep-libs` (preserving the exact cold fallback whenever any
    dependency misses). Each `regula-shard` job continues restoring all three
-   pinned GHCR packages (`acorn-mathlib-cone`, `regula-build`, and
-   `lean-intent-build`) directly from GHCR with full OCI manifest and per-file
-   SHA-256 verification. The checks job warms `.lake/lakefile.olean` once via
+   GHCR packages (pinned or Sigstore-attested `acorn-mathlib-cone`, plus pinned
+   `regula-build` and `lean-intent-build`) directly from GHCR with full OCI
+   manifest and per-file SHA-256 verification. The checks job warms `.lake/lakefile.olean` once via
    `./scripts/lean.sh env true` and then runs `intent-check` (180 seconds, via
    `./scripts/lean.sh env .lake/build/bin/intent-check` with clean-head
    admission), `frame-check` (120 seconds, via
@@ -2546,8 +2547,9 @@ candidate's own manifests or scripts:
   `untrusted-candidate`.
 - **Canonical provisioning and hard deadlines:** Inside `trusted-acorn`, the
   workflow admits the runner's system packages, installs the exact SHA-256
-  pinned elan release matching `.github/workflows/verify.yml`, restores pinned
-  GHCR dependencies (`scripts/ci-packages.sh` `restore-ci-deps --role build`)
+  pinned elan release matching `.github/workflows/verify.yml`, restores pinned or
+  Sigstore-attested GHCR dependencies
+  (`scripts/ci-packages.sh` `restore-ci-deps --role build`)
   and Sigstore-attested `acorn-main-base` build outputs for canonical HEAD
   (falling back cleanly to cold provisioning on a miss), runs
   `./scripts/gate.sh provision`, and executes
