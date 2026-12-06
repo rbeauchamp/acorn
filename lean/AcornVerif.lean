@@ -129,6 +129,8 @@ public import AcornVerif.V2.DiagonalRtu
 public import AcornVerif.V2.ModelPlanWorlds
 public import AcornVerif.V2.SmdpOptionPlanner
 public import AcornVerif.Targets.Layer1V2Certificates
+public import AcornVerif.Intent.WorldInterfaceBlindCompare24
+public import AcornVerif.Intent.OneStreamBlindCompare24
 public import AcornVerif.Intent.BigClassBlindCompare
 public import AcornVerif.Intent.StreamPostconditionBlindCompare
 public import AcornVerif.Intent.Frame2Implementation
