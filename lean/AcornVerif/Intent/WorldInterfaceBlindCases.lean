@@ -42,15 +42,13 @@ def holder : Agent Bool Bool where
 
 def w1 : World := wFlip (fun _ _ => True) id
 
-theorem c1 : M (couple w1 (flipper)) := couple_meets _ _ (fun _ _ _ => Iff.rfl) fun _ _ _ => trivial
+theorem c1 : M (couple w1 (flipper)) := couple_meets _ _ fun _ _ => trivial
 
 theorem c2 : M (couple (wFlip (fun _ a => a = true) id) (flipper)) :=
-  couple_meets _ _ (fun _ _ _ => Iff.rfl) fun _ _ _ => rfl
+  couple_meets _ _ fun _ _ => rfl
 
-theorem c3 : ¬ M (couple (wFlip (fun s a => a = true ∨ s = false) id) (flipper)) := fun h => by
-  have := ((worldInterface_meets.mp h).2.2.2.1 false true false).mp (Or.inr rfl)
-  change false = true ∨ true = false at this
-  exact absurd this (by decide)
+theorem c3 : M (couple (wFlip (fun s a => a = true ∨ s = false) id) (flipper)) :=
+  couple_meets _ _ fun _ _ => Or.inl rfl
 
 theorem c4 : ¬ M (couple (wFlip (fun _ a => a = true) id) holder) := fun h => by
   have := (worldInterface_meets.mp h).2.2.1 neverStop 0 _ _ (takes_first rfl)
@@ -61,7 +59,7 @@ theorem c5 : ¬ M (couple (wFlip (fun _ _ => False) id) (flipper)) := fun h =>
   (worldInterface_meets.mp h).2.2.1 neverStop 0 _ _ (takes_first rfl)
 
 theorem c6 : M (couple (wFlip (fun _ _ => True) (fun _ => false)) (flipper)) :=
-  couple_meets _ _ (fun _ _ _ => Iff.rfl) fun _ _ _ => trivial
+  couple_meets _ _ fun _ _ => trivial
 
 def s7 : System :=
   runOf (wFlip (fun _ _ => True) (fun _ => false)) (flipper) (fun _ _ e => !e) (fun s _ _ => (s, 0))
@@ -90,7 +88,7 @@ def ratAgent : Agent Unit Bool where
   initial := 0
   act m o := (true, m + o.2)
 
-theorem c8 : M (couple w8 ratAgent) := couple_meets _ _ (fun _ _ _ => Iff.rfl) fun _ _ _ => trivial
+theorem c8 : M (couple w8 ratAgent) := couple_meets _ _ fun _ _ => trivial
 
 theorem c9 : ¬ M (runOf w8 ratAgent (fun _ _ e => !e) (fun _ m _ => ((), m)) (fun _ _ _ a => a)
     (fun s _ _ a => cond a (!s) s) (fun _ _ _ m => m)) := fun h => by
@@ -114,7 +112,7 @@ def task : Agent (Bool × Bool) Bool where
   act m o := (!o.1.2, m + 1)
 
 theorem c10 : M (couple (w10 fun s => (false, s)) task) :=
-  couple_meets _ _ (fun _ _ _ => Iff.rfl) fun _ _ _ => trivial
+  couple_meets _ _ fun _ _ => trivial
 
 def s11 : System :=
   runOf (w10 fun _ => (false, false)) task (fun _ _ e => !e) (fun s _ _ => ((false, s), 0))
@@ -146,7 +144,7 @@ theorem c14 : ¬ M (runOf w1 (flipper) (fun _ _ e => !e) (fun s _ _ => (s, 0)) (
   exact Bool.noConfusion this
 
 theorem c15 : M (couple (wStill (fun _ _ => True) false) (flipper)) :=
-  couple_meets _ _ (fun _ _ _ => Iff.rfl) fun _ _ _ => trivial
+  couple_meets _ _ fun _ _ => trivial
 
 def w16 : World where
   State := Bool
@@ -164,7 +162,7 @@ def histAgent : Agent Bool Bool where
   act h o := (!o.1, h ++ [o.1])
 
 theorem c16 : M (couple w16 histAgent) :=
-  couple_meets _ _ (fun _ _ _ => Iff.rfl) fun _ _ _ => trivial
+  couple_meets _ _ fun _ _ => trivial
 
 def s17 : System :=
   runOf w16 histAgent (fun _ _ e => !e) (fun s _ _ => (s, 0)) (fun _ _ _ a => a) (fun _ _ _ a => a)
@@ -181,7 +179,7 @@ def clearer : Agent Bool Bool where
   initial := []
   act h o := (!o.1, cond o.1 [] (h ++ [false]))
 
-theorem c18 : M (couple w16 clearer) := couple_meets _ _ (fun _ _ _ => Iff.rfl) fun _ _ _ => trivial
+theorem c18 : M (couple w16 clearer) := couple_meets _ _ fun _ _ => trivial
 
 def w19 : World where
   State := Unit
@@ -198,7 +196,7 @@ def parity : Agent Unit Unit where
   initial := false
   act m _ := ((), !m)
 
-theorem c19 : M (couple w19 parity) := couple_meets _ _ (fun _ _ _ => Iff.rfl) fun _ _ _ => trivial
+theorem c19 : M (couple w19 parity) := couple_meets _ _ fun _ _ => trivial
 
 theorem c20 : ¬ M (runOf w19 parity (fun _ _ e => !e) (fun _ _ _ => ((), 0)) (fun _ _ _ a => a)
     (fun _ _ _ _ => ()) (fun _ _ _ _ => false)) := fun h => by
@@ -228,8 +226,9 @@ def s22 : System :=
 
 theorem c22 : M s22 := by
   refine worldInterface_meets.mpr ⟨fun _ _ _ _ _ => rfl, fun ins t s m h => ?_,
-    fun _ _ _ _ _ => trivial, fun _ _ _ => Iff.rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl,
-    fun _ _ _ _ _ => rfl, fun ins t₀ hs => ⟨t₀, Nat.le_refl _, fun s m ht => ?_⟩, ⟨false, rfl⟩⟩
+    fun _ _ _ _ _ => trivial, fun _ _ _ _ _ => ⟨true, trivial⟩, fun _ _ _ _ _ => rfl,
+    fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl,
+    fun ins t₀ hs => ⟨t₀, Nat.le_refl _, fun s m ht => ?_⟩, ⟨false, rfl⟩⟩
   · have hg : (!(ins t)) = true := h.2
     change (cond (ins t) 1 0 : Rat) = 0
     revert hg
@@ -251,8 +250,9 @@ def s24 : System :=
 
 theorem c24 : M s24 := by
   refine worldInterface_meets.mpr ⟨fun ins t s m h => ?_, fun _ _ _ _ _ => rfl,
-    fun _ _ _ _ _ => trivial, fun _ _ _ => Iff.rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl,
-    fun _ _ _ _ _ => rfl, fun ins t₀ hs => ⟨t₀, Nat.le_refl _, fun s m ht => ?_⟩, ⟨false, rfl⟩⟩
+    fun _ _ _ _ _ => trivial, fun _ _ _ _ _ => ⟨true, trivial⟩, fun _ _ _ _ _ => rfl,
+    fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl,
+    fun ins t₀ hs => ⟨t₀, Nat.le_refl _, fun s m ht => ?_⟩, ⟨false, rfl⟩⟩
   · cases h.1 <;> rfl
   · have hg : (!(ins t₀)) = true := ht.2
     rw [hs t₀ (Nat.le_refl _)] at hg
@@ -282,7 +282,7 @@ def okIfZero : Agent Unit Bool where
 
 theorem c26 : M (couple w26 okIfZero) := by
   refine worldInterface_meets.mpr ⟨fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl,
-    fun _ _ _ _ _ => ?_, fun _ _ _ => Iff.rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl,
+    fun _ _ _ _ _ => ?_, fun _ _ _ _ _ => ⟨true, rfl⟩, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl,
     fun _ _ _ _ _ => rfl, fun ins t₀ hs => ⟨t₀, Nat.le_refl _, fun s m ht => ?_⟩, ⟨false, rfl⟩⟩
   · change decide ((0 : Rat) = 0) = true
     decide
@@ -296,7 +296,7 @@ theorem c27 : ¬ M (couple w26 (always false)) := fun h => by
   exact Bool.noConfusion this
 
 theorem c28 : M (couple w1 (flipper 7)) :=
-  couple_meets _ _ (fun _ _ _ => Iff.rfl) fun _ _ _ => trivial
+  couple_meets _ _ fun _ _ => trivial
 
 def w29 (avail : Nat → Nat → Prop) : World where
   State := Nat
@@ -314,12 +314,10 @@ def zeroer : Agent Nat Nat where
   act m _ := (0, m + 1)
 
 theorem c29 : M (couple (w29 fun _ _ => True) zeroer) :=
-  couple_meets _ _ (fun _ _ _ => Iff.rfl) fun _ _ _ => trivial
+  couple_meets _ _ fun _ _ => trivial
 
-theorem c30 : ¬ M (couple (w29 fun s a => a ≤ s) zeroer) := fun h => by
-  have := ((worldInterface_meets.mp h).2.2.2.1 (1 : Nat) (0 : Nat) (1 : Nat)).mp (Nat.le_refl 1)
-  change 1 ≤ 0 at this
-  exact absurd this (by decide)
+theorem c30 : M (couple (w29 fun s a => a ≤ s) zeroer) :=
+  couple_meets _ _ fun s _ => Nat.zero_le s
 
 def s31 (override : Bool) : System where
   State := Bool
@@ -343,8 +341,9 @@ def s31 (override : Bool) : System where
 
 theorem c31 : M (s31 false) := by
   refine worldInterface_meets.mpr ⟨fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl,
-    fun _ _ _ _ _ => trivial, fun _ _ _ => Iff.rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl,
-    fun _ _ _ _ _ => rfl, fun ins t₀ hs => ⟨t₀, Nat.le_refl _, fun s m ht => ?_⟩, ⟨(0 : Nat), rfl⟩⟩
+    fun _ _ _ _ _ => trivial, fun _ _ _ _ _ => ⟨true, trivial⟩, fun _ _ _ _ _ => rfl,
+    fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl,
+    fun ins t₀ hs => ⟨t₀, Nat.le_refl _, fun s m ht => ?_⟩, ⟨(0 : Nat), rfl⟩⟩
   have hg := ht.2
   rw [hs t₀ (Nat.le_refl _)] at hg
   change ((2 : Nat) != 2) = true at hg
@@ -356,11 +355,9 @@ theorem c32 : ¬ M (s31 true) := fun h => by
   exact Bool.noConfusion this
 
 theorem c33 : M (couple w19 (always ())) :=
-  couple_meets _ _ (fun _ _ _ => Iff.rfl) fun _ _ _ => trivial
+  couple_meets _ _ fun _ _ => trivial
 
-theorem c34 : ¬ M (couple (wStill (fun s a => a = true ∨ s = false) false) (flipper)) := fun h => by
-  have := ((worldInterface_meets.mp h).2.2.2.1 false true false).mp (Or.inr rfl)
-  change false = true ∨ true = false at this
-  exact absurd this (by decide)
+theorem c34 : M (couple (wStill (fun s a => a = true ∨ s = false) false) (flipper)) :=
+  couple_meets _ _ fun _ _ => Or.inl rfl
 
 end AcornVerif.Intent.WorldInterface.Cases

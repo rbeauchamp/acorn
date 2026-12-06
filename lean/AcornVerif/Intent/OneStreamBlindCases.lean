@@ -9,6 +9,7 @@ namespace AcornVerif.Intent.OneStream.Cases
 open LeanIntent WorldInterface AcornVerif.Intent.OneStream
 
 theorem meets_of (w : Learner)
+    (honce : ∀ m o, learnCount (w.updates m o) ≤ 1)
     (hlearn : ∀ m o d, Update.learn d ∈ w.updates m o → d = .stream 0)
     (hcost : ∃ B, ∀ m o, w.work m o ≤ B ∧ (w.updates m o).length ≤ B)
     (hfin : ∃ L : List w.Memory, ∀ m, m ∈ L)
@@ -18,7 +19,7 @@ theorem meets_of (w : Learner)
     (hback : ∀ m, w.resume m = m) : oneStream.Meets w := by
   obtain ⟨B, hB⟩ := hcost
   obtain ⟨L, hL⟩ := hfin
-  refine oneStream_meets.mpr ⟨fun _ _ _ _ _ d hd => hlearn _ _ d hd,
+  refine oneStream_meets.mpr ⟨fun _ _ _ _ _ => ⟨honce _ _, fun d hd => hlearn _ _ d hd⟩,
     ⟨B, fun _ _ _ _ _ => hB _ _⟩, ⟨L, fun _ _ _ m _ => hL m⟩, ?_, ?_,
     fun _ _ _ _ _ => hreset _ _, fun _ _ _ _ _ => hkept _ _ _ _, fun _ _ _ m _ => hback m⟩
   · rcases hevery with h | h
@@ -71,20 +72,17 @@ def copies : Agent Bool Unit where
 def case1 : Learner := learner one setsBit (fun _ _ => [.learn (.stream 0)]) (fun _ _ => 32) id
 
 theorem c1 : oneStream.Meets case1 :=
-  learner_meets _ _ _ _ _ (fun _ _ _ h => learn_only h rfl) ⟨32, fun _ _ => ⟨Nat.le_refl _, by decide⟩⟩
+  learner_meets _ _ _ _ _ (fun _ _ => by decide) (fun _ _ _ h => learn_only h rfl)
+    ⟨32, fun _ _ => ⟨Nat.le_refl _, by decide⟩⟩
     bool_finite (.inl fun _ _ => ⟨_, .head _⟩) (.inr fun _ _ h => nomatch List.mem_singleton.mp h)
     (fun _ _ h => nomatch List.mem_singleton.mp h) fun _ => rfl
 
 def case2 : Learner :=
   learner one setsBit (fun _ _ => [.learn (.stream 0), .learn (.stream 0)]) (fun _ _ => 32) id
 
-theorem c2 : oneStream.Meets case2 :=
-  learner_meets _ _ _ _ _
-    (fun _ _ _ h => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false, or_self] at h
-      exact Update.learn.inj h)
-    ⟨32, fun _ _ => ⟨Nat.le_refl _, by decide⟩⟩ bool_finite (.inl fun _ _ => ⟨_, .head _⟩)
-    (.inr fun _ _ h => by simp at h) (fun _ _ h => by simp at h) fun _ => rfl
+theorem c2 : ¬ oneStream.Meets case2 := fun h => by
+  have hCount := ((oneStream_meets.mp h).1 (fun _ => false) 0 () false ⟨.start, rfl⟩).1
+  exact absurd hCount (by decide)
 
 def case3 : Learner :=
   learner one setsBit
@@ -92,7 +90,7 @@ def case3 : Learner :=
     (fun _ _ => 32) id
 
 theorem c3 : ¬ oneStream.Meets case3 := fun h =>
-  absurd ((oneStream_meets.mp h).1 (fun _ => false) 1 () true ⟨.next .start rfl, rfl⟩ _
+  absurd (((oneStream_meets.mp h).1 (fun _ => false) 1 () true ⟨.next .start rfl, rfl⟩).2 _
     (.tail _ (.head _))) (by decide)
 
 def tracer : Agent Bool Unit where
@@ -121,7 +119,7 @@ def case4 : Learner :=
   learner one tracer (fun _ _ => [.other, .learn (.stream 0), .plan, .plan]) (fun _ _ => 32) id
 
 theorem c4 : oneStream.Meets case4 :=
-  learner_meets _ _ _ _ _
+  learner_meets _ _ _ _ _ (fun _ _ => by decide)
     (fun _ _ _ h => by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at h
       rcases h with h | h | h | h <;> first | exact Update.learn.inj h | exact nomatch h)
@@ -132,7 +130,7 @@ theorem c4 : oneStream.Meets case4 :=
 def case5 : Learner := learner one setsBit (fun _ _ => [.learn .other]) (fun _ _ => 32) id
 
 theorem c5 : ¬ oneStream.Meets case5 := fun h =>
-  absurd ((oneStream_meets.mp h).1 (fun _ => false) 0 () false ⟨.start, rfl⟩ _ (.head _))
+  absurd (((oneStream_meets.mp h).1 (fun _ => false) 0 () false ⟨.start, rfl⟩).2 _ (.head _))
     (by decide)
 
 def oneZero : World := { one with observe := fun _ => false }
@@ -142,7 +140,8 @@ def case6 : Learner :=
     given := fun _ _ _ => (true, 7) }
 
 theorem c6 : oneStream.Meets case6 :=
-  meets_of _ (fun _ _ _ h => learn_only h rfl) ⟨32, fun _ _ => ⟨Nat.le_refl _, (by decide : 1 ≤ 32)⟩⟩
+  meets_of _ (fun _ _ => Nat.le_refl _) (fun _ _ _ h => learn_only h rfl)
+    ⟨32, fun _ _ => ⟨Nat.le_refl _, (by decide : 1 ≤ 32)⟩⟩
     bool_finite (.inl fun _ _ => ⟨_, .head _⟩) (.inr fun _ _ h => nomatch List.mem_singleton.mp h)
     (fun _ _ h => nomatch List.mem_singleton.mp h) (fun _ _ _ _ => rfl) fun _ => rfl
 
@@ -155,7 +154,8 @@ theorem c7 : ¬ oneStream.Meets case7 := fun h =>
 def case8 : Learner := learner flip copies (fun _ _ => [.learn (.stream 0)]) (fun _ _ => 32) id
 
 theorem c8 : oneStream.Meets case8 :=
-  learner_meets _ _ _ _ _ (fun _ _ _ h => learn_only h rfl) ⟨32, fun _ _ => ⟨Nat.le_refl _, by decide⟩⟩
+  learner_meets _ _ _ _ _ (fun _ _ => by decide) (fun _ _ _ h => learn_only h rfl)
+    ⟨32, fun _ _ => ⟨Nat.le_refl _, by decide⟩⟩
     bool_finite (.inl fun _ _ => ⟨_, .head _⟩) (.inr fun _ _ h => nomatch List.mem_singleton.mp h)
     (fun _ _ h => nomatch List.mem_singleton.mp h) fun _ => rfl
 
@@ -184,7 +184,8 @@ def case10 : Learner :=
   learner attemptWorld attempter (fun _ _ => [.learn (.stream 0)]) (fun _ _ => 32) id
 
 theorem c10 : oneStream.Meets case10 :=
-  learner_meets _ _ _ _ _ (fun _ _ _ h => learn_only h rfl) ⟨32, fun _ _ => ⟨Nat.le_refl _, by decide⟩⟩
+  learner_meets _ _ _ _ _ (fun _ _ => by decide) (fun _ _ _ h => learn_only h rfl)
+    ⟨32, fun _ _ => ⟨Nat.le_refl _, by decide⟩⟩
     bool_finite (.inl fun _ _ => ⟨_, .head _⟩) (.inr fun _ _ h => nomatch List.mem_singleton.mp h)
     (fun _ _ h => nomatch List.mem_singleton.mp h) fun _ => rfl
 
@@ -204,7 +205,8 @@ theorem c12 : ¬ oneStream.Meets case12 := fun h =>
 def case13 : Learner := { case1 with goesOn := fun _ _ _ => true }
 
 theorem c13 : oneStream.Meets case13 :=
-  meets_of _ (fun _ _ _ h => learn_only h rfl) ⟨32, fun _ _ => ⟨Nat.le_refl _, (by decide : 1 ≤ 32)⟩⟩
+  meets_of _ (fun _ _ => Nat.le_refl _) (fun _ _ _ h => learn_only h rfl)
+    ⟨32, fun _ _ => ⟨Nat.le_refl _, (by decide : 1 ≤ 32)⟩⟩
     bool_finite (.inl fun _ _ => ⟨_, .head _⟩) (.inr fun _ _ h => nomatch List.mem_singleton.mp h)
     (fun _ _ h => nomatch List.mem_singleton.mp h) (fun _ _ _ _ => rfl) fun _ => rfl
 
@@ -256,7 +258,7 @@ def case16 : Learner :=
   learner one phased (fun _ _ => [.other, .learn (.stream 0)]) (fun _ _ => 32) id
 
 theorem c16 : oneStream.Meets case16 :=
-  learner_meets _ _ _ _ _
+  learner_meets _ _ _ _ _ (fun _ _ => by decide)
     (fun _ _ _ h => by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at h
       rcases h with h | h <;> first | exact Update.learn.inj h | exact nomatch h)
@@ -278,7 +280,8 @@ def empty : Agent Bool Unit := always ()
 def case18 : Learner := learner one empty (fun _ _ => []) (fun _ _ => 32) id
 
 theorem c18 : oneStream.Meets case18 :=
-  learner_meets _ _ _ _ _ (fun _ _ _ h => nomatch h) ⟨32, fun _ _ => ⟨Nat.le_refl _, Nat.zero_le _⟩⟩
+  learner_meets _ _ _ _ _ (fun _ _ => Nat.zero_le _) (fun _ _ _ h => nomatch h)
+    ⟨32, fun _ _ => ⟨Nat.le_refl _, Nat.zero_le _⟩⟩
     ⟨[()], fun _ => .head _⟩ (.inr fun _ _ _ h => nomatch h) (.inr fun _ _ h => nomatch h)
     (fun _ _ h => nomatch h) fun _ => rfl
 
@@ -305,7 +308,7 @@ def case19 : Learner :=
   learner unary nonempty (fun _ _ => [.learn (.stream 0)]) (fun _ (o : Nat × Rat) => 32 + min o.1 16) id
 
 theorem c19 : oneStream.Meets case19 :=
-  learner_meets _ _ _ _ _ (fun _ _ _ h => learn_only h rfl)
+  learner_meets _ _ _ _ _ (fun _ _ => by decide) (fun _ _ _ h => learn_only h rfl)
     ⟨48, fun _ _ => ⟨Nat.add_le_add_left (Nat.min_le_right _ _) 32, by decide⟩⟩ bool_finite
     (.inl fun _ _ => ⟨_, .head _⟩) (.inr fun _ _ h => nomatch List.mem_singleton.mp h)
     (fun _ _ h => nomatch List.mem_singleton.mp h) fun _ => rfl
@@ -323,13 +326,14 @@ def case21 : Learner :=
   learner one setsBit (fun _ _ => [.learn (.stream 0)]) (fun _ _ => 10 ^ 100) id
 
 theorem c21 : oneStream.Meets case21 :=
-  learner_meets _ _ _ _ _ (fun _ _ _ h => learn_only h rfl)
+  learner_meets _ _ _ _ _ (fun _ _ => by decide) (fun _ _ _ h => learn_only h rfl)
     ⟨10 ^ 100, fun _ _ => ⟨Nat.le_refl _, (by decide : 1 ≤ 10 ^ 100)⟩⟩ bool_finite
     (.inl fun _ _ => ⟨_, .head _⟩) (.inr fun _ _ h => nomatch List.mem_singleton.mp h)
     (fun _ _ h => nomatch List.mem_singleton.mp h) fun _ => rfl
 
 theorem meets_of_reach (w : Learner) (R : w.Memory → Prop)
     (hreach : ∀ ins t s m, w.Reaches ins t s m → R m) (hfin : ∃ L : List w.Memory, ∀ m, R m → m ∈ L)
+    (honce : ∀ m o, R m → learnCount (w.updates m o) ≤ 1)
     (hlearn : ∀ m o d, R m → Update.learn d ∈ w.updates m o → d = .stream 0)
     (hcost : ∃ B, ∀ m o, R m → w.work m o ≤ B ∧ (w.updates m o).length ≤ B)
     (hevery : ∀ m o, R m → ∃ d, Update.learn d ∈ w.updates m o)
@@ -338,7 +342,8 @@ theorem meets_of_reach (w : Learner) (R : w.Memory → Prop)
     (hback : ∀ m, w.resume m = m) : oneStream.Meets w := by
   obtain ⟨B, hB⟩ := hcost
   obtain ⟨L, hL⟩ := hfin
-  exact oneStream_meets.mpr ⟨fun ins t s m h d hd => hlearn _ _ d (hreach _ _ _ _ h.1) hd,
+  exact oneStream_meets.mpr
+    ⟨fun ins t s m h => ⟨honce _ _ (hreach _ _ _ _ h.1), fun d hd => hlearn _ _ d (hreach _ _ _ _ h.1) hd⟩,
     ⟨B, fun ins t s m h => hB _ _ (hreach _ _ _ _ h.1)⟩,
     ⟨L, fun ins t s m h => hL m (hreach _ _ _ _ h)⟩,
     fun _ ins t s m h => hevery _ _ (hreach _ _ _ _ h.1),
@@ -373,6 +378,7 @@ theorem c22 : oneStream.Meets case22 :=
       | 1, _ => exact .tail _ (.head _)
       | 2, _ => exact .tail _ (.tail _ (.head _))
       | _ + 3, h => exact absurd h (by omega)⟩
+    (fun _ _ _ => Nat.le_refl _)
     (fun _ _ _ _ h => learn_only h rfl) ⟨32, fun _ _ _ => ⟨Nat.le_refl _, (by decide : 1 ≤ 32)⟩⟩
     (fun _ _ _ => ⟨_, .head _⟩) (fun _ _ _ h => nomatch List.mem_singleton.mp h)
     (fun _ _ _ h => nomatch List.mem_singleton.mp h) (fun _ _ _ _ => rfl) fun _ => rfl
@@ -421,6 +427,10 @@ theorem c24 : oneStream.Meets case24 := by
       | 0, _ => exact .head _
       | 1, _ => exact .tail _ (.head _)
       | _ + 2, h => exact absurd h (by omega)⟩
+    (fun m o hm => by
+      change learnCount (resetAtTwo m o) ≤ 1
+      rw [hups m hm o]
+      decide)
     (fun m o d hm h => ?_) ⟨32, fun m o hm => ⟨Nat.le_refl _, ?_⟩⟩ (fun m o hm => ?_)
     (fun m o hm h => ?_) (fun m o hm h => ?_) (fun _ _ _ _ => rfl) fun _ => rfl
   · change Update.learn d ∈ resetAtTwo m o at h
@@ -476,7 +486,8 @@ def threeInputs (keeping : Unit → Bool → Fin 3 → Bool → Bool) : Learner 
 def case26 : Learner := threeInputs fun _ _ _ m => m
 
 theorem c26 : oneStream.Meets case26 :=
-  meets_of _ (fun _ _ _ h => learn_only h rfl) ⟨32, fun _ _ => ⟨Nat.le_refl _, (by decide : 1 ≤ 32)⟩⟩
+  meets_of _ (fun _ _ => Nat.le_refl _) (fun _ _ _ h => learn_only h rfl)
+    ⟨32, fun _ _ => ⟨Nat.le_refl _, (by decide : 1 ≤ 32)⟩⟩
     bool_finite (.inl fun _ _ => ⟨_, .head _⟩) (.inr fun _ _ h => nomatch List.mem_singleton.mp h)
     (fun _ _ h => nomatch List.mem_singleton.mp h) (fun _ _ _ _ => rfl) fun _ => rfl
 
@@ -498,7 +509,8 @@ def capped : World where
 def case28 : Learner := learner capped setsBit (fun _ _ => [.learn (.stream 0)]) (fun _ _ => 32) id
 
 theorem c28 : oneStream.Meets case28 :=
-  learner_meets _ _ _ _ _ (fun _ _ _ h => learn_only h rfl) ⟨32, fun _ _ => ⟨Nat.le_refl _, by decide⟩⟩
+  learner_meets _ _ _ _ _ (fun _ _ => by decide) (fun _ _ _ h => learn_only h rfl)
+    ⟨32, fun _ _ => ⟨Nat.le_refl _, by decide⟩⟩
     bool_finite (.inl fun _ _ => ⟨_, .head _⟩) (.inr fun _ _ h => nomatch List.mem_singleton.mp h)
     (fun _ _ h => nomatch List.mem_singleton.mp h) fun _ => rfl
 
@@ -548,7 +560,8 @@ def case30 : Learner :=
     applied := fun _ _ _ _ => true, moved := fun _ _ _ _ => true }
 
 theorem c30 : oneStream.Meets case30 :=
-  meets_of _ (fun _ _ _ h => learn_only h rfl) ⟨32, fun _ _ => ⟨Nat.le_refl _, (by decide : 1 ≤ 32)⟩⟩
+  meets_of _ (fun _ _ => Nat.le_refl _) (fun _ _ _ h => learn_only h rfl)
+    ⟨32, fun _ _ => ⟨Nat.le_refl _, (by decide : 1 ≤ 32)⟩⟩
     bool_finite (.inl fun _ _ => ⟨_, .head _⟩) (.inr fun _ _ h => nomatch List.mem_singleton.mp h)
     (fun _ _ h => nomatch List.mem_singleton.mp h) (fun _ _ _ _ => rfl) fun _ => rfl
 

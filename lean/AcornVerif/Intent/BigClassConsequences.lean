@@ -16,6 +16,20 @@ theorem reads_class (w : Trial) (A : Agent w.Obs w.Act) (f : List Rat → Rat)
   rw [bigClass_meets, bigClass_meets]
   exact Iff.rfl
 
+theorem reads_class_withShare (denom : Nat) (w : Trial) (A : Agent w.Obs w.Act)
+    (f : List Rat → Rat) (horizon lapses : Nat) :
+    (bigClassWithShare denom).Meets
+        { w with agent := A, total := f, horizon := horizon, lapses := lapses } ↔
+      (bigClassWithShare denom).Meets w := by
+  rw [bigClassWithShare_meets, bigClassWithShare_meets]
+  exact Iff.rfl
+
+theorem reads_class10 (w : Trial) (A : Agent w.Obs w.Act) (f : List Rat → Rat)
+    (horizon lapses : Nat) :
+    bigClass10.Meets { w with agent := A, total := f, horizon := horizon, lapses := lapses } ↔
+      bigClass10.Meets w :=
+  reads_class_withShare 10 w A f horizon lapses
+
 def noFrozenAgentSolvesAll : Consequence Trial :=
   ⟨"no agent that keeps nothing of its experience solves every counted member on an attempt",
     .entailment, fun w =>
@@ -280,5 +294,175 @@ theorem firstAttemptAtMostTenth_holds :
     exact (solves_first_iff w (script R A) i).mpr ⟨t', Nat.lt_of_le_of_lt ht' ht, hg'⟩
   exact Nat.le_trans (Nat.mul_le_mul_left 10 (Nat.le_trans hLe
     (hfrozen (script R A) (script_keepsNothing R A) 0))) hMul
+
+theorem noFrozenAgentSolvesAll_holds10 : noFrozenAgentSolvesAll.HoldsOf bigClass10 :=
+  fun w hw => noFrozenAgentSolvesAll_holds w (bigClassWithShare_implies_bigClass hw)
+
+theorem hasCountedMember_holds10 : hasCountedMember.HoldsOf bigClass10 :=
+  fun w hw => hasCountedMember_holds w (bigClassWithShare_implies_bigClass hw)
+
+theorem rulesOutUnreachableGoals_holds10 : rulesOutUnreachableGoals.HoldsOf bigClass10 :=
+  fun w hw => rulesOutUnreachableGoals_holds w (bigClassWithShare_implies_bigClass hw)
+
+theorem rulesOutShownGoals_holds10 : rulesOutShownGoals.HoldsOf bigClass10 :=
+  fun w hw => rulesOutShownGoals_holds w (bigClassWithShare_implies_bigClass hw)
+
+theorem rulesOutOneAnswer_holds10 : rulesOutOneAnswer.HoldsOf bigClass10 :=
+  fun w hw => rulesOutOneAnswer_holds w (bigClassWithShare_implies_bigClass hw)
+
+theorem rulesOutHiddenSuccess_holds10 : rulesOutHiddenSuccess.HoldsOf bigClass10 :=
+  fun w hw => rulesOutHiddenSuccess_holds w (bigClassWithShare_implies_bigClass hw)
+
+theorem rulesOutNoRecurrence_holds10 : rulesOutNoRecurrence.HoldsOf bigClass10 :=
+  fun w hw => rulesOutNoRecurrence_holds w (bigClassWithShare_implies_bigClass hw)
+
+def rulesOutTwoDoors : Consequence Trial :=
+  ⟨"the trial base, a two-door class where an experience-free agent solves half the counted \
+    members, is ruled out", .entailment, fun w => w ≠ Postcondition.base⟩
+
+theorem rulesOutTwoDoors_holds10 : rulesOutTwoDoors.HoldsOf bigClass10 := by
+  intro _ hw he
+  subst he
+  exact doors_fails_bigClass10 List.sum 1 finder hw
+
+theorem agentMayKeepNothing_holds10 : agentMayKeepNothing.HoldsOf bigClass10 :=
+  ⟨tenDoors List.sum 1, tenDoors_meets_bigClass10 List.sum 1, always_keepsNothing tenZero⟩
+
+def bigClass10Explained : Explanation bigClass10 where
+  shape :=
+    { requires := "Nothing of its own: the subject is one Trial bundling a world class, its \
+        counted member list, attempt length, reward aggregator, horizon, lapse allowance, and \
+        agent, declared a plain value."
+      rulesOut := "Nothing of its own."
+      allows := "Any Trial value that meets all five properties."
+      freedom := "Two trials meeting the record may differ in everything the properties leave \
+        open: the observation, action, and index types, the members, counted list, attempt \
+        length, reward aggregator, horizon, lapse allowance, and agent." }
+  dom := []
+  props := [
+    { requires := "For every agent, every member of the class, and every attempt number, there is \
+        a sequence of fewer than attempt-length actions that reaches a goal state of that member \
+        from the state that attempt starts in."
+      rulesOut := "A class containing any member whose goal cannot be reached within one attempt \
+        from an attempt start state."
+      allows := "Any reachable goal structure, whether deterministic search or multi-step \
+        trajectories within the attempt length."
+      freedom := "Which action sequence reaches each goal and how many steps under the attempt \
+        length it takes." },
+    { requires := "There is one reference world over the class's observation and action types such \
+        that, for every agent, member, and time up to which that member's goal has not yet been \
+        met, the member gives the agent the exact same observation and reward as that reference \
+        world."
+      rulesOut := "A class whose members leak which member the agent is in before the goal is \
+        first met."
+      allows := "Any shared pre-goal observation and reward dynamics, and arbitrary divergence \
+        between members once a goal has been met."
+      freedom := "What the shared reference world shows and what happens after a member's goal is \
+        reached." },
+    { requires := "The denominator is at least two, the counted member list is nonempty, and there \
+        is an integer bound k with 10 * k at most the counted member count such that on every \
+        attempt every agent that keeps nothing of its experience solves at most k counted \
+        members."
+      rulesOut := "Empty counted lists and classes where an experience-free agent can solve more \
+        than a tenth (10%) of the counted members on some attempt, including two-door (50%) and \
+        cued-door classes."
+      allows := "Any concealed class with at least ten counted members where no experience-free \
+        agent solves more than one-tenth of them on any attempt."
+      freedom := "How small the share is below 10% and how many counted members the class holds." },
+    { requires := "There is one fixed boolean reading of observation-and-reward pairs that equals \
+        every member's goal predicate at every step of every agent's run."
+      rulesOut := "A class whose members hide whether their goal was met behind identical \
+        observation and reward pairs."
+      allows := "Reading goal satisfaction from the observation, from the reward, or from both \
+        together."
+      freedom := "Which observation-and-reward pairs encode goal satisfaction." },
+    { requires := "For every agent, every member, and every attempt number, the attempt begins in \
+        that member's start state."
+      rulesOut := "A class whose members fail to return to their start state at attempt \
+        boundaries."
+      allows := "Any internal dynamics during an attempt as long as every attempt boundary \
+        returns to the member's start state while the agent's memory carries across."
+      freedom := "How the world transitions within each attempt." }]
+  vocab := [
+    { requires := "The agent's next memory never depends on the observation or reward it receives."
+      rulesOut := "Any agent whose memory update reads its observation or reward."
+      allows := "Stateless or clocked open-loop agents whose actions may still read the current \
+        percept."
+      freedom := "None of its own: it is a definition the properties are written in." },
+    { requires := "At the given time of the agent's run in the given member, that member's goal \
+        predicate returns true."
+      rulesOut := "Steps where the member's goal predicate is false."
+      allows := "Any step where the member's goal predicate is true."
+      freedom := "None of its own: it is a definition the properties are written in." }]
+  restatement := .confirmed (.of "owner")
+  consequences := [
+    ⟨noFrozenSolvesMoreThanTenth, noFrozenSolvesMoreThanTenth_holds,
+      { requires := "On every attempt, every agent that keeps nothing of its experience solves at \
+          most a tenth of the counted members (10 * solvedCount ≤ counted.length)."
+        rulesOut := "Any experience-free agent solving more than 10% of the counted members."
+        allows := "Nothing more."
+        freedom := "How far below 10% the experience-free solved count falls." }, .derived⟩,
+    ⟨firstAttemptAtMostTenth, firstAttemptAtMostTenth_holds,
+      { requires := "On its first attempt, every agent—even a learning agent—solves at most a \
+          tenth of the counted members, because concealment forces first-attempt runs before a \
+          goal hit to follow the reference-world script."
+        rulesOut := "Any class where a learning agent can solve more than 10% of the counted \
+          members on attempt zero before seeing any goal."
+        allows := "Nothing more."
+        freedom := "How well a learning agent performs on later attempts after learning." },
+      .derived⟩,
+    ⟨noFrozenAgentSolvesAll, noFrozenAgentSolvesAll_holds10,
+      { requires := "On every attempt, no experience-free agent solves every counted member."
+        rulesOut := "Classes solvable in one attempt by a fixed or experience-free policy."
+        allows := "Nothing more."
+        freedom := "Nothing of its own." }, .derived⟩,
+    ⟨hasCountedMember, hasCountedMember_holds10,
+      { requires := "The counted member list is nonempty."
+        rulesOut := "Vacuous empty counted lists."
+        allows := "Any nonempty counted list meeting the 10% small-share bound."
+        freedom := "How many counted members the class has." }, .derived⟩,
+    ⟨rulesOutUnreachableGoals, rulesOutUnreachableGoals_holds10,
+      { requires := "The trial unreachable, whose members' goals no state satisfies, does not \
+          meet the record."
+        rulesOut := "That trial; tenDoors meets the record (tenDoors_meets_bigClass10)."
+        allows := "Nothing more."
+        freedom := "Everything except being that trial." }, .derived⟩,
+    ⟨rulesOutShownGoals, rulesOutShownGoals_holds10,
+      { requires := "The trial revealing, whose members show their secret door at start before it \
+          is tried, does not meet the record."
+        rulesOut := "That trial; tenDoors meets the record (tenDoors_meets_bigClass10)."
+        allows := "Nothing more."
+        freedom := "Everything except being that trial." }, .derived⟩,
+    ⟨rulesOutOneAnswer, rulesOutOneAnswer_holds10,
+      { requires := "The trial sameDoor, whose members are all solved by one door choice, does \
+          not meet the record."
+        rulesOut := "That trial; tenDoors meets the record (tenDoors_meets_bigClass10)."
+        allows := "Nothing more."
+        freedom := "Everything except being that trial." }, .derived⟩,
+    ⟨rulesOutHiddenSuccess, rulesOutHiddenSuccess_holds10,
+      { requires := "The trial hidden, whose members emit identical observation and reward whether \
+          or not their goal is met, does not meet the record."
+        rulesOut := "That trial; tenDoors meets the record (tenDoors_meets_bigClass10)."
+        allows := "Nothing more."
+        freedom := "Everything except being that trial." }, .derived⟩,
+    ⟨rulesOutNoRecurrence, rulesOutNoRecurrence_holds10,
+      { requires := "The trial stuck, whose members never return to their start state, does not \
+          meet the record."
+        rulesOut := "That trial; tenDoors meets the record (tenDoors_meets_bigClass10)."
+        allows := "Nothing more."
+        freedom := "Everything except being that trial." }, .derived⟩,
+    ⟨rulesOutTwoDoors, rulesOutTwoDoors_holds10,
+      { requires := "The two-door trial base, where an experience-free agent solves 1 of 2 (50%) \
+          counted members, does not meet bigClass10."
+        rulesOut := "That two-door class; tenDoors at 1 of 10 (10%) meets the record \
+          (tenDoors_meets_bigClass10)."
+        allows := "Nothing more."
+        freedom := "Everything except being that trial." }, .derived⟩,
+    ⟨agentMayKeepNothing, agentMayKeepNothing_holds10,
+      { requires := "Nothing more: some trial meeting bigClass10 has an experience-free agent \
+          (tenDoors_meets_bigClass10)."
+        rulesOut := "Nothing."
+        allows := "Separating world-class preconditions from agent postconditions."
+        freedom := "Which agent is bundled into the Trial." }, .derived⟩]
 
 end AcornVerif.Intent.BigClass

@@ -1,7 +1,6 @@
 module
 
 public import AcornVerif.Intent.Postcondition
-import Mathlib.Algebra.Order.Field.Rat
 import Mathlib.Tactic.NormNum
 
 @[expose] public section
@@ -226,11 +225,11 @@ def lapsesLeaveRoom : Clause StreamTrial :=
     w.lapses + 1 < w.horizon⟩
 
 def rewardMatchesGoal : Clause StreamTrial :=
-  ⟨"positive reward earned by the agent on a counted member before the horizon occurs only at \
-    goal states", fun w =>
+  ⟨"on every counted member before the horizon, the agent earns positive reward at a step if and \
+    only if that state satisfies the member's goal", fun w =>
     ∀ i ∈ w.counted, ∀ t, t < w.horizonSteps →
-      0 < (w.member i).reward (w.stateAt w.agent i t) →
-        (w.member i).goal (w.stateAt w.agent i t) = true⟩
+      (0 < (w.member i).reward (w.stateAt w.agent i t) ↔
+        (w.member i).goal (w.stateAt w.agent i t) = true)⟩
 
 def learnerSolvesInTime : Clause StreamTrial :=
   ⟨"the agent solves at least one counted member on an attempt that leaves more later attempts \
@@ -796,13 +795,19 @@ theorem twoPhaseTrial_meets {pay : Rat} (hpos : 0 < pay) (mode : ComparisonMode)
         1, show 1 + 0 + 1 < 4 by decide,
         streamLearner_solves_one mode streamLearner (false, false)⟩,
       streamLearner_withinBound, ?_, ?_, ?_, ?_, ?_⟩
-  · intro p _ t _ hrew
-    change (twoPhaseDoor pay p.1 p.2).goal
-      ((twoPhaseDoor pay p.1 p.2).run streamLearner t).1 = true
+  · intro p _ t _
     change 0 < (twoPhaseDoor pay p.1 p.2).reward
-      ((twoPhaseDoor pay p.1 p.2).run streamLearner t).1 at hrew
-    generalize ((twoPhaseDoor pay p.1 p.2).run streamLearner t).1 = s at hrew ⊢
-    cases s <;> first | rfl | exact False.elim (Rat.lt_irrefl hrew)
+        ((twoPhaseDoor pay p.1 p.2).run streamLearner t).1 ↔
+      (twoPhaseDoor pay p.1 p.2).goal
+        ((twoPhaseDoor pay p.1 p.2).run streamLearner t).1 = true
+    generalize ((twoPhaseDoor pay p.1 p.2).run streamLearner t).1 = s
+    cases s with
+    | hit0 => exact ⟨fun _ => rfl, fun _ => hpos⟩
+    | hit1 => exact ⟨fun _ => rfl, fun _ => hpos⟩
+    | ask0 => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
+    | miss0 => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
+    | ask1 => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
+    | miss1 => exact ⟨fun h => False.elim (Rat.lt_irrefl h), fun h => Bool.noConfusion h⟩
   · intro B hB
     have hLe := twoPhase_freezes_bound hpos mode streamLearner B
       (keepsNothing_freezesOnTrial _ hB 2)
@@ -930,8 +935,8 @@ theorem streamPostcondition_o3 : O3 streamPostcondition := by
         ((twoPhaseDoor 1 false false).run streamLearner 1).1 := by
       rw [twoPhaseDoor_reward_one]
       decide
-    have hg := h (false, false) (show (false, false) ∈ twoPhaseCounted by decide)
-      1 (show 1 < 2 * 4 by decide) hPos
+    have hg := (h (false, false) (show (false, false) ∈ twoPhaseCounted by decide)
+      1 (show 1 < 2 * 4 by decide)).mp hPos
     have hf : false = true := hg
     exact Bool.noConfusion hf
   · refine ⟨streamNoGoal, fun ⟨i, _, n, _, hs⟩ => ?_⟩

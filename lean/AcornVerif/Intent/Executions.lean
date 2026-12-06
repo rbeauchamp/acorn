@@ -20,6 +20,12 @@ def acornCoreRunsWorldInterface : Runs worldInterfaceDeliverable where
 def acornCoreRunsOneStream : Runs oneStreamDeliverable where
   executable := `«acorn-core»
 
+def acornCoreRunsBigClass10 : Runs bigClass10Deliverable where
+  executable := `«acorn-core»
+
+def acornCoreRunsStreamPostcondition : Runs streamPostconditionDeliverable where
+  executable := `«acorn-core»
+
 def wireAgentRunsFrame2 : Runs frame2Deliverable where
   executable := `«wire-agent»
 

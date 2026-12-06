@@ -143,7 +143,8 @@ theorem resumedMeets_holds : resumedMeets.HoldsOf oneStream := by
     fun ⟨ins', k, s', m', hk, hd⟩ ins'' k' s'' m'' hk' => ?_,
     fun ins' k s' m' hk => ?_, fun ins' k s' m' hk => ?_,
     fun ins' k s' m' hk => h8 _ _ _ _ (resumed_stops h hback hk)⟩
-  · exact of_splice (fun e => ∀ d, Update.learn d ∈ w.stepUpdates s' m' e → d = .stream 0)
+  · exact of_splice (fun e => learnCount (w.stepUpdates s' m' e) ≤ 1 ∧
+        ∀ d, Update.learn d ∈ w.stepUpdates s' m' e → d = .stream 0)
       (h1 (splice ins t ins') (t + k) s' m' (resumed_takes h hback hk))
   · exact of_splice (fun e => w.stepWork s' m' e ≤ B ∧ (w.stepUpdates s' m' e).length ≤ B)
       (hB (splice ins t ins') (t + k) s' m' (resumed_takes h hback hk))
@@ -161,18 +162,21 @@ theorem resumedMeets_holds : resumedMeets.HoldsOf oneStream := by
       (h7 (splice ins t ins') (t + k) s' m' (resumed_takes h hback hk))
 
 def learnsEachOnArrival : Consequence Learner :=
-  ⟨"an agent that learns on some step learns, on every step, from the experience that step was \
-    given and from nothing else", .entailment, fun w =>
+  ⟨"an agent that learns on some step learns, on every step, exactly once from the experience that \
+    step was given and from nothing else", .entailment, fun w =>
     (∃ ins t s m d, w.Takes ins t s m ∧ Update.learn d ∈ w.stepUpdates s m (ins t)) →
       ∀ ins t s m, w.Takes ins t s m →
-        Update.learn (.stream 0) ∈ w.stepUpdates s m (ins t) ∧
+        learnCount (w.stepUpdates s m (ins t)) = 1 ∧
+          Update.learn (.stream 0) ∈ w.stepUpdates s m (ins t) ∧
           ∀ d, Update.learn d ∈ w.stepUpdates s m (ins t) → d = .stream 0⟩
 
 theorem learnsEachOnArrival_holds : learnsEachOnArrival.HoldsOf oneStream := by
   intro w hw hsome ins t s m h
   obtain ⟨h1, -, -, h4, -⟩ := oneStream_meets.mp hw
+  obtain ⟨hCount, hArr⟩ := h1 ins t s m h
   obtain ⟨d, hd⟩ := h4 hsome ins t s m h
-  exact ⟨h1 ins t s m h d hd ▸ hd, h1 ins t s m h⟩
+  have hPos := learnCount_pos_of_mem hd
+  exact ⟨by omega, hArr d hd ▸ hd, hArr⟩
 
 def boundedBits : Consequence Learner :=
   ⟨"the memories the agent holds fit in a fixed number of bits", .entailment, fun w =>
@@ -214,7 +218,7 @@ def replaysLast : Learner :=
 theorem base_reaches_one : base.Reaches neverStop 1 false false := .next .start rfl
 
 theorem replaysLast_fails : ¬ oneStream.Meets replaysLast := fun h =>
-  absurd ((oneStream_meets.mp h).1 neverStop 1 _ _ ⟨base_reaches_one, rfl⟩ _ (.tail _ (.head _)))
+  absurd (((oneStream_meets.mp h).1 neverStop 1 _ _ ⟨base_reaches_one, rfl⟩).2 _ (.tail _ (.head _)))
     (by decide)
 
 def rulesOutReplay : Consequence Learner :=
@@ -225,7 +229,8 @@ theorem rulesOutReplay_holds : rulesOutReplay.HoldsOf oneStream :=
   fun _ hw he => replaysLast_fails (he ▸ hw)
 
 theorem replaysPrevious_fails : ¬ oneStream.Meets replaysPrevious := fun h =>
-  absurd ((oneStream_meets.mp h).1 neverStop 1 _ _ ⟨base_reaches_one, rfl⟩ _ (.head _)) (by decide)
+  absurd (((oneStream_meets.mp h).1 neverStop 1 _ _ ⟨base_reaches_one, rfl⟩).2 _ (.head _))
+    (by decide)
 
 def rulesOutLateLearning : Consequence Learner :=
   ⟨"the learner replaysPrevious, whose one learning update takes the experience one step back instead \
@@ -238,7 +243,7 @@ def learnsElsewhere : Learner :=
   { base with updates := fun _ _ => [.learn (.stream 0), .learn .other] }
 
 theorem learnsElsewhere_fails : ¬ oneStream.Meets learnsElsewhere := fun h =>
-  absurd ((oneStream_meets.mp h).1 neverStop 0 _ _ (takes_first (w := base.toSystem) rfl) _
+  absurd (((oneStream_meets.mp h).1 neverStop 0 _ _ (takes_first (w := base.toSystem) rfl)).2 _
     (.tail _ (.head _))) (by decide)
 
 def rulesOutOtherStream : Consequence Learner :=
@@ -277,7 +282,8 @@ theorem rulesOutStoringStream_holds : rulesOutStoringStream.HoldsOf oneStream :=
   fun _ hw he => storesStream_fails (he ▸ hw)
 
 theorem noWork_meets : oneStream.Meets (learner clock still (fun _ _ => []) (fun _ _ => 0) id) :=
-  learner_meets _ _ _ _ _ (fun _ _ _ h => nomatch h) ⟨0, fun _ _ => ⟨Nat.le_refl _, Nat.le_refl _⟩⟩
+  learner_meets _ _ _ _ _ (fun _ _ => Nat.zero_le _) (fun _ _ _ h => nomatch h)
+    ⟨0, fun _ _ => ⟨Nat.le_refl _, Nat.le_refl _⟩⟩
     ⟨[()], fun _ => .head _⟩ (.inr fun _ _ _ h => nomatch h) (.inr fun _ _ h => nomatch h)
     (fun _ _ h => nomatch h) fun _ => rfl
 
@@ -303,7 +309,8 @@ theorem plansMore_fails : ¬ oneStream.Meets plansMore := fun h => by
 
 theorem plansOnceEach_meets :
     oneStream.Meets (learner clock still (fun _ _ => [.plan]) (fun _ _ => 0) id) :=
-  learner_meets _ _ _ _ _ (fun _ _ _ h => nomatch List.mem_singleton.mp h)
+  learner_meets _ _ _ _ _ (fun _ _ => by decide)
+    (fun _ _ _ h => nomatch List.mem_singleton.mp h)
     ⟨1, fun _ _ => ⟨Nat.zero_le _, Nat.le_refl _⟩⟩ ⟨[()], fun _ => .head _⟩
     (.inr fun _ _ _ h => nomatch List.mem_singleton.mp h) (.inl fun _ _ => .head _)
     (fun _ _ h => nomatch List.mem_singleton.mp h) fun _ => rfl
@@ -328,7 +335,8 @@ theorem learnsOnce_fails : ¬ oneStream.Meets learnsOnce := fun h => by
 
 theorem learnsAlways_meets :
     oneStream.Meets (learner mirror trained (fun _ _ => [.learn (.stream 0)]) (fun _ _ => 1) id) :=
-  learner_meets _ _ _ _ _ (fun _ _ _ h => Update.learn.inj (List.mem_singleton.mp h))
+  learner_meets _ _ _ _ _ (fun _ _ => by decide)
+    (fun _ _ _ h => Update.learn.inj (List.mem_singleton.mp h))
     ⟨1, fun _ _ => ⟨Nat.le_refl _, Nat.le_refl _⟩⟩ trained_finite
     (.inl fun _ _ => ⟨_, List.mem_singleton_self _⟩)
     (.inr fun _ _ h => nomatch List.mem_singleton.mp h)
@@ -349,7 +357,8 @@ theorem plansOnce_fails : ¬ oneStream.Meets plansOnce := fun h => by
 
 theorem plansAlways_meets :
     oneStream.Meets (learner mirror trained (fun _ _ => [.plan]) (fun _ _ => 1) id) :=
-  learner_meets _ _ _ _ _ (fun _ _ _ h => nomatch List.mem_singleton.mp h)
+  learner_meets _ _ _ _ _ (fun _ _ => by decide)
+    (fun _ _ _ h => nomatch List.mem_singleton.mp h)
     ⟨1, fun _ _ => ⟨Nat.le_refl _, Nat.le_refl _⟩⟩ trained_finite
     (.inr fun _ _ _ h => nomatch List.mem_singleton.mp h) (.inl fun _ _ => .head _)
     (fun _ _ h => nomatch List.mem_singleton.mp h) fun _ => rfl
@@ -383,7 +392,8 @@ theorem resetsAtRestart_fails : ¬ oneStream.Meets resetsAtRestart := fun h =>
 
 theorem attemptsKeeper_meets :
     oneStream.Meets (learner attempts keeper (fun _ _ => [.learn (.stream 0)]) (fun _ _ => 1) id) :=
-  learner_meets _ _ _ _ _ (fun _ _ _ h => Update.learn.inj (List.mem_singleton.mp h))
+  learner_meets _ _ _ _ _ (fun _ _ => by decide)
+    (fun _ _ _ h => Update.learn.inj (List.mem_singleton.mp h))
     ⟨1, fun _ _ => ⟨Nat.le_refl _, Nat.le_refl _⟩⟩ lastSeen_finite
     (.inl fun _ _ => ⟨_, List.mem_singleton_self _⟩)
     (.inr fun _ _ h => nomatch List.mem_singleton.mp h)
@@ -391,7 +401,8 @@ theorem attemptsKeeper_meets :
 
 theorem attemptsLastSeen_meets :
     oneStream.Meets (learner attempts lastSeen (fun _ _ => [.learn (.stream 0)]) (fun _ _ => 1) id) :=
-  learner_meets _ _ _ _ _ (fun _ _ _ h => Update.learn.inj (List.mem_singleton.mp h))
+  learner_meets _ _ _ _ _ (fun _ _ => by decide)
+    (fun _ _ _ h => Update.learn.inj (List.mem_singleton.mp h))
     ⟨1, fun _ _ => ⟨Nat.le_refl _, Nat.le_refl _⟩⟩ lastSeen_finite
     (.inl fun _ _ => ⟨_, List.mem_singleton_self _⟩)
     (.inr fun _ _ h => nomatch List.mem_singleton.mp h)
@@ -441,24 +452,39 @@ def severalAtOnce : Learner :=
   learner mirror lastSeen (fun _ _ => [.learn (.stream 0), .learn (.stream 0), .plan])
     (fun _ _ => 3) id
 
-theorem severalAtOnce_meets : oneStream.Meets severalAtOnce :=
-  learner_meets _ _ _ _ _
+theorem severalAtOnce_fails : ¬ oneStream.Meets severalAtOnce := fun h => by
+  have hCount := ((oneStream_meets.mp h).1 neverStop 0 false false
+    (takes_first (w := severalAtOnce.toSystem) rfl)).1
+  exact absurd hCount (by decide)
+
+def rulesOutDoubleLearning : Consequence Learner :=
+  ⟨"the learner severalAtOnce, which makes two learning updates on the arriving experience in one \
+    step, is ruled out", .entailment, fun w => w ≠ severalAtOnce⟩
+
+theorem rulesOutDoubleLearning_holds : rulesOutDoubleLearning.HoldsOf oneStream :=
+  fun _ hw he => severalAtOnce_fails (he ▸ hw)
+
+def learnsPlansAndTraces : Learner :=
+  learner mirror lastSeen (fun _ _ => [.learn (.stream 0), .plan, .other]) (fun _ _ => 3) id
+
+theorem learnsPlansAndTraces_meets : oneStream.Meets learnsPlansAndTraces :=
+  learner_meets _ _ _ _ _ (fun _ _ => by decide)
     (fun _ _ _ h => by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at h
       rcases h with h | h | h <;> first | exact Update.learn.inj h | exact nomatch h)
     ⟨3, fun _ _ => ⟨Nat.le_refl _, Nat.le_refl _⟩⟩ lastSeen_finite
-    (.inl fun _ _ => ⟨_, .head _⟩) (.inl fun _ _ => .tail _ (.tail _ (.head _)))
+    (.inl fun _ _ => ⟨_, .head _⟩) (.inl fun _ _ => .tail _ (.head _))
     (fun _ _ h => by simp at h) fun _ => rfl
 
-def severalUpdates : Consequence Learner :=
-  ⟨"an agent may make several internal updates in one step, learning more than once from the \
-    experience that step was given and planning", .possibility, fun w =>
+def severalInternalUpdates : Consequence Learner :=
+  ⟨"an agent may make several internal updates in one step, learning once from the arriving \
+    experience while also planning and making other internal updates", .possibility, fun w =>
     ∃ ins t s m, w.Takes ins t s m ∧
-      w.stepUpdates s m (ins t) = [.learn (.stream 0), .learn (.stream 0), .plan]⟩
+      w.stepUpdates s m (ins t) = [.learn (.stream 0), .plan, .other]⟩
 
-theorem severalUpdates_holds : severalUpdates.HoldsOf oneStream :=
-  ⟨severalAtOnce, severalAtOnce_meets, neverStop, 0, false, false,
-    takes_first (w := severalAtOnce.toSystem) rfl, rfl⟩
+theorem severalInternalUpdates_holds : severalInternalUpdates.HoldsOf oneStream :=
+  ⟨learnsPlansAndTraces, learnsPlansAndTraces_meets, neverStop, 0, false, false,
+    takes_first (w := learnsPlansAndTraces.toSystem) rfl, rfl⟩
 
 def lastTwo : Agent Bool Bool where
   Memory := Bool × Bool
@@ -478,7 +504,7 @@ def keepsShortTerm : Learner :=
   learner mirror lastTwo (fun _ _ => [.learn (.stream 0), .other]) (fun _ _ => 2) id
 
 theorem keepsShortTerm_meets : oneStream.Meets keepsShortTerm :=
-  learner_meets _ _ _ _ _
+  learner_meets _ _ _ _ _ (fun _ _ => by decide)
     (fun _ _ _ h => by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at h
       rcases h with h | h <;> first | exact Update.learn.inj h | exact nomatch h)
@@ -495,7 +521,8 @@ def keepsTrace : Consequence Learner :=
     ∃ m o o' o'', (w.act (w.act m o).2 o'').2 ≠ (w.act (w.act m o').2 o'').2⟩
 
 theorem keepsTrace_holds : keepsTrace.HoldsOf oneStream :=
-  ⟨keepsShortTerm, keepsShortTerm_meets, (oneStream_meets.mp keepsShortTerm_meets).1,
+  ⟨keepsShortTerm, keepsShortTerm_meets,
+    fun ins t s m h => ((oneStream_meets.mp keepsShortTerm_meets).1 ins t s m h).2,
     ((false, false) : Bool × Bool), ((true, 0) : Bool × Rat), ((false, 0) : Bool × Rat),
     ((false, 0) : Bool × Rat), show ((false, true) : Bool × Bool) ≠ (false, false) by decide⟩
 
@@ -503,7 +530,7 @@ def learnsAndPlans : Learner :=
   learner mirror lastSeen (fun _ _ => [.learn (.stream 0), .plan]) (fun _ _ => 2) id
 
 theorem learnsAndPlans_meets : oneStream.Meets learnsAndPlans :=
-  learner_meets _ _ _ _ _
+  learner_meets _ _ _ _ _ (fun _ _ => by decide)
     (fun _ _ _ h => by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at h
       rcases h with h | h <;> first | exact Update.learn.inj h | exact nomatch h)
@@ -525,7 +552,8 @@ theorem learnsAndPlansEveryStep_holds : learnsAndPlansEveryStep.HoldsOf oneStrea
 def frozen : Learner := learner mirror (always true) (fun _ _ => []) (fun _ _ => 0) id
 
 theorem frozen_meets : oneStream.Meets frozen :=
-  learner_meets _ _ _ _ _ (fun _ _ _ h => nomatch h) ⟨0, fun _ _ => ⟨Nat.le_refl _, Nat.le_refl _⟩⟩
+  learner_meets _ _ _ _ _ (fun _ _ => Nat.zero_le _) (fun _ _ _ h => nomatch h)
+    ⟨0, fun _ _ => ⟨Nat.le_refl _, Nat.le_refl _⟩⟩
     ⟨[()], fun _ => .head _⟩ (.inr fun _ _ _ h => nomatch h) (.inr fun _ _ h => nomatch h)
     (fun _ _ h => nomatch h) fun _ => rfl
 
@@ -546,7 +574,8 @@ def returnsByItself : Learner :=
   learner attempts parity (fun _ _ => [.other]) (fun _ _ => 1) id
 
 theorem returnsByItself_meets : oneStream.Meets returnsByItself :=
-  learner_meets _ _ _ _ _ (fun _ _ _ h => nomatch List.mem_singleton.mp h)
+  learner_meets _ _ _ _ _ (fun _ _ => by decide)
+    (fun _ _ _ h => nomatch List.mem_singleton.mp h)
     ⟨1, fun _ _ => ⟨Nat.le_refl _, Nat.le_refl _⟩⟩ lastSeen_finite
     (.inr fun _ _ _ h => nomatch List.mem_singleton.mp h)
     (.inr fun _ _ h => nomatch List.mem_singleton.mp h)
@@ -577,7 +606,8 @@ theorem learnsOnReward_fails : ¬ oneStream.Meets learnsOnReward := fun h => by
 
 theorem blinkerLearns_meets :
     oneStream.Meets (learner blinker lastSeen (fun _ _ => [.learn (.stream 0)]) (fun _ _ => 1) id) :=
-  learner_meets _ _ _ _ _ (fun _ _ _ h => Update.learn.inj (List.mem_singleton.mp h))
+  learner_meets _ _ _ _ _ (fun _ _ => by decide)
+    (fun _ _ _ h => Update.learn.inj (List.mem_singleton.mp h))
     ⟨1, fun _ _ => ⟨Nat.le_refl _, Nat.le_refl _⟩⟩ lastSeen_finite
     (.inl fun _ _ => ⟨_, List.mem_singleton_self _⟩)
     (.inr fun _ _ h => nomatch List.mem_singleton.mp h)
@@ -633,16 +663,18 @@ def oneStreamExplained : Explanation oneStream where
   dom := []
   props := [
     { requires := "For every sequence of outside inputs, every time, and every state and memory at \
-        which the run takes a step, every learning update the agent's step makes there takes as its \
-        training datum the experience that step was given."
-      rulesOut := "A learner that, at a step a run takes, learns from an experience an earlier step \
-        was given, replaying it, or from data that is no experience of its own stream."
-      allows := "Several learning updates in one step on the experience that step was given; \
-        planning updates and other updates, which take no training datum; and a memory that keeps \
-        earlier experience, such as an eligibility trace, which no learning update takes as its \
+        which the run takes a step, the agent's step makes at most one learning update, and any \
+        learning update it makes takes as its training datum the experience that step was given."
+      rulesOut := "A learner that, at a step a run takes, makes more than one learning update on \
+        the arriving experience, learns from an experience an earlier step was given (replaying \
+        it), or learns from data that is no experience of its own stream."
+      allows := "Zero or one learning update per step on the arriving experience, alongside any \
+        bounded number of planning updates and other internal updates (such as eligibility-trace \
+        updates), and short-term memory of earlier experience that no learning update takes as its \
         training datum."
-      freedom := "How many learning updates a step makes, and what the agent would report at a step \
-        no run takes." },
+      freedom := "Whether a step makes zero or one learning update (governed across steps by \
+        learnsEveryStep), how many planning and other internal updates accompany it within the \
+        bound, and what the agent would report at a step no run takes." },
     { requires := "There is one number that bounds, at every step every run takes under every \
         sequence of outside inputs, both the work the agent's step does and the number of its \
         internal updates."
@@ -729,10 +761,10 @@ def oneStreamExplained : Explanation oneStream where
         allows := "Any fixed number of bits, however large."
         freedom := "The number of bits and the code." }, .derived⟩,
     ⟨learnsEachOnArrival, learnsEachOnArrival_holds,
-      { requires := "If the agent learns on some step a run takes, then at every step every run takes it makes a learning update on the experience that step was given, and no learning update on anything else: each experience is learned from at the step it arrives, in order, and at no later step."
-        rulesOut := "A learning agent that, at some step, does not learn from the experience that step was given, or learns from another."
-        allows := "An agent that never learns."
-        freedom := "How many learning updates each step makes." }, .derived⟩,
+      { requires := "If the agent learns on some step a run takes, then at every step every run takes it makes exactly one learning update, taking the experience that step was given, and no learning update on anything else: each experience is learned from once, at the step it arrives, in order, and at no later step."
+        rulesOut := "A learning agent that, at some step, skips learning from the arriving experience, learns from it more than once, or learns from another datum."
+        allows := "An agent that never learns, and accompanying planning or other internal updates alongside the single learning update."
+        freedom := "Whether the agent learns at all, and which planning or other internal updates accompany the step." }, .derived⟩,
     ⟨rulesOutReplay, rulesOutReplay_holds,
       { requires := "The learner replaysLast, of contract 1's world mirror and the agent lastSeen, which at each step learns from the experience that step was given and again from the one the step before was given, does not meet the record."
         rulesOut := "That learner; base, which learns only from the experience each step was given, meets the record (base_meets)."
@@ -788,11 +820,16 @@ def oneStreamExplained : Explanation oneStream where
         rulesOut := "That learner; the same world and agent resuming with the memory held meet the record (attemptsLastSeen_meets)."
         allows := "Nothing more."
         freedom := "Everything but being that one learner." }, .derived⟩,
-    ⟨severalUpdates, severalUpdates_holds,
-      { requires := "Nothing more: some learner that meets the record makes, at a step a run takes, two learning updates on the experience that step was given and a planning update."
+    ⟨rulesOutDoubleLearning, rulesOutDoubleLearning_holds,
+      { requires := "The learner severalAtOnce, which makes two learning updates on the arriving experience together with a planning update in a single step, does not meet the record."
+        rulesOut := "That learner; learnsAndPlans, which makes one learning update on the arriving experience together with a planning update, meets the record (learnsAndPlans_meets)."
+        allows := "Nothing more."
+        freedom := "Everything but being that one learner." }, .derived⟩,
+    ⟨severalInternalUpdates, severalInternalUpdates_holds,
+      { requires := "Nothing more: some learner that meets the record makes, at a step a run takes, one learning update on the experience that step was given together with a planning update and another internal update."
         rulesOut := "Nothing."
-        allows := "Several internal updates in one step."
-        freedom := "How many updates a step makes, within the bound." }, .derived⟩,
+        allows := "Several internal updates in one step alongside a single learning update."
+        freedom := "How many planning and other internal updates a step makes, within the bound." }, .derived⟩,
     ⟨keepsTrace, keepsTrace_holds,
       { requires := "Nothing more: some learner that meets the record learns only from the experience each step is given at every step a run takes, while its agent's answer, applied twice from some memory, gives a memory that depends on the first of the two experiences."
         rulesOut := "Nothing."
