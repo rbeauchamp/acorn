@@ -917,51 +917,302 @@ theorem judgeUnusedImports_isOk_iff (barrels reflectionPins : List Name)
   simp [UnusedImportVerdict.isOk, judgeUnusedImports, List.isEmpty_iff, List.filter_eq_nil_iff,
     and_assoc]
 
-private def impEq (a b : Import) : Bool :=
-  nameEq a.module b.module && a.isExported == b.isExported &&
-    a.isMeta == b.isMeta && a.importAll == b.importAll
+theorem nameEq_eq_true_iff (a b : Name) : nameEq a b = true ↔ a = b := by
+  induction a generalizing b with
+  | anonymous =>
+    cases b <;> simp [nameEq, AcornModuleInventory.nameEq]
+  | str p1 s1 ih =>
+    cases b with
+    | str p2 s2 =>
+      have ih' := ih p2
+      simp only [nameEq] at ih'
+      simp [nameEq, AcornModuleInventory.nameEq, ih', and_comm]
+    | _ => simp [nameEq, AcornModuleInventory.nameEq]
+  | num p1 n1 ih =>
+    cases b with
+    | num p2 n2 =>
+      have ih' := ih p2
+      simp only [nameEq] at ih'
+      simp [nameEq, AcornModuleInventory.nameEq, ih', and_comm]
+    | _ => simp [nameEq, AcornModuleInventory.nameEq]
 
-private theorem selfCheck_duplicate_and_allowlist :
-    let pubContract : Import := { module := `Regula.Contract, isExported := true }
-    let privContract : Import := { module := `Regula.Contract, isExported := false }
-    let allContract : Import := { module := `Regula.Contract, isExported := false, importAll := true }
-    let metaCmd : Import := { module := `Lean.Elab.Command, isExported := false, isMeta := true }
-    let plainCmd : Import := { module := `Lean.Elab.Command, isExported := false }
-    let privInit : Import := { module := `Init, isExported := false }
-    let pubInit : Import := { module := `Init, isExported := true }
-    List.isEqv (findDuplicateImports [pubContract, allContract]) [] impEq = true ∧
-    List.isEqv (findDuplicateImports [privContract, privContract]) [privContract] impEq = true ∧
-    List.isEqv (findDuplicateImports [pubContract, privContract]) [privContract] impEq = true ∧
-    List.isEqv (findDuplicateImports [privContract, pubContract]) [privContract] impEq = true ∧
-    List.isEqv (findDuplicateImports [metaCmd, plainCmd]) [] impEq = true ∧
-    List.isEqv (findRedundantPrivateInits false [privInit, pubInit]) [privInit] impEq = true ∧
-    List.isEqv (findRedundantPrivateInits true [privInit, pubInit]) [] impEq = true ∧
-    matchesBarrelRoot `AcornVerif
-      ⟨`AcornVerif, true, { module := `Acorn, isExported := true }⟩ = true ∧
-    matchesBarrelRoot `AcornVerif
-      ⟨`AcornVerif, false, { module := `Acorn, isExported := true }⟩ = false ∧
-    matchesBarrelRoot `AcornVerif
-      ⟨`AcornVerif, true, { module := `Acorn, isExported := false }⟩ = false ∧
-    matchesBarrelRoot `AcornVerif
-      ⟨`AcornVerif, true, { module := `Acorn, isExported := false, importAll := true }⟩ = false ∧
-    matchesReflectionPinModule `AcornTools.AxiomPins.Kernel
-      ⟨`AcornTools.AxiomPins.Kernel, false,
-        { module := `AcornVerif.Coverage, isExported := false }⟩ = true ∧
-    matchesReflectionPinModule `AcornTools.AxiomPins.Kernel
-      ⟨`AcornTools.AxiomPins.Kernel, false,
-        { module := `AcornVerif.Coverage, isExported := true }⟩ = false ∧
-    matchesReflectionPinModule `AcornTools.AxiomPins.Kernel
-      ⟨`AcornTools.AxiomPins.Kernel, false,
-        { module := `AcornVerif.Coverage, isExported := false, importAll := true }⟩ = false ∧
-    (judgeUnusedImports [`AcornVerif] [`AcornTools.AxiomPins.Kernel] []
-      [⟨`AcornVerif, true, { module := `Acorn, isExported := true }⟩,
-       ⟨`AcornTools.AxiomPins.Kernel, false,
-        { module := `AcornVerif.Coverage, isExported := false }⟩]).isOk = true ∧
-    (judgeUnusedImports [`AcornVerif] [`AcornTools.AxiomPins.Kernel] []
-      [⟨`AcornVerif, true, { module := `Acorn, isExported := true }⟩]).isOk = false ∧
-    (judgeUnusedImports [`AcornVerif] [] []
-      [⟨`AcornVerif.Kernel, false,
-        { module := `Mathlib.Tactic.Ring, isExported := true }⟩]).isOk = false := by
-  decide
+theorem importSubsumes_iff (a b : Import) :
+    importSubsumes a b = true ↔
+      a.module = b.module ∧
+      a.isMeta = b.isMeta ∧
+      (b.isExported = true → a.isExported = true) ∧
+      (b.importAll = true → a.importAll = true) := by
+  cases haE : a.isExported <;> cases hbE : b.isExported <;>
+    cases haA : a.importAll <;> cases hbA : b.importAll <;>
+    simp [importSubsumes, haE, hbE, haA, hbA, nameEq_eq_true_iff]
+
+theorem importSubsumes_refl (a : Import) : importSubsumes a a = true := by
+  rw [importSubsumes_iff]
+  exact ⟨rfl, rfl, id, id⟩
+
+theorem importSubsumes_trans {a b c : Import}
+    (hab : importSubsumes a b = true) (hbc : importSubsumes b c = true) :
+    importSubsumes a c = true := by
+  rw [importSubsumes_iff] at hab hbc ⊢
+  exact ⟨hab.1.trans hbc.1, hab.2.1.trans hbc.2.1,
+    fun h => hab.2.2.1 (hbc.2.2.1 h), fun h => hab.2.2.2 (hbc.2.2.2 h)⟩
+
+theorem importSubsumes_antisymm_iff (a b : Import) :
+    (importSubsumes a b = true ∧ importSubsumes b a = true) ↔
+      a.module = b.module ∧ a.isMeta = b.isMeta ∧
+      a.isExported = b.isExported ∧ a.importAll = b.importAll := by
+  rw [importSubsumes_iff, importSubsumes_iff]
+  constructor
+  · rintro ⟨⟨hMod, hMeta, hE1, hA1⟩, ⟨_, _, hE2, hA2⟩⟩
+    refine ⟨hMod, hMeta, ?_, ?_⟩
+    · cases ha : a.isExported <;> cases hb : b.isExported
+      · rfl
+      · exact False.elim (Bool.false_ne_true (ha.symm.trans (hE1 hb)))
+      · exact False.elim (Bool.false_ne_true (hb.symm.trans (hE2 ha)))
+      · rfl
+    · cases ha : a.importAll <;> cases hb : b.importAll
+      · rfl
+      · exact False.elim (Bool.false_ne_true (ha.symm.trans (hA1 hb)))
+      · exact False.elim (Bool.false_ne_true (hb.symm.trans (hA2 ha)))
+      · rfl
+  · rintro ⟨hMod, hMeta, hE, hA⟩
+    exact ⟨⟨hMod, hMeta, fun h => hE.trans h, fun h => hA.trans h⟩,
+      ⟨hMod.symm, hMeta.symm, fun h => hE.symm.trans h, fun h => hA.symm.trans h⟩⟩
+
+theorem importIsSubsumedBy_iff (imp : Import) (prev next : List Import) :
+    importIsSubsumedBy imp prev next = true ↔
+      (∃ other ∈ prev, importSubsumes other imp = true) ∨
+      (∃ other ∈ next, importSubsumes other imp = true ∧ importSubsumes imp other = false) := by
+  simp [importIsSubsumedBy]
+
+theorem findDuplicateImportsAux_eq_nil_iff (prev rest : List Import) :
+    findDuplicateImportsAux prev rest = [] ↔
+      (∀ x ∈ prev, ∀ y ∈ rest, importSubsumes x y = false) ∧
+      rest.Pairwise (fun a b => importSubsumes a b = false ∧ importSubsumes b a = false) := by
+  induction rest generalizing prev with
+  | nil =>
+    simp [findDuplicateImportsAux]
+  | cons imp tail ih =>
+    simp only [findDuplicateImportsAux]
+    cases hSub : importIsSubsumedBy imp prev tail with
+    | true =>
+      simp only [↓reduceIte, List.cons_ne_nil, false_iff, not_and]
+      intro hPrev hPair
+      have hTail := (List.pairwise_cons.mp hPair).1
+      have hSub' := (importIsSubsumedBy_iff imp prev tail).mp hSub
+      rcases hSub' with ⟨other, hMem, hOrd⟩ | ⟨other, hMem, hOrd, _⟩
+      · exact Bool.false_ne_true ((hPrev other hMem imp (List.Mem.head tail)).symm.trans hOrd)
+      · exact Bool.false_ne_true ((hTail other hMem).2.symm.trans hOrd)
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, ih (imp :: prev), List.pairwise_cons]
+      have hNotSub :
+          (∀ other ∈ prev, importSubsumes other imp = false) ∧
+          (∀ other ∈ tail, importSubsumes other imp = true → importSubsumes imp other = true) := by
+        constructor
+        · intro other hMem
+          cases hOrd : importSubsumes other imp with
+          | false => rfl
+          | true =>
+            exact False.elim (Bool.false_ne_true
+              (hSub.symm.trans ((importIsSubsumedBy_iff imp prev tail).mpr
+                (Or.inl ⟨other, hMem, hOrd⟩))))
+        · intro other hMem hOrd
+          cases hRev : importSubsumes imp other with
+          | true => rfl
+          | false =>
+            exact False.elim (Bool.false_ne_true
+              (hSub.symm.trans ((importIsSubsumedBy_iff imp prev tail).mpr
+                (Or.inr ⟨other, hMem, hOrd, hRev⟩))))
+      constructor
+      · rintro ⟨hPrevImp, hPairTail⟩
+        refine ⟨?_, ?_, hPairTail⟩
+        · intro x hx y hy
+          cases hy with
+          | head => exact hNotSub.1 x hx
+          | tail _ hy' => exact hPrevImp x (List.Mem.tail imp hx) y hy'
+        · intro y hy
+          have hImpY := hPrevImp imp (List.Mem.head prev) y hy
+          refine ⟨hImpY, ?_⟩
+          cases hYImp : importSubsumes y imp with
+          | false => rfl
+          | true => exact False.elim (Bool.false_ne_true (hImpY.symm.trans (hNotSub.2 y hy hYImp)))
+      · rintro ⟨hPrevAll, hImpTail, hPairTail⟩
+        refine ⟨?_, hPairTail⟩
+        intro x hx y hy
+        cases hx with
+        | head => exact (hImpTail y hy).1
+        | tail _ hx' => exact hPrevAll x hx' y (List.Mem.tail imp hy)
+
+theorem findDuplicateImports_eq_nil_iff (imps : List Import) :
+    findDuplicateImports imps = [] ↔
+      imps.Pairwise (fun a b => importSubsumes a b = false ∧ importSubsumes b a = false) := by
+  simp [findDuplicateImports, findDuplicateImportsAux_eq_nil_iff]
+
+theorem mem_findDuplicateImportsAux_iff (prev rest : List Import) (imp : Import) :
+    imp ∈ findDuplicateImportsAux prev rest ↔
+      ∃ mid tail, rest = mid ++ imp :: tail ∧
+        ((∃ other ∈ prev ++ mid, importSubsumes other imp = true) ∨
+         (∃ other ∈ tail, importSubsumes other imp = true ∧ importSubsumes imp other = false)) := by
+  induction rest generalizing prev with
+  | nil =>
+    simp [findDuplicateImportsAux]
+  | cons hd tl ih =>
+    simp only [findDuplicateImportsAux]
+    constructor
+    · intro hMem
+      cases hSub : importIsSubsumedBy hd prev tl with
+      | true =>
+        simp only [hSub, ↓reduceIte] at hMem
+        cases hMem with
+        | head =>
+          exact ⟨[], tl, rfl, by simpa using (importIsSubsumedBy_iff imp prev tl).mp hSub⟩
+        | tail _ hTl =>
+          rcases (ih (hd :: prev)).mp hTl with ⟨mid, tail, hEq, hDisj⟩
+          refine ⟨hd :: mid, tail, congrArg (hd :: ·) hEq, ?_⟩
+          rcases hDisj with ⟨other, hOther, hOrd⟩ | hRight
+          · refine Or.inl ⟨other, ?_, hOrd⟩
+            simp only [List.mem_append, List.mem_cons] at hOther ⊢
+            rcases hOther with (rfl | hP) | hM
+            · exact Or.inr (Or.inl rfl)
+            · exact Or.inl hP
+            · exact Or.inr (Or.inr hM)
+          · exact Or.inr hRight
+      | false =>
+        simp only [hSub, Bool.false_eq_true, ↓reduceIte] at hMem
+        rcases (ih (hd :: prev)).mp hMem with ⟨mid, tail, hEq, hDisj⟩
+        refine ⟨hd :: mid, tail, congrArg (hd :: ·) hEq, ?_⟩
+        rcases hDisj with ⟨other, hOther, hOrd⟩ | hRight
+        · refine Or.inl ⟨other, ?_, hOrd⟩
+          simp only [List.mem_append, List.mem_cons] at hOther ⊢
+          rcases hOther with (rfl | hP) | hM
+          · exact Or.inr (Or.inl rfl)
+          · exact Or.inl hP
+          · exact Or.inr (Or.inr hM)
+        · exact Or.inr hRight
+    · rintro ⟨mid, tail, hEq, hDisj⟩
+      cases mid with
+      | nil =>
+        simp only [List.nil_append, List.cons.injEq] at hEq
+        rcases hEq with ⟨rfl, rfl⟩
+        have hSub : importIsSubsumedBy hd prev tl = true :=
+          (importIsSubsumedBy_iff hd prev tl).mpr (by simpa using hDisj)
+        simp only [hSub, ↓reduceIte]
+        exact List.Mem.head _
+      | cons m mid' =>
+        simp only [List.cons_append, List.cons.injEq] at hEq
+        rcases hEq with ⟨rfl, rfl⟩
+        have hTl : imp ∈ findDuplicateImportsAux (hd :: prev) (mid' ++ imp :: tail) := by
+          apply (ih (hd :: prev)).mpr
+          refine ⟨mid', tail, rfl, ?_⟩
+          rcases hDisj with ⟨other, hOther, hOrd⟩ | hRight
+          · refine Or.inl ⟨other, ?_, hOrd⟩
+            simp only [List.mem_append, List.mem_cons] at hOther ⊢
+            rcases hOther with hP | (rfl | hM)
+            · exact Or.inl (Or.inr hP)
+            · exact Or.inl (Or.inl rfl)
+            · exact Or.inr hM
+          · exact Or.inr hRight
+        split
+        · exact List.Mem.tail _ hTl
+        · exact hTl
+
+theorem mem_findDuplicateImports_iff (imps : List Import) (imp : Import) :
+    imp ∈ findDuplicateImports imps ↔
+      ∃ pre post, imps = pre ++ imp :: post ∧
+        ((∃ other ∈ pre, importSubsumes other imp = true) ∨
+         (∃ other ∈ post, importSubsumes other imp = true ∧ importSubsumes imp other = false)) := by
+  simpa [findDuplicateImports] using mem_findDuplicateImportsAux_iff [] imps imp
+
+theorem findDuplicateImports_pair_subsumed_left (a b : Import)
+    (h : importSubsumes a b = true) :
+    findDuplicateImports [a, b] = [b] := by
+  simp [findDuplicateImports, findDuplicateImportsAux, importIsSubsumedBy, h]
+
+theorem findDuplicateImports_pair_strict_right (a b : Import)
+    (hab : importSubsumes a b = false) (hba : importSubsumes b a = true) :
+    findDuplicateImports [a, b] = [a] := by
+  simp [findDuplicateImports, findDuplicateImportsAux, importIsSubsumedBy, hab, hba]
+
+theorem findDuplicateImports_pair_incomparable (a b : Import)
+    (hab : importSubsumes a b = false) (hba : importSubsumes b a = false) :
+    findDuplicateImports [a, b] = [] := by
+  simp [findDuplicateImports, findDuplicateImportsAux, importIsSubsumedBy, hab, hba]
+
+theorem isRedundantPrivateInit_iff (hasPrelude : Bool) (imp : Import) :
+    isRedundantPrivateInit hasPrelude imp = true ↔
+      hasPrelude = false ∧ imp.module = `Init ∧
+      imp.isExported = false ∧ imp.isMeta = false ∧ imp.importAll = false := by
+  simp [isRedundantPrivateInit, nameEq_eq_true_iff, and_assoc]
+
+theorem findRedundantPrivateInits_prelude (imps : List Import) :
+    findRedundantPrivateInits true imps = [] := by
+  simp [findRedundantPrivateInits, isRedundantPrivateInit]
+
+theorem mem_findRedundantPrivateInits_iff (hasPrelude : Bool) (imps : List Import) (imp : Import) :
+    imp ∈ findRedundantPrivateInits hasPrelude imps ↔
+      imp ∈ imps ∧ hasPrelude = false ∧ imp.module = `Init ∧
+      imp.isExported = false ∧ imp.isMeta = false ∧ imp.importAll = false := by
+  simp [findRedundantPrivateInits, isRedundantPrivateInit_iff]
+
+theorem findRedundantPrivateInits_eq_nil_iff (hasPrelude : Bool) (imps : List Import) :
+    findRedundantPrivateInits hasPrelude imps = [] ↔
+      hasPrelude = true ∨
+      ∀ imp ∈ imps,
+        imp.module ≠ `Init ∨ imp.isExported = true ∨ imp.isMeta = true ∨ imp.importAll = true := by
+  cases hasPrelude with
+  | true =>
+    simp [findRedundantPrivateInits_prelude]
+  | false =>
+    simp only [Bool.false_eq_true, false_or, findRedundantPrivateInits, List.filter_eq_nil_iff]
+    constructor
+    · intro h imp hMem
+      have hF := h imp hMem
+      by_cases hMod : imp.module = `Init
+      · cases hExp : imp.isExported with
+        | true => exact Or.inr (Or.inl rfl)
+        | false =>
+          cases hMeta : imp.isMeta with
+          | true => exact Or.inr (Or.inr (Or.inl rfl))
+          | false =>
+            cases hAll : imp.importAll with
+            | true => exact Or.inr (Or.inr (Or.inr rfl))
+            | false =>
+              exact False.elim (hF ((isRedundantPrivateInit_iff false imp).mpr
+                ⟨rfl, hMod, hExp, hMeta, hAll⟩))
+      · exact Or.inl hMod
+    · intro h imp hMem hTrue
+      have hSpec := (isRedundantPrivateInit_iff false imp).mp hTrue
+      rcases h imp hMem with hMod | hExp | hMeta | hAll
+      · exact hMod hSpec.2.1
+      · exact Bool.false_ne_true (hSpec.2.2.1.symm.trans hExp)
+      · exact Bool.false_ne_true (hSpec.2.2.2.1.symm.trans hMeta)
+      · exact Bool.false_ne_true (hSpec.2.2.2.2.symm.trans hAll)
+
+theorem matchesBarrelRoot_iff (root : Name) (obs : ObservedUnused) :
+    matchesBarrelRoot root obs = true ↔
+      obs.module = root ∧ obs.isEmptyModule = true ∧
+      obs.imp.isExported = true ∧ obs.imp.isMeta = false ∧ obs.imp.importAll = false := by
+  simp [matchesBarrelRoot, nameEq_eq_true_iff, and_assoc]
+
+theorem matchesReflectionPinModule_iff (pinMod : Name) (obs : ObservedUnused) :
+    matchesReflectionPinModule pinMod obs = true ↔
+      obs.module = pinMod ∧
+      obs.imp.isExported = false ∧ obs.imp.isMeta = false ∧ obs.imp.importAll = false := by
+  simp [matchesReflectionPinModule, nameEq_eq_true_iff, and_assoc]
+
+theorem AllowedUnusedImport.matchesImport_iff (a : AllowedUnusedImport) (mod : Name)
+    (imp : Import) :
+    a.matchesImport mod imp = true ↔
+      a.module = mod ∧ a.imported = imp.module ∧
+      a.isExported = imp.isExported ∧ a.isMeta = imp.isMeta ∧ imp.importAll = false := by
+  simp [AllowedUnusedImport.matchesImport, nameEq_eq_true_iff, and_assoc]
+
+theorem isAllowlistedObserved_iff (barrels reflectionPins : List Name)
+    (allowlist : List AllowedUnusedImport) (obs : ObservedUnused) :
+    isAllowlistedObserved barrels reflectionPins allowlist obs = true ↔
+      (∃ b ∈ barrels, matchesBarrelRoot b obs = true) ∨
+      (∃ p ∈ reflectionPins, matchesReflectionPinModule p obs = true) ∨
+      (∃ a ∈ allowlist, a.matchesImport obs.module obs.imp = true) := by
+  simp [isAllowlistedObserved, or_assoc]
 
 end AcornUnusedImports
