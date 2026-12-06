@@ -53,6 +53,14 @@ def oneStreamAwaiting : AwaitingImplementation oneStreamDeliverable where
   reason := "rbeauchamp/acorn#215"
   stated := by decide
 
+def bigClass10Awaiting : AwaitingImplementation bigClass10Deliverable where
+  reason := "rbeauchamp/acorn#214"
+  stated := by decide
+
+def streamPostconditionAwaiting : AwaitingImplementation streamPostconditionDeliverable where
+  reason := "rbeauchamp/acorn#219"
+  stated := by decide
+
 abbrev WireFactoryFn : Type :=
   Acorn.Wire.PolyWireFactory Acorn.V2.Agent.WireState
 

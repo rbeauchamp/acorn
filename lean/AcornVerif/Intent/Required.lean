@@ -1,11 +1,13 @@
 module
 
 public import AcornVerif.Intent.BeforeFixes
+public import AcornVerif.Intent.BigClassBlindCompare
 public import AcornVerif.Intent.Decisions
 public import AcornVerif.Intent.Frame2BlindCompare
 public import AcornVerif.Intent.Implementations
-public import AcornVerif.Intent.OneStreamBlindCompare
-public import AcornVerif.Intent.WorldInterfaceBlindReading
+public import AcornVerif.Intent.OneStreamBlindCompare24
+public import AcornVerif.Intent.StreamPostconditionBlindCompare
+public import AcornVerif.Intent.WorldInterfaceBlindCompare24
 
 @[expose] public section
 
@@ -86,8 +88,9 @@ def hashRequired : LeanIntent.Required hashDeliverable where
 
 theorem worldInterface_separates_blind :
     worldInterface.Meets WorldInterface.Compare.deferredStop ∧
-      ¬ WorldInterface.OwnerIntent.worldInterfaceIntent.Meets WorldInterface.Compare.deferredStop :=
-  ⟨WorldInterface.Compare.deferredStop_meets_mine, WorldInterface.Compare.deferredStop_fails_theirs⟩
+      ¬ WorldInterface.BlindReading24.worldInterface24Blind.Meets
+        WorldInterface.Compare.deferredStop :=
+  WorldInterface.Compare24.deferredStop_separates
 
 def worldInterfaceRequired : LeanIntent.Required worldInterfaceDeliverable where
   o2 := worldInterface_o2
@@ -96,20 +99,21 @@ def worldInterfaceRequired : LeanIntent.Required worldInterfaceDeliverable where
   o4 := worldInterface_o4
   freedom := .widest
   o5 := worldInterface_o5_widest
-  comparison := .records WorldInterface.OwnerIntent.worldInterfaceIntent
+  comparison := .records WorldInterface.BlindReading24.worldInterface24Blind
     (.separates WorldInterface.Compare.deferredStop worldInterface_separates_blind)
-    (.implies WorldInterface.Compare.theirs_mine)
-  additional := [⟨worldInterface_not_o5_eq⟩, ⟨worldInterface_pairs⟩]
+    (.implies WorldInterface.Compare24.theirs_implies_mine)
+  additional := [⟨worldInterface_not_o5_eq⟩, ⟨worldInterface_pairs⟩,
+    ⟨allowsChangingActions_holds⟩, ⟨rulesOutNoAvailableActions_holds⟩]
 
 theorem oneStream_separates_blind :
-    oneStream.Meets OneStream.Compare.resumesOtherUnstopped ∧
-      ¬ OneStream.OwnerRecord.oneStreamIntent.Meets OneStream.Compare.resumesOtherUnstopped :=
-  ⟨OneStream.Compare.resumesOtherUnstopped_mine, OneStream.Compare.resumesOtherUnstopped_not_theirs⟩
+    oneStream.Meets OneStream.Cases.case6 ∧
+      ¬ OneStream.BlindReading24.oneStream24Blind.Meets OneStream.Cases.case6 :=
+  OneStream.Compare24.case6_separates
 
 theorem blind_separates_oneStream :
-    OneStream.OwnerRecord.oneStreamIntent.Meets OneStream.counting ∧
-      ¬ oneStream.Meets OneStream.counting :=
-  ⟨OneStream.Compare.counting_theirs, OneStream.Compare.counting_not_mine⟩
+    OneStream.BlindReading24.oneStream24Blind.Meets OneStream.plansMore ∧
+      ¬ oneStream.Meets OneStream.plansMore :=
+  OneStream.Compare24.plansMore_separates
 
 def oneStreamRequired : LeanIntent.Required oneStreamDeliverable where
   o2 := oneStream_o2
@@ -118,10 +122,11 @@ def oneStreamRequired : LeanIntent.Required oneStreamDeliverable where
   o4 := oneStream_o4
   freedom := .widest
   o5 := oneStream_o5_widest
-  comparison := .records OneStream.OwnerRecord.oneStreamIntent
-    (.separates OneStream.Compare.resumesOtherUnstopped oneStream_separates_blind)
-    (.separates OneStream.counting blind_separates_oneStream)
-  additional := [⟨oneStream_not_o5_eq⟩, ⟨oneStream_pairs⟩]
+  comparison := .records OneStream.BlindReading24.oneStream24Blind
+    (.separates OneStream.Cases.case6 oneStream_separates_blind)
+    (.separates OneStream.plansMore blind_separates_oneStream)
+  additional := [⟨oneStream_not_o5_eq⟩, ⟨oneStream_pairs⟩,
+    ⟨rulesOutDoubleLearning_holds⟩, ⟨severalInternalUpdates_holds⟩]
 
 theorem frame2_o2_ready : O2 Frame2.frame2 :=
   Frame2.frame2_o2
@@ -163,5 +168,50 @@ noncomputable def frame2Required : LeanIntent.Required frame2Deliverable where
     (.separates Frame2.Compare.case16ZeroMemBound blind_separates_frame2)
   additional := [⟨frame2_not_o5_eq_ready⟩, ⟨Frame2.frame2_pairs⟩,
     ⟨Frame2.selectedOnlyRouterEval_clocked_fail⟩, ⟨Frame2.rulesOutSelectedOnlyRouter_holds⟩]
+
+def bigClass10Required : LeanIntent.Required bigClass10Deliverable where
+  o2 := BigClass.bigClass10_o2
+  o2Run := .proved BigClass.bigClass10_o2Run
+  o3 := BigClass.bigClass10_o3
+  o4 := BigClass.bigClass10_o4
+  freedom := .widest
+  o5 := BigClass.bigClass10_o5_widest
+  comparison := .records BigClass.BlindReading.bigClass10Blind
+    (.implies BigClass.Compare.mine_implies_theirs)
+    (.implies BigClass.Compare.theirs_implies_mine)
+  additional := [⟨BigClass.bigClass10_not_o5_eq⟩, ⟨BigClass.bigClass10_pairs⟩,
+    ⟨BigClass.noFrozenSolvesMoreThanTenth_holds⟩, ⟨BigClass.firstAttemptAtMostTenth_holds⟩,
+    ⟨BigClass.rulesOutTwoDoors_holds10⟩]
+
+theorem streamPostcondition_separates_blind :
+    StreamPostcondition.streamPostcondition.Meets
+        StreamPostcondition.Compare.unvisitedGoalTrial ∧
+      ¬ StreamPostcondition.BlindReading.streamPostconditionBlind.Meets
+        StreamPostcondition.Compare.unvisitedGoalTrial :=
+  StreamPostcondition.Compare.unvisitedGoalTrial_separates
+
+theorem blind_separates_streamPostcondition :
+    StreamPostcondition.BlindReading.streamPostconditionBlind.Meets
+        StreamPostcondition.Compare.shapingRewardTrial ∧
+      ¬ StreamPostcondition.streamPostcondition.Meets
+        StreamPostcondition.Compare.shapingRewardTrial :=
+  StreamPostcondition.Compare.shapingRewardTrial_separates
+
+def streamPostconditionRequired : LeanIntent.Required streamPostconditionDeliverable where
+  o2 := StreamPostcondition.streamPostcondition_o2
+  o2Run := .proved StreamPostcondition.streamPostcondition_o2Run
+  o3 := StreamPostcondition.streamPostcondition_o3
+  o4 := StreamPostcondition.streamPostcondition_o4
+  freedom := .widest
+  o5 := StreamPostcondition.streamPostcondition_o5_widest
+  comparison := .records StreamPostcondition.BlindReading.streamPostconditionBlind
+    (.separates StreamPostcondition.Compare.unvisitedGoalTrial streamPostcondition_separates_blind)
+    (.separates StreamPostcondition.Compare.shapingRewardTrial blind_separates_streamPostcondition)
+  additional := [⟨StreamPostcondition.streamPostcondition_not_o5_eq⟩,
+    ⟨StreamPostcondition.streamPostcondition_pairs⟩,
+    ⟨StreamPostcondition.streamRulesOutUnpaidGoal_holds⟩,
+    ⟨StreamPostcondition.streamRulesOutShapingReward_holds⟩,
+    ⟨StreamPostcondition.streamNegativeNonGoalAllowed_holds⟩,
+    ⟨StreamPostcondition.Compare.unpaidGoalTrial_fails_both⟩]
 
 end AcornVerif.Intent.Required
