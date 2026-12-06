@@ -37,8 +37,16 @@ private theorem zpow_le_binary32_thresh (k : Int) (hk : k ≤ 127) :
     (2 : ℝ) ^ k < (2 - (2 : ℝ) ^ (-24 : Int)) * (2 : ℝ) ^ (127 : Int) := by
   have hp1 : (2 : ℝ) ^ k ≤ (2 : ℝ) ^ (127 : Int) := zpow_le_zpow_right₀ one_le_two hk
   have hp2 : (0 : ℝ) < (2 : ℝ) ^ (127 : Int) := zpow_pos zero_lt_two _
-  have h3 : (1 : ℝ) < 2 - (2 : ℝ) ^ (-24 : Int) := by norm_num
-  exact lt_of_le_of_lt hp1 (by simpa only [one_mul] using mul_lt_mul_of_pos_right h3 hp2)
+  have h3 : (1 : ℝ) < 2 - (2 : ℝ) ^ (-24 : Int) := by
+    have hLt : (2 : ℝ) ^ (-24 : Int) < (2 : ℝ) ^ (0 : Int) :=
+      (zpow_lt_zpow_iff_right₀ one_lt_two).mpr (by decide)
+    rw [zpow_zero] at hLt
+    exact lt_sub_iff_add_lt.mpr (by
+      have h1 := add_lt_add_right hLt 1
+      rwa [one_add_one_eq_two] at h1)
+  exact lt_of_le_of_lt hp1 (by
+    conv_lhs => rw [← one_mul ((2 : ℝ) ^ (127 : Int))]
+    exact mul_lt_mul_of_pos_right h3 hp2)
 private theorem binary64_pos_zpow (w : Binary64) (e : Nat) (he : e ≠ 0) (hFin : w.Finite)
     (hSign : (w.bits &&& 9223372036854775808 != 0) = false)
     (hMag : w.magnitude = e * 2 ^ 52) :
@@ -50,20 +58,22 @@ private theorem binary64_pos_zpow (w : Binary64) (e : Nat) (he : e ≠ 0) (hFin 
   rw [Nat.add_zero] at hFields
   rw [hFields, ite_eq_right he, Nat.add_zero]
   simp only [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
-  have h2 : (2 : ℚ) ≠ 0 := by norm_num
   rw [← zpow_natCast (2 : ℚ) 52, ← zpow_natCast (2 : ℚ) (e - 1)]
-  rw [← zpow_add₀ h2, ← zpow_add₀ h2]
+  rw [← zpow_add₀ two_ne_zero, ← zpow_add₀ two_ne_zero]
   congr 1; omega
 private theorem zero64_finite : zero64.Finite := by decide
 private theorem zero64_numerical : numerical64 zero64 = 0 := by
   rw [numerical64_fieldUnits zero64 zero64_finite,
-    show zero64.magnitude = 0 by decide, fieldUnits_zero]; simp
+    show zero64.magnitude = 0 by decide, fieldUnits_zero]
+  simp only [Nat.cast_zero, zero_mul, mul_zero]
 private theorem zero32_finite : Binary32.zero.Finite := by decide
 private theorem zero32_numerical : numerical32 Binary32.zero = 0 := by
   rw [numerical32_fieldUnits Binary32.zero zero32_finite,
-    show Binary32.zero.magnitude = 0 by decide, fieldUnits_zero]; simp
+    show Binary32.zero.magnitude = 0 by decide, fieldUnits_zero]
+  simp only [Nat.cast_zero, zero_mul, mul_zero]
 private theorem one64_finite_val : one64.Finite ∧ numerical64 one64 = 1 := by
-  simpa using binary64_pos_zpow one64 1023 (by decide) (by decide) (by decide) (by decide)
+  have h := binary64_pos_zpow one64 1023 (by decide) (by decide) (by decide) (by decide)
+  exact ⟨h.1, by rw [h.2, show ((1023 : Nat) : Int) - 1023 = 0 by decide, zpow_zero]⟩
 private theorem rmsScaleThreshold64_finite_val :
     rmsScaleThreshold64.Finite ∧ numerical64 rmsScaleThreshold64 = (2 : ℚ) ^ (120 : Int) :=
   binary64_pos_zpow rmsScaleThreshold64 1143 (by decide) (by decide) (by decide) (by decide)
@@ -164,8 +174,9 @@ private theorem binary64_fits_of_local (u : UnpackedFloat) (exact : ℚ) (limit 
   refine model_fits_of_value_bound Format.binary64 u (model_normalized_finite _ _ hNorm)
     (limit + 1) (by simp only [Format.exponentBias]; omega) ?_
   have hTri := abs_add_le (unpackedValue u - exact) exact
-  rw [show unpackedValue u - exact + exact = unpackedValue u by ring] at hTri
-  linarith [zpow_succ_rat limit]
+  rw [sub_add_cancel] at hTri
+  rw [zpow_succ_rat limit, two_mul]
+  exact le_trans hTri (add_le_add hErr hExact)
 private theorem binary64_half_local_le {e limit : ℚ} {L : Int}
     (hL : e ≤ (2 : ℚ) ^ (max (L + 1 - Format.binary64.mantissaBits)
       Format.binary64.minExponent) / 2)
@@ -173,7 +184,9 @@ private theorem binary64_half_local_le {e limit : ℚ} {L : Int}
   have hPow := zpow_le_zpow_right₀ (one_le_two (α := ℚ))
     (by simp only [Format.mantissaBits, Format.minExponent]; omega :
       max (L + 1 - Format.binary64.mantissaBits) Format.binary64.minExponent ≤ L)
-  rw [heq]; linarith [zpow_pos (zero_lt_two (α := ℚ)) L]
+  rw [heq]
+  exact le_trans hL (le_trans (div_le_div_of_nonneg_right hPow zero_le_two)
+    (half_le_self (le_of_lt (zpow_pos zero_lt_two L))))
 private theorem binary64_add_finite_of_bound (left right : Binary64)
     (leftFinite : left.Finite) (rightFinite : right.Finite) (limit : Int)
     (hLo : 0 ≤ limit) (hHi : limit ≤ 900)
@@ -214,7 +227,7 @@ private theorem binary64_div_finite_of_bound (left right : Binary64)
         max (limit + 1 - Format.binary64.mantissaBits) Format.binary64.minExponent ≤ limit - 1)
     have hTwo : 2 * (2 : ℚ) ^ (limit - 1) = (2 : ℚ) ^ limit := by
       have := (zpow_succ_rat (limit - 1)).symm; rwa [show limit - 1 + 1 = limit by omega] at this
-    linarith
+    exact le_trans hL2 (hTwo ▸ mul_le_mul_of_nonneg_left hPow zero_le_two)
   have hFits := binary64_fits_of_local _ _ limit hLo hHi hLocal.1 bound hErr
   have hDec := model_div64_decoded left right leftFinite rightFinite hLocal.1 hFits
   exact (model_decoded64_finite _).mp (hDec ▸ model_normalized_finite _ _ hLocal.1)
@@ -245,10 +258,10 @@ private theorem binary64_add_nonneg_mono (a b : Binary64) (ha : a.Finite) (hb : 
     exact roundNearestEven_nonneg Format.binary64 (add_nonneg ha0r hb0r)
   · apply (Rat.cast_le (K := ℝ)).mp; rw [hr]
     conv_lhs => rw [← roundNearestEven_binary64_self a ha]
-    exact roundNearestEven_mono Format.binary64 (by linarith)
+    exact roundNearestEven_mono Format.binary64 (le_add_of_nonneg_right hb0r)
   · apply (Rat.cast_le (K := ℝ)).mp; rw [hr]
     conv_lhs => rw [← roundNearestEven_binary64_self b hb]
-    exact roundNearestEven_mono Format.binary64 (by linarith)
+    exact roundNearestEven_mono Format.binary64 (le_add_of_nonneg_left ha0r)
 private theorem binary64_mul_nonneg (a b : Binary64) (ha : a.Finite) (hb : b.Finite)
     (hab : (a.mul b).Finite) (ha0 : 0 ≤ numerical64 a) (hb0 : 0 ≤ numerical64 b) :
     0 ≤ numerical64 (a.mul b) := by
@@ -319,10 +332,11 @@ private theorem binary64_add_signed_linear_step (a b : Binary64) (ha : a.Finite)
     have hNat : ((k + 1 : Nat) : ℚ) ≤ ((2 ^ M : Nat) : ℚ) := by exact_mod_cast hk
     rwa [Nat.cast_pow, Nat.cast_ofNat, ← zpow_natCast] at hNat
   have hSumQ : |numerical64 a + numerical64 b| ≤ (2 : ℚ) ^ ((M : Int) + E) := by
+    have hBLeE : |numerical64 b| ≤ (2 : ℚ) ^ E :=
+      le_trans hB (zpow_le_zpow_right₀ one_le_two (by omega))
     have h1 : |numerical64 a + numerical64 b| ≤ ((k + 1 : Nat) : ℚ) * (2 : ℚ) ^ E := by
-      rw [Nat.cast_add, Nat.cast_one]
-      linarith [abs_add_le (numerical64 a) (numerical64 b),
-        zpow_pos (zero_lt_two (α := ℚ)) (E - 1)]
+      rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul]
+      exact le_trans (abs_add_le _ _) (add_le_add hA hBLeE)
     exact le_trans h1 (by
       rw [← zpow_mul_zpow_rat M E ((M : Int) + E) rfl]
       exact mul_le_mul_of_nonneg_right hKLe (le_of_lt (zpow_pos zero_lt_two E)))
@@ -331,10 +345,9 @@ private theorem binary64_add_signed_linear_step (a b : Binary64) (ha : a.Finite)
   have hr := binary64_add_roundNearestEven a b ha hb hFin
   have hLoc := roundAt64_local ((numerical64 a : ℝ) + (numerical64 b : ℝ)) ((M : Int) + E)
     (by rw [← Rat.cast_add, ← Rat.cast_abs]; exact cast_le_zpow hSumQ) (by omega)
-  have hErrLe : (2 : ℝ) ^ ((M : Int) + E - 52) / 2 ≤ (2 : ℝ) ^ (E - 1) := by
-    have h1 : (2 : ℝ) ^ ((M : Int) + E - 52) ≤ (2 : ℝ) ^ (E - 1) :=
-      zpow_le_zpow_right₀ one_le_two (by omega)
-    linarith [zpow_pos (zero_lt_two (α := ℝ)) (E - 1)]
+  have hErrLe : (2 : ℝ) ^ ((M : Int) + E - 52) / 2 ≤ (2 : ℝ) ^ (E - 1) :=
+    le_trans (div_le_div_of_nonneg_right (zpow_le_zpow_right₀ one_le_two (by omega)) zero_le_two)
+      (half_le_self (le_of_lt (zpow_pos zero_lt_two (E - 1))))
   have hAR : |(numerical64 a : ℝ)| ≤ (k : ℝ) * (2 : ℝ) ^ E := by
     have h := Rat.cast_le (K := ℝ).mpr hA
     rwa [Rat.cast_abs, Rat.cast_mul, Rat.cast_natCast, Rat.cast_zpow, Rat.cast_ofNat] at h
@@ -345,13 +358,16 @@ private theorem binary64_add_signed_linear_step (a b : Binary64) (ha : a.Finite)
     rw [zpow_add₀ two_ne_zero, zpow_one]
   apply (Rat.cast_le (K := ℝ)).mp
   rw [Rat.cast_abs, hr, Rat.cast_mul, Rat.cast_natCast, Rat.cast_zpow, Rat.cast_ofNat,
-    Nat.cast_add, Nat.cast_one]
+    Nat.cast_add, Nat.cast_one, add_mul, one_mul]
   have hTri := abs_add_le
     (roundNearestEven Format.binary64 ((numerical64 a : ℝ) + (numerical64 b : ℝ)) -
       ((numerical64 a : ℝ) + (numerical64 b : ℝ)))
     ((numerical64 a : ℝ) + (numerical64 b : ℝ))
   rw [sub_add_cancel] at hTri
-  linarith [abs_add_le (numerical64 a : ℝ) (numerical64 b : ℝ)]
+  have hSumR := le_trans (abs_add_le (numerical64 a : ℝ) (numerical64 b : ℝ))
+    (add_le_add hAR hBR)
+  have hComb := le_trans hTri (add_le_add (le_trans hLoc hErrLe) hSumR)
+  rwa [add_comm ((2 : ℝ) ^ (E - 1)), add_assoc, ← two_mul, ← hER] at hComb
 private theorem binary64_add_linear_step (a b : Binary64) (ha : a.Finite) (hb : b.Finite)
     (ha0 : 0 ≤ numerical64 a) (hb0 : 0 ≤ numerical64 b)
     (k M : Nat) (E : Int) (hE : 1 ≤ E) (hM : M ≤ 51) (hTop : (M : Int) + E ≤ 900)
@@ -408,10 +424,21 @@ private theorem roundNearestEven32_le_two_mul (x : ℝ) (hx : 0 ≤ x) :
     roundNearestEven Format.binary32 x ≤ 2 * x := by
   by_cases hBig : (2 : ℝ) ^ (-126 : Int) ≤ x
   · have hRel := roundAt32_relative x; rw [abs_of_nonneg hx, abs_le] at hRel
-    have hSmall : (1 : ℝ) / 2 ^ 150 ≤ x / 2 :=
-      le_trans (by norm_num : (1 : ℝ) / 2 ^ 150 ≤ (2 : ℝ) ^ (-126 : Int) / 2)
-        (div_le_div_of_nonneg_right hBig (by norm_num))
-    linarith
+    have hPow150 : (1 : ℝ) / 2 ^ 150 = (2 : ℝ) ^ (-150 : Int) := by
+      rw [one_div, ← zpow_natCast, ← zpow_neg]; rfl
+    have hSmall : (1 : ℝ) / 2 ^ 150 ≤ x / 2 := by
+      rw [hPow150]
+      have h1 : (2 : ℝ) ^ (-150 : Int) ≤ (2 : ℝ) ^ (-126 : Int) / 2 := by
+        rw [div_eq_mul_inv, ← zpow_neg_one, ← zpow_add₀ two_ne_zero]
+        exact zpow_le_zpow_right₀ one_le_two (by decide)
+      exact le_trans h1 (div_le_div_of_nonneg_right hBig zero_le_two)
+    have hSmall2 : x / 16777216 ≤ x / 2 :=
+      div_le_div_of_nonneg_left hx zero_lt_two (by norm_num)
+    have hErr : roundNearestEven Format.binary32 x - x ≤ x := by
+      have hSum := add_le_add hSmall2 hSmall
+      rw [add_halves] at hSum
+      exact le_trans hRel.2 hSum
+    exact sub_le_iff_le_add.mp hErr |>.trans_eq (two_mul x).symm
   · by_cases hTiny : x ≤ (2 : ℝ) ^ (-150 : Int)
     · have hMono := roundNearestEven_mono Format.binary32 hTiny
       have hHalfZero : roundNearestEven Format.binary32 ((2 : ℝ) ^ (-150 : Int)) = 0 := by
@@ -421,11 +448,13 @@ private theorem roundNearestEven32_le_two_mul (x : ℝ) (hx : 0 ≤ x) :
             Format.mantissaBits]; omega
         unfold roundNearestEven; rw [hCexp]
         have hMul : (2 : ℝ) ^ (-150 : Int) * (2 : ℝ) ^ (-(-149 : Int)) = 1 / 2 := by
-          rw [← zpow_add₀ two_ne_zero]; norm_num
+          rw [← zpow_add₀ two_ne_zero, show (-150 : Int) + -(-149) = -1 by decide, zpow_neg_one,
+            one_div]
         have hFl : ⌊(1 / 2 : ℝ)⌋ = 0 := Int.floor_eq_iff.mpr (by norm_num)
-        have hTie : nearestEvenInt (1 / 2 : ℝ) = 0 := by unfold nearestEvenInt; rw [hFl]; norm_num
-        rw [hMul, hTie]; simp
-      linarith
+        have hTie : nearestEvenInt (1 / 2 : ℝ) = 0 := by
+          unfold nearestEvenInt; rw [hFl]; norm_num
+        rw [hMul, hTie, Int.cast_zero, zero_mul]
+      exact le_trans (hHalfZero ▸ hMono) (mul_nonneg zero_le_two hx)
     · have hGt : (2 : ℝ) ^ (-150 : Int) < x := lt_of_not_ge hTiny
       have hLt : x < (2 : ℝ) ^ (-126 : Int) := lt_of_not_ge hBig
       have hxPos : 0 < x := lt_trans (zpow_pos zero_lt_two _) hGt
@@ -436,8 +465,10 @@ private theorem roundNearestEven32_le_two_mul (x : ℝ) (hx : 0 ≤ x) :
         simp only [cexp, ne_of_gt hxPos, ↓reduceIte, Format.targetExponent, Format.minExponent,
           Format.mantissaBits]; omega
       have hErr := roundNearestEven_half_ulp Format.binary32 x
-      rw [show ulp Format.binary32 x / 2 = (2 : ℝ) ^ (-150 : Int) by rw [ulp, hCexp]; norm_num,
-        abs_le] at hErr; linarith
+      have hUlp : ulp Format.binary32 x / 2 = (2 : ℝ) ^ (-150 : Int) := by
+        rw [ulp, hCexp, div_eq_mul_inv, ← zpow_neg_one, ← zpow_add₀ two_ne_zero]; rfl
+      rw [hUlp, abs_le] at hErr
+      exact (sub_le_iff_le_add.mp (le_trans hErr.2 (le_of_lt hGt))).trans_eq (two_mul x).symm
 private theorem dim64_finite_val (d : Nat) (hdBound : d ≤ maxDim) :
     (Binary64.ofUInt64 d.toUInt64).Finite ∧
       numerical64 (Binary64.ofUInt64 d.toUInt64) = (d : ℚ) := by
@@ -458,7 +489,7 @@ private theorem widen_sq_props (xi : Binary32) (hf : xi.Finite) :
     rw [hWVal, abs_mul]
     have hSq := mul_le_mul (le_of_lt hXAbs) (le_of_lt hXAbs) (abs_nonneg _)
       (le_of_lt (zpow_pos zero_lt_two _))
-    linarith [zpow_mul_zpow_rat 128 128 256 (by omega)]
+    rwa [zpow_mul_zpow_rat 128 128 256 (by omega)] at hSq
   have hSqFin := binary64_mul_finite_of_bound _ _ hWFin hWFin 256 (by decide) (by decide) hSqExact
   have hSqEq := binary64_mul_roundNearestEven _ _ hWFin hWFin hSqFin
   refine ⟨hSqFin, ?_, round64_le_zpow 256 (by decide) hSqEq
@@ -466,29 +497,31 @@ private theorem widen_sq_props (xi : Binary32) (hf : xi.Finite) :
   apply (Rat.cast_nonneg (K := ℝ)).mp; rw [hSqEq]
   exact roundNearestEven_nonneg Format.binary64 (mul_self_nonneg _)
 private theorem rmsSumSq64_fold_aux {d : Nat} (x : Vector Binary32 d)
-    (hFin : ∀ i : Fin d, (x[i]).Finite) :
+    (hFin : ∀ i : Fin d, (x[i]'i.isLt).Finite) :
     ∀ (indices : List (Fin d)) (acc : Binary64),
       acc.Finite → 0 ≤ numerical64 acc → indices.length ≤ maxDim →
       numerical64 acc ≤ ((maxDim - indices.length : Nat) : ℚ) * (2 : ℚ) ^ (257 : Int) →
-      let res := indices.foldl (fun a i => rmsSumSq64Step a x[i]) acc
+      let res := indices.foldl (fun a i => rmsSumSq64Step a (x[i]'i.isLt)) acc
       res.Finite ∧ 0 ≤ numerical64 res ∧ numerical64 acc ≤ numerical64 res ∧
         numerical64 res ≤ (maxDim : ℚ) * (2 : ℚ) ^ (257 : Int) ∧
         ∀ i ∈ indices,
-          numerical64 ((Conversion.widen x[i]).mul (Conversion.widen x[i])) ≤
+          numerical64 ((Conversion.widen (x[i]'i.isLt)).mul (Conversion.widen (x[i]'i.isLt))) ≤
             numerical64 res := by
   intro indices
   induction indices with
   | nil =>
     intro acc hF h0 _ hHi
-    exact ⟨hF, h0, le_refl _, by simpa using hHi, fun _ hM => False.elim (List.not_mem_nil hM)⟩
+    exact ⟨hF, h0, le_refl _,
+      by simpa only [List.foldl_nil, List.length_nil, Nat.sub_zero] using hHi,
+      fun _ hM => False.elim (List.not_mem_nil hM)⟩
   | cons idx rest ih =>
     intro acc hAccFin hAcc0 hLen hAccHi
-    have hSq := widen_sq_props x[idx] (hFin idx)
-    have hLenSucc : rest.length + 1 ≤ maxDim := by simpa [List.length_cons] using hLen
+    have hSq := widen_sq_props (x[idx]'idx.isLt) (hFin idx)
+    have hLenSucc : rest.length + 1 ≤ maxDim := by simpa only [List.length_cons] using hLen
     have hStep := binary64_add_linear_step acc _ hAccFin hSq.1 hAcc0 hSq.2.1
       (maxDim - (rest.length + 1)) 13 257 (by decide) (by decide) (by decide)
-      (by unfold maxDim at *; omega) (by simpa [List.length_cons] using hAccHi) hSq.2.2
-    have hRest := ih (rmsSumSq64Step acc x[idx]) hStep.1 hStep.2.1 (by omega)
+      (by unfold maxDim at *; omega) (by simpa only [List.length_cons] using hAccHi) hSq.2.2
+    have hRest := ih (rmsSumSq64Step acc (x[idx]'idx.isLt)) hStep.1 hStep.2.1 (by omega)
       (by rw [show maxDim - rest.length = maxDim - (rest.length + 1) + 1 by omega]
           exact hStep.2.2.2.2)
     exact ⟨hRest.1, hRest.2.1, le_trans hStep.2.2.1 hRest.2.2.1, hRest.2.2.2.1, fun j hj =>
@@ -504,28 +537,28 @@ theorem rmsSumSq64_finite_nonneg_and_dom {d : Nat} (hdBound : d ≤ maxDim)
         numerical64 ((Conversion.widen x[i]).mul (Conversion.widen x[i])) ≤
           numerical64 (rmsSumSq64 x) := by
   have hAux := rmsSumSq64_fold_aux x hFin (List.finRange d) zero64 zero64_finite
-    (by rw [zero64_numerical]) (by simpa using hdBound) (by
+    (by rw [zero64_numerical]) (by rw [List.length_finRange]; exact hdBound) (by
       rw [zero64_numerical]
       exact mul_nonneg (Nat.cast_nonneg _) (le_of_lt (zpow_pos zero_lt_two _)))
   exact ⟨hAux.1, hAux.2.1, hAux.2.2.2.1, fun i => hAux.2.2.2.2 i (List.mem_finRange i)⟩
 
 private theorem rmsMeanSq64_props {d : Nat} (hdPos : 0 < d) (hdBound : d ≤ maxDim)
-    (x : Vector Binary32 d) (hFin : ∀ i : Fin d, (x[i]).Finite) :
+    (x : Vector Binary32 d) (hFin : ∀ i : Fin d, (x[i]'i.isLt).Finite) :
     let meanSq := (rmsSumSq64 x).div (Binary64.ofUInt64 d.toUInt64)
     meanSq.Finite ∧ 0 ≤ numerical64 meanSq ∧
       numerical64 meanSq ≤ (2 : ℚ) ^ (270 : Int) := by
   have hSum := rmsSumSq64_finite_nonneg_and_dom hdBound x hFin
   have hDim := dim64_finite_val d hdBound
   have hdGe1 : (1 : ℚ) ≤ (d : ℚ) := by exact_mod_cast hdPos
-  have hdPosQ : (0 : ℚ) < numerical64 (Binary64.ofUInt64 d.toUInt64) := by rw [hDim.2]; linarith
+  have hdPosQ : (0 : ℚ) < numerical64 (Binary64.ofUInt64 d.toUInt64) :=
+    hDim.2.symm ▸ lt_of_lt_of_le zero_lt_one hdGe1
   have hDivBound : |numerical64 (rmsSumSq64 x) / numerical64 (Binary64.ofUInt64 d.toUInt64)| ≤
       (2 : ℚ) ^ (270 : Int) := by
     rw [abs_of_nonneg (div_nonneg hSum.2.1 (le_of_lt hdPosQ)), hDim.2]
     have hLeSum := div_le_self hSum.2.1 hdGe1
     have hMax : (maxDim : ℚ) * (2 : ℚ) ^ (257 : Int) = (2 : ℚ) ^ (270 : Int) := by
-      rw [show (maxDim : ℚ) = (2 : ℚ) ^ (13 : Int) by unfold maxDim; norm_num]
-      exact zpow_mul_zpow_rat 13 257 270 (by omega)
-    linarith [hSum.2.2.1]
+      rw [maxDim_eq_pow13_rat]; exact zpow_mul_zpow_rat 13 257 270 (by omega)
+    exact le_trans hLeSum (hMax ▸ hSum.2.2.1)
   have hMeanFin := binary64_div_finite_of_bound _ _ hSum.1 hDim.1 (ne_of_gt hdPosQ) 270
     (by decide) (by decide) hDivBound
   have hMean0 := binary64_div_nonneg _ _ hSum.1 hDim.1 hdPosQ hMeanFin hSum.2.1
@@ -574,8 +607,8 @@ theorem rmsMeanSqPlusEps64_finite_and_pos {d : Nat} (hdPos : 0 < d) (hdBound : d
           (zpow_le_zpow_right₀ one_le_two (by decide)))
   unfold rmsMeanSqPlusEps64; dsimp only
   have hEpsLe :
-      numerical32 eps.value ≤ numerical64 (meanSq.add (Conversion.widen eps.value)) := by
-    simpa [hEpsWVal] using hRadMono.2.2
+      numerical32 eps.value ≤ numerical64 (meanSq.add (Conversion.widen eps.value)) :=
+    hEpsWVal ▸ hRadMono.2.2
   exact ⟨hRadFin, hEpsLe, le_trans hEpsLo hEpsLe,
     lt_of_lt_of_le (zpow_pos zero_lt_two _) (le_trans hEpsLo hEpsLe), hRadHi, hRadMono.2.1⟩
 private theorem rad_less_thresh_lt (rad : Binary64) (hFin : rad.Finite)
@@ -586,7 +619,7 @@ private theorem rad_less_thresh_ge (rad : Binary64) (hFin : rad.Finite)
     (hF : rad.less rmsScaleThreshold64 = false) : (2 : ℚ) ^ (120 : Int) ≤ numerical64 rad := by
   have h := numerical64_less rad rmsScaleThreshold64 hFin rmsScaleThreshold64_finite_val.1
   rw [hF] at h; have := decide_eq_false_iff_not.mp h.symm
-  rw [rmsScaleThreshold64_finite_val.2] at this; linarith
+  rw [rmsScaleThreshold64_finite_val.2] at this; exact le_of_not_gt this
 private theorem rmsDenomOfRad64_large_bounds (rad : Binary64) (hRadFin : rad.Finite)
     (hGe120 : (2 : ℚ) ^ (120 : Int) ≤ numerical64 rad)
     (hHi : numerical64 rad ≤ (2 : ℚ) ^ (272 : Int))
@@ -662,15 +695,16 @@ theorem rmsDenom64_finite_and_pos {d : Nat} (hdPos : 0 < d) (hdBound : d ≤ max
       le_trans hL.2.2 (zpow_le_zpow_right₀ one_le_two (by decide : (136 : Int) ≤ 137))⟩
 
 private theorem rmsNorm_output_finite_bound {d : Nat} (hdPos : 0 < d) (hdBound : d ≤ maxDim)
-    (x : Vector Binary32 d) (hFin : ∀ i : Fin d, (x[i]).Finite) (eps : RmsEps32) (i : Fin d) :
-    ((rmsNorm x hdPos eps)[i]).Finite ∧
-      |numerical32 ((rmsNorm x hdPos eps)[i])| ≤ (2 : ℚ) ^ (90 : Int) := by
+    (x : Vector Binary32 d) (hFin : ∀ i : Fin d, (x[i]'i.isLt).Finite) (eps : RmsEps32)
+    (i : Fin d) :
+    ((rmsNorm x hdPos eps)[i]'i.isLt).Finite ∧
+      |numerical32 ((rmsNorm x hdPos eps)[i]'i.isLt)| ≤ (2 : ℚ) ^ (90 : Int) := by
   have hDenom := rmsDenom64_finite_and_pos hdPos hdBound x hFin eps
   have hRad := rmsMeanSqPlusEps64_finite_and_pos hdPos hdBound x hFin eps
   have hMean := rmsMeanSq64_props hdPos hdBound x hFin
   have hSum := rmsSumSq64_finite_nonneg_and_dom hdBound x hFin
   set denom := rmsDenom64 x hdPos eps; set rad := rmsMeanSqPlusEps64 x hdPos eps
-  set xi := x[i]
+  set xi := x[i]'i.isLt
   have hWFin := Conversion.widen_finite xi (hFin i)
   have hWVal := numerical_widen_exact xi (hFin i)
   have hXAbs := binary32_abs_lt_pow128 xi (hFin i)
@@ -706,7 +740,7 @@ private theorem rmsNorm_output_finite_bound {d : Nat} (hdPos : 0 < d) (hdBound :
           (by rw [← Rat.cast_div]; exact cast_zpow_le hDivGe127)
         have h120Lt127 : (2 : ℚ) ^ (120 : Int) < (2 : ℚ) ^ (127 : Int) :=
           (zpow_lt_zpow_iff_right₀ one_lt_two).mpr (by decide)
-        linarith only [hLt120, hMeanGe127, h120Lt127, hRad.2.2.2.2.2]
+        exact not_lt_of_ge (le_trans hMeanGe127 hRad.2.2.2.2.2) (lt_trans hLt120 h120Lt127)
       rw [div_le_iff₀ hDenom.2.2.1]
       exact le_trans (le_of_lt hXLt70) (le_trans (by
           rw [zpow_mul_zpow_rat 90 (-17) 73 (by omega)]
@@ -750,17 +784,19 @@ private theorem list_sum_nonneg_and_mem {α : Type} (f : α → ℝ) (hf : ∀ a
   | [] => ⟨le_refl 0, fun _ h => False.elim (List.not_mem_nil h)⟩
   | a :: rest => by
     have ih := list_sum_nonneg_and_mem f hf rest
-    refine ⟨by simp only [List.map_cons, List.sum_cons]; linarith [hf a, ih.1], fun b hb => ?_⟩
+    refine ⟨by simp only [List.map_cons, List.sum_cons]; exact add_nonneg (hf a) ih.1,
+      fun b hb => ?_⟩
     simp only [List.map_cons, List.sum_cons]
-    exact (List.mem_cons.mp hb).elim (fun h => by subst h; linarith [ih.1])
-      (fun h => by linarith [hf a, ih.2 b h])
+    exact (List.mem_cons.mp hb).elim (fun h => by subst h; exact le_add_of_nonneg_right ih.1)
+      (fun h => le_add_of_nonneg_of_le (hf a) (ih.2 b h))
 
 theorem rmsNormReal_denom_pos {d : Nat} (x : Fin d → ℝ) (hd : 0 < d) (eps : ℝ)
     (heps : 0 < eps) : 0 < rmsDenomReal x hd eps := by
   unfold rmsDenomReal; apply Real.sqrt_pos.mpr
   have hSum := (list_sum_nonneg_and_mem (fun i => (x i) ^ 2) (fun i => sq_nonneg (x i))
     (List.finRange d)).1
-  linarith [div_nonneg hSum (le_of_lt (show (0 : ℝ) < (d : ℝ) by exact_mod_cast hd))]
+  exact add_pos_of_nonneg_of_pos
+    (div_nonneg hSum (le_of_lt (show (0 : ℝ) < (d : ℝ) by exact_mod_cast hd))) heps
 
 theorem rmsNormReal_abs_le_sqrt_d {d : Nat} (x : Fin d → ℝ) (hd : 0 < d) (eps : ℝ)
     (heps : 0 < eps) (i : Fin d) : |rmsNormReal x hd eps i| ≤ Real.sqrt (d : ℝ) := by
@@ -770,10 +806,13 @@ theorem rmsNormReal_abs_le_sqrt_d {d : Nat} (x : Fin d → ℝ) (hd : 0 < d) (ep
     (List.finRange d)
   have hDenSq : (x i) ^ 2 / (d : ℝ) ≤ (rmsDenomReal x hd eps) ^ 2 := by
     unfold rmsDenomReal
-    rw [Real.sq_sqrt (by linarith [div_nonneg hList.1 (le_of_lt hdPos)])]
-    linarith [div_le_div_of_nonneg_right (hList.2 i (List.mem_finRange i)) (le_of_lt hdPos)]
+    rw [Real.sq_sqrt (add_nonneg (div_nonneg hList.1 (le_of_lt hdPos)) (le_of_lt heps))]
+    exact le_add_of_le_of_nonneg
+      (div_le_div_of_nonneg_right (hList.2 i (List.mem_finRange i)) (le_of_lt hdPos))
+      (le_of_lt heps)
   have hSq : |x i| ^ 2 ≤ (Real.sqrt (d : ℝ) * rmsDenomReal x hd eps) ^ 2 := by
-    rw [sq_abs, mul_pow, Real.sq_sqrt (le_of_lt hdPos)]; linarith [(div_le_iff₀ hdPos).mp hDenSq]
+    rw [sq_abs, mul_pow, Real.sq_sqrt (le_of_lt hdPos), mul_comm (d : ℝ)]
+    exact (div_le_iff₀ hdPos).mp hDenSq
   have hRhs0 : 0 ≤ Real.sqrt (d : ℝ) * rmsDenomReal x hd eps :=
     mul_nonneg (Real.sqrt_nonneg _) (le_of_lt hDenPos)
   unfold rmsNormReal; rw [abs_div, abs_of_pos hDenPos, div_le_iff₀ hDenPos]
@@ -787,7 +826,7 @@ theorem obgdEffectiveStepReal_bounds (alpha kappa delta traceL1 : ℝ) (hAlpha :
       obgdEffectiveStepReal alpha kappa delta traceL1 ≤ alpha := by
   unfold obgdEffectiveStepReal
   have h1 : 1 ≤ max 1 (kappa * |delta| * (traceL1 + 1)) := le_max_left _ _
-  exact ⟨div_nonneg hAlpha (by linarith), div_le_self hAlpha h1⟩
+  exact ⟨div_nonneg hAlpha (le_trans zero_le_one h1), div_le_self hAlpha h1⟩
 
 theorem obgdEffectiveStepReal_overshoot_plus_one (alpha kappa delta traceL1 : ℝ)
     (hAlpha : 0 ≤ alpha) :
@@ -811,9 +850,10 @@ theorem obgdEffectiveStepReal_l1_update_bound (alpha kappa delta traceL1 : ℝ)
     obgdEffectiveStepReal alpha kappa delta traceL1 * |delta| * traceL1 ≤ alpha / kappa := by
   have hOver := obgdEffectiveStepReal_overshoot alpha kappa delta traceL1 hAlpha
     (le_of_lt hKappaPos)
-  rw [le_div_iff₀ hKappaPos]
-  linarith [show obgdEffectiveStepReal alpha kappa delta traceL1 * |delta| * traceL1 * kappa =
-    obgdEffectiveStepReal alpha kappa delta traceL1 * (kappa * |delta| * traceL1) by ring]
+  rw [le_div_iff₀ hKappaPos, mul_assoc (obgdEffectiveStepReal alpha kappa delta traceL1),
+    mul_assoc (obgdEffectiveStepReal alpha kappa delta traceL1),
+    mul_comm (|delta| * traceL1) kappa, ← mul_assoc kappa]
+  exact hOver
 
 private theorem weight32_abs_le_pow16 (w : Weight32) :
     |numerical32 w.value| ≤ (2 : ℚ) ^ (16 : Int) := by
@@ -827,15 +867,17 @@ private theorem vectorL1_fold_aux {n : Nat} (values : Vector Weight32 n) :
       acc.Finite → 0 ≤ numerical64 acc →
       numerical64 acc ≤ (budget : ℚ) * (2 : ℚ) ^ (17 : Int) →
       budget + indices.length ≤ 2 ^ 30 →
-      let res := indices.foldl (fun a i => l1Sum64Step a values[i]) acc
+      let res := indices.foldl (fun a i => l1Sum64Step a (values[i]'i.isLt)) acc
       res.Finite ∧ 0 ≤ numerical64 res ∧
         numerical64 res ≤ ((budget + indices.length : Nat) : ℚ) * (2 : ℚ) ^ (17 : Int) := by
   intro indices
   induction indices with
-  | nil => intro acc budget hF h0 hHi _; simpa using ⟨hF, h0, hHi⟩
+  | nil =>
+    intro acc budget hF h0 hHi _
+    exact ⟨hF, h0, by simpa only [List.foldl_nil, List.length_nil, Nat.add_zero] using hHi⟩
   | cons idx rest ih =>
     intro acc budget hAccFin hAcc0 hAccHi hBnd
-    set v := values[idx]
+    set v := values[idx]'idx.isLt
     have hVFin := abs32_finite v.value v.legal.1
     have hWFin := Conversion.widen_finite _ hVFin
     have hWVal : numerical64 (Conversion.widen (abs32 v.value)) = |numerical32 v.value| := by
@@ -855,19 +897,23 @@ private theorem matrixL1_fold_aux {rows cols : Nat} (mat : Vector (Vector Weight
       acc.Finite → 0 ≤ numerical64 acc →
       numerical64 acc ≤ (budget : ℚ) * (2 : ℚ) ^ (17 : Int) →
       budget + indices.length * cols ≤ 2 ^ 30 →
-      let res := indices.foldl (fun a r => vectorL1 a mat[r]) acc
+      let res := indices.foldl (fun a r => vectorL1 a (mat[r]'r.isLt)) acc
       res.Finite ∧ 0 ≤ numerical64 res ∧
         numerical64 res ≤
           ((budget + indices.length * cols : Nat) : ℚ) * (2 : ℚ) ^ (17 : Int) := by
   intro indices
   induction indices with
-  | nil => intro acc budget hF h0 hHi _; simpa using ⟨hF, h0, hHi⟩
+  | nil =>
+    intro acc budget hF h0 hHi _
+    exact ⟨hF, h0,
+      by simpa only [List.foldl_nil, List.length_nil, Nat.zero_mul, Nat.add_zero] using hHi⟩
   | cons r rest ih =>
     intro acc budget hAccFin hAcc0 hAccHi hBnd
-    have hRow := vectorL1_fold_aux mat[r] (List.finRange cols) acc budget hAccFin hAcc0 hAccHi (by
-      rw [List.length_finRange]; simp only [List.length_cons, Nat.succ_mul] at hBnd; omega)
+    have hRow := vectorL1_fold_aux (mat[r]'r.isLt) (List.finRange cols) acc budget hAccFin hAcc0
+      hAccHi (by
+        rw [List.length_finRange]; simp only [List.length_cons, Nat.succ_mul] at hBnd; omega)
     rw [List.length_finRange] at hRow
-    have hRest := ih (vectorL1 acc mat[r]) (budget + cols) hRow.1 hRow.2.1 hRow.2.2 (by
+    have hRest := ih (vectorL1 acc (mat[r]'r.isLt)) (budget + cols) hRow.1 hRow.2.1 hRow.2.2 (by
       simp only [List.length_cons, Nat.succ_mul] at hBnd; omega)
     have hLenEq : budget + cols + rest.length * cols = budget + (r :: rest).length * cols := by
       simp only [List.length_cons, Nat.succ_mul]; omega
@@ -937,14 +983,48 @@ private theorem round64_rel_lo {y : Binary64} {x : ℝ}
     (1 - (2 : ℝ) ^ (-53 : Int)) * x ≤ (numerical64 y : ℝ) := by
   have hx0 : 0 ≤ x := le_trans (le_of_lt (zpow_pos zero_lt_two _)) hx
   have hErr := roundAt64_rel x (by rwa [abs_of_nonneg hx0])
-  rw [abs_of_nonneg hx0, abs_le] at hErr; linarith
+  rw [abs_of_nonneg hx0, abs_le] at hErr
+  rw [sub_mul, one_mul, hEq]
+  exact sub_le_iff_le_add.mpr (neg_le_sub_iff_le_add.mp hErr.1)
 private theorem round64_rel_hi {y : Binary64} {x : ℝ}
     (hEq : (numerical64 y : ℝ) = roundNearestEven Format.binary64 x)
     (hx : (2 : ℝ) ^ (-1022 : Int) ≤ x) :
     (numerical64 y : ℝ) ≤ (1 + (2 : ℝ) ^ (-53 : Int)) * x := by
   have hx0 : 0 ≤ x := le_trans (le_of_lt (zpow_pos zero_lt_two _)) hx
   have hErr := roundAt64_rel x (by rwa [abs_of_nonneg hx0])
-  rw [abs_of_nonneg hx0, abs_le] at hErr; linarith
+  rw [abs_of_nonneg hx0, abs_le] at hErr
+  rw [add_mul, one_mul, hEq, add_comm x]
+  exact sub_le_iff_le_add.mp hErr.2
+private theorem real_cube_mul3 (c a b d : ℝ) :
+    c ^ 3 * (a * b * d) = (c * a) * ((c * b) * (c * d)) := by
+  rw [pow_succ, pow_two, mul_mul_mul_comm (c * c) c (a * b) d, mul_mul_mul_comm c c a b, mul_assoc]
+private theorem obgd_factor_bound :
+    (1 + (2 : ℝ) ^ (-53 : Int)) / (1 - (2 : ℝ) ^ (-53 : Int)) ^ 3 ≤ 1 + (2 : ℝ) ^ (-49 : Int) := by
+  set e : ℝ := (2 : ℝ) ^ (-53 : Int)
+  have he0 : 0 ≤ e := le_of_lt (zpow_pos zero_lt_two _)
+  have heQ : e ≤ 1 / 4 := by
+    rw [show (1 / 4 : ℝ) = (2 : ℝ) ^ (-2 : Int) by
+      rw [one_div, show (4 : ℝ) = (2 : ℝ) ^ (2 : Nat) by norm_num, ← zpow_natCast, ← zpow_neg]; rfl]
+    exact zpow_le_zpow_right₀ one_le_two (by decide)
+  have hcPos : 0 < 1 - e := sub_pos.mpr (lt_of_le_of_lt heQ (by norm_num))
+  rw [div_le_iff₀ (pow_pos hcPos 3)]
+  have h16e : (2 : ℝ) ^ (-49 : Int) = 16 * e := by
+    rw [show (-49 : Int) = 4 + (-53) by decide, zpow_add₀ two_ne_zero]
+    norm_num [e]
+  rw [h16e]
+  have hCube : 1 - 3 * e ≤ (1 - e) ^ 3 := by
+    have hDiff : (1 - e) ^ 3 - (1 - 3 * e) = e ^ 2 * (3 - e) := by ring
+    have h3e : (0 : ℝ) ≤ 3 - e := sub_nonneg.mpr (le_trans heQ (by norm_num))
+    exact sub_nonneg.mp (hDiff ▸ mul_nonneg (sq_nonneg e) h3e)
+  have h13 : 0 ≤ 1 + 16 * e := add_nonneg zero_le_one (mul_nonneg (by norm_num) he0)
+  have hMul := mul_le_mul_of_nonneg_left hCube h13
+  have hLow : 1 + e ≤ (1 + 16 * e) * (1 - 3 * e) := by
+    have hDiff : (1 + 16 * e) * (1 - 3 * e) - (1 + e) = 12 * e * (1 - 4 * e) := by ring
+    have h4e : 4 * e ≤ 1 := by
+      have hm := mul_le_mul_of_nonneg_left heQ (by norm_num : (0 : ℝ) ≤ 4)
+      rwa [show (4 : ℝ) * (1 / 4) = 1 by norm_num] at hm
+    exact sub_nonneg.mp (hDiff ▸ mul_nonneg (mul_nonneg (by norm_num) he0) (sub_nonneg.mpr h4e))
+  exact le_trans hLow hMul
 
 private theorem obgdEffectiveStep64_core (alpha : UnitRate32) (kappa : ObGDKappa32)
     (delta : Binary32) (traceL1 : Binary64)
@@ -994,13 +1074,14 @@ private theorem obgdEffectiveStep64_core (alpha : UnitRate32) (kappa : ObGDKappa
   have hAbsDHi : numerical64 absDelta < (2 : ℚ) ^ (128 : Int) := by
     rw [hAbsDVal]; exact binary32_abs_lt_pow128 delta hDeltaFin
   have hZ1Bound : |numerical64 traceL1 + numerical64 one64| ≤ (2 : ℚ) ^ (165 : Int) := by
-    rw [one64_finite_val.2, abs_of_nonneg (by linarith only [hTrace0])]
-    linarith only [hTraceHi, zpow_succ_rat 164, one_le_zpow_rat (k := 164) (by decide)]
+    rw [one64_finite_val.2, abs_of_nonneg (add_nonneg hTrace0 zero_le_one),
+      show (165 : Int) = 164 + 1 by decide, zpow_succ_rat 164, two_mul]
+    exact add_le_add hTraceHi (one_le_zpow_rat (k := 164) (by decide))
   have hZ1Fin := binary64_add_finite_of_bound traceL1 one64 hTraceFin one64_finite_val.1 165
     (by decide) (by decide) hZ1Bound
   have hZ1Mono := binary64_add_nonneg_mono traceL1 one64 hTraceFin one64_finite_val.1 hZ1Fin
     hTrace0 (by rw [one64_finite_val.2]; exact zero_le_one)
-  have hZ1Ge1 : 1 ≤ numerical64 zPlusOne := by simpa [one64_finite_val.2] using hZ1Mono.2.2
+  have hZ1Ge1 : 1 ≤ numerical64 zPlusOne := one64_finite_val.2 ▸ hZ1Mono.2.2
   have hZ1Hi := round64_le_zpow 165 (by decide)
     (binary64_add_roundNearestEven traceL1 one64 hTraceFin one64_finite_val.1 hZ1Fin)
     (by rw [← Rat.cast_add]; exact cast_le_zpow (abs_le.mp hZ1Bound).2)
@@ -1038,8 +1119,8 @@ private theorem obgdEffectiveStep64_core (alpha : UnitRate32) (kappa : ObGDKappa
   have hAWVal := numerical_widen_exact alpha.value hAlphaFin
   have hDivBound : |numerical64 (Conversion.widen alpha.value) / numerical64 denom| ≤
       (2 : ℚ) ^ (0 : Int) := by
-    rw [hAWVal, abs_of_nonneg (div_nonneg hAlphaB.1 (le_of_lt hDenPos))]
-    simpa using le_trans (div_le_self hAlphaB.1 hDenInfo.2.1) hAlphaB.2
+    rw [hAWVal, abs_of_nonneg (div_nonneg hAlphaB.1 (le_of_lt hDenPos)), zpow_zero]
+    exact le_trans (div_le_self hAlphaB.1 hDenInfo.2.1) hAlphaB.2
   have hResFin := binary64_div_finite_of_bound _ _ hAWFin hDenInfo.1 (ne_of_gt hDenPos) 0
     (by decide) (by decide) hDivBound
   have hRes0 := binary64_div_nonneg _ _ hAWFin hDenInfo.1 hDenPos hResFin
@@ -1054,9 +1135,11 @@ private theorem obgdEffectiveStep64_core (alpha : UnitRate32) (kappa : ObGDKappa
   refine ⟨hResFin, hRes0, hResLeAlpha, ?_⟩
   by_cases hZero : numerical32 alpha.value = 0 ∨ numerical32 delta = 0
   · rcases hZero with hA0 | hD0
-    · rw [show numerical64 res = 0 by linarith only [hRes0, hResLeAlpha, hA0], hA0]; simp
+    · rw [le_antisymm (hA0 ▸ hResLeAlpha) hRes0, hA0]
+      simp only [Rat.cast_zero, zero_mul, mul_zero, le_refl]
     · rw [hD0]; simp only [Rat.cast_zero, abs_zero, mul_zero, zero_mul]
-      exact mul_nonneg (by positivity) (Rat.cast_nonneg.mpr hAlphaB.1)
+      exact mul_nonneg (add_nonneg zero_le_one (le_of_lt (zpow_pos zero_lt_two _)))
+        (Rat.cast_nonneg.mpr hAlphaB.1)
   · have hAPos : (2 : ℚ) ^ (-149 : Int) ≤ numerical32 alpha.value := by
       have h1 := binary32_nonzero_ge_pow_neg149 alpha.value hAlphaFin (fun h => hZero (Or.inl h))
       rwa [abs_of_nonneg hAlphaB.1] at h1
@@ -1067,14 +1150,20 @@ private theorem obgdEffectiveStep64_core (alpha : UnitRate32) (kappa : ObGDKappa
     have hDPosR : (2 : ℝ) ^ (-149 : Int) ≤ |(numerical32 delta : ℝ)| := by
       rw [← Rat.cast_abs]; exact cast_zpow_le hDPos
     set c : ℝ := 1 - (2 : ℝ) ^ (-53 : Int)
-    have hcPos : 0 < c := by dsimp [c]; norm_num
+    have hHalfLeC : (1 / 2 : ℝ) ≤ c := by
+      have hLe : (2 : ℝ) ^ (-53 : Int) ≤ (2 : ℝ) ^ (-1 : Int) :=
+        zpow_le_zpow_right₀ one_le_two (by decide)
+      rw [zpow_neg_one, ← one_div] at hLe
+      exact le_sub_iff_add_le.mpr (by
+        have hs := add_le_add (le_refl (1 / 2 : ℝ)) hLe
+        rwa [add_halves] at hs)
+    have hcPos : 0 < c := lt_of_lt_of_le (div_pos zero_lt_one zero_lt_two) hHalfLeC
     have hZ1Err : c * ((numerical64 traceL1 : ℝ) + 1) ≤ (numerical64 zPlusOne : ℝ) := by
       have hr := binary64_add_roundNearestEven traceL1 one64 hTraceFin one64_finite_val.1 hZ1Fin
       rw [one64_finite_val.2, Rat.cast_one] at hr
-      exact round64_rel_lo hr (by
-        have h1 : (2 : ℝ) ^ (-1022 : Int) ≤ 1 := by
-          rw [← zpow_zero (2 : ℝ)]; exact zpow_le_zpow_right₀ one_le_two (by decide)
-        linarith only [h1, hT0R])
+      exact round64_rel_lo hr (le_trans (by
+        rw [← zpow_zero (2 : ℝ)]; exact zpow_le_zpow_right₀ one_le_two (by decide))
+        (le_add_of_nonneg_left hT0R))
     have hP1LoExact : (2 : ℝ) ^ (-149 : Int) ≤
         |(numerical32 delta : ℝ)| * (numerical64 zPlusOne : ℝ) := by
       simpa only [mul_one] using mul_le_mul hDPosR hZ1Ge1R zero_le_one (abs_nonneg _)
@@ -1087,10 +1176,10 @@ private theorem obgdEffectiveStep64_core (alpha : UnitRate32) (kappa : ObGDKappa
         (le_trans (zpow_le_zpow_right₀ one_le_two (by decide)) hP1LoExact)
     have hP1Lo : (2 : ℝ) ^ (-150 : Int) ≤ (numerical64 prod1 : ℝ) := by
       rw [show (2 : ℝ) ^ (-150 : Int) = (1 / 2 : ℝ) * (2 : ℝ) ^ (-149 : Int) by
-        rw [show (-150 : Int) = (-1) + (-149) by omega, zpow_add₀ two_ne_zero]
-        norm_num]
-      exact le_trans (mul_le_mul (by dsimp [c]; norm_num : (1 / 2 : ℝ) ≤ c) hP1LoExact
-        (le_of_lt (zpow_pos zero_lt_two _)) (by norm_num)) hP1Err
+        rw [show (-150 : Int) = (-1) + (-149) by decide, zpow_add₀ two_ne_zero, zpow_neg_one,
+          one_div]]
+      exact le_trans (mul_le_mul hHalfLeC hP1LoExact
+        (le_of_lt (zpow_pos zero_lt_two _)) (le_of_lt hcPos)) hP1Err
     have hScErr :
         c * ((numerical32 kappa.value : ℝ) * (numerical64 prod1 : ℝ)) ≤
           (numerical64 scaled : ℝ) := by
@@ -1133,27 +1222,26 @@ private theorem obgdEffectiveStep64_core (alpha : UnitRate32) (kappa : ObGDKappa
           (numerical64 denom : ℝ) := by
         rw [mul_assoc]
         exact le_trans hScErr (Rat.cast_le.mpr hDenInfo.2.2.1)
-      have hEq : c ^ 3 * target = (c * (numerical32 kappa.value : ℝ)) *
-          ((c * |(numerical32 delta : ℝ)|) * (c * ((numerical64 traceL1 : ℝ) + 1))) := by
-        dsimp [target]; ring
-      rw [hEq]
+      rw [real_cube_mul3 c (numerical32 kappa.value : ℝ) |(numerical32 delta : ℝ)|
+        ((numerical64 traceL1 : ℝ) + 1)]
       exact le_trans h2 h3
     have hRatio : target / (numerical64 denom : ℝ) ≤ 1 / c ^ 3 := by
       rw [div_le_div_iff₀ hDPosR (pow_pos hcPos 3), one_mul, mul_comm]
       exact hDenGeTarget
-    have hFactor : (1 + (2 : ℝ) ^ (-53 : Int)) / c ^ 3 ≤ 1 + (2 : ℝ) ^ (-49 : Int) := by
-      dsimp [c]; rw [div_le_iff₀ (by norm_num)]; norm_num
     have hA0R : (0 : ℝ) ≤ (numerical32 alpha.value : ℝ) := Rat.cast_nonneg.mpr hAlphaB.1
     have hStep1 := mul_le_mul_of_nonneg_right hResErr hTargetNonneg
     have hStep2 := mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hRatio
       (add_nonneg zero_le_one (le_of_lt (zpow_pos zero_lt_two (-53 : Int))))) hA0R
-    have hStep3 := mul_le_mul_of_nonneg_right hFactor hA0R
+    have hStep3 := mul_le_mul_of_nonneg_right obgd_factor_bound hA0R
     have hEq1 : (1 + (2 : ℝ) ^ (-53 : Int)) *
         ((numerical32 alpha.value : ℝ) / (numerical64 denom : ℝ)) * target =
         (1 + (2 : ℝ) ^ (-53 : Int)) * (target / (numerical64 denom : ℝ)) *
-          (numerical32 alpha.value : ℝ) := by ring
+          (numerical32 alpha.value : ℝ) := by
+      rw [mul_assoc, div_mul_eq_mul_div, mul_comm (numerical32 alpha.value : ℝ) target,
+        ← div_mul_eq_mul_div, ← mul_assoc]
     have hEq2 : (1 + (2 : ℝ) ^ (-53 : Int)) * (1 / c ^ 3) * (numerical32 alpha.value : ℝ) =
-        (1 + (2 : ℝ) ^ (-53 : Int)) / c ^ 3 * (numerical32 alpha.value : ℝ) := by ring
+        (1 + (2 : ℝ) ^ (-53 : Int)) / c ^ 3 * (numerical32 alpha.value : ℝ) := by
+      rw [mul_one_div]
     exact le_trans hStep1 (hEq1 ▸ le_trans hStep2 (hEq2 ▸ hStep3))
 
 section ObGD
@@ -1212,9 +1300,8 @@ theorem obgdEffectiveStep64_overshoot
         (numerical64 traceL1 : ℝ)) ≤
       (1 + (2 : ℝ) ^ (-49 : Int)) * (numerical32 alpha.value : ℝ) := by
   have h := obgdEffectiveStep64_core alpha kappa delta traceL1 hDeltaFin hTraceFin hTrace0 hTraceHi
-  have hK0 : (0 : ℝ) ≤ (numerical32 kappa.value : ℝ) := by
-    linarith [show (1 : ℝ) ≤ (numerical32 kappa.value : ℝ) from
-      by exact_mod_cast (obgdKappa32_bounds kappa).1]
+  have hK0 : (0 : ℝ) ≤ (numerical32 kappa.value : ℝ) :=
+    le_trans zero_le_one (by exact_mod_cast (obgdKappa32_bounds kappa).1)
   have hLe : (numerical32 kappa.value : ℝ) * |(numerical32 delta : ℝ)| *
       (numerical64 traceL1 : ℝ) ≤
       (numerical32 kappa.value : ℝ) * |(numerical32 delta : ℝ)| *
@@ -1232,9 +1319,8 @@ private theorem obgd_scale_overshoot
       ((numerical32 kappa.value : ℝ) * |(numerical32 delta : ℝ)| *
         (numerical64 traceL1 : ℝ)) ≤
       factor * (1 + (2 : ℝ) ^ (-49 : Int)) * (numerical32 alpha.value : ℝ) := by
-  have hK0 : (0 : ℝ) ≤ (numerical32 kappa.value : ℝ) := by
-    linarith [show (1 : ℝ) ≤ (numerical32 kappa.value : ℝ) from
-      by exact_mod_cast (obgdKappa32_bounds kappa).1]
+  have hK0 : (0 : ℝ) ≤ (numerical32 kappa.value : ℝ) :=
+    le_trans zero_le_one (by exact_mod_cast (obgdKappa32_bounds kappa).1)
   set p : ℝ := (numerical32 kappa.value : ℝ) * |(numerical32 delta : ℝ)| *
     (numerical64 traceL1 : ℝ)
   have hp0 : 0 ≤ p := mul_nonneg (mul_nonneg hK0 (abs_nonneg _)) (Rat.cast_nonneg.mpr hTrace0)
@@ -1242,7 +1328,9 @@ private theorem obgd_scale_overshoot
     hTraceHi hDeltaFin
   have h1 := mul_le_mul_of_nonneg_right hLe hp0
   have h2 := mul_le_mul_of_nonneg_left hOver hF0
-  linarith
+  rw [mul_assoc] at h1
+  rw [← mul_assoc factor (1 + (2 : ℝ) ^ (-49 : Int))] at h2
+  exact le_trans h1 h2
 
 theorem obgdEffectiveStep_overshoot_unconditional
     (hTraceFin : traceL1.Finite) (hTrace0 : 0 ≤ numerical64 traceL1)
@@ -1256,7 +1344,7 @@ theorem obgdEffectiveStep_overshoot_unconditional
   have h32 := obgdEffectiveStep_finite_and_bounds alpha kappa delta traceL1 hTraceFin
     hTrace0 hTraceHi
   apply obgd_scale_overshoot alpha kappa delta traceL1 hTraceFin hTrace0 hTraceHi 2 hDeltaFin
-    (by norm_num)
+    zero_le_two
   rw [obgdEffectiveStep, narrow_roundNearestEven _ h64.1 h32.1]
   exact roundNearestEven32_le_two_mul _ (Rat.cast_nonneg.mpr h64.2.1)
 
@@ -1277,18 +1365,37 @@ theorem obgdEffectiveStep_overshoot_normal
   have hRel := roundAt32_relative s64
   have hs64 : |s64| = s64 := abs_of_nonneg (Rat.cast_nonneg.mpr h64.2.1)
   rw [hs64, abs_le] at hRel
+  have h24 : (16777216 : ℝ) = (2 : ℝ) ^ (24 : Int) := by norm_num
   have hSub : (1 : ℝ) / 2 ^ 150 ≤ s64 / 16777216 := by
-    rw [show (1 : ℝ) / 2 ^ 150 = (2 : ℝ) ^ (-126 : Int) / 16777216 by norm_num]
-    exact div_le_div_of_nonneg_right hNormal (by norm_num)
+    rw [one_div, ← zpow_natCast, ← zpow_neg, h24, le_div_iff₀ (zpow_pos zero_lt_two _),
+      ← zpow_add₀ two_ne_zero]
+    exact hNormal
   have hLe : (numerical32 (obgdEffectiveStep alpha kappa delta traceL1) : ℝ) ≤
       (1 + (2 : ℝ) ^ (-23 : Int)) * s64 := by
     rw [obgdEffectiveStep, narrow_roundNearestEven _ h64.1 h32.1]
     change roundNearestEven Format.binary32 s64 ≤ (1 + (2 : ℝ) ^ (-23 : Int)) * s64
-    rw [show (2 : ℝ) ^ (-23 : Int) = 2 / 16777216 by norm_num]; linarith
+    have hPow23 : (2 : ℝ) ^ (-23 : Int) * s64 = s64 / 16777216 + s64 / 16777216 := by
+      rw [← two_mul, h24, div_eq_mul_inv, ← zpow_neg, mul_comm s64, ← mul_assoc,
+        ← zpow_one_add₀ two_ne_zero]; rfl
+    rw [add_mul, one_mul, hPow23]
+    exact sub_le_iff_le_add'.mp (le_trans hRel.2 (add_le_add (le_refl _) hSub))
   have hScaled := obgd_scale_overshoot alpha kappa delta traceL1 hTraceFin hTrace0 hTraceHi
-    (1 + (2 : ℝ) ^ (-23 : Int)) hDeltaFin (by positivity) hLe
+    (1 + (2 : ℝ) ^ (-23 : Int)) hDeltaFin
+    (add_nonneg zero_le_one (le_of_lt (zpow_pos zero_lt_two _))) hLe
   have hFactor : (1 + (2 : ℝ) ^ (-23 : Int)) * (1 + (2 : ℝ) ^ (-49 : Int)) ≤
-      1 + (2 : ℝ) ^ (-22 : Int) := by norm_num
+      1 + (2 : ℝ) ^ (-22 : Int) := by
+    rw [add_mul, one_mul, mul_add, mul_one,
+      show (2 : ℝ) ^ (-22 : Int) = (2 : ℝ) ^ (-23 : Int) + (2 : ℝ) ^ (-23 : Int) by
+        rw [← two_mul, ← zpow_one_add₀ two_ne_zero]; rfl]
+    have hSmall : (2 : ℝ) ^ (-49 : Int) + (2 : ℝ) ^ (-23 : Int) * (2 : ℝ) ^ (-49 : Int) ≤
+        (2 : ℝ) ^ (-23 : Int) := by
+      rw [← zpow_add₀ two_ne_zero,
+        show (2 : ℝ) ^ (-23 : Int) = (2 : ℝ) ^ (-24 : Int) + (2 : ℝ) ^ (-24 : Int) by
+          rw [← two_mul, ← zpow_one_add₀ two_ne_zero]; rfl]
+      exact add_le_add (zpow_le_zpow_right₀ one_le_two (by decide))
+        (zpow_le_zpow_right₀ one_le_two (by decide))
+    rw [add_assoc, add_left_comm ((2 : ℝ) ^ (-49 : Int))]
+    exact add_le_add (le_refl 1) (add_le_add (le_refl _) hSmall)
   exact le_trans hScaled
     (mul_le_mul_of_nonneg_right hFactor (Rat.cast_nonneg.mpr (unitRate32_bounds alpha).1))
 
@@ -1307,8 +1414,8 @@ theorem obgdSignedScale64_finite
       abs_of_nonneg (Rat.cast_nonneg (K := ℝ).mpr hCore.2.1), Rat.cast_zpow, Rat.cast_ofNat]
     have hK1 : (1 : ℝ) ≤ (numerical32 kappa.value : ℝ) := by
       exact_mod_cast (obgdKappa32_bounds kappa).1
-    have hZ1 : (1 : ℝ) ≤ (numerical64 traceL1 : ℝ) + 1 := by
-      linarith [Rat.cast_nonneg (K := ℝ).mpr hTrace0]
+    have hZ1 : (1 : ℝ) ≤ (numerical64 traceL1 : ℝ) + 1 :=
+      le_add_of_nonneg_left (Rat.cast_nonneg (K := ℝ).mpr hTrace0)
     have hA1 : (numerical32 alpha.value : ℝ) ≤ 1 := by
       exact_mod_cast (unitRate32_bounds alpha).2
     have h1 : |(numerical32 delta : ℝ)| ≤ (numerical32 kappa.value : ℝ) *
@@ -1316,17 +1423,22 @@ theorem obgdSignedScale64_finite
       rw [mul_right_comm]
       exact le_mul_of_one_le_left (abs_nonneg _) (one_le_mul_of_one_le_of_one_le hK1 hZ1)
     have hProd := mul_le_mul_of_nonneg_left h1 (Rat.cast_nonneg (K := ℝ).mpr hCore.2.1)
-    have hTwo : (1 + (2 : ℝ) ^ (-49 : Int)) * 1 ≤ (2 : ℝ) ^ (1 : Int) := by norm_num
+    have hTwo : (1 + (2 : ℝ) ^ (-49 : Int)) * 1 ≤ (2 : ℝ) ^ (1 : Int) := by
+      rw [mul_one, zpow_one]
+      have h1 : (2 : ℝ) ^ (-49 : Int) ≤ 1 := by
+        rw [← zpow_zero (2 : ℝ)]; exact zpow_le_zpow_right₀ one_le_two (by decide)
+      have h2 := add_le_add (le_refl (1 : ℝ)) h1
+      rwa [one_add_one_eq_two] at h2
     have hA := mul_le_mul_of_nonneg_left hA1
       (add_nonneg zero_le_one (zpow_nonneg zero_le_two (-49 : Int)))
     exact le_trans (le_trans hProd hCore.2.2.2) (le_trans hA hTwo)
-  · simp [hDF, zero64_finite]
+  · simp only [hDF, decide_false, Bool.not_false, ↓reduceIte, zero64_finite]
 end ObGD
 
 theorem replaceUnit_outgoing_zero {shape : Shape} (state : TrunkState shape)
     (unit : Fin shape.hiddenDim) (scale : InitScale32) (k : Fin shape.outputDim) :
     ((replaceUnit state unit scale).wOut[k][unit]).value = .zero := by
-  simp [replaceUnit, zeroWeight]
+  simp only [replaceUnit, zeroWeight, Fin.getElem_fin, Vector.getElem_ofFn, Vector.getElem_set_self]
 
 theorem replaceUnit_traces_cleared {shape : Shape} (state : TrunkState shape)
     (unit : Fin shape.hiddenDim) (scale : InitScale32) :
@@ -1336,11 +1448,15 @@ theorem replaceUnit_traces_cleared {shape : Shape} (state : TrunkState shape)
         ((replaceUnit state unit scale).eOut[k][unit]).value = .zero) ∧
       ((replaceUnit state unit scale).utility[unit]).value = .zero ∧
       (replaceUnit state unit scale).age[unit] = 0 :=
-  ⟨fun _ => by simp [replaceUnit, zeroWeight],
-    by simp [replaceUnit, zeroWeight],
-    fun _ => by simp [replaceUnit, zeroWeight],
-    by simp [replaceUnit, zeroUtility],
-    by simp [replaceUnit]⟩
+  ⟨fun _ => by
+      simp only [replaceUnit, zeroWeight, Fin.getElem_fin, Vector.getElem_set_self,
+        Vector.getElem_replicate],
+    by simp only [replaceUnit, zeroWeight, Fin.getElem_fin, Vector.getElem_set_self],
+    fun _ => by
+      simp only [replaceUnit, zeroWeight, Fin.getElem_fin, Vector.getElem_ofFn,
+        Vector.getElem_set_self],
+    by simp only [replaceUnit, zeroUtility, Fin.getElem_fin, Vector.getElem_set_self],
+    by simp only [replaceUnit, Fin.getElem_fin, Vector.getElem_set_self]⟩
 
 theorem replaceUnit_rng_deterministic {shape : Shape} (state : TrunkState shape)
     (unit : Fin shape.hiddenDim) (scale : InitScale32) :
@@ -1358,10 +1474,11 @@ private theorem dot64Step_eq_of_zero (acc : Binary64) (w : Weight32) (x : Binary
   unfold dot64Step; exact ite_eq_left hz
 private theorem foldl_step_congr {α β γ : Type} {d : Nat}
     (f : γ → α → β → γ) (w1 w2 : Vector α d) (x1 x2 : Vector β d)
-    (hStep : ∀ (a : γ) (i : Fin d), f a w1[i] x1[i] = f a w2[i] x2[i])
+    (hStep : ∀ (a : γ) (i : Fin d), f a (w1[i]'i.isLt) (x1[i]'i.isLt) =
+      f a (w2[i]'i.isLt) (x2[i]'i.isLt))
     (indices : List (Fin d)) (acc : γ) :
-    indices.foldl (fun a i => f a w1[i] x1[i]) acc =
-      indices.foldl (fun a i => f a w2[i] x2[i]) acc := by
+    indices.foldl (fun a i => f a (w1[i]'i.isLt) (x1[i]'i.isLt)) acc =
+      indices.foldl (fun a i => f a (w2[i]'i.isLt) (x2[i]'i.isLt)) acc := by
   induction indices generalizing acc with
   | nil => rfl
   | cons idx rest ih => simp only [List.foldl_cons, hStep acc idx]; exact ih _
@@ -1369,10 +1486,11 @@ private theorem forward_eq_of_matches {shape : Shape} (config : Config)
     (s1 s2 : TrunkState shape) (x : Vector Binary32 shape.inputDim)
     (hbO : s1.bOut = s2.bOut)
     (hOut : ∀ (k : Fin shape.outputDim) (i : Fin shape.hiddenDim),
-      (s1.wOut[k][i] = s2.wOut[k][i] ∧ s1.wIn[i] = s2.wIn[i] ∧
-          s1.bHidden[i] = s2.bHidden[i]) ∨
-        ((s1.wOut[k][i]).value.magnitudeEq 0 = true ∧
-          (s2.wOut[k][i]).value.magnitudeEq 0 = true)) :
+      ((s1.wOut[k]'k.isLt)[i]'i.isLt = (s2.wOut[k]'k.isLt)[i]'i.isLt ∧
+          s1.wIn[i]'i.isLt = s2.wIn[i]'i.isLt ∧
+          s1.bHidden[i]'i.isLt = s2.bHidden[i]'i.isLt) ∨
+        (((s1.wOut[k]'k.isLt)[i]'i.isLt).value.magnitudeEq 0 = true ∧
+          ((s2.wOut[k]'k.isLt)[i]'i.isLt).value.magnitudeEq 0 = true)) :
     forward config s1 x = forward config s2 x := by
   unfold forward forwardWithCache; dsimp only; apply Vector.ext; intro k hk
   simp only [Vector.getElem_ofFn, hbO]; congr 2; unfold dot64
@@ -1394,8 +1512,9 @@ theorem replaceUnit_output_eq_zeroOutgoing {shape : Shape} (config : Config)
   · subst hi; right
     have hMag : Binary32.zero.magnitudeEq 0 = true := by decide
     exact ⟨(replaceUnit_outgoing_zero state i config.initScale k) ▸ hMag,
-      (show ((zeroOutgoing state i).wOut[k][i]).value = .zero by simp [zeroOutgoing, zeroWeight])
-        ▸ hMag⟩
+      (show (((zeroOutgoing state i).wOut[k]'k.isLt)[i]'i.isLt).value = .zero by
+        simp only [zeroOutgoing, zeroWeight, Fin.getElem_fin, Vector.getElem_ofFn,
+          Vector.getElem_set_self]) ▸ hMag⟩
   · left; have hNe : unit.val ≠ i.val := fun h => hi (Fin.ext h.symm)
     exact ⟨rfl,
       by simp only [replaceUnit, zeroOutgoing, Fin.getElem_fin]
@@ -1414,8 +1533,9 @@ theorem replaceUnit_output_invariant_of_zero_outgoing {shape : Shape} (config : 
   by_cases hi : i = unit
   · subst hi; right
     have hMag : Binary32.zero.magnitudeEq 0 = true := by decide
-    exact ⟨(show ((zeroOutgoing state i).wOut[k][i]).value = .zero by
-      simp [zeroOutgoing, zeroWeight]) ▸ hMag, hZeroOut k⟩
+    exact ⟨(show (((zeroOutgoing state i).wOut[k]'k.isLt)[i]'i.isLt).value = .zero by
+      simp only [zeroOutgoing, zeroWeight, Fin.getElem_fin, Vector.getElem_ofFn,
+        Vector.getElem_set_self]) ▸ hMag, hZeroOut k⟩
   · left; have hNe : unit.val ≠ i.val := fun h => hi (Fin.ext h.symm)
     refine ⟨?_, rfl, rfl⟩
     simp only [zeroOutgoing, Fin.getElem_fin, Vector.getElem_ofFn]
@@ -1443,55 +1563,64 @@ theorem cbpStep_output_invariant_of_selected_zero_outgoing {shape : Shape} (conf
 
 private theorem betterMature_step_spec {n : Nat} (threshold : UInt64)
     (utility : Vector Utility32 n) (age : Vector UInt64 n)
-    (init : Option (Fin n)) (idx : Fin n) (hInit : ∀ r, init = some r → threshold ≤ age[r]) :
+    (init : Option (Fin n)) (idx : Fin n)
+    (hInit : ∀ r, init = some r → threshold ≤ age[r]'r.isLt) :
     let next := betterMatureCandidate threshold utility age init idx
-    (∀ r, next = some r → threshold ≤ age[r]) ∧
+    (∀ r, next = some r → threshold ≤ age[r]'r.isLt) ∧
       (∀ r0, init = some r0 →
-        ∃ r1, next = some r1 ∧ (utility[r1]).value.key ≤ (utility[r0]).value.key) ∧
-      (threshold ≤ age[idx] →
-        ∃ r1, next = some r1 ∧ (utility[r1]).value.key ≤ (utility[idx]).value.key) ∧
-      (next = none ↔ init = none ∧ ¬ threshold ≤ age[idx]) := by
+        ∃ r1, next = some r1 ∧ (utility[r1]'r1.isLt).value.key ≤ (utility[r0]'r0.isLt).value.key) ∧
+      (threshold ≤ age[idx]'idx.isLt →
+        ∃ r1, next = some r1 ∧
+          (utility[r1]'r1.isLt).value.key ≤ (utility[idx]'idx.isLt).value.key) ∧
+      (next = none ↔ init = none ∧ ¬ threshold ≤ age[idx]'idx.isLt) := by
   unfold betterMatureCandidate
-  by_cases hMat : threshold ≤ age[idx]
+  by_cases hMat : threshold ≤ age[idx]'idx.isLt
   · simp only [hMat, ↓reduceIte]
     cases init with
     | none =>
       exact ⟨fun r hr => (by cases hr; exact hMat), fun _ h => (by cases h),
-        fun _ => ⟨idx, rfl, Int.le_refl _⟩, by simp⟩
+        fun _ => ⟨idx, rfl, Int.le_refl _⟩,
+        ⟨(fun h => nomatch h), (fun h => False.elim (h.2 trivial))⟩⟩
     | some prev =>
-      have hKey := Binary32.less_finite (utility[idx]).value (utility[prev]).value
-        (utility[idx]).legal.1 (utility[prev]).legal.1
-      by_cases hLess : (utility[idx]).value.less (utility[prev]).value = true
+      have hKey := Binary32.less_finite (utility[idx]'idx.isLt).value
+        (utility[prev]'prev.isLt).value
+        (utility[idx]'idx.isLt).legal.1 (utility[prev]'prev.isLt).legal.1
+      by_cases hLess : (utility[idx]'idx.isLt).value.less (utility[prev]'prev.isLt).value = true
       · simp only [hLess, ↓reduceIte]; rw [hLess] at hKey
         have hLt := decide_eq_true_iff.mp hKey.symm
         exact ⟨fun r hr => (by cases hr; exact hMat),
           fun r0 h0 => (by cases h0; exact ⟨idx, rfl, Int.le_of_lt hLt⟩),
-          fun _ => ⟨idx, rfl, Int.le_refl _⟩, by simp⟩
+          fun _ => ⟨idx, rfl, Int.le_refl _⟩,
+          ⟨(fun h => nomatch h), (fun h => nomatch h.1)⟩⟩
       · have hF := Bool.eq_false_iff.mpr hLess
         simp only [hF, Bool.false_eq_true, ↓reduceIte]; rw [hF] at hKey
         have hGe := le_of_not_gt (decide_eq_false_iff_not.mp hKey.symm)
         exact ⟨fun r hr => (by cases hr; exact hInit prev rfl),
           fun r0 h0 => (by cases h0; exact ⟨prev, rfl, Int.le_refl _⟩),
-          fun _ => ⟨prev, rfl, hGe⟩, by simp⟩
+          fun _ => ⟨prev, rfl, hGe⟩,
+          ⟨(fun h => nomatch h), (fun h => nomatch h.1)⟩⟩
   · simp only [hMat, ↓reduceIte]
-    exact ⟨hInit, fun r0 h0 => ⟨r0, h0, Int.le_refl _⟩, fun h => False.elim h, by simp⟩
+    exact ⟨hInit, fun r0 h0 => ⟨r0, h0, Int.le_refl _⟩, fun h => False.elim h,
+      ⟨fun h => ⟨h, not_false⟩, fun h => h.1⟩⟩
 private theorem selectMature_fold_spec {n : Nat} (threshold : UInt64)
     (utility : Vector Utility32 n) (age : Vector UInt64 n) :
     ∀ (indices : List (Fin n)) (init : Option (Fin n)),
-      (∀ r, init = some r → threshold ≤ age[r]) →
+      (∀ r, init = some r → threshold ≤ age[r]'r.isLt) →
       let res := indices.foldl (betterMatureCandidate threshold utility age) init
-      (∀ r, res = some r → threshold ≤ age[r] ∧
-          (∀ r0, init = some r0 → (utility[r]).value.key ≤ (utility[r0]).value.key) ∧
-          (∀ j ∈ indices, threshold ≤ age[j] →
-            (utility[r]).value.key ≤ (utility[j]).value.key)) ∧
-      (res = none ↔ init = none ∧ ∀ j ∈ indices, ¬ threshold ≤ age[j]) := by
+      (∀ r, res = some r → threshold ≤ age[r]'r.isLt ∧
+          (∀ r0, init = some r0 →
+            (utility[r]'r.isLt).value.key ≤ (utility[r0]'r0.isLt).value.key) ∧
+          (∀ j ∈ indices, threshold ≤ age[j]'j.isLt →
+            (utility[r]'r.isLt).value.key ≤ (utility[j]'j.isLt).value.key)) ∧
+      (res = none ↔ init = none ∧ ∀ j ∈ indices, ¬ threshold ≤ age[j]'j.isLt) := by
   intro indices
   induction indices with
   | nil =>
     intro init hInit; simp only [List.foldl_nil]
     exact ⟨fun r hr => ⟨hInit r hr,
       fun r0 h0 => (by rw [hr] at h0; cases h0; exact Int.le_refl _),
-      fun _ hMem => False.elim (List.not_mem_nil hMem)⟩, by simp⟩
+      fun _ hMem => False.elim (List.not_mem_nil hMem)⟩,
+      ⟨fun h => ⟨h, fun _ hM => False.elim (List.not_mem_nil hM)⟩, fun h => h.1⟩⟩
   | cons idx rest ih =>
     intro init hInit; simp only [List.foldl_cons]
     have hStep := betterMature_step_spec threshold utility age init idx hInit
@@ -1526,7 +1655,8 @@ theorem selectLowestUtilityMature_none_iff {n : Nat} (threshold : UInt64)
       ∀ j : Fin n, ¬ threshold ≤ age[j] := by
   unfold selectLowestUtilityMature
   rw [(selectMature_fold_spec threshold utility age (List.finRange n) none
-    (fun _ h => by cases h)).2]; simp [List.mem_finRange]
+    (fun _ h => by cases h)).2]
+  exact ⟨fun h j => h.2 j (List.mem_finRange j), fun h => ⟨rfl, fun j _ => h j⟩⟩
 
 theorem trunkStateFormat_roundtrip (shape : Shape) (state : TrunkState shape)
     (suffix : List UInt8) :
@@ -1622,19 +1752,21 @@ theorem trunkEnvelope_refuses_zeroRng {shape : Shape} (state : TrunkState shape)
   simp only [hBytes, bind, Except.bind, List.isEmpty_nil, ↓reduceIte, env, hStateDec]
 private theorem dot64_fold_finite_bound {d : Nat}
     (weights : Vector Weight32 d) (x : Vector Binary32 d) (B : Int) (hB0 : 0 ≤ B) (hBHi : B ≤ 100)
-    (hX : ∀ j : Fin d, (x[j]).Finite ∧ |numerical32 x[j]| ≤ (2 : ℚ) ^ B) :
+    (hX : ∀ j : Fin d, (x[j]'j.isLt).Finite ∧ |numerical32 (x[j]'j.isLt)| ≤ (2 : ℚ) ^ B) :
     ∀ (indices : List (Fin d)) (acc : Binary64) (budget : Nat),
       acc.Finite → |numerical64 acc| ≤ (budget : ℚ) * (2 : ℚ) ^ (B + 17) →
       budget + indices.length ≤ maxDim →
-      let res := indices.foldl (fun a i => dot64Step a weights[i] x[i]) acc
+      let res := indices.foldl (fun a i => dot64Step a (weights[i]'i.isLt) (x[i]'i.isLt)) acc
       res.Finite ∧
         |numerical64 res| ≤ ((budget + indices.length : Nat) : ℚ) * (2 : ℚ) ^ (B + 17) := by
   intro indices
   induction indices with
-  | nil => intro acc budget hF hA _; simpa using ⟨hF, hA⟩
+  | nil =>
+    intro acc budget hF hA _
+    exact ⟨hF, by simpa only [List.foldl_nil, List.length_nil, Nat.add_zero] using hA⟩
   | cons idx rest ih =>
     intro acc budget hAccFin hAccHi hBnd
-    set w := weights[idx]; set xi := x[idx]
+    set w := weights[idx]'idx.isLt; set xi := x[idx]'idx.isLt
     have hBndS : budget + 1 ≤ 2 ^ 13 := by
       simp only [List.length_cons] at hBnd; unfold maxDim at hBnd; omega
     have hNext : (dot64Step acc w xi).Finite ∧
@@ -1645,7 +1777,7 @@ private theorem dot64_fold_finite_bound {d : Nat}
       · rw [ite_eq_left hZ]
         refine ⟨hAccFin, le_trans hAccHi ?_⟩
         rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul]
-        linarith only [zpow_pos (zero_lt_two (α := ℚ)) (B + 17)]
+        exact le_add_of_nonneg_right (le_of_lt (zpow_pos zero_lt_two (B + 17)))
       · rw [ite_eq_right hZ]
         have hWF := Conversion.widen_finite _ w.legal.1
         have hXF := Conversion.widen_finite _ (hX idx).1
@@ -1670,10 +1802,11 @@ private theorem dot64_fold_finite_bound {d : Nat}
     exact ⟨hRest.1, by simpa only [List.foldl_cons, hLenEq] using hRest.2⟩
 private theorem dot64_finite_bound {d : Nat} (hdBound : d ≤ maxDim)
     (weights : Vector Weight32 d) (x : Vector Binary32 d) (B : Int) (hB0 : 0 ≤ B) (hBHi : B ≤ 100)
-    (hX : ∀ j : Fin d, (x[j]).Finite ∧ |numerical32 x[j]| ≤ (2 : ℚ) ^ B) :
+    (hX : ∀ j : Fin d, (x[j]'j.isLt).Finite ∧ |numerical32 (x[j]'j.isLt)| ≤ (2 : ℚ) ^ B) :
     (dot64 weights x).Finite ∧ |numerical64 (dot64 weights x)| ≤ (2 : ℚ) ^ (B + 30) := by
   have hF := dot64_fold_finite_bound weights x B hB0 hBHi hX (List.finRange d) zero64 0
-    zero64_finite (by rw [zero64_numerical]; simp) (by rw [List.length_finRange]; omega)
+    zero64_finite (by rw [zero64_numerical, abs_zero, Nat.cast_zero, zero_mul])
+    (by rw [List.length_finRange]; omega)
   rw [List.length_finRange, Nat.zero_add] at hF
   refine ⟨hF.1, le_trans hF.2 ?_⟩
   have hd13 : (d : ℚ) ≤ (2 : ℚ) ^ (13 : Int) := cast_le_pow13_rat hdBound
@@ -1688,10 +1821,10 @@ private theorem affine_narrow_finite (acc : Binary64) (bias : Weight32) (L : Int
   have hBV := numerical_widen_exact bias.value bias.legal.1
   have hSumB :
       |numerical64 acc + numerical64 (Conversion.widen bias.value)| ≤ (2 : ℚ) ^ (L + 1) := by
-    rw [hBV, zpow_succ_rat L]
+    rw [hBV, zpow_succ_rat L, two_mul]
     have hBL : |numerical32 bias.value| ≤ (2 : ℚ) ^ L :=
       le_trans (weight32_abs_le_pow16 bias) (zpow_le_zpow_right₀ one_le_two hLo)
-    linarith [abs_add_le (numerical64 acc) (numerical32 bias.value)]
+    exact le_trans (abs_add_le _ _) (add_le_add hAccAbs hBL)
   have hAddFin := binary64_add_finite_of_bound acc _ hAccFin hBF (L + 1) (by omega) (by omega) hSumB
   have hAddAbsQ := round64_abs_le_zpow (L + 1) (by omega)
     (binary64_add_roundNearestEven acc _ hAccFin hBF hAddFin)
@@ -1713,7 +1846,7 @@ private theorem activation_apply_finite_bound (act : Activation) (pre : Binary32
     unfold Activation.apply
     have hB := sigmoid_bounds pre hPre
     exact ⟨sigmoid_finite pre hPre,
-      by rw [zpow_zero]; exact abs_le.mpr ⟨by linarith [hB.1], hB.2⟩⟩
+      by rw [zpow_zero]; exact abs_le.mpr ⟨le_trans (by decide) hB.1, hB.2⟩⟩
 theorem compactTrunk_forwardWithCache_finite {shape : Shape} (config : Config)
     (state : TrunkState shape) (x : Vector Binary32 shape.inputDim)
     (hFin : ∀ j : Fin shape.inputDim, (x[j]).Finite) :
@@ -1722,25 +1855,28 @@ theorem compactTrunk_forwardWithCache_finite {shape : Shape} (config : Config)
     (∀ i : Fin shape.hiddenDim, (cache.hidden[i]).Finite ∧ |numerical32 cache.hidden[i]| ≤ 1) ∧
     (∀ k : Fin shape.outputDim,
       (cache.output[k]).Finite ∧ |numerical32 cache.output[k]| ≤ (2 : ℚ) ^ (31 : Int)) := by
-  have hXNorm : ∀ j : Fin shape.inputDim, ((rmsNorm x shape.inputPos config.rmsEps)[j]).Finite ∧
-      |numerical32 ((rmsNorm x shape.inputPos config.rmsEps)[j])| ≤ (2 : ℚ) ^ (90 : Int) :=
+  have hXNorm : ∀ j : Fin shape.inputDim,
+      ((rmsNorm x shape.inputPos config.rmsEps)[j]'j.isLt).Finite ∧
+      |numerical32 ((rmsNorm x shape.inputPos config.rmsEps)[j]'j.isLt)| ≤ (2 : ℚ) ^ (90 : Int) :=
     fun j => rmsNorm_output_finite_bound shape.inputPos shape.inputBound x hFin config.rmsEps j
   have hHid : ∀ i : Fin shape.hiddenDim,
-      ((forwardWithCache config state x).hidden[i]).Finite ∧
-        |numerical32 ((forwardWithCache config state x).hidden[i])| ≤ (2 : ℚ) ^ (0 : Int) := by
+      ((forwardWithCache config state x).hidden[i]'i.isLt).Finite ∧
+        |numerical32 ((forwardWithCache config state x).hidden[i]'i.isLt)| ≤
+          (2 : ℚ) ^ (0 : Int) := by
     intro i
-    have hDot := dot64_finite_bound shape.inputBound state.wIn[i]
+    have hDot := dot64_finite_bound shape.inputBound (state.wIn[i]'i.isLt)
       (rmsNorm x shape.inputPos config.rmsEps) 90 (by decide) (by decide) hXNorm
-    have hPre := (affine_narrow_finite _ state.bHidden[i] 120 (by decide) (by decide)
+    have hPre := (affine_narrow_finite _ (state.bHidden[i]'i.isLt) 120 (by decide) (by decide)
       hDot.1 hDot.2).1
     have hAct := activation_apply_finite_bound config.activation _ hPre
     unfold forwardWithCache; dsimp only
     simpa only [Fin.getElem_fin, Vector.getElem_ofFn] using hAct
-  refine ⟨fun j => (hXNorm j).1, fun i => by simpa using hHid i, fun k => ?_⟩
-  have hDot := dot64_finite_bound shape.hiddenBound state.wOut[k]
+  refine ⟨fun j => (hXNorm j).1, fun i => by simpa only [zpow_zero] using hHid i, fun k => ?_⟩
+  have hDot := dot64_finite_bound shape.hiddenBound (state.wOut[k]'k.isLt)
     (forwardWithCache config state x).hidden 0 (by decide) (by decide) hHid
-  have hOut := affine_narrow_finite _ state.bOut[k] 30 (by decide) (by decide) hDot.1 hDot.2
-  rw [show (30 : Int) + 1 = 31 by omega] at hOut
+  have hOut := affine_narrow_finite _ (state.bOut[k]'k.isLt) 30 (by decide) (by decide)
+    hDot.1 hDot.2
+  rw [show (30 : Int) + 1 = 31 by decide] at hOut
   unfold forwardWithCache at hOut ⊢; dsimp only at hOut ⊢
   simpa only [Fin.getElem_fin, Vector.getElem_ofFn] using hOut
 theorem compactTrunk_forward_finite {shape : Shape} (config : Config)
@@ -1761,11 +1897,16 @@ def TrunkStateAllFinite {shape : Shape} (state : TrunkState shape) : Prop :=
   state.replacementAcc.value.Finite ∧ state.rng ≠ .zero
 theorem trunkState_allFinite {shape : Shape} (state : TrunkState shape) :
     TrunkStateAllFinite state :=
-  ⟨fun i j => (state.wIn[i][j]).legal.1, fun i => (state.bHidden[i]).legal.1,
-   fun k i => (state.wOut[k][i]).legal.1, fun k => (state.bOut[k]).legal.1,
-   fun i j => (state.eIn[i][j]).legal.1, fun i => (state.eBias[i]).legal.1,
-   fun k i => (state.eOut[k][i]).legal.1, fun k => (state.eOutBias[k]).legal.1,
-   fun i => (state.utility[i]).legal.1, state.replacementAcc.legal.1, state.rngNonzero⟩
+  ⟨fun i j => ((state.wIn[i]'i.isLt)[j]'j.isLt).legal.1,
+   fun i => (state.bHidden[i]'i.isLt).legal.1,
+   fun k i => ((state.wOut[k]'k.isLt)[i]'i.isLt).legal.1,
+   fun k => (state.bOut[k]'k.isLt).legal.1,
+   fun i j => ((state.eIn[i]'i.isLt)[j]'j.isLt).legal.1,
+   fun i => (state.eBias[i]'i.isLt).legal.1,
+   fun k i => ((state.eOut[k]'k.isLt)[i]'i.isLt).legal.1,
+   fun k => (state.eOutBias[k]'k.isLt).legal.1,
+   fun i => (state.utility[i]'i.isLt).legal.1,
+   state.replacementAcc.legal.1, state.rngNonzero⟩
 theorem compactTrunk_step_finite {shape : Shape} (config : Config)
     (state : TrunkState shape) (x : Vector Binary32 shape.inputDim)
     (outputGrad : Vector Binary32 shape.outputDim) (tdError : Binary32)

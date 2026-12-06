@@ -57,6 +57,159 @@ theorem v2OptionPolicy_maskOnly0_support (w : WireInterface)
       if x.val = (v2OptionTargetAction (AgentConfig.forWire w) maskOnly0 opt).val then oneUnit
       else zeroUnit))[a.val]'a.isLt = zeroUnit
     rw [Vector.getElem_ofFn, hTgt, ite_eq_right ha]
+private theorem q_div_nonneg {a b : ℚ} (ha : 0 ≤ a) (hb : 0 ≤ b) : 0 ≤ a / b := div_nonneg ha hb
+private theorem q_ofNat_nonneg (n : Nat) [Nat.AtLeastTwo n] : (0 : ℚ) ≤ OfNat.ofNat n := by
+  rw [← Nat.cast_ofNat (R := ℚ) (n := n)]; exact Nat.cast_nonneg n
+private theorem q_ofNat_pos (n : Nat) [Nat.AtLeastTwo n] : (0 : ℚ) < OfNat.ofNat n := by
+  rw [← Nat.cast_ofNat (R := ℚ) (n := n)]
+  exact Nat.cast_pos.mpr (Nat.lt_trans Nat.zero_lt_one (Nat.AtLeastTwo.prop (n := n)))
+private theorem q_ofNat_le (a b : Nat) [Nat.AtLeastTwo a] [Nat.AtLeastTwo b]
+    (h : decide (a ≤ b) = true := by rfl) : (OfNat.ofNat a : ℚ) ≤ OfNat.ofNat b := by
+  rw [← Nat.cast_ofNat (R := ℚ) (n := a), ← Nat.cast_ofNat (R := ℚ) (n := b)]
+  exact Nat.cast_le.mpr (of_decide_eq_true h)
+private theorem q_one_le_ofNat (b : Nat) [Nat.AtLeastTwo b] : (1 : ℚ) ≤ OfNat.ofNat b := by
+  rw [← Nat.cast_one (R := ℚ), ← Nat.cast_ofNat (R := ℚ) (n := b)]
+  exact Nat.cast_le.mpr (Nat.le_of_lt (Nat.AtLeastTwo.prop (n := b)))
+private theorem q_div_le_one (a b : Nat) [Nat.AtLeastTwo b]
+    (h : decide (a ≤ b) = true := by rfl) : (a : ℚ) / (OfNat.ofNat b : ℚ) ≤ 1 := by
+  rw [← Nat.cast_ofNat (R := ℚ) (n := b)]
+  exact div_le_one_of_le₀ (Nat.cast_le.mpr (of_decide_eq_true h)) (Nat.cast_nonneg b)
+private theorem q_one_div_le_one_div (a b : Nat) [Nat.AtLeastTwo a] [Nat.AtLeastTwo b]
+    (h : decide (b ≤ a) = true := by rfl) :
+    (1 : ℚ) / (OfNat.ofNat a : ℚ) ≤ 1 / (OfNat.ofNat b : ℚ) :=
+  one_div_le_one_div_of_le (q_ofNat_pos b) (q_ofNat_le b a h)
+private theorem q_num_consts :
+    (3 / 512 : ℚ) ≤ 1 / 128 + 0 - 1 / 2097152 ∧
+    (1 / 2097152 : ℚ) + (11 / 1024) * (1 / 68719476736) ≤ 1 / 1048576 ∧
+    (1 / 68719476736 : ℚ) + (1 + 1) ≤ 4 ∧
+    (1 / 4 : ℚ) + 1 / 2 + 1 / 1024 ≤ 1 ∧
+    (0 : ℚ) ≤ 1 - (1 / 4 + 1 / 2 + 1 / 1024) ∧
+    (1 / 65536 : ℚ) ≤ (9 / 1024) * (3 / 512) - 1 / 1048576 ∧
+    (1 : ℚ) - (9 / 1024) * (1 - (1 / 4 + 1 / 2 + 1 / 1024)) + 1 / 1048576 ≤ 1 ∧
+    (3 / 512 : ℚ) - 1 / 256 = 1 / 512 ∧
+    (1 / 256 : ℚ) ≤ 1 / 256 + (9 / 1024) * (1 / 512) - 1 / 1048576 ∧
+    (11 / 1024 : ℚ) * (1 / 4 + 1 / 1024) + 1 / 1048576 ≤ 1 / 128 := by
+  norm_num
+private theorem q_abs_sgn {sgn : ℚ} (hSgn : sgn = 1 ∨ sgn = -1) : |sgn| = 1 := by
+  rcases hSgn with rfl | rfl
+  · exact abs_one
+  · rw [abs_neg, abs_one]
+private theorem q_num_zero_of_signed {sgn x : ℚ} (hSgn : sgn = 1 ∨ sgn = -1)
+    (h1 : 0 ≤ sgn * x) (h2 : sgn * x ≤ 0) : x = 0 := by
+  have h0 : sgn * x = 0 := le_antisymm h2 h1
+  rcases hSgn with rfl | rfl
+  · rwa [one_mul] at h0
+  · rw [neg_one_mul] at h0; exact neg_eq_zero.mp h0
+private theorem q_abs_of_signed {sgn x lo hi : ℚ} (hSgn : sgn = 1 ∨ sgn = -1)
+    (h0 : 0 ≤ lo) (h1 : lo ≤ sgn * x) (h2 : sgn * x ≤ hi) : |x| ≤ hi := by
+  have hnn : 0 ≤ sgn * x := le_trans h0 h1
+  have habs : |sgn * x| = |x| := by rw [abs_mul, q_abs_sgn hSgn, one_mul]
+  rw [← habs, abs_of_nonneg hnn]
+  exact h2
+private theorem q_signed_abs_err {sgn a b e : ℚ} (hSgn : sgn = 1 ∨ sgn = -1)
+    (h : |a - b| ≤ e) : |sgn * a - sgn * b| ≤ e := by
+  rw [← mul_sub, abs_mul, q_abs_sgn hSgn, one_mul]
+  exact h
+private theorem q_err_bounds {x m e : ℚ} (h : |x - m| ≤ e) : m - e ≤ x ∧ x ≤ m + e := by
+  have h1 := abs_le.mp h
+  exact ⟨sub_le_comm.mp (neg_sub x m ▸ neg_le.mp h1.1), sub_le_iff_le_add'.mp h1.2⟩
+private theorem q_lin_err_split (n b α e t : ℚ) :
+    n - ((1 - α) * b + α * t) = (n - (b + α * e)) + α * (e - (t - b)) := by ring
+private theorem q_signed_bellman_bounds {sgn r v g tgt rHi vHi : ℚ}
+    (hSgn : sgn = 1 ∨ sgn = -1)
+    (hR : (1 / 128 : ℚ) ≤ sgn * r ∧ sgn * r ≤ rHi)
+    (hV : (1 / 256 : ℚ) ≤ sgn * v ∧ sgn * v ≤ vHi)
+    (hG : 0 ≤ g ∧ g ≤ 1)
+    (hApp : |tgt - (r + g * v)| ≤ 1 / 2097152) :
+    (3 / 512 : ℚ) ≤ sgn * tgt ∧ sgn * tgt ≤ rHi + vHi + 1 / 1024 := by
+  have hSVnn : 0 ≤ sgn * v := le_trans (q_div_nonneg zero_le_one (q_ofNat_nonneg 256)) hV.1
+  have hGV0 : 0 ≤ g * (sgn * v) := mul_nonneg hG.1 hSVnn
+  have hGVHi : g * (sgn * v) ≤ vHi := le_trans (mul_le_of_le_one_left hSVnn hG.2) hV.2
+  have hMul : sgn * (r + g * v) = sgn * r + g * (sgn * v) := by
+    rw [mul_add, mul_left_comm]
+  have hEB := q_err_bounds (hMul ▸ q_signed_abs_err hSgn hApp)
+  refine ⟨?_, ?_⟩
+  · have hLo : (1 / 128 : ℚ) + 0 - 1 / 2097152 ≤ sgn * tgt :=
+      le_trans (sub_le_sub_right (add_le_add hR.1 hGV0) _) hEB.1
+    exact le_trans q_num_consts.1 hLo
+  · have hHi : sgn * tgt ≤ rHi + vHi + 1 / 2097152 :=
+      le_trans hEB.2 (add_le_add (add_le_add hR.2 hGVHi) le_rfl)
+    exact le_trans hHi (add_le_add le_rfl (q_one_div_le_one_div 2097152 1024))
+private theorem linearHead_update_signed_bounds (sgn : ℚ) (hSgn : sgn = 1 ∨ sgn = -1)
+    (head : LinearHead 16) (tgt : ValueScalar) (hLo hHi tLo tHi : ℚ)
+    (hh0 : 0 ≤ hLo) (hh1 : hLo ≤ sgn * numerical32 head.bias.value)
+    (hh2 : sgn * numerical32 head.bias.value ≤ hHi) (hhU : hHi ≤ 1)
+    (ht0 : (3 / 512 : ℚ) ≤ tLo) (ht1 : tLo ≤ sgn * numerical32 tgt.value)
+    (ht2 : sgn * numerical32 tgt.value ≤ tHi) (htU : tHi ≤ 1) :
+    let newB := (head.updateCosted defaultPlannerStepSize
+      (Vector.replicate 16 zeroLatent) tgt).val.bias
+    (1 - numerical32 defaultPlannerStepSize.value) * hLo +
+      numerical32 defaultPlannerStepSize.value * tLo - 1 / 1048576 ≤
+        sgn * numerical32 newB.value ∧
+    sgn * numerical32 newB.value ≤
+      (1 - numerical32 defaultPlannerStepSize.value) * hHi +
+      numerical32 defaultPlannerStepSize.value * tHi + 1 / 1048576 := by
+  dsimp only
+  have hAB := defaultPlannerStepSize_bounds
+  have hBiEq : (head.updateCosted defaultPlannerStepSize
+      (Vector.replicate 16 zeroLatent) tgt).val.bias =
+      updateBias64 defaultPlannerStepSize
+        ((Conversion.widen tgt.value).sub
+          (Conversion.widen (head.eval (Vector.replicate 16 zeroLatent)).value)) head.bias :=
+    LinearHead.update_bias_eq head defaultPlannerStepSize (Vector.replicate 16 zeroLatent) tgt
+  rw [hBiEq]
+  have hHB1 : |numerical32 head.bias.value| ≤ 1 := le_trans (q_abs_of_signed hSgn hh0 hh1 hh2) hhU
+  have hTB1 : |numerical32 tgt.value| ≤ 1 :=
+    le_trans (q_abs_of_signed hSgn
+      (le_trans (q_div_nonneg (q_ofNat_nonneg 3) (q_ofNat_nonneg 512)) ht0) ht1 ht2) htU
+  have hEvN : numerical32 (head.eval (Vector.replicate 16 zeroLatent)).value =
+      numerical32 head.bias.value := linearHead_eval_zero_num head
+  set err64 := (Conversion.widen tgt.value).sub
+    (Conversion.widen (head.eval (Vector.replicate 16 zeroLatent)).value)
+  have hSub := b64_sub_err_8 (Conversion.widen tgt.value)
+    (Conversion.widen (head.eval (Vector.replicate 16 zeroLatent)).value)
+    (Conversion.widen_finite _ tgt.legal.1)
+    (Conversion.widen_finite _ (head.eval (Vector.replicate 16 zeroLatent)).legal.1)
+    (by rw [numerical_widen_exact _ tgt.legal.1]; exact le_trans hTB1 (q_one_le_ofNat 8))
+    (by rw [numerical_widen_exact _ (head.eval (Vector.replicate 16 zeroLatent)).legal.1, hEvN]
+        exact le_trans hHB1 (q_one_le_ofNat 8))
+  have hSE : |numerical64 err64 - (numerical32 tgt.value - numerical32 head.bias.value)| ≤
+      1 / 68719476736 := by
+    have h := hSub.2
+    rwa [numerical_widen_exact _ tgt.legal.1,
+      numerical_widen_exact _ (head.eval (Vector.replicate 16 zeroLatent)).legal.1, hEvN] at h
+  have hSubAbs : |numerical64 err64| ≤ 4 := by
+    have hD : |numerical32 tgt.value - numerical32 head.bias.value| ≤ 1 + 1 :=
+      le_trans (abs_sub _ _) (add_le_add hTB1 hHB1)
+    have hT := abs_add_le
+      (numerical64 err64 - (numerical32 tgt.value - numerical32 head.bias.value))
+      (numerical32 tgt.value - numerical32 head.bias.value)
+    rw [sub_add_cancel] at hT
+    exact le_trans hT (le_trans (add_le_add hSE hD) q_num_consts.2.2.1)
+  have hUpd := updateBias64_approx err64 head.bias hSub.1 hSubAbs (le_trans hHB1 (q_one_le_ofNat 2))
+  set α : ℚ := numerical32 defaultPlannerStepSize.value
+  have hA0 : 0 ≤ α := le_trans (q_div_nonneg (q_ofNat_nonneg 9) (q_ofNat_nonneg 1024)) hAB.1
+  have hA1 : 0 ≤ 1 - α := sub_nonneg.mpr
+    (le_trans hAB.2 (by simpa only [Nat.cast_ofNat] using q_div_le_one 11 1024))
+  have hComb : |numerical32 (updateBias64 defaultPlannerStepSize err64 head.bias).value -
+      ((1 - α) * numerical32 head.bias.value + α * numerical32 tgt.value)| ≤ 1 / 1048576 := by
+    rw [q_lin_err_split _ _ α (numerical64 err64)]
+    have hMulE : |α * (numerical64 err64 - (numerical32 tgt.value - numerical32 head.bias.value))| ≤
+        (11 / 1024) * (1 / 68719476736) := by
+      rw [abs_mul, abs_of_nonneg hA0]
+      exact mul_le_mul hAB.2 hSE (abs_nonneg _)
+        (q_div_nonneg (q_ofNat_nonneg 11) (q_ofNat_nonneg 1024))
+    exact le_trans (abs_add_le _ _) (le_trans (add_le_add hUpd hMulE) q_num_consts.2.1)
+  have hSgnMul : sgn * ((1 - α) * numerical32 head.bias.value + α * numerical32 tgt.value) =
+      (1 - α) * (sgn * numerical32 head.bias.value) + α * (sgn * numerical32 tgt.value) := by
+    rw [mul_add, mul_left_comm sgn (1 - α), mul_left_comm sgn α]
+  have hEB := q_err_bounds (hSgnMul ▸ q_signed_abs_err hSgn hComb)
+  have hC1 := mul_le_mul_of_nonneg_left hh1 hA1
+  have hC2 := mul_le_mul_of_nonneg_left hh2 hA1
+  have hD1 := mul_le_mul_of_nonneg_left ht1 hA0
+  have hD2 := mul_le_mul_of_nonneg_left ht2 hA0
+  exact ⟨le_trans (sub_le_sub_right (add_le_add hC1 hD1) _) hEB.1,
+    le_trans hEB.2 (add_le_add (add_le_add hC2 hD2) le_rfl)⟩
 private theorem smdpOptionBackupCosted_val_eq {cfg : PlannerConfig}
     (p : SmdpPlannerState cfg) (optPol : OptionPolicyFn cfg.model)
     (z : LatentVec cfg.model.latentDim) (hOpt : 0 < cfg.model.optionCount) :
@@ -81,8 +234,8 @@ theorem smdpDynaBackupStep_coldStart_zero (w : WireInterface) (sgn : ℚ)
       next.totalBackups = p.totalBackups + 1 := by
   intro next
   rcases hInv with ⟨hTrR, hOptR, hTrBias0, hOptOutBias0, hSVTB, hSVB, hOptV, hAV, hQSat⟩
-  have hNum0 : ∀ x : ℚ, 0 ≤ sgn * x → sgn * x ≤ 0 → x = 0 := fun x h1 h2 => by
-    rcases hSgn with rfl | rfl <;> linarith only [h1, h2]
+  have hNum0 : ∀ x : ℚ, 0 ≤ sgn * x → sgn * x ≤ 0 → x = 0 := fun _ h1 h2 =>
+    q_num_zero_of_signed hSgn h1 h2
   have hPull := QuerySet.nextPopulatedQuery_satisfies p.queries hPop _ hQSat
   set pulled := p.queries.nextPopulatedQuery hPop
   have hQLat : pulled.2.1.latent = Vector.replicate 16 zeroLatent := hPull.1.1
@@ -255,11 +408,8 @@ theorem smdpDynaBackupStep_coldStart_signed (w : WireInterface) (sgn : ℚ)
       next.track = p.track ∧
       next.totalBackups = p.totalBackups + 1 := by
   intro next hitOpt
+  have _ := hvLo
   rcases hInv with ⟨hTrR, hOptR, hTrBias0, hOptOutBias0, hSVTB, hSVB, hOptV, hAV, hQSat⟩
-  have hAbsOf : ∀ {x lo hi : ℚ}, 0 ≤ lo → lo ≤ sgn * x → sgn * x ≤ hi → |x| ≤ hi :=
-    fun h0 h1 h2 => by
-      rcases hSgn with rfl | rfl <;>
-        exact abs_le.mpr ⟨by linarith only [h0, h1, h2], by linarith only [h0, h1, h2]⟩
   have hPull := QuerySet.nextPopulatedQuery_satisfies p.queries hPop _ hQSat
   set pulled := p.queries.nextPopulatedQuery hPop
   have hQLat : pulled.2.1.latent = Vector.replicate 16 zeroLatent := hPull.1.1
@@ -304,46 +454,24 @@ theorem smdpDynaBackupStep_coldStart_signed (w : WireInterface) (sgn : ℚ)
     ((p.transitions.get pulled.2.1.action).predictCosted pulled.2.1.latent).val.reward
     (p.stateValue.evalCosted ((p.transitions.get pulled.2.1.action).predictCosted
       pulled.2.1.latent).val.nextLatent).val
+  have hSVBAbs : |numerical32 p.stateValue.bias.value| ≤ 1 :=
+    le_trans (q_abs_of_signed hSgn (q_div_nonneg zero_le_one (q_ofNat_nonneg 256)) hSVB.1 hSVB.2)
+      (le_trans hvHi (by simpa only [Nat.cast_one] using q_div_le_one 1 2))
   have hPrimTgtB : (3 / 512 : ℚ) ≤ sgn * numerical32 primTarget.value ∧
       sgn * numerical32 primTarget.value ≤ rHi + vHi + 1 / 1024 := by
-    have hApp : |numerical32 primTarget.value -
-        (numerical32 ((p.transitions.get pulled.2.1.action).predictCosted
-            pulled.2.1.latent).val.reward.value +
-          numerical32 defaultPlannerGamma.value * numerical32 (p.stateValue.evalCosted
-            ((p.transitions.get pulled.2.1.action).predictCosted
-              pulled.2.1.latent).val.nextLatent).val.value)| ≤ 1 / 2097152 :=
-      bellmanTarget_approx defaultPlannerGamma _ _
-        (by
-          rw [hPrimRewEq]
-          exact le_trans (hAbsOf (by norm_num) hTrR.1 hTrR.2) (by linarith only [hrHi]))
-        (by
-          rw [hVNextEq]
-          exact le_trans (hAbsOf (by norm_num) hSVB.1 hSVB.2) (by linarith only [hvHi]))
-    rw [hVNextEq] at hApp
-    have hE := abs_le.mp hApp
-    have hTrRP : (1 / 128 : ℚ) ≤ sgn * numerical32
-        ((p.transitions.get pulled.2.1.action).predictCosted pulled.2.1.latent).val.reward.value ∧
-      sgn * numerical32 ((p.transitions.get pulled.2.1.action).predictCosted
-        pulled.2.1.latent).val.reward.value ≤ rHi := by rw [hPrimRewEq]; exact hTrR
-    have hGV0 : 0 ≤ numerical32 defaultPlannerGamma.value *
-        (sgn * numerical32 p.stateValue.bias.value) :=
-      mul_nonneg (by linarith only [hGB.1]) (by linarith only [hSVB.1])
-    have hGVHi : numerical32 defaultPlannerGamma.value *
-        (sgn * numerical32 p.stateValue.bias.value) ≤ vHi := by
-      have hM := mul_le_mul (by linarith only [hGB.2] :
-        numerical32 defaultPlannerGamma.value ≤ 1) hSVB.2 (by linarith only [hSVB.1]) (by norm_num)
-      linarith only [hM]
-    rcases hSgn with rfl | rfl
-    · rw [one_mul] at hTrRP hGV0 hGVHi ⊢
-      exact ⟨by linarith only [hE.1, hTrRP.1, hGV0], by linarith only [hE.2, hTrRP.2, hGVHi]⟩
-    · have hG1 : (-1 : ℚ) * (numerical32 defaultPlannerGamma.value *
-          numerical32 p.stateValue.bias.value) =
-          numerical32 defaultPlannerGamma.value *
-            ((-1 : ℚ) * numerical32 p.stateValue.bias.value) := by ring
-      exact ⟨by linarith only [hE.2, hTrRP.1, hGV0, hG1],
-        by linarith only [hE.1, hTrRP.2, hGVHi, hG1]⟩
+    have hApp := bellmanTarget_approx defaultPlannerGamma _ _
+      (by
+        rw [hPrimRewEq]
+        exact le_trans (q_abs_of_signed hSgn (q_div_nonneg zero_le_one (q_ofNat_nonneg 128))
+            hTrR.1 hTrR.2)
+          (le_trans hrHi (by simpa only [Nat.cast_one] using q_div_le_one 1 4)))
+      (by rw [hVNextEq]; exact hSVBAbs)
+    rw [hPrimRewEq, hVNextEq] at hApp
+    exact q_signed_bellman_bounds hSgn hTrR hSVB
+      ⟨le_trans (q_div_nonneg (q_ofNat_nonneg 62) (q_ofNat_nonneg 64)) hGB.1,
+        le_trans hGB.2 (by simpa only [Nat.cast_ofNat] using q_div_le_one 127 128)⟩ hApp
   have hOptIdx : 0 < (AgentConfig.forWire w).plannerConfig.model.optionCount := by
-    change 0 < 4; omega
+    change 0 < 4; decide
   set optPred := ((p.smdpOptions.get hitOpt).expectedPredictCosted pulled.2.1.latent
     (v2OptionPolicy (AgentConfig.forWire w) maskOnly0 hitOpt pulled.2.1.latent)).val
   set optTarget := (smdpBellmanTargetCosted p.stateValue optPred).val
@@ -367,157 +495,93 @@ theorem smdpDynaBackupStep_coldStart_signed (w : WireInterface) (sgn : ℚ)
       hSup.1 hSup.2 (hOptOutBias0 hitOpt) j
   have hOptTgtB : (3 / 512 : ℚ) ≤ sgn * numerical32 optTarget.value ∧
       sgn * numerical32 optTarget.value ≤ rHi + vHi + 1 / 1024 := by
-    have hApp : |numerical32 optTarget.value -
-        (numerical32 optPred.reward.value +
-          numerical32 p.stateValue.bias.value * numerical32 optPred.gammaTau.value)| ≤
-        1 / 2097152 :=
-      smdpBellmanTarget_zeroCoords_approx p.stateValue optPred hOptLat0
-        (by
-          rw [hOptRewEq]
-          exact le_trans (hAbsOf (by norm_num) (hOptR hitOpt).1 (hOptR hitOpt).2.1)
-            (by linarith only [hrHi]))
-        (le_trans (hAbsOf (by norm_num) hSVB.1 hSVB.2) (by linarith only [hvHi]))
-    have hE := abs_le.mp hApp
+    have hApp := smdpBellmanTarget_zeroCoords_approx p.stateValue optPred hOptLat0
+      (by
+        rw [hOptRewEq]
+        exact le_trans (q_abs_of_signed hSgn (q_div_nonneg zero_le_one (q_ofNat_nonneg 128))
+            (hOptR hitOpt).1 (hOptR hitOpt).2.1)
+          (le_trans hrHi (by simpa only [Nat.cast_one] using q_div_le_one 1 4)))
+      hSVBAbs
+    rw [hOptRewEq, mul_comm (numerical32 p.stateValue.bias.value)] at hApp
     have hGtC := (unitInterval_contains_iff optPred.gammaTau.value).mp
       optPred.gammaTau.toUnitProb.legal
-    have hGV0 : 0 ≤ (sgn * numerical32 p.stateValue.bias.value) *
-        numerical32 optPred.gammaTau.value :=
-      mul_nonneg (by linarith only [hSVB.1]) hGtC.2.1
-    have hGVHi : (sgn * numerical32 p.stateValue.bias.value) *
-        numerical32 optPred.gammaTau.value ≤ vHi := by
-      have hM := mul_le_mul hSVB.2 hGtC.2.2 hGtC.2.1 (by linarith only [hvLo])
-      linarith only [hM]
-    have hOR : (1 / 128 : ℚ) ≤ sgn * numerical32 optPred.reward.value ∧
-        sgn * numerical32 optPred.reward.value ≤ rHi := by
-      rw [hOptRewEq]; exact ⟨(hOptR hitOpt).1, (hOptR hitOpt).2.1⟩
-    rcases hSgn with rfl | rfl
-    · rw [one_mul] at hOR hGV0 hGVHi ⊢
-      exact ⟨by linarith only [hE.1, hOR.1, hGV0], by linarith only [hE.2, hOR.2, hGVHi]⟩
-    · have hG1 : (-1 : ℚ) * (numerical32 p.stateValue.bias.value *
-          numerical32 optPred.gammaTau.value) =
-          ((-1 : ℚ) * numerical32 p.stateValue.bias.value) * numerical32 optPred.gammaTau.value :=
-        by ring
-      exact ⟨by linarith only [hE.2, hOR.1, hGV0, hG1],
-        by linarith only [hE.1, hOR.2, hGVHi, hG1]⟩
-  have hLinUpd : ∀ (head : LinearHead 16) (tgt : ValueScalar) (hLo hHi tLo tHi : ℚ),
-      0 ≤ hLo → hLo ≤ sgn * numerical32 head.bias.value →
-      sgn * numerical32 head.bias.value ≤ hHi → hHi ≤ 1 →
-      (3 / 512 : ℚ) ≤ tLo → tLo ≤ sgn * numerical32 tgt.value →
-      sgn * numerical32 tgt.value ≤ tHi → tHi ≤ 1 →
-      let newB := (head.updateCosted defaultPlannerStepSize
-        (Vector.replicate 16 zeroLatent) tgt).val.bias
-      (1 - numerical32 defaultPlannerStepSize.value) * hLo +
-        numerical32 defaultPlannerStepSize.value * tLo - 1 / 1048576 ≤
-          sgn * numerical32 newB.value ∧
-      sgn * numerical32 newB.value ≤
-        (1 - numerical32 defaultPlannerStepSize.value) * hHi +
-        numerical32 defaultPlannerStepSize.value * tHi + 1 / 1048576 := by
-    intro head tgt hLo hHi tLo tHi hh0 hh1 hh2 hhU ht0 ht1 ht2 htU
-    change _ ∧ _
-    have hBiEq : (head.updateCosted defaultPlannerStepSize
-        (Vector.replicate 16 zeroLatent) tgt).val.bias =
-        updateBias64 defaultPlannerStepSize
-          ((Conversion.widen tgt.value).sub
-            (Conversion.widen (head.eval (Vector.replicate 16 zeroLatent)).value)) head.bias :=
-      LinearHead.update_bias_eq head defaultPlannerStepSize (Vector.replicate 16 zeroLatent) tgt
-    rw [hBiEq]
-    have hHB1 : |numerical32 head.bias.value| ≤ 1 := le_trans (hAbsOf hh0 hh1 hh2) hhU
-    have hTB1 : |numerical32 tgt.value| ≤ 1 :=
-      le_trans (hAbsOf (by linarith only [ht0]) ht1 ht2) htU
-    have hEvN : numerical32 (head.eval (Vector.replicate 16 zeroLatent)).value =
-        numerical32 head.bias.value := linearHead_eval_zero_num head
-    set err64 := (Conversion.widen tgt.value).sub
-      (Conversion.widen (head.eval (Vector.replicate 16 zeroLatent)).value)
-    have hSub := b64_sub_err_8 (Conversion.widen tgt.value)
-      (Conversion.widen (head.eval (Vector.replicate 16 zeroLatent)).value)
-      (Conversion.widen_finite _ tgt.legal.1)
-      (Conversion.widen_finite _ (head.eval (Vector.replicate 16 zeroLatent)).legal.1)
-      (by rw [numerical_widen_exact _ tgt.legal.1]; linarith only [hTB1])
-      (by rw [numerical_widen_exact _ (head.eval (Vector.replicate 16 zeroLatent)).legal.1, hEvN]
-          linarith only [hHB1])
-    have hSE := abs_le.mp hSub.2
-    rw [numerical_widen_exact _ tgt.legal.1,
-      numerical_widen_exact _ (head.eval (Vector.replicate 16 zeroLatent)).legal.1, hEvN] at hSE
-    have hSubAbs : |numerical64 err64| ≤ 4 := by
-      have hA := abs_sub (numerical32 tgt.value) (numerical32 head.bias.value)
-      have hT := abs_sub_abs_le_abs_sub (numerical64 err64)
-        (numerical32 tgt.value - numerical32 head.bias.value)
-      have hSE0 : |numerical64 err64 - (numerical32 tgt.value - numerical32 head.bias.value)| ≤
-          1 / 68719476736 := abs_le.mpr hSE
-      linarith only [hT, hSE0, hA, hTB1, hHB1]
-    have hUpd := updateBias64_approx err64 head.bias hSub.1 hSubAbs (le_trans hHB1 (by norm_num))
-    have hUE := abs_le.mp hUpd
-    have hA1 : 0 ≤ 1 - numerical32 defaultPlannerStepSize.value := by linarith only [hAB.2]
-    have hA0 : 0 ≤ numerical32 defaultPlannerStepSize.value := by linarith only [hAB.1]
-    have hC1 : (1 - numerical32 defaultPlannerStepSize.value) * hLo ≤
-        (1 - numerical32 defaultPlannerStepSize.value) * (sgn * numerical32 head.bias.value) :=
-      mul_le_mul_of_nonneg_left hh1 hA1
-    have hC2 : (1 - numerical32 defaultPlannerStepSize.value) *
-        (sgn * numerical32 head.bias.value) ≤
-        (1 - numerical32 defaultPlannerStepSize.value) * hHi :=
-      mul_le_mul_of_nonneg_left hh2 hA1
-    have hD1 : numerical32 defaultPlannerStepSize.value * tLo ≤
-        numerical32 defaultPlannerStepSize.value * (sgn * numerical32 tgt.value) :=
-      mul_le_mul_of_nonneg_left ht1 hA0
-    have hD2 : numerical32 defaultPlannerStepSize.value * (sgn * numerical32 tgt.value) ≤
-        numerical32 defaultPlannerStepSize.value * tHi :=
-      mul_le_mul_of_nonneg_left ht2 hA0
-    rcases hSgn with rfl | rfl
-    · constructor <;> nlinarith only [hUE.1, hUE.2, hSE.1, hSE.2, hC1, hC2, hD1, hD2, hAB.1, hAB.2]
-    · constructor <;> nlinarith only [hUE.1, hUE.2, hSE.1, hSE.2, hC1, hC2, hD1, hD2, hAB.1, hAB.2]
-  have hOptNew := hLinUpd (p.optionValues.get hitOpt) optTarget 0 1 (3 / 512)
-    (rHi + vHi + 1 / 1024) (le_refl 0) (hOptV hitOpt).1 (hOptV hitOpt).2 (le_refl 1) (le_refl _)
-    hOptTgtB.1 hOptTgtB.2 (by linarith only [hrHi, hvHi])
+    exact q_signed_bellman_bounds hSgn ⟨(hOptR hitOpt).1, (hOptR hitOpt).2.1⟩ hSVB
+      ⟨hGtC.2.1, hGtC.2.2⟩ hApp
+  have hSumHiLe : rHi + vHi + 1 / 1024 ≤ 1 / 4 + 1 / 2 + 1 / 1024 :=
+    add_le_add (add_le_add hrHi hvHi) le_rfl
+  have hSumHi1 : rHi + vHi + 1 / 1024 ≤ 1 := le_trans hSumHiLe q_num_consts.2.2.2.1
+  have hOptNew := linearHead_update_signed_bounds sgn hSgn (p.optionValues.get hitOpt) optTarget
+    0 1 (3 / 512) (rHi + vHi + 1 / 1024) (le_refl 0) (hOptV hitOpt).1 (hOptV hitOpt).2 (le_refl 1)
+    (le_refl _) hOptTgtB.1 hOptTgtB.2 hSumHi1
   dsimp only at hOptNew
   set optB : ℚ := sgn * numerical32 ((p.optionValues.get hitOpt).updateCosted
     defaultPlannerStepSize (Vector.replicate 16 zeroLatent) optTarget).val.bias.value
-  have hOptNew1 : (1 - numerical32 defaultPlannerStepSize.value) * 0 +
-      numerical32 defaultPlannerStepSize.value * (3 / 512) - 1 / 1048576 ≤ optB := hOptNew.1
-  have hOptNew2 : optB ≤ (1 - numerical32 defaultPlannerStepSize.value) * 1 +
-      numerical32 defaultPlannerStepSize.value * (rHi + vHi + 1 / 1024) + 1 / 1048576 := hOptNew.2
   have hOptNewLo : (1 / 65536 : ℚ) ≤ optB := by
-    have hR : (1 - numerical32 defaultPlannerStepSize.value) * 0 +
-        numerical32 defaultPlannerStepSize.value * (3 / 512) =
-        (3 / 512) * numerical32 defaultPlannerStepSize.value := by ring
-    linarith only [hOptNew1, hR, hAB.1]
+    have h1 : (9 / 1024 : ℚ) * (3 / 512) - 1 / 1048576 ≤ optB := by
+      have hL := hOptNew.1
+      rw [mul_zero, zero_add] at hL
+      exact le_trans (sub_le_sub_right (mul_le_mul_of_nonneg_right hAB.1
+        (q_div_nonneg (q_ofNat_nonneg 3) (q_ofNat_nonneg 512))) _) hL
+    exact le_trans q_num_consts.2.2.2.2.2.1 h1
   have hOptNewHi : optB ≤ 1 := by
-    have hMul : numerical32 defaultPlannerStepSize.value * (1 - (rHi + vHi + 1 / 1024)) ≥
-        (9 / 1024) * (1 - (1 / 4 + 1 / 2 + 1 / 1024)) :=
-      mul_le_mul hAB.1 (by linarith only [hrHi, hvHi]) (by norm_num) (by linarith only [hAB.1])
+    have hSub : 1 - (1 / 4 + 1 / 2 + 1 / 1024 : ℚ) ≤ 1 - (rHi + vHi + 1 / 1024) :=
+      sub_le_sub_left hSumHiLe 1
+    have hMul : (9 / 1024 : ℚ) * (1 - (1 / 4 + 1 / 2 + 1 / 1024)) ≤
+        numerical32 defaultPlannerStepSize.value * (1 - (rHi + vHi + 1 / 1024)) :=
+      mul_le_mul hAB.1 hSub q_num_consts.2.2.2.2.1
+        (le_trans (q_div_nonneg (q_ofNat_nonneg 9) (q_ofNat_nonneg 1024)) hAB.1)
     have hR : (1 - numerical32 defaultPlannerStepSize.value) * 1 +
         numerical32 defaultPlannerStepSize.value * (rHi + vHi + 1 / 1024) =
-        1 - numerical32 defaultPlannerStepSize.value * (1 - (rHi + vHi + 1 / 1024)) := by ring
-    linarith only [hOptNew2, hR, hMul]
+        1 - numerical32 defaultPlannerStepSize.value * (1 - (rHi + vHi + 1 / 1024)) := by
+      rw [mul_one, mul_sub, mul_one, sub_sub_eq_add_sub, add_sub_right_comm]
+    have h2 : optB ≤ 1 - (9 / 1024 : ℚ) * (1 - (1 / 4 + 1 / 2 + 1 / 1024)) + 1 / 1048576 := by
+      have hH := hOptNew.2; rw [hR] at hH
+      exact le_trans hH (add_le_add (sub_le_sub_left hMul 1) le_rfl)
+    exact le_trans h2 q_num_consts.2.2.2.2.2.2.1
   have hJointB : (3 / 512 : ℚ) ≤ sgn * numerical32 (maxValueScalar primTarget optTarget).value ∧
       sgn * numerical32 (maxValueScalar primTarget optTarget).value ≤ rHi + vHi + 1 / 1024 := by
     unfold maxValueScalar
     split
     · exact hOptTgtB
     · exact hPrimTgtB
-  have hVNew := hLinUpd p.stateValue (maxValueScalar primTarget optTarget) (1 / 256) vHi
-    (3 / 512) (rHi + vHi + 1 / 1024) (by norm_num) hSVB.1 hSVB.2 (by linarith only [hvHi])
-    (le_refl _) hJointB.1 hJointB.2 (by linarith only [hrHi, hvHi])
+  have hVNew := linearHead_update_signed_bounds sgn hSgn p.stateValue
+    (maxValueScalar primTarget optTarget) (1 / 256) vHi (3 / 512) (rHi + vHi + 1 / 1024)
+    (q_div_nonneg zero_le_one (q_ofNat_nonneg 256)) hSVB.1 hSVB.2
+    (le_trans hvHi (by simpa only [Nat.cast_one] using q_div_le_one 1 2))
+    (le_refl _) hJointB.1 hJointB.2 hSumHi1
   dsimp only at hVNew
   set vB : ℚ := sgn * numerical32 (p.stateValue.updateCosted defaultPlannerStepSize
     (Vector.replicate 16 zeroLatent) (maxValueScalar primTarget optTarget)).val.bias.value
-  have hVNew1 : (1 - numerical32 defaultPlannerStepSize.value) * (1 / 256) +
-      numerical32 defaultPlannerStepSize.value * (3 / 512) - 1 / 1048576 ≤ vB := hVNew.1
-  have hVNew2 : vB ≤ (1 - numerical32 defaultPlannerStepSize.value) * vHi +
-      numerical32 defaultPlannerStepSize.value * (rHi + vHi + 1 / 1024) + 1 / 1048576 := hVNew.2
   have hVNewLo : (1 / 256 : ℚ) ≤ vB := by
     have hR : (1 - numerical32 defaultPlannerStepSize.value) * (1 / 256) +
         numerical32 defaultPlannerStepSize.value * (3 / 512) =
-        1 / 256 + (1 / 512) * numerical32 defaultPlannerStepSize.value := by ring
-    linarith only [hVNew1, hR, hAB.1]
+        1 / 256 + numerical32 defaultPlannerStepSize.value * (1 / 512) := by
+      rw [sub_mul, one_mul, sub_add_eq_add_sub, add_sub_assoc,
+        mul_comm (numerical32 defaultPlannerStepSize.value) (1 / 256 : ℚ),
+        mul_comm (1 / 256 : ℚ), ← mul_sub, q_num_consts.2.2.2.2.2.2.2.1]
+    have hL := hVNew.1; rw [hR] at hL
+    have h1 : (1 / 256 : ℚ) + (9 / 1024) * (1 / 512) - 1 / 1048576 ≤ vB :=
+      le_trans (sub_le_sub_right (add_le_add le_rfl (mul_le_mul_of_nonneg_right hAB.1
+        (q_div_nonneg zero_le_one (q_ofNat_nonneg 512)))) _) hL
+    exact le_trans q_num_consts.2.2.2.2.2.2.2.2.1 h1
   have hVNewHi : vB ≤ vHi + 1 / 128 := by
-    have hR0 : 0 ≤ rHi := by linarith only [hTrR.1, hTrR.2]
+    have hR0 : 0 ≤ rHi := le_trans (q_div_nonneg zero_le_one (q_ofNat_nonneg 128))
+      (le_trans hTrR.1 hTrR.2)
     have hMul : numerical32 defaultPlannerStepSize.value * (rHi + 1 / 1024) ≤
         (11 / 1024) * (1 / 4 + 1 / 1024) :=
-      mul_le_mul hAB.2 (by linarith only [hrHi]) (by linarith only [hR0]) (by norm_num)
+      mul_le_mul hAB.2 (add_le_add hrHi le_rfl)
+        (add_nonneg hR0 (q_div_nonneg zero_le_one (q_ofNat_nonneg 1024)))
+        (q_div_nonneg (q_ofNat_nonneg 11) (q_ofNat_nonneg 1024))
     have hR : (1 - numerical32 defaultPlannerStepSize.value) * vHi +
         numerical32 defaultPlannerStepSize.value * (rHi + vHi + 1 / 1024) =
-        vHi + numerical32 defaultPlannerStepSize.value * (rHi + 1 / 1024) := by ring
-    linarith only [hVNew2, hR, hMul]
+        vHi + numerical32 defaultPlannerStepSize.value * (rHi + 1 / 1024) := by
+      rw [sub_mul, one_mul, add_right_comm rHi vHi, mul_add, sub_add_eq_add_sub,
+        ← add_assoc, add_sub_cancel_right]
+    have hH := hVNew.2; rw [hR] at hH
+    have h1 : vB ≤ vHi + ((11 / 1024 : ℚ) * (1 / 4 + 1 / 1024) + 1 / 1048576) := by
+      rw [← add_assoc]
+      exact le_trans hH (add_le_add (add_le_add le_rfl hMul) le_rfl)
+    exact le_trans h1 (add_le_add le_rfl q_num_consts.2.2.2.2.2.2.2.2.2)
   rw [hNextDef]
   refine ⟨⟨hTrR, hOptR, hTrBias0, hOptOutBias0, hSVTB, ?_, ?_, ?_, hPull.2⟩, ?_, ?_,
     QuerySet.nextPopulatedQuery_populatedCount p.queries hPop, rfl, rfl⟩
@@ -537,7 +601,7 @@ theorem smdpDynaBackupStep_coldStart_signed (w : WireInterface) (sgn : ℚ)
         have hFin : o = hitOpt := Fin.ext hEq
         rw [hFin]; exact Vector.getElem_set_self hitOpt.isLt
       rw [hGet]; dsimp only [updOpt]; change 0 ≤ _ ∧ _ ≤ 1; rw [hQLat]
-      exact ⟨by linarith only [hOptNewLo], hOptNewHi⟩
+      exact ⟨le_trans (q_div_nonneg zero_le_one (q_ofNat_nonneg 65536)) hOptNewLo, hOptNewHi⟩
     · have hGet : (p.optionValues.set hitOpt.val updOpt hitOpt.isLt).get o =
           p.optionValues.get o := Vector.getElem_set_ne hitOpt.isLt o.isLt (Ne.symm hEq)
       rw [hGet]; exact hOptV o
