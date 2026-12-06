@@ -617,20 +617,6 @@ def pair_boundedExact {left : Format α} {right : Format β}
     simp only [pair, List.length_append, CodecResourceBounds.pair]
     exact Nat.add_le_add (first.encodedBounded value.1) (second.encodedBounded value.2)
 
-def filterMap_boundedExact_of {format : Format α} {pack : α → Option β} {unpack : β → α}
-    (lawful : ∀ value suffix,
-      format.decode (format.encode (unpack value) ++ suffix) = some (unpack value, suffix))
-    (canonical : format.Canonical) (inverse : ∀ value, pack (unpack value) = some value)
-    (packed : ∀ raw value, pack raw = some value → unpack value = raw)
-    (bounds : CodecResourceBounds) (innerLayout : WireLayout → Prop)
-    (encodedBounded : ∀ value, (format.encode (unpack value)).length ≤ bounds.maxBytes)
-    (tag : UInt64 := 0) :
-    (format.filterMap pack unpack).BoundedExact where
-  exact := filterMap_exact_of lawful canonical inverse packed
-  bounds := CodecResourceBounds.wrap bounds 1 1 16
-  layout := WireLayout.map1 (.refine tag) innerLayout
-  encodedBounded := encodedBounded
-
 def filterMap_boundedExact {format : Format α} {pack : α → Option β} {unpack : β → α}
     (be : format.BoundedExact) (inverse : ∀ value, pack (unpack value) = some value)
     (packed : ∀ raw value, pack raw = some value → unpack value = raw) (tag : UInt64 := 0) :
