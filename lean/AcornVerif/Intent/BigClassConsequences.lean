@@ -16,6 +16,20 @@ theorem reads_class (w : Trial) (A : Agent w.Obs w.Act) (f : List Rat → Rat)
   rw [bigClass_meets, bigClass_meets]
   exact Iff.rfl
 
+theorem reads_class_withShare (denom : Nat) (w : Trial) (A : Agent w.Obs w.Act)
+    (f : List Rat → Rat) (horizon lapses : Nat) :
+    (bigClassWithShare denom).Meets
+        { w with agent := A, total := f, horizon := horizon, lapses := lapses } ↔
+      (bigClassWithShare denom).Meets w := by
+  rw [bigClassWithShare_meets, bigClassWithShare_meets]
+  exact Iff.rfl
+
+theorem reads_class10 (w : Trial) (A : Agent w.Obs w.Act) (f : List Rat → Rat)
+    (horizon lapses : Nat) :
+    bigClass10.Meets { w with agent := A, total := f, horizon := horizon, lapses := lapses } ↔
+      bigClass10.Meets w :=
+  reads_class_withShare 10 w A f horizon lapses
+
 def noFrozenAgentSolvesAll : Consequence Trial :=
   ⟨"no agent that keeps nothing of its experience solves every counted member on an attempt",
     .entailment, fun w =>

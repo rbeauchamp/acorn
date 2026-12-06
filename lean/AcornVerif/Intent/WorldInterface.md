@@ -112,4 +112,5 @@ OpenAI's `gpt-6-astra`, through the Codex command line (`codex-cli 0.166.0`) at 
 - lean-intent's degenerate-subject and trivial-witness checks do not cover a subject in a higher universe (`rbeauchamp/lean-intent#43`), so no check of theirs was run; `every_world_served` establishes constructively that any world offering a single everywhere-available action (such as `RESET`) is served by a faithful run meeting `worldInterface`, and `worldInterface_pairs` establishes every `OPair`.
 - That the owner gave each recorded confirmation as its source says, and that each consequence recorded as derived follows from the restatement, are trusted; lean-intent's check decides neither.
 - No consequence rests on an external tool, so nothing was measured.
+- The 2026-12-05 Obligation 24 blind reading ran on the same model family (`gemini-4-neon-xhigh`) under the workspace single-model policy, so `#286` criterion 5's independent cross-provider reading of the revised definitions remains open.
 - That the tile world, the ARC-AGI-3 games, and Microduck meet the record is not yet proved (`rbeauchamp/acorn#213`, Obligation 13).

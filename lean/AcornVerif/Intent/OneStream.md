@@ -113,4 +113,5 @@ OpenAI's `gpt-6-astra`, through the Codex command line (`codex-cli 0.166.0`) at 
 - Bounded storage of raw observations inside opaque `Memory` that is never reported in `Update.learn` cannot be ruled out by `Learner`'s opaque `Memory` type alone and is governed by Obligation 7's `StepCoupled` / `OnceOnlyNoReplay` contract.
 - The shape `.value`, by which O4 asks nothing (`oneStream_o4`), and higher-universe `lean-intent` check scope (`rbeauchamp/lean-intent#43`), are trusted (`oneStream_pairs` and `every_world_served` check the nearest constructive witnesses).
 - That the owner gave each recorded confirmation as its source says, and that each consequence recorded as derived follows from the restatement, are trusted; lean-intent's check decides neither.
+- The 2026-12-05 Obligation 24 blind reading ran on the same model family (`gemini-4-neon-xhigh`) under the workspace single-model policy, so `#286` criterion 5's independent cross-provider reading of the revised definitions remains open.
 - No consequence rests on an external tool, so nothing was measured.
