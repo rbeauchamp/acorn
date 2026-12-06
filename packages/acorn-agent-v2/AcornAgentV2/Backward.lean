@@ -322,4 +322,72 @@ theorem updateTrunkAndRtu_trunk_eq (cfg : AgentConfig) (state : State cfg)
     (finiteRtuFeatsToBinary32 prev.rtuFeats)
     (prevControlOutputGradCosted cfg state.control prev).val tdError).symm
 
+theorem prevControlOutputGrad_get_eq (cfg : AgentConfig)
+    (control : Acorn.RealSwiftTd.RealSwiftSarsaState cfg.sarsaCfg cfg.controlDim cfg.maxActions)
+    (prev : PrevStep cfg) (k : Fin cfg.latentDim) :
+    (prevControlOutputGradCosted cfg control prev).val.get k =
+      let slotIdx : Fin cfg.controlDim := ⟨k.val, by unfold AgentConfig.controlDim; omega⟩
+      let w64 := Conversion.widen ((control.heads.get prev.action).slots.get slotIdx).weight.value
+      let z64 := Conversion.widen (prev.latent.get k).value
+      Conversion.narrow ((w64.mul (Conversion.widen controlLatentScale32)).mul
+        (PortableTrig.one64.sub (z64.mul z64))) := by
+  unfold prevControlOutputGradCosted
+  rw [CostedWith.ofFn_val]
+  change (Vector.ofFn _)[k.val]'k.isLt = _
+  rw [Vector.getElem_ofFn, CostedWith.op_val]
+
+theorem trunkInputGrad_val_eq (cfg : AgentConfig)
+    (trunk : Acorn.CompactTrunk.TrunkState cfg.trunkShape)
+    (prevRtu32 : Vector Binary32 cfg.rtuFeatureDim)
+    (outputGrad : Vector Binary32 cfg.latentDim) (tdError : Binary32) :
+    let cache := Acorn.CompactTrunk.forwardWithCache cfg.trunkCfg trunk prevRtu32
+    let dPre : Vector Binary64 cfg.trunkHidden := Vector.ofFn fun i : Fin cfg.trunkHidden =>
+      ((List.finRange cfg.latentDim).foldl (fun acc k =>
+        acc.add ((Conversion.widen (outputGrad.get k)).mul
+          (Conversion.widen ((trunk.wOut.get k).get i).value)))
+        PortableTrig.zero64).mul
+        (Conversion.widen (cfg.trunkCfg.activation.derivativeOfOutput (cache.hidden.get i)))
+    let dXNorm : Vector Binary64 cfg.rtuFeatureDim := Vector.ofFn fun j : Fin cfg.rtuFeatureDim =>
+      (List.finRange cfg.trunkHidden).foldl (fun acc i =>
+        acc.add ((dPre.get i).mul (Conversion.widen ((trunk.wIn.get i).get j).value)))
+        PortableTrig.zero64
+    let dotNorm : Binary64 := (List.finRange cfg.rtuFeatureDim).foldl (fun acc j =>
+      acc.add ((dXNorm.get j).mul (Conversion.widen (cache.xNorm.get j)))) PortableTrig.zero64
+    let denom64 := Acorn.CompactTrunk.rmsDenom64 prevRtu32 cfg.rtuFeatureDimPos cfg.trunkCfg.rmsEps
+    let meanDot := dotNorm.div (Binary64.ofUInt64 cfg.rtuFeatureDim.toUInt64)
+    let negDelta64 := if decide tdError.Finite then Conversion.widen tdError.negate else PortableTrig.zero64
+    let dy := (trunkInputGradCosted cfg trunk prevRtu32 outputGrad tdError).val
+    (∀ u : Fin cfg.rtuUnits, dy.1.get u =
+      rmsBackwardEntry denom64 meanDot negDelta64
+        (dXNorm.get ⟨u.val, by unfold AgentConfig.rtuFeatureDim; omega⟩)
+        (cache.xNorm.get ⟨u.val, by unfold AgentConfig.trunkShape AgentConfig.rtuFeatureDim; dsimp only; omega⟩)) ∧
+    (∀ u : Fin cfg.rtuUnits, dy.2.get u =
+      rmsBackwardEntry denom64 meanDot negDelta64
+        (dXNorm.get ⟨cfg.rtuUnits + u.val, by unfold AgentConfig.rtuFeatureDim; omega⟩)
+        (cache.xNorm.get ⟨cfg.rtuUnits + u.val, by unfold AgentConfig.trunkShape AgentConfig.rtuFeatureDim; dsimp only; omega⟩)) := by
+  unfold trunkInputGradCosted trunkHiddenPreGradCosted trunkXNormGradCosted
+    rmsNormBackwardDotCosted rmsNormBackwardSplitCosted
+  simp only [CostedWith.bind_val, CostedWith.mapSite_val,
+    CostedWith.ofFn_val, CostedWith.finRange_val, CostedWith.foldl_val, CostedWith.op_val]
+  have hCache : (Acorn.CompactTrunk.forwardWithCacheCosted cfg.trunkCfg trunk prevRtu32).val =
+      Acorn.CompactTrunk.forwardWithCache cfg.trunkCfg trunk prevRtu32 :=
+    Acorn.CompactTrunk.forwardWithCacheCosted_val cfg.trunkCfg trunk prevRtu32
+  rw [hCache]
+  refine ⟨fun u => ?_, fun u => ?_⟩
+  · change (Vector.ofFn _)[u.val]'u.isLt = _; rw [Vector.getElem_ofFn]; rfl
+  · change (Vector.ofFn _)[u.val]'u.isLt = _; rw [Vector.getElem_ofFn]; rfl
+
+theorem updateTrunkAndRtu_rtu_eq (cfg : AgentConfig) (state : State cfg)
+    (prev : PrevStep cfg) (tdError : Binary32) :
+    let prevRtu32 := finiteRtuFeatsToBinary32 prev.rtuFeats
+    let outGrad := (prevControlOutputGradCosted cfg state.control prev).val
+    let trunkRes := (Acorn.CompactTrunk.stepCosted cfg.trunkCfg state.trunk prevRtu32 outGrad tdError).val
+    let dyPair := (trunkInputGradCosted cfg state.trunk prevRtu32 outGrad tdError).val
+    let rtuBack := (Acorn.DiagonalRtu.linearBackwardCosted .tanh state.rtuParams state.rtuState dyPair.1 dyPair.2).val
+    (updateTrunkAndRtuCosted cfg state prev tdError).val.1 =
+      Acorn.DiagonalRtu.applyParamUpdate state.rtuParams rtuBack.1
+        (effectiveRtuStepSize cfg trunkRes.1.alphaEff) := by
+  unfold updateTrunkAndRtuCosted applyRtuParamUpdateCosted Acorn.DiagonalRtu.applyParamUpdate
+  simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.ofFn_val, CostedWith.op_val]
+
 end Acorn.V2.Agent

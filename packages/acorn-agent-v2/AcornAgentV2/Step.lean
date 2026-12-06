@@ -909,6 +909,33 @@ theorem step_some_transitions {maxTokens maxScalars signalCount : Nat} (cfg : Ag
     rw [hZ, hSigEq, hSig.2.2.1, hSig.2.2.2]
     rfl
 
+theorem step_rtuParams_none {maxTokens maxScalars signalCount : Nat} (cfg : AgentConfig)
+    (state : State cfg) (hNone : state.prevStep = none)
+    (obs : Acorn.Poly.StructuredObs maxTokens maxScalars) (reward : Binary32)
+    (mask : Acorn.Poly.ActionMask cfg.maxActions) (signals : Vector Binary32 signalCount) :
+    (step cfg state obs reward mask signals).2.1.rtuParams = state.rtuParams := by
+  rw [step_state_eq_learnAndPlan]
+  unfold learnAndPlanWithHookCosted
+  rw [hNone]
+  simp only [CostedWith.bind_val, CostedWith.mapSite_val, CostedWith.op_val]
+
+theorem step_rtuParams_some {maxTokens maxScalars signalCount : Nat} (cfg : AgentConfig)
+    (state : State cfg) (prev : PrevStep cfg) (hSome : state.prevStep = some prev)
+    (obs : Acorn.Poly.StructuredObs maxTokens maxScalars) (reward : Binary32)
+    (mask : Acorn.Poly.ActionMask cfg.maxActions) (signals : Vector Binary32 signalCount) :
+    let choice := choose cfg state obs mask
+    let tdErr := (state.control.step
+      { features := choice.controlFeats, mask := mask, action := choice.action, reward := reward,
+        gamma := cfg.sarsaCfg.td.gamma.value, targetProb := choice.targetProb.value,
+        behaviorProb := choice.behaviorProb.value }).2.tdError
+    (step cfg state obs reward mask signals).2.1.rtuParams =
+      (updateTrunkAndRtuCosted cfg state prev tdErr).val.1 := by
+  rw [step_state_eq_learnAndPlan]
+  unfold learnAndPlanWithHookCosted
+  rw [hSome]
+  simp only [Acorn.RealSwiftTd.RealSwiftSarsaState.step, CostedWith.bind_val,
+    CostedWith.mapSite_val, CostedWith.op_val]
+
 theorem v2WireStep_uniform_projection (w : Acorn.Wire.WireInterface)
     (state : WireState w) (percept : Acorn.Poly.PolyPercept w.iface) :
     let cfg := AgentConfig.forWire w

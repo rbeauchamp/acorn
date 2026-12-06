@@ -283,6 +283,17 @@ theorem State.initial_trunkZeroBias (cfg : AgentConfig) (seed : UInt64) :
     TrunkZeroBias (State.initial cfg seed).trunk :=
   ⟨rfl, rfl, rfl, rfl⟩
 
+theorem State.initial_trunk_zeroTraces_and_age (cfg : AgentConfig) (seed : UInt64) :
+    (State.initial cfg seed).trunk.eIn =
+      Vector.replicate cfg.trunkShape.hiddenDim
+        (Vector.replicate cfg.trunkShape.inputDim Acorn.CompactTrunk.zeroWeight) ∧
+    (State.initial cfg seed).trunk.eOut =
+      Vector.replicate cfg.trunkShape.outputDim
+        (Vector.replicate cfg.trunkShape.hiddenDim Acorn.CompactTrunk.zeroWeight) ∧
+    (State.initial cfg seed).trunk.age = Vector.replicate cfg.trunkShape.hiddenDim 0 ∧
+    (State.initial cfg seed).trunk.replacementAcc = Acorn.CompactTrunk.zeroUnitRate :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
 theorem State.initial_rtuZeroHidden (cfg : AgentConfig) (seed : UInt64) :
     RtuZeroHidden (State.initial cfg seed).rtuState :=
   ⟨fun i => Or.inl (by
