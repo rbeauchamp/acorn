@@ -285,10 +285,10 @@ theorem trunk_forwardWithCache_zero_of_zero {shape : CompactTrunk.Shape}
     (config : CompactTrunk.Config) (hAct : config.activation = .tanh)
     (trunk : TrunkState shape) (hZero : TrunkZeroBias trunk)
     (x : Vector Binary32 shape.inputDim)
-    (hx : ∀ j : Fin shape.inputDim, (x[j]'j.isLt).Finite ∧ numerical32 (x[j]'j.isLt) = 0) :
+    (hx : ∀ j : Fin shape.inputDim, (x[j]).Finite ∧ numerical32 x[j] = 0) :
     ∀ k : Fin shape.outputDim,
-      ((forwardWithCache config trunk x).output[k]'k.isLt).Finite ∧
-        numerical32 ((forwardWithCache config trunk x).output[k]'k.isLt) = 0 := by
+      ((forwardWithCache config trunk x).output[k]).Finite ∧
+        numerical32 ((forwardWithCache config trunk x).output[k]) = 0 := by
   rcases hZero with ⟨hBH, hBO, _, _⟩
   have hDenom := rmsDenom64_finite_and_pos shape.inputPos shape.inputBound x
     (fun j => (hx j).1) config.rmsEps
@@ -511,15 +511,14 @@ theorem realTanh_abs_eq (r : ℝ) : |realTanh r| = realTanh |r| := by
 theorem rmsNorm_singleToken_bounds {d : Nat} (hdPos : 0 < d) (hdLe : d ≤ 128)
     (eps : RmsEps32) (x : Vector Binary32 d)
     (hx : ∀ j : Fin d,
-      (x[j]'j.isLt).Finite ∧ (1 / 30 : ℚ) ≤ |numerical32 (x[j]'j.isLt)| ∧
-        |numerical32 (x[j]'j.isLt)| ≤ 3 / 8)
+      (x[j]).Finite ∧ (1 / 30 : ℚ) ≤ |numerical32 x[j]| ∧ |numerical32 x[j]| ≤ 3 / 8)
     (hRatio : ∀ j : Fin d,
-      |numerical32 (x[j]'j.isLt)| ≤ (37 / 10 : ℚ) * |numerical32 (x.get ⟨0, hdPos⟩)|) :
+      |numerical32 x[j]| ≤ (37 / 10 : ℚ) * |numerical32 (x.get ⟨0, hdPos⟩)|) :
     let xN := rmsNorm x hdPos eps
-    (∀ j : Fin d, (xN[j]'j.isLt).Finite ∧ |numerical32 (xN[j]'j.isLt)| ≤ 15) ∧
+    (∀ j : Fin d, (xN[j]).Finite ∧ |numerical32 xN[j]| ≤ 15) ∧
     (1 / 40 : ℚ) ≤ |numerical32 (xN.get ⟨0, hdPos⟩)| ∧
     (∀ j : Fin d,
-      |numerical32 (xN[j]'j.isLt)| ≤ (38 / 10 : ℚ) * |numerical32 (xN.get ⟨0, hdPos⟩)|) := by
+      |numerical32 xN[j]| ≤ (38 / 10 : ℚ) * |numerical32 (xN.get ⟨0, hdPos⟩)|) := by
   have hdBound : d ≤ CompactTrunk.maxDim := Nat.le_trans hdLe (by decide)
   have hDenom := rmsDenom64_finite_and_pos hdPos hdBound x (fun j => (hx j).1) eps
   have hSumB := rmsSumSq64_bounds hdLe x hx
@@ -675,12 +674,10 @@ theorem initial_trunk_hidden_all_bounded (cfg : AgentConfig)
     (hAct : cfg.trunkCfg.activation = .tanh) (seed : UInt64)
     (x xN : Vector Binary32 cfg.trunkShape.inputDim)
     (hxNEq : rmsNorm x cfg.trunkShape.inputPos cfg.trunkCfg.rmsEps = xN)
-    (hNorm : ∀ j : Fin cfg.trunkShape.inputDim,
-      (xN[j]'j.isLt).Finite ∧ |numerical32 (xN[j]'j.isLt)| ≤ 15) :
+    (hNorm : ∀ j : Fin cfg.trunkShape.inputDim, (xN[j]).Finite ∧ |numerical32 xN[j]| ≤ 15) :
     ∀ i : Fin cfg.trunkShape.hiddenDim,
-      ((forwardWithCache cfg.trunkCfg (State.initial cfg seed).trunk x).hidden[i]'i.isLt).Finite ∧
-      |numerical32
-        ((forwardWithCache cfg.trunkCfg (State.initial cfg seed).trunk x).hidden[i]'i.isLt)| ≤
+      ((forwardWithCache cfg.trunkCfg (State.initial cfg seed).trunk x).hidden[i]).Finite ∧
+      |numerical32 (forwardWithCache cfg.trunkCfg (State.initial cfg seed).trunk x).hidden[i]| ≤
         1 := fun i => by
   have hBi0 : (State.initial cfg seed).trunk.bHidden.get i = CompactTrunk.zeroWeight := by
     rw [(State.initial_trunkZeroBias cfg seed).1, vec_get_replicate]
@@ -723,10 +720,10 @@ theorem initial_trunk_hidden0_lower (cfg : AgentConfig)
     (x xN : Vector Binary32 cfg.trunkShape.inputDim)
     (hxNEq : rmsNorm x cfg.trunkShape.inputPos cfg.trunkCfg.rmsEps = xN)
     (hNorm : (∀ j : Fin cfg.trunkShape.inputDim,
-        (xN[j]'j.isLt).Finite ∧ |numerical32 (xN[j]'j.isLt)| ≤ 15) ∧
+        (xN[j]).Finite ∧ |numerical32 xN[j]| ≤ 15) ∧
       (1 / 40 : ℚ) ≤ |numerical32 (xN.get ⟨0, cfg.trunkShape.inputPos⟩)| ∧
       (∀ j : Fin cfg.trunkShape.inputDim,
-        |numerical32 (xN[j]'j.isLt)| ≤
+        |numerical32 xN[j]| ≤
           (38 / 10 : ℚ) * |numerical32 (xN.get ⟨0, cfg.trunkShape.inputPos⟩)|)) :
     (1 / 82 : ℚ) ≤
       |numerical32 ((forwardWithCache cfg.trunkCfg (State.initial cfg seed).trunk x).hidden.get
@@ -804,7 +801,7 @@ theorem initial_trunk_output0_lower (cfg : AgentConfig) (seed : UInt64)
     (hHidEq : (forwardWithCache cfg.trunkCfg (State.initial cfg seed).trunk x).hidden = hidden)
     (hHid0 : (1 / 82 : ℚ) ≤ |numerical32 (hidden.get ⟨0, cfg.trunkShape.hiddenPos⟩)|)
     (hHidB : ∀ i : Fin cfg.trunkShape.hiddenDim,
-      (hidden[i]'i.isLt).Finite ∧ |numerical32 (hidden[i]'i.isLt)| ≤ 1) :
+      (hidden[i]).Finite ∧ |numerical32 hidden[i]| ≤ 1) :
     ((forwardWithCache cfg.trunkCfg (State.initial cfg seed).trunk x).output.get
       ⟨0, cfg.trunkShape.outputPos⟩).Finite ∧
       (1 / 250 : ℚ) ≤
@@ -867,10 +864,9 @@ theorem initial_trunk_forward_sensitive (cfg : AgentConfig)
     (hAct : cfg.trunkCfg.activation = .tanh) (seed : UInt64)
     (x : Vector Binary32 cfg.trunkShape.inputDim)
     (hx : ∀ j : Fin cfg.trunkShape.inputDim,
-      (x[j]'j.isLt).Finite ∧ (1 / 30 : ℚ) ≤ |numerical32 (x[j]'j.isLt)| ∧
-        |numerical32 (x[j]'j.isLt)| ≤ 3 / 8)
+      (x[j]).Finite ∧ (1 / 30 : ℚ) ≤ |numerical32 x[j]| ∧ |numerical32 x[j]| ≤ 3 / 8)
     (hRatio : ∀ j : Fin cfg.trunkShape.inputDim,
-      |numerical32 (x[j]'j.isLt)| ≤
+      |numerical32 x[j]| ≤
         (37 / 10 : ℚ) * |numerical32 (x.get ⟨0, cfg.trunkShape.inputPos⟩)|) :
     let out0 := (forwardWithCache cfg.trunkCfg (State.initial cfg seed).trunk x).output.get
       ⟨0, cfg.trunkShape.outputPos⟩

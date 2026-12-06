@@ -2787,10 +2787,10 @@ private theorem smdpChooseFold_spec {cfg : PlannerConfig} (state : SmdpPlannerSt
 
 theorem smdpChooseAction_legal_and_optimal {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
     (z : LatentVec cfg.model.latentDim) (allowed : Vector Bool cfg.model.actionCount)
-    (hNonempty : ∃ a : Fin cfg.model.actionCount, allowed[a]'a.isLt = true) :
+    (hNonempty : ∃ a : Fin cfg.model.actionCount, allowed[a] = true) :
     let chosen := smdpChooseAction state z allowed hNonempty
-    allowed[chosen]'chosen.isLt = true ∧
-      ∀ a : Fin cfg.model.actionCount, allowed[a]'a.isLt = true →
+    allowed[chosen] = true ∧
+      ∀ a : Fin cfg.model.actionCount, allowed[a] = true →
         numerical32 ((state.actionValues.get a).evalCosted z).val.value ≤
           numerical32 ((state.actionValues.get chosen).evalCosted z).val.value := by
   refine ⟨smdpChooseAction_legal state z allowed hNonempty, fun a ha => ?_⟩
@@ -3138,8 +3138,7 @@ theorem smdpPlannerState_finite_enumeration (cfg : PlannerConfig) :
   rw [List.append_nil] at hDec; rw [hDec]
 
 abbrev SmdpActionMask (cfg : PlannerConfig) : Type :=
-  { mask : Vector Bool cfg.model.actionCount //
-    ∃ a : Fin cfg.model.actionCount, mask[a]'a.isLt = true }
+  { mask : Vector Bool cfg.model.actionCount // ∃ a : Fin cfg.model.actionCount, mask[a] = true }
 @[expose] def coupledSmdpPlannerAgentMasked (W : WorldInterface.World) (cfg : PlannerConfig)
     (optionPolicy : OptionPolicyFn cfg.model)
     (mkInput : SmdpPlannerState cfg → W.Obs × Rat → SmdpTransitionInput cfg.model)
@@ -3164,12 +3163,12 @@ theorem smdpLearnAndPlanActualWork_le_bound {cfg : PlannerConfig} (κ : CostsOf 
 @[expose] noncomputable def smdpChooseActionActualWork {cfg : PlannerConfig}
     (κ : CostsOf SmdpSite) (s : SmdpPlannerState cfg) (z : LatentVec cfg.model.latentDim)
     (allowed : Vector Bool cfg.model.actionCount)
-    (h : ∃ a : Fin cfg.model.actionCount, allowed[a]'a.isLt = true) : Nat :=
+    (h : ∃ a : Fin cfg.model.actionCount, allowed[a] = true) : Nat :=
   Classical.choose ((smdpChooseActionCosted s z allowed h).single κ)
 theorem smdpChooseActionActualWork_le_bound {cfg : PlannerConfig} (κ : CostsOf SmdpSite)
     (s : SmdpPlannerState cfg) (z : LatentVec cfg.model.latentDim)
     (allowed : Vector Bool cfg.model.actionCount)
-    (h : ∃ a : Fin cfg.model.actionCount, allowed[a]'a.isLt = true) :
+    (h : ∃ a : Fin cfg.model.actionCount, allowed[a] = true) :
     smdpChooseActionActualWork κ s z allowed h ≤ smdpChooseActionWorkBound cfg κ :=
   smdpChooseActionCosted_within s z allowed h κ _
     (Classical.choose_spec ((smdpChooseActionCosted s z allowed h).single κ)).1
@@ -3253,7 +3252,7 @@ theorem coupledSmdpPlannerMasked_answersAvailable (W : WorldInterface.World) (cf
     (mkInput : SmdpPlannerState cfg → W.Obs × Rat → SmdpTransitionInput cfg.model)
     (mkMask : SmdpPlannerState cfg → W.Obs × Rat → SmdpActionMask cfg)
     (decodeAct : Fin cfg.model.actionCount → W.Act)
-    (hAvail : ∀ s m a, (mkMask m (W.observe s, W.reward s)).val[a]'a.isLt = true →
+    (hAvail : ∀ s m a, (mkMask m (W.observe s, W.reward s)).val[a] = true →
       W.available s (decodeAct a)) :
     WorldInterface.answersAvailable.holds
       (coupledSmdpPlannerLearnerMasked W cfg optionPolicy mkInput mkMask decodeAct).toSystem :=
@@ -3263,7 +3262,7 @@ theorem coupledSmdpPlannerMasked_meets_worldInterface (W : WorldInterface.World)
     (mkInput : SmdpPlannerState cfg → W.Obs × Rat → SmdpTransitionInput cfg.model)
     (mkMask : SmdpPlannerState cfg → W.Obs × Rat → SmdpActionMask cfg)
     (decodeAct : Fin cfg.model.actionCount → W.Act)
-    (hAvail : ∀ s m o a, (mkMask m o).val[a]'a.isLt = true → W.available s (decodeAct a)) :
+    (hAvail : ∀ s m o a, (mkMask m o).val[a] = true → W.available s (decodeAct a)) :
     WorldInterface.worldInterface.Meets
       (coupledSmdpPlannerLearnerMasked W cfg optionPolicy mkInput mkMask decodeAct).toSystem :=
   WorldInterface.couple_meets W

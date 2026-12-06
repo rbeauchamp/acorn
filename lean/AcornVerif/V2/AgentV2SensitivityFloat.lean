@@ -554,7 +554,7 @@ theorem dotProduct64_zero_rhs {d : Nat} (row : Vector Acorn.DiagonalRtu.Finite32
   exact hFold (List.finRange d) PortableTrig.zero64 b64_zero_fin b64_zero_num
 
 theorem dot64_zero_rhs {d : Nat} (w : Vector Weight32 d) (x : Vector Binary32 d)
-    (hx : ∀ j : Fin d, (x[j]'j.isLt).Finite ∧ numerical32 (x[j]'j.isLt) = 0) :
+    (hx : ∀ j : Fin d, (x[j]).Finite ∧ numerical32 x[j] = 0) :
     (dot64 w x).Finite ∧ numerical64 (dot64 w x) = 0 := by
   unfold dot64
   have hFold : ∀ (items : List (Fin d)) (acc : Binary64), acc.Finite → numerical64 acc = 0 →
@@ -871,8 +871,7 @@ theorem dotProduct64_single_nonzero {d : Nat} (row : Vector Acorn.DiagonalRtu.Fi
 
 theorem rmsSumSq64_bounds {d : Nat} (hdLe : d ≤ 128) (x : Vector Binary32 d)
     (hx : ∀ j : Fin d,
-      (x[j]'j.isLt).Finite ∧ (1 / 30 : ℚ) ≤ |numerical32 (x[j]'j.isLt)| ∧
-        |numerical32 (x[j]'j.isLt)| ≤ 3 / 8) :
+      (x[j]).Finite ∧ (1 / 30 : ℚ) ≤ |numerical32 x[j]| ∧ |numerical32 x[j]| ≤ 3 / 8) :
     (rmsSumSq64 x).Finite ∧ (d : ℚ) * (1 / 950) ≤ numerical64 (rmsSumSq64 x) ∧
       numerical64 (rmsSumSq64 x) ≤ (d : ℚ) * (9 / 64 + 1 / 100000000) := by
   have hFold : ∀ (items : List (Fin d)) (acc : Binary64),
@@ -960,15 +959,14 @@ theorem rmsNorm_from_denom_bounds {d : Nat} (hdPos : 0 < d) (eps : RmsEps32)
     (hDenF : denom.Finite) (hDenLo : (1 / 33 : ℚ) ≤ numerical64 denom)
     (hDenHi : numerical64 denom ≤ 6 / 5)
     (hx : ∀ j : Fin d,
-      (x[j]'j.isLt).Finite ∧ (1 / 30 : ℚ) ≤ |numerical32 (x[j]'j.isLt)| ∧
-        |numerical32 (x[j]'j.isLt)| ≤ 3 / 8)
+      (x[j]).Finite ∧ (1 / 30 : ℚ) ≤ |numerical32 x[j]| ∧ |numerical32 x[j]| ≤ 3 / 8)
     (hRatio : ∀ j : Fin d,
-      |numerical32 (x[j]'j.isLt)| ≤ (37 / 10 : ℚ) * |numerical32 (x.get ⟨0, hdPos⟩)|) :
+      |numerical32 x[j]| ≤ (37 / 10 : ℚ) * |numerical32 (x.get ⟨0, hdPos⟩)|) :
     let xN := rmsNorm x hdPos eps
-    (∀ j : Fin d, (xN[j]'j.isLt).Finite ∧ |numerical32 (xN[j]'j.isLt)| ≤ 15) ∧
+    (∀ j : Fin d, (xN[j]).Finite ∧ |numerical32 xN[j]| ≤ 15) ∧
     (1 / 40 : ℚ) ≤ |numerical32 (xN.get ⟨0, hdPos⟩)| ∧
     (∀ j : Fin d,
-      |numerical32 (xN[j]'j.isLt)| ≤ (38 / 10 : ℚ) * |numerical32 (xN.get ⟨0, hdPos⟩)|) := by
+      |numerical32 xN[j]| ≤ (38 / 10 : ℚ) * |numerical32 (xN.get ⟨0, hdPos⟩)|) := by
   have hDenPos : 0 < numerical64 denom :=
     lt_of_lt_of_le (q_div_pos 1 33 (by decide) (by decide)) hDenLo
   have hCoord : ∀ j : Fin d,
@@ -1092,8 +1090,8 @@ theorem dot64Step_approx (acc : Binary64) (w : Weight32) (x : Binary32)
 
 theorem dot64_bounded_of_le {d : Nat} (hdLe : d ≤ 128)
     (w : Vector Weight32 d) (x : Vector Binary32 d)
-    (hWLe : ∀ j : Fin d, |numerical32 (w[j]'j.isLt).value| ≤ 1)
-    (hxF : ∀ j : Fin d, (x[j]'j.isLt).Finite ∧ |numerical32 (x[j]'j.isLt)| ≤ 15) :
+    (hWLe : ∀ j : Fin d, |numerical32 (w[j]).value| ≤ 1)
+    (hxF : ∀ j : Fin d, (x[j]).Finite ∧ |numerical32 x[j]| ≤ 15) :
     (dot64 w x).Finite ∧ |numerical64 (dot64 w x)| ≤ 3000 := by
   have hFold : ∀ (items : List (Fin d)) (acc : Binary64),
       acc.Finite → |numerical64 acc| + (items.length : ℚ) * 20 ≤ 3000 →
@@ -1159,17 +1157,17 @@ theorem rat_step_bounds {a b c r e : ℚ}
 theorem dot64_foldl_tail_diff {d : Nat} (hdPos : 0 < d)
     (w : Vector Weight32 d) (x : Vector Binary32 d) (offMax xMax ratio : ℚ)
     (hxMaxLe : xMax ≤ 20) (hOffLe : offMax ≤ 1)
-    (hWOff : ∀ j : Fin d, j ≠ ⟨0, hdPos⟩ → |numerical32 (w[j]'j.isLt).value| ≤ offMax)
-    (hxF : ∀ j : Fin d, (x[j]'j.isLt).Finite ∧ |numerical32 (x[j]'j.isLt)| ≤ xMax)
+    (hWOff : ∀ j : Fin d, j ≠ ⟨0, hdPos⟩ → |numerical32 (w[j]).value| ≤ offMax)
+    (hxF : ∀ j : Fin d, (x[j]).Finite ∧ |numerical32 x[j]| ≤ xMax)
     (hDom : ∀ j : Fin d, j ≠ ⟨0, hdPos⟩ →
-      |numerical32 (w[j]'j.isLt).value| * |numerical32 (x[j]'j.isLt)| ≤ ratio)
+      |numerical32 (w[j]).value| * |numerical32 x[j]| ≤ ratio)
     (items : List (Fin d)) (acc : Binary64)
     (hNe : ∀ j ∈ items, j ≠ ⟨0, hdPos⟩)
     (hF : acc.Finite)
     (hB : |numerical64 acc| + (items.length : ℚ) * (20 + 1 / 50000000000) ≤ 3000) :
-    (items.foldl (fun a j => dot64Step a (w[j]'j.isLt) (x[j]'j.isLt)) acc).Finite ∧
-      |numerical64 (items.foldl (fun a j => dot64Step a (w[j]'j.isLt) (x[j]'j.isLt)) acc) -
-        numerical64 acc| ≤ (items.length : ℚ) * (ratio + 1 / 50000000000) := by
+    (items.foldl (fun a j => dot64Step a w[j] x[j]) acc).Finite ∧
+      |numerical64 (items.foldl (fun a j => dot64Step a w[j] x[j]) acc) - numerical64 acc| ≤
+        (items.length : ℚ) * (ratio + 1 / 50000000000) := by
   change (items.foldl (fun a j => dot64Step a (w.get j) (x.get j)) acc).Finite ∧
     |numerical64 (items.foldl (fun a j => dot64Step a (w.get j) (x.get j)) acc) -
       numerical64 acc| ≤ (items.length : ℚ) * (ratio + 1 / 50000000000)
@@ -1208,10 +1206,10 @@ theorem dot64_diag_dom_row0 {d : Nat} (hdPos : 0 < d) (hdLe : d ≤ 128)
     (w : Vector Weight32 d) (x : Vector Binary32 d) (offMax xMax ratio : ℚ)
     (hxMaxLe : xMax ≤ 20) (hOffLe : offMax ≤ 1)
     (hW0 : |numerical32 (w.get ⟨0, hdPos⟩).value| = 1)
-    (hWOff : ∀ j : Fin d, j ≠ ⟨0, hdPos⟩ → |numerical32 (w[j]'j.isLt).value| ≤ offMax)
-    (hxF : ∀ j : Fin d, (x[j]'j.isLt).Finite ∧ |numerical32 (x[j]'j.isLt)| ≤ xMax)
+    (hWOff : ∀ j : Fin d, j ≠ ⟨0, hdPos⟩ → |numerical32 (w[j]).value| ≤ offMax)
+    (hxF : ∀ j : Fin d, (x[j]).Finite ∧ |numerical32 x[j]| ≤ xMax)
     (hDom : ∀ j : Fin d, j ≠ ⟨0, hdPos⟩ →
-      |numerical32 (w[j]'j.isLt).value| * |numerical32 (x[j]'j.isLt)| ≤ ratio) :
+      |numerical32 (w[j]).value| * |numerical32 x[j]| ≤ ratio) :
     (dot64 w x).Finite ∧
       |numerical32 (x.get ⟨0, hdPos⟩)| - ((d - 1 : Nat) : ℚ) * ratio - 1 / 1000000 ≤
         |numerical64 (dot64 w x)| ∧

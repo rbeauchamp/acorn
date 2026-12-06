@@ -529,12 +529,12 @@ private theorem rmsSumSq64_fold_aux {d : Nat} (x : Vector Binary32 d)
         (hRest.2.2.2.2 j)⟩
 
 theorem rmsSumSq64_finite_nonneg_and_dom {d : Nat} (hdBound : d ≤ maxDim)
-    (x : Vector Binary32 d) (hFin : ∀ i : Fin d, (x[i]'i.isLt).Finite) :
+    (x : Vector Binary32 d) (hFin : ∀ i : Fin d, (x[i]).Finite) :
     (rmsSumSq64 x).Finite ∧
       0 ≤ numerical64 (rmsSumSq64 x) ∧
       numerical64 (rmsSumSq64 x) ≤ (maxDim : ℚ) * (2 : ℚ) ^ (257 : Int) ∧
       ∀ i : Fin d,
-        numerical64 ((Conversion.widen (x[i]'i.isLt)).mul (Conversion.widen (x[i]'i.isLt))) ≤
+        numerical64 ((Conversion.widen x[i]).mul (Conversion.widen x[i])) ≤
           numerical64 (rmsSumSq64 x) := by
   have hAux := rmsSumSq64_fold_aux x hFin (List.finRange d) zero64 zero64_finite
     (by rw [zero64_numerical]) (by rw [List.length_finRange]; exact hdBound) (by
@@ -568,7 +568,7 @@ private theorem rmsMeanSq64_props {d : Nat} (hdPos : 0 < d) (hdBound : d ≤ max
   exact ⟨hMeanFin, hMean0, hMeanHi⟩
 
 theorem rmsMeanSqPlusEps64_finite_and_pos {d : Nat} (hdPos : 0 < d) (hdBound : d ≤ maxDim)
-    (x : Vector Binary32 d) (hFin : ∀ i : Fin d, (x[i]'i.isLt).Finite) (eps : RmsEps32) :
+    (x : Vector Binary32 d) (hFin : ∀ i : Fin d, (x[i]).Finite) (eps : RmsEps32) :
     let rad := rmsMeanSqPlusEps64 x hdPos eps
     rad.Finite ∧ numerical32 eps.value ≤ numerical64 rad ∧
       (2 : ℚ) ^ (-34 : Int) ≤ numerical64 rad ∧
@@ -666,7 +666,7 @@ private theorem rmsDenomOfRad64_large_bounds (rad : Binary64) (hRadFin : rad.Fin
       (by rw [← Rat.cast_mul]; exact cast_zpow_le hUpLo), hUp.2.2⟩
 
 theorem rmsDenom64_finite_and_pos {d : Nat} (hdPos : 0 < d) (hdBound : d ≤ maxDim)
-    (x : Vector Binary32 d) (hFin : ∀ i : Fin d, (x[i]'i.isLt).Finite) (eps : RmsEps32) :
+    (x : Vector Binary32 d) (hFin : ∀ i : Fin d, (x[i]).Finite) (eps : RmsEps32) :
     let denom := rmsDenom64 x hdPos eps
     denom.Finite ∧ (2 : ℚ) ^ (-17 : Int) ≤ numerical64 denom ∧
       0 < numerical64 denom ∧ numerical64 denom ≤ (2 : ℚ) ^ (137 : Int) := by
@@ -771,9 +771,8 @@ private theorem rmsNorm_output_finite_bound {d : Nat} (hdPos : 0 < d) (hdBound :
   simp only [rmsNorm, Fin.getElem_fin, Vector.getElem_ofFn]; exact ⟨hNarrowFin, hNarrowAbs⟩
 
 theorem rmsNorm_output_finite {d : Nat} (hdPos : 0 < d) (hdBound : d ≤ maxDim)
-    (x : Vector Binary32 d) (hFin : ∀ i : Fin d, (x[i]'i.isLt).Finite) (eps : RmsEps32)
-    (i : Fin d) :
-    ((rmsNorm x hdPos eps)[i]'i.isLt).Finite :=
+    (x : Vector Binary32 d) (hFin : ∀ i : Fin d, (x[i]).Finite) (eps : RmsEps32) (i : Fin d) :
+    ((rmsNorm x hdPos eps)[i]).Finite :=
   (rmsNorm_output_finite_bound hdPos hdBound x hFin eps i).1
 
 noncomputable def rmsDenomReal {d : Nat} (x : Fin d → ℝ) (_ : 0 < d) (eps : ℝ) : ℝ :=
@@ -1438,18 +1437,17 @@ end ObGD
 
 theorem replaceUnit_outgoing_zero {shape : Shape} (state : TrunkState shape)
     (unit : Fin shape.hiddenDim) (scale : InitScale32) (k : Fin shape.outputDim) :
-    (((replaceUnit state unit scale).wOut[k]'k.isLt)[unit]'unit.isLt).value = .zero := by
+    ((replaceUnit state unit scale).wOut[k][unit]).value = .zero := by
   simp only [replaceUnit, zeroWeight, Fin.getElem_fin, Vector.getElem_ofFn, Vector.getElem_set_self]
 
 theorem replaceUnit_traces_cleared {shape : Shape} (state : TrunkState shape)
     (unit : Fin shape.hiddenDim) (scale : InitScale32) :
-    (∀ j : Fin shape.inputDim,
-        (((replaceUnit state unit scale).eIn[unit]'unit.isLt)[j]'j.isLt).value = .zero) ∧
-      ((replaceUnit state unit scale).eBias[unit]'unit.isLt).value = .zero ∧
+    (∀ j : Fin shape.inputDim, ((replaceUnit state unit scale).eIn[unit][j]).value = .zero) ∧
+      ((replaceUnit state unit scale).eBias[unit]).value = .zero ∧
       (∀ k : Fin shape.outputDim,
-        (((replaceUnit state unit scale).eOut[k]'k.isLt)[unit]'unit.isLt).value = .zero) ∧
-      ((replaceUnit state unit scale).utility[unit]'unit.isLt).value = .zero ∧
-      (replaceUnit state unit scale).age[unit]'unit.isLt = 0 :=
+        ((replaceUnit state unit scale).eOut[k][unit]).value = .zero) ∧
+      ((replaceUnit state unit scale).utility[unit]).value = .zero ∧
+      (replaceUnit state unit scale).age[unit] = 0 :=
   ⟨fun _ => by
       simp only [replaceUnit, zeroWeight, Fin.getElem_fin, Vector.getElem_set_self,
         Vector.getElem_replicate],
@@ -1527,8 +1525,7 @@ theorem replaceUnit_output_eq_zeroOutgoing {shape : Shape} (config : Config)
 theorem replaceUnit_output_invariant_of_zero_outgoing {shape : Shape} (config : Config)
     (state : TrunkState shape) (unit : Fin shape.hiddenDim)
     (x : Vector Binary32 shape.inputDim)
-    (hZeroOut : ∀ k : Fin shape.outputDim,
-      ((state.wOut[k]'k.isLt)[unit]'unit.isLt).value.magnitudeEq 0 = true) :
+    (hZeroOut : ∀ k : Fin shape.outputDim, (state.wOut[k][unit]).value.magnitudeEq 0 = true) :
     forward config (replaceUnit state unit config.initScale) x = forward config state x := by
   rw [replaceUnit_output_eq_zeroOutgoing]
   apply forward_eq_of_matches config (zeroOutgoing state unit) state x rfl
@@ -1556,8 +1553,7 @@ theorem cbpStep_output_invariant_of_selected_zero_outgoing {shape : Shape} (conf
     (state : TrunkState shape) (hidden : Vector Binary32 shape.hiddenDim)
     (unit : Fin shape.hiddenDim) (x : Vector Binary32 shape.inputDim)
     (hSome : (cbpStep config state hidden).2 = some unit)
-    (hZeroOut : ∀ k : Fin shape.outputDim,
-      ((state.wOut[k]'k.isLt)[unit]'unit.isLt).value.magnitudeEq 0 = true) :
+    (hZeroOut : ∀ k : Fin shape.outputDim, (state.wOut[k][unit]).value.magnitudeEq 0 = true) :
     forward config (cbpStep config state hidden).1 x = forward config state x := by
   obtain ⟨hwIn, hbH, hwOut, hbO⟩ :=
     cbpStep_weights_eq_replaceUnit_of_some config state hidden unit hSome
@@ -1646,9 +1642,9 @@ private theorem selectMature_fold_spec {n : Nat} (threshold : UInt64)
 theorem selectLowestUtilityMature_spec {n : Nat} (threshold : UInt64)
     (utility : Vector Utility32 n) (age : Vector UInt64 n) (unit : Fin n)
     (hSel : selectLowestUtilityMature threshold utility age = some unit) :
-    threshold ≤ age[unit]'unit.isLt ∧
-      ∀ j : Fin n, threshold ≤ age[j]'j.isLt →
-        (utility[unit]'unit.isLt).value.key ≤ (utility[j]'j.isLt).value.key := by
+    threshold ≤ age[unit] ∧
+      ∀ j : Fin n, threshold ≤ age[j] →
+        (utility[unit]).value.key ≤ (utility[j]).value.key := by
   have h := (selectMature_fold_spec threshold utility age (List.finRange n) none
     (fun _ h => by cases h)).1 unit hSel
   exact ⟨h.1, fun j hj => h.2.2 j (List.mem_finRange j) hj⟩
@@ -1656,7 +1652,7 @@ theorem selectLowestUtilityMature_spec {n : Nat} (threshold : UInt64)
 theorem selectLowestUtilityMature_none_iff {n : Nat} (threshold : UInt64)
     (utility : Vector Utility32 n) (age : Vector UInt64 n) :
     selectLowestUtilityMature threshold utility age = none ↔
-      ∀ j : Fin n, ¬ threshold ≤ age[j]'j.isLt := by
+      ∀ j : Fin n, ¬ threshold ≤ age[j] := by
   unfold selectLowestUtilityMature
   rw [(selectMature_fold_spec threshold utility age (List.finRange n) none
     (fun _ h => by cases h)).2]
@@ -1853,14 +1849,12 @@ private theorem activation_apply_finite_bound (act : Activation) (pre : Binary32
       by rw [zpow_zero]; exact abs_le.mpr ⟨le_trans (by decide) hB.1, hB.2⟩⟩
 theorem compactTrunk_forwardWithCache_finite {shape : Shape} (config : Config)
     (state : TrunkState shape) (x : Vector Binary32 shape.inputDim)
-    (hFin : ∀ j : Fin shape.inputDim, (x[j]'j.isLt).Finite) :
+    (hFin : ∀ j : Fin shape.inputDim, (x[j]).Finite) :
     let cache := forwardWithCache config state x
-    (∀ j : Fin shape.inputDim, (cache.xNorm[j]'j.isLt).Finite) ∧
-    (∀ i : Fin shape.hiddenDim,
-      (cache.hidden[i]'i.isLt).Finite ∧ |numerical32 (cache.hidden[i]'i.isLt)| ≤ 1) ∧
+    (∀ j : Fin shape.inputDim, (cache.xNorm[j]).Finite) ∧
+    (∀ i : Fin shape.hiddenDim, (cache.hidden[i]).Finite ∧ |numerical32 cache.hidden[i]| ≤ 1) ∧
     (∀ k : Fin shape.outputDim,
-      (cache.output[k]'k.isLt).Finite ∧
-        |numerical32 (cache.output[k]'k.isLt)| ≤ (2 : ℚ) ^ (31 : Int)) := by
+      (cache.output[k]).Finite ∧ |numerical32 cache.output[k]| ≤ (2 : ℚ) ^ (31 : Int)) := by
   have hXNorm : ∀ j : Fin shape.inputDim,
       ((rmsNorm x shape.inputPos config.rmsEps)[j]'j.isLt).Finite ∧
       |numerical32 ((rmsNorm x shape.inputPos config.rmsEps)[j]'j.isLt)| ≤ (2 : ℚ) ^ (90 : Int) :=
@@ -1887,23 +1881,19 @@ theorem compactTrunk_forwardWithCache_finite {shape : Shape} (config : Config)
   simpa only [Fin.getElem_fin, Vector.getElem_ofFn] using hOut
 theorem compactTrunk_forward_finite {shape : Shape} (config : Config)
     (state : TrunkState shape) (x : Vector Binary32 shape.inputDim)
-    (hFin : ∀ j : Fin shape.inputDim, (x[j]'j.isLt).Finite) (k : Fin shape.outputDim) :
-    ((forward config state x)[k]'k.isLt).Finite :=
+    (hFin : ∀ j : Fin shape.inputDim, (x[j]).Finite) (k : Fin shape.outputDim) :
+    ((forward config state x)[k]).Finite :=
   ((compactTrunk_forwardWithCache_finite config state x hFin).2.2 k).1
 def TrunkStateAllFinite {shape : Shape} (state : TrunkState shape) : Prop :=
-  (∀ (i : Fin shape.hiddenDim) (j : Fin shape.inputDim),
-    ((state.wIn[i]'i.isLt)[j]'j.isLt).value.Finite) ∧
-  (∀ i : Fin shape.hiddenDim, (state.bHidden[i]'i.isLt).value.Finite) ∧
-  (∀ (k : Fin shape.outputDim) (i : Fin shape.hiddenDim),
-    ((state.wOut[k]'k.isLt)[i]'i.isLt).value.Finite) ∧
-  (∀ k : Fin shape.outputDim, (state.bOut[k]'k.isLt).value.Finite) ∧
-  (∀ (i : Fin shape.hiddenDim) (j : Fin shape.inputDim),
-    ((state.eIn[i]'i.isLt)[j]'j.isLt).value.Finite) ∧
-  (∀ i : Fin shape.hiddenDim, (state.eBias[i]'i.isLt).value.Finite) ∧
-  (∀ (k : Fin shape.outputDim) (i : Fin shape.hiddenDim),
-    ((state.eOut[k]'k.isLt)[i]'i.isLt).value.Finite) ∧
-  (∀ k : Fin shape.outputDim, (state.eOutBias[k]'k.isLt).value.Finite) ∧
-  (∀ i : Fin shape.hiddenDim, (state.utility[i]'i.isLt).value.Finite) ∧
+  (∀ (i : Fin shape.hiddenDim) (j : Fin shape.inputDim), (state.wIn[i][j]).value.Finite) ∧
+  (∀ i : Fin shape.hiddenDim, (state.bHidden[i]).value.Finite) ∧
+  (∀ (k : Fin shape.outputDim) (i : Fin shape.hiddenDim), (state.wOut[k][i]).value.Finite) ∧
+  (∀ k : Fin shape.outputDim, (state.bOut[k]).value.Finite) ∧
+  (∀ (i : Fin shape.hiddenDim) (j : Fin shape.inputDim), (state.eIn[i][j]).value.Finite) ∧
+  (∀ i : Fin shape.hiddenDim, (state.eBias[i]).value.Finite) ∧
+  (∀ (k : Fin shape.outputDim) (i : Fin shape.hiddenDim), (state.eOut[k][i]).value.Finite) ∧
+  (∀ k : Fin shape.outputDim, (state.eOutBias[k]).value.Finite) ∧
+  (∀ i : Fin shape.hiddenDim, (state.utility[i]).value.Finite) ∧
   state.replacementAcc.value.Finite ∧ state.rng ≠ .zero
 theorem trunkState_allFinite {shape : Shape} (state : TrunkState shape) :
     TrunkStateAllFinite state :=
@@ -1920,10 +1910,10 @@ theorem trunkState_allFinite {shape : Shape} (state : TrunkState shape) :
 theorem compactTrunk_step_finite {shape : Shape} (config : Config)
     (state : TrunkState shape) (x : Vector Binary32 shape.inputDim)
     (outputGrad : Vector Binary32 shape.outputDim) (tdError : Binary32)
-    (hFin : ∀ j : Fin shape.inputDim, (x[j]'j.isLt).Finite) :
+    (hFin : ∀ j : Fin shape.inputDim, (x[j]).Finite) :
     let res := step config state x outputGrad tdError
-    (∀ k : Fin shape.outputDim, (res.1.output[k]'k.isLt).Finite) ∧
-    (∀ i : Fin shape.hiddenDim, (res.1.hidden[i]'i.isLt).Finite) ∧
+    (∀ k : Fin shape.outputDim, (res.1.output[k]).Finite) ∧
+    (∀ i : Fin shape.hiddenDim, (res.1.hidden[i]).Finite) ∧
     res.1.alphaEff.Finite ∧
     TrunkStateAllFinite res.2 := by
   dsimp only

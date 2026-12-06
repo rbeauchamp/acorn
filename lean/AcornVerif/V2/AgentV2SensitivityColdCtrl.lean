@@ -117,9 +117,9 @@ theorem selectMaskedAction_mem_filter {maxActions : Word.Count}
     (behaviorEpsilon targetEpsilon : Bounded32 unitInterval) (rng : Rng.Xoshiro256)
     (hNoExplore : rng.nextF64.1.less (Conversion.widen behaviorEpsilon.value) = false)
     (top : Binary32) (hTopF : top.Finite)
-    (hAll : ∀ a : Fin maxActions.word.toNat, mask.allowed[a]'a.isLt = true →
+    (hAll : ∀ a : Fin maxActions.word.toNat, mask.allowed[a] = true →
       values.get a = top ∨ ((values.get a).Finite ∧ (values.get a).less top = true))
-    (hHit : ∃ a : Fin maxActions.word.toNat, mask.allowed[a]'a.isLt = true ∧ values.get a = top)
+    (hHit : ∃ a : Fin maxActions.word.toNat, mask.allowed[a] = true ∧ values.get a = top)
     (hSelfPass :
       Acorn.RealSwiftTd.b32LessOrEqual (top.sub Acorn.RealSwiftTd.tieWindow) top = true) :
     Acorn.RealSwiftTd.b32LessOrEqual (top.sub Acorn.RealSwiftTd.tieWindow)
@@ -221,7 +221,7 @@ theorem choose_actionBonus_and_blend_eq {maxTokens maxScalars signalCount : Nat}
               Conversion.narrow (followOptionBonusWeight64.mul
                 (Conversion.widen ((state.planner.optionValues.get opt).eval fwd.zLatent).value))
             else Binary32.zero)))) ∧
-    (∀ vec a, hook = some vec → mask.allowed[a]'a.isLt = false → vec.get a = Binary32.zero) ∧
+    (∀ vec a, hook = some vec → mask.allowed[a] = false → vec.get a = Binary32.zero) ∧
     (step cfg state obs reward mask signals).1 =
       (Acorn.RealSwiftTd.selectMaskedAction blend mask state.control.epsilon
         cfg.sarsaCfg.targetEpsilon state.controlRng.val).1.action := by
@@ -269,7 +269,7 @@ theorem choose_optionValue_readout_causal {maxTokens maxScalars signalCount : Na
     let aT := v2OptionTargetAction cfg mask opt
     let wTrack := if state.planner.track = .executing opt.val
       then execOptionBonusWeight64 else followOptionBonusWeight64
-    mask.allowed[aT]'aT.isLt = true ∧
+    mask.allowed[aT] = true ∧
     blend.get aT = Conversion.narrow
       ((half64.mul ((Conversion.widen (sarsa.get aT)).add (Conversion.widen (plan.get aT)))).add
         (Conversion.widen (Conversion.narrow (wTrack.mul
@@ -282,7 +282,7 @@ theorem choose_optionValue_readout_causal {maxTokens maxScalars signalCount : Na
       (blend.get aT).Finite →
       Acorn.RealSwiftTd.b32LessOrEqual
         ((blend.get aT).sub Acorn.RealSwiftTd.tieWindow) (blend.get aT) = true →
-      (∀ a : Fin cfg.maxActions.word.toNat, mask.allowed[a]'a.isLt = true → a ≠ aT →
+      (∀ a : Fin cfg.maxActions.word.toNat, mask.allowed[a] = true → a ≠ aT →
         (blend.get a).Finite ∧ (blend.get a).less (blend.get aT) = true ∧
         Acorn.RealSwiftTd.b32LessOrEqual
           ((blend.get aT).sub Acorn.RealSwiftTd.tieWindow) (blend.get a) = false) →
@@ -291,9 +291,9 @@ theorem choose_optionValue_readout_causal {maxTokens maxScalars signalCount : Na
       state.controlRng.val.nextF64.1.less (Conversion.widen state.control.epsilon.value) = false →
       top.Finite →
       Acorn.RealSwiftTd.b32LessOrEqual (top.sub Acorn.RealSwiftTd.tieWindow) top = true →
-      (∀ a : Fin cfg.maxActions.word.toNat, mask.allowed[a]'a.isLt = true →
+      (∀ a : Fin cfg.maxActions.word.toNat, mask.allowed[a] = true →
         blend.get a = top ∨ ((blend.get a).Finite ∧ (blend.get a).less top = true)) →
-      (∃ a : Fin cfg.maxActions.word.toNat, mask.allowed[a]'a.isLt = true ∧ blend.get a = top) →
+      (∃ a : Fin cfg.maxActions.word.toNat, mask.allowed[a] = true ∧ blend.get a = top) →
       Acorn.RealSwiftTd.b32LessOrEqual (top.sub Acorn.RealSwiftTd.tieWindow) (blend.get aT) =
         false →
       (step cfg state obs reward mask signals).1 ≠ aT) := by
@@ -533,9 +533,8 @@ private theorem firstLegalFold_eq_of_first {maxActions : Word.Count}
         simpa only [List.getElem_cons_succ] using hS)
 theorem v2FirstLegal_eq_of_first {maxActions : Word.Count}
     (mask : ActionMask maxActions) (target : Fin maxActions.word.toNat)
-    (hTar : mask.allowed[target]'target.isLt = true)
-    (hBefore : ∀ a : Fin maxActions.word.toNat, a.val < target.val →
-      mask.allowed[a]'a.isLt = false) :
+    (hTar : mask.allowed[target] = true)
+    (hBefore : ∀ a : Fin maxActions.word.toNat, a.val < target.val → mask.allowed[a] = false) :
     (v2FirstLegal mask).val = target := by
   have hFold := firstLegalFold_eq_of_first mask target hTar hBefore
     (List.finRange maxActions.word.toNat) (List.mem_finRange target)

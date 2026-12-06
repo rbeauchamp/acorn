@@ -1035,15 +1035,14 @@ theorem realSwiftTd_step_zeroTargetProb_noWeightUpdate {cfg : RealSwiftTdConfig}
     (by rw [currentStepWeight_zero_targetProb mode hOff behaviorProb]; decide) idx
 
 theorem legalActions_mem_iff {maxActions : Word.Count} (mask : Acorn.Poly.ActionMask maxActions)
-    (a : Fin maxActions.word.toNat) : a ∈ legalActions mask ↔ mask.allowed[a]'a.isLt = true := by
+    (a : Fin maxActions.word.toNat) : a ∈ legalActions mask ↔ mask.allowed[a] = true := by
   rw [legalActions_def]; simp only [List.mem_filter, List.mem_finRange, true_and]
 theorem legalActions_nonempty {maxActions : Word.Count} (mask : Acorn.Poly.ActionMask maxActions) :
     legalActions mask ≠ [] := by
   obtain ⟨a, ha⟩ := mask.nonempty; intro hE
   have hM := (legalActions_mem_iff mask a).mpr ha; rw [hE] at hM; exact List.not_mem_nil hM
 theorem firstOfLegal_allowed {maxActions : Word.Count} (mask : Acorn.Poly.ActionMask maxActions) :
-    mask.allowed[firstOfLegal (legalActions mask)]'(firstOfLegal (legalActions mask)).isLt =
-      true := by
+    mask.allowed[firstOfLegal (legalActions mask)] = true := by
   have hM : firstOfLegal (legalActions mask) ∈ legalActions mask := by
     cases h : legalActions mask with
     | nil => exact False.elim (legalActions_nonempty mask h)
@@ -1051,8 +1050,8 @@ theorem firstOfLegal_allowed {maxActions : Word.Count} (mask : Acorn.Poly.Action
   exact (legalActions_mem_iff mask _).mp hM
 theorem maskedCandidates_subset_legal {maxActions : Word.Count}
     (values : Vector Binary32 maxActions.word.toNat) (mask : Acorn.Poly.ActionMask maxActions)
-    (legal : List (Fin maxActions.word.toNat)) (hL : ∀ a ∈ legal, mask.allowed[a]'a.isLt = true) :
-    ∀ a ∈ (maskedCandidatesCosted values legal).val, mask.allowed[a]'a.isLt = true := by
+    (legal : List (Fin maxActions.word.toNat)) (hL : ∀ a ∈ legal, mask.allowed[a] = true) :
+    ∀ a ∈ (maskedCandidatesCosted values legal).val, mask.allowed[a] = true := by
   intro a ha; unfold maskedCandidatesCosted at ha
   simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.filter_val] at ha
   split at ha
@@ -1073,8 +1072,7 @@ private theorem foldl_pad_fst {maxActions : Word.Count} (spare : List Nat)
 theorem selectMaskedAction_legal {maxActions : Word.Count}
     (values : Vector Binary32 maxActions.word.toNat) (mask : Acorn.Poly.ActionMask maxActions)
     (behaviorEpsilon targetEpsilon : Bounded32 Acorn.Poly.unitInterval) (rng : Rng.Xoshiro256) :
-    mask.allowed[(selectMaskedAction values mask behaviorEpsilon targetEpsilon rng).1.action]'(
-      (selectMaskedAction values mask behaviorEpsilon targetEpsilon rng).1.action.isLt) =
+    mask.allowed[(selectMaskedAction values mask behaviorEpsilon targetEpsilon rng).1.action] =
       true := by
   let pool : List (Fin maxActions.word.toNat) :=
     if rng.nextF64.1.less (Conversion.widen behaviorEpsilon.value) = true then legalActions mask
@@ -1102,8 +1100,7 @@ theorem realSwiftSarsa_selectAction_legal {cfg : RealSwiftSarsaConfig} {dim : Na
     {maxActions : Word.Count} (state : RealSwiftSarsaState cfg dim maxActions)
     (features : Vector Binary32 dim) (mask : Acorn.Poly.ActionMask maxActions)
     (rng : Rng.Xoshiro256) :
-    mask.allowed[(state.selectAction features mask rng).1.action]'(
-      (state.selectAction features mask rng).1.action.isLt) = true := by
+    mask.allowed[(state.selectAction features mask rng).1.action] = true := by
   unfold RealSwiftSarsaState.selectAction RealSwiftSarsaState.selectActionCosted
   simp only [CostedWith.bind_val]
   exact selectMaskedAction_legal _ mask state.epsilon cfg.targetEpsilon rng
