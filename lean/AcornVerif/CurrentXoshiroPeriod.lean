@@ -119,10 +119,22 @@ private def polyPowGo : Nat → Nat → Nat → Nat → Nat
   | fuel + 1, a, e, acc =>
     if e == 0 then acc
     else
-      let acc1 := if e &&& 1 == 1 then polyMul acc a else acc
-      polyPowGo fuel (polyMul a a) (e >>> 1) acc1
+      let acc1 := if e &&& 1 == 1 then (if acc == 1 then a else polyMul acc a) else acc
+      let e1 := e >>> 1
+      if e1 == 0 then acc1
+      else polyPowGo fuel (polyMul a a) e1 acc1
 
 private def polyPow (a e : Nat) : Nat := polyPowGo 257 a e 1
+
+private def polyPow2Pow (a : Nat) : Nat → Nat
+  | 0 => a
+  | k + 1 => polyPow2Pow (polyMul a a) k
+
+private def polyPow2M1 (a : Nat) : Nat → Nat
+  | 0 => a
+  | r + 1 =>
+    let x := polyPow2M1 a r
+    polyMul (polyPow2Pow x (2 ^ r)) x
 
 private def evalPolyGo : Nat → Nat → Nat → Nat → Nat
   | 0, _, _, acc => acc
@@ -139,31 +151,46 @@ private def iterStep : Nat → Nat → Nat
 private inductive FactorTree where
   | leaf : Nat → FactorTree
   | node : FactorTree → FactorTree → FactorTree
+  | fermat : Nat → FactorTree → FactorTree → FactorTree
 
 private def FactorTree.prod : FactorTree → Nat
   | .leaf p => p
   | .node l r => l.prod * r.prod
+  | .fermat _ l r => l.prod * r.prod
 
 private def FactorTree.toList : FactorTree → List Nat
   | .leaf p => [p]
   | .node l r => l.toList ++ r.toList
+  | .fermat _ l r => l.toList ++ r.toList
+
+private def FactorTree.fermatValid : FactorTree → Bool
+  | .leaf _ => true
+  | .node l r => l.fermatValid && r.fermatValid
+  | .fermat k l r =>
+    (l.prod == 2 ^ (2 ^ k) + 1) && (r.prod == 2 ^ (2 ^ k) - 1) &&
+      l.fermatValid && r.fermatValid
 
 private def factorTree256 : FactorTree :=
-  .node
+  .fermat 7
     (.node (.leaf 5704689200685129054721) (.leaf 59649589127497217))
-    (.node
-      (.node (.leaf 67280421310721) (.leaf 6700417))
-      (.node
-        (.node (.leaf 274177) (.leaf 65537))
-        (.node
-          (.node (.leaf 641) (.leaf 257))
-          (.node (.leaf 17) (.node (.leaf 5) (.leaf 3))))))
+    (.fermat 6
+      (.node (.leaf 67280421310721) (.leaf 274177))
+      (.fermat 5
+        (.node (.leaf 6700417) (.leaf 641))
+        (.fermat 4 (.leaf 65537)
+          (.fermat 3 (.leaf 257)
+            (.fermat 2 (.leaf 17)
+              (.fermat 1 (.leaf 5) (.leaf 3)))))))
 
 private def primeFactors256 : List Nat := factorTree256.toList
 
 private def checkTree (g : Nat) : FactorTree → Bool
   | .leaf q => (g != 1) && (q != 3 || polyPow g 3 == 1)
   | .node l r => checkTree (polyPow g r.prod) l && checkTree (polyPow g l.prod) r
+  | .fermat k l r =>
+    let gMinus := polyPow2M1 g k
+    let gPlus := polyMul gMinus (polyMul g g)
+    checkTree gMinus l && checkTree gPlus r
 
 private theorem spread16_basis_all :
     (List.range 256).all (fun i => spread16 (1 <<< i) == 1 <<< (16 * i)) = true := by
@@ -181,12 +208,17 @@ private theorem charpoly_check : evalPoly pLow = iterStep 256 1 := by decide +ke
 
 private theorem tree_check : checkTree 2 factorTree256 = true := by decide +kernel
 
+private theorem factorTree256_valid : factorTree256.fermatValid = true := by decide +kernel
+
 private theorem factorTree256_prod : factorTree256.prod = 2 ^ 256 - 1 := by decide +kernel
 
 private theorem factorTree_prod_eq_toList_prod : ∀ t : FactorTree, t.prod = t.toList.prod
-  | .leaf _ => by simp [FactorTree.prod, FactorTree.toList]
+  | .leaf p => (Nat.mul_one p).symm
   | .node l r => by
-    simp [FactorTree.prod, FactorTree.toList, List.prod_append,
+    simp only [FactorTree.prod, FactorTree.toList, List.prod_append,
+      factorTree_prod_eq_toList_prod l, factorTree_prod_eq_toList_prod r]
+  | .fermat _ l r => by
+    simp only [FactorTree.prod, FactorTree.toList, List.prod_append,
       factorTree_prod_eq_toList_prod l, factorTree_prod_eq_toList_prod r]
 
 private theorem primeFactors256_prod : primeFactors256.prod = 2 ^ 256 - 1 :=
@@ -237,12 +269,14 @@ private theorem lor_shiftLeft (a b s : Nat) : (a ||| b) <<< s = (a <<< s) ||| (b
   apply Nat.eq_of_testBit_eq
   intro k
   simp only [Nat.testBit_or, Nat.testBit_shiftLeft]
-  by_cases h : s ≤ k <;> simp [h]
+  by_cases h : s ≤ k
+  · simp only [decide_eq_true h, Bool.true_and]
+  · simp only [decide_eq_false h, Bool.false_and, Bool.or_self]
 
 private theorem lor_shiftRight (a b s : Nat) : (a ||| b) >>> s = (a >>> s) ||| (b >>> s) := by
   apply Nat.eq_of_testBit_eq
   intro k
-  simp [Nat.testBit_or, Nat.testBit_shiftRight]
+  simp only [Nat.testBit_or, Nat.testBit_shiftRight]
 
 private theorem or_distrib_stepL (a b mLo mHi s : Nat) :
     ((a ||| b) &&& mLo) ||| (((a ||| b) &&& mHi) <<< s) =
@@ -283,7 +317,7 @@ private theorem compress16_mask (y : Nat) : compress16 (y &&& lane0Mask) = compr
   have hIdem : (y &&& lane0Mask) &&& lane0Mask = y &&& lane0Mask := by
     apply Nat.eq_of_testBit_eq
     intro k
-    simp [Nat.testBit_and]
+    simp only [Nat.testBit_and, Bool.and_assoc, Bool.and_self]
   rw [hIdem]
 
 private theorem add_eq_lor_of_disjoint_aux :
@@ -299,9 +333,12 @@ private theorem add_eq_lor_of_disjoint_aux :
     · have h0 := hDisj 0
       simp only [Nat.testBit_zero] at h0
       have hBoth : ¬ (a % 2 = 1 ∧ b % 2 = 1) := by
-        intro ⟨ha, hb⟩; simp [ha, hb] at h0
+        intro ⟨ha, hb⟩
+        rw [ha, hb] at h0
+        cases h0
       have hRec := add_eq_lor_of_disjoint_aux n (a / 2) (b / 2) (by omega) (fun k => by
-        simpa [Nat.testBit_succ] using hDisj (k + 1))
+        have hk := hDisj (k + 1)
+        rwa [Nat.testBit_succ, Nat.testBit_succ] at hk)
       have hOrDiv : (a ||| b) / 2 = (a / 2) ||| (b / 2) := by
         apply Nat.eq_of_testBit_eq; intro k
         rw [← Nat.testBit_succ, Nat.testBit_or, Nat.testBit_or, Nat.testBit_succ,
@@ -309,11 +346,17 @@ private theorem add_eq_lor_of_disjoint_aux :
       have hOrMod : (a ||| b) % 2 = a % 2 + b % 2 := by
         have hbt : (a ||| b).testBit 0 = (a.testBit 0 || b.testBit 0) := Nat.testBit_or a b 0
         simp only [Nat.testBit_zero] at hbt
-        have ha2 := Nat.mod_two_eq_zero_or_one a
-        have hb2 := Nat.mod_two_eq_zero_or_one b
-        have ho2 := Nat.mod_two_eq_zero_or_one (a ||| b)
-        rcases ha2 with ha | ha <;> rcases hb2 with hb | hb <;>
-          rcases ho2 with ho | ho <;> simp_all
+        rcases Nat.mod_two_eq_zero_or_one a with ha | ha <;>
+          rcases Nat.mod_two_eq_zero_or_one b with hb | hb <;>
+          rcases Nat.mod_two_eq_zero_or_one (a ||| b) with ho | ho
+        · rw [ha, hb, ho]
+        · rw [ha, hb, ho] at hbt; cases hbt
+        · rw [ha, hb, ho] at hbt; cases hbt
+        · rw [ha, hb, ho]
+        · rw [ha, hb, ho] at hbt; cases hbt
+        · rw [ha, hb, ho]
+        · exact absurd ⟨ha, hb⟩ hBoth
+        · exact absurd ⟨ha, hb⟩ hBoth
       omega
 
 private theorem add_eq_lor_of_disjoint {a b : Nat}
@@ -325,8 +368,8 @@ private theorem testBit_two_pow_mul (a s k : Nat) :
   rw [← Nat.shiftLeft_eq]
   simp only [Nat.testBit_shiftLeft]
   by_cases h : k < s
-  · simp [show ¬ s ≤ k by omega]
-  · simp [show s ≤ k by omega]
+  · simp only [h, ↓reduceIte, decide_eq_false (show ¬ s ≤ k by omega), Bool.false_and]
+  · simp only [h, ↓reduceIte, decide_eq_true (show s ≤ k by omega), Bool.true_and]
 
 private theorem testBit_sum_pow_mul (m : Nat) (hm : 0 < m) (P : Nat → Bool) :
     ∀ (S : Finset Nat) (k : Nat),
@@ -334,7 +377,10 @@ private theorem testBit_sum_pow_mul (m : Nat) (hm : 0 < m) (P : Nat → Bool) :
         decide (∃ i ∈ S, k = m * i ∧ P i = true) := by
   intro S
   induction S using Finset.induction_on with
-  | empty => intro k; simp
+  | empty =>
+    intro k
+    rw [Finset.sum_empty, Nat.zero_testBit]
+    exact (decide_eq_false fun ⟨_, h, _⟩ => Finset.notMem_empty _ h).symm
   | @insert a U ha ih =>
     intro k
     have hDisj : ∀ t, ((if P a then 2 ^ (m * a) else 0).testBit t &&
@@ -348,17 +394,39 @@ private theorem testBit_sum_pow_mul (m : Nat) (hm : 0 < m) (P : Nat → Bool) :
             ha ((Nat.eq_of_mul_eq_mul_left hm heq) ▸ hi))
         rw [hF, Bool.and_false]
       · have hF : (if P a then 2 ^ (m * a) else 0).testBit t = false := by
-          split <;> simp [show m * a ≠ t by omega]
+          split
+          · rw [Nat.testBit_two_pow]; exact decide_eq_false (Ne.symm ht)
+          · exact Nat.zero_testBit t
         rw [hF, Bool.false_and]
     rw [Finset.sum_insert ha, add_eq_lor_of_disjoint hDisj, Nat.testBit_or, ih]
     by_cases hk : k = m * a
     · subst hk
       by_cases hpa : P a = true
-      · simp [hpa]
-      · simp [Bool.eq_false_iff.mpr hpa]
+      · simp only [hpa, ↓reduceIte, Nat.testBit_two_pow, decide_true, Bool.true_or]
+        exact (decide_eq_true ⟨a, Finset.mem_insert_self a U, rfl, hpa⟩).symm
+      · have hpaf : P a = false := Bool.eq_false_iff.mpr hpa
+        simp only [hpaf, Bool.false_eq_true, ↓reduceIte, Nat.zero_testBit, Bool.false_or]
+        apply decide_eq_decide.mpr
+        constructor
+        · rintro ⟨i, hi, heq, hpi⟩
+          exact ⟨i, Finset.mem_insert_of_mem hi, heq, hpi⟩
+        · rintro ⟨i, hi, heq, hpi⟩
+          rcases Finset.mem_insert.mp hi with rfl | hiU
+          · exact absurd hpi hpa
+          · exact ⟨i, hiU, heq, hpi⟩
     · have hF : (if P a then 2 ^ (m * a) else 0).testBit k = false := by
-        split <;> simp [show m * a ≠ k by omega]
-      simp [hF, hk]
+        split
+        · rw [Nat.testBit_two_pow]; exact decide_eq_false (Ne.symm hk)
+        · exact Nat.zero_testBit k
+      rw [hF, Bool.false_or]
+      apply decide_eq_decide.mpr
+      constructor
+      · rintro ⟨i, hi, heq, hpi⟩
+        exact ⟨i, Finset.mem_insert_of_mem hi, heq, hpi⟩
+      · rintro ⟨i, hi, heq, hpi⟩
+        rcases Finset.mem_insert.mp hi with rfl | hiU
+        · exact absurd heq hk
+        · exact ⟨i, hiU, heq, hpi⟩
 
 private def foldOr : Nat → (Nat → Nat) → Nat
   | 0, _ => 0
@@ -366,7 +434,7 @@ private def foldOr : Nat → (Nat → Nat) → Nat
 
 private theorem foldOr_congr :
     ∀ {n : Nat} {g1 g2 : Nat → Nat}, (∀ i < n, g1 i = g2 i) → foldOr n g1 = foldOr n g2
-  | 0, _, _, _ => rfl
+  | 0, _, _, _ => (Nat.xor_self 0).symm
   | n + 1, g1, g2, h => by
     simp only [foldOr, h n (Nat.lt_succ_self n),
       foldOr_congr fun i hi => h i (Nat.lt_succ_of_lt hi)]
@@ -379,7 +447,7 @@ private theorem range_fold_lor_pow (f : Nat → Nat) (hf0 : f 0 = 0)
         ∑ i ∈ Finset.range M, if P i then 2 ^ (m * i) else 0 := by
   intro M hMN
   induction M with
-  | zero => simp [foldOr, hf0]
+  | zero => rw [foldOr, hf0, Finset.sum_range_zero]
   | succ k ih =>
     simp only [foldOr]
     rw [hfLor, Finset.sum_range_succ, ih (by omega)]
@@ -402,7 +470,9 @@ private theorem range_fold_lor_pow (f : Nat → Nat) (hf0 : f 0 = 0)
           omega)
       rw [hF, Bool.and_false]
     · have hF : (if P k then 2 ^ (m * k) else 0).testBit t = false := by
-        split <;> simp [show m * k ≠ t by omega]
+        split
+        · rw [Nat.testBit_two_pow]; exact decide_eq_false (Ne.symm ht)
+        · exact Nat.zero_testBit t
       rw [hF, Bool.false_and]
 
 private theorem nat_decomp_lor (n : Nat) :
@@ -436,17 +506,23 @@ private theorem nat_decomp_lor (n : Nat) :
     by_cases hm : k = m
     · subst hm
       simp only [Nat.lt_irrefl, decide_false, Bool.false_and, Bool.or_false]
-      split_ifs with hbit <;> simp [hbit]
+      cases hbit : x.testBit k
+      · simp only [Bool.false_eq_true, ↓reduceIte, Nat.zero_testBit]
+      · simp only [↓reduceIte, Nat.testBit_two_pow_self]
     · by_cases hkm : k < m
       · have hB : (if x.testBit m = true then 2 ^ m else 0).testBit k = false := by
-          split <;> simp [show m ≠ k by omega]
-        simp [hkm, hB]
+          split
+          · rw [Nat.testBit_two_pow]; exact decide_eq_false (Ne.symm hm)
+          · exact Nat.zero_testBit k
+        simp only [hkm, decide_true, Bool.true_and, hB, Bool.false_or]
       · have hGe : m + 1 ≤ k := by omega
         have hXFalse : x.testBit k = false := Nat.testBit_lt_two_pow
           (lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) hGe))
         have hB : (if x.testBit m = true then 2 ^ m else 0).testBit k = false := by
-          split <;> simp [show m ≠ k by omega]
-        simp [hkm, hXFalse, hB]
+          split
+          · rw [Nat.testBit_two_pow]; exact decide_eq_false (Ne.symm hm)
+          · exact Nat.zero_testBit k
+        simp only [decide_eq_false hkm, Bool.false_and, hXFalse, hB, Bool.or_self]
 
 private theorem lt_two_pow_of_testBit_eq_false {x K : Nat}
     (h : ∀ k, K ≤ k → x.testBit k = false) : x < 2 ^ K := by
@@ -462,13 +538,13 @@ private theorem spread16_spec (x : Nat) (hx : x < 2 ^ 256) :
     spread16 x = ∑ i ∈ Finset.range 256, if x.testBit i then 2 ^ (16 * i) else 0 := by
   have hB : ∀ i < 256, spread16 (1 <<< (1 * i)) = 2 ^ (16 * i) := fun i hi => by
     have hAll := eq_of_beq ((List.all_eq_true.mp spread16_basis_all) i (List.mem_range.mpr hi))
-    simpa [Nat.shiftLeft_eq, Nat.one_mul] using hAll
-  calc spread16 x
-      = spread16 (foldOr 256
-          (fun i => if x.testBit i then 1 <<< (1 * i) else 0)) := by
-            simp only [Nat.one_mul]; rw [← nat_decomp_lor 256 x hx]
-    _ = _ := range_fold_lor_pow spread16 spread16_zero spread16_lor 16 1 256 (by decide) _ hB
-          256 (le_refl 256)
+    simpa only [Nat.shiftLeft_eq, Nat.one_mul] using hAll
+  have h1 : spread16 x =
+      spread16 (foldOr 256 (fun i => if x.testBit i then 1 <<< (1 * i) else 0)) := by
+    simp only [Nat.one_mul]
+    rw [← nat_decomp_lor 256 x hx]
+  exact h1.trans (range_fold_lor_pow spread16 spread16_zero spread16_lor 16 1 256 (by decide) _ hB
+    256 (le_refl 256))
 
 private def polyCoeffSum (a b k : Nat) : Nat :=
   ∑ i ∈ Finset.range 256, ∑ j ∈ Finset.range 256,
@@ -476,19 +552,21 @@ private def polyCoeffSum (a b k : Nat) : Nat :=
 
 private theorem polyCoeffSum_le (a b k : Nat) : polyCoeffSum a b k ≤ 256 := by
   unfold polyCoeffSum
-  calc ∑ i ∈ Finset.range 256, ∑ j ∈ Finset.range 256,
-        (if i + j = k ∧ a.testBit i ∧ b.testBit j then 1 else 0)
-      ≤ ∑ i ∈ Finset.range 256, 1 := by
-        apply Finset.sum_le_sum; intro i _
-        by_cases hi : k - i < 256 ∧ i ≤ k
-        · rw [Finset.sum_eq_single (k - i)]
-          · split_ifs <;> omega
-          · intro j _ hne; split_ifs with h <;> first | rfl | omega
-          · intro habs; exfalso; exact habs (Finset.mem_range.mpr hi.1)
-        · exact Nat.le_trans (Nat.le_of_eq (Finset.sum_eq_zero fun j hj => by
-            split_ifs with h <;> first | rfl | (exfalso; have := Finset.mem_range.mp hj; omega)))
-            (Nat.zero_le 1)
-    _ = 256 := by simp
+  have h1 : (∑ i ∈ Finset.range 256, ∑ j ∈ Finset.range 256,
+      if i + j = k ∧ a.testBit i ∧ b.testBit j then 1 else 0) ≤
+      ∑ _i ∈ Finset.range 256, 1 := by
+    apply Finset.sum_le_sum; intro i _
+    by_cases hi : k - i < 256 ∧ i ≤ k
+    · rw [Finset.sum_eq_single (k - i)]
+      · split_ifs <;> omega
+      · intro j _ hne; split_ifs with h <;> first | rfl | omega
+      · intro habs; exfalso; exact habs (Finset.mem_range.mpr hi.1)
+    · exact Nat.le_trans (Nat.le_of_eq (Finset.sum_eq_zero fun j hj => by
+        split_ifs with h <;> first | rfl | (exfalso; have := Finset.mem_range.mp hj; omega)))
+        (Nat.zero_le 1)
+  have h2 : (∑ _i ∈ Finset.range 256, (1 : Nat)) = 256 := by
+    rw [Finset.sum_const, Finset.card_range, smul_eq_mul, Nat.mul_one]
+  exact h1.trans_eq h2
 
 private theorem testBit_chunked_sum (f : Nat → Nat) (hf : ∀ k, f k < 2 ^ 16) :
     ∀ (N t : Nat),
@@ -496,7 +574,9 @@ private theorem testBit_chunked_sum (f : Nat → Nat) (hf : ∀ k, f k < 2 ^ 16)
         if t / 16 < N then (f (t / 16)).testBit (t % 16) else false := by
   intro N
   induction N with
-  | zero => intro t; simp
+  | zero =>
+    intro t
+    simp only [Finset.sum_range_zero, Nat.zero_testBit, Nat.not_lt_zero, ↓reduceIte]
   | succ m ih =>
     intro t
     have hDisj : ∀ k, ((∑ x ∈ Finset.range m, f x * 2 ^ (16 * x)).testBit k &&
@@ -504,8 +584,8 @@ private theorem testBit_chunked_sum (f : Nat → Nat) (hf : ∀ k, f k < 2 ^ 16)
       intro k
       rw [ih k, testBit_two_pow_mul]
       by_cases hk : k < 16 * m
-      · simp [hk]
-      · simp [show ¬ k / 16 < m by omega]
+      · simp only [hk, ↓reduceIte, Bool.and_false]
+      · simp only [show ¬ k / 16 < m by omega, ↓reduceIte, Bool.false_and]
     rw [Finset.sum_range_succ, add_eq_lor_of_disjoint hDisj, Nat.testBit_or, ih t,
       testBit_two_pow_mul]
     by_cases htm : t / 16 < m
@@ -519,7 +599,7 @@ private theorem testBit_chunked_sum (f : Nat → Nat) (hf : ∀ k, f k < 2 ^ 16)
       · have hmod : t - 16 * m = t % 16 := by omega
         have hNotLt : ¬ t < 16 * m := by omega
         have hLt1 : m < m + 1 := Nat.lt_succ_self m
-        simp [heq, hNotLt, hmod, hLt1]
+        simp only [heq, hNotLt, hmod, hLt1, Nat.lt_irrefl, ↓reduceIte, Bool.false_or]
       · have hNotLt2 : ¬ t / 16 < m + 1 := by omega
         simp only [htm, ↓reduceIte, hNotLt2, Bool.false_or]
         split_ifs with hlt
@@ -531,10 +611,12 @@ private theorem repMask_testBit :
     ∀ (k acc s W u : Nat), 0 < s → 0 < W →
       (∀ t, acc.testBit t = decide (t % s = 0 ∧ t / s < W)) →
       (repMask acc (s * W) k).testBit u = decide (u % s = 0 ∧ u / s < 2 ^ k * W)
-  | 0, acc, s, W, u, _, _, hAcc => by simpa [repMask] using hAcc u
+  | 0, acc, s, W, u, _, _, hAcc => by
+    simp only [repMask, Nat.pow_zero, Nat.one_mul]
+    exact hAcc u
   | k + 1, acc, s, W, u, hs, hW, hAcc => by
     unfold repMask
-    rw [show 2 * (s * W) = s * (2 * W) by ring]
+    rw [show 2 * (s * W) = s * (2 * W) from Nat.mul_left_comm 2 s W]
     have hNext : ∀ t, (acc ||| (acc <<< (s * W))).testBit t =
         decide (t % s = 0 ∧ t / s < 2 * W) := by
       intro t
@@ -544,7 +626,7 @@ private theorem repMask_testBit :
         have hDivLt : t / s < W :=
           (Nat.div_lt_iff_lt_mul hs).mpr (by rw [Nat.mul_comm]; exact hlt)
         have hDiv2 : t / s < 2 * W := by omega
-        simp [hNotLe, hDivLt, hDiv2]
+        simp only [decide_eq_false hNotLe, Bool.false_and, Bool.or_false, hDivLt, hDiv2, and_true]
       · have hLe : s * W ≤ t := by omega
         have hNotDiv : ¬ t / s < W := by
           intro hLt; have hM := (Nat.div_lt_iff_lt_mul hs).mp hLt; rw [Nat.mul_comm] at hM; omega
@@ -555,10 +637,12 @@ private theorem repMask_testBit :
           rw [Nat.add_mul_mod_self_left]
         have hDivSub : (t - s * W) / s < W ↔ t / s < 2 * W := by
           rw [Nat.div_lt_iff_lt_mul hs, Nat.div_lt_iff_lt_mul hs]
-          have hMul : 2 * W * s = 2 * (s * W) := by ring
+          have hMul : 2 * W * s = 2 * (s * W) :=
+            (Nat.mul_assoc 2 W s).trans (congrArg (2 * ·) (Nat.mul_comm W s))
           rw [hMul, Nat.mul_comm W s]
           omega
-        simp [hLe, hNotDiv, hSub, hDivSub]
+        simp only [decide_eq_true hLe, Bool.true_and, hNotDiv, and_false, decide_false,
+          Bool.false_or, hSub, hDivSub]
     have hRec := repMask_testBit k (acc ||| (acc <<< (s * W))) s (2 * W) u hs (by omega) hNext
     rw [hRec, Nat.pow_succ, Nat.mul_assoc, Nat.mul_comm 2 W, ← Nat.mul_assoc (2 ^ k)]
 
@@ -574,7 +658,7 @@ private theorem lane0Mask_testBit (u : Nat) :
       symm
       exact decide_eq_false fun ⟨hM, hD⟩ => ht (by omega)
   have hRes := repMask_testBit 9 1 16 1 u (by decide) (by decide) hOne
-  simpa [lane0Mask] using hRes
+  exact hRes
 
 private theorem clMul_testBit (a b k : Nat) (ha : a < 2 ^ 256) (hb : b < 2 ^ 256) :
     (clMul a b).testBit k = decide (k < 512 ∧ polyCoeffSum a b k % 2 = 1) := by
@@ -582,32 +666,37 @@ private theorem clMul_testBit (a b k : Nat) (ha : a < 2 ^ 256) (hb : b < 2 ^ 256
   have hProd : spread16 a * spread16 b = S := by
     rw [spread16_spec a ha, spread16_spec b hb, Finset.sum_mul]
     simp only [Finset.mul_sum]
-    calc ∑ i ∈ Finset.range 256, ∑ j ∈ Finset.range 256,
+    have hStep1 :
+        (∑ i ∈ Finset.range 256, ∑ j ∈ Finset.range 256,
           (if a.testBit i then 2 ^ (16 * i) else 0) *
-            (if b.testBit j then 2 ^ (16 * j) else 0)
-        = ∑ i ∈ Finset.range 256, ∑ j ∈ Finset.range 256,
-            (if a.testBit i ∧ b.testBit j then 1 else 0) * 2 ^ (16 * (i + j)) := by
-          apply Finset.sum_congr rfl; intro i _
-          apply Finset.sum_congr rfl; intro j _
-          by_cases h1 : a.testBit i <;> by_cases h2 : b.testBit j <;>
-            simp [h1, h2, Nat.pow_add, Nat.mul_add]
-      _ = ∑ u ∈ Finset.range 512, polyCoeffSum a b u * 2 ^ (16 * u) := by
-          simp only [polyCoeffSum, Finset.sum_mul]
-          have hSwap :
-              ∑ i ∈ Finset.range 256, ∑ u ∈ Finset.range 512, ∑ j ∈ Finset.range 256,
-                (if i + j = u ∧ a.testBit i ∧ b.testBit j then 1 else 0) * 2 ^ (16 * u) =
-              ∑ i ∈ Finset.range 256, ∑ j ∈ Finset.range 256,
-                (if a.testBit i ∧ b.testBit j then 1 else 0) * 2 ^ (16 * (i + j)) := by
-            apply Finset.sum_congr rfl; intro i hi
-            rw [Finset.sum_comm]
-            apply Finset.sum_congr rfl; intro j hj
-            have hiLt := Finset.mem_range.mp hi
-            have hjLt := Finset.mem_range.mp hj
-            rw [Finset.sum_eq_single (i + j)]
-            · simp
-            · intro u _ hne; simp [Ne.symm hne]
-            · intro habs; exfalso; exact habs (Finset.mem_range.mpr (by omega))
-          rw [← hSwap, Finset.sum_comm]
+            (if b.testBit j then 2 ^ (16 * j) else 0)) =
+        ∑ i ∈ Finset.range 256, ∑ j ∈ Finset.range 256,
+          (if a.testBit i ∧ b.testBit j then 1 else 0) * 2 ^ (16 * (i + j)) := by
+      apply Finset.sum_congr rfl; intro i _
+      apply Finset.sum_congr rfl; intro j _
+      cases h1 : a.testBit i <;> cases h2 : b.testBit j
+      · simp only [Bool.false_eq_true, ↓reduceIte, false_and, Nat.zero_mul]
+      · simp only [Bool.false_eq_true, ↓reduceIte, false_and, Nat.zero_mul]
+      · simp only [Bool.false_eq_true, ↓reduceIte, and_false, Nat.mul_zero, Nat.zero_mul]
+      · simp only [↓reduceIte, and_self, Nat.one_mul, Nat.mul_add, Nat.pow_add]
+    have hSwap :
+        ∑ i ∈ Finset.range 256, ∑ u ∈ Finset.range 512, ∑ j ∈ Finset.range 256,
+          (if i + j = u ∧ a.testBit i ∧ b.testBit j then 1 else 0) * 2 ^ (16 * u) =
+        ∑ i ∈ Finset.range 256, ∑ j ∈ Finset.range 256,
+          (if a.testBit i ∧ b.testBit j then 1 else 0) * 2 ^ (16 * (i + j)) := by
+      apply Finset.sum_congr rfl; intro i hi
+      rw [Finset.sum_comm]
+      apply Finset.sum_congr rfl; intro j hj
+      have hiLt := Finset.mem_range.mp hi
+      have hjLt := Finset.mem_range.mp hj
+      rw [Finset.sum_eq_single (i + j)]
+      · simp only [true_and]
+      · intro u _ hne
+        simp only [Ne.symm hne, false_and, ↓reduceIte, Nat.zero_mul]
+      · intro habs; exfalso; exact habs (Finset.mem_range.mpr (by omega))
+    rw [hStep1, ← hSwap, Finset.sum_comm]
+    dsimp only [S]
+    simp only [polyCoeffSum, Finset.sum_mul]
   have hBound : ∀ j, polyCoeffSum a b j < 2 ^ 16 := fun j =>
     lt_of_le_of_lt (polyCoeffSum_le a b j) (by decide)
   have hFoldBit : ∀ (M : Nat) (t : Nat),
@@ -616,49 +705,64 @@ private theorem clMul_testBit (a b k : Nat) (ha : a < 2 ^ 256) (hb : b < 2 ^ 256
         decide (t / 16 < M ∧ t % 16 = 0 ∧ polyCoeffSum a b (t / 16) % 2 = 1) := by
     intro M t
     induction M with
-    | zero => simp [foldOr]
+    | zero =>
+      simp only [foldOr, Nat.zero_testBit, Nat.not_lt_zero, false_and, decide_false]
     | succ r ih =>
       rw [foldOr, Nat.testBit_or, ih]
       by_cases hm : t = 16 * r
       · subst hm
-        by_cases hp : polyCoeffSum a b r % 2 = 1 <;>
-          simp [hp, Nat.shiftLeft_eq,
-            show (16 * r) / 16 = r by omega, show (16 * r) % 16 = 0 by omega]
+        have hDiv : (16 * r) / 16 = r := by omega
+        have hMod : (16 * r) % 16 = 0 := by omega
+        rw [hDiv, hMod]
+        have hLtR : ¬ r < r := Nat.lt_irrefl r
+        have hLtS : r < r + 1 := Nat.lt_succ_self r
+        by_cases hp : polyCoeffSum a b r % 2 = 1
+        · simp only [hp, beq_self_eq_true, ↓reduceIte, Nat.shiftLeft_eq, Nat.one_mul,
+            Nat.testBit_two_pow_self, Bool.true_or, hLtS, and_self, decide_true]
+        · have hpf : (polyCoeffSum a b r % 2 == 1) = false := beq_false_of_ne hp
+          simp only [hpf, Bool.false_eq_true, ↓reduceIte, Nat.zero_testBit, Bool.false_or,
+            hLtR, hp, and_false, decide_false]
       · have hB : (if polyCoeffSum a b r % 2 == 1 then 1 <<< (16 * r) else 0).testBit t =
             false := by
-          split_ifs <;> simp [Nat.shiftLeft_eq, show 16 * r ≠ t by omega]
+          split_ifs
+          · rw [Nat.shiftLeft_eq, Nat.one_mul, Nat.testBit_two_pow]
+            exact decide_eq_false (Ne.symm hm)
+          · exact Nat.zero_testBit t
         rw [hB, Bool.false_or]
         by_cases h0 : t % 16 = 0
         · have hNe : t / 16 ≠ r := by omega
-          simp [h0, show t / 16 < r + 1 ↔ t / 16 < r by omega]
-        · simp [h0]
+          simp only [h0, show t / 16 < r + 1 ↔ t / 16 < r by omega]
+        · simp only [h0, false_and, and_false, decide_false]
   have hLane0 : S &&& lane0Mask =
       foldOr 512
         (fun j => if polyCoeffSum a b j % 2 == 1 then 1 <<< (16 * j) else 0) := by
     apply Nat.eq_of_testBit_eq; intro t
     rw [Nat.testBit_and, testBit_chunked_sum _ hBound, lane0Mask_testBit, hFoldBit]
     by_cases hLt : t / 16 < 512 <;> by_cases hM : t % 16 = 0
-    · simp only [hLt, hM, ↓reduceIte]
+    · simp only [hLt, hM, ↓reduceIte, and_self, decide_true, Bool.and_true, true_and]
       rw [Nat.testBit_zero]
-      rcases Nat.mod_two_eq_zero_or_one (polyCoeffSum a b (t / 16)) with h0 | h1
-      · simp [h0]
-      · simp [h1]
-    · simp [hLt, hM]
-    · simp [hLt, hM]
-    · simp [hLt, hM]
+    · simp only [hLt, hM, ↓reduceIte, and_false, false_and, decide_false, Bool.and_false]
+    · simp only [hLt, hM, ↓reduceIte, Bool.false_and, false_and, decide_false]
+    · simp only [hLt, hM, ↓reduceIte, Bool.false_and, false_and, decide_false]
   have hBComp : ∀ j < 512, compress16 (1 <<< (16 * j)) = 2 ^ (1 * j) := fun j hj => by
     have hAll := eq_of_beq ((List.all_eq_true.mp compress16_basis_all) j (List.mem_range.mpr hj))
-    simpa [Nat.shiftLeft_eq, Nat.one_mul] using hAll
+    simpa only [Nat.shiftLeft_eq, Nat.one_mul] using hAll
   have hComp : clMul a b =
       ∑ j ∈ Finset.range 512, if polyCoeffSum a b j % 2 == 1 then 2 ^ (1 * j) else 0 := by
     unfold clMul
     rw [hProd, ← compress16_mask, hLane0]
     exact range_fold_lor_pow compress16 compress16_zero compress16_lor 1 16 512 (by decide) _
       hBComp 512 (le_refl 512)
-  rw [hComp]
-  have hTB := testBit_sum_pow_mul 1 (by decide) (fun j => polyCoeffSum a b j % 2 == 1)
-    (Finset.range 512) k
-  simpa using hTB
+  rw [hComp, testBit_sum_pow_mul 1 (by decide) (fun j => polyCoeffSum a b j % 2 == 1)
+    (Finset.range 512) k]
+  apply decide_eq_decide.mpr
+  constructor
+  · rintro ⟨i, hi, heq, hp⟩
+    rw [Nat.one_mul] at heq
+    subst heq
+    exact ⟨Finset.mem_range.mp hi, eq_of_beq hp⟩
+  · rintro ⟨hk, hp⟩
+    exact ⟨k, Finset.mem_range.mpr hk, (Nat.one_mul k).symm, beq_iff_eq.mpr hp⟩
 
 private theorem clMul_lt_pow {a b M N K : Nat} (_hM0 : 0 < M) (_hN0 : 0 < N)
     (hM : M ≤ 256) (hN : N ≤ 256) (hK : M + N - 1 = K) (ha : a < 2 ^ M) (hb : b < 2 ^ N) :
@@ -690,7 +794,7 @@ private theorem clMul_lt_pow {a b M N K : Nat} (_hM0 : 0 < M) (_hN0 : 0 < N)
         contradiction
       omega
     · rfl
-  simp [hSum0]
+  simp only [hSum0, Nat.zero_mod, zero_ne_one, and_false, decide_false]
 
 private noncomputable def natToPoly : Nat → Polynomial (ZMod 2)
   | 0 => 0
@@ -703,17 +807,17 @@ private theorem natToPoly_coeff (n k : Nat) :
   induction k generalizing n with
   | zero =>
     cases n with
-    | zero => simp [natToPoly]
+    | zero => rw [natToPoly, Polynomial.coeff_zero, Nat.zero_testBit]; rfl
     | succ m =>
       rw [natToPoly]
       simp only [Polynomial.coeff_add, Polynomial.coeff_C_zero, Polynomial.coeff_X_mul_zero,
         add_zero, Nat.testBit_zero]
       rcases Nat.mod_two_eq_zero_or_one (m + 1) with h0 | h1
-      · simp [h0]
-      · simp [h1]
+      · rw [h0]; rfl
+      · rw [h1]; rfl
   | succ r ih =>
     cases n with
-    | zero => simp [natToPoly]
+    | zero => rw [natToPoly, Polynomial.coeff_zero, Nat.zero_testBit]; rfl
     | succ m =>
       rw [natToPoly]
       simp only [Polynomial.coeff_add, Polynomial.coeff_C_succ, zero_add, Polynomial.coeff_X_mul,
@@ -724,26 +828,36 @@ private theorem natToPoly_inj {a b : Nat} (h : natToPoly a = natToPoly b) : a = 
   intro k
   have hk := congrArg (fun p : Polynomial (ZMod 2) => p.coeff k) h
   rw [natToPoly_coeff, natToPoly_coeff] at hk
-  cases ha : a.testBit k <;> cases hb : b.testBit k <;> simp_all
+  cases ha : a.testBit k <;> cases hb : b.testBit k
+  · rfl
+  · rw [ha, hb] at hk; exact absurd hk (by decide)
+  · rw [ha, hb] at hk; exact absurd hk (by decide)
+  · rfl
 
-private theorem natToPoly_zero : natToPoly 0 = 0 := by simp [natToPoly]
+private theorem natToPoly_zero : natToPoly 0 = 0 := by rw [natToPoly]
 
 private theorem natToPoly_one : natToPoly 1 = 1 := by
   ext k
   rw [natToPoly_coeff, Polynomial.coeff_one]
   cases k with
-  | zero => simp
-  | succ r => simp [Nat.testBit_one_eq_true_iff_self_eq_zero]
+  | zero => rfl
+  | succ r =>
+    have hF : (1 : Nat).testBit (r + 1) = false :=
+      Bool.eq_false_iff.mpr fun h => Nat.succ_ne_zero r
+        (Nat.testBit_one_eq_true_iff_self_eq_zero.mp h)
+    rw [hF]
+    simp only [Bool.false_eq_true, Nat.succ_ne_zero, ↓reduceIte]
 
 private theorem natToPoly_two : natToPoly 2 = Polynomial.X := by
   ext k
   rw [natToPoly_coeff, Polynomial.coeff_X]
   rcases k with _ | _ | r
-  · simp [show Nat.testBit 2 0 = false by decide]
-  · simp [show Nat.testBit 2 1 = true by decide]
+  · rfl
+  · rfl
   · have hF : Nat.testBit 2 (r + 2) = false := Nat.testBit_lt_two_pow
       (lt_of_lt_of_le (by decide : 2 < 2 ^ 2) (Nat.pow_le_pow_right (by decide) (by omega)))
-    simp [hF]
+    have hNe : ¬ 1 = r + 2 := by omega
+    simp only [hF, Bool.false_eq_true, hNe, ↓reduceIte]
 
 private theorem natToPoly_xor (a b : Nat) :
     natToPoly (a ^^^ b) = natToPoly a + natToPoly b := by
@@ -762,8 +876,8 @@ private theorem natToPoly_shiftLeft (n s : Nat) :
   ext k
   rw [natToPoly_coeff, Nat.testBit_shiftLeft, Polynomial.coeff_mul_X_pow']
   by_cases h : s ≤ k
-  · simp [h, natToPoly_coeff]
-  · simp [h]
+  · simp only [h, decide_true, Bool.true_and, ↓reduceIte, natToPoly_coeff]
+  · simp only [h, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
 
 private theorem natToPoly_shiftRight_add (n s : Nat) :
     natToPoly n = natToPoly (n >>> s) * Polynomial.X ^ s + natToPoly (n &&& ((1 <<< s) - 1)) := by
@@ -772,17 +886,19 @@ private theorem natToPoly_shiftRight_add (n s : Nat) :
     Nat.testBit_shiftRight, Nat.shiftLeft_eq, Nat.one_mul, Nat.and_two_pow_sub_one_eq_mod]
   by_cases h : s ≤ k
   · have hk : ¬ k < s := by omega
-    simp [h, hk, Nat.add_sub_cancel' h]
+    simp only [h, ↓reduceIte, Nat.add_sub_cancel' h, Nat.testBit_mod_two_pow,
+      decide_eq_false hk, Bool.false_and, Bool.false_eq_true, add_zero]
   · have hk : k < s := by omega
-    simp [h, hk, Nat.testBit_mod_two_pow]
+    simp only [h, ↓reduceIte, zero_add, Nat.testBit_mod_two_pow, decide_eq_true hk, Bool.true_and]
 
 private theorem poly_finset_sum_coeff {ι : Type} (s : Finset ι)
     (f : ι → Polynomial (ZMod 2)) (k : Nat) :
     (∑ i ∈ s, f i).coeff k = ∑ i ∈ s, (f i).coeff k := by
   classical
   induction s using Finset.induction_on with
-  | empty => simp
-  | @insert a U ha _ => simp [Finset.sum_insert ha]
+  | empty => rw [Finset.sum_empty, Finset.sum_empty, Polynomial.coeff_zero]
+  | @insert a U ha ih =>
+    rw [Finset.sum_insert ha, Finset.sum_insert ha, Polynomial.coeff_add, ih]
 
 private theorem natToPoly_degree_lt (n N : Nat) (hn : n < 2 ^ N) :
     (natToPoly n).degree < (N : WithBot ℕ) := by
@@ -791,7 +907,7 @@ private theorem natToPoly_degree_lt (n N : Nat) (hn : n < 2 ^ N) :
   rw [natToPoly_coeff]
   have hF : n.testBit m = false := Nat.testBit_lt_two_pow
     (lt_of_lt_of_le hn (Nat.pow_le_pow_right (by decide) hm))
-  simp [hF]
+  simp only [hF, Bool.false_eq_true, ↓reduceIte]
 
 private theorem natToPoly_eq_sum (x N : Nat) (hx : x < 2 ^ N) :
     natToPoly x = ∑ i ∈ Finset.range N, if x.testBit i then Polynomial.X ^ i else 0 := by
@@ -799,9 +915,13 @@ private theorem natToPoly_eq_sum (x N : Nat) (hx : x < 2 ^ N) :
   rw [natToPoly_coeff, poly_finset_sum_coeff]
   by_cases hk : k < N
   · rw [Finset.sum_eq_single k]
-    · split <;> simp
+    · split
+      · simp only [Polynomial.coeff_X_pow_self]
+      · exact Polynomial.coeff_zero k
     · intro b _ hne
-      split <;> simp [Polynomial.coeff_X_pow, Ne.symm hne]
+      split
+      · simp only [Polynomial.coeff_X_pow, Ne.symm hne, ↓reduceIte]
+      · exact Polynomial.coeff_zero k
     · intro habs; exfalso; exact habs (Finset.mem_range.mpr hk)
   · have hF : x.testBit k = false := Nat.testBit_lt_two_pow
       (lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) (by omega)))
@@ -811,8 +931,8 @@ private theorem natToPoly_eq_sum (x N : Nat) (hx : x < 2 ^ N) :
     intro b hb
     have hbLt := Finset.mem_range.mp hb
     split
-    · simp [Polynomial.coeff_X_pow, show k ≠ b by omega]
-    · simp
+    · simp only [Polynomial.coeff_X_pow, show ¬ k = b by omega, ↓reduceIte]
+    · exact Polynomial.coeff_zero k
 
 private theorem natCast_zmod2 (m : Nat) :
     ((m : Nat) : ZMod 2) = if m % 2 = 1 then 1 else 0 := by
@@ -820,15 +940,14 @@ private theorem natCast_zmod2 (m : Nat) :
   · obtain ⟨k, hk⟩ : ∃ k, m = 2 * k := ⟨m / 2, by omega⟩
     subst hk
     have hz : ((2 * k : Nat) : ZMod 2) = 0 := by
-      push_cast
-      rw [show (2 : ZMod 2) = 0 by decide, zero_mul]
-    simp [hz, h0]
+      rw [Nat.cast_mul, Nat.cast_ofNat, show (2 : ZMod 2) = 0 by decide, zero_mul]
+    simp only [hz, h0, zero_ne_one, ↓reduceIte]
   · obtain ⟨k, hk⟩ : ∃ k, m = 2 * k + 1 := ⟨m / 2, by omega⟩
     subst hk
     have ho : ((2 * k + 1 : Nat) : ZMod 2) = 1 := by
-      push_cast
-      rw [show (2 : ZMod 2) = 0 by decide, zero_mul, zero_add]
-    simp [ho, h1]
+      rw [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one,
+        show (2 : ZMod 2) = 0 by decide, zero_mul, zero_add]
+    simp only [ho, h1, ↓reduceIte]
 
 private theorem natToPoly_clMul (a b : Nat) (ha : a < 2 ^ 256) (hb : b < 2 ^ 256) :
     natToPoly (clMul a b) = natToPoly a * natToPoly b := by
@@ -842,8 +961,11 @@ private theorem natToPoly_clMul (a b : Nat) (ha : a < 2 ^ 256) (hb : b < 2 ^ 256
           (Polynomial.X : Polynomial (ZMod 2)) ^ (i + j) else 0 := by
     apply Finset.sum_congr rfl; intro i _
     apply Finset.sum_congr rfl; intro j _
-    by_cases h1 : a.testBit i <;> by_cases h2 : b.testBit j <;>
-      simp [h1, h2, pow_add]
+    cases h1 : a.testBit i <;> cases h2 : b.testBit j
+    · simp only [Bool.false_eq_true, ↓reduceIte, false_and, zero_mul]
+    · simp only [Bool.false_eq_true, ↓reduceIte, false_and, zero_mul]
+    · simp only [Bool.false_eq_true, ↓reduceIte, and_false, mul_zero]
+    · simp only [↓reduceIte, and_self, pow_add]
   rw [hProd]
   ext k
   rw [natToPoly_coeff, clMul_testBit a b k ha hb, poly_finset_sum_coeff]
@@ -861,11 +983,22 @@ private theorem natToPoly_clMul (a b : Nat) (ha : a < 2 ^ 256) (hb : b < 2 ^ 256
         (Polynomial.X : Polynomial (ZMod 2)) ^ (i + j) else 0).coeff k) =
       ((polyCoeffSum a b k : Nat) : ZMod 2) := by
     unfold polyCoeffSum
-    push_cast
+    rw [Nat.cast_sum]
     apply Finset.sum_congr rfl; intro i _
+    rw [Nat.cast_sum]
     apply Finset.sum_congr rfl; intro j _
-    by_cases h1 : i + j = k <;> by_cases h2 : a.testBit i <;> by_cases h3 : b.testBit j <;>
-      simp [h1, h2, h3, Polynomial.coeff_X_pow, show k ≠ i + j ↔ ¬ i + j = k by omega]
+    by_cases h1 : i + j = k <;> cases h2 : a.testBit i <;> cases h3 : b.testBit j
+    · simp only [Bool.false_eq_true, and_false, ↓reduceIte, Polynomial.coeff_zero, Nat.cast_zero]
+    · simp only [Bool.false_eq_true, false_and, and_false, ↓reduceIte, Polynomial.coeff_zero,
+        Nat.cast_zero]
+    · simp only [Bool.false_eq_true, and_false, ↓reduceIte, Polynomial.coeff_zero, Nat.cast_zero]
+    · simp only [h1, and_self, ↓reduceIte, Polynomial.coeff_X_pow_self, Nat.cast_one]
+    · simp only [Bool.false_eq_true, and_false, ↓reduceIte, Polynomial.coeff_zero, Nat.cast_zero]
+    · simp only [Bool.false_eq_true, false_and, and_false, ↓reduceIte, Polynomial.coeff_zero,
+        Nat.cast_zero]
+    · simp only [Bool.false_eq_true, and_false, ↓reduceIte, Polynomial.coeff_zero, Nat.cast_zero]
+    · simp only [h1, false_and, and_self, ↓reduceIte, Polynomial.coeff_X_pow, Ne.symm h1,
+        Nat.cast_zero]
   rw [hCoeff, natCast_zmod2]
   by_cases hk : k < 512
   · simp only [hk, true_and, decide_eq_true_eq]
@@ -878,7 +1011,8 @@ private theorem natToPoly_clMul (a b : Nat) (ha : a < 2 ^ 256) (hb : b < 2 ^ 256
       split_ifs with h
       · exfalso; omega
       · rfl
-    simp [hk, hS0]
+    simp only [hk, false_and, decide_false, Bool.false_eq_true, hS0, Nat.zero_mod, zero_ne_one,
+      ↓reduceIte]
 
 private noncomputable def charPoly : Polynomial (ZMod 2) :=
   Polynomial.X ^ 256 + natToPoly pLow
@@ -898,13 +1032,20 @@ private theorem degree_mul_X_pow_lt {S : Polynomial (ZMod 2)} {m N : Nat}
     (h : (S * Polynomial.X ^ m).degree < ((N + m : Nat) : WithBot ℕ)) :
     S.degree < (N : WithBot ℕ) := by
   by_cases hS : S = 0
-  · subst hS; simp
+  · subst hS
+    rw [Polynomial.degree_zero]
+    exact WithBot.bot_lt_coe N
   · have hMul : (S * Polynomial.X ^ m).degree = S.degree + (m : WithBot ℕ) := by
-      rw [Polynomial.degree_mul' (by simp [hS]), Polynomial.degree_X_pow]
+      have hNe : S.leadingCoeff * ((Polynomial.X : Polynomial (ZMod 2)) ^ m).leadingCoeff ≠ 0 := by
+        rw [(Polynomial.monic_X_pow m).leadingCoeff, mul_one]
+        exact Polynomial.leadingCoeff_ne_zero.mpr hS
+      rw [Polynomial.degree_mul' hNe, Polynomial.degree_X_pow]
     rw [hMul] at h
     rw [Polynomial.degree_eq_natDegree hS] at h ⊢
-    norm_cast at h ⊢
-    omega
+    have hNat : S.natDegree + m < N + m :=
+      Nat.cast_lt.mp (show ((S.natDegree + m : Nat) : WithBot ℕ) < ((N + m : Nat) : WithBot ℕ)
+        from h)
+    exact Nat.cast_lt.mpr (Nat.lt_of_add_lt_add_right hNat)
 
 private theorem modByMonic_mul_left (p q : Polynomial (ZMod 2)) :
     modByMonic (modByMonic p charPoly * q) charPoly = modByMonic (p * q) charPoly := by
@@ -928,10 +1069,10 @@ private theorem withBot_add_lt {a b : WithBot ℕ} {m n : Nat}
     (ha : a < (m : WithBot ℕ)) (hb : b < (n : WithBot ℕ)) :
     a + b < ((m + n : Nat) : WithBot ℕ) := by
   cases a with
-  | bot => simp
+  | bot => rw [WithBot.bot_add]; exact WithBot.bot_lt_coe _
   | coe x =>
     cases b with
-    | bot => simp
+    | bot => rw [WithBot.add_bot]; exact WithBot.bot_lt_coe _
     | coe y =>
       have hx : x < m := Nat.cast_lt.mp ha
       have hy : y < n := Nat.cast_lt.mp hb
@@ -976,29 +1117,33 @@ private theorem barrett_alg {c M q R0 : Nat}
         (Polynomial.X : Polynomial (ZMod 2)) ^ 511 = Polynomial.X ^ 256 * Polynomial.X ^ 255 := by
       rw [← pow_add]
     have hZ1 := poly_add_self_zmod2 (natToPoly (M &&& mask255) * charPoly)
-    calc S * Polynomial.X ^ 255
-        = S * Polynomial.X ^ 255 +
-            (natToPoly (M &&& mask255) * charPoly + natToPoly (M &&& mask255) * charPoly) := by
-          rw [hZ1, add_zero]
-      _ = (natToPoly q * Polynomial.X ^ 255 + natToPoly (M &&& mask255)) * charPoly +
-            natToPoly (c >>> 256) * Polynomial.X ^ 511 +
-            natToPoly (M &&& mask255) * charPoly := by
-          dsimp only [S]; rw [hPow]; ring
-      _ = natToPoly (c >>> 256) * (natToPoly barrettQ0 * charPoly + Polynomial.X ^ 511) +
-            natToPoly (M &&& mask255) * charPoly := by
-          rw [← hMDecomp, hMPoly]; ring
-      _ = natToPoly (c >>> 256) * natToPoly R0 + natToPoly (M &&& mask255) * charPoly := by
-          rw [← hR0Poly]
+    have h1 : S * Polynomial.X ^ 255 =
+        S * Polynomial.X ^ 255 +
+          (natToPoly (M &&& mask255) * charPoly + natToPoly (M &&& mask255) * charPoly) := by
+      rw [hZ1, add_zero]
+    have h2 : S * Polynomial.X ^ 255 +
+          (natToPoly (M &&& mask255) * charPoly + natToPoly (M &&& mask255) * charPoly) =
+        (natToPoly q * Polynomial.X ^ 255 + natToPoly (M &&& mask255)) * charPoly +
+          natToPoly (c >>> 256) * Polynomial.X ^ 511 +
+          natToPoly (M &&& mask255) * charPoly := by
+      dsimp only [S]
+      rw [add_mul, mul_right_comm (natToPoly q) charPoly, mul_assoc (natToPoly (c >>> 256)),
+        ← hPow, ← add_assoc, add_right_comm (natToPoly q * Polynomial.X ^ 255 * charPoly),
+        ← add_mul]
+    have h3 : (natToPoly q * Polynomial.X ^ 255 + natToPoly (M &&& mask255)) * charPoly +
+          natToPoly (c >>> 256) * Polynomial.X ^ 511 +
+          natToPoly (M &&& mask255) * charPoly =
+        natToPoly (c >>> 256) * (natToPoly barrettQ0 * charPoly + Polynomial.X ^ 511) +
+          natToPoly (M &&& mask255) * charPoly := by
+      rw [← hMDecomp, hMPoly, mul_assoc, ← mul_add]
+    exact h1.trans (h2.trans (h3.trans (by rw [← hR0Poly])))
   have hDeg1 : (natToPoly (c >>> 256) * natToPoly R0).degree < (511 : WithBot ℕ) := by
     refine lt_of_le_of_lt (Polynomial.degree_mul_le _ _) ?_
     exact withBot_add_lt (natToPoly_degree_lt _ 255 hcHiLt) hR0Deg
   have hDeg2 : (natToPoly (M &&& mask255) * charPoly).degree < (511 : WithBot ℕ) := by
-    calc (natToPoly (M &&& mask255) * charPoly).degree
-        ≤ (natToPoly (M &&& mask255)).degree + charPoly.degree := Polynomial.degree_mul_le _ _
-      _ < (255 : WithBot ℕ) + (256 : WithBot ℕ) := by
-          rw [charPoly_degree]
-          exact WithBot.add_lt_add_right WithBot.coe_ne_bot (natToPoly_degree_lt _ 255 hmLoLt)
-      _ = (511 : WithBot ℕ) := rfl
+    refine lt_of_le_of_lt (Polynomial.degree_mul_le _ _) ?_
+    rw [charPoly_degree]
+    exact WithBot.add_lt_add_right WithBot.coe_ne_bot (natToPoly_degree_lt _ 255 hmLoLt)
   have hSDeg : S.degree < (256 : WithBot ℕ) := by
     apply degree_mul_X_pow_lt (m := 255) (N := 256)
     rw [hSX]
@@ -1010,14 +1155,10 @@ private theorem barrett_alg {c M q R0 : Nat}
       (max_lt hSDeg (natToPoly_degree_lt _ 256 hcLoLt))
   have hRemEq : rem = natToPoly q * charPoly + natToPoly c := by
     dsimp only [rem, S]
-    rw [hCDecomp]
-    ring
+    rw [hCDecomp, add_assoc]
   have hDiv : rem + charPoly * natToPoly q = natToPoly c := by
-    rw [hRemEq]
-    have hZ := poly_add_self_zmod2 (charPoly * natToPoly q)
-    calc (natToPoly q * charPoly + natToPoly c) + charPoly * natToPoly q
-        = natToPoly c + (charPoly * natToPoly q + charPoly * natToPoly q) := by ring
-      _ = natToPoly c := by rw [hZ, add_zero]
+    rw [hRemEq, mul_comm (natToPoly q) charPoly, add_comm (charPoly * natToPoly q), add_assoc,
+      poly_add_self_zmod2, add_zero]
   have hMod : modByMonic (natToPoly c) charPoly = rem :=
     (Polynomial.div_modByMonic_unique (natToPoly q) rem charPoly_monic ⟨hDiv, hRemDeg⟩).2
   rw [hMod]
@@ -1031,10 +1172,12 @@ private theorem barrett_alg {c M q R0 : Nat}
       rw [natToPoly_xor, natToPoly_clMul q pLow hqLt256 pLow_lt]
     have hRemSum : rem = (natToPoly c + natToPoly q * natToPoly pLow) +
         natToPoly q * Polynomial.X ^ 256 := by
-      rw [hRemEq]; unfold charPoly; ring
+      rw [hRemEq]; unfold charPoly
+      rw [mul_add, add_comm (natToPoly q * Polynomial.X ^ 256), add_comm (natToPoly q * _ + _),
+        ← add_assoc]
     have hX256 : (natToPoly q * Polynomial.X ^ 256).coeff k = 0 := by
       rw [Polynomial.coeff_mul_X_pow']
-      simp [show ¬ 256 ≤ k by omega]
+      simp only [show ¬ 256 ≤ k by omega, ↓reduceIte]
     rw [hRemSum, Polynomial.coeff_add, hX256, add_zero, ← hXorBit, natToPoly_coeff]
   · have hRemZero : rem.coeff k = 0 := by
       rw [charPoly_degree] at hRemDeg
@@ -1081,7 +1224,7 @@ private theorem natToPoly_polyMul {a b : Nat} (ha : a < 2 ^ 256) (hb : b < 2 ^ 2
 private theorem poly_pow_modByMonic_idem (f : Polynomial (ZMod 2)) (m : Nat) :
     modByMonic (modByMonic f charPoly ^ m) charPoly = modByMonic (f ^ m) charPoly := by
   induction m with
-  | zero => simp
+  | zero => rw [pow_zero, pow_zero]
   | succ k ih =>
     rw [pow_succ, pow_succ, modByMonic_mul_right, ← modByMonic_mul_left, ih, modByMonic_mul_left]
 
@@ -1111,48 +1254,110 @@ private theorem natToPoly_polyPowGo :
       exact ⟨hacc, hMod.symm⟩
     · have hE0B : (e == 0) = false := beq_false_of_ne hE0
       simp only [hE0B, Bool.false_eq_true, ↓reduceIte]
-      obtain ⟨haSqLt, haSqPoly⟩ := natToPoly_polyMul ha ha
       have hR1 : e >>> 1 = e / 2 := by rw [Nat.shiftRight_eq_div_pow]
       have hEHalfLt : e >>> 1 < 2 ^ fuel := by
         rw [hR1]
         exact Nat.div_lt_of_lt_mul
           (lt_of_lt_of_le he (by rw [Nat.pow_succ, Nat.mul_comm]))
       have hAnd1 : e &&& 1 = e % 2 := Nat.and_one_is_mod e
-      by_cases hOdd : (e &&& 1 == 1) = true
-      · simp only [hOdd, ↓reduceIte]
-        obtain ⟨hAcc1Lt, hAcc1Poly⟩ := natToPoly_polyMul hacc ha
-        obtain ⟨hResLt, hResPoly⟩ := natToPoly_polyPowGo fuel (polyMul a a) (e >>> 1)
-          (polyMul acc a) hEHalfLt haSqLt hAcc1Lt
+      have hAcc1Spec :
+          let acc1 := if e &&& 1 == 1 then (if acc == 1 then a else polyMul acc a) else acc
+          acc1 < 2 ^ 256 ∧
+            natToPoly acc1 =
+              modByMonic (natToPoly acc * natToPoly a ^ (e % 2)) charPoly := by
+        by_cases hOdd : (e &&& 1 == 1) = true
+        · have hEMod : e % 2 = 1 := by have := eq_of_beq hOdd; omega
+          simp only [hOdd, ↓reduceIte, hEMod, pow_one]
+          by_cases hAccOne : acc = 1
+          · subst hAccOne
+            simp only [beq_self_eq_true, ↓reduceIte, natToPoly_one, one_mul]
+            have hDegA : (natToPoly a).degree < charPoly.degree := by
+              rw [charPoly_degree]; exact natToPoly_degree_lt a 256 ha
+            exact ⟨ha, ((Polynomial.modByMonic_eq_self_iff charPoly_monic).mpr hDegA).symm⟩
+          · simp only [beq_false_of_ne hAccOne, Bool.false_eq_true, ↓reduceIte]
+            exact natToPoly_polyMul hacc ha
+        · have hOddF : (e &&& 1 == 1) = false := Bool.eq_false_iff.mpr hOdd
+          have hEMod : e % 2 = 0 := by
+            have hModLt := Nat.mod_lt e (by decide : 0 < 2)
+            have hNe : e % 2 ≠ 1 := fun h => hOdd (by rw [hAnd1, h]; rfl)
+            omega
+          simp only [hOddF, Bool.false_eq_true, ↓reduceIte, hEMod, pow_zero, mul_one]
+          have hDegAcc : (natToPoly acc).degree < charPoly.degree := by
+            rw [charPoly_degree]; exact natToPoly_degree_lt acc 256 hacc
+          exact ⟨hacc, ((Polynomial.modByMonic_eq_self_iff charPoly_monic).mpr hDegAcc).symm⟩
+      dsimp only at hAcc1Spec ⊢
+      obtain ⟨hAcc1Lt, hAcc1Poly⟩ := hAcc1Spec
+      by_cases hE1Zero : e >>> 1 = 0
+      · simp only [hE1Zero, beq_self_eq_true, ↓reduceIte]
+        have hEqMod : e % 2 = e := by omega
+        rw [hEqMod] at hAcc1Poly
+        exact ⟨hAcc1Lt, hAcc1Poly⟩
+      · simp only [beq_false_of_ne hE1Zero, Bool.false_eq_true, ↓reduceIte]
+        obtain ⟨haSqLt, haSqPoly⟩ := natToPoly_polyMul ha ha
+        obtain ⟨hResLt, hResPoly⟩ := natToPoly_polyPowGo fuel (polyMul a a) (e >>> 1) _
+          hEHalfLt haSqLt hAcc1Lt
         refine ⟨hResLt, hResPoly.trans ?_⟩
         rw [hAcc1Poly, haSqPoly, modByMonic_mul_left, ← modByMonic_mul_right,
           poly_pow_modByMonic_idem, modByMonic_mul_right]
-        have hEMod : e % 2 = 1 := by have := eq_of_beq hOdd; omega
-        have heEq : e = 2 * (e >>> 1) + 1 := by omega
-        have hExpEq : (natToPoly acc * natToPoly a) * (natToPoly a * natToPoly a) ^ (e >>> 1) =
-            natToPoly acc * natToPoly a ^ e := by
-          conv_rhs => rw [heEq, pow_add, pow_mul, pow_one, sq]
-          ring
-        rw [hExpEq]
-      · have hOddF : (e &&& 1 == 1) = false := Bool.eq_false_iff.mpr hOdd
-        simp only [hOddF, Bool.false_eq_true, ↓reduceIte]
-        obtain ⟨hResLt, hResPoly⟩ := natToPoly_polyPowGo fuel (polyMul a a) (e >>> 1)
-          acc hEHalfLt haSqLt hacc
-        refine ⟨hResLt, hResPoly.trans ?_⟩
-        rw [haSqPoly, ← modByMonic_mul_right, poly_pow_modByMonic_idem, modByMonic_mul_right]
-        have hEMod : e % 2 = 0 := by
-          have hModLt := Nat.mod_lt e (by decide : 0 < 2)
-          have hNe : e % 2 ≠ 1 := fun h => hOdd (by rw [hAnd1, h]; rfl)
-          omega
-        have heEq : e = 2 * (e >>> 1) := by omega
-        have hExpEq : natToPoly acc * (natToPoly a * natToPoly a) ^ (e >>> 1) =
-            natToPoly acc * natToPoly a ^ e := by
-          conv_rhs => rw [heEq, pow_mul, sq]
+        have heEq : e = e % 2 + 2 * (e >>> 1) := by omega
+        have hExpEq : (natToPoly acc * natToPoly a ^ (e % 2)) *
+            (natToPoly a * natToPoly a) ^ (e >>> 1) = natToPoly acc * natToPoly a ^ e := by
+          conv_rhs => rw [heEq, pow_add, pow_mul, sq]
+          rw [mul_assoc]
         rw [hExpEq]
 
 private theorem natToPoly_polyPow (a e : Nat) (he : e < 2 ^ 257) (ha : a < 2 ^ 256) :
     polyPow a e < 2 ^ 256 ∧ natToPoly (polyPow a e) = modByMonic (natToPoly a ^ e) charPoly := by
   have h := natToPoly_polyPowGo 257 a e 1 he ha one_lt_pow256
-  simpa [polyPow, natToPoly_one] using h
+  rw [natToPoly_one, one_mul] at h
+  exact h
+
+private theorem natToPoly_polyPow2Pow :
+    ∀ (k a : Nat), a < 2 ^ 256 →
+      polyPow2Pow a k < 2 ^ 256 ∧
+        natToPoly (polyPow2Pow a k) = modByMonic (natToPoly a ^ (2 ^ k)) charPoly
+  | 0, a, ha => by
+    simp only [polyPow2Pow, Nat.pow_zero, pow_one]
+    have hDeg : (natToPoly a).degree < charPoly.degree := by
+      rw [charPoly_degree]; exact natToPoly_degree_lt a 256 ha
+    exact ⟨ha, ((Polynomial.modByMonic_eq_self_iff charPoly_monic).mpr hDeg).symm⟩
+  | k + 1, a, ha => by
+    simp only [polyPow2Pow]
+    obtain ⟨hSqLt, hSqPoly⟩ := natToPoly_polyMul ha ha
+    obtain ⟨hResLt, hResPoly⟩ := natToPoly_polyPow2Pow k (polyMul a a) hSqLt
+    refine ⟨hResLt, hResPoly.trans ?_⟩
+    rw [hSqPoly, poly_pow_modByMonic_idem, ← sq, ← pow_mul, Nat.pow_succ, Nat.mul_comm]
+
+private theorem natToPoly_polyPow2M1 :
+    ∀ (r a : Nat), a < 2 ^ 256 →
+      polyPow2M1 a r < 2 ^ 256 ∧
+        natToPoly (polyPow2M1 a r) = modByMonic (natToPoly a ^ (2 ^ (2 ^ r) - 1)) charPoly
+  | 0, a, ha => by
+    simp only [polyPow2M1, Nat.pow_zero, Nat.pow_one]
+    rw [show (2 : Nat) - 1 = 1 from rfl, pow_one]
+    have hDeg : (natToPoly a).degree < charPoly.degree := by
+      rw [charPoly_degree]; exact natToPoly_degree_lt a 256 ha
+    exact ⟨ha, ((Polynomial.modByMonic_eq_self_iff charPoly_monic).mpr hDeg).symm⟩
+  | r + 1, a, ha => by
+    simp only [polyPow2M1]
+    obtain ⟨hxLt, hxPoly⟩ := natToPoly_polyPow2M1 r a ha
+    obtain ⟨hpLt, hpPoly⟩ := natToPoly_polyPow2Pow (2 ^ r) (polyPow2M1 a r) hxLt
+    obtain ⟨hmLt, hmPoly⟩ := natToPoly_polyMul hpLt hxLt
+    refine ⟨hmLt, hmPoly.trans ?_⟩
+    rw [hpPoly, hxPoly, modByMonic_mul_left, modByMonic_mul_right,
+      ← modByMonic_mul_left, poly_pow_modByMonic_idem, modByMonic_mul_left, ← pow_mul, ← pow_add]
+    have hPos : 1 ≤ 2 ^ (2 ^ r) := Nat.one_le_two_pow
+    have hExp : (2 ^ (2 ^ r) - 1) * 2 ^ (2 ^ r) + (2 ^ (2 ^ r) - 1) =
+        2 ^ (2 ^ (r + 1)) - 1 := by
+      set M := 2 ^ (2 ^ r)
+      have hM2 : 2 ^ (2 ^ (r + 1)) = M * M := by
+        rw [Nat.pow_succ, Nat.mul_two, Nat.pow_add]
+      rw [hM2]
+      have hEq : (M - 1) * M + (M - 1) + 1 = M * M := by
+        rw [Nat.add_assoc, Nat.sub_add_cancel hPos, Nat.sub_mul, Nat.one_mul,
+          Nat.sub_add_cancel (Nat.le_mul_of_pos_left M hPos)]
+      omega
+    rw [hExp]
 
 private def powModGo (p : Nat) : Nat → Nat → Nat → Nat → Nat
   | 0, _, _, acc => acc
@@ -1171,11 +1376,14 @@ private theorem powModGo_spec (p : Nat) (hp : 1 < p) :
   | 0, _, e, acc, he, hacc => by
     have he0 : e = 0 := by omega
     subst he0
-    simp [powModGo, hacc]
+    simp only [powModGo, pow_zero, mul_one]
+    exact ⟨hacc, trivial⟩
   | fuel + 1, a, e, acc, he, hacc => by
     rw [powModGo]
     by_cases hE0 : e = 0
-    · subst hE0; simp [hacc]
+    · subst hE0
+      simp only [beq_self_eq_true, ↓reduceIte, pow_zero, mul_one]
+      exact ⟨hacc, trivial⟩
     · have hE0B : (e == 0) = false := beq_false_of_ne hE0
       simp only [hE0B, Bool.false_eq_true, ↓reduceIte]
       have hR1 : e >>> 1 = e / 2 := by rw [Nat.shiftRight_eq_div_pow]
@@ -1190,24 +1398,22 @@ private theorem powModGo_spec (p : Nat) (hp : 1 < p) :
         obtain ⟨hRLt, hRCast⟩ :=
           powModGo_spec p hp fuel ((a * a) % p) (e >>> 1) ((acc * a) % p) hEHalf hAcc1Lt
         refine ⟨hRLt, hRCast.trans ?_⟩
-        rw [ZMod.natCast_mod, ZMod.natCast_mod]
+        rw [ZMod.natCast_mod, ZMod.natCast_mod, Nat.cast_mul, Nat.cast_mul]
         have hEMod : e % 2 = 1 := by have := eq_of_beq hOdd; omega
         have heEq : e = 2 * (e >>> 1) + 1 := by omega
-        push_cast
-        conv_rhs => rw [heEq, pow_add, pow_mul, sq]
-        ring
+        conv_rhs => rw [heEq, pow_add, pow_one, pow_mul, sq]
+        rw [mul_assoc, mul_comm (a : ZMod p) _]
       · have hOddF : (e &&& 1 == 1) = false := Bool.eq_false_iff.mpr hOdd
         simp only [hOddF, Bool.false_eq_true, ↓reduceIte]
         obtain ⟨hRLt, hRCast⟩ := powModGo_spec p hp fuel ((a * a) % p) (e >>> 1) acc
           hEHalf hacc
         refine ⟨hRLt, hRCast.trans ?_⟩
-        rw [ZMod.natCast_mod]
+        rw [ZMod.natCast_mod, Nat.cast_mul]
         have hEMod : e % 2 = 0 := by
           have hModLt := Nat.mod_lt e (by decide : 0 < 2)
           have hNe : e % 2 ≠ 1 := fun h => hOdd (by rw [hAnd1, h]; rfl)
           omega
         have heEq : e = 2 * (e >>> 1) := by omega
-        push_cast
         conv_rhs => rw [heEq, pow_mul, sq]
 
 private theorem prime_dvd_factor_prod (q : Nat) (hq : q.Prime) :
@@ -1240,8 +1446,8 @@ private theorem prime_of_lucas (p a : Nat) (factors : List (Nat × Nat))
   · have hSpec := (powModGo_spec p hp1 75 (a % p) (p - 1) (1 % p) hBound
       (Nat.mod_lt _ (by omega))).2
     change ((powMod a (p - 1) p : Nat) : ZMod p) = _ at hSpec
-    rw [ZMod.natCast_mod, ZMod.natCast_mod, Nat.cast_one, one_mul, hTop] at hSpec
-    simpa using hSpec.symm
+    rw [ZMod.natCast_mod, ZMod.natCast_mod, Nat.cast_one, one_mul, hTop, Nat.cast_one] at hSpec
+    exact hSpec.symm
   · intro q hq hqDvd
     rw [← hProd] at hqDvd
     obtain ⟨pq, hpqMem, hqEq⟩ := prime_dvd_factor_prod q hq factors hPrimes hqDvd
@@ -1513,10 +1719,10 @@ private theorem primeFactors256_all_prime :
   · exact prime_5704689200685129054721
   · exact prime_59649589127497217
   · exact prime_67280421310721
-  · exact prime_6700417
   · exact prime_274177
-  · exact prime_65537
+  · exact prime_6700417
   · exact prime_641
+  · exact prime_65537
   · exact prime_257
   · exact prime_17
   · exact prime_5
@@ -1525,7 +1731,7 @@ private theorem primeFactors256_all_prime :
 private theorem nat_div_mul_assoc {a b q : Nat} (hq : q ∣ a) : (a * b) / q = (a / q) * b := by
   rcases hq with ⟨k, rfl⟩
   by_cases hq0 : q = 0
-  · subst hq0; simp
+  · subst hq0; rw [Nat.div_zero, Nat.div_zero, Nat.zero_mul]
   · rw [mul_assoc, Nat.mul_div_right _ (Nat.pos_of_ne_zero hq0),
       Nat.mul_div_right _ (Nat.pos_of_ne_zero hq0)]
 
@@ -1539,15 +1745,49 @@ private theorem factorTree_prod_pos :
     Nat.mul_pos
       (factorTree_prod_pos l fun q hq => hPos q (List.mem_append_left _ hq))
       (factorTree_prod_pos r fun q hq => hPos q (List.mem_append_right _ hq))
+  | .fermat _ l r, hPos =>
+    Nat.mul_pos
+      (factorTree_prod_pos l fun q hq => hPos q (List.mem_append_left _ hq))
+      (factorTree_prod_pos r fun q hq => hPos q (List.mem_append_right _ hq))
+
+private theorem checkTree_combine_children {l r : FactorTree} {e : Nat}
+    (hIHL : (∀ q ∈ l.toList, modByMonic (Polynomial.X ^ (e * r.prod * (l.prod / q))) charPoly ≠ 1) ∧
+      (3 ∈ l.toList → modByMonic (Polynomial.X ^ (e * r.prod * l.prod)) charPoly = 1))
+    (hIHR : (∀ q ∈ r.toList, modByMonic (Polynomial.X ^ (e * l.prod * (r.prod / q))) charPoly ≠ 1) ∧
+      (3 ∈ r.toList → modByMonic (Polynomial.X ^ (e * l.prod * r.prod)) charPoly = 1)) :
+    (∀ q ∈ l.toList ++ r.toList,
+      modByMonic (Polynomial.X ^ (e * (l.prod * r.prod / q))) charPoly ≠ 1) ∧
+    (3 ∈ l.toList ++ r.toList →
+      modByMonic (Polynomial.X ^ (e * (l.prod * r.prod))) charPoly = 1) := by
+  refine ⟨?_, ?_⟩
+  · intro q hq
+    rcases List.mem_append.mp hq with hL | hR
+    · have hDvd : q ∣ l.prod := by
+        rw [factorTree_prod_eq_toList_prod l]; exact List.dvd_prod hL
+      have hExp : e * (l.prod * r.prod / q) = e * r.prod * (l.prod / q) := by
+        rw [nat_div_mul_assoc hDvd, Nat.mul_comm (l.prod / q) r.prod, ← Nat.mul_assoc]
+      rw [hExp]; exact hIHL.1 q hL
+    · have hDvd : q ∣ r.prod := by
+        rw [factorTree_prod_eq_toList_prod r]; exact List.dvd_prod hR
+      have hExp : e * (l.prod * r.prod / q) = e * l.prod * (r.prod / q) := by
+        rw [nat_mul_div_assoc hDvd, ← Nat.mul_assoc]
+      rw [hExp]; exact hIHR.1 q hR
+  · intro h3
+    rcases List.mem_append.mp h3 with h3L | h3R
+    · have hExp : e * (l.prod * r.prod) = e * r.prod * l.prod := by
+        rw [Nat.mul_comm l.prod r.prod, ← Nat.mul_assoc]
+      rw [hExp]; exact hIHL.2 h3L
+    · have hExp : e * (l.prod * r.prod) = e * l.prod * r.prod := (Nat.mul_assoc _ _ _).symm
+      rw [hExp]; exact hIHR.2 h3R
 
 private theorem checkTree_sound :
     ∀ (t : FactorTree) (g e : Nat),
-      g < 2 ^ 256 → t.prod ≤ 2 ^ 256 - 1 → (∀ q ∈ t.toList, 0 < q) →
+      g < 2 ^ 256 → t.prod ≤ 2 ^ 256 - 1 → t.fermatValid = true → (∀ q ∈ t.toList, 0 < q) →
       natToPoly g = modByMonic (Polynomial.X ^ e) charPoly →
       checkTree g t = true →
       (∀ q ∈ t.toList, modByMonic (Polynomial.X ^ (e * (t.prod / q))) charPoly ≠ 1) ∧
       (3 ∈ t.toList → modByMonic (Polynomial.X ^ (e * t.prod)) charPoly = 1)
-  | .leaf q0, g, e, hgLt, _, hPos, hg, hChk => by
+  | .leaf q0, g, e, hgLt, _, _, hPos, hg, hChk => by
     have hPair := Bool.and_eq_true_iff.mp hChk
     refine ⟨?_, ?_⟩
     · intro q hq
@@ -1570,63 +1810,60 @@ private theorem checkTree_sound :
         (lt_trans (by decide : 3 < 2 ^ 256) pow256_lt_pow257) hgLt).2
       rw [hEq1, natToPoly_one, hg, poly_pow_modByMonic_idem, ← pow_mul] at hP3
       exact hP3.symm
-  | .node l r, g, e, hgLt, hProd, hPos, hg, hChk => by
+  | .node l r, g, e, hgLt, hProd, hVal, hPos, hg, hChk => by
     have hLR := Bool.and_eq_true_iff.mp hChk
+    have hValLR := Bool.and_eq_true_iff.mp hVal
     have hLeftPos : ∀ x ∈ l.toList, 0 < x := fun x hx => hPos x (List.mem_append_left _ hx)
     have hRightPos : ∀ x ∈ r.toList, 0 < x := fun x hx => hPos x (List.mem_append_right _ hx)
-    have hLeftProdPos : 0 < l.prod := factorTree_prod_pos l hLeftPos
-    have hRightProdPos : 0 < r.prod := factorTree_prod_pos r hRightPos
     have hLeftProdLe : l.prod ≤ (FactorTree.node l r).prod :=
-      Nat.le_mul_of_pos_right _ hRightProdPos
+      Nat.le_mul_of_pos_right _ (factorTree_prod_pos r hRightPos)
     have hRightProdLe : r.prod ≤ (FactorTree.node l r).prod :=
-      Nat.le_mul_of_pos_left _ hLeftProdPos
-    have h256Lt257 : 2 ^ 256 - 1 < 2 ^ 257 :=
-      lt_trans pow256_sub_one_lt pow256_lt_pow257
-    have hLeftLt257 : l.prod < 2 ^ 257 :=
-      lt_of_le_of_lt (le_trans hLeftProdLe hProd) h256Lt257
-    have hRightLt257 : r.prod < 2 ^ 257 :=
-      lt_of_le_of_lt (le_trans hRightProdLe hProd) h256Lt257
-    obtain ⟨hgLLt, hgLPoly⟩ := natToPoly_polyPow g r.prod hRightLt257 hgLt
+      Nat.le_mul_of_pos_left _ (factorTree_prod_pos l hLeftPos)
+    have h256Lt257 : 2 ^ 256 - 1 < 2 ^ 257 := lt_trans pow256_sub_one_lt pow256_lt_pow257
+    obtain ⟨hgLLt, hgLPoly⟩ :=
+      natToPoly_polyPow g r.prod (lt_of_le_of_lt (le_trans hRightProdLe hProd) h256Lt257) hgLt
     have hgLExact : natToPoly (polyPow g r.prod) =
         modByMonic (Polynomial.X ^ (e * r.prod)) charPoly := by
       rw [hgLPoly, hg, poly_pow_modByMonic_idem, ← pow_mul]
     have hIHL := checkTree_sound l (polyPow g r.prod) (e * r.prod)
-      hgLLt (le_trans hLeftProdLe hProd) hLeftPos hgLExact hLR.1
-    obtain ⟨hgRLt, hgRPoly⟩ := natToPoly_polyPow g l.prod hLeftLt257 hgLt
+      hgLLt (le_trans hLeftProdLe hProd) hValLR.1 hLeftPos hgLExact hLR.1
+    obtain ⟨hgRLt, hgRPoly⟩ :=
+      natToPoly_polyPow g l.prod (lt_of_le_of_lt (le_trans hLeftProdLe hProd) h256Lt257) hgLt
     have hgRExact : natToPoly (polyPow g l.prod) =
         modByMonic (Polynomial.X ^ (e * l.prod)) charPoly := by
       rw [hgRPoly, hg, poly_pow_modByMonic_idem, ← pow_mul]
     have hIHR := checkTree_sound r (polyPow g l.prod) (e * l.prod)
-      hgRLt (le_trans hRightProdLe hProd) hRightPos hgRExact hLR.2
-    refine ⟨?_, ?_⟩
-    · intro q hq
-      rcases List.mem_append.mp hq with hL | hR
-      · have hDvd : q ∣ l.prod := by
-          rw [factorTree_prod_eq_toList_prod l]
-          exact List.dvd_prod hL
-        have hExp : e * (l.prod * r.prod / q) = e * r.prod * (l.prod / q) := by
-          rw [nat_div_mul_assoc hDvd]; ring
-        change modByMonic (Polynomial.X ^ (e * (l.prod * r.prod / q))) charPoly ≠ 1
-        rw [hExp]
-        exact hIHL.1 q hL
-      · have hDvd : q ∣ r.prod := by
-          rw [factorTree_prod_eq_toList_prod r]
-          exact List.dvd_prod hR
-        have hExp : e * (l.prod * r.prod / q) = e * l.prod * (r.prod / q) := by
-          rw [nat_mul_div_assoc hDvd]; ring
-        change modByMonic (Polynomial.X ^ (e * (l.prod * r.prod / q))) charPoly ≠ 1
-        rw [hExp]
-        exact hIHR.1 q hR
-    · intro h3
-      rcases List.mem_append.mp h3 with h3L | h3R
-      · have hExp : e * (l.prod * r.prod) = e * r.prod * l.prod := by ring
-        change modByMonic (Polynomial.X ^ (e * (l.prod * r.prod))) charPoly = 1
-        rw [hExp]
-        exact hIHL.2 h3L
-      · have hExp : e * (l.prod * r.prod) = e * l.prod * r.prod := by ring
-        change modByMonic (Polynomial.X ^ (e * (l.prod * r.prod))) charPoly = 1
-        rw [hExp]
-        exact hIHR.2 h3R
+      hgRLt (le_trans hRightProdLe hProd) hValLR.2 hRightPos hgRExact hLR.2
+    exact checkTree_combine_children hIHL hIHR
+  | .fermat k l r, g, e, hgLt, hProd, hVal, hPos, hg, hChk => by
+    have hLR := Bool.and_eq_true_iff.mp hChk
+    simp only [FactorTree.fermatValid, Bool.and_eq_true, beq_iff_eq] at hVal
+    obtain ⟨⟨⟨hlProd, hrProd⟩, hValL⟩, hValR⟩ := hVal
+    have hLeftPos : ∀ x ∈ l.toList, 0 < x := fun x hx => hPos x (List.mem_append_left _ hx)
+    have hRightPos : ∀ x ∈ r.toList, 0 < x := fun x hx => hPos x (List.mem_append_right _ hx)
+    have hLeftProdLe : l.prod ≤ (FactorTree.fermat k l r).prod :=
+      Nat.le_mul_of_pos_right _ (factorTree_prod_pos r hRightPos)
+    have hRightProdLe : r.prod ≤ (FactorTree.fermat k l r).prod :=
+      Nat.le_mul_of_pos_left _ (factorTree_prod_pos l hLeftPos)
+    obtain ⟨hGmLt, hGmPoly⟩ := natToPoly_polyPow2M1 k g hgLt
+    have hgLExact : natToPoly (polyPow2M1 g k) =
+        modByMonic (Polynomial.X ^ (e * r.prod)) charPoly := by
+      rw [hGmPoly, ← hrProd, hg, poly_pow_modByMonic_idem, ← pow_mul]
+    have hIHL := checkTree_sound l (polyPow2M1 g k) (e * r.prod)
+      hGmLt (le_trans hLeftProdLe hProd) hValL hLeftPos hgLExact hLR.1
+    obtain ⟨hSqLt, hSqPoly⟩ := natToPoly_polyMul hgLt hgLt
+    obtain ⟨hGpLt, hGpPoly⟩ := natToPoly_polyMul hGmLt hSqLt
+    have hgRExact : natToPoly (polyMul (polyPow2M1 g k) (polyMul g g)) =
+        modByMonic (Polynomial.X ^ (e * l.prod)) charPoly := by
+      rw [hGpPoly, hGmPoly, hSqPoly, modByMonic_mul_left, modByMonic_mul_right,
+        ← sq, ← pow_add]
+      have hExpPlus : (2 ^ (2 ^ k) - 1) + 2 = l.prod := by
+        have hPos2 : 1 ≤ 2 ^ (2 ^ k) := Nat.one_le_two_pow
+        rw [hlProd]; omega
+      rw [hExpPlus, hg, poly_pow_modByMonic_idem, ← pow_mul]
+    have hIHR := checkTree_sound r (polyMul (polyPow2M1 g k) (polyMul g g)) (e * l.prod)
+      hGpLt (le_trans hRightProdLe hProd) hValR hRightPos hgRExact hLR.2
+    exact checkTree_combine_children hIHL hIHR
 
 private theorem factorTree256_sound :
     (∀ q ∈ primeFactors256,
@@ -1638,12 +1875,16 @@ private theorem factorTree256_sound :
   have hAllPos : ∀ p ∈ factorTree256.toList, 0 < p :=
     fun p hp => (primeFactors256_all_prime p hp).pos
   have hChk := checkTree_sound factorTree256 2 1 two_lt_pow256
-    (le_of_eq factorTree256_prod) hAllPos hMod2 tree_check
+    (le_of_eq factorTree256_prod) factorTree256_valid hAllPos hMod2 tree_check
   refine ⟨?_, ?_⟩
   · intro q hq
-    simpa [factorTree256_prod] using hChk.1 q hq
+    have h := hChk.1 q hq
+    rw [factorTree256_prod, Nat.one_mul] at h
+    exact h
   · have h3Mem : 3 ∈ factorTree256.toList := by decide
-    simpa [factorTree256_prod] using hChk.2 h3Mem
+    have h := hChk.2 h3Mem
+    rw [factorTree256_prod, Nat.one_mul] at h
+    exact h
 
 private theorem x_pow_period_mod :
     modByMonic (Polynomial.X ^ (2 ^ 256 - 1)) charPoly = 1 :=
@@ -1663,7 +1904,9 @@ private theorem x_pow_prime_quot_ne_one {q : Nat} (hq : q.Prime) (hdvd : q ∣ 2
       (fun pq hpq => by
         obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hpq
         exact primeFactors256_all_prime p hp)
-      (by rw [List.map_map]; simpa [Function.comp_def] using hdvd')
+      (by
+        rw [List.map_map]
+        simpa only [Function.comp_def, Nat.pow_one, List.map_id'] using hdvd')
     obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hpq
     exact hqEq ▸ hp
   exact factorTree256_sound.1 q hQMem
@@ -1776,37 +2019,38 @@ private theorem packState_testBit (r : Rng.Xoshiro256) (k : Nat) :
   unfold packState
   simp only [Nat.testBit_or, Nat.testBit_shiftLeft]
   by_cases h0 : k < 64
-  · have h1 : ¬ 64 ≤ k := by omega
-    have h2 : ¬ 128 ≤ k := by omega
-    have h3 : ¬ 192 ≤ k := by omega
-    simp [h0, h1, h2, h3]
+  · simp only [h0, ↓reduceIte, decide_eq_false (show ¬ 64 ≤ k by omega),
+      decide_eq_false (show ¬ 128 ≤ k by omega), decide_eq_false (show ¬ 192 ≤ k by omega),
+      Bool.false_and, Bool.or_false]
   · by_cases h1 : k < 128
     · have hb0 := ui64_testBit_ge (w := r.s0) (by omega : 64 ≤ k)
-      have h2 : ¬ 128 ≤ k := by omega
-      have h3 : ¬ 192 ≤ k := by omega
-      simp [h0, h1, h2, h3, hb0, show 64 ≤ k by omega]
+      simp only [h0, h1, ↓reduceIte, hb0, decide_eq_true (show 64 ≤ k by omega),
+        decide_eq_false (show ¬ 128 ≤ k by omega), decide_eq_false (show ¬ 192 ≤ k by omega),
+        Bool.true_and, Bool.false_and, Bool.false_or, Bool.or_false]
     · by_cases h2 : k < 192
       · have hb0 := ui64_testBit_ge (w := r.s0) (by omega : 64 ≤ k)
         have hb1 := ui64_testBit_ge (w := r.s1) (by omega : 64 ≤ k - 64)
-        have h3 : ¬ 192 ≤ k := by omega
-        simp [h0, h1, h2, h3, hb0, hb1, show 128 ≤ k by omega]
+        simp only [h0, h1, h2, ↓reduceIte, hb0, hb1, decide_eq_true (show 128 ≤ k by omega),
+          decide_eq_false (show ¬ 192 ≤ k by omega), Bool.true_and, Bool.false_and,
+          Bool.and_false, Bool.false_or, Bool.or_false]
       · by_cases h3 : k < 256
         · have hb0 := ui64_testBit_ge (w := r.s0) (by omega : 64 ≤ k)
           have hb1 := ui64_testBit_ge (w := r.s1) (by omega : 64 ≤ k - 64)
           have hb2 := ui64_testBit_ge (w := r.s2) (by omega : 64 ≤ k - 128)
-          simp [h0, h1, h2, h3, hb0, hb1, hb2, show 192 ≤ k by omega]
+          simp only [h0, h1, h2, h3, ↓reduceIte, hb0, hb1, hb2,
+            decide_eq_true (show 192 ≤ k by omega), Bool.true_and, Bool.and_false, Bool.false_or]
         · have hb0 := ui64_testBit_ge (w := r.s0) (by omega : 64 ≤ k)
           have hb1 := ui64_testBit_ge (w := r.s1) (by omega : 64 ≤ k - 64)
           have hb2 := ui64_testBit_ge (w := r.s2) (by omega : 64 ≤ k - 128)
           have hb3 := ui64_testBit_ge (w := r.s3) (by omega : 64 ≤ k - 192)
-          simp [h0, h1, h2, h3, hb0, hb1, hb2, hb3]
+          simp only [h0, h1, h2, h3, ↓reduceIte, hb0, hb1, hb2, hb3, Bool.and_false, Bool.or_self]
 
 private theorem packState_lt (r : Rng.Xoshiro256) : packState r < 2 ^ 256 := by
   apply lt_two_pow_of_testBit_eq_false
   intro k hk
   rw [packState_testBit]
-  simp [show ¬ k < 64 by omega, show ¬ k < 128 by omega,
-    show ¬ k < 192 by omega, show ¬ k < 256 by omega]
+  simp only [show ¬ k < 64 by omega, show ¬ k < 128 by omega,
+    show ¬ k < 192 by omega, show ¬ k < 256 by omega, ↓reduceIte]
 
 private theorem packState_lanes (r : Rng.Xoshiro256) :
     (packState r &&& mask64 = r.s0.toNat) ∧
@@ -1817,7 +2061,7 @@ private theorem packState_lanes (r : Rng.Xoshiro256) :
   · apply Nat.eq_of_testBit_eq; intro i
     simp only [and_mask64_testBit, packState_testBit]
     by_cases hi : i < 64
-    · simp [hi]
+    · simp only [hi, decide_true, Bool.true_and, ↓reduceIte]
     · rw [decide_eq_false hi, Bool.false_and]
       exact (ui64_testBit_ge (w := r.s0) (by omega : 64 ≤ i)).symm
   · apply Nat.eq_of_testBit_eq; intro i
@@ -1825,7 +2069,7 @@ private theorem packState_lanes (r : Rng.Xoshiro256) :
     by_cases hi : i < 64
     · have h0 : ¬ 64 + i < 64 := by omega
       have h1 : 64 + i < 128 := by omega
-      simp [hi, h0, h1]
+      simp only [hi, decide_true, Bool.true_and, h0, h1, ↓reduceIte, Nat.add_sub_cancel_left]
     · rw [decide_eq_false hi, Bool.false_and]
       exact (ui64_testBit_ge (w := r.s1) (by omega : 64 ≤ i)).symm
   · apply Nat.eq_of_testBit_eq; intro i
@@ -1834,7 +2078,7 @@ private theorem packState_lanes (r : Rng.Xoshiro256) :
     · have h0 : ¬ 128 + i < 64 := by omega
       have h1 : ¬ 128 + i < 128 := by omega
       have h2 : 128 + i < 192 := by omega
-      simp [hi, h0, h1, h2]
+      simp only [hi, decide_true, Bool.true_and, h0, h1, h2, ↓reduceIte, Nat.add_sub_cancel_left]
     · rw [decide_eq_false hi, Bool.false_and]
       exact (ui64_testBit_ge (w := r.s2) (by omega : 64 ≤ i)).symm
   · apply Nat.eq_of_testBit_eq; intro i
@@ -1844,7 +2088,8 @@ private theorem packState_lanes (r : Rng.Xoshiro256) :
       have h1 : ¬ 192 + i < 128 := by omega
       have h2 : ¬ 192 + i < 192 := by omega
       have h3 : 192 + i < 256 := by omega
-      simp [hi, h0, h1, h2, h3]
+      simp only [hi, decide_true, Bool.true_and, h0, h1, h2, h3, ↓reduceIte,
+        Nat.add_sub_cancel_left]
     · rw [decide_eq_false hi, Bool.false_and]
       exact (ui64_testBit_ge (w := r.s3) (by omega : 64 ≤ i)).symm
 
@@ -1901,22 +2146,25 @@ private theorem pack4_lt {a0 a1 a2 a3 : Nat}
   have hge : ∀ {x : Nat} (i : Nat), x < 2 ^ 64 → 64 ≤ i → x.testBit i = false :=
     fun {_} i hx hi =>
       Nat.testBit_lt_two_pow (lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) hi))
-  simp only [Nat.testBit_or, Nat.testBit_shiftLeft]
-  simp [show 64 ≤ k by omega, show 128 ≤ k by omega, show 192 ≤ k by omega,
+  simp only [Nat.testBit_or, Nat.testBit_shiftLeft,
+    decide_eq_true (show 64 ≤ k by omega), decide_eq_true (show 128 ≤ k by omega),
+    decide_eq_true (show 192 ≤ k by omega), Bool.true_and,
     hge k ha0 (by omega), hge (k - 64) ha1 (by omega), hge (k - 128) ha2 (by omega),
-    hge (k - 192) ha3 (by omega)]
+    hge (k - 192) ha3 (by omega), Bool.or_self]
 
 private theorem xor_land (a b m : Nat) : (a ^^^ b) &&& m = (a &&& m) ^^^ (b &&& m) := by
   apply Nat.eq_of_testBit_eq
   intro k
-  simp [Nat.testBit_xor, Nat.testBit_and, Bool.and_xor_distrib_right]
+  simp only [Nat.testBit_xor, Nat.testBit_and, Bool.and_xor_distrib_right]
 
 private theorem xor_shiftLeft (a b s : Nat) : (a ^^^ b) <<< s = (a <<< s) ^^^ (b <<< s) := by
   apply Nat.eq_of_testBit_eq; intro k; simp only [Nat.testBit_xor, Nat.testBit_shiftLeft]
-  by_cases h : s ≤ k <;> simp [h]
+  by_cases h : s ≤ k
+  · simp only [decide_eq_true h, Bool.true_and]
+  · simp only [decide_eq_false h, Bool.false_and, Bool.xor_self]
 
 private theorem xor_shiftRight (a b s : Nat) : (a ^^^ b) >>> s = (a >>> s) ^^^ (b >>> s) := by
-  apply Nat.eq_of_testBit_eq; intro k; simp [Nat.testBit_xor, Nat.testBit_shiftRight]
+  apply Nat.eq_of_testBit_eq; intro k; simp only [Nat.testBit_xor, Nat.testBit_shiftRight]
 
 private theorem rotl45_xor (x y : Nat) (hx : x < 2 ^ 64) (hy : y < 2 ^ 64) :
     (((x ^^^ y) <<< 45) &&& mask64) ||| ((x ^^^ y) >>> 19) =
@@ -1926,20 +2174,21 @@ private theorem rotl45_xor (x y : Nat) (hx : x < 2 ^ 64) (hy : y < 2 ^ 64) :
     Nat.testBit_shiftRight]
   by_cases hi : i < 64
   · by_cases hi45 : i < 45
-    · have h45 : ¬ 45 ≤ i := by omega
-      simp [hi, h45]
+    · simp only [decide_eq_true hi, decide_eq_false (show ¬ 45 ≤ i by omega),
+        Bool.true_and, Bool.false_and, Bool.false_or]
     · have hi19 : 64 ≤ 19 + i := by omega
       have hX0 := Nat.testBit_lt_two_pow
         (lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) hi19))
       have hY0 := Nat.testBit_lt_two_pow
         (lt_of_lt_of_le hy (Nat.pow_le_pow_right (by decide) hi19))
-      simp [hi, show 45 ≤ i by omega, hX0, hY0]
+      simp only [decide_eq_true hi, decide_eq_true (show 45 ≤ i by omega),
+        Bool.true_and, hX0, hY0, Bool.xor_false, Bool.or_false]
   · have h64 : 64 ≤ 19 + i := by omega
     have hX0 := Nat.testBit_lt_two_pow
       (lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) h64))
     have hY0 := Nat.testBit_lt_two_pow
       (lt_of_lt_of_le hy (Nat.pow_le_pow_right (by decide) h64))
-    simp [hi, hX0, hY0]
+    simp only [decide_eq_false hi, Bool.false_and, hX0, hY0, Bool.xor_false, Bool.or_false]
 
 private theorem rotl45_lt {x : Nat} (hx : x < 2 ^ 64) :
     (((x <<< 45) &&& mask64) ||| (x >>> 19)) < 2 ^ 64 := by
@@ -1949,7 +2198,7 @@ private theorem rotl45_lt {x : Nat} (hx : x < 2 ^ 64) :
   have hK : decide (k < 64) = false := decide_eq_false (by omega)
   have hx0 := Nat.testBit_lt_two_pow
     (lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) (by omega : 64 ≤ 19 + k)))
-  simp [hK, hx0]
+  simp only [hK, Bool.false_and, hx0, Bool.or_self]
 
 private theorem stepNat_lt {v : Nat} : stepNat v < 2 ^ 256 := by
   have hLt := and_mask64_lt
@@ -1976,18 +2225,26 @@ private theorem pack4_xor {a0 a1 a2 a3 b0 b1 b2 b3 : Nat}
     fun {_} i hx hi =>
       Nat.testBit_lt_two_pow (lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) hi))
   by_cases h64 : k < 64
-  · simp [show ¬ 64 ≤ k by omega, show ¬ 128 ≤ k by omega, show ¬ 192 ≤ k by omega]
+  · simp only [decide_eq_false (show ¬ 64 ≤ k by omega),
+      decide_eq_false (show ¬ 128 ≤ k by omega), decide_eq_false (show ¬ 192 ≤ k by omega),
+      Bool.false_and, Bool.or_false]
   · by_cases h128 : k < 128
-    · simp [show 64 ≤ k by omega, show ¬ 128 ≤ k by omega, show ¬ 192 ≤ k by omega,
-        hge k ha0 (by omega), hge k hb0 (by omega)]
+    · simp only [decide_eq_true (show 64 ≤ k by omega),
+        decide_eq_false (show ¬ 128 ≤ k by omega), decide_eq_false (show ¬ 192 ≤ k by omega),
+        Bool.true_and, Bool.false_and, hge k ha0 (by omega), hge k hb0 (by omega),
+        Bool.xor_false, Bool.false_or, Bool.or_false]
     · by_cases h192 : k < 192
-      · simp [show 64 ≤ k by omega, show 128 ≤ k by omega, show ¬ 192 ≤ k by omega,
-          hge k ha0 (by omega), hge k hb0 (by omega),
-          hge (k - 64) ha1 (by omega), hge (k - 64) hb1 (by omega)]
-      · simp [show 64 ≤ k by omega, show 128 ≤ k by omega, show 192 ≤ k by omega,
+      · simp only [decide_eq_true (show 64 ≤ k by omega), decide_eq_true (show 128 ≤ k by omega),
+          decide_eq_false (show ¬ 192 ≤ k by omega), Bool.true_and, Bool.false_and,
           hge k ha0 (by omega), hge k hb0 (by omega),
           hge (k - 64) ha1 (by omega), hge (k - 64) hb1 (by omega),
-          hge (k - 128) ha2 (by omega), hge (k - 128) hb2 (by omega)]
+          Bool.xor_false, Bool.false_or, Bool.or_false]
+      · simp only [decide_eq_true (show 64 ≤ k by omega), decide_eq_true (show 128 ≤ k by omega),
+          decide_eq_true (show 192 ≤ k by omega), Bool.true_and,
+          hge k ha0 (by omega), hge k hb0 (by omega),
+          hge (k - 64) ha1 (by omega), hge (k - 64) hb1 (by omega),
+          hge (k - 128) ha2 (by omega), hge (k - 128) hb2 (by omega),
+          Bool.xor_false, Bool.false_or]
 
 private theorem xor4_reassoc (a b c d : Nat) :
     (a ^^^ b) ^^^ (c ^^^ d) = (a ^^^ c) ^^^ (b ^^^ d) := by
@@ -2044,7 +2301,7 @@ private theorem stepNat_xor (u v : Nat) : stepNat (u ^^^ v) = stepNat u ^^^ step
 
 private theorem evalPolyGo_acc :
     ∀ n f cur acc : Nat, evalPolyGo n f cur acc = acc ^^^ evalPolyGo n f cur 0
-  | 0, _, _, acc => by simp [evalPolyGo]
+  | 0, _, _, acc => (Nat.xor_zero acc).symm
   | n + 1, f, cur, acc => by
     unfold evalPolyGo
     dsimp only
@@ -2059,7 +2316,7 @@ private theorem evalPolyGo_acc :
 private theorem evalPolyGo_xor :
     ∀ n f g cur : Nat,
       evalPolyGo n (f ^^^ g) cur 0 = evalPolyGo n f cur 0 ^^^ evalPolyGo n g cur 0
-  | 0, _, _, _ => by simp [evalPolyGo]
+  | 0, _, _, _ => (Nat.xor_self 0).symm
   | n + 1, f, g, cur => by
     unfold evalPolyGo
     dsimp only
@@ -2109,7 +2366,7 @@ private theorem evalPolyGo_zero : ∀ n cur : Nat, evalPolyGo n 0 cur 0 = 0
   | 0, _ => rfl
   | n + 1, cur => by
     unfold evalPolyGo
-    simp [evalPolyGo_zero n (stepNat cur)]
+    exact evalPolyGo_zero n (stepNat cur)
 
 private theorem evalPoly_zero : evalPoly 0 = 0 := evalPolyGo_zero 256 1
 
@@ -2144,7 +2401,7 @@ private theorem evalPolyGo_succ_of_lt :
   | 0, f, c, acc, hf => by
     have hf0 : f = 0 := by rw [Nat.pow_zero] at hf; omega
     subst hf0
-    simp [evalPolyGo]
+    rfl
   | n + 1, f, c, acc, hf => by
     have hfHalf : f >>> 1 < 2 ^ n := by
       rw [Nat.pow_succ, Nat.mul_comm] at hf
@@ -2163,7 +2420,8 @@ private theorem evalPoly_shl1_lt {g : Nat} (hg : g < 2 ^ 255) :
     have hMod : (g <<< 1) &&& 1 = 0 := by
       rw [Nat.and_one_is_mod, Nat.shiftLeft_eq, Nat.pow_one, Nat.mul_mod_left]
     have hDiv : (g <<< 1) >>> 1 = g := by
-      rw [Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow, Nat.pow_one]; simp
+      rw [Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow, Nat.pow_one]
+      exact Nat.mul_div_cancel g (by decide)
     conv_lhs =>
       unfold evalPolyGo
       simp only [hMod, hDiv, show (0 == 1) = false by decide, Bool.false_eq_true, ↓reduceIte]
@@ -2181,7 +2439,7 @@ private theorem iterStep_zero : ∀ k : Nat, iterStep k 0 = 0
   | k + 1 => by rw [iterStep, stepNat_zero, iterStep_zero k]
 
 private theorem iterStep_add : ∀ a b v : Nat, iterStep a (iterStep b v) = iterStep (a + b) v
-  | 0, _, _ => by simp [iterStep]
+  | 0, b, v => by rw [Nat.zero_add]; rfl
   | a + 1, b, v => by
     rw [iterStep_succ_right, iterStep_add a b v, ← iterStep_succ_right, Nat.succ_add]
 
@@ -2198,14 +2456,14 @@ private theorem evalPolyGo_one_shl :
     have hMod : (1 <<< (k + 1)) &&& 1 = 0 := by
       rw [Nat.and_one_is_mod, Nat.shiftLeft_eq, Nat.one_mul, Nat.pow_succ, Nat.mul_mod_left]
     have hDiv : (1 <<< (k + 1)) >>> 1 = 1 <<< k := by
-      rw [Nat.shiftLeft_eq, Nat.one_mul, Nat.shiftRight_eq_div_pow, Nat.pow_succ, Nat.pow_one]
-      simp [Nat.shiftLeft_eq]
+      rw [Nat.shiftLeft_eq, Nat.one_mul, Nat.shiftRight_eq_div_pow, Nat.pow_succ, Nat.pow_one,
+        Nat.mul_div_cancel _ (by decide), Nat.shiftLeft_eq, Nat.one_mul]
     unfold evalPolyGo
     simp only [hMod, hDiv, show (0 == 1) = false by decide, Bool.false_eq_true, ↓reduceIte]
     exact evalPolyGo_one_shl k n (stepNat c) (by omega)
 
-private theorem evalPoly_one : evalPoly 1 = 1 := by
-  simpa [evalPoly, iterStep] using evalPolyGo_one_shl 0 256 1 (by decide)
+private theorem evalPoly_one : evalPoly 1 = 1 :=
+  evalPolyGo_one_shl 0 256 1 (by decide)
 
 private theorem stepNat_bit255 : stepNat (evalPoly (1 <<< 255)) = evalPoly pLow := by
   unfold evalPoly
@@ -2224,15 +2482,11 @@ private theorem evalPoly_polyMul_two {f : Nat} (hf : f < 2 ^ 256) :
   · have hDeg : (natToPoly f * Polynomial.X).degree < charPoly.degree := by
       rw [charPoly_degree]
       have hD1 : (natToPoly f).degree < (255 : WithBot ℕ) := natToPoly_degree_lt f 255 h255
-      calc (natToPoly f * Polynomial.X).degree
-          ≤ (natToPoly f).degree + (Polynomial.X : Polynomial (ZMod 2)).degree :=
-            Polynomial.degree_mul_le _ _
-        _ < (255 : WithBot ℕ) + (1 : WithBot ℕ) := by
-            rw [Polynomial.degree_X]
-            exact WithBot.add_lt_add_right WithBot.coe_ne_bot hD1
-        _ = (256 : WithBot ℕ) := rfl
+      refine lt_of_le_of_lt (Polynomial.degree_mul_le _ _) ?_
+      rw [Polynomial.degree_X]
+      exact WithBot.add_lt_add_right WithBot.coe_ne_bot hD1
     have hShlPoly : natToPoly (f <<< 1) = natToPoly f * Polynomial.X := by
-      simpa [Nat.shiftLeft_eq] using natToPoly_shiftLeft f 1
+      rw [natToPoly_shiftLeft f 1, pow_one]
     have hModSelf : modByMonic (natToPoly f * Polynomial.X) charPoly = natToPoly (f <<< 1) := by
       rw [← hShlPoly]
       exact (Polynomial.modByMonic_eq_self_iff charPoly_monic).mpr (by rw [hShlPoly]; exact hDeg)
@@ -2249,17 +2503,18 @@ private theorem evalPoly_polyMul_two {f : Nat} (hf : f < 2 ^ 256) :
       simp only [fLo, mask255_eq, Nat.and_two_pow_sub_one_eq_mod, Nat.shiftLeft_eq, Nat.one_mul,
         Nat.testBit_xor, Nat.testBit_mod_two_pow, Nat.testBit_two_pow]
       by_cases hk : k < 255
-      · have hne : 255 ≠ k := by omega
-        simp [hk, hne]
+      · simp only [decide_eq_true hk, Bool.true_and, decide_eq_false (show 255 ≠ k by omega),
+          Bool.xor_false]
       · by_cases hk255 : k = 255
         · subst hk255
           have hb : f.testBit 255 = true := by
             rw [Nat.testBit_eq_decide_div_mod_eq, hfDiv]
             decide
-          simp [hb]
+          simp only [hb, Nat.lt_irrefl, decide_false, Bool.false_and, decide_true, Bool.false_xor]
         · have hfZero := Nat.testBit_lt_two_pow
             (lt_of_lt_of_le hf (Nat.pow_le_pow_right (by decide) (by omega : 256 ≤ k)))
-          simp [hk, show 255 ≠ k by omega, hfZero]
+          simp only [decide_eq_false hk, Bool.false_and, decide_eq_false (show 255 ≠ k by omega),
+            hfZero, Bool.xor_false]
     set res := (fLo <<< 1) ^^^ pLow
     have hfLo2Lt : fLo <<< 1 < 2 ^ 256 := by
       rw [Nat.shiftLeft_eq, Nat.mul_comm, hPow256]
@@ -2267,19 +2522,14 @@ private theorem evalPoly_polyMul_two {f : Nat} (hf : f < 2 ^ 256) :
     have hResLt : res < 2 ^ 256 := Nat.xor_lt_two_pow hfLo2Lt pLow_lt
     have hResPoly : natToPoly res = natToPoly fLo * Polynomial.X + natToPoly pLow := by
       have hShl : natToPoly (fLo <<< 1) = natToPoly fLo * Polynomial.X := by
-        simpa [Nat.shiftLeft_eq] using natToPoly_shiftLeft fLo 1
+        rw [natToPoly_shiftLeft fLo 1, pow_one]
       rw [natToPoly_xor, hShl]
     have hFXEq : natToPoly f * Polynomial.X = natToPoly res + charPoly := by
       have hF : natToPoly f = natToPoly fLo + Polynomial.X ^ 255 := by
         rw [hfDecomp, natToPoly_xor, natToPoly_shiftLeft, natToPoly_one, one_mul]
       have hZ := poly_add_self_zmod2 (natToPoly pLow)
-      rw [hF, hResPoly, charPoly]
-      calc (natToPoly fLo + Polynomial.X ^ 255) * Polynomial.X
-          = natToPoly fLo * Polynomial.X + Polynomial.X ^ 256 + 0 := by ring
-        _ = natToPoly fLo * Polynomial.X + Polynomial.X ^ 256 +
-              (natToPoly pLow + natToPoly pLow) := by rw [hZ]
-        _ = (natToPoly fLo * Polynomial.X + natToPoly pLow) +
-              (Polynomial.X ^ 256 + natToPoly pLow) := by ring
+      rw [hF, hResPoly, charPoly, add_mul, ← pow_succ, ← add_zero (_ + Polynomial.X ^ 256),
+        ← hZ, ← add_assoc, add_right_comm (natToPoly fLo * Polynomial.X), add_assoc]
     have hModEq : modByMonic (natToPoly f * Polynomial.X) charPoly = natToPoly res := by
       rw [hFXEq, add_charPoly_modByMonic, Polynomial.modByMonic_eq_self_iff charPoly_monic,
         charPoly_degree]
@@ -2359,7 +2609,11 @@ private theorem evalPoly_inj {f g : Nat} (hf : f < 2 ^ 256) (hg : g < 2 ^ 256)
   intro k
   have hk := congrArg (fun x => x.testBit k) hfg0
   simp only [Nat.testBit_xor, Nat.zero_testBit] at hk
-  cases hfB : f.testBit k <;> cases hgB : g.testBit k <;> simp_all
+  cases hfB : f.testBit k <;> cases hgB : g.testBit k
+  · rfl
+  · rw [hfB, hgB] at hk; cases hk
+  · rw [hfB, hgB] at hk; cases hk
+  · rfl
 
 private theorem surj_of_inj_on_lt {M : Nat} (fn : Nat → Nat)
     (hLt : ∀ x, fn x < M)
@@ -2493,7 +2747,7 @@ private theorem checkCalmWith_add (finish : Rng.Xoshiro256 → Bool) (a b : Nat)
     checkCalmWith finish (a + b) r =
       (checkCalmRun a r && checkCalmWith finish b (Rng.advance a r)) := by
   induction a generalizing r with
-  | zero => simp [checkCalmRun, checkCalmWith, Rng.advance]
+  | zero => rw [Nat.zero_add]; rfl
   | succ k ih =>
     rw [Nat.succ_add, checkCalmWith, checkCalmRun, checkCalmWith, Rng.advance, Bool.and_assoc,
       ih r.next.2]
@@ -2537,7 +2791,7 @@ private theorem declared_calm_iff {count : Word.Count} (rng : Rng.Xoshiro256) :
   unfold beginExploration
   dsimp only
   rw [TemporalSupport.declared_branch, hFalse]
-  simp
+  rfl
 
 private def remLeft {count : Word.Count} (r : Option (ExploratoryRun count)) : Nat :=
   match r with
@@ -2560,7 +2814,7 @@ private theorem leftToServe_remLeft_le {count : Word.Count} (r : Option (Explora
 private theorem remLeft_eq_zero_iff {count : Word.Count} (r : Option (ExploratoryRun count)) :
     r.bind ExploratoryRun.serve = none ↔ remLeft r = 0 := by
   cases r with
-  | none => simp [remLeft]
+  | none => exact ⟨fun _ => rfl, fun _ => rfl⟩
   | some run =>
     change run.serve = none ↔ run.remaining.val = 0
     exact run.spent
@@ -2573,8 +2827,9 @@ private theorem beginExploration_rng {count : Word.Count} (rate : SwiftTd.Explor
   unfold beginExploration
   simp only [uniformAction_def]
   by_cases h : (!(rng.nextF64.1.less (Conversion.widen rate.value))) = true
-  · simp [h, Rng.nextF64_transition, Rng.advance]
-  · simp [h, Rng.nextBelow_transition, Rng.nextF64_transition, Rng.advance]
+  · simp only [h, ↓reduceIte, Rng.nextF64_transition, Rng.advance]
+  · simp only [Bool.eq_false_iff.mpr h, Bool.false_eq_true, ↓reduceIte,
+      Rng.nextBelow_transition, Rng.nextF64_transition, Rng.advance]
 
 private theorem stepOver_transition {count : Word.Count} (hCount : count.word.toNat ≤ 9)
     (ex : Explorer count) (pol : PolicySnapshot count) (hEps : pol.epsilon = declaredRate)
@@ -2594,7 +2849,7 @@ private theorem stepOver_transition {count : Word.Count} (hCount : count.word.to
     have hPos : remLeft ex.run > 0 := by
       rcases ex with ⟨r, rng⟩
       cases r with
-      | none => simp at hSrv
+      | none => cases hSrv
       | some run =>
         change run.serve = some served at hSrv
         have hEx := (run.serve_exact served.2 served.1 hSrv).2.2
@@ -2602,7 +2857,7 @@ private theorem stepOver_transition {count : Word.Count} (hCount : count.word.to
     have hDrop : remLeft (some served.2) < remLeft ex.run := by
       rcases ex with ⟨r, rng⟩
       cases r with
-      | none => simp at hSrv
+      | none => cases hSrv
       | some run =>
         change run.serve = some served at hSrv
         have hEx := (run.serve_exact served.2 served.1 hSrv).2.2
@@ -2701,7 +2956,7 @@ private theorem greedy_from_small_gen {count : Word.Count} (hCount : count.word.
       omega
     · have hRunNone : (ex (t0 + k + 1)).run = none := hImp hCalmK
       have hSrvNext : (ex (t0 + k + 1)).run.bind ExploratoryRun.serve = none := by
-        simp [hRunNone]
+        rw [hRunNone]; rfl
       refine ⟨pk + d, by omega, hSrvNext, ?_⟩
       rw [← Nat.add_assoc, hdRng, hRngK, ← advance_add, Nat.add_comm d pk]
 

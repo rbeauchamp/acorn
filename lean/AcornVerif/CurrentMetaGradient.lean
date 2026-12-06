@@ -4,7 +4,6 @@ public import AcornContracts.FeatureConstants
 public import AcornPrimitives.SwiftTd
 public import AcornVerif.CurrentCreditHorizon
 public import AcornVerif.CurrentLearnerStep
-public import Mathlib.Tactic.FieldSimp
 
 @[expose] public section
 
@@ -21,9 +20,8 @@ def ulpHalf (limit : Int) : ℚ :=
 def wordNear (word : Binary32) (center radius : ℚ) : Prop :=
   word.Finite ∧ |numerical32 word - center| ≤ radius
 
-theorem ulpHalf_nonneg (limit : Int) : 0 ≤ ulpHalf limit := by
-  unfold ulpHalf
-  positivity
+theorem ulpHalf_nonneg (limit : Int) : 0 ≤ ulpHalf limit :=
+  div_nonneg (zpow_nonneg zero_le_two _) zero_le_two
 
 theorem wordNear_add {a b : Binary32} {ca cb ra rb : ℚ} {limit : Int}
     (ha : wordNear a ca ra) (hb : wordNear b cb rb) (hLim : limit ≤ 33)
@@ -31,22 +29,28 @@ theorem wordNear_add {a b : Binary32} {ca cb ra rb : ℚ} {limit : Int}
     wordNear (a.add b) (ca + cb) (ra + rb + ulpHalf limit) := by
   have hSum : |numerical32 a + numerical32 b| < (2 : ℚ) ^ limit := by
     have h1 : numerical32 a + numerical32 b =
-        (ca + cb) + ((numerical32 a - ca) + (numerical32 b - cb)) := by ring
+        (ca + cb) + ((numerical32 a - ca) + (numerical32 b - cb)) := by
+      rw [← add_sub_add_comm, add_sub_cancel]
     have hTri1 := abs_add_le (ca + cb) ((numerical32 a - ca) + (numerical32 b - cb))
     have hTri2 := abs_add_le (numerical32 a - ca) (numerical32 b - cb)
     rw [← h1] at hTri1
-    linarith [ha.2, hb.2]
+    have hLe : |numerical32 a + numerical32 b| ≤ |ca + cb| + (ra + rb) :=
+      hTri1.trans (add_le_add le_rfl (hTri2.trans (add_le_add ha.2 hb.2)))
+    rw [← add_assoc] at hLe
+    exact hLe.trans_lt hCap
   have hOp := binary32_add_finite_strict_error a b ha.1 hb.1 limit hLim hSum
   refine ⟨hOp.1, ?_⟩
   have h1 : numerical32 (a.add b) - (ca + cb) =
       (numerical32 (a.add b) - (numerical32 a + numerical32 b)) +
-      ((numerical32 a - ca) + (numerical32 b - cb)) := by ring
+      ((numerical32 a - ca) + (numerical32 b - cb)) := by
+    rw [← add_sub_add_comm, sub_add_sub_cancel]
   have hTri1 := abs_add_le (numerical32 (a.add b) - (numerical32 a + numerical32 b))
     ((numerical32 a - ca) + (numerical32 b - cb))
   have hTri2 := abs_add_le (numerical32 a - ca) (numerical32 b - cb)
   rw [← h1] at hTri1
-  unfold ulpHalf
-  linarith [hOp.2, ha.2, hb.2]
+  have hLe := hTri1.trans (add_le_add hOp.2 (hTri2.trans (add_le_add ha.2 hb.2)))
+  change |numerical32 (a.add b) - (ca + cb)| ≤ ulpHalf limit + (ra + rb) at hLe
+  rwa [add_comm (ulpHalf limit)] at hLe
 
 theorem wordNear_sub {a b : Binary32} {ca cb ra rb : ℚ} {limit : Int}
     (ha : wordNear a ca ra) (hb : wordNear b cb rb) (hLim : limit ≤ 33)
@@ -54,48 +58,59 @@ theorem wordNear_sub {a b : Binary32} {ca cb ra rb : ℚ} {limit : Int}
     wordNear (a.sub b) (ca - cb) (ra + rb + ulpHalf limit) := by
   have hSub : |numerical32 a - numerical32 b| < (2 : ℚ) ^ limit := by
     have h1 : numerical32 a - numerical32 b =
-        (ca - cb) + ((numerical32 a - ca) - (numerical32 b - cb)) := by ring
+        (ca - cb) + ((numerical32 a - ca) - (numerical32 b - cb)) := by
+      rw [sub_sub_sub_comm, add_sub_cancel]
     have hTri1 := abs_add_le (ca - cb) ((numerical32 a - ca) - (numerical32 b - cb))
     have hTri2 := abs_sub (numerical32 a - ca) (numerical32 b - cb)
     rw [← h1] at hTri1
-    linarith [ha.2, hb.2]
+    have hLe : |numerical32 a - numerical32 b| ≤ |ca - cb| + (ra + rb) :=
+      hTri1.trans (add_le_add le_rfl (hTri2.trans (add_le_add ha.2 hb.2)))
+    rw [← add_assoc] at hLe
+    exact hLe.trans_lt hCap
   have hOp := binary32_sub_strict_error a b ha.1 hb.1 limit hLim hSub
   refine ⟨hOp.1, ?_⟩
   have h1 : numerical32 (a.sub b) - (ca - cb) =
       (numerical32 (a.sub b) - (numerical32 a - numerical32 b)) +
-      ((numerical32 a - ca) - (numerical32 b - cb)) := by ring
+      ((numerical32 a - ca) - (numerical32 b - cb)) := by
+    rw [sub_sub_sub_comm, sub_add_sub_cancel]
   have hTri1 := abs_add_le (numerical32 (a.sub b) - (numerical32 a - numerical32 b))
     ((numerical32 a - ca) - (numerical32 b - cb))
   have hTri2 := abs_sub (numerical32 a - ca) (numerical32 b - cb)
   rw [← h1] at hTri1
-  unfold ulpHalf
-  linarith [hOp.2, ha.2, hb.2]
+  have hLe := hTri1.trans (add_le_add hOp.2 (hTri2.trans (add_le_add ha.2 hb.2)))
+  change |numerical32 (a.sub b) - (ca - cb)| ≤ ulpHalf limit + (ra + rb) at hLe
+  rwa [add_comm (ulpHalf limit)] at hLe
 
 theorem wordNear_mul {a b : Binary32} {ca cb ra rb : ℚ} {limit : Int}
     (ha : wordNear a ca ra) (hb : wordNear b cb rb) (hLim : limit ≤ 33)
     (hCap : (|ca| + ra) * (|cb| + rb) < (2 : ℚ) ^ limit) :
     wordNear (a.mul b) (ca * cb) (|ca| * rb + |cb| * ra + ra * rb + ulpHalf limit) := by
   have haAbs : |numerical32 a| ≤ |ca| + ra := by
-    have h1 : numerical32 a = ca + (numerical32 a - ca) := by ring
     have h2 := abs_add_le ca (numerical32 a - ca)
-    rw [← h1] at h2
-    linarith [ha.2]
+    rw [add_sub_cancel] at h2
+    exact h2.trans (add_le_add le_rfl ha.2)
   have hbAbs : |numerical32 b| ≤ |cb| + rb := by
-    have h1 : numerical32 b = cb + (numerical32 b - cb) := by ring
     have h2 := abs_add_le cb (numerical32 b - cb)
-    rw [← h1] at h2
-    linarith [hb.2]
+    rw [add_sub_cancel] at h2
+    exact h2.trans (add_le_add le_rfl hb.2)
   have hProd : |numerical32 a * numerical32 b| < (2 : ℚ) ^ limit := by
     rw [abs_mul]
     have hLe : |numerical32 a| * |numerical32 b| ≤ (|ca| + ra) * (|cb| + rb) :=
       mul_le_mul haAbs hbAbs (abs_nonneg _)
-        (by linarith [abs_nonneg ca, ha.2, abs_nonneg (numerical32 a - ca)])
-    linarith
+        (add_nonneg (abs_nonneg ca) ((abs_nonneg _).trans ha.2))
+    exact hLe.trans_lt hCap
   have hOp := binary32_mul_strict_error a b ha.1 hb.1 limit hLim hProd
   refine ⟨hOp.1, ?_⟩
   have hDiff : numerical32 a * numerical32 b - ca * cb =
       ca * (numerical32 b - cb) + cb * (numerical32 a - ca) +
-      (numerical32 a - ca) * (numerical32 b - cb) := by ring
+      (numerical32 a - ca) * (numerical32 b - cb) := by
+    have hA : numerical32 a * numerical32 b - ca * cb =
+        ca * (numerical32 b - cb) + (numerical32 a - ca) * numerical32 b := by
+      rw [mul_sub, sub_mul, add_comm (ca * numerical32 b - _), sub_add_sub_cancel]
+    have hB : (numerical32 a - ca) * numerical32 b =
+        cb * (numerical32 a - ca) + (numerical32 a - ca) * (numerical32 b - cb) := by
+      rw [mul_comm cb, ← mul_add, add_sub_cancel]
+    rw [hA, hB, add_assoc]
   have hErr1 : |numerical32 a * numerical32 b - ca * cb| ≤
       |ca| * rb + |cb| * ra + ra * rb := by
     rw [hDiff]
@@ -110,15 +125,13 @@ theorem wordNear_mul {a b : Binary32} {ca cb ra rb : ℚ} {limit : Int}
       mul_le_mul_of_nonneg_left ha.2 (abs_nonneg cb)
     have hm3 : |numerical32 a - ca| * |numerical32 b - cb| ≤ ra * rb :=
       mul_le_mul ha.2 hb.2 (abs_nonneg _) (le_trans (abs_nonneg _) ha.2)
-    linarith
-  have h1 : numerical32 (a.mul b) - ca * cb =
-      (numerical32 (a.mul b) - numerical32 a * numerical32 b) +
-      (numerical32 a * numerical32 b - ca * cb) := by ring
+    exact hTri1.trans (add_le_add (hTri2.trans (add_le_add hm1 hm2)) hm3)
   have h2 := abs_add_le (numerical32 (a.mul b) - numerical32 a * numerical32 b)
     (numerical32 a * numerical32 b - ca * cb)
-  rw [← h1] at h2
-  unfold ulpHalf
-  linarith [hOp.2]
+  rw [sub_add_sub_cancel] at h2
+  have hLe := h2.trans (add_le_add hOp.2 hErr1)
+  rw [add_comm] at hLe
+  exact hLe
 
 theorem logStep_project_le_of_neg_delta {config : Config} {rails : StepSizeRails config}
     (stored : LogStepSize rails) {metaDelta : Binary32}
@@ -128,7 +141,7 @@ theorem logStep_project_le_of_neg_delta {config : Config} {rails : StepSizeRails
       numerical32 stored.value := by
   have hAdd := binary32_rounded_add stored.value metaDelta stored.legal.1 hFin hBd
   have hLe : numerical32 (stored.value.add metaDelta) ≤ numerical32 stored.value :=
-    hAdd.2.mono (binary32_rounded_exact stored.value stored.legal.1) (by linarith)
+    hAdd.2.mono (binary32_rounded_exact stored.value stored.legal.1) (add_le_of_nonpos_right hNeg)
   have hKeyLe : (stored.value.add metaDelta).key ≤ stored.value.key :=
     (numerical32_order _ _ hAdd.1 stored.legal.1).mp hLe
   have hProjFin : (LogStepSize.project rails (stored.value.add metaDelta)).value.Finite :=
@@ -164,8 +177,9 @@ theorem logStep_project_lt_of_neg_delta {config : Config} {rails : StepSizeRails
     stored.legal.1 hFin limit hLim hCap
   have hUp := (abs_le.mp hAdd.2).2
   have hLt : numerical32 (stored.value.add metaDelta) < numerical32 stored.value := by
-    unfold ulpHalf at hClear
-    linarith
+    have h1 := sub_le_iff_le_add'.mp hUp
+    rw [add_assoc] at h1
+    exact h1.trans_lt (add_lt_of_neg_right _ hClear)
   have hKeyLt : (stored.value.add metaDelta).key < stored.value.key :=
     (numerical32_strict_order _ _ hAdd.1 stored.legal.1).mp hLt
   have hProjFin : (LogStepSize.project rails (stored.value.add metaDelta)).value.Finite :=
@@ -201,9 +215,11 @@ private theorem registers_get_fields {config : Config} {dimension : Dimension}
     (s1.transient.hOld.get idx).value = (s2.transient.hOld.get idx).value ∧
     (s1.transient.hTemp.get idx).value = (s2.transient.hTemp.get idx).value ∧
     (s1.transient.p.get idx).value = (s2.transient.p.get idx).value := by
-  exact ⟨congrArg (·[0]) hEq, congrArg (·[1]) hEq, congrArg (·[2]) hEq,
-    congrArg (·[3]) hEq, congrArg (·[4]) hEq, congrArg (·[5]) hEq,
-    congrArg (·[6]) hEq, congrArg (·[7]) hEq, congrArg (·[8]) hEq⟩
+  exact ⟨congrArg (·[0]'(by decide)) hEq, congrArg (·[1]'(by decide)) hEq,
+    congrArg (·[2]'(by decide)) hEq, congrArg (·[3]'(by decide)) hEq,
+    congrArg (·[4]'(by decide)) hEq, congrArg (·[5]'(by decide)) hEq,
+    congrArg (·[6]'(by decide)) hEq, congrArg (·[7]'(by decide)) hEq,
+    congrArg (·[8]'(by decide)) hEq⟩
 
 theorem step_active_meta_registers {config : Config} {dimension : Dimension}
     (state : NumericState config dimension) (features : ActiveSet dimension)
@@ -435,13 +451,11 @@ def altSignQ (t : Nat) : ℚ := (-1 : ℚ) ^ t
 
 theorem altSignQ_sq (t : Nat) : altSignQ t * altSignQ t = 1 := by
   unfold altSignQ
-  rw [← sq, ← pow_mul, mul_comm, pow_mul]
-  norm_num
+  rw [← sq, ← pow_mul, mul_comm, pow_mul, neg_one_sq, one_pow]
 
 theorem altSignQ_succ (t : Nat) : altSignQ (t + 1) = -altSignQ t := by
   unfold altSignQ
-  rw [pow_succ]
-  ring
+  rw [pow_succ, mul_neg_one]
 
 def period2AmpQ (zStar zD zBar kappa d : ℚ) : ℚ :=
   d * (zBar + zD * kappa) / (2 + zStar - 2 * zD)
@@ -628,7 +642,7 @@ theorem step_period2_alternating_sign_preservation_binary32 {config : Config}
   have hRegs := step_active_meta_registers state features reward idx
     hUnique hElig hAct hUnclipped hKept hNoOvr
   dsimp only at hRegs
-  have hRhoPos : 0 < 1 + rho := by linarith
+  have hRhoPos : 0 < 1 + rho := add_pos_of_pos_of_nonneg zero_lt_one hRho0
   set aH : ℚ := period2AmpQ zStar zD zBar kappa d
   have hAmp : d * (zBar + zD * kappa) = (2 + zStar - 2 * zD) * aH := by
     dsimp only [aH, period2AmpQ]
@@ -638,21 +652,12 @@ theorem step_period2_alternating_sign_preservation_binary32 {config : Config}
         -(altSignQ t * d * (zD * kappa)) =
       (repairP3Period2Ref rho zStar zD zBar kappa d (t + 1)).h := by
     dsimp only [repairP3Period2Ref]
-    rw [altSignQ_succ]
-    have hSum : altSignQ t * d * zBar - -(altSignQ t * d * (zD * kappa)) =
-        altSignQ t * (d * (zBar + zD * kappa)) := by ring
-    have hEq1 : -altSignQ t * (1 + zStar - 2 * zD) * aH +
-        altSignQ t * ((2 + zStar - 2 * zD) * aH) = - -altSignQ t * aH := by ring
-    calc
-      -altSignQ t * (1 + zStar - 2 * zD) * aH + altSignQ t * d * zBar -
-          -(altSignQ t * d * (zD * kappa))
-        = -altSignQ t * (1 + zStar - 2 * zD) * aH +
-            (altSignQ t * d * zBar - -(altSignQ t * d * (zD * kappa))) := by ring
-      _ = -altSignQ t * (1 + zStar - 2 * zD) * aH +
-            altSignQ t * (d * (zBar + zD * kappa)) := by rw [hSum]
-      _ = -altSignQ t * (1 + zStar - 2 * zD) * aH +
-            altSignQ t * ((2 + zStar - 2 * zD) * aH) := by rw [hAmp]
-      _ = - -altSignQ t * aH := hEq1
+    rw [altSignQ_succ, sub_neg_eq_add, add_assoc, mul_assoc (altSignQ t) d zBar,
+      mul_assoc (altSignQ t) d (zD * kappa), ← mul_add, ← mul_add, hAmp]
+    dsimp only [aH]
+    rw [neg_mul, neg_mul, ← sub_eq_neg_add, ← mul_assoc (altSignQ t),
+      ← sub_mul, ← mul_sub, sub_sub_sub_cancel_right, add_sub_add_right_eq_sub,
+      ← one_add_one_eq_two, add_sub_cancel_right, mul_one, neg_neg]
   have hHOldNextCenter :
       (repairP3Period2Ref rho zStar zD zBar kappa d t).h =
       (repairP3Period2Ref rho zStar zD zBar kappa d (t + 1)).hOld := by
@@ -663,17 +668,23 @@ theorem step_period2_alternating_sign_preservation_binary32 {config : Config}
         (repairP3Period2Ref rho zStar zD zBar kappa d (t + 1)).h =
       (repairP3Period2Ref rho zStar zD zBar kappa d (t + 1)).p := by
     dsimp only [repairP3Period2Ref]
-    rw [altSignQ_succ]
-    field_simp [hRhoPos.ne']
-    ring
+    rw [altSignQ_succ, neg_neg, div_mul_eq_mul_div,
+      div_add' _ _ _ hRhoPos.ne', mul_add, mul_one, neg_mul, neg_mul,
+      add_comm (altSignQ t * period2AmpQ zStar zD zBar kappa d), neg_add_cancel_left]
   have hHTempNextCenter :
       (repairP3Period2Ref rho zStar zD zBar kappa d (t + 1)).h -
         (repairP3Period2Ref rho zStar zD zBar kappa d t).h * (zStar - zD) -
         (repairP3Period2Ref rho zStar zD zBar kappa d (t + 1)).h * zD =
       (repairP3Period2Ref rho zStar zD zBar kappa d (t + 1)).hTemp := by
     dsimp only [repairP3Period2Ref]
-    rw [altSignQ_succ]
-    ring
+    rw [altSignQ_succ, neg_neg, neg_mul, neg_mul, sub_neg_eq_add]
+    set x := altSignQ t * period2AmpQ zStar zD zBar kappa d
+    have hX : x + x * (zStar - zD) - x * zD = x * (1 + zStar - 2 * zD) := by
+      rw [add_comm x, ← mul_add_one, ← mul_sub, add_comm (zStar - zD), ← add_sub_assoc,
+        sub_sub, ← two_mul]
+    rw [hX]
+    dsimp only [x]
+    rw [mul_right_comm]
   have hMetaCenter :
       numerical32 config.metaStep / numerical32 (state.stepSize idx) *
         (altSignQ t * d * (1 + kappa)) *
@@ -682,18 +693,18 @@ theorem step_period2_alternating_sign_preservation_binary32 {config : Config}
         (d ^ 2 * (1 + kappa) * (zBar + zD * kappa) /
           ((1 + rho) * (2 + zStar - 2 * zD)))) := by
     dsimp only [repairP3Period2Ref, period2AmpQ]
-    have hSq : altSignQ t * altSignQ t = 1 := altSignQ_sq t
-    have hRearr :
-        numerical32 config.metaStep / numerical32 (state.stepSize idx) *
-          (altSignQ t * d * (1 + kappa)) *
-          (-(altSignQ t) * (d * (zBar + zD * kappa) / (2 + zStar - 2 * zD)) / (1 + rho)) =
-        -(altSignQ t * altSignQ t) *
-          (numerical32 config.metaStep / numerical32 (state.stepSize idx) *
-            (d ^ 2 * (1 + kappa) * (zBar + zD * kappa) /
-              ((1 + rho) * (2 + zStar - 2 * zD)))) := by
-      field_simp [hAlphaPos.ne', hRhoPos.ne', hDen.ne']
-    rw [hRearr, hSq]
-    ring
+    rw [neg_mul, neg_div, mul_neg, mul_assoc (numerical32 config.metaStep / _)]
+    congr 1
+    rw [mul_div_assoc' (altSignQ t * d * (1 + kappa)),
+      mul_div_assoc' (altSignQ t), mul_div_assoc' (altSignQ t * d * (1 + kappa)),
+      div_div, mul_comm (2 + zStar - 2 * zD) (1 + rho)]
+    congr 1
+    have hNum : altSignQ t * d * (1 + kappa) * (altSignQ t * (d * (zBar + zD * kappa))) =
+        d ^ 2 * (1 + kappa) * (zBar + zD * kappa) := by
+      have h1 : altSignQ t * d * (1 + kappa) = altSignQ t * (d * (1 + kappa)) := mul_assoc _ _ _
+      rw [h1, mul_mul_mul_comm, altSignQ_sq, one_mul, sq, ← mul_assoc (d * (1 + kappa)),
+        mul_right_comm d (1 + kappa) d]
+    exact congrArg (· / ((1 + rho) * (2 + zStar - 2 * zD))) hNum
   have hAdd1 := wordNear_add hNearHTemp hNearInc1 hLim hCapAdd1
   have hNextH0 := wordNear_sub hAdd1 hNearInc2 hLim (by rwa [hHNextCenter])
   have hNextH : wordNear
@@ -704,8 +715,9 @@ theorem step_period2_alternating_sign_preservation_binary32 {config : Config}
       (repairP3Period2Ref rho zStar zD zBar kappa d (t + 1)).h
       (rHTemp + rInc1 + rInc2 + 2 * ulpHalf limit) := by
     rw [hHNextCenter] at hNextH0
-    refine ⟨hNextH0.1, ?_⟩
-    linarith [hNextH0.2]
+    refine ⟨hNextH0.1, hNextH0.2.trans_eq ?_⟩
+    rw [add_assoc (rHTemp + rInc1), add_comm (ulpHalf limit) rInc2,
+      ← add_assoc (rHTemp + rInc1), add_assoc (rHTemp + rInc1 + rInc2), two_mul]
   have hPMul := wordNear_mul hNearP hNearDecay hLim hCapPMul
   have hPNext0 := wordNear_add hPMul hNextH hLim (by rwa [hPNextCenter])
   have hPNext : wordNear
@@ -734,8 +746,8 @@ theorem step_period2_alternating_sign_preservation_binary32 {config : Config}
           (rHTemp + rInc1 + rInc2 + 2 * ulpHalf limit) * rZD + ulpHalf limit) +
         2 * ulpHalf limit) := by
     rw [hRegs.2.2.2.2.1]
-    refine ⟨hHTempNext0.1, ?_⟩
-    linarith [hHTempNext0.2]
+    refine ⟨hHTempNext0.1, hHTempNext0.2.trans_eq ?_⟩
+    rw [add_right_comm _ (ulpHalf limit), add_assoc _ (ulpHalf limit), two_mul]
   have hDiv := binary32_div_strict_error config.metaStep (state.stepSize idx)
     hThetaFin hAlphaFin hAlphaPos.ne' limit hLim hCapGain
   have hGainNear : wordNear (config.metaStep.div (state.stepSize idx))
@@ -768,7 +780,7 @@ theorem step_period2_alternating_sign_preservation_binary32 {config : Config}
     have hRatio : 0 < numerical32 config.metaStep / numerical32 (state.stepSize idx) :=
       div_pos hThetaPos hAlphaPos
     have hD2 : 0 < d ^ 2 := sq_pos_of_ne_zero hD
-    have hK1 : 0 < 1 + kappa := by linarith
+    have hK1 : 0 < 1 + kappa := add_pos_of_pos_of_nonneg zero_lt_one hKappa
     have hZB : 0 < zBar + zD * kappa := add_pos_of_pos_of_nonneg hZBar (mul_nonneg hZD hKappa)
     have hNum : 0 < d ^ 2 * (1 + kappa) * (zBar + zD * kappa) :=
       mul_pos (mul_pos hD2 hK1) hZB
@@ -779,7 +791,8 @@ theorem step_period2_alternating_sign_preservation_binary32 {config : Config}
           state.transient.vOld).sub state.transient.vDelta)).mul
         (state.transient.p.get idx).value) < 0 := by
     have hUp := (abs_le.mp hMeta.2).2
-    linarith [hMargin]
+    rw [sub_neg_eq_add] at hUp
+    exact (le_sub_iff_add_le.mpr hUp).trans_lt (sub_neg.mpr hMargin)
   refine ⟨?_, ?_, ?_, ?_, hMeta, hExactPos, hMetaNeg, ?_, ?_⟩
   · rw [hRegs.2.1, ← hHOldNextCenter]
     exact hNearH
@@ -794,8 +807,11 @@ theorem step_period2_alternating_sign_preservation_binary32 {config : Config}
   · intro betaLimit hAbove hBLim hBCap hBClear
     rw [hRegs.1]
     have hUp := (abs_le.mp hMeta.2).2
+    rw [sub_neg_eq_add] at hUp
+    have hLe := le_sub_iff_add_le.mpr hUp
     exact logStep_project_lt_of_neg_delta (state.beta.get idx) hAbove hMeta.1 hBLim hBCap
-      (by linarith)
+      ((add_le_add hLe le_rfl).trans_lt (by
+        rw [sub_add_eq_add_sub, sub_neg]; exact lt_sub_iff_add_lt'.mp hBClear))
 
 theorem step_sparse_two_step_derivative_binary32 {config : Config} {dimension : Dimension}
     (st0 : NumericState config dimension)
@@ -906,45 +922,54 @@ theorem step_sparse_two_step_derivative_binary32 {config : Config} {dimension : 
   have h2 := step_inactive_meta_registers st1 features2 reward2 idx
     hUnique1 hElig1 hInact2 hUnclipped2 hKept2
   dsimp only at h2
-  have hZeroNear : wordNear Binary32.zero 0 0 := ⟨by decide, by rw [zero_value]; simp⟩
+  have hZeroNear : wordNear Binary32.zero 0 0 :=
+    ⟨by decide, by rw [zero_value, sub_zero, abs_zero]⟩
   have hZeroMul : wordNear ((st0.transient.zDelta.get idx).value.mul Binary32.zero) 0 0 := by
     have hz : ((st0.transient.zDelta.get idx).value.mul Binary32.zero).isZero = true :=
       finite_mul_zero hZDelta0Fin (by decide)
-    exact ⟨zero_finite hz, by rw [zero_reads hz]; simp⟩
+    exact ⟨zero_finite hz, by rw [zero_reads hz, sub_zero, abs_zero]⟩
   have hZeroMulDecay : wordNear (Binary32.zero.mul (config.rule.gamma.mul config.lambda)) 0 0 := by
     have hz : (Binary32.zero.mul (config.rule.gamma.mul config.lambda)).isZero = true :=
       zeroWord_mul_finite (by decide) hDecayFin
-    exact ⟨zero_finite hz, by rw [zero_reads hz]; simp⟩
+    exact ⟨zero_finite hz, by rw [zero_reads hz, sub_zero, abs_zero]⟩
   have hZeroMulSub : wordNear (Binary32.zero.mul
       ((st1.transient.z.get idx).value.sub (st1.transient.zDelta.get idx).value)) 0 0 := by
     have hz : (Binary32.zero.mul
         ((st1.transient.z.get idx).value.sub (st1.transient.zDelta.get idx).value)).isZero = true :=
       zeroWord_mul_finite (by decide) hNearZSub1Fin
-    exact ⟨zero_finite hz, by rw [zero_reads hz]; simp⟩
-  have hAdd0 := wordNear_add hZeroNear hNearInc1 hLim (by simpa using hCap1)
+    exact ⟨zero_finite hz, by rw [zero_reads hz, sub_zero, abs_zero]⟩
+  have hAdd0 := wordNear_add hZeroNear hNearInc1 hLim
+    (by rw [zero_add, add_zero]; exact hCap1)
   have hNextH1Raw := wordNear_sub hAdd0 hZeroMul hLim (by
     have hU := ulpHalf_nonneg limit
-    simpa [zero_add, sub_zero, add_zero] using (by linarith [hCapH1] :
-      |alpha * r1| + (eps1 + ulpHalf limit) < (2 : ℚ) ^ limit))
+    rw [zero_add, sub_zero, add_zero, zero_add]
+    have hLe : eps1 + ulpHalf limit ≤ eps1 + 2 * ulpHalf limit := by
+      rw [two_mul, ← add_assoc]; exact le_add_of_nonneg_right hU
+    exact (add_le_add le_rfl hLe).trans_lt hCapH1)
   have hNextH1 : wordNear (st1.transient.h.get idx).value (alpha * r1)
       (eps1 + 2 * ulpHalf limit) := by
     simp only [zero_add, sub_zero, add_zero] at hNextH1Raw
     rw [h1.2.2.1, hHTemp0, hVD0]
-    refine ⟨hNextH1Raw.1, ?_⟩
-    linarith [hNextH1Raw.2]
+    refine ⟨hNextH1Raw.1, hNextH1Raw.2.trans_eq ?_⟩
+    rw [add_assoc, two_mul]
   have hP1 : wordNear (st1.transient.p.get idx).value (alpha * r1)
       (eps1 + 2 * ulpHalf limit + ulpHalf limit) := by
     rw [h1.2.2.2.1, hP0, ← h1.2.2.1]
-    have hP := wordNear_add hZeroMulDecay hNextH1 hLim (by simpa [zero_add] using hCapH1)
-    simpa [zero_add] using hP
+    have hP := wordNear_add hZeroMulDecay hNextH1 hLim
+      (by rw [zero_add, add_zero]; exact hCapH1)
+    rw [zero_add, zero_add] at hP
+    exact hP
   have hSub0 : wordNear ((st1.transient.h.get idx).value.sub
       (Binary32.zero.mul
         ((st1.transient.z.get idx).value.sub (st1.transient.zDelta.get idx).value)))
       (alpha * r1) (eps1 + 2 * ulpHalf limit + ulpHalf limit) := by
-    simpa [sub_zero, add_zero] using wordNear_sub hNextH1 hZeroMulSub hLim
-      (by simpa [sub_zero, add_zero] using hCapH1)
+    have hS := wordNear_sub hNextH1 hZeroMulSub hLim
+      (by rw [sub_zero, add_zero]; exact hCapH1)
+    rw [sub_zero, add_zero] at hS
+    exact hS
   have hMulH1ZD := wordNear_mul hNextH1 hNearZD1 hLim hCapH1ZD
-  have hHT1Eq : alpha * r1 - alpha * r1 * alpha = alpha * r1 * (1 - alpha) := by ring
+  have hHT1Eq : alpha * r1 - alpha * r1 * alpha = alpha * r1 * (1 - alpha) := by
+    rw [mul_sub, mul_one]
   have hHT1Raw := wordNear_sub hSub0 hMulH1ZD hLim (by rwa [hHT1Eq])
   have hHT1 : wordNear (st1.transient.hTemp.get idx).value (alpha * r1 * (1 - alpha))
       (eps1 + 2 * ulpHalf limit +
@@ -953,12 +978,13 @@ theorem step_sparse_two_step_derivative_binary32 {config : Config} {dimension : 
         2 * ulpHalf limit) := by
     rw [h1.2.2.2.2.1, hH0, ← h1.2.2.1, ← h1.2.2.2.2.2.1, ← h1.2.2.2.2.2.2]
     rw [hHT1Eq] at hHT1Raw
-    refine ⟨hHT1Raw.1, ?_⟩
-    linarith [hHT1Raw.2]
+    refine ⟨hHT1Raw.1, hHT1Raw.2.trans_eq ?_⟩
+    rw [add_right_comm _ (ulpHalf limit), add_assoc _ (ulpHalf limit), two_mul]
   have hAdd2 := wordNear_add hHT1 hNearInc2 hLim hCapAdd2
   have hMulZD2 := wordNear_mul hNearZD1 hNearVD1 hLim hCapMul2
   have hH2Eq : alpha * r1 * (1 - alpha) + alpha * r2 - alpha * (alpha * r1) =
-      alpha * r1 * (1 - 2 * alpha) + alpha * r2 := by ring
+      alpha * r1 * (1 - 2 * alpha) + alpha * r2 := by
+    rw [add_sub_right_comm, mul_comm alpha (alpha * r1), ← mul_sub, sub_sub, ← two_mul]
   have hNextH2Raw := wordNear_sub hAdd2 hMulZD2 hLim (by rwa [hH2Eq])
   have hNextH2 : wordNear
       (((st1.transient.hTemp.get idx).value.add
@@ -973,8 +999,8 @@ theorem step_sparse_two_step_derivative_binary32 {config : Config} {dimension : 
         (|alpha| * epsVD1 + |alpha * r1| * epsZ1 + epsZ1 * epsVD1 + ulpHalf limit) +
         2 * ulpHalf limit) := by
     rw [hH2Eq] at hNextH2Raw
-    refine ⟨hNextH2Raw.1, ?_⟩
-    linarith [hNextH2Raw.2]
+    refine ⟨hNextH2Raw.1, hNextH2Raw.2.trans_eq ?_⟩
+    rw [add_right_comm _ (ulpHalf limit), add_assoc _ (ulpHalf limit), two_mul]
   refine ⟨hP1, hHT1, ?_, ?_⟩
   · rw [h2.2.2.1]
     exact hNextH2
@@ -988,8 +1014,9 @@ private theorem fieldUnits23_step (m : Nat) (hGe : 2 ^ 23 ≤ m) :
   set e := m / 2 ^ 23
   set f := m % 2 ^ 23
   have hePos : 1 ≤ e := by
-    have := Nat.div_le_div_right (c := 2 ^ 23) hGe
-    simpa [e] using this
+    have h1 := Nat.div_le_div_right (c := 2 ^ 23) hGe
+    rw [Nat.div_self hPos] at h1
+    exact h1
   have hfLt : f < 2 ^ 23 := Nat.mod_lt m hPos
   have hDecomp : e * 2 ^ 23 + f = m := by
     dsimp only [e, f]
@@ -998,25 +1025,25 @@ private theorem fieldUnits23_step (m : Nat) (hGe : 2 ^ 23 ≤ m) :
   have hCur : fieldUnits 23 m = (2 ^ 23 + f) * 2 ^ (e - 1) := by
     rw [← hDecomp, fieldUnits_fields 23 e f hfLt]
     have hNe : e ≠ 0 := by omega
-    simp [hNe]
+    rw [ite_eq_right hNe]
   by_cases hTop : f + 1 < 2 ^ 23
   · have hNext : fieldUnits 23 (m + 1) = (2 ^ 23 + (f + 1)) * 2 ^ (e - 1) := by
       have hEq : e * 2 ^ 23 + (f + 1) = m + 1 := by omega
       rw [← hEq, fieldUnits_fields 23 e (f + 1) hTop]
       have hNe : e ≠ 0 := by omega
-      simp [hNe]
+      rw [ite_eq_right hNe]
     rw [hCur, hNext]
     have hDiff : (2 ^ 23 + (f + 1)) * 2 ^ (e - 1) =
-        (2 ^ 23 + f) * 2 ^ (e - 1) + 2 ^ (e - 1) := by ring
+        (2 ^ 23 + f) * 2 ^ (e - 1) + 2 ^ (e - 1) := by
+      rw [← Nat.add_assoc, Nat.add_mul, Nat.one_mul]
     rw [hDiff]
     exact ⟨Nat.add_sub_cancel_left _ _, Nat.le_add_right _ _⟩
   · have hfEq : f = 2 ^ 23 - 1 := by omega
     have hEq : (e + 1) * 2 ^ 23 + 0 = m + 1 := by
-      rw [← hDecomp, hfEq]
-      ring_nf
+      rw [← hDecomp, hfEq, Nat.add_zero, Nat.add_mul, Nat.one_mul]; omega
     have hNext : fieldUnits 23 (m + 1) = 2 ^ 23 * 2 ^ e := by
-      rw [← hEq, fieldUnits_fields 23 (e + 1) 0 hPos]
-      simp
+      rw [← hEq, fieldUnits_fields 23 (e + 1) 0 hPos, ite_eq_right (Nat.succ_ne_zero e),
+        Nat.add_zero, Nat.add_sub_cancel]
     have hPow : 2 ^ e = 2 ^ (e - 1) * 2 := by
       have : e = (e - 1) + 1 := by omega
       conv_lhs => rw [this, Nat.pow_succ]
@@ -1024,10 +1051,7 @@ private theorem fieldUnits23_step (m : Nat) (hGe : 2 ^ 23 ≤ m) :
     have hDiff : 2 ^ 23 * (2 ^ (e - 1) * 2) =
         (2 ^ 23 + (2 ^ 23 - 1)) * 2 ^ (e - 1) + 2 ^ (e - 1) := by
       have h23 : 2 ^ 23 + (2 ^ 23 - 1) + 1 = 2 ^ 23 * 2 := by decide
-      calc
-        2 ^ 23 * (2 ^ (e - 1) * 2) = (2 ^ 23 * 2) * 2 ^ (e - 1) := by ring
-        _ = (2 ^ 23 + (2 ^ 23 - 1) + 1) * 2 ^ (e - 1) := by rw [← h23]
-        _ = (2 ^ 23 + (2 ^ 23 - 1)) * 2 ^ (e - 1) + 2 ^ (e - 1) := by ring
+      rw [← Nat.mul_assoc, Nat.mul_right_comm, ← h23, Nat.add_mul, Nat.one_mul]
     rw [hDiff]
     exact ⟨Nat.add_sub_cancel_left _ _, Nat.le_add_right _ _⟩
 
@@ -1043,7 +1067,7 @@ private theorem fieldUnits23_power_of_two (k : Int) (hk : (-126 : Int) ≤ k) :
   have hNe : ek ≠ 0 := by omega
   simp only [hNe, ↓reduceIte, Nat.add_zero, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
   rw [← zpow_natCast (2 : ℚ) 23, ← zpow_natCast (2 : ℚ) (ek - 1),
-    ← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0), ← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
+    ← zpow_add₀ two_ne_zero, ← zpow_add₀ two_ne_zero]
   congr 1
   omega
 
@@ -1067,9 +1091,11 @@ private theorem binary32_binade_bounds (w : Binary32) (hw : w.Finite) (k : Int)
   have hPowK1 : (fieldUnits 23 ((ek + 1) * 2 ^ 23) : ℚ) * (2 : ℚ) ^ (-149 : Int) =
       (2 : ℚ) ^ (k + 1) := by
     have hEq : (k + 1 + 127).toNat = ek + 1 := by omega
-    simpa [hEq] using fieldUnits23_power_of_two (k + 1) (by omega)
+    have hP := fieldUnits23_power_of_two (k + 1) (by omega)
+    dsimp only at hP
+    rwa [hEq] at hP
   rw [numerical32_abs_units w hw] at hLo hHi
-  have hPos : (0 : ℚ) < (2 : ℚ) ^ (-149 : Int) := zpow_pos (by norm_num) _
+  have hPos : (0 : ℚ) < (2 : ℚ) ^ (-149 : Int) := zpow_pos zero_lt_two _
   have hLoFu : fieldUnits 23 (ek * 2 ^ 23) ≤ fieldUnits 23 w.magnitude := by
     rw [← hPowK] at hLo
     exact Nat.cast_le.mp ((mul_le_mul_iff_left₀ hPos).mp hLo)
@@ -1088,10 +1114,10 @@ private theorem binary32_binade_bounds (w : Binary32) (hw : w.Finite) (k : Int)
     omega
   have hDiv : w.magnitude / 2 ^ 23 = ek := by
     have h1 : ek ≤ w.magnitude / 2 ^ 23 := by
-      have := Nat.div_le_div_right (c := 2 ^ 23) hMagLo
-      simpa using this
+      have hD := Nat.div_le_div_right (c := 2 ^ 23) hMagLo
+      rwa [Nat.mul_div_cancel _ (by decide : 0 < 2 ^ 23)] at hD
     have h2 : w.magnitude / 2 ^ 23 < ek + 1 :=
-      Nat.div_lt_of_lt_mul (by simpa [Nat.mul_comm] using hMagHi)
+      Nat.div_lt_of_lt_mul (Nat.mul_comm (ek + 1) (2 ^ 23) ▸ hMagHi)
     omega
   have hGap := fieldUnits23_gap_of_ge hMagHi hPredGe
   rw [hDiv] at hGap
@@ -1100,25 +1126,29 @@ private theorem binary32_binade_bounds (w : Binary32) (hw : w.Finite) (k : Int)
     omega
   have hCast : (fieldUnits 23 w.magnitude : ℚ) + (2 : ℚ) ^ (ek - 1) ≤
       (fieldUnits 23 ((ek + 1) * 2 ^ 23) : ℚ) := by
-    exact_mod_cast hLeFu
+    have hC : ((fieldUnits 23 w.magnitude + 2 ^ (ek - 1) : Nat) : ℚ) ≤
+        ((fieldUnits 23 ((ek + 1) * 2 ^ 23) : Nat) : ℚ) := Nat.cast_le.mpr hLeFu
+    rwa [Nat.cast_add, Nat.cast_pow, Nat.cast_ofNat] at hC
   have hMul := mul_le_mul_of_nonneg_right hCast hPos.le
   rw [add_mul, hPowK1, ← numerical32_abs_units w hw] at hMul
   have hStep : (2 : ℚ) ^ (ek - 1) * (2 : ℚ) ^ (-149 : Int) = (2 : ℚ) ^ (k - 23) := by
-    rw [← zpow_natCast, ← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
+    rw [← zpow_natCast, ← zpow_add₀ two_ne_zero]
     congr 1
     omega
   rw [hStep] at hMul
-  linarith
+  exact le_sub_iff_add_le.mpr hMul
 
-private theorem two_pos_rat : (0 : ℚ) < 2 := by norm_num
-private theorem one_le_two_rat : (1 : ℚ) ≤ 2 := by norm_num
-private theorem two_ne_zero_rat : (2 : ℚ) ≠ 0 := by norm_num
+private theorem two_pos_rat : (0 : ℚ) < 2 := zero_lt_two
+private theorem one_le_two_rat : (1 : ℚ) ≤ 2 := one_le_two
+private theorem two_ne_zero_rat : (2 : ℚ) ≠ 0 := two_ne_zero
 
 private theorem fieldUnits_gap_mul_pow_le {a b e : Nat} {k : Int}
     (hDiff : 2 ^ e ≤ a - b) (hLe : b ≤ a) (hExp : (e : Int) + (-149) = k) :
     (2 : ℚ) ^ k ≤ |(b : ℚ) - (a : ℚ)| * (2 : ℚ) ^ (-149 : Int) := by
   have hSum : b + 2 ^ e ≤ a := by omega
-  have hC : (b : ℚ) + (2 : ℚ) ^ e ≤ (a : ℚ) := by exact_mod_cast hSum
+  have hC : (b : ℚ) + (2 : ℚ) ^ e ≤ (a : ℚ) := by
+    have h1 : ((b + 2 ^ e : Nat) : ℚ) ≤ (a : ℚ) := Nat.cast_le.mpr hSum
+    rwa [Nat.cast_add, Nat.cast_pow, Nat.cast_ofNat] at h1
   have hCast : (2 : ℚ) ^ e ≤ (a : ℚ) - (b : ℚ) := le_sub_iff_add_le'.mpr hC
   have hAbs : (2 : ℚ) ^ e ≤ |(b : ℚ) - (a : ℚ)| := by
     rw [abs_sub_comm, abs_of_nonneg (le_trans (pow_nonneg two_pos_rat.le e) hCast)]
@@ -1180,7 +1210,7 @@ private theorem binary32_distinct_gap_inward (w v : Binary32) (hw : w.Finite) (h
   set ek := (k + 127).toNat
   have hEk : (ek : Int) = k + 127 := Int.toNat_of_nonneg (by omega)
   have hEk2 : 2 ≤ ek := by omega
-  have hPos : (0 : ℚ) < (2 : ℚ) ^ (-149 : Int) := zpow_pos (by norm_num) _
+  have hPos : (0 : ℚ) < (2 : ℚ) ^ (-149 : Int) := zpow_pos zero_lt_two _
   have hPowK : (fieldUnits 23 (ek * 2 ^ 23) : ℚ) * (2 : ℚ) ^ (-149 : Int) = (2 : ℚ) ^ k :=
     fieldUnits23_power_of_two k (by omega)
   have hMagW : ek * 2 ^ 23 ≤ w.magnitude := by
@@ -1190,29 +1220,14 @@ private theorem binary32_distinct_gap_inward (w v : Binary32) (hw : w.Finite) (h
   · have hMagNe : v.magnitude ≠ w.magnitude := by
       intro hEq
       apply hNe
-      simp [Binary32.key_eq_negative, hSameSign, hEq]
-    have hAbsDiff : |numerical32 v - numerical32 w| =
-        abs (|numerical32 v| - |numerical32 w|) := by
-      rw [numerical32_abs_units v hv, numerical32_abs_units w hw,
-        numerical32_fieldUnits v hv, numerical32_fieldUnits w hw,
-        model_word32_sign, model_word32_sign]
-      change |signCoefficient (if v.negative then .negative else .positive) *
-          (fieldUnits 23 v.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int) -
-          signCoefficient (if w.negative then .negative else .positive) *
-          (fieldUnits 23 w.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int)| = _
-      rw [← hSameSign]
-      cases w.negative
-      · simp only [Bool.false_eq_true, ↓reduceIte, signCoefficient, one_mul]
-      · simp only [↓reduceIte, signCoefficient, neg_mul, one_mul]
-        rw [show -((fieldUnits 23 v.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int)) -
-            -((fieldUnits 23 w.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int)) =
-            -(((fieldUnits 23 v.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int)) -
-              ((fieldUnits 23 w.magnitude : ℚ) * (2 : ℚ) ^ (-149 : Int))) by ring, abs_neg]
+      rw [Binary32.key_eq_negative, Binary32.key_eq_negative, hSameSign, hEq]
+    have hAbsDiff := binary32_abs_sub_same_sign w v hw hv hSameSign
     rw [hAbsDiff, numerical32_abs_units v hv, numerical32_abs_units w hw, ← sub_mul,
       abs_mul, abs_of_pos hPos]
     rcases lt_or_gt_of_ne hMagNe with hLt | hGt
     · have hEkMul : ek * 2 ^ 23 = (ek - 1) * 2 ^ 23 + 2 ^ 23 := by
-        have h1 : (ek - 1 + 1) * 2 ^ 23 = (ek - 1) * 2 ^ 23 + 2 ^ 23 := by ring
+        have h1 : (ek - 1 + 1) * 2 ^ 23 = (ek - 1) * 2 ^ 23 + 2 ^ 23 := by
+          rw [Nat.add_mul, Nat.one_mul]
         rw [Nat.sub_add_cancel (by omega : 1 ≤ ek)] at h1
         exact h1
       have hPred : (ek - 1) * 2 ^ 23 ≤ ek * 2 ^ 23 - 1 := by
@@ -1223,8 +1238,8 @@ private theorem binary32_distinct_gap_inward (w v : Binary32) (hw : w.Finite) (h
         omega)
       have hDivPred : (ek * 2 ^ 23 - 1) / 2 ^ 23 = ek - 1 := by
         have h1 : ek - 1 ≤ (ek * 2 ^ 23 - 1) / 2 ^ 23 := by
-          have := Nat.div_le_div_right (c := 2 ^ 23) hPred
-          simpa using this
+          have hD := Nat.div_le_div_right (c := 2 ^ 23) hPred
+          rwa [Nat.mul_div_cancel _ (by decide : 0 < 2 ^ 23)] at hD
         have h2 : (ek * 2 ^ 23 - 1) / 2 ^ 23 < ek :=
           Nat.div_lt_of_lt_mul (by
             have : 0 < ek * 2 ^ 23 := Nat.mul_pos (by omega) (Nat.two_pow_pos 23)
@@ -1250,8 +1265,8 @@ private theorem binary32_distinct_gap_inward (w v : Binary32) (hw : w.Finite) (h
           have : 1 * 2 ^ 23 ≤ ek * 2 ^ 23 := Nat.mul_le_mul_right _ (by omega)
           omega)
         have hVDiv : ek ≤ v.magnitude / 2 ^ 23 := by
-          have := Nat.div_le_div_right (c := 2 ^ 23) hVGe
-          simpa using this
+          have hD := Nat.div_le_div_right (c := 2 ^ 23) hVGe
+          rwa [Nat.mul_div_cancel _ (by decide : 0 < 2 ^ 23)] at hD
         have hPowLe : 2 ^ (ek - 2) ≤ 2 ^ (v.magnitude / 2 ^ 23 - 1) :=
           Nat.pow_le_pow_right (by decide) (by omega)
         have hVLtW : fieldUnits 23 v.magnitude ≤ fieldUnits 23 w.magnitude :=
@@ -1261,8 +1276,8 @@ private theorem binary32_distinct_gap_inward (w v : Binary32) (hw : w.Finite) (h
         have : 1 * 2 ^ 23 ≤ ek * 2 ^ 23 := Nat.mul_le_mul_right _ (by omega)
         omega)
       have hWDiv : ek ≤ w.magnitude / 2 ^ 23 := by
-        have := Nat.div_le_div_right (c := 2 ^ 23) hMagW
-        simpa using this
+        have hD := Nat.div_le_div_right (c := 2 ^ 23) hMagW
+        rwa [Nat.mul_div_cancel _ (by decide : 0 < 2 ^ 23)] at hD
       have hPowLe : 2 ^ (ek - 2) ≤ 2 ^ (w.magnitude / 2 ^ 23 - 1) :=
         Nat.pow_le_pow_right (by decide) (by omega)
       have hWLtV : fieldUnits 23 w.magnitude ≤ fieldUnits 23 v.magnitude :=
@@ -1272,7 +1287,7 @@ private theorem binary32_distinct_gap_inward (w v : Binary32) (hw : w.Finite) (h
     have hPowLe : (2 : ℚ) ^ (k - 24) ≤ (2 : ℚ) ^ k :=
       zpow_le_zpow_right₀ one_le_two_rat (by omega)
     rw [hSum]
-    linarith [abs_nonneg (numerical32 v)]
+    exact le_add_of_nonneg_left (abs_nonneg _) |> le_trans (hPowLe.trans hLo)
 
 private theorem binary32_distinct_gap_above (w v : Binary32) (hw : w.Finite) (hv : v.Finite)
     (k : Int) (hk : (-125 : Int) ≤ k)
@@ -1283,7 +1298,7 @@ private theorem binary32_distinct_gap_above (w v : Binary32) (hw : w.Finite) (hv
   set ek := (k + 127).toNat
   have hEk : (ek : Int) = k + 127 := Int.toNat_of_nonneg (by omega)
   have hEk2 : 2 ≤ ek := by omega
-  have hPos : (0 : ℚ) < (2 : ℚ) ^ (-149 : Int) := zpow_pos (by norm_num) _
+  have hPos : (0 : ℚ) < (2 : ℚ) ^ (-149 : Int) := zpow_pos zero_lt_two _
   have hPowK : (fieldUnits 23 (ek * 2 ^ 23) : ℚ) * (2 : ℚ) ^ (-149 : Int) = (2 : ℚ) ^ k :=
     fieldUnits23_power_of_two k (by omega)
   have hMagW : ek * 2 ^ 23 ≤ w.magnitude := by
@@ -1293,7 +1308,7 @@ private theorem binary32_distinct_gap_above (w v : Binary32) (hw : w.Finite) (hv
   · have hMagNe : v.magnitude ≠ w.magnitude := by
       intro hEq
       apply hNe
-      simp [Binary32.key_eq_negative, hSameSign, hEq]
+      rw [Binary32.key_eq_negative, Binary32.key_eq_negative, hSameSign, hEq]
     have hAbsDiff := binary32_abs_sub_same_sign w v hw hv hSameSign
     rw [hAbsDiff, numerical32_abs_units v hv, numerical32_abs_units w hw, ← sub_mul,
       abs_mul, abs_of_pos hPos]
@@ -1311,8 +1326,8 @@ private theorem binary32_distinct_gap_above (w v : Binary32) (hw : w.Finite) (hv
               have : 1 * 2 ^ 23 ≤ ek * 2 ^ 23 := Nat.mul_le_mul_right _ (by omega)
               omega)
             have hVDiv : ek ≤ v.magnitude / 2 ^ 23 := by
-              have := Nat.div_le_div_right (c := 2 ^ 23) hVGe
-              simpa using this
+              have hD := Nat.div_le_div_right (c := 2 ^ 23) hVGe
+              rwa [Nat.mul_div_cancel _ (by decide : 0 < 2 ^ 23)] at hD
             have hPowLe : 2 ^ (ek - 1) ≤ 2 ^ (v.magnitude / 2 ^ 23 - 1) :=
               Nat.pow_le_pow_right (by decide) (by omega)
             omega
@@ -1321,7 +1336,8 @@ private theorem binary32_distinct_gap_above (w v : Binary32) (hw : w.Finite) (hv
             have hGap := fieldUnits23_gap_of_ge hMagWGt (by
               have : 1 * 2 ^ 23 ≤ ek * 2 ^ 23 := Nat.mul_le_mul_right _ (by omega)
               omega)
-            have hEDiv : (ek * 2 ^ 23) / 2 ^ 23 = ek := by simp
+            have hEDiv : (ek * 2 ^ 23) / 2 ^ 23 = ek :=
+              Nat.mul_div_cancel _ (by decide : 0 < 2 ^ 23)
             rw [hEDiv] at hGap
             omega
         · have hMagV : ek * 2 ^ 23 ≤ v.magnitude := by
@@ -1332,8 +1348,8 @@ private theorem binary32_distinct_gap_above (w v : Binary32) (hw : w.Finite) (hv
             have : 1 * 2 ^ 23 ≤ ek * 2 ^ 23 := Nat.mul_le_mul_right _ (by omega)
             omega)
           have hVDiv : ek ≤ v.magnitude / 2 ^ 23 := by
-            have := Nat.div_le_div_right (c := 2 ^ 23) hMagV
-            simpa using this
+            have hD := Nat.div_le_div_right (c := 2 ^ 23) hMagV
+            rwa [Nat.mul_div_cancel _ (by decide : 0 < 2 ^ 23)] at hD
           have hPowLe : 2 ^ (ek - 1) ≤ 2 ^ (v.magnitude / 2 ^ 23 - 1) :=
             Nat.pow_le_pow_right (by decide) (by omega)
           omega
@@ -1344,8 +1360,8 @@ private theorem binary32_distinct_gap_above (w v : Binary32) (hw : w.Finite) (hv
         have : 1 * 2 ^ 23 ≤ ek * 2 ^ 23 := Nat.mul_le_mul_right _ (by omega)
         omega)
       have hWDiv : ek ≤ w.magnitude / 2 ^ 23 := by
-        have := Nat.div_le_div_right (c := 2 ^ 23) hMagW
-        simpa using this
+        have hD := Nat.div_le_div_right (c := 2 ^ 23) hMagW
+        rwa [Nat.mul_div_cancel _ (by decide : 0 < 2 ^ 23)] at hD
       have hPowLe : 2 ^ (ek - 1) ≤ 2 ^ (w.magnitude / 2 ^ 23 - 1) :=
         Nat.pow_le_pow_right (by decide) (by omega)
       have hWLtV : fieldUnits 23 w.magnitude ≤ fieldUnits 23 v.magnitude :=
@@ -1355,7 +1371,41 @@ private theorem binary32_distinct_gap_above (w v : Binary32) (hw : w.Finite) (hv
     have hPowLe : (2 : ℚ) ^ (k - 23) ≤ (2 : ℚ) ^ k :=
       zpow_le_zpow_right₀ one_le_two_rat (by omega)
     rw [hSum]
-    linarith [abs_nonneg (numerical32 v)]
+    exact le_add_of_nonneg_left (abs_nonneg _) |> le_trans (hPowLe.trans hW)
+
+private theorem q_zpow_mul_two (m : Int) : (2 : ℚ) ^ m * 2 = (2 : ℚ) ^ (m + 1) :=
+  (zpow_add_one₀ two_ne_zero m).symm
+
+private theorem q_zpow_div_two (m : Int) : (2 : ℚ) ^ m / 2 = (2 : ℚ) ^ (m - 1) := by
+  rw [div_eq_iff two_ne_zero, q_zpow_mul_two, sub_add_cancel]
+
+private theorem q_zpow_shift (a b : Int) (d : Nat) (h : a = (d : Int) + b) :
+    (2 : ℚ) ^ a = ((2 ^ d : Nat) : ℚ) * (2 : ℚ) ^ b := by
+  rw [h, zpow_add₀ two_ne_zero, zpow_natCast, Nat.cast_pow, Nat.cast_ofNat]
+
+private theorem q_nat_mul_lt (a b c : Nat) (h : Nat.ble (a * b + 1) c = true) :
+    (a : ℚ) * (b : ℚ) < (c : ℚ) := by
+  rw [← Nat.cast_mul]; exact Nat.cast_lt.mpr (Nat.lt_of_succ_le (Nat.le_of_ble_eq_true h))
+
+private theorem q_nat_lt_mul (a b c : Nat) (h : Nat.ble (a + 1) (b * c) = true) :
+    (a : ℚ) < (b : ℚ) * (c : ℚ) := by
+  rw [← Nat.cast_mul]; exact Nat.cast_lt.mpr (Nat.lt_of_succ_le (Nat.le_of_ble_eq_true h))
+
+private theorem q_nat_mul_add_mul_lt (a b c d e : Nat)
+    (h : Nat.ble (a * b + c * d + 1) e = true) :
+    (a : ℚ) * (b : ℚ) + (c : ℚ) * (d : ℚ) < (e : ℚ) := by
+  rw [← Nat.cast_mul, ← Nat.cast_mul, ← Nat.cast_add]
+  exact Nat.cast_lt.mpr (Nat.lt_of_succ_le (Nat.le_of_ble_eq_true h))
+
+private theorem q_nat_mul_sub_eq (a b c d : Nat) (hLe : c ≤ a * b) (hEq : a * b - c = d) :
+    (a : ℚ) * (b : ℚ) - (c : ℚ) = (d : ℚ) := by
+  rw [← Nat.cast_mul, ← Nat.cast_sub hLe, hEq]
+
+private theorem q_nat_lt_mul_sub (a b c d : Nat) (hLe : d ≤ c)
+    (h : Nat.ble (a + 1) (b * (c - d)) = true) :
+    (a : ℚ) < (b : ℚ) * ((c : ℚ) - (d : ℚ)) := by
+  rw [← Nat.cast_sub hLe, ← Nat.cast_mul]
+  exact Nat.cast_lt.mpr (Nat.lt_of_succ_le (Nat.le_of_ble_eq_true h))
 
 theorem binary32_add_absorbs_inward (w dw : Binary32) (hw : w.Finite) (hdw : dw.Finite)
     (k : Int) (hkLo : (-125 : Int) ≤ k) (hkHi : k ≤ 32)
@@ -1364,26 +1414,21 @@ theorem binary32_add_absorbs_inward (w dw : Binary32) (hw : w.Finite) (hdw : dw.
     (w.add dw).Finite ∧ (w.add dw).key = w.key ∧ numerical32 (w.add dw) = numerical32 w := by
   have hBin := binary32_binade_bounds w hw k (by omega) hWLo hWHi
   have hPow25 : (2 : ℚ) ^ (k - 25) * 2 = (2 : ℚ) ^ (k - 24) := by
-    calc
-      (2 : ℚ) ^ (k - 25) * 2 = (2 : ℚ) ^ (k - 25) * (2 : ℚ) ^ (1 : Int) := by norm_num
-      _ = (2 : ℚ) ^ (k - 24) := by
-        rw [← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
-        congr 1; omega
+    rw [q_zpow_mul_two]; congr 1; omega
   have hPow24 : (2 : ℚ) ^ (k - 24) * 2 = (2 : ℚ) ^ (k - 23) := by
-    calc
-      (2 : ℚ) ^ (k - 24) * 2 = (2 : ℚ) ^ (k - 24) * (2 : ℚ) ^ (1 : Int) := by norm_num
-      _ = (2 : ℚ) ^ (k - 23) := by
-        rw [← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
-        congr 1; omega
-  have hPowPos25 : (0 : ℚ) < (2 : ℚ) ^ (k - 25) := zpow_pos (by norm_num) _
+    rw [q_zpow_mul_two]; congr 1; omega
+  have hPowPos25 : (0 : ℚ) < (2 : ℚ) ^ (k - 25) := zpow_pos zero_lt_two _
   by_cases hExactZero : numerical32 dw = 0
   · have hSumBd : |numerical32 w + numerical32 dw| ≤ 8589934592 := by
       have hP : (2 : ℚ) ^ (k + 1) ≤ 8589934592 := by
-        have h := zpow_le_zpow_right₀ (by norm_num : (1 : ℚ) ≤ 2) (by omega : k + 1 ≤ 33)
-        norm_num at h
-        exact h
+        have h := zpow_le_zpow_right₀ one_le_two_rat (by omega : k + 1 ≤ 33)
+        have h33 : (2 : ℚ) ^ (33 : Int) = 8589934592 := by
+          rw [show (33 : Int) = ((33 : Nat) : Int) from rfl, zpow_natCast]
+          have hNat : ((2 ^ 33 : Nat) : ℚ) = ((8589934592 : Nat) : ℚ) := rfl
+          rwa [Nat.cast_pow, Nat.cast_ofNat] at hNat
+        exact h33 ▸ h
       rw [hExactZero, add_zero]
-      linarith
+      exact hWHi.le.trans hP
     have hRnd := binary32_rounded_add w dw hw hdw hSumBd
     rw [hExactZero, add_zero] at hRnd
     have hEq := rounded_unique hRnd.2 (binary32_rounded_exact w hw)
@@ -1395,45 +1440,59 @@ theorem binary32_add_absorbs_inward (w dw : Binary32) (hw : w.Finite) (hdw : dw.
     · have hOp := binary32_add_finite_strict_error w dw hw hdw k (by omega) hBelow
       have hMax : max (k - 24) (-149) = k - 24 := by omega
       rw [hMax] at hOp
-      have hHalf : (2 : ℚ) ^ (k - 24) / 2 = (2 : ℚ) ^ (k - 25) := by linarith [hPow25]
+      have hHalf : (2 : ℚ) ^ (k - 24) / 2 = (2 : ℚ) ^ (k - 25) := by
+        rw [q_zpow_div_two]; congr 1; omega
       have hDist : |numerical32 (w.add dw) - numerical32 w| < (2 : ℚ) ^ (k - 24) := by
         have h1 : numerical32 (w.add dw) - numerical32 w =
-            (numerical32 (w.add dw) - (numerical32 w + numerical32 dw)) + numerical32 dw := by ring
+            (numerical32 (w.add dw) - (numerical32 w + numerical32 dw)) + numerical32 dw := by
+          rw [sub_add_eq_sub_sub, sub_add_cancel]
         have h2 := abs_add_le (numerical32 (w.add dw) - (numerical32 w + numerical32 dw))
           (numerical32 dw)
         rw [← h1] at h2
-        linarith [hOp.2, hHalf, hDW, hPow25]
+        have hSum := add_lt_add_of_le_of_lt (hHalf ▸ hOp.2) hDW
+        rw [← mul_two, hPow25] at hSum
+        exact h2.trans_lt hSum
       have hKey : (w.add dw).key = w.key := by
         by_contra hNe
         have hGap := binary32_distinct_gap_inward w (w.add dw) hw hOp.1 k hkLo hWLo hNe
-        linarith
+        exact not_lt.mpr hGap hDist
       exact ⟨hOp.1, hKey, le_antisymm
         ((numerical32_order _ _ hOp.1 hw).mpr hKey.le)
         ((numerical32_order _ _ hw hOp.1).mpr hKey.symm.le)⟩
     · have hSumLt : |numerical32 w + numerical32 dw| < (2 : ℚ) ^ (k + 1) := by
         have hTri := abs_add_le (numerical32 w) (numerical32 dw)
-        linarith [hBin.2.2, hDW, hPow25, hPow24]
+        have h25lt23 : (2 : ℚ) ^ (k - 25) ≤ (2 : ℚ) ^ (k - 23) :=
+          zpow_le_zpow_right₀ one_le_two_rat (by omega)
+        have hAdd := add_lt_add_of_le_of_lt hBin.2.2 (hDW.trans_le h25lt23)
+        rw [sub_add_cancel] at hAdd
+        exact hTri.trans_lt hAdd
       have hOp := binary32_add_finite_strict_error w dw hw hdw (k + 1) (by omega) hSumLt
       have hMax : max (k + 1 - 24) (-149) = k - 23 := by omega
       rw [hMax] at hOp
-      have hHalf : (2 : ℚ) ^ (k - 23) / 2 = (2 : ℚ) ^ (k - 24) := by linarith [hPow24]
+      have hHalf : (2 : ℚ) ^ (k - 23) / 2 = (2 : ℚ) ^ (k - 24) := by
+        rw [q_zpow_div_two]; congr 1; omega
       have hDist : |numerical32 (w.add dw) - numerical32 w| < (2 : ℚ) ^ (k - 23) := by
         have h1 : numerical32 (w.add dw) - numerical32 w =
-            (numerical32 (w.add dw) - (numerical32 w + numerical32 dw)) + numerical32 dw := by ring
+            (numerical32 (w.add dw) - (numerical32 w + numerical32 dw)) + numerical32 dw := by
+          rw [sub_add_eq_sub_sub, sub_add_cancel]
         have h2 := abs_add_le (numerical32 (w.add dw) - (numerical32 w + numerical32 dw))
           (numerical32 dw)
         rw [← h1] at h2
-        linarith [hOp.2, hHalf, hDW, hPow25, hPow24]
+        have hDW24 : |numerical32 dw| < (2 : ℚ) ^ (k - 24) :=
+          hDW.trans (zpow_lt_zpow_right₀ one_lt_two (by omega))
+        have hSum := add_lt_add_of_le_of_lt (hHalf ▸ hOp.2) hDW24
+        rw [← mul_two, hPow24] at hSum
+        exact h2.trans_lt hSum
       have hKey : (w.add dw).key = w.key := by
         by_contra hNe
         by_cases hResGe : (2 : ℚ) ^ k ≤ |numerical32 (w.add dw)|
         · have hGap := binary32_distinct_gap_above w (w.add dw) hw hOp.1 k hkLo hWLo
             (Or.inr hResGe) hNe
-          linarith
+          exact not_lt.mpr hGap hDist
         · by_cases hWStrict : (2 : ℚ) ^ k < |numerical32 w|
           · have hGap := binary32_distinct_gap_above w (w.add dw) hw hOp.1 k hkLo hWLo
               (Or.inl hWStrict) hNe
-            linarith
+            exact not_lt.mpr hGap hDist
           · have hWEq : |numerical32 w| = (2 : ℚ) ^ k := le_antisymm (le_of_not_gt hWStrict) hWLo
             have hSumStrict : (2 : ℚ) ^ k < |numerical32 w + numerical32 dw| := by
               have hGe : (2 : ℚ) ^ k ≤ |numerical32 w + numerical32 dw| := le_of_not_gt hBelow
@@ -1441,45 +1500,49 @@ theorem binary32_add_absorbs_inward (w dw : Binary32) (hw : w.Finite) (hdw : dw.
               have hEq : |numerical32 w + numerical32 dw| = (2 : ℚ) ^ k :=
                 le_antisymm (le_of_not_gt hNotGt) hGe
               have hPow25Lt : (2 : ℚ) ^ (k - 25) < (2 : ℚ) ^ k :=
-                zpow_lt_zpow_right₀ (by norm_num) (by omega)
+                zpow_lt_zpow_right₀ one_lt_two (by omega)
               rcases le_or_gt 0 (numerical32 w) with hWNonneg | hWNeg
               · rw [abs_of_nonneg hWNonneg] at hWEq
                 have hPosSum : 0 < numerical32 w + numerical32 dw := by
                   have h1 := (abs_lt.mp hDW).1
-                  linarith
-                rw [abs_of_pos hPosSum] at hEq
-                exact hExactZero (by linarith)
+                  rw [hWEq]
+                  have hSub := sub_pos.mpr hPow25Lt
+                  rw [sub_eq_add_neg] at hSub
+                  exact hSub.trans (add_lt_add_of_le_of_lt le_rfl h1)
+                rw [abs_of_pos hPosSum, ← hWEq] at hEq
+                exact hExactZero (add_left_cancel (hEq.trans (add_zero _).symm))
               · rw [abs_of_neg hWNeg] at hWEq
                 have hNegSum : numerical32 w + numerical32 dw < 0 := by
                   have h1 := (abs_lt.mp hDW).2
-                  linarith
-                rw [abs_of_neg hNegSum] at hEq
-                exact hExactZero (by linarith)
+                  have hwEq' : numerical32 w = -((2 : ℚ) ^ k) := neg_eq_iff_eq_neg.mp hWEq
+                  rw [hwEq']
+                  exact neg_add_lt_iff_lt_add.mpr (by rw [add_zero]; exact h1.trans hPow25Lt)
+                rw [abs_of_neg hNegSum, ← hWEq, neg_inj] at hEq
+                exact hExactZero (add_left_cancel (hEq.trans (add_zero _).symm))
             have hResBelow : |numerical32 (w.add dw)| ≤ (2 : ℚ) ^ k - (2 : ℚ) ^ (k - 24) := by
               have hResLt : |numerical32 (w.add dw)| < (2 : ℚ) ^ k := lt_of_not_ge hResGe
               by_cases hHalfGe : (2 : ℚ) ^ (k - 1) ≤ |numerical32 (w.add dw)|
               · have hB := binary32_binade_bounds (w.add dw) hOp.1 (k - 1) (by omega) hHalfGe
-                  (by simpa [sub_add_cancel] using hResLt)
-                simpa [sub_add_cancel, show k - 1 - 23 = k - 24 by omega] using hB.2.2
+                  (by rwa [sub_add_cancel])
+                have hB2 := hB.2.2
+                rw [sub_add_cancel, show k - 1 - 23 = k - 24 by omega] at hB2
+                exact hB2
               · have hPowLt : (2 : ℚ) ^ (k - 1) ≤ (2 : ℚ) ^ k - (2 : ℚ) ^ (k - 24) := by
-                  have hP1 : (2 : ℚ) ^ (k - 1) * 2 = (2 : ℚ) ^ k := by
-                    calc
-                      (2 : ℚ) ^ (k - 1) * 2 = (2 : ℚ) ^ (k - 1) * (2 : ℚ) ^ (1 : Int) := by norm_num
-                      _ = (2 : ℚ) ^ k := by
-                        rw [← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
-                        congr 1; omega
-                  have hP2 : (2 : ℚ) ^ (k - 24) < (2 : ℚ) ^ (k - 1) :=
-                    zpow_lt_zpow_right₀ (by norm_num) (by omega)
-                  linarith
-                linarith [lt_of_not_ge hHalfGe]
+                  have hP1 : (2 : ℚ) ^ (k - 1) + (2 : ℚ) ^ (k - 1) = (2 : ℚ) ^ k := by
+                    rw [← mul_two, q_zpow_mul_two, sub_add_cancel]
+                  have hP2 : (2 : ℚ) ^ (k - 24) ≤ (2 : ℚ) ^ (k - 1) :=
+                    zpow_le_zpow_right₀ one_le_two_rat (by omega)
+                  exact le_sub_iff_add_le.mpr ((add_le_add le_rfl hP2).trans_eq hP1)
+                exact (lt_of_not_ge hHalfGe).le.trans hPowLt
             have hRevTri := abs_sub_abs_le_abs_sub (numerical32 w + numerical32 dw)
               (numerical32 (w.add dw))
             rw [abs_sub_comm] at hRevTri
             have hGtErr : (2 : ℚ) ^ (k - 24) <
                 |numerical32 (w.add dw) - (numerical32 w + numerical32 dw)| := by
-              have := le_abs_self (|numerical32 w + numerical32 dw| - |numerical32 (w.add dw)|)
-              linarith
-            linarith [hOp.2, hHalf]
+              have hA := sub_le_sub_left hResBelow ((2 : ℚ) ^ k)
+              rw [sub_sub_cancel] at hA
+              exact (hA.trans_lt (sub_lt_sub_right hSumStrict _)).trans_le hRevTri
+            exact not_lt.mpr (hHalf ▸ hOp.2) hGtErr
       exact ⟨hOp.1, hKey, le_antisymm
         ((numerical32_order _ _ hOp.1 hw).mpr hKey.le)
         ((numerical32_order _ _ hw hOp.1).mpr hKey.symm.le)⟩
@@ -1491,31 +1554,34 @@ theorem binary32_add_absorbs_interior (w dw : Binary32) (hw : w.Finite) (hdw : d
     (w.add dw).Finite ∧ (w.add dw).key = w.key ∧ numerical32 (w.add dw) = numerical32 w := by
   have hBin := binary32_binade_bounds w hw k (by omega) hWLo.le hWHi
   have hPow24 : (2 : ℚ) ^ (k - 24) * 2 = (2 : ℚ) ^ (k - 23) := by
-    calc
-      (2 : ℚ) ^ (k - 24) * 2 = (2 : ℚ) ^ (k - 24) * (2 : ℚ) ^ (1 : Int) := by norm_num
-      _ = (2 : ℚ) ^ (k - 23) := by
-        rw [← zpow_add₀ (by norm_num : (2 : ℚ) ≠ 0)]
-        congr 1; omega
-  have hPowPos24 : (0 : ℚ) < (2 : ℚ) ^ (k - 24) := zpow_pos (by norm_num) _
+    rw [q_zpow_mul_two]; congr 1; omega
   have hSumLt : |numerical32 w + numerical32 dw| < (2 : ℚ) ^ (k + 1) := by
     have hTri := abs_add_le (numerical32 w) (numerical32 dw)
-    linarith [hBin.2.2, hDW, hPow24]
+    have h24le23 : (2 : ℚ) ^ (k - 24) ≤ (2 : ℚ) ^ (k - 23) :=
+      zpow_le_zpow_right₀ one_le_two_rat (by omega)
+    have hAdd := add_lt_add_of_le_of_lt hBin.2.2 (hDW.trans_le h24le23)
+    rw [sub_add_cancel] at hAdd
+    exact hTri.trans_lt hAdd
   have hOp := binary32_add_finite_strict_error w dw hw hdw (k + 1) (by omega) hSumLt
   have hMax : max (k + 1 - 24) (-149) = k - 23 := by omega
   rw [hMax] at hOp
-  have hHalf : (2 : ℚ) ^ (k - 23) / 2 = (2 : ℚ) ^ (k - 24) := by linarith [hPow24]
+  have hHalf : (2 : ℚ) ^ (k - 23) / 2 = (2 : ℚ) ^ (k - 24) := by
+    rw [q_zpow_div_two]; congr 1; omega
   have hDist : |numerical32 (w.add dw) - numerical32 w| < (2 : ℚ) ^ (k - 23) := by
     have h1 : numerical32 (w.add dw) - numerical32 w =
-        (numerical32 (w.add dw) - (numerical32 w + numerical32 dw)) + numerical32 dw := by ring
+        (numerical32 (w.add dw) - (numerical32 w + numerical32 dw)) + numerical32 dw := by
+      rw [sub_add_eq_sub_sub, sub_add_cancel]
     have h2 := abs_add_le (numerical32 (w.add dw) - (numerical32 w + numerical32 dw))
       (numerical32 dw)
     rw [← h1] at h2
-    linarith [hOp.2, hHalf, hDW, hPow24]
+    have hSum := add_lt_add_of_le_of_lt (hHalf ▸ hOp.2) hDW
+    rw [← mul_two, hPow24] at hSum
+    exact h2.trans_lt hSum
   have hKey : (w.add dw).key = w.key := by
     by_contra hNe
     have hGap := binary32_distinct_gap_above w (w.add dw) hw hOp.1 k hkLo hWLo.le
       (Or.inl hWLo) hNe
-    linarith
+    exact not_lt.mpr hGap hDist
   exact ⟨hOp.1, hKey, le_antisymm
     ((numerical32_order _ _ hOp.1 hw).mpr hKey.le)
     ((numerical32_order _ _ hw hOp.1).mpr hKey.symm.le)⟩
@@ -1554,13 +1620,18 @@ theorem etaMin_value (config : Config) :
     numerical32 config.etaMin = 14411519 * (2 : ℚ) ^ (-57 : Int) := by
   unfold Config.etaMin
   change (1 : ℚ) * 14411519 * (2 : ℚ) ^ (-57 : Int) = _
-  ring
+  rw [one_mul]
 
 theorem etaMin_below_absorption_threshold (config : Config) :
     18 * numerical32 config.etaMin < (2 : ℚ) ^ (-29 : Int) ∧
     37 * numerical32 config.etaMin < (2 : ℚ) ^ (-28 : Int) := by
   rw [etaMin_value]
-  norm_num
+  have hPos : (0 : ℚ) < (2 : ℚ) ^ (-57 : Int) := zpow_pos zero_lt_two _
+  constructor
+  · rw [q_zpow_shift (-29) (-57) 28 rfl, ← mul_assoc]
+    exact mul_lt_mul_of_pos_right (q_nat_mul_lt 18 14411519 (2 ^ 28) rfl) hPos
+  · rw [q_zpow_shift (-28) (-57) 29 rfl, ← mul_assoc]
+    exact mul_lt_mul_of_pos_right (q_nat_mul_lt 37 14411519 (2 ^ 29) rfl) hPos
 
 theorem cold_start_overshoot_cliff_binary32 (criterion : Acorn.Features.Criterion) :
     let cfg := criterion.config .control
@@ -1574,17 +1645,27 @@ theorem cold_start_overshoot_cliff_binary32 (criterion : Acorn.Features.Criterio
   dsimp only
   have hEtaVal : numerical32 (criterion.config .control).eta =
       13421773 * (2 : ℚ) ^ (-27 : Int) := by
-    cases criterion <;> (change (1 : ℚ) * 13421773 * (2 : ℚ) ^ (-27 : Int) = _; ring)
+    cases criterion <;> (change (1 : ℚ) * 13421773 * (2 : ℚ) ^ (-27 : Int) = _; rw [one_mul])
   have hEtaFin : (criterion.config .control).eta.Finite := by cases criterion <;> decide
+  have hP38 : (0 : ℚ) < (2 : ℚ) ^ (-38 : Int) := zpow_pos zero_lt_two _
+  have hEta38 : numerical32 (criterion.config .control).eta =
+      ((13421773 * 2 ^ 11 : Nat) : ℚ) * (2 : ℚ) ^ (-38 : Int) := by
+    rw [hEtaVal, q_zpow_shift (-27) (-38) 11 rfl, ← mul_assoc]
+    congr 1
+    exact (Nat.cast_mul 13421773 (2 ^ 11)).symm
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · rw [step_value, hEtaVal]; norm_num
-  · rw [step_value, hEtaVal]; norm_num
-  · rw [step_value, hEtaVal]; norm_num
+  · rw [step_value, hEta38, ← mul_assoc]
+    exact mul_lt_mul_of_pos_right (q_nat_mul_lt 1999 13743900 (13421773 * 2 ^ 11) rfl) hP38
+  · rw [step_value, hEta38, ← mul_assoc]
+    exact mul_lt_mul_of_pos_right (q_nat_lt_mul (13421773 * 2 ^ 11) 2000 13743900 rfl) hP38
+  · rw [step_value, hEta38, ← mul_assoc, ← sub_mul]
+    congr 1
+    exact q_nat_mul_sub_eq 2000 13743900 (13421773 * 2 ^ 11) 8896 (by decide) rfl
   · intro k hk
     have hRate := repeatSum_rate criterion k hk
     change (criterion.config .control).eta.less (repeatSum stepWord k) = false
     rw [numerical32_less _ _ hEtaFin hRate.1.1, decide_eq_false_iff_not]
-    linarith [hRate.2]
+    exact not_lt.mpr hRate.2
   · intro k hkLo hkHi
     have hXs : ∀ x ∈ List.replicate k stepWord, x.Finite ∧ 0 ≤ numerical32 x := by
       intro x hx
@@ -1594,41 +1675,77 @@ theorem cold_start_overshoot_cliff_binary32 (criterion : Acorn.Features.Criterio
         (k : ℚ) * numerical32 stepWord := by
       rw [List.map_replicate, List.sum_replicate, nsmul_eq_mul]
     by_cases hMid : k ≤ 2499
-    · have hBound := sumFrom_nonneg_bound (List.replicate k stepWord) hXs
+    · have hKLe : (k : ℚ) ≤ 2499 := Nat.cast_le.mpr hMid
+      have hMax27 : max ((-3 : Int) - 24) (-149) = -27 := rfl
+      have hBound := sumFrom_nonneg_bound (List.replicate k stepWord) hXs
         (2499 * numerical32 stepWord) (-3) (by omega)
+        (by rw [hMapSum]; exact mul_le_mul_of_nonneg_right hKLe step_nonneg)
         (by
-          rw [hMapSum]
-          exact mul_le_mul_of_nonneg_right (by exact_mod_cast hMid) step_nonneg)
-        (by
-          rw [List.length_replicate, step_value]
-          have hKLe : (k : ℚ) ≤ 2499 := by exact_mod_cast hMid
-          norm_num
-          linarith)
+          rw [List.length_replicate, step_value, hMax27, q_zpow_div_two,
+            q_zpow_shift (-27 - 1) (-38) 10 rfl, q_zpow_shift (-3) (-38) 35 rfl]
+          have h1 : (k : ℚ) * (((2 ^ 10 : Nat) : ℚ) * (2 : ℚ) ^ (-38 : Int)) ≤
+              2499 * (((2 ^ 10 : Nat) : ℚ) * (2 : ℚ) ^ (-38 : Int)) :=
+            mul_le_mul_of_nonneg_right hKLe (mul_nonneg (Nat.cast_nonneg _) hP38.le)
+          refine (add_le_add le_rfl h1).trans_lt ?_
+          rw [← mul_assoc, ← mul_assoc, ← add_mul]
+          exact mul_lt_mul_of_pos_right
+            (q_nat_mul_add_mul_lt 2499 13743900 2499 (2 ^ 10) (2 ^ 35) rfl) hP38)
       rw [numerical32_less _ _ hEtaFin hBound.1, decide_eq_true_eq]
       have hLow := (abs_le.mp hBound.2.2).1
-      rw [hMapSum, List.length_replicate, step_value] at hLow
-      have hKGe : (2001 : ℚ) ≤ k := by exact_mod_cast hkLo
-      rw [hEtaVal]
-      norm_num at hLow ⊢
-      linarith
-    · have hKGe : (2500 : ℚ) ≤ k := by exact_mod_cast (show 2500 ≤ k by omega)
-      have hKLe : (k : ℚ) ≤ 16384 := by
-        simpa [FeatureConstants.defaultWeightSpace] using
-          (show (k : ℚ) ≤ FeatureConstants.defaultWeightSpace by exact_mod_cast hkHi)
+      rw [hMapSum, List.length_replicate, step_value, hMax27, q_zpow_div_two,
+        q_zpow_shift (-27 - 1) (-38) 10 rfl] at hLow
+      have hKGe : (2001 : ℚ) ≤ k := Nat.cast_le.mpr hkLo
+      have hDiffPos : (0 : ℚ) ≤ (13743900 - ((2 ^ 10 : Nat) : ℚ)) * (2 : ℚ) ^ (-38 : Int) :=
+        mul_nonneg (sub_nonneg.mpr (Nat.cast_le.mpr (by decide : 2 ^ 10 ≤ 13743900))) hP38.le
+      have hSub : ((k : ℚ) * ((13743900 - ((2 ^ 10 : Nat) : ℚ)) * (2 : ℚ) ^ (-38 : Int))) ≤
+          numerical32 (Binary32.sumFrom .zero (List.replicate k stepWord)) := by
+        have hEq : (k : ℚ) * (13743900 * (2 : ℚ) ^ (-38 : Int)) -
+            (k : ℚ) * (((2 ^ 10 : Nat) : ℚ) * (2 : ℚ) ^ (-38 : Int)) =
+            (k : ℚ) * ((13743900 - ((2 ^ 10 : Nat) : ℚ)) * (2 : ℚ) ^ (-38 : Int)) := by
+          rw [← mul_sub, ← sub_mul]
+        exact hEq ▸ sub_le_iff_le_add'.mpr (by
+          rw [add_comm]; exact neg_le_sub_iff_le_add.mp hLow)
+      have hGt : numerical32 (criterion.config .control).eta <
+          2001 * ((13743900 - ((2 ^ 10 : Nat) : ℚ)) * (2 : ℚ) ^ (-38 : Int)) := by
+        rw [hEta38, ← mul_assoc]
+        exact mul_lt_mul_of_pos_right
+          (q_nat_lt_mul_sub (13421773 * 2 ^ 11) 2001 13743900 (2 ^ 10) (by decide) rfl) hP38
+      exact hGt.trans_le ((mul_le_mul_of_nonneg_right hKGe hDiffPos).trans hSub)
+    · have hKGe : (2500 : ℚ) ≤ k := Nat.cast_le.mpr (by omega : 2500 ≤ k)
+      have hKLe : (k : ℚ) ≤ 16384 := Nat.cast_le.mpr hkHi
+      have hMax24 : max ((0 : Int) - 24) (-149) = -24 := rfl
       have hBound := sumFrom_nonneg_bound (List.replicate k stepWord) hXs
         (16384 * numerical32 stepWord) 0 (by omega)
+        (by rw [hMapSum]; exact mul_le_mul_of_nonneg_right hKLe step_nonneg)
         (by
-          rw [hMapSum]
-          exact mul_le_mul_of_nonneg_right hKLe step_nonneg)
-        (by
-          rw [List.length_replicate, step_value]
-          norm_num
-          linarith)
+          rw [List.length_replicate, step_value, hMax24, q_zpow_div_two,
+            q_zpow_shift (-24 - 1) (-38) 13 rfl, q_zpow_shift 0 (-38) 38 rfl]
+          have h1 : (k : ℚ) * (((2 ^ 13 : Nat) : ℚ) * (2 : ℚ) ^ (-38 : Int)) ≤
+              16384 * (((2 ^ 13 : Nat) : ℚ) * (2 : ℚ) ^ (-38 : Int)) :=
+            mul_le_mul_of_nonneg_right hKLe (mul_nonneg (Nat.cast_nonneg _) hP38.le)
+          refine (add_le_add le_rfl h1).trans_lt ?_
+          rw [← mul_assoc, ← mul_assoc, ← add_mul]
+          exact mul_lt_mul_of_pos_right
+            (q_nat_mul_add_mul_lt 16384 13743900 16384 (2 ^ 13) (2 ^ 38) rfl) hP38)
       rw [numerical32_less _ _ hEtaFin hBound.1, decide_eq_true_eq]
       have hLow := (abs_le.mp hBound.2.2).1
-      rw [hMapSum, List.length_replicate, step_value] at hLow
-      rw [hEtaVal]
-      norm_num at hLow ⊢
-      linarith
+      rw [hMapSum, List.length_replicate, step_value, hMax24, q_zpow_div_two,
+        q_zpow_shift (-24 - 1) (-38) 13 rfl] at hLow
+      have hDiffPos : (0 : ℚ) ≤ (13743900 - ((2 ^ 13 : Nat) : ℚ)) * (2 : ℚ) ^ (-38 : Int) :=
+        mul_nonneg (sub_nonneg.mpr (Nat.cast_le.mpr (by decide : 2 ^ 13 ≤ 13743900))) hP38.le
+      have hSub : ((k : ℚ) * ((13743900 - ((2 ^ 13 : Nat) : ℚ)) * (2 : ℚ) ^ (-38 : Int))) ≤
+          numerical32 (Binary32.sumFrom .zero (List.replicate k stepWord)) := by
+        have hEq : (k : ℚ) * (13743900 * (2 : ℚ) ^ (-38 : Int)) -
+            (k : ℚ) * (((2 ^ 13 : Nat) : ℚ) * (2 : ℚ) ^ (-38 : Int)) =
+            (k : ℚ) * ((13743900 - ((2 ^ 13 : Nat) : ℚ)) * (2 : ℚ) ^ (-38 : Int)) := by
+          rw [← mul_sub, ← sub_mul]
+        exact hEq ▸ sub_le_iff_le_add'.mpr (by
+          rw [add_comm]; exact neg_le_sub_iff_le_add.mp hLow)
+      have hGt : numerical32 (criterion.config .control).eta <
+          2500 * ((13743900 - ((2 ^ 13 : Nat) : ℚ)) * (2 : ℚ) ^ (-38 : Int)) := by
+        rw [hEta38, ← mul_assoc]
+        exact mul_lt_mul_of_pos_right
+          (q_nat_lt_mul_sub (13421773 * 2 ^ 11) 2500 13743900 (2 ^ 13) (by decide) rfl) hP38
+      exact hGt.trans_le ((mul_le_mul_of_nonneg_right hKGe hDiffPos).trans hSub)
 
 end AcornVerif.CurrentMetaGradient
