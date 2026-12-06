@@ -7,8 +7,6 @@ public import Mathlib.Analysis.Complex.ExponentialBounds
 public import Mathlib.MeasureTheory.Integral.Bochner.Set
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 public import Mathlib.NumberTheory.Harmonic.Bounds
-public import Mathlib.Tactic.NormNum
-public import Mathlib.Tactic.Ring
 
 @[expose] public section
 

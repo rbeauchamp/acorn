@@ -1,7 +1,6 @@
 module
 
 public import AcornVerif.CurrentLearner
-public import AcornVerif.CurrentRetirementRounding
 public import AcornPrimitives.FeatureLifecycle
 public import AcornPrimitives.Sarsa
 

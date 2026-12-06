@@ -1,5 +1,6 @@
 module
 
+public import AcornPrimitives.Lifetime
 public import AcornVerif.CurrentLifetimeArithmetic
 
 @[expose] public section

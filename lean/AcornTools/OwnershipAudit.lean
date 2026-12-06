@@ -1,6 +1,5 @@
 module
 
-public import Lean
 public import AcornTools.ModuleInventory
 public import AcornTools.Ownership
 import AcornTools.OwnershipSource

@@ -7,6 +7,7 @@ import AcornTools.ModuleInventory
 public import AcornTools.Ownership
 import AcornTools.OwnershipSource
 import AcornTools.TrackedFiles
+import AcornTools.UnusedImports
 
 public section
 
@@ -143,7 +144,8 @@ def verify : IO Unit := do
     run ".lake/build/bin/lean-boundary-audit" #["compiled"] (whole := true),
     run ".lake/build/bin/native-audit" (whole := true),
     run ".lake/build/bin/ownership-audit" #["complete"] (whole := true),
-    run ".lake/build/bin/acorn-gates" #["collision-check"] (whole := true)]
+    run ".lake/build/bin/acorn-gates" #["collision-check"] (whole := true),
+    run ".lake/build/bin/acorn-gates" #["unused-imports"] (whole := true)]
   IO.println "All required Lean checks passed, including proof, execution and corpus admission."
 
 def verifyHostApps : IO Unit := do
@@ -152,7 +154,8 @@ def verifyHostApps : IO Unit := do
     run ".lake/build/bin/lean-boundary-audit" #["compiled-host-apps"] (whole := true),
     run ".lake/build/bin/native-audit" #["host-apps"] (whole := true),
     run ".lake/build/bin/ownership-audit" #["host-apps"] (whole := true),
-    run ".lake/build/bin/acorn-gates" #["collision-check", "--host-apps"] (whole := true)]
+    run ".lake/build/bin/acorn-gates" #["collision-check", "--host-apps"] (whole := true),
+    run ".lake/build/bin/acorn-gates" #["unused-imports", "--host-apps"] (whole := true)]
   run ".lake/build/bin/viewer-audit" (whole := true)
   run ".lake/build/bin/intent-check" #["--all-executables"] (whole := true)
   runRegulaHostApps
@@ -187,6 +190,7 @@ def main (args : List String) : IO UInt32 := do
         "core modules outside AcornVerif except axiom pins and entries built")
     | ["host-apps"] => AcornGate.verifyHostApps
     | "collision-check" :: rest => AcornCollisionAudit.run rest
+    | "unused-imports" :: rest => AcornUnusedImports.run rest
     | "artifact-cache" :: rest => AcornArtifactCache.run rest
     | ["diagnostics"] =>
       AcornGate.lake #["build", "acorn-core"]
@@ -194,7 +198,7 @@ def main (args : List String) : IO UInt32 := do
       IO.println "Optional mutation diagnostics passed; this is not ordinary merge verification."
     | _ =>
       throw (IO.userError
-        "usage: acorn-gates [build-executing | host-apps | collision-check | artifact-cache | diagnostics]")
+        "usage: acorn-gates [build-executing | host-apps | collision-check | unused-imports | artifact-cache | diagnostics]")
     return 0
   catch error =>
     IO.eprintln s!"acorn-gates: {error}"

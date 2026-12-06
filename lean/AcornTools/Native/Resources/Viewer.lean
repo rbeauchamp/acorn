@@ -1,6 +1,5 @@
 module
 
-public import Lean.Data.Name
 
 namespace AcornNativeResourceAudit.Viewer
 open Lean

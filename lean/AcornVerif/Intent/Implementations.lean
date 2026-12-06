@@ -3,7 +3,6 @@ module
 public import AcornVerif.Intent.Decisions
 public import AcornVerif.Intent.DayCycleWorld
 public import AcornVerif.V2.AgentV2Frame2Bridge
-import Mathlib.Tactic.NormNum
 
 @[expose] public section
 

@@ -1,13 +1,12 @@
 module
 
 public import AcornContracts.Composition
-public import AcornContracts.Poly
 public import Mathlib.Data.Nat.Notation
 
 @[expose] public section
 
 namespace AcornVerif.CompositionLaws
-open Acorn Acorn.Composition Acorn.Poly Acorn.Checkpoint
+open Acorn Acorn.Composition Acorn.Checkpoint
 
 theorem AGContract.weaken_strengthen {S I O : Type}
     {first second : AGContract S I O} {step : S → I → O × S}

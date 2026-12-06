@@ -3,6 +3,7 @@ module
 public import AcornPrimitives.DiagonalRtu
 public import AcornVerif.PortableActivationError
 public import Mathlib.Analysis.Complex.ExponentialBounds
+import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv
 public import Mathlib.Analysis.Real.Pi.Bounds
 

@@ -1,7 +1,6 @@
 module
 
 public import AcornVerif.CurrentIntervals
-public import AcornPrimitives.Lifetime
 import Mathlib.Algebra.Order.Ring.Abs
 
 @[expose] public section
