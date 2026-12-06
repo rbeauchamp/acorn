@@ -27,6 +27,20 @@ theorem traceZeroWeights_abs_zero {tr : LinearTrace 16} (hz : TraceZeroWeights t
     |numerical32 (tr.weights.get i).value| ≤ 0 := by
   rw [hz i, abs_zero]
 
+theorem fin2_cases_t1 {a0 a1 t1 : Fin 2} {s : ℚ} (hNe : a1 ≠ a0)
+    (hS : (a0 = t1 ∧ s = 1) ∨ (a0 ≠ t1 ∧ s = -1)) :
+    (a0 = t1 ∧ a1 = otherFin2 t1 ∧ s = 1) ∨
+    (a0 = otherFin2 t1 ∧ a1 = t1 ∧ s = -1) := by
+  rcases hS with ⟨rfl, rfl⟩ | ⟨hNt, rfl⟩
+  · rcases fin2_eq_or_eq_other a0 a1 with rfl | rfl
+    · exact False.elim (hNe rfl)
+    · exact Or.inl ⟨rfl, rfl, rfl⟩
+  · rcases fin2_eq_or_eq_other t1 a0 with rfl | rfl
+    · exact False.elim (hNt rfl)
+    · rcases fin2_eq_or_eq_other t1 a1 with rfl | rfl
+      · exact Or.inr ⟨rfl, rfl, rfl⟩
+      · exact False.elim (hNe rfl)
+
 theorem v2OptionNextPolicies_get (mask : ActionMask probeCfg.maxActions) (z : LatentVec 16)
     (o : Fin 4) :
     (v2OptionNextPolicies probeCfg mask z).get o = v2OptionPolicy probeCfg mask o z := by

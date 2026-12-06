@@ -21,20 +21,6 @@ open AcornVerif.V2.AgentV2PerceivingFrame2PlanBackup
 open AcornVerif.V2.AgentV2PerceivingFrame2PlanPrefix
 open AcornVerif.V2.AgentV2PerceivingFrame2PlanPrefix2
 
-theorem fin2_cases_t1 {a0 a1 t1 : Fin 2} {s : ℚ} (hNe : a1 ≠ a0)
-    (hS : (a0 = t1 ∧ s = 1) ∨ (a0 ≠ t1 ∧ s = -1)) :
-    (a0 = t1 ∧ a1 = otherFin2 t1 ∧ s = 1) ∨
-    (a0 = otherFin2 t1 ∧ a1 = t1 ∧ s = -1) := by
-  rcases hS with ⟨rfl, rfl⟩ | ⟨hNt, rfl⟩
-  · rcases fin2_eq_or_eq_other a0 a1 with rfl | rfl
-    · exact False.elim (hNe rfl)
-    · exact Or.inl ⟨rfl, rfl, rfl⟩
-  · rcases fin2_eq_or_eq_other t1 a0 with rfl | rfl
-    · exact False.elim (hNt rfl)
-    · rcases fin2_eq_or_eq_other t1 a1 with rfl | rfl
-      · exact Or.inr ⟨rfl, rfl, rfl⟩
-      · exact False.elim (hNe rfl)
-
 theorem plan_list_sum16_abs_le (f : Fin 16 → ℚ) (B : ℚ) (hf : ∀ i : Fin 16, |f i| ≤ B) :
     |((List.finRange 16).map f).sum| ≤ 16 * B := by
   have hL : ∀ xs : List (Fin 16), |(xs.map f).sum| ≤ (xs.length : ℚ) * B := by

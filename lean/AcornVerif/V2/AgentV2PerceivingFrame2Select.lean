@@ -550,4 +550,123 @@ theorem defaultProbeSeedDist_v2_expect26_le :
       (fun s => if seedExploresAt2Or6 v2SeedToRng s then (1 : ℚ) else 0) ≤ 1 / 4 :=
   defaultProbeSeedDist_pred_expect_le (seedExploresAt2Or6 v2SeedToRng) (by decide)
 
+private theorem step_uniform_projection_exists_of {maxTokens maxScalars signalCount : Nat}
+    (state : State probeCfg) (obs : StructuredObs maxTokens maxScalars)
+    (reward : Binary32) (mask : ActionMask probeCfg.maxActions)
+    (signals : Vector Binary32 signalCount)
+    (fwd : ForwardOutput probeCfg)
+    (hFwd : fwd = (encodeAndForwardCosted probeCfg state obs).val)
+    (hookVals : Option (Vector Binary32 probeCfg.maxActions.word.toNat))
+    (hHook : hookVals = (defaultActionBonusCosted probeCfg state.planner fwd.zLatent mask).val)
+    (sarsaVals : Vector Binary32 probeCfg.maxActions.word.toNat)
+    (hSarsa : sarsaVals = (state.control.predictAllCosted fwd.controlFeats).val)
+    (planVals : Vector Binary32 probeCfg.maxActions.word.toNat)
+    (hPlan : planVals = (plannerActionValuesCosted probeCfg state.planner fwd.zLatent).val)
+    (blendedVals : Vector Binary32 probeCfg.maxActions.word.toNat)
+    (hBlend : blendedVals = (blendActionValuesCosted sarsaVals planVals hookVals).val)
+    (sel : ActionSelection probeCfg.maxActions × Rng.Xoshiro256)
+    (hSel : sel = selectMaskedAction blendedVals mask state.control.epsilon
+      probeCfg.sarsaCfg.targetEpsilon state.controlRng.val)
+    (tgt : UnitProb)
+    (hTgt : tgt = (sarsaTargetProbRawCosted sarsaVals mask
+      probeCfg.sarsaCfg.targetEpsilon sel.1.action).val) :
+    ∃ (fwd' : ForwardOutput probeCfg)
+      (hook' : Option (Vector Binary32 probeCfg.maxActions.word.toNat))
+      (sarsa' plan' blend' : Vector Binary32 probeCfg.maxActions.word.toNat)
+      (sel' : ActionSelection probeCfg.maxActions × Rng.Xoshiro256)
+      (tgt' : UnitProb)
+      (inp' : ControlStepInput probeCfg.controlDim probeCfg.maxActions),
+      fwd' = (encodeAndForwardCosted probeCfg state obs).val ∧
+      hook' = (defaultActionBonusCosted probeCfg state.planner fwd'.zLatent mask).val ∧
+      sarsa' = (state.control.predictAllCosted fwd'.controlFeats).val ∧
+      plan' = (plannerActionValuesCosted probeCfg state.planner fwd'.zLatent).val ∧
+      blend' = (blendActionValuesCosted sarsa' plan' hook').val ∧
+      sel' = selectMaskedAction blend' mask state.control.epsilon
+        probeCfg.sarsaCfg.targetEpsilon state.controlRng.val ∧
+      tgt' = (sarsaTargetProbRawCosted sarsa' mask probeCfg.sarsaCfg.targetEpsilon
+        sel'.1.action).val ∧
+      inp'.features = fwd'.controlFeats ∧
+      inp'.reward = reward ∧
+      (step probeCfg state obs reward mask signals).1 = sel'.1.action ∧
+      (step probeCfg state obs reward mask signals).2.1.control = (state.control.step inp').1 ∧
+      (step probeCfg state obs reward mask signals).2.1.controlRng.val = sel'.2 ∧
+      (step probeCfg state obs reward mask signals).2.1.prevStep =
+        some ⟨fwd'.rtuFeatsFinite, fwd'.zLatent, sel'.1.action, sel'.1.behaviorProb, tgt',
+          v2OptionTargetProbs probeCfg mask sel'.1.action⟩ ∧
+      (state.prevStep = none → (step probeCfg state obs reward mask signals).2.1.trunk =
+        state.trunk) := by
+  have hP := step_uniform_projection_of probeCfg state obs reward mask signals
+    fwd hFwd.symm hookVals hHook.symm sarsaVals hSarsa.symm planVals hPlan.symm
+    blendedVals hBlend.symm sel hSel.symm tgt hTgt.symm
+  exact ⟨fwd, hookVals, sarsaVals, planVals, blendedVals, sel, tgt,
+    { features := fwd.controlFeats, mask := mask, action := sel.1.action, reward := reward,
+      gamma := probeCfg.sarsaCfg.td.gamma.value, targetProb := tgt.value,
+      behaviorProb := sel.1.behaviorProb.value },
+    hFwd, hHook, hSarsa, hPlan, hBlend, hSel, hTgt, rfl, rfl,
+    hP.2.2.1, hP.2.2.2.1, hP.2.2.2.2.1, hP.2.2.2.2.2.1, hP.2.2.2.2.2.2.2⟩
+
+theorem step_uniform_projection_exists {maxTokens maxScalars signalCount : Nat}
+    (state : State probeCfg) (obs : StructuredObs maxTokens maxScalars)
+    (reward : Binary32) (mask : ActionMask probeCfg.maxActions)
+    (signals : Vector Binary32 signalCount) :
+    ∃ (fwd : ForwardOutput probeCfg)
+      (hook : Option (Vector Binary32 probeCfg.maxActions.word.toNat))
+      (sarsa plan blend : Vector Binary32 probeCfg.maxActions.word.toNat)
+      (sel : ActionSelection probeCfg.maxActions × Rng.Xoshiro256)
+      (tgt : UnitProb)
+      (inp : ControlStepInput probeCfg.controlDim probeCfg.maxActions),
+      fwd = (encodeAndForwardCosted probeCfg state obs).val ∧
+      hook = (defaultActionBonusCosted probeCfg state.planner fwd.zLatent mask).val ∧
+      sarsa = (state.control.predictAllCosted fwd.controlFeats).val ∧
+      plan = (plannerActionValuesCosted probeCfg state.planner fwd.zLatent).val ∧
+      blend = (blendActionValuesCosted sarsa plan hook).val ∧
+      sel = selectMaskedAction blend mask state.control.epsilon
+        probeCfg.sarsaCfg.targetEpsilon state.controlRng.val ∧
+      tgt = (sarsaTargetProbRawCosted sarsa mask probeCfg.sarsaCfg.targetEpsilon
+        sel.1.action).val ∧
+      inp.features = fwd.controlFeats ∧
+      inp.reward = reward ∧
+      (step probeCfg state obs reward mask signals).1 = sel.1.action ∧
+      (step probeCfg state obs reward mask signals).2.1.control = (state.control.step inp).1 ∧
+      (step probeCfg state obs reward mask signals).2.1.controlRng.val = sel.2 ∧
+      (step probeCfg state obs reward mask signals).2.1.prevStep =
+        some ⟨fwd.rtuFeatsFinite, fwd.zLatent, sel.1.action, sel.1.behaviorProb, tgt,
+          v2OptionTargetProbs probeCfg mask sel.1.action⟩ ∧
+      (state.prevStep = none → (step probeCfg state obs reward mask signals).2.1.trunk =
+        state.trunk) :=
+  step_uniform_projection_exists_of state obs reward mask signals
+    _ rfl _ rfl _ rfl _ rfl _ rfl _ rfl _ rfl
+
+theorem step_some_transitions_exists {maxTokens maxScalars signalCount : Nat}
+    (state : State probeCfg) (prev : PrevStep probeCfg) (hSome : state.prevStep = some prev)
+    (obs : StructuredObs maxTokens maxScalars) (reward : Binary32)
+    (mask : ActionMask probeCfg.maxActions) (signals : Vector Binary32 signalCount) :
+    ∃ (tdErr : Binary32) (trEv : TrackEvent probeCfg.plannerConfig.model.optionCount),
+      (step probeCfg state obs reward mask signals).2.1.rtuParams =
+        (updateTrunkAndRtuCosted probeCfg state prev tdErr).val.1 ∧
+      (step probeCfg state obs reward mask signals).2.1.trunk =
+        (updateTrunkAndRtuCosted probeCfg state prev tdErr).val.2 ∧
+      (step probeCfg state obs reward mask signals).2.1.rtuState =
+        (encodeAndForwardCosted probeCfg state obs).val.nextRtuState ∧
+      (step probeCfg state obs reward mask signals).2.1.planner =
+        (smdpLearnAndPlan state.planner (v2OptionPolicy probeCfg mask)
+          { prevLatent := prev.latent
+            action := prev.action
+            reward := Bounded32.project rewardRange reward
+            nextLatent := (encodeAndForwardCosted probeCfg state obs).val.zLatent
+            behaviorProb := prev.behaviorProb
+            targetProb := prev.targetProb
+            optionTargetProbs := prev.optionTargetProbs
+            optionTermProbs := v2OptionTermProbs probeCfg
+            optionNextPolicies := v2OptionNextPolicies probeCfg mask
+              (encodeAndForwardCosted probeCfg state obs).val.zLatent
+            gvfTargetProbs := Vector.replicate 4 prev.targetProb
+            externalCumulants := (extractExternalCumulantsCosted probeCfg signals).val
+            trackEvent := trEv }).1 := by
+  have hS := step_some_transitions probeCfg state prev hSome obs reward mask signals
+  obtain ⟨trEv, hPl⟩ := hS.2
+  have hRP := step_rtuParams_some probeCfg state prev hSome obs reward mask signals
+  have hRS := step_rtuState_eq probeCfg state obs reward mask signals
+  exact ⟨_, trEv, hRP, hS.1, hRS, hPl⟩
+
 end AcornVerif.V2.AgentV2PerceivingFrame2Select

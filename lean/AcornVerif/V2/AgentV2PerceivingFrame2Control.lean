@@ -1,8 +1,8 @@
 module
 
+public import AcornVerif.PortableExpError
 public import AcornVerif.V2.AgentV2Frame2
-public import AcornVerif.V2.AgentV2SensitivityColdCtrl
-public import AcornVerif.V2.AgentV2PerceivingFrame2Dyn
+public import AcornVerif.V2.AgentV2SensitivityFloat
 
 @[expose] public section
 
@@ -11,162 +11,16 @@ namespace AcornVerif.V2.AgentV2PerceivingFrame2Control
 open Acorn Acorn.Poly Acorn.Wire
 open Acorn.RealSwiftTd
 open Acorn.V2.LatentActionModel Acorn.V2.Agent
-open AcornVerif.NonInterference
 open AcornVerif.CurrentFloat AcornVerif.CurrentArithmetic AcornVerif.CurrentOrder
 open AcornVerif.CurrentDivision AcornVerif.CurrentOperations AcornVerif.CurrentRounding
 open AcornVerif.PortableErrorBase AcornVerif.PortableExpError
 open AcornVerif.V2.RealSwiftTd AcornVerif.V2.AgentV2Frame2
-open AcornVerif.V2.AgentV2SensitivityFloat AcornVerif.V2.AgentV2SensitivityColdCtrl
-open AcornVerif.V2.AgentV2PerceivingFrame2Dyn
+open AcornVerif.V2.AgentV2SensitivityFloat
 open Float.Model (Format UnpackedFloat)
 
-def singletonMask {maxActions : Word.Count} (a : Fin maxActions.word.toNat) :
-    ActionMask maxActions where
-  allowed := Vector.ofFn fun b : Fin maxActions.word.toNat => b.val == a.val
-  nonempty := ⟨a, by simp⟩
-
-theorem singletonMask_allowed {maxActions : Word.Count}
-    (a b : Fin maxActions.word.toNat) :
-    (singletonMask a).allowed.get b = (b.val == a.val) := by
-  unfold singletonMask; exact Vector.getElem_ofFn b.isLt
-
-theorem permuteActionMask_singletonMask {maxActions : Word.Count}
-    (π : ActionPerm maxActions.word.toNat) (a : Fin maxActions.word.toNat) :
-    permuteActionMask π (singletonMask a) = singletonMask (π.toFun a) := by
-  have hAl : (permuteActionMask π (singletonMask a)).allowed =
-      (singletonMask (π.toFun a)).allowed := by
-    apply Vector.ext
-    intro i hi
-    simp only [permuteActionMask, singletonMask, Vector.getElem_ofFn]
-    change (Vector.ofFn fun b : Fin maxActions.word.toNat => b.val == a.val)[
-      (π.invFun ⟨i, hi⟩).val]'(π.invFun ⟨i, hi⟩).isLt = (i == (π.toFun a).val)
-    rw [Vector.getElem_ofFn]
-    by_cases hE : (π.invFun ⟨i, hi⟩).val = a.val
-    · have hFin : π.invFun ⟨i, hi⟩ = a := Fin.ext hE
-      have hTo : (⟨i, hi⟩ : Fin maxActions.word.toNat) = π.toFun a := by
-        rw [← hFin, π.right_inv]
-      have hVal : i = (π.toFun a).val := congrArg Fin.val hTo
-      rw [hE, hVal]; simp only [beq_self_eq_true]
-    · have hNe : i ≠ (π.toFun a).val := by
-        intro hVal
-        have hTo : (⟨i, hi⟩ : Fin maxActions.word.toNat) = π.toFun a := Fin.ext hVal
-        have hInv : π.invFun ⟨i, hi⟩ = a := by rw [hTo, π.left_inv]
-        exact hE (congrArg Fin.val hInv)
-      simp only [beq_eq_false_iff_ne.mpr hE, beq_eq_false_iff_ne.mpr hNe]
-  cases h1 : permuteActionMask π (singletonMask a) with
-  | mk al1 ne1 =>
-    cases h2 : singletonMask (π.toFun a) with
-    | mk al2 ne2 =>
-      rw [h1, h2] at hAl; dsimp only at hAl; subst hAl; rfl
-
-theorem legalActions_singleton {maxActions : Word.Count} (a : Fin maxActions.word.toNat) :
-    Acorn.RealSwiftTd.legalActions (singletonMask a) = [a] := by
-  rw [Acorn.RealSwiftTd.legalActions_def]
-  have hFilt : ∀ (xs : List (Fin maxActions.word.toNat)),
-      xs.Nodup → (a ∈ xs → xs.filter (fun b => b.val == a.val) = [a]) ∧
-      (a ∉ xs → xs.filter (fun b => b.val == a.val) = []) := by
-    intro xs
-    induction xs with
-    | nil => intro _; exact ⟨(fun h => nomatch h), (fun _ => rfl)⟩
-    | cons hd tl ih =>
-      intro hNd
-      obtain ⟨hNotIn, hTlNd⟩ := List.nodup_cons.mp hNd
-      have hSub := ih hTlNd
-      constructor
-      · intro hMem
-        rcases List.mem_cons.mp hMem with rfl | hInTl
-        · simp only [List.filter_cons, beq_self_eq_true, ↓reduceIte, hSub.2 hNotIn]
-        · have hNe : hd.val ≠ a.val := fun h => hNotIn (Fin.ext h ▸ hInTl)
-          simp only [List.filter_cons, beq_eq_false_iff_ne.mpr hNe, Bool.false_eq_true,
-            ↓reduceIte, hSub.1 hInTl]
-      · intro hNotMem
-        have hNe : hd.val ≠ a.val := fun h =>
-          hNotMem (Fin.ext h ▸ List.mem_cons_self)
-        have hNotTl : a ∉ tl := fun h => hNotMem (List.mem_cons_of_mem hd h)
-        simp only [List.filter_cons, beq_eq_false_iff_ne.mpr hNe, Bool.false_eq_true,
-          ↓reduceIte, hSub.2 hNotTl]
-  have hEqFun : (fun b : Fin maxActions.word.toNat => (singletonMask a).allowed[b]) =
-      (fun b : Fin maxActions.word.toNat => b.val == a.val) := by
-    funext b; exact singletonMask_allowed a b
-  rw [hEqFun]
-  exact (hFilt (List.finRange maxActions.word.toNat) (List.nodup_finRange _)).1
-    (List.mem_finRange a)
-
-private theorem maskedCandidates_singleton {maxActions : Word.Count}
-    (values : Vector Binary32 maxActions.word.toNat) (a : Fin maxActions.word.toNat) :
-    (Acorn.RealSwiftTd.maskedCandidatesCosted values [a]).val = [a] := by
-  unfold Acorn.RealSwiftTd.maskedCandidatesCosted
-  simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.filter_val,
-    List.filter_cons, List.filter_nil]
-  split <;> rfl
-
-private theorem foldl_pad_fst {α β γ : Type} (f : β → β) (xs : List γ) (p : α × β) :
-    (xs.foldl (fun acc _ => (acc.1, f acc.2)) p).1 = p.1 := by
-  induction xs generalizing p with
-  | nil => rfl
-  | cons _ rest ih => exact ih (p.1, f p.2)
-
-theorem selectMaskedAction_singleton {maxActions : Word.Count}
-    (values : Vector Binary32 maxActions.word.toNat) (a : Fin maxActions.word.toNat)
-    (behaviorEps targetEps : Bounded32 Acorn.Poly.unitInterval) (rng : Rng.Xoshiro256) :
-    (Acorn.RealSwiftTd.selectMaskedAction values (singletonMask a)
-      behaviorEps targetEps rng).1.action = a ∧
-    (Acorn.RealSwiftTd.selectMaskedAction values (singletonMask a) behaviorEps targetEps
-      rng).1.behaviorProb = Acorn.RealSwiftTd.maskedActionProb behaviorEps 1 1 true true := by
-  unfold Acorn.RealSwiftTd.selectMaskedAction Acorn.RealSwiftTd.selectMaskedActionCosted
-  simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.length_val,
-    CostedWith.range_val, CostedWith.foldl_val]
-  have hLeg : (Acorn.RealSwiftTd.legalActionsCosted (singletonMask a)).val = [a] :=
-    legalActions_singleton a
-  rw [hLeg, maskedCandidates_singleton values a]
-  have hPool : (if (rng.nextF64.1.less (Conversion.widen behaviorEps.value)) = true then [a]
-      else [a]) = [a] := by split <;> rfl
-  rw [hPool]
-  have hRes : (Acorn.RealSwiftTd.reservoirCosted [a] 0
-      (Acorn.RealSwiftTd.firstOfLegal [a]) rng.nextF64.2).val.1 = a := by
-    have hSup := Acorn.RealSwiftTd.reservoir_support [a] 0 a rng.nextF64.2
-    rcases hSup with h1 | h2
-    · exact h1
-    · exact List.mem_singleton.mp h2
-  have hPad : ((List.range (maxActions.word.toNat - [a].length)).foldl
-      (fun drawn _ => (drawn.1, (drawn.2.nextBelow maxActions).2))
-      (Acorn.RealSwiftTd.reservoirCosted [a] 0 (Acorn.RealSwiftTd.firstOfLegal [a])
-        rng.nextF64.2).val).1 = a := by
-    rw [foldl_pad_fst (fun r : Rng.Xoshiro256 => (r.nextBelow maxActions).2)]
-    exact hRes
-  rw [hPad]
-  refine ⟨rfl, ?_⟩
-  simp only [List.length_cons, List.length_nil, List.foldl_cons, List.foldl_nil,
-    Bool.false_or, beq_self_eq_true]
-
-theorem sarsaTargetProbRaw_singleton {maxActions : Word.Count}
-    (sarsaVals : Vector Binary32 maxActions.word.toNat) (a : Fin maxActions.word.toNat)
-    (targetEps : Bounded32 Acorn.Poly.unitInterval) :
-    (sarsaTargetProbRawCosted sarsaVals (singletonMask a) targetEps a).val =
-      Acorn.RealSwiftTd.maskedActionProb targetEps 1 1 true true := by
-  unfold sarsaTargetProbRawCosted
-  simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.length_val, CostedWith.foldl_val]
-  have hLeg : (Acorn.RealSwiftTd.legalActionsCosted (singletonMask a)).val = [a] :=
-    legalActions_singleton a
-  rw [hLeg, maskedCandidates_singleton sarsaVals a]
-  have hAl : (singletonMask a).allowed[a] = true := by
-    change (singletonMask a).allowed.get a = true
-    rw [singletonMask_allowed]; simp
-  rw [hAl]
-  simp only [List.length_cons, List.length_nil, List.foldl_cons, List.foldl_nil,
-    Bool.false_or, beq_self_eq_true]
-
-set_option maxRecDepth 8192 in
-theorem maskedActionProb_initialEpsilon_one :
-    Acorn.RealSwiftTd.maskedActionProb defaultSarsaConfig.initialEpsilon 1 1 true true =
-      Acorn.V2.LatentActionModel.oneUnit := by
-  decide
-
-set_option maxRecDepth 8192 in
-theorem maskedActionProb_targetEpsilon_one :
-    Acorn.RealSwiftTd.maskedActionProb defaultSarsaConfig.targetEpsilon 1 1 true true =
-      Acorn.V2.LatentActionModel.oneUnit := by
-  decide
+theorem q_abs_le_of_sub {x y c e : ℚ} (hSub : |x - y| ≤ e) (hy : |y| ≤ c) :
+    |x| ≤ c + e := by
+  have h1 := abs_sub_abs_le_abs_sub x y; linarith only [h1, hSub, hy]
 
 theorem b32_sub_finite_of_abs_le (x y : Binary32) (hx : x.Finite) (hy : y.Finite)
     (hB : |numerical32 x - numerical32 y| ≤ 64) : (x.sub y).Finite := by
@@ -260,76 +114,6 @@ theorem b32_div_finite_error_128 (x y : Binary32) (hx : x.Finite) (hy : y.Finite
         (Float32.Model.ofBits y.bits).unpack))) = _
     rw [hDec]
   exact ⟨hFin, by rw [hVal]; exact le_trans hErr (by norm_num)⟩
-
-private theorem tieWindow_bounds :
-    tieWindow.Finite ∧ 0 < numerical32 tieWindow ∧ numerical32 tieWindow ≤ 2 / 1000000 := by
-  have h := normal_pos_word32_numerical Acorn.Constants.tie1e6Bits (by decide) (by decide)
-  refine ⟨h.1, ?_, ?_⟩ <;> [change 0 < numerical32 ⟨Acorn.Constants.tie1e6Bits⟩;
-    change numerical32 ⟨Acorn.Constants.tie1e6Bits⟩ ≤ 2 / 1000000] <;>
-    (rw [h.2]; norm_num [Acorn.Constants.tie1e6Bits])
-
-theorem selectMaskedAction_twoArm_gap (values : Vector Binary32 2) (aBest : Fin 2)
-    (behaviorEps targetEps : Bounded32 Acorn.Poly.unitInterval) (rng : Rng.Xoshiro256)
-    (hNoExplore : rng.nextF64.1.less (Conversion.widen behaviorEps.value) = false)
-    (hBestF : (values.get aBest).Finite) (hOthF : (values.get (otherFin2 aBest)).Finite)
-    (hBestB : |numerical32 (values.get aBest)| ≤ 60)
-    (hOthB : |numerical32 (values.get (otherFin2 aBest))| ≤ 60)
-    (hGap : numerical32 (values.get (otherFin2 aBest)) + 1 / 100000 ≤
-      numerical32 (values.get aBest)) :
-    (Acorn.RealSwiftTd.selectMaskedAction (maxActions := ⟨2, by decide⟩) values
-      (ActionMask.all ⟨2, by decide⟩) behaviorEps targetEps rng).1.action = aBest := by
-  have hTw := tieWindow_bounds
-  have hSubB : |numerical32 (values.get aBest) - numerical32 tieWindow| ≤ 64 := by
-    have h1 := abs_le.mp hBestB
-    exact abs_le.mpr ⟨by linarith only [h1.1, hTw.2.2], by linarith only [h1.2, hTw.2.1]⟩
-  have hSubF := b32_sub_finite_of_abs_le (values.get aBest) tieWindow hBestF hTw.1 hSubB
-  have hSubErr := binary32_sub_relative (values.get aBest) tieWindow hBestF hTw.1 hSubF
-  have hSubLo : numerical32 (values.get aBest) - 1 / 150000 ≤
-      numerical32 ((values.get aBest).sub tieWindow) := by
-    have hE := (abs_le.mp hSubErr).1
-    have h1 : |numerical32 (values.get aBest) - numerical32 tieWindow| / 16777216 ≤
-        64 / 16777216 :=
-      div_le_div_of_nonneg_right hSubB (by norm_num)
-    linarith only [hE, h1, hTw.2.2]
-  have hSubLe : numerical32 ((values.get aBest).sub tieWindow) ≤
-      numerical32 (values.get aBest) := by
-    have hSmall : numerical32 (values.get aBest) - numerical32 tieWindow ≤
-        numerical32 (values.get aBest) := by linarith only [hTw.2.1]
-    have hR := binary32_sub_roundNearestEven (values.get aBest) tieWindow hBestF hTw.1 hSubF
-    exact Rat.cast_le (K := ℝ).mp (by
-      rw [hR]
-      conv_rhs => rw [← roundNearestEven_exact32 (values.get aBest) hBestF]
-      exact roundNearestEven_mono Format.binary32 (by
-        have hQ := (Rat.cast_le (K := ℝ)).mpr hSmall; rw [Rat.cast_sub] at hQ; exact hQ))
-  have hSelfPass : Acorn.RealSwiftTd.b32LessOrEqual
-      ((values.get aBest).sub tieWindow) (values.get aBest) = true := by
-    unfold Acorn.RealSwiftTd.b32LessOrEqual
-    rw [Binary32.finite_not_nan _ hSubF, Binary32.finite_not_nan _ hBestF,
-      numerical32_less _ _ hBestF hSubF, decide_eq_false (not_lt.mpr hSubLe)]
-    rfl
-  have hMem := selectMaskedAction_mem_filter (maxActions := ⟨2, by decide⟩) values
-    (ActionMask.all ⟨2, by decide⟩) behaviorEps targetEps rng hNoExplore
-    (values.get aBest) hBestF
-    (fun a _ => by
-      rcases fin2_eq_or_eq_other aBest a with rfl | rfl
-      · exact Or.inl rfl
-      · refine Or.inr ⟨hOthF, ?_⟩
-        rw [numerical32_less _ _ hOthF hBestF, decide_eq_true_iff]
-        linarith only [hGap])
-    ⟨aBest, by simp [ActionMask.all], rfl⟩ hSelfPass
-  set chosen := (Acorn.RealSwiftTd.selectMaskedAction (maxActions := ⟨2, by decide⟩) values
-    (ActionMask.all ⟨2, by decide⟩) behaviorEps targetEps rng).1.action
-  rcases fin2_eq_or_eq_other aBest chosen with hEq | hOth
-  · exact hEq
-  · exfalso
-    rw [hOth] at hMem
-    unfold Acorn.RealSwiftTd.b32LessOrEqual at hMem
-    rw [Binary32.finite_not_nan _ hSubF, Binary32.finite_not_nan _ hOthF,
-      numerical32_less _ _ hOthF hSubF] at hMem
-    have hLt : numerical32 (values.get (otherFin2 aBest)) <
-        numerical32 ((values.get aBest).sub tieWindow) := by linarith only [hGap, hSubLo]
-    rw [decide_eq_true hLt] at hMem
-    exact Bool.noConfusion hMem
 
 private theorem q_le_to_r {a b : ℚ} (h : a ≤ b) : (a : ℝ) ≤ (b : ℝ) :=
   (Rat.cast_le (K := ℝ)).mpr h
@@ -802,13 +586,6 @@ theorem firstLoopSlot_preserves_zeroSlot (delta vDelta decay : Binary32)
        exact hNextH0,
     by rw [projSym_id _ _ hRawDw.1 (by rw [hDw0, abs_zero, trace1024_upper]; norm_num)]
        exact hDw0⟩
-
-theorem secondLoopSlot_zeroPhi_eq (ov : Bool) (scale oneSubT : Binary32)
-    (sl : Slot defaultControlConfig) :
-    secondLoopSlot defaultControlConfig ov scale oneSubT sl Binary32.zero = sl := by
-  unfold secondLoopSlot
-  have hZ : (b32IsZero Binary32.zero || !decide Binary32.zero.Finite) = true := by decide
-  rw [hZ]; rfl
 
 theorem secondLoopSlot_preserves_weight (ov : Bool) (scale oneSubT : Binary32)
     (sl : Slot defaultControlConfig) (phi : Binary32) :

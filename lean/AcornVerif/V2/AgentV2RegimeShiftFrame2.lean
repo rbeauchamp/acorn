@@ -1,7 +1,9 @@
 module
 
 public import AcornVerif.V2.AgentV2Frame2Bridge
-public import AcornVerif.V2.AgentV2PerceivingFrame2
+public import AcornVerif.V2.AgentV2PerceivingFrame2PlanPrefix2
+public import AcornVerif.V2.AgentV2PerceivingFrame2Rep
+public import AcornVerif.V2.AgentV2PerceivingFrame2Sarsa
 public import AcornVerif.V2.AgentV2RegimeShiftFrame2Plan
 public import AcornVerif.V2.AgentV2RegimeShiftFrame2Worlds
 
@@ -23,7 +25,7 @@ open AcornVerif.V2.AgentV2PerceivingFrame2Rep
 open AcornVerif.V2.AgentV2PerceivingFrame2SarsaSlots AcornVerif.V2.AgentV2PerceivingFrame2Sarsa
 open AcornVerif.V2.AgentV2PerceivingFrame2PlanAux AcornVerif.V2.AgentV2PerceivingFrame2PlanPrefix
 open AcornVerif.V2.AgentV2PerceivingFrame2PlanPrefix2 AcornVerif.V2.AgentV2PerceivingFrame2Select
-open AcornVerif.V2.AgentV2PerceivingFrame2Worlds AcornVerif.V2.AgentV2PerceivingFrame2
+open AcornVerif.V2.AgentV2PerceivingFrame2Worlds
 open AcornVerif.V2.AgentV2RegimeShiftFrame2PlanBase AcornVerif.V2.AgentV2RegimeShiftFrame2Plan
 open AcornVerif.V2.AgentV2RegimeShiftFrame2Worlds
 open AcornVerif.Intent.Decisions AcornVerif.Intent.Frame2.Linkage

@@ -12,7 +12,6 @@ open Acorn.V2.LatentActionModel Acorn.V2.Agent
 open AcornVerif.CurrentFloat AcornVerif.CurrentArithmetic AcornVerif.CurrentOrder
 open AcornVerif.CurrentOperations AcornVerif.CurrentRounding AcornVerif.PortableErrorBase
 open AcornVerif.V2.RealSwiftTd AcornVerif.V2.AgentV2SensitivityFloat
-open AcornVerif.V2.AgentV2PerceivingFrame2Dyn
 open AcornVerif.V2.AgentV2PerceivingFrame2Control
 open Float.Model (Format)
 

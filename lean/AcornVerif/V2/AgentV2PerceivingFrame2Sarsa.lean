@@ -1,5 +1,6 @@
 module
 
+public import AcornVerif.V2.AgentV2Frame2Float
 public import AcornVerif.V2.AgentV2PerceivingFrame2SarsaSlots
 
 @[expose] public section
@@ -11,8 +12,8 @@ open Acorn.RealSwiftTd
 open Acorn.V2.LatentActionModel Acorn.V2.Agent
 open AcornVerif.CurrentFloat AcornVerif.CurrentArithmetic AcornVerif.CurrentOrder
 open AcornVerif.CurrentOperations AcornVerif.CurrentRounding AcornVerif.PortableErrorBase
-open AcornVerif.V2.RealSwiftTd AcornVerif.V2.AgentV2SensitivityFloat
-open AcornVerif.V2.AgentV2PerceivingFrame2Dyn
+open AcornVerif.V2.RealSwiftTd AcornVerif.V2.AgentV2Frame2Float
+open AcornVerif.V2.AgentV2SensitivityFloat
 open AcornVerif.V2.AgentV2PerceivingFrame2Control
 open AcornVerif.V2.AgentV2PerceivingFrame2SarsaSlots
 open Float.Model (Format)
@@ -927,5 +928,34 @@ theorem regimeShift_sarsa_t0_to_t6
       (fun b j => le_trans (h6.1 b j) (by norm_num))
       (fun b => le_trans (h6.2 b) (by norm_num)) a
     exact ⟨hP.1, le_trans hP.2 (by norm_num)⟩
+
+theorem zeroBiasFeatures_featsZeroLatent : FeatsZeroLatent (zeroBiasFeatures probeCfg) :=
+  ⟨fun j => by
+    have h0 := zeroBiasFeatures_latent_zero probeCfg j
+    refine ⟨h0.symm ▸ (by decide : Binary32.zero.Finite), ?_⟩
+    change numerical32
+      ((zeroBiasFeatures probeCfg).get ⟨j.val, by change j.val < 17; omega⟩) = 0
+    rw [h0]; exact binary32_zero_numerical,
+   zeroBiasFeatures_bias_one probeCfg⟩
+
+theorem encodeAndForward_controlFeats_bounded {maxTokens maxScalars : Nat}
+    (s : State probeCfg) (obs : StructuredObs maxTokens maxScalars) :
+    FeatsBounded (encodeAndForwardCosted probeCfg s obs).val.controlFeats := by
+  rw [encodeAndForward_controlFeats_eq]
+  have hB := buildControlFeatures_bounded probeCfg rfl
+    (encodeAndForwardCosted probeCfg s obs).val.zLatent
+  have hEq : (Vector.ofFn fun i : Fin 17 =>
+      (buildControlFeatures probeCfg (encodeAndForwardCosted probeCfg s obs).val.zLatent).get
+        ⟨i.val, by change i.val < 17; omega⟩) =
+      buildControlFeatures probeCfg (encodeAndForwardCosted probeCfg s obs).val.zLatent := by
+    apply Vector.ext; intro i hi
+    simp only [Vector.getElem_ofFn]; rfl
+  rwa [hEq] at hB
+
+theorem sarsa_step_eps_eq {cfg : RealSwiftSarsaConfig} {d : Nat} {maxA : Word.Count}
+    (s : RealSwiftSarsaState cfg d maxA) (inp : ControlStepInput d maxA) :
+    (s.step inp).1.epsilon = s.epsilon := by
+  simp only [RealSwiftSarsaState.step, RealSwiftSarsaState.stepCosted,
+    CostedWith.bind_val, CostedWith.op_val]
 
 end AcornVerif.V2.AgentV2PerceivingFrame2Sarsa

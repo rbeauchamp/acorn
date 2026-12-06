@@ -1,6 +1,6 @@
 module
 
-public import AcornVerif.V2.AgentV2PerceivingFrame2PlanNoCue
+public import AcornVerif.V2.AgentV2PerceivingFrame2PlanPrefix
 
 @[expose] public section
 
@@ -19,8 +19,6 @@ open AcornVerif.V2.AgentV2PerceivingFrame2PlanOps
 open AcornVerif.V2.AgentV2PerceivingFrame2PlanStep
 open AcornVerif.V2.AgentV2PerceivingFrame2PlanBackup
 open AcornVerif.V2.AgentV2PerceivingFrame2PlanPrefix
-open AcornVerif.V2.AgentV2PerceivingFrame2PlanPrefix2
-open AcornVerif.V2.AgentV2PerceivingFrame2PlanNoCue
 
 theorem planner_t2_regimeShift_gap
     (p2 : SmdpPlannerState probeCfg.plannerConfig)

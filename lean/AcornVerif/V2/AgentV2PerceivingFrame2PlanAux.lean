@@ -1,8 +1,7 @@
 module
 
+public import AcornVerif.PortableActivationError
 public import AcornVerif.V2.AgentV2Frame2Float
-public import AcornVerif.V2.AgentV2PerceivingFrame2Dyn
-public import AcornVerif.V2.SmdpOptionPlanner
 
 @[expose] public section
 
@@ -11,10 +10,10 @@ namespace AcornVerif.V2.AgentV2PerceivingFrame2PlanAux
 open Acorn Acorn.Poly Acorn.Wire
 open Acorn.V2.LatentActionModel Acorn.V2.AmortizedPlanner Acorn.V2.SmdpOptionPlanner Acorn.V2.Agent
 open AcornVerif.CurrentFloat AcornVerif.CurrentArithmetic AcornVerif.CurrentOrder
-open AcornVerif.CurrentOperations AcornVerif.CurrentRounding AcornVerif.PortableActivationError
-open AcornVerif.PortableErrorBase AcornVerif.V2.RealSwiftTd
-open AcornVerif.V2.AgentV2Frame2Float AcornVerif.V2.AgentV2PerceivingFrame2Dyn
-open Float.Model (Format)
+open AcornVerif.CurrentDivision AcornVerif.CurrentOperations AcornVerif.CurrentRounding
+open AcornVerif.PortableActivationError AcornVerif.PortableErrorBase AcornVerif.V2.RealSwiftTd
+open AcornVerif.V2.AgentV2Frame2Float
+open Float.Model (Format UnpackedFloat)
 
 theorem plan_vec_get_ofFn {α : Type} {n : Nat} (f : Fin n → α) (i : Fin n) :
     (Vector.ofFn f).get i = f i := Vector.getElem_ofFn i.isLt
@@ -153,27 +152,158 @@ theorem b64_sub32_approx (a b : Binary32) (ha : a.Finite) (hb : b.Finite)
     (by rw [hAN, hBN]; exact le_trans hB (by norm_num))
   exact ⟨hS.1, by have hE := hS.2; rw [hAN, hBN] at hE; exact le_trans hE (by norm_num)⟩
 
+private theorem plan_retrace_clipped_bounds (pi mu : UnitProb)
+    (hMuL : Binary32.zero.less mu.value = true) (hPiL : Binary32.zero.less pi.value = true) :
+    let ratio64 := (Conversion.widen pi.value).div (Conversion.widen mu.value)
+    let clipped64 := if binary64One.less ratio64 then binary64One else ratio64
+    clipped64.Finite ∧ 0 ≤ numerical64 clipped64 ∧ numerical64 clipped64 ≤ 1 := by
+  intro ratio64 clipped64
+  have hPi := AcornVerif.V2.AgentV2Frame2Float.unitProb_bounds pi
+  have hMu := AcornVerif.V2.AgentV2Frame2Float.unitProb_bounds mu
+  have hPiPos : 0 < numerical32 pi.value := by
+    have h := of_decide_eq_true
+      ((numerical32_less .zero _ binary32_zero_finite pi.legal.1).symm.trans hPiL)
+    rwa [binary32_zero_numerical] at h
+  have hMuPos : 0 < numerical32 mu.value := by
+    have h := of_decide_eq_true
+      ((numerical32_less .zero _ binary32_zero_finite mu.legal.1).symm.trans hMuL)
+    rwa [binary32_zero_numerical] at h
+  have hMuMin : (2 : ℚ) ^ (-149 : Int) ≤ numerical32 mu.value := by
+    have hU := numerical32_abs_units mu.value mu.legal.1
+    rw [abs_of_pos hMuPos] at hU
+    have hFuPos : 0 < fieldUnits 23 mu.value.magnitude := by
+      by_contra h0
+      have hEq0 : fieldUnits 23 mu.value.magnitude = 0 := by omega
+      rw [hEq0, Nat.cast_zero, zero_mul] at hU
+      linarith only [hMuPos, hU]
+    have hFuGe1 : (1 : ℚ) ≤ (fieldUnits 23 mu.value.magnitude : ℚ) := by exact_mod_cast hFuPos
+    have hP : (0 : ℚ) ≤ (2 : ℚ) ^ (-149 : Int) := by norm_num
+    rw [hU]; nlinarith only [hFuGe1, hP]
+  have hL := Conversion.widen_finite pi.value pi.legal.1
+  have hR := Conversion.widen_finite mu.value mu.legal.1
+  have hLN := numerical_widen_exact pi.value pi.legal.1
+  have hRN := numerical_widen_exact mu.value mu.legal.1
+  have hRNe : numerical64 (Conversion.widen mu.value) ≠ 0 := by rw [hRN]; linarith only [hMuPos]
+  have hLn := (canonical64 _ hL).2.1
+  have hRn := (canonical64 _ hR).2.1
+  have hNorm := model_div_normalized Format.binary64 _ _ hLn hRn hRNe
+  have hRne := unpackedValue_div_roundNearestEven Format.binary64 _ _ hLn hRn hRNe
+  have hQPos : 0 < numerical32 pi.value / numerical32 mu.value := div_pos hPiPos hMuPos
+  have hQHi : numerical32 pi.value / numerical32 mu.value ≤ (2 : ℚ) ^ (149 : Int) := by
+    have h1 := div_le_div₀ (by norm_num : (0 : ℚ) ≤ 1) hPi.2 (by norm_num) hMuMin
+    have h2 : (1 : ℚ) / (2 : ℚ) ^ (-149 : Int) = (2 : ℚ) ^ (149 : Int) := by norm_num
+    linarith only [h1, h2]
+  have hXPos : (0 : ℝ) < (numerical64 (Conversion.widen pi.value) : ℝ) /
+      (numerical64 (Conversion.widen mu.value) : ℝ) := by
+    rw [hLN, hRN]; exact_mod_cast hQPos
+  have hXHi : (numerical64 (Conversion.widen pi.value) : ℝ) /
+      (numerical64 (Conversion.widen mu.value) : ℝ) ≤ (2 : ℝ) ^ (149 : Int) := by
+    rw [hLN, hRN]; exact_mod_cast hQHi
+  have hUnpNN : (0 : ℚ) ≤ unpackedValue (UnpackedFloat.div Format.binary64
+      (decoded64 (Conversion.widen pi.value)) (decoded64 (Conversion.widen mu.value))) := by
+    have hM := roundNearestEven_mono Format.binary64 (le_of_lt hXPos)
+    rw [roundNearestEven_zero] at hM
+    change (unpackedValue _ : ℝ) = roundNearestEven Format.binary64
+      ((numerical64 (Conversion.widen pi.value) : ℝ) /
+        (numerical64 (Conversion.widen mu.value) : ℝ)) at hRne
+    rw [← hRne] at hM
+    exact (Rat.cast_nonneg (K := ℝ)).mp hM
+  have hUnpHi : unpackedValue (UnpackedFloat.div Format.binary64
+      (decoded64 (Conversion.widen pi.value)) (decoded64 (Conversion.widen mu.value))) ≤
+      (2 : ℚ) ^ (150 : Int) := by
+    change (unpackedValue _ : ℝ) = roundNearestEven Format.binary64
+      ((numerical64 (Conversion.widen pi.value) : ℝ) /
+        (numerical64 (Conversion.widen mu.value) : ℝ)) at hRne
+    have hHalf := roundNearestEven_half_ulp Format.binary64
+      ((numerical64 (Conversion.widen pi.value) : ℝ) /
+        (numerical64 (Conversion.widen mu.value) : ℝ))
+    rw [← hRne] at hHalf
+    have hUlp : ulp Format.binary64 ((numerical64 (Conversion.widen pi.value) : ℝ) /
+        (numerical64 (Conversion.widen mu.value) : ℝ)) ≤ (2 : ℝ) ^ (97 : Int) := by
+      have hZ := ulp_zpow Format.binary64 149
+      have hE : Format.binary64.targetExponent (149 + 1) = 97 := by decide
+      rw [hE] at hZ
+      exact le_trans (ulp_mono Format.binary64 (le_of_lt hXPos) hXHi) (le_of_eq hZ)
+    have hBoundR : (unpackedValue (UnpackedFloat.div Format.binary64
+        (decoded64 (Conversion.widen pi.value))
+        (decoded64 (Conversion.widen mu.value))) : ℝ) ≤ ((2 : ℚ) ^ (150 : Int) : ℚ) := by
+      have hA := (abs_le.mp hHalf).2
+      have h2 : (2 : ℝ) ^ (97 : Int) / 2 ≤ (2 : ℝ) ^ (149 : Int) := by norm_num
+      have h3 : (2 : ℝ) ^ (149 : Int) + (2 : ℝ) ^ (149 : Int) =
+          ((2 : ℚ) ^ (150 : Int) : ℚ) := by
+        push_cast; norm_num
+      linarith only [hA, hUlp, hXHi, h2, h3]
+    exact (Rat.cast_le (K := ℝ)).mp hBoundR
+  have hFits : ModelFits Format.binary64 (UnpackedFloat.div Format.binary64
+      (decoded64 (Conversion.widen pi.value)) (decoded64 (Conversion.widen mu.value))) :=
+    model_fits_of_value_bound Format.binary64 _ (model_normalized_finite _ _ hNorm) 150 (by decide)
+      (by rw [abs_of_nonneg hUnpNN]; exact hUnpHi)
+  have hDec := model_div64_decoded _ _ hL hR hNorm hFits
+  have hFin : ratio64.Finite := (model_decoded64_finite _).mp (by
+    rw [hDec]; exact model_normalized_finite _ _ hNorm)
+  have hRatNN : 0 ≤ numerical64 ratio64 := by
+    change 0 ≤ unpackedValue (decoded64 ratio64); rw [hDec]; exact hUnpNN
+  dsimp only [clipped64]
+  by_cases hGt : binary64One.less ratio64 = true
+  · simp only [hGt, ↓reduceIte]
+    exact ⟨b64_one_fin, by rw [b64_one_num]; norm_num, by rw [b64_one_num]⟩
+  · have hGtF := Bool.eq_false_iff.mpr hGt
+    simp only [hGtF, Bool.false_eq_true, ↓reduceIte]
+    have hLe1 : numerical64 ratio64 ≤ 1 := by
+      rw [numerical64_less _ _ b64_one_fin hFin, b64_one_num, decide_eq_false_iff_not] at hGtF
+      linarith only [hGtF]
+    exact ⟨hFin, hRatNN, hLe1⟩
+
 theorem retraceWeight_default_bounds (pi mu : UnitProb) :
     0 ≤ numerical32 (retraceWeight defaultPlannerLambda pi mu).value ∧
       numerical32 (retraceWeight defaultPlannerLambda pi mu).value ≤ 801 / 1000 := by
   have hU := AcornVerif.V2.AgentV2Frame2Float.unitProb_bounds
     (retraceWeight defaultPlannerLambda pi mu)
-  have hA := (AcornVerif.V2.SmdpOptionPlanner.realTraceCoeff_approx_lambda_mul_rho .retrace
-    defaultPlannerLambda pi mu).1
-  have hRho := AcornVerif.V2.AgentV2Frame2Float.unitProb_bounds
-    (realTransitionWeight .retrace pi mu)
-  have hLamA := defaultPlannerLambda_approx
-  have hLamHi : numerical32 defaultPlannerLambda.value ≤ 8001 / 10000 := by
-    have h := (abs_le.mp hLamA).2; linarith only [h]
-  have hLamNN : 0 ≤ numerical32 defaultPlannerLambda.value := by
-    have h := (abs_le.mp hLamA).1; linarith only [h]
-  have hProd : numerical32 defaultPlannerLambda.value *
-      numerical32 (realTransitionWeight .retrace pi mu).value ≤ 8001 / 10000 := by
-    simpa only [mul_one] using mul_le_mul hLamHi hRho.2 hRho.1 (by norm_num)
-  have hHi : numerical32 (retraceWeight defaultPlannerLambda pi mu).value -
-      numerical32 defaultPlannerLambda.value *
-        numerical32 (realTransitionWeight .retrace pi mu).value ≤ 1 / 1048576 := (abs_le.mp hA).2
-  exact ⟨hU.1, by linarith only [hHi, hProd]⟩
+  refine ⟨hU.1, ?_⟩
+  unfold retraceWeight
+  by_cases hG : (!(Binary32.zero.less mu.value) || !(Binary32.zero.less pi.value)) = true
+  · simp only [hG, ↓reduceIte]
+    change numerical32 Binary32.zero ≤ 801 / 1000
+    rw [binary32_zero_numerical]; norm_num
+  · have hGF := Bool.eq_false_iff.mpr hG
+    simp only [hGF, Bool.false_eq_true, ↓reduceIte]
+    have hMuL : Binary32.zero.less mu.value = true := by
+      cases h : Binary32.zero.less mu.value <;> simp [h] at hGF; rfl
+    have hPiL : Binary32.zero.less pi.value = true := by
+      cases h : Binary32.zero.less pi.value <;> simp [h] at hGF; rfl
+    have hClip := plan_retrace_clipped_bounds pi mu hMuL hPiL
+    set clipped64 := if binary64One.less ((Conversion.widen pi.value).div
+        (Conversion.widen mu.value)) then binary64One
+      else (Conversion.widen pi.value).div (Conversion.widen mu.value)
+    have hLamA := defaultPlannerLambda_approx
+    have hLamHi : numerical32 defaultPlannerLambda.value ≤ 8001 / 10000 := by
+      have h := (abs_le.mp hLamA).2; linarith only [h]
+    have hLamNN : 0 ≤ numerical32 defaultPlannerLambda.value := by
+      have h := (abs_le.mp hLamA).1; linarith only [h]
+    have hWL := Conversion.widen_finite _ defaultPlannerLambda.legal.1
+    have hWLN := numerical_widen_exact _ defaultPlannerLambda.legal.1
+    have hProdNN : 0 ≤ numerical32 defaultPlannerLambda.value * numerical64 clipped64 :=
+      mul_nonneg hLamNN hClip.2.1
+    have hProdHi :
+        numerical32 defaultPlannerLambda.value * numerical64 clipped64 ≤ 8001 / 10000 := by
+      simpa only [mul_one] using mul_le_mul hLamHi hClip.2.2 hClip.2.1 (by norm_num)
+    have hMul := binary64_mul_finite_error _ clipped64 hWL hClip.1 (by
+      rw [hWLN, abs_of_nonneg hProdNN]; linarith only [hProdHi])
+    set prod64 := (Conversion.widen defaultPlannerLambda.value).mul clipped64
+    have hProd64Abs : |numerical64 prod64| ≤ 8002 / 10000 := by
+      have hE := hMul.2; rw [hWLN] at hE
+      have hP :
+          |numerical32 defaultPlannerLambda.value * numerical64 clipped64| ≤ 8001 / 10000 := by
+        rw [abs_of_nonneg hProdNN]; exact hProdHi
+      linarith only [plan_q_abs_le_of_sub hE hP]
+    have hNar := b64_narrow_err_64 prod64 hMul.1 (by linarith only [hProd64Abs])
+    have hRawAbs : |numerical32 (Conversion.narrow prod64)| ≤ 801 / 1000 := by
+      linarith only [plan_q_abs_le_of_sub hNar.2 hProd64Abs]
+    have hProj := project_abs_le_of_zero_in unitInterval
+      (by change numerical32 Binary32.zero ≤ 0; rw [binary32_zero_numerical])
+      (by change 0 ≤ numerical32 Binary32.one; rw [binary32_one_numerical]; norm_num)
+      (Conversion.narrow prod64) hNar.1 (801 / 1000) hRawAbs
+    exact (abs_le.mp hProj).2
 
 theorem retraceWeight_default_one_one :
     retraceWeight defaultPlannerLambda oneUnit oneUnit = defaultPlannerLambda := by
@@ -184,10 +314,24 @@ theorem realTransitionWeight_bounds (pi mu : UnitProb) :
       numerical32 (realTransitionWeight .retrace pi mu).value ≤ 1 :=
   AcornVerif.V2.AgentV2Frame2Float.unitProb_bounds (realTransitionWeight .retrace pi mu)
 
+private theorem plan_portableTanh_err_1e6 {x : Binary32} (hx : x.Finite) :
+    (Portable.tanh x).Finite ∧
+      |(numerical32 (Portable.tanh x) : ℝ) - realTanh (numerical32 x : ℝ)| ≤ 1 / 1000000 := by
+  have hT := tanh_error x hx
+  have hUlp : ulp Format.binary32 (realTanh (numerical32 x : ℝ)) ≤ (2 : ℝ) ^ (-23 : Int) := by
+    rw [← ulp_abs]
+    have hB : |realTanh (numerical32 x : ℝ)| ≤ 1 := by
+      have h := realTanh_bounds (numerical32 x : ℝ)
+      exact abs_le.mpr ⟨le_of_lt h.1, le_of_lt h.2⟩
+    have hz := ulp_zpow Format.binary32 0; rw [zpow_zero] at hz
+    exact le_trans (ulp_mono Format.binary32 (abs_nonneg _) hB) (le_of_eq hz)
+  exact ⟨hT.1, le_trans hT.2.2.2.1
+    (le_trans (mul_le_mul_of_nonneg_left hUlp (by norm_num)) (by norm_num))⟩
+
 theorem portableTanh_small_abs_le {x : Binary32} (hx : x.Finite)
     (hB : |numerical32 x| ≤ 1 / 16) :
     (Portable.tanh x).Finite ∧ |numerical32 (Portable.tanh x)| ≤ 1 / 14 := by
-  have hT := portableTanh_err_1e6 hx
+  have hT := plan_portableTanh_err_1e6 hx
   have hR : |(numerical32 x : ℝ)| ≤ 1 / 16 := by
     have h1 := plan_r_abs_le_of_q hB; push_cast at h1; exact h1
   have hAbs : |realTanh (numerical32 x : ℝ)| ≤ 1 / 15 := by
@@ -207,8 +351,8 @@ theorem portableTanh_small_abs_le {x : Binary32} (hx : x.Finite)
     have hNeg : realTanh (-(1 / 16 : ℝ)) = -realTanh (1 / 16 : ℝ) := by
       unfold realTanh; rw [neg_neg]; ring
     have hRx := abs_le.mp hR
-    have hLo := realTanh_mono hRx.1; rw [hNeg] at hLo
-    have hHi := realTanh_mono hRx.2
+    have hLo := realTanh_strictMono.monotone hRx.1; rw [hNeg] at hLo
+    have hHi := realTanh_strictMono.monotone hRx.2
     exact abs_le.mpr ⟨by linarith only [hLo, hTVal], le_trans hHi hTVal⟩
   have hFinR : |(numerical32 (Portable.tanh x) : ℝ)| ≤ ((1 / 14 : ℚ) : ℝ) := by
     have hTri := abs_sub_abs_le_abs_sub (numerical32 (Portable.tanh x) : ℝ)
@@ -462,55 +606,5 @@ theorem safeUpdateWeight64_zero_dir (err64 : Binary64) (w : ModelWeight) (dir : 
   split
   · rfl
   · exact updateWeight64_zero_dir err64 w dir.value hEF hEB dir.legal.1 hD0
-
-theorem blended64_halfSum_approx (qSarsa qPlan : Binary32)
-    (hSF : qSarsa.Finite) (hPF : qPlan.Finite)
-    (hSB : |numerical32 qSarsa| ≤ 10) (hPB : |numerical32 qPlan| ≤ 10) :
-    let res := Conversion.narrow
-      (half64.mul ((Conversion.widen qSarsa).add (Conversion.widen qPlan)))
-    res.Finite ∧
-      |numerical32 res - (1 / 2) * (numerical32 qSarsa + numerical32 qPlan)| ≤ 1 / 50000 := by
-  have hWS := Conversion.widen_finite qSarsa hSF; have hWSN := numerical_widen_exact qSarsa hSF
-  have hWP := Conversion.widen_finite qPlan hPF; have hWPN := numerical_widen_exact qPlan hPF
-  have hSumEx : |numerical32 qSarsa + numerical32 qPlan| ≤ 20 :=
-    le_trans (abs_add_le _ _) (by linarith only [hSB, hPB])
-  have hAdd := binary64_add_finite_error _ _ hWS hWP
-    (by rw [hWSN, hWPN]; exact le_trans hSumEx (by norm_num))
-  set sum64 := (Conversion.widen qSarsa).add (Conversion.widen qPlan)
-  have hSumAbs : |numerical64 sum64| ≤ 21 := by
-    have hE := hAdd.2; rw [hWSN, hWPN] at hE
-    exact le_trans (plan_q_abs_le_of_sub hE hSumEx) (by norm_num)
-  have hMul := binary64_mul_finite_error half64 sum64 b64_half_fin hAdd.1 (by
-    rw [b64_half_num, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 2)]
-    linarith only [hSumAbs])
-  set prod := half64.mul sum64
-  have hProdErr : |numerical64 prod - (1 / 2) * (numerical32 qSarsa + numerical32 qPlan)| ≤
-      1 / 1000000 := by
-    have hId : numerical64 prod - (1 / 2) * (numerical32 qSarsa + numerical32 qPlan) =
-        (numerical64 prod - numerical64 half64 * numerical64 sum64) +
-        (1 / 2) * (numerical64 sum64 -
-          (numerical64 (Conversion.widen qSarsa) + numerical64 (Conversion.widen qPlan))) := by
-      rw [b64_half_num, hWSN, hWPN]; ring
-    rw [hId]
-    have hTri := abs_add_le
-      (numerical64 prod - numerical64 half64 * numerical64 sum64)
-      ((1 / 2) * (numerical64 sum64 -
-        (numerical64 (Conversion.widen qSarsa) + numerical64 (Conversion.widen qPlan))))
-    rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 2)] at hTri
-    linarith only [hTri, hMul.2, hAdd.2]
-  have hHalfEx : |(1 / 2 : ℚ) * (numerical32 qSarsa + numerical32 qPlan)| ≤ 10 := by
-    rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 2)]; linarith only [hSumEx]
-  have hProdAbs : |numerical64 prod| ≤ 11 :=
-    le_trans (plan_q_abs_le_of_sub hProdErr hHalfEx) (by norm_num)
-  have hNar := b64_narrow_err_64 prod hMul.1 (le_trans hProdAbs (by norm_num))
-  refine ⟨hNar.1, ?_⟩
-  have hId : numerical32 (Conversion.narrow prod) -
-      (1 / 2) * (numerical32 qSarsa + numerical32 qPlan) =
-      (numerical32 (Conversion.narrow prod) - numerical64 prod) +
-      (numerical64 prod - (1 / 2) * (numerical32 qSarsa + numerical32 qPlan)) := by ring
-  rw [hId]
-  have hTri := abs_add_le (numerical32 (Conversion.narrow prod) - numerical64 prod)
-    (numerical64 prod - (1 / 2) * (numerical32 qSarsa + numerical32 qPlan))
-  linarith only [hTri, hNar.2, hProdErr]
 
 end AcornVerif.V2.AgentV2PerceivingFrame2PlanAux

@@ -19,8 +19,6 @@ open AcornVerif.V2.AgentV2PerceivingFrame2PlanOps
 open AcornVerif.V2.AgentV2PerceivingFrame2PlanStep
 open AcornVerif.V2.AgentV2PerceivingFrame2PlanBackup
 open AcornVerif.V2.AgentV2PerceivingFrame2PlanPrefix
-open AcornVerif.V2.AgentV2PerceivingFrame2PlanPrefix2
-open AcornVerif.V2.AgentV2PerceivingFrame2PlanNoCue
 open AcornVerif.V2.AgentV2RegimeShiftFrame2PlanBase
 open AcornVerif.V2.AgentV2RegimeShiftFrame2PlanStep
 

@@ -1,5 +1,6 @@
 module
 
+public import AcornVerif.V2.AgentV2Frame2Float
 public import AcornVerif.V2.AgentV2SensitivityFloat
 public import AcornVerif.V2.CompactTrunk
 public import AcornVerif.V2.DiagonalRtu
@@ -16,6 +17,7 @@ open AcornVerif.CurrentFloat AcornVerif.CurrentArithmetic AcornVerif.CurrentOrde
 open AcornVerif.CurrentDivision AcornVerif.CurrentOperations AcornVerif.CurrentRounding
 open AcornVerif.PortableErrorBase
 open AcornVerif.V2.CompactTrunk AcornVerif.V2.DiagonalRtu
+open AcornVerif.V2.AgentV2Frame2Float (probeCfg)
 open AcornVerif.V2.AgentV2SensitivityFloat
 open Float.Model (Format)
 
@@ -823,5 +825,27 @@ theorem updateTrunkAndRtu_preserves_of_zeroWeights (cfg : AgentConfig)
     rw [updateTrunkAndRtu_rtu_eq]
     exact applyParamUpdate_unchanged_of_zeroGrad state.rtuParams _ _ hRtuNZ hBack
   exact ⟨hRtuOut, hTrunkOut⟩
+
+theorem probeCfg_trunk_decZero :
+    (Conversion.widen probeCfg.trunkCfg.traceDecay.value).mul
+      (Conversion.widen Acorn.CompactTrunk.zeroWeight.value) = PortableTrig.zero64 := by
+  decide
+
+theorem updateTrunkAndRtu_preserves_probeCfg (seed : UInt64) (maxAge : Nat) (hAge : maxAge ≤ 90)
+    (state : State probeCfg) (prev : PrevStep probeCfg) (tdError : Binary32)
+    (hRP : state.rtuParams = (State.initial probeCfg seed).rtuParams)
+    (hTrunkInv : TrunkWeightsAndZeroTraces (State.initial probeCfg seed).trunk state.trunk maxAge)
+    (hW : ∀ k : Fin 16,
+      let w := ((state.control.heads.get prev.action).slots.get
+        ⟨k.val, by change k.val < 17; omega⟩).weight.value
+      w.Finite ∧ numerical32 w = 0) :
+    let res := (updateTrunkAndRtuCosted probeCfg state prev tdError).val
+    res.1 = (State.initial probeCfg seed).rtuParams ∧
+      TrunkWeightsAndZeroTraces (State.initial probeCfg seed).trunk res.2 (maxAge + 1) := by
+  have hRes := updateTrunkAndRtu_preserves_of_zeroWeights probeCfg rfl (by decide)
+    probeCfg_trunk_decZero (State.initial probeCfg seed).trunk maxAge hAge state prev tdError
+    hTrunkInv (initial_trunkWeightsNonZero probeCfg seed)
+    (hRP.symm ▸ initial_rtuParamsNonZero probeCfg seed) hW
+  exact ⟨hRes.1.trans hRP, hRes.2⟩
 
 end AcornVerif.V2.AgentV2PerceivingFrame2Rep
