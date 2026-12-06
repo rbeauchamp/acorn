@@ -42,14 +42,17 @@ theorem unitInterval_contains_iff (x : Binary32) :
 theorem roundNearestEven_binary32_one : roundNearestEven Format.binary32 1 = 1 := by
   simpa [binary32_one_numerical] using roundNearestEven_exact32 .one binary32_one_finite
 private theorem abs_of_sub_le {a b m e : ℚ} (hErr : |a - b| ≤ e) (hB : |b| ≤ m) :
-    |a| ≤ m + e := by linarith [abs_sub_abs_le_abs_sub a b]
+    |a| ≤ m + e :=
+  le_trans (sub_le_iff_le_add'.mp (le_trans (abs_sub_abs_le_abs_sub a b) hErr))
+    (add_le_add hB le_rfl)
 private theorem local32_fits_unit (value : UnpackedFloat) (exactValue : ℚ)
     (normal : ModelNormalized Format.binary32 value) (bound : |exactValue| ≤ 4)
     (error : |unpackedValue value - exactValue| ≤ 1) : ModelFits Format.binary32 value := by
   apply model_fits_of_value_bound Format.binary32 value
     (model_normalized_finite _ _ normal) 3 (by decide)
   have hTri := abs_add_le (unpackedValue value - exactValue) exactValue
-  rw [sub_add_cancel] at hTri; norm_num; linarith only [hTri, bound, error]
+  rw [sub_add_cancel] at hTri
+  exact le_trans hTri (le_trans (add_le_add error bound) (by norm_num))
 private theorem op32_decoded_local (opM : UnpackedFloat → UnpackedFloat → UnpackedFloat)
     (left right : Binary32) (hl : left.Finite) (hr : right.Finite)
     (normal : ModelNormalized Format.binary32 (opM (decoded32 left) (decoded32 right)))
@@ -81,7 +84,7 @@ theorem mul32_unit_exact (x y : Binary32)
   have hProd1 : numerical32 x * numerical32 y ≤ 1 :=
     le_trans (mul_le_of_le_one_left hy0 hx1) hy1
   have hProdAbs : |numerical32 x * numerical32 y| ≤ 4 := by
-    rw [abs_of_nonneg hProd0]; linarith only [hProd1]
+    rw [abs_of_nonneg hProd0]; exact le_trans hProd1 (by norm_num)
   have hln := (model_unpack_format Format.binary32 (by decide) x.bits.toBitVec
     ((model_decoded32_finite x).mpr hxFin)).1
   have hrn := (model_unpack_format Format.binary32 (by decide) y.bits.toBitVec
@@ -199,8 +202,9 @@ theorem retraceCoeff_zero_targetProb (lambda pi mu : Binary32)
       rw [ite_eq_right hG, show (!pi.less mu) = false by rw [hPiLtMu]; rfl]
       simp only [Bool.false_eq_true, ↓reduceIte]
       have hPiC : Acorn.Poly.unitInterval.Contains pi :=
-        (unitInterval_contains_iff pi).mpr ⟨hPiFin, hPiNotNeg, by linarith⟩
-      obtain ⟨hDivC, hDivEq⟩ := div32_unit_exact pi mu hPiC hMuFin hMuPosB (by linarith)
+        (unitInterval_contains_iff pi).mpr ⟨hPiFin, hPiNotNeg, le_trans hPiLe zero_le_one⟩
+      obtain ⟨hDivC, hDivEq⟩ :=
+        div32_unit_exact pi mu hPiC hMuFin hMuPosB (le_trans hPiLe hMuPosB.le)
       rw [Acorn.Poly.unitInterval.saturate_identity _ hDivC]
       have hDiv0R : ((numerical32 (pi.div mu) : ℚ) : ℝ) = 0 := by
         rw [hDivEq, hPi0]; simp [roundNearestEven_zero]
@@ -228,7 +232,7 @@ private theorem binary32_pos_magnitudeEq_zero_false (x : Binary32)
   have hKey0 : x.key = 0 := by rw [Binary32.key_eq_negative, hMag0]; split <;> rfl
   have hLe0 := (numerical32_order x .zero hFin binary32_zero_finite).mpr (by rw [hKey0]; decide)
   rw [binary32_zero_numerical] at hLe0
-  linarith
+  exact not_lt.mpr hLe0 hPos
 theorem retraceCoeff_le_lambda (lambda pi mu : Binary32)
     (hLam : Acorn.Poly.unitInterval.Contains lambda) :
     numerical32 (retraceCoeff lambda pi mu) ≤ numerical32 lambda := by
@@ -417,9 +421,15 @@ theorem munosTraceReal_eq_weightedSum (gammas coeffs features : Nat → ℝ) :
 private theorem narrow_finite_of_abs_le_65536 (y : Binary64) (hFin : y.Finite)
     (hBound : |numerical64 y| ≤ 65536) : (Conversion.narrow y).Finite := by
   apply narrow_finite_of_abs_lt y hFin
-  have hR : |(numerical64 y : ℝ)| ≤ 65536 := by exact_mod_cast hBound
-  have hBig : (65536 : ℝ) < (2 - (2 : ℝ) ^ (-24 : Int)) * (2 : ℝ) ^ (127 : Int) := by norm_num
-  linarith
+  have hR : |(numerical64 y : ℝ)| ≤ (2 : ℝ) ^ (16 : Int) := by
+    rw [← Rat.cast_abs]; exact le_trans (Rat.cast_le.mpr hBound) (by norm_num)
+  have h127 : (2 : ℝ) ^ (16 : Int) < (2 : ℝ) ^ (127 : Int) :=
+    (zpow_lt_zpow_iff_right₀ one_lt_two).mpr (by decide : (16 : Int) < 127)
+  have hC : (1 : ℝ) ≤ 2 - (2 : ℝ) ^ (-24 : Int) :=
+    le_sub_iff_add_le.mpr (le_trans (add_le_add le_rfl
+      (zpow_le_zpow_right₀ one_le_two (by decide : (-24 : Int) ≤ 0))) (by norm_num))
+  exact lt_of_le_of_lt hR (lt_of_lt_of_le h127
+    (by simpa only [one_mul] using mul_le_mul_of_nonneg_right hC (zpow_nonneg zero_le_two _)))
 private theorem decoded64_eq_zero_of_numerical (z : Binary64)
     (hzFin : z.Finite) (hz0 : numerical64 z = 0) :
     ∃ s, decoded64 z = .zero s := by
@@ -486,17 +496,25 @@ private theorem narrow_add_zero_widen (z : Binary64) (feature : Binary32)
     have hMaxVal : |numerical32 ⟨0x7f7fffff⟩| =
         ((2 ^ 24 - 1 : Nat) : ℚ) * (2 : ℚ) ^ (104 : Int) := by
       rw [(normal_pos_word32_numerical 0x7f7fffff (by decide) (by decide)).2,
-        abs_of_nonneg (by positivity)]
-      norm_num
-    have hAbs32 : |numerical32 feature| ≤ ((2 ^ 24 - 1 : Nat) : ℚ) * (2 : ℚ) ^ (104 : Int) := by
-      linarith
+        abs_of_nonneg (mul_nonneg (Nat.cast_nonneg _) (zpow_nonneg zero_le_two _))]
+      rfl
+    have hAbs32 : |numerical32 feature| ≤ ((2 ^ 24 - 1 : Nat) : ℚ) * (2 : ℚ) ^ (104 : Int) :=
+      hMaxVal ▸ hOrd
     apply narrow_finite_of_abs_lt _ hAddFin
     rw [hAddVal]
     have hR : |(numerical32 feature : ℝ)| ≤ ((2 ^ 24 - 1 : Nat) : ℝ) * (2 : ℝ) ^ (104 : Int) := by
-      exact_mod_cast hAbs32
-    have hStrict : ((2 ^ 24 - 1 : Nat) : ℝ) * (2 : ℝ) ^ (104 : Int) <
-        (2 - (2 : ℝ) ^ (-24 : Int)) * (2 : ℝ) ^ (127 : Int) := by norm_num
-    linarith
+      rw [← Rat.cast_abs]; exact_mod_cast hAbs32
+    have hEq : ((2 ^ 24 - 1 : Nat) : ℝ) * (2 : ℝ) ^ (104 : Int) =
+        (2 - (2 : ℝ) ^ (-23 : Int)) * (2 : ℝ) ^ (127 : Int) := by
+      rw [show ((2 ^ 24 - 1 : Nat) : ℝ) = (2 - (2 : ℝ) ^ (-23 : Int)) * (2 : ℝ) ^ (23 : Int) by
+        norm_num, mul_assoc, ← zpow_add₀ (two_ne_zero : (2 : ℝ) ≠ 0)]
+      rfl
+    have hStrict : (2 - (2 : ℝ) ^ (-23 : Int)) * (2 : ℝ) ^ (127 : Int) <
+        (2 - (2 : ℝ) ^ (-24 : Int)) * (2 : ℝ) ^ (127 : Int) :=
+      mul_lt_mul_of_pos_right (sub_lt_sub_left
+        ((zpow_lt_zpow_iff_right₀ one_lt_two).mpr (by decide : (-24 : Int) < -23)) 2)
+        (zpow_pos zero_lt_two _)
+    exact lt_of_le_of_lt (hEq ▸ hR) hStrict
   have hNR := narrow_roundNearestEven _ hAddFin hNarrowFin
   rw [hAddVal, roundNearestEven_exact32 feature hFeat] at hNR
   exact_mod_cast hNR
@@ -521,8 +539,7 @@ theorem traceStepElement_initial (gamma coeff feature : Binary32) (hFeat : featu
     (Conversion.widen_finite g hGFin) (Conversion.widen_finite c hCFin) (by
       rw [numerical_widen_exact g hGFin, numerical_widen_exact c hCFin,
         abs_of_nonneg (mul_nonneg hG0 hC0)]
-      have h1 := le_trans (mul_le_of_le_one_left hC0 hG1) hC1
-      linarith only [h1])
+      exact le_trans (le_trans (mul_le_of_le_one_left hC0 hG1) hC1) (by norm_num))
   have hW0 : Conversion.widen Binary32.zero = Binary64.ofUInt64 0 := by decide
   rw [hW0]
   have hZ := mul64_zero_right ((Conversion.widen g).mul (Conversion.widen c)) hMulGC.1
@@ -566,37 +583,45 @@ theorem traceStepElement_finite (gamma coeff prevTrace feature : Binary32)
     (Conversion.widen_finite g hGFin) (Conversion.widen_finite c hCFin) (by
       rw [numerical_widen_exact g hGFin, numerical_widen_exact c hCFin,
         abs_of_nonneg (mul_nonneg hG0 hC0)]
-      have h1 := le_trans (mul_le_of_le_one_left hC0 hG1) hC1
-      linarith only [h1])
+      exact le_trans (le_trans (mul_le_of_le_one_left hC0 hG1) hC1) (by norm_num))
   have hGCBound : |numerical64 gc| ≤ 1 + 1 / 137438953472 := by
     have h1 := hProdGC.2
     rw [numerical_widen_exact g hGFin, numerical_widen_exact c hCFin] at h1
     exact abs_of_sub_le h1 (by
       rw [abs_of_nonneg (mul_nonneg hG0 hC0)]
       exact le_trans (mul_le_of_le_one_left hC0 hG1) hC1)
-  have hPrevAbs : |numerical32 prevTrace| ≤ 32768 := by
-    linarith only [hBound, abs_nonneg (numerical32 feature)]
+  have hPrevAbs : |numerical32 prevTrace| ≤ 32768 :=
+    le_trans (le_add_of_nonneg_right (abs_nonneg (numerical32 feature))) hBound
   set dec := gc.mul (Conversion.widen prevTrace)
   have hDecMul := binary64_mul_finite_error gc (Conversion.widen prevTrace)
     hProdGC.1 (Conversion.widen_finite prevTrace hPrev) (by
       rw [abs_mul, numerical_widen_exact prevTrace hPrev]
-      have hP := mul_le_mul hGCBound hPrevAbs (abs_nonneg _) (le_trans (abs_nonneg _) hGCBound)
-      linarith only [hP])
+      exact le_trans
+        (mul_le_mul hGCBound hPrevAbs (abs_nonneg _) (le_trans (abs_nonneg _) hGCBound))
+        (by norm_num))
   have hDecAbs : |numerical64 dec| ≤ |numerical32 prevTrace| + 1 := by
     have h1 := hDecMul.2; rw [numerical_widen_exact prevTrace hPrev] at h1
     have hM := abs_of_sub_le h1 (le_refl _)
     rw [abs_mul] at hM
     have hMul := mul_le_mul_of_nonneg_right hGCBound (abs_nonneg (numerical32 prevTrace))
-    linarith only [hM, hMul, hPrevAbs]
+    rw [add_mul, one_mul] at hMul
+    refine le_trans hM (le_trans (add_le_add hMul le_rfl) ?_)
+    rw [add_assoc]
+    exact add_le_add le_rfl (le_trans
+      (add_le_add (mul_le_mul_of_nonneg_left hPrevAbs (by norm_num)) le_rfl) (by norm_num))
   set res := dec.add (Conversion.widen feature)
   have hAdd := binary64_add_finite_error dec (Conversion.widen feature)
     hDecMul.1 (Conversion.widen_finite feature hFeat) (by
       rw [numerical_widen_exact feature hFeat]
-      linarith [abs_add_le (numerical64 dec) (numerical32 feature)])
+      refine le_trans (abs_add_le _ _) (le_trans (add_le_add hDecAbs le_rfl) ?_)
+      rw [add_right_comm]
+      exact le_trans (add_le_add hBound le_rfl) (by norm_num))
   apply narrow_finite_of_abs_le_65536 res hAdd.1
   have hErr := hAdd.2; rw [numerical_widen_exact feature hFeat] at hErr
   have hS := abs_of_sub_le hErr (abs_add_le (numerical64 dec) (numerical32 feature))
-  linarith
+  refine le_trans hS (le_trans (add_le_add (add_le_add hDecAbs le_rfl) le_rfl) ?_)
+  rw [add_right_comm |numerical32 prevTrace|]
+  exact le_trans (add_le_add (add_le_add hBound le_rfl) le_rfl) (by norm_num)
 theorem streamingTraceStep_finite {dim : Nat} (gamma coeff : Binary32)
     (prevTrace features : Vector Binary32 dim)
     (hPrev : ∀ idx : Fin dim, (prevTrace.get idx).Finite)
@@ -636,25 +661,24 @@ theorem slot_alpha_unit {cfg : RealSwiftTdConfig} (slot : Slot cfg) :
 private theorem list_map_sum_abs_le {α : Type} (f : α → ℚ) (B : ℚ) (xs : List α)
     (h : ∀ x ∈ xs, |f x| ≤ B) : |(xs.map f).sum| ≤ (xs.length : ℚ) * B := by
   induction xs with
-  | nil => simp
+  | nil => simp only [List.map_nil, List.sum_nil, abs_zero, List.length_nil, Nat.cast_zero,
+      zero_mul, le_refl]
   | cons x rest ih =>
     simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.cast_add, Nat.cast_one]
-    have hR := ih (fun y hy => h y (List.mem_cons_of_mem _ hy))
-    have hX := h x List.mem_cons_self
-    linarith [abs_add_le (f x) (rest.map f).sum]
+    rw [add_mul, one_mul, add_comm ((rest.length : ℚ) * B) B]
+    exact le_trans (abs_add_le (f x) (rest.map f).sum)
+      (add_le_add (h x List.mem_cons_self) (ih (fun y hy => h y (List.mem_cons_of_mem _ hy))))
 private theorem list_map_sub_sum_abs_le {α : Type} (f g : α → ℚ) (B : ℚ) (xs : List α)
     (h : ∀ x ∈ xs, |f x - g x| ≤ B) :
     |(xs.map f).sum - (xs.map g).sum| ≤ (xs.length : ℚ) * B := by
   induction xs with
-  | nil => simp
+  | nil => simp only [List.map_nil, List.sum_nil, sub_self, abs_zero, List.length_nil,
+      Nat.cast_zero, zero_mul, le_refl]
   | cons x rest ih =>
     simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.cast_add, Nat.cast_one]
-    have hSplit : (f x + (rest.map f).sum) - (g x + (rest.map g).sum) =
-        (f x - g x) + ((rest.map f).sum - (rest.map g).sum) := by ring
-    rw [hSplit]
-    have hR := ih (fun y hy => h y (List.mem_cons_of_mem _ hy))
-    have hX := h x List.mem_cons_self
-    linarith [abs_add_le (f x - g x) ((rest.map f).sum - (rest.map g).sum)]
+    rw [add_sub_add_comm, add_mul, one_mul, add_comm ((rest.length : ℚ) * B) B]
+    exact le_trans (abs_add_le (f x - g x) ((rest.map f).sum - (rest.map g).sum))
+      (add_le_add (h x List.mem_cons_self) (ih (fun y hy => h y (List.mem_cons_of_mem _ hy))))
 private theorem foldl_add64_finite_error {α : Type} (term : α → Binary64) (M : ℚ) (hM0 : 0 ≤ M)
     (items : List α)
     (hTerms : ∀ x ∈ items, (term x).Finite ∧ |numerical64 (term x)| ≤ M)
@@ -674,36 +698,45 @@ private theorem foldl_add64_finite_error {α : Type} (term : α → Binary64) (M
     have hHead := hTerms head List.mem_cons_self
     have hTail : ∀ x ∈ tail, (term x).Finite ∧ |numerical64 (term x)| ≤ M :=
       fun x hx => hTerms x (List.mem_cons_of_mem _ hx)
-    rw [show ((head :: tail).length : ℚ) = (tail.length : ℚ) + 1 by simp] at hHeadroom
+    simp only [List.length_cons, Nat.cast_add, Nat.cast_one, add_mul, one_mul] at hHeadroom
     have hAccAbs : |numerical64 acc| ≤ |exactAcc| + errAcc := abs_of_sub_le hAccErr (le_refl _)
     have hSumBound : |numerical64 acc + numerical64 (term head)| ≤ 65536 := by
-      have hTailNonneg : (0 : ℚ) ≤ (tail.length : ℚ) * (M + 1 / 137438953472) := by positivity
-      linarith [abs_add_le (numerical64 acc) (numerical64 (term head)), hHead.2]
+      have hTailNonneg : (0 : ℚ) ≤ (tail.length : ℚ) * (M + 1 / 137438953472) :=
+        mul_nonneg (Nat.cast_nonneg _) (add_nonneg hM0 (by norm_num))
+      refine le_trans (abs_add_le _ _) (le_trans (add_le_add hAccAbs hHead.2) ?_)
+      have h1 : |exactAcc| + errAcc + M ≤
+          |exactAcc| + errAcc + ((tail.length : ℚ) * (M + 1 / 137438953472) +
+            (M + 1 / 137438953472)) :=
+        add_le_add le_rfl (le_trans (le_add_of_nonneg_right (by norm_num))
+          (le_add_of_nonneg_left hTailNonneg))
+      exact le_trans h1 hHeadroom
     have hStep := binary64_add_finite_error acc (term head) hAccFin hHead.1 hSumBound
     have hNextErr : |numerical64 (acc.add (term head)) - (exactAcc + numerical64 (term head))| ≤
         errAcc + 1 / 137438953472 := by
       have hSplit : numerical64 (acc.add (term head)) - (exactAcc + numerical64 (term head)) =
           (numerical64 (acc.add (term head)) - (numerical64 acc + numerical64 (term head))) +
-          (numerical64 acc - exactAcc) := by ring
-      rw [hSplit]
-      linarith [abs_add_le
-        (numerical64 (acc.add (term head)) - (numerical64 acc + numerical64 (term head)))
-        (numerical64 acc - exactAcc), hStep.2]
+          (numerical64 acc - exactAcc) := by
+        rw [add_comm exactAcc, sub_add_eq_sub_sub, add_comm (numerical64 acc),
+          sub_add_eq_sub_sub, sub_add_sub_cancel]
+      rw [hSplit, add_comm errAcc]
+      exact le_trans (abs_add_le _ _) (add_le_add hStep.2 hAccErr)
     have hNextHeadroom :
         |exactAcc + numerical64 (term head)| + (errAcc + 1 / 137438953472) +
           (tail.length : ℚ) * (M + 1 / 137438953472) ≤ 65536 := by
-      linarith [abs_add_le exactAcc (numerical64 (term head)), hHead.2]
+      refine le_trans (add_le_add (add_le_add (le_trans (abs_add_le _ _)
+        (add_le_add le_rfl hHead.2)) le_rfl) le_rfl) ?_
+      have hEq : |exactAcc| + M + (errAcc + 1 / 137438953472) +
+          (tail.length : ℚ) * (M + 1 / 137438953472) =
+          |exactAcc| + errAcc +
+            ((tail.length : ℚ) * (M + 1 / 137438953472) + (M + 1 / 137438953472)) := by ring
+      exact hEq ▸ hHeadroom
     have hRes := ih hTail (acc.add (term head)) hStep.1 (exactAcc + numerical64 (term head))
       (errAcc + 1 / 137438953472) hNextErr hNextHeadroom
     simp only [List.foldl_cons, List.map_cons, List.sum_cons, List.length_cons, Nat.cast_add,
       Nat.cast_one]
     refine ⟨hRes.1, ?_⟩
-    have hE1 :
-        exactAcc + (numerical64 (term head) + (tail.map fun x => numerical64 (term x)).sum) =
-        exactAcc + numerical64 (term head) + (tail.map fun x => numerical64 (term x)).sum := by ring
-    have hE2 : errAcc + ((tail.length : ℚ) + 1) * (1 / 137438953472) =
-        errAcc + 1 / 137438953472 + (tail.length : ℚ) * (1 / 137438953472) := by ring
-    rw [hE1, hE2]; exact hRes.2
+    rw [← add_assoc exactAcc, add_mul, one_mul, add_comm ((tail.length : ℚ) * _), ← add_assoc]
+    exact hRes.2
 theorem dotProduct64_finite_error {dim : Nat} (left right : Vector Binary32 dim) (L R : ℚ)
     (hL0 : 0 ≤ L) (hR0 : 0 ≤ R)
     (hLeft : ∀ i : Fin dim, (left.get i).Finite ∧ |numerical32 (left.get i)| ≤ L)
@@ -729,16 +762,20 @@ theorem dotProduct64_finite_error {dim : Nat} (left right : Vector Binary32 dim)
     have hMul := binary64_mul_finite_error
       (Conversion.widen (left.get i)) (Conversion.widen (right.get i))
       (Conversion.widen_finite _ hLF) (Conversion.widen_finite _ hRF) (by
-        rw [numerical_widen_exact _ hLF, numerical_widen_exact _ hRF]; linarith)
+        rw [numerical_widen_exact _ hLF, numerical_widen_exact _ hRF]
+        exact le_trans hProdBound hTermLe)
     have hErr : |numerical64 (term i) - numerical32 (left.get i) * numerical32 (right.get i)| ≤
         1 / 137438953472 := by
       simpa only [term, numerical_widen_exact _ hLF, numerical_widen_exact _ hRF] using hMul.2
     exact ⟨hMul.1, hErr, abs_of_sub_le hErr hProdBound⟩
-  have hFold := foldl_add64_finite_error term (L * R + 1 / 137438953472) (by positivity)
+  have hFold := foldl_add64_finite_error term (L * R + 1 / 137438953472)
+    (add_nonneg (mul_nonneg hL0 hR0) (by norm_num))
     (List.finRange dim) (fun i hi => ⟨(hTerms i hi).1, (hTerms i hi).2.2⟩)
     (Binary64.ofUInt64 0) binary64_zero_finite 0 0
-    (by rw [binary64_zero_numerical]; simp)
-    (by simp only [abs_zero, zero_add, List.length_finRange]; linarith)
+    (by rw [binary64_zero_numerical, sub_self, abs_zero])
+    (by
+      simp only [abs_zero, zero_add, List.length_finRange]
+      rwa [add_assoc, show (1 / 137438953472 : ℚ) + 1 / 137438953472 = 1 / 68719476736 by norm_num])
   rw [dotProduct64_def]
   set foldVal := (List.finRange dim).foldl (fun acc idx => acc.add (term idx)) (Binary64.ofUInt64 0)
   have hSumErr := list_map_sub_sum_abs_le (fun i => numerical64 (term i))
@@ -760,10 +797,13 @@ theorem dotProduct64_finite_error {dim : Nat} (left right : Vector Binary32 dim)
         (numerical64 foldVal - ((List.finRange dim).map fun i => numerical64 (term i)).sum) +
         (((List.finRange dim).map fun i => numerical64 (term i)).sum -
           ((List.finRange dim).map fun i =>
-            numerical32 (left.get i) * numerical32 (right.get i)).sum) := by ring
-    rw [hSplit]; refine le_trans (abs_add_le _ _) ?_; linarith [hFold.2, hSumErr]
+            numerical32 (left.get i) * numerical32 (right.get i)).sum) :=
+      (sub_add_sub_cancel _ _ _).symm
+    rw [hSplit]
+    refine le_trans (abs_add_le _ _) (le_trans (add_le_add hFold.2 hSumErr) ?_)
+    rw [← mul_add, show (1 / 137438953472 : ℚ) + 1 / 137438953472 = 1 / 68719476736 by norm_num]
   have hAbsBound : |numerical64 foldVal| ≤ (dim : ℚ) * (L * R + 1 / 68719476736) := by
-    linarith [abs_of_sub_le hTotalErr hExactSumBound]
+    rw [mul_add]; exact abs_of_sub_le hTotalErr hExactSumBound
   exact ⟨hFold.1, hTotalErr, hAbsBound⟩
 theorem dotProduct32_finite {dim : Nat} (left right : Vector Binary32 dim) (L R : ℚ)
     (hL0 : 0 ≤ L) (hR0 : 0 ≤ R)
@@ -786,14 +826,15 @@ theorem dotProduct32_finite {dim : Nat} (left right : Vector Binary32 dim) (L R 
     rw [hNR]
     have hErr := roundNearestEven_half_ulp Format.binary32 (numerical64 d : ℝ)
     have hAbsR : |(numerical64 d : ℝ)| ≤ (2 : ℝ) ^ (16 : Int) := by
-      have hR : |(numerical64 d : ℝ)| ≤ 65536 := by exact_mod_cast le_trans hAbs64 hHeadroom
-      norm_num; linarith
+      rw [← Rat.cast_abs]
+      exact le_trans (Rat.cast_le.mpr (le_trans hAbs64 hHeadroom)) (by norm_num)
     have hU := ulp_mono Format.binary32 (abs_nonneg _) hAbsR
     rw [ulp_abs, ulp_zpow] at hU
-    have hU2 : (2 : ℝ) ^ Format.binary32.targetExponent (16 + 1) ≤ 2 := by
-      norm_num [Format.targetExponent, Format.mantissaBits, Format.minExponent]
-    linarith
-  have hErrQ : |numerical32 (Conversion.narrow d) - numerical64 d| ≤ 1 := by exact_mod_cast hErrR
+    have hU2 : ulp Format.binary32 (numerical64 d : ℝ) ≤ 2 :=
+      le_trans hU (by change (2 : ℝ) ^ (-7 : Int) ≤ 2; norm_num)
+    exact le_trans hErr (le_trans (div_le_div_of_nonneg_right hU2 zero_le_two) (by norm_num))
+  have hErrQ : |numerical32 (Conversion.narrow d) - numerical64 d| ≤ 1 :=
+    (Rat.cast_le (K := ℝ)).mp (by rw [Rat.cast_abs, Rat.cast_sub, Rat.cast_one]; exact hErrR)
   exact ⟨hFin32, hNotNaN, abs_of_sub_le hErrQ hAbs64⟩
 theorem tdError_finite (reward gamma nextValue prevValue : Binary32)
     (hRew : reward.Finite) (hNext : nextValue.Finite) (hPrev : prevValue.Finite)
@@ -804,41 +845,53 @@ theorem tdError_finite (reward gamma nextValue prevValue : Binary32)
   set g := Acorn.Poly.unitInterval.saturate gamma
   obtain ⟨hGFin, hG0, hG1⟩ := (unitInterval_contains_iff g).mp
     (Acorn.Poly.unitInterval.saturate_contains gamma)
-  have hNAbs : |numerical32 nextValue| ≤ 32768 := by
-    linarith [abs_nonneg (numerical32 reward), abs_nonneg (numerical32 prevValue)]
+  have hNAbs : |numerical32 nextValue| ≤ 32768 :=
+    le_trans (le_add_of_nonneg_left (abs_nonneg (numerical32 reward)))
+      (le_trans (le_add_of_nonneg_right (abs_nonneg (numerical32 prevValue))) hBound)
   set gn := (Conversion.widen g).mul (Conversion.widen nextValue)
   have hGN := binary64_mul_finite_error (Conversion.widen g) (Conversion.widen nextValue)
     (Conversion.widen_finite g hGFin) (Conversion.widen_finite nextValue hNext) (by
       rw [numerical_widen_exact g hGFin, numerical_widen_exact nextValue hNext, abs_mul,
         abs_of_nonneg hG0]
-      have hLe := mul_le_of_le_one_left (abs_nonneg (numerical32 nextValue)) hG1
-      linarith only [hLe, hNAbs])
+      exact le_trans (mul_le_of_le_one_left (abs_nonneg (numerical32 nextValue)) hG1)
+        (le_trans hNAbs (by norm_num)))
   have hGNAbs : |numerical64 gn| ≤ |numerical32 nextValue| + 1 / 137438953472 := by
     have h1 := hGN.2
     rw [numerical_widen_exact g hGFin, numerical_widen_exact nextValue hNext] at h1
     have hM := abs_of_sub_le h1 (le_refl _)
     rw [abs_mul, abs_of_nonneg hG0] at hM
-    have hLe := mul_le_of_le_one_left (abs_nonneg (numerical32 nextValue)) hG1
-    linarith only [hM, hLe]
+    exact le_trans hM
+      (add_le_add (mul_le_of_le_one_left (abs_nonneg (numerical32 nextValue)) hG1) le_rfl)
   set rgn := (Conversion.widen reward).add gn
   have hRGN := binary64_add_finite_error (Conversion.widen reward) gn
     (Conversion.widen_finite reward hRew) hGN.1 (by
       rw [numerical_widen_exact reward hRew]
-      linarith [abs_add_le (numerical32 reward) (numerical64 gn),
-        abs_nonneg (numerical32 prevValue)])
+      refine le_trans (abs_add_le _ _) (le_trans (add_le_add le_rfl hGNAbs) ?_)
+      rw [← add_assoc]
+      exact le_trans (add_le_add (le_trans
+        (le_add_of_nonneg_right (abs_nonneg (numerical32 prevValue))) hBound) le_rfl)
+        (by norm_num))
   have hRGNAbs : |numerical64 rgn| ≤
       |numerical32 reward| + |numerical32 nextValue| + 1 / 68719476736 := by
     have h1 := hRGN.2; rw [numerical_widen_exact reward hRew] at h1
-    linarith [abs_of_sub_le h1 (abs_add_le (numerical32 reward) (numerical64 gn))]
+    refine le_trans (abs_of_sub_le h1 (abs_add_le (numerical32 reward) (numerical64 gn))) ?_
+    refine le_trans (add_le_add (add_le_add le_rfl hGNAbs) le_rfl) ?_
+    rw [← add_assoc, add_assoc (|numerical32 reward| + |numerical32 nextValue|),
+      show (1 / 137438953472 : ℚ) + 1 / 137438953472 = 1 / 68719476736 by norm_num]
   set diff := rgn.sub (Conversion.widen prevValue)
   have hSub := binary64_sub_finite_error rgn (Conversion.widen prevValue)
     hRGN.1 (Conversion.widen_finite prevValue hPrev) (by
       rw [numerical_widen_exact prevValue hPrev]
-      linarith [abs_sub (numerical64 rgn) (numerical32 prevValue)])
+      refine le_trans (abs_sub _ _) (le_trans (add_le_add hRGNAbs le_rfl) ?_)
+      rw [add_right_comm]
+      exact le_trans (add_le_add hBound le_rfl) (by norm_num))
   have hFin32 : (Conversion.narrow diff).Finite := by
     apply narrow_finite_of_abs_le_65536 diff hSub.1
     have hErr := hSub.2; rw [numerical_widen_exact prevValue hPrev] at hErr
-    linarith [abs_of_sub_le hErr (abs_sub (numerical64 rgn) (numerical32 prevValue))]
+    refine le_trans (abs_of_sub_le hErr (abs_sub (numerical64 rgn) (numerical32 prevValue))) ?_
+    refine le_trans (add_le_add (add_le_add hRGNAbs le_rfl) le_rfl) ?_
+    rw [add_right_comm (|numerical32 reward| + |numerical32 nextValue|)]
+    exact le_trans (add_le_add (add_le_add hBound le_rfl) le_rfl) (by norm_num)
   refine ⟨hFin32, ?_⟩
   rw [← Binary32.isNaN_iff, Binary32.finite_not_nan _ hFin32]; exact Bool.noConfusion
 def SlotAllFinite {cfg : RealSwiftTdConfig} (slot : Slot cfg) : Prop :=
@@ -892,7 +945,7 @@ theorem realSwiftTd_predict_finite {cfg : RealSwiftTdConfig} {dim : Nat}
   intro i
   have hGet : (state.slots.map fun s => s.weight.value).get i =
       (state.slots.get i).weight.value := by
-    change (state.slots.map fun s => s.weight.value)[i.val] = _; rw [Vector.getElem_map]; rfl
+    change (state.slots.map fun s => s.weight.value)[i.val]'i.isLt = _; rw [Vector.getElem_map]; rfl
   rw [hGet]; exact ⟨(state.slots.get i).weight.legal.1, symmetric32_abs_le cfg.weightBound _⟩
 theorem realSwiftTd_step_finite_nanFree {cfg : RealSwiftTdConfig} {dim : Nat}
     (state : RealSwiftTdState cfg dim) (features : Vector Binary32 dim)
@@ -917,7 +970,8 @@ theorem realSwiftTd_step_finite_nanFree {cfg : RealSwiftTdConfig} {dim : Nat}
   have hPred := realSwiftTd_predict_finite state features F hF0 hFeat hTermLe hHeadroom
   have hTd := tdError_finite reward gamma (state.predict features) state.vOld.value
     hRew.1 hPred.1 state.vOld.legal.1
-    (by linarith [hRew.2, hPred.2.2, symmetric32_abs_le cfg.valueBound state.vOld])
+    (le_trans (add_le_add (add_le_add hRew.2 hPred.2.2)
+      (symmetric32_abs_le cfg.valueBound state.vOld)) hTdBound)
   have hCoeff := (unitInterval_contains_iff _).mp
     (traceCoeff_contains mode cfg.lambda.value targetProb behaviorProb)
   have hCoeffNotNaN : ¬(traceCoeff mode cfg.lambda.value targetProb behaviorProb).IsNaN := by
@@ -940,7 +994,8 @@ private theorem secondLoopCosted_slot_wd {cfg : RealSwiftTdConfig} {dim : Nat}
   simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.mapFinIdx_val]
   have hAt : ∀ f : (i : Nat) → Slot cfg → i < dim → Slot cfg,
       (st.slots.mapFinIdx f).get idx = f idx.val (st.slots.get idx) idx.isLt := by
-    intro f; change (st.slots.mapFinIdx f)[idx.val] = _; rw [Vector.getElem_mapFinIdx]; rfl
+    intro f; change (st.slots.mapFinIdx f)[idx.val]'idx.isLt = _
+    rw [Vector.getElem_mapFinIdx]; rfl
   rw [hAt]; exact secondLoopSlot_weight_deltaWeight cfg _ _ _ _ _
 private theorem firstLoopCosted_slot_wd {cfg : RealSwiftTdConfig} {dim : Nat}
     (st : RealSwiftTdState cfg dim) (delta vDelta decay stepWeight : Binary32)
@@ -952,7 +1007,7 @@ private theorem firstLoopCosted_slot_wd {cfg : RealSwiftTdConfig} {dim : Nat}
   unfold RealSwiftTdState.firstLoopCosted
   simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.pure_val, CostedWith.mapVector_val]
   have hAt : ∀ f : Slot cfg → Slot cfg, (st.slots.map f).get idx = f (st.slots.get idx) := by
-    intro f; change (st.slots.map f)[idx.val] = _; rw [Vector.getElem_map]; rfl
+    intro f; change (st.slots.map f)[idx.val]'idx.isLt = _; rw [Vector.getElem_map]; rfl
   rw [hAt]; unfold firstLoopSlot; rw [hZ]; exact ⟨rfl, rfl⟩
 theorem realSwiftTd_step_offpolicy_current_weighted {cfg : RealSwiftTdConfig} {dim : Nat}
     (state : RealSwiftTdState cfg dim) (features : Vector Binary32 dim)
@@ -980,14 +1035,15 @@ theorem realSwiftTd_step_zeroTargetProb_noWeightUpdate {cfg : RealSwiftTdConfig}
     (by rw [currentStepWeight_zero_targetProb mode hOff behaviorProb]; decide) idx
 
 theorem legalActions_mem_iff {maxActions : Word.Count} (mask : Acorn.Poly.ActionMask maxActions)
-    (a : Fin maxActions.word.toNat) : a ∈ legalActions mask ↔ mask.allowed[a] = true := by
+    (a : Fin maxActions.word.toNat) : a ∈ legalActions mask ↔ mask.allowed[a]'a.isLt = true := by
   rw [legalActions_def]; simp only [List.mem_filter, List.mem_finRange, true_and]
 theorem legalActions_nonempty {maxActions : Word.Count} (mask : Acorn.Poly.ActionMask maxActions) :
     legalActions mask ≠ [] := by
   obtain ⟨a, ha⟩ := mask.nonempty; intro hE
   have hM := (legalActions_mem_iff mask a).mpr ha; rw [hE] at hM; exact List.not_mem_nil hM
 theorem firstOfLegal_allowed {maxActions : Word.Count} (mask : Acorn.Poly.ActionMask maxActions) :
-    mask.allowed[firstOfLegal (legalActions mask)] = true := by
+    mask.allowed[firstOfLegal (legalActions mask)]'(firstOfLegal (legalActions mask)).isLt =
+      true := by
   have hM : firstOfLegal (legalActions mask) ∈ legalActions mask := by
     cases h : legalActions mask with
     | nil => exact False.elim (legalActions_nonempty mask h)
@@ -995,8 +1051,8 @@ theorem firstOfLegal_allowed {maxActions : Word.Count} (mask : Acorn.Poly.Action
   exact (legalActions_mem_iff mask _).mp hM
 theorem maskedCandidates_subset_legal {maxActions : Word.Count}
     (values : Vector Binary32 maxActions.word.toNat) (mask : Acorn.Poly.ActionMask maxActions)
-    (legal : List (Fin maxActions.word.toNat)) (hL : ∀ a ∈ legal, mask.allowed[a] = true) :
-    ∀ a ∈ (maskedCandidatesCosted values legal).val, mask.allowed[a] = true := by
+    (legal : List (Fin maxActions.word.toNat)) (hL : ∀ a ∈ legal, mask.allowed[a]'a.isLt = true) :
+    ∀ a ∈ (maskedCandidatesCosted values legal).val, mask.allowed[a]'a.isLt = true := by
   intro a ha; unfold maskedCandidatesCosted at ha
   simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.filter_val] at ha
   split at ha
@@ -1017,7 +1073,8 @@ private theorem foldl_pad_fst {maxActions : Word.Count} (spare : List Nat)
 theorem selectMaskedAction_legal {maxActions : Word.Count}
     (values : Vector Binary32 maxActions.word.toNat) (mask : Acorn.Poly.ActionMask maxActions)
     (behaviorEpsilon targetEpsilon : Bounded32 Acorn.Poly.unitInterval) (rng : Rng.Xoshiro256) :
-    mask.allowed[(selectMaskedAction values mask behaviorEpsilon targetEpsilon rng).1.action] =
+    mask.allowed[(selectMaskedAction values mask behaviorEpsilon targetEpsilon rng).1.action]'(
+      (selectMaskedAction values mask behaviorEpsilon targetEpsilon rng).1.action.isLt) =
       true := by
   let pool : List (Fin maxActions.word.toNat) :=
     if rng.nextF64.1.less (Conversion.widen behaviorEpsilon.value) = true then legalActions mask
@@ -1027,7 +1084,8 @@ theorem selectMaskedAction_legal {maxActions : Word.Count}
     unfold selectMaskedAction selectMaskedActionCosted reservoir
     simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.length_val, CostedWith.range_val,
       CostedWith.foldl_val]; exact foldl_pad_fst _ _
-  have hCongr : ∀ x y : Fin maxActions.word.toNat, x = y → mask.allowed[x] = mask.allowed[y] := by
+  have hCongr : ∀ x y : Fin maxActions.word.toNat,
+      x = y → mask.allowed[x]'x.isLt = mask.allowed[y]'y.isLt := by
     rintro x _ rfl; rfl
   rw [hCongr _ _ hAct]
   rcases reservoir_support pool 0 (firstOfLegal (legalActions mask)) rng.nextF64.2 with
@@ -1044,7 +1102,8 @@ theorem realSwiftSarsa_selectAction_legal {cfg : RealSwiftSarsaConfig} {dim : Na
     {maxActions : Word.Count} (state : RealSwiftSarsaState cfg dim maxActions)
     (features : Vector Binary32 dim) (mask : Acorn.Poly.ActionMask maxActions)
     (rng : Rng.Xoshiro256) :
-    mask.allowed[(state.selectAction features mask rng).1.action] = true := by
+    mask.allowed[(state.selectAction features mask rng).1.action]'(
+      (state.selectAction features mask rng).1.action.isLt) = true := by
   unfold RealSwiftSarsaState.selectAction RealSwiftSarsaState.selectActionCosted
   simp only [CostedWith.bind_val]
   exact selectMaskedAction_legal _ mask state.epsilon cfg.targetEpsilon rng
@@ -1188,7 +1247,7 @@ theorem realSwiftSarsa_step_finite_nanFree {cfg : RealSwiftSarsaConfig} {dim : N
       (vals.get a).Finite ∧ ¬(vals.get a).IsNaN ∧ |numerical32 (vals.get a)| ≤ B := by
     intro a
     have hGet : vals.get a = (state.heads.get a).predict input.features := by
-      change (state.heads.map fun head => (head.predictCosted input.features).val)[a.val] = _
+      change (state.heads.map fun head => (head.predictCosted input.features).val)[a.val]'a.isLt = _
       rw [Vector.getElem_map]; rfl
     rw [hGet]
     exact realSwiftTd_predict_finite (state.heads.get a) input.features F hF0 hFeat
@@ -1213,7 +1272,8 @@ theorem realSwiftSarsa_step_finite_nanFree {cfg : RealSwiftSarsaConfig} {dim : N
   have hTd := tdError_finite input.reward input.gamma
     (sarsaBootstrapCosted cfg.traceMode cfg.targetEpsilon vals input.mask input.action).val
     state.vOld.value hRew.1 hBoot.1 state.vOld.legal.1
-    (by linarith [hRew.2, hBootLe, symmetric32_abs_le cfg.td.valueBound state.vOld])
+    (le_trans (add_le_add (add_le_add hRew.2 hBootLe)
+      (symmetric32_abs_le cfg.td.valueBound state.vOld)) hTdBound)
   have hCoeff := (unitInterval_contains_iff _).mp
     (traceCoeff_contains cfg.traceMode cfg.td.lambda.value input.targetProb input.behaviorProb)
   have hCoeffNotNaN :
@@ -1301,7 +1361,7 @@ private theorem legalActionsCosted_within {maxActions : Word.Count} (κ : CostsO
   refine CostedWith.bind_within (CostedWith.finRange_within maxActions.word.toNat κ) ?_
   have hF := CostedWith.filter_within (κ := κ) (bound := κ .read)
     (items := List.finRange maxActions.word.toNat)
-    (test := fun a => CostedWith.op .read mask.allowed[a])
+    (test := fun a => CostedWith.op .read (mask.allowed[a]'a.isLt))
     (fun _ _ => CostedWith.op_within .read _ κ)
   simpa only [CostedWith.finRange_val, List.length_finRange] using hF
 private theorem legalActions_length_le {maxActions : Word.Count}
@@ -1309,7 +1369,7 @@ private theorem legalActions_length_le {maxActions : Word.Count}
     (legalActionsCosted mask).val.length ≤ maxActions.word.toNat := by
   change (legalActions mask).length ≤ maxActions.word.toNat; rw [legalActions_def]
   simpa only [List.length_finRange] using
-    List.length_filter_le (fun a => mask.allowed[a]) (List.finRange maxActions.word.toNat)
+    List.length_filter_le (fun a => mask.allowed[a]'a.isLt) (List.finRange maxActions.word.toNat)
 private theorem maskedCandidates_length_le {maxActions : Word.Count}
     (values : Vector Binary32 maxActions.word.toNat) (legal : List (Fin maxActions.word.toNat))
     (hLen : legal.length ≤ maxActions.word.toNat) :
@@ -1467,14 +1527,9 @@ theorem realSwiftSarsa_stepCosted_unit_linear {cfg : RealSwiftSarsaConfig} {dim 
     simp only [maskedExpectedWork, Library.work, Library.control, Library.passes]; omega
   rw [realSwiftSarsaStepWork, hMax]
   simp only [maskedExpectedWork, dotReduceWork, firstLoopWork, secondLoopWork,
-    Library.work, Library.control, Library.passes]
-  zify
-  have hProd : (0 : Int) ≤ (maxActions.word.toNat : Int) * (dim : Int) :=
-    mul_nonneg (Int.natCast_nonneg _) (Int.natCast_nonneg _)
-  have hA : (0 : Int) ≤ (maxActions.word.toNat : Int) := Int.natCast_nonneg _
-  have hD : (0 : Int) ≤ (dim : Int) := Int.natCast_nonneg _
-  ring_nf
-  linarith only [hProd, hA, hD]
+    Library.work, Library.control, Library.passes, Nat.mul_add,
+    Nat.one_mul, Nat.mul_one, Nat.mul_assoc]
+  omega
 
 def RealSwiftTdSlice1Certified : Prop :=
   (∀ lambda pi mu : Binary32, (retraceCoeff lambda pi mu).Finite ∧
