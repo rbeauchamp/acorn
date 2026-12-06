@@ -59,9 +59,9 @@ def answersAvailable : Clause System :=
   ⟨"each step, the agent answers with an action the world makes available", fun w =>
     ∀ ins t s m, w.Takes ins t s m → w.available s (w.answer s m (ins t)).1⟩
 
-def fixedActions : Clause System :=
-  ⟨"the world makes the same actions available at every one of its states", fun w =>
-    ∀ s s' a, w.available s a ↔ w.available s' a⟩
+def someActionAvailable : Clause System :=
+  ⟨"at every state a run reaches, the world makes at least one action available", fun w =>
+    ∀ ins t s m, w.Reaches ins t s m → ∃ a, w.available s a⟩
 
 def worldGetsAnswer : Clause System :=
   ⟨"each step, the world is handed the action the agent answered", fun w =>
@@ -93,15 +93,15 @@ abbrev Configuration : Type 1 :=
 def worldInterface : IntentRecord System where
   shape := .value _
   dom := []
-  props := [seesObservation, getsWorldReward, answersAvailable, fixedActions, worldGetsAnswer,
-    worldMovesByItself, keepsOwnMemory, viewerCanStop, canBegin]
+  props := [seesObservation, getsWorldReward, answersAvailable, someActionAvailable,
+    worldGetsAnswer, worldMovesByItself, keepsOwnMemory, viewerCanStop, canBegin]
   vocab := [⟨"the run takes a step", Configuration, fun c => c.1.Takes c.2.1 c.2.2.1 c.2.2.2.1
     c.2.2.2.2⟩]
 
 theorem worldInterface_meets {w : System} :
     worldInterface.Meets w ↔
       seesObservation.holds w ∧ getsWorldReward.holds w ∧ answersAvailable.holds w ∧
-        fixedActions.holds w ∧ worldGetsAnswer.holds w ∧ worldMovesByItself.holds w ∧
+        someActionAvailable.holds w ∧ worldGetsAnswer.holds w ∧ worldMovesByItself.holds w ∧
           keepsOwnMemory.holds w ∧ viewerCanStop.holds w ∧ canBegin.holds w := by
   constructor
   · intro hm
@@ -161,12 +161,12 @@ def couple (W : World) (A : Agent W.Obs W.Act) : System where
   kept _ _ _ m := m
 
 theorem couple_meets (W : World) (A : Agent W.Obs W.Act)
-    (hfixed : ∀ s s' a, W.available s a ↔ W.available s' a)
-    (hanswer : ∀ s m o, W.available s (A.act m o).1) : worldInterface.Meets (couple W A) := by
+    (hanswer : ∀ s m, W.available s (A.act m (W.observe s, W.reward s)).1) :
+    worldInterface.Meets (couple W A) := by
   refine worldInterface_meets.mpr ⟨fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl,
-    fun _ _ s m _ => hanswer s m _, hfixed, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl,
-    fun _ _ _ _ _ => rfl, fun ins t₀ hstop => ⟨t₀, Nat.le_refl _, fun s m h => ?_⟩,
-    ⟨false, rfl⟩⟩
+    fun _ _ s m _ => hanswer s m, fun _ _ s m _ => ⟨_, hanswer s m⟩,
+    fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl,
+    fun ins t₀ hstop => ⟨t₀, Nat.le_refl _, fun s m h => ?_⟩, ⟨false, rfl⟩⟩
   have hgo : (couple W A).goesOn s m (ins t₀) = true := h.2
   rw [hstop t₀ (Nat.le_refl _)] at hgo
   exact Bool.noConfusion hgo
@@ -189,7 +189,7 @@ def echo : Agent Bool Bool where
 def base : System := couple mirror echo
 
 theorem base_meets : worldInterface.Meets base :=
-  couple_meets mirror echo (fun _ _ _ => Iff.rfl) (fun _ _ _ => trivial)
+  couple_meets mirror echo fun _ _ => trivial
 
 def neverStop : Nat → Bool := fun _ => false
 
@@ -211,9 +211,9 @@ def showsOther : System := { base with given := fun s _ _ => (!s, 0) }
 
 def otherReward : System := { base with given := fun s _ _ => (s, 1) }
 
-def nothingAvailable : System := { base with available := fun _ _ => False }
+def illegalAnswer : System := { base with available := fun _ a => a = true }
 
-def availableAtTrue : System := { base with available := fun s _ => s = true }
+def nothingAvailable : System := { base with available := fun _ _ => False }
 
 def overridesAction : System := { base with applied := fun _ _ _ a => !a }
 
@@ -237,8 +237,8 @@ theorem worldInterface_o3 : O3 worldInterface := by
   rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact ⟨showsOther, fun h => Bool.noConfusion (h neverStop 0 _ _ (takes_first rfl))⟩
   · exact ⟨otherReward, fun h => absurd (h neverStop 0 _ _ (takes_first rfl)) (by decide)⟩
-  · exact ⟨nothingAvailable, fun h => h neverStop 0 _ _ (takes_first rfl)⟩
-  · exact ⟨availableAtTrue, fun h => Bool.noConfusion ((h false true false).mpr rfl)⟩
+  · exact ⟨illegalAnswer, fun h => Bool.noConfusion (h neverStop 0 _ _ (takes_first rfl))⟩
+  · exact ⟨nothingAvailable, fun h => let ⟨_, ha⟩ := h neverStop 0 _ _ .start; ha⟩
   · exact ⟨overridesAction, fun h => Bool.noConfusion (h neverStop 0 _ _ (takes_first rfl))⟩
   · exact ⟨movesOtherwise, fun h => Bool.noConfusion (h neverStop 0 _ _ (takes_first rfl))⟩
   · exact ⟨resetsMemory, fun h => Nat.noConfusion (h neverStop 0 _ _ (takes_first rfl))⟩
@@ -265,14 +265,13 @@ def always {Obs Act : Type} (a : Act) : Agent Obs Act where
   initial := ()
   act _ _ := (a, ())
 
-theorem every_world_served (W : World) (hfixed : ∀ s s' a, W.available s a ↔ W.available s' a)
-    (a₀ : W.Act) (ha₀ : ∀ s, W.available s a₀) :
+theorem every_world_served (W : World) (a₀ : W.Act) (ha₀ : ∀ s, W.available s a₀) :
     ∃ A : Agent W.Obs W.Act, worldInterface.Meets (couple W A) :=
-  ⟨always a₀, couple_meets W _ hfixed fun s _ _ => ha₀ s⟩
+  ⟨always a₀, couple_meets W _ fun s _ => ha₀ s⟩
 
 theorem worldInterface_not_o5_eq : ¬ O5 worldInterface .eq := by
   refine not_o5_eq base_meets
-    (couple_meets mirrorRewardOne echo (fun _ _ _ => Iff.rfl) (fun _ _ _ => trivial)) fun h => ?_
+    (couple_meets mirrorRewardOne echo fun _ _ => trivial) fun h => ?_
   have hr : HEq base.reward baseRewardOne.reward := by rw [h]; rfl
   have hr' : base.reward = baseRewardOne.reward := eq_of_heq hr
   exact absurd (congrFun hr' false) (by decide)

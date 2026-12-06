@@ -40,10 +40,60 @@ def Stops (ins : Nat → w.Input) (t : Nat) (s : w.State) (m : w.Memory) : Prop 
 
 end Learner
 
+def learnCount (us : List Update) : Nat :=
+  (us.filter fun
+    | .learn _ => true
+    | _ => false).length
+
+theorem learnCount_nil : learnCount [] = 0 := rfl
+
+theorem learnCount_cons_learn (d : Datum) (us : List Update) :
+    learnCount (.learn d :: us) = learnCount us + 1 := by
+  simp [learnCount]
+
+theorem learnCount_cons_plan (us : List Update) :
+    learnCount (.plan :: us) = learnCount us := rfl
+
+theorem learnCount_cons_reset (us : List Update) :
+    learnCount (.reset :: us) = learnCount us := rfl
+
+theorem learnCount_cons_other (us : List Update) :
+    learnCount (.other :: us) = learnCount us := rfl
+
+theorem learnCount_append (us vs : List Update) :
+    learnCount (us ++ vs) = learnCount us + learnCount vs := by
+  simp [learnCount, List.filter_append]
+
+theorem learnCount_replicate_plan (n : Nat) :
+    learnCount (List.replicate n .plan) = 0 := by
+  induction n with
+  | zero => rfl
+  | succ n ih => exact ih
+
+theorem learnCount_pos_of_mem {us : List Update} {d : Datum}
+    (h : Update.learn d ∈ us) : 0 < learnCount us := by
+  induction us with
+  | nil => cases h
+  | cons u rest ih =>
+    cases h with
+    | head =>
+      rw [learnCount_cons_learn]
+      exact Nat.succ_pos _
+    | tail _ hrest =>
+      cases u with
+      | learn _ =>
+        rw [learnCount_cons_learn]
+        exact Nat.succ_pos _
+      | plan => exact ih hrest
+      | reset => exact ih hrest
+      | other => exact ih hrest
+
 def learnsOnArrival : Clause Learner :=
-  ⟨"each step, every learning update learns from the experience that step was given", fun w =>
+  ⟨"each step makes at most one learning update, and any learning update learns from the \
+    experience that step was given", fun w =>
     ∀ ins t s m, w.Takes ins t s m →
-      ∀ d, Update.learn d ∈ w.stepUpdates s m (ins t) → d = .stream 0⟩
+      learnCount (w.stepUpdates s m (ins t)) ≤ 1 ∧
+        ∀ d, Update.learn d ∈ w.stepUpdates s m (ins t) → d = .stream 0⟩
 
 def boundedWork : Clause Learner :=
   ⟨"the work of each step, and the number of its internal updates, stay within one bound", fun w =>
@@ -121,6 +171,7 @@ def learner (W : World) (A : Agent W.Obs W.Act) (ups : A.Memory → W.Obs × Rat
 theorem learner_meets (W : World) (A : Agent W.Obs W.Act)
     (ups : A.Memory → W.Obs × Rat → List Update) (cost : A.Memory → W.Obs × Rat → Nat)
     (back : A.Memory → A.Memory)
+    (honce : ∀ m o, learnCount (ups m o) ≤ 1)
     (hlearn : ∀ m o d, Update.learn d ∈ ups m o → d = .stream 0)
     (hcost : ∃ B, ∀ m o, cost m o ≤ B ∧ (ups m o).length ≤ B)
     (hfin : ∃ L : List A.Memory, ∀ m, m ∈ L)
@@ -130,7 +181,7 @@ theorem learner_meets (W : World) (A : Agent W.Obs W.Act)
     oneStream.Meets (learner W A ups cost back) := by
   obtain ⟨B, hB⟩ := hcost
   obtain ⟨L, hL⟩ := hfin
-  refine oneStream_meets.mpr ⟨fun _ _ _ _ _ d hd => hlearn _ _ d hd,
+  refine oneStream_meets.mpr ⟨fun _ _ _ _ _ => ⟨honce _ _, fun d hd => hlearn _ _ d hd⟩,
     ⟨B, fun _ _ _ _ _ => hB _ _⟩, ⟨L, fun _ _ _ m _ => hL m⟩, ?_, ?_,
     fun _ _ _ _ _ => hreset _ _, fun _ _ _ _ _ => rfl, fun _ _ _ m _ => hback m⟩
   · rcases hevery with h | h
@@ -154,7 +205,8 @@ theorem lastSeen_finite : ∃ L : List lastSeen.Memory, ∀ m, m ∈ L :=
     | true => exact .tail _ (.head _)⟩
 
 theorem base_meets : oneStream.Meets base :=
-  learner_meets _ _ _ _ _ (fun _ _ _ h => Update.learn.inj (List.mem_singleton.mp h))
+  learner_meets _ _ _ _ _ (fun _ _ => by decide)
+    (fun _ _ _ h => Update.learn.inj (List.mem_singleton.mp h))
     ⟨1, fun _ _ => ⟨Nat.le_refl _, Nat.le_refl _⟩⟩ lastSeen_finite
     (.inl fun _ _ => ⟨_, List.mem_singleton_self _⟩)
     (.inr fun _ _ h => nomatch List.mem_singleton.mp h)
@@ -231,8 +283,9 @@ theorem oneStream_o3 : O3 oneStream := by
   refine (o3_correct _).mpr fun p hp => ?_
   simp only [oneStream, List.mem_cons, List.not_mem_nil, or_false] at hp
   rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · exact ⟨replaysPrevious, fun h => absurd (h neverStop 0 _ _ (takes_first (w := base.toSystem) rfl)
-      _ (List.mem_singleton_self _)) (by decide)⟩
+  · exact ⟨replaysPrevious, fun h => absurd
+      ((h neverStop 0 _ _ (takes_first (w := base.toSystem) rfl)).2 _ (List.mem_singleton_self _))
+      (by decide)⟩
   · refine ⟨growingWork, fun ⟨B, hB⟩ => ?_⟩
     have := (hB neverStop (B + 1) _ _ ⟨clock_reaches (B + 1), rfl⟩).1
     exact absurd this (by change ¬ B + 1 ≤ B; omega)
@@ -262,7 +315,8 @@ def baseWorkTwo : Learner :=
   learner mirror lastSeen (fun _ _ => [.learn (.stream 0)]) (fun _ _ => 2) id
 
 theorem baseWorkTwo_meets : oneStream.Meets baseWorkTwo :=
-  learner_meets _ _ _ _ _ (fun _ _ _ h => Update.learn.inj (List.mem_singleton.mp h))
+  learner_meets _ _ _ _ _ (fun _ _ => by decide)
+    (fun _ _ _ h => Update.learn.inj (List.mem_singleton.mp h))
     ⟨2, fun _ _ => ⟨Nat.le_refl _, by decide⟩⟩ lastSeen_finite
     (.inl fun _ _ => ⟨_, List.mem_singleton_self _⟩)
     (.inr fun _ _ h => nomatch List.mem_singleton.mp h)
@@ -281,7 +335,8 @@ theorem oneStream_pairs :
 theorem every_world_served (W : World) (a₀ : W.Act) :
     ∃ A : Agent W.Obs W.Act, ∃ ups cost back, oneStream.Meets (learner W A ups cost back) :=
   ⟨always a₀, fun _ _ => [], fun _ _ => 0, id,
-    learner_meets _ _ _ _ _ (fun _ _ _ h => nomatch h) ⟨0, fun _ _ => ⟨Nat.le_refl _, Nat.le_refl _⟩⟩
+    learner_meets _ _ _ _ _ (fun _ _ => Nat.zero_le _) (fun _ _ _ h => nomatch h)
+      ⟨0, fun _ _ => ⟨Nat.le_refl _, Nat.le_refl _⟩⟩
       ⟨[()], fun _ => .head _⟩ (.inr fun _ _ _ h => nomatch h) (.inr fun _ _ h => nomatch h)
       (fun _ _ h => nomatch h) fun _ => rfl⟩
 

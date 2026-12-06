@@ -1325,7 +1325,8 @@ theorem actOrdered_demon0_executes (order : StepOrder)
       executedStepEvents order state percept :=
     (demon_direct_mem_iff order state percept d0).mpr active
   have hUpd : OneStream.Update.learn (.stream 0) ∈ executedUpdates order state (percept, r) :=
-    List.mem_map.mpr ⟨.direct (.demon d0) .arriving, hMem, rfl⟩
+    learn_stream0_mem_eventsToUpdates_of_onceOnly
+      (executedStepEvents_onceOnlyNoReplay order state percept) hMem
   have hStep := (actOrdered_demon_coupled order state percept d0).2 hMem
   exact ⟨hUpd, hMem, hStep⟩
 
@@ -2789,16 +2790,16 @@ theorem actOrdered_frozen_no_learn_or_plan (order : StepOrder)
         state.control.runtime.references.recent.cursor := by
   have hNoLearn : ∀ d, OneStream.Update.learn d ∉ executedUpdates order state (percept, r) := by
     intro d hd
-    obtain ⟨site, source, held⟩ := (direct_mem_toUpdate_iff _).mp ⟨d, hd⟩
+    obtain ⟨site, source, held⟩ := (direct_mem_eventsToUpdates_iff _).mp ⟨d, hd⟩
     exact executedStepEvents_frozen_no_direct order state percept frozen site source held
   have hNoPlanEv : ¬ (∃ site origin,
       ConsumptionEvent.modelPlan site origin ∈ executedStepEvents order state percept) := by
     intro h
     exact ((executedStepEvents_plan_iff order state percept).mp h).1 frozen
   have hNoPlan : OneStream.Update.plan ∉ executedUpdates order state (percept, r) := fun h =>
-    hNoPlanEv ((plan_mem_toUpdate_iff _).mp h)
+    hNoPlanEv ((plan_mem_eventsToUpdates_iff _).mp h)
   have hNoReset : OneStream.Update.reset ∉ executedUpdates order state (percept, r) :=
-    (reset_not_mem_toUpdate_iff _).mpr (executedStepEvents_no_reset order state percept)
+    (reset_not_mem_eventsToUpdates_iff _).mpr (executedStepEvents_no_reset order state percept)
   have hPlan := actOrdered_plan_exact order state percept
   have hTurn := actOrdered_localized_turnover order state percept
   have hFinEq : (state.actOrdered order percept).1 = (state.choose order percept).learned :=
@@ -2854,7 +2855,7 @@ theorem actOrdered_discipline_coupled (order : StepOrder)
   planning := actOrdered_plan_exact order state percept
   turnover := actOrdered_localized_turnover order state percept
   noResetReported _ :=
-    (reset_not_mem_toUpdate_iff _).mpr (executedStepEvents_no_reset order state percept)
+    (reset_not_mem_eventsToUpdates_iff _).mpr (executedStepEvents_no_reset order state percept)
   onArrival := executedStepEvents_onArrival order state percept
   onceOnly := executedStepEvents_onceOnlyNoReplay order state percept
   eventBound := executedStepEvents_length_le order state percept
@@ -3149,7 +3150,7 @@ def hostQuotientPerceptEvents (construction : AgentConstruction) :
 def hostQuotientPerceptUpdates (construction : AgentConstruction)
     (memory : CurrentMemoryFinite.Memory construction) (input : Percept Grid.interface × Rat) :
     List OneStream.Update :=
-  (hostQuotientPerceptEvents construction memory input.1).map ConsumptionEvent.toUpdate
+  eventsToUpdates (hostQuotientPerceptEvents construction memory input.1)
 
 def hostQuotientStepEvents (construction : AgentConstruction)
     (memory : CurrentMemoryFinite.Memory construction)
@@ -3214,7 +3215,7 @@ def kernelQuotientUpdates (order : StepOrder)
     (memory : KernelQuotientMemory interface profile config criterion dimension planning)
     (input : Percept interface × Rat) :
     List OneStream.Update :=
-  (kernelQuotientStepEvents order memory input.1).map ConsumptionEvent.toUpdate
+  eventsToUpdates (kernelQuotientStepEvents order memory input.1)
 
 theorem kernelQuotientAgent_actsAsExecuted
     (state : Agent Grid.interface profile config criterion dimension planning) :
@@ -3334,10 +3335,10 @@ theorem kernelQuotientVisitsRung_learnsOnArrival (family : Kernel.WorldClass int
     LearnsOnArrival
       (visitsRung family length horizon lapses pay met counted
         (kernelQuotientAgent order state) (kernelQuotientUpdates order) work resume) := by
-  intro i ins t s m _ datum listed
-  refine Quotient.inductionOn m (fun agent listed => ?_) listed
-  exact (onArrival_iff_toUpdate (executedStepEvents order agent _)).mp
-    (executedStepEvents_onArrival order agent _) datum listed
+  intro i ins t s m _
+  refine Quotient.inductionOn m fun agent => ?_
+  exact (onceOnly_iff_eventsToUpdates (executedStepEvents order agent _)).mp
+    (executedStepEvents_onceOnlyNoReplay order agent _)
 
 theorem kernelQuotientVisitsRung_learnsEveryStep (family : Kernel.WorldClass interface)
     (length horizon lapses : ℕ) (pay : Percept interface → ℚ)
@@ -3373,7 +3374,7 @@ theorem kernelQuotientVisitsRung_neverResets (family : Kernel.WorldClass interfa
         resume).learner i) := by
   intro i ins t s m _
   refine Quotient.inductionOn m fun agent => ?_
-  exact (reset_not_mem_toUpdate_iff _).mpr (executedStepEvents_no_reset order agent _)
+  exact (reset_not_mem_eventsToUpdates_iff _).mpr (executedStepEvents_no_reset order agent _)
 
 theorem kernelQuotientVisitsRung_plansEveryStep_of_noPlan (family : Kernel.WorldClass interface)
     (length horizon lapses : ℕ) (pay : Percept interface → ℚ)
@@ -3391,7 +3392,7 @@ theorem kernelQuotientVisitsRung_plansEveryStep_of_noPlan (family : Kernel.World
         resume).learner i) := by
   intro i ⟨ins, t, s, m, _, listed⟩
   refine Quotient.inductionOn m (fun agent listed => ?_) listed
-  have hPlan := (plan_mem_toUpdate_iff _).mp listed
+  have hPlan := (plan_mem_eventsToUpdates_iff _).mp listed
   have hCond := (executedStepEvents_plan_iff order agent _).mp hPlan
   rcases noPlan with hF | hH | hP
   · exact absurd hF hCond.1
@@ -3421,9 +3422,8 @@ theorem kernelQuotientVisitsRung_plansAtFreeBoundaries (family : Kernel.WorldCla
   intro i
   dsimp only
   intro ins t s agent
-  change OneStream.Update.plan ∈
-    (executedStepEvents order agent _).map ConsumptionEvent.toUpdate ↔ _
-  rw [plan_mem_toUpdate_iff]
+  change OneStream.Update.plan ∈ eventsToUpdates (executedStepEvents order agent _) ↔ _
+  rw [plan_mem_eventsToUpdates_iff]
   exact executedStepEvents_plan_iff order agent _
 
 theorem hostPerceptLearner_step_discipline (construction : AgentConstruction)
@@ -3459,10 +3459,10 @@ theorem hostPerceptLearner_step_discipline (construction : AgentConstruction)
       subst hMem
       dsimp only
       refine ⟨?_, ?_, ?_, fun _ _ _ _ _ => rfl, ?_, ?_⟩
-      · intro ins t s m _ d hd
-        refine Quotient.inductionOn m (fun st hd => ?_) hd
-        exact (onArrival_iff_toUpdate (executedStepEvents construction.order st.agent _)).mp
-          (executedStepEvents_onArrival construction.order st.agent _) d hd
+      · intro ins t s m _
+        refine Quotient.inductionOn m fun st => ?_
+        exact (onceOnly_iff_eventsToUpdates (executedStepEvents construction.order st.agent _)).mp
+          (executedStepEvents_onceOnlyNoReplay construction.order st.agent _)
       · intro ⟨ins₀, t₀, s₀, m₀, d₀, _, hd₀⟩ ins t s m _
         refine Quotient.inductionOn₂ m₀ m (fun st₀ st hd₀ => ?_) hd₀
         by_cases hF : construction.profile.mode = .frozen
@@ -3471,11 +3471,11 @@ theorem hostPerceptLearner_step_discipline (construction : AgentConstruction)
         · exact ⟨.stream 0, (actOrdered_demon0_executes construction.order st.agent _ _ hF).1⟩
       · intro ins t s m _
         refine Quotient.inductionOn m fun st => ?_
-        exact (reset_not_mem_toUpdate_iff _).mpr
+        exact (reset_not_mem_eventsToUpdates_iff _).mpr
           (executedStepEvents_no_reset construction.order st.agent _)
       · intro noPlan ⟨ins, t, s, m, _, listed⟩
         refine Quotient.inductionOn m (fun st listed => ?_) listed
-        have hPlan := (plan_mem_toUpdate_iff _).mp listed
+        have hPlan := (plan_mem_eventsToUpdates_iff _).mp listed
         have hCond := (executedStepEvents_plan_iff construction.order st.agent _).mp hPlan
         rcases noPlan with hF | hH | hP
         · exact absurd hF hCond.1
@@ -3483,8 +3483,8 @@ theorem hostPerceptLearner_step_discipline (construction : AgentConstruction)
         · exact absurd (hP.symm.trans hCond.2.2.1) (by decide)
       · intro ins t s st
         change OneStream.Update.plan ∈
-          (executedStepEvents construction.order st.agent _).map ConsumptionEvent.toUpdate ↔ _
-        rw [plan_mem_toUpdate_iff]
+          eventsToUpdates (executedStepEvents construction.order st.agent _) ↔ _
+        rw [plan_mem_eventsToUpdates_iff]
         exact executedStepEvents_plan_iff construction.order st.agent _
 
 theorem hostLearner_step_discipline (construction : AgentConstruction)
@@ -3522,10 +3522,10 @@ theorem hostLearner_step_discipline (construction : AgentConstruction)
       subst hMem
       dsimp only
       refine ⟨?_, ?_, ?_, fun _ _ _ _ _ => rfl, ?_, ?_⟩
-      · intro ins t s m _ d hd
-        refine Quotient.inductionOn m (fun st hd => ?_) hd
-        exact (onArrival_iff_toUpdate (executedStepEvents construction.order st.agent _)).mp
-          (executedStepEvents_onArrival construction.order st.agent _) d hd
+      · intro ins t s m _
+        refine Quotient.inductionOn m fun st => ?_
+        exact (onceOnly_iff_eventsToUpdates (executedStepEvents construction.order st.agent _)).mp
+          (executedStepEvents_onceOnlyNoReplay construction.order st.agent _)
       · intro ⟨ins₀, t₀, s₀, m₀, d₀, _, hd₀⟩ ins t s m _
         refine Quotient.inductionOn₂ m₀ m (fun st₀ st hd₀ => ?_) hd₀
         by_cases hF : construction.profile.mode = .frozen
@@ -3534,11 +3534,11 @@ theorem hostLearner_step_discipline (construction : AgentConstruction)
         · exact ⟨.stream 0, (actOrdered_demon0_executes construction.order st.agent _ _ hF).1⟩
       · intro ins t s m _
         refine Quotient.inductionOn m fun st => ?_
-        exact (reset_not_mem_toUpdate_iff _).mpr
+        exact (reset_not_mem_eventsToUpdates_iff _).mpr
           (executedStepEvents_no_reset construction.order st.agent _)
       · intro noPlan ⟨ins, t, s, m, _, listed⟩
         refine Quotient.inductionOn m (fun st listed => ?_) listed
-        have hPlan := (plan_mem_toUpdate_iff _).mp listed
+        have hPlan := (plan_mem_eventsToUpdates_iff _).mp listed
         have hCond := (executedStepEvents_plan_iff construction.order st.agent _).mp hPlan
         rcases noPlan with hF | hH | hP
         · exact absurd hF hCond.1
@@ -3546,8 +3546,8 @@ theorem hostLearner_step_discipline (construction : AgentConstruction)
         · exact absurd (hP.symm.trans hCond.2.2.1) (by decide)
       · intro ins t s st
         change OneStream.Update.plan ∈
-          (executedStepEvents construction.order st.agent _).map ConsumptionEvent.toUpdate ↔ _
-        rw [plan_mem_toUpdate_iff]
+          eventsToUpdates (executedStepEvents construction.order st.agent _) ↔ _
+        rw [plan_mem_eventsToUpdates_iff]
         exact executedStepEvents_plan_iff construction.order st.agent _
 
 end OneStreamDiscipline
@@ -3582,16 +3582,14 @@ theorem hierarchical_expectation_refutes_plansEveryStep_of_witness
       intro w hTake₀ hTake₁ hMeta₀ hMeta₁ hAll
       have hPlan₀ : OneStream.Update.plan ∈ w.stepUpdates s₀ m₀ (ins t₀) := by
         change OneStream.Update.plan ∈
-          (executedStepEvents order m₀ (w.given s₀ m₀ (ins t₀)).1).map
-            ConsumptionEvent.toUpdate
-        rw [plan_mem_toUpdate_iff]
+          eventsToUpdates (executedStepEvents order m₀ (w.given s₀ m₀ (ins t₀)).1)
+        rw [plan_mem_eventsToUpdates_iff]
         exact (executedStepEvents_plan_iff order m₀ _).mpr ⟨active, hier, rfl, hMeta₀⟩
       have hPlan₁ :=
         hAll ⟨ins, t₀, s₀, m₀, hTake₀, hPlan₀⟩ ins t₁ s₁ m₁ hTake₁
       change OneStream.Update.plan ∈
-        (executedStepEvents order m₁ (w.given s₁ m₁ (ins t₁)).1).map
-          ConsumptionEvent.toUpdate at hPlan₁
-      have hEv₁ := (plan_mem_toUpdate_iff _).mp hPlan₁
+        eventsToUpdates (executedStepEvents order m₁ (w.given s₁ m₁ (ins t₁)).1) at hPlan₁
+      have hEv₁ := (plan_mem_eventsToUpdates_iff _).mp hPlan₁
       have hCond₁ := (executedStepEvents_plan_iff order m₁ _).mp hEv₁
       rw [hMeta₁] at hCond₁
       cases hCond₁.2.2.2
@@ -4023,16 +4021,16 @@ theorem hierarchical_expectation_quotient_refutes_plansEveryStep (criterion : Cr
   have hTake₁ : w.Takes WorldInterface.neverStop 1 s₁ q₁ := ⟨.next .start rfl, rfl⟩
   have hPlan₀ : OneStream.Update.plan ∈ w.stepUpdates recordWorld.start q₀ false := by
     change OneStream.Update.plan ∈
-      (executedStepEvents order construction.initial.agent p₀).map ConsumptionEvent.toUpdate
-    rw [plan_mem_toUpdate_iff]
+      eventsToUpdates (executedStepEvents order construction.initial.agent p₀)
+    rw [plan_mem_eventsToUpdates_iff]
     exact (executedStepEvents_plan_iff order construction.initial.agent p₀).mpr
       ⟨hNf, rfl, rfl, hStep0.1⟩
   have hPlan₁ :=
     hAll ⟨WorldInterface.neverStop, 0, recordWorld.start, q₀, hTake₀, hPlan₀⟩
       WorldInterface.neverStop 1 s₁ q₁ hTake₁
   change OneStream.Update.plan ∈
-    (executedStepEvents order m₁ p₁).map ConsumptionEvent.toUpdate at hPlan₁
-  have hEv₁ := (plan_mem_toUpdate_iff _).mp hPlan₁
+    eventsToUpdates (executedStepEvents order m₁ p₁) at hPlan₁
+  have hEv₁ := (plan_mem_eventsToUpdates_iff _).mp hPlan₁
   have hCond₁ := (executedStepEvents_plan_iff order m₁ p₁).mp hEv₁
   rw [hStep1] at hCond₁
   cases hCond₁.2.2.2

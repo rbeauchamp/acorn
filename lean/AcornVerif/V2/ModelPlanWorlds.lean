@@ -886,8 +886,14 @@ theorem coupledPlannerMasked_meets_oneStream (W : WorldInterface.World) (cfg : P
     OneStream.oneStream.Meets
       (coupledPlannerLearnerMasked W cfg mkInput mkMask decodeAct) := by
   refine OneStream.learner_meets W (coupledPlannerAgentMasked W cfg mkInput mkMask decodeAct)
-    _ _ resumePlannerState ?_ ?_ (plannerState_finite_enumeration cfg) ?_ ?_ ?_
+    _ _ resumePlannerState ?_ ?_ ?_ (plannerState_finite_enumeration cfg) ?_ ?_ ?_
     resumePlannerState_roundtrip
+  · intro m o
+    change PlannerState cfg at m
+    rw [learnAndPlan_updates]
+    simp only [List.map_cons, List.map_replicate, toOneStreamUpdate,
+      OneStream.learnCount_cons_learn, OneStream.learnCount_replicate_plan]
+    decide
   · intro m o d hMem
     exact plannerUpdates_learns_on_arrival m _ d hMem
   · refine ⟨max (learnAndPlanWorkBound cfg (fun _ => 1) + chooseWorkBound cfg (fun _ => 1))
@@ -929,12 +935,11 @@ theorem coupledPlannerMasked_meets_worldInterface (W : WorldInterface.World) (cf
       { mask : Vector Bool cfg.model.actionCount //
         ∃ a : Fin cfg.model.actionCount, mask[a] = true })
     (decodeAct : Fin cfg.model.actionCount → W.Act)
-    (hFixed : ∀ s s' a, W.available s a ↔ W.available s' a)
     (hAvail : ∀ s m o a, (mkMask m o).val[a] = true → W.available s (decodeAct a)) :
     WorldInterface.worldInterface.Meets
       (coupledPlannerLearnerMasked W cfg mkInput mkMask decodeAct).toSystem :=
   WorldInterface.couple_meets W (coupledPlannerAgentMasked W cfg mkInput mkMask decodeAct)
-    hFixed fun s m o => hAvail s m o _ (choose_legal _ _ _ _)
+    fun s m => hAvail s m (W.observe s, W.reward s) _ (choose_legal _ _ _ _)
 
 theorem coupledPlanner_answersAvailable (W : WorldInterface.World) (cfg : PlannerConfig)
     (mkInput : PlannerState cfg → W.Obs × Rat → ModelTransitionInput cfg.model)

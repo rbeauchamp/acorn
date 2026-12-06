@@ -113,7 +113,7 @@ theorem handsState_fails : ¬ worldInterface.Meets handsState := fun h => by
   exact Bool.noConfusion this
 
 theorem shrouded_meets : worldInterface.Meets (couple shrouded echo) :=
-  couple_meets _ _ (fun _ _ _ => Iff.rfl) fun _ _ _ => trivial
+  couple_meets _ _ fun _ _ => trivial
 
 def rulesOutHandingState : Consequence System :=
   ⟨"the run handsState, which hands the agent the world's state its observation hides, is ruled out",
@@ -146,7 +146,7 @@ theorem resetsAtRestart_fails : ¬ worldInterface.Meets resetsAtRestart := fun h
   exact Nat.noConfusion this
 
 theorem attempts_meets : worldInterface.Meets (couple attempts echo) :=
-  couple_meets _ _ (fun _ _ _ => Iff.rfl) fun _ _ _ => trivial
+  couple_meets _ _ fun _ _ => trivial
 
 def rulesOutResetAtRestart : Consequence System :=
   ⟨"the run resetsAtRestart, which resets the agent's memory when the world restarts, is ruled out",
@@ -203,7 +203,7 @@ theorem rewardFromMemory_fails : ¬ worldInterface.Meets rewardFromMemory := fun
   exact absurd this (by decide)
 
 theorem holdsOne_meets : worldInterface.Meets (couple mirror holdsOne) :=
-  couple_meets _ _ (fun _ _ _ => Iff.rfl) fun _ _ _ => trivial
+  couple_meets _ _ fun _ _ => trivial
 
 def rulesOutRewardFromMemory : Consequence System :=
   ⟨"the run rewardFromMemory, which gives the agent a reward taken from its own memory, is ruled out",
@@ -242,22 +242,58 @@ theorem resetOnlyAtGameOver_reaches_one :
     (couple resetOnlyAtGameOver arcPlayer).Reaches neverStop 1 (1 : Nat) (1 : Nat) :=
   .next .start rfl
 
-theorem resetOnlyAtGameOver_fails :
-    ¬ worldInterface.Meets (couple resetOnlyAtGameOver arcPlayer) := fun h => by
-  have := ((worldInterface_meets.mp h).2.2.2.1 (0 : Nat) (1 : Nat) false).mp (Or.inl rfl)
-  change (1 : Nat) = 0 ∨ false = true at this
-  exact absurd this (by decide)
+theorem resetOnlyAtGameOver_meets :
+    worldInterface.Meets (couple resetOnlyAtGameOver arcPlayer) :=
+  couple_meets resetOnlyAtGameOver arcPlayer fun s _ => by
+    cases s with
+    | zero => exact Or.inl rfl
+    | succ _ => exact Or.inr rfl
 
 theorem resettable_meets : worldInterface.Meets (couple resettable arcPlayer) :=
-  couple_meets _ _ (fun _ _ _ => Iff.rfl) fun _ _ _ => trivial
+  couple_meets _ _ fun _ _ => trivial
 
-def rulesOutChangingActions : Consequence System :=
-  ⟨"the game resetOnlyAtGameOver, played by arcPlayer, which makes RESET its only available action at \
-    game over, is ruled out", .entailment,
-    fun w => w ≠ couple resetOnlyAtGameOver arcPlayer⟩
+def allowsChangingActions : Consequence System :=
+  ⟨"a world's available actions may change from state to state, as in an ARC-AGI-3 game that makes \
+    RESET its only available action at game over", .possibility,
+    fun w => ∃ ins t s m, ∃ a : w.Act, w.Reaches ins t s m ∧ w.available w.start a ∧
+      ¬ w.available s a⟩
 
-theorem rulesOutChangingActions_holds : rulesOutChangingActions.HoldsOf worldInterface :=
-  fun _ hw he => resetOnlyAtGameOver_fails (he ▸ hw)
+theorem allowsChangingActions_holds : allowsChangingActions.HoldsOf worldInterface :=
+  ⟨couple resetOnlyAtGameOver arcPlayer, resetOnlyAtGameOver_meets, neverStop, 1, (1 : Nat),
+    (1 : Nat), false, resetOnlyAtGameOver_reaches_one, Or.inl rfl,
+    fun h => by
+      cases h with
+      | inl h1 => exact Nat.noConfusion h1
+      | inr h2 => exact Bool.noConfusion h2⟩
+
+def deadEndWorld : World where
+  State := Bool
+  Obs := Bool
+  Act := Bool
+  start := false
+  observe s := s
+  reward _ := 0
+  available s _ := s = false
+  step _ _ := true
+
+def stopsAtDeadEnd : System :=
+  runOf deadEndWorld echo (fun s _ e => !e && !s) (fun s _ _ => (s, 0)) (fun _ _ _ a => a)
+    (fun _ _ _ _ => true) (fun _ _ _ m => m)
+
+theorem stopsAtDeadEnd_reaches_one : stopsAtDeadEnd.Reaches neverStop 1 true (1 : Nat) :=
+  .next .start rfl
+
+theorem stopsAtDeadEnd_fails : ¬ worldInterface.Meets stopsAtDeadEnd := fun h => by
+  obtain ⟨_, ha⟩ :=
+    (worldInterface_meets.mp h).2.2.2.1 neverStop 1 true (1 : Nat) stopsAtDeadEnd_reaches_one
+  exact Bool.noConfusion ha
+
+def rulesOutNoAvailableActions : Consequence System :=
+  ⟨"the run stopsAtDeadEnd, whose world reaches a state with no action available, is ruled out",
+    .entailment, fun w => w ≠ stopsAtDeadEnd⟩
+
+theorem rulesOutNoAvailableActions_holds : rulesOutNoAvailableActions.HoldsOf worldInterface :=
+  fun _ hw he => stopsAtDeadEnd_fails (he ▸ hw)
 
 def hostRestarts : System :=
   runOf attempts echo (fun _ _ e => !e) (fun s _ _ => (s, 0)) (fun _ _ _ a => a)
@@ -306,7 +342,7 @@ def hiddenState : Consequence System :=
 
 theorem hiddenState_holds : hiddenState.HoldsOf worldInterface :=
   ⟨couple blindfold (always true),
-    couple_meets _ _ (fun _ _ _ => Iff.rfl) (fun _ _ _ => trivial), fun _ _ => rfl⟩
+    couple_meets _ _ (fun _ _ => trivial), fun _ _ => rfl⟩
 
 def wholeState : Consequence System :=
   ⟨"some system that meets the record has a world whose observation tells its states apart",
@@ -345,7 +381,7 @@ def keepsNothing : Consequence System :=
     fun w => ∀ m o o', (w.act m o).2 = (w.act m o').2⟩
 
 theorem keepsNothing_holds : keepsNothing.HoldsOf worldInterface :=
-  ⟨couple mirror (always true), couple_meets _ _ (fun _ _ _ => Iff.rfl) (fun _ _ _ => trivial),
+  ⟨couple mirror (always true), couple_meets _ _ (fun _ _ => trivial),
     fun _ _ _ => rfl⟩
 
 def alwaysStop : Nat → Bool := fun _ => true
@@ -363,7 +399,7 @@ def hostStops : System :=
 
 theorem hostStops_meets : worldInterface.Meets hostStops := by
   refine worldInterface_meets.mpr ⟨fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl,
-    fun _ _ _ _ _ => trivial, fun _ _ _ => Iff.rfl, fun _ _ _ _ _ => rfl,
+    fun _ _ _ _ _ => trivial, fun _ _ _ _ _ => ⟨true, trivial⟩, fun _ _ _ _ _ => rfl,
     fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl,
     fun ins t₀ hstop => ⟨t₀, Nat.le_refl _, fun s m h => ?_⟩, ⟨false, rfl⟩⟩
   have hgo : hostStops.goesOn s m (ins t₀) = true := h.2
@@ -390,7 +426,7 @@ def ownAnswerMayReturnToInitial : Consequence System :=
       m ≠ w.initial ∧ (loopStep w s m).1 = w.start ∧ (loopStep w s m).2 = w.initial⟩
 
 theorem ownAnswerMayReturnToInitial_holds : ownAnswerMayReturnToInitial.HoldsOf worldInterface :=
-  ⟨couple attempts forgetter, couple_meets _ _ (fun _ _ _ => Iff.rfl) (fun _ _ _ => trivial),
+  ⟨couple attempts forgetter, couple_meets _ _ (fun _ _ => trivial),
     neverStop, 1, true, (1 : Nat), ⟨.next .start rfl, rfl⟩,
     fun h => Bool.noConfusion (show true = false from h),
     fun h => Nat.noConfusion (show (1 : Nat) = 0 from h), rfl, rfl⟩
@@ -438,13 +474,16 @@ def worldInterfaceExplained : Explanation worldInterface where
         make available."
       allows := "An agent that would answer otherwise to observations and rewards no run gives it."
       freedom := "Which available action the agent chooses." },
-    { requires := "For every two states of the world and every action, the world makes the action \
-        available at the one exactly when it makes it available at the other."
-      rulesOut := "A world whose available actions differ between two of its states, reached by a \
-        run or not, such as a game that makes RESET its only action at game over."
-      allows := "Any one set of actions for each world, finite or not, which need not hold every \
-        value of the action type."
-      freedom := "Which set of actions each world makes available." },
+    { requires := "For every sequence of outside inputs, every time, and every state and memory a \
+        run reaches, the world makes at least one action from its fixed action type available at \
+        that state."
+      rulesOut := "A world whose run reaches a state with no action available at all, even if the \
+        run stops at that state."
+      allows := "A world whose available subset of actions varies from state to state, such as an \
+        ARC-AGI-3 game that makes RESET its only available action at game over; and unreachable \
+        states whose available set is empty."
+      freedom := "Which non-empty subset of the world's fixed action type is available at each \
+        reached state." },
     { requires := "For every sequence of outside inputs, every time, and every state and memory at \
         which the run takes a step, the action the run hands the world is the action the agent \
         answered."
@@ -541,14 +580,23 @@ def worldInterfaceExplained : Explanation worldInterface where
           (holdsOne_meets)."
         allows := "Nothing more."
         freedom := "Everything but being that one system." }, .derived⟩,
-    ⟨rulesOutChangingActions, rulesOutChangingActions_holds,
-      { requires := "The game resetOnlyAtGameOver, in the manner of ARC-AGI-3, played by \
-          arcPlayer, which makes RESET its only available action at game over, does not meet the \
-          record; its player reaches game over after one step."
-        rulesOut := "That run; the same game with every action available everywhere meets the \
-          record (resettable_meets)."
+    ⟨rulesOutNoAvailableActions, rulesOutNoAvailableActions_holds,
+      { requires := "The run stopsAtDeadEnd, whose world deadEndWorld offers actions at start and \
+          no action at the state true reached after one step (where the run stops), does not meet \
+          the record."
+        rulesOut := "That run; a world that leaves at least one action available at every reached \
+          state, such as resetOnlyAtGameOver played by arcPlayer, meets the record \
+          (resetOnlyAtGameOver_meets)."
         allows := "Nothing more."
         freedom := "Everything but being that one system." }, .derived⟩,
+    ⟨allowsChangingActions, allowsChangingActions_holds,
+      { requires := "Nothing more: some system that meets the record reaches a state at which an \
+          action available at the world's start is no longer available."
+        rulesOut := "Nothing."
+        allows := "A world whose available subset of its fixed action type changes from state to \
+          state, such as an ARC-AGI-3 game offering only RESET at game over."
+        freedom := "How a world's available subset varies across reached states, as long as at \
+          least one action remains available." }, .derived⟩,
     ⟨rulesOutOutsideRestart, rulesOutOutsideRestart_holds,
       { requires := "The run hostRestarts, of attempts and echo, in which a host puts the world \
           back at its start at every step, outside its dynamics, does not meet the record."

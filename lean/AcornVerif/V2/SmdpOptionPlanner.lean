@@ -3143,8 +3143,14 @@ theorem coupledSmdpPlannerMasked_meets_oneStream (W : WorldInterface.World) (cfg
       (coupledSmdpPlannerLearnerMasked W cfg optionPolicy mkInput mkMask decodeAct) := by
   refine OneStream.learner_meets W
     (coupledSmdpPlannerAgentMasked W cfg optionPolicy mkInput mkMask decodeAct) _ _
-    resumeSmdpPlannerState ?_ ?_ (smdpPlannerState_finite_enumeration cfg) ?_ ?_ ?_
+    resumeSmdpPlannerState ?_ ?_ ?_ (smdpPlannerState_finite_enumeration cfg) ?_ ?_ ?_
     resumeSmdpPlannerState_roundtrip
+  · intro m o
+    change SmdpPlannerState cfg at m
+    rw [smdpLearnAndPlan_updates]
+    simp only [List.map_cons, List.map_replicate, toOneStreamUpdate,
+      OneStream.learnCount_cons_learn, OneStream.learnCount_replicate_plan]
+    decide
   · intro m o d hMem; change SmdpPlannerState cfg at m; rw [smdpLearnAndPlan_updates] at hMem
     simp only [List.map_cons, List.map_replicate, toOneStreamUpdate, List.mem_cons,
       List.mem_replicate] at hMem
@@ -3198,13 +3204,12 @@ theorem coupledSmdpPlannerMasked_meets_worldInterface (W : WorldInterface.World)
     (mkInput : SmdpPlannerState cfg → W.Obs × Rat → SmdpTransitionInput cfg.model)
     (mkMask : SmdpPlannerState cfg → W.Obs × Rat → SmdpActionMask cfg)
     (decodeAct : Fin cfg.model.actionCount → W.Act)
-    (hFixed : ∀ s s' a, W.available s a ↔ W.available s' a)
     (hAvail : ∀ s m o a, (mkMask m o).val[a] = true → W.available s (decodeAct a)) :
     WorldInterface.worldInterface.Meets
       (coupledSmdpPlannerLearnerMasked W cfg optionPolicy mkInput mkMask decodeAct).toSystem :=
   WorldInterface.couple_meets W
     (coupledSmdpPlannerAgentMasked W cfg optionPolicy mkInput mkMask decodeAct)
-    hFixed fun s m o => hAvail s m o _ (smdpChooseAction_legal _ _ _ _)
+    fun s m => hAvail s m (W.observe s, W.reward s) _ (smdpChooseAction_legal _ _ _ _)
 theorem smdpPlanner_plans_while_option_active {cfg : PlannerConfig} (state : SmdpPlannerState cfg)
     (optionPolicy : OptionPolicyFn cfg.model) (input : SmdpTransitionInput cfg.model) (opt : Nat)
     (_hActive : state.track = .executing opt ∨ state.track = .following opt) :
