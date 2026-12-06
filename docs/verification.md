@@ -3130,15 +3130,15 @@ and a listed pair that Lake does not have. It also requires that a module
 declares `main` exactly when it is the root module of an executable or is
 Bootstrap, the interpreted build launcher. `lean/AcornTools/Ownership.lean`
 exposes `executables` via `@[expose]` while
-aggregating `anchors` and `entryUses` across domain shards in
+aggregating `anchors`, `entryUses`, and `AcornOwnership.envelopeSpecs` across domain shards in
 `lean/AcornTools/Ownership/*.lean` (checked fail-closed for shard completeness
 via `AcornModuleInventory.checkShardsCoveredPure` in
 `lean/AcornTools/OwnershipAudit.lean`, which merges root `lean/` modules with
 all declared local workspace packages — failing closed on module collisions,
 unsupported tooling/archive modules, or on-disk allowlisted packages absent
-from `lean/lake-manifest.json` — and checks anchors, entry contracts, and
-decision registrations against executing maintained modules across the merged
-workspace). Likewise,
+from `lean/lake-manifest.json` — and checks anchors, entry contracts,
+decision registrations, and layout-bound `EnvelopeSpec` registrations against
+executing maintained and entry modules across the merged workspace). Likewise,
 `lean/AcornTools/Boundary/Departures.lean` separates the blessed core register
 (`lean/AcornTools/Boundary/Departures/Blessed.lean`) from candidate departure
 manifests (`lean/AcornTools/Boundary/Departures/Candidates.lean`), checking
