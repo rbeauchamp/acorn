@@ -542,7 +542,13 @@ theorem v2Learner_meets_oneStream (W : WorldInterface.World) (cfg : AgentConfig)
     (adapter : V2WorldAdapter W cfg maxTokens maxScalars signalCount) :
     OneStream.oneStream.Meets (v2OneStreamLearner W cfg seed adapter) := by
   refine OneStream.learner_meets W (v2WorldAgent W cfg seed adapter) _ _ (resumeState cfg)
-    ?_ ?_ (v2State_finite_enumeration cfg) ?_ ?_ ?_ (v2ResumeState_roundtrip cfg)
+    ?_ ?_ ?_ (v2State_finite_enumeration cfg) ?_ ?_ ?_ (v2ResumeState_roundtrip cfg)
+  · intro m o
+    change State cfg at m
+    rw [step_receipt]
+    simp only [List.map_cons, List.map_replicate, toOneStreamUpdate,
+      OneStream.learnCount_cons_learn, OneStream.learnCount_replicate_plan]
+    decide
   · intro m o d hMem
     exact v2Step_updates_learnsOnArrival cfg m _ _ _ _ d hMem
   · refine ⟨max (v2StepUnitWorkBound cfg maxTokens maxScalars) (cfg.planBudget + 1), ?_⟩
@@ -557,13 +563,15 @@ theorem v2Learner_meets_oneStream (W : WorldInterface.World) (cfg : AgentConfig)
 theorem v2Learner_meets_worldInterface (W : WorldInterface.World) (cfg : AgentConfig)
     (seed : UInt64) {maxTokens maxScalars signalCount : Nat}
     (adapter : V2WorldAdapter W cfg maxTokens maxScalars signalCount)
-    (hFixed : ∀ s s' a, W.available s a ↔ W.available s' a)
     (hAvail : ∀ s o a, (adapter.maskOf o).allowed[a] = true →
       W.available s (adapter.decodeAct a)) :
     WorldInterface.worldInterface.Meets (v2OneStreamLearner W cfg seed adapter).toSystem :=
-  WorldInterface.couple_meets W (v2WorldAgent W cfg seed adapter) hFixed fun s m o =>
-    hAvail s o _ (v2Step_legal cfg m (adapter.obsOf o) (adapter.rewardOf o)
-      (adapter.maskOf o) (adapter.signalsOf o))
+  WorldInterface.couple_meets W (v2WorldAgent W cfg seed adapter) fun s m =>
+    hAvail s (W.observe s, W.reward s) _
+      (v2Step_legal cfg m (adapter.obsOf (W.observe s, W.reward s))
+        (adapter.rewardOf (W.observe s, W.reward s))
+        (adapter.maskOf (W.observe s, W.reward s))
+        (adapter.signalsOf (W.observe s, W.reward s)))
 
 theorem v2Envelope_exact (cfg : AgentConfig) :
     (v2EnvelopeFormat cfg).Exact :=

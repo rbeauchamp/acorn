@@ -73,6 +73,30 @@ def OncePerSitePerStep {Site : Type} (events : List (ConsumptionEvent Site)) : P
 def OnceOnlyNoReplay {Site : Type} (events : List (ConsumptionEvent Site)) : Prop :=
   OnArrival events ∧ OncePerSitePerStep events
 
+def nonDirectUpdates {Site : Type} (events : List (ConsumptionEvent Site)) :
+    List OneStream.Update :=
+  events.filterMap fun
+    | .direct _ _ => none
+    | .creditTrace _ => some .other
+    | .modelPlan _ _ => some .plan
+    | .stateMaintenance _ => some .other
+    | .reset => some .reset
+
+def allArrivingBool {Site : Type} (events : List (ConsumptionEvent Site)) : Bool :=
+  events.all fun
+    | .direct _ source => source == .arriving
+    | _ => true
+
+def eventsToUpdates {Site : Type} [DecidableEq Site]
+    (events : List (ConsumptionEvent Site)) : List OneStream.Update :=
+  if allArrivingBool events && decide (directSites events).Nodup then
+    if (directSites events).isEmpty then
+      nonDirectUpdates events
+    else
+      .learn (.stream 0) :: nonDirectUpdates events
+  else
+    events.map ConsumptionEvent.toUpdate
+
 def ConsumesAt {Site : Type} (step : Nat) (site : Site) (experience : Nat) :
     ConsumptionEvent Site → Prop
   | .direct s .arriving => s = site ∧ experience = step
@@ -190,6 +214,274 @@ theorem direct_mem_toUpdate_iff {Site : Type} (events : List (ConsumptionEvent S
     | reset => cases same
   · rintro ⟨site, source, held⟩
     exact ⟨source.toDatum, List.mem_map.mpr ⟨.direct site source, held, rfl⟩⟩
+
+private theorem all_arriving_iff {Site : Type} (events : List (ConsumptionEvent Site)) :
+    allArrivingBool events = true ↔ OnArrival events := by
+  unfold allArrivingBool
+  rw [List.all_eq_true]
+  constructor
+  · intro hall site source held
+    exact beq_iff_eq.mp (hall (.direct site source) held)
+  · intro arrived event held
+    cases event with
+    | direct site source => exact beq_iff_eq.mpr (arrived site source held)
+    | creditTrace _ => rfl
+    | modelPlan _ _ => rfl
+    | stateMaintenance _ => rfl
+    | reset => rfl
+
+private theorem onceOnly_bool_iff {Site : Type} [DecidableEq Site]
+    (events : List (ConsumptionEvent Site)) :
+    (allArrivingBool events && decide (directSites events).Nodup) = true ↔
+      OnceOnlyNoReplay events := by
+  rw [Bool.and_eq_true, all_arriving_iff, decide_eq_true_iff]
+  rfl
+
+private theorem directSites_isEmpty_iff {Site : Type} (events : List (ConsumptionEvent Site)) :
+    (directSites events).isEmpty = true ↔
+      ∀ site source, ConsumptionEvent.direct site source ∉ events := by
+  rw [List.isEmpty_iff, List.eq_nil_iff_forall_not_mem]
+  constructor
+  · intro hNil site source held
+    exact hNil site (List.mem_filterMap.mpr ⟨.direct site source, held, rfl⟩)
+  · intro hNone site hMem
+    obtain ⟨e, held, hEq⟩ := List.mem_filterMap.mp hMem
+    cases e with
+    | direct s src => exact hNone s src held
+    | creditTrace _ => cases hEq
+    | modelPlan _ _ => cases hEq
+    | stateMaintenance _ => cases hEq
+    | reset => cases hEq
+
+private theorem nonDirectUpdates_no_learn {Site : Type} (events : List (ConsumptionEvent Site))
+    (datum : OneStream.Datum) : OneStream.Update.learn datum ∉ nonDirectUpdates events := by
+  intro held
+  obtain ⟨e, _, hEq⟩ := List.mem_filterMap.mp held
+  cases e <;> cases hEq
+
+private theorem learnCount_eq_zero_of_no_learn {us : List OneStream.Update}
+    (h : ∀ d, OneStream.Update.learn d ∉ us) : OneStream.learnCount us = 0 := by
+  induction us with
+  | nil => rfl
+  | cons u rest ih =>
+    cases u with
+    | learn d => exact False.elim (h d List.mem_cons_self)
+    | plan => exact ih fun d hd => h d (List.mem_cons_of_mem _ hd)
+    | reset => exact ih fun d hd => h d (List.mem_cons_of_mem _ hd)
+    | other => exact ih fun d hd => h d (List.mem_cons_of_mem _ hd)
+
+private theorem learnCount_nonDirectUpdates {Site : Type}
+    (events : List (ConsumptionEvent Site)) :
+    OneStream.learnCount (nonDirectUpdates events) = 0 :=
+  learnCount_eq_zero_of_no_learn (nonDirectUpdates_no_learn events)
+
+private theorem learnCount_map_toUpdate {Site : Type}
+    (events : List (ConsumptionEvent Site)) :
+    OneStream.learnCount (events.map ConsumptionEvent.toUpdate) = (directSites events).length := by
+  induction events with
+  | nil => rfl
+  | cons e rest ih =>
+    cases e with
+    | direct s src =>
+      simp only [List.map_cons, ConsumptionEvent.toUpdate, OneStream.learnCount_cons_learn,
+        directSites, List.filterMap_cons, ConsumptionEvent.directSite?, List.length_cons] at ih ⊢
+      omega
+    | creditTrace _ =>
+      simpa only [List.map_cons, ConsumptionEvent.toUpdate, OneStream.learnCount_cons_other,
+        directSites, List.filterMap_cons, ConsumptionEvent.directSite?] using ih
+    | modelPlan _ _ =>
+      simpa only [List.map_cons, ConsumptionEvent.toUpdate, OneStream.learnCount_cons_plan,
+        directSites, List.filterMap_cons, ConsumptionEvent.directSite?] using ih
+    | stateMaintenance _ =>
+      simpa only [List.map_cons, ConsumptionEvent.toUpdate, OneStream.learnCount_cons_other,
+        directSites, List.filterMap_cons, ConsumptionEvent.directSite?] using ih
+    | reset =>
+      simpa only [List.map_cons, ConsumptionEvent.toUpdate, OneStream.learnCount_cons_reset,
+        directSites, List.filterMap_cons, ConsumptionEvent.directSite?] using ih
+
+private theorem not_nodup_length_ge_two {α : Type} {xs : List α} (h : ¬ xs.Nodup) :
+    2 ≤ xs.length := by
+  cases xs with
+  | nil => exact False.elim (h List.nodup_nil)
+  | cons a rest =>
+    cases rest with
+    | nil => exact False.elim (h (List.nodup_singleton a))
+    | cons b tail => simp
+
+private theorem nonDirectUpdates_plan_iff {Site : Type} (events : List (ConsumptionEvent Site)) :
+    OneStream.Update.plan ∈ nonDirectUpdates events ↔
+      ∃ site origin, ConsumptionEvent.modelPlan site origin ∈ events := by
+  constructor
+  · intro listed
+    obtain ⟨e, held, hEq⟩ := List.mem_filterMap.mp listed
+    cases e with
+    | modelPlan site origin => exact ⟨site, origin, held⟩
+    | direct _ _ => cases hEq
+    | creditTrace _ => cases hEq
+    | stateMaintenance _ => cases hEq
+    | reset => cases hEq
+  · rintro ⟨site, origin, held⟩
+    exact List.mem_filterMap.mpr ⟨.modelPlan site origin, held, rfl⟩
+
+private theorem nonDirectUpdates_reset_iff {Site : Type} (events : List (ConsumptionEvent Site)) :
+    OneStream.Update.reset ∈ nonDirectUpdates events ↔ ConsumptionEvent.reset ∈ events := by
+  constructor
+  · intro listed
+    obtain ⟨e, held, hEq⟩ := List.mem_filterMap.mp listed
+    cases e with
+    | reset => exact held
+    | direct _ _ => cases hEq
+    | creditTrace _ => cases hEq
+    | modelPlan _ _ => cases hEq
+    | stateMaintenance _ => cases hEq
+  · intro held
+    exact List.mem_filterMap.mpr ⟨.reset, held, rfl⟩
+
+private theorem nonDirectUpdates_length_add_directSites {Site : Type}
+    (events : List (ConsumptionEvent Site)) :
+    (nonDirectUpdates events).length + (directSites events).length = events.length := by
+  induction events with
+  | nil => rfl
+  | cons e rest ih =>
+    cases e with
+    | direct _ _ =>
+      simp only [nonDirectUpdates, directSites, List.filterMap_cons, ConsumptionEvent.directSite?,
+        List.length_cons] at ih ⊢
+      omega
+    | creditTrace _ =>
+      simp only [nonDirectUpdates, directSites, List.filterMap_cons, ConsumptionEvent.directSite?,
+        List.length_cons] at ih ⊢
+      omega
+    | modelPlan _ _ =>
+      simp only [nonDirectUpdates, directSites, List.filterMap_cons, ConsumptionEvent.directSite?,
+        List.length_cons] at ih ⊢
+      omega
+    | stateMaintenance _ =>
+      simp only [nonDirectUpdates, directSites, List.filterMap_cons, ConsumptionEvent.directSite?,
+        List.length_cons] at ih ⊢
+      omega
+    | reset =>
+      simp only [nonDirectUpdates, directSites, List.filterMap_cons, ConsumptionEvent.directSite?,
+        List.length_cons] at ih ⊢
+      omega
+
+theorem onceOnly_iff_eventsToUpdates {Site : Type} [DecidableEq Site]
+    (events : List (ConsumptionEvent Site)) :
+    OnceOnlyNoReplay events ↔
+      OneStream.learnCount (eventsToUpdates events) ≤ 1 ∧
+        ∀ datum, OneStream.Update.learn datum ∈ eventsToUpdates events →
+          datum = .stream 0 := by
+  unfold eventsToUpdates
+  by_cases hOnce : OnceOnlyNoReplay events
+  · have hCond : (allArrivingBool events && decide (directSites events).Nodup) = true :=
+      (onceOnly_bool_iff events).mpr hOnce
+    simp only [hCond, ↓reduceIte]
+    constructor
+    · intro _
+      cases (directSites events).isEmpty
+      · simp only [Bool.false_eq_true, ↓reduceIte, OneStream.learnCount_cons_learn,
+          learnCount_nonDirectUpdates]
+        refine ⟨Nat.le_refl _, fun datum held => ?_⟩
+        rcases List.mem_cons.mp held with hEq | hTail
+        · exact OneStream.Update.learn.inj hEq
+        · exact False.elim (nonDirectUpdates_no_learn events datum hTail)
+      · simp only [↓reduceIte, learnCount_nonDirectUpdates]
+        exact ⟨Nat.zero_le _, fun datum held =>
+          False.elim (nonDirectUpdates_no_learn events datum held)⟩
+    · intro _; exact hOnce
+  · have hCond : (allArrivingBool events && decide (directSites events).Nodup) = false :=
+      Bool.eq_false_iff.mpr fun h => hOnce ((onceOnly_bool_iff events).mp h)
+    rw [hCond]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    constructor
+    · intro h; exact False.elim (hOnce h)
+    · intro ⟨hCount, hArr⟩
+      have hOn : OnArrival events := (onArrival_iff_toUpdate events).mpr hArr
+      have hNodup : (directSites events).Nodup := by
+        by_contra hNot
+        have hGe : 2 ≤ (directSites events).length := not_nodup_length_ge_two hNot
+        rw [learnCount_map_toUpdate] at hCount
+        omega
+      exact False.elim (hOnce ⟨hOn, hNodup⟩)
+
+theorem plan_mem_eventsToUpdates_iff {Site : Type} [DecidableEq Site]
+    (events : List (ConsumptionEvent Site)) :
+    OneStream.Update.plan ∈ eventsToUpdates events ↔
+      ∃ site origin, ConsumptionEvent.modelPlan site origin ∈ events := by
+  unfold eventsToUpdates
+  split
+  · split
+    · exact nonDirectUpdates_plan_iff events
+    · simp only [List.mem_cons, reduceCtorEq, false_or]
+      exact nonDirectUpdates_plan_iff events
+  · exact plan_mem_toUpdate_iff events
+
+theorem reset_not_mem_eventsToUpdates_iff {Site : Type} [DecidableEq Site]
+    (events : List (ConsumptionEvent Site)) :
+    OneStream.Update.reset ∉ eventsToUpdates events ↔
+      ConsumptionEvent.reset ∉ events := by
+  unfold eventsToUpdates
+  split
+  · split
+    · exact not_congr (nonDirectUpdates_reset_iff events)
+    · simp only [List.mem_cons, reduceCtorEq, false_or]
+      exact not_congr (nonDirectUpdates_reset_iff events)
+  · exact reset_not_mem_toUpdate_iff events
+
+theorem direct_mem_eventsToUpdates_iff {Site : Type} [DecidableEq Site]
+    (events : List (ConsumptionEvent Site)) :
+    (∃ datum, OneStream.Update.learn datum ∈ eventsToUpdates events) ↔
+      ∃ site source, ConsumptionEvent.direct site source ∈ events := by
+  unfold eventsToUpdates
+  split
+  · cases hEmpty : (directSites events).isEmpty
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      constructor
+      · intro _
+        have hNotNil : directSites events ≠ [] := fun h => by simp [h] at hEmpty
+        obtain ⟨site, hMem⟩ := List.exists_mem_of_ne_nil _ hNotNil
+        obtain ⟨e, held, hEq⟩ := List.mem_filterMap.mp hMem
+        cases e with
+        | direct s src => exact ⟨s, src, held⟩
+        | creditTrace _ => cases hEq
+        | modelPlan _ _ => cases hEq
+        | stateMaintenance _ => cases hEq
+        | reset => cases hEq
+      · intro _; exact ⟨.stream 0, List.mem_cons_self⟩
+    · simp only [↓reduceIte]
+      have hNone := (directSites_isEmpty_iff events).mp hEmpty
+      constructor
+      · rintro ⟨datum, held⟩
+        exact False.elim (nonDirectUpdates_no_learn events datum held)
+      · rintro ⟨site, source, held⟩
+        exact False.elim (hNone site source held)
+  · exact direct_mem_toUpdate_iff events
+
+theorem learn_stream0_mem_eventsToUpdates_of_onceOnly {Site : Type} [DecidableEq Site]
+    {events : List (ConsumptionEvent Site)} (hOnce : OnceOnlyNoReplay events)
+    {site : Site} {source : DataSource} (held : ConsumptionEvent.direct site source ∈ events) :
+    OneStream.Update.learn (.stream 0) ∈ eventsToUpdates events := by
+  obtain ⟨datum, hMem⟩ := (direct_mem_eventsToUpdates_iff events).mpr ⟨site, source, held⟩
+  have hEq := ((onceOnly_iff_eventsToUpdates events).mp hOnce).2 datum hMem
+  exact hEq ▸ hMem
+
+theorem eventsToUpdates_length_le {Site : Type} [DecidableEq Site]
+    (events : List (ConsumptionEvent Site)) :
+    (eventsToUpdates events).length ≤ events.length := by
+  have hSum := nonDirectUpdates_length_add_directSites events
+  unfold eventsToUpdates
+  split
+  · cases hEmpty : (directSites events).isEmpty
+    · simp only [Bool.false_eq_true, ↓reduceIte, List.length_cons]
+      have hPos : 0 < (directSites events).length := by
+        cases hDs : directSites events with
+        | nil => simp [hDs] at hEmpty
+        | cons _ _ => exact Nat.succ_pos _
+      omega
+    · simp only [↓reduceIte]
+      omega
+  · simp only [List.length_map]
+    exact Nat.le_refl _
 
 theorem onceOnly_noReplay_past {Site : Type} {events : List (ConsumptionEvent Site)}
     (valid : OnceOnlyNoReplay events) {step experience : Nat} {site : Site}
@@ -330,9 +622,9 @@ variable {Site : Type} (w : ConsumingSystem Site)
 def stepEvents (s : w.State) (m : w.Memory) (e : w.Input) : List (ConsumptionEvent Site) :=
   w.events m (w.given s m e)
 
-def toLearner : OneStream.Learner where
+def toLearner [DecidableEq Site] : OneStream.Learner where
   toSystem := w.toSystem
-  updates := fun m o => (w.events m o).map ConsumptionEvent.toUpdate
+  updates := fun m o => eventsToUpdates (w.events m o)
   work := w.work
   resume := w.resume
 
@@ -342,18 +634,17 @@ def OnArrivalOnRuns : Prop :=
 def OnceOnlyOnRuns : Prop :=
   ∀ ins t s m, w.Takes ins t s m → OnceOnlyNoReplay (w.stepEvents s m (ins t))
 
-theorem onArrivalOnRuns_iff_learnsOnArrival :
-    w.OnArrivalOnRuns ↔ OneStream.learnsOnArrival.holds w.toLearner := by
+theorem onceOnlyOnRuns_iff_learnsOnArrival [DecidableEq Site] :
+    w.OnceOnlyOnRuns ↔ OneStream.learnsOnArrival.holds w.toLearner := by
   constructor
-  · intro arrived ins t s m takes datum listed
-    exact (onArrival_iff_toUpdate (w.stepEvents s m (ins t))).mp (arrived ins t s m takes)
-      datum listed
+  · intro valid ins t s m takes
+    exact (onceOnly_iff_eventsToUpdates (w.stepEvents s m (ins t))).mp (valid ins t s m takes)
   · intro learned ins t s m takes
-    exact (onArrival_iff_toUpdate (w.stepEvents s m (ins t))).mpr (learned ins t s m takes)
+    exact (onceOnly_iff_eventsToUpdates (w.stepEvents s m (ins t))).mpr (learned ins t s m takes)
 
-theorem onceOnlyOnRuns_implies_learnsOnArrival (valid : w.OnceOnlyOnRuns) :
+theorem onceOnlyOnRuns_implies_learnsOnArrival [DecidableEq Site] (valid : w.OnceOnlyOnRuns) :
     OneStream.learnsOnArrival.holds w.toLearner :=
-  w.onArrivalOnRuns_iff_learnsOnArrival.mp fun ins t s m takes => (valid ins t s m takes).1
+  w.onceOnlyOnRuns_iff_learnsOnArrival.mp valid
 
 end ConsumingSystem
 
@@ -366,18 +657,18 @@ def consumingLearner {Site : Type} (W : World) (A : WorldInterface.Agent W.Obs W
   work := cost
   resume := back
 
-theorem rung_learnsOnArrival_of_onceOnly {Site : Type} (r : Rung)
+theorem rung_learnsOnArrival_of_onceOnly {Site : Type} [DecidableEq Site] (r : Rung)
     (ev : r.agent.Memory → r.Obs × Rat → List (ConsumptionEvent Site))
-    (factors : ∀ m o, r.updates m o = (ev m o).map ConsumptionEvent.toUpdate)
+    (factors : ∀ m o, r.updates m o = eventsToUpdates (ev m o))
     (valid : ∀ i ins t s m, (r.learner i).Takes ins t s m →
       OnceOnlyNoReplay (ev m ((r.learner i).given s m (ins t)))) :
     MissionTheorem.LearnsOnArrival r := by
-  intro i ins t s m takes datum listed
+  intro i ins t s m takes
   have stepEq : (r.learner i).stepUpdates s m (ins t) =
-      (ev m ((r.learner i).given s m (ins t))).map ConsumptionEvent.toUpdate :=
+      eventsToUpdates (ev m ((r.learner i).given s m (ins t))) :=
     factors m ((r.learner i).given s m (ins t))
-  rw [stepEq] at listed
-  exact (onArrival_iff_toUpdate _).mp (valid i ins t s m takes).1 datum listed
+  rw [stepEq]
+  exact (onceOnly_iff_eventsToUpdates _).mp (valid i ins t s m takes)
 
 section Adequacy
 
@@ -407,25 +698,29 @@ theorem onlineMultiComponent_onceOnly : onlineMultiComponent.OnceOnlyOnRuns := b
     decide
 
 theorem onlineMultiComponent_meets : oneStream.Meets onlineMultiComponent.toLearner := by
+  have hOnce : OnceOnlyNoReplay onlineMultiComponentEvents :=
+    onlineMultiComponent_onceOnly neverStop 0 false false
+      (takes_first (w := onlineMultiComponent.toSystem) rfl)
   change oneStream.Meets
     (OneStream.learner mirror lastSeen
-      (fun _ _ => onlineMultiComponentEvents.map ConsumptionEvent.toUpdate) (fun _ _ => 5) id)
-  refine OneStream.learner_meets mirror lastSeen _ _ id ?_
-    ⟨5, fun _ _ => ⟨Nat.le_refl _, by decide⟩⟩ lastSeen_finite
-    (.inl fun _ _ => ⟨.stream 0, List.mem_cons_self⟩) ?_ ?_ (fun _ => rfl)
-  · intro _ _ datum listed
-    exact (onArrival_iff_toUpdate onlineMultiComponentEvents).mp
-      (onlineMultiComponent_onceOnly neverStop 0 false false
-        (takes_first (w := onlineMultiComponent.toSystem) rfl)).1 datum listed
-  · right
-    intro _ _ listed
-    simp only [onlineMultiComponentEvents, List.map, ConsumptionEvent.toUpdate, DataSource.toDatum,
-      List.mem_cons, List.not_mem_nil, or_false] at listed
-    rcases listed with h | h | h | h | h <;> cases h
-  · intro _ _ listed
-    simp only [onlineMultiComponentEvents, List.map, ConsumptionEvent.toUpdate, DataSource.toDatum,
-      List.mem_cons, List.not_mem_nil, or_false] at listed
-    rcases listed with h | h | h | h | h <;> cases h
+      (fun _ _ => eventsToUpdates onlineMultiComponentEvents) (fun _ _ => 5) id)
+  refine OneStream.learner_meets mirror lastSeen _ _ id
+    (fun _ _ => ((onceOnly_iff_eventsToUpdates onlineMultiComponentEvents).mp hOnce).1)
+    (fun _ _ datum listed =>
+      ((onceOnly_iff_eventsToUpdates onlineMultiComponentEvents).mp hOnce).2 datum listed)
+    ⟨5, fun _ _ => ⟨Nat.le_refl _, le_trans (eventsToUpdates_length_le _) (by decide)⟩⟩
+    lastSeen_finite
+    (.inl fun _ _ => ⟨.stream 0,
+      learn_stream0_mem_eventsToUpdates_of_onceOnly hOnce (List.mem_cons_self)⟩)
+    (.inr fun _ _ listed => by
+      obtain ⟨site, origin, held⟩ := (plan_mem_eventsToUpdates_iff _).mp listed
+      simp only [onlineMultiComponentEvents, List.mem_cons, List.not_mem_nil, or_false] at held
+      rcases held with h | h | h | h | h <;> cases h)
+    (fun _ _ => (reset_not_mem_eventsToUpdates_iff _).mpr (by
+      intro held
+      simp only [onlineMultiComponentEvents, List.mem_cons, List.not_mem_nil, or_false] at held
+      rcases held with h | h | h | h | h <;> cases h))
+    (fun _ => rfl)
 
 structure ModelPlanPure (ModelState QueryKey Target Value : Type) where
   predictTarget : ModelState → QueryKey → Target
@@ -455,23 +750,26 @@ theorem modelPlanner_onceOnly : modelPlanner.OnceOnlyOnRuns := by
     decide
 
 theorem modelPlanner_meets : oneStream.Meets modelPlanner.toLearner := by
+  have hOnce : OnceOnlyNoReplay modelPlannerEvents :=
+    modelPlanner_onceOnly neverStop 0 false false (takes_first (w := modelPlanner.toSystem) rfl)
   change oneStream.Meets
     (OneStream.learner mirror lastSeen
-      (fun _ _ => modelPlannerEvents.map ConsumptionEvent.toUpdate) (fun _ _ => 4) id)
-  refine OneStream.learner_meets mirror lastSeen _ _ id ?_
-    ⟨4, fun _ _ => ⟨Nat.le_refl _, by decide⟩⟩ lastSeen_finite
-    (.inl fun _ _ => ⟨.stream 0, List.mem_cons_self⟩) ?_ ?_ (fun _ => rfl)
-  · intro _ _ datum listed
-    exact (onArrival_iff_toUpdate modelPlannerEvents).mp
-      (modelPlanner_onceOnly neverStop 0 false false
-        (takes_first (w := modelPlanner.toSystem) rfl)).1 datum listed
-  · left
-    intro _ _
-    simp [modelPlannerEvents, ConsumptionEvent.toUpdate]
-  · intro _ _ listed
-    simp only [modelPlannerEvents, List.map, ConsumptionEvent.toUpdate, DataSource.toDatum,
-      List.mem_cons, List.not_mem_nil, or_false] at listed
-    rcases listed with h | h | h | h <;> cases h
+      (fun _ _ => eventsToUpdates modelPlannerEvents) (fun _ _ => 4) id)
+  refine OneStream.learner_meets mirror lastSeen _ _ id
+    (fun _ _ => ((onceOnly_iff_eventsToUpdates modelPlannerEvents).mp hOnce).1)
+    (fun _ _ datum listed =>
+      ((onceOnly_iff_eventsToUpdates modelPlannerEvents).mp hOnce).2 datum listed)
+    ⟨4, fun _ _ => ⟨Nat.le_refl _, le_trans (eventsToUpdates_length_le _) (by decide)⟩⟩
+    lastSeen_finite
+    (.inl fun _ _ => ⟨.stream 0,
+      learn_stream0_mem_eventsToUpdates_of_onceOnly hOnce (List.mem_cons_self)⟩)
+    (.inl fun _ _ => (plan_mem_eventsToUpdates_iff _).mpr ⟨(), .currentState,
+      by simp [modelPlannerEvents]⟩)
+    (fun _ _ => (reset_not_mem_eventsToUpdates_iff _).mpr (by
+      intro held
+      simp only [modelPlannerEvents, List.mem_cons, List.not_mem_nil, or_false] at held
+      rcases held with h | h | h | h <;> cases h))
+    (fun _ => rfl)
 
 def fixedWindowAgent : WorldInterface.Agent Bool Bool where
   Memory := Bool × Bool
@@ -511,25 +809,29 @@ theorem fixedWindowStateAgent_onceOnly : fixedWindowStateAgent.OnceOnlyOnRuns :=
     decide
 
 theorem fixedWindowStateAgent_meets : oneStream.Meets fixedWindowStateAgent.toLearner := by
+  have hOnce : OnceOnlyNoReplay fixedWindowStateEvents :=
+    fixedWindowStateAgent_onceOnly neverStop 0 false (false, false)
+      (takes_first (w := fixedWindowStateAgent.toSystem) rfl)
   change oneStream.Meets
     (OneStream.learner mirror fixedWindowAgent
-      (fun _ _ => fixedWindowStateEvents.map ConsumptionEvent.toUpdate) (fun _ _ => 2) id)
-  refine OneStream.learner_meets mirror fixedWindowAgent _ _ id ?_
-    ⟨2, fun _ _ => ⟨Nat.le_refl _, by decide⟩⟩ fixedWindowAgent_finite
-    (.inl fun _ _ => ⟨.stream 0, List.mem_cons_self⟩) ?_ ?_ (fun _ => rfl)
-  · intro _ _ datum listed
-    exact (onArrival_iff_toUpdate fixedWindowStateEvents).mp
-      (fixedWindowStateAgent_onceOnly neverStop 0 false (false, false)
-        (takes_first (w := fixedWindowStateAgent.toSystem) rfl)).1 datum listed
-  · right
-    intro _ _ listed
-    simp only [fixedWindowStateEvents, List.map, ConsumptionEvent.toUpdate, DataSource.toDatum,
-      List.mem_cons, List.not_mem_nil, or_false] at listed
-    rcases listed with h | h <;> cases h
-  · intro _ _ listed
-    simp only [fixedWindowStateEvents, List.map, ConsumptionEvent.toUpdate, DataSource.toDatum,
-      List.mem_cons, List.not_mem_nil, or_false] at listed
-    rcases listed with h | h <;> cases h
+      (fun _ _ => eventsToUpdates fixedWindowStateEvents) (fun _ _ => 2) id)
+  refine OneStream.learner_meets mirror fixedWindowAgent _ _ id
+    (fun _ _ => ((onceOnly_iff_eventsToUpdates fixedWindowStateEvents).mp hOnce).1)
+    (fun _ _ datum listed =>
+      ((onceOnly_iff_eventsToUpdates fixedWindowStateEvents).mp hOnce).2 datum listed)
+    ⟨2, fun _ _ => ⟨Nat.le_refl _, le_trans (eventsToUpdates_length_le _) (by decide)⟩⟩
+    fixedWindowAgent_finite
+    (.inl fun _ _ => ⟨.stream 0,
+      learn_stream0_mem_eventsToUpdates_of_onceOnly hOnce (List.mem_cons_self)⟩)
+    (.inr fun _ _ listed => by
+      obtain ⟨site, origin, held⟩ := (plan_mem_eventsToUpdates_iff _).mp listed
+      simp only [fixedWindowStateEvents, List.mem_cons, List.not_mem_nil, or_false] at held
+      rcases held with h | h <;> cases h)
+    (fun _ _ => (reset_not_mem_eventsToUpdates_iff _).mpr (by
+      intro held
+      simp only [fixedWindowStateEvents, List.mem_cons, List.not_mem_nil, or_false] at held
+      rcases held with h | h <;> cases h))
+    (fun _ => rfl)
 
 theorem fixedWindowReplayAgent_refused : ¬ fixedWindowReplayAgent.OnceOnlyOnRuns := by
   intro valid
@@ -547,13 +849,9 @@ theorem useAndTiming_separates_fixedWindow :
       ¬ fixedWindowReplayAgent.OnceOnlyOnRuns ∧
       ¬ OneStream.learnsOnArrival.holds fixedWindowReplayAgent.toLearner := by
   refine ⟨rfl, fixedWindowStateAgent_onceOnly, fixedWindowStateAgent_meets,
-    fixedWindowReplayAgent_refused, ?_⟩
-  intro learned
-  have step0 := learned neverStop 0 false (false, false)
-    (takes_first (w := fixedWindowReplayAgent.toSystem) rfl) (.stream 1)
-    (by simp [ConsumingSystem.toLearner, OneStream.Learner.stepUpdates, fixedWindowReplayAgent,
-      consumingLearner, fixedWindowReplayEvents, ConsumptionEvent.toUpdate, DataSource.toDatum])
-  cases step0
+    fixedWindowReplayAgent_refused, fun h =>
+      fixedWindowReplayAgent_refused
+        (fixedWindowReplayAgent.onceOnlyOnRuns_iff_learnsOnArrival.mpr h)⟩
 
 def replayBufferEvents : List (ConsumptionEvent Unit) :=
   [.direct () .arriving, .direct () (.stored 0)]
@@ -564,15 +862,14 @@ def replayBufferAgent : ConsumingSystem Unit :=
 theorem replayBufferAgent_refused :
     ¬ replayBufferAgent.OnceOnlyOnRuns ∧
       ¬ OneStream.learnsOnArrival.holds replayBufferAgent.toLearner := by
-  have notLearned : ¬ OneStream.learnsOnArrival.holds replayBufferAgent.toLearner := by
-    intro learned
-    have bad := learned neverStop 0 false false
-      (takes_first (w := replayBufferAgent.toSystem) rfl) (.stream 1)
-      (by simp [ConsumingSystem.toLearner, OneStream.Learner.stepUpdates, replayBufferAgent,
-        consumingLearner, replayBufferEvents, ConsumptionEvent.toUpdate, DataSource.toDatum])
-    cases bad
-  exact ⟨fun h => notLearned (replayBufferAgent.onceOnlyOnRuns_implies_learnsOnArrival h),
-    notLearned⟩
+  have hNotOnce : ¬ replayBufferAgent.OnceOnlyOnRuns := by
+    intro valid
+    have hStep := valid neverStop 0 false false (takes_first (w := replayBufferAgent.toSystem) rfl)
+    have hBad := hStep.1 () (.stored 0)
+      (by simp [ConsumingSystem.stepEvents, replayBufferAgent, consumingLearner,
+        replayBufferEvents])
+    cases hBad
+  exact ⟨hNotOnce, fun h => hNotOnce (replayBufferAgent.onceOnlyOnRuns_iff_learnsOnArrival.mpr h)⟩
 
 def delayedLearnerEvents : List (ConsumptionEvent Unit) :=
   [.direct () (.stored 0)]
@@ -583,15 +880,15 @@ def delayedLearnerAgent : ConsumingSystem Unit :=
 theorem delayedLearnerAgent_refused :
     ¬ delayedLearnerAgent.OnceOnlyOnRuns ∧
       ¬ OneStream.learnsOnArrival.holds delayedLearnerAgent.toLearner := by
-  have notLearned : ¬ OneStream.learnsOnArrival.holds delayedLearnerAgent.toLearner := by
-    intro learned
-    have bad := learned neverStop 0 false false
-      (takes_first (w := delayedLearnerAgent.toSystem) rfl) (.stream 1)
-      (by simp [ConsumingSystem.toLearner, OneStream.Learner.stepUpdates, delayedLearnerAgent,
-        consumingLearner, delayedLearnerEvents, ConsumptionEvent.toUpdate, DataSource.toDatum])
-    cases bad
-  exact ⟨fun h => notLearned (delayedLearnerAgent.onceOnlyOnRuns_implies_learnsOnArrival h),
-    notLearned⟩
+  have hNotOnce : ¬ delayedLearnerAgent.OnceOnlyOnRuns := by
+    intro valid
+    have hStep :=
+      valid neverStop 0 false false (takes_first (w := delayedLearnerAgent.toSystem) rfl)
+    have hBad := hStep.1 () (.stored 0)
+      (by simp [ConsumingSystem.stepEvents, delayedLearnerAgent, consumingLearner,
+        delayedLearnerEvents])
+    cases hBad
+  exact ⟨hNotOnce, fun h => hNotOnce (delayedLearnerAgent.onceOnlyOnRuns_iff_learnsOnArrival.mpr h)⟩
 
 def externalDatumEvents : List (ConsumptionEvent Unit) :=
   [.direct () .external]
@@ -602,43 +899,21 @@ def externalDatumAgent : ConsumingSystem Unit :=
 theorem externalDatumAgent_refused :
     ¬ externalDatumAgent.OnceOnlyOnRuns ∧
       ¬ OneStream.learnsOnArrival.holds externalDatumAgent.toLearner := by
-  have notLearned : ¬ OneStream.learnsOnArrival.holds externalDatumAgent.toLearner := by
-    intro learned
-    have bad := learned neverStop 0 false false
-      (takes_first (w := externalDatumAgent.toSystem) rfl) .other
-      (by simp [ConsumingSystem.toLearner, OneStream.Learner.stepUpdates, externalDatumAgent,
-        consumingLearner, externalDatumEvents, ConsumptionEvent.toUpdate, DataSource.toDatum])
-    cases bad
-  exact ⟨fun h => notLearned (externalDatumAgent.onceOnlyOnRuns_implies_learnsOnArrival h),
-    notLearned⟩
+  have hNotOnce : ¬ externalDatumAgent.OnceOnlyOnRuns := by
+    intro valid
+    have hStep :=
+      valid neverStop 0 false false (takes_first (w := externalDatumAgent.toSystem) rfl)
+    have hBad := hStep.1 () .external
+      (by simp [ConsumingSystem.stepEvents, externalDatumAgent, consumingLearner,
+        externalDatumEvents])
+    cases hBad
+  exact ⟨hNotOnce, fun h => hNotOnce (externalDatumAgent.onceOnlyOnRuns_iff_learnsOnArrival.mpr h)⟩
 
 def doubleDirectEvents : List (ConsumptionEvent Unit) :=
   [.direct () .arriving, .direct () .arriving]
 
 def doubleDirectSameSite : ConsumingSystem Unit :=
   consumingLearner mirror lastSeen (fun _ _ => doubleDirectEvents) (fun _ _ => 2) id
-
-theorem doubleDirectSameSite_meets_oneStream :
-    oneStream.Meets doubleDirectSameSite.toLearner := by
-  change oneStream.Meets
-    (OneStream.learner mirror lastSeen
-      (fun _ _ => doubleDirectEvents.map ConsumptionEvent.toUpdate) (fun _ _ => 2) id)
-  refine OneStream.learner_meets mirror lastSeen _ _ id ?_
-    ⟨2, fun _ _ => ⟨Nat.le_refl _, by decide⟩⟩ lastSeen_finite
-    (.inl fun _ _ => ⟨.stream 0, List.mem_cons_self⟩) ?_ ?_ (fun _ => rfl)
-  · intro _ _ datum listed
-    simp only [doubleDirectEvents, List.map, ConsumptionEvent.toUpdate, DataSource.toDatum,
-      List.mem_cons, List.not_mem_nil, or_false] at listed
-    rcases listed with h | h <;> exact OneStream.Update.learn.inj h
-  · right
-    intro _ _ listed
-    simp only [doubleDirectEvents, List.map, ConsumptionEvent.toUpdate, DataSource.toDatum,
-      List.mem_cons, List.not_mem_nil, or_false] at listed
-    rcases listed with h | h <;> cases h
-  · intro _ _ listed
-    simp only [doubleDirectEvents, List.map, ConsumptionEvent.toUpdate, DataSource.toDatum,
-      List.mem_cons, List.not_mem_nil, or_false] at listed
-    rcases listed with h | h <;> cases h
 
 theorem doubleDirectSameSite_refused : ¬ doubleDirectSameSite.OnceOnlyOnRuns := by
   intro valid
@@ -647,14 +922,15 @@ theorem doubleDirectSameSite_refused : ¬ doubleDirectSameSite.OnceOnlyOnRuns :=
   simp [OncePerSitePerStep, directSites, ConsumingSystem.stepEvents, doubleDirectSameSite,
     consumingLearner, doubleDirectEvents, ConsumptionEvent.directSite?] at nodup
 
-theorem learnsOnArrival_not_implies_onceOnly :
-    ∃ w : ConsumingSystem Unit,
-      oneStream.Meets w.toLearner ∧
-      OneStream.learnsOnArrival.holds w.toLearner ∧
-      ¬ w.OnceOnlyOnRuns :=
-  ⟨doubleDirectSameSite, doubleDirectSameSite_meets_oneStream,
-    (oneStream_meets.mp doubleDirectSameSite_meets_oneStream).1,
-    doubleDirectSameSite_refused⟩
+theorem doubleDirectSameSite_refused_both :
+    ¬ doubleDirectSameSite.OnceOnlyOnRuns ∧
+      ¬ OneStream.learnsOnArrival.holds doubleDirectSameSite.toLearner ∧
+      ¬ oneStream.Meets doubleDirectSameSite.toLearner :=
+  ⟨doubleDirectSameSite_refused,
+    fun h => doubleDirectSameSite_refused
+      (doubleDirectSameSite.onceOnlyOnRuns_iff_learnsOnArrival.mpr h),
+    fun h => doubleDirectSameSite_refused
+      (doubleDirectSameSite.onceOnlyOnRuns_iff_learnsOnArrival.mpr (oneStream_meets.mp h).1)⟩
 
 end Adequacy
 
@@ -2595,7 +2871,7 @@ def executedStepEvents (order : StepOrder)
 def executedUpdates (order : StepOrder)
     (state : Agent interface profile config criterion dimension planning)
     (input : Percept interface × Rat) : List OneStream.Update :=
-  (executedStepEvents order state input.1).map ConsumptionEvent.toUpdate
+  eventsToUpdates (executedStepEvents order state input.1)
 
 def executedEventBound (layoutLen : Nat) : Nat :=
   1 + layoutLen + 1 + 2 * Acorn.FeatureConstants.skillCount +
@@ -7242,9 +7518,9 @@ theorem executedVisitsRung_learnsOnArrival (family : Kernel.WorldClass interface
     MissionTheorem.LearnsOnArrival
       (MissionVisits.visitsRung family length horizon lapses pay met counted
         (orderedAgent order state) (executedUpdates order) work resume) := by
-  intro i ins t s m _ datum listed
-  exact (onArrival_iff_toUpdate (executedStepEvents order m _)).mp
-    (executedStepEvents_onArrival order m _) datum listed
+  intro i ins t s m _
+  exact (onceOnly_iff_eventsToUpdates (executedStepEvents order m _)).mp
+    (executedStepEvents_onceOnlyNoReplay order m _)
 
 theorem executedVisitsRung_neverResets (family : Kernel.WorldClass interface)
     (length horizon lapses : ℕ) (pay : Percept interface → ℚ)
@@ -7259,7 +7535,7 @@ theorem executedVisitsRung_neverResets (family : Kernel.WorldClass interface)
       ((MissionVisits.visitsRung family length horizon lapses pay met counted
         (orderedAgent order state) (executedUpdates order) work resume).learner i) := by
   intro i ins t s m _
-  exact (reset_not_mem_toUpdate_iff _).mpr (executedStepEvents_no_reset order m _)
+  exact (reset_not_mem_eventsToUpdates_iff _).mpr (executedStepEvents_no_reset order m _)
 
 theorem executedVisitsRung_plansEveryStep_of_noPlan (family : Kernel.WorldClass interface)
     (length horizon lapses : ℕ) (pay : Percept interface → ℚ)
@@ -7275,7 +7551,7 @@ theorem executedVisitsRung_plansEveryStep_of_noPlan (family : Kernel.WorldClass 
       ((MissionVisits.visitsRung family length horizon lapses pay met counted
         (orderedAgent order state) (executedUpdates order) work resume).learner i) := by
   intro i ⟨ins, t, s, m, _, listed⟩
-  have hPlan := (plan_mem_toUpdate_iff _).mp listed
+  have hPlan := (plan_mem_eventsToUpdates_iff _).mp listed
   have hCond := (executedStepEvents_plan_iff order m _).mp hPlan
   rcases noPlan with hF | hH | hP
   · exact absurd hF hCond.1
@@ -7301,8 +7577,8 @@ theorem executedVisitsRung_plansAtFreeBoundaries (family : Kernel.WorldClass int
   intro i
   dsimp only
   intro ins t s m
-  change OneStream.Update.plan ∈ (executedStepEvents order m _).map ConsumptionEvent.toUpdate ↔ _
-  rw [plan_mem_toUpdate_iff]
+  change OneStream.Update.plan ∈ eventsToUpdates (executedStepEvents order m _) ↔ _
+  rw [plan_mem_eventsToUpdates_iff]
   exact executedStepEvents_plan_iff order m _
 
 theorem frozen_advanceWith_preserves_learners
@@ -7750,17 +8026,17 @@ theorem executed_onceOnly_contract (construction : AgentConstruction) :
         (actOrderedTrajectory construction.order start percepts step) (percepts step))
       horizon site experience
   unifiedOneStream := fun agent percept _ datum listed =>
-    (onArrival_iff_toUpdate (executedStepEvents construction.order agent percept)).mp
-      (executedStepEvents_onArrival construction.order agent percept) datum listed
+    ((onceOnly_iff_eventsToUpdates (executedStepEvents construction.order agent percept)).mp
+      (executedStepEvents_onceOnlyNoReplay construction.order agent percept)).2 datum listed
   freeBoundaryPlanning := fun agent percept _ =>
     ⟨by
       unfold executedUpdates
-      rw [plan_mem_toUpdate_iff, executedStepEvents_plan_iff],
+      rw [plan_mem_eventsToUpdates_iff, executedStepEvents_plan_iff],
      executedPlanEvents_length_eq construction.order agent percept⟩
   noPlanMeetsPlansEveryStep := fun noPlan agent percept _ listed => by
     unfold executedUpdates at listed
     have hCond := (executedStepEvents_plan_iff construction.order agent percept).mp
-      ((plan_mem_toUpdate_iff _).mp listed)
+      ((plan_mem_eventsToUpdates_iff _).mp listed)
     rcases noPlan with hF | hH | hP
     · exact absurd hF hCond.1
     · rw [hH] at hCond; cases hCond.2.1
@@ -7838,12 +8114,11 @@ theorem obligation7_coldReached (construction : AgentConstruction) :
     (executed_onceOnly_contract construction).globalStream start percepts horizon site experience
   learnsOnArrival := (executed_onceOnly_contract construction).unifiedOneStream
   neverResets := fun agent percept _ =>
-    (reset_not_mem_toUpdate_iff _).mpr
+    (reset_not_mem_eventsToUpdates_iff _).mpr
       (executedStepEvents_no_reset construction.order agent percept)
-  workBounded := fun agent percept _ _ => by
-    unfold executedUpdates
-    rw [List.length_map]
-    exact executedStepEvents_length_le construction.order agent percept
+  workBounded := fun agent percept _ _ =>
+    le_trans (eventsToUpdates_length_le _)
+      (executedStepEvents_length_le construction.order agent percept)
 
 theorem obligation7_reached (construction : AgentConstruction) :
     Obligation7Target construction construction.Reached where
@@ -7866,12 +8141,11 @@ theorem obligation7_reached (construction : AgentConstruction) :
     (executed_onceOnly_contract construction).globalStream start percepts horizon site experience
   learnsOnArrival := (executed_onceOnly_contract construction).unifiedOneStream
   neverResets := fun agent percept _ =>
-    (reset_not_mem_toUpdate_iff _).mpr
+    (reset_not_mem_eventsToUpdates_iff _).mpr
       (executedStepEvents_no_reset construction.order agent percept)
-  workBounded := fun agent percept _ _ => by
-    unfold executedUpdates
-    rw [List.length_map]
-    exact executedStepEvents_length_le construction.order agent percept
+  workBounded := fun agent percept _ _ =>
+    le_trans (eventsToUpdates_length_le _)
+      (executedStepEvents_length_le construction.order agent percept)
 
 theorem obligation7_all_agents (construction : AgentConstruction) :
     Obligation7Target construction (fun _ => True) where
@@ -7885,12 +8159,11 @@ theorem obligation7_all_agents (construction : AgentConstruction) :
     (executed_onceOnly_contract construction).globalStream start percepts horizon site experience
   learnsOnArrival := (executed_onceOnly_contract construction).unifiedOneStream
   neverResets := fun agent percept _ =>
-    (reset_not_mem_toUpdate_iff _).mpr
+    (reset_not_mem_eventsToUpdates_iff _).mpr
       (executedStepEvents_no_reset construction.order agent percept)
-  workBounded := fun agent percept _ _ => by
-    unfold executedUpdates
-    rw [List.length_map]
-    exact executedStepEvents_length_le construction.order agent percept
+  workBounded := fun agent percept _ _ =>
+    le_trans (eventsToUpdates_length_le _)
+      (executedStepEvents_length_le construction.order agent percept)
 
 theorem obligation7_host_trajectory (construction : AgentConstruction)
     {Admitted : Agent Grid.interface construction.profile construction.config

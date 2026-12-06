@@ -35,17 +35,19 @@ theorem mine_theirs {w : Learner} (hw : oneStream.Meets w)
     (hres : ∀ ins t s m, w.Reaches ins t s m → w.resume m = m) : oneStreamIntent.Meets w := by
   obtain ⟨h1, ⟨B, hB⟩, -, -, -, h6, h7, -⟩ := oneStream_meets.mp hw
   have h5 : ResumptionPreservesTheStoppedMemory w := fun p hp => hres _ _ _ _ hp
-  exact theirs_meets.mpr ⟨fun p hp => h1 _ _ _ _ hp, ⟨B, fun p hp => (hB _ _ _ _ hp).1⟩,
+  exact theirs_meets.mpr ⟨fun p hp => (h1 _ _ _ _ hp).2, ⟨B, fun p hp => (hB _ _ _ _ hp).1⟩,
     fun p hp => h6 _ _ _ _ hp, fun p hp => h7 _ _ _ _ hp, h5,
     exact_memory_preserves_continuations h5⟩
 
-theorem theirs_mine {w : Learner} (h : oneStreamIntent.Meets w) (hmem : boundedMemory.holds w)
+theorem theirs_mine {w : Learner} (h : oneStreamIntent.Meets w)
+    (honce : ∀ ins t s m, w.Takes ins t s m → learnCount (w.stepUpdates s m (ins t)) ≤ 1)
+    (hmem : boundedMemory.holds w)
     (hlearn : learnsEveryStep.holds w) (hplan : plansEveryStep.holds w)
     (hcount : ∃ C, ∀ ins t s m, w.Takes ins t s m → (w.stepUpdates s m (ins t)).length ≤ C) :
     oneStream.Meets w := by
   obtain ⟨h1, ⟨B, hB⟩, h3, h4, h5, -⟩ := theirs_meets.mp h
   obtain ⟨C, hC⟩ := hcount
-  exact oneStream_meets.mpr ⟨fun ins t s m hs => h1 ⟨ins, t, s, m⟩ hs,
+  exact oneStream_meets.mpr ⟨fun ins t s m hs => ⟨honce ins t s m hs, h1 ⟨ins, t, s, m⟩ hs⟩,
     ⟨max B C, fun ins t s m hs => ⟨Nat.le_trans (hB ⟨ins, t, s, m⟩ hs) (Nat.le_max_left _ _),
       Nat.le_trans (hC _ _ _ _ hs) (Nat.le_max_right _ _)⟩⟩,
     hmem, hlearn, hplan, fun ins t s m hs => h3 ⟨ins, t, s, m⟩ hs,

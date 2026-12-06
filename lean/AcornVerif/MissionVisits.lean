@@ -581,7 +581,7 @@ theorem retrace_mission (stated : PaysAtGoals family goals pay met)
     (show last + 1 + 0 < horizon by omega)
     ((retrace_retains family goals length last (paid pay) explore (paid_decodes stated)).but
       horizon)
-    (fun _ => OneStream.learner_meets _ _ _ _ _
+    (fun _ => OneStream.learner_meets _ _ _ _ _ (fun _ _ => Nat.le_refl _)
       (fun _ _ datum listed => by
         rcases List.mem_cons.mp listed with first | second
         · exact OneStream.Update.learn.inj first

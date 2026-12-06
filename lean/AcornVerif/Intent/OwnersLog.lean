@@ -72344,6 +72344,5843 @@ def ownersLog : OwnersLog := ⟨[
     predicate 1\n\
     | the record, as its revision prints it\n\
     verdict confirmed\n\
+    ",
+  "lean-intent statement 1\n\
+    kind answer\n\
+    project acorn\n\
+    id contract-1-restatement-r3\n\
+    date 2026-12-05\n\
+    words 1\n\
+    | confirmed\n\
+    by owner\n\
+    as owner\n\
+    record AcornVerif.Intent.WorldInterface.worldInterface\n\
+    revision 1231\n\
+    | # The intent record AcornVerif.Intent.WorldInterface.worldInterface\n\
+    | \n\
+    | Each statement is printed exactly: as Lean syntax that Lean elaborates back to the term its kernel checks, binder names and metadata aside, from the root namespace with nothing opened. The plain words after it are written by a model and are trusted, not proved.\n\
+    | \n\
+    | ## Shape\n\
+    | \n\
+    | ### The subject\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Shape.value.{1} AcornVerif.Intent.WorldInterface.System\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Nothing of its own: the subject is a description of one world, one agent and the run that couples them, over types each world chooses, declared a plain value.\n\
+    | - **Rules out:** Nothing of its own.\n\
+    | - **Still allows:** A world whose observation or reward is constant and an agent whose answer is constant, none of which a shape that asks every function to vary with its input would admit; and a world that never changes state.\n\
+    | - **Freedom O5 leaves:** Two systems that meet the record may differ in everything the properties leave open: the world's types, start, observation, reward, dynamics and set of actions, the agent, the input type and the stop request, when a host stops the run, how long after the viewer's request it stops, and what the run's parts give at any state, memory and input from which no run takes a step.\n\
+    | \n\
+    | ## Domain hypotheses\n\
+    | \n\
+    | None.\n\
+    | \n\
+    | ## Properties\n\
+    | \n\
+    | ### each step, the agent is given the world's observation of its current state\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => ∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input w), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State w), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory w), AcornVerif.Intent.WorldInterface.System.Takes w ins t s m → @Eq.{1} (AcornVerif.Intent.WorldInterface.System.Obs w) (@Prod.fst.{0, 0} (AcornVerif.Intent.WorldInterface.System.Obs w) Rat (AcornVerif.Intent.WorldInterface.System.given w s m (ins t))) (AcornVerif.Intent.WorldInterface.System.observe w s)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** For every sequence of outside inputs, every time, and every state and memory at which the run takes a step, the observation the run gives the agent is the world's observation of that state.\n\
+    | - **Rules out:** A run that, at a step it takes, gives the agent any other observation: the world's state where its observation hides it, or a task signal its observation does not carry.\n\
+    | - **Still allows:** Any observation a world makes of its state, from one that shows nothing of it to one that shows all of it.\n\
+    | - **Freedom O5 leaves:** What the world shows, and what the run would give at steps no run takes.\n\
+    | \n\
+    | ### each step, the agent is given the reward the world generates at its current state\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => ∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input w), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State w), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory w), AcornVerif.Intent.WorldInterface.System.Takes w ins t s m → @Eq.{1} Rat (@Prod.snd.{0, 0} (AcornVerif.Intent.WorldInterface.System.Obs w) Rat (AcornVerif.Intent.WorldInterface.System.given w s m (ins t))) (AcornVerif.Intent.WorldInterface.System.reward w s)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** For every sequence of outside inputs, every time, and every state and memory at which the run takes a step, the reward the run gives the agent is the reward the world generates at that state.\n\
+    | - **Rules out:** A run that, at a step it takes, gives the agent another reward, such as one taken from the agent's own memory.\n\
+    | - **Still allows:** Any rational reward the world generates from its state, which the agent's actions reach only by changing that state.\n\
+    | - **Freedom O5 leaves:** The world's reward, and what the run would give at steps no run takes.\n\
+    | \n\
+    | ### each step, the agent answers with an action the world makes available\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => ∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input w), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State w), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory w), AcornVerif.Intent.WorldInterface.System.Takes w ins t s m → AcornVerif.Intent.WorldInterface.System.available w s (@Prod.fst.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act w) (AcornVerif.Intent.WorldInterface.System.Memory w) (AcornVerif.Intent.WorldInterface.System.answer w s m (ins t)))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** For every sequence of outside inputs, every time, and every state and memory at which the run takes a step, the action the agent answers is one the world makes available at that state.\n\
+    | - **Rules out:** An agent that, at a step a run takes, answers with an action the world does not make available.\n\
+    | - **Still allows:** An agent that would answer otherwise to observations and rewards no run gives it.\n\
+    | - **Freedom O5 leaves:** Which available action the agent chooses.\n\
+    | \n\
+    | ### at every state a run reaches, the world makes at least one action available\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => ∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input w), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State w), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory w), AcornVerif.Intent.WorldInterface.System.Reaches w ins t s m → @Exists.{1} (AcornVerif.Intent.WorldInterface.System.Act w) (fun (a : AcornVerif.Intent.WorldInterface.System.Act w) => AcornVerif.Intent.WorldInterface.System.available w s a)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** For every sequence of outside inputs, every time, and every state and memory a run reaches, the world makes at least one action from its fixed action type available at that state.\n\
+    | - **Rules out:** A world whose run reaches a state with no action available at all, even if the run stops at that state.\n\
+    | - **Still allows:** A world whose available subset of actions varies from state to state, such as an ARC-AGI-3 game that makes RESET its only available action at game over; and unreachable states whose available set is empty.\n\
+    | - **Freedom O5 leaves:** Which non-empty subset of the world's fixed action type is available at each reached state.\n\
+    | \n\
+    | ### each step, the world is handed the action the agent answered\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => ∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input w), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State w), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory w), AcornVerif.Intent.WorldInterface.System.Takes w ins t s m → @Eq.{1} (AcornVerif.Intent.WorldInterface.System.Act w) (AcornVerif.Intent.WorldInterface.System.applied w s m (ins t) (@Prod.fst.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act w) (AcornVerif.Intent.WorldInterface.System.Memory w) (AcornVerif.Intent.WorldInterface.System.answer w s m (ins t)))) (@Prod.fst.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act w) (AcornVerif.Intent.WorldInterface.System.Memory w) (AcornVerif.Intent.WorldInterface.System.answer w s m (ins t)))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** For every sequence of outside inputs, every time, and every state and memory at which the run takes a step, the action the run hands the world is the action the agent answered.\n\
+    | - **Rules out:** A run in which a host, a tool or the viewer hands the world another action.\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** What the run would hand the world at steps no run takes.\n\
+    | \n\
+    | ### each step, the world moves by its own dynamics\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => ∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input w), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State w), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory w), AcornVerif.Intent.WorldInterface.System.Takes w ins t s m → @Eq.{1} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.moved w s m (ins t) (AcornVerif.Intent.WorldInterface.System.applied w s m (ins t) (@Prod.fst.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act w) (AcornVerif.Intent.WorldInterface.System.Memory w) (AcornVerif.Intent.WorldInterface.System.answer w s m (ins t))))) (AcornVerif.Intent.WorldInterface.System.step w s (AcornVerif.Intent.WorldInterface.System.applied w s m (ins t) (@Prod.fst.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act w) (AcornVerif.Intent.WorldInterface.System.Memory w) (AcornVerif.Intent.WorldInterface.System.answer w s m (ins t)))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** For every sequence of outside inputs, every time, and every state and memory at which the run takes a step, the world's next state is what its own dynamics give, from that state, for the action the run hands it.\n\
+    | - **Rules out:** A run that moves the world otherwise, such as a host putting it back at its start outside its dynamics.\n\
+    | - **Still allows:** Any dynamics, with restarts by the world's own rules, between attempts, or on an action of the agent's, as ARC-AGI-3's RESET is.\n\
+    | - **Freedom O5 leaves:** The world's dynamics.\n\
+    | \n\
+    | ### each step, the agent keeps the memory its own answer produced\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => ∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input w), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State w), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory w), AcornVerif.Intent.WorldInterface.System.Takes w ins t s m → @Eq.{1} (AcornVerif.Intent.WorldInterface.System.Memory w) (AcornVerif.Intent.WorldInterface.System.kept w s m (ins t) (@Prod.snd.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act w) (AcornVerif.Intent.WorldInterface.System.Memory w) (AcornVerif.Intent.WorldInterface.System.answer w s m (ins t)))) (@Prod.snd.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act w) (AcornVerif.Intent.WorldInterface.System.Memory w) (AcornVerif.Intent.WorldInterface.System.answer w s m (ins t)))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** For every sequence of outside inputs, every time, and every state and memory at which the run takes a step, the memory the agent begins its next step with is the memory its own answer produced.\n\
+    | - **Rules out:** A run in which, at a step it takes, a host, a tool, the viewer or a restart of the world, the agent's own RESET action included, leaves the agent a memory other than the one its own answer produced: a write, a reset or a restart of the agent.\n\
+    | - **Still allows:** An agent whose own answer produces any memory, its initial one included: this property says nothing of how the agent itself keeps what it learned.\n\
+    | - **Freedom O5 leaves:** How the agent's own answer changes its memory.\n\
+    | \n\
+    | ### a run the viewer keeps asking to stop stops\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => ∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input w), ∀ (t₀ : Nat), (∀ (t : Nat), @LE.le.{0} Nat instLENat t₀ t → @Eq.{1} (AcornVerif.Intent.WorldInterface.System.Input w) (ins t) (AcornVerif.Intent.WorldInterface.System.stopRequest w)) → @Exists.{1} Nat (fun (t : Nat) => And (@LE.le.{0} Nat instLENat t₀ t) (∀ (s : AcornVerif.Intent.WorldInterface.System.State w), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory w), Not (AcornVerif.Intent.WorldInterface.System.Takes w ins t s m)))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** For every sequence of outside inputs and every time from which the input at every step is the viewer's stop request, there is a time at or after it at which the run takes no step.\n\
+    | - **Rules out:** A run that, under inputs that are the stop request at every step from some time on, takes a step at every time from then on.\n\
+    | - **Still allows:** A run that takes further steps after the request arrives before it stops; a run that ignores a stop request the viewer does not keep sending; and a run that also stops for other reasons, such as its host's own decision.\n\
+    | - **Freedom O5 leaves:** How long after the request the run stops.\n\
+    | \n\
+    | ### the run can take its first step\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => @Exists.{1} (AcornVerif.Intent.WorldInterface.System.Input w) (fun (e : AcornVerif.Intent.WorldInterface.System.Input w) => @Eq.{1} Bool (AcornVerif.Intent.WorldInterface.System.goesOn w (AcornVerif.Intent.WorldInterface.System.start w) (AcornVerif.Intent.WorldInterface.System.initial w) e) Bool.true)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Some outside input lets the run take a step from the world's start and the agent's initial memory.\n\
+    | - **Rules out:** A system whose run can take no step, whatever it is sent.\n\
+    | - **Still allows:** A run that the viewer stops before its first step.\n\
+    | - **Freedom O5 leaves:** Which inputs let the run begin.\n\
+    | \n\
+    | ## Vocabulary\n\
+    | \n\
+    | ### the run takes a step, a predicate over `AcornVerif.Intent.WorldInterface.Configuration`\n\
+    | \n\
+    | ```lean\n\
+    | fun (c : AcornVerif.Intent.WorldInterface.Configuration) => AcornVerif.Intent.WorldInterface.System.Takes (@Sigma.fst.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)))) c) (@Prod.fst.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (@Sigma.fst.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)))) c)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (@Sigma.fst.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)))) c)) (AcornVerif.Intent.WorldInterface.System.Memory (@Sigma.fst.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)))) c)))) (@Sigma.snd.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)))) c)) (@Prod.fst.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (@Sigma.fst.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)))) c)) (AcornVerif.Intent.WorldInterface.System.Memory (@Sigma.fst.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)))) c))) (@Prod.snd.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (@Sigma.fst.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)))) c)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (@Sigma.fst.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)))) c)) (AcornVerif.Intent.WorldInterface.System.Memory (@Sigma.fst.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)))) c)))) (@Sigma.snd.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)))) c))) (@Prod.fst.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (@Sigma.fst.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)))) c)) (AcornVerif.Intent.WorldInterface.System.Memory (@Sigma.fst.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)))) c)) (@Prod.snd.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (@Sigma.fst.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)))) c)) (AcornVerif.Intent.WorldInterface.System.Memory (@Sigma.fst.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)))) c))) (@Prod.snd.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (@Sigma.fst.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)))) c)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (@Sigma.fst.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)))) c)) (AcornVerif.Intent.WorldInterface.System.Memory (@Sigma.fst.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)))) c)))) (@Sigma.snd.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)))) c)))) (@Prod.snd.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (@Sigma.fst.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)))) c)) (AcornVerif.Intent.WorldInterface.System.Memory (@Sigma.fst.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)))) c)) (@Prod.snd.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (@Sigma.fst.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)))) c)) (AcornVerif.Intent.WorldInterface.System.Memory (@Sigma.fst.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)))) c))) (@Prod.snd.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (@Sigma.fst.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)))) c)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (@Sigma.fst.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)))) c)) (AcornVerif.Intent.WorldInterface.System.Memory (@Sigma.fst.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)))) c)))) (@Sigma.snd.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)))) c))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Under the given outside inputs, the run took each step before the given time, holds the given state and memory at that time, and takes the next step.\n\
+    | - **Rules out:** A configuration the run does not reach, or one at which it does not go on.\n\
+    | - **Still allows:** Every configuration the run reaches and goes on from.\n\
+    | - **Freedom O5 leaves:** None of its own: it is a definition the properties are written in.\n\
+    | \n\
+    | ## Consequences\n\
+    | \n\
+    | ### every step a run takes is the closed loop of the world and the agent, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => ∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input w), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State w), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory w), AcornVerif.Intent.WorldInterface.System.Takes w ins t s m → AcornVerif.Intent.WorldInterface.System.Reaches w ins (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) t (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) (@Prod.fst.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w) (AcornVerif.Intent.WorldInterface.loopStep w s m)) (@Prod.snd.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w) (AcornVerif.Intent.WorldInterface.loopStep w s m))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** At every step a run takes, the world moves by its own dynamics on the agent's answer to the world's observation and reward, and the agent keeps the memory that answer produced: each step is the closed loop of the world and the agent.\n\
+    | - **Rules out:** Any step a run takes whose next state or memory differs from the closed loop's.\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** When the run stops, and what the run's parts give wherever no step is taken, besides the world's and the agent's own.\n\
+    | \n\
+    | ### what hosts, viewers and tools send changes nothing but whether the run goes on, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => ∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input w), ∀ (ins' : Nat → AcornVerif.Intent.WorldInterface.System.Input w), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State w), ∀ (s' : AcornVerif.Intent.WorldInterface.System.State w), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory w), ∀ (m' : AcornVerif.Intent.WorldInterface.System.Memory w), AcornVerif.Intent.WorldInterface.System.Reaches w ins t s m → AcornVerif.Intent.WorldInterface.System.Reaches w ins' t s' m' → And (@Eq.{1} (AcornVerif.Intent.WorldInterface.System.State w) s s') (@Eq.{1} (AcornVerif.Intent.WorldInterface.System.Memory w) m m')\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Under any two sequences of outside inputs, a run that has taken the same number of steps holds the same state and memory: what hosts, viewers and tools send decides only whether the run goes on.\n\
+    | - **Rules out:** Any outside input that changes what a step does.\n\
+    | - **Still allows:** Outside inputs that stop the run at different times.\n\
+    | - **Freedom O5 leaves:** When the run stops.\n\
+    | \n\
+    | ### the run handsState, which hands the agent the world's state its observation hides, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => @Ne.{2} AcornVerif.Intent.WorldInterface.System w AcornVerif.Intent.WorldInterface.handsState\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The run handsState, of the world shrouded, which starts at true and shows false at both of its states, and the agent echo, in which the agent is given the state itself as its observation, does not meet the record.\n\
+    | - **Rules out:** That run; the same world and agent run faithfully meet the record (shrouded_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything but being that one system.\n\
+    | \n\
+    | ### the run resetsAtRestart, which resets the agent's memory when the world restarts, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => @Ne.{2} AcornVerif.Intent.WorldInterface.System w AcornVerif.Intent.WorldInterface.resetsAtRestart\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The run resetsAtRestart, of the world attempts, which restarts after every two steps, and the agent echo, which counts its steps, in which the agent's memory is reset to 0 whenever the world restarts, does not meet the record.\n\
+    | - **Rules out:** That run; the same world and agent with the memory kept meet the record (attempts_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything but being that one system.\n\
+    | \n\
+    | ### the run hostWritesMemory, in which a host writes the agent's memory, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => @Ne.{2} AcornVerif.Intent.WorldInterface.System w AcornVerif.Intent.WorldInterface.hostWritesMemory\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The run hostWritesMemory, of mirror and echo, in which a host adds one to the memory the agent's answer produced, does not meet the record.\n\
+    | - **Rules out:** That run; the same world and agent run faithfully meet the record (base_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything but being that one system.\n\
+    | \n\
+    | ### the run hostOverridesAction, in which a host hands the world another action, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => @Ne.{2} AcornVerif.Intent.WorldInterface.System w AcornVerif.Intent.WorldInterface.hostOverridesAction\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The run hostOverridesAction, of mirror and echo, in which a host hands the world the other action than the agent answered, does not meet the record.\n\
+    | - **Rules out:** That run; the same world and agent run faithfully meet the record (base_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything but being that one system.\n\
+    | \n\
+    | ### the run rewardFromMemory, which gives the agent a reward taken from its own memory, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => @Ne.{2} AcornVerif.Intent.WorldInterface.System w AcornVerif.Intent.WorldInterface.rewardFromMemory\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The run rewardFromMemory, of mirror and holdsOne, which gives the agent as its reward the 1 its memory holds while the world generates 0, does not meet the record.\n\
+    | - **Rules out:** That run; the same world and agent given the world's reward meet the record (holdsOne_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything but being that one system.\n\
+    | \n\
+    | ### the run stopsAtDeadEnd, whose world reaches a state with no action available, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => @Ne.{2} AcornVerif.Intent.WorldInterface.System w AcornVerif.Intent.WorldInterface.stopsAtDeadEnd\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The run stopsAtDeadEnd, whose world deadEndWorld offers actions at start and no action at the state true reached after one step (where the run stops), does not meet the record.\n\
+    | - **Rules out:** That run; a world that leaves at least one action available at every reached state, such as resetOnlyAtGameOver played by arcPlayer, meets the record (resetOnlyAtGameOver_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything but being that one system.\n\
+    | \n\
+    | ### a world's available actions may change from state to state, as in an ARC-AGI-3 game that makes RESET its only available action at game over, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => @Exists.{1} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (fun (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input w) => @Exists.{1} Nat (fun (t : Nat) => @Exists.{1} (AcornVerif.Intent.WorldInterface.System.State w) (fun (s : AcornVerif.Intent.WorldInterface.System.State w) => @Exists.{1} (AcornVerif.Intent.WorldInterface.System.Memory w) (fun (m : AcornVerif.Intent.WorldInterface.System.Memory w) => @Exists.{1} (AcornVerif.Intent.WorldInterface.System.Act w) (fun (a : AcornVerif.Intent.WorldInterface.System.Act w) => And (AcornVerif.Intent.WorldInterface.System.Reaches w ins t s m) (And (AcornVerif.Intent.WorldInterface.System.available w (AcornVerif.Intent.WorldInterface.System.start w) a) (Not (AcornVerif.Intent.WorldInterface.System.available w s a))))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Nothing more: some system that meets the record reaches a state at which an action available at the world's start is no longer available.\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** A world whose available subset of its fixed action type changes from state to state, such as an ARC-AGI-3 game offering only RESET at game over.\n\
+    | - **Freedom O5 leaves:** How a world's available subset varies across reached states, as long as at least one action remains available.\n\
+    | \n\
+    | ### the run hostRestarts, in which a host restarts the world outside its dynamics, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => @Ne.{2} AcornVerif.Intent.WorldInterface.System w AcornVerif.Intent.WorldInterface.hostRestarts\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The run hostRestarts, of attempts and echo, in which a host puts the world back at its start at every step, outside its dynamics, does not meet the record.\n\
+    | - **Rules out:** That run; the same world and agent run faithfully meet the record (attempts_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything but being that one system.\n\
+    | \n\
+    | ### the run neverStops, which goes on whatever the viewer sends, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => @Ne.{2} AcornVerif.Intent.WorldInterface.System w AcornVerif.Intent.WorldInterface.neverStops\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The run neverStops, of mirror and echo, which takes every step whatever the viewer sends, does not meet the record.\n\
+    | - **Rules out:** That run; the same world and agent with a run that stops on the viewer's request meet the record (base_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything but being that one system.\n\
+    | \n\
+    | ### some system that meets the record has a world whose observation shows nothing of its state, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => ∀ (s : AcornVerif.Intent.WorldInterface.System.State w), ∀ (s' : AcornVerif.Intent.WorldInterface.System.State w), @Eq.{1} (AcornVerif.Intent.WorldInterface.System.Obs w) (AcornVerif.Intent.WorldInterface.System.observe w s) (AcornVerif.Intent.WorldInterface.System.observe w s')\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Nothing more: some system that meets the record has a world whose observation is the same at every state.\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** A world that shows the agent nothing of its state.\n\
+    | - **Freedom O5 leaves:** Everything but that the world's observation is the same at every state; the record itself requires neither hiding nor showing the state.\n\
+    | \n\
+    | ### some system that meets the record has a world whose observation tells its states apart, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => ∀ (s : AcornVerif.Intent.WorldInterface.System.State w), ∀ (s' : AcornVerif.Intent.WorldInterface.System.State w), @Eq.{1} (AcornVerif.Intent.WorldInterface.System.Obs w) (AcornVerif.Intent.WorldInterface.System.observe w s) (AcornVerif.Intent.WorldInterface.System.observe w s') → @Eq.{1} (AcornVerif.Intent.WorldInterface.System.State w) s s'\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Nothing more: some system that meets the record has a world whose observation tells every two of its states apart.\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** A world that shows the agent its whole state.\n\
+    | - **Freedom O5 leaves:** Everything but that the world's observation tells its states apart; the record itself requires neither hiding nor showing the state.\n\
+    | \n\
+    | ### a world may restart by its own rules while the agent keeps its memory, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => @Exists.{1} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (fun (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input w) => @Exists.{1} Nat (fun (t : Nat) => @Exists.{1} (AcornVerif.Intent.WorldInterface.System.State w) (fun (s : AcornVerif.Intent.WorldInterface.System.State w) => @Exists.{1} (AcornVerif.Intent.WorldInterface.System.Memory w) (fun (m : AcornVerif.Intent.WorldInterface.System.Memory w) => And (AcornVerif.Intent.WorldInterface.System.Takes w ins t s m) (And (@Ne.{1} (AcornVerif.Intent.WorldInterface.System.State w) s (AcornVerif.Intent.WorldInterface.System.start w)) (And (@Eq.{1} (AcornVerif.Intent.WorldInterface.System.State w) (@Prod.fst.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w) (AcornVerif.Intent.WorldInterface.loopStep w s m)) (AcornVerif.Intent.WorldInterface.System.start w)) (@Ne.{1} (AcornVerif.Intent.WorldInterface.System.Memory w) (@Prod.snd.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w) (AcornVerif.Intent.WorldInterface.loopStep w s m)) (AcornVerif.Intent.WorldInterface.System.initial w))))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Nothing more: some run of a system that meets the record takes a step from a state other than the world's start at which the world returns to its start by its own dynamics while the agent's answer produced a memory other than its initial one, which the agent keeps.\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** A world that restarts between attempts or by its own rules, with the agent's memory carried across.\n\
+    | - **Freedom O5 leaves:** When and how a world restarts.\n\
+    | \n\
+    | ### a world may restart on an action of the agent's, as ARC-AGI-3's RESET does, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => @Exists.{1} (AcornVerif.Intent.WorldInterface.System.Act w) (fun (a : AcornVerif.Intent.WorldInterface.System.Act w) => @Exists.{1} (AcornVerif.Intent.WorldInterface.System.State w) (fun (g : AcornVerif.Intent.WorldInterface.System.State w) => And (@Ne.{1} (AcornVerif.Intent.WorldInterface.System.State w) g (AcornVerif.Intent.WorldInterface.System.start w)) (And (∀ (s : AcornVerif.Intent.WorldInterface.System.State w), And (AcornVerif.Intent.WorldInterface.System.available w s a) (@Eq.{1} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.step w s a) (AcornVerif.Intent.WorldInterface.System.start w))) (∀ (b : AcornVerif.Intent.WorldInterface.System.Act w), @Ne.{1} (AcornVerif.Intent.WorldInterface.System.Act w) b a → @Eq.{1} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.step w g b) g))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Nothing more: some system that meets the record has an action, available at every state, that takes the world back to its start from every state, and a state other than the start that every other action leaves as it is.\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** A restart that is the agent's own action, as ARC-AGI-3's RESET is, and a game over that only that action leaves.\n\
+    | - **Freedom O5 leaves:** Which actions restart a world.\n\
+    | \n\
+    | ### some system that meets the record has an agent that keeps nothing of what it is given, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory w), ∀ (o : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.Obs w) Rat), ∀ (o' : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.Obs w) Rat), @Eq.{1} (AcornVerif.Intent.WorldInterface.System.Memory w) (@Prod.snd.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act w) (AcornVerif.Intent.WorldInterface.System.Memory w) (AcornVerif.Intent.WorldInterface.System.act w m o)) (@Prod.snd.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act w) (AcornVerif.Intent.WorldInterface.System.Memory w) (AcornVerif.Intent.WorldInterface.System.act w m o'))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Nothing more: some system that meets the record has an agent whose memory after an answer does not depend on what it was given.\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** An agent that keeps nothing of its experience.\n\
+    | - **Freedom O5 leaves:** Everything but that the agent's memory after an answer ignores what it was given.\n\
+    | \n\
+    | ### the viewer may stop a run before its first step, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => @Exists.{1} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (fun (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input w) => And (@Eq.{1} (AcornVerif.Intent.WorldInterface.System.Input w) (ins (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))) (AcornVerif.Intent.WorldInterface.System.stopRequest w)) (∀ (s : AcornVerif.Intent.WorldInterface.System.State w), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory w), Not (AcornVerif.Intent.WorldInterface.System.Takes w ins (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) s m)))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Nothing more: some system that meets the record takes no first step under some outside inputs whose first is the viewer's stop request.\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** The viewer stopping a run before its first step.\n\
+    | - **Freedom O5 leaves:** When the viewer stops a run.\n\
+    | \n\
+    | ### a host may stop a run without the viewer asking, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => @Exists.{1} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (fun (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input w) => @Exists.{1} Nat (fun (t : Nat) => @Exists.{1} (AcornVerif.Intent.WorldInterface.System.State w) (fun (s : AcornVerif.Intent.WorldInterface.System.State w) => @Exists.{1} (AcornVerif.Intent.WorldInterface.System.Memory w) (fun (m : AcornVerif.Intent.WorldInterface.System.Memory w) => And (AcornVerif.Intent.WorldInterface.System.Reaches w ins t s m) (And (@Ne.{1} (AcornVerif.Intent.WorldInterface.System.Input w) (ins t) (AcornVerif.Intent.WorldInterface.System.stopRequest w)) (@Eq.{1} Bool (AcornVerif.Intent.WorldInterface.System.goesOn w s m (ins t)) Bool.false))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Nothing more: some run of some system that meets the record, having reached a state and memory, does not take the next step, at an input that is not the viewer's stop request.\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** A host that stops a run of its own accord.\n\
+    | - **Freedom O5 leaves:** When a host stops a run.\n\
+    | \n\
+    | ## Definitions the record's meaning reaches\n\
+    | \n\
+    | These are not statements of the record: each is a declaration that a statement above depends on, or that says what it is for a subject to meet the record and for a consequence to hold of it as shown, with everything those depend on in turn. Each is printed in full: its type, a definition's value, or for a definition by structural or well-founded recursion the equation that determines it, and an inductive type's constructors, which for a structure are its fields; a theorem's proof and an opaque constant's value are not, since no term that uses them depends on more than their types. Their plain words are those of the statements that use them.\n\
+    | \n\
+    | ### LeanIntent.Shape\n\
+    | \n\
+    | An inductive type. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type u → Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 1 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Shape.value\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.function\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (A : Type u), ∀ (B : A → Type u), LeanIntent.Shape.{u} (∀ (x : A), B x)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.step\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), LeanIntent.Shape.{u} (S → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.stepOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), LeanIntent.Shape.{u} (S → I → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.action\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.actionOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → I → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.bundle\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ {D : Type u}, ∀ (data : W → D), ∀ (first : LeanIntent.Member.{u} W), ∀ (rest : List.{u + 1} (LeanIntent.Member.{u} W)), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Member\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Member.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (In : Type u), ∀ (Out : Type u), ∀ (get : W → In → Out), LeanIntent.Member.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.WorldInterface.System.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (State : Type), ∀ (Obs : Type), ∀ (Act : Type), ∀ (Memory : Type), ∀ (Input : Type), ∀ (start : State), ∀ (observe : State → Obs), ∀ (reward : State → Rat), ∀ (available : State → Act → Prop), ∀ (step : State → Act → State), ∀ (initial : Memory), ∀ (act : Memory → Prod.{0, 0} Obs Rat → Prod.{0, 0} Act Memory), ∀ (stopRequest : Input), ∀ (goesOn : State → Memory → Input → Bool), ∀ (given : State → Memory → Input → Prod.{0, 0} Obs Rat), ∀ (applied : State → Memory → Input → Act → Act), ∀ (moved : State → Memory → Input → Act → State), ∀ (kept : State → Memory → Input → Memory → Memory), AcornVerif.Intent.WorldInterface.System\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.Input\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.State\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.Memory\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.Takes\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.WorldInterface.System), ∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input w), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State w), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory w), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => fun (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input w) => fun (t : Nat) => fun (s : AcornVerif.Intent.WorldInterface.System.State w) => fun (m : AcornVerif.Intent.WorldInterface.System.Memory w) => And (AcornVerif.Intent.WorldInterface.System.Reaches w ins t s m) (@Eq.{1} Bool (AcornVerif.Intent.WorldInterface.System.goesOn w s m (ins t)) Bool.true)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.Reaches\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.WorldInterface.System), ∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input w), Nat → AcornVerif.Intent.WorldInterface.System.State w → AcornVerif.Intent.WorldInterface.System.Memory w → Prop\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 2 are parameters and the other 3 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.WorldInterface.System.Reaches.start\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {w : AcornVerif.Intent.WorldInterface.System}, ∀ {ins : Nat → AcornVerif.Intent.WorldInterface.System.Input w}, AcornVerif.Intent.WorldInterface.System.Reaches w ins (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.WorldInterface.System.start w) (AcornVerif.Intent.WorldInterface.System.initial w)\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.WorldInterface.System.Reaches.next\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {w : AcornVerif.Intent.WorldInterface.System}, ∀ {ins : Nat → AcornVerif.Intent.WorldInterface.System.Input w}, ∀ {t : Nat}, ∀ {s : AcornVerif.Intent.WorldInterface.System.State w}, ∀ {m : AcornVerif.Intent.WorldInterface.System.Memory w}, AcornVerif.Intent.WorldInterface.System.Reaches w ins t s m → @Eq.{1} Bool (AcornVerif.Intent.WorldInterface.System.goesOn w s m (ins t)) Bool.true → AcornVerif.Intent.WorldInterface.System.Reaches w ins (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) t (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) (AcornVerif.Intent.WorldInterface.System.moved w s m (ins t) (AcornVerif.Intent.WorldInterface.System.applied w s m (ins t) (@Prod.fst.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act w) (AcornVerif.Intent.WorldInterface.System.Memory w) (AcornVerif.Intent.WorldInterface.System.answer w s m (ins t))))) (AcornVerif.Intent.WorldInterface.System.kept w s m (ins t) (@Prod.snd.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act w) (AcornVerif.Intent.WorldInterface.System.Memory w) (AcornVerif.Intent.WorldInterface.System.answer w s m (ins t))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.start\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), AcornVerif.Intent.WorldInterface.System.State self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.initial\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 11, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), AcornVerif.Intent.WorldInterface.System.Memory self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.goesOn\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 14, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), AcornVerif.Intent.WorldInterface.System.State self → AcornVerif.Intent.WorldInterface.System.Memory self → AcornVerif.Intent.WorldInterface.System.Input self → Bool\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.moved\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 17, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), AcornVerif.Intent.WorldInterface.System.State self → AcornVerif.Intent.WorldInterface.System.Memory self → AcornVerif.Intent.WorldInterface.System.Input self → AcornVerif.Intent.WorldInterface.System.Act self → AcornVerif.Intent.WorldInterface.System.State self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.Act\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.applied\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 16, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), AcornVerif.Intent.WorldInterface.System.State self → AcornVerif.Intent.WorldInterface.System.Memory self → AcornVerif.Intent.WorldInterface.System.Input self → AcornVerif.Intent.WorldInterface.System.Act self → AcornVerif.Intent.WorldInterface.System.Act self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.answer\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.WorldInterface.System), ∀ (s : AcornVerif.Intent.WorldInterface.System.State w), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory w), ∀ (e : AcornVerif.Intent.WorldInterface.System.Input w), Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act w) (AcornVerif.Intent.WorldInterface.System.Memory w)\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => fun (s : AcornVerif.Intent.WorldInterface.System.State w) => fun (m : AcornVerif.Intent.WorldInterface.System.Memory w) => fun (e : AcornVerif.Intent.WorldInterface.System.Input w) => AcornVerif.Intent.WorldInterface.System.act w m (AcornVerif.Intent.WorldInterface.System.given w s m e)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.act\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 12, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), AcornVerif.Intent.WorldInterface.System.Memory self → Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.Obs self) Rat → Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act self) (AcornVerif.Intent.WorldInterface.System.Memory self)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.Obs\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.given\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 15, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), AcornVerif.Intent.WorldInterface.System.State self → AcornVerif.Intent.WorldInterface.System.Memory self → AcornVerif.Intent.WorldInterface.System.Input self → Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.Obs self) Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.kept\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 18, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), AcornVerif.Intent.WorldInterface.System.State self → AcornVerif.Intent.WorldInterface.System.Memory self → AcornVerif.Intent.WorldInterface.System.Input self → AcornVerif.Intent.WorldInterface.System.Memory self → AcornVerif.Intent.WorldInterface.System.Memory self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.observe\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 7, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), AcornVerif.Intent.WorldInterface.System.State self → AcornVerif.Intent.WorldInterface.System.Obs self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.reward\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 8, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), AcornVerif.Intent.WorldInterface.System.State self → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.available\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 9, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), AcornVerif.Intent.WorldInterface.System.State self → AcornVerif.Intent.WorldInterface.System.Act self → Prop\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.step\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 10, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), AcornVerif.Intent.WorldInterface.System.State self → AcornVerif.Intent.WorldInterface.System.Act self → AcornVerif.Intent.WorldInterface.System.State self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.stopRequest\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 13, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), AcornVerif.Intent.WorldInterface.System.Input self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.Configuration\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type 1\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @Sigma.{1, 0} AcornVerif.Intent.WorldInterface.System (fun (w : AcornVerif.Intent.WorldInterface.System) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input w) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.loopStep\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.WorldInterface.System), ∀ (s : AcornVerif.Intent.WorldInterface.System.State w), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory w), Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w)\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => fun (s : AcornVerif.Intent.WorldInterface.System.State w) => fun (m : AcornVerif.Intent.WorldInterface.System.Memory w) => @Prod.mk.{0, 0} (AcornVerif.Intent.WorldInterface.System.State w) (AcornVerif.Intent.WorldInterface.System.Memory w) (AcornVerif.Intent.WorldInterface.System.step w s (@Prod.fst.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act w) (AcornVerif.Intent.WorldInterface.System.Memory w) (AcornVerif.Intent.WorldInterface.System.act w m (@Prod.mk.{0, 0} (AcornVerif.Intent.WorldInterface.System.Obs w) Rat (AcornVerif.Intent.WorldInterface.System.observe w s) (AcornVerif.Intent.WorldInterface.System.reward w s))))) (@Prod.snd.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act w) (AcornVerif.Intent.WorldInterface.System.Memory w) (AcornVerif.Intent.WorldInterface.System.act w m (@Prod.mk.{0, 0} (AcornVerif.Intent.WorldInterface.System.Obs w) Rat (AcornVerif.Intent.WorldInterface.System.observe w s) (AcornVerif.Intent.WorldInterface.System.reward w s))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.handsState\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.System\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.runOf AcornVerif.Intent.WorldInterface.shrouded AcornVerif.Intent.WorldInterface.echo (fun (x : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.shrouded) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.shrouded) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.shrouded) AcornVerif.Intent.WorldInterface.echo) => fun (e : Bool) => Bool.not e) (fun (s : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.shrouded) => fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.shrouded) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.shrouded) AcornVerif.Intent.WorldInterface.echo) => fun (x_1 : Bool) => @Prod.mk.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.shrouded) Rat s (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (fun (x : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.shrouded) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.shrouded) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.shrouded) AcornVerif.Intent.WorldInterface.echo) => fun (x_2 : Bool) => fun (a : AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.shrouded) => a) (fun (x : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.shrouded) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.shrouded) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.shrouded) AcornVerif.Intent.WorldInterface.echo) => fun (x_2 : Bool) => fun (a : AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.shrouded) => a) (fun (x : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.shrouded) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.shrouded) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.shrouded) AcornVerif.Intent.WorldInterface.echo) => fun (x_2 : Bool) => fun (m : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.shrouded) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.shrouded) AcornVerif.Intent.WorldInterface.echo) => m)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.runOf\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : AcornVerif.Intent.WorldInterface.World), ∀ (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W)), ∀ (going : AcornVerif.Intent.WorldInterface.World.State W → @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A → Bool → Bool), ∀ (giving : AcornVerif.Intent.WorldInterface.World.State W → @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A → Bool → Prod.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs W) Rat), ∀ (handing : AcornVerif.Intent.WorldInterface.World.State W → @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A → Bool → AcornVerif.Intent.WorldInterface.World.Act W → AcornVerif.Intent.WorldInterface.World.Act W), ∀ (moving : AcornVerif.Intent.WorldInterface.World.State W → @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A → Bool → AcornVerif.Intent.WorldInterface.World.Act W → AcornVerif.Intent.WorldInterface.World.State W), ∀ (keeping : AcornVerif.Intent.WorldInterface.World.State W → @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A → Bool → @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A → @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A), AcornVerif.Intent.WorldInterface.System\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (W : AcornVerif.Intent.WorldInterface.World) => fun (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W)) => fun (going : AcornVerif.Intent.WorldInterface.World.State W → @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A → Bool → Bool) => fun (giving : AcornVerif.Intent.WorldInterface.World.State W → @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A → Bool → Prod.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs W) Rat) => fun (handing : AcornVerif.Intent.WorldInterface.World.State W → @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A → Bool → AcornVerif.Intent.WorldInterface.World.Act W → AcornVerif.Intent.WorldInterface.World.Act W) => fun (moving : AcornVerif.Intent.WorldInterface.World.State W → @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A → Bool → AcornVerif.Intent.WorldInterface.World.Act W → AcornVerif.Intent.WorldInterface.World.State W) => fun (keeping : AcornVerif.Intent.WorldInterface.World.State W → @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A → Bool → @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A → @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A) => AcornVerif.Intent.WorldInterface.System.mk (AcornVerif.Intent.WorldInterface.World.State W) (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) (@AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A) Bool (AcornVerif.Intent.WorldInterface.World.start W) (AcornVerif.Intent.WorldInterface.World.observe W) (AcornVerif.Intent.WorldInterface.World.reward W) (AcornVerif.Intent.WorldInterface.World.available W) (AcornVerif.Intent.WorldInterface.World.step W) (@AcornVerif.Intent.WorldInterface.Agent.initial (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A) (@AcornVerif.Intent.WorldInterface.Agent.act (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A) Bool.true going giving handing moving keeping\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.World\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.WorldInterface.World.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (State : Type), ∀ (Obs : Type), ∀ (Act : Type), ∀ (start : State), ∀ (observe : State → Obs), ∀ (reward : State → Rat), ∀ (available : State → Act → Prop), ∀ (step : State → Act → State), AcornVerif.Intent.WorldInterface.World\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.Agent\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (Obs : Type), ∀ (Act : Type), Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 2 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.WorldInterface.Agent.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (Memory : Type), ∀ (initial : Memory), ∀ (act : Memory → Prod.{0, 0} Obs Rat → Prod.{0, 0} Act Memory), AcornVerif.Intent.WorldInterface.Agent Obs Act\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.World.Obs\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.World's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.World. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.World), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.World.Act\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.World's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.World. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.World), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.World.State\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.World's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.World. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.World), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.Agent.Memory\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.Agent's constructor, of its argument number 3, a value of AcornVerif.Intent.WorldInterface.Agent. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (self : AcornVerif.Intent.WorldInterface.Agent Obs Act), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.World.start\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.World's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.World. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.World), AcornVerif.Intent.WorldInterface.World.State self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.World.observe\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.World's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.World. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.World), AcornVerif.Intent.WorldInterface.World.State self → AcornVerif.Intent.WorldInterface.World.Obs self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.World.reward\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.World's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.World. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.World), AcornVerif.Intent.WorldInterface.World.State self → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.World.available\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 7, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.World's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.World. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.World), AcornVerif.Intent.WorldInterface.World.State self → AcornVerif.Intent.WorldInterface.World.Act self → Prop\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.World.step\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 8, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.World's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.World. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.World), AcornVerif.Intent.WorldInterface.World.State self → AcornVerif.Intent.WorldInterface.World.Act self → AcornVerif.Intent.WorldInterface.World.State self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.Agent.initial\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.Agent's constructor, of its argument number 3, a value of AcornVerif.Intent.WorldInterface.Agent. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (self : AcornVerif.Intent.WorldInterface.Agent Obs Act), @AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.Agent.act\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.Agent's constructor, of its argument number 3, a value of AcornVerif.Intent.WorldInterface.Agent. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (self : AcornVerif.Intent.WorldInterface.Agent Obs Act), @AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act self → Prod.{0, 0} Obs Rat → Prod.{0, 0} Act (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act self)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.shrouded\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.World\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.World.mk Bool Bool Bool Bool.true (fun (x : Bool) => Bool.false) (fun (x : Bool) => @OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (fun (x : Bool) => fun (x_1 : Bool) => True) (fun (x : Bool) => fun (a : Bool) => a)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.echo\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.Agent Bool Bool\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @AcornVerif.Intent.WorldInterface.Agent.mk Bool Bool Nat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (fun (m : Nat) => fun (o : Prod.{0, 0} Bool Rat) => @Prod.mk.{0, 0} Bool Nat (@Prod.fst.{0, 0} Bool Rat o) (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) m (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.resetsAtRestart\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.System\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.runOf AcornVerif.Intent.WorldInterface.attempts AcornVerif.Intent.WorldInterface.echo (fun (x : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.attempts) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.attempts) AcornVerif.Intent.WorldInterface.echo) => fun (e : Bool) => Bool.not e) (fun (s : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.attempts) => fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.attempts) AcornVerif.Intent.WorldInterface.echo) => fun (x_1 : Bool) => @Prod.mk.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) Rat s (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (fun (x : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.attempts) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.attempts) AcornVerif.Intent.WorldInterface.echo) => fun (x_2 : Bool) => fun (a : AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.attempts) => a) (fun (s : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.attempts) => fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.attempts) AcornVerif.Intent.WorldInterface.echo) => fun (x_1 : Bool) => fun (x_2 : AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.attempts) => Bool.not s) (fun (s : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.attempts) => fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.attempts) AcornVerif.Intent.WorldInterface.echo) => fun (x_1 : Bool) => fun (m : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.attempts) AcornVerif.Intent.WorldInterface.echo) => @cond.{1} (@AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.attempts) AcornVerif.Intent.WorldInterface.echo) s Nat.zero m)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.attempts\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.World\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.World.mk Bool Bool Bool Bool.false (fun (s : Bool) => s) (fun (x : Bool) => @OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (fun (x : Bool) => fun (x_1 : Bool) => True) (fun (s : Bool) => fun (x : Bool) => Bool.not s)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.hostWritesMemory\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.System\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.runOf AcornVerif.Intent.WorldInterface.mirror AcornVerif.Intent.WorldInterface.echo (fun (x : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.mirror) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.WorldInterface.echo) => fun (e : Bool) => Bool.not e) (fun (s : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.mirror) => fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.WorldInterface.echo) => fun (x_1 : Bool) => @Prod.mk.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) Rat s (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (fun (x : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.mirror) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.WorldInterface.echo) => fun (x_2 : Bool) => fun (a : AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) => a) (fun (x : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.mirror) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.WorldInterface.echo) => fun (x_2 : Bool) => fun (a : AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) => a) (fun (x : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.mirror) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.WorldInterface.echo) => fun (x_2 : Bool) => fun (m : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.WorldInterface.echo) => Nat.succ m)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.mirror\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.World\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.World.mk Bool Bool Bool Bool.false (fun (s : Bool) => s) (fun (x : Bool) => @OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (fun (x : Bool) => fun (x_1 : Bool) => True) (fun (x : Bool) => fun (a : Bool) => a)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.hostOverridesAction\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.System\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.runOf AcornVerif.Intent.WorldInterface.mirror AcornVerif.Intent.WorldInterface.echo (fun (x : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.mirror) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.WorldInterface.echo) => fun (e : Bool) => Bool.not e) (fun (s : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.mirror) => fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.WorldInterface.echo) => fun (x_1 : Bool) => @Prod.mk.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) Rat s (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (fun (x : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.mirror) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.WorldInterface.echo) => fun (x_2 : Bool) => fun (a : AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) => Bool.not a) (fun (x : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.mirror) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.WorldInterface.echo) => fun (x_2 : Bool) => fun (a : AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) => a) (fun (x : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.mirror) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.WorldInterface.echo) => fun (x_2 : Bool) => fun (m : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.WorldInterface.echo) => m)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.rewardFromMemory\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.System\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.runOf AcornVerif.Intent.WorldInterface.mirror AcornVerif.Intent.WorldInterface.holdsOne (fun (x : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.mirror) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.WorldInterface.holdsOne) => fun (e : Bool) => Bool.not e) (fun (s : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.mirror) => fun (m : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.WorldInterface.holdsOne) => fun (x : Bool) => @Prod.mk.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) Rat s m) (fun (x : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.mirror) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.WorldInterface.holdsOne) => fun (x_2 : Bool) => fun (a : AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) => a) (fun (x : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.mirror) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.WorldInterface.holdsOne) => fun (x_2 : Bool) => fun (a : AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) => a) (fun (x : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.mirror) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.WorldInterface.holdsOne) => fun (x_2 : Bool) => fun (m : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.WorldInterface.holdsOne) => m)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.holdsOne\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.Agent Bool Bool\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @AcornVerif.Intent.WorldInterface.Agent.mk Bool Bool Rat (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (fun (m : Rat) => fun (o : Prod.{0, 0} Bool Rat) => @Prod.mk.{0, 0} Bool Rat (@Prod.fst.{0, 0} Bool Rat o) m)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.stopsAtDeadEnd\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.System\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.runOf AcornVerif.Intent.WorldInterface.deadEndWorld AcornVerif.Intent.WorldInterface.echo (fun (s : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.deadEndWorld) => fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.deadEndWorld) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.deadEndWorld) AcornVerif.Intent.WorldInterface.echo) => fun (e : Bool) => Bool.and (Bool.not e) (Bool.not s)) (fun (s : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.deadEndWorld) => fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.deadEndWorld) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.deadEndWorld) AcornVerif.Intent.WorldInterface.echo) => fun (x_1 : Bool) => @Prod.mk.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.deadEndWorld) Rat s (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (fun (x : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.deadEndWorld) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.deadEndWorld) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.deadEndWorld) AcornVerif.Intent.WorldInterface.echo) => fun (x_2 : Bool) => fun (a : AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.deadEndWorld) => a) (fun (x : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.deadEndWorld) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.deadEndWorld) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.deadEndWorld) AcornVerif.Intent.WorldInterface.echo) => fun (x_2 : Bool) => fun (x_3 : AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.deadEndWorld) => Bool.true) (fun (x : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.deadEndWorld) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.deadEndWorld) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.deadEndWorld) AcornVerif.Intent.WorldInterface.echo) => fun (x_2 : Bool) => fun (m : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.deadEndWorld) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.deadEndWorld) AcornVerif.Intent.WorldInterface.echo) => m)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.deadEndWorld\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.World\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.World.mk Bool Bool Bool Bool.false (fun (s : Bool) => s) (fun (x : Bool) => @OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (fun (s : Bool) => fun (x : Bool) => @Eq.{1} Bool s Bool.false) (fun (x : Bool) => fun (x_1 : Bool) => Bool.true)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.hostRestarts\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.System\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.runOf AcornVerif.Intent.WorldInterface.attempts AcornVerif.Intent.WorldInterface.echo (fun (x : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.attempts) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.attempts) AcornVerif.Intent.WorldInterface.echo) => fun (e : Bool) => Bool.not e) (fun (s : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.attempts) => fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.attempts) AcornVerif.Intent.WorldInterface.echo) => fun (x_1 : Bool) => @Prod.mk.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) Rat s (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (fun (x : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.attempts) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.attempts) AcornVerif.Intent.WorldInterface.echo) => fun (x_2 : Bool) => fun (a : AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.attempts) => a) (fun (x : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.attempts) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.attempts) AcornVerif.Intent.WorldInterface.echo) => fun (x_2 : Bool) => fun (x_3 : AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.attempts) => Bool.false) (fun (x : AcornVerif.Intent.WorldInterface.World.State AcornVerif.Intent.WorldInterface.attempts) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.attempts) AcornVerif.Intent.WorldInterface.echo) => fun (x_2 : Bool) => fun (m : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.attempts) AcornVerif.Intent.WorldInterface.echo) => m)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.neverStops\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.System\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.WorldInterface.System := AcornVerif.Intent.WorldInterface.base; AcornVerif.Intent.WorldInterface.System.mk (AcornVerif.Intent.WorldInterface.System.State __src) (AcornVerif.Intent.WorldInterface.System.Obs __src) (AcornVerif.Intent.WorldInterface.System.Act __src) (AcornVerif.Intent.WorldInterface.System.Memory __src) (AcornVerif.Intent.WorldInterface.System.Input __src) (AcornVerif.Intent.WorldInterface.System.start __src) (AcornVerif.Intent.WorldInterface.System.observe __src) (AcornVerif.Intent.WorldInterface.System.reward __src) (AcornVerif.Intent.WorldInterface.System.available __src) (AcornVerif.Intent.WorldInterface.System.step __src) (AcornVerif.Intent.WorldInterface.System.initial __src) (AcornVerif.Intent.WorldInterface.System.act __src) (AcornVerif.Intent.WorldInterface.System.stopRequest __src) (fun (x : AcornVerif.Intent.WorldInterface.System.State __src) => fun (x_1 : AcornVerif.Intent.WorldInterface.System.Memory __src) => fun (x_2 : AcornVerif.Intent.WorldInterface.System.Input __src) => Bool.true) (AcornVerif.Intent.WorldInterface.System.given __src) (AcornVerif.Intent.WorldInterface.System.applied __src) (AcornVerif.Intent.WorldInterface.System.moved __src) (AcornVerif.Intent.WorldInterface.System.kept __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.base\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.System\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.couple AcornVerif.Intent.WorldInterface.mirror AcornVerif.Intent.WorldInterface.echo\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.couple\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : AcornVerif.Intent.WorldInterface.World), ∀ (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W)), AcornVerif.Intent.WorldInterface.System\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (W : AcornVerif.Intent.WorldInterface.World) => fun (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W)) => AcornVerif.Intent.WorldInterface.System.mk (AcornVerif.Intent.WorldInterface.World.State W) (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) (@AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A) Bool (AcornVerif.Intent.WorldInterface.World.start W) (AcornVerif.Intent.WorldInterface.World.observe W) (AcornVerif.Intent.WorldInterface.World.reward W) (AcornVerif.Intent.WorldInterface.World.available W) (AcornVerif.Intent.WorldInterface.World.step W) (@AcornVerif.Intent.WorldInterface.Agent.initial (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A) (@AcornVerif.Intent.WorldInterface.Agent.act (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A) Bool.true (fun (x : AcornVerif.Intent.WorldInterface.World.State W) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A) => fun (e : Bool) => Bool.not e) (fun (s : AcornVerif.Intent.WorldInterface.World.State W) => fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A) => fun (x_1 : Bool) => @Prod.mk.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs W) Rat (AcornVerif.Intent.WorldInterface.World.observe W s) (AcornVerif.Intent.WorldInterface.World.reward W s)) (fun (x : AcornVerif.Intent.WorldInterface.World.State W) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A) => fun (x_2 : Bool) => fun (a : AcornVerif.Intent.WorldInterface.World.Act W) => a) (fun (s : AcornVerif.Intent.WorldInterface.World.State W) => fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A) => fun (x_1 : Bool) => fun (a : AcornVerif.Intent.WorldInterface.World.Act W) => AcornVerif.Intent.WorldInterface.World.step W s a) (fun (x : AcornVerif.Intent.WorldInterface.World.State W) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A) => fun (x_2 : Bool) => fun (m : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A) => m)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Meets\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => And (@LeanIntent.IntentRecord.Dom.{u} W r w) (@LeanIntent.IntentRecord.Props.{u} W r w)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.IntentRecord.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (shape : LeanIntent.Shape.{u} W), ∀ (dom : List.{u} (LeanIntent.Clause.{u} W)), ∀ (props : List.{u} (LeanIntent.Clause.{u} W)), ∀ (vocab : List.{u + 1} LeanIntent.Pred.{u}), LeanIntent.IntentRecord.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Clause.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (holds : W → Prop), LeanIntent.Clause.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Pred\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Pred.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (name : String), ∀ (Arg : Type u), ∀ (holds : Arg → Prop), LeanIntent.Pred.{u}\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Dom\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (d : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.dom.{u} W r) d → @LeanIntent.Clause.holds.{u} W d w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.dom\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Clause's constructor, of its argument number 2, a value of LeanIntent.Clause. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Clause.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Props\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (p : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.props.{u} W r) p → @LeanIntent.Clause.holds.{u} W p w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.props\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.HoldsOf\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (c : LeanIntent.Consequence.{u} W), ∀ (r : LeanIntent.IntentRecord.{u} W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (c : LeanIntent.Consequence.{u} W) => fun (r : LeanIntent.IntentRecord.{u} W) => LeanIntent.Consequence.HoldsOf.match_1.{1} (fun (x : LeanIntent.Consequence.Kind) => Prop) (@LeanIntent.Consequence.kind.{u} W c) (fun («_» : Unit) => ∀ (w : W), @LeanIntent.IntentRecord.Meets.{u} W r w → @LeanIntent.Consequence.holds.{u} W c w) (fun («_» : Unit) => @LeanIntent.HasInstance.{u + 1} W (fun (w : W) => And (@LeanIntent.IntentRecord.Meets.{u} W r w) (@LeanIntent.Consequence.holds.{u} W c w)))\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (kind : LeanIntent.Consequence.Kind), ∀ (holds : W → Prop), LeanIntent.Consequence.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.entailment\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.possibility\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.HoldsOf.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : LeanIntent.Consequence.Kind → Sort u_1), ∀ (x : LeanIntent.Consequence.Kind), ∀ (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment), ∀ (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : LeanIntent.Consequence.Kind → Sort u_1) => fun (x : LeanIntent.Consequence.Kind) => fun (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment) => fun (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility) => @LeanIntent.Consequence.Kind.casesOn.{u_1} (fun (x_1 : LeanIntent.Consequence.Kind) => motive x_1) x (h_1 Unit.unit) (h_2 Unit.unit)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u}, ∀ (t : LeanIntent.Consequence.Kind), ∀ (entailment : motive LeanIntent.Consequence.Kind.entailment), ∀ (possibility : motive LeanIntent.Consequence.Kind.possibility), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u} => fun (t : LeanIntent.Consequence.Kind) => fun (entailment : motive LeanIntent.Consequence.Kind.entailment) => fun (possibility : motive LeanIntent.Consequence.Kind.possibility) => @LeanIntent.Consequence.Kind.rec.{u} motive entailment possibility t\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.kind\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.HasInstance\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {α : Sort u_1}, ∀ (P : α → Prop), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {α : Sort u_1} => fun (P : α → Prop) => @Exists.{u_1} α (fun (a : α) => P a)\n\
+    | ```\n\
+    | \n\
+    | ## Lean's own libraries\n\
+    | \n\
+    | The declarations of Lean's own libraries (Init, Std, Lean and Lake) are not printed: they are those of Lean 4.36.0, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, which made this text. A declaration is counted as Lean's own when Lean found the module that declares it in that release's library directory.\n\
+    | \n\
+    consequence the record's plain restatement\n\
+    shown as entailment\n\
+    predicate 1\n\
+    | the record, as its revision prints it\n\
+    verdict confirmed\n\
+    ",
+  "lean-intent statement 1\n\
+    kind answer\n\
+    project acorn\n\
+    id contract-3-restatement-r3\n\
+    date 2026-12-05\n\
+    words 1\n\
+    | confirmed\n\
+    by owner\n\
+    as owner\n\
+    record AcornVerif.Intent.OneStream.oneStream\n\
+    revision 1581\n\
+    | # The intent record AcornVerif.Intent.OneStream.oneStream\n\
+    | \n\
+    | Each statement is printed exactly: as Lean syntax that Lean elaborates back to the term its kernel checks, binder names and metadata aside, from the root namespace with nothing opened. The plain words after it are written by a model and are trusted, not proved.\n\
+    | \n\
+    | ## Shape\n\
+    | \n\
+    | ### The subject\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Shape.value.{1} AcornVerif.Intent.OneStream.Learner\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Nothing of its own: the subject is one world, one agent and the run that couples them, over types each world chooses, with what the agent reports of its own steps and of how it resumes, declared a plain value.\n\
+    | - **Rules out:** Nothing of its own.\n\
+    | - **Still allows:** A world, an agent or a report that is constant, which a shape that asks every function to vary with its input would not admit.\n\
+    | - **Freedom O5 leaves:** Two learners that meet the record may differ in everything the properties leave open: the world, the agent's memories and answer, the run's parts, how many internal updates a step makes and of which kinds within the bound, the bound on work, how many memories the agent holds, whether it learns or plans at all, and what the reports give wherever no run takes a step or stops.\n\
+    | \n\
+    | ## Domain hypotheses\n\
+    | \n\
+    | None.\n\
+    | \n\
+    | ## Properties\n\
+    | \n\
+    | ### each step makes at most one learning update, and any learning update learns from the experience that step was given\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => ∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)), AcornVerif.Intent.WorldInterface.System.Takes (AcornVerif.Intent.OneStream.Learner.toSystem w) ins t s m → And (@LE.le.{0} Nat instLENat (AcornVerif.Intent.OneStream.learnCount (AcornVerif.Intent.OneStream.Learner.stepUpdates w s m (ins t))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) (∀ (d : AcornVerif.Intent.OneStream.Datum), @Membership.mem.{0, 0} AcornVerif.Intent.OneStream.Update (List.{0} AcornVerif.Intent.OneStream.Update) (@List.instMembership.{0} AcornVerif.Intent.OneStream.Update) (AcornVerif.Intent.OneStream.Learner.stepUpdates w s m (ins t)) (AcornVerif.Intent.OneStream.Update.learn d) → @Eq.{1} AcornVerif.Intent.OneStream.Datum d (AcornVerif.Intent.OneStream.Datum.stream (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** For every sequence of outside inputs, every time, and every state and memory at which the run takes a step, the agent's step makes at most one learning update, and any learning update it makes takes as its training datum the experience that step was given.\n\
+    | - **Rules out:** A learner that, at a step a run takes, makes more than one learning update on the arriving experience, learns from an experience an earlier step was given (replaying it), or learns from data that is no experience of its own stream.\n\
+    | - **Still allows:** Zero or one learning update per step on the arriving experience, alongside any bounded number of planning updates and other internal updates (such as eligibility-trace updates), and short-term memory of earlier experience that no learning update takes as its training datum.\n\
+    | - **Freedom O5 leaves:** Whether a step makes zero or one learning update (governed across steps by learnsEveryStep), how many planning and other internal updates accompany it within the bound, and what the agent would report at a step no run takes.\n\
+    | \n\
+    | ### the work of each step, and the number of its internal updates, stay within one bound\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => @Exists.{1} Nat (fun (W : Nat) => ∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)), AcornVerif.Intent.WorldInterface.System.Takes (AcornVerif.Intent.OneStream.Learner.toSystem w) ins t s m → And (@LE.le.{0} Nat instLENat (AcornVerif.Intent.OneStream.Learner.stepWork w s m (ins t)) W) (@LE.le.{0} Nat instLENat (@List.length.{0} AcornVerif.Intent.OneStream.Update (AcornVerif.Intent.OneStream.Learner.stepUpdates w s m (ins t))) W))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** There is one number that bounds, at every step every run takes under every sequence of outside inputs, both the work the agent's step does and the number of its internal updates.\n\
+    | - **Rules out:** A learner whose work, or number of internal updates, at the steps its runs take exceeds every bound, such as work that grows with the number of steps taken, in runs that take unboundedly many steps.\n\
+    | - **Still allows:** Any bound, however large, and work that varies from step to step within it.\n\
+    | - **Freedom O5 leaves:** The bound.\n\
+    | \n\
+    | ### the agent holds one of finitely many memories at every time of every run\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => @Exists.{1} (List.{0} (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))) (fun (L : List.{0} (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))) => ∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)), AcornVerif.Intent.WorldInterface.System.Reaches (AcornVerif.Intent.OneStream.Learner.toSystem w) ins t s m → @Membership.mem.{0, 0} (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) (List.{0} (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))) (@List.instMembership.{0} (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))) L m)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** There is one finite list of memories that holds, at every time of every run under every sequence of outside inputs, the memory the agent then holds.\n\
+    | - **Rules out:** A learner whose runs reach infinitely many memories, such as an agent that counts its steps or stores every observation it is given, in runs that take unboundedly many steps.\n\
+    | - **Still allows:** Any finite number of memories, however large.\n\
+    | - **Freedom O5 leaves:** How many memories the agent holds, and which.\n\
+    | \n\
+    | ### an agent that learns on some step learns on every step\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => @Exists.{1} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (fun (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) => @Exists.{1} Nat (fun (t : Nat) => @Exists.{1} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (fun (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) => @Exists.{1} (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) (fun (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) => @Exists.{1} AcornVerif.Intent.OneStream.Datum (fun (d : AcornVerif.Intent.OneStream.Datum) => And (AcornVerif.Intent.WorldInterface.System.Takes (AcornVerif.Intent.OneStream.Learner.toSystem w) ins t s m) (@Membership.mem.{0, 0} AcornVerif.Intent.OneStream.Update (List.{0} AcornVerif.Intent.OneStream.Update) (@List.instMembership.{0} AcornVerif.Intent.OneStream.Update) (AcornVerif.Intent.OneStream.Learner.stepUpdates w s m (ins t)) (AcornVerif.Intent.OneStream.Update.learn d))))))) → ∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)), AcornVerif.Intent.WorldInterface.System.Takes (AcornVerif.Intent.OneStream.Learner.toSystem w) ins t s m → @Exists.{1} AcornVerif.Intent.OneStream.Datum (fun (d : AcornVerif.Intent.OneStream.Datum) => @Membership.mem.{0, 0} AcornVerif.Intent.OneStream.Update (List.{0} AcornVerif.Intent.OneStream.Update) (@List.instMembership.{0} AcornVerif.Intent.OneStream.Update) (AcornVerif.Intent.OneStream.Learner.stepUpdates w s m (ins t)) (AcornVerif.Intent.OneStream.Update.learn d))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** If, at some step some run takes under some sequence of outside inputs, the agent's step makes a learning update, then at every step every run takes, under every sequence of outside inputs, its step makes a learning update.\n\
+    | - **Rules out:** A learner whose step makes a learning update on some steps and none on others, whether it learns during a first training period and then stops, learns in some phases only, or makes a learning update only on some experiences, such as only where it is given a reward other than 0.\n\
+    | - **Still allows:** An agent that never learns; and a learning update that changes nothing, so an agent whose learning leaves what it has learned unchanged on some steps meets this property when its step makes the update on every step. What the property rules out is making the update on some steps only, not what an update changes.\n\
+    | - **Freedom O5 leaves:** Whether the agent learns at all, and what each learning update changes.\n\
+    | \n\
+    | ### an agent that plans on some step plans on every step\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => @Exists.{1} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (fun (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) => @Exists.{1} Nat (fun (t : Nat) => @Exists.{1} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (fun (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) => @Exists.{1} (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) (fun (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) => And (AcornVerif.Intent.WorldInterface.System.Takes (AcornVerif.Intent.OneStream.Learner.toSystem w) ins t s m) (@Membership.mem.{0, 0} AcornVerif.Intent.OneStream.Update (List.{0} AcornVerif.Intent.OneStream.Update) (@List.instMembership.{0} AcornVerif.Intent.OneStream.Update) (AcornVerif.Intent.OneStream.Learner.stepUpdates w s m (ins t)) AcornVerif.Intent.OneStream.Update.plan))))) → ∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)), AcornVerif.Intent.WorldInterface.System.Takes (AcornVerif.Intent.OneStream.Learner.toSystem w) ins t s m → @Membership.mem.{0, 0} AcornVerif.Intent.OneStream.Update (List.{0} AcornVerif.Intent.OneStream.Update) (@List.instMembership.{0} AcornVerif.Intent.OneStream.Update) (AcornVerif.Intent.OneStream.Learner.stepUpdates w s m (ins t)) AcornVerif.Intent.OneStream.Update.plan\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** If, at some step some run takes under some sequence of outside inputs, the agent's step makes a planning update, then at every step every run takes, under every sequence of outside inputs, its step makes a planning update.\n\
+    | - **Rules out:** A learner whose step makes a planning update on some steps and none on others, whether it plans during a first period and then stops, plans in some phases only, or plans only on some experiences.\n\
+    | - **Still allows:** An agent that never plans; and a planning update that changes nothing, so an agent whose planning leaves what it has learned unchanged on some steps meets this property when its step makes the update on every step. What the property rules out is making the update on some steps only, not what an update changes.\n\
+    | - **Freedom O5 leaves:** Whether the agent plans at all, and what each planning update changes.\n\
+    | \n\
+    | ### no step of the agent makes a reset\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => ∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)), AcornVerif.Intent.WorldInterface.System.Takes (AcornVerif.Intent.OneStream.Learner.toSystem w) ins t s m → Not (@Membership.mem.{0, 0} AcornVerif.Intent.OneStream.Update (List.{0} AcornVerif.Intent.OneStream.Update) (@List.instMembership.{0} AcornVerif.Intent.OneStream.Update) (AcornVerif.Intent.OneStream.Learner.stepUpdates w s m (ins t)) AcornVerif.Intent.OneStream.Update.reset)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** At every step every run takes, under every sequence of outside inputs, the agent's step makes no reset.\n\
+    | - **Rules out:** An agent that, at a step a run takes, such as one at which the world restarts, discards what some or all of its memory holds and sets it back to its value at the start of its life.\n\
+    | - **Still allows:** A memory that returns to its initial value by an update that is no reset.\n\
+    | - **Freedom O5 leaves:** Everything about how the agent's memory changes but a reset.\n\
+    | \n\
+    | ### each step, the agent keeps the memory its own answer produced\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => ∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)), AcornVerif.Intent.WorldInterface.System.Takes (AcornVerif.Intent.OneStream.Learner.toSystem w) ins t s m → @Eq.{1} (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.kept (AcornVerif.Intent.OneStream.Learner.toSystem w) s m (ins t) (@Prod.snd.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.answer (AcornVerif.Intent.OneStream.Learner.toSystem w) s m (ins t)))) (@Prod.snd.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.answer (AcornVerif.Intent.OneStream.Learner.toSystem w) s m (ins t)))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** For every sequence of outside inputs, every time, and every state and memory at which the run takes a step, the memory the agent begins its next step with is the memory its own answer produced.\n\
+    | - **Rules out:** A run in which, at a step it takes, a host, a tool, the viewer or a restart of the world leaves the agent another memory than its own answer produced.\n\
+    | - **Still allows:** Any memory the agent's own answer produces.\n\
+    | - **Freedom O5 leaves:** How the agent's own answer changes its memory.\n\
+    | \n\
+    | ### after every stop, the agent resumes with the memory it held when it stopped\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => ∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)), AcornVerif.Intent.OneStream.Learner.Stops w ins t s m → @Eq.{1} (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.OneStream.Learner.resume w m) m\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** For every sequence of outside inputs, every time, and every state and memory at which the run stops, the memory the agent resumes with is the memory it held there.\n\
+    | - **Rules out:** An agent that resumes a stop with another memory: its initial one, one with part of it reset, or one changed while it was stopped.\n\
+    | - **Still allows:** A stop at any time, the first step included.\n\
+    | - **Freedom O5 leaves:** What the agent would resume with from a memory at which no run stops.\n\
+    | \n\
+    | ## Vocabulary\n\
+    | \n\
+    | ### the run takes a step, a predicate over `AcornVerif.Intent.OneStream.Configuration`\n\
+    | \n\
+    | ```lean\n\
+    | fun (c : AcornVerif.Intent.OneStream.Configuration) => AcornVerif.Intent.WorldInterface.System.Takes (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c)) (@Prod.fst.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))))) (@Sigma.snd.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c)) (@Prod.fst.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c)))) (@Prod.snd.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))))) (@Sigma.snd.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (@Prod.fst.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (@Prod.snd.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c)))) (@Prod.snd.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))))) (@Sigma.snd.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c)))) (@Prod.snd.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (@Prod.snd.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c)))) (@Prod.snd.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))))) (@Sigma.snd.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Under the given outside inputs, the run took each step before the given time, holds the given state and memory at that time, and takes the next step.\n\
+    | - **Rules out:** A configuration the run does not reach, or one at which it does not go on.\n\
+    | - **Still allows:** Every configuration the run reaches and goes on from.\n\
+    | - **Freedom O5 leaves:** None of its own: it is a definition the properties are written in.\n\
+    | \n\
+    | ### the run stops, a predicate over `AcornVerif.Intent.OneStream.Configuration`\n\
+    | \n\
+    | ```lean\n\
+    | fun (c : AcornVerif.Intent.OneStream.Configuration) => AcornVerif.Intent.OneStream.Learner.Stops (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c) (@Prod.fst.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))))) (@Sigma.snd.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c)) (@Prod.fst.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c)))) (@Prod.snd.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))))) (@Sigma.snd.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (@Prod.fst.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (@Prod.snd.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c)))) (@Prod.snd.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))))) (@Sigma.snd.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c)))) (@Prod.snd.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (@Prod.snd.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c)))) (@Prod.snd.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem (@Sigma.fst.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))))) (@Sigma.snd.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w))))) c))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Under the given outside inputs, the run took each step before the given time, holds the given state and memory at that time, and takes no step from them.\n\
+    | - **Rules out:** A configuration the run does not reach, or one from which it goes on.\n\
+    | - **Still allows:** Every configuration the run reaches and does not go on from.\n\
+    | - **Freedom O5 leaves:** None of its own: it is a definition the properties are written in.\n\
+    | \n\
+    | ## Consequences\n\
+    | \n\
+    | ### a stopped agent resumes where it stopped, and afterwards acts and learns as it would have without the stop, in a world that waited for it, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => ∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)), AcornVerif.Intent.OneStream.Learner.Stops w ins t s m → ∀ (ins' : Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)), And (∀ (k : Nat), ∀ (s' : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem (AcornVerif.Intent.OneStream.Learner.resumedAt w s m))), ∀ (m' : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem (AcornVerif.Intent.OneStream.Learner.resumedAt w s m))), Iff (AcornVerif.Intent.WorldInterface.System.Reaches (AcornVerif.Intent.OneStream.Learner.toSystem (AcornVerif.Intent.OneStream.Learner.resumedAt w s m)) ins' k s' m') (AcornVerif.Intent.WorldInterface.System.Reaches (AcornVerif.Intent.OneStream.Learner.toSystem w) (@AcornVerif.Intent.OneStream.splice (AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) ins t ins') (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) t k) s' m')) (∀ (s' : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem (AcornVerif.Intent.OneStream.Learner.resumedAt w s m))), ∀ (m' : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem (AcornVerif.Intent.OneStream.Learner.resumedAt w s m))), ∀ (e : AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem (AcornVerif.Intent.OneStream.Learner.resumedAt w s m))), And (@Eq.{1} (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act (AcornVerif.Intent.OneStream.Learner.toSystem (AcornVerif.Intent.OneStream.Learner.resumedAt w s m))) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem (AcornVerif.Intent.OneStream.Learner.resumedAt w s m)))) (AcornVerif.Intent.WorldInterface.System.answer (AcornVerif.Intent.OneStream.Learner.toSystem (AcornVerif.Intent.OneStream.Learner.resumedAt w s m)) s' m' e) (AcornVerif.Intent.WorldInterface.System.answer (AcornVerif.Intent.OneStream.Learner.toSystem w) s' m' e)) (@Eq.{1} (List.{0} AcornVerif.Intent.OneStream.Update) (AcornVerif.Intent.OneStream.Learner.stepUpdates (AcornVerif.Intent.OneStream.Learner.resumedAt w s m) s' m' e) (AcornVerif.Intent.OneStream.Learner.stepUpdates w s' m' e)))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** After every stop a run makes, under every sequence of outside inputs, the run resumed in the world that waited, at the state where it stopped, reaches at each later time exactly the states and memories the run that did not stop reaches at the same time after the stop, and at each of them answers and makes the internal updates the agent would have.\n\
+    | - **Rules out:** A resumed agent whose actions or learning after the stop differ from what they would have been without it.\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** What happens to a world that did not wait.\n\
+    | \n\
+    | ### a run resumed after a stop meets the record too, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => ∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)), AcornVerif.Intent.OneStream.Learner.Stops w ins t s m → @LeanIntent.IntentRecord.Meets.{1} AcornVerif.Intent.OneStream.Learner AcornVerif.Intent.OneStream.oneStream (AcornVerif.Intent.OneStream.Learner.resumedAt w s m)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** After every stop a run makes, the learner resumed in the world that waited meets the record too: the run after a resumption has no exception.\n\
+    | - **Rules out:** A resumed run that breaks any property of the record.\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Nothing of its own.\n\
+    | \n\
+    | ### the memories the agent holds fit in a fixed number of bits, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => @Exists.{1} Nat (fun (S : Nat) => @Exists.{1} (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w) → List.{0} Bool) (fun (code : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w) → List.{0} Bool) => And (∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)), AcornVerif.Intent.WorldInterface.System.Reaches (AcornVerif.Intent.OneStream.Learner.toSystem w) ins t s m → @LE.le.{0} Nat instLENat (@List.length.{0} Bool (code m)) S) (∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (ins' : Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (t' : Nat), ∀ (s' : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (m' : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)), AcornVerif.Intent.WorldInterface.System.Reaches (AcornVerif.Intent.OneStream.Learner.toSystem w) ins t s m → AcornVerif.Intent.WorldInterface.System.Reaches (AcornVerif.Intent.OneStream.Learner.toSystem w) ins' t' s' m' → @Eq.{1} (List.{0} Bool) (code m) (code m') → @Eq.{1} (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) m m')))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** There is a number S and a code of the agent's memories as strings of bits such that every memory any run holds, under every sequence of outside inputs and at every time, is coded in at most S bits, and two different memories that runs hold have different codes.\n\
+    | - **Rules out:** A learner whose runs hold more memories than any fixed number of bits can tell apart, that is, infinitely many.\n\
+    | - **Still allows:** Any fixed number of bits, however large.\n\
+    | - **Freedom O5 leaves:** The number of bits and the code.\n\
+    | \n\
+    | ### an agent that learns on some step learns, on every step, exactly once from the experience that step was given and from nothing else, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => @Exists.{1} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (fun (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) => @Exists.{1} Nat (fun (t : Nat) => @Exists.{1} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (fun (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) => @Exists.{1} (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) (fun (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) => @Exists.{1} AcornVerif.Intent.OneStream.Datum (fun (d : AcornVerif.Intent.OneStream.Datum) => And (AcornVerif.Intent.WorldInterface.System.Takes (AcornVerif.Intent.OneStream.Learner.toSystem w) ins t s m) (@Membership.mem.{0, 0} AcornVerif.Intent.OneStream.Update (List.{0} AcornVerif.Intent.OneStream.Update) (@List.instMembership.{0} AcornVerif.Intent.OneStream.Update) (AcornVerif.Intent.OneStream.Learner.stepUpdates w s m (ins t)) (AcornVerif.Intent.OneStream.Update.learn d))))))) → ∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)), AcornVerif.Intent.WorldInterface.System.Takes (AcornVerif.Intent.OneStream.Learner.toSystem w) ins t s m → And (@Eq.{1} Nat (AcornVerif.Intent.OneStream.learnCount (AcornVerif.Intent.OneStream.Learner.stepUpdates w s m (ins t))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) (And (@Membership.mem.{0, 0} AcornVerif.Intent.OneStream.Update (List.{0} AcornVerif.Intent.OneStream.Update) (@List.instMembership.{0} AcornVerif.Intent.OneStream.Update) (AcornVerif.Intent.OneStream.Learner.stepUpdates w s m (ins t)) (AcornVerif.Intent.OneStream.Update.learn (AcornVerif.Intent.OneStream.Datum.stream (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))))) (∀ (d : AcornVerif.Intent.OneStream.Datum), @Membership.mem.{0, 0} AcornVerif.Intent.OneStream.Update (List.{0} AcornVerif.Intent.OneStream.Update) (@List.instMembership.{0} AcornVerif.Intent.OneStream.Update) (AcornVerif.Intent.OneStream.Learner.stepUpdates w s m (ins t)) (AcornVerif.Intent.OneStream.Update.learn d) → @Eq.{1} AcornVerif.Intent.OneStream.Datum d (AcornVerif.Intent.OneStream.Datum.stream (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** If the agent learns on some step a run takes, then at every step every run takes it makes exactly one learning update, taking the experience that step was given, and no learning update on anything else: each experience is learned from once, at the step it arrives, in order, and at no later step.\n\
+    | - **Rules out:** A learning agent that, at some step, skips learning from the arriving experience, learns from it more than once, or learns from another datum.\n\
+    | - **Still allows:** An agent that never learns, and accompanying planning or other internal updates alongside the single learning update.\n\
+    | - **Freedom O5 leaves:** Whether the agent learns at all, and which planning or other internal updates accompany the step.\n\
+    | \n\
+    | ### the learner replaysLast, which learns again from the previous step's experience, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => @Ne.{2} AcornVerif.Intent.OneStream.Learner w AcornVerif.Intent.OneStream.replaysLast\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The learner replaysLast, of contract 1's world mirror and the agent lastSeen, which at each step learns from the experience that step was given and again from the one the step before was given, does not meet the record.\n\
+    | - **Rules out:** That learner; base, which learns only from the experience each step was given, meets the record (base_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything but being that one learner.\n\
+    | \n\
+    | ### the learner replaysPrevious, whose one learning update takes the experience one step back instead of its own, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => @Ne.{2} AcornVerif.Intent.OneStream.Learner w AcornVerif.Intent.OneStream.replaysPrevious\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The learner replaysPrevious, of contract 1's world mirror and the agent lastSeen, whose one learning update at every step is reported as taking the experience one step back rather than its own (from the second step on, the experience the step before was given), does not meet the record.\n\
+    | - **Rules out:** That learner; base, which learns from the experience each step was given, meets the record (base_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything but being that one learner.\n\
+    | \n\
+    | ### the learner learnsElsewhere, which learns from data that is no experience of its own stream, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => @Ne.{2} AcornVerif.Intent.OneStream.Learner w AcornVerif.Intent.OneStream.learnsElsewhere\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The learner learnsElsewhere, which at each step also learns from data that is no experience of its own stream, does not meet the record.\n\
+    | - **Rules out:** That learner; base meets the record (base_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything but being that one learner.\n\
+    | \n\
+    | ### the learner storesStream, which keeps every observation it is given though it replays none, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => @Ne.{2} AcornVerif.Intent.OneStream.Learner w AcornVerif.Intent.OneStream.storesStream\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The learner storesStream, whose agent keeps every observation it is given, though it learns only from the experience each step was given and replays none, does not meet the record.\n\
+    | - **Rules out:** That learner; base, whose agent keeps only the last observation, meets the record (base_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything but being that one learner.\n\
+    | \n\
+    | ### the learner growingWork, whose work grows with the number of steps taken, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => @Ne.{2} AcornVerif.Intent.OneStream.Learner w AcornVerif.Intent.OneStream.growingWork\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The learner growingWork, of the world clock, which counts the steps taken, whose step does as much work as that count, does not meet the record.\n\
+    | - **Rules out:** That learner; the same world and agent reporting no work meet the record (noWork_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything but being that one learner.\n\
+    | \n\
+    | ### the learner plansMore, which makes one more planning update at each step, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => @Ne.{2} AcornVerif.Intent.OneStream.Learner w AcornVerif.Intent.OneStream.plansMore\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The learner plansMore, which makes one more planning update at each step than at the step before, does not meet the record.\n\
+    | - **Rules out:** That learner; the same world and agent planning once at each step meet the record (plansOnceEach_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything but being that one learner.\n\
+    | \n\
+    | ### the learner learnsOnce, which learns on its first step only, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => @Ne.{2} AcornVerif.Intent.OneStream.Learner w AcornVerif.Intent.OneStream.learnsOnce\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The learner learnsOnce, which learns on its first step and never after, does not meet the record.\n\
+    | - **Rules out:** That learner; the same world and agent learning at every step meet the record (learnsAlways_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything but being that one learner.\n\
+    | \n\
+    | ### the learner plansOnce, which plans on its first step only, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => @Ne.{2} AcornVerif.Intent.OneStream.Learner w AcornVerif.Intent.OneStream.plansOnce\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The learner plansOnce, which plans on its first step and never after, does not meet the record.\n\
+    | - **Rules out:** That learner; the same world and agent planning at every step meet the record (plansAlways_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything but being that one learner.\n\
+    | \n\
+    | ### the learner resetsAtRestart, whose agent resets its memory when the world restarts, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => @Ne.{2} AcornVerif.Intent.OneStream.Learner w AcornVerif.Intent.OneStream.resetsAtRestart\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The learner resetsAtRestart, of contract 1's world attempts, which restarts every two steps, whose agent sets its memory back to its initial value at each step from which the world restarts, discarding what it remembered, and reports that reset, does not meet the record.\n\
+    | - **Rules out:** That learner; the same world with an agent that keeps what it remembers and makes no reset meets the record (attemptsKeeper_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything but being that one learner.\n\
+    | \n\
+    | ### the learner runResetsAtRestart, whose run resets the agent's memory when the world restarts, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => @Ne.{2} AcornVerif.Intent.OneStream.Learner w AcornVerif.Intent.OneStream.runResetsAtRestart\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The learner runResetsAtRestart, whose run gives the agent back its initial memory at each step from which the world attempts restarts, does not meet the record.\n\
+    | - **Rules out:** That learner; the same world and agent run faithfully meet the record (attemptsLastSeen_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything but being that one learner.\n\
+    | \n\
+    | ### the learner resumesFresh, whose agent resumes a stop with its initial memory, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => @Ne.{2} AcornVerif.Intent.OneStream.Learner w AcornVerif.Intent.OneStream.resumesFresh\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The learner resumesFresh, whose agent resumes every stop with its initial memory, does not meet the record; it stops after two steps holding another memory.\n\
+    | - **Rules out:** That learner; the same world and agent resuming with the memory held meet the record (attemptsLastSeen_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything but being that one learner.\n\
+    | \n\
+    | ### the learner severalAtOnce, which makes two learning updates on the arriving experience in one step, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => @Ne.{2} AcornVerif.Intent.OneStream.Learner w AcornVerif.Intent.OneStream.severalAtOnce\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The learner severalAtOnce, which makes two learning updates on the arriving experience together with a planning update in a single step, does not meet the record.\n\
+    | - **Rules out:** That learner; learnsAndPlans, which makes one learning update on the arriving experience together with a planning update, meets the record (learnsAndPlans_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything but being that one learner.\n\
+    | \n\
+    | ### an agent may make several internal updates in one step, learning once from the arriving experience while also planning and making other internal updates, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => @Exists.{1} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (fun (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) => @Exists.{1} Nat (fun (t : Nat) => @Exists.{1} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (fun (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) => @Exists.{1} (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) (fun (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) => And (AcornVerif.Intent.WorldInterface.System.Takes (AcornVerif.Intent.OneStream.Learner.toSystem w) ins t s m) (@Eq.{1} (List.{0} AcornVerif.Intent.OneStream.Update) (AcornVerif.Intent.OneStream.Learner.stepUpdates w s m (ins t)) (@List.cons.{0} AcornVerif.Intent.OneStream.Update (AcornVerif.Intent.OneStream.Update.learn (AcornVerif.Intent.OneStream.Datum.stream (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))))) (@List.cons.{0} AcornVerif.Intent.OneStream.Update AcornVerif.Intent.OneStream.Update.plan (@List.cons.{0} AcornVerif.Intent.OneStream.Update AcornVerif.Intent.OneStream.Update.other (@List.nil.{0} AcornVerif.Intent.OneStream.Update)))))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Nothing more: some learner that meets the record makes, at a step a run takes, one learning update on the experience that step was given together with a planning update and another internal update.\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** Several internal updates in one step alongside a single learning update.\n\
+    | - **Freedom O5 leaves:** How many planning and other internal updates a step makes, within the bound.\n\
+    | \n\
+    | ### an agent may keep short-term memory of earlier experience, such as an eligibility trace, while learning only from the experience each step is given, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => And (∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)), AcornVerif.Intent.WorldInterface.System.Takes (AcornVerif.Intent.OneStream.Learner.toSystem w) ins t s m → ∀ (d : AcornVerif.Intent.OneStream.Datum), @Membership.mem.{0, 0} AcornVerif.Intent.OneStream.Update (List.{0} AcornVerif.Intent.OneStream.Update) (@List.instMembership.{0} AcornVerif.Intent.OneStream.Update) (AcornVerif.Intent.OneStream.Learner.stepUpdates w s m (ins t)) (AcornVerif.Intent.OneStream.Update.learn d) → @Eq.{1} AcornVerif.Intent.OneStream.Datum d (AcornVerif.Intent.OneStream.Datum.stream (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))))) (@Exists.{1} (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) (fun (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) => @Exists.{1} (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.Obs (AcornVerif.Intent.OneStream.Learner.toSystem w)) Rat) (fun (o : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.Obs (AcornVerif.Intent.OneStream.Learner.toSystem w)) Rat) => @Exists.{1} (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.Obs (AcornVerif.Intent.OneStream.Learner.toSystem w)) Rat) (fun (o' : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.Obs (AcornVerif.Intent.OneStream.Learner.toSystem w)) Rat) => @Exists.{1} (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.Obs (AcornVerif.Intent.OneStream.Learner.toSystem w)) Rat) (fun (o'' : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.Obs (AcornVerif.Intent.OneStream.Learner.toSystem w)) Rat) => @Ne.{1} (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) (@Prod.snd.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.act (AcornVerif.Intent.OneStream.Learner.toSystem w) (@Prod.snd.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.act (AcornVerif.Intent.OneStream.Learner.toSystem w) m o)) o'')) (@Prod.snd.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.act (AcornVerif.Intent.OneStream.Learner.toSystem w) (@Prod.snd.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.act (AcornVerif.Intent.OneStream.Learner.toSystem w) m o')) o'')))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Nothing more: some learner that meets the record learns only from the experience each step is given at every step a run takes, while its agent's answer, applied twice from some memory, gives a memory that depends on the first of the two experiences.\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** Short-term memory of earlier experience, such as an eligibility trace, beside learning on arrival.\n\
+    | - **Freedom O5 leaves:** What the agent keeps of earlier experience, as long as no learning update takes it.\n\
+    | \n\
+    | ### an agent may learn, and plan with a model it has learned, on every step, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => And (@Exists.{1} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (fun (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) => @Exists.{1} Nat (fun (t : Nat) => @Exists.{1} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (fun (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) => @Exists.{1} (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) (fun (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) => AcornVerif.Intent.WorldInterface.System.Takes (AcornVerif.Intent.OneStream.Learner.toSystem w) ins t s m))))) (∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)), AcornVerif.Intent.WorldInterface.System.Takes (AcornVerif.Intent.OneStream.Learner.toSystem w) ins t s m → And (@Membership.mem.{0, 0} AcornVerif.Intent.OneStream.Update (List.{0} AcornVerif.Intent.OneStream.Update) (@List.instMembership.{0} AcornVerif.Intent.OneStream.Update) (AcornVerif.Intent.OneStream.Learner.stepUpdates w s m (ins t)) (AcornVerif.Intent.OneStream.Update.learn (AcornVerif.Intent.OneStream.Datum.stream (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))))) (@Membership.mem.{0, 0} AcornVerif.Intent.OneStream.Update (List.{0} AcornVerif.Intent.OneStream.Update) (@List.instMembership.{0} AcornVerif.Intent.OneStream.Update) (AcornVerif.Intent.OneStream.Learner.stepUpdates w s m (ins t)) AcornVerif.Intent.OneStream.Update.plan))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Nothing more: some learner that meets the record takes a step, and at every step every run takes it makes a learning update on the experience that step was given and a planning update.\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** Learning, and planning with a model the agent has learned, on every step.\n\
+    | - **Freedom O5 leaves:** Whether the agent learns and plans.\n\
+    | \n\
+    | ### an agent may keep nothing of its experience and never learn, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => And (∀ (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (o : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.Obs (AcornVerif.Intent.OneStream.Learner.toSystem w)) Rat), ∀ (o' : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.Obs (AcornVerif.Intent.OneStream.Learner.toSystem w)) Rat), @Eq.{1} (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) (@Prod.snd.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.act (AcornVerif.Intent.OneStream.Learner.toSystem w) m o)) (@Prod.snd.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.act (AcornVerif.Intent.OneStream.Learner.toSystem w) m o'))) (∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (d : AcornVerif.Intent.OneStream.Datum), AcornVerif.Intent.WorldInterface.System.Takes (AcornVerif.Intent.OneStream.Learner.toSystem w) ins t s m → Not (@Membership.mem.{0, 0} AcornVerif.Intent.OneStream.Update (List.{0} AcornVerif.Intent.OneStream.Update) (@List.instMembership.{0} AcornVerif.Intent.OneStream.Update) (AcornVerif.Intent.OneStream.Learner.stepUpdates w s m (ins t)) (AcornVerif.Intent.OneStream.Update.learn d)))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Nothing more: some learner that meets the record has an agent whose memory after an answer does not depend on what it was given, and makes no learning update at any step.\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** An agent that keeps nothing of its experience and never learns: the record states how an agent learns, not that it learns; such an agent still meets the record only within its bounds, its stops and its run's keeping of its memory.\n\
+    | - **Freedom O5 leaves:** Whether the agent learns at all.\n\
+    | \n\
+    | ## Definitions the record's meaning reaches\n\
+    | \n\
+    | These are not statements of the record: each is a declaration that a statement above depends on, or that says what it is for a subject to meet the record and for a consequence to hold of it as shown, with everything those depend on in turn. Each is printed in full: its type, a definition's value, or for a definition by structural or well-founded recursion the equation that determines it, and an inductive type's constructors, which for a structure are its fields; a theorem's proof and an opaque constant's value are not, since no term that uses them depends on more than their types. Their plain words are those of the statements that use them.\n\
+    | \n\
+    | ### LeanIntent.Shape\n\
+    | \n\
+    | An inductive type. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type u → Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 1 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Shape.value\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.function\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (A : Type u), ∀ (B : A → Type u), LeanIntent.Shape.{u} (∀ (x : A), B x)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.step\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), LeanIntent.Shape.{u} (S → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.stepOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), LeanIntent.Shape.{u} (S → I → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.action\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.actionOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → I → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.bundle\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ {D : Type u}, ∀ (data : W → D), ∀ (first : LeanIntent.Member.{u} W), ∀ (rest : List.{u + 1} (LeanIntent.Member.{u} W)), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Member\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Member.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (In : Type u), ∀ (Out : Type u), ∀ (get : W → In → Out), LeanIntent.Member.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.Learner\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.OneStream.Learner.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (toSystem : AcornVerif.Intent.WorldInterface.System), ∀ (updates : AcornVerif.Intent.WorldInterface.System.Memory toSystem → Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.Obs toSystem) Rat → List.{0} AcornVerif.Intent.OneStream.Update), ∀ (work : AcornVerif.Intent.WorldInterface.System.Memory toSystem → Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.Obs toSystem) Rat → Nat), ∀ (resume : AcornVerif.Intent.WorldInterface.System.Memory toSystem → AcornVerif.Intent.WorldInterface.System.Memory toSystem), AcornVerif.Intent.OneStream.Learner\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.WorldInterface.System.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (State : Type), ∀ (Obs : Type), ∀ (Act : Type), ∀ (Memory : Type), ∀ (Input : Type), ∀ (start : State), ∀ (observe : State → Obs), ∀ (reward : State → Rat), ∀ (available : State → Act → Prop), ∀ (step : State → Act → State), ∀ (initial : Memory), ∀ (act : Memory → Prod.{0, 0} Obs Rat → Prod.{0, 0} Act Memory), ∀ (stopRequest : Input), ∀ (goesOn : State → Memory → Input → Bool), ∀ (given : State → Memory → Input → Prod.{0, 0} Obs Rat), ∀ (applied : State → Memory → Input → Act → Act), ∀ (moved : State → Memory → Input → Act → State), ∀ (kept : State → Memory → Input → Memory → Memory), AcornVerif.Intent.WorldInterface.System\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.Memory\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.Obs\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.Update\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.OneStream.Update.learn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (datum : AcornVerif.Intent.OneStream.Datum), AcornVerif.Intent.OneStream.Update\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.OneStream.Update.plan\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.OneStream.Update\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.OneStream.Update.reset\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.OneStream.Update\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.OneStream.Update.other\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.OneStream.Update\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.Datum\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.OneStream.Datum.stream\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (age : Nat), AcornVerif.Intent.OneStream.Datum\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.OneStream.Datum.other\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.OneStream.Datum\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.Input\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.Learner.toSystem\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.OneStream.Learner's constructor, of its argument number 1, a value of AcornVerif.Intent.OneStream.Learner. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.OneStream.Learner), AcornVerif.Intent.WorldInterface.System\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.State\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.Takes\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.WorldInterface.System), ∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input w), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State w), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory w), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => fun (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input w) => fun (t : Nat) => fun (s : AcornVerif.Intent.WorldInterface.System.State w) => fun (m : AcornVerif.Intent.WorldInterface.System.Memory w) => And (AcornVerif.Intent.WorldInterface.System.Reaches w ins t s m) (@Eq.{1} Bool (AcornVerif.Intent.WorldInterface.System.goesOn w s m (ins t)) Bool.true)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.Reaches\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.WorldInterface.System), ∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input w), Nat → AcornVerif.Intent.WorldInterface.System.State w → AcornVerif.Intent.WorldInterface.System.Memory w → Prop\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 2 are parameters and the other 3 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.WorldInterface.System.Reaches.start\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {w : AcornVerif.Intent.WorldInterface.System}, ∀ {ins : Nat → AcornVerif.Intent.WorldInterface.System.Input w}, AcornVerif.Intent.WorldInterface.System.Reaches w ins (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.WorldInterface.System.start w) (AcornVerif.Intent.WorldInterface.System.initial w)\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.WorldInterface.System.Reaches.next\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {w : AcornVerif.Intent.WorldInterface.System}, ∀ {ins : Nat → AcornVerif.Intent.WorldInterface.System.Input w}, ∀ {t : Nat}, ∀ {s : AcornVerif.Intent.WorldInterface.System.State w}, ∀ {m : AcornVerif.Intent.WorldInterface.System.Memory w}, AcornVerif.Intent.WorldInterface.System.Reaches w ins t s m → @Eq.{1} Bool (AcornVerif.Intent.WorldInterface.System.goesOn w s m (ins t)) Bool.true → AcornVerif.Intent.WorldInterface.System.Reaches w ins (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) t (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) (AcornVerif.Intent.WorldInterface.System.moved w s m (ins t) (AcornVerif.Intent.WorldInterface.System.applied w s m (ins t) (@Prod.fst.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act w) (AcornVerif.Intent.WorldInterface.System.Memory w) (AcornVerif.Intent.WorldInterface.System.answer w s m (ins t))))) (AcornVerif.Intent.WorldInterface.System.kept w s m (ins t) (@Prod.snd.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act w) (AcornVerif.Intent.WorldInterface.System.Memory w) (AcornVerif.Intent.WorldInterface.System.answer w s m (ins t))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.start\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), AcornVerif.Intent.WorldInterface.System.State self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.initial\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 11, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), AcornVerif.Intent.WorldInterface.System.Memory self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.goesOn\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 14, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), AcornVerif.Intent.WorldInterface.System.State self → AcornVerif.Intent.WorldInterface.System.Memory self → AcornVerif.Intent.WorldInterface.System.Input self → Bool\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.moved\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 17, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), AcornVerif.Intent.WorldInterface.System.State self → AcornVerif.Intent.WorldInterface.System.Memory self → AcornVerif.Intent.WorldInterface.System.Input self → AcornVerif.Intent.WorldInterface.System.Act self → AcornVerif.Intent.WorldInterface.System.State self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.Act\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.applied\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 16, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), AcornVerif.Intent.WorldInterface.System.State self → AcornVerif.Intent.WorldInterface.System.Memory self → AcornVerif.Intent.WorldInterface.System.Input self → AcornVerif.Intent.WorldInterface.System.Act self → AcornVerif.Intent.WorldInterface.System.Act self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.answer\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.WorldInterface.System), ∀ (s : AcornVerif.Intent.WorldInterface.System.State w), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory w), ∀ (e : AcornVerif.Intent.WorldInterface.System.Input w), Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act w) (AcornVerif.Intent.WorldInterface.System.Memory w)\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.WorldInterface.System) => fun (s : AcornVerif.Intent.WorldInterface.System.State w) => fun (m : AcornVerif.Intent.WorldInterface.System.Memory w) => fun (e : AcornVerif.Intent.WorldInterface.System.Input w) => AcornVerif.Intent.WorldInterface.System.act w m (AcornVerif.Intent.WorldInterface.System.given w s m e)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.act\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 12, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), AcornVerif.Intent.WorldInterface.System.Memory self → Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.Obs self) Rat → Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.Act self) (AcornVerif.Intent.WorldInterface.System.Memory self)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.given\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 15, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), AcornVerif.Intent.WorldInterface.System.State self → AcornVerif.Intent.WorldInterface.System.Memory self → AcornVerif.Intent.WorldInterface.System.Input self → Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.Obs self) Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.kept\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 18, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), AcornVerif.Intent.WorldInterface.System.State self → AcornVerif.Intent.WorldInterface.System.Memory self → AcornVerif.Intent.WorldInterface.System.Input self → AcornVerif.Intent.WorldInterface.System.Memory self → AcornVerif.Intent.WorldInterface.System.Memory self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.learnCount\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (us : List.{0} AcornVerif.Intent.OneStream.Update), Nat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (us : List.{0} AcornVerif.Intent.OneStream.Update) => @List.length.{0} AcornVerif.Intent.OneStream.Update (@List.filter.{0} AcornVerif.Intent.OneStream.Update (fun (x : AcornVerif.Intent.OneStream.Update) => AcornVerif.Intent.OneStream.learnCount.match_1.{1} (fun (x_1 : AcornVerif.Intent.OneStream.Update) => Bool) x (fun (datum : AcornVerif.Intent.OneStream.Datum) => Bool.true) (fun (x_1 : AcornVerif.Intent.OneStream.Update) => Bool.false)) us)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.learnCount.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : AcornVerif.Intent.OneStream.Update → Sort u_1), ∀ (x : AcornVerif.Intent.OneStream.Update), ∀ (h_1 : ∀ (datum : AcornVerif.Intent.OneStream.Datum), motive (AcornVerif.Intent.OneStream.Update.learn datum)), ∀ (h_2 : ∀ (x_1 : AcornVerif.Intent.OneStream.Update), motive x_1), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : AcornVerif.Intent.OneStream.Update → Sort u_1) => fun (x : AcornVerif.Intent.OneStream.Update) => fun (h_1 : ∀ (datum : AcornVerif.Intent.OneStream.Datum), motive (AcornVerif.Intent.OneStream.Update.learn datum)) => fun (h_2 : ∀ (x_1 : AcornVerif.Intent.OneStream.Update), motive x_1) => @AcornVerif.Intent.OneStream.learnCount._sparseCasesOn_1.{u_1} (fun (x_1 : AcornVerif.Intent.OneStream.Update) => motive x_1) x (fun (datum : AcornVerif.Intent.OneStream.Datum) => h_1 datum) (fun (h : Nat.hasNotBit (nat_lit 1) (AcornVerif.Intent.OneStream.Update.ctorIdx x)) => h_2 x)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.learnCount._sparseCasesOn_1\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : AcornVerif.Intent.OneStream.Update), Sort u}, ∀ (t : AcornVerif.Intent.OneStream.Update), ∀ (learn : ∀ (datum : AcornVerif.Intent.OneStream.Datum), motive (AcornVerif.Intent.OneStream.Update.learn datum)), (∀ (h : Nat.hasNotBit (nat_lit 1) (AcornVerif.Intent.OneStream.Update.ctorIdx t)), motive t) → motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : AcornVerif.Intent.OneStream.Update), Sort u} => fun (t : AcornVerif.Intent.OneStream.Update) => fun (learn : ∀ (datum : AcornVerif.Intent.OneStream.Datum), motive (AcornVerif.Intent.OneStream.Update.learn datum)) => @AcornVerif.Intent.OneStream.Update.rec.{u} (fun (x : AcornVerif.Intent.OneStream.Update) => (∀ (h : Nat.hasNotBit (nat_lit 1) (AcornVerif.Intent.OneStream.Update.ctorIdx x)), motive x) → motive x) (fun (datum : AcornVerif.Intent.OneStream.Datum) => fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 1) (AcornVerif.Intent.OneStream.Update.ctorIdx (AcornVerif.Intent.OneStream.Update.learn datum))), motive (AcornVerif.Intent.OneStream.Update.learn datum)) => learn datum) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 1) (AcornVerif.Intent.OneStream.Update.ctorIdx AcornVerif.Intent.OneStream.Update.plan)), motive AcornVerif.Intent.OneStream.Update.plan) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 1) (nat_lit 1))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 1) (AcornVerif.Intent.OneStream.Update.ctorIdx AcornVerif.Intent.OneStream.Update.reset)), motive AcornVerif.Intent.OneStream.Update.reset) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 1) (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 1) (AcornVerif.Intent.OneStream.Update.ctorIdx AcornVerif.Intent.OneStream.Update.other)), motive AcornVerif.Intent.OneStream.Update.other) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 1) (nat_lit 3))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) t\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.Update.ctorIdx\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.OneStream.Update → Nat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (x : AcornVerif.Intent.OneStream.Update) => @AcornVerif.Intent.OneStream.Update.casesOn.{1} (fun (x_1 : AcornVerif.Intent.OneStream.Update) => Nat) x (fun (datum : AcornVerif.Intent.OneStream.Datum) => nat_lit 0) (nat_lit 1) (nat_lit 2) (nat_lit 3)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.Update.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : AcornVerif.Intent.OneStream.Update), Sort u}, ∀ (t : AcornVerif.Intent.OneStream.Update), ∀ (learn : ∀ (datum : AcornVerif.Intent.OneStream.Datum), motive (AcornVerif.Intent.OneStream.Update.learn datum)), ∀ (plan : motive AcornVerif.Intent.OneStream.Update.plan), ∀ (reset : motive AcornVerif.Intent.OneStream.Update.reset), ∀ (other : motive AcornVerif.Intent.OneStream.Update.other), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : AcornVerif.Intent.OneStream.Update), Sort u} => fun (t : AcornVerif.Intent.OneStream.Update) => fun (learn : ∀ (datum : AcornVerif.Intent.OneStream.Datum), motive (AcornVerif.Intent.OneStream.Update.learn datum)) => fun (plan : motive AcornVerif.Intent.OneStream.Update.plan) => fun (reset : motive AcornVerif.Intent.OneStream.Update.reset) => fun (other : motive AcornVerif.Intent.OneStream.Update.other) => @AcornVerif.Intent.OneStream.Update.rec.{u} motive (fun (datum : AcornVerif.Intent.OneStream.Datum) => learn datum) plan reset other t\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.Learner.stepUpdates\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.OneStream.Learner), ∀ (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (e : AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)), List.{0} AcornVerif.Intent.OneStream.Update\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => fun (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) => fun (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) => fun (e : AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) => AcornVerif.Intent.OneStream.Learner.updates w m (AcornVerif.Intent.WorldInterface.System.given (AcornVerif.Intent.OneStream.Learner.toSystem w) s m e)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.Learner.updates\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.OneStream.Learner's constructor, of its argument number 1, a value of AcornVerif.Intent.OneStream.Learner. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.OneStream.Learner), AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem self) → Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.Obs (AcornVerif.Intent.OneStream.Learner.toSystem self)) Rat → List.{0} AcornVerif.Intent.OneStream.Update\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.Learner.stepWork\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.OneStream.Learner), ∀ (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (e : AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)), Nat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => fun (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) => fun (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) => fun (e : AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) => AcornVerif.Intent.OneStream.Learner.work w m (AcornVerif.Intent.WorldInterface.System.given (AcornVerif.Intent.OneStream.Learner.toSystem w) s m e)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.Learner.work\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.OneStream.Learner's constructor, of its argument number 1, a value of AcornVerif.Intent.OneStream.Learner. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.OneStream.Learner), AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem self) → Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.Obs (AcornVerif.Intent.OneStream.Learner.toSystem self)) Rat → Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.Learner.Stops\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.OneStream.Learner), ∀ (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (t : Nat), ∀ (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => fun (ins : Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) => fun (t : Nat) => fun (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) => fun (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) => And (AcornVerif.Intent.WorldInterface.System.Reaches (AcornVerif.Intent.OneStream.Learner.toSystem w) ins t s m) (@Eq.{1} Bool (AcornVerif.Intent.WorldInterface.System.goesOn (AcornVerif.Intent.OneStream.Learner.toSystem w) s m (ins t)) Bool.false)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.Learner.resume\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.OneStream.Learner's constructor, of its argument number 1, a value of AcornVerif.Intent.OneStream.Learner. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.OneStream.Learner), AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem self) → AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem self)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.Configuration\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type 1\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @Sigma.{1, 0} AcornVerif.Intent.OneStream.Learner (fun (w : AcornVerif.Intent.OneStream.Learner) => Prod.{0, 0} (Nat → AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) (Prod.{0, 0} Nat (Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.Learner.resumedAt\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.OneStream.Learner), ∀ (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)), ∀ (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)), AcornVerif.Intent.OneStream.Learner\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.OneStream.Learner) => fun (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) => fun (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) => AcornVerif.Intent.OneStream.Learner.mk (AcornVerif.Intent.WorldInterface.System.mk (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Obs (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Act (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem w)) s (AcornVerif.Intent.WorldInterface.System.observe (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.reward (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.available (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.step (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.OneStream.Learner.resume w m) (AcornVerif.Intent.WorldInterface.System.act (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.stopRequest (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.goesOn (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.given (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.applied (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.moved (AcornVerif.Intent.OneStream.Learner.toSystem w)) (AcornVerif.Intent.WorldInterface.System.kept (AcornVerif.Intent.OneStream.Learner.toSystem w))) (AcornVerif.Intent.OneStream.Learner.updates w) (AcornVerif.Intent.OneStream.Learner.work w) (AcornVerif.Intent.OneStream.Learner.resume w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.observe\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 7, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), AcornVerif.Intent.WorldInterface.System.State self → AcornVerif.Intent.WorldInterface.System.Obs self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.reward\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 8, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), AcornVerif.Intent.WorldInterface.System.State self → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.available\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 9, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), AcornVerif.Intent.WorldInterface.System.State self → AcornVerif.Intent.WorldInterface.System.Act self → Prop\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.step\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 10, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), AcornVerif.Intent.WorldInterface.System.State self → AcornVerif.Intent.WorldInterface.System.Act self → AcornVerif.Intent.WorldInterface.System.State self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.System.stopRequest\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 13, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.System's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.System. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.System), AcornVerif.Intent.WorldInterface.System.Input self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.splice\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {I : Type}, ∀ (ins : Nat → I), ∀ (t : Nat), ∀ (ins' : Nat → I), Nat → I\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {I : Type} => fun (ins : Nat → I) => fun (t : Nat) => fun (ins' : Nat → I) => fun (j : Nat) => @ite.{1} I (@LT.lt.{0} Nat instLTNat j t) (Nat.decLt j t) (ins j) (ins' (@HSub.hSub.{0, 0, 0} Nat Nat Nat (@instHSub.{0} Nat instSubNat) j t))\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Meets\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => And (@LeanIntent.IntentRecord.Dom.{u} W r w) (@LeanIntent.IntentRecord.Props.{u} W r w)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.IntentRecord.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (shape : LeanIntent.Shape.{u} W), ∀ (dom : List.{u} (LeanIntent.Clause.{u} W)), ∀ (props : List.{u} (LeanIntent.Clause.{u} W)), ∀ (vocab : List.{u + 1} LeanIntent.Pred.{u}), LeanIntent.IntentRecord.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Clause.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (holds : W → Prop), LeanIntent.Clause.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Pred\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Pred.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (name : String), ∀ (Arg : Type u), ∀ (holds : Arg → Prop), LeanIntent.Pred.{u}\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Dom\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (d : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.dom.{u} W r) d → @LeanIntent.Clause.holds.{u} W d w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.dom\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Clause's constructor, of its argument number 2, a value of LeanIntent.Clause. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Clause.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Props\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (p : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.props.{u} W r) p → @LeanIntent.Clause.holds.{u} W p w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.props\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.replaysLast\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.OneStream.Learner\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.OneStream.Learner := AcornVerif.Intent.OneStream.base; AcornVerif.Intent.OneStream.Learner.mk (AcornVerif.Intent.OneStream.Learner.toSystem __src) (fun (x : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem __src)) => fun (x_1 : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.Obs (AcornVerif.Intent.OneStream.Learner.toSystem __src)) Rat) => @List.cons.{0} AcornVerif.Intent.OneStream.Update (AcornVerif.Intent.OneStream.Update.learn (AcornVerif.Intent.OneStream.Datum.stream (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))))) (@List.cons.{0} AcornVerif.Intent.OneStream.Update (AcornVerif.Intent.OneStream.Update.learn (AcornVerif.Intent.OneStream.Datum.stream (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))))) (@List.nil.{0} AcornVerif.Intent.OneStream.Update))) (AcornVerif.Intent.OneStream.Learner.work __src) (AcornVerif.Intent.OneStream.Learner.resume __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.base\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.OneStream.Learner\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.OneStream.learner AcornVerif.Intent.WorldInterface.mirror AcornVerif.Intent.OneStream.lastSeen (fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.OneStream.lastSeen) => fun (x_1 : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) Rat) => @List.cons.{0} AcornVerif.Intent.OneStream.Update (AcornVerif.Intent.OneStream.Update.learn (AcornVerif.Intent.OneStream.Datum.stream (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))))) (@List.nil.{0} AcornVerif.Intent.OneStream.Update)) (fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.OneStream.lastSeen) => fun (x_1 : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) Rat) => @OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@id.{1} (@AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.OneStream.lastSeen))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.learner\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : AcornVerif.Intent.WorldInterface.World), ∀ (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W)), ∀ (ups : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A → Prod.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs W) Rat → List.{0} AcornVerif.Intent.OneStream.Update), ∀ (cost : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A → Prod.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs W) Rat → Nat), ∀ (back : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A → @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A), AcornVerif.Intent.OneStream.Learner\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (W : AcornVerif.Intent.WorldInterface.World) => fun (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W)) => fun (ups : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A → Prod.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs W) Rat → List.{0} AcornVerif.Intent.OneStream.Update) => fun (cost : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A → Prod.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs W) Rat → Nat) => fun (back : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A → @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A) => let __System : AcornVerif.Intent.WorldInterface.System := AcornVerif.Intent.WorldInterface.couple W A; AcornVerif.Intent.OneStream.Learner.mk __System ups cost back\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.World\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.WorldInterface.World.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (State : Type), ∀ (Obs : Type), ∀ (Act : Type), ∀ (start : State), ∀ (observe : State → Obs), ∀ (reward : State → Rat), ∀ (available : State → Act → Prop), ∀ (step : State → Act → State), AcornVerif.Intent.WorldInterface.World\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.Agent\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (Obs : Type), ∀ (Act : Type), Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 2 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.WorldInterface.Agent.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (Memory : Type), ∀ (initial : Memory), ∀ (act : Memory → Prod.{0, 0} Obs Rat → Prod.{0, 0} Act Memory), AcornVerif.Intent.WorldInterface.Agent Obs Act\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.World.Obs\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.World's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.World. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.World), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.World.Act\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.World's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.World. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.World), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.Agent.Memory\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.Agent's constructor, of its argument number 3, a value of AcornVerif.Intent.WorldInterface.Agent. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (self : AcornVerif.Intent.WorldInterface.Agent Obs Act), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.couple\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : AcornVerif.Intent.WorldInterface.World), ∀ (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W)), AcornVerif.Intent.WorldInterface.System\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (W : AcornVerif.Intent.WorldInterface.World) => fun (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W)) => AcornVerif.Intent.WorldInterface.System.mk (AcornVerif.Intent.WorldInterface.World.State W) (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) (@AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A) Bool (AcornVerif.Intent.WorldInterface.World.start W) (AcornVerif.Intent.WorldInterface.World.observe W) (AcornVerif.Intent.WorldInterface.World.reward W) (AcornVerif.Intent.WorldInterface.World.available W) (AcornVerif.Intent.WorldInterface.World.step W) (@AcornVerif.Intent.WorldInterface.Agent.initial (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A) (@AcornVerif.Intent.WorldInterface.Agent.act (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A) Bool.true (fun (x : AcornVerif.Intent.WorldInterface.World.State W) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A) => fun (e : Bool) => Bool.not e) (fun (s : AcornVerif.Intent.WorldInterface.World.State W) => fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A) => fun (x_1 : Bool) => @Prod.mk.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs W) Rat (AcornVerif.Intent.WorldInterface.World.observe W s) (AcornVerif.Intent.WorldInterface.World.reward W s)) (fun (x : AcornVerif.Intent.WorldInterface.World.State W) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A) => fun (x_2 : Bool) => fun (a : AcornVerif.Intent.WorldInterface.World.Act W) => a) (fun (s : AcornVerif.Intent.WorldInterface.World.State W) => fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A) => fun (x_1 : Bool) => fun (a : AcornVerif.Intent.WorldInterface.World.Act W) => AcornVerif.Intent.WorldInterface.World.step W s a) (fun (x : AcornVerif.Intent.WorldInterface.World.State W) => fun (x_1 : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A) => fun (x_2 : Bool) => fun (m : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs W) (AcornVerif.Intent.WorldInterface.World.Act W) A) => m)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.World.State\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.World's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.World. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.World), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.World.start\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.World's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.World. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.World), AcornVerif.Intent.WorldInterface.World.State self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.World.observe\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.World's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.World. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.World), AcornVerif.Intent.WorldInterface.World.State self → AcornVerif.Intent.WorldInterface.World.Obs self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.World.reward\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.World's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.World. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.World), AcornVerif.Intent.WorldInterface.World.State self → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.World.available\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 7, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.World's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.World. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.World), AcornVerif.Intent.WorldInterface.World.State self → AcornVerif.Intent.WorldInterface.World.Act self → Prop\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.World.step\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 8, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.World's constructor, of its argument number 1, a value of AcornVerif.Intent.WorldInterface.World. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.WorldInterface.World), AcornVerif.Intent.WorldInterface.World.State self → AcornVerif.Intent.WorldInterface.World.Act self → AcornVerif.Intent.WorldInterface.World.State self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.Agent.initial\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.Agent's constructor, of its argument number 3, a value of AcornVerif.Intent.WorldInterface.Agent. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (self : AcornVerif.Intent.WorldInterface.Agent Obs Act), @AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.Agent.act\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.Agent's constructor, of its argument number 3, a value of AcornVerif.Intent.WorldInterface.Agent. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (self : AcornVerif.Intent.WorldInterface.Agent Obs Act), @AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act self → Prod.{0, 0} Obs Rat → Prod.{0, 0} Act (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act self)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.mirror\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.World\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.World.mk Bool Bool Bool Bool.false (fun (s : Bool) => s) (fun (x : Bool) => @OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (fun (x : Bool) => fun (x_1 : Bool) => True) (fun (x : Bool) => fun (a : Bool) => a)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.lastSeen\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.Agent Bool Bool\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @AcornVerif.Intent.WorldInterface.Agent.mk Bool Bool Bool Bool.false (fun (x : Bool) => fun (o : Prod.{0, 0} Bool Rat) => @Prod.mk.{0, 0} Bool Bool (@Prod.fst.{0, 0} Bool Rat o) (@Prod.fst.{0, 0} Bool Rat o))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.replaysPrevious\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.OneStream.Learner\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.OneStream.Learner := AcornVerif.Intent.OneStream.base; AcornVerif.Intent.OneStream.Learner.mk (AcornVerif.Intent.OneStream.Learner.toSystem __src) (fun (x : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem __src)) => fun (x_1 : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.Obs (AcornVerif.Intent.OneStream.Learner.toSystem __src)) Rat) => @List.cons.{0} AcornVerif.Intent.OneStream.Update (AcornVerif.Intent.OneStream.Update.learn (AcornVerif.Intent.OneStream.Datum.stream (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))))) (@List.nil.{0} AcornVerif.Intent.OneStream.Update)) (AcornVerif.Intent.OneStream.Learner.work __src) (AcornVerif.Intent.OneStream.Learner.resume __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.learnsElsewhere\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.OneStream.Learner\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.OneStream.Learner := AcornVerif.Intent.OneStream.base; AcornVerif.Intent.OneStream.Learner.mk (AcornVerif.Intent.OneStream.Learner.toSystem __src) (fun (x : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem __src)) => fun (x_1 : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.System.Obs (AcornVerif.Intent.OneStream.Learner.toSystem __src)) Rat) => @List.cons.{0} AcornVerif.Intent.OneStream.Update (AcornVerif.Intent.OneStream.Update.learn (AcornVerif.Intent.OneStream.Datum.stream (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))))) (@List.cons.{0} AcornVerif.Intent.OneStream.Update (AcornVerif.Intent.OneStream.Update.learn AcornVerif.Intent.OneStream.Datum.other) (@List.nil.{0} AcornVerif.Intent.OneStream.Update))) (AcornVerif.Intent.OneStream.Learner.work __src) (AcornVerif.Intent.OneStream.Learner.resume __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.storesStream\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.OneStream.Learner\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.OneStream.learner AcornVerif.Intent.WorldInterface.mirror AcornVerif.Intent.OneStream.hoarder (fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.OneStream.hoarder) => fun (x_1 : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) Rat) => @List.cons.{0} AcornVerif.Intent.OneStream.Update (AcornVerif.Intent.OneStream.Update.learn (AcornVerif.Intent.OneStream.Datum.stream (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))))) (@List.nil.{0} AcornVerif.Intent.OneStream.Update)) (fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.OneStream.hoarder) => fun (x_1 : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) Rat) => @OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@id.{1} (@AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.OneStream.hoarder))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.hoarder\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.Agent Bool Bool\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @AcornVerif.Intent.WorldInterface.Agent.mk Bool Bool (List.{0} Bool) (@List.nil.{0} Bool) (fun (m : List.{0} Bool) => fun (o : Prod.{0, 0} Bool Rat) => @Prod.mk.{0, 0} Bool (List.{0} Bool) (@Prod.fst.{0, 0} Bool Rat o) (@List.cons.{0} Bool (@Prod.fst.{0, 0} Bool Rat o) m))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.growingWork\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.OneStream.Learner\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.OneStream.learner AcornVerif.Intent.OneStream.clock AcornVerif.Intent.OneStream.still (fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.OneStream.clock) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.OneStream.clock) AcornVerif.Intent.OneStream.still) => fun (x_1 : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.OneStream.clock) Rat) => @List.nil.{0} AcornVerif.Intent.OneStream.Update) (fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.OneStream.clock) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.OneStream.clock) AcornVerif.Intent.OneStream.still) => fun (o : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.OneStream.clock) Rat) => @Prod.fst.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.OneStream.clock) Rat o) (@id.{1} (@AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.OneStream.clock) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.OneStream.clock) AcornVerif.Intent.OneStream.still))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.clock\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.World\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.World.mk Nat Nat Bool (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (fun (s : Nat) => s) (fun (x : Nat) => @OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (fun (x : Nat) => fun (x_1 : Bool) => True) (fun (s : Nat) => fun (x : Bool) => @HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) s (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.still\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.Agent Nat Bool\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @AcornVerif.Intent.WorldInterface.always Nat Bool Bool.true\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.always\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (a : Act), AcornVerif.Intent.WorldInterface.Agent Obs Act\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {Obs : Type} => fun {Act : Type} => fun (a : Act) => @AcornVerif.Intent.WorldInterface.Agent.mk Obs Act Unit Unit.unit (fun (x : Unit) => fun (x_1 : Prod.{0, 0} Obs Rat) => @Prod.mk.{0, 0} Act Unit a Unit.unit)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.plansMore\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.OneStream.Learner\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.OneStream.learner AcornVerif.Intent.OneStream.clock AcornVerif.Intent.OneStream.still (fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.OneStream.clock) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.OneStream.clock) AcornVerif.Intent.OneStream.still) => fun (o : Prod.{0, 0} Nat Rat) => @List.replicate.{0} AcornVerif.Intent.OneStream.Update (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) (@Prod.fst.{0, 0} Nat Rat o) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) AcornVerif.Intent.OneStream.Update.plan) (fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.OneStream.clock) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.OneStream.clock) AcornVerif.Intent.OneStream.still) => fun (x_1 : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.OneStream.clock) Rat) => @OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (@id.{1} (@AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.OneStream.clock) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.OneStream.clock) AcornVerif.Intent.OneStream.still))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.learnsOnce\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.OneStream.Learner\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.OneStream.learner AcornVerif.Intent.WorldInterface.mirror AcornVerif.Intent.OneStream.trained (fun (m : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.OneStream.trained) => fun (x : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) Rat) => @cond.{1} (List.{0} AcornVerif.Intent.OneStream.Update) m (@List.nil.{0} AcornVerif.Intent.OneStream.Update) (@List.cons.{0} AcornVerif.Intent.OneStream.Update (AcornVerif.Intent.OneStream.Update.learn (AcornVerif.Intent.OneStream.Datum.stream (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))))) (@List.nil.{0} AcornVerif.Intent.OneStream.Update))) (fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.OneStream.trained) => fun (x_1 : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) Rat) => @OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@id.{1} (@AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.OneStream.trained))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.trained\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.Agent Bool Bool\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @AcornVerif.Intent.WorldInterface.Agent.mk Bool Bool Bool Bool.false (fun (x : Bool) => fun (o : Prod.{0, 0} Bool Rat) => @Prod.mk.{0, 0} Bool Bool (@Prod.fst.{0, 0} Bool Rat o) Bool.true)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.plansOnce\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.OneStream.Learner\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.OneStream.learner AcornVerif.Intent.WorldInterface.mirror AcornVerif.Intent.OneStream.trained (fun (m : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.OneStream.trained) => fun (x : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) Rat) => @cond.{1} (List.{0} AcornVerif.Intent.OneStream.Update) m (@List.nil.{0} AcornVerif.Intent.OneStream.Update) (@List.cons.{0} AcornVerif.Intent.OneStream.Update AcornVerif.Intent.OneStream.Update.plan (@List.nil.{0} AcornVerif.Intent.OneStream.Update))) (fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.OneStream.trained) => fun (x_1 : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) Rat) => @OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@id.{1} (@AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.OneStream.trained))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.resetsAtRestart\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.OneStream.Learner\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.OneStream.learner AcornVerif.Intent.WorldInterface.attempts AcornVerif.Intent.OneStream.resetter (fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.attempts) AcornVerif.Intent.OneStream.resetter) => fun (o : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) Rat) => @cond.{1} (List.{0} AcornVerif.Intent.OneStream.Update) (@Prod.fst.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) Rat o) (@List.cons.{0} AcornVerif.Intent.OneStream.Update (AcornVerif.Intent.OneStream.Update.learn (AcornVerif.Intent.OneStream.Datum.stream (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))))) (@List.cons.{0} AcornVerif.Intent.OneStream.Update AcornVerif.Intent.OneStream.Update.reset (@List.nil.{0} AcornVerif.Intent.OneStream.Update))) (@List.cons.{0} AcornVerif.Intent.OneStream.Update (AcornVerif.Intent.OneStream.Update.learn (AcornVerif.Intent.OneStream.Datum.stream (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))))) (@List.nil.{0} AcornVerif.Intent.OneStream.Update))) (fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.attempts) AcornVerif.Intent.OneStream.resetter) => fun (x_1 : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) Rat) => @OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@id.{1} (@AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.attempts) AcornVerif.Intent.OneStream.resetter))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.attempts\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.World\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.World.mk Bool Bool Bool Bool.false (fun (s : Bool) => s) (fun (x : Bool) => @OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (fun (x : Bool) => fun (x_1 : Bool) => True) (fun (s : Bool) => fun (x : Bool) => Bool.not s)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.resetter\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.Agent Bool Bool\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @AcornVerif.Intent.WorldInterface.Agent.mk Bool Bool Bool Bool.false (fun (m : Bool) => fun (o : Prod.{0, 0} Bool Rat) => @Prod.mk.{0, 0} Bool Bool (@Prod.fst.{0, 0} Bool Rat o) (@cond.{1} Bool (@Prod.fst.{0, 0} Bool Rat o) Bool.false (Bool.or m (Bool.not (@Prod.fst.{0, 0} Bool Rat o)))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.runResetsAtRestart\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.OneStream.Learner\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | let __src : AcornVerif.Intent.OneStream.Learner := AcornVerif.Intent.OneStream.learner AcornVerif.Intent.WorldInterface.attempts AcornVerif.Intent.OneStream.lastSeen (fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.attempts) AcornVerif.Intent.OneStream.lastSeen) => fun (x_1 : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) Rat) => @List.cons.{0} AcornVerif.Intent.OneStream.Update (AcornVerif.Intent.OneStream.Update.learn (AcornVerif.Intent.OneStream.Datum.stream (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))))) (@List.nil.{0} AcornVerif.Intent.OneStream.Update)) (fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.attempts) AcornVerif.Intent.OneStream.lastSeen) => fun (x_1 : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) Rat) => @OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@id.{1} (@AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.attempts) AcornVerif.Intent.OneStream.lastSeen)); AcornVerif.Intent.OneStream.Learner.mk (AcornVerif.Intent.WorldInterface.System.mk (AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem __src)) (AcornVerif.Intent.WorldInterface.System.Obs (AcornVerif.Intent.OneStream.Learner.toSystem __src)) (AcornVerif.Intent.WorldInterface.System.Act (AcornVerif.Intent.OneStream.Learner.toSystem __src)) (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem __src)) (AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem __src)) (AcornVerif.Intent.WorldInterface.System.start (AcornVerif.Intent.OneStream.Learner.toSystem __src)) (AcornVerif.Intent.WorldInterface.System.observe (AcornVerif.Intent.OneStream.Learner.toSystem __src)) (AcornVerif.Intent.WorldInterface.System.reward (AcornVerif.Intent.OneStream.Learner.toSystem __src)) (AcornVerif.Intent.WorldInterface.System.available (AcornVerif.Intent.OneStream.Learner.toSystem __src)) (AcornVerif.Intent.WorldInterface.System.step (AcornVerif.Intent.OneStream.Learner.toSystem __src)) (AcornVerif.Intent.WorldInterface.System.initial (AcornVerif.Intent.OneStream.Learner.toSystem __src)) (AcornVerif.Intent.WorldInterface.System.act (AcornVerif.Intent.OneStream.Learner.toSystem __src)) (AcornVerif.Intent.WorldInterface.System.stopRequest (AcornVerif.Intent.OneStream.Learner.toSystem __src)) (AcornVerif.Intent.WorldInterface.System.goesOn (AcornVerif.Intent.OneStream.Learner.toSystem __src)) (AcornVerif.Intent.WorldInterface.System.given (AcornVerif.Intent.OneStream.Learner.toSystem __src)) (AcornVerif.Intent.WorldInterface.System.applied (AcornVerif.Intent.OneStream.Learner.toSystem __src)) (AcornVerif.Intent.WorldInterface.System.moved (AcornVerif.Intent.OneStream.Learner.toSystem __src)) (fun (s : AcornVerif.Intent.WorldInterface.System.State (AcornVerif.Intent.OneStream.Learner.toSystem __src)) => fun (x : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem __src)) => fun (x_1 : AcornVerif.Intent.WorldInterface.System.Input (AcornVerif.Intent.OneStream.Learner.toSystem __src)) => fun (m : AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem __src)) => @cond.{1} (AcornVerif.Intent.WorldInterface.System.Memory (AcornVerif.Intent.OneStream.Learner.toSystem __src)) s Bool.false m)) (AcornVerif.Intent.OneStream.Learner.updates __src) (AcornVerif.Intent.OneStream.Learner.work __src) (AcornVerif.Intent.OneStream.Learner.resume __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.resumesFresh\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.OneStream.Learner\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.OneStream.learner AcornVerif.Intent.WorldInterface.attempts AcornVerif.Intent.OneStream.lastSeen (fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.attempts) AcornVerif.Intent.OneStream.lastSeen) => fun (x_1 : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) Rat) => @List.cons.{0} AcornVerif.Intent.OneStream.Update (AcornVerif.Intent.OneStream.Update.learn (AcornVerif.Intent.OneStream.Datum.stream (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))))) (@List.nil.{0} AcornVerif.Intent.OneStream.Update)) (fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.attempts) AcornVerif.Intent.OneStream.lastSeen) => fun (x_1 : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) Rat) => @OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.attempts) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.attempts) AcornVerif.Intent.OneStream.lastSeen) => Bool.false)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.OneStream.severalAtOnce\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.OneStream.Learner\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.OneStream.learner AcornVerif.Intent.WorldInterface.mirror AcornVerif.Intent.OneStream.lastSeen (fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.OneStream.lastSeen) => fun (x_1 : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) Rat) => @List.cons.{0} AcornVerif.Intent.OneStream.Update (AcornVerif.Intent.OneStream.Update.learn (AcornVerif.Intent.OneStream.Datum.stream (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))))) (@List.cons.{0} AcornVerif.Intent.OneStream.Update (AcornVerif.Intent.OneStream.Update.learn (AcornVerif.Intent.OneStream.Datum.stream (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))))) (@List.cons.{0} AcornVerif.Intent.OneStream.Update AcornVerif.Intent.OneStream.Update.plan (@List.nil.{0} AcornVerif.Intent.OneStream.Update)))) (fun (x : @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.OneStream.lastSeen) => fun (x_1 : Prod.{0, 0} (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) Rat) => @OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) (@id.{1} (@AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.WorldInterface.World.Obs AcornVerif.Intent.WorldInterface.mirror) (AcornVerif.Intent.WorldInterface.World.Act AcornVerif.Intent.WorldInterface.mirror) AcornVerif.Intent.OneStream.lastSeen))\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.HoldsOf\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (c : LeanIntent.Consequence.{u} W), ∀ (r : LeanIntent.IntentRecord.{u} W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (c : LeanIntent.Consequence.{u} W) => fun (r : LeanIntent.IntentRecord.{u} W) => LeanIntent.Consequence.HoldsOf.match_1.{1} (fun (x : LeanIntent.Consequence.Kind) => Prop) (@LeanIntent.Consequence.kind.{u} W c) (fun («_» : Unit) => ∀ (w : W), @LeanIntent.IntentRecord.Meets.{u} W r w → @LeanIntent.Consequence.holds.{u} W c w) (fun («_» : Unit) => @LeanIntent.HasInstance.{u + 1} W (fun (w : W) => And (@LeanIntent.IntentRecord.Meets.{u} W r w) (@LeanIntent.Consequence.holds.{u} W c w)))\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (kind : LeanIntent.Consequence.Kind), ∀ (holds : W → Prop), LeanIntent.Consequence.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.entailment\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.possibility\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.HoldsOf.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : LeanIntent.Consequence.Kind → Sort u_1), ∀ (x : LeanIntent.Consequence.Kind), ∀ (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment), ∀ (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : LeanIntent.Consequence.Kind → Sort u_1) => fun (x : LeanIntent.Consequence.Kind) => fun (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment) => fun (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility) => @LeanIntent.Consequence.Kind.casesOn.{u_1} (fun (x_1 : LeanIntent.Consequence.Kind) => motive x_1) x (h_1 Unit.unit) (h_2 Unit.unit)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u}, ∀ (t : LeanIntent.Consequence.Kind), ∀ (entailment : motive LeanIntent.Consequence.Kind.entailment), ∀ (possibility : motive LeanIntent.Consequence.Kind.possibility), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u} => fun (t : LeanIntent.Consequence.Kind) => fun (entailment : motive LeanIntent.Consequence.Kind.entailment) => fun (possibility : motive LeanIntent.Consequence.Kind.possibility) => @LeanIntent.Consequence.Kind.rec.{u} motive entailment possibility t\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.kind\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.HasInstance\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {α : Sort u_1}, ∀ (P : α → Prop), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {α : Sort u_1} => fun (P : α → Prop) => @Exists.{u_1} α (fun (a : α) => P a)\n\
+    | ```\n\
+    | \n\
+    | ## Lean's own libraries\n\
+    | \n\
+    | The declarations of Lean's own libraries (Init, Std, Lean and Lake) are not printed: they are those of Lean 4.36.0, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, which made this text. A declaration is counted as Lean's own when Lean found the module that declares it in that release's library directory.\n\
+    | \n\
+    consequence the record's plain restatement\n\
+    shown as entailment\n\
+    predicate 1\n\
+    | the record, as its revision prints it\n\
+    verdict confirmed\n\
+    ",
+  "lean-intent statement 1\n\
+    kind origin\n\
+    project acorn\n\
+    id bigClass10-origin\n\
+    date 2026-12-05\n\
+    reference docs/mission-contract.md (Contract 2 conditions (a)-(c) and Sentence 6; 2026-11-03, 2026-11-20, 2026-11-30, and 2026-12-05)\n\
+    by owner\n\
+    as owner\n\
+    record AcornVerif.Intent.BigClass.bigClass10\n\
+    written by the agents working on Acorn (#286, Obligation 32), adopted from the owner-confirmed Contract 2 restatement (2026-11-03, 2026-11-20), the 2026-11-30 10%-small-share decision, and confirmed on 2026-12-05\n\
+    had read 1\n\
+    | docs/mission-contract.md (Contract 2 and Obligation 32), lean/AcornVerif/Intent/BigClass.lean, BigClassConsequences.lean, BigClassBlindReading.lean, and BigClassBlindCompare.lean\n\
+    adopted 5\n\
+    | 1. Every member's goal is reachable within an attempt from the state that attempt starts in (Contract 2 condition (a)).\n\
+    | 2. Before a member's goal is first met, every member gives every agent the exact same observation and reward as one shared reference world (Contract 2 condition (b), single-situation concealed form).\n\
+    | 3. On every attempt, any agent that keeps nothing of its experience solves at most a 1/10 (10%) share of the nonempty counted members (Contract 2 condition (c), owner-confirmed 2026-11-30 default denominator 10).\n\
+    | 4. One fixed boolean reading of observation and reward tells at every step whether the member's goal is met (Contract 2 Sentence 6).\n\
+    | 5. Every attempt of every agent's run in every member starts from that member's start state while the agent's memory carries across.\n\
+    ",
+  "lean-intent statement 1\n\
+    kind answer\n\
+    project acorn\n\
+    id bigClass10-restatement\n\
+    date 2026-12-05\n\
+    words 1\n\
+    | confirmed\n\
+    by owner\n\
+    as owner\n\
+    record AcornVerif.Intent.BigClass.bigClass10\n\
+    revision 1193\n\
+    | # The intent record AcornVerif.Intent.BigClass.bigClass10\n\
+    | \n\
+    | Each statement is printed exactly: as Lean syntax that Lean elaborates back to the term its kernel checks, binder names and metadata aside, from the root namespace with nothing opened. The plain words after it are written by a model and are trusted, not proved.\n\
+    | \n\
+    | ## Shape\n\
+    | \n\
+    | ### The subject\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Shape.value.{1} AcornVerif.Intent.Postcondition.Trial\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Nothing of its own: the subject is one Trial bundling a world class, its counted member list, attempt length, reward aggregator, horizon, lapse allowance, and agent, declared a plain value.\n\
+    | - **Rules out:** Nothing of its own.\n\
+    | - **Still allows:** Any Trial value that meets all five properties.\n\
+    | - **Freedom O5 leaves:** Two trials meeting the record may differ in everything the properties leave open: the observation, action, and index types, the members, counted list, attempt length, reward aggregator, horizon, lapse allowance, and agent.\n\
+    | \n\
+    | ## Domain hypotheses\n\
+    | \n\
+    | None.\n\
+    | \n\
+    | ## Properties\n\
+    | \n\
+    | ### every member's goal can be reached within an attempt from the state the attempt starts in\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Postcondition.Trial) => ∀ (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)), ∀ (i : AcornVerif.Intent.Postcondition.Trial.Index w), ∀ (n : Nat), @Exists.{1} (List.{0} (AcornVerif.Intent.Postcondition.Trial.Act w)) (fun (acts : List.{0} (AcornVerif.Intent.Postcondition.Trial.Act w)) => And (@LT.lt.{0} Nat instLTNat (@List.length.{0} (AcornVerif.Intent.Postcondition.Trial.Act w) acts) (AcornVerif.Intent.Postcondition.Trial.length w)) (@Eq.{1} Bool (@AcornVerif.Intent.Postcondition.Member.goal (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w) (AcornVerif.Intent.Postcondition.Trial.member w i) (@AcornVerif.Intent.BigClass.afterActions (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w) (AcornVerif.Intent.Postcondition.Trial.member w i) (AcornVerif.Intent.Postcondition.Trial.stateAt w A i (@HMul.hMul.{0, 0, 0} Nat Nat Nat (@instHMul.{0} Nat instMulNat) (AcornVerif.Intent.Postcondition.Trial.length w) n)) acts)) Bool.true))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** For every agent, every member of the class, and every attempt number, there is a sequence of fewer than attempt-length actions that reaches a goal state of that member from the state that attempt starts in.\n\
+    | - **Rules out:** A class containing any member whose goal cannot be reached within one attempt from an attempt start state.\n\
+    | - **Still allows:** Any reachable goal structure, whether deterministic search or multi-step trajectories within the attempt length.\n\
+    | - **Freedom O5 leaves:** Which action sequence reaches each goal and how many steps under the attempt length it takes.\n\
+    | \n\
+    | ### until a member's goal is first met, the member gives every agent what one reference world gives it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Postcondition.Trial) => @Exists.{2} (AcornVerif.Intent.Postcondition.Member (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) (fun (R : AcornVerif.Intent.Postcondition.Member (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) => ∀ (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)), ∀ (i : AcornVerif.Intent.Postcondition.Trial.Index w), ∀ (t : Nat), (∀ (u : Nat), @LE.le.{0} Nat instLENat u t → @Eq.{1} Bool (@AcornVerif.Intent.Postcondition.Member.goal (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w) (AcornVerif.Intent.Postcondition.Trial.member w i) (AcornVerif.Intent.Postcondition.Trial.stateAt w A i u)) Bool.false) → @Eq.{1} (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Obs w) Rat) (@AcornVerif.Intent.BigClass.given (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w) (AcornVerif.Intent.Postcondition.Trial.member w i) A t) (@AcornVerif.Intent.BigClass.given (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w) R A t))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** There is one reference world over the class's observation and action types such that, for every agent, member, and time up to which that member's goal has not yet been met, the member gives the agent the exact same observation and reward as that reference world.\n\
+    | - **Rules out:** A class whose members leak which member the agent is in before the goal is first met.\n\
+    | - **Still allows:** Any shared pre-goal observation and reward dynamics, and arbitrary divergence between members once a goal has been met.\n\
+    | - **Freedom O5 leaves:** What the shared reference world shows and what happens after a member's goal is reached.\n\
+    | \n\
+    | ### on every attempt, an agent that keeps nothing of its experience solves at most a 1/denom share of the nonempty counted members\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Postcondition.Trial) => And (@LE.le.{0} Nat instLENat (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 10) (instOfNatNat (nat_lit 10)))) (And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (@List.length.{0} (AcornVerif.Intent.Postcondition.Trial.Index w) (AcornVerif.Intent.Postcondition.Trial.counted w))) (@Exists.{1} Nat (fun (k : Nat) => And (@LE.le.{0} Nat instLENat (@HMul.hMul.{0, 0, 0} Nat Nat Nat (@instHMul.{0} Nat instMulNat) (@OfNat.ofNat.{0} Nat (nat_lit 10) (instOfNatNat (nat_lit 10))) k) (@List.length.{0} (AcornVerif.Intent.Postcondition.Trial.Index w) (AcornVerif.Intent.Postcondition.Trial.counted w))) (∀ (B : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)), @AcornVerif.Intent.Postcondition.KeepsNothing (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w) B → ∀ (n : Nat), @LE.le.{0} Nat instLENat (AcornVerif.Intent.Postcondition.Trial.solvedCount w B n) k))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The denominator is at least two, the counted member list is nonempty, and there is an integer bound k with 10 * k at most the counted member count such that on every attempt every agent that keeps nothing of its experience solves at most k counted members.\n\
+    | - **Rules out:** Empty counted lists and classes where an experience-free agent can solve more than a tenth (10%) of the counted members on some attempt, including two-door (50%) and cued-door classes.\n\
+    | - **Still allows:** Any concealed class with at least ten counted members where no experience-free agent solves more than one-tenth of them on any attempt.\n\
+    | - **Freedom O5 leaves:** How small the share is below 10% and how many counted members the class holds.\n\
+    | \n\
+    | ### one reading of what a member gives an agent says, at every time, whether the member's goal is met then\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Postcondition.Trial) => @Exists.{1} (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Obs w) Rat → Bool) (fun (signal : Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Obs w) Rat → Bool) => ∀ (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)), ∀ (i : AcornVerif.Intent.Postcondition.Trial.Index w), ∀ (t : Nat), @Eq.{1} Bool (signal (@AcornVerif.Intent.BigClass.given (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w) (AcornVerif.Intent.Postcondition.Trial.member w i) A t)) (@AcornVerif.Intent.Postcondition.Member.goal (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w) (AcornVerif.Intent.Postcondition.Trial.member w i) (AcornVerif.Intent.Postcondition.Trial.stateAt w A i t)))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** There is one fixed boolean reading of observation-and-reward pairs that equals every member's goal predicate at every step of every agent's run.\n\
+    | - **Rules out:** A class whose members hide whether their goal was met behind identical observation and reward pairs.\n\
+    | - **Still allows:** Reading goal satisfaction from the observation, from the reward, or from both together.\n\
+    | - **Freedom O5 leaves:** Which observation-and-reward pairs encode goal satisfaction.\n\
+    | \n\
+    | ### every attempt of every agent's run in a member starts from the state the member's world starts in\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Postcondition.Trial) => ∀ (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)), ∀ (i : AcornVerif.Intent.Postcondition.Trial.Index w), ∀ (n : Nat), @Eq.{1} (@AcornVerif.Intent.Postcondition.Member.State (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w) (AcornVerif.Intent.Postcondition.Trial.member w i)) (AcornVerif.Intent.Postcondition.Trial.stateAt w A i (@HMul.hMul.{0, 0, 0} Nat Nat Nat (@instHMul.{0} Nat instMulNat) (AcornVerif.Intent.Postcondition.Trial.length w) n)) (@AcornVerif.Intent.Postcondition.Member.start (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w) (AcornVerif.Intent.Postcondition.Trial.member w i))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** For every agent, every member, and every attempt number, the attempt begins in that member's start state.\n\
+    | - **Rules out:** A class whose members fail to return to their start state at attempt boundaries.\n\
+    | - **Still allows:** Any internal dynamics during an attempt as long as every attempt boundary returns to the member's start state while the agent's memory carries across.\n\
+    | - **Freedom O5 leaves:** How the world transitions within each attempt.\n\
+    | \n\
+    | ## Vocabulary\n\
+    | \n\
+    | ### the agent keeps nothing of its experience, a predicate over `AcornVerif.Intent.Postcondition.Entrant`\n\
+    | \n\
+    | ```lean\n\
+    | fun (c : AcornVerif.Intent.Postcondition.Entrant) => @AcornVerif.Intent.Postcondition.KeepsNothing (AcornVerif.Intent.Postcondition.Trial.Obs (@Sigma.fst.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) c)) (AcornVerif.Intent.Postcondition.Trial.Act (@Sigma.fst.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) c)) (@Sigma.snd.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) c)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The agent's next memory never depends on the observation or reward it receives.\n\
+    | - **Rules out:** Any agent whose memory update reads its observation or reward.\n\
+    | - **Still allows:** Stateless or clocked open-loop agents whose actions may still read the current percept.\n\
+    | - **Freedom O5 leaves:** None of its own: it is a definition the properties are written in.\n\
+    | \n\
+    | ### the member's goal is met at the time, a predicate over `AcornVerif.Intent.BigClass.Moment`\n\
+    | \n\
+    | ```lean\n\
+    | fun (c : AcornVerif.Intent.BigClass.Moment) => @Eq.{1} Bool (@AcornVerif.Intent.Postcondition.Member.goal (AcornVerif.Intent.Postcondition.Trial.Obs (@Sigma.fst.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index w) Nat)) c)) (AcornVerif.Intent.Postcondition.Trial.Act (@Sigma.fst.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index w) Nat)) c)) (AcornVerif.Intent.Postcondition.Trial.member (@Sigma.fst.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index w) Nat)) c) (@Prod.fst.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index (@Sigma.fst.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index w) Nat)) c)) Nat (@Prod.snd.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs (@Sigma.fst.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index w) Nat)) c)) (AcornVerif.Intent.Postcondition.Trial.Act (@Sigma.fst.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index w) Nat)) c))) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index (@Sigma.fst.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index w) Nat)) c)) Nat) (@Sigma.snd.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index w) Nat)) c)))) (AcornVerif.Intent.Postcondition.Trial.stateAt (@Sigma.fst.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index w) Nat)) c) (@Prod.fst.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs (@Sigma.fst.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index w) Nat)) c)) (AcornVerif.Intent.Postcondition.Trial.Act (@Sigma.fst.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index w) Nat)) c))) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index (@Sigma.fst.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index w) Nat)) c)) Nat) (@Sigma.snd.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index w) Nat)) c)) (@Prod.fst.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index (@Sigma.fst.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index w) Nat)) c)) Nat (@Prod.snd.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs (@Sigma.fst.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index w) Nat)) c)) (AcornVerif.Intent.Postcondition.Trial.Act (@Sigma.fst.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index w) Nat)) c))) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index (@Sigma.fst.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index w) Nat)) c)) Nat) (@Sigma.snd.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index w) Nat)) c))) (@Prod.snd.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index (@Sigma.fst.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index w) Nat)) c)) Nat (@Prod.snd.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs (@Sigma.fst.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index w) Nat)) c)) (AcornVerif.Intent.Postcondition.Trial.Act (@Sigma.fst.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index w) Nat)) c))) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index (@Sigma.fst.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index w) Nat)) c)) Nat) (@Sigma.snd.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index w) Nat)) c))))) Bool.true\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** At the given time of the agent's run in the given member, that member's goal predicate returns true.\n\
+    | - **Rules out:** Steps where the member's goal predicate is false.\n\
+    | - **Still allows:** Any step where the member's goal predicate is true.\n\
+    | - **Freedom O5 leaves:** None of its own: it is a definition the properties are written in.\n\
+    | \n\
+    | ## Consequences\n\
+    | \n\
+    | ### no agent that keeps nothing of its experience solves more than a tenth of the counted members on an attempt, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Postcondition.Trial) => ∀ (B : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)), @AcornVerif.Intent.Postcondition.KeepsNothing (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w) B → ∀ (n : Nat), @LE.le.{0} Nat instLENat (@HMul.hMul.{0, 0, 0} Nat Nat Nat (@instHMul.{0} Nat instMulNat) (@OfNat.ofNat.{0} Nat (nat_lit 10) (instOfNatNat (nat_lit 10))) (AcornVerif.Intent.Postcondition.Trial.solvedCount w B n)) (@List.length.{0} (AcornVerif.Intent.Postcondition.Trial.Index w) (AcornVerif.Intent.Postcondition.Trial.counted w))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** On every attempt, every agent that keeps nothing of its experience solves at most a tenth of the counted members (10 * solvedCount ≤ counted.length).\n\
+    | - **Rules out:** Any experience-free agent solving more than 10% of the counted members.\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** How far below 10% the experience-free solved count falls.\n\
+    | \n\
+    | ### on its first attempt, every agent solves at most a tenth of the counted members, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Postcondition.Trial) => ∀ (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)), @LE.le.{0} Nat instLENat (@HMul.hMul.{0, 0, 0} Nat Nat Nat (@instHMul.{0} Nat instMulNat) (@OfNat.ofNat.{0} Nat (nat_lit 10) (instOfNatNat (nat_lit 10))) (AcornVerif.Intent.Postcondition.Trial.solvedCount w A (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))))) (@List.length.{0} (AcornVerif.Intent.Postcondition.Trial.Index w) (AcornVerif.Intent.Postcondition.Trial.counted w))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** On its first attempt, every agent—even a learning agent—solves at most a tenth of the counted members, because concealment forces first-attempt runs before a goal hit to follow the reference-world script.\n\
+    | - **Rules out:** Any class where a learning agent can solve more than 10% of the counted members on attempt zero before seeing any goal.\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** How well a learning agent performs on later attempts after learning.\n\
+    | \n\
+    | ### no agent that keeps nothing of its experience solves every counted member on an attempt, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Postcondition.Trial) => ∀ (B : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)), @AcornVerif.Intent.Postcondition.KeepsNothing (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w) B → ∀ (n : Nat), @LT.lt.{0} Nat instLTNat (AcornVerif.Intent.Postcondition.Trial.solvedCount w B n) (@List.length.{0} (AcornVerif.Intent.Postcondition.Trial.Index w) (AcornVerif.Intent.Postcondition.Trial.counted w))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** On every attempt, no experience-free agent solves every counted member.\n\
+    | - **Rules out:** Classes solvable in one attempt by a fixed or experience-free policy.\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Nothing of its own.\n\
+    | \n\
+    | ### the class counts at least one member, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Postcondition.Trial) => @Ne.{1} (List.{0} (AcornVerif.Intent.Postcondition.Trial.Index w)) (AcornVerif.Intent.Postcondition.Trial.counted w) (@List.nil.{0} (AcornVerif.Intent.Postcondition.Trial.Index w))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The counted member list is nonempty.\n\
+    | - **Rules out:** Vacuous empty counted lists.\n\
+    | - **Still allows:** Any nonempty counted list meeting the 10% small-share bound.\n\
+    | - **Freedom O5 leaves:** How many counted members the class has.\n\
+    | \n\
+    | ### the trial unreachable, whose members' goals no state meets, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Postcondition.Trial) => @Ne.{2} AcornVerif.Intent.Postcondition.Trial w AcornVerif.Intent.BigClass.unreachable\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The trial unreachable, whose members' goals no state satisfies, does not meet the record.\n\
+    | - **Rules out:** That trial; tenDoors meets the record (tenDoors_meets_bigClass10).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything except being that trial.\n\
+    | \n\
+    | ### the trial revealing, whose members show their door before it is tried, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Postcondition.Trial) => @Ne.{2} AcornVerif.Intent.Postcondition.Trial w AcornVerif.Intent.BigClass.revealing\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The trial revealing, whose members show their secret door at start before it is tried, does not meet the record.\n\
+    | - **Rules out:** That trial; tenDoors meets the record (tenDoors_meets_bigClass10).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything except being that trial.\n\
+    | \n\
+    | ### the trial sameDoor, whose members are all solved by trying one door, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Postcondition.Trial) => @Ne.{2} AcornVerif.Intent.Postcondition.Trial w AcornVerif.Intent.BigClass.sameDoor\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The trial sameDoor, whose members are all solved by one door choice, does not meet the record.\n\
+    | - **Rules out:** That trial; tenDoors meets the record (tenDoors_meets_bigClass10).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything except being that trial.\n\
+    | \n\
+    | ### the trial hidden, whose members show and pay the same whether or not their goal is met, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Postcondition.Trial) => @Ne.{2} AcornVerif.Intent.Postcondition.Trial w AcornVerif.Intent.BigClass.hidden\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The trial hidden, whose members emit identical observation and reward whether or not their goal is met, does not meet the record.\n\
+    | - **Rules out:** That trial; tenDoors meets the record (tenDoors_meets_bigClass10).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything except being that trial.\n\
+    | \n\
+    | ### the trial stuck, whose members never return to the state they start in, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Postcondition.Trial) => @Ne.{2} AcornVerif.Intent.Postcondition.Trial w AcornVerif.Intent.BigClass.stuck\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The trial stuck, whose members never return to their start state, does not meet the record.\n\
+    | - **Rules out:** That trial; tenDoors meets the record (tenDoors_meets_bigClass10).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything except being that trial.\n\
+    | \n\
+    | ### the trial base, a two-door class where an experience-free agent solves half the counted members, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Postcondition.Trial) => @Ne.{2} AcornVerif.Intent.Postcondition.Trial w AcornVerif.Intent.Postcondition.base\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The two-door trial base, where an experience-free agent solves 1 of 2 (50%) counted members, does not meet bigClass10.\n\
+    | - **Rules out:** That two-door class; tenDoors at 1 of 10 (10%) meets the record (tenDoors_meets_bigClass10).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything except being that trial.\n\
+    | \n\
+    | ### a class may meet these conditions whatever its agent, even one that keeps nothing of its experience, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Postcondition.Trial) => @AcornVerif.Intent.Postcondition.KeepsNothing (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w) (AcornVerif.Intent.Postcondition.Trial.agent w)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Nothing more: some trial meeting bigClass10 has an experience-free agent (tenDoors_meets_bigClass10).\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** Separating world-class preconditions from agent postconditions.\n\
+    | - **Freedom O5 leaves:** Which agent is bundled into the Trial.\n\
+    | \n\
+    | ## Definitions the record's meaning reaches\n\
+    | \n\
+    | These are not statements of the record: each is a declaration that a statement above depends on, or that says what it is for a subject to meet the record and for a consequence to hold of it as shown, with everything those depend on in turn. Each is printed in full: its type, a definition's value, or for a definition by structural or well-founded recursion the equation that determines it, and an inductive type's constructors, which for a structure are its fields; a theorem's proof and an opaque constant's value are not, since no term that uses them depends on more than their types. Their plain words are those of the statements that use them.\n\
+    | \n\
+    | ### LeanIntent.Shape\n\
+    | \n\
+    | An inductive type. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type u → Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 1 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Shape.value\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.function\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (A : Type u), ∀ (B : A → Type u), LeanIntent.Shape.{u} (∀ (x : A), B x)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.step\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), LeanIntent.Shape.{u} (S → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.stepOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), LeanIntent.Shape.{u} (S → I → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.action\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.actionOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → I → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.bundle\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ {D : Type u}, ∀ (data : W → D), ∀ (first : LeanIntent.Member.{u} W), ∀ (rest : List.{u + 1} (LeanIntent.Member.{u} W)), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Member\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Member.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (In : Type u), ∀ (Out : Type u), ∀ (get : W → In → Out), LeanIntent.Member.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Trial\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.Postcondition.Trial.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (Obs : Type), ∀ (Act : Type), ∀ (Index : Type), ∀ (member : Index → AcornVerif.Intent.Postcondition.Member Obs Act), ∀ (counted : List.{0} Index), ∀ (length : Nat), ∀ (total : List.{0} Rat → Rat), ∀ (horizon : Nat), ∀ (lapses : Nat), ∀ (agent : AcornVerif.Intent.WorldInterface.Agent Obs Act), AcornVerif.Intent.Postcondition.Trial\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Member\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (Obs : Type), ∀ (Act : Type), Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 2 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.Postcondition.Member.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (State : Type), ∀ (start : State), ∀ (observe : State → Obs), ∀ (reward : State → Rat), ∀ (step : State → Act → State), ∀ (goal : State → Bool), AcornVerif.Intent.Postcondition.Member Obs Act\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.Agent\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (Obs : Type), ∀ (Act : Type), Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 2 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.WorldInterface.Agent.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (Memory : Type), ∀ (initial : Memory), ∀ (act : Memory → Prod.{0, 0} Obs Rat → Prod.{0, 0} Act Memory), AcornVerif.Intent.WorldInterface.Agent Obs Act\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Trial.Obs\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.Postcondition.Trial's constructor, of its argument number 1, a value of AcornVerif.Intent.Postcondition.Trial. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Postcondition.Trial), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Trial.Act\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.Postcondition.Trial's constructor, of its argument number 1, a value of AcornVerif.Intent.Postcondition.Trial. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Postcondition.Trial), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Trial.Index\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.Postcondition.Trial's constructor, of its argument number 1, a value of AcornVerif.Intent.Postcondition.Trial. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Postcondition.Trial), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Trial.length\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.Postcondition.Trial's constructor, of its argument number 1, a value of AcornVerif.Intent.Postcondition.Trial. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Postcondition.Trial), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Member.goal\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.Postcondition.Member's constructor, of its argument number 3, a value of AcornVerif.Intent.Postcondition.Member. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (self : AcornVerif.Intent.Postcondition.Member Obs Act), @AcornVerif.Intent.Postcondition.Member.State Obs Act self → Bool\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Member.State\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.Postcondition.Member's constructor, of its argument number 3, a value of AcornVerif.Intent.Postcondition.Member. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (self : AcornVerif.Intent.Postcondition.Member Obs Act), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Trial.member\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.Postcondition.Trial's constructor, of its argument number 1, a value of AcornVerif.Intent.Postcondition.Trial. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Postcondition.Trial), AcornVerif.Intent.Postcondition.Trial.Index self → AcornVerif.Intent.Postcondition.Member (AcornVerif.Intent.Postcondition.Trial.Obs self) (AcornVerif.Intent.Postcondition.Trial.Act self)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.BigClass.afterActions\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (M : AcornVerif.Intent.Postcondition.Member Obs Act), ∀ (s : @AcornVerif.Intent.Postcondition.Member.State Obs Act M), ∀ (acts : List.{0} Act), @AcornVerif.Intent.Postcondition.Member.State Obs Act M\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {Obs : Type} => fun {Act : Type} => fun (M : AcornVerif.Intent.Postcondition.Member Obs Act) => fun (s : @AcornVerif.Intent.Postcondition.Member.State Obs Act M) => fun (acts : List.{0} Act) => @List.foldl.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) Act (@AcornVerif.Intent.Postcondition.Member.step Obs Act M) s acts\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Member.step\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.Postcondition.Member's constructor, of its argument number 3, a value of AcornVerif.Intent.Postcondition.Member. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (self : AcornVerif.Intent.Postcondition.Member Obs Act), @AcornVerif.Intent.Postcondition.Member.State Obs Act self → Act → @AcornVerif.Intent.Postcondition.Member.State Obs Act self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Trial.stateAt\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.Postcondition.Trial), ∀ (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)), ∀ (i : AcornVerif.Intent.Postcondition.Trial.Index w), ∀ (t : Nat), @AcornVerif.Intent.Postcondition.Member.State (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w) (AcornVerif.Intent.Postcondition.Trial.member w i)\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Postcondition.Trial) => fun (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) => fun (i : AcornVerif.Intent.Postcondition.Trial.Index w) => fun (t : Nat) => @Prod.fst.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w) (AcornVerif.Intent.Postcondition.Trial.member w i)) (@AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w) A) (@AcornVerif.Intent.Postcondition.Member.run (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w) (AcornVerif.Intent.Postcondition.Trial.member w i) A t)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.Agent.Memory\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.Agent's constructor, of its argument number 3, a value of AcornVerif.Intent.WorldInterface.Agent. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (self : AcornVerif.Intent.WorldInterface.Agent Obs Act), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Member.run\n\
+    | \n\
+    | A definition by structural recursion. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (M : AcornVerif.Intent.Postcondition.Member Obs Act), ∀ (A : AcornVerif.Intent.WorldInterface.Agent Obs Act), Nat → Prod.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A)\n\
+    | ```\n\
+    | \n\
+    | Its value is not printed: Lean compiles a definition by recursion into a term its syntax cannot write. In its place is the equation Lean proves for it, `AcornVerif.Intent.Postcondition.Member.run.eq_def`, which Lean's kernel checked, stating its value at every argument:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (M : AcornVerif.Intent.Postcondition.Member Obs Act), ∀ (A : AcornVerif.Intent.WorldInterface.Agent Obs Act), ∀ (x : Nat), @Eq.{1} (Prod.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A)) (@AcornVerif.Intent.Postcondition.Member.run Obs Act M A x) (AcornVerif.Intent.Postcondition.Member.run.match_1.{1} (fun (x_1 : Nat) => Prod.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A)) x (fun («_» : Unit) => @Prod.mk.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) (@AcornVerif.Intent.Postcondition.Member.start Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.initial Obs Act A)) (fun (t : Nat) => @AcornVerif.Intent.Postcondition.Member.next Obs Act M A (@AcornVerif.Intent.Postcondition.Member.run Obs Act M A t)))\n\
+    | ```\n\
+    | \n\
+    | The equation determines AcornVerif.Intent.Postcondition.Member.run: Lean accepts a definition by structural recursion only when the right of the equation uses the values of AcornVerif.Intent.Postcondition.Member.run, and of any function defined together with it, only at structural subterms of the arguments it recurses on, so only one function, or family of functions defined together, satisfies their equations. AcornVerif.Intent.Postcondition.Member.run and its equation rest on no axiom but Lean's own.\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Member.run.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Nat → Sort u_1), ∀ (x : Nat), ∀ (h_1 : ∀ («_» : Unit), motive (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))), ∀ (h_2 : ∀ (t : Nat), motive (Nat.succ t)), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Nat → Sort u_1) => fun (x : Nat) => fun (h_1 : ∀ («_» : Unit), motive (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))) => fun (h_2 : ∀ (t : Nat), motive (Nat.succ t)) => @Nat.casesOn.{u_1} (fun (x_1 : Nat) => motive x_1) x (h_1 Unit.unit) (fun (n : Nat) => h_2 n)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Member.start\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.Postcondition.Member's constructor, of its argument number 3, a value of AcornVerif.Intent.Postcondition.Member. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (self : AcornVerif.Intent.Postcondition.Member Obs Act), @AcornVerif.Intent.Postcondition.Member.State Obs Act self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.Agent.initial\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.Agent's constructor, of its argument number 3, a value of AcornVerif.Intent.WorldInterface.Agent. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (self : AcornVerif.Intent.WorldInterface.Agent Obs Act), @AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Member.next\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (M : AcornVerif.Intent.Postcondition.Member Obs Act), ∀ (A : AcornVerif.Intent.WorldInterface.Agent Obs Act), ∀ (c : Prod.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A)), Prod.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A)\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {Obs : Type} => fun {Act : Type} => fun (M : AcornVerif.Intent.Postcondition.Member Obs Act) => fun (A : AcornVerif.Intent.WorldInterface.Agent Obs Act) => fun (c : Prod.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A)) => @Prod.mk.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) (@AcornVerif.Intent.Postcondition.Member.step Obs Act M (@Prod.fst.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) c) (@Prod.fst.{0, 0} Act (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) (@AcornVerif.Intent.WorldInterface.Agent.act Obs Act A (@Prod.snd.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) c) (@Prod.mk.{0, 0} Obs Rat (@AcornVerif.Intent.Postcondition.Member.observe Obs Act M (@Prod.fst.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) c)) (@AcornVerif.Intent.Postcondition.Member.reward Obs Act M (@Prod.fst.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) c)))))) (@Prod.snd.{0, 0} Act (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) (@AcornVerif.Intent.WorldInterface.Agent.act Obs Act A (@Prod.snd.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) c) (@Prod.mk.{0, 0} Obs Rat (@AcornVerif.Intent.Postcondition.Member.observe Obs Act M (@Prod.fst.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) c)) (@AcornVerif.Intent.Postcondition.Member.reward Obs Act M (@Prod.fst.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) c)))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.Agent.act\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.Agent's constructor, of its argument number 3, a value of AcornVerif.Intent.WorldInterface.Agent. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (self : AcornVerif.Intent.WorldInterface.Agent Obs Act), @AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act self → Prod.{0, 0} Obs Rat → Prod.{0, 0} Act (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act self)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Member.observe\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.Postcondition.Member's constructor, of its argument number 3, a value of AcornVerif.Intent.Postcondition.Member. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (self : AcornVerif.Intent.Postcondition.Member Obs Act), @AcornVerif.Intent.Postcondition.Member.State Obs Act self → Obs\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Member.reward\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.Postcondition.Member's constructor, of its argument number 3, a value of AcornVerif.Intent.Postcondition.Member. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (self : AcornVerif.Intent.Postcondition.Member Obs Act), @AcornVerif.Intent.Postcondition.Member.State Obs Act self → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.BigClass.given\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (M : AcornVerif.Intent.Postcondition.Member Obs Act), ∀ (A : AcornVerif.Intent.WorldInterface.Agent Obs Act), ∀ (t : Nat), Prod.{0, 0} Obs Rat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {Obs : Type} => fun {Act : Type} => fun (M : AcornVerif.Intent.Postcondition.Member Obs Act) => fun (A : AcornVerif.Intent.WorldInterface.Agent Obs Act) => fun (t : Nat) => @Prod.mk.{0, 0} Obs Rat (@AcornVerif.Intent.Postcondition.Member.observe Obs Act M (@Prod.fst.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) (@AcornVerif.Intent.Postcondition.Member.run Obs Act M A t))) (@AcornVerif.Intent.Postcondition.Member.reward Obs Act M (@Prod.fst.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) (@AcornVerif.Intent.Postcondition.Member.run Obs Act M A t)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Trial.counted\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.Postcondition.Trial's constructor, of its argument number 1, a value of AcornVerif.Intent.Postcondition.Trial. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Postcondition.Trial), List.{0} (AcornVerif.Intent.Postcondition.Trial.Index self)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.KeepsNothing\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (A : AcornVerif.Intent.WorldInterface.Agent Obs Act), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {Obs : Type} => fun {Act : Type} => fun (A : AcornVerif.Intent.WorldInterface.Agent Obs Act) => ∀ (m : @AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A), ∀ (o : Prod.{0, 0} Obs Rat), ∀ (o' : Prod.{0, 0} Obs Rat), @Eq.{1} (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) (@Prod.snd.{0, 0} Act (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) (@AcornVerif.Intent.WorldInterface.Agent.act Obs Act A m o)) (@Prod.snd.{0, 0} Act (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) (@AcornVerif.Intent.WorldInterface.Agent.act Obs Act A m o'))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Trial.solvedCount\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.Postcondition.Trial), ∀ (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)), ∀ (n : Nat), Nat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Postcondition.Trial) => fun (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) => fun (n : Nat) => @List.length.{0} (AcornVerif.Intent.Postcondition.Trial.Index w) (@List.filter.{0} (AcornVerif.Intent.Postcondition.Trial.Index w) (fun (i : AcornVerif.Intent.Postcondition.Trial.Index w) => AcornVerif.Intent.Postcondition.Trial.solves w A i n) (AcornVerif.Intent.Postcondition.Trial.counted w))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Trial.solves\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.Postcondition.Trial), ∀ (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)), ∀ (i : AcornVerif.Intent.Postcondition.Trial.Index w), ∀ (n : Nat), Bool\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Postcondition.Trial) => fun (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) => fun (i : AcornVerif.Intent.Postcondition.Trial.Index w) => fun (n : Nat) => @List.any.{0} Nat (AcornVerif.Intent.Postcondition.Trial.attemptTimes w n) (fun (t : Nat) => @AcornVerif.Intent.Postcondition.Member.goal (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w) (AcornVerif.Intent.Postcondition.Trial.member w i) (AcornVerif.Intent.Postcondition.Trial.stateAt w A i t))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Trial.attemptTimes\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.Postcondition.Trial), ∀ (n : Nat), List.{0} Nat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.Postcondition.Trial) => fun (n : Nat) => @List.map.{0, 0} Nat Nat (fun (x : Nat) => @HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) (@HMul.hMul.{0, 0, 0} Nat Nat Nat (@instHMul.{0} Nat instMulNat) (AcornVerif.Intent.Postcondition.Trial.length w) n) x) (List.range (AcornVerif.Intent.Postcondition.Trial.length w))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Entrant\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type 1\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @Sigma.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.BigClass.Moment\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type 1\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @Sigma.{1, 1} AcornVerif.Intent.Postcondition.Trial (fun (w : AcornVerif.Intent.Postcondition.Trial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs w) (AcornVerif.Intent.Postcondition.Trial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.Postcondition.Trial.Index w) Nat))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.BigClass.unreachable\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Postcondition.Trial\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.BigClass.classOf (fun (b : Bool) => have __src : AcornVerif.Intent.Postcondition.Member (Option.{0} Bool) Bool := AcornVerif.Intent.Postcondition.door (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) b; @AcornVerif.Intent.Postcondition.Member.mk (Option.{0} Bool) Bool (@AcornVerif.Intent.Postcondition.Member.State (Option.{0} Bool) Bool __src) (@AcornVerif.Intent.Postcondition.Member.start (Option.{0} Bool) Bool __src) (@AcornVerif.Intent.Postcondition.Member.observe (Option.{0} Bool) Bool __src) (@AcornVerif.Intent.Postcondition.Member.reward (Option.{0} Bool) Bool __src) (@AcornVerif.Intent.Postcondition.Member.step (Option.{0} Bool) Bool __src) (fun (x : @AcornVerif.Intent.Postcondition.Member.State (Option.{0} Bool) Bool __src) => Bool.false))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.BigClass.classOf\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (member : Bool → AcornVerif.Intent.Postcondition.Member (Option.{0} Bool) Bool), AcornVerif.Intent.Postcondition.Trial\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (member : Bool → AcornVerif.Intent.Postcondition.Member (Option.{0} Bool) Bool) => AcornVerif.Intent.Postcondition.Trial.mk (Option.{0} Bool) Bool Bool member (@List.cons.{0} Bool Bool.true (@List.cons.{0} Bool Bool.false (@List.nil.{0} Bool))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@List.sum.{0} Rat Rat.instAdd (@Zero.ofOfNat0.{0} Rat (@Rat.instOfNat (nat_lit 0)))) (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) AcornVerif.Intent.Postcondition.finder\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.finder\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.Agent (Option.{0} Bool) Bool\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @AcornVerif.Intent.WorldInterface.Agent.mk (Option.{0} Bool) Bool (Prod.{0, 0} (Option.{0} Bool) Bool) (@Prod.mk.{0, 0} (Option.{0} Bool) Bool (@Option.none.{0} Bool) Bool.true) (fun (m : Prod.{0, 0} (Option.{0} Bool) Bool) => fun (o : Prod.{0, 0} (Option.{0} Bool) Rat) => AcornVerif.Intent.Postcondition.finder.match_1.{1} (fun (x : Option.{0} Bool) => Prod.{0, 0} Bool (Prod.{0, 0} (Option.{0} Bool) Bool)) (@Prod.fst.{0, 0} (Option.{0} Bool) Rat o) (fun («_» : Unit) => @Prod.mk.{0, 0} Bool (Prod.{0, 0} (Option.{0} Bool) Bool) (@Option.getD.{0} Bool (@Prod.fst.{0, 0} (Option.{0} Bool) Bool m) Bool.true) (@Prod.mk.{0, 0} (Option.{0} Bool) Bool (@Prod.fst.{0, 0} (Option.{0} Bool) Bool m) (@Option.getD.{0} Bool (@Prod.fst.{0, 0} (Option.{0} Bool) Bool m) Bool.true))) (fun («_» : Unit) => @Prod.mk.{0, 0} Bool (Prod.{0, 0} (Option.{0} Bool) Bool) Bool.true (@Prod.mk.{0, 0} (Option.{0} Bool) Bool (@Option.some.{0} Bool (@Prod.snd.{0, 0} (Option.{0} Bool) Bool m)) (@Prod.snd.{0, 0} (Option.{0} Bool) Bool m))) (fun («_» : Unit) => @Prod.mk.{0, 0} Bool (Prod.{0, 0} (Option.{0} Bool) Bool) Bool.true (@Prod.mk.{0, 0} (Option.{0} Bool) Bool (@Option.some.{0} Bool (Bool.not (@Prod.snd.{0, 0} (Option.{0} Bool) Bool m))) (@Prod.snd.{0, 0} (Option.{0} Bool) Bool m))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.finder.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Option.{0} Bool → Sort u_1), ∀ (x : Option.{0} Bool), ∀ (h_1 : ∀ («_» : Unit), motive (@Option.none.{0} Bool)), ∀ (h_2 : ∀ («_» : Unit), motive (@Option.some.{0} Bool Bool.true)), ∀ (h_3 : ∀ («_» : Unit), motive (@Option.some.{0} Bool Bool.false)), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Option.{0} Bool → Sort u_1) => fun (x : Option.{0} Bool) => fun (h_1 : ∀ («_» : Unit), motive (@Option.none.{0} Bool)) => fun (h_2 : ∀ («_» : Unit), motive (@Option.some.{0} Bool Bool.true)) => fun (h_3 : ∀ («_» : Unit), motive (@Option.some.{0} Bool Bool.false)) => @Option.casesOn.{u_1, 0} Bool (fun (x_1 : Option.{0} Bool) => motive x_1) x (h_1 Unit.unit) (fun (val : Bool) => @Bool.casesOn.{u_1} (fun (x_1 : Bool) => motive (@Option.some.{0} Bool x_1)) val (h_3 Unit.unit) (h_2 Unit.unit))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.door\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (pay : Rat), ∀ (b : Bool), AcornVerif.Intent.Postcondition.Member (Option.{0} Bool) Bool\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (pay : Rat) => fun (b : Bool) => @AcornVerif.Intent.Postcondition.Member.mk (Option.{0} Bool) Bool AcornVerif.Intent.Postcondition.Door AcornVerif.Intent.Postcondition.Door.ask (fun (x : AcornVerif.Intent.Postcondition.Door) => AcornVerif.Intent.Postcondition.door.match_1.{1} (fun (x_1 : AcornVerif.Intent.Postcondition.Door) => Option.{0} Bool) x (fun («_» : Unit) => @Option.none.{0} Bool) (fun («_» : Unit) => @Option.some.{0} Bool Bool.true) (fun («_» : Unit) => @Option.some.{0} Bool Bool.false)) (fun (x : AcornVerif.Intent.Postcondition.Door) => AcornVerif.Intent.Postcondition.door.match_3.{1} (fun (x_1 : AcornVerif.Intent.Postcondition.Door) => Rat) x (fun («_» : Unit) => pay) (fun (x_1 : AcornVerif.Intent.Postcondition.Door) => @OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (fun (x : AcornVerif.Intent.Postcondition.Door) => fun (x_1 : Bool) => AcornVerif.Intent.Postcondition.door.match_6.{1} (fun (x_2 : AcornVerif.Intent.Postcondition.Door) => fun (x_3 : Bool) => AcornVerif.Intent.Postcondition.Door) x x_1 (fun (a : Bool) => @cond.{1} AcornVerif.Intent.Postcondition.Door (@BEq.beq.{0} Bool (@instBEqOfDecidableEq.{0} Bool instDecidableEqBool) a b) AcornVerif.Intent.Postcondition.Door.hit AcornVerif.Intent.Postcondition.Door.miss) (fun (x_2 : AcornVerif.Intent.Postcondition.Door) => fun (x_3 : Bool) => AcornVerif.Intent.Postcondition.Door.ask)) (fun (x : AcornVerif.Intent.Postcondition.Door) => AcornVerif.Intent.Postcondition.door.match_3.{1} (fun (x_1 : AcornVerif.Intent.Postcondition.Door) => Bool) x (fun («_» : Unit) => Bool.true) (fun (x_1 : AcornVerif.Intent.Postcondition.Door) => Bool.false))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Door\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.Postcondition.Door.ask\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Postcondition.Door\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.Postcondition.Door.hit\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Postcondition.Door\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.Postcondition.Door.miss\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Postcondition.Door\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.door.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : AcornVerif.Intent.Postcondition.Door → Sort u_1), ∀ (x : AcornVerif.Intent.Postcondition.Door), ∀ (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.Postcondition.Door.ask), ∀ (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.Postcondition.Door.hit), ∀ (h_3 : ∀ («_» : Unit), motive AcornVerif.Intent.Postcondition.Door.miss), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : AcornVerif.Intent.Postcondition.Door → Sort u_1) => fun (x : AcornVerif.Intent.Postcondition.Door) => fun (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.Postcondition.Door.ask) => fun (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.Postcondition.Door.hit) => fun (h_3 : ∀ («_» : Unit), motive AcornVerif.Intent.Postcondition.Door.miss) => @AcornVerif.Intent.Postcondition.Door.casesOn.{u_1} (fun (x_1 : AcornVerif.Intent.Postcondition.Door) => motive x_1) x (h_1 Unit.unit) (h_2 Unit.unit) (h_3 Unit.unit)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Door.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : AcornVerif.Intent.Postcondition.Door), Sort u}, ∀ (t : AcornVerif.Intent.Postcondition.Door), ∀ (ask : motive AcornVerif.Intent.Postcondition.Door.ask), ∀ (hit : motive AcornVerif.Intent.Postcondition.Door.hit), ∀ (miss : motive AcornVerif.Intent.Postcondition.Door.miss), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : AcornVerif.Intent.Postcondition.Door), Sort u} => fun (t : AcornVerif.Intent.Postcondition.Door) => fun (ask : motive AcornVerif.Intent.Postcondition.Door.ask) => fun (hit : motive AcornVerif.Intent.Postcondition.Door.hit) => fun (miss : motive AcornVerif.Intent.Postcondition.Door.miss) => @AcornVerif.Intent.Postcondition.Door.rec.{u} motive ask hit miss t\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.door.match_3\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : AcornVerif.Intent.Postcondition.Door → Sort u_1), ∀ (x : AcornVerif.Intent.Postcondition.Door), ∀ (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.Postcondition.Door.hit), ∀ (h_2 : ∀ (x_1 : AcornVerif.Intent.Postcondition.Door), motive x_1), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : AcornVerif.Intent.Postcondition.Door → Sort u_1) => fun (x : AcornVerif.Intent.Postcondition.Door) => fun (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.Postcondition.Door.hit) => fun (h_2 : ∀ (x_1 : AcornVerif.Intent.Postcondition.Door), motive x_1) => @AcornVerif.Intent.Postcondition.door._sparseCasesOn_3.{u_1} (fun (x_1 : AcornVerif.Intent.Postcondition.Door) => motive x_1) x (h_1 Unit.unit) (fun (h : Nat.hasNotBit (nat_lit 2) (AcornVerif.Intent.Postcondition.Door.ctorIdx x)) => h_2 x)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.door._sparseCasesOn_3\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : AcornVerif.Intent.Postcondition.Door), Sort u}, ∀ (t : AcornVerif.Intent.Postcondition.Door), ∀ (hit : motive AcornVerif.Intent.Postcondition.Door.hit), (∀ (h : Nat.hasNotBit (nat_lit 2) (AcornVerif.Intent.Postcondition.Door.ctorIdx t)), motive t) → motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : AcornVerif.Intent.Postcondition.Door), Sort u} => fun (t : AcornVerif.Intent.Postcondition.Door) => fun (hit : motive AcornVerif.Intent.Postcondition.Door.hit) => @AcornVerif.Intent.Postcondition.Door.rec.{u} (fun (x : AcornVerif.Intent.Postcondition.Door) => (∀ (h : Nat.hasNotBit (nat_lit 2) (AcornVerif.Intent.Postcondition.Door.ctorIdx x)), motive x) → motive x) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 2) (AcornVerif.Intent.Postcondition.Door.ctorIdx AcornVerif.Intent.Postcondition.Door.ask)), motive AcornVerif.Intent.Postcondition.Door.ask) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 2) (nat_lit 0))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 2) (AcornVerif.Intent.Postcondition.Door.ctorIdx AcornVerif.Intent.Postcondition.Door.hit)), motive AcornVerif.Intent.Postcondition.Door.hit) => hit) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 2) (AcornVerif.Intent.Postcondition.Door.ctorIdx AcornVerif.Intent.Postcondition.Door.miss)), motive AcornVerif.Intent.Postcondition.Door.miss) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 2) (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) t\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Door.ctorIdx\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Postcondition.Door → Nat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (x : AcornVerif.Intent.Postcondition.Door) => @AcornVerif.Intent.Postcondition.Door.casesOn.{1} (fun (x_1 : AcornVerif.Intent.Postcondition.Door) => Nat) x (nat_lit 0) (nat_lit 1) (nat_lit 2)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.door.match_6\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : AcornVerif.Intent.Postcondition.Door → Bool → Sort u_1), ∀ (x : AcornVerif.Intent.Postcondition.Door), ∀ (x_1 : Bool), ∀ (h_1 : ∀ (a : Bool), motive AcornVerif.Intent.Postcondition.Door.ask a), ∀ (h_2 : ∀ (x_2 : AcornVerif.Intent.Postcondition.Door), ∀ (x_3 : Bool), motive x_2 x_3), motive x x_1\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : AcornVerif.Intent.Postcondition.Door → Bool → Sort u_1) => fun (x : AcornVerif.Intent.Postcondition.Door) => fun (x_1 : Bool) => fun (h_1 : ∀ (a : Bool), motive AcornVerif.Intent.Postcondition.Door.ask a) => fun (h_2 : ∀ (x_2 : AcornVerif.Intent.Postcondition.Door), ∀ (x_3 : Bool), motive x_2 x_3) => @AcornVerif.Intent.Postcondition.door._sparseCasesOn_6.{u_1} (fun (x_2 : AcornVerif.Intent.Postcondition.Door) => motive x_2 x_1) x (h_1 x_1) (fun (h : Nat.hasNotBit (nat_lit 1) (AcornVerif.Intent.Postcondition.Door.ctorIdx x)) => h_2 x x_1)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.door._sparseCasesOn_6\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : AcornVerif.Intent.Postcondition.Door), Sort u}, ∀ (t : AcornVerif.Intent.Postcondition.Door), ∀ (ask : motive AcornVerif.Intent.Postcondition.Door.ask), (∀ (h : Nat.hasNotBit (nat_lit 1) (AcornVerif.Intent.Postcondition.Door.ctorIdx t)), motive t) → motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : AcornVerif.Intent.Postcondition.Door), Sort u} => fun (t : AcornVerif.Intent.Postcondition.Door) => fun (ask : motive AcornVerif.Intent.Postcondition.Door.ask) => @AcornVerif.Intent.Postcondition.Door.rec.{u} (fun (x : AcornVerif.Intent.Postcondition.Door) => (∀ (h : Nat.hasNotBit (nat_lit 1) (AcornVerif.Intent.Postcondition.Door.ctorIdx x)), motive x) → motive x) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 1) (AcornVerif.Intent.Postcondition.Door.ctorIdx AcornVerif.Intent.Postcondition.Door.ask)), motive AcornVerif.Intent.Postcondition.Door.ask) => ask) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 1) (AcornVerif.Intent.Postcondition.Door.ctorIdx AcornVerif.Intent.Postcondition.Door.hit)), motive AcornVerif.Intent.Postcondition.Door.hit) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 1) (nat_lit 1))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 1) (AcornVerif.Intent.Postcondition.Door.ctorIdx AcornVerif.Intent.Postcondition.Door.miss)), motive AcornVerif.Intent.Postcondition.Door.miss) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 1) (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) t\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.BigClass.revealing\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Postcondition.Trial\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.BigClass.classOf (fun (b : Bool) => let __src : AcornVerif.Intent.Postcondition.Member (Option.{0} Bool) Bool := AcornVerif.Intent.Postcondition.door (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) b; @AcornVerif.Intent.Postcondition.Member.mk (Option.{0} Bool) Bool (@AcornVerif.Intent.Postcondition.Member.State (Option.{0} Bool) Bool __src) (@AcornVerif.Intent.Postcondition.Member.start (Option.{0} Bool) Bool __src) (fun (s : AcornVerif.Intent.Postcondition.Door) => AcornVerif.Intent.BigClass.wall.match_1.{1} (fun (x : AcornVerif.Intent.Postcondition.Door) => Option.{0} Bool) s (fun («_» : Unit) => @Option.some.{0} Bool b) (fun («_» : Unit) => @Option.some.{0} Bool Bool.true) (fun («_» : Unit) => @Option.some.{0} Bool Bool.false)) (@AcornVerif.Intent.Postcondition.Member.reward (Option.{0} Bool) Bool __src) (@AcornVerif.Intent.Postcondition.Member.step (Option.{0} Bool) Bool __src) (@AcornVerif.Intent.Postcondition.Member.goal (Option.{0} Bool) Bool __src))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.BigClass.wall.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : AcornVerif.Intent.Postcondition.Door → Sort u_1), ∀ (x : AcornVerif.Intent.Postcondition.Door), ∀ (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.Postcondition.Door.ask), ∀ (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.Postcondition.Door.hit), ∀ (h_3 : ∀ («_» : Unit), motive AcornVerif.Intent.Postcondition.Door.miss), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : AcornVerif.Intent.Postcondition.Door → Sort u_1) => fun (x : AcornVerif.Intent.Postcondition.Door) => fun (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.Postcondition.Door.ask) => fun (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.Postcondition.Door.hit) => fun (h_3 : ∀ («_» : Unit), motive AcornVerif.Intent.Postcondition.Door.miss) => @AcornVerif.Intent.Postcondition.Door.casesOn.{u_1} (fun (x_1 : AcornVerif.Intent.Postcondition.Door) => motive x_1) x (h_1 Unit.unit) (h_2 Unit.unit) (h_3 Unit.unit)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.BigClass.sameDoor\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Postcondition.Trial\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.BigClass.classOf (fun (x : Bool) => AcornVerif.Intent.Postcondition.door (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) Bool.true)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.BigClass.hidden\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Postcondition.Trial\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.BigClass.classOf (fun (b : Bool) => let __src : AcornVerif.Intent.Postcondition.Member (Option.{0} Bool) Bool := AcornVerif.Intent.Postcondition.door (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) b; @AcornVerif.Intent.Postcondition.Member.mk (Option.{0} Bool) Bool (@AcornVerif.Intent.Postcondition.Member.State (Option.{0} Bool) Bool __src) (@AcornVerif.Intent.Postcondition.Member.start (Option.{0} Bool) Bool __src) (fun (s : AcornVerif.Intent.Postcondition.Door) => AcornVerif.Intent.BigClass.hidden.match_1.{1} (fun (x : AcornVerif.Intent.Postcondition.Door) => Option.{0} Bool) s (fun («_» : Unit) => @Option.none.{0} Bool) (fun (x : AcornVerif.Intent.Postcondition.Door) => @Option.some.{0} Bool Bool.false)) (@AcornVerif.Intent.Postcondition.Member.reward (Option.{0} Bool) Bool __src) (@AcornVerif.Intent.Postcondition.Member.step (Option.{0} Bool) Bool __src) (@AcornVerif.Intent.Postcondition.Member.goal (Option.{0} Bool) Bool __src))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.BigClass.hidden.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : AcornVerif.Intent.Postcondition.Door → Sort u_1), ∀ (s : AcornVerif.Intent.Postcondition.Door), ∀ (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.Postcondition.Door.ask), ∀ (h_2 : ∀ (x : AcornVerif.Intent.Postcondition.Door), motive x), motive s\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : AcornVerif.Intent.Postcondition.Door → Sort u_1) => fun (s : AcornVerif.Intent.Postcondition.Door) => fun (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.Postcondition.Door.ask) => fun (h_2 : ∀ (x : AcornVerif.Intent.Postcondition.Door), motive x) => @AcornVerif.Intent.BigClass.wall._sparseCasesOn_3.{u_1} (fun (x : AcornVerif.Intent.Postcondition.Door) => motive x) s (h_1 Unit.unit) (fun (h : Nat.hasNotBit (nat_lit 1) (AcornVerif.Intent.Postcondition.Door.ctorIdx s)) => h_2 s)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.BigClass.wall._sparseCasesOn_3\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : AcornVerif.Intent.Postcondition.Door), Sort u}, ∀ (t : AcornVerif.Intent.Postcondition.Door), ∀ (ask : motive AcornVerif.Intent.Postcondition.Door.ask), (∀ (h : Nat.hasNotBit (nat_lit 1) (AcornVerif.Intent.Postcondition.Door.ctorIdx t)), motive t) → motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : AcornVerif.Intent.Postcondition.Door), Sort u} => fun (t : AcornVerif.Intent.Postcondition.Door) => fun (ask : motive AcornVerif.Intent.Postcondition.Door.ask) => @AcornVerif.Intent.Postcondition.Door.rec.{u} (fun (x : AcornVerif.Intent.Postcondition.Door) => (∀ (h : Nat.hasNotBit (nat_lit 1) (AcornVerif.Intent.Postcondition.Door.ctorIdx x)), motive x) → motive x) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 1) (AcornVerif.Intent.Postcondition.Door.ctorIdx AcornVerif.Intent.Postcondition.Door.ask)), motive AcornVerif.Intent.Postcondition.Door.ask) => ask) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 1) (AcornVerif.Intent.Postcondition.Door.ctorIdx AcornVerif.Intent.Postcondition.Door.hit)), motive AcornVerif.Intent.Postcondition.Door.hit) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 1) (nat_lit 1))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 1) (AcornVerif.Intent.Postcondition.Door.ctorIdx AcornVerif.Intent.Postcondition.Door.miss)), motive AcornVerif.Intent.Postcondition.Door.miss) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 1) (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) t\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.BigClass.stuck\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Postcondition.Trial\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.BigClass.classOf (fun (b : Bool) => let __src : AcornVerif.Intent.Postcondition.Member (Option.{0} Bool) Bool := AcornVerif.Intent.Postcondition.door (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) b; @AcornVerif.Intent.Postcondition.Member.mk (Option.{0} Bool) Bool (@AcornVerif.Intent.Postcondition.Member.State (Option.{0} Bool) Bool __src) (@AcornVerif.Intent.Postcondition.Member.start (Option.{0} Bool) Bool __src) (@AcornVerif.Intent.Postcondition.Member.observe (Option.{0} Bool) Bool __src) (@AcornVerif.Intent.Postcondition.Member.reward (Option.{0} Bool) Bool __src) (fun (x : AcornVerif.Intent.Postcondition.Door) => fun (x_1 : Bool) => AcornVerif.Intent.Postcondition.Door.miss) (@AcornVerif.Intent.Postcondition.Member.goal (Option.{0} Bool) Bool __src))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.base\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Postcondition.Trial\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.Postcondition.doors (@List.sum.{0} Rat Rat.instAdd (@Zero.ofOfNat0.{0} Rat (@Rat.instOfNat (nat_lit 0)))) (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) AcornVerif.Intent.Postcondition.finder\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.doors\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (total : List.{0} Rat → Rat), ∀ (pay : Rat), ∀ (A : AcornVerif.Intent.WorldInterface.Agent (Option.{0} Bool) Bool), AcornVerif.Intent.Postcondition.Trial\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (total : List.{0} Rat → Rat) => fun (pay : Rat) => fun (A : AcornVerif.Intent.WorldInterface.Agent (Option.{0} Bool) Bool) => AcornVerif.Intent.Postcondition.Trial.mk (Option.{0} Bool) Bool Bool (AcornVerif.Intent.Postcondition.door pay) (@List.cons.{0} Bool Bool.true (@List.cons.{0} Bool Bool.false (@List.nil.{0} Bool))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) total (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) A\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Trial.agent\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 10, counted after the parameters in the type of AcornVerif.Intent.Postcondition.Trial's constructor, of its argument number 1, a value of AcornVerif.Intent.Postcondition.Trial. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.Postcondition.Trial), AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.Postcondition.Trial.Obs self) (AcornVerif.Intent.Postcondition.Trial.Act self)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Meets\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => And (@LeanIntent.IntentRecord.Dom.{u} W r w) (@LeanIntent.IntentRecord.Props.{u} W r w)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.IntentRecord.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (shape : LeanIntent.Shape.{u} W), ∀ (dom : List.{u} (LeanIntent.Clause.{u} W)), ∀ (props : List.{u} (LeanIntent.Clause.{u} W)), ∀ (vocab : List.{u + 1} LeanIntent.Pred.{u}), LeanIntent.IntentRecord.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Clause.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (holds : W → Prop), LeanIntent.Clause.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Pred\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Pred.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (name : String), ∀ (Arg : Type u), ∀ (holds : Arg → Prop), LeanIntent.Pred.{u}\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Dom\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (d : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.dom.{u} W r) d → @LeanIntent.Clause.holds.{u} W d w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.dom\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Clause's constructor, of its argument number 2, a value of LeanIntent.Clause. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Clause.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Props\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (p : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.props.{u} W r) p → @LeanIntent.Clause.holds.{u} W p w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.props\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.HoldsOf\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (c : LeanIntent.Consequence.{u} W), ∀ (r : LeanIntent.IntentRecord.{u} W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (c : LeanIntent.Consequence.{u} W) => fun (r : LeanIntent.IntentRecord.{u} W) => LeanIntent.Consequence.HoldsOf.match_1.{1} (fun (x : LeanIntent.Consequence.Kind) => Prop) (@LeanIntent.Consequence.kind.{u} W c) (fun («_» : Unit) => ∀ (w : W), @LeanIntent.IntentRecord.Meets.{u} W r w → @LeanIntent.Consequence.holds.{u} W c w) (fun («_» : Unit) => @LeanIntent.HasInstance.{u + 1} W (fun (w : W) => And (@LeanIntent.IntentRecord.Meets.{u} W r w) (@LeanIntent.Consequence.holds.{u} W c w)))\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (kind : LeanIntent.Consequence.Kind), ∀ (holds : W → Prop), LeanIntent.Consequence.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.entailment\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.possibility\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.HoldsOf.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : LeanIntent.Consequence.Kind → Sort u_1), ∀ (x : LeanIntent.Consequence.Kind), ∀ (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment), ∀ (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : LeanIntent.Consequence.Kind → Sort u_1) => fun (x : LeanIntent.Consequence.Kind) => fun (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment) => fun (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility) => @LeanIntent.Consequence.Kind.casesOn.{u_1} (fun (x_1 : LeanIntent.Consequence.Kind) => motive x_1) x (h_1 Unit.unit) (h_2 Unit.unit)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u}, ∀ (t : LeanIntent.Consequence.Kind), ∀ (entailment : motive LeanIntent.Consequence.Kind.entailment), ∀ (possibility : motive LeanIntent.Consequence.Kind.possibility), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u} => fun (t : LeanIntent.Consequence.Kind) => fun (entailment : motive LeanIntent.Consequence.Kind.entailment) => fun (possibility : motive LeanIntent.Consequence.Kind.possibility) => @LeanIntent.Consequence.Kind.rec.{u} motive entailment possibility t\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.kind\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.HasInstance\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {α : Sort u_1}, ∀ (P : α → Prop), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {α : Sort u_1} => fun (P : α → Prop) => @Exists.{u_1} α (fun (a : α) => P a)\n\
+    | ```\n\
+    | \n\
+    | ## Lean's own libraries\n\
+    | \n\
+    | The declarations of Lean's own libraries (Init, Std, Lean and Lake) are not printed: they are those of Lean 4.36.0, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, which made this text. A declaration is counted as Lean's own when Lean found the module that declares it in that release's library directory.\n\
+    | \n\
+    consequence the record's plain restatement\n\
+    shown as entailment\n\
+    predicate 1\n\
+    | the record, as its revision prints it\n\
+    verdict confirmed\n\
+    ",
+  "lean-intent statement 1\n\
+    kind origin\n\
+    project acorn\n\
+    id streamPostcondition-origin\n\
+    date 2026-12-05\n\
+    reference docs/mission-contract.md (Postcondition Mode B; 2026-11-03, 2026-11-20, 2026-11-30, and 2026-12-05 Fork S1 Option C)\n\
+    by owner\n\
+    as owner\n\
+    record AcornVerif.Intent.StreamPostcondition.streamPostcondition\n\
+    written by the agents working on Acorn (#286, Obligations 22, 25, 27, 28), adopted from the owner-confirmed Mode-B stream postcondition (2026-11-20, 2026-11-30) and Fork S1 Option C confirmation on 2026-12-05\n\
+    had read 1\n\
+    | docs/mission-contract.md (Postcondition and Obligations 22, 25, 27, 28), lean/AcornVerif/Intent/StreamPostcondition.lean, StreamPostconditionConsequences.lean, StreamPostconditionBlindReading.lean, and StreamPostconditionBlindCompare.lean\n\
+    adopted 5\n\
+    | 1. The counted member list has no duplicates, the freezing cutoff is strictly before the horizon step count, and the allowed lapses leave room for at least one later attempt before the horizon.\n\
+    | 2. On every counted member before the horizon, the agent earns strictly positive reward at a step if and only if that state satisfies the member's goal (Fork S1 Option C; Departure #5 stepping-stone scope for goal-instrumented Mode-B classes, keeping negative/zero non-goal penalties and internal OaK cumulants allowed while purely scalar continuing worlds without binary goals belong to a future Departure-#5-retiring pure-reward record).\n\
+    | 3. The agent solves at least one counted member early enough before the horizon to leave more than the allowed lapses of later attempts, and satisfies the class contract's resource bound.\n\
+    | 4. Summed plainly without clipping across all counted members and all steps before the horizon, the agent earns strictly more total stream reward than every experience-free rival, every resource-bounded rival that counterfactually freezes on the counted members at the cutoff, and (in three-rival mode) every reward-only rival.\n\
+    | 5. Once the agent solves a member, it retains that solution across stable-start later attempts before the horizon with at most the allowed lapses, and re-solves within lapses + 1 attempts once the start state stabilizes through the horizon.\n\
+    ",
+  "lean-intent statement 1\n\
+    kind answer\n\
+    project acorn\n\
+    id streamPostcondition-restatement\n\
+    date 2026-12-05\n\
+    words 1\n\
+    | confirmed\n\
+    by owner\n\
+    as owner\n\
+    record AcornVerif.Intent.StreamPostcondition.streamPostcondition\n\
+    revision 1726\n\
+    | # The intent record AcornVerif.Intent.StreamPostcondition.streamPostcondition\n\
+    | \n\
+    | Each statement is printed exactly: as Lean syntax that Lean elaborates back to the term its kernel checks, binder names and metadata aside, from the root namespace with nothing opened. The plain words after it are written by a model and are trusted, not proved.\n\
+    | \n\
+    | ## Shape\n\
+    | \n\
+    | ### The subject\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Shape.value.{1} AcornVerif.Intent.StreamPostcondition.StreamTrial\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Nothing of its own: the subject is one Mode-B stream-reward trial bundling a world class, its counted member list, attempt length, horizon, allowed lapses, freezing cutoff, rival comparison mode, contract-owned resource bound, and learning agent, declared a plain value.\n\
+    | - **Rules out:** Nothing of its own.\n\
+    | - **Still allows:** Any stream trial value that meets all eleven properties.\n\
+    | - **Freedom O5 leaves:** Two stream trials meeting the record may differ in everything the properties leave open: the observation, action, and index types, the members, counted list, attempt length, horizon, lapses, cutoff, comparison mode, resource bound, and agent.\n\
+    | \n\
+    | ## Domain hypotheses\n\
+    | \n\
+    | None.\n\
+    | \n\
+    | ## Properties\n\
+    | \n\
+    | ### the counted members list contains no duplicates\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => @List.Nodup.{0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.counted w)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The list of counted members of the class has no duplicates.\n\
+    | - **Rules out:** A trial that inflates total stream reward by listing the same member twice.\n\
+    | - **Still allows:** Any duplicate-free list of counted members, in any order.\n\
+    | - **Freedom O5 leaves:** Which members are counted and how many, as long as no member is duplicated.\n\
+    | \n\
+    | ### the stopping cutoff precedes the horizon step count\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => @LT.lt.{0} Nat instLTNat (AcornVerif.Intent.StreamPostcondition.StreamTrial.stopStep w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.horizonSteps w)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The freezing cutoff step is strictly less than the total number of steps in the horizon (attempt length times horizon).\n\
+    | - **Rules out:** A cutoff at or beyond the horizon, where a stopping rival never has to freeze before scoring ends.\n\
+    | - **Still allows:** Any stopping cutoff strictly before the horizon step count, including step zero.\n\
+    | - **Freedom O5 leaves:** Where before the horizon the cutoff sits.\n\
+    | \n\
+    | ### the allowed lapses leave room before the horizon for a later attempt\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => @LT.lt.{0} Nat instLTNat (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) (AcornVerif.Intent.StreamPostcondition.StreamTrial.lapses w) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) (AcornVerif.Intent.StreamPostcondition.StreamTrial.horizon w)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The allowed number of lapses plus one is strictly less than the horizon in attempts.\n\
+    | - **Rules out:** A lapse allowance so large that no later attempt remains before the horizon.\n\
+    | - **Still allows:** Any non-negative lapse allowance leaving at least two attempts in the horizon.\n\
+    | - **Freedom O5 leaves:** How many lapses are permitted relative to the horizon.\n\
+    | \n\
+    | ### on every counted member before the horizon, the agent earns positive reward at a step if and only if that state satisfies the member's goal\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => ∀ (i : AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w), @Membership.mem.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) (List.{0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w)) (@List.instMembership.{0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w)) (AcornVerif.Intent.StreamPostcondition.StreamTrial.counted w) i → ∀ (t : Nat), @LT.lt.{0} Nat instLTNat t (AcornVerif.Intent.StreamPostcondition.StreamTrial.horizonSteps w) → Iff (@LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (@AcornVerif.Intent.Postcondition.Member.reward (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.member w i) (AcornVerif.Intent.StreamPostcondition.StreamTrial.stateAt w (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent w) i t))) (@Eq.{1} Bool (@AcornVerif.Intent.Postcondition.Member.goal (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.member w i) (AcornVerif.Intent.StreamPostcondition.StreamTrial.stateAt w (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent w) i t)) Bool.true)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** On every counted member and every step before the horizon, the agent earns strictly positive reward if and only if that state satisfies the member's goal. Scope note: this goal-instrumented Mode-B record serves Fork F-A / Departure #5 stepping-stone classes where binary goals are instrumented; negative or zero non-goal penalties and internal OaK cumulants remain allowed, while purely scalar continuing worlds without binary goals belong to a future Departure-#5-retiring pure-reward record.\n\
+    | - **Rules out:** Both unpaid goals (reaching a goal state before the horizon with zero or negative reward) and non-goal shaping bonuses (earning strictly positive reward at a non-goal state before the horizon) along the agent's run on counted members.\n\
+    | - **Still allows:** Zero or negative non-goal rewards, varying positive magnitudes at goal states, internal non-reward OaK cumulants, and any reward behavior on unvisited states or after the horizon.\n\
+    | - **Freedom O5 leaves:** The positive reward values at goal states, non-positive values at non-goal states, and behavior off the agent's pre-horizon run.\n\
+    | \n\
+    | ### the agent solves at least one counted member on an attempt that leaves more later attempts before the horizon than the allowed lapses\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => @Exists.{1} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) (fun (i : AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) => And (@Membership.mem.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) (List.{0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w)) (@List.instMembership.{0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w)) (AcornVerif.Intent.StreamPostcondition.StreamTrial.counted w) i) (@Exists.{1} Nat (fun (n : Nat) => And (@LT.lt.{0} Nat instLTNat (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) n (AcornVerif.Intent.StreamPostcondition.StreamTrial.lapses w)) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) (AcornVerif.Intent.StreamPostcondition.StreamTrial.horizon w)) (@Eq.{1} Bool (AcornVerif.Intent.StreamPostcondition.StreamTrial.solves w (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent w) i n) Bool.true))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** There is at least one counted member and one attempt early enough before the horizon (leaving more than the allowed lapses of later attempts) on which the agent solves that member.\n\
+    | - **Rules out:** A trial where the agent never solves any counted member in time to make retention non-vacuous.\n\
+    | - **Still allows:** Solving any counted member on any sufficiently early attempt.\n\
+    | - **Freedom O5 leaves:** Which counted members are solved and on which attempts.\n\
+    | \n\
+    | ### the learning agent satisfies the class resource bound\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => AcornVerif.Intent.StreamPostcondition.StreamTrial.WithinBound w (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent w)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The learning agent satisfies the class contract's resource bound.\n\
+    | - **Rules out:** A learning agent that exceeds the class contract's own resource bound.\n\
+    | - **Still allows:** Any learning agent inside the contract-supplied resource bound.\n\
+    | - **Freedom O5 leaves:** What resource bound the class contract sets and how the agent fits inside it.\n\
+    | \n\
+    | ### over the whole stream up to the horizon, the agent earns strictly more total reward across the counted members than any agent that keeps nothing of its experience\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => ∀ (B : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)), @AcornVerif.Intent.Postcondition.KeepsNothing (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w) B → @LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.StreamPostcondition.StreamTrial.totalStreamReward w B) (AcornVerif.Intent.StreamPostcondition.StreamTrial.totalStreamReward w (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent w))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Summed plainly without clipping across all counted members and all steps before the horizon, the learning agent earns strictly more total stream reward than every agent that keeps nothing of its experience.\n\
+    | - **Rules out:** A learning agent tied or beaten over the stream by any experience-free rival.\n\
+    | - **Still allows:** Any margin of strict superiority over experience-free rivals across the stream.\n\
+    | - **Freedom O5 leaves:** How the margin is distributed across counted members and time steps.\n\
+    | \n\
+    | ### in three-rival mode, over the whole stream up to the horizon, the agent earns strictly more total reward across the counted members than any agent acting as a reward-only agent\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => @Eq.{1} AcornVerif.Intent.StreamPostcondition.ComparisonMode (AcornVerif.Intent.StreamPostcondition.StreamTrial.mode w) AcornVerif.Intent.StreamPostcondition.ComparisonMode.threeRivals → ∀ (B : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)), AcornVerif.Intent.StreamPostcondition.RunsAsRewardDriven w B → @LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.StreamPostcondition.StreamTrial.totalStreamReward w B) (AcornVerif.Intent.StreamPostcondition.StreamTrial.totalStreamReward w (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent w))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** In three-rival mode, summed plainly across all counted members and all steps before the horizon, the learning agent earns strictly more total stream reward than every agent acting as a reward-only agent on the class.\n\
+    | - **Rules out:** In three-rival mode, any learning agent tied or beaten over the stream by a reward-only rival.\n\
+    | - **Still allows:** In two-rival mode, classes where condition (e) is not required and a reward-only learner may succeed.\n\
+    | - **Freedom O5 leaves:** Whether a trial uses two-rival or three-rival mode, and the size of the margin in three-rival mode.\n\
+    | \n\
+    | ### over the whole stream up to the horizon, the agent earns strictly more total reward across the counted members than any bounded agent that counterfactually freezes at the cutoff\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => ∀ (B : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)), AcornVerif.Intent.StreamPostcondition.StreamTrial.WithinBound w B → AcornVerif.Intent.StreamPostcondition.FreezesOnTrial w B (AcornVerif.Intent.StreamPostcondition.StreamTrial.stopStep w) → @LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.StreamPostcondition.StreamTrial.totalStreamReward w B) (AcornVerif.Intent.StreamPostcondition.StreamTrial.totalStreamReward w (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent w))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Summed plainly across all counted members and all steps before the horizon, the learning agent earns strictly more total stream reward than every agent within the same contract resource bound that counterfactually freezes on all counted members at the cutoff.\n\
+    | - **Rules out:** A learning agent tied or beaten over the stream by any resource-bounded rival whose memory advances independently of percepts from the cutoff onward.\n\
+    | - **Still allows:** Any resource-bounded continuing learner strictly outperforming all bounded counterfactually frozen rivals.\n\
+    | - **Freedom O5 leaves:** How much further learning occurs after the cutoff and how the reward margin accumulates.\n\
+    | \n\
+    | ### once the agent has solved a member, it solves it again on every later attempt before the horizon, but for at most the stated number of lapses, while the member's attempts start from the same state\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => ∀ (i : AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w), @Exists.{1} (List.{0} Nat) (fun (lapsed : List.{0} Nat) => And (@LE.le.{0} Nat instLENat (@List.length.{0} Nat lapsed) (AcornVerif.Intent.StreamPostcondition.StreamTrial.lapses w)) (∀ (n : Nat), ∀ (n' : Nat), @LE.le.{0} Nat instLENat n n' → @LT.lt.{0} Nat instLTNat n' (AcornVerif.Intent.StreamPostcondition.StreamTrial.horizon w) → (∀ (k : Nat), @LE.le.{0} Nat instLENat n k → @LE.le.{0} Nat instLENat k n' → AcornVerif.Intent.StreamPostcondition.StreamTrial.SameProblem w i n k) → @Eq.{1} Bool (AcornVerif.Intent.StreamPostcondition.StreamTrial.solves w (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent w) i n) Bool.true → Not (@Membership.mem.{0, 0} Nat (List.{0} Nat) (@List.instMembership.{0} Nat) lapsed n') → @Eq.{1} Bool (AcornVerif.Intent.StreamPostcondition.StreamTrial.solves w (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent w) i n') Bool.true))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** For every member, there is a list of at most the allowed number of lapsed attempts such that once the agent solves that member on an attempt, it solves it again on every non-lapsed later attempt before the horizon while intermediate attempts start from the same state.\n\
+    | - **Rules out:** An agent that forgets how to solve a member on more than the allowed number of stable-start later attempts before the horizon.\n\
+    | - **Still allows:** Up to the allowed number of lapses, and misses when the member's starting state drifts.\n\
+    | - **Freedom O5 leaves:** Which attempts lapse, within the count, and behavior after the horizon or after state drift.\n\
+    | \n\
+    | ### once the agent has solved a member, it solves it again within the stated number of lapses and one attempt more, once the member's attempts up to the horizon stay at the state the solved one started from, where those attempts come before the horizon\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => ∀ (i : AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w), ∀ (n : Nat), ∀ (n' : Nat), @LE.le.{0} Nat instLENat n n' → @LT.lt.{0} Nat instLTNat (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) n' (AcornVerif.Intent.StreamPostcondition.StreamTrial.lapses w)) (AcornVerif.Intent.StreamPostcondition.StreamTrial.horizon w) → (∀ (k : Nat), @LE.le.{0} Nat instLENat n' k → @LT.lt.{0} Nat instLTNat k (AcornVerif.Intent.StreamPostcondition.StreamTrial.horizon w) → AcornVerif.Intent.StreamPostcondition.StreamTrial.SameProblem w i n k) → @Eq.{1} Bool (AcornVerif.Intent.StreamPostcondition.StreamTrial.solves w (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent w) i n) Bool.true → @Exists.{1} Nat (fun (n'' : Nat) => And (@LE.le.{0} Nat instLENat n' n'') (And (@LE.le.{0} Nat instLENat n'' (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) n' (AcornVerif.Intent.StreamPostcondition.StreamTrial.lapses w))) (@Eq.{1} Bool (AcornVerif.Intent.StreamPostcondition.StreamTrial.solves w (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent w) i n'') Bool.true)))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** For every member, once the agent solves it on an attempt and later attempts from some point up to the horizon all start from that same state, the agent solves it again within the allowed number of lapses (at most lapses + 1 attempts) before the horizon.\n\
+    | - **Rules out:** An agent that stays unable to re-solve a member across a run of more than the allowed number of lapses once its start state returns and stays stable through the horizon.\n\
+    | - **Still allows:** Temporary forgetting after state drift as long as the agent re-solves within the lapse window once the start state stabilizes.\n\
+    | - **Freedom O5 leaves:** Which attempt within the lapse window re-solves the member.\n\
+    | \n\
+    | ## Vocabulary\n\
+    | \n\
+    | ### the agent keeps nothing of its experience, a predicate over `AcornVerif.Intent.StreamPostcondition.StreamEntrant`\n\
+    | \n\
+    | ```lean\n\
+    | fun (c : AcornVerif.Intent.StreamPostcondition.StreamEntrant) => @AcornVerif.Intent.Postcondition.KeepsNothing (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs (@Sigma.fst.{1, 1} AcornVerif.Intent.StreamPostcondition.StreamTrial (fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) c)) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act (@Sigma.fst.{1, 1} AcornVerif.Intent.StreamPostcondition.StreamTrial (fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) c)) (@Sigma.snd.{1, 1} AcornVerif.Intent.StreamPostcondition.StreamTrial (fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) c)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The agent's next memory never depends on the observation or reward it receives.\n\
+    | - **Rules out:** Any agent whose memory update reads its observation or reward.\n\
+    | - **Still allows:** Stateless or clocked open-loop agents whose actions may still read the current percept.\n\
+    | - **Freedom O5 leaves:** None of its own: it is a definition the properties are written in.\n\
+    | \n\
+    | ### the agent acts as a reward-only agent on the class, a predicate over `AcornVerif.Intent.StreamPostcondition.StreamEntrant`\n\
+    | \n\
+    | ```lean\n\
+    | fun (c : AcornVerif.Intent.StreamPostcondition.StreamEntrant) => AcornVerif.Intent.StreamPostcondition.RunsAsRewardDriven (@Sigma.fst.{1, 1} AcornVerif.Intent.StreamPostcondition.StreamTrial (fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) c) (@Sigma.snd.{1, 1} AcornVerif.Intent.StreamPostcondition.StreamTrial (fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) c)\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** There is a reward-driven shadow agent whose actions depend only on past and current rewards and whose world states match the agent's states at every step before the horizon on every member of the class.\n\
+    | - **Rules out:** Agents whose trajectory before the horizon on some member of the class genuinely depends on observations.\n\
+    | - **Still allows:** Agents observationally equivalent before the horizon across all members of the class to a reward-driven agent.\n\
+    | - **Freedom O5 leaves:** None of its own: it is a definition the properties are written in.\n\
+    | \n\
+    | ### the agent counterfactually freezes at the class cutoff, a predicate over `AcornVerif.Intent.StreamPostcondition.StreamEntrant`\n\
+    | \n\
+    | ```lean\n\
+    | fun (c : AcornVerif.Intent.StreamPostcondition.StreamEntrant) => AcornVerif.Intent.StreamPostcondition.FreezesOnTrial (@Sigma.fst.{1, 1} AcornVerif.Intent.StreamPostcondition.StreamTrial (fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) c) (@Sigma.snd.{1, 1} AcornVerif.Intent.StreamPostcondition.StreamTrial (fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) c) (AcornVerif.Intent.StreamPostcondition.StreamTrial.stopStep (@Sigma.fst.{1, 1} AcornVerif.Intent.StreamPostcondition.StreamTrial (fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) c))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** On every counted member, from the memory reached at the cutoff step onward, there is an advance function such that the agent's next memory follows that function independently of all future observations and rewards.\n\
+    | - **Rules out:** Agents whose memory update still depends on percepts after the cutoff on some counted member.\n\
+    | - **Still allows:** Agents that learn before the cutoff and then freeze counterfactually on all continuations afterward.\n\
+    | - **Freedom O5 leaves:** None of its own: it is a definition the properties are written in.\n\
+    | \n\
+    | ### the agent solves the member on the attempt, a predicate over `AcornVerif.Intent.StreamPostcondition.StreamAttempt`\n\
+    | \n\
+    | ```lean\n\
+    | fun (c : AcornVerif.Intent.StreamPostcondition.StreamAttempt) => @Eq.{1} Bool (AcornVerif.Intent.StreamPostcondition.StreamTrial.solves (@Sigma.fst.{1, 1} AcornVerif.Intent.StreamPostcondition.StreamTrial (fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) Nat)) c) (@Prod.fst.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs (@Sigma.fst.{1, 1} AcornVerif.Intent.StreamPostcondition.StreamTrial (fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) Nat)) c)) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act (@Sigma.fst.{1, 1} AcornVerif.Intent.StreamPostcondition.StreamTrial (fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) Nat)) c))) (Prod.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index (@Sigma.fst.{1, 1} AcornVerif.Intent.StreamPostcondition.StreamTrial (fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) Nat)) c)) Nat) (@Sigma.snd.{1, 1} AcornVerif.Intent.StreamPostcondition.StreamTrial (fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) Nat)) c)) (@Prod.fst.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index (@Sigma.fst.{1, 1} AcornVerif.Intent.StreamPostcondition.StreamTrial (fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) Nat)) c)) Nat (@Prod.snd.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs (@Sigma.fst.{1, 1} AcornVerif.Intent.StreamPostcondition.StreamTrial (fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) Nat)) c)) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act (@Sigma.fst.{1, 1} AcornVerif.Intent.StreamPostcondition.StreamTrial (fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) Nat)) c))) (Prod.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index (@Sigma.fst.{1, 1} AcornVerif.Intent.StreamPostcondition.StreamTrial (fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) Nat)) c)) Nat) (@Sigma.snd.{1, 1} AcornVerif.Intent.StreamPostcondition.StreamTrial (fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) Nat)) c))) (@Prod.snd.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index (@Sigma.fst.{1, 1} AcornVerif.Intent.StreamPostcondition.StreamTrial (fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) Nat)) c)) Nat (@Prod.snd.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs (@Sigma.fst.{1, 1} AcornVerif.Intent.StreamPostcondition.StreamTrial (fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) Nat)) c)) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act (@Sigma.fst.{1, 1} AcornVerif.Intent.StreamPostcondition.StreamTrial (fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) Nat)) c))) (Prod.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index (@Sigma.fst.{1, 1} AcornVerif.Intent.StreamPostcondition.StreamTrial (fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) Nat)) c)) Nat) (@Sigma.snd.{1, 1} AcornVerif.Intent.StreamPostcondition.StreamTrial (fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) Nat)) c)))) Bool.true\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** On the given member and attempt, at least one step within the attempt's time window visits a state where the member's goal predicate returns true.\n\
+    | - **Rules out:** Attempts during which the member's goal is never satisfied.\n\
+    | - **Still allows:** Attempts that hit the goal on one or more steps.\n\
+    | - **Freedom O5 leaves:** None of its own: it is a definition the properties are written in.\n\
+    | \n\
+    | ## Consequences\n\
+    | \n\
+    | ### the agent keeps something of its experience, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => Not (@AcornVerif.Intent.Postcondition.KeepsNothing (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent w))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The learning agent does not keep nothing of its experience.\n\
+    | - **Rules out:** Any experience-free learning agent.\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** How the learning agent uses its experience.\n\
+    | \n\
+    | ### the agent does not counterfactually freeze at the class cutoff, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => Not (AcornVerif.Intent.StreamPostcondition.FreezesOnTrial w (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.stopStep w))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The learning agent does not counterfactually freeze on the counted members at the class cutoff.\n\
+    | - **Rules out:** Any learning agent that stops learning at or before the cutoff.\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** How the learning agent continues learning after the cutoff.\n\
+    | \n\
+    | ### in three-rival mode, the agent does not act as a reward-only agent on the class, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => @Eq.{1} AcornVerif.Intent.StreamPostcondition.ComparisonMode (AcornVerif.Intent.StreamPostcondition.StreamTrial.mode w) AcornVerif.Intent.StreamPostcondition.ComparisonMode.threeRivals → Not (AcornVerif.Intent.StreamPostcondition.RunsAsRewardDriven w (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent w))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** In three-rival mode, the learning agent does not act as a reward-only agent on the class.\n\
+    | - **Rules out:** Any reward-only learner in three-rival mode.\n\
+    | - **Still allows:** Reward-only learners in two-rival mode.\n\
+    | - **Freedom O5 leaves:** How the learner uses observations in three-rival mode.\n\
+    | \n\
+    | ### in three-rival mode, perceiving decides the class stream-reward promise, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => @Eq.{1} AcornVerif.Intent.StreamPostcondition.ComparisonMode (AcornVerif.Intent.StreamPostcondition.StreamTrial.mode w) AcornVerif.Intent.StreamPostcondition.ComparisonMode.threeRivals → AcornVerif.Intent.StreamPostcondition.PerceivingDecidesPromise w\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** In three-rival mode, perceiving decides the class stream-reward promise: some agent strictly beats every reward-only agent over the stream.\n\
+    | - **Rules out:** Three-rival trials where observations are unnecessary to match the agent.\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Which observations separate the learner from reward-only rivals.\n\
+    | \n\
+    | ### the class counts at least one member, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => @Ne.{1} (List.{0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w)) (AcornVerif.Intent.StreamPostcondition.StreamTrial.counted w) (@List.nil.{0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The counted member list is nonempty.\n\
+    | - **Rules out:** Empty counted lists where total stream reward is trivially zero for all agents.\n\
+    | - **Still allows:** Any nonempty duplicate-free counted list.\n\
+    | - **Freedom O5 leaves:** How many counted members the class has.\n\
+    | \n\
+    | ### both attempt length and horizon are positive, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => And (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.StreamPostcondition.StreamTrial.length w)) (@LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (AcornVerif.Intent.StreamPostcondition.StreamTrial.horizon w))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Both the attempt length and the horizon in attempts are strictly positive.\n\
+    | - **Rules out:** Zero-length attempts or zero-attempt horizons.\n\
+    | - **Still allows:** Any positive attempt length and horizon.\n\
+    | - **Freedom O5 leaves:** The exact positive attempt length and horizon.\n\
+    | \n\
+    | ### the agent solves some counted member with room for later attempts before the horizon, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => @Exists.{1} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) (fun (i : AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) => And (@Membership.mem.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) (List.{0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w)) (@List.instMembership.{0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w)) (AcornVerif.Intent.StreamPostcondition.StreamTrial.counted w) i) (@Exists.{1} Nat (fun (n : Nat) => And (@LT.lt.{0} Nat instLTNat (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) (@HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) n (AcornVerif.Intent.StreamPostcondition.StreamTrial.lapses w)) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) (AcornVerif.Intent.StreamPostcondition.StreamTrial.horizon w)) (@Eq.{1} Bool (AcornVerif.Intent.StreamPostcondition.StreamTrial.solves w (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent w) i n) Bool.true))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The agent solves at least one counted member early enough before the horizon to leave more than the allowed lapses of later attempts.\n\
+    | - **Rules out:** Trials where the agent solves nothing early enough for retention to bite.\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Which member is solved and on which early attempt.\n\
+    | \n\
+    | ### every goal state reached by the agent on a counted member before the horizon earns strictly positive reward, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => ∀ (i : AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w), @Membership.mem.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) (List.{0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w)) (@List.instMembership.{0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w)) (AcornVerif.Intent.StreamPostcondition.StreamTrial.counted w) i → ∀ (t : Nat), @LT.lt.{0} Nat instLTNat t (AcornVerif.Intent.StreamPostcondition.StreamTrial.horizonSteps w) → @Eq.{1} Bool (@AcornVerif.Intent.Postcondition.Member.goal (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.member w i) (AcornVerif.Intent.StreamPostcondition.StreamTrial.stateAt w (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent w) i t)) Bool.true → @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (@AcornVerif.Intent.Postcondition.Member.reward (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.member w i) (AcornVerif.Intent.StreamPostcondition.StreamTrial.stateAt w (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent w) i t))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Every goal state reached by the agent on a counted member before the horizon earns strictly positive reward.\n\
+    | - **Rules out:** Unpaid goal states on the agent's pre-horizon run.\n\
+    | - **Still allows:** Any positive reward magnitude at goal states.\n\
+    | - **Freedom O5 leaves:** How much positive reward each goal state pays.\n\
+    | \n\
+    | ### every strictly positive reward earned by the agent on a counted member before the horizon occurs at a goal state, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => ∀ (i : AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w), @Membership.mem.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) (List.{0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w)) (@List.instMembership.{0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w)) (AcornVerif.Intent.StreamPostcondition.StreamTrial.counted w) i → ∀ (t : Nat), @LT.lt.{0} Nat instLTNat t (AcornVerif.Intent.StreamPostcondition.StreamTrial.horizonSteps w) → @LT.lt.{0} Rat Rat.instLT (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))) (@AcornVerif.Intent.Postcondition.Member.reward (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.member w i) (AcornVerif.Intent.StreamPostcondition.StreamTrial.stateAt w (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent w) i t)) → @Eq.{1} Bool (@AcornVerif.Intent.Postcondition.Member.goal (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.member w i) (AcornVerif.Intent.StreamPostcondition.StreamTrial.stateAt w (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent w) i t)) Bool.true\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Every strictly positive reward earned by the agent on a counted member before the horizon occurs at a goal state.\n\
+    | - **Rules out:** Positive non-goal shaping bonuses on the agent's pre-horizon run.\n\
+    | - **Still allows:** Zero or negative reward at non-goal states.\n\
+    | - **Freedom O5 leaves:** Which non-positive rewards occur at non-goal states.\n\
+    | \n\
+    | ### a stream trial with duplicate counted members is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => @Ne.{2} AcornVerif.Intent.StreamPostcondition.StreamTrial w AcornVerif.Intent.StreamPostcondition.streamDuplicateCounted\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The trial streamDuplicateCounted, which lists a counted member twice, does not meet the record.\n\
+    | - **Rules out:** That trial; streamBase with deduplicated counted members meets the record (streamBase_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything except being that trial.\n\
+    | \n\
+    | ### a stream trial whose stopping cutoff is not before the horizon step count is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => @Ne.{2} AcornVerif.Intent.StreamPostcondition.StreamTrial w AcornVerif.Intent.StreamPostcondition.streamLateCutoff\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The trial streamLateCutoff, whose cutoff equals the horizon step count, does not meet the record.\n\
+    | - **Rules out:** That trial; streamBase with cutoff 2 < 8 meets the record (streamBase_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything except being that trial.\n\
+    | \n\
+    | ### a stream trial whose allowed lapses leave no room before the horizon is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => @Ne.{2} AcornVerif.Intent.StreamPostcondition.StreamTrial w AcornVerif.Intent.StreamPostcondition.streamTooManyLapses\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The trial streamTooManyLapses, whose lapses leave no later attempt before the horizon, does not meet the record.\n\
+    | - **Rules out:** That trial; streamBase with 0 lapses meets the record (streamBase_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything except being that trial.\n\
+    | \n\
+    | ### a stream trial whose members never satisfy their goal is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => @Ne.{2} AcornVerif.Intent.StreamPostcondition.StreamTrial w AcornVerif.Intent.StreamPostcondition.streamNoGoal\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The trial streamNoGoal, whose members never satisfy their goal, does not meet the record.\n\
+    | - **Rules out:** That trial; streamBase meets the record (streamBase_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything except being that trial.\n\
+    | \n\
+    | ### the stream trial streamUnpaidGoal, where the agent reaches a goal state before the horizon for zero reward, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => @Ne.{2} AcornVerif.Intent.StreamPostcondition.StreamTrial w AcornVerif.Intent.StreamPostcondition.streamUnpaidGoal\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The trial streamUnpaidGoal, where the agent reaches goal state hit0 at step 1 for zero reward, does not meet the record.\n\
+    | - **Rules out:** That trial; streamBase, which pays positive reward at both hit0 and hit1, meets the record (streamBase_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything except being that trial.\n\
+    | \n\
+    | ### the stream trial streamShapingReward, where the agent earns positive reward at a non-goal state before the horizon, is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => @Ne.{2} AcornVerif.Intent.StreamPostcondition.StreamTrial w AcornVerif.Intent.StreamPostcondition.streamShapingReward\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The trial streamShapingReward, where the agent earns positive reward at non-goal state ask0 at step 0, does not meet the record.\n\
+    | - **Rules out:** That trial; streamBase, which pays zero at ask0, meets the record (streamBase_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything except being that trial.\n\
+    | \n\
+    | ### a stream trial whose learner violates the shared resource bound is ruled out, an entailment: every subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => @Ne.{2} AcornVerif.Intent.StreamPostcondition.StreamTrial w AcornVerif.Intent.StreamPostcondition.streamUnbounded\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** The trial streamUnbounded, whose learner violates the resource bound, does not meet the record.\n\
+    | - **Rules out:** That trial; streamBase meets the record (streamBase_meets).\n\
+    | - **Still allows:** Nothing more.\n\
+    | - **Freedom O5 leaves:** Everything except being that trial.\n\
+    | \n\
+    | ### in two-rival mode, a reward-only learner may meet the stream postcondition, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => And (@Eq.{1} AcornVerif.Intent.StreamPostcondition.ComparisonMode (AcornVerif.Intent.StreamPostcondition.StreamTrial.mode w) AcornVerif.Intent.StreamPostcondition.ComparisonMode.twoRivals) (@AcornVerif.Intent.StreamPostcondition.RewardDriven (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent w))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Nothing more: some trial in two-rival mode meeting the record has a reward-only learning agent (twoRivalsRewardOnlyTrial_meets).\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** Two-rival classes where condition (e) is inactive.\n\
+    | - **Freedom O5 leaves:** Whether a trial enforces two-rival or three-rival comparison.\n\
+    | \n\
+    | ### a stream trial meeting the record may assign strictly negative reward to non-goal states on the agent's run before the horizon, a possibility: some subject that meets the record satisfies it\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => @Exists.{1} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) (fun (i : AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) => And (@Membership.mem.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) (List.{0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w)) (@List.instMembership.{0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w)) (AcornVerif.Intent.StreamPostcondition.StreamTrial.counted w) i) (@Exists.{1} Nat (fun (t : Nat) => And (@LT.lt.{0} Nat instLTNat t (AcornVerif.Intent.StreamPostcondition.StreamTrial.horizonSteps w)) (And (@Eq.{1} Bool (@AcornVerif.Intent.Postcondition.Member.goal (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.member w i) (AcornVerif.Intent.StreamPostcondition.StreamTrial.stateAt w (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent w) i t)) Bool.false) (@LT.lt.{0} Rat Rat.instLT (@AcornVerif.Intent.Postcondition.Member.reward (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.member w i) (AcornVerif.Intent.StreamPostcondition.StreamTrial.stateAt w (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent w) i t)) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0))))))))\n\
+    | ```\n\
+    | \n\
+    | - **Requires:** Nothing more: some trial meeting the record assigns strictly negative reward to a non-goal state visited by the agent before the horizon (penaltyPhaseTrial_meets).\n\
+    | - **Rules out:** Nothing.\n\
+    | - **Still allows:** Negative non-goal step costs or penalties alongside the Option-C biconditional.\n\
+    | - **Freedom O5 leaves:** How non-goal states are penalized below or at zero.\n\
+    | \n\
+    | ## Definitions the record's meaning reaches\n\
+    | \n\
+    | These are not statements of the record: each is a declaration that a statement above depends on, or that says what it is for a subject to meet the record and for a consequence to hold of it as shown, with everything those depend on in turn. Each is printed in full: its type, a definition's value, or for a definition by structural or well-founded recursion the equation that determines it, and an inductive type's constructors, which for a structure are its fields; a theorem's proof and an opaque constant's value are not, since no term that uses them depends on more than their types. Their plain words are those of the statements that use them.\n\
+    | \n\
+    | ### LeanIntent.Shape\n\
+    | \n\
+    | An inductive type. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type u → Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 1 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Shape.value\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.function\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (A : Type u), ∀ (B : A → Type u), LeanIntent.Shape.{u} (∀ (x : A), B x)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.step\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), LeanIntent.Shape.{u} (S → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.stepOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), LeanIntent.Shape.{u} (S → I → S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.action\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.actionOn\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (S : Type u), ∀ (I : Type u), ∀ (O : Type u), LeanIntent.Shape.{u} (S → I → Prod.{u, u} O S)\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Shape.bundle\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ {D : Type u}, ∀ (data : W → D), ∀ (first : LeanIntent.Member.{u} W), ∀ (rest : List.{u + 1} (LeanIntent.Member.{u} W)), LeanIntent.Shape.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Member\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Member.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (In : Type u), ∀ (Out : Type u), ∀ (get : W → In → Out), LeanIntent.Member.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.StreamTrial\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.StreamPostcondition.StreamTrial.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (Obs : Type), ∀ (Act : Type), ∀ (Index : Type), ∀ (member : Index → AcornVerif.Intent.Postcondition.Member Obs Act), ∀ (counted : List.{0} Index), ∀ (length : Nat), ∀ (horizon : Nat), ∀ (lapses : Nat), ∀ (stopStep : Nat), ∀ (mode : AcornVerif.Intent.StreamPostcondition.ComparisonMode), ∀ (WithinBound : AcornVerif.Intent.WorldInterface.Agent Obs Act → Prop), ∀ (agent : AcornVerif.Intent.WorldInterface.Agent Obs Act), AcornVerif.Intent.StreamPostcondition.StreamTrial\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Member\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (Obs : Type), ∀ (Act : Type), Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 2 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.Postcondition.Member.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (State : Type), ∀ (start : State), ∀ (observe : State → Obs), ∀ (reward : State → Rat), ∀ (step : State → Act → State), ∀ (goal : State → Bool), AcornVerif.Intent.Postcondition.Member Obs Act\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.ComparisonMode\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.StreamPostcondition.ComparisonMode.twoRivals\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.StreamPostcondition.ComparisonMode\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.StreamPostcondition.ComparisonMode.threeRivals\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.StreamPostcondition.ComparisonMode\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.Agent\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (Obs : Type), ∀ (Act : Type), Type 1\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 2 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.WorldInterface.Agent.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (Memory : Type), ∀ (initial : Memory), ∀ (act : Memory → Prod.{0, 0} Obs Rat → Prod.{0, 0} Act Memory), AcornVerif.Intent.WorldInterface.Agent Obs Act\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.StreamTrial.Index\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.StreamPostcondition.StreamTrial's constructor, of its argument number 1, a value of AcornVerif.Intent.StreamPostcondition.StreamTrial. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.StreamPostcondition.StreamTrial), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.StreamTrial.counted\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.StreamPostcondition.StreamTrial's constructor, of its argument number 1, a value of AcornVerif.Intent.StreamPostcondition.StreamTrial. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.StreamPostcondition.StreamTrial), List.{0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index self)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.StreamTrial.stopStep\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 9, counted after the parameters in the type of AcornVerif.Intent.StreamPostcondition.StreamTrial's constructor, of its argument number 1, a value of AcornVerif.Intent.StreamPostcondition.StreamTrial. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.StreamPostcondition.StreamTrial), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.StreamTrial.horizonSteps\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.StreamPostcondition.StreamTrial), Nat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => @HMul.hMul.{0, 0, 0} Nat Nat Nat (@instHMul.{0} Nat instMulNat) (AcornVerif.Intent.StreamPostcondition.StreamTrial.length w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.horizon w)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.StreamTrial.length\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.StreamPostcondition.StreamTrial's constructor, of its argument number 1, a value of AcornVerif.Intent.StreamPostcondition.StreamTrial. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.StreamPostcondition.StreamTrial), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.StreamTrial.horizon\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 7, counted after the parameters in the type of AcornVerif.Intent.StreamPostcondition.StreamTrial's constructor, of its argument number 1, a value of AcornVerif.Intent.StreamPostcondition.StreamTrial. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.StreamPostcondition.StreamTrial), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.StreamTrial.lapses\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 8, counted after the parameters in the type of AcornVerif.Intent.StreamPostcondition.StreamTrial's constructor, of its argument number 1, a value of AcornVerif.Intent.StreamPostcondition.StreamTrial. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.StreamPostcondition.StreamTrial), Nat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Member.reward\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.Postcondition.Member's constructor, of its argument number 3, a value of AcornVerif.Intent.Postcondition.Member. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (self : AcornVerif.Intent.Postcondition.Member Obs Act), @AcornVerif.Intent.Postcondition.Member.State Obs Act self → Rat\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Member.State\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.Postcondition.Member's constructor, of its argument number 3, a value of AcornVerif.Intent.Postcondition.Member. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (self : AcornVerif.Intent.Postcondition.Member Obs Act), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.StreamPostcondition.StreamTrial's constructor, of its argument number 1, a value of AcornVerif.Intent.StreamPostcondition.StreamTrial. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.StreamPostcondition.StreamTrial), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.StreamTrial.Act\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.StreamPostcondition.StreamTrial's constructor, of its argument number 1, a value of AcornVerif.Intent.StreamPostcondition.StreamTrial. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.StreamPostcondition.StreamTrial), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.StreamTrial.member\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 4, counted after the parameters in the type of AcornVerif.Intent.StreamPostcondition.StreamTrial's constructor, of its argument number 1, a value of AcornVerif.Intent.StreamPostcondition.StreamTrial. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.StreamPostcondition.StreamTrial), AcornVerif.Intent.StreamPostcondition.StreamTrial.Index self → AcornVerif.Intent.Postcondition.Member (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs self) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act self)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.StreamTrial.stateAt\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.StreamPostcondition.StreamTrial), ∀ (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)), ∀ (i : AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w), ∀ (t : Nat), @AcornVerif.Intent.Postcondition.Member.State (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.member w i)\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => fun (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) => fun (i : AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) => fun (t : Nat) => @Prod.fst.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.member w i)) (@AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w) A) (@AcornVerif.Intent.Postcondition.Member.run (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.member w i) A t)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.Agent.Memory\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 1, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.Agent's constructor, of its argument number 3, a value of AcornVerif.Intent.WorldInterface.Agent. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (self : AcornVerif.Intent.WorldInterface.Agent Obs Act), Type\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Member.run\n\
+    | \n\
+    | A definition by structural recursion. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (M : AcornVerif.Intent.Postcondition.Member Obs Act), ∀ (A : AcornVerif.Intent.WorldInterface.Agent Obs Act), Nat → Prod.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A)\n\
+    | ```\n\
+    | \n\
+    | Its value is not printed: Lean compiles a definition by recursion into a term its syntax cannot write. In its place is the equation Lean proves for it, `AcornVerif.Intent.Postcondition.Member.run.eq_def`, which Lean's kernel checked, stating its value at every argument:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (M : AcornVerif.Intent.Postcondition.Member Obs Act), ∀ (A : AcornVerif.Intent.WorldInterface.Agent Obs Act), ∀ (x : Nat), @Eq.{1} (Prod.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A)) (@AcornVerif.Intent.Postcondition.Member.run Obs Act M A x) (AcornVerif.Intent.Postcondition.Member.run.match_1.{1} (fun (x_1 : Nat) => Prod.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A)) x (fun («_» : Unit) => @Prod.mk.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) (@AcornVerif.Intent.Postcondition.Member.start Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.initial Obs Act A)) (fun (t : Nat) => @AcornVerif.Intent.Postcondition.Member.next Obs Act M A (@AcornVerif.Intent.Postcondition.Member.run Obs Act M A t)))\n\
+    | ```\n\
+    | \n\
+    | The equation determines AcornVerif.Intent.Postcondition.Member.run: Lean accepts a definition by structural recursion only when the right of the equation uses the values of AcornVerif.Intent.Postcondition.Member.run, and of any function defined together with it, only at structural subterms of the arguments it recurses on, so only one function, or family of functions defined together, satisfies their equations. AcornVerif.Intent.Postcondition.Member.run and its equation rest on no axiom but Lean's own.\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Member.run.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Nat → Sort u_1), ∀ (x : Nat), ∀ (h_1 : ∀ («_» : Unit), motive (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))), ∀ (h_2 : ∀ (t : Nat), motive (Nat.succ t)), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Nat → Sort u_1) => fun (x : Nat) => fun (h_1 : ∀ («_» : Unit), motive (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))) => fun (h_2 : ∀ (t : Nat), motive (Nat.succ t)) => @Nat.casesOn.{u_1} (fun (x_1 : Nat) => motive x_1) x (h_1 Unit.unit) (fun (n : Nat) => h_2 n)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Member.start\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.Postcondition.Member's constructor, of its argument number 3, a value of AcornVerif.Intent.Postcondition.Member. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (self : AcornVerif.Intent.Postcondition.Member Obs Act), @AcornVerif.Intent.Postcondition.Member.State Obs Act self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.Agent.initial\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 2, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.Agent's constructor, of its argument number 3, a value of AcornVerif.Intent.WorldInterface.Agent. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (self : AcornVerif.Intent.WorldInterface.Agent Obs Act), @AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Member.next\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (M : AcornVerif.Intent.Postcondition.Member Obs Act), ∀ (A : AcornVerif.Intent.WorldInterface.Agent Obs Act), ∀ (c : Prod.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A)), Prod.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A)\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {Obs : Type} => fun {Act : Type} => fun (M : AcornVerif.Intent.Postcondition.Member Obs Act) => fun (A : AcornVerif.Intent.WorldInterface.Agent Obs Act) => fun (c : Prod.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A)) => @Prod.mk.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) (@AcornVerif.Intent.Postcondition.Member.step Obs Act M (@Prod.fst.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) c) (@Prod.fst.{0, 0} Act (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) (@AcornVerif.Intent.WorldInterface.Agent.act Obs Act A (@Prod.snd.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) c) (@Prod.mk.{0, 0} Obs Rat (@AcornVerif.Intent.Postcondition.Member.observe Obs Act M (@Prod.fst.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) c)) (@AcornVerif.Intent.Postcondition.Member.reward Obs Act M (@Prod.fst.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) c)))))) (@Prod.snd.{0, 0} Act (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) (@AcornVerif.Intent.WorldInterface.Agent.act Obs Act A (@Prod.snd.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) c) (@Prod.mk.{0, 0} Obs Rat (@AcornVerif.Intent.Postcondition.Member.observe Obs Act M (@Prod.fst.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) c)) (@AcornVerif.Intent.Postcondition.Member.reward Obs Act M (@Prod.fst.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State Obs Act M) (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) c)))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Member.step\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 5, counted after the parameters in the type of AcornVerif.Intent.Postcondition.Member's constructor, of its argument number 3, a value of AcornVerif.Intent.Postcondition.Member. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (self : AcornVerif.Intent.Postcondition.Member Obs Act), @AcornVerif.Intent.Postcondition.Member.State Obs Act self → Act → @AcornVerif.Intent.Postcondition.Member.State Obs Act self\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.WorldInterface.Agent.act\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.WorldInterface.Agent's constructor, of its argument number 3, a value of AcornVerif.Intent.WorldInterface.Agent. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (self : AcornVerif.Intent.WorldInterface.Agent Obs Act), @AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act self → Prod.{0, 0} Obs Rat → Prod.{0, 0} Act (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act self)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Member.observe\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 3, counted after the parameters in the type of AcornVerif.Intent.Postcondition.Member's constructor, of its argument number 3, a value of AcornVerif.Intent.Postcondition.Member. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (self : AcornVerif.Intent.Postcondition.Member Obs Act), @AcornVerif.Intent.Postcondition.Member.State Obs Act self → Obs\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.StreamTrial.agent\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 12, counted after the parameters in the type of AcornVerif.Intent.StreamPostcondition.StreamTrial's constructor, of its argument number 1, a value of AcornVerif.Intent.StreamPostcondition.StreamTrial. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.StreamPostcondition.StreamTrial), AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs self) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act self)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.Member.goal\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 3 arguments and returns field number 6, counted after the parameters in the type of AcornVerif.Intent.Postcondition.Member's constructor, of its argument number 3, a value of AcornVerif.Intent.Postcondition.Member. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (self : AcornVerif.Intent.Postcondition.Member Obs Act), @AcornVerif.Intent.Postcondition.Member.State Obs Act self → Bool\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.StreamTrial.solves\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.StreamPostcondition.StreamTrial), ∀ (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)), ∀ (i : AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w), ∀ (n : Nat), Bool\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => fun (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) => fun (i : AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) => fun (n : Nat) => @List.any.{0} Nat (AcornVerif.Intent.StreamPostcondition.StreamTrial.attemptTimes w n) (fun (t : Nat) => @AcornVerif.Intent.Postcondition.Member.goal (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.member w i) (AcornVerif.Intent.StreamPostcondition.StreamTrial.stateAt w A i t))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.StreamTrial.attemptTimes\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.StreamPostcondition.StreamTrial), ∀ (n : Nat), List.{0} Nat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => fun (n : Nat) => @List.map.{0, 0} Nat Nat (fun (x : Nat) => @HAdd.hAdd.{0, 0, 0} Nat Nat Nat (@instHAdd.{0} Nat instAddNat) (@HMul.hMul.{0, 0, 0} Nat Nat Nat (@instHMul.{0} Nat instMulNat) (AcornVerif.Intent.StreamPostcondition.StreamTrial.length w) n) x) (List.range (AcornVerif.Intent.StreamPostcondition.StreamTrial.length w))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.StreamTrial.WithinBound\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 11, counted after the parameters in the type of AcornVerif.Intent.StreamPostcondition.StreamTrial's constructor, of its argument number 1, a value of AcornVerif.Intent.StreamPostcondition.StreamTrial. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.StreamPostcondition.StreamTrial), AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs self) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act self) → Prop\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.Postcondition.KeepsNothing\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (A : AcornVerif.Intent.WorldInterface.Agent Obs Act), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {Obs : Type} => fun {Act : Type} => fun (A : AcornVerif.Intent.WorldInterface.Agent Obs Act) => ∀ (m : @AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A), ∀ (o : Prod.{0, 0} Obs Rat), ∀ (o' : Prod.{0, 0} Obs Rat), @Eq.{1} (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) (@Prod.snd.{0, 0} Act (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) (@AcornVerif.Intent.WorldInterface.Agent.act Obs Act A m o)) (@Prod.snd.{0, 0} Act (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) (@AcornVerif.Intent.WorldInterface.Agent.act Obs Act A m o'))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.StreamTrial.totalStreamReward\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.StreamPostcondition.StreamTrial), ∀ (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)), Rat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => fun (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) => @List.sum.{0} Rat Rat.instAdd (@Zero.ofOfNat0.{0} Rat (@Rat.instOfNat (nat_lit 0))) (@List.map.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) Rat (fun (i : AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) => AcornVerif.Intent.StreamPostcondition.StreamTrial.streamEarned w A i) (AcornVerif.Intent.StreamPostcondition.StreamTrial.counted w))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.StreamTrial.streamEarned\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.StreamPostcondition.StreamTrial), ∀ (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)), ∀ (i : AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w), Rat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => fun (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) => fun (i : AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) => @List.sum.{0} Rat Rat.instAdd (@Zero.ofOfNat0.{0} Rat (@Rat.instOfNat (nat_lit 0))) (@List.map.{0, 0} Nat Rat (fun (t : Nat) => @AcornVerif.Intent.Postcondition.Member.reward (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.member w i) (AcornVerif.Intent.StreamPostcondition.StreamTrial.stateAt w A i t)) (List.range (AcornVerif.Intent.StreamPostcondition.StreamTrial.horizonSteps w)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.StreamTrial.mode\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 1 arguments and returns field number 10, counted after the parameters in the type of AcornVerif.Intent.StreamPostcondition.StreamTrial's constructor, of its argument number 1, a value of AcornVerif.Intent.StreamPostcondition.StreamTrial. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (self : AcornVerif.Intent.StreamPostcondition.StreamTrial), AcornVerif.Intent.StreamPostcondition.ComparisonMode\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.RunsAsRewardDriven\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.StreamPostcondition.StreamTrial), ∀ (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => fun (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) => @Exists.{2} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) (fun (shadow : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) => And (@AcornVerif.Intent.StreamPostcondition.RewardDriven (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w) shadow) (∀ (i : AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w), ∀ (t : Nat), @LT.lt.{0} Nat instLTNat t (AcornVerif.Intent.StreamPostcondition.StreamTrial.horizonSteps w) → @Eq.{1} (@AcornVerif.Intent.Postcondition.Member.State (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.member w i)) (AcornVerif.Intent.StreamPostcondition.StreamTrial.stateAt w A i t) (AcornVerif.Intent.StreamPostcondition.StreamTrial.stateAt w shadow i t)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.RewardDriven\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (A : AcornVerif.Intent.WorldInterface.Agent Obs Act), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {Obs : Type} => fun {Act : Type} => fun (A : AcornVerif.Intent.WorldInterface.Agent Obs Act) => ∀ (first : Nat → Prod.{0, 0} Obs Rat), ∀ (second : Nat → Prod.{0, 0} Obs Rat), ∀ (t : Nat), (∀ (u : Nat), @LE.le.{0} Nat instLENat u t → @Eq.{1} Rat (@Prod.snd.{0, 0} Obs Rat (first u)) (@Prod.snd.{0, 0} Obs Rat (second u))) → @Eq.{1} Act (@AcornVerif.Intent.StreamPostcondition.agentResponse Obs Act A first t) (@AcornVerif.Intent.StreamPostcondition.agentResponse Obs Act A second t)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.agentResponse\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (A : AcornVerif.Intent.WorldInterface.Agent Obs Act), ∀ (stream : Nat → Prod.{0, 0} Obs Rat), ∀ (t : Nat), Act\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {Obs : Type} => fun {Act : Type} => fun (A : AcornVerif.Intent.WorldInterface.Agent Obs Act) => fun (stream : Nat → Prod.{0, 0} Obs Rat) => fun (t : Nat) => @Prod.fst.{0, 0} Act (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) (@AcornVerif.Intent.WorldInterface.Agent.act Obs Act A (@AcornVerif.Intent.StreamPostcondition.agentDriven Obs Act A stream t) (stream t))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.agentDriven\n\
+    | \n\
+    | A definition by structural recursion. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (A : AcornVerif.Intent.WorldInterface.Agent Obs Act), ∀ (stream : Nat → Prod.{0, 0} Obs Rat), Nat → @AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A\n\
+    | ```\n\
+    | \n\
+    | Its value is not printed: Lean compiles a definition by recursion into a term its syntax cannot write. In its place is the equation Lean proves for it, `AcornVerif.Intent.StreamPostcondition.agentDriven.eq_def`, which Lean's kernel checked, stating its value at every argument:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (A : AcornVerif.Intent.WorldInterface.Agent Obs Act), ∀ (stream : Nat → Prod.{0, 0} Obs Rat), ∀ (x : Nat), @Eq.{1} (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) (@AcornVerif.Intent.StreamPostcondition.agentDriven Obs Act A stream x) (AcornVerif.Intent.StreamPostcondition.agentDriven.match_1.{1} (fun (x_1 : Nat) => @AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) x (fun («_» : Unit) => @AcornVerif.Intent.WorldInterface.Agent.initial Obs Act A) (fun (t : Nat) => @Prod.snd.{0, 0} Act (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) (@AcornVerif.Intent.WorldInterface.Agent.act Obs Act A (@AcornVerif.Intent.StreamPostcondition.agentDriven Obs Act A stream t) (stream t))))\n\
+    | ```\n\
+    | \n\
+    | The equation determines AcornVerif.Intent.StreamPostcondition.agentDriven: Lean accepts a definition by structural recursion only when the right of the equation uses the values of AcornVerif.Intent.StreamPostcondition.agentDriven, and of any function defined together with it, only at structural subterms of the arguments it recurses on, so only one function, or family of functions defined together, satisfies their equations. AcornVerif.Intent.StreamPostcondition.agentDriven and its equation rest on no axiom but Lean's own.\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.agentDriven.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Nat → Sort u_1), ∀ (x : Nat), ∀ (h_1 : ∀ («_» : Unit), motive (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))), ∀ (h_2 : ∀ (t : Nat), motive (Nat.succ t)), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Nat → Sort u_1) => fun (x : Nat) => fun (h_1 : ∀ («_» : Unit), motive (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))) => fun (h_2 : ∀ (t : Nat), motive (Nat.succ t)) => @Nat.casesOn.{u_1} (fun (x_1 : Nat) => motive x_1) x (h_1 Unit.unit) (fun (n : Nat) => h_2 n)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.FreezesOnTrial\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.StreamPostcondition.StreamTrial), ∀ (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)), ∀ (cutoff : Nat), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => fun (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) => fun (cutoff : Nat) => ∀ (i : AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w), @Membership.mem.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) (List.{0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w)) (@List.instMembership.{0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w)) (AcornVerif.Intent.StreamPostcondition.StreamTrial.counted w) i → @AcornVerif.Intent.StreamPostcondition.FreezesAfterMemory (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w) A (AcornVerif.Intent.StreamPostcondition.StreamTrial.memoryAt w A i cutoff)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.FreezesAfterMemory\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Obs : Type}, ∀ {Act : Type}, ∀ (A : AcornVerif.Intent.WorldInterface.Agent Obs Act), ∀ (frozen : @AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {Obs : Type} => fun {Act : Type} => fun (A : AcornVerif.Intent.WorldInterface.Agent Obs Act) => fun (frozen : @AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) => @Exists.{1} (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A → @AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) (fun (advance : @AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A → @AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) => ∀ (later : Nat), ∀ (g : Prod.{0, 0} Obs Rat), @Eq.{1} (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) (@Prod.snd.{0, 0} Act (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) (@AcornVerif.Intent.WorldInterface.Agent.act Obs Act A (@AcornVerif.Intent.StreamPostcondition.advanceIter (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) advance frozen later) g)) (advance (@AcornVerif.Intent.StreamPostcondition.advanceIter (@AcornVerif.Intent.WorldInterface.Agent.Memory Obs Act A) advance frozen later)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.advanceIter\n\
+    | \n\
+    | A definition by structural recursion. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Memory : Type}, ∀ (advance : Memory → Memory), ∀ (initial : Memory), Nat → Memory\n\
+    | ```\n\
+    | \n\
+    | Its value is not printed: Lean compiles a definition by recursion into a term its syntax cannot write. In its place is the equation Lean proves for it, `AcornVerif.Intent.StreamPostcondition.advanceIter.eq_def`, which Lean's kernel checked, stating its value at every argument:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {Memory : Type}, ∀ (advance : Memory → Memory), ∀ (initial : Memory), ∀ (x : Nat), @Eq.{1} Memory (@AcornVerif.Intent.StreamPostcondition.advanceIter Memory advance initial x) (AcornVerif.Intent.StreamPostcondition.agentDriven.match_1.{1} (fun (x_1 : Nat) => Memory) x (fun («_» : Unit) => initial) (fun (t : Nat) => advance (@AcornVerif.Intent.StreamPostcondition.advanceIter Memory advance initial t)))\n\
+    | ```\n\
+    | \n\
+    | The equation determines AcornVerif.Intent.StreamPostcondition.advanceIter: Lean accepts a definition by structural recursion only when the right of the equation uses the values of AcornVerif.Intent.StreamPostcondition.advanceIter, and of any function defined together with it, only at structural subterms of the arguments it recurses on, so only one function, or family of functions defined together, satisfies their equations. AcornVerif.Intent.StreamPostcondition.advanceIter and its equation rest on no axiom but Lean's own.\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.StreamTrial.memoryAt\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.StreamPostcondition.StreamTrial), ∀ (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)), ∀ (i : AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w), ∀ (t : Nat), @AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w) A\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => fun (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) => fun (i : AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) => fun (t : Nat) => @Prod.snd.{0, 0} (@AcornVerif.Intent.Postcondition.Member.State (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.member w i)) (@AcornVerif.Intent.WorldInterface.Agent.Memory (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w) A) (@AcornVerif.Intent.Postcondition.Member.run (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.member w i) A t)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.StreamTrial.SameProblem\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.StreamPostcondition.StreamTrial), ∀ (i : AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w), ∀ (n : Nat), ∀ (n' : Nat), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => fun (i : AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) => fun (n : Nat) => fun (n' : Nat) => @Eq.{1} (@AcornVerif.Intent.Postcondition.Member.State (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.member w i)) (AcornVerif.Intent.StreamPostcondition.StreamTrial.stateAt w (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent w) i (@HMul.hMul.{0, 0, 0} Nat Nat Nat (@instHMul.{0} Nat instMulNat) (AcornVerif.Intent.StreamPostcondition.StreamTrial.length w) n')) (AcornVerif.Intent.StreamPostcondition.StreamTrial.stateAt w (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent w) i (@HMul.hMul.{0, 0, 0} Nat Nat Nat (@instHMul.{0} Nat instMulNat) (AcornVerif.Intent.StreamPostcondition.StreamTrial.length w) n))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.StreamEntrant\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type 1\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @Sigma.{1, 1} AcornVerif.Intent.StreamPostcondition.StreamTrial (fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.StreamAttempt\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type 1\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @Sigma.{1, 1} AcornVerif.Intent.StreamPostcondition.StreamTrial (fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => Prod.{1, 0} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) (Prod.{0, 0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index w) Nat))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.PerceivingDecidesPromise\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (w : AcornVerif.Intent.StreamPostcondition.StreamTrial), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (w : AcornVerif.Intent.StreamPostcondition.StreamTrial) => @Exists.{2} (AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) (fun (A : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)) => ∀ (B : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs w) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act w)), AcornVerif.Intent.StreamPostcondition.RunsAsRewardDriven w B → @LT.lt.{0} Rat Rat.instLT (AcornVerif.Intent.StreamPostcondition.StreamTrial.totalStreamReward w B) (AcornVerif.Intent.StreamPostcondition.StreamTrial.totalStreamReward w A))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.streamDuplicateCounted\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.StreamPostcondition.StreamTrial\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | let __src : AcornVerif.Intent.StreamPostcondition.StreamTrial := AcornVerif.Intent.StreamPostcondition.streamBase; AcornVerif.Intent.StreamPostcondition.StreamTrial.mk (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.member __src) (@List.cons.{0} (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index __src) (@Prod.mk.{0, 0} Bool Bool Bool.false Bool.false) AcornVerif.Intent.StreamPostcondition.twoPhaseCounted) (AcornVerif.Intent.StreamPostcondition.StreamTrial.length __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.horizon __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.lapses __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.stopStep __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.mode __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.WithinBound __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.streamBase\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.StreamPostcondition.StreamTrial\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.StreamPostcondition.twoPhaseTrial (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) AcornVerif.Intent.StreamPostcondition.ComparisonMode.threeRivals AcornVerif.Intent.StreamPostcondition.streamLearner\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.twoPhaseTrial\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (pay : Rat), ∀ (mode : AcornVerif.Intent.StreamPostcondition.ComparisonMode), ∀ (A : AcornVerif.Intent.WorldInterface.Agent (Option.{0} Bool) (Prod.{0, 0} Bool Bool)), AcornVerif.Intent.StreamPostcondition.StreamTrial\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (pay : Rat) => fun (mode : AcornVerif.Intent.StreamPostcondition.ComparisonMode) => fun (A : AcornVerif.Intent.WorldInterface.Agent (Option.{0} Bool) (Prod.{0, 0} Bool Bool)) => AcornVerif.Intent.StreamPostcondition.StreamTrial.mk (Option.{0} Bool) (Prod.{0, 0} Bool Bool) (Prod.{0, 0} Bool Bool) (fun (p : Prod.{0, 0} Bool Bool) => AcornVerif.Intent.StreamPostcondition.twoPhaseDoor pay (@Prod.fst.{0, 0} Bool Bool p) (@Prod.snd.{0, 0} Bool Bool p)) AcornVerif.Intent.StreamPostcondition.twoPhaseCounted (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) mode AcornVerif.Intent.StreamPostcondition.smallMemoryBound A\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.twoPhaseDoor\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (pay : Rat), ∀ (cue : Bool), ∀ (secret : Bool), AcornVerif.Intent.Postcondition.Member (Option.{0} Bool) (Prod.{0, 0} Bool Bool)\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (pay : Rat) => fun (cue : Bool) => fun (secret : Bool) => @AcornVerif.Intent.Postcondition.Member.mk (Option.{0} Bool) (Prod.{0, 0} Bool Bool) AcornVerif.Intent.StreamPostcondition.PhaseDoor AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask0 (fun (x : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => AcornVerif.Intent.StreamPostcondition.twoPhaseDoor.match_1.{1} (fun (x_1 : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => Option.{0} Bool) x (fun («_» : Unit) => @Option.some.{0} Bool cue) (fun («_» : Unit) => @Option.some.{0} Bool cue) (fun (x_1 : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => @Option.none.{0} Bool)) (fun (x : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => AcornVerif.Intent.StreamPostcondition.twoPhaseDoor.match_4.{1} (fun (x_1 : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => Rat) x (fun («_» : Unit) => pay) (fun («_» : Unit) => pay) (fun (x_1 : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => @OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (fun (x : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => fun (x_1 : Prod.{0, 0} Bool Bool) => AcornVerif.Intent.StreamPostcondition.twoPhaseDoor.match_7.{1} (fun (x_2 : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => fun (x_3 : Prod.{0, 0} Bool Bool) => AcornVerif.Intent.StreamPostcondition.PhaseDoor) x x_1 (fun (a : Prod.{0, 0} Bool Bool) => @cond.{1} AcornVerif.Intent.StreamPostcondition.PhaseDoor (@BEq.beq.{0} Bool (@instBEqOfDecidableEq.{0} Bool instDecidableEqBool) (@Prod.fst.{0, 0} Bool Bool a) cue) AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit0 AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss0) (fun (x_2 : Prod.{0, 0} Bool Bool) => AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask1) (fun (x_2 : Prod.{0, 0} Bool Bool) => AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask1) (fun (a : Prod.{0, 0} Bool Bool) => @cond.{1} AcornVerif.Intent.StreamPostcondition.PhaseDoor (Bool.and (@BEq.beq.{0} Bool (@instBEqOfDecidableEq.{0} Bool instDecidableEqBool) (@Prod.fst.{0, 0} Bool Bool a) cue) (@BEq.beq.{0} Bool (@instBEqOfDecidableEq.{0} Bool instDecidableEqBool) (@Prod.snd.{0, 0} Bool Bool a) secret)) AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit1 AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss1) (fun (x_2 : Prod.{0, 0} Bool Bool) => AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask1) (fun (x_2 : Prod.{0, 0} Bool Bool) => AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask1)) (fun (x : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => AcornVerif.Intent.StreamPostcondition.twoPhaseDoor.match_4.{1} (fun (x_1 : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => Bool) x (fun («_» : Unit) => Bool.true) (fun («_» : Unit) => Bool.true) (fun (x_1 : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => Bool.false))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.PhaseDoor\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask0\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.StreamPostcondition.PhaseDoor\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit0\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.StreamPostcondition.PhaseDoor\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss0\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.StreamPostcondition.PhaseDoor\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask1\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.StreamPostcondition.PhaseDoor\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit1\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.StreamPostcondition.PhaseDoor\n\
+    | ```\n\
+    | \n\
+    | #### AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss1\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.StreamPostcondition.PhaseDoor\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.twoPhaseDoor.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : AcornVerif.Intent.StreamPostcondition.PhaseDoor → Sort u_1), ∀ (x : AcornVerif.Intent.StreamPostcondition.PhaseDoor), ∀ (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask0), ∀ (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask1), ∀ (h_3 : ∀ (x_1 : AcornVerif.Intent.StreamPostcondition.PhaseDoor), motive x_1), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : AcornVerif.Intent.StreamPostcondition.PhaseDoor → Sort u_1) => fun (x : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => fun (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask0) => fun (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask1) => fun (h_3 : ∀ (x_1 : AcornVerif.Intent.StreamPostcondition.PhaseDoor), motive x_1) => @AcornVerif.Intent.StreamPostcondition.twoPhaseDoor._sparseCasesOn_1.{u_1} (fun (x_1 : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => motive x_1) x (h_1 Unit.unit) (h_2 Unit.unit) (fun (h : Nat.hasNotBit (nat_lit 9) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx x)) => h_3 x)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.twoPhaseDoor._sparseCasesOn_1\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : AcornVerif.Intent.StreamPostcondition.PhaseDoor), Sort u}, ∀ (t : AcornVerif.Intent.StreamPostcondition.PhaseDoor), ∀ (ask0 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask0), ∀ (ask1 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask1), (∀ (h : Nat.hasNotBit (nat_lit 9) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx t)), motive t) → motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : AcornVerif.Intent.StreamPostcondition.PhaseDoor), Sort u} => fun (t : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => fun (ask0 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask0) => fun (ask1 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask1) => @AcornVerif.Intent.StreamPostcondition.PhaseDoor.rec.{u} (fun (x : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => (∀ (h : Nat.hasNotBit (nat_lit 9) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx x)), motive x) → motive x) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 9) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask0)), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask0) => ask0) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 9) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit0)), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit0) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 9) (nat_lit 1))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 9) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss0)), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss0) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 9) (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 9) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask1)), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask1) => ask1) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 9) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit1)), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit1) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 9) (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 9) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss1)), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss1) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 9) (nat_lit 5))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) t\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.StreamPostcondition.PhaseDoor → Nat\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (x : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => @AcornVerif.Intent.StreamPostcondition.PhaseDoor.casesOn.{1} (fun (x_1 : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => Nat) x (nat_lit 0) (nat_lit 1) (nat_lit 2) (nat_lit 3) (nat_lit 4) (nat_lit 5)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.PhaseDoor.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : AcornVerif.Intent.StreamPostcondition.PhaseDoor), Sort u}, ∀ (t : AcornVerif.Intent.StreamPostcondition.PhaseDoor), ∀ (ask0 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask0), ∀ (hit0 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit0), ∀ (miss0 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss0), ∀ (ask1 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask1), ∀ (hit1 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit1), ∀ (miss1 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss1), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : AcornVerif.Intent.StreamPostcondition.PhaseDoor), Sort u} => fun (t : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => fun (ask0 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask0) => fun (hit0 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit0) => fun (miss0 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss0) => fun (ask1 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask1) => fun (hit1 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit1) => fun (miss1 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss1) => @AcornVerif.Intent.StreamPostcondition.PhaseDoor.rec.{u} motive ask0 hit0 miss0 ask1 hit1 miss1 t\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.twoPhaseDoor.match_4\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : AcornVerif.Intent.StreamPostcondition.PhaseDoor → Sort u_1), ∀ (x : AcornVerif.Intent.StreamPostcondition.PhaseDoor), ∀ (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit0), ∀ (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit1), ∀ (h_3 : ∀ (x_1 : AcornVerif.Intent.StreamPostcondition.PhaseDoor), motive x_1), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : AcornVerif.Intent.StreamPostcondition.PhaseDoor → Sort u_1) => fun (x : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => fun (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit0) => fun (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit1) => fun (h_3 : ∀ (x_1 : AcornVerif.Intent.StreamPostcondition.PhaseDoor), motive x_1) => @AcornVerif.Intent.StreamPostcondition.twoPhaseDoor._sparseCasesOn_4.{u_1} (fun (x_1 : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => motive x_1) x (h_1 Unit.unit) (h_2 Unit.unit) (fun (h : Nat.hasNotBit (nat_lit 18) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx x)) => h_3 x)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.twoPhaseDoor._sparseCasesOn_4\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : AcornVerif.Intent.StreamPostcondition.PhaseDoor), Sort u}, ∀ (t : AcornVerif.Intent.StreamPostcondition.PhaseDoor), ∀ (hit0 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit0), ∀ (hit1 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit1), (∀ (h : Nat.hasNotBit (nat_lit 18) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx t)), motive t) → motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : AcornVerif.Intent.StreamPostcondition.PhaseDoor), Sort u} => fun (t : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => fun (hit0 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit0) => fun (hit1 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit1) => @AcornVerif.Intent.StreamPostcondition.PhaseDoor.rec.{u} (fun (x : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => (∀ (h : Nat.hasNotBit (nat_lit 18) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx x)), motive x) → motive x) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 18) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask0)), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask0) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 18) (nat_lit 0))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 18) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit0)), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit0) => hit0) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 18) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss0)), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss0) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 18) (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 18) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask1)), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask1) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 18) (nat_lit 3))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 18) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit1)), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit1) => hit1) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 18) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss1)), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss1) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 18) (nat_lit 5))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) t\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.twoPhaseDoor.match_7\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : AcornVerif.Intent.StreamPostcondition.PhaseDoor → Prod.{0, 0} Bool Bool → Sort u_1), ∀ (x : AcornVerif.Intent.StreamPostcondition.PhaseDoor), ∀ (x_1 : Prod.{0, 0} Bool Bool), ∀ (h_1 : ∀ (a : Prod.{0, 0} Bool Bool), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask0 a), ∀ (h_2 : ∀ (x_2 : Prod.{0, 0} Bool Bool), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit0 x_2), ∀ (h_3 : ∀ (x_2 : Prod.{0, 0} Bool Bool), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss0 x_2), ∀ (h_4 : ∀ (a : Prod.{0, 0} Bool Bool), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask1 a), ∀ (h_5 : ∀ (x_2 : Prod.{0, 0} Bool Bool), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit1 x_2), ∀ (h_6 : ∀ (x_2 : Prod.{0, 0} Bool Bool), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss1 x_2), motive x x_1\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : AcornVerif.Intent.StreamPostcondition.PhaseDoor → Prod.{0, 0} Bool Bool → Sort u_1) => fun (x : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => fun (x_1 : Prod.{0, 0} Bool Bool) => fun (h_1 : ∀ (a : Prod.{0, 0} Bool Bool), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask0 a) => fun (h_2 : ∀ (x_2 : Prod.{0, 0} Bool Bool), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit0 x_2) => fun (h_3 : ∀ (x_2 : Prod.{0, 0} Bool Bool), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss0 x_2) => fun (h_4 : ∀ (a : Prod.{0, 0} Bool Bool), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask1 a) => fun (h_5 : ∀ (x_2 : Prod.{0, 0} Bool Bool), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit1 x_2) => fun (h_6 : ∀ (x_2 : Prod.{0, 0} Bool Bool), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss1 x_2) => @AcornVerif.Intent.StreamPostcondition.PhaseDoor.casesOn.{u_1} (fun (x_2 : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => motive x_2 x_1) x (h_1 x_1) (h_2 x_1) (h_3 x_1) (h_4 x_1) (h_5 x_1) (h_6 x_1)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.twoPhaseCounted\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | List.{0} (Prod.{0, 0} Bool Bool)\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @List.cons.{0} (Prod.{0, 0} Bool Bool) (@Prod.mk.{0, 0} Bool Bool Bool.false Bool.false) (@List.cons.{0} (Prod.{0, 0} Bool Bool) (@Prod.mk.{0, 0} Bool Bool Bool.false Bool.true) (@List.cons.{0} (Prod.{0, 0} Bool Bool) (@Prod.mk.{0, 0} Bool Bool Bool.true Bool.false) (@List.cons.{0} (Prod.{0, 0} Bool Bool) (@Prod.mk.{0, 0} Bool Bool Bool.true Bool.true) (@List.nil.{0} (Prod.{0, 0} Bool Bool)))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.smallMemoryBound\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (A : AcornVerif.Intent.WorldInterface.Agent (Option.{0} Bool) (Prod.{0, 0} Bool Bool)), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (A : AcornVerif.Intent.WorldInterface.Agent (Option.{0} Bool) (Prod.{0, 0} Bool Bool)) => @Exists.{1} (List.{0} (@AcornVerif.Intent.WorldInterface.Agent.Memory (Option.{0} Bool) (Prod.{0, 0} Bool Bool) A)) (fun (L : List.{0} (@AcornVerif.Intent.WorldInterface.Agent.Memory (Option.{0} Bool) (Prod.{0, 0} Bool Bool) A)) => And (@LE.le.{0} Nat instLENat (@List.length.{0} (@AcornVerif.Intent.WorldInterface.Agent.Memory (Option.{0} Bool) (Prod.{0, 0} Bool Bool) A) L) (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (∀ (m : @AcornVerif.Intent.WorldInterface.Agent.Memory (Option.{0} Bool) (Prod.{0, 0} Bool Bool) A), @Membership.mem.{0, 0} (@AcornVerif.Intent.WorldInterface.Agent.Memory (Option.{0} Bool) (Prod.{0, 0} Bool Bool) A) (List.{0} (@AcornVerif.Intent.WorldInterface.Agent.Memory (Option.{0} Bool) (Prod.{0, 0} Bool Bool) A)) (@List.instMembership.{0} (@AcornVerif.Intent.WorldInterface.Agent.Memory (Option.{0} Bool) (Prod.{0, 0} Bool Bool) A)) L m))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.streamLearner\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.WorldInterface.Agent (Option.{0} Bool) (Prod.{0, 0} Bool Bool)\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | @AcornVerif.Intent.WorldInterface.Agent.mk (Option.{0} Bool) (Prod.{0, 0} Bool Bool) (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (@Fin.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) AcornVerif.Intent.StreamPostcondition.streamLearner._proof_5) (fun (m : Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) => fun (g : Prod.{0, 0} (Option.{0} Bool) Rat) => AcornVerif.Intent.StreamPostcondition.streamLearner.match_3.{1} (fun (x : Nat) => Prod.{0, 0} (Prod.{0, 0} Bool Bool) (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))))) (@Fin.val (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) m) (fun («_» : Unit) => @Prod.mk.{0, 0} (Prod.{0, 0} Bool Bool) (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (@Prod.mk.{0, 0} Bool Bool (@Option.getD.{0} Bool (@Prod.fst.{0, 0} (Option.{0} Bool) Rat g) Bool.false) Bool.false) (@Fin.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) AcornVerif.Intent.StreamPostcondition.streamLearner._proof_6)) (fun («_» : Unit) => @Prod.mk.{0, 0} (Prod.{0, 0} Bool Bool) (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (@Prod.mk.{0, 0} Bool Bool Bool.false Bool.false) (@Fin.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) AcornVerif.Intent.StreamPostcondition.streamLearner._proof_7)) (fun («_» : Unit) => AcornVerif.Intent.StreamPostcondition.streamLearner.match_1.{1} (fun (x : Option.{0} Bool) => Prod.{0, 0} (Prod.{0, 0} Bool Bool) (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))))) (@Prod.fst.{0, 0} (Option.{0} Bool) Rat g) (fun (c : Bool) => @Prod.mk.{0, 0} (Prod.{0, 0} Bool Bool) (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (@Prod.mk.{0, 0} Bool Bool c Bool.false) (@Fin.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) AcornVerif.Intent.StreamPostcondition.streamLearner._proof_7)) (fun (x : Unit) => @Prod.mk.{0, 0} (Prod.{0, 0} Bool Bool) (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (@Prod.mk.{0, 0} Bool Bool Bool.false Bool.false) (@ite.{1} (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (@Eq.{1} Bool (@BEq.beq.{0} Rat (@instBEqOfDecidableEq.{0} Rat instDecidableEqRat) (@Prod.snd.{0, 0} (Option.{0} Bool) Rat g) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) Bool.true) (instDecidableEqBool (@BEq.beq.{0} Rat (@instBEqOfDecidableEq.{0} Rat instDecidableEqRat) (@Prod.snd.{0, 0} (Option.{0} Bool) Rat g) (@OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) Bool.true) (@Fin.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) AcornVerif.Intent.StreamPostcondition.streamLearner._proof_8) (@Fin.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) AcornVerif.Intent.StreamPostcondition.streamLearner._proof_7)))) (fun (x : Nat) => AcornVerif.Intent.StreamPostcondition.streamLearner.match_1.{1} (fun (x_1 : Option.{0} Bool) => Prod.{0, 0} (Prod.{0, 0} Bool Bool) (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))))) (@Prod.fst.{0, 0} (Option.{0} Bool) Rat g) (fun (c : Bool) => @Prod.mk.{0, 0} (Prod.{0, 0} Bool Bool) (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (@Prod.mk.{0, 0} Bool Bool c Bool.true) (@Fin.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) AcornVerif.Intent.StreamPostcondition.streamLearner._proof_8)) (fun («_» : Unit) => @Prod.mk.{0, 0} (Prod.{0, 0} Bool Bool) (Fin (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))) (@Prod.mk.{0, 0} Bool Bool Bool.false Bool.false) (@Fin.mk (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) AcornVerif.Intent.StreamPostcondition.streamLearner._proof_8))))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.streamLearner._proof_5\n\
+    | \n\
+    | A theorem, whose proof is not printed: any two proofs of a proposition are equal by definitional proof irrelevance, so a term that uses it depends on nothing but its statement. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | @LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.streamLearner.match_3\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Nat → Sort u_1), ∀ (x : Nat), ∀ (h_1 : ∀ («_» : Unit), motive (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))), ∀ (h_2 : ∀ («_» : Unit), motive (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))), ∀ (h_3 : ∀ («_» : Unit), motive (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2)))), ∀ (h_4 : ∀ (x_1 : Nat), motive x_1), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Nat → Sort u_1) => fun (x : Nat) => fun (h_1 : ∀ («_» : Unit), motive (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))) => fun (h_2 : ∀ («_» : Unit), motive (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) => fun (h_3 : ∀ («_» : Unit), motive (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2)))) => fun (h_4 : ∀ (x_1 : Nat), motive x_1) => @dite.{u_1} (motive x) (@Eq.{1} Nat x (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))) (instDecidableEqNat x (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0)))) (@Eq.ndrec_symm.{u_1, 1} Nat (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (fun (x_1 : Nat) => motive x_1) (h_1 Unit.unit) x) (fun (x_1 : Not (@Eq.{1} Nat x (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))))) => @dite.{u_1} (motive x) (@Eq.{1} Nat x (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) (instDecidableEqNat x (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1)))) (@Eq.ndrec_symm.{u_1, 1} Nat (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (fun (x_2 : Nat) => motive x_2) (h_2 Unit.unit) x) (fun (x_2 : Not (@Eq.{1} Nat x (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))))) => @dite.{u_1} (motive x) (@Eq.{1} Nat x (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2)))) (instDecidableEqNat x (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2)))) (@Eq.ndrec_symm.{u_1, 1} Nat (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (fun (x_3 : Nat) => motive x_3) (h_3 Unit.unit) x) (fun (x_3 : Not (@Eq.{1} Nat x (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))))) => h_4 x)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.streamLearner._proof_6\n\
+    | \n\
+    | A theorem, whose proof is not printed: any two proofs of a proposition are equal by definitional proof irrelevance, so a term that uses it depends on nothing but its statement. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | @LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.streamLearner._proof_7\n\
+    | \n\
+    | A theorem, whose proof is not printed: any two proofs of a proposition are equal by definitional proof irrelevance, so a term that uses it depends on nothing but its statement. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | @LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.streamLearner.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : Option.{0} Bool → Sort u_1), ∀ (x : Option.{0} Bool), ∀ (h_1 : ∀ (c : Bool), motive (@Option.some.{0} Bool c)), ∀ (h_2 : ∀ («_» : Unit), motive (@Option.none.{0} Bool)), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : Option.{0} Bool → Sort u_1) => fun (x : Option.{0} Bool) => fun (h_1 : ∀ (c : Bool), motive (@Option.some.{0} Bool c)) => fun (h_2 : ∀ («_» : Unit), motive (@Option.none.{0} Bool)) => @Option.casesOn.{u_1, 0} Bool (fun (x_1 : Option.{0} Bool) => motive x_1) x (h_2 Unit.unit) (fun (val : Bool) => h_1 val)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.streamLearner._proof_8\n\
+    | \n\
+    | A theorem, whose proof is not printed: any two proofs of a proposition are equal by definitional proof irrelevance, so a term that uses it depends on nothing but its statement. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | @LT.lt.{0} Nat instLTNat (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4)))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.streamLateCutoff\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.StreamPostcondition.StreamTrial\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.StreamPostcondition.StreamTrial := AcornVerif.Intent.StreamPostcondition.streamBase; AcornVerif.Intent.StreamPostcondition.StreamTrial.mk (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.member __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.counted __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.length __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.horizon __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.lapses __src) (@OfNat.ofNat.{0} Nat (nat_lit 8) (instOfNatNat (nat_lit 8))) (AcornVerif.Intent.StreamPostcondition.StreamTrial.mode __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.WithinBound __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.streamTooManyLapses\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.StreamPostcondition.StreamTrial\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.StreamPostcondition.StreamTrial := AcornVerif.Intent.StreamPostcondition.streamBase; AcornVerif.Intent.StreamPostcondition.StreamTrial.mk (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.member __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.counted __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.length __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.horizon __src) (@OfNat.ofNat.{0} Nat (nat_lit 3) (instOfNatNat (nat_lit 3))) (AcornVerif.Intent.StreamPostcondition.StreamTrial.stopStep __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.mode __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.WithinBound __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.streamNoGoal\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.StreamPostcondition.StreamTrial\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | let __src : AcornVerif.Intent.StreamPostcondition.StreamTrial := AcornVerif.Intent.StreamPostcondition.streamBase; AcornVerif.Intent.StreamPostcondition.StreamTrial.mk (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index __src) (fun (p : AcornVerif.Intent.StreamPostcondition.StreamTrial.Index __src) => let x : AcornVerif.Intent.Postcondition.Member (Option.{0} Bool) (Prod.{0, 0} Bool Bool) := AcornVerif.Intent.StreamPostcondition.twoPhaseDoor (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (@Prod.fst.{0, 0} Bool Bool p) (@Prod.snd.{0, 0} Bool Bool p); @AcornVerif.Intent.Postcondition.Member.mk (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act __src) (@AcornVerif.Intent.Postcondition.Member.State (Option.{0} Bool) (Prod.{0, 0} Bool Bool) x) (@AcornVerif.Intent.Postcondition.Member.start (Option.{0} Bool) (Prod.{0, 0} Bool Bool) x) (@AcornVerif.Intent.Postcondition.Member.observe (Option.{0} Bool) (Prod.{0, 0} Bool Bool) x) (@AcornVerif.Intent.Postcondition.Member.reward (Option.{0} Bool) (Prod.{0, 0} Bool Bool) x) (@AcornVerif.Intent.Postcondition.Member.step (Option.{0} Bool) (Prod.{0, 0} Bool Bool) x) (fun (x_1 : @AcornVerif.Intent.Postcondition.Member.State (Option.{0} Bool) (Prod.{0, 0} Bool Bool) x) => Bool.false)) (AcornVerif.Intent.StreamPostcondition.StreamTrial.counted __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.length __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.horizon __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.lapses __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.stopStep __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.mode __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.WithinBound __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent __src)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.streamUnpaidGoal\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.StreamPostcondition.StreamTrial\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.StreamPostcondition.StreamTrial.mk (Option.{0} Bool) (Prod.{0, 0} Bool Bool) (Prod.{0, 0} Bool Bool) (fun (p : Prod.{0, 0} Bool Bool) => AcornVerif.Intent.StreamPostcondition.unpaidTwoPhaseDoor (@Prod.fst.{0, 0} Bool Bool p) (@Prod.snd.{0, 0} Bool Bool p)) AcornVerif.Intent.StreamPostcondition.twoPhaseCounted (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) AcornVerif.Intent.StreamPostcondition.ComparisonMode.threeRivals AcornVerif.Intent.StreamPostcondition.smallMemoryBound AcornVerif.Intent.StreamPostcondition.streamLearner\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.unpaidTwoPhaseDoor\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (cue : Bool), ∀ (secret : Bool), AcornVerif.Intent.Postcondition.Member (Option.{0} Bool) (Prod.{0, 0} Bool Bool)\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (cue : Bool) => fun (secret : Bool) => @AcornVerif.Intent.Postcondition.Member.mk (Option.{0} Bool) (Prod.{0, 0} Bool Bool) AcornVerif.Intent.StreamPostcondition.PhaseDoor AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask0 (@AcornVerif.Intent.Postcondition.Member.observe (Option.{0} Bool) (Prod.{0, 0} Bool Bool) (AcornVerif.Intent.StreamPostcondition.twoPhaseDoor (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) cue secret)) (fun (x : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => AcornVerif.Intent.StreamPostcondition.unpaidTwoPhaseDoor.match_1.{1} (fun (x_1 : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => Rat) x (fun («_» : Unit) => @OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (fun (x_1 : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => @OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (@AcornVerif.Intent.Postcondition.Member.step (Option.{0} Bool) (Prod.{0, 0} Bool Bool) (AcornVerif.Intent.StreamPostcondition.twoPhaseDoor (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) cue secret)) (@AcornVerif.Intent.Postcondition.Member.goal (Option.{0} Bool) (Prod.{0, 0} Bool Bool) (AcornVerif.Intent.StreamPostcondition.twoPhaseDoor (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) cue secret))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.unpaidTwoPhaseDoor.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : AcornVerif.Intent.StreamPostcondition.PhaseDoor → Sort u_1), ∀ (x : AcornVerif.Intent.StreamPostcondition.PhaseDoor), ∀ (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit1), ∀ (h_2 : ∀ (x_1 : AcornVerif.Intent.StreamPostcondition.PhaseDoor), motive x_1), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : AcornVerif.Intent.StreamPostcondition.PhaseDoor → Sort u_1) => fun (x : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => fun (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit1) => fun (h_2 : ∀ (x_1 : AcornVerif.Intent.StreamPostcondition.PhaseDoor), motive x_1) => @AcornVerif.Intent.StreamPostcondition.unpaidTwoPhaseDoor._sparseCasesOn_1.{u_1} (fun (x_1 : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => motive x_1) x (h_1 Unit.unit) (fun (h : Nat.hasNotBit (nat_lit 16) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx x)) => h_2 x)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.unpaidTwoPhaseDoor._sparseCasesOn_1\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : AcornVerif.Intent.StreamPostcondition.PhaseDoor), Sort u}, ∀ (t : AcornVerif.Intent.StreamPostcondition.PhaseDoor), ∀ (hit1 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit1), (∀ (h : Nat.hasNotBit (nat_lit 16) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx t)), motive t) → motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : AcornVerif.Intent.StreamPostcondition.PhaseDoor), Sort u} => fun (t : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => fun (hit1 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit1) => @AcornVerif.Intent.StreamPostcondition.PhaseDoor.rec.{u} (fun (x : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => (∀ (h : Nat.hasNotBit (nat_lit 16) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx x)), motive x) → motive x) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 16) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask0)), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask0) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 16) (nat_lit 0))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 16) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit0)), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit0) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 16) (nat_lit 1))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 16) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss0)), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss0) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 16) (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 16) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask1)), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask1) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 16) (nat_lit 3))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 16) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit1)), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit1) => hit1) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 16) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss1)), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss1) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 16) (nat_lit 5))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) t\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.streamShapingReward\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.StreamPostcondition.StreamTrial\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.StreamPostcondition.StreamTrial.mk (Option.{0} Bool) (Prod.{0, 0} Bool Bool) (Prod.{0, 0} Bool Bool) (fun (p : Prod.{0, 0} Bool Bool) => AcornVerif.Intent.StreamPostcondition.shapingTwoPhaseDoor (@Prod.fst.{0, 0} Bool Bool p) (@Prod.snd.{0, 0} Bool Bool p)) AcornVerif.Intent.StreamPostcondition.twoPhaseCounted (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 4) (instOfNatNat (nat_lit 4))) (@OfNat.ofNat.{0} Nat (nat_lit 0) (instOfNatNat (nat_lit 0))) (@OfNat.ofNat.{0} Nat (nat_lit 2) (instOfNatNat (nat_lit 2))) AcornVerif.Intent.StreamPostcondition.ComparisonMode.threeRivals AcornVerif.Intent.StreamPostcondition.smallMemoryBound AcornVerif.Intent.StreamPostcondition.streamLearner\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.shapingTwoPhaseDoor\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (cue : Bool), ∀ (secret : Bool), AcornVerif.Intent.Postcondition.Member (Option.{0} Bool) (Prod.{0, 0} Bool Bool)\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (cue : Bool) => fun (secret : Bool) => @AcornVerif.Intent.Postcondition.Member.mk (Option.{0} Bool) (Prod.{0, 0} Bool Bool) AcornVerif.Intent.StreamPostcondition.PhaseDoor AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask0 (@AcornVerif.Intent.Postcondition.Member.observe (Option.{0} Bool) (Prod.{0, 0} Bool Bool) (AcornVerif.Intent.StreamPostcondition.twoPhaseDoor (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) cue secret)) (fun (x : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => AcornVerif.Intent.StreamPostcondition.shapingTwoPhaseDoor.match_1.{1} (fun (x_1 : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => Rat) x (fun («_» : Unit) => @OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (fun («_» : Unit) => @OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (fun («_» : Unit) => @OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) (fun (x_1 : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => @OfNat.ofNat.{0} Rat (nat_lit 0) (@Rat.instOfNat (nat_lit 0)))) (@AcornVerif.Intent.Postcondition.Member.step (Option.{0} Bool) (Prod.{0, 0} Bool Bool) (AcornVerif.Intent.StreamPostcondition.twoPhaseDoor (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) cue secret)) (@AcornVerif.Intent.Postcondition.Member.goal (Option.{0} Bool) (Prod.{0, 0} Bool Bool) (AcornVerif.Intent.StreamPostcondition.twoPhaseDoor (@OfNat.ofNat.{0} Rat (nat_lit 1) (@Rat.instOfNat (nat_lit 1))) cue secret))\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.shapingTwoPhaseDoor.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : AcornVerif.Intent.StreamPostcondition.PhaseDoor → Sort u_1), ∀ (x : AcornVerif.Intent.StreamPostcondition.PhaseDoor), ∀ (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask0), ∀ (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit0), ∀ (h_3 : ∀ («_» : Unit), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit1), ∀ (h_4 : ∀ (x_1 : AcornVerif.Intent.StreamPostcondition.PhaseDoor), motive x_1), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : AcornVerif.Intent.StreamPostcondition.PhaseDoor → Sort u_1) => fun (x : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => fun (h_1 : ∀ («_» : Unit), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask0) => fun (h_2 : ∀ («_» : Unit), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit0) => fun (h_3 : ∀ («_» : Unit), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit1) => fun (h_4 : ∀ (x_1 : AcornVerif.Intent.StreamPostcondition.PhaseDoor), motive x_1) => @AcornVerif.Intent.StreamPostcondition.shapingTwoPhaseDoor._sparseCasesOn_1.{u_1} (fun (x_1 : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => motive x_1) x (h_1 Unit.unit) (h_2 Unit.unit) (h_3 Unit.unit) (fun (h : Nat.hasNotBit (nat_lit 19) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx x)) => h_4 x)\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.shapingTwoPhaseDoor._sparseCasesOn_1\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : AcornVerif.Intent.StreamPostcondition.PhaseDoor), Sort u}, ∀ (t : AcornVerif.Intent.StreamPostcondition.PhaseDoor), ∀ (ask0 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask0), ∀ (hit0 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit0), ∀ (hit1 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit1), (∀ (h : Nat.hasNotBit (nat_lit 19) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx t)), motive t) → motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : AcornVerif.Intent.StreamPostcondition.PhaseDoor), Sort u} => fun (t : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => fun (ask0 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask0) => fun (hit0 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit0) => fun (hit1 : motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit1) => @AcornVerif.Intent.StreamPostcondition.PhaseDoor.rec.{u} (fun (x : AcornVerif.Intent.StreamPostcondition.PhaseDoor) => (∀ (h : Nat.hasNotBit (nat_lit 19) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx x)), motive x) → motive x) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 19) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask0)), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask0) => ask0) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 19) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit0)), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit0) => hit0) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 19) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss0)), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss0) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 19) (nat_lit 2))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 19) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask1)), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.ask1) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 19) (nat_lit 3))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 19) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit1)), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.hit1) => hit1) (fun («else» : ∀ (h : Nat.hasNotBit (nat_lit 19) (AcornVerif.Intent.StreamPostcondition.PhaseDoor.ctorIdx AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss1)), motive AcornVerif.Intent.StreamPostcondition.PhaseDoor.miss1) => «else» (@Nat.ne_of_beq_eq_false (Nat.land (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (Nat.shiftRight (nat_lit 19) (nat_lit 5))) (@OfNat.ofNat.{0} Nat (nat_lit 1) (instOfNatNat (nat_lit 1))) (@Eq.refl.{1} Bool Bool.false))) t\n\
+    | ```\n\
+    | \n\
+    | ### AcornVerif.Intent.StreamPostcondition.streamUnbounded\n\
+    | \n\
+    | A definition. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | AcornVerif.Intent.StreamPostcondition.StreamTrial\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | have __src : AcornVerif.Intent.StreamPostcondition.StreamTrial := AcornVerif.Intent.StreamPostcondition.streamBase; AcornVerif.Intent.StreamPostcondition.StreamTrial.mk (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Index __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.member __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.counted __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.length __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.horizon __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.lapses __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.stopStep __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.mode __src) (fun (x : AcornVerif.Intent.WorldInterface.Agent (AcornVerif.Intent.StreamPostcondition.StreamTrial.Obs __src) (AcornVerif.Intent.StreamPostcondition.StreamTrial.Act __src)) => False) (AcornVerif.Intent.StreamPostcondition.StreamTrial.agent __src)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Meets\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => And (@LeanIntent.IntentRecord.Dom.{u} W r w) (@LeanIntent.IntentRecord.Props.{u} W r w)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.IntentRecord.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (shape : LeanIntent.Shape.{u} W), ∀ (dom : List.{u} (LeanIntent.Clause.{u} W)), ∀ (props : List.{u} (LeanIntent.Clause.{u} W)), ∀ (vocab : List.{u + 1} LeanIntent.Pred.{u}), LeanIntent.IntentRecord.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Clause.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (holds : W → Prop), LeanIntent.Clause.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Pred\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type (u + 1)\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Pred.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (name : String), ∀ (Arg : Type u), ∀ (holds : Arg → Prop), LeanIntent.Pred.{u}\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Dom\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (d : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.dom.{u} W r) d → @LeanIntent.Clause.holds.{u} W d w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.dom\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Clause.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Clause's constructor, of its argument number 2, a value of LeanIntent.Clause. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Clause.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.Props\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (r : LeanIntent.IntentRecord.{u} W), ∀ (w : W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (r : LeanIntent.IntentRecord.{u} W) => fun (w : W) => ∀ (p : LeanIntent.Clause.{u} W), @Membership.mem.{u, u} (LeanIntent.Clause.{u} W) (List.{u} (LeanIntent.Clause.{u} W)) (@List.instMembership.{u} (LeanIntent.Clause.{u} W)) (@LeanIntent.IntentRecord.props.{u} W r) p → @LeanIntent.Clause.holds.{u} W p w\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.IntentRecord.props\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.IntentRecord's constructor, of its argument number 2, a value of LeanIntent.IntentRecord. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.IntentRecord.{u} W), List.{u} (LeanIntent.Clause.{u} W)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.HoldsOf\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (c : LeanIntent.Consequence.{u} W), ∀ (r : LeanIntent.IntentRecord.{u} W), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {W : Type u} => fun (c : LeanIntent.Consequence.{u} W) => fun (r : LeanIntent.IntentRecord.{u} W) => LeanIntent.Consequence.HoldsOf.match_1.{1} (fun (x : LeanIntent.Consequence.Kind) => Prop) (@LeanIntent.Consequence.kind.{u} W c) (fun («_» : Unit) => ∀ (w : W), @LeanIntent.IntentRecord.Meets.{u} W r w → @LeanIntent.Consequence.holds.{u} W c w) (fun («_» : Unit) => @LeanIntent.HasInstance.{u + 1} W (fun (w : W) => And (@LeanIntent.IntentRecord.Meets.{u} W r w) (@LeanIntent.Consequence.holds.{u} W c w)))\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence\n\
+    | \n\
+    | A structure: an inductive type with one constructor, whose arguments after its parameters are the structure's fields, in order. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (W : Type u), Type u\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 1 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.mk\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (name : String), ∀ (kind : LeanIntent.Consequence.Kind), ∀ (holds : W → Prop), LeanIntent.Consequence.{u} W\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind\n\
+    | \n\
+    | An inductive type. It has no universe parameter. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | Type\n\
+    | ```\n\
+    | \n\
+    | Of the arguments its type takes, the first 0 are parameters and the other 0 indices. Its recursor is the one Lean's kernel derives from this declaration. Its constructors, in order, each with its type:\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.entailment\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | #### LeanIntent.Consequence.Kind.possibility\n\
+    | \n\
+    | ```lean\n\
+    | LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.HoldsOf.match_1\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ (motive : LeanIntent.Consequence.Kind → Sort u_1), ∀ (x : LeanIntent.Consequence.Kind), ∀ (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment), ∀ (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility), motive x\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun (motive : LeanIntent.Consequence.Kind → Sort u_1) => fun (x : LeanIntent.Consequence.Kind) => fun (h_1 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.entailment) => fun (h_2 : ∀ («_» : Unit), motive LeanIntent.Consequence.Kind.possibility) => @LeanIntent.Consequence.Kind.casesOn.{u_1} (fun (x_1 : LeanIntent.Consequence.Kind) => motive x_1) x (h_1 Unit.unit) (h_2 Unit.unit)\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.Kind.casesOn\n\
+    | \n\
+    | A definition. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u}, ∀ (t : LeanIntent.Consequence.Kind), ∀ (entailment : motive LeanIntent.Consequence.Kind.entailment), ∀ (possibility : motive LeanIntent.Consequence.Kind.possibility), motive t\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {motive : ∀ (t : LeanIntent.Consequence.Kind), Sort u} => fun (t : LeanIntent.Consequence.Kind) => fun (entailment : motive LeanIntent.Consequence.Kind.entailment) => fun (possibility : motive LeanIntent.Consequence.Kind.possibility) => @LeanIntent.Consequence.Kind.rec.{u} motive entailment possibility t\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.kind\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 2, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), LeanIntent.Consequence.Kind\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.Consequence.holds\n\
+    | \n\
+    | A function that reads a field of a structure: its value is `fun` over its first 2 arguments and returns field number 3, counted after the parameters in the type of LeanIntent.Consequence's constructor, of its argument number 2, a value of LeanIntent.Consequence. It has the universe parameter u. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {W : Type u}, ∀ (self : LeanIntent.Consequence.{u} W), W → Prop\n\
+    | ```\n\
+    | \n\
+    | ### LeanIntent.HasInstance\n\
+    | \n\
+    | A definition. It has the universe parameter u_1. Its type:\n\
+    | \n\
+    | ```lean\n\
+    | ∀ {α : Sort u_1}, ∀ (P : α → Prop), Prop\n\
+    | ```\n\
+    | \n\
+    | Its value:\n\
+    | \n\
+    | ```lean\n\
+    | fun {α : Sort u_1} => fun (P : α → Prop) => @Exists.{u_1} α (fun (a : α) => P a)\n\
+    | ```\n\
+    | \n\
+    | ## Lean's own libraries\n\
+    | \n\
+    | The declarations of Lean's own libraries (Init, Std, Lean and Lake) are not printed: they are those of Lean 4.36.0, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, which made this text. A declaration is counted as Lean's own when Lean found the module that declares it in that release's library directory.\n\
+    | \n\
+    consequence the record's plain restatement\n\
+    shown as entailment\n\
+    predicate 1\n\
+    | the record, as its revision prints it\n\
+    verdict confirmed\n\
     "]⟩
 
 end AcornVerif.Intent.Decisions

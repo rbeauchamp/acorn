@@ -5,6 +5,8 @@ public import AcornVerif.Intent.Delegation
 public import AcornVerif.Intent.HashConsequences
 public import AcornVerif.Intent.WorldInterfaceConsequences
 public import AcornVerif.Intent.OneStreamConsequences
+public import AcornVerif.Intent.BigClassConsequences
+public import AcornVerif.Intent.StreamPostconditionConsequences
 public import AcornVerif.Intent.Frame2Consequences
 public import AcornWorlds.Action
 
@@ -115,6 +117,18 @@ def oneStreamDeliverable : Deliverable OneStream.Learner where
 def frame2Deliverable : Deliverable Frame2.Evaluation where
   record := Frame2.frame2
   explanation := Frame2.frame2Explained
+  answers := []
+  keeps := (keeps_iff _ _).mpr fun _ h => nomatch h
+
+def bigClass10Deliverable : Deliverable Postcondition.Trial where
+  record := BigClass.bigClass10
+  explanation := BigClass.bigClass10Explained
+  answers := []
+  keeps := (keeps_iff _ _).mpr fun _ h => nomatch h
+
+def streamPostconditionDeliverable : Deliverable StreamPostcondition.StreamTrial where
+  record := StreamPostcondition.streamPostcondition
+  explanation := StreamPostcondition.streamPostconditionExplained
   answers := []
   keeps := (keeps_iff _ _).mpr fun _ h => nomatch h
 

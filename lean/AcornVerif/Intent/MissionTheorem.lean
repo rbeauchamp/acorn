@@ -26,7 +26,7 @@ structure Mission (r : Rung) : Prop where
 
 theorem Rung.interface_met (r : Rung) (i : r.Index) :
     worldInterface.Meets (couple (r.member i).world r.agent) :=
-  couple_meets _ _ (fun _ _ _ => Iff.rfl) (fun _ _ _ => trivial)
+  couple_meets _ _ fun _ _ => trivial
 
 theorem Mission.of_records {r : Rung} (big : bigClass.Meets r.toTrial)
     (stream : ∀ i, oneStream.Meets (r.learner i)) (achieves : postcondition.Meets r.toTrial) :
@@ -73,7 +73,7 @@ def doorsRung (total : List Rat → Rat) (pay : Rat) : Rung where
 theorem doors_mission (total : List Rat → Rat) (pay : Rat) (h : Fair total pay) :
     Mission (doorsRung total pay) :=
   Mission.of_records (doors_big total pay finder)
-    (fun _ => learner_meets _ _ _ _ _
+    (fun _ => learner_meets _ _ _ _ _ (fun _ _ => Nat.le_refl _)
       (fun _ _ d hd => by
         rcases List.mem_cons.mp hd with h1 | h2
         · exact Update.learn.inj h1
@@ -122,7 +122,7 @@ def StreamRung.learner (r : StreamRung) (i : r.Index) : Learner :=
 
 theorem StreamRung.interface_met (r : StreamRung) (i : r.Index) :
     worldInterface.Meets (couple (r.member i).world r.agent) :=
-  couple_meets _ _ (fun _ _ _ => Iff.rfl) (fun _ _ _ => trivial)
+  couple_meets _ _ fun _ _ => trivial
 
 structure ModeBMission (r : StreamRung) : Prop where
   interface : ∀ i, worldInterface.Meets (couple (r.member i).world r.agent)
@@ -158,7 +158,7 @@ def streamBaseRung : StreamRung where
 
 theorem streamBase_modeB_mission : ModeBMission streamBaseRung :=
   ModeBMission.of_records
-    (fun _ => learner_meets _ _ _ _ _
+    (fun _ => learner_meets _ _ _ _ _ (fun _ _ => Nat.le_refl _)
       (fun _ _ d hd => by
         rcases List.mem_cons.mp hd with h1 | h2
         · exact Update.learn.inj h1
@@ -185,7 +185,7 @@ def twoRivalsBaseRung : StreamRung where
 
 theorem twoRivalsBase_modeB_mission : ModeBMission twoRivalsBaseRung :=
   ModeBMission.of_records
-    (fun _ => learner_meets _ _ _ _ _
+    (fun _ => learner_meets _ _ _ _ _ (fun _ _ => Nat.le_refl _)
       (fun _ _ d hd => by
         rcases List.mem_cons.mp hd with h1 | h2
         · exact Update.learn.inj h1

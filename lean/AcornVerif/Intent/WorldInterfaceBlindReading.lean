@@ -173,13 +173,15 @@ theorem theirs_mine (w : System) (h : worldInterfaceIntent.Meets w) : worldInter
   have hDyn : WorldFollowsOwnDynamics w := g requirements[5] (List.getElem_mem (by decide))
   have hKeep : AgentKeepsOwnUpdatedMemory w := g requirements[6] (List.getElem_mem (by decide))
   have hStop : ViewerCanStop w := g requirements[8] (List.getElem_mem (by decide))
+  obtain ⟨e₀, hgo₀⟩ := hBegin
   refine worldInterface_meets.mpr ⟨fun ins t s m h => ?_, fun ins t s m h => ?_,
-    fun ins t s m h => hAvail s m (ins t) h.2, fun s s' a => ?_,
+    fun ins t s m h => hAvail s m (ins t) h.2,
+    fun _ _ s _ _ => ⟨(w.answer w.start w.initial e₀).1,
+      (hFixed s _).mpr (hAvail w.start w.initial e₀ hgo₀)⟩,
     fun ins t s m h => hChoose s m _ h.2,
-    fun ins t s m h => ?_, fun ins t s m h => hKeep s m _ h.2, fun ins t₀ hs => ?_, hBegin⟩
+    fun ins t s m h => ?_, fun ins t s m h => hKeep s m _ h.2, fun ins t₀ hs => ?_, ⟨e₀, hgo₀⟩⟩
   · exact congrArg Prod.fst (hSig s m (ins t) h.2)
   · exact congrArg Prod.snd (hSig s m (ins t) h.2)
-  · exact (hFixed s a).trans (hFixed s' a).symm
   · have := hDyn s m (ins t) h.2
     simpa [outcome, answer, System.answer] using this
   · refine ⟨t₀, Nat.le_refl _, fun s m ht => ?_⟩
@@ -193,7 +195,7 @@ def deferredStop : System :=
 
 theorem deferredStop_meets_mine : worldInterface.Meets deferredStop := by
   refine worldInterface_meets.mpr ⟨fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl,
-    fun _ _ _ _ _ => trivial, fun _ _ _ => Iff.rfl, fun _ _ _ _ _ => rfl,
+    fun _ _ _ _ _ => trivial, fun _ _ _ _ _ => ⟨false, trivial⟩, fun _ _ _ _ _ => rfl,
     fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, fun ins t₀ hs => ⟨t₀ + 1, Nat.le_succ _, ?_⟩,
     ⟨false, rfl⟩⟩
   intro s m ht
@@ -228,7 +230,7 @@ theorem wrongOffRun_states {ins : Nat → wrongOffRun.Input} {t : Nat} {s : wron
 
 theorem wrongOffRun_meets_mine : worldInterface.Meets wrongOffRun := by
   refine worldInterface_meets.mpr ⟨fun ins t s m h => ?_, fun _ _ _ _ _ => rfl,
-    fun _ _ _ _ _ => trivial, fun _ _ _ => Iff.rfl, fun _ _ _ _ _ => rfl,
+    fun _ _ _ _ _ => trivial, fun _ _ _ _ _ => ⟨false, trivial⟩, fun _ _ _ _ _ => rfl,
     fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl,
     fun ins t₀ hs => ⟨t₀, Nat.le_refl _, fun s m ht => ?_⟩, ⟨false, rfl⟩⟩
   · have := wrongOffRun_states h.1
