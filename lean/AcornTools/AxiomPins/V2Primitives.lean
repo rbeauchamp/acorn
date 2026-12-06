@@ -12,6 +12,8 @@ import AcornVerif.V2.AgentV2Core
 import AcornVerif.V2.AgentV2Frame2
 import AcornVerif.V2.AgentV2Frame2Float
 import AcornVerif.V2.AgentV2Frame2Bridge
+import AcornVerif.V2.AgentV2PerceivingFrame2
+import AcornVerif.V2.AgentV2RegimeShiftFrame2
 import AcornVerif.Intent.Frame2Implementation
 import AcornVerif.Intent.Implementations
 import AcornVerif.Targets.AgentV2Certificates
@@ -361,10 +363,64 @@ private def pins03 : Array (Lean.Name × Array Lean.Name) := #[
     #[`propext, `Classical.choice, `Quot.sound])
 ]
 
+private def pins04 : Array (Lean.Name × Array Lean.Name) := #[
+  (`AcornVerif.V2.AgentV2PerceivingFrame2Worlds.perceivingProbe_freezes12_fails,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2PerceivingFrame2Worlds.perceivingProbe_rewardOnly_fails,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2PerceivingFrame2Worlds.perceivingProbe_unionRivalMixture_highProb_fails,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2PerceivingFrame2Worlds.perceivingProbe_unionRivalMixture_regret_fails,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2PerceivingFrame2Worlds ++
+      `perceivingWireFactoryExpectedRegretView_refutes_const,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2PerceivingFrame2Worlds ++
+      `perceivingWireFactoryExpectedRegretView_nonConstant,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2PerceivingFrame2.v2WireFactory_perceiving_joint_solves,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2PerceivingFrame2.v2WireFactory_perceiving_meets_frame2_det,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2PerceivingFrame2.v2WireFactory_perceiving_meets_frame2_highProb,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2PerceivingFrame2.v2WireFactory_perceiving_meets_frame2_expectedRegret,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2RegimeShiftFrame2Worlds.regimeShiftProbe_freezes32_fails,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2RegimeShiftFrame2Worlds.regimeShiftProbe_unionRivalMixture_highProb_fails,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2RegimeShiftFrame2Worlds.regimeShiftProbe_unionRivalMixture_regret_fails,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2RegimeShiftFrame2Worlds ++
+      `regimeShiftWireFactoryExpectedRegretView_refutes_const,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2RegimeShiftFrame2Worlds ++
+      `regimeShiftWireFactoryExpectedRegretView_nonConstant,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2RegimeShiftFrame2.v2WireFactory_regimeShift_joint_solves,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2RegimeShiftFrame2.v2WireFactory_regimeShift_meets_frame2_det,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2RegimeShiftFrame2.v2WireFactory_regimeShift_meets_frame2_highProb,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.V2.AgentV2RegimeShiftFrame2.v2WireFactory_regimeShift_meets_frame2_expectedRegret,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Targets.AgentV2Certificates.perceivingFrame2View_refutes_const,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Targets.AgentV2Certificates.perceivingFrame2View_nonConstant,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Targets.AgentV2Certificates.regimeShiftFrame2View_refutes_const,
+    #[`propext, `Classical.choice, `Quot.sound]),
+  (`AcornVerif.Targets.AgentV2Certificates.regimeShiftFrame2View_nonConstant,
+    #[`propext, `Classical.choice, `Quot.sound])
+]
+
 def pins : Array (Lean.Name × Array Lean.Name) := #[
   pins01,
   pins02,
-  pins03
+  pins03,
+  pins04
 ].flatten
 
 run_cmd AcornTools.AxiomPins.verifyPins pins
