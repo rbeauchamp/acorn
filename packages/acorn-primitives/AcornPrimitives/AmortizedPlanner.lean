@@ -93,6 +93,11 @@ def QuerySet.initial (d actionCount cap : Nat) (hAct : 0 < actionCount) (hCap : 
   populatedLe := Nat.zero_le cap
   writeCursorAligned := fun _ => rfl
 
+theorem QuerySet.initial_fields (d actionCount cap : Nat) (hAct : 0 < actionCount) (hCap : 0 < cap) :
+    let qs := QuerySet.initial d actionCount cap hAct hCap
+    qs.writeCursor = ⟨0, hCap⟩ ∧ qs.readCursor = ⟨0, hCap⟩ ∧ qs.populatedCount = 0 :=
+  ⟨rfl, rfl, rfl⟩
+
 @[expose] def QuerySet.push {d actionCount cap : Nat} (qs : QuerySet d actionCount cap)
     (hCap : 0 < cap) (q : LatentQuery d actionCount) : QuerySet d actionCount cap where
   entries := qs.entries.set qs.writeCursor.val q qs.writeCursor.isLt
@@ -211,6 +216,11 @@ theorem LinearHead.initial_bias (d : Nat) : (LinearHead.initial d).bias = zeroWe
   unfold LinearHead.initial
   rfl
 
+theorem LinearHead.initial_weights (d : Nat) :
+    (LinearHead.initial d).weights = Vector.replicate d zeroWeight := by
+  unfold LinearHead.initial
+  rfl
+
 theorem LinearHead.eval_eq {d : Nat} (head : LinearHead d) (z : LatentVec d) :
     head.eval z = Bounded32.project valueRange
       (Conversion.narrow (affineWideCosted head.weights head.bias z).val) := by
@@ -250,6 +260,16 @@ theorem LinearHead.update_bias_eq {d : Nat} (head : LinearHead d) (stepSize : Un
         head.bias := by
   simp [LinearHead.update, LinearHead.updateCosted, LinearHead.eval, CostedWith.bind_val,
     CostedWith.ofFn_val, CostedWith.op_val, CostedWith.pure_val]
+
+theorem LinearHead.update_weights_eq {d : Nat} (head : LinearHead d) (stepSize : UnitProb)
+    (z : LatentVec d) (target : ValueScalar) (idx : Fin d) :
+    (head.update stepSize z target).weights.get idx =
+      updateWeight64 stepSize
+        ((Conversion.widen target.value).sub (Conversion.widen (head.eval z).value))
+        (head.weights.get idx) (z.get idx).value := by
+  simp [LinearHead.update, LinearHead.updateCosted, LinearHead.eval, CostedWith.bind_val,
+    CostedWith.ofFn_val, CostedWith.op_val, CostedWith.pure_val, Vector.get]
+  rfl
 
 @[expose] def linearUpdateWork (d : Nat) (κ : CostsOf PlannerSite) : Nat :=
   linearEvalWork d κ +
