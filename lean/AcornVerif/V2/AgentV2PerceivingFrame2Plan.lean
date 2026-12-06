@@ -22,6 +22,152 @@ open AcornVerif.V2.AgentV2PerceivingFrame2PlanPrefix
 open AcornVerif.V2.AgentV2PerceivingFrame2PlanPrefix2
 open AcornVerif.V2.AgentV2PerceivingFrame2PlanNoCue
 
+private theorem q_abs_add_mid {a b c e1 e2 : ℚ}
+    (h1 : |a - b| ≤ e1) (h2 : |b - c| ≤ e2) : |a - c| ≤ e1 + e2 := by
+  have hId : a - c = (a - b) + (b - c) := by ring
+  rw [hId]; exact le_trans (abs_add_le _ _) (add_le_add h1 h2)
+
+private theorem q_list_sum16_sub_abs_le {f g : Fin 16 → ℚ} {B B' : ℚ}
+    (h : ∀ i : Fin 16, |f i - g i| ≤ B) (hLe : 16 * B ≤ B') :
+    |((List.finRange 16).map f).sum - ((List.finRange 16).map g).sum| ≤ B' := by
+  rw [plan_list_sum16_sub]
+  exact le_trans (plan_list_sum16_abs_le (fun i => f i - g i) B h) hLe
+
+private theorem q_list_sum16_sub_mul_abs_le {f g : Fin 16 → ℚ} {c B B' : ℚ}
+    (h : ∀ i : Fin 16, |f i - c * g i| ≤ B) (hLe : 16 * B ≤ B') :
+    |((List.finRange 16).map f).sum - c * ((List.finRange 16).map g).sum| ≤ B' := by
+  rw [← plan_list_sum16_mul_const, plan_list_sum16_sub]
+  exact le_trans (plan_list_sum16_abs_le (fun i => f i - c * g i) B h) hLe
+
+private theorem q_eval_gap {ev s b bo : ℚ}
+    (h1 : ev - (s + b) ≤ 1 / 50000) (hDot : s ≤ -(312 / 1000))
+    (hBD : b - bo ≤ 211 / 1000 + 12 / 1000 + 12 / 1000 + 142 / 10000 + 16 / 1000) :
+    45 / 1000 ≤ bo - ev := by
+  have hSum := add_le_add (add_le_add h1 hDot) hBD
+  have hRe : (ev - (s + b) + s + (b - bo)) = -(bo - ev) := by ring
+  rw [hRe] at hSum
+  exact le_trans (by norm_num) (neg_le.mp hSum)
+
+private theorem q_wc_prim_diff {pt rp vn rb qa ref dQ VW VB : ℚ}
+    (h1 : |pt - (rp + (127 / 128) * vn)| ≤ 1 / 50000)
+    (h2 : |rp - rb| ≤ 1 / 50000) (h3 : |rb - ref| ≤ 1 / 1000)
+    (h4 : |qa - ref| ≤ dQ) (h5 : |vn| ≤ (16 / 14) * VW + VB + 1 / 50000)
+    (hVWNN : 0 ≤ VW) (hVBNN : 0 ≤ VB) :
+    |pt - qa| ≤ dQ + (16 / 14) * VW + VB + 1 / 500 := by
+  have hId : pt - qa =
+      ((pt - (rp + (127 / 128) * vn)) + (rp - rb)) +
+      ((rb - ref) - (qa - ref)) + (127 / 128) * vn := by ring
+  rw [hId]
+  have hT1 := abs_add_le (((pt - (rp + (127 / 128) * vn)) + (rp - rb)) +
+    ((rb - ref) - (qa - ref))) ((127 / 128) * vn)
+  have hT2 := abs_add_le ((pt - (rp + (127 / 128) * vn)) + (rp - rb)) ((rb - ref) - (qa - ref))
+  have hT3 := abs_add_le (pt - (rp + (127 / 128) * vn)) (rp - rb)
+  have hT4 := abs_sub (rb - ref) (qa - ref)
+  rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 127 / 128)] at hT1
+  have hVNNN : 0 ≤ (16 / 14 : ℚ) * VW + VB + 1 / 50000 :=
+    add_nonneg (add_nonneg (mul_nonneg (by norm_num) hVWNN) hVBNN) (by norm_num)
+  have h127 : (127 / 128 : ℚ) * |vn| ≤ (16 / 14) * VW + VB + 1 / 50000 :=
+    le_trans (mul_le_mul_of_nonneg_left h5 (by norm_num))
+      (by simpa only [one_mul] using
+        mul_le_mul_of_nonneg_right (by norm_num : (127 / 128 : ℚ) ≤ 1) hVNNN)
+  have hTot := le_trans hT1 (add_le_add (le_trans hT2
+    (add_le_add (le_trans hT3 (add_le_add h1 h2)) (le_trans hT4 (add_le_add h3 h4)))) h127)
+  have hRe : ((1 / 50000 : ℚ) + 1 / 50000 + (1 / 1000 + dQ)) +
+      ((16 / 14) * VW + VB + 1 / 50000) =
+      dQ + (16 / 14) * VW + VB + (1 / 50000 + 1 / 50000 + 1 / 1000 + 1 / 50000) := by ring
+  rw [hRe] at hTot
+  exact le_trans hTot (add_le_add le_rfl (by norm_num))
+
+private theorem q_wc_v_step {b' b jt VB VW : ℚ}
+    (h1 : |b' - (b + (1 / 100) * (jt - b))| ≤ 1 / 30000)
+    (hVB : |b| ≤ VB) (hJT : |jt| ≤ 364 / 100 + 16 * VW + VB) :
+    |b'| ≤ VB + (1 / 100) * (364 / 100 + 16 * VW) + 1 / 20000 := by
+  have hEx : |b + (1 / 100) * (jt - b)| ≤ VB + (1 / 100) * (364 / 100 + 16 * VW) := by
+    have hId : b + (1 / 100) * (jt - b) = (99 / 100) * b + (1 / 100) * jt := by ring
+    rw [hId]
+    have hTri := abs_add_le ((99 / 100) * b) ((1 / 100) * jt)
+    rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 99 / 100),
+      abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)] at hTri
+    have hBnd := add_le_add
+      (mul_le_mul_of_nonneg_left hVB (by norm_num : (0 : ℚ) ≤ 99 / 100))
+      (mul_le_mul_of_nonneg_left hJT (by norm_num : (0 : ℚ) ≤ 1 / 100))
+    have hEq : (99 / 100 : ℚ) * VB + (1 / 100) * (364 / 100 + 16 * VW + VB) =
+        VB + (1 / 100) * (364 / 100 + 16 * VW) := by ring
+    exact le_trans hTri (hEq ▸ hBnd)
+  exact le_trans (plan_q_abs_le_of_sub h1 hEx) (add_le_add le_rfl (by norm_num))
+
+private theorem q_wc_shift {b' b d B : ℚ}
+    (h1 : |b' - (b + (1 / 100) * d)| ≤ 1 / 30000) (hD : |d| ≤ B) :
+    |b' - b| ≤ (1 / 100) * B + 1 / 30000 := by
+  have hId : b' - b = (1 / 100) * d + (b' - (b + (1 / 100) * d)) := by ring
+  rw [hId]
+  have hTri := abs_add_le ((1 / 100) * d) (b' - (b + (1 / 100) * d))
+  rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)] at hTri
+  exact le_trans hTri (add_le_add (mul_le_mul_of_nonneg_left hD (by norm_num)) h1)
+
+private theorem q_rw_q_diff {rw' qw rt pred vb qb dq z : ℚ}
+    (h1 : |rw' - (1 / 100) * (-16 - pred) * z| ≤ 1 / 30000)
+    (h2 : |qw - (1 / 100) * dq * z| ≤ 1 / 30000)
+    (hRT : |rt - (-16 + (127 / 128) * vb)| ≤ 1 / 50000)
+    (hPred : |pred| ≤ 301 / 1000) (hVB : |vb| ≤ 335 / 1000) (hQB : |qb| ≤ 332 / 1000)
+    (hDQ : dq = rt - qb) (hZ : |z| ≤ 1) :
+    |rw' - qw| ≤ 1 / 100 := by
+  have hDC : |(-16 - pred) - dq| ≤ 97 / 100 := by
+    have hId : (-16 - pred) - dq =
+        (-(rt - (-16 + (127 / 128) * vb)) - pred) + (qb - (127 / 128) * vb) := by rw [hDQ]; ring
+    rw [hId]
+    have hT1 := abs_add_le (-(rt - (-16 + (127 / 128) * vb)) - pred) (qb - (127 / 128) * vb)
+    have hT2 := abs_sub (-(rt - (-16 + (127 / 128) * vb))) pred
+    have hT3 := abs_sub qb ((127 / 128) * vb)
+    rw [abs_neg] at hT2
+    rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 127 / 128)] at hT3
+    have hS1 := le_trans hT2 (add_le_add hRT hPred)
+    have hS2 := le_trans hT3 (add_le_add hQB (mul_le_mul_of_nonneg_left hVB (by norm_num)))
+    exact le_trans (le_trans hT1 (add_le_add hS1 hS2)) (by norm_num)
+  have hProd : |(1 / 100) * ((-16 - pred) - dq) * z| ≤ 97 / 10000 := by
+    rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100), mul_assoc]
+    have hM := mul_le_mul hDC hZ (abs_nonneg _) (by norm_num)
+    exact le_trans (mul_le_mul_of_nonneg_left hM (by norm_num)) (by norm_num)
+  have hId : rw' - qw =
+      ((rw' - (1 / 100) * (-16 - pred) * z) - (qw - (1 / 100) * dq * z)) +
+      (1 / 100) * ((-16 - pred) - dq) * z := by ring
+  rw [hId]
+  have hT := le_trans (abs_add_le _ _)
+    (add_le_add (le_trans (abs_sub _ _) (add_le_add h1 h2)) hProd)
+  exact le_trans hT (by norm_num)
+
+private theorem q_step3_diff {pt rp vn qp sR sQ rb qb ref : ℚ}
+    (h1 : |pt - (rp + (127 / 128) * vn)| ≤ 1 / 50000)
+    (h2 : |rp - (sR + rb)| ≤ 1 / 50000) (h3 : |qp - (sQ + qb)| ≤ 1 / 50000)
+    (h4 : |sR - sQ| ≤ 16 / 100) (h5 : |rb - ref| ≤ 1 / 1000)
+    (h6 : |qb - ref| ≤ 15 / 100 + 12 / 1000 + 12 / 1000)
+    (h7 : |vn| ≤ (16 / 14) * (17 / 100) + 88 / 100 + 1 / 50000) :
+    |pt - qp| ≤ 141 / 100 := by
+  have hId : pt - qp =
+      (((pt - (rp + (127 / 128) * vn)) + (rp - (sR + rb))) +
+        ((sR - sQ) - (qp - (sQ + qb)))) +
+      (((rb - ref) - (qb - ref)) + (127 / 128) * vn) := by ring
+  rw [hId]
+  have hA := le_trans (abs_add_le _ _) (add_le_add
+    (le_trans (abs_add_le _ _) (add_le_add h1 h2))
+    (le_trans (abs_sub _ _) (add_le_add h4 h3)))
+  have hVN : |(127 / 128 : ℚ) * vn| ≤
+      (127 / 128) * ((16 / 14) * (17 / 100) + 88 / 100 + 1 / 50000) := by
+    rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 127 / 128)]
+    exact mul_le_mul_of_nonneg_left h7 (by norm_num)
+  have hB := le_trans (abs_add_le _ _)
+    (add_le_add (le_trans (abs_sub _ _) (add_le_add h5 h6)) hVN)
+  exact le_trans (le_trans (abs_add_le _ _) (add_le_add hA hB)) (by norm_num)
+
+private theorem q_s3_qw_err {w' w d dq z : ℚ}
+    (h1 : |w' - (w + (1 / 100) * d * z)| ≤ 1 / 30000)
+    (h2 : |w - (1 / 100) * dq * z| ≤ 1 / 30000) :
+    |w' - ((1 / 100) * (dq + d)) * z| ≤ 2 / 30000 := by
+  have hId : w' - ((1 / 100) * (dq + d)) * z =
+      (w' - (w + (1 / 100) * d * z)) + (w - (1 / 100) * dq * z) := by ring
+  rw [hId]
+  exact le_trans (le_trans (abs_add_le _ _) (add_le_add h1 h2)) (by norm_num)
+
 private theorem withCue_zeroLatent_backup
     (st : SmdpPlannerState probeCfg.plannerConfig) (mask3 : ActionMask probeCfg.maxActions)
     (t1 qAct : Fin 2) (qLat : LatentVec 16) (hPop : 0 < st.queries.populatedCount)
@@ -59,7 +205,7 @@ private theorem withCue_zeroLatent_backup
   have hTB := smdpDynaBackupStep_target_bounds st mask3 hPop (1 / 80) (7 / 80) (1 / 80) (2 / 80)
     (17 / 100) (1 / 2) (18 / 100) (75 / 100) 1 2 VW VB (hTr _).1 (hOpt _) hVW hVB
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by linarith only [hVWLe]) (by linarith only [hVBLe])
+    (by norm_num) (le_trans hVWLe (by norm_num)) (le_trans hVBLe (by norm_num))
   dsimp only at hF hTB
   set q := (st.queries.nextPopulatedQuery hPop).2.1
   have hAct : q.action = qAct := congrArg LatentQuery.action hQEq
@@ -88,32 +234,31 @@ private theorem withCue_zeroLatent_backup
     rw [hS0, zero_add] at h2; exact h2
   have hPrimDiff : |numerical32 primTarget.value -
       numerical32 (st.actionValues.get q.action).bias.value| ≤
-      dQ + (16 / 14) * VW + VB + 1 / 500 := by
-    have hId : numerical32 primTarget.value -
-        numerical32 (st.actionValues.get q.action).bias.value =
-        (numerical32 primTarget.value -
-          (numerical32 primPred.reward.value + (127 / 128) * numerical32 vNextPrim.value)) +
-        (numerical32 primPred.reward.value -
-          numerical32 (st.transitions.get q.action).rewardBias.value) +
-        (numerical32 (st.transitions.get q.action).rewardBias.value - refA q.action) -
-        (numerical32 (st.actionValues.get q.action).bias.value - refA q.action) +
-        (127 / 128) * numerical32 vNextPrim.value := by ring
-    rw [hId]
-    have h1 := abs_le.mp hTB.2.2.2.2.1; have h2 := abs_le.mp hRewZ
-    have h3 := abs_le.mp (hTr q.action).2; have h4 := abs_le.mp (hQRef q.action)
-    have h5 := abs_le.mp hTB.2.2.1
-    exact abs_le.mpr ⟨by linarith only [h1.1, h2.1, h3.1, h4.2, h5.1, hVWNN, hVBNN],
-      by linarith only [h1.2, h2.2, h3.2, h4.1, h5.2, hVWNN, hVBNN]⟩
-  have hQBA : |numerical32 (st.actionValues.get q.action).bias.value| ≤ 1 := by
-    have h1 := plan_q_abs_le_of_sub (hQRef q.action) (hRefAbs q.action); linarith only [h1, hDQLe]
-  have hPrimAbs : |numerical32 primTarget.value| ≤ 3 := by
-    have h1 := plan_q_abs_le_of_sub hPrimDiff hQBA; linarith only [h1, hDQLe, hVWLe, hVBLe]
+      dQ + (16 / 14) * VW + VB + 1 / 500 :=
+    q_wc_prim_diff hTB.2.2.2.2.1 hRewZ (hTr q.action).2 (hQRef q.action) hTB.2.2.1 hVWNN hVBNN
+  have hQBA : |numerical32 (st.actionValues.get q.action).bias.value| ≤ 1 :=
+    le_trans (plan_q_abs_le_of_sub (hQRef q.action) (hRefAbs q.action))
+      (le_trans (add_le_add le_rfl hDQLe) (by norm_num))
+  have hPrimAbs : |numerical32 primTarget.value| ≤ 3 :=
+    le_trans (plan_q_abs_le_of_sub hPrimDiff hQBA) (le_trans (add_le_add le_rfl
+      (add_le_add (add_le_add (add_le_add hDQLe (mul_le_mul_of_nonneg_left hVWLe (by norm_num)))
+        hVBLe) le_rfl)) (by norm_num))
   have hJointAbs : |numerical32 jointTarget.value| ≤ 364 / 100 + 16 * VW + VB := by
     have h1 := hTB.2.2.2.2.2.2
     have hM : max (16 * (17 / 100 : ℚ) + 1 / 2 + (16 / 14) * VW + VB + 1 / 10000)
         ((16 * (18 / 100) + 75 / 100) + (16 * VW + VB) + 1 / 10000) ≤
         364 / 100 + 16 * VW + VB :=
-      max_le (by linarith only [hVWNN]) (by linarith only [hVWNN])
+      max_le (by
+          have hEq : 16 * (17 / 100 : ℚ) + 1 / 2 + (16 / 14) * VW + VB + 1 / 10000 =
+              (16 * (17 / 100) + 1 / 2 + 1 / 10000) + (16 / 14) * VW + VB := by ring
+          rw [hEq]
+          exact add_le_add (add_le_add (by norm_num)
+            (mul_le_mul_of_nonneg_right (by norm_num) hVWNN)) le_rfl)
+        (by
+          have hEq : (16 * (18 / 100 : ℚ) + 75 / 100) + (16 * VW + VB) + 1 / 10000 =
+              (16 * (18 / 100) + 75 / 100 + 1 / 10000) + 16 * VW + VB := by ring
+          rw [hEq]
+          exact add_le_add (add_le_add (by norm_num) le_rfl) le_rfl)
     exact le_trans h1 hM
   have hQWA : ∀ i : Fin 16, |numerical32 ((st.actionValues.get q.action).weights.get i).value| ≤
       1 / 5 := fun i => by
@@ -131,7 +276,10 @@ private theorem withCue_zeroLatent_backup
     (1 / 5) 1 3 hQWA hQBA hPrimAbs (by norm_num) (by norm_num) (by norm_num)
   have hVUpd := linearHead_update_bounds st.stateValue q.latent jointTarget
     VW VB (364 / 100 + 16 * VW + VB) hVW hVB hJointAbs
-    (by linarith only [hVWLe]) (by linarith only [hVBLe]) (by linarith only [hVWLe, hVBLe])
+    (le_trans hVWLe (by norm_num)) (le_trans hVBLe (by norm_num))
+    (le_trans (add_le_add (add_le_add (add_le_add (add_le_add le_rfl
+      (mul_le_mul_of_nonneg_left hVWLe (by norm_num))) hVBLe)
+      (mul_le_mul_of_nonneg_left hVWLe (by norm_num))) hVBLe) (by norm_num))
   have hQPred : numerical32 ((st.actionValues.get q.action).eval q.latent).value =
       numerical32 (st.actionValues.get q.action).bias.value :=
     linearHead_eval_zeroLatent (st.actionValues.get q.action) q.latent hZQ'
@@ -145,25 +293,7 @@ private theorem withCue_zeroLatent_backup
     · subst hEq; rw [hF.2.2.2.2.2.2.1]; exact hQUpd.2.2.1 hZQ' i
     · rw [hF.2.2.2.2.2.2.2.1 a hEq]
   · rw [hF.2.2.2.2.2.2.2.2]
-    have h1 : |numerical32 (st.stateValue.update defaultPlannerStepSize q.latent
-        jointTarget).bias.value - (numerical32 st.stateValue.bias.value +
-        (1 / 100) * (numerical32 jointTarget.value -
-          numerical32 (st.stateValue.eval q.latent).value))| ≤ 1 / 30000 := hVUpd.1
-    rw [hVPred] at h1
-    have hEx : |numerical32 st.stateValue.bias.value +
-        (1 / 100) * (numerical32 jointTarget.value - numerical32 st.stateValue.bias.value)| ≤
-        VB + (1 / 100) * (364 / 100 + 16 * VW) := by
-      have hId : numerical32 st.stateValue.bias.value +
-          (1 / 100) * (numerical32 jointTarget.value - numerical32 st.stateValue.bias.value) =
-          (99 / 100) * numerical32 st.stateValue.bias.value +
-          (1 / 100) * numerical32 jointTarget.value := by ring
-      rw [hId]
-      have hTri := abs_add_le ((99 / 100) * numerical32 st.stateValue.bias.value)
-        ((1 / 100) * numerical32 jointTarget.value)
-      rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 99 / 100),
-        abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)] at hTri
-      linarith only [hTri, hVB, hJointAbs]
-    have h2 := plan_q_abs_le_of_sub h1 hEx; linarith only [h2]
+    exact q_wc_v_step (hVPred ▸ hVUpd.1) hVB hJointAbs
   · intro a hNeA; exact hF.2.2.2.2.2.2.2.1 a (by rw [hAct]; exact hNeA)
   · have hEqA : st'.actionValues.get qAct =
         (st.actionValues.get qAct).update defaultPlannerStepSize q.latent primTarget := by
@@ -173,32 +303,7 @@ private theorem withCue_zeroLatent_backup
     change |numerical32 (st'.actionValues.get qAct).bias.value -
         numerical32 (st.actionValues.get qAct).bias.value| ≤ _
     rw [hEqA, hStA]
-    have h1 : |numerical32 ((st.actionValues.get q.action).update defaultPlannerStepSize q.latent
-        primTarget).bias.value - (numerical32 (st.actionValues.get q.action).bias.value +
-        (1 / 100) * (numerical32 primTarget.value -
-          numerical32 ((st.actionValues.get q.action).eval q.latent).value))| ≤ 1 / 30000 :=
-      hQUpd.1
-    rw [hQPred] at h1
-    have hId : numerical32 ((st.actionValues.get q.action).update defaultPlannerStepSize q.latent
-          primTarget).bias.value - numerical32 (st.actionValues.get q.action).bias.value =
-        (numerical32 ((st.actionValues.get q.action).update defaultPlannerStepSize q.latent
-          primTarget).bias.value -
-          (numerical32 (st.actionValues.get q.action).bias.value +
-            (1 / 100) * (numerical32 primTarget.value -
-              numerical32 (st.actionValues.get q.action).bias.value))) +
-        (1 / 100) * (numerical32 primTarget.value -
-          numerical32 (st.actionValues.get q.action).bias.value) := by ring
-    rw [hId]
-    have hTri := abs_add_le
-      (numerical32 ((st.actionValues.get q.action).update defaultPlannerStepSize q.latent
-        primTarget).bias.value -
-        (numerical32 (st.actionValues.get q.action).bias.value +
-          (1 / 100) * (numerical32 primTarget.value -
-            numerical32 (st.actionValues.get q.action).bias.value)))
-      ((1 / 100) * (numerical32 primTarget.value -
-        numerical32 (st.actionValues.get q.action).bias.value))
-    rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)] at hTri
-    linarith only [hTri, h1, hPrimDiff]
+    exact q_wc_shift (hQPred ▸ hQUpd.1) hPrimDiff
 
 private theorem withCue_bias_step_diff {t1 qAct : Fin 2}
     {st st' : SmdpPlannerState probeCfg.plannerConfig}
@@ -216,24 +321,431 @@ private theorem withCue_bias_step_diff {t1 qAct : Fin 2}
   refine ⟨fun a => ?_, ?_⟩
   · by_cases hEq : a = qAct
     · subst hEq
-      have hId : numerical32 (st'.actionValues.get a).bias.value - refA a =
-          (numerical32 (st'.actionValues.get a).bias.value -
-            numerical32 (st.actionValues.get a).bias.value) +
-          (numerical32 (st.actionValues.get a).bias.value - refA a) := by ring
-      rw [hId]; exact le_trans (abs_add_le _ _) (by linarith only [hShift, hQRef a])
+      rw [add_comm]; exact q_abs_add_mid hShift (hQRef a)
     · have hE := hNE a hEq
       change |numerical32 (st'.actionValues.get a).bias.value - refA a| ≤ _
-      rw [hE]; linarith only [hQRef a, hShNN]
+      rw [hE]; exact le_trans (hQRef a) (le_add_of_nonneg_right hShNN)
   · have h1 := abs_le.mp hShift
     rcases fin2_eq_or_eq_other t1 qAct with hEq | hEq
     · rw [hEq] at hNE hShift h1
       have hO : st'.actionValues.get (otherFin2 t1) = st.actionValues.get (otherFin2 t1) :=
         hNE (otherFin2 t1) (otherFin2_ne t1)
-      rw [hO]; linarith only [h1.2, hDiff]
+      rw [hO]
+      have hId : numerical32 (st'.actionValues.get t1).bias.value -
+          numerical32 (st.actionValues.get (otherFin2 t1)).bias.value =
+          (numerical32 (st.actionValues.get t1).bias.value -
+            numerical32 (st.actionValues.get (otherFin2 t1)).bias.value) +
+          (numerical32 (st'.actionValues.get t1).bias.value -
+            numerical32 (st.actionValues.get t1).bias.value) := by ring
+      rw [hId]; exact add_le_add hDiff h1.2
     · rw [hEq] at hNE hShift h1
       have hT : st'.actionValues.get t1 = st.actionValues.get t1 :=
         hNE t1 (fun h => otherFin2_ne t1 h.symm)
-      rw [hT]; linarith only [h1.1, hDiff]
+      rw [hT]
+      have hId : numerical32 (st.actionValues.get t1).bias.value -
+          numerical32 (st'.actionValues.get (otherFin2 t1)).bias.value =
+          (numerical32 (st.actionValues.get t1).bias.value -
+            numerical32 (st.actionValues.get (otherFin2 t1)).bias.value) -
+          (numerical32 (st'.actionValues.get (otherFin2 t1)).bias.value -
+            numerical32 (st.actionValues.get (otherFin2 t1)).bias.value) := by ring
+      rw [hId]; exact le_trans (sub_le_sub hDiff h1.1) (by rw [sub_neg_eq_add])
+
+private structure WithCueS0Inv (a0 a1 t1 : Fin 2) (z0 z1 z2 : LatentVec 16)
+    (refA : Fin 2 → ℚ) (deltaQ : ℚ) (st : SmdpPlannerState probeCfg.plannerConfig) : Prop where
+  pop : st.queries.populatedCount = 4
+  rc : st.queries.readCursor.val = 1
+  e0 : st.queries.entries.get ⟨0, by decide⟩ = ⟨z0, a0⟩
+  e1 : st.queries.entries.get ⟨1, by decide⟩ = ⟨z0, a0⟩
+  e2 : st.queries.entries.get ⟨2, by decide⟩ = ⟨z1, a1⟩
+  e3 : st.queries.entries.get ⟨3, by decide⟩ = ⟨z2, t1⟩
+  tr : ∀ a : Fin 2, TransInv (1 / 80) (7 / 80) (1 / 80) (2 / 80) (17 / 100) (1 / 2)
+    (st.transitions.get a) ∧
+    |numerical32 (st.transitions.get a).rewardBias.value - refA a| ≤ 1 / 1000
+  opt : ∀ o : Fin 4, OptRewardInv (18 / 100) (75 / 100) 1 2 (st.smdpOptions.get o)
+  vW : ∀ i : Fin 16, |numerical32 (st.stateValue.weights.get i).value| ≤ 17 / 100
+  vB : |numerical32 st.stateValue.bias.value| ≤ 75 / 100
+  qRef : ∀ a : Fin 2, |numerical32 (st.actionValues.get a).bias.value - refA a| ≤ 15 / 100
+  qDiff : numerical32 (st.actionValues.get t1).bias.value -
+    numerical32 (st.actionValues.get (otherFin2 t1)).bias.value ≤ 211 / 1000
+  qWT1 : ∀ i : Fin 16, |numerical32 ((st.actionValues.get t1).weights.get i).value -
+    (1 / 100) * deltaQ * numerical32 (z2.get i).value| ≤ 1 / 30000
+  qWT1Le : ∀ i : Fin 16, |numerical32 ((st.actionValues.get t1).weights.get i).value| ≤ 17 / 100
+  qWO : HeadZeroWeights (st.actionValues.get (otherFin2 t1))
+  rwQDiff : ∀ i : Fin 16,
+    |numerical32 ((st.transitions.get t1).rewardWeights.get i).value -
+      numerical32 ((st.actionValues.get t1).weights.get i).value| ≤ 1 / 100
+
+private structure WithCueS2Inv (a0 t1 : Fin 2) (z0 z2 : LatentVec 16)
+    (refA : Fin 2 → ℚ) (deltaQ : ℚ) (st : SmdpPlannerState probeCfg.plannerConfig) : Prop where
+  pop : st.queries.populatedCount = 4
+  rc : st.queries.readCursor.val = 3
+  e0 : st.queries.entries.get ⟨0, by decide⟩ = ⟨z0, a0⟩
+  e3 : st.queries.entries.get ⟨3, by decide⟩ = ⟨z2, t1⟩
+  tr : ∀ a : Fin 2, TransInv (1 / 80) (7 / 80) (1 / 80) (2 / 80) (17 / 100) (1 / 2)
+    (st.transitions.get a) ∧
+    |numerical32 (st.transitions.get a).rewardBias.value - refA a| ≤ 1 / 1000
+  opt : ∀ o : Fin 4, OptRewardInv (18 / 100) (75 / 100) 1 2 (st.smdpOptions.get o)
+  vW : ∀ i : Fin 16, |numerical32 (st.stateValue.weights.get i).value| ≤ 17 / 100
+  vB : |numerical32 st.stateValue.bias.value| ≤ 88 / 100
+  qRef : ∀ a : Fin 2, |numerical32 (st.actionValues.get a).bias.value - refA a| ≤
+    15 / 100 + 12 / 1000 + 12 / 1000
+  qDiff : numerical32 (st.actionValues.get t1).bias.value -
+    numerical32 (st.actionValues.get (otherFin2 t1)).bias.value ≤
+    211 / 1000 + 12 / 1000 + 12 / 1000
+  qWT1 : ∀ i : Fin 16, |numerical32 ((st.actionValues.get t1).weights.get i).value -
+    (1 / 100) * deltaQ * numerical32 (z2.get i).value| ≤ 1 / 30000
+  qWT1Le : ∀ i : Fin 16, |numerical32 ((st.actionValues.get t1).weights.get i).value| ≤ 17 / 100
+  qWO : HeadZeroWeights (st.actionValues.get (otherFin2 t1))
+  rwQDiff : ∀ i : Fin 16,
+    |numerical32 ((st.transitions.get t1).rewardWeights.get i).value -
+      numerical32 ((st.actionValues.get t1).weights.get i).value| ≤ 1 / 100
+
+private structure WithCueS3Inv (a0 t1 : Fin 2) (z0 z2 : LatentVec 16)
+    (refA : Fin 2 → ℚ) (c3 : ℚ) (st : SmdpPlannerState probeCfg.plannerConfig) : Prop where
+  pop : st.queries.populatedCount = 4
+  rc : st.queries.readCursor.val = 0
+  e0 : st.queries.entries.get ⟨0, by decide⟩ = ⟨z0, a0⟩
+  tr : ∀ a : Fin 2, TransInv (1 / 80) (7 / 80) (1 / 80) (2 / 80) (17 / 100) (1 / 2)
+    (st.transitions.get a) ∧
+    |numerical32 (st.transitions.get a).rewardBias.value - refA a| ≤ 1 / 1000
+  opt : ∀ o : Fin 4, OptRewardInv (18 / 100) (75 / 100) 1 2 (st.smdpOptions.get o)
+  vW : ∀ i : Fin 16, |numerical32 (st.stateValue.weights.get i).value| ≤ 29 / 100
+  vB : |numerical32 st.stateValue.bias.value| ≤ 1
+  qRef : ∀ a : Fin 2, |numerical32 (st.actionValues.get a).bias.value - refA a| ≤
+    15 / 100 + 12 / 1000 + 12 / 1000 + 142 / 10000
+  qDiff : numerical32 (st.actionValues.get t1).bias.value -
+    numerical32 (st.actionValues.get (otherFin2 t1)).bias.value ≤
+    211 / 1000 + 12 / 1000 + 12 / 1000 + 142 / 10000
+  c3Le : c3 ≤ -(1424 / 10000)
+  qWT1 : ∀ i : Fin 16, |numerical32 ((st.actionValues.get t1).weights.get i).value -
+    c3 * numerical32 (z2.get i).value| ≤ 2 / 30000
+  qWT1Abs : ∀ i : Fin 16, |numerical32 ((st.actionValues.get t1).weights.get i).value| ≤ 1 / 5
+  qWO : HeadZeroWeights (st.actionValues.get (otherFin2 t1))
+
+private theorem withCue_step12
+    (s0 : SmdpPlannerState probeCfg.plannerConfig)
+    (mask3 : ActionMask probeCfg.maxActions)
+    (a0 a1 t1 : Fin 2) (z0 z1 z2 : LatentVec 16)
+    (hZ0 : ZeroLatentVec z0) (hZ1 : ZeroLatentVec z1)
+    (refA : Fin 2 → ℚ) (hRefAbs : ∀ a : Fin 2, |refA a| ≤ 3 / 10)
+    (deltaQ : ℚ) (h0 : WithCueS0Inv a0 a1 t1 z0 z1 z2 refA deltaQ s0) :
+    let s1 := smdpDynaBackupStep s0 (v2OptionPolicy probeCfg mask3)
+    let s2 := smdpDynaBackupStep s1 (v2OptionPolicy probeCfg mask3)
+    WithCueS2Inv a0 t1 z0 z2 refA deltaQ s2 := by
+  intro s1 s2
+  have hPop0 : 0 < s0.queries.populatedCount := by rw [h0.pop]; decide
+  have hNxt1 := querySet_next_eq s0.queries hPop0 ⟨1, by decide⟩ (by rw [h0.pop, h0.rc])
+  have hQ1Eq : (s0.queries.nextPopulatedQuery hPop0).2.1 = ⟨z0, a0⟩ := hNxt1.1.trans h0.e1
+  have hB1 := withCue_zeroLatent_backup s0 mask3 t1 a0 z0 hPop0 hQ1Eq hZ0
+    refA (17 / 100) (75 / 100) (15 / 100) (by norm_num) (by norm_num) (by norm_num)
+    h0.tr h0.opt h0.vW h0.vB h0.qRef hRefAbs
+    (fun i => le_trans (h0.qWT1Le i) (by norm_num)) h0.qWO
+  dsimp only at hB1
+  have hS1Pop : s1.queries.populatedCount = 4 :=
+    (congrArg QuerySet.populatedCount hB1.2.2.2.1).trans (hNxt1.2.2.2.1.trans h0.pop)
+  have hPop1 : 0 < s1.queries.populatedCount := by rw [hS1Pop]; decide
+  have hS1Rc : s1.queries.readCursor.val = 2 :=
+    (congrArg (fun qs => qs.readCursor.val) hB1.2.2.2.1).trans
+      (hNxt1.2.2.2.2.trans (by rw [h0.pop, h0.rc]))
+  have hS1Ent : s1.queries.entries = s0.queries.entries :=
+    (congrArg QuerySet.entries hB1.2.2.2.1).trans hNxt1.2.1
+  have hS1BD := withCue_bias_step_diff hB1.2.2.2.2.2.2.2.1
+    (le_trans hB1.2.2.2.2.2.2.2.2 (by norm_num : _ ≤ (12 / 1000 : ℚ))) h0.qRef h0.qDiff
+  have hNxt2 := querySet_next_eq s1.queries hPop1 ⟨2, by decide⟩ (by rw [hS1Pop, hS1Rc])
+  have hQ2Eq : (s1.queries.nextPopulatedQuery hPop1).2.1 = ⟨z1, a1⟩ :=
+    hNxt2.1.trans ((congrArg (fun v => v.get ⟨2, by decide⟩) hS1Ent).trans h0.e2)
+  have hB2 := withCue_zeroLatent_backup s1 mask3 t1 a1 z1 hPop1 hQ2Eq hZ1
+    refA (17 / 100) (815 / 1000) (162 / 1000) (by norm_num) (by norm_num) (by norm_num)
+    (fun a => by rw [hB1.1]; exact h0.tr a) (fun o => by rw [hB1.2.1]; exact h0.opt o)
+    (fun i => by rw [hB1.2.2.2.2.1 i]; exact h0.vW i)
+    (le_trans hB1.2.2.2.2.2.2.1 (by norm_num))
+    (fun a => le_trans (hS1BD.1 a) (by norm_num)) hRefAbs
+    (fun i => by rw [hB1.2.2.2.2.2.1 t1 i]; exact le_trans (h0.qWT1Le i) (by norm_num))
+    (fun i => (hB1.2.2.2.2.2.1 (otherFin2 t1) i).trans (h0.qWO i))
+  dsimp only at hB2
+  have hS2Ent : s2.queries.entries = s0.queries.entries :=
+    ((congrArg QuerySet.entries hB2.2.2.2.1).trans hNxt2.2.1).trans hS1Ent
+  have hS2BD := withCue_bias_step_diff hB2.2.2.2.2.2.2.2.1
+    (le_trans hB2.2.2.2.2.2.2.2.2 (by norm_num : _ ≤ (12 / 1000 : ℚ))) hS1BD.1 hS1BD.2
+  have hS2Tr : s2.transitions = s0.transitions := hB2.1.trans hB1.1
+  have hS2QWT1 : ∀ i : Fin 16, numerical32 ((s2.actionValues.get t1).weights.get i).value =
+      numerical32 ((s0.actionValues.get t1).weights.get i).value :=
+    fun i => (hB2.2.2.2.2.2.1 t1 i).trans (hB1.2.2.2.2.2.1 t1 i)
+  exact ⟨(congrArg QuerySet.populatedCount hB2.2.2.2.1).trans (hNxt2.2.2.2.1.trans hS1Pop),
+    (congrArg (fun qs => qs.readCursor.val) hB2.2.2.2.1).trans
+      (hNxt2.2.2.2.2.trans (by rw [hS1Pop, hS1Rc])),
+    (congrArg (fun v => v.get ⟨0, by decide⟩) hS2Ent).trans h0.e0,
+    (congrArg (fun v => v.get ⟨3, by decide⟩) hS2Ent).trans h0.e3,
+    fun a => by rw [hS2Tr]; exact h0.tr a,
+    fun o => by rw [hB2.2.1, hB1.2.1]; exact h0.opt o,
+    fun i => by rw [hB2.2.2.2.2.1 i, hB1.2.2.2.2.1 i]; exact h0.vW i,
+    le_trans hB2.2.2.2.2.2.2.1 (by norm_num),
+    hS2BD.1, hS2BD.2,
+    fun i => by rw [hS2QWT1 i]; exact h0.qWT1 i,
+    fun i => by rw [hS2QWT1 i]; exact h0.qWT1Le i,
+    fun i => (hB2.2.2.2.2.2.1 (otherFin2 t1) i).trans
+      ((hB1.2.2.2.2.2.1 (otherFin2 t1) i).trans (h0.qWO i)),
+    fun i => by rw [hS2Tr, hS2QWT1 i]; exact h0.rwQDiff i⟩
+
+private theorem withCue_step3
+    (s2 : SmdpPlannerState probeCfg.plannerConfig)
+    (mask3 : ActionMask probeCfg.maxActions)
+    (a0 t1 : Fin 2) (z0 z2 : LatentVec 16)
+    (refA : Fin 2 → ℚ) (hRefAbs : ∀ a : Fin 2, |refA a| ≤ 3 / 10)
+    (deltaQ : ℚ) (hDQ : -(1667 / 100) ≤ deltaQ ∧ deltaQ ≤ -(1565 / 100))
+    (h2 : WithCueS2Inv a0 t1 z0 z2 refA deltaQ s2) :
+    ∃ c3 : ℚ, WithCueS3Inv a0 t1 z0 z2 refA c3
+      (smdpDynaBackupStep s2 (v2OptionPolicy probeCfg mask3)) := by
+  set s3 := smdpDynaBackupStep s2 (v2OptionPolicy probeCfg mask3)
+  have hPop2 : 0 < s2.queries.populatedCount := by rw [h2.pop]; decide
+  have hNxt3 := querySet_next_eq s2.queries hPop2 ⟨3, by decide⟩ (by rw [h2.pop, h2.rc])
+  have hQ3Eq : (s2.queries.nextPopulatedQuery hPop2).2.1 = ⟨z2, t1⟩ := hNxt3.1.trans h2.e3
+  have hF3 := smdpDynaBackupStep_fields s2 (v2OptionPolicy probeCfg mask3) hPop2
+  have hTB3 := smdpDynaBackupStep_target_bounds s2 mask3 hPop2 (1 / 80) (7 / 80) (1 / 80) (2 / 80)
+    (17 / 100) (1 / 2) (18 / 100) (75 / 100) 1 2 (17 / 100) (88 / 100)
+    (h2.tr _).1 (h2.opt _) h2.vW h2.vB
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num) (by norm_num)
+  dsimp only at hF3 hTB3
+  set q3 := (s2.queries.nextPopulatedQuery hPop2).2.1
+  set primPred3 := ((s2.transitions.get q3.action).predictCosted q3.latent).val
+  set vNext3 := s2.stateValue.eval primPred3.nextLatent
+  set primTgt3 := bellmanTarget defaultPlannerGamma primPred3.reward vNext3
+  set opt3 : Fin 4 := ⟨s2.totalBackups.toNat % 4, Nat.mod_lt _ (by decide)⟩
+  set optPred3 := ((s2.smdpOptions.get opt3).expectedPredictCosted q3.latent
+    (v2OptionPolicy probeCfg mask3 opt3 q3.latent)).val
+  set optTgt3 := (smdpBellmanTargetCosted s2.stateValue optPred3).val
+  set jointTgt3 := maxValueScalar primTgt3 optTgt3
+  have hQ3Act : q3.action = t1 := congrArg LatentQuery.action hQ3Eq
+  have hQ3Lat : q3.latent = z2 := congrArg LatentQuery.latent hQ3Eq
+  have hQ2B : |numerical32 (s2.actionValues.get t1).bias.value| ≤ 1 / 2 :=
+    le_trans (plan_q_abs_le_of_sub (h2.qRef t1) (hRefAbs t1)) (by norm_num)
+  have hQPred3 := linearHead_eval16_approx (s2.actionValues.get t1) z2 (17 / 100) (1 / 2)
+    (by norm_num) (by norm_num) (by norm_num) h2.qWT1Le hQ2B
+  have hDiff3 : |numerical32 primTgt3.value -
+      numerical32 ((s2.actionValues.get t1).eval z2).value| ≤ 141 / 100 := by
+    have hDotDiff : |((List.finRange 16).map fun i =>
+        numerical32 ((s2.transitions.get t1).rewardWeights.get i).value *
+          numerical32 (z2.get i).value).sum -
+        ((List.finRange 16).map fun i =>
+          numerical32 ((s2.actionValues.get t1).weights.get i).value *
+            numerical32 (z2.get i).value).sum| ≤ 16 / 100 :=
+      q_list_sum16_sub_abs_le (fun i => by
+        rw [← sub_mul, abs_mul]
+        simpa only [mul_one] using mul_le_mul (h2.rwQDiff i) (latentScalar_abs_le (z2.get i))
+          (abs_nonneg _) (by norm_num)) (by norm_num)
+    have hR3Approx := hTB3.2.1; rw [hQ3Act, hQ3Lat] at hR3Approx
+    exact q_step3_diff hTB3.2.2.2.2.1 hR3Approx hQPred3 hDotDiff (h2.tr t1).2 (h2.qRef t1)
+      hTB3.2.2.1
+  have hQPred3Abs : |numerical32 ((s2.actionValues.get t1).eval z2).value| ≤ 33 / 10 := by
+    have hSum := plan_list_sum16_abs_le (fun i =>
+      numerical32 ((s2.actionValues.get t1).weights.get i).value *
+        numerical32 (z2.get i).value) (17 / 100) (fun i => by
+      rw [abs_mul]
+      simpa only [mul_one] using mul_le_mul (h2.qWT1Le i) (latentScalar_abs_le (z2.get i))
+        (abs_nonneg _) (by norm_num))
+    have hAdd := le_trans (abs_add_le _ _) (add_le_add hSum hQ2B)
+    exact le_trans (plan_q_abs_le_of_sub hQPred3 hAdd) (by norm_num)
+  have hPrim3Abs : |numerical32 primTgt3.value| ≤ 5 :=
+    le_trans (plan_q_abs_le_of_sub hDiff3 hQPred3Abs) (by norm_num)
+  have hJoint3Abs : |numerical32 jointTgt3.value| ≤ 73 / 10 :=
+    le_trans hTB3.2.2.2.2.2.2 (max_le (by norm_num) (by norm_num))
+  have hQUpd3 := linearHead_update_bounds (s2.actionValues.get t1) z2 primTgt3
+    (17 / 100) (1 / 2) 5 h2.qWT1Le hQ2B hPrim3Abs (by norm_num) (by norm_num) (by norm_num)
+  have hVUpd3 := linearHead_update_bounds s2.stateValue q3.latent jointTgt3
+    (17 / 100) (88 / 100) (73 / 10) h2.vW h2.vB hJoint3Abs
+    (by norm_num) (by norm_num) (by norm_num)
+  dsimp only at hQUpd3 hVUpd3
+  have hVPred3Abs : |numerical32 (s2.stateValue.eval q3.latent).value| ≤ 37 / 10 := by
+    have hSum := plan_list_sum16_abs_le (fun i =>
+      numerical32 (s2.stateValue.weights.get i).value * numerical32 (q3.latent.get i).value)
+      (17 / 100) (fun i => by
+        rw [abs_mul]
+        simpa only [mul_one] using mul_le_mul (h2.vW i) (latentScalar_abs_le (q3.latent.get i))
+          (abs_nonneg _) (by norm_num))
+    have hAdd := le_trans (abs_add_le _ _) (add_le_add hSum h2.vB)
+    exact le_trans (plan_q_abs_le_of_sub hVUpd3.2.2.2.1 hAdd) (by norm_num)
+  have hVDiff3 : |numerical32 jointTgt3.value -
+      numerical32 (s2.stateValue.eval q3.latent).value| ≤ 11 :=
+    le_trans (abs_sub _ _) (le_trans (add_le_add hJoint3Abs hVPred3Abs) (by norm_num))
+  have hS3VW : ∀ i : Fin 16, |numerical32 (s3.stateValue.weights.get i).value| ≤ 29 / 100 := by
+    intro i; rw [hF3.2.2.2.2.2.2.2.2]
+    have hP : |(1 / 100) * (numerical32 jointTgt3.value -
+        numerical32 (s2.stateValue.eval q3.latent).value) *
+        numerical32 (q3.latent.get i).value| ≤ 11 / 100 := by
+      rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100), mul_assoc]
+      have hM := mul_le_mul hVDiff3 (latentScalar_abs_le (q3.latent.get i))
+        (abs_nonneg _) (by norm_num)
+      exact le_trans (mul_le_mul_of_nonneg_left hM (by norm_num)) (by norm_num)
+    exact le_trans (plan_q_abs_le_of_sub (hVUpd3.2.1 i)
+      (le_trans (abs_add_le _ _) (add_le_add (h2.vW i) hP))) (by norm_num)
+  have hS3VB : |numerical32 s3.stateValue.bias.value| ≤ 1 := by
+    rw [hF3.2.2.2.2.2.2.2.2]
+    have hP : |(1 / 100) * (numerical32 jointTgt3.value -
+        numerical32 (s2.stateValue.eval q3.latent).value)| ≤ 11 / 100 := by
+      rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)]
+      exact le_trans (mul_le_mul_of_nonneg_left hVDiff3 (by norm_num)) (by norm_num)
+    exact le_trans (plan_q_abs_le_of_sub hVUpd3.1
+      (le_trans (abs_add_le _ _) (add_le_add h2.vB hP))) (by norm_num)
+  let c3 : ℚ := (1 / 100) * (deltaQ + (numerical32 primTgt3.value -
+    numerical32 ((s2.actionValues.get t1).eval z2).value))
+  have hC3Le : c3 ≤ -(1424 / 10000) := by
+    have h1 := (abs_le.mp hDiff3).2; dsimp only [c3]
+    exact le_trans (mul_le_mul_of_nonneg_left (add_le_add hDQ.2 h1) (by norm_num)) (by norm_num)
+  have hC3Abs : |c3| ≤ 19 / 100 := by
+    have h1 := abs_le.mp hDiff3; dsimp only [c3]
+    exact abs_le.mpr
+      ⟨le_trans (by norm_num) (mul_le_mul_of_nonneg_left (add_le_add hDQ.1 h1.1) (by norm_num)),
+       le_trans (mul_le_mul_of_nonneg_left (add_le_add hDQ.2 h1.2) (by norm_num)) (by norm_num)⟩
+  have hS3T1Eq : s3.actionValues.get t1 =
+      (s2.actionValues.get t1).update defaultPlannerStepSize z2 primTgt3 := by
+    have h1 := hF3.2.2.2.2.2.2.1; rw [hQ3Act, hQ3Lat] at h1; exact h1
+  have hS3QWT1 : ∀ i : Fin 16, |numerical32 ((s3.actionValues.get t1).weights.get i).value -
+      c3 * numerical32 (z2.get i).value| ≤ 2 / 30000 := fun i => by
+    rw [hS3T1Eq]
+    exact q_s3_qw_err (hQUpd3.2.1 i) (h2.qWT1 i)
+  have hS3QWT1Abs : ∀ i : Fin 16, |numerical32 ((s3.actionValues.get t1).weights.get i).value| ≤
+      1 / 5 := fun i => by
+    have hP : |c3 * numerical32 (z2.get i).value| ≤ 19 / 100 := by
+      rw [abs_mul]
+      simpa only [mul_one] using mul_le_mul hC3Abs (latentScalar_abs_le (z2.get i))
+        (abs_nonneg _) (by norm_num)
+    exact le_trans (plan_q_abs_le_of_sub (hS3QWT1 i) hP) (by norm_num)
+  have hS3QWO : HeadZeroWeights (s3.actionValues.get (otherFin2 t1)) := fun i => by
+    have hNE := hF3.2.2.2.2.2.2.2.1 (otherFin2 t1) (by rw [hQ3Act]; exact otherFin2_ne t1)
+    change numerical32 ((s3.actionValues.get (otherFin2 t1)).weights.get i).value = 0
+    rw [hNE]; exact h2.qWO i
+  have hS3Shift : |numerical32 (s3.actionValues.get t1).bias.value -
+      numerical32 (s2.actionValues.get t1).bias.value| ≤ 142 / 10000 := by
+    rw [hS3T1Eq]
+    exact le_trans (q_wc_shift hQUpd3.1 hDiff3) (by norm_num)
+  have hS3BD := withCue_bias_step_diff (qAct := t1)
+    (fun a hNeA => hF3.2.2.2.2.2.2.2.1 a (by rw [hQ3Act]; exact hNeA))
+    hS3Shift h2.qRef h2.qDiff
+  exact ⟨c3,
+    (congrArg QuerySet.populatedCount hF3.2.2.2.2.2.1).trans (hNxt3.2.2.2.1.trans h2.pop),
+    (congrArg (fun qs => qs.readCursor.val) hF3.2.2.2.2.2.1).trans
+      (hNxt3.2.2.2.2.trans (by rw [h2.pop, h2.rc])),
+    ((congrArg (fun qs => qs.entries.get ⟨0, by decide⟩) hF3.2.2.2.2.2.1).trans
+      (congrArg (fun v => v.get ⟨0, by decide⟩) hNxt3.2.1)).trans h2.e0,
+    fun a => by rw [hF3.1]; exact h2.tr a,
+    fun o => by rw [hF3.2.1]; exact h2.opt o,
+    hS3VW, hS3VB, hS3BD.1, hS3BD.2, hC3Le, hS3QWT1, hS3QWT1Abs, hS3QWO⟩
+
+private theorem withCue_step4_eval
+    (s3 : SmdpPlannerState probeCfg.plannerConfig)
+    (mask3 : ActionMask probeCfg.maxActions)
+    (a0 t1 : Fin 2) (z0 z2 z4 : LatentVec 16) (hZ0 : ZeroLatentVec z0)
+    (hDot : (220 / 100 : ℚ) ≤ ((List.finRange 16).map fun i =>
+      numerical32 (z2.get i).value * numerical32 (z4.get i).value).sum)
+    (refA : Fin 2 → ℚ) (hRefAbs : ∀ a : Fin 2, |refA a| ≤ 3 / 10)
+    (c3 : ℚ) (h3 : WithCueS3Inv a0 t1 z0 z2 refA c3 s3) :
+    let s4 := smdpDynaBackupStep s3 (v2OptionPolicy probeCfg mask3)
+    (45 / 1000 : ℚ) ≤ numerical32 ((s4.actionValues.get (otherFin2 t1)).eval z4).value -
+      numerical32 ((s4.actionValues.get t1).eval z4).value ∧
+    (∀ a : Fin 2, |numerical32 ((s4.actionValues.get a).eval z4).value| ≤ 5) := by
+  intro s4
+  have hPop3 : 0 < s3.queries.populatedCount := by rw [h3.pop]; decide
+  have hNxt4 := querySet_next_eq s3.queries hPop3 ⟨0, by decide⟩ (by rw [h3.pop, h3.rc])
+  have hQ4Eq : (s3.queries.nextPopulatedQuery hPop3).2.1 = ⟨z0, a0⟩ := hNxt4.1.trans h3.e0
+  have hB4 := withCue_zeroLatent_backup s3 mask3 t1 a0 z0 hPop3 hQ4Eq hZ0
+    refA (29 / 100) 1 (189 / 1000) (by norm_num) (by norm_num) (by norm_num)
+    h3.tr h3.opt h3.vW h3.vB (fun a => le_trans (h3.qRef a) (by norm_num)) hRefAbs
+    h3.qWT1Abs h3.qWO
+  dsimp only at hB4
+  have hS4BD := withCue_bias_step_diff hB4.2.2.2.2.2.2.2.1
+    (le_trans hB4.2.2.2.2.2.2.2.2 (by norm_num : _ ≤ (16 / 1000 : ℚ))) h3.qRef h3.qDiff
+  have hS4QWT1 : ∀ i : Fin 16, |numerical32 ((s4.actionValues.get t1).weights.get i).value -
+      c3 * numerical32 (z2.get i).value| ≤ 2 / 30000 := fun i => by
+    rw [hB4.2.2.2.2.2.1 t1 i]; exact h3.qWT1 i
+  have hS4QWT1Abs : ∀ i : Fin 16,
+      |numerical32 ((s4.actionValues.get t1).weights.get i).value| ≤ 1 / 5 := fun i => by
+    rw [hB4.2.2.2.2.2.1 t1 i]; exact h3.qWT1Abs i
+  have hS4QWO : HeadZeroWeights (s4.actionValues.get (otherFin2 t1)) :=
+    fun i => (hB4.2.2.2.2.2.1 (otherFin2 t1) i).trans (h3.qWO i)
+  have hS4EvO : numerical32 ((s4.actionValues.get (otherFin2 t1)).eval z4).value =
+      numerical32 (s4.actionValues.get (otherFin2 t1)).bias.value :=
+    linearHead_eval16_zeroWeights _ z4 hS4QWO
+  have hS4T1B : |numerical32 (s4.actionValues.get t1).bias.value| ≤ 6 / 10 :=
+    le_trans (plan_q_abs_le_of_sub (hS4BD.1 t1) (hRefAbs t1)) (by norm_num)
+  have hS4EvT1Approx := linearHead_eval16_approx (s4.actionValues.get t1) z4 (1 / 5) (6 / 10)
+    (by norm_num) (by norm_num) (by norm_num) hS4QWT1Abs hS4T1B
+  have hDotT1 : ((List.finRange 16).map fun i =>
+      numerical32 ((s4.actionValues.get t1).weights.get i).value *
+        numerical32 (z4.get i).value).sum ≤ -(312 / 1000) := by
+    have hDiffSum : |((List.finRange 16).map fun i =>
+        numerical32 ((s4.actionValues.get t1).weights.get i).value *
+          numerical32 (z4.get i).value).sum -
+        c3 * ((List.finRange 16).map fun i =>
+          numerical32 (z2.get i).value * numerical32 (z4.get i).value).sum| ≤ 32 / 30000 :=
+      q_list_sum16_sub_mul_abs_le (fun i => by
+        rw [← mul_assoc c3, ← sub_mul, abs_mul]
+        simpa only [mul_one] using mul_le_mul (hS4QWT1 i) (latentScalar_abs_le (z4.get i))
+          (abs_nonneg _) (by norm_num)) (by norm_num)
+    have hCProd : c3 * ((List.finRange 16).map fun i =>
+        numerical32 (z2.get i).value * numerical32 (z4.get i).value).sum ≤
+        -(1424 / 10000) * (220 / 100) :=
+      le_trans (mul_le_mul_of_nonpos_left hDot (le_trans h3.c3Le (by norm_num)))
+        (mul_le_mul_of_nonneg_right h3.c3Le (by norm_num))
+    have h1 := sub_le_iff_le_add.mp (abs_le.mp hDiffSum).2
+    exact le_trans h1 (le_trans (add_le_add le_rfl hCProd) (by norm_num))
+  refine ⟨?_, ?_⟩
+  · rw [hS4EvO]
+    exact q_eval_gap (abs_le.mp hS4EvT1Approx).2 hDotT1 hS4BD.2
+  · intro a
+    rcases fin2_eq_or_eq_other t1 a with hA | hA
+    · rw [hA]
+      have hSum := plan_list_sum16_abs_le (fun i =>
+        numerical32 ((s4.actionValues.get t1).weights.get i).value *
+          numerical32 (z4.get i).value) (1 / 5) (fun i => by
+        rw [abs_mul]
+        simpa only [mul_one] using mul_le_mul (hS4QWT1Abs i) (latentScalar_abs_le (z4.get i))
+          (abs_nonneg _) (by norm_num))
+      have hAdd := le_trans (abs_add_le _ _) (add_le_add hSum hS4T1B)
+      exact le_trans (plan_q_abs_le_of_sub hS4EvT1Approx hAdd) (by norm_num)
+    · rw [hA, hS4EvO]
+      exact le_trans (plan_q_abs_le_of_sub (hS4BD.1 (otherFin2 t1)) (hRefAbs (otherFin2 t1)))
+        (by norm_num)
+
+private theorem withCue_backup_4steps
+    (s0 : SmdpPlannerState probeCfg.plannerConfig)
+    (mask3 : ActionMask probeCfg.maxActions)
+    (a0 a1 t1 : Fin 2) (z0 z1 z2 z4 : LatentVec 16)
+    (hZ0 : ZeroLatentVec z0) (hZ1 : ZeroLatentVec z1)
+    (hDot : (220 / 100 : ℚ) ≤ ((List.finRange 16).map fun i =>
+      numerical32 (z2.get i).value * numerical32 (z4.get i).value).sum)
+    (refA : Fin 2 → ℚ) (hRefAbs : ∀ a : Fin 2, |refA a| ≤ 3 / 10)
+    (deltaQ : ℚ) (hDQ : -(1667 / 100) ≤ deltaQ ∧ deltaQ ≤ -(1565 / 100))
+    (h0 : WithCueS0Inv a0 a1 t1 z0 z1 z2 refA deltaQ s0) :
+    let p4 := (runSmdpBackups 4 s0 (v2OptionPolicy probeCfg mask3)).1
+    (45 / 1000 : ℚ) ≤ numerical32 ((p4.actionValues.get (otherFin2 t1)).eval z4).value -
+      numerical32 ((p4.actionValues.get t1).eval z4).value ∧
+    (∀ a : Fin 2, |numerical32 ((p4.actionValues.get a).eval z4).value| ≤ 5) := by
+  have hPop0 : 0 < s0.queries.populatedCount := by rw [h0.pop]; decide
+  have h2 := withCue_step12 s0 mask3 a0 a1 t1 z0 z1 z2 hZ0 hZ1 refA hRefAbs deltaQ h0
+  rcases withCue_step3 _ mask3 a0 t1 z0 z2 refA hRefAbs deltaQ hDQ h2 with ⟨c3, h3⟩
+  rw [runSmdpBackups_4_eq s0 (v2OptionPolicy probeCfg mask3) hPop0]
+  exact withCue_step4_eval _ mask3 a0 t1 z0 z2 z4 hZ0 hDot refA hRefAbs c3 h3
+
+private theorem pushed_queries_p3_full (qs qs0 : QuerySet 16 2 16) (z0 z1 z2 : LatentVec 16)
+    (a0 a1 t1 : Fin 2) (hEq : qs = qs0) (hPop : qs0.populatedCount = 3)
+    (hRc : qs0.readCursor.val = 1)
+    (hE0 : qs0.entries.get ⟨0, by decide⟩ = ⟨z0, a0⟩)
+    (hE1 : qs0.entries.get ⟨1, by decide⟩ = ⟨z0, a0⟩)
+    (hE2 : qs0.entries.get ⟨2, by decide⟩ = ⟨z1, a1⟩) :
+    let qs' := qs.push probeCfg.plannerConfig.queryCapacityPos ⟨z2, t1⟩
+    qs'.populatedCount = 4 ∧ qs'.readCursor.val = 1 ∧
+    qs'.entries.get ⟨0, by decide⟩ = ⟨z0, a0⟩ ∧ qs'.entries.get ⟨1, by decide⟩ = ⟨z0, a0⟩ ∧
+    qs'.entries.get ⟨2, by decide⟩ = ⟨z1, a1⟩ ∧ qs'.entries.get ⟨3, by decide⟩ = ⟨z2, t1⟩ := by
+  subst hEq
+  have hPush := querySet_push_eq qs probeCfg.plannerConfig.queryCapacityPos ⟨z2, t1⟩
+    (by rw [hPop]; decide)
+  exact ⟨hPush.1.trans (by rw [hPop]), (congrArg Fin.val hPush.2.2.1).trans hRc,
+    (hPush.2.2.2.2 ⟨0, by decide⟩ (by rw [hPop]; decide)).trans hE0,
+    (hPush.2.2.2.2 ⟨1, by decide⟩ (by rw [hPop]; decide)).trans hE1,
+    (hPush.2.2.2.2 ⟨2, by decide⟩ (by rw [hPop]; decide)).trans hE2,
+    (congrArg (fun idx => (qs.push probeCfg.plannerConfig.queryCapacityPos ⟨z2, t1⟩).entries.get
+      idx) (Fin.ext hPop)).symm.trans hPush.2.2.2.1⟩
 
 theorem planner_t3_perceiving_withCue
     (p3 : SmdpPlannerState probeCfg.plannerConfig)
@@ -287,13 +799,13 @@ theorem planner_t3_perceiving_withCue
         rcases fin2_cases_t1 hNe hS with ⟨rfl, _, _⟩ | ⟨_, _, rfl⟩
         · exact False.elim (hEq rfl)
         · simp only [refA, hEq, ↓reduceIte]
-          have h2 := abs_le.mp h1
-          refine ⟨transInv_mono hP3.tr0 (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-            (by norm_num) (by norm_num),
-            abs_le.mpr ⟨by linarith only [h2.1], by linarith only [h2.2]⟩⟩
+          have hNorm : (-1 : ℚ) * (30 / 100) = -(3 / 10) := by norm_num
+          rw [hNorm] at h1
+          exact ⟨transInv_mono hP3.tr0 (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+            (by norm_num) (by norm_num), le_trans h1 (by norm_num)⟩
       · simp only [refA, hNe, hEq, ↓reduceIte, sub_zero]
         exact ⟨transInv_mono hP3.tr1 (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-          (by norm_num) (by norm_num), by linarith only [hP3.tr1B]⟩
+          (by norm_num) (by norm_num), le_trans hP3.tr1B (by norm_num)⟩
   have hLOpt : ∀ o : Fin 4,
       OptRewardInv (18 / 100) (75 / 100) 1 2 (learned.smdpOptions.get o) := by
     intro o; rw [hML.2.2.1 o]
@@ -329,581 +841,51 @@ theorem planner_t3_perceiving_withCue
     fun i => by
       have h1 := hReal.2.2.2.2.2.2.1 i
       have hD : |deltaQ| ≤ 1667 / 100 :=
-        abs_le.mpr ⟨hReal.1.1, by linarith only [hReal.1.2]⟩
+        abs_le.mpr ⟨hReal.1.1, le_trans hReal.1.2 (by norm_num)⟩
       have hP : |(1 / 100) * deltaQ * numerical32 (z2.get i).value| ≤ 1667 / 10000 := by
-        rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)]
+        rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100), mul_assoc]
         have hM := mul_le_mul hD (latentScalar_abs_le (z2.get i)) (abs_nonneg _) (by norm_num)
-        linarith only [hM]
-      have h2 := plan_q_abs_le_of_sub h1 hP; linarith only [h2]
+        exact le_trans (mul_le_mul_of_nonneg_left hM (by norm_num)) (by norm_num)
+      exact le_trans (plan_q_abs_le_of_sub h1 hP) (by norm_num)
   have hRWQDiff : ∀ i : Fin 16,
       |numerical32 ((learned.transitions.get t1).rewardWeights.get i).value -
-        numerical32 ((qRes.1.get t1).weights.get i).value| ≤ 1 / 100 := fun i => by
-    have hE : learned.transitions.get t1 =
-        ((p3.transitions.get t1).updateCosted defaultPlannerStepSize z2 z3 r3).val := hML.1
-    rw [hE]
-    have h1 := hTrT1.2.2.2 i; have h2 := hReal.2.2.2.2.2.2.1 i
-    have hPred := hTrT1.2.1
+        numerical32 ((qRes.1.get t1).weights.get i).value| ≤ 1 / 100 := by
     have hVNext : numerical32 (p3.stateValue.eval z3).value =
         numerical32 p3.stateValue.bias.value :=
       linearHead_eval16_zeroWeights p3.stateValue z3 hP3.vZW
     have hVB3 : |numerical32 p3.stateValue.bias.value| ≤ 335 / 1000 := by
-      have hB := hP3.vB; norm_num at hB; linarith only [hB]
+      have hB := hP3.vB; norm_num at hB; exact le_trans hB (by norm_num)
     have hRTApprox := bellmanTarget_approx r3 (p3.stateValue.eval z3)
-      (by rw [hR3]; norm_num) (by rw [hVNext]; linarith only [hVB3])
+      (by rw [hR3]; norm_num) (by rw [hVNext]; exact le_trans hVB3 (by norm_num))
+    rw [hR3, hVNext] at hRTApprox
     have hQT1Abs : |numerical32 (p3.actionValues.get t1).bias.value| ≤ 332 / 1000 := by
       rcases fin2_cases_t1 hNe hS with ⟨rfl, _, rfl⟩ | ⟨_, rfl, rfl⟩
       · have hB := hP3.qB0; norm_num at hB
-        have hA := plan_q_abs_le_of_sub hB (by norm_num : |(3 / 10 : ℚ)| ≤ 3 / 10)
-        linarith only [hA]
-      · have hB := hP3.qB1; norm_num at hB; linarith only [hB]
-    have hDC : |(-16 - numerical32 ((p3.transitions.get t1).predictCosted z2).val.reward.value) -
-        deltaQ| ≤ 97 / 100 := by
-      have hId : (-16 - numerical32 ((p3.transitions.get t1).predictCosted z2).val.reward.value) -
-          deltaQ =
-          -((numerical32 realTgt.value - (numerical32 r3.value +
-              (127 / 128) * numerical32 (p3.stateValue.eval z3).value))) -
-          numerical32 ((p3.transitions.get t1).predictCosted z2).val.reward.value -
-          (127 / 128) * numerical32 p3.stateValue.bias.value +
-          numerical32 (p3.actionValues.get t1).bias.value := by
-        dsimp only [deltaQ]; rw [hR3, hVNext]; ring
-      rw [hId]
-      have hA1 := abs_le.mp hRTApprox; have hA2 := abs_le.mp hPred
-      have hA3 := abs_le.mp hVB3; have hA4 := abs_le.mp hQT1Abs
-      exact abs_le.mpr ⟨by linarith only [hA1.2, hA2.2, hA3.2, hA4.1],
-        by linarith only [hA1.1, hA2.1, hA3.1, hA4.2]⟩
-    have hProd : |(1 / 100) * ((-16 -
-          numerical32 ((p3.transitions.get t1).predictCosted z2).val.reward.value) - deltaQ) *
-          numerical32 (z2.get i).value| ≤ 97 / 10000 := by
-      rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)]
-      have hM := mul_le_mul hDC (latentScalar_abs_le (z2.get i)) (abs_nonneg _) (by norm_num)
-      linarith only [hM]
-    have hId : numerical32 (((p3.transitions.get t1).updateCosted defaultPlannerStepSize z2 z3
-          r3).val.rewardWeights.get i).value - numerical32 ((qRes.1.get t1).weights.get i).value =
-        (numerical32 (((p3.transitions.get t1).updateCosted defaultPlannerStepSize z2 z3
-          r3).val.rewardWeights.get i).value -
-          (1 / 100) * (-16 - numerical32
-              ((p3.transitions.get t1).predictCosted z2).val.reward.value) *
-            numerical32 (z2.get i).value) -
-        (numerical32 ((qRes.1.get t1).weights.get i).value -
-          (1 / 100) * deltaQ * numerical32 (z2.get i).value) +
-        (1 / 100) * ((-16 - numerical32
-            ((p3.transitions.get t1).predictCosted z2).val.reward.value) -
-          deltaQ) * numerical32 (z2.get i).value := by ring
-    rw [hId]
-    have hA1 := abs_le.mp h1; have hA2 := abs_le.mp h2; have hA3 := abs_le.mp hProd
-    exact abs_le.mpr ⟨by linarith only [hA1.1, hA2.2, hA3.1],
-      by linarith only [hA1.2, hA2.1, hA3.2]⟩
-  have hPush := querySet_push_eq p3.queries probeCfg.plannerConfig.queryCapacityPos ⟨z2, t1⟩
-    (by rw [hP3.pop]; decide)
-  set afterLearn : SmdpPlannerState probeCfg.plannerConfig :=
-    { learned with
-      queries := learned.queries.push probeCfg.plannerConfig.queryCapacityPos ⟨z2, t1⟩
-      stateValue := vRes.1
-      stateValueTrace := vRes.2
-      actionValues := qRes.1
-      actionValueTraces := qRes.2 }
-  have hLap : p4 = (runSmdpBackups 4 afterLearn (v2OptionPolicy probeCfg mask3)).1 := by
+        exact le_trans (plan_q_abs_le_of_sub hB (by norm_num : |(3 / 10 : ℚ)| ≤ 3 / 10))
+          (by norm_num)
+      · have hB := hP3.qB1; norm_num at hB; exact le_trans hB (by norm_num)
+    have hE : learned.transitions.get t1 =
+        ((p3.transitions.get t1).updateCosted defaultPlannerStepSize z2 z3 r3).val := hML.1
+    intro i; rw [hE]
+    exact q_rw_q_diff (hTrT1.2.2.2 i) (hReal.2.2.2.2.2.2.1 i) hRTApprox hTrT1.2.1 hVB3 hQT1Abs
+      rfl (latentScalar_abs_le (z2.get i))
+  have hPQ := pushed_queries_p3_full learned.queries p3.queries z0 z1 z2 a0 a1 t1
+    hML.2.2.2.1 hP3.pop hP3.rc hP3.e0 hP3.e1 hP3.e2
+  have hLap : p4 = (runSmdpBackups 4 { learned with
+        queries := learned.queries.push probeCfg.plannerConfig.queryCapacityPos ⟨z2, t1⟩
+        stateValue := vRes.1
+        stateValueTrace := vRes.2
+        actionValues := qRes.1
+        actionValueTraces := qRes.2 } (v2OptionPolicy probeCfg mask3)).1 := by
     have hF := smdpLearnAndPlan_fields p3 (v2OptionPolicy probeCfg mask3) inp3
     dsimp only at hF
     rw [hML.2.2.2.2.1, hML.2.2.2.2.2.1, hML.2.2.2.2.2.2.1, hML.2.2.2.2.2.2.2.1] at hF
     exact hF
-  have hALQ : afterLearn.queries =
-      p3.queries.push probeCfg.plannerConfig.queryCapacityPos ⟨z2, t1⟩ :=
-    congrArg (fun qs => qs.push probeCfg.plannerConfig.queryCapacityPos ⟨z2, t1⟩) hML.2.2.2.1
-  have hALPop : afterLearn.queries.populatedCount = 4 :=
-    (congrArg QuerySet.populatedCount hALQ).trans (hPush.1.trans (by rw [hP3.pop]))
-  have hPopAL : 0 < afterLearn.queries.populatedCount := by rw [hALPop]; decide
-  have hALRc : afterLearn.queries.readCursor.val = 1 :=
-    (congrArg (fun qs => qs.readCursor.val) hALQ).trans
-      ((congrArg Fin.val hPush.2.2.1).trans hP3.rc)
-  have hALE0 : afterLearn.queries.entries.get ⟨0, by decide⟩ = ⟨z0, a0⟩ :=
-    (congrArg (fun qs => qs.entries.get ⟨0, by decide⟩) hALQ).trans
-      ((hPush.2.2.2.2 ⟨0, by decide⟩ (by rw [hP3.pop]; decide)).trans hP3.e0)
-  have hALE1 : afterLearn.queries.entries.get ⟨1, by decide⟩ = ⟨z0, a0⟩ :=
-    (congrArg (fun qs => qs.entries.get ⟨1, by decide⟩) hALQ).trans
-      ((hPush.2.2.2.2 ⟨1, by decide⟩ (by rw [hP3.pop]; decide)).trans hP3.e1)
-  have hALE2 : afterLearn.queries.entries.get ⟨2, by decide⟩ = ⟨z1, a1⟩ :=
-    (congrArg (fun qs => qs.entries.get ⟨2, by decide⟩) hALQ).trans
-      ((hPush.2.2.2.2 ⟨2, by decide⟩ (by rw [hP3.pop]; decide)).trans hP3.e2)
-  have hALE3 : afterLearn.queries.entries.get ⟨3, by decide⟩ = ⟨z2, t1⟩ :=
-    (congrArg (fun qs => qs.entries.get ⟨3, by decide⟩) hALQ).trans
-      ((congrArg (fun idx => (p3.queries.push probeCfg.plannerConfig.queryCapacityPos
-        ⟨z2, t1⟩).entries.get idx) (Fin.ext hP3.pop)).symm.trans hPush.2.2.2.1)
-  set s1 := smdpDynaBackupStep afterLearn (v2OptionPolicy probeCfg mask3)
-  have hNxt1 := querySet_next_eq afterLearn.queries hPopAL ⟨1, by decide⟩
-    (by rw [hALPop, hALRc])
-  have hQ1Eq : (afterLearn.queries.nextPopulatedQuery hPopAL).2.1 = ⟨z0, a0⟩ :=
-    hNxt1.1.trans hALE1
-  have hB1 := withCue_zeroLatent_backup afterLearn mask3 t1 a0 z0 hPopAL hQ1Eq hZ0
-    refA (17 / 100) (75 / 100) (15 / 100) (by norm_num) (by norm_num) (by norm_num)
-    hLTr hLOpt hReal.2.2.2.2.2.2.2.2.2.1 hReal.2.2.2.2.2.2.2.2.1 hQRef hRefAbs
-    (fun i => le_trans (hQWT1Le i) (by norm_num)) hReal.2.2.2.2.2.1
-  dsimp only at hB1
-  have hS1Pop : s1.queries.populatedCount = 4 :=
-    (congrArg QuerySet.populatedCount hB1.2.2.2.1).trans (hNxt1.2.2.2.1.trans hALPop)
-  have hPop1 : 0 < s1.queries.populatedCount := by rw [hS1Pop]; decide
-  have hS1Rc : s1.queries.readCursor.val = 2 :=
-    (congrArg (fun qs => qs.readCursor.val) hB1.2.2.2.1).trans
-      (hNxt1.2.2.2.2.trans (by rw [hALPop, hALRc]))
-  have hS1Ent : s1.queries.entries = afterLearn.queries.entries :=
-    (congrArg QuerySet.entries hB1.2.2.2.1).trans hNxt1.2.1
-  have hS1BD := withCue_bias_step_diff hB1.2.2.2.2.2.2.2.1
-    (le_trans hB1.2.2.2.2.2.2.2.2 (by norm_num : _ ≤ (12 / 1000 : ℚ))) hQRef hReal.2.2.1
-  set s2 := smdpDynaBackupStep s1 (v2OptionPolicy probeCfg mask3)
-  have hNxt2 := querySet_next_eq s1.queries hPop1 ⟨2, by decide⟩ (by rw [hS1Pop, hS1Rc])
-  have hQ2Eq : (s1.queries.nextPopulatedQuery hPop1).2.1 = ⟨z1, a1⟩ :=
-    hNxt2.1.trans ((congrArg (fun v => v.get ⟨2, by decide⟩) hS1Ent).trans hALE2)
-  have hB2 := withCue_zeroLatent_backup s1 mask3 t1 a1 z1 hPop1 hQ2Eq hZ1
-    refA (17 / 100) (815 / 1000) (162 / 1000) (by norm_num) (by norm_num) (by norm_num)
-    (fun a => by rw [hB1.1]; exact hLTr a) (fun o => by rw [hB1.2.1]; exact hLOpt o)
-    (fun i => by rw [hB1.2.2.2.2.1 i]; exact hReal.2.2.2.2.2.2.2.2.2.1 i)
-    (by linarith only [hB1.2.2.2.2.2.2.1])
-    (fun a => by linarith only [hS1BD.1 a]) hRefAbs
-    (fun i => by rw [hB1.2.2.2.2.2.1 t1 i]; exact le_trans (hQWT1Le i) (by norm_num))
-    (fun i => (hB1.2.2.2.2.2.1 (otherFin2 t1) i).trans (hReal.2.2.2.2.2.1 i))
-  dsimp only at hB2
-  have hS2Pop : s2.queries.populatedCount = 4 :=
-    (congrArg QuerySet.populatedCount hB2.2.2.2.1).trans (hNxt2.2.2.2.1.trans hS1Pop)
-  have hPop2 : 0 < s2.queries.populatedCount := by rw [hS2Pop]; decide
-  have hS2Rc : s2.queries.readCursor.val = 3 :=
-    (congrArg (fun qs => qs.readCursor.val) hB2.2.2.2.1).trans
-      (hNxt2.2.2.2.2.trans (by rw [hS1Pop, hS1Rc]))
-  have hS2Ent : s2.queries.entries = afterLearn.queries.entries :=
-    ((congrArg QuerySet.entries hB2.2.2.2.1).trans hNxt2.2.1).trans hS1Ent
-  have hS2BD : (∀ a : Fin 2, |numerical32 (s2.actionValues.get a).bias.value - refA a| ≤
-        15 / 100 + 12 / 1000 + 12 / 1000) ∧
-      numerical32 (s2.actionValues.get t1).bias.value -
-        numerical32 (s2.actionValues.get (otherFin2 t1)).bias.value ≤
-      211 / 1000 + 12 / 1000 + 12 / 1000 :=
-    withCue_bias_step_diff hB2.2.2.2.2.2.2.2.1
-      (le_trans hB2.2.2.2.2.2.2.2.2 (by norm_num : _ ≤ (12 / 1000 : ℚ)))
-      hS1BD.1 hS1BD.2
-  have hS2Tr : s2.transitions = learned.transitions := hB2.1.trans hB1.1
-  have hS2Opt : s2.smdpOptions = learned.smdpOptions := hB2.2.1.trans hB1.2.1
-  have hS2VW : ∀ i : Fin 16, |numerical32 (s2.stateValue.weights.get i).value| ≤ 17 / 100 :=
-    fun i => by rw [hB2.2.2.2.2.1 i, hB1.2.2.2.2.1 i]; exact hReal.2.2.2.2.2.2.2.2.2.1 i
-  have hS2VB : |numerical32 s2.stateValue.bias.value| ≤ 88 / 100 := by
-    linarith only [hB2.2.2.2.2.2.2.1]
-  have hS2QWT1 : ∀ i : Fin 16, numerical32 ((s2.actionValues.get t1).weights.get i).value =
-      numerical32 ((qRes.1.get t1).weights.get i).value :=
-    fun i => (hB2.2.2.2.2.2.1 t1 i).trans (hB1.2.2.2.2.2.1 t1 i)
-  have hS2QWO : HeadZeroWeights (s2.actionValues.get (otherFin2 t1)) :=
-    fun i => (hB2.2.2.2.2.2.1 (otherFin2 t1) i).trans
-      ((hB1.2.2.2.2.2.1 (otherFin2 t1) i).trans (hReal.2.2.2.2.2.1 i))
-  set s3 := smdpDynaBackupStep s2 (v2OptionPolicy probeCfg mask3)
-  have hNxt3 := querySet_next_eq s2.queries hPop2 ⟨3, by decide⟩ (by rw [hS2Pop, hS2Rc])
-  have hQ3Eq : (s2.queries.nextPopulatedQuery hPop2).2.1 = ⟨z2, t1⟩ :=
-    hNxt3.1.trans ((congrArg (fun v => v.get ⟨3, by decide⟩) hS2Ent).trans hALE3)
-  have hF3 := smdpDynaBackupStep_fields s2 (v2OptionPolicy probeCfg mask3) hPop2
-  have hTB3 := smdpDynaBackupStep_target_bounds s2 mask3 hPop2 (1 / 80) (7 / 80) (1 / 80) (2 / 80)
-    (17 / 100) (1 / 2) (18 / 100) (75 / 100) 1 2 (17 / 100) (88 / 100)
-    (by rw [hS2Tr]; exact (hLTr _).1) (by rw [hS2Opt]; exact hLOpt _) hS2VW hS2VB
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num)
-  dsimp only at hF3 hTB3
-  set q3 := (s2.queries.nextPopulatedQuery hPop2).2.1
-  set primPred3 := ((s2.transitions.get q3.action).predictCosted q3.latent).val
-  set vNext3 := s2.stateValue.eval primPred3.nextLatent
-  set primTgt3 := bellmanTarget defaultPlannerGamma primPred3.reward vNext3
-  set opt3 : Fin 4 := ⟨s2.totalBackups.toNat % 4, Nat.mod_lt _ (by decide)⟩
-  set optPred3 := ((s2.smdpOptions.get opt3).expectedPredictCosted q3.latent
-    (v2OptionPolicy probeCfg mask3 opt3 q3.latent)).val
-  set optTgt3 := (smdpBellmanTargetCosted s2.stateValue optPred3).val
-  set jointTgt3 := maxValueScalar primTgt3 optTgt3
-  have hQ3Act : q3.action = t1 := congrArg LatentQuery.action hQ3Eq
-  have hQ3Lat : q3.latent = z2 := congrArg LatentQuery.latent hQ3Eq
-  set hS2T1 : LinearHead 16 := s2.actionValues.get t1
-  set trS2T1 : TransitionSlice 16 := s2.transitions.get t1
-  set vS2 : LinearHead 16 := s2.stateValue
-  set hS2Q3 : LinearHead 16 := s2.actionValues.get q3.action
-  have hTrS2Eq : trS2T1 = learned.transitions.get t1 := by
-    dsimp only [trS2T1]; rw [hS2Tr]
-  have hQPred3 := linearHead_eval16_approx hS2T1 z2 (17 / 100) (1 / 2)
-    (by norm_num) (by norm_num) (by norm_num)
-    (fun i => (congrArg (fun x => |x| ≤ 17 / 100) (hS2QWT1 i)).mpr (hQWT1Le i))
-    (by have h1 := plan_q_abs_le_of_sub (hS2BD.1 t1) (hRefAbs t1); linarith only [h1])
-  have hDiff3 : |numerical32 primTgt3.value -
-      numerical32 (hS2Q3.eval q3.latent).value| ≤ 141 / 100 := by
-    have hDotDiff : |((List.finRange 16).map fun i =>
-        numerical32 (trS2T1.rewardWeights.get i).value *
-          numerical32 (z2.get i).value).sum -
-        ((List.finRange 16).map fun i =>
-          numerical32 (hS2T1.weights.get i).value *
-            numerical32 (z2.get i).value).sum| ≤ 16 / 100 := by
-      rw [plan_list_sum16_sub]
-      have h1 := plan_list_sum16_abs_le (fun i =>
-        numerical32 (trS2T1.rewardWeights.get i).value *
-          numerical32 (z2.get i).value -
-        numerical32 (hS2T1.weights.get i).value *
-          numerical32 (z2.get i).value) (1 / 100) (fun i => by
-        have hF : numerical32 (trS2T1.rewardWeights.get i).value *
-            numerical32 (z2.get i).value -
-          numerical32 (hS2T1.weights.get i).value *
-            numerical32 (z2.get i).value =
-          (numerical32 (trS2T1.rewardWeights.get i).value -
-            numerical32 (hS2T1.weights.get i).value) *
-            numerical32 (z2.get i).value := by ring
-        have hD : |numerical32 (trS2T1.rewardWeights.get i).value -
-            numerical32 (hS2T1.weights.get i).value| ≤ 1 / 100 := by
-          have hW : numerical32 (hS2T1.weights.get i).value =
-              numerical32 ((qRes.1.get t1).weights.get i).value := hS2QWT1 i
-          rw [hTrS2Eq, hW]; exact hRWQDiff i
-        rw [hF, abs_mul]
-        have hM := mul_le_mul hD (latentScalar_abs_le (z2.get i))
-          (abs_nonneg _) (by norm_num)
-        linarith only [hM])
-      linarith only [h1]
-    have hR3Approx : |numerical32 primPred3.reward.value - (((List.finRange 16).map fun i =>
-        numerical32 (trS2T1.rewardWeights.get i).value *
-          numerical32 (z2.get i).value).sum +
-        numerical32 trS2T1.rewardBias.value)| ≤ 1 / 50000 := by
-      have h1 : |numerical32 primPred3.reward.value - (((List.finRange 16).map fun i =>
-          numerical32 ((s2.transitions.get q3.action).rewardWeights.get i).value *
-            numerical32 (q3.latent.get i).value).sum +
-          numerical32 (s2.transitions.get q3.action).rewardBias.value)| ≤ 1 / 50000 := hTB3.2.1
-      have hTrQ : s2.transitions.get q3.action = trS2T1 := by
-        dsimp only [trS2T1]; rw [hQ3Act]
-      rw [hTrQ, hQ3Lat] at h1; exact h1
-    have hEvEq : numerical32 (hS2Q3.eval q3.latent).value =
-        numerical32 (hS2T1.eval z2).value := by
-      dsimp only [hS2Q3, hS2T1]; rw [hQ3Act, hQ3Lat]
-    rw [hEvEq]
-    have hId : numerical32 primTgt3.value - numerical32 (hS2T1.eval z2).value =
-        (numerical32 primTgt3.value -
-          (numerical32 primPred3.reward.value + (127 / 128) * numerical32 vNext3.value)) +
-        (numerical32 primPred3.reward.value - (((List.finRange 16).map fun i =>
-          numerical32 (trS2T1.rewardWeights.get i).value *
-            numerical32 (z2.get i).value).sum +
-          numerical32 trS2T1.rewardBias.value)) -
-        (numerical32 (hS2T1.eval z2).value - (((List.finRange 16).map fun i =>
-          numerical32 (hS2T1.weights.get i).value *
-            numerical32 (z2.get i).value).sum +
-          numerical32 hS2T1.bias.value)) +
-        (((List.finRange 16).map fun i =>
-          numerical32 (trS2T1.rewardWeights.get i).value *
-            numerical32 (z2.get i).value).sum -
-          ((List.finRange 16).map fun i =>
-            numerical32 (hS2T1.weights.get i).value *
-              numerical32 (z2.get i).value).sum) +
-        (numerical32 trS2T1.rewardBias.value - refA t1) -
-        (numerical32 hS2T1.bias.value - refA t1) +
-        (127 / 128) * numerical32 vNext3.value := by ring
-    rw [hId]
-    have h1 := abs_le.mp hTB3.2.2.2.2.1; have h2 := abs_le.mp hR3Approx
-    have h3 := abs_le.mp hQPred3; have h4 := abs_le.mp hDotDiff
-    have h5T : |numerical32 trS2T1.rewardBias.value - refA t1| ≤ 1 / 1000 := by
-      dsimp only [trS2T1]; rw [hS2Tr]; exact (hLTr t1).2
-    have h5 := abs_le.mp h5T
-    have h6 := abs_le.mp (hS2BD.1 t1); have h7 := abs_le.mp hTB3.2.2.1
-    exact abs_le.mpr ⟨by linarith only [h1.1, h2.1, h3.2, h4.1, h5.1, h6.2, h7.1],
-      by linarith only [h1.2, h2.2, h3.1, h4.2, h5.2, h6.1, h7.2]⟩
-  have hQPred3Abs : |numerical32 (hS2T1.eval z2).value| ≤ 33 / 10 := by
-    have hSum := plan_list_sum16_abs_le (fun i =>
-      numerical32 (hS2T1.weights.get i).value * numerical32 (z2.get i).value)
-      (17 / 100) (fun i => by
-        have hW : |numerical32 (hS2T1.weights.get i).value| ≤ 17 / 100 :=
-          (congrArg (fun x => |x| ≤ 17 / 100) (hS2QWT1 i)).mpr (hQWT1Le i)
-        rw [abs_mul]
-        have hM := mul_le_mul hW (latentScalar_abs_le (z2.get i))
-          (abs_nonneg _) (by norm_num)
-        linarith only [hM])
-    have hB : |numerical32 hS2T1.bias.value| ≤ 1 / 2 := by
-      have h1 := plan_q_abs_le_of_sub (hS2BD.1 t1) (hRefAbs t1); linarith only [h1]
-    have hAdd : |((List.finRange 16).map fun i =>
-        numerical32 (hS2T1.weights.get i).value *
-          numerical32 (z2.get i).value).sum +
-        numerical32 hS2T1.bias.value| ≤ 322 / 100 :=
-      le_trans (abs_add_le _ _) (by linarith only [hSum, hB])
-    have h1 := plan_q_abs_le_of_sub hQPred3 hAdd
-    linarith only [h1]
-  have hPrim3Abs : |numerical32 primTgt3.value| ≤ 5 := by
-    have hD3 : |numerical32 primTgt3.value -
-        numerical32 (hS2T1.eval z2).value| ≤ 141 / 100 := by
-      have hE := hDiff3; dsimp only [hS2Q3] at hE; rw [hQ3Act, hQ3Lat] at hE; exact hE
-    have h1 := plan_q_abs_le_of_sub hD3 hQPred3Abs
-    linarith only [h1]
-  have hJoint3Abs : |numerical32 jointTgt3.value| ≤ 73 / 10 := by
-    have h1 := hTB3.2.2.2.2.2.2
-    have hM : max (16 * (17 / 100 : ℚ) + 1 / 2 + (16 / 14) * (17 / 100) + 88 / 100 + 1 / 10000)
-        ((16 * (18 / 100) + 75 / 100) + (16 * (17 / 100) + 88 / 100) + 1 / 10000) ≤ 73 / 10 :=
-      max_le (by norm_num) (by norm_num)
-    exact le_trans h1 hM
-  have hQUpd3 := linearHead_update_bounds hS2Q3 q3.latent primTgt3
-    (17 / 100) (1 / 2) 5
-    (fun i => by
-      have hE : hS2Q3 = hS2T1 := congrArg (fun a => s2.actionValues.get a) hQ3Act
-      have hW : numerical32 (hS2Q3.weights.get i).value =
-          numerical32 ((qRes.1.get t1).weights.get i).value :=
-        (congrArg (fun h : LinearHead 16 => numerical32 (h.weights.get i).value) hE).trans
-          (hS2QWT1 i)
-      rw [hW]; exact hQWT1Le i)
-    (by
-      have hE : hS2Q3 = hS2T1 := congrArg (fun a => s2.actionValues.get a) hQ3Act
-      rw [hE]; have h1 := plan_q_abs_le_of_sub (hS2BD.1 t1) (hRefAbs t1); linarith only [h1])
-    hPrim3Abs (by norm_num) (by norm_num) (by norm_num)
-  have hVUpd3 := linearHead_update_bounds vS2 q3.latent jointTgt3
-    (17 / 100) (88 / 100) (73 / 10) hS2VW hS2VB hJoint3Abs
-    (by norm_num) (by norm_num) (by norm_num)
-  dsimp only at hQUpd3 hVUpd3
-  have hVPred3Abs : |numerical32 (vS2.eval q3.latent).value| ≤ 37 / 10 := by
-    have hSum := plan_list_sum16_abs_le (fun i =>
-      numerical32 (vS2.weights.get i).value * numerical32 (q3.latent.get i).value)
-      (17 / 100) (fun i => by
-        have hW : |numerical32 (vS2.weights.get i).value| ≤ 17 / 100 := hS2VW i
-        rw [abs_mul]
-        have hM := mul_le_mul hW (latentScalar_abs_le (q3.latent.get i))
-          (abs_nonneg _) (by norm_num)
-        linarith only [hM])
-    have hAdd : |((List.finRange 16).map fun i =>
-        numerical32 (vS2.weights.get i).value *
-          numerical32 (q3.latent.get i).value).sum +
-        numerical32 vS2.bias.value| ≤ 36 / 10 :=
-      le_trans (abs_add_le _ _) (by linarith only [hSum, hS2VB])
-    have h1 := plan_q_abs_le_of_sub hVUpd3.2.2.2.1 hAdd
-    linarith only [h1]
-  have hVDiff3 : |numerical32 jointTgt3.value -
-      numerical32 (vS2.eval q3.latent).value| ≤
-      11 := le_trans (abs_sub _ _) (by linarith only [hJoint3Abs, hVPred3Abs])
-  have hS3VW : ∀ i : Fin 16, |numerical32 (s3.stateValue.weights.get i).value| ≤ 29 / 100 := by
-    intro i; rw [hF3.2.2.2.2.2.2.2.2]
-    change |numerical32 ((vS2.update defaultPlannerStepSize q3.latent jointTgt3).weights.get
-      i).value| ≤ 29 / 100
-    have hW : |numerical32 (vS2.weights.get i).value| ≤ 17 / 100 := hS2VW i
-    have h1 : |numerical32 ((vS2.update defaultPlannerStepSize q3.latent jointTgt3).weights.get
-          i).value -
-        (numerical32 (vS2.weights.get i).value +
-          (1 / 100) * (numerical32 jointTgt3.value - numerical32 (vS2.eval q3.latent).value) *
-            numerical32 (q3.latent.get i).value)| ≤ 1 / 30000 := hVUpd3.2.1 i
-    have hP : |(1 / 100) * (numerical32 jointTgt3.value -
-        numerical32 (vS2.eval q3.latent).value) *
-        numerical32 (q3.latent.get i).value| ≤ 11 / 100 := by
-      rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)]
-      have hM := mul_le_mul hVDiff3 (latentScalar_abs_le (q3.latent.get i))
-        (abs_nonneg _) (by norm_num)
-      linarith only [hM]
-    have hEx : |numerical32 (vS2.weights.get i).value +
-        (1 / 100) * (numerical32 jointTgt3.value -
-          numerical32 (vS2.eval q3.latent).value) *
-          numerical32 (q3.latent.get i).value| ≤ 28 / 100 :=
-      le_trans (abs_add_le _ _) (by linarith only [hW, hP])
-    have h2 := plan_q_abs_le_of_sub h1 hEx; linarith only [h2]
-  have hS3VB : |numerical32 s3.stateValue.bias.value| ≤ 1 := by
-    rw [hF3.2.2.2.2.2.2.2.2]
-    change |numerical32 (vS2.update defaultPlannerStepSize q3.latent jointTgt3).bias.value| ≤ 1
-    have h1 : |numerical32 (vS2.update defaultPlannerStepSize q3.latent jointTgt3).bias.value -
-        (numerical32 vS2.bias.value +
-          (1 / 100) * (numerical32 jointTgt3.value - numerical32 (vS2.eval q3.latent).value))| ≤
-        1 / 30000 := hVUpd3.1
-    have hEx : |numerical32 vS2.bias.value +
-        (1 / 100) * (numerical32 jointTgt3.value -
-          numerical32 (vS2.eval q3.latent).value)| ≤ 99 / 100 := by
-      have hA := abs_add_le (numerical32 vS2.bias.value)
-        ((1 / 100) * (numerical32 jointTgt3.value -
-          numerical32 (vS2.eval q3.latent).value))
-      rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)] at hA
-      linarith only [hA, hS2VB, hVDiff3]
-    have h2 := plan_q_abs_le_of_sub h1 hEx; linarith only [h2]
-  set c3 : ℚ := (1 / 100) * (deltaQ + (numerical32 primTgt3.value -
-    numerical32 (hS2Q3.eval q3.latent).value))
-  have hC3Le : c3 ≤ -(1424 / 10000) := by
-    have h1 := (abs_le.mp hDiff3).2; dsimp only [c3]; linarith only [hReal.1.2, h1]
-  have hC3Abs : |c3| ≤ 19 / 100 := by
-    have h1 := abs_le.mp hDiff3; dsimp only [c3]
-    exact abs_le.mpr ⟨by linarith only [hReal.1.1, h1.1], by linarith only [hReal.1.2, h1.2]⟩
-  have hS3T1Eq' : s3.actionValues.get t1 =
-      hS2Q3.update defaultPlannerStepSize q3.latent primTgt3 := by
-    have h1 := hF3.2.2.2.2.2.2.1; rw [hQ3Act] at h1; exact h1
-  have hS3QWT1 : ∀ i : Fin 16, |numerical32 ((s3.actionValues.get t1).weights.get i).value -
-      c3 * numerical32 (z2.get i).value| ≤ 2 / 30000 := fun i => by
-    rw [hS3T1Eq']
-    change |numerical32 ((hS2Q3.update defaultPlannerStepSize q3.latent primTgt3).weights.get
-      i).value - c3 * numerical32 (z2.get i).value| ≤ 2 / 30000
-    have h1 : |numerical32 ((hS2Q3.update defaultPlannerStepSize q3.latent primTgt3).weights.get
-          i).value -
-        (numerical32 (hS2Q3.weights.get i).value +
-          (1 / 100) * (numerical32 primTgt3.value - numerical32 (hS2Q3.eval q3.latent).value) *
-            numerical32 (q3.latent.get i).value)| ≤ 1 / 30000 := hQUpd3.2.1 i
-    have h2 := hReal.2.2.2.2.2.2.1 i
-    have hW2 : numerical32 (hS2Q3.weights.get i).value =
-        numerical32 ((qRes.1.get t1).weights.get i).value := by
-      have hE : hS2Q3 = hS2T1 := congrArg (fun a => s2.actionValues.get a) hQ3Act
-      exact (congrArg (fun h : LinearHead 16 => numerical32 (h.weights.get i).value) hE).trans
-        (hS2QWT1 i)
-    have hL2 : numerical32 (q3.latent.get i).value = numerical32 (z2.get i).value :=
-      congrArg (fun z : LatentVec 16 => numerical32 (z.get i).value) hQ3Lat
-    have hId : numerical32 ((hS2Q3.update defaultPlannerStepSize
-          q3.latent primTgt3).weights.get i).value - c3 * numerical32 (z2.get i).value =
-        (numerical32 ((hS2Q3.update defaultPlannerStepSize q3.latent
-          primTgt3).weights.get i).value -
-          (numerical32 (hS2Q3.weights.get i).value +
-            (1 / 100) * (numerical32 primTgt3.value -
-              numerical32 (hS2Q3.eval q3.latent).value) *
-              numerical32 (q3.latent.get i).value)) +
-        (numerical32 ((qRes.1.get t1).weights.get i).value -
-          (1 / 100) * deltaQ * numerical32 (z2.get i).value) := by
-      dsimp only [c3]; rw [hW2, hL2]; ring
-    rw [hId]
-    have hTri := abs_add_le
-      (numerical32 ((hS2Q3.update defaultPlannerStepSize q3.latent
-        primTgt3).weights.get i).value -
-        (numerical32 (hS2Q3.weights.get i).value +
-          (1 / 100) * (numerical32 primTgt3.value -
-            numerical32 (hS2Q3.eval q3.latent).value) *
-            numerical32 (q3.latent.get i).value))
-      (numerical32 ((qRes.1.get t1).weights.get i).value -
-        (1 / 100) * deltaQ * numerical32 (z2.get i).value)
-    linarith only [hTri, h1, h2]
-  have hS3QWT1Abs : ∀ i : Fin 16, |numerical32 ((s3.actionValues.get t1).weights.get i).value| ≤
-      1 / 5 := fun i => by
-    have hP : |c3 * numerical32 (z2.get i).value| ≤ 19 / 100 := by
-      rw [abs_mul]
-      have hM := mul_le_mul hC3Abs (latentScalar_abs_le (z2.get i)) (abs_nonneg _) (by norm_num)
-      linarith only [hM]
-    have h1 := plan_q_abs_le_of_sub (hS3QWT1 i) hP; linarith only [h1]
-  have hS3QWO : HeadZeroWeights (s3.actionValues.get (otherFin2 t1)) := fun i => by
-    have hNE := hF3.2.2.2.2.2.2.2.1 (otherFin2 t1) (by rw [hQ3Act]; exact otherFin2_ne t1)
-    change numerical32 ((s3.actionValues.get (otherFin2 t1)).weights.get i).value = 0
-    rw [hNE]; exact hS2QWO i
-  have hS3Shift : |numerical32 (s3.actionValues.get t1).bias.value -
-      numerical32 (s2.actionValues.get t1).bias.value| ≤ 142 / 10000 := by
-    have hStA : s2.actionValues.get t1 = hS2Q3 :=
-      congrArg (fun a => s2.actionValues.get a) hQ3Act.symm
-    change |numerical32 (s3.actionValues.get t1).bias.value -
-        numerical32 (s2.actionValues.get t1).bias.value| ≤ _
-    rw [hS3T1Eq', hStA]
-    have h1 : |numerical32 (hS2Q3.update defaultPlannerStepSize q3.latent primTgt3).bias.value -
-        (numerical32 hS2Q3.bias.value +
-          (1 / 100) * (numerical32 primTgt3.value - numerical32 (hS2Q3.eval q3.latent).value))| ≤
-        1 / 30000 := hQUpd3.1
-    have hId : numerical32 (hS2Q3.update defaultPlannerStepSize q3.latent
-          primTgt3).bias.value - numerical32 hS2Q3.bias.value =
-        (numerical32 (hS2Q3.update defaultPlannerStepSize q3.latent
-          primTgt3).bias.value -
-          (numerical32 hS2Q3.bias.value +
-            (1 / 100) * (numerical32 primTgt3.value -
-              numerical32 (hS2Q3.eval q3.latent).value))) +
-        (1 / 100) * (numerical32 primTgt3.value -
-          numerical32 (hS2Q3.eval q3.latent).value) := by ring
-    rw [hId]
-    have hTri := abs_add_le
-      (numerical32 (hS2Q3.update defaultPlannerStepSize q3.latent
-        primTgt3).bias.value -
-        (numerical32 hS2Q3.bias.value +
-          (1 / 100) * (numerical32 primTgt3.value -
-            numerical32 (hS2Q3.eval q3.latent).value)))
-      ((1 / 100) * (numerical32 primTgt3.value -
-        numerical32 (hS2Q3.eval q3.latent).value))
-    rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)] at hTri
-    linarith only [hTri, h1, hDiff3]
-  have hS3BD : (∀ a : Fin 2, |numerical32 (s3.actionValues.get a).bias.value - refA a| ≤
-        15 / 100 + 12 / 1000 + 12 / 1000 + 142 / 10000) ∧
-      numerical32 (s3.actionValues.get t1).bias.value -
-        numerical32 (s3.actionValues.get (otherFin2 t1)).bias.value ≤
-      211 / 1000 + 12 / 1000 + 12 / 1000 + 142 / 10000 :=
-    withCue_bias_step_diff (qAct := t1)
-      (fun a hNeA => hF3.2.2.2.2.2.2.2.1 a (by rw [hQ3Act]; exact hNeA))
-      hS3Shift hS2BD.1 hS2BD.2
-  have hS3Pop : s3.queries.populatedCount = 4 :=
-    (congrArg QuerySet.populatedCount hF3.2.2.2.2.2.1).trans (hNxt3.2.2.2.1.trans hS2Pop)
-  have hPop3 : 0 < s3.queries.populatedCount := by rw [hS3Pop]; decide
-  have hS3Rc : s3.queries.readCursor.val = 0 :=
-    (congrArg (fun qs => qs.readCursor.val) hF3.2.2.2.2.2.1).trans
-      (hNxt3.2.2.2.2.trans (by rw [hS2Pop, hS2Rc]))
-  have hS3Ent : s3.queries.entries = afterLearn.queries.entries :=
-    ((congrArg QuerySet.entries hF3.2.2.2.2.2.1).trans hNxt3.2.1).trans hS2Ent
-  set s4 := smdpDynaBackupStep s3 (v2OptionPolicy probeCfg mask3)
-  have hNxt4 := querySet_next_eq s3.queries hPop3 ⟨0, by decide⟩ (by rw [hS3Pop, hS3Rc])
-  have hQ4Eq : (s3.queries.nextPopulatedQuery hPop3).2.1 = ⟨z0, a0⟩ :=
-    hNxt4.1.trans ((congrArg (fun v => v.get ⟨0, by decide⟩) hS3Ent).trans hALE0)
-  have hB4 := withCue_zeroLatent_backup s3 mask3 t1 a0 z0 hPop3 hQ4Eq hZ0
-    refA (29 / 100) 1 (189 / 1000) (by norm_num) (by norm_num) (by norm_num)
-    (fun a => by rw [hF3.1, hS2Tr]; exact hLTr a)
-    (fun o => by rw [hF3.2.1, hS2Opt]; exact hLOpt o)
-    hS3VW hS3VB (fun a => by linarith only [hS3BD.1 a]) hRefAbs hS3QWT1Abs hS3QWO
-  dsimp only at hB4
-  have hS4BD : (∀ a : Fin 2, |numerical32 (s4.actionValues.get a).bias.value - refA a| ≤
-        15 / 100 + 12 / 1000 + 12 / 1000 + 142 / 10000 + 16 / 1000) ∧
-      numerical32 (s4.actionValues.get t1).bias.value -
-        numerical32 (s4.actionValues.get (otherFin2 t1)).bias.value ≤
-      211 / 1000 + 12 / 1000 + 12 / 1000 + 142 / 10000 + 16 / 1000 :=
-    withCue_bias_step_diff hB4.2.2.2.2.2.2.2.1
-      (le_trans hB4.2.2.2.2.2.2.2.2 (by norm_num : _ ≤ (16 / 1000 : ℚ)))
-      hS3BD.1 hS3BD.2
-  set hS4T1 : LinearHead 16 := s4.actionValues.get t1
-  have hS4QWT1 : ∀ i : Fin 16, |numerical32 (hS4T1.weights.get i).value -
-      c3 * numerical32 (z2.get i).value| ≤ 2 / 30000 := fun i =>
-    (congrArg (fun x => |x - c3 * numerical32 (z2.get i).value| ≤ 2 / 30000)
-      (hB4.2.2.2.2.2.1 t1 i)).mpr (hS3QWT1 i)
-  have hS4QWO : HeadZeroWeights (s4.actionValues.get (otherFin2 t1)) :=
-    fun i => (hB4.2.2.2.2.2.1 (otherFin2 t1) i).trans (hS3QWO i)
-  have hS4EvO : numerical32 ((s4.actionValues.get (otherFin2 t1)).eval z4).value =
-      numerical32 (s4.actionValues.get (otherFin2 t1)).bias.value :=
-    linearHead_eval16_zeroWeights _ z4 hS4QWO
-  have hS4EvT1Approx := linearHead_eval16_approx hS4T1 z4 (1 / 5) (6 / 10)
-    (by norm_num) (by norm_num) (by norm_num)
-    (fun i => (congrArg (fun x => |x| ≤ 1 / 5) (hB4.2.2.2.2.2.1 t1 i)).mpr (hS3QWT1Abs i))
-    (by have h1 := plan_q_abs_le_of_sub (hS4BD.1 t1) (hRefAbs t1); linarith only [h1])
-  have hDotT1 : ((List.finRange 16).map fun i =>
-      numerical32 (hS4T1.weights.get i).value *
-        numerical32 (z4.get i).value).sum ≤ -(312 / 1000) := by
-    have hDiffSum : |((List.finRange 16).map fun i =>
-        numerical32 (hS4T1.weights.get i).value *
-          numerical32 (z4.get i).value).sum -
-        c3 * ((List.finRange 16).map fun i =>
-          numerical32 (z2.get i).value * numerical32 (z4.get i).value).sum| ≤ 32 / 30000 := by
-      rw [← plan_list_sum16_mul_const, plan_list_sum16_sub]
-      have h1 := plan_list_sum16_abs_le (fun i =>
-        numerical32 (hS4T1.weights.get i).value *
-          numerical32 (z4.get i).value -
-        c3 * (numerical32 (z2.get i).value * numerical32 (z4.get i).value)) (2 / 30000) (fun i => by
-        have hF : numerical32 (hS4T1.weights.get i).value *
-            numerical32 (z4.get i).value -
-          c3 * (numerical32 (z2.get i).value * numerical32 (z4.get i).value) =
-          (numerical32 (hS4T1.weights.get i).value -
-            c3 * numerical32 (z2.get i).value) * numerical32 (z4.get i).value := by ring
-        rw [hF, abs_mul]
-        have hM := mul_le_mul (hS4QWT1 i) (latentScalar_abs_le (z4.get i))
-          (abs_nonneg _) (by norm_num)
-        linarith only [hM])
-      linarith only [h1]
-    have hCProd : c3 * ((List.finRange 16).map fun i =>
-        numerical32 (z2.get i).value * numerical32 (z4.get i).value).sum ≤
-        -(1424 / 10000) * (220 / 100) := by
-      nlinarith only [hC3Le, hDot]
-    have h1 := (abs_le.mp hDiffSum).2; linarith only [h1, hCProd]
-  have hp4Eq : p4 = s4 :=
-    hLap.trans (runSmdpBackups_4_eq afterLearn (v2OptionPolicy probeCfg mask3) hPopAL)
-  rw [hp4Eq]
-  refine ⟨?_, ?_⟩
-  · rw [hS4EvO]
-    change (45 / 1000 : ℚ) ≤
-      numerical32 (s4.actionValues.get (otherFin2 t1)).bias.value -
-        numerical32 (hS4T1.eval z4).value
-    have h1 := (abs_le.mp hS4EvT1Approx).2; linarith only [h1, hDotT1, hS4BD.2]
-  · intro a
-    rcases fin2_eq_or_eq_other t1 a with hA | hA
-    · rw [hA]
-      change |numerical32 (hS4T1.eval z4).value| ≤ 5
-      have hSum := plan_list_sum16_abs_le (fun i =>
-        numerical32 (hS4T1.weights.get i).value *
-          numerical32 (z4.get i).value) (1 / 5) (fun i => by
-        have hW : |numerical32 (hS4T1.weights.get i).value| ≤ 1 / 5 :=
-          (congrArg (fun x => |x| ≤ 1 / 5) (hB4.2.2.2.2.2.1 t1 i)).mpr (hS3QWT1Abs i)
-        rw [abs_mul]
-        have hM := mul_le_mul hW (latentScalar_abs_le (z4.get i))
-          (abs_nonneg _) (by norm_num)
-        linarith only [hM])
-      have hB : |numerical32 hS4T1.bias.value| ≤ 6 / 10 := by
-        have h1 := plan_q_abs_le_of_sub (hS4BD.1 t1) (hRefAbs t1); linarith only [h1]
-      have hAdd : |((List.finRange 16).map fun i =>
-          numerical32 (hS4T1.weights.get i).value *
-            numerical32 (z4.get i).value).sum +
-          numerical32 hS4T1.bias.value| ≤ 38 / 10 :=
-        le_trans (abs_add_le _ _) (by linarith only [hSum, hB])
-      have h1 := plan_q_abs_le_of_sub hS4EvT1Approx hAdd
-      linarith only [h1]
-    · rw [hA, hS4EvO]
-      have h1 := plan_q_abs_le_of_sub (hS4BD.1 (otherFin2 t1)) (hRefAbs (otherFin2 t1))
-      linarith only [h1]
+  rw [hLap]
+  exact withCue_backup_4steps _ mask3 a0 a1 t1 z0 z1 z2 z4 hZ0 hZ1 hDot refA hRefAbs deltaQ
+    hReal.1
+    ⟨hPQ.1, hPQ.2.1, hPQ.2.2.1, hPQ.2.2.2.1, hPQ.2.2.2.2.1, hPQ.2.2.2.2.2,
+     hLTr, hLOpt, hReal.2.2.2.2.2.2.2.2.2.1, hReal.2.2.2.2.2.2.2.2.1, hQRef, hReal.2.2.1,
+     hReal.2.2.2.2.2.2.1, hQWT1Le, hReal.2.2.2.2.2.1, hRWQDiff⟩
 
 end AcornVerif.V2.AgentV2PerceivingFrame2Plan

@@ -19,8 +19,9 @@ open AcornVerif.V2.AgentV2SensitivityFloat
 open Float.Model (Format UnpackedFloat)
 
 theorem q_abs_le_of_sub {x y c e : ℚ} (hSub : |x - y| ≤ e) (hy : |y| ≤ c) :
-    |x| ≤ c + e := by
-  have h1 := abs_sub_abs_le_abs_sub x y; linarith only [h1, hSub, hy]
+    |x| ≤ c + e :=
+  le_trans (sub_le_iff_le_add'.mp (le_trans (abs_sub_abs_le_abs_sub x y) hSub))
+    (add_le_add hy le_rfl)
 
 theorem b32_sub_finite_of_abs_le (x y : Binary32) (hx : x.Finite) (hy : y.Finite)
     (hB : |numerical32 x - numerical32 y| ≤ 64) : (x.sub y).Finite := by
@@ -118,75 +119,87 @@ theorem b32_div_finite_error_128 (x y : Binary32) (hx : x.Finite) (hy : y.Finite
 private theorem q_le_to_r {a b : ℚ} (h : a ≤ b) : (a : ℝ) ≤ (b : ℝ) :=
   (Rat.cast_le (K := ℝ)).mpr h
 
+private theorem beta_alpha_bounds_core (b : Binary32) (hbF : b.Finite)
+    (nLo nHi : Int) (tExp : Int) (lo hi : ℚ)
+    (hbLe : numerical32 b ≤ 0)
+    (hLoR : (nLo : ℝ) * Real.log 2 ≤ (numerical32 b : ℝ))
+    (hHiR : (numerical32 b : ℝ) ≤ (nHi : ℝ) * Real.log 2)
+    (hTExp : Format.binary32.targetExponent (nHi + 1) = tExp)
+    (hLoChk : (lo : ℝ) + (2 : ℝ) ^ tExp ≤ (2 : ℝ) ^ nLo)
+    (hHiChk : (2 : ℝ) ^ nHi + (2 : ℝ) ^ tExp ≤ (hi : ℝ)) :
+    (Portable.exp b).Finite ∧
+      lo ≤ numerical32 (Portable.exp b) ∧
+      numerical32 (Portable.exp b) ≤ hi := by
+  have hExp := exp_admitted_error b hbF hbLe
+  have hERLo : (2 : ℝ) ^ nLo ≤ Real.exp (numerical32 b : ℝ) := by
+    rw [← exp_zpow_log2 nLo]; exact Real.exp_le_exp.mpr hLoR
+  have hERHi : Real.exp (numerical32 b : ℝ) ≤ (2 : ℝ) ^ nHi := by
+    rw [← exp_zpow_log2 nHi]; exact Real.exp_le_exp.mpr hHiR
+  have hUlp : ulp Format.binary32 (Real.exp (numerical32 b : ℝ)) ≤ (2 : ℝ) ^ tExp := by
+    have hZ := ulp_zpow Format.binary32 nHi
+    have hZ2 : ulp Format.binary32 ((2 : ℝ) ^ nHi) = (2 : ℝ) ^ tExp := by rw [hZ, hTExp]
+    exact le_trans (ulp_mono Format.binary32 (le_of_lt (Real.exp_pos _)) hERHi) (le_of_eq hZ2)
+  have hErr : |(numerical32 (Portable.exp b) : ℝ) - Real.exp (numerical32 b : ℝ)| ≤
+      (2 : ℝ) ^ tExp := by
+    have hC : (1 / 2 + (2 : ℝ) ^ (-15 : Int)) ≤ 1 := by norm_num
+    have hZ0 : (0 : ℝ) ≤ (2 : ℝ) ^ tExp := zpow_nonneg (by norm_num) tExp
+    have hM := mul_le_mul_of_nonneg_right hC hZ0
+    rw [one_mul] at hM
+    exact le_trans hExp.2.1 (le_trans (mul_le_mul_of_nonneg_left hUlp (by norm_num)) hM)
+  refine ⟨hExp.1, (Rat.cast_le (K := ℝ)).mp ?_, (Rat.cast_le (K := ℝ)).mp ?_⟩
+  · have h1 : Real.exp (numerical32 b : ℝ) - (2 : ℝ) ^ tExp ≤
+        (numerical32 (Portable.exp b) : ℝ) := by
+      rw [← neg_add_eq_sub]; exact le_sub_iff_add_le.mp (abs_le.mp hErr).1
+    exact le_trans (le_sub_iff_add_le.mpr (le_trans hLoChk hERLo)) h1
+  · exact le_trans (sub_le_iff_le_add'.mp (abs_le.mp hErr).2)
+      (le_trans (add_le_add hERHi le_rfl) hHiChk)
+
 theorem beta_interval_alpha_bounds (b : Binary32) (hbF : b.Finite)
     (hbLo : -(83 / 8 : ℚ) ≤ numerical32 b) (hbHi : numerical32 b ≤ -(39 / 4 : ℚ)) :
     (Portable.exp b).Finite ∧
       (1 / 35000 : ℚ) ≤ numerical32 (Portable.exp b) ∧
       numerical32 (Portable.exp b) ≤ 1 / 15000 := by
-  have hExp := exp_admitted_error b hbF (by linarith only [hbHi])
   have hLog := log2_bounds
-  have hbLoR : ((-15 : Int) : ℝ) * Real.log 2 ≤ (numerical32 b : ℝ) := by
-    have h1 := q_le_to_r hbLo; push_cast at h1 ⊢; linarith only [h1, hLog.1]
-  have hbHiR : (numerical32 b : ℝ) ≤ ((-14 : Int) : ℝ) * Real.log 2 := by
-    have h1 := q_le_to_r hbHi; push_cast at h1 ⊢; linarith only [h1, hLog.2]
-  have hERLo : (2 : ℝ) ^ (-15 : Int) ≤ Real.exp (numerical32 b : ℝ) := by
-    rw [← exp_zpow_log2 (-15)]; exact Real.exp_le_exp.mpr hbLoR
-  have hERHi : Real.exp (numerical32 b : ℝ) ≤ (2 : ℝ) ^ (-14 : Int) := by
-    rw [← exp_zpow_log2 (-14)]; exact Real.exp_le_exp.mpr hbHiR
-  have hUlp : ulp Format.binary32 (Real.exp (numerical32 b : ℝ)) ≤ (2 : ℝ) ^ (-37 : Int) := by
-    have hZ := ulp_zpow Format.binary32 (-14)
-    have hExp : Format.binary32.targetExponent (-14 + 1) = -37 := by decide
-    have hZ2 : ulp Format.binary32 ((2 : ℝ) ^ (-14 : Int)) = (2 : ℝ) ^ (-37 : Int) := by
-      rw [hZ, hExp]
-    exact le_trans (ulp_mono Format.binary32 (le_of_lt (Real.exp_pos _)) hERHi) (le_of_eq hZ2)
-  have hErr : |(numerical32 (Portable.exp b) : ℝ) - Real.exp (numerical32 b : ℝ)| ≤
-      (2 : ℝ) ^ (-37 : Int) :=
-    le_trans hExp.2.1 (le_trans (mul_le_mul_of_nonneg_left hUlp (by norm_num)) (by norm_num))
-  refine ⟨hExp.1, Rat.cast_le (K := ℝ).mp ?_, Rat.cast_le (K := ℝ).mp ?_⟩
-  · push_cast; norm_num at hERLo hErr; linarith only [(abs_le.mp hErr).1, hERLo]
-  · push_cast; norm_num at hERHi hErr; linarith only [(abs_le.mp hErr).2, hERHi]
+  have hLoR := q_le_to_r hbLo
+  have hHiR := q_le_to_r hbHi
+  rw [Rat.cast_neg, Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat] at hLoR hHiR
+  exact beta_alpha_bounds_core b hbF (-15) (-14) (-37) (1 / 35000) (1 / 15000)
+    (le_trans hbHi (by norm_num))
+    (le_trans (mul_le_mul_of_nonpos_left (le_of_lt hLog.1) (by norm_num))
+      (le_trans (by norm_num) hLoR))
+    (le_trans hHiR (le_trans (by norm_num)
+      (mul_le_mul_of_nonpos_left (le_of_lt hLog.2) (by norm_num))))
+    (by decide) (by norm_num) (by norm_num)
 
 theorem beta_wide_alpha_bounds (b : Binary32) (hbF : b.Finite)
     (hbLo : -(87 / 8 : ℚ) ≤ numerical32 b) (hbHi : numerical32 b ≤ -(73 / 8 : ℚ)) :
     (Portable.exp b).Finite ∧
       (1 / 66000 : ℚ) ≤ numerical32 (Portable.exp b) ∧
       numerical32 (Portable.exp b) ≤ 1 / 8000 := by
-  have hExp := exp_admitted_error b hbF (by linarith only [hbHi])
   have hLog := log2_bounds
-  have hbLoR : ((-16 : Int) : ℝ) * Real.log 2 ≤ (numerical32 b : ℝ) := by
-    have h1 := q_le_to_r hbLo; push_cast at h1 ⊢; linarith only [h1, hLog.1]
-  have hbHiR : (numerical32 b : ℝ) ≤ ((-13 : Int) : ℝ) * Real.log 2 := by
-    have h1 := q_le_to_r hbHi; push_cast at h1 ⊢; linarith only [h1, hLog.2]
-  have hERLo : (2 : ℝ) ^ (-16 : Int) ≤ Real.exp (numerical32 b : ℝ) := by
-    rw [← exp_zpow_log2 (-16)]; exact Real.exp_le_exp.mpr hbLoR
-  have hERHi : Real.exp (numerical32 b : ℝ) ≤ (2 : ℝ) ^ (-13 : Int) := by
-    rw [← exp_zpow_log2 (-13)]; exact Real.exp_le_exp.mpr hbHiR
-  have hUlp : ulp Format.binary32 (Real.exp (numerical32 b : ℝ)) ≤ (2 : ℝ) ^ (-36 : Int) := by
-    have hZ := ulp_zpow Format.binary32 (-13)
-    have hExp : Format.binary32.targetExponent (-13 + 1) = -36 := by decide
-    have hZ2 : ulp Format.binary32 ((2 : ℝ) ^ (-13 : Int)) = (2 : ℝ) ^ (-36 : Int) := by
-      rw [hZ, hExp]
-    exact le_trans (ulp_mono Format.binary32 (le_of_lt (Real.exp_pos _)) hERHi) (le_of_eq hZ2)
-  have hErr : |(numerical32 (Portable.exp b) : ℝ) - Real.exp (numerical32 b : ℝ)| ≤
-      (2 : ℝ) ^ (-36 : Int) :=
-    le_trans hExp.2.1 (le_trans (mul_le_mul_of_nonneg_left hUlp (by norm_num)) (by norm_num))
-  refine ⟨hExp.1, Rat.cast_le (K := ℝ).mp ?_, Rat.cast_le (K := ℝ).mp ?_⟩
-  · push_cast; norm_num at hERLo hErr; linarith only [(abs_le.mp hErr).1, hERLo]
-  · push_cast; norm_num at hERHi hErr; linarith only [(abs_le.mp hErr).2, hERHi]
+  have hLoR := q_le_to_r hbLo
+  have hHiR := q_le_to_r hbHi
+  rw [Rat.cast_neg, Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat] at hLoR hHiR
+  exact beta_alpha_bounds_core b hbF (-16) (-13) (-36) (1 / 66000) (1 / 8000)
+    (le_trans hbHi (by norm_num))
+    (le_trans (mul_le_mul_of_nonpos_left (le_of_lt hLog.1) (by norm_num))
+      (le_trans (by norm_num) hLoR))
+    (le_trans hHiR (le_trans (by norm_num)
+      (mul_le_mul_of_nonpos_left (le_of_lt hLog.2) (by norm_num))))
+    (by decide) (by norm_num) (by norm_num)
 
 set_option maxRecDepth 8192 in
-private theorem defaultBetaInit_val_eq :
-    defaultControlConfig.betaInitial.value = ⟨0xc11e74af⟩ := by decide
-
-set_option maxRecDepth 8192 in
-private theorem defaultBetaInitAlpha_eq :
-    defaultControlConfig.betaInitialAlpha = ⟨0x3851b71c⟩ := by
-  rw [defaultControlConfig.betaInitialAlpha_eq, defaultBetaInit_val_eq]; decide
+private theorem defaultBeta_decide_facts :
+    let c := defaultControlConfig
+    c.betaInitial.value = ⟨0xc11e74af⟩ ∧
+    c.betaRange.lower.key ≤ (⟨0xc12e0000⟩ : Binary32).key ∧
+    (⟨0xc1120000⟩ : Binary32).key ≤ c.betaRange.upper.key :=
+  ⟨rfl, by decide, by decide⟩
 
 theorem defaultBetaInit_interval :
     -(100 / 10 : ℚ) ≤ numerical32 defaultControlConfig.betaInitial.value ∧
       numerical32 defaultControlConfig.betaInitial.value ≤ -(99 / 10 : ℚ) := by
-  rw [defaultBetaInit_val_eq]
+  rw [defaultBeta_decide_facts.1]
   have hLo : (⟨0xc1200000⟩ : Binary32).Finite ∧ numerical32 ⟨0xc1200000⟩ = -10 :=
     ⟨by decide, by change (-1 : ℚ) * 10485760 * (2 : ℚ) ^ (-20 : Int) = -10; norm_num⟩
   have hHi : (⟨0xc11e6667⟩ : Binary32).Finite ∧
@@ -195,7 +208,7 @@ theorem defaultBetaInit_interval :
                    norm_num⟩
   have hL := (numerical32_order ⟨0xc1200000⟩ ⟨0xc11e74af⟩ hLo.1 (by decide)).mpr (by decide)
   have hU := (numerical32_order ⟨0xc11e74af⟩ ⟨0xc11e6667⟩ (by decide) hHi.1).mpr (by decide)
-  rw [hLo.2] at hL; exact ⟨by linarith only [hL], le_trans hU hHi.2⟩
+  rw [hLo.2] at hL; exact ⟨le_trans (by norm_num) hL, le_trans hU hHi.2⟩
 
 theorem defaultAlpha_interval :
     defaultControlConfig.betaInitialAlpha.Finite ∧
@@ -204,9 +217,9 @@ theorem defaultAlpha_interval :
   rw [defaultControlConfig.betaInitialAlpha_eq]
   have hB := defaultBetaInit_interval
   exact beta_interval_alpha_bounds defaultControlConfig.betaInitial.value
-    defaultControlConfig.betaInitial.legal.1 (by linarith only [hB.1]) (by linarith only [hB.2])
+    defaultControlConfig.betaInitial.legal.1
+    (le_trans (by norm_num) hB.1) (le_trans hB.2 (by norm_num))
 
-set_option maxRecDepth 8192 in
 theorem defaultBetaRange_contains_wide (b : Binary32) (hbF : b.Finite)
     (hbLo : -(87 / 8 : ℚ) ≤ numerical32 b) (hbHi : numerical32 b ≤ -(73 / 8 : ℚ)) :
     defaultControlConfig.betaRange.Contains b := by
@@ -218,13 +231,9 @@ theorem defaultBetaRange_contains_wide (b : Binary32) (hbF : b.Finite)
       numerical32 ⟨0xc1120000⟩ = -(73 / 8 : ℚ) :=
     ⟨by decide, by change (-1 : ℚ) * 9568256 * (2 : ℚ) ^ (-20 : Int) = -(73 / 8 : ℚ)
                    norm_num⟩
-  have hLKey : defaultControlConfig.betaRange.lower.key ≤ (⟨0xc12e0000⟩ : Binary32).key := by
-    decide
-  have hUKey : (⟨0xc1120000⟩ : Binary32).key ≤ defaultControlConfig.betaRange.upper.key := by
-    decide
   have h1 := (numerical32_order ⟨0xc12e0000⟩ b hLoW.1 hbF).mp (by rw [hLoW.2]; exact hbLo)
   have h2 := (numerical32_order b ⟨0xc1120000⟩ hbF hHiW.1).mp (by rw [hHiW.2]; exact hbHi)
-  exact ⟨hbF, le_trans hLKey h1, le_trans h2 hUKey⟩
+  exact ⟨hbF, le_trans defaultBeta_decide_facts.2.1 h1, le_trans h2 defaultBeta_decide_facts.2.2⟩
 
 theorem defaultMetaStep_bounds :
     defaultControlConfig.metaStep.value.Finite ∧
@@ -418,44 +427,43 @@ theorem tdError_bounded (r gamma boot vOld : Binary32) (R B V : ℚ)
   have hG1 : numerical32 (Acorn.Poly.unitInterval.saturate gamma) ≤ 1 := by
     have h := (numerical32_order _ .one hGC.1 binary32_one_finite).mpr hGC.2.2
     rwa [binary32_one_numerical] at h
+  have hEps9 : (1 / 137438953472 : ℚ) ≤ 1 / 1000000000 := by norm_num
+  have hProd : |numerical64 (Conversion.widen (Acorn.Poly.unitInterval.saturate gamma)) *
+      numerical64 (Conversion.widen boot)| ≤ B := by
+    rw [numerical_widen_exact _ hGC.1, numerical_widen_exact _ hBoot, abs_mul, abs_of_nonneg hG0]
+    simpa only [one_mul] using mul_le_mul hG1 hB (abs_nonneg _) zero_le_one
   set gn := (Conversion.widen (Acorn.Poly.unitInterval.saturate gamma)).mul (Conversion.widen boot)
   have hM := binary64_mul_finite_error _ _ (Conversion.widen_finite _ hGC.1)
-    (Conversion.widen_finite _ hBoot) (by
-      rw [numerical_widen_exact _ hGC.1, numerical_widen_exact _ hBoot, abs_mul,
-        abs_of_nonneg hG0]
-      exact le_trans (mul_le_mul hG1 hB (abs_nonneg _) zero_le_one) (by linarith only [hBLe]))
-  have hMB : |numerical64 gn| ≤ B + 1 / 1000000 := by
-    have hProd : |numerical64 (Conversion.widen (Acorn.Poly.unitInterval.saturate gamma)) *
-        numerical64 (Conversion.widen boot)| ≤ B := by
-      rw [numerical_widen_exact _ hGC.1, numerical_widen_exact _ hBoot, abs_mul,
-        abs_of_nonneg hG0]
-      simpa only [one_mul] using mul_le_mul hG1 hB (abs_nonneg _) zero_le_one
-    linarith only [q_abs_le_of_sub hM.2 hProd]
+    (Conversion.widen_finite _ hBoot) (le_trans hProd (le_trans hBLe (by norm_num)))
+  have hMB : |numerical64 gn| ≤ B + 1 / 1000000 :=
+    le_trans (q_abs_le_of_sub (le_trans hM.2 hEps9) hProd) (add_le_add le_rfl (by norm_num))
+  have hAddAbs : |numerical64 (Conversion.widen r) + numerical64 gn| ≤ R + B + 1 / 1000000 := by
+    rw [numerical_widen_exact r hr, add_assoc]
+    exact le_trans (abs_add_le _ _) (add_le_add hR hMB)
   set rgn := (Conversion.widen r).add gn
   have hA := binary64_add_finite_error (Conversion.widen r) gn (Conversion.widen_finite r hr) hM.1
-    (by
-      rw [numerical_widen_exact r hr]
-      have h1 := abs_add_le (numerical32 r) (numerical64 gn)
-      linarith only [h1, hR, hRLe, hMB, hBLe])
-  have hAB : |numerical64 rgn| ≤ R + B + 1 / 100000 := by
-    have h1 := abs_add_le (numerical32 r) (numerical64 gn)
-    have h2 : |numerical64 (Conversion.widen r) + numerical64 gn| ≤ R + B + 1 / 1000000 := by
-      rw [numerical_widen_exact r hr]; linarith only [h1, hR, hMB]
-    linarith only [q_abs_le_of_sub hA.2 h2]
+    (le_trans hAddAbs (le_trans (add_le_add (add_le_add hRLe hBLe) le_rfl) (by norm_num)))
+  have hAB : |numerical64 rgn| ≤ R + B + 1 / 100000 :=
+    le_trans (q_abs_le_of_sub (le_trans hA.2 hEps9) hAddAbs)
+      (by rw [add_assoc]; exact add_le_add le_rfl (by norm_num))
+  have hSubAbs : |numerical64 rgn - numerical64 (Conversion.widen vOld)| ≤
+      R + B + V + 1 / 100000 := by
+    rw [numerical_widen_exact vOld hvOld]
+    have h := le_trans (abs_sub (numerical64 rgn) (numerical32 vOld)) (add_le_add hAB hV)
+    rwa [add_right_comm] at h
   set diff64 := rgn.sub (Conversion.widen vOld)
   have hS := binary64_sub_finite_error rgn (Conversion.widen vOld) hA.1
-    (Conversion.widen_finite vOld hvOld) (by
-      rw [numerical_widen_exact vOld hvOld]
-      have h1 := abs_sub (numerical64 rgn) (numerical32 vOld)
-      linarith only [h1, hAB, hRLe, hBLe, hV, hVLe])
-  have hSB : |numerical64 diff64| ≤ R + B + V + 1 / 50000 := by
-    have h1 := abs_sub (numerical64 rgn) (numerical32 vOld)
-    have h2 : |numerical64 rgn - numerical64 (Conversion.widen vOld)| ≤
-        R + B + V + 1 / 100000 := by
-      rw [numerical_widen_exact vOld hvOld]; linarith only [h1, hAB, hV]
-    linarith only [q_abs_le_of_sub hS.2 h2]
-  have hN := narrow_error_of_abs_le_64 diff64 hS.1 (by linarith only [hSB, hRLe, hBLe, hVLe])
-  exact ⟨hN.1, by linarith only [q_abs_le_of_sub hN.2 hSB]⟩
+    (Conversion.widen_finite vOld hvOld)
+    (le_trans hSubAbs (le_trans (add_le_add (add_le_add (add_le_add hRLe hBLe) hVLe) le_rfl)
+      (by norm_num)))
+  have hSB : |numerical64 diff64| ≤ R + B + V + 1 / 50000 :=
+    le_trans (q_abs_le_of_sub (le_trans hS.2 hEps9) hSubAbs)
+      (by rw [add_assoc]; exact add_le_add le_rfl (by norm_num))
+  have hN := narrow_error_of_abs_le_64 diff64 hS.1
+    (le_trans hSB (le_trans (add_le_add (add_le_add (add_le_add hRLe hBLe) hVLe) le_rfl)
+      (by norm_num)))
+  exact ⟨hN.1, le_trans (q_abs_le_of_sub hN.2 hSB)
+    (by rw [add_assoc]; exact add_le_add le_rfl (by norm_num))⟩
 
 def ZeroSlot (sl : Slot defaultControlConfig) : Prop :=
   numerical32 sl.weight.value = 0 ∧
@@ -470,11 +478,24 @@ def ZeroSlot (sl : Slot defaultControlConfig) : Prop :=
   numerical32 sl.hTemp.value = 0 ∧
   numerical32 sl.deltaWeight.value = 0
 
-set_option maxRecDepth 8192 in
-theorem slot_initial_zeroSlot : ZeroSlot (Slot.initial defaultControlConfig) := by
-  refine ⟨binary32_zero_numerical, rfl, rfl, binary32_zero_numerical, binary32_zero_numerical,
+private theorem slot_initial_zeroSlot_gen (cfg : RealSwiftTdConfig) :
+    numerical32 (Slot.initial cfg).weight.value = 0 ∧
+    (Slot.initial cfg).beta = cfg.betaInitial ∧
+    (Slot.initial cfg).alpha = cfg.betaInitialAlpha ∧
+    numerical32 (Slot.initial cfg).z.value = 0 ∧
+    numerical32 (Slot.initial cfg).zDelta.value = 0 ∧
+    numerical32 (Slot.initial cfg).zBar.value = 0 ∧
+    numerical32 (Slot.initial cfg).p.value = 0 ∧
+    numerical32 (Slot.initial cfg).h.value = 0 ∧
+    numerical32 (Slot.initial cfg).hOld.value = 0 ∧
+    numerical32 (Slot.initial cfg).hTemp.value = 0 ∧
+    numerical32 (Slot.initial cfg).deltaWeight.value = 0 :=
+  ⟨binary32_zero_numerical, rfl, rfl, binary32_zero_numerical, binary32_zero_numerical,
     binary32_zero_numerical, binary32_zero_numerical, binary32_zero_numerical,
     binary32_zero_numerical, binary32_zero_numerical, binary32_zero_numerical⟩
+
+theorem slot_initial_zeroSlot : ZeroSlot (Slot.initial defaultControlConfig) :=
+  slot_initial_zeroSlot_gen defaultControlConfig
 
 private theorem project_self_eq {r : Interval32} (b : Bounded32 r) :
     Bounded32.project r b.value = b := by
@@ -514,28 +535,34 @@ theorem firstLoopSlot_preserves_zeroSlot (delta vDelta decay : Binary32)
       false := by
     rw [hNW]; unfold b32NumericallyEqual; rw [Binary32.finite_not_nan _ hRawW.1]; simp
   simp only [hNotClip, Bool.false_eq_true, ↓reduceIte]
+  have hAl := defaultAlpha_interval
+  have hAlPos : 0 < numerical32 defaultControlConfig.betaInitialAlpha :=
+    lt_of_lt_of_le (by norm_num) hAl.2.1
   have hPosAl : Binary32.zero.less sl.alpha = true := by
-    rw [hA, defaultBetaInitAlpha_eq]; decide
+    rw [hA, numerical32_less .zero _ binary32_zero_finite hAl.1, binary32_zero_numerical,
+      decide_eq_true_eq]
+    exact hAlPos
   have hSrD : (defaultControlConfig.metaStep.value.div sl.alpha).Finite ∧
       |numerical32 (defaultControlConfig.metaStep.value.div sl.alpha)| ≤ 45 := by
     rw [hA]
-    have hM := defaultMetaStep_bounds; have hAl := defaultAlpha_interval
+    have hM := defaultMetaStep_bounds
     have hQ : |numerical32 defaultControlConfig.metaStep.value /
         numerical32 defaultControlConfig.betaInitialAlpha| ≤ 40 := by
-      rw [abs_div, abs_of_pos hM.2.1, abs_of_pos (by linarith only [hAl.2.1]),
-        div_le_iff₀ (by linarith only [hAl.2.1])]
-      linarith only [hM.2.2, hAl.2.1]
-    have hD := b32_div_finite_error_64 _ _ hM.1 hAl.1 (by linarith only [hAl.2.1])
+      rw [abs_div, abs_of_pos hM.2.1, abs_of_pos hAlPos, div_le_iff₀ hAlPos]
+      exact le_trans hM.2.2 (le_trans (by norm_num : (11 / 10000 : ℚ) ≤ 40 * (1 / 35000))
+        (mul_le_mul_of_nonneg_left hAl.2.1 (by norm_num)))
+    have hD := b32_div_finite_error_64 _ _ hM.1 hAl.1 (ne_of_gt hAlPos)
       (le_trans hQ (by norm_num))
-    exact ⟨hD.1, by linarith only [q_abs_le_of_sub hD.2 hQ]⟩
-  have hMetaF := b32_sub_finite_of_abs_le delta vDelta hDF hVF (by
-    have h1 := abs_sub (numerical32 delta) (numerical32 vDelta); linarith only [h1, hDB, hVB])
+    exact ⟨hD.1, le_trans (q_abs_le_of_sub hD.2 hQ) (by norm_num)⟩
+  have hDV44 : |numerical32 delta - numerical32 vDelta| ≤ 44 :=
+    le_trans (abs_sub _ _) (le_trans (add_le_add hDB hVB) (by norm_num))
+  have hMetaF := b32_sub_finite_of_abs_le delta vDelta hDF hVF (le_trans hDV44 (by norm_num))
   have hMetaB : |numerical32 (delta.sub vDelta)| ≤ 45 := by
-    have h1 := abs_sub (numerical32 delta) (numerical32 vDelta)
-    have h2 : |numerical32 delta - numerical32 vDelta| ≤ 44 := by linarith only [h1, hDB, hVB]
     have hE := binary32_sub_relative delta vDelta hDF hVF hMetaF
-    linarith only [q_abs_le_of_sub hE h2,
-      div_le_div_of_nonneg_right h2 (by norm_num : (0 : ℚ) ≤ 16777216)]
+    have hE1 : |numerical32 (delta.sub vDelta) - (numerical32 delta - numerical32 vDelta)| ≤
+        44 / 16777216 + 1 / 1000000 :=
+      le_trans hE (add_le_add (div_le_div_of_nonneg_right hDV44 (by norm_num)) (by norm_num))
+    exact le_trans (q_abs_le_of_sub hE1 hDV44) (by norm_num)
   have hSrMulF : ((if Binary32.zero.less sl.alpha then
       defaultControlConfig.metaStep.value.div sl.alpha else .zero).mul
       (delta.sub vDelta)).Finite := by
@@ -550,8 +577,10 @@ theorem firstLoopSlot_preserves_zeroSlot (delta vDelta decay : Binary32)
   have hStepB : sl.beta.value.add betaStepTerm = sl.beta.value := by
     have hBI := defaultBetaInit_interval
     have hAB := binary32_add_zero_right sl.beta.value betaStepTerm sl.beta.legal.1 hRM.1 hRM.2
-      (by rw [hB]; exact abs_le.mpr ⟨by linarith only [hBI.1], by linarith only [hBI.2]⟩)
-    have hNe : numerical32 sl.beta.value ≠ 0 := by rw [hB]; linarith only [hBI.2]
+      (by rw [hB]
+          exact abs_le.mpr ⟨le_trans (by norm_num) hBI.1, le_trans hBI.2 (by norm_num)⟩)
+    have hNe : numerical32 sl.beta.value ≠ 0 := by
+      rw [hB]; exact ne_of_lt (lt_of_le_of_lt hBI.2 (by norm_num))
     exact b32_eq_of_num_nonzero _ _ hAB.1 sl.beta.legal.1 hAB.2 (by rw [hAB.2]; exact hNe)
   have hNextB : Bounded32.project defaultControlConfig.betaRange (sl.beta.value.add betaStepTerm) =
       defaultControlConfig.betaInitial := by
@@ -620,8 +649,8 @@ theorem zeroSlot_boundedSlot {W Z H P βLo βHi ALo AHi : ℚ}
     by rw [hzd, abs_zero]; exact hZ, by rw [hzb, abs_zero]; exact hZ,
     by rw [hh, abs_zero]; exact hH, by rw [hho, abs_zero]; exact hH,
     by rw [hht, abs_zero]; exact hH, by rw [hp, abs_zero]; exact hP,
-    by rw [hdw, abs_zero]; exact hW, by rw [hb]; linarith only [hBLo, hBI.1],
-    by rw [hb]; linarith only [hBHi, hBI.2], by rw [ha]; linarith only [hALo, hAI.2.1],
-    by rw [ha]; linarith only [hAHi, hAI.2.2]⟩
+    by rw [hdw, abs_zero]; exact hW, by rw [hb]; exact le_trans hBLo hBI.1,
+    by rw [hb]; exact le_trans hBI.2 hBHi, by rw [ha]; exact le_trans hALo hAI.2.1,
+    by rw [ha]; exact le_trans hAI.2.2 hAHi⟩
 
 end AcornVerif.V2.AgentV2PerceivingFrame2Control

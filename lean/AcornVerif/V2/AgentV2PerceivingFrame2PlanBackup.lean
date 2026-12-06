@@ -19,6 +19,64 @@ open AcornVerif.V2.AgentV2PerceivingFrame2PlanAux
 open AcornVerif.V2.AgentV2PerceivingFrame2PlanOps
 open AcornVerif.V2.AgentV2PerceivingFrame2PlanStep
 
+private theorem q_abs_le_of_sub_add {x y e B B' : ℚ}
+    (hE : |x - y| ≤ e) (hB : |y| ≤ B) (hLe : B + e ≤ B') : |x| ≤ B' :=
+  le_trans (plan_q_abs_le_of_sub hE hB) hLe
+
+private theorem q_abs_add_le_const {x y A B C : ℚ}
+    (hx : |x| ≤ A) (hy : |y| ≤ B) (hC : A + B ≤ C) : |x + y| ≤ C :=
+  le_trans (abs_add_le x y) (le_trans (add_le_add hx hy) hC)
+
+private theorem q_abs_sub_le_const {x y A B C : ℚ}
+    (hx : |x| ≤ A) (hy : |y| ≤ B) (hC : A + B ≤ C) : |x - y| ≤ C :=
+  le_trans (abs_sub x y) (le_trans (add_le_add hx hy) hC)
+
+private theorem q_abs_tri2 {a b c e1 e2 e : ℚ}
+    (h1 : |a - b| ≤ e1) (h2 : |b - c| ≤ e2) (he : e1 + e2 ≤ e) : |a - c| ≤ e := by
+  have hId : a - c = (a - b) + (b - c) := by ring
+  rw [hId]; exact q_abs_add_le_const h1 h2 he
+
+private theorem q_abs_tri_mul {a b c d M e1 e2 e : ℚ}
+    (h1 : |a - b * c| ≤ e1) (h2 : |b - d| ≤ e2) (hc : |c| ≤ M)
+    (he2 : 0 ≤ e2) (he : e1 + e2 * M ≤ e) : |a - d * c| ≤ e := by
+  have hId : a - d * c = (a - b * c) + (b - d) * c := by ring
+  rw [hId]
+  have hP : |(b - d) * c| ≤ e2 * M := by
+    rw [abs_mul]; exact mul_le_mul h2 hc (abs_nonneg _) he2
+  exact q_abs_add_le_const h1 hP he
+
+private theorem q_abs_tri_add {a b c b' c' e1 e2 e3 e : ℚ}
+    (h1 : |a - (b + c)| ≤ e1) (h2 : |b - b'| ≤ e2) (h3 : |c - c'| ≤ e3)
+    (he : e1 + (e2 + e3) ≤ e) : |a - (b' + c')| ≤ e := by
+  have hId : a - (b' + c') = (a - (b + c)) + ((b - b') + (c - c')) := by ring
+  rw [hId]
+  exact q_abs_add_le_const h1 (q_abs_add_le_const h2 h3 le_rfl) he
+
+private theorem abs_sub_add_scaled1_le {a b d d' e1 e2 e : ℚ}
+    (h1 : |a - (b + (1 / 100) * d)| ≤ e1)
+    (h2 : |d - d'| ≤ e2) (he : e1 + (1 / 100) * e2 ≤ e) :
+    |a - (b + (1 / 100) * d')| ≤ e := by
+  have hId : a - (b + (1 / 100) * d') =
+      (a - (b + (1 / 100) * d)) + (1 / 100) * (d - d') := by ring
+  rw [hId]
+  have hP : |(1 / 100) * (d - d')| ≤ (1 / 100) * e2 := by
+    rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)]
+    exact mul_le_mul_of_nonneg_left h2 (by norm_num)
+  exact q_abs_add_le_const h1 hP he
+
+private theorem abs_sub_add_scaled_le {a b d d' c e1 e2 M e : ℚ}
+    (h1 : |a - (b + (1 / 100) * d * c)| ≤ e1)
+    (h2 : |d - d'| ≤ e2) (hc : |c| ≤ M) (he2 : 0 ≤ e2)
+    (he : e1 + (1 / 100) * e2 * M ≤ e) :
+    |a - (b + (1 / 100) * d' * c)| ≤ e := by
+  have hId : a - (b + (1 / 100) * d' * c) =
+      (a - (b + (1 / 100) * d * c)) + (1 / 100) * (d - d') * c := by ring
+  rw [hId]
+  have hP : |(1 / 100) * (d - d') * c| ≤ (1 / 100) * e2 * M := by
+    rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100), mul_assoc, mul_assoc]
+    exact mul_le_mul_of_nonneg_left (mul_le_mul h2 hc (abs_nonneg _) he2) (by norm_num)
+  exact q_abs_add_le_const h1 hP he
+
 private theorem list_sum16_abs_le (f : Fin 16 → ℚ) (M : ℚ) (h : ∀ i : Fin 16, |f i| ≤ M) :
     |((List.finRange 16).map f).sum| ≤ 16 * M := by
   have hL : ∀ xs : List (Fin 16), |(xs.map f).sum| ≤ (xs.length : ℚ) * M := by
@@ -26,8 +84,9 @@ private theorem list_sum16_abs_le (f : Fin 16 → ℚ) (M : ℚ) (h : ∀ i : Fi
     | nil => simp
     | cons i rest ih =>
       simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.cast_add, Nat.cast_one]
-      have hTri := abs_add_le (f i) (rest.map f).sum
-      linarith only [hTri, h i, ih]
+      have h1 := le_trans (abs_add_le (f i) (rest.map f).sum) (add_le_add (h i) ih)
+      have hEq : M + (rest.length : ℚ) * M = ((rest.length : ℚ) + 1) * M := by ring
+      exact hEq ▸ h1
   have h16 := hL (List.finRange 16); rw [List.length_finRange] at h16; exact_mod_cast h16
 
 def HeadZeroWeights (h : LinearHead 16) : Prop :=
@@ -70,8 +129,8 @@ theorem updateStateTraceEntry_bias_bounds (tc rho : UnitProb) (prev : ModelTrace
   intro nxt
   have hTC := AcornVerif.V2.AgentV2Frame2Float.unitProb_bounds tc
   have hRho := AcornVerif.V2.AgentV2Frame2Float.unitProb_bounds rho
-  have hPB : |numerical32 prev.value| ≤ 10 := abs_le.mpr ⟨by linarith only [hPLo],
-    by linarith only [hPHi, hPLe]⟩
+  have hPB : |numerical32 prev.value| ≤ 10 :=
+    abs_le.mpr ⟨le_trans (by norm_num) hPLo, le_trans hPHi hPLe⟩
   dsimp only [nxt]; unfold updateStateTraceEntry
   split
   · have hGNN : (0 : ℚ) ≤ 127 / 128 := by norm_num
@@ -86,35 +145,25 @@ theorem updateStateTraceEntry_bias_bounds (tc rho : UnitProb) (prev : ModelTrace
     have hWF := Conversion.widen_finite _ oneLatent.legal.1
     have hWFN : numerical64 (Conversion.widen oneLatent.value) = 1 :=
       (numerical_widen_exact _ oneLatent.legal.1).trans binary32_one_numerical
+    have hGTcNN : 0 ≤ (127 / 128 : ℚ) * numerical32 tc.value := mul_nonneg hGNN hTC.1
+    have hGTcLe1 : (127 / 128 : ℚ) * numerical32 tc.value ≤ 1 :=
+      le_trans (mul_le_mul_of_nonneg_left hTC.2 hGNN) (by norm_num)
     have hDecB : |numerical64 (Conversion.widen defaultPlannerGamma.value) *
         numerical64 (Conversion.widen tc.value)| ≤ 1 := by
-      rw [hWGN, hWTCN, abs_mul, abs_of_nonneg hGNN, abs_of_nonneg hTC.1]; linarith only [hTC.2]
+      rw [hWGN, hWTCN, abs_of_nonneg hGTcNN]; exact hGTcLe1
     have hDec := binary64_mul_finite_error _ _ hWG hWTC (le_trans hDecB (by norm_num))
     set dec := (Conversion.widen defaultPlannerGamma.value).mul (Conversion.widen tc.value)
     have hDecE : |numerical64 dec - (127 / 128) * numerical32 tc.value| ≤ 1 / 100000000 := by
       have h1 := hDec.2; rw [hWGN, hWTCN] at h1; exact le_trans h1 (by norm_num)
-    have hDecAbs : |numerical64 dec| ≤ 2 :=
-      le_trans (plan_q_abs_le_of_sub hDec.2 hDecB) (by norm_num)
+    have hDecAbs : |numerical64 dec| ≤ 2 := q_abs_le_of_sub_add hDec.2 hDecB (by norm_num)
     have hDPB : |numerical64 dec * numerical64 (Conversion.widen prev.value)| ≤ 20 := by
       rw [hWPN, abs_mul]
       exact le_trans (mul_le_mul hDecAbs hPB (abs_nonneg _) (by norm_num)) (by norm_num)
     have hDP := binary64_mul_finite_error dec _ hDec.1 hWP (le_trans hDPB (by norm_num))
     set dp := dec.mul (Conversion.widen prev.value)
     have hDPE : |numerical64 dp - (127 / 128) * numerical32 tc.value *
-        numerical32 prev.value| ≤ 1 / 1000000 := by
-      have hId : numerical64 dp - (127 / 128) * numerical32 tc.value * numerical32 prev.value =
-          (numerical64 dp - numerical64 dec * numerical64 (Conversion.widen prev.value)) +
-          (numerical64 dec - (127 / 128) * numerical32 tc.value) * numerical32 prev.value := by
-        rw [hWPN]; ring
-      rw [hId]
-      have hT := abs_add_le
-        (numerical64 dp - numerical64 dec * numerical64 (Conversion.widen prev.value))
-        ((numerical64 dec - (127 / 128) * numerical32 tc.value) * numerical32 prev.value)
-      have hP : |(numerical64 dec - (127 / 128) * numerical32 tc.value) *
-          numerical32 prev.value| ≤ 10 / 100000000 := by
-        rw [abs_mul]; exact le_trans (mul_le_mul hDecE hPB (abs_nonneg _) (by norm_num))
-          (by norm_num)
-      linarith only [hT, hDP.2, hP]
+        numerical32 prev.value| ≤ 1 / 1000000 :=
+      q_abs_tri_mul (hWPN ▸ hDP.2) hDecE hPB (by norm_num) (by norm_num)
     have hCB : |numerical64 (Conversion.widen rho.value) *
         numerical64 (Conversion.widen oneLatent.value)| ≤ 1 := by
       rw [hWRN, hWFN, mul_one, abs_of_nonneg hRho.1]; exact hRho.2
@@ -123,70 +172,47 @@ theorem updateStateTraceEntry_bias_bounds (tc rho : UnitProb) (prev : ModelTrace
     have hCurE : |numerical64 cur - numerical32 rho.value| ≤ 1 / 100000000 := by
       have h1 := hCur.2; rw [hWRN, hWFN, mul_one] at h1; exact le_trans h1 (by norm_num)
     have hExDP : |(127 / 128) * numerical32 tc.value * numerical32 prev.value| ≤ 10 := by
-      rw [abs_mul, abs_mul, abs_of_nonneg hGNN, abs_of_nonneg hTC.1]
-      have h1 : (127 / 128 : ℚ) * numerical32 tc.value ≤ 1 := by linarith only [hTC.2]
-      have h2 := mul_le_mul h1 hPB (abs_nonneg _) zero_le_one
-      linarith only [h2]
-    have hDPAbs : |numerical64 dp| ≤ 11 :=
-      le_trans (plan_q_abs_le_of_sub hDPE hExDP) (by norm_num)
-    have hCurAbs : |numerical64 cur| ≤ 2 :=
-      le_trans (plan_q_abs_le_of_sub hCur.2 hCB) (by norm_num)
+      rw [abs_mul, abs_of_nonneg hGTcNN]
+      simpa only [one_mul] using mul_le_mul hGTcLe1 hPB (abs_nonneg _) zero_le_one
+    have hDPAbs : |numerical64 dp| ≤ 11 := q_abs_le_of_sub_add hDPE hExDP (by norm_num)
+    have hCurAbs : |numerical64 cur| ≤ 2 := q_abs_le_of_sub_add hCur.2 hCB (by norm_num)
     have hSumB : |numerical64 dp + numerical64 cur| ≤ 13 :=
-      le_trans (abs_add_le _ _) (by linarith only [hDPAbs, hCurAbs])
+      q_abs_add_le_const hDPAbs hCurAbs (by norm_num)
     have hAdd := binary64_add_finite_error dp cur hDP.1 hCur.1 (le_trans hSumB (by norm_num))
     set tot := dp.add cur
     have hTotE : |numerical64 tot - ((127 / 128) * numerical32 tc.value *
-        numerical32 prev.value + numerical32 rho.value)| ≤ 2 / 1000000 := by
-      have hId : numerical64 tot - ((127 / 128) * numerical32 tc.value * numerical32 prev.value +
-          numerical32 rho.value) =
-          (numerical64 tot - (numerical64 dp + numerical64 cur)) +
-          ((numerical64 dp - (127 / 128) * numerical32 tc.value * numerical32 prev.value) +
-            (numerical64 cur - numerical32 rho.value)) := by ring
-      rw [hId]
-      have hT1 := abs_add_le (numerical64 tot - (numerical64 dp + numerical64 cur))
-        ((numerical64 dp - (127 / 128) * numerical32 tc.value * numerical32 prev.value) +
-          (numerical64 cur - numerical32 rho.value))
-      have hT2 := abs_add_le
-        (numerical64 dp - (127 / 128) * numerical32 tc.value * numerical32 prev.value)
-        (numerical64 cur - numerical32 rho.value)
-      linarith only [hT1, hT2, hAdd.2, hDPE, hCurE]
-    have hTotAbs : |numerical64 tot| ≤ 14 :=
-      le_trans (plan_q_abs_le_of_sub hAdd.2 hSumB) (by norm_num)
+        numerical32 prev.value + numerical32 rho.value)| ≤ 2 / 1000000 :=
+      q_abs_tri_add hAdd.2 hDPE hCurE (by norm_num)
+    have hTotAbs : |numerical64 tot| ≤ 14 := q_abs_le_of_sub_add hAdd.2 hSumB (by norm_num)
     have hNar := b64_narrow_err_64 tot hAdd.1 (le_trans hTotAbs (by norm_num))
     have hNarAbs : |numerical32 (Conversion.narrow tot)| ≤ 15 :=
-      le_trans (plan_q_abs_le_of_sub hNar.2 hTotAbs) (by norm_num)
+      q_abs_le_of_sub_add hNar.2 hTotAbs (by norm_num)
     rw [project_eq_of_abs_le_range traceRange 64
       (by rw [traceRange_bounds.1]) (by rw [traceRange_bounds.2]) _ hNar.1
       (le_trans hNarAbs (by norm_num))]
     have hApprox : |numerical32 (Conversion.narrow tot) -
         ((127 / 128) * numerical32 tc.value * numerical32 prev.value +
-          numerical32 rho.value)| ≤ 1 / 50000 := by
-      have hId : numerical32 (Conversion.narrow tot) -
-          ((127 / 128) * numerical32 tc.value * numerical32 prev.value +
-            numerical32 rho.value) =
-          (numerical32 (Conversion.narrow tot) - numerical64 tot) +
-          (numerical64 tot - ((127 / 128) * numerical32 tc.value * numerical32 prev.value +
-            numerical32 rho.value)) := by ring
-      rw [hId]
-      have hTri := abs_add_le (numerical32 (Conversion.narrow tot) - numerical64 tot)
-        (numerical64 tot - ((127 / 128) * numerical32 tc.value * numerical32 prev.value +
-          numerical32 rho.value))
-      linarith only [hTri, hNar.2, hTotE]
-    have hGTcNN : 0 ≤ (127 / 128 : ℚ) * numerical32 tc.value := mul_nonneg hGNN hTC.1
-    have hGTcLe : (127 / 128 : ℚ) * numerical32 tc.value ≤ 4 / 5 := by linarith only [hTCLe]
+          numerical32 rho.value)| ≤ 1 / 50000 :=
+      q_abs_tri2 hNar.2 hTotE (by norm_num)
+    have hGTcLe : (127 / 128 : ℚ) * numerical32 tc.value ≤ 4 / 5 :=
+      le_trans (mul_le_mul_of_nonneg_left hTCLe hGNN) (by norm_num)
     have hProdLo : -(4 / 5) * (1 / 1000) ≤
         (127 / 128) * numerical32 tc.value * numerical32 prev.value := by
       have h1 := mul_le_mul_of_nonneg_left hPLo hGTcNN
-      nlinarith only [h1, hGTcLe]
-    have hProdHi : (127 / 128) * numerical32 tc.value * numerical32 prev.value ≤ (4 / 5) * P := by
-      have h1 := mul_le_mul_of_nonneg_left hPHi hGTcNN
-      have h2 := mul_le_mul_of_nonneg_right hGTcLe hPNN
-      linarith only [h1, h2]
+      have h2 : -(4 / 5 : ℚ) * (1 / 1000) ≤ (127 / 128) * numerical32 tc.value * -(1 / 1000) := by
+        have h3 := mul_le_mul_of_nonneg_right hGTcLe (by norm_num : (0 : ℚ) ≤ 1 / 1000)
+        rw [mul_neg, neg_mul]; exact neg_le_neg h3
+      exact le_trans h2 h1
+    have hProdHi : (127 / 128) * numerical32 tc.value * numerical32 prev.value ≤ (4 / 5) * P :=
+      le_trans (mul_le_mul_of_nonneg_left hPHi hGTcNN) (mul_le_mul_of_nonneg_right hGTcLe hPNN)
     have hA := abs_le.mp hApprox
-    exact ⟨by linarith only [hA.1, hProdLo, hRho.1], by linarith only [hA.2, hProdHi, hRho.2]⟩
+    exact ⟨le_trans (by norm_num) (le_trans (add_le_add le_rfl (add_le_add hProdLo hRho.1))
+        (le_sub_iff_add_le.mp hA.1)),
+      le_trans (sub_le_iff_le_add'.mp hA.2) (add_le_add (add_le_add hProdHi hRho.2) le_rfl)⟩
   · change -(1 / 1000) ≤ numerical32 Binary32.zero ∧ numerical32 Binary32.zero ≤ _
     rw [binary32_zero_numerical]
-    exact ⟨by norm_num, by linarith only [hPNN]⟩
+    exact ⟨by norm_num, add_nonneg (add_nonneg (mul_nonneg (by norm_num) hPNN) zero_le_one)
+      (by norm_num)⟩
 
 theorem linearHead_update_bounds (head : LinearHead 16) (z : LatentVec 16)
     (target : ValueScalar) (HW HB T : ℚ)
@@ -212,9 +238,8 @@ theorem linearHead_update_bounds (head : LinearHead 16) (z : LatentVec 16)
     (HeadZeroWeights head → numerical32 pred.value = numerical32 head.bias.value) := by
   intro pred upd
   have hHWNN : 0 ≤ HW := le_trans (abs_nonneg _) (hW ⟨0, by decide⟩)
-  have hHBNN : 0 ≤ HB := le_trans (abs_nonneg _) hB
   have hPredApprox := linearHead_eval16_approx head z HW HB hHWNN
-    (by linarith only [hHWLe]) (by linarith only [hHBLe]) hW hB
+    (le_trans hHWLe (by norm_num)) (le_trans hHBLe (by norm_num)) hW hB
   have hPredSum := list_sum16_abs_le
     (fun i : Fin 16 => numerical32 (head.weights.get i).value * numerical32 (z.get i).value) HW
     (fun i => by
@@ -222,71 +247,36 @@ theorem linearHead_update_bounds (head : LinearHead 16) (z : LatentVec 16)
       simpa only [mul_one] using mul_le_mul (hW i) (latentScalar_abs_le (z.get i))
         (abs_nonneg _) hHWNN)
   have hPredAbs : |numerical32 pred.value| ≤ 16 * HW + HB + 1 / 50000 :=
-    plan_q_abs_le_of_sub hPredApprox (le_trans (abs_add_le _ _) (by linarith only [hPredSum, hB]))
+    plan_q_abs_le_of_sub hPredApprox (q_abs_add_le_const hPredSum hB le_rfl)
   have hDiffB : |numerical32 target.value - numerical32 pred.value| ≤
       T + 16 * HW + HB + 1 / 50000 :=
-    le_trans (abs_sub _ _) (by linarith only [hT, hPredAbs])
+    q_abs_sub_le_const hT hPredAbs (by rw [← add_assoc, ← add_assoc])
   have hErr := b64_sub32_approx target.value pred.value target.legal.1 pred.legal.1
-    (by linarith only [hDiffB, hTot])
+    (le_trans hDiffB (le_trans (add_le_add hTot le_rfl) (by norm_num)))
   set err64 := (Conversion.widen target.value).sub (Conversion.widen pred.value)
-  have hErr40 : |numerical64 err64| ≤ 40 := by
-    have h1 := plan_q_abs_le_of_sub hErr.2 hDiffB; linarith only [h1, hTot]
+  have hErr40 : |numerical64 err64| ≤ 40 :=
+    q_abs_le_of_sub_add hErr.2 hDiffB
+      (le_trans (add_le_add (add_le_add hTot le_rfl) le_rfl) (by norm_num))
   refine ⟨?_, ?_, ?_, hPredApprox, fun hZW => linearHead_eval16_zeroWeights head z hZW⟩
   · change |numerical32 (head.update defaultPlannerStepSize z target).bias.value - _| ≤ _
     rw [LinearHead.update_bias_eq]
-    have hU := updateBias64_approx err64 head.bias hErr.1 hErr40 (le_trans hB hHBLe)
-    have hId : numerical32 (updateBias64 defaultPlannerStepSize err64 head.bias).value -
-        (numerical32 head.bias.value +
-          (1 / 100) * (numerical32 target.value - numerical32 pred.value)) =
-        (numerical32 (updateBias64 defaultPlannerStepSize err64 head.bias).value -
-          (numerical32 head.bias.value + (1 / 100) * numerical64 err64)) +
-        (1 / 100) * (numerical64 err64 - (numerical32 target.value - numerical32 pred.value)) := by
-      ring
-    rw [hId]
-    have hTri := abs_add_le
-      (numerical32 (updateBias64 defaultPlannerStepSize err64 head.bias).value -
-        (numerical32 head.bias.value + (1 / 100) * numerical64 err64))
-      ((1 / 100) * (numerical64 err64 - (numerical32 target.value - numerical32 pred.value)))
-    rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)] at hTri
-    linarith only [hTri, hU, hErr.2]
+    exact abs_sub_add_scaled1_le
+      (updateBias64_approx err64 head.bias hErr.1 hErr40 (le_trans hB hHBLe))
+      hErr.2 (by norm_num)
   · intro i
     change |numerical32
       ((head.update defaultPlannerStepSize z target).weights.get i).value - _| ≤ _
     rw [LinearHead.update_weights_eq]
-    have hU := updateWeight64_approx err64 (head.weights.get i) (z.get i).value
-      hErr.1 hErr40 (le_trans (hW i) (by linarith only [hHWLe])) (z.get i).legal.1
-      (le_trans (latentScalar_abs_le (z.get i)) (by norm_num))
-    have hId : numerical32 (updateWeight64 defaultPlannerStepSize err64
-          (head.weights.get i) (z.get i).value).value -
-        (numerical32 (head.weights.get i).value +
-          (1 / 100) * (numerical32 target.value - numerical32 pred.value) *
-            numerical32 (z.get i).value) =
-        (numerical32 (updateWeight64 defaultPlannerStepSize err64
-          (head.weights.get i) (z.get i).value).value -
-          (numerical32 (head.weights.get i).value +
-            (1 / 100) * numerical64 err64 * numerical32 (z.get i).value)) +
-        (1 / 100) * (numerical64 err64 - (numerical32 target.value - numerical32 pred.value)) *
-          numerical32 (z.get i).value := by ring
-    rw [hId]
-    have hTri := abs_add_le
-      (numerical32 (updateWeight64 defaultPlannerStepSize err64
-        (head.weights.get i) (z.get i).value).value -
-        (numerical32 (head.weights.get i).value +
-          (1 / 100) * numerical64 err64 * numerical32 (z.get i).value))
-      ((1 / 100) * (numerical64 err64 - (numerical32 target.value - numerical32 pred.value)) *
-        numerical32 (z.get i).value)
-    have hP : |(1 / 100) * (numerical64 err64 -
-        (numerical32 target.value - numerical32 pred.value)) *
-        numerical32 (z.get i).value| ≤ 1 / 10000000 := by
-      rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)]
-      have h1 := mul_le_mul hErr.2 (latentScalar_abs_le (z.get i)) (abs_nonneg _) (by norm_num)
-      linarith only [h1]
-    linarith only [hTri, hU, hP]
+    exact abs_sub_add_scaled_le
+      (updateWeight64_approx err64 (head.weights.get i) (z.get i).value
+        hErr.1 hErr40 (le_trans (hW i) (le_trans hHWLe (by norm_num))) (z.get i).legal.1
+        (le_trans (latentScalar_abs_le (z.get i)) (by norm_num)))
+      hErr.2 (latentScalar_abs_le (z.get i)) (by norm_num) (by norm_num)
   · intro hZ i
     change numerical32 ((head.update defaultPlannerStepSize z target).weights.get i).value = _
     rw [LinearHead.update_weights_eq]
     exact updateWeight64_zero_dir err64 (head.weights.get i) (z.get i).value
-      hErr.1 (by linarith only [hErr40]) (z.get i).legal.1 (hZ i)
+      hErr.1 (le_trans hErr40 (by norm_num)) (z.get i).legal.1 (hZ i)
 
 theorem updateRealActionValues_bounds (tc : UnitProb)
     (heads : Vector (LinearHead 16) 2) (traces : Vector (LinearTrace 16) 2)
@@ -336,12 +326,12 @@ theorem updateRealActionValues_bounds (tc : UnitProb)
       numerical32 predAct.value = numerical32 (heads.get act).bias.value) := by
   intro res predAct
   have hHWNN : 0 ≤ HW := le_trans (abs_nonneg _) (hW act ⟨0, by decide⟩)
-  have hHBNN : 0 ≤ HB := le_trans (abs_nonneg _) (hB act)
-  have hTWNN : 0 ≤ TrW := le_trans (abs_nonneg _) (hTW act ⟨0, by decide⟩)
-  have hTBNN : 0 ≤ TrB := le_trans (abs_nonneg _) (hTB act)
   have hTC := AcornVerif.V2.AgentV2Frame2Float.unitProb_bounds tc
+  have hGTcLe1 : (127 / 128 : ℚ) * numerical32 tc.value ≤ 1 :=
+    le_trans (mul_le_mul_of_nonneg_left hTC.2 (by norm_num)) (by norm_num)
+  have hGTcNN : 0 ≤ (127 / 128 : ℚ) * numerical32 tc.value := mul_nonneg (by norm_num) hTC.1
   have hPredApprox := linearHead_eval16_approx (heads.get act) prevLat HW HB hHWNN
-    (by linarith only [hHWLe]) (by linarith only [hHBLe]) (hW act) (hB act)
+    (le_trans hHWLe (by norm_num)) (le_trans hHBLe (by norm_num)) (hW act) (hB act)
   have hPredSum := list_sum16_abs_le
     (fun i : Fin 16 => numerical32 ((heads.get act).weights.get i).value *
       numerical32 (prevLat.get i).value) HW
@@ -350,16 +340,16 @@ theorem updateRealActionValues_bounds (tc : UnitProb)
       simpa only [mul_one] using mul_le_mul (hW act i) (latentScalar_abs_le (prevLat.get i))
         (abs_nonneg _) hHWNN)
   have hPredAbs : |numerical32 predAct.value| ≤ 16 * HW + HB + 1 / 50000 :=
-    plan_q_abs_le_of_sub hPredApprox
-      (le_trans (abs_add_le _ _) (by linarith only [hPredSum, hB act]))
+    plan_q_abs_le_of_sub hPredApprox (q_abs_add_le_const hPredSum (hB act) le_rfl)
   have hDiffB : |numerical32 target.value - numerical32 predAct.value| ≤
       T + 16 * HW + HB + 1 / 50000 :=
-    le_trans (abs_sub _ _) (by linarith only [hT, hPredAbs])
+    q_abs_sub_le_const hT hPredAbs (by rw [← add_assoc, ← add_assoc])
   have hErr := b64_sub32_approx target.value predAct.value target.legal.1 predAct.legal.1
-    (by linarith only [hDiffB, hTot])
+    (le_trans hDiffB (le_trans (add_le_add hTot le_rfl) (by norm_num)))
   set err64 := (Conversion.widen target.value).sub (Conversion.widen predAct.value)
-  have hErr40 : |numerical64 err64| ≤ 40 := by
-    have h1 := plan_q_abs_le_of_sub hErr.2 hDiffB; linarith only [h1, hTot]
+  have hErr40 : |numerical64 err64| ≤ 40 :=
+    q_abs_le_of_sub_add hErr.2 hDiffB
+      (le_trans (add_le_add (add_le_add hTot le_rfl) le_rfl) (by norm_num))
   have hPair : ∀ a : Fin 2,
       res.1.get a = (updateRealActionSliceCosted defaultPlannerGamma defaultPlannerStepSize tc
         (heads.get a) (traces.get a) prevLat (a.val == act.val) err64).val.1 ∧
@@ -408,44 +398,34 @@ theorem updateRealActionValues_bounds (tc : UnitProb)
           if a = act then 1 else 0)| ≤ 1 / 50000 := fun a => by
     rw [hTrB a, hBeq a]
     have hA := updateActionTraceEntry_approx tc (traces.get a).bias oneLatent (decide (a = act))
-      (le_trans (hTB a) (by linarith only [hTBLe]))
+      (le_trans (hTB a) (le_trans hTBLe (by norm_num)))
     have hOne : numerical32 oneLatent.value = 1 := binary32_one_numerical
     rw [hOne] at hA
     by_cases h : a = act <;> simpa [h] using hA
   have hTrBAbs : ∀ a : Fin 2, |numerical32 (res.2.get a).bias.value| ≤ 5 := fun a => by
-    have hA := hTrBApprox a
     have hProd : |(127 / 128) * numerical32 tc.value * numerical32 (traces.get a).bias.value| ≤
         TrB := by
-      rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 127 / 128),
-        abs_of_nonneg hTC.1]
-      have h1 : (127 / 128 : ℚ) * numerical32 tc.value ≤ 1 := by linarith only [hTC.2]
-      simpa only [one_mul] using mul_le_mul h1 (hTB a) (abs_nonneg _) zero_le_one
+      rw [abs_mul, abs_of_nonneg hGTcNN]
+      simpa only [one_mul] using mul_le_mul hGTcLe1 (hTB a) (abs_nonneg _) zero_le_one
     have hIf : |(if a = act then (1 : ℚ) else 0)| ≤ 1 := by split <;> norm_num
-    have hEx : |(127 / 128) * numerical32 tc.value * numerical32 (traces.get a).bias.value +
-        if a = act then 1 else 0| ≤ TrB + 1 :=
-      le_trans (abs_add_le _ _) (by linarith only [hProd, hIf])
-    have h1 := plan_q_abs_le_of_sub hA hEx; linarith only [h1, hTBLe]
+    exact q_abs_le_of_sub_add (hTrBApprox a) (q_abs_add_le_const hProd hIf le_rfl)
+      (le_trans (add_le_add (add_le_add hTBLe le_rfl) le_rfl) (by norm_num))
   have hTrWAbs : ∀ (a : Fin 2) (i : Fin 16), |numerical32 ((res.2.get a).weights.get i).value| ≤
       5 := fun a i => by
     rw [hTrW a i]
     have hA := updateActionTraceEntry_approx tc ((traces.get a).weights.get i) (prevLat.get i)
-      (a.val == act.val) (le_trans (hTW a i) (by linarith only [hTWLe]))
+      (a.val == act.val) (le_trans (hTW a i) (le_trans hTWLe (by norm_num)))
     have hProd : |(127 / 128) * numerical32 tc.value *
         numerical32 ((traces.get a).weights.get i).value| ≤ TrW := by
-      rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 127 / 128),
-        abs_of_nonneg hTC.1]
-      have h1 : (127 / 128 : ℚ) * numerical32 tc.value ≤ 1 := by linarith only [hTC.2]
-      simpa only [one_mul] using mul_le_mul h1 (hTW a i) (abs_nonneg _) zero_le_one
+      rw [abs_mul, abs_of_nonneg hGTcNN]
+      simpa only [one_mul] using mul_le_mul hGTcLe1 (hTW a i) (abs_nonneg _) zero_le_one
     have hIf : |(if (a.val == act.val) = true then numerical32 (prevLat.get i).value else 0)| ≤
         1 := by
       split
       · exact latentScalar_abs_le (prevLat.get i)
-      · rw [abs_zero]; norm_num
-    have hEx : |(127 / 128) * numerical32 tc.value *
-        numerical32 ((traces.get a).weights.get i).value +
-        if (a.val == act.val) = true then numerical32 (prevLat.get i).value else 0| ≤ TrW + 1 :=
-      le_trans (abs_add_le _ _) (by linarith only [hProd, hIf])
-    have h1 := plan_q_abs_le_of_sub hA hEx; linarith only [h1, hTWLe]
+      · rw [abs_zero]; exact zero_le_one
+    exact q_abs_le_of_sub_add hA (q_abs_add_le_const hProd hIf le_rfl)
+      (le_trans (add_le_add (add_le_add hTWLe le_rfl) le_rfl) (by norm_num))
   refine ⟨hTrBApprox, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hPredApprox,
     fun hZW => linearHead_eval16_zeroWeights (heads.get act) prevLat hZW⟩
   · intro a h0 hNe
@@ -467,69 +447,21 @@ theorem updateRealActionValues_bounds (tc : UnitProb)
     exact updateActionTraceEntry_from_zero_taken defaultPlannerGamma tc _ (prevLat.get i) h0
   · intro a
     rw [hHB' a]
-    have hU := safeUpdateWeight64_approx err64 (heads.get a).bias (res.2.get a).bias
-      hErr.1 hErr40 (le_trans (hB a) hHBLe) (hTrBAbs a)
-    have hId : numerical32 (safeUpdateWeight64 defaultPlannerStepSize err64 (heads.get a).bias
-          (res.2.get a).bias).value -
-        (numerical32 (heads.get a).bias.value +
-          (1 / 100) * (numerical32 target.value - numerical32 predAct.value) *
-            numerical32 (res.2.get a).bias.value) =
-        (numerical32 (safeUpdateWeight64 defaultPlannerStepSize err64 (heads.get a).bias
-          (res.2.get a).bias).value -
-          (numerical32 (heads.get a).bias.value +
-            (1 / 100) * numerical64 err64 * numerical32 (res.2.get a).bias.value)) +
-        (1 / 100) * (numerical64 err64 - (numerical32 target.value - numerical32 predAct.value)) *
-          numerical32 (res.2.get a).bias.value := by ring
-    rw [hId]
-    have hTri := abs_add_le
-      (numerical32 (safeUpdateWeight64 defaultPlannerStepSize err64 (heads.get a).bias
-        (res.2.get a).bias).value -
-        (numerical32 (heads.get a).bias.value +
-          (1 / 100) * numerical64 err64 * numerical32 (res.2.get a).bias.value))
-      ((1 / 100) * (numerical64 err64 - (numerical32 target.value - numerical32 predAct.value)) *
-        numerical32 (res.2.get a).bias.value)
-    have hP : |(1 / 100) * (numerical64 err64 -
-        (numerical32 target.value - numerical32 predAct.value)) *
-        numerical32 (res.2.get a).bias.value| ≤ 1 / 1000000 := by
-      rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)]
-      have h1 := mul_le_mul hErr.2 (hTrBAbs a) (abs_nonneg _) (by norm_num)
-      linarith only [h1]
-    linarith only [hTri, hU, hP]
+    exact abs_sub_add_scaled_le
+      (safeUpdateWeight64_approx err64 (heads.get a).bias (res.2.get a).bias
+        hErr.1 hErr40 (le_trans (hB a) hHBLe) (hTrBAbs a))
+      hErr.2 (hTrBAbs a) (by norm_num) (by norm_num)
   · intro a i
     rw [hHW' a i]
-    have hU := safeUpdateWeight64_approx err64 ((heads.get a).weights.get i)
-      ((res.2.get a).weights.get i) hErr.1 hErr40 (le_trans (hW a i) (by linarith only [hHWLe]))
-      (hTrWAbs a i)
-    have hId : numerical32 (safeUpdateWeight64 defaultPlannerStepSize err64
-          ((heads.get a).weights.get i) ((res.2.get a).weights.get i)).value -
-        (numerical32 ((heads.get a).weights.get i).value +
-          (1 / 100) * (numerical32 target.value - numerical32 predAct.value) *
-            numerical32 ((res.2.get a).weights.get i).value) =
-        (numerical32 (safeUpdateWeight64 defaultPlannerStepSize err64
-          ((heads.get a).weights.get i) ((res.2.get a).weights.get i)).value -
-          (numerical32 ((heads.get a).weights.get i).value +
-            (1 / 100) * numerical64 err64 * numerical32 ((res.2.get a).weights.get i).value)) +
-        (1 / 100) * (numerical64 err64 - (numerical32 target.value - numerical32 predAct.value)) *
-          numerical32 ((res.2.get a).weights.get i).value := by ring
-    rw [hId]
-    have hTri := abs_add_le
-      (numerical32 (safeUpdateWeight64 defaultPlannerStepSize err64
-        ((heads.get a).weights.get i) ((res.2.get a).weights.get i)).value -
-        (numerical32 ((heads.get a).weights.get i).value +
-          (1 / 100) * numerical64 err64 * numerical32 ((res.2.get a).weights.get i).value))
-      ((1 / 100) * (numerical64 err64 - (numerical32 target.value - numerical32 predAct.value)) *
-        numerical32 ((res.2.get a).weights.get i).value)
-    have hP : |(1 / 100) * (numerical64 err64 -
-        (numerical32 target.value - numerical32 predAct.value)) *
-        numerical32 ((res.2.get a).weights.get i).value| ≤ 1 / 1000000 := by
-      rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)]
-      have h1 := mul_le_mul hErr.2 (hTrWAbs a i) (abs_nonneg _) (by norm_num)
-      linarith only [h1]
-    linarith only [hTri, hU, hP]
+    exact abs_sub_add_scaled_le
+      (safeUpdateWeight64_approx err64 ((heads.get a).weights.get i)
+        ((res.2.get a).weights.get i) hErr.1 hErr40
+        (le_trans (hW a i) (le_trans hHWLe (by norm_num))) (hTrWAbs a i))
+      hErr.2 (hTrWAbs a i) (by norm_num) (by norm_num)
   · intro a i hZ
     rw [hHW' a i]
     exact safeUpdateWeight64_zero_dir err64 ((heads.get a).weights.get i)
-      ((res.2.get a).weights.get i) hErr.1 (by linarith only [hErr40]) hZ
+      ((res.2.get a).weights.get i) hErr.1 (le_trans hErr40 (by norm_num)) hZ
 
 theorem updateRealStateValue_bounds (tc rho : UnitProb) (head : LinearHead 16)
     (trace : LinearTrace 16) (prevLat : LatentVec 16) (target : ValueScalar)
@@ -569,9 +501,8 @@ theorem updateRealStateValue_bounds (tc rho : UnitProb) (head : LinearHead 16)
     (HeadZeroWeights head → numerical32 pred.value = numerical32 head.bias.value) := by
   intro res pred
   have hVWNN : 0 ≤ VW := le_trans (abs_nonneg _) (hW ⟨0, by decide⟩)
-  have hVBNN : 0 ≤ VB := le_trans (abs_nonneg _) hB
   have hPredApprox := linearHead_eval16_approx head prevLat VW VB hVWNN
-    (by linarith only [hVWLe]) (by linarith only [hVBLe]) hW hB
+    (le_trans hVWLe (by norm_num)) (le_trans hVBLe (by norm_num)) hW hB
   have hPredSum := list_sum16_abs_le
     (fun i : Fin 16 =>
       numerical32 (head.weights.get i).value * numerical32 (prevLat.get i).value) VW
@@ -580,15 +511,16 @@ theorem updateRealStateValue_bounds (tc rho : UnitProb) (head : LinearHead 16)
       simpa only [mul_one] using mul_le_mul (hW i) (latentScalar_abs_le (prevLat.get i))
         (abs_nonneg _) hVWNN)
   have hPredAbs : |numerical32 pred.value| ≤ 16 * VW + VB + 1 / 50000 :=
-    plan_q_abs_le_of_sub hPredApprox (le_trans (abs_add_le _ _) (by linarith only [hPredSum, hB]))
+    plan_q_abs_le_of_sub hPredApprox (q_abs_add_le_const hPredSum hB le_rfl)
   have hDiffB : |numerical32 target.value - numerical32 pred.value| ≤
       T + 16 * VW + VB + 1 / 50000 :=
-    le_trans (abs_sub _ _) (by linarith only [hT, hPredAbs])
+    q_abs_sub_le_const hT hPredAbs (by rw [← add_assoc, ← add_assoc])
   have hErr := b64_sub32_approx target.value pred.value target.legal.1 pred.legal.1
-    (by linarith only [hDiffB, hTot])
+    (le_trans hDiffB (le_trans (add_le_add hTot le_rfl) (by norm_num)))
   set err64 := (Conversion.widen target.value).sub (Conversion.widen pred.value)
-  have hErr40 : |numerical64 err64| ≤ 40 := by
-    have h1 := plan_q_abs_le_of_sub hErr.2 hDiffB; linarith only [h1, hTot]
+  have hErr40 : |numerical64 err64| ≤ 40 :=
+    q_abs_le_of_sub_add hErr.2 hDiffB
+      (le_trans (add_le_add (add_le_add hTot le_rfl) le_rfl) (by norm_num))
   have hTrB : res.2.bias =
       updateStateTraceEntry defaultPlannerGamma tc rho trace.bias oneLatent := by
     dsimp only [res]; unfold updateRealStateValueCosted
@@ -618,82 +550,38 @@ theorem updateRealStateValue_bounds (tc rho : UnitProb) (head : LinearHead 16)
       numerical32 res.2.bias.value ≤ (4 / 5) * TrB + 1 + 1 / 50000 := by
     rw [hTrB]
     exact updateStateTraceEntry_bias_bounds tc rho trace.bias TrB hTCLe hTBLo hTBHi hTBNN
-      (by linarith only [hTBLe])
+      (le_trans hTBLe (by norm_num))
   have hTrBAbs : |numerical32 res.2.bias.value| ≤ 5 :=
-    abs_le.mpr ⟨by linarith only [hTrBB.1], by linarith only [hTrBB.2, hTBLe]⟩
+    abs_le.mpr ⟨le_trans (by norm_num) hTrBB.1,
+      le_trans hTrBB.2 (le_trans (add_le_add (add_le_add (mul_le_mul_of_nonneg_left hTBLe
+        (by norm_num)) le_rfl) le_rfl) (by norm_num))⟩
   have hTrWB : ∀ i : Fin 16, |numerical32 (res.2.weights.get i).value| ≤ TrW + 1 + 1 / 50000 :=
     fun i => by
       rw [hTrW i]
       exact updateStateTraceEntry_abs_le tc rho (trace.weights.get i) (prevLat.get i) TrW
-        (hTW i) (by linarith only [hTWLe])
+        (hTW i) (le_trans hTWLe (by norm_num))
   have hTrWAbs : ∀ i : Fin 16, |numerical32 (res.2.weights.get i).value| ≤ 5 := fun i =>
-    by linarith only [hTrWB i, hTWLe]
+    le_trans (hTrWB i) (le_trans (add_le_add (add_le_add hTWLe le_rfl) le_rfl) (by norm_num))
   refine ⟨hTrBB, hTrWB, ?_, ?_, ?_, ?_, hPredApprox,
     fun hZW => linearHead_eval16_zeroWeights head prevLat hZW⟩
   · intro i hZ0 hZ1
     rw [hTrW i]
     exact updateStateTraceEntry_zero_of_zero defaultPlannerGamma tc rho _ _ hZ0 hZ1
   · rw [hHB']
-    have hU := safeUpdateWeight64_approx err64 head.bias res.2.bias hErr.1 hErr40
-      (le_trans hB hVBLe) hTrBAbs
-    have hId : numerical32 (safeUpdateWeight64 defaultPlannerStepSize err64 head.bias
-          res.2.bias).value -
-        (numerical32 head.bias.value +
-          (1 / 100) * (numerical32 target.value - numerical32 pred.value) *
-            numerical32 res.2.bias.value) =
-        (numerical32 (safeUpdateWeight64 defaultPlannerStepSize err64 head.bias res.2.bias).value -
-          (numerical32 head.bias.value +
-            (1 / 100) * numerical64 err64 * numerical32 res.2.bias.value)) +
-        (1 / 100) * (numerical64 err64 - (numerical32 target.value - numerical32 pred.value)) *
-          numerical32 res.2.bias.value := by ring
-    rw [hId]
-    have hTri := abs_add_le
-      (numerical32 (safeUpdateWeight64 defaultPlannerStepSize err64 head.bias res.2.bias).value -
-        (numerical32 head.bias.value +
-          (1 / 100) * numerical64 err64 * numerical32 res.2.bias.value))
-      ((1 / 100) * (numerical64 err64 - (numerical32 target.value - numerical32 pred.value)) *
-        numerical32 res.2.bias.value)
-    have hP : |(1 / 100) * (numerical64 err64 -
-        (numerical32 target.value - numerical32 pred.value)) *
-        numerical32 res.2.bias.value| ≤ 1 / 1000000 := by
-      rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)]
-      have h1 := mul_le_mul hErr.2 hTrBAbs (abs_nonneg _) (by norm_num)
-      linarith only [h1]
-    linarith only [hTri, hU, hP]
+    exact abs_sub_add_scaled_le
+      (safeUpdateWeight64_approx err64 head.bias res.2.bias hErr.1 hErr40
+        (le_trans hB hVBLe) hTrBAbs)
+      hErr.2 hTrBAbs (by norm_num) (by norm_num)
   · intro i
     rw [hHW' i]
-    have hU := safeUpdateWeight64_approx err64 (head.weights.get i) (res.2.weights.get i)
-      hErr.1 hErr40 (le_trans (hW i) (by linarith only [hVWLe])) (hTrWAbs i)
-    have hId : numerical32 (safeUpdateWeight64 defaultPlannerStepSize err64
-          (head.weights.get i) (res.2.weights.get i)).value -
-        (numerical32 (head.weights.get i).value +
-          (1 / 100) * (numerical32 target.value - numerical32 pred.value) *
-            numerical32 (res.2.weights.get i).value) =
-        (numerical32 (safeUpdateWeight64 defaultPlannerStepSize err64
-          (head.weights.get i) (res.2.weights.get i)).value -
-          (numerical32 (head.weights.get i).value +
-            (1 / 100) * numerical64 err64 * numerical32 (res.2.weights.get i).value)) +
-        (1 / 100) * (numerical64 err64 - (numerical32 target.value - numerical32 pred.value)) *
-          numerical32 (res.2.weights.get i).value := by ring
-    rw [hId]
-    have hTri := abs_add_le
-      (numerical32 (safeUpdateWeight64 defaultPlannerStepSize err64
-        (head.weights.get i) (res.2.weights.get i)).value -
-        (numerical32 (head.weights.get i).value +
-          (1 / 100) * numerical64 err64 * numerical32 (res.2.weights.get i).value))
-      ((1 / 100) * (numerical64 err64 - (numerical32 target.value - numerical32 pred.value)) *
-        numerical32 (res.2.weights.get i).value)
-    have hP : |(1 / 100) * (numerical64 err64 -
-        (numerical32 target.value - numerical32 pred.value)) *
-        numerical32 (res.2.weights.get i).value| ≤ 1 / 1000000 := by
-      rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)]
-      have h1 := mul_le_mul hErr.2 (hTrWAbs i) (abs_nonneg _) (by norm_num)
-      linarith only [h1]
-    linarith only [hTri, hU, hP]
+    exact abs_sub_add_scaled_le
+      (safeUpdateWeight64_approx err64 (head.weights.get i) (res.2.weights.get i)
+        hErr.1 hErr40 (le_trans (hW i) (le_trans hVWLe (by norm_num))) (hTrWAbs i))
+      hErr.2 (hTrWAbs i) (by norm_num) (by norm_num)
   · intro i hZ
     rw [hHW' i]
     exact safeUpdateWeight64_zero_dir err64 (head.weights.get i) (res.2.weights.get i)
-      hErr.1 (by linarith only [hErr40]) hZ
+      hErr.1 (le_trans hErr40 (by norm_num)) hZ
 
 private theorem smdpDynaBackupStep_fields_of
     (state : SmdpPlannerState probeCfg.plannerConfig)
@@ -933,9 +821,7 @@ private theorem smdpDynaBackupStep_target_bounds_of
       max (16 * RW + RB + (16 / 14) * VW + VB + 1 / 10000)
         ((16 * OW + OB) + (16 * VW + VB) + 1 / 10000) := by
   have hVWNN : 0 ≤ VW := le_trans (abs_nonneg _) (hVW ⟨0, by decide⟩)
-  have hVBNN : 0 ≤ VB := le_trans (abs_nonneg _) hVB
   have hRWNN : 0 ≤ RW := le_trans (abs_nonneg _) (hTrans.rewW ⟨0, by decide⟩)
-  have hRBNN : 0 ≤ RB := le_trans (abs_nonneg _) hTrans.rewB
   have hTP : (∀ i : Fin 16, |numerical32 (primPred.nextLatent.get i).value| ≤ 1 / 14) ∧
       |numerical32 primPred.reward.value - (((List.finRange 16).map fun i =>
         numerical32 ((state.transitions.get q.action).rewardWeights.get i).value *
@@ -943,88 +829,85 @@ private theorem smdpDynaBackupStep_target_bounds_of
         numerical32 (state.transitions.get q.action).rewardBias.value)| ≤ 1 / 50000 := by
     rw [hPP]
     exact transitionSlice_predict_bounds (state.transitions.get q.action) q.latent
-      DW RIn ROut B RW RB hTrans hSmall (by linarith only [hRInLe])
-      (by linarith only [hRWLe]) (by linarith only [hRBLe])
+      DW RIn ROut B RW RB hTrans hSmall (le_trans hRInLe (by norm_num))
+      (le_trans hRWLe (by norm_num)) (le_trans hRBLe (by norm_num))
   have hVP : |numerical32 vNextPrim.value - (((List.finRange 16).map fun i =>
       numerical32 (state.stateValue.weights.get i).value *
         numerical32 (primPred.nextLatent.get i).value).sum +
       numerical32 state.stateValue.bias.value)| ≤ 1 / 50000 := by
     rw [hVN]
     exact linearHead_eval16_approx state.stateValue primPred.nextLatent VW VB hVWNN
-      (by linarith only [hVWLe]) (by linarith only [hVBLe]) hVW hVB
+      (le_trans hVWLe (by norm_num)) (le_trans hVBLe (by norm_num)) hVW hVB
   have hVSum := list_sum16_abs_le
     (fun i : Fin 16 => numerical32 (state.stateValue.weights.get i).value *
       numerical32 (primPred.nextLatent.get i).value) ((1 / 14) * VW)
     (fun i => by
-      rw [abs_mul]
-      have h1 : |numerical32 (state.stateValue.weights.get i).value| *
-          |numerical32 (primPred.nextLatent.get i).value| ≤ VW * (1 / 14) :=
-        mul_le_mul (hVW i) (hTP.1 i) (abs_nonneg _) hVWNN
-      have h2 : VW * (1 / 14 : ℚ) = (1 / 14) * VW := by ring
-      exact h2 ▸ h1)
+      rw [abs_mul, mul_comm (1 / 14 : ℚ) VW]
+      exact mul_le_mul (hVW i) (hTP.1 i) (abs_nonneg _) hVWNN)
   have hVDiff : |numerical32 vNextPrim.value - numerical32 state.stateValue.bias.value| ≤
       (16 / 14) * VW + 1 / 50000 := by
-    have hId : numerical32 vNextPrim.value - numerical32 state.stateValue.bias.value =
-        (numerical32 vNextPrim.value - (((List.finRange 16).map fun i =>
-          numerical32 (state.stateValue.weights.get i).value *
-            numerical32 (primPred.nextLatent.get i).value).sum +
-          numerical32 state.stateValue.bias.value)) +
-        ((List.finRange 16).map fun i =>
-          numerical32 (state.stateValue.weights.get i).value *
-            numerical32 (primPred.nextLatent.get i).value).sum := by ring
-    rw [hId]
-    have hTri := abs_add_le
-      (numerical32 vNextPrim.value - (((List.finRange 16).map fun i =>
+    have hVSum' : |((List.finRange 16).map fun i =>
+        numerical32 (state.stateValue.weights.get i).value *
+          numerical32 (primPred.nextLatent.get i).value).sum| ≤ (16 / 14) * VW := by
+      have hEq : (16 : ℚ) * (1 / 14 * VW) = (16 / 14) * VW := by ring
+      exact hEq ▸ hVSum
+    have hSub : |(((List.finRange 16).map fun i =>
         numerical32 (state.stateValue.weights.get i).value *
           numerical32 (primPred.nextLatent.get i).value).sum +
-        numerical32 state.stateValue.bias.value))
-      ((List.finRange 16).map fun i =>
-        numerical32 (state.stateValue.weights.get i).value *
-          numerical32 (primPred.nextLatent.get i).value).sum
-    have hAdd := add_le_add hVP hVSum
-    have hLe : 1 / 50000 + 16 * (1 / 14 * VW) = (16 / 14) * VW + 1 / 50000 := by ring
-    exact le_trans hTri (hLe ▸ hAdd)
-  have hVAbs : |numerical32 vNextPrim.value| ≤ (16 / 14) * VW + VB + 1 / 50000 := by
-    have h1 := plan_q_abs_le_of_sub hVDiff hVB; linarith only [h1]
+        numerical32 state.stateValue.bias.value) - numerical32 state.stateValue.bias.value| ≤
+        (16 / 14) * VW := by
+      simpa only [add_sub_cancel_right] using hVSum'
+    exact q_abs_tri2 hVP hSub (by rw [add_comm])
+  have hVAbs : |numerical32 vNextPrim.value| ≤ (16 / 14) * VW + VB + 1 / 50000 :=
+    q_abs_le_of_sub_add hVDiff hVB (by rw [add_comm VB, add_assoc, add_comm (1 / 50000 : ℚ),
+      ← add_assoc])
   have hRewSum := list_sum16_abs_le
     (fun i : Fin 16 => numerical32 ((state.transitions.get q.action).rewardWeights.get i).value *
       numerical32 (q.latent.get i).value) RW
     (fun i => by
       rw [abs_mul]
-      have hW := hTrans.rewW i
-      change |numerical32 ((state.transitions.get q.action).rewardWeights.get i).value| ≤ RW at hW
-      have h1 := mul_le_mul hW (latentScalar_abs_le (q.latent.get i)) (abs_nonneg _) hRWNN
-      linarith only [h1])
-  have hRewB : |numerical32 (state.transitions.get q.action).rewardBias.value| ≤ RB := hTrans.rewB
+      have h1 := mul_le_mul (hTrans.rewW i) (latentScalar_abs_le (q.latent.get i))
+        (abs_nonneg _) hRWNN
+      rw [mul_one] at h1
+      exact h1)
   have hRewAbs : |numerical32 primPred.reward.value| ≤ 16 * RW + RB + 1 / 50000 :=
-    plan_q_abs_le_of_sub hTP.2 (le_trans (abs_add_le _ _) (add_le_add hRewSum hRewB))
+    plan_q_abs_le_of_sub hTP.2 (q_abs_add_le_const hRewSum hTrans.rewB le_rfl)
   have hBT : |numerical32 primTarget.value - (numerical32 primPred.reward.value +
       (127 / 128) * numerical32 vNextPrim.value)| ≤ 1 / 50000 := by
     rw [hPT]
     exact bellmanTarget_approx primPred.reward vNextPrim
-      (by linarith only [hRewAbs, hRWLe, hRBLe]) (by linarith only [hVAbs, hVWLe, hVBLe])
+      (le_trans hRewAbs (le_trans (add_le_add (add_le_add (mul_le_mul_of_nonneg_left hRWLe
+        (by norm_num)) hRBLe) le_rfl) (by norm_num)))
+      (le_trans hVAbs (le_trans (add_le_add (add_le_add (mul_le_mul_of_nonneg_left hVWLe
+        (by norm_num)) hVBLe) le_rfl) (by norm_num)))
   have hPrimAbs : |numerical32 primTarget.value| ≤
       16 * RW + RB + (16 / 14) * VW + VB + 1 / 10000 := by
+    have hVSc : |(127 / 128) * numerical32 vNextPrim.value| ≤ (16 / 14) * VW + VB + 1 / 50000 := by
+      rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 127 / 128)]
+      exact le_trans (mul_le_of_le_one_left (abs_nonneg _) (by norm_num)) hVAbs
     have hEx : |numerical32 primPred.reward.value + (127 / 128) * numerical32 vNextPrim.value| ≤
-        16 * RW + RB + (16 / 14) * VW + VB + 2 / 50000 := by
-      have h1 := abs_add_le (numerical32 primPred.reward.value)
-        ((127 / 128) * numerical32 vNextPrim.value)
-      rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 127 / 128)] at h1
-      linarith only [h1, hRewAbs, hVAbs, hVWNN, hVBNN]
-    have h2 := plan_q_abs_le_of_sub hBT hEx; linarith only [h2]
+        16 * RW + RB + (16 / 14) * VW + VB + 2 / 50000 :=
+      q_abs_add_le_const hRewAbs hVSc (le_of_eq (by ring))
+    exact q_abs_le_of_sub_add hBT hEx (by rw [add_assoc]; exact add_le_add le_rfl (by norm_num))
   have hOptRew : |numerical32 optPred.reward.value| ≤ 16 * OW + OB + 1 / 50000 := by
     rw [hOP]
     exact smdpOptionModel_expectedPredict_reward_abs_le (state.smdpOptions.get opt)
       mask opt q.latent OW OB OTrW OTrB hOpt hOWNN
-      (by linarith only [hOWLe]) (by linarith only [hOBLe])
+      (le_trans hOWLe (by norm_num)) (le_trans hOBLe (by norm_num))
   have hOptTgt : |numerical32 optTarget.value| ≤
       (16 * OW + OB + 1 / 50000) + 16 * VW + VB + 1 / 20000 := by
     rw [hOT]
     exact smdpBellmanTarget_abs_le state.stateValue optPred
       (16 * OW + OB + 1 / 50000) VW VB hVWNN
-      (by linarith only [hOWLe, hOBLe, hVWLe, hVBLe]) hOptRew hVW hVB
-  have hOptAbs : |numerical32 optTarget.value| ≤ (16 * OW + OB) + (16 * VW + VB) + 1 / 10000 := by
-    linarith only [hOptTgt]
+      (le_trans (add_le_add (add_le_add (add_le_add (add_le_add (mul_le_mul_of_nonneg_left hOWLe
+        (by norm_num)) hOBLe) le_rfl) (mul_le_mul_of_nonneg_left hVWLe (by norm_num))) hVBLe)
+        (by norm_num))
+      hOptRew hVW hVB
+  have hOptAbs : |numerical32 optTarget.value| ≤ (16 * OW + OB) + (16 * VW + VB) + 1 / 10000 :=
+    le_trans hOptTgt (by
+      have hEq : (16 * OW + OB + 1 / 50000) + 16 * VW + VB + 1 / 20000 =
+          (16 * OW + OB) + (16 * VW + VB) + (1 / 50000 + 1 / 20000) := by ring
+      rw [hEq]; exact add_le_add le_rfl (by norm_num))
   refine ⟨hTP.1, hTP.2, hVAbs, hVDiff, hBT, hOptAbs, ?_⟩
   rw [hJT]
   exact maxValueScalar_abs_le primTarget optTarget _

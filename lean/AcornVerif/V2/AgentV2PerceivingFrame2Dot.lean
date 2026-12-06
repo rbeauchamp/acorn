@@ -25,6 +25,32 @@ private abbrev probe2Cfg : AgentConfig := AgentConfig.default ⟨2, by decide⟩
 private theorem q_le_to_r {a b : ℚ} (h : a ≤ b) : (a : ℝ) ≤ (b : ℝ) :=
   (Rat.cast_le (K := ℝ)).mpr h
 
+private theorem portableTanh_sign_of_ge_tenth (x : Binary32) (hx : x.Finite) :
+    (1 / 10 ≤ numerical32 x → 0 ≤ numerical32 (Portable.tanh x)) ∧
+    (numerical32 x ≤ -(1 / 10) → numerical32 (Portable.tanh x) ≤ 0) := by
+  have hT := portableTanh_err_1e6 hx
+  have hT10 : (9 / 100 : ℝ) ≤ realTanh (1 / 10 : ℝ) :=
+    le_trans (by norm_num) (realTanh_ge_sub_cube (by norm_num))
+  constructor
+  · intro hGe
+    have hR : (1 / 10 : ℝ) ≤ (numerical32 x : ℝ) := by
+      simpa only [Rat.cast_div, Rat.cast_one, Rat.cast_ofNat] using q_le_to_r hGe
+    have hM := le_trans hT10 (realTanh_mono hR)
+    have h1 := le_sub_iff_add_le.mp (abs_le.mp hT.2).1
+    exact Rat.cast_le (K := ℝ).mp (by
+      rw [Rat.cast_zero]
+      exact le_trans (by norm_num) (le_trans (add_le_add le_rfl hM) h1))
+  · intro hLe
+    have hR : (1 / 10 : ℝ) ≤ -(numerical32 x : ℝ) := by
+      simpa only [Rat.cast_neg, Rat.cast_div, Rat.cast_one, Rat.cast_ofNat] using
+        q_le_to_r (le_neg.mpr hLe)
+    have hM := le_trans hT10 (realTanh_mono hR)
+    rw [realTanh_odd] at hM
+    exact Rat.cast_le (K := ℝ).mp (by
+      rw [Rat.cast_zero]
+      exact le_trans (sub_le_iff_le_add.mp (abs_le.mp hT.2).2)
+        (le_trans (add_le_add le_rfl (le_neg.mp hM)) (by norm_num)))
+
 private theorem perceiving_tanh_layer_step (sg : ℚ) (hSg : |sg| = 1) (u1 u2 : ℚ)
     (hProd : 0 ≤ u1 * u2) (a1 a2 : Binary32) (ha1F : a1.Finite) (ha2F : a2.Finite)
     (e1 e2 : ℚ) (hE1 : |numerical32 a1 - sg * u1| ≤ e1)
@@ -39,8 +65,9 @@ private theorem perceiving_tanh_layer_step (sg : ℚ) (hSg : |sg| = 1) (u1 u2 : 
   have hT1 := portableTanh_err_1e6 ha1F; have hT2 := portableTanh_err_1e6 ha2F
   have hSgnCase : sg = 1 ∨ sg = -1 := abs_eq (by norm_num : (0 : ℚ) ≤ 1) |>.mp hSg
   have hProdSg : 0 ≤ (sg * u1) * (sg * u2) := by
-    rcases hSgnCase with rfl | rfl <;>
-      [simpa using hProd; simpa [neg_mul, mul_neg] using hProd]
+    rcases hSgnCase with rfl | rfl
+    · simpa only [one_mul] using hProd
+    · simpa only [neg_one_mul, neg_mul_neg] using hProd
   have ha1Abs : |u1| - e1 ≤ |numerical32 a1| :=
     q_abs_ge_of_sub hE1 (by rw [abs_mul, hSg, one_mul])
   have ha2Abs : |u2| - e2 ≤ |numerical32 a2| :=
@@ -57,48 +84,60 @@ private theorem perceiving_tanh_layer_step (sg : ℚ) (hSg : |sg| = 1) (u1 u2 : 
       exact realTanh_mono (by rw [← Rat.cast_abs]; exact q_le_to_r ha2Abs))
   have hSameSign : 0 ≤ numerical32 (Portable.tanh a1) * numerical32 (Portable.tanh a2) := by
     have h1Pos : 1 / 10 ≤ |sg * u1| - e1 := by
-      rw [abs_mul, hSg, one_mul]; linarith only [hm1, hu1]
+      rw [abs_mul, hSg, one_mul]
+      exact le_sub_iff_add_le.mpr (by rw [add_comm]; exact le_trans hm1 hu1)
     have h2Pos : 1 / 10 ≤ |sg * u2| - e2 := by
-      rw [abs_mul, hSg, one_mul]; linarith only [hm2, hu2]
+      rw [abs_mul, hSg, one_mul]
+      exact le_sub_iff_add_le.mpr (by rw [add_comm]; exact le_trans hm2 hu2)
     have h1E := abs_le.mp hE1; have h2E := abs_le.mp hE2
-    have hT10 : (9 / 100 : ℝ) ≤ realTanh (1 / 10 : ℝ) :=
-      le_trans (by norm_num) (realTanh_ge_sub_cube (by norm_num))
-    have hTanSign : ∀ (x : Binary32), x.Finite →
-        (1 / 10 ≤ numerical32 x → 0 ≤ numerical32 (Portable.tanh x)) ∧
-        (numerical32 x ≤ -(1 / 10) → numerical32 (Portable.tanh x) ≤ 0) := fun x hx => by
-      have hT := portableTanh_err_1e6 hx
-      constructor
-      · intro hGe
-        have hR : (1 / 10 : ℝ) ≤ (numerical32 x : ℝ) := by
-          have h := q_le_to_r hGe; push_cast at h; exact h
-        have hM := le_trans hT10 (realTanh_mono hR)
-        exact Rat.cast_le (K := ℝ).mp (by push_cast; linarith only [(abs_le.mp hT.2).1, hM])
-      · intro hLe
-        have hR : (1 / 10 : ℝ) ≤ -(numerical32 x : ℝ) := by
-          have hQ : (1 / 10 : ℚ) ≤ -numerical32 x := by linarith only [hLe]
-          have h := q_le_to_r hQ; push_cast at h; exact h
-        have hM := le_trans hT10 (realTanh_mono hR)
-        rw [realTanh_odd] at hM
-        exact Rat.cast_le (K := ℝ).mp (by push_cast; linarith only [(abs_le.mp hT.2).2, hM])
     rcases le_or_gt 0 (sg * u1) with hp | hn
     · rw [abs_of_nonneg hp] at h1Pos
       have hp2 : 0 ≤ sg * u2 := by
         by_contra hLt; push Not at hLt
-        have hPos1 : 0 < sg * u1 := by
-          linarith only [h1Pos, hp, show (0 : ℚ) ≤ e1 from le_trans (abs_nonneg _) hE1]
-        linarith only [hProdSg, mul_neg_of_pos_of_neg hPos1 hLt]
+        have hPos1 : 0 < sg * u1 :=
+          lt_of_lt_of_le (by norm_num)
+            (le_trans h1Pos (sub_le_self _ (le_trans (abs_nonneg _) hE1)))
+        exact not_lt_of_ge hProdSg (mul_neg_of_pos_of_neg hPos1 hLt)
       rw [abs_of_nonneg hp2] at h2Pos
-      exact mul_nonneg ((hTanSign a1 ha1F).1 (by linarith only [h1E.1, h1Pos]))
-        ((hTanSign a2 ha2F).1 (by linarith only [h2E.1, h2Pos]))
+      have hGePos : ∀ {a u e : ℚ}, -e ≤ a - u → 1 / 10 ≤ u - e → 1 / 10 ≤ a := fun hE hP =>
+        le_trans hP (by rw [sub_eq_add_neg, add_comm]; exact le_sub_iff_add_le.mp hE)
+      exact mul_nonneg ((portableTanh_sign_of_ge_tenth a1 ha1F).1 (hGePos h1E.1 h1Pos))
+        ((portableTanh_sign_of_ge_tenth a2 ha2F).1 (hGePos h2E.1 h2Pos))
     · rw [abs_of_neg hn] at h1Pos
       have hn2 : sg * u2 ≤ 0 := by
         by_contra hGt; push Not at hGt
-        linarith only [hProdSg, mul_neg_of_neg_of_pos hn hGt]
+        exact not_lt_of_ge hProdSg (mul_neg_of_neg_of_pos hn hGt)
       rw [abs_of_nonpos hn2] at h2Pos
+      have hLeNeg : ∀ {a u e : ℚ}, a - u ≤ e → 1 / 10 ≤ -u - e → a ≤ -(1 / 10) :=
+        fun {_ _ e} hE hP => by
+          have h1 := add_le_add (le_neg.mp (le_sub_iff_add_le.mp hP)) (le_refl e)
+          have hEq : -(1 / 10 + e) + e = -(1 / 10) := by ring
+          exact le_trans (sub_le_iff_le_add'.mp hE) (hEq ▸ h1)
       exact mul_nonneg_of_nonpos_of_nonpos
-        ((hTanSign a1 ha1F).2 (by linarith only [h1E.2, h1Pos]))
-        ((hTanSign a2 ha2F).2 (by linarith only [h2E.2, h2Pos]))
+        ((portableTanh_sign_of_ge_tenth a1 ha1F).2 (hLeNeg h1E.2 h1Pos))
+        ((portableTanh_sign_of_ge_tenth a2 ha2F).2 (hLeNeg h2E.2 h2Pos))
   exact ⟨hSameSign, hT1Lo, hT2Lo⟩
+
+private theorem trunk_dot_narrow_err (d : Binary64) (s x eps dBound outBound : ℚ)
+    (hdF : d.Finite) (hsAbs : |s| = 1) (hxLe : |x| ≤ outBound)
+    (hDErr : |numerical64 d - s * x| ≤ eps)
+    (hdB : outBound + eps ≤ 5) (hTot : eps + 1 / 1048576 ≤ dBound) :
+    let pre := Conversion.narrow (d.add (Conversion.widen CompactTrunk.zeroWeight.value))
+    pre.Finite ∧ |numerical32 pre - s * x| ≤ dBound := by
+  have hSX : |s * x| ≤ outBound := by rw [abs_mul, hsAbs, one_mul]; exact hxLe
+  have hDotB : |numerical64 d| ≤ 5 := le_trans (q_abs_le_of_sub hDErr hSX) hdB
+  have hAdd := b64_add_zero_r d (Conversion.widen CompactTrunk.zeroWeight.value)
+    hdF widenZeroWeight_fin widenZeroWeight_num (le_trans hDotB (by norm_num))
+  have hN := narrow_error_of_abs_le (d.add (Conversion.widen CompactTrunk.zeroWeight.value))
+    hAdd.1 (by rw [hAdd.2]; exact le_trans hDotB (by norm_num))
+  refine ⟨hN.1, ?_⟩
+  have hTri := abs_add_le
+    (numerical32 (Conversion.narrow (d.add (Conversion.widen CompactTrunk.zeroWeight.value))) -
+      numerical64 d)
+    (numerical64 d - s * x)
+  rw [sub_add_sub_cancel] at hTri
+  have hN2 := hN.2; rw [hAdd.2] at hN2
+  exact le_trans hTri (le_trans (add_le_add hN2 hDErr) (by rw [add_comm]; exact hTot))
 
 private theorem forwardWithCache_hidden_get {shape : Shape} (cfg : CompactTrunk.Config)
     (trunk : TrunkState shape) (x : Vector Binary32 shape.inputDim) (k : Fin shape.hiddenDim) :
@@ -174,46 +213,12 @@ private theorem perceiving_trunk_hidden_bound (seed : UInt64)
   set dIn4 := dot64 (trunk.wIn.get k) xN4
   set pre2 := Conversion.narrow (dIn2.add (Conversion.widen CompactTrunk.zeroWeight.value))
   set pre4 := Conversion.narrow (dIn4.add (Conversion.widen CompactTrunk.zeroWeight.value))
-  have hPreIn2 : pre2.Finite ∧
-      |numerical32 pre2 - sIn * numerical32 (xN2.get k)| ≤ 34 / 1000 := by
-    have hD2 : |numerical64 dIn2 - sIn * numerical32 (xN2.get k)| ≤ 32 / 1000 :=
-      le_trans hDotIn2.2 (by norm_num)
-    have hDotB : |numerical64 dIn2| ≤ 3 := by
-      have h1 := q_abs_le_of_sub hD2
-        (show |sIn * numerical32 (xN2.get k)| ≤ 210 / 100 by
-          rw [abs_mul, hWInDiag, one_mul]; exact (hxN2Each k).2.2)
-      linarith only [h1]
-    have hAdd := b64_add_zero_r dIn2 (Conversion.widen CompactTrunk.zeroWeight.value)
-      hDotIn2.1 widenZeroWeight_fin widenZeroWeight_num (by linarith only [hDotB])
-    have hN := narrow_error_of_abs_le (dIn2.add (Conversion.widen CompactTrunk.zeroWeight.value))
-      hAdd.1 (by rw [hAdd.2]; linarith only [hDotB])
-    refine ⟨hN.1, ?_⟩
-    have hTri := abs_add_le (numerical32 pre2 - numerical64 dIn2)
-      (numerical64 dIn2 - sIn * numerical32 (xN2.get k))
-    rw [sub_add_sub_cancel] at hTri
-    have hN2 : |numerical32 pre2 - numerical64 dIn2| ≤ 1 / 1048576 := by
-      have h := hN.2; rw [hAdd.2] at h; exact h
-    linarith only [hTri, hN2, hD2]
-  have hPreIn4 : pre4.Finite ∧
-      |numerical32 pre4 - sIn * numerical32 (xN4.get k)| ≤ 60 / 1000 := by
-    have hD4 : |numerical64 dIn4 - sIn * numerical32 (xN4.get k)| ≤ 57 / 1000 :=
-      le_trans hDotIn4.2 (by norm_num)
-    have hDotB : |numerical64 dIn4| ≤ 5 := by
-      have h1 := q_abs_le_of_sub hD4
-        (show |sIn * numerical32 (xN4.get k)| ≤ 380 / 100 by
-          rw [abs_mul, hWInDiag, one_mul]; exact (hxN4Each k).2.2.2)
-      linarith only [h1]
-    have hAdd := b64_add_zero_r dIn4 (Conversion.widen CompactTrunk.zeroWeight.value)
-      hDotIn4.1 widenZeroWeight_fin widenZeroWeight_num (by linarith only [hDotB])
-    have hN := narrow_error_of_abs_le (dIn4.add (Conversion.widen CompactTrunk.zeroWeight.value))
-      hAdd.1 (by rw [hAdd.2]; linarith only [hDotB])
-    refine ⟨hN.1, ?_⟩
-    have hTri := abs_add_le (numerical32 pre4 - numerical64 dIn4)
-      (numerical64 dIn4 - sIn * numerical32 (xN4.get k))
-    rw [sub_add_sub_cancel] at hTri
-    have hN2 : |numerical32 pre4 - numerical64 dIn4| ≤ 1 / 1048576 := by
-      have h := hN.2; rw [hAdd.2] at h; exact h
-    linarith only [hTri, hN2, hD4]
+  have hPreIn2 := trunk_dot_narrow_err dIn2 sIn (numerical32 (xN2.get k)) (32 / 1000) (34 / 1000)
+    (210 / 100) hDotIn2.1 hWInDiag (hxN2Each k).2.2 (le_trans hDotIn2.2 (by norm_num))
+    (by norm_num) (by norm_num)
+  have hPreIn4 := trunk_dot_narrow_err dIn4 sIn (numerical32 (xN4.get k)) (57 / 1000) (60 / 1000)
+    (380 / 100) hDotIn4.1 hWInDiag (hxN4Each k).2.2.2 (le_trans hDotIn4.2 (by norm_num))
+    (by norm_num) (by norm_num)
   have hHid2Eq : (forwardWithCache probe2Cfg.trunkCfg trunk x2).hidden.get k =
       Portable.tanh pre2 := by
     have h := forwardWithCache_hidden_get probe2Cfg.trunkCfg trunk x2 k
@@ -226,20 +231,21 @@ private theorem perceiving_trunk_hidden_bound (seed : UInt64)
   exact perceiving_tanh_layer_step sIn hWInDiag (numerical32 (xN2.get k)) (numerical32 (xN4.get k))
     (hxN4Each k).2.1 pre2 pre4 hPreIn2.1 hPreIn4.1 (34 / 1000) (60 / 1000) hPreIn2.2 hPreIn4.2
     (475 / 1000) (285 / 1000) (by norm_num) (by norm_num) (hxN2Each k).2.1
-    (by linarith only [(hxN4Each k).2.2.1, (hxN2Each k).2.1])
+    (le_trans (by norm_num)
+      (le_trans (mul_le_mul_of_nonneg_left (hxN2Each k).2.1 (by norm_num)) (hxN4Each k).2.2.1))
 
 private theorem realTanh_426_ge : (400 / 1000 : ℝ) ≤ realTanh (46 / 100 - 34 / 1000) :=
-  realTanh_val_ge (by norm_num) (by norm_num) (by norm_num)
+  le_trans (by norm_num) (realTanh_ge_sub_cube (by norm_num))
 
 private theorem realTanh_214_ge :
     (210 / 1000 : ℝ) ≤ realTanh (60 / 100 * (46 / 100) - 62 / 1000) :=
-  realTanh_val_ge (by norm_num) (by norm_num) (by norm_num)
+  le_trans (by norm_num) (realTanh_ge_sub_cube (by norm_num))
 
 private theorem realTanh_397_ge : (377 / 1000 : ℝ) ≤ realTanh (397 / 1000) :=
   realTanh_val_ge (by norm_num) (by norm_num) (by norm_num)
 
 private theorem realTanh_207_ge : (204 / 1000 : ℝ) ≤ realTanh (207 / 1000) :=
-  realTanh_val_ge (by norm_num) (by norm_num) (by norm_num)
+  le_trans (by norm_num) (realTanh_ge_sub_cube (by norm_num))
 
 private theorem perceiving_trunk_out_err (row : Vector CompactTrunk.Weight32 16)
     (hid : Vector Binary32 16) (k : Fin 16) (out : Binary32)
@@ -252,27 +258,13 @@ private theorem perceiving_trunk_out_err (row : Vector CompactTrunk.Weight32 16)
       |numerical32 out - numerical32 (row.get k).value * numerical32 (hid.get k)| ≤ 2 / 1000 := by
   have hDot := dot64_diag_dom_rowk (le_refl 16) k row hid (1 / 8192) 1
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) hDiag hOff hHid
-  set d := dot64 row hid
-  set s := numerical32 (row.get k).value
-  have hD2 : |numerical64 d - s * numerical32 (hid.get k)| ≤ 19 / 10000 :=
-    le_trans hDot.2 (by norm_num)
-  have hDotB : |numerical64 d| ≤ 2 := by
-    have h1 := q_abs_le_of_sub hD2 (show |s * numerical32 (hid.get k)| ≤ 1 by
-      rw [abs_mul, hDiag, one_mul]; exact (hHid k).2)
-    linarith only [h1]
-  have hAdd := b64_add_zero_r d (Conversion.widen CompactTrunk.zeroWeight.value)
-    hDot.1 widenZeroWeight_fin widenZeroWeight_num (by linarith only [hDotB])
-  have hN := narrow_error_of_abs_le (d.add (Conversion.widen CompactTrunk.zeroWeight.value))
-    hAdd.1 (by rw [hAdd.2]; linarith only [hDotB])
   rw [hOut]
-  refine ⟨hN.1, ?_⟩
-  have hTri := abs_add_le
-    (numerical32 (Conversion.narrow (d.add (Conversion.widen CompactTrunk.zeroWeight.value))) -
-      numerical64 d)
-    (numerical64 d - s * numerical32 (hid.get k))
-  rw [sub_add_sub_cancel] at hTri
-  have hN2 := hN.2; rw [hAdd.2] at hN2
-  linarith only [hTri, hN2, hD2]
+  exact trunk_dot_narrow_err (dot64 row hid) (numerical32 (row.get k).value)
+    (numerical32 (hid.get k)) (19 / 10000) (2 / 1000) 1 hDot.1 hDiag (hHid k).2
+    (le_trans hDot.2 (by norm_num)) (by norm_num) (by norm_num)
+
+private theorem q_cast_abs_sub {x c : ℚ} : ((|x| - c : ℚ) : ℝ) = |(x : ℝ)| - (c : ℝ) := by
+  rw [Rat.cast_sub, Rat.cast_abs]
 
 private theorem perceiving_trunk_combine_tanh (xN2k xN4k h2k h4k o2k o4k : Binary32)
     (sOut : ℚ) (hSOut : |sOut| = 1)
@@ -294,27 +286,34 @@ private theorem perceiving_trunk_combine_tanh (xN2k xN4k h2k h4k o2k o4k : Binar
         numerical32 z2k * numerical32 z4k ∧
       (37 / 100 : ℚ) ≤ |numerical32 z2k| ∧ |numerical32 z2k| ≤ 1 := by
   have hxN2kLoR : (46 / 100 : ℝ) ≤ |(numerical32 xN2k : ℝ)| := by
-    have hQ : (46 / 100 : ℚ) ≤ |numerical32 xN2k| := by linarith only [hxN2Lo]
-    have hR := q_le_to_r hQ; rw [Rat.cast_abs] at hR; push_cast at hR; exact hR
+    have hR := q_le_to_r (le_trans (by norm_num : (46 / 100 : ℚ) ≤ 475 / 1000) hxN2Lo)
+    rwa [Rat.cast_abs, Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat] at hR
   have hxN2kHiR : |(numerical32 xN2k : ℝ)| ≤ 215 / 100 := by
-    have hQ : |numerical32 xN2k| ≤ 215 / 100 := by linarith only [hxN2Hi]
-    have hR := q_le_to_r hQ; rw [Rat.cast_abs] at hR; push_cast at hR; exact hR
+    have hR := q_le_to_r (le_trans hxN2Hi (by norm_num : (210 / 100 : ℚ) ≤ 215 / 100))
+    rwa [Rat.cast_abs, Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat] at hR
   have hTanh400 : (400 / 1000 : ℝ) ≤ realTanh (|(numerical32 xN2k : ℝ)| - 34 / 1000) :=
-    le_trans realTanh_426_ge (realTanh_mono (by linarith only [hxN2kLoR]))
+    le_trans realTanh_426_ge (realTanh_mono (sub_le_sub_right hxN2kLoR _))
   have hTanh210 : (210 / 1000 : ℝ) ≤
       realTanh (60 / 100 * |(numerical32 xN2k : ℝ)| - 62 / 1000) :=
-    le_trans realTanh_214_ge (realTanh_mono (by linarith only [hxN2kLoR]))
+    le_trans realTanh_214_ge
+      (realTanh_mono (sub_le_sub_right (mul_le_mul_of_nonneg_left hxN2kLoR (by norm_num)) _))
   have hArg4 : 60 / 100 * |(numerical32 xN2k : ℝ)| - 62 / 1000 ≤
       ((|numerical32 xN4k| - 60 / 1000 : ℚ) : ℝ) := by
     have hR := q_le_to_r hxN4Ge
-    rw [Rat.cast_mul, Rat.cast_abs, Rat.cast_abs] at hR
-    rw [Rat.cast_sub, Rat.cast_abs]; push_cast at hR ⊢; linarith only [hR]
+    rw [Rat.cast_mul, Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat,
+      Rat.cast_abs, Rat.cast_abs] at hR
+    rw [q_cast_abs_sub, Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat]
+    exact le_trans (sub_le_sub_left (by norm_num : (60 / 1000 : ℝ) ≤ 62 / 1000) _)
+      (sub_le_sub_right hR _)
+  rw [q_cast_abs_sub, Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat] at hHid2
   have hHid2Lo : (39 / 100 : ℚ) ≤ |numerical32 h2k| := Rat.cast_le (K := ℝ).mp (by
-    have h1 := hHid2; rw [Rat.cast_sub, Rat.cast_abs] at h1; push_cast at h1
-    rw [Rat.cast_abs]; push_cast; linarith only [h1, hTanh400])
+    rw [Rat.cast_abs, Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat]
+    exact le_trans (by norm_num : (39 / 100 : ℝ) ≤ 400 / 1000 - 1 / 1000000)
+      (le_trans (sub_le_sub_right hTanh400 _) hHid2))
   have hHid4Lo : (20 / 100 : ℚ) ≤ |numerical32 h4k| := Rat.cast_le (K := ℝ).mp (by
-    have h1 := le_trans hTanh210 (realTanh_mono hArg4)
-    rw [Rat.cast_abs]; push_cast; linarith only [hHid4, h1])
+    rw [Rat.cast_abs, Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat]
+    exact le_trans (by norm_num : (20 / 100 : ℝ) ≤ 210 / 1000 - 1 / 1000000)
+      (le_trans (sub_le_sub_right (le_trans hTanh210 (realTanh_mono hArg4)) _) hHid4))
   have hL2 := perceiving_tanh_layer_step sOut hSOut (numerical32 h2k) (numerical32 h4k)
     hHidProd o2k o4k ho2F ho4F (2 / 1000) (2 / 1000) ho2Err ho4Err
     (39 / 100) (20 / 100) (by norm_num) (by norm_num) hHid2Lo hHid4Lo
@@ -322,42 +321,59 @@ private theorem perceiving_trunk_combine_tanh (xN2k xN4k h2k h4k o2k o4k : Binar
       1 / 100000 ≤ |(numerical32 (Portable.tanh o2k) : ℝ)| := by
     have hArg : realTanh (|(numerical32 xN2k : ℝ)| - 34 / 1000) - 3 / 1000 ≤
         ((|numerical32 h2k| - 2 / 1000 : ℚ) : ℝ) := by
-      have h := hHid2; rw [Rat.cast_sub, Rat.cast_abs] at h ⊢; push_cast at h ⊢
-      linarith only [h]
-    linarith only [hL2.2.1, realTanh_mono hArg]
+      rw [q_cast_abs_sub, Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat]
+      have h1 := sub_le_sub_right hHid2 (2 / 1000 : ℝ)
+      have hEq : realTanh (|(numerical32 xN2k : ℝ)| - 34 / 1000) - 1 / 1000000 - 2 / 1000 =
+          realTanh (|(numerical32 xN2k : ℝ)| - 34 / 1000) - (1 / 1000000 + 2 / 1000) := by ring
+      exact le_trans (sub_le_sub_left (by norm_num) _) (hEq ▸ h1)
+    exact le_trans (sub_le_sub (realTanh_mono hArg) (by norm_num)) hL2.2.1
   have hz4Ge : realTanh (realTanh (60 / 100 * |(numerical32 xN2k : ℝ)| - 62 / 1000) -
       3 / 1000) - 1 / 100000 ≤ |(numerical32 (Portable.tanh o4k) : ℝ)| := by
     have hArg2 : realTanh (60 / 100 * |(numerical32 xN2k : ℝ)| - 62 / 1000) - 3 / 1000 ≤
         ((|numerical32 h4k| - 2 / 1000 : ℚ) : ℝ) := by
-      have hm := realTanh_mono hArg4
-      rw [Rat.cast_sub, Rat.cast_abs]; push_cast; linarith only [hHid4, hm]
-    linarith only [hL2.2.2, realTanh_mono hArg2]
+      have hm := sub_le_sub_right (le_trans (sub_le_sub_right (realTanh_mono hArg4) _) hHid4)
+        (2 / 1000 : ℝ)
+      rw [q_cast_abs_sub, Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat]
+      have hEq : realTanh (60 / 100 * |(numerical32 xN2k : ℝ)| - 62 / 1000) - 1 / 1000000 -
+          2 / 1000 =
+          realTanh (60 / 100 * |(numerical32 xN2k : ℝ)| - 62 / 1000) -
+          (1 / 1000000 + 2 / 1000) := by ring
+      exact le_trans (sub_le_sub_left (by norm_num) _) (hEq ▸ hm)
+    exact le_trans (sub_le_sub (realTanh_mono hArg2) (by norm_num)) hL2.2.2
   have hPw := piecewise_tanh_prod_lower hxN2kLoR hxN2kHiR
   have hProdEq : |numerical32 (Portable.tanh o2k)| * |numerical32 (Portable.tanh o4k)| =
       numerical32 (Portable.tanh o2k) * numerical32 (Portable.tanh o4k) := by
     rw [← abs_mul, abs_of_nonneg hL2.1]
   have hB2 : (377 / 1000 : ℝ) ≤
       realTanh (realTanh (|(numerical32 xN2k : ℝ)| - 34 / 1000) - 3 / 1000) :=
-    le_trans realTanh_397_ge (realTanh_mono (by linarith only [hTanh400]))
+    le_trans realTanh_397_ge (realTanh_mono
+      (le_trans (by norm_num : (397 / 1000 : ℝ) ≤ 400 / 1000 - 3 / 1000)
+        (sub_le_sub_right hTanh400 _)))
   have hB4 : (204 / 1000 : ℝ) ≤
       realTanh (realTanh (60 / 100 * |(numerical32 xN2k : ℝ)| - 62 / 1000) - 3 / 1000) :=
-    le_trans realTanh_207_ge (realTanh_mono (by linarith only [hTanh210]))
+    le_trans realTanh_207_ge (realTanh_mono
+      (le_trans (by norm_num : (207 / 1000 : ℝ) ≤ 210 / 1000 - 3 / 1000)
+        (sub_le_sub_right hTanh210 _)))
   have hz2Pos : (0 : ℝ) ≤
-      realTanh (realTanh (|(numerical32 xN2k : ℝ)| - 34 / 1000) - 3 / 1000) - 1 / 100000 := by
-    linarith only [hB2]
+      realTanh (realTanh (|(numerical32 xN2k : ℝ)| - 34 / 1000) - 3 / 1000) - 1 / 100000 :=
+    le_trans (by norm_num) (sub_le_sub_right hB2 _)
   have hz4Pos : (0 : ℝ) ≤
       realTanh (realTanh (60 / 100 * |(numerical32 xN2k : ℝ)| - 62 / 1000) - 3 / 1000) -
-        1 / 100000 := by
-    linarith only [hB4]
+        1 / 100000 :=
+    le_trans (by norm_num) (sub_le_sub_right hB4 _)
   have hTB2 := tanh_bounds _ ho2F
   refine ⟨tanh_finite _ ho2F, tanh_finite _ ho4F, ?_, ?_, abs_le.mpr ⟨hTB2.1, hTB2.2⟩⟩
   · exact Rat.cast_le (K := ℝ).mp (by
-      rw [← hProdEq]; push_cast
+      rw [← hProdEq]
+      simp only [Rat.cast_add, Rat.cast_mul, Rat.cast_pow, Rat.cast_abs, Rat.cast_div,
+        Rat.cast_ofNat]
       have hMul := mul_le_mul hz2Ge hz4Ge hz4Pos (le_trans hz2Pos hz2Ge)
-      have hSqAbs : |(numerical32 xN2k : ℝ)| ^ 2 = (numerical32 xN2k : ℝ) ^ 2 := sq_abs _
-      rw [hSqAbs] at hPw
+      rw [sq_abs] at hPw
       exact le_trans hPw hMul)
-  · exact Rat.cast_le (K := ℝ).mp (by rw [Rat.cast_abs]; push_cast; linarith only [hz2Ge, hB2])
+  · exact Rat.cast_le (K := ℝ).mp (by
+      rw [Rat.cast_abs, Rat.cast_div, Rat.cast_ofNat, Rat.cast_ofNat]
+      exact le_trans (by norm_num : (37 / 100 : ℝ) ≤ 377 / 1000 - 1 / 100000)
+        (le_trans (sub_le_sub_right hB2 _) hz2Ge))
 
 private theorem perceiving_trunk_entry_bound (seed : UInt64)
     (trunk : TrunkState probe2Cfg.trunkShape)
@@ -438,6 +454,17 @@ private theorem perceiving_trunk_entry_bound (seed : UInt64)
     (hxN2Each k).2.1 (hxN2Each k).2.2 (hxN4Each k).2.2.1
     hL1.1 hL1.2.1 hL1.2.2 hO2.1 hO4.1 hO2.2 hO4.2
 
+private theorem rtu_linearStep_proj_get {α : Type} (units obsDim : Nat)
+    (proj : Acorn.DiagonalRtu.LinearUnitResult obsDim → α)
+    (params : Acorn.DiagonalRtu.Params units obsDim)
+    (st : Acorn.DiagonalRtu.LinearState units obsDim)
+    (obs32 : Vector Binary32 obsDim) (u : Fin units) :
+    (Vector.map proj (Vector.ofFn fun index =>
+      (Acorn.DiagonalRtu.linearUnitStepCosted .tanh params st obs32 index).val)).get u =
+      proj (Acorn.DiagonalRtu.linearUnitStepCosted .tanh params st obs32 u).val := by
+  change (Vector.map proj _)[u.val]'u.isLt = _
+  rw [Vector.getElem_map, Vector.getElem_ofFn, Fin.eta]
+
 private theorem rtu_linearStep_unit_eq (units obsDim : Nat)
     (params : Acorn.DiagonalRtu.Params units obsDim)
     (st : Acorn.DiagonalRtu.LinearState units obsDim)
@@ -459,48 +486,79 @@ private theorem rtu_linearStep_unit_eq (units obsDim : Nat)
       Conversion.narrow (PortableTrig.tanhWide64 (Conversion.widen n1.value)) ∧
     step.1.out2.get u =
       Conversion.narrow (PortableTrig.tanhWide64 (Conversion.widen n2.value)) := by
-  have hDot1 : (Acorn.DiagonalRtu.dotProduct64Costed (params.wx1.get u) obs32).val =
-      Acorn.DiagonalRtu.dotProduct64 (params.wx1.get u) obs32 := rfl
-  have hDot2 : (Acorn.DiagonalRtu.dotProduct64Costed (params.wx2.get u) obs32).val =
-      Acorn.DiagonalRtu.dotProduct64 (params.wx2.get u) obs32 := rfl
   dsimp only
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · simp only [Acorn.DiagonalRtu.linearStepCosted, CostedWith.bind_val,
+  have hU :
+      let res := (Acorn.DiagonalRtu.linearUnitStepCosted .tanh params st obs32 u).val
+      let dyn := UnitDynamics.compute NuLogParam.default ThetaLogParam.default
+      let p1 := linearPre1 dyn (Conversion.widen (st.h1.get u).value)
+        (Conversion.widen (st.h2.get u).value)
+        (Acorn.DiagonalRtu.dotProduct64 (params.wx1.get u) obs32)
+      let p2 := linearPre2 dyn (Conversion.widen (st.h1.get u).value)
+        (Conversion.widen (st.h2.get u).value)
+        (Acorn.DiagonalRtu.dotProduct64 (params.wx2.get u) obs32)
+      let n1 := Acorn.DiagonalRtu.Finite32.orFallback (st.h1.get u) (Conversion.narrow p1)
+      let n2 := Acorn.DiagonalRtu.Finite32.orFallback (st.h2.get u) (Conversion.narrow p2)
+      res.h1 = n1 ∧ res.h2 = n2 ∧
+      res.out1 = Conversion.narrow (PortableTrig.tanhWide64 (Conversion.widen n1.value)) ∧
+      res.out2 = Conversion.narrow (PortableTrig.tanhWide64 (Conversion.widen n2.value)) := by
+    simp only [Acorn.DiagonalRtu.linearUnitStepCosted, PostActivation.eval64,
+      CostedWith.bind_val, CostedWith.op_val, CostedWith.pure_val, hNu, hTh]
+    exact ⟨rfl, rfl, rfl, rfl⟩
+  have hStep :
+      let results := Vector.ofFn fun index =>
+        (Acorn.DiagonalRtu.linearUnitStepCosted .tanh params st obs32 index).val
+      (Acorn.DiagonalRtu.linearStepCosted .tanh params st obs32).val.2.h1 =
+        results.map (·.h1) ∧
+      (Acorn.DiagonalRtu.linearStepCosted .tanh params st obs32).val.2.h2 =
+        results.map (·.h2) ∧
+      (Acorn.DiagonalRtu.linearStepCosted .tanh params st obs32).val.1.out1 =
+        results.map (·.out1) ∧
+      (Acorn.DiagonalRtu.linearStepCosted .tanh params st obs32).val.1.out2 =
+        results.map (·.out2) := by
+    simp only [Acorn.DiagonalRtu.linearStepCosted, CostedWith.bind_val,
       CostedWith.ofFn_val, CostedWith.mapVector_val, CostedWith.op_val, CostedWith.pure_val]
-    change (Vector.map (fun item : Acorn.DiagonalRtu.LinearUnitResult obsDim => item.h1)
-      (Vector.ofFn fun index => (Acorn.DiagonalRtu.linearUnitStepCosted .tanh
-        params st obs32 index).val))[u.val]'u.isLt = _
-    simp only [Vector.getElem_map, Vector.getElem_ofFn, Fin.eta,
-      Acorn.DiagonalRtu.linearUnitStepCosted, PostActivation.eval64,
-      CostedWith.bind_val, CostedWith.ofFn_val, CostedWith.op_val, CostedWith.pure_val,
-      hNu, hTh, hDot1]
-  · simp only [Acorn.DiagonalRtu.linearStepCosted, CostedWith.bind_val,
-      CostedWith.ofFn_val, CostedWith.mapVector_val, CostedWith.op_val, CostedWith.pure_val]
-    change (Vector.map (fun item : Acorn.DiagonalRtu.LinearUnitResult obsDim => item.h2)
-      (Vector.ofFn fun index => (Acorn.DiagonalRtu.linearUnitStepCosted .tanh
-        params st obs32 index).val))[u.val]'u.isLt = _
-    simp only [Vector.getElem_map, Vector.getElem_ofFn, Fin.eta,
-      Acorn.DiagonalRtu.linearUnitStepCosted, PostActivation.eval64,
-      CostedWith.bind_val, CostedWith.ofFn_val, CostedWith.op_val, CostedWith.pure_val,
-      hNu, hTh, hDot2]
-  · simp only [Acorn.DiagonalRtu.linearStepCosted, CostedWith.bind_val,
-      CostedWith.ofFn_val, CostedWith.mapVector_val, CostedWith.op_val, CostedWith.pure_val]
-    change (Vector.map (fun item : Acorn.DiagonalRtu.LinearUnitResult obsDim => item.out1)
-      (Vector.ofFn fun index => (Acorn.DiagonalRtu.linearUnitStepCosted .tanh
-        params st obs32 index).val))[u.val]'u.isLt = _
-    simp only [Vector.getElem_map, Vector.getElem_ofFn, Fin.eta,
-      Acorn.DiagonalRtu.linearUnitStepCosted, PostActivation.eval64,
-      CostedWith.bind_val, CostedWith.ofFn_val, CostedWith.op_val, CostedWith.pure_val,
-      hNu, hTh, hDot1]
-  · simp only [Acorn.DiagonalRtu.linearStepCosted, CostedWith.bind_val,
-      CostedWith.ofFn_val, CostedWith.mapVector_val, CostedWith.op_val, CostedWith.pure_val]
-    change (Vector.map (fun item : Acorn.DiagonalRtu.LinearUnitResult obsDim => item.out2)
-      (Vector.ofFn fun index => (Acorn.DiagonalRtu.linearUnitStepCosted .tanh
-        params st obs32 index).val))[u.val]'u.isLt = _
-    simp only [Vector.getElem_map, Vector.getElem_ofFn, Fin.eta,
-      Acorn.DiagonalRtu.linearUnitStepCosted, PostActivation.eval64,
-      CostedWith.bind_val, CostedWith.ofFn_val, CostedWith.op_val, CostedWith.pure_val,
-      hNu, hTh, hDot2]
+    exact ⟨trivial, trivial, trivial, trivial⟩
+  rw [hStep.1, hStep.2.1, hStep.2.2.1, hStep.2.2.2]
+  exact ⟨(rtu_linearStep_proj_get units obsDim (·.h1) params st obs32 u).trans hU.1,
+    (rtu_linearStep_proj_get units obsDim (·.h2) params st obs32 u).trans hU.2.1,
+    (rtu_linearStep_proj_get units obsDim (·.out1) params st obs32 u).trans hU.2.2.1,
+    (rtu_linearStep_proj_get units obsDim (·.out2) params st obs32 u).trans hU.2.2.2⟩
+
+private theorem rtu_feats_get_lo {maxTokens maxScalars : Nat}
+    (st : State probe2Cfg) (obs : StructuredObs maxTokens maxScalars) (u : Fin 8) :
+    (encodeAndRtuCosted probe2Cfg st obs).val.1.get ⟨u.val, Nat.lt_trans u.isLt (by decide)⟩ =
+      (Acorn.DiagonalRtu.linearStepCosted .tanh st.rtuParams st.rtuState
+        (unitScalarVecToBinary32 (encodeObs probe2Cfg obs))).val.1.out1.get u := by
+  have hG := encodeAndRtu_feats_get probe2Cfg st obs ⟨u.val, Nat.lt_trans u.isLt (by decide)⟩
+  rw [hG]; simp only [show u.val < probe2Cfg.rtuUnits from u.isLt, ↓reduceDIte]; rfl
+
+private theorem rtu_feats_get_hi {maxTokens maxScalars : Nat}
+    (st : State probe2Cfg) (obs : StructuredObs maxTokens maxScalars) (u : Fin 8) :
+    (encodeAndRtuCosted probe2Cfg st obs).val.1.get ⟨8 + u.val, Nat.add_lt_add_left u.isLt 8⟩ =
+      (Acorn.DiagonalRtu.linearStepCosted .tanh st.rtuParams st.rtuState
+        (unitScalarVecToBinary32 (encodeObs probe2Cfg obs))).val.1.out2.get u := by
+  have hG := encodeAndRtu_feats_get probe2Cfg st obs ⟨8 + u.val, Nat.add_lt_add_left u.isLt 8⟩
+  have hN : ¬ (8 + u.val < probe2Cfg.rtuUnits) := by change ¬ (8 + u.val < 8); omega
+  rw [hG]
+  have hSub : 8 + u.val - probe2Cfg.rtuUnits = u.val := Nat.add_sub_cancel_left 8 u.val
+  simp only [hN, ↓reduceDIte, hSub]; rfl
+
+private theorem fin16_pair_split (f : Fin 16 → ℚ) :
+    ((List.finRange 16).map f).sum =
+      ((List.finRange 8).map fun u : Fin 8 =>
+        f ⟨u.val, Nat.lt_trans u.isLt (by decide)⟩ +
+          f ⟨8 + u.val, Nat.add_lt_add_left u.isLt 8⟩).sum := by
+  have hL : List.finRange 16 =
+      [⟨0, by decide⟩, ⟨1, by decide⟩, ⟨2, by decide⟩, ⟨3, by decide⟩,
+       ⟨4, by decide⟩, ⟨5, by decide⟩, ⟨6, by decide⟩, ⟨7, by decide⟩,
+       ⟨8, by decide⟩, ⟨9, by decide⟩, ⟨10, by decide⟩, ⟨11, by decide⟩,
+       ⟨12, by decide⟩, ⟨13, by decide⟩, ⟨14, by decide⟩, ⟨15, by decide⟩] := by decide
+  have hR : List.finRange 8 =
+      [⟨0, by decide⟩, ⟨1, by decide⟩, ⟨2, by decide⟩, ⟨3, by decide⟩,
+       ⟨4, by decide⟩, ⟨5, by decide⟩, ⟨6, by decide⟩, ⟨7, by decide⟩] := by decide
+  rw [hL, hR]
+  simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]
+  ring
 
 theorem perceiving_3step_latent_dot_lower {maxTokens maxScalars : Nat}
     (cfg : AgentConfig) (hCfg : cfg = AgentConfig.default ⟨2, by decide⟩ (by decide))
@@ -582,63 +640,20 @@ theorem perceiving_3step_latent_dot_lower {maxTokens maxScalars : Nat}
     have hS4Eq :=
       rtu_linearStep_unit_eq probe2Cfg.rtuUnits probe2Cfg.obsDim s0.rtuParams fwd3.nextRtuState
         obs32 u hNu hTh
-    have hx2_1 : x2.get ⟨u.val, by omega⟩ =
-        (Acorn.DiagonalRtu.linearStepCosted .tanh s0.rtuParams rtu0 obs32).val.1.out1.get u := by
-      have hG : x2.get ⟨u.val, by omega⟩ =
-          if h : u.val < probe2Cfg.rtuUnits then
-            (Acorn.DiagonalRtu.linearStepCosted .tanh s0.rtuParams rtu0 obs32).val.1.out1[u.val]'h
-          else
-            (Acorn.DiagonalRtu.linearStepCosted .tanh s0.rtuParams rtu0 obs32).val.1.out2[
-              u.val - probe2Cfg.rtuUnits]'(by change u.val - 8 < 8; omega) :=
-        encodeAndRtu_feats_get probe2Cfg s2 obs ⟨u.val, by change u.val < 16; omega⟩
-      rw [hG]; simp only [show u.val < probe2Cfg.rtuUnits from u.isLt, ↓reduceDIte]; rfl
-    have hx2_2 : x2.get ⟨8 + u.val, by omega⟩ =
-        (Acorn.DiagonalRtu.linearStepCosted .tanh s0.rtuParams rtu0 obs32).val.1.out2.get u := by
-      have hG : x2.get ⟨8 + u.val, by omega⟩ =
-          if h : 8 + u.val < probe2Cfg.rtuUnits then
-            (Acorn.DiagonalRtu.linearStepCosted .tanh s0.rtuParams rtu0 obs32).val.1.out1[
-              8 + u.val]'h
-          else
-            (Acorn.DiagonalRtu.linearStepCosted .tanh s0.rtuParams rtu0 obs32).val.1.out2[
-              8 + u.val - probe2Cfg.rtuUnits]'(by change 8 + u.val - 8 < 8; omega) :=
-        encodeAndRtu_feats_get probe2Cfg s2 obs ⟨8 + u.val, by change 8 + u.val < 16; omega⟩
-      rw [hG]
-      have hN : ¬ (8 + u.val < probe2Cfg.rtuUnits) := by change ¬ (8 + u.val < 8); omega
-      simp only [hN, ↓reduceDIte]
-      change (Acorn.DiagonalRtu.linearStepCosted .tanh s0.rtuParams rtu0 obs32).val.1.out2[
-        8 + u.val - 8]'(by change 8 + u.val - 8 < 8; omega) = _
-      simp only [Nat.add_sub_cancel_left]; rfl
-    have hx4_1 : x4.get ⟨u.val, by omega⟩ =
+    have hx2_1 : x2.get ⟨u.val, Nat.lt_trans u.isLt (by decide)⟩ =
+        (Acorn.DiagonalRtu.linearStepCosted .tanh s0.rtuParams rtu0 obs32).val.1.out1.get u :=
+      rtu_feats_get_lo s2 obs u
+    have hx2_2 : x2.get ⟨8 + u.val, Nat.add_lt_add_left u.isLt 8⟩ =
+        (Acorn.DiagonalRtu.linearStepCosted .tanh s0.rtuParams rtu0 obs32).val.1.out2.get u :=
+      rtu_feats_get_hi s2 obs u
+    have hx4_1 : x4.get ⟨u.val, Nat.lt_trans u.isLt (by decide)⟩ =
         (Acorn.DiagonalRtu.linearStepCosted .tanh s0.rtuParams
-          fwd3.nextRtuState obs32).val.1.out1.get u := by
-      have hG : x4.get ⟨u.val, by omega⟩ =
-          if h : u.val < probe2Cfg.rtuUnits then
-            (Acorn.DiagonalRtu.linearStepCosted .tanh s0.rtuParams
-              fwd3.nextRtuState obs32).val.1.out1[u.val]'h
-          else
-            (Acorn.DiagonalRtu.linearStepCosted .tanh s0.rtuParams
-              fwd3.nextRtuState obs32).val.1.out2[
-              u.val - probe2Cfg.rtuUnits]'(by change u.val - 8 < 8; omega) :=
-        encodeAndRtu_feats_get probe2Cfg s4 obs ⟨u.val, by change u.val < 16; omega⟩
-      rw [hG]; simp only [show u.val < probe2Cfg.rtuUnits from u.isLt, ↓reduceDIte]; rfl
-    have hx4_2 : x4.get ⟨8 + u.val, by omega⟩ =
+          fwd3.nextRtuState obs32).val.1.out1.get u :=
+      rtu_feats_get_lo s4 obs u
+    have hx4_2 : x4.get ⟨8 + u.val, Nat.add_lt_add_left u.isLt 8⟩ =
         (Acorn.DiagonalRtu.linearStepCosted .tanh s0.rtuParams
-          fwd3.nextRtuState obs32).val.1.out2.get u := by
-      have hG : x4.get ⟨8 + u.val, by omega⟩ =
-          if h : 8 + u.val < probe2Cfg.rtuUnits then
-            (Acorn.DiagonalRtu.linearStepCosted .tanh s0.rtuParams
-              fwd3.nextRtuState obs32).val.1.out1[8 + u.val]'h
-          else
-            (Acorn.DiagonalRtu.linearStepCosted .tanh s0.rtuParams
-              fwd3.nextRtuState obs32).val.1.out2[
-              8 + u.val - probe2Cfg.rtuUnits]'(by change 8 + u.val - 8 < 8; omega) :=
-        encodeAndRtu_feats_get probe2Cfg s4 obs ⟨8 + u.val, by change 8 + u.val < 16; omega⟩
-      rw [hG]
-      have hN : ¬ (8 + u.val < probe2Cfg.rtuUnits) := by change ¬ (8 + u.val < 8); omega
-      simp only [hN, ↓reduceDIte]
-      change (Acorn.DiagonalRtu.linearStepCosted .tanh s0.rtuParams
-        fwd3.nextRtuState obs32).val.1.out2[8 + u.val - 8]'(by change 8 + u.val - 8 < 8; omega) = _
-      simp only [Nat.add_sub_cancel_left]; rfl
+          fwd3.nextRtuState obs32).val.1.out2.get u :=
+      rtu_feats_get_hi s4 obs u
     dsimp only at hS2Eq hS3Eq hS4Eq
     have hH2_1 := hS2Eq.1; rw [← hNext2] at hH2_1
     have hH2_2 := hS2Eq.2.1; rw [← hNext2] at hH2_2
@@ -672,27 +687,10 @@ theorem perceiving_3step_latent_dot_lower {maxTokens maxScalars : Nat}
       exact ⟨hEq ▸ hU.2.2.2.1, hEq ▸ hU.2.2.2.2.2.2.2.2.2.2.2.1,
         hEq ▸ hU.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hEq ▸ hU.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1⟩
   have hcB := (hUnitRtu ⟨0, by decide⟩).2.2.2.2.2.2.2.2
-  have hPairSplit : ∀ (f : Fin 16 → ℚ),
-      ((List.finRange 16).map f).sum =
-        ((List.finRange 8).map fun u : Fin 8 =>
-          f ⟨u.val, by omega⟩ + f ⟨8 + u.val, by omega⟩).sum := fun f => by
-    have hL : List.finRange 16 =
-        [⟨0, by decide⟩, ⟨1, by decide⟩, ⟨2, by decide⟩, ⟨3, by decide⟩,
-         ⟨4, by decide⟩, ⟨5, by decide⟩, ⟨6, by decide⟩, ⟨7, by decide⟩,
-         ⟨8, by decide⟩, ⟨9, by decide⟩, ⟨10, by decide⟩, ⟨11, by decide⟩,
-         ⟨12, by decide⟩, ⟨13, by decide⟩, ⟨14, by decide⟩, ⟨15, by decide⟩] := by
-      decide
-    have hR : List.finRange 8 =
-        [⟨0, by decide⟩, ⟨1, by decide⟩, ⟨2, by decide⟩, ⟨3, by decide⟩,
-         ⟨4, by decide⟩, ⟨5, by decide⟩, ⟨6, by decide⟩, ⟨7, by decide⟩] := by
-      decide
-    rw [hL, hR]
-    simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]
-    ring
   have hSum4Le : ((List.finRange 16).map fun j => numerical32 (x4.get j) ^ 2).sum ≤
       (905 / 100 : ℚ) * ((List.finRange 16).map fun j => numerical32 (x2.get j) ^ 2).sum := by
-    rw [hPairSplit (fun j => numerical32 (x4.get j) ^ 2),
-      hPairSplit (fun j => numerical32 (x2.get j) ^ 2),
+    rw [fin16_pair_split (fun j => numerical32 (x4.get j) ^ 2),
+      fin16_pair_split (fun j => numerical32 (x2.get j) ^ 2),
       ← list_sum_mul_left]
     exact list_sum_le_sum (List.finRange 8) _ _ fun u _ =>
       (hUnitRtu u).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
@@ -736,7 +734,8 @@ theorem perceiving_3step_latent_dot_lower {maxTokens maxScalars : Nat}
     have hSumXN2' : (1578 / 100 : ℚ) ≤
         ((List.finRange 16).map fun k : Fin 16 => numerical32 (xN2.get k) ^ 2).sum := hSumXN2
     norm_num at hSum
-    exact le_trans (by linarith only [hSumXN2']) hSum
+    exact le_trans (le_trans (by norm_num)
+      (add_le_add le_rfl (mul_le_mul_of_nonneg_left hSumXN2' (by norm_num)))) hSum
   · have hSum := list_sum_le_sum (List.finRange 16) (fun _ => (37 / 100 : ℚ) ^ 2)
       (fun k => numerical32 (fwd2.zLatent.get k).value ^ 2) (fun k _ => by
         have h := pow_le_pow_left₀ (by norm_num) (hTrunkEntry k).2.1 2
