@@ -173,41 +173,35 @@ theorem selectMaskedAction_singleton2_exact
       defaultSarsaConfig.initialEpsilon defaultSarsaConfig.targetEpsilon rng).2 =
       Rng.advance 3 rng :=
     selectMaskedAction_rng_advance2 vals (singletonMask2 a) _ _ rng
-  have hAct : (selectMaskedAction vals (singletonMask2 a)
-      defaultSarsaConfig.initialEpsilon defaultSarsaConfig.targetEpsilon rng).1.action = a := by
+  have hSel :
+      let sel := selectMaskedAction vals (singletonMask2 a)
+        defaultSarsaConfig.initialEpsilon defaultSarsaConfig.targetEpsilon rng
+      sel.1.action = a ∧ sel.1.behaviorProb = oneUnit ∧ sel.1.targetProb = oneUnit := by
+    dsimp only
     unfold selectMaskedAction selectMaskedActionCosted
     simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.length_val,
       CostedWith.range_val, CostedWith.foldl_val]
     have hL : (legalActionsCosted (singletonMask2 a)).val = [a] := hLeg
     rw [hL, hCands]
-    simp only [ite_self]
-    rw [pad_fst_eq2]
-    exact reservoir_singleton2 a _ _
-  refine ⟨hAct, ?_, ?_, hRng, ?_⟩
-  · unfold selectMaskedAction selectMaskedActionCosted
-    simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.length_val,
-      CostedWith.range_val, CostedWith.foldl_val]
-    have hL : (legalActionsCosted (singletonMask2 a)).val = [a] := hLeg
-    rw [hL, hCands]
     simp only [ite_self, List.length_singleton, List.foldl_cons, List.foldl_nil, Bool.false_or]
     rw [pad_fst_eq2, reservoir_singleton2, beq_self_eq_true]
-    exact maskedActionProb_init_singleton
-  · unfold selectMaskedAction selectMaskedActionCosted
-    simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.length_val,
-      CostedWith.range_val, CostedWith.foldl_val]
-    have hL : (legalActionsCosted (singletonMask2 a)).val = [a] := hLeg
-    rw [hL, hCands]
-    simp only [ite_self, List.length_singleton, List.foldl_cons, List.foldl_nil, Bool.false_or]
-    rw [pad_fst_eq2, reservoir_singleton2, beq_self_eq_true]
-    exact maskedActionProb_tgt_singleton
+    exact ⟨rfl, maskedActionProb_init_singleton, maskedActionProb_tgt_singleton⟩
+  refine ⟨hSel.1, hSel.2.1, hSel.2.2, hRng, ?_⟩
   · unfold sarsaTargetProbRawCosted
     simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.length_val, CostedWith.foldl_val]
     have hL : (legalActionsCosted (singletonMask2 a)).val = [a] := hLeg
-    have hAll : (singletonMask2 a).allowed[a] = true := by simp [singletonMask2]
+    have hAll : (singletonMask2 a).allowed[a] = true := by
+      change (Vector.ofFn fun b => decide (b = a))[a.val]'a.isLt = true
+      rw [Vector.getElem_ofFn]; exact decide_eq_true rfl
     rw [hL, hSCands, hAll]
     simp only [List.length_singleton, List.foldl_cons, List.foldl_nil, Bool.false_or,
       beq_self_eq_true]
     exact maskedActionProb_tgt_singleton
+
+private theorem q_abs_le_of_sub_sel {x y c e : ℚ} (h : |x - y| ≤ e) (hy : |y| ≤ c) :
+    |x| ≤ c + e :=
+  le_trans (sub_le_iff_le_add'.mp (le_trans (abs_sub_abs_le_abs_sub x y) h))
+    (add_le_add hy le_rfl)
 
 private theorem tieWindow_bounds_sel :
     tieWindow.Finite ∧ 0 < numerical32 tieWindow ∧ numerical32 tieWindow ≤ 2 / 1000000 := by
@@ -233,11 +227,7 @@ private theorem b32_sub_finite_sel (x y : Binary32) (hx : x.Finite) (hy : y.Fini
   have hFits : ModelFits Format.binary32
       (Float.Model.UnpackedFloat.sub Format.binary32 (decoded32 x) (decoded32 y)) :=
     model_fits_of_value_bound Format.binary32 _ (model_normalized_finite _ _ hOp.1) 7 (by decide)
-      (by have hT := abs_sub_abs_le_abs_sub
-            (unpackedValue (Float.Model.UnpackedFloat.sub Format.binary32
-              (decoded32 x) (decoded32 y))) (numerical32 x - numerical32 y)
-          have h128 : (128 : ℚ) = (2 : ℚ) ^ (7 : Int) := by norm_num
-          rw [← h128]; linarith only [hT, hErr, hB])
+      (le_trans (q_abs_le_of_sub_sel hErr hB) (by norm_num))
   have hDec : unpack Format.binary32 (pack Format.binary32
       (Float.Model.UnpackedFloat.sub Format.binary32
         (Float32.Model.ofBits x.bits).unpack (Float32.Model.ofBits y.bits).unpack)) =
@@ -269,8 +259,9 @@ theorem selectMaskedAction_twoArm_gap_picks
   have hTie : b32LessOrEqual ((vals.get win).sub tieWindow) (vals.get win) = true ∧
       b32LessOrEqual ((vals.get win).sub tieWindow) (vals.get (otherFin2 win)) = false := by
     have hAbsSub : |numerical32 (vals.get win) - numerical32 tieWindow| ≤ 17 := by
-      have hTri := abs_sub (numerical32 (vals.get win)) (numerical32 tieWindow)
-      rw [abs_of_pos hTieB.2.1] at hTri; linarith only [hTri, hWinAbs, hTieB.2.2]
+      have hTieAbs : |numerical32 tieWindow| ≤ 2 / 1000000 := by
+        rw [abs_of_pos hTieB.2.1]; exact hTieB.2.2
+      exact le_trans (abs_sub _ _) (le_trans (add_le_add hWinAbs hTieAbs) (by norm_num))
     have hSubF := b32_sub_finite_sel (vals.get win) tieWindow hWinF hTieB.1
       (le_trans hAbsSub (by norm_num))
     have hSubRel := binary32_sub_relative (vals.get win) tieWindow hWinF hTieB.1 hSubF
@@ -278,16 +269,36 @@ theorem selectMaskedAction_twoArm_gap_picks
       have hR := binary32_sub_roundNearestEven (vals.get win) tieWindow hWinF hTieB.1 hSubF
       have hTiePosR : (0 : ℝ) < (numerical32 tieWindow : ℝ) :=
         (Rat.cast_pos (K := ℝ)).mpr hTieB.2.1
-      have hMono := roundNearestEven_mono Format.binary32 (by
-        linarith only [hTiePosR] :
-          (numerical32 (vals.get win) : ℝ) - (numerical32 tieWindow : ℝ) ≤
-            (numerical32 (vals.get win) : ℝ))
+      have hMono := roundNearestEven_mono Format.binary32
+        (sub_le_self (numerical32 (vals.get win) : ℝ) (le_of_lt hTiePosR))
       rw [← hR, roundNearestEven_exact32 (vals.get win) hWinF] at hMono
       exact (Rat.cast_le (K := ℝ)).mp hMono
     have hLoLtSub :
         numerical32 (vals.get (otherFin2 win)) < numerical32 ((vals.get win).sub tieWindow) := by
-      have hA := (abs_le.mp hSubRel).1
-      linarith only [hA, hAbsSub, hTieB.2.2, hGap]
+      have hErr2 : |numerical32 ((vals.get win).sub tieWindow) -
+          (numerical32 (vals.get win) - numerical32 tieWindow)| ≤ 2 / 1000000 :=
+        le_trans hSubRel (le_trans (add_le_add (div_le_div_of_nonneg_right hAbsSub (by norm_num))
+          le_rfl) (by norm_num))
+      have hSubGe : numerical32 (vals.get win) - 4 / 1000000 ≤
+          numerical32 ((vals.get win).sub tieWindow) := by
+        have h1 : numerical32 (vals.get win) - numerical32 tieWindow - 2 / 1000000 ≤
+            numerical32 ((vals.get win).sub tieWindow) := by
+          rw [← neg_add_eq_sub]; exact le_sub_iff_add_le.mp (abs_le.mp hErr2).1
+        have h2 := sub_le_sub_right (sub_le_sub_left hTieB.2.2 (numerical32 (vals.get win)))
+          (2 / 1000000)
+        have hEq : numerical32 (vals.get win) - 2 / 1000000 - 2 / 1000000 =
+            numerical32 (vals.get win) - 4 / 1000000 := by ring
+        rw [hEq] at h2
+        exact le_trans h2 h1
+      have hOthLt : numerical32 (vals.get (otherFin2 win)) <
+          numerical32 (vals.get win) - 4 / 1000000 := by
+        have h1 : numerical32 (vals.get (otherFin2 win)) + 1 / 1000000 ≤
+            numerical32 (vals.get win) - 4 / 1000000 := by
+          refine le_sub_iff_add_le.mpr ?_
+          rw [add_assoc]
+          exact le_trans (add_le_add le_rfl (by norm_num)) hGap
+        exact lt_of_lt_of_le (lt_add_of_pos_right _ (by norm_num)) h1
+      exact lt_of_lt_of_le hOthLt hSubGe
     refine ⟨?_, ?_⟩
     · simp only [b32LessOrEqual, Binary32.finite_not_nan _ hSubF, Binary32.finite_not_nan _ hWinF,
         Bool.not_false, Bool.true_and, numerical32_less (vals.get win) _ hWinF hSubF,
@@ -312,7 +323,7 @@ theorem selectMaskedAction_twoArm_gap_picks
         rw [numerical32_less _ _ hWinF hWinF]; exact decide_eq_false (lt_irrefl _)
       have hNLt : (vals.get act0).less (vals.get act1) = false := by
         rw [numerical32_less _ _ hWinF hOthF]
-        exact decide_eq_false (by linarith only [hGap])
+        exact decide_eq_false (not_lt.mpr (le_trans (le_add_of_nonneg_right (by norm_num)) hGap))
       simp only [Binary32.finite_not_nan _ hWinF, hSelf, hNLt, Bool.or_self,
         Bool.false_eq_true, ↓reduceIte, List.filter_cons, List.filter_nil, hTie.1, hTie.2, hW]
       rfl
@@ -322,7 +333,7 @@ theorem selectMaskedAction_twoArm_gap_picks
         rw [numerical32_less _ _ hOthF hOthF]; exact decide_eq_false (lt_irrefl _)
       have hLt : (vals.get act0).less (vals.get act1) = true := by
         rw [numerical32_less _ _ hOthF hWinF]
-        exact decide_eq_true (by linarith only [hGap])
+        exact decide_eq_true (lt_of_lt_of_le (lt_add_of_pos_right _ (by norm_num)) hGap)
       simp only [Binary32.finite_not_nan _ hOthF, hSelf, hLt, Bool.or_self,
         Bool.false_or, Bool.false_eq_true, ↓reduceIte, List.filter_cons, List.filter_nil,
         hTie.1, hTie.2, hW]; rfl
@@ -338,6 +349,44 @@ theorem selectMaskedAction_twoArm_gap_picks
   rw [pad_fst_eq2]
   change (reservoirCosted pool 0 _ _).val.1 = win; rw [hPoolEq]; exact reservoir_singleton2 _ _ _
 
+private theorem q_halfSum_prod_err {p s x : ℚ}
+    (h1 : |p - (1 / 2 : ℚ) * s| ≤ 1 / 137438953472) (h2 : |s - x| ≤ 1 / 10000000) :
+    |p - (1 / 2 : ℚ) * x| ≤ 1 / 1000000 := by
+  have hId : p - (1 / 2 : ℚ) * x = (p - (1 / 2 : ℚ) * s) + (1 / 2 : ℚ) * (s - x) := by ring
+  rw [hId]
+  have hTri := abs_add_le (p - (1 / 2 : ℚ) * s) ((1 / 2 : ℚ) * (s - x))
+  rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 2)] at hTri
+  exact le_trans hTri (le_trans (add_le_add h1 (mul_le_mul_of_nonneg_left h2 (by norm_num)))
+    (by norm_num))
+
+private theorem ulp_bin32_pow4_le_sel :
+    ulp Format.binary32 ((2 : ℝ) ^ (4 : Int)) ≤ (2 : ℝ) ^ (-19 : Int) := by
+  rw [ulp_zpow]
+  have hExp : Format.binary32.targetExponent (4 + 1) = -19 := by decide
+  rw [hExp]
+
+private theorem b64_narrow_err_4_sel (y : Binary64) (hy : y.Finite) (hB : |numerical64 y| ≤ 4) :
+    (Conversion.narrow y).Finite ∧
+      |numerical32 (Conversion.narrow y) - numerical64 y| ≤ 1 / 1000000 := by
+  have hNarF : (Conversion.narrow y).Finite :=
+    narrow_finite_of_abs_le y hy (le_trans hB (by norm_num))
+  have hNarR := narrow_roundNearestEven y hy hNarF
+  have hUlp : ulp Format.binary32 (numerical64 y : ℝ) ≤ (2 : ℝ) ^ (-19 : Int) := by
+    rw [← ulp_abs]
+    have h16 : |(numerical64 y : ℝ)| ≤ (2 : ℝ) ^ (4 : Int) := by
+      have hR : |(numerical64 y : ℝ)| ≤ ((16 : ℚ) : ℝ) := by
+        rw [← Rat.cast_abs]; exact (Rat.cast_le (K := ℝ)).mpr (le_trans hB (by norm_num))
+      have hC : ((16 : ℚ) : ℝ) = (2 : ℝ) ^ (4 : Int) := by norm_num
+      rwa [hC] at hR
+    exact le_trans (ulp_mono Format.binary32 (abs_nonneg _) h16) ulp_bin32_pow4_le_sel
+  have hNarErrR : |(numerical32 (Conversion.narrow y) : ℝ) - (numerical64 y : ℝ)| ≤
+      ((1 / 1000000 : ℚ) : ℝ) := by
+    rw [hNarR]
+    exact le_trans (roundNearestEven_half_ulp Format.binary32 (numerical64 y : ℝ))
+      (le_trans (div_le_div_of_nonneg_right hUlp (by norm_num)) (by norm_num))
+  rw [← Rat.cast_sub, ← Rat.cast_abs] at hNarErrR
+  exact ⟨hNarF, (Rat.cast_le (K := ℝ)).mp hNarErrR⟩
+
 private theorem blended64_halfSum_approx (qSarsa qPlan : Binary32)
     (hSF : qSarsa.Finite) (hPF : qPlan.Finite)
     (hSAbs : |numerical32 qSarsa| ≤ 1) (hPAbs : |numerical32 qPlan| ≤ 5) :
@@ -352,74 +401,35 @@ private theorem blended64_halfSum_approx (qSarsa qPlan : Binary32)
   have hWPN := numerical_widen_exact qPlan hPF
   set sum64 := (Conversion.widen qSarsa).add (Conversion.widen qPlan)
   have hExactSumAbs : |numerical32 qSarsa + numerical32 qPlan| ≤ 6 :=
-    le_trans (abs_add_le (numerical32 qSarsa) (numerical32 qPlan))
-      (by linarith only [hSAbs, hPAbs])
+    le_trans (abs_add_le _ _) (le_trans (add_le_add hSAbs hPAbs) (by norm_num))
   have hSumAbs : |numerical64 (Conversion.widen qSarsa) +
       numerical64 (Conversion.widen qPlan)| ≤ 6 := by rw [hWSN, hWPN]; exact hExactSumAbs
   have hAdd := binary64_add_finite_error _ _ hWSF hWPF (le_trans hSumAbs (by norm_num))
   have hAddErr : |numerical64 sum64 - (numerical32 qSarsa + numerical32 qPlan)| ≤
       1 / 10000000 := by
     have hE := hAdd.2; rw [hWSN, hWPN] at hE; exact le_trans hE (by norm_num)
-  have hSumB : |numerical64 sum64| ≤ 7 := by
-    have hT := abs_sub_abs_le_abs_sub (numerical64 sum64) (numerical32 qSarsa + numerical32 qPlan)
-    linarith only [hT, hAddErr, hExactSumAbs]
+  have hSumB : |numerical64 sum64| ≤ 7 :=
+    le_trans (q_abs_le_of_sub_sel hAddErr hExactSumAbs) (by norm_num)
   have hMul := binary64_mul_finite_error half64 sum64 b64_half_fin hAdd.1 (by
-    rw [b64_half_num, abs_mul, abs_of_nonneg (show (0 : ℚ) ≤ 1 / 2 by norm_num)]
-    linarith only [hSumB])
+    rw [b64_half_num, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 2)]
+    exact le_trans (mul_le_mul_of_nonneg_left hSumB (by norm_num)) (by norm_num))
   set prod := half64.mul sum64
   have hProdErr : |numerical64 prod - (1 / 2 : ℚ) * (numerical32 qSarsa + numerical32 qPlan)| ≤
-      1 / 1000000 := by
-    have hE := hMul.2; rw [b64_half_num] at hE
-    have hTri := abs_add_le (numerical64 prod - (1 / 2 : ℚ) * numerical64 sum64)
-      ((1 / 2 : ℚ) * (numerical64 sum64 - (numerical32 qSarsa + numerical32 qPlan)))
-    rw [abs_mul, abs_of_nonneg (show (0 : ℚ) ≤ 1 / 2 by norm_num)] at hTri
-    have hId : numerical64 prod - (1 / 2 : ℚ) * (numerical32 qSarsa + numerical32 qPlan) =
-        (numerical64 prod - (1 / 2 : ℚ) * numerical64 sum64) +
-        (1 / 2 : ℚ) * (numerical64 sum64 - (numerical32 qSarsa + numerical32 qPlan)) := by ring
-    rw [hId]; linarith only [hTri, hE, hAddErr]
+      1 / 1000000 :=
+    q_halfSum_prod_err (b64_half_num ▸ hMul.2) hAddErr
   have hHalfExact : |(1 / 2 : ℚ) * (numerical32 qSarsa + numerical32 qPlan)| ≤ 3 := by
-    rw [abs_mul, abs_of_nonneg (show (0 : ℚ) ≤ 1 / 2 by norm_num)]; linarith only [hExactSumAbs]
-  have hProdAbs : |numerical64 prod| ≤ 4 := by
-    have hT := abs_sub_abs_le_abs_sub (numerical64 prod)
-      ((1 / 2 : ℚ) * (numerical32 qSarsa + numerical32 qPlan))
-    linarith only [hT, hProdErr, hHalfExact]
-  have hNarF : (Conversion.narrow prod).Finite :=
-    narrow_finite_of_abs_le prod hMul.1 (le_trans hProdAbs (by norm_num))
-  have hNarR := narrow_roundNearestEven prod hMul.1 hNarF
-  have hUlp : ulp Format.binary32 (numerical64 prod : ℝ) ≤ (2 : ℝ) ^ (-19 : Int) := by
-    rw [← ulp_abs]
-    have h16 : |(numerical64 prod : ℝ)| ≤ (2 : ℝ) ^ (4 : Int) := by
-      have hP16 : |numerical64 prod| ≤ 16 := le_trans hProdAbs (by norm_num)
-      have hR : |(numerical64 prod : ℝ)| ≤ ((16 : ℚ) : ℝ) := by
-        rw [← Rat.cast_abs]; exact (Rat.cast_le (K := ℝ)).mpr hP16
-      have hC : ((16 : ℚ) : ℝ) = (2 : ℝ) ^ (4 : Int) := by norm_num
-      rwa [hC] at hR
-    have hU4 : ulp Format.binary32 ((2 : ℝ) ^ (4 : Int)) ≤ (2 : ℝ) ^ (-19 : Int) := by
-      rw [ulp_zpow]
-      have hExp : Format.binary32.targetExponent (4 + 1) = -19 := by decide
-      rw [hExp]
-    exact le_trans (ulp_mono Format.binary32 (abs_nonneg _) h16) hU4
-  have hNarErrR : |(numerical32 (Conversion.narrow prod) : ℝ) - (numerical64 prod : ℝ)| ≤
-      ((1 / 1000000 : ℚ) : ℝ) := by
-    rw [hNarR]
-    exact le_trans (roundNearestEven_half_ulp Format.binary32 (numerical64 prod : ℝ))
-      (le_trans (div_le_div_of_nonneg_right hUlp (by norm_num)) (by norm_num))
-  rw [← Rat.cast_sub, ← Rat.cast_abs] at hNarErrR
-  have hNarErr : |numerical32 (Conversion.narrow prod) - numerical64 prod| ≤ 1 / 1000000 :=
-    (Rat.cast_le (K := ℝ)).mp hNarErrR
+    rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 2)]
+    exact le_trans (mul_le_mul_of_nonneg_left hExactSumAbs (by norm_num)) (by norm_num)
+  have hProdAbs : |numerical64 prod| ≤ 4 :=
+    le_trans (q_abs_le_of_sub_sel hProdErr hHalfExact) (by norm_num)
+  have hNar := b64_narrow_err_4_sel prod hMul.1 hProdAbs
   have hTotalErr : |numerical32 (Conversion.narrow prod) -
       (1 / 2 : ℚ) * (numerical32 qSarsa + numerical32 qPlan)| ≤ 2 / 1000000 := by
-    have hId : numerical32 (Conversion.narrow prod) -
-        (1 / 2 : ℚ) * (numerical32 qSarsa + numerical32 qPlan) =
-        (numerical32 (Conversion.narrow prod) - numerical64 prod) +
-        (numerical64 prod - (1 / 2 : ℚ) * (numerical32 qSarsa + numerical32 qPlan)) := by ring
-    rw [hId]
     have hTri := abs_add_le (numerical32 (Conversion.narrow prod) - numerical64 prod)
       (numerical64 prod - (1 / 2 : ℚ) * (numerical32 qSarsa + numerical32 qPlan))
-    linarith only [hTri, hNarErr, hProdErr]
-  refine ⟨hNarF, ?_, hTotalErr⟩
-  have hT := abs_sub_abs_le_abs_sub (numerical32 (Conversion.narrow prod)) (numerical64 prod)
-  linarith only [hT, hNarErr, hProdAbs]
+    rw [sub_add_sub_cancel] at hTri
+    exact le_trans hTri (le_trans (add_le_add hNar.2 hProdErr) (by norm_num))
+  exact ⟨hNar.1, le_trans (q_abs_le_of_sub_sel hNar.2 hProdAbs) (by norm_num), hTotalErr⟩
 
 theorem blended64_halfSum_gap
     (sarsaVals planVals : Vector Binary32 2) (win : Fin 2) (S P G : ℚ)
@@ -445,7 +455,47 @@ theorem blended64_halfSum_gap
   have hO := abs_le.mp (hEach (otherFin2 win)).2.2
   have hSW := abs_le.mp (hSB win)
   have hSO := abs_le.mp (hSB (otherFin2 win))
-  linarith only [hW.1, hO.2, hSW.1, hSO.2, hPG, hGap]
+  have hWGe : (1 / 2 : ℚ) * (numerical32 (sarsaVals.get win) + numerical32 (planVals.get win)) -
+      2 / 1000000 ≤ numerical32 (blend.get win) := by
+    rw [← neg_add_eq_sub]; exact le_sub_iff_add_le.mp hW.1
+  have hOLe : numerical32 (blend.get (otherFin2 win)) ≤
+      (1 / 2 : ℚ) * (numerical32 (sarsaVals.get (otherFin2 win)) +
+        numerical32 (planVals.get (otherFin2 win))) + 2 / 1000000 :=
+    sub_le_iff_le_add'.mp hO.2
+  have hSumGap : numerical32 (sarsaVals.get (otherFin2 win)) +
+      numerical32 (planVals.get (otherFin2 win)) + 1 / 20000 ≤
+      numerical32 (sarsaVals.get win) + numerical32 (planVals.get win) := by
+    have hSDiff : -(2 * S) ≤ numerical32 (sarsaVals.get win) -
+        numerical32 (sarsaVals.get (otherFin2 win)) := by
+      have h := sub_le_sub hSW.1 hSO.2
+      have h2S : -S - S = -(2 * S) := by ring
+      rwa [h2S] at h
+    have hTot : (1 / 20000 : ℚ) ≤ (numerical32 (sarsaVals.get win) +
+        numerical32 (planVals.get win)) -
+        (numerical32 (sarsaVals.get (otherFin2 win)) +
+          numerical32 (planVals.get (otherFin2 win))) := by
+      have hRe : (numerical32 (sarsaVals.get win) + numerical32 (planVals.get win)) -
+          (numerical32 (sarsaVals.get (otherFin2 win)) +
+            numerical32 (planVals.get (otherFin2 win))) =
+          (numerical32 (sarsaVals.get win) - numerical32 (sarsaVals.get (otherFin2 win))) +
+          (numerical32 (planVals.get win) - numerical32 (planVals.get (otherFin2 win))) := by ring
+      rw [hRe]
+      have hG : (1 / 20000 : ℚ) ≤ -(2 * S) + G := by
+        have h := add_le_add (le_refl (-(2 * S))) hGap
+        have hEq : -(2 * S) + (2 * S + 1 / 20000) = 1 / 20000 := by ring
+        rwa [hEq] at h
+      exact le_trans hG (add_le_add hSDiff hPG)
+    exact le_sub_iff_add_le'.mp hTot
+  have hHalf := mul_le_mul_of_nonneg_left hSumGap (by norm_num : (0 : ℚ) ≤ 1 / 2)
+  rw [mul_add] at hHalf
+  have hMid : (1 / 2 : ℚ) * (numerical32 (sarsaVals.get (otherFin2 win)) +
+      numerical32 (planVals.get (otherFin2 win))) + 2 / 1000000 + 1 / 200000 ≤
+      (1 / 2 : ℚ) * (numerical32 (sarsaVals.get win) + numerical32 (planVals.get win)) -
+        2 / 1000000 :=
+    le_sub_iff_add_le.mpr (by
+      rw [add_assoc, add_assoc]
+      exact le_trans (add_le_add le_rfl (by norm_num)) hHalf)
+  exact le_trans (add_le_add hOLe le_rfl) (le_trans hMid hWGe)
 
 theorem step_track_idle_to_exec {maxTokens maxScalars signalCount : Nat}
     (m : State probeCfg) (hIdle : m.planner.track = .idle)
@@ -494,9 +544,89 @@ def seedExploresAt2Or4 (seedToRng : UInt64 → Rng.Xoshiro256) (seed : UInt64) :
 def seedExploresAt2Or6 (seedToRng : UInt64 → Rng.Xoshiro256) (seed : UInt64) : Bool :=
   seedExploresAt 2 seedToRng seed || seedExploresAt 6 seedToRng seed
 
-theorem v2Seed0_noExplore24 : seedExploresAt2Or4 v2SeedToRng 0 = false := by decide
+private abbrev eps64BitsSel : Binary64 := ⟨0x3fb99999a0000000⟩
 
-theorem v2Seed0_noExplore26 : seedExploresAt2Or6 v2SeedToRng 0 = false := by decide
+private theorem eps64BitsSel_eq : Conversion.widen defaultInitialEpsilon32 = eps64BitsSel := by
+  decide
+
+private def seedExploreTripleSel (seed : UInt64) : Bool × Bool × Bool :=
+  let r2 := Rng.advance 6 (v2SeedToRng seed)
+  let r4 := Rng.advance 6 r2
+  let r6 := Rng.advance 6 r4
+  (r2.nextF64.1.less eps64BitsSel, r4.nextF64.1.less eps64BitsSel, r6.nextF64.1.less eps64BitsSel)
+
+private theorem seedExploresAt2Or4_eq_triple (seed : UInt64) :
+    seedExploresAt2Or4 v2SeedToRng seed =
+      ((seedExploreTripleSel seed).1 || (seedExploreTripleSel seed).2.1) := by
+  unfold seedExploresAt2Or4 seedExploresAt seedExploreTripleSel
+  dsimp only
+  rw [eps64BitsSel_eq, ← Rng.advance_add]
+
+private theorem seedExploresAt2Or6_eq_triple (seed : UInt64) :
+    seedExploresAt2Or6 v2SeedToRng seed =
+      ((seedExploreTripleSel seed).1 || (seedExploreTripleSel seed).2.2) := by
+  unfold seedExploresAt2Or6 seedExploresAt seedExploreTripleSel
+  dsimp only
+  rw [eps64BitsSel_eq, ← Rng.advance_add, ← Rng.advance_add]
+
+private theorem v2Seed0_triple_eq : seedExploreTripleSel 0 = (false, false, false) := by decide
+
+theorem v2Seed0_noExplore24 : seedExploresAt2Or4 v2SeedToRng 0 = false := by
+  rw [seedExploresAt2Or4_eq_triple, v2Seed0_triple_eq]; rfl
+
+theorem v2Seed0_noExplore26 : seedExploresAt2Or6 v2SeedToRng 0 = false := by
+  rw [seedExploresAt2Or6_eq_triple, v2Seed0_triple_eq]; rfl
+
+private theorem foldl_pair_counts_eq (p q : UInt64 → Bool) :
+    ∀ (xs : List UInt64) (a b : Nat),
+      xs.foldl (fun acc s => (acc.1 + if p s then 1 else 0, acc.2 + if q s then 1 else 0)) (a, b) =
+        (a + xs.countP p, b + xs.countP q)
+  | [], a, b => by simp
+  | x :: rest, a, b => by
+    simp only [List.foldl_cons, List.countP_cons, foldl_pair_counts_eq p q rest]
+    cases p x <;> cases q x <;> simp <;> omega
+
+private def probeSeedCounts24_26 : Nat × Nat :=
+  defaultProbeSeedList.foldl (fun acc s =>
+    let t := seedExploreTripleSel s
+    (acc.1 + if t.1 || t.2.1 then 1 else 0, acc.2 + if t.1 || t.2.2 then 1 else 0)) (0, 0)
+
+private theorem probeSeedCounts24_26_le :
+    probeSeedCounts24_26.1 ≤ 2 ∧ probeSeedCounts24_26.2 ≤ 2 := by
+  have hOk : (match probeSeedCounts24_26 with | (a, b) => decide (a ≤ 2) && decide (b ≤ 2)) =
+      true := by decide
+  rcases h : probeSeedCounts24_26 with ⟨a, b⟩
+  rw [h] at hOk
+  exact ⟨of_decide_eq_true (Bool.and_eq_true _ _ |>.mp hOk).1,
+    of_decide_eq_true (Bool.and_eq_true _ _ |>.mp hOk).2⟩
+
+private theorem defaultProbeSeedList_countP24_le :
+    defaultProbeSeedList.countP (seedExploresAt2Or4 v2SeedToRng) ≤ 2 := by
+  have hFun : seedExploresAt2Or4 v2SeedToRng =
+      fun s => (seedExploreTripleSel s).1 || (seedExploreTripleSel s).2.1 :=
+    funext seedExploresAt2Or4_eq_triple
+  have hFold := foldl_pair_counts_eq
+    (fun s => (seedExploreTripleSel s).1 || (seedExploreTripleSel s).2.1)
+    (fun s => (seedExploreTripleSel s).1 || (seedExploreTripleSel s).2.2)
+    defaultProbeSeedList 0 0
+  have hEq : probeSeedCounts24_26.1 =
+      defaultProbeSeedList.countP (seedExploresAt2Or4 v2SeedToRng) := by
+    rw [hFun]; exact (congrArg Prod.fst hFold).trans (Nat.zero_add _)
+  rw [← hEq]; exact probeSeedCounts24_26_le.1
+
+private theorem defaultProbeSeedList_countP26_le :
+    defaultProbeSeedList.countP (seedExploresAt2Or6 v2SeedToRng) ≤ 2 := by
+  have hFun : seedExploresAt2Or6 v2SeedToRng =
+      fun s => (seedExploreTripleSel s).1 || (seedExploreTripleSel s).2.2 :=
+    funext seedExploresAt2Or6_eq_triple
+  have hFold := foldl_pair_counts_eq
+    (fun s => (seedExploreTripleSel s).1 || (seedExploreTripleSel s).2.1)
+    (fun s => (seedExploreTripleSel s).1 || (seedExploreTripleSel s).2.2)
+    defaultProbeSeedList 0 0
+  have hEq : probeSeedCounts24_26.2 =
+      defaultProbeSeedList.countP (seedExploresAt2Or6 v2SeedToRng) := by
+    rw [hFun]; exact (congrArg Prod.snd hFold).trans (Nat.zero_add _)
+  rw [← hEq]; exact probeSeedCounts24_26_le.2
 
 private theorem probeSeedList_sum_eq_sel (p : UInt64 → Bool) :
     ∀ xs : List UInt64,
@@ -520,7 +650,7 @@ theorem defaultProbeSeedDist_pred_failProb_le (p : UInt64 → Bool)
   refine le_trans (le_of_eq hCongr) ?_
   rw [hSupp, List.sum_toFinset _ hNodup, probeSeedList_sum_eq_sel]
   have hCntQ : ((defaultProbeSeedList.countP p : Nat) : ℚ) ≤ 2 := by exact_mod_cast hCnt
-  linarith
+  exact le_trans (mul_le_mul_of_nonneg_right hCntQ (by norm_num)) (by norm_num)
 
 theorem defaultProbeSeedDist_pred_expect_le (p : UInt64 → Bool)
     (hCnt : defaultProbeSeedList.countP p ≤ 2) :
@@ -534,21 +664,25 @@ theorem defaultProbeSeedDist_pred_expect_le (p : UInt64 → Bool)
 
 theorem defaultProbeSeedDist_v2_failProb24_le :
     defaultProbeSeedDist.failProb (fun s => seedExploresAt2Or4 v2SeedToRng s = true) ≤ 1 / 4 :=
-  defaultProbeSeedDist_pred_failProb_le (seedExploresAt2Or4 v2SeedToRng) (by decide)
+  defaultProbeSeedDist_pred_failProb_le (seedExploresAt2Or4 v2SeedToRng)
+    defaultProbeSeedList_countP24_le
 
 theorem defaultProbeSeedDist_v2_expect24_le :
     defaultProbeSeedDist.expect
       (fun s => if seedExploresAt2Or4 v2SeedToRng s then (1 : ℚ) else 0) ≤ 1 / 4 :=
-  defaultProbeSeedDist_pred_expect_le (seedExploresAt2Or4 v2SeedToRng) (by decide)
+  defaultProbeSeedDist_pred_expect_le (seedExploresAt2Or4 v2SeedToRng)
+    defaultProbeSeedList_countP24_le
 
 theorem defaultProbeSeedDist_v2_failProb26_le :
     defaultProbeSeedDist.failProb (fun s => seedExploresAt2Or6 v2SeedToRng s = true) ≤ 1 / 4 :=
-  defaultProbeSeedDist_pred_failProb_le (seedExploresAt2Or6 v2SeedToRng) (by decide)
+  defaultProbeSeedDist_pred_failProb_le (seedExploresAt2Or6 v2SeedToRng)
+    defaultProbeSeedList_countP26_le
 
 theorem defaultProbeSeedDist_v2_expect26_le :
     defaultProbeSeedDist.expect
       (fun s => if seedExploresAt2Or6 v2SeedToRng s then (1 : ℚ) else 0) ≤ 1 / 4 :=
-  defaultProbeSeedDist_pred_expect_le (seedExploresAt2Or6 v2SeedToRng) (by decide)
+  defaultProbeSeedDist_pred_expect_le (seedExploresAt2Or6 v2SeedToRng)
+    defaultProbeSeedList_countP26_le
 
 private theorem step_uniform_projection_exists_of {maxTokens maxScalars signalCount : Nat}
     (state : State probeCfg) (obs : StructuredObs maxTokens maxScalars)

@@ -113,7 +113,8 @@ theorem initial_trunkWeightsNonZero (cfg : AgentConfig) (seed : UInt64) :
     rw [hw']
     split
     · have hA := v2DiagTrunkWeight_abs w
-      exact ⟨fun h0 => by rw [h0, abs_zero] at hA; norm_num at hA, by linarith⟩
+      exact ⟨fun h0 => by rw [h0, abs_zero] at hA; norm_num at hA,
+        le_trans (le_of_eq hA) (by norm_num)⟩
     · exact ⟨b32_abs_ge_of_ne_zero_signedBand trunkOffDiagInBaseBits w (by decide) (by decide),
         le_trans (v2OffDiagInWeight_abs w) (by norm_num)⟩
   · obtain ⟨w, hw⟩ := State.initial_trunk_wOut_entry cfg seed k i
@@ -122,7 +123,8 @@ theorem initial_trunkWeightsNonZero (cfg : AgentConfig) (seed : UInt64) :
     rw [hw']
     split
     · have hA := v2DiagTrunkWeight_abs w
-      exact ⟨fun h0 => by rw [h0, abs_zero] at hA; norm_num at hA, by linarith⟩
+      exact ⟨fun h0 => by rw [h0, abs_zero] at hA; norm_num at hA,
+        le_trans (le_of_eq hA) (by norm_num)⟩
     · exact ⟨b32_abs_ge_of_ne_zero_signedBand trunkOffDiagOutBaseBits w (by decide) (by decide),
         le_trans (v2OffDiagOutWeight_abs w) (by norm_num)⟩
 
@@ -188,9 +190,10 @@ private theorem narrow_widen_eq_of_nonzero (x : Binary32) (hx : x.Finite)
       Conversion.narrow ((Conversion.widen x).sub z) = x := by
   have hWF := Conversion.widen_finite x hx
   have hWN := numerical_widen_exact x hx
-  have hAdd := b64_add_zero_r (Conversion.widen x) z hWF hz hz0 (by rw [hWN]; linarith)
+  have hAdd := b64_add_zero_r (Conversion.widen x) z hWF hz hz0
+    (by rw [hWN]; exact le_trans hB (by norm_num))
   have hSubF := (binary64_sub_finite_error (Conversion.widen x) z hWF hz
-    (by rw [hWN, hz0, sub_zero]; linarith)).1
+    (by rw [hWN, hz0, sub_zero]; exact le_trans hB (by norm_num))).1
   have hSubR := binary64_sub_roundNearestEven (Conversion.widen x) z hWF hz hSubF
   rw [hz0, Rat.cast_zero, sub_zero, roundNearestEven_exact64 _ hWF] at hSubR
   have hSubN : numerical64 ((Conversion.widen x).sub z) = numerical32 x :=
@@ -244,8 +247,7 @@ theorem prevControlOutputGrad_zero_of_zeroWeights (cfg : AgentConfig)
     exact abs_le.mpr ⟨hLo, hHi⟩
   have hZSq := binary64_mul_finite_error _ _ hZF hZF (by
     rw [numerical_widen_exact _ (prev.latent.get k).legal.1, abs_mul]
-    have := mul_le_mul hZB hZB (abs_nonneg _) zero_le_one
-    linarith)
+    exact le_trans (mul_le_mul hZB hZB (abs_nonneg _) zero_le_one) (by norm_num))
   have hZSqB : |numerical64 ((Conversion.widen (prev.latent.get k).value).mul
       (Conversion.widen (prev.latent.get k).value))| ≤ 2 := by
     have hT := abs_sub_abs_le_abs_sub
@@ -254,13 +256,14 @@ theorem prevControlOutputGrad_zero_of_zeroWeights (cfg : AgentConfig)
       (numerical32 (prev.latent.get k).value * numerical32 (prev.latent.get k).value)
     have h2 := hZSq.2; rw [numerical_widen_exact _ (prev.latent.get k).legal.1] at h2
     rw [abs_mul] at hT
-    have := mul_le_mul hZB hZB (abs_nonneg _) zero_le_one
-    linarith
+    exact le_trans (sub_le_iff_le_add.mp (le_trans hT h2))
+      (le_trans (add_le_add le_rfl (mul_le_mul hZB hZB (abs_nonneg _) zero_le_one)) (by norm_num))
   have hSechF := (binary64_sub_finite_error PortableTrig.one64 _ b64_one_fin hZSq.1 (by
     rw [b64_one_num]
     have hT := abs_sub (1 : ℚ) (numerical64 ((Conversion.widen (prev.latent.get k).value).mul
       (Conversion.widen (prev.latent.get k).value)))
-    rw [abs_one] at hT; linarith)).1
+    rw [abs_one] at hT
+    exact le_trans hT (le_trans (add_le_add le_rfl hZSqB) (by norm_num)))).1
   have hM2 := b64_mul_zero_l _ _ hM1.1 hSechF hM1.2
   exact narrow_zero_of_num64 _ hM2.1 hM2.2
 
@@ -300,15 +303,14 @@ private theorem tanhDeriv_finite_local (h : Binary32) (hF : h.Finite) (hB : |num
   have hWN := numerical_widen_exact h hF
   have hSq := binary64_mul_finite_error _ _ hWF hWF (by
     rw [hWN, abs_mul]
-    have := mul_le_mul hB hB (abs_nonneg _) zero_le_one
-    linarith)
+    exact le_trans (mul_le_mul hB hB (abs_nonneg _) zero_le_one) (by norm_num))
   have hSqB : |numerical64 ((Conversion.widen h).mul (Conversion.widen h))| ≤ 2 := by
     have hT := abs_sub_abs_le_abs_sub
       (numerical64 ((Conversion.widen h).mul (Conversion.widen h)))
       (numerical32 h * numerical32 h)
     have h2 := hSq.2; rw [hWN] at h2; rw [abs_mul] at hT
-    have := mul_le_mul hB hB (abs_nonneg _) zero_le_one
-    linarith
+    exact le_trans (sub_le_iff_le_add.mp (le_trans hT h2))
+      (le_trans (add_le_add le_rfl (mul_le_mul hB hB (abs_nonneg _) zero_le_one)) (by norm_num))
   have hOneF : CompactTrunk.one64.Finite := by decide
   have hOneN : numerical64 CompactTrunk.one64 = 1 := by
     have hE : CompactTrunk.one64 = PortableTrig.one64 := by decide
@@ -316,14 +318,17 @@ private theorem tanhDeriv_finite_local (h : Binary32) (hF : h.Finite) (hB : |num
   have hSub := binary64_sub_finite_error _ _ hOneF hSq.1 (by
     rw [hOneN]
     have hT := abs_sub (1 : ℚ) (numerical64 ((Conversion.widen h).mul (Conversion.widen h)))
-    rw [abs_one] at hT; linarith)
+    rw [abs_one] at hT
+    exact le_trans hT (le_trans (add_le_add le_rfl hSqB) (by norm_num)))
   have hSubB : |numerical64 (CompactTrunk.one64.sub
       ((Conversion.widen h).mul (Conversion.widen h)))| ≤ 4 := by
     have hT := abs_sub_abs_le_abs_sub
       (numerical64 (CompactTrunk.one64.sub ((Conversion.widen h).mul (Conversion.widen h))))
       (numerical64 CompactTrunk.one64 - numerical64 ((Conversion.widen h).mul (Conversion.widen h)))
     have hT2 := abs_sub (1 : ℚ) (numerical64 ((Conversion.widen h).mul (Conversion.widen h)))
-    have hSub2 := hSub.2; rw [hOneN] at hT hSub2; rw [abs_one] at hT2; linarith
+    have hSub2 := hSub.2; rw [hOneN] at hT hSub2; rw [abs_one] at hT2
+    exact le_trans (sub_le_iff_le_add.mp (le_trans hT hSub2))
+      (le_trans (add_le_add le_rfl (le_trans hT2 (add_le_add le_rfl hSqB))) (by norm_num))
   exact narrow_finite_of_abs_lt _ hSub.1 (by
     rw [← Rat.cast_abs]
     exact lt_of_le_of_lt (by exact_mod_cast hSubB)
@@ -371,23 +376,27 @@ private theorem acc64_zero_less_one (rate : UnitRate32) :
 private theorem trunk_dPre_zero {shape : CompactTrunk.Shape} (config : CompactTrunk.Config)
     (hAct : config.activation = .tanh) (trunk : TrunkState shape)
     (hidden : Vector Binary32 shape.hiddenDim)
-    (hHid : ∀ i : Fin shape.hiddenDim, (hidden[i]).Finite ∧ |numerical32 hidden[i]| ≤ 1)
+    (hHid : ∀ i : Fin shape.hiddenDim, (hidden.get i).Finite ∧ |numerical32 (hidden.get i)| ≤ 1)
     (outputGrad : Vector Binary32 shape.outputDim)
-    (hGrad : ∀ k : Fin shape.outputDim, (outputGrad[k]).Finite ∧ numerical32 outputGrad[k] = 0)
+    (hGrad : ∀ k : Fin shape.outputDim,
+      (outputGrad.get k).Finite ∧ numerical32 (outputGrad.get k) = 0)
     (i : Fin shape.hiddenDim) :
     let dp := ((List.finRange shape.outputDim).foldl
       (fun (acc : Binary64) (k : Fin shape.outputDim) =>
-        acc.add ((Conversion.widen outputGrad[k]).mul (Conversion.widen trunk.wOut[k][i].value)))
-      CompactTrunk.zero64).mul (Conversion.widen (config.activation.derivativeOfOutput hidden[i]))
+        acc.add ((Conversion.widen (outputGrad.get k)).mul
+          (Conversion.widen ((trunk.wOut.get k).get i).value)))
+      CompactTrunk.zero64).mul
+      (Conversion.widen (config.activation.derivativeOfOutput (hidden.get i)))
     dp.Finite ∧ numerical64 dp = 0 := by
   dsimp only
   have hFold := b64_fold_zero (List.finRange shape.outputDim)
-    (fun k => (Conversion.widen outputGrad[k]).mul (Conversion.widen trunk.wOut[k][i].value))
+    (fun k => (Conversion.widen (outputGrad.get k)).mul
+      (Conversion.widen ((trunk.wOut.get k).get i).value))
     (fun k => b64_mul_zero_l _ _ (Conversion.widen_finite _ (hGrad k).1)
-      (Conversion.widen_finite _ trunk.wOut[k][i].legal.1)
+      (Conversion.widen_finite _ ((trunk.wOut.get k).get i).legal.1)
       (by rw [numerical_widen_exact _ (hGrad k).1]; exact (hGrad k).2))
     CompactTrunk.zero64 compactZero64_fin compactZero64_num
-  have hDF : (Conversion.widen (config.activation.derivativeOfOutput hidden[i])).Finite := by
+  have hDF : (Conversion.widen (config.activation.derivativeOfOutput (hidden.get i))).Finite := by
     rw [hAct]
     exact Conversion.widen_finite _ (tanhDeriv_finite_local _ (hHid i).1 (hHid i).2)
   exact b64_mul_zero_l _ _ hFold.1 hDF hFold.2
@@ -396,20 +405,20 @@ private theorem trunk_eligCount_zero {n : Nat} (thresh : UInt64) (hThresh : thre
     (ages : Vector UInt64 n) (maxAge : Nat) (hAge : maxAge ≤ 90)
     (hAgeB : ∀ i : Fin n, (ages.get i).toNat ≤ maxAge) :
     (List.finRange n).foldl (fun (count : Nat) (i : Fin n) =>
-      if thresh ≤ satIncU64 ages[i] then count + 1 else count) 0 = 0 := by
+      if thresh ≤ satIncU64 (ages.get i) then count + 1 else count) 0 = 0 := by
   have hGen : ∀ (xs : List (Fin n)) (acc : Nat),
       xs.foldl (fun (count : Nat) (i : Fin n) =>
-        if thresh ≤ satIncU64 ages[i] then count + 1 else count) acc = acc := by
+        if thresh ≤ satIncU64 (ages.get i) then count + 1 else count) acc = acc := by
     intro xs
     induction xs with
     | nil => intro acc; rfl
     | cons hd tl ih =>
       intro acc
       rw [List.foldl_cons]
-      have hNotLe : ¬ (thresh ≤ satIncU64 ages[hd]) := by
+      have hNotLe : ¬ (thresh ≤ satIncU64 (ages.get hd)) := by
         intro hLe
-        have hN : thresh.toNat ≤ (satIncU64 ages[hd]).toNat := hLe
-        have hBi : (ages[hd]).toNat ≤ maxAge := hAgeB hd
+        have hN : thresh.toNat ≤ (satIncU64 (ages.get hd)).toNat := hLe
+        have hBi : (ages.get hd).toNat ≤ maxAge := hAgeB hd
         have hInc := satIncU64_lt (le_trans hBi hAge)
         omega
       simp only [hNotLe, ↓reduceIte]
@@ -431,29 +440,32 @@ theorem compactTrunk_step_preserves_weights_of_zeroGrad {shape : CompactTrunk.Sh
     TrunkWeightsAndZeroTraces init (CompactTrunk.step config trunk x outputGrad tdError).2
       (maxAge + 1) := by
   rcases hInv with ⟨hWIn, hBH, hWOut, hBO, hEIn, hEB, hEOut, hEOB, hAcc, hAgeB⟩
+  have hGrad' : ∀ k : Fin shape.outputDim,
+      (outputGrad.get k).Finite ∧ numerical32 (outputGrad.get k) = 0 := hGrad
   have hFwd := compactTrunk_forwardWithCache_finite config trunk x hx
   let cache := forwardWithCache config trunk x
   have hT1 : ∀ k : Fin shape.outputDim,
       updateTraceWord (Conversion.widen config.traceDecay.value) CompactTrunk.zeroWeight
-        (Conversion.widen outputGrad[k]) = CompactTrunk.zeroWeight := fun k =>
-    updateTraceWord_zero_of_zero _ hDecZero _ (Conversion.widen_finite _ (hGrad k).1)
-      (by rw [numerical_widen_exact _ (hGrad k).1]; exact (hGrad k).2)
+        (Conversion.widen (outputGrad.get k)) = CompactTrunk.zeroWeight := fun k =>
+    updateTraceWord_zero_of_zero _ hDecZero _ (Conversion.widen_finite _ (hGrad' k).1)
+      (by rw [numerical_widen_exact _ (hGrad' k).1]; exact (hGrad' k).2)
   have hT2 : ∀ (k : Fin shape.outputDim) (i : Fin shape.hiddenDim),
       updateTraceWord (Conversion.widen config.traceDecay.value) CompactTrunk.zeroWeight
-        ((Conversion.widen outputGrad[k]).mul (Conversion.widen cache.hidden[i])) =
+        ((Conversion.widen (outputGrad.get k)).mul (Conversion.widen (cache.hidden.get i))) =
       CompactTrunk.zeroWeight := fun k i => by
-    have hM := b64_mul_zero_l _ _ (Conversion.widen_finite _ (hGrad k).1)
+    have hM := b64_mul_zero_l _ _ (Conversion.widen_finite _ (hGrad' k).1)
       (Conversion.widen_finite _ (hFwd.2.1 i).1)
-      (by rw [numerical_widen_exact _ (hGrad k).1]; exact (hGrad k).2)
+      (by rw [numerical_widen_exact _ (hGrad' k).1]; exact (hGrad' k).2)
     exact updateTraceWord_zero_of_zero _ hDecZero _ hM.1 hM.2
-  have hdPre0 := fun i => trunk_dPre_zero config hAct trunk cache.hidden hFwd.2.1 outputGrad hGrad i
+  have hdPre0 := fun i =>
+    trunk_dPre_zero config hAct trunk cache.hidden hFwd.2.1 outputGrad hGrad' i
   have hT3 : ∀ i : Fin shape.hiddenDim,
       updateTraceWord (Conversion.widen config.traceDecay.value) CompactTrunk.zeroWeight _ =
       CompactTrunk.zeroWeight := fun i =>
     updateTraceWord_zero_of_zero _ hDecZero _ (hdPre0 i).1 (hdPre0 i).2
   have hT4 : ∀ (i : Fin shape.hiddenDim) (j : Fin shape.inputDim),
       updateTraceWord (Conversion.widen config.traceDecay.value) CompactTrunk.zeroWeight
-        (Binary64.mul _ (Conversion.widen cache.xNorm[j])) =
+        (Binary64.mul _ (Conversion.widen (cache.xNorm.get j))) =
       CompactTrunk.zeroWeight := fun i j => by
     have hM := b64_mul_zero_l _ _ (hdPre0 i).1 (Conversion.widen_finite _ (hFwd.1 j)) (hdPre0 i).2
     exact updateTraceWord_zero_of_zero _ hDecZero _ hM.1 hM.2
@@ -463,8 +475,8 @@ theorem compactTrunk_step_preserves_weights_of_zeroGrad {shape : CompactTrunk.Sh
     hTr.1 hTr.2.1 hTr.2.2
   have hW : ∀ w : Weight32,
       (w = CompactTrunk.zeroWeight ∨
-        (∃ (i : Fin shape.hiddenDim) (j : Fin shape.inputDim), w = trunk.wIn[i][j]) ∨
-        (∃ (k : Fin shape.outputDim) (i : Fin shape.hiddenDim), w = trunk.wOut[k][i])) →
+        (∃ (i : Fin shape.hiddenDim) (j : Fin shape.inputDim), w = (trunk.wIn.get i).get j) ∨
+        (∃ (k : Fin shape.outputDim) (i : Fin shape.hiddenDim), w = (trunk.wOut.get k).get i)) →
       CompactTrunk.updateWeightWord
         (obgdSignedScale64 config.stepSize config.obgdKappa tdError
           (tracesL1 trunk.eIn trunk.eBias trunk.eOut trunk.eOutBias))
@@ -473,9 +485,9 @@ theorem compactTrunk_step_preserves_weights_of_zeroGrad {shape : CompactTrunk.Sh
     rcases hw with rfl | ⟨i, j, rfl⟩ | ⟨k, i, rfl⟩
     · exact updateWeightWord_of_zeroTrace _ hScF CompactTrunk.zeroWeight (Or.inl rfl)
     · rw [hWIn]
-      exact updateWeightWord_of_zeroTrace _ hScF init.wIn[i][j] (Or.inr (hNZ.1 i j))
+      exact updateWeightWord_of_zeroTrace _ hScF ((init.wIn.get i).get j) (Or.inr (hNZ.1 i j))
     · rw [hWOut]
-      exact updateWeightWord_of_zeroTrace _ hScF init.wOut[k][i] (Or.inr (hNZ.2 k i))
+      exact updateWeightWord_of_zeroTrace _ hScF ((init.wOut.get k).get i) (Or.inr (hNZ.2 k i))
   have hElig0 := trunk_eligCount_zero config.maturityThreshold hThresh trunk.age maxAge hAge hAgeB
   have hAccZ := acc64_zero_less_one config.replacementRate
   dsimp only at hAccZ
@@ -485,10 +497,10 @@ theorem compactTrunk_step_preserves_weights_of_zeroGrad {shape : CompactTrunk.Sh
   refine ⟨hRes.1.trans hWIn, hRes.2.1.trans hBH, hRes.2.2.1.trans hWOut, hRes.2.2.2.1.trans hBO,
     hRes.2.2.2.2.1.trans hEIn, hRes.2.2.2.2.2.1.trans hEB, hRes.2.2.2.2.2.2.1.trans hEOut,
     hRes.2.2.2.2.2.2.2.1.trans hEOB, hRes.2.2.2.2.2.2.2.2.1.trans hAccZ.2, fun i => ?_⟩
-  have hAi := hRes.2.2.2.2.2.2.2.2.2 i
-  have hBi : (trunk.age[i]).toNat ≤ maxAge := hAgeB i
+  have hAi : ((CompactTrunk.step config trunk x outputGrad tdError).2.age.get i) =
+      satIncU64 (trunk.age.get i) := hRes.2.2.2.2.2.2.2.2.2 i
+  have hBi : (trunk.age.get i).toNat ≤ maxAge := hAgeB i
   have hInc := satIncU64_lt (le_trans hBi hAge)
-  change ((CompactTrunk.step config trunk x outputGrad tdError).2.age[i]).toNat ≤ maxAge + 1
   rw [hAi]
   omega
 
@@ -628,7 +640,8 @@ private theorem linearBackward_zero_of_zeroDy {units inputDim : Nat}
     have hSq := binary64_mul_finite_error _ _ hT.1 hT.1 (by
       have hB : |numerical64 (PortableTrig.tanhWide64 (Conversion.widen x))| ≤ 1 :=
         abs_le.mpr ⟨hT.2.1, hT.2.2.1⟩
-      rw [abs_mul]; have := mul_le_mul hB hB (abs_nonneg _) zero_le_one; linarith)
+      rw [abs_mul]
+      exact le_trans (mul_le_mul hB hB (abs_nonneg _) zero_le_one) (by norm_num))
     have hSqB : |numerical64 ((PortableTrig.tanhWide64 (Conversion.widen x)).mul
         (PortableTrig.tanhWide64 (Conversion.widen x)))| ≤ 2 := by
       have hB : |numerical64 (PortableTrig.tanhWide64 (Conversion.widen x))| ≤ 1 :=
@@ -639,12 +652,14 @@ private theorem linearBackward_zero_of_zeroDy {units inputDim : Nat}
         (numerical64 (PortableTrig.tanhWide64 (Conversion.widen x)) *
           numerical64 (PortableTrig.tanhWide64 (Conversion.widen x)))
       rw [abs_mul] at hT2
-      have := mul_le_mul hB hB (abs_nonneg _) zero_le_one; linarith [hSq.2]
+      exact le_trans (sub_le_iff_le_add.mp (le_trans hT2 hSq.2))
+        (le_trans (add_le_add le_rfl (mul_le_mul hB hB (abs_nonneg _) zero_le_one)) (by norm_num))
     exact (binary64_sub_finite_error PortableTrig.one64 _ b64_one_fin hSq.1 (by
       rw [b64_one_num]
       have hT2 := abs_sub (1 : ℚ) (numerical64 ((PortableTrig.tanhWide64 (Conversion.widen x)).mul
         (PortableTrig.tanhWide64 (Conversion.widen x))))
-      rw [abs_one] at hT2; linarith)).1
+      rw [abs_one] at hT2
+      exact le_trans hT2 (le_trans (add_le_add le_rfl hSqB) (by norm_num)))).1
   have hD1 : ∀ u : Fin units,
       let d1 := (Conversion.widen (dy1.get u)).mul
         (PostActivation.tanh.deriv64 (Conversion.widen (rtuState.h1.get u).value))

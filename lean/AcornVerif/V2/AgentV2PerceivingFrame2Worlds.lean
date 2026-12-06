@@ -265,8 +265,8 @@ private theorem perceivingProbeWorld_signal_eq (t1 : Fin 2) (s : ℕ × Fin 2) :
       ((perceivingProbeWorld (t1, true)).percept s).available ∧
     ((perceivingProbeWorld (t1, false)).percept s).signals =
       ((perceivingProbeWorld (t1, true)).percept s).signals := by
-  dsimp only [perceivingProbeWorld, perceivingProbePercept]
-  split_ifs <;> exact ⟨rfl, rfl, rfl⟩
+  rcases s with ⟨n, a⟩
+  rcases n with _ | _ | _ | _ | n <;> exact ⟨rfl, rfl, rfl⟩
 
 theorem perceivingProbe_rewardOnly_same_action4 (t1 : Fin 2)
     (rival : PolyAgent perceivingProbeInterface)
@@ -446,6 +446,68 @@ theorem perceivingProbe_activeRival_dichotomy
   · exact Frame2Scope.noConfusion hSc
   · exact Frame2Scope.noConfusion hSc
 
+private theorem indicator_pair_sum_ge {P Q : Prop} {dP : Decidable (¬ P)} {dQ : Decidable (¬ Q)}
+    {w : ℚ} (hNB : ¬ (P ∧ Q)) (hw : 0 ≤ w) :
+    w ≤ (@ite ℚ (¬ P) dP w 0) + (@ite ℚ (¬ Q) dQ w 0) := by
+  cases dP with
+  | isTrue hnp =>
+    cases dQ with
+    | isTrue hnq => exact le_add_of_nonneg_right hw
+    | isFalse hnnq => change w ≤ w + 0; rw [add_zero]
+  | isFalse hnnp =>
+    cases dQ with
+    | isTrue hnq => change w ≤ 0 + w; rw [zero_add]
+    | isFalse hnnq => exact False.elim (hNB ⟨Classical.byContradiction hnnp,
+        Classical.byContradiction hnnq⟩)
+
+private theorem regret_pair_sum_ge {P Q : Prop} {dP : Decidable P} {dQ : Decidable Q}
+    (hNB : ¬ (P ∧ Q)) :
+    (1 : ℚ) ≤ (@ite ℚ P dP 0 1) + (@ite ℚ Q dQ 0 1) := by
+  cases dP with
+  | isTrue hp =>
+    cases dQ with
+    | isTrue hq => exact False.elim (hNB ⟨hp, hq⟩)
+    | isFalse hnq => change (1 : ℚ) ≤ 0 + 1; rw [zero_add]
+  | isFalse hnp =>
+    cases dQ with
+    | isTrue hq => change (1 : ℚ) ≤ 1 + 0; rw [add_zero]
+    | isFalse hnq => change (1 : ℚ) ≤ 1 + 1; norm_num
+
+private theorem regret_weighted_pair_sum_ge {P Q : Prop} {dP : Decidable P} {dQ : Decidable Q}
+    {w : ℚ} (hNB : ¬ (P ∧ Q)) (hw : 0 ≤ w) :
+    w ≤ w * (@ite ℚ P dP 0 1) + w * (@ite ℚ Q dQ 0 1) := by
+  rw [← mul_add]
+  have h1 := mul_le_mul_of_nonneg_left (@regret_pair_sum_ge P Q dP dQ hNB) hw
+  rwa [mul_one] at h1
+
+private theorem q_four_ab {w a b c d : ℚ} (h1 : w ≤ a + b) (h2 : w ≤ c + d) :
+    2 * w ≤ a + b + c + d := by
+  have h := add_le_add h1 h2
+  have hL : w + w = 2 * w := by ring
+  have hR : (a + b) + (c + d) = a + b + c + d := by ring
+  exact hL ▸ hR ▸ h
+
+private theorem q_four_ac {w a b c d : ℚ} (h1 : w ≤ a + c) (h2 : w ≤ b + d) :
+    2 * w ≤ a + b + c + d := by
+  have h := add_le_add h1 h2
+  have hL : w + w = 2 * w := by ring
+  have hR : (a + c) + (b + d) = a + b + c + d := by ring
+  exact hL ▸ hR ▸ h
+
+private theorem q_four_one_ab {a b c d : ℚ} (h1 : 1 ≤ a + b) (h2 : 1 ≤ c + d) :
+    2 ≤ a + b + c + d := by
+  have h := add_le_add h1 h2
+  have hL : (1 : ℚ) + 1 = 2 := by norm_num
+  have hR : (a + b) + (c + d) = a + b + c + d := by ring
+  exact hL ▸ hR ▸ h
+
+private theorem q_four_one_ac {a b c d : ℚ} (h1 : 1 ≤ a + c) (h2 : 1 ≤ b + d) :
+    2 ≤ a + b + c + d := by
+  have h := add_le_add h1 h2
+  have hL : (1 : ℚ) + 1 = 2 := by norm_num
+  have hR : (a + c) + (b + d) = a + b + c + d := by ring
+  exact hL ▸ hR ▸ h
+
 theorem perceivingProbe_unionRivalMixture_highProb_fails
     {maxBytes maxEncode maxDecode maxMem : Nat}
     (hB : xoshiroLocalBounds.maxBytes ≤ maxBytes)
@@ -491,21 +553,18 @@ theorem perceivingProbe_unionRivalMixture_highProb_fails
     have hw := rivalDist.nonneg s hs
     rcases perceivingProbe_activeRival_dichotomy hB hE hD hM (rival.agent s) (hMix s hs) with
       hFroz | hRO
-    · have hA := perceivingProbe_freezes12_not_both false (rival.agent s) hFroz
-      have hB' := perceivingProbe_freezes12_not_both true (rival.agent s) hFroz
-      split_ifs with b00 b10 b01 b11 b11 b01 b11 b11 b10 b01 b11 b11 b01 b11 b11 <;>
-        first
-        | exact False.elim (hA ⟨b00, b10⟩)
-        | exact False.elim (hB' ⟨b01, b11⟩)
-        | linarith
-    · have hA := perceivingProbe_rewardOnly_not_both ⟨0, by decide⟩ (rival.agent s) hRO
-      have hB' := perceivingProbe_rewardOnly_not_both ⟨1, by decide⟩ (rival.agent s) hRO
-      split_ifs with b00 b10 b01 b11 b11 b01 b11 b11 b10 b01 b11 b11 b01 b11 b11 <;>
-        first
-        | exact False.elim (hA ⟨b00, b01⟩)
-        | exact False.elim (hB' ⟨b10, b11⟩)
-        | linarith
-  linarith
+    · exact q_four_ab
+        (indicator_pair_sum_ge (perceivingProbe_freezes12_not_both false (rival.agent s) hFroz) hw)
+        (indicator_pair_sum_ge (perceivingProbe_freezes12_not_both true (rival.agent s) hFroz) hw)
+    · exact q_four_ac
+        (indicator_pair_sum_ge
+          (perceivingProbe_rewardOnly_not_both ⟨0, by decide⟩ (rival.agent s) hRO) hw)
+        (indicator_pair_sum_ge
+          (perceivingProbe_rewardOnly_not_both ⟨1, by decide⟩ (rival.agent s) hRO) hw)
+  have hUb := add_le_add (add_le_add (add_le_add h00 h10) h01) h11
+  have hLt := add_lt_add (add_lt_add (add_lt_add hHalf hHalf) hHalf) hHalf
+  norm_num at hLt
+  exact not_lt_of_ge (le_trans hSum hUb) hLt
 
 theorem perceivingProbe_unionRivalMixture_regret_fails
     {maxBytes maxEncode maxDecode maxMem : Nat}
@@ -560,22 +619,24 @@ theorem perceivingProbe_unionRivalMixture_regret_fails
       dsimp only [rOf, perceivingProbeRegret]
       rcases perceivingProbe_activeRival_dichotomy hB hE hD hM (rival.agent s) (hMix s hs) with
         hFroz | hRO
-      · have hA := perceivingProbe_freezes12_not_both false (rival.agent s) hFroz
-        have hB' := perceivingProbe_freezes12_not_both true (rival.agent s) hFroz
-        split_ifs with g00 g10 g01 g11 g11 g01 g11 g11 g10 g01 g11 g11 g01 g11 g11 <;>
-          first
-          | exact False.elim (hA ⟨g00, g10⟩)
-          | exact False.elim (hB' ⟨g01, g11⟩)
-          | norm_num
-      · have hA := perceivingProbe_rewardOnly_not_both ⟨0, by decide⟩ (rival.agent s) hRO
-        have hB' := perceivingProbe_rewardOnly_not_both ⟨1, by decide⟩ (rival.agent s) hRO
-        split_ifs with g00 g10 g01 g11 g11 g01 g11 g11 g10 g01 g11 g11 g01 g11 g11 <;>
-          first
-          | exact False.elim (hA ⟨g00, g01⟩)
-          | exact False.elim (hB' ⟨g10, g11⟩)
-          | norm_num
-    nlinarith only [hw, hStep]
-  linarith
+      · exact q_four_one_ab
+          (regret_pair_sum_ge (perceivingProbe_freezes12_not_both false (rival.agent s) hFroz))
+          (regret_pair_sum_ge (perceivingProbe_freezes12_not_both true (rival.agent s) hFroz))
+      · exact q_four_one_ac
+          (regret_pair_sum_ge
+            (perceivingProbe_rewardOnly_not_both ⟨0, by decide⟩ (rival.agent s) hRO))
+          (regret_pair_sum_ge
+            (perceivingProbe_rewardOnly_not_both ⟨1, by decide⟩ (rival.agent s) hRO))
+    have hM := mul_le_mul_of_nonneg_left hStep hw
+    have hL : rivalDist.weight s * 2 = 2 * rivalDist.weight s := by ring
+    have hR : rivalDist.weight s * (rOf i00 s + rOf i10 s + rOf i01 s + rOf i11 s) =
+        rivalDist.weight s * rOf i00 s + rivalDist.weight s * rOf i10 s +
+        rivalDist.weight s * rOf i01 s + rivalDist.weight s * rOf i11 s := by ring
+    exact hL ▸ hR ▸ hM
+  have hUb := add_le_add (add_le_add (add_le_add h00 h10) h01) h11
+  have hLt := add_lt_add (add_lt_add (add_lt_add hHalf hHalf) hHalf) hHalf
+  norm_num at hLt
+  exact not_lt_of_ge (le_trans hSum hUb) hLt
 
 def perceivingProbeIntentPublicSolvers :
     AcornVerif.Intent.Frame2.PublicSolvers (ofPolyInterface perceivingProbeInterface) where
@@ -739,12 +800,10 @@ theorem perceivingWireFactoryHighProbView_refutes_rewardOnly {AgentState : WireI
     have hNB := perceivingProbe_rewardOnly_not_both ⟨0, by decide⟩ _
       (hRO s ((mem_toFrame2SeedDist_iff dist s).mp hs))
     have hw := pDist.nonneg s hs
-    split_ifs with hb0 hb1 hb1
-    · exact False.elim (hNB ⟨hb0, hb1⟩)
-    · linarith
-    · linarith
-    · linarith
-  linarith [hFp (⟨0, by decide⟩, false), hFp (⟨0, by decide⟩, true)]
+    exact indicator_pair_sum_ge hNB hw
+  have hUb := add_le_add (hFp (⟨0, by decide⟩, false)) (hFp (⟨0, by decide⟩, true))
+  have hLt := add_lt_add hHalf hHalf; norm_num at hLt
+  exact not_lt_of_ge (le_trans hSum hUb) hLt
 
 theorem perceivingWireFactoryHighProbView_refutes_const {AgentState : WireInterface → Type}
     (env : AcornVerif.Intent.Frame2.ResourceEnvelope)
@@ -778,7 +837,11 @@ theorem perceivingWireFactoryExpectedRegretView_refutes_rewardOnly
       (fun s => perceivingProbeRegret idx 4 (traceOf (ofPolyWorld (perceivingProbeWorld idx))
         (ofPolyAgent (wireFactoryPolyAgent factory perceivingProbeWireInterface s))
         perceivingProbeStart)) := funext fun s => by rw [perceivingProbe_wireTrace_eq]
-    rw [hEq]; exact hCand idx 4 le_rfl
+    rw [hEq]
+    have hC := hCand idx 4 le_rfl
+    dsimp only [perceivingWireFactoryExpectedRegretView, perceivingWireEval,
+      ofPolyWorldClass] at hC
+    exact hC
   have hSum : (1 : ℚ) ≤
       pDist.expect (fun s => perceivingProbeRegret (⟨0, by decide⟩, false) 4
         (polyTraceOf (perceivingProbeWorld (⟨0, by decide⟩, false))
@@ -794,12 +857,10 @@ theorem perceivingWireFactoryExpectedRegretView_refutes_rewardOnly
       (hRO s ((mem_toFrame2SeedDist_iff dist s).mp hs))
     have hw := pDist.nonneg s hs
     unfold perceivingProbeRegret; dsimp only
-    split_ifs with hg0 hg1 hg1
-    · exact False.elim (hNB ⟨hg0, hg1⟩)
-    · linarith
-    · linarith
-    · linarith
-  linarith [hExp (⟨0, by decide⟩, false), hExp (⟨0, by decide⟩, true)]
+    exact regret_weighted_pair_sum_ge hNB hw
+  have hUb := add_le_add (hExp (⟨0, by decide⟩, false)) (hExp (⟨0, by decide⟩, true))
+  have hLt := add_lt_add hHalf hHalf; norm_num at hLt
+  exact not_lt_of_ge (le_trans hSum hUb) hLt
 
 theorem perceivingWireFactoryExpectedRegretView_refutes_const
     {AgentState : WireInterface → Type}
