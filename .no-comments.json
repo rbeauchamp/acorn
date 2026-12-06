@@ -85,6 +85,10 @@
     {
       "prefix": "lean/AcornTools/RegulaHostApps.lean",
       "reason": "Deferred host-app Regula executable (zero-comment checked in hot lean-boundary-audit source and by no-comments in verify-host-apps.sh)"
+    },
+    {
+      "prefix": "templates/",
+      "reason": "Standalone Layer-2 external candidate templates (zero-comment enforced by tracked-files.sh admit-no-comments during gate.sh and by verify-candidate.sh)"
     }
   ],
   "ratchet": "comment-ratchet.json"

@@ -712,6 +712,109 @@ EOF
   return "$status"
 }
 
+check_templates_no_comments() {
+  local real_root="$1" tmp line meta path seen_dirs=$'\n' work status=0
+  local -a lean_files=()
+  tmp=$(mktemp "${TMPDIR:-/tmp}/acorn-templates-lsfiles.XXXXXX")
+  cleanup_paths+=("$tmp")
+  git --no-optional-locks --literal-pathspecs -C "$real_root" -c core.quotePath=false ls-files --stage -z -- templates > "$tmp" ||
+    fail "git ls-files failed for templates"
+  while IFS= read -r -d '' line; do
+    meta="${line%%$'\t'*}"
+    path="${line#*$'\t'}"
+    [[ "$meta" != "$line" && "$path" == templates/* ]] ||
+      fail "malformed git ls-files record for templates"
+    validate_stage_meta "$meta" "repo" "$path"
+    validate_rel_entry "$real_root" "$path" "repo"
+    if [[ "$path" == *.lean ]]; then
+      lean_files+=("$real_root/$path")
+    fi
+  done < "$tmp"
+  rm -f "$tmp"
+  (( ${#lean_files[@]} > 0 )) ||
+    fail "excluded templates/ prefix has no tracked Lean files to verify"
+  work=$(mktemp -d "${TMPDIR:-/tmp}/acorn-templates-nc.XXXXXX")
+  cleanup_paths+=("$work")
+  work=$(cd "$work" && pwd -P)
+  cat > "$work/check_template_comments.lean" <<'EOF'
+import Lean
+
+open Lean Parser
+
+def hasCommentChars : List Char → Bool
+  | '-' :: '-' :: _ => true
+  | '/' :: '-' :: _ => true
+  | _ :: rest => hasCommentChars rest
+  | [] => false
+
+def hasCommentInTrivia (text : String) : Bool :=
+  hasCommentChars text.toList
+
+def sourceInfoHasComment : SourceInfo → Bool
+  | .original leading _ trailing _ =>
+    hasCommentInTrivia leading.toString || hasCommentInTrivia trailing.toString
+  | _ => false
+
+mutual
+def syntaxHasComment : Syntax → Bool
+  | .missing => false
+  | .atom info _ => sourceInfoHasComment info
+  | .ident info _ _ _ => sourceInfoHasComment info
+  | .node info kind args =>
+    kind == ``Command.docComment ||
+      kind == ``Command.moduleDoc ||
+      sourceInfoHasComment info ||
+      syntaxListHasComment args.toList
+
+def syntaxListHasComment : List Syntax → Bool
+  | [] => false
+  | child :: rest => syntaxHasComment child || syntaxListHasComment rest
+end
+
+def inspectTemplateFile (env : Environment) (file : String) : IO Unit := do
+  let source ← IO.FS.readFile file
+  let context := mkInputContext source file
+  let (header, initial, initialMessages) ← parseHeader context
+  if initialMessages.hasErrors then
+    for msg in initialMessages.toList do IO.eprintln (← msg.toString)
+    throw <| IO.userError s!"tracked-files ({file}): template header parse failed"
+  if syntaxHasComment header.raw then
+    throw <| IO.userError s!"tracked-files ({file}): comment is forbidden in template Lean source"
+  let mut state := initial
+  let mut messages := initialMessages
+  repeat
+    let (cmd, next, log) := parseCommand context { env, options := {} } state messages
+    if log.hasErrors then
+      for msg in log.toList do IO.eprintln (← msg.toString)
+      throw <| IO.userError s!"tracked-files ({file}): template Lean source failed trusted parser"
+    if syntaxHasComment cmd then
+      throw <| IO.userError s!"tracked-files ({file}): comment is forbidden in template Lean source"
+    if cmd.isOfKind ``Command.eoi then break
+    unless state.pos < next.pos do
+      throw <| IO.userError s!"tracked-files ({file}): parser made no progress"
+    state := next
+    messages := log
+
+unsafe def main (args : List String) : IO UInt32 := do
+  if args.isEmpty then
+    IO.eprintln "tracked-files: missing template Lean files for comment check"
+    return 2
+  try
+    initSearchPath (← findSysroot)
+    enableInitializersExecution
+    let env ← importModules #[{ module := `Init }] {} (loadExts := true)
+    for file in args do
+      inspectTemplateFile env file
+    return 0
+  catch err =>
+    IO.eprintln s!"{err}"
+    return 1
+EOF
+  (cd "$real_root/lean" && lean -DwarningAsError=true -DautoImplicit=false --run "$work/check_template_comments.lean" "${lean_files[@]}") || status=$?
+  rm -rf "$work"
+  return "$status"
+}
+
 admit_no_comments() {
   local root="$1" require_clean="$2" real_root work out_file status=0 ratchet_count=0 line kind value dir
   verify_repo_root "$root" "$require_clean"
@@ -914,8 +1017,9 @@ def validateConfig (text : String) : Except String (String × Array String × Ar
         "lean/AcornTools/ViewerAudit.lean",
         "lean/AcornTools/RegulaHostApps.lean"
       ]
-      unless pfx == "lean/AcornRung1Archive/" || deferredHostAppExcludes.contains pfx do
-        throw s!"unadmitted exclude prefix '{pfx}' outside frozen archive and deferred host-app scope"
+      unless pfx == "lean/AcornRung1Archive/" || pfx == "templates/" ||
+          deferredHostAppExcludes.contains pfx do
+        throw s!"unadmitted exclude prefix '{pfx}' outside frozen archive, deferred host-app, and templates scope"
       excludes := excludes.push pfx
   let ratchet ← normalizeRelFile "config.ratchet"
     (← (← getRequiredField "config" obj "ratchet").getStr?)
@@ -961,6 +1065,10 @@ EOF
         if [[ "$value" == */ ]]; then
           dir="${value%/}"
           admit_tracked_dir_prefix "$real_root" "$dir"
+          if [[ "$dir" == "templates" ]]; then
+            check_templates_no_comments "$real_root" ||
+              fail "template zero-comment verification failed"
+          fi
         else
           admit_one_file "$real_root" "$value"
         fi ;;

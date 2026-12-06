@@ -1,0 +1,375 @@
+{
+  "schema_version": "1.0.0",
+  "registry_kind": "multi-axis-pareto-frontier",
+  "strictly_separate_from": "docs/challenge-board.md",
+  "governance_note": "Tracks multi-axis zero-run formal/resource trade-offs across verified executing Acorn agents separately from Stage-1 challenge credit (docs/challenge-board.md) and post-merge blind Stage-2 empirical measurements. Every empirical column remains explicitly 'UNKNOWN — awaiting Stage-2' until authorized blind Stage-2 runs occur.",
+  "seeded_from_commit": "6577e5fe63592b33308444f9439bc023488f395f",
+  "axes": [
+    {
+      "id": "proved_target_scope",
+      "name": "Proved target & frame scope",
+      "category": "zero-run-proved",
+      "direction": "broader-is-better",
+      "description": "Machine-checked Layer-0 agent-polymorphic targets, Frame-1 / Frame-2 deliverables, and core execution certificates verified by Lean's kernel and Regula."
+    },
+    {
+      "id": "memory_and_codec_bytes",
+      "name": "MemoryWithin & checkpoint codec bytes",
+      "category": "zero-run-proved",
+      "direction": "smaller-is-better",
+      "description": "Proved serialized state/checkpoint byte limits and finite-memory bit widths (MemoryWithin / PolyCodecWithin / Format.BoundedExact)."
+    },
+    {
+      "id": "parameter_and_state_size",
+      "name": "Parameter & state size",
+      "category": "zero-run-proved",
+      "direction": "smaller-is-better",
+      "description": "Proved learned parameter counts and fixed architectural state capacities from primary Lean definitions."
+    },
+    {
+      "id": "step_work_and_ir_budget",
+      "name": "Proved per-step work & IR/C ceilings",
+      "category": "zero-run-proved",
+      "direction": "smaller-is-better",
+      "description": "Proved CostedWith / Costed per-step accounting bounds and compiled static IR/C PackageBudget ceilings enforced by AcornNativeRuntimeResources."
+    },
+    {
+      "id": "departure_count",
+      "name": "Declared handcrafted departures",
+      "category": "zero-run-proved",
+      "direction": "fewer-is-better",
+      "description": "Count of declared action-path departures in AcornDepartureAudit.Blessed (D1-D8) and AcornDepartureAudit.Candidates.manifests."
+    },
+    {
+      "id": "empirical_arc_agi_3",
+      "name": "ARC-AGI-3 measured performance",
+      "category": "empirical-stage-2",
+      "direction": "higher-is-better",
+      "description": "Post-merge blind Stage-2 interactive game performance (strictly separate from zero-run PR acceptance)."
+    },
+    {
+      "id": "empirical_microduck",
+      "name": "Microduck measured performance",
+      "category": "empirical-stage-2",
+      "direction": "higher-is-better",
+      "description": "Post-merge blind Stage-2 embodied robotics performance (strictly separate from zero-run PR acceptance)."
+    },
+    {
+      "id": "empirical_blind_stage_2_worlds",
+      "name": "Blind Stage-2 worlds",
+      "category": "empirical-stage-2",
+      "direction": "higher-is-better",
+      "description": "Post-merge blind head-to-head evaluation over Stage-2 worlds via the capability-locked binary wire protocol."
+    }
+  ],
+  "entries": [
+    {
+      "entry_id": "acorn-baseline-v0",
+      "agent_id": "acorn-baseline",
+      "build_id": "wire-v1.0",
+      "version": "v0",
+      "layer": "Layer 3 (frozen reference comparator)",
+      "status": "frozen-reference-comparator",
+      "classification": "prior-art",
+      "frontier_status": "non-dominated",
+      "wire_entrypoint": "wire-agent (default mode via Acorn.Host.Wire.Transport.baselineFactory); also acorn-core and microduck-host",
+      "source_modules": [
+        "lean/Acorn/Handcrafted/Agent.lean",
+        "lean/Acorn/Host/AgentConstruction.lean",
+        "lean/Acorn/Host/Checkpoint/Size.lean",
+        "lean/Acorn/Host/Wire/Transport.lean",
+        "lean/AcornVerif/CurrentKernelMemory.lean",
+        "lean/AcornVerif/CurrentRunningMemory.lean",
+        "lean/AcornVerif/CurrentMemoryFinite.lean",
+        "lean/AcornVerif/Resource/StepWork.lean",
+        "lean/AcornVerif/Targets/LearnedStateAcorn.lean",
+        "lean/AcornVerif/Targets/LearnedStateAcorn.frame",
+        "lean/AcornTools/Boundary/Departures/Blessed.lean",
+        "lean/AcornTools/Native/RuntimeResources.lean"
+      ],
+      "zero_run_verified_metrics": {
+        "memory_and_codec": {
+          "standard_memory_within_bits": 455844664,
+          "standard_memory_within_formula": "8 * (maximumBytes (AgentConstruction.standard seed selection planning order) + 1) = 455844664",
+          "standard_maximum_checkpoint_bytes": 56980582,
+          "standard_image_bytes": 56980510,
+          "checkpoint_frame_overhead_bytes": 72,
+          "quotient_learner_memory_bits": 455844088,
+          "quotient_learner_memory_formula": "8 * (imageBytes + 1) = 455844088",
+          "wire_declared_envelope_max_state_bytes": 16777216,
+          "wire_declared_envelope_note": "Acorn.Host.Wire.Transport.baselineEnvelope declares 16,777,216 bytes and 1,000,000 work units as constants without a soundness proof linking them to maximumBytes or executed step work.",
+          "proved_theorems": [
+            "AcornVerif.CurrentKernelMemory.standard_width",
+            "AcornVerif.CurrentRunningMemory.running_snapshot_size",
+            "AcornVerif.CurrentRunningMemory.running_memory_bits",
+            "AcornVerif.CurrentMemoryFinite.memory_bits"
+          ]
+        },
+        "parameter_and_state_sizes": {
+          "default_weight_space_capacity": 16384,
+          "default_tilings": 8,
+          "default_imprint_units": 512,
+          "grid_primitive_actions": 9,
+          "skill_options": 3,
+          "meta_actions": 4,
+          "prediction_demons": 11,
+          "option_max_duration": 128,
+          "managed_learner_bytes_formula": "48 * capacity + 17",
+          "source": "packages/acorn-contracts-exec/AcornContracts/FeatureConstants.lean"
+        },
+        "step_work_and_ir_budgets": {
+          "proved_step_work_scope": "First-part selection (Agent.choose under learn-then-act and plan-after-act) bounded by parametric chooseBound over closed 92-constructor Acorn.Site; second-part Chosen.learn and end-to-end executed work linkage remain open (Obligation 7).",
+          "proved_work_theorems": [
+            "AcornVerif.Resource.Twin.chooseSelected_work",
+            "AcornVerif.Resource.Twin.choose_work",
+            "AcornVerif.Resource.Twin.choose_words"
+          ],
+          "compiled_ir_bucket": "baselineExec",
+          "compiled_ir_budget_hot": {
+            "max_fn_ir_ops": 600,
+            "max_fn_heap_objects": 128,
+            "max_fn_heap_bytes": 4096,
+            "max_fn_closure_allocs": 16,
+            "max_fn_indirect_calls": 12,
+            "max_fn_box_allocs": 16,
+            "max_total_ir_ops": 72000,
+            "max_total_heap_objects": 4096,
+            "max_total_heap_bytes": 114688
+          },
+          "compiled_ir_budget_host_apps": {
+            "max_fn_ir_ops": 8192,
+            "max_fn_heap_objects": 2048,
+            "max_fn_heap_bytes": 65536,
+            "max_fn_closure_allocs": 64,
+            "max_fn_indirect_calls": 64,
+            "max_fn_box_allocs": 64,
+            "max_total_ir_ops": 250000,
+            "max_total_heap_objects": 16000,
+            "max_total_heap_bytes": 524288
+          },
+          "ir_budget_source": "lean/AcornTools/Native/RuntimeResources.lean (AcornNativeRuntimeResources.packageBudgetFor)"
+        },
+        "departures": {
+          "blessed_count": 8,
+          "candidate_manifest_count": 0,
+          "total_declared_count": 8,
+          "departure_ids": ["D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8"],
+          "scoped_modules_count": 14,
+          "source": "lean/AcornTools/Boundary/Departures/Blessed.lean"
+        },
+        "proved_target_scope": {
+          "frame1_learned_state": {
+            "status": "pinned-comparator",
+            "pinned_declarations": 2203,
+            "complete_submissions_on_baseline": 0,
+            "source": "lean/AcornVerif/Targets/LearnedStateAcorn.frame"
+          },
+          "frame2_deliverable": {
+            "status": "not-discharged",
+            "note": "Frozen v0 is coupled to Acorn.Handcrafted / fixed world adapters and does not discharge AcornVerif.Intent.Decisions.frame2Deliverable."
+          },
+          "registered_open_targets_proved": 0,
+          "registered_open_targets_total": 1,
+          "landed_historical_target_challenges": ["#195", "#196", "#197", "#199"],
+          "key_certified_theorems": [
+            "AcornVerif.Targets.Layer0Certificates.executedAgent_act_preserves_keepsOnly",
+            "AcornVerif.Targets.Layer0Certificates.executedPrimitiveClock_weight_certified",
+            "AcornVerif.Targets.ExecutedKeepsOnly.executed_keepsOnly_sealed",
+            "Acorn.Host.Wire.Transport.baselineStep_legal"
+          ]
+        }
+      },
+      "empirical_stage_2": {
+        "arc_agi_3": "UNKNOWN — awaiting Stage-2",
+        "microduck": "UNKNOWN — awaiting Stage-2",
+        "blind_stage_2_worlds": "UNKNOWN — awaiting Stage-2",
+        "interface_readiness_notes": "Grid host (acorn-core), Microduck host (microduck-host), and default wire-agent pipe adapter exist in code; zero authorized Stage-2 measured results exist."
+      }
+    },
+    {
+      "entry_id": "acorn-agent-v2.0",
+      "agent_id": "acorn-agent-v2",
+      "build_id": "v2.0-prior-art",
+      "version": "v2.0",
+      "layer": "Layer 2 (isolated competing continual-learning package)",
+      "status": "active-layer2-candidate",
+      "classification": "prior-art",
+      "frontier_status": "non-dominated",
+      "wire_entrypoint": "wire-agent --agent v2 (Acorn.V2.Agent.v2WireFactory via lean/Entry/WireAgent.lean)",
+      "source_modules": [
+        "packages/acorn-agent-v2/AcornAgentV2/Config.lean",
+        "packages/acorn-agent-v2/AcornAgentV2/Encoder.lean",
+        "packages/acorn-agent-v2/AcornAgentV2/State.lean",
+        "packages/acorn-agent-v2/AcornAgentV2/Backward.lean",
+        "packages/acorn-agent-v2/AcornAgentV2/Select.lean",
+        "packages/acorn-agent-v2/AcornAgentV2/Step.lean",
+        "lean/AcornVerif/V2/AgentV2Core.lean",
+        "lean/AcornVerif/V2/AgentV2Frame2.lean",
+        "lean/AcornVerif/V2/AgentV2Frame2Bridge.lean",
+        "lean/AcornVerif/Targets/AgentV2Certificates.lean",
+        "lean/AcornVerif/Targets/Layer1V2Certificates.lean",
+        "lean/AcornVerif/Intent/Implementations.lean",
+        "lean/AcornVerif/Intent/Executions.lean",
+        "lean/AcornTools/Boundary/Departures/Candidates.lean",
+        "lean/AcornTools/Native/RuntimeResources.lean"
+      ],
+      "zero_run_verified_metrics": {
+        "memory_and_codec": {
+          "envelope_schema_tag_hex": "0x4143563253543031",
+          "envelope_header_bytes": 24,
+          "default_payload_bytes_formula": "11259 + 3260 * maxActions",
+          "default_envelope_bytes_formula": "24 + (11259 + 3260 * maxActions) = 11283 + 3260 * maxActions",
+          "evaluated_envelope_bytes": {
+            "binary_probe_wire_interface_a2": {
+              "actions": 2,
+              "payload_bytes": 17779,
+              "envelope_bytes": 17803,
+              "bit_encoding_width": 142432
+            },
+            "grid_wire_interface_a9": {
+              "actions": 9,
+              "payload_bytes": 40599,
+              "envelope_bytes": 40623,
+              "bit_encoding_width": 324992
+            },
+            "microduck_wire_interface_a10": {
+              "actions": 10,
+              "payload_bytes": 43859,
+              "envelope_bytes": 43883,
+              "bit_encoding_width": 351072
+            }
+          },
+          "universal_payload_ceiling_bytes": 285741088,
+          "universal_payload_ceiling_note": "Proved < 2^32 (stateMaxBytes_lt_pow32) across all admissible AgentConfig bounds (up to 4,096 actions, 64 RTU/trunk/latent units, 16 options/GVFs, 64 queries).",
+          "proved_theorems": [
+            "Acorn.V2.Agent.encodeState_length_le_maxEnvelopeBytes",
+            "Acorn.V2.Agent.stateMaxBytes_lt_pow32",
+            "Acorn.V2.Agent.resumeState_eq",
+            "AcornVerif.V2.AgentV2Core.v2Envelope_maxStateBytes_eq",
+            "AcornVerif.V2.AgentV2Core.v2WireFactory_envelope_stateBytes_sound"
+          ]
+        },
+        "parameter_and_state_sizes": {
+          "default_config": {
+            "token_buckets": 16,
+            "scalar_buckets": 8,
+            "obs_dim": 32,
+            "rtu_units": 8,
+            "rtu_feature_dim": 16,
+            "trunk_hidden": 16,
+            "latent_dim": 16,
+            "control_dim": 17,
+            "option_count": 4,
+            "gvf_count": 4,
+            "plan_budget": 4,
+            "query_capacity": 16
+          },
+          "max_admissible_bounds": {
+            "max_actions": 4096,
+            "max_token_buckets": 64,
+            "max_scalar_buckets": 64,
+            "max_rtu_units": 64,
+            "max_trunk_hidden": 64,
+            "max_latent_dim": 64,
+            "max_options": 16,
+            "max_gvfs": 16,
+            "max_plan_budget": 16,
+            "max_query_capacity": 64
+          },
+          "default_param_count_formula": "1225 + 379 * maxActions",
+          "evaluated_param_counts": {
+            "binary_probe_wire_interface_a2": 1983,
+            "grid_wire_interface_a9": 4636,
+            "microduck_wire_interface_a10": 5015
+          },
+          "proved_theorem": "Acorn.V2.Agent.AgentConfig.default_compact_paramCount"
+        },
+        "step_work_and_ir_budgets": {
+          "proved_step_work_formula": "896 * paramCount + 4 * maxTokens + 4 * maxScalars + 4096",
+          "evaluated_unit_step_work_bounds": {
+            "binary_probe_wire_interface_a2_t0_s0": 1780864,
+            "grid_wire_interface_a9_t377_s8": 4159492,
+            "microduck_wire_interface_a10_t178_s108": 4498680
+          },
+          "planning_backups_per_step": "> 0 (proved universally via v2Step_backups_pos)",
+          "proved_work_theorems": [
+            "AcornVerif.V2.AgentV2Core.v2Envelope_maxStepWorkUnits_eq",
+            "AcornVerif.V2.AgentV2Core.v2WireFactory_envelope_stepWork_sound",
+            "AcornVerif.V2.AgentV2Core.v2Step_backups_pos",
+            "AcornVerif.Targets.AgentV2Certificates.agentV2_mission_linked"
+          ],
+          "compiled_ir_bucket": "candidateExec",
+          "compiled_ir_pure_only": true,
+          "compiled_ir_budget": {
+            "max_fn_ir_ops": 1024,
+            "max_fn_heap_objects": 64,
+            "max_fn_heap_bytes": 2048,
+            "max_fn_closure_allocs": 8,
+            "max_fn_indirect_calls": 12,
+            "max_fn_box_allocs": 16,
+            "max_total_ir_ops": 48000,
+            "max_total_heap_objects": 2400,
+            "max_total_heap_bytes": 65536
+          },
+          "ir_budget_source": "lean/AcornTools/Native/RuntimeResources.lean (AcornNativeRuntimeResources.packageBudgetFor)"
+        },
+        "departures": {
+          "blessed_count": 0,
+          "candidate_manifest_count": 0,
+          "total_declared_count": 0,
+          "departure_ids": [],
+          "scope_note": "Zero declared Acorn.Handcrafted departures and empty AcornDepartureAudit.Candidates.manifests; fixed compact hyperparameters (step sizes, discount, option termination probability, mask-legal modulo option-action mapping, fixed option-value bonus weights) are documented as Prior Art (PAR-21 through PAR-25) in docs/prior-art-review.md.",
+          "source": "lean/AcornTools/Boundary/Departures/Candidates.lean"
+        },
+        "proved_target_scope": {
+          "frame1_learned_state": {
+            "status": "not-applicable",
+            "note": "Mode A / Track B whole-agent architecture; preserves frozen v0 and LearnedStateAcorn.frame untouched."
+          },
+          "frame2_deliverable": {
+            "status": "discharged",
+            "scope": "Minimal 2-arm binaryProbeWorld stepping stone across deterministic, high-probability (failBound = 1/4), and finite-time expected-regret (regretBound = 1/4) regimes with non-constant refutation; richer perceiving and continual world classes remain open under #464.",
+            "theorems": [
+              "AcornVerif.V2.AgentV2Frame2Bridge.v2WireFactory_meets_frame2_det",
+              "AcornVerif.V2.AgentV2Frame2Bridge.v2WireFactory_meets_frame2_highProb",
+              "AcornVerif.V2.AgentV2Frame2Bridge.v2WireFactory_meets_frame2_expectedRegret",
+              "AcornVerif.Intent.Implementations.frame2Implementation",
+              "AcornVerif.Intent.Executions.wireAgentRunsFrame2"
+            ]
+          },
+          "registered_open_targets_proved": 0,
+          "registered_open_targets_total": 1,
+          "key_certified_theorems": [
+            "AcornVerif.Targets.AgentV2Certificates.agentV2_certified",
+            "AcornVerif.Targets.AgentV2Certificates.agentV2_mission_linked",
+            "AcornVerif.Targets.Layer1V2Certificates.layer1_v2Primitives_certified",
+            "AcornVerif.V2.AgentV2Core.agentV2Core_certified",
+            "AcornVerif.V2.AgentV2Core.v2WireStep_token_sensitive"
+          ]
+        }
+      },
+      "empirical_stage_2": {
+        "arc_agi_3": "UNKNOWN — awaiting Stage-2",
+        "microduck": "UNKNOWN — awaiting Stage-2",
+        "blind_stage_2_worlds": "UNKNOWN — awaiting Stage-2",
+        "interface_readiness_notes": "PolyWireFactory admits any WireInterface up to 4,096 actions, 32,768 tokens, and 32,768 scalars; non-blind injective gridAdapter and microduckAdapter exist in packages/acorn-worlds/; zero authorized Stage-2 measured results exist."
+      }
+    }
+  ],
+  "consolidation_triggers": {
+    "distill": {
+      "label": "challenge:distill",
+      "template": ".github/ISSUE_TEMPLATE/challenge_distill.md",
+      "trigger": "A Layer-2 frontier agent proves a reusable learning, representation, option, or planning capability that should be extracted into packages/acorn-primitives/ behind an implementation-independent Layer-0 contract (or a baseline departure/complexity can be retired without regression)."
+    },
+    "synthesize": {
+      "label": "challenge:synthesize",
+      "template": ".github/ISSUE_TEMPLATE/challenge_synthesize.md",
+      "trigger": "Two or more non-dominated frontier entries win on orthogonal axes, creating an opportunity to compose their verified primitives into one dominating agent without Frankenstein flag accumulation."
+    },
+    "simplify": {
+      "labels": ["challenge:distill", "challenge:synthesize"],
+      "trigger": "An existing verified agent or baseline can reduce memory bytes, parameter count, IR/step work, code surface, or declared departures (D1-D8) while preserving every proved target and contract."
+    }
+  }
+}
