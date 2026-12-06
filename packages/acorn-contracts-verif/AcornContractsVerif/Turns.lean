@@ -1,8 +1,6 @@
 module
 
 public import AcornContractsVerif.Blindness
-public import AcornContractsVerif.Campaign
-public import AcornContractsVerif.Replay
 
 @[expose] public section
 

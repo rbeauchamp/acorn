@@ -1,7 +1,6 @@
 module
 
 public import Mathlib.Probability.CondVar
-public import Mathlib.Tactic.Ring
 import Mathlib.MeasureTheory.Function.ConditionalExpectation.PullOut
 import Mathlib.MeasureTheory.Function.ConditionalExpectation.Real
 

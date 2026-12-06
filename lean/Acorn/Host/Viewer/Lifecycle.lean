@@ -1,8 +1,6 @@
 module
 
-public import Acorn.Host.Control
 public import Acorn.Host.Telemetry.Identity
-public import Acorn.Host.Viewer.Buffer
 public import Acorn.Host.Viewer.Retry
 
 @[expose] public section

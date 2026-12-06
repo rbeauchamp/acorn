@@ -2,7 +2,6 @@ module
 
 public import AcornPrimitives.SwiftTd
 public import AcornVerif.CurrentPrediction
-public import AcornVerif.CurrentState
 public import AcornVerif.CurrentLearnerArithmetic
 public import Mathlib.Data.Fintype.Card
 

@@ -3,7 +3,6 @@ module
 public import AcornPrimitives.FeatureLifecycle
 public import AcornContractsVerif.CurrentArithmetic
 public import Acorn.Handcrafted.FeatureProfile
-public import Mathlib.Tactic.NormNum
 
 @[expose] public section
 

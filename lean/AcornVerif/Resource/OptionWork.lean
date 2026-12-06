@@ -1,8 +1,6 @@
 module
 
-public import Mathlib.Tactic.GCongr
 public import Mathlib.Algebra.Order.Monoid.Unbundled.Basic
-public import Mathlib.Algebra.Order.GroupWithZero.Defs
 public import Mathlib.Algebra.Order.Ring.Nat
 public import Acorn.Handcrafted.TemporalControl
 public import AcornVerif.Resource.ModelWork

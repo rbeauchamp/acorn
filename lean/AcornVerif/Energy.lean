@@ -2,7 +2,6 @@ module
 
 public import Mathlib.Data.Rat.Cast.Order
 public import Mathlib.Tactic.Linarith
-public import Mathlib.Tactic.NormNum
 public import AcornVerif.ModelConstants
 
 @[expose] public section

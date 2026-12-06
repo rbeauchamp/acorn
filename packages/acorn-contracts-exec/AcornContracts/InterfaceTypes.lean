@@ -2,7 +2,6 @@ module
 
 public import AcornContracts.FeatureConstants
 public import AcornContracts.Provenance
-public import AcornContracts.Word
 
 @[expose] public section
 

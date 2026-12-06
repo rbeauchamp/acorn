@@ -2,7 +2,6 @@ module
 
 public import AcornContractsVerif.Campaign
 public import AcornContractsVerif.KernelPersistence
-public import Mathlib.Algebra.Order.Field.Rat
 public import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Rat.Cast.Order
 

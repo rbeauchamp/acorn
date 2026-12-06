@@ -1,7 +1,6 @@
 module
 
 public import AcornWorlds.Curriculum
-public import Acorn.Host.Control
 public import Acorn.Host.CheckpointDiagnostic
 public import AcornPrimitives.FeatureConsumers
 public import AcornContracts.Timing

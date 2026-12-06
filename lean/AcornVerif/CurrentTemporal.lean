@@ -2,7 +2,6 @@ module
 
 public import Acorn.Handcrafted.TemporalControl
 public import AcornVerif.CurrentControl
-public import AcornVerif.Options
 
 @[expose] public section
 

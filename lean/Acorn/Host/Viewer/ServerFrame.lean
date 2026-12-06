@@ -1,7 +1,6 @@
 module
 
 public import Acorn.Host.Viewer.BrowserStore
-public import Acorn.Host.Viewer.BrowserNat
 public import Acorn.Host.Viewer.ClockProgram
 public import Acorn.Host.Viewer.DecimalText
 public import Acorn.Host.Viewer.IdentityHandshake

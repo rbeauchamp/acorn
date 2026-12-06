@@ -1,5 +1,6 @@
 module
 
+public import AcornVerif.CurrentModelArithmetic
 public import AcornVerif.CurrentModels
 public import AcornVerif.CurrentRetirementRounding
 public import Mathlib.Tactic.FieldSimp

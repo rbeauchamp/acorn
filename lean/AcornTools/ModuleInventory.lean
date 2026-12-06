@@ -1,6 +1,5 @@
 module
 
-public import Lean.Data.Name
 import AcornTools.TrackedFiles
 
 public section

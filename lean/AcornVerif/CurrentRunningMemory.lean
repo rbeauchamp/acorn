@@ -1,6 +1,5 @@
 module
 
-public import AcornVerif.CurrentCheckpoint
 public import AcornVerif.CurrentCheckpointSize
 
 @[expose] public section

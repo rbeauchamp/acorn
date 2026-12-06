@@ -1,6 +1,5 @@
 module
 
-public import Acorn.Host.Viewer.Lifecycle
 public import Std.Sync.Mutex
 
 public section

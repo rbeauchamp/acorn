@@ -1,9 +1,6 @@
 module
 
 public import Acorn.Host.Viewer.BrowserStore
-public import Acorn.Host.Viewer.BrowserMath
-public import Acorn.Host.Viewer.ClockProgram
-public import Acorn.Host.Viewer.BrowserNat
 
 @[expose] public section
 

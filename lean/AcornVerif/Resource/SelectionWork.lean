@@ -1,7 +1,6 @@
 module
 
 public import Acorn.Handcrafted.StepParts
-public import AcornVerif.Resource.EncodeWork
 public import AcornVerif.Resource.PlanWork
 public import AcornVerif.Resource.RefreshWork
 

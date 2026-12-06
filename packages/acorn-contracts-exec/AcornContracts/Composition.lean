@@ -2,7 +2,6 @@ module
 
 public import AcornContracts.Cost
 public import AcornContracts.Format
-public import AcornContracts.Poly
 public import AcornContracts.Provenance
 
 @[expose] public section

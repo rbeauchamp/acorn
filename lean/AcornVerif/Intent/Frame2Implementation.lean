@@ -3,9 +3,6 @@ module
 public import AcornVerif.V2.AgentV2Frame2
 public import AcornVerif.Intent.Decisions
 public import AcornVerif.Intent.Frame2Linkage
-public import Mathlib.Algebra.Order.Field.Rat
-public import Mathlib.Tactic.Linarith
-public import Mathlib.Tactic.NormNum
 
 @[expose] public section
 
