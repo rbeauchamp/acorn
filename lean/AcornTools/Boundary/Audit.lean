@@ -1,10 +1,8 @@
 module
 
-public import Lean
 public import AcornTools.ModuleInventory
 import AcornTools.Ownership
 import AcornTools.Boundary.Departures
-import AcornTools.TrackedFiles
 public import AcornTools.Artifacts
 
 public section

@@ -1,11 +1,8 @@
 module
 
-public import AcornContracts.Conversion
 public import AcornContracts.Poly
-public import AcornContracts.Portable
 public import AcornContracts.Wire.Session
 public import AcornAgentV2.Config
-public import AcornAgentV2.Encoder
 public import AcornAgentV2.State
 public import AcornAgentV2.Backward
 public import AcornAgentV2.Select

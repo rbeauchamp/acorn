@@ -1,6 +1,5 @@
 module
 
-public import Lean
 public import AcornContracts.Provenance
 
 @[expose] public section

@@ -1,9 +1,7 @@
 module
 
 public import AcornContractsVerif.CurrentPower
-public import Mathlib.Algebra.Order.Field.Rat
 public import Mathlib.Algebra.Order.Field.Power
-public import Mathlib.Tactic.NormNum
 public import Mathlib.Tactic.Ring
 public import Mathlib.Tactic.Linarith
 

@@ -1,6 +1,5 @@
 module
 
-public import Acorn.Host.Viewer.Lifecycle
 
 @[expose] public section
 

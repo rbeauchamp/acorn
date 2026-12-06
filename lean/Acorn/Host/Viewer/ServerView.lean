@@ -3,6 +3,7 @@ module
 public import Acorn.Host.Viewer.Html
 public import Acorn.Host.Viewer.Broadcast
 public import Acorn.Host.Viewer.BrowserKernel
+public import Acorn.Host.Viewer.BrowserNat
 public import Acorn.Host.Viewer.ControlRequest
 public import Acorn.Host.Viewer.DecimalText
 import all Init.Data.Repr

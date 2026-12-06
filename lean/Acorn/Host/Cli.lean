@@ -1,6 +1,7 @@
 module
 
 public import AcornContracts.Digits
+public import Acorn.Host.Control
 public import Acorn.Host.Runner
 public import AcornPrimitives.Planning
 

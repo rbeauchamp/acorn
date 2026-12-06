@@ -3,7 +3,6 @@ module
 public import AcornPrimitives.Planning
 public import AcornVerif.CurrentFeatureConsumers
 public import AcornVerif.Options
-public import AcornVerif.CurrentModelArithmetic
 
 @[expose] public section
 

@@ -1,6 +1,5 @@
 module
 
-import Acorn.Host.AuditPins
 import Acorn.Host.ZeroJs
 import AcornTools.Artifacts
 import AcornTools.ModuleInventory

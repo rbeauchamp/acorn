@@ -1,6 +1,5 @@
 module
 
-public import Lean
 public import AcornTools.Artifacts
 public import AcornTools.Boundary.Departures.Blessed
 

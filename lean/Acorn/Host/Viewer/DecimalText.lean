@@ -1,7 +1,6 @@
 module
 
 public import AcornContracts.Json
-public import AcornContracts.Digits
 public import Acorn.Host.Viewer.WireNumber
 import all Init.Data.Repr
 

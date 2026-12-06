@@ -3,6 +3,7 @@ module
 public import AcornContracts.InterfaceTypes
 public import AcornContracts.SignalValues
 public import AcornContracts.Timing
+public import AcornContracts.Word
 
 @[expose] public section
 

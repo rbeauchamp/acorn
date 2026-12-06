@@ -1,7 +1,6 @@
 module
 
 public import AcornWorlds.Certificate
-public import AcornWorlds.WorldGeneration
 
 @[expose] public section
 

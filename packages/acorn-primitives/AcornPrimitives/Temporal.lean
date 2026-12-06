@@ -1,7 +1,6 @@
 module
 
 public import AcornPrimitives.Options
-public import AcornPrimitives.Control
 public import AcornPrimitives.FeatureReferences
 
 public section

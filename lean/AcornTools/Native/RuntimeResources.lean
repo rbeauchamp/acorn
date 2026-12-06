@@ -5,8 +5,6 @@ public import Lean.Compiler.IR.Basic
 public import Lean.Data.NameMap.Basic
 public import AcornTools.Native.IRCheck
 import Lean.Compiler.IR.CompilerM
-import Lean.Compiler.NameMangling
-import Std.Data.HashSet.Basic
 import Std.Data.TreeMap.Basic
 import AcornTools.Artifacts
 import AcornTools.ModuleInventory

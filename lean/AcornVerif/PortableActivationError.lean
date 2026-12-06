@@ -4,7 +4,6 @@ public import AcornVerif.PortableErrorBase
 public import AcornVerif.PortableExpError
 public import AcornVerif.PortableLnError
 public import Mathlib.Analysis.Real.Sqrt
-public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Analysis.Complex.Exponential
 
 @[expose] public section

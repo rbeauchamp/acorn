@@ -1,7 +1,6 @@
 module
 
 public meta import Lean.Elab.Command
-meta import Lean.Util.CollectAxioms
 
 public meta section
 

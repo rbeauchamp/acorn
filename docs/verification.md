@@ -246,17 +246,26 @@ Run `./scripts/profile-proof-cpu.sh` from the repository root (or pass explicit
   directory with `-j2` and the owning package's compiler and linter options,
   then prints a sorted table of observed local user CPU seconds, wall-clock
   seconds, line counts, unused direct import counts, and status.
-- **Unused and duplicate direct `import` detection:** Using Lean's own compiled
-  module metadata (constant references, elaboration extra-module uses, indirect
-  instance uses, and `public import` visibility), the script reports unused
-  direct imports whose simultaneous removal leaves every elaboration dependency
-  covered, plus duplicate direct imports keyed by normalized modifier and
-  module name (so pairing `public import` with `import all` on the same module
-  is never flagged as a duplicate). Under `--no-cpu`, it inspects existing
-  up-to-date `.olean` files when present and degrades honestly to static header
-  checks (`UNUSED=static`) when a module lacks a current `.olean`, its cached
-  metadata is stale relative to an updated dependency, or the pinned Lean
-  toolchain is unavailable.
+- **Unused and duplicate direct `import` detection:** Delegates directly to the
+  compiled `acorn-gates unused-imports --inspect` analyzer
+  (`lean/AcornTools/UnusedImports.lean`, `AcornUnusedImports.inspect`), sharing
+  a single source of truth with the fail-closed merge gate in
+  `scripts/verify.sh` and `scripts/verify-host-apps.sh`. Using Lean's own
+  compiled module metadata (constant references, elaboration extra-module uses,
+  indirect instance uses, reverse-preservation markers, and `public import` /
+  `meta import` visibility) plus Lean's header parser, it reports unused direct
+  imports whose simultaneous removal leaves every elaboration dependency covered
+  (respecting the same closed allowlist of barrel roots and reflection pin
+  modules as the gate) and duplicate or subsumed direct imports (so pairing
+  `public import` with `import all` on the same module is admitted, while
+  redundant `public import` + `import` or repeated imports are flagged). In CPU
+  mode it ensures `acorn-gates` is built alongside prerequisite local
+  dependencies before timing; under `--no-cpu`, it invokes the already-built
+  `acorn-gates` binary over existing up-to-date `.olean` files when available
+  and degrades honestly to static header checks (`UNUSED=static`) when a module
+  lacks a current `.olean`, `acorn-gates` is not yet built, cached metadata is
+  stale relative to an updated dependency, or the pinned Lean toolchain is
+  unavailable.
 - **Advisory thresholds and exit codes:** Per-file local user CPU warnings fire
   at `--threshold-s` (default 10 seconds) and per-file alerts fire at
   `--alert-threshold-s` (default 20 seconds, required to be at least
@@ -810,8 +819,8 @@ diagnostics, `./scripts/regula.sh`, `./scripts/verify-candidate.sh` on its
 trusted checkout, `./scripts/artifact-cache.sh pack`,
 `./scripts/verify-host-apps.sh` — run in CI
 by [the host-apps workflow](../.github/workflows/verify-host-apps.yml) — and the
-compiled audit executables `acorn-gates` outside diagnostics and non-packing
-`artifact-cache` modes,
+compiled audit executables `acorn-gates` outside diagnostics, non-packing
+`artifact-cache` modes, and `unused-imports --inspect`,
 `lean-boundary-audit`, `native-audit`, `ownership-audit`, `corpus-audit`,
 `viewer-audit`, `regula-host-apps`, `theorem-count`, `intent-check`, and
 `frame-check` outside `frame-check print`) additionally
@@ -1432,7 +1441,8 @@ loads any environment, for the check and for `frame-check print` alike, it
 calls AcornFrameCheck.current (delegating to `AcornArtifacts.admitClosure` in
 shared `lean/AcornTools/Artifacts.lean`, which also backs
 `lean/AcornTools/Boundary/Audit.lean`, `lean/AcornTools/OwnershipAudit.lean`,
-`lean/AcornTools/CollisionAudit.lean`, `lean/AcornTools/ArtifactCache.lean`,
+`lean/AcornTools/CollisionAudit.lean`, `lean/AcornTools/UnusedImports.lean`,
+`lean/AcornTools/ArtifactCache.lean`,
 `lean/AcornTools/Native/Audit.lean` — whose shared admitted IR environment
 feeds `lean/AcornTools/Native/IRCheck.lean`, `lean/AcornTools/Native/Resources.lean`,
 and `lean/AcornTools/Native/RuntimeResources.lean` —
@@ -1990,15 +2000,17 @@ literal Init under two distinct search paths and then restoring searchPathRef;
 because source admission keeps its parser environment mapped until exit and an
 already-mapped module cannot be mapped again (later environments would read and
 relocate it in full), and every import resets initializer execution so
-initializers run only for the trusted parser environment. Source, boundary, native-route, and cross-package declaration-name collision
+initializers run only for the trusted parser environment. Source, boundary, native-route, cross-package declaration-name collision, and unused/duplicate direct-import
 checks remain required in ordinary verification, and browser checks
-remain required in `./scripts/verify-host-apps.sh` (`viewer-audit`). Standalone ownership, theorem, collision, and corpus commands remain
+remain required in `./scripts/verify-host-apps.sh` (`viewer-audit`). Standalone ownership, theorem, collision, unused-import, and corpus commands remain
 available for focused diagnostics.
 
 Checks that do not depend on one another run at once: the two source admissions
 with Lake's target inventory before the project build, and compiled boundary,
-native, ownership, and declaration-name collision admission
+native, ownership, declaration-name collision admission
 (`acorn-gates collision-check`, or `acorn-gates collision-check --host-apps` in
+`./scripts/verify-host-apps.sh`), and unused/duplicate direct-import admission
+(`acorn-gates unused-imports`, or `acorn-gates unused-imports --host-apps` in
 `./scripts/verify-host-apps.sh`) after it. Each of these
 prints the output of a step whole when the step ends, and all of them are reaped
 before a failure is reported. The build
@@ -2028,9 +2040,9 @@ import closure (`AcornBoundaryAudit.generatorOnly`,
 protocol and campaign admission through the curriculum and no audit enforces that
 the tool starts no attempt.
 
-### Cross-package collision audit and Lake artifact cache
+### Cross-package collision audit, unused-import gate, and Lake artifact cache
 
-Two Layer-1 package-split tooling prerequisites live in `AcornTools` and dispatch
+Three Layer-1 package-split and hygiene tools live in `AcornTools` and dispatch
 through `acorn-gates` (`lean/AcornTools/Gate.lean`, anchored in
 `lean/AcornTools/Ownership/EntryUses.lean`):
 
@@ -2061,6 +2073,41 @@ through `acorn-gates` (`lean/AcornTools/Gate.lean`, anchored in
   theorems with equal universe parameters, type, and mutual declaration list;
   any conflicting signature, non-theorem collision on a realized-theorem name,
   or other duplicate top-level declaration across workspace modules fails closed.
+
+- **Unused and duplicate direct-import gate (`lean/AcornTools/UnusedImports.lean`):**
+  Runs concurrently after the build in ordinary verification
+  (`acorn-gates unused-imports`, covering active non-archive, non-deferred root
+  modules plus declared local workspace packages under `packages/`) and in
+  `./scripts/verify-host-apps.sh` (`acorn-gates unused-imports --host-apps`,
+  adding deferred host-app modules while still excluding archive modules),
+  always requiring a clean HEAD working tree and index.
+  `AcornUnusedImports.audit` validates `packages/` containment and workspace
+  module ownership, parses every audited source header with Lean's own header
+  parser to reject duplicate or subsumed direct imports
+  (`AcornUnusedImports.findDuplicateImports`) and redundant explicit private
+  `import Init` lines on non-`prelude` modules
+  (`AcornUnusedImports.findRedundantPrivateInits`), admits the full build closure
+  through `AcornArtifacts.admitBuildClosure`, loads the admitted `.olean`
+  artifacts with empty ambient search path, verifies exact agreement between
+  each module's parsed source header imports and its compiled `.olean` import
+  table, computes per-module elaboration
+  needs from compiled constants, `Lean.getExtraModUses`,
+  `Lean.getIndirectModUses`, and `Lean.isExtraRevModUse`, and runs greedy
+  simultaneous-removal reduction (`AcornUnusedImports.greedyRedundantSplit_covers`
+  proves that every retained import subset continues to cover all required
+  dependencies). `AcornUnusedImports.judgeUnusedImports`
+  (`AcornUnusedImports.judgeUnusedImports_isOk_iff`) enforces a closed,
+  minimal allowlist covering pure empty `public import` barrel roots
+  (`AcornUnusedImports.hotBarrelRoots` / `AcornUnusedImports.allBarrelRoots`),
+  reflection pin modules (`AcornUnusedImports.hotReflectionPinModules`
+  / `AcornUnusedImports.allReflectionPinModules`, private plain `import` only),
+  and explicit per-import entries (`AcornUnusedImports.allowlistedImports`),
+  failing closed on any unlisted unused direct import or any stale allowlist
+  entry. The standalone diagnostic `scripts/profile-proof-cpu.sh` delegates
+  directly to the non-verdict mode `acorn-gates unused-imports --inspect`
+  (`AcornUnusedImports.inspect`, inspecting explicit `--module`, `--olean`,
+  and `--source` arguments without requiring a clean working tree) so local
+  shift-left profiling and CI gating share one analyzer.
 
 - **Content-addressed Lake artifact cache (`scripts/artifact-cache.sh`,
   `lean/AcornTools/ArtifactCache.lean`):** Provides an explicit read-only
@@ -3034,8 +3081,9 @@ registration.
 
 Regula has no rule for the import layers of the learned-only boundary, the
 capability owners, source syntax admission, the departures register, native
-admission, cross-package declaration-name collision checking, the corpus checks
-or the required proof links. Those checks are Acorn's own.
+admission, cross-package declaration-name collision checking, unused/duplicate
+direct-import checking, the corpus checks or the required proof links. Those
+checks are Acorn's own.
 
 ## Review protocol and the rule on runs
 

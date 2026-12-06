@@ -1,5 +1,6 @@
 module
 
+public import AcornContracts.Envelope
 public import AcornContractsVerif.CurrentOrder
 public import AcornPrimitives.AmortizedPlanner
 public import AcornPrimitives.LatentActionModel

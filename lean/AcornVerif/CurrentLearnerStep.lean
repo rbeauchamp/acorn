@@ -9,10 +9,7 @@ public import AcornVerif.CurrentLearner
 public import AcornVerif.CurrentLearnerArithmetic
 public import AcornVerif.CurrentPrediction
 public import AcornVerif.CurrentPreReward
-public import Mathlib.Tactic.Linarith
-public import Mathlib.Tactic.NormNum
 public import Mathlib.Tactic.Positivity
-public import Mathlib.Tactic.Ring
 
 @[expose] public section
 

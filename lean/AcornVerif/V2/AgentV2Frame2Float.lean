@@ -4,7 +4,6 @@ public import AcornAgentV2.Step
 public import AcornVerif.PortableErrorBase
 public import AcornVerif.V2.RealSwiftTd
 public import AcornVerif.V2.AgentV2Frame2
-public import AcornVerif.Intent.Frame2Implementation
 
 @[expose] public section
 
@@ -16,7 +15,6 @@ open Acorn.V2.LatentActionModel Acorn.V2.AmortizedPlanner Acorn.V2.SmdpOptionPla
 open AcornVerif.CurrentFloat AcornVerif.CurrentArithmetic AcornVerif.CurrentOrder
 open AcornVerif.CurrentOperations AcornVerif.CurrentRounding AcornVerif.PortableErrorBase
 open AcornVerif.V2.RealSwiftTd AcornVerif.V2.AgentV2Frame2
-open AcornVerif.Intent.Frame2Implementation
 open Float.Model (Format)
 
 abbrev probeCfg : AgentConfig := AgentConfig.forWire binaryProbeWireInterface

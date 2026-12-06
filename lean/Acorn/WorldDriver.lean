@@ -1,7 +1,6 @@
 module
 
 public import Acorn.Host.Ansi
-public import Acorn.Host.Baseline
 
 @[expose] public section
 

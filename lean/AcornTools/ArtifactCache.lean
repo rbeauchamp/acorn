@@ -1,6 +1,5 @@
 module
 
-public import Lean.Data.Name
 public import AcornTools.ModuleInventory
 import AcornTools.Artifacts
 import AcornTools.TrackedFiles

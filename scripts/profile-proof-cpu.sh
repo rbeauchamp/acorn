@@ -576,211 +576,10 @@ set_lean_opts_for_path() {
   esac
 }
 
-# Write the Lean-native unused-import inspector into scratch_dir.
-# Uses Lean 4.36.0 core module metadata (constants, getExtraModUses,
-# indirectModUseExt, isExtraRevModUse) with simultaneous-removal soundness.
-write_import_inspector() {
-  cat > "$scratch_dir/check_imports.lean" <<'LEAN'
-import Lean.Setup
-import Lean.Util.Path
-import Lean.ExtraModUses
-
-open Lean
-
-structure NeedsKind where
-  isExported : Bool
-  isMeta : Bool
-  deriving Inhabited, BEq, Hashable
-
-def allKinds : Array NeedsKind :=
-  #[⟨true, false⟩, ⟨false, false⟩, ⟨true, true⟩, ⟨false, true⟩]
-
-structure Needs where
-  pub : Nat := 0
-  priv : Nat := 0
-  metaPub : Nat := 0
-  metaPriv : Nat := 0
-  deriving Inhabited
-
-def Needs.get (n : Needs) (k : NeedsKind) : Nat :=
-  match k.isExported, k.isMeta with
-  | true, false => n.pub
-  | false, false => n.priv
-  | true, true => n.metaPub
-  | false, true => n.metaPriv
-
-def Needs.orKind (n : Needs) (k : NeedsKind) (bits : Nat) : Needs :=
-  match k.isExported, k.isMeta with
-  | true, false => { n with pub := n.pub ||| bits }
-  | false, false => { n with priv := n.priv ||| bits }
-  | true, true => { n with metaPub := n.metaPub ||| bits }
-  | false, true => { n with metaPriv := n.metaPriv ||| bits }
-
-def addTrans (acc : Needs) (imp : Import) (j : Nat) (jTrans : Needs) : Needs := Id.run do
-  let bit := 1 <<< j
-  let mut r := acc
-  if imp.isExported && !imp.isMeta then
-    r := r.orKind ⟨true, false⟩ (bit ||| jTrans.pub)
-  if !imp.isExported && !imp.isMeta then
-    r := r.orKind ⟨false, false⟩ (bit ||| jTrans.pub)
-    if imp.importAll then
-      r := r.orKind ⟨false, false⟩ (jTrans.pub ||| jTrans.priv)
-  if imp.isExported then
-    r := r.orKind ⟨true, true⟩ jTrans.metaPub
-    if imp.isMeta then
-      r := r.orKind ⟨true, true⟩ (bit ||| jTrans.pub ||| jTrans.metaPub)
-  if !imp.isExported then
-    if imp.isMeta then
-      r := r.orKind ⟨false, true⟩ (bit ||| jTrans.pub ||| jTrans.metaPub)
-    if imp.importAll then
-      r := r.orKind ⟨false, true⟩ (jTrans.metaPub ||| jTrans.metaPriv)
-    else
-      r := r.orKind ⟨false, true⟩ jTrans.metaPub
-  return r
-
-def isDeclMeta' (env : Environment) (declName : Name) : Bool :=
-  let inferFor :=
-    if declName.isStr && (declName.getString!.startsWith "match_" || declName.getString! == "_unsafe_rec") then
-      declName.getPrefix
-    else declName
-  isMarkedMeta env inferFor || isDeclMeta env inferFor
-
-def bitsetSize (bits : Nat) (bound : Nat) : Nat := Id.run do
-  let mut c := 0
-  for k in [:bound] do
-    if bits.testBit k then c := c + 1
-  return c
-
-def checkModule (env : Environment) (trans : Array Needs)
-    (indirectMap : Std.HashMap Name (Array ModuleIdx))
-    (reserved : Std.HashSet Name) (modStr : String) : IO Unit := do
-  let modName := modStr.toName
-  let some targetIdx := env.getModuleIdx? modName
-    | throw (IO.userError s!"module not found in environment: {modStr}")
-  let i := targetIdx.toNat
-  let modData := env.header.moduleData
-  let targetMod := modData[i]!
-  let visitExpr (k : NeedsKind) (e : Expr) (acc : Needs) : Needs :=
-    Expr.foldConsts e acc fun c deps => Id.run do
-      let mut deps := deps
-      if reserved.contains c then return deps
-      let c := if c.isStr && c.getString!.startsWith "_simp_" then c.getPrefix else c
-      if let some j := env.getModuleIdxFor? c then
-        let jn := j.toNat
-        let k' := { k with isMeta := k.isMeta && !isDeclMeta' env c }
-        if jn != i then
-          deps := deps.orKind k' (1 <<< jn)
-          for indMod in indirectMap[c]?.getD #[] do
-            if (trans[i]!.get k').testBit indMod.toNat then
-              deps := deps.orKind k' (1 <<< indMod.toNat)
-      return deps
-  let mut needs : Needs := {}
-  for ci in targetMod.constants do
-    let pubCI? := guard (!isPrivateName ci.name) *> (env.setExporting true).find? ci.name
-    let k : NeedsKind := ⟨pubCI?.isSome, isDeclMeta' env ci.name⟩
-    needs := visitExpr k ci.type needs
-    if let some e := ci.value? (allowOpaque := true) then
-      let kv := if k.isMeta then k else
-        if pubCI?.any (·.hasValue (allowOpaque := true)) then ⟨true, false⟩ else ⟨false, false⟩
-      needs := visitExpr kv e needs
-  for use in getExtraModUses env i do
-    if let some j := env.getModuleIdx? use.module then
-      needs := needs.orKind ⟨use.isExported, use.isMeta⟩ (1 <<< j.toNat)
-  let directImps := targetMod.imports
-  let isBarrel := targetMod.constants.isEmpty
-  let impWeight (idx : Nat) : Nat :=
-    let imp := directImps[idx]!
-    match env.getModuleIdx? imp.module with
-    | none => 0
-    | some j =>
-      let tj := trans[j.toNat]!
-      let unionBits := tj.pub ||| tj.priv ||| tj.metaPub ||| tj.metaPriv ||| (1 <<< j.toNat)
-      bitsetSize unionBits modData.size
-  -- Test heaviest transitive imports first so DAG-dominating stray imports
-  -- (e.g. an unused AcornVerif proof module) are dropped before lighter imports.
-  let order := (Array.range directImps.size).qsort fun a b => impWeight a > impWeight b
-  let mut active := Array.replicate directImps.size true
-  for idx in order do
-    let imp := directImps[idx]!
-    if imp.module == `Init || imp.importAll then continue
-    if isBarrel && imp.isExported then continue
-    let some j := env.getModuleIdx? imp.module | continue
-    let jn := j.toNat
-    if isExtraRevModUse env jn then continue
-    let directlyNeeded := allKinds.any fun k => (needs.get k).testBit jn
-    if directlyNeeded then continue
-    let mut others : Needs := {}
-    if let some initIdx := env.getModuleIdx? `Init then
-      others := addTrans others { module := `Init, isExported := true } initIdx.toNat trans[initIdx.toNat]!
-    for idx2 in [:directImps.size] do
-      if idx2 != idx && active[idx2]! then
-        let imp2 := directImps[idx2]!
-        if let some j2 := env.getModuleIdx? imp2.module then
-          others := addTrans others imp2 j2.toNat trans[j2.toNat]!
-    let covered := allKinds.all fun k =>
-      let req := needs.get k
-      let avail := others.get k ||| (if !k.isExported then others.get { k with isExported := true } else 0)
-      (req &&& avail) == req
-    if covered then
-      active := active.set! idx false
-      IO.println s!"UNUSED\t{modStr}\t{imp.module}"
-
-def parseArg (raw : String) : String × Option String :=
-  match raw.splitOn "=" with
-  | [m] => (m, none)
-  | m :: rest => (m, some (String.intercalate "=" rest))
-  | [] => ("", none)
-
-def buildImportArtifacts (olean : System.FilePath) : IO ImportArtifacts := do
-  let server := OLeanLevel.server.adjustFileName olean
-  let priv := OLeanLevel.private.adjustFileName olean
-  let irSig := olean.withExtension "ir.sig"
-  let ir := olean.withExtension "ir"
-  let mut oleanArr := #[olean]
-  if ← server.pathExists then oleanArr := oleanArr.push server
-  if ← priv.pathExists then oleanArr := oleanArr.push priv
-  let mut irArr := #[]
-  if ← irSig.pathExists then irArr := irArr.push irSig
-  if ← ir.pathExists then irArr := irArr.push ir
-  return ImportArtifacts.ofArrays #[oleanArr, irArr]
-
-def main (args : List String) : IO UInt32 := do
-  if args.isEmpty then return 0
-  initSearchPath (← findSysroot)
-  let mut modStrs : Array String := #[]
-  let mut imps : Array Import := #[]
-  let mut arts : NameMap ImportArtifacts := {}
-  for raw in args do
-    let (modStr, olean?) := parseArg raw
-    let modName := modStr.toName
-    modStrs := modStrs.push modStr
-    imps := imps.push { module := modName }
-    if let some oleanPath := olean? then
-      let ia ← buildImportArtifacts oleanPath
-      arts := arts.insert modName ia
-  let (_, s) ← importModulesCore imps (arts := arts) (isExported := true) |>.run
-  let s := s.markAllExported
-  let mut env ← finalizeImport s (isModule := true) imps {} (leakEnv := true) (loadExts := false)
-  let is := indirectModUseExt.toEnvExtension.getState env
-  let newState ← indirectModUseExt.addImportedFn is.importedEntries { env := env, opts := {} }
-  env := indirectModUseExt.toEnvExtension.setState (asyncMode := .sync) env { is with state := newState }
-  let indirectMap := indirectModUseExt.getState env
-  let modData := env.header.moduleData
-  let mut trans : Array Needs := #[]
-  for i in [:modData.size] do
-    let mut t : Needs := {}
-    for imp in modData[i]!.imports do
-      if let some j := env.getModuleIdx? imp.module then
-        t := addTrans t imp j.toNat trans[j.toNat]!
-    trans := trans.push t
-  let mut reserved : Std.HashSet Name := {}
-  for (c, _) in env.constants do
-    if isReservedName env c then reserved := reserved.insert c
-  for modStr in modStrs do
-    checkModule env trans indirectMap reserved modStr
-  return 0
-LEAN
-}
+# Lean-native unused and duplicate direct import inspection delegates directly to the
+# compiled `acorn-gates unused-imports --inspect` gate (single source of truth with
+# `lean/AcornTools/UnusedImports.lean` and `scripts/verify.sh`).
+acorn_gates_bin="$repo_root/lean/.lake/build/bin/acorn-gates"
 
 write_measure_helper() {
   cat > "$scratch_dir/measure.sh" <<'MEASURE'
@@ -803,30 +602,35 @@ MEASURE
 target_user_s=()
 target_wall_s=()
 target_import_mode=()
-inspect_mods=()
+inspect_args=()
+inspect_indices=()
 
 if [[ "$no_cpu" == 0 ]]; then
   load_lake_env 0 || exit 1
   lean_ver=$(lean --version | head -n 1)
   printf '\nToolchain: %s\n' "$lean_ver"
 
-  # Ensure tracked local dependency .oleans exist and are current without modifying tracked files.
+  # Ensure tracked local dependency .oleans and acorn-gates exist and are current without modifying tracked files.
   local_deps=()
   while IFS= read -r line; do
     [[ -n "$line" ]] && local_deps+=("$line")
   done < <(LC_ALL=C sort -u "$local_deps_raw")
+  local_deps+=("acorn-gates")
 
   if (( ${#local_deps[@]} > 0 )); then
     nb_rc=0
     "$repo_root/scripts/lean.sh" build --no-build "${local_deps[@]}" >/dev/null 2>&1 || nb_rc=$?
     if [[ "$nb_rc" == 3 ]]; then
-      printf '  Preparing %s prerequisite local dependency target(s) via ./scripts/lean.sh build...\n' "${#local_deps[@]}" >&2
+      printf '  Preparing %s prerequisite local target(s) via ./scripts/lean.sh build...\n' "${#local_deps[@]}" >&2
       if ! "$repo_root/scripts/lean.sh" build "${local_deps[@]}" >&2; then
-        fail "failed to build prerequisite local dependencies for profiled Lean modules"
+        fail "failed to build prerequisite local dependencies or acorn-gates for profiled Lean modules"
       fi
     elif [[ "$nb_rc" != 0 ]]; then
       fail "failed to check prerequisite local dependencies via ./scripts/lean.sh build --no-build (exit $nb_rc)"
     fi
+  fi
+  if [[ ! -x "$acorn_gates_bin" || -L "$acorn_gates_bin" ]]; then
+    fail "missing executable compiled gate binary: $acorn_gates_bin"
   fi
 
   write_measure_helper
@@ -863,7 +667,8 @@ if [[ "$no_cpu" == 0 ]]; then
     target_wall_s+=("$real_s")
     target_user_s+=("$user_s")
     target_import_mode+=("olean")
-    inspect_mods+=("${mod}=${out_olean}")
+    inspect_args+=(--module "$mod" --olean "$out_olean" --source "$repo_root/$rel")
+    inspect_indices+=("$idx")
   done
 else
   # --no-cpu mode: skip cold elaboration; inspect existing up-to-date .oleans when available.
@@ -875,22 +680,25 @@ else
     existing_olean=$(path_to_existing_olean "$rel") || existing_olean=''
     if [[ -n "$existing_olean" && -f "$existing_olean" && ! -L "$existing_olean" && ! "$repo_root/$rel" -nt "$existing_olean" ]]; then
       target_import_mode+=("cached")
-      inspect_mods+=("$mod")
+      inspect_args+=(--module "$mod" --source "$repo_root/$rel")
+      inspect_indices+=("$idx")
     else
       target_import_mode+=("static")
     fi
   done
 fi
 
-# Run Lean-native unused direct import inspection for every module with a fresh or current .olean.
+# Run compiled acorn-gates unused-imports inspection for every module with a fresh or current .olean.
 inspect_out="$scratch_dir/unused_all.txt"
 : > "$inspect_out"
-if (( ${#inspect_mods[@]} > 0 )); then
+used_compiled_inspector=0
+if (( ${#inspect_args[@]} > 0 )); then
   if [[ "$no_cpu" == 1 ]]; then
-    # In --no-cpu mode, try loading Lake env; degrade gracefully to static-only if unprovisioned.
-    if load_lake_env 1; then
-      write_import_inspector
-      if ! lean --run "$scratch_dir/check_imports.lean" "${inspect_mods[@]}" > "$inspect_out" 2>"$scratch_dir/inspect.err"; then
+    # In --no-cpu mode, try compiled acorn-gates + Lake env; degrade gracefully to static-only if absent or stale.
+    if [[ -x "$acorn_gates_bin" && ! -L "$acorn_gates_bin" ]] && load_lake_env 1; then
+      if "$acorn_gates_bin" unused-imports --inspect "${inspect_args[@]}" > "$inspect_out" 2>"$scratch_dir/inspect.err"; then
+        used_compiled_inspector=1
+      else
         # Cached .olean may be stale relative to an updated transitive dependency; fall back cleanly.
         : > "$inspect_out"
         for idx in "${!targets[@]}"; do
@@ -907,20 +715,27 @@ if (( ${#inspect_mods[@]} > 0 )); then
       done
     fi
   else
-    write_import_inspector
-    if ! lean --run "$scratch_dir/check_imports.lean" "${inspect_mods[@]}" > "$inspect_out" 2>"$scratch_dir/inspect.err"; then
+    if ! "$acorn_gates_bin" unused-imports --inspect "${inspect_args[@]}" > "$inspect_out" 2>"$scratch_dir/inspect.err"; then
       cat "$scratch_dir/inspect.err" >&2
-      fail "Lean unused-import inspection failed"
+      fail "compiled acorn-gates unused-imports inspection failed"
     fi
+    used_compiled_inspector=1
   fi
 fi
 
-# Partition unused-import findings per target index.
+# Partition unused-import and (when compiled inspector ran) subsumed-duplicate findings per target index.
 for idx in "${!targets[@]}"; do
   mod="${target_mods[$idx]}"
   awk -F '\t' -v target="$mod" '$1 == "UNUSED" && $2 == target { print $3 }' "$inspect_out" \
     | LC_ALL=C sort -u > "$unused_dir/${idx}.txt"
 done
+if [[ "$used_compiled_inspector" == 1 ]]; then
+  for idx in "${inspect_indices[@]}"; do
+    mod="${target_mods[$idx]}"
+    awk -F '\t' -v target="$mod" '$1 == "DUP" && $2 == target { print $3 }' "$inspect_out" \
+      | LC_ALL=C sort -u > "$dup_imports_dir/${idx}.txt"
+  done
+fi
 
 # Assemble rows, compute warnings/alerts, and sort descending by user CPU (or LOC under --no-cpu).
 rows_file="$scratch_dir/rows.tsv"
@@ -1039,7 +854,7 @@ if [[ "$no_cpu" == 0 ]]; then
 else
   printf '  Modules checked (--no-cpu): %s | Total LOC: %s\n' "${#targets[@]}" "$total_loc"
   if (( static_only_count > 0 )); then
-    printf '  Note: %s module(s) lacked an up-to-date .olean or available Lean toolchain (UNUSED=static); omit --no-cpu or build modules for full unused-import inspection.\n' "$static_only_count"
+    printf '  Note: %s module(s) lacked an up-to-date .olean, compiled acorn-gates binary, or available Lean toolchain (UNUSED=static); omit --no-cpu or build modules for full unused-import inspection.\n' "$static_only_count"
   fi
 fi
 
