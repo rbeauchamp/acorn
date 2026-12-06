@@ -60,27 +60,28 @@ theorem q_abs_ge_of_sub {x y c e : ℚ} (hSub : |x - y| ≤ e) (hy : c ≤ |y|) 
     c - e ≤ |x| := by
   have h1 := abs_sub_abs_le_abs_sub y x
   rw [abs_sub_comm] at h1
-  linarith only [h1, hSub, hy]
+  exact le_trans (sub_le_sub_right hy e) (sub_le_comm.mp (le_trans h1 hSub))
 
 theorem q_abs_le_of_sub {x y c e : ℚ} (hSub : |x - y| ≤ e) (hy : |y| ≤ c) :
-    |x| ≤ c + e := by
-  have h1 := abs_sub_abs_le_abs_sub x y
-  linarith only [h1, hSub, hy]
+    |x| ≤ c + e :=
+  le_trans (sub_le_iff_le_add'.mp (le_trans (abs_sub_abs_le_abs_sub x y) hSub))
+    (add_le_add hy le_rfl)
 
 theorem r_abs_ge_of_sub {x y c e : ℝ} (hSub : |x - y| ≤ e) (hy : c ≤ |y|) :
     c - e ≤ |x| := by
   have h1 := abs_sub_abs_le_abs_sub y x
   rw [abs_sub_comm] at h1
-  linarith only [h1, hSub, hy]
+  exact le_trans (sub_le_sub_right hy e) (sub_le_comm.mp (le_trans h1 hSub))
 
 theorem r_abs_le_of_sub {x y c e : ℝ} (hSub : |x - y| ≤ e) (hy : |y| ≤ c) :
-    |x| ≤ c + e := by
-  have h1 := abs_sub_abs_le_abs_sub x y
-  linarith only [h1, hSub, hy]
+    |x| ≤ c + e :=
+  le_trans (sub_le_iff_le_add'.mp (le_trans (abs_sub_abs_le_abs_sub x y) hSub))
+    (add_le_add hy le_rfl)
 
 private theorem exp_one_tight :
     (2707 / 1000 : ℝ) ≤ Real.exp 1 ∧ Real.exp 1 ≤ 2730 / 1000 :=
-  ⟨by linarith only [Real.exp_one_gt_d9], by linarith only [Real.exp_one_lt_d9]⟩
+  ⟨le_trans (by norm_num) (le_of_lt Real.exp_one_gt_d9),
+    le_trans (le_of_lt Real.exp_one_lt_d9) (by norm_num)⟩
 
 private theorem exp_neg2_tight :
     (134 / 1000 : ℝ) ≤ Real.exp (-2 : ℝ) ∧ Real.exp (-2 : ℝ) ≤ 137 / 1000 := by
@@ -92,8 +93,10 @@ private theorem exp_neg2_tight :
     rw [show (2 : ℝ) = (2 : Nat) * (1 : ℝ) by norm_num, Real.exp_nat_mul]
     exact le_trans (pow_le_pow_left₀ (le_of_lt (Real.exp_pos 1)) h1.2 2) (by norm_num)
   constructor
-  · rw [Real.exp_neg, inv_eq_one_div, le_div_iff₀ (Real.exp_pos 2)]; linarith only [h2Hi]
-  · rw [Real.exp_neg, inv_eq_one_div, div_le_iff₀ (Real.exp_pos 2)]; linarith only [h2Lo]
+  · rw [Real.exp_neg, inv_eq_one_div, le_div_iff₀ (Real.exp_pos 2)]
+    exact le_trans (mul_le_mul_of_nonneg_left h2Hi (by norm_num)) (by norm_num)
+  · rw [Real.exp_neg, inv_eq_one_div, div_le_iff₀ (Real.exp_pos 2)]
+    exact le_trans (by norm_num) (mul_le_mul_of_nonneg_left h2Lo (by norm_num))
 
 private theorem exp_neg3_tight :
     (49 / 1000 : ℝ) ≤ Real.exp (-3 : ℝ) ∧ Real.exp (-3 : ℝ) ≤ 51 / 1000 := by
@@ -105,8 +108,10 @@ private theorem exp_neg3_tight :
     rw [show (3 : ℝ) = (3 : Nat) * (1 : ℝ) by norm_num, Real.exp_nat_mul]
     exact le_trans (pow_le_pow_left₀ (le_of_lt (Real.exp_pos 1)) h1.2 3) (by norm_num)
   constructor
-  · rw [Real.exp_neg, inv_eq_one_div, le_div_iff₀ (Real.exp_pos 3)]; linarith only [h3Hi]
-  · rw [Real.exp_neg, inv_eq_one_div, div_le_iff₀ (Real.exp_pos 3)]; linarith only [h3Lo]
+  · rw [Real.exp_neg, inv_eq_one_div, le_div_iff₀ (Real.exp_pos 3)]
+    exact le_trans (mul_le_mul_of_nonneg_left h3Hi (by norm_num)) (by norm_num)
+  · rw [Real.exp_neg, inv_eq_one_div, div_le_iff₀ (Real.exp_pos 3)]
+    exact le_trans (by norm_num) (mul_le_mul_of_nonneg_left h3Lo (by norm_num))
 
 private theorem sin_cos_small_bounds {t : ℝ} (ht0 : 0 ≤ t) (_ht1 : t ≤ 1) :
     1 - t ^ 2 / 2 ≤ Real.cos t ∧ Real.cos t ≤ 1 ∧
@@ -126,13 +131,13 @@ private theorem sin_cos_small_bounds {t : ℝ} (ht0 : 0 ≤ t) (_ht1 : t ≤ 1) 
             have := ((hasDerivAt_pow 2 x).div_const 2).const_sub 1
             convert this using 1; ring
           convert h1.sub h2 using 1; ring
-        rw [hD.deriv]
+        rw [hD.deriv, neg_add_eq_sub]
         have hx0 : 0 ≤ x := le_of_lt (by simpa [interior_Ici] using hx)
-        linarith only [hSinLe x hx0]
+        exact sub_nonneg.mpr (hSinLe x hx0)
     have h0 := hMono (le_refl (0 : ℝ)) hu hu
     simp only [Real.cos_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, zero_div,
       sub_zero, sub_self] at h0
-    linarith only [h0]
+    exact sub_nonneg.mp h0
   have hSinGe : t - t ^ 3 / 6 ≤ Real.sin t := by
     have hMono : MonotoneOn (fun x => Real.sin x - (x - x ^ 3 / 6)) (Set.Ici 0) := by
       apply monotoneOn_of_deriv_nonneg (convex_Ici 0)
@@ -150,12 +155,197 @@ private theorem sin_cos_small_bounds {t : ℝ} (ht0 : 0 ≤ t) (_ht1 : t ≤ 1) 
           exact h1.sub h2
         rw [hD.deriv]
         have hx0 : 0 ≤ x := le_of_lt (by simpa [interior_Ici] using hx)
-        linarith only [hCosGe x hx0]
+        exact sub_nonneg.mpr (hCosGe x hx0)
     have h0 := hMono (le_refl (0 : ℝ)) ht0 ht0
     simp only [Real.sin_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, zero_div,
       sub_self] at h0
-    linarith only [h0]
+    exact sub_nonneg.mp h0
   exact ⟨hCosGe t ht0, Real.cos_le_one t, hSinGe, hSinLe t ht0⟩
+
+private theorem q_le_of_r_abs {x lo e : ℚ} {y : ℝ}
+    (hErr : |(x : ℝ) - y| ≤ (e : ℝ)) (hLo : ((lo + e : ℚ) : ℝ) ≤ y) : lo ≤ x := by
+  rw [Rat.cast_add] at hLo
+  have h1 : y - (e : ℝ) ≤ (x : ℝ) := by
+    rw [← neg_add_eq_sub]; exact le_sub_iff_add_le.mp (abs_le.mp hErr).1
+  exact (Rat.cast_le (K := ℝ)).mp (le_trans (le_sub_iff_add_le.mpr hLo) h1)
+
+private theorem q_ge_of_r_abs {x hi e : ℚ} {y : ℝ}
+    (hErr : |(x : ℝ) - y| ≤ (e : ℝ)) (hHi : y ≤ ((hi - e : ℚ) : ℝ)) : x ≤ hi := by
+  rw [Rat.cast_sub] at hHi
+  exact (Rat.cast_le (K := ℝ)).mp
+    (le_trans (sub_le_iff_le_add'.mp (abs_le.mp hErr).2) (le_sub_iff_add_le.mp hHi))
+
+private theorem exp_neg_le_inv_of_le {x c : ℝ} (hc : 0 < c) (h : c ≤ Real.exp x) :
+    Real.exp (-x) ≤ 1 / c := by
+  rw [Real.exp_neg, inv_eq_one_div]
+  exact one_div_le_one_div_of_le hc h
+
+private theorem b64_mul_pos_interval (a b : Binary64) (ha : a.Finite) (hb : b.Finite)
+    (lo hi : ℚ) {aLo aHi bLo bHi : ℚ}
+    (ha0 : 0 ≤ aLo) (hb0 : 0 ≤ bLo)
+    (haLo : aLo ≤ numerical64 a) (haHi : numerical64 a ≤ aHi)
+    (hbLo : bLo ≤ numerical64 b) (hbHi : numerical64 b ≤ bHi)
+    (hProd : aHi * bHi ≤ 65536)
+    (hLo : lo + 1 / 1000000000 ≤ aLo * bLo)
+    (hHi : aHi * bHi + 1 / 1000000000 ≤ hi) :
+    (a.mul b).Finite ∧ lo ≤ numerical64 (a.mul b) ∧ numerical64 (a.mul b) ≤ hi := by
+  have haNN : 0 ≤ numerical64 a := le_trans ha0 haLo
+  have hbNN : 0 ≤ numerical64 b := le_trans hb0 hbLo
+  have hMHi : numerical64 a * numerical64 b ≤ aHi * bHi :=
+    mul_le_mul haHi hbHi hbNN (le_trans haNN haHi)
+  have hMLo : aLo * bLo ≤ numerical64 a * numerical64 b :=
+    mul_le_mul haLo hbLo hb0 haNN
+  have hM := binary64_mul_finite_error a b ha hb
+    (by rw [abs_of_nonneg (mul_nonneg haNN hbNN)]; exact le_trans hMHi hProd)
+  have hE : |numerical64 (a.mul b) - numerical64 a * numerical64 b| ≤ 1 / 1000000000 :=
+    le_trans hM.2 (by norm_num)
+  have hB := abs_le.mp hE
+  have h1 : numerical64 a * numerical64 b - 1 / 1000000000 ≤ numerical64 (a.mul b) := by
+    rw [← neg_add_eq_sub]; exact le_sub_iff_add_le.mp hB.1
+  exact ⟨hM.1, le_trans (le_sub_iff_add_le.mpr (le_trans hLo hMLo)) h1,
+    le_trans (sub_le_iff_le_add'.mp hB.2) (le_trans (add_le_add hMHi le_rfl) hHi)⟩
+
+private theorem rtu_dyn_tail_bounds (nu theta : Binary64)
+    (hNuF : nu.Finite) (hThF : theta.Finite)
+    (hNuLo : (489 / 10000 : ℚ) ≤ numerical64 nu) (hNuHi : numerical64 nu ≤ 511 / 10000)
+    (hThLo : (1339 / 10000 : ℚ) ≤ numerical64 theta) (hThHi : numerical64 theta ≤ 1371 / 10000) :
+    let r := PortableTrig.expWide64 nu.negate
+    let sc := PortableTrig.sincosWide theta
+    let s := PortableTrig.expm1NegWide (PortableTrig.two64.mul nu)
+    (r.mul sc.1).Finite ∧ (938 / 1000 : ℚ) ≤ numerical64 (r.mul sc.1) ∧
+    numerical64 (r.mul sc.1) ≤ 950 / 1000 ∧
+    (r.mul sc.2).Finite ∧ (124 / 1000 : ℚ) ≤ numerical64 (r.mul sc.2) ∧
+    numerical64 (r.mul sc.2) ≤ 134 / 1000 ∧
+    (PortableTrig.sqrtWide s).Finite ∧
+    (300 / 1000 : ℚ) ≤ numerical64 (PortableTrig.sqrtWide s) ∧
+    numerical64 (PortableTrig.sqrtWide s) ≤ 320 / 1000 := by
+  have hNegNuF : nu.negate.Finite := binary64_negate_finite nu hNuF
+  have hNegNuV : numerical64 nu.negate = -numerical64 nu := binary64_negate_numerical nu hNuF
+  have hR := expWide64_rel_error nu.negate hNegNuF
+    (by rw [hNegNuV]; exact le_trans (by norm_num) (neg_le_neg hNuHi))
+    (by rw [hNegNuV]; exact le_trans (neg_le_neg hNuLo) (by norm_num))
+  set r := PortableTrig.expWide64 nu.negate
+  have hNuLoR : (489 / 10000 : ℝ) ≤ (numerical64 nu : ℝ) := by
+    simpa only [Rat.cast_div, Rat.cast_ofNat] using (Rat.cast_le (K := ℝ)).mpr hNuLo
+  have hNuHiR : (numerical64 nu : ℝ) ≤ 511 / 10000 := by
+    simpa only [Rat.cast_div, Rat.cast_ofNat] using (Rat.cast_le (K := ℝ)).mpr hNuHi
+  have hExpNegNuLo : (9489 / 10000 : ℝ) ≤ Real.exp (-(numerical64 nu : ℝ)) :=
+    le_trans (by norm_num)
+      (le_trans (add_le_add (neg_le_neg hNuHiR) le_rfl) (Real.add_one_le_exp _))
+  have hExpNegNuHi : Real.exp (-(numerical64 nu : ℝ)) ≤ 9535 / 10000 := by
+    have hInv := exp_neg_le_inv_of_le (x := (numerical64 nu : ℝ))
+      (by norm_num : (0 : ℝ) < 10489 / 10000)
+      (le_trans (by norm_num) (le_trans (add_le_add hNuLoR le_rfl) (Real.add_one_le_exp _)))
+    exact le_trans hInv (by norm_num)
+  have hRErr : |(numerical64 r : ℝ) - Real.exp (-(numerical64 nu : ℝ))| ≤
+      ((1 / 100000000 : ℚ) : ℝ) := by
+    have h := hR.2.2; rw [hNegNuV, Rat.cast_neg] at h
+    exact le_trans h (le_trans (mul_le_mul_of_nonneg_left hExpNegNuHi (by norm_num)) (by norm_num))
+  have hRLo : (948 / 1000 : ℚ) ≤ numerical64 r :=
+    q_le_of_r_abs hRErr (le_trans (by norm_num) hExpNegNuLo)
+  have hRHi : numerical64 r ≤ 954 / 1000 :=
+    q_ge_of_r_abs hRErr (le_trans hExpNegNuHi (by norm_num))
+  have hThLoR : (1339 / 10000 : ℝ) ≤ (numerical64 theta : ℝ) := by
+    simpa only [Rat.cast_div, Rat.cast_ofNat] using (Rat.cast_le (K := ℝ)).mpr hThLo
+  have hThHiR : (numerical64 theta : ℝ) ≤ 1371 / 10000 := by
+    simpa only [Rat.cast_div, Rat.cast_ofNat] using (Rat.cast_le (K := ℝ)).mpr hThHi
+  have hThNN : (0 : ℝ) ≤ (numerical64 theta : ℝ) := le_trans (by norm_num) hThLoR
+  have hThLe14 : (numerical64 theta : ℝ) ≤ 14 / 100 := le_trans hThHiR (by norm_num)
+  have hSC := sincosWide_error_and_unit_circle theta hThF
+    (by rw [abs_of_nonneg hThNN]; exact le_trans hThHiR (by norm_num))
+  have hTrig := sin_cos_small_bounds hThNN (le_trans hThHiR (by norm_num))
+  set sc := PortableTrig.sincosWide theta
+  have hThSq : (numerical64 theta : ℝ) ^ 2 ≤ (14 / 100 : ℝ) ^ 2 :=
+    pow_le_pow_left₀ hThNN hThLe14 2
+  have hThCu : (numerical64 theta : ℝ) ^ 3 ≤ (14 / 100 : ℝ) ^ 3 :=
+    pow_le_pow_left₀ hThNN hThLe14 3
+  have hSinLoR : (1334 / 10000 : ℝ) ≤ Real.sin (numerical64 theta : ℝ) :=
+    le_trans (by norm_num) (le_trans
+      (sub_le_sub hThLoR (div_le_div_of_nonneg_right hThCu (by norm_num))) hTrig.2.2.1)
+  have hCosLoR : (9902 / 10000 : ℝ) ≤ Real.cos (numerical64 theta : ℝ) :=
+    le_trans (by norm_num) (le_trans
+      (sub_le_sub_left (div_le_div_of_nonneg_right hThSq (by norm_num)) 1) hTrig.1)
+  have hCosHiR : Real.cos (numerical64 theta : ℝ) ≤ 992 / 1000 := by
+    have hSinSq : (1334 / 10000 : ℝ) ^ 2 ≤ Real.sin (numerical64 theta : ℝ) ^ 2 :=
+      pow_le_pow_left₀ (by norm_num) hSinLoR 2
+    have hCosSq : Real.cos (numerical64 theta : ℝ) ^ 2 ≤ (992 / 1000 : ℝ) ^ 2 := by
+      rw [eq_sub_of_add_eq' (Real.sin_sq_add_cos_sq (numerical64 theta : ℝ))]
+      exact le_trans (sub_le_sub_left hSinSq 1) (by norm_num)
+    exact le_of_sq_le_sq hCosSq (by norm_num)
+  have hSCEps : (1 / 1000000000 : ℝ) ≤ ((1 / 100000000 : ℚ) : ℝ) := by norm_num
+  have hCosLo : (990 / 1000 : ℚ) ≤ numerical64 sc.1 :=
+    q_le_of_r_abs (le_trans hSC.2.2.1 hSCEps) (le_trans (by norm_num) hCosLoR)
+  have hCosHi : numerical64 sc.1 ≤ 993 / 1000 :=
+    q_ge_of_r_abs (le_trans hSC.2.2.1 hSCEps) (le_trans hCosHiR (by norm_num))
+  have hSinLo : (133 / 1000 : ℚ) ≤ numerical64 sc.2 :=
+    q_le_of_r_abs (le_trans hSC.2.2.2.1 hSCEps) (le_trans (by norm_num) hSinLoR)
+  have hSinHi : numerical64 sc.2 ≤ 138 / 1000 :=
+    q_ge_of_r_abs (le_trans hSC.2.2.2.1 hSCEps)
+      (le_trans hTrig.2.2.2 (le_trans hThHiR (by norm_num)))
+  have hGM := b64_mul_pos_interval r sc.1 hR.1 hSC.1 (938 / 1000) (950 / 1000)
+    (by norm_num) (by norm_num) hRLo hRHi hCosLo hCosHi (by norm_num) (by norm_num) (by norm_num)
+  have hPM := b64_mul_pos_interval r sc.2 hR.1 hSC.2.1 (124 / 1000) (134 / 1000)
+    (by norm_num) (by norm_num) hRLo hRHi hSinLo hSinHi (by norm_num) (by norm_num) (by norm_num)
+  have h2Nu := b64_mul_pos_interval PortableTrig.two64 nu b64_two_fin hNuF (97 / 1000) (103 / 1000)
+    (by norm_num) (by norm_num) (le_of_eq b64_two_num.symm) (le_of_eq b64_two_num) hNuLo hNuHi
+    (by norm_num) (by norm_num) (by norm_num)
+  set twoNu := PortableTrig.two64.mul nu
+  have hS := expm1NegWide_error twoNu h2Nu.1 (le_trans (by norm_num) h2Nu.2.1)
+  set s := PortableTrig.expm1NegWide twoNu
+  have h2NuLoR : (97 / 1000 : ℝ) ≤ (numerical64 twoNu : ℝ) := by
+    simpa only [Rat.cast_div, Rat.cast_ofNat] using (Rat.cast_le (K := ℝ)).mpr h2Nu.2.1
+  have h2NuHiR : (numerical64 twoNu : ℝ) ≤ 103 / 1000 := by
+    simpa only [Rat.cast_div, Rat.cast_ofNat] using (Rat.cast_le (K := ℝ)).mpr h2Nu.2.2
+  have hSErr : |(numerical64 s : ℝ) - (1 - Real.exp (-(numerical64 twoNu : ℝ)))| ≤
+      (1 / 100000000 : ℝ) := le_trans hS.2.2.2 (by norm_num)
+  have hSLoR : (903 / 10000 : ℝ) ≤ (numerical64 s : ℝ) := by
+    have hHalfP : (2097 / 2000 : ℝ) ≤ Real.exp ((numerical64 twoNu : ℝ) / 2) :=
+      le_trans (by norm_num) (le_trans
+        (add_le_add (div_le_div_of_nonneg_right h2NuLoR (by norm_num)) le_rfl)
+        (Real.add_one_le_exp _))
+    have hP : (10993 / 10000 : ℝ) ≤ Real.exp (numerical64 twoNu : ℝ) := by
+      have hSq := pow_le_pow_left₀ (by norm_num) hHalfP 2
+      rw [← Real.exp_nat_mul] at hSq
+      have hArg : ((2 : Nat) : ℝ) * ((numerical64 twoNu : ℝ) / 2) = (numerical64 twoNu : ℝ) := by
+        rw [Nat.cast_ofNat]; exact mul_div_cancel₀ _ (by norm_num)
+      rw [hArg] at hSq
+      exact le_trans (by norm_num) hSq
+    have hExpHi : Real.exp (-(numerical64 twoNu : ℝ)) ≤ 10000 / 10993 :=
+      (exp_neg_le_inv_of_le (by norm_num) hP).trans (by norm_num)
+    have h1 : 1 - Real.exp (-(numerical64 twoNu : ℝ)) - 1 / 100000000 ≤ (numerical64 s : ℝ) := by
+      rw [← neg_add_eq_sub]; exact le_sub_iff_add_le.mp (abs_le.mp hSErr).1
+    exact le_trans (by norm_num) (le_trans (sub_le_sub_right (sub_le_sub_left hExpHi 1) _) h1)
+  have hSHiR : (numerical64 s : ℝ) ≤ 102 / 1000 := by
+    have hHalf : (9485 / 10000 : ℝ) ≤ Real.exp (-(numerical64 twoNu : ℝ) / 2) :=
+      le_trans (by norm_num) (le_trans
+        (add_le_add (div_le_div_of_nonneg_right (neg_le_neg h2NuHiR) (by norm_num)) le_rfl)
+        (Real.add_one_le_exp _))
+    have hTight : (899 / 1000 : ℝ) ≤ Real.exp (-(numerical64 twoNu : ℝ)) := by
+      have hSq := pow_le_pow_left₀ (by norm_num) hHalf 2
+      rw [← Real.exp_nat_mul] at hSq
+      have hArg : ((2 : Nat) : ℝ) * (-(numerical64 twoNu : ℝ) / 2) =
+          -(numerical64 twoNu : ℝ) := by
+        rw [Nat.cast_ofNat]; exact mul_div_cancel₀ _ (by norm_num)
+      rw [hArg] at hSq
+      exact le_trans (by norm_num) hSq
+    exact le_trans (sub_le_iff_le_add'.mp (abs_le.mp hSErr).2)
+      (le_trans (add_le_add (sub_le_sub_left hTight 1) le_rfl) (by norm_num))
+  have hG := sqrtWide_normal_error s hS.1
+    (le_trans (by norm_num) hSLoR) (le_trans hSHiR (by norm_num))
+  have hSqrtLo : (3004 / 10000 : ℝ) ≤ Real.sqrt (numerical64 s : ℝ) := by
+    have h := Real.sqrt_le_sqrt (le_trans (by norm_num) hSLoR : (3004 / 10000 : ℝ) ^ 2 ≤ _)
+    rwa [Real.sqrt_sq (by norm_num)] at h
+  have hSqrtHi : Real.sqrt (numerical64 s : ℝ) ≤ 3195 / 10000 := by
+    have h := Real.sqrt_le_sqrt (le_trans hSHiR (by norm_num) : _ ≤ (3195 / 10000 : ℝ) ^ 2)
+    rwa [Real.sqrt_sq (by norm_num)] at h
+  have hGEps : |(numerical64 (PortableTrig.sqrtWide s) : ℝ) -
+      Real.sqrt (numerical64 s : ℝ)| ≤ ((1 / 1000000000 : ℚ) : ℝ) :=
+    le_trans hG.2.2 (le_trans (mul_le_mul_of_nonneg_left hSqrtHi (by norm_num)) (by norm_num))
+  have hGamLo : (300 / 1000 : ℚ) ≤ numerical64 (PortableTrig.sqrtWide s) :=
+    q_le_of_r_abs hGEps (le_trans (by norm_num) hSqrtLo)
+  have hGamHi : numerical64 (PortableTrig.sqrtWide s) ≤ 320 / 1000 :=
+    q_ge_of_r_abs hGEps (le_trans hSqrtHi (by norm_num))
+  exact ⟨hGM.1, hGM.2.1, hGM.2.2, hPM.1, hPM.2.1, hPM.2.2, hG.1, hGamLo, hGamHi⟩
 
 theorem defaultRtuDyn_tight_bounds :
     let dyn := UnitDynamics.compute NuLogParam.default ThetaLogParam.default
@@ -169,15 +359,8 @@ theorem defaultRtuDyn_tight_bounds :
   have hSatTh : Portable.expSaturation ThetaLogParam.default.value = none := by decide
   have hExpNu := exp_admitted_wide_rel_error NuLogParam.default.value hSatNu
   have hExpTh := exp_admitted_wide_rel_error ThetaLogParam.default.value hSatTh
-  have hNuEq : Portable.expWide NuLogParam.default.value =
-      (Portable.expSeries (Portable.expReduce (Conversion.widen NuLogParam.default.value)).2).mul
-        (Portable.powerOfTwo (Portable.expReduce (Conversion.widen NuLogParam.default.value)).1) :=
-    Portable.expWide_eq_spec NuLogParam.default.value
-  have hThEq : Portable.expWide ThetaLogParam.default.value =
-      (Portable.expSeries (Portable.expReduce (Conversion.widen ThetaLogParam.default.value)).2).mul
-        (Portable.powerOfTwo
-          (Portable.expReduce (Conversion.widen ThetaLogParam.default.value)).1) :=
-    Portable.expWide_eq_spec ThetaLogParam.default.value
+  have hNuEq := Portable.expWide_eq_spec NuLogParam.default.value
+  have hThEq := Portable.expWide_eq_spec ThetaLogParam.default.value
   dsimp only at hExpNu hExpTh
   rw [← hNuEq] at hExpNu; rw [← hThEq] at hExpTh
   set nu := Portable.expWide NuLogParam.default.value
@@ -188,152 +371,30 @@ theorem defaultRtuDyn_tight_bounds :
     change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-22 : Int) = -2; norm_num
   have hE3 := exp_neg3_tight
   have hE2 := exp_neg2_tight
-  have hNuErr : |(numerical64 nu : ℝ) - Real.exp (-3 : ℝ)| ≤ 1 / 1000000000 := by
+  have hNuErr : |(numerical64 nu : ℝ) - Real.exp (-3 : ℝ)| ≤ ((1 / 1000000000 : ℚ) : ℝ) := by
     have h := hExpNu.2.2; rw [hNuVal] at h
     have h' : |(numerical64 nu : ℝ) - Real.exp (-3 : ℝ)| ≤
         (2 : ℝ) ^ (-41 : Int) * Real.exp (-3 : ℝ) := by
       simpa only [Rat.cast_neg, Rat.cast_ofNat] using h
     exact le_trans h' (le_trans (mul_le_mul_of_nonneg_left hE3.2 (by norm_num)) (by norm_num))
-  have hThErr : |(numerical64 theta : ℝ) - Real.exp (-2 : ℝ)| ≤ 1 / 1000000000 := by
+  have hThErr : |(numerical64 theta : ℝ) - Real.exp (-2 : ℝ)| ≤ ((1 / 1000000000 : ℚ) : ℝ) := by
     have h := hExpTh.2.2; rw [hThVal] at h
     have h' : |(numerical64 theta : ℝ) - Real.exp (-2 : ℝ)| ≤
         (2 : ℝ) ^ (-41 : Int) * Real.exp (-2 : ℝ) := by
       simpa only [Rat.cast_neg, Rat.cast_ofNat] using h
     exact le_trans h' (le_trans (mul_le_mul_of_nonneg_left hE2.2 (by norm_num)) (by norm_num))
-  have hNuLo : (489 / 10000 : ℚ) ≤ numerical64 nu := Rat.cast_le (K := ℝ).mp (by
-    push_cast; linarith only [(abs_le.mp hNuErr).1, hE3.1])
-  have hNuHi : numerical64 nu ≤ 511 / 10000 := Rat.cast_le (K := ℝ).mp (by
-    push_cast; linarith only [(abs_le.mp hNuErr).2, hE3.2])
-  have hThLo : (1339 / 10000 : ℚ) ≤ numerical64 theta := Rat.cast_le (K := ℝ).mp (by
-    push_cast; linarith only [(abs_le.mp hThErr).1, hE2.1])
-  have hThHi : numerical64 theta ≤ 1371 / 10000 := Rat.cast_le (K := ℝ).mp (by
-    push_cast; linarith only [(abs_le.mp hThErr).2, hE2.2])
-  have hNegNuF : nu.negate.Finite := binary64_negate_finite nu hExpNu.1
-  have hNegNuV : numerical64 nu.negate = -numerical64 nu := binary64_negate_numerical nu hExpNu.1
-  have hR := expWide64_rel_error nu.negate hNegNuF
-    (by rw [hNegNuV]; linarith only [hNuHi]) (by rw [hNegNuV]; linarith only [hNuLo])
-  set r := PortableTrig.expWide64 nu.negate
-  have hNuLoR : (489 / 10000 : ℝ) ≤ (numerical64 nu : ℝ) := by
-    have h := (Rat.cast_le (K := ℝ)).mpr hNuLo; push_cast at h; exact h
-  have hNuHiR : (numerical64 nu : ℝ) ≤ 511 / 10000 := by
-    have h := (Rat.cast_le (K := ℝ)).mpr hNuHi; push_cast at h; exact h
-  have hExpNegNuLo : (9489 / 10000 : ℝ) ≤ Real.exp (-(numerical64 nu : ℝ)) := by
-    have h := Real.add_one_le_exp (-(numerical64 nu : ℝ)); linarith only [h, hNuHiR]
-  have hExpNegNuHi : Real.exp (-(numerical64 nu : ℝ)) ≤ 9535 / 10000 := by
-    have hP := Real.add_one_le_exp (numerical64 nu : ℝ)
-    have hE : Real.exp (-(numerical64 nu : ℝ)) * Real.exp (numerical64 nu : ℝ) = 1 := by
-      rw [← Real.exp_add, neg_add_cancel, Real.exp_zero]
-    have hM := mul_le_mul_of_nonneg_left
-      (show (10489 / 10000 : ℝ) ≤ Real.exp (numerical64 nu : ℝ) by linarith only [hP, hNuLoR])
-      (le_of_lt (Real.exp_pos (-(numerical64 nu : ℝ))))
-    linarith only [hM, hE]
-  have hRErr : |(numerical64 r : ℝ) - Real.exp (-(numerical64 nu : ℝ))| ≤ 1 / 100000000 := by
-    have h := hR.2.2; rw [hNegNuV, Rat.cast_neg] at h
-    exact le_trans h (le_trans (mul_le_mul_of_nonneg_left hExpNegNuHi (by norm_num)) (by norm_num))
-  have hRLo : (948 / 1000 : ℚ) ≤ numerical64 r := Rat.cast_le (K := ℝ).mp (by
-    push_cast; linarith only [(abs_le.mp hRErr).1, hExpNegNuLo])
-  have hRHi : numerical64 r ≤ 954 / 1000 := Rat.cast_le (K := ℝ).mp (by
-    push_cast; linarith only [(abs_le.mp hRErr).2, hExpNegNuHi])
-  have hThLoR : (1339 / 10000 : ℝ) ≤ (numerical64 theta : ℝ) := by
-    have h := (Rat.cast_le (K := ℝ)).mpr hThLo; push_cast at h; exact h
-  have hThHiR : (numerical64 theta : ℝ) ≤ 1371 / 10000 := by
-    have h := (Rat.cast_le (K := ℝ)).mpr hThHi; push_cast at h; exact h
-  have hSC := sincosWide_error_and_unit_circle theta hExpTh.1 (by
-    rw [abs_of_nonneg (by linarith only [hThLoR])]; linarith only [hThHiR])
-  have hTrig := sin_cos_small_bounds (by linarith only [hThLoR]) (by linarith only [hThHiR])
-  set sc := PortableTrig.sincosWide theta
-  have hSinLoR : (1334 / 10000 : ℝ) ≤ Real.sin (numerical64 theta : ℝ) := by
-    have hSq : (numerical64 theta : ℝ) ^ 2 ≤ (14 / 100 : ℝ) ^ 2 := by
-      nlinarith only [hThLoR, hThHiR]
-    have hCu : (numerical64 theta : ℝ) ^ 3 ≤ (14 / 100 : ℝ) ^ 3 := by
-      nlinarith only [hSq, hThLoR, hThHiR]
-    linarith only [hTrig.2.2.1, hThLoR, hCu]
-  have hCosHiR : Real.cos (numerical64 theta : ℝ) ≤ 992 / 1000 := by
-    have hPyth := Real.sin_sq_add_cos_sq (numerical64 theta : ℝ)
-    nlinarith only [hPyth, hSinLoR, hTrig.1, hThHiR]
-  have hCosLo : (990 / 1000 : ℚ) ≤ numerical64 sc.1 := Rat.cast_le (K := ℝ).mp (by
-    push_cast; nlinarith only [(abs_le.mp hSC.2.2.1).1, hTrig.1, hThLoR, hThHiR])
-  have hCosHi : numerical64 sc.1 ≤ 993 / 1000 := Rat.cast_le (K := ℝ).mp (by
-    push_cast; linarith only [(abs_le.mp hSC.2.2.1).2, hCosHiR])
-  have hSinLo : (133 / 1000 : ℚ) ≤ numerical64 sc.2 := Rat.cast_le (K := ℝ).mp (by
-    push_cast; linarith only [(abs_le.mp hSC.2.2.2.1).1, hSinLoR])
-  have hSinHi : numerical64 sc.2 ≤ 138 / 1000 := Rat.cast_le (K := ℝ).mp (by
-    push_cast; linarith only [(abs_le.mp hSC.2.2.2.1).2, hTrig.2.2.2, hThHiR])
-  have hGMul := binary64_mul_finite_error r sc.1 hR.1 hSC.1 (by
-    rw [abs_of_nonneg (mul_nonneg (by linarith only [hRLo]) (by linarith only [hCosLo]))]
-    nlinarith only [hRLo, hRHi, hCosLo, hCosHi])
-  have hPhiMul := binary64_mul_finite_error r sc.2 hR.1 hSC.2.1 (by
-    rw [abs_of_nonneg (mul_nonneg (by linarith only [hRLo]) (by linarith only [hSinLo]))]
-    nlinarith only [hRLo, hRHi, hSinLo, hSinHi])
-  have hGLo : (938 / 1000 : ℚ) ≤ numerical64 (r.mul sc.1) := by
-    have h := (abs_le.mp hGMul.2).1; nlinarith only [h, hRLo, hCosLo]
-  have hGHi : numerical64 (r.mul sc.1) ≤ 950 / 1000 := by
-    have h := (abs_le.mp hGMul.2).2; nlinarith only [h, hRHi, hCosHi, hRLo, hCosLo]
-  have hPhiLo : (124 / 1000 : ℚ) ≤ numerical64 (r.mul sc.2) := by
-    have h := (abs_le.mp hPhiMul.2).1; nlinarith only [h, hRLo, hSinLo]
-  have hPhiHi : numerical64 (r.mul sc.2) ≤ 134 / 1000 := by
-    have h := (abs_le.mp hPhiMul.2).2; nlinarith only [h, hRHi, hSinHi, hRLo, hSinLo]
-  have h2Nu := binary64_mul_finite_error PortableTrig.two64 nu b64_two_fin hExpNu.1 (by
-    rw [b64_two_num, abs_of_nonneg (by linarith only [hNuLo])]; linarith only [hNuHi])
-  set twoNu := PortableTrig.two64.mul nu
-  have h2NuB := abs_le.mp h2Nu.2; rw [b64_two_num] at h2NuB
-  have h2NuLo : (97 / 1000 : ℚ) ≤ numerical64 twoNu := by linarith only [h2NuB.1, hNuLo]
-  have h2NuHi : numerical64 twoNu ≤ 103 / 1000 := by linarith only [h2NuB.2, hNuHi]
-  have hS := expm1NegWide_error twoNu h2Nu.1 (by linarith only [h2NuLo])
-  set s := PortableTrig.expm1NegWide twoNu
-  have h2NuLoR : (97 / 1000 : ℝ) ≤ (numerical64 twoNu : ℝ) := by
-    have h := (Rat.cast_le (K := ℝ)).mpr h2NuLo; push_cast at h; exact h
-  have h2NuHiR : (numerical64 twoNu : ℝ) ≤ 103 / 1000 := by
-    have h := (Rat.cast_le (K := ℝ)).mpr h2NuHi; push_cast at h; exact h
-  have hSLoR : (903 / 10000 : ℝ) ≤ (numerical64 s : ℝ) := by
-    have hHalfP : (1 + 97 / 2000 : ℝ) ≤ Real.exp ((numerical64 twoNu : ℝ) / 2) := by
-      have h := Real.add_one_le_exp ((numerical64 twoNu : ℝ) / 2); linarith only [h, h2NuLoR]
-    have hP : (10993 / 10000 : ℝ) ≤ Real.exp (numerical64 twoNu : ℝ) := by
-      calc (10993 / 10000 : ℝ) ≤ (1 + 97 / 2000 : ℝ) ^ 2 := by norm_num
-        _ ≤ Real.exp ((numerical64 twoNu : ℝ) / 2) ^ 2 :=
-            pow_le_pow_left₀ (by norm_num) hHalfP 2
-        _ = Real.exp (((2 : Nat) : ℝ) * ((numerical64 twoNu : ℝ) / 2)) :=
-            (Real.exp_nat_mul _ 2).symm
-        _ = Real.exp (numerical64 twoNu : ℝ) := by congr 1; ring
-    have hE : Real.exp (-(numerical64 twoNu : ℝ)) * Real.exp (numerical64 twoNu : ℝ) = 1 := by
-      rw [← Real.exp_add, neg_add_cancel, Real.exp_zero]
-    have hM := mul_le_mul_of_nonneg_left hP (le_of_lt (Real.exp_pos (-(numerical64 twoNu : ℝ))))
-    have hExpHi : Real.exp (-(numerical64 twoNu : ℝ)) ≤ 10000 / 10993 := by
-      linarith only [hM, hE]
-    linarith only [(abs_le.mp hS.2.2.2).1, hExpHi]
-  have hSHiR : (numerical64 s : ℝ) ≤ 102 / 1000 := by
-    have hS2 := (abs_le.mp hS.2.2.2).2
-    have hTight : (899 / 1000 : ℝ) ≤ Real.exp (-(numerical64 twoNu : ℝ)) := by
-      have hHalf : (9485 / 10000 : ℝ) ≤ Real.exp (-(numerical64 twoNu : ℝ) / 2) := by
-        have h := Real.add_one_le_exp (-(numerical64 twoNu : ℝ) / 2); linarith only [h, h2NuHiR]
-      calc (899 / 1000 : ℝ) ≤ (9485 / 10000 : ℝ) ^ 2 := by norm_num
-        _ ≤ Real.exp (-(numerical64 twoNu : ℝ) / 2) ^ 2 :=
-            pow_le_pow_left₀ (by norm_num) hHalf 2
-        _ = Real.exp (((2 : Nat) : ℝ) * (-(numerical64 twoNu : ℝ) / 2)) :=
-            (Real.exp_nat_mul _ 2).symm
-        _ = Real.exp (-(numerical64 twoNu : ℝ)) := by congr 1; ring
-    linarith only [hS2, hTight]
-  have hG := sqrtWide_normal_error s hS.1
-    (le_trans (by norm_num) hSLoR) (le_trans hSHiR (by norm_num))
-  have hSqrtLo : (3004 / 10000 : ℝ) ≤ Real.sqrt (numerical64 s : ℝ) := by
-    have h := Real.sqrt_le_sqrt
-      (show (3004 / 10000 : ℝ) ^ 2 ≤ (numerical64 s : ℝ) by linarith only [hSLoR])
-    rwa [Real.sqrt_sq (by norm_num)] at h
-  have hSqrtHi : Real.sqrt (numerical64 s : ℝ) ≤ 3195 / 10000 := by
-    have h := Real.sqrt_le_sqrt
-      (show (numerical64 s : ℝ) ≤ (3195 / 10000 : ℝ) ^ 2 by linarith only [hSHiR])
-    rwa [Real.sqrt_sq (by norm_num)] at h
-  have hGEps : (2 : ℝ) ^ (-33 : Int) * Real.sqrt (numerical64 s : ℝ) ≤ 1 / 1000000000 :=
-    le_trans (mul_le_mul_of_nonneg_left hSqrtHi (by norm_num)) (by norm_num)
-  have hGErrB := abs_le.mp (le_trans hG.2.2 hGEps)
-  have hGamLo : (300 / 1000 : ℚ) ≤ numerical64 (PortableTrig.sqrtWide s) :=
-    Rat.cast_le (K := ℝ).mp (by push_cast; linarith only [hGErrB.1, hSqrtLo])
-  have hGamHi : numerical64 (PortableTrig.sqrtWide s) ≤ 320 / 1000 :=
-    Rat.cast_le (K := ℝ).mp (by push_cast; linarith only [hGErrB.2, hSqrtHi])
+  have hNuLo : (489 / 10000 : ℚ) ≤ numerical64 nu :=
+    q_le_of_r_abs hNuErr (le_trans (by norm_num) hE3.1)
+  have hNuHi : numerical64 nu ≤ 511 / 10000 :=
+    q_ge_of_r_abs hNuErr (le_trans hE3.2 (by norm_num))
+  have hThLo : (1339 / 10000 : ℚ) ≤ numerical64 theta :=
+    q_le_of_r_abs hThErr (le_trans (by norm_num) hE2.1)
+  have hThHi : numerical64 theta ≤ 1371 / 10000 :=
+    q_ge_of_r_abs hThErr (le_trans hE2.2 (by norm_num))
   dsimp only
   unfold UnitDynamics.compute
   dsimp only
-  exact ⟨hGMul.1, hGLo, hGHi, hPhiMul.1, hPhiLo, hPhiHi, hG.1, hGamLo, hGamHi⟩
+  exact rtu_dyn_tail_bounds nu theta hExpNu.1 hExpTh.1 hNuLo hNuHi hThLo hThHi
 
 theorem hasDerivAt_realTanh (x : ℝ) : HasDerivAt realTanh (1 - (realTanh x) ^ 2) x := by
   have hFn : realTanh = fun y => (1 - Real.exp (-(2 * y))) / (1 + Real.exp (-(2 * y))) := by
@@ -369,22 +430,24 @@ theorem realTanh_le_self {u : ℝ} (hu : 0 ≤ u) : realTanh u ≤ u := by
     · intro x _
       have hD : HasDerivAt (fun y => y - realTanh y) (1 - (1 - (realTanh x) ^ 2)) x :=
         (hasDerivAt_id' x).sub (hasDerivAt_realTanh x)
-      rw [hD.deriv]; nlinarith
+      rw [hD.deriv, sub_sub_cancel]; exact sq_nonneg _
   have h0 := hMono (le_refl (0 : ℝ)) hu hu
   have hT0 : realTanh 0 = 0 := by unfold realTanh; simp
   simp only [hT0, sub_zero] at h0
-  linarith only [h0]
+  exact sub_nonneg.mp h0
 
 theorem realTanh_one_lipschitz_zero (x : ℝ) : |realTanh x| ≤ |x| := by
   by_cases hx : 0 ≤ x
   · rw [abs_of_nonneg (realTanh_nonneg hx), abs_of_nonneg hx]
     exact realTanh_le_self hx
   · push Not at hx
-    have hNeg : 0 ≤ -x := by linarith
+    have hNeg : 0 ≤ -x := le_of_lt (neg_pos.mpr hx)
     have h1 := realTanh_le_self hNeg
     rw [realTanh_odd] at h1
-    rw [abs_of_nonpos (by linarith [realTanh_nonneg hNeg, realTanh_odd x]), abs_of_neg hx]
-    linarith only [h1]
+    have hTNeg : realTanh x ≤ 0 := by
+      have h := realTanh_nonneg hNeg; rw [realTanh_odd] at h; exact neg_nonneg.mp h
+    rw [abs_of_nonpos hTNeg, abs_of_neg hx]
+    exact h1
 
 theorem realTanh_ge_sub_cube {u : ℝ} (hu : 0 ≤ u) : u - u ^ 3 / 3 ≤ realTanh u := by
   have hMono : MonotoneOn (fun x => realTanh x - (x - x ^ 3 / 3)) (Set.Ici 0) := by
@@ -402,180 +465,194 @@ theorem realTanh_ge_sub_cube {u : ℝ} (hu : 0 ≤ u) : u - u ^ 3 / 3 ≤ realTa
           have := (hasDerivAt_id' x).sub ((hasDerivAt_pow 3 x).div_const 3)
           convert this using 1; ring
         exact h1.sub h2
-      rw [hD.deriv]
-      have hSq : (realTanh x) ^ 2 ≤ x ^ 2 := sq_le_sq.mpr (realTanh_one_lipschitz_zero x)
-      linarith only [hSq]
+      rw [hD.deriv, sub_sub_sub_cancel_left]
+      exact sub_nonneg.mpr (sq_le_sq.mpr (realTanh_one_lipschitz_zero x))
   have h0 := hMono (le_refl (0 : ℝ)) hu hu
   have hT0 : realTanh 0 = 0 := by unfold realTanh; simp
   simp only [hT0, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, zero_div, sub_self] at h0
-  linarith only [h0]
+  exact sub_nonneg.mp h0
 
 theorem realTanh_ge_of_exp_ge {u e : ℝ} (hE : e ≤ Real.exp (2 * u)) (he : 1 ≤ e) :
     (e - 1) / (e + 1) ≤ realTanh u := by
   rw [realTanh_eq_neg_exp]
-  have hPos : (0 : ℝ) < Real.exp (2 * u) := Real.exp_pos _
+  have hePos : (0 : ℝ) < e := lt_of_lt_of_le zero_lt_one he
   have hInv : Real.exp (-(2 * u)) ≤ 1 / e := by
-    rw [Real.exp_neg, inv_eq_one_div, div_le_div_iff₀ hPos (by linarith only [he])]
-    linarith only [hE]
-  have hDen1 : (0 : ℝ) < e + 1 := by linarith only [he]
+    rw [Real.exp_neg, inv_eq_one_div]; exact one_div_le_one_div_of_le hePos hE
+  have hDen1 : (0 : ℝ) < e + 1 := add_pos hePos zero_lt_one
   have hDen2 : (0 : ℝ) < 1 + Real.exp (-(2 * u)) := add_pos zero_lt_one (Real.exp_pos _)
   rw [div_le_div_iff₀ hDen1 hDen2]
-  have hMul : Real.exp (-(2 * u)) * e ≤ 1 := (le_div_iff₀ (by linarith only [he])).mp hInv
-  nlinarith only [hMul, he]
+  have hMul : Real.exp (-(2 * u)) * e ≤ 1 := (le_div_iff₀ hePos).mp hInv
+  have hDiff : (1 - Real.exp (-(2 * u))) * (e + 1) - (e - 1) * (1 + Real.exp (-(2 * u))) =
+      2 * (1 - Real.exp (-(2 * u)) * e) := by ring
+  exact sub_nonneg.mp (hDiff ▸ mul_nonneg (by norm_num) (sub_nonneg.mpr hMul))
 
 private theorem exp_taylor4_ge (x : ℝ) (hx : 0 ≤ x) :
     1 + x + x ^ 2 / 2 + x ^ 3 / 6 + x ^ 4 / 24 ≤ Real.exp x := by
   have h := Real.sum_le_exp_of_nonneg hx 5
   simp only [Finset.sum_range_succ, Finset.sum_range_zero, Nat.factorial] at h
   norm_num at h
-  linarith only [h]
+  exact le_trans (le_of_eq (by ring)) h
 
 theorem realTanh_val_ge {u lo : ℝ} (hu : 0 ≤ u)
     (hCheck : (1 + u + u ^ 2 / 2 + u ^ 3 / 6 + u ^ 4 / 24) ^ 2 * (1 - lo) ≥ 1 + lo)
     (_hLoLt : lo < 1) : lo ≤ realTanh u := by
   set p : ℝ := 1 + u + u ^ 2 / 2 + u ^ 3 / 6 + u ^ 4 / 24
-  have hpGe1 : (1 : ℝ) ≤ p := by
-    have h2 : (0 : ℝ) ≤ u ^ 2 := sq_nonneg u
-    have h3 : (0 : ℝ) ≤ u ^ 3 := pow_nonneg hu 3
-    have h4 : (0 : ℝ) ≤ u ^ 4 := pow_nonneg hu 4
-    dsimp only [p]; linarith only [hu, h2, h3, h4]
+  have hpGe1 : (1 : ℝ) ≤ p :=
+    le_trans (le_add_of_nonneg_right hu)
+      (le_trans (le_add_of_nonneg_right (div_nonneg (sq_nonneg u) (by norm_num)))
+        (le_trans (le_add_of_nonneg_right (div_nonneg (pow_nonneg hu 3) (by norm_num)))
+          (le_add_of_nonneg_right (div_nonneg (pow_nonneg hu 4) (by norm_num)))))
   have hExp1 : p ≤ Real.exp u := exp_taylor4_ge u hu
   have hExp : p ^ 2 ≤ Real.exp (2 * u) := by
-    calc p ^ 2 ≤ Real.exp u ^ 2 := pow_le_pow_left₀ (by linarith only [hpGe1]) hExp1 2
+    calc p ^ 2 ≤ Real.exp u ^ 2 := pow_le_pow_left₀ (le_trans zero_le_one hpGe1) hExp1 2
       _ = Real.exp (((2 : Nat) : ℝ) * u) := (Real.exp_nat_mul u 2).symm
       _ = Real.exp (2 * u) := by norm_num
   have hGe1 : (1 : ℝ) ≤ p ^ 2 := by
     simpa only [one_pow] using pow_le_pow_left₀ zero_le_one hpGe1 2
   have h := realTanh_ge_of_exp_ge hExp hGe1
-  have hDen : (0 : ℝ) < p ^ 2 + 1 := by linarith only [hGe1]
+  have hDen : (0 : ℝ) < p ^ 2 + 1 := add_pos (lt_of_lt_of_le zero_lt_one hGe1) zero_lt_one
   have hCmp : lo ≤ (p ^ 2 - 1) / (p ^ 2 + 1) := by
-    rw [le_div_iff₀ hDen]; linarith only [hCheck]
+    rw [le_div_iff₀ hDen]
+    have hDiff : (p ^ 2 - 1) - lo * (p ^ 2 + 1) = p ^ 2 * (1 - lo) - (1 + lo) := by ring
+    exact sub_nonneg.mp (hDiff ▸ sub_nonneg.mpr hCheck)
   exact le_trans hCmp h
+
+private def tanhMilliOk (nu nlo : Nat) : Bool :=
+  let P : Nat := 24 * 1000 ^ 4 + 24 * nu * 1000 ^ 3 + 12 * nu ^ 2 * 1000 ^ 2 +
+    4 * nu ^ 3 * 1000 + nu ^ 4
+  decide (nlo < 1000 ∧ (1000 + nlo) * (24 * 1000 ^ 4) ^ 2 ≤ P ^ 2 * (1000 - nlo))
+
+private theorem realTanh_milli_ge (nu nlo : Nat) (hOk : tanhMilliOk nu nlo = true) :
+    (nlo : ℝ) / 1000 ≤ realTanh ((nu : ℝ) / 1000) := by
+  have hDec : nlo < 1000 ∧
+      (1000 + nlo) * (24 * 1000 ^ 4) ^ 2 ≤
+        (24 * 1000 ^ 4 + 24 * nu * 1000 ^ 3 + 12 * nu ^ 2 * 1000 ^ 2 +
+          4 * nu ^ 3 * 1000 + nu ^ 4) ^ 2 * (1000 - nlo) :=
+    of_decide_eq_true hOk
+  have hU : (0 : ℝ) ≤ (nu : ℝ) / 1000 := by positivity
+  have hLoLt : (nlo : ℝ) / 1000 < 1 := by
+    have h1 : (nlo : ℝ) < (1000 : ℝ) := by exact_mod_cast hDec.1
+    exact (div_lt_one (by norm_num)).mpr h1
+  have hP : 1 + (nu : ℝ) / 1000 + ((nu : ℝ) / 1000) ^ 2 / 2 + ((nu : ℝ) / 1000) ^ 3 / 6 +
+      ((nu : ℝ) / 1000) ^ 4 / 24 =
+      ((24 * 1000 ^ 4 + 24 * nu * 1000 ^ 3 + 12 * nu ^ 2 * 1000 ^ 2 +
+        4 * nu ^ 3 * 1000 + nu ^ 4 : Nat) : ℝ) / (24 * 1000 ^ 4) := by
+    push_cast; ring
+  have hIneqR : ((1000 + nlo : Nat) : ℝ) * ((24 * 1000 ^ 4 : Nat) : ℝ) ^ 2 ≤
+      ((24 * 1000 ^ 4 + 24 * nu * 1000 ^ 3 + 12 * nu ^ 2 * 1000 ^ 2 +
+        4 * nu ^ 3 * 1000 + nu ^ 4 : Nat) : ℝ) ^ 2 * ((1000 - nlo : Nat) : ℝ) := by
+    exact_mod_cast hDec.2
+  rw [Nat.cast_add, Nat.cast_sub (le_of_lt hDec.1)] at hIneqR
+  refine realTanh_val_ge hU ?_ hLoLt
+  rw [hP]
+  have hD : (0 : ℝ) < ((24 * 1000 ^ 4 : Nat) : ℝ) ^ 2 * 1000 := by norm_num
+  have hSub : 1 - (nlo : ℝ) / 1000 = ((1000 : ℝ) - (nlo : ℝ)) / 1000 := by ring
+  have hAdd : 1 + (nlo : ℝ) / 1000 = ((1000 : ℝ) + (nlo : ℝ)) / 1000 := by ring
+  rw [hSub, hAdd, div_pow, div_mul_div_comm]
+  have hScale : ((1000 : ℝ) + (nlo : ℝ)) / 1000 =
+      (((1000 : ℝ) + (nlo : ℝ)) * ((24 * 1000 ^ 4 : Nat) : ℝ) ^ 2) /
+      (((24 * 1000 ^ 4 : Nat) : ℝ) ^ 2 * 1000) := by
+    have hNe : ((24 * 1000 ^ 4 : Nat) : ℝ) ^ 2 ≠ 0 := by norm_num
+    field_simp [hNe]
+  rw [hScale]
+  have hCastD : ((24 * 1000 ^ 4 : Nat) : ℝ) = (24 : ℝ) * 1000 ^ 4 := by norm_num
+  rw [← hCastD]
+  exact div_le_div_of_nonneg_right hIneqR (le_of_lt hD)
+
+private def tanhPieceOk (ka nb m1 v1 m2 v2 : Nat) : Bool :=
+  decide (46 ≤ ka ∧ 3 ≤ m1 ∧ 3 ≤ m2 ∧ 1 ≤ v1 ∧ 1 ≤ v2 ∧
+    45 * 10 ^ 7 + 950 * nb ^ 2 ≤ (100 * v1 - 1) * (100 * v2 - 1)) &&
+  tanhMilliOk (10 * ka - 34) m1 &&
+  tanhMilliOk (m1 - 3) v1 &&
+  tanhMilliOk (6 * ka - 62) m2 &&
+  tanhMilliOk (m2 - 3) v2
+
+private theorem tanh_piece_step {t : ℝ} (ka nb m1 v1 m2 v2 : Nat)
+    (hOk : tanhPieceOk ka nb m1 v1 m2 v2 = true)
+    (hat : (10 * ka : ℝ) / 1000 ≤ t) (htb : t ≤ (nb : ℝ) / 1000) :
+    (45 / 1000 : ℝ) + (95 / 1000 : ℝ) * t ^ 2 ≤
+      (realTanh (realTanh (t - 34 / 1000) - 3 / 1000) - 1 / 100000) *
+      (realTanh (realTanh (60 / 100 * t - 62 / 1000) - 3 / 1000) - 1 / 100000) := by
+  simp only [tanhPieceOk, Bool.and_eq_true] at hOk
+  obtain ⟨⟨⟨⟨hBas, hT1⟩, hT2⟩, hT3⟩, hT4⟩ := hOk
+  have hD : 46 ≤ ka ∧ 3 ≤ m1 ∧ 3 ≤ m2 ∧ 1 ≤ v1 ∧ 1 ≤ v2 ∧
+      45 * 10 ^ 7 + 950 * nb ^ 2 ≤ (100 * v1 - 1) * (100 * v2 - 1) :=
+    of_decide_eq_true hBas
+  have ha1 : (m1 : ℝ) / 1000 ≤ realTanh (t - 34 / 1000) := by
+    have hGe := realTanh_milli_ge (10 * ka - 34) m1 hT1
+    have hSub : ((10 * ka - 34 : Nat) : ℝ) / 1000 = (10 * ka : ℝ) / 1000 - 34 / 1000 := by
+      have h34 : 34 ≤ 10 * ka := by omega
+      rw [Nat.cast_sub h34]; push_cast; ring
+    rw [hSub] at hGe
+    exact le_trans hGe (realTanh_mono (sub_le_sub_right hat _))
+  have hv1 : (v1 : ℝ) / 1000 ≤ realTanh (realTanh (t - 34 / 1000) - 3 / 1000) := by
+    have hGe := realTanh_milli_ge (m1 - 3) v1 hT2
+    have hSub : ((m1 - 3 : Nat) : ℝ) / 1000 = (m1 : ℝ) / 1000 - 3 / 1000 := by
+      rw [Nat.cast_sub hD.2.1]; push_cast; ring
+    rw [hSub] at hGe
+    exact le_trans hGe (realTanh_mono (sub_le_sub_right ha1 _))
+  have ha2 : (m2 : ℝ) / 1000 ≤ realTanh (60 / 100 * t - 62 / 1000) := by
+    have hGe := realTanh_milli_ge (6 * ka - 62) m2 hT3
+    have hSub : ((6 * ka - 62 : Nat) : ℝ) / 1000 =
+        60 / 100 * ((10 * ka : ℝ) / 1000) - 62 / 1000 := by
+      have h62 : 62 ≤ 6 * ka := by omega
+      rw [Nat.cast_sub h62]; push_cast; ring
+    rw [hSub] at hGe
+    exact le_trans hGe
+      (realTanh_mono (sub_le_sub_right (mul_le_mul_of_nonneg_left hat (by norm_num)) _))
+  have hv2 : (v2 : ℝ) / 1000 ≤ realTanh (realTanh (60 / 100 * t - 62 / 1000) - 3 / 1000) := by
+    have hGe := realTanh_milli_ge (m2 - 3) v2 hT4
+    have hSub : ((m2 - 3 : Nat) : ℝ) / 1000 = (m2 : ℝ) / 1000 - 3 / 1000 := by
+      rw [Nat.cast_sub hD.2.2.1]; push_cast; ring
+    rw [hSub] at hGe
+    exact le_trans hGe (realTanh_mono (sub_le_sub_right ha2 _))
+  have hp1 : 0 ≤ (v1 : ℝ) / 1000 - 1 / 100000 := by
+    have h1 : (1 : ℝ) ≤ (v1 : ℝ) := by exact_mod_cast hD.2.2.2.1
+    exact sub_nonneg.mpr (le_trans (by norm_num) (div_le_div_of_nonneg_right h1 (by norm_num)))
+  have hp2 : 0 ≤ (v2 : ℝ) / 1000 - 1 / 100000 := by
+    have h1 : (1 : ℝ) ≤ (v2 : ℝ) := by exact_mod_cast hD.2.2.2.2.1
+    exact sub_nonneg.mpr (le_trans (by norm_num) (div_le_div_of_nonneg_right h1 (by norm_num)))
+  have hProd := mul_le_mul (sub_le_sub_right hv1 (1 / 100000))
+    (sub_le_sub_right hv2 (1 / 100000)) hp2 (le_trans hp1 (sub_le_sub_right hv1 _))
+  have htNN : 0 ≤ t := le_trans (by positivity) hat
+  have hSq : t ^ 2 ≤ ((nb : ℝ) / 1000) ^ 2 := pow_le_pow_left₀ htNN htb 2
+  have hChkR : ((45 * 10 ^ 7 + 950 * nb ^ 2 : Nat) : ℝ) ≤
+      (((100 * v1 - 1) * (100 * v2 - 1) : Nat) : ℝ) := by exact_mod_cast hD.2.2.2.2.2
+  have h100v1 : 1 ≤ 100 * v1 := by omega
+  have h100v2 : 1 ≤ 100 * v2 := by omega
+  rw [Nat.cast_mul, Nat.cast_sub h100v1, Nat.cast_sub h100v2] at hChkR
+  push_cast at hChkR
+  have hNum : (45 / 1000 : ℝ) + (95 / 1000 : ℝ) * ((nb : ℝ) / 1000) ^ 2 ≤
+      ((v1 : ℝ) / 1000 - 1 / 100000) * ((v2 : ℝ) / 1000 - 1 / 100000) := by
+    have hL : (45 / 1000 : ℝ) + (95 / 1000 : ℝ) * ((nb : ℝ) / 1000) ^ 2 =
+        (450000000 + 950 * (nb : ℝ) ^ 2) / 10 ^ 10 := by ring
+    have hR : ((v1 : ℝ) / 1000 - 1 / 100000) * ((v2 : ℝ) / 1000 - 1 / 100000) =
+        ((100 * (v1 : ℝ) - 1) * (100 * (v2 : ℝ) - 1)) / 10 ^ 10 := by ring
+    rw [hL, hR]
+    exact div_le_div_of_nonneg_right hChkR (by norm_num)
+  exact le_trans (add_le_add le_rfl (mul_le_mul_of_nonneg_left hSq (by norm_num)))
+    (le_trans hNum hProd)
 
 theorem piecewise_tanh_prod_lower {t : ℝ} (htLo : 46 / 100 ≤ t) (htHi : t ≤ 215 / 100) :
     (45 / 1000 : ℝ) + (95 / 1000 : ℝ) * t ^ 2 ≤
       (realTanh (realTanh (t - 34 / 1000) - 3 / 1000) - 1 / 100000) *
       (realTanh (realTanh (60 / 100 * t - 62 / 1000) - 3 / 1000) - 1 / 100000) := by
-  have hMonoProd : ∀ (a : ℝ), 46 / 100 ≤ a → a ≤ t →
-      (realTanh (realTanh (a - 34 / 1000) - 3 / 1000) - 1 / 100000) *
-      (realTanh (realTanh (60 / 100 * a - 62 / 1000) - 3 / 1000) - 1 / 100000) ≤
-      (realTanh (realTanh (t - 34 / 1000) - 3 / 1000) - 1 / 100000) *
-      (realTanh (realTanh (60 / 100 * t - 62 / 1000) - 3 / 1000) - 1 / 100000) :=
-    fun a ha hat => by
-    have h1 : realTanh (realTanh (a - 34 / 1000) - 3 / 1000) ≤
-        realTanh (realTanh (t - 34 / 1000) - 3 / 1000) :=
-      realTanh_mono (sub_le_sub_right (realTanh_mono (by linarith only [hat])) _)
-    have h2 : realTanh (realTanh (60 / 100 * a - 62 / 1000) - 3 / 1000) ≤
-        realTanh (realTanh (60 / 100 * t - 62 / 1000) - 3 / 1000) :=
-      realTanh_mono (sub_le_sub_right (realTanh_mono (by linarith only [hat])) _)
-    have hp1 : 0 ≤ realTanh (realTanh (a - 34 / 1000) - 3 / 1000) - 1 / 100000 := by
-      have ha1 : (1 / 5 : ℝ) ≤ realTanh (a - 34 / 1000) :=
-        le_trans (by norm_num)
-          (le_trans (realTanh_ge_sub_cube (by norm_num : (0 : ℝ) ≤ 42 / 100))
-            (realTanh_mono (by linarith only [ha])))
-      have ha2 : (1 / 10 : ℝ) ≤ realTanh (realTanh (a - 34 / 1000) - 3 / 1000) :=
-        le_trans (by norm_num)
-          (le_trans (realTanh_ge_sub_cube (by norm_num : (0 : ℝ) ≤ 19 / 100))
-            (realTanh_mono (by linarith only [ha1])))
-      linarith only [ha2]
-    have hp2 : 0 ≤ realTanh (realTanh (60 / 100 * a - 62 / 1000) - 3 / 1000) - 1 / 100000 := by
-      have ha1 : (1 / 5 : ℝ) ≤ realTanh (60 / 100 * a - 62 / 1000) :=
-        le_trans (by norm_num)
-          (le_trans (realTanh_ge_sub_cube (by norm_num : (0 : ℝ) ≤ 21 / 100))
-            (realTanh_mono (by linarith only [ha])))
-      have ha2 : (1 / 10 : ℝ) ≤ realTanh (realTanh (60 / 100 * a - 62 / 1000) - 3 / 1000) :=
-        le_trans (by norm_num)
-          (le_trans (realTanh_ge_sub_cube (by norm_num : (0 : ℝ) ≤ 19 / 100))
-            (realTanh_mono (by linarith only [ha1])))
-      linarith only [ha2]
-    exact mul_le_mul (by linarith only [h1]) (by linarith only [h2]) hp2
-      (by linarith only [hp1, h1])
-  have hStep : ∀ (a b v1 v2 : ℝ), 46 / 100 ≤ a → a ≤ t → t ≤ b →
-      v1 ≤ realTanh (realTanh (a - 34 / 1000) - 3 / 1000) →
-      v2 ≤ realTanh (realTanh (60 / 100 * a - 62 / 1000) - 3 / 1000) →
-      0 ≤ v1 - 1 / 100000 → 0 ≤ v2 - 1 / 100000 →
-      (45 / 1000 : ℝ) + (95 / 1000 : ℝ) * b ^ 2 ≤ (v1 - 1 / 100000) * (v2 - 1 / 100000) →
-      (45 / 1000 : ℝ) + (95 / 1000 : ℝ) * t ^ 2 ≤
-        (realTanh (realTanh (t - 34 / 1000) - 3 / 1000) - 1 / 100000) *
-        (realTanh (realTanh (60 / 100 * t - 62 / 1000) - 3 / 1000) - 1 / 100000) :=
-    fun a b v1 v2 ha hat htb hv1 hv2 hp1 hp2 hChk => by
-      have hSq : t ^ 2 ≤ b ^ 2 := by nlinarith only [ha, hat, htb]
-      have hv1' : v1 - 1 / 100000 ≤ realTanh (realTanh (a - 34 / 1000) - 3 / 1000) - 1 / 100000 :=
-        sub_le_sub_right hv1 (1 / 100000)
-      have hv2' : v2 - 1 / 100000 ≤
-          realTanh (realTanh (60 / 100 * a - 62 / 1000) - 3 / 1000) - 1 / 100000 :=
-        sub_le_sub_right hv2 (1 / 100000)
-      have hP := mul_le_mul hv1' hv2' hp2 (le_trans hp1 hv1')
-      exact le_trans (by linarith only [hSq, hChk]) (le_trans hP (hMonoProd a ha hat))
-  by_cases h1 : t ≤ 56 / 100
-  · refine hStep (46 / 100) (56 / 100) (378 / 1000) (204 / 1000)
-      (by norm_num) htLo h1 ?_ ?_ (by norm_num) (by norm_num) (by norm_num)
-    · have ha : (401 / 1000 : ℝ) ≤ realTanh (46 / 100 - 34 / 1000) :=
-        realTanh_val_ge (by norm_num) (by norm_num) (by norm_num)
-      exact le_trans (realTanh_val_ge (by norm_num) (by norm_num) (by norm_num) :
-        (378 / 1000 : ℝ) ≤ realTanh (398 / 1000)) (realTanh_mono (by linarith only [ha]))
-    · have ha : (210 / 1000 : ℝ) ≤ realTanh (60 / 100 * (46 / 100) - 62 / 1000) :=
-        realTanh_val_ge (by norm_num) (by norm_num) (by norm_num)
-      exact le_trans (realTanh_val_ge (by norm_num) (by norm_num) (by norm_num) :
-        (204 / 1000 : ℝ) ≤ realTanh (207 / 1000)) (realTanh_mono (by linarith only [ha]))
-  · by_cases h2 : t ≤ 78 / 100
-    · refine hStep (56 / 100) (78 / 100) (445 / 1000) (258 / 1000)
-        (by norm_num) (le_of_not_ge h1) h2 ?_ ?_ (by norm_num) (by norm_num) (by norm_num)
-      · have ha : (482 / 1000 : ℝ) ≤ realTanh (56 / 100 - 34 / 1000) :=
-          realTanh_val_ge (by norm_num) (by norm_num) (by norm_num)
-        exact le_trans (realTanh_val_ge (by norm_num) (by norm_num) (by norm_num) :
-          (445 / 1000 : ℝ) ≤ realTanh (479 / 1000)) (realTanh_mono (by linarith only [ha]))
-      · have ha : (267 / 1000 : ℝ) ≤ realTanh (60 / 100 * (56 / 100) - 62 / 1000) :=
-          realTanh_val_ge (by norm_num) (by norm_num) (by norm_num)
-        exact le_trans (realTanh_val_ge (by norm_num) (by norm_num) (by norm_num) :
-          (258 / 1000 : ℝ) ≤ realTanh (264 / 1000)) (realTanh_mono (by linarith only [ha]))
-    · by_cases h3 : t ≤ 112 / 100
-      · refine hStep (78 / 100) (112 / 100) (557 / 1000) (364 / 1000)
-          (by norm_num) (le_of_not_ge h2) h3 ?_ ?_ (by norm_num) (by norm_num) (by norm_num)
-        · have ha : (632 / 1000 : ℝ) ≤ realTanh (78 / 100 - 34 / 1000) :=
-            realTanh_val_ge (by norm_num) (by norm_num) (by norm_num)
-          exact le_trans (realTanh_val_ge (by norm_num) (by norm_num) (by norm_num) :
-            (557 / 1000 : ℝ) ≤ realTanh (629 / 1000)) (realTanh_mono (by linarith only [ha]))
-        · have ha : (385 / 1000 : ℝ) ≤ realTanh (60 / 100 * (78 / 100) - 62 / 1000) :=
-            realTanh_val_ge (by norm_num) (by norm_num) (by norm_num)
-          exact le_trans (realTanh_val_ge (by norm_num) (by norm_num) (by norm_num) :
-            (364 / 1000 : ℝ) ≤ realTanh (382 / 1000)) (realTanh_mono (by linarith only [ha]))
-      · by_cases h4 : t ≤ 156 / 100
-        · refine hStep (112 / 100) (156 / 100) (657 / 1000) (492 / 1000)
-            (by norm_num) (le_of_not_ge h3) h4 ?_ ?_ (by norm_num) (by norm_num) (by norm_num)
-          · have ha : (793 / 1000 : ℝ) ≤ realTanh (112 / 100 - 34 / 1000) :=
-              realTanh_val_ge (by norm_num) (by norm_num) (by norm_num)
-            exact le_trans (realTanh_val_ge (by norm_num) (by norm_num) (by norm_num) :
-              (657 / 1000 : ℝ) ≤ realTanh (790 / 1000)) (realTanh_mono (by linarith only [ha]))
-          · have ha : (543 / 1000 : ℝ) ≤ realTanh (60 / 100 * (112 / 100) - 62 / 1000) :=
-              realTanh_val_ge (by norm_num) (by norm_num) (by norm_num)
-            exact le_trans (realTanh_val_ge (by norm_num) (by norm_num) (by norm_num) :
-              (492 / 1000 : ℝ) ≤ realTanh (540 / 1000)) (realTanh_mono (by linarith only [ha]))
-        · by_cases h5 : t ≤ 198 / 100
-          · refine hStep (156 / 100) (198 / 100) (716 / 1000) (603 / 1000)
-              (by norm_num) (le_of_not_ge h4) h5 ?_ ?_ (by norm_num) (by norm_num) (by norm_num)
-            · have ha : (906 / 1000 : ℝ) ≤ realTanh (156 / 100 - 34 / 1000) :=
-                realTanh_val_ge (by norm_num) (by norm_num) (by norm_num)
-              exact le_trans (realTanh_val_ge (by norm_num) (by norm_num) (by norm_num) :
-                (716 / 1000 : ℝ) ≤ realTanh (903 / 1000))
-                (realTanh_mono (by linarith only [ha]))
-            · have ha : (702 / 1000 : ℝ) ≤ realTanh (60 / 100 * (156 / 100) - 62 / 1000) :=
-                realTanh_val_ge (by norm_num) (by norm_num) (by norm_num)
-              exact le_trans (realTanh_val_ge (by norm_num) (by norm_num) (by norm_num) :
-                (603 / 1000 : ℝ) ≤ realTanh (699 / 1000))
-                (realTanh_mono (by linarith only [ha]))
-          · refine hStep (198 / 100) (215 / 100) (739 / 1000) (665 / 1000)
-              (by norm_num) (le_of_not_ge h5) htHi ?_ ?_ (by norm_num) (by norm_num) (by norm_num)
-            · have ha : (955 / 1000 : ℝ) ≤ realTanh (198 / 100 - 34 / 1000) :=
-                realTanh_val_ge (by norm_num) (by norm_num) (by norm_num)
-              exact le_trans (realTanh_val_ge (by norm_num) (by norm_num) (by norm_num) :
-                (739 / 1000 : ℝ) ≤ realTanh (952 / 1000))
-                (realTanh_mono (by linarith only [ha]))
-            · have ha : (807 / 1000 : ℝ) ≤ realTanh (60 / 100 * (198 / 100) - 62 / 1000) :=
-                realTanh_val_ge (by norm_num) (by norm_num) (by norm_num)
-              exact le_trans (realTanh_val_ge (by norm_num) (by norm_num) (by norm_num) :
-                (665 / 1000 : ℝ) ≤ realTanh (804 / 1000))
-                (realTanh_mono (by linarith only [ha]))
+  by_cases h1 : t ≤ (560 : Nat) / 1000
+  · exact tanh_piece_step 46 560 401 378 210 204 (by decide) (le_trans (by norm_num) htLo) h1
+  · by_cases h2 : t ≤ (780 : Nat) / 1000
+    · exact tanh_piece_step 56 780 482 445 267 258 (by decide)
+        (le_trans (by norm_num) (le_of_not_ge h1)) h2
+    · by_cases h3 : t ≤ (1120 : Nat) / 1000
+      · exact tanh_piece_step 78 1120 632 557 385 364 (by decide)
+          (le_trans (by norm_num) (le_of_not_ge h2)) h3
+      · by_cases h4 : t ≤ (1560 : Nat) / 1000
+        · exact tanh_piece_step 112 1560 793 657 543 492 (by decide)
+            (le_trans (by norm_num) (le_of_not_ge h3)) h4
+        · by_cases h5 : t ≤ (1980 : Nat) / 1000
+          · exact tanh_piece_step 156 1980 906 716 702 603 (by decide)
+              (le_trans (by norm_num) (le_of_not_ge h4)) h5
+          · exact tanh_piece_step 198 2150 955 739 807 665 (by decide)
+              (le_trans (by norm_num) (le_of_not_ge h5)) (le_trans htHi (by norm_num))
 
 theorem portableTanh_err_1e6 {x : Binary32} (hx : x.Finite) :
     (Portable.tanh x).Finite ∧

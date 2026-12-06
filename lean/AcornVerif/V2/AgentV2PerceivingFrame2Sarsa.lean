@@ -37,6 +37,66 @@ private theorem sarsa_initial_slot_eq (cfg : RealSwiftSarsaConfig) (dim : Nat)
       RealSwiftTdState.initial cfg.td dim := Vector.getElem_replicate a.isLt
   rw [h1]; exact Vector.getElem_replicate i.isLt
 
+private theorem b64_mul_nonneg {a b : Binary64} (ha : a.Finite) (hb : b.Finite)
+    (hab : (a.mul b).Finite) (hProd : 0 ≤ numerical64 a * numerical64 b) :
+    0 ≤ numerical64 (a.mul b) := by
+  have hR := binary64_mul_roundNearestEven a b ha hb hab
+  exact Rat.cast_le (K := ℝ).mp (by
+    rw [Rat.cast_zero, hR, ← roundNearestEven_zero Format.binary64]
+    exact roundNearestEven_mono Format.binary64 (by
+      rw [← Rat.cast_mul]; exact (Rat.cast_nonneg (K := ℝ)).mpr hProd))
+
+private theorem widen_mul_bound {a b : Binary32} {A B M : ℚ}
+    (ha : a.Finite) (hb : b.Finite)
+    (hA : |numerical32 a| ≤ A) (hB : |numerical32 b| ≤ B)
+    (hANN : 0 ≤ A) (hAB : A * B ≤ M) (hM : M ≤ 100) :
+    ((Conversion.widen a).mul (Conversion.widen b)).Finite ∧
+    |numerical64 ((Conversion.widen a).mul (Conversion.widen b))| ≤ M + 1 / 10000000 := by
+  have hP : |numerical64 (Conversion.widen a) * numerical64 (Conversion.widen b)| ≤ M := by
+    rw [numerical_widen_exact a ha, numerical_widen_exact b hb, abs_mul]
+    exact le_trans (mul_le_mul hA hB (abs_nonneg _) hANN) hAB
+  have hM' := binary64_mul_finite_error _ _ (Conversion.widen_finite a ha)
+    (Conversion.widen_finite b hb) (le_trans hP (le_trans hM (by norm_num)))
+  exact ⟨hM'.1, le_trans (q_abs_le_of_sub hM'.2 hP) (add_le_add le_rfl (by norm_num))⟩
+
+private theorem rateSum_slot_term_bound {a f : Binary32} (F SqU M U : ℚ)
+    (haF : a.Finite) (ha0 : 0 ≤ numerical32 a) (haHi : numerical32 a ≤ 1 / 5000)
+    (hfF : f.Finite) (hfB : |numerical32 f| ≤ F) (hFNN : 0 ≤ F)
+    (hF2 : F * F ≤ 1) (hSqU : F * F + 1 / 137438953472 ≤ SqU)
+    (hM : (1 / 5000) * SqU ≤ M) (hM1 : M ≤ 1) (hU : M + 1 / 137438953472 ≤ U) :
+    let wf := Conversion.widen f
+    let t := (Conversion.widen a).mul (wf.mul wf)
+    t.Finite ∧ 0 ≤ numerical64 t ∧ numerical64 t ≤ U := by
+  have hWF := Conversion.widen_finite f hfF
+  have hSqP : |numerical64 (Conversion.widen f) * numerical64 (Conversion.widen f)| ≤ F * F := by
+    rw [numerical_widen_exact f hfF, abs_mul]
+    exact mul_le_mul hfB hfB (abs_nonneg _) hFNN
+  have hSq := binary64_mul_finite_error _ _ hWF hWF (le_trans hSqP (le_trans hF2 (by norm_num)))
+  have hSq0 : 0 ≤ numerical64 ((Conversion.widen f).mul (Conversion.widen f)) :=
+    b64_mul_nonneg hWF hWF hSq.1 (mul_self_nonneg _)
+  have hSqHi : numerical64 ((Conversion.widen f).mul (Conversion.widen f)) ≤ SqU :=
+    le_trans (abs_le.mp (q_abs_le_of_sub hSq.2 hSqP)).2 hSqU
+  have hMP : |numerical64 (Conversion.widen a) *
+      numerical64 ((Conversion.widen f).mul (Conversion.widen f))| ≤ M := by
+    rw [numerical_widen_exact a haF, abs_mul, abs_of_nonneg ha0, abs_of_nonneg hSq0]
+    exact le_trans (mul_le_mul haHi hSqHi hSq0 (by norm_num)) hM
+  have hWA := Conversion.widen_finite a haF
+  have hMul := binary64_mul_finite_error _ _ hWA hSq.1 (le_trans hMP (le_trans hM1 (by norm_num)))
+  have hMul0 : 0 ≤ numerical64 ((Conversion.widen a).mul
+      ((Conversion.widen f).mul (Conversion.widen f))) :=
+    b64_mul_nonneg hWA hSq.1 hMul.1
+      (mul_nonneg (by rw [numerical_widen_exact a haF]; exact ha0) hSq0)
+  exact ⟨hMul.1, hMul0, le_trans (abs_le.mp (q_abs_le_of_sub hMul.2 hMP)).2 hU⟩
+
+private theorem fin17_eq16 {idx : Fin 17} (h : ¬ idx.val < 16) : idx = ⟨16, by decide⟩ :=
+  Fin.ext (by have := idx.isLt; dsimp only; omega)
+
+private theorem value1024_lower :
+    numerical32 defaultControlConfig.valueBound.range.lower = -1024 := by
+  have hEq : defaultControlConfig.valueBound.range.lower = ⟨0xc4800000⟩ := by decide
+  rw [hEq]
+  change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-13 : Int) = -1024; norm_num
+
 theorem sarsa_initial_inv :
     SarsaInv true 0 0 0 0 0 0 0 0 (-(100 / 10)) (-(99 / 10)) (1 / 35000) (1 / 15000) 0 0
       (RealSwiftSarsaState.initial defaultSarsaConfig 17 ⟨2, by decide⟩) := by
@@ -67,37 +127,28 @@ theorem sarsa_predictAll_bounds
     rw [CostedWith.mapVector_val]
     exact sarsa_vec_get_map (fun head => (head.predictCosted feats).val) st.heads a
   rw [hGet]; unfold RealSwiftTdState.predictCosted
+  have hSplitEq : 16 * (Wl / 16 + 1 / 10000000) + (Wb + 1 / 10000000) =
+      Wl + Wb + 17 / 10000000 := by ring
+  have hWlLe100 : Wl / 16 ≤ 100 :=
+    le_trans (div_le_div_of_nonneg_right (le_trans (le_add_of_nonneg_right hWbNN) hTot)
+      (by norm_num)) (by norm_num)
+  have hWbLe100 : Wb ≤ 100 := le_trans (le_trans (le_add_of_nonneg_left hWlNN) hTot) (by norm_num)
   have hB := dotReduce32_split17_bound
     (fun idx : Fin 17 =>
       (Conversion.widen ((st.heads.get a).slots.get idx).weight.value).mul
         (Conversion.widen (feats.get idx)))
     (Wl / 16 + 1 / 10000000) (Wb + 1 / 10000000)
-    (by linarith only [hWlNN]) (by linarith only [hWbNN])
-    (fun j => by
-      have hFj := hFeats.1 j
-      have hWFin := ((st.heads.get a).slots.get ⟨j.val, by omega⟩).weight.legal.1
-      have hP : |numerical64 (Conversion.widen
-            ((st.heads.get a).slots.get ⟨j.val, by omega⟩).weight.value) *
-          numerical64 (Conversion.widen (feats.get ⟨j.val, by omega⟩))| ≤ Wl / 16 := by
-        rw [numerical_widen_exact _ hWFin, numerical_widen_exact _ hFj.1, abs_mul]
-        have h1 := mul_le_mul (hLatW a j) hFj.2 (abs_nonneg _) hWlNN; linarith only [h1]
-      have hM := binary64_mul_finite_error _ _ (Conversion.widen_finite _ hWFin)
-        (Conversion.widen_finite _ hFj.1) (le_trans hP (by linarith only [hTot, hWbNN]))
-      exact ⟨hM.1, by linarith only [q_abs_le_of_sub hM.2 hP]⟩)
-    (by
-      have hWFin := ((st.heads.get a).slots.get ⟨16, by decide⟩).weight.legal.1
-      have hP : |numerical64 (Conversion.widen
-            ((st.heads.get a).slots.get ⟨16, by decide⟩).weight.value) *
-          numerical64 (Conversion.widen (feats.get ⟨16, by decide⟩))| ≤ Wb := by
-        rw [hFeats.2, numerical_widen_exact _ hWFin,
-          numerical_widen_exact _ binary32_one_finite, binary32_one_numerical, mul_one]
-        exact hBiasW a
-      have hM := binary64_mul_finite_error _ _ (Conversion.widen_finite _ hWFin)
-        (Conversion.widen_finite _ (hFeats.2 ▸ binary32_one_finite))
-        (le_trans hP (by linarith only [hTot, hWlNN]))
-      exact ⟨hM.1, by linarith only [q_abs_le_of_sub hM.2 hP]⟩)
-    (by linarith only [hTot])
-  exact ⟨hB.1, by linarith only [hB.2]⟩
+    (add_nonneg (div_nonneg hWlNN (by norm_num)) (by norm_num)) (add_nonneg hWbNN (by norm_num))
+    (fun j => widen_mul_bound ((st.heads.get a).slots.get ⟨j.val, by omega⟩).weight.legal.1
+      (hFeats.1 j).1 (hLatW a j) (hFeats.1 j).2 hWlNN (by rw [mul_one_div]) hWlLe100)
+    (widen_mul_bound ((st.heads.get a).slots.get ⟨16, by decide⟩).weight.legal.1
+      (hFeats.2 ▸ binary32_one_finite) (hBiasW a)
+      (show |numerical32 (feats.get ⟨16, by decide⟩)| ≤ 1 by
+        rw [hFeats.2, binary32_one_numerical, abs_one])
+      hWbNN (by rw [mul_one]) hWbLe100)
+    (by rw [hSplitEq]; exact le_trans (add_le_add hTot le_rfl) (by norm_num))
+  rw [hSplitEq, add_assoc] at hB
+  exact ⟨hB.1, le_trans hB.2 (add_le_add le_rfl (by norm_num))⟩
 
 private theorem rateSum_bound_aux {cfg : RealSwiftTdConfig}
     (head : RealSwiftTdState cfg 17)
@@ -118,91 +169,23 @@ private theorem rateSum_bound_aux {cfg : RealSwiftTdConfig}
     (Conversion.widen (head.slots.get idx).alpha).mul (f.mul f)
   have hTerm : ∀ j : Fin 16,
       (term ⟨j.val, by omega⟩).Finite ∧ 0 ≤ numerical64 (term ⟨j.val, by omega⟩) ∧
-      numerical64 (term ⟨j.val, by omega⟩) ≤ 1 / 100000 := fun j => by
-    have hFj := hFeats.1 j; have hAj := hLatA j
-    have hSqP : |numerical64 (Conversion.widen (feats.get ⟨j.val, by omega⟩)) *
-        numerical64 (Conversion.widen (feats.get ⟨j.val, by omega⟩))| ≤ 1 / 256 := by
-      rw [numerical_widen_exact _ hFj.1, abs_mul]
-      have h1 := mul_le_mul hFj.2 hFj.2 (abs_nonneg _) (by norm_num); linarith only [h1]
-    have hSq := binary64_mul_finite_error _ _ (Conversion.widen_finite _ hFj.1)
-      (Conversion.widen_finite _ hFj.1) (le_trans hSqP (by norm_num))
-    have hSq0 : 0 ≤ numerical64 ((Conversion.widen (feats.get ⟨j.val, by omega⟩)).mul
-        (Conversion.widen (feats.get ⟨j.val, by omega⟩))) := by
-      have hR := binary64_mul_roundNearestEven _ _ (Conversion.widen_finite _ hFj.1)
-        (Conversion.widen_finite _ hFj.1) hSq.1
-      exact Rat.cast_le (K := ℝ).mp (by
-        rw [Rat.cast_zero, hR, ← roundNearestEven_zero Format.binary64]
-        exact roundNearestEven_mono Format.binary64 (by rw [← sq]; exact sq_nonneg _))
-    have hSqU : numerical64 ((Conversion.widen (feats.get ⟨j.val, by omega⟩)).mul
-        (Conversion.widen (feats.get ⟨j.val, by omega⟩))) ≤ 1 / 200 := by
-      have h1 := (abs_le.mp (q_abs_le_of_sub hSq.2 hSqP)).2; linarith only [h1]
-    have hMP : |numerical64 (Conversion.widen (head.slots.get ⟨j.val, by omega⟩).alpha) *
-        numerical64 ((Conversion.widen (feats.get ⟨j.val, by omega⟩)).mul
-          (Conversion.widen (feats.get ⟨j.val, by omega⟩)))| ≤ 1 / 1000000 := by
-      rw [numerical_widen_exact _ hAj.1, abs_mul, abs_of_nonneg hAj.2.1, abs_of_nonneg hSq0]
-      have h1 := mul_le_mul hAj.2.2 hSqU hSq0 (by norm_num); linarith only [h1]
-    have hM := binary64_mul_finite_error _ _ (Conversion.widen_finite _ hAj.1) hSq.1
-      (le_trans hMP (by norm_num))
-    have hM0 : 0 ≤ numerical64 (term ⟨j.val, by omega⟩) := by
-      have hR := binary64_mul_roundNearestEven _ _ (Conversion.widen_finite _ hAj.1) hSq.1 hM.1
-      have hW0 : 0 ≤ numerical64
-          (Conversion.widen (head.slots.get ⟨j.val, by omega⟩).alpha) := by
-        rw [numerical_widen_exact _ hAj.1]; exact hAj.2.1
-      exact Rat.cast_le (K := ℝ).mp (by
-        rw [Rat.cast_zero]; change _ ≤ (numerical64 _ : ℝ); rw [hR,
-          ← roundNearestEven_zero Format.binary64]
-        exact roundNearestEven_mono Format.binary64 (by
-          have h := q_le_to_r (mul_nonneg hW0 hSq0); push_cast at h ⊢; exact h))
-    have hMU : numerical64 (term ⟨j.val, by omega⟩) ≤ 1 / 100000 := by
-      have h1 := (abs_le.mp (q_abs_le_of_sub hM.2 hMP)).2; linarith only [h1]
-    exact ⟨hM.1, hM0, hMU⟩
+      numerical64 (term ⟨j.val, by omega⟩) ≤ 1 / 100000 := fun j =>
+    rateSum_slot_term_bound (1 / 16) (1 / 200) (1 / 1000000) (1 / 100000)
+      (hLatA j).1 (hLatA j).2.1 (hLatA j).2.2 (hFeats.1 j).1 (hFeats.1 j).2
+      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
   have hBiasT : (term ⟨16, by decide⟩).Finite ∧
       0 ≤ numerical64 (term ⟨16, by decide⟩) ∧
-      numerical64 (term ⟨16, by decide⟩) ≤ 1 / 4000 := by
-    dsimp only [term]; rw [hFeats.2]
-    have h1F : (Conversion.widen Binary32.one).Finite :=
-      Conversion.widen_finite _ binary32_one_finite
-    have h1N : numerical64 (Conversion.widen Binary32.one) = 1 := by
-      rw [numerical_widen_exact _ binary32_one_finite, binary32_one_numerical]
-    have hSqP1 : |numerical64 (Conversion.widen Binary32.one) *
-        numerical64 (Conversion.widen Binary32.one)| ≤ 1 := by rw [h1N]; norm_num
-    have hSq := binary64_mul_finite_error _ _ h1F h1F (le_trans hSqP1 (by norm_num))
-    have hSq0 : 0 ≤ numerical64
-        ((Conversion.widen Binary32.one).mul (Conversion.widen Binary32.one)) := by
-      have hR := binary64_mul_roundNearestEven _ _ h1F h1F hSq.1
-      exact Rat.cast_le (K := ℝ).mp (by
-        rw [Rat.cast_zero, hR, ← roundNearestEven_zero Format.binary64]
-        exact roundNearestEven_mono Format.binary64 (by rw [h1N]; norm_num))
-    have hSqU : numerical64
-        ((Conversion.widen Binary32.one).mul (Conversion.widen Binary32.one)) ≤ 11 / 10 := by
-      have h1 := (abs_le.mp (q_abs_le_of_sub hSq.2 hSqP1)).2; linarith only [h1]
-    have hMP : |numerical64 (Conversion.widen (head.slots.get ⟨16, by decide⟩).alpha) *
-        numerical64 ((Conversion.widen Binary32.one).mul (Conversion.widen Binary32.one))| ≤
-        11 / 50000 := by
-      rw [numerical_widen_exact _ hBiasA.1, abs_mul, abs_of_nonneg hBiasA.2.1, abs_of_nonneg hSq0]
-      have h1 := mul_le_mul hBiasA.2.2 hSqU hSq0 (by norm_num); linarith only [h1]
-    have hM := binary64_mul_finite_error _ _ (Conversion.widen_finite _ hBiasA.1) hSq.1
-      (le_trans hMP (by norm_num))
-    have hM0 : 0 ≤ numerical64 ((Conversion.widen (head.slots.get ⟨16, by decide⟩).alpha).mul
-        ((Conversion.widen Binary32.one).mul (Conversion.widen Binary32.one))) := by
-      have hR := binary64_mul_roundNearestEven _ _ (Conversion.widen_finite _ hBiasA.1) hSq.1 hM.1
-      have hW0 : 0 ≤ numerical64
-          (Conversion.widen (head.slots.get ⟨16, by decide⟩).alpha) := by
-        rw [numerical_widen_exact _ hBiasA.1]; exact hBiasA.2.1
-      exact Rat.cast_le (K := ℝ).mp (by
-        rw [Rat.cast_zero, hR, ← roundNearestEven_zero Format.binary64]
-        exact roundNearestEven_mono Format.binary64 (by
-          have h := q_le_to_r (mul_nonneg hW0 hSq0); push_cast at h ⊢; exact h))
-    have hMU : numerical64 ((Conversion.widen (head.slots.get ⟨16, by decide⟩).alpha).mul
-        ((Conversion.widen Binary32.one).mul (Conversion.widen Binary32.one))) ≤ 1 / 4000 := by
-      have h1 := (abs_le.mp (q_abs_le_of_sub hM.2 hMP)).2; linarith only [h1]
-    exact ⟨hM.1, hM0, hMU⟩
+      numerical64 (term ⟨16, by decide⟩) ≤ 1 / 4000 :=
+    rateSum_slot_term_bound 1 (11 / 10) (11 / 50000) (1 / 4000)
+      hBiasA.1 hBiasA.2.1 hBiasA.2.2 (hFeats.2 ▸ binary32_one_finite)
+      (by rw [hFeats.2, binary32_one_numerical]; norm_num)
+      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
   have hB := dotReduce32_split17_bound term (1 / 100000) (1 / 4000) (by norm_num) (by norm_num)
     (fun j => ⟨(hTerm j).1, by rw [abs_of_nonneg (hTerm j).2.1]; exact (hTerm j).2.2⟩)
     ⟨hBiasT.1, by rw [abs_of_nonneg hBiasT.2.1]; exact hBiasT.2.2⟩ (by norm_num)
   have hNN := dotReduce32_split17_nonneg term (1 / 100000) (1 / 4000) (by norm_num) (by norm_num)
     hTerm hBiasT (by norm_num)
-  exact ⟨hB.1, hNN, by have := (abs_le.mp hB.2).2; linarith only [this]⟩
+  exact ⟨hB.1, hNN, le_trans (abs_le.mp hB.2).2 (by norm_num)⟩
 
 private theorem vecDot_bound_aux (vals feats : Vector Binary32 17) (hFeats : FeatsBounded feats)
     (B : ℚ) (hBNN : 0 ≤ B) (hBLe : B ≤ 1 / 2)
@@ -212,30 +195,23 @@ private theorem vecDot_bound_aux (vals feats : Vector Binary32 17) (hFeats : Fea
     res.Finite ∧ |numerical32 res| ≤ 2 * B + 1 / 30000 := by
   let term : Fin 17 → Binary64 := fun idx =>
     (Conversion.widen (vals.get idx)).mul (Conversion.widen (feats.get idx))
+  have hSplitEq : 16 * (B / 16 + 1 / 10000000) + (B + 1 / 10000000) =
+      2 * B + 17 / 10000000 := by ring
   have hB := dotReduce32_split17_bound term (B / 16 + 1 / 10000000) (B + 1 / 10000000)
-    (by linarith only [hBNN]) (by linarith only [hBNN])
-    (fun j => by
-      have hFj := hFeats.1 j; have hVj := hVals ⟨j.val, by omega⟩
-      have hP : |numerical64 (Conversion.widen (vals.get ⟨j.val, by omega⟩)) *
-          numerical64 (Conversion.widen (feats.get ⟨j.val, by omega⟩))| ≤ B / 16 := by
-        rw [numerical_widen_exact _ hVj.1, numerical_widen_exact _ hFj.1, abs_mul]
-        have h1 := mul_le_mul hVj.2 hFj.2 (abs_nonneg _) hBNN; linarith only [h1]
-      have hM := binary64_mul_finite_error _ _ (Conversion.widen_finite _ hVj.1)
-        (Conversion.widen_finite _ hFj.1) (le_trans hP (by linarith only [hBLe]))
-      exact ⟨hM.1, by linarith only [q_abs_le_of_sub hM.2 hP]⟩)
-    (by
-      have hVb := hVals ⟨16, by decide⟩
-      have hP : |numerical64 (Conversion.widen (vals.get ⟨16, by decide⟩)) *
-          numerical64 (Conversion.widen (feats.get ⟨16, by decide⟩))| ≤ B := by
-        rw [hFeats.2, numerical_widen_exact _ hVb.1,
-          numerical_widen_exact _ binary32_one_finite, binary32_one_numerical, mul_one]
-        exact hVb.2
-      have hM := binary64_mul_finite_error _ _ (Conversion.widen_finite _ hVb.1)
-        (Conversion.widen_finite _ (hFeats.2 ▸ binary32_one_finite))
-        (le_trans hP (by linarith only [hBLe]))
-      exact ⟨hM.1, by linarith only [q_abs_le_of_sub hM.2 hP]⟩)
-    (by linarith only [hBLe])
-  exact ⟨hB.1, by linarith only [hB.2]⟩
+    (add_nonneg (div_nonneg hBNN (by norm_num)) (by norm_num)) (add_nonneg hBNN (by norm_num))
+    (fun j => widen_mul_bound (hVals ⟨j.val, by omega⟩).1 (hFeats.1 j).1
+      (hVals ⟨j.val, by omega⟩).2 (hFeats.1 j).2 hBNN (by rw [mul_one_div])
+      (le_trans (div_le_div_of_nonneg_right hBLe (by norm_num)) (by norm_num)))
+    (widen_mul_bound (hVals ⟨16, by decide⟩).1 (hFeats.2 ▸ binary32_one_finite)
+      (hVals ⟨16, by decide⟩).2
+      (show |numerical32 (feats.get ⟨16, by decide⟩)| ≤ 1 by
+        rw [hFeats.2, binary32_one_numerical, abs_one])
+      hBNN (by rw [mul_one]) (le_trans hBLe (by norm_num)))
+    (by rw [hSplitEq]
+        exact le_trans (add_le_add (mul_le_mul_of_nonneg_left hBLe (by norm_num)) le_rfl)
+          (by norm_num))
+  rw [hSplitEq, add_assoc] at hB
+  exact ⟨hB.1, le_trans hB.2 (add_le_add le_rfl (by norm_num))⟩
 
 private theorem secondLoop_noOvershoot_and_scale_one
     (head : RealSwiftTdState defaultControlConfig 17)
@@ -265,15 +241,15 @@ private theorem secondLoop_noOvershoot_and_scale_one
   have hNotLt0 : (head.rateSumCosted feats).val.less .zero = false := by
     rw [numerical32_less _ .zero hTauB.1 binary32_zero_finite, binary32_zero_numerical,
       decide_eq_false_iff_not]
-    linarith only [hTauB.2.1]
+    exact not_lt.mpr hTauB.2.1
   have hEta := defaultEta_bounds
   have hEtaNotLt : defaultControlConfig.eta.less (head.rateSumCosted feats).val = false := by
     rw [numerical32_less _ _ hEta.1 hTauB.1, decide_eq_false_iff_not]
-    linarith only [hEta.2.1, hTauB.2.2]
+    exact not_lt.mpr (le_trans hTauB.2.2 (le_trans (by norm_num) hEta.2.1))
   have hTDot : (head.traceDotCosted feats).val.Finite ∧
       |numerical32 (head.traceDotCosted feats).val| ≤ 2 * Z + 1 / 30000 := by
     let vZ : Vector Binary32 17 := Vector.ofFn fun i : Fin 17 => (head.slots.get i).z.value
-    have hV := vecDot_bound_aux vZ feats hFeats Z hZNN (by linarith only [hZLe]) (fun idx => by
+    have hV := vecDot_bound_aux vZ feats hFeats Z hZNN (le_trans hZLe (by norm_num)) (fun idx => by
       have hG : vZ.get idx = (head.slots.get idx).z.value := Vector.getElem_ofFn idx.isLt
       rw [hG]; exact ⟨(head.slots.get idx).z.legal.1, hAllZ idx⟩)
     have hEq : (head.traceDotCosted feats).val = (dotReduce32Costed fun idx =>
@@ -282,23 +258,20 @@ private theorem secondLoop_noOvershoot_and_scale_one
         have hG : vZ.get idx = (head.slots.get idx).z.value := Vector.getElem_ofFn idx.isLt
         rw [hG])
     rw [hEq]; exact hV
+  have h2ZLe : 2 * Z + 1 / 30000 ≤ 1 / 200 :=
+    le_trans (add_le_add (mul_le_mul_of_nonneg_left hZLe (by norm_num)) le_rfl) (by norm_num)
   have hSatT : defaultControlConfig.valueBound.range.saturate (head.traceDotCosted feats).val =
       (head.traceDotCosted feats).val := by
-    have hV1024 := value1024_upper
-    have hLoN : numerical32 defaultControlConfig.valueBound.range.lower = -1024 := by
-      have hW : (⟨0xc4800000⟩ : Binary32).Finite ∧ numerical32 ⟨0xc4800000⟩ = -1024 :=
-        ⟨by decide, by change (-1 : ℚ) * 8388608 * (2 : ℚ) ^ (-13 : Int) = -1024; norm_num⟩
-      have hEq : defaultControlConfig.valueBound.range.lower = ⟨0xc4800000⟩ := by decide
-      rw [hEq]; exact hW.2
     have hAbs := abs_le.mp hTDot.2
+    have h1024 : 2 * Z + 1 / 30000 ≤ 1024 := le_trans h2ZLe (by norm_num)
     exact defaultControlConfig.valueBound.range.saturate_identity _ ⟨hTDot.1,
       (numerical32_order _ _ defaultControlConfig.valueBound.range.lowerFinite hTDot.1).mp
-        (by rw [hLoN]; linarith only [hAbs.1, hZLe]),
+        (by rw [value1024_lower]; exact le_trans (neg_le_neg h1024) hAbs.1),
       (numerical32_order _ _ hTDot.1 defaultControlConfig.valueBound.range.upperFinite).mp
-        (by rw [hV1024]; linarith only [hAbs.2, hZLe])⟩
+        (by rw [value1024_upper]; exact le_trans hAbs.2 h1024)⟩
   have hOST := b32_sub_abs .one (head.traceDotCosted feats).val 1 (2 * Z + 1 / 30000)
     binary32_one_finite hTDot.1 (by rw [binary32_one_numerical]; norm_num) hTDot.2
-    (by linarith only [hZLe])
+    (le_trans (add_le_add le_rfl h2ZLe) (by norm_num))
   have hVD : (head.vDeltaDotCosted feats).val.Finite ∧
       |numerical32 (head.vDeltaDotCosted feats).val| ≤ 2 * W + 1 / 30000 := by
     let vD : Vector Binary32 17 :=
@@ -314,11 +287,67 @@ private theorem secondLoop_noOvershoot_and_scale_one
         rw [hG])
     rw [hEq]; exact hV
   refine ⟨?_, ?_, by rw [hSatT]; exact hOST.1,
-    by rw [hSatT]; linarith only [hOST.2, hZLe], hVD.1, hVD.2⟩
+    by rw [hSatT]
+       exact le_trans hOST.2 (le_trans (add_le_add (add_le_add le_rfl h2ZLe) le_rfl) (by norm_num)),
+    hVD.1, hVD.2⟩
   · simp only [hTauB.1, decide_true, Bool.not_true, hNotLt0, hEtaNotLt, Bool.or_self]
   · simp only [hTauB.1, decide_true, Bool.not_true, hNotLt0, Bool.or_self, Bool.false_eq_true,
       ↓reduceIte, hEtaNotLt, defaultEta_div_self]
     exact Acorn.Poly.unitInterval.saturate_identity .one (by decide)
+
+private theorem sarsa_step_heads_eq
+    (st : RealSwiftSarsaState defaultSarsaConfig 17 ⟨2, by decide⟩)
+    (input : ControlStepInput 17 ⟨2, by decide⟩)
+    (delta decay : Binary32)
+    (hDelta : delta = tdError input.reward input.gamma
+      (maskedExpectedValue (st.predictAllCosted input.features).val input.mask
+        defaultSarsaConfig.targetEpsilon)
+      st.vOld.value)
+    (hDecay : decay = (Acorn.Poly.unitInterval.saturate input.gamma).mul
+      (traceCoeff .retrace defaultControlConfig.lambda.value
+        input.targetProb input.behaviorProb))
+    (credited : Vector (RealSwiftTdState defaultControlConfig 17) 2)
+    (hCred : credited = st.heads.map fun head =>
+      (head.firstLoopCosted delta st.vDelta.value decay .one).val) :
+    (st.step input).1.heads =
+      credited.set input.action.val
+        ((credited.get input.action).secondLoopCosted input.features).val.1
+        input.action.isLt ∧
+    (st.step input).1.vOld =
+      Bounded32.projectSymmetric defaultControlConfig.valueBound
+        ((st.predictAllCosted input.features).val.get input.action) ∧
+    (st.step input).1.vDelta =
+      Bounded32.projectSymmetric defaultControlConfig.valueBound
+        ((credited.get input.action).secondLoopCosted input.features).val.2 := by
+  subst hCred hDelta hDecay
+  unfold RealSwiftSarsaState.step RealSwiftSarsaState.stepCosted sarsaBootstrapCosted
+  rw [defaultSarsa_traceMode_eq]
+  simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.mapVector_val]
+  exact ⟨rfl, rfl, rfl⟩
+
+private theorem secondLoopSlot_of_zeroSlot_lat (oneSubT phi : Binary32)
+    (βLo' βHi' ALo' AHi' : ℚ)
+    (hOSTF : oneSubT.Finite) (hOSTB : |numerical32 oneSubT| ≤ 101 / 100)
+    (hPhiF : phi.Finite) (hPhiB : |numerical32 phi| ≤ 1 / 16)
+    (hIN : βLo' ≤ -(100 / 10 : ℚ) ∧ -(99 / 10 : ℚ) ≤ βHi' ∧
+      ALo' ≤ 1 / 35000 ∧ 1 / 15000 ≤ AHi')
+    (sl : Slot defaultControlConfig) (hZ : ZeroSlot sl) :
+    BoundedSlot 0 ((101 / 100) * (1 / 15000) * (1 / 16) + 5 / 1000000) (1 / 100000) (5 / 1000000)
+      βLo' βHi' ALo' AHi'
+      (secondLoopSlot defaultControlConfig false Binary32.one oneSubT sl phi) := by
+  have hB0 := zeroSlot_boundedSlot (W := 0) (Z := 0) (H := 0) (P := 0)
+    (βLo := -(100 / 10)) (βHi := -(99 / 10)) (ALo := 1 / 35000) (AHi := 1 / 15000)
+    (le_refl 0) (le_refl 0) (le_refl 0) (le_refl 0) (le_refl _) (le_refl _)
+    (le_refl _) (le_refl _) hZ
+  have hB := secondLoopSlot_bounded oneSubT phi
+    0 0 0 0 (-(100 / 10)) (-(99 / 10)) (1 / 35000) (1 / 15000) (1 / 16)
+    hOSTF hOSTB hPhiF hPhiB (by norm_num) sl hB0
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+  rcases hB with ⟨hw, hz, hzd, hzb, hh, hho, hht, hp, hdw, hbl, hbh, hal, hah⟩
+  exact ⟨hw, le_trans hz (by norm_num), le_trans hzd (by norm_num), le_trans hzb (by norm_num),
+    le_trans hh (by norm_num), le_trans hho (by norm_num), le_trans hht (by norm_num),
+    le_trans hp (by norm_num), hdw, le_trans hIN.1 hbl, le_trans hbh hIN.2.1,
+    le_trans hIN.2.2.1 hal, le_trans hah hIN.2.2.2⟩
 
 theorem sarsa_step_from_zeroLatent
     (st : RealSwiftSarsaState defaultSarsaConfig 17 ⟨2, by decide⟩)
@@ -361,7 +390,7 @@ theorem sarsa_step_from_zeroLatent
     · exact hFeats
     · exact featsZeroLatent_bounded hFeats
   have hPred := sarsa_predictAll_bounds st input.features hFB 0 Wb (le_refl 0) hWbNN
-    (by linarith only [hWbLe])
+    (by rw [zero_add]; exact le_trans hWbLe (by norm_num))
     (fun a j => by
       have hZ := hInv.latSlots a j; simp only [↓reduceIte] at hZ; rw [hZ.1, abs_zero])
     (fun a => (hInv.biasSlot a).1)
@@ -369,17 +398,16 @@ theorem sarsa_step_from_zeroLatent
     defaultSarsaConfig.targetEpsilon
   have hBoot := maskedExpectedValue_bound (st.predictAllCosted input.features).val input.mask
     defaultSarsaConfig.targetEpsilon (Wb + 1 / 30000) (fun a => ⟨(hPred a).1, by
-      have := (hPred a).2; linarith only [this]⟩)
+      have h := (hPred a).2; rwa [zero_add] at h⟩)
   have hTD := tdError_bounded input.reward input.gamma boot st.vOld.value R (Wb + 1 / 30000) VOld
-    hRF hRB (by linarith only [hRLe]) hBoot.1 hBoot.2 (by linarith only [hWbLe])
-    st.vOld.legal.1 hInv.vOldBound (by linarith only [hVOldLe])
+    hRF hRB (le_trans hRLe (by norm_num)) hBoot.1 hBoot.2
+    (le_trans (add_le_add hWbLe le_rfl) (by norm_num))
+    st.vOld.legal.1 hInv.vOldBound (le_trans hVOldLe (by norm_num))
   have hTD_D : |numerical32 (tdError input.reward input.gamma boot st.vOld.value)| ≤ D := by
-    linarith only [hTD.2, hDGe]
+    have hRe : R + (Wb + 1 / 30000) + VOld + 1 / 10000 = R + Wb + VOld + 2 / 15000 := by ring
+    exact le_trans (hRe ▸ hTD.2) (le_trans (add_le_add le_rfl (by norm_num)) hDGe)
   have hDec := decay_unit_bounds .retrace input.gamma defaultControlConfig.lambda.value
     input.targetProb input.behaviorProb
-  unfold RealSwiftSarsaState.step RealSwiftSarsaState.stepCosted sarsaBootstrapCosted
-  rw [defaultSarsa_traceMode_eq]
-  simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.mapVector_val]
   let delta := tdError input.reward input.gamma boot st.vOld.value
   let coeff := traceCoeff .retrace defaultControlConfig.lambda.value
     input.targetProb input.behaviorProb
@@ -387,6 +415,7 @@ theorem sarsa_step_from_zeroLatent
   let credited : Vector (RealSwiftTdState defaultControlConfig 17) 2 :=
     st.heads.map fun head =>
       (head.firstLoopCosted delta st.vDelta.value decay .one).val
+  have hFields := sarsa_step_heads_eq st input delta decay rfl rfl credited rfl
   have hFirstLat : ∀ a : Fin 2, ∀ j : Fin 16,
       ZeroSlot ((credited.get a).slots.get ⟨j.val, by omega⟩) := fun a j => by
     let hA : RealSwiftTdState defaultControlConfig 17 := st.heads.get a
@@ -396,7 +425,7 @@ theorem sarsa_step_from_zeroLatent
     have hZ := hInv.latSlots a j; simp only [↓reduceIte] at hZ
     exact firstLoopSlot_preserves_zeroSlot delta st.vDelta.value decay hTD.1
       (le_trans hTD_D hDLe) st.vDelta.legal.1
-      (le_trans hInv.vDeltaBound (by linarith only [hVDelLe])) hDec.1 _ hZ
+      (le_trans hInv.vDeltaBound (le_trans hVDelLe (by norm_num))) hDec.1 _ hZ
   have hFirstBias : ∀ a : Fin 2,
       BoundedSlot Wb1 Zb1 Hb1 Pb1 βLo' βHi' ALo' AHi'
         ((credited.get a).slots.get ⟨16, by decide⟩) := fun a => by
@@ -406,31 +435,31 @@ theorem sarsa_step_from_zeroLatent
     rw [hGet, firstLoopCosted_slot_get]
     exact firstLoopSlot_bounded delta st.vDelta.value decay Wb Zb Hb Pb βLo βHi ALo AHi
       D VDel βLo' βHi' ALo' AHi' hTD.1 hTD_D hDLe st.vDelta.legal.1 hInv.vDeltaBound
-      (by linarith only [hVDelLe]) hDec.1 hDec.2.1 hDec.2.2 _ (hInv.biasSlot a)
-      (by linarith only [hWbLe]) (by linarith only [hZbLe]) (by linarith only [hHbLe])
-      (by linarith only [hPbLe]) hALoPos hBetaShift hBetaInWide hNextAlpha
+      (le_trans hVDelLe (by norm_num)) hDec.1 hDec.2.1 hDec.2.2 _ (hInv.biasSlot a)
+      (le_trans hWbLe (by norm_num)) (le_trans hZbLe (by norm_num))
+      (le_trans hHbLe (by norm_num)) (le_trans hPbLe (by norm_num))
+      hALoPos hBetaShift hBetaInWide hNextAlpha
   have hAHi'NN : 0 ≤ AHi' := le_trans hALo'NN
     (le_trans (hFirstBias input.action).2.2.2.2.2.2.2.2.2.2.2.1
       (hFirstBias input.action).2.2.2.2.2.2.2.2.2.2.2.2)
-  have hWb1NN : 0 ≤ Wb1 := by
-    have : 0 ≤ (D + VDel) * Zb :=
-      mul_nonneg (by linarith only [le_trans (abs_nonneg _) hTD_D, hVDelNN]) hZbNN
-    dsimp only [Wb1]; linarith only [hWbNN, this]
-  have hWb1Le : Wb1 ≤ 1 / 2 := by
-    dsimp only [Wb1]; nlinarith only [hWbLe, hDLe, hVDelLe, hZbLe, hZbNN, hVDelNN]
-  have hZb1Le : Zb1 ≤ 1 / 500 := by dsimp only [Zb1]; linarith only [hZbLe]
-  have hHb1NN : 0 ≤ Hb1 := by
-    have : 0 ≤ (D + VDel) * Zb :=
-      mul_nonneg (by linarith only [le_trans (abs_nonneg _) hTD_D, hVDelNN]) hZbNN
-    dsimp only [Hb1]; linarith only [hHbNN, this]
-  have hHb1Le : Hb1 ≤ 1 / 2 := by
-    dsimp only [Hb1]; nlinarith only [hHbLe, hDLe, hVDelLe, hZbLe, hZbNN, hVDelNN]
-  have hPb1Le : Pb1 ≤ 1 / 20 := by dsimp only [Pb1]; linarith only [hPbLe]
+  have hDVZbNN : 0 ≤ (D + VDel) * Zb :=
+    mul_nonneg (add_nonneg (le_trans (abs_nonneg _) hTD_D) hVDelNN) hZbNN
+  have hDVZbLe : (D + VDel) * Zb ≤ 41 / 1000 :=
+    le_trans (mul_le_mul (add_le_add hDLe hVDelLe) hZbLe hZbNN (by norm_num)) (by norm_num)
+  have hWb1NN : 0 ≤ Wb1 := add_nonneg (add_nonneg hWbNN hDVZbNN) (by norm_num)
+  have hWb1Le : Wb1 ≤ 1 / 2 :=
+    le_trans (add_le_add (add_le_add hWbLe hDVZbLe) le_rfl) (by norm_num)
+  have hZb1NN : 0 ≤ Zb1 := add_nonneg hZbNN (by norm_num)
+  have hZb1Le : Zb1 ≤ 1 / 500 := le_trans (add_le_add hZbLe le_rfl) (by norm_num)
+  have hHb1NN : 0 ≤ Hb1 := add_nonneg (add_nonneg hHbNN hDVZbNN) (by norm_num)
+  have hHb1Le : Hb1 ≤ 1 / 2 :=
+    le_trans (add_le_add (add_le_add hHbLe hDVZbLe) le_rfl) (by norm_num)
+  have hPb1Le : Pb1 ≤ 1 / 20 := le_trans (add_le_add hPbLe le_rfl) (by norm_num)
   have hSec := secondLoop_noOvershoot_and_scale_one (credited.get input.action) input.features hFB
-    Zb1 Wb1 (by dsimp only [Zb1]; linarith only [hZbNN]) hZb1Le hWb1NN hWb1Le
+    Zb1 Wb1 hZb1NN hZb1Le hWb1NN hWb1Le
     (fun j => by
       have hZ := hFirstLat input.action j; have hA := defaultAlpha_interval
-      rw [hZ.2.2.1]; exact ⟨hA.1, by linarith only [hA.2.1], by linarith only [hA.2.2]⟩)
+      rw [hZ.2.2.1]; exact ⟨hA.1, le_trans (by norm_num) hA.2.1, le_trans hA.2.2 (by norm_num)⟩)
     (by
       have hB := hFirstBias input.action
       have hAF : ((credited.get input.action).slots.get ⟨16, by decide⟩).alpha.Finite := by
@@ -444,17 +473,13 @@ theorem sarsa_step_from_zeroLatent
     (fun idx => by
       by_cases hLt : idx.val < 16
       · have hZ := hFirstLat input.action ⟨idx.val, hLt⟩
-        rw [hZ.2.2.2.1, abs_zero]; dsimp only [Zb1]; linarith only [hZbNN]
-      · have hIsLt := idx.isLt
-        have h16 : idx = ⟨16, by decide⟩ := Fin.ext (show idx.val = 16 by omega)
-        rw [h16]; exact (hFirstBias input.action).2.1)
+        rw [hZ.2.2.2.1, abs_zero]; exact hZb1NN
+      · rw [fin17_eq16 hLt]; exact (hFirstBias input.action).2.1)
     (fun idx => by
       by_cases hLt : idx.val < 16
       · have hZ := hFirstLat input.action ⟨idx.val, hLt⟩
         rw [hZ.2.2.2.2.2.2.2.2.2.2, abs_zero]; exact hWb1NN
-      · have hIsLt := idx.isLt
-        have h16 : idx = ⟨16, by decide⟩ := Fin.ext (show idx.val = 16 by omega)
-        rw [h16]; exact (hFirstBias input.action).2.2.2.2.2.2.2.2.1)
+      · rw [fin17_eq16 hLt]; exact (hFirstBias input.action).2.2.2.2.2.2.2.2.1)
   have hSecSlot : ∀ idx : Fin 17,
       (((credited.get input.action).secondLoopCosted input.features).val.1.slots.get idx) =
         secondLoopSlot defaultControlConfig false Binary32.one
@@ -475,83 +500,72 @@ theorem sarsa_step_from_zeroLatent
       (hFB.2 ▸ binary32_one_finite) (by rw [hFB.2, binary32_one_numerical]; norm_num) (le_refl 1)
       _ (hFirstBias input.action) hZb1Le hHb1Le hPb1Le hBetaInWide hALo'NN hAHi'Le
     simpa only [mul_one] using hB
-  have hSet : ∀ a : Fin 2,
-      ((credited.set input.action.val
-        ((credited.get input.action).secondLoopCosted input.features).val.1
-        input.action.isLt).get a) =
+  have hHeadGet : ∀ a : Fin 2,
+      ((st.step input).1.heads.get a) =
       if a.val = input.action.val then
         ((credited.get input.action).secondLoopCosted input.features).val.1
       else credited.get a := fun a => by
+    rw [hFields.1]
     by_cases hE : a.val = input.action.val
     · simp only [hE, ↓reduceIte]; exact sarsa_vec_get_set_eq credited input.action a _ hE
     · simp only [hE, ↓reduceIte]; exact sarsa_vec_get_set_ne credited input.action a _ hE
+  have hHbZNN : 0 ≤ Hb1 * (Zb1 + 3 * AHi') :=
+    mul_nonneg hHb1NN (add_nonneg hZb1NN (mul_nonneg (by norm_num) hAHi'NN))
   refine ⟨fun a j => ?_, fun a => ?_, ?_, ?_⟩
   · cases keepZeroLat with
     | true =>
       simp only [↓reduceIte]
-      change ZeroSlot (((credited.set input.action.val
-        ((credited.get input.action).secondLoopCosted input.features).val.1
-        input.action.isLt).get a).slots.get ⟨j.val, by omega⟩)
-      rw [hSet a]
+      rw [hHeadGet a]
       split
-      · rw [hSecSlot ⟨j.val, by omega⟩,
-          secondLoopSlot_zeroNum_eq _ _ _ _ _ (hFeats.1 j).1 (hFeats.1 j).2]
-        exact hFirstLat input.action j
+      · exact (congrArg ZeroSlot (hSecSlot ⟨j.val, by omega⟩)).mpr
+          (by rw [secondLoopSlot_zeroNum_eq _ _ _ _ _ (hFeats.1 j).1 (hFeats.1 j).2]
+              exact hFirstLat input.action j)
       · exact hFirstLat a j
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte]
       have hIN := hInitInNext rfl
-      change BoundedSlot _ _ _ _ _ _ _ _ (((credited.set input.action.val
-        ((credited.get input.action).secondLoopCosted input.features).val.1
-        input.action.isLt).get a).slots.get ⟨j.val, by omega⟩)
-      rw [hSet a]
+      rw [hHeadGet a]
       split
-      · rw [hSecSlot ⟨j.val, by omega⟩]
-        have hB0 := zeroSlot_boundedSlot (W := 0) (Z := 0) (H := 0) (P := 0)
-          (βLo := -(100 / 10)) (βHi := -(99 / 10)) (ALo := 1 / 35000) (AHi := 1 / 15000)
-          (le_refl 0) (le_refl 0) (le_refl 0) (le_refl 0) (le_refl _) (le_refl _)
-          (le_refl _) (le_refl _) (hFirstLat input.action j)
-        have hB := secondLoopSlot_bounded _ (input.features.get ⟨j.val, by omega⟩)
-          0 0 0 0 (-(100 / 10)) (-(99 / 10)) (1 / 35000) (1 / 15000) (1 / 16)
-          hSec.2.2.1 hSec.2.2.2.1 (hFB.1 j).1 (hFB.1 j).2 (by norm_num) _ hB0
-          (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-        rcases hB with ⟨hw, hz, hzd, hzb, hh, hho, hht, hp, hdw, hbl, hbh, hal, hah⟩
-        exact ⟨hw, by dsimp only [Zl2]; linarith only [hz],
-          by dsimp only [Zl2]; linarith only [hzd], by dsimp only [Zl2]; linarith only [hzb],
-          by linarith only [hh], by linarith only [hho], by linarith only [hht],
-          by linarith only [hp], hdw, le_trans hIN.1 hbl, le_trans hbh hIN.2.1,
-          le_trans hIN.2.2.1 hal, le_trans hah hIN.2.2.2⟩
+      · exact (congrArg (BoundedSlot 0 Zl2 (1 / 100000) (5 / 1000000) βLo' βHi' ALo' AHi')
+          (hSecSlot ⟨j.val, by omega⟩)).mpr
+          (secondLoopSlot_of_zeroSlot_lat _ (input.features.get ⟨j.val, by omega⟩)
+            βLo' βHi' ALo' AHi' hSec.2.2.1 hSec.2.2.2.1 (hFB.1 j).1 (hFB.1 j).2 hIN
+            _ (hFirstLat input.action j))
       · exact zeroSlot_boundedSlot (le_refl 0) (by dsimp only [Zl2]; norm_num)
           (by norm_num) (by norm_num) hIN.1 hIN.2.1 hIN.2.2.1 hIN.2.2.2 (hFirstLat a j)
-  · change BoundedSlot _ _ _ _ _ _ _ _ (((credited.set input.action.val
-      ((credited.get input.action).secondLoopCosted input.features).val.1
-      input.action.isLt).get a).slots.get ⟨16, by decide⟩)
-    rw [hSet a]
+  · rw [hHeadGet a]
     split
     · exact hSecBias
     · rcases hFirstBias a with ⟨hw, hz, hzd, hzb, hh, hho, hht, hp, hdw, hbl, hbh, hal, hah⟩
-      exact ⟨hw, by dsimp only [Zb2]; nlinarith only [hz, hAHi'NN],
-        by dsimp only [Zb2]; nlinarith only [hzd, hAHi'NN],
-        by dsimp only [Zb2]; nlinarith only [hzb, hAHi'NN],
-        by dsimp only [Hb2, Zb1]; nlinarith only [hh, hHb1NN, hZbNN, hAHi'NN],
-        by dsimp only [Hb2, Zb1]; nlinarith only [hho, hHb1NN, hZbNN, hAHi'NN],
-        by dsimp only [Hb2, Zb1]; nlinarith only [hht, hHb1NN, hZbNN, hAHi'NN],
-        by dsimp only [Pb2]; nlinarith only [hp, hHb1NN],
-        hdw, hbl, hbh, hal, hah⟩
+      have hZbGrow : Zb1 ≤ Zb2 :=
+        le_trans (le_add_of_nonneg_right (mul_nonneg (by norm_num) hAHi'NN))
+          (le_add_of_nonneg_right (by norm_num))
+      have hHbGrow : Hb1 ≤ Hb2 :=
+        le_trans (le_add_of_nonneg_right hHbZNN) (le_add_of_nonneg_right (by norm_num))
+      have hPbGrow : Pb1 ≤ Pb2 :=
+        le_trans (le_add_of_nonneg_right hHb1NN) (le_add_of_nonneg_right (by norm_num))
+      exact ⟨hw, le_trans hz hZbGrow, le_trans hzd hZbGrow, le_trans hzb hZbGrow,
+        le_trans hh hHbGrow, le_trans hho hHbGrow, le_trans hht hHbGrow,
+        le_trans hp hPbGrow, hdw, hbl, hbh, hal, hah⟩
   · have hP := hPred input.action
-    change |numerical32 (Bounded32.projectSymmetric defaultControlConfig.valueBound _).value| ≤ _
-    rw [projSym_id defaultControlConfig.valueBound _ hP.1
-      (by rw [value1024_upper]; linarith only [hP.2, hWbLe])]
-    linarith only [hP.2]
+    have hP2 : |numerical32 ((st.predictAllCosted input.features).val.get input.action)| ≤
+        Wb + 1 / 30000 := by have h := hP.2; rwa [zero_add] at h
+    rw [hFields.2.1, projSym_id defaultControlConfig.valueBound _ hP.1
+      (by rw [value1024_upper]; exact le_trans hP2 (le_trans (add_le_add hWbLe le_rfl)
+        (by norm_num)))]
+    exact hP2
   · have hV2 := hSec.2.2.2.2
     have hV2Eq : ((credited.get input.action).secondLoopCosted input.features).val.2 =
         ((credited.get input.action).vDeltaDotCosted input.features).val := by
       unfold RealSwiftTdState.secondLoopCosted
       simp only [CostedWith.bind_val, CostedWith.op_val]
-    change |numerical32 (Bounded32.projectSymmetric defaultControlConfig.valueBound
-      ((credited.get input.action).secondLoopCosted input.features).val.2).value| ≤ _
-    rw [hV2Eq, projSym_id defaultControlConfig.valueBound _ hV2.1
-      (by rw [value1024_upper]; linarith only [hV2.2, hWb1Le])]
+    have hV2Le : |numerical32 ((credited.get input.action).vDeltaDotCosted input.features).val| ≤
+        numerical32 defaultControlConfig.valueBound.range.upper := by
+      rw [value1024_upper]
+      exact le_trans hV2.2
+        (le_trans (add_le_add (mul_le_mul_of_nonneg_left hWb1Le (by norm_num)) le_rfl)
+          (by norm_num))
+    rw [hFields.2.2, hV2Eq, projSym_id defaultControlConfig.valueBound _ hV2.1 hV2Le]
     exact hV2.2
 
 theorem sarsa_step_weights_only
@@ -588,16 +602,19 @@ theorem sarsa_step_weights_only
     · simp only [↓reduceIte] at hS
       rw [hS.2.2.2.1, hS.2.2.2.2.1, abs_zero]; exact ⟨hZlNN, hZlNN⟩
   have hPred := sarsa_predictAll_bounds st input.features hFeats Wl Wb hWlNN hWbNN
-    (by linarith only [hWlLe, hWbLe]) hLatW (fun a => (hInv.biasSlot a).1)
+    (le_trans (add_le_add hWlLe hWbLe) (by norm_num)) hLatW (fun a => (hInv.biasSlot a).1)
   let boot := maskedExpectedValue (st.predictAllCosted input.features).val input.mask
     defaultSarsaConfig.targetEpsilon
   have hBoot := maskedExpectedValue_bound (st.predictAllCosted input.features).val input.mask
     defaultSarsaConfig.targetEpsilon (Wl + Wb + 1 / 30000) (fun a => hPred a)
   have hTD := tdError_bounded input.reward input.gamma boot st.vOld.value R (Wl + Wb + 1 / 30000)
-    VOld hRF hRB (by linarith only [hRLe]) hBoot.1 hBoot.2 (by linarith only [hWlLe, hWbLe])
-    st.vOld.legal.1 hInv.vOldBound (by linarith only [hVOldLe])
+    VOld hRF hRB (le_trans hRLe (by norm_num)) hBoot.1 hBoot.2
+    (le_trans (add_le_add (add_le_add hWlLe hWbLe) le_rfl) (by norm_num))
+    st.vOld.legal.1 hInv.vOldBound (le_trans hVOldLe (by norm_num))
   have hTD_D : |numerical32 (tdError input.reward input.gamma boot st.vOld.value)| ≤ D := by
-    linarith only [hTD.2, hDGe]
+    have hRe : R + (Wl + Wb + 1 / 30000) + VOld + 1 / 10000 =
+        R + Wl + Wb + VOld + 2 / 15000 := by ring
+    exact le_trans (hRe ▸ hTD.2) (le_trans (add_le_add le_rfl (by norm_num)) hDGe)
   unfold RealSwiftSarsaState.step RealSwiftSarsaState.stepCosted sarsaBootstrapCosted
   rw [defaultSarsa_traceMode_eq]
   simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.mapVector_val]
@@ -639,15 +656,15 @@ theorem sarsa_step_weights_only
         input.action.isLt).get a).slots.get ⟨j.val, by omega⟩).weight.value| ≤ _
     rw [hFinalW a ⟨j.val, by omega⟩, hCredWeight a ⟨j.val, by omega⟩]
     exact firstLoopSlot_weight_only_bound delta st.vDelta.value decay Wl Zl D VDel
-      hTD.1 hTD_D hDLe st.vDelta.legal.1 hInv.vDeltaBound (by linarith only [hVDelLe]) _
-      (hLatW a j) (by linarith only [hWlLe]) (hLatZ a j).1 (hLatZ a j).2 hZlLe
+      hTD.1 hTD_D hDLe st.vDelta.legal.1 hInv.vDeltaBound (le_trans hVDelLe (by norm_num)) _
+      (hLatW a j) (le_trans hWlLe (by norm_num)) (hLatZ a j).1 (hLatZ a j).2 hZlLe
   · change |numerical32 (((credited.set input.action.val
         ((credited.get input.action).secondLoopCosted input.features).val.1
         input.action.isLt).get a).slots.get ⟨16, by decide⟩).weight.value| ≤ _
     rw [hFinalW a ⟨16, by decide⟩, hCredWeight a ⟨16, by decide⟩]
     exact firstLoopSlot_weight_only_bound delta st.vDelta.value decay Wb Zb D VDel
-      hTD.1 hTD_D hDLe st.vDelta.legal.1 hInv.vDeltaBound (by linarith only [hVDelLe]) _
-      (hInv.biasSlot a).1 (by linarith only [hWbLe]) (hInv.biasSlot a).2.1
+      hTD.1 hTD_D hDLe st.vDelta.legal.1 hInv.vDeltaBound (le_trans hVDelLe (by norm_num)) _
+      (hInv.biasSlot a).1 (le_trans hWbLe (by norm_num)) (hInv.biasSlot a).2.1
       (hInv.biasSlot a).2.2.1 hZbLe
 
 theorem sarsaInv_zeroLatentWeights {latZero : Bool}
@@ -701,26 +718,191 @@ theorem sarsaInv_mono_false
     fun a => boundedSlot_mono (h.biasSlot a) hWb hZb hHb hPb,
     le_trans h.vOldBound hVO, le_trans h.vDeltaBound hVD⟩
 
+private theorem sarsa_step_true_pack
+    (st : RealSwiftSarsaState defaultSarsaConfig 17 ⟨2, by decide⟩)
+    (input : ControlStepInput 17 ⟨2, by decide⟩)
+    (hF : FeatsZeroLatent input.features)
+    (Wb Zb Hb Pb βLo βHi ALo AHi VOld VDel R D βLo' βHi' ALo' AHi'
+      Wb' Zb' Hb' Pb' VOld' VDel' : ℚ)
+    (useWide : Bool)
+    (hInv : SarsaInv true 0 0 0 0 Wb Zb Hb Pb βLo βHi ALo AHi VOld VDel st)
+    (hRF : input.reward.Finite) (hRB : |numerical32 input.reward| ≤ R)
+    (hChk : R ≤ 35 ∧ R + Wb + VOld + 1 / 5000 ≤ D ∧ D ≤ 40 ∧
+      0 ≤ Wb ∧ 0 ≤ Zb ∧ 0 ≤ Hb ∧ Wb ≤ 1 / 20 ∧ Zb ≤ 1 / 1000 ∧
+      Hb ≤ 1 / 10 ∧ Pb ≤ 1 / 50 ∧ VOld ≤ 1 / 10 ∧ 0 ≤ VDel ∧ VDel ≤ 1 / 10 ∧
+      1 / 66000 ≤ ALo ∧
+      βLo' ≤ βLo - (80 * (D + VDel + 1 / 1000) * Pb + 1 / 10000) ∧
+      βHi + (80 * (D + VDel + 1 / 1000) * Pb + 1 / 10000) ≤ βHi' ∧
+      -(87 / 8 : ℚ) ≤ βLo' ∧ βHi' ≤ -(73 / 8 : ℚ) ∧
+      0 ≤ ALo' ∧ AHi' ≤ 1 / 5000 ∧
+      (if useWide then
+          ALo' ≤ 1 / 66000 ∧ 1 / 8000 ≤ AHi'
+        else
+          -(83 / 8 : ℚ) ≤ βLo' ∧ βHi' ≤ -(39 / 4 : ℚ) ∧
+          ALo' ≤ 1 / 35000 ∧ 1 / 15000 ≤ AHi') ∧
+      Wb + (D + VDel) * Zb + 5 / 1000000 ≤ Wb' ∧
+      (Zb + 1 / 1000000) + (101 / 100) * AHi' + 5 / 1000000 ≤ Zb' ∧
+      (Hb + (D + VDel) * Zb + 5 / 1000000) +
+        (Hb + (D + VDel) * Zb + 5 / 1000000) * ((Zb + 1 / 1000000) + 3 * AHi') +
+        1 / 100000 ≤ Hb' ∧
+      (Pb + 1 / 1000000) + (Hb + (D + VDel) * Zb + 5 / 1000000) + 5 / 1000000 ≤ Pb' ∧
+      Wb + 1 / 30000 ≤ VOld' ∧
+      2 * (Wb + (D + VDel) * Zb + 5 / 1000000) + 1 / 30000 ≤ VDel') :
+    SarsaInv true 0 0 0 0 Wb' Zb' Hb' Pb' βLo' βHi' ALo' AHi' VOld' VDel' (st.step input).1 := by
+  rcases hChk with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16,
+    h17, h18, h19, h20, hAlC, hM1, hM2, hM3, hM4, hM5, hM6⟩
+  have hAlpha : ∀ b : Binary32, b.Finite → βLo' ≤ numerical32 b → numerical32 b ≤ βHi' →
+      ALo' ≤ numerical32 (Portable.exp b) ∧ numerical32 (Portable.exp b) ≤ AHi' :=
+    fun b hbF hLo hHi => by
+    cases useWide
+    · simp only [Bool.false_eq_true, ↓reduceIte] at hAlC
+      have h := beta_interval_alpha_bounds b hbF (le_trans hAlC.1 hLo) (le_trans hHi hAlC.2.1)
+      exact ⟨le_trans hAlC.2.2.1 h.2.1, le_trans h.2.2 hAlC.2.2.2⟩
+    · simp only [↓reduceIte] at hAlC
+      have h := beta_wide_alpha_bounds b hbF (le_trans h17 hLo) (le_trans hHi h18)
+      exact ⟨le_trans hAlC.1 h.2.1, le_trans h.2.2 hAlC.2⟩
+  have hRaw := sarsa_step_from_zeroLatent st input true hF
+    Wb Zb Hb Pb βLo βHi ALo AHi VOld VDel R D βLo' βHi' ALo' AHi'
+    hInv hRF hRB h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 ⟨h15, h16⟩ ⟨h17, h18⟩
+    hAlpha h19 h20 (fun h => Bool.noConfusion h)
+  exact sarsaInv_mono_true hRaw hM1 hM2 hM3 hM4 hM5 hM6
+
+private theorem sarsa_step_false_pack
+    (st : RealSwiftSarsaState defaultSarsaConfig 17 ⟨2, by decide⟩)
+    (input : ControlStepInput 17 ⟨2, by decide⟩)
+    (hF : FeatsBounded input.features)
+    (Wb Zb Hb Pb βLo βHi ALo AHi VOld VDel R D βLo' βHi' ALo' AHi'
+      Zl' Wb' Zb' Hb' Pb' VOld' VDel' : ℚ)
+    (hInv : SarsaInv true 0 0 0 0 Wb Zb Hb Pb βLo βHi ALo AHi VOld VDel st)
+    (hRF : input.reward.Finite) (hRB : |numerical32 input.reward| ≤ R)
+    (hChk : R ≤ 35 ∧ R + Wb + VOld + 1 / 5000 ≤ D ∧ D ≤ 40 ∧
+      0 ≤ Wb ∧ 0 ≤ Zb ∧ 0 ≤ Hb ∧ Wb ≤ 1 / 20 ∧ Zb ≤ 1 / 1000 ∧
+      Hb ≤ 1 / 10 ∧ Pb ≤ 1 / 50 ∧ VOld ≤ 1 / 10 ∧ 0 ≤ VDel ∧ VDel ≤ 1 / 10 ∧
+      1 / 66000 ≤ ALo ∧
+      βLo' ≤ βLo - (80 * (D + VDel + 1 / 1000) * Pb + 1 / 10000) ∧
+      βHi + (80 * (D + VDel + 1 / 1000) * Pb + 1 / 10000) ≤ βHi' ∧
+      -(87 / 8 : ℚ) ≤ βLo' ∧ βHi' ≤ -(73 / 8 : ℚ) ∧
+      -(83 / 8 : ℚ) ≤ βLo' ∧ βHi' ≤ -(39 / 4 : ℚ) ∧
+      0 ≤ ALo' ∧ AHi' ≤ 1 / 5000 ∧
+      βLo' ≤ -(100 / 10 : ℚ) ∧ -(99 / 10 : ℚ) ≤ βHi' ∧
+      ALo' ≤ 1 / 35000 ∧ 1 / 15000 ≤ AHi' ∧
+      (101 / 100) * (1 / 15000) * (1 / 16) + 5 / 1000000 ≤ Zl' ∧
+      Wb + (D + VDel) * Zb + 5 / 1000000 ≤ Wb' ∧
+      (Zb + 1 / 1000000) + (101 / 100) * AHi' + 5 / 1000000 ≤ Zb' ∧
+      (Hb + (D + VDel) * Zb + 5 / 1000000) +
+        (Hb + (D + VDel) * Zb + 5 / 1000000) * ((Zb + 1 / 1000000) + 3 * AHi') +
+        1 / 100000 ≤ Hb' ∧
+      (Pb + 1 / 1000000) + (Hb + (D + VDel) * Zb + 5 / 1000000) + 5 / 1000000 ≤ Pb' ∧
+      Wb + 1 / 30000 ≤ VOld' ∧
+      2 * (Wb + (D + VDel) * Zb + 5 / 1000000) + 1 / 30000 ≤ VDel') :
+    SarsaInv false 0 Zl' (1 / 100000) (5 / 1000000) Wb' Zb' Hb' Pb' βLo' βHi' ALo' AHi'
+      VOld' VDel' (st.step input).1 := by
+  rcases hChk with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16,
+    h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, hZl, hM1, hM2, hM3, hM4, hM5, hM6⟩
+  have hRaw := sarsa_step_from_zeroLatent st input false hF
+    Wb Zb Hb Pb βLo βHi ALo AHi VOld VDel R D βLo' βHi' ALo' AHi'
+    hInv hRF hRB h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 ⟨h15, h16⟩ ⟨h17, h18⟩
+    (fun b hbF hLo hHi =>
+      let h := beta_interval_alpha_bounds b hbF (le_trans h19 hLo) (le_trans hHi h20)
+      ⟨le_trans h25 h.2.1, le_trans h.2.2 h26⟩)
+    h21 h22 (fun _ => ⟨h23, h24, h25, h26⟩)
+  exact sarsaInv_mono_false hRaw le_rfl hZl le_rfl le_rfl hM1 hM2 hM3 hM4 hM5 hM6
+
+private theorem sarsa_step_weights_only_pack
+    (st : RealSwiftSarsaState defaultSarsaConfig 17 ⟨2, by decide⟩)
+    (input : ControlStepInput 17 ⟨2, by decide⟩)
+    (hFeats : FeatsBounded input.features)
+    (latZero : Bool) (Wl Zl Hl Pl Wb Zb Hb Pb βLo βHi ALo AHi VOld VDel R D WlOut WbOut : ℚ)
+    (hInv : SarsaInv latZero Wl Zl Hl Pl Wb Zb Hb Pb βLo βHi ALo AHi VOld VDel st)
+    (hRF : input.reward.Finite) (hRB : |numerical32 input.reward| ≤ R)
+    (hChk : R ≤ 35 ∧ R + Wl + Wb + VOld + 1 / 5000 ≤ D ∧ D ≤ 40 ∧
+      0 ≤ Wl ∧ 0 ≤ Zl ∧ 0 ≤ Wb ∧ Wl ≤ 1 / 10 ∧ Zl ≤ 1 / 100 ∧
+      Wb ≤ 1 / 10 ∧ Zb ≤ 1 / 100 ∧ VOld ≤ 1 / 10 ∧ VDel ≤ 1 / 10 ∧
+      Wl + (D + VDel) * Zl + 1 / 50000 ≤ WlOut ∧
+      Wb + (D + VDel) * Zb + 1 / 50000 ≤ WbOut) :
+    (∀ a : Fin 2, ∀ j : Fin 16,
+      |numerical32
+        (((st.step input).1.heads.get a).slots.get ⟨j.val, by omega⟩).weight.value| ≤ WlOut) ∧
+    (∀ a : Fin 2,
+      |numerical32 (((st.step input).1.heads.get a).slots.get ⟨16, by decide⟩).weight.value| ≤
+        WbOut) := by
+  rcases hChk with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, hO1, hO2⟩
+  have h := sarsa_step_weights_only st input hFeats latZero Wl Zl Hl Pl Wb Zb Hb Pb βLo βHi
+    ALo AHi VOld VDel R D hInv hRF hRB h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12
+  exact ⟨fun a j => le_trans (h.1 a j) hO1, fun a => le_trans (h.2 a) hO2⟩
+
 private theorem sarsa_step0_inv
     (inp0 : ControlStepInput 17 ⟨2, by decide⟩)
     (hF0 : FeatsZeroLatent inp0.features)
     (hR0F : inp0.reward.Finite) (hR0 : |numerical32 inp0.reward| ≤ 0) :
     SarsaInv true 0 0 0 0 (5 / 1000000) (8 / 100000) (2 / 100000) (11 / 1000000)
       (-(1001 / 100)) (-(989 / 100)) (1 / 35000) (1 / 15000) (1 / 30000) (5 / 100000)
-      ((RealSwiftSarsaState.initial defaultSarsaConfig 17 ⟨2, by decide⟩).step inp0).1 := by
-  have h1 := sarsa_step_from_zeroLatent _ inp0 true hF0
+      ((RealSwiftSarsaState.initial defaultSarsaConfig 17 ⟨2, by decide⟩).step inp0).1 :=
+  sarsa_step_true_pack _ inp0 hF0
     0 0 0 0 (-(100 / 10)) (-(99 / 10)) (1 / 35000) (1 / 15000) 0 0
     0 (1 / 1000) (-(1001 / 100)) (-(989 / 100)) (1 / 35000) (1 / 15000)
-    sarsa_initial_inv hR0F hR0 (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by constructor <;> norm_num) (by constructor <;> norm_num)
-    (fun b hbF hLo hHi =>
-      let h := beta_interval_alpha_bounds b hbF (by linarith only [hLo]) (by linarith only [hHi])
-      ⟨h.2.1, h.2.2⟩)
-    (by norm_num) (by norm_num) (fun h => Bool.noConfusion h)
-  exact sarsaInv_mono_true h1 (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num)
+    (5 / 1000000) (8 / 100000) (2 / 100000) (11 / 1000000) (1 / 30000) (5 / 100000)
+    false sarsa_initial_inv hR0F hR0 (by norm_num)
+
+private theorem perceiving_sarsa_core
+    (inp0 inp1 inp2 inp3 : ControlStepInput 17 ⟨2, by decide⟩)
+    (hF0 : FeatsZeroLatent inp0.features) (hF1 : FeatsZeroLatent inp1.features)
+    (hF2 : FeatsBounded inp2.features) (hF3 : FeatsBounded inp3.features)
+    (hR0F : inp0.reward.Finite) (hR0 : |numerical32 inp0.reward| ≤ 0)
+    (hR1F : inp1.reward.Finite) (hR1 : |numerical32 inp1.reward| ≤ 32)
+    (hR2F : inp2.reward.Finite) (hR2 : |numerical32 inp2.reward| ≤ 0)
+    (hR3F : inp3.reward.Finite) (hR3 : |numerical32 inp3.reward| ≤ 16)
+    (st0 st1 st2 st3 st4 : RealSwiftSarsaState defaultSarsaConfig 17 ⟨2, by decide⟩)
+    (hS0 : st0 = RealSwiftSarsaState.initial defaultSarsaConfig 17 ⟨2, by decide⟩)
+    (hS1 : st1 = (st0.step inp0).1) (hS2 : st2 = (st1.step inp1).1)
+    (hS3 : st3 = (st2.step inp2).1) (hS4 : st4 = (st3.step inp3).1) :
+    (∀ st ∈ [st0, st1, st2, st3], ∀ a : Fin 2, ∀ j : Fin 16,
+      let w := ((st.heads.get a).slots.get ⟨j.val, by omega⟩).weight.value
+      w.Finite ∧ numerical32 w = 0) ∧
+    (∀ feats : Vector Binary32 17, FeatsBounded feats → ∀ a : Fin 2,
+      ((st2.predictAllCosted feats).val.get a).Finite ∧
+      |numerical32 ((st2.predictAllCosted feats).val.get a)| ≤ 3 / 1000) ∧
+    (∀ feats : Vector Binary32 17, FeatsBounded feats → ∀ a : Fin 2,
+      ((st4.predictAllCosted feats).val.get a).Finite ∧
+      |numerical32 ((st4.predictAllCosted feats).val.get a)| ≤ 8 / 1000) := by
+  have h0 : SarsaInv true 0 0 0 0 0 0 0 0 (-(100 / 10)) (-(99 / 10))
+      (1 / 35000) (1 / 15000) 0 0 st0 := hS0 ▸ sarsa_initial_inv
+  have h1 := hS1 ▸ hS0 ▸ sarsa_step0_inv inp0 hF0 hR0F hR0
+  have h2 := hS2 ▸ sarsa_step_true_pack st1 inp1 hF1
+    (5 / 1000000) (8 / 100000) (2 / 100000) (11 / 1000000)
+    (-(1001 / 100)) (-(989 / 100)) (1 / 35000) (1 / 15000) (1 / 30000) (5 / 100000)
+    32 33 (-(1004 / 100)) (-(986 / 100)) (1 / 35000) (1 / 15000)
+    (27 / 10000) (16 / 100000) (27 / 10000) (27 / 10000) (4 / 100000) (54 / 10000)
+    false h1 hR1F hR1 (by norm_num)
+  have h3 := hS3 ▸ sarsa_step_false_pack st2 inp2 hF2
+    (27 / 10000) (16 / 100000) (27 / 10000) (27 / 10000)
+    (-(1004 / 100)) (-(986 / 100)) (1 / 35000) (1 / 15000) (4 / 100000) (54 / 10000)
+    0 (3 / 1000) (-(1005 / 100)) (-(985 / 100)) (1 / 35000) (1 / 15000)
+    (1 / 100000) (28 / 10000) (25 / 100000) (28 / 10000) (56 / 10000) (28 / 10000) (55 / 10000)
+    h2 hR2F hR2 (by norm_num)
+  have h4 := hS4 ▸ sarsa_step_weights_only_pack st3 inp3 hF3 false
+    0 (1 / 100000) (1 / 100000) (5 / 1000000)
+    (28 / 10000) (25 / 100000) (28 / 10000) (56 / 10000)
+    (-(1005 / 100)) (-(985 / 100)) (1 / 35000) (1 / 15000) (28 / 10000) (55 / 10000)
+    16 17 (2 / 10000) (71 / 10000) h3 hR3F hR3 (by norm_num)
+  refine ⟨?_, ?_, ?_⟩
+  · intro st hMem
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hMem
+    rcases hMem with rfl | rfl | rfl | rfl
+    · exact sarsaInv_zeroLatentWeights h0
+    · exact sarsaInv_zeroLatentWeights h1
+    · exact sarsaInv_zeroLatentWeights h2
+    · exact sarsaInv_zeroLatentWeights h3
+  · intro feats hFB a
+    have hP := sarsa_predictAll_bounds st2 feats hFB 0 (27 / 10000) le_rfl (by norm_num)
+      (by norm_num)
+      (fun b j => by have := (sarsaInv_zeroLatentWeights h2 b j).2; rw [this, abs_zero])
+      (fun b => (h2.biasSlot b).1) a
+    exact ⟨hP.1, le_trans hP.2 (by norm_num)⟩
+  · intro feats hFB a
+    have hP := sarsa_predictAll_bounds st4 feats hFB (2 / 10000) (71 / 10000) (by norm_num)
+      (by norm_num) (by norm_num) h4.1 h4.2 a
+    exact ⟨hP.1, le_trans hP.2 (by norm_num)⟩
 
 theorem perceiving_sarsa_t0_to_t4
     (inp0 inp1 inp2 inp3 : ControlStepInput 17 ⟨2, by decide⟩)
@@ -743,68 +925,85 @@ theorem perceiving_sarsa_t0_to_t4
       |numerical32 ((st2.predictAllCosted feats).val.get a)| ≤ 3 / 1000) ∧
     (∀ feats : Vector Binary32 17, FeatsBounded feats → ∀ a : Fin 2,
       ((st4.predictAllCosted feats).val.get a).Finite ∧
-      |numerical32 ((st4.predictAllCosted feats).val.get a)| ≤ 8 / 1000) := by
-  intro st0 st1 st2 st3 st4
-  have h1 := sarsa_step0_inv inp0 hF0 hR0F hR0
-  have h2Raw := sarsa_step_from_zeroLatent st1 inp1 true hF1
+      |numerical32 ((st4.predictAllCosted feats).val.get a)| ≤ 8 / 1000) :=
+  perceiving_sarsa_core inp0 inp1 inp2 inp3 hF0 hF1 hF2 hF3 hR0F hR0 hR1F hR1 hR2F hR2 hR3F hR3
+    _ _ _ _ _ rfl rfl rfl rfl rfl
+
+private theorem regimeShift_sarsa_core
+    (inp0 inp1 inp2 inp3 inp4 inp5 : ControlStepInput 17 ⟨2, by decide⟩)
+    (hF0 : FeatsZeroLatent inp0.features) (hF1 : FeatsZeroLatent inp1.features)
+    (hF2 : FeatsZeroLatent inp2.features) (hF3 : FeatsZeroLatent inp3.features)
+    (hF4 : FeatsZeroLatent inp4.features) (hF5 : FeatsZeroLatent inp5.features)
+    (hR0F : inp0.reward.Finite) (hR0 : |numerical32 inp0.reward| ≤ 0)
+    (hR1F : inp1.reward.Finite) (hR1 : |numerical32 inp1.reward| ≤ 1)
+    (hR2F : inp2.reward.Finite) (hR2 : |numerical32 inp2.reward| ≤ 0)
+    (hR3F : inp3.reward.Finite) (hR3 : |numerical32 inp3.reward| ≤ 16)
+    (hR4F : inp4.reward.Finite) (hR4 : |numerical32 inp4.reward| ≤ 0)
+    (hR5F : inp5.reward.Finite) (hR5 : |numerical32 inp5.reward| ≤ 0)
+    (st0 st1 st2 st3 st4 st5 st6 : RealSwiftSarsaState defaultSarsaConfig 17 ⟨2, by decide⟩)
+    (hS0 : st0 = RealSwiftSarsaState.initial defaultSarsaConfig 17 ⟨2, by decide⟩)
+    (hS1 : st1 = (st0.step inp0).1) (hS2 : st2 = (st1.step inp1).1)
+    (hS3 : st3 = (st2.step inp2).1) (hS4 : st4 = (st3.step inp3).1)
+    (hS5 : st5 = (st4.step inp4).1) (hS6 : st6 = (st5.step inp5).1) :
+    (∀ st ∈ [st0, st1, st2, st3, st4, st5], ∀ a : Fin 2, ∀ j : Fin 16,
+      let w := ((st.heads.get a).slots.get ⟨j.val, by omega⟩).weight.value
+      w.Finite ∧ numerical32 w = 0) ∧
+    (∀ feats : Vector Binary32 17, FeatsBounded feats → ∀ a : Fin 2,
+      ((st2.predictAllCosted feats).val.get a).Finite ∧
+      |numerical32 ((st2.predictAllCosted feats).val.get a)| ≤ 3 / 10000) ∧
+    (∀ feats : Vector Binary32 17, FeatsBounded feats → ∀ a : Fin 2,
+      ((st6.predictAllCosted feats).val.get a).Finite ∧
+      |numerical32 ((st6.predictAllCosted feats).val.get a)| ≤ 5 / 1000) := by
+  have h0 : SarsaInv true 0 0 0 0 0 0 0 0 (-(100 / 10)) (-(99 / 10))
+      (1 / 35000) (1 / 15000) 0 0 st0 := hS0 ▸ sarsa_initial_inv
+  have h1 := hS1 ▸ hS0 ▸ sarsa_step0_inv inp0 hF0 hR0F hR0
+  have h2 := hS2 ▸ sarsa_step_true_pack st1 inp1 hF1
     (5 / 1000000) (8 / 100000) (2 / 100000) (11 / 1000000)
     (-(1001 / 100)) (-(989 / 100)) (1 / 35000) (1 / 15000) (1 / 30000) (5 / 100000)
-    32 33 (-(1004 / 100)) (-(986 / 100)) (1 / 35000) (1 / 15000)
-    h1 hR1F hR1 (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by constructor <;> norm_num) (by constructor <;> norm_num)
-    (fun b hbF hLo hHi =>
-      let h := beta_interval_alpha_bounds b hbF (by linarith only [hLo]) (by linarith only [hHi])
-      ⟨h.2.1, h.2.2⟩)
-    (by norm_num) (by norm_num) (fun h => Bool.noConfusion h)
-  have h2 : SarsaInv true 0 0 0 0 (27 / 10000) (16 / 100000) (27 / 10000) (27 / 10000)
-      (-(1004 / 100)) (-(986 / 100)) (1 / 35000) (1 / 15000) (4 / 100000) (54 / 10000) st2 :=
-    sarsaInv_mono_true h2Raw (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num) (by norm_num)
-  have h3Raw := sarsa_step_from_zeroLatent st2 inp2 false hF2
-    (27 / 10000) (16 / 100000) (27 / 10000) (27 / 10000)
-    (-(1004 / 100)) (-(986 / 100)) (1 / 35000) (1 / 15000) (4 / 100000) (54 / 10000)
-    0 (3 / 1000) (-(1005 / 100)) (-(985 / 100)) (1 / 35000) (1 / 15000)
-    h2 hR2F hR2 (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by constructor <;> norm_num) (by constructor <;> norm_num)
-    (fun b hbF hLo hHi =>
-      let h := beta_interval_alpha_bounds b hbF (by linarith only [hLo]) (by linarith only [hHi])
-      ⟨h.2.1, h.2.2⟩)
-    (by norm_num) (by norm_num) (fun _ => by refine ⟨?_, ?_, ?_, ?_⟩ <;> norm_num)
-  have h3 : SarsaInv false 0 (1 / 100000) (1 / 100000) (5 / 1000000)
-      (28 / 10000) (25 / 100000) (28 / 10000) (56 / 10000)
-      (-(1005 / 100)) (-(985 / 100)) (1 / 35000) (1 / 15000) (28 / 10000) (55 / 10000) st3 :=
-    sarsaInv_mono_false h3Raw (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-  have h4 := sarsa_step_weights_only st3 inp3 hF3 false
-    0 (1 / 100000) (1 / 100000) (5 / 1000000)
-    (28 / 10000) (25 / 100000) (28 / 10000) (56 / 10000)
-    (-(1005 / 100)) (-(985 / 100)) (1 / 35000) (1 / 15000) (28 / 10000) (55 / 10000) 16 17
-    h3 hR3F hR3 (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    1 2 (-(1002 / 100)) (-(988 / 100)) (1 / 35000) (1 / 15000)
+    (18 / 100000) (16 / 100000) (20 / 100000) (21 / 100000) (4 / 100000) (38 / 100000)
+    false h1 hR1F hR1 (by norm_num)
+  have h3 := hS3 ▸ sarsa_step_true_pack st2 inp2 hF2
+    (18 / 100000) (16 / 100000) (20 / 100000) (21 / 100000)
+    (-(1002 / 100)) (-(988 / 100)) (1 / 35000) (1 / 15000) (4 / 100000) (38 / 100000)
+    0 (1 / 1000) (-(1003 / 100)) (-(987 / 100)) (1 / 35000) (1 / 15000)
+    (19 / 100000) (24 / 100000) (22 / 100000) (43 / 100000) (22 / 100000) (41 / 100000)
+    false h2 hR2F hR2 (by norm_num)
+  have h4 := hS4 ▸ sarsa_step_true_pack st3 inp3 hF3
+    (19 / 100000) (24 / 100000) (22 / 100000) (43 / 100000)
+    (-(1003 / 100)) (-(987 / 100)) (1 / 35000) (1 / 15000) (22 / 100000) (41 / 100000)
+    16 17 (-(1063 / 100)) (-(927 / 100)) (1 / 66000) (1 / 8000)
+    (43 / 10000) (38 / 100000) (44 / 10000) (48 / 10000) (23 / 100000) (86 / 10000)
+    true h3 hR3F hR3 (by norm_num)
+  have h5 := hS5 ▸ sarsa_step_true_pack st4 inp4 hF4
+    (43 / 10000) (38 / 100000) (44 / 10000) (48 / 10000)
+    (-(1063 / 100)) (-(927 / 100)) (1 / 66000) (1 / 8000) (23 / 100000) (86 / 10000)
+    0 (1 / 100) (-(1064 / 100)) (-(926 / 100)) (1 / 66000) (1 / 8000)
+    (44 / 10000) (52 / 100000) (45 / 10000) (93 / 10000) (44 / 10000) (87 / 10000)
+    true h4 hR4F hR4 (by norm_num)
+  have h6 := hS6 ▸ sarsa_step_weights_only_pack st5 inp5 (featsZeroLatent_bounded hF5) true
+    0 0 0 0 (44 / 10000) (52 / 100000) (45 / 10000) (93 / 10000)
+    (-(1064 / 100)) (-(926 / 100)) (1 / 66000) (1 / 8000) (44 / 10000) (87 / 10000)
+    0 (1 / 100) (1 / 50000) (45 / 10000) h5 hR5F hR5 (by norm_num)
   refine ⟨?_, ?_, ?_⟩
   · intro st hMem
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hMem
-    rcases hMem with rfl | rfl | rfl | rfl
-    · exact sarsaInv_zeroLatentWeights sarsa_initial_inv
+    rcases hMem with rfl | rfl | rfl | rfl | rfl | rfl
+    · exact sarsaInv_zeroLatentWeights h0
     · exact sarsaInv_zeroLatentWeights h1
     · exact sarsaInv_zeroLatentWeights h2
     · exact sarsaInv_zeroLatentWeights h3
+    · exact sarsaInv_zeroLatentWeights h4
+    · exact sarsaInv_zeroLatentWeights h5
   · intro feats hFB a
-    have hP := sarsa_predictAll_bounds st2 feats hFB 0 (27 / 10000) (by norm_num) (by norm_num)
+    have hP := sarsa_predictAll_bounds st2 feats hFB 0 (18 / 100000) le_rfl (by norm_num)
       (by norm_num)
       (fun b j => by have := (sarsaInv_zeroLatentWeights h2 b j).2; rw [this, abs_zero])
       (fun b => (h2.biasSlot b).1) a
     exact ⟨hP.1, le_trans hP.2 (by norm_num)⟩
   · intro feats hFB a
-    have hP := sarsa_predictAll_bounds st4 feats hFB (2 / 10000) (71 / 10000) (by norm_num)
-      (by norm_num) (by norm_num)
-      (fun b j => le_trans (h4.1 b j) (by norm_num))
-      (fun b => le_trans (h4.2 b) (by norm_num)) a
+    have hP := sarsa_predictAll_bounds st6 feats hFB (1 / 50000) (45 / 10000) (by norm_num)
+      (by norm_num) (by norm_num) h6.1 h6.2 a
     exact ⟨hP.1, le_trans hP.2 (by norm_num)⟩
 
 theorem regimeShift_sarsa_t0_to_t6
@@ -833,101 +1032,10 @@ theorem regimeShift_sarsa_t0_to_t6
       |numerical32 ((st2.predictAllCosted feats).val.get a)| ≤ 3 / 10000) ∧
     (∀ feats : Vector Binary32 17, FeatsBounded feats → ∀ a : Fin 2,
       ((st6.predictAllCosted feats).val.get a).Finite ∧
-      |numerical32 ((st6.predictAllCosted feats).val.get a)| ≤ 5 / 1000) := by
-  intro st0 st1 st2 st3 st4 st5 st6
-  have h1 := sarsa_step0_inv inp0 hF0 hR0F hR0
-  have h2Raw := sarsa_step_from_zeroLatent st1 inp1 true hF1
-    (5 / 1000000) (8 / 100000) (2 / 100000) (11 / 1000000)
-    (-(1001 / 100)) (-(989 / 100)) (1 / 35000) (1 / 15000) (1 / 30000) (5 / 100000)
-    1 2 (-(1002 / 100)) (-(988 / 100)) (1 / 35000) (1 / 15000)
-    h1 hR1F hR1 (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by constructor <;> norm_num) (by constructor <;> norm_num)
-    (fun b hbF hLo hHi =>
-      let h := beta_interval_alpha_bounds b hbF (by linarith only [hLo]) (by linarith only [hHi])
-      ⟨h.2.1, h.2.2⟩)
-    (by norm_num) (by norm_num) (fun h => Bool.noConfusion h)
-  have h2 : SarsaInv true 0 0 0 0 (18 / 100000) (16 / 100000) (20 / 100000) (21 / 100000)
-      (-(1002 / 100)) (-(988 / 100)) (1 / 35000) (1 / 15000) (4 / 100000) (38 / 100000) st2 :=
-    sarsaInv_mono_true h2Raw (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num) (by norm_num)
-  have h3Raw := sarsa_step_from_zeroLatent st2 inp2 true hF2
-    (18 / 100000) (16 / 100000) (20 / 100000) (21 / 100000)
-    (-(1002 / 100)) (-(988 / 100)) (1 / 35000) (1 / 15000) (4 / 100000) (38 / 100000)
-    0 (1 / 1000) (-(1003 / 100)) (-(987 / 100)) (1 / 35000) (1 / 15000)
-    h2 hR2F hR2 (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by constructor <;> norm_num) (by constructor <;> norm_num)
-    (fun b hbF hLo hHi =>
-      let h := beta_interval_alpha_bounds b hbF (by linarith only [hLo]) (by linarith only [hHi])
-      ⟨h.2.1, h.2.2⟩)
-    (by norm_num) (by norm_num) (fun h => Bool.noConfusion h)
-  have h3 : SarsaInv true 0 0 0 0 (19 / 100000) (24 / 100000) (22 / 100000) (43 / 100000)
-      (-(1003 / 100)) (-(987 / 100)) (1 / 35000) (1 / 15000) (22 / 100000) (41 / 100000) st3 :=
-    sarsaInv_mono_true h3Raw (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num) (by norm_num)
-  have h4Raw := sarsa_step_from_zeroLatent st3 inp3 true hF3
-    (19 / 100000) (24 / 100000) (22 / 100000) (43 / 100000)
-    (-(1003 / 100)) (-(987 / 100)) (1 / 35000) (1 / 15000) (22 / 100000) (41 / 100000)
-    16 17 (-(1063 / 100)) (-(927 / 100)) (1 / 66000) (1 / 8000)
-    h3 hR3F hR3 (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by constructor <;> norm_num) (by constructor <;> norm_num)
-    (fun b hbF hLo hHi =>
-      let h := beta_wide_alpha_bounds b hbF (by linarith only [hLo]) (by linarith only [hHi])
-      ⟨h.2.1, h.2.2⟩)
-    (by norm_num) (by norm_num) (fun h => Bool.noConfusion h)
-  have h4 : SarsaInv true 0 0 0 0 (43 / 10000) (38 / 100000) (44 / 10000) (48 / 10000)
-      (-(1063 / 100)) (-(927 / 100)) (1 / 66000) (1 / 8000) (23 / 100000) (86 / 10000) st4 :=
-    sarsaInv_mono_true h4Raw (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num) (by norm_num)
-  have h5Raw := sarsa_step_from_zeroLatent st4 inp4 true hF4
-    (43 / 10000) (38 / 100000) (44 / 10000) (48 / 10000)
-    (-(1063 / 100)) (-(927 / 100)) (1 / 66000) (1 / 8000) (23 / 100000) (86 / 10000)
-    0 (1 / 100) (-(1064 / 100)) (-(926 / 100)) (1 / 66000) (1 / 8000)
-    h4 hR4F hR4 (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by constructor <;> norm_num) (by constructor <;> norm_num)
-    (fun b hbF hLo hHi =>
-      let h := beta_wide_alpha_bounds b hbF (by linarith only [hLo]) (by linarith only [hHi])
-      ⟨h.2.1, h.2.2⟩)
-    (by norm_num) (by norm_num) (fun h => Bool.noConfusion h)
-  have h5 : SarsaInv true 0 0 0 0 (44 / 10000) (52 / 100000) (45 / 10000) (93 / 10000)
-      (-(1064 / 100)) (-(926 / 100)) (1 / 66000) (1 / 8000) (44 / 10000) (87 / 10000) st5 :=
-    sarsaInv_mono_true h5Raw (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num) (by norm_num)
-  have h6 := sarsa_step_weights_only st5 inp5 (featsZeroLatent_bounded hF5) true
-    0 0 0 0 (44 / 10000) (52 / 100000) (45 / 10000) (93 / 10000)
-    (-(1064 / 100)) (-(926 / 100)) (1 / 66000) (1 / 8000) (44 / 10000) (87 / 10000)
-    0 (1 / 100) h5 hR5F hR5 (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-  refine ⟨?_, ?_, ?_⟩
-  · intro st hMem
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hMem
-    rcases hMem with rfl | rfl | rfl | rfl | rfl | rfl
-    · exact sarsaInv_zeroLatentWeights sarsa_initial_inv
-    · exact sarsaInv_zeroLatentWeights h1
-    · exact sarsaInv_zeroLatentWeights h2
-    · exact sarsaInv_zeroLatentWeights h3
-    · exact sarsaInv_zeroLatentWeights h4
-    · exact sarsaInv_zeroLatentWeights h5
-  · intro feats hFB a
-    have hP := sarsa_predictAll_bounds st2 feats hFB 0 (18 / 100000) (by norm_num) (by norm_num)
-      (by norm_num)
-      (fun b j => by have := (sarsaInv_zeroLatentWeights h2 b j).2; rw [this, abs_zero])
-      (fun b => (h2.biasSlot b).1) a
-    exact ⟨hP.1, le_trans hP.2 (by norm_num)⟩
-  · intro feats hFB a
-    have hP := sarsa_predictAll_bounds st6 feats hFB (1 / 50000) (45 / 10000) (by norm_num)
-      (by norm_num) (by norm_num)
-      (fun b j => le_trans (h6.1 b j) (by norm_num))
-      (fun b => le_trans (h6.2 b) (by norm_num)) a
-    exact ⟨hP.1, le_trans hP.2 (by norm_num)⟩
+      |numerical32 ((st6.predictAllCosted feats).val.get a)| ≤ 5 / 1000) :=
+  regimeShift_sarsa_core inp0 inp1 inp2 inp3 inp4 inp5 hF0 hF1 hF2 hF3 hF4 hF5
+    hR0F hR0 hR1F hR1 hR2F hR2 hR3F hR3 hR4F hR4 hR5F hR5
+    _ _ _ _ _ _ _ rfl rfl rfl rfl rfl rfl rfl
 
 theorem zeroBiasFeatures_featsZeroLatent : FeatsZeroLatent (zeroBiasFeatures probeCfg) :=
   ⟨fun j => by

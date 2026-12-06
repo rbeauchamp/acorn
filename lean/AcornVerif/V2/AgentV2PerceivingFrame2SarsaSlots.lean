@@ -86,16 +86,16 @@ theorem decay_unit_bounds (mode : TraceMode) (gamma lam pi mu : Binary32) :
       numerical32 (traceCoeff mode lam pi mu) ≤ 1 := by
     simpa only [one_mul] using mul_le_mul hG.2.2 hC.2.2 hC.2.1 zero_le_one
   have hF := b32_mul_finite_of_abs_le _ _ hG.1 hC.1
-    (by rw [abs_of_nonneg hP0]; linarith only [hP1])
+    (by rw [abs_of_nonneg hP0]; exact le_trans hP1 (by norm_num))
   have hR := binary32_mul_roundNearestEven _ _ hG.1 hC.1 hF
   refine ⟨hF, Rat.cast_le (K := ℝ).mp ?_, Rat.cast_le (K := ℝ).mp ?_⟩
   · rw [Rat.cast_zero, hR, ← roundNearestEven_zero Format.binary32]
     exact roundNearestEven_mono Format.binary32 (by
-      have h := q_le_to_r hP0; push_cast at h ⊢; exact h)
+      have h := q_le_to_r hP0; rw [Rat.cast_zero, Rat.cast_mul] at h; exact h)
   · rw [hR, ← binary32_one_numerical,
       ← roundNearestEven_exact32 .one binary32_one_finite, binary32_one_numerical]
     exact roundNearestEven_mono Format.binary32 (by
-      have h := q_le_to_r hP1; push_cast at h ⊢; exact h)
+      have h := q_le_to_r hP1; rw [Rat.cast_mul] at h; exact h)
 
 theorem b32IsZero_of_num_zero (x : Binary32) (hx : x.Finite) (h0 : numerical32 x = 0) :
     b32IsZero x = true := by
@@ -177,40 +177,45 @@ theorem buildControlFeatures_bounded (cfg : AgentConfig) (hDim : cfg.latentDim =
         ⟨cfg.latentDim, by unfold AgentConfig.controlDim; omega⟩ := Fin.ext hDim.symm
     rw [hIdx]; exact buildControlFeatures_bias_one cfg zLatent
 
+private theorem b32_err_le_1e6 {a : ℚ} (h : a ≤ 2) :
+    a / 16777216 + 1 / 2 ^ 150 ≤ 1 / 1000000 :=
+  le_trans (add_le_add (div_le_div_of_nonneg_right h (by norm_num)) le_rfl) (by norm_num)
+
 private theorem b32_mul_abs (x y : Binary32) (A B : ℚ) (hx : x.Finite) (hy : y.Finite)
     (hA : |numerical32 x| ≤ A) (hB : |numerical32 y| ≤ B) (hAB : A * B ≤ 2) :
     (x.mul y).Finite ∧ |numerical32 (x.mul y)| ≤ A * B + 1 / 1000000 := by
   have hANN := le_trans (abs_nonneg _) hA
   have hP : |numerical32 x * numerical32 y| ≤ A * B := by
     rw [abs_mul]; exact mul_le_mul hA hB (abs_nonneg _) hANN
-  have hM := b32_mul_bound x y hx hy (le_trans hP (by linarith only [hAB]))
-  have h1 := q_abs_le_of_sub hM.2 hP
   have h2 : |numerical32 x * numerical32 y| ≤ 2 := le_trans hP hAB
-  exact ⟨hM.1, by linarith only [h1, h2]⟩
+  have hM := b32_mul_bound x y hx hy (le_trans h2 (by norm_num))
+  exact ⟨hM.1, le_trans (q_abs_le_of_sub hM.2 hP) (add_le_add le_rfl (b32_err_le_1e6 h2))⟩
 
 private theorem b32_add_abs (x y : Binary32) (A B : ℚ) (hx : x.Finite) (hy : y.Finite)
     (hA : |numerical32 x| ≤ A) (hB : |numerical32 y| ≤ B) (hAB : A + B ≤ 2) :
     (x.add y).Finite ∧ |numerical32 (x.add y)| ≤ A + B + 1 / 1000000 := by
   have hS : |numerical32 x + numerical32 y| ≤ A + B :=
     le_trans (abs_add_le _ _) (add_le_add hA hB)
-  have hM := b32_add_bound x y hx hy (le_trans hS (by linarith only [hAB]))
-  have h1 := q_abs_le_of_sub hM.2 hS
   have h2 : |numerical32 x + numerical32 y| ≤ 2 := le_trans hS hAB
-  exact ⟨hM.1, by linarith only [h1, h2]⟩
+  have hM := b32_add_bound x y hx hy (le_trans h2 (by norm_num))
+  exact ⟨hM.1, le_trans (q_abs_le_of_sub hM.2 hS) (add_le_add le_rfl (b32_err_le_1e6 h2))⟩
 
 theorem b32_sub_abs (x y : Binary32) (A B : ℚ) (hx : x.Finite) (hy : y.Finite)
     (hA : |numerical32 x| ≤ A) (hB : |numerical32 y| ≤ B) (hAB : A + B ≤ 2) :
     (x.sub y).Finite ∧ |numerical32 (x.sub y)| ≤ A + B + 1 / 1000000 := by
-  have hS : |numerical32 x - numerical32 y| ≤ A + B := by
-    have h1 := abs_sub (numerical32 x) (numerical32 y); linarith only [h1, hA, hB]
-  have hM := b32_sub_bound x y hx hy (le_trans hS (by linarith only [hAB]))
-  have h1 := q_abs_le_of_sub hM.2 hS
+  have hS : |numerical32 x - numerical32 y| ≤ A + B :=
+    le_trans (abs_sub _ _) (add_le_add hA hB)
   have h2 : |numerical32 x - numerical32 y| ≤ 2 := le_trans hS hAB
-  exact ⟨hM.1, by linarith only [h1, h2]⟩
+  have hM := b32_sub_bound x y hx hy (le_trans h2 (by norm_num))
+  exact ⟨hM.1, le_trans (q_abs_le_of_sub hM.2 hS) (add_le_add le_rfl (b32_err_le_1e6 h2))⟩
 
 private theorem b64_zero_finite : (Binary64.ofUInt64 0).Finite := by decide
 
 private theorem b64_zero_num : numerical64 (Binary64.ofUInt64 0) = 0 := by decide
+
+private theorem foldl_step_eq (S B Sum L : ℚ) :
+    (S + B + 1 / 100000000000) + Sum + L / 100000000000 =
+      S + (B + Sum) + (L + 1) / 100000000000 := by ring
 
 private theorem foldl_add64_bound {α : Type} (xs : List α) (f : α → Binary64) (B : α → ℚ)
     (hNN : ∀ x ∈ xs, 0 ≤ B x)
@@ -233,17 +238,23 @@ private theorem foldl_add64_bound {α : Type} (xs : List α) (f : α → Binary6
         rcases List.mem_map.mp hy with ⟨x, hx, rfl⟩
         exact hNN x (List.mem_cons_of_mem hd hx)
     have hLenNN : (0 : ℚ) ≤ tl.length := Nat.cast_nonneg _
+    have hTot' : (S + B hd + 1 / 100000000000) + (tl.map B).sum +
+        (tl.length : ℚ) / 100000000000 ≤ 50 := by rwa [foldl_step_eq]
     have hAbs : |numerical64 init + numerical64 (f hd)| ≤ S + B hd :=
       le_trans (abs_add_le _ _) (add_le_add hIS hHd.2)
-    have hAdd := binary64_add_finite_error init (f hd) hIF hHd.1
-      (by linarith only [hAbs, hTot, hTlSumNN, hLenNN])
-    have hStepB : |numerical64 (init.add (f hd))| ≤ S + B hd + 1 / 100000000000 := by
-      have h1 := q_abs_le_of_sub hAdd.2 hAbs; linarith only [h1]
+    have hSBLe : S + B hd ≤ 65536 :=
+      le_trans (le_add_of_nonneg_right (by norm_num))
+        (le_trans (le_add_of_nonneg_right hTlSumNN)
+          (le_trans (le_add_of_nonneg_right (div_nonneg hLenNN (by norm_num)))
+            (le_trans hTot' (by norm_num))))
+    have hAdd := binary64_add_finite_error init (f hd) hIF hHd.1 (le_trans hAbs hSBLe)
+    have hStepB : |numerical64 (init.add (f hd))| ≤ S + B hd + 1 / 100000000000 :=
+      le_trans (q_abs_le_of_sub hAdd.2 hAbs) (add_le_add le_rfl (by norm_num))
     have hRec := ih (fun x hx => hNN x (List.mem_cons_of_mem hd hx))
       (fun x hx => hF x (List.mem_cons_of_mem hd hx))
-      (init.add (f hd)) (S + B hd + 1 / 100000000000) hAdd.1 hStepB
-      (by linarith only [hTot])
-    exact ⟨hRec.1, by linarith only [hRec.2]⟩
+      (init.add (f hd)) (S + B hd + 1 / 100000000000) hAdd.1 hStepB hTot'
+    rw [foldl_step_eq] at hRec
+    exact hRec
 
 private theorem foldl_add64_nonneg {α : Type} (xs : List α) (f : α → Binary64) (B : α → ℚ)
     (hNN : ∀ x ∈ xs, 0 ≤ B x)
@@ -263,29 +274,36 @@ private theorem foldl_add64_nonneg {α : Type} (xs : List α) (f : α → Binary
         rcases List.mem_map.mp hy with ⟨x, hx, rfl⟩
         exact hNN x (List.mem_cons_of_mem hd hx)
     have hLenNN : (0 : ℚ) ≤ tl.length := Nat.cast_nonneg _
+    have hTot' : (S + B hd + 1 / 100000000000) + (tl.map B).sum +
+        (tl.length : ℚ) / 100000000000 ≤ 50 := by rwa [foldl_step_eq]
     have hAbs : |numerical64 init + numerical64 (f hd)| ≤ S + B hd := by
-      rw [abs_of_nonneg (add_nonneg hI0 hHd.2.1)]; linarith only [hIS, hHd.2.2]
-    have hAdd := binary64_add_finite_error init (f hd) hIF hHd.1
-      (by linarith only [hAbs, hTot, hTlSumNN, hLenNN])
+      rw [abs_of_nonneg (add_nonneg hI0 hHd.2.1)]; exact add_le_add hIS hHd.2.2
+    have hSBLe : S + B hd ≤ 65536 :=
+      le_trans (le_add_of_nonneg_right (by norm_num))
+        (le_trans (le_add_of_nonneg_right hTlSumNN)
+          (le_trans (le_add_of_nonneg_right (div_nonneg hLenNN (by norm_num)))
+            (le_trans hTot' (by norm_num))))
+    have hAdd := binary64_add_finite_error init (f hd) hIF hHd.1 (le_trans hAbs hSBLe)
     have hNext0 : 0 ≤ numerical64 (init.add (f hd)) := by
       have hR := binary64_add_roundNearestEven init (f hd) hIF hHd.1 hAdd.1
       exact Rat.cast_le (K := ℝ).mp (by
         rw [Rat.cast_zero, hR, ← roundNearestEven_zero Format.binary64]
         exact roundNearestEven_mono Format.binary64 (by
-          have h := q_le_to_r (add_nonneg hI0 hHd.2.1); push_cast at h ⊢; exact h))
-    have hNextS : numerical64 (init.add (f hd)) ≤ S + B hd + 1 / 100000000000 := by
-      have h1 := (abs_le.mp (q_abs_le_of_sub hAdd.2 hAbs)).2; linarith only [h1]
+          have h := q_le_to_r (add_nonneg hI0 hHd.2.1)
+          rw [Rat.cast_zero, Rat.cast_add] at h; exact h))
+    have hNextS : numerical64 (init.add (f hd)) ≤ S + B hd + 1 / 100000000000 :=
+      le_trans (abs_le.mp (q_abs_le_of_sub hAdd.2 hAbs)).2 (add_le_add le_rfl (by norm_num))
     exact ih (fun x hx => hNN x (List.mem_cons_of_mem hd hx))
       (fun x hx => hF x (List.mem_cons_of_mem hd hx))
-      (init.add (f hd)) (S + B hd + 1 / 100000000000) hAdd.1 hNext0 hNextS
-      (by linarith only [hTot])
+      (init.add (f hd)) (S + B hd + 1 / 100000000000) hAdd.1 hNext0 hNextS hTot'
 
 private theorem finRange17_split_sum (Mlat Mbias : ℚ) :
     ((List.finRange 17).map (fun i : Fin 17 => if i.val < 16 then Mlat else Mbias)).sum =
       16 * Mlat + Mbias := by
   simp only [List.finRange, List.ofFn_succ, List.ofFn_zero, List.map_cons, List.map_nil,
-    List.sum_cons, List.sum_nil]
-  norm_num; ring
+    List.sum_cons, List.sum_nil, Fin.val_zero, Fin.val_succ, Nat.reduceAdd, Nat.reduceLT,
+    ↓reduceIte, add_zero]
+  ring
 
 theorem dotReduce32_split17_bound (term : Fin 17 → Binary64) (Mlat Mbias : ℚ)
     (hLatNN : 0 ≤ Mlat) (hBiasNN : 0 ≤ Mbias)
@@ -313,11 +331,13 @@ theorem dotReduce32_split17_bound (term : Fin 17 → Binary64) (Mlat Mbias : ℚ
     finRange17_split_sum Mlat Mbias
   have h64 := foldl_add64_bound (List.finRange 17) term B hBNN hBF
     (Binary64.ofUInt64 0) 0 b64_zero_finite (by rw [b64_zero_num, abs_zero])
-    (by rw [hSum, List.length_finRange]; norm_num; linarith only [hTot])
-  rw [hSum, List.length_finRange] at h64
+    (by rw [hSum, List.length_finRange, zero_add]
+        exact le_trans (add_le_add hTot le_rfl) (by norm_num))
+  rw [hSum, List.length_finRange, zero_add] at h64
   have hN := narrow_error_of_abs_le_64 _ h64.1
-    (by norm_num at h64 ⊢; linarith only [h64.2, hTot])
-  exact ⟨hN.1, by norm_num at h64; linarith only [q_abs_le_of_sub hN.2 h64.2]⟩
+    (le_trans h64.2 (le_trans (add_le_add hTot le_rfl) (by norm_num)))
+  exact ⟨hN.1, le_trans (q_abs_le_of_sub hN.2 h64.2)
+    (by rw [add_assoc]; exact add_le_add le_rfl (by norm_num))⟩
 
 theorem dotReduce32_split17_nonneg (term : Fin 17 → Binary64) (Mlat Mbias : ℚ)
     (hLatNN : 0 ≤ Mlat) (hBiasNN : 0 ≤ Mbias)
@@ -348,12 +368,13 @@ theorem dotReduce32_split17_nonneg (term : Fin 17 → Binary64) (Mlat Mbias : �
         have h16 : i = ⟨16, by decide⟩ := Fin.ext (show i.val = 16 by omega)
         rw [h16]; exact hBias)
     (Binary64.ofUInt64 0) 0 b64_zero_finite (by rw [b64_zero_num]) (by rw [b64_zero_num])
-    (by rw [hSum, List.length_finRange]; norm_num; linarith only [hTot])
+    (by rw [hSum, List.length_finRange, zero_add]
+        exact le_trans (add_le_add hTot le_rfl) (by norm_num))
   have hR := narrow_roundNearestEven _ h64.1 hBnd.1
   exact Rat.cast_le (K := ℝ).mp (by
     rw [Rat.cast_zero, hR, ← roundNearestEven_zero Format.binary32]
     exact roundNearestEven_mono Format.binary32 (by
-      have h := q_le_to_r h64.2; push_cast at h ⊢; exact h))
+      have h := q_le_to_r h64.2; rw [Rat.cast_zero] at h; exact h))
 
 private theorem b32_saturate_bounds (x lo hi : Binary32)
     (hLoF : lo.Finite) (hHiF : hi.Finite) (hOrd : lo.key ≤ hi.key) :
@@ -510,6 +531,78 @@ theorem maskedExpectedValue_bound {maxActions : Word.Count}
   have hMaxI := abs_le.mp hMax.2.1
   exact ⟨hSat.1, abs_le.mpr ⟨le_trans hMinI.1 hSat.2.1, le_trans hSat.2.2 hMaxI.2⟩⟩
 
+private theorem projTrace_id (x : Binary32) (hx : x.Finite) (hLe : |numerical32 x| ≤ 1024) :
+    (Bounded32.projectSymmetric defaultControlConfig.traceBound x).value = x :=
+  projSym_id defaultControlConfig.traceBound x hx (by rw [trace1024_upper]; exact hLe)
+
+private theorem q_le_of_le_add_nonneg {x a b : ℚ} (h : x ≤ a) (hb : 0 ≤ b) : x ≤ a + b :=
+  le_trans h (le_add_of_nonneg_right hb)
+
+private theorem q_add_le_const {a b c d m : ℚ} (ha : a ≤ c) (hb : b ≤ d) (hcd : c + d ≤ m) :
+    a + b ≤ m :=
+  le_trans (add_le_add ha hb) hcd
+
+private theorem q_add_eps_r {a b e1 e2 e : ℚ} (he : e1 + e2 ≤ e) :
+    a + (b + e1) + e2 ≤ a + b + e := by
+  rw [add_assoc a (b + e1), add_assoc b e1, add_assoc a b]
+  exact add_le_add le_rfl (add_le_add le_rfl he)
+
+private theorem q_add_eps2 {a b c e1 e2 e3 e : ℚ} (h : a + b = c) (he : e1 + e2 + e3 ≤ e) :
+    (a + e1) + (b + e2) + e3 ≤ c + e := by
+  rw [← h]
+  have hEq : a + e1 + (b + e2) + e3 = a + b + (e1 + e2 + e3) := by ring
+  rw [hEq]; exact add_le_add le_rfl he
+
+private theorem q_add_eps_h {h a b c e1 e2 e3 e : ℚ} (heq : a + b = c) (he : e1 + e2 + e3 ≤ e) :
+    (h + a + e1) + (b + e2) + e3 ≤ h + c + e := by
+  rw [← heq]
+  have hEq : h + a + e1 + (b + e2) + e3 = h + (a + b) + (e1 + e2 + e3) := by ring
+  rw [hEq]; exact add_le_add le_rfl he
+
+private theorem q_mul_eps {a e1 c e2 e : ℚ} (he : e1 * c + e2 ≤ e) :
+    (a + e1) * c + e2 ≤ c * a + e := by
+  rw [add_mul, mul_comm a c, add_assoc]; exact add_le_add le_rfl he
+
+private theorem q_75_to_76 {x : ℚ} (hx : 1 / 1000 ≤ x) :
+    75 * x + (75 * x / 16777216 + 1 / 1000000) ≤ 76 * x := by
+  have hEq : 75 * x + (75 * x / 16777216 + 1 / 1000000) =
+      76 * x - ((16777141 / 16777216) * x - 1 / 1000000) := by ring
+  rw [hEq]
+  exact sub_le_self _ (sub_nonneg.mpr (le_trans (by norm_num)
+    (mul_le_mul_of_nonneg_left hx (by norm_num))))
+
+private theorem q_76_to_79 {x : ℚ} (hx : 0 ≤ x) :
+    76 * x + (76 * x / 16777216 + 1 / 1000000) ≤ 79 * x + 1 / 200000 := by
+  have hEq : 76 * x + (76 * x / 16777216 + 1 / 1000000) =
+      (76 + 76 / 16777216) * x + 1 / 1000000 := by ring
+  rw [hEq]
+  exact add_le_add (mul_le_mul_of_nonneg_right (by norm_num) hx) (by norm_num)
+
+private theorem q_zdSub_bound {x : ℚ} (hx : x ≤ 1 / 5000) :
+    (x + 1 / 1000000) * (1013 / 1000) + 1 / 1000000 ≤ (101 / 100) * x + 4 / 1000000 := by
+  have hEq : (x + 1 / 1000000) * (1013 / 1000) + 1 / 1000000 =
+      (101 / 100) * x + ((3 / 1000) * x + 2013 / 1000000000) := by ring
+  rw [hEq]
+  exact add_le_add le_rfl (le_trans (add_le_add (mul_le_mul_of_nonneg_left hx (by norm_num)) le_rfl)
+    (by norm_num))
+
+private theorem q_z_sub_zd (z a p : ℚ) :
+    z + 101 / 100 * a * p + a * p = z + 201 / 100 * a * p := by
+  ring
+
+private theorem b32_mul_abs_one (x y : Binary32) (A : ℚ) (hx : x.Finite) (hy : y.Finite)
+    (hA : |numerical32 x| ≤ A) (hB : |numerical32 y| ≤ 1) (hALe : A ≤ 2) :
+    (x.mul y).Finite ∧ |numerical32 (x.mul y)| ≤ A + 1 / 1000000 := by
+  have hM := b32_mul_abs x y A 1 hx hy hA hB (by rw [mul_one]; exact hALe)
+  rw [mul_one] at hM
+  exact hM
+
+private theorem projTrace_abs_le (x : Binary32) (hx : x.Finite) {B B' : ℚ}
+    (hB : |numerical32 x| ≤ B) (hBB' : B ≤ B') (h1024 : B' ≤ 1024) :
+    |numerical32 (Bounded32.projectSymmetric defaultControlConfig.traceBound x).value| ≤ B' := by
+  rw [projTrace_id x hx (le_trans (le_trans hB hBB') h1024)]
+  exact le_trans hB hBB'
+
 theorem firstLoopSlot_weight_only_bound (delta vDelta decay : Binary32) (W Z D V : ℚ)
     (hDF : delta.Finite) (hDB : |numerical32 delta| ≤ D) (hDLe : D ≤ 40)
     (hVF : vDelta.Finite) (hVB : |numerical32 vDelta| ≤ V) (hVLe : V ≤ 1)
@@ -519,25 +612,36 @@ theorem firstLoopSlot_weight_only_bound (delta vDelta decay : Binary32) (W Z D V
     (hZLe : Z ≤ 1 / 100) :
     |numerical32 (firstLoopSlot defaultControlConfig delta vDelta decay .one sl).weight.value| ≤
       W + (D + V) * Z + 1 / 50000 := by
-  have hDNN := le_trans (abs_nonneg _) hDB
   have hVNN := le_trans (abs_nonneg _) hVB
   have hZNN := le_trans (abs_nonneg _) hZ
+  have hDZLe : D * Z ≤ 2 / 5 :=
+    le_trans (mul_le_mul hDLe hZLe hZNN (by norm_num)) (by norm_num)
+  have hZVLe : Z * V ≤ 1 / 100 :=
+    le_trans (mul_le_mul hZLe hVLe hVNN (by norm_num)) (by norm_num)
+  have hDVZ : (D + V) * Z = D * Z + Z * V := by rw [add_mul, mul_comm V Z]
+  have hDVZLe : (D + V) * Z ≤ 41 / 100 := by
+    rw [hDVZ]; exact q_add_le_const hDZLe hZVLe (by norm_num)
   unfold firstLoopSlot
   have hMag : (Binary32.one).magnitudeEq 0 = false := by decide
   have hUnit : b32NumericallyEqual .one .one = true := by decide
   simp only [hMag, hUnit, Bool.false_eq_true, ↓reduceIte]
   have hDZ := b32_mul_abs delta sl.z.value D Z hDF sl.z.legal.1 hDB hZ
-    (by nlinarith only [hDNN, hDLe, hZNN, hZLe])
+    (le_trans hDZLe (by norm_num))
   have hZV := b32_mul_abs sl.zDelta.value vDelta Z V sl.zDelta.legal.1 hVF hZD hVB
-    (by nlinarith only [hVNN, hVLe, hZNN, hZLe])
+    (le_trans hZVLe (by norm_num))
   have hDw := b32_sub_abs _ _ (D * Z + 1 / 1000000) (Z * V + 1 / 1000000) hDZ.1 hZV.1 hDZ.2 hZV.2
-    (by nlinarith only [hDNN, hDLe, hVNN, hVLe, hZNN, hZLe])
+    (q_add_le_const (add_le_add hDZLe le_rfl) (add_le_add hZVLe le_rfl) (by norm_num))
+  have hDwB : |numerical32 ((delta.mul sl.z.value).sub (sl.zDelta.value.mul vDelta))| ≤
+      (D + V) * Z + 3 / 1000000 :=
+    le_trans hDw.2 (q_add_eps2 hDVZ.symm (by norm_num))
   have hRawW := b32_add_abs sl.weight.value _ W ((D + V) * Z + 3 / 1000000) sl.weight.legal.1
-    hDw.1 hW (by linarith only [hDw.2])
-    (by nlinarith only [hWLe, hDNN, hDLe, hVNN, hVLe, hZNN, hZLe])
+    hDw.1 hW hDwB (q_add_le_const hWLe (add_le_add hDVZLe le_rfl) (by norm_num))
+  have hRawWB : |numerical32 (sl.weight.value.add _)| ≤ W + (D + V) * Z + 1 / 50000 :=
+    le_trans hRawW.2 (q_add_eps_r (by norm_num))
   rw [projSym_id defaultControlConfig.weightBound _ hRawW.1 (by
-    rw [weight100_upper]; nlinarith only [hRawW.2, hWLe, hDNN, hDLe, hVNN, hVLe, hZNN, hZLe])]
-  linarith only [hRawW.2]
+    rw [weight100_upper]
+    exact le_trans hRawWB (q_add_le_const (add_le_add hWLe hDVZLe) le_rfl (by norm_num)))]
+  exact hRawWB
 
 theorem firstLoopSlot_bounded (delta vDelta decay : Binary32)
     (W Z H P βLo βHi ALo AHi D V βLo' βHi' ALo' AHi' : ℚ)
@@ -567,23 +671,50 @@ theorem firstLoopSlot_bounded (delta vDelta decay : Binary32)
   have hVNN := le_trans (abs_nonneg _) hVB
   have hZNN := le_trans (abs_nonneg _) hZ
   have hWNN := le_trans (abs_nonneg _) hW
-  have hHNN := le_trans (abs_nonneg _) hH
   have hPNN := le_trans (abs_nonneg _) hP
+  have hDZLe : D * Z ≤ 2 / 5 :=
+    le_trans (mul_le_mul hDLe hZLe hZNN (by norm_num)) (by norm_num)
+  have hZVLe : Z * V ≤ 1 / 100 :=
+    le_trans (mul_le_mul hZLe hVLe hVNN (by norm_num)) (by norm_num)
+  have hDVZ : (D + V) * Z = D * Z + Z * V := by rw [add_mul, mul_comm V Z]
+  have hDVZNN : 0 ≤ (D + V) * Z := mul_nonneg (add_nonneg hDNN hVNN) hZNN
+  have hDVZLe : (D + V) * Z ≤ 41 / 100 := by
+    rw [hDVZ]; exact q_add_le_const hDZLe hZVLe (by norm_num)
+  have hDV1NN : 0 ≤ D + V + 1 / 1000 := add_nonneg (add_nonneg hDNN hVNN) (by norm_num)
+  have hDV1Le : D + V + 1 / 1000 ≤ 42 :=
+    q_add_le_const (add_le_add hDLe hVLe) le_rfl (by norm_num)
+  have hDVPNN : 0 ≤ (D + V + 1 / 1000) * P := mul_nonneg hDV1NN hPNN
+  have hDVPLe : (D + V + 1 / 1000) * P ≤ 42 / 20 :=
+    le_trans (mul_le_mul hDV1Le hPLe hPNN (by norm_num)) (by norm_num)
+  have h150 : (1 : ℚ) / 2 ^ 150 ≤ 1 / 1000000 := by norm_num
+  have hShiftPos : 0 ≤ 80 * (D + V + 1 / 1000) * P + 1 / 10000 := by
+    rw [mul_assoc]; exact add_nonneg (mul_nonneg (by norm_num) hDVPNN) (by norm_num)
+  have hBLWide : -(87 / 8 : ℚ) ≤ numerical32 sl.beta.value :=
+    le_trans (le_trans hBetaInWide.1 hBetaShift.1) (le_trans (sub_le_self _ hShiftPos) hBLo)
+  have hBHWide : numerical32 sl.beta.value ≤ -(73 / 8 : ℚ) :=
+    le_trans hBHi
+      (le_trans (le_add_of_nonneg_right hShiftPos) (le_trans hBetaShift.2 hBetaInWide.2))
   unfold firstLoopSlot
   have hMag : (Binary32.one).magnitudeEq 0 = false := by decide
   have hUnit : b32NumericallyEqual .one .one = true := by decide
   simp only [hMag, hUnit, Bool.false_eq_true, ↓reduceIte]
   have hDZ := b32_mul_abs delta sl.z.value D Z hDF sl.z.legal.1 hDB hZ
-    (by nlinarith only [hDNN, hDLe, hZNN, hZLe])
+    (le_trans hDZLe (by norm_num))
   have hZV := b32_mul_abs sl.zDelta.value vDelta Z V sl.zDelta.legal.1 hVF hZD hVB
-    (by nlinarith only [hVNN, hVLe, hZNN, hZLe])
+    (le_trans hZVLe (by norm_num))
   have hDw := b32_sub_abs _ _ (D * Z + 1 / 1000000) (Z * V + 1 / 1000000) hDZ.1 hZV.1 hDZ.2 hZV.2
-    (by nlinarith only [hDNN, hDLe, hVNN, hVLe, hZNN, hZLe])
+    (q_add_le_const (add_le_add hDZLe le_rfl) (add_le_add hZVLe le_rfl) (by norm_num))
+  have hDwB : |numerical32 ((delta.mul sl.z.value).sub (sl.zDelta.value.mul vDelta))| ≤
+      (D + V) * Z + 3 / 1000000 :=
+    le_trans hDw.2 (q_add_eps2 hDVZ.symm (by norm_num))
   have hRawW := b32_add_abs sl.weight.value _ W ((D + V) * Z + 3 / 1000000) sl.weight.legal.1
-    hDw.1 hW (by linarith only [hDw.2])
-    (by nlinarith only [hWLe, hDNN, hDLe, hVNN, hVLe, hZNN, hZLe])
-  have hNW := projSym_id defaultControlConfig.weightBound _ hRawW.1 (by
-    rw [weight100_upper]; nlinarith only [hRawW.2, hWLe, hDNN, hDLe, hVNN, hVLe, hZNN, hZLe])
+    hDw.1 hW hDwB (q_add_le_const hWLe (add_le_add hDVZLe le_rfl) (by norm_num))
+  have hRawWB : |numerical32 (sl.weight.value.add _)| ≤ W + (D + V) * Z + 5 / 1000000 :=
+    le_trans hRawW.2 (q_add_eps_r (by norm_num))
+  have hWOutLe : W + (D + V) * Z + 5 / 1000000 ≤ 100 :=
+    q_add_le_const (add_le_add hWLe hDVZLe) le_rfl (by norm_num)
+  have hNW := projSym_id defaultControlConfig.weightBound _ hRawW.1
+    (by rw [weight100_upper]; exact le_trans hRawWB hWOutLe)
   have hNotClip : (!(b32NumericallyEqual
       (Bounded32.projectSymmetric defaultControlConfig.weightBound
         (sl.weight.value.add ((delta.mul sl.z.value).sub (sl.zDelta.value.mul vDelta)))).value
@@ -593,35 +724,33 @@ theorem firstLoopSlot_bounded (delta vDelta decay : Binary32)
   simp only [hNotClip, Bool.false_eq_true, ↓reduceIte]
   have hAlphaF : sl.alpha.Finite := by
     rw [sl.alphaEq]
-    have hBL : -(87 / 8 : ℚ) ≤ numerical32 sl.beta.value := by
-      nlinarith only [hBLo, hBetaShift.1, hBetaInWide.1, hDNN, hVNN, hPNN]
-    have hBH : numerical32 sl.beta.value ≤ -(73 / 8 : ℚ) := by
-      nlinarith only [hBHi, hBetaShift.2, hBetaInWide.2, hDNN, hVNN, hPNN]
-    exact (beta_wide_alpha_bounds sl.beta.value sl.beta.legal.1 hBL hBH).1
+    exact (beta_wide_alpha_bounds sl.beta.value sl.beta.legal.1 hBLWide hBHWide).1
+  have hAlPos : 0 < numerical32 sl.alpha := lt_of_lt_of_le (by norm_num) (le_trans hALoPos hALo)
   have hPosAl : Binary32.zero.less sl.alpha = true := by
     rw [numerical32_less .zero sl.alpha binary32_zero_finite hAlphaF, binary32_zero_numerical,
       decide_eq_true_iff]
-    linarith only [hALo, hALoPos]
+    exact hAlPos
   have hSrB : (defaultControlConfig.metaStep.value.div sl.alpha).Finite ∧
       |numerical32 (defaultControlConfig.metaStep.value.div sl.alpha)| ≤ 75 := by
     have hM := defaultMetaStep_bounds
-    have hAlPos : 0 < numerical32 sl.alpha := by linarith only [hALo, hALoPos]
     have hQ : |numerical32 defaultControlConfig.metaStep.value / numerical32 sl.alpha| ≤ 73 := by
       rw [abs_div, abs_of_pos hM.2.1, abs_of_pos hAlPos, div_le_iff₀ hAlPos]
-      nlinarith only [hM.2.2, hALo, hALoPos]
+      have h73 : (11 / 10000 : ℚ) ≤ 73 * (1 / 66000) := by norm_num
+      exact le_trans hM.2.2 (le_trans h73 (mul_le_mul_of_nonneg_left (le_trans hALoPos hALo)
+        (by norm_num)))
     have hD := b32_div_finite_error_128 _ _ hM.1 hAlphaF (ne_of_gt hAlPos)
       (le_trans hQ (by norm_num))
-    exact ⟨hD.1, by linarith only [q_abs_le_of_sub hD.2 hQ]⟩
-  have hMetaDiff : |numerical32 delta - numerical32 vDelta| ≤ D + V := by
-    have h1 := abs_sub (numerical32 delta) (numerical32 vDelta); linarith only [h1, hDB, hVB]
+    exact ⟨hD.1, le_trans (q_abs_le_of_sub hD.2 hQ) (by norm_num)⟩
+  have hMetaDiff : |numerical32 delta - numerical32 vDelta| ≤ D + V :=
+    le_trans (abs_sub _ _) (add_le_add hDB hVB)
   have hMeta := b32_sub_bound delta vDelta hDF hVF
-    (le_trans hMetaDiff (by linarith only [hDLe, hVLe]))
+    (le_trans hMetaDiff (q_add_le_const hDLe hVLe (by norm_num)))
   have hMetaB : |numerical32 (delta.sub vDelta)| ≤ D + V + 1 / 1000 := by
     have h1 := q_abs_le_of_sub hMeta.2 hMetaDiff
-    have h2 : |numerical32 delta - numerical32 vDelta| ≤ 41 := by
-      linarith only [hMetaDiff, hDLe, hVLe]
-    have h150 : (1 : ℚ) / 2 ^ 150 ≤ 1 / 1000000 := by norm_num
-    linarith only [h1, h2, h150]
+    have h2 : |numerical32 delta - numerical32 vDelta| / 16777216 ≤ 41 / 16777216 :=
+      div_le_div_of_nonneg_right
+        (le_trans hMetaDiff (q_add_le_const hDLe hVLe (by norm_num))) (by norm_num)
+    exact le_trans h1 (add_le_add le_rfl (q_add_le_const h2 h150 (by norm_num)))
   let sr := if Binary32.zero.less sl.alpha then defaultControlConfig.metaStep.value.div sl.alpha
     else .zero
   have hSrEq : sr = defaultControlConfig.metaStep.value.div sl.alpha := by
@@ -630,61 +759,77 @@ theorem firstLoopSlot_bounded (delta vDelta decay : Binary32)
     rw [hSrEq, abs_mul]; exact mul_le_mul hSrB.2 hMetaB (abs_nonneg _) (by norm_num)
   have hSrMulF : (sr.mul (delta.sub vDelta)).Finite :=
     b32_mul_finite_of_abs_le_4096 _ _ (hSrEq ▸ hSrB.1) hMeta.1
-      (le_trans hSrMulP (by nlinarith only [hDLe, hVLe]))
+      (le_trans hSrMulP (le_trans (mul_le_mul_of_nonneg_left hDV1Le (by norm_num)) (by norm_num)))
   have hSrMulB : |numerical32 (sr.mul (delta.sub vDelta))| ≤ 76 * (D + V + 1 / 1000) := by
     have hE := binary32_mul_relative _ _ (hSrEq ▸ hSrB.1) hMeta.1 hSrMulF
     have h1 := q_abs_le_of_sub hE hSrMulP
-    have h150 : (1 : ℚ) / 2 ^ 150 ≤ 1 / 1000000 := by norm_num
     have hDiv : |numerical32 sr * numerical32 (delta.sub vDelta)| / 16777216 ≤
         75 * (D + V + 1 / 1000) / 16777216 :=
       div_le_div_of_nonneg_right hSrMulP (by norm_num)
-    linarith only [h1, hDiv, hDNN, hVNN, h150]
+    exact le_trans h1 (le_trans (add_le_add le_rfl (add_le_add hDiv h150))
+      (q_75_to_76 (le_add_of_nonneg_left (add_nonneg hDNN hVNN))))
   have hBetaStepP : |numerical32 (sr.mul (delta.sub vDelta)) * numerical32 sl.p.value| ≤
       76 * (D + V + 1 / 1000) * P := by
-    rw [abs_mul]; exact mul_le_mul hSrMulB hP (abs_nonneg _) (by nlinarith only [hDNN, hVNN])
+    rw [abs_mul]; exact mul_le_mul hSrMulB hP (abs_nonneg _) (mul_nonneg (by norm_num) hDV1NN)
   have hBetaStepM := b32_mul_finite_of_abs_le_4096 _ sl.p.value hSrMulF sl.p.legal.1
-    (le_trans hBetaStepP (by nlinarith only [hDLe, hVLe, hPLe, hDNN, hVNN, hPNN]))
+    (le_trans hBetaStepP (by
+      rw [mul_assoc]
+      exact le_trans (mul_le_mul_of_nonneg_left hDVPLe (by norm_num)) (by norm_num)))
   let betaTerm := (sr.mul (delta.sub vDelta)).mul sl.p.value
   have hBetaStepB : |numerical32 betaTerm| ≤ 79 * (D + V + 1 / 1000) * P + 1 / 200000 := by
     have hE := binary32_mul_relative _ sl.p.value hSrMulF sl.p.legal.1 hBetaStepM
     have h1 := q_abs_le_of_sub hE hBetaStepP
-    have hPos : 0 ≤ (D + V + 1 / 1000) * P := mul_nonneg (by linarith only [hDNN, hVNN]) hPNN
-    have h150 : (1 : ℚ) / 2 ^ 150 ≤ 1 / 1000000 := by norm_num
-    have hTerm : |numerical32 (sr.mul (delta.sub vDelta)) * numerical32 sl.p.value| / 16777216 ≤
-        3 * (D + V + 1 / 1000) * P + 1 / 400000 := by
-      have h2 : |numerical32 (sr.mul (delta.sub vDelta)) * numerical32 sl.p.value| / 16777216 ≤
-          76 * (D + V + 1 / 1000) * P / 16777216 :=
-        div_le_div_of_nonneg_right hBetaStepP (by norm_num)
-      linarith only [h2, hPos]
-    linarith only [h1, hTerm, h150]
+    have h2 : |numerical32 (sr.mul (delta.sub vDelta)) * numerical32 sl.p.value| / 16777216 ≤
+        76 * (D + V + 1 / 1000) * P / 16777216 :=
+      div_le_div_of_nonneg_right hBetaStepP (by norm_num)
+    rw [mul_assoc (76 : ℚ)] at h1 h2; rw [mul_assoc (79 : ℚ)]
+    exact le_trans h1 (le_trans (add_le_add le_rfl (add_le_add h2 h150)) (q_76_to_79 hDVPNN))
+  have hShiftLe20 : 80 * (D + V + 1 / 1000) * P + 1 / 10000 ≤ 20 := by
+    have hLoLeHi : βLo ≤ βHi' :=
+      le_trans hBLo (le_trans hBHi (le_trans (le_add_of_nonneg_right hShiftPos) hBetaShift.2))
+    have hSLe : 80 * (D + V + 1 / 1000) * P + 1 / 10000 ≤ βLo - βLo' :=
+      le_sub_iff_add_le'.mpr (le_sub_iff_add_le.mp hBetaShift.1)
+    exact le_trans hSLe (le_trans (sub_le_sub (le_trans hLoLeHi hBetaInWide.2) hBetaInWide.1)
+      (by norm_num))
   have hSteppedAdd : |numerical32 sl.beta.value + numerical32 betaTerm| ≤ 64 := by
-    have h1 := abs_add_le (numerical32 sl.beta.value) (numerical32 betaTerm)
-    have hSLB : |numerical32 sl.beta.value| ≤ 12 := by
-      have hBL : -(87 / 8 : ℚ) ≤ numerical32 sl.beta.value := by
-        nlinarith only [hBLo, hBetaShift.1, hBetaInWide.1, hDNN, hVNN, hPNN]
-      have hBH : numerical32 sl.beta.value ≤ -(73 / 8 : ℚ) := by
-        nlinarith only [hBHi, hBetaShift.2, hBetaInWide.2, hDNN, hVNN, hPNN]
-      exact abs_le.mpr ⟨by linarith only [hBL], by linarith only [hBH]⟩
-    have hBT : |numerical32 betaTerm| ≤ 20 := by
-      have hPos : 0 ≤ (D + V + 1 / 1000) * P := mul_nonneg (by linarith only [hDNN, hVNN]) hPNN
-      linarith only [hBetaStepB, hBLo, hBHi, hBetaShift.1, hBetaShift.2,
-        hBetaInWide.1, hBetaInWide.2, hPos]
-    linarith only [h1, hSLB, hBT]
+    have hSLB : |numerical32 sl.beta.value| ≤ 12 :=
+      abs_le.mpr ⟨le_trans (by norm_num) hBLWide, le_trans hBHWide (by norm_num)⟩
+    have hBTLeS : |numerical32 betaTerm| ≤ 80 * (D + V + 1 / 1000) * P + 1 / 10000 := by
+      rw [mul_assoc (79 : ℚ)] at hBetaStepB; rw [mul_assoc (80 : ℚ)]
+      exact le_trans hBetaStepB
+        (add_le_add (mul_le_mul_of_nonneg_right (by norm_num) hDVPNN) (by norm_num))
+    exact le_trans (abs_add_le _ _)
+      (q_add_le_const hSLB (le_trans hBTLeS hShiftLe20) (by norm_num))
   have hStepped := b32_add_bound sl.beta.value betaTerm sl.beta.legal.1 hBetaStepM hSteppedAdd
   have hSteppedErr : |numerical32 (sl.beta.value.add betaTerm) -
       (numerical32 sl.beta.value + numerical32 betaTerm)| ≤ 1 / 200000 := by
-    have h150 : (1 : ℚ) / 2 ^ 150 ≤ 1 / 1000000 := by norm_num
     have hDiv : |numerical32 sl.beta.value + numerical32 betaTerm| / 16777216 ≤ 64 / 16777216 :=
       div_le_div_of_nonneg_right hSteppedAdd (by norm_num)
-    linarith only [hStepped.2, hDiv, h150]
+    exact le_trans hStepped.2 (q_add_le_const hDiv h150 (by norm_num))
+  have hAddDiff : |numerical32 (sl.beta.value.add betaTerm) - numerical32 sl.beta.value| ≤
+      80 * (D + V + 1 / 1000) * P + 1 / 10000 := by
+    have hTri := abs_add_le
+      (numerical32 (sl.beta.value.add betaTerm) -
+        (numerical32 sl.beta.value + numerical32 betaTerm)) (numerical32 betaTerm)
+    have hSubId : numerical32 (sl.beta.value.add betaTerm) -
+        (numerical32 sl.beta.value + numerical32 betaTerm) + numerical32 betaTerm =
+        numerical32 (sl.beta.value.add betaTerm) - numerical32 sl.beta.value := by ring
+    rw [hSubId] at hTri
+    have hSum := le_trans hTri (add_le_add hSteppedErr hBetaStepB)
+    rw [mul_assoc (79 : ℚ)] at hSum; rw [mul_assoc (80 : ℚ)]
+    have hRe : (1 / 200000 : ℚ) + (79 * ((D + V + 1 / 1000) * P) + 1 / 200000) =
+        79 * ((D + V + 1 / 1000) * P) + 1 / 100000 := by ring
+    rw [hRe] at hSum
+    exact le_trans hSum
+      (add_le_add (mul_le_mul_of_nonneg_right (by norm_num) hDVPNN) (by norm_num))
   have hSteppedLo : βLo' ≤ numerical32 (sl.beta.value.add betaTerm) := by
-    have h1 := (abs_le.mp hSteppedErr).1; have h2 := (abs_le.mp hBetaStepB).1
-    have hPos : 0 ≤ (D + V + 1 / 1000) * P := mul_nonneg (by linarith only [hDNN, hVNN]) hPNN
-    linarith only [h1, h2, hBLo, hBetaShift.1, hPos]
-  have hSteppedHi : numerical32 (sl.beta.value.add betaTerm) ≤ βHi' := by
-    have h1 := (abs_le.mp hSteppedErr).2; have h2 := (abs_le.mp hBetaStepB).2
-    have hPos : 0 ≤ (D + V + 1 / 1000) * P := mul_nonneg (by linarith only [hDNN, hVNN]) hPNN
-    linarith only [h1, h2, hBHi, hBetaShift.2, hPos]
+    have h1 : numerical32 sl.beta.value - (80 * (D + V + 1 / 1000) * P + 1 / 10000) ≤
+        numerical32 (sl.beta.value.add betaTerm) := by
+      rw [← neg_add_eq_sub]; exact le_sub_iff_add_le.mp (abs_le.mp hAddDiff).1
+    exact le_trans hBetaShift.1 (le_trans (sub_le_sub_right hBLo _) h1)
+  have hSteppedHi : numerical32 (sl.beta.value.add betaTerm) ≤ βHi' :=
+    le_trans (sub_le_iff_le_add'.mp (abs_le.mp hAddDiff).2)
+      (le_trans (add_le_add hBHi le_rfl) hBetaShift.2)
   have hNextBVal : (Bounded32.project defaultControlConfig.betaRange
       (sl.beta.value.add betaTerm)).value = sl.beta.value.add betaTerm :=
     defaultControlConfig.betaRange.saturate_identity _
@@ -698,40 +843,43 @@ theorem firstLoopSlot_bounded (delta vDelta decay : Binary32)
     rw [alphaAfter_eq sl.beta sl.alpha _ sl.alphaEq, hNextBVal]
     exact hNextAlpha _ hStepped.1 hSteppedLo hSteppedHi
   have hDZB := b32_mul_abs delta sl.zBar.value D Z hDF sl.zBar.legal.1 hDB hZB
-    (by nlinarith only [hDNN, hDLe, hZNN, hZLe])
+    (le_trans hDZLe (by norm_num))
   have hHTAdd := b32_add_abs sl.hTemp.value _ H (D * Z + 1 / 1000000) sl.hTemp.legal.1 hDZB.1
-    hHT hDZB.2 (by nlinarith only [hHLe, hDNN, hDLe, hZNN, hZLe])
+    hHT hDZB.2 (q_add_le_const hHLe (add_le_add hDZLe le_rfl) (by norm_num))
+  have hHTAddB : |numerical32 (sl.hTemp.value.add _)| ≤ H + D * Z + 2 / 1000000 :=
+    le_trans hHTAdd.2 (q_add_eps_r (by norm_num))
   have hNH := b32_sub_abs _ _ (H + D * Z + 2 / 1000000) (Z * V + 1 / 1000000) hHTAdd.1 hZV.1
-    (by linarith only [hHTAdd.2]) hZV.2
-    (by nlinarith only [hHLe, hDNN, hDLe, hVNN, hVLe, hZNN, hZLe])
+    hHTAddB hZV.2
+    (q_add_le_const (add_le_add (add_le_add hHLe hDZLe) le_rfl)
+      (add_le_add hZVLe le_rfl) (by norm_num))
+  have hNHB : |numerical32 ((sl.hTemp.value.add _).sub _)| ≤ H + (D + V) * Z + 5 / 1000000 :=
+    le_trans hNH.2 (q_add_eps_h hDVZ.symm (by norm_num))
+  have hHOutLe : H + (D + V) * Z + 5 / 1000000 ≤ 1024 :=
+    q_add_le_const (add_le_add hHLe hDVZLe) le_rfl (by norm_num)
   have hDecB : |numerical32 decay| ≤ 1 := by rw [abs_of_nonneg hDec0]; exact hDec1
-  have hNZ := b32_mul_abs sl.z.value decay Z 1 sl.z.legal.1 hDecF hZ hDecB (by linarith only [hZLe])
-  have hNZB := b32_mul_abs sl.zBar.value decay Z 1 sl.zBar.legal.1 hDecF hZB hDecB
-    (by linarith only [hZLe])
-  have hNP := b32_mul_abs sl.p.value decay P 1 sl.p.legal.1 hDecF hP hDecB (by linarith only [hPLe])
-  refine ⟨by rw [hNW]; linarith only [hRawW.2],
-    by rw [projSym_id _ _ hNZ.1 (by rw [trace1024_upper]; linarith only [hNZ.2, hZLe])]
-       linarith only [hNZ.2],
-    by rw [binary32_zero_numerical, abs_zero]; linarith only [hZNN],
-    by rw [projSym_id _ _ hNZB.1 (by rw [trace1024_upper]; linarith only [hNZB.2, hZLe])]
-       linarith only [hNZB.2],
-    by rw [projSym_id _ _ hNH.1 (by
-         rw [trace1024_upper]
-         nlinarith only [hNH.2, hHLe, hDNN, hDLe, hVNN, hVLe, hZNN, hZLe])]
-       linarith only [hNH.2],
-    by rw [projSym_id _ _ sl.h.legal.1 (by rw [trace1024_upper]; linarith only [hH, hHLe])]
-       have : 0 ≤ (D + V) * Z := mul_nonneg (by linarith only [hDNN, hVNN]) hZNN
-       linarith only [hH, this],
-    by rw [projSym_id _ _ hNH.1 (by
-         rw [trace1024_upper]
-         nlinarith only [hNH.2, hHLe, hDNN, hDLe, hVNN, hVLe, hZNN, hZLe])]
-       linarith only [hNH.2],
-    by rw [projSym_id _ _ hNP.1 (by rw [trace1024_upper]; linarith only [hNP.2, hPLe])]
-       linarith only [hNP.2],
-    by rw [projSym_id _ _ hDw.1 (by
-         rw [trace1024_upper]
-         nlinarith only [hDw.2, hDNN, hDLe, hVNN, hVLe, hZNN, hZLe])]
-       linarith only [hDw.2, hWNN],
+  have hNZ := b32_mul_abs_one sl.z.value decay Z sl.z.legal.1 hDecF hZ hDecB
+    (le_trans hZLe (by norm_num))
+  have hNZB := b32_mul_abs_one sl.zBar.value decay Z sl.zBar.legal.1 hDecF hZB hDecB
+    (le_trans hZLe (by norm_num))
+  have hNP := b32_mul_abs_one sl.p.value decay P sl.p.legal.1 hDecF hP hDecB
+    (le_trans hPLe (by norm_num))
+  have hZOutLe : Z + 1 / 1000000 ≤ 1024 := q_add_le_const hZLe le_rfl (by norm_num)
+  have hPOutLe : P + 1 / 1000000 ≤ 1024 := q_add_le_const hPLe le_rfl (by norm_num)
+  have hH_le : |numerical32 sl.h.value| ≤ H + (D + V) * Z + 5 / 1000000 :=
+    q_le_of_le_add_nonneg (q_le_of_le_add_nonneg hH hDVZNN) (by norm_num)
+  have hDwOut : |numerical32 ((delta.mul sl.z.value).sub (sl.zDelta.value.mul vDelta))| ≤
+      W + (D + V) * Z + 5 / 1000000 := by
+    refine le_trans hDwB ?_
+    exact add_le_add (le_add_of_nonneg_left hWNN) (by norm_num)
+  exact ⟨by rw [hNW]; exact hRawWB,
+    projTrace_abs_le _ hNZ.1 hNZ.2 le_rfl hZOutLe,
+    by rw [binary32_zero_numerical, abs_zero]; exact add_nonneg hZNN (by norm_num),
+    projTrace_abs_le _ hNZB.1 hNZB.2 le_rfl hZOutLe,
+    projTrace_abs_le _ hNH.1 hNHB le_rfl hHOutLe,
+    projTrace_abs_le _ sl.h.legal.1 hH_le le_rfl hHOutLe,
+    projTrace_abs_le _ hNH.1 hNHB le_rfl hHOutLe,
+    projTrace_abs_le _ hNP.1 hNP.2 le_rfl hPOutLe,
+    projTrace_abs_le _ hDw.1 hDwOut le_rfl (le_trans hWOutLe (by norm_num)),
     by rw [hNextBVal]; exact hSteppedLo,
     by rw [hNextBVal]; exact hSteppedHi,
     hNextABnds.1, hNextABnds.2⟩
@@ -758,20 +906,35 @@ theorem secondLoopSlot_bounded (oneSubT phi : Binary32)
   have hPhiNN := le_trans (abs_nonneg _) hPhiB
   have hAHiNN : 0 ≤ AHi := le_trans hALoNN (le_trans hALo hAHi)
   have hAPNN : 0 ≤ AHi * Phi := mul_nonneg hAHiNN hPhiNN
-  have hAPLe : AHi * Phi ≤ 1 / 5000 := by nlinarith only [hAHiLe, hPhiLe, hAHiNN, hPhiNN]
+  have hAPLe : AHi * Phi ≤ 1 / 5000 :=
+    le_trans (mul_le_mul hAHiLe hPhiLe hPhiNN (by norm_num)) (by norm_num)
   have hZPNN : 0 ≤ Z * Phi := mul_nonneg hZNN hPhiNN
-  have hZPLe : Z * Phi ≤ 1 / 500 := by nlinarith only [hZLe, hPhiLe, hZNN, hPhiNN]
+  have hZPLe : Z * Phi ≤ 1 / 500 :=
+    le_trans (mul_le_mul hZLe hPhiLe hPhiNN (by norm_num)) (by norm_num)
   have hHPNN : 0 ≤ H * Phi := mul_nonneg hHNN hPhiNN
-  have hHPLe : H * Phi ≤ 1 / 2 := by nlinarith only [hHLe, hPhiLe, hHNN, hPhiNN]
+  have hHPLe : H * Phi ≤ 1 / 2 :=
+    le_trans (mul_le_mul hHLe hPhiLe hPhiNN (by norm_num)) (by norm_num)
+  have hPhiSq : Phi * Phi ≤ Phi := by
+    simpa only [mul_one] using mul_le_mul_of_nonneg_left hPhiLe hPhiNN
+  have hAPPhi : AHi * Phi * Phi ≤ AHi * Phi := by
+    rw [mul_assoc]; exact mul_le_mul_of_nonneg_left hPhiSq hAHiNN
+  have hHAPLe : H * (AHi * Phi) ≤ 1 / 10000 :=
+    le_trans (mul_le_mul hHLe hAPLe hAPNN (by norm_num)) (by norm_num)
+  have hHZ : 0 ≤ H * (Z + 3 * AHi) * Phi :=
+    mul_nonneg (mul_nonneg hHNN (add_nonneg hZNN (mul_nonneg (by norm_num) hAHiNN))) hPhiNN
+  have hZOutGrow : 0 ≤ (101 / 100) * AHi * Phi := by
+    rw [mul_assoc]; exact mul_nonneg (by norm_num) hAPNN
   unfold secondLoopSlot
   by_cases hSkip : (b32IsZero phi || !decide phi.Finite) = true
   · simp only [hSkip, ↓reduceIte]
-    have hHZ : 0 ≤ H * (Z + 3 * AHi) * Phi :=
-      mul_nonneg (mul_nonneg hHNN (by linarith only [hZNN, hAHiNN])) hPhiNN
-    refine ⟨hW, by linarith only [hZ, hAPNN], by linarith only [hZD, hAPNN],
-      by linarith only [hZB, hAPNN], by linarith only [hH, hHZ],
-      by linarith only [hHO, hHZ], by linarith only [hHT, hHZ],
-      by linarith only [hP, hHPNN], hDW, hBLo, hBHi, hALo, hAHi⟩
+    exact ⟨hW, q_le_of_le_add_nonneg (q_le_of_le_add_nonneg hZ hZOutGrow) (by norm_num),
+      q_le_of_le_add_nonneg (q_le_of_le_add_nonneg hZD hZOutGrow) (by norm_num),
+      q_le_of_le_add_nonneg (q_le_of_le_add_nonneg hZB hZOutGrow) (by norm_num),
+      q_le_of_le_add_nonneg (q_le_of_le_add_nonneg hH hHZ) (by norm_num),
+      q_le_of_le_add_nonneg (q_le_of_le_add_nonneg hHO hHZ) (by norm_num),
+      q_le_of_le_add_nonneg (q_le_of_le_add_nonneg hHT hHZ) (by norm_num),
+      q_le_of_le_add_nonneg (q_le_of_le_add_nonneg hP hHPNN) (by norm_num),
+      hDW, hBLo, hBHi, hALo, hAHi⟩
   · have hSkipF : (b32IsZero phi || !decide phi.Finite) = false := Bool.eq_false_iff.mpr hSkip
     simp only [hSkipF, Bool.false_eq_true, ↓reduceIte]
     have hAlphaF : sl.alpha.Finite := by
@@ -782,7 +945,7 @@ theorem secondLoopSlot_bounded (oneSubT phi : Binary32)
         |numerical32 (Binary32.one.mul sl.alpha)| ≤ AHi := by
       have hF := b32_mul_finite_of_abs_le .one sl.alpha binary32_one_finite hAlphaF
         (by rw [binary32_one_numerical, one_mul, abs_of_nonneg (le_trans hALoNN hALo)]
-            linarith only [hAHi, hAHiLe])
+            exact le_trans (le_trans hAHi hAHiLe) (by norm_num))
       have hR := binary32_mul_roundNearestEven .one sl.alpha binary32_one_finite hAlphaF hF
       rw [binary32_one_numerical, Rat.cast_one, one_mul, roundNearestEven_exact32 _ hAlphaF] at hR
       have hEq : numerical32 (Binary32.one.mul sl.alpha) = numerical32 sl.alpha :=
@@ -790,91 +953,153 @@ theorem secondLoopSlot_bounded (oneSubT phi : Binary32)
       exact ⟨hF, by rw [hEq, abs_of_nonneg (le_trans hALoNN hALo)]; exact hAHi⟩
     let zd := (Binary32.one.mul sl.alpha).mul phi
     have hZd := b32_mul_abs (Binary32.one.mul sl.alpha) phi AHi Phi hOneAl.1 hPhiF hOneAl.2 hPhiB
-      (by linarith only [hAPLe])
+      (le_trans hAPLe (by norm_num))
+    have hZdLe : AHi * Phi + 1 / 1000000 ≤ 1 / 4000 :=
+      q_add_le_const hAPLe le_rfl (by norm_num)
     have hZdOST := b32_mul_abs zd oneSubT (AHi * Phi + 1 / 1000000) (101 / 100) hZd.1 hOSTF
-      hZd.2 hOSTB (by linarith only [hAPLe])
+      hZd.2 hOSTB (le_trans (mul_le_mul_of_nonneg_right hZdLe (by norm_num)) (by norm_num))
+    have h101AP : (101 / 100) * AHi * Phi ≤ 101 / 500000 := by
+      rw [mul_assoc]; exact le_trans (mul_le_mul_of_nonneg_left hAPLe (by norm_num)) (by norm_num)
+    have hZdOSTB : |numerical32 (zd.mul oneSubT)| ≤ (101 / 100) * AHi * Phi + 3 / 1000000 := by
+      rw [mul_assoc (101 / 100 : ℚ) AHi Phi]
+      exact le_trans hZdOST.2 (q_mul_eps (by norm_num))
     have hNZ := b32_add_abs sl.z.value (zd.mul oneSubT) Z
-      ((AHi * Phi + 1 / 1000000) * (101 / 100) + 1 / 1000000) sl.z.legal.1 hZdOST.1 hZ hZdOST.2
-      (by linarith only [hZLe, hAPLe])
+      ((101 / 100) * AHi * Phi + 3 / 1000000) sl.z.legal.1 hZdOST.1 hZ hZdOSTB
+      (q_add_le_const hZLe (add_le_add h101AP le_rfl) (by norm_num))
+    have hNZB_bound : |numerical32 (sl.z.value.add (zd.mul oneSubT))| ≤
+        Z + (101 / 100) * AHi * Phi + 5 / 1000000 :=
+      le_trans hNZ.2 (q_add_eps_r (by norm_num))
     have hHPhi := b32_mul_abs sl.h.value phi H Phi sl.h.legal.1 hPhiF hH hPhiB
-      (by linarith only [hHPLe])
+      (le_trans hHPLe (by norm_num))
     have hNP := b32_add_abs sl.p.value (sl.h.value.mul phi) P (H * Phi + 1 / 1000000)
-      sl.p.legal.1 hHPhi.1 hP hHPhi.2 (by linarith only [hPLe, hHPLe])
+      sl.p.legal.1 hHPhi.1 hP hHPhi.2
+      (q_add_le_const hPLe (add_le_add hHPLe le_rfl) (by norm_num))
+    have hNPB : |numerical32 (sl.p.value.add (sl.h.value.mul phi))| ≤
+        P + H * Phi + 5 / 1000000 :=
+      le_trans hNP.2 (q_add_eps_r (by norm_num))
     have hZBPhi := b32_mul_abs sl.zBar.value phi Z Phi sl.zBar.legal.1 hPhiF hZB hPhiB
-      (by linarith only [hZPLe])
+      (le_trans hZPLe (by norm_num))
     have hSubZB := b32_sub_abs oneSubT (sl.zBar.value.mul phi) (101 / 100) (Z * Phi + 1 / 1000000)
-      hOSTF hZBPhi.1 hOSTB hZBPhi.2 (by linarith only [hZPLe])
-    have hZdSub := b32_mul_abs zd (oneSubT.sub (sl.zBar.value.mul phi)) (AHi * Phi + 1 / 1000000)
-      (101 / 100 + (Z * Phi + 1 / 1000000) + 1 / 1000000) hZd.1 hSubZB.1 hZd.2 hSubZB.2
-      (by nlinarith only [hAPLe, hZPLe, hAPNN, hZPNN])
-    have hNZB := b32_add_abs sl.zBar.value _ Z
-      ((AHi * Phi + 1 / 1000000) * (101 / 100 + (Z * Phi + 1 / 1000000) + 1 / 1000000) +
-        1 / 1000000) sl.zBar.legal.1 hZdSub.1 hZB hZdSub.2
-      (by nlinarith only [hZLe, hAPLe, hZPLe, hAPNN, hZPNN])
+      hOSTF hZBPhi.1 hOSTB hZBPhi.2
+      (q_add_le_const le_rfl (add_le_add hZPLe le_rfl) (by norm_num))
+    have hSubZBB : |numerical32 (oneSubT.sub (sl.zBar.value.mul phi))| ≤ 1013 / 1000 :=
+      le_trans hSubZB.2 (q_add_le_const (add_le_add le_rfl (add_le_add hZPLe le_rfl))
+        le_rfl (by norm_num))
+    have hZdSub := b32_mul_abs zd (oneSubT.sub (sl.zBar.value.mul phi))
+      (AHi * Phi + 1 / 1000000) (1013 / 1000) hZd.1 hSubZB.1 hZd.2 hSubZBB
+      (le_trans (mul_le_mul_of_nonneg_right hZdLe (by norm_num)) (by norm_num))
+    have hZdSubB : |numerical32 (zd.mul (oneSubT.sub (sl.zBar.value.mul phi)))| ≤
+        (101 / 100) * AHi * Phi + 4 / 1000000 := by
+      rw [mul_assoc (101 / 100 : ℚ) AHi Phi]
+      exact le_trans hZdSub.2 (q_zdSub_bound hAPLe)
+    have hNZB := b32_add_abs sl.zBar.value _ Z ((101 / 100) * AHi * Phi + 4 / 1000000)
+      sl.zBar.legal.1 hZdSub.1 hZB hZdSubB
+      (q_add_le_const hZLe (add_le_add h101AP le_rfl) (by norm_num))
+    have hNZBB : |numerical32 (sl.zBar.value.add _)| ≤
+        Z + (101 / 100) * AHi * Phi + 5 / 1000000 :=
+      le_trans hNZB.2 (q_add_eps_r (by norm_num))
     let nextZ := sl.z.value.add (zd.mul oneSubT)
     have hZdPhi := b32_mul_abs zd phi (AHi * Phi + 1 / 1000000) Phi hZd.1 hPhiF hZd.2 hPhiB
-      (by nlinarith only [hAPLe, hPhiLe, hAPNN, hPhiNN])
-    have hZmZd := b32_sub_abs nextZ zd (Z + (101 / 100) * AHi * Phi + 5 / 1000000)
-      (AHi * Phi + 1 / 1000000) hNZ.1 hZd.1 (by linarith only [hNZ.2, hAPNN]) hZd.2
-      (by linarith only [hZLe, hAPLe])
-    have hZmZdPhi := b32_mul_abs (nextZ.sub zd) phi (Z + 201 / 100 * AHi * Phi + 7 / 1000000) Phi
-      hZmZd.1 hPhiF (by linarith only [hZmZd.2]) hPhiB
-      (by nlinarith only [hZLe, hAPLe, hPhiLe, hZNN, hAPNN, hPhiNN])
-    have hZmZdPhiB : |numerical32 ((nextZ.sub zd).mul phi)| ≤
-        (Z + 201 / 100 * AHi) * Phi + 8 / 1000000 := by
-      have hPhiSq : Phi * Phi ≤ Phi := by nlinarith only [hPhiNN, hPhiLe]
-      have hProd : AHi * Phi * Phi ≤ AHi * Phi := by
-        rw [mul_assoc]; exact mul_le_mul_of_nonneg_left hPhiSq hAHiNN
-      linarith only [hZmZdPhi.2, hProd, hPhiLe]
-    have hT1 := b32_mul_abs sl.hOld.value _ H ((Z + 201 / 100 * AHi) * Phi + 8 / 1000000)
-      sl.hOld.legal.1 hZmZdPhi.1 hHO hZmZdPhiB
-      (by nlinarith only [hHLe, hZPLe, hAPLe, hHNN, hZPNN, hAPNN])
-    have hS1 := b32_sub_abs sl.h.value _ H
-      (H * ((Z + 201 / 100 * AHi) * Phi + 8 / 1000000) + 1 / 1000000)
-      sl.h.legal.1 hT1.1 hH hT1.2
-      (by nlinarith only [hHLe, hZPLe, hAPLe, hHNN, hZPNN, hAPNN])
+      (le_trans (mul_le_mul hZdLe hPhiLe hPhiNN (by norm_num)) (by norm_num))
     have hZdPhiB : |numerical32 (zd.mul phi)| ≤ AHi * Phi + 2 / 1000000 := by
-      have hPhiSq : Phi * Phi ≤ Phi := by nlinarith only [hPhiNN, hPhiLe]
-      have hProd : AHi * Phi * Phi ≤ AHi * Phi := by
-        rw [mul_assoc]; exact mul_le_mul_of_nonneg_left hPhiSq hAHiNN
-      linarith only [hZdPhi.2, hProd, hPhiLe]
+      refine le_trans hZdPhi.2 ?_
+      rw [add_mul]
+      have h1 : (1 / 1000000 : ℚ) * Phi ≤ 1 / 1000000 := by
+        simpa only [mul_one] using mul_le_mul_of_nonneg_left hPhiLe (by norm_num)
+      exact le_trans (add_le_add (add_le_add hAPPhi h1) le_rfl)
+        (by rw [add_assoc]; exact add_le_add le_rfl (by norm_num))
+    have hZmZd := b32_sub_abs nextZ zd (Z + (101 / 100) * AHi * Phi + 5 / 1000000)
+      (AHi * Phi + 1 / 1000000) hNZ.1 hZd.1 hNZB_bound hZd.2
+      (q_add_le_const (add_le_add (add_le_add hZLe h101AP) le_rfl) hZdLe (by norm_num))
+    have hZmZdB : |numerical32 (nextZ.sub zd)| ≤ Z + (201 / 100) * AHi * Phi + 7 / 1000000 :=
+      le_trans hZmZd.2 (q_add_eps2 (q_z_sub_zd Z AHi Phi) (by norm_num))
+    have h201AP : (201 / 100) * AHi * Phi ≤ 201 / 500000 := by
+      rw [mul_assoc]; exact le_trans (mul_le_mul_of_nonneg_left hAPLe (by norm_num)) (by norm_num)
+    have hZmZdLe : Z + (201 / 100) * AHi * Phi + 7 / 1000000 ≤ 1 / 100 :=
+      q_add_le_const (add_le_add hZLe h201AP) le_rfl (by norm_num)
+    have hZmZdPhi := b32_mul_abs (nextZ.sub zd) phi
+      (Z + (201 / 100) * AHi * Phi + 7 / 1000000) Phi hZmZd.1 hPhiF hZmZdB hPhiB
+      (le_trans (mul_le_mul hZmZdLe hPhiLe hPhiNN (by norm_num)) (by norm_num))
+    have hZmZdPhiB : |numerical32 ((nextZ.sub zd).mul phi)| ≤
+        (Z + (201 / 100) * AHi) * Phi + 8 / 1000000 := by
+      refine le_trans hZmZdPhi.2 ?_
+      rw [add_mul, add_mul, add_mul, mul_assoc (201 / 100 : ℚ) AHi Phi,
+        mul_assoc (201 / 100 : ℚ) (AHi * Phi) Phi]
+      have h1 : (201 / 100 : ℚ) * (AHi * Phi * Phi) ≤ (201 / 100) * (AHi * Phi) :=
+        mul_le_mul_of_nonneg_left hAPPhi (by norm_num)
+      have h2 : (7 / 1000000 : ℚ) * Phi ≤ 7 / 1000000 := by
+        simpa only [mul_one] using mul_le_mul_of_nonneg_left hPhiLe (by norm_num)
+      have h3 := add_le_add (add_le_add (add_le_add (le_refl (Z * Phi)) h1) h2)
+        (le_refl (1 / 1000000 : ℚ))
+      rw [add_assoc (Z * Phi + (201 / 100) * (AHi * Phi))] at h3
+      exact le_trans h3 (add_le_add le_rfl (by norm_num))
+    have hZmZdPhiLe : (Z + (201 / 100) * AHi) * Phi + 8 / 1000000 ≤ 1 / 100 := by
+      rw [add_mul, mul_assoc]
+      exact q_add_le_const (add_le_add hZPLe (mul_le_mul_of_nonneg_left hAPLe (by norm_num)))
+        le_rfl (by norm_num)
+    have hT1 := b32_mul_abs sl.hOld.value _ H ((Z + (201 / 100) * AHi) * Phi + 8 / 1000000)
+      sl.hOld.legal.1 hZmZdPhi.1 hHO hZmZdPhiB
+      (le_trans (mul_le_mul hHLe hZmZdPhiLe (add_nonneg
+        (mul_nonneg (add_nonneg hZNN (mul_nonneg (by norm_num) hAHiNN)) hPhiNN) (by norm_num))
+        (by norm_num)) (by norm_num))
+    have hT1Le : H * ((Z + (201 / 100) * AHi) * Phi + 8 / 1000000) + 1 / 1000000 ≤ 1 / 100 :=
+      q_add_le_const (mul_le_mul hHLe hZmZdPhiLe (add_nonneg
+        (mul_nonneg (add_nonneg hZNN (mul_nonneg (by norm_num) hAHiNN)) hPhiNN) (by norm_num))
+        (by norm_num)) le_rfl (by norm_num)
+    have hS1 := b32_sub_abs sl.h.value _ H
+      (H * ((Z + (201 / 100) * AHi) * Phi + 8 / 1000000) + 1 / 1000000)
+      sl.h.legal.1 hT1.1 hH hT1.2 (q_add_le_const hHLe hT1Le (by norm_num))
     have hT2 := b32_mul_abs sl.h.value (zd.mul phi) H (AHi * Phi + 2 / 1000000) sl.h.legal.1
-      hZdPhi.1 hH hZdPhiB (by nlinarith only [hHLe, hAPLe, hHNN, hAPNN])
-    have hS2 := b32_sub_abs _ _
-      (H + (H * ((Z + 201 / 100 * AHi) * Phi + 8 / 1000000) + 1 / 1000000) + 1 / 1000000)
+      hZdPhi.1 hH hZdPhiB
+      (le_trans (mul_le_mul hHLe (add_le_add hAPLe le_rfl)
+        (add_nonneg hAPNN (by norm_num)) (by norm_num)) (by norm_num))
+    have hT2Le : H * (AHi * Phi + 2 / 1000000) + 1 / 1000000 ≤ 1 / 100 :=
+      q_add_le_const (mul_le_mul hHLe (add_le_add hAPLe le_rfl)
+        (add_nonneg hAPNN (by norm_num)) (by norm_num)) le_rfl (by norm_num)
+    have hS2 := b32_sub_abs (sl.h.value.sub (sl.hOld.value.mul ((nextZ.sub zd).mul phi)))
+      (sl.h.value.mul (zd.mul phi))
+      (H + (H * ((Z + (201 / 100) * AHi) * Phi + 8 / 1000000) + 1 / 1000000) + 1 / 1000000)
       (H * (AHi * Phi + 2 / 1000000) + 1 / 1000000)
       hS1.1 hT2.1 hS1.2 hT2.2
-      (by nlinarith only [hHLe, hZPLe, hAPLe, hHNN, hZPNN, hAPNN])
+      (q_add_le_const (add_le_add (add_le_add hHLe hT1Le) le_rfl) hT2Le (by norm_num))
+    have hS2B : |numerical32 ((sl.h.value.sub (sl.hOld.value.mul ((nextZ.sub zd).mul phi))).sub
+        (sl.h.value.mul (zd.mul phi)))| ≤ H + H * (Z + 3 * AHi) * Phi + 1 / 100000 := by
+      have hRe : H + (H * ((Z + (201 / 100) * AHi) * Phi + 8 / 1000000) + 1 / 1000000) +
+          1 / 1000000 + (H * (AHi * Phi + 2 / 1000000) + 1 / 1000000) + 1 / 1000000 =
+          H + H * (Z + 3 * AHi) * Phi +
+            ((1 / 100) * (H * (AHi * Phi)) + (10 / 1000000) * H + 4 / 1000000) := by ring
+      have hB := hS2.2
+      rw [hRe] at hB
+      exact le_trans hB (add_le_add le_rfl (le_trans (add_le_add
+        (add_le_add (mul_le_mul_of_nonneg_left hHAPLe (by norm_num))
+          (mul_le_mul_of_nonneg_left hHLe (by norm_num))) le_rfl) (by norm_num)))
     have hAlphaId : alphaAfter sl.beta sl.alpha sl.beta = sl.alpha := by
       unfold alphaAfter; simp
-    have hHZ : 0 ≤ H * (Z + 3 * AHi) * Phi :=
-      mul_nonneg (mul_nonneg hHNN (by linarith only [hZNN, hAHiNN])) hPhiNN
-    refine ⟨hW,
-      by rw [projSym_id _ _ hNZ.1 (by rw [trace1024_upper]; linarith only [hNZ.2, hZLe, hAPLe])]
-         linarith only [hNZ.2, hAPNN],
-      by rw [projSym_id _ _ hZd.1 (by rw [trace1024_upper]; linarith only [hZd.2, hAPLe])]
-         linarith only [hZd.2, hZNN, hAPNN],
-      by rw [projSym_id _ _ hNZB.1 (by
-           rw [trace1024_upper]; nlinarith only [hNZB.2, hZLe, hAPLe, hZPLe, hAPNN, hZPNN])]
-         nlinarith only [hNZB.2, hZLe, hAPLe, hZPLe, hAPNN, hZPNN],
-      by rw [projSym_id _ _ sl.h.legal.1 (by rw [trace1024_upper]; linarith only [hH, hHLe])]
-         linarith only [hH, hHZ],
-      by linarith only [hHO, hHZ],
-      by rw [projSym_id _ _ hS2.1 (by
-           rw [trace1024_upper]; nlinarith only [hS2.2, hHLe, hZPLe, hAPLe, hHNN, hZPNN, hAPNN])]
-         have hHAP : 0 ≤ H * (AHi * Phi) := mul_nonneg hHNN hAPNN
-         have hEq : H * ((Z + 201 / 100 * AHi) * Phi + 8 / 1000000) +
-             H * (AHi * Phi + 2 / 1000000) =
-             H * (Z + 3 * AHi) * Phi + 1 / 100 * (H * (AHi * Phi)) + 10 / 1000000 * H := by ring
-         have hSmall : 1 / 100 * (H * (AHi * Phi)) ≤ 1 / 1000000 := by
-           nlinarith only [hHLe, hAPLe, hHNN, hAPNN]
-         linarith only [hS2.2, hEq, hSmall, hHLe],
-      by rw [projSym_id _ _ hNP.1 (by rw [trace1024_upper]; linarith only [hNP.2, hPLe, hHPLe])]
-         linarith only [hNP.2],
+    have hZOutLe : Z + (101 / 100) * AHi * Phi + 5 / 1000000 ≤ 1024 :=
+      q_add_le_const (add_le_add hZLe h101AP) le_rfl (by norm_num)
+    have hHOutLe : H + H * (Z + 3 * AHi) * Phi + 1 / 100000 ≤ 1024 :=
+      q_add_le_const (add_le_add hHLe (mul_le_mul (mul_le_mul hHLe
+        (add_le_add hZLe (mul_le_mul_of_nonneg_left hAHiLe (by norm_num)))
+        (add_nonneg hZNN (mul_nonneg (by norm_num) hAHiNN)) (by norm_num))
+        hPhiLe hPhiNN (by norm_num))) le_rfl (by norm_num)
+    have hPOutLe : P + H * Phi + 5 / 1000000 ≤ 1024 :=
+      q_add_le_const (add_le_add hPLe hHPLe) le_rfl (by norm_num)
+    have hZdOut : |numerical32 zd| ≤ Z + (101 / 100) * AHi * Phi + 5 / 1000000 := by
+      refine le_trans hZd.2 ?_
+      have h1 : AHi * Phi ≤ (101 / 100) * AHi * Phi := by
+        rw [mul_assoc]; exact le_mul_of_one_le_left hAPNN (by norm_num)
+      exact add_le_add (le_trans h1 (le_add_of_nonneg_left hZNN)) (by norm_num)
+    exact ⟨hW,
+      projTrace_abs_le _ hNZ.1 hNZB_bound le_rfl hZOutLe,
+      projTrace_abs_le _ hZd.1 hZdOut le_rfl hZOutLe,
+      projTrace_abs_le _ hNZB.1 hNZBB le_rfl hZOutLe,
+      projTrace_abs_le _ sl.h.legal.1 (q_le_of_le_add_nonneg (q_le_of_le_add_nonneg hH hHZ)
+        (by norm_num)) le_rfl hHOutLe,
+      q_le_of_le_add_nonneg (q_le_of_le_add_nonneg hHO hHZ) (by norm_num),
+      projTrace_abs_le _ hS2.1 hS2B le_rfl hHOutLe,
+      projTrace_abs_le _ hNP.1 hNPB le_rfl hPOutLe,
       hDW, hBLo, hBHi,
-      by change ALo ≤ numerical32 (alphaAfter sl.beta sl.alpha sl.beta)
-         rw [hAlphaId]; exact hALo,
-      by change numerical32 (alphaAfter sl.beta sl.alpha sl.beta) ≤ AHi
-         rw [hAlphaId]; exact hAHi⟩
+      by dsimp only; rw [hAlphaId]; exact hALo,
+      by dsimp only; rw [hAlphaId]; exact hAHi⟩
 
 end AcornVerif.V2.AgentV2PerceivingFrame2SarsaSlots

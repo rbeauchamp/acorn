@@ -19,6 +19,153 @@ open AcornVerif.V2.AgentV2PerceivingFrame2PlanOps
 open AcornVerif.V2.AgentV2PerceivingFrame2PlanStep
 open AcornVerif.V2.AgentV2PerceivingFrame2PlanBackup
 
+private theorem q_abs_le_of_sub_add {x y e B B' : ℚ}
+    (hE : |x - y| ≤ e) (hB : |y| ≤ B) (hLe : B + e ≤ B') : |x| ≤ B' :=
+  le_trans (plan_q_abs_le_of_sub hE hB) hLe
+
+private theorem q_abs_add_le_const {x y A B C : ℚ}
+    (hx : |x| ≤ A) (hy : |y| ≤ B) (hC : A + B ≤ C) : |x + y| ≤ C :=
+  le_trans (abs_add_le x y) (le_trans (add_le_add hx hy) hC)
+
+private theorem q_abs_sub_le_const {x y A B C : ℚ}
+    (hx : |x| ≤ A) (hy : |y| ≤ B) (hC : A + B ≤ C) : |x - y| ≤ C :=
+  le_trans (abs_sub x y) (le_trans (add_le_add hx hy) hC)
+
+private theorem q_prim_approx {pt r v r0 e1 e2 e : ℚ}
+    (h1 : |pt - (r + (127 / 128) * v)| ≤ e1) (h2 : |r - r0| ≤ e2) (he : e1 + e2 ≤ e) :
+    |pt - (r0 + (127 / 128) * v)| ≤ e := by
+  have hId : pt - (r0 + (127 / 128) * v) = (pt - (r + (127 / 128) * v)) + (r - r0) := by ring
+  rw [hId]; exact q_abs_add_le_const h1 h2 he
+
+private theorem q_lin_le {u a1 b1 a2 b2 : ℚ} (hu : 1 / 100 ≤ u) (ha : a1 ≤ a2)
+    (hC : a1 * (1 / 100) + b1 ≤ a2 * (1 / 100) + b2) : a1 * u + b1 ≤ a2 * u + b2 := by
+  have hDiff : (a2 * u + b2) - (a1 * u + b1) =
+      (a2 - a1) * (u - 1 / 100) + ((a2 * (1 / 100) + b2) - (a1 * (1 / 100) + b1)) := by ring
+  exact sub_nonneg.mp (by
+    rw [hDiff]
+    exact add_nonneg (mul_nonneg (sub_nonneg.mpr ha) (sub_nonneg.mpr hu)) (sub_nonneg.mpr hC))
+
+private theorem q_v_step_abs {b' b jt VB M : ℚ}
+    (hUB : |b' - (b + (1 / 100) * (jt - b))| ≤ 1 / 30000)
+    (hVB : |b| ≤ VB) (hJT : |jt| ≤ M + VB + 1 / 10000) :
+    |b'| ≤ VB + (1 / 100) * M + 1 / 20000 := by
+  have hId : b + (1 / 100) * (jt - b) = (99 / 100) * b + (1 / 100) * jt := by ring
+  have hEx : |b + (1 / 100) * (jt - b)| ≤ VB + (1 / 100) * M + 1 / 1000000 := by
+    rw [hId]
+    have hTri := abs_add_le ((99 / 100) * b) ((1 / 100) * jt)
+    rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 99 / 100),
+      abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)] at hTri
+    have hBnd := add_le_add
+      (mul_le_mul_of_nonneg_left hVB (by norm_num : (0 : ℚ) ≤ 99 / 100))
+      (mul_le_mul_of_nonneg_left hJT (by norm_num : (0 : ℚ) ≤ 1 / 100))
+    have hEq : (99 / 100 : ℚ) * VB + (1 / 100) * (M + VB + 1 / 10000) =
+        VB + (1 / 100) * M + 1 / 1000000 := by ring
+    exact le_trans hTri (hEq ▸ hBnd)
+  exact q_abs_le_of_sub_add hUB hEx (by rw [add_assoc]; exact add_le_add le_rfl (by norm_num))
+
+private theorem q_q_step_diff {b' b pt r v ref dQ eR VB : ℚ}
+    (hUB : |b' - (b + (1 / 100) * (pt - b))| ≤ 1 / 30000)
+    (hPA : |pt - (r + (127 / 128) * v)| ≤ 2 / 50000)
+    (hDQ : |b - ref| ≤ dQ) (hER : |r - ref| ≤ eR) (hVB : |v| ≤ VB) :
+    |b' - ref| ≤ dQ + (1 / 100) * (eR + VB) + 1 / 20000 := by
+  have hDQNN : 0 ≤ dQ := le_trans (abs_nonneg _) hDQ
+  have hVBNN : 0 ≤ VB := le_trans (abs_nonneg _) hVB
+  have hId : b' - ref = (b' - (b + (1 / 100) * (pt - b))) +
+      ((99 / 100) * (b - ref) +
+        (1 / 100) * ((pt - (r + (127 / 128) * v)) + ((r - ref) + (127 / 128) * v))) := by ring
+  rw [hId]
+  have hT1 := abs_add_le (b' - (b + (1 / 100) * (pt - b)))
+    ((99 / 100) * (b - ref) +
+      (1 / 100) * ((pt - (r + (127 / 128) * v)) + ((r - ref) + (127 / 128) * v)))
+  have hT2 := abs_add_le ((99 / 100) * (b - ref))
+    ((1 / 100) * ((pt - (r + (127 / 128) * v)) + ((r - ref) + (127 / 128) * v)))
+  have hT3 := abs_add_le (pt - (r + (127 / 128) * v)) ((r - ref) + (127 / 128) * v)
+  have hT4 := abs_add_le (r - ref) ((127 / 128) * v)
+  rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 99 / 100)] at hT2
+  rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)] at hT2
+  rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 127 / 128)] at hT4
+  have h127 : (127 / 128 : ℚ) * |v| ≤ VB :=
+    le_trans (mul_le_mul_of_nonneg_left hVB (by norm_num))
+      (by simpa only [one_mul] using
+        mul_le_mul_of_nonneg_right (by norm_num : (127 / 128 : ℚ) ≤ 1) hVBNN)
+  have h99 : (99 / 100 : ℚ) * |b - ref| ≤ dQ :=
+    le_trans (mul_le_mul_of_nonneg_left hDQ (by norm_num))
+      (by simpa only [one_mul] using
+        mul_le_mul_of_nonneg_right (by norm_num : (99 / 100 : ℚ) ≤ 1) hDQNN)
+  have h4 := le_trans hT4 (add_le_add hER h127)
+  have h3 := le_trans hT3 (add_le_add hPA h4)
+  have h2 := le_trans hT2 (add_le_add h99 (mul_le_mul_of_nonneg_left h3 (by norm_num)))
+  have h1 := le_trans hT1 (add_le_add hUB h2)
+  have hEq : (1 / 30000 : ℚ) + (dQ + (1 / 100) * (2 / 50000 + (eR + VB))) =
+      dQ + (1 / 100) * (eR + VB) + (1 / 30000 + 2 / 5000000) := by ring
+  rw [hEq] at h1
+  exact le_trans h1 (add_le_add le_rfl (by norm_num))
+
+private theorem q_sub_zero_add {a s b e : ℚ} (h : |a - (s + b)| ≤ e) (hs : s = 0) :
+    |a - b| ≤ e := by
+  rwa [hs, zero_add] at h
+
+private theorem q_sub_scaled_err {a p s R1 : ℚ}
+    (hA : |a - (1 / 100) * (s * R1 - p)| ≤ 1 / 30000) (hP : |p| ≤ 1 / 50000) :
+    |a - s * (R1 / 100)| ≤ 1 / 25000 := by
+  have hId : a - s * (R1 / 100) = (a - (1 / 100) * (s * R1 - p)) - (1 / 100) * p := by ring
+  rw [hId]
+  have hTri := abs_sub (a - (1 / 100) * (s * R1 - p)) ((1 / 100) * p)
+  rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)] at hTri
+  exact le_trans (le_trans hTri (add_le_add hA (mul_le_mul_of_nonneg_left hP (by norm_num))))
+    (by norm_num)
+
+private theorem q_bellman_diff {rt r v s R1 : ℚ}
+    (hRT : |rt - (r + (127 / 128) * v)| ≤ 1 / 50000) (hr : r = s * R1) (hv : |v| ≤ 1 / 4000) :
+    |rt - s * R1| ≤ 1 / 3000 := by
+  have hId : rt - s * R1 = (rt - (r + (127 / 128) * v)) + (127 / 128) * v := by rw [hr]; ring
+  rw [hId]
+  have hTri := abs_add_le (rt - (r + (127 / 128) * v)) ((127 / 128) * v)
+  rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 127 / 128)] at hTri
+  exact le_trans (le_trans hTri (add_le_add hRT (mul_le_mul_of_nonneg_left hv (by norm_num))))
+    (by norm_num)
+
+private theorem q_qb0_real_diff {q' q rt s R1 : ℚ}
+    (hA : |q' - (q + (1 / 100) * (rt - q))| ≤ 1 / 30000)
+    (hQ : |q| ≤ 1 / 4000) (hRT : |rt - s * R1| ≤ 1 / 3000) :
+    |q' - s * (R1 / 100)| ≤ 1 / 3000 := by
+  have hId : q' - s * (R1 / 100) =
+      (q' - (q + (1 / 100) * (rt - q))) + ((99 / 100) * q + (1 / 100) * (rt - s * R1)) := by ring
+  rw [hId]
+  have hT1 := abs_add_le (q' - (q + (1 / 100) * (rt - q)))
+    ((99 / 100) * q + (1 / 100) * (rt - s * R1))
+  have hT2 := abs_add_le ((99 / 100) * q) ((1 / 100) * (rt - s * R1))
+  rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 99 / 100)] at hT2
+  rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)] at hT2
+  have h2 := le_trans hT2 (add_le_add (mul_le_mul_of_nonneg_left hQ (by norm_num))
+    (mul_le_mul_of_nonneg_left hRT (by norm_num)))
+  exact le_trans (le_trans hT1 (add_le_add hA h2)) (by norm_num)
+
+private theorem q_vb_real_abs {v' v rt tr R1 : ℚ}
+    (hA : |v' - (v + (1 / 100) * (rt - v) * tr)| ≤ 1 / 30000)
+    (hV : |v| ≤ 1 / 4000) (hRT : |rt| ≤ R1 + 1 / 3000)
+    (hTr : |tr| ≤ 1 + 1 / 50000) (hLo : 1 ≤ R1) (hHi : R1 ≤ 30) :
+    |v'| ≤ R1 / 100 + 1 / 2000 := by
+  have hDiff : |rt - v| ≤ R1 + 1 / 1500 :=
+    q_abs_sub_le_const hRT hV (by rw [add_assoc]; exact add_le_add le_rfl (by norm_num))
+  have hProd : |(1 / 100) * (rt - v) * tr| ≤ R1 / 100 + 1 / 5000 := by
+    rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100), mul_assoc]
+    have h1 := mul_le_mul hDiff hTr (abs_nonneg _)
+      (add_nonneg (le_trans (by norm_num) hLo) (by norm_num))
+    have h2 : (R1 + 1 / 1500) * (1 + 1 / 50000) ≤ R1 + 1 / 50 := by
+      have hRe : (R1 + 1 / 1500) * (1 + 1 / 50000) =
+          R1 + ((1 / 50000) * R1 + (1 / 1500) * (1 + 1 / 50000)) := by ring
+      rw [hRe]
+      exact add_le_add le_rfl
+        (le_trans (add_le_add (mul_le_mul_of_nonneg_left hHi (by norm_num)) le_rfl) (by norm_num))
+    have h3 := mul_le_mul_of_nonneg_left (le_trans h1 h2) (by norm_num : (0 : ℚ) ≤ 1 / 100)
+    have hEq : (1 / 100 : ℚ) * (R1 + 1 / 50) = R1 / 100 + 1 / 5000 := by ring
+    exact hEq ▸ h3
+  exact q_abs_le_of_sub_add hA (le_trans (abs_add_le _ _) (add_le_add hV hProd)) (by
+    have hEq : (1 / 4000 : ℚ) + (R1 / 100 + 1 / 5000) + 1 / 30000 =
+        R1 / 100 + (1 / 4000 + 1 / 5000 + 1 / 30000) := by ring
+    rw [hEq]; exact add_le_add le_rfl (by norm_num))
+
 theorem headZeroWeights_abs_zero {h : LinearHead 16} (hz : HeadZeroWeights h) (i : Fin 16) :
     |numerical32 (h.weights.get i).value| ≤ 0 := by
   rw [hz i, abs_zero]
@@ -137,8 +284,6 @@ theorem zeroLatent_backup_step
     |numerical32 (next.actionValues.get q.action).bias.value - refQ| ≤
       dQ + (1 / 100) * (eR + VB) + 1 / 20000 := by
   intro next pulled q
-  have hVBNN : 0 ≤ VB := le_trans (abs_nonneg _) hVB
-  have hDQNN : 0 ≤ dQ := le_trans (abs_nonneg _) hDQ
   have hF := smdpDynaBackupStep_fields state (v2OptionPolicy probeCfg mask) hPop
   have hVW0 : ∀ i : Fin 16, |numerical32 (state.stateValue.weights.get i).value| ≤ 0 :=
     headZeroWeights_abs_zero hVZW
@@ -154,59 +299,42 @@ theorem zeroLatent_backup_step
   set optTarget := (smdpBellmanTargetCosted state.stateValue optPred).val
   set jointTarget := maxValueScalar primTarget optTarget
   have hRewZ : |numerical32 primPred.reward.value -
-      numerical32 (state.transitions.get q.action).rewardBias.value| ≤ 1 / 50000 := by
-    have h2 : |numerical32 primPred.reward.value - (((List.finRange 16).map fun i =>
-        numerical32 ((state.transitions.get q.action).rewardWeights.get i).value *
-          numerical32 (q.latent.get i).value).sum +
-        numerical32 (state.transitions.get q.action).rewardBias.value)| ≤ 1 / 50000 := hTB.2.1
-    have hS0 : ((List.finRange 16).map fun i =>
-        numerical32 ((state.transitions.get q.action).rewardWeights.get i).value *
-          numerical32 (q.latent.get i).value).sum = 0 := list_sum16_zero_right _ q.latent hZQ
-    rw [hS0, zero_add] at h2
-    exact h2
+      numerical32 (state.transitions.get q.action).rewardBias.value| ≤ 1 / 50000 :=
+    q_sub_zero_add hTB.2.1 (list_sum16_zero_right _ q.latent hZQ)
   have hVN : numerical32 vNextPrim.value = numerical32 state.stateValue.bias.value :=
     linearHead_eval16_zeroWeights state.stateValue primPred.nextLatent hVZW
   have hPrimApprox : |numerical32 primTarget.value -
       (numerical32 (state.transitions.get q.action).rewardBias.value +
-        (127 / 128) * numerical32 state.stateValue.bias.value)| ≤ 2 / 50000 := by
-    have hId : numerical32 primTarget.value -
-        (numerical32 (state.transitions.get q.action).rewardBias.value +
-          (127 / 128) * numerical32 state.stateValue.bias.value) =
-        (numerical32 primTarget.value -
-          (numerical32 primPred.reward.value + (127 / 128) * numerical32 vNextPrim.value)) +
-        (numerical32 primPred.reward.value -
-          numerical32 (state.transitions.get q.action).rewardBias.value) := by
-      rw [hVN]; ring
-    rw [hId]
-    have hTri := abs_add_le
-      (numerical32 primTarget.value -
-        (numerical32 primPred.reward.value + (127 / 128) * numerical32 vNextPrim.value))
-      (numerical32 primPred.reward.value -
-        numerical32 (state.transitions.get q.action).rewardBias.value)
-    linarith only [hTri, hTB.2.2.2.2.1, hRewZ]
+        (127 / 128) * numerical32 state.stateValue.bias.value)| ≤ 2 / 50000 :=
+    q_prim_approx (hVN ▸ hTB.2.2.2.2.1) hRewZ (by norm_num)
   have hPrimAbs : |numerical32 primTarget.value| ≤ M + VB + 1 / 10000 := by
-    have hEx : |numerical32 (state.transitions.get q.action).rewardBias.value +
-        (127 / 128) * numerical32 state.stateValue.bias.value| ≤ M + VB := by
-      have h1 := abs_add_le (numerical32 (state.transitions.get q.action).rewardBias.value)
-        ((127 / 128) * numerical32 state.stateValue.bias.value)
-      rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 127 / 128)] at h1
-      have hRWNN : 0 ≤ RW := le_trans (abs_nonneg _) (hTrans.rewW ⟨0, by decide⟩)
-      have hRB : |numerical32 (state.transitions.get q.action).rewardBias.value| ≤ RB :=
-        hTrans.rewB
-      linarith only [h1, hRB, hRBM, hRWNN, hVB, hVBNN]
-    have h2 := plan_q_abs_le_of_sub hPrimApprox hEx; linarith only [h2]
+    have hRWNN : 0 ≤ RW := le_trans (abs_nonneg _) (hTrans.rewW ⟨0, by decide⟩)
+    have hRBLeM : |numerical32 (state.transitions.get q.action).rewardBias.value| ≤ M :=
+      le_trans hTrans.rewB (le_trans (le_add_of_nonneg_left (mul_nonneg (by norm_num) hRWNN)) hRBM)
+    have hVSc : |(127 / 128) * numerical32 state.stateValue.bias.value| ≤ VB := by
+      rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 127 / 128)]
+      exact le_trans (mul_le_of_le_one_left (abs_nonneg _) (by norm_num)) hVB
+    exact q_abs_le_of_sub_add hPrimApprox (q_abs_add_le_const hRBLeM hVSc le_rfl)
+      (add_le_add le_rfl (by norm_num))
   have hJointAbs : |numerical32 jointTarget.value| ≤ M + VB + 1 / 10000 := by
     have hOptLe : |numerical32 optTarget.value| ≤ M + VB + 1 / 10000 := by
       have hO : |numerical32 optTarget.value| ≤ (16 * OW + OB) + (16 * 0 + VB) + 1 / 10000 :=
         hTB.2.2.2.2.2.1
-      linarith only [hO, hOM]
+      rw [mul_zero, zero_add] at hO
+      exact le_trans hO (add_le_add (add_le_add hOM le_rfl) le_rfl)
     exact maxValueScalar_abs_le primTarget optTarget _ hPrimAbs hOptLe
+  have hTotQ : M + VB + 1 / 10000 + 16 * 0 + QB ≤ 38 :=
+    le_trans (add_le_add (add_le_add (add_le_add (add_le_add hMLe hVBLe) le_rfl) le_rfl) hQBLe)
+      (by norm_num)
+  have hTotV : M + VB + 1 / 10000 + 16 * 0 + VB ≤ 38 :=
+    le_trans (add_le_add (add_le_add (add_le_add (add_le_add hMLe hVBLe) le_rfl) le_rfl) hVBLe)
+      (by norm_num)
   have hQUpd := linearHead_update_bounds (state.actionValues.get q.action) q.latent primTarget
     0 QB (M + VB + 1 / 10000) (headZeroWeights_abs_zero (hQZW q.action)) (hQB q.action) hPrimAbs
-    (by norm_num) (by linarith only [hQBLe]) (by linarith only [hMLe, hVBLe, hQBLe])
+    (by norm_num) (le_trans hQBLe (by norm_num)) hTotQ
   have hVUpd := linearHead_update_bounds state.stateValue q.latent jointTarget
     0 VB (M + VB + 1 / 10000) hVW0 hVB hJointAbs
-    (by norm_num) (by linarith only [hVBLe]) (by linarith only [hMLe, hVBLe])
+    (by norm_num) (le_trans hVBLe (by norm_num)) hTotV
   refine ⟨hF.1, hF.2.1, hF.2.2.1, hF.2.2.2.1, hF.2.2.2.2.1, hF.2.2.2.2.2.1, ?_, ?_, ?_,
     hF.2.2.2.2.2.2.2.1, ?_⟩
   · intro i
@@ -227,70 +355,11 @@ theorem zeroLatent_backup_step
   · rw [hF.2.2.2.2.2.2.2.2]
     have hVPred : numerical32 (state.stateValue.eval q.latent).value =
         numerical32 state.stateValue.bias.value := hVUpd.2.2.2.2 hVZW
-    have hUB : |numerical32 (state.stateValue.update defaultPlannerStepSize q.latent
-        jointTarget).bias.value - (numerical32 state.stateValue.bias.value +
-        (1 / 100) * (numerical32 jointTarget.value - numerical32 state.stateValue.bias.value))| ≤
-        1 / 30000 := by
-      have h1 : |numerical32 (state.stateValue.update defaultPlannerStepSize q.latent
-          jointTarget).bias.value - (numerical32 state.stateValue.bias.value +
-          (1 / 100) * (numerical32 jointTarget.value -
-            numerical32 (state.stateValue.eval q.latent).value))| ≤ 1 / 30000 := hVUpd.1
-      rw [hVPred] at h1; exact h1
-    have hEx : |numerical32 state.stateValue.bias.value +
-        (1 / 100) * (numerical32 jointTarget.value - numerical32 state.stateValue.bias.value)| ≤
-        VB + (1 / 100) * M + 1 / 1000000 := by
-      have hId : numerical32 state.stateValue.bias.value +
-          (1 / 100) * (numerical32 jointTarget.value - numerical32 state.stateValue.bias.value) =
-          (99 / 100) * numerical32 state.stateValue.bias.value +
-          (1 / 100) * numerical32 jointTarget.value := by ring
-      rw [hId]
-      have hTri := abs_add_le ((99 / 100) * numerical32 state.stateValue.bias.value)
-        ((1 / 100) * numerical32 jointTarget.value)
-      rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 99 / 100),
-        abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)] at hTri
-      linarith only [hTri, hVB, hJointAbs]
-    have h1 := plan_q_abs_le_of_sub hUB hEx; linarith only [h1]
+    exact q_v_step_abs (hVPred ▸ hVUpd.1) hVB hJointAbs
   · rw [hF.2.2.2.2.2.2.1]
     have hQPred : numerical32 ((state.actionValues.get q.action).eval q.latent).value =
         numerical32 (state.actionValues.get q.action).bias.value := hQUpd.2.2.2.2 (hQZW q.action)
-    set bOld := numerical32 (state.actionValues.get q.action).bias.value
-    set rOld := numerical32 (state.transitions.get q.action).rewardBias.value
-    set vOld := numerical32 state.stateValue.bias.value
-    have hUB : |numerical32 ((state.actionValues.get q.action).update defaultPlannerStepSize
-        q.latent primTarget).bias.value -
-        (bOld + (1 / 100) * (numerical32 primTarget.value - bOld))| ≤ 1 / 30000 := by
-      have h1 : |numerical32 ((state.actionValues.get q.action).update defaultPlannerStepSize
-          q.latent primTarget).bias.value -
-          (bOld + (1 / 100) * (numerical32 primTarget.value -
-            numerical32 ((state.actionValues.get q.action).eval q.latent).value))| ≤
-          1 / 30000 := hQUpd.1
-      rw [hQPred] at h1; exact h1
-    have hId : numerical32 ((state.actionValues.get q.action).update defaultPlannerStepSize
-          q.latent primTarget).bias.value - refQ =
-        (numerical32 ((state.actionValues.get q.action).update defaultPlannerStepSize
-          q.latent primTarget).bias.value -
-          (bOld + (1 / 100) * (numerical32 primTarget.value - bOld))) +
-        ((99 / 100) * (bOld - refQ) +
-          (1 / 100) * ((numerical32 primTarget.value - (rOld + (127 / 128) * vOld)) +
-            ((rOld - refQ) + (127 / 128) * vOld))) := by ring
-    rw [hId]
-    have hT1 := abs_add_le
-      (numerical32 ((state.actionValues.get q.action).update defaultPlannerStepSize
-        q.latent primTarget).bias.value -
-        (bOld + (1 / 100) * (numerical32 primTarget.value - bOld)))
-      ((99 / 100) * (bOld - refQ) +
-        (1 / 100) * ((numerical32 primTarget.value - (rOld + (127 / 128) * vOld)) +
-          ((rOld - refQ) + (127 / 128) * vOld)))
-    have hT2 := abs_add_le ((99 / 100) * (bOld - refQ))
-      ((1 / 100) * ((numerical32 primTarget.value - (rOld + (127 / 128) * vOld)) +
-        ((rOld - refQ) + (127 / 128) * vOld)))
-    have hT3 := abs_add_le (numerical32 primTarget.value - (rOld + (127 / 128) * vOld))
-      ((rOld - refQ) + (127 / 128) * vOld)
-    have hT4 := abs_add_le (rOld - refQ) ((127 / 128) * vOld)
-    rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 99 / 100)] at hT2
-    rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)] at hT2
-    rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 127 / 128)] at hT4
-    linarith only [hT1, hT2, hT3, hT4, hUB, hDQ, hDQNN, hPrimApprox, hER, hVB, hVBNN]
+    exact q_q_step_diff (hQPred ▸ hQUpd.1) hPrimApprox hDQ hER hVB
 
 structure PrefixP1 (a0 : Fin 2) (z0 : LatentVec 16)
     (p1 : SmdpPlannerState probeCfg.plannerConfig) : Prop where
@@ -366,6 +435,82 @@ structure PrefixP3 (a0 a1 : Fin 2) (z0 z1 : LatentVec 16) (s R1 : ℚ)
 theorem fin2_cases_ne {a0 a1 : Fin 2} (hNe : a1 ≠ a0) (a : Fin 2) : a = a0 ∨ a = a1 := by
   omega
 
+private structure T0BkInv (a0 : Fin 2) (z0 : LatentVec 16) (B : ℚ)
+    (st : SmdpPlannerState probeCfg.plannerConfig) : Prop where
+  pop : st.queries.populatedCount = 1
+  wc : st.queries.writeCursor.val = 1
+  rc : st.queries.readCursor.val = 0
+  e0 : st.queries.entries.get ⟨0, by decide⟩ = ⟨z0, a0⟩
+  tr : ∀ a : Fin 2, TransInv 0 (1 / 16) 0 0 0 0 (st.transitions.get a)
+  opt : ∀ o : Fin 4, OptRewardInv 0 0 0 0 (st.smdpOptions.get o)
+  vZW : HeadZeroWeights st.stateValue
+  vTZ : TraceZeroWeights st.stateValueTrace
+  vB : |numerical32 st.stateValue.bias.value| ≤ B
+  vTB : numerical32 st.stateValueTrace.bias.value = 0
+  qZW : ∀ a : Fin 2, HeadZeroWeights (st.actionValues.get a)
+  qTZ : ∀ a : Fin 2, TraceZeroWeights (st.actionValueTraces.get a)
+  qB : ∀ a : Fin 2, |numerical32 (st.actionValues.get a).bias.value| ≤ B
+  qTB : ∀ a : Fin 2, numerical32 (st.actionValueTraces.get a).bias.value = 0
+
+private theorem t0_backup_step (a0 : Fin 2) (z0 : LatentVec 16) (hZ0 : ZeroLatentVec z0)
+    (mask0 : ActionMask probeCfg.maxActions) (st : SmdpPlannerState probeCfg.plannerConfig)
+    (B : ℚ) (hBLe : B ≤ 1 / 4000) (h : T0BkInv a0 z0 B st) :
+    T0BkInv a0 z0 (B + 1 / 16000) (smdpDynaBackupStep st (v2OptionPolicy probeCfg mask0)) := by
+  set st' := smdpDynaBackupStep st (v2OptionPolicy probeCfg mask0)
+  have hPopS : 0 < st.queries.populatedCount := by rw [h.pop]; decide
+  have hNxt := querySet_next_eq st.queries hPopS ⟨0, by decide⟩ (by rw [h.pop, h.rc])
+  have hQEq : (st.queries.nextPopulatedQuery hPopS).2.1 = ⟨z0, a0⟩ := hNxt.1.trans h.e0
+  have hZ : ZeroLatentVec (st.queries.nextPopulatedQuery hPopS).2.1.latent := by
+    rw [hQEq]; exact hZ0
+  have hBk := zeroLatent_backup_step st mask0 hPopS hZ 0 (1 / 16) 0 0 0 0 0 0 0 0 B B 0 0 0 B
+    (h.tr _) (h.opt _) h.vZW h.qZW h.vB h.qB
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) (le_trans hBLe (by norm_num)) (le_trans hBLe (by norm_num))
+    (by norm_num) (by norm_num) (by norm_num)
+    (by rw [sub_zero]; exact (h.tr _).rewB) (by rw [sub_zero]; exact h.qB _)
+  have hQSt : st'.queries = (st.queries.nextPopulatedQuery hPopS).2.2 := hBk.2.2.2.2.2.1
+  refine ⟨(congrArg QuerySet.populatedCount hQSt).trans (hNxt.2.2.2.1.trans h.pop),
+    (congrArg (fun qs => qs.writeCursor.val) hQSt).trans
+      ((congrArg Fin.val hNxt.2.2.1).trans h.wc),
+    (congrArg (fun qs => qs.readCursor.val) hQSt).trans
+      (hNxt.2.2.2.2.trans (by rw [h.pop, h.rc])),
+    (congrArg (fun qs => qs.entries.get ⟨0, by decide⟩) hQSt).trans
+      ((congrArg (fun v => v.get ⟨0, by decide⟩) hNxt.2.1).trans h.e0),
+    fun a => by rw [hBk.1]; exact h.tr a,
+    fun o => by rw [hBk.2.1]; exact h.opt o,
+    hBk.2.2.2.2.2.2.1, by rw [hBk.2.2.1]; exact h.vTZ,
+    by have h1 : |numerical32 st'.stateValue.bias.value| ≤ B + (1 / 100) * 0 + 1 / 20000 :=
+        hBk.2.2.2.2.2.2.2.2.1
+       rw [mul_zero, add_zero] at h1
+       exact le_trans h1 (add_le_add le_rfl (by norm_num)),
+    by rw [hBk.2.2.1]; exact h.vTB, hBk.2.2.2.2.2.2.2.1,
+    fun a => by rw [hBk.2.2.2.1]; exact h.qTZ a, fun a => ?_,
+    fun a => by rw [hBk.2.2.2.1]; exact h.qTB a⟩
+  by_cases hEq : a = (st.queries.nextPopulatedQuery hPopS).2.1.action
+  · subst hEq
+    have h1 : |numerical32 (st'.actionValues.get _).bias.value - 0| ≤
+        B + (1 / 100) * (0 + B) + 1 / 20000 := hBk.2.2.2.2.2.2.2.2.2.2
+    rw [sub_zero, zero_add, add_assoc] at h1
+    exact le_trans h1 (add_le_add le_rfl
+      (le_trans (add_le_add (mul_le_mul_of_nonneg_left hBLe (by norm_num)) le_rfl) (by norm_num)))
+  · have hNE := hBk.2.2.2.2.2.2.2.2.2.1 a hEq
+    change |numerical32 (st'.actionValues.get a).bias.value| ≤ _
+    rw [hNE]; exact le_trans (h.qB a) (le_add_of_nonneg_right (by norm_num))
+
+private theorem t0_backup_4steps (a0 : Fin 2) (z0 : LatentVec 16) (hZ0 : ZeroLatentVec z0)
+    (mask0 : ActionMask probeCfg.maxActions) (st : SmdpPlannerState probeCfg.plannerConfig)
+    (h0 : T0BkInv a0 z0 0 st) :
+    PrefixP1 a0 z0 (runSmdpBackups 4 st (v2OptionPolicy probeCfg mask0)).1 := by
+  have hPop : 0 < st.queries.populatedCount := by rw [h0.pop]; decide
+  have h1 := t0_backup_step a0 z0 hZ0 mask0 st 0 (by norm_num) h0
+  have h2 := t0_backup_step a0 z0 hZ0 mask0 _ _ (by norm_num) h1
+  have h3 := t0_backup_step a0 z0 hZ0 mask0 _ _ (by norm_num) h2
+  have h4 := t0_backup_step a0 z0 hZ0 mask0 _ _ (by norm_num) h3
+  rw [runSmdpBackups_4_eq st (v2OptionPolicy probeCfg mask0) hPop]
+  exact ⟨h4.pop, h4.wc, h4.rc, h4.e0, h4.tr, h4.opt, h4.vZW, h4.vTZ,
+    le_trans h4.vB (by norm_num), h4.vTB, h4.qZW, h4.qTZ,
+    fun a => le_trans (h4.qB a) (by norm_num), h4.qTB⟩
+
 theorem planner_t0_step (a0 : Fin 2) (z0 : LatentVec 16) (hZ0 : ZeroLatentVec z0)
     (mask0 : ActionMask probeCfg.maxActions) (tr : OptionTrack)
     (hTr : tr.Valid probeCfg.optionCount) :
@@ -382,126 +527,204 @@ theorem planner_t0_step (a0 : Fin 2) (z0 : LatentVec 16) (hZ0 : ZeroLatentVec z0
       p0.queries.populatedCount = 0 := QuerySet.initial_fields 16 2 16 (by decide) (by decide)
   have hPush := querySet_push_eq p0.queries probeCfg.plannerConfig.queryCapacityPos ⟨z0, a0⟩
     (by rw [hQ0.2.2]; decide)
-  have hPop : 0 < seeded.queries.populatedCount := by
-    have h1 : seeded.queries.populatedCount = p0.queries.populatedCount + 1 := hPush.1
-    rw [h1, hQ0.2.2]; decide
-  have hStep : ∀ (st : SmdpPlannerState probeCfg.plannerConfig) (B : ℚ),
-      0 ≤ B → B ≤ 1 / 4000 →
-      st.queries.populatedCount = 1 → st.queries.writeCursor.val = 1 →
-      st.queries.readCursor.val = 0 → st.queries.entries.get ⟨0, by decide⟩ = ⟨z0, a0⟩ →
-      (∀ a : Fin 2, TransInv 0 (1 / 16) 0 0 0 0 (st.transitions.get a)) →
-      (∀ o : Fin 4, OptRewardInv 0 0 0 0 (st.smdpOptions.get o)) →
-      HeadZeroWeights st.stateValue → TraceZeroWeights st.stateValueTrace →
-      |numerical32 st.stateValue.bias.value| ≤ B →
-      numerical32 st.stateValueTrace.bias.value = 0 →
-      (∀ a : Fin 2, HeadZeroWeights (st.actionValues.get a)) →
-      (∀ a : Fin 2, TraceZeroWeights (st.actionValueTraces.get a)) →
-      (∀ a : Fin 2, |numerical32 (st.actionValues.get a).bias.value| ≤ B) →
-      (∀ a : Fin 2, numerical32 (st.actionValueTraces.get a).bias.value = 0) →
-      let st' := smdpDynaBackupStep st (v2OptionPolicy probeCfg mask0)
-      st'.queries.populatedCount = 1 ∧ st'.queries.writeCursor.val = 1 ∧
-      st'.queries.readCursor.val = 0 ∧
-      st'.queries.entries.get ⟨0, by decide⟩ = ⟨z0, a0⟩ ∧
-      (∀ a : Fin 2, TransInv 0 (1 / 16) 0 0 0 0 (st'.transitions.get a)) ∧
-      (∀ o : Fin 4, OptRewardInv 0 0 0 0 (st'.smdpOptions.get o)) ∧
-      HeadZeroWeights st'.stateValue ∧ TraceZeroWeights st'.stateValueTrace ∧
-      |numerical32 st'.stateValue.bias.value| ≤ B + 1 / 16000 ∧
-      numerical32 st'.stateValueTrace.bias.value = 0 ∧
-      (∀ a : Fin 2, HeadZeroWeights (st'.actionValues.get a)) ∧
-      (∀ a : Fin 2, TraceZeroWeights (st'.actionValueTraces.get a)) ∧
-      (∀ a : Fin 2, |numerical32 (st'.actionValues.get a).bias.value| ≤ B + 1 / 16000) ∧
-      (∀ a : Fin 2, numerical32 (st'.actionValueTraces.get a).bias.value = 0) := by
-    intro st B hBNN hBLe hP hW hR hE hTI hOI hVZW hVTZ hVB hVTB hQZW hQTZ hQB hQTB st'
-    have hPopS : 0 < st.queries.populatedCount := by omega
-    have hNxt := querySet_next_eq st.queries hPopS ⟨0, by decide⟩ (by rw [hP, hR])
-    have hQEq : (st.queries.nextPopulatedQuery hPopS).2.1 = ⟨z0, a0⟩ := hNxt.1.trans hE
-    have hZ : ZeroLatentVec (st.queries.nextPopulatedQuery hPopS).2.1.latent := by
-      rw [hQEq]; exact hZ0
-    have hBk := zeroLatent_backup_step st mask0 hPopS hZ 0 (1 / 16) 0 0 0 0 0 0 0 0 B B 0 0 0 B
-      (hTI _) (hOI _) hVZW hQZW hVB hQB
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by linarith only [hBLe]) (by linarith only [hBLe])
-      (by norm_num) (by norm_num) (by norm_num)
-      (by rw [sub_zero]; exact (hTI _).rewB) (by rw [sub_zero]; exact hQB _)
-    have hQSt : st'.queries = (st.queries.nextPopulatedQuery hPopS).2.2 := hBk.2.2.2.2.2.1
-    refine ⟨(congrArg QuerySet.populatedCount hQSt).trans (hNxt.2.2.2.1.trans hP),
-      (congrArg (fun qs => qs.writeCursor.val) hQSt).trans
-        ((congrArg Fin.val hNxt.2.2.1).trans hW),
-      (congrArg (fun qs => qs.readCursor.val) hQSt).trans
-        (hNxt.2.2.2.2.trans (by rw [hP, hR])),
-      (congrArg (fun qs => qs.entries.get ⟨0, by decide⟩) hQSt).trans
-        ((congrArg (fun v => v.get ⟨0, by decide⟩) hNxt.2.1).trans hE),
-      fun a => by rw [hBk.1]; exact hTI a,
-      fun o => by rw [hBk.2.1]; exact hOI o,
-      hBk.2.2.2.2.2.2.1, by rw [hBk.2.2.1]; exact hVTZ,
-      by have h1 : |numerical32 st'.stateValue.bias.value| ≤ B + (1 / 100) * 0 + 1 / 20000 :=
-          hBk.2.2.2.2.2.2.2.2.1; linarith only [h1],
-      by rw [hBk.2.2.1]; exact hVTB, hBk.2.2.2.2.2.2.2.1,
-      fun a => by rw [hBk.2.2.2.1]; exact hQTZ a, fun a => ?_,
-      fun a => by rw [hBk.2.2.2.1]; exact hQTB a⟩
-    by_cases hEq : a = (st.queries.nextPopulatedQuery hPopS).2.1.action
-    · subst hEq
-      have h1 : |numerical32 (st'.actionValues.get _).bias.value - 0| ≤
-          B + (1 / 100) * (0 + B) + 1 / 20000 := hBk.2.2.2.2.2.2.2.2.2.2
-      rw [sub_zero] at h1; linarith only [h1, hBNN, hBLe]
-    · have hNE := hBk.2.2.2.2.2.2.2.2.2.1 a hEq
-      change |numerical32 (st'.actionValues.get a).bias.value| ≤ _
-      rw [hNE]; linarith only [hQB a]
   have hE0 : seeded.queries.entries.get ⟨0, by decide⟩ = ⟨z0, a0⟩ :=
     (congrArg (fun idx => (p0.queries.push probeCfg.plannerConfig.queryCapacityPos
       ⟨z0, a0⟩).entries.get idx) (Fin.ext hQ0.2.2)).symm.trans hPush.2.2.2.1
-  have h1 := hStep seeded 0 (by norm_num) (by norm_num)
-    (hPush.1.trans (by rw [hQ0.2.2]))
-    (hPush.2.1.trans (by rw [hQ0.2.2]; decide))
-    ((congrArg Fin.val hPush.2.2.1).trans (congrArg Fin.val hQ0.2.1)) hE0
-    (fun a => by
-      change TransInv 0 (1 / 16) 0 0 0 0
-        ((Vector.replicate 2 (TransitionSlice.initial 16)).get a)
-      rw [plan_vec_get_replicate]; exact transInv_initial)
-    (fun o => by
-      change OptRewardInv 0 0 0 0
-        ((Vector.replicate 4 (SmdpOptionModel.initial 16 2 defaultPlannerGamma)).get o)
-      rw [plan_vec_get_replicate]; exact optRewardInv_initial)
-    headZeroWeights_initial traceZeroWeights_initial
-    (by change |numerical32 (LinearHead.initial 16).bias.value| ≤ 0
-        rw [linearHead_initial_bias_num, abs_zero])
-    linearTrace_zero_bias_num
-    (fun a => by
-      change HeadZeroWeights ((Vector.replicate 2 (LinearHead.initial 16)).get a)
-      rw [plan_vec_get_replicate]; exact headZeroWeights_initial)
-    (fun a => by
-      change TraceZeroWeights ((Vector.replicate 2 (LinearTrace.zero 16)).get a)
-      rw [plan_vec_get_replicate]; exact traceZeroWeights_initial)
-    (fun a => by
-      change |numerical32 ((Vector.replicate 2 (LinearHead.initial 16)).get a).bias.value| ≤ 0
-      rw [plan_vec_get_replicate, linearHead_initial_bias_num, abs_zero])
-    (fun a => by
-      change numerical32 ((Vector.replicate 2 (LinearTrace.zero 16)).get a).bias.value = 0
-      rw [plan_vec_get_replicate]; exact linearTrace_zero_bias_num)
-  have h2 := hStep _ (1 / 16000) (by norm_num) (by norm_num) h1.1 h1.2.1 h1.2.2.1 h1.2.2.2.1
-    h1.2.2.2.2.1 h1.2.2.2.2.2.1 h1.2.2.2.2.2.2.1 h1.2.2.2.2.2.2.2.1
-    (by linarith only [h1.2.2.2.2.2.2.2.2.1]) h1.2.2.2.2.2.2.2.2.2.1
-    h1.2.2.2.2.2.2.2.2.2.2.1 h1.2.2.2.2.2.2.2.2.2.2.2.1
-    (fun a => by linarith only [h1.2.2.2.2.2.2.2.2.2.2.2.2.1 a])
-    h1.2.2.2.2.2.2.2.2.2.2.2.2.2
-  have h3 := hStep _ (2 / 16000) (by norm_num) (by norm_num) h2.1 h2.2.1 h2.2.2.1 h2.2.2.2.1
-    h2.2.2.2.2.1 h2.2.2.2.2.2.1 h2.2.2.2.2.2.2.1 h2.2.2.2.2.2.2.2.1
-    (by linarith only [h2.2.2.2.2.2.2.2.2.1]) h2.2.2.2.2.2.2.2.2.2.1
-    h2.2.2.2.2.2.2.2.2.2.2.1 h2.2.2.2.2.2.2.2.2.2.2.2.1
-    (fun a => by linarith only [h2.2.2.2.2.2.2.2.2.2.2.2.2.1 a])
-    h2.2.2.2.2.2.2.2.2.2.2.2.2.2
-  have h4 := hStep _ (3 / 16000) (by norm_num) (by norm_num) h3.1 h3.2.1 h3.2.2.1 h3.2.2.2.1
-    h3.2.2.2.2.1 h3.2.2.2.2.2.1 h3.2.2.2.2.2.2.1 h3.2.2.2.2.2.2.2.1
-    (by linarith only [h3.2.2.2.2.2.2.2.2.1]) h3.2.2.2.2.2.2.2.2.2.1
-    h3.2.2.2.2.2.2.2.2.2.2.1 h3.2.2.2.2.2.2.2.2.2.2.2.1
-    (fun a => by linarith only [h3.2.2.2.2.2.2.2.2.2.2.2.2.1 a])
-    h3.2.2.2.2.2.2.2.2.2.2.2.2.2
-  rw [runSmdpBackups_4_eq seeded (v2OptionPolicy probeCfg mask0) hPop]
-  exact ⟨h4.1, h4.2.1, h4.2.2.1, h4.2.2.2.1, h4.2.2.2.2.1, h4.2.2.2.2.2.1, h4.2.2.2.2.2.2.1,
-    h4.2.2.2.2.2.2.2.1, by linarith only [h4.2.2.2.2.2.2.2.2.1],
-    h4.2.2.2.2.2.2.2.2.2.1, h4.2.2.2.2.2.2.2.2.2.2.1, h4.2.2.2.2.2.2.2.2.2.2.2.1,
-    fun a => by linarith only [h4.2.2.2.2.2.2.2.2.2.2.2.2.1 a],
-    h4.2.2.2.2.2.2.2.2.2.2.2.2.2⟩
+  exact t0_backup_4steps a0 z0 hZ0 mask0 seeded
+    ⟨hPush.1.trans (by rw [hQ0.2.2]),
+     hPush.2.1.trans (by rw [hQ0.2.2]; decide),
+     (congrArg Fin.val hPush.2.2.1).trans (congrArg Fin.val hQ0.2.1), hE0,
+     fun a => by
+       change TransInv 0 (1 / 16) 0 0 0 0 ((Vector.replicate 2 (TransitionSlice.initial 16)).get a)
+       rw [plan_vec_get_replicate]; exact transInv_initial,
+     fun o => by
+       change OptRewardInv 0 0 0 0
+         ((Vector.replicate 4 (SmdpOptionModel.initial 16 2 defaultPlannerGamma)).get o)
+       rw [plan_vec_get_replicate]; exact optRewardInv_initial,
+     headZeroWeights_initial, traceZeroWeights_initial,
+     by change |numerical32 (LinearHead.initial 16).bias.value| ≤ 0
+        rw [linearHead_initial_bias_num, abs_zero],
+     linearTrace_zero_bias_num,
+     fun a => by
+       change HeadZeroWeights ((Vector.replicate 2 (LinearHead.initial 16)).get a)
+       rw [plan_vec_get_replicate]; exact headZeroWeights_initial,
+     fun a => by
+       change TraceZeroWeights ((Vector.replicate 2 (LinearTrace.zero 16)).get a)
+       rw [plan_vec_get_replicate]; exact traceZeroWeights_initial,
+     fun a => by
+       change |numerical32 ((Vector.replicate 2 (LinearHead.initial 16)).get a).bias.value| ≤ 0
+       rw [plan_vec_get_replicate, linearHead_initial_bias_num, abs_zero],
+     fun a => by
+       change numerical32 ((Vector.replicate 2 (LinearTrace.zero 16)).get a).bias.value = 0
+       rw [plan_vec_get_replicate]; exact linearTrace_zero_bias_num⟩
+
+private structure T1BkInv (a0 a1 : Fin 2) (z0 : LatentVec 16)
+    (s u : ℚ) (rc : Nat) (VB dQ : ℚ)
+    (st : SmdpPlannerState probeCfg.plannerConfig) : Prop where
+  pop : st.queries.populatedCount = 2
+  wc : st.queries.writeCursor.val = 2
+  rcEq : st.queries.readCursor.val = rc
+  e0 : st.queries.entries.get ⟨0, by decide⟩ = ⟨z0, a0⟩
+  e1 : st.queries.entries.get ⟨1, by decide⟩ = ⟨z0, a0⟩
+  tr0 : TransInv 0 (1 / 16) 0 (1 / 80) 0 (u + 1 / 10000) (st.transitions.get a0)
+  tr0B : |numerical32 (st.transitions.get a0).rewardBias.value - s * u| ≤ 1 / 25000
+  tr1 : TransInv 0 (1 / 16) 0 0 0 0 (st.transitions.get a1)
+  opt : ∀ o : Fin 4,
+    OptRewardInv (1 / 25000) (u + 1 / 1000) (1 / 20000) (4 / 5) (st.smdpOptions.get o)
+  vZW : HeadZeroWeights st.stateValue
+  vTZ : TraceZeroWeights st.stateValueTrace
+  vB : |numerical32 st.stateValue.bias.value| ≤ VB
+  vTBLo : -(1 / 1000) ≤ numerical32 st.stateValueTrace.bias.value
+  vTBHi : numerical32 st.stateValueTrace.bias.value ≤ 1 + 1 / 50000
+  qZW : ∀ a : Fin 2, HeadZeroWeights (st.actionValues.get a)
+  qTZ : ∀ a : Fin 2, TraceZeroWeights (st.actionValueTraces.get a)
+  qB0 : |numerical32 (st.actionValues.get a0).bias.value - s * u| ≤ dQ
+  qB1 : |numerical32 (st.actionValues.get a1).bias.value| ≤ 1 / 3000
+  qTB0 : numerical32 (st.actionValueTraces.get a0).bias.value = 1
+  qTB1 : numerical32 (st.actionValueTraces.get a1).bias.value = 0
+
+private theorem t1_backup_step (a0 a1 : Fin 2) (hNe : a1 ≠ a0) (z0 : LatentVec 16)
+    (hZ0 : ZeroLatentVec z0) (mask1 : ActionMask probeCfg.maxActions)
+    (s u : ℚ) (hSUAbs : |s * u| = u) (huHi : u ≤ 3 / 10)
+    (st : SmdpPlannerState probeCfg.plannerConfig) (rc : Nat) (VB dQ : ℚ)
+    (hVBLe : VB ≤ 1) (hDQLe : dQ ≤ 1) (h : T1BkInv a0 a1 z0 s u rc VB dQ st) :
+    T1BkInv a0 a1 z0 s u ((rc + 1) % 2)
+      (VB + (1 / 100) * u + 1 / 10000) (dQ + (1 / 100) * VB + 1 / 15000)
+      (smdpDynaBackupStep st (v2OptionPolicy probeCfg mask1)) := by
+  set st' := smdpDynaBackupStep st (v2OptionPolicy probeCfg mask1)
+  have hPopS : 0 < st.queries.populatedCount := by rw [h.pop]; decide
+  have hSlotLt : rc % 2 < 16 := by omega
+  have hNxt := querySet_next_eq st.queries hPopS ⟨rc % 2, hSlotLt⟩ (by rw [h.pop, h.rcEq])
+  have hQEq : (st.queries.nextPopulatedQuery hPopS).2.1 = ⟨z0, a0⟩ := by
+    refine hNxt.1.trans ?_
+    have hC : rc % 2 = 0 ∨ rc % 2 = 1 := by omega
+    rcases hC with h0 | h1
+    · exact (congrArg (fun idx => st.queries.entries.get idx) (Fin.ext h0)).trans h.e0
+    · exact (congrArg (fun idx => st.queries.entries.get idx) (Fin.ext h1)).trans h.e1
+  have hActEq : (st.queries.nextPopulatedQuery hPopS).2.1.action = a0 := by rw [hQEq]
+  have hLatZ : ZeroLatentVec (st.queries.nextPopulatedQuery hPopS).2.1.latent := by
+    rw [hQEq]; exact hZ0
+  have hQBAll : ∀ a : Fin 2, |numerical32 (st.actionValues.get a).bias.value| ≤ 2 := fun a => by
+    rcases fin2_cases_ne hNe a with rfl | rfl
+    · exact q_abs_le_of_sub_add h.qB0 (by rw [hSUAbs])
+        (le_trans (add_le_add huHi hDQLe) (by norm_num))
+    · exact le_trans h.qB1 (by norm_num)
+  have hBk := zeroLatent_backup_step st mask1 hPopS hLatZ 0 (1 / 16) 0 (1 / 80) 0
+    (u + 1 / 10000) (1 / 25000) (u + 1 / 1000) (1 / 20000) (4 / 5) VB 2 (u + 1 / 500)
+    (s * u) (1 / 25000) dQ
+    (by rw [hActEq]; exact h.tr0) (h.opt _) h.vZW h.qZW h.vB hQBAll
+    (by norm_num) (by norm_num) (by norm_num) (le_trans (add_le_add huHi le_rfl) (by norm_num))
+    (by norm_num) (by norm_num) (le_trans (add_le_add huHi le_rfl) (by norm_num))
+    (le_trans hVBLe (by norm_num)) (by norm_num)
+    (by rw [mul_zero, zero_add]; exact add_le_add le_rfl (by norm_num))
+    (by rw [add_comm (16 * (1 / 25000 : ℚ)), add_assoc]; exact add_le_add le_rfl (by norm_num))
+    (le_trans (add_le_add huHi le_rfl) (by norm_num))
+    (by rw [hActEq]; exact h.tr0B) (by rw [hActEq]; exact h.qB0)
+  have hQSt : st'.queries = (st.queries.nextPopulatedQuery hPopS).2.2 := hBk.2.2.2.2.2.1
+  refine ⟨(congrArg QuerySet.populatedCount hQSt).trans (hNxt.2.2.2.1.trans h.pop),
+    (congrArg (fun qs => qs.writeCursor.val) hQSt).trans
+      ((congrArg Fin.val hNxt.2.2.1).trans h.wc),
+    (congrArg (fun qs => qs.readCursor.val) hQSt).trans
+      (hNxt.2.2.2.2.trans (by rw [h.pop, h.rcEq])),
+    (congrArg (fun qs => qs.entries.get ⟨0, by decide⟩) hQSt).trans
+      ((congrArg (fun v => v.get ⟨0, by decide⟩) hNxt.2.1).trans h.e0),
+    (congrArg (fun qs => qs.entries.get ⟨1, by decide⟩) hQSt).trans
+      ((congrArg (fun v => v.get ⟨1, by decide⟩) hNxt.2.1).trans h.e1),
+    by rw [hBk.1]; exact h.tr0, by rw [hBk.1]; exact h.tr0B, by rw [hBk.1]; exact h.tr1,
+    fun o => by rw [hBk.2.1]; exact h.opt o, hBk.2.2.2.2.2.2.1,
+    by rw [hBk.2.2.1]; exact h.vTZ,
+    by have h1 : |numerical32 st'.stateValue.bias.value| ≤
+        VB + (1 / 100) * (u + 1 / 500) + 1 / 20000 := hBk.2.2.2.2.2.2.2.2.1
+       have hEq : VB + (1 / 100) * (u + 1 / 500) + 1 / 20000 =
+           VB + (1 / 100) * u + (1 / 50000 + 1 / 20000) := by ring
+       exact le_trans (hEq ▸ h1) (add_le_add le_rfl (by norm_num)),
+    by rw [hBk.2.2.1]; exact h.vTBLo, by rw [hBk.2.2.1]; exact h.vTBHi,
+    hBk.2.2.2.2.2.2.2.1, fun a => by rw [hBk.2.2.2.1]; exact h.qTZ a, ?_, ?_,
+    by rw [hBk.2.2.2.1]; exact h.qTB0, by rw [hBk.2.2.2.1]; exact h.qTB1⟩
+  · have h1 : |numerical32 (st'.actionValues.get _).bias.value - s * u| ≤
+        dQ + (1 / 100) * (1 / 25000 + VB) + 1 / 20000 := hBk.2.2.2.2.2.2.2.2.2.2
+    rw [hActEq] at h1
+    have hEq : dQ + (1 / 100) * (1 / 25000 + VB) + 1 / 20000 =
+        dQ + (1 / 100) * VB + (1 / 2500000 + 1 / 20000) := by ring
+    exact le_trans (hEq ▸ h1) (add_le_add le_rfl (by norm_num))
+  · have hNE := hBk.2.2.2.2.2.2.2.2.2.1 a1 (by rw [hActEq]; exact hNe)
+    change |numerical32 (st'.actionValues.get a1).bias.value| ≤ _
+    rw [hNE]; exact h.qB1
+
+private theorem t1_backup_4steps (a0 a1 : Fin 2) (hNe : a1 ≠ a0) (z0 : LatentVec 16)
+    (hZ0 : ZeroLatentVec z0) (mask1 : ActionMask probeCfg.maxActions)
+    (s R1 : ℚ) (hSUAbs : |s * (R1 / 100)| = R1 / 100)
+    (huLo : 1 / 100 ≤ R1 / 100) (huHi : R1 / 100 ≤ 3 / 10)
+    (st : SmdpPlannerState probeCfg.plannerConfig)
+    (h0 : T1BkInv a0 a1 z0 s (R1 / 100) 0 (R1 / 100 + 1 / 2000) (1 / 3000) st) :
+    PrefixP2 a0 a1 z0 s R1 (runSmdpBackups 4 st (v2OptionPolicy probeCfg mask1)).1 := by
+  have hPop : 0 < st.queries.populatedCount := by rw [h0.pop]; decide
+  have hVB0 : R1 / 100 + 1 / 2000 ≤ 4 / 10 := le_trans (add_le_add huHi le_rfl) (by norm_num)
+  have h1 := t1_backup_step a0 a1 hNe z0 hZ0 mask1 s (R1 / 100) hSUAbs huHi st 0 _ _
+    (le_trans hVB0 (by norm_num)) (by norm_num) h0
+  have hVB1 : (R1 / 100 + 1 / 2000) + (1 / 100) * (R1 / 100) + 1 / 10000 ≤ 5 / 10 :=
+    le_trans (add_le_add (add_le_add hVB0 (mul_le_mul_of_nonneg_left huHi (by norm_num))) le_rfl)
+      (by norm_num)
+  have hDQ1 : (1 / 3000 : ℚ) + (1 / 100) * (R1 / 100 + 1 / 2000) + 1 / 15000 ≤ 1 / 10 :=
+    le_trans (add_le_add (add_le_add le_rfl (mul_le_mul_of_nonneg_left hVB0 (by norm_num))) le_rfl)
+      (by norm_num)
+  have h2 := t1_backup_step a0 a1 hNe z0 hZ0 mask1 s (R1 / 100) hSUAbs huHi _ 1 _ _
+    (le_trans hVB1 (by norm_num)) (le_trans hDQ1 (by norm_num)) h1
+  have hVB2 : ((R1 / 100 + 1 / 2000) + (1 / 100) * (R1 / 100) + 1 / 10000) +
+      (1 / 100) * (R1 / 100) + 1 / 10000 ≤ 6 / 10 :=
+    le_trans (add_le_add (add_le_add hVB1 (mul_le_mul_of_nonneg_left huHi (by norm_num))) le_rfl)
+      (by norm_num)
+  have hDQ2 : ((1 / 3000 : ℚ) + (1 / 100) * (R1 / 100 + 1 / 2000) + 1 / 15000) +
+      (1 / 100) * ((R1 / 100 + 1 / 2000) + (1 / 100) * (R1 / 100) + 1 / 10000) + 1 / 15000 ≤
+      2 / 10 :=
+    le_trans (add_le_add (add_le_add hDQ1 (mul_le_mul_of_nonneg_left hVB1 (by norm_num))) le_rfl)
+      (by norm_num)
+  have h3 := t1_backup_step a0 a1 hNe z0 hZ0 mask1 s (R1 / 100) hSUAbs huHi _ 0 _ _
+    (le_trans hVB2 (by norm_num)) (le_trans hDQ2 (by norm_num)) h2
+  have hVB3 : (((R1 / 100 + 1 / 2000) + (1 / 100) * (R1 / 100) + 1 / 10000) +
+      (1 / 100) * (R1 / 100) + 1 / 10000) + (1 / 100) * (R1 / 100) + 1 / 10000 ≤ 7 / 10 :=
+    le_trans (add_le_add (add_le_add hVB2 (mul_le_mul_of_nonneg_left huHi (by norm_num))) le_rfl)
+      (by norm_num)
+  have hDQ3 : (((1 / 3000 : ℚ) + (1 / 100) * (R1 / 100 + 1 / 2000) + 1 / 15000) +
+      (1 / 100) * ((R1 / 100 + 1 / 2000) + (1 / 100) * (R1 / 100) + 1 / 10000) + 1 / 15000) +
+      (1 / 100) * (((R1 / 100 + 1 / 2000) + (1 / 100) * (R1 / 100) + 1 / 10000) +
+        (1 / 100) * (R1 / 100) + 1 / 10000) + 1 / 15000 ≤ 3 / 10 :=
+    le_trans (add_le_add (add_le_add hDQ2 (mul_le_mul_of_nonneg_left hVB2 (by norm_num))) le_rfl)
+      (by norm_num)
+  have h4 := t1_backup_step a0 a1 hNe z0 hZ0 mask1 s (R1 / 100) hSUAbs huHi _ 1 _ _
+    (le_trans hVB3 (by norm_num)) (le_trans hDQ3 (by norm_num)) h3
+  rw [runSmdpBackups_4_eq st (v2OptionPolicy probeCfg mask1) hPop]
+  exact ⟨h4.pop, h4.wc, h4.rcEq, h4.e0, h4.e1, h4.tr0, h4.tr0B, h4.tr1, h4.opt,
+    h4.vZW, h4.vTZ, le_trans h4.vB (by
+      have hEq : ((((R1 / 100 + 1 / 2000) + (1 / 100) * (R1 / 100) + 1 / 10000) +
+          (1 / 100) * (R1 / 100) + 1 / 10000) + (1 / 100) * (R1 / 100) + 1 / 10000) +
+          (1 / 100) * (R1 / 100) + 1 / 10000 = (104 / 100) * (R1 / 100) + 9 / 10000 := by ring
+      rw [hEq]; exact add_le_add le_rfl (by norm_num)),
+    h4.vTBLo, h4.vTBHi, h4.qZW, h4.qTZ, le_trans h4.qB0 (by
+      have hEq : ((((1 / 3000 : ℚ) + (1 / 100) * (R1 / 100 + 1 / 2000) + 1 / 15000) +
+          (1 / 100) * ((R1 / 100 + 1 / 2000) + (1 / 100) * (R1 / 100) + 1 / 10000) + 1 / 15000) +
+          (1 / 100) * (((R1 / 100 + 1 / 2000) + (1 / 100) * (R1 / 100) + 1 / 10000) +
+            (1 / 100) * (R1 / 100) + 1 / 10000) + 1 / 15000) +
+          (1 / 100) * ((((R1 / 100 + 1 / 2000) + (1 / 100) * (R1 / 100) + 1 / 10000) +
+            (1 / 100) * (R1 / 100) + 1 / 10000) + (1 / 100) * (R1 / 100) + 1 / 10000) + 1 / 15000 =
+          (406 / 10000) * (R1 / 100) + 626 / 1000000 := by ring
+      rw [hEq]; exact q_lin_le huLo (by norm_num) (by norm_num)),
+    h4.qB1, h4.qTB0, h4.qTB1⟩
+
+private theorem pushed_queries_p1 (qs qs0 : QuerySet 16 2 16) (z0 : LatentVec 16) (a0 : Fin 2)
+    (hEq : qs = qs0) (hPop : qs0.populatedCount = 1) (hRc : qs0.readCursor.val = 0)
+    (hE0 : qs0.entries.get ⟨0, by decide⟩ = ⟨z0, a0⟩) :
+    let qs' := qs.push probeCfg.plannerConfig.queryCapacityPos ⟨z0, a0⟩
+    qs'.populatedCount = 2 ∧ qs'.writeCursor.val = 2 ∧ qs'.readCursor.val = 0 ∧
+    qs'.entries.get ⟨0, by decide⟩ = ⟨z0, a0⟩ ∧ qs'.entries.get ⟨1, by decide⟩ = ⟨z0, a0⟩ := by
+  subst hEq
+  have hPush := querySet_push_eq qs probeCfg.plannerConfig.queryCapacityPos ⟨z0, a0⟩
+    (by rw [hPop]; decide)
+  exact ⟨hPush.1.trans (by rw [hPop]), hPush.2.1.trans (by rw [hPop]),
+    (congrArg Fin.val hPush.2.2.1).trans hRc,
+    (hPush.2.2.2.2 ⟨0, by decide⟩ (by rw [hPop]; decide)).trans hE0,
+    (congrArg (fun idx => (qs.push probeCfg.plannerConfig.queryCapacityPos ⟨z0, a0⟩).entries.get
+      idx) (Fin.ext hPop)).symm.trans hPush.2.2.2.1⟩
 
 theorem planner_t1_step
     (p1 : SmdpPlannerState probeCfg.plannerConfig)
@@ -520,67 +743,49 @@ theorem planner_t1_step
   intro inp1
   have hSAbs : |s| = 1 := by rcases hS with rfl | rfl <;> norm_num
   have hR1Abs : |numerical32 r1.value| = R1 := by
-    rw [hR1Eq, abs_mul, hSAbs, one_mul, abs_of_nonneg (by linarith only [hR1Lo])]
-  set u : ℚ := R1 / 100
-  have huLo : 1 / 100 ≤ u := by dsimp only [u]; linarith only [hR1Lo]
-  have huHi : u ≤ 3 / 10 := by dsimp only [u]; linarith only [hR1Hi]
-  have hSUAbs : |s * u| = u := by
-    rw [abs_mul, hSAbs, one_mul, abs_of_nonneg (by linarith only [huLo])]
+    rw [hR1Eq, abs_mul, hSAbs, one_mul, abs_of_nonneg (le_trans (by norm_num) hR1Lo)]
+  have huLo : 1 / 100 ≤ R1 / 100 := div_le_div_of_nonneg_right hR1Lo (by norm_num)
+  have huHi : R1 / 100 ≤ 3 / 10 :=
+    le_trans (div_le_div_of_nonneg_right hR1Hi (by norm_num)) (by norm_num)
+  have hSUAbs : |s * (R1 / 100)| = R1 / 100 := by
+    rw [abs_mul, hSAbs, one_mul, abs_of_nonneg (le_trans (by norm_num) huLo)]
   have hML := smdpModelLearn_fields p1 inp1
   set learned := (smdpModelLearnCosted p1 inp1).val
   have hTr0U := transitionSlice_update_bounds (p1.transitions.get a0) z0 z1 r1 0 (1 / 16) 0 0 0 0
     (hP1.tr a0) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by rw [hR1Abs]; linarith only [hR1Hi]) true (fun _ => hZ0)
+    (by norm_num) (by norm_num)
+    (by rw [hR1Abs]; simp only [mul_zero, add_zero]; exact le_trans hR1Hi (by norm_num))
+    true (fun _ => hZ0)
   dsimp only at hTr0U
   have hPred0 : |numerical32 ((p1.transitions.get a0).predictCosted z0).val.reward.value| ≤
       1 / 50000 := by
     have hTP := transitionSlice_predict_bounds (p1.transitions.get a0) z0 0 (1 / 16) 0 0 0 0
       (hP1.tr a0) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    have h2 : |numerical32 ((p1.transitions.get a0).predictCosted z0).val.reward.value -
-        (((List.finRange 16).map fun i =>
-          numerical32 ((p1.transitions.get a0).rewardWeights.get i).value *
-            numerical32 (z0.get i).value).sum +
-          numerical32 (p1.transitions.get a0).rewardBias.value)| ≤ 1 / 50000 := hTP.2
-    have hS0 : ((List.finRange 16).map fun i =>
-        numerical32 ((p1.transitions.get a0).rewardWeights.get i).value *
-          numerical32 (z0.get i).value).sum = 0 := list_sum16_zero_right _ z0 hZ0
-    rw [hS0, zero_add] at h2
-    have h1 := plan_q_abs_le_of_sub h2 (hP1.tr a0).rewB; linarith only [h1]
+    exact q_abs_le_of_sub_add (q_sub_zero_add hTP.2 (list_sum16_zero_right _ z0 hZ0))
+      (hP1.tr a0).rewB (by rw [zero_add])
   have hLTr0Eq : learned.transitions.get a0 =
       ((p1.transitions.get a0).updateCosted defaultPlannerStepSize z0 z1 r1).val := hML.1
-  have hLTr0 : TransInv 0 (1 / 16) 0 (1 / 80) 0 (u + 1 / 10000) (learned.transitions.get a0) := by
+  have hLTr0 : TransInv 0 (1 / 16) 0 (1 / 80) 0 (R1 / 100 + 1 / 10000)
+      (learned.transitions.get a0) := by
     rw [hLTr0Eq]
     exact transInv_mono hTr0U.1 (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by rw [hR1Abs]; dsimp only [u]; linarith only [hR1Hi])
-  have hLTr0B : |numerical32 (learned.transitions.get a0).rewardBias.value - s * u| ≤
+      (by norm_num) (by
+        rw [hR1Abs]
+        have hEq : (0 : ℚ) + (1 / 100) * (R1 + 16 * 0 + 0 + 1 / 10000) + 1 / 30000 =
+            R1 / 100 + (1 / 1000000 + 1 / 30000) := by ring
+        rw [hEq]; exact add_le_add le_rfl (by norm_num))
+  have hLTr0B : |numerical32 (learned.transitions.get a0).rewardBias.value - s * (R1 / 100)| ≤
       1 / 25000 := by
     rw [hLTr0Eq]
     have hRB0 : numerical32 (p1.transitions.get a0).rewardBias.value = 0 :=
       abs_eq_zero.mp (le_antisymm (hP1.tr a0).rewB (abs_nonneg _))
-    have hA : |numerical32 ((p1.transitions.get a0).updateCosted defaultPlannerStepSize z0 z1
-          r1).val.rewardBias.value - (1 / 100) * (s * R1 -
-            numerical32 ((p1.transitions.get a0).predictCosted z0).val.reward.value)| ≤
-        1 / 30000 := by
-      have h1 := hTr0U.2.2.1; rw [hRB0, zero_add, hR1Eq] at h1; exact h1
-    have hId : numerical32 ((p1.transitions.get a0).updateCosted defaultPlannerStepSize z0 z1
-          r1).val.rewardBias.value - s * u =
-        (numerical32 ((p1.transitions.get a0).updateCosted defaultPlannerStepSize z0 z1
-          r1).val.rewardBias.value - (1 / 100) * (s * R1 -
-            numerical32 ((p1.transitions.get a0).predictCosted z0).val.reward.value)) -
-        (1 / 100) * numerical32 ((p1.transitions.get a0).predictCosted z0).val.reward.value := by
-      dsimp only [u]; ring
-    rw [hId]
-    have hTri := abs_sub
-      (numerical32 ((p1.transitions.get a0).updateCosted defaultPlannerStepSize z0 z1
-        r1).val.rewardBias.value - (1 / 100) * (s * R1 -
-          numerical32 ((p1.transitions.get a0).predictCosted z0).val.reward.value))
-      ((1 / 100) * numerical32 ((p1.transitions.get a0).predictCosted z0).val.reward.value)
-    rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)] at hTri
-    linarith only [hTri, hA, hPred0]
+    have hA := hTr0U.2.2.1
+    rw [hRB0, zero_add, hR1Eq] at hA
+    exact q_sub_scaled_err hA hPred0
   have hLTr1 : TransInv 0 (1 / 16) 0 0 0 0 (learned.transitions.get a1) := by
     rw [hML.2.1 a1 hNe]; exact hP1.tr a1
-  have hLOpt : ∀ o : Fin 4,
-      OptRewardInv (1 / 25000) (u + 1 / 1000) (1 / 20000) (4 / 5) (learned.smdpOptions.get o) := by
+  have hLOpt : ∀ o : Fin 4, OptRewardInv (1 / 25000) (R1 / 100 + 1 / 1000) (1 / 20000) (4 / 5)
+      (learned.smdpOptions.get o) := by
     intro o; rw [hML.2.2.1 o]
     change OptRewardInv _ _ _ _ (((p1.smdpOptions.get o).updateCosted .retrace
       defaultPlannerLambda defaultPlannerStepSize (optTgt0.get o) beh0
@@ -591,11 +796,22 @@ theorem planner_t1_step
       (p1.optionsGammaAligned o) mask1 o (optTgt0.get o) beh0 z0 z1 a0 r1 R1 0 0 0 0 0
       (R1 + 1 / 1000) (hP1.opt o) (by rw [hR1Abs]) (fun i => by rw [hZ0 i, abs_zero])
       (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by linarith only [hR1Hi])
-    exact optRewardInv_mono hU (by linarith only [hR1Hi])
-      (by dsimp only [u]; linarith only [hR1Hi]) (by norm_num) (by norm_num)
-  have hPush := querySet_push_eq p1.queries probeCfg.plannerConfig.queryCapacityPos ⟨z0, a0⟩
-    (by rw [hP1.pop]; decide)
+      (by norm_num) (le_trans (add_le_add hR1Hi le_rfl) (by norm_num))
+    exact optRewardInv_mono hU (by
+        simp only [zero_add, add_zero]
+        exact le_trans (add_le_add
+          (mul_le_mul_of_nonneg_right
+            (mul_le_mul_of_nonneg_left (add_le_add hR1Hi le_rfl) (by norm_num)) (by norm_num))
+          le_rfl) (by norm_num))
+      (by
+        have hEq : (0 : ℚ) + (1 / 100) * (R1 + 1 / 1000) * (0 + 1 + 1 / 50000) + 1 / 35000 =
+            R1 / 100 + ((1 / 5000000) * R1 + ((1 / 100000) * (1 + 1 / 50000) + 1 / 35000)) := by
+          ring
+        rw [hEq]
+        exact add_le_add le_rfl
+          (le_trans (add_le_add (mul_le_mul_of_nonneg_left hR1Hi (by norm_num)) le_rfl)
+            (by norm_num)))
+      (by norm_num) (by norm_num)
   set realTc := offPolicyTraceWeight .retrace defaultPlannerLambda tgt0 beh0
   set realRho := realTransitionWeight .retrace tgt0 beh0
   have hTcB := retraceWeight_default_bounds tgt0 beh0
@@ -603,24 +819,12 @@ theorem planner_t1_step
       numerical32 p1.stateValue.bias.value := linearHead_eval16_zeroWeights p1.stateValue z1 hP1.vZW
   set realTgt := bellmanTarget defaultPlannerGamma r1 (p1.stateValue.eval z1)
   have hRTApprox := bellmanTarget_approx r1 (p1.stateValue.eval z1)
-    (by rw [hR1Abs]; linarith only [hR1Hi]) (by rw [hVNext]; linarith only [hP1.vB])
-  have hRTDiff : |numerical32 realTgt.value - s * R1| ≤ 1 / 3000 := by
-    have hId : numerical32 realTgt.value - s * R1 =
-        (numerical32 realTgt.value -
-          (numerical32 r1.value + (127 / 128) * numerical32 (p1.stateValue.eval z1).value)) +
-        (127 / 128) * numerical32 p1.stateValue.bias.value := by
-      rw [hR1Eq, hVNext]; ring
-    rw [hId]
-    have hTri := abs_add_le
-      (numerical32 realTgt.value -
-        (numerical32 r1.value + (127 / 128) * numerical32 (p1.stateValue.eval z1).value))
-      ((127 / 128) * numerical32 p1.stateValue.bias.value)
-    rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 127 / 128)] at hTri
-    linarith only [hTri, hRTApprox, hP1.vB]
-  have hRTAbs : |numerical32 realTgt.value| ≤ R1 + 1 / 3000 := by
-    have hEx : |s * R1| ≤ R1 := by
-      rw [abs_mul, hSAbs, one_mul, abs_of_nonneg (by linarith only [hR1Lo])]
-    exact plan_q_abs_le_of_sub hRTDiff hEx
+    (by rw [hR1Abs]; exact le_trans hR1Hi (by norm_num))
+    (by rw [hVNext]; exact le_trans hP1.vB (by norm_num))
+  have hRTDiff : |numerical32 realTgt.value - s * R1| ≤ 1 / 3000 :=
+    q_bellman_diff (hVNext ▸ hRTApprox) hR1Eq hP1.vB
+  have hRTAbs : |numerical32 realTgt.value| ≤ R1 + 1 / 3000 :=
+    plan_q_abs_le_of_sub hRTDiff (hR1Eq ▸ le_of_eq hR1Abs)
   set qRes := (updateRealActionValuesCosted defaultPlannerGamma defaultPlannerStepSize realTc
     p1.actionValues p1.actionValueTraces z0 a0 realTgt).val
   set vRes := (updateRealStateValueCosted defaultPlannerGamma defaultPlannerStepSize realTc
@@ -632,259 +836,67 @@ theorem planner_t1_step
     (fun a => by
       change |numerical32 (p1.actionValueTraces.get a).bias.value| ≤ 0
       rw [hP1.qTB a, abs_zero])
-    hRTAbs (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by linarith only [hR1Hi])
+    hRTAbs (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (by simp only [mul_zero, add_zero]
+        exact le_trans (add_le_add (add_le_add hR1Hi le_rfl) le_rfl) (by norm_num))
   have hVU := updateRealStateValue_bounds realTc realRho p1.stateValue p1.stateValueTrace z0
     realTgt 0 (1 / 4000) 0 0 (R1 + 1 / 3000) hTcB.2
     (headZeroWeights_abs_zero hP1.vZW) hP1.vB
     (traceZeroWeights_abs_zero hP1.vTZ) (by rw [hP1.vTB]; norm_num)
     (by rw [hP1.vTB]) (by norm_num) hRTAbs (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by linarith only [hR1Hi])
+    (by norm_num) (by norm_num)
+    (by simp only [mul_zero, add_zero]
+        exact le_trans (add_le_add (add_le_add hR1Hi le_rfl) le_rfl) (by norm_num))
   have hQTB0 : numerical32 (qRes.2.get a0).bias.value = 1 := hQU.2.2.1 a0 (hP1.qTB a0) rfl
   have hQTB1 : numerical32 (qRes.2.get a1).bias.value = 0 := hQU.2.1 a1 (hP1.qTB a1) hNe
   have hQTZ : ∀ a : Fin 2, TraceZeroWeights (qRes.2.get a) := fun a i =>
     hQU.2.2.2.1 a i (hP1.qTZ a i) (Or.inr (hZ0 i))
   have hQZW : ∀ a : Fin 2, HeadZeroWeights (qRes.1.get a) := fun a i =>
     (hQU.2.2.2.2.2.2.2.1 a i (hQTZ a i)).trans (hP1.qZW a i)
-  have hQB0 : |numerical32 (qRes.1.get a0).bias.value - s * u| ≤ 1 / 3000 := by
+  have hQB0 : |numerical32 (qRes.1.get a0).bias.value - s * (R1 / 100)| ≤ 1 / 3000 := by
     have hP0 : numerical32 ((p1.actionValues.get a0).eval z0).value =
         numerical32 (p1.actionValues.get a0).bias.value := hQU.2.2.2.2.2.2.2.2.2 (hP1.qZW a0)
     have hA : |numerical32 (qRes.1.get a0).bias.value -
         (numerical32 (p1.actionValues.get a0).bias.value +
           (1 / 100) * (numerical32 realTgt.value -
-            numerical32 (p1.actionValues.get a0).bias.value))| ≤ 1 / 30000 := by
-      have h1 : |numerical32 (qRes.1.get a0).bias.value -
-          (numerical32 (p1.actionValues.get a0).bias.value +
-            (1 / 100) * (numerical32 realTgt.value -
-              numerical32 ((p1.actionValues.get a0).eval z0).value) *
-              numerical32 (qRes.2.get a0).bias.value)| ≤ 1 / 30000 := hQU.2.2.2.2.2.1 a0
-      rw [hQTB0, mul_one, hP0] at h1; exact h1
-    have hId : numerical32 (qRes.1.get a0).bias.value - s * u =
-        (numerical32 (qRes.1.get a0).bias.value -
-          (numerical32 (p1.actionValues.get a0).bias.value +
-            (1 / 100) * (numerical32 realTgt.value -
-              numerical32 (p1.actionValues.get a0).bias.value))) +
-        ((99 / 100) * numerical32 (p1.actionValues.get a0).bias.value +
-          (1 / 100) * (numerical32 realTgt.value - s * R1)) := by dsimp only [u]; ring
-    rw [hId]
-    have hT1 := abs_add_le
-      (numerical32 (qRes.1.get a0).bias.value -
-        (numerical32 (p1.actionValues.get a0).bias.value +
-          (1 / 100) * (numerical32 realTgt.value -
-            numerical32 (p1.actionValues.get a0).bias.value)))
-      ((99 / 100) * numerical32 (p1.actionValues.get a0).bias.value +
-        (1 / 100) * (numerical32 realTgt.value - s * R1))
-    have hT2 := abs_add_le ((99 / 100) * numerical32 (p1.actionValues.get a0).bias.value)
-      ((1 / 100) * (numerical32 realTgt.value - s * R1))
-    rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 99 / 100)] at hT2
-    rw [abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)] at hT2
-    linarith only [hT1, hT2, hA, hP1.qB a0, hRTDiff]
+            numerical32 ((p1.actionValues.get a0).eval z0).value) *
+          numerical32 (qRes.2.get a0).bias.value)| ≤ 1 / 30000 := hQU.2.2.2.2.2.1 a0
+    rw [hQTB0, mul_one, hP0] at hA
+    exact q_qb0_real_diff hA (hP1.qB a0) hRTDiff
   have hQB1 : |numerical32 (qRes.1.get a1).bias.value| ≤ 1 / 3000 := by
     have hA : |numerical32 (qRes.1.get a1).bias.value -
         (numerical32 (p1.actionValues.get a1).bias.value +
           (1 / 100) * (numerical32 realTgt.value -
             numerical32 ((p1.actionValues.get a0).eval z0).value) *
-            numerical32 (qRes.2.get a1).bias.value)| ≤ 1 / 30000 := hQU.2.2.2.2.2.1 a1
+          numerical32 (qRes.2.get a1).bias.value)| ≤ 1 / 30000 := hQU.2.2.2.2.2.1 a1
     rw [hQTB1, mul_zero, add_zero] at hA
-    have h1 := plan_q_abs_le_of_sub hA (hP1.qB a1); linarith only [h1]
+    exact q_abs_le_of_sub_add hA (hP1.qB a1) (by norm_num)
   have hVTZ : TraceZeroWeights vRes.2 := fun i => hVU.2.2.1 i (hP1.vTZ i) (hZ0 i)
   have hVZW : HeadZeroWeights vRes.1 := fun i => (hVU.2.2.2.2.2.1 i (hVTZ i)).trans (hP1.vZW i)
   have hVTBLo : -(1 / 1000) ≤ numerical32 vRes.2.bias.value := hVU.1.1
   have hVTBHi : numerical32 vRes.2.bias.value ≤ 1 + 1 / 50000 := by
-    have h1 : numerical32 vRes.2.bias.value ≤ (4 / 5) * 0 + 1 + 1 / 50000 := hVU.1.2
-    linarith only [h1]
-  have hVB : |numerical32 vRes.1.bias.value| ≤ u + 1 / 2000 := by
+    have h1 := hVU.1.2; rw [mul_zero, zero_add] at h1; exact h1
+  have hVB : |numerical32 vRes.1.bias.value| ≤ R1 / 100 + 1 / 2000 := by
     have hVP0 : numerical32 (p1.stateValue.eval z0).value =
         numerical32 p1.stateValue.bias.value := hVU.2.2.2.2.2.2.2 hP1.vZW
-    have hA : |numerical32 vRes.1.bias.value - (numerical32 p1.stateValue.bias.value +
-        (1 / 100) * (numerical32 realTgt.value - numerical32 p1.stateValue.bias.value) *
-          numerical32 vRes.2.bias.value)| ≤ 1 / 30000 := by
-      have h1 : |numerical32 vRes.1.bias.value - (numerical32 p1.stateValue.bias.value +
-          (1 / 100) * (numerical32 realTgt.value -
-            numerical32 (p1.stateValue.eval z0).value) *
-            numerical32 vRes.2.bias.value)| ≤ 1 / 30000 := hVU.2.2.2.1
-      rw [hVP0] at h1; exact h1
-    have hDiff : |numerical32 realTgt.value - numerical32 p1.stateValue.bias.value| ≤
-        R1 + 1 / 1500 := le_trans (abs_sub _ _) (by linarith only [hRTAbs, hP1.vB])
-    have hTrAbs : |numerical32 vRes.2.bias.value| ≤ 1 + 1 / 50000 :=
-      abs_le.mpr ⟨by linarith only [hVTBLo], hVTBHi⟩
-    have hProd : |(1 / 100) * (numerical32 realTgt.value - numerical32 p1.stateValue.bias.value) *
-        numerical32 vRes.2.bias.value| ≤ u + 1 / 5000 := by
-      rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 1 / 100)]
-      have h1 := mul_le_mul hDiff hTrAbs (abs_nonneg _) (by linarith only [hR1Lo])
-      dsimp only [u]; nlinarith only [h1, hR1Hi]
-    have hEx : |numerical32 p1.stateValue.bias.value +
-        (1 / 100) * (numerical32 realTgt.value - numerical32 p1.stateValue.bias.value) *
-          numerical32 vRes.2.bias.value| ≤ u + 9 / 20000 :=
-      le_trans (abs_add_le _ _) (by linarith only [hP1.vB, hProd])
-    have h1 := plan_q_abs_le_of_sub hA hEx; linarith only [h1]
-  set afterLearn : SmdpPlannerState probeCfg.plannerConfig :=
-    { learned with
-      queries := learned.queries.push probeCfg.plannerConfig.queryCapacityPos ⟨z0, a0⟩
-      stateValue := vRes.1
-      stateValueTrace := vRes.2
-      actionValues := qRes.1
-      actionValueTraces := qRes.2 }
+    exact q_vb_real_abs (hVP0 ▸ hVU.2.2.2.1) hP1.vB hRTAbs
+      (abs_le.mpr ⟨le_trans (by norm_num) hVTBLo, hVTBHi⟩) hR1Lo hR1Hi
+  have hPQ := pushed_queries_p1 learned.queries p1.queries z0 a0 hML.2.2.2.1 hP1.pop hP1.rc hP1.e0
   have hLap : (smdpLearnAndPlanCosted p1 (v2OptionPolicy probeCfg mask1) inp1).val.1 =
-      (runSmdpBackups 4 afterLearn (v2OptionPolicy probeCfg mask1)).1 := by
+      (runSmdpBackups 4 { learned with
+        queries := learned.queries.push probeCfg.plannerConfig.queryCapacityPos ⟨z0, a0⟩
+        stateValue := vRes.1
+        stateValueTrace := vRes.2
+        actionValues := qRes.1
+        actionValueTraces := qRes.2 } (v2OptionPolicy probeCfg mask1)).1 := by
     have hF := smdpLearnAndPlan_fields p1 (v2OptionPolicy probeCfg mask1) inp1
     dsimp only at hF
     rw [hML.2.2.2.2.1, hML.2.2.2.2.2.1, hML.2.2.2.2.2.2.1, hML.2.2.2.2.2.2.2.1] at hF
     exact hF
-  have hALQ : afterLearn.queries =
-      p1.queries.push probeCfg.plannerConfig.queryCapacityPos ⟨z0, a0⟩ :=
-    congrArg (fun qs => qs.push probeCfg.plannerConfig.queryCapacityPos ⟨z0, a0⟩) hML.2.2.2.1
-  have hPopAL : 0 < afterLearn.queries.populatedCount := by
-    have h1 : afterLearn.queries.populatedCount = 2 :=
-      (congrArg QuerySet.populatedCount hALQ).trans (hPush.1.trans (by rw [hP1.pop]))
-    rw [h1]; decide
-  have hBkStep : ∀ (st : SmdpPlannerState probeCfg.plannerConfig) (rc : Nat) (VB dQ : ℚ),
-      VB ≤ 1 → dQ ≤ 1 →
-      st.queries.populatedCount = 2 → st.queries.writeCursor.val = 2 →
-      st.queries.readCursor.val = rc →
-      st.queries.entries.get ⟨0, by decide⟩ = ⟨z0, a0⟩ →
-      st.queries.entries.get ⟨1, by decide⟩ = ⟨z0, a0⟩ →
-      TransInv 0 (1 / 16) 0 (1 / 80) 0 (u + 1 / 10000) (st.transitions.get a0) →
-      |numerical32 (st.transitions.get a0).rewardBias.value - s * u| ≤ 1 / 25000 →
-      TransInv 0 (1 / 16) 0 0 0 0 (st.transitions.get a1) →
-      (∀ o : Fin 4, OptRewardInv (1 / 25000) (u + 1 / 1000) (1 / 20000) (4 / 5)
-        (st.smdpOptions.get o)) →
-      HeadZeroWeights st.stateValue → TraceZeroWeights st.stateValueTrace →
-      |numerical32 st.stateValue.bias.value| ≤ VB →
-      -(1 / 1000) ≤ numerical32 st.stateValueTrace.bias.value →
-      numerical32 st.stateValueTrace.bias.value ≤ 1 + 1 / 50000 →
-      (∀ a : Fin 2, HeadZeroWeights (st.actionValues.get a)) →
-      (∀ a : Fin 2, TraceZeroWeights (st.actionValueTraces.get a)) →
-      |numerical32 (st.actionValues.get a0).bias.value - s * u| ≤ dQ →
-      |numerical32 (st.actionValues.get a1).bias.value| ≤ 1 / 3000 →
-      numerical32 (st.actionValueTraces.get a0).bias.value = 1 →
-      numerical32 (st.actionValueTraces.get a1).bias.value = 0 →
-      let st' := smdpDynaBackupStep st (v2OptionPolicy probeCfg mask1)
-      st'.queries.populatedCount = 2 ∧ st'.queries.writeCursor.val = 2 ∧
-      st'.queries.readCursor.val = (rc + 1) % 2 ∧
-      st'.queries.entries.get ⟨0, by decide⟩ = ⟨z0, a0⟩ ∧
-      st'.queries.entries.get ⟨1, by decide⟩ = ⟨z0, a0⟩ ∧
-      TransInv 0 (1 / 16) 0 (1 / 80) 0 (u + 1 / 10000) (st'.transitions.get a0) ∧
-      |numerical32 (st'.transitions.get a0).rewardBias.value - s * u| ≤ 1 / 25000 ∧
-      TransInv 0 (1 / 16) 0 0 0 0 (st'.transitions.get a1) ∧
-      (∀ o : Fin 4, OptRewardInv (1 / 25000) (u + 1 / 1000) (1 / 20000) (4 / 5)
-        (st'.smdpOptions.get o)) ∧
-      HeadZeroWeights st'.stateValue ∧ TraceZeroWeights st'.stateValueTrace ∧
-      |numerical32 st'.stateValue.bias.value| ≤ VB + (1 / 100) * u + 1 / 10000 ∧
-      -(1 / 1000) ≤ numerical32 st'.stateValueTrace.bias.value ∧
-      numerical32 st'.stateValueTrace.bias.value ≤ 1 + 1 / 50000 ∧
-      (∀ a : Fin 2, HeadZeroWeights (st'.actionValues.get a)) ∧
-      (∀ a : Fin 2, TraceZeroWeights (st'.actionValueTraces.get a)) ∧
-      |numerical32 (st'.actionValues.get a0).bias.value - s * u| ≤
-        dQ + (1 / 100) * VB + 1 / 15000 ∧
-      |numerical32 (st'.actionValues.get a1).bias.value| ≤ 1 / 3000 ∧
-      numerical32 (st'.actionValueTraces.get a0).bias.value = 1 ∧
-      numerical32 (st'.actionValueTraces.get a1).bias.value = 0 := by
-    intro st rc VB dQ hVBLe hDQLe hP hW hR hE0 hE1 hT0 hT0B hT1 hO hVZW hVTZ
-      hVB' hVTLo hVTHi hQZW' hQTZ' hQB0' hQB1' hQTB0' hQTB1' st'
-    have hPopS : 0 < st.queries.populatedCount := by omega
-    have hSlotLt : rc % 2 < 16 := by omega
-    have hNxt := querySet_next_eq st.queries hPopS ⟨rc % 2, hSlotLt⟩ (by rw [hP, hR])
-    have hQEq : (st.queries.nextPopulatedQuery hPopS).2.1 = ⟨z0, a0⟩ := by
-      refine hNxt.1.trans ?_
-      have hC : rc % 2 = 0 ∨ rc % 2 = 1 := by omega
-      rcases hC with h0 | h1
-      · exact (congrArg (fun idx => st.queries.entries.get idx) (Fin.ext h0)).trans hE0
-      · exact (congrArg (fun idx => st.queries.entries.get idx) (Fin.ext h1)).trans hE1
-    have hActEq : (st.queries.nextPopulatedQuery hPopS).2.1.action = a0 := by rw [hQEq]
-    have hLatZ : ZeroLatentVec (st.queries.nextPopulatedQuery hPopS).2.1.latent := by
-      rw [hQEq]; exact hZ0
-    have hQBAll : ∀ a : Fin 2, |numerical32 (st.actionValues.get a).bias.value| ≤ 2 :=
-      fun a => by
-        rcases fin2_cases_ne hNe a with rfl | rfl
-        · have h1 := plan_q_abs_le_of_sub hQB0' (by rw [hSUAbs])
-          linarith only [h1, huHi, hDQLe]
-        · linarith only [hQB1']
-    have hBk := zeroLatent_backup_step st mask1 hPopS hLatZ 0 (1 / 16) 0 (1 / 80) 0
-      (u + 1 / 10000) (1 / 25000) (u + 1 / 1000) (1 / 20000) (4 / 5) VB 2 (u + 1 / 500)
-      (s * u) (1 / 25000) dQ
-      (by rw [hActEq]; exact hT0) (hO _) hVZW hQZW' hVB' hQBAll
-      (by norm_num) (by norm_num) (by norm_num) (by linarith only [huHi]) (by norm_num)
-      (by norm_num) (by linarith only [huHi]) (by linarith only [hVBLe]) (by norm_num)
-      (by linarith only [huLo]) (by linarith only [huLo]) (by linarith only [huHi])
-      (by rw [hActEq]; exact hT0B) (by rw [hActEq]; exact hQB0')
-    have hQSt : st'.queries = (st.queries.nextPopulatedQuery hPopS).2.2 := hBk.2.2.2.2.2.1
-    refine ⟨(congrArg QuerySet.populatedCount hQSt).trans (hNxt.2.2.2.1.trans hP),
-      (congrArg (fun qs => qs.writeCursor.val) hQSt).trans
-        ((congrArg Fin.val hNxt.2.2.1).trans hW),
-      (congrArg (fun qs => qs.readCursor.val) hQSt).trans
-        (hNxt.2.2.2.2.trans (by rw [hP, hR])),
-      (congrArg (fun qs => qs.entries.get ⟨0, by decide⟩) hQSt).trans
-        ((congrArg (fun v => v.get ⟨0, by decide⟩) hNxt.2.1).trans hE0),
-      (congrArg (fun qs => qs.entries.get ⟨1, by decide⟩) hQSt).trans
-        ((congrArg (fun v => v.get ⟨1, by decide⟩) hNxt.2.1).trans hE1),
-      by rw [hBk.1]; exact hT0, by rw [hBk.1]; exact hT0B, by rw [hBk.1]; exact hT1,
-      fun o => by rw [hBk.2.1]; exact hO o, hBk.2.2.2.2.2.2.1,
-      by rw [hBk.2.2.1]; exact hVTZ,
-      by have h1 : |numerical32 st'.stateValue.bias.value| ≤
-          VB + (1 / 100) * (u + 1 / 500) + 1 / 20000 := hBk.2.2.2.2.2.2.2.2.1
-         linarith only [h1],
-      by rw [hBk.2.2.1]; exact hVTLo, by rw [hBk.2.2.1]; exact hVTHi,
-      hBk.2.2.2.2.2.2.2.1, fun a => by rw [hBk.2.2.2.1]; exact hQTZ' a, ?_, ?_,
-      by rw [hBk.2.2.2.1]; exact hQTB0', by rw [hBk.2.2.2.1]; exact hQTB1'⟩
-    · have h1 : |numerical32 (st'.actionValues.get _).bias.value - s * u| ≤
-          dQ + (1 / 100) * (1 / 25000 + VB) + 1 / 20000 := hBk.2.2.2.2.2.2.2.2.2.2
-      rw [hActEq] at h1; linarith only [h1]
-    · have hNE := hBk.2.2.2.2.2.2.2.2.2.1 a1 (by rw [hActEq]; exact hNe)
-      change |numerical32 (st'.actionValues.get a1).bias.value| ≤ _
-      rw [hNE]; exact hQB1'
-  have hALE0 : afterLearn.queries.entries.get ⟨0, by decide⟩ = ⟨z0, a0⟩ :=
-    (congrArg (fun qs => qs.entries.get ⟨0, by decide⟩) hALQ).trans
-      ((hPush.2.2.2.2 ⟨0, by decide⟩ (by rw [hP1.pop]; decide)).trans hP1.e0)
-  have hALE1 : afterLearn.queries.entries.get ⟨1, by decide⟩ = ⟨z0, a0⟩ :=
-    (congrArg (fun qs => qs.entries.get ⟨1, by decide⟩) hALQ).trans
-      ((congrArg (fun idx => (p1.queries.push probeCfg.plannerConfig.queryCapacityPos
-        ⟨z0, a0⟩).entries.get idx) (Fin.ext hP1.pop)).symm.trans hPush.2.2.2.1)
-  have h1 := hBkStep afterLearn 0 (u + 1 / 2000) (1 / 3000) (by linarith only [huHi]) (by norm_num)
-    ((congrArg QuerySet.populatedCount hALQ).trans (hPush.1.trans (by rw [hP1.pop])))
-    ((congrArg (fun qs => qs.writeCursor.val) hALQ).trans
-      (hPush.2.1.trans (by rw [hP1.pop]; decide)))
-    ((congrArg (fun qs => qs.readCursor.val) hALQ).trans
-      ((congrArg Fin.val hPush.2.2.1).trans hP1.rc))
-    hALE0 hALE1 hLTr0 hLTr0B hLTr1 hLOpt hVZW hVTZ hVB hVTBLo hVTBHi
-    hQZW hQTZ hQB0 hQB1 hQTB0 hQTB1
-  have h2 := hBkStep _ 1 ((101 / 100) * u + 6 / 10000) ((1 / 100) * u + 5 / 10000)
-    (by linarith only [huHi]) (by linarith only [huHi]) h1.1 h1.2.1 h1.2.2.1 h1.2.2.2.1
-    h1.2.2.2.2.1 h1.2.2.2.2.2.1 h1.2.2.2.2.2.2.1 h1.2.2.2.2.2.2.2.1 h1.2.2.2.2.2.2.2.2.1
-    h1.2.2.2.2.2.2.2.2.2.1 h1.2.2.2.2.2.2.2.2.2.2.1
-    (by linarith only [h1.2.2.2.2.2.2.2.2.2.2.2.1])
-    h1.2.2.2.2.2.2.2.2.2.2.2.2.1 h1.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    h1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 h1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    (by linarith only [h1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1])
-    h1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 h1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    h1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-  have h3 := hBkStep _ 0 ((102 / 100) * u + 7 / 10000) ((21 / 1000) * u + 6 / 10000)
-    (by linarith only [huHi]) (by linarith only [huHi]) h2.1 h2.2.1 h2.2.2.1 h2.2.2.2.1
-    h2.2.2.2.2.1 h2.2.2.2.2.2.1 h2.2.2.2.2.2.2.1 h2.2.2.2.2.2.2.2.1 h2.2.2.2.2.2.2.2.2.1
-    h2.2.2.2.2.2.2.2.2.2.1 h2.2.2.2.2.2.2.2.2.2.2.1
-    (by linarith only [h2.2.2.2.2.2.2.2.2.2.2.2.1])
-    h2.2.2.2.2.2.2.2.2.2.2.2.2.1 h2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    h2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 h2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    (by linarith only [h2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, huLo])
-    h2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 h2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    h2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-  have h4 := hBkStep _ 1 ((103 / 100) * u + 8 / 10000) ((32 / 1000) * u + 7 / 10000)
-    (by linarith only [huHi]) (by linarith only [huHi]) h3.1 h3.2.1 h3.2.2.1 h3.2.2.2.1
-    h3.2.2.2.2.1 h3.2.2.2.2.2.1 h3.2.2.2.2.2.2.1 h3.2.2.2.2.2.2.2.1 h3.2.2.2.2.2.2.2.2.1
-    h3.2.2.2.2.2.2.2.2.2.1 h3.2.2.2.2.2.2.2.2.2.2.1
-    (by linarith only [h3.2.2.2.2.2.2.2.2.2.2.2.1])
-    h3.2.2.2.2.2.2.2.2.2.2.2.2.1 h3.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    h3.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 h3.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    (by linarith only [h3.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, huLo])
-    h3.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 h3.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    h3.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-  rw [hLap, runSmdpBackups_4_eq afterLearn (v2OptionPolicy probeCfg mask1) hPopAL]
-  exact ⟨h4.1, h4.2.1, h4.2.2.1, h4.2.2.2.1, h4.2.2.2.2.1, h4.2.2.2.2.2.1, h4.2.2.2.2.2.2.1,
-    h4.2.2.2.2.2.2.2.1, h4.2.2.2.2.2.2.2.2.1, h4.2.2.2.2.2.2.2.2.2.1, h4.2.2.2.2.2.2.2.2.2.2.1,
-    by dsimp only [u] at *; linarith only [h4.2.2.2.2.2.2.2.2.2.2.2.1],
-    h4.2.2.2.2.2.2.2.2.2.2.2.2.1, h4.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    h4.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, h4.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    by dsimp only [u] at *; linarith only [h4.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, huLo],
-    h4.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, h4.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    h4.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2⟩
+  rw [hLap]
+  exact t1_backup_4steps a0 a1 hNe z0 hZ0 mask1 s R1 hSUAbs huLo huHi _
+    ⟨hPQ.1, hPQ.2.1, hPQ.2.2.1, hPQ.2.2.2.1, hPQ.2.2.2.2,
+     hLTr0, hLTr0B, hLTr1, hLOpt, hVZW, hVTZ, hVB, hVTBLo, hVTBHi,
+     hQZW, hQTZ, hQB0, hQB1, hQTB0, hQTB1⟩
 
 end AcornVerif.V2.AgentV2PerceivingFrame2PlanPrefix

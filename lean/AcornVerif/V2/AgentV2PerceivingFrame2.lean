@@ -326,7 +326,8 @@ private theorem perceiving_v2_t1_step_of (seed : UInt64) (t1 : Fin 2) (hasCue : 
   have hTrk1' := step_track_exec_to_idle m1 opt0 hTrack1 p1.obs p1.reward p1.available p1.signals
   have hSarsaZero := (perceiving_sarsa_t0_to_t4 inp0 inp0 inp0 inp0 hF0 hF0
     (featsZeroLatent_bounded hF0) (featsZeroLatent_bounded hF0)
-    hR0F hR0 hR0F (by linarith only [hR0]) hR0F hR0 hR0F (by linarith only [hR0])).1
+    hR0F hR0 hR0F (le_trans hR0 (by norm_num))
+    hR0F hR0 hR0F (le_trans hR0 (by norm_num))).1
   have hM1W : ∀ k : Fin 16,
       let w := ((m1.control.heads.get prev1.action).slots.get
         ⟨k.val, by change k.val < 17; omega⟩).weight.value
@@ -351,7 +352,7 @@ private theorem perceiving_v2_t1_step_of (seed : UInt64) (t1 : Fin 2) (hasCue : 
   have hR1Abs : |numerical32 p1.reward| ≤ 32 := by
     rw [hR1Num]; rcases hSOr with h1 | h1 <;> (rw [h1]; norm_num)
   have hProjR1 : numerical32 (Bounded32.project rewardRange p1.reward).value = s * 30 :=
-    (project_rewardRange_num p1.reward hR1Fin (by linarith only [hR1Abs])).trans hR1Num
+    (project_rewardRange_num p1.reward hR1Fin (le_trans hR1Abs (by norm_num))).trans hR1Num
   have hZ1Eq : fwd1.zLatent = probeZeroLatent := by rw [hFwd1Eq]; exact hFwd1.1
   have hA1Sel : sel1.1.action = otherFin2 a0 := by
     rw [hSel1Eq, hEps1, hMask1]; exact hSel1.1
@@ -462,7 +463,7 @@ private theorem perceiving_v2_t2_step_of (seed : UInt64) (t1 : Fin 2) (hasCue : 
   have hSarsa01 := perceiving_sarsa_t0_to_t4 inp0 inp1 inp0 inp0
     hInv.hF0 hInv.hF1 (featsZeroLatent_bounded hInv.hF0) (featsZeroLatent_bounded hInv.hF0)
     hInv.hR0F hInv.hR0 hInv.hR1F hInv.hR1 hInv.hR0F hInv.hR0
-    hInv.hR0F (by linarith only [hInv.hR0])
+    hInv.hR0F (le_trans hInv.hR0 (by norm_num))
   have hFB2 : FeatsBounded fwd2.controlFeats := by
     rw [hFwd2Eq]; exact encodeAndForward_controlFeats_bounded m2 p2.obs
   have hSV2 : ∀ a : Fin 2, (sarsa2.get a).Finite ∧ |numerical32 (sarsa2.get a)| ≤ 3 / 1000 :=
@@ -1245,12 +1246,22 @@ theorem v2WireFactory_perceiving_meets_frame2_expectedRegret :
         (ofFrame2SeedDist defaultProbeSeedDist).expect f := fun f => by
     rw [ofFrame2SeedDist_expect, ← toFrame2SeedDist_defaultProbeIntentSeedDist,
       toFrame2SeedDist_expect]
-  refine AcornVerif.Intent.Frame2.frame2_meets.mpr
-    ⟨fun _ _ _ _ => rfl, hBase.2.1, hBase.2.2.1, ?_,
+  apply AcornVerif.Intent.Frame2.frame2_meets.mpr
+  refine ⟨fun _ _ _ _ => rfl, hBase.2.1, hBase.2.2.1, ?_,
     ?_, hBase.2.2.2.2.2.1, hBase.2.2.2.2.2.2.1, hBase.2.2.2.2.2.2.2.1,
     hBase.2.2.2.2.2.2.2.2.1, ?_⟩
   · intro s; exact ⟨(hBase.2.2.2.1 s).1, fun _ _ => le_rfl⟩
-  · intro i h hMin; rw [hDistExp]; exact hBase.2.2.2.2.1 i h hMin
-  · intro π σ i h hMin; rw [hDistExp]; exact hBase.2.2.2.2.2.2.2.2.2 π σ i h hMin
+  · intro i h hMin
+    have hC := hBase.2.2.2.2.1 i h hMin
+    dsimp only [ofTrackBExpectedRegret, perceivingRegretSpec, perceivingProbeExpectedRegretSpec,
+      perceivingTrackBCandidate, ofPolyWorldClass] at hC
+    dsimp only [perceivingWireFactoryExpectedRegretView, perceivingWireEval, ofPolyWorldClass]
+    rw [hDistExp]; exact hC
+  · intro π σ i h hMin
+    have hC := hBase.2.2.2.2.2.2.2.2.2 π σ i h hMin
+    dsimp only [ofTrackBExpectedRegret, perceivingRegretSpec, perceivingProbeExpectedRegretSpec,
+      perceivingTrackBCandidate, ofPolyWorldClass] at hC
+    dsimp only [perceivingWireFactoryExpectedRegretView, perceivingWireEval, ofPolyWorldClass]
+    rw [hDistExp]; exact hC
 
 end AcornVerif.V2.AgentV2PerceivingFrame2

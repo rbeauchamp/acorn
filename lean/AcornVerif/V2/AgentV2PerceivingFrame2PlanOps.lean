@@ -14,6 +14,82 @@ open AcornVerif.V2.RealSwiftTd
 open AcornVerif.V2.AgentV2Frame2Float AcornVerif.V2.AgentV2PerceivingFrame2PlanAux
 open Float.Model (Format)
 
+private theorem ops_err_trans {a b c e1 e2 : ℚ}
+    (h1 : |a - b| ≤ e1) (h2 : |b - c| ≤ e2) : |a - c| ≤ e1 + e2 := by
+  have h := abs_add_le (a - b) (b - c); rw [sub_add_sub_cancel] at h
+  exact le_trans h (add_le_add h1 h2)
+
+private theorem ops_err_add_l {y a a0 b e1 e2 : ℚ}
+    (h1 : |y - (a + b)| ≤ e1) (h2 : |a - a0| ≤ e2) : |y - (a0 + b)| ≤ e1 + e2 := by
+  have hId : y - (a0 + b) = (y - (a + b)) + (a - a0) := by ring
+  rw [hId]; exact le_trans (abs_add_le _ _) (add_le_add h1 h2)
+
+private theorem ops_err_add_r {y a b b0 e1 e2 : ℚ}
+    (h1 : |y - (a + b)| ≤ e1) (h2 : |b - b0| ≤ e2) : |y - (a + b0)| ≤ e1 + e2 := by
+  have hId : y - (a + b0) = (y - (a + b)) + (b - b0) := by ring
+  rw [hId]; exact le_trans (abs_add_le _ _) (add_le_add h1 h2)
+
+private theorem ops_err_mul_l {y a a0 b e1 e2 B : ℚ}
+    (h1 : |y - a * b| ≤ e1) (h2 : |a - a0| ≤ e2) (hB : |b| ≤ B) (hE2 : 0 ≤ e2) :
+    |y - a0 * b| ≤ e1 + e2 * B := by
+  have hId : y - a0 * b = (y - a * b) + (a - a0) * b := by ring
+  rw [hId]
+  have hP : |(a - a0) * b| ≤ e2 * B := by
+    rw [abs_mul]; exact mul_le_mul h2 hB (abs_nonneg _) hE2
+  exact le_trans (abs_add_le _ _) (add_le_add h1 hP)
+
+private theorem dot16_sum_abs_le (w : Vector ModelWeight 16) (z : LatentVec 16)
+    (W : ℚ) (hWNN : 0 ≤ W) (hW : ∀ i : Fin 16, |numerical32 (w.get i).value| ≤ W) :
+    |((List.finRange 16).map fun i =>
+      numerical32 (w.get i).value * numerical32 (z.get i).value).sum| ≤ 16 * W := by
+  have hL : ∀ xs : List (Fin 16),
+      |(xs.map fun i =>
+        numerical32 (w.get i).value * numerical32 (z.get i).value).sum| ≤
+        (xs.length : ℚ) * W := by
+    intro xs; induction xs with
+    | nil => simp
+    | cons i rest ih =>
+      simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.cast_add, Nat.cast_one]
+      have hP : |numerical32 (w.get i).value * numerical32 (z.get i).value| ≤ W := by
+        rw [abs_mul]
+        simpa only [mul_one] using mul_le_mul (hW i) (latentScalar_abs_le (z.get i))
+          (abs_nonneg _) hWNN
+      rw [add_mul, one_mul]
+      exact le_trans (abs_add_le _ _) (by rw [add_comm]; exact add_le_add ih hP)
+  have h16 := hL (List.finRange 16)
+  rw [List.length_finRange] at h16; exact_mod_cast h16
+
+private theorem gamma_tc_mul_finite (gamma : StrictDiscount) (tc : UnitProb) :
+    ((Conversion.widen gamma.value).mul (Conversion.widen tc.value)).Finite := by
+  have hGB := strictDiscount_bounds gamma
+  have hTC := AcornVerif.V2.AgentV2Frame2Float.unitProb_bounds tc
+  exact (binary64_mul_finite_error _ _ (Conversion.widen_finite _ gamma.legal.1)
+    (Conversion.widen_finite _ tc.legal.1) (by
+      rw [numerical_widen_exact _ gamma.legal.1, numerical_widen_exact _ tc.legal.1, abs_mul,
+        abs_of_nonneg hGB.1, abs_of_nonneg hTC.1]
+      exact le_trans (mul_le_mul hGB.2 hTC.2 hTC.1 zero_le_one) (by norm_num))).1
+
+private theorem defaultGamma_tc_mul_approx (tc : UnitProb) :
+    let dec := (Conversion.widen defaultPlannerGamma.value).mul (Conversion.widen tc.value)
+    dec.Finite ∧
+      |numerical64 dec - (127 / 128) * numerical32 tc.value| ≤ 1 / 137438953472 ∧
+      |numerical64 dec| ≤ 1 + 1 / 100000000 := by
+  have hTC := AcornVerif.V2.AgentV2Frame2Float.unitProb_bounds tc
+  have hWG := Conversion.widen_finite _ defaultPlannerGamma.legal.1
+  have hWGN := (numerical_widen_exact _ defaultPlannerGamma.legal.1).trans defaultPlannerGamma_num
+  have hWTC := Conversion.widen_finite _ tc.legal.1
+  have hWTCN := numerical_widen_exact _ tc.legal.1
+  have hDecB : |numerical64 (Conversion.widen defaultPlannerGamma.value) *
+      numerical64 (Conversion.widen tc.value)| ≤ 1 := by
+    rw [hWGN, hWTCN, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 127 / 128),
+      abs_of_nonneg hTC.1]
+    exact le_trans (mul_le_mul_of_nonneg_left hTC.2 (by norm_num)) (by norm_num)
+  have hDec := binary64_mul_finite_error _ _ hWG hWTC (le_trans hDecB (by norm_num))
+  have hE : |numerical64 ((Conversion.widen defaultPlannerGamma.value).mul
+      (Conversion.widen tc.value)) - (127 / 128) * numerical32 tc.value| ≤ 1 / 137438953472 := by
+    have h := hDec.2; rwa [hWGN, hWTCN] at h
+  exact ⟨hDec.1, hE, le_trans (plan_q_abs_le_of_sub hDec.2 hDecB) (by norm_num)⟩
+
 private theorem foldl_add64_approx {α : Type} (term : α → Binary64) (exact : α → ℚ)
     (M : ℚ) (hMNN : 0 ≤ M)
     (hT : ∀ x, (term x).Finite ∧ |numerical64 (term x) - exact x| ≤ 1 / 1000000000 ∧
@@ -34,42 +110,31 @@ private theorem foldl_add64_approx {α : Type} (term : α → Binary64) (exact :
     have hXAbs : |numerical64 (term x)| ≤ M + 1 / 1000000000 :=
       plan_q_abs_le_of_sub hX.2.1 hX.2.2
     have hRestNN : (0 : ℚ) ≤ (rest.length : ℚ) * (M + 1 / 100000000) :=
-      mul_nonneg (Nat.cast_nonneg _) (by linarith only [hMNN])
-    have hSumB : |numerical64 acc + numerical64 (term x)| ≤ 200 := by
-      have h1 := abs_add_le (numerical64 acc) (numerical64 (term x))
-      linarith only [h1, hXAbs, hRoom, hRestNN]
+      mul_nonneg (Nat.cast_nonneg _) (add_nonneg hMNN (by norm_num))
+    have hRoomSplit : |numerical64 acc| + (M + 1 / 100000000) +
+        (rest.length : ℚ) * (M + 1 / 100000000) ≤ 200 := by
+      have hEq : |numerical64 acc| + ((rest.length : ℚ) + 1) * (M + 1 / 100000000) =
+          |numerical64 acc| + (M + 1 / 100000000) +
+          (rest.length : ℚ) * (M + 1 / 100000000) := by ring
+      rwa [hEq] at hRoom
+    have hSumB : |numerical64 acc + numerical64 (term x)| ≤ 200 :=
+      le_trans (abs_add_le _ _)
+        (le_trans (add_le_add le_rfl (le_trans hXAbs (add_le_add le_rfl (by norm_num))))
+          (le_trans (le_add_of_nonneg_right hRestNN) hRoomSplit))
     have hA := binary64_add_finite_error acc (term x) hF hX.1 (le_trans hSumB (by norm_num))
     have hErrStep : |numerical64 (acc.add (term x)) - (numerical64 acc + exact x)| ≤
-        1 / 100000000 := by
-      have hId : numerical64 (acc.add (term x)) - (numerical64 acc + exact x) =
-          (numerical64 (acc.add (term x)) - (numerical64 acc + numerical64 (term x))) +
-          (numerical64 (term x) - exact x) := by ring
-      rw [hId]
-      have hTri := abs_add_le
-        (numerical64 (acc.add (term x)) - (numerical64 acc + numerical64 (term x)))
-        (numerical64 (term x) - exact x)
-      have hAE : |numerical64 (acc.add (term x)) - (numerical64 acc + numerical64 (term x))| ≤
-          1 / 1000000000 := le_trans hA.2 (by norm_num)
-      linarith only [hTri, hAE, hX.2.1]
-    have hAccEx : |numerical64 acc + exact x| ≤ |numerical64 acc| + M :=
-      le_trans (abs_add_le (numerical64 acc) (exact x)) (by linarith only [hX.2.2])
-    have hAcc' : |numerical64 (acc.add (term x))| ≤ |numerical64 acc| + M + 1 / 100000000 := by
-      have h1 := plan_q_abs_le_of_sub hErrStep hAccEx; linarith only [h1]
+        1 / 100000000 :=
+      le_trans (ops_err_add_r hA.2 hX.2.1) (by norm_num)
+    have hAcc' : |numerical64 (acc.add (term x))| ≤ |numerical64 acc| + (M + 1 / 100000000) := by
+      have h1 := plan_q_abs_le_of_sub hErrStep
+        (le_trans (abs_add_le (numerical64 acc) (exact x)) (add_le_add le_rfl hX.2.2))
+      rwa [add_assoc] at h1
     have ih := foldl_add64_approx term exact M hMNN hT rest (acc.add (term x)) hA.1
-      (by linarith only [hRoom, hAcc'])
+      (le_trans (add_le_add hAcc' le_rfl) hRoomSplit)
     simp only [List.foldl_cons, List.map_cons, List.sum_cons]
     refine ⟨ih.1, ?_⟩
-    have hId : numerical64 (rest.foldl (fun a i => a.add (term i)) (acc.add (term x))) -
-        (numerical64 acc + (exact x + (rest.map exact).sum)) =
-        (numerical64 (rest.foldl (fun a i => a.add (term i)) (acc.add (term x))) -
-          (numerical64 (acc.add (term x)) + (rest.map exact).sum)) +
-        (numerical64 (acc.add (term x)) - (numerical64 acc + exact x)) := by ring
-    rw [hId]
-    have hTri := abs_add_le
-      (numerical64 (rest.foldl (fun a i => a.add (term i)) (acc.add (term x))) -
-        (numerical64 (acc.add (term x)) + (rest.map exact).sum))
-      (numerical64 (acc.add (term x)) - (numerical64 acc + exact x))
-    linarith only [hTri, ih.2, hErrStep]
+    rw [← add_assoc, add_mul, one_mul]
+    exact ops_err_add_l ih.2 hErrStep
 
 theorem dotProductWide16_approx (w : Vector ModelWeight 16) (z : LatentVec 16)
     (W : ℚ) (hWNN : 0 ≤ W) (hWLe : W ≤ 10)
@@ -93,11 +158,13 @@ theorem dotProductWide16_approx (w : Vector ModelWeight 16) (z : LatentVec 16)
       have hP : |numerical32 (w.get idx).value * numerical32 (z.get idx).value| ≤ W := by
         rw [abs_mul]; simpa only [mul_one] using mul_le_mul (hW idx) hZ1 (abs_nonneg _) hWNN
       have hM := binary64_mul_finite_error _ _ hWF hZF
-        (by rw [hWN, hZN]; exact le_trans hP (by linarith only [hWLe]))
+        (by rw [hWN, hZN]; exact le_trans hP (le_trans hWLe (by norm_num)))
       have hE := hM.2; rw [hWN, hZN] at hE
       exact ⟨hM.1, le_trans hE (by norm_num), hP⟩)
     (List.finRange 16) binary64Zero b64_zero_fin
-    (by rw [b64_zero_num, abs_zero, zero_add, List.length_finRange]; norm_num; linarith only [hWLe])
+    (by rw [b64_zero_num, abs_zero, zero_add, List.length_finRange]; norm_num
+        exact le_trans (mul_le_mul_of_nonneg_left (add_le_add hWLe le_rfl) (by norm_num))
+          (by norm_num))
   rw [b64_zero_num, zero_add, List.length_finRange] at hF
   exact ⟨hF.1, le_trans hF.2 (by norm_num)⟩
 
@@ -150,29 +217,10 @@ theorem linearHead_eval16_approx (head : LinearHead 16) (z : LatentVec 16)
         numerical32 (head.weights.get i).value * numerical32 (z.get i).value).sum +
         numerical32 head.bias.value)| ≤ 1 / 50000 := by
   rw [LinearHead.eval_eq, affineWideCosted_val_eq]
-  have hD := dotProductWide16_approx head.weights z W hWNN (by linarith only [hWLe]) hW
+  have hD := dotProductWide16_approx head.weights z W hWNN (le_trans hWLe (by norm_num)) hW
   set s := ((List.finRange 16).map fun i =>
     numerical32 (head.weights.get i).value * numerical32 (z.get i).value).sum
-  have hSAbs : |s| ≤ 16 * W := by
-    have hL : ∀ xs : List (Fin 16),
-        |(xs.map fun i =>
-          numerical32 (head.weights.get i).value * numerical32 (z.get i).value).sum| ≤
-          (xs.length : ℚ) * W := by
-      intro xs; induction xs with
-      | nil => simp
-      | cons i rest ih =>
-        simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.cast_add, Nat.cast_one]
-        have hP : |numerical32 (head.weights.get i).value * numerical32 (z.get i).value| ≤ W := by
-          rw [abs_mul]
-          simpa only [mul_one] using mul_le_mul (hW i) (latentScalar_abs_le (z.get i))
-            (abs_nonneg _) hWNN
-        have hTri := abs_add_le
-          (numerical32 (head.weights.get i).value * numerical32 (z.get i).value)
-          (rest.map fun i =>
-            numerical32 (head.weights.get i).value * numerical32 (z.get i).value).sum
-        linarith only [hTri, hP, ih]
-    have h16 := hL (List.finRange 16)
-    rw [List.length_finRange] at h16; exact_mod_cast h16
+  have hSAbs : |s| ≤ 16 * W := dot16_sum_abs_le head.weights z W hWNN hW
   have hDAbs : |numerical64 (dotProductWideCosted head.weights z).val| ≤ 16 * W + 1 / 1000000 :=
     plan_q_abs_le_of_sub hD.2 hSAbs
   have hWB := Conversion.widen_finite head.bias.value head.bias.legal.1
@@ -180,40 +228,26 @@ theorem linearHead_eval16_approx (head : LinearHead 16) (z : LatentVec 16)
   have hAddB : |numerical64 (dotProductWideCosted head.weights z).val +
       numerical64 (Conversion.widen head.bias.value)| ≤ 64 := by
     rw [hWBN]
-    exact le_trans (abs_add_le _ _) (by linarith only [hDAbs, hB, hWLe, hBLe])
+    exact le_trans (abs_add_le _ _) (le_trans (add_le_add hDAbs hB)
+      (le_trans (add_le_add (add_le_add (mul_le_mul_of_nonneg_left hWLe (by norm_num)) le_rfl) hBLe)
+        (by norm_num)))
   have hA := binary64_add_finite_error _ _ hD.1 hWB (le_trans hAddB (by norm_num))
   set aff := (dotProductWideCosted head.weights z).val.add (Conversion.widen head.bias.value)
-  have hAffErr : |numerical64 aff - (s + numerical32 head.bias.value)| ≤ 2 / 1000000 := by
-    have hId : numerical64 aff - (s + numerical32 head.bias.value) =
-        (numerical64 aff - (numerical64 (dotProductWideCosted head.weights z).val +
-          numerical64 (Conversion.widen head.bias.value))) +
-        (numerical64 (dotProductWideCosted head.weights z).val - s) := by
-      rw [hWBN]; ring
-    rw [hId]
-    have hTri := abs_add_le
-      (numerical64 aff - (numerical64 (dotProductWideCosted head.weights z).val +
-        numerical64 (Conversion.widen head.bias.value)))
-      (numerical64 (dotProductWideCosted head.weights z).val - s)
-    have hAE : |numerical64 aff - (numerical64 (dotProductWideCosted head.weights z).val +
-        numerical64 (Conversion.widen head.bias.value))| ≤ 1 / 1000000 :=
-      le_trans hA.2 (by norm_num)
-    linarith only [hTri, hAE, hD.2]
-  have hAffAbs : |numerical64 aff| ≤ 63 + 1 / 2 := by
-    have hExact : |s + numerical32 head.bias.value| ≤ 16 * W + B :=
-      le_trans (abs_add_le s (numerical32 head.bias.value)) (by linarith only [hSAbs, hB])
-    exact le_trans (plan_q_abs_le_of_sub hAffErr hExact) (by linarith only [hWLe, hBLe])
+  have hAE : |numerical64 aff - (numerical64 (dotProductWideCosted head.weights z).val +
+      numerical32 head.bias.value)| ≤ 1 / 137438953472 := by
+    have h := hA.2; rwa [hWBN] at h
+  have hAffErr : |numerical64 aff - (s + numerical32 head.bias.value)| ≤ 2 / 1000000 :=
+    le_trans (ops_err_add_l hAE hD.2) (by norm_num)
+  have hAffAbs : |numerical64 aff| ≤ 63 + 1 / 2 :=
+    le_trans (plan_q_abs_le_of_sub hAffErr (le_trans (abs_add_le _ _) (add_le_add hSAbs hB)))
+      (le_trans (add_le_add (add_le_add (mul_le_mul_of_nonneg_left hWLe (by norm_num)) hBLe) le_rfl)
+        (by norm_num))
   have hNar := b64_narrow_err_64 aff hA.1 (le_trans hAffAbs (by norm_num))
   have hNarAbs : |numerical32 (Conversion.narrow aff)| ≤ 64 :=
     le_trans (plan_q_abs_le_of_sub hNar.2 hAffAbs) (by norm_num)
   rw [project_eq_of_abs_le_range valueRange 64
     (by rw [valueRange_bounds.1]) (by rw [valueRange_bounds.2]) _ hNar.1 hNarAbs]
-  have hId : numerical32 (Conversion.narrow aff) - (s + numerical32 head.bias.value) =
-      (numerical32 (Conversion.narrow aff) - numerical64 aff) +
-      (numerical64 aff - (s + numerical32 head.bias.value)) := by ring
-  rw [hId]
-  have hTri := abs_add_le (numerical32 (Conversion.narrow aff) - numerical64 aff)
-    (numerical64 aff - (s + numerical32 head.bias.value))
-  linarith only [hTri, hNar.2, hAffErr]
+  exact le_trans (ops_err_trans hNar.2 hAffErr) (by norm_num)
 
 theorem bellmanTarget_approx (r : ModelReward) (v : ValueScalar)
     (hRB : |numerical32 r.value| ≤ 40) (hVB : |numerical32 v.value| ≤ 20) :
@@ -229,28 +263,19 @@ theorem bellmanTarget_approx (r : ModelReward) (v : ValueScalar)
   have hMulB : |numerical64 (Conversion.widen defaultPlannerGamma.value) *
       numerical64 (Conversion.widen v.value)| ≤ 20 := by
     rw [hWGN, hWVN, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 127 / 128)]
-    linarith only [hVB]
+    exact le_trans (mul_le_mul_of_nonneg_left hVB (by norm_num)) (by norm_num)
   have hMul := binary64_mul_finite_error _ _ hWG hWV (le_trans hMulB (by norm_num))
   set gv := (Conversion.widen defaultPlannerGamma.value).mul (Conversion.widen v.value)
+  have hMulE : |numerical64 gv - (127 / 128) * numerical32 v.value| ≤ 1 / 137438953472 := by
+    have h := hMul.2; rwa [hWGN, hWVN] at h
   have hGvAbs : |numerical64 gv| ≤ 21 :=
     le_trans (plan_q_abs_le_of_sub hMul.2 hMulB) (by norm_num)
   have hAddB : |numerical64 (Conversion.widen r.value) + numerical64 gv| ≤ 62 := by
-    rw [hWRN]; exact le_trans (abs_add_le _ _) (by linarith only [hRB, hGvAbs])
+    rw [hWRN]; exact le_trans (abs_add_le _ _) (le_trans (add_le_add hRB hGvAbs) (by norm_num))
   have hAdd := binary64_add_finite_error _ gv hWR hMul.1 (le_trans hAddB (by norm_num))
   set tot := (Conversion.widen r.value).add gv
-  have hTotErr : |numerical64 tot - (numerical32 r.value + (127 / 128) * numerical32 v.value)| ≤
-      1 / 1000000 := by
-    have hId : numerical64 tot - (numerical32 r.value + (127 / 128) * numerical32 v.value) =
-        (numerical64 tot - (numerical64 (Conversion.widen r.value) + numerical64 gv)) +
-        (numerical64 gv - numerical64 (Conversion.widen defaultPlannerGamma.value) *
-          numerical64 (Conversion.widen v.value)) := by
-      rw [hWRN, hWGN, hWVN]; ring
-    rw [hId]
-    have hTri := abs_add_le
-      (numerical64 tot - (numerical64 (Conversion.widen r.value) + numerical64 gv))
-      (numerical64 gv - numerical64 (Conversion.widen defaultPlannerGamma.value) *
-        numerical64 (Conversion.widen v.value))
-    linarith only [hTri, hAdd.2, hMul.2]
+  have hAddE : |numerical64 tot - (numerical32 r.value + numerical64 gv)| ≤ 1 / 137438953472 := by
+    have h := hAdd.2; rwa [hWRN] at h
   have hTotAbs : |numerical64 tot| ≤ 63 :=
     le_trans (plan_q_abs_le_of_sub hAdd.2 hAddB) (by norm_num)
   have hNar := b64_narrow_err_64 tot hAdd.1 (le_trans hTotAbs (by norm_num))
@@ -258,14 +283,7 @@ theorem bellmanTarget_approx (r : ModelReward) (v : ValueScalar)
     le_trans (plan_q_abs_le_of_sub hNar.2 hTotAbs) (by norm_num)
   rw [project_eq_of_abs_le_range valueRange 64
     (by rw [valueRange_bounds.1]) (by rw [valueRange_bounds.2]) _ hNar.1 hNarAbs]
-  have hId : numerical32 (Conversion.narrow tot) -
-      (numerical32 r.value + (127 / 128) * numerical32 v.value) =
-      (numerical32 (Conversion.narrow tot) - numerical64 tot) +
-      (numerical64 tot - (numerical32 r.value + (127 / 128) * numerical32 v.value)) := by ring
-  rw [hId]
-  have hTri := abs_add_le (numerical32 (Conversion.narrow tot) - numerical64 tot)
-    (numerical64 tot - (numerical32 r.value + (127 / 128) * numerical32 v.value))
-  linarith only [hTri, hNar.2, hTotErr]
+  exact le_trans (ops_err_trans hNar.2 (ops_err_add_r hAddE hMulE)) (by norm_num)
 
 theorem smdpBellmanTarget_abs_le {g : StrictDiscount}
     (head : LinearHead 16) (pred : SmdpOptionPrediction 16 g)
@@ -279,29 +297,13 @@ theorem smdpBellmanTarget_abs_le {g : StrictDiscount}
     CostedWith.mapSite_val, CostedWith.op_val]
   have hRNN : 0 ≤ R := le_trans (abs_nonneg _) hR
   have hBNN : 0 ≤ B := le_trans (abs_nonneg _) hB
-  have hWLe : W ≤ 10 := by linarith only [hTot, hRNN, hBNN]
+  have hRWLe : R + 16 * W ≤ 60 := le_trans (le_add_of_nonneg_right hBNN) hTot
+  have hWLe : W ≤ 10 := by
+    have h16W : 16 * W ≤ 60 := le_trans (le_add_of_nonneg_left hRNN) hRWLe
+    exact le_trans (le_of_eq (by ring : W = (1 / 16) * (16 * W)))
+      (le_trans (mul_le_mul_of_nonneg_left h16W (by norm_num)) (by norm_num))
   have hD := dotProductWide16_approx head.weights pred.discountedLatent W hWNN hWLe hW
-  have hSAbs : |((List.finRange 16).map fun i =>
-      numerical32 (head.weights.get i).value *
-        numerical32 (pred.discountedLatent.get i).value).sum| ≤ 16 * W := by
-    have hL : ∀ xs : List (Fin 16),
-        |(xs.map fun i => numerical32 (head.weights.get i).value *
-          numerical32 (pred.discountedLatent.get i).value).sum| ≤ (xs.length : ℚ) * W := by
-      intro xs; induction xs with
-      | nil => simp
-      | cons i rest ih =>
-        simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.cast_add, Nat.cast_one]
-        have hP : |numerical32 (head.weights.get i).value *
-            numerical32 (pred.discountedLatent.get i).value| ≤ W := by
-          rw [abs_mul]
-          simpa only [mul_one] using mul_le_mul (hW i)
-            (latentScalar_abs_le (pred.discountedLatent.get i)) (abs_nonneg _) hWNN
-        have hTri := abs_add_le
-          (numerical32 (head.weights.get i).value * numerical32 (pred.discountedLatent.get i).value)
-          (rest.map fun i => numerical32 (head.weights.get i).value *
-            numerical32 (pred.discountedLatent.get i).value).sum
-        linarith only [hTri, hP, ih]
-    have h16 := hL (List.finRange 16); rw [List.length_finRange] at h16; exact_mod_cast h16
+  have hSAbs := dot16_sum_abs_le head.weights pred.discountedLatent W hWNN hW
   have hDAbs : |numerical64 (dotProductWideCosted head.weights pred.discountedLatent).val| ≤
       16 * W + 1 / 1000000 := plan_q_abs_le_of_sub hD.2 hSAbs
   have hWR := Conversion.widen_finite pred.reward.value pred.reward.legal.1
@@ -309,12 +311,14 @@ theorem smdpBellmanTarget_abs_le {g : StrictDiscount}
   have hRDB : |numerical64 (Conversion.widen pred.reward.value) +
       numerical64 (dotProductWideCosted head.weights pred.discountedLatent).val| ≤
       R + 16 * W + 1 / 1000000 := by
-    rw [hWRN]; exact le_trans (abs_add_le _ _) (by linarith only [hR, hDAbs])
-  have hRD := binary64_add_finite_error _ _ hWR hD.1 (by linarith only [hRDB, hTot, hBNN])
+    rw [hWRN, add_assoc]; exact le_trans (abs_add_le _ _) (add_le_add hR hDAbs)
+  have hRD := binary64_add_finite_error _ _ hWR hD.1
+    (le_trans hRDB (le_trans (add_le_add hRWLe le_rfl) (by norm_num)))
   set rd := (Conversion.widen pred.reward.value).add
     (dotProductWideCosted head.weights pred.discountedLatent).val
   have hRDAbs : |numerical64 rd| ≤ R + 16 * W + 2 / 1000000 := by
-    have h1 := plan_q_abs_le_of_sub hRD.2 hRDB; linarith only [h1]
+    have h1 := plan_q_abs_le_of_sub hRD.2 hRDB
+    rw [add_assoc] at h1; exact le_trans h1 (add_le_add le_rfl (by norm_num))
   have hGt : 0 ≤ numerical32 pred.gammaTau.value ∧ numerical32 pred.gammaTau.value ≤ 1 :=
     strictDiscount_bounds (OptionDiscount.toStrictDiscount pred.gammaTau)
   have hWB := Conversion.widen_finite head.bias.value head.bias.legal.1
@@ -326,19 +330,27 @@ theorem smdpBellmanTarget_abs_le {g : StrictDiscount}
     rw [hWBN, hWGtN, abs_mul, abs_of_nonneg hGt.1]
     simpa only [mul_one] using mul_le_mul hB hGt.2 hGt.1 hBNN
   have hBT := binary64_mul_finite_error _ _ hWB hWGt
-    (le_trans hBTB (by linarith only [hTot, hRNN, hWNN]))
+    (le_trans hBTB (le_trans (le_add_of_nonneg_left
+      (add_nonneg hRNN (mul_nonneg (by norm_num) hWNN))) (le_trans hTot (by norm_num))))
   set bt := (Conversion.widen head.bias.value).mul (Conversion.widen pred.gammaTau.value)
   have hBTAbs : |numerical64 bt| ≤ B + 1 / 1000000 :=
-    le_trans (plan_q_abs_le_of_sub hBT.2 hBTB) (by norm_num)
-  have hTotB : |numerical64 rd + numerical64 bt| ≤ R + 16 * W + B + 3 / 1000000 :=
-    le_trans (abs_add_le _ _) (by linarith only [hRDAbs, hBTAbs])
-  have hTotAdd := binary64_add_finite_error rd bt hRD.1 hBT.1 (by linarith only [hTotB, hTot])
+    le_trans (plan_q_abs_le_of_sub hBT.2 hBTB) (add_le_add le_rfl (by norm_num))
+  have hTotB : |numerical64 rd + numerical64 bt| ≤ R + 16 * W + B + 3 / 1000000 := by
+    have h1 := le_trans (abs_add_le (numerical64 rd) (numerical64 bt)) (add_le_add hRDAbs hBTAbs)
+    have hEq : (R + 16 * W + 2 / 1000000) + (B + 1 / 1000000) = R + 16 * W + B + 3 / 1000000 := by
+      ring
+    rwa [hEq] at h1
+  have hTotAdd := binary64_add_finite_error rd bt hRD.1 hBT.1
+    (le_trans hTotB (le_trans (add_le_add hTot le_rfl) (by norm_num)))
   set tot := rd.add bt
   have hTotAbs : |numerical64 tot| ≤ R + 16 * W + B + 4 / 1000000 := by
-    have h1 := plan_q_abs_le_of_sub hTotAdd.2 hTotB; linarith only [h1]
-  have hNar := b64_narrow_err_64 tot hTotAdd.1 (by linarith only [hTotAbs, hTot])
+    have h1 := plan_q_abs_le_of_sub hTotAdd.2 hTotB
+    rw [add_assoc] at h1; exact le_trans h1 (add_le_add le_rfl (by norm_num))
+  have hNar := b64_narrow_err_64 tot hTotAdd.1
+    (le_trans hTotAbs (le_trans (add_le_add hTot le_rfl) (by norm_num)))
   have hNarAbs : |numerical32 (Conversion.narrow tot)| ≤ R + 16 * W + B + 1 / 20000 := by
-    have h1 := plan_q_abs_le_of_sub hNar.2 hTotAbs; linarith only [h1]
+    have h1 := plan_q_abs_le_of_sub hNar.2 hTotAbs
+    rw [add_assoc] at h1; exact le_trans h1 (add_le_add le_rfl (by norm_num))
   exact project_abs_le_of_zero_in valueRange (by rw [valueRange_bounds.1]; norm_num)
     (by rw [valueRange_bounds.2]; norm_num) _ hNar.1 _ hNarAbs
 
@@ -354,14 +366,7 @@ theorem updateActionTraceEntry_zero_of_zero (gamma : StrictDiscount) (tc : UnitP
     numerical32 (updateActionTraceEntry gamma tc prev feat isTaken).value = 0 := by
   unfold updateActionTraceEntry
   split
-  · have hGB := strictDiscount_bounds gamma
-    have hTC := AcornVerif.V2.AgentV2Frame2Float.unitProb_bounds tc
-    have hWG := Conversion.widen_finite _ gamma.legal.1
-    have hWTC := Conversion.widen_finite _ tc.legal.1
-    have hDecF := (binary64_mul_finite_error _ _ hWG hWTC (by
-      rw [numerical_widen_exact _ gamma.legal.1, numerical_widen_exact _ tc.legal.1, abs_mul,
-        abs_of_nonneg hGB.1, abs_of_nonneg hTC.1]
-      exact le_trans (mul_le_mul hGB.2 hTC.2 hTC.1 zero_le_one) (by norm_num))).1
+  · have hDecF := gamma_tc_mul_finite gamma tc
     have hWP := Conversion.widen_finite _ prev.legal.1
     have hWP0 : numerical64 (Conversion.widen prev.value) = 0 := by
       rw [numerical_widen_exact _ prev.legal.1, hP]
@@ -394,14 +399,7 @@ theorem updateActionTraceEntry_from_zero_taken (gamma : StrictDiscount) (tc : Un
   unfold updateActionTraceEntry; simp only [↓reduceIte]
   have hF1 := latentScalar_abs_le feat
   split
-  · have hGB := strictDiscount_bounds gamma
-    have hTC := AcornVerif.V2.AgentV2Frame2Float.unitProb_bounds tc
-    have hWG := Conversion.widen_finite _ gamma.legal.1
-    have hWTC := Conversion.widen_finite _ tc.legal.1
-    have hDecF := (binary64_mul_finite_error _ _ hWG hWTC (by
-      rw [numerical_widen_exact _ gamma.legal.1, numerical_widen_exact _ tc.legal.1, abs_mul,
-        abs_of_nonneg hGB.1, abs_of_nonneg hTC.1]
-      exact le_trans (mul_le_mul hGB.2 hTC.2 hTC.1 zero_le_one) (by norm_num))).1
+  · have hDecF := gamma_tc_mul_finite gamma tc
     have hWP := Conversion.widen_finite _ prev.legal.1
     have hWP0 : numerical64 (Conversion.widen prev.value) = 0 := by
       rw [numerical_widen_exact _ prev.legal.1, hP]
@@ -433,48 +431,25 @@ theorem updateActionTraceEntry_approx (tc : UnitProb) (prev : ModelTrace) (feat 
   by_cases hPos : (Binary32.zero.less defaultPlannerGamma.value &&
       Binary32.zero.less tc.value) = true
   · simp only [hPos, ↓reduceIte]
-    have hWG := Conversion.widen_finite _ defaultPlannerGamma.legal.1
-    have hWGN := (numerical_widen_exact _ defaultPlannerGamma.legal.1).trans defaultPlannerGamma_num
-    have hWTC := Conversion.widen_finite _ tc.legal.1
-    have hWTCN := numerical_widen_exact _ tc.legal.1
+    have hDec := defaultGamma_tc_mul_approx tc
+    set dec := (Conversion.widen defaultPlannerGamma.value).mul (Conversion.widen tc.value)
     have hWP := Conversion.widen_finite _ prev.legal.1
     have hWPN := numerical_widen_exact _ prev.legal.1
-    have hDecB : |numerical64 (Conversion.widen defaultPlannerGamma.value) *
-        numerical64 (Conversion.widen tc.value)| ≤ 1 := by
-      rw [hWGN, hWTCN, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 127 / 128),
-        abs_of_nonneg hTC.1]
-      linarith only [hTC.2]
-    have hDec := binary64_mul_finite_error _ _ hWG hWTC (le_trans hDecB (by norm_num))
-    set dec := (Conversion.widen defaultPlannerGamma.value).mul (Conversion.widen tc.value)
-    have hDecAbs : |numerical64 dec| ≤ 2 :=
-      le_trans (plan_q_abs_le_of_sub hDec.2 hDecB) (by norm_num)
     have hMul := binary64_mul_finite_error dec _ hDec.1 hWP (by
       rw [hWPN, abs_mul]
-      exact le_trans (mul_le_mul hDecAbs hPB (abs_nonneg _) (by norm_num)) (by norm_num))
+      exact le_trans (mul_le_mul hDec.2.2 hPB (abs_nonneg _) (by norm_num)) (by norm_num))
     set dp := dec.mul (Conversion.widen prev.value)
+    have hMulE : |numerical64 dp - numerical64 dec * numerical32 prev.value| ≤
+        1 / 137438953472 := by
+      have h := hMul.2; rwa [hWPN] at h
     have hDpErr : |numerical64 dp - (127 / 128) * numerical32 tc.value * numerical32 prev.value| ≤
-        1 / 1000000 := by
-      have hId : numerical64 dp - (127 / 128) * numerical32 tc.value * numerical32 prev.value =
-          (numerical64 dp - numerical64 dec * numerical64 (Conversion.widen prev.value)) +
-          (numerical64 dec - numerical64 (Conversion.widen defaultPlannerGamma.value) *
-            numerical64 (Conversion.widen tc.value)) * numerical32 prev.value := by
-        rw [hWPN, hWGN, hWTCN]; ring
-      rw [hId]
-      have hTri := abs_add_le
-        (numerical64 dp - numerical64 dec * numerical64 (Conversion.widen prev.value))
-        ((numerical64 dec - numerical64 (Conversion.widen defaultPlannerGamma.value) *
-          numerical64 (Conversion.widen tc.value)) * numerical32 prev.value)
-      have hP : |(numerical64 dec - numerical64 (Conversion.widen defaultPlannerGamma.value) *
-          numerical64 (Conversion.widen tc.value)) * numerical32 prev.value| ≤
-          10 / 137438953472 := by
-        rw [abs_mul]
-        exact le_trans (mul_le_mul hDec.2 hPB (abs_nonneg _) (by norm_num)) (by norm_num)
-      linarith only [hTri, hMul.2, hP]
+        1 / 1000000 :=
+      le_trans (ops_err_mul_l hMulE hDec.2.1 hPB (by norm_num)) (by norm_num)
     have hExP : |(127 / 128) * numerical32 tc.value * numerical32 prev.value| ≤ 10 := by
       rw [abs_mul, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 127 / 128),
         abs_of_nonneg hTC.1]
-      have h1 : (127 / 128) * numerical32 tc.value ≤ 1 := by linarith only [hTC.2]
-      have h2 := mul_le_mul h1 hPB (abs_nonneg _) zero_le_one; linarith only [h2]
+      exact le_trans (mul_le_mul (le_trans (mul_le_mul_of_nonneg_left hTC.2 (by norm_num))
+        (by norm_num)) hPB (abs_nonneg _) zero_le_one) (by norm_num)
     have hDpAbs : |numerical64 dp| ≤ 11 :=
       le_trans (plan_q_abs_le_of_sub hDpErr hExP) (by norm_num)
     cases isTaken
@@ -484,57 +459,29 @@ theorem updateActionTraceEntry_approx (tc : UnitProb) (prev : ModelTrace) (feat 
         le_trans (plan_q_abs_le_of_sub hNar.2 hDpAbs) (by norm_num)
       rw [project_eq_of_abs_le_range traceRange 64
         (by rw [traceRange_bounds.1]) (by rw [traceRange_bounds.2]) _ hNar.1 hNarAbs]
-      have hId : numerical32 (Conversion.narrow dp) -
-          (127 / 128) * numerical32 tc.value * numerical32 prev.value =
-          (numerical32 (Conversion.narrow dp) - numerical64 dp) +
-          (numerical64 dp - (127 / 128) * numerical32 tc.value * numerical32 prev.value) := by ring
-      rw [hId]
-      have hTri := abs_add_le (numerical32 (Conversion.narrow dp) - numerical64 dp)
-        (numerical64 dp - (127 / 128) * numerical32 tc.value * numerical32 prev.value)
-      linarith only [hTri, hNar.2, hDpErr]
+      exact le_trans (ops_err_trans hNar.2 hDpErr) (by norm_num)
     · simp only [↓reduceIte]
       have hWF := Conversion.widen_finite _ feat.legal.1
       have hWFN := numerical_widen_exact _ feat.legal.1
       have hAdd := binary64_add_finite_error dp _ hMul.1 hWF (by
-        rw [hWFN]; exact le_trans (abs_add_le _ _) (by linarith only [hDpAbs, hF1]))
+        rw [hWFN]; exact le_trans (abs_add_le _ _) (le_trans (add_le_add hDpAbs hF1) (by norm_num)))
       set tot := dp.add (Conversion.widen feat.value)
+      have hAddE : |numerical64 tot - (numerical64 dp + numerical32 feat.value)| ≤
+          1 / 137438953472 := by
+        have h := hAdd.2; rwa [hWFN] at h
       have hTotErr : |numerical64 tot -
           ((127 / 128) * numerical32 tc.value * numerical32 prev.value +
-            numerical32 feat.value)| ≤ 2 / 1000000 := by
-        have hId : numerical64 tot -
-            ((127 / 128) * numerical32 tc.value * numerical32 prev.value +
-              numerical32 feat.value) =
-            (numerical64 tot - (numerical64 dp + numerical64 (Conversion.widen feat.value))) +
-            (numerical64 dp - (127 / 128) * numerical32 tc.value * numerical32 prev.value) := by
-          rw [hWFN]; ring
-        rw [hId]
-        have hTri := abs_add_le
-          (numerical64 tot - (numerical64 dp + numerical64 (Conversion.widen feat.value)))
-          (numerical64 dp - (127 / 128) * numerical32 tc.value * numerical32 prev.value)
-        linarith only [hTri, hAdd.2, hDpErr]
-      have hTotEx : |(127 / 128) * numerical32 tc.value * numerical32 prev.value +
-          numerical32 feat.value| ≤ 11 :=
-        le_trans (abs_add_le _ _) (by linarith only [hExP, hF1])
+            numerical32 feat.value)| ≤ 2 / 1000000 :=
+        le_trans (ops_err_add_l hAddE hDpErr) (by norm_num)
       have hTotAbs : |numerical64 tot| ≤ 13 :=
-        le_trans (plan_q_abs_le_of_sub hTotErr hTotEx) (by norm_num)
+        le_trans (plan_q_abs_le_of_sub hTotErr
+          (le_trans (abs_add_le _ _) (add_le_add hExP hF1))) (by norm_num)
       have hNar := b64_narrow_err_64 tot hAdd.1 (le_trans hTotAbs (by norm_num))
       have hNarAbs : |numerical32 (Conversion.narrow tot)| ≤ 64 :=
         le_trans (plan_q_abs_le_of_sub hNar.2 hTotAbs) (by norm_num)
       rw [project_eq_of_abs_le_range traceRange 64
         (by rw [traceRange_bounds.1]) (by rw [traceRange_bounds.2]) _ hNar.1 hNarAbs]
-      have hId : numerical32 (Conversion.narrow tot) -
-          ((127 / 128) * numerical32 tc.value * numerical32 prev.value +
-            numerical32 feat.value) =
-          (numerical32 (Conversion.narrow tot) - numerical64 tot) +
-          (numerical64 tot -
-            ((127 / 128) * numerical32 tc.value * numerical32 prev.value +
-              numerical32 feat.value)) := by
-        ring
-      rw [hId]
-      have hTri := abs_add_le (numerical32 (Conversion.narrow tot) - numerical64 tot)
-        (numerical64 tot -
-          ((127 / 128) * numerical32 tc.value * numerical32 prev.value + numerical32 feat.value))
-      linarith only [hTri, hNar.2, hTotErr]
+      exact le_trans (ops_err_trans hNar.2 hTotErr) (by norm_num)
   · have hFalse := Bool.eq_false_iff.mpr hPos
     simp only [hFalse, Bool.false_eq_true, ↓reduceIte]
     have hGPos : Binary32.zero.less defaultPlannerGamma.value = true := by decide
@@ -560,13 +507,7 @@ theorem updateStateTraceEntry_zero_of_zero (gamma : StrictDiscount) (tc rho : Un
     numerical32 (updateStateTraceEntry gamma tc rho prev feat).value = 0 := by
   unfold updateStateTraceEntry
   split
-  · have hGB := strictDiscount_bounds gamma
-    have hTC := AcornVerif.V2.AgentV2Frame2Float.unitProb_bounds tc
-    have hDecF := (binary64_mul_finite_error _ _ (Conversion.widen_finite _ gamma.legal.1)
-      (Conversion.widen_finite _ tc.legal.1) (by
-        rw [numerical_widen_exact _ gamma.legal.1, numerical_widen_exact _ tc.legal.1, abs_mul,
-          abs_of_nonneg hGB.1, abs_of_nonneg hTC.1]
-        exact le_trans (mul_le_mul hGB.2 hTC.2 hTC.1 zero_le_one) (by norm_num))).1
+  · have hDecF := gamma_tc_mul_finite gamma tc
     have hDP := b64_mul_zero_r _ _ hDecF (Conversion.widen_finite _ prev.legal.1)
       (by rw [numerical_widen_exact _ prev.legal.1, hP])
     have hCF := b64_mul_zero_r _ _ (Conversion.widen_finite _ rho.legal.1)
@@ -584,32 +525,24 @@ theorem updateStateTraceEntry_abs_le (tc rho : UnitProb) (prev : ModelTrace) (fe
   have hPNN : 0 ≤ P := le_trans (abs_nonneg _) hPB
   unfold updateStateTraceEntry
   split
-  · have hTC := AcornVerif.V2.AgentV2Frame2Float.unitProb_bounds tc
-    have hRho := AcornVerif.V2.AgentV2Frame2Float.unitProb_bounds rho
+  · have hRho := AcornVerif.V2.AgentV2Frame2Float.unitProb_bounds rho
     have hF1 := latentScalar_abs_le feat
-    have hWG := Conversion.widen_finite _ defaultPlannerGamma.legal.1
-    have hWGN := (numerical_widen_exact _ defaultPlannerGamma.legal.1).trans defaultPlannerGamma_num
-    have hWTC := Conversion.widen_finite _ tc.legal.1
-    have hWTCN := numerical_widen_exact _ tc.legal.1
-    have hDecB : |numerical64 (Conversion.widen defaultPlannerGamma.value) *
-        numerical64 (Conversion.widen tc.value)| ≤ 1 := by
-      rw [hWGN, hWTCN, abs_mul, abs_of_nonneg (by norm_num : (0 : ℚ) ≤ 127 / 128),
-        abs_of_nonneg hTC.1]
-      linarith only [hTC.2]
-    have hDec := binary64_mul_finite_error _ _ hWG hWTC (le_trans hDecB (by norm_num))
+    have hDec := defaultGamma_tc_mul_approx tc
     set dec := (Conversion.widen defaultPlannerGamma.value).mul (Conversion.widen tc.value)
-    have hDecAbs : |numerical64 dec| ≤ 1 + 1 / 100000000 :=
-      le_trans (plan_q_abs_le_of_sub hDec.2 hDecB) (by norm_num)
     have hWP := Conversion.widen_finite _ prev.legal.1
     have hWPN := numerical_widen_exact _ prev.legal.1
     have hDPB : |numerical64 dec * numerical64 (Conversion.widen prev.value)| ≤
         P + 1 / 10000000 := by
       rw [hWPN, abs_mul]
-      have h1 := mul_le_mul hDecAbs hPB (abs_nonneg _) (by norm_num)
-      linarith only [h1, hPLe]
-    have hDP := binary64_mul_finite_error dec _ hDec.1 hWP (by linarith only [hDPB, hPLe])
+      have h1 := mul_le_mul hDec.2.2 hPB (abs_nonneg _) (by norm_num)
+      rw [add_mul, one_mul] at h1
+      exact le_trans h1 (add_le_add le_rfl
+        (le_trans (mul_le_mul_of_nonneg_left hPLe (by norm_num)) (by norm_num)))
+    have hDP := binary64_mul_finite_error dec _ hDec.1 hWP
+      (le_trans hDPB (le_trans (add_le_add hPLe le_rfl) (by norm_num)))
     have hDPAbs : |numerical64 (dec.mul (Conversion.widen prev.value))| ≤ P + 2 / 10000000 := by
-      have h1 := plan_q_abs_le_of_sub hDP.2 hDPB; linarith only [h1]
+      have h1 := plan_q_abs_le_of_sub hDP.2 hDPB
+      rw [add_assoc] at h1; exact le_trans h1 (add_le_add le_rfl (by norm_num))
     have hWR := Conversion.widen_finite _ rho.legal.1
     have hWRN := numerical_widen_exact _ rho.legal.1
     have hWF := Conversion.widen_finite _ feat.legal.1
@@ -624,19 +557,25 @@ theorem updateStateTraceEntry_abs_le (tc rho : UnitProb) (prev : ModelTrace) (fe
       le_trans (plan_q_abs_le_of_sub hCur.2 hCB) (by norm_num)
     have hSumB : |numerical64 (dec.mul (Conversion.widen prev.value)) +
         numerical64 ((Conversion.widen rho.value).mul (Conversion.widen feat.value))| ≤
-        P + 1 + 3 / 10000000 :=
-      le_trans (abs_add_le _ _) (by linarith only [hDPAbs, hCurAbs])
-    have hAdd := binary64_add_finite_error _ _ hDP.1 hCur.1 (by linarith only [hSumB, hPLe])
+        P + 1 + 3 / 10000000 := by
+      have h1 := le_trans (abs_add_le _ _) (add_le_add hDPAbs hCurAbs)
+      have hEq : (P + 2 / 10000000) + (1 + 1 / 10000000) = P + 1 + 3 / 10000000 := by ring
+      rwa [hEq] at h1
+    have hAdd := binary64_add_finite_error _ _ hDP.1 hCur.1
+      (le_trans hSumB (le_trans (add_le_add (add_le_add hPLe le_rfl) le_rfl) (by norm_num)))
     set tot := (dec.mul (Conversion.widen prev.value)).add
       ((Conversion.widen rho.value).mul (Conversion.widen feat.value))
     have hTotAbs : |numerical64 tot| ≤ P + 1 + 4 / 10000000 := by
-      have h1 := plan_q_abs_le_of_sub hAdd.2 hSumB; linarith only [h1]
-    have hNar := b64_narrow_err_64 tot hAdd.1 (by linarith only [hTotAbs, hPLe])
+      have h1 := plan_q_abs_le_of_sub hAdd.2 hSumB
+      rw [add_assoc] at h1; exact le_trans h1 (add_le_add le_rfl (by norm_num))
+    have hNar := b64_narrow_err_64 tot hAdd.1
+      (le_trans hTotAbs (le_trans (add_le_add (add_le_add hPLe le_rfl) le_rfl) (by norm_num)))
     have hNarAbs : |numerical32 (Conversion.narrow tot)| ≤ P + 1 + 1 / 50000 := by
-      have h1 := plan_q_abs_le_of_sub hNar.2 hTotAbs; linarith only [h1]
+      have h1 := plan_q_abs_le_of_sub hNar.2 hTotAbs
+      rw [add_assoc] at h1; exact le_trans h1 (add_le_add le_rfl (by norm_num))
     exact project_abs_le_of_zero_in traceRange (by rw [traceRange_bounds.1]; norm_num)
       (by rw [traceRange_bounds.2]; norm_num) _ hNar.1 _ hNarAbs
   · change |numerical32 Binary32.zero| ≤ _; rw [binary32_zero_numerical, abs_zero]
-    linarith only [hPNN]
+    exact add_nonneg (add_nonneg hPNN zero_le_one) (by norm_num)
 
 end AcornVerif.V2.AgentV2PerceivingFrame2PlanOps
