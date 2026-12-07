@@ -28,8 +28,178 @@ private theorem decides.{u, v} {α : Sort u} {ρ : Sort v} {accepts : ρ → Pro
 
 def stand : Host.BoxPosition wide := ⟨⟨3, by decide⟩, ⟨1, by decide⟩⟩
 
-private theorem stood : Host.stanceCertified wide stand .west .wood = true := by
-  decide +kernel
+private def infScale : Binary32 := ⟨0x7f800000⟩
+
+private def stoneCfg : Host.WorldConfig :=
+  ⟨⟨0, ⟨3, by decide⟩, 1, 0, 0, 0, 0, infScale⟩, by decide, by decide⟩
+
+private def stoneStand : Host.BoxPosition stoneCfg := ⟨⟨1, by decide⟩, ⟨0, by decide⟩⟩
+
+private def stoneCoord0 : Host.Coordinate := ⟨0, by decide⟩
+private def stoneCoord1 : Host.Coordinate := ⟨1, by decide⟩
+private def stoneCoord2 : Host.Coordinate := ⟨2, by decide⟩
+
+private theorem infScale_mul2 : infScale.mul ⟨0x40000000⟩ = infScale := by decide
+
+private theorem div_infScale_0 : (Host.coordinateFloat stoneCoord0).div infScale = ⟨0⟩ := by decide
+private theorem div_infScale_1 : (Host.coordinateFloat stoneCoord1).div infScale = ⟨0⟩ := by decide
+private theorem div_infScale_2 : (Host.coordinateFloat stoneCoord2).div infScale = ⟨0⟩ := by decide
+private theorem floor32_zero : Host.floor32 ⟨0⟩ = ⟨0⟩ := by decide
+private theorem smooth_zero_sub : Host.smooth ((⟨0⟩ : Binary32).sub ⟨0⟩) = ⟨0⟩ := by decide
+private theorem coordCast_zero : Host.coordinateCast ⟨0⟩ = stoneCoord0 := by decide
+private theorem checked_zero_one :
+    Host.Coordinate.checked (stoneCoord0.val + 1) = some stoneCoord1 := by decide
+
+private def originNoise0 (seed : UInt64) : Binary32 :=
+  let h00 := Host.lattice stoneCoord0 stoneCoord0 seed
+  let h10 := Host.lattice stoneCoord1 stoneCoord0 seed
+  let h01 := Host.lattice stoneCoord0 stoneCoord1 seed
+  let h11 := Host.lattice stoneCoord1 stoneCoord1 seed
+  let top := h00.add ((h10.sub h00).mul ⟨0⟩)
+  let bot := h01.add ((h11.sub h01).mul ⟨0⟩)
+  top.add ((bot.sub top).mul ⟨0⟩)
+
+private def originFbm0 (seed : UInt64) : Binary32 :=
+  let v := originNoise0 seed
+  let s1 := (⟨0⟩ : Binary32).add ((⟨0x3f000000⟩ : Binary32).mul v)
+  let s2 := s1.add ((⟨0x3e800000⟩ : Binary32).mul v)
+  let s3 := s2.add ((⟨0x3e000000⟩ : Binary32).mul v)
+  s3.add ((⟨0x3d800000⟩ : Binary32).mul v)
+
+private theorem amp1_eq : (⟨0x3f000000⟩ : Binary32).mul ⟨0x3f000000⟩ = ⟨0x3e800000⟩ := by decide
+private theorem amp2_eq : (⟨0x3e800000⟩ : Binary32).mul ⟨0x3f000000⟩ = ⟨0x3e000000⟩ := by decide
+private theorem amp3_eq : (⟨0x3e000000⟩ : Binary32).mul ⟨0x3f000000⟩ = ⟨0x3d800000⟩ := by decide
+
+private theorem valueNoise_infScale (pos : Host.Position)
+    (hx : (Host.coordinateFloat pos.x).div infScale = ⟨0⟩)
+    (hy : (Host.coordinateFloat pos.y).div infScale = ⟨0⟩) (seed : UInt64) :
+    Host.valueNoise pos infScale seed = .ok (originNoise0 seed) := by
+  unfold Host.valueNoise originNoise0
+  dsimp only
+  rw [hx, hy, floor32_zero, smooth_zero_sub, coordCast_zero, checked_zero_one]
+  rfl
+
+private theorem fbm_infScale (pos : Host.Position)
+    (hx : (Host.coordinateFloat pos.x).div infScale = ⟨0⟩)
+    (hy : (Host.coordinateFloat pos.y).div infScale = ⟨0⟩) (seed : UInt64) :
+    Host.fbm pos seed infScale = .ok (originFbm0 seed) := by
+  have hv := valueNoise_infScale pos hx hy seed
+  unfold Host.fbm
+  rw [Host.octaveLoop, hv]
+  simp only [bind, Except.bind, infScale_mul2, amp1_eq]
+  rw [Host.octaveLoop, hv]
+  simp only [bind, Except.bind, infScale_mul2, amp2_eq]
+  rw [Host.octaveLoop, hv]
+  simp only [bind, Except.bind, infScale_mul2, amp3_eq]
+  rw [Host.octaveLoop, hv]
+  rfl
+
+private def elevSeed0 : UInt64 := (0 : UInt64) ^^^ 0xe1e0e1e000000001
+
+private theorem elev0_h00 :
+    Rng.hash2 (Host.coordinateWord stoneCoord0) (Host.coordinateWord stoneCoord0) elevSeed0 >>> 32 =
+      0xd3f0b9ae := by decide
+private theorem elev0_h10 :
+    Rng.hash2 (Host.coordinateWord stoneCoord1) (Host.coordinateWord stoneCoord0) elevSeed0 >>> 32 =
+      0xf1b1a296 := by decide
+private theorem elev0_h01 :
+    Rng.hash2 (Host.coordinateWord stoneCoord0) (Host.coordinateWord stoneCoord1) elevSeed0 >>> 32 =
+      0xf522bdfa := by decide
+private theorem elev0_h11 :
+    Rng.hash2 (Host.coordinateWord stoneCoord1) (Host.coordinateWord stoneCoord1) elevSeed0 >>> 32 =
+      0x36c9f1c3 := by decide
+
+private theorem elev0_lat00 : Host.lattice stoneCoord0 stoneCoord0 elevSeed0 = ⟨0x3f53f0ba⟩ := by
+  unfold Host.lattice; rw [elev0_h00]; decide
+private theorem elev0_lat10 : Host.lattice stoneCoord1 stoneCoord0 elevSeed0 = ⟨0x3f71b1a3⟩ := by
+  unfold Host.lattice; rw [elev0_h10]; decide
+private theorem elev0_lat01 : Host.lattice stoneCoord0 stoneCoord1 elevSeed0 = ⟨0x3f7522be⟩ := by
+  unfold Host.lattice; rw [elev0_h01]; decide
+private theorem elev0_lat11 : Host.lattice stoneCoord1 stoneCoord1 elevSeed0 = ⟨0x3e5b27c7⟩ := by
+  unfold Host.lattice; rw [elev0_h11]; decide
+
+private theorem originNoise0_elev : originNoise0 elevSeed0 = ⟨0x3f53f0ba⟩ := by
+  unfold originNoise0
+  rw [elev0_lat00, elev0_lat10, elev0_lat01, elev0_lat11]
+  decide
+
+private theorem originFbm0_elev : originFbm0 elevSeed0 = ⟨0x3f46b1af⟩ := by
+  unfold originFbm0
+  rw [originNoise0_elev]
+  decide
+
+private theorem elev0_classify (pos : Host.Position) (moisture : Binary32) :
+    Host.classifyTerrain pos 0 (originFbm0 elevSeed0) moisture =
+      if Rng.hash2 (Host.coordinateWord pos.x) (Host.coordinateWord pos.y) ((0 : UInt64) ^^^ 9) %
+          100 < 10 then .ore else .stone := by
+  rw [originFbm0_elev]
+  have h1 : ¬ (⟨0x3f46b1af⟩ : Binary32).Less ⟨Acorn.Constants.band030Bits⟩ := by
+    have h : (⟨0x3f46b1af⟩ : Binary32).less ⟨Acorn.Constants.band030Bits⟩ = false := by decide
+    intro hlt; exact Bool.noConfusion (((Binary32.less_iff _ _).mpr hlt).symm.trans h)
+  have h2 : ¬ (⟨0x3f46b1af⟩ : Binary32).Less ⟨Acorn.Constants.band0335Bits⟩ := by
+    have h : (⟨0x3f46b1af⟩ : Binary32).less ⟨Acorn.Constants.band0335Bits⟩ = false := by decide
+    intro hlt; exact Bool.noConfusion (((Binary32.less_iff _ _).mpr hlt).symm.trans h)
+  have h3 : ¬ (⟨0x3f46b1af⟩ : Binary32).Less ⟨Acorn.Constants.band060Bits⟩ := by
+    have h : (⟨0x3f46b1af⟩ : Binary32).less ⟨Acorn.Constants.band060Bits⟩ = false := by decide
+    intro hlt; exact Bool.noConfusion (((Binary32.less_iff _ _).mpr hlt).symm.trans h)
+  have h4 : ¬ (⟨0x3f46b1af⟩ : Binary32).Less ⟨Acorn.Constants.band072Bits⟩ := by
+    have h : (⟨0x3f46b1af⟩ : Binary32).less ⟨Acorn.Constants.band072Bits⟩ = false := by decide
+    intro hlt; exact Bool.noConfusion (((Binary32.less_iff _ _).mpr hlt).symm.trans h)
+  have h5 : (⟨0x3f46b1af⟩ : Binary32).Less ⟨Acorn.Constants.band080Bits⟩ :=
+    (Binary32.less_iff _ _).mp (by decide)
+  unfold Host.classifyTerrain
+  simp only [h1, h2, h3, h4, h5, ↓reduceIte]
+
+private theorem stoneCfg_terrain_eq (pos : Host.Position)
+    (hx : (Host.coordinateFloat pos.x).div infScale = ⟨0⟩)
+    (hy : (Host.coordinateFloat pos.y).div infScale = ⟨0⟩) :
+    Host.terrain pos 0 infScale =
+      .ok (if Rng.hash2 (Host.coordinateWord pos.x) (Host.coordinateWord pos.y)
+          ((0 : UInt64) ^^^ 9) % 100 < 10 then .ore else .stone) := by
+  unfold Host.terrain
+  change (do
+    let elevation ← Host.fbm pos elevSeed0 infScale
+    let moisture ← Host.fbm pos ((0 : UInt64) ^^^ 0xe1e0e1e000000002) infScale
+    return Host.classifyTerrain pos 0 elevation moisture) = _
+  rw [fbm_infScale pos hx hy elevSeed0,
+    fbm_infScale pos hx hy ((0 : UInt64) ^^^ 0xe1e0e1e000000002)]
+  simp only [bind, Except.bind, pure, Except.pure, elev0_classify]
+
+private theorem stoneCfg_walkable (pos : Host.Position)
+    (hx : (Host.coordinateFloat pos.x).div infScale = ⟨0⟩)
+    (hy : (Host.coordinateFloat pos.y).div infScale = ⟨0⟩) :
+    Host.walkableTile stoneCfg pos = true := by
+  unfold Host.walkableTile
+  change (match Host.terrain pos 0 infScale with
+    | .ok kind => kind.walkable
+    | .error _ => false) = true
+  rw [stoneCfg_terrain_eq pos hx hy]
+  dsimp only
+  split <;> rfl
+
+private theorem stoneCfg_origin_stone :
+    Host.terrain ⟨stoneCoord0, stoneCoord0⟩ 0 infScale = .ok .stone := by
+  rw [stoneCfg_terrain_eq ⟨stoneCoord0, stoneCoord0⟩ div_infScale_0 div_infScale_0]
+  have h : ¬ Rng.hash2 (Host.coordinateWord stoneCoord0) (Host.coordinateWord stoneCoord0)
+      ((0 : UInt64) ^^^ 9) % 100 < 10 := by decide
+  simp only [h, ↓reduceIte]
+
+private theorem stood : Host.stanceCertified stoneCfg stoneStand .west .stone = true := by
+  unfold Host.stanceCertified
+  have hf : stoneStand.facingPosition .west = ⟨stoneCoord0, stoneCoord0⟩ := by decide
+  have ha : stoneStand.position.translate (-Host.Direction.west.delta.1)
+      (-Host.Direction.west.delta.2) = some ⟨stoneCoord2, stoneCoord0⟩ := by decide
+  have hin : Host.inBox stoneCfg ⟨stoneCoord2, stoneCoord0⟩ = true := by decide
+  have hw1 : Host.walkableTile stoneCfg stoneStand.position = true :=
+    stoneCfg_walkable stoneStand.position div_infScale_1 div_infScale_0
+  have hw2 : Host.walkableTile stoneCfg ⟨stoneCoord2, stoneCoord0⟩ = true :=
+    stoneCfg_walkable ⟨stoneCoord2, stoneCoord0⟩ div_infScale_2 div_infScale_0
+  rw [hf, ha]
+  dsimp only
+  rw [hin, hw1, hw2]
+  dsimp only [stoneCfg]
+  rw [stoneCfg_origin_stone]
+  rfl
 
 def Achieved (goal : Host.Goal) (position : Host.Position) (inventory : Host.Inventory)
     (elapsed : UInt64) : Prop :=
@@ -286,7 +456,7 @@ theorem stance_certified : Regula.ExecutableContract Host.stanceCertified (fun c
       (fun input : StanceCertified =>
         check input.config input.stance input.direction input.item)) :=
   ⟨{ sound := fun _ accepted => stance_sound accepted
-     accepted := ⟨⟨wide, stand, .west, .wood⟩, stood⟩ }⟩
+     accepted := ⟨⟨stoneCfg, stoneStand, .west, .stone⟩, stood⟩ }⟩
 
 theorem stance_certified_refused : Regula.ExecutableContract Host.stanceCertified (fun check =>
     ∀ (config : Host.WorldConfig) (stance : Host.BoxPosition config)
@@ -342,7 +512,10 @@ theorem blocked_check_refused : Regula.ExecutableContract Host.BlockedCertificat
     (fun check =>
       ∀ (config : Host.WorldConfig) (boat : Bool) (target start : Host.Position),
         check config boat target start [start] = none) :=
-  ⟨fun _ _ _ _ => by simp [Host.BlockedCertificate.check, Host.regionBlocked, Host.inRegion]⟩
+  ⟨fun _ _ _ _ => by
+    simp only [Host.BlockedCertificate.check, Host.regionBlocked, Host.inRegion, List.any_cons,
+      decide_true, Bool.true_or, Bool.not_true, Bool.false_and, Bool.false_eq_true,
+      ↓reduceDIte]⟩
 
 structure StanceCheck where
   config : Host.WorldConfig
@@ -367,9 +540,9 @@ theorem stance_check : Regula.ExecutableContract Host.StanceCertificate.check (f
          · exact absurd built (by simp)
        exact stance_certified.evidence.sound ⟨input.config, input.stance, input.direction,
          input.item⟩ accepted
-     accepted := ⟨⟨wide, .wood, stand, .west⟩,
+     accepted := ⟨⟨stoneCfg, .stone, stoneStand, .west⟩,
        Option.isSome_iff_exists.mpr
-         ⟨⟨stand, .west, stood⟩, dite_eq_left_of_eq_true (eq_true stood)⟩⟩ }⟩
+         ⟨⟨stoneStand, .west, stood⟩, dite_eq_left_of_eq_true (eq_true stood)⟩⟩ }⟩
 
 theorem stance_check_refused : Regula.ExecutableContract Host.StanceCertificate.check
     (fun check =>
@@ -377,7 +550,8 @@ theorem stance_check_refused : Regula.ExecutableContract Host.StanceCertificate.
         (direction : Host.Direction),
         config.side = 1 → check config item stance direction = none) :=
   ⟨fun _ item stance direction single => by
-    simp [Host.StanceCertificate.check, single_refused single stance direction item]⟩
+    simp only [Host.StanceCertificate.check, single_refused single stance direction item,
+      Bool.false_eq_true, ↓reduceDIte]⟩
 
 private theorem enterable_walkable {config : Host.WorldConfig} {tile : Host.Position}
     (enterable : ∀ world : Host.World config, world.enterable tile = .ok true) :
@@ -388,11 +562,34 @@ private theorem enterable_walkable {config : Host.WorldConfig} {tile : Host.Posi
   cases located : Host.terrain tile config.raw.seed config.raw.baseScale with
   | error refusal =>
     rw [located] at empty
-    exact absurd empty (by simp [Except.map])
+    exact absurd empty (by simp only [Except.map, reduceCtorEq, not_false_eq_true])
   | ok kind =>
     rw [located] at empty
-    cases kind <;>
-      simp_all [Except.map, CurrentStep.passable, Host.TileKind.walkable, Host.World.empty]
+    cases kind with
+    | water | mountain =>
+      change Except.ok false = Except.ok true at empty
+      cases empty
+    | sand | grass | forest | tree | stone | ore => rfl
+
+private theorem wide_last_not_walkable : ¬Host.walkableTile wide last = true := by
+  intro h
+  have h1 : (Host.World.empty wide).enterable last = .ok true :=
+    CurrentCertificates.walkable_enterable (Host.World.empty wide) last h
+  rw [CurrentStep.enterable_static] at h1
+  have hOk : (Host.terrain last wide.raw.seed wide.raw.baseScale).isOk = true := by
+    cases ht : Host.terrain last wide.raw.seed wide.raw.baseScale with
+    | error _ => rw [ht] at h1; cases h1
+    | ok _ => rfl
+  have hAd := (CurrentTerrain.tileKind_isOk (Host.World.empty wide) last).mp (by
+    unfold Host.World.tileKind; exact hOk)
+  have hNotP := (hAd 0 (by decide)).1
+  have hPast : CurrentTerrain.PastLast
+      ((Host.coordinateFloat last.x).div (CurrentTerrain.octaveScale wide.raw.baseScale 0)) :=
+    (CurrentTerrain.cast_floor_last _).mp (by decide)
+  exact hNotP hPast
+
+private theorem uncurry_pair {α β γ : Type} (f : α → β → γ) (a : α) (b : β) :
+    Function.uncurry f (a, b) = f a b := rfl
 
 theorem terrain_walkable : Regula.ExecutableContract Host.walkableTile (fun test =>
     Regula.Decides (· = true)
@@ -403,8 +600,11 @@ theorem terrain_walkable : Regula.ExecutableContract Host.walkableTile (fun test
     (fun input =>
       ⟨fun accepted world => CurrentCertificates.walkable_enterable world input.2 accepted,
         enterable_walkable⟩)
-    ⟨(wide, ⟨⟨2, by decide⟩, ⟨0, by decide⟩⟩), by decide +kernel⟩
-    ⟨(wide, last), by decide +kernel⟩⟩
+    ⟨(stoneCfg, ⟨stoneCoord0, stoneCoord0⟩),
+      (uncurry_pair Host.walkableTile stoneCfg ⟨stoneCoord0, stoneCoord0⟩).trans
+        (stoneCfg_walkable ⟨stoneCoord0, stoneCoord0⟩ div_infScale_0 div_infScale_0)⟩
+    ⟨(wide, last), fun h =>
+      wide_last_not_walkable ((uncurry_pair Host.walkableTile wide last).symm.trans h)⟩⟩
 
 theorem position_translate : Regula.ExecutableContract Host.Position.translate (fun translate =>
     Regula.Decides (·.isSome = true)
@@ -532,11 +732,29 @@ private theorem observe_isOk {config : Host.WorldConfig} (world : Host.World con
   simp only [built, bind, Except.bind, pure, Except.pure]
   rfl
 
+private theorem window_coordFloat (offset : Fin Host.patchSide) :
+    Host.coordinateFloatWord (Int64.ofInt (2 ^ 62 - 6 + offset.val)) = ⟨0x5e800000⟩ := by
+  rcases offset with ⟨v, hv⟩
+  dsimp only
+  match v, hv with
+  | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _
+  | 6, _ | 7, _ | 8, _ | 9, _ | 10, _ => decide
+
+private theorem window_div_not_pastLast (octave : Fin 4) :
+    ¬CurrentTerrain.PastLast
+      ((⟨0x5e800000⟩ : Binary32).div (CurrentTerrain.octaveScale ⟨0x3f800000⟩ octave.val)) := by
+  rw [← CurrentTerrain.cast_floor_last]
+  rcases octave with ⟨v, hv⟩
+  dsimp only
+  match v, hv with
+  | 0, _ | 1, _ | 2, _ | 3, _ => decide
+
 private theorem window_admits : ∀ offset : Fin Host.patchSide, ∀ octave : Fin 4,
     ¬CurrentTerrain.PastLast
       ((Host.coordinateFloatWord (Int64.ofInt (2 ^ 62 - 6 + offset.val))).div
-        (CurrentTerrain.octaveScale ⟨0x3f800000⟩ octave.val)) := by
-  decide +kernel
+        (CurrentTerrain.octaveScale ⟨0x3f800000⟩ octave.val)) := fun offset octave => by
+  rw [window_coordFloat offset]
+  exact window_div_not_pastLast octave
 
 private theorem fresh_observes (cap : UInt64) : ((fresh cap).run.world.observe).isOk = true := by
   have center : ((Host.World.empty wide).body.position.x.val : Int) = 2 ^ 62 - 1 ∧

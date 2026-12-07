@@ -28,14 +28,62 @@ def tenDoorSeed : UInt64 := 0
 theorem tenDoorSeed_noExplore2 :
     ((Rng.advance 22 (v2SeedToRng10 tenDoorSeed)).nextF64.1.less
       (Conversion.widen defaultSarsaConfig.initialEpsilon.value)) = false := by
-  decide
+  decide +kernel
 
 private theorem tieWindow_bounds10 :
     tieWindow.Finite ∧ 0 < numerical32 tieWindow ∧ numerical32 tieWindow ≤ 2 / 1000000 := by
-  have h := normal_pos_word32_numerical Acorn.Constants.tie1e6Bits (by decide) (by decide)
-  refine ⟨h.1, ?_, ?_⟩ <;> [change 0 < numerical32 ⟨Acorn.Constants.tie1e6Bits⟩;
-    change numerical32 ⟨Acorn.Constants.tie1e6Bits⟩ ≤ 2 / 1000000] <;>
-    (rw [h.2]; norm_num [Acorn.Constants.tie1e6Bits])
+  have h := normal_pos_word32_numerical Acorn.Constants.tie1e6Bits
+    (by decide +kernel) (by decide +kernel)
+  refine ⟨h.1, ?_, ?_⟩
+  · change 0 < numerical32 ⟨Acorn.Constants.tie1e6Bits⟩
+    rw [h.2]
+    exact mul_pos (Nat.cast_pos.mpr (by decide +kernel)) (zpow_pos two_pos _)
+  · change numerical32 ⟨Acorn.Constants.tie1e6Bits⟩ ≤ 2 / 1000000
+    rw [h.2]
+    have hExp : ((Acorn.Constants.tie1e6Bits.toNat / 2 ^ 23 : Nat) : Int) - 150 = -43 := by
+      decide +kernel
+    have hMan : ((2 ^ 23 + Acorn.Constants.tie1e6Bits.toNat % 2 ^ 23 : Nat) : ℚ) ≤
+        (2 : ℚ) ^ (24 : Int) := by
+      change _ ≤ ((2 : Nat) : ℚ) ^ ((24 : Nat) : Int)
+      rw [zpow_natCast, ← Nat.cast_pow]
+      exact Nat.cast_le.mpr (by decide +kernel)
+    rw [hExp]
+    refine (mul_le_mul_of_nonneg_right hMan (zpow_nonneg two_pos.le _)).trans ?_
+    rw [← zpow_add₀ two_ne_zero]
+    change (2 : ℚ) ^ (-19 : Int) ≤ 2 / 1000000
+    exact by decide +kernel
+
+private theorem q_64_eq_pow6 : (64 : ℚ) = (2 : ℚ) ^ (6 : Int) := by decide +kernel
+private theorem q_sub_err_le_1 :
+    (2 : ℚ) ^ max (6 + 1 - (Format.binary32.mantissaBits : Int)) Format.binary32.minExponent / 2 ≤
+      1 := by decide +kernel
+private theorem q_65_le_pow7 : (64 : ℚ) + 1 ≤ (2 : ℚ) ^ (7 : Int) := by decide +kernel
+private theorem q_16_add_2e6_le_17 : (16 : ℚ) + 2 / 1000000 ≤ 17 := by decide +kernel
+private theorem q_17_le_64 : (17 : ℚ) ≤ 64 := by decide
+private theorem q_0_le_16 : (0 : ℚ) ≤ 16 := by decide
+private theorem q_0_lt_1_200k : (0 : ℚ) < 1 / 200000 := by decide +kernel
+private theorem q_4e6_lt_1_200k : (4 : ℚ) / 1000000 < 1 / 200000 := by decide +kernel
+private theorem q_neg_1_200k_lt_0 : -(1 : ℚ) / 200000 < 0 := by decide +kernel
+private theorem q_neg_1_200k_lt_neg_4e6 : -(1 : ℚ) / 200000 < -4 / 1000000 := by decide +kernel
+
+private theorem q_sub_rel_le_2e6 :
+    (17 : ℚ) / 16777216 + 1 / 2 ^ 150 ≤ 2 / 1000000 := by
+  have hPow : (16777216 : ℚ) ≤ (2 : ℚ) ^ 150 := by
+    rw [show (16777216 : ℚ) = (2 : ℚ) ^ 24 by decide +kernel]
+    exact pow_le_pow_right₀ one_le_two (by decide)
+  have h1 : (1 : ℚ) / 2 ^ 150 ≤ 1 / 16777216 := one_div_le_one_div_of_le (by decide) hPow
+  exact (add_le_add (le_refl ((17 : ℚ) / 16777216)) h1).trans (by decide +kernel)
+
+private theorem q_0_le_16777216 : (0 : ℚ) ≤ 16777216 := by decide
+
+private theorem q_sub_2e6_sub_2e6 (x : ℚ) :
+    x - 2 / 1000000 - 2 / 1000000 = x - 4 / 1000000 := by
+  rw [sub_sub, show (2 : ℚ) / 1000000 + 2 / 1000000 = 4 / 1000000 by decide +kernel]
+
+private theorem q_two_1_sub_10 : (2 : ℚ) * (1 : Nat) - (10 : Nat) = -8 := by decide +kernel
+private theorem q_two_2_sub_10 : (2 : ℚ) * (2 : Nat) - (10 : Nat) = -6 := by decide +kernel
+private theorem q_neg8_add_neg8 : (-8 : ℚ) + -8 = -16 := by decide +kernel
+private theorem q_neg8_add_neg6 : (-8 : ℚ) + -6 = -14 := by decide +kernel
 
 private theorem b32_sub_finite10 (x y : Binary32) (hx : x.Finite) (hy : y.Finite)
     (hB : |numerical32 x - numerical32 y| ≤ 64) : (x.sub y).Finite := by
@@ -45,16 +93,15 @@ private theorem b32_sub_finite10 (x y : Binary32) (hx : x.Finite) (hy : y.Finite
   have hNy : ModelNormalized Format.binary32 (decoded32 y) :=
     (model_unpack_format Format.binary32 (by decide) y.bits.toBitVec
       ((model_decoded32_finite y).mpr hy)).1
-  have hOp := model_sub_dyadic_local Format.binary32 (decoded32 x) (decoded32 y) hNx hNy 6 (by
-    have h64 : (64 : ℚ) = (2 : ℚ) ^ (6 : Int) := by norm_num
-    rw [← h64]; exact hB)
+  have hOp := model_sub_dyadic_local Format.binary32 (decoded32 x) (decoded32 y) hNx hNy 6
+    (q_64_eq_pow6 ▸ hB)
   have hErr : |unpackedValue (Float.Model.UnpackedFloat.sub Format.binary32
       (decoded32 x) (decoded32 y)) - (numerical32 x - numerical32 y)| ≤ 1 :=
-    le_trans hOp.2 (by norm_num [Format.mantissaBits, Format.minExponent])
+    le_trans hOp.2 q_sub_err_le_1
   have hFits : ModelFits Format.binary32
       (Float.Model.UnpackedFloat.sub Format.binary32 (decoded32 x) (decoded32 y)) :=
     model_fits_of_value_bound Format.binary32 _ (model_normalized_finite _ _ hOp.1) 7 (by decide)
-      (le_trans (q_abs_le_of_sub_le10 hErr hB) (by norm_num))
+      (le_trans (q_abs_le_of_sub_le10 hErr hB) q_65_le_pow7)
   have hDec : unpack Format.binary32 (pack Format.binary32
       (Float.Model.UnpackedFloat.sub Format.binary32
         (Float32.Model.ofBits x.bits).unpack (Float32.Model.ofBits y.bits).unpack)) =
@@ -104,7 +151,7 @@ private theorem reservoir_zero_mem {actions : Nat} (x : Fin actions) (rest : Lis
       (rng.nextBelow (Word.Count.ofWord (0 + 1))).1.property
     apply UInt64.toNat.inj
     change (rng.nextBelow (Word.Count.ofWord (0 + 1))).1.val.toNat = 0
-    omega
+    exact Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ hLt)
   have hBeq : ((rng.nextBelow (Word.Count.ofWord (0 + 1))).1.val == 0) = true := by
     rw [hDraw0]; decide
   rw [hBeq]
@@ -147,13 +194,23 @@ def tenDoorMissPool (a0 : Fin 10) : List (Fin tenDoorPolyInterface.maxActions.wo
   (List.finRange tenDoorPolyInterface.maxActions.word.toNat).filter
     (fun b => decide (b.val ≠ a0.val))
 
+private theorem succ_mod10_ne (a0 : Fin 10) : (a0.val + 1) % 10 ≠ a0.val := by
+  intro hv
+  by_cases hLast : a0.val + 1 < 10
+  · rw [Nat.mod_eq_of_lt hLast] at hv
+    exact Nat.succ_ne_self a0.val hv
+  · have hEq : a0.val + 1 = 10 := Nat.le_antisymm a0.isLt (Nat.not_lt.mp hLast)
+    rw [hEq, Nat.mod_self] at hv
+    rw [← hv] at hEq
+    exact absurd hEq (by decide)
+
 theorem tenDoorMissPool_ne_nil (a0 : Fin 10) : tenDoorMissPool a0 ≠ [] := by
   intro hNil
   let alt : Fin tenDoorPolyInterface.maxActions.word.toNat :=
-    ⟨(a0.val + 1) % 10, by change (a0.val + 1) % 10 < 10; omega⟩
+    ⟨(a0.val + 1) % 10, Nat.mod_lt _ (by decide)⟩
   have hMem : alt ∈ tenDoorMissPool a0 := by
     rw [tenDoorMissPool, List.mem_filter]
-    exact ⟨List.mem_finRange alt, decide_eq_true (by dsimp only [alt]; omega)⟩
+    exact ⟨List.mem_finRange alt, decide_eq_true (succ_mod10_ne a0)⟩
   rw [hNil] at hMem
   exact nomatch hMem
 
@@ -168,7 +225,7 @@ private theorem legalActions_all10 :
       List.finRange tenDoorPolyInterface.maxActions.word.toNat := by
   rw [legalActions_def]
   have hAll : ∀ a ∈ List.finRange tenDoorPolyInterface.maxActions.word.toNat,
-      (ActionMask.all tenDoorPolyInterface.maxActions).allowed[a] = true := fun a _ =>
+      (ActionMask.all tenDoorPolyInterface.maxActions).allowed[a.val]'a.isLt = true := fun a _ =>
     Vector.getElem_replicate a.isLt
   exact List.filter_eq_self.mpr hAll
 
@@ -288,12 +345,19 @@ private theorem maskedBest_miss10
     · exact Or.inl (congrArg vals.get h)
     · exact Or.inr (hOth f0 h).2
   let alt : Fin tenDoorPolyInterface.maxActions.word.toNat :=
-    ⟨(a0.val + 1) % 10, by change (a0.val + 1) % 10 < 10; omega⟩
+    ⟨(a0.val + 1) % 10, Nat.mod_lt _ (by decide)⟩
   have hHasAlt : ∃ b ∈ List.finRange tenDoorPolyInterface.maxActions.word.toNat, b ≠ a0 :=
-    ⟨alt, List.mem_finRange alt, fun he => by
-      have hv := congrArg Fin.val he; dsimp only [alt] at hv; omega⟩
+    ⟨alt, List.mem_finRange alt, fun he => succ_mod10_ne a0 (congrArg Fin.val he)⟩
   exact hFold (List.finRange tenDoorPolyInterface.maxActions.word.toNat) (vals.get f0)
     hInitF hInitSt (Or.inl hHasAlt)
+
+private theorem reservoir_pad_fst10 (spare : List Nat)
+    (chosen : Fin tenDoorPolyInterface.maxActions.word.toNat × Rng.Xoshiro256) :
+    (spare.foldl (fun drawn _ =>
+      (drawn.1, (drawn.2.nextBelow tenDoorPolyInterface.maxActions).2)) chosen).1 = chosen.1 := by
+  induction spare generalizing chosen with
+  | nil => rfl
+  | cons _ rest ih => rw [List.foldl_cons]; exact ih _
 
 private theorem tie_threshold_bounds10 (top : Binary32) (hTopF : top.Finite)
     (hTopAbs : |numerical32 top| ≤ 16) :
@@ -304,8 +368,8 @@ private theorem tie_threshold_bounds10 (top : Binary32) (hTopF : top.Finite)
   have hTieAbs : |numerical32 tieWindow| ≤ 2 / 1000000 := by
     rw [abs_of_pos hTieB.2.1]; exact hTieB.2.2
   have hAbsSub : |numerical32 top - numerical32 tieWindow| ≤ 17 :=
-    le_trans (abs_sub _ _) (le_trans (add_le_add hTopAbs hTieAbs) (by norm_num))
-  have hSubF := b32_sub_finite10 top tieWindow hTopF hTieB.1 (le_trans hAbsSub (by norm_num))
+    le_trans (abs_sub _ _) (le_trans (add_le_add hTopAbs hTieAbs) q_16_add_2e6_le_17)
+  have hSubF := b32_sub_finite10 top tieWindow hTopF hTieB.1 (le_trans hAbsSub q_17_le_64)
   have hSubRel := binary32_sub_relative top tieWindow hTopF hTieB.1 hSubF
   have hSubLeHi : numerical32 (top.sub tieWindow) ≤ numerical32 top := by
     have hR := binary32_sub_roundNearestEven top tieWindow hTopF hTieB.1 hSubF
@@ -317,16 +381,14 @@ private theorem tie_threshold_bounds10 (top : Binary32) (hTopF : top.Finite)
     exact (Rat.cast_le (K := ℝ)).mp hMono
   have hErr2 : |numerical32 (top.sub tieWindow) -
       (numerical32 top - numerical32 tieWindow)| ≤ 2 / 1000000 :=
-    le_trans hSubRel (le_trans (add_le_add (div_le_div_of_nonneg_right hAbsSub (by norm_num))
-      le_rfl) (by norm_num))
+    le_trans hSubRel (le_trans (add_le_add (div_le_div_of_nonneg_right hAbsSub q_0_le_16777216)
+      le_rfl) q_sub_rel_le_2e6)
   have hSubGe : numerical32 top - 4 / 1000000 ≤ numerical32 (top.sub tieWindow) := by
     have h1 : numerical32 top - numerical32 tieWindow - 2 / 1000000 ≤
         numerical32 (top.sub tieWindow) := by
       rw [← neg_add_eq_sub]; exact le_sub_iff_add_le.mp (abs_le.mp hErr2).1
     have h2 := sub_le_sub_right (sub_le_sub_left hTieB.2.2 (numerical32 top)) (2 / 1000000)
-    have hEq : numerical32 top - 2 / 1000000 - 2 / 1000000 =
-        numerical32 top - 4 / 1000000 := by ring
-    rw [hEq] at h2
+    rw [q_sub_2e6_sub_2e6] at h2
     exact le_trans h2 h1
   exact ⟨hSubF, hSubLeHi, hSubGe⟩
 
@@ -339,7 +401,7 @@ theorem selectMaskedAction_tenArm_hit_picks
     (hNoExplore : rng.nextF64.1.less (Conversion.widen behaviorEpsilon.value) = false) :
     (selectMaskedAction vals (ActionMask.all tenDoorPolyInterface.maxActions)
       behaviorEpsilon targetEpsilon rng).1.action = a0 := by
-  have hA0Pos : 0 < numerical32 (vals.get a0) := lt_of_lt_of_le (by norm_num) hA0Gap
+  have hA0Pos : 0 < numerical32 (vals.get a0) := lt_of_lt_of_le q_0_lt_1_200k hA0Gap
   have hTop := maskedBest_hit10 vals a0 hA0F hA0Pos hOth
   have hTh := tie_threshold_bounds10 (vals.get a0) hA0F hA0Abs
   have hCands :
@@ -356,22 +418,12 @@ theorem selectMaskedAction_tenArm_hit_picks
       · intro b _ hb
         refine b32LessOrEqual_false10 _ _ hTh.1 (hOth b hb).1 ?_
         rw [(hOth b hb).2]
-        have hGt : (0 : ℚ) < numerical32 (vals.get a0) - 4 / 1000000 := by
-          have h1 : (4 : ℚ) / 1000000 < 1 / 200000 := by norm_num
-          exact sub_pos.mpr (lt_of_lt_of_le h1 hA0Gap)
-        exact lt_of_lt_of_le hGt hTh.2.2
+        exact lt_of_lt_of_le (sub_pos.mpr (lt_of_lt_of_le q_4e6_lt_1_200k hA0Gap)) hTh.2.2
     rw [hFilt]; rfl
   unfold selectMaskedAction selectMaskedActionCosted
   simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.length_val, CostedWith.range_val,
     CostedWith.foldl_val, hNoExplore, Bool.false_eq_true, ↓reduceIte]
-  have hPadFst : ∀ (spare : List Nat)
-      (chosen : Fin tenDoorPolyInterface.maxActions.word.toNat × Rng.Xoshiro256),
-      (spare.foldl (fun drawn _ =>
-        (drawn.1, (drawn.2.nextBelow tenDoorPolyInterface.maxActions).2)) chosen).1 = chosen.1 := by
-    intro spare; induction spare with
-    | nil => intro chosen; rfl
-    | cons _ rest ih => intro chosen; rw [List.foldl_cons]; exact ih _
-  rw [hPadFst]
+  rw [reservoir_pad_fst10]
   change (reservoir (maskedCandidatesCosted vals
     (legalActions (ActionMask.all tenDoorPolyInterface.maxActions))).val 0 _ _).1 = a0
   rw [hCands]
@@ -389,10 +441,10 @@ theorem selectMaskedAction_tenArm_miss_picks
       (reservoir (tenDoorMissPool a0) 0
         (firstOfLegal (List.finRange tenDoorPolyInterface.maxActions.word.toNat))
         rng.nextF64.2).1 := by
-  have hA0Neg : numerical32 (vals.get a0) < 0 := lt_of_le_of_lt hA0Gap (by norm_num)
+  have hA0Neg : numerical32 (vals.get a0) < 0 := lt_of_le_of_lt hA0Gap q_neg_1_200k_lt_0
   have hTop := maskedBest_miss10 vals a0 hA0F hA0Neg hOth
-  set top := (maskedBestCosted vals (List.finRange tenDoorPolyInterface.maxActions.word.toNat)).val
-  have hTopAbs : |numerical32 top| ≤ 16 := by rw [hTop.2, abs_zero]; norm_num
+  let top := (maskedBestCosted vals (List.finRange tenDoorPolyInterface.maxActions.word.toNat)).val
+  have hTopAbs : |numerical32 top| ≤ 16 := by rw [hTop.2, abs_zero]; exact q_0_le_16
   have hTh := tie_threshold_bounds10 top hTop.1 hTopAbs
   have hFilt :
       (List.finRange tenDoorPolyInterface.maxActions.word.toNat).filter
@@ -402,13 +454,11 @@ theorem selectMaskedAction_tenArm_miss_picks
     intro a _
     by_cases ha : a.val = a0.val
     · have hAeq : a = a0 := Fin.ext ha
-      rw [hAeq]
-      have hDec : decide (a0.val ≠ a0.val) = false := decide_eq_false (not_not.mpr rfl)
-      rw [hDec]
+      rw [hAeq, decide_eq_false (not_not.mpr rfl)]
       change b32LessOrEqual (top.sub tieWindow) (vals.get a0) = false
       refine b32LessOrEqual_false10 _ _ hTh.1 hA0F ?_
       have h1 : numerical32 (vals.get a0) < -4 / 1000000 :=
-        lt_of_le_of_lt hA0Gap (by norm_num)
+        lt_of_le_of_lt hA0Gap q_neg_1_200k_lt_neg_4e6
       have h2 : (-4 : ℚ) / 1000000 ≤ numerical32 (top.sub tieWindow) := by
         have hGe := hTh.2.2; rw [hTop.2, zero_sub] at hGe
         rw [neg_div]; exact hGe
@@ -435,14 +485,7 @@ theorem selectMaskedAction_tenArm_miss_picks
   unfold selectMaskedAction selectMaskedActionCosted
   simp only [CostedWith.bind_val, CostedWith.op_val, CostedWith.length_val, CostedWith.range_val,
     CostedWith.foldl_val, hNoExplore, Bool.false_eq_true, ↓reduceIte]
-  have hPadFst : ∀ (spare : List Nat)
-      (chosen : Fin tenDoorPolyInterface.maxActions.word.toNat × Rng.Xoshiro256),
-      (spare.foldl (fun drawn _ =>
-        (drawn.1, (drawn.2.nextBelow tenDoorPolyInterface.maxActions).2)) chosen).1 = chosen.1 := by
-    intro spare; induction spare with
-    | nil => intro chosen; rfl
-    | cons _ rest ih => intro chosen; rw [List.foldl_cons]; exact ih _
-  rw [hPadFst]
+  rw [reservoir_pad_fst10]
   change (reservoir (maskedCandidatesCosted vals
     (legalActions (ActionMask.all tenDoorPolyInterface.maxActions))).val 0
     (firstOfLegal (legalActions (ActionMask.all tenDoorPolyInterface.maxActions)))
@@ -530,7 +573,7 @@ theorem tenDoorMember_ask (target : Fin 10)
           ((tenDoorMember target).observe ((tenDoorMember target).run A (2 * n)).1,
             (tenDoorMember target).reward ((tenDoorMember target).run A (2 * n)).1)).1 = _
       rw [ih]; rfl
-    have h2 : 2 * (n + 1) = (2 * n + 1) + 1 := by omega
+    have h2 : 2 * (n + 1) = (2 * n + 1) + 1 := Nat.mul_succ 2 n
     rw [h2]
     change (tenDoorMember target).step ((tenDoorMember target).run A (2 * n + 1)).1 _ = .ask
     rw [h1]
@@ -617,6 +660,29 @@ private theorem tenDoor_keepsNothing_mem (B : Agent (WireStreamObs tenDoorWireIn
     change (B.act ((tenDoorMember target).run B t).2 _).2 = (B.act (tenDoorWall.run B t).2 _).2
     rw [ih]; exact hB _ _ _
 
+private theorem td_sum_range2 (f : Nat → Rat) :
+    ((List.range 2).map f).sum = f 0 + f 1 := by
+  change f 0 + (f 1 + 0) = _
+  rw [add_zero]
+
+private theorem td_sum_range4 (f : Nat → Rat) :
+    ((List.range 4).map f).sum = f 0 + (f 1 + (f 2 + f 3)) := by
+  change f 0 + (f 1 + (f 2 + (f 3 + 0))) = _
+  rw [add_zero]
+
+private theorem td_any_range2 (f : Nat → Bool) :
+    ((List.range 2).any f) = (f 0 || f 1) := by
+  change (f 0 || (f 1 || false)) = _
+  rw [Bool.or_false]
+
+private theorem td_reward_hit_miss (target : Fin 10) (b : Bool) :
+    (tenDoorMember target).reward (if b then .hit else .miss) = if b then 1 else -1 := by
+  cases b <;> rfl
+
+private theorem td_goal_hit_miss (target : Fin 10) (b : Bool) :
+    (tenDoorMember target).goal (if b then .hit else .miss) = b := by
+  cases b <;> rfl
+
 private theorem tenDoor_keepsNothing_solves {AgentState : WireInterface → Type}
     (factory : PolyWireFactory AgentState)
     (B : Agent (WireStreamObs tenDoorWireInterface) (Fin 10)) (hB : KeepsNothing B)
@@ -631,17 +697,13 @@ private theorem tenDoor_keepsNothing_solves {AgentState : WireInterface → Type
         ((tenDoorMember target).observe ((tenDoorMember target).run B (2 * n)).1,
           (tenDoorMember target).reward ((tenDoorMember target).run B (2 * n)).1)).1 = _
     rw [hAsk, hMem]; rfl
-  have hR2 : List.range 2 = [0, 1] := rfl
   change (((List.range 2).map (2 * n + ·)).any fun t =>
     (tenDoorMember target).goal ((tenDoorMember target).run B t).1) = _
-  rw [hR2]
-  simp only [List.map_cons, List.map_nil, List.any_cons, List.any_nil, Nat.add_zero,
-    Bool.or_false]
-  rw [hAsk]
-  change (false ||
+  rw [List.any_map, td_any_range2]
+  change ((tenDoorMember target).goal ((tenDoorMember target).run B (2 * n + 0)).1 ||
     (tenDoorMember target).goal ((tenDoorTrial factory).stateAt B target (2 * n + 1))) = _
-  rw [h1]
-  cases (tenDoorGuess B n == target) <;> rfl
+  rw [Nat.add_zero, hAsk, h1]
+  exact (Bool.false_or _).trans (td_goal_hit_miss target _)
 
 private theorem tenDoor_filter_beq_le_one (g : Fin 10) :
     ((List.finRange 10).filter fun target : Fin 10 => g == target).length ≤ 1 := by
@@ -674,7 +736,9 @@ theorem tenDoorTrial_meets_bigClass10 {AgentState : WireInterface → Type}
     change (tenDoorMember target).goal
       (afterActions (tenDoorMember target) ((tenDoorMember target).run A (2 * n)).1 [target]) = true
     rw [tenDoorMember_ask]
-    simp [afterActions, tenDoorMember]
+    change (tenDoorMember target).goal
+      (if target == target then TenDoorState.hit else TenDoorState.miss) = true
+    rw [beq_self_eq_true]; rfl
   · refine ⟨tenDoorWall, fun (A : Agent (WireStreamObs tenDoorWireInterface) (Fin 10))
       (target : Fin 10) t h => ?_⟩
     have hs : (tenDoorMember target).goal ((tenDoorMember target).run A t).1 = false :=
@@ -688,8 +752,8 @@ theorem tenDoorTrial_meets_bigClass10 {AgentState : WireInterface → Type}
     | ask => rfl
     | hit => exact Bool.noConfusion hs
     | miss => rfl
-  · refine ⟨by decide, by simp [tenDoorTrial, tenDoorTrialOf], 1,
-      by simp [tenDoorTrial, tenDoorTrialOf], ?_⟩
+  · refine ⟨by decide, by change 0 < (List.finRange 10).length; rw [List.length_finRange]; decide,
+      1, by change 10 * 1 ≤ (List.finRange 10).length; rw [List.length_finRange], ?_⟩
     intro B hB n
     exact tenDoorTrial_keepsNothing_solvedCount_le_one factory B hB n
   · refine ⟨fun (g : WireStreamObs tenDoorWireInterface × Rat) => decide (0 < g.2),
@@ -697,7 +761,10 @@ theorem tenDoorTrial_meets_bigClass10 {AgentState : WireInterface → Type}
     change decide (0 < (tenDoorMember target).reward ((tenDoorMember target).run A t).1) =
       (tenDoorMember target).goal ((tenDoorMember target).run A t).1
     generalize ((tenDoorMember target).run A t).1 = s
-    cases s <;> simp [tenDoorMember]
+    cases s
+    · exact decide_eq_false (by decide : ¬ ((0 : Rat) < 0))
+    · exact decide_eq_true (by decide : (0 : Rat) < 1)
+    · exact decide_eq_false (by decide : ¬ ((0 : Rat) < -1))
   · exact fun (A : Agent (WireStreamObs tenDoorWireInterface) (Fin 10)) (target : Fin 10) n =>
       tenDoorMember_ask target A n
 
@@ -722,23 +789,35 @@ theorem tenDoorTrial_const_refutes_bigClass10 :
     have hAll : ∀ i ∈ List.finRange 10, wC.solves (always z0) i 0 = true := fun _ _ => rfl
     change ((List.finRange 10).filter (fun i : Fin 10 => wC.solves (always z0) i 0)).length = 10
     rw [List.filter_eq_self.mpr hAll, List.length_finRange]
-  have hkLe : 10 * k ≤ 10 := by simpa [tenDoorTrialOf] using hk
-  omega
+  have hkLe : 10 * k ≤ 10 := by
+    change 10 * k ≤ (List.finRange 10).length at hk
+    rwa [List.length_finRange] at hk
+  rw [hCnt] at h10
+  exact Nat.not_le_of_lt (by decide : 10 < 10 * 10) (Nat.le_trans (Nat.mul_le_mul_left 10 h10) hkLe)
+
+private theorem q_ind_step_false (a b : ℚ) : -1 + (2 * a - b) = 2 * a - (b + 1) := by
+  rw [sub_add_eq_sub_sub, add_comm (-1 : ℚ), ← sub_eq_add_neg]
+
+private theorem q_ind_step_true (a b : ℚ) : 1 + (2 * a - b) = 2 * (a + 1) - (b + 1) := by
+  rw [mul_add, mul_one, sub_add_eq_sub_sub, add_sub_right_comm, add_sub_assoc,
+    show (2 : ℚ) - 1 = 1 by rw [← one_add_one_eq_two, add_sub_cancel_right], add_comm]
 
 private theorem list_map_indicator_sum {α : Type} (p : α → Bool) :
     ∀ xs : List α,
       (xs.map fun x => if p x then (1 : Rat) else -1).sum =
         2 * ((xs.filter p).length : Rat) - (xs.length : Rat)
-  | [] => by simp
+  | [] => by
+    simp only [List.map_nil, List.sum_nil, List.filter_nil, List.length_nil, Nat.cast_zero,
+      mul_zero, sub_zero]
   | x :: rest => by
     have ih := list_map_indicator_sum p rest
     cases hpx : p x
     · simp only [List.map_cons, hpx, Bool.false_eq_true, ↓reduceIte, List.sum_cons,
         List.filter_cons, List.length_cons, Nat.cast_add, Nat.cast_one, ih]
-      ring
+      exact q_ind_step_false _ _
     · simp only [List.map_cons, hpx, ↓reduceIte, List.sum_cons,
         List.filter_cons, List.length_cons, Nat.cast_add, Nat.cast_one, ih]
-      ring
+      exact q_ind_step_true _ _
 
 private theorem list_filter_pair_length {α : Type} [BEq α] [LawfulBEq α]
     (a b : α) (hNe : b ≠ a) :
@@ -755,10 +834,10 @@ private theorem list_filter_pair_length {α : Type} [BEq α] [LawfulBEq α]
         · exact hr
       have hFilt : rest.filter (fun t => (x == t) || (b == t)) = [b] :=
         list_filter_unique_eq (fun t => (x == t) || (b == t)) b rest hRestNd hbRest
-          (by simp) (fun t ht htb => by
+          (by rw [beq_self_eq_true, Bool.or_true]) (fun t ht htb => by
             have hxt : x ≠ t := fun h => hNotIn (h ▸ ht)
             rw [beq_false_of_ne hxt, beq_false_of_ne (fun h => htb h.symm)]; rfl)
-      have hHead : ((x == x) || (b == x)) = true := by simp
+      have hHead : ((x == x) || (b == x)) = true := by rw [beq_self_eq_true, Bool.true_or]
       simp only [List.filter_cons, hHead, ↓reduceIte, List.length_cons, hFilt]
       rfl
     · by_cases hxb : x = b
@@ -769,10 +848,10 @@ private theorem list_filter_pair_length {α : Type} [BEq α] [LawfulBEq α]
           · exact hr
         have hFilt : rest.filter (fun t => (a == t) || (x == t)) = [a] :=
           list_filter_unique_eq (fun t => (a == t) || (x == t)) a rest hRestNd haRest
-            (by simp) (fun t ht hta => by
+            (by rw [beq_self_eq_true, Bool.true_or]) (fun t ht hta => by
               have hxt : x ≠ t := fun h => hNotIn (h ▸ ht)
               rw [beq_false_of_ne (fun h => hta h.symm), beq_false_of_ne hxt]; rfl)
-        have hHead : ((a == x) || (x == x)) = true := by simp
+        have hHead : ((a == x) || (x == x)) = true := by rw [beq_self_eq_true, Bool.or_true]
         simp only [List.filter_cons, hHead, ↓reduceIte, List.length_cons, hFilt]
         rfl
       · have haRest : a ∈ rest := by
@@ -796,7 +875,8 @@ private theorem sum_finRange10_indicator_one (g : Fin 10) :
     list_filter_unique_eq (fun target : Fin 10 => g == target) g (List.finRange 10)
       (List.nodup_finRange 10) (List.mem_finRange g) (beq_self_eq_true g)
       (fun b _ hb => beq_false_of_ne (fun h => hb h.symm))
-  rw [hFilt, List.length_singleton, List.length_finRange]; norm_num
+  rw [hFilt, List.length_singleton, List.length_finRange]
+  exact q_two_1_sub_10
 
 private theorem filter_finRange10_count_two (a b : Fin 10) (hNe : b ≠ a) :
     ((List.finRange 10).filter fun target : Fin 10 =>
@@ -809,7 +889,15 @@ private theorem sum_finRange10_indicator_two (a b : Fin 10) (hNe : b ≠ a) :
       if (a == target) || (b == target) then (1 : Rat) else -1).sum = -6 := by
   rw [list_map_indicator_sum (fun target : Fin 10 => (a == target) || (b == target)),
     filter_finRange10_count_two a b hNe, List.length_finRange]
-  norm_num
+  exact q_two_2_sub_10
+
+private theorem list_map_add_sum10 (xs : List (Fin 10)) (f g : Fin 10 → Rat) :
+    (xs.map fun x => f x + g x).sum = (xs.map f).sum + (xs.map g).sum := by
+  induction xs with
+  | nil => simp only [List.map_nil, List.sum_nil, add_zero]
+  | cons x rest ih =>
+    simp only [List.map_cons, List.sum_cons, ih]
+    exact add_add_add_comm _ _ _ _
 
 theorem tenDoorTrial_keepsNothing_classReward_eq {AgentState : WireInterface → Type}
     (factory : PolyWireFactory AgentState)
@@ -827,16 +915,13 @@ theorem tenDoorTrial_keepsNothing_classReward_eq {AgentState : WireInterface →
           ((tenDoorMember target).observe ((tenDoorMember target).run B (2 * n)).1,
             (tenDoorMember target).reward ((tenDoorMember target).run B (2 * n)).1)).1 = _
       rw [hAsk, hMem]; rfl
-    have hR2 : List.range 2 = [0, 1] := rfl
     change (((List.range 2).map (2 * n + ·)).map fun t =>
       (tenDoorMember target).reward ((tenDoorMember target).run B t).1).sum = _
-    rw [hR2]
-    simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
-    rw [hAsk]
-    change (0 : Rat) +
+    rw [List.map_map, td_sum_range2]
+    change (tenDoorMember target).reward ((tenDoorMember target).run B (2 * n + 0)).1 +
       (tenDoorMember target).reward ((tenDoorTrial factory).stateAt B target (2 * n + 1)) = _
-    rw [zero_add, h1]
-    cases (tenDoorGuess B n == target) <;> rfl
+    rw [Nat.add_zero, hAsk, h1]
+    exact (zero_add _).trans (td_reward_hit_miss target _)
   unfold Trial.classReward
   change ((List.finRange 10).map fun target : Fin 10 =>
     (tenDoorTrial factory).earned B target n).sum = -8
@@ -855,9 +940,9 @@ private theorem v2_tenDoor_act_eq (m : WireState tenDoorWireInterface) (r : Rat)
       (tenDoorAskObs, r) = v2WireFactory.step tenDoorWireInterface m p := by
   intro p
   let out := v2WireFactory.step tenDoorWireInterface m p
-  have hAllowed : (ActionMask.all tenDoorPolyInterface.maxActions).allowed[out.1] = true :=
-    Vector.getElem_replicate out.1.isLt
-  change (if (ActionMask.all tenDoorPolyInterface.maxActions).allowed[out.1] = true
+  have hAllowed : (ActionMask.all tenDoorPolyInterface.maxActions).allowed[out.1.val]'out.1.isLt =
+      true := Vector.getElem_replicate out.1.isLt
+  change (if (ActionMask.all tenDoorPolyInterface.maxActions).allowed[out.1.val]'out.1.isLt = true
     then out.1 else (ActionMask.all tenDoorPolyInterface.maxActions).firstLegal, out.2) = out
   rw [hAllowed]; rfl
 
@@ -1007,16 +1092,14 @@ private theorem tenDoor_solves0_of {AgentState : WireInterface → Type}
       (if a0 == target then .hit else .miss)) :
     (tenDoorTrial factory).solves (tenDoorTrial factory).agent target 0 =
       (a0 == target) := by
-  have hR2 : List.range 2 = [0, 1] := rfl
   let A := wireFactoryStreamAgent factory tenDoorWireInterface rfl tenDoorSeed
   change (((List.range 2).map (2 * 0 + ·)).any fun t =>
     (tenDoorMember target).goal ((tenDoorMember target).run A t).1) = _
-  rw [hR2]
-  simp only [List.map_cons, List.map_nil, List.any_cons, List.any_nil, Bool.or_false]
+  rw [List.any_map, td_any_range2]
   change ((tenDoorMember target).goal ((tenDoorMember target).run A 0).1 ||
     (tenDoorMember target).goal ((tenDoorMember target).run A 1).1) = _
   rw [h0, h1]
-  cases (a0 == target) <;> rfl
+  exact (Bool.false_or _).trans (td_goal_hit_miss target _)
 
 theorem v2WireFactory_tenDoor_solves0 (target : Fin 10) :
     (tenDoorTrial v2WireFactory).solves (tenDoorTrial v2WireFactory).agent target 0 =
@@ -1033,16 +1116,14 @@ private theorem tenDoor_solves1_of {AgentState : WireInterface → Type}
       (if (a0 == target) || (a2 == target) then .hit else .miss)) :
     (tenDoorTrial factory).solves (tenDoorTrial factory).agent target 1 =
       ((a0 == target) || (a2 == target)) := by
-  have hR2 : List.range 2 = [0, 1] := rfl
   let A := wireFactoryStreamAgent factory tenDoorWireInterface rfl tenDoorSeed
   change (((List.range 2).map (2 * 1 + ·)).any fun t =>
     (tenDoorMember target).goal ((tenDoorMember target).run A t).1) = _
-  rw [hR2]
-  simp only [List.map_cons, List.map_nil, List.any_cons, List.any_nil, Bool.or_false]
+  rw [List.any_map, td_any_range2]
   change ((tenDoorMember target).goal ((tenDoorMember target).run A 2).1 ||
     (tenDoorMember target).goal ((tenDoorMember target).run A 3).1) = _
   rw [h2, h3]
-  cases ((a0 == target) || (a2 == target)) <;> rfl
+  exact (Bool.false_or _).trans (td_goal_hit_miss target _)
 
 theorem v2WireFactory_tenDoor_solves1 (target : Fin 10) :
     (tenDoorTrial v2WireFactory).solves (tenDoorTrial v2WireFactory).agent target 1 =
@@ -1085,17 +1166,14 @@ private theorem tenDoor_classReward1_of {AgentState : WireInterface → Type}
         if (a0 == target) || (a2 == target) then (1 : Rat) else -1 :=
     fun target => by
       have hT := hTr target
-      have hR2 : List.range 2 = [0, 1] := rfl
       let A := wireFactoryStreamAgent factory tenDoorWireInterface rfl tenDoorSeed
       change (((List.range 2).map (2 * 1 + ·)).map fun t =>
         (tenDoorMember target).reward ((tenDoorMember target).run A t).1).sum = _
-      rw [hR2]
-      simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
+      rw [List.map_map, td_sum_range2]
       change (tenDoorMember target).reward ((tenDoorMember target).run A 2).1 +
         (tenDoorMember target).reward ((tenDoorMember target).run A 3).1 = _
       rw [hT.1, hT.2]
-      cases ((a0 == target) || (a2 == target)) <;>
-        (dsimp only [tenDoorMember]; norm_num)
+      exact (zero_add _).trans (td_reward_hit_miss target _)
   unfold Trial.classReward
   change ((List.finRange 10).map fun target : Fin 10 =>
     (tenDoorTrial factory).earned (tenDoorTrial factory).agent target 1).sum = -6
@@ -1162,14 +1240,13 @@ theorem tenDoorStreamTrial_freezes1_total {AgentState : WireInterface → Type}
       (tenDoorStreamTrial factory).streamEarned B target =
         (if a0 == target then (1 : Rat) else -1) + (if a1 == target then (1 : Rat) else -1) :=
     fun target => by
-      have hR4 : List.range 4 = [0, 1, 2, 3] := rfl
       change ((List.range 4).map fun t =>
         (tenDoorMember target).reward ((tenDoorStreamTrial factory).stateAt B target t)).sum = _
-      rw [hR4]
-      simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
+      rw [td_sum_range4]
       have h0 : (tenDoorStreamTrial factory).stateAt B target 0 = .ask := rfl
       rw [h0, hSt1 target, hSt2 target, hSt3 target]
-      cases (a0 == target) <;> cases (a1 == target) <;> (dsimp only [tenDoorMember]; norm_num)
+      exact (zero_add _).trans (congrArg₂ (· + ·) (td_reward_hit_miss target _)
+        ((zero_add _).trans (td_reward_hit_miss target _)))
   unfold StreamTrial.totalStreamReward
   change ((List.finRange 10).map fun target : Fin 10 =>
     (tenDoorStreamTrial factory).streamEarned B target).sum = -16
@@ -1178,15 +1255,8 @@ theorem tenDoorStreamTrial_freezes1_total {AgentState : WireInterface → Type}
       ((List.finRange 10).map fun target : Fin 10 =>
         (if a0 == target then (1 : Rat) else -1) + (if a1 == target then (1 : Rat) else -1)) :=
     list_map_eq_of_forall (fun target _ => hEarn target)
-  rw [hMap]
-  have hSplit : ∀ (xs : List (Fin 10)) (f g : Fin 10 → Rat),
-      (xs.map fun x => f x + g x).sum = (xs.map f).sum + (xs.map g).sum := by
-    intro xs f g; induction xs with
-    | nil => simp
-    | cons x rest ih =>
-      simp only [List.map_cons, List.sum_cons, ih]; ring
-  rw [hSplit, sum_finRange10_indicator_one a0, sum_finRange10_indicator_one a1]
-  norm_num
+  rw [hMap, list_map_add_sum10, sum_finRange10_indicator_one a0, sum_finRange10_indicator_one a1]
+  exact q_neg8_add_neg8
 
 private theorem tenDoor_streamTotal_of {AgentState : WireInterface → Type}
     (factory : PolyWireFactory AgentState) (a0 a2 : Fin 10) (hNe : a2 ≠ a0)
@@ -1206,15 +1276,12 @@ private theorem tenDoor_streamTotal_of {AgentState : WireInterface → Type}
         (if (a0 == target) || (a2 == target) then (1 : Rat) else -1) :=
     fun target => by
       have hT := hTr target
-      have hR4 : List.range 4 = [0, 1, 2, 3] := rfl
       let A := wireFactoryStreamAgent factory tenDoorWireInterface rfl tenDoorSeed
       change ((List.range 4).map fun t =>
         (tenDoorMember target).reward ((tenDoorMember target).run A t).1).sum = _
-      rw [hR4]
-      simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
-      rw [hT.1, hT.2.1, hT.2.2.1, hT.2.2.2]
-      cases (a0 == target) <;> cases (a2 == target) <;>
-        (dsimp only [tenDoorMember]; norm_num)
+      rw [td_sum_range4, hT.1, hT.2.1, hT.2.2.1, hT.2.2.2]
+      exact (zero_add _).trans (congrArg₂ (· + ·) (td_reward_hit_miss target _)
+        ((zero_add _).trans (td_reward_hit_miss target _)))
   unfold StreamTrial.totalStreamReward
   change ((List.finRange 10).map fun target : Fin 10 =>
     (tenDoorStreamTrial factory).streamEarned
@@ -1226,22 +1293,23 @@ private theorem tenDoor_streamTotal_of {AgentState : WireInterface → Type}
         (if a0 == target then (1 : Rat) else -1) +
         (if (a0 == target) || (a2 == target) then (1 : Rat) else -1)) :=
     list_map_eq_of_forall (fun target _ => hEarn target)
-  rw [hMap]
-  have hSplit : ∀ (xs : List (Fin 10)) (f g : Fin 10 → Rat),
-      (xs.map fun x => f x + g x).sum = (xs.map f).sum + (xs.map g).sum := by
-    intro xs f g; induction xs with
-    | nil => simp
-    | cons x rest ih =>
-      simp only [List.map_cons, List.sum_cons, ih]; ring
-  rw [hSplit, sum_finRange10_indicator_one a0,
+  rw [hMap, list_map_add_sum10, sum_finRange10_indicator_one a0,
     sum_finRange10_indicator_two a0 a2 hNe]
-  norm_num
+  exact q_neg8_add_neg6
 
 theorem v2WireFactory_tenDoor_streamTotal :
     (tenDoorStreamTrial v2WireFactory).totalStreamReward
       (tenDoorStreamTrial v2WireFactory).agent = -14 :=
   tenDoor_streamTotal_of v2WireFactory tenDoorA0 tenDoorA2 tenDoorA2_ne_A0
     v2WireFactory_tenDoor_trace
+
+private theorem nat_lt2_le_cases {n n' : Nat} (hle : n ≤ n') (hlt : n' < 2) :
+    n = n' ∨ (n = 0 ∧ n' = 1) := by
+  match n, n', hle, hlt with
+  | 0, 0, _, _ | 1, 1, _, _ => exact Or.inl rfl
+  | 0, 1, _, _ => exact Or.inr ⟨rfl, rfl⟩
+  | _ + 2, _, hle, hlt =>
+    exact absurd (Nat.lt_of_le_of_lt hle hlt) (Nat.not_lt_of_ge (Nat.le_add_left 2 _))
 
 private theorem tenDoor_meets_streamPostcondition_of {AgentState : WireInterface → Type}
     (factory : PolyWireFactory AgentState) (a0 a2 : Fin 10)
@@ -1254,10 +1322,21 @@ private theorem tenDoor_meets_streamPostcondition_of {AgentState : WireInterface
       (tenDoorTrial factory).solves (tenDoorTrial factory).agent target 1 =
         ((a0 == target) || (a2 == target))) :
     streamPostcondition.Meets (tenDoorStreamTrial factory) := by
+  have hRetain : ∀ (target : Fin 10) (n n' : Nat), n ≤ n' → n' < 2 →
+      (tenDoorStreamTrial factory).solves (tenDoorStreamTrial factory).agent target n = true →
+      (tenDoorStreamTrial factory).solves (tenDoorStreamTrial factory).agent target n' = true := by
+    intro target n n' hLe hLt hSol
+    rcases nat_lt2_le_cases hLe hLt with rfl | ⟨rfl, rfl⟩
+    · exact hSol
+    · have hSol0' : (tenDoorTrial factory).solves
+          (tenDoorTrial factory).agent target 0 = true := hSol
+      rw [hSol0 target] at hSol0'
+      change (tenDoorTrial factory).solves (tenDoorTrial factory).agent target 1 = true
+      rw [hSol1 target, hSol0']; rfl
   refine streamPostcondition_meets.mpr ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact List.nodup_finRange 10
-  · change 1 < 2 * 2; omega
-  · change 0 + 1 < 2; omega
+  · change 1 < 2 * 2; decide
+  · change 0 + 1 < 2; decide
   · intro (target : Fin 10) _ t _
     generalize ((tenDoorStreamTrial factory).stateAt
       (tenDoorStreamTrial factory).agent target t) = s
@@ -1275,34 +1354,9 @@ private theorem tenDoor_meets_streamPostcondition_of {AgentState : WireInterface
     rw [tenDoorStreamTrial_freezes1_total factory B hF, hTot]
     decide
   · intro (target : Fin 10)
-    refine ⟨[], Nat.zero_le 0, fun n n' hLe hLt _ hSol _ => ?_⟩
-    have hH : (tenDoorStreamTrial factory).horizon = 2 := rfl
-    have hn : n = 0 ∨ n = 1 := by omega
-    have hn' : n' = 0 ∨ n' = 1 := by omega
-    rcases hn with rfl | rfl <;> rcases hn' with rfl | rfl
-    · exact hSol
-    · have hSol0' : (tenDoorTrial factory).solves
-          (tenDoorTrial factory).agent target 0 = true := hSol
-      rw [hSol0 target] at hSol0'
-      change (tenDoorTrial factory).solves (tenDoorTrial factory).agent target 1 = true
-      rw [hSol1 target, hSol0']; rfl
-    · omega
-    · exact hSol
+    exact ⟨[], Nat.zero_le 0, fun n n' hLe hLt _ hSol _ => hRetain target n n' hLe hLt hSol⟩
   · intro (target : Fin 10) n n' hLe hLt _ hSol
-    have hH : (tenDoorStreamTrial factory).horizon = 2 := rfl
-    have hL : (tenDoorStreamTrial factory).lapses = 0 := rfl
-    refine ⟨n', le_rfl, by omega, ?_⟩
-    have hn : n = 0 ∨ n = 1 := by omega
-    have hn' : n' = 0 ∨ n' = 1 := by omega
-    rcases hn with rfl | rfl <;> rcases hn' with rfl | rfl
-    · exact hSol
-    · have hSol0' : (tenDoorTrial factory).solves
-          (tenDoorTrial factory).agent target 0 = true := hSol
-      rw [hSol0 target] at hSol0'
-      change (tenDoorTrial factory).solves (tenDoorTrial factory).agent target 1 = true
-      rw [hSol1 target, hSol0']; rfl
-    · omega
-    · exact hSol
+    exact ⟨n', le_rfl, Nat.le_refl n', hRetain target n n' hLe hLt hSol⟩
 
 theorem v2WireFactory_tenDoor_meets_streamPostcondition :
     streamPostcondition.Meets (tenDoorStreamTrial v2WireFactory) :=
