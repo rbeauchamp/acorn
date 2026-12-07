@@ -25,7 +25,7 @@ path = "../acorn-primitives"
 [[require]]
 name = "regula"
 git = "https://github.com/rbeauchamp/regula"
-rev = "v0.17.3"
+rev = "v0.17.4"
 
 [[lean_lib]]
 name = "AcornAgentV2"

@@ -42,7 +42,7 @@ name: Verify
 #     `REGULA_SHARD=s/4 REGULA_RECEIPT_OUT=... ./scripts/regula.sh` (600 s hard deadline; full
 #     rules RG1001-RG1013 + full inductive/Quot spine + s/4 kernel replay, plus shard 0 running
 #     `REGULA_FULL` on `packages/acorn-contracts-exec` and `lake lint` proof verdicts on other
-#     present local packages), confirms Regula v0.17.3's distinct shard pass line (`incomplete
+#     present local packages), confirms Regula v0.17.4's distinct shard pass line (`incomplete
 #     without verify_shards`), and uploads the shard receipt + commit/run binding metadata (plus
 #     the local-package Regula receipt on shard 0).
 #   - `no-comments-shard` (shards 0/4..3/4): downloads `acorn-phase1-build` and
@@ -58,7 +58,7 @@ name: Verify
 # Phase 3 (`gate` — exact required status check context in ruleset 23495172):
 #   Runs with `if: always()` and fails closed unless `build`, `checks`, all 4 `regula-shard`
 #   jobs, and all 4 `no-comments-shard` jobs succeeded on the exact head commit; verifies all 4
-#   Regula receipts with Regula v0.17.3's standalone `verify_shards standard-logical 4 ...`
+#   Regula receipts with Regula v0.17.4's standalone `verify_shards standard-logical 4 ...`
 #   (confirming `regula: sharded proof verdict: pass (4/4 shards, env ...)` and exact commit/run
 #   binding) and verifies the local-package Regula receipt fail-closed against HEAD's `packages/`
 #   inventory; verifies all 4 `no-comments` receipts fail-closed (`sum(shard_checked) ==

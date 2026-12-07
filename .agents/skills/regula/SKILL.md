@@ -1,11 +1,11 @@
 ---
 name: regula
-description: Regula v0.17.3 and the Regula audit of Acorn's merge gate, which obtains Regula's proof verdict. Use before writing or changing Lean definitions, theorems, proofs or lean/lakefile.lean, and when `lake lint` reports an RG rule ID or a verdict other than pass.
+description: Regula v0.17.4 and the Regula audit of Acorn's merge gate, which obtains Regula's proof verdict. Use before writing or changing Lean definitions, theorems, proofs or lean/lakefile.lean, and when `lake lint` reports an RG rule ID or a verdict other than pass.
 ---
 
 # Regula in Acorn
 
-[Regula](https://github.com/rbeauchamp/regula) v0.17.3 is the audit of Lean builds that Acorn's merge gate runs. Its README and `specification/README.md` at the tag `v0.17.3` are its documentation; this skill states how Acorn uses it.
+[Regula](https://github.com/rbeauchamp/regula) v0.17.4 is the audit of Lean builds that Acorn's merge gate runs. Its README and `specification/README.md` at the tag `v0.17.4` are its documentation; this skill states how Acorn uses it.
 
 ## The Regula audit
 
@@ -43,7 +43,7 @@ Each rule reads the constants of the build as Lean loaded them, the attributes R
 | RG1011 | A constant with unexempted `@[implemented_by]` (other than the verified safe half `T.ctorIdx` of a compiler-generated `ctorIdx` pair) or `@[extern]`, a definition with an initialization function via `@[init]` or `@[builtin_init]`, or an exported (`global` or `scoped`) `@[csimp]` entry registered in a claimed module whose theorem is not declared in any claimed module. |
 | RG1012 | A definition or opaque constant whose value mentions a panic form (`panicCore`, `panic`, `panicWithPos`, `panicWithPosWithDecl`, or a non-theorem constant whose name's last string component contains `!`, such as `set!`, `get!`, `head!`, `panic!`, `unreachable!`, `assert!`). |
 | RG1013 | A claimed module whose file is not a Lean 4 `module` file. |
-| RG2001 | Nothing: it is the `incomplete` verdict, for a build Regula cannot load, an input without the closed form, arguments other than one profile, a missing claimed module index for `@[csimp]` or replacement attributes, a claimed constant that Lean's import replaced and that is no theorem within the profile or has a recursion helper's name or forbidden replacement attributes, or a replay of the claim's cone that Lean's kernel does not accept. |
+| RG2001 | Nothing: it is the `incomplete` verdict, for a build Regula cannot load, an input without the closed form, arguments other than one profile, a missing claimed module index for `@[csimp]` or replacement attributes, a claimed constant that Lean's import replaced and that is no theorem within the profile or has a recursion helper's name or forbidden replacement attributes, or a replay of the claim's cone that Lean's kernel does not accept (including exceeding Regula's finite kernel replay bounds `replayMaxHeartbeats := 50000000` or `replayMaxRecDepth := 65536` with `IO.CancelToken` sibling cancellation, reporting `deterministicTimeout` or `deepRecursion` and naming the offending declaration). |
 
 Write a loop with a known measure as well-founded recursion (`termination_by`) or as `for` over a finite collection, never `while`, `repeat`, `partial`, or `partial_fixpoint` in a claimed module, and never use `!`-panicking operations in claimed definitions (use total bounds-checked operations such as `ByteArray.set` or `?`-returning operations instead). A host effect in `IO` that runs until something outside the program happens takes an injected `(loop : Acorn.Host.Forever)` capability (`lean/Acorn/Host/Forever.lean`, 100% total in the claim) and iterates with `for _ in loop do`; the executable entry point in `Entry` supplies `Entry.Forever.unbounded` (`lean/Entry/Forever.lean`), whose `Entry.Forever.loopIO` uses `partial_fixpoint` outside the claim and is audited by `AcornTools.Native.IRCheck` and `AcornTools.Native.Routes` (`lean/AcornTools/Native/Routes/*.lean`) to emit IR and C self tail-jumps (`goto _start`). In Std's `Async` monad, which runs a continuation in a task, no such fixed point exists: the viewer's live-frame loop calls Std's own loop there, `EAsync.forIn`, which is trusted toolchain code. Turn an assumption into a hypothesis of the theorems that need it, never an `axiom`.
 

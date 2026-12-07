@@ -3,6 +3,8 @@
 # measures per-file cold Lean elaboration user/wall CPU time into a
 # disposable temp directory (>= 10s warn / >= 20s alert by default),
 # flags unused or duplicate direct imports across lean/ and packages/*,
+# optionally runs bounded per-module kernel replay (--replay) using Regula's
+# finite replayMaxHeartbeats / replayMaxRecDepth limits and IO.CancelToken,
 # and runs a CI Warm-Cone Preflight via scripts/ci-packages.sh to warn
 # locally on DIRTY=ALL or warm excluded_modules exceeding verify.yml's
 # single-stage threshold. Strictly read-only on tracked sources and obeys
@@ -28,6 +30,11 @@ Options:
   --threshold-s <num>        Advisory per-file local user CPU warning threshold in seconds (default: 10)
   --alert-threshold-s <num>  Advisory per-file local user CPU alert threshold in seconds (default: 20)
   --no-cpu                   Skip cold Lean elaboration; run fast static/cached import checks only
+  --replay                   Run bounded per-module kernel replay via acorn-gates replay-preflight
+                             using Regula's finite replayMaxHeartbeats / replayMaxRecDepth and
+                             IO.CancelToken (never unbounded addDeclCore 0 0)
+  --replay-slow-ms <int>     Advisory slow-declaration replay warning threshold in ms (default: 1000)
+  --replay-top <int>         Slowest declarations to report per module under --replay (default: 5)
   --help, -h                 Show this help message and exit
 
 Arguments:
@@ -39,7 +46,7 @@ Arguments:
 
 Exit codes:
   0  Completed (advisory warnings and alerts never fail the exit code)
-  1  Missing Git/toolchain prerequisite, build error, or Lean elaboration error
+  1  Missing Git/toolchain prerequisite, build/elaboration error, or --replay kernel failure
   2  Invalid CLI option, invalid numeric value, or out-of-scope file/module argument
 EOF
 }
@@ -59,11 +66,18 @@ is_nonneg_number() {
   [[ "$1" =~ ^[0-9]+(\.[0-9]+)?$ ]]
 }
 
+is_nonneg_int() {
+  [[ "$1" =~ ^[0-9]+$ ]]
+}
+
 base_ref='origin/main'
 base_explicit=0
 threshold_s='10'
 alert_threshold_s='20'
 no_cpu=0
+run_replay=0
+replay_slow_ms='1000'
+replay_top='5'
 explicit_args=()
 
 while (( $# > 0 )); do
@@ -106,6 +120,28 @@ while (( $# > 0 )); do
       no_cpu=1
       shift
       ;;
+    --replay)
+      run_replay=1
+      shift
+      ;;
+    --replay-slow-ms)
+      (( $# >= 2 )) || usage_error "--replay-slow-ms requires a non-negative integer argument"
+      replay_slow_ms="$2"
+      shift 2
+      ;;
+    --replay-slow-ms=*)
+      replay_slow_ms="${1#--replay-slow-ms=}"
+      shift
+      ;;
+    --replay-top)
+      (( $# >= 2 )) || usage_error "--replay-top requires a non-negative integer argument"
+      replay_top="$2"
+      shift 2
+      ;;
+    --replay-top=*)
+      replay_top="${1#--replay-top=}"
+      shift
+      ;;
     --)
       shift
       while (( $# > 0 )); do
@@ -125,6 +161,8 @@ done
 
 is_nonneg_number "$threshold_s" || usage_error "invalid --threshold-s value: $threshold_s (expected non-negative number)"
 is_nonneg_number "$alert_threshold_s" || usage_error "invalid --alert-threshold-s value: $alert_threshold_s (expected non-negative number)"
+is_nonneg_int "$replay_slow_ms" || usage_error "invalid --replay-slow-ms value: $replay_slow_ms (expected non-negative integer)"
+is_nonneg_int "$replay_top" || usage_error "invalid --replay-top value: $replay_top (expected non-negative integer)"
 
 for tool in git awk sort mktemp; do
   command -v "$tool" >/dev/null 2>&1 || fail "required tool not found on PATH: $tool"
@@ -454,8 +492,12 @@ done < <(LC_ALL=C sort -u "$targets_raw_file")
 
 host_platform="$(uname -s)-$(uname -m)"
 mode_label='cold CPU + unused imports'
-if [[ "$no_cpu" == 1 ]]; then
+if [[ "$no_cpu" == 1 && "$run_replay" == 1 ]]; then
+  mode_label='cached imports + bounded replay (--no-cpu --replay)'
+elif [[ "$no_cpu" == 1 ]]; then
   mode_label='static/cached imports (--no-cpu)'
+elif [[ "$run_replay" == 1 ]]; then
+  mode_label='cold CPU + unused imports + bounded replay (--replay)'
 fi
 
 printf 'Acorn shift-left Lean-CPU & unused-import diagnostic (read-only)\n'
@@ -903,6 +945,7 @@ MEASURE
 target_user_s=()
 target_wall_s=()
 target_import_mode=()
+target_olean_paths=()
 inspect_args=()
 inspect_indices=()
 
@@ -968,6 +1011,7 @@ if [[ "$no_cpu" == 0 ]]; then
     target_wall_s+=("$real_s")
     target_user_s+=("$user_s")
     target_import_mode+=("olean")
+    target_olean_paths+=("$out_olean")
     inspect_args+=(--module "$mod" --olean "$out_olean" --source "$repo_root/$rel")
     inspect_indices+=("$idx")
   done
@@ -981,10 +1025,12 @@ else
     existing_olean=$(path_to_existing_olean "$rel") || existing_olean=''
     if [[ -n "$existing_olean" && -f "$existing_olean" && ! -L "$existing_olean" && ! "$repo_root/$rel" -nt "$existing_olean" ]]; then
       target_import_mode+=("cached")
+      target_olean_paths+=("$existing_olean")
       inspect_args+=(--module "$mod" --source "$repo_root/$rel")
       inspect_indices+=("$idx")
     else
       target_import_mode+=("static")
+      target_olean_paths+=("")
     fi
   done
 fi
@@ -1038,6 +1084,125 @@ if [[ "$used_compiled_inspector" == 1 ]]; then
   done
 fi
 
+# Optional bounded per-module kernel replay preflight via compiled acorn-gates replay-preflight
+# (reusing Regula's finite replayMaxHeartbeats / replayMaxRecDepth limits and IO.CancelToken).
+replay_dir="$scratch_dir/replay"
+replay_failures_file="$scratch_dir/replay_failures.txt"
+: > "$replay_failures_file"
+target_replay_status=()
+target_replay_wall_ms=()
+target_replay_decls=()
+target_replay_skipped=()
+target_replay_max_ms=()
+target_replay_max_decl=()
+replay_failed=0
+total_replay_ms=0
+total_replay_decls=0
+
+if [[ "$run_replay" == 1 ]]; then
+  mkdir -p "$replay_dir"
+  if [[ "$no_cpu" == 1 ]]; then
+    load_lake_env 0 || exit 1
+    if [[ ! -x "$acorn_gates_bin" || -L "$acorn_gates_bin" ]]; then
+      fail "missing executable compiled gate binary for --no-cpu --replay: $acorn_gates_bin (omit --no-cpu or run ./scripts/lean.sh build acorn-gates)"
+    fi
+    for idx in "${!targets[@]}"; do
+      rel="${targets[$idx]}"
+      if [[ -z "${target_olean_paths[$idx]}" ]]; then
+        fail "--no-cpu --replay requires an up-to-date .olean for $rel (omit --no-cpu or build the module first)"
+      fi
+    done
+  fi
+
+  for idx in "${!targets[@]}"; do
+    rel="${targets[$idx]}"
+    mod="${target_mods[$idx]}"
+    replay_out="$replay_dir/${idx}.out"
+    replay_err="$replay_dir/${idx}.err"
+    replay_decls_file="$replay_dir/${idx}.decls"
+    : > "$replay_decls_file"
+
+    replay_cmd=(replay-preflight --top "$replay_top" --slow-ms "$replay_slow_ms")
+    if [[ "$no_cpu" == 0 ]]; then
+      for other_idx in "${!targets[@]}"; do
+        if [[ "$other_idx" != "$idx" && -n "${target_olean_paths[$other_idx]}" ]]; then
+          replay_cmd+=(--art "${target_mods[$other_idx]}" "${target_olean_paths[$other_idx]}")
+        fi
+      done
+      replay_cmd+=(--module "$mod" --olean "${target_olean_paths[$idx]}")
+    else
+      replay_cmd+=(--module "$mod")
+    fi
+
+    replay_rc=0
+    "$acorn_gates_bin" "${replay_cmd[@]}" > "$replay_out" 2> "$replay_err" || replay_rc=$?
+
+    r_status=''
+    r_wall_ms=''
+    r_decls=''
+    r_skipped=''
+    r_max_ms=''
+    r_max_decl=''
+    r_fail_kind=''
+    r_fail_decl=''
+    r_fail_detail=''
+
+    while IFS=$'\t' read -r rec_kind f1 f2 f3 f4 f5 f6 f7; do
+      case "$rec_kind" in
+        MODULE)
+          if [[ "$f1" == "$mod" ]]; then
+            r_status="$f2"
+            r_wall_ms="$f3"
+            r_decls="$f4"
+            r_skipped="$f5"
+            r_max_ms="$f6"
+            r_max_decl="$f7"
+          fi
+          ;;
+        DECL)
+          if [[ "$f1" == "$mod" ]]; then
+            printf '%s\t%s\n' "$f2" "$f3" >> "$replay_decls_file"
+          fi
+          ;;
+        FAIL)
+          if [[ "$f1" == "$mod" ]]; then
+            r_fail_kind="$f2"
+            r_fail_decl="$f3"
+            r_fail_detail="$f4"
+          fi
+          ;;
+      esac
+    done < "$replay_out"
+
+    if [[ -z "$r_status" ]]; then
+      [[ -s "$replay_err" ]] && cat "$replay_err" >&2
+      fail "acorn-gates replay-preflight failed to produce a verdict for $rel (exit $replay_rc)"
+    fi
+
+    target_replay_status+=("$r_status")
+    target_replay_wall_ms+=("$r_wall_ms")
+    target_replay_decls+=("$r_decls")
+    target_replay_skipped+=("$r_skipped")
+    target_replay_max_ms+=("$r_max_ms")
+    target_replay_max_decl+=("$r_max_decl")
+    total_replay_ms=$((total_replay_ms + r_wall_ms))
+    total_replay_decls=$((total_replay_decls + r_decls))
+
+    if [[ "$r_status" != "OK" || "$replay_rc" != 0 ]]; then
+      replay_failed=1
+      fail_tag='REPLAY-FAIL'
+      case "$r_fail_kind" in
+        deterministicTimeout) fail_tag='REPLAY-TIMEOUT' ;;
+        deepRecursion) fail_tag='REPLAY-RECURSION' ;;
+        excessiveMemory) fail_tag='REPLAY-OOM' ;;
+      esac
+      printf '  - [%s] %s: declaration %s failed bounded kernel replay (%s): %s\n' \
+        "$fail_tag" "$rel" "${r_fail_decl:-<module>}" "${r_fail_kind:-exit-$replay_rc}" \
+        "${r_fail_detail:-unknown failure}" >> "$replay_failures_file"
+    fi
+  done
+fi
+
 # Assemble rows, compute warnings/alerts, and sort descending by user CPU (or LOC under --no-cpu).
 rows_file="$scratch_dir/rows.tsv"
 : > "$rows_file"
@@ -1060,6 +1225,7 @@ for idx in "${!targets[@]}"; do
 
   flags=()
   has_alert=0
+  has_fail=0
   if [[ "$no_cpu" == 0 ]]; then
     total_user_s=$(awk -v a="$total_user_s" -v b="$user_s" 'BEGIN { printf "%.3f", a + b }')
     total_wall_s=$(awk -v a="$total_wall_s" -v b="$wall_s" 'BEGIN { printf "%.3f", a + b }')
@@ -1094,6 +1260,24 @@ for idx in "${!targets[@]}"; do
     printf '  - [IMPORT] %s: duplicate direct import(s): %s\n' "$rel" "$dup_list" >> "$warnings_file"
   fi
 
+  if [[ "$run_replay" == 1 ]]; then
+    r_st="${target_replay_status[$idx]}"
+    r_max_ms="${target_replay_max_ms[$idx]}"
+    if [[ "$r_st" != "OK" ]]; then
+      has_fail=1
+      flags+=("replay-fail")
+    elif (( replay_slow_ms > 0 && r_max_ms >= replay_slow_ms )); then
+      flags+=("replay-slow")
+      slow_decls_summary=$(awk -F '\t' -v thr="$replay_slow_ms" '
+        ($2 + 0) >= (thr + 0) {
+          printf "%s%s (%sms)", (n++ ? ", " : ""), $1, $2
+        }
+      ' "$replay_dir/${idx}.decls")
+      printf '  - [REPLAY-SLOW] %s: declaration replay >= %sms threshold: %s\n' \
+        "$rel" "$replay_slow_ms" "$slow_decls_summary" >> "$warnings_file"
+    fi
+  fi
+
   imp_display="$unused_cnt"
   if [[ "$imp_mode" == "static" ]]; then
     imp_display="static"
@@ -1110,7 +1294,9 @@ for idx in "${!targets[@]}"; do
         joined_flags="${joined_flags},${fl}"
       fi
     done
-    if [[ "$has_alert" == 1 ]]; then
+    if [[ "$has_fail" == 1 ]]; then
+      status="FAIL(${joined_flags})"
+    elif [[ "$has_alert" == 1 ]]; then
       status="ALERT(${joined_flags})"
     else
       status="WARN(${joined_flags})"
@@ -1154,13 +1340,79 @@ else
   fi
 fi
 
+if [[ "$run_replay" == 1 ]]; then
+  replay_rows_file="$scratch_dir/replay_rows.tsv"
+  : > "$replay_rows_file"
+  for idx in "${!targets[@]}"; do
+    rel="${targets[$idx]}"
+    r_st="${target_replay_status[$idx]}"
+    r_ms="${target_replay_wall_ms[$idx]}"
+    r_decls="${target_replay_decls[$idx]}"
+    r_skip="${target_replay_skipped[$idx]}"
+    r_max_ms="${target_replay_max_ms[$idx]}"
+    r_max_decl="${target_replay_max_decl[$idx]}"
+    r_sec=$(awk -v ms="$r_ms" 'BEGIN { printf "%.2f", (ms + 0) / 1000.0 }')
+    r_row_status="$r_st"
+    if [[ "$r_st" == "OK" && "$replay_slow_ms" -gt 0 && "$r_max_ms" -ge "$replay_slow_ms" ]]; then
+      r_row_status="WARN(slow)"
+    fi
+    if (( r_skip > 0 )); then
+      r_row_status="${r_row_status} (skipped_unsafe=${r_skip})"
+    fi
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+      "$r_ms" "$rel" "$r_sec" "$r_decls" "$r_max_ms" "$r_max_decl" "$r_row_status" >> "$replay_rows_file"
+  done
+
+  printf '\nBounded Kernel-Replay Preflight (Regula finite limits: replayMaxHeartbeats=50000000, replayMaxRecDepth=65536, IO.CancelToken):\n'
+  printf "%-${max_mod_len}s  %8s  %7s  %8s  %s\n" \
+    "MODULE" "REPLAY_S" "DECLS" "MAX_MS" "STATUS"
+  r_sep_len=$((max_mod_len + 44))
+  printf '%*s\n' "$r_sep_len" '' | tr ' ' '-'
+  while IFS=$'\t' read -r _rkey rel r_sec r_decls r_max_ms _r_max_decl r_row_status; do
+    printf "%-${max_mod_len}s  %8s  %7s  %8s  %s\n" \
+      "$rel" "$r_sec" "$r_decls" "$r_max_ms" "$r_row_status"
+  done < <(LC_ALL=C sort -t$'\t' -k1,1nr -k2,2 "$replay_rows_file")
+
+  tot_replay_s=$(awk -v ms="$total_replay_ms" 'BEGIN { printf "%.2f", (ms + 0) / 1000.0 }')
+  printf '  Replay total: %s module(s) | %s declaration(s) | Observed replay wall: %ss | Slow-decl threshold: %sms\n' \
+    "${#targets[@]}" "$total_replay_decls" "$tot_replay_s" "$replay_slow_ms"
+
+  if (( replay_top > 0 )); then
+    printed_slow_header=0
+    for idx in "${!targets[@]}"; do
+      rel="${targets[$idx]}"
+      if [[ -s "$replay_dir/${idx}.decls" ]]; then
+        if [[ "$printed_slow_header" == 0 ]]; then
+          printf '  Slowest replayed declarations (top %s or >= %sms per module):\n' "$replay_top" "$replay_slow_ms"
+          printed_slow_header=1
+        fi
+        decl_summary=$(awk -F '\t' '
+          {
+            printf "%s%s (%sms)", (NR == 1 ? "" : ", "), $1, $2
+          }
+        ' "$replay_dir/${idx}.decls")
+        printf '    %s: %s\n' "$rel" "$decl_summary"
+      fi
+    done
+  fi
+fi
+
 run_ci_warm_cone_preflight
 
+if [[ -s "$replay_failures_file" ]]; then
+  printf '\nKernel-replay failures (exit 1; bounded Regula kernel replay limit or kernel error):\n'
+  cat "$replay_failures_file"
+fi
+
 if [[ -s "$warnings_file" ]]; then
-  printf '\nAdvisory warnings/alerts (exit 0; non-gating):\n'
+  printf '\nAdvisory warnings/alerts (exit 0 unless --replay failed; non-gating):\n'
   cat "$warnings_file"
 else
   printf '\nNo advisory warnings or alerts.\n'
+fi
+
+if [[ "$replay_failed" == 1 ]]; then
+  exit 1
 fi
 
 exit 0
