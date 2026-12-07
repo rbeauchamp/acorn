@@ -52,8 +52,9 @@ Lean modules change) without building any Lean or C target, and asks Lake
 whether the lean-intent modules that the intent bridge and the gate's
 lean-intent checker `lean/AcornTools/Intent.lean` import, the native objects of the
 lean-intent modules that checker links, and the Regula modules the decision
-registries and the theorem inventory `lean/AcornTools/Theorems.lean` import with
-the native objects the theorem inventory links are current.
+registries, the theorem inventory `lean/AcornTools/Theorems.lean`, and the
+bounded kernel-replay preflight `lean/AcornTools/ReplayPreflight.lean` import with
+the native objects those two tools link are current.
 The first setup may need network access, a package-manager password prompt or
 the macOS command-line tools installation dialog. It never runs Acorn as root
 and does not change the global Xcode selection or Lean default toolchain.
@@ -69,7 +70,7 @@ installs no system package: it admits by name the packages that image provides
 SHA-256 with bounded retry resilience) and `elan toolchain install` (bounded by
 a 90-second per-attempt stall timeout with partial-state cleanup on retry) with
 anonymous read-only restoration of immutable SHA-256-pinned or Sigstore-attested
-GHCR dependency packages (`acorn-mathlib-cone`, `regula-build:v0.17.3`, and
+GHCR dependency packages (`acorn-mathlib-cone`, `regula-build:v0.17.4`, and
 `lean-intent-build:v0.5.0`, pinned in `lean/ci-packages.pin`—with toolchain and
 manifest hashes hard-pinned while `acorn-mathlib-cone` also resolves Sigstore
 SLSA Provenance v1-attested cones signed by
@@ -149,8 +150,9 @@ GHCR build packages are restored only through `scripts/ci-packages.sh` during
 `./scripts/gate.sh provision`), so the same command
 compiles the lean-intent modules
 that the intent bridge and the lean-intent checker import with the native objects
-the checker links, and the Regula modules that the decision registries and the
-theorem inventory import with the native objects the theorem inventory links.
+the checker links, and the Regula modules that the decision registries, the theorem inventory,
+and the bounded kernel-replay preflight import with the native objects those
+two tools link.
 The offline bootstrap asks Lake whether every artifact those imports need is
 current and refuses to run until it is: verification never compiles a dependency
 inside its deadline. Do not use `lake update` to
@@ -227,6 +229,12 @@ Run `./scripts/profile-proof-cpu.sh` from the repository root (or pass explicit
 
 # Profile specific .lean files or Lean module names directly
 ./scripts/profile-proof-cpu.sh lean/AcornVerif/PortableActivationError.lean AcornContractsVerif.Kernel
+
+# Profile touched modules and run bounded per-module kernel-replay preflight
+./scripts/profile-proof-cpu.sh --replay
+
+# Run bounded kernel-replay preflight over up-to-date compiled .olean files (skips cold elaboration)
+./scripts/profile-proof-cpu.sh --no-cpu --replay lean/AcornVerif/V2/AgentV2Frame2.lean
 ```
 
 - **Discovery scope:** By default, the script resolves the Git merge-base
@@ -288,18 +296,42 @@ Run `./scripts/profile-proof-cpu.sh` from the repository root (or pass explicit
   `[CI-CONE-UNCOMMITTED]` when uncommitted or untracked working-tree paths are
   absent from the committed `merge-base..HEAD` cone so multi-layer edits can be
   split cleanly before gating.
+- **Bounded kernel-replay preflight (`--replay`):** A module that elaborates
+  quickly during `lake build` can still stall Regula's full-cone kernel replay
+  when imported non-exposed definitions unfold inside Lean's kernel. Passing
+  `--replay` appends a strictly read-only, zero-run per-module kernel-replay
+  preflight backed by `acorn-gates replay-preflight`
+  (`lean/AcornTools/ReplayPreflight.lean`, `AcornReplayPreflight.run`). For each
+  target module in isolation, it loads the module's direct imports at private
+  visibility (reproducing Regula's unfolding environment without replaying
+  Mathlib), partitions the module's own declarations via Regula v0.17.4's
+  replay-partition planner, and replays them in parallel under Regula v0.17.4's
+  finite heartbeat (50,000,000) and recursion-depth (65,536) bounds with
+  cooperative sibling cancellation—never calling unbounded kernel addition. In
+  CPU mode it replays the freshly elaborated temporary `.olean` outputs (wiring
+  sibling profiled modules together via temporary artifact overrides without
+  mutating Lake's cache); under `--no-cpu --replay`, it replays existing
+  up-to-date compiled `.olean` outputs directly. It prints each module's replay
+  wall time, status, and top `--replay-top` (default 5) slowest declarations,
+  emits advisory `[REPLAY-SLOW]` warnings when a declaration's replay reaches
+  or exceeds `--replay-slow-ms` (default 1000 ms; `0` disables slow-declaration
+  warnings), and immediately flags and fails on any
+  deterministic timeout, deep recursion, excessive memory, or kernel error.
 - **Advisory thresholds and exit codes:** Per-file local user CPU warnings fire
   at `--threshold-s` (default 10 seconds) and per-file alerts fire at
   `--alert-threshold-s` (default 20 seconds, required to be at least
   `--threshold-s`; use `set_option profiler true` to locate heavy tactics). All
-  CPU, import, and CI warm-cone warnings and alerts remain strictly advisory
-  and exit `0` so variable host load never creates a flaky gate; non-zero exits
-  are reserved for invalid CLI flags, invalid or inverted thresholds, or
+  CPU, import, CI warm-cone, and `--replay-slow-ms` warnings and alerts remain
+  strictly advisory and exit `0` so variable host load never creates a flaky
+  gate; non-zero exits are reserved for invalid CLI flags, invalid or inverted
+  thresholds (including negative or non-integer `--replay-slow-ms` or
+  `--replay-top`), or
   missing, symlinked, or out-of-scope file/module arguments (`2`) and missing
   Git/toolchain or `scripts/ci-packages.sh` prerequisites, `scripts/ci-packages.sh`
   dirty-cone or threshold preflight failures, unresolvable
   `--base` refs or merge-bases, dependency build failures, Lean elaboration
-  errors, or CPU-mode unused-import inspection failures (`1`). This diagnostic
+  errors, CPU-mode unused-import inspection failures, or `--replay` bounded
+  kernel-replay failures (`1`). This diagnostic
   is strictly local and advisory: it does not replace or relax
   `scripts/verify.sh`'s hard 360-second SIGKILL cap or `acorn-gates`
   (`lean/AcornTools/Gate.lean`); `scripts/verify.sh` does not execute it, while
@@ -844,7 +876,7 @@ trusted checkout, `./scripts/artifact-cache.sh pack`,
 `./scripts/verify-host-apps.sh` — run in CI
 by [the host-apps workflow](../.github/workflows/verify-host-apps.yml) — and the
 compiled audit executables `acorn-gates` outside diagnostics, non-packing
-`artifact-cache` modes, and `unused-imports --inspect`,
+`artifact-cache` modes, `unused-imports --inspect`, and `replay-preflight`,
 `lean-boundary-audit`, `native-audit`, `ownership-audit`, `corpus-audit`,
 `viewer-audit`, `regula-host-apps`, `theorem-count`, `intent-check`, and
 `frame-check` outside `frame-check print`) additionally
@@ -1817,7 +1849,7 @@ the required status check context named gate:
    600-second hard deadline with `REGULA_SHARD=s/4` and
    `REGULA_RECEIPT_OUT=PATH` (with shard `0/4` also auditing any present local
    workspace packages under `packages/` before `lean/`, as
-   [Regula audit](#regula-audit) describes), checks Regula v0.17.3's exact
+   [Regula audit](#regula-audit) describes), checks Regula v0.17.4's exact
    shard pass line (incomplete without verify_shards), writes commit/run
    binding and timing metadata via `write-regula-shard-meta`, and uploads its
    shard receipt artifact (with shard `0/4` also recording and uploading the
@@ -1839,7 +1871,7 @@ the required status check context named gate:
    `./scripts/ci-packages.sh restore-verify-shards` (falling back to a cold
    build of `regula/verify_shards` from the locked revision on any miss, with
    bounded 90-second per-attempt elan stall timeouts), runs
-   `./scripts/ci-packages.sh verify-regula-shards` (invoking Regula v0.17.3's
+   `./scripts/ci-packages.sh verify-regula-shards` (invoking Regula v0.17.4's
    verify_shards over all 4 receipts under standard-logical, confirming the
    exact `regula: sharded proof verdict: pass (4/4 shards, ...)` line and
    commit/run binding), runs `./scripts/ci-packages.sh verify-local-regula-receipt`
@@ -2032,6 +2064,28 @@ limit, `./scripts/ci-packages.sh provision-no-comments`, and
 `./scripts/shellcheck.sh provision`, then running `./scripts/gate.sh provision`
 within a 12-minute step ceiling) before running `./scripts/verify-host-apps.sh`
 within a 22-minute step ceiling.
+
+Warm pull-request CI and incremental package publishing intentionally reuse
+`acorn-main-base` so everyday changes verify rapidly, which can hide gradual
+cold-build growth until a `DIRTY=ALL` pull request hits the 360-second ceiling.
+To surface cold-build drift proactively without slowing regular pull requests or
+weakening any timeout, [the cold verification workflow](../.github/workflows/cold-verify.yml)
+runs on a nightly schedule (09:00 UTC) and on manual dispatch, failing closed
+unless the repository is `rbeauchamp/acorn` and the ref is `refs/heads/main`. It
+keeps top-level `permissions: {}` and job-level read-only `contents: read`, uses
+zero secrets, zero GitHub Actions caches, and zero GHCR writes, and pins
+actions/checkout by the same 40-hex commit SHA as `.github/workflows/verify.yml`
+with `persist-credentials: false`. During provisioning it restores pinned
+external dependencies (`acorn-mathlib-cone`, `regula-build`, and
+`lean-intent-build` via `./scripts/ci-packages.sh restore-ci-deps --role build`)
+only—never calling `restore-main-base`—runs `./scripts/gate.sh provision`, and
+fails closed unless zero pre-existing Acorn `.olean` files exist under
+lean/.lake/build and packages/\*/.lake/build (`main_base_hit=0`). It then
+runs both unloosened 360-second `./scripts/verify.sh` stages (`build-executing`
+and full `./scripts/verify.sh`), writes `s1`, `s2`, `compute`, Stage-2
+headroom, and the slowest Stage-2 modules to `$GITHUB_STEP_SUMMARY`, emits a
+`::warning::` annotation whenever cold Stage-2 exceeds 85% (305 seconds) of the
+360-second ceiling, and fails hard if either stage fails or exceeds 360 seconds.
 
 In a local `./scripts/gate.sh` run (including the no-mistakes pipeline's Test
 step), what the run says about the checks is read in the `gate:` lines that the
@@ -2314,7 +2368,7 @@ through `acorn-gates` (`lean/AcornTools/Gate.lean`, anchored in
 ## Regula audit
 
 [Regula](https://github.com/rbeauchamp/regula) is an audit of Lean builds. Acorn
-requires its release v0.17.3, pinned in `lean/lakefile.lean` and locked in
+requires its release v0.17.4, pinned in `lean/lakefile.lean` and locked in
 `lean/lake-manifest.json` at the commit that the release's tag names, and the
 merge gate requires the Regula audit:
 
@@ -2401,9 +2455,9 @@ only a project with no dependency in its Lake configuration and no Mathlib in
 its imports can, and `lean/` requires Mathlib, Regula, lean-intent, and local
 workspace packages.
 Regula's
-[README](https://github.com/rbeauchamp/regula/tree/v0.17.3#what-a-pass-means)
+[README](https://github.com/rbeauchamp/regula/tree/v0.17.4#what-a-pass-means)
 and
-[specification](https://github.com/rbeauchamp/regula/blob/v0.17.3/specification/README.md#a-project-aimed-at-the-checker)
+[specification](https://github.com/rbeauchamp/regula/blob/v0.17.4/specification/README.md#a-project-aimed-at-the-checker)
 state both verdicts and what each rests on (including Assumption.shardTransport
 for sharded proof verdicts verified through verify_shards).
 
@@ -2453,7 +2507,7 @@ The non-default host-app libraries AcornViewer and AcornMicroduck live outside
 the hot default targets and hold the viewer and deferred Microduck theorems
 (the five deferred Microduck modules Session, Loop, Transport, Driver and
 Decisions); `regula-host-apps` in `./scripts/verify-host-apps.sh` claims them
-through Regula v0.17.3 under the same standard-logical profile after enforcing
+through Regula v0.17.4 under the same standard-logical profile after enforcing
 clean-HEAD admission, shadow-config refusal and manifest admission, and
 `acorn-gates` passes only when `regula-host-apps` exits 0 with Regula's exact
 final proof-verdict line on the real path of `lean/`. A theorem can mention
@@ -2476,7 +2530,7 @@ executable roots plus `Entry.Forever` among 18 non-deferred executables in hot
 `Entry.AcornViewer` and `Entry.MicroduckHost` plus `Entry.Forever` among 22
 executables in `ownership-audit host-apps`). AcornTools, the reviewed
 tooling trust boundary with the ten tool executables, is also outside the claim
-and holds no theorem. The frozen archive library `AcornRung1Archive`
+and holds no claimed theorem. The frozen archive library `AcornRung1Archive`
 (`lean/AcornRung1Archive/`, non-default in `lean/lakefile.lean`) is likewise
 outside the Regula claim and excluded from hot verification builds; unlike
 Entry and AcornTools, it holds archived Rung-1 theorems
@@ -3148,9 +3202,15 @@ check skipped is checked there. Regula's specification records a module that
 added, with the kernel check skipped, a theorem of False whose name Lean marks
 as internal and that nothing mentions: Regula v0.12.0's three commands passed
 it, and v0.13.0 onward gives an incomplete verdict, RG2001, with the kernel's
-refusal. The tools make no such check.
+refusal. From Regula v0.17.4 onward, kernel replay also enforces finite
+per-declaration heartbeat (50,000,000) and recursion-depth (65,536) bounds with
+cooperative sibling cancellation, failing closed with RG2001 incomplete and
+naming the offending declaration on deterministic timeout or deep recursion
+instead of stalling unboundedly. The tools make no such full-cone check, while
+`scripts/profile-proof-cpu.sh` with `--replay` (`lean/AcornTools/ReplayPreflight.lean`)
+provides a fast, read-only local per-module preflight using those same bounds.
 
-**Native replacements: the tools refuse more.** Regula v0.17.3's RG1011 refuses
+**Native replacements: the tools refuse more.** Regula v0.17.4's RG1011 refuses
 any claimed declaration carrying an unexempted replacement attribute
 (implemented\_by) or `extern` attribute, any claimed definition with an
 initializer attribute (init or builtin\_init), and any exported (global or
@@ -3168,7 +3228,7 @@ and whatever is proved about it, except that same verified compiler-generated
 constructor-index replacement that Lean v4.36.0 emits for every safe, non-Prop,
 non-builtin inductive type whose constructor count is not one
 (`AcornTheoremCount.isCompilerCtorIdx`, matching Lean v4.36.0's
-Lean/Meta/Constructions/CtorIdx.lean, lines 40 to 141, and Regula v0.17.3's
+Lean/Meta/Constructions/CtorIdx.lean, lines 40 to 141, and Regula v0.17.4's
 structural check Regula.Load.ctorIdxFormOf and Regula.Closed.Tables.ctorIdxPair
 on the pair and its toolchain constructor-tag helper). Because Entry lies
 outside the Regula claim, the theorem inventory refuses more than RG1011 by

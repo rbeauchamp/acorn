@@ -648,68 +648,210 @@ private theorem init_prevStep_none :
   rw [v2WireFactory_init_eq]
   exact State.initial_prevStep _ 0
 
-private theorem v2_step0_prevStep_isSome (p : PolyPercept oneStreamPolyInterface) :
-    (v2WireFactory.step oneStreamWireInterface
-      (v2WireFactory.init oneStreamWireInterface 0) p).2.prevStep.isSome = true := by
-  have hStepEq := v2WireFactory_step_eq oneStreamWireInterface
-    (v2WireFactory.init oneStreamWireInterface 0) p
-  have hProj := v2WireStep_uniform_projection oneStreamWireInterface
-    (v2WireFactory.init oneStreamWireInterface 0) p
+private theorem v2_step_prevStep_isSome (m : WireState oneStreamWireInterface)
+    (p : PolyPercept oneStreamPolyInterface) :
+    (v2WireFactory.step oneStreamWireInterface m p).2.prevStep.isSome = true := by
+  have hStepEq := v2WireFactory_step_eq oneStreamWireInterface m p
+  have hProj := v2WireStep_uniform_projection oneStreamWireInterface m p
+  rw [hStepEq, hProj.2.2.2.2.2.1]
+  rfl
+
+private theorem v2_step_prevStep_isNone (m : WireState oneStreamWireInterface)
+    (p : PolyPercept oneStreamPolyInterface) :
+    (v2WireFactory.step oneStreamWireInterface m p).2.prevStep.isNone = false := by
+  have hStepEq := v2WireFactory_step_eq oneStreamWireInterface m p
+  have hProj := v2WireStep_uniform_projection oneStreamWireInterface m p
   rw [hStepEq, hProj.2.2.2.2.2.1]
   rfl
 
 private theorem step1_reaches_of_agree_step0 (factory : PolyWireFactory WireState)
-    (hInit : factory.init oneStreamWireInterface 0 = v2WireFactory.init oneStreamWireInterface 0)
-    (hStep0 : factory.step oneStreamWireInterface
-        (v2WireFactory.init oneStreamWireInterface 0)
+    (m0 : WireState oneStreamWireInterface)
+    (out0 : PolyAction oneStreamPolyInterface × WireState oneStreamWireInterface)
+    (hInit : factory.init oneStreamWireInterface 0 = m0)
+    (hStep0 : factory.step oneStreamWireInterface m0
         (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
-          oneStreamWorld.reward oneStreamWorld.start)) =
-      v2WireFactory.step oneStreamWireInterface
-        (v2WireFactory.init oneStreamWireInterface 0)
-        (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
-          oneStreamWorld.reward oneStreamWorld.start))) :
-    let out0 := v2WireFactory.step oneStreamWireInterface
-      (v2WireFactory.init oneStreamWireInterface 0)
-      (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
-        oneStreamWorld.reward oneStreamWorld.start))
+          oneStreamWorld.reward oneStreamWorld.start)) = out0) :
     (oneStreamView factory).Takes neverStop 1
       (oneStreamWorld.step oneStreamWorld.start out0.1) out0.2 := by
-  intro out0
-  have hStart : (oneStreamView factory).Reaches neverStop 0 oneStreamWorld.start
-      (v2WireFactory.init oneStreamWireInterface 0) := by
+  have hStart : (oneStreamView factory).Reaches neverStop 0 oneStreamWorld.start m0 := by
     rw [← hInit]
     exact .start
   have hNext : (oneStreamView factory).Reaches neverStop 1
       (oneStreamWorld.step oneStreamWorld.start out0.1) out0.2 := by
     have hRaw := WorldInterface.System.Reaches.next hStart (rfl :
-      (oneStreamView factory).goesOn oneStreamWorld.start
-        (v2WireFactory.init oneStreamWireInterface 0) (neverStop 0) = true)
-    have hAns : (oneStreamView factory).answer oneStreamWorld.start
-        (v2WireFactory.init oneStreamWireInterface 0) (neverStop 0) = out0 := by
+      (oneStreamView factory).goesOn oneStreamWorld.start m0 (neverStop 0) = true)
+    have hAns : (oneStreamView factory).answer oneStreamWorld.start m0 (neverStop 0) = out0 := by
       let p0 := oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
         oneStreamWorld.reward oneStreamWorld.start)
-      change (id (factory.step oneStreamWireInterface
-          (v2WireFactory.init oneStreamWireInterface 0) p0).1,
-        (factory.step oneStreamWireInterface
-          (v2WireFactory.init oneStreamWireInterface 0) p0).2) = out0
+      change (id (factory.step oneStreamWireInterface m0 p0).1,
+        (factory.step oneStreamWireInterface m0 p0).2) = out0
       rw [hStep0]
       rfl
-    have hState : (oneStreamView factory).moved oneStreamWorld.start
-        (v2WireFactory.init oneStreamWireInterface 0) (neverStop 0)
-        ((oneStreamView factory).applied oneStreamWorld.start
-          (v2WireFactory.init oneStreamWireInterface 0) (neverStop 0)
-          ((oneStreamView factory).answer oneStreamWorld.start
-            (v2WireFactory.init oneStreamWireInterface 0) (neverStop 0)).1) =
+    have hState : (oneStreamView factory).moved oneStreamWorld.start m0 (neverStop 0)
+        ((oneStreamView factory).applied oneStreamWorld.start m0 (neverStop 0)
+          ((oneStreamView factory).answer oneStreamWorld.start m0 (neverStop 0)).1) =
         oneStreamWorld.step oneStreamWorld.start out0.1 := by
       rw [hAns]; rfl
-    have hMem : (oneStreamView factory).kept oneStreamWorld.start
-        (v2WireFactory.init oneStreamWireInterface 0) (neverStop 0)
-        ((oneStreamView factory).answer oneStreamWorld.start
-          (v2WireFactory.init oneStreamWireInterface 0) (neverStop 0)).2 = out0.2 := by
+    have hMem : (oneStreamView factory).kept oneStreamWorld.start m0 (neverStop 0)
+        ((oneStreamView factory).answer oneStreamWorld.start m0 (neverStop 0)).2 = out0.2 := by
       rw [hAns]; rfl
     rw [hState, hMem] at hRaw
     exact hRaw
   exact ⟨hNext, rfl⟩
+
+private theorem stepUpdates_eq_of_step_eq (factory : PolyWireFactory WireState)
+    (s : oneStreamWorld.State) (m : WireState oneStreamWireInterface)
+    (ins : Bool)
+    (hStep : factory.step oneStreamWireInterface m
+        (oneStreamPerceptOf (oneStreamWorld.observe s, oneStreamWorld.reward s)) =
+      v2WireFactory.step oneStreamWireInterface m
+        (oneStreamPerceptOf (oneStreamWorld.observe s, oneStreamWorld.reward s))) :
+    (oneStreamView factory).stepUpdates s m ins =
+      wireFactoryObservedUpdates oneStreamWireInterface oneStreamPerceptOf v2WireFactory m
+        (oneStreamWorld.observe s, oneStreamWorld.reward s) := by
+  unfold OneStream.Learner.stepUpdates oneStreamView wireFactoryOneStreamView
+    OneStream.learner WorldInterface.couple wireFactoryObservedUpdates
+  dsimp only
+  rw [hStep]
+
+private theorem wireFactoryObservedUpdates_eq_reset_of
+    (factory : PolyWireFactory WireState) (m next : WireState oneStreamWireInterface)
+    (pair : oneStreamWorld.Obs × Rat)
+    (hStep : (factory.step oneStreamWireInterface m (oneStreamPerceptOf pair)).2 = next)
+    (hMSome : m.prevStep.isSome = true) (hNextNone : next.prevStep = none) :
+    wireFactoryObservedUpdates oneStreamWireInterface oneStreamPerceptOf factory m pair =
+      [OneStream.Update.reset] := by
+  have hMNone : m.prevStep.isNone = false := by
+    cases h : m.prevStep <;> simp [h] at hMSome ⊢
+  unfold wireFactoryObservedUpdates
+  dsimp only
+  rw [hStep, hMSome, hMNone, hNextNone]
+  simp
+
+private theorem wireFactoryObservedUpdates_eq_nil_of
+    (factory : PolyWireFactory WireState) (m : WireState oneStreamWireInterface)
+    (pair : oneStreamWorld.Obs × Rat)
+    (hStep : (factory.step oneStreamWireInterface m (oneStreamPerceptOf pair)).2 = m)
+    (hMSome : m.prevStep.isSome = true) :
+    wireFactoryObservedUpdates oneStreamWireInterface oneStreamPerceptOf factory m pair = [] := by
+  have hMNone : m.prevStep.isNone = false := by
+    cases h : m.prevStep <;> simp [h] at hMSome ⊢
+  unfold wireFactoryObservedUpdates
+  dsimp only
+  rw [hStep, hMSome, hMNone, uint64_sub_self, uint64_sub_self]
+  simp
+
+private theorem wireFactoryObservedUpdates_not_mem_plan_of
+    (factory : PolyWireFactory WireState) (m next : WireState oneStreamWireInterface)
+    (pair : oneStreamWorld.Obs × Rat)
+    (hStep : (factory.step oneStreamWireInterface m (oneStreamPerceptOf pair)).2 = next)
+    (hMSome : m.prevStep.isSome = true) (hNextNone : next.prevStep.isNone = false)
+    (hBack : next.planner.totalBackups = m.planner.totalBackups) :
+    OneStream.Update.plan ∉
+      wireFactoryObservedUpdates oneStreamWireInterface oneStreamPerceptOf factory m pair := by
+  intro hMem
+  have hMNone : m.prevStep.isNone = false := by
+    cases h : m.prevStep <;> simp [h] at hMSome ⊢
+  unfold wireFactoryObservedUpdates at hMem
+  dsimp only at hMem
+  rw [hStep, hMSome, hMNone, hNextNone, hBack, uint64_sub_self] at hMem
+  simp only [Bool.true_and, Bool.false_eq_true, ↓reduceIte, UInt64.toNat_zero,
+    List.replicate_zero, List.append_nil, List.mem_replicate] at hMem
+  exact nomatch hMem.2
+
+private theorem learnCount_replicate_learn (d : Datum) (n : Nat) :
+    learnCount (List.replicate n (OneStream.Update.learn d)) = n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [List.replicate_succ, learnCount_cons_learn, ih]
+
+private theorem wireFactoryObservedUpdates_learnCount_two_of
+    (factory : PolyWireFactory WireState) (m next : WireState oneStreamWireInterface)
+    (pair : oneStreamWorld.Obs × Rat)
+    (hStep : (factory.step oneStreamWireInterface m (oneStreamPerceptOf pair)).2 = next)
+    (hMSome : m.prevStep.isSome = true) (hNextNone : next.prevStep.isNone = false)
+    (hSteps : next.planner.stepsApplied = m.planner.stepsApplied + 2) :
+    learnCount
+        (wireFactoryObservedUpdates oneStreamWireInterface oneStreamPerceptOf factory m pair) =
+      2 := by
+  have hMNone : m.prevStep.isNone = false := by
+    cases h : m.prevStep <;> simp [h] at hMSome ⊢
+  unfold wireFactoryObservedUpdates
+  dsimp only
+  rw [hStep, hMSome, hMNone, hNextNone, hSteps, uint64_add_sub_cancel]
+  have h2 : (2 : UInt64).toNat = 2 := rfl
+  simp only [Bool.true_and, Bool.false_eq_true, ↓reduceIte, h2, List.append_nil,
+    learnCount_append, learnCount_replicate_learn, learnCount_replicate_plan, Nat.add_zero]
+
+private theorem resetting_step_of_none (m : WireState oneStreamWireInterface)
+    (p : PolyPercept oneStreamPolyInterface) (h : m.prevStep = none) :
+    resettingV2WireFactory.step oneStreamWireInterface m p =
+      v2WireFactory.step oneStreamWireInterface m p := by
+  simp [resettingV2WireFactory, h]
+
+private theorem resetting_step_snd_of_some (m : WireState oneStreamWireInterface)
+    (p : PolyPercept oneStreamPolyInterface) (h : m.prevStep.isSome = true) :
+    (resettingV2WireFactory.step oneStreamWireInterface m p).2 =
+      v2WireFactory.init oneStreamWireInterface 0 := by
+  simp [resettingV2WireFactory, h]
+
+private theorem learnsOnce_step_of_none (m : WireState oneStreamWireInterface)
+    (p : PolyPercept oneStreamPolyInterface) (h : m.prevStep = none) :
+    learnsOnceV2WireFactory.step oneStreamWireInterface m p =
+      v2WireFactory.step oneStreamWireInterface m p := by
+  simp [learnsOnceV2WireFactory, h]
+
+private theorem learnsOnce_step_snd_of_some (m : WireState oneStreamWireInterface)
+    (p : PolyPercept oneStreamPolyInterface) (h : m.prevStep.isSome = true) :
+    (learnsOnceV2WireFactory.step oneStreamWireInterface m p).2 = m := by
+  simp [learnsOnceV2WireFactory, h]
+
+private theorem plansOnce_step_of_none (m : WireState oneStreamWireInterface)
+    (p : PolyPercept oneStreamPolyInterface) (h : m.prevStep = none) :
+    plansOnceV2WireFactory.step oneStreamWireInterface m p =
+      v2WireFactory.step oneStreamWireInterface m p := by
+  simp [plansOnceV2WireFactory, h]
+
+private theorem plansOnce_step_snd_of_some (m : WireState oneStreamWireInterface)
+    (p : PolyPercept oneStreamPolyInterface) (h : m.prevStep.isSome = true) :
+    (plansOnceV2WireFactory.step oneStreamWireInterface m p).2 =
+      { (v2WireFactory.step oneStreamWireInterface m p).2 with
+        planner := { (v2WireFactory.step oneStreamWireInterface m p).2.planner with
+          totalBackups := m.planner.totalBackups } } := by
+  simp [plansOnceV2WireFactory, h]
+
+private theorem doubleLearning_step_of_none (m : WireState oneStreamWireInterface)
+    (p : PolyPercept oneStreamPolyInterface) (h : m.prevStep = none) :
+    doubleLearningV2WireFactory.step oneStreamWireInterface m p =
+      v2WireFactory.step oneStreamWireInterface m p := by
+  simp [doubleLearningV2WireFactory, h]
+
+private theorem doubleLearning_step_snd_of_some (m : WireState oneStreamWireInterface)
+    (p : PolyPercept oneStreamPolyInterface) (h : m.prevStep.isSome = true) :
+    (doubleLearningV2WireFactory.step oneStreamWireInterface m p).2 =
+      { (v2WireFactory.step oneStreamWireInterface m p).2 with
+        planner := { (v2WireFactory.step oneStreamWireInterface m p).2.planner with
+          stepsApplied := m.planner.stepsApplied + 2 } } := by
+  simp [doubleLearningV2WireFactory, h]
+
+private theorem fakePlanDecrement_step_of_none (m : WireState oneStreamWireInterface)
+    (p : PolyPercept oneStreamPolyInterface) (h : m.prevStep = none) :
+    fakePlanDecrementV2WireFactory.step oneStreamWireInterface m p =
+      v2WireFactory.step oneStreamWireInterface m p := by
+  simp [fakePlanDecrementV2WireFactory, h]
+
+private theorem badEnvelope_resume_ne (m : WireState oneStreamWireInterface) :
+    wireFactoryResume oneStreamWireInterface badEnvelopeV2WireFactory m ≠ m := by
+  have hPos := encodeState_length_pos (AgentConfig.forWire oneStreamWireInterface) m
+  have hNotLe : ¬ (encodeState (AgentConfig.forWire oneStreamWireInterface) m).length ≤
+      (badEnvelopeV2WireFactory.envelope oneStreamWireInterface).maxStateBytes.toNat := by
+    change ¬ _ ≤ 0
+    omega
+  unfold wireFactoryResume
+  dsimp only
+  rw [ite_eq_right hNotLe]
+  exact resumeFallbackState_ne m
 
 theorem oneStreamView_refutes_badEnvelope :
     ¬ oneStreamDeliverable.record.Meets (oneStreamView badEnvelopeV2WireFactory) := by
@@ -717,20 +859,7 @@ theorem oneStreamView_refutes_badEnvelope :
   have hResume := (oneStream_meets.mp hMeets).2.2.2.2.2.2.2
   have hStop : (oneStreamView badEnvelopeV2WireFactory).Stops stopAtOnce 0 oneStreamWorld.start
       (badEnvelopeV2WireFactory.init oneStreamWireInterface 0) := ⟨.start, rfl⟩
-  have hEq := hResume stopAtOnce 0 oneStreamWorld.start
-    (badEnvelopeV2WireFactory.init oneStreamWireInterface 0) hStop
-  have hPos := encodeState_length_pos (AgentConfig.forWire oneStreamWireInterface)
-    (badEnvelopeV2WireFactory.init oneStreamWireInterface 0)
-  have hNotLe : ¬ (encodeState (AgentConfig.forWire oneStreamWireInterface)
-      (badEnvelopeV2WireFactory.init oneStreamWireInterface 0)).length ≤
-      (badEnvelopeV2WireFactory.envelope oneStreamWireInterface).maxStateBytes.toNat := by
-    change ¬ _ ≤ 0
-    omega
-  change wireFactoryResume oneStreamWireInterface badEnvelopeV2WireFactory _ = _ at hEq
-  unfold wireFactoryResume at hEq
-  dsimp only at hEq
-  rw [ite_eq_right hNotLe] at hEq
-  exact resumeFallbackState_ne _ hEq
+  exact badEnvelope_resume_ne _ (hResume stopAtOnce 0 oneStreamWorld.start _ hStop)
 
 theorem oneStreamView_refutes_bad :
     ¬ oneStreamDeliverable.record.Meets (oneStreamView badV2WireFactory) :=
@@ -746,41 +875,43 @@ theorem oneStreamView_nonConstant :
   intro hEq
   exact oneStreamView_refutes_bad (hEq.symm ▸ v2WireFactory_meets_oneStream)
 
-theorem oneStreamView_refutes_resetting :
+private theorem oneStreamView_refutes_resetting_aux
+    (m0 : WireState oneStreamWireInterface)
+    (out0 : PolyAction oneStreamPolyInterface × WireState oneStreamWireInterface)
+    (hInit : resettingV2WireFactory.init oneStreamWireInterface 0 = m0)
+    (hM0None : m0.prevStep = none)
+    (hOut0 : v2WireFactory.step oneStreamWireInterface m0
+        (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
+          oneStreamWorld.reward oneStreamWorld.start)) = out0)
+    (hM1Some : out0.2.prevStep.isSome = true) :
     ¬ oneStreamDeliverable.record.Meets (oneStreamView resettingV2WireFactory) := by
   intro hMeets
   have hNoReset := (oneStream_meets.mp hMeets).2.2.2.2.2.1
-  let p0 := oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
-    oneStreamWorld.reward oneStreamWorld.start)
-  let out0 := v2WireFactory.step oneStreamWireInterface
-    (v2WireFactory.init oneStreamWireInterface 0) p0
-  let s1 := oneStreamWorld.step oneStreamWorld.start out0.1
-  have hStep0 : resettingV2WireFactory.step oneStreamWireInterface
-      (v2WireFactory.init oneStreamWireInterface 0) p0 = out0 := by
-    simp [resettingV2WireFactory, init_prevStep_none, out0]
-  have hTakes1 := step1_reaches_of_agree_step0 resettingV2WireFactory rfl hStep0
-  have hNotMem := hNoReset neverStop 1 s1 out0.2 hTakes1
+  have hStep0 : resettingV2WireFactory.step oneStreamWireInterface m0
+      (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
+        oneStreamWorld.reward oneStreamWorld.start)) = out0 :=
+    (resetting_step_of_none m0 _ hM0None).trans hOut0
+  have hTakes1 := step1_reaches_of_agree_step0 resettingV2WireFactory m0 out0 hInit hStep0
+  have hNotMem := hNoReset neverStop 1 (oneStreamWorld.step oneStreamWorld.start out0.1)
+    out0.2 hTakes1
   apply hNotMem
-  have hM1Some : out0.2.prevStep.isSome = true := v2_step0_prevStep_isSome p0
-  have hStep1 : (resettingV2WireFactory.step oneStreamWireInterface out0.2
-      (oneStreamPerceptOf (oneStreamWorld.observe s1, oneStreamWorld.reward s1))).2 =
-      v2WireFactory.init oneStreamWireInterface 0 := by
-    simp [resettingV2WireFactory, hM1Some]
-  have hM1None : out0.2.prevStep.isNone = false := by
-    cases h : out0.2.prevStep <;> simp [h] at hM1Some ⊢
   change OneStream.Update.reset ∈
     wireFactoryObservedUpdates oneStreamWireInterface oneStreamPerceptOf resettingV2WireFactory
-      out0.2 (oneStreamWorld.observe s1, oneStreamWorld.reward s1)
-  have hUpdReset :
-      wireFactoryObservedUpdates oneStreamWireInterface oneStreamPerceptOf resettingV2WireFactory
-        out0.2 (oneStreamWorld.observe s1, oneStreamWorld.reward s1) =
-        [OneStream.Update.reset] := by
-    unfold wireFactoryObservedUpdates
-    dsimp only
-    rw [hStep1, hM1Some, hM1None, init_prevStep_none]
-    simp
-  rw [hUpdReset]
+      out0.2 (oneStreamWorld.observe (oneStreamWorld.step oneStreamWorld.start out0.1),
+        oneStreamWorld.reward (oneStreamWorld.step oneStreamWorld.start out0.1))
+  rw [wireFactoryObservedUpdates_eq_reset_of resettingV2WireFactory out0.2
+    (v2WireFactory.init oneStreamWireInterface 0) _
+    (resetting_step_snd_of_some out0.2 _ hM1Some) hM1Some init_prevStep_none]
   exact List.mem_singleton_self _
+
+theorem oneStreamView_refutes_resetting :
+    ¬ oneStreamDeliverable.record.Meets (oneStreamView resettingV2WireFactory) :=
+  oneStreamView_refutes_resetting_aux
+    (v2WireFactory.init oneStreamWireInterface 0)
+    (v2WireFactory.step oneStreamWireInterface (v2WireFactory.init oneStreamWireInterface 0)
+      (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
+        oneStreamWorld.reward oneStreamWorld.start)))
+    rfl init_prevStep_none rfl (v2_step_prevStep_isSome _ _)
 
 theorem oneStreamView_no_resetting_impl :
     ¬ ∃ v : ImplementationVia oneStreamDeliverable oneStreamView,
@@ -792,175 +923,154 @@ theorem oneStreamView_nonConstant_resetting :
   intro hEq
   exact oneStreamView_refutes_resetting (hEq.symm ▸ v2WireFactory_meets_oneStream)
 
-theorem oneStreamView_refutes_learnsOnce :
+private theorem oneStreamView_refutes_learnsOnce_aux
+    (m0 : WireState oneStreamWireInterface)
+    (out0 : PolyAction oneStreamPolyInterface × WireState oneStreamWireInterface)
+    (hInit : learnsOnceV2WireFactory.init oneStreamWireInterface 0 = m0)
+    (hM0None : m0.prevStep = none)
+    (hOut0 : v2WireFactory.step oneStreamWireInterface m0
+        (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
+          oneStreamWorld.reward oneStreamWorld.start)) = out0)
+    (hM1Some : out0.2.prevStep.isSome = true) :
     ¬ oneStreamDeliverable.record.Meets (oneStreamView learnsOnceV2WireFactory) := by
   intro hMeets
   have hEvery := (oneStream_meets.mp hMeets).2.2.2.1
-  let p0 := oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
-    oneStreamWorld.reward oneStreamWorld.start)
-  let out0 := v2WireFactory.step oneStreamWireInterface
-    (v2WireFactory.init oneStreamWireInterface 0) p0
-  let s1 := oneStreamWorld.step oneStreamWorld.start out0.1
-  have hStep0 : learnsOnceV2WireFactory.step oneStreamWireInterface
-      (v2WireFactory.init oneStreamWireInterface 0) p0 = out0 := by
-    simp [learnsOnceV2WireFactory, init_prevStep_none, out0]
-  have hTakes0 : (oneStreamView learnsOnceV2WireFactory).Takes neverStop 0 oneStreamWorld.start
-      (v2WireFactory.init oneStreamWireInterface 0) := takes_first rfl
+  have hStep0Eq := learnsOnce_step_of_none m0
+    (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
+      oneStreamWorld.reward oneStreamWorld.start)) hM0None
+  have hStep0 : learnsOnceV2WireFactory.step oneStreamWireInterface m0
+      (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
+        oneStreamWorld.reward oneStreamWorld.start)) = out0 :=
+    hStep0Eq.trans hOut0
+  have hTakes0 : (oneStreamView learnsOnceV2WireFactory).Takes neverStop 0
+      oneStreamWorld.start m0 := by
+    rw [← hInit]
+    exact takes_first rfl
   have hLearns0 : OneStream.Update.learn (.stream 0) ∈
-      (oneStreamView learnsOnceV2WireFactory).stepUpdates oneStreamWorld.start
-        (v2WireFactory.init oneStreamWireInterface 0) (neverStop 0) := by
-    have hEqUpd :
-        (oneStreamView learnsOnceV2WireFactory).stepUpdates oneStreamWorld.start
-          (v2WireFactory.init oneStreamWireInterface 0) (neverStop 0) =
-        wireFactoryObservedUpdates oneStreamWireInterface oneStreamPerceptOf v2WireFactory
-          (v2WireFactory.init oneStreamWireInterface 0)
-          (oneStreamWorld.observe oneStreamWorld.start,
-            oneStreamWorld.reward oneStreamWorld.start) := by
-      unfold OneStream.Learner.stepUpdates oneStreamView wireFactoryOneStreamView
-        OneStream.learner WorldInterface.couple wireFactoryObservedUpdates
-      dsimp only
-      rw [hStep0]
-    rw [hEqUpd, wireFactoryObservedUpdates_v2_eq]
+      (oneStreamView learnsOnceV2WireFactory).stepUpdates oneStreamWorld.start m0
+        (neverStop 0) := by
+    rw [stepUpdates_eq_of_step_eq learnsOnceV2WireFactory oneStreamWorld.start m0 (neverStop 0)
+      hStep0Eq, wireFactoryObservedUpdates_v2_eq]
     exact List.mem_cons_self
-  have hTakes1 := step1_reaches_of_agree_step0 learnsOnceV2WireFactory rfl hStep0
+  have hTakes1 := step1_reaches_of_agree_step0 learnsOnceV2WireFactory m0 out0 hInit hStep0
   obtain ⟨d, hd⟩ := hEvery
-    ⟨neverStop, 0, oneStreamWorld.start, v2WireFactory.init oneStreamWireInterface 0,
-      .stream 0, hTakes0, hLearns0⟩
-    neverStop 1 s1 out0.2 hTakes1
-  have hM1Some : out0.2.prevStep.isSome = true := v2_step0_prevStep_isSome p0
-  have hM1None : out0.2.prevStep.isNone = false := by
-    cases h : out0.2.prevStep <;> simp [h] at hM1Some ⊢
-  have hStep1 : (learnsOnceV2WireFactory.step oneStreamWireInterface out0.2
-      (oneStreamPerceptOf (oneStreamWorld.observe s1, oneStreamWorld.reward s1))).2 = out0.2 := by
-    simp [learnsOnceV2WireFactory, hM1Some]
+    ⟨neverStop, 0, oneStreamWorld.start, m0, .stream 0, hTakes0, hLearns0⟩
+    neverStop 1 (oneStreamWorld.step oneStreamWorld.start out0.1) out0.2 hTakes1
   change OneStream.Update.learn d ∈
     wireFactoryObservedUpdates oneStreamWireInterface oneStreamPerceptOf learnsOnceV2WireFactory
-      out0.2 (oneStreamWorld.observe s1, oneStreamWorld.reward s1) at hd
-  unfold wireFactoryObservedUpdates at hd
-  dsimp only at hd
-  rw [hStep1, hM1Some, hM1None, uint64_sub_self, uint64_sub_self] at hd
-  simp at hd
+      out0.2 (oneStreamWorld.observe (oneStreamWorld.step oneStreamWorld.start out0.1),
+        oneStreamWorld.reward (oneStreamWorld.step oneStreamWorld.start out0.1)) at hd
+  rw [wireFactoryObservedUpdates_eq_nil_of learnsOnceV2WireFactory out0.2 _
+    (learnsOnce_step_snd_of_some out0.2 _ hM1Some) hM1Some] at hd
+  exact nomatch hd
+
+theorem oneStreamView_refutes_learnsOnce :
+    ¬ oneStreamDeliverable.record.Meets (oneStreamView learnsOnceV2WireFactory) :=
+  oneStreamView_refutes_learnsOnce_aux
+    (v2WireFactory.init oneStreamWireInterface 0)
+    (v2WireFactory.step oneStreamWireInterface (v2WireFactory.init oneStreamWireInterface 0)
+      (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
+        oneStreamWorld.reward oneStreamWorld.start)))
+    rfl init_prevStep_none rfl (v2_step_prevStep_isSome _ _)
 
 theorem oneStreamView_no_learnsOnce_impl :
     ¬ ∃ v : ImplementationVia oneStreamDeliverable oneStreamView,
       @Eq (PolyWireFactory WireState) v.subject learnsOnceV2WireFactory :=
   ImplementationVia.refutes oneStreamView_refutes_learnsOnce
 
-theorem oneStreamView_refutes_plansOnce :
+private theorem oneStreamView_refutes_plansOnce_aux
+    (m0 : WireState oneStreamWireInterface)
+    (out0 : PolyAction oneStreamPolyInterface × WireState oneStreamWireInterface)
+    (hInit : plansOnceV2WireFactory.init oneStreamWireInterface 0 = m0)
+    (hM0None : m0.prevStep = none)
+    (hOut0 : v2WireFactory.step oneStreamWireInterface m0
+        (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
+          oneStreamWorld.reward oneStreamWorld.start)) = out0)
+    (hM1Some : out0.2.prevStep.isSome = true) :
     ¬ oneStreamDeliverable.record.Meets (oneStreamView plansOnceV2WireFactory) := by
   intro hMeets
   have hEvery := (oneStream_meets.mp hMeets).2.2.2.2.1
-  let p0 := oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
-    oneStreamWorld.reward oneStreamWorld.start)
-  let out0 := v2WireFactory.step oneStreamWireInterface
-    (v2WireFactory.init oneStreamWireInterface 0) p0
-  let s1 := oneStreamWorld.step oneStreamWorld.start out0.1
-  have hStep0 : plansOnceV2WireFactory.step oneStreamWireInterface
-      (v2WireFactory.init oneStreamWireInterface 0) p0 = out0 := by
-    simp [plansOnceV2WireFactory, init_prevStep_none, out0]
-  have hTakes0 : (oneStreamView plansOnceV2WireFactory).Takes neverStop 0 oneStreamWorld.start
-      (v2WireFactory.init oneStreamWireInterface 0) := takes_first rfl
+  have hStep0Eq := plansOnce_step_of_none m0
+    (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
+      oneStreamWorld.reward oneStreamWorld.start)) hM0None
+  have hStep0 : plansOnceV2WireFactory.step oneStreamWireInterface m0
+      (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
+        oneStreamWorld.reward oneStreamWorld.start)) = out0 :=
+    hStep0Eq.trans hOut0
+  have hTakes0 : (oneStreamView plansOnceV2WireFactory).Takes neverStop 0
+      oneStreamWorld.start m0 := by
+    rw [← hInit]
+    exact takes_first rfl
   have hPlans0 : OneStream.Update.plan ∈
-      (oneStreamView plansOnceV2WireFactory).stepUpdates oneStreamWorld.start
-        (v2WireFactory.init oneStreamWireInterface 0) (neverStop 0) := by
-    have hEqUpd :
-        (oneStreamView plansOnceV2WireFactory).stepUpdates oneStreamWorld.start
-          (v2WireFactory.init oneStreamWireInterface 0) (neverStop 0) =
-        wireFactoryObservedUpdates oneStreamWireInterface oneStreamPerceptOf v2WireFactory
-          (v2WireFactory.init oneStreamWireInterface 0)
-          (oneStreamWorld.observe oneStreamWorld.start,
-            oneStreamWorld.reward oneStreamWorld.start) := by
-      unfold OneStream.Learner.stepUpdates oneStreamView wireFactoryOneStreamView
-        OneStream.learner WorldInterface.couple wireFactoryObservedUpdates
-      dsimp only
-      rw [hStep0]
-    rw [hEqUpd, wireFactoryObservedUpdates_v2_eq_stepReceipt]
-    exact v2Step_updates_plansEveryStep (AgentConfig.forWire oneStreamWireInterface)
-      (v2WireFactory.init oneStreamWireInterface 0) _ _ _ _
-  have hTakes1 := step1_reaches_of_agree_step0 plansOnceV2WireFactory rfl hStep0
+      (oneStreamView plansOnceV2WireFactory).stepUpdates oneStreamWorld.start m0
+        (neverStop 0) := by
+    rw [stepUpdates_eq_of_step_eq plansOnceV2WireFactory oneStreamWorld.start m0 (neverStop 0)
+      hStep0Eq, wireFactoryObservedUpdates_v2_eq_stepReceipt]
+    exact v2Step_updates_plansEveryStep (AgentConfig.forWire oneStreamWireInterface) m0 _ _ _ _
+  have hTakes1 := step1_reaches_of_agree_step0 plansOnceV2WireFactory m0 out0 hInit hStep0
+  let s1 := oneStreamWorld.step oneStreamWorld.start out0.1
   have hPlans1 := hEvery
-    ⟨neverStop, 0, oneStreamWorld.start, v2WireFactory.init oneStreamWireInterface 0,
-      hTakes0, hPlans0⟩
+    ⟨neverStop, 0, oneStreamWorld.start, m0, hTakes0, hPlans0⟩
     neverStop 1 s1 out0.2 hTakes1
-  have hM1Some : out0.2.prevStep.isSome = true := v2_step0_prevStep_isSome p0
-  have hM1None : out0.2.prevStep.isNone = false := by
-    cases h : out0.2.prevStep <;> simp [h] at hM1Some ⊢
-  let p1 := oneStreamPerceptOf (oneStreamWorld.observe s1, oneStreamWorld.reward s1)
-  let out1 := v2WireFactory.step oneStreamWireInterface out0.2 p1
-  have hOut1None : out1.2.prevStep.isNone = false := by
-    have hProj := v2WireStep_uniform_projection oneStreamWireInterface out0.2 p1
-    have hStepEq : out1 = v2WireStep oneStreamWireInterface out0.2 p1 :=
-      v2WireFactory_step_eq oneStreamWireInterface out0.2 p1
-    rw [hStepEq, hProj.2.2.2.2.2.1]; rfl
-  have hStep1 : (plansOnceV2WireFactory.step oneStreamWireInterface out0.2 p1).2 =
-      { out1.2 with
-        planner := { out1.2.planner with totalBackups := out0.2.planner.totalBackups } } := by
-    simp [plansOnceV2WireFactory, hM1Some, out1]
   change OneStream.Update.plan ∈
     wireFactoryObservedUpdates oneStreamWireInterface oneStreamPerceptOf plansOnceV2WireFactory
       out0.2 (oneStreamWorld.observe s1, oneStreamWorld.reward s1) at hPlans1
-  unfold wireFactoryObservedUpdates at hPlans1
-  dsimp only at hPlans1
-  rw [hStep1] at hPlans1
-  dsimp only at hPlans1
-  rw [hM1Some, hM1None, hOut1None, uint64_sub_self] at hPlans1
-  simp only [Bool.true_and, Bool.false_eq_true, ↓reduceIte, UInt64.toNat_zero,
-    List.replicate_zero, List.append_nil, List.mem_replicate] at hPlans1
-  exact nomatch hPlans1.2
+  exact wireFactoryObservedUpdates_not_mem_plan_of plansOnceV2WireFactory out0.2 _
+    (oneStreamWorld.observe s1, oneStreamWorld.reward s1)
+    (plansOnce_step_snd_of_some out0.2 _ hM1Some)
+    hM1Some (v2_step_prevStep_isNone out0.2 _) rfl hPlans1
+
+theorem oneStreamView_refutes_plansOnce :
+    ¬ oneStreamDeliverable.record.Meets (oneStreamView plansOnceV2WireFactory) :=
+  oneStreamView_refutes_plansOnce_aux
+    (v2WireFactory.init oneStreamWireInterface 0)
+    (v2WireFactory.step oneStreamWireInterface (v2WireFactory.init oneStreamWireInterface 0)
+      (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
+        oneStreamWorld.reward oneStreamWorld.start)))
+    rfl init_prevStep_none rfl (v2_step_prevStep_isSome _ _)
 
 theorem oneStreamView_no_plansOnce_impl :
     ¬ ∃ v : ImplementationVia oneStreamDeliverable oneStreamView,
       @Eq (PolyWireFactory WireState) v.subject plansOnceV2WireFactory :=
   ImplementationVia.refutes oneStreamView_refutes_plansOnce
 
-private theorem learnCount_replicate_learn (d : Datum) (n : Nat) :
-    learnCount (List.replicate n (OneStream.Update.learn d)) = n := by
-  induction n with
-  | zero => rfl
-  | succ n ih =>
-    rw [List.replicate_succ, learnCount_cons_learn, ih]
-
-theorem oneStreamView_refutes_doubleLearning :
+private theorem oneStreamView_refutes_doubleLearning_aux
+    (m0 : WireState oneStreamWireInterface)
+    (out0 : PolyAction oneStreamPolyInterface × WireState oneStreamWireInterface)
+    (hInit : doubleLearningV2WireFactory.init oneStreamWireInterface 0 = m0)
+    (hM0None : m0.prevStep = none)
+    (hOut0 : v2WireFactory.step oneStreamWireInterface m0
+        (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
+          oneStreamWorld.reward oneStreamWorld.start)) = out0)
+    (hM1Some : out0.2.prevStep.isSome = true) :
     ¬ oneStreamDeliverable.record.Meets (oneStreamView doubleLearningV2WireFactory) := by
   intro hMeets
   have hArr := (oneStream_meets.mp hMeets).1
-  let p0 := oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
-    oneStreamWorld.reward oneStreamWorld.start)
-  let out0 := v2WireFactory.step oneStreamWireInterface
-    (v2WireFactory.init oneStreamWireInterface 0) p0
+  have hStep0 : doubleLearningV2WireFactory.step oneStreamWireInterface m0
+      (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
+        oneStreamWorld.reward oneStreamWorld.start)) = out0 :=
+    (doubleLearning_step_of_none m0 _ hM0None).trans hOut0
+  have hTakes1 := step1_reaches_of_agree_step0 doubleLearningV2WireFactory m0 out0 hInit hStep0
   let s1 := oneStreamWorld.step oneStreamWorld.start out0.1
-  have hStep0 : doubleLearningV2WireFactory.step oneStreamWireInterface
-      (v2WireFactory.init oneStreamWireInterface 0) p0 = out0 := by
-    simp [doubleLearningV2WireFactory, init_prevStep_none, out0]
-  have hTakes1 := step1_reaches_of_agree_step0 doubleLearningV2WireFactory rfl hStep0
   have hLe1 := (hArr neverStop 1 s1 out0.2 hTakes1).1
-  have hM1Some : out0.2.prevStep.isSome = true := v2_step0_prevStep_isSome p0
-  have hM1None : out0.2.prevStep.isNone = false := by
-    cases h : out0.2.prevStep <;> simp [h] at hM1Some ⊢
-  let p1 := oneStreamPerceptOf (oneStreamWorld.observe s1, oneStreamWorld.reward s1)
-  let out1 := v2WireFactory.step oneStreamWireInterface out0.2 p1
-  have hOut1None : out1.2.prevStep.isNone = false := by
-    have hProj := v2WireStep_uniform_projection oneStreamWireInterface out0.2 p1
-    have hStepEq : out1 = v2WireStep oneStreamWireInterface out0.2 p1 :=
-      v2WireFactory_step_eq oneStreamWireInterface out0.2 p1
-    rw [hStepEq, hProj.2.2.2.2.2.1]; rfl
-  have hStep1 : (doubleLearningV2WireFactory.step oneStreamWireInterface out0.2 p1).2 =
-      { out1.2 with
-        planner := { out1.2.planner with stepsApplied := out0.2.planner.stepsApplied + 2 } } := by
-    simp [doubleLearningV2WireFactory, hM1Some, out1]
   change learnCount
       (wireFactoryObservedUpdates oneStreamWireInterface oneStreamPerceptOf
         doubleLearningV2WireFactory out0.2
         (oneStreamWorld.observe s1, oneStreamWorld.reward s1)) ≤ 1 at hLe1
-  unfold wireFactoryObservedUpdates at hLe1
-  dsimp only at hLe1
-  rw [hStep1] at hLe1
-  dsimp only at hLe1
-  rw [hM1Some, hM1None, hOut1None, uint64_add_sub_cancel] at hLe1
-  have h2 : (2 : UInt64).toNat = 2 := rfl
-  simp only [Bool.true_and, Bool.false_eq_true, ↓reduceIte, h2, List.append_nil,
-    learnCount_append, learnCount_replicate_learn, learnCount_replicate_plan, Nat.add_zero] at hLe1
+  rw [wireFactoryObservedUpdates_learnCount_two_of doubleLearningV2WireFactory out0.2 _
+    (oneStreamWorld.observe s1, oneStreamWorld.reward s1)
+    (doubleLearning_step_snd_of_some out0.2 _ hM1Some)
+    hM1Some (v2_step_prevStep_isNone out0.2 _) rfl] at hLe1
   omega
+
+theorem oneStreamView_refutes_doubleLearning :
+    ¬ oneStreamDeliverable.record.Meets (oneStreamView doubleLearningV2WireFactory) :=
+  oneStreamView_refutes_doubleLearning_aux
+    (v2WireFactory.init oneStreamWireInterface 0)
+    (v2WireFactory.step oneStreamWireInterface (v2WireFactory.init oneStreamWireInterface 0)
+      (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
+        oneStreamWorld.reward oneStreamWorld.start)))
+    rfl init_prevStep_none rfl (v2_step_prevStep_isSome _ _)
 
 theorem oneStreamView_no_doubleLearning_impl :
     ¬ ∃ v : ImplementationVia oneStreamDeliverable oneStreamView,
@@ -1020,6 +1130,21 @@ theorem oneStreamView_nonConstant_zeroWorkEnvelope :
   intro hEq
   exact oneStreamView_refutes_zeroWorkEnvelope (hEq.symm ▸ v2WireFactory_meets_oneStream)
 
+private theorem fakePlanDecrement_reaches_step1
+    (m0 : WireState oneStreamWireInterface)
+    (out0 : PolyAction oneStreamPolyInterface × WireState oneStreamWireInterface)
+    (hInit : fakePlanDecrementV2WireFactory.init oneStreamWireInterface 0 = m0)
+    (hStep0 : fakePlanDecrementV2WireFactory.step oneStreamWireInterface m0
+        (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
+          oneStreamWorld.reward oneStreamWorld.start)) = out0)
+    (hSome : out0.2.prevStep.isSome = true) :
+    ∃ s : Nat, ∃ m : WireState oneStreamWireInterface,
+      (oneStreamView fakePlanDecrementV2WireFactory).Takes neverStop 1 s m ∧
+        1 ≤ s ∧ m.prevStep.isSome = true :=
+  ⟨0 + 1 + out0.1.val, out0.2,
+    step1_reaches_of_agree_step0 fakePlanDecrementV2WireFactory m0 out0 hInit hStep0,
+    Nat.le_add_right 1 out0.1.val, hSome⟩
+
 private theorem fakePlanDecrement_reaches_neverStop :
     ∀ t : Nat, ∃ s : Nat, ∃ m : WireState oneStreamWireInterface,
       (oneStreamView fakePlanDecrementV2WireFactory).Takes neverStop (t + 1) s m ∧
@@ -1027,17 +1152,15 @@ private theorem fakePlanDecrement_reaches_neverStop :
   intro t
   induction t with
   | zero =>
-    let p0 := oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
-      oneStreamWorld.reward oneStreamWorld.start)
-    let out0 := v2WireFactory.step oneStreamWireInterface
-      (v2WireFactory.init oneStreamWireInterface 0) p0
-    have hStep0 : fakePlanDecrementV2WireFactory.step oneStreamWireInterface
-        (v2WireFactory.init oneStreamWireInterface 0) p0 = out0 := by
-      simp [fakePlanDecrementV2WireFactory, init_prevStep_none, out0]
-    refine ⟨0 + 1 + out0.1.val, out0.2,
-      step1_reaches_of_agree_step0 fakePlanDecrementV2WireFactory rfl hStep0, ?_,
-      v2_step0_prevStep_isSome p0⟩
-    omega
+    exact fakePlanDecrement_reaches_step1
+      (v2WireFactory.init oneStreamWireInterface 0)
+      (v2WireFactory.step oneStreamWireInterface (v2WireFactory.init oneStreamWireInterface 0)
+        (oneStreamPerceptOf (oneStreamWorld.observe oneStreamWorld.start,
+          oneStreamWorld.reward oneStreamWorld.start)))
+      rfl
+      (fakePlanDecrement_step_of_none (v2WireFactory.init oneStreamWireInterface 0) _
+        init_prevStep_none)
+      (v2_step_prevStep_isSome _ _)
   | succ t ih =>
     obtain ⟨s, m, ⟨hReach, _⟩, hGe, hSome⟩ := ih
     have hNext := WorldInterface.System.Reaches.next hReach (rfl :

@@ -6,6 +6,7 @@ import AcornTools.CollisionAudit
 import AcornTools.ModuleInventory
 public import AcornTools.Ownership
 import AcornTools.OwnershipSource
+import AcornTools.ReplayPreflight
 import AcornTools.TrackedFiles
 import AcornTools.UnusedImports
 
@@ -192,13 +193,15 @@ def main (args : List String) : IO UInt32 := do
     | "collision-check" :: rest => AcornCollisionAudit.run rest
     | "unused-imports" :: rest => AcornUnusedImports.run rest
     | "artifact-cache" :: rest => AcornArtifactCache.run rest
+    | "replay-preflight" :: rest => return (← AcornReplayPreflight.run rest)
     | ["diagnostics"] =>
       AcornGate.lake #["build", "acorn-core"]
       AcornGate.audits
       IO.println "Optional mutation diagnostics passed; this is not ordinary merge verification."
     | _ =>
       throw (IO.userError
-        "usage: acorn-gates [build-executing | host-apps | collision-check | unused-imports | artifact-cache | diagnostics]")
+        ("usage: acorn-gates [build-executing | host-apps | collision-check | " ++
+          "unused-imports | artifact-cache | replay-preflight | diagnostics]"))
     return 0
   catch error =>
     IO.eprintln s!"acorn-gates: {error}"

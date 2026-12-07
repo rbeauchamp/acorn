@@ -324,13 +324,15 @@ theorem v2WireFactory_meets_worldInterface :
     worldInterface.Meets (worldInterfaceView v2WireFactory) :=
   v2WireFactory_meets_worldInterface_for_all maskCycleWireInterface 0 maskCycleWireWorld
 
-theorem v2WireFactory_worldInterface_changesActions :
-    allowsChangingActions.holds (worldInterfaceView v2WireFactory) := by
-  let sys := worldInterfaceView v2WireFactory
+private theorem worldInterfaceView_changesActions_of_meets
+    (factory : PolyWireFactory WireState)
+    (hMeets : worldInterface.Meets (worldInterfaceView factory)) :
+    allowsChangingActions.holds (worldInterfaceView factory) := by
+  let sys := worldInterfaceView factory
   have hTake0 : sys.Takes neverStop 0 (.playing false) sys.initial := takes_first rfl
   have hLegal0 : sys.available (.playing false)
       (sys.answer (.playing false) sys.initial (neverStop 0)).1 :=
-    (worldInterface_meets.mp v2WireFactory_meets_worldInterface).2.2.1
+    (worldInterface_meets.mp hMeets).2.2.1
       neverStop 0 (.playing false) sys.initial hTake0
   have hReach1 : sys.Reaches neverStop 1
       (maskCycleStep (.playing false) (sys.answer (.playing false) sys.initial (neverStop 0)).1)
@@ -350,6 +352,10 @@ theorem v2WireFactory_worldInterface_changesActions :
   · rw [hA] at hLegal0
     change PolyAction.Legal maskPlaying maskCycleAct2 at hLegal0
     exact absurd hLegal0 (by decide)
+
+theorem v2WireFactory_worldInterface_changesActions :
+    allowsChangingActions.holds (worldInterfaceView v2WireFactory) :=
+  worldInterfaceView_changesActions_of_meets v2WireFactory v2WireFactory_meets_worldInterface
 
 def constAction0WireFactory : PolyWireFactory WireState where
   agentId := ⟨[99, 111, 110, 115, 116, 45, 97, 48], by decide⟩
