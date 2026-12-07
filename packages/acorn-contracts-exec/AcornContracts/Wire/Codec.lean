@@ -266,6 +266,7 @@ def boundedBytesFormat_boundedExact (cap : Nat) (fits : cap < 2 ^ 32) :
             · contradiction
         · contradiction
   bounds := CodecResourceBounds.lengthPrefixed 4 cap (CodecResourceBounds.fixedBytes 1)
+  layout := WireLayout.exact (.boundedBytes 4)
   encodedBounded value := by
     have hBound := value.bounded
     simp only [boundedBytesFormat, List.length_append, Codec.u32Codec_length,
@@ -419,6 +420,15 @@ def polyPerceptFormat_boundedExact (iface : Poly.PolyInterface) (fits : iface.ma
     (Poly.polyPerceptFormat iface).BoundedExact where
   exact := Poly.polyPerceptFormat_exact iface fits
   bounds := polyPerceptResourceBounds iface
+  layout := WireLayout.exact (WireLayout.iso 0x504f4c5950455243
+    (WireLayout.pair
+      (WireLayout.iso 0x53545255434f4253
+        (WireLayout.pair
+          (WireLayout.boundedList (WireLayout.pair .u64 .u64))
+          (WireLayout.pair (WireLayout.vector .binary32) (WireLayout.vector .bool))))
+      (WireLayout.pair
+        (WireLayout.refine 0x4143544d41534b31 (WireLayout.vector .bool))
+        (WireLayout.pair .binary32 (WireLayout.vector .binary32)))))
   encodedBounded percept := by
     rw [polyPerceptResourceBounds_maxBytes]
     exact Poly.polyPerceptFormat_length_le percept
@@ -521,6 +531,10 @@ def hostMessageFormat_boundedExact (w : WireInterface) : (hostMessageFormat w).B
     handshakeFormat_boundedExact.bounds
     (stepPerceptFormat_boundedExact w).bounds
     sessionCloseFormat_boundedExact.bounds
+  layout := WireLayout.map3 .tagged3
+    handshakeFormat_boundedExact.layout
+    (stepPerceptFormat_boundedExact w).layout
+    sessionCloseFormat_boundedExact.layout
   encodedBounded msg := by
     cases msg with
     | handshake m =>
@@ -595,6 +609,10 @@ def agentMessageFormat_boundedExact (w : WireInterface) : (agentMessageFormat w)
     handshakeAckFormat_boundedExact.bounds
     (stepActionFormat_boundedExact w).bounds
     sessionCloseFormat_boundedExact.bounds
+  layout := WireLayout.map3 .tagged3
+    handshakeAckFormat_boundedExact.layout
+    (stepActionFormat_boundedExact w).layout
+    sessionCloseFormat_boundedExact.layout
   encodedBounded msg := by
     cases msg with
     | handshakeAck m =>
@@ -655,6 +673,9 @@ def openingMessageFormat_boundedExact : openingMessageFormat.BoundedExact where
   bounds := CodecResourceBounds.taggedSum
     handshakeFormat_boundedExact.bounds
     sessionCloseFormat_boundedExact.bounds
+  layout := WireLayout.map2 .sum
+    handshakeFormat_boundedExact.layout
+    sessionCloseFormat_boundedExact.layout
   encodedBounded msg := by
     cases msg with
     | handshake m =>
@@ -793,6 +814,7 @@ def framedFormat_boundedExact {α : Type} {inner : Format α} (be : inner.Bounde
             rw [hBytes, hPayload]
             rfl
   bounds := CodecResourceBounds.framed wireFrameHeaderBytes be.bounds
+  layout := WireLayout.map1 (.framed wireFrameHeaderBytes 0 0) be.layout
   encodedBounded value := by
     have hEnc := be.encodedBounded value
     have hFrameLen := wireEncodeFrameBytes_length (inner.encode value)

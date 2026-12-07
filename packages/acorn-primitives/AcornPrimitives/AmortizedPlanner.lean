@@ -3,6 +3,7 @@ module
 public import AcornContracts.Arithmetic
 public import AcornContracts.Conversion
 public import AcornContracts.Cost
+public import AcornContracts.Envelope
 public import AcornContracts.Format
 public import AcornContracts.Poly
 public import AcornPrimitives.LatentActionModel
@@ -874,30 +875,32 @@ theorem plansEveryStep {cfg : PlannerConfig}
   rw [learnAndPlan_updates]
   exact List.mem_cons_of_mem _ (List.mem_replicate.mpr ⟨Nat.ne_of_gt cfg.planBudgetPos, rfl⟩)
 
-def latentQueryFormat (d actionCount : Nat) : Checkpoint.Format (LatentQuery d actionCount) :=
+@[expose] def latentQueryFormat (d actionCount : Nat) : Checkpoint.Format (LatentQuery d actionCount) :=
   ((latentScalarFormat.vector d).pair (Checkpoint.Format.fin 4 actionCount)).map
     (fun raw => ⟨raw.1, raw.2⟩)
     (fun q => (q.latent, q.action))
 
-def latentQueryFormat_boundedExact (d actionCount : Nat) (hFits : actionCount ≤ 256 ^ 4) :
+@[expose] def latentQueryFormat_boundedExact (d actionCount : Nat) (hFits : actionCount ≤ 256 ^ 4) :
     (latentQueryFormat d actionCount).BoundedExact :=
   Checkpoint.Format.map_boundedExact
     (Checkpoint.Format.pair_boundedExact
-      (Checkpoint.Format.vector_boundedExact latentScalarFormat_boundedExact d)
-      (Checkpoint.Format.fin_boundedExact 4 actionCount hFits))
+      ((Checkpoint.Format.vector_boundedExact latentScalarFormat_boundedExact d).named 1)
+      ((Checkpoint.Format.fin_boundedExact 4 actionCount hFits).named 2))
     (fun q => by cases q; rfl)
     (fun raw => by cases raw; rfl)
+    0x4c41545155455259
 
 theorem latentQueryFormat_maxBytes (d actionCount : Nat) (hFits : actionCount ≤ 256 ^ 4) :
     (latentQueryFormat_boundedExact d actionCount hFits).bounds.maxBytes = 4 * d + 4 := by
-  simp only [latentQueryFormat_boundedExact, Checkpoint.Format.map_boundedExact,
-    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
-    Checkpoint.Format.fin_boundedExact, Checkpoint.CodecResourceBounds.wrap,
-    Checkpoint.CodecResourceBounds.pair, Checkpoint.CodecResourceBounds.repeatCount,
-    Checkpoint.CodecResourceBounds.fixedBytes, latentScalarFormat_maxBytes]
+  simp only [latentQueryFormat_boundedExact, Checkpoint.Format.BoundedExact.named,
+    Checkpoint.Format.map_boundedExact, Checkpoint.Format.pair_boundedExact,
+    Checkpoint.Format.vector_boundedExact, Checkpoint.Format.fin_boundedExact,
+    Checkpoint.CodecResourceBounds.wrap, Checkpoint.CodecResourceBounds.pair,
+    Checkpoint.CodecResourceBounds.repeatCount, Checkpoint.CodecResourceBounds.fixedBytes,
+    latentScalarFormat_maxBytes]
   omega
 
-def querySetFormat (d actionCount cap : Nat) :
+@[expose] def querySetFormat (d actionCount cap : Nat) :
     Checkpoint.Format (QuerySet d actionCount cap) :=
   (((latentQueryFormat d actionCount).vector cap).pair
     ((Checkpoint.Format.fin 4 cap).pair
@@ -914,19 +917,19 @@ def querySetFormat (d actionCount cap : Nat) :
     (fun qs =>
       (qs.entries, (qs.writeCursor, (qs.readCursor, ⟨qs.populatedCount, Nat.lt_succ_of_le qs.populatedLe⟩))))
 
-def querySetFormat_boundedExact (d actionCount cap : Nat)
+@[expose] def querySetFormat_boundedExact (d actionCount cap : Nat)
     (hActFits : actionCount ≤ 256 ^ 4) (hCapFits : cap + 1 ≤ 256 ^ 4) :
     (querySetFormat d actionCount cap).BoundedExact :=
   have hCapLe : cap ≤ 256 ^ 4 := Nat.le_trans (Nat.le_succ cap) hCapFits
   Checkpoint.Format.filterMap_boundedExact
     (Checkpoint.Format.pair_boundedExact
-      (Checkpoint.Format.vector_boundedExact
-        (latentQueryFormat_boundedExact d actionCount hActFits) cap)
+      ((Checkpoint.Format.vector_boundedExact
+        (latentQueryFormat_boundedExact d actionCount hActFits) cap).named 1)
       (Checkpoint.Format.pair_boundedExact
-        (Checkpoint.Format.fin_boundedExact 4 cap hCapLe)
+        ((Checkpoint.Format.fin_boundedExact 4 cap hCapLe).named 2)
         (Checkpoint.Format.pair_boundedExact
-          (Checkpoint.Format.fin_boundedExact 4 cap hCapLe)
-          (Checkpoint.Format.fin_boundedExact 4 (cap + 1) hCapFits))))
+          ((Checkpoint.Format.fin_boundedExact 4 cap hCapLe).named 3)
+          ((Checkpoint.Format.fin_boundedExact 4 (cap + 1) hCapFits).named 4))))
     (fun qs => by
       rcases qs with ⟨e, w, r, p, hLe, hAlign⟩
       have hCond : (p == cap || w.val == p) = true := by
@@ -942,16 +945,18 @@ def querySetFormat_boundedExact (d actionCount cap : Nat)
       · cases hBuilt
         rfl
       · contradiction)
+    0x5155455259534554
 
 theorem querySetFormat_maxBytes (d actionCount cap : Nat)
     (hActFits : actionCount ≤ 256 ^ 4) (hCapFits : cap + 1 ≤ 256 ^ 4) :
     (querySetFormat_boundedExact d actionCount cap hActFits hCapFits).bounds.maxBytes =
       cap * (4 * d + 4) + 12 := by
-  simp only [querySetFormat_boundedExact, Checkpoint.Format.filterMap_boundedExact,
-    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
-    Checkpoint.Format.fin_boundedExact, Checkpoint.CodecResourceBounds.wrap,
-    Checkpoint.CodecResourceBounds.pair, Checkpoint.CodecResourceBounds.repeatCount,
-    Checkpoint.CodecResourceBounds.fixedBytes, latentQueryFormat_maxBytes]
+  simp only [querySetFormat_boundedExact, Checkpoint.Format.BoundedExact.named,
+    Checkpoint.Format.filterMap_boundedExact, Checkpoint.Format.pair_boundedExact,
+    Checkpoint.Format.vector_boundedExact, Checkpoint.Format.fin_boundedExact,
+    Checkpoint.CodecResourceBounds.wrap, Checkpoint.CodecResourceBounds.pair,
+    Checkpoint.CodecResourceBounds.repeatCount, Checkpoint.CodecResourceBounds.fixedBytes,
+    latentQueryFormat_maxBytes]
 
 theorem querySetFormat_refuses_misaligned (d actionCount cap : Nat)
     (hActFits : actionCount ≤ 256 ^ 4) (hCapFits : cap + 1 ≤ 256 ^ 4)
@@ -989,28 +994,30 @@ theorem querySetFormat_refuses_misaligned (d actionCount cap : Nat)
   rw [hRaw]
   simp [Nat.ne_of_lt hLt, hNe]
 
-def linearHeadFormat (d : Nat) : Checkpoint.Format (LinearHead d) :=
+@[expose] def linearHeadFormat (d : Nat) : Checkpoint.Format (LinearHead d) :=
   ((modelWeightFormat.vector d).pair modelWeightFormat).map
     (fun raw => ⟨raw.1, raw.2⟩)
     (fun h => (h.weights, h.bias))
 
-def linearHeadFormat_boundedExact (d : Nat) : (linearHeadFormat d).BoundedExact :=
+@[expose] def linearHeadFormat_boundedExact (d : Nat) : (linearHeadFormat d).BoundedExact :=
   Checkpoint.Format.map_boundedExact
     (Checkpoint.Format.pair_boundedExact
-      (Checkpoint.Format.vector_boundedExact modelWeightFormat_boundedExact d)
-      modelWeightFormat_boundedExact)
+      ((Checkpoint.Format.vector_boundedExact modelWeightFormat_boundedExact d).named 1)
+      (modelWeightFormat_boundedExact.named 2))
     (fun h => by cases h; rfl)
     (fun raw => by cases raw; rfl)
+    0x4c494e4845414431
 
 theorem linearHeadFormat_maxBytes (d : Nat) :
     (linearHeadFormat_boundedExact d).bounds.maxBytes = 4 * d + 4 := by
-  simp only [linearHeadFormat_boundedExact, Checkpoint.Format.map_boundedExact,
-    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
-    Checkpoint.CodecResourceBounds.wrap, Checkpoint.CodecResourceBounds.pair,
-    Checkpoint.CodecResourceBounds.repeatCount, modelWeightFormat_maxBytes]
+  simp only [linearHeadFormat_boundedExact, Checkpoint.Format.BoundedExact.named,
+    Checkpoint.Format.map_boundedExact, Checkpoint.Format.pair_boundedExact,
+    Checkpoint.Format.vector_boundedExact, Checkpoint.CodecResourceBounds.wrap,
+    Checkpoint.CodecResourceBounds.pair, Checkpoint.CodecResourceBounds.repeatCount,
+    modelWeightFormat_maxBytes]
   omega
 
-def plannerStateFormat (cfg : PlannerConfig) : Checkpoint.Format (PlannerState cfg) :=
+@[expose] def plannerStateFormat (cfg : PlannerConfig) : Checkpoint.Format (PlannerState cfg) :=
   ((latentModelStateFormat cfg.model).pair
     ((querySetFormat cfg.model.latentDim cfg.model.actionCount cfg.queryCapacity).pair
       ((linearHeadFormat cfg.model.latentDim).pair
@@ -1019,7 +1026,7 @@ def plannerStateFormat (cfg : PlannerConfig) : Checkpoint.Format (PlannerState c
     (fun raw => ⟨raw.1, raw.2.1, raw.2.2.1, raw.2.2.2.1, raw.2.2.2.2⟩)
     (fun s => (s.model, (s.queries, (s.stateValue, (s.actionValues, s.totalBackups)))))
 
-def plannerStateFormat_boundedExact (cfg : PlannerConfig) :
+@[expose] def plannerStateFormat_boundedExact (cfg : PlannerConfig) :
     (plannerStateFormat cfg).BoundedExact :=
   have hActFits : cfg.model.actionCount ≤ 256 ^ 4 :=
     Nat.le_trans cfg.model.actionCountBound (by decide)
@@ -1069,5 +1076,170 @@ theorem plannerStateFormat_refuses_misaligned_querySet (cfg : PlannerConfig)
     Checkpoint.Format.pair, bind, Option.bind]
   rw [hModel]
   simp only [hQs]
+
+@[expose] def modelWeightLayout : Checkpoint.WireLayout → Prop :=
+  Checkpoint.WireLayout.exact (.range32 weightRange.lower.bits weightRange.upper.bits .binary32)
+@[expose] def modelTraceLayout : Checkpoint.WireLayout → Prop :=
+  Checkpoint.WireLayout.exact (.range32 traceRange.lower.bits traceRange.upper.bits .binary32)
+@[expose] def latentScalarLayout : Checkpoint.WireLayout → Prop :=
+  Checkpoint.WireLayout.exact (.range32 Acorn.Poly.unitSigned.lower.bits Acorn.Poly.unitSigned.upper.bits .binary32)
+@[expose] def validOptionTrackLayout : Checkpoint.WireLayout → Prop :=
+  Checkpoint.WireLayout.exact (.iso 0x4f5054545241434b
+    (.sum (.field 1 .unit) (.sum (.field 2 (.fin 4)) (.field 3 (.fin 4)))))
+theorem validOptionTrackFormat_layout_eq (optionCount : Nat) (hFits : optionCount ≤ 256 ^ 4) :
+    (validOptionTrackFormat_boundedExact optionCount hFits).layout = validOptionTrackLayout := by
+  simp only [validOptionTrackLayout, validOptionTrackFormat_boundedExact,
+    Checkpoint.Format.BoundedExact.named, Checkpoint.Format.map_boundedExact,
+    Checkpoint.Format.sum_boundedExact, Checkpoint.Format.unit_boundedExact,
+    Checkpoint.Format.fin_boundedExact, Checkpoint.Format.ofCodecBounded,
+    Checkpoint.unitCodec_boundedCanonical, Checkpoint.WireLayout.map1_exact,
+    Checkpoint.WireLayout.map2_exact]
+@[expose] def transitionSliceTailLayout : Checkpoint.WireLayout → Prop :=
+  let wVec := Checkpoint.WireLayout.map1 .vector modelWeightLayout
+  Checkpoint.WireLayout.map2 .pair (Checkpoint.WireLayout.map1 (.field 4) wVec)
+    (Checkpoint.WireLayout.map2 .pair (Checkpoint.WireLayout.map1 (.field 5) wVec)
+      (Checkpoint.WireLayout.map1 (.field 6) modelWeightLayout))
+@[expose] def transitionSliceLayout : Checkpoint.WireLayout → Prop :=
+  let wVec := Checkpoint.WireLayout.map1 .vector modelWeightLayout
+  Checkpoint.WireLayout.map1 (.iso 0x5452414e534c4331)
+    (Checkpoint.WireLayout.map2 .pair (Checkpoint.WireLayout.map1 (.field 1) wVec)
+      (Checkpoint.WireLayout.map2 .pair (Checkpoint.WireLayout.map1 (.field 2) wVec)
+        (Checkpoint.WireLayout.map2 .pair (Checkpoint.WireLayout.map1 (.field 3) wVec)
+          transitionSliceTailLayout)))
+theorem transitionSliceFormat_layout_eq (d : Nat) :
+    (transitionSliceFormat_boundedExact d).layout = transitionSliceLayout := by
+  simp only [transitionSliceLayout, transitionSliceTailLayout, modelWeightLayout,
+    transitionSliceFormat_boundedExact, modelWeightFormat_boundedExact,
+    bounded32Format_boundedExact, Checkpoint.Format.BoundedExact.named,
+    Checkpoint.Format.map_boundedExact, Checkpoint.Format.pair_boundedExact,
+    Checkpoint.Format.vector_boundedExact, Checkpoint.Format.filterMapRange32_boundedExact,
+    Checkpoint.Format.ofCodecBounded, Checkpoint.binary32Codec_boundedCanonical,
+    Checkpoint.WireLayout.map1_exact, Checkpoint.WireLayout.map2_exact]
+@[expose] def gvfHeadStateLayout : Checkpoint.WireLayout → Prop :=
+  Checkpoint.WireLayout.map1 (.iso 0x4756464845414431)
+    (Checkpoint.WireLayout.map2 .pair
+      (Checkpoint.WireLayout.map1 (.field 1) (Checkpoint.WireLayout.map1 .vector modelWeightLayout))
+      (Checkpoint.WireLayout.map2 .pair (Checkpoint.WireLayout.map1 (.field 2) modelWeightLayout)
+        (Checkpoint.WireLayout.map2 .pair
+          (Checkpoint.WireLayout.map1 (.field 3) (Checkpoint.WireLayout.map1 .vector modelTraceLayout))
+          (Checkpoint.WireLayout.map1 (.field 4) latentScalarLayout))))
+theorem gvfHeadStateFormat_layout_eq (d : Nat) :
+    (gvfHeadStateFormat_boundedExact d).layout = gvfHeadStateLayout := by
+  simp only [gvfHeadStateLayout, modelWeightLayout, modelTraceLayout, latentScalarLayout,
+    gvfHeadStateFormat_boundedExact, modelWeightFormat_boundedExact, modelTraceFormat_boundedExact,
+    latentScalarFormat_boundedExact, bounded32Format_boundedExact,
+    Checkpoint.Format.BoundedExact.named, Checkpoint.Format.map_boundedExact,
+    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
+    Checkpoint.Format.filterMapRange32_boundedExact, Checkpoint.Format.ofCodecBounded,
+    Checkpoint.binary32Codec_boundedCanonical, Checkpoint.WireLayout.map1_exact,
+    Checkpoint.WireLayout.map2_exact]
+theorem modelWeightLayout_specHash :
+    Checkpoint.WireLayout.SpecHash modelWeightLayout 0xe2a1ed8de3d2d7d7 := by
+  unfold modelWeightLayout; exact .of_exact (by decide)
+theorem modelTraceLayout_specHash :
+    Checkpoint.WireLayout.SpecHash modelTraceLayout 0x52fbdff27a3f103a := by
+  unfold modelTraceLayout; exact .of_exact (by decide)
+theorem latentScalarLayout_specHash :
+    Checkpoint.WireLayout.SpecHash latentScalarLayout 0xe9b8bdb0e8bc1bf5 := by
+  unfold latentScalarLayout; exact .of_exact (by decide)
+theorem validOptionTrackLayout_specHash :
+    Checkpoint.WireLayout.SpecHash validOptionTrackLayout 0x95df814a0b347c93 := by
+  unfold validOptionTrackLayout; exact .of_exact (by decide)
+theorem transitionSliceTailLayout_specHash :
+    Checkpoint.WireLayout.SpecHash transitionSliceTailLayout 0x86769d47ecdb2612 := by
+  let wVec := modelWeightLayout_specHash.map1_vector
+  unfold transitionSliceTailLayout
+  exact Checkpoint.WireLayout.SpecHash.of_eq
+    ((wVec.map1_field 4).map2_pair ((wVec.map1_field 5).map2_pair
+      (modelWeightLayout_specHash.map1_field 6))) (by decide)
+theorem transitionSliceLayout_specHash :
+    Checkpoint.WireLayout.SpecHash transitionSliceLayout 0x369691b7750ef8c2 := by
+  let wVec := modelWeightLayout_specHash.map1_vector
+  unfold transitionSliceLayout
+  exact Checkpoint.WireLayout.SpecHash.of_eq
+    ((((wVec.map1_field 1).map2_pair ((wVec.map1_field 2).map2_pair
+      ((wVec.map1_field 3).map2_pair transitionSliceTailLayout_specHash))).map1_iso
+      0x5452414e534c4331)) (by decide)
+theorem gvfHeadStateLayout_specHash :
+    Checkpoint.WireLayout.SpecHash gvfHeadStateLayout 0x3c96b3690e1b8237 := by
+  unfold gvfHeadStateLayout
+  exact Checkpoint.WireLayout.SpecHash.of_eq
+    ((((modelWeightLayout_specHash.map1_vector.map1_field 1).map2_pair
+      ((modelWeightLayout_specHash.map1_field 2).map2_pair
+        ((modelTraceLayout_specHash.map1_vector.map1_field 3).map2_pair
+          (latentScalarLayout_specHash.map1_field 4)))).map1_iso 0x4756464845414431)) (by decide)
+
+@[expose] def latentQueryLayout : Checkpoint.WireLayout → Prop :=
+  Checkpoint.WireLayout.map1 (.iso 0x4c41545155455259)
+    (Checkpoint.WireLayout.map2 .pair
+      (Checkpoint.WireLayout.map1 (.field 1) (Checkpoint.WireLayout.map1 .vector latentScalarLayout))
+      (Checkpoint.WireLayout.map1 (.field 2) (Checkpoint.WireLayout.exact (.fin 4))))
+
+theorem latentQueryFormat_layout_eq (d actionCount : Nat) (hFits : actionCount ≤ 256 ^ 4) :
+    (latentQueryFormat_boundedExact d actionCount hFits).layout = latentQueryLayout := by
+  simp only [latentQueryLayout, latentScalarLayout, latentQueryFormat_boundedExact,
+    latentScalarFormat_boundedExact, bounded32Format_boundedExact,
+    Checkpoint.Format.BoundedExact.named, Checkpoint.Format.map_boundedExact,
+    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
+    Checkpoint.Format.fin_boundedExact, Checkpoint.Format.filterMapRange32_boundedExact,
+    Checkpoint.Format.ofCodecBounded, Checkpoint.binary32Codec_boundedCanonical,
+    Checkpoint.WireLayout.map1_exact, Checkpoint.WireLayout.map2_exact]
+
+@[expose] def querySetLayout : Checkpoint.WireLayout → Prop :=
+  let f4 := Checkpoint.WireLayout.exact (.fin 4)
+  Checkpoint.WireLayout.map1 (.refine 0x5155455259534554)
+    (Checkpoint.WireLayout.map2 .pair
+      (Checkpoint.WireLayout.map1 (.field 1) (Checkpoint.WireLayout.map1 .vector latentQueryLayout))
+      (Checkpoint.WireLayout.map2 .pair (Checkpoint.WireLayout.map1 (.field 2) f4)
+        (Checkpoint.WireLayout.map2 .pair (Checkpoint.WireLayout.map1 (.field 3) f4)
+          (Checkpoint.WireLayout.map1 (.field 4) f4))))
+
+theorem querySetFormat_layout_eq (d actionCount cap : Nat)
+    (hActFits : actionCount ≤ 256 ^ 4) (hCapFits : cap + 1 ≤ 256 ^ 4) :
+    (querySetFormat_boundedExact d actionCount cap hActFits hCapFits).layout = querySetLayout := by
+  simp only [querySetLayout, querySetFormat_boundedExact, latentQueryFormat_layout_eq,
+    Checkpoint.Format.BoundedExact.named, Checkpoint.Format.filterMap_boundedExact,
+    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
+    Checkpoint.Format.fin_boundedExact]
+
+@[expose] def linearHeadLayout : Checkpoint.WireLayout → Prop :=
+  Checkpoint.WireLayout.map1 (.iso 0x4c494e4845414431)
+    (Checkpoint.WireLayout.map2 .pair
+      (Checkpoint.WireLayout.map1 (.field 1) (Checkpoint.WireLayout.map1 .vector modelWeightLayout))
+      (Checkpoint.WireLayout.map1 (.field 2) modelWeightLayout))
+
+theorem linearHeadFormat_layout_eq (d : Nat) :
+    (linearHeadFormat_boundedExact d).layout = linearHeadLayout := by
+  simp only [linearHeadLayout, modelWeightLayout, linearHeadFormat_boundedExact,
+    modelWeightFormat_boundedExact, bounded32Format_boundedExact,
+    Checkpoint.Format.BoundedExact.named, Checkpoint.Format.map_boundedExact,
+    Checkpoint.Format.pair_boundedExact, Checkpoint.Format.vector_boundedExact,
+    Checkpoint.Format.filterMapRange32_boundedExact, Checkpoint.Format.ofCodecBounded,
+    Checkpoint.binary32Codec_boundedCanonical, Checkpoint.WireLayout.map1_exact,
+    Checkpoint.WireLayout.map2_exact]
+
+theorem latentQueryLayout_specHash :
+    Checkpoint.WireLayout.SpecHash latentQueryLayout 0xfca225290301eee4 := by
+  have hf := Checkpoint.WireLayout.SpecHash.of_exact (l := .fin 4) rfl
+  unfold latentQueryLayout
+  exact Checkpoint.WireLayout.SpecHash.of_eq
+    ((((latentScalarLayout_specHash.map1_vector.map1_field 1).map2_pair
+      (hf.map1_field 2)).map1_iso 0x4c41545155455259)) (by decide)
+
+theorem querySetLayout_specHash :
+    Checkpoint.WireLayout.SpecHash querySetLayout 0x4f7188cedd413967 := by
+  have hf := Checkpoint.WireLayout.SpecHash.of_exact (l := .fin 4) rfl
+  unfold querySetLayout
+  exact Checkpoint.WireLayout.SpecHash.of_eq
+    ((((latentQueryLayout_specHash.map1_vector.map1_field 1).map2_pair
+      ((hf.map1_field 2).map2_pair ((hf.map1_field 3).map2_pair (hf.map1_field 4)))).map1_refine
+      0x5155455259534554)) (by decide)
+
+theorem linearHeadLayout_specHash :
+    Checkpoint.WireLayout.SpecHash linearHeadLayout 0xbdf687bf8aadedfa := by
+  unfold linearHeadLayout
+  exact Checkpoint.WireLayout.SpecHash.of_eq
+    ((((modelWeightLayout_specHash.map1_vector.map1_field 1).map2_pair
+      (modelWeightLayout_specHash.map1_field 2)).map1_iso 0x4c494e4845414431)) (by decide)
 
 end Acorn.V2.AmortizedPlanner

@@ -2843,6 +2843,55 @@ releases exclusively over Acorn's public binary wire protocol:
   enforcing prefix write-cursor alignment in `QuerySet` and refusing misaligned checkpoints
   at decode; `plannerStateEnvelope_certified` applies generically only where payload size
   fits within `EnvelopeSpec`, which exceeds 2³² bytes at the maximum legal `ModelConfig`).
+  Every maintained `Acorn.Checkpoint.EnvelopeSpec` structurally binds its wire `schemaTag` to its
+  exact `Acorn.Checkpoint.WireLayout` at the type and combinator level (Rung 1/2): `Format.BoundedExact`
+  carries a config-independent, Prop-erased `WireLayout → Prop` layout predicate (including fixed
+  `Interval32` bounds via `filterMapRange32_boundedExact`, `.named` field tags, `iso`/`refine`
+  semantic tags, and element layouts inside `vector_boundedExact` independent of `count`, including
+  `optionCount = 0`), `Acorn.Checkpoint.EnvelopeSpec.layoutExact` enforces
+  `∃ l, layout = Acorn.Checkpoint.WireLayout.exact l ∧ schemaTag = Acorn.Checkpoint.schemaTagOf familyId version l`
+  (proved at elaboration time via `Acorn.Checkpoint.WireLayout.SpecHash` with zero runtime layout
+  ASTs or runtime hashing, making hand-picked unbound tags unrepresentable), and
+  `Acorn.Checkpoint.taggedFormat_boundedExact` requires a kernel-checked `spec.layout = be.layout`
+  equality proof. Unbounded canonical byte preimages are proved injective
+  (`Acorn.Checkpoint.WireLayout.encode_injective` on `Acorn.Checkpoint.WireLayout.encode` and
+  `Acorn.Checkpoint.schemaTagPreimage_injective` on `Acorn.Checkpoint.schemaTagPreimage`), while
+  the 64-bit wire digest (`Acorn.Checkpoint.schemaTagOf` over the bottom-up SplitMix64 Merkle hash
+  `Acorn.Checkpoint.WireLayout.hash`, computed directly via `Rng.hash2`/`Rng.hash3` rather than
+  hashing `schemaTagPreimage` bytes) is proved single-field injective in each input holding the
+  other two fixed (`Acorn.Checkpoint.schemaTagOf_inj_familyId`,
+  `Acorn.Checkpoint.schemaTagOf_inj_version`, `Acorn.Checkpoint.schemaTagOf_inj_layoutHash`) and
+  no-masking across arbitrary one-hole subtree replacements whenever the replacement subtree hash
+  differs (`Acorn.Checkpoint.WireLayout.Ctx.hash_inj`, `Acorn.Checkpoint.schemaTagOf_ctx_ne`,
+  `Acorn.Checkpoint.decodeEnvelopeExact_rejects_stale_spec`), while
+  `smdpOptionModelEnvelopeSpec`, `smdpPlannerEnvelopeSpec`, and `v2EnvelopeSpec` advance to
+  version `2` with unconditional fail-closed rejection of pre-`#528` v1 and legacy-layout payloads
+  for every `AgentConfig` including `optionCount = 0`
+  (`Acorn.V2.SmdpOptionPlanner.smdpOptionModelEnvelope_rejects_v1`,
+  `Acorn.V2.SmdpOptionPlanner.smdpPlannerEnvelope_rejects_v1`, `Acorn.V2.Agent.v2Envelope_rejects_v1`,
+  `Acorn.V2.Agent.v2Envelope_rejects_pre528_smdpOptionSlice`,
+  `Acorn.V2.Agent.allEnvelopeSchemas_unique_and_pinned`). At the gate boundary (Rung 5),
+  `ownership-audit` (`lean/AcornTools/OwnershipAudit.lean`) enumerates every `EnvelopeSpec`
+  producer (including `opaque` and `axiom` declarations, forbidding `EnvelopeSpec` producers
+  unconditionally in entry modules), requires registration in `AcornOwnership.envelopeSpecs` with a
+  witness whose return head is `Format.BoundedExact` and whose binder-stripped body returns
+  `Acorn.Checkpoint.taggedFormat_boundedExact` applied directly to that `EnvelopeSpec`, and rejects
+  direct `Acorn.Checkpoint.Format.BoundedExact.mk` / `Acorn.Checkpoint.Codec.BoundedCanonical.mk`
+  construction outside `AcornContracts.Codec`, `AcornContracts.Format`, `AcornContracts.Envelope`,
+  and `AcornContracts.Wire.Codec`.
+  Honest scope boundaries: (1) `Acorn.Checkpoint.WireLayout.hash` and `Acorn.Checkpoint.schemaTagOf`
+  compress an unbounded `WireLayout` tree to a 64-bit `UInt64`, so distinct layouts can collide in
+  `UInt64` by pigeonhole (no-masking propagation in `Acorn.Checkpoint.WireLayout.Ctx.hash_inj` and
+  `Acorn.Checkpoint.schemaTagOf_ctx_ne` is conditional on `x₁.hash ≠ x₂.hash`, whereas concrete
+  evolution inequalities such as `Acorn.V2.Agent.v2Envelope_rejects_pre528_smdpOptionSlice` and
+  `Acorn.V2.Agent.allEnvelopeSchemas_unique_and_pinned` are proved unconditionally on the resulting
+  64-bit tags); (2) parametric `schemaTag` binds schema and codec evolution across all
+  configurations (closing `#535` before disk persistence), while distinguishing two different
+  `AgentConfig` instances on the same code version whose encoded payload lengths happen to match
+  remains a persistence-header responsibility for `#464` W4 / `#269`; and (3) swapping two
+  identically-typed, identically-ranged fields inside an unchanged `Format.map` bijection without
+  changing `.named` or `iso` tags is a semantic permutation not detectable from combinator
+  structure alone.
 - **Compile-time capability-locked binary pipe transport and entry point:**
   `Acorn.Host.Wire.Transport` (`lean/Acorn/Host/Wire/Transport.lean`) and
   `Entry.WireAgent` (`lean/Entry/WireAgent.lean`, executable `wire-agent`)
@@ -3081,15 +3130,15 @@ and a listed pair that Lake does not have. It also requires that a module
 declares `main` exactly when it is the root module of an executable or is
 Bootstrap, the interpreted build launcher. `lean/AcornTools/Ownership.lean`
 exposes `executables` via `@[expose]` while
-aggregating `anchors` and `entryUses` across domain shards in
+aggregating `anchors`, `entryUses`, and `AcornOwnership.envelopeSpecs` across domain shards in
 `lean/AcornTools/Ownership/*.lean` (checked fail-closed for shard completeness
 via `AcornModuleInventory.checkShardsCoveredPure` in
 `lean/AcornTools/OwnershipAudit.lean`, which merges root `lean/` modules with
 all declared local workspace packages — failing closed on module collisions,
 unsupported tooling/archive modules, or on-disk allowlisted packages absent
-from `lean/lake-manifest.json` — and checks anchors, entry contracts, and
-decision registrations against executing maintained modules across the merged
-workspace). Likewise,
+from `lean/lake-manifest.json` — and checks anchors, entry contracts,
+decision registrations, and layout-bound `EnvelopeSpec` registrations against
+executing maintained and entry modules across the merged workspace). Likewise,
 `lean/AcornTools/Boundary/Departures.lean` separates the blessed core register
 (`lean/AcornTools/Boundary/Departures/Blessed.lean`) from candidate departure
 manifests (`lean/AcornTools/Boundary/Departures/Candidates.lean`), checking

@@ -2927,7 +2927,7 @@ theorem smdpOptionModel_refuses_nonfinite (d actionCount : Nat) (words : List Bi
     (∀ hFits : smdpOptionModelMaxBytes d actionCount < 2 ^ 32,
       let payload := words.flatMap smdpBinary32Format.encode
       let header := envelopeHeaderFormat.encode
-        ⟨1, smdpOptionModelSchemaTag, payload.length.toUInt32⟩
+        ⟨smdpOptionModelVersion, smdpOptionModelSchemaTag, payload.length.toUInt32⟩
       decodeEnvelopeExact (smdpOptionModelEnvelopeSpec d actionCount hFits)
         (smdpOptionModelFormat d actionCount) (header ++ payload) = .error .invalidPayload) := by
   have hRaw : ∀ suffix : List UInt8,
@@ -2971,7 +2971,7 @@ theorem smdpOptionModel_refuses_outOfRange_discounts (d actionCount : Nat) :
       (smdpOptionModelFormat d actionCount).decode (rawBody ++ suffix) = none ∧
       (∀ hFits : smdpOptionModelMaxBytes d actionCount < 2 ^ 32,
         let header := envelopeHeaderFormat.encode
-          ⟨1, smdpOptionModelSchemaTag, rawBody.length.toUInt32⟩
+          ⟨smdpOptionModelVersion, smdpOptionModelSchemaTag, rawBody.length.toUInt32⟩
         decodeEnvelopeExact (smdpOptionModelEnvelopeSpec d actionCount hFits)
           (smdpOptionModelFormat d actionCount) (header ++ rawBody) = .error .invalidPayload)) := by
   refine ⟨fun raw tail hBad => ?_, fun gamma slices tc gt suffix hGt => ?_⟩
@@ -3067,7 +3067,7 @@ theorem smdpPlanner_refuses_badGamma_and_nonfinite (cfg : PlannerConfig) (raw : 
       (binary32Codec.encode raw ++ tail).length ≤ smdpPlannerMaxBytes cfg →
       let payload := binary32Codec.encode raw ++ tail
       let header := envelopeHeaderFormat.encode
-        ⟨1, smdpPlannerSchemaTag, payload.length.toUInt32⟩
+        ⟨smdpPlannerVersion, smdpPlannerSchemaTag, payload.length.toUInt32⟩
       decodeEnvelopeExact (smdpPlannerEnvelopeSpec cfg hFits)
         (smdpPlannerStateFormat cfg) (header ++ payload) = .error .invalidPayload) := by
   have hRaw : (smdpPlannerStateFormat cfg).decode (binary32Codec.encode raw ++ tail) = none := by
@@ -3412,7 +3412,8 @@ theorem smdpChooseOption_work_linear_in_params (cfg : PlannerConfig) :
         (encodeEnvelope spec (smdpOptionModelFormat d aCount) m) = .ok m) ∧
       (∀ ws : List Binary32, ws.length = smdpOptionModelWords d aCount → (∃ w ∈ ws, ¬ w.Finite) →
         let pl := ws.flatMap smdpBinary32Format.encode
-        let hdr := envelopeHeaderFormat.encode ⟨1, smdpOptionModelSchemaTag, pl.length.toUInt32⟩
+        let hdr := envelopeHeaderFormat.encode
+          ⟨smdpOptionModelVersion, smdpOptionModelSchemaTag, pl.length.toUInt32⟩
         decodeEnvelopeExact spec (smdpOptionModelFormat d aCount) (hdr ++ pl) =
           .error .invalidPayload)) ∧
   (∀ (cfg : PlannerConfig) (hFits : smdpPlannerMaxBytes cfg < 2 ^ 32),
